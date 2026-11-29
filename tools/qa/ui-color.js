@@ -1,4 +1,4 @@
-// 상태 색 통일: 같은 상태는 어느 부서 화면이든 같은 색(현황판 띠 · 청소·재실 칩 · 요약 버튼 · 단계 막대 · 입실 준비 막대 · 운영 상황판 칸)
+// 상태 색 통일(신호등: 청소 대기 빨강 · 청소 중 노랑 깜빡임 · 점검 대기 주황 · 입실 가능 형광 초록 · 퇴실 전 회색): 같은 상태는 어느 부서 화면이든 같은 색(현황판 띠 · 청소·재실 칩 · 요약 버튼 · 단계 막대 · 입실 준비 막대 · 운영 상황판 칸)
 const { open, chromium } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
 const T = '2026-12-02';
@@ -25,6 +25,7 @@ const bg = (page, sel) => page.evaluate(s => { const e = document.querySelector(
       await page.evaluate(t => { localStorage.setItem('opsFrameUi:theme', t); }, theme); await page.reload(); await page.waitForTimeout(700);
       const k0 = page.locator('#lock button:visible').first(); if (await k0.count()) { await k0.click(); await page.waitForTimeout(500); }
       await stages(page);
+      await page.addStyleTag({ content: '*{animation:none!important}' });   // 청소 중 깜빡임을 멈추고 색을 잰다
       for (const tab of ['board', 'svc', 'ctl']) {
         await page.evaluate(t => document.querySelector(`[data-tab="${t}"]`).click(), tab); await page.waitForTimeout(500);
         for (const k of ['pre', 'wait', 'ing', 'chk', 'ok']) {
@@ -40,6 +41,14 @@ const bg = (page, sel) => page.evaluate(s => { const e = document.querySelector(
       const vals = new Set(got[k].map(x => x.split('=')[1]));
       rec(`[${theme}] ${k} 단계 색이 모든 화면에서 같음`, vals.size === 1 && got[k].length >= 4, `${got[k].length}곳 · 색 ${[...vals].join(' / ')}${vals.size > 1 ? ' · ' + got[k].join(', ') : ''}`);
     }
+  }
+  { // 신호등 값 · 청소 중 깜빡임 · 주간/야간 같은 값
+    const { ctx, page } = await open(b, { role: 'hk', time: '2026-12-02T12:00:00+09:00' });
+    await stages(page);
+    await page.evaluate(() => document.querySelector('[data-tab="board"]').click()); await page.waitForTimeout(400);
+    const v = await page.evaluate(() => { const g = k => getComputedStyle(document.documentElement).getPropertyValue(k).trim(); const ing = document.querySelector('.cband.cs-ing'); return { wait: g('--cs-wait-b'), ing: g('--cs-ing-b'), ok: g('--cs-ok-b'), anim: ing ? getComputedStyle(ing).animationName : '' }; });
+    rec('신호등 값(청소 대기 빨강 · 청소 중 노랑 깜빡임 · 입실 가능 형광 초록)', v.wait.toUpperCase() === '#E0262B' && v.ing.toUpperCase() === '#FFD60A' && v.ok.toUpperCase() === '#39FF6A' && v.anim === 'opsCleanBlink', JSON.stringify(v));
+    await ctx.close();
   }
   await b.close();
   console.log(`결과: ${R.filter(Boolean).length}/${R.length}`);

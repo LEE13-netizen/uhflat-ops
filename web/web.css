@@ -785,3 +785,29 @@ ol.steps li.past:not(:last-child)::after{background:var(--line)}
 .cw-stay.dft{box-shadow:inset 4px 0 0 var(--accent),0 0 0 2px var(--c-bg,#141517),0 0 0 4px var(--c-r,#FF7A70)}
 .cw-stay.vip{box-shadow:inset 4px 0 0 var(--accent),0 0 0 2px var(--c-bg,#141517),0 0 0 4px var(--c-acc,#C4A27C)}
 .ctl-pp.cw-stay{box-shadow:inset 4px 0 0 var(--accent)}
+/* ===== [web] 2026-11-29 상태 색 = 신호등 규칙(사용자 지시) =====
+   누구나 일상에서 쓰는 규칙: 빨강 = 아직 안 됨(팔 수 없음) · 노랑 = 진행 중 · 초록 = 됨.
+   퇴실 후 청소 전(청소 대기) 빨강 · 청소 중 노랑(깜빡임) · 점검 대기 주황 · 입실 가능 형광 초록 · 퇴실 전(손님 있음) 회색 · 청소 X 회색 빗금.
+   주간·야간·운영 상황판 어디서나 같은 값(테마로 바뀌지 않음). 색만 쓰지 않고 기호(○●◐◎✓✕)·글자와 함께 */
+:root,:root[data-theme=dark],:root[data-theme=light]{
+  --cs-pre-b:#D6D6D2;--cs-pre-f:#2B2B29;
+  --cs-wait-b:#E0262B;--cs-wait-f:#FFFFFF;
+  --cs-ing-b:#FFD60A;--cs-ing-f:#2A2200;--cs-ing-b2:#FFF4A8;
+  --cs-chk-b:#FF9A1F;--cs-chk-f:#2A1600;
+  --cs-ok-b:#39FF6A;--cs-ok-f:#03300F;
+  --cs-x-b:#D6D6D2;--cs-x-b2:#F2F2EF;--cs-x-f:#4A4A46}
+/* 청소 중 = 깜빡임(노랑 ↔ 옅은 노랑). 방 하나를 가리키는 표시만(범례·숫자 버튼·단계 막대는 깜빡이지 않음) */
+@keyframes opsCleanBlink{0%,100%{background-color:var(--cs-ing-b)}50%{background-color:var(--cs-ing-b2)}}
+.cband.cs-ing,.chip.cs.cs-ing,.cw.cw-cleaning{animation:opsCleanBlink 1.4s ease-in-out infinite}
+.pr.cs-ing rect.bar{animation:opsCleanBlinkF 1.4s ease-in-out infinite}
+@keyframes opsCleanBlinkF{0%,100%{fill:var(--cs-ing-b)}50%{fill:var(--cs-ing-b2)}}
+@media(prefers-reduced-motion:reduce){.cband.cs-ing,.chip.cs.cs-ing,.cw.cw-cleaning,.pr.cs-ing rect.bar{animation:none;background-image:repeating-linear-gradient(90deg,transparent 0 6px,rgb(0 0 0/.12) 6px 8px)}}
+/* 단계를 가리키는 숫자도 같은 색(현황판 숫자 칸 · 분류 칩) */
+.kpi[data-bf=pre]{border-left-color:var(--cs-pre-b)}.kpi[data-bf=ing]{border-left-color:var(--cs-wait-b)}.kpi[data-bf=ready]{border-left-color:var(--cs-ok-b)}
+.kpi[data-bf=ready]:not(:disabled){background:color-mix(in srgb,var(--cs-ok-b) 22%,var(--card))}.kpi[data-bf=ready]:not(:disabled) b{color:var(--ink)}
+.cat[data-bf=c-cleaning]::before,.cat[data-bf=c-insp]::before,.cat[data-bf=c-ready]::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:0}
+.cat[data-bf=c-cleaning]::before{background:var(--cs-ing-b)}.cat[data-bf=c-insp]::before{background:var(--cs-chk-b)}.cat[data-bf=c-ready]::before{background:var(--cs-ok-b)}
+/* 운영 상황판: 깜빡임이 너무 많아지지 않게 칸 글자는 진하게 */
+.cw-wait,.cw-cleaning,.cw-insp,.cw-ready{font-weight:700}
+.ctl .c-ok,.ctl-kpi.ok b{color:var(--cs-ok-b)}
+.ctl-svg .cv{stroke:var(--cs-ok-b)}

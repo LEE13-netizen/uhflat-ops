@@ -38,6 +38,13 @@
         if (Array.isArray(p.log)) p.log = p.log.concat(cur.log || []).slice(0, 20);
         load(c)[id] = Object.assign({}, cur, p); persist(c); emit(c);
       },
+      // [web] 동시 누름 방어(서버 함수 ops_merge_if와 같은 규칙): expect의 칸이 지금 값과 같을 때만(없는 칸 = null)
+      async mergeIf(c, id, patch, expect) {
+        const cur = load(c)[id] || {}, eq = (a, b) => JSON.stringify(a == null ? null : a) === JSON.stringify(b == null ? null : b);
+        if (Object.keys(expect || {}).some(k => !eq(cur[k], expect[k]))) return false;
+        await this.merge(c, id, patch); return true;
+      },
+      async addOnce(c, id, data) { if (load(c)[id]) return false; await this.set(c, id, data); return true; },
       async get(c, id) { const v = load(c)[id]; return v ? Object.assign({ id }, v) : null; },
       async remove(c, id) { delete load(c)[id]; persist(c); emit(c); },
       async all(c) { return list(c); },
@@ -109,6 +116,9 @@
     update(c, id, p) { return this.backend.update(c, id, p); },
     // [web] 바꾼 칸만 합치기. 백엔드에 없으면(예전 아티팩트 DB) 이 칸이 없는 것처럼 undefined → svc.js가 set으로 저장
     get merge() { const b = this.backend; return b && b.merge ? (c, id, p) => b.merge(c, id, p) : undefined; },
+    // [web] 동시 누름 방어. 백엔드에 없으면 undefined → 엔진은 예전처럼(조건 없이) 저장
+    get mergeIf() { const b = this.backend; return b && b.mergeIf ? (c, id, p, x) => b.mergeIf(c, id, p, x) : undefined; },
+    get addOnce() { const b = this.backend; return b && b.addOnce ? (c, id, d) => b.addOnce(c, id, d) : undefined; },
     get(c, id) { return this.backend.get(c, id); },
     remove(c, id) { return this.backend.remove(c, id); },
     all(c) { return this.backend.all(c); },

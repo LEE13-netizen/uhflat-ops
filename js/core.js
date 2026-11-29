@@ -102,7 +102,10 @@
         carryCount: 0, parentId: input.parentId || "",
         ack: { [actor.role]: now }
       };
-      const id = await S().add(C().tasks, t);
+      // [web] onceId: 정해진 id로 한 번만(동시에 여러 명이 같은 자동 업무를 만들 때). 이미 있으면 새로 만들지 않는다
+      let id;
+      if (input.onceId && S().addOnce) { id = String(input.onceId).slice(0, 80); if (!(await S().addOnce(C().tasks, id, t))) return Object.assign({ id, dup: true }, t); }
+      else id = await S().add(C().tasks, t);
       await logEvent(id, actor, "등록", { to: t.status, note: OPS.deptName(t.fromDept) + " → " + OPS.deptName(t.toDept) });
       return Object.assign({ id }, t);
     },
@@ -117,7 +120,11 @@
       patch.ack = resetAck ? { [actor.role]: now } : Object.assign({}, t.ack || {}, { [actor.role]: now });
       if (to === "완료") patch.doneAt = now;
       if (t.status === "완료" && to !== "완료") patch.doneAt = null;
-      await S().update(C().tasks, t.id, patch);
+      // [web] 0012: 내가 본 상태가 서버에서도 그대로일 때만 바꾼다(동시에 누르면 먼저 저장된 한 사람만). 서버에 함수가 없으면 예전처럼
+      let ok = null;
+      if (S().mergeIf) { try { ok = await S().mergeIf(C().tasks, t.id, patch, { status: t.status }); } catch (e) { if (!/PGRST202|ops_merge_if|Could not find the function/i.test(String(e && (e.code || "") + " " + (e.message || "")))) throw e; } }
+      if (ok === false) { const err = new Error("다른 사람이 먼저 이 업무 상태를 바꿨습니다. 바뀐 상태를 확인하고 다시 눌러 주십시오."); err.conflict = true; throw err; }
+      if (ok === null) await S().update(C().tasks, t.id, patch);
       await logEvent(t.id, actor, actionLabel(t.status, to), { from: t.status, to, note: clean(note, 500) });
       return Object.assign({}, t, patch);
     },

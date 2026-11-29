@@ -90,6 +90,19 @@
         const p = Object.assign({}, patch); if (Array.isArray(p.log)) p.log = p.log.concat(old.log || []).slice(0, 20);
         local(c, id, Object.assign({}, old, p));
       },
+      // [web] 0012 동시 누름 방어: 내가 본 값(expect)이 서버에서도 그대로일 때만 합친다. 바뀌었으면 false(아무것도 안 바뀜)
+      async mergeIf(c, id, patch, expect) {
+        const { data, error } = await sb.rpc("ops_merge_if", { p_col: c, p_id: id, p_patch: patch, p_expect: expect || {}, p_log_max: 20 }); if (error) throw fail(error);
+        if (data !== true) return false;
+        const h = hubs[c], old = (h && h.map.get(id)) || {};
+        const p = Object.assign({}, patch); if (Array.isArray(p.log)) p.log = p.log.concat(old.log || []).slice(0, 20);
+        local(c, id, Object.assign({}, old, p)); return true;
+      },
+      // [web] 정해진 id로 한 번만 만들기(이미 있으면 false). 기본 키 충돌(23505)을 이용 — 새 DB 함수 필요 없음
+      async addOnce(c, id, data) {
+        const { error } = await sb.from(T).insert({ col: c, id, data }); if (error) { if (error.code === "23505") return false; throw fail(error); }
+        local(c, id, data); return true;
+      },
       async remove(c, id) { const { error } = await sb.from(T).delete().eq("col", c).eq("id", id); if (error) throw fail(error, "삭제"); local(c, id, null); },
       async get(c, id) { const { data, error } = await sb.from(T).select("id,data").eq("col", c).eq("id", id).maybeSingle(); if (error) throw fail(error, "불러오기"); return data ? row(data) : null; },
       async all(c) { return fetchAll(c); },

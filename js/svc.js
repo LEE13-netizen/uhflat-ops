@@ -153,7 +153,10 @@
   const clean = (v, n) => OPS.mask(String(v == null ? "" : v).trim()).slice(0, n);
   // [web] 바꾼 칸만 저장한다(merge). 예전처럼 내 화면의 문서를 통째로 덮어쓰면, 다른 사람이 방금 바꾼 칸이 사라질 수 있다
   //       (시뮬레이션: 하루 5~8건 "키핑 확인" 손실). 서버에 ops_merge가 아직 없으면 예전 방식(set)으로 저장한다.
-  async function write(date, roomId, cur, patch, actor, act) {
+  // [web] expect: "내가 본 값이 아직 그대로일 때만"(0012 ops_merge_if). 다른 사람이 먼저 바꿨으면 저장하지 않고 알린다
+  const CONFLICT = "다른 사람이 방금 이 객실을 바꿨습니다. 바뀐 화면을 확인하고 다시 눌러 주십시오.";
+  const noFn = e => /PGRST202|ops_merge_if|Could not find the function/i.test(String(e && (e.code || "") + " " + (e.message || "")));
+  async function write(date, roomId, cur, patch, actor, act, expect) {
     const now = Date.now();
     const meta = { date, roomId, propertyId: OPS.CTX.propertyId, updatedAt: now };
     const entry = { at: now, by: actor.name || "", uid: actor.uid || "", role: actor.role, act };
@@ -161,6 +164,13 @@
     delete doc.id;
     doc.log = [entry].concat((cur && cur.log) || []).slice(0, 20);
     const store = S(), key = sid(date, roomId);
+    if (expect && store.mergeIf) {
+      let ok = null;
+      try { ok = await store.mergeIf(OPS.COL.roomSvc, key, Object.assign({}, patch, meta, { log: [entry] }), expect); }
+      catch (e) { if (!noFn(e)) throw e; }   // 서버에 0012가 아직 없으면 예전처럼 조건 없이 저장
+      if (ok === false) { const err = new Error(CONFLICT); err.conflict = true; throw err; }
+      if (ok === true) return doc;
+    }
     if (store.merge) {
       try { await store.merge(OPS.COL.roomSvc, key, Object.assign({}, patch, meta, { log: [entry] })); return doc; }
       catch (e) { if (!/PGRST202|ops_merge|Could not find the function/i.test(String(e && (e.code || "") + " " + (e.message || "")))) throw e; }
@@ -197,12 +207,14 @@
       // 비밀번호를 제공한 객실은 퇴실 때 비번 변경 업무를 만든다
       // 퇴실 완료를 취소했다가 다시 눌러도 업무는 한 번만(문서에 업무 id를 남긴다)
       if (doc.pwGiven && !(cur && cur.co) && !doc.pwTask && OPS.Core) {
-        const t = await OPS.Core.createTask({ kind: "pwchange", title: "비번 변경 (비밀번호 제공 객실 퇴실)", room: room.no, building: room.b, roomId: id, toDept: OPS.CTX.pwDept || "FM", priority: "주의" }, actor);
+        // [web] 여러 명이 거의 동시에 눌러도 업무는 하나(정해진 id로 한 번만 만들기). 시뮬레이션: 50명 동시 → 전에는 15건
+        const t = await OPS.Core.createTask({ kind: "pwchange", title: "비번 변경 (비밀번호 제공 객실 퇴실)", room: room.no, building: room.b, roomId: id, toDept: OPS.CTX.pwDept || "FM", priority: "주의", onceId: "pw__" + sid(date, id) }, actor);
+        if (t.dup) return doc;
         return write(date, id, doc, { pwTask: t.id }, actor, "비번 변경 업무 등록");
       }
       return doc;
     },
-    undoCheckout: (date, id, cur, actor) => write(date, id, cur, { co: null }, actor, "퇴실 완료 취소"),
+    undoCheckout: (date, id, cur, actor) => write(date, id, cur, { co: null }, actor, "퇴실 완료 취소", { done: null }),   // [web] 그사이 입실 가능이 되었으면 취소 안 함
     // [web] 키핑: 손님이 나간 것을 직접 확인(프론트 퇴실 완료 전). 퇴실 완료와 같게 기록하고(비번 변경 업무 포함), 키핑 확인·청소 시작까지
     hkCheckout: async (date, id, cur, actor, room, startNow) => {
       const doc = await OPS.Svc.checkout(date, id, cur, actor, room);
@@ -233,7 +245,7 @@
     foAck: (date, id, cur, actor) => write(date, id, cur, { foAck: by(actor) }, actor, "프론트 확인(입실 가능)"),
     done: (date, id, cur, actor, small, large) => {
       const n = v => Math.max(0, Math.min(20, parseInt(v, 10) || 0));
-      return write(date, id, cur, { done: by(actor, { small: n(small), large: n(large) }), hkAck: (cur && cur.hkAck) || by(actor) }, actor, "청소 완료" + (n(small) || n(large) ? ` (작${n(small)} 큰${n(large)})` : ""));
+      return write(date, id, cur, { done: by(actor, { small: n(small), large: n(large) }), hkAck: (cur && cur.hkAck) || by(actor) }, actor, "청소 완료" + (n(small) || n(large) ? ` (작${n(small)} 큰${n(large)})` : ""), { co: (cur && cur.co) || null });   // [web] 그사이 퇴실 완료가 취소됐으면 저장 안 함
     },
     undoDone: (date, id, cur, actor) => write(date, id, cur, { done: null, vipOk: null }, actor, "완료 취소"),
     // [web] VIP 객실 지정(인스펙 필요) / 해제, VIP 인스펙 완료 / 취소. 메모에 투숙객 이름·연락처는 적지 않는다

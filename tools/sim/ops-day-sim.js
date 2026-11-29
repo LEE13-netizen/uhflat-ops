@@ -123,12 +123,13 @@ outRooms.forEach(r => { r.out = true; });
 
 // ---------- 직원 ----------
 const FO = [], HK = [], INS = [], HM = [], FM = [];
-for (let i = 1; i <= 7; i++) FO.push(mkClient("FO" + i, "FO", "front", { from: i <= 5 ? at("07:00") : at("11:00") }));
-const NINS = +(process.env.INS_N || 3), NRA = 23 - NINS;   // 키핑 25 = 룸메이드 + 인스펙터 + 하우스맨 2
+const NFO = +(process.env.FO_N || 7), NFM = +(process.env.FM_N || 2), NHK = +(process.env.HK_N || 25);   // [2026-11-29] 인원 바꿔 돌리기(50명: FO_N=8 HK_N=38 FM_N=4)
+for (let i = 1; i <= NFO; i++) FO.push(mkClient("FO" + i, "FO", "front", { from: i <= Math.ceil(NFO * 0.7) ? at("07:00") : at("11:00") }));
+const NINS = +(process.env.INS_N || Math.max(3, Math.round(NHK / 8))), NRA = NHK - 2 - NINS;   // 키핑 25 = 룸메이드 + 인스펙터 + 하우스맨 2
 for (let i = 1; i <= NRA; i++) HK.push(mkClient("RA" + i, "HK", "attendant", { b: i <= Math.round(NRA * 0.41) ? "main" : "annex", free: at("08:30"), lunch: at(i % 2 ? "12:00" : "12:45") }));
 for (let i = 1; i <= NINS; i++) INS.push(mkClient("IN" + i, "HK", "inspector", { b: i <= Math.max(1, Math.round(NINS * 0.41)) ? "main" : "annex", free: at("09:30") }));
 for (let i = 1; i <= 2; i++) HM.push(mkClient("HM" + i, "HK", "houseman", { free: at("08:00") }));
-for (let i = 1; i <= 2; i++) FM.push(mkClient("FM" + i, "FM", "facility", { free: at("08:00") }));
+for (let i = 1; i <= NFM; i++) FM.push(mkClient("FM" + i, "FM", "facility", { free: at("08:00") }));
 HK.forEach((c, i) => { if (i % 10 === 3) c.net = 4; });   // 지하·계단실 등 약한 와이파이 기기
 // 상황: 결근 1명(아침에 알고 배정에서 뺌), 13시 조퇴 2명
 if (SCEN === "stress") { HK[HK.length - 1].absent = true; HK[6].goneAt = at("13:00"); HK[14].goneAt = at("13:00"); }
@@ -380,7 +381,7 @@ push(at("09:00"), blinkAudit);
     housekeeping: { duplicateStarts: ST.dupStart.length, dupExamples: ST.dupStart.slice(0, 5), wastedWalkMin: Math.round(ST.wastedWalkMin), stillInVisits: ST.stillIn, hkConfirmedCheckout: ST.express, blinkRowViews: ST.hkBlinkSeen },
     deliveries: { requests: ST.delivN, doubleHandled: ST.dupDeliv, waitAvgMin: avg(ST.delivWait), waitP90Min: p90(ST.delivWait) },
     facility: { defects: ST.defects, readyWhileRepairOpen: ST.repairOverlap.length, rooms: ST.repairOverlap },
-    data: { writes: M.writes, byCol: M.byCol, realtimeDeliveries: M.deliveredEvents, realtimePerDayPer34: M.deliveredEvents, peakEventsPerClientPerMin: peakPerClient, roomDocsLogAtCap12: logFull },
+    data: { writes: M.writes, byCol: M.byCol, realtimeDeliveries: M.deliveredEvents, realtimePerDayPer34: M.deliveredEvents, peakEventsPerClientPerMin: peakPerClient, roomDocsLogAtCap12: logFull, avgDocBytes: Object.fromEntries(Object.keys(server).map(k => { const v = Array.from(server[k].values()); return [k, v.length ? Math.round(v.reduce((x, d) => x + JSON.stringify(d).length, 0) / v.length) : 0]; })), docs: Object.fromEntries(Object.keys(server).map(k => [k, server[k].size])) },
     lostUpdates: { count: M.lost.length, rooms: M.lostRooms.size, byField: lostBy, examples: M.lost.slice(0, 8) },
     errors: (M.errors || []).slice(0, 5), errorCount: (M.errors || []).length
   };

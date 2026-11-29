@@ -430,6 +430,16 @@ details.hfold[open]>summary{margin-bottom:8px}
 .ob.acc{border-color:var(--accent);color:var(--accent)}
 @media(prefers-reduced-motion:no-preference){.openbar.hot .obh{animation:opsObPulse 2.4s ease-in-out infinite}}
 @keyframes opsObPulse{50%{opacity:.55}}
+/* [web] 2026-11-29 알림 줄 겹침 제거: 머리(sticky, z20) 아래에 붙고 머리·메뉴·설정 창보다 아래 층.
+   전에는 top:0·z30이라 스크롤하면 머리(메뉴·시계)를 덮었고, 휴대폰에서는 두 줄 이상이 화면 1/4을 가렸다 */
+.openbar{top:var(--hh,0px);z-index:15}
+:root[data-size=lg] .openbar{top:calc(var(--hh,0px) / 1.15)}
+@media(max-width:600px){
+  .openbar{top:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:5px 8px;gap:5px;border-radius:10px;margin-bottom:8px}
+  .openbar::-webkit-scrollbar{display:none}
+  .openbar .obh{flex:none;font-size:12.5px;margin-right:0}
+  .ob{flex:none;min-height:34px;padding:2px 9px;font-size:13px;white-space:nowrap}
+}
 /* [web] VIP 객실(인스펙 필요) — 밝은/어두운 화면 모두 대비 */
 :root{--vip:light-dark(#6b4e16,#d9ad55);--on-vip:light-dark(#fff,#1d1606)}
 .chip.vip,.tf.vip{background:var(--vip);color:var(--on-vip);font-weight:800;letter-spacing:.02em}
@@ -506,3 +516,62 @@ body.nohint .hint{display:none!important}
 .olg .k.bar{background:var(--soft);border:1px solid var(--line)}
 .olg .k.line{height:3px;background:var(--accent)}
 .olog .ologt tr.nod td{color:var(--muted);text-align:left;cursor:default}
+/* [web] 2026-11-29 입·퇴실 구분(카드별): 왼쪽 색 띠 + 옅은 바탕. 색만 쓰지 않고 칸 글자(퇴실·퇴·입·입실·재실)와 함께
+   퇴실 = 파랑, 입실(빈 방에 들어옴) = 초록, 퇴·입(당일 재판매) = 위 파랑/아래 초록 두 색, 재실 = 청록 가는 띠, 공실 = 띠 없음.
+   청소 단계 띠(아래)와 겹치지 않게 왼쪽에 둔다 */
+:root{--ty-w:7px}
+.rt.st-out,.rt.st-in,.rt.st-stay{background-repeat:no-repeat;background-position:left top;background-size:var(--ty-w) 100%;padding-left:calc(10px + var(--ty-w))}
+.rt.st-out{background-image:linear-gradient(var(--outc),var(--outc))}
+.rt.st-oi{background-image:linear-gradient(to bottom,var(--outc) 0 50%,var(--ok) 50% 100%)}
+.rt.st-in{background-image:linear-gradient(var(--ok),var(--ok))}
+.rt.st-stay{background-image:linear-gradient(var(--accent),var(--accent));background-size:3px 100%;padding-left:13px}
+.rt.st-out:not(.hot):not(.need){background-color:color-mix(in srgb,var(--out-bg) 55%,var(--card))}
+.rt.st-in:not(.hot):not(.need){background-color:color-mix(in srgb,var(--ok-bg) 55%,var(--card))}
+.rt.st-oi:not(.hot):not(.need){background-color:color-mix(in srgb,var(--out-bg) 40%,var(--card))}
+.rt.st-oi .ts{color:var(--outc)}
+.rt.st-free:not(.hot):not(.need){background-color:var(--bg)}
+@media(max-width:600px){:root{--ty-w:6px}.rt.st-out,.rt.st-in{padding-left:calc(8px + var(--ty-w))}.rt.st-stay{padding-left:10px}}
+/* 청소·재실 줄: 호수 앞 작은 색 표 */
+.srow.ty-out .sn,.srow.ty-stay .sn{display:inline-flex;align-items:center;gap:6px}
+.srow.ty-out .sn::before,.srow.ty-stay .sn::before{content:"";flex:none;width:8px;height:1.1em;border-radius:3px;background:var(--outc)}
+.srow.ty-oi .sn::before{background:linear-gradient(to bottom,var(--outc) 0 50%,var(--ok) 50% 100%)}
+.srow.ty-stay .sn::before{background:var(--accent);width:4px}
+.lgty{display:inline-block;width:8px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:4px}
+/* [web] 화면 아래 고정 알림 */
+.opstoast{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));z-index:305;transform:translate(-50%,140%);max-width:min(560px,calc(100vw - 24px));padding:12px 18px;border-radius:12px;background:var(--ink);color:var(--card);font-weight:700;font-size:15px;line-height:1.45;box-shadow:0 6px 24px rgb(0 0 0/.25);opacity:0;pointer-events:none;transition:transform .2s ease,opacity .2s ease}
+.opstoast.on{transform:translate(-50%,0);opacity:1}
+.opstoast.hot{background:var(--hot);color:#fff}
+@media(prefers-reduced-motion:reduce){.opstoast{transition:none}}
+/* [web] 다른 부서에서 온 것: 맨 위 빨간 줄(우리 부서가 확인할 때까지) */
+.inbar{display:grid;gap:8px;margin:0 0 12px;padding:12px 14px;border:2px solid var(--hot);border-left-width:8px;border-radius:12px;background:var(--hot-bg);color:var(--ink)}
+.inh{color:var(--hot);font-size:17px}
+.inl{display:flex;flex-wrap:wrap;gap:8px}
+.inb{min-height:44px;padding:6px 14px;border:1.5px solid var(--hot);border-radius:10px;background:var(--card);color:var(--ink);font-weight:700;font-size:15px;text-align:left;cursor:pointer;max-width:100%;overflow-wrap:anywhere}
+.inb small{color:var(--hot);font-weight:700;margin-right:2px}
+.inb.hot{background:var(--hot);color:#fff}.inb.hot small{color:#fff}
+.inb.more{border-style:dashed;color:var(--hot)}
+@media(prefers-reduced-motion:no-preference){.inbar{animation:opsInPulse 2s ease-in-out 3}}
+@keyframes opsInPulse{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--hot) 25%,transparent)}}
+/* [web] 룸체인지 · 안내 템플릿 */
+.tpll{display:grid;gap:8px;margin:12px 0 8px}
+.tpli{border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--bg)}
+.tpli .sh{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.tplx{margin:4px 0 0;font-size:14.5px;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
+.rcf{border:1px solid var(--line);border-radius:10px;padding:6px 10px 10px;margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px}
+.rcf legend{font-weight:700;font-size:14px;padding:0 4px}
+/* [web] 2026-11-29 쉬운 화면(이 기기만) — 외국인·장년 근무자용. 모양만 바꾸고 버튼·기능은 그대로(숨기는 것은 설명·통계뿐) */
+body.simple{font-size:18px}
+body.simple .hint,body.simple .svhelp,body.simple .lgd,body.simple .sums,body.simple .kpis,body.simple .asgd,body.simple .legend2,body.simple .live{display:none!important}
+body.simple .srow{padding:14px 16px;border-left-width:10px}
+body.simple .srow .sn{font-size:30px;min-width:0}
+body.simple .srow .sx,body.simple .srow .w{font-size:17px}
+body.simple .chip{font-size:16px;padding:4px 12px}
+body.simple .btn{min-height:56px;height:auto;font-size:18px;padding:8px 18px}
+body.simple .btn.sm{min-height:52px;height:auto;font-size:17px;padding:6px 16px}
+body.simple .srow .sa{gap:10px}
+body.simple .srow .sa .btn.main{flex:1 1 100%}
+body.simple .lnk{font-size:16px;min-height:44px}
+body.simple .rt .tn{font-size:36px}
+body.simple .openbar .ob{font-size:15px}
+body.simple .inb{font-size:18px;min-height:56px}
+body.simple .srow.donerow{display:none}   /* 끝난 방은 보통 화면에서(완료 취소도 거기서) */

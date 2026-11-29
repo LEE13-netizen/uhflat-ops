@@ -13,6 +13,16 @@ for sd in 7 21; do
   node "$ROOT/tools/sim/ops-day-sim.js" hybrid $sd smart urgent normal > "$W/sim-$sd.json" || FAIL=1
   python3 -c "import json,sys; d=json.load(open('$W/sim-$sd.json')); ok=d['lostUpdates']['count']==0 and d['errorCount']==0; print('시드 $sd: 기록 손실', d['lostUpdates']['count'], '· 엔진 오류', d['errorCount'], '·', '통과' if ok else '실패'); sys.exit(0 if ok else 1)" || FAIL=1
 done
+say "2-1. 한 카드 50명 동시(같은 객실·같은 업무, 2초 안)"
+for sd in 7 21; do
+  node "$ROOT/tools/sim/hotspot-sim.js" 50 2000 $sd > "$W/hot-$sd.json" || FAIL=1
+  python3 -c "
+import json,sys; c=json.load(open('$W/hot-$sd.json'))['cases']
+pw=c['1 퇴실 완료 동시']['비번변경업무']; bad3=c['3 반대 동작 동시(입실 가능 vs 퇴실 취소)']['모순상태']; bad6=c['6 업무 상태 동시 변경(시설)']['이력과맞지않는변경']
+conv=all(v.get('모든화면일치',True) for v in c.values())
+ok=pw==1 and not bad3 and bad6==0 and conv
+print('시드 $sd: 비번 변경 업무',pw,'· 모순 상태',bad3,'· 지난 화면 기준 상태 변경',bad6,'· 모든 화면 일치',conv,'·','통과' if ok else '실패'); sys.exit(0 if ok else 1)" || FAIL=1
+done
 say "3. 청소 기록 불러오기(서버 거르기·자동 전환)"
 node "$QA/ww-test.js" "$ROOT" || FAIL=1
 say "4. 청소표 담당 읽기"
@@ -31,7 +41,7 @@ open(sys.argv[2],'w',encoding='utf-8').write(out.replace('<body class="gated">',
 PY
   (cd "$W/site" && python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1 & echo $! > "$W/srv.pid"); sleep 1
   cp "$QA"/ui-*.js "$W/"; mkdir -p "$W/scripts"; cp "$QA"/ui-*.js "$W/scripts/"
-  for t in ui-scen ui-asg ui-board ui-vip ui-autoreq ui-home ui-mgr ui-shift ui-duty; do
+  for t in ui-scen ui-asg ui-board ui-vip ui-autoreq ui-home ui-mgr ui-shift ui-duty ui-r3; do
     echo "-- $t"; S="$W" timeout 600 node "$W/$t.js" > "$W/$t.log" 2>&1; RC=$?
     # 시험 스크립트가 중간에 죽으면(예외·시간 초과) FAIL 줄이 없어도 실패로 친다
     [ $RC -ne 0 ] && { echo "   시험 중단(종료 코드 $RC):"; grep -E "Error|Timeout|at " "$W/$t.log" | head -3 | sed 's/^/     /'; FAIL=1; }

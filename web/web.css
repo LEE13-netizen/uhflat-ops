@@ -582,3 +582,155 @@ body.simple .srow.donerow{display:none}   /* 끝난 방은 보통 화면에서(�
 .dstart .dtime{font:700 32px/1 "Barlow Semi Condensed","Noto Sans KR",sans-serif;color:var(--muted);font-variant-numeric:tabular-nums}
 .dacts{justify-content:center}
 .dacts .btn.main{min-width:60%;min-height:56px;font-size:19px}
+/* ===== [web] 2026-11-29 HOTEL OPERATION CONTROL CENTER(운영 상황판) =====
+   절제된 다크(전역 테마와 무관), 평소엔 조용한 색, 문제만 밝게. 상태색은 글자·테두리와 함께 쓴다 */
+.ctl{--c-bg:#141517;--c-pan:#1D1F22;--c-line:#2E3236;--c-ink:#ECEDEE;--c-mut:#A3A8AF;--c-ok:#6FD49A;--c-a:#F2B33D;--c-r:#FF7A70;--c-acc:#C4A27C;
+  background:var(--c-bg);color:var(--c-ink);border-radius:16px;padding:18px 20px 22px;display:grid;gap:16px;margin-bottom:18px}
+.ctl h1{margin:0;font-size:24px;line-height:1.2}
+.ctl h2{margin:0 0 10px;font-size:17px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.ctl h2 small,.ctl h3{font-size:13px;font-weight:500;color:var(--c-mut)}
+.ctl h3{margin:12px 0 8px}
+.ctl .c-ok{color:var(--c-ok)}.ctl .c-a{color:var(--c-a)}.ctl .c-r{color:var(--c-r)}
+.ctl-h{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
+.ctl-en{display:block;font:600 12.5px/1.2 "Barlow Semi Condensed",sans-serif;letter-spacing:.14em;color:var(--c-acc)}
+.ctl .chips{margin:0}
+.ctl .chips button{background:transparent;border-color:var(--c-line);color:var(--c-ink)}
+.ctl .chips button[aria-pressed=true]{background:var(--c-ink);border-color:var(--c-ink);color:var(--c-bg)}
+.ctl-tvb{margin-left:auto;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--c-acc);background:transparent;color:var(--c-acc);font-weight:700;cursor:pointer}
+.ctl-down{padding:14px 18px;border-radius:12px;background:#2A2C30;box-shadow:inset 0 0 0 2px var(--c-ink);font-size:20px;font-weight:700}
+.ctl.is-down .ctl-ov,.ctl.is-down .ctl-grid,.ctl.is-down .ctl-time,.ctl.is-down .ctl-grid3{opacity:.45;filter:grayscale(1)}
+/* ① 상태 한 줄 */
+.ctl-st{display:flex;align-items:center;gap:18px;padding:14px 18px;border-radius:14px;background:var(--c-pan);box-shadow:inset 0 0 0 1.5px var(--c-line)}
+.ctl-st.t-a{background:#221D14;box-shadow:inset 0 0 0 2px #B8862C}
+.ctl-st.t-r{background:#261818;box-shadow:inset 0 0 0 2px #D9534F}
+.ctl-pill{flex:none;padding:6px 14px;border-radius:999px;font-weight:700;font-size:16px;background:#2E3236;color:var(--c-ink)}
+.t-g .ctl-pill{background:#1F3A2A;color:var(--c-ok)}.t-a .ctl-pill{background:var(--c-a);color:#1A1206}.t-r .ctl-pill{background:var(--c-r);color:#1A0807}
+.ctl-stt{flex:1;min-width:0}
+.ctl-main{margin:0;font-size:22px;line-height:1.35;font-weight:600}
+.ctl-main b{font-weight:800}
+.ctl-sub{margin:4px 0 0;font-size:15px;color:#C9CDD2}
+.ctl-clk{flex:none;text-align:right;display:grid;gap:4px}
+.ctl-clk>b{font:700 32px/1 "Barlow Semi Condensed",sans-serif;letter-spacing:.02em}
+.ctl-clk span{font-size:13px;color:var(--c-mut);display:inline-flex;align-items:center;gap:6px;justify-content:flex-end}
+.ctl-clk.down span{color:var(--c-ink);font-size:16px;font-weight:700}
+.ctl-dot{width:9px;height:9px;border-radius:50%;background:var(--c-mut);display:inline-block}.ctl-dot.ok{background:var(--c-ok)}.ctl-dot.down{background:var(--c-r)}.ctl-dot.connecting{background:var(--c-a)}
+/* A 전체 현황 */
+.ctl-ov{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}
+.ctl-kpi{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:76px;padding:10px 12px;border-radius:12px;border:1px solid var(--c-line);background:var(--c-pan);color:var(--c-ink);text-align:left;cursor:pointer}
+.ctl-kpi:disabled{cursor:default;opacity:1}
+.ctl-kpi b{font:700 28px/1 "Barlow Semi Condensed",sans-serif}
+.ctl-kpi span{font-size:13.5px;color:var(--c-mut);font-weight:600}
+.ctl-kpi small{font-size:12px;color:var(--c-mut)}
+.ctl-kpi.ok b{color:var(--c-ok)}.ctl-kpi.a{border-color:#B8862C}.ctl-kpi.a b{color:var(--c-a)}.ctl-kpi.r{border-color:#D9534F}.ctl-kpi.r b{color:var(--c-r)}
+.ctl-kpi:not(:disabled):hover{border-color:var(--c-ink)}
+/* 구역 공통 */
+.ctl-z{background:var(--c-pan);border:1px solid var(--c-line);border-radius:14px;padding:14px 16px;min-width:0}
+.ctl-grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:14px;align-items:start}
+.ctl-grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;align-items:start}
+.ctl-empty{margin:4px 0;color:var(--c-mut);font-size:14px}
+.ctl-note{margin:10px 0 0;font-size:12.5px;color:var(--c-mut);line-height:1.5}
+.ctl-more{margin-top:8px;min-height:40px;width:100%;border:1px dashed #4A4F55;border-radius:10px;background:transparent;color:var(--c-mut);font-weight:600;cursor:pointer}
+/* ② 객실(건물 단면) */
+.ctl-bs{display:flex;flex-wrap:wrap;align-items:flex-end;gap:18px 24px}
+.ctl-b{display:flex;flex-direction:column;gap:6px}
+.ctl-fls{display:flex;flex-direction:column;gap:3px}
+.ctl-fl{display:flex;align-items:center;gap:6px}
+.ctl-fn{width:30px;text-align:right;font:600 12.5px "Barlow Semi Condensed",sans-serif;color:#80868E}
+.ctl-ws{display:flex;gap:3px;flex-wrap:nowrap}
+.ctl-bn{margin-left:36px;padding-top:6px;border-top:2px solid #3A3E44;font-weight:700;font-size:15px}
+.ctl-bn small{color:var(--c-mut);font-weight:500;margin-left:6px}
+.cw{width:34px;height:24px;box-sizing:border-box;padding:0;border-radius:4px;border:1px solid transparent;font:600 12px/1 "Barlow Semi Condensed",sans-serif;cursor:pointer;display:inline-block}
+.cw-out{background:#34465E;color:#D6E2F2}
+.cw-wait{background:#3B4F6E;color:#E6EEF9;border-color:#7FA8E8}
+.cw-cleaning{background:#6B5A33;color:#F6E8C8}
+.cw-insp{background:#8A6C2A;color:#FFF3D6}
+.cw-ready{background:#2F7A51;color:#E8FFF1}
+.cw-stay{background:#262E35;color:#B9C3CC;border-color:#333D46}
+.cw-free{background:transparent;color:#7D838B;border:1px dashed #3C4047}
+.cw-ns{background:repeating-linear-gradient(135deg,#25272A 0 4px,#1B1C1E 4px 8px);color:#6F757D;border-color:#2E3236}
+.cw-none{background:#202326;color:#7D838B;border-color:#2B2F33}
+.cw.dft{box-shadow:0 0 0 2px var(--c-bg),0 0 0 4px var(--c-r)}
+.cw.vip{box-shadow:0 0 0 2px var(--c-bg),0 0 0 4px var(--c-acc)}
+.cw.dft.vip{box-shadow:0 0 0 2px var(--c-bg),0 0 0 4px var(--c-r),0 0 0 6px var(--c-acc)}
+.cw:focus-visible{outline:3px solid var(--c-ink);outline-offset:2px}
+.ctl-lg{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:12px;font-size:12.5px;color:#C9CDD2}
+.ctl-lg span{display:inline-flex;align-items:center;gap:6px}
+.ctl-lg .cw{width:18px;height:12px;cursor:default}
+/* ③ 손볼 곳 */
+.ctl-iss{display:flex;flex-direction:column;gap:8px}
+.ctl-iss h2{margin-bottom:2px}
+.ctl-is{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 12px;border-radius:10px;border:1px solid var(--c-line);background:#232528;color:var(--c-ink);text-align:left;cursor:pointer}
+.ctl-is b{flex:none;min-width:56px;font:700 22px/1 "Barlow Semi Condensed",sans-serif}
+.ctl-is span{display:flex;flex-direction:column;min-width:0}
+.ctl-is em{font-style:normal;font-weight:700;font-size:14.5px}
+.ctl-is small{font-size:12.5px;color:#C9CDD2}
+.ctl-is.t2{box-shadow:inset 5px 0 0 var(--c-r)}.ctl-is.t2 b,.ctl-is.t2 em{color:var(--c-r)}
+.ctl-is.t1{box-shadow:inset 5px 0 0 var(--c-a)}.ctl-is.t1 b,.ctl-is.t1 em{color:var(--c-a)}
+/* ④ 시간축 */
+.ctl-svg{width:100%;height:auto;display:block}
+.ctl-svg .ax{stroke:#3A3E44;stroke-width:1.5}.ctl-svg .g{stroke:#3A3E44;stroke-dasharray:3 5}
+.ctl-svg .cv{fill:none;stroke:var(--c-ok);stroke-width:3;stroke-linejoin:round}
+.ctl-svg .co{fill:#34507A}
+.ctl-svg .dl{stroke:var(--c-r);stroke-width:1.5;stroke-dasharray:5 4}.ctl-svg .nw{stroke:var(--c-ink);stroke-width:2}
+.ctl-svg .tx{fill:var(--c-mut);font:600 13px "Barlow Semi Condensed","Noto Sans KR",sans-serif}
+.ctl-svg .dlt{fill:var(--c-r)}.ctl-svg .nwt{fill:var(--c-ink)}
+.ctl-dl{display:flex;flex-wrap:wrap;gap:6px 24px;margin-top:6px;font-size:14px;color:#C9CDD2}
+.dc-t-FO{color:#5CC8C2}.dc-t-HK{color:#B89AF0}.dc-t-FM{color:#F2A65A}
+/* 업무 흐름 */
+.ctl-pipe{display:flex;align-items:stretch;gap:6px;flex-wrap:wrap}
+.ctl-pp{flex:1 1 84px;min-width:84px;border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:2px;width:auto;height:auto;cursor:default;font-family:"Noto Sans KR",sans-serif}
+.ctl-pp b{font:700 26px/1 "Barlow Semi Condensed",sans-serif}
+.ctl-pp span{font-size:12.5px;font-weight:600}
+.ctl-pp small{font-size:11.5px;font-weight:700}
+.ctl-pp.jam{box-shadow:0 0 0 2px var(--c-a)}
+.ctl-ar{align-self:center;color:var(--c-mut);font-size:20px}
+.ctl-t{width:100%;font-size:14px;color:var(--c-ink)}
+.ctl-t th,.ctl-t td{border-bottom:1px solid var(--c-line);padding:6px 6px}
+.ctl-t thead th{color:var(--c-mut);font-size:12.5px}
+.ctl-t tbody th{font-weight:600}
+.ctl-t .dc{min-width:0}
+/* 시설 · 분석 */
+.ctl-list{display:grid;gap:6px}
+.ctl-li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 10px;align-items:center;padding:8px 10px;border-radius:10px;border:1px solid var(--c-line);background:#232528;color:var(--c-ink);text-align:left;cursor:pointer;min-height:48px}
+.ctl-li b{grid-row:1/span 2;font:700 20px "Barlow Semi Condensed",sans-serif;min-width:48px}
+.ctl-li span{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ctl-li small{font-size:12px;color:var(--c-mut)}
+.ctl-li.t2{box-shadow:inset 4px 0 0 var(--c-r)}.ctl-li.t1{box-shadow:inset 4px 0 0 var(--c-a)}
+.ctl-ms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ctl-m{border:1px solid var(--c-line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:2px;background:#232528}
+.ctl-m span{font-size:12.5px;color:var(--c-mut);font-weight:600}
+.ctl-m b{font:700 24px/1.1 "Barlow Semi Condensed","Noto Sans KR",sans-serif}
+.ctl-m b.na{font:700 15px/1.4 "Noto Sans KR",sans-serif;color:var(--c-mut)}
+.ctl-m small{font-size:11.5px;color:var(--c-mut)}
+@media(max-width:1100px){.ctl-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.ctl{padding:12px;border-radius:12px}.ctl-st{flex-wrap:wrap;gap:10px}.ctl-clk{text-align:left}.ctl-main{font-size:18px}.ctl-bs{overflow-x:auto;flex-wrap:nowrap;padding-bottom:6px}.ctl-ms{grid-template-columns:minmax(0,1fr)}.ctl-tvb{display:none}}
+/* TV 보기: 머리·메뉴·알림 줄을 숨기고 글자를 키운다(조작 없이 보는 화면). Esc로 끝 */
+body.ctltv header,body.ctltv .side,body.ctltv .backbar,body.ctltv #openbar,body.ctltv .dutybar,body.ctltv .inbar,body.ctltv footer,body.ctltv #alert,body.ctltv #conn{display:none!important}
+body.ctltv main{padding-top:8px}
+body.ctltv .ctl{font-size:20px;min-height:calc(100vh - 16px)}
+body.ctltv .ctl-main{font-size:34px}body.ctltv .ctl-sub{font-size:24px}body.ctltv .ctl-pill{font-size:26px;padding:8px 20px}
+body.ctltv .ctl-clk>b{font-size:52px}body.ctltv .ctl-clk span{font-size:20px}
+body.ctltv .ctl h2{font-size:24px}body.ctltv .ctl-kpi b{font-size:40px}body.ctltv .ctl-kpi span{font-size:18px}
+body.ctltv .ctl-is em{font-size:22px}body.ctltv .ctl-is small{font-size:18px}body.ctltv .ctl-is b{font-size:32px}
+body.ctltv .ctl-grid3{display:none}body.ctltv .ctl-dl{font-size:20px}body.ctltv .ctl-svg .tx{font-size:18px}
+.ctl-t .dc{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;min-width:0;width:auto;height:auto;padding:3px 8px}
+.ctl-rlink{display:none}
+@media(max-width:600px){
+  .ctl-h{order:0}.ctl-down{order:0}.ctl-st{order:1}.ctl-grid{order:2}.ctl-ov{order:3}.ctl-time{order:4}.ctl-grid3{order:5}
+  .ctl-st{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center}
+  .ctl-stt{grid-column:1/-1;grid-row:2}
+  .ctl-clk{justify-self:end;text-align:right}
+  .ctl-ov{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .ctl-kpi{min-height:58px;padding:7px 8px}.ctl-kpi b{font-size:21px}.ctl-kpi span{font-size:12px}.ctl-kpi small{display:none}
+  .ctl-rooms{display:none}
+  .ctl-rlink{display:block}
+}
+/* TV: 객실 칸을 키우고, 화면 높이에 맞게 전체를 줄인다(app.js ctlFit) */
+body.ctltv .cw{width:44px;height:26px;font-size:15px}
+body.ctltv .ctl-grid{grid-template-columns:minmax(0,1fr) 520px}
+body.ctltv .ctl-ov{grid-template-columns:repeat(9,minmax(0,1fr))}
+body.ctltv .ctl-kpi{min-height:0;padding:8px 12px}body.ctltv .ctl-kpi small{font-size:15px}
+body.ctltv .ctl-h .chips{display:none}
+body.ctltv .ctl-lg{font-size:16px}
+body.ctltv .ctl-svg{height:210px}   /* 넓은 화면에서 시간축이 너무 커지지 않게(비율 유지, 가운데) */
+body.ctltv .ctl-ov{display:none}   /* TV = 고정 4구역만(숫자 타일은 PC·태블릿에서) */

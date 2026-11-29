@@ -754,3 +754,34 @@ body.ctltv .ctl-ov{display:none}   /* TV = 고정 4구역만(숫자 타일은 PC
 .nx-m{font-size:13.5px;color:var(--muted)}
 @media(max-width:600px){.hstrip{flex-wrap:wrap}.hs-t{flex-basis:calc(100% - 90px)}.hs-go{margin-left:auto}.nx-no{font-size:32px}.nx-a .btn.main{flex:1}}
 body.simple .nx-t p{font-size:21px}body.simple .nx-no{font-size:42px}
+/* ===== [web] 2026-11-29 상태 색 통일(어느 부서 화면이든 같은 상태 = 같은 색) =====
+   기준 = 현황판 청소 단계 색(--cs-*: 퇴실 전 · 청소 대기 · 청소 중 · 점검 대기 · 입실 가능 · 청소 X).
+   숙박 종류(퇴실·입실·퇴·입·재실·공실)는 칸 왼쪽 띠 색(--outc · --ok · --accent)으로 따로. 두 묶음은 서로 다른 색을 쓴다 */
+.chip.cs{background:var(--csb);color:var(--csf);border:0;font-weight:700}
+.srow:has(.chip.cs-pre){border-left-color:var(--cs-pre-b)}.srow:has(.chip.cs-wait){border-left-color:var(--cs-wait-b)}
+.srow:has(.chip.cs-ing){border-left-color:var(--cs-ing-b)}.srow:has(.chip.cs-chk){border-left-color:var(--cs-chk-b)}
+.srow:has(.chip.cs-ok){border-left-color:var(--cs-ok-b)}.srow:has(.chip.cs-x){border-left-color:var(--cs-x-b)}
+.srow.blinkrow,.srow.pend.blinkrow{border-left-color:var(--hot)}
+/* 단계 막대: 지난 단계·지금 단계 모두 그 단계 색, 남은 단계는 회색 */
+ol.steps li.past i,ol.steps li.now i{background:var(--csb);border-color:var(--csf);color:var(--csf)}
+ol.steps li.now i{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--csf)}
+ol.steps li.past:not(:last-child)::after{background:var(--line)}
+/* 입실 준비 막대: 입실 가능 · 청소 중·점검 대기 · 청소 대기 · 퇴실 전 */
+.rs-ready{background:var(--cs-ok-b)}.rs-clean{background:var(--cs-ing-b)}.rs-wait{background:var(--cs-wait-b)}.rs-pre{background:var(--cs-pre-b)}
+/* 운영 상황판 객실 칸·단계(다크 판 위에서도 같은 색) */
+.cw-out{background:var(--cs-pre-b);color:var(--cs-pre-f);border-color:transparent}
+.cw-wait{background:var(--cs-wait-b);color:var(--cs-wait-f);border-color:transparent}
+.cw-cleaning{background:var(--cs-ing-b);color:var(--cs-ing-f);border-color:transparent}
+.cw-insp{background:var(--cs-chk-b);color:var(--cs-chk-f);border-color:transparent}
+.cw-ready{background:var(--cs-ok-b);color:var(--cs-ok-f);border-color:transparent}
+.cw-stay{background:var(--accent-bg);color:var(--accent);border-color:transparent}
+.cw-free{background:transparent;color:#8A97A3;border:1px dashed #6F7A85}
+.cw-ns{background:#5F5E5A;color:#F1EFE8;border-color:transparent}
+.svn.cs,.svn.cs.force,.svn.cs.nreq{background:var(--csb);color:var(--csf);border-color:transparent}
+.svn.cs.cs-x{background:repeating-linear-gradient(135deg,var(--cs-x-b) 0 6px,var(--cs-x-b2) 6px 12px)}
+.chip.cs.cs-x{background:repeating-linear-gradient(135deg,var(--cs-x-b) 0 6px,var(--cs-x-b2) 6px 12px)}
+/* 재실은 청소 단계가 아니라 숙박 종류 → 현황판 칸처럼 왼쪽 청록 띠로(청소 중 하늘색과 헷갈리지 않게) */
+.cw-stay{background:#262E35;color:#C9D2DA;border-color:transparent;box-shadow:inset 4px 0 0 var(--accent)}
+.cw-stay.dft{box-shadow:inset 4px 0 0 var(--accent),0 0 0 2px var(--c-bg,#141517),0 0 0 4px var(--c-r,#FF7A70)}
+.cw-stay.vip{box-shadow:inset 4px 0 0 var(--accent),0 0 0 2px var(--c-bg,#141517),0 0 0 4px var(--c-acc,#C4A27C)}
+.ctl-pp.cw-stay{box-shadow:inset 4px 0 0 var(--accent)}

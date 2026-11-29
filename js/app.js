@@ -1048,7 +1048,7 @@
   // 원칙: 이미 있는 계산(kpiSets · OPS.Dash · 청소 기록 · 업무 · 근무)을 한 화면에 모은다. 새 수치를 만들지 않는다.
   //       예측은 하지 않는다(초기 운영): "필요 속도 = 남은 방 ÷ 남은 시간"과 "최근 1시간 실제 속도"만 나란히 보인다.
   //       표본이 적으면 숫자 대신 "데이터 부족(표본 N)"이라고 쓴다. 고정 구역: ① 상태 한 줄 ② 객실 ③ 손볼 곳 ④ 시간축 + 업무·시설·분석
-  const CTL_ST = { ns: "판매 제한", ready: "입실 준비 완료", insp: "검수 대기", cleaning: "청소 중", wait: "청소 대기", out: "퇴실 예정", stay: "입실 중(재실)", free: "공실", none: "상태 없음" };
+  const CTL_ST = { ns: "판매 제한", ready: "입실 가능", insp: "점검 대기", cleaning: "청소 중", wait: "청소 대기", out: "퇴실 전", stay: "재실", free: "공실", none: "상태 없음" };   // [web] 앱 전체와 같은 이름·색
   const CTL_ORDER = ["out", "wait", "cleaning", "insp", "ready"];
   const hhOf = t => { const d = new Date(t); return d.getHours() + d.getMinutes() / 60; };
   function ctlData() {
@@ -1084,7 +1084,7 @@
       outRows.forEach(x => { const p = (x.s || {}).prio; if (p && p.time && !isRd(x) && nowMin > OPS.Svc.windowStart(p.time)) I.push({ tone: 2, kind: "우선 준비 시각 지남", at: p.at, room: x.id, no: L(x.r.b, x.r.no), t: `우선 준비 ${p.time} 지남`, d: CTL_ST[stMap.get(x.id)] }); });
       if (nowMin >= 15 * 60 && sameLeft) I.push({ tone: 2, kind: "15시 지남 · 준비 안 된 당일 입실", at: 0, set: "o-arrnot", no: sameLeft + "실", t: "15시 지남 · 입실 준비 안 됨", d: "당일 입실 객실" });
       (K.sets["o-vipwait"] || new Set()).forEach(id => { if (!inRb(id)) return; const v = st.svc[id] || {}; I.push({ tone: 1, kind: "VIP 인스펙 대기", at: (v.done && v.done.at) || now, room: id, no: L(room(id).b, room(id).no), t: "VIP 인스펙 대기", d: v.done ? Math.round((now - v.done.at) / 60000) + "분째" : "청소·점검 먼저" }); });
-      outRows.forEach(x => { const s = x.s || {}; if (s.cleaned && !s.done && now - s.cleaned.at > 20 * 60000) I.push({ tone: 1, kind: "검수 대기 20분 넘음", at: s.cleaned.at, room: x.id, no: L(x.r.b, x.r.no), t: `검수 대기 ${Math.round((now - s.cleaned.at) / 60000)}분`, d: x.sameDayIn ? "당일 입실" : "퇴실 객실" }); });
+      outRows.forEach(x => { const s = x.s || {}; if (s.cleaned && !s.done && now - s.cleaned.at > 20 * 60000) I.push({ tone: 1, kind: "점검 대기 20분 넘음", at: s.cleaned.at, room: x.id, no: L(x.r.b, x.r.no), t: `점검 대기 ${Math.round((now - s.cleaned.at) / 60000)}분`, d: x.sameDayIn ? "당일 입실" : "퇴실 객실" }); });
       const sl = countIn(K.sets["o-staylate"] || new Set()); if (sl) I.push({ tone: 1, kind: "요청 시간 지난 재실", at: 1, set: "o-staylate", no: sl + "실", t: "요청 시간 지난 재실 청소", d: "키핑" });
       const rp = countIn(K.sets.reply || new Set()); if (rp) I.push({ tone: 1, kind: "프론트가 답할 것", at: 2, set: "reply", no: rp + "건", t: "프론트가 답할 것", d: "손님 아직 있음 · 불출 못 함" });
     }
@@ -1171,7 +1171,7 @@
     const Rs = OPS.Dash.response(st.tasks, now, 7, 5);
     const stat = (label, arr) => `<div class="ctl-m"><span>${esc(label)}</span>${arr.length >= 5 ? `<b>${median(arr)}분</b><small>표본 ${arr.length}</small>` : `<b class="na">데이터 부족</b><small>표본 ${arr.length} · 5건부터</small>`}</div>`;
     const insZ = `<section class="ctl-z ctl-ins" aria-label="운영 분석"><h2>운영 분석 <small>오늘 실제 기록</small></h2><div class="ctl-ms">
-      ${stat("1실 청소(시작→끝)", cl)}${stat("검수 대기(끝→입실 가능)", iw)}
+      ${stat("1실 청소(시작→끝)", cl)}${stat("점검 대기(청소 끝→입실 가능)", iw)}
       ${["HK", "FM"].map(d => `<div class="ctl-m"><span>${esc(OPS.deptName(d))} 응답(7일)</span>${Rs[d] && Rs[d].median != null ? `<b>${esc(OPS.Dash.dur(Rs[d].median))}</b><small>표본 ${Rs[d].n}</small>` : `<b class="na">데이터 부족</b><small>표본 ${Rs[d] ? Rs[d].n : 0}</small>`}</div>`).join("")}
       </div>${OPS.isMgr(st.role) ? `<button type="button" class="ctl-more" data-gotab="dash">통계 · 운영 기록 자세히</button>` : ""}</section>`;
     // ④ 시간축 07–22(실제 기록만): 입실 가능 누적 + 시간당 퇴실 처리 + 지금 · 15시
@@ -1495,8 +1495,8 @@
         ${multiB() ? `<div class="chips bldc">${M.buildings.map(b => { const n = svcRows().filter(x => x.r.b === b.id).length; return `<button type="button" data-svcb="${esc(b.id)}" aria-pressed="${b.id === st.svcB}">${esc(b.name)}${n ? ` <b>${n}</b>` : ""}</button>`; }).join("")}</div>` : ""}</div>
       ${d ? `<div class="svqrow"><input id="svq" type="search" inputmode="numeric" placeholder="호수 검색" value="${esc(st.svq || "")}" aria-label="청소·재실 호수 검색">${svq ? `<span class="sub" style="margin:0">「${esc(svq)}」 ${list.length}실</span>` : ""}</div>` : ""}
       ${d ? `<div class="svsum">
-        <div class="svl"><button type="button" class="svh stay" data-svgo="stay">재실 <b>${sv.stay}</b></button><div class="svi">${go("sNo", "요청 없음", sv.sNo, "nreq")}${go("sReq", "청소 요청", sv.sReq, "stay")}${go("sX", "청소 X", sv.sX)}${go("sDone", "완료", sv.sDone, "in")}${sv.sForce ? go("stay", (+OPS.CTX.forceDays || 7) + "일 점검", sv.sForce, "force") : ""}</div></div>
-        <div class="svl"><button type="button" class="svh out" data-svgo="out">퇴실 <b>${sv.out}</b></button><div class="svi">${go("oPre", "퇴실 전", sv.oPre)}${go("oIng", "퇴실 완료·청소 중", sv.oIng, "out")}${go("oRdy", "입실 가능", sv.oRdy, "in")}${sv.oExt ? go("oExt", "연장", sv.oExt) : ""}</div></div>
+        <div class="svl"><button type="button" class="svh stay" data-svgo="stay">재실 <b>${sv.stay}</b></button><div class="svi">${go("sNo", "요청 없음", sv.sNo, "nreq cs cs-pre")}${go("sReq", "청소 요청", sv.sReq, "cs cs-wait")}${go("sX", "청소 X", sv.sX, "cs cs-x")}${go("sDone", "완료", sv.sDone, "cs cs-ok")}${sv.sForce ? go("stay", (+OPS.CTX.forceDays || 7) + "일 점검", sv.sForce, "force cs cs-wait") : ""}</div></div>
+        <div class="svl"><button type="button" class="svh out" data-svgo="out">퇴실 <b>${sv.out}</b></button><div class="svi">${go("oPre", "퇴실 전", sv.oPre, "cs cs-pre")}${go("oIng", "퇴실 완료·청소 중", sv.oIng, "cs cs-ing")}${go("oRdy", "입실 가능", sv.oRdy, "cs cs-ok")}${sv.oExt ? go("oExt", "연장", sv.oExt, "cs cs-x") : ""}</div></div>
         ${sm.ack ? `<button type="button" class="needbtn svack" data-svgo="ack">키핑 미확인 <b>${sm.ack}</b> 보기</button>` : ""}
       </div>` : ""}
       ${d ? houseLine(multiB() ? st.svcB : null) : ""}${staleLine()}
@@ -1707,7 +1707,8 @@
     st.addMsg = `${no}호 ${start.slice(5).replace("-", "/")} 입실 ${nights}박을 추가했습니다.`;
   }
 
-  function chip(x) { const t = OPS.Svc.status(x); return `<span class="chip ${SVC_CLS[t] || ""}">${esc(t)}</span>`; }
+  // [web] 2026-11-29 상태 색 통일: 청소·재실 칩도 현황판 띠와 같은 단계 색(cleanStage 하나로 정함). 어느 부서 화면이든 같은 상태 = 같은 색
+  function chip(x) { const t = OPS.Svc.status(x), c = cleanStage(x); return `<span class="chip ${c ? "cs cs-" + c.k : SVC_CLS[t] || ""}">${esc(t)}</span>`; }
   // [web] 읽음 표시: 프론트→키핑(퇴실 완료·재실 요청)은 "키핑 읽음", 키핑→프론트(입실 가능)는 "프론트 읽음"
   const rdWho = o => `${tAt(o)} ${nameOf(o.uid, o.by && o.by !== "(이름 없음)" ? o.by : "") || ""}`.trim();
   function foRead(x) {
@@ -2656,7 +2657,7 @@
   function miniSteps(x) {
     if (!x || x.type !== "out" || (x.s && x.s.ext)) return "";
     const ci = OUT_STEPS.findIndex(z => z[0] === outCur(x.s || {}));
-    return `<ol class="steps mini" aria-label="단계 ${ci + 1}/5 ${esc(OUT_STEPS[ci][1])}">${OUT_STEPS.map(([k, t], i) => `<li class="${i < ci ? "past" : i === ci ? "now" : ""}"><i>${i < ci ? "✓" : i + 1}</i><span>${esc(t)}</span></li>`).join("")}</ol>`;
+    return `<ol class="steps mini" aria-label="단계 ${ci + 1}/5 ${esc(OUT_STEPS[ci][1])}">${OUT_STEPS.map(([k, t], i) => `<li class="cs-${k} ${i < ci ? "past" : i === ci ? "now" : ""}"><i>${i < ci ? "✓" : i + 1}</i><span>${esc(t)}</span></li>`).join("")}</ol>`;
   }
   function roomStepper(x, r) {
     if (!x) return `<div class="stepw"><p class="sub" style="margin:0">${esc(st.rdate.slice(5).replace("-", "/"))} 이 객실은 청소 대상이 아닙니다(공실·입실만).</p></div>`;
@@ -2689,7 +2690,7 @@
     }
     const ci = steps.findIndex(z => z[0] === cur);
     return `<div class="stepw"><div class="steph"><b>${esc(st.rdate.slice(5).replace("-", "/"))} ${x.type === "out" ? "퇴실 청소" : "재실 · " + esc(kindName(x.kind))}</b><span class="sub" style="margin:0">담당 <b>${esc(asgOf(id) || "없음")}</b></span>${ackLine(x) ? `<span class="svcl">${ackLine(x)}</span>` : ""}</div>
-      <ol class="steps">${steps.map(([k, t], i) => `<li class="${i < ci ? "past" : i === ci ? "now" : ""}"><i>${i < ci ? "✓" : i + 1}</i><span>${esc(t)}</span></li>`).join("")}</ol>
+      <ol class="steps">${steps.map(([k, t], i) => `<li class="cs-${({ req: "pre", todo: "wait" })[k] || k} ${i < ci ? "past" : i === ci ? "now" : ""}"><i>${i < ci ? "✓" : i + 1}</i><span>${esc(t)}</span></li>`).join("")}</ol>
       ${next ? `<div class="stepn">${next}</div>` : ""}${note ? `<p class="sub stepnote">${esc(note)}</p>` : ""}${side.length ? `<div class="steps2">${side.join("")}</div>` : ""}
       ${next || side.length ? `<p class="sub" style="margin:6px 0 0">잘못 누르면 화면 아래 "되돌리기"를 6초 안에 누르십시오. 목록으로 한꺼번에 처리하려면 <button type="button" class="lnk" id="goSvc">청소·재실</button>.</p>` : `<p class="sub" style="margin:6px 0 0">청소 단계는 프론트·키핑이 바꿉니다.</p>`}</div>`;
   }

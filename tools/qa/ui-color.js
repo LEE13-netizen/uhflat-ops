@@ -1,0 +1,47 @@
+// 상태 색 통일: 같은 상태는 어느 부서 화면이든 같은 색(현황판 띠 · 청소·재실 칩 · 요약 버튼 · 단계 막대 · 입실 준비 막대 · 운영 상황판 칸)
+const { open, chromium } = require('./ui-common.js');
+const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
+const T = '2026-12-02';
+const CW = { pre: 'cw-out', wait: 'cw-wait', ing: 'cw-cleaning', chk: 'cw-insp', ok: 'cw-ready' }, RS = { pre: 'rs-pre', wait: 'rs-wait', ok: 'rs-ready' };
+async function stages(page) {   // 단계마다 객실 몇 개씩 만든다
+  await page.evaluate(async T => {
+    const d = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays'))[T];
+    const ids = Object.entries(d.rooms).filter(([i, s]) => s.stay === '퇴실·입실').map(([i]) => i);
+    const g = id => (JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}')[T + '__' + id]) || null, A = r => ({ name: 'qa', uid: '', role: r });
+    for (const id of ids.slice(0, 8)) await OPS.Svc.checkout(T, id, g(id), A('FO'), { no: id.split('-')[1], b: id.split('-')[0] });
+    for (const id of ids.slice(0, 6)) await OPS.Svc.start(T, id, g(id), A('HK'));
+    for (const id of ids.slice(0, 4)) await OPS.Svc.cleaned(T, id, g(id), A('HK'));
+    for (const id of ids.slice(0, 2)) await OPS.Svc.done(T, id, g(id), A('HK'), 0, 0);
+  }, T);
+  await page.waitForTimeout(400);
+}
+const bg = (page, sel) => page.evaluate(s => { const e = document.querySelector(s); return e ? getComputedStyle(e).backgroundColor : null; }, sel);
+(async () => {
+  const b = await chromium.launch();
+  for (const theme of ['day', 'night']) {
+    const got = {};
+    for (const role of ['fo', 'hk']) {
+      const { ctx, page } = await open(b, { role, time: '2026-12-02T12:00:00+09:00' });
+      await page.evaluate(t => { localStorage.setItem('opsFrameUi:theme', t); }, theme); await page.reload(); await page.waitForTimeout(700);
+      const k0 = page.locator('#lock button:visible').first(); if (await k0.count()) { await k0.click(); await page.waitForTimeout(500); }
+      await stages(page);
+      for (const tab of ['board', 'svc', 'ctl']) {
+        await page.evaluate(t => document.querySelector(`[data-tab="${t}"]`).click(), tab); await page.waitForTimeout(500);
+        for (const k of ['pre', 'wait', 'ing', 'chk', 'ok']) {
+          const add = (where, v) => { if (v && v !== 'rgba(0, 0, 0, 0)') (got[k] = got[k] || []).push(role + ':' + where + '=' + v); };
+          if (tab === 'board') { add('현황판 띠', await bg(page, `.cband.cs-${k}`)); if (RS[k]) add('입실 준비 막대', await bg(page, `.${RS[k]}`)); }
+          if (tab === 'svc') { add('청소·재실 칩', await bg(page, `.chip.cs.cs-${k}`)); add('단계 막대', await bg(page, `ol.steps li.now.cs-${k} i`)); add('요약 버튼', await bg(page, `.svn.cs.cs-${k}`)); }
+          if (tab === 'ctl') add('운영 상황판 칸', await bg(page, `.cw.${CW[k]}`));
+        }
+      }
+      await ctx.close();
+    }
+    for (const k of Object.keys(got)) {
+      const vals = new Set(got[k].map(x => x.split('=')[1]));
+      rec(`[${theme}] ${k} 단계 색이 모든 화면에서 같음`, vals.size === 1 && got[k].length >= 4, `${got[k].length}곳 · 색 ${[...vals].join(' / ')}${vals.size > 1 ? ' · ' + got[k].join(', ') : ''}`);
+    }
+  }
+  await b.close();
+  console.log(`결과: ${R.filter(Boolean).length}/${R.length}`);
+  process.exit(R.every(Boolean) ? 0 : 1);
+})();

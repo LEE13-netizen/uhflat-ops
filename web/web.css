@@ -811,3 +811,26 @@ ol.steps li.past:not(:last-child)::after{background:var(--line)}
 .cw-wait,.cw-cleaning,.cw-insp,.cw-ready{font-weight:700}
 .ctl .c-ok,.ctl-kpi.ok b{color:var(--cs-ok-b)}
 .ctl-svg .cv{stroke:var(--cs-ok-b)}
+/* ===== [web] 2026-11-29 현황판 칸도 신호등 단계로(전에는 숙박 종류: 퇴실 파랑·입실 초록 → 상황판과 달라 보였음) =====
+   칸 왼쪽 띠 · 옅은 바탕 · 아래 띠 모두 그 방의 단계 색 하나. 숙박 종류(퇴·입·입실·재실)는 칸 글자로만 */
+.rt.sg-pre{--sgc:var(--cs-pre-b)}.rt.sg-wait{--sgc:var(--cs-wait-b)}.rt.sg-ing{--sgc:var(--cs-ing-b)}.rt.sg-chk{--sgc:var(--cs-chk-b)}.rt.sg-ok{--sgc:var(--cs-ok-b)}.rt.sg-x{--sgc:var(--cs-x-b)}.rt.sg-ns{--sgc:#5F5E5A}
+.rt.rt[class*=" sg-"]:not(.sg-free){background-image:linear-gradient(var(--sgc),var(--sgc));background-repeat:no-repeat;background-position:left top;background-size:8px 100%;padding-left:calc(10px + 8px)}
+.rt.rt[class*=" sg-"]:not(.sg-free):not(.hot):not(.need){background-color:color-mix(in srgb,var(--sgc) 14%,var(--card))}
+.rt.rt.sg-wait:not(.hot):not(.need){background-color:color-mix(in srgb,var(--sgc) 12%,var(--card))}
+.rt.rt.sg-ok:not(.hot):not(.need){background-color:color-mix(in srgb,var(--sgc) 24%,var(--card))}
+.rt.rt.sg-free{background-image:none;padding-left:10px}
+.rt.rt.sg-free:not(.hot):not(.need){background-color:var(--bg)}
+.rt.rt[class*=" sg-"] .ts{color:var(--ink)}
+.rt.rt.sg-ing:not(.hot):not(.need){animation:opsTileBlink 1.4s ease-in-out infinite}
+@keyframes opsTileBlink{0%,100%{background-color:color-mix(in srgb,var(--cs-ing-b) 30%,var(--card))}50%{background-color:var(--card)}}
+@media(prefers-reduced-motion:reduce){.rt.rt.sg-ing{animation:none}}
+@media(max-width:600px){.rt.rt[class*=" sg-"]:not(.sg-free){background-size:6px 100%;padding-left:calc(8px + 6px)}}
+/* 운영 상황판 칸 = 같은 단계 키 */
+.cw-pre{background:var(--cs-pre-b);color:var(--cs-pre-f);border-color:transparent}
+.cw-ing{background:var(--cs-ing-b);color:var(--cs-ing-f);border-color:transparent;font-weight:700}
+.cw-chk{background:var(--cs-chk-b);color:var(--cs-chk-f);border-color:transparent;font-weight:700}
+.cw-ok{background:var(--cs-ok-b);color:var(--cs-ok-f);border-color:transparent;font-weight:700}
+.cw-x{background:repeating-linear-gradient(135deg,var(--cs-x-b) 0 4px,var(--cs-x-b2) 4px 8px);color:var(--cs-x-f);border-color:transparent}
+.cw.cw-ing{animation:opsCleanBlink 1.4s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){.cw.cw-ing{animation:none;background-image:repeating-linear-gradient(90deg,transparent 0 6px,rgb(0 0 0/.12) 6px 8px)}}
+.ctl-pp.cw-ing{animation:none}

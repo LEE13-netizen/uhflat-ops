@@ -98,7 +98,7 @@
     (function next(i) {
       if (i >= APP_SCRIPTS.length) { afterApp(); return; }
       const s = document.createElement("script");
-      s.src = APP_SCRIPTS[i];
+      s.src = APP_SCRIPTS[i] + (window.OPS_V ? "?v=" + window.OPS_V : "");   // [web] 배포 버전마다 새 파일
       s.onload = () => next(i + 1);
       s.onerror = () => { alert("화면 파일을 불러오지 못했습니다: " + s.src); };
       document.body.appendChild(s);

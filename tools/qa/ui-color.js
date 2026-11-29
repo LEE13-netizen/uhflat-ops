@@ -2,7 +2,7 @@
 const { open, chromium } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
 const T = '2026-12-02';
-const CW = { pre: 'cw-out', wait: 'cw-wait', ing: 'cw-cleaning', chk: 'cw-insp', ok: 'cw-ready' }, RS = { pre: 'rs-pre', wait: 'rs-wait', ok: 'rs-ready' };
+const CW = { pre: 'cw-pre', wait: 'cw-wait', ing: 'cw-ing', chk: 'cw-chk', ok: 'cw-ok' }, RS = { pre: 'rs-pre', wait: 'rs-wait', ok: 'rs-ready' };
 async function stages(page) {   // 단계마다 객실 몇 개씩 만든다
   await page.evaluate(async T => {
     const d = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays'))[T];
@@ -30,7 +30,7 @@ const bg = (page, sel) => page.evaluate(s => { const e = document.querySelector(
         await page.evaluate(t => document.querySelector(`[data-tab="${t}"]`).click(), tab); await page.waitForTimeout(500);
         for (const k of ['pre', 'wait', 'ing', 'chk', 'ok']) {
           const add = (where, v) => { if (v && v !== 'rgba(0, 0, 0, 0)') (got[k] = got[k] || []).push(role + ':' + where + '=' + v); };
-          if (tab === 'board') { add('현황판 띠', await bg(page, `.cband.cs-${k}`)); if (RS[k]) add('입실 준비 막대', await bg(page, `.${RS[k]}`)); }
+          if (tab === 'board') { add('현황판 띠', await bg(page, `.cband.cs-${k}`)); add('현황판 칸 왼쪽 띠', await page.evaluate(k => { const t = document.querySelector(`.rt.sg-${k}`); const m = t && getComputedStyle(t).backgroundImage.match(/rgba?\([^)]*\)/); return m ? m[0] : null; }, k)); if (RS[k]) add('입실 준비 막대', await bg(page, `.${RS[k]}`)); }
           if (tab === 'svc') { add('청소·재실 칩', await bg(page, `.chip.cs.cs-${k}`)); add('단계 막대', await bg(page, `ol.steps li.now.cs-${k} i`)); add('요약 버튼', await bg(page, `.svn.cs.cs-${k}`)); }
           if (tab === 'ctl') add('운영 상황판 칸', await bg(page, `.cw.${CW[k]}`));
         }

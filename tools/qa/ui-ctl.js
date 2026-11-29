@@ -35,12 +35,12 @@ const num = (page, sel) => page.evaluate(s => { const e = document.querySelector
     // 실시간 반영: 키핑이 점검 완료 → 상황판 입실 준비 완료 +1, 그 객실 칸 색
     await page.evaluate(() => document.querySelector('[data-tab="ctl"]').click()); await page.waitForTimeout(400);
     const before = await page.evaluate(() => +document.querySelectorAll('.ctl-pp b')[4].textContent);
-    const rid = await page.evaluate(() => { const e = document.querySelector('.cw.cw-insp[data-room]'); return e ? e.dataset.room : null; });
+    const rid = await page.evaluate(() => { const e = document.querySelector('.cw.cw-chk[data-room]'); return e ? e.dataset.room : null; });
     await page.evaluate(async ([T, id]) => { const cur = JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}')[T + '__' + id]; await OPS.Svc.done(T, id, cur, { name: 'qa', uid: '', role: 'HK' }, 0, 0); }, [T, rid]);
     await page.waitForTimeout(500);
     const after = await page.evaluate(() => +document.querySelectorAll('.ctl-pp b')[4].textContent);
     const cls = await page.evaluate(id => (document.querySelector(`.cw[data-room="${id}"]`) || {}).className, rid);
-    rec('실시간 반영(점검 완료 → 입실 준비 완료)', rid && after === before + 1 && /cw-ready/.test(cls), `${rid}: 준비 완료 ${before} → ${after} · 칸 ${cls}`);
+    rec('실시간 반영(점검 완료 → 입실 준비 완료)', rid && after === before + 1 && /cw-ok/.test(cls), `${rid}: 준비 완료 ${before} → ${after} · 칸 ${cls}`);
     // 손볼 곳: 최대 5 + "외 N건"
     await page.evaluate(async () => { for (let i = 0; i < 7; i++) await OPS.Core.createTask({ kind: 'repair', title: '긴급 시험 ' + i, room: '', toDept: 'FM', priority: '긴급' }, { name: 'qa', uid: '', role: 'HK' }); });
     await page.waitForTimeout(500);

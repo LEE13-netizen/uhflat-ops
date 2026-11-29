@@ -8,9 +8,9 @@ const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? '
     await page.evaluate(() => scrollTo(0, 1500)); await page.waitForTimeout(300);
     const m = await page.evaluate(() => { const h = document.querySelector('header').getBoundingClientRect(), o = document.getElementById('openbar'); const r = o && !o.hidden ? o.getBoundingClientRect() : null; return { hb: Math.round(h.bottom), ot: r ? Math.round(r.top) : null }; });
     rec('PC 알림 줄이 머리 아래(겹침 없음)', m.ot !== null && m.ot >= m.hb - 1, `머리 아래 ${m.hb}px · 알림 줄 위 ${m.ot}px`);
-    const oi = await page.evaluate(() => { const t = document.querySelector('.rt.st-oi'); return t ? getComputedStyle(t).backgroundImage : ''; });
-    const out = await page.evaluate(() => { const t = document.querySelector('.rt.st-out:not(.st-oi)'), i = document.querySelector('.rt.st-in'); return [t ? getComputedStyle(t).backgroundImage : 'none', i ? getComputedStyle(i).backgroundImage : 'none']; });
-    rec('현황판 칸: 퇴·입 두 색 / 입실 색 띠', /gradient/.test(oi) && oi.includes('50%') && /gradient/.test(out[1]), `퇴·입 ${oi.slice(0, 40)} · 입실 ${out[1].slice(0, 30)}`);
+    // 2026-11-29 사용자 지시로 바뀜: 칸 색 = 신호등 단계(숙박 종류 색 아님). 칸 왼쪽 띠가 그 칸 아래 단계 띠와 같은 색인가
+    const sg = await page.evaluate(() => { const t = document.querySelector('.rt.sg-pre'), band = t && t.querySelector('.cband'); return t ? { img: getComputedStyle(t).backgroundImage, band: band ? getComputedStyle(band).backgroundColor : '' } : null; });
+    rec('현황판 칸 띠 = 단계 색(신호등)', !!sg && sg.band && sg.img.includes(sg.band), sg ? `띠 ${sg.img.slice(0, 50)} · 단계 ${sg.band}` : '칸 없음');
     await ctx.close();
   }
   {

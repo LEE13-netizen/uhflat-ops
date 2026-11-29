@@ -575,3 +575,10 @@ body.simple .rt .tn{font-size:36px}
 body.simple .openbar .ob{font-size:15px}
 body.simple .inb{font-size:18px;min-height:56px}
 body.simple .srow.donerow{display:none}   /* 끝난 방은 보통 화면에서(완료 취소도 거기서) */
+/* [web] 로그인 직후 근무 시작 한 화면(이름 고르기 없음) */
+.dstart{display:grid;justify-items:center;gap:10px;text-align:center;padding:18px 8px 8px}
+.dstart p{margin:0;font-size:22px;line-height:1.45}
+.dstart p b{font-size:30px}
+.dstart .dtime{font:700 32px/1 "Barlow Semi Condensed","Noto Sans KR",sans-serif;color:var(--muted);font-variant-numeric:tabular-nums}
+.dacts{justify-content:center}
+.dacts .btn.main{min-width:60%;min-height:56px;font-size:19px}

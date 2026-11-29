@@ -43,11 +43,12 @@ const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? '
     await page.evaluate(() => { localStorage.setItem('opsFrameUi:dutyAskTest', '1'); localStorage.setItem('opsFrameUi:dutyMe:HK', '김민지'); }); await page.reload(); await page.waitForTimeout(900);
     const k = page.locator('#lock button:visible', { hasText: '키핑' }).first(); if (await k.count()) { await k.click(); await page.waitForTimeout(800); }
     const asked = await page.evaluate(() => document.getElementById('dlg').open && /근무 시작/.test(document.getElementById('dlgBody').textContent));
+    const noPick = await page.evaluate(() => !document.querySelector('#dlg #dutyName') && /김민지\s*님/.test(document.getElementById('dlgBody').textContent));
     if (asked) { await page.locator('#dlg [data-duty="start"]').click(); await page.waitForTimeout(500); }
     const closed = !(await page.evaluate(() => document.getElementById('dlg').open)), bar = await page.locator('.dutybar').count();
     await page.reload(); await page.waitForTimeout(900); if (await k.count()) { await k.click(); await page.waitForTimeout(600); }
     const again = await page.evaluate(() => document.getElementById('dlg').open);
-    rec('로그인 바로 근무 시작 창(근무마다 한 번)', asked && closed && bar === 0 && !again, `창 ${asked} · 시작 후 닫힘 ${closed} · 근무 시작 줄 ${bar} · 다시 들어와도 안 뜸 ${!again}`);
+    rec('로그인 바로 근무 시작 창(이름 고르기 없이 로그인 이름 · 근무마다 한 번)', asked && noPick && closed && bar === 0 && !again, `창 ${asked} · 이름 고르기 없음 ${noPick} · 시작 후 닫힘 ${closed} · 근무 시작 줄 ${bar} · 다시 들어와도 안 뜸 ${!again}`);
     await page.evaluate(async () => { await OPS.Core.createTask({ kind: 'request', title: '수건 2장 추가', room: '305', building: 'main', roomId: 'main-305', toDept: 'HK', priority: '일반' }, { name: '프론트A', uid: '', role: 'FO' }); });
     await page.waitForTimeout(500);
     const toast = await page.evaluate(() => { const t = document.getElementById('opsToast'); return t && /on hot/.test(t.className) ? t.textContent : ''; });

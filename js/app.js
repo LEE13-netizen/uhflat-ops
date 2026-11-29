@@ -2666,7 +2666,7 @@
   function dutyMe() {
     const A = OPS.Auth;
     if (A && A.kind === "personal") return { personal: true, uid: A.uid, name: A.name || "", dept: st.role };
-    const n = mem.get("dutyMe:" + st.role, "") || (st.role === "HK" ? myName() : "");
+    const n = mem.get("dutyMe:" + st.role, "") || (st.role === "HK" ? myName() : "") || (A && A.kind === "legacy" ? String(A.label || "").trim() : "");   // [web] 부서 공용 PIN은 계정 이름(예: 프론트) 그대로
     return n ? { personal: false, uid: "", name: n, dept: st.role } : null;
   }
   const myDuty = () => { const me = dutyMe(); if (!me) return null; const k = dutyKey(me); return onDuty().find(sp => sp.key === k) || null; };
@@ -2743,7 +2743,12 @@
     const k = "dutyAsk:" + st.role, ss = String(shiftStart());
     if (mem.get(k, "") === ss || mem.get("dutyHide", "") === ss) return;
     mem.set(k, ss);
-    $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>근무 시작 · ${esc(OPS.deptName(st.role))}</h3>
+    // 2026-11-29 사용자 요청: 이름을 고르지 않고 로그인한 이름 그대로 "근무 시작합니다" 한 화면. 이름을 모를 때(시험 모드 등)만 고르기
+    const me = dutyMe();
+    $("dlgBody").innerHTML = me && me.name ? `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>근무 시작</h3>
+      <div class="dstart"><span class="dc dc-${esc(st.role)}">${icon(st.role, 18)}${esc(OPS.deptName(st.role))}</span><p><b>${esc(me.name)}</b>님,<br>근무를 시작합니다.</p><span class="dtime">${esc(hm(Date.now()).split(" ")[1])}</span></div>
+      <div class="acts dacts"><button type="button" class="btn main" data-duty="start">근무 시작</button><button type="button" class="btn" data-dutyask="later">나중에</button></div>`
+      : `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>근무 시작 · ${esc(OPS.deptName(st.role))}</h3>
       <p class="sub">지금 ${esc(hm(Date.now()).split(" ")[1])}. 근무 시작을 누르면 근무 인원·운영 기록에 들어갑니다.</p>${dutyCard()}
       <div class="acts"><button type="button" class="btn" data-dutyask="later">나중에</button></div>`;
     $("dlg").showModal();
@@ -2765,7 +2770,7 @@
     if (a === "start") {
       const sel = $("dutyName");
       if (sel) { let v = sel.value; if (v === "__new") v = (prompt("이름") || "").trim().slice(0, 20); if (!v) { flash("이름을 골라 주십시오."); return; } mem.set("dutyMe:" + st.role, v); }
-      await dutyMark("start"); if ($("dlg").open && $("dlgBody").querySelector("#dutyCard")) $("dlg").close(); render(); return;
+      await dutyMark("start"); if ($("dlg").open && $("dlgBody").querySelector("#dutyCard, .dstart")) $("dlg").close(); render(); return;
     }
     if (a === "end") { await dutyMark("end"); render(); }
   });

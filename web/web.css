@@ -834,3 +834,18 @@ ol.steps li.past:not(:last-child)::after{background:var(--line)}
 .cw.cw-ing{animation:opsCleanBlink 1.4s ease-in-out infinite}
 @media(prefers-reduced-motion:reduce){.cw.cw-ing{animation:none;background-image:repeating-linear-gradient(90deg,transparent 0 6px,rgb(0 0 0/.12) 6px 8px)}}
 .ctl-pp.cw-ing{animation:none}
+/* [web] 3단계-7 우선순위 대응표(색 없음) */
+.pmap{margin:4px 0 0;font-size:13px;color:var(--muted)}.pmap span{opacity:.8}
+/* [web] 3단계-3 숙박 종류 기호(색 없음) · 3단계-6 11시 지난 퇴실 전 = 회색 칸 + 빨간 테두리 */
+.smk{font-style:normal;font-family:"Noto Sans KR",sans-serif;font-size:.52em;font-weight:700;margin-left:5px;vertical-align:.55em;color:var(--ink);opacity:.85}
+.rt.colate:not(.hot):not(.need){border:3px solid var(--hot);padding-top:6.5px;padding-bottom:12.5px}
+.cw.colate{box-shadow:inset 0 0 0 2px #FF4D4D}
+.cw.colate.dft{box-shadow:inset 0 0 0 2px #FF4D4D,0 0 0 2px var(--c-bg,#141517),0 0 0 4px var(--c-r,#FF7A70)}
+/* [web] 3단계-1 하루 마감 스냅샷 */
+.ctl-m2{grid-column:1/-1}
+.ctl-m2 b small{font:600 13px "Noto Sans KR",sans-serif;color:var(--c-mut,var(--muted));margin-left:6px}
+.snapsp{display:flex;align-items:flex-end;gap:3px;height:28px;margin:4px 0 2px}
+.snapsp i{display:block;width:12px;background:#6F7A85;border-radius:2px}
+.snapt{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+.snapt th,.snapt td{padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.snapt small{color:var(--muted)}

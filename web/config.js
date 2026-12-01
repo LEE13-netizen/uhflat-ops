@@ -20,6 +20,8 @@
   const env = q === "prod" ? "prod" : (q === "staging" || local) ? "staging" : "prod";
   window.OPS_CONFIG = Object.assign({}, ENVS[env], {
     env,
+    // 첫 화면 시스템 정보에 보이는 지점 이름(브랜드 표시용. 데이터·권한과 상관없음)
+    branch: "SEOCHO",
     // 병행 기간 동안 부서 공용 PIN(4자리) 로그인 허용. 종료할 때 false 로 바꾼다
     legacyDeptLogin: true,
     // 부서 공용 계정 목록(비밀번호는 PIN으로 만들어지며 코드에 PIN은 없습니다)

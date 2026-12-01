@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>통합 업무 시스템</title>
+<title>UHC OPERATION SYSTEM</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&family=Bodoni+Moda:opsz,wght@6..96,600..900&display=swap" rel="stylesheet">
 <style>
 /* v0.9 형식 정리 — 방향: 공항·호텔 안내 표지판
    누가: 프론트(20~30대), 외주 키핑(나이 많은 분, 야간 외국인 근무자), 시설. 대부분 서서 휴대폰으로 봄
@@ -726,7 +726,7 @@ body.locked{overflow:hidden}
 @media(min-width:601px){.lk{max-width:1040px}.lkd{grid-template-columns:repeat(4,minmax(0,1fr))}.lkd button{min-height:190px;padding:24px 10px 20px}}
 @media(min-width:601px) and (max-width:860px){.lkd{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
-<link rel="stylesheet" href="web/web.css?v=20261130a">
+<link rel="stylesheet" href="web/web.css?v=20261201a">
 </head>
 <body class="gated">
 <header>
@@ -734,7 +734,7 @@ body.locked{overflow:hidden}
     <div class="top">
       <button type="button" class="menubtn" id="menuBtn" aria-controls="side" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>메뉴</span><span class="mbadge" id="menuBadge" hidden></span></button>
       <button type="button" class="whoami" id="whoBtn" aria-label="부서 바꾸기"></button>
-      <div class="mark">OPS<small>통합 업무 시스템 · v0.23 · 1인 시험판</small></div>
+      <div class="mark"><span class="wm" title="UHC · Urban Host Company (임시 글자 워드마크)">UHC</span><span class="wmt">OPERATION<br>SYSTEM</span><small>통합 업무 시스템 · v0.23 · 1인 시험판</small></div>
       <div class="clock" id="clock" data-noi18n aria-live="off"><b id="clockT">--:--:--</b><span id="clockD"></span></div>
       <button type="button" class="adminbtn" id="adminBtn" hidden title="SYSTEM OWNER 전용"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21.5s8-3.8 8-10V5.2L12 2.5 4 5.2v6.3c0 6.2 8 10 8 10z"/><path d="m8.8 11.8 2.3 2.3 4.3-4.4"/></svg><span>SYSTEM OWNER</span></button>
       <div class="me">
@@ -767,7 +767,7 @@ body.locked{overflow:hidden}
     <label class="sideset">자동 잠금<select id="autoLock" aria-label="자동 잠금" title="이 기기에서 아무도 만지지 않으면 잠금 화면으로"><option value="0">끔</option><option value="5">5분 뒤</option><option value="10">10분 뒤</option><option value="30">30분 뒤</option></select></label>
     <label class="sideset"><span>쉬운 화면(큰 글자·꼭 필요한 것만)</span><input type="checkbox" id="simpleUi" aria-label="쉬운 화면" title="글자·버튼을 크게 하고 설명·통계를 숨깁니다. 기능과 기록은 같습니다(이 기기만)"></label>
     <label class="sideset"><span>안내 문구 숨기기</span><input type="checkbox" id="hideHint" aria-label="안내 문구 숨기기" title="화면마다 반복되는 설명 글을 이 기기에서 숨깁니다"></label>
-    <div class="sidefoot"><span>&copy; 2026 OPS 통합 업무 시스템</span><span>이준화 &middot; 010-3907-5918</span><span>h83500@gmail.com</span></div>
+    <div class="sidefoot"><span>&copy; 2026 UHC OPERATION SYSTEM</span><span>이준화 &middot; 010-3907-5918</span><span>h83500@gmail.com</span></div>
   </aside>
   <main>
     <div class="alert" id="alert" role="status"></div>
@@ -775,17 +775,17 @@ body.locked{overflow:hidden}
     <div id="view"></div>
   </main>
 </div>
-<footer class="wrap"><p id="foot"></p><p class="copy-m"><span>&copy; 2026 OPS 통합 업무 시스템</span><span>이준화 &middot; 010-3907-5918</span><span>h83500@gmail.com</span></p></footer>
+<footer class="wrap"><p id="foot"></p><p class="copy-m"><span>&copy; 2026 UHC OPERATION SYSTEM</span><span>이준화 &middot; 010-3907-5918</span><span>h83500@gmail.com</span></p></footer>
 <div class="dropzone" id="dropzone" hidden></div>
 <div class="lock" id="lock" role="dialog" aria-modal="true" aria-label="잠금 화면" hidden></div>
 <dialog id="dlg"><div class="dlg" id="dlgBody"></div></dialog>
 <div id="gate" class="gate"><div class="gbox"><div class="glogo">UHC<small>OPERATION SYSTEM · HOTEL INTEGRATED MANAGEMENT</small></div><div class="gmsg">불러오는 중…</div></div></div>
-<script>window.OPS_APP_SCRIPTS=["js/model.js","js/store.js","web/store-supabase.js","js/core.js","js/seocho-ct.js","js/office-crypto.js","js/rooms.js","js/layout.js","js/stays.js","js/i18n.js","js/desk.js","js/svc.js","js/dash.js","web/roommix.js","web/plan-seocho.js","js/app.js"];window.OPS_V="20261130a";   /* 배포할 때마다 바꾼다: 휴대폰이 예전 화면 파일을 쓰지 않게(css·js 주소 끝 ?v=) */</script>
+<script>window.OPS_APP_SCRIPTS=["js/model.js","js/store.js","web/store-supabase.js","js/core.js","js/seocho-ct.js","js/office-crypto.js","js/rooms.js","js/layout.js","js/stays.js","js/i18n.js","js/desk.js","js/svc.js","js/dash.js","web/roommix.js","web/plan-seocho.js","js/app.js"];window.OPS_V="20261201a";   /* 배포할 때마다 바꾼다: 휴대폰이 예전 화면 파일을 쓰지 않게(css·js 주소 끝 ?v=) */</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="web/config.js?v=20261130a"></script>
-<script src="web/staff.js?v=20261130a"></script>
-<script src="web/feedback.js?v=20261130a"></script>
-<script src="web/header.js?v=20261130a"></script>
-<script src="web/auth.js?v=20261130a"></script>
+<script src="web/config.js?v=20261201a"></script>
+<script src="web/staff.js?v=20261201a"></script>
+<script src="web/feedback.js?v=20261201a"></script>
+<script src="web/header.js?v=20261201a"></script>
+<script src="web/auth.js?v=20261201a"></script>
 </body>
 </html>

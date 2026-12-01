@@ -194,6 +194,39 @@
   function pad() { return `<div class="gpad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button type="button" data-k="${n}">${n}</button>`).join("")}<button type="button" data-k="C" class="sm">지움</button><button type="button" data-k="0">0</button><button type="button" data-k="B" class="sm" aria-label="한 자리 지우기">←</button></div>`; }
   function msg(d) { return `<div class="gmsg ${S.err ? "err" : ""}" role="status">${esc(S.msg || d)}</div>`; }
   const logo = () => `<div class="glogo">UHC<small>OPERATION SYSTEM · HOTEL INTEGRATED MANAGEMENT</small></div>${CFG.env !== "prod" ? `<div class="genv">${esc(CFG.name)} 환경</div>` : ""}`;
+  /* 브랜드 첫 화면(2026-12-01). 공식 로고 파일이 저장소에 없어 글자 워드마크(임시)를 쓴다 — 로고를 다시 그리지 않는다.
+     SYSTEM STATUS는 꾸밈 글자가 아니라 실제 서버 응답(/auth/v1/health)으로 정한다: 확인 중 → CONNECTED / OFFLINE */
+  const SYS = { st: "checking", at: 0 };
+  const SYS_TXT = { checking: "CHECKING", ok: "CONNECTED", down: "OFFLINE" };
+  const SYS_KO = { checking: "서버 연결 확인 중", ok: "서버 연결됨", down: "서버 응답 없음 — 인터넷 연결을 확인해 주십시오" };
+  function sysHtml() { return `<span class="gsys-d" aria-hidden="true"></span><b>${SYS_TXT[SYS.st]}</b><small>${esc(SYS_KO[SYS.st])}</small>`; }
+  function paintSys() { document.querySelectorAll("[data-gsys]").forEach(e => { e.dataset.st = SYS.st; e.innerHTML = sysHtml(); }); }
+  async function checkSys() {
+    const ac = typeof AbortController === "function" ? new AbortController() : null, t = ac && setTimeout(() => ac.abort(), 6000);
+    try { const r = await fetch(CFG.supabaseUrl + "/auth/v1/health", { headers: { apikey: CFG.supabaseKey }, cache: "no-store", signal: ac ? ac.signal : undefined }); SYS.st = r.ok ? "ok" : "down"; }
+    catch (e) { SYS.st = "down"; }
+    finally { if (t) clearTimeout(t); SYS.at = Date.now(); paintSys(); }
+  }
+  // 첫 화면이 떠 있는 동안만 30초마다 다시 확인(들어간 뒤에는 앱의 연결 표시가 맡는다)
+  setInterval(() => { const g = $("gate"); if (g && !g.hidden && !g.classList.contains("over")) checkSys(); }, 30000);
+  function brandPanel() {
+    return `<aside class="gbrand" aria-label="UHC OPERATION SYSTEM">
+      <div class="gb-id"><span class="gb-wm" title="임시 글자 워드마크 — 공식 로고 파일로 바꿀 자리">UHC</span><span class="gb-co">URBAN HOST COMPANY</span></div>
+      <div class="gb-fac" aria-hidden="true"><i></i></div>
+      <div class="gb-tt"><b>OPERATION SYSTEM</b><span>HOTEL INTEGRATED MANAGEMENT</span></div>
+      <dl class="gb-sys">
+        <div><dt>BRANCH</dt><dd>${esc(CFG.branch || "SEOCHO")}</dd></div>
+        <div><dt>SYSTEM STATUS</dt><dd class="gsys" data-gsys data-st="${SYS.st}">${sysHtml()}</dd></div>
+        <div><dt>MODE</dt><dd>INTEGRATED</dd></div>
+        <div><dt>ENVIRONMENT</dt><dd>${CFG.env === "prod" ? "PRODUCTION" : "STAGING · 시험"}</dd></div>
+      </dl>
+    </aside>`;
+  }
+  // 왼쪽 브랜드 · 오른쪽 로그인(휴대폰은 위아래). 업무 화면에는 브랜드 그림을 쓰지 않는다
+  function shell(inner, wide) {
+    return `<div class="gsplit ${wide ? "" : "gs-pin"}">${brandPanel()}<div class="gmain"><div class="gbox ${wide ? "gwide" : ""}">
+      <div class="ghead"><span class="gclock" id="gClock">${esc(clockTxt())}</span>${CFG.env !== "prod" ? `<span class="genv">${esc(CFG.name)} 환경</span>` : ""}</div>${inner}</div></div></div>`;
+  }
 
   function deptHead(id) {
     const d = gDept(id);
@@ -203,10 +236,11 @@
     const g = $("gate");
     const foot = `<p class="gfoot">공용 기기는 사용 후 <b>잠금</b>을 눌러 주십시오.</p>`;
     if (S.mode === "pick") {
-      g.innerHTML = `<div class="gbox gwide">${logo()}<span class="gclock" id="gClock">${esc(clockTxt())}</span>
-        <p class="lkq">부서를 선택해 주십시오</p>${S.msg ? msg("") : ""}
+      g.classList.add("gsp");
+      g.innerHTML = shell(`<p class="lkq">부서를 선택해 주십시오</p>${S.msg ? msg("") : ""}
         <div class="lkd">${GATE_DEPTS.map(d => `<button type="button" data-gdept="${d.id}" class="lk-${d.id}"><span class="ic">${gIcon(d.id, 48)}</span><b>${esc(d.name)}</b><small>${esc(d.en)}</small></button>`).join("")}</div>
-        ${foot}</div>`;
+        ${foot}`, true);
+      if (!SYS.at) checkSys();
       return;
     }
     let body;
@@ -221,10 +255,12 @@
       body = `<button type="button" class="gback" id="gPersonal">← 개인 계정(이름 + PIN)으로</button>${deptHead(S.dept)}
         ${dots()}${msg((S.dept === "MG" ? "SYSTEM OWNER" : "부서") + " 공용 PIN 4자리를 누르십시오")}${pad()}`;
     }
-    g.innerHTML = `<div class="gbox">${logo()}${body}${foot}</div>`;
+    g.classList.add("gsp");
+    g.innerHTML = shell(body + foot);
+    if (!SYS.at) checkSys();
     // 이름이 비어 있으면 이름 칸, 아니면 PIN 칸(키보드 숫자 입력)에 커서
     const idEl = $("gId"), dEl = $("gDots");
-    if (idEl && !S.id) idEl.focus(); else if (dEl && !S.busy) dEl.focus({ preventScroll: true });
+    if (idEl && !S.id) idEl.focus({ preventScroll: true }); else if (dEl && !S.busy) dEl.focus({ preventScroll: true });
   }
 
   async function tryLogin() {
@@ -270,6 +306,7 @@
   function renderChange() {
     const labels = [C.forced ? "받은 임시 PIN 6자리" : "지금 PIN 6자리", "새 PIN 6자리", "새 PIN 한 번 더"];
     const v = [C.cur, C.a, C.b][C.step];
+    $("gate").classList.remove("gsp");   // PIN 변경은 짧은 확인 창이므로 브랜드 화면 없이
     $("gate").innerHTML = `<div class="gbox">${logo()}
       <div class="gdept">${C.forced ? "처음 로그인 — PIN을 바꿔 주십시오" : "PIN 변경"}</div>
       <div class="gmsg">${esc(labels[C.step])}</div>

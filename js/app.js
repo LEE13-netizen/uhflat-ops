@@ -19,6 +19,7 @@
     { id: "rooms", name: "보관함" },           // [web] 이슈 목록 → 종류별 보관함
     { id: "log", name: "이력" },
     { id: "dash", name: "통계", mg: true },
+    { id: "naudit", name: "월정산·특이사항", mg: true },   // [web] 2026-12-01 나이트 오딧 특이사항 → 관리자 월정산(관리자만, DB도 관리자만)
     { id: "settings", name: "설정" }
   ];
   const LATER = {
@@ -67,7 +68,7 @@
   // v0.23: 통계는 관리자(소유자)와 매니지먼트
   // [web] 부서별 첫 화면: 키핑 → 청소·재실(내 방), 시설 → 작업대, 프론트·관리자 → 현황판
   const HOME = { HK: "svc", FM: "work", MG: "ctl", MN: "ctl" }, homeTab = r => HOME[r] || "board";
-  const fitTab = () => { if (!OPS.isMgr(st.role) && st.tab === "dash") st.tab = "board"; st.bf = ""; };
+  const fitTab = () => { if (!OPS.isMgr(st.role) && TABS.some(t => t.mg && t.id === st.tab)) st.tab = "board"; st.bf = ""; };
   { const t0 = mem.get("tab", ""); if (t0 && TABS.some(t => t.id === t0)) st.tab = t0; else st.tab = homeTab(st.role); mem.set("tab", ""); }
   fitTab();
   st.bMode = ["plan", "stack"].includes(mem.get("bmode", "grid")) ? mem.get("bmode", "grid") : "grid";   // [web] stack = 건물 배치도
@@ -3365,6 +3366,136 @@
   }
   // 화면 아래 고정 알림(스크롤해도 보임). 3.5초 뒤 사라진다
   let toastT = 0;
+  // ---------- [web] 2026-12-01 월정산 · 나이트 오딧 특이사항(관리자만) ----------
+  // 나이트 오딧 직원용 "관리자에게 보내기" 파일을 올려 운영 DB에 모은다(자동 연결 없음). 계산은 js/naudit.js(OPS.NA)
+  const NA = () => OPS.NA;
+  st.na = { issues: [], imps: [], sub: false, ready: false, ym: "", open: "", prev: null, msg: "", err: false, errBy: false, busy: false };
+  function naSub() {
+    if (st.na.sub || !OPS.isMgr(st.role) || !NA()) return;
+    st.na.sub = true;
+    const fail = e => { st.na.msg = "특이사항을 불러오지 못했습니다(관리자 계정인지 확인): " + ((e && e.message) || e); st.na.err = true; soon(); };
+    Store.watch(NA().COL.issue, list => { st.na.issues = list; st.na.ready = true; if (st.tab === "naudit") soon(); }, fail);
+    Store.watch(NA().COL.imp, list => { st.na.imps = list; if (st.tab === "naudit") soon(); }, fail);
+  }
+  const naYm = () => {
+    if (st.na.ym) return st.na.ym;
+    const d = new Date(); if (d.getDate() <= 10) d.setDate(0);   // 매달 10일까지는 지난달 정산을 먼저 보여 준다
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+  };
+  const naShift = (ym, k) => { const [y, m] = ym.split("-").map(Number), d = new Date(y, m - 1 + k, 1); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };
+  const NA_ST = { open: ["open", "●"], chk: ["chk", "◐"], hold: ["hold", "Ⅱ"], done: ["done", "✓"] };
+  const naSt = (x, raw) => `<span class="na-st na-${NA_ST[x.s][0]}"><i aria-hidden="true">${NA_ST[x.s][1]}</i>${esc(raw && x.stRaw ? x.stRaw.replace("확인필요", "확인 필요").replace("보고필요", "보고 필요") : NA().STATE_LABEL[x.s])}</span>`;
+  const naAmt = x => !x.amt ? "—" : x.dir ? NA().signed(x.dir === "-" ? -x.amt : x.amt) : NA().won(x.amt);
+  const naAge = x => { const t = x.date ? new Date(x.date + "T00:00:00+09:00").getTime() : 0; const n = t ? Math.floor((Date.now() - t) / 864e5) : 0; return n > 0 ? n + "일째" : "오늘"; };
+  const naGrp = (rows, title, sub) => `<section class="card na-grp"><h2>${esc(title)}${sub ? ` <small>${esc(sub)}</small>` : ""}</h2>
+      ${rows.length ? `<table class="na-t"><thead><tr><th>${title === "채널별" ? "채널" : "유형"}</th><th class="num">건수</th><th class="num">금액 영향(원)</th><th class="num">미처리</th></tr></thead><tbody>
+      ${rows.map(g => `<tr><td>${esc(g.k)}</td><td class="num">${g.n}</td><td class="num">${g.net || !g.undir ? (g.amt ? NA().signed(g.net) : "—") : NA().won(g.undir)}${g.undir && (g.net || g.amt !== g.undir) ? `<small class="na-ud">방향 미기록 ${NA().won(g.undir)}</small>` : g.undir ? `<small class="na-ud">방향 미기록</small>` : ""}</td><td class="num">${g.pend || ""}</td></tr>`).join("")}
+      </tbody><tfoot><tr><td>합계</td><td class="num">${rows.reduce((a, g) => a + g.n, 0)}</td><td class="num">${(() => { const net = rows.reduce((a, g) => a + g.net, 0), ud = rows.reduce((a, g) => a + g.undir, 0), amt = rows.reduce((a, g) => a + g.amt, 0); return (net || !ud ? (amt ? NA().signed(net) : "—") : NA().won(ud)) + (ud && net ? `<small class="na-ud">방향 미기록 ${NA().won(ud)}</small>` : ""); })()}</td><td class="num">${rows.reduce((a, g) => a + g.pend, 0) || ""}</td></tr></tfoot></table>` : `<p class="sub">이 달 기록이 없습니다.</p>`}</section>`;
+  function naDetail(x) {
+    const f = x.lastFile || x.firstFile || {}, F = NA().FIELD_LABEL, show = v => v == null || v === "" ? "없음" : String(v);
+    const rows = [["내용", x.content], [x.src === "cp" ? "조치" : "", x.action], ["비고", x.remark],
+      x.before != null ? ["정정 전 → 후", NA().won(x.before) + " → " + NA().won(x.after) + "원"] : ["정정 전 → 후", "나이트 오딧에 기록 없음(예전 파일)"],
+      x.src === "cp" ? ["심각도 · 후속 조치", [x.sev, x.fu, x.fuDone].filter(Boolean).join(" · ")] : ["", ""],
+      ["기록", [x.by, x.uBy && x.uBy !== x.by ? "수정 " + x.uBy : ""].filter(Boolean).join(" · ")],
+      x.errBy ? ["기입 오류자", st.na.errBy ? x.errBy : "숨김(위 '기입 오류자 보기'를 누르면 보임)"] : ["", ""],
+      ["받은 파일", `${f.file || ""} · 보낸 사람 ${f.by || ""} · 기기 …${String(f.dev || "").slice(-6)}${f.at ? " · " + hm(f.at) : ""}`]].filter(r => r[0]);
+    const log = (x.log || []).map(l => `<li>${esc(hm(l.at))} ${esc(l.act)} · ${esc(l.who || "")}${l.file ? " · " + esc(l.file) : ""}${(l.ch || []).length ? `<br><small>${l.ch.map(([k, a, b]) => `${esc(F[k] || k)}: ${esc(show(a))} → ${esc(show(b))}`).join(" / ")}</small>` : ""}</li>`).join("");
+    return `<div class="na-det"><dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(show(v))}</dd>`).join("")}</dl>${log ? `<p class="na-h">받은·정정 이력</p><ul class="na-log">${log}</ul>` : ""}</div>`;
+  }
+  function naView() {
+    naSub();
+    if (!NA()) return `<section class="card"><p>월정산 모듈을 불러오지 못했습니다. 새로고침해 주십시오.</p></section>`;
+    if (!OPS.isMgr(st.role)) return `<section class="card"><p>관리자 전용 화면입니다.</p></section>`;
+    const ym = naYm(), S = NA().month(st.na.issues, st.na.imps, ym), m = +ym.slice(5, 7);
+    const msg = st.na.msg ? `<div class="na-msg ${st.na.err ? "err" : ""}" role="status">${esc(st.na.msg)}</div>` : "";
+    const P = st.na.prev;
+    const prev = P ? `<section class="card na-prev"><h2>올릴 파일 확인</h2><table class="na-t"><thead><tr><th>파일</th><th>보낸 사람 · 기기</th><th>근무일</th><th class="num">새 기록</th><th class="num">바뀐 기록</th><th class="num">같은 기록</th></tr></thead><tbody>
+        ${P.map(p => p.error ? `<tr><td>${esc(p.file)}</td><td colspan="5" class="na-bad">${esc(p.error)}</td></tr>` : `<tr><td>${esc(p.meta.file)}</td><td>${esc(p.meta.by)} · …${esc(p.meta.device.slice(-6))}</td><td>${esc(NA().mdOf(p.meta.shift))} 밤${p.meta.noIssue ? " · <b>이상 없음(0건)</b>" : ""}</td><td class="num">${p.n.new}</td><td class="num">${p.n.upd}</td><td class="num">${p.n.same}</td></tr>`).join("")}
+        </tbody></table><p class="sub">같은 기록은 건너뛰고, 나이트 오딧에서 고친 기록만 덮어씁니다(이전 값은 이력에 남음). 카드·연락처·투숙객 이름·예약번호는 가린 뒤 저장합니다.</p>
+        <div class="na-acts"><button type="button" class="btn main" data-na="apply" ${P.some(p => !p.error) && !st.na.busy ? "" : "disabled"}>${st.na.busy ? "저장 중…" : "운영 DB에 저장"}</button><button type="button" class="btn" data-na="cancel">취소</button></div></section>` : "";
+    const head = `<div class="na-bar">
+        <span class="na-seg"><button type="button" data-na="prevm" aria-label="이전 달">‹</button><b>${ym.slice(0, 4)}년 ${m}월</b><button type="button" data-na="nextm" aria-label="다음 달">›</button></span>
+        <label class="btn main na-up">나이트 오딧 파일 올리기<input type="file" id="naFile" accept=".json,application/json" multiple hidden></label>
+        <button type="button" class="btn" data-na="copy" ${S.total ? "" : "disabled"}>보고서 복사</button>
+        <button type="button" class="btn" data-na="xlsx" ${S.total ? "" : "disabled"}>엑셀 내려받기</button>
+      </div><p class="na-basis">${esc(NA().basisText(S))}</p>`;
+    if (!st.na.ready) return head + msg + prev + `<section class="card"><p class="sub">불러오는 중…</p></section>`;
+    const verdict = `<section class="card na-o1"><p class="na-verdict">${esc(NA().headline(S))}</p>
+        <p class="sub">예약 오류 ${S.re.length}건 · 컴플레인 ${S.cp.length}건${S.hold ? ` · 보류 ${S.hold}건` : ""}${S.top ? ` · 가장 많은 유형: ${esc(S.top.k)} ${S.top.n}건` : ""}${S.miss ? ` · <b class="na-bad">파일 안 받은 날 ${S.miss}일</b>` : ""}</p>
+        ${S.undir ? `<p class="na-gap">방향 미기록 ${NA().won(S.undir)}원: 예전 나이트 오딧 파일에는 증감(+/−)이 없어 크기만 따로 더했습니다.</p>` : ""}</section>`;
+    const kpis = `<div class="na-kpis na-o3">
+        <div class="na-kpi"><span>총 건수</span><b>${S.total}</b><small>예약 오류 ${S.re.length} · 컴플레인 ${S.cp.length}</small></div>
+        <div class="na-kpi"><span>금액 영향 합계</span><b>${S.hasDir ? NA().signed(S.net) : NA().won(S.undir)}</b><small>원${S.hasDir ? ` · 증가 +${NA().won(S.plus)} · 감소 −${NA().won(S.minus)}` : " · 방향 미기록"}${S.hasDir && S.undir ? ` · 방향 미기록 ${NA().won(S.undir)}` : ""}</small></div>
+        <div class="na-kpi ${S.pend ? "hot" : ""}"><span>미처리</span><b>${S.pend}</b><small>미해결 ${S.pendBy.open} · 확인 필요 ${S.pendBy.chk}</small></div>
+        <div class="na-kpi"><span>가장 많은 유형</span><b class="na-kt">${S.top ? esc(S.top.k) : "없음"}</b><small>${S.top ? `${S.top.n}건${S.top.amt ? " · " + NA().won(S.top.amt) + "원" : ""}` : ""}</small></div></div>`;
+    const todo = `<section class="card na-o2"><h2>처리할 것 먼저 <small>미처리 → 금액 큰 것 → 오래된 것</small></h2>
+        ${S.todo.length ? `<ol class="na-todo">${S.todo.slice(0, 10).map(x => `<li><button type="button" data-naopen="${esc(x.id)}">${naSt(x, true)}<span class="na-tt">${esc(NA().mdOf(x.date))} · ${esc(x.room ? x.room + "호" : "객실 미기재")} · ${esc(x.src === "cp" ? (x.cat || "컴플레인") : x.ch)} · ${esc(x.type)}</span><span class="na-amt num">${naAmt(x)}</span><span class="na-mm">${esc(naAge(x))}${x.by ? " · 기록 " + esc(x.by) : ""}${x.content ? " · " + esc(x.content.slice(0, 60)) : ""}</span></button></li>`).join("")}</ol>${S.todo.length > 10 ? `<p class="sub">외 ${S.todo.length - 10}건은 아래 상세 목록에</p>` : ""}` : `<p class="sub">미처리 없음</p>`}</section>`;
+    const list = S.L.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)) || (b.amt || 0) - (a.amt || 0));
+    const detail = `<section class="card na-o5"><h2>상세 목록 <small>${list.length}건 · 줄을 누르면 메모·받은 파일·정정 이력</small></h2>
+        <div class="na-acts"><button type="button" class="btn sm" data-na="errby" aria-pressed="${st.na.errBy}">${st.na.errBy ? "기입 오류자 숨기기" : "기입 오류자 보기"}</button></div>
+        ${list.length ? `<div class="na-list" role="list">${list.map(x => `<div class="na-row ${st.na.open === x.id ? "on" : ""}" role="listitem"><button type="button" class="na-rb" data-naopen="${esc(x.id)}" aria-expanded="${st.na.open === x.id}">
+          <span class="na-c1">${esc(NA().mdOf(x.date))}</span><span class="na-c2">${esc(x.room || "-")}</span><span class="na-c3">${esc(x.src === "cp" ? (x.cat || "컴플레인") : x.ch)}</span><span class="na-c4">${esc(x.type)}</span><span class="na-c5 num">${naAmt(x)}</span><span class="na-c6">${esc(x.by || "-")}</span><span class="na-c7">${naSt(x, true)}</span></button>
+          ${st.na.open === x.id ? naDetail(x) : ""}</div>`).join("")}</div>` : `<p class="sub">이 달 기록이 없습니다.</p>`}</section>`;
+    const days = S.days.map(d => `<div class="na-d na-${d.k}" title="${esc(d.iso)}"><b>${d.d}</b>${d.k === "miss" ? "안 받음" : d.k === "none" ? "이상 없음" : d.k === "got" ? d.n + "건" : d.k === "fut" ? "" : "—"}</div>`).join("");
+    const imps = st.na.imps.slice().sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 12);
+    const files = `<section class="card na-o6"><h2>받은 파일 현황 <small>${m}월 · 받은 날 ${S.gotDays}일 · 안 받은 날 ${S.miss}일</small></h2>
+        <div class="na-cal">${days}</div>
+        <p class="na-lg"><span><i class="na-sw got"></i>받음(그날 기록 수)</span><span><i class="na-sw none"></i>받음 · 이상 없음(0건)</span><span><i class="na-sw miss"></i>안 받음</span><span><i class="na-sw pre"></i>— 첫 파일 이전</span></p>
+        ${imps.length ? `<table class="na-t na-imps"><thead><tr><th>받은 때</th><th>파일 · 보낸 사람 · 기기</th><th>근무일</th><th class="num">새 / 바뀜 / 같음</th><th>올린 관리자</th></tr></thead><tbody>
+          ${imps.map(i => `<tr><td>${esc(hm(i.lastAt || i.at))}</td><td>${esc(i.file)} · ${esc(i.by)} · …${esc(String(i.dev || "").slice(-6))}${i.again ? ` · 다시 올림 ${i.again}회` : ""}</td><td>${esc(NA().mdOf(i.shift))} 밤${i.noIssue ? " · 이상 없음" : ""}</td><td class="num">${i.n ? `${i.n.new} / ${i.n.upd} / ${i.n.same}` : ""}</td><td>${esc(i.admin || "")}</td></tr>`).join("")}</tbody></table>` : `<p class="sub">아직 받은 파일이 없습니다.</p>`}</section>`;
+    return head + msg + prev + `<div class="na-wrap">${verdict}${todo}${kpis}<div class="na-two na-o4">${naGrp(S.byType, "유형별", "")}${naGrp(S.byCh, "채널별", "예약 오류만")}</div>${detail}${files}</div>`;
+  }
+  async function naRead(files) {
+    const ex = new Map(st.na.issues.map(x => [x.id, x])), out = [];
+    for (const f of files) {
+      try { const p = NA().parse(await f.text(), f.name); out.push(Object.assign(NA().plan(p, ex), { file: f.name, parsed: p })); }
+      catch (e) { out.push({ file: f.name, error: e.message || String(e) }); }
+    }
+    st.na.prev = out; st.na.msg = ""; st.na.err = false; render();
+  }
+  async function naApply() {
+    if (!st.na.prev || st.na.busy) return;
+    st.na.busy = true; render();
+    const who = (OPS.Auth && (OPS.Auth.name || OPS.Auth.label)) || actor().name || "관리자", tot = { new: 0, upd: 0, same: 0, conflict: 0, fail: 0, files: 0, again: 0 };
+    try {
+      for (const p of st.na.prev) {
+        if (p.error) continue;
+        const ex = new Map(st.na.issues.map(x => [x.id, x]));
+        const fresh = NA().plan(p.parsed, ex);   // 미리 보기 뒤 다른 관리자가 먼저 올린 것까지 반영해 다시 계산
+        const r = await NA().apply(Store, fresh, who);
+        ["new", "upd", "same", "conflict", "fail"].forEach(k => { tot[k] += r[k] || 0; }); tot.files++; if (r.again) tot.again++;
+      }
+      st.na.msg = `저장 완료 — 파일 ${tot.files}개 · 새 기록 ${tot.new} · 바뀐 기록 ${tot.upd} · 같은 기록 ${tot.same}${tot.again ? ` · 이미 받은 파일 ${tot.again}개(새 줄 안 만듦)` : ""}${tot.conflict ? ` · 동시에 바뀐 ${tot.conflict}건은 건너뜀(다시 올리면 반영)` : ""}${tot.fail ? ` · 실패 ${tot.fail}건` : ""}`;
+      st.na.err = !!tot.fail; st.na.prev = null;
+    } catch (e) { st.na.msg = "저장 실패: " + (e.message || e); st.na.err = true; }
+    st.na.busy = false; render();
+  }
+  async function naXlsx() {
+    const S = NA().month(st.na.issues, st.na.imps, naYm());
+    await OPS.Rooms.need("xlsx");
+    const X = window.XLSX, wb = X.utils.book_new(), sgn = x => x.amt ? (x.dir === "-" ? -x.amt : x.amt) : 0;
+    const sum = [[NA().headline(S)], [NA().basisText(S)], [], ["총 건수", S.total], ["예약 오류", S.re.length], ["컴플레인", S.cp.length], ["미처리", S.pend], ["금액 영향(증감 기록분, 원)", S.net], ["방향 미기록 금액(원)", S.undir], [],
+      ["유형", "건수", "금액 영향(원)", "방향 미기록(원)", "미처리"]].concat(S.byType.map(g => [g.k, g.n, g.net, g.undir, g.pend]), [[], ["채널(예약 오류)", "건수", "금액 영향(원)", "방향 미기록(원)", "미처리"]], S.byCh.map(g => [g.k, g.n, g.net, g.undir, g.pend]));
+    X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(sum), "요약");
+    const det = [["날짜", "객실", "채널", "구분", "유형", "증감", "금액(원)", "정정 전", "정정 후", "상태", "기록", "내용(가림)", "비고(가림)", "받은 파일"]].concat(S.L.map(x => [x.date, x.room, x.ch, x.src === "re" ? "예약 오류" : "컴플레인", x.type, x.dir || "미기록", sgn(x) || (x.dir ? 0 : x.amt), x.before, x.after, x.stRaw || NA().STATE_LABEL[x.s], x.by, x.content, x.remark, (x.lastFile || {}).file || ""]));
+    X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(det), "상세");
+    X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([["날짜", "상태", "그날 기록"]].concat(S.days.map(d => [d.iso, { got: "받음", none: "받음(이상 없음)", miss: "안 받음", pre: "첫 파일 이전", fut: "" }[d.k], d.n]))), "받은 파일");
+    const name = `나이트오딧_특이사항_${S.ym}.xlsx`, blob = new Blob([X.write(wb, { type: "array", bookType: "xlsx" })], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
+  }
+  document.addEventListener("click", async e => {
+    const b = e.target.closest("[data-na], [data-naopen]"); if (!b || st.tab !== "naudit") return;
+    if (b.dataset.naopen) { st.na.open = st.na.open === b.dataset.naopen ? "" : b.dataset.naopen; render(); return; }
+    const a = b.dataset.na;
+    if (a === "prevm" || a === "nextm") { st.na.ym = naShift(naYm(), a === "prevm" ? -1 : 1); st.na.open = ""; render(); }
+    else if (a === "cancel") { st.na.prev = null; render(); }
+    else if (a === "apply") naApply();
+    else if (a === "errby") { st.na.errBy = !st.na.errBy; render(); }
+    else if (a === "copy") { const ok = await copyText(NA().reportText(NA().month(st.na.issues, st.na.imps, naYm()))); toast(ok ? "보고서를 복사했습니다(요약 문장 + 표)" : "복사하지 못했습니다", ok ? "" : "hot"); }
+    else if (a === "xlsx") { try { await naXlsx(); } catch (err) { toast("엑셀을 만들지 못했습니다: " + (err.message || err), "hot"); } }
+  });
+  document.addEventListener("change", e => { if (e.target && e.target.id === "naFile" && e.target.files && e.target.files.length) { const fs = [...e.target.files]; e.target.value = ""; naRead(fs); } });
+
   function toast(text, tone) {
     let t = $("opsToast"); if (!t) { t = document.createElement("div"); t.id = "opsToast"; t.className = "opstoast"; t.setAttribute("role", "status"); }
     const host = $("dlg") && $("dlg").open ? $("dlg") : document.body; if (t.parentNode !== host) host.appendChild(t);   // 열린 창(최상위 층) 위에서도 보이게
@@ -3389,7 +3520,7 @@
     const tabName = (TABS.find(t => t.id === st.tab) || {}).name || "";
     const back = st.tab === "board" ? "" : `<div class="backbar"><button type="button" class="home" data-tab="board"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>현황판</button><h1>${esc(tabName)}</h1></div>`;
     const anc = anchorCapture();
-    $("view").innerHTML = dropMsgHtml() + back + incomingBar() + deptTop() + dutyBar() + (st.tab === "ctl" ? ctlView() : st.tab === "dash" ? dashView() : st.tab === "board" ? boardView() : st.tab === "inbox" ? inboxView() : st.tab === "svc" ? svcView() : st.tab === "desk" ? deskView() : st.tab === "work" ? hubView() : st.tab === "log" ? logView() : st.tab === "rooms" ? archView() : st.tab === "settings" ? settingsView() : st.tab === "shift" ? shiftView() : laterView(st.tab));
+    $("view").innerHTML = dropMsgHtml() + back + incomingBar() + deptTop() + dutyBar() + (st.tab === "ctl" ? ctlView() : st.tab === "dash" ? dashView() : st.tab === "naudit" ? naView() : st.tab === "board" ? boardView() : st.tab === "inbox" ? inboxView() : st.tab === "svc" ? svcView() : st.tab === "desk" ? deskView() : st.tab === "work" ? hubView() : st.tab === "log" ? logView() : st.tab === "rooms" ? archView() : st.tab === "settings" ? settingsView() : st.tab === "shift" ? shiftView() : laterView(st.tab));
     if (keep) restoreForm(keep);
     restoreInputs(keepD);
     if ($("rcForm")) tplPaint();   // [web] 다시 그린 뒤에도 템플릿 미리 보기 유지

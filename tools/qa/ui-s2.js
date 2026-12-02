@@ -46,8 +46,8 @@ const nx = page => page.evaluate(() => { const c = document.querySelector('.next
     const { ctx, page } = await open(b, { role: 'fm', time: '2026-12-02T10:00:00+09:00' });
     const inRoom = await page.evaluate(T => { const d = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays'))[T]; return Object.entries(d.rooms).find(([i, s]) => s.stay === '입실')[0]; }, T);
     await page.evaluate(async id => {
-      await OPS.Core.createTask({ kind: 'repair', title: '복도 조명(긴급)', room: '', toDept: 'FM', priority: '긴급' }, { name: 'qa', uid: '', role: 'FO' });
-      await OPS.Core.createTask({ kind: 'repair', title: '오늘 입실 방 수전', room: id.split('-')[1], building: id.split('-')[0], roomId: id, toDept: 'FM', priority: '일반' }, { name: 'qa', uid: '', role: 'HK' });
+      window.__guardRole = 'FO'; try { await OPS.Core.createTask({ kind: 'repair', title: '복도 조명(긴급)', room: '', toDept: 'FM', priority: '긴급' }, { name: 'qa', uid: '', role: 'FO' }); } finally { window.__guardRole = ''; }
+      window.__guardRole = 'HK'; try { await OPS.Core.createTask({ kind: 'repair', title: '오늘 입실 방 수전', room: id.split('-')[1], building: id.split('-')[0], roomId: id, toDept: 'FM', priority: '일반' }, { name: 'qa', uid: '', role: 'HK' }); } finally { window.__guardRole = ''; }
     }, inRoom);
     await page.waitForTimeout(500);
     const n = await nx(page);

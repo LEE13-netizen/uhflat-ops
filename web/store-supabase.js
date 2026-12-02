@@ -70,6 +70,15 @@
     // 내 저장은 실시간 알림을 기다리지 않고 화면에 바로 반영
     // [web] 한 값으로 걸러 보는 구독(예: 청소 기록의 날짜). 서버에서 그 값만 내려받아, 기록이 몇 달 쌓여도 첫 화면이 느려지지 않는다
     const wheres = new Set;
+    // [web] 2026-12-02 이 기기가 가진 그 문서의 최신 사본: 전체 구독(hubs)에 없으면 걸러 보는 구독(wheres)에서 찾는다.
+    //       청소 기록(roomSvc)은 날짜로 걸러 보는 구독만 있어서, 예전에는 저장 직후 화면 사본이 "바꾼 칸만"으로 잘렸다(퇴실 완료·이력이 사라져 보임)
+    const cached = (c, id) => {
+      const h = hubs[c]; if (h && h.map.has(id)) return h.map.get(id);
+      for (const w of wheres) if (w.c === c && w.map.has(id)) return w.map.get(id);
+      return undefined;
+    };
+    // 이력 덧붙이기(서버 ops_merge와 같은 규칙: 새 것을 앞에, 20개까지). 실시간 알림이 저장 응답보다 먼저 와서 이미 들어 있는 줄은 다시 붙이지 않는다
+    const addLog = (add, old) => { const have = new Set((old || []).slice(0, add.length + 5).map(x => JSON.stringify(x))); return add.filter(x => !have.has(JSON.stringify(x))).concat(old || []).slice(0, 20); };
     const local = (c, id, v) => {
       const h = hubs[c];
       if (h) { if (v == null) h.map.delete(id); else h.map.set(id, Object.assign({ id }, v)); h.emit(); }
@@ -81,21 +90,21 @@
       async set(c, id, data) { const { error } = await sb.from(T).upsert({ col: c, id, data }); if (error) throw fail(error); local(c, id, data); },
       async update(c, id, patch) {
         const { error } = await sb.rpc("ops_patch", { p_col: c, p_id: id, p_patch: patch }); if (error) throw fail(error);
-        const h = hubs[c]; if (h && h.map.has(id)) local(c, id, Object.assign({}, h.map.get(id), patch));
+        const old = cached(c, id); if (old) local(c, id, Object.assign({}, old, patch));
       },
       // 바꾼 칸만 서버에서 합친다(동시 수정 손실 방지). 함수가 아직 없는 DB면 code PGRST202로 실패 → 호출한 쪽이 set으로 대신한다
       async merge(c, id, patch) {
         const { error } = await sb.rpc("ops_merge", { p_col: c, p_id: id, p_patch: patch, p_log_max: 20 }); if (error) throw fail(error);
-        const h = hubs[c], old = (h && h.map.get(id)) || {};
-        const p = Object.assign({}, patch); if (Array.isArray(p.log)) p.log = p.log.concat(old.log || []).slice(0, 20);
+        const old = cached(c, id) || {};
+        const p = Object.assign({}, patch); if (Array.isArray(p.log)) p.log = addLog(p.log, old.log);
         local(c, id, Object.assign({}, old, p));
       },
       // [web] 0012 동시 누름 방어: 내가 본 값(expect)이 서버에서도 그대로일 때만 합친다. 바뀌었으면 false(아무것도 안 바뀜)
       async mergeIf(c, id, patch, expect) {
         const { data, error } = await sb.rpc("ops_merge_if", { p_col: c, p_id: id, p_patch: patch, p_expect: expect || {}, p_log_max: 20 }); if (error) throw fail(error);
         if (data !== true) return false;
-        const h = hubs[c], old = (h && h.map.get(id)) || {};
-        const p = Object.assign({}, patch); if (Array.isArray(p.log)) p.log = p.log.concat(old.log || []).slice(0, 20);
+        const old = cached(c, id) || {};
+        const p = Object.assign({}, patch); if (Array.isArray(p.log)) p.log = addLog(p.log, old.log);
         local(c, id, Object.assign({}, old, p)); return true;
       },
       // [web] 정해진 id로 한 번만 만들기(이미 있으면 false). 기본 키 충돌(23505)을 이용 — 새 DB 함수 필요 없음

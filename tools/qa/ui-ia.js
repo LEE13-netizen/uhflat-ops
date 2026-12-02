@@ -67,6 +67,15 @@ const menu = page => page.evaluate(() => ({ tabs: [...document.querySelectorAll(
     rec('오류 없음(프론트)', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
     await ctx.close();
   }
+  { // 키핑 일반 직원: 첫 화면(청소·재실)에 호텔 흐름 띠·운영 요약 버튼 없음 · 부서장은 보임
+    const { ctx, page, log } = await open(b, { role: 'hk', time: '2026-12-02T11:30:00+09:00' });
+    const look = async head => { await page.evaluate(h => { OPS.Auth = { kind: 'personal', uid: 'k1', name: '시험키퍼', dept: 'HK', allowed: ['HK'], head: h, owner: false, admin: h }; document.querySelector('[data-tab="svc"]').click(); }, head); await page.waitForTimeout(400);
+      return page.evaluate(() => ({ strip: document.querySelectorAll('#view .hstrip').length, ctlBtn: document.querySelectorAll('#view [data-tab="ctl"]').length, next: document.querySelectorAll('#view .nextc').length })); };
+    const k = await look(false), h = await look(true);
+    rec('키핑 일반 직원: 운영 요약 띠·버튼 없음(다음 할 일은 있음) · 부서장은 보임', k.strip === 0 && k.ctlBtn === 0 && k.next === 1 && h.strip === 1 && h.ctlBtn >= 1, `직원 ${JSON.stringify(k)} · 부서장 ${JSON.stringify(h)}`);
+    rec('오류 없음(키핑)', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
+    await ctx.close();
+  }
   await b.close();
   console.log(`결과: ${R.filter(Boolean).length}/${R.length}`);
   process.exit(R.every(Boolean) ? 0 : 1);

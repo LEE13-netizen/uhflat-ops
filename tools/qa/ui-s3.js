@@ -24,10 +24,12 @@ const answer = (page, text) => { page.removeAllListeners('dialog'); page.on('dia
     rec('③ 칸 기호: ⇄ 퇴·입 · ↓ 입실 · ↑ 퇴실 · 재실 없음', a.mk === '⇄' && c.mk === '↓' && d.mk === '↑' && e.mk === '', `퇴·입 ${a.mk} · 입실 ${c.mk} · 퇴실 ${d.mk} · 재실 "${e.mk}"`);
     const legend = await page.evaluate(() => [...document.querySelectorAll('.legend2')].map(x => x.textContent).join(' '));
     rec('③ 범례에 기호 설명', /⇄ 퇴·입/.test(legend) && /↓ 입실/.test(legend) && /↑ 퇴실/.test(legend), legend.match(/기호:[^·]*·[^·]*·[^·]*/)?.[0] || '');
-    rec('⑥ 11시 지난 퇴실 전 = 빨간 테두리 · 퇴실 완료·레이트 시각 전은 제외', a.late === true && d.late === false && f.late === false && /rgb\(192, 38, 45\)|rgb\(2\d\d, \d+, \d+\)/.test(a.border), `퇴실 전 ${a.late}(${a.border}) · 퇴실 완료 ${d.late} · 레이트 14:00 ${f.late}`);
+    // 2026-12-02 빨간 테두리는 없앰(빨강 = 청소 대기와 헷갈림). 대신 프론트 위쪽 "퇴실 시간 지남 N"(퇴실 완료·레이트 시각 전 제외)으로만
+    const ob = await page.evaluate(() => { const e = [...document.querySelectorAll('#openbar [data-bf], #openbar button')].find(x => /퇴실 시간 지남/.test(x.textContent)); return e ? e.textContent.replace(/\s+/g, ' ') : ''; });
+    rec('⑥ 11시 지난 퇴실 전: 칸 빨간 테두리 없음 · 프론트 위쪽 "퇴실 시간 지남" 숫자', a.late === false && !/rgb\(192, 38, 45\)/.test(a.border) && /퇴실 시간 지남/.test(ob), `칸 테두리 ${a.late}(${a.border}) · 위쪽 "${ob}"`);
     await page.evaluate(() => (document.querySelector('[data-tab="ctl"]') || (document.querySelector('[data-tab="board"]').click(), document.querySelector('[data-tab="ctl"]'))).click()); await page.waitForTimeout(500);
     const cw = await page.evaluate(id => { const c = document.querySelector(`.cw[data-room="${id}"]`); return c ? { t: c.title, late: c.classList.contains('colate') } : null; }, oi);
-    rec('③⑥ 운영 상황판 칸: 툴팁 기호 · 빨간 테두리', cw && /⇄ 퇴·입/.test(cw.t) && cw.late, cw ? cw.t : '없음');
+    rec('③⑥ 운영 요약 칸: 툴팁 기호 · "퇴실 시간 지남" 글(테두리 없음)', cw && /⇄ 퇴·입/.test(cw.t) && /퇴실 시간 지남/.test(cw.t) && !cw.late, cw ? cw.t : '없음');
     // ② 미마감 줄: 예측 없이 실제 숫자 (12:30)
     await page.clock.setSystemTime(new Date('2026-12-02T12:30:00+09:00')); await page.evaluate(() => document.querySelector('[data-tab="board"]').click()); await page.waitForTimeout(500);
     const bar = (await page.locator('#openbar').innerText().catch(() => '')).replace(/\s+/g, ' ');

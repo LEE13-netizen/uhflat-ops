@@ -172,8 +172,10 @@
     const days = [];
     for (let d = 1; d <= dim; d++) {
       const iso = ym + "-" + pad(d), got = imps.filter(x => x.shift === iso), n = L.filter(x => x.date === iso).length;
-      // 안 받음 = 시스템을 쓰기 시작한(첫 파일) 뒤, 이미 지난 날인데 그 밤 파일이 없음
-      const k = iso >= today ? "fut" : got.length ? (got.every(x => x.noIssue) && !n ? "none" : "got") : (!firstShift || iso < firstShift) ? "pre" : "miss";
+      // 안 받음 = 시스템을 쓰기 시작한(첫 파일) 뒤, 이미 지난 날인데 그 밤 파일(또는 OPS 야간 마감)이 없음
+      // OPS에서 직접 적은 기록이 있는 날은 파일·마감이 없어도 "받음"
+      const nd = L.filter(x => x.date === iso && x.dev === OPS_DEV).length;
+      const k = iso >= today ? "fut" : got.length ? (got.every(x => x.noIssue) && !n ? "none" : "got") : nd ? "got" : (!firstShift || iso < firstShift) ? "pre" : "miss";
       days.push({ iso, d, k, n, files: got.length });
     }
     const latest = (imports || []).reduce((a, x) => (!a || (x.exportedAt || 0) > (a.exportedAt || 0) ? x : a), null);
@@ -201,7 +203,7 @@
   function basisText(S) {
     if (!S.latest) return "아직 받은 나이트 오딧 파일이 없습니다";
     const d = new Date((S.latest.exportedAt || 0) + 9 * 36e5);
-    return `${pad(d.getUTCMonth() + 1)}/${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}에 보낸 파일까지 받은 자료 기준(${mdOf(S.lastShift)} 밤 근무까지) · 기록 날짜(야간 근무일) 기준 · 같은 기록은 한 번만 셈`;
+    return `${pad(d.getUTCMonth() + 1)}/${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}에 ${S.latest.direct ? "마감한 기록" : "보낸 파일"}까지 받은 자료 기준(${mdOf(S.lastShift)} 밤 근무까지) · 기록 날짜(야간 근무일) 기준 · 같은 기록은 한 번만 셈 · OPS에서 직접 적은 기록은 적는 즉시 반영`;
   }
   function reportText(S) {
     const T = (rows, head) => [head.join("\t")].concat(rows).join("\n");
@@ -215,5 +217,86 @@
     return lines.join("\n");
   }
 
-  OPS.NA = { COL, KIND, mask, parse, plan, apply, month, headline, basisText, reportText, amountText, docId, shiftOf, kstYmd, reType, chName, STATE_LABEL, FIELD_LABEL, won, signed, mdOf };
+  // ---------- OPS에서 직접 적는 야간 기록(2026-12-02) ----------
+  // 직원이 나이트 오딧에서 적어 파일로 보내던 예약 오류·컴플레인을 OPS에서 바로 적는다. 저장 모양은 파일로 받은 기록과 같다(관리자 화면이 그대로 읽음).
+  // - 같은 가림 규칙(mask)·같은 유형·같은 상태. 기기 번호 자리는 "ops", 적은 사람 계정(uid)을 함께 남긴다 → 직원은 자기 기록만 읽고 고친다(DB 규칙 0017)
+  // - 금액을 못 읽으면 0으로 넣지 않고 막는다. 정정 전·후와 증감이 서로 다르면 막는다(파일로 받을 때는 걸러내지 못하던 것)
+  const OPS_DEV = "ops";
+  const RE_TYPES = ["① 판매금액↔입금가 혼동", "② 중복 입력(2개 방)", "③ 예약 완전 누락", "④ 월경계 분할 오류", "⑤ 날짜 오입력", "⑥ 방 배정 불일치(vs 실PMS)", "⑦ 이상값/오타", "⑧ 정보 미기재", "⑨ 취소건 누락(플랫폼 취소인데 시트에 매출로 남음)", "⑩ 기타"];
+  const RE_STATUS = ["미해결", "확인필요", "보류", "해결"];
+  const CH_FORM = ["아고다", "익스피디아", "부킹닷컴", "트립닷컴", "디다트래블", "웹베즈", "스테이션", "야놀자", "여기어때", "네이버", "에어비앤비", "트래블로카", "현장결제", "B2B", "기타"];
+  const CPL = { cats: ["시설", "컴플레인", "기타"], types: ["냉방/난방", "수도/배관", "전기/조명", "전자기기/IT", "소음", "안전/보안", "청소/위생", "예약/정산", "직원응대", "기타"], sevs: ["일반", "주의", "긴급"], status: ["처리완료", "처리중", "보고필요"] };
+  const newLid = now => (now || Date.now()).toString(36) + Math.random().toString(36).slice(2, 7);
+  const opsId = (uid, lid) => docId(OPS_DEV + "_" + String(uid || "x").replace(/[^A-Za-z0-9]/g, "").slice(0, 8), lid);
+  // 금액 칸: 비었으면 null, 숫자(쉼표·원 허용)면 숫자, 그 밖이면 오류
+  function money(v, label) {
+    const t = String(v == null ? "" : v).trim(); if (!t) return null;
+    const c = t.replace(/[,\s원]/g, "");
+    if (!/^-?\d+(\.\d+)?$/.test(c)) throw new Error(`${label}은 숫자로 적어 주세요(예: 120000). 지금 값: ${t}`);
+    return Number(c);
+  }
+  // 화면에서 받은 값 → 저장할 기록. kind = "re"(예약 오류) | "cp"(시설·컴플레인). who = { uid, name }, prev = 고칠 때의 이전 기록
+  function fromForm(kind, f, who, now, prev) {
+    now = now || Date.now();
+    const t = v => String(v == null ? "" : v).trim();
+    const date = t(f.date);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("날짜를 골라 주세요.");
+    if (date > kstYmd(now)) throw new Error("내일 이후 날짜로는 적을 수 없습니다. 날짜를 확인해 주세요.");
+    if (t(f.content).length < 2) throw new Error("내용을 적어 주세요(무슨 일인지 한 줄).");
+    const room = t(f.room).replace(/호$/, "");
+    if (room && !/^[0-9A-Za-z가-힣 ,·\-]{1,30}$/.test(room)) throw new Error("객실 번호를 확인해 주세요(예: 1015).");
+    const base = { localId: prev ? prev.lid : newLid(now), date, room, content: t(f.content), createdAt: prev ? prev.cAt : now, updatedAt: now, createdBy: prev ? prev.by : who.name, updatedBy: who.name };
+    let r;
+    if (kind === "re") {
+      if (!RE_TYPES.includes(f.type)) throw new Error("유형을 골라 주세요.");
+      const amount = money(f.amount, "영향 금액"), before = money(f.before, "정정 전 금액"), after = money(f.after, "정정 후 금액");
+      if ((before === null) !== (after === null)) throw new Error("정정 전 금액과 정정 후 금액은 둘 다 적거나 둘 다 비워 주세요.");
+      const d = dirOf(f.dir, null, null);
+      if (before !== null && after !== null && before !== after && d && d !== (after > before ? "+" : "-")) throw new Error(`증감이 금액과 맞지 않습니다: 정정 전 ${won(before)}원 → 후 ${won(after)}원이면 ${after > before ? "증가" : "감소"}입니다.`);
+      if (amount !== null && amount < 0) throw new Error("영향 금액은 크기만 적고, 늘었는지 줄었는지는 증감에서 골라 주세요.");
+      r = clean("reservationErrors", Object.assign(base, { type: f.type, platform: t(f.platform), amount: amount === null ? 0 : amount, impactDir: before !== null ? "" : d,
+        amountBefore: before === null ? "" : before, amountAfter: after === null ? "" : after, status: RE_STATUS.includes(f.status) ? f.status : "미해결", remark: t(f.remark), errorBy: t(f.errorBy) }), { device: OPS_DEV });
+    } else {
+      if (!CPL.cats.includes(f.category)) throw new Error("구분을 골라 주세요.");
+      if (!CPL.types.includes(f.type)) throw new Error("유형을 골라 주세요.");
+      const time = t(f.time); if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new Error("시각은 24시간제로 적어 주세요(예: 23:40).");
+      const fuDone = t(f.followUpDone); if (fuDone && !/^\d{4}-\d{2}-\d{2}$/.test(fuDone)) throw new Error("후속 조치 완료일을 확인해 주세요.");
+      r = clean("nightComplaints", Object.assign(base, { time, category: f.category, type: f.type, severity: CPL.sevs.includes(f.severity) ? f.severity : "일반", followUp: f.followUp === "필요" ? "필요" : "불필요",
+        followUpDone: fuDone, action: t(f.action), handler: t(f.handler) || who.name, status: CPL.status.includes(f.status) ? f.status : "처리완료", note: t(f.remark) }), { device: OPS_DEV });
+    }
+    return Object.assign(r, { uid: String(who.uid || ""), direct: true });
+  }
+  // 저장: 새 기록은 한 번만, 고친 기록은 바뀐 칸과 이력을 남긴다
+  async function saveDirect(Store, rec, who, prev, now) {
+    now = now || Date.now();
+    const id = prev ? prev.id : opsId(rec.uid, rec.lid);
+    if (prev) rec = Object.assign({}, rec, { uid: prev.uid, lid: prev.lid });   // 고쳐도 처음 적은 사람의 기록으로 남는다
+    if (!prev) { const ok = await Store.addOnce(COL.issue, id, Object.assign({}, rec, { inAt: now, log: [{ at: now, who: who.name, act: "기록" }] })); if (!ok) throw new Error("같은 기록이 이미 있습니다. 화면을 새로 고친 뒤 다시 해 주세요."); return { id, kind: "new" }; }
+    const ch = SAME_KEYS.filter(k => JSON.stringify(prev[k] == null ? null : prev[k]) !== JSON.stringify(rec[k] == null ? null : rec[k])).map(k => [k, prev[k] == null ? null : prev[k], rec[k] == null ? null : rec[k]]);
+    if (!ch.length) return { id, kind: "same" };
+    await Store.merge(COL.issue, id, Object.assign({}, rec, { log: [{ at: now, who: who.name, act: "수정", ch: ch.slice(0, 12).map(([k, a, b]) => [k, typeof a === "string" ? a.slice(0, 120) : a, typeof b === "string" ? b.slice(0, 120) : b]) }] }));
+    return { id, kind: "upd", ch };
+  }
+  // 상태만 바꾸기(적은 사람·관리자). 예약 오류 = 미해결/확인필요/보류/해결, 시설·컴플레인 = 처리중/보고필요/처리완료
+  async function setStatus(Store, x, stRaw, who, now) {
+    now = now || Date.now();
+    const s = x.src === "cp" ? cpState(stRaw, x.fu, x.fuDone) : reState(stRaw);
+    if (x.stRaw === stRaw) return false;
+    // dev·uid를 함께 보낸다: 저장 함수(ops_merge)는 "넣기"를 먼저 시도하므로, 이 두 칸이 없으면 DB 규칙 0017이 직원의 저장을 막는다
+    await Store.merge(COL.issue, x.id, { dev: x.dev, uid: x.uid, stRaw, s, uAt: now, uBy: who.name, log: [{ at: now, who: who.name, act: "상태", ch: [["stRaw", x.stRaw || null, stRaw]] }] });
+    return true;
+  }
+  // 야간 기록 마감(그 밤 근무를 끝냈다는 표시). 기록이 0건이면 "이상 없음". 관리자 화면의 "받은 날"에 잡힌다
+  const closeId = (uid, shift) => safeId("imp_" + OPS_DEV + "_" + String(uid || "x").replace(/[^A-Za-z0-9]/g, "").slice(0, 8) + "_" + shift);
+  async function closeShift(Store, who, shift, n, now) {
+    now = now || Date.now();
+    const rec = { file: "OPS 직접 기록", by: who.name, dev: OPS_DEV, uid: String(who.uid || ""), exportedAt: now, shift, build: "ops", noIssue: !n, total: n, n: { new: n, upd: 0, same: 0 }, at: now, admin: "", direct: true };
+    const id = closeId(who.uid, shift);
+    const first = await Store.addOnce(COL.imp, id, rec);
+    if (!first) await Store.merge(COL.imp, id, { dev: OPS_DEV, uid: rec.uid, noIssue: !n, total: n, n: rec.n, exportedAt: now, lastAt: now, by: who.name });
+    return { id, again: !first };
+  }
+
+  OPS.NA = { COL, KIND, mask, parse, plan, apply, month, headline, basisText, reportText, amountText, docId, shiftOf, kstYmd, reType, chName, STATE_LABEL, FIELD_LABEL, won, signed, mdOf,
+    OPS_DEV, RE_TYPES, RE_STATUS, CH_FORM, CPL, fromForm, saveDirect, setStatus, closeShift, closeId, opsId };
 })(typeof window !== "undefined" ? window : globalThis);

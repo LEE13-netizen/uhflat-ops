@@ -38,7 +38,7 @@
     BNAME, roomId, addDays, need, bmapOf,
 
     // 파일 한 개를 읽어 종류를 판별한다. askPassword: 암호가 걸린 파일일 때 호출되는 함수(문자열 반환)
-    async readFile(file, askPassword) {
+    async readFile(file, askPassword, opts) {
       await need("xlsx");
       let bytes = new Uint8Array(await file.arrayBuffer());
       if (OPS.isEncryptedOfficeFile && OPS.isEncryptedOfficeFile(bytes)) {
@@ -58,11 +58,12 @@
       }
       const yr = names.filter(n => /^\d{4}\((본관|신관)\)$/.test(n));
       if (!yr.length) throw new Error(file.name + ": 예약표(2026(본관)·2026(신관) 시트)도 청소표(청소표(본관)·청소표(신관) 시트)도 아닙니다.");
-      const wb = X.read(bytes, { type: "array", sheets: yr, cellNF: true });
+      const styles = !!(opts && opts.styles);   // [web] 관리자: 월 매출(칸 색 = 플랫폼)까지 계산
+      const wb = X.read(bytes, { type: "array", sheets: yr, cellNF: true, cellStyles: styles });
       const stays = CT().readStays(wb);
       let borders = true;
       try { await need("jszip"); await CT().readMonthBorders(bytes, wb, stays); } catch (e) { borders = false; }
-      return { kind: "reservation", fileName: file.name, stays, borders };
+      return { kind: "reservation", fileName: file.name, stays, borders, wb: styles ? wb : undefined };
     },
 
     // 객실 기준 정보: 예약표의 호수 열 기준. 청소표의 객실구분이 있으면 타입으로 쓴다.

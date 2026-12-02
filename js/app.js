@@ -662,7 +662,7 @@
       say(f.name + " 읽는 중… 큰 예약표는 수십 초 걸릴 수 있습니다.");
       await new Promise(r => setTimeout(r, 30));
       try {
-        const r = await OPS.Rooms.readFile(f, askPassword);
+        const r = await OPS.Rooms.readFile(f, askPassword, { styles: OPS.isMgr(st.role) && !!OPS.Sales });
         if (r.kind === "reservation") resv = r;
         else if (onlyResv) msgs.push(`${f.name}: 청소표로 보입니다. 여기에는 예약표를 올려 주십시오.`);
         else cleans.push(r);
@@ -717,6 +717,10 @@
         msgs.push(`청소표 ${c.fileName}: ${c.date} ${Object.keys(c.kinds).length}실 청소 유형${na ? ` · 담당 ${na}실(${new Set(Object.values(c.assign).flatMap(splitNames)).size}명)` : " · 담당 칸 비어 있음"}${nq ? ` · 재실 요청 시간 ${nq}실` : ""}`);
         if (!st.days[st.rdate]) st.rdate = c.date;
       }
+      if (resv && resv.wb && OPS.Sales && OPS.isMgr(st.role)) {   // [web] 2026-12-02 월정산: 같은 예약표로 월 매출(플랫폼 + 기타 결제)
+        try { const n = await slSave(OPS.Sales.fromWorkbook(resv.wb, window.XLSX), resv.fileName); if (n) msgs.push(`월 매출 ${n}개월 갱신(월정산·특이사항 화면)`); }
+        catch (e) { msgs.push("월 매출 계산 실패: " + (e.message || e)); }
+      }
       if (M && (resv || cl.length)) { const save = Object.assign({}, M); delete save.id; await Store.set(COL.property, "main", save); st.master = M; }
     } catch (e) { msgs.push("저장 실패: " + (e.message || e)); }
     say(msgs.join(" / ") || "읽은 파일이 없습니다.");
@@ -753,6 +757,7 @@
     const xl = files.filter(f => XL.test(f.name)), other = files.filter(f => !XL.test(f.name));
     if (!xl.length) { st.dropMsg = { text: `엑셀 파일(.xlsx)이 아닙니다: ${other.map(f => f.name).join(", ")}`, at: Date.now(), err: true }; render(); return; }
     if (other.length) st.dropSkip = other.map(f => f.name).join(", ");
+    if (st.tab === "naudit" && OPS.isMgr(st.role)) { slRead(xl); return; }   // [web] 월정산 화면: 월 매출만 반영
     importFiles(xl, !(st.tab === "settings" && st.role === "MG")).then(() => {
       if (st.dropSkip) { const t = ` / 엑셀이 아니라 건너뜀: ${st.dropSkip}`; st.dropSkip = ""; if (st.dropMsg) st.dropMsg.text += t; else { st.rMsg += t; const m = $("rMsg"); if (m) m.textContent = st.rMsg; } render(); }
     });
@@ -3369,13 +3374,14 @@
   // ---------- [web] 2026-12-01 월정산 · 나이트 오딧 특이사항(관리자만) ----------
   // 나이트 오딧 직원용 "관리자에게 보내기" 파일을 올려 운영 DB에 모은다(자동 연결 없음). 계산은 js/naudit.js(OPS.NA)
   const NA = () => OPS.NA;
-  st.na = { issues: [], imps: [], sub: false, ready: false, ym: "", open: "", prev: null, msg: "", err: false, errBy: false, busy: false };
+  st.na = { issues: [], imps: [], sales: [], sub: false, ready: false, ym: "", open: "", prev: null, msg: "", err: false, errBy: false, busy: false, slBusy: false };
   function naSub() {
     if (st.na.sub || !OPS.isMgr(st.role) || !NA()) return;
     st.na.sub = true;
     const fail = e => { st.na.msg = "특이사항을 불러오지 못했습니다(관리자 계정인지 확인): " + ((e && e.message) || e); st.na.err = true; soon(); };
     Store.watch(NA().COL.issue, list => { st.na.issues = list; st.na.ready = true; if (st.tab === "naudit") soon(); }, fail);
     Store.watch(NA().COL.imp, list => { st.na.imps = list; if (st.tab === "naudit") soon(); }, fail);
+    if (OPS.Sales) Store.watch(OPS.Sales.COL, list => { st.na.sales = list; if (st.tab === "naudit") soon(); }, fail);
   }
   const naYm = () => {
     if (st.na.ym) return st.na.ym;
@@ -3415,11 +3421,14 @@
         <div class="na-acts"><button type="button" class="btn main" data-na="apply" ${P.some(p => !p.error) && !st.na.busy ? "" : "disabled"}>${st.na.busy ? "저장 중…" : "운영 DB에 저장"}</button><button type="button" class="btn" data-na="cancel">취소</button></div></section>` : "";
     const head = `<div class="na-bar">
         <span class="na-seg"><button type="button" data-na="prevm" aria-label="이전 달">‹</button><b>${ym.slice(0, 4)}년 ${m}월</b><button type="button" data-na="nextm" aria-label="다음 달">›</button></span>
-        <label class="btn main na-up">나이트 오딧 파일 올리기<input type="file" id="naFile" accept=".json,application/json" multiple hidden></label>
-        <button type="button" class="btn" data-na="copy" ${S.total ? "" : "disabled"}>보고서 복사</button>
-        <button type="button" class="btn" data-na="xlsx" ${S.total ? "" : "disabled"}>엑셀 내려받기</button>
-      </div><p class="na-basis">${esc(NA().basisText(S))}</p>`;
-    if (!st.na.ready) return head + msg + prev + `<section class="card"><p class="sub">불러오는 중…</p></section>`;
+        <label class="btn main na-up">${st.na.slBusy ? "예약표 읽는 중…" : "예약표 올리기"}<input type="file" id="slFile" accept=".xlsx,.xlsm" multiple hidden ${st.na.slBusy ? "disabled" : ""}></label>
+        <label class="btn na-up">나이트 오딧 파일 올리기<input type="file" id="naFile" accept=".json,application/json" multiple hidden></label>
+        <button type="button" class="btn" data-na="copy" ${S.total || slDoc(ym) ? "" : "disabled"}>보고서 복사</button>
+        <button type="button" class="btn" data-na="xlsx" ${S.total || slDoc(ym) ? "" : "disabled"}>엑셀 내려받기</button>
+      </div>`;
+    const sales = slView(ym, S);
+    const naHead = `<h2 class="sl-sec">② 나이트 오딧 특이사항 <small>예약 오류·컴플레인</small></h2><p class="na-basis">${esc(NA().basisText(S))}</p>`;
+    if (!st.na.ready) return head + msg + prev + sales + naHead + `<section class="card"><p class="sub">불러오는 중…</p></section>`;
     const verdict = `<section class="card na-o1"><p class="na-verdict">${esc(NA().headline(S))}</p>
         <p class="sub">예약 오류 ${S.re.length}건 · 컴플레인 ${S.cp.length}건${S.hold ? ` · 보류 ${S.hold}건` : ""}${S.top ? ` · 가장 많은 유형: ${esc(S.top.k)} ${S.top.n}건` : ""}${S.miss ? ` · <b class="na-bad">파일 안 받은 날 ${S.miss}일</b>` : ""}</p>
         ${S.undir ? `<p class="na-gap">방향 미기록 ${NA().won(S.undir)}원: 예전 나이트 오딧 파일에는 증감(+/−)이 없어 크기만 따로 더했습니다.</p>` : ""}</section>`;
@@ -3443,7 +3452,8 @@
         <p class="na-lg"><span><i class="na-sw got"></i>받음(그날 기록 수)</span><span><i class="na-sw none"></i>받음 · 이상 없음(0건)</span><span><i class="na-sw miss"></i>안 받음</span><span><i class="na-sw pre"></i>— 첫 파일 이전</span></p>
         ${imps.length ? `<table class="na-t na-imps"><thead><tr><th>받은 때</th><th>파일 · 보낸 사람 · 기기</th><th>근무일</th><th class="num">새 / 바뀜 / 같음</th><th>올린 관리자</th></tr></thead><tbody>
           ${imps.map(i => `<tr><td>${esc(hm(i.lastAt || i.at))}</td><td>${esc(i.file)} · ${esc(i.by)} · …${esc(String(i.dev || "").slice(-6))}${i.again ? ` · 다시 올림 ${i.again}회` : ""}</td><td>${esc(NA().mdOf(i.shift))} 밤${i.noIssue ? " · 이상 없음" : ""}</td><td class="num">${i.n ? `${i.n.new} / ${i.n.upd} / ${i.n.same}` : ""}</td><td>${esc(i.admin || "")}</td></tr>`).join("")}</tbody></table>` : `<p class="sub">아직 받은 파일이 없습니다.</p>`}</section>`;
-    return head + msg + prev + `<div class="na-wrap">${verdict}${todo}${kpis}<div class="na-two na-o4">${naGrp(S.byType, "유형별", "")}${naGrp(S.byCh, "채널별", "예약 오류만")}</div>${detail}${files}</div>`;
+    if (!S.total && !st.na.imps.length) return head + msg + prev + sales + naHead + `<section class="card"><p class="sub">아직 받은 나이트 오딧 파일이 없습니다. 위 <b>나이트 오딧 파일 올리기</b>로 올리면 예약 오류·컴플레인과 처리할 것이 여기 나옵니다.</p></section>`;   // 비어 있으면 한 줄만
+    return head + msg + prev + sales + naHead + `<div class="na-wrap">${verdict}${todo}${kpis}<div class="na-two na-o4">${naGrp(S.byType, "유형별", "")}${naGrp(S.byCh, "채널별", "예약 오류만")}</div>${detail}${files}</div>`;
   }
   async function naRead(files) {
     const ex = new Map(st.na.issues.map(x => [x.id, x])), out = [];
@@ -3476,7 +3486,11 @@
     const X = window.XLSX, wb = X.utils.book_new(), sgn = x => x.amt ? (x.dir === "-" ? -x.amt : x.amt) : 0;
     const sum = [[NA().headline(S)], [NA().basisText(S)], [], ["총 건수", S.total], ["예약 오류", S.re.length], ["컴플레인", S.cp.length], ["미처리", S.pend], ["금액 영향(증감 기록분, 원)", S.net], ["방향 미기록 금액(원)", S.undir], [],
       ["유형", "건수", "금액 영향(원)", "방향 미기록(원)", "미처리"]].concat(S.byType.map(g => [g.k, g.n, g.net, g.undir, g.pend]), [[], ["채널(예약 오류)", "건수", "금액 영향(원)", "방향 미기록(원)", "미처리"]], S.byCh.map(g => [g.k, g.n, g.net, g.undir, g.pend]));
-    X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(sum), "요약");
+    const SD = slDoc(S.ym), SS = SD && OPS.Sales ? OPS.Sales.month(SD, S.ym, OPS.ymd(Date.now())) : null;   // [web] 월 매출(예약표)
+    if (SS) X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([[OPS.Sales.headline(SS)], [slBasis(SD)], [], ["플랫폼", "본관", "신관", "합계", "비중"]].concat(SS.rows.map(x => [x.k, Math.round(x.main), Math.round(x.annex), Math.round(x.tot), Math.round(x.share * 1000) / 10 + "%"]),
+      [["객실 매출", Math.round((SS.byB.main || {}).rooms || 0), Math.round((SS.byB.annex || {}).rooms || 0), Math.round(SS.rooms)], ["기타 결제", Math.round((SS.byB.main || {}).misc || 0), Math.round((SS.byB.annex || {}).misc || 0), Math.round(SS.misc)], ["총 매출", "", "", Math.round(SS.total)], [], ["기타 결제 내역", "건수", "금액"]],
+      SS.cats.map(c => [c.k, c.n, Math.round(c.amt)]), [[], ["특이사항"]], SS.notes.map(n => [n.t]))), "월 매출");
+    X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(sum), "특이사항 요약");
     const det = [["날짜", "객실", "채널", "구분", "유형", "증감", "금액(원)", "정정 전", "정정 후", "상태", "기록", "내용(가림)", "비고(가림)", "받은 파일"]].concat(S.L.map(x => [x.date, x.room, x.ch, x.src === "re" ? "예약 오류" : "컴플레인", x.type, x.dir || "미기록", sgn(x) || (x.dir ? 0 : x.amt), x.before, x.after, x.stRaw || NA().STATE_LABEL[x.s], x.by, x.content, x.remark, (x.lastFile || {}).file || ""]));
     X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(det), "상세");
     X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([["날짜", "상태", "그날 기록"]].concat(S.days.map(d => [d.iso, { got: "받음", none: "받음(이상 없음)", miss: "안 받음", pre: "첫 파일 이전", fut: "" }[d.k], d.n]))), "받은 파일");
@@ -3491,10 +3505,100 @@
     else if (a === "cancel") { st.na.prev = null; render(); }
     else if (a === "apply") naApply();
     else if (a === "errby") { st.na.errBy = !st.na.errBy; render(); }
-    else if (a === "copy") { const ok = await copyText(NA().reportText(NA().month(st.na.issues, st.na.imps, naYm()))); toast(ok ? "보고서를 복사했습니다(요약 문장 + 표)" : "복사하지 못했습니다", ok ? "" : "hot"); }
+    else if (a === "copy") { const ym = naYm(), D = slDoc(ym), NS = NA().month(st.na.issues, st.na.imps, ym); const ok = await copyText([D && OPS.Sales ? OPS.Sales.reportText(OPS.Sales.month(D, ym, OPS.ymd(Date.now()))) : "", NS.total ? NA().reportText(NS) : ""].filter(Boolean).join("\n\n")); toast(ok ? "보고서를 복사했습니다(요약 문장 + 표)" : "복사하지 못했습니다", ok ? "" : "hot"); }
     else if (a === "xlsx") { try { await naXlsx(); } catch (err) { toast("엑셀을 만들지 못했습니다: " + (err.message || err), "hot"); } }
   });
   document.addEventListener("change", e => { if (e.target && e.target.id === "naFile" && e.target.files && e.target.files.length) { const fs = [...e.target.files]; e.target.value = ""; naRead(fs); } });
+  document.addEventListener("change", e => { if (e.target && e.target.id === "slFile" && e.target.files && e.target.files.length) { const fs = [...e.target.files]; e.target.value = ""; slRead(fs); } });
+
+  // ---------- [web] 2026-12-02 월 매출(예약표 기준) — 팀장·총괄용: 결과와 특이사항만 ----------
+  // 계산은 js/sales.js(OPS.Sales). 저장은 달별 합계(salesMonth, 관리자만 — DB 규칙 0015). 이름·연락처·예약번호·코멘트 원문은 저장하지 않는다.
+  const slDoc = ym => (st.na.sales || []).find(x => x.id === ym) || null;
+  const slBasis = D => ["main", "annex"].filter(b => D && D[b]).map(b => `${OPS.Sales.BN[b]}: ${D[b].file || "예약표"} · ${D[b].at ? hm(D[b].at) : ""} 올림${D[b].by ? " · " + D[b].by : ""}`).join(" / ");
+  function slView(ym, NS) {
+    if (!OPS.Sales) return "";
+    const m = +ym.slice(5, 7), D = slDoc(ym), W = OPS.Sales.won;
+    const S = D ? OPS.Sales.month(D, ym, OPS.ymd(Date.now())) : null;
+    const title = `<h2 class="sl-sec">① ${m}월 매출 <small>예약표 기준 · 플랫폼 + 기타 결제</small></h2>`;
+    if (!S || !S.blds.length) return title + `<section class="card sl-card"><p class="sl-empty">아직 ${m}월 매출이 없습니다. 위 <b>예약표 올리기</b>로 예약표(2026(본관)·2026(신관) 시트가 있는 엑셀)를 올리면 플랫폼별 객실 매출과 기타 결제가 바로 나옵니다. 이 화면에서 올린 예약표는 객실 현황을 바꾸지 않습니다.</p></section>`;
+    const two = S.blds.length > 1, one = two ? "" : OPS.Sales.BN[S.blds[0]];
+    const bb = b => S.byB[b] || { rooms: 0, misc: 0 };
+    const nums = (a, c) => two ? `<td class="num">${a}</td><td class="num">${c}</td>` : "";
+    const rows = S.rows.map(x => `<tr><td>${esc(x.k)}</td>${nums(W(x.main), W(x.annex))}<td class="num"><b>${W(x.tot)}</b></td><td class="num sl-sh">${(x.share * 100).toFixed(1)}%<span class="sl-bar" aria-hidden="true"><i style="width:${Math.max(1, Math.round(x.share * 100))}%"></i></span></td></tr>`).join("");
+    const table = `<div class="sl-scroll"><table class="na-t sl-t"><thead><tr><th>플랫폼</th>${two ? `<th class="num">본관</th><th class="num">신관</th>` : ""}<th class="num">${two ? "합계" : one}</th><th class="num">비중</th></tr></thead><tbody>${rows}</tbody>
+      <tfoot><tr><td>객실 매출</td>${nums(W(bb("main").rooms), W(bb("annex").rooms))}<td class="num">${W(S.rooms)}</td><td></td></tr>
+      <tr><td>기타 결제</td>${nums(W(bb("main").misc), W(bb("annex").misc))}<td class="num">${W(S.misc)}</td><td></td></tr>
+      <tr class="sl-tot"><td>총 매출</td>${nums(W(bb("main").rooms + bb("main").misc), W(bb("annex").rooms + bb("annex").misc))}<td class="num">${W(S.total)}</td><td></td></tr></tfoot></table></div>`;
+    // 특이사항: 예약표에서 찾은 것 + 나이트 오딧 요약 한 줄
+    const notes = S.notes.slice();
+    if (NS && NS.total) notes.push({ lv: NS.pend ? "warn" : "info", t: `나이트 오딧 특이사항 ${NS.total}건 · ${NA().amountText(NS)} · 미처리 ${NS.pend}건 — 아래 ②에서 처리할 것부터 확인` });
+    if (NS && NS.miss) notes.push({ lv: "warn", t: `나이트 오딧 파일을 안 받은 날 ${NS.miss}일 — 아래 ② 받은 파일 현황` });
+    const RANK = { hot: 0, warn: 1, info: 2 }, LV = { hot: "고칠 것", warn: "확인", info: "참고" };
+    notes.sort((a, b) => RANK[a.lv] - RANK[b.lv]);
+    const fix = notes.filter(n => n.lv !== "info").length;
+    const noteHtml = `<section class="card sl-card"><h2>특이사항 <small>${fix ? `확인할 것 ${fix}건` : "확인할 것 없음"}</small></h2>${notes.length ? `<ul class="sl-notes">${notes.map(n => `<li><span class="sl-lv ${n.lv}">${LV[n.lv]}</span><span>${esc(n.t)}</span></li>`).join("")}</ul>` : `<p class="sub">특이사항이 없습니다.</p>`}</section>`;
+    const misc = S.cats.length ? `<details class="sl-misc"><summary>기타 결제 내역 ${S.miscN}건 · ${W(S.misc)}원</summary><table class="na-t"><thead><tr><th>항목</th><th class="num">건수</th><th class="num">금액(원)</th></tr></thead><tbody>${S.cats.map(c => `<tr><td>${esc(c.k)}</td><td class="num">${c.n}</td><td class="num">${W(c.amt)}</td></tr>`).join("")}</tbody></table></details>` : "";
+    const adr = S.nights ? Math.round(S.rooms / S.nights) : 0;
+    const kpis = `<div class="na-kpis"><div class="na-kpi"><span>총 매출</span><b>${W(S.total)}</b><small>원 · 객실 + 기타 결제</small></div>
+      <div class="na-kpi"><span>객실 매출</span><b>${W(S.rooms)}</b><small>원 · 판매 ${S.nights.toLocaleString("ko-KR")}박${adr ? ` · 1박 평균 ${W(adr)}원` : ""}</small></div>
+      <div class="na-kpi"><span>기타 결제</span><b>${W(S.misc)}</b><small>원 · ${S.miscN}건</small></div>
+      <div class="na-kpi ${fix ? "hot" : ""}"><span>확인할 것</span><b>${fix}</b><small>${fix ? "아래 특이사항" : "없음"}</small></div></div>`;
+    const verdict = `<section class="card sl-card"><p class="na-verdict">${esc(OPS.Sales.headline(S))}</p>
+      <p class="sub">${two ? `본관 ${W(bb("main").rooms + bb("main").misc)}원 · 신관 ${W(bb("annex").rooms + bb("annex").misc)}원 · ` : `${one}만 올림 · `}가장 큰 플랫폼 ${esc(S.rows[0] ? S.rows[0].k : "-")} ${S.rows[0] ? (S.rows[0].share * 100).toFixed(0) + "%" : ""}</p>
+      ${table}${misc}<p class="na-basis sl-basis">${esc(slBasis(D))} · 칸이 시작하는 날의 달 기준 · 플랫폼은 칸 색(시트 하단 합계와 같은 색표), 색이 없으면 코멘트</p></section>`;
+    return title + kpis + verdict + noteHtml;
+  }
+  async function slFromFile(f) {
+    await OPS.Rooms.need("xlsx");
+    let bytes = new Uint8Array(await f.arrayBuffer());
+    if (OPS.isEncryptedOfficeFile && OPS.isEncryptedOfficeFile(bytes)) {
+      await OPS.Rooms.need("forge");
+      const pw = await askPassword(f.name);
+      if (!pw) throw new Error(f.name + ": 암호가 걸린 파일입니다. 암호를 입력해 주십시오.");
+      try { bytes = OPS.decryptOfficeFile(bytes, pw); } catch (e) { throw new Error(f.name + ": " + (/WRONG_PASSWORD/.test(e.message) ? "암호가 맞지 않습니다." : e.message)); }
+    }
+    const X = window.XLSX;
+    const names = X.read(bytes, { type: "array", bookSheets: true }).SheetNames.filter(n => /^\d{4}\((본관|신관)\)$/.test(String(n).trim()));
+    if (!names.length) throw new Error(f.name + ": 예약표(2026(본관)·2026(신관) 시트)가 아닙니다.");
+    return OPS.Sales.fromWorkbook(X.read(bytes, { type: "array", sheets: names, cellNF: true, cellStyles: true }), X);
+  }
+  // 달마다 동(본관·신관)별로 덮어쓴다. 올린 파일에 없는 동은 그대로 둔다. 시트 기간 안인데 금액이 없어진 달은 비운다.
+  async function slSave(r, file) {
+    const now = Date.now(), who = (OPS.Auth && (OPS.Auth.name || OPS.Auth.label)) || actor().name || "관리자";
+    const have = new Map((await Store.all(OPS.Sales.COL)).map(x => [x.id, x]));
+    const months = new Set(Object.keys(r.months));
+    have.forEach((doc, ym) => r.blds.forEach(b => { const I = r.info[b]; if (doc[b] && I && I.from && ym >= I.from.slice(0, 7) && ym <= I.to.slice(0, 7)) months.add(ym); }));
+    let n = 0;
+    for (const ym of [...months].sort()) {
+      const patch = { ym };
+      r.blds.forEach(b => {
+        const B = (r.months[ym] || {})[b];
+        if (!B && !((have.get(ym) || {})[b])) return;
+        patch[b] = Object.assign(B || { rooms: {}, misc: { total: 0, n: 0, cats: {} }, miscPlat: {}, flags: {} }, { info: r.info[b], file, at: now, by: who });
+      });
+      if (Object.keys(patch).length > 1) { await Store.merge(OPS.Sales.COL, ym, patch); n++; }
+    }
+    return n;
+  }
+  async function slRead(files) {
+    if (!OPS.Sales || st.na.slBusy) return;
+    if (!OPS.isMgr(st.role)) { st.na.msg = "월 매출은 관리자만 올릴 수 있습니다."; st.na.err = true; render(); return; }
+    st.na.slBusy = true; st.na.msg = "예약표 읽는 중… 큰 파일은 수십 초 걸릴 수 있습니다."; st.na.err = false; render();
+    const out = [];
+    let err = false;
+    for (const f of files) {
+      try {
+        await new Promise(res => setTimeout(res, 30));
+        const r = await slFromFile(f);
+        if (!r.blds.length) throw new Error(f.name + ": 날짜 줄·호수 열을 찾지 못했습니다.");
+        const n = await slSave(r, f.name);
+        const ym = naYm(), M = r.months[ym];
+        out.push(`${f.name}: ${r.blds.map(b => OPS.Sales.BN[b]).join("·")} ${n}개월 매출 반영${M ? "" : ` (${+ym.slice(5, 7)}월 금액 없음)`}`);
+      } catch (e) { out.push(e.message || String(e)); err = true; }
+    }
+    st.na.slBusy = false; st.na.msg = out.join(" / ") + " · 객실 현황은 바꾸지 않았습니다."; st.na.err = err; render();
+  }
+
 
   function toast(text, tone) {
     let t = $("opsToast"); if (!t) { t = document.createElement("div"); t.id = "opsToast"; t.className = "opstoast"; t.setAttribute("role", "status"); }

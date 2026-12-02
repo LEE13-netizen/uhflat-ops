@@ -1017,6 +1017,23 @@ label.f input,label.f select,label.f textarea,.gid input{border-radius:8px}
 .na-sw.none{background:var(--soft)}.na-sw.miss{border:2px solid var(--hot);background:var(--hot-bg)}.na-sw.pre{border-style:dashed;border-color:var(--muted)}
 .na-imps td{font-size:13.5px}
 .na-prev{border:2px solid var(--brand)}
+/* [web] 2026-12-02 월 매출(예약표) — ① 결과 · 특이사항 */
+.sl-sec{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:18px;font-weight:800;margin:18px 0 10px}
+.sl-sec small{font-size:13px;font-weight:500;color:var(--muted)}
+.sl-card{margin-bottom:14px}
+.sl-empty{margin:0;font-size:15px;line-height:1.6}
+.sl-scroll{overflow-x:auto;margin:8px 0 4px}
+.sl-t td,.sl-t th{white-space:nowrap}.sl-t td.num{font-variant-numeric:tabular-nums}
+.sl-sh{min-width:6.5em}
+.sl-bar{display:block;height:4px;background:var(--soft);border-radius:2px;margin-top:3px}.sl-bar i{display:block;height:100%;background:var(--brand);border-radius:2px}
+.sl-t tfoot td{font-weight:600}.sl-t tfoot tr.sl-tot td{font-size:16.5px;font-weight:800;border-top:2px solid var(--ink)}
+.sl-misc{margin:10px 0 0}.sl-misc summary{cursor:pointer;font-weight:700;font-size:14.5px;padding:6px 0}
+.sl-basis{margin:10px 0 0;font-size:12.5px}
+.sl-notes{list-style:none;margin:0;padding:0}
+.sl-notes li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:baseline;padding:9px 0;border-bottom:1px solid var(--soft);font-size:14.5px;line-height:1.55;overflow-wrap:anywhere}
+.sl-lv{font-size:12px;font-weight:700;border-radius:6px;padding:1px 8px;white-space:nowrap}
+.sl-lv.hot{color:var(--hot);background:var(--hot-bg)}.sl-lv.warn{color:var(--warn);background:var(--warn-bg)}.sl-lv.info{color:var(--muted);background:var(--soft)}
+@media(max-width:700px){.sl-t{font-size:13px}.sl-notes li{font-size:14px}.sl-sec{font-size:16.5px}}
 @media(max-width:860px){
   .na-two{grid-template-columns:minmax(0,1fr)}
   .na-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}

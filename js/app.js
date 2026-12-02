@@ -272,8 +272,17 @@
     if (!h || h === cur || st.sendPicked || !sendTypes().some(x => x.id === h)) { el.innerHTML = ""; return; }
     el.innerHTML = `추천: <button type="button" class="btn sm" data-send="${h}">${esc((SEND_TYPES.find(x => x.id === h) || {}).name)}(으)로 보내기</button>`;
   }
+  // [web] 2026-12-02 같은 저장을 한 번에 하나만(전수 검사 ERR-005: 저장이 0.4초만 걸려도 두 번 누르면 같은 업무·인수 확인·마감이 2건).
+  //       진행 중인 동안 같은 키로 다시 부르면 아무것도 하지 않는다. 인수 확인·근무 마감은 "추가만" 기록이라 중복을 지울 수 없어서 특히 막는다
+  const busyNow = new Set();
+  async function oneAtATime(key, fn) {
+    if (busyNow.has(key)) return;
+    busyNow.add(key);
+    try { return await fn(); } finally { busyNow.delete(key); }
+  }
   // [web] 인수 확인: 넘어온 것을 이 부서가 넘겨받았다는 기록(누가·언제·몇 건). 넘어온 업무는 함께 확인 처리한다
-  async function handoff() {
+  function handoff() { return oneAtATime("handoff", handoffNow); }
+  async function handoffNow() {
     const r = st.role, a = actor(), S0 = shiftStart(), P = hubParts(r);
     const old = x => (x.createdAt || x.at || 0) < S0;
     const ts = P.todoT.filter(old), ds = P.todoD.filter(old);
@@ -688,6 +697,8 @@
       const done = v => { dlg.close(); res(v); };
       $("pwForm").addEventListener("submit", e => { e.preventDefault(); e.stopPropagation(); done($("pwIn").value); });
       $("pwCancel").addEventListener("click", () => done(""));
+      // [web] 2026-12-02 Esc·바깥 닫기로 창이 닫혀도 "취소"로 끝낸다(ERR-008: 예전에는 올리기가 "읽는 중…"에서 멈추고 월 매출 올리기도 새로고침 전까지 막혔다)
+      dlg.addEventListener("close", () => res(""), { once: true });
       if (!dlg.open) dlg.showModal();
       $("pwIn").focus();
     });
@@ -2390,7 +2401,7 @@
     await svcAct(act, id);
     const after = st.svc[id];
     if (!after || after === before) return;   // 저장 실패는 svcAct가 알린다
-    st.undo = { id, before, act };
+    st.undo = { id, before, after, act, date: st.rdate };
     let n = 6;
     let el = $("undoBar");
     if (!el) { el = document.createElement("div"); el.id = "undoBar"; el.className = "undobar"; el.setAttribute("role", "status"); document.body.appendChild(el); }
@@ -2400,15 +2411,31 @@
     paint(); el.hidden = false; clearInterval(undoT);
     undoT = setInterval(() => { n--; if (n <= 0) { clearInterval(undoT); el.hidden = true; st.undo = null; } else paint(); }, 1000);
   }
+  // [web] 2026-12-02 되돌리기(ERR-007): 그 동작이 바꾼 칸만 이전 값으로, 그사이 다른 사람이 그 칸을 안 바꿨을 때만 저장한다.
+  //       예전에는 객실 기록 전체를 동작 전 사본으로 덮어써서, 6초 사이 다른 기기의 변경(퇴실 완료·VIP 등)이 사라졌고,
+  //       날짜를 바꾼 뒤 누르면 다른 날짜 칸에 썼다. 날짜는 동작한 때의 날짜로 고정한다
   async function undoStage() {
     const u = st.undo; if (!u) return;
     st.undo = null; clearInterval(undoT); if ($("undoBar")) $("undoBar").hidden = true;
-    const cur = st.svc[u.id] || {}, a = actor(), now = Date.now(), sid = OPS.Svc.sid(st.rdate, u.id);
-    const doc = Object.assign({}, u.before || { date: st.rdate, roomId: u.id, propertyId: OPS.CTX.propertyId }); delete doc.id;
-    doc.updatedAt = now;
-    doc.log = [{ at: now, by: a.name || "", uid: a.uid || "", role: a.role, act: "되돌리기(" + (cur.log && cur.log[0] ? cur.log[0].act : u.act) + ")" }].concat(cur.log || []).slice(0, 12);
-    try { await Store.set(COL.roomSvc, sid, doc); st.svc[u.id] = Object.assign({ id: sid }, doc); render(); }
-    catch (e) { flash(e.message || String(e)); }
+    const a = actor(), now = Date.now(), date = u.date || st.rdate, sid = OPS.Svc.sid(date, u.id);
+    const META = new Set(["id", "log", "updatedAt", "date", "roomId", "propertyId"]), J = v => JSON.stringify(v == null ? null : v);
+    const b0 = u.before || {}, a0 = u.after || {};
+    const keys = Array.from(new Set(Object.keys(b0).concat(Object.keys(a0)))).filter(k => !META.has(k) && J(b0[k]) !== J(a0[k]));
+    if (!keys.length) return;
+    const patch = {}, expect = {};
+    keys.forEach(k => { patch[k] = b0[k] == null ? null : b0[k]; expect[k] = a0[k] == null ? null : a0[k]; });
+    const entry = { at: now, by: a.name || "", uid: a.uid || "", role: a.role, act: "되돌리기(" + (a0.log && a0.log[0] ? a0.log[0].act : u.act) + ")" };
+    Object.assign(patch, { date, roomId: u.id, propertyId: OPS.CTX.propertyId, updatedAt: now, log: [entry] });
+    try {
+      if (Store.mergeIf) {
+        if (!(await Store.mergeIf(COL.roomSvc, sid, patch, expect))) { flash("다른 사람이 먼저 이 객실을 바꿔서 되돌리지 않았습니다. 바뀐 화면을 확인해 주십시오."); render(); return; }
+      } else if (Store.merge) await Store.merge(COL.roomSvc, sid, patch);
+      else {   // 바꾼 칸만 저장하는 기능이 없는 예전 저장소: 예전 방식(통째로)
+        const doc = Object.assign({}, a0, patch); delete doc.id; doc.log = [entry].concat(a0.log || []).slice(0, 20);
+        await Store.set(COL.roomSvc, sid, doc);
+      }
+      flash("되돌렸습니다."); render();
+    } catch (e) { flash(e.message || String(e)); }
   }
 
   // ---------- [web] 받은 편지함: 우리 부서가 받은 것을 시간순으로 + 읽음/안 읽음 ----------
@@ -3083,14 +3110,29 @@
     return n ? { personal: false, uid: "", name: n, dept: st.role } : null;
   }
   const myDuty = () => { const me = dutyMe(); if (!me) return null; const k = dutyKey(me); return onDuty().find(sp => sp.key === k) || null; };
-  async function dutyMark(type, who) {
+  function dutyMark(type, who) { return oneAtATime("duty:" + type + ":" + (who ? who.uid || who.name : "me"), () => dutyMarkNow(type, who)); }
+  async function dutyMarkNow(type, who) {
     const a = actor(), me = who || dutyMe();
     if (!me || !me.name) { flash("이름을 먼저 골라 주십시오."); return; }
     try {
       await Store.add(COL_DUTY, { type, dept: me.dept, name: me.name, uid: me.uid || "", personal: !!me.personal, at: Date.now(), date: OPS.ymd(Date.now()), by: a.name || "", byUid: a.uid || "", propertyId: OPS.CTX.propertyId });
       flash(`${me.name} 근무 ${type === "start" ? "시작" : "끝"} ${hm(Date.now()).split(" ")[1]}`);
-    } catch (e) { flash("저장 실패: " + (e && e.message || e)); }
+    } catch (e) { flash(e && e.saved ? e.message : "저장 실패: " + (e && e.message || e)); }   // [web] saved: 주 저장은 됐고 딸린 일만 실패
   }
+  // [web] 2026-12-02 비밀번호 제공 객실이 퇴실 완료됐는데 비번 변경 업무가 없으면(만들다 끊김 등) 1분마다 다시 만든다(ERR-010).
+  //       퇴실 완료 뒤 1분이 지난 것만(누른 기기가 만드는 중일 수 있어서). 여러 기기가 해도 업무는 하나(정해진 id)
+  function pwHeal() {
+    if (!st.store || st.readOnly || st.locked || !OPS.Svc.needsPwTask) return;
+    if (st.role !== "FO" && !OPS.isMgr(st.role)) return;   // 퇴실 완료를 맡는 프론트(·관리자) 기기만 — 업무의 요청 부서·완료 확인이 예전과 같게
+    const T = OPS.ymd(Date.now()); if (st.svcDate !== T) return;
+    const M = boardM(), a = actor();
+    Object.keys(st.svc || {}).forEach(id => {
+      const cur = st.svc[id];
+      if (!OPS.Svc.needsPwTask(cur) || Date.now() - (cur.co.at || 0) < 60000 || !M.rooms[id]) return;
+      oneAtATime("pw:" + id, () => OPS.Svc.ensurePwTask(T, id, cur, a, M.rooms[id])).catch(() => {});
+    });
+  }
+  setInterval(pwHeal, 60000);
   // 오늘·어제 기록만 실시간으로 받는다(밤샘 근무 포함). 날짜가 바뀌면 다시 건다
   let dutyOff = [];
   function dutyWatch() {
@@ -3390,7 +3432,8 @@
         ${h.memo ? `<div class="sx">메모: ${esc(h.memo)}</div>` : ""}${h.why ? `<div class="sx">이유: ${esc(h.why)}</div>` : ""}${h.left && h.left.length ? `<div class="sx w">${h.left.map(x => esc(x.label) + " " + x.n).join(" · ")}</div>` : ""}</div>`).join("")}</div>` : `<div class="empty">아직 마감 기록이 없습니다.</div>`}</section>`;
     return `<div class="cols"><div>${dutyCard()}${leftCard}${form}</div><div>${list}</div></div>`;
   }
-  async function closeShift() {
+  function closeShift() { return oneAtATime("closeShift", closeShiftNow); }
+  async function closeShiftNow() {
     const r = st.role, L = leftItems(r), tot = L.reduce((a, x) => a + x.n, 0), a = actor();
     const memo = OPS.mask(String(($("hvMemo") || {}).value || "").trim()).slice(0, 500), why = OPS.mask(String(($("hvWhy") || {}).value || "").trim()).slice(0, 300);
     if (tot && !why) { flash("남은 것이 있으면 넘기는 이유를 적어 주십시오."); if ($("hvWhy")) $("hvWhy").focus(); return; }
@@ -4159,8 +4202,16 @@
   applyLang(); if (mem.get("lang", "ko") === "en") OPS.I18n.set("en");
   document.addEventListener("input", e => { if (e.target.id === "fTitle" && st.tab === "work") sendHint(e.target.value); if (e.target.id === "aq") { st.aq = e.target.value; render(); } if (e.target.id === "rq") { st.rq = e.target.value; render(); } if (e.target.id === "lSearch") { st.lq = e.target.value; render(); } if (e.target.id === "ibQ") { st.ibQ = e.target.value; render(); } });
   $("dlg").addEventListener("close", () => { st.openId = null; st.openRoomId = null; st.backRoom = null; st.noteEdit = null; });
-  document.addEventListener("submit", async e => {
+  // [web] 2026-12-02 양식 제출: 같은 양식이 저장 중이면 다시 보내지 않고, 그동안 보내기 버튼을 잠근다(ERR-005)
+  document.addEventListener("submit", e => {
     e.preventDefault();
+    const f = e.target, key = "submit:" + (f.id || (f.dataset && f.dataset.stock ? "stock:" + f.dataset.stock : "form"));
+    if (busyNow.has(key)) return;
+    const btns = Array.from(f.querySelectorAll ? f.querySelectorAll("button[type=submit], button:not([type]), input[type=submit]") : []);
+    btns.forEach(b => { b.disabled = true; });
+    oneAtATime(key, () => onSubmit(e)).catch(err => flash(err && err.message || String(err))).finally(() => btns.forEach(b => { if (b.isConnected) b.disabled = false; }));
+  });
+  async function onSubmit(e) {
     if (await deskSubmit(e.target)) return;
     if (e.target.id === "newForm") {
       const msg = $("fMsg");
@@ -4266,7 +4317,7 @@
       try { await Core.comment(t, $("cmtText").value, actor()); $("cmtText").value = ""; }
       catch (err) { flash(err.message); }
     }
-  });
+  }
   window.addEventListener("hashchange", () => {
     const h = location.hash.slice(1).toUpperCase();
     if (OPS.DEPTS.some(d => d.id === h) && h !== st.role && (h !== "MG" || adminOk()) && canRole(h)) { st.role = h; fitTab(); render(); }

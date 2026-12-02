@@ -155,7 +155,7 @@
     const ab = $("adminBtn"); if (ab) { ab.hidden = !adminOk(); ab.setAttribute("aria-pressed", String(st.role === "MG")); }
     // 탭 숫자: 키핑은 아직 출발 안 한 불출, 프론트는 키핑이 "못 함"으로 돌려보낸 오늘 요청
     // [web] 작업대 숫자 = 확인 안 한 업무 + (키핑) 아직 출발 안 한 불출 + (프론트) 키핑이 "못 함"으로 돌려보낸 오늘 불출
-    const badge = id => (id === "work" ? hubCount(st.role) : 0);
+    const badge = id => (id === "work" ? hubCount(st.role) : id === "settings" ? ((window.OPS_STAFF && OPS_STAFF.pendingN) || 0) : 0);   // [web] 설정 = 가입 승인 대기
     // 메뉴 버튼 숫자 = 지금 부서가 볼 것(작업대 + 청소·재실 확인)
     const myN = (st.role === "HK" && st.master ? svcRows().filter(OPS.Svc.hkNeedsAck).length : 0) + (st.role === "FO" && st.master ? svcRows().filter(foSvcNeed).length : 0) + TABS.reduce((a, t) => a + badge(t.id), 0);
     const mb = $("menuBadge"); if (mb) { mb.hidden = !myN; mb.textContent = myN; }
@@ -337,6 +337,17 @@
       <p class="sub" style="margin:4px 2px">끝난 업무·불출은 <button type="button" class="lnk" data-tab="rooms">보관함</button>에서 찾습니다.</p>
     </div></div>`;
   }
+  // [web] 2026-12-02 설정 탭 "내 화면": 숨겨 둔 원래 버튼·칸을 대신 누른다(동작은 그대로)
+  document.addEventListener("click", e => {
+    const b = e.target.closest && e.target.closest("[data-proxy]"); if (!b) return;
+    if (b.dataset.proxy === "pin") { const p = [...document.querySelectorAll("button")].find(x => x.textContent.trim() === "PIN 변경"); if (p) p.click(); return; }
+    const o = $(b.dataset.proxy); if (o) { o.click(); setTimeout(render, 30); }
+  });
+  document.addEventListener("change", e => {
+    const c = e.target.closest && e.target.closest("[data-pref]"); if (!c) return;
+    const o = $(c.dataset.pref); if (o) { o.checked = c.checked; o.dispatchEvent(new Event("change", { bubbles: true })); }
+  });
+  addEventListener("ops-pending", () => soon());
   // 접는 칸(다른 부서에 맡긴 것·프론트 도구): 펼친 상태를 기억해 다시 그려도 유지(룸체인지 등록 뒤 결과가 가려지지 않게)
   const foldOpen = (k, def) => { const v = (st.fold || {})[k]; return v == null ? def : v; };
   document.addEventListener("toggle", e => { const d = e.target; if (d && d.matches && d.matches("details[data-fold]")) { st.fold = st.fold || {}; st.fold[d.dataset.fold] = d.open; } }, true);
@@ -2874,15 +2885,35 @@
     });
     return Array.from(new Set(out));
   }
+  // [web] 2026-12-02 설정 = 모든 직원: 내 화면(이 기기) · 처음 쓰는 분·용어집 / 관리자: 직원·계정 관리(가입 승인·부서장 지정) / SYSTEM OWNER: 지점·객실·분류
+  function mySetCard() {
+    const A = OPS.Auth, pb = id => { const b = $(id); return b ? `<button type="button" class="btn" data-proxy="${id}">${b.innerHTML}</button>` : ""; };
+    const chk = (id, label, sub) => { const o = $(id); return o ? `<label class="setrow"><span><b>${esc(label)}</b><small>${esc(sub)}</small></span><input type="checkbox" data-pref="${id}" ${o.checked ? "checked" : ""}></label>` : ""; };
+    return `<section class="card"><h2>내 화면 <span class="sub" style="margin:0;font-weight:500">이 기기에만 적용</span></h2>
+      <div class="setbtns">${pb("themeBtn")}${pb("sizeBtn")}${pb("langBtn")}</div>
+      ${chk("simpleUi", "쉬운 화면", "글자·버튼을 크게 하고 설명·통계를 숨깁니다. 기능과 기록은 같습니다")}
+      ${chk("hideHint", "안내 문구 숨기기", "화면마다 반복되는 설명 글을 숨깁니다")}
+      <div class="setbtns"><button type="button" class="btn" id="guideBtn">처음 쓰는 분 · 용어집</button>${A && A.kind === "personal" ? `<button type="button" class="btn" data-proxy="pin">내 PIN 바꾸기</button>` : ""}</div></section>`;
+  }
+  function acctCard() {
+    const A = OPS.Auth; if (!A || !(A.admin || A.legacyOwner)) return "";
+    if (A.kind !== "personal") return `<section class="card"><h2>직원·계정 관리</h2><p class="sub">부서 공용 계정에서는 직원을 관리할 수 없습니다. 개인 계정(이름 + PIN)으로 로그인하십시오.</p></section>`;
+    const n = (window.OPS_STAFF && OPS_STAFF.pendingN) || 0, own = !!A.owner;
+    return `<section class="card acctc ${n ? "has" : ""}"><h2>직원·계정 관리${n ? ` <span class="tbadge">${n}</span>` : ""}</h2>
+      <p class="sub">${own ? "모든 부서" : esc(A.deptName) + " 부서"}의 직원 계정을 여기서 관리합니다.</p>
+      <div class="acctg">
+        <button type="button" class="btn ${n ? "main" : ""}" data-staffopen="staff"><b>가입 승인</b><small>${n ? `기다리는 신청 ${n}건` : "기다리는 신청 없음"} · 직원이 로그인 화면에서 "가입 신청"한 것</small></button>
+        <button type="button" class="btn" data-staffopen="staff"><b>직원 목록${own ? " · 부서장 지정" : ""}</b><small>${own ? "직원 줄의 \"부서장 지정\" 버튼 · 부서 이동 · " : ""}PIN 초기화 · 잠금 해제 · 비활성화</small></button>
+        ${own ? `<button type="button" class="btn" data-staffopen="settings"><b>로그인 설정</b><small>자동 로그아웃 시간 · 부서 공용 PIN 끄기</small></button><button type="button" class="btn" data-staffopen="audit"><b>감사 로그</b><small>누가 언제 로그인·승인·변경했는지</small></button>` : ""}
+      </div>
+      <p class="sub hint">부서장은 자기 부서 신청을 승인하고 자기 부서 직원을 관리합니다. 부서장 지정은 SYSTEM OWNER만 합니다.</p></section>`;
+  }
   function settingsView() {
-    if (st.role !== "MG") return `<section class="card later-box"><h2>설정</h2><p class="sub">SYSTEM OWNER에서만 열립니다. 지점·객실·직원·분류 설정은 프로그램 관리자(소유자) 전용입니다${st.role === "MN" ? ". 매니지먼트는 업무·통계·청소·불출은 모두 다룰 수 있습니다" : ""}.</p></section>`;
+    const ac = acctCard(), top = `<div class="cols"><div>${mySetCard()}</div><div>${ac || (st.role !== "MG" ? `<section class="card"><h2>지점 · 객실 · 분류</h2><p class="sub">지점·객실·이슈 분류·룸 믹스 설정은 SYSTEM OWNER 화면에서 합니다. 직원 계정은 부서장 또는 SYSTEM OWNER가 관리합니다.</p></section>` : "")}</div></div>`;
+    if (st.role !== "MG") return top;
     const S = st.settings || {}, M = st.master;
-    const staffRows = DEPT_W.map(d => {
-      const list = st.staff.filter(x => x.dept === d.id).sort((a, b) => (b.active ? 1 : 0) - (a.active ? 1 : 0) || String(a.name).localeCompare(b.name));
-      return `<tr><td>${esc(d.name)}</td><td>${list.length ? list.map(x => `<button type="button" class="stf ${x.active ? "" : "off"}" data-staff-toggle="${esc(x.id)}" title="누르면 ${x.active ? "비활성" : "활성"}">${esc(x.name)}</button>`).join(" ") : `<span class="sub">없음</span>`}</td></tr>`;
-    }).join("");
     const blds = M && M.buildings ? M.buildings : [];
-    return `<div class="cols"><div>
+    return `${top}<h2 class="setsec">지점 · 객실 · 분류 <span class="sub" style="margin:0;font-weight:500">SYSTEM OWNER</span></h2><div class="cols"><div>
       <section class="card"><h2>지점</h2><p class="sub">모든 기록에 지점 표시가 붙습니다. 지점 표시는 나중에 다른 지점 데이터와 섞이지 않게 하는 기준입니다.</p>
         <form id="propForm" class="new">
           <div class="row2"><label class="f">지점 이름<input id="sName" maxlength="40" value="${esc(S.propertyName || "")}" placeholder="예: UH FLAT 서초"></label>
@@ -2919,13 +2950,6 @@
         <div class="msg" id="rMsg" aria-live="polite">${esc(st.rMsg)}</div>
       </section>
     </div><div>
-      <section class="card"><h2>직원 명부 <span class="c">${st.staff.filter(x => x.active).length}명</span></h2>
-        <p class="sub">작성자 이름 칸에서 고를 수 있게 됩니다. 이름을 누르면 활성·비활성이 바뀝니다. 실사용 때 로그인과 부서 고정의 기준이 됩니다.</p>
-        <form id="staffForm" class="new"><div class="row2"><label class="f">이름<input id="stName" maxlength="20" required></label>
-          <label class="f">부서<select id="stDept">${DEPT_W.map(d => `<option value="${d.id}">${esc(d.name)}</option>`).join("")}</select></label></div>
-          <button class="btn" type="submit">추가</button></form>
-        <div class="scroll" style="margin-top:12px"><table><tbody>${staffRows}</tbody></table></div>
-      </section>
       <section class="card"><h2>이슈 분류</h2><p class="sub">한 줄에 하나씩. 비우면 기본값(컴플레인 기록부 10종)으로 돌아갑니다.</p>
         <form id="catForm" class="new"><label class="f">분류<textarea id="sCats" rows="6">${esc((S.categories && S.categories.length ? S.categories : OPS.DEFAULT_CATEGORIES).join("\n"))}</textarea></label>
         <button class="btn" type="submit">저장</button></form></section>

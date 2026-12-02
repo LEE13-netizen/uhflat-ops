@@ -145,7 +145,8 @@
     finally { render(); }
   }
 
-  function open() {
+  function open(tab) {
+    if (tab) st.tab = tab;
     let box = document.getElementById("staffPanel");
     if (!box) { box = document.createElement("div"); box.id = "staffPanel"; box.className = "sp"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "일반 설정 · 직원·권한"); document.body.appendChild(box); }
     box.hidden = false; st.open = true; st.msg = ""; render();
@@ -155,6 +156,7 @@
   document.addEventListener("click", async e => {
     const box = document.getElementById("staffPanel");
     if (e.target.closest("#staffBtn")) { open(); return; }
+    const so = e.target.closest("[data-staffopen]"); if (so) { open(so.dataset.staffopen); return; }   // 설정 탭의 "직원·계정 관리"에서
     if (!box || box.hidden || !box.contains(e.target)) return;
     const t = e.target.closest("[data-sptab]");
     if (t) { st.tab = t.dataset.sptab; st.msg = ""; render(); if (st.tab === "audit") { await loadLogs().catch(err => { st.msg = err.message; st.err = true; }); render(); } return; }
@@ -233,9 +235,11 @@
   });
 
   // 승인 대기 건수: 직원·권한 버튼과 내 계정 메뉴에 빨간 숫자(관리자만). 5분마다 다시 센다
-  let pendN = 0;
+  let pendN = 0, sentN = -1;
   function paintBadge() {
     if (st.data) pendN = st.data.staff.filter(x => x.pending).length;
+    if (window.OPS_STAFF) window.OPS_STAFF.pendingN = pendN;
+    if (sentN !== pendN) { sentN = pendN; dispatchEvent(new Event("ops-pending")); }   // 앱이 메뉴 "설정" 숫자·설정 탭을 다시 그린다
     const sb = document.getElementById("staffBtn"); if (sb) sb.innerHTML = (A().kind === "legacy" ? "관리자 계정 만들기" : "직원·권한") + (pendN ? `<span class="wbadge" title="가입 승인 대기">${pendN}</span>` : "");
     const ab = document.querySelector("#acctDD .wddb");
     if (ab) { let x = ab.querySelector(".wbadge"); if (pendN) { if (!x) { x = document.createElement("span"); x.className = "wbadge"; ab.insertBefore(x, ab.lastChild); } x.textContent = pendN; x.title = "가입 승인 대기 " + pendN + "건"; } else if (x) x.remove(); }
@@ -247,6 +251,7 @@
   }
 
   window.OPS_STAFF = {
+    pendingN: 0, open,
     mount() {
       const me = document.querySelector(".me");
       if (!me) { setTimeout(() => this.mount(), 300); return; }

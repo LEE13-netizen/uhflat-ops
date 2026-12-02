@@ -1092,3 +1092,22 @@ details.fold[open]>summary::before{content:"▾"}
 details.fold>.card{border:0;box-shadow:none;padding:0;margin:10px 0 0;background:none}
 .mgrt{margin-bottom:14px}
 body.ctltv .viewsw{display:none!important}
+/* [web] 2026-12-02 지금 접속 중(옆 메뉴) · 설정 탭 */
+.onlist{display:grid;gap:2px;margin:0 2px 8px}
+.onp{display:grid;grid-template-columns:14px 1fr;column-gap:8px;align-items:center;padding:5px 8px;border-radius:8px}
+.onp i{grid-row:span 2;width:11px;height:11px;border-radius:50%;background:#39FF6A;box-shadow:0 0 0 2px rgb(57 255 106/.25),0 0 8px #39FF6A}
+.onp b{font-size:14px;line-height:1.25}.onp span{font-size:11.5px;color:var(--muted)}
+.onp.mine{background:var(--soft)}
+.onempty{margin:0 8px;font-size:12.5px;color:var(--muted)}
+#onH b{color:var(--ink)}
+.setbtns{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
+.setbtns .btn{display:inline-flex;align-items:center;gap:6px}
+.setbtns .btn svg{width:18px;height:18px}
+.setrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.setrow span{display:grid;gap:2px}.setrow small{color:var(--muted);font-size:13px}
+.setrow input{width:22px;height:22px;flex:none}
+.acctg{display:grid;gap:8px;margin:8px 0}
+.acctg .btn{display:grid;gap:2px;justify-items:start;text-align:left;height:auto;min-height:56px;padding:10px 14px}
+.acctg .btn small{font-weight:500;font-size:12.5px;opacity:.85}
+.acctc.has{border:2px solid var(--hot)}
+.setsec{margin:18px 2px 10px;font-size:18px}

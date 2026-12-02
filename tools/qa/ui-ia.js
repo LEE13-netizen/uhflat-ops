@@ -57,6 +57,13 @@ const menu = page => page.evaluate(() => ({ tabs: [...document.querySelectorAll(
     const w = await page.evaluate(() => ({ lanes: document.querySelectorAll('.lane').length, mgr: !!document.querySelector('.mgrt'), folds: [...document.querySelectorAll('details.fold > summary b')].map(x => x.textContent), folded: [...document.querySelectorAll('details.fold')].every(d => !d.open) }));
     const toolVis = await page.locator('#rcFromNo').isVisible().catch(() => false); w.toolOpen = toolVis;
     rec('프론트: 보기 전환 없음 · 세 줄 · 부서별 표 없음 · 맡긴 것/프론트 도구 접힘', sw === 0 && w.lanes === 3 && !w.mgr && w.folds.includes('프론트 도구') && w.folds.includes('다른 부서에 맡긴 것') && !w.toolOpen, `전환 ${sw} · ${JSON.stringify(w)}`);
+    // 지금 접속 중(옆 메뉴): 형광 초록 점 · 나 표시 · 메뉴 폭 그대로 · 설정 탭에 내 화면·용어집
+    await page.evaluate(() => { OPS.Auth = { kind: 'personal', uid: 'a', name: '김하늘', dept: 'HK', head: true }; OPS_PRESENCE._set([{ key: 'a', name: '김하늘', dept: 'HK', head: true, n: 1 }, { key: 'b', name: '이프론트', dept: 'FO', n: 2 }]); });
+    const on = await page.evaluate(() => { const rows = [...document.querySelectorAll('#onlineBox .onp')]; return { h: document.getElementById('onH').textContent, n: rows.length, dot: getComputedStyle(rows[0].querySelector('i')).backgroundColor, w: rows.map(r => Math.round(r.getBoundingClientRect().width)), mine: rows.filter(r => r.classList.contains('mine')).length }; });
+    rec('지금 접속 중: 2명 · 형광 초록 점 · 나 표시 · 줄 폭 같음', /지금 접속 중 2/.test(on.h) && on.n === 2 && on.dot === 'rgb(57, 255, 106)' && on.mine === 1 && on.w[0] === on.w[1], JSON.stringify(on));
+    await page.evaluate(() => { delete OPS.Auth; document.querySelector('[data-tab="settings"]').click(); }); await page.waitForTimeout(400);
+    const sv = await page.evaluate(() => ({ my: /내 화면/.test(document.getElementById('view').innerText), guide: !!document.querySelector('#view #guideBtn'), pref: document.querySelectorAll('[data-pref]').length, roster: /직원 명부/.test(document.getElementById('view').innerText), sideGuide: !!document.querySelector('.side #guideBtn') }));
+    rec('설정 탭(모든 직원): 내 화면 · 용어집 · 쉬운 화면/안내 숨기기 · 직원 명부 없음 · 옆 메뉴엔 용어집 없음', sv.my && sv.guide && sv.pref === 2 && !sv.roster && !sv.sideGuide, JSON.stringify(sv));
     rec('오류 없음(프론트)', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
     await ctx.close();
   }

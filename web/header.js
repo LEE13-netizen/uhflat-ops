@@ -78,7 +78,11 @@
     const lb = $("lockBtn");
     if (lb) { lb.innerHTML = ICON.out + "로그아웃"; lb.title = "로그아웃하고 로그인 화면으로"; lb.classList.add("wout"); ap.appendChild(lb); }
 
-    me.appendChild(set); me.appendChild(acct);
+    // [2026-12-02] 화면 설정(밝기·글자·English)은 설정 탭 "내 화면"으로 옮김. 버튼은 숨겨 두고 설정 탭이 이 버튼을 눌러 쓴다(동작은 그대로)
+    set.hidden = true; document.body.appendChild(set);
+    const go = document.createElement("button"); go.type = "button"; go.className = "tgl wgo"; go.dataset.tab = "settings"; go.innerHTML = ICON.sliders + "설정 · 화면 · 용어집";
+    ap.insertBefore(go, ap.querySelector("#lockBtn") || null);
+    me.appendChild(acct);
 
     // 아티팩트 "자동 잠금"(이 기기)은 웹에서 숨긴다 — 자동 로그아웃은 관리자 일반 설정 하나로
     const al = $("autoLock");
@@ -92,7 +96,7 @@
     document.addEventListener("click", e => {
       const b = e.target.closest(".wddb");
       if (b) { const w = b.parentNode, on = !w.classList.contains("open"); close(w); w.classList.toggle("open", on); b.setAttribute("aria-expanded", String(on)); return; }
-      if (!e.target.closest(".wpop") || e.target.closest("#lockBtn,#staffBtn,#fbBtn") || [...document.querySelectorAll(".wpop button")].some(x => x === e.target.closest("button") && /PIN 변경/.test(x.textContent))) close();
+      if (!e.target.closest(".wpop") || e.target.closest("#lockBtn,#staffBtn,#fbBtn,.wgo") || [...document.querySelectorAll(".wpop button")].some(x => x === e.target.closest("button") && /PIN 변경/.test(x.textContent))) close();
     });
     document.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
   }

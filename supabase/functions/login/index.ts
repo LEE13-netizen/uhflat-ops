@@ -14,9 +14,9 @@ Deno.serve(async (req) => {
 
   const admin = adminClient();
   const { data: p } = await admin.from("profiles")
-    .select("user_id, auth_email, active, must_change_pin, pepper_version, name, role")
+    .select("user_id, auth_email, active, pending, must_change_pin, pepper_version, name, role")
     .eq("branch_id", BRANCH).eq("login_id", loginId).maybeSingle();
-  if (!p || !p.active) { await new Promise((r) => setTimeout(r, 400)); return json(401, { error: FAIL }); }
+  if (!p || (!p.active && !p.pending)) { await new Promise((r) => setTimeout(r, 400)); return json(401, { error: FAIL }); }
 
   const { data: g0 } = await admin.from("auth_guard").select("*").eq("user_id", p.user_id).maybeSingle();
   const g = g0 || { user_id: p.user_id, failed_count: 0, locked_until: null, admin_lock: false };
@@ -43,6 +43,12 @@ Deno.serve(async (req) => {
     return json(401, { error: FAIL, ...(left <= 3 && left > 0 ? { remaining: left } : {}) });
   }
 
+  // 가입 신청 후 승인 전: PIN이 맞아도 들어가지 못한다(방금 만든 세션은 바로 끊는다). PIN이 틀리면 위에서 다른 계정과 같게 실패 처리
+  if (p.pending) {
+    await admin.auth.admin.signOut(s.session.access_token, "global").catch(() => {});
+    await admin.from("auth_guard").upsert({ user_id: p.user_id, failed_count: 0, locked_until: null, admin_lock: false });
+    return json(403, { error: "가입 승인 대기 중입니다. 관리자(SYSTEM OWNER 또는 부서장)가 승인하면 들어올 수 있습니다.", pending: true });
+  }
   await admin.from("auth_guard").upsert({ user_id: p.user_id, failed_count: 0, locked_until: null, admin_lock: false, last_login_at: new Date().toISOString() });
   await audit(admin, { actor_id: p.user_id, action: "login", target_type: "profile", target_id: p.user_id });
   return json(200, {

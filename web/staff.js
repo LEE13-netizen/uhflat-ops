@@ -6,7 +6,7 @@
 (function () {
   const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const ROLE = { super_admin: "SYSTEM OWNER", dept_admin: "부서장", staff: "직원" };   // [web] 부서장 = 자기 부서 직원·권한 관리
-  const ACTION = { login: "로그인", login_locked: "로그인 잠금", pin_changed: "PIN 변경", pin_reset: "PIN 초기화", unlock: "잠금 해제", staff_create: "직원 추가", staff_update: "직원 정보 수정", staff_activate: "재활성화", staff_deactivate: "비활성화", staff_move_dept: "부서 이동", staff_delete: "직원 삭제", staff_set_role: "권한 변경", settings_update: "설정 변경", bootstrap_super_admin: "프로그램 관리자 계정 생성", ops_reset: "초기화(보관 후 비우기)", ops_restore: "초기화 되살리기", ops_reset_denied: "초기화 거절(PIN)", ops_restore_denied: "되살리기 거절(PIN)" };
+  const ACTION = { login: "로그인", login_locked: "로그인 잠금", pin_changed: "PIN 변경", pin_reset: "PIN 초기화", unlock: "잠금 해제", staff_create: "직원 추가", staff_update: "직원 정보 수정", staff_activate: "재활성화", staff_deactivate: "비활성화", staff_move_dept: "부서 이동", staff_delete: "직원 삭제", staff_set_role: "권한 변경", settings_update: "설정 변경", bootstrap_super_admin: "프로그램 관리자 계정 생성", ops_reset: "초기화(보관 후 비우기)", ops_restore: "초기화 되살리기", ops_reset_denied: "초기화 거절(PIN)", ops_restore_denied: "되살리기 거절(PIN)", signup_request: "가입 신청", signup_approve: "가입 승인", signup_reject: "가입 거절" };
   // [web] 초기화(보관 후 비우기): 고를 수 있는 항목. 분실물·처리 이력·인수 확인·직원·설정·객실 목록은 대상이 아니다
   const RESET_COLS = [["roomSvc", "청소·재실 기록(퇴실 완료·청소 단계·재실 요청·VIP·담당 변경)"], ["deliveries", "불출"], ["tasks", "업무(이슈·요청·수리) — 처리 이력은 남음"], ["roomNotes", "객실 비고"], ["manualStays", "직접 추가한 예약"], ["stock", "수건 재고"], ["roomDays", "날짜별 객실 상태(예약표·청소표 반영분)"], ["stayIndex", "투숙 기간(예약표)"]];
   const rs = { counts: null, batches: null, msg: "", err: false, busy: false };
@@ -61,6 +61,7 @@
 
   function status(s) {
     const g = s.guard || {};
+    if (s.pending) return `<span class="sx wait">승인 대기</span>`;
     if (!s.active) return `<span class="sx off">비활성</span>`;
     if (g.admin_lock) return `<span class="sx hot">잠김(관리자 해제)</span>`;
     if (g.locked_until && new Date(g.locked_until) > new Date()) return `<span class="sx hot">잠김 ~${fmt(g.locked_until)}</span>`;
@@ -80,18 +81,29 @@
       const tabs = [["staff", "직원·권한"]].concat(sup ? [["settings", "일반 설정"], ["audit", "감사 로그"]] : []);
       body = `<div class="sp-tabs">${tabs.map(([k, n]) => `<button type="button" data-sptab="${k}" aria-pressed="${st.tab === k}">${n}</button>`).join("")}</div>`;
       if (st.tab === "staff") {
-        body += `<section class="sp-card"><h3>직원 추가</h3>
-          <p class="sp-g">직원은 <b>자기 이름</b>으로 로그인합니다. 업무 기록의 작성자도 이 이름으로 자동으로 남습니다. 저장하면 <b>임시 PIN이 한 번만</b> 나옵니다 — 직원에게 직접 전하고, 직원은 첫 로그인 때 자기 PIN으로 바꿉니다.</p>
+        const pend = st.data.staff.filter(x => x.pending), pv = id => (st.pv || {})[id] || {};   // pv: 목록을 다시 불러와도 적던 직급·부서·권한 유지
+        body += `<section class="sp-card sp-pend" id="spPend"><h3>가입 신청 · 승인 대기${pend.length ? `<span class="sp-n">${pend.length}</span>` : ""}</h3>
+          <p class="sp-g">직원이 로그인 화면에서 부서를 고르고 <b>이름 + PIN</b>으로 신청한 것입니다. 본인이 맞는지 확인하고 승인하십시오. 승인하면 바로 그 이름과 PIN으로 들어옵니다. 모르는 이름은 거절하십시오(계정이 지워집니다).${sup ? "" : " 부서장은 자기 부서 신청만 보입니다."}</p>
+          ${pend.length ? `<div class="scroll"><table class="sp-t"><thead><tr><th>이름</th><th>신청 부서</th><th>신청 시각</th><th>직급</th>${sup ? "<th>권한</th>" : ""}<th></th></tr></thead><tbody>
+          ${pend.map(s => `<tr data-pu="${s.user_id}"><td><b>${esc(s.name)}</b> <span class="sp-c">${esc(s.login_id)}</span></td>
+            <td>${sup ? `<select class="sp-pd" aria-label="부서">${st.depts.filter(d => ["FO", "HK", "FM"].includes(d.code)).map(d => `<option value="${esc(d.code)}" ${(pv(s.user_id).dept ? pv(s.user_id).dept === d.code : d.id === s.dept_id) ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select>` : esc(deptName(s.dept_id))}</td>
+            <td>${fmt(s.created_at)}</td>
+            <td><input class="sp-pt" maxlength="30" list="spT-${esc(deptCode(s.dept_id))}" placeholder="골라 주십시오" value="${esc(pv(s.user_id).title != null ? pv(s.user_id).title : s.title || "")}" aria-label="직급"></td>
+            ${sup ? `<td><select class="sp-pr" aria-label="권한"><option value="staff">직원</option><option value="dept_admin" ${pv(s.user_id).role === "dept_admin" ? "selected" : ""}>부서장</option></select></td>` : ""}
+            <td class="sp-a"><button type="button" class="btn sm main" data-sp="approve" data-u="${s.user_id}">승인</button><button type="button" class="btn sm sp-del" data-sp="reject" data-u="${s.user_id}">거절</button></td></tr>`).join("")}
+          </tbody></table></div>` : `<p class="sp-g">승인 대기 중인 신청이 없습니다.</p>`}${titleLists()}</section>
+          <details class="sp-card"><summary><b>직원 직접 추가</b> <span class="sp-c">예외 — 보통은 직원이 가입 신청하고 여기서 승인</span></summary>
+          <p class="sp-g">휴대폰이 없거나 직접 신청하기 어려운 직원만 여기서 만듭니다. 저장하면 <b>임시 PIN이 한 번만</b> 나옵니다 — 직원에게 직접 전하고, 직원은 첫 로그인 때 자기 PIN으로 바꿉니다.</p>
           <form id="spAdd" class="sp-form">
             ${sup ? `<label>부서<select name="dept_code" id="spDept">${st.depts.filter(d => d.code !== "MN").map(d => `<option value="${esc(d.code)}">${esc(d.name)}</option>`).join("")}</select></label>` : `<label>부서<input value="${esc(deptName(st.data.me.dept_id))}" disabled></label>`}
             <label>이름<input name="name" required maxlength="20" placeholder="예: 홍길동"></label>
             <label>직급<input name="title" id="spTitle" required maxlength="30" list="spT-${esc(sup ? (st.depts[0] || {}).code || "FO" : deptCode(st.data.me.dept_id))}" placeholder="골라 주십시오"></label>
             ${sup ? `<label>권한<select name="role"><option value="staff">직원</option><option value="dept_admin">부서장</option></select></label>` : ""}
             <label>아이디 <span class="sp-c">같은 이름이 있을 때만</span><input name="login_id" maxlength="20" placeholder="비우면 이름 (예: 홍길동2)"></label>
-            <button class="btn main">추가</button></form>${titleLists()}</section>
-          <section class="sp-card"><h3>직원 목록 <span class="sp-c">${st.data.staff.length}명</span></h3>
+            <button class="btn main">추가</button></form></details>
+          <section class="sp-card"><h3>직원 목록 <span class="sp-c">${st.data.staff.filter(x => !x.pending).length}명</span></h3>
           <div class="scroll"><table class="sp-t"><thead><tr><th>이름</th><th>아이디</th><th>부서</th><th>권한</th><th>상태</th><th>최근 로그인</th><th></th></tr></thead><tbody>
-          ${st.data.staff.map(s => {
+          ${st.data.staff.filter(x => !x.pending).map(s => {
             const self = s.user_id === st.data.me.user_id, isSup = s.role === "super_admin";
             const locked = s.guard && (s.guard.admin_lock || (s.guard.locked_until && new Date(s.guard.locked_until) > new Date()));
             const acts = isSup ? "" : [
@@ -111,7 +123,7 @@
         if (rs.counts == null && !rs.loading) { rs.loading = true; resetLoad(); }
         body += `<section class="sp-card"><h3>일반 설정</h3><form id="spSet" class="sp-form">
           <label>자동 로그아웃(분)<input name="idle_logout_min" type="number" min="1" max="1440" value="${esc(s.idle_logout_min || 30)}"></label>
-          <label class="sp-chk"><input type="checkbox" name="legacy_dept_login" ${s.legacy_dept_login ? "checked" : ""}> 부서 공용 PIN 병행 사용(기록용 — 실제 종료는 배포 설정과 함께)</label>
+          <label class="sp-chk"><input type="checkbox" name="legacy_dept_login" ${s.legacy_dept_login ? "checked" : ""}> 부서 공용 PIN(4자리) 로그인 허용 — 끄면 <b>즉시</b> 로그인 화면에서 공용 PIN이 사라지고, 이미 공용 PIN으로 열려 있는 기기도 기록을 읽고 쓰지 못합니다</label>
           <label class="sp-chk"><input type="checkbox" disabled ${s.otp_required ? "checked" : ""}> 관리자 2단계 인증(OTP) — 보류</label>
           <button class="btn main">저장</button></form>
           <p class="sp-g">부서 관리자는 직원·권한 탭에서 직원별로 지정·해제합니다. 화면 조작이 없으면 설정한 시간 뒤 자동으로 로그인 화면으로 돌아갑니다.</p></section>` + resetCard();
@@ -128,7 +140,7 @@
 
   async function act(fn, okMsg) {
     st.msg = "처리 중…"; st.err = false; render();
-    try { const r = await fn(); st.msg = okMsg || "처리했습니다."; await load(); if (st.tab === "audit") await loadLogs(); return r; }
+    try { const r = await fn(); st.msg = okMsg || "처리했습니다."; await load(); paintBadge(); if (st.tab === "audit") await loadLogs(); return r; }
     catch (e) { st.msg = e.message; st.err = true; }
     finally { render(); }
   }
@@ -151,6 +163,17 @@
     if (a === "close") { box.hidden = true; st.open = false; st.shown = null; return; }
     if (a === "hidepin") { st.shown = null; render(); return; }
     const s = st.data && st.data.staff.find(x => x.user_id === u);
+    if (a === "approve" || a === "reject") {
+      const tr = b.closest("tr"), q = c => tr && tr.querySelector(c);
+      if (a === "reject") { if (!confirm((s ? s.name : "") + " 가입 신청을 거절합니다. 신청한 계정이 지워집니다.")) return; await act(() => call({ action: "reject", user_id: u }), (s ? s.name : "") + " 가입 신청을 거절했습니다."); }
+      else {
+        const body = { action: "approve", user_id: u, title: q(".sp-pt") ? q(".sp-pt").value : "" };
+        if (q(".sp-pd")) body.dept_code = q(".sp-pd").value;
+        if (q(".sp-pr")) body.role = q(".sp-pr").value;
+        await act(() => call(body), (s ? s.name : "") + " 승인했습니다. 이제 그 이름과 PIN으로 들어올 수 있습니다.");
+      }
+      paintBadge(); return;
+    }
     if (a === "reset_pin") {
       if (!confirm((s ? s.name : "") + " 직원의 PIN을 초기화합니다. 지금 PIN은 쓸 수 없게 됩니다.")) return;
       const r = await act(() => call({ action: "reset_pin", user_id: u }), "PIN을 초기화했습니다.");
@@ -170,7 +193,11 @@
       await act(() => call({ action: "update", user_id: u, name, title, login_id }), "정보를 바꿨습니다.");
     }
   });
+  // 승인 대기 줄에 적는 값 기억(다시 그려도 유지)
+  const keepPv = e => { const tr = e.target.closest && e.target.closest("#spPend tr[data-pu]"); if (!tr) return false; const q = c => tr.querySelector(c); st.pv = st.pv || {}; st.pv[tr.dataset.pu] = { title: q(".sp-pt") ? q(".sp-pt").value : null, dept: q(".sp-pd") ? q(".sp-pd").value : "", role: q(".sp-pr") ? q(".sp-pr").value : "" }; return true; };
+  document.addEventListener("input", keepPv);
   document.addEventListener("change", async e => {
+    if (keepPv(e)) return;
     if (e.target.id === "spDept") { const t = document.getElementById("spTitle"); if (t) { t.setAttribute("list", "spT-" + e.target.value); t.value = ""; } return; }
     const sel = e.target.closest && e.target.closest("select[data-sp=move_dept]"); if (!sel) return;
     if (!confirm("부서를 옮깁니다.")) { render(); return; }
@@ -196,9 +223,28 @@
       } catch (err) { rs.msg = err.message; rs.err = true; }
       rs.busy = false; render(); if (!rs.err) { rs.loading = true; resetLoad(); }
     } else if (f.id === "spSet") {
+      const was = !!(st.data.settings || {}).legacy_dept_login;
+      if (was && !v.legacy_dept_login) {
+        const n = st.data.staff.filter(x => x.active && !x.pending).length, np = st.data.staff.filter(x => x.pending).length;
+        if (!confirm(`부서 공용 PIN 로그인을 끕니다.\n\n· 개인 계정(승인됨): ${n}명${np ? `\n· 아직 승인 안 한 신청: ${np}건 — 먼저 승인하십시오` : ""}\n· 공용 PIN으로 열려 있는 기기는 바로 기록을 읽고 쓰지 못합니다.\n\n모든 근무자가 개인 계정으로 들어올 수 있는지 확인했습니까?`)) return;
+      }
       await act(() => call({ action: "settings", idle_logout_min: Number(v.idle_logout_min), legacy_dept_login: !!v.legacy_dept_login }), "설정을 저장했습니다.");
     }
   });
+
+  // 승인 대기 건수: 직원·권한 버튼과 내 계정 메뉴에 빨간 숫자(관리자만). 5분마다 다시 센다
+  let pendN = 0;
+  function paintBadge() {
+    if (st.data) pendN = st.data.staff.filter(x => x.pending).length;
+    const sb = document.getElementById("staffBtn"); if (sb) sb.innerHTML = (A().kind === "legacy" ? "관리자 계정 만들기" : "직원·권한") + (pendN ? `<span class="wbadge" title="가입 승인 대기">${pendN}</span>` : "");
+    const ab = document.querySelector("#acctDD .wddb");
+    if (ab) { let x = ab.querySelector(".wbadge"); if (pendN) { if (!x) { x = document.createElement("span"); x.className = "wbadge"; ab.insertBefore(x, ab.lastChild); } x.textContent = pendN; x.title = "가입 승인 대기 " + pendN + "건"; } else if (x) x.remove(); }
+  }
+  async function countPending() {
+    if (!A() || A().kind !== "personal" || !A().admin) return;
+    try { const d = await call({ action: "list" }); pendN = (d.staff || []).filter(x => x.pending).length; if (!st.open) st.data = d; } catch (e) {}
+    paintBadge();
+  }
 
   window.OPS_STAFF = {
     mount() {
@@ -209,6 +255,7 @@
       b.textContent = A().kind === "legacy" ? "관리자 계정 만들기" : "직원·권한";
       const lb = document.getElementById("lockBtn");
       if (lb && lb.parentNode) lb.parentNode.insertBefore(b, lb); else me.appendChild(b);
+      setTimeout(countPending, 1500); setInterval(countPending, 5 * 60000);
     }
   };
 })();

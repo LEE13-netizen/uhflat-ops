@@ -16,6 +16,7 @@
     { id: "work", name: "작업대", grp: "지금 할 일" },          // 부서 사이 업무 요청(이슈·고객 요청·수리·불출)의 처리 현황
     { id: "desk", name: "재고·분실물", grp: "기록" },
     { id: "shift", name: "교대·인수인계", grp: "기록" },
+    { id: "nlog", name: "야간 기록", grp: "기록", roles: ["FO", "MG", "MN"] },   // [web] 2026-12-02 예약 오류·시설·컴플레인을 직원이 직접 적는다(나이트 오딧 파일 전달 대신)
     { id: "rooms", name: "보관함", grp: "찾기·분석" },           // 끝난 기록을 찾고 증빙하는 곳
     { id: "dash", name: "통계", mg: true, grp: "찾기·분석" },
     { id: "naudit", name: "월정산·특이사항", mg: true, grp: "찾기·분석" },   // [web] 2026-12-01 관리자만(DB도 관리자만)
@@ -73,7 +74,8 @@
   // v0.23: 통계는 관리자(소유자)와 매니지먼트
   // [web] 부서별 첫 화면: 키핑 → 청소·재실(내 방), 시설 → 작업대, 프론트·관리자 → 현황판
   const HOME = { HK: "svc", FM: "work", MG: "ctl", MN: "ctl" }, homeTab = r => HOME[r] || "board";
-  const fitTab = () => { if (!OPS.isMgr(st.role) && TABS.some(t => t.mg && t.id === st.tab)) st.tab = "board"; st.bf = ""; };
+  const tabOk = t => (!t.mg || OPS.isMgr(st.role)) && (!t.roles || t.roles.includes(st.role));   // [web] roles = 그 부서 화면에서만 보이는 메뉴
+  const fitTab = () => { if (TABS.some(t => t.id === st.tab && !tabOk(t))) st.tab = "board"; st.bf = ""; };
   { const t0 = mem.get("tab", ""); if (t0 && TABS.some(t => t.id === t0)) st.tab = t0; else st.tab = homeTab(st.role); mem.set("tab", ""); }
   fitTab();
   st.bMode = ["plan", "stack"].includes(mem.get("bmode", "grid")) ? mem.get("bmode", "grid") : "grid";   // [web] stack = 건물 배치도
@@ -163,7 +165,7 @@
     const mb = $("menuBadge"); if (mb) { mb.hidden = !myN; mb.textContent = myN; }
     // 쓰는 메뉴와 아직 준비 중인 메뉴(교대·체크리스트)를 나눠 그린다
     const tabBtn = t => { const n = badge(t.id); return `<button type="button" role="tab" data-tab="${t.id}" aria-selected="${t.id === st.tab}">${esc(t.name)}${n ? `<span class="tbadge">${n}</span>` : ""}${t.later ? `<span class="later">${esc(t.later)}</span>` : ""}</button>`; };
-    const shown = TABS.filter(t => !t.hidden && (!t.mg || OPS.isMgr(st.role)));
+    const shown = TABS.filter(t => !t.hidden && tabOk(t));
     let g0 = ""; const curTab = st.tab === "ctl" ? "board" : st.tab;
     $("tabs").innerHTML = shown.filter(t => !t.later).map(t => { const h = t.grp && t.grp !== g0 ? `<p class="tgrp">${esc(t.grp)}</p>` : ""; g0 = t.grp || g0; return h + tabBtn(t).replace(`aria-selected="${t.id === st.tab}"`, `aria-selected="${t.id === curTab}"`); }).join("");
     if ($("laterTabs")) $("laterTabs").innerHTML = shown.filter(t => t.later).map(tabBtn).join("");
@@ -3583,13 +3585,15 @@
   function naDetail(x) {
     const f = x.lastFile || x.firstFile || {}, F = NA().FIELD_LABEL, show = v => v == null || v === "" ? "없음" : String(v);
     const rows = [["내용", x.content], [x.src === "cp" ? "조치" : "", x.action], ["비고", x.remark],
-      x.before != null ? ["정정 전 → 후", NA().won(x.before) + " → " + NA().won(x.after) + "원"] : ["정정 전 → 후", "나이트 오딧에 기록 없음(예전 파일)"],
+      x.before != null ? ["정정 전 → 후", NA().won(x.before) + " → " + NA().won(x.after) + "원"] : x.dev === NA().OPS_DEV ? (x.src === "cp" ? ["", ""] : ["정정 전 → 후", "적지 않음"]) : ["정정 전 → 후", "나이트 오딧에 기록 없음(예전 파일)"],
       x.src === "cp" ? ["심각도 · 후속 조치", [x.sev, x.fu, x.fuDone].filter(Boolean).join(" · ")] : ["", ""],
       ["기록", [x.by, x.uBy && x.uBy !== x.by ? "수정 " + x.uBy : ""].filter(Boolean).join(" · ")],
       x.errBy ? ["기입 오류자", st.na.errBy ? x.errBy : "숨김(위 '기입 오류자 보기'를 누르면 보임)"] : ["", ""],
-      ["받은 파일", `${f.file || ""} · 보낸 사람 ${f.by || ""} · 기기 …${String(f.dev || "").slice(-6)}${f.at ? " · " + hm(f.at) : ""}`]].filter(r => r[0]);
+      x.dev === NA().OPS_DEV ? ["기록 방식", `OPS 야간 기록에서 직접 적음${x.inAt ? " · " + hm(x.inAt) : ""}`] : ["받은 파일", `${f.file || ""} · 보낸 사람 ${f.by || ""} · 기기 …${String(f.dev || "").slice(-6)}${f.at ? " · " + hm(f.at) : ""}`]].filter(r => r[0]);
+    // OPS에서 직접 적은 기록은 관리자가 여기서 상태를 바꾼다(파일로 받은 기록은 나이트 오딧에서 고쳐 다시 보낸다)
+    const stBtns = x.dev === NA().OPS_DEV ? `<p class="na-h">상태 바꾸기</p><div class="na-acts">${(x.src === "cp" ? NA().CPL.status : NA().RE_STATUS).map(v => `<button type="button" class="btn sm" data-nast="${esc(v)}" data-id="${esc(x.id)}" aria-pressed="${x.stRaw === v}">${esc(v.replace("확인필요", "확인 필요").replace("보고필요", "보고 필요"))}</button>`).join("")}</div>` : "";
     const log = (x.log || []).map(l => `<li>${esc(hm(l.at))} ${esc(l.act)} · ${esc(l.who || "")}${l.file ? " · " + esc(l.file) : ""}${(l.ch || []).length ? `<br><small>${l.ch.map(([k, a, b]) => `${esc(F[k] || k)}: ${esc(show(a))} → ${esc(show(b))}`).join(" / ")}</small>` : ""}</li>`).join("");
-    return `<div class="na-det"><dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(show(v))}</dd>`).join("")}</dl>${log ? `<p class="na-h">받은·정정 이력</p><ul class="na-log">${log}</ul>` : ""}</div>`;
+    return `<div class="na-det"><dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(show(v))}</dd>`).join("")}</dl>${stBtns}${log ? `<p class="na-h">받은·정정 이력</p><ul class="na-log">${log}</ul>` : ""}</div>`;
   }
   function naView() {
     naSub();
@@ -3632,10 +3636,10 @@
     const imps = st.na.imps.slice().sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 12);
     const files = `<section class="card na-o6"><h2>받은 파일 현황 <small>${m}월 · 받은 날 ${S.gotDays}일 · 안 받은 날 ${S.miss}일</small></h2>
         <div class="na-cal">${days}</div>
-        <p class="na-lg"><span><i class="na-sw got"></i>받음(그날 기록 수)</span><span><i class="na-sw none"></i>받음 · 이상 없음(0건)</span><span><i class="na-sw miss"></i>안 받음</span><span><i class="na-sw pre"></i>— 첫 파일 이전</span></p>
+        <p class="na-lg"><span><i class="na-sw got"></i>받음(그날 기록 수)</span><span><i class="na-sw none"></i>받음 · 이상 없음(0건)</span><span><i class="na-sw miss"></i>안 받음(기록·야간 마감·파일 모두 없음)</span><span><i class="na-sw pre"></i>— 첫 파일 이전</span></p>
         ${imps.length ? `<table class="na-t na-imps"><thead><tr><th>받은 때</th><th>파일 · 보낸 사람 · 기기</th><th>근무일</th><th class="num">새 / 바뀜 / 같음</th><th>올린 관리자</th></tr></thead><tbody>
           ${imps.map(i => `<tr><td>${esc(hm(i.lastAt || i.at))}</td><td>${esc(i.file)} · ${esc(i.by)} · …${esc(String(i.dev || "").slice(-6))}${i.again ? ` · 다시 올림 ${i.again}회` : ""}</td><td>${esc(NA().mdOf(i.shift))} 밤${i.noIssue ? " · 이상 없음" : ""}</td><td class="num">${i.n ? `${i.n.new} / ${i.n.upd} / ${i.n.same}` : ""}</td><td>${esc(i.admin || "")}</td></tr>`).join("")}</tbody></table>` : `<p class="sub">아직 받은 파일이 없습니다.</p>`}</section>`;
-    if (!S.total && !st.na.imps.length) return head + msg + prev + sales + naHead + `<section class="card"><p class="sub">아직 받은 나이트 오딧 파일이 없습니다. 위 <b>나이트 오딧 파일 올리기</b>로 올리면 예약 오류·컴플레인과 처리할 것이 여기 나옵니다.</p></section>`;   // 비어 있으면 한 줄만
+    if (!S.total && !st.na.imps.length) return head + msg + prev + sales + naHead + `<section class="card"><p class="sub">아직 기록이 없습니다. 야간 직원이 <b>야간 기록</b> 메뉴에서 적으면 바로 여기 나옵니다. 예전 방식(나이트 오딧 파일)은 위 <b>나이트 오딧 파일 올리기</b>로 올립니다.</p></section>`;   // 비어 있으면 한 줄만
     return head + msg + prev + sales + naHead + `<div class="na-wrap">${verdict}${todo}${kpis}<div class="na-two na-o4">${naGrp(S.byType, "유형별", "")}${naGrp(S.byCh, "채널별", "예약 오류만")}</div>${detail}${files}</div>`;
   }
   async function naRead(files) {
@@ -3681,6 +3685,12 @@
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
   }
   document.addEventListener("click", async e => {
+    const sb = e.target.closest("[data-nast]");
+    if (sb && st.tab === "naudit") {
+      const x = st.na.issues.find(i => i.id === sb.dataset.id); if (!x) return;
+      try { const ok = await NA().setStatus(Store, x, sb.dataset.nast, nlWho()); toast(ok ? `상태를 "${sb.dataset.nast}"(으)로 바꿨습니다` : "이미 그 상태입니다", ok ? "ok" : ""); } catch (err) { toast("상태를 바꾸지 못했습니다: " + (err.message || err), "hot"); }
+      render(); return;
+    }
     const b = e.target.closest("[data-na], [data-naopen]"); if (!b || st.tab !== "naudit") return;
     if (b.dataset.naopen) { st.na.open = st.na.open === b.dataset.naopen ? "" : b.dataset.naopen; render(); return; }
     const a = b.dataset.na;
@@ -3693,6 +3703,117 @@
   });
   document.addEventListener("change", e => { if (e.target && e.target.id === "naFile" && e.target.files && e.target.files.length) { const fs = [...e.target.files]; e.target.value = ""; naRead(fs); } });
   document.addEventListener("change", e => { if (e.target && e.target.id === "slFile" && e.target.files && e.target.files.length) { const fs = [...e.target.files]; e.target.value = ""; slRead(fs); } });
+
+  // ---------- [web] 2026-12-02 야간 기록 — 예약 오류·시설·컴플레인을 직원이 OPS에서 직접 적는다 ----------
+  // 전에는 나이트 오딧에서 적고 → 파일로 내보내고 → 관리자가 OPS에 올렸다. 이제 적는 즉시 관리자 "월정산·특이사항"에 보인다.
+  // 계산·검증·가림은 js/naudit.js(OPS.NA.fromForm). 직원은 자기가 적은 기록만 읽고 고친다(DB 규칙 0017). 금액 합계·다른 사람 기록은 보이지 않는다.
+  st.nl = { kind: "re", edit: "", seq: 0, msg: "", err: false, busy: false, sub: false, ready: false, list: [], imps: [], more: false };
+  const nlWho = () => ({ uid: (OPS.Auth && OPS.Auth.uid) || (st.me && st.me.id) || "local", name: (OPS.Auth && (OPS.Auth.name || OPS.Auth.label)) || actor().name || "근무자" });
+  function nlSub() {
+    if (st.nl.sub || !NA()) return;
+    st.nl.sub = true;
+    const mine = x => x.dev === NA().OPS_DEV && x.uid === nlWho().uid;
+    const fail = e => { st.nl.msg = "야간 기록을 불러오지 못했습니다: " + ((e && e.message) || e); st.nl.err = true; soon(); };
+    Store.watch(NA().COL.issue, list => { st.nl.list = list.filter(mine); st.nl.ready = true; if (st.tab === "nlog") soon(); }, fail);
+    Store.watch(NA().COL.imp, list => { st.nl.imps = list.filter(mine); if (st.tab === "nlog") soon(); }, fail);
+  }
+  const nlDow = iso => "일월화수목금토"[new Date(iso + "T00:00:00Z").getUTCDay()];
+  function nlView() {
+    if (!NA()) return `<section class="card"><p>야간 기록 모듈을 불러오지 못했습니다. 새로고침해 주십시오.</p></section>`;
+    nlSub();
+    const N = NA(), L = st.nl, shift = N.shiftOf(Date.now()), who = nlWho();
+    const ed = L.edit ? L.list.find(x => x.id === L.edit) : null, kind = ed ? ed.src : L.kind;
+    const tg = ed ? "e" + ed.id.slice(-6) : kind + L.seq;   // 칸 이름을 바꿔 "입력 중 값 지키기"가 다른 기록의 값을 덮지 않게
+    const v = (k, d) => esc(ed && ed[k] != null && ed[k] !== "" ? String(ed[k]) : (d || ""));
+    const opt = (list, cur, lab) => list.map(o => `<option value="${esc(o)}"${o === cur ? " selected" : ""}>${esc(lab ? lab(o) : o)}</option>`).join("");
+    const closed = L.imps.find(i => i.shift === shift), nShift = L.list.filter(x => x.date === shift).length;
+    const msg = L.msg ? `<div class="na-msg ${L.err ? "err" : ""}" role="status">${esc(L.msg)}</div>` : "";
+    const head = `<section class="card nl-head"><div><p class="nl-k">지금 근무</p><p class="nl-shift">${esc(N.mdOf(shift))}(${nlDow(shift)}) 밤</p>
+        <p class="sub">이 밤에 내가 적은 기록 ${nShift}건 · ${closed ? `<b class="nl-ok">✓ 마감함</b> ${esc(hm(closed.lastAt || closed.at))}${closed.noIssue ? " · 이상 없음" : ` · ${closed.total}건`}` : `<b class="nl-wait">● 아직 마감 안 함</b>`}</p></div>
+        <div class="nl-close"><button type="button" class="btn ${closed ? "" : "main"}" data-nl="close" ${L.busy ? "disabled" : ""}>${closed ? "마감 다시 하기" : nShift ? "야간 기록 마감" : "이상 없음으로 마감"}</button>
+        <p class="sub">근무를 끝낼 때 한 번 누릅니다. 적을 일이 없던 밤도 눌러 주세요. 관리자 화면에 "이상 없음"으로 남습니다.</p></div></section>`;
+    const seg = ed ? `<p class="nl-editing">고치는 중: ${esc(N.mdOf(ed.date))} · ${esc(ed.room ? ed.room + "호" : "객실 미기재")} · ${esc(ed.type)} <button type="button" class="lnk" data-nl="cancel">고치기 취소</button></p>`
+      : `<div class="viewsw nl-sw" role="group" aria-label="기록 종류"><button type="button" data-nl="kind-re" aria-pressed="${kind === "re"}">예약 오류</button><button type="button" data-nl="kind-cp" aria-pressed="${kind === "cp"}">시설·컴플레인</button></div>`;
+    const common = `<div class="row2"><label class="f">날짜<input type="date" id="nlDate_${tg}" value="${v("date", shift)}" required></label><label class="f">객실 번호<input id="nlRoom_${tg}" maxlength="30" inputmode="numeric" placeholder="예: 1015" value="${v("room")}"></label></div>`;
+    const reForm = () => `${common}
+        <div class="row2"><label class="f">유형<select id="nlType_${tg}">${opt(N.RE_TYPES, ed ? ed.typeRaw : "", o => o.slice(0, 1) + " " + N.reType(o))}</select></label>
+          <label class="f">플랫폼<select id="nlCh_${tg}"><option value="">고르기</option>${opt(N.CH_FORM, ed ? ed.ch : "")}</select></label></div>
+        <label class="f">내용<textarea id="nlContent_${tg}" maxlength="600" placeholder="예: 11/29 칸에 판매가로 적혀 있어 입금가로 고침" required>${v("content")}</textarea></label>
+        <div class="row2"><label class="f">정정 전 금액(원)<input id="nlBefore_${tg}" inputmode="numeric" placeholder="예: 300000" value="${ed && ed.before != null ? ed.before : ""}"></label>
+          <label class="f">정정 후 금액(원)<input id="nlAfter_${tg}" inputmode="numeric" placeholder="예: 250000" value="${ed && ed.after != null ? ed.after : ""}"></label></div>
+        <p class="sub nl-hint">정정 전·후를 적으면 영향 금액과 증감은 자동으로 계산합니다. 전·후를 모르면 아래 두 칸만 적습니다.</p>
+        <div class="row2"><label class="f">영향 금액(원)<input id="nlAmt_${tg}" inputmode="numeric" placeholder="전·후를 적었으면 비워 둠" value="${ed && ed.before == null && ed.amt ? ed.amt : ""}"></label>
+          <label class="f">증감<select id="nlDir_${tg}">${[["", "모름"], ["증가", "매출 증가(+)"], ["감소", "매출 감소(−)"]].map(([a2, b2]) => `<option value="${a2}"${ed && ed.before == null && ((ed.dir === "+" && a2 === "증가") || (ed.dir === "-" && a2 === "감소")) ? " selected" : ""}>${b2}</option>`).join("")}</select></label></div>
+        <div class="row2"><label class="f">상태<select id="nlSt_${tg}">${opt(N.RE_STATUS, ed ? ed.stRaw : "미해결", o => o.replace("확인필요", "확인 필요"))}</select></label>
+          <label class="f">기입 오류자(알면)<input id="nlErrBy_${tg}" maxlength="20" placeholder="예약표에 잘못 적은 사람" value="${v("errBy")}"></label></div>
+        <label class="f">비고<input id="nlRemark_${tg}" maxlength="200" value="${v("remark")}"></label>`;
+    const cpForm = () => `<div class="row2"><label class="f">날짜<input type="date" id="nlDate_${tg}" value="${v("date", shift)}" required></label><label class="f">시각(24시간제)<input type="time" id="nlTime_${tg}" value="${v("time")}"></label></div>
+        <div class="row2"><label class="f">객실 번호<input id="nlRoom_${tg}" maxlength="30" inputmode="numeric" placeholder="예: 1015" value="${v("room")}"></label><label class="f">구분<select id="nlCat_${tg}">${opt(N.CPL.cats, ed ? ed.cat : "시설")}</select></label></div>
+        <div class="row2"><label class="f">유형<select id="nlType_${tg}">${opt(N.CPL.types, ed ? ed.typeRaw : "")}</select></label><label class="f">심각도<select id="nlSev_${tg}">${opt(N.CPL.sevs, ed ? ed.sev : "일반")}</select></label></div>
+        <label class="f">내용<textarea id="nlContent_${tg}" maxlength="600" placeholder="예: 객실 온수가 미지근하다는 전화 접수" required>${v("content")}</textarea></label>
+        <label class="f">조치<input id="nlAction_${tg}" maxlength="300" placeholder="예: 시설팀 호출 후 1012호로 객실 변경" value="${v("action")}"></label>
+        <div class="row2"><label class="f">상태<select id="nlSt_${tg}">${opt(N.CPL.status, ed ? ed.stRaw : "처리완료", o => o.replace("보고필요", "보고 필요").replace("처리완료", "처리 완료").replace("처리중", "처리 중"))}</select></label>
+          <label class="f">후속 조치<select id="nlFu_${tg}">${opt(["불필요", "필요"], ed ? ed.fu : "불필요", o => o === "필요" ? "필요(다음 근무에서 마무리)" : o)}</select></label></div>
+        <div class="row2"><label class="f">후속 조치 완료일<input type="date" id="nlFuDone_${tg}" value="${v("fuDone")}"></label><label class="f">비고<input id="nlRemark_${tg}" maxlength="200" value="${v("remark")}"></label></div>
+        <p class="sub nl-hint">심각도는 처리 상태와 별개로 일 자체의 무게입니다. 경찰 인계 등 안전 사건은 상태 "보고 필요", 심각도 "긴급"으로 남깁니다.</p>`;
+    const form = `<section class="card"><h2>${ed ? "기록 고치기" : kind === "re" ? "예약 오류 적기" : "시설·컴플레인 적기"}</h2>${seg}
+        <form id="nlForm" class="new" data-keep data-kind="${kind}" data-tg="${tg}" autocomplete="off">${kind === "re" ? reForm() : cpForm()}
+        <p class="sub nl-hint">투숙객 이름·전화·카드 번호는 적지 않습니다. 전화번호·예약번호처럼 긴 숫자는 저장할 때 자동으로 가립니다.</p>
+        <button class="btn main" type="submit" ${L.busy ? "disabled" : ""}>${L.busy ? "저장 중…" : ed ? "고친 내용 저장" : "기록 저장"}</button></form></section>`;
+    const since = N.kstYmd(Date.now() - 30 * 864e5);
+    const mineAll = L.list.slice().sort((a2, b2) => String(b2.date).localeCompare(String(a2.date)) || (b2.cAt || 0) - (a2.cAt || 0));
+    const rowsL = L.more ? mineAll : mineAll.filter(x => x.date >= since);
+    const stSel = x => (x.src === "cp" ? N.CPL.status : N.RE_STATUS).map(o => `<button type="button" class="btn sm" data-nl="st" data-v="${esc(o)}" data-id="${esc(x.id)}" aria-pressed="${x.stRaw === o}">${esc(o.replace("확인필요", "확인 필요").replace("보고필요", "보고 필요").replace("처리완료", "처리 완료").replace("처리중", "처리 중"))}</button>`).join("");
+    const list = `<section class="card"><h2>내가 적은 기록 <small>${rowsL.length}건${L.more ? "" : " · 최근 30일"}</small></h2>
+        ${!L.ready ? `<p class="sub">불러오는 중…</p>` : rowsL.length ? `<div class="na-list" role="list">${rowsL.map(x => `<div class="na-row nl-row ${L.open === x.id ? "on" : ""}" role="listitem"><button type="button" class="na-rb" data-nl="open" data-id="${esc(x.id)}" aria-expanded="${L.open === x.id}">
+          <span class="na-c1">${esc(N.mdOf(x.date))}</span><span class="na-c2">${esc(x.room || "-")}</span><span class="na-c3">${esc(x.src === "cp" ? (x.cat || "컴플레인") : x.ch)}</span><span class="na-c4">${esc(x.type)}</span><span class="na-c5 num">${naAmt(x)}</span><span class="na-c7">${naSt(x, true)}</span></button>
+          ${L.open === x.id ? `<div class="na-det"><dl><dt>내용</dt><dd>${esc(x.content || "없음")}</dd>${x.src === "cp" ? `<dt>조치</dt><dd>${esc(x.action || "없음")}</dd>` : ""}${x.remark ? `<dt>비고</dt><dd>${esc(x.remark)}</dd>` : ""}<dt>적은 때</dt><dd>${esc(hm(x.cAt || x.inAt || 0))}${x.uAt && x.uAt !== x.cAt ? " · 고침 " + esc(hm(x.uAt)) : ""}</dd></dl>
+            <p class="na-h">상태 바꾸기</p><div class="na-acts">${stSel(x)}</div><div class="na-acts"><button type="button" class="btn sm" data-nl="edit" data-id="${esc(x.id)}">내용 고치기</button></div></div>` : ""}</div>`).join("")}</div>
+          ${!L.more && mineAll.length > rowsL.length ? `<button type="button" class="lnk" data-nl="more">30일보다 오래된 기록 ${mineAll.length - rowsL.length}건 더 보기</button>` : ""}`
+          : `<div class="empty">아직 적은 기록이 없습니다.</div>`}
+        <p class="sub">여기에는 내가 적은 기록만 보입니다. 전체 기록과 금액 합계는 관리자 "월정산·특이사항"에 모입니다.</p></section>`;
+    return msg + head + form + list;
+  }
+  async function nlSave(f) {
+    const L = st.nl, tg = f.dataset.tg, kind = f.dataset.kind, g = k => ($("nl" + k + "_" + tg) || {}).value;
+    const ed = L.edit ? L.list.find(x => x.id === L.edit) : null;
+    if (L.busy) return;
+    L.busy = true; L.msg = ""; L.err = false;
+    try {
+      const who = nlWho();
+      const input = kind === "re" ? { date: g("Date"), room: g("Room"), type: g("Type"), platform: g("Ch"), content: g("Content"), amount: g("Amt"), dir: g("Dir"), before: g("Before"), after: g("After"), status: g("St"), remark: g("Remark"), errorBy: g("ErrBy") }
+        : { date: g("Date"), time: g("Time"), room: g("Room"), category: g("Cat"), type: g("Type"), severity: g("Sev"), content: g("Content"), action: g("Action"), status: g("St"), followUp: g("Fu"), followUpDone: g("FuDone"), remark: g("Remark") };
+      const rec = NA().fromForm(kind, input, who, Date.now(), ed);
+      const r = await NA().saveDirect(Store, rec, who, ed);
+      L.msg = r.kind === "same" ? "바뀐 내용이 없습니다." : `${NA().mdOf(rec.date)} ${rec.room ? rec.room + "호 " : ""}${kind === "re" ? "예약 오류" : "시설·컴플레인"} 기록을 ${ed ? "고쳤습니다" : "저장했습니다"}. 관리자 화면에 바로 보입니다.`;
+      L.edit = ""; L.seq++; L.open = r.id;
+      toast(ed ? "고친 내용을 저장했습니다" : "기록을 저장했습니다", "ok");
+    } catch (e) { L.msg = (e && e.message) || String(e); L.err = true; toast(L.msg, "hot"); }
+    L.busy = false; render();
+  }
+  document.addEventListener("submit", e => { if (e.target && e.target.id === "nlForm") { e.preventDefault(); nlSave(e.target); } });
+  document.addEventListener("click", async e => {
+    const b = e.target.closest("[data-nl]"); if (!b || st.tab !== "nlog") return;
+    const a = b.dataset.nl, L = st.nl, x = b.dataset.id ? L.list.find(i => i.id === b.dataset.id) : null;
+    if (a === "kind-re" || a === "kind-cp") { L.kind = a.slice(5); L.msg = ""; render(); }
+    else if (a === "open") { L.open = L.open === b.dataset.id ? "" : b.dataset.id; render(); }
+    else if (a === "more") { L.more = true; render(); }
+    else if (a === "edit" && x) { L.edit = x.id; L.msg = ""; render(); const f = $("nlForm"); if (f && f.scrollIntoView) f.scrollIntoView({ block: "start" }); }
+    else if (a === "cancel") { L.edit = ""; L.msg = ""; render(); }
+    else if (a === "st" && x) {
+      try { const ok = await NA().setStatus(Store, x, b.dataset.v, nlWho()); toast(ok ? `상태를 "${b.dataset.v}"(으)로 바꿨습니다` : "이미 그 상태입니다", ok ? "ok" : ""); } catch (err) { toast("상태를 바꾸지 못했습니다: " + (err.message || err), "hot"); }
+      render();
+    } else if (a === "close") {
+      if (L.busy) return;
+      L.busy = true; render();
+      try {
+        const who = nlWho(), shift = NA().shiftOf(Date.now()), n = L.list.filter(i => i.date === shift).length;
+        await NA().closeShift(Store, who, shift, n);
+        L.msg = `${NA().mdOf(shift)} 밤 기록을 마감했습니다${n ? ` (${n}건)` : " (이상 없음)"}. 마감한 뒤에도 기록을 더 적거나 고칠 수 있습니다.`; L.err = false; toast("야간 기록을 마감했습니다", "ok");
+      } catch (err) { L.msg = "마감하지 못했습니다: " + (err.message || err); L.err = true; toast(L.msg, "hot"); }
+      L.busy = false; render();
+    }
+  });
 
   // ---------- [web] 2026-12-02 월 매출(예약표 기준) — 팀장·총괄용: 결과와 특이사항만 ----------
   // 계산은 js/sales.js(OPS.Sales). 저장은 달별 합계(salesMonth, 관리자만 — DB 규칙 0016). 이름·연락처·예약번호·코멘트 원문은 저장하지 않는다.
@@ -3845,7 +3966,7 @@
     const viewSw = (st.tab === "board" || st.tab === "ctl") && canCtl() ? `<div class="viewsw" role="group" aria-label="현황판 보기"><button type="button" data-tab="board" aria-pressed="${st.tab === "board"}">객실 판</button><button type="button" data-tab="ctl" aria-pressed="${st.tab === "ctl"}">운영 요약</button></div>` : "";
     const back = st.tab === "board" || st.tab === "ctl" ? viewSw : `<div class="backbar"><button type="button" class="home" data-tab="board"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>현황판</button><h1>${esc(tabName)}</h1></div>`;
     const anc = anchorCapture();
-    $("view").innerHTML = dropMsgHtml() + back + incomingBar() + deptTop() + dutyBar() + (st.tab === "ctl" ? ctlView() : st.tab === "dash" ? dashView() : st.tab === "naudit" ? naView() : st.tab === "board" ? boardView() : st.tab === "inbox" ? inboxView() : st.tab === "svc" ? svcView() : st.tab === "desk" ? deskView() : st.tab === "work" ? hubView() : st.tab === "log" ? logView() : st.tab === "rooms" ? archView() : st.tab === "settings" ? settingsView() : st.tab === "shift" ? shiftView() : laterView(st.tab));
+    $("view").innerHTML = dropMsgHtml() + back + incomingBar() + deptTop() + dutyBar() + (st.tab === "ctl" ? ctlView() : st.tab === "dash" ? dashView() : st.tab === "naudit" ? naView() : st.tab === "nlog" ? nlView() : st.tab === "board" ? boardView() : st.tab === "inbox" ? inboxView() : st.tab === "svc" ? svcView() : st.tab === "desk" ? deskView() : st.tab === "work" ? hubView() : st.tab === "log" ? logView() : st.tab === "rooms" ? archView() : st.tab === "settings" ? settingsView() : st.tab === "shift" ? shiftView() : laterView(st.tab));
     if (keep) restoreForm(keep);
     restoreInputs(keepD);
     if ($("rcForm")) tplPaint();   // [web] 다시 그린 뒤에도 템플릿 미리 보기 유지

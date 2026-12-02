@@ -62,6 +62,7 @@ const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? '
     const { ctx, page } = await open(b, { role: 'fo', time: '2026-12-02T10:00:00+09:00' });
     await ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.evaluate(() => document.querySelector('[data-tab="work"]').click()); await page.waitForTimeout(500);
+    await page.evaluate(() => document.querySelectorAll('details.fold').forEach(d => { if (d.querySelector('#rcFromNo')) d.open = true; })); await page.waitForTimeout(200);   // 2026-12-02 프론트 도구는 접힌 칸
     await page.fill('#rcFromNo', '305'); await page.fill('#rcToNo', '411'); await page.selectOption('#rcWhy', '시설 하자'); await page.fill('#rcMemo', '에어컨 소음');
     const pv = await page.locator('[data-tplx="0"]').textContent();
     await page.click('[data-rc="save"]'); await page.waitForTimeout(700);

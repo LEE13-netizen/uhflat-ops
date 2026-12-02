@@ -35,7 +35,7 @@ if node -e "require('playwright')" 2>/dev/null; then
   python3 - "$ROOT/index.html" "$W/site/local.html" <<'PY'
 import sys
 src=open(sys.argv[1],encoding='utf-8').read(); i=src.index('<script>window.OPS_APP_SCRIPTS'); j=src.index('</body>')
-files=["js/model.js","js/store.js","js/core.js","js/seocho-ct.js","js/office-crypto.js","js/rooms.js","js/layout.js","js/stays.js","js/i18n.js","js/desk.js","js/svc.js","js/dash.js","js/naudit.js","js/sales.js","web/roommix.js","web/plan-seocho.js","js/app.js"]
+files=["js/model.js","js/store.js","js/core.js","js/seocho-ct.js","js/office-crypto.js","js/rooms.js","js/layout.js","js/stays.js","js/i18n.js","js/desk.js","js/svc.js","js/dash.js","js/naudit.js","js/sales.js","web/roommix.js","web/plan-seocho.js","js/app.js","web/presence.js"]
 out=src[:i]+'<style>#gate{display:none!important}</style>\n'+"\n".join(f'<script src="{f}"></script>' for f in files)+"\n"+src[j:]
 open(sys.argv[2],'w',encoding='utf-8').write(out.replace('<body class="gated">','<body>'))
 PY
@@ -44,7 +44,7 @@ PY
   cp "$ROOT/index.html" "$W/site/gate.html"   # 로그인 첫 화면 시험용(ui-brand: Supabase 라이브러리·서버 응답은 시험 안에서 대신 준다)
   (cd "$W/site" && python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1 & echo $! > "$W/srv.pid"); sleep 1
   cp "$QA"/ui-*.js "$W/"; mkdir -p "$W/scripts"; cp "$QA"/ui-*.js "$W/scripts/"
-  for t in ui-scen ui-asg ui-board ui-vip ui-autoreq ui-home ui-mgr ui-shift ui-duty ui-r3 ui-ctl ui-s2 ui-color ui-s3 ui-snap ui-brand ui-naudit ui-sales; do
+  for t in ui-scen ui-asg ui-board ui-vip ui-autoreq ui-home ui-mgr ui-shift ui-duty ui-r3 ui-ctl ui-s2 ui-color ui-s3 ui-snap ui-brand ui-naudit ui-sales ui-fb ui-signup ui-ia; do
     echo "-- $t"; S="$W" timeout 600 node "$W/$t.js" > "$W/$t.log" 2>&1; RC=$?
     # 시험 스크립트가 중간에 죽으면(예외·시간 초과) FAIL 줄이 없어도 실패로 친다
     [ $RC -ne 0 ] && { echo "   시험 중단(종료 코드 $RC):"; grep -E "Error|Timeout|at " "$W/$t.log" | head -3 | sed 's/^/     /'; FAIL=1; }

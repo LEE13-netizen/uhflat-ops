@@ -19,7 +19,10 @@ const hintLen = p => p.evaluate(() => [...document.querySelectorAll('.hint')].fi
       rec('현황판: "업무 있는 객실만" 칩', chip === 1 && pressed === 'true', `칩 ${chip} · 눌림 ${pressed}`);
       await page.click('#menuBtn'); await page.waitForTimeout(300); await page.locator('[data-tab="svc"]').filter({ visible: true }).first().click(); await page.waitForTimeout(500);
       const h0 = await hintLen(page);
-      await page.click('#menuBtn'); await page.waitForTimeout(300); await page.check('#hideHint'); await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+      // 2026-12-02 안내 문구 숨기기는 설정 탭 "내 화면"으로 옮김
+      await page.click('#menuBtn'); await page.waitForTimeout(300); await page.locator('[data-tab="settings"]').filter({ visible: true }).first().click(); await page.waitForTimeout(400);
+      await page.check('[data-pref="hideHint"]'); await page.waitForTimeout(200);
+      await page.click('#menuBtn'); await page.waitForTimeout(300); await page.locator('[data-tab="svc"]').filter({ visible: true }).first().click(); await page.waitForTimeout(500);
       const h1 = await hintLen(page);
       await page.reload(); await page.waitForTimeout(800);
       const kept = await page.evaluate(() => document.body.classList.contains('nohint'));
@@ -39,9 +42,9 @@ const hintLen = p => p.evaluate(() => [...document.querySelectorAll('.hint')].fi
     await page.evaluate(() => { localStorage.setItem('opsFrameUi:locked', '1'); }); await enter();
     const again = await page.locator('#dlg[open]').count();
     rec('첫 로그인 안내 3장(키핑) · 두 번째는 안 뜸', shown === 3 && /키핑/.test(title) && again === 0, `안내 ${shown}장 "${title}" · 다시 ${again}`);
-    await page.click('#menuBtn'); await page.waitForTimeout(400); await page.click('#guideBtn'); await page.waitForTimeout(300); await page.click('[data-guide="terms"]'); await page.waitForTimeout(200);
+    await page.click('#menuBtn'); await page.waitForTimeout(400); await page.locator('[data-tab="settings"]').filter({ visible: true }).first().click(); await page.waitForTimeout(400); await page.click('#guideBtn'); await page.waitForTimeout(300); await page.click('[data-guide="terms"]'); await page.waitForTimeout(200);
     const terms = await page.locator('#dlg[open] .terms dt').count();
-    rec('메뉴 "처음 쓰는 분 · 용어집"', terms >= 15, `용어 ${terms}개`);
+    rec('설정 탭 "처음 쓰는 분 · 용어집"', terms >= 15, `용어 ${terms}개`);
     await page.screenshot({ path: process.env.S + '/shots/guide-terms.png' });
     await ctx.close();
   }

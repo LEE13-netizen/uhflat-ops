@@ -27,7 +27,7 @@ const bg = (page, sel) => page.evaluate(s => { const e = document.querySelector(
       await stages(page);
       await page.addStyleTag({ content: '*{animation:none!important}' });   // 청소 중 깜빡임을 멈추고 색을 잰다
       for (const tab of ['board', 'svc', 'ctl']) {
-        await page.evaluate(t => document.querySelector(`[data-tab="${t}"]`).click(), tab); await page.waitForTimeout(500);
+        await page.evaluate(t => { if (t === 'ctl' && !document.querySelector('[data-tab="ctl"]')) document.querySelector('[data-tab="board"]').click(); document.querySelector(`[data-tab="${t}"]`).click(); }, tab); await page.waitForTimeout(500);
         for (const k of ['pre', 'wait', 'ing', 'chk', 'ok']) {
           const add = (where, v) => { if (v && v !== 'rgba(0, 0, 0, 0)') (got[k] = got[k] || []).push(role + ':' + where + '=' + v); };
           if (tab === 'board') { add('현황판 띠', await bg(page, `.cband.cs-${k}`)); add('현황판 칸 왼쪽 띠', await page.evaluate(k => { const t = document.querySelector(`.rt.sg-${k}`); const m = t && getComputedStyle(t).backgroundImage.match(/rgba?\([^)]*\)/); return m ? m[0] : null; }, k)); if (RS[k]) add('입실 준비 막대', await bg(page, `.${RS[k]}`)); }

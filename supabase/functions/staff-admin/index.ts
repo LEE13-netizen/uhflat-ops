@@ -3,8 +3,8 @@
 // 부서 관리자(dept_admin): 자기 부서의 일반 직원만(추가·정보 수정·PIN 초기화·잠금 해제·비활성화·삭제)
 import { adminClient, audit, BRANCH, caller, cors, derivePassword, EMAIL_DOMAIN, ID_RE, json, normId, PEPPER_VERSION, randomPin } from "../_shared/common.ts";
 
-type Prof = { user_id: string; login_id: string; name: string; title: string; dept_id: string; role: string; active: boolean; must_change_pin: boolean; branch_id: string };
-const PUBLIC = "user_id, login_id, name, title, dept_id, role, active, must_change_pin, branch_id, created_at, deactivated_at";
+type Prof = { user_id: string; login_id: string; name: string; title: string; dept_id: string; role: string; active: boolean; pending: boolean; must_change_pin: boolean; branch_id: string };
+const PUBLIC = "user_id, login_id, name, title, dept_id, role, active, pending, must_change_pin, branch_id, created_at, deactivated_at, approved_at";
 const ID_MSG = "아이디는 이름(한글)·영문·숫자로 2~20자입니다. 같은 이름이 있으면 '홍길동2'처럼 붙여 주십시오.";
 const ID_DUP = "같은 아이디가 이미 있습니다. 같은 이름이면 아이디를 '홍길동2'처럼 따로 적어 주십시오.";
 const clean = (v: unknown, n: number) => String(v ?? "").trim().slice(0, n);
@@ -104,8 +104,35 @@ Deno.serve(async (req) => {
     return json(200, { ok: true });
   }
 
+  // [2026-12-02] 가입 신청 승인 · 거절. 부서장은 자기 부서 신청만(target 검사), 부서 바꾸기·부서장 지정은 SYSTEM OWNER만
+  if (action === "approve") {
+    const t = await target(b.user_id); if (t instanceof Response) return t;
+    if (!t.pending) return json(400, { error: "승인 대기 중인 신청이 아닙니다." });
+    const now = new Date().toISOString();
+    const patch: Record<string, unknown> = { active: true, pending: false, approved_at: now, approved_by: me.user_id, updated_at: now };
+    if (b.title !== undefined) patch.title = clean(b.title, 30);
+    if (isSuper && b.dept_code) { const d = await dept(clean(b.dept_code, 8)); if (!d || d.code === "MG") return json(400, { error: "부서를 다시 골라 주십시오." }); patch.dept_id = d.id; }
+    if (isSuper && b.role === "dept_admin") patch.role = "dept_admin";
+    const up = await admin.from("profiles").update(patch).eq("user_id", t.user_id).eq("pending", true);
+    if (up.error) return json(500, { error: "승인하지 못했습니다." });
+    await admin.from("auth_guard").upsert({ user_id: t.user_id, failed_count: 0, locked_until: null, admin_lock: false });
+    await audit(admin, { actor_id: me.user_id, action: "signup_approve", target_type: "profile", target_id: t.user_id, before: { dept_id: t.dept_id }, after: patch });
+    return json(200, { ok: true });
+  }
+  if (action === "reject") {
+    const t = await target(b.user_id); if (t instanceof Response) return t;
+    if (!t.pending) return json(400, { error: "승인 대기 중인 신청만 거절할 수 있습니다. 쓰던 직원은 비활성화·삭제를 쓰십시오." });
+    const d = (await admin.from("departments").select("code").eq("id", t.dept_id).maybeSingle()).data;
+    const del = await admin.from("profiles").delete().eq("user_id", t.user_id).eq("pending", true);
+    if (del.error) return json(500, { error: "거절하지 못했습니다." });
+    await admin.auth.admin.deleteUser(t.user_id).catch(() => {});
+    await audit(admin, { actor_id: me.user_id, action: "signup_reject", target_type: "profile", target_id: t.user_id, before: { login_id: t.login_id, name: t.name, dept: d?.code } });
+    return json(200, { ok: true });
+  }
+
   if (action === "set_active") {
     const t = await target(b.user_id); if (t instanceof Response) return t;
+    if (t.pending) return json(400, { error: "가입 신청은 '승인' 또는 '거절'로 처리해 주십시오." });
     if (t.user_id === me.user_id) return json(400, { error: "본인 계정은 비활성화할 수 없습니다." });
     const active = b.active === true;
     await admin.from("profiles").update({ active, deactivated_at: active ? null : new Date().toISOString(), deactivated_by: active ? null : me.user_id, updated_at: new Date().toISOString() }).eq("user_id", t.user_id);

@@ -1,6 +1,6 @@
 // 사용자 관점 통합 시나리오 (로컬 1인 모드, 실제 예약 패턴 테스트 데이터, 시계 고정)
 // 한 브라우저 저장소를 부서들이 번갈아 쓰는 방식: 역할 바꿀 때마다 새로 열기(다른 기기에서 실시간으로 받은 것과 같은 상태)
-const { chromium } = require('playwright'); const fs = require('fs');
+const { chromium } = require('playwright'); const fs = require('fs'); const { setTime } = require('./ui-common.js');
 const S = process.env.S, URL = 'http://127.0.0.1:8765/local.html';
 const seed = JSON.parse(fs.readFileSync(S + '/data/seed.json', 'utf8'));
 const R = []; let taps = 0, cur = null, ctx, browser, LOG = [];
@@ -104,12 +104,12 @@ async function step(id, fn) { if (process.env.ONLY && !new RegExp(process.env.ON
     await as('fm', '2026-12-02T10:45:00+09:00');
     await menu('work');
     const t = await viewText();
-    const card = cur.locator('[data-act]').filter({ visible: true }).first();
+    const card = cur.locator('.task', { hasText: '배수' }).locator('[data-act]').filter({ visible: true }).first();   // 2026-12-02 작업대 세 줄: 시작하면 '진행 중' 줄로 옮겨 간다
     const lab = await card.innerText().catch(() => '');
     if (await card.count()) await tap(card);
     let t2 = Object.values(await col('tasks')).find(x => /배수/.test(x.title));
     const st1 = t2 && t2.status;
-    const nxt = cur.locator('[data-act]').filter({ visible: true }).first(); const lab2 = await nxt.innerText().catch(() => '');
+    const nxt = cur.locator('.task', { hasText: '배수' }).locator('[data-act]').filter({ visible: true }).first(); const lab2 = await nxt.innerText().catch(() => '');
     if (await nxt.count()) await tap(nxt);
     t2 = Object.values(await col('tasks')).find(x => /배수/.test(x.title));
     rec('B3 시설이 새 요청을 보고 처리', /배수/.test(t) && t2 && /완료/.test(t2.status) ? 'PASS' : 'FAIL', `받은 목록에 보임 ${/배수/.test(t)} · 버튼 "${lab}"→${st1} · 다음 "${lab2}"→${t2 && t2.status}`);
@@ -136,9 +136,9 @@ async function step(id, fn) { if (process.env.ONLY && !new RegExp(process.env.ON
   await step('C1 프론트 우선 준비 걸기', async () => {
     await as('fo', '2026-12-02T08:30:00+09:00');
     await openRoom('main-411');
-    const inp = cur.locator('#dlg .lt input[type=time]').last();
+    const inp = cur.locator('#dlg .lt .tpkw').last();
     const inDlg = await inp.count();
-    if (inDlg) { taps++; await inp.fill('12:00'); await tap(cur.locator('#dlg [data-svc="prio"]')); }
+    if (inDlg) { taps++; await setTime(cur, inp, '12:00'); await tap(cur.locator('#dlg [data-svc="prio"]')); }
     const d = await svcDoc('main-411');
     rec('C1 프론트 우선 준비 걸기', d && d.prio && d.prio.time === '12:00' ? 'PASS' : 'FAIL', `객실 상세에서 우선 준비 ${inDlg ? '가능' : '불가'} · 저장 ${d && d.prio ? d.prio.time : '없음'}`);
     await closeDlg();
@@ -218,7 +218,7 @@ async function step(id, fn) { if (process.env.ONLY && !new RegExp(process.env.ON
     await menu('svc');
     const row = cur.locator('.srow', { hasText: '본관 208' }).first();
     await tap(row.locator('[data-svc="edit"]'));
-    await cur.fill('#rf-main-208', '14:00'); await cur.fill('#rt-main-208', '11:00');
+    await setTime(cur, 'rf-main-208', '14:00'); await setTime(cur, 'rt-main-208', '11:00');
     await tap(row.locator('[data-svc="req"]'));
     const d = await svcDoc('main-208'); const msg = await cur.evaluate(() => (document.querySelector('.flash, #flash, .toast') || {}).innerText || '');
     rec('X4 재실 요청 끝 시각이 시작보다 빠름', d && d.reply ? 'FAIL' : 'PASS', d && d.reply ? '저장됨' : `막힘 · 안내 "${msg.slice(0, 50)}"`);

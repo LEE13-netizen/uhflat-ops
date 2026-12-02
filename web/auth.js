@@ -1,7 +1,8 @@
 /* 로그인. 로그인 전에는 업무 화면 스크립트를 불러오지 않는다.
    1) 개인 계정: 아이디 + PIN 6자리 → 서버 함수 login(잠금 검사) → 세션
       첫 로그인(임시 PIN)이면 새 PIN을 정하기 전에는 다른 화면을 쓸 수 없다.
-   2) 부서 공용 PIN(4자리): 병행 기간에만(config.legacyDeptLogin)
+   2) 부서 공용 PIN(4자리): 병행 기간에만 — SYSTEM OWNER 설정의 스위치(서버 app_settings.legacy_dept_login)
+   3) [2026-12-02] 가입 신청: 부서를 고른 뒤 이름 + PIN 6자리 → 승인 대기 → SYSTEM OWNER·부서장이 승인하면 로그인
    - 프로그램 관리자는 모든 부서, 나머지는 자기 부서로 고정
    - 화면 조작이 없으면 설정한 시간 뒤 자동 잠금 */
 (function () {
@@ -110,6 +111,7 @@
     if (window.OPS_STAFF && (OPS.Auth.admin || OPS.Auth.legacyOwner)) window.OPS_STAFF.mount();
     if (window.OPS_FEEDBACK) window.OPS_FEEDBACK.mount();   // 의견 보내기(모든 계정)
     if (window.OPS_HEADER) setTimeout(() => window.OPS_HEADER.mount(), 0);
+    if (window.OPS_PRESENCE) setTimeout(() => window.OPS_PRESENCE.mount(), 300);   // 지금 접속 중(옆 메뉴)
   }
   function addHeader() {
     const me = document.querySelector(".me");
@@ -163,13 +165,18 @@
 
   // ---------- 로그인 화면 ----------
   // 첫 화면: 부서 4칸(+ 오른쪽 위 관리자) → 고른 부서의 로그인 화면(이름 + PIN). 공용 PIN은 병행 기간에만
-  const S = { mode: "pick", dept: null, id: "", pin: "", busy: false, pick: null, msg: "", err: false };
+  const S = { mode: "pick", dept: null, id: "", pin: "", busy: false, pick: null, msg: "", err: false, legacy: null, su: null };
+  // 공용 PIN 버튼은 서버 스위치를 따른다(로그인 전에 읽을 수 있는 값 하나). 서버에 아직 없으면 배포 설정값
+  const legacyOn = () => S.legacy == null ? !!CFG.legacyDeptLogin : S.legacy;
+  (async () => { try { if (typeof sb.rpc !== "function") return; const { data, error } = await sb.rpc("ops_login_cfg"); if (!error && data && typeof data.legacy === "boolean") { S.legacy = data.legacy; if (S.mode !== "pick" && !$("gate").hidden) renderGate(); } } catch (e) {} })();
+  const SIGNUP_DEPTS = ["FO", "HK", "FM"];
+  // 서버와 같은 PIN 규칙(먼저 알려 주려고). 최종 검사는 서버
+  const pinBad = p => /^(\d)\1{5}$/.test(p) ? "같은 숫자만 반복한 PIN은 쓸 수 없습니다" : ("0123456789012345".includes(p) || "9876543210987654".includes(p)) ? "연속된 숫자(123456 등)는 쓸 수 없습니다" : "";
   const GATE_DEPTS = [
     { id: "FO", name: "프론트", en: "Front Office" },
     { id: "HK", name: "키핑", en: "Housekeeping" },
-    { id: "FM", name: "시설", en: "Engineering" },
-    { id: "MG", name: "SYSTEM OWNER", en: "프로그램 관리자" }   // 매니지먼트는 프론트 부서장 권한으로 합침
-  ];
+    { id: "FM", name: "시설", en: "Engineering" }
+  ];   // [2026-12-02] SYSTEM OWNER는 부서 칸이 아니라 맨 아래 작은 링크(#gOwner)로
   const ADMIN = { id: "MG", name: "SYSTEM OWNER", en: "프로그램 관리자" };
   const gDept = id => GATE_DEPTS.find(d => d.id === id) || (id === "MG" ? ADMIN : { id, name: id, en: "" });
   // 부서 공용 계정(config.accounts): 매니지먼트 = 공용 '관리'(MG) 계정, 관리자 = 소유자 계정
@@ -187,7 +194,7 @@
   const WD = ["일", "월", "화", "수", "목", "금", "토"];
   const clockTxt = () => { const d = new Date(), p = n => String(n).padStart(2, "0"); return `${p(d.getHours())}:${p(d.getMinutes())} · ${d.getMonth() + 1}월 ${d.getDate()}일 (${WD[d.getDay()]})`; };
   setInterval(() => { const c = $("gClock"); if (c) c.textContent = clockTxt(); }, 15000);
-  const canPin = () => S.mode === "personal" || (S.mode === "legacy" && !!S.pick);
+  const canPin = () => S.mode === "personal" || (S.mode === "legacy" && !!S.pick) || (S.mode === "signup" && S.su && S.su.step > 0 && !S.su.done);
   const PIN_LEN = () => (S.mode === "legacy" ? 4 : 6);
 
   function dots() { return `<div class="gdots" id="gDots" tabindex="0" role="textbox" aria-label="PIN ${S.pin.length}자리 입력됨">${Array.from({ length: PIN_LEN() }, (_, i) => `<i class="${i < S.pin.length ? "on" : ""}"></i>`).join("")}</div>`; }
@@ -239,7 +246,7 @@
       g.classList.add("gsp");
       g.innerHTML = shell(`<p class="lkq">부서를 선택해 주십시오</p>${S.msg ? msg("") : ""}
         <div class="lkd">${GATE_DEPTS.map(d => `<button type="button" data-gdept="${d.id}" class="lk-${d.id}"><span class="ic">${gIcon(d.id, 48)}</span><b>${esc(d.name)}</b><small>${esc(d.en)}</small></button>`).join("")}</div>
-        ${foot}`, true);
+        ${foot}<button type="button" class="gowner" id="gOwner" data-gdept="MG">${gIcon("MG", 14)}SYSTEM OWNER 로그인</button>`, true);
       if (!SYS.at) checkSys();
       return;
     }
@@ -250,7 +257,24 @@
           <label class="gid"><span>이름</span><input id="gId" value="${esc(S.id)}" autocapitalize="none" spellcheck="false" maxlength="20" placeholder="예: 홍길동" aria-label="이름(아이디)"></label>
         </form>
         ${dots()}${msg("이름을 적고 PIN 6자리를 누르십시오")}${pad()}
-        ${CFG.legacyDeptLogin && LEGACY_ACC[S.dept] ? `<button type="button" class="gback" id="gLegacy">${esc(S.dept === "MG" ? "SYSTEM OWNER 공용 PIN으로 들어가기" : "부서 공용 PIN으로 들어가기")} (병행 기간)</button>` : ""}`;
+        ${SIGNUP_DEPTS.includes(S.dept) ? `<button type="button" class="gsignup" id="gSignup">처음이신가요? <b>가입 신청</b></button>` : ""}
+        ${legacyOn() && LEGACY_ACC[S.dept] ? `<button type="button" class="gback" id="gLegacy">${esc(S.dept === "MG" ? "SYSTEM OWNER 공용 PIN으로 들어가기" : "부서 공용 PIN으로 들어가기")} (병행 기간)</button>` : ""}`;
+    } else if (S.mode === "signup") {
+      const u = S.su;
+      if (u.done) {
+        body = `${deptHead(S.dept)}<div class="gdone" role="status"><b>가입 신청을 보냈습니다</b><span>${esc(gDept(S.dept).name)} · ${esc(u.name)}</span>
+          <p>SYSTEM OWNER 또는 ${esc(gDept(S.dept).name)} 부서장이 <b>승인하면</b> 이 화면에서 이름과 방금 정한 PIN으로 들어오십시오. 승인 전에는 로그인되지 않습니다.</p></div>
+          <button type="button" class="gback" id="gSuDone">로그인 화면으로</button>`;
+      } else {
+        const lab = u.step === 0 ? "이름을 적고 다음을 누르십시오" : u.step === 1 ? "사용할 PIN 6자리를 누르십시오" : "같은 PIN을 한 번 더 누르십시오";
+        body = `<button type="button" class="gback" id="gSuBack">← 로그인으로</button>${deptHead(S.dept)}
+          <div class="gsuh">가입 신청 <span>${u.step + 1} / 3</span></div>
+          <form class="gform" id="gSuForm" autocomplete="off">
+            <label class="gid"><span>이름</span><input id="gSuName" value="${esc(u.name)}" ${u.step ? "readonly" : ""} autocapitalize="none" spellcheck="false" maxlength="20" placeholder="실명 예: 홍길동" aria-label="이름(실명)"></label>
+            ${u.step === 0 ? `<button type="submit" class="gnext">다음</button>` : ""}
+          </form>
+          ${u.step ? dots() + msg(lab) + pad() : msg(lab + ". 이 이름이 로그인 이름이 되고 업무 기록에 남습니다. 같은 이름이 있으면 '홍길동2'처럼")}`;
+      }
     } else {
       body = `<button type="button" class="gback" id="gPersonal">← 개인 계정(이름 + PIN)으로</button>${deptHead(S.dept)}
         ${dots()}${msg((S.dept === "MG" ? "SYSTEM OWNER" : "부서") + " 공용 PIN 4자리를 누르십시오")}${pad()}`;
@@ -259,8 +283,39 @@
     g.innerHTML = shell(body + foot);
     if (!SYS.at) checkSys();
     // 이름이 비어 있으면 이름 칸, 아니면 PIN 칸(키보드 숫자 입력)에 커서
+    if (S.mode === "signup" && S.su && !S.su.done) { const n = $("gSuName"), dd = $("gDots"); if (S.su.step === 0 && n) n.focus({ preventScroll: true }); else if (dd && !S.busy) dd.focus({ preventScroll: true }); return; }
     const idEl = $("gId"), dEl = $("gDots");
     if (idEl && !S.id) idEl.focus({ preventScroll: true }); else if (dEl && !S.busy) dEl.focus({ preventScroll: true });
+  }
+
+  // ---------- 가입 신청 ----------
+  function suName() {
+    setTimeout(() => {
+      const el = $("gSuName"); if (!el) return;
+      const nm = el.value.normalize("NFC").trim().replace(/\s+/g, " ");
+      S.su.name = nm;
+      if (!/^[가-힣a-z0-9._-]{2,20}$/.test(nm.replace(/\s+/g, "").toLowerCase())) { S.msg = "이름은 한글·영문 2~20자로 적어 주십시오(특수문자 없이)"; S.err = true; renderGate(); return; }
+      S.su.step = 1; S.pin = ""; S.msg = ""; S.err = false; renderGate();
+    }, 0);
+  }
+  async function suPin() {
+    const u = S.su;
+    if (u.step === 1) {
+      const bad = pinBad(S.pin);
+      if (bad) { S.pin = ""; S.msg = bad; S.err = true; renderGate(); return; }
+      u.pin1 = S.pin; u.step = 2; S.pin = ""; S.msg = ""; S.err = false; renderGate(); return;
+    }
+    if (S.pin !== u.pin1) { u.step = 1; u.pin1 = ""; S.pin = ""; S.msg = "두 번 누른 PIN이 다릅니다. 처음부터 다시 눌러 주십시오"; S.err = true; renderGate(); return; }
+    S.busy = true; S.msg = "신청 보내는 중…"; S.err = false; renderGate();
+    const r = await callFn("signup", { dept_code: S.dept, name: u.name, pin: S.pin });
+    S.busy = false; S.pin = "";
+    if (r.status !== 200) {
+      const nameProblem = r.status === 409 || (r.data && /이름/.test(r.data.error || ""));
+      S.msg = (r.data && r.data.error) || "신청하지 못했습니다"; S.err = true;
+      if (nameProblem) { u.step = 0; u.pin1 = ""; } else { u.step = 1; u.pin1 = ""; }
+      renderGate(); return;
+    }
+    u.done = true; u.pin1 = ""; S.msg = ""; S.err = false; S.id = r.data.login_id || u.name; renderGate();
   }
 
   async function tryLogin() {
@@ -356,6 +411,8 @@
     }
     const gd = e.target.closest("[data-gdept]");
     if (gd) { S.dept = gd.dataset.gdept; S.mode = "personal"; S.pick = null; S.pin = ""; S.msg = ""; S.err = false; renderGate(); return; }
+    if (e.target.closest("#gSignup")) { if ($("gId")) S.id = $("gId").value; S.mode = "signup"; S.su = { step: 0, name: S.id || "", pin1: "", done: false }; S.pin = ""; S.msg = ""; S.err = false; renderGate(); return; }
+    if (e.target.closest("#gSuBack") || e.target.closest("#gSuDone")) { S.mode = "personal"; S.su = null; S.pin = ""; S.msg = e.target.closest("#gSuDone") ? "승인되면 이름과 PIN으로 들어오십시오" : ""; S.err = false; renderGate(); return; }
     if (e.target.closest("#gLegacy")) { S.mode = "legacy"; S.pick = CFG.accounts.find(x => x.id === LEGACY_ACC[S.dept]) || null; S.pin = ""; S.msg = ""; S.err = false; renderGate(); return; }
     if (e.target.closest("#gPersonal")) { S.mode = "personal"; S.pick = null; S.pin = ""; S.msg = ""; S.err = false; renderGate(); return; }
     if (e.target.closest("#gBack")) { S.mode = "pick"; S.pick = null; S.pin = ""; S.msg = ""; S.err = false; renderGate(); return; }
@@ -365,19 +422,21 @@
       const v = k.dataset.k;
       if (v === "C") S.pin = ""; else if (v === "B") S.pin = S.pin.slice(0, -1); else if (S.pin.length < PIN_LEN()) S.pin += v;
       S.msg = ""; S.err = false; renderGate();
-      if (S.pin.length === PIN_LEN()) tryLogin();
+      if (S.pin.length === PIN_LEN()) { if (S.mode === "signup") suPin(); else tryLogin(); }
     }
   });
+  document.addEventListener("submit", e => { if (e.target && e.target.id === "gSuForm") { e.preventDefault(); suName(); } });
   document.addEventListener("keydown", e => {
     const g = $("gate"); if (!g || g.hidden || S.busy) return;
     // 이름 칸: 엔터(또는 탭)를 누르면 PIN 칸으로 넘어간다. 그 밖의 입력은 그대로
+    if (e.target && e.target.id === "gSuName") { if (e.key === "Enter") { e.preventDefault(); suName(); } return; }
     if (e.target && e.target.id === "gId") {
       if (e.key === "Enter") { e.preventDefault(); toPin(); }
       return;
     }
     if (isChange()) { if (/^\d$/.test(e.key)) changeKey(e.key); else if (e.key === "Backspace") changeKey("B"); return; }
     if (!canPin()) return;
-    if (/^\d$/.test(e.key) && S.pin.length < PIN_LEN()) { if ($("gId")) S.id = $("gId").value; S.pin += e.key; renderGate(); if (S.pin.length === PIN_LEN()) tryLogin(); }
+    if (/^\d$/.test(e.key) && S.pin.length < PIN_LEN()) { if ($("gId")) S.id = $("gId").value; S.pin += e.key; renderGate(); if (S.pin.length === PIN_LEN()) { if (S.mode === "signup") suPin(); else tryLogin(); } }
     else if (e.key === "Backspace") { S.pin = S.pin.slice(0, -1); renderGate(); }
   });
 

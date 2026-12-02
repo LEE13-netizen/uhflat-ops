@@ -1,4 +1,4 @@
-const { chromium } = require('playwright'); const fs = require('fs'); const S = process.env.S;
+const { chromium } = require('playwright'); const fs = require('fs'); const { setTime } = require('./ui-common.js'); const S = process.env.S;
 const base = JSON.parse(fs.readFileSync(S + '/data/seed.json', 'utf8'));
 const D = '2026-12-02', stays = Object.keys(base.roomDays[D].rooms).filter(k => base.roomDays[D].rooms[k].stay === '연박' && k.startsWith('main')).sort();
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
@@ -38,7 +38,7 @@ async function run(policy) {
     await p.click('[data-bulk="on"]'); await p.waitForTimeout(300);
     const pickIds = stays.slice(4, 9);
     for (const id of pickIds) { await p.locator(`[data-bulkid="${id}"]`).check(); await p.waitForTimeout(120); }
-    await p.fill('#bkF', '13:00'); await p.fill('#bkT', '15:00'); await p.locator('#bkT').dispatchEvent('change');
+    await setTime(p, 'bkF', '13:00'); await setTime(p, 'bkT', '15:00');
     const lab = await p.locator('[data-bulk="req"]').innerText();
     await p.click('[data-bulk="req"]'); await p.waitForTimeout(800);
     const got = await p.evaluate(ids => ids.map(id => { const d = JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}'); const v = d['2026-12-02__' + id] || (d.docs || {})['2026-12-02__' + id]; return v && v.reply ? v.reply.window : null; }), pickIds);

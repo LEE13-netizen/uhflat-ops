@@ -541,6 +541,7 @@ body.nohint .hint{display:none!important}
 .opstoast{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));z-index:305;transform:translate(-50%,140%);max-width:min(560px,calc(100vw - 24px));padding:12px 18px;border-radius:12px;background:var(--ink);color:var(--card);font-weight:700;font-size:15px;line-height:1.45;box-shadow:0 6px 24px rgb(0 0 0/.25);opacity:0;pointer-events:none;transition:transform .2s ease,opacity .2s ease}
 .opstoast.on{transform:translate(-50%,0);opacity:1}
 .opstoast.hot{background:var(--hot);color:#fff}
+.opstoast.ok{background:#1E7A43;color:#fff;border-left:6px solid rgb(255 255 255/.55)}   /* [web] 2026-12-02 저장 확인(초록) */
 @media(prefers-reduced-motion:reduce){.opstoast{transition:none}}
 /* [web] 다른 부서에서 온 것: 맨 위 빨간 줄(우리 부서가 확인할 때까지) */
 .inbar{display:grid;gap:8px;margin:0 0 12px;padding:12px 14px;border:2px solid var(--hot);border-left-width:8px;border-radius:12px;background:var(--hot-bg);color:var(--ink)}
@@ -1058,3 +1059,76 @@ label.f input,label.f select,label.f textarea,.gid input{border-radius:8px}
   .na-imps th:nth-child(1),.na-imps td:nth-child(1){width:22%}.na-imps th:nth-child(3),.na-imps td:nth-child(3){width:20%}.na-imps th:nth-child(4),.na-imps td:nth-child(4){width:22%}
 }
 @media(max-width:700px){.na-wrap .card h2{flex-wrap:wrap}.na-wrap .card h2 small{flex-basis:100%;margin-left:0}}
+/* [web] 2026-12-02 시간 고르기: "시"·"분" 두 칸(오전/오후 칸 없음) + 빠른 시간대 + 청소 종류 바꾸기 */
+.tpkw{display:inline-flex;gap:4px;align-items:center}
+.tpkw select{height:42px;min-width:74px;padding:0 8px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:16px;font-weight:600;cursor:pointer}
+.tpkw select:disabled{opacity:.45}
+.tpkw select:focus-visible{outline:2px solid var(--brand,var(--accent));outline-offset:1px}
+.tpre{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:2px 0}
+.tpre .sub{margin:0 2px 0 0;font-size:13px}
+.tpre .chipb{min-height:38px;padding:6px 12px;border:1.5px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);font-size:14.5px;font-weight:600;cursor:pointer}
+.tpre .chipb[aria-pressed=true]{border-color:var(--brand,var(--accent));background:var(--brand,var(--accent));color:var(--card)}
+.kindsw{align-items:center;padding-top:6px;border-top:1px dashed var(--line)}
+.bulkbar .tpre{flex-basis:100%}
+/* [web] 2026-12-02 가입 신청 · 승인 대기 */
+.gsignup{width:100%;min-height:48px;margin-top:6px;border:1.5px dashed var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:15.5px;cursor:pointer}
+.gsignup b{color:var(--brand,var(--accent));margin-left:4px}
+.gsignup:hover{border-color:var(--brand,var(--accent))}
+.gsuh{display:flex;justify-content:space-between;align-items:baseline;width:100%;font-weight:800;font-size:18px}
+.gsuh span{font-size:13px;color:var(--muted);font-weight:600}
+.gnext{width:100%;height:50px;margin-top:8px;border:0;border-radius:10px;background:var(--brand,var(--accent));color:var(--card);font-size:17px;font-weight:700;cursor:pointer}
+.gdone{display:grid;gap:6px;width:100%;padding:16px;border-radius:12px;background:var(--ok-bg);border-left:5px solid var(--ok);text-align:left}
+.gdone b{font-size:18px}.gdone span{font-weight:700}.gdone p{margin:4px 0 0;font-size:14.5px;line-height:1.55;color:var(--ink)}
+.sp-pend{border:2px solid var(--warn)}
+.sp-pend h3 .sp-n{display:inline-block;min-width:24px;padding:0 7px;margin-left:6px;border-radius:999px;background:var(--hot);color:#fff;font-size:13px;text-align:center}
+.sp-pend td input,.sp-pend td select{height:38px;max-width:150px}
+.wbadge{display:inline-block;min-width:18px;height:18px;padding:0 5px;margin-left:4px;border-radius:999px;background:var(--hot);color:#fff;font-size:11.5px;line-height:18px;font-weight:800;text-align:center}
+/* [web] 2026-12-02 첫 화면: 부서 3칸 + SYSTEM OWNER는 맨 아래 작은 링크 */
+@media(min-width:601px){.gsp .lkd{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:1280px){.gsp .lkd{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.gowner{display:inline-flex;align-items:center;gap:6px;margin:14px auto 0;padding:6px 10px;border:0;background:none;color:var(--muted);font-size:12.5px;letter-spacing:.04em;cursor:pointer;opacity:.75}
+.gowner:hover,.gowner:focus-visible{opacity:1;color:var(--ink);text-decoration:underline}
+.gowner .di{width:14px;height:14px}
+/* [web] 2026-12-02 메뉴 묶음 · 현황판 보기 전환 · 작업대 세 줄 · 접는 칸 */
+.tabs .tgrp{margin:10px 6px 2px;font-size:11px;font-weight:800;letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
+.tabs .tgrp:first-child{margin-top:0}
+.viewsw{display:inline-flex;gap:0;margin:0 0 12px;border:1.5px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+.viewsw button{min-height:42px;padding:0 18px;border:0;background:none;color:var(--muted);font-size:15px;font-weight:700;cursor:pointer}
+.viewsw button+button{border-left:1.5px solid var(--line)}
+.viewsw button[aria-pressed=true]{background:var(--brand,var(--accent));color:var(--card)}
+.lanebar{display:grid;gap:6px;margin:0 0 10px}
+.lanebar .chips{margin:0}
+.lane h2 .c{font-size:18px}
+.lane.l-new{border-left:5px solid var(--hot)}
+.lane.l-run{border-left:5px solid var(--warn)}
+.lane.l-conf{border-left:5px solid var(--ok)}
+details.fold>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;min-height:30px}
+details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary::before{content:"▸";color:var(--muted)}
+details.fold[open]>summary::before{content:"▾"}
+details.fold>.card{border:0;box-shadow:none;padding:0;margin:10px 0 0;background:none}
+.mgrt{margin-bottom:14px}
+body.ctltv .viewsw{display:none!important}
+/* [web] 2026-12-02 지금 접속 중(옆 메뉴) · 설정 탭 */
+.onlist{display:grid;gap:2px;margin:0 2px 8px}
+.onp{display:grid;grid-template-columns:14px 1fr;column-gap:8px;align-items:center;padding:5px 8px;border-radius:8px}
+.onp i{grid-row:span 2;width:11px;height:11px;border-radius:50%;background:#39FF6A;box-shadow:0 0 0 2px rgb(57 255 106/.25),0 0 8px #39FF6A}
+.onp b{font-size:14px;line-height:1.25}.onp span{font-size:11.5px;color:var(--muted)}
+.onp.mine{background:var(--soft)}
+.onempty{margin:0 8px;font-size:12.5px;color:var(--muted)}
+#onH b{color:var(--ink)}
+.setbtns{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
+.setbtns .btn{display:inline-flex;align-items:center;gap:6px}
+.setbtns .btn svg{width:18px;height:18px}
+.setrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.setrow span{display:grid;gap:2px}.setrow small{color:var(--muted);font-size:13px}
+.setrow input{width:22px;height:22px;flex:none}
+.acctg{display:grid;gap:8px;margin:8px 0}
+.acctg .btn{display:grid;gap:2px;justify-items:start;text-align:left;height:auto;min-height:56px;padding:10px 14px}
+.acctg .btn small{font-weight:500;font-size:12.5px;opacity:.85}
+.acctc.has{border:2px solid var(--hot)}
+.setsec{margin:18px 2px 10px;font-size:18px}
+/* [web] 2026-12-02 밝기 버튼은 머리 줄에(휴대폰도) */
+.top>.whead-theme{flex:none}
+@media(min-width:601px){.top>.whead-theme{margin-left:auto}.top>.whead-theme~.me{margin-left:0}.top>#connDot~.whead-theme{margin-left:0}}
+@media(max-width:600px){.top>.whead-theme{width:38px;height:38px;padding:0;justify-content:center}.top>.whead-theme span{display:none}.top>.whead-theme svg{width:18px;height:18px}body.webhead .top{column-gap:6px}body.webhead .top .whoami{padding:0 4px}}

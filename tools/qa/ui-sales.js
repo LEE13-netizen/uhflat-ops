@@ -75,6 +75,20 @@ const ls = (page, c) => page.evaluate(c => JSON.parse(localStorage.getItem('opsF
   { const { ctx: c2, page: p2 } = await open(b, { role: 'fo', time: '2026-12-02T09:00:00+09:00' });
     const has = await p2.evaluate(() => !!document.querySelector('[data-tab="naudit"]'));
     rec('프론트: 월정산 메뉴 없음', !has, ''); await c2.close(); }
+  // 로그인 계정 기준(2026-12-02 운영 발견): SYSTEM OWNER가 프론트 화면에서 예약표를 올려도 월 매출 저장 · 프론트 계정은 저장 안 함
+  const seed = JSON.parse(fs.readFileSync(process.env.S + '/data/seed.json', 'utf8'));
+  for (const who of [{ dept: 'MG', owner: true, want: true, label: 'SYSTEM OWNER(프론트 화면)' }, { dept: 'FO', owner: false, want: false, label: '프론트 계정' }]) {
+    const c3 = await b.newContext({ viewport: { width: 1366, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
+    await c3.addInitScript(([s, w]) => { try { ['FO','HK','FM','MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); for (const c in s) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(s[c])); } catch (e) {}
+      window.OPS = { Auth: { kind: 'personal', uid: 'u1', name: '시험', dept: w.dept, owner: w.owner, admin: w.owner, allowed: w.owner ? ['FO', 'HK', 'FM', 'MG'] : [w.dept], lock() {} } }; }, [seed, who]);
+    const p3 = await c3.newPage(); const e3 = []; p3.on('pageerror', e => e3.push(e.message));
+    await p3.goto('http://127.0.0.1:8765/local.html#fo'); await p3.waitForTimeout(1200);
+    await p3.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); const t = document.querySelector('[data-tab="svc"]'); if (t) t.click(); }); await p3.waitForTimeout(600);
+    await p3.setInputFiles('#rFile', [FX]); await p3.waitForTimeout(3000);
+    const sm3 = await p3.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('opsFrame:v1:salesMonth') || '{}')));
+    rec(`${who.label}가 프론트 화면에서 예약표 반영: 월 매출 ${who.want ? '저장' : '저장 안 함'}`, (sm3.length > 0) === who.want && !e3.length, sm3.join(',') || '없음');
+    await c3.close();
+  }
   await b.close();
   console.log(R.every(Boolean) ? 'ALL PASS' : 'SOME FAIL');
 })().catch(e => { console.error(e); process.exit(1); });

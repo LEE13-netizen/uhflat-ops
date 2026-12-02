@@ -67,6 +67,8 @@
   const STAFF_DEPTS = () => OPS.DEPTS.filter(d => d.id !== "MG");
   // 관리자(프로그램 전체 관리)는 이 시스템 소유자만. 계정 정보를 못 받는 환경(이 기기 전용 시험)에서는 막지 않는다
   const adminOk = () => OPS.Auth ? !!OPS.Auth.owner : (!!st.uReady && (!UAPI || st.owner === true));   // [web] 프로그램 관리자 계정만
+  // [web] 2026-12-02 월 매출 저장 권한 = 로그인한 계정 기준(SYSTEM OWNER가 프론트 화면을 보고 있어도 저장). DB 규칙 0016(na_ok)과 같은 기준
+  const salesOk = () => !!OPS.Sales && (OPS.isMgr(st.role) || !!(OPS.Auth && (OPS.Auth.owner || OPS.isMgr(OPS.Auth.dept))));
   // 현황판(객실 판)이 모든 부서의 첫 화면. 통계는 관리자만
   // v0.23: 통계는 관리자(소유자)와 매니지먼트
   // [web] 부서별 첫 화면: 키핑 → 청소·재실(내 방), 시설 → 작업대, 프론트·관리자 → 현황판
@@ -699,7 +701,7 @@
       say(f.name + " 읽는 중… 큰 예약표는 수십 초 걸릴 수 있습니다.");
       await new Promise(r => setTimeout(r, 30));
       try {
-        const r = await OPS.Rooms.readFile(f, askPassword, { styles: OPS.isMgr(st.role) && !!OPS.Sales });
+        const r = await OPS.Rooms.readFile(f, askPassword, { styles: salesOk() });
         if (r.kind === "reservation") resv = r;
         else if (onlyResv) msgs.push(`${f.name}: 청소표로 보입니다. 여기에는 예약표를 올려 주십시오.`);
         else cleans.push(r);
@@ -754,7 +756,7 @@
         msgs.push(`청소표 ${c.fileName}: ${c.date} ${Object.keys(c.kinds).length}실 청소 유형${na ? ` · 담당 ${na}실(${new Set(Object.values(c.assign).flatMap(splitNames)).size}명)` : " · 담당 칸 비어 있음"}${nq ? ` · 재실 요청 시간 ${nq}실` : ""}`);
         if (!st.days[st.rdate]) st.rdate = c.date;
       }
-      if (resv && resv.wb && OPS.Sales && OPS.isMgr(st.role)) {   // [web] 2026-12-02 월정산: 같은 예약표로 월 매출(플랫폼 + 기타 결제)
+      if (resv && resv.wb && salesOk()) {   // [web] 2026-12-02 월정산: 같은 예약표로 월 매출(플랫폼 + 기타 결제)
         try { const n = await slSave(OPS.Sales.fromWorkbook(resv.wb, window.XLSX), resv.fileName); if (n) msgs.push(`월 매출 ${n}개월 갱신(월정산·특이사항 화면)`); }
         catch (e) { msgs.push("월 매출 계산 실패: " + (e.message || e)); }
       }
@@ -3763,7 +3765,7 @@
   }
   async function slRead(files) {
     if (!OPS.Sales || st.na.slBusy) return;
-    if (!OPS.isMgr(st.role)) { st.na.msg = "월 매출은 관리자만 올릴 수 있습니다."; st.na.err = true; render(); return; }
+    if (!salesOk()) { st.na.msg = "월 매출은 관리자만 올릴 수 있습니다."; st.na.err = true; render(); return; }
     st.na.slBusy = true; st.na.msg = "예약표 읽는 중… 큰 파일은 수십 초 걸릴 수 있습니다."; st.na.err = false; render();
     const out = [];
     let err = false;

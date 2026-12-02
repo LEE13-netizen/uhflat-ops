@@ -174,9 +174,8 @@
   const GATE_DEPTS = [
     { id: "FO", name: "프론트", en: "Front Office" },
     { id: "HK", name: "키핑", en: "Housekeeping" },
-    { id: "FM", name: "시설", en: "Engineering" },
-    { id: "MG", name: "SYSTEM OWNER", en: "프로그램 관리자" }   // 매니지먼트는 프론트 부서장 권한으로 합침
-  ];
+    { id: "FM", name: "시설", en: "Engineering" }
+  ];   // [2026-12-02] SYSTEM OWNER는 부서 칸이 아니라 맨 아래 작은 링크(#gOwner)로
   const ADMIN = { id: "MG", name: "SYSTEM OWNER", en: "프로그램 관리자" };
   const gDept = id => GATE_DEPTS.find(d => d.id === id) || (id === "MG" ? ADMIN : { id, name: id, en: "" });
   // 부서 공용 계정(config.accounts): 매니지먼트 = 공용 '관리'(MG) 계정, 관리자 = 소유자 계정
@@ -246,7 +245,7 @@
       g.classList.add("gsp");
       g.innerHTML = shell(`<p class="lkq">부서를 선택해 주십시오</p>${S.msg ? msg("") : ""}
         <div class="lkd">${GATE_DEPTS.map(d => `<button type="button" data-gdept="${d.id}" class="lk-${d.id}"><span class="ic">${gIcon(d.id, 48)}</span><b>${esc(d.name)}</b><small>${esc(d.en)}</small></button>`).join("")}</div>
-        ${foot}`, true);
+        ${foot}<button type="button" class="gowner" id="gOwner" data-gdept="MG">${gIcon("MG", 14)}SYSTEM OWNER 로그인</button>`, true);
       if (!SYS.at) checkSys();
       return;
     }

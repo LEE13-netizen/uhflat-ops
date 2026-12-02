@@ -33,7 +33,7 @@ const num = (page, sel) => page.evaluate(s => { const e = document.querySelector
     const sum = pipe.reduce((a, x) => a + x, 0);
     rec('정비 단계 합 = 퇴실 객실 수', String(sum) === ov.out && pipe.length === 5, `단계 ${pipe.join('/')} 합 ${sum} · 퇴실 ${ov.out}`);
     // 실시간 반영: 키핑이 점검 완료 → 상황판 입실 준비 완료 +1, 그 객실 칸 색
-    await page.evaluate(() => document.querySelector('[data-tab="ctl"]').click()); await page.waitForTimeout(400);
+    await page.evaluate(() => (document.querySelector('[data-tab="ctl"]') || (document.querySelector('[data-tab="board"]').click(), document.querySelector('[data-tab="ctl"]'))).click()); await page.waitForTimeout(400);
     const before = await page.evaluate(() => +document.querySelectorAll('.ctl-pp b')[4].textContent);
     const rid = await page.evaluate(() => { const e = document.querySelector('.cw.cw-chk[data-room]'); return e ? e.dataset.room : null; });
     await page.evaluate(async ([T, id]) => { const cur = JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}')[T + '__' + id]; await OPS.Svc.done(T, id, cur, { name: 'qa', uid: '', role: 'HK' }, 0, 0); }, [T, rid]);

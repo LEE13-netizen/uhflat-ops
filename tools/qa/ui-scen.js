@@ -104,12 +104,12 @@ async function step(id, fn) { if (process.env.ONLY && !new RegExp(process.env.ON
     await as('fm', '2026-12-02T10:45:00+09:00');
     await menu('work');
     const t = await viewText();
-    const card = cur.locator('[data-act]').filter({ visible: true }).first();
+    const card = cur.locator('.task', { hasText: '배수' }).locator('[data-act]').filter({ visible: true }).first();   // 2026-12-02 작업대 세 줄: 시작하면 '진행 중' 줄로 옮겨 간다
     const lab = await card.innerText().catch(() => '');
     if (await card.count()) await tap(card);
     let t2 = Object.values(await col('tasks')).find(x => /배수/.test(x.title));
     const st1 = t2 && t2.status;
-    const nxt = cur.locator('[data-act]').filter({ visible: true }).first(); const lab2 = await nxt.innerText().catch(() => '');
+    const nxt = cur.locator('.task', { hasText: '배수' }).locator('[data-act]').filter({ visible: true }).first(); const lab2 = await nxt.innerText().catch(() => '');
     if (await nxt.count()) await tap(nxt);
     t2 = Object.values(await col('tasks')).find(x => /배수/.test(x.title));
     rec('B3 시설이 새 요청을 보고 처리', /배수/.test(t) && t2 && /완료/.test(t2.status) ? 'PASS' : 'FAIL', `받은 목록에 보임 ${/배수/.test(t)} · 버튼 "${lab}"→${st1} · 다음 "${lab2}"→${t2 && t2.status}`);

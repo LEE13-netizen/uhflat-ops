@@ -25,7 +25,7 @@ const answer = (page, text) => { page.removeAllListeners('dialog'); page.on('dia
     const legend = await page.evaluate(() => [...document.querySelectorAll('.legend2')].map(x => x.textContent).join(' '));
     rec('③ 범례에 기호 설명', /⇄ 퇴·입/.test(legend) && /↓ 입실/.test(legend) && /↑ 퇴실/.test(legend), legend.match(/기호:[^·]*·[^·]*·[^·]*/)?.[0] || '');
     rec('⑥ 11시 지난 퇴실 전 = 빨간 테두리 · 퇴실 완료·레이트 시각 전은 제외', a.late === true && d.late === false && f.late === false && /rgb\(192, 38, 45\)|rgb\(2\d\d, \d+, \d+\)/.test(a.border), `퇴실 전 ${a.late}(${a.border}) · 퇴실 완료 ${d.late} · 레이트 14:00 ${f.late}`);
-    await page.evaluate(() => document.querySelector('[data-tab="ctl"]').click()); await page.waitForTimeout(500);
+    await page.evaluate(() => (document.querySelector('[data-tab="ctl"]') || (document.querySelector('[data-tab="board"]').click(), document.querySelector('[data-tab="ctl"]'))).click()); await page.waitForTimeout(500);
     const cw = await page.evaluate(id => { const c = document.querySelector(`.cw[data-room="${id}"]`); return c ? { t: c.title, late: c.classList.contains('colate') } : null; }, oi);
     rec('③⑥ 운영 상황판 칸: 툴팁 기호 · 빨간 테두리', cw && /⇄ 퇴·입/.test(cw.t) && cw.late, cw ? cw.t : '없음');
     // ② 미마감 줄: 예측 없이 실제 숫자 (12:30)
@@ -35,7 +35,7 @@ const answer = (page, text) => { page.removeAllListeners('dialog'); page.on('dia
     // ⑦ 대응표
     await page.evaluate(() => document.querySelector('[data-tab="work"]').click()); await page.waitForTimeout(400);
     const pm = await page.locator('.pmap').first().textContent().catch(() => '');
-    await page.evaluate(() => document.querySelector('[data-tab="ctl"]').click()); await page.waitForTimeout(400);
+    await page.evaluate(() => (document.querySelector('[data-tab="ctl"]') || (document.querySelector('[data-tab="board"]').click(), document.querySelector('[data-tab="ctl"]'))).click()); await page.waitForTimeout(400);
     const cn = await page.evaluate(() => [...document.querySelectorAll('.ctl-note')].map(x => x.textContent).join(' '));
     rec('⑦ P1=긴급 · P2=주의 · P3=일반 대응표(업무 화면 · 상황판)', /P1 = 긴급 · P2 = 주의 · P3 = 일반/.test(pm) && /P1 = 긴급/.test(cn), pm.trim());
     await ctx.close();
@@ -62,7 +62,7 @@ const answer = (page, text) => { page.removeAllListeners('dialog'); page.on('dia
     // 3일 넘음 → 손볼 곳(주의)
     await page.evaluate(id => { const k = 'opsFrame:v1:ooo', o = JSON.parse(localStorage.getItem(k)); o[id].at = Date.now() - 4 * 864e5; localStorage.setItem(k, JSON.stringify(o)); }, rid);
     await page.reload(); await page.waitForTimeout(800); const k0 = page.locator('#lock button:visible').first(); if (await k0.count()) { await k0.click(); await page.waitForTimeout(500); }
-    await page.evaluate(() => document.querySelector('[data-tab="ctl"]').click()); await page.waitForTimeout(400);
+    await page.evaluate(() => (document.querySelector('[data-tab="ctl"]') || (document.querySelector('[data-tab="board"]').click(), document.querySelector('[data-tab="ctl"]'))).click()); await page.waitForTimeout(400);
     const iss = await page.evaluate(() => [...document.querySelectorAll('.ctl-is')].map(x => x.className + ':' + x.textContent).join(' | '));
     rec('④ 3일 넘은 판매 중지 → 손볼 곳(주의)', /t1:.*판매 중지 [45]일째/.test(iss), iss.slice(0, 160));
     // 시설 업무 완료 보고 → 해제 제안
@@ -97,7 +97,7 @@ const answer = (page, text) => { page.removeAllListeners('dialog'); page.on('dia
     await page.locator(`[data-svc="done"][data-id="${rid}"]`).first().click(); await page.waitForTimeout(600);
     const s1 = await svc(page, rid);
     const ev = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:taskEvents') || '{}')).filter(e => /하자 있는 채 입실 가능/.test(e.note || '')).length);
-    await page.evaluate(() => document.querySelector('[data-tab="ctl"]').click()); await page.waitForTimeout(400);
+    await page.evaluate(() => (document.querySelector('[data-tab="ctl"]') || (document.querySelector('[data-tab="board"]').click(), document.querySelector('[data-tab="ctl"]'))).click()); await page.waitForTimeout(400);
     const iss = await page.evaluate(() => [...document.querySelectorAll('.ctl-is')].map(x => x.textContent).join(' | '));
     rec('⑤ 사유 없으면 입실 가능 안 됨 · 사유 → 객실 기록 · 업무 이력 · 상황판', !(s0 && s0.done) && s1 && s1.done && s1.defectOk && s1.defectOk.why === '수리 완료 구두 확인' && (s1.log || []).some(l => /하자 있는 채 입실 가능/.test(l.act)) && ev === 1 && /하자 있는 채 입실 가능/.test(iss), `사유 없이 done ${!!(s0 && s0.done)} · 사유 후 done ${!!(s1 && s1.done)} · 업무 이력 ${ev} · 상황판 "${(iss.match(/하자 있는 채[^|]*/) || [''])[0]}"`);
     await ctx.close();

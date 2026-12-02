@@ -1066,3 +1066,29 @@ label.f input,label.f select,label.f textarea,.gid input{border-radius:8px}
 .sp-pend h3 .sp-n{display:inline-block;min-width:24px;padding:0 7px;margin-left:6px;border-radius:999px;background:var(--hot);color:#fff;font-size:13px;text-align:center}
 .sp-pend td input,.sp-pend td select{height:38px;max-width:150px}
 .wbadge{display:inline-block;min-width:18px;height:18px;padding:0 5px;margin-left:4px;border-radius:999px;background:var(--hot);color:#fff;font-size:11.5px;line-height:18px;font-weight:800;text-align:center}
+/* [web] 2026-12-02 첫 화면: 부서 3칸 + SYSTEM OWNER는 맨 아래 작은 링크 */
+@media(min-width:601px){.gsp .lkd{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:1280px){.gsp .lkd{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.gowner{display:inline-flex;align-items:center;gap:6px;margin:14px auto 0;padding:6px 10px;border:0;background:none;color:var(--muted);font-size:12.5px;letter-spacing:.04em;cursor:pointer;opacity:.75}
+.gowner:hover,.gowner:focus-visible{opacity:1;color:var(--ink);text-decoration:underline}
+.gowner .di{width:14px;height:14px}
+/* [web] 2026-12-02 메뉴 묶음 · 현황판 보기 전환 · 작업대 세 줄 · 접는 칸 */
+.tabs .tgrp{margin:10px 6px 2px;font-size:11px;font-weight:800;letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
+.tabs .tgrp:first-child{margin-top:0}
+.viewsw{display:inline-flex;gap:0;margin:0 0 12px;border:1.5px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+.viewsw button{min-height:42px;padding:0 18px;border:0;background:none;color:var(--muted);font-size:15px;font-weight:700;cursor:pointer}
+.viewsw button+button{border-left:1.5px solid var(--line)}
+.viewsw button[aria-pressed=true]{background:var(--brand,var(--accent));color:var(--card)}
+.lanebar{display:grid;gap:6px;margin:0 0 10px}
+.lanebar .chips{margin:0}
+.lane h2 .c{font-size:18px}
+.lane.l-new{border-left:5px solid var(--hot)}
+.lane.l-run{border-left:5px solid var(--warn)}
+.lane.l-conf{border-left:5px solid var(--ok)}
+details.fold>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;min-height:30px}
+details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary::before{content:"▸";color:var(--muted)}
+details.fold[open]>summary::before{content:"▾"}
+details.fold>.card{border:0;box-shadow:none;padding:0;margin:10px 0 0;background:none}
+.mgrt{margin-bottom:14px}
+body.ctltv .viewsw{display:none!important}

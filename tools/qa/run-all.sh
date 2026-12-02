@@ -27,6 +27,8 @@ say "3. 청소 기록 불러오기(서버 거르기·자동 전환)"
 node "$QA/ww-test.js" "$ROOT" || FAIL=1
 say "4. 청소표 담당 읽기"
 if (cd "$W" && npm i xlsx@0.18.5 --silent >/dev/null 2>&1); then (cd "$W" && cp "$QA/clean-sheet-parse-test.js" . && node clean-sheet-parse-test.js "$ROOT") || FAIL=1; else echo "건너뜀: xlsx 설치 불가"; fi
+say "4-1. 당일 입실 판정(예약표 → 청소 목록)"
+node "$QA/sameday-test.js" "$ROOT" || FAIL=1
 say "5. 화면 시나리오"
 if node -e "require('playwright')" 2>/dev/null; then
   if [ -f "$QA/data/stayIndex.json" ]; then cp "$QA/data/stayIndex.json" "$W/data/"; echo "실제 예약 패턴 사용"; else python3 "$QA/gen-stays.py" "$W/data/stayIndex.json"; fi

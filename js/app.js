@@ -1858,6 +1858,9 @@
         if (!defWhy) { flash("사유가 없어 입실 가능으로 바꾸지 않았습니다."); return; }
       } else defFm = [];
     }
+    // [web] 2026-12-02 누른 결과가 바로 보이게: 저장하는 동안 버튼을 막고(두 번 누름 방지), 끝나면 화면 아래에 "저장됨" 문구
+    const btn = el && el.tagName === "BUTTON" && act !== "edit" && act !== "close" ? el : null, btnTxt = btn ? btn.textContent : "";
+    if (btn) { btn.disabled = true; btn.textContent = "저장 중…"; }
     try {
       let doc = null;
       if (act === "send") doc = await S.send(T, id, cur, a, ($("via-" + id) || {}).value || "");
@@ -1902,8 +1905,30 @@
         doc = await S.defectOk(T, id, doc, a, defWhy, defFm.map(t => t.id));
         for (const t of defFm) { try { await Core.comment(t, "하자 있는 채 입실 가능 처리 — 사유: " + defWhy, a); } catch (e2) {} }
       }
-      if (doc) { st.svc[id] = Object.assign({ id: OPS.Svc.sid(T, id) }, doc); render(); }
-    } catch (e) { flash(e.message || String(e)); }
+      if (doc) {
+        st.svc[id] = Object.assign({ id: OPS.Svc.sid(T, id) }, doc);
+        st.okMsg = act === "vipset" ? "" : svcOkText(act, id, room, doc, T);   // VIP 지정은 위에서 따로 알림
+        render();
+        const mvd = st.movedMsg; st.movedMsg = null;   // 저장 직후 다른 화면 갱신이 먼저 "옮겨졌습니다"를 띄웠으면 합친다
+        if (st.okMsg && mvd && Date.now() - mvd.at < 2500 && st.okMsg.indexOf(mvd.mv) < 0) st.okMsg += " · " + mvd.mv;
+        if (st.okMsg) toast(st.okMsg, "ok");
+        st.okMsg = "";
+      }
+    } catch (e) { const m = e.message || String(e); flash(m); toast(m, "hot"); }
+    finally { if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = btnTxt; } }
+  }
+  // [web] 2026-12-02 청소·재실 저장 확인 문구: "214호 재실 요청 10:00~12:00 정비 — 저장됨 · 키핑 화면에 올라갔습니다"
+  const SVC_OK_TAIL = {
+    req: "키핑 화면에 올라갔습니다", time: "키핑 화면에 올라갔습니다", refuse: "오늘 이 객실은 청소하지 않습니다",
+    co: "키핑에 청소할 객실로 올라갔습니다", hkco: "프론트에 알렸습니다", hkcostart: "프론트에 알렸습니다", stillin: "프론트에 알렸습니다",
+    late: "키핑 화면에 레이트로 표시됩니다", ext: "오늘 청소 목록에서 빠집니다", prio: "키핑 화면 맨 위로 올라갑니다", foack: "키핑에 확인이 남았습니다", ack: "프론트에 확인이 남았습니다"
+  };
+  function svcOkText(act, id, room, doc, T) {
+    const lg = (doc.log && doc.log[0]) || {}, no = room ? rLabel(room) + "호 " : "";
+    let what = lg.act || "기록", tail = SVC_OK_TAIL[act] || "";
+    if (act === "done") tail = (roomState(id, T) || {}).stay === "연박" ? "" : "프론트에 입실 가능으로 알렸습니다";
+    if (T !== OPS.ymd(Date.now())) tail = (tail ? tail + " · " : "") + T.slice(5).replace("-", "/") + " 기록";
+    return `✓ ${no}${what} — 저장됨${tail ? " · " + tail : ""}`;
   }
 
   // ---------- [web] 재실 요청 한꺼번에 · 청소·재실 호수 검색 ----------
@@ -1929,7 +1954,8 @@
       } catch (x) { err = x.message || String(x); break; }
     }
     sel.clear(); render();
-    flash(err ? `${ok}실 저장 후 멈춤: ${err}` : `${ok}실 ${a === "req" ? from + "~" + to + " 요청" : "청소 X"} 저장했습니다.`);
+    const bm = err ? `${ok}실 저장 후 멈춤: ${err}` : `✓ ${ok}실 ${a === "req" ? from + "~" + to + " 요청" : "청소 X"} 저장했습니다.${a === "req" ? " 키핑 화면에 올라갔습니다." : ""}`;
+    flash(bm); toast(bm, err ? "hot" : "ok");
   });
   // ---------- [web] VIP 객실(인스펙 필요) ----------
   // 지정: 프론트·관리자·키핑 부서장(그날만 또는 퇴실일까지). 인스펙: 키핑 부서장·관리자. 빈 방 입실 VIP도 인스펙 대상
@@ -3361,11 +3387,13 @@
     for (const el of els) { const k = rowKey(el), n = seen[k] = (seen[k] || 0) + 1; if (k === a.k && n === a.n) { const d = el.getBoundingClientRect().top - a.top; if (Math.abs(d) > 1) window.scrollBy(0, d); break; } }
     if (a.click) {   // 방금 누른 줄이 화면 밖으로 옮겨 갔으면 어디로 갔는지 알린다
       const el = Array.from(els).find(x => rowKey(x) === a.click);
-      if (el) { const r = el.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) { const h = Array.from(document.querySelectorAll("#view h2, #view h3, #view h4, #view summary")).filter(x => x.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING && !x.contains(el)).pop(); toast(`${a.click.split("|")[1]} → ${h ? "'" + h.textContent.trim().replace(/\s+/g, " ").replace(/\s*\d+(\s*\/\s*\d+)?$/, "").slice(0, 24) + "' 묶음" : "목록 다른 곳"}으로 옮겨졌습니다`); } }
+      if (el) { const r = el.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) { const h = Array.from(document.querySelectorAll("#view h2, #view h3, #view h4, #view summary")).filter(x => x.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING && !x.contains(el)).pop(); const mv = `${h ? "'" + h.textContent.trim().replace(/\s+/g, " ").replace(/\s*\d+(\s*\/\s*\d+)?$/, "").slice(0, 24) + "' 묶음" : "목록 다른 곳"}으로 옮겨졌습니다`; if (st.okMsg) st.okMsg += " · " + mv;
+          else if (okLast.text && Date.now() - okLast.at < 2500) { if (okLast.text.indexOf(mv) < 0) toast(okLast.text + " · " + mv, "ok"); }   // 저장 확인 문구가 떠 있으면 거기에 붙인다
+          else { st.movedMsg = { mv, at: Date.now() }; toast(`${a.click.split("|")[1]} → ${mv}`); } } }
     }
   }
   // 화면 아래 고정 알림(스크롤해도 보임). 3.5초 뒤 사라진다
-  let toastT = 0;
+  let toastT = 0, okLast = { text: "", at: 0 };
   // ---------- [web] 2026-12-01 월정산 · 나이트 오딧 특이사항(관리자만) ----------
   // 나이트 오딧 직원용 "관리자에게 보내기" 파일을 올려 운영 DB에 모은다(자동 연결 없음). 계산은 js/naudit.js(OPS.NA)
   const NA = () => OPS.NA;
@@ -3499,10 +3527,13 @@
   function toast(text, tone) {
     let t = $("opsToast"); if (!t) { t = document.createElement("div"); t.id = "opsToast"; t.className = "opstoast"; t.setAttribute("role", "status"); }
     const host = $("dlg") && $("dlg").open ? $("dlg") : document.body; if (t.parentNode !== host) host.appendChild(t);   // 열린 창(최상위 층) 위에서도 보이게
-    t.textContent = text; t.className = "opstoast on" + (tone ? " " + tone : ""); clearTimeout(toastT); toastT = setTimeout(() => { t.className = "opstoast"; }, tone === "hot" ? 6000 : 3500);
+    if (tone === "ok") okLast = { text, at: Date.now() };
+    t.textContent = text; t.className = "opstoast on" + (tone ? " " + tone : ""); clearTimeout(toastT); toastT = setTimeout(() => { t.className = "opstoast"; }, tone === "hot" ? 6000 : tone === "ok" ? 5000 : 3500);
   }
   document.addEventListener("pointerdown", e => { const b = e.target.closest("#view button"), row = b && b.closest(".srow, .task[data-open]"); st.clickKey = row ? rowKey(row) : ""; setTimeout(() => { st.clickKey = ""; }, 1500); }, true);
   function render() {
+    // [web] 2026-12-02 TV 보기(머리·메뉴·알림 숨김)는 운영 상황판에서만. 켠 채로 다른 화면(청소·재실 등)으로 가면 상단 메뉴가 통째로 사라지던 문제
+    if (st.tab !== "ctl" && document.body.classList.contains("ctltv")) document.body.classList.remove("ctltv");
     renderHead();
     extLinks();
     connBanner();

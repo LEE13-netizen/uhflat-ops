@@ -541,6 +541,7 @@ body.nohint .hint{display:none!important}
 .opstoast{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));z-index:305;transform:translate(-50%,140%);max-width:min(560px,calc(100vw - 24px));padding:12px 18px;border-radius:12px;background:var(--ink);color:var(--card);font-weight:700;font-size:15px;line-height:1.45;box-shadow:0 6px 24px rgb(0 0 0/.25);opacity:0;pointer-events:none;transition:transform .2s ease,opacity .2s ease}
 .opstoast.on{transform:translate(-50%,0);opacity:1}
 .opstoast.hot{background:var(--hot);color:#fff}
+.opstoast.ok{background:#1E7A43;color:#fff;border-left:6px solid rgb(255 255 255/.55)}   /* [web] 2026-12-02 저장 확인(초록) */
 @media(prefers-reduced-motion:reduce){.opstoast{transition:none}}
 /* [web] 다른 부서에서 온 것: 맨 위 빨간 줄(우리 부서가 확인할 때까지) */
 .inbar{display:grid;gap:8px;margin:0 0 12px;padding:12px 14px;border:2px solid var(--hot);border-left-width:8px;border-radius:12px;background:var(--hot-bg);color:var(--ink)}

@@ -28,4 +28,9 @@ async function go(page, tab) {   // 사람처럼: 메뉴 → 항목 (두 번 누
   await t.click({ timeout: 4000 }).catch(async () => { await page.evaluate(x => document.querySelector('[data-tab="' + x + '"]').click(), tab); });
   await page.waitForTimeout(450); return true;
 }
-module.exports = { open, S, chromium, visibleControls, go };
+// 시간 고르기(2026-12-02~): 브라우저 시간 칸 대신 "시"·"분" 두 칸. wrap = .tpkw 묶음 또는 원래 입력칸 id
+async function setTime(page, wrap, v) {
+  const w = typeof wrap === 'string' ? page.locator('#' + wrap + ' + .tpkw') : wrap;
+  const [h, m] = v.split(':'); await w.locator('.tpkh').selectOption(h); await w.locator('.tpkm').selectOption(m);
+}
+module.exports = { open, S, chromium, visibleControls, go, setTime };

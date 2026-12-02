@@ -1,5 +1,5 @@
 // 2026-12-02 사용자 제보: (1) TV 보기를 켠 채 다른 화면으로 가면 상단 메뉴가 통째로 사라짐 (2) 청소 요청을 눌러도 저장됐는지 알 수 없음
-const { open, chromium } = require('./ui-common.js');
+const { open, chromium, setTime } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
 const toastOf = page => page.evaluate(() => { const t = document.getElementById('opsToast'); return t ? { on: /\bon\b/.test(t.className), cls: t.className, text: t.textContent } : { on: false, cls: '', text: '' }; });
 (async () => {
@@ -21,17 +21,54 @@ const toastOf = page => page.evaluate(() => { const t = document.getElementById(
     const row = page.locator('#sv-stay .srow', { has: page.locator('[data-svc="edit"]') }).first();
     const id = await row.locator('[data-svc="edit"]').getAttribute('data-id');
     await row.locator('[data-svc="edit"]').click(); await page.waitForTimeout(300);
-    await page.fill('#rf-' + id, '14:00'); await page.fill('#rt-' + id, '11:00');
+    await setTime(page, 'rf-' + id, '14:00'); await setTime(page, 'rt-' + id, '11:00');
     await page.locator(`[data-svc="req"][data-id="${id}"]`).click(); await page.waitForTimeout(300);
     const bad = await toastOf(page);
     rec('잘못된 시간 → 빨간 안내(화면 아래)', bad.on && /hot/.test(bad.cls) && /끝 시각/.test(bad.text), `${bad.cls} · "${bad.text.slice(0, 40)}"`);
-    await page.fill('#rf-' + id, '11:00'); await page.fill('#rt-' + id, '13:00');
+    await setTime(page, 'rf-' + id, '11:00'); await setTime(page, 'rt-' + id, '13:00');
     await page.locator(`[data-svc="req"][data-id="${id}"]`).click(); await page.waitForTimeout(400);
     const ok = await toastOf(page);
     rec('요청 저장 → "저장됨 · 키핑 화면에 올라갔습니다"', ok.on && /\bok\b/.test(ok.cls) && /11:00~13:00/.test(ok.text) && /저장됨/.test(ok.text) && /키핑 화면/.test(ok.text), `"${ok.text.slice(0, 80)}"`);
     // 퇴실 완료도 같은 확인 문구
     const co = page.locator('[data-svc="co"]').filter({ visible: true }).first();
     if (await co.count()) { await co.click(); await page.waitForTimeout(400); const t = await toastOf(page); rec('퇴실 완료 → 확인 문구', t.on && /퇴실 완료 — 저장됨/.test(t.text), `"${t.text.slice(0, 80)}"`); }
+    // 시간 고르기: 브라우저 시간 칸 없음 · "시"·"분" 두 칸 · 빠른 시간대 한 번에
+    const row2 = page.locator('#sv-stay .srow', { has: page.locator('[data-svc="edit"]') }).nth(1);
+    const id2 = await row2.locator('[data-svc="edit"]').getAttribute('data-id');
+    await row2.locator('[data-svc="edit"]').click(); await page.waitForTimeout(300);
+    const tk = await page.evaluate(id => ({ native: [...document.querySelectorAll('#sv-stay input[type=time]')].length, sel: document.querySelectorAll(`#rf-${CSS.escape(id)} + .tpkw select`).length, pre: document.querySelectorAll('.sedit [data-tpre]').length }), id2);
+    await page.locator('.sedit [data-tpre="14:00~16:00"]').click(); await page.waitForTimeout(150);
+    const pv = await page.evaluate(id => [document.getElementById('rf-' + id).value, document.getElementById('rt-' + id).value, document.querySelector(`#rf-${CSS.escape(id)} + .tpkw .tpkh`).value], id2);
+    rec('시간: 오전/오후 칸 없음 · 시·분 두 칸 · 빠른 시간대 한 번에', tk.native === 0 && tk.sel === 2 && tk.pre === 6 && pv[0] === '14:00' && pv[1] === '16:00' && pv[2] === '14', `시간 칸 ${tk.native} · 고르기 ${tk.sel} · 빠른 ${tk.pre} · 값 ${pv.join('/')}`);
+    // 청소 종류 바꾸기(요청 칸 안)
+    const kb = page.locator(`.sedit [data-svc^="kind"][data-id="${id2}"]`).first();
+    const kl = (await kb.innerText()).trim(); await kb.click(); await page.waitForTimeout(400);
+    const kt = await toastOf(page), kl2 = (await page.locator(`.sedit [data-svc="kindfull"][data-id="${id2}"], .sedit [data-svc="kindlite"][data-id="${id2}"]`).first().innerText()).trim();
+    rec('청소 종류 변경 버튼 + 확인 문구', /청소로 변경/.test(kl) && kl !== kl2 && /청소 종류 → .*저장됨/.test(kt.text), `${kl} → ${kl2} · "${kt.text.slice(0, 60)}"`);
+    await page.locator(`[data-svc="req"][data-id="${id2}"]`).click(); await page.waitForTimeout(400);
+    const k2 = await page.evaluate(id => { const d = JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}')['2026-12-02__' + id]; return d && d.reply ? d.reply.window : ''; }, id2);
+    rec('빠른 시간대로 저장', k2 === '14:00~16:00', k2 || '없음');
+    // 공통 반응: 작업대에서 업무 보내기 → 화면 아래 알림
+    await page.click('#menuBtn'); await page.waitForTimeout(300);
+    await page.locator('[data-tab="work"]').filter({ visible: true }).first().click(); await page.waitForTimeout(500);
+    if (await page.locator('#fRoom').count()) {
+      await page.fill('#fRoom', '305'); await page.fill('#fTitle', '공통 반응 시험');
+      await page.evaluate(() => { const t = document.getElementById('opsToast'); if (t) { t.className = 'opstoast'; t.textContent = ''; } });
+      await page.waitForTimeout(5200);   // 앞 알림이 사라진 뒤
+      await page.locator('#newForm .btn.main', { hasText: '보내기' }).first().click(); await page.waitForTimeout(1100);
+      const et = await toastOf(page);   // 동을 안 고름(본관·신관 모두 305) → 빨간 안내
+      rec('업무 보내기 막힘 → 화면 아래 빨간 안내', et.on && /hot/.test(et.cls) && /동을 골라/.test(et.text), `${et.cls} · "${et.text.slice(0, 60)}"`);
+      if (await page.locator('#fBld').count()) await page.selectOption('#fBld', { index: 1 });
+      await page.locator('#newForm .btn.main', { hasText: '보내기' }).first().click(); await page.waitForTimeout(1500);
+      const wt = await toastOf(page);
+      rec('업무 보내기 → 화면 아래 반응', wt.on && /\bok\b/.test(wt.cls) && /보냈|등록/.test(wt.text) && !/재실 요청/.test(wt.text), `${wt.cls} · "${wt.text.slice(0, 60)}"`);
+      // 업무 상태 바꾸기(공통 반응 · 상태 문구)
+      await page.evaluate(async () => { await OPS.Core.createTask({ kind: 'issue', title: '상태 시험', room: '306', toDept: 'FO', priority: '일반' }, { name: 'qa', uid: '', role: 'HK' }); });
+      await page.waitForTimeout(5200);
+      const go = page.locator('.task', { hasText: '상태 시험' }).locator('[data-act]').first();
+      if (await go.count()) { const lb = (await go.innerText()).trim(); await go.click(); await page.waitForTimeout(900); const mt = await toastOf(page); rec('업무 상태 바꾸기 → "→ 상태 — 저장됨"', mt.on && /상태 시험 → .*/.test(mt.text), `${lb} · "${mt.text.slice(0, 60)}"`); }
+      else rec('업무 상태 바꾸기 → "→ 상태 — 저장됨"', false, '버튼 없음');
+    } else rec('업무 보내기 → 화면 아래 반응', false, '등록 칸 없음');
     rec('오류 없음(프론트)', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
     await ctx.close();
   }

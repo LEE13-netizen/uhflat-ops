@@ -77,6 +77,7 @@
   // 로그인 정보를 못 받으면(공개 링크로 들어온 사람 등) 이름 칸에 적은 이름을 쓴다.
   const actor = () => ({ role: st.role, uid: st.me ? st.me.id : "", name: $("myName").value.trim() || (st.me ? "" : OPS.deptName(st.role) + " 근무자") });   // v0.21: 주간·야간 파트 구분 없앰(새 기록에 파트를 남기지 않음)
   let UAPI = null, nameT = null; const nameQ = new Set();
+  let uClick = { at: 0, label: "", where: "" }, lastToast = { at: 0, tone: "" };   // [web] 2026-12-02 모든 업무 공통 반응(아래 "공통 반응")
   function nameOf(uid, fallback) {
     if (uid && UAPI) {
       if (Object.prototype.hasOwnProperty.call(st.names, uid)) return st.names[uid] || fallback || "(이름 없음)";
@@ -1738,9 +1739,11 @@
         <div class="sa">${stageMenuBtn(x, ro)}${ro ? "" : `<button type="button" class="btn sm ${s.reply ? "" : "main"}" data-svc="edit" data-id="${esc(x.id)}">${s.reply ? "요청 수정" : "요청 입력"}</button>`}${s.reply && !s.reply.auto ? `<span class="w">${esc(whoLine(s.reply, { short: true }))}</span>` : ""}${ackLine(x)}</div>
         ${editing ? `<div class="sedit req">
           <div class="acts" style="margin:0"><label class="tw">시작<input type="time" id="rf-${esc(x.id)}" value="${esc(r.from || "")}" step="1800"></label><span aria-hidden="true">~</span><label class="tw">끝<input type="time" id="rt-${esc(x.id)}" value="${esc(r.to || "")}" step="1800"></label></div>
+          ${tpreBtns("rf-" + x.id, "rt-" + x.id, r.from && r.to ? r.from + "~" + r.to : "")}
           <div class="reqk" role="group" aria-label="요청한 청소">${OPS.Svc.REQ_KINDS.map(k => `<label class="tg"><input type="checkbox" name="rk-${esc(x.id)}" value="${esc(k)}" ${sel.includes(k) ? "checked" : ""}> ${esc(k === "정비" ? x.kind : k)}</label>`).join("")}</div>
           <input id="rm-${esc(x.id)}" placeholder="메모(선택) 예: 생수 2" value="${esc(r.items || "")}" maxlength="100">
-          <div class="acts" style="margin:0"><button type="button" class="btn sm main" data-svc="req" data-id="${esc(x.id)}">저장</button><button type="button" class="btn sm" data-svc="refuse" data-id="${esc(x.id)}">청소 X</button>${s.reply && !s.reply.auto ? `<button type="button" class="btn sm" data-svc="clear" data-id="${esc(x.id)}">지우기</button>` : ""}<button type="button" class="btn sm" data-svc="close" data-id="${esc(x.id)}">닫기</button></div></div>` : ""}
+          <div class="acts" style="margin:0"><button type="button" class="btn sm main" data-svc="req" data-id="${esc(x.id)}">저장</button><button type="button" class="btn sm" data-svc="refuse" data-id="${esc(x.id)}">청소 X</button>${s.reply && !s.reply.auto ? `<button type="button" class="btn sm" data-svc="clear" data-id="${esc(x.id)}">지우기</button>` : ""}<button type="button" class="btn sm" data-svc="close" data-id="${esc(x.id)}">닫기</button></div>
+          <div class="acts kindsw" style="margin:0"><span class="sub" style="margin:0">청소 종류 <b>${esc(x.kind === "전체재실" ? "전체 청소" : "일반 청소")}</b>${s.kindSet ? " (직접 바꿈)" : ""}</span>${x.kind === "전체재실" ? `<button type="button" class="btn sm" data-svc="kindlite" data-id="${esc(x.id)}">일반 청소로 변경</button>` : `<button type="button" class="btn sm" data-svc="kindfull" data-id="${esc(x.id)}">전체 청소로 변경</button>`}${s.kindSet ? `<button type="button" class="lnk" data-svc="kindauto" data-id="${esc(x.id)}">자동(주기)으로 되돌리기</button>` : ""}</div></div>` : ""}
       </div>`;
     };
     const outRow = x => {
@@ -1774,6 +1777,7 @@
     const bulkBar = ro ? "" : !bulk ? `<div class="acts" style="margin:6px 0"><button type="button" class="btn sm" data-bulk="on">여러 실 한꺼번에 입력</button></div>`
       : `<div class="bulkbar"><b>선택 ${sel.size}실</b>
         <label class="tw">시작<input type="time" id="bkF" step="1800" value="${esc(st.bkF || "10:00")}"></label><span aria-hidden="true">~</span><label class="tw">끝<input type="time" id="bkT" step="1800" value="${esc(st.bkT || "12:00")}"></label>
+        ${tpreBtns("bkF", "bkT", (st.bkF || "10:00") + "~" + (st.bkT || "12:00"))}
         <button type="button" class="btn sm main" data-bulk="req" ${sel.size ? "" : "disabled"}>선택 ${sel.size}실 요청 저장</button><button type="button" class="btn sm" data-bulk="refuse" ${sel.size ? "" : "disabled"}>선택 ${sel.size}실 청소 X</button>
         <button type="button" class="lnk" data-bulk="allno">직접 입력 안 한 방 전부 고르기</button><button type="button" class="lnk" data-bulk="none">고르기 해제</button><button type="button" class="lnk" data-bulk="off">끝내기</button></div>`;
     const bulkBox = x => bulk && x.type === "stay" && !x.s.done ? `<input type="checkbox" class="bkc" data-bulkid="${esc(x.id)}" ${sel.has(x.id) ? "checked" : ""} aria-label="${esc(rLabel(x.r))} 고르기">` : "";
@@ -1921,7 +1925,8 @@
   const SVC_OK_TAIL = {
     req: "키핑 화면에 올라갔습니다", time: "키핑 화면에 올라갔습니다", refuse: "오늘 이 객실은 청소하지 않습니다",
     co: "키핑에 청소할 객실로 올라갔습니다", hkco: "프론트에 알렸습니다", hkcostart: "프론트에 알렸습니다", stillin: "프론트에 알렸습니다",
-    late: "키핑 화면에 레이트로 표시됩니다", ext: "오늘 청소 목록에서 빠집니다", prio: "키핑 화면 맨 위로 올라갑니다", foack: "키핑에 확인이 남았습니다", ack: "프론트에 확인이 남았습니다"
+    late: "키핑 화면에 레이트로 표시됩니다", ext: "오늘 청소 목록에서 빠집니다", prio: "키핑 화면 맨 위로 올라갑니다", foack: "키핑에 확인이 남았습니다", ack: "프론트에 확인이 남았습니다",
+    kindfull: "키핑 화면에도 바뀝니다", kindlite: "키핑 화면에도 바뀝니다", kindauto: "키핑 화면에도 바뀝니다"
   };
   function svcOkText(act, id, room, doc, T) {
     const lg = (doc.log && doc.log[0]) || {}, no = room ? rLabel(room) + "호 " : "";
@@ -2142,7 +2147,51 @@
     const a = e.target.closest && e.target.closest("select[data-asg]"); if (a) asgSet(a.dataset.asg, a.value);
   });
   // [web] 누른 버튼 옆 입력칸 값(객실 상세와 목록에 같은 id가 동시에 있을 수 있어서 버튼 기준으로 찾는다)
-  const nearInput = (el, fallbackId) => { const w = el && el.closest && el.closest(".lt, .sedit, .acts"); const i = w && w.querySelector("input[type=time]"); return i ? i.value : ($(fallbackId) || {}).value || ""; };
+  // ---------- [web] 2026-12-02 시간 고르기: 브라우저 시간 칸(오전/오후·숫자 칸을 하나씩 눌러야 함) 대신 "시"·"분" 두 칸 ----------
+  //   원래 입력칸(id·값)은 숨겨 둔 채 그대로 쓴다 → 저장 코드는 바뀌지 않는다. 다시 그려도(화면·창) 자동으로 바꾼다
+  const tp2 = n => String(n).padStart(2, "0");
+  function tpkSync(i) {
+    const w = i.nextElementSibling; if (!w || !w.classList.contains("tpkw")) return;
+    const v = /^(\d{1,2}):(\d{2})/.exec(i.value || ""), hs = w.querySelector(".tpkh"), ms = w.querySelector(".tpkm");
+    hs.value = v ? tp2(v[1]) : "";
+    if (v) { if (![...ms.options].some(o => o.value === v[2])) ms.insertAdjacentHTML("beforeend", `<option value="${v[2]}">${v[2]}분</option>`); ms.value = v[2]; }
+    ms.disabled = !v;
+  }
+  function tpkEnhance() {
+    document.querySelectorAll('input[type="time"]:not(.tpk)').forEach(i => {
+      const stepM = Math.max(5, Math.round((+i.getAttribute("step") || 600) / 60));
+      const lb = i.getAttribute("aria-label") || ((i.closest("label") || {}).textContent || "").trim() || "시각";
+      i.classList.add("tpk"); i.type = "hidden";
+      let ho = `<option value="">시</option>`; for (let h = 0; h < 24; h++) ho += `<option value="${tp2(h)}">${tp2(h)}시</option>`;
+      let mo = ""; for (let m = 0; m < 60; m += stepM) mo += `<option value="${tp2(m)}">${tp2(m)}분</option>`;
+      const w = document.createElement("span"); w.className = "tpkw";
+      w.innerHTML = `<select class="tpkh" aria-label="${esc(lb)} 시">${ho}</select><select class="tpkm" aria-label="${esc(lb)} 분">${mo}</select>`;
+      i.after(w); tpkSync(i);
+    });
+    document.querySelectorAll(".tpre").forEach(g => {   // 빠른 시간대 표시도 지금 값에 맞춘다
+      const b0 = g.querySelector("[data-tpre]"), f = b0 && $(b0.dataset.f), t = b0 && $(b0.dataset.t), cur = f && t ? f.value + "~" + t.value : "";
+      g.querySelectorAll("[data-tpre]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.tpre === cur)));
+    });
+  }
+  const tpkSet = (i, v) => { if (!i) return; i.value = v; tpkSync(i); i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new Event("change", { bubbles: true })); };
+  document.addEventListener("change", e => {
+    const sel = e.target.closest && e.target.closest(".tpkw select"); if (!sel) return;
+    const w = sel.parentNode, i = w.previousElementSibling; if (!i || !i.classList.contains("tpk")) return;
+    const h = w.querySelector(".tpkh").value, m = w.querySelector(".tpkm").value || "00";
+    tpkSet(i, h ? h + ":" + m : "");
+    w.parentNode.closest(".sedit, .bulkbar, .acts") && w.parentNode.closest(".sedit, .bulkbar, .acts").querySelectorAll("[data-tpre]").forEach(b => b.setAttribute("aria-pressed", "false"));
+  });
+  try { new MutationObserver(() => { if (document.querySelector('input[type="time"]:not(.tpk)')) tpkEnhance(); }).observe(document.body, { childList: true, subtree: true }); } catch (e) {}
+  // 빠른 시간대: 한 번 누르면 시작·끝이 같이 들어간다
+  const TPRE = ["09:00~11:00", "10:00~12:00", "11:00~13:00", "13:00~15:00", "14:00~16:00", "15:00~17:00"];
+  const tpreBtns = (fId, tId, cur) => `<div class="tpre" role="group" aria-label="빠른 시간대"><span class="sub">빠른 선택</span>${TPRE.map(w => `<button type="button" class="chipb" data-tpre="${w}" data-f="${esc(fId)}" data-t="${esc(tId)}" aria-pressed="${w === cur}">${w.replace(/:00/g, "")}시</button>`).join("")}</div>`;
+  document.addEventListener("click", e => {
+    const b = e.target.closest && e.target.closest("[data-tpre]"); if (!b) return;
+    const [f, t] = b.dataset.tpre.split("~");
+    tpkSet($(b.dataset.f), f); tpkSet($(b.dataset.t), t);
+    b.parentNode.querySelectorAll("[data-tpre]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  });
+  const nearInput = (el, fallbackId) => { const w = el && el.closest && el.closest(".lt, .sedit, .acts"); const i = w && w.querySelector("input.tpk, input[type=time]"); return i ? i.value : ($(fallbackId) || {}).value || ""; };
   // [web] 오늘 화면에서만 기록하는 동작 / 객실의 끝나지 않은 시설 업무
   const TODAY_ONLY = new Set(["vipok", "vipun", "co", "unco", "hkco", "hkcostart", "start", "cleaned", "done", "undone", "ack", "foack", "foco", "stillin"]);   // 재실 요청(내일 것 미리 받기)·레이트·우선·연장은 허용
   const openFm = id => st.tasks.filter(t => Core.isOpen(t) && t.toDept === "FM" && (t.roomId === id || OPS.Rooms.resolve(t, boardM()) === id));
@@ -3394,6 +3443,59 @@
   }
   // 화면 아래 고정 알림(스크롤해도 보임). 3.5초 뒤 사라진다
   let toastT = 0, okLast = { text: "", at: 0 };
+  // ---------- [web] 2026-12-02 공통 반응: 어느 화면이든 버튼을 눌러 저장이 일어나면 결과를 화면 아래에 알린다 ----------
+  //   버튼마다 문구를 따로 만들지 않아도(작업대·재고·분실물·설정·업무 카드 …) "✓ '보내기' 등록되었습니다"가 뜬다.
+  //   그 동작이 이미 자기 문구를 띄웠으면(청소·재실 확인 문구, 오류 안내 등) 겹쳐 띄우지 않는다. 화면 이동(메뉴·날짜·거르기) 버튼은 세지 않는다
+  const NAV_BTN = "[data-tab],[data-gotab],[data-rdate],[data-filter],[data-bf],[data-svcb],[data-rb],[data-hf],[data-ak],[data-ap],[data-as],[data-ac],[data-amore],[data-bmode],[data-pb],[data-pf],[data-zoom],[data-ctl],[data-tpre],[data-room],[data-open],[data-guide],[data-ibf],[data-ologn],[data-ologsel],#dropMsgX,.x,.x2,.wddb,#menuBtn,#whoBtn";
+  document.addEventListener("click", e => {
+    const b = e.target.closest && e.target.closest("button, input[type=submit]");
+    if (!b || b.disabled || b.closest("header, .side, #lock, .wpop") || b.matches(NAV_BTN)) return;
+    const row = b.closest(".srow, .task, .dlg"), sn = row && row.querySelector(".sn, .room");
+    uClick = { at: Date.now(), label: (b.textContent || b.value || "").trim().replace(/\s+/g, " ").slice(0, 26), where: sn ? sn.textContent.trim().replace(/\s+/g, " ").slice(0, 16) : "" };
+    watchMsgs(uClick);
+  }, true);
+  document.addEventListener("submit", e => {   // 입력칸에서 Enter로 보낸 것도
+    const f = e.target, b = f && f.querySelector && f.querySelector("button[type=submit], button:not([type]), input[type=submit]");
+    if (Date.now() - uClick.at < 300) return;   // 버튼 누름으로 이미 잡았다
+    uClick = { at: Date.now(), label: b ? (b.textContent || b.value || "").trim().replace(/\s+/g, " ").slice(0, 26) : "", where: "" };
+    watchMsgs(uClick);
+  }, true);
+  // 화면 안 안내 줄(.msg — "보냈습니다", "동을 골라 주십시오" 같은 결과)이 누른 뒤 바뀌면 그 문장을 화면 아래에도 띄운다(입력칸이 화면 밖이어도 보이게)
+  const isErrText = t => /실패|오류|못 ?했|못합|않았|없습니다|아닙니다|주십시오|권한|막혔|만 (할|들어|바꿀|지정|저장)|합니다\.$|바꿉니다\.$/.test(t);
+  const msgSnap = () => { const o = {}; document.querySelectorAll("#view .msg, #dlg .msg").forEach((m, i) => { o[m.id || "m" + i] = { t: m.textContent.trim(), err: m.classList.contains("err") }; }); return o; };
+  let msgT = 0;
+  function watchMsgs(c) {
+    const before = msgSnap(); clearTimeout(msgT);
+    const check = n => { msgT = setTimeout(() => {
+      if (lastToast.at >= c.at) return;   // 이미 알렸다
+      const now = msgSnap();
+      for (const k in now) { const m = now[k]; if (m.t && before[k] && m.t !== before[k].t) { /* 누를 때 이미 있던 안내 줄만(새로 열린 칸의 지난 문구는 아님) */ const bad = m.err || isErrText(m.t); toast((bad ? "" : "✓ ") + m.t.slice(0, 160), bad ? "hot" : "ok"); return; } }
+      if (n < 2) check(n + 1);
+    }, n ? 900 : 450); };
+    check(0);
+  }
+  const okWord = l => /취소/.test(l) ? "취소되었습니다" : /삭제|지우기|폐기|해제/.test(l) ? "삭제·해제되었습니다" : /등록|보내|추가|만들|올리/.test(l) ? "등록되었습니다" : /수정|변경|바꾸|바꿈/.test(l) ? "수정되었습니다" : /완료|마감|확인|처리|인수/.test(l) ? "처리되었습니다" : "저장되었습니다";
+  (function fbStore() {
+    const S0 = OPS.Store; if (!S0 || S0.__fb) return; S0.__fb = true;
+    let pend = 0, okN = 0, errE = null, tm = 0, cur = null;
+    const fin = () => {
+      const c = cur, n = okN, err = errE; okN = 0; errE = null; cur = null;
+      if (!c || lastToast.at >= c.at) return;   // 그 동작이 이미 알렸다
+      if (err) toast("저장되지 않았습니다: " + String(err.message || err).slice(0, 80), "hot");
+      else if (n) toast(`✓ ${c.where ? c.where + " · " : ""}${c.label ? "'" + c.label + "' " : ""}${okWord(c.label)}`, "ok");
+    };
+    const track = p => {
+      if (!p || typeof p.then !== "function" || !uClick.at || Date.now() - uClick.at > 3000) return p;   // 사람이 누른 직후의 저장만(자동 기록·실시간 반영 제외)
+      cur = uClick; pend++;
+      p.then(() => { okN++; }, err => { errE = err; }).then(() => { pend--; if (!pend) { clearTimeout(tm); tm = setTimeout(fin, 1000); } });   // 화면 안내 줄(.msg)이 먼저 알릴 틈을 둔다
+      return p;
+    };
+    ["add", "set", "update", "remove"].forEach(k => { const f = S0[k]; if (typeof f === "function") S0[k] = function () { return track(f.apply(this, arguments)); }; });
+    ["merge", "mergeIf", "addOnce"].forEach(k => {
+      const d = Object.getOwnPropertyDescriptor(S0, k); if (!d || !d.get) return;
+      Object.defineProperty(S0, k, { configurable: true, get() { const f = d.get.call(this); return f ? function () { return track(f.apply(null, arguments)); } : f; } });
+    });
+  })();
   // ---------- [web] 2026-12-01 월정산 · 나이트 오딧 특이사항(관리자만) ----------
   // 나이트 오딧 직원용 "관리자에게 보내기" 파일을 올려 운영 DB에 모은다(자동 연결 없음). 계산은 js/naudit.js(OPS.NA)
   const NA = () => OPS.NA;
@@ -3528,6 +3630,7 @@
     let t = $("opsToast"); if (!t) { t = document.createElement("div"); t.id = "opsToast"; t.className = "opstoast"; t.setAttribute("role", "status"); }
     const host = $("dlg") && $("dlg").open ? $("dlg") : document.body; if (t.parentNode !== host) host.appendChild(t);   // 열린 창(최상위 층) 위에서도 보이게
     if (tone === "ok") okLast = { text, at: Date.now() };
+    lastToast = { at: Date.now(), tone: tone || "" };
     t.textContent = text; t.className = "opstoast on" + (tone ? " " + tone : ""); clearTimeout(toastT); toastT = setTimeout(() => { t.className = "opstoast"; }, tone === "hot" ? 6000 : tone === "ok" ? 5000 : 3500);
   }
   document.addEventListener("pointerdown", e => { const b = e.target.closest("#view button"), row = b && b.closest(".srow, .task[data-open]"); st.clickKey = row ? rowKey(row) : ""; setTimeout(() => { st.clickKey = ""; }, 1500); }, true);
@@ -3571,14 +3674,14 @@
   }
   // 입력 중인 폼(data-keep)은 다시 그려도 값과 커서를 지킨다(다른 사람이 저장하면 화면이 다시 그려짐)
   function keepInputs() {
-    const forms = document.querySelectorAll("form[data-keep]");
+    const forms = document.querySelectorAll("form[data-keep], .sedit");   // [web] 2026-12-02 청소 요청 칸도: 시간을 고른 뒤 종류를 바꾸거나 다른 기기 변경으로 다시 그려도 고른 값 유지
     if (!forms.length) return null;
     const v = {}; forms.forEach(f => f.querySelectorAll("input,select,textarea").forEach(i => { if (i.id) v[i.id] = i.type === "checkbox" ? i.checked : i.value; }));
     return { v, focus: document.activeElement && document.activeElement.id };
   }
   function restoreInputs(k) {
     if (!k) return;
-    Object.keys(k.v).forEach(id => { const i = $(id); if (!i || !i.closest("form[data-keep]")) return; if (i.type === "checkbox") i.checked = k.v[id]; else i.value = k.v[id]; });
+    Object.keys(k.v).forEach(id => { const i = $(id); if (!i || !i.closest("form[data-keep], .sedit")) return; if (i.type === "checkbox") i.checked = k.v[id]; else i.value = k.v[id]; });
     if (k.focus && $(k.focus)) { try { $(k.focus).focus(); } catch (e) {} }
   }
   function captureForm() {
@@ -3657,6 +3760,7 @@
     if (btn) btn.disabled = true;
     try {
       await Core.move(t, to, actor());
+      toast(`✓ ${t.room ? t.room + "호 " : ""}${t.title} → ${to}${to === "취소" ? "" : " — 저장됨"}`, "ok");
       // [web] 3단계-4 시설 업무 완료 보고 때 그 객실이 판매 중지면 해제를 제안
       const rid = t.roomId || OPS.Rooms.resolve(t, boardM());
       if ((to === "완료 대기" || to === "완료") && t.toDept === "FM" && rid && oooOf(rid) && canOoo()) {
@@ -3672,7 +3776,8 @@
     a.style.display = "block"; a.textContent = text;
     setTimeout(render, 3500);
     const hotMsg = /다른 사람이 (방금|먼저)/.test(text);   // [web] 동시 누름으로 저장 안 됨 → 눈에 띄게
-    if (hotMsg || window.scrollY > 120 || ($("dlg") && $("dlg").open)) toast(text, hotMsg ? "hot" : "");   // 스크롤해 있거나 창이 열려 있으면 위 알림이 안 보이므로 아래에도
+    const errish = isErrText(text), recent = Date.now() - uClick.at < 3000;
+    if (hotMsg || recent || window.scrollY > 120 || ($("dlg") && $("dlg").open)) toast(text, hotMsg || (recent && errish) ? "hot" : recent ? "ok" : "");   // [web] 2026-12-02 누른 직후면 늘 아래에도   // 스크롤해 있거나 창이 열려 있으면 위 알림이 안 보이므로 아래에도
   }
 
   // 부서·메뉴를 바꾸면 새 화면의 맨 위에서 시작한다(이전 화면의 스크롤 위치를 끌고 오지 않음)

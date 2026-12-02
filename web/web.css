@@ -1042,3 +1042,14 @@ label.f input,label.f select,label.f textarea,.gid input{border-radius:8px}
   .na-imps th:nth-child(1),.na-imps td:nth-child(1){width:22%}.na-imps th:nth-child(3),.na-imps td:nth-child(3){width:20%}.na-imps th:nth-child(4),.na-imps td:nth-child(4){width:22%}
 }
 @media(max-width:700px){.na-wrap .card h2{flex-wrap:wrap}.na-wrap .card h2 small{flex-basis:100%;margin-left:0}}
+/* [web] 2026-12-02 시간 고르기: "시"·"분" 두 칸(오전/오후 칸 없음) + 빠른 시간대 + 청소 종류 바꾸기 */
+.tpkw{display:inline-flex;gap:4px;align-items:center}
+.tpkw select{height:42px;min-width:74px;padding:0 8px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:16px;font-weight:600;cursor:pointer}
+.tpkw select:disabled{opacity:.45}
+.tpkw select:focus-visible{outline:2px solid var(--brand,var(--accent));outline-offset:1px}
+.tpre{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:2px 0}
+.tpre .sub{margin:0 2px 0 0;font-size:13px}
+.tpre .chipb{min-height:38px;padding:6px 12px;border:1.5px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);font-size:14.5px;font-weight:600;cursor:pointer}
+.tpre .chipb[aria-pressed=true]{border-color:var(--brand,var(--accent));background:var(--brand,var(--accent));color:var(--card)}
+.kindsw{align-items:center;padding-top:6px;border-top:1px dashed var(--line)}
+.bulkbar .tpre{flex-basis:100%}

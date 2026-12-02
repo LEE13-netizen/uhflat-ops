@@ -38,8 +38,16 @@
     ["물품 판매", /칫솔|변압기|어댑터|어답터|어뎁터|면도|일회용|생수|충전기|물품|우산|슬리퍼|치약|프린트|인쇄/], ["객실료 차액·연장", /연장|차액|객실료/], ["보상·입금", /사례금|보상|입금/]];
   const catOf = cm => { const t = s(cm); const hit = CATS.find(([, re]) => typeof re === "function" ? re(t) : re.test(t)); return hit ? hit[0] : "기타"; };
 
-  const blankB = () => ({ rooms: {}, misc: { total: 0, n: 0, cats: {} }, miscPlat: {}, flags: { mism: { n: 0, amt: 0, ex: [] }, unk: { n: 0, amt: 0, ex: [] }, byText: { n: 0, amt: 0, ex: [] }, cross: { n: 0, amt: 0, ex: [] }, outF: { n: 0, amt: 0 } } });
+
+  // 예약표 월 집계표 수식(달성매출 · 판매가능 객실 · 판매완료 객실). 시트에 계산돼 있는 값을 그대로 읽는다(예약표 기준 OCC·ADR·RevPAR)
+  const BOOK_RE = /^\s*=?\s*counta\(\s*\$?[A-Z]+\$?(\d+)\s*:\s*\$?[A-Z]+\$?(\d+)\s*\)\s*\*\s*[A-Z0-9$]+\s*-\s*SUMPRODUCT\(\s*COUNTIF\(\s*\$?([A-Z]+)\$?(\d+)\s*:\s*\$?([A-Z]+)\$?(\d+)\s*,\s*\{([^}]*)\}/i;
+  const SUM_RE = /^\s*=?\s*sum\(\s*\$?([A-Z]+)\$?(\d+)\s*:\s*\$?([A-Z]+)\$?(\d+)\s*\)\s*$/i;
+  const TXT_AMT = /^\s*-?\d[\d,]{3,}(\.\d+)?\s*원?\s*$/;   // 글자로 적힌 금액("150,000", "150000원")
+  const blankB = () => ({ rooms: {}, misc: { total: 0, n: 0, cats: {} }, miscPlat: {}, zero: { n: 0, w: 0 }, neg: { n: 0, amt: 0 }, fx: { m: "", d: "" }, book: null,
+    flags: { mism: { n: 0, amt: 0, ex: [] }, unk: { n: 0, amt: 0, ex: [] }, byText: { n: 0, amt: 0, ex: [] }, cross: { n: 0, amt: 0, ex: [] }, outF: { n: 0, amt: 0 }, outD: { n: 0, amt: 0 },
+      txt: { n: 0, amt: 0, ex: [] }, noRoom: { n: 0, amt: 0, ex: [] }, vmerge: { n: 0, amt: 0, ex: [] } } });
   const addEx = (f, e) => { if (f.ex.length < 6) f.ex.push(e); };
+  const topOf = o => { const t = Object.entries(o || {}).sort((a, b2) => b2[1] - a[1])[0]; return t ? t[0].split("~").map(Number) : null; };
 
   function readSheet(ws, X, b, out) {
     if (!ws || !ws["!ref"]) return false;
@@ -59,27 +67,46 @@
     for (let r = Math.max(0, dateRow - 2); r <= dateRow + 1 && roomCol < 0; r++) for (let c = 0; c < 20; c++) if (s((g(r, c) || {}).v) === "호수") { roomCol = c; break; }
     if (roomCol < 0) return false;
     const cols = Object.keys(dc).map(Number).sort((a, b2) => a - b2);
-    // 병합: 날짜 칸 몇 개를 덮는지 · 마지막 날짜
-    const span = {}, covered = {};
+    // 병합: 날짜 칸 몇 개를 덮는지 · 마지막 날짜. 세로 병합(두 줄 이상)은 따로 모아 알린다
+    const span = {}, covered = {}, vms = [];
     (ws["!merges"] || []).forEach(m => {
-      if (m.s.r !== m.e.r || dc[m.s.c] === undefined) return;
+      if (dc[m.s.c] === undefined) return;
+      if (m.s.r !== m.e.r) { vms.push(m); return; }
       let w = 0, end = dc[m.s.c];
       for (let c = m.s.c; c <= m.e.c; c++) if (dc[c] !== undefined) { w++; end = dc[c]; }
       span[m.s.r + "|" + m.s.c] = { w, end };
       for (let c = m.s.c + 1; c <= m.e.c; c++) covered[m.s.r + "|" + c] = 1;
     });
-    // 하단 합계 수식: 색표(채널 이름 칸의 색)와 더하는 행 범위
-    const colorMap = Object.assign({}, COLOR), rng = {};
+    // 합계 수식: 색표(채널 이름 칸의 색)와 더하는 행 범위. 일별 줄(한 열만 더함)과 월 집계표(그 달 열 전체)를 따로 본다 — 범위가 서로 다를 수 있다
+    //   + 월 집계표의 달성매출·판매가능·판매완료 값(시트에 계산돼 있는 값)
+    const colorMap = Object.assign({}, COLOR), rngD = {}, rngM = {}, book = {};
+    const colOf = a => X.utils.decode_col(String(a).toUpperCase());
+    const keep = (ym, k, rows, v, warn) => { const B0 = book[ym] || (book[ym] = {}); if (!B0[k] || rows > B0[k].rows) B0[k] = { rows, v, warn }; };
     for (const c of cols) for (let r = dateRow + 1; r <= R.e.r; r++) {   // 수식이 있는 날짜 열만(첫 몇 주는 수식이 없을 수 있음)
       const x = g(r, c); if (!x || !x.f) continue;
-      const m = String(x.f).match(FX_RE); if (!m || m[1].toUpperCase() !== "BG") continue;
-      const ref = g(+m[7] - 1, X.utils.decode_col(m[6].toUpperCase()));
-      const hex = fillHex(ref), nm = std(s(ref && ref.v));
-      if (hex && nm && !colorMap[hex] && hex !== MISC_COLOR) colorMap[hex] = nm;
-      const k = m[3] + "~" + m[5]; rng[k] = (rng[k] || 0) + 1;
+      const f = String(x.f), m = f.match(FX_RE);
+      if (m) {
+        if (m[1].toUpperCase() !== "BG") continue;
+        const ref = g(+m[7] - 1, colOf(m[6]));
+        const hex = fillHex(ref), nm = std(s(ref && ref.v));
+        if (hex && nm && !colorMap[hex] && hex !== MISC_COLOR) colorMap[hex] = nm;
+        const c1 = colOf(m[2]), c2 = colOf(m[4]), k = m[3] + "~" + m[5];
+        if (c1 === c2) rngD[k] = (rngD[k] || 0) + 1;
+        else if (dc[c1] !== undefined) { const M = rngM[dc[c1].slice(0, 7)] || (rngM[dc[c1].slice(0, 7)] = {}); M[k] = (M[k] || 0) + 1; }
+        continue;
+      }
+      if (x.t !== "n" || typeof x.v !== "number") continue;
+      const q = f.match(BOOK_RE);
+      if (q) {
+        const c1 = colOf(q[3]), c2 = colOf(q[5]);
+        if (dc[c1] === undefined || dc[c2] === undefined || c2 - c1 < 20) continue;
+        keep(dc[c1].slice(0, 7), /"none"/i.test(q[7]) ? "sold" : "avail", +q[2] - +q[1], x.v, q[1] !== q[4] || q[2] !== q[6]);
+        continue;
+      }
+      const u = f.match(SUM_RE);
+      if (u) { const c1 = colOf(u[1]), c2 = colOf(u[3]); if (dc[c1] !== undefined && dc[c2] !== undefined && c2 - c1 >= 20) keep(dc[c1].slice(0, 7), "rev", +u[4] - +u[2], x.v, false); }
     }
-    const fxTop = Object.entries(rng).sort((a, b2) => b2[1] - a[1])[0];
-    const fx = fxTop ? fxTop[0].split("~").map(Number) : null;   // 1부터 세는 행 번호
+    const fxD = topOf(rngD);   // 1부터 세는 행 번호
     // 기타 결제 줄 범위
     let ms = null, me = null;
     for (let r = 0; r <= Math.min(R.e.r, 400) && (ms === null || me === null); r++) for (let c = 0; c <= Math.min(R.e.c, 20); c++) {
@@ -87,35 +114,68 @@
       if (ms === null && x.v.includes("매출 반영") && !x.v.includes("매출 미반영")) ms = r;
       if (me === null && x.v.includes("매출 미반영")) me = r;
     }
-    const bucket = ym => { const M = out.months[ym] || (out.months[ym] = {}); return M[b] || (M[b] = blankB()); };
-    const roomRows = [];
+    const bucket = ym => {
+      const M = out.months[ym] || (out.months[ym] = {});
+      if (M[b]) return M[b];
+      const B = M[b] = blankB(), fm = topOf(rngM[ym]), bk = book[ym];
+      B.fx = { m: fm ? fm.join("~") : "", d: fxD ? fxD.join("~") : "" };
+      if (bk && bk.sold && bk.avail) B.book = { sold: bk.sold.v, avail: bk.avail.v, rev: bk.rev ? r2(bk.rev.v) : null, warn: !!(bk.sold.warn || bk.avail.warn) };
+      return B;
+    };
+    const roomRows = [], isRoom = {};
     let minRR = -1, maxRR = -1;
     for (let r = dateRow + 1; r <= R.e.r; r++) {
       const rv = s((g(r, roomCol) || {}).v);
-      if (/^\d{3,4}$/.test(rv)) { roomRows.push(r); if (minRR < 0) minRR = r; maxRR = r; }
+      if (/^\d{3,4}$/.test(rv)) { roomRows.push(r); isRoom[r] = 1; if (minRR < 0) minRR = r; maxRR = r; }
     }
     roomRows.forEach(r => {
       const room = String(+s(g(r, roomCol).v));
       for (const c of cols) {
         if (covered[r + "|" + c]) continue;
         const x = g(r, c);
-        if (!x || x.t !== "n" || !x.v) continue;
-        const d0 = dc[c], sp = span[r + "|" + c] || { w: 1, end: d0 }, ym = d0.slice(0, 7), B = bucket(ym), v = x.v;
+        if (!x) continue;
+        const d0 = dc[c], sp = span[r + "|" + c] || { w: 1, end: d0 }, ym = d0.slice(0, 7);
+        if (x.t !== "n") {   // 글자로 적힌 금액은 더하지 못한다 → 알린다(상태 표기 none·Miss 등은 그대로 건너뜀)
+          if (typeof x.v === "string" && TXT_AMT.test(x.v)) { const F = bucket(ym).flags.txt, a = Number(x.v.replace(/[^\d.\-]/g, "")) || 0; F.n++; F.amt += a; addEx(F, { room, d: d0, a }); }
+          continue;
+        }
+        const B = bucket(ym), v = x.v;
         const hex = fillHex(x), colorCh = colorMap[hex] || "", cm = (x.c || []).map(k => k.t || "").join("\n"), textCh = chOfComment(cm);
         const ch = colorCh || textCh || "미확인";
         const o = B.rooms[ch] || (B.rooms[ch] = [0, 0, 0]);
-        o[0] += v; o[1]++; o[2] += sp.w;
+        if (!v) { o[2] += sp.w; B.zero.n++; B.zero.w += sp.w; continue; }   // 0원 칸(연박 뒤쪽을 0으로 적은 칸 등): 금액은 없지만 판매한 밤이다(예약표 "판매완료 객실"과 같은 기준)
+        o[0] += v; o[1]++;
+        if (v > 0) o[2] += sp.w; else { B.neg.n++; B.neg.amt += v; }   // 음수(환불·차감) 칸은 금액만 빼고 박 수는 늘리지 않는다
         const ex = { room, d: d0, a: r2(v) };
         if (colorCh && textCh && colorCh !== textCh) { B.flags.mism.n++; B.flags.mism.amt += v; addEx(B.flags.mism, Object.assign(ex, { color: colorCh, text: textCh })); }
         else if (!colorCh && textCh) { B.flags.byText.n++; B.flags.byText.amt += v; addEx(B.flags.byText, Object.assign({}, ex, { text: textCh, hex })); }
         if (ch === "미확인") { B.flags.unk.n++; B.flags.unk.amt += v; addEx(B.flags.unk, ex); }
         if (sp.end.slice(0, 7) !== ym) { B.flags.cross.n++; B.flags.cross.amt += v; addEx(B.flags.cross, Object.assign({}, ex, { end: sp.end })); }
-        if (fx && (r + 1 < fx[0] || r + 1 > fx[1])) { B.flags.outF.n++; B.flags.outF.amt += v; }
+        const fm = B.fx.m ? B.fx.m.split("~").map(Number) : null;
+        if (fm && (r + 1 < fm[0] || r + 1 > fm[1])) { B.flags.outF.n++; B.flags.outF.amt += v; }
+        if (fxD && (r + 1 < fxD[0] || r + 1 > fxD[1])) { B.flags.outD.n++; B.flags.outD.amt += v; }
       }
+    });
+    // 객실 줄 사이·아래(기타 결제 줄 앞)에 있는 "호수가 없는 줄"의 금액: 어디에도 더해지지 않는다 → 알린다
+    if (minRR >= 0) for (let r = minRR; r < (ms !== null && ms > maxRR ? ms : maxRR + 1); r++) {
+      if (isRoom[r]) continue;
+      for (const c of cols) {
+        if (covered[r + "|" + c]) continue;
+        const x = g(r, c); if (!x || x.t !== "n" || !x.v) continue;
+        const F = bucket(dc[c].slice(0, 7)).flags.noRoom; F.n++; F.amt += x.v; addEx(F, { row: r + 1, d: dc[c], a: r2(x.v), no: s((g(r, roomCol) || {}).v) });
+      }
+    }
+    // 세로 병합(두 객실을 한 칸으로): 병합으로 보지 않고 머리 칸 1박으로만 셌다 → 알린다
+    vms.forEach(m => {
+      if (!isRoom[m.s.r]) return;
+      const x = g(m.s.r, m.s.c); if (!x || x.t !== "n" || !x.v) return;
+      const F = bucket(dc[m.s.c].slice(0, 7)).flags.vmerge; F.n++; F.amt += x.v; addEx(F, { room: String(+s(g(m.s.r, roomCol).v)), d: dc[m.s.c], a: r2(x.v), rows: m.e.r - m.s.r + 1 });
     });
     if (ms !== null && me !== null && me > ms) for (let r = ms; r < me; r++) for (const c of cols) {
       if (covered[r + "|" + c]) continue;
-      const x = g(r, c); if (!x || x.t !== "n" || !x.v) continue;
+      const x = g(r, c); if (!x) continue;
+      if (x.t !== "n") { if (typeof x.v === "string" && TXT_AMT.test(x.v)) { const F = bucket(dc[c].slice(0, 7)).flags.txt, a = Number(x.v.replace(/[^\d.\-]/g, "")) || 0; F.n++; F.amt += a; addEx(F, { room: "기타 결제 줄", d: dc[c], a }); } continue; }
+      if (!x.v) continue;
       const B = bucket(dc[c].slice(0, 7)), hex = fillHex(x), plat = colorMap[hex] || "", cm = (x.c || []).map(k => k.t || "").join("\n");
       if (plat) {   // 플랫폼으로 받은 돈(예: 아고다 취소 수수료) = 그 플랫폼 매출
         const o = B.rooms[plat] || (B.rooms[plat] = [0, 0, 0]); o[0] += x.v; o[1]++;
@@ -125,22 +185,37 @@
       const k = catOf(cm), o = B.misc.cats[k] || (B.misc.cats[k] = [0, 0]);
       o[0] += x.v; o[1]++; B.misc.total += x.v; B.misc.n++;
     }
+    // 날짜 줄 사이에 날짜가 아닌 칸(글자로 적힌 날짜 등): 그 열의 금액은 어느 달에도 못 넣는다 → 알린다
+    const bad = { n: 0, cells: 0, amt: 0 };
+    for (let c = cols[0] + 1; c < cols[cols.length - 1]; c++) {
+      if (dc[c] !== undefined) continue;
+      let n = 0, a = 0;
+      roomRows.forEach(r => { const x = g(r, c); if (x && x.t === "n" && x.v) { n++; a += x.v; } });
+      if (n) { bad.n++; bad.cells += n; bad.amt += a; }
+    }
     out.sheets.push(ws.__name || "");
-    out.info[b] = { fx: fx ? fx.join("~") : "", rooms: minRR >= 0 ? (minRR + 1) + "~" + (maxRR + 1) : "", misc: ms !== null && me !== null ? (ms + 1) + "~" + me : "", from: dc[cols[0]], to: dc[cols[cols.length - 1]] };
+    out.info[b] = { fx: fxD ? fxD.join("~") : "", rooms: minRR >= 0 ? (minRR + 1) + "~" + (maxRR + 1) : "", misc: ms !== null && me !== null ? (ms + 1) + "~" + me : "", from: dc[cols[0]], to: dc[cols[cols.length - 1]],
+      badCols: bad.n ? { n: bad.n, cells: bad.cells, amt: r2(bad.amt) } : null };
     return true;
   }
 
   // 예약표 통합문서 → { blds: ["main","annex"], info, months: { "2026-11": { main: B, annex: B } } }
   function fromWorkbook(wb, X) {
     const out = { sheets: [], info: {}, months: {}, blds: [] };
-    const year = {};
-    wb.SheetNames.forEach(n => { const m = String(n).trim().match(/^(\d{4})\((본관|신관)\)$/); if (m && wb.Sheets[n]) { const b = m[2] === "본관" ? "main" : "annex"; if (!year[b] || m[1] > year[b].y) year[b] = { y: m[1], n }; } });
-    Object.entries(year).forEach(([b, { n }]) => { const ws = wb.Sheets[n]; ws.__name = n; if (readSheet(ws, X, b, out)) out.blds.push(b); });
+    const year = {}, years = {};
+    wb.SheetNames.forEach(n => { const m = String(n).trim().match(/^(\d{4})\((본관|신관)\)$/); if (m && wb.Sheets[n]) { const b = m[2] === "본관" ? "main" : "annex"; (years[b] || (years[b] = [])).push(m[1]); if (!year[b] || m[1] > year[b].y) year[b] = { y: m[1], n }; } });
+    Object.entries(year).forEach(([b, { y, n }]) => {
+      const ws = wb.Sheets[n]; ws.__name = n;
+      if (!readSheet(ws, X, b, out)) return;
+      out.blds.push(b);
+      const others = years[b].filter(v => v !== y).sort();
+      if (others.length) out.info[b].otherYears = { read: y, skipped: others };   // 연도 시트가 여럿이면 가장 최근 해만 읽었다 → 알린다
+    });
     // 숫자 정리(소수점 둘째 자리)
     Object.values(out.months).forEach(M => Object.values(M).forEach(B => {
       Object.values(B.rooms).forEach(o => { o[0] = r2(o[0]); });
       Object.values(B.misc.cats).forEach(o => { o[0] = r2(o[0]); });
-      B.misc.total = r2(B.misc.total);
+      B.misc.total = r2(B.misc.total); B.neg.amt = r2(B.neg.amt);
       Object.values(B.flags).forEach(f => { f.amt = r2(f.amt); });
     }));
     return out;
@@ -154,36 +229,56 @@
     if (!doc) return null;
     const blds = ["main", "annex"].filter(b => doc[b]);
     const ch = {};
-    let rooms = 0, nights = 0, misc = 0, miscN = 0;
+    let rooms = 0, nights = 0, misc = 0, miscN = 0, zeroW = 0;
     const cats = {};
     blds.forEach(b => {
       const B = doc[b];
       Object.entries(B.rooms || {}).forEach(([k, o]) => { const x = ch[k] || (ch[k] = { k, main: 0, annex: 0, n: 0, nights: 0 }); x[b] += o[0]; x.n += o[1]; x.nights += o[2] || 0; rooms += o[0]; nights += o[2] || 0; });
-      misc += (B.misc && B.misc.total) || 0; miscN += (B.misc && B.misc.n) || 0;
+      misc += (B.misc && B.misc.total) || 0; miscN += (B.misc && B.misc.n) || 0; zeroW += (B.zero && B.zero.w) || 0;
       Object.entries((B.misc && B.misc.cats) || {}).forEach(([k, o]) => { const x = cats[k] || (cats[k] = { k, amt: 0, n: 0, main: 0, annex: 0 }); x.amt += o[0]; x.n += o[1]; x[b] += o[0]; });
     });
     const rows = Object.values(ch).map(x => Object.assign(x, { tot: x.main + x.annex })).filter(x => Math.round(x.tot)).sort((a, b) => b.tot - a.tot);
     const total = rooms + misc;
     rows.forEach(x => { x.share = rooms ? x.tot / rooms : 0; });
+    // 예약표 기준 지표: 올린 동 모두에 월 집계표 값이 있을 때만(한쪽만 있으면 섞지 않는다). ADR = 총 매출(객실 + 기타 결제) ÷ 판매완료, RevPAR = 총 매출 ÷ 판매가능 — 예약표 수식과 같은 식
+    const bks = blds.map(b => doc[b].book).filter(k => k && k.sold > 0 && k.avail > 0);
+    const book = blds.length && bks.length === blds.length ? (() => { const sold = bks.reduce((a, k) => a + k.sold, 0), avail = bks.reduce((a, k) => a + k.avail, 0); return { sold, avail, occ: sold / avail, adr: total / sold, revpar: total / avail }; })() : null;
     // 특이사항(무엇 · 얼마 · 어떻게)
     const notes = [];
     if (today && today.slice(0, 7) <= ym) notes.push({ lv: "info", t: `${+ym.slice(5, 7)}월은 아직 끝나지 않았습니다 — 올린 예약표에 지금 잡힌 예약 기준이라 앞으로 바뀝니다.` });
     blds.forEach(b => {
-      const B = doc[b], F = B.flags || {}, I = B.info || {};
-      if (F.outF && F.outF.n) notes.push({ lv: "hot", t: `${BN[b]} 시트 하단 합계 수식(${I.fx}행)이 객실 행(${I.rooms}행)을 다 더하지 않습니다 — 이 달 ${F.outF.n}칸 ${won(F.outF.amt)}원이 시트 합계에서 빠짐. 수식 범위를 객실 행에 맞춰 주세요. (위 숫자는 모든 객실 행 기준)` });
+      const B = doc[b], F = B.flags || {}, I = B.info || {}, fx = B.fx;
+      const exL = (f, fn) => `${(f.ex || []).map(fn).join(", ")}${f.n > (f.ex || []).length ? " 외" : ""}`;
+      if (I.badCols) notes.push({ lv: "hot", t: `${BN[b]} 날짜 줄에 날짜가 아닌 칸 ${I.badCols.n}개 — 그 열에 적힌 금액 ${I.badCols.cells}칸 ${won(I.badCols.amt)}원은 어느 달에도 넣지 못했습니다. 날짜 줄의 그 칸을 날짜 형식으로 고쳐 주세요.` });
+      if (I.otherYears) notes.push({ lv: "warn", t: `${BN[b]} 시트가 여러 해 있습니다 — 가장 최근 해(${I.otherYears.read})만 읽었습니다. 읽지 않은 해: ${I.otherYears.skipped.join(", ")}` });
+      if (F.txt && F.txt.n) notes.push({ lv: "hot", t: `${BN[b]} 글자로 적힌 금액 ${F.txt.n}칸 ${won(F.txt.amt)}원 — 숫자가 아니라 매출에 더하지 못했습니다. 칸을 숫자로 다시 적어 주세요: ${exL(F.txt, e => `${/^\d/.test(e.room) ? e.room + "호" : e.room} ${mdOf(e.d)}`)}` });
+      if (F.noRoom && F.noRoom.n) notes.push({ lv: "hot", t: `${BN[b]} 호수가 없는 줄의 금액 ${F.noRoom.n}칸 ${won(F.noRoom.amt)}원 — 객실 줄이 아니라 매출에 더하지 못했습니다. 호수 칸(숫자 3~4자리)을 확인해 주세요: ${exL(F.noRoom, e => `${e.row}행${e.no ? `("${e.no}")` : ""} ${mdOf(e.d)}`)}` });
+      if (!fx) {   // 예전에 저장된 달(수식 종류를 나누기 전)
+        if (F.outF && F.outF.n) notes.push({ lv: "hot", t: `${BN[b]} 시트 하단 합계 수식(${I.fx}행)이 객실 행(${I.rooms}행)을 다 더하지 않습니다 — 이 달 ${F.outF.n}칸 ${won(F.outF.amt)}원이 시트 합계에서 빠짐. 수식 범위를 객실 행에 맞춰 주세요. (위 숫자는 모든 객실 행 기준)` });
+      } else {
+        if (F.outF && F.outF.n) notes.push({ lv: "hot", t: `${BN[b]} 월 집계표의 플랫폼별 수식(${fx.m}행)이 객실 행(${I.rooms}행)을 다 더하지 않습니다 — 이 달 ${F.outF.n}칸 ${won(F.outF.amt)}원이 시트의 플랫폼별 매출액에서 빠짐. 수식 범위를 객실 행에 맞춰 주세요. (위 숫자는 모든 객실 행 기준)` });
+        else if (F.outD && F.outD.n) notes.push(fx.m
+          ? { lv: "info", t: `${BN[b]} 일별 색 합계 줄(${fx.d}행)은 객실 ${F.outD.n}칸 ${won(F.outD.amt)}원을 더하지 않습니다 — 월 집계표 수식(${fx.m}행)은 정상이라 월 매출은 맞습니다. 시트의 일별 숫자만 작게 보입니다.` }
+          : { lv: "warn", t: `${BN[b]} 일별 색 합계 줄(${fx.d}행)이 객실 행(${I.rooms}행)을 다 더하지 않습니다 — 이 달 ${F.outD.n}칸 ${won(F.outD.amt)}원. 이 달의 월 집계표 수식은 찾지 못했습니다. (위 숫자는 모든 객실 행 기준)` });
+      }
       if (F.unk && F.unk.n) notes.push({ lv: "hot", t: `${BN[b]} 플랫폼을 알 수 없는 칸 ${F.unk.n}칸 ${won(F.unk.amt)}원 — 칸 색·코멘트 채널 줄 확인: ${F.unk.ex.map(e => `${e.room}호 ${mdOf(e.d)}`).join(", ")}${F.unk.n > F.unk.ex.length ? " 외" : ""}` });
       if (F.mism && F.mism.n) notes.push({ lv: "warn", t: `${BN[b]} 칸 색과 코멘트 채널이 다른 칸 ${F.mism.n}칸 ${won(F.mism.amt)}원 — 칸 색 기준으로 셌습니다: ${F.mism.ex.map(e => `${e.room}호 ${mdOf(e.d)}(색 ${e.color}·코멘트 ${e.text})`).join(", ")}${F.mism.n > F.mism.ex.length ? " 외" : ""}` });
       if (F.cross && F.cross.n) notes.push({ lv: "warn", t: `${BN[b]} 한 칸이 다음 달까지 이어진 예약 ${F.cross.n}칸 ${won(F.cross.amt)}원 — 달별로 나눠 적어야 월 매출이 맞습니다: ${F.cross.ex.map(e => `${e.room}호 ${mdOf(e.d)}~${mdOf(e.end)}`).join(", ")}` });
+      if (F.vmerge && F.vmerge.n) notes.push({ lv: "warn", t: `${BN[b]} 두 객실 이상을 세로로 합친 칸 ${F.vmerge.n}칸 ${won(F.vmerge.amt)}원 — 위 객실 1칸·1박으로만 셌습니다. 객실마다 따로 적어 주세요: ${exL(F.vmerge, e => `${e.room}호 ${mdOf(e.d)}(${e.rows}줄)`)}` });
       if (F.byText && F.byText.n) notes.push({ lv: "warn", t: `${BN[b]} 칸 색이 플랫폼 색이 아니어서 코멘트로 플랫폼을 정한 칸 ${F.byText.n}칸 ${won(F.byText.amt)}원 — 시트 하단 합계에는 안 들어가는 칸입니다. 칸 색 확인: ${(F.byText.ex || []).map(e => `${e.room}호 ${mdOf(e.d)}(${e.hex ? "색 #" + e.hex : "색 없음"}·코멘트 ${e.text})`).join(", ")}${F.byText.n > (F.byText.ex || []).length ? " 외" : ""}` });
+      const K = B.book, mine = Object.values(B.rooms || {}).reduce((a, o) => a + o[0], 0) + ((B.misc && B.misc.total) || 0);
+      if (K && K.rev != null && Math.abs(K.rev - mine) >= 1) notes.push({ lv: "warn", t: `${BN[b]} 예약표 달성매출 수식 값 ${won(K.rev)}원과 칸 합계 ${won(mine)}원이 다릅니다 — 차이 ${won(K.rev - mine)}원. 달성매출 수식의 범위를 확인해 주세요.` });
+      if (K && K.warn) notes.push({ lv: "warn", t: `${BN[b]} 판매가능·판매완료 객실 수식의 객실 수 범위와 세는 범위가 서로 다릅니다 — 예약표 기준 OCC·ADR이 틀릴 수 있습니다. 월 집계표 수식을 확인해 주세요.` });
       const bk = ((B.misc && B.misc.cats) || {})["객실 예약 건"];
       if (bk) notes.push({ lv: "warn", t: `${BN[b]} 기타 결제 줄에 플랫폼 예약 ${bk[1]}건 ${won(bk[0])}원(코멘트에 예약 정보, 다른 동 투숙 등) — 칸 색이 플랫폼 색이 아니라 기타 결제로 셌습니다. 객실 매출로 볼 건이면 칸 색을 플랫폼 색으로 바꿔 주세요.` });
+      if (B.neg && B.neg.n) notes.push({ lv: "info", t: `${BN[b]} 음수 금액 ${B.neg.n}칸 −${won(B.neg.amt)}원(환불·차감) — 매출에서 뺐고 판매 박 수에는 넣지 않았습니다.` });
       const mp = Object.entries(B.miscPlat || {});
       if (mp.length) notes.push({ lv: "info", t: `${BN[b]} 기타 결제 줄에 플랫폼 색으로 적힌 금액은 그 플랫폼 매출에 넣었습니다: ${mp.map(([k, a]) => `${k} ${won(a)}원`).join(", ")}` });
     });
     const RANK = { hot: 0, warn: 1, info: 2 };
     notes.sort((a, b) => RANK[a.lv] - RANK[b.lv]);
-    return { ym, blds, rows, rooms, nights, misc, miscN, total, cats: Object.values(cats).sort((a, b) => b.amt - a.amt), notes,
-      byB: Object.fromEntries(blds.map(b => [b, { rooms: Object.values(doc[b].rooms || {}).reduce((a, o) => a + o[0], 0), misc: (doc[b].misc && doc[b].misc.total) || 0, file: doc[b].file, at: doc[b].at, by: doc[b].by }])) };
+    return { ym, blds, rows, rooms, nights, zeroW, misc, miscN, total, book, cats: Object.values(cats).sort((a, b) => b.amt - a.amt), notes,
+      byB: Object.fromEntries(blds.map(b => [b, { rooms: Object.values(doc[b].rooms || {}).reduce((a, o) => a + o[0], 0), misc: (doc[b].misc && doc[b].misc.total) || 0, book: doc[b].book || null, file: doc[b].file, at: doc[b].at, by: doc[b].by }])) };
   }
   function headline(S) {
     const m = +S.ym.slice(5, 7);
@@ -197,6 +292,8 @@
     lines.push(["객실 합계", won(S.byB.main ? S.byB.main.rooms : 0), won(S.byB.annex ? S.byB.annex.rooms : 0), won(S.rooms), ""].join("\t"));
     lines.push(["기타 결제", won(S.byB.main ? S.byB.main.misc : 0), won(S.byB.annex ? S.byB.annex.misc : 0), won(S.misc), ""].join("\t"));
     lines.push(["총 매출", "", "", won(S.total), ""].join("\t"));
+    if (S.book) lines.push("", `판매완료 ${S.book.sold.toLocaleString("ko-KR")}박 · 판매가능 ${S.book.avail.toLocaleString("ko-KR")}박 · OCC ${(S.book.occ * 100).toFixed(1)}% · ADR ${won(S.book.adr)}원 · RevPAR ${won(S.book.revpar)}원 (예약표 월 집계표 기준)`);
+    else if (S.nights) lines.push("", `판매 ${S.nights.toLocaleString("ko-KR")}박 · 1박 평균 ${won(S.total / S.nights)}원 (금액 칸 기준)`);
     if (S.cats.length) { lines.push("", "■ 기타 결제 내역"); S.cats.forEach(c => lines.push([c.k, c.n + "건", won(c.amt)].join("\t"))); }
     if (S.notes.length) { lines.push("", "■ 특이사항"); S.notes.forEach(n => lines.push("- " + n.t)); }
     return lines.join("\n");

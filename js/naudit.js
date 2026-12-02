@@ -15,6 +15,7 @@
   // 야간 근무일: 보낸 시각(한국 시간)에서 12시간을 뺀 날짜. 12/01 06:10에 보낸 파일 = 11/30 밤 근무
   const shiftOf = ms => kstYmd(ms - 12 * 36e5);
   const num = v => { const n = Number(String(v == null ? "" : v).replace(/[,\s원]/g, "")); return isFinite(n) ? n : 0; };
+  const numOk = v => { const t = String(v == null ? "" : v).replace(/[,\s원]/g, ""); return t === "" || isFinite(Number(t)); };   // 빈 칸은 괜찮다(금액 없음)
   const safeId = s => String(s).replace(/[^A-Za-z0-9_\-]/g, "_").slice(0, 180);
   const docId = (dev, lid) => safeId("na_" + (dev || "x") + "_" + (lid || ""));
 
@@ -82,7 +83,13 @@
       const before = r.amountBefore, after = r.amountAfter;
       const hasBA = before !== undefined && before !== "" && after !== undefined && after !== "";
       const amt = hasBA ? Math.abs(num(after) - num(before)) : Math.abs(num(r.amount));
-      return Object.assign(base, { typeRaw: String(r.type || ""), type: reType(r.type), ch: chName(r.platform), amt, dir: dirOf(r.impactDir, hasBA ? before : null, hasBA ? after : null),
+      // 확인할 점(2026-12-02): 금액을 숫자로 못 읽으면 0원으로 들어간다 → 표시. 증감이 정정 전·후와 다르면 전·후 기준으로 세고 표시
+      const dBA = hasBA && num(after) !== num(before) ? (num(after) > num(before) ? "+" : "-") : "", dIn = dirOf(r.impactDir, null, null);
+      const warn = [];
+      if (!numOk(r.amount) || (hasBA && (!numOk(before) || !numOk(after)))) warn.push("금액을 읽지 못함(0원으로 셈)");
+      if (dBA && dIn && dBA !== dIn) warn.push("증감이 정정 전·후 금액과 다름(전·후 기준으로 셈)");
+      if (warn.length) base.warn = warn;
+      return Object.assign(base, { typeRaw: String(r.type || ""), type: reType(r.type), ch: chName(r.platform), amt, dir: dBA || dIn,
         before: hasBA ? num(before) : null, after: hasBA ? num(after) : null, stRaw: String(r.status || ""), s: reState(r.status || ""),
         content: mask(r.content), remark: mask(r.remark), errBy: String(r.errorBy || "").trim() });
     }
@@ -104,6 +111,8 @@
     ["reservationErrors", "nightComplaints"].forEach(col => (recs[col] || []).forEach(r => { if (r && r.localId && r.date) rows.push(clean(col, r, meta)); }));
     meta.noIssue = rows.length === 0;   // 0건 파일 = "이상 없음"으로 보냄
     meta.skipped = ["reservationErrors", "nightComplaints"].reduce((n, c) => n + (recs[c] || []).filter(r => !(r && r.localId && r.date)).length, 0);
+    meta.badAmt = rows.filter(r => (r.warn || []).some(w => /금액을 읽지/.test(w))).length;
+    meta.dirConflict = rows.filter(r => (r.warn || []).some(w => /증감이/.test(w))).length;
     return { meta, rows };
   }
 

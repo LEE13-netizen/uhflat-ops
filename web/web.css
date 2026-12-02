@@ -1018,23 +1018,75 @@ label.f input,label.f select,label.f textarea,.gid input{border-radius:8px}
 .na-sw.none{background:var(--soft)}.na-sw.miss{border:2px solid var(--hot);background:var(--hot-bg)}.na-sw.pre{border-style:dashed;border-color:var(--muted)}
 .na-imps td{font-size:13.5px}
 .na-prev{border:2px solid var(--brand)}
-/* [web] 2026-12-02 월 매출(예약표) — ① 결과 · 특이사항 */
+/* [web] 2026-12-02 월 매출(예약표) — ① 결과 · 특이사항 · 플랫폼 색(색약 검증: 주간 #FFF·야간 카드 배경, 인접 색 ΔE≥10) */
+.sl-c0{--c:light-dark(#a8a59e,#6e6f74)}.sl-c1{--c:light-dark(#257de0,#338ced)}.sl-c2{--c:light-dark(#f47230,#e76624)}.sl-c3{--c:light-dark(#00b894,#00a888)}.sl-c4{--c:light-dark(#f2a600,#d28e05)}
+.sl-c5{--c:light-dark(#ee7fac,#e24d8b)}.sl-c6{--c:light-dark(#008a17,#0aac23)}.sl-c7{--c:light-dark(#6a4ce2,#9887ef)}.sl-c8{--c:light-dark(#ec4647,#eb6263)}.sl-cm{--c:light-dark(#8c8981,#85868b)}
 .sl-sec{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:18px;font-weight:800;margin:18px 0 10px}
-.sl-sec small{font-size:13px;font-weight:500;color:var(--muted)}
-.sl-card{margin-bottom:14px}
+.sl-sec small,.sl-card h2 small{font-size:13px;font-weight:500;color:var(--muted)}
+.sl-card{margin-bottom:14px}.sl-card h2{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
 .sl-empty{margin:0;font-size:15px;line-height:1.6}
-.sl-scroll{overflow-x:auto;margin:8px 0 4px}
+/* 한눈 숫자 */
+.sl-hero{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,2fr);gap:18px;align-items:center}
+.sl-hl{display:flex;flex-direction:column;gap:2px;min-width:0}
+.sl-hk{font-size:14px;color:var(--muted);font-weight:600}
+.sl-hv{font:800 44px/1.1 Inter,"Noto Sans KR",sans-serif;letter-spacing:-.5px;overflow-wrap:anywhere}.sl-hv small{font-size:20px;font-weight:700;margin-left:3px}
+.sl-hx{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.sl-delta{margin-top:6px;font-size:14px;font-weight:700}.sl-delta small{font-weight:500;color:var(--muted)}
+.sl-delta.up{color:light-dark(#006c10,#53c556)}.sl-delta.down{color:light-dark(#c2302f,#eb6263)}
+.sl-prog{margin-top:6px;font-size:12.5px;font-weight:600;color:var(--muted);background:var(--soft);border-radius:6px;padding:2px 8px;align-self:flex-start}
+.sl-hs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0}
+.sl-hs>div{background:var(--soft);border-radius:8px;padding:12px 14px;min-width:0}
+.sl-hs dt{font-size:13px;color:var(--muted);font-weight:600}.sl-hs dd{margin:0}
+.sl-hs dd:first-of-type{font:800 24px/1.2 Inter,"Noto Sans KR",sans-serif;overflow-wrap:anywhere}.sl-hs dd small{font-size:13px;font-weight:700;margin-left:2px}
+.sl-hs dd.sub{font-size:12px;color:var(--muted);margin-top:2px}
+.sl-hs>div.hot{background:var(--hot-bg)}.sl-hs>div.hot dd:first-of-type{color:var(--hot)}
+/* 플랫폼 비중 막대 */
+.sl-bar2{display:flex;gap:2px;width:100%;margin:10px 0 6px}
+.sl-bar2.tall{height:34px}.sl-bar2.thin{height:12px;margin:0}
+.sl-seg{position:relative;min-width:3px;background:var(--c);display:flex;align-items:center;justify-content:center;outline-offset:2px;cursor:default}
+.sl-seg:first-child{border-radius:6px 0 0 6px}.sl-seg:last-child{border-radius:0 6px 6px 0}.sl-seg:only-child{border-radius:6px}
+.sl-bar2.thin .sl-seg:first-child{border-radius:4px 0 0 4px}.sl-bar2.thin .sl-seg:last-child{border-radius:0 4px 4px 0}
+.sl-seg b{font-size:12.5px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden}
+.sl-seg.sl-c4 b,.sl-seg.sl-c0 b{color:#0b0b0b}
+.sl-seg[data-tip]:hover::after,.sl-seg[data-tip]:focus-visible::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);background:var(--ink);color:var(--card);font-size:12.5px;font-weight:600;padding:6px 10px;border-radius:6px;white-space:nowrap;z-index:5;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+.sl-legend{display:flex;flex-wrap:wrap;gap:4px 14px;list-style:none;margin:0 0 10px;padding:0;font-size:13px;color:var(--ink)}
+.sl-legend li{display:inline-flex;align-items:center}
+.sl-sw{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--c);margin-right:7px;flex:none}
+.sl-bld{display:grid;gap:7px;margin:2px 0 12px}
+.sl-brow{display:grid;grid-template-columns:3em minmax(0,1fr) 8.5em;gap:10px;align-items:center;font-size:13px}
+.sl-bname{font-weight:700}.sl-bval{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+/* 표 */
+.sl-scroll{overflow-x:auto;margin:6px 0 4px}
 .sl-t td,.sl-t th{white-space:nowrap}.sl-t td.num{font-variant-numeric:tabular-nums}
-.sl-sh{min-width:6.5em}
-.sl-bar{display:block;height:4px;background:var(--soft);border-radius:2px;margin-top:3px}.sl-bar i{display:block;height:100%;background:var(--brand);border-radius:2px}
+.sl-pn{display:inline-flex;align-items:center;font-weight:600}
+.sl-shc{min-width:9.5em}
+.sl-meter{display:inline-block;vertical-align:middle;width:calc(100% - 4.2em);min-width:3em;height:8px;background:var(--soft);border-radius:4px;overflow:hidden}
+.sl-meter i{display:block;height:100%;background:var(--c);border-radius:0 4px 4px 0}
+.sl-shn{display:inline-block;width:3.8em;text-align:right;font-variant-numeric:tabular-nums;font-size:13.5px;color:var(--muted)}
 .sl-t tfoot td{font-weight:600}.sl-t tfoot tr.sl-tot td{font-size:16.5px;font-weight:800;border-top:2px solid var(--ink)}
-.sl-misc{margin:10px 0 0}.sl-misc summary{cursor:pointer;font-weight:700;font-size:14.5px;padding:6px 0}
 .sl-basis{margin:10px 0 0;font-size:12.5px}
+/* 기타 결제 */
+.sl-mlist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.sl-mlist li{display:grid;grid-template-columns:9.5em minmax(0,1fr) 9.5em;gap:10px;align-items:center;font-size:14px}
+.sl-mlist .sl-meter{width:100%}.sl-mn{font-weight:600}.sl-mv{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}.sl-mv small{color:var(--muted);font-weight:500;margin-left:4px}
+/* 특이사항 */
 .sl-notes{list-style:none;margin:0;padding:0}
-.sl-notes li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:baseline;padding:9px 0;border-bottom:1px solid var(--soft);font-size:14.5px;line-height:1.55;overflow-wrap:anywhere}
-.sl-lv{font-size:12px;font-weight:700;border-radius:6px;padding:1px 8px;white-space:nowrap}
+.sl-notes li{display:grid;grid-template-columns:5.6em minmax(0,1fr);gap:12px;align-items:start;padding:10px 0 10px 10px;border-bottom:1px solid var(--soft);border-left:3px solid var(--line)}
+.sl-notes li.sl-n-hot{border-left-color:var(--hot)}.sl-notes li.sl-n-warn{border-left-color:var(--warn)}
+.sl-notes p{margin:0;font-size:14.5px;line-height:1.5;overflow-wrap:anywhere}.sl-notes p b{display:block;font-weight:700}.sl-notes p span{display:block;font-size:13.5px;color:var(--muted)}
+.sl-lv{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:800;border-radius:6px;padding:2px 8px;white-space:nowrap}
+.sl-lv i{font-style:normal;font-weight:900;display:inline-grid;place-items:center;width:15px;height:15px;border-radius:50%;font-size:10px;color:var(--card)}
+.sl-lv.hot i{background:var(--hot)}.sl-lv.warn i{background:var(--warn)}.sl-lv.info i{background:var(--muted)}
 .sl-lv.hot{color:var(--hot);background:var(--hot-bg)}.sl-lv.warn{color:var(--warn);background:var(--warn-bg)}.sl-lv.info{color:var(--muted);background:var(--soft)}
-@media(max-width:700px){.sl-t{font-size:13px}.sl-notes li{font-size:14px}.sl-sec{font-size:16.5px}}
+@media(max-width:860px){.sl-hero{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){
+  .sl-t{font-size:13.5px}.sl-t .sl-b{display:none}.sl-sec{font-size:16.5px}
+  .sl-hv{font-size:36px}.sl-hs{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.sl-hs>div{padding:10px 12px}.sl-hs>div:last-child{grid-column:1/-1;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.sl-hs dd:first-of-type{font-size:20px}
+  .sl-brow{grid-template-columns:2.6em minmax(0,1fr) 6.8em}
+  .sl-mlist li{grid-template-columns:minmax(0,1fr) auto;row-gap:3px}.sl-mlist .sl-meter{grid-column:1/-1;grid-row:2}.sl-mlist .sl-mv{grid-row:1}
+  .sl-notes li{grid-template-columns:minmax(0,1fr);gap:4px}.sl-notes .sl-lv{justify-self:start}
+  .sl-shc{min-width:7.5em}
+}
 @media(max-width:860px){
   .na-two{grid-template-columns:minmax(0,1fr)}
   .na-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}

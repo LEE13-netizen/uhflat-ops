@@ -202,5 +202,15 @@
     return lines.join("\n");
   }
 
-  OPS.Sales = { COL: "salesMonth", fromWorkbook, month, headline, reportText, catOf, chOfComment, won, BN };
+  // 큰 금액은 억·만 단위로(정확한 원 단위는 표에)
+  function short(n) {
+    const man = Math.round(Math.abs(n || 0) / 1e4), eok = Math.floor(man / 1e4), rest = man % 1e4, sg = n < 0 ? "−" : "";
+    if (eok) return sg + eok.toLocaleString("ko-KR") + "억" + (rest ? " " + rest.toLocaleString("ko-KR") + "만" : "");
+    if (man) return sg + man.toLocaleString("ko-KR") + "만";
+    return sg + won(n);
+  }
+  // 플랫폼 색 자리(고정 — 순위가 바뀌어도 같은 색). 색 순서는 색약 검증을 통과한 순서(파랑·주황·청록·노랑·분홍·초록·보라·빨강), 그 밖은 0(회색)
+  const SLOT = { "부킹닷컴": 1, "익스피디아": 2, "트립닷컴": 3, "야놀자": 4, "웹베즈": 5, "스테이션": 6, "디다트래블": 7, "아고다": 8 };
+  const slotOf = k => SLOT[k] || 0;
+  OPS.Sales = { COL: "salesMonth", fromWorkbook, month, headline, reportText, catOf, chOfComment, won, short, slotOf, BN };
 })(typeof window !== "undefined" ? window : globalThis);

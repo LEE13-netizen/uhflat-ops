@@ -207,12 +207,21 @@
       // 비밀번호를 제공한 객실은 퇴실 때 비번 변경 업무를 만든다
       // 퇴실 완료를 취소했다가 다시 눌러도 업무는 한 번만(문서에 업무 id를 남긴다)
       if (doc.pwGiven && !(cur && cur.co) && !doc.pwTask && OPS.Core) {
-        // [web] 여러 명이 거의 동시에 눌러도 업무는 하나(정해진 id로 한 번만 만들기). 시뮬레이션: 50명 동시 → 전에는 15건
-        const t = await OPS.Core.createTask({ kind: "pwchange", title: "비번 변경 (비밀번호 제공 객실 퇴실)", room: room.no, building: room.b, roomId: id, toDept: OPS.CTX.pwDept || "FM", priority: "주의", onceId: "pw__" + sid(date, id) }, actor);
-        if (t.dup) return doc;
-        return write(date, id, doc, { pwTask: t.id }, actor, "비번 변경 업무 등록");
+        // [web] 2026-12-02 퇴실 완료는 이미 저장됐으니 업무 만들기가 실패해도 "저장 실패"로 보이지 않게 따로 알린다.
+        //       못 만든 업무는 ensurePwTask가 1분마다 다시 만든다(ERR-010: 예전에는 다시 만들 길이 없어 도어락 비밀번호 교체가 빠질 수 있었다)
+        try { return await OPS.Svc.ensurePwTask(date, id, doc, actor, room); }
+        catch (e) { const err = new Error("퇴실 완료는 저장됐습니다. 비번 변경 업무는 아직 못 만들었습니다(" + (e && e.message || e) + "). 연결이 돌아오면 자동으로 다시 만듭니다."); err.saved = true; throw err; }
       }
       return doc;
+    },
+    // [web] 2026-12-02 비밀번호 제공 객실이 퇴실 완료됐는데 비번 변경 업무가 연결되지 않았으면 만든다(여러 기기가 동시에 불러도 업무는 하나 — 정해진 id)
+    needsPwTask: s => !!(s && s.pwGiven && s.co && !s.pwTask),
+    ensurePwTask: async (date, id, cur, actor, room) => {
+      if (!OPS.Svc.needsPwTask(cur) || !OPS.Core) return cur;
+      // [web] 여러 명이 거의 동시에 눌러도 업무는 하나(정해진 id로 한 번만 만들기). 시뮬레이션: 50명 동시 → 전에는 15건
+      const t = await OPS.Core.createTask({ kind: "pwchange", title: "비번 변경 (비밀번호 제공 객실 퇴실)", room: room && room.no, building: room && room.b, roomId: id, toDept: OPS.CTX.pwDept || "FM", priority: "주의", onceId: "pw__" + sid(date, id) }, actor);
+      if (t.dup && cur.pwTask === t.id) return cur;
+      return write(date, id, cur, { pwTask: t.id }, actor, t.dup ? "비번 변경 업무 연결" : "비번 변경 업무 등록");
     },
     undoCheckout: (date, id, cur, actor) => write(date, id, cur, { co: null }, actor, "퇴실 완료 취소", { done: null }),   // [web] 그사이 입실 가능이 되었으면 취소 안 함
     // [web] 키핑: 손님이 나간 것을 직접 확인(프론트 퇴실 완료 전). 퇴실 완료와 같게 기록하고(비번 변경 업무 포함), 키핑 확인·청소 시작까지

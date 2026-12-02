@@ -80,6 +80,9 @@
 
     // [2026-12-02] 화면 설정(밝기·글자·English)은 설정 탭 "내 화면"으로 옮김. 버튼은 숨겨 두고 설정 탭이 이 버튼을 눌러 쓴다(동작은 그대로)
     set.hidden = true; document.body.appendChild(set);
+    // 밝기 버튼만 머리 위에 둔다(야간에 바로 바꾸게). 글자 크게·English는 설정 탭
+    //   휴대폰은 내 계정 묶음(.me)이 메뉴 서랍으로 들어가므로, 밝기 버튼은 머리 줄(.top)에 직접 둔다
+    const tb = $("themeBtn"); if (tb) { tb.classList.add("whead-theme"); top.insertBefore(tb, me.parentNode === top ? me : null); }
     const go = document.createElement("button"); go.type = "button"; go.className = "tgl wgo"; go.dataset.tab = "settings"; go.innerHTML = ICON.sliders + "설정 · 화면 · 용어집";
     ap.insertBefore(go, ap.querySelector("#lockBtn") || null);
     me.appendChild(acct);

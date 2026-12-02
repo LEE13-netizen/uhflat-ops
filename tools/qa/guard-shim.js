@@ -10,6 +10,8 @@
   const FREE = ["status", "updatedAt", "startedAt", "doneAt", "ack"];
   const ROLES = ["FO", "HK", "FM", "MG", "MN"];
   const role = () => {
+    // 시험 준비 단계에서 다른 부서 이름으로 미리 넣을 때(page.evaluate) window.__guardRole = 그 부서. 실제 서버에서도 그 부서 직원이 넣는 것과 같다
+    if (ROLES.includes(window.__guardRole)) return window.__guardRole;
     const h = (location.hash || "").slice(1).toUpperCase();
     if (ROLES.includes(h)) return h;
     let m = ""; try { m = (localStorage.getItem("opsFrameUi:role") || "").toUpperCase(); } catch (e) {}

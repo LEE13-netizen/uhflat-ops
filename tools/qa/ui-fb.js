@@ -63,7 +63,7 @@ const toastOf = page => page.evaluate(() => { const t = document.getElementById(
       const wt = await toastOf(page);
       rec('업무 보내기 → 화면 아래 반응', wt.on && /\bok\b/.test(wt.cls) && /보냈|등록/.test(wt.text) && !/재실 요청/.test(wt.text), `${wt.cls} · "${wt.text.slice(0, 60)}"`);
       // 업무 상태 바꾸기(공통 반응 · 상태 문구)
-      await page.evaluate(async () => { await OPS.Core.createTask({ kind: 'issue', title: '상태 시험', room: '306', toDept: 'FO', priority: '일반' }, { name: 'qa', uid: '', role: 'HK' }); });
+      await page.evaluate(async () => { window.__guardRole = 'HK'; try { await OPS.Core.createTask({ kind: 'issue', title: '상태 시험', room: '306', toDept: 'FO', priority: '일반' }, { name: 'qa', uid: '', role: 'HK' }); } finally { window.__guardRole = ''; } });
       await page.waitForTimeout(5200);
       const go = page.locator('.task', { hasText: '상태 시험' }).locator('[data-act]').first();
       if (await go.count()) { const lb = (await go.innerText()).trim(); await go.click(); await page.waitForTimeout(900); const mt = await toastOf(page); rec('업무 상태 바꾸기 → "→ 상태 — 저장됨"', mt.on && /상태 시험 → .*/.test(mt.text), `${lb} · "${mt.text.slice(0, 60)}"`); }

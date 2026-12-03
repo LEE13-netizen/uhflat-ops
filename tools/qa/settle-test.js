@@ -73,6 +73,12 @@ rec('보고서 문구에 예약표 기준 한 줄', /판매완료 230박 · 판�
   const S1 = SL.month(docOf(run(['2026(본관)'], { book: false }), '2026-11'), '2026-11', '2026-12-10');
   rec('월 집계표 값이 없는 동: 달성매출만, 나머지는 0(화면에서 "—")', SL.bldKpi(S1, 'main').sold === 0 && SL.bldKpi(S1, 'main').total === S1.total && SL.bldKpi(S1, 'annex').total === 0, JSON.stringify(SL.bldKpi(S1, 'main')));
   rec('플랫폼 색 = 예약표 칸 색(아고다 EA9999 · 부킹닷컴 6D9EEB · 스테이션 00FFFF), 색표에 없으면 빈 값', SL.colorOf('아고다') === '#EA9999' && SL.colorOf('부킹닷컴') === '#6D9EEB' && SL.colorOf('스테이션') === '#00FFFF' && SL.colorOf('미확인') === '' && SL.slotOf('미확인') === 0 && SL.slotOf('아고다') === 1 && SL.MISC_HEX === '#3D85C6', SL.colorOf('아고다'));
+  // 2026-12-03: 마감은 동별로 따로
+  const sm = SL.snapOf(S2, 'main'), sa = SL.snapOf(S2, 'annex'), both = SL.snapOf(S2);
+  rec('동별 스냅샷: 그 동 금액만 · 두 동을 더하면 전체와 같음', sm.bld === 'main' && sm.blds.join() === 'main' && sm.rows.every(r => !r.annex) && sa.rows.every(r => !r.main) && Math.abs(sm.total + sa.total - both.total) < 0.01 && sm.book.sold === 230 && !/"flags"|"ex"|"room"|"notes"/.test(JSON.stringify(sm)), `본관 ${sm.total} 신관 ${sa.total}`);
+  rec('동별 차이: 같은 동끼리 같으면 차이 없음 · 본관만 바뀌면 본관에만 차이', SL.diff(sm, SL.snapOf(S2, 'main')).same && (() => { const d3 = docOf(r2, '2026-11'); d3.main = JSON.parse(JSON.stringify(d3.main)); d3.main.rooms['아고다'][0] += 7000; const S3 = SL.month(d3, '2026-11', '2026-12-10'); return SL.diff(sm, SL.snapOf(S3, 'main')).d === 7000 && SL.diff(sa, SL.snapOf(S3, 'annex')).same; })(), '');
+  rec('예전(두 동 함께) 스냅샷에서 한 동만 꺼내기: 금액은 그 동 것, 판매완료는 나눌 수 없어 없음', (() => { const p = SL.snapB(both, 'main'); return p.bld === 'main' && Math.abs(p.total - sm.total) < 0.01 && p.book === null && p.joint === true && SL.diff(p, sm).same && SL.snapB(sm, 'annex') === null; })(), '');
+  rec('마감 기록 번호: 달 + 동 + 차수(예전 방식은 달 + 차수)', SL.closeId('2026-11', 1, 'annex') === '2026-11_annex_c1' && SL.closeId('2026-11', 0) === '2026-11_c0', SL.closeId('2026-11', 1, 'annex'));
   rec('색 위 글자: 밝은 색(노랑·연분홍)은 어두운 글자, 짙은 색(B2B 보라)은 흰 글자', SL.lightBg('#FFFF00') && SL.lightBg('#EAD1DC') && !SL.lightBg('#9900FF'), '');
 }
 // 월 집계표 수식이 객실 줄을 빼먹은 달 → 고칠 것

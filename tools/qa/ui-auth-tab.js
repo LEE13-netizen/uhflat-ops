@@ -64,6 +64,7 @@ async function login(page) {
     const { devices } = require('playwright'); const ctx = await b.newContext({ ...devices['iPhone 13'], locale: 'ko-KR' });
     await ctx.route('https://cdn.jsdelivr.net/npm/@supabase/**', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: LIB }));
     await ctx.route(/supabase\.co\//, r => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: /health/.test(r.request().url()) ? '{}' : '[]' }));
+    await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());   // 다른 첫 화면 시험과 같게: 글꼴은 밖에서 받지 않는다(글꼴 서버가 응답 없이 막힌 환경에서 30초 멈춤)
     await ctx.addInitScript(k => localStorage.setItem(k, '{"access_token":"x","refresh_token":"y","expires_at":9999999999,"user":{"id":"u"}}'), 'ops-auth-staging');
     const page = await ctx.newPage(); await page.goto(URL); await page.waitForTimeout(2000);
     const s = await page.evaluate(() => !document.getElementById('gate').hidden);

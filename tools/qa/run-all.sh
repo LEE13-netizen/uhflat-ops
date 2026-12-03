@@ -5,6 +5,9 @@
 set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"; QA="$ROOT/tools/qa"
 W="$(mktemp -d)"; mkdir -p "$W/data" "$W/site" "$W/shots"; FAIL=0
+# 점검이 중간에 끊겨도(Ctrl+C · 시간 초과로 종료) 화면 시험 서버를 끈다 — 남은 서버가 8765 포트를 잡고 있으면 다음 점검이 그 서버의 화면 파일로 돈다
+trap 'kill "$(cat "$W/srv.pid" 2>/dev/null)" 2>/dev/null' EXIT
+trap 'exit 130' INT TERM HUP
 say(){ printf '\n== %s\n' "$1"; }
 say "1. 문법"
 for f in "$ROOT"/js/*.js "$ROOT"/web/*.js; do node --check "$f" || { echo "문법 오류: $f"; FAIL=1; }; done
@@ -62,8 +65,29 @@ open(p,'w',encoding='utf-8').write(s.replace('<script src="js/model.js"></script
 PY2
     echo "알림: cdnjs에 연결할 수 없어 엑셀 도구를 로컬 사본으로 넣고 시험함(같은 판)"
   fi
+  # 글꼴(Google Fonts)은 화면을 그리기 전에 기다리는 파일이다. 응답 없이 막힌 환경(사내망 등)에서는 페이지를 열 때마다 30초씩 멈추므로, 연결이 안 되면 시험 페이지에서만 뺀다(운영 index.html은 그대로)
+  if ! curl -s -o /dev/null -m 5 -I "https://fonts.googleapis.com/css2?family=Inter" 2>/dev/null; then
+    sed -i '/fonts\.googleapis\.com/d' "$W/site/local.html"
+    echo "알림: 글꼴 서버(fonts.googleapis.com)에 연결할 수 없어 시험 페이지에서 글꼴 링크를 빼고 시험함(기기 기본 글꼴)"
+  fi
   # exec: 저장한 번호가 서버 자체여야 끝에 확실히 끈다(전에는 감싼 셸 번호라 서버가 남아, 다음 회차가 이전 화면 파일로 시험됐다)
-  (cd "$W/site" && exec python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>"$W/srv.log") & echo $! > "$W/srv.pid"; sleep 1
+  (cd "$W/site" && exec python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>"$W/srv.log") & echo $! > "$W/srv.pid"
+  # 8765 포트에서 답하는 서버가 "이번 점검이 띄운 서버"인지 표식 파일로 확인한다. 다른 서버(끊긴 이전 점검이 남긴 것 · 손으로 띄운 시험 서버)가 포트를 잡고 있으면
+  # 새 서버는 조용히 못 뜨고 시험이 남의 화면 파일로 돈다 → 첫 화면 시험(ui-brand · ui-signup · ui-ia · ui-auth-tab)만 엉뚱하게 실패하거나, 예전 파일로 통과해 버린다
+  echo "$W" > "$W/site/__qa-run.txt"; SRV_OK=0
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    [ "$(python3 -c "import sys,urllib.request as u; print(u.build_opener(u.ProxyHandler({})).open('http://127.0.0.1:8765/__qa-run.txt',timeout=2).read().decode().strip())" 2>/dev/null)" = "$W" ] && { SRV_OK=1; break; }
+    kill -0 "$(cat "$W/srv.pid")" 2>/dev/null || break; sleep 0.5
+  done
+  if [ $SRV_OK != 1 ]; then
+    echo "실패: 8765 포트에서 이번 점검의 시험 서버가 답하지 않음 — 화면 시험을 돌리지 않음"
+    if grep -q "Address already in use" "$W/srv.log" 2>/dev/null; then
+      echo "   원인: 다른 프로그램이 8765 포트를 이미 쓰고 있음(끊긴 이전 점검이 남긴 서버 · 손으로 띄운 시험 서버)"
+      (ss -ltnp 2>/dev/null | grep ':8765 ' || pgrep -af 'http.server 8765' 2>/dev/null) | sed 's/^/     /'
+      echo "   해결: 그 서버를 끈 뒤 다시 돌린다 →  pkill -f 'http.server 8765'"
+    else echo "   서버 기록:"; tail -3 "$W/srv.log" 2>/dev/null | sed 's/^/     /'; fi
+    say "결과: 실패  (기록: $W)"; exit 1
+  fi
   cp "$QA"/ui-*.js "$W/"; mkdir -p "$W/scripts"; cp "$QA"/ui-*.js "$W/scripts/"
   for t in ui-scen ui-asg ui-board ui-vip ui-autoreq ui-home ui-mgr ui-shift ui-duty ui-r3 ui-ctl ui-s2 ui-color ui-s3 ui-snap ui-brand ui-naudit ui-nlog ui-sales ui-fb ui-signup ui-ia ui-audit ui-hkfo ui-nextq ui-bwork; do
     echo "-- $t"; S="$W" timeout 600 node "$W/$t.js" > "$W/$t.log" 2>&1; RC=$?
@@ -75,7 +99,7 @@ PY2
   done
   echo "-- ui-auth-tab(로그인은 이 창에만)"
   if (cd "$W" && npm i @supabase/supabase-js@2.45.4 --silent >/dev/null 2>&1); then
-    timeout 300 node "$QA/ui-auth-tab.js" "$W/node_modules/@supabase/supabase-js/dist/umd/supabase.js" > "$W/ui-auth-tab.log" 2>&1 || FAIL=1
+    timeout 300 node "$QA/ui-auth-tab.js" "$W/node_modules/@supabase/supabase-js/dist/umd/supabase.js" > "$W/ui-auth-tab.log" 2>&1 || { FAIL=1; grep -q "^\[FAIL\]" "$W/ui-auth-tab.log" || { echo "   시험 중단:"; grep -E "Error|Timeout|at " "$W/ui-auth-tab.log" | head -3 | sed 's/^/     /'; }; }
     grep -E "^\[(PASS|FAIL)\]" "$W/ui-auth-tab.log" | sed 's/ — .*//' | sed 's/^/   /'
   else echo "   건너뜀: supabase-js 설치 불가"; fi
   kill "$(cat "$W/srv.pid")" 2>/dev/null

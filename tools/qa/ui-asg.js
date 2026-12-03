@@ -41,6 +41,7 @@ const R = []; const rec = (id, ok, note) => { R.push({ id, ok, note }); console.
   // 부서장: 담당 바꾸기 (로컬 모드는 로그인 없음 → 바꾸기 허용)
   await p.click('[data-hkmine="0"]'); await p.waitForTimeout(300);
   await p.click('[data-asgedit]'); await p.waitForTimeout(400);
+  { const sb = p.locator('[data-svcb="main"]'); if (await sb.count() && (await sb.first().getAttribute('aria-pressed')) !== 'true') { await sb.first().click(); await p.waitForTimeout(400); } }   // 2026-12-03 한 동만 보임 → 본관
   const sel = p.locator('select[data-asg="main-206"]');
   await sel.selectOption('이하늘'); await p.waitForTimeout(500);
   let doc = await p.evaluate(() => JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}')['2026-12-02__main-206']);

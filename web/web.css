@@ -1302,3 +1302,9 @@ body.ctltv .viewsw{display:none!important}
 @media(max-width:760px){.nextc.hasq{grid-template-columns:minmax(0,1fr)}.nx-q{padding:10px 0 0;border-left:0;border-top:1px solid var(--line)}.nx-qh{min-height:40px;display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:14px;color:var(--ink)}.nx-qh span{display:none}.nq-body{max-height:none}.nq-g .btn.sm{height:40px}}
 .nx-q>summary{list-style:none}.nx-q>summary::-webkit-details-marker{display:none}
 .nx-qh::before{content:"▸";margin-right:4px;color:var(--muted)}.nx-q[open]>.nx-qh::before{content:"▾"}
+/* [web] 2026-12-03 동 단추: 다른 동에 급한 일 표시 · 남은 N건 보기 */
+.nx-bc button.hot{border-color:var(--hot)}
+.nb-hot{font-style:normal;margin-left:4px;padding:0 6px;border-radius:9px;background:var(--hot);color:#fff;font-size:11.5px;font-weight:700}
+.nq-more.lnk{display:block;margin:4px 0 0;padding:6px 0;font-size:12.5px;min-height:32px;text-align:left}
+.lane-more{width:100%;margin-top:10px}
+@media(max-width:760px){.nq-more.lnk{min-height:40px;font-size:14px}}

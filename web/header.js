@@ -68,7 +68,7 @@
     const acct = dd("acctDD", ICON.user + `<span>${esc(name)}</span>`, "내 계정");
     const ap = acct.querySelector(".wpop");
     const who = A.kind === "personal"
-      ? `<div><b>${esc(A.name)}</b>${A.title ? " " + esc(A.title) : ""}</div><span>${esc(A.deptName)}${A.owner ? " · 프로그램 관리자" : A.role === "dept_admin" ? " · 부서 관리자" : ""}</span>`
+      ? `<div><b>${esc(A.name)}</b>${A.title ? " " + esc(A.title) : ""}</div><span>${esc(A.deptName)}${A.owner ? " · 프로그램 관리자" : A.role === "dept_admin" ? " · 부서장" : A.lead ? " · 책임 매니저" : ""}</span>`
       : `<b>부서 공용</b><span>${esc(A.label || "")}${A.owner ? " · 모든 부서" : ""}</span>`;
     ap.querySelector(".wph").outerHTML = `<div class="wacct">${who}${A.owner && window.OPS.VERSION ? `<small>OPS ${esc(OPS.VERSION)} · 웹</small>` : ""}</div>`;
     const pin = [...me.querySelectorAll("button")].find(b => b.textContent.trim() === "PIN 변경");

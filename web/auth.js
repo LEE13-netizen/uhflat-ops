@@ -44,7 +44,10 @@
 
   // ---------- 세션 → OPS.Auth ----------
   async function personalProfile(user) {
-    const { data } = await sb.from("profiles").select("user_id, login_id, name, title, role, active, must_change_pin, dept_id, departments(code, name)").eq("user_id", user.id).maybeSingle();
+    const F = "user_id, login_id, name, title, role, active, must_change_pin, dept_id, departments(code, name)";
+    // 2026-12-03 0025 책임 매니저(lead). DB 규칙 0025 적용 전 DB(칸 없음)에서도 로그인은 되게 한 번 더 읽는다
+    let { data, error } = await sb.from("profiles").select(F + ", lead").eq("user_id", user.id).maybeSingle();
+    if (error) ({ data } = await sb.from("profiles").select(F).eq("user_id", user.id).maybeSingle());
     return data && data.active ? data : null;
   }
   async function setSession(user) {
@@ -55,7 +58,7 @@
       if (dept === "MG" && !owner) dept = "MN";              // 관리자(MG) 화면은 프로그램 관리자만
       if (!DEPTS.includes(dept)) dept = "FO";   // 예전 매니지먼트(MN) 계정은 프론트로
       // [web] 부서장(dept_admin) = 자기 부서 직원·권한 관리. 다른 부서 화면은 SYSTEM OWNER만
-      OPS.Auth = { kind: "personal", uid: user.id, login_id: prof.login_id, name: prof.name, title: prof.title, role: prof.role, dept, deptName: prof.departments ? prof.departments.name : dept, owner, head: !owner && prof.role === "dept_admin", admin: owner || prof.role === "dept_admin", allowed: owner ? DEPTS.slice() : [dept], mustChangePin: prof.must_change_pin, lock };
+      OPS.Auth = { kind: "personal", uid: user.id, login_id: prof.login_id, name: prof.name, title: prof.title, role: prof.role, dept, deptName: prof.departments ? prof.departments.name : dept, owner, head: !owner && prof.role === "dept_admin", lead: !owner && prof.role === "staff" && prof.lead === true, admin: owner || prof.role === "dept_admin", allowed: owner ? DEPTS.slice() : [dept], mustChangePin: prof.must_change_pin, lock };
       installUserApi(prof);
     } else {
       const m = user.app_metadata || {};
@@ -128,7 +131,7 @@
     const who = document.createElement("span");
     who.className = "badge"; who.id = "loginWho";
     who.textContent = A.kind === "personal"
-      ? A.name + (A.title ? " " + A.title : "") + " · " + A.deptName + (A.owner ? " (프로그램 관리자)" : A.role === "dept_admin" ? " (부서 관리자)" : "")
+      ? A.name + (A.title ? " " + A.title : "") + " · " + A.deptName + (A.owner ? " (프로그램 관리자)" : A.role === "dept_admin" ? " (부서장)" : A.lead ? " (책임 매니저)" : "")
       : "부서 공용: " + A.label + (A.owner ? " (모든 부서)" : "");
     me.prepend(who);
     if (CFG.env !== "prod") { const e = document.createElement("span"); e.className = "badge envBadge"; e.textContent = CFG.name + " 환경"; me.prepend(e); }

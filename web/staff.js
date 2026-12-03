@@ -5,7 +5,8 @@
    권한 검사는 서버 함수(staff-admin)가 한다. 이 화면은 결과만 보여 준다. */
 (function () {
   const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const ROLE = { super_admin: "SYSTEM OWNER", dept_admin: "부서장", staff: "직원" };   // [web] 부서장 = 자기 부서 직원·권한 관리
+  const ROLE = { super_admin: "SYSTEM OWNER", dept_admin: "부서장", staff: "매니저" };   // [2026-12-03 0025] 직급 3등급: 매니저 · 책임 매니저(staff + lead) · 부서장 — 모두 자기 부서만
+  const roleName = s => s.role === "staff" && s.lead ? "책임 매니저" : ROLE[s.role];   // [web] 부서장 = 자기 부서 직원·권한 관리 · 책임 매니저 지정
   const ACTION = { login: "로그인", login_locked: "로그인 잠금", pin_changed: "PIN 변경", pin_reset: "PIN 초기화", unlock: "잠금 해제", staff_create: "직원 추가", staff_update: "직원 정보 수정", staff_activate: "재활성화", staff_deactivate: "비활성화", staff_move_dept: "부서 이동", staff_delete: "직원 삭제", staff_set_role: "권한 변경", settings_update: "설정 변경", bootstrap_super_admin: "프로그램 관리자 계정 생성", ops_reset: "초기화(보관 후 비우기)", ops_restore: "초기화 되살리기", ops_reset_denied: "초기화 거절(PIN)", ops_restore_denied: "되살리기 거절(PIN)", signup_request: "가입 신청", signup_approve: "가입 승인", signup_reject: "가입 거절" };
   // [web] 초기화(보관 후 비우기): 고를 수 있는 항목. 분실물·처리 이력·인수 확인·직원·설정·객실 목록은 대상이 아니다
   const RESET_COLS = [["roomSvc", "청소·재실 기록(퇴실 완료·청소 단계·재실 요청·VIP·담당 변경)"], ["deliveries", "불출"], ["tasks", "업무(이슈·요청·수리) — 처리 이력은 남음"], ["roomNotes", "객실 비고"], ["manualStays", "직접 추가한 예약"], ["stock", "수건 재고"], ["roomDays", "날짜별 객실 상태(예약표·청소표 반영분)"], ["stayIndex", "투숙 기간(예약표)"]];
@@ -98,7 +99,7 @@
             <td>${fmt(s.created_at)}</td>
             <td><input class="sp-pt" maxlength="30" list="spT-${esc(deptCode(s.dept_id))}" placeholder="골라 주십시오" value="${esc(pv(s.user_id).title != null ? pv(s.user_id).title : s.title || "")}" aria-label="직급">
               ${sup || deptCode(s.dept_id) === "FO" ? `<label class="sp-chk sp-nt"><input type="checkbox" class="sp-pn" ${pv(s.user_id).night ? "checked" : ""}> 프론트 야간 파트 <span class="sp-c">본관·신관 모두</span></label>` : ""}</td>
-            ${sup ? `<td><select class="sp-pr" aria-label="권한"><option value="staff">직원</option><option value="dept_admin" ${pv(s.user_id).role === "dept_admin" ? "selected" : ""}>부서장</option></select></td>` : ""}
+            ${sup ? `<td><select class="sp-pr" aria-label="권한"><option value="staff">매니저</option><option value="dept_admin" ${pv(s.user_id).role === "dept_admin" ? "selected" : ""}>부서장</option></select></td>` : ""}
             <td class="sp-a"><button type="button" class="btn sm main" data-sp="approve" data-u="${s.user_id}">승인</button><button type="button" class="btn sm sp-del" data-sp="reject" data-u="${s.user_id}">거절</button></td></tr>`).join("")}
           </tbody></table></div>` : `<p class="sp-g">승인 대기 중인 신청이 없습니다.</p>`}${titleLists()}</section>
           <details class="sp-card"><summary><b>직원 직접 추가</b> <span class="sp-c">예외 — 보통은 직원이 가입 신청하고 여기서 승인</span></summary>
@@ -107,7 +108,7 @@
             ${sup ? `<label>부서<select name="dept_code" id="spDept">${st.depts.filter(d => d.code !== "MN").map(d => `<option value="${esc(d.code)}">${esc(d.name)}</option>`).join("")}</select></label>` : `<label>부서<input value="${esc(deptName(st.data.me.dept_id))}" disabled></label>`}
             <label>이름<input name="name" required maxlength="20" placeholder="예: 홍길동"></label>
             <label>직급<input name="title" id="spTitle" required maxlength="30" list="spT-${esc(sup ? (st.depts[0] || {}).code || "FO" : deptCode(st.data.me.dept_id))}" placeholder="골라 주십시오"></label>
-            ${sup ? `<label>권한<select name="role"><option value="staff">직원</option><option value="dept_admin">부서장</option></select></label>` : ""}
+            ${sup ? `<label>권한<select name="role"><option value="staff">매니저</option><option value="dept_admin">부서장</option></select></label>` : ""}
             <label>아이디 <span class="sp-c">같은 이름이 있을 때만</span><input name="login_id" maxlength="20" placeholder="비우면 이름 (예: 홍길동2)"></label>
             <label class="sp-chk" id="spNightL" ${(sup ? (st.depts.filter(d => d.code !== "MN")[0] || {}).code : deptCode(st.data.me.dept_id)) === "FO" ? "" : "hidden"}><input type="checkbox" name="night" value="1"> 프론트 야간 파트 <span class="sp-c">본관·신관 모두 보기</span></label>
             <button class="btn main">추가</button></form></details>
@@ -122,10 +123,11 @@
               locked ? `<button type="button" class="btn sm" data-sp="unlock" data-u="${s.user_id}">잠금 해제</button>` : "",
               self ? "" : `<button type="button" class="btn sm" data-sp="set_active" data-u="${s.user_id}" data-v="${!s.active}">${s.active ? "비활성화" : "재활성화"}</button>`,
               sup && !self ? `<button type="button" class="btn sm" data-sp="set_role" data-u="${s.user_id}" data-v="${s.role === "dept_admin" ? "staff" : "dept_admin"}">${s.role === "dept_admin" ? "부서장 해제" : "부서장 지정"}</button>` : "",
+              s.role === "staff" && s.active && !self ? `<button type="button" class="btn sm sp-lead" data-sp="set_lead" data-u="${s.user_id}" data-v="${!s.lead}">${s.lead ? "책임 매니저 해제" : "책임 매니저 지정"}</button>` : "",
               self ? "" : `<button type="button" class="btn sm sp-del" data-sp="delete" data-u="${s.user_id}">삭제</button>`,
               sup && !self ? `<select class="sp-mv" data-sp="move_dept" data-u="${s.user_id}" aria-label="부서 이동">${st.depts.filter(d => d.code !== "MN" || d.id === s.dept_id).map(d => `<option value="${esc(d.code)}" ${d.id === s.dept_id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select>` : ""
             ].join("");
-            return `<tr class="${s.active ? "" : "sp-off"}"><td><b>${esc(s.name)}</b>${s.title ? ` <span class="sp-c">${esc(s.title)}</span>` : ""}${bothHas(s.user_id) ? ` <span class="sx ok sp-both" title="설정의 '본관·신관 모두 보는 직원'에 켜져 있음">본관·신관 모두</span>` : ""}</td><td>${esc(s.login_id)}</td><td>${esc(deptName(s.dept_id))}</td><td>${ROLE[s.role]}</td><td>${status(s)}${s.guard && s.guard.failed_count ? ` <span class="sp-c">실패 ${s.guard.failed_count}</span>` : ""}</td><td>${fmt(s.guard && s.guard.last_login_at)}</td><td class="sp-a">${acts}</td></tr>`;
+            return `<tr class="${s.active ? "" : "sp-off"}"><td><b>${esc(s.name)}</b>${s.title ? ` <span class="sp-c">${esc(s.title)}</span>` : ""}${bothHas(s.user_id) ? ` <span class="sx ok sp-both" title="설정의 '본관·신관 모두 보는 직원'에 켜져 있음">본관·신관 모두</span>` : ""}</td><td>${esc(s.login_id)}</td><td>${esc(deptName(s.dept_id))}</td><td>${roleName(s)}</td><td>${status(s)}${s.guard && s.guard.failed_count ? ` <span class="sp-c">실패 ${s.guard.failed_count}</span>` : ""}</td><td>${fmt(s.guard && s.guard.last_login_at)}</td><td class="sp-a">${acts}</td></tr>`;
           }).join("")}</tbody></table></div>
           <p class="sp-g">비활성화해도 그 직원이 남긴 업무 기록은 지워지지 않습니다. 잠금: 누적 10회 실패 15분, 15회 30분, 그 이상은 여기서 잠금 해제.</p></section>`;
       } else if (st.tab === "settings") {
@@ -198,6 +200,7 @@
       if (!confirm((s ? s.name : "") + " 직원을 삭제합니다.\n\n· 로그인 계정과 직원 정보가 지워지며 되돌릴 수 없습니다.\n· 그동안 남긴 업무 기록과 작성자 이름은 그대로 남습니다.\n· 잠시 쉬는 직원이면 삭제 대신 '비활성화'를 쓰십시오.")) return;
       await act(() => call({ action: "delete", user_id: u }), "삭제했습니다.");
     }
+    else if (a === "set_lead") await act(() => call({ action: "set_lead", user_id: u, lead: b.dataset.v === "true" }), b.dataset.v === "true" ? "책임 매니저로 지정했습니다. 그 직원이 다시 로그인하면 적용됩니다." : "책임 매니저를 해제했습니다. 그 직원이 다시 로그인하면 적용됩니다.");
     else if (a === "set_role") await act(() => call({ action: "set_role", user_id: u, role: b.dataset.v }), "권한을 바꿨습니다.");
     else if (a === "edit") {
       const name = prompt("이름", s ? s.name : ""); if (name === null) return;

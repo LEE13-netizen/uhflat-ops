@@ -473,7 +473,7 @@
       let list = TPL_DEFAULT;
       if (a === "tplsave") list = ($("tplEditBox").value || "").split("\n").map(l => { const i = l.indexOf("|"); return i > 0 ? { t: OPS.mask(l.slice(0, i).trim()).slice(0, 30), x: OPS.mask(l.slice(i + 1).trim()).slice(0, 400) } : null; }).filter(x => x && x.t && x.x).slice(0, 20);
       if (!list.length) { flash("제목 | 문구 형식으로 한 줄 이상 적어 주십시오."); return; }
-      try { await saveSettings({ tpl: a === "tpldef" ? [] : list }); st.tplEdit = false; toast("템플릿 저장됨"); render(); } catch (err) { flash("저장 실패: " + (err.message || err)); }
+      try { await saveSetPatch({ tpl: a === "tpldef" ? [] : list }); /* 0025: 템플릿 칸만(프론트 부서장) */ st.tplEdit = false; toast("템플릿 저장됨"); render(); } catch (err) { flash("저장 실패: " + (err.message || err)); }
       return;
     }
     if (a === "save") {
@@ -3408,8 +3408,9 @@
   function bothCard() {
     if (!multiB()) return "";
     const A = OPS.Auth, own = !A || A.owner;
-    if (A && !(A.owner || A.head)) return "";
+    if (A && !(A.owner || A.head || A.lead)) return "";   // 2026-12-03 책임 매니저도 자기 부서만 켜고 끔(0025)
     if (A && A.kind !== "personal") return "";
+    if (A && !st.rosterU && !st.rosterBusy) { st.rosterBusy = true; loadRoster().finally(() => { st.rosterBusy = false; }); }   // 처음 불러오기에 실패했거나 로그인이 늦으면 여기서 다시
     const list = A ? (st.rosterU || []).filter(u => DUTY_DEPTS.includes(u.dept) && (own || u.dept === A.dept))
       : (st.staff || []).filter(x => x.active !== false && DUTY_DEPTS.includes(x.dept)).map(x => ({ uid: "test:" + x.name, name: x.name, dept: x.dept }));   // 로그인 없는 시험 모드: 직원 목록 이름
     const on = new Set((st.settings && st.settings.bothB) || []);
@@ -3422,16 +3423,23 @@
       <div class="msg" id="bothMsg" aria-live="polite"></div></section>`;
   }
   // 직원·권한 창(web/staff.js)에서 가입 승인·직접 추가 때 "프론트 야간 파트"를 고르면 같은 지정값(bothB)에 넣는다
+  //   2026-12-03 0025: 저장은 bothB 칸만 합친다(서버는 부서장 · 책임 매니저가 bothB 외 칸을 바꾸면 거절 — 화면에 남은 예전 설정 값이 함께 올라가 거절되지 않게)
+  async function saveSetPatch(p) {
+    const patch = Object.assign({}, p, { updatedAt: Date.now() });
+    if (st.settings && Store.update) { await Store.update(COL.settings, "main", patch); applySettings(Object.assign({}, st.settings, patch)); }
+    else await saveSettings(p);
+  }
+  const saveBothB = list => saveSetPatch({ bothB: list });
   window.OPS_BOTHB = {
     has: k => ((st.settings && st.settings.bothB) || []).includes(k),
-    set: async (k, on) => { const L = new Set((st.settings && st.settings.bothB) || []); if (on) L.add(k); else L.delete(k); await saveSettings({ bothB: [...L] }); render(); }
+    set: async (k, on) => { const L = new Set((st.settings && st.settings.bothB) || []); if (on) L.add(k); else L.delete(k); await saveBothB([...L]); render(); }
   };
   document.addEventListener("change", async e => {
     const c = e.target.closest && e.target.closest("[data-bothb]"); if (!c) return;
     const k = c.dataset.bothb, L = new Set((st.settings && st.settings.bothB) || []);
     if (c.checked) L.add(k); else L.delete(k);
     c.disabled = true;
-    try { await saveSettings({ bothB: [...L] }); const m = $("bothMsg"); if (m) m.textContent = "저장했습니다. 그 직원 화면에 바로 적용됩니다."; }
+    try { await saveBothB([...L]); const m = $("bothMsg"); if (m) m.textContent = "저장했습니다. 그 직원 화면에 바로 적용됩니다."; }
     catch (err) { c.checked = !c.checked; flash("저장 실패: " + (err && err.message || err)); }
     finally { c.disabled = false; render(); }
   });
@@ -4127,6 +4135,7 @@
   st.na = { closes: [], clBusy: false, issues: [], imps: [], sales: [], sub: false, ready: false, ym: "", open: "", prev: null, msg: "", err: false, errBy: false, busy: false, slBusy: false };
   function naSub() {
     if (st.na.sub || !OPS.isMgr(st.role) || !NA()) return;
+    if (!Store.backend) return;   // 저장소 연결 전(자정 뒤 스스로 다시 열려 이 탭에서 바로 시작할 때 · 2026-12-03): 여기서 받기를 걸면 시작이 통째로 멈춘다 → 연결된 뒤 다시 그릴 때 건다
     st.na.sub = true;
     const fail = e => { st.na.msg = "특이사항을 불러오지 못했습니다(관리자 계정인지 확인): " + ((e && e.message) || e); st.na.err = true; soon(); };
     // 기입 오류자는 따로 저장된다(naErr · DB 규칙 0024) → 읽어서 기록에 붙인다. 관리자 화면은 모두 보인다
@@ -4312,6 +4321,7 @@
   const nlWho = () => ({ uid: (OPS.Auth && OPS.Auth.uid) || (!OPS.Auth && mem.get("staffTestUid", "") ? "test:" + mem.get("staffTestUid", "") : "") || (st.me && st.me.id) || "local", name: (OPS.Auth && (OPS.Auth.name || OPS.Auth.label)) || actor().name || "근무자" });
   function nlSub() {
     if (st.nl.sub || !NA()) return;
+    if (!Store.backend) return;   // 저장소 연결 전(자정 뒤 스스로 다시 열려 이 탭에서 바로 시작할 때 · 2026-12-03): 여기서 받기를 걸면 시작이 통째로 멈춘다 → 연결된 뒤 다시 그릴 때 건다
     st.nl.sub = true;
     const fail = e => { st.nl.msg = "야간 기록을 불러오지 못했습니다: " + ((e && e.message) || e); st.nl.err = true; soon(); };
     Store.watch(NA().COL.issue, list => { st.nl.all = list; st.nl.ready = true; nlScope(); if (st.tab === "nlog") soon(); }, fail);
@@ -4320,7 +4330,7 @@
   }
   // 2026-12-03 기입 오류자를 볼 수 있는 사람 = 관리자급(SYSTEM OWNER · 관리 부서 · 프론트 부서장) + 그 기록을 적은 본인. 야간 파트 동료에게는 보이지 않는다
   //   DB 규칙 0024의 private.na_err_ok()와 같은 조건 — 직급이 더 나뉘면(중간 등급) 여기와 그 함수 두 곳만 고친다. 시험: mem staffTestHead=1 이면 로그인 없이 부서장처럼
-  const naErrOk = () => OPS.Auth ? !!(OPS.Auth.owner || OPS.isMgr(OPS.Auth.dept) || (OPS.Auth.head && OPS.Auth.dept === "FO")) : (OPS.isMgr(st.role) || (st.role === "FO" && mem.get("staffTestHead", "") === "1"));
+  const naErrOk = () => OPS.Auth ? !!(OPS.Auth.owner || OPS.isMgr(OPS.Auth.dept) || ((OPS.Auth.head || OPS.Auth.lead) && OPS.Auth.dept === "FO")) : (OPS.isMgr(st.role) || (st.role === "FO" && (mem.get("staffTestHead", "") === "1" || mem.get("staffTestLead", "") === "1")));   // 0025: 프론트 책임 매니저 추가
   const nlErrCan = x => naErrOk() || nlMine(x);
   // 2026-12-03 야간 파트 함께 보기(DB 규칙 0023과 같은 조건): 설정 "본관·신관 모두 보는 직원"에 켜진 프론트 개인 계정은 야간 파트 →
   //   야간 기록을 동료 것 · 관리자가 올린 것까지 함께 보고 상태 · 처리 예정일을 바꾼다. 그 밖의 직원은 전처럼 자기가 적거나 올린 기록만

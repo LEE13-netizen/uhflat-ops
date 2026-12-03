@@ -216,7 +216,9 @@
   }
   function setWorkB(id) { if (!bOk(id)) return; tabMem.set("workB:" + st.role, id); setRb(id, false); }
   // 건물 고르기 칩 자리: 고정된 직원에게는 근무 건물 표시만
-  const bPick = mk => !multiB() ? "" : bLocked() ? `<span class="bwork" title="근무 건물은 부서장만 바꿀 수 있습니다. 바꾸려면 근무 끝 뒤 다시 근무 시작">${esc(bName(st.rb) || "건물")} 근무</span>` :mk();
+  const bPick = mk => !multiB() ? "" : !bLocked() ? mk() : workB()
+    ? `<span class="bwork" title="근무 건물은 부서장만 바꿀 수 있습니다. 바꾸려면 근무 끝 뒤 다시 근무 시작">${esc(bName(st.rb) || "건물")} 근무</span>`
+    : `<span class="bwork pre" title="근무 시작 때 건물을 고르면 그 건물 화면만 보입니다">${esc(bName(st.rb) || "건물")} · 근무 건물 고르기 전</span>`;
   const rbList = (M, all) => (all || rbAllOk() ? [{ id: "all", name: "전체" }] : []).concat(M.buildings);
   function rbFix() {
     const M = st.master; if (!M || !M.buildings || M.buildings.length < 2) return;
@@ -4227,7 +4229,7 @@
     extLinks();
     connBanner();
     const mine = t => OPS.isMgr(st.role) || (t.toDept === st.role && t.status !== "완료 대기") || (t.fromDept === st.role && t.status === "완료 대기");
-    const hot = st.tasks.filter(t => Core.isOpen(t) && t.priority === "긴급" && t.status !== "보류" && mine(t));
+    const hot = st.tasks.filter(t => Core.isOpen(t) && t.priority === "긴급" && t.status !== "보류" && mine(t) && (!bLocked() || inBT(t, st.rb)));   // 근무 건물이 고정된 직원은 그 건물 긴급만
     const a = $("alert");
     a.style.display = hot.length ? "block" : "none";
     a.textContent = hot.length ? `긴급 ${hot.length}건: ` + hot.slice(0, 3).map(t => (t.room ? t.room + " " : "") + t.title).join(" / ") + (hot.length > 3 ? " 외" : "") : "";

@@ -1340,3 +1340,5 @@ body.ctltv .viewsw{display:none!important}
 .dacts [data-workb] small{font-weight:400;font-size:12px}
 .dutybar [data-dutyb]{margin-left:4px}
 .bawayl{background:light-dark(#FFF4DF,#4A3108);border-left:3px solid #E8A33D}
+.bwork.pre{border-style:dashed;font-weight:600;opacity:.85}
+.dacts [data-dutyask]{flex:1 1 100%}

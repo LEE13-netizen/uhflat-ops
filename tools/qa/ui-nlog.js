@@ -7,6 +7,12 @@ const imps = page => page.evaluate(() => Object.values(JSON.parse(localStorage.g
 const fid = (page, k) => page.evaluate(k2 => { const f = document.getElementById('nlForm'); return f ? 'nl' + k2 + '_' + f.dataset.tg : ''; }, k);
 async function fill(page, vals) { for (const [k, v] of Object.entries(vals)) { const id = await fid(page, k); const el = page.locator('#' + id); const tag = await el.evaluate(e => e.tagName); if (tag === 'SELECT') await el.selectOption(v); else await el.fill(v); } }
 const msg = page => page.evaluate(() => (document.querySelector('.na-msg') || {}).innerText || '');
+// 고정 시간 대신 "될 때까지" 기다린다(최대 ms). 끝까지 안 되면 마지막 값을 그대로 돌려준다 → 통과·실패는 아래 rec가 가린다(느린 기기에서 거짓 실패를 줄임)
+async function until(page, read, ok, ms = 6000) { const t0 = Date.now(); for (;;) { const v = await read(page); if (ok(v) || Date.now() - t0 > ms) return v; await page.waitForTimeout(50); } }
+// 새로 고친 뒤 화면이 다 뜰 때까지: 저장소 연결 → 첫 그리기가 끝나면 바닥 안내 글(#foot)이 채워진다
+const ready = page => until(page, p => p.evaluate(() => ((document.getElementById('foot') || {}).textContent || '').trim()), Boolean, 8000);
+const nlReady = page => until(page, p => p.evaluate(() => !!document.querySelector('.nl-head') && !!document.getElementById('nlForm')), Boolean);   // 야간 기록 화면이 그려질 때까지
+const rowsN = page => page.evaluate(() => document.querySelectorAll('.nl-row').length);
 (async () => {
   const b = await chromium.launch();
   { // 키핑·시설에는 메뉴가 없다
@@ -112,19 +118,19 @@ const msg = page => page.evaluate(() => (document.querySelector('.na-msg') || {}
     const pg = U.page; await go(pg, 'nlog'); await pg.waitForTimeout(400);
     const upTxt = await pg.evaluate(() => (document.querySelector('.nl-up') || {}).innerText || '');
     rec('야간 기록 화면: 나이트 오딧 파일 올리기 · "OPS로 자료 전달" 안내', /나이트 오딧 파일 올리기/.test(upTxt) && /OPS로 자료 전달/.test(upTxt) && /관리자에게 따로 보내지 않아도/.test(upTxt), upTxt.replace(/\s+/g, ' ').slice(0, 90));
-    await pg.setInputFiles('#nlFile', [F(F2)]); await pg.waitForTimeout(900);
-    let m2 = await msg(pg), I2 = await issues(pg), M3 = await imps(pg);
+    await pg.setInputFiles('#nlFile', [F(F2)]);
+    let m2 = await until(pg, msg, t => /새 기록 7건/.test(t)), I2 = await issues(pg), M3 = await imps(pg);
     const uid = (I2[0] || {}).uid;
     rec('파일 올림: 기록 7건 · 올린 사람 계정 · 받은 파일 한 줄(직원 직접)', /파일 1개\(11\/30 밤\)/.test(m2) && /새 기록 7건/.test(m2) && I2.length === 7 && !!uid && I2.every(i => i.uid === uid && i.dev !== 'ops') && M3.length === 1 && M3[0].self === true && M3[0].uid === uid && M3[0].shift === '2026-11-30', m2.slice(0, 100));
     rec('가리기: 파일의 카드·전화·이름·예약번호 저장 안 됨', !['4312-3600-1169-4885', '010-4873-5221', 'felix', '1799289754', 'Diana'].some(t => JSON.stringify(I2).includes(t)), '');
     const hd = await pg.evaluate(() => (document.querySelector('.nl-head') || {}).innerText || '');
     rec('올린 밤은 마감한 것으로 남음', /마감함/.test(hd) && /나이트 오딧 파일 올림/.test(hd), hd.replace(/\s+/g, ' ').slice(0, 90));
-    rec('목록: 올린 기록 7건이 내 기록으로 보임', (await pg.evaluate(() => document.querySelectorAll('.nl-row').length)) === 7, '');
-    await pg.setInputFiles('#nlFile', [F(F2)]); await pg.waitForTimeout(700);
-    m2 = await msg(pg); I2 = await issues(pg); M3 = await imps(pg);
+    rec('목록: 올린 기록 7건이 내 기록으로 보임', (await until(pg, rowsN, n => n === 7)) === 7, '');
+    await pg.setInputFiles('#nlFile', [F(F2)]);
+    m2 = await until(pg, msg, t => /새 기록 0건/.test(t)); I2 = await issues(pg); M3 = await imps(pg);
     rec('같은 파일 다시: 새 0 · 이미 올린 7 · 줄 안 늘어남', /새 기록 0건/.test(m2) && /이미 올린 기록 7건/.test(m2) && I2.length === 7 && M3.length === 1 && M3[0].again === 1, m2.slice(0, 90));
-    await pg.setInputFiles('#nlFile', [F('not-na.json')]); await pg.waitForTimeout(500);
-    m2 = await msg(pg);
+    await pg.setInputFiles('#nlFile', [F('not-na.json')]);
+    m2 = await until(pg, msg, t => /올리지 못한 파일/.test(t));
     rec('다른 파일: 거절하고 이유를 알려 줌 · 저장 없음', /올리지 못한 파일/.test(m2) && /OPS로 자료 전달/.test(m2) && (await issues(pg)).length === 7, m2.slice(0, 90));
     // 올린 기록: 내용 고치기는 없고(나이트 오딧에서 고쳐 다시 올림), 상태·처리 예정일은 여기서
     const a1 = I2.find(i => /_a1$/.test(i.id));
@@ -135,9 +141,9 @@ const msg = page => page.evaluate(() => (document.querySelector('.na-msg') || {}
     I2 = await issues(pg);
     rec('처리 예정일 12/18 저장(이력 남음 · 수정 시각 그대로)', I2.find(i => i.id === a1.id).due === '2026-12-18' && I2.find(i => i.id === a1.id).log[0].act === '예정일' && I2.find(i => i.id === a1.id).uAt === a1.uAt, '');
     // 환불 대기를 직접 적는다(12/4 취소 → 12/18 환불 예정)
-    await pg.clock.setFixedTime(new Date('2026-12-05T01:10:00+09:00')); await pg.reload(); await pg.waitForTimeout(700);
+    await pg.clock.setFixedTime(new Date('2026-12-05T01:10:00+09:00')); await pg.reload(); await ready(pg);
     const k = pg.locator('#lock button:visible', { hasText: '프론트' }).first(); if (await k.count()) { await k.click(); await pg.waitForTimeout(500); }
-    await go(pg, 'nlog'); await pg.waitForTimeout(400);
+    await go(pg, 'nlog'); await nlReady(pg); await pg.waitForTimeout(400);
     await fill(pg, { Room: '905', Type: '⑪ 환불 대기(취소됐고 환불·정산 전)', Ch: '아고다', Content: '12/4 무료 취소 · 환불은 12/18 예정', Amt: '180000', Dir: '감소', Due: '2026-12-18' });
     await pg.click('#nlForm button[type=submit]'); await pg.waitForTimeout(500);
     I2 = await issues(pg);
@@ -148,9 +154,9 @@ const msg = page => page.evaluate(() => (document.querySelector('.na-msg') || {}
     // 관리자: 12/20 — 예정일(12/18)이 지남 · 11월에 생긴 건도 12월 화면 맨 위에 그대로
     const A2 = await open(b, { role: 'mg', time: '2026-12-20T10:00:00+09:00', keep: U.ctx });
     await U.ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
-    await go(A2.page, 'naudit'); await A2.page.waitForTimeout(700);
-    const ac = await A2.page.evaluate(() => ({ ym: (document.querySelector('.na-seg b') || {}).innerText, h: (document.querySelector('.na-allv') || {}).innerText || '', rows: [...document.querySelectorAll('.na-all .na-arow')].map(r => r.innerText.replace(/\s+/g, ' ')), chips: (document.querySelector('.na-chips') || {}).innerText || '',
-      note: [...document.querySelectorAll('.sl-notes li')].map(l => l.innerText).join(' | '), firstOver: (document.querySelector('.na-all .na-arow') || {}).className || '' }));
+    await go(A2.page, 'naudit');
+    const ac = await until(A2.page, pg2 => pg2.evaluate(() => ({ ym: (document.querySelector('.na-seg b') || {}).innerText, h: (document.querySelector('.na-allv') || {}).innerText || '', rows: [...document.querySelectorAll('.na-all .na-arow')].map(r => r.innerText.replace(/\s+/g, ' ')), chips: (document.querySelector('.na-chips') || {}).innerText || '',
+      note: [...document.querySelectorAll('.sl-notes li')].map(l => l.innerText).join(' | '), firstOver: (document.querySelector('.na-all .na-arow') || {}).className || '' })), v => v.rows.length === 6);
     // 안 끝난 것: a1(미해결·예정 12/18) a3(확인필요) a5(보류) a6(확인필요) c1(보고필요) + 환불 대기 = 6건, 예정일 지남 2건(a1 · 환불 대기)
     rec('관리자 12월 화면: 아직 안 끝난 특이사항 전체 6건 · 예정일 지남 2건 · 넘어온 것 5건', /2026년 12월/.test(ac.ym) && /6건/.test(ac.h) && /예정일 지남 2건/.test(ac.h) && /넘어온 것 5건/.test(ac.h) && ac.rows.length === 6, ac.h);
     rec('순서: 예정일 지난 것이 맨 위 · 보류도 들어 있음 · 며칠째 표시', /over/.test(ac.firstOver) && /지남/.test(ac.rows[0]) && ac.rows.some(r => /보류/.test(r)) && /\d+일째/.test(ac.rows[0]) && /보류 1건/.test(ac.chips), ac.rows[0].slice(0, 90));
@@ -185,9 +191,9 @@ const msg = page => page.evaluate(() => (document.querySelector('.na-msg') || {}
     const as = async (page, name, time) => {   // 그 직원으로 다시 들어온다(로그인 없는 시험 모드: 계정 대신 이름표)
       await page.evaluate(n => localStorage.setItem('opsFrameUi:staffTestUid', n), name);
       if (time) await page.clock.setFixedTime(new Date(time));
-      await page.reload(); await page.waitForTimeout(800);
+      await page.reload(); await ready(page);
       const k = page.locator('#lock button:visible', { hasText: '프론트' }).first(); if (await k.count()) { await k.click(); await page.waitForTimeout(500); }
-      await go(page, 'nlog'); await page.waitForTimeout(500);
+      await go(page, 'nlog'); await nlReady(page); await page.waitForTimeout(500);
     };
     const view = page => page.evaluate(() => ({ h: ((document.querySelector('.nl-row') || document.querySelector('.empty') || document.body).closest('section').querySelector('h2') || {}).innerText || '', rows: document.querySelectorAll('.nl-row').length, by: document.querySelectorAll('.nl-row .nl-by').length, foot: ([...document.querySelectorAll('section.card > p.sub')].pop() || {}).innerText || '', head: (document.querySelector('.nl-head') || {}).innerText || '' }));
     const U = await open(b, { role: 'fo', time: '2026-12-04T23:30:00+09:00' });
@@ -283,6 +289,32 @@ const msg = page => page.evaluate(() => (document.querySelector('.na-msg') || {}
     rec('관리자 "아직 안 끝난 특이사항"에는 전체가 그대로(해결한 환불 대기는 빠짐)', /건/.test(adm) && !/환불 대기/.test(adm), adm.replace(/\s+/g, ' ').slice(0, 80));
     const errs = U.log.concat(mg.log).filter(l => !/favicon|net::ERR/.test(l));
     rec('오류 없음(야간 파트 함께 보기)', !errs.length, errs.slice(0, 3).join(' | '));
+    await U.ctx.close();
+  }
+  // 11) 2026-12-03 자정이 지나면 화면이 스스로 다시 열린다(3분 넘게 손대지 않았을 때 · 보던 탭에서 바로 시작)
+  //     야간 기록 · 월정산 탭은 첫 그리기에서 저장소를 부르는데 그때는 저장소 연결 전이라, 시작이 통째로 멈췄다("연결하는 중…"에서 멈춤 · 저장 안 됨).
+  //     연결된 뒤에 받도록 고침(app.js nlSub · naSub). 전체 시험에서 가끔 나던 "Store.addOnce is not a function" 6건 실패의 원인이기도 하다
+  for (const [role, tab, sel, name] of [['fo', 'nlog', '.nl-head', '야간 기록'], ['mg', 'naudit', '.na-seg', '월정산·특이사항']]) {
+    const U = await open(b, { role, time: '2026-12-04T23:58:00+09:00' }); const pg = U.page;
+    const shown = p => p.evaluate(q => !!document.querySelector(q), sel);
+    await go(pg, tab); await until(pg, shown, Boolean);
+    await pg.evaluate(() => document.activeElement && document.activeElement.blur());
+    const nav = pg.waitForEvent('load', { timeout: 10000 }).then(() => true).catch(() => false);
+    await pg.clock.fastForward('00:06:00');   // 자정이 지나고 6분 동안 아무도 만지지 않음
+    const reloaded = await nav; await ready(pg); await until(pg, shown, Boolean);
+    const s = await pg.evaluate(q => ({ store: !!OPS.Store.backend, view: !!document.querySelector(q), day: (document.getElementById('clockD') || {}).innerText || '', wait: /연결하는 중/.test(document.body.innerText) }), sel);
+    rec(`자정 뒤 스스로 다시 열림: ${name} 화면이 그대로 뜸(저장소 연결됨 · "연결하는 중"에 멈추지 않음)`, reloaded && s.store && s.view && !s.wait && /12\/5/.test(s.day), JSON.stringify(s));
+    if (tab === 'nlog') {
+      let I = [];
+      if (s.view) {   // 화면이 안 떴으면 적을 칸이 없다 → 아래 줄이 실패로 남는다(시험은 멈추지 않음)
+        await fill(pg, { Room: '702', Type: '⑦ 이상값/오타', Ch: '아고다', Content: '자정 넘어 적은 기록', Amt: '10000', Dir: '감소' });
+        await pg.click('#nlForm button[type=submit]');
+        I = await until(pg, issues, l => l.length === 1);
+      }
+      rec('다시 열린 뒤에도 기록이 저장됨(근무일 12/4 밤)', I.length === 1 && I[0].date === '2026-12-04' && I[0].amt === 10000, `${I.length}건 · ` + (await msg(pg)).slice(0, 60));
+    }
+    const errs = U.log.filter(l => !/favicon|net::ERR/.test(l));
+    rec(`오류 없음(자정 뒤 다시 열림 · ${name})`, !errs.length, errs.slice(0, 3).join(' | '));
     await U.ctx.close();
   }
   await b.close();

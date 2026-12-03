@@ -3788,6 +3788,7 @@
   st.na = { closes: [], clBusy: false, issues: [], imps: [], sales: [], sub: false, ready: false, ym: "", open: "", prev: null, msg: "", err: false, errBy: false, busy: false, slBusy: false };
   function naSub() {
     if (st.na.sub || !OPS.isMgr(st.role) || !NA()) return;
+    if (!Store.backend) return;   // 저장소 연결 전(자정 뒤 스스로 다시 열려 이 탭에서 바로 시작할 때 · 2026-12-03): 여기서 받기를 걸면 시작이 통째로 멈춘다 → 연결된 뒤 다시 그릴 때 건다
     st.na.sub = true;
     const fail = e => { st.na.msg = "특이사항을 불러오지 못했습니다(관리자 계정인지 확인): " + ((e && e.message) || e); st.na.err = true; soon(); };
     // 기입 오류자는 따로 저장된다(naErr · DB 규칙 0024) → 읽어서 기록에 붙인다. 관리자 화면은 모두 보인다
@@ -3973,6 +3974,7 @@
   const nlWho = () => ({ uid: (OPS.Auth && OPS.Auth.uid) || (!OPS.Auth && mem.get("staffTestUid", "") ? "test:" + mem.get("staffTestUid", "") : "") || (st.me && st.me.id) || "local", name: (OPS.Auth && (OPS.Auth.name || OPS.Auth.label)) || actor().name || "근무자" });
   function nlSub() {
     if (st.nl.sub || !NA()) return;
+    if (!Store.backend) return;   // 저장소 연결 전(자정 뒤 스스로 다시 열려 이 탭에서 바로 시작할 때 · 2026-12-03): 여기서 받기를 걸면 시작이 통째로 멈춘다 → 연결된 뒤 다시 그릴 때 건다
     st.nl.sub = true;
     const fail = e => { st.nl.msg = "야간 기록을 불러오지 못했습니다: " + ((e && e.message) || e); st.nl.err = true; soon(); };
     Store.watch(NA().COL.issue, list => { st.nl.all = list; st.nl.ready = true; nlScope(); if (st.tab === "nlog") soon(); }, fail);

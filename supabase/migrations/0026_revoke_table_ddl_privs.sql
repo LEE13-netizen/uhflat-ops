@@ -8,6 +8,11 @@
 --   TRIGGER    : 이 표에 트리거를 만들 수 있다(쓰기 규칙을 우회하는 트리거를 심을 여지)
 --   MAINTAIN   : (PostgreSQL 17) VACUUM · ANALYZE · REINDEX · CLUSTER · LOCK TABLE. 표 잠금으로 전 직원 저장을 멈출 여지
 --     ※ MAINTAIN은 information_schema.table_privileges에 나오지 않는다. pg_class.relacl의 'm'으로 확인했다.
+-- LOCK TABLE은 이 변경 뒤에도 ops_docs에서는 막히지 않는다(staging 시험으로 확인, 판단: 그대로 둔다).
+--   근거: PostgreSQL은 UPDATE · DELETE · TRUNCATE · MAINTAIN 중 하나만 있어도 모든 잠금 모드를 허용한다.
+--   ops_docs는 화면 저장에 UPDATE · DELETE가 꼭 필요하므로 권한으로는 막을 수 없다(막으면 저장이 멈춘다).
+--   PostgREST는 LOCK 문을 내주지 않으므로 브라우저 API로는 쓸 수 없다. 다른 표 5개(읽기만)는 이제 ACCESS EXCLUSIVE 잠금이 막힌다.
+--   만약 앞으로 authenticated가 임의 SQL을 실행할 경로가 생기면 그때는 권한이 아니라 그 경로 자체를 막아야 한다.
 -- 지금 바로 악용되는 경로는 없다: PostgREST(브라우저 API)는 TRUNCATE · LOCK 등을 내주지 않는다.
 --   다만 앞으로 SECURITY INVOKER 함수나 다른 SQL 경로가 authenticated로 실행되면 바로 열리는 구멍이라 미리 닫는다.
 -- 바꾸지 않는 것: SELECT · INSERT · UPDATE · DELETE(화면이 쓰는 권한), feedback의 칸 단위 UPDATE, service_role 권한, RLS 정책, 트리거.

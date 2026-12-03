@@ -106,10 +106,22 @@ const ls = (page, c) => page.evaluate(c => JSON.parse(localStorage.getItem('opsF
   const dec = await page.evaluate(() => ({ e: (document.querySelector('.sl-empty') || {}).textContent || '', n: [...document.querySelectorAll('.sl-notes li')].map(x => x.textContent) }));
   rec('12월(진행 중·금액 없음): 안내', /12월 매출이 없습니다/.test(dec.e), dec.e.slice(0, 30));
   await page.click('[data-na="prevm"]'); await page.waitForTimeout(300);
-  // 보고서 복사: 월 매출 + 특이사항
+  // 보고서 복사: 월 매출 + 특이사항. 2026-12-03: 몇 차 마감 기준인지 동별로 한 줄(요약 문장 바로 아래)
+  const copy = async () => { await page.click('[data-na="copy"]'); await page.waitForTimeout(300); return (await page.evaluate(() => navigator.clipboard.readText())).split('\n'); };
+  await page.click('[data-na="close"][data-b="main"]'); await page.waitForTimeout(500);
+  let cl = await copy();
+  rec('보고서 복사 — 마감 기준 줄: 본관만 마감 → "본관 0차 마감 기준 · 신관 마감 전" + 지금 예약표 기준이라고 밝힘', /^정산 마감: 본관 0차 마감 기준\(12\/2 \d\d:\d\d 마감\) · 신관 마감 전 — 아래 숫자는 지금 올린 예약표 기준$/.test(cl[1]) && cl[2] === '', cl[1]);
+  await page.click('[data-na="close"][data-b="annex"]'); await page.waitForTimeout(500);
+  cl = await copy();
+  rec('보고서 복사 — 두 동 모두 마감: "본관 0차 마감 기준 · 신관 0차 마감 기준"(덧붙임 없음)', /^정산 마감: 본관 0차 마감 기준\([^)]*\) · 신관 0차 마감 기준\([^)]*\)$/.test(cl[1]), cl[1]);
+  const keep = await page.evaluate(() => JSON.parse(localStorage.getItem('opsFrame:v1:salesMonth'))['2026-11'].annex);
+  await page.evaluate(async () => { const an = JSON.parse(localStorage.getItem('opsFrame:v1:salesMonth'))['2026-11'].annex; an.rooms['아고다'][0] += 10000; await OPS.Store.merge('salesMonth', '2026-11', { annex: an }); }); await page.waitForTimeout(400);
+  cl = await copy();
+  rec('보고서 복사 — 마감 뒤 신관만 바뀜: "신관 0차 마감 뒤 바뀜(총 매출 +10,000원 · 다음 차수 마감 전)"', /본관 0차 마감 기준\([^)]*\) · 신관 0차 마감 뒤 바뀜\(총 매출 \+10,000원 · 다음 차수 마감 전\) — 아래 숫자는 지금 올린 예약표 기준$/.test(cl[1]), cl[1]);
+  await page.evaluate(async o => { await OPS.Store.merge('salesMonth', '2026-11', { annex: o }); await OPS.Store.remove('salesClose', '2026-11_annex_c0'); await OPS.Store.remove('salesClose', '2026-11_main_c0'); }, keep); await page.waitForTimeout(400);   // 되돌림
   await page.click('[data-na="copy"]'); await page.waitForTimeout(300);
   const clip = await page.evaluate(() => navigator.clipboard.readText());
-  rec('보고서 복사: 월 매출 표 + 기타 결제 + 특이사항', /^\[월 매출 · 2026-11\] 11월 총 매출 2,347,390원/.test(clip) && /아고다\t0\t937,390\t937,390/.test(clip) && /■ 특이사항/.test(clip), clip.split('\n')[0]);
+  rec('보고서 복사: 월 매출 표 + 기타 결제 + 특이사항 · 마감 전이면 "본관 마감 전 · 신관 마감 전"', /^\[월 매출 · 2026-11\] 11월 총 매출 2,347,390원/.test(clip) && /^정산 마감: 본관 마감 전 · 신관 마감 전 — 아래 숫자는 지금 올린 예약표 기준$/.test(clip.split('\n')[1]) && /아고다\t0\t937,390\t937,390/.test(clip) && /■ 특이사항/.test(clip), clip.split('\n').slice(0, 2).join(' / '));
   // 엑셀: 첫 시트 "월 매출"
   const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }).catch(() => null), page.click('[data-na="xlsx"]')]);
   let sheets = '';

@@ -1200,6 +1200,7 @@ body.ctltv .viewsw{display:none!important}
 @media(min-width:701px){.nl-row .na-rb{grid-template-columns:4.2em 4.6em 7em minmax(0,1fr) 8.5em 7.5em}}
 /* 2026-12-03 야간 파트 함께 보기: 동료가 적은 줄에 이름표 · 설정 카드 안내 */
 .nl-by{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:var(--line);color:var(--muted);font-size:12px;font-weight:600;white-space:nowrap}
+.nl-priv{margin-left:6px;color:var(--muted);font-size:12px;font-weight:500}
 .bothn{margin-top:6px;padding:8px 10px;border-radius:8px;background:var(--bg);border:1px solid var(--line)}
 /* [web] 2026-12-02 월 매출: 판매·단가 한 줄(예약표 월 집계표 기준) */
 .sl-book{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;margin:12px 0 0;padding:10px 14px;border-radius:8px;background:var(--soft);font-size:15px;font-variant-numeric:tabular-nums}

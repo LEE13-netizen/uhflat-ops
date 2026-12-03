@@ -285,6 +285,32 @@ const rowsN = page => page.evaluate(() => document.querySelectorAll('.nl-row').l
     rec('오류 없음(야간 파트 함께 보기)', !errs.length, errs.slice(0, 3).join(' | '));
     await U.ctx.close();
   }
+  // 11) 2026-12-03 자정이 지나면 화면이 스스로 다시 열린다(3분 넘게 손대지 않았을 때 · 보던 탭에서 바로 시작)
+  //     야간 기록 · 월정산 탭은 첫 그리기에서 저장소를 부르는데 그때는 저장소 연결 전이라, 시작이 통째로 멈췄다("연결하는 중…"에서 멈춤 · 저장 안 됨).
+  //     연결된 뒤에 받도록 고침(app.js nlSub · naSub). 전체 시험에서 가끔 나던 "Store.addOnce is not a function" 6건 실패의 원인이기도 하다
+  for (const [role, tab, sel, name] of [['fo', 'nlog', '.nl-head', '야간 기록'], ['mg', 'naudit', '.na-seg', '월정산·특이사항']]) {
+    const U = await open(b, { role, time: '2026-12-04T23:58:00+09:00' }); const pg = U.page;
+    const shown = p => p.evaluate(q => !!document.querySelector(q), sel);
+    await go(pg, tab); await until(pg, shown, Boolean);
+    await pg.evaluate(() => document.activeElement && document.activeElement.blur());
+    const nav = pg.waitForEvent('load', { timeout: 10000 }).then(() => true).catch(() => false);
+    await pg.clock.fastForward('00:06:00');   // 자정이 지나고 6분 동안 아무도 만지지 않음
+    const reloaded = await nav; await ready(pg); await until(pg, shown, Boolean);
+    const s = await pg.evaluate(q => ({ store: !!OPS.Store.backend, view: !!document.querySelector(q), day: (document.getElementById('clockD') || {}).innerText || '', wait: /연결하는 중/.test(document.body.innerText) }), sel);
+    rec(`자정 뒤 스스로 다시 열림: ${name} 화면이 그대로 뜸(저장소 연결됨 · "연결하는 중"에 멈추지 않음)`, reloaded && s.store && s.view && !s.wait && /12\/5/.test(s.day), JSON.stringify(s));
+    if (tab === 'nlog') {
+      let I = [];
+      if (s.view) {   // 화면이 안 떴으면 적을 칸이 없다 → 아래 줄이 실패로 남는다(시험은 멈추지 않음)
+        await fill(pg, { Room: '702', Type: '⑦ 이상값/오타', Ch: '아고다', Content: '자정 넘어 적은 기록', Amt: '10000', Dir: '감소' });
+        await pg.click('#nlForm button[type=submit]');
+        I = await until(pg, issues, l => l.length === 1);
+      }
+      rec('다시 열린 뒤에도 기록이 저장됨(근무일 12/4 밤)', I.length === 1 && I[0].date === '2026-12-04' && I[0].amt === 10000, `${I.length}건 · ` + (await msg(pg)).slice(0, 60));
+    }
+    const errs = U.log.filter(l => !/favicon|net::ERR/.test(l));
+    rec(`오류 없음(자정 뒤 다시 열림 · ${name})`, !errs.length, errs.slice(0, 3).join(' | '));
+    await U.ctx.close();
+  }
   await b.close();
   console.log(R.every(Boolean) ? 'ALL PASS' : 'SOME FAIL');
 })().catch(e => { console.log('[ERROR] ' + e.message); process.exit(1); });

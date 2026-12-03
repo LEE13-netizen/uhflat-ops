@@ -211,6 +211,17 @@ const msg = page => page.evaluate(() => (document.querySelector('.na-msg') || {}
     let I = await issues(pg), M = await imps(pg);
     const rf = I.find(i => i.type === '환불 대기') || {};
     rec('김야간이 올리고 적은 기록 8건 모두 김야간 계정', I.length === 8 && I.every(i => i.uid === 'test:김야간') && M.length === 1 && M[0].uid === 'test:김야간', I.length + '건 · ' + [...new Set(I.map(i => i.uid))].join(','));
+    // 기입 오류자(0024): 야간 기록 문서에는 없고 따로(naErr) 저장 · 적은 본인은 본다
+    const errDocs = page => page.evaluate(() => Object.entries(JSON.parse(localStorage.getItem('opsFrame:v1:naErr') || '{}')).map(([id, v]) => Object.assign({ id }, v)));
+    let E = await errDocs(pg);
+    const eRf = E.find(e => e.id === rf.id) || {};
+    rec('기입 오류자는 따로 저장: 야간 기록 문서 · 이력에는 없음 · naErr에 주인 계정과 함께', !JSON.stringify(I).includes('홍길동') && I.every(i => !('errBy' in i)) && eRf.errBy === '홍길동' && eRf.uid === 'test:김야간' && E.every(e => e.uid === 'test:김야간'), `naErr ${E.length}건`);
+    if (!(await pg.locator('.nl-row.on [data-nl="edit"]').count())) { await pg.click(`[data-nl="open"][data-id="${rf.id}"]`); await pg.waitForTimeout(250); }   // 저장 직후에는 그 줄이 이미 펼쳐져 있다
+    const own = await pg.evaluate(() => ((document.querySelector('.nl-row.on .na-det') || {}).innerText || '').replace(/\s+/g, ' '));
+    await pg.click(`.nl-row.on [data-nl="edit"]`); await pg.waitForTimeout(300);
+    const ownEd = await pg.inputValue('#' + await fid(pg, 'ErrBy'));
+    await pg.click('[data-nl="cancel"]'); await pg.waitForTimeout(200);
+    rec('적은 본인: 상세와 고치기 칸에 기입 오류자가 보임("관리자와 나만 봄")', /기입 오류자 홍길동/.test(own) && /관리자와 나만 봄/.test(own) && ownEd === '홍길동', own.slice(0, 80));
     // 박야간(12/18 밤 — 환불이 처리된 날): 앞 근무자가 남긴 건이 보이고, 끝낼 수 있다
     await as(pg, '박야간', '2026-12-18T23:10:00+09:00');
     v = await view(pg);
@@ -218,7 +229,15 @@ const msg = page => page.evaluate(() => (document.querySelector('.na-msg') || {}
     rec('동료(박야간) 화면: 김야간의 기록이 보임(안 끝난 건 전부) · 줄마다 적은 사람 이름표', exp >= 7 && v.rows === exp && v.by === exp && /아직 안 끝난 것/.test(v.h) && I.filter(i => i.s !== 'done').length === Number((v.h.match(/아직 안 끝난 것 (\d+)건/) || [])[1]), `줄 ${v.rows}/${I.length} · 이름표 ${v.by} · ${v.h.replace(/\s+/g, ' ').slice(0, 60)}`);
     await pg.click(`[data-nl="open"][data-id="${rf.id}"]`); await pg.waitForTimeout(250);
     let dt = await pg.evaluate(() => ({ edit: !!document.querySelector('.nl-row.on [data-nl="edit"]'), due: !!document.querySelector('.nl-row.on [data-nadue]'), st: document.querySelectorAll('.nl-row.on [data-nl="st"]').length, t: ((document.querySelector('.nl-row.on .na-det') || {}).innerText || '').replace(/\s+/g, ' ') }));
-    rec('동료 기록 상세: 적은 사람 · 기입 오류자 보임 · 상태 · 처리 예정일은 바꿀 수 있고 내용 고치기는 없음', !dt.edit && dt.due && dt.st === 4 && /적은 사람/.test(dt.t) && /야간 파트 동료/.test(dt.t) && /기입 오류자 홍길동/.test(dt.t) && /내용은 적은 사람이 고칩니다/.test(dt.t), dt.t.slice(0, 110));
+    const leak = await pg.evaluate(() => document.body.innerHTML.includes('홍길동') || document.body.innerHTML.includes('기입 오류자</dt>'));
+    rec('동료 기록 상세: 적은 사람은 보이고 기입 오류자는 안 보임(화면 어디에도 없음) · 상태 · 처리 예정일은 바꿀 수 있고 내용 고치기는 없음', !dt.edit && dt.due && dt.st === 4 && /적은 사람/.test(dt.t) && /야간 파트 동료/.test(dt.t) && !/기입 오류자/.test(dt.t) && !leak && /내용은 적은 사람이 고칩니다/.test(dt.t), dt.t.slice(0, 110));
+    // 프론트 부서장(관리자급)은 본다
+    await pg.evaluate(() => localStorage.setItem('opsFrameUi:staffTestHead', '1')); await as(pg, '박야간');
+    await pg.click(`[data-nl="open"][data-id="${rf.id}"]`); await pg.waitForTimeout(250);
+    const hd2 = await pg.evaluate(() => ((document.querySelector('.nl-row.on .na-det') || {}).innerText || '').replace(/\s+/g, ' '));
+    rec('프론트 부서장(관리자급): 동료 기록의 기입 오류자가 보임', /기입 오류자 홍길동/.test(hd2), hd2.slice(0, 80));
+    await pg.evaluate(() => localStorage.removeItem('opsFrameUi:staffTestHead')); await as(pg, '박야간');
+    await pg.click(`[data-nl="open"][data-id="${rf.id}"]`); await pg.waitForTimeout(250);
     await pg.click(`.nl-row.on [data-nl="st"][data-v="해결"]`); await pg.waitForTimeout(500);
     I = await issues(pg);
     const r2 = I.find(i => i.id === rf.id) || {};
@@ -230,6 +249,8 @@ const msg = page => page.evaluate(() => (document.querySelector('.na-msg') || {}
     rec('동료가 처리 예정일을 적음: 저장 · 주인 그대로', I.find(i => i.id === a1.id).due === '2026-12-24' && I.find(i => i.id === a1.id).uid === 'test:김야간', '');
     await pg.setInputFiles('#nlFile', [F2]); await pg.waitForTimeout(900);
     const m3 = await msg(pg); I = await issues(pg); M = await imps(pg);
+    const E2 = await errDocs(pg);
+    rec('동료가 상태 · 예정일 · 파일을 건드려도 기입 오류자 문서는 그대로(주인 · 값)', JSON.stringify(E2.map(e => [e.id, e.uid, e.errBy]).sort()) === JSON.stringify(E.map(e => [e.id, e.uid, e.errBy]).sort()) && !JSON.stringify(I).includes('홍길동'), `naErr ${E2.length}건`);
     rec('동료가 같은 파일을 다시 올림: 겹침 없이 "이미 올린 기록 7건" · 주인 · 받은 파일 줄 그대로', /이미 올린 기록 7건/.test(m3) && !/다른 사람이 먼저/.test(m3) && I.length === 8 && I.every(i => i.uid === 'test:김야간') && M.length === 1 && M[0].uid === 'test:김야간' && M[0].again === 1, m3.slice(0, 90));
     await pg.setViewportSize({ width: 390, height: 800 }); await pg.waitForTimeout(300);
     const mo = await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth);
@@ -248,6 +269,11 @@ const msg = page => page.evaluate(() => (document.querySelector('.na-msg') || {}
     // 관리자 화면에는 그대로 전체
     await go(mg.page, 'naudit'); await mg.page.waitForTimeout(600);
     const adm = await mg.page.evaluate(() => (document.querySelector('.na-all') || {}).innerText || '');
+    // 관리자 화면: 기입 오류자 보기를 켜면 보인다(해결한 환불 대기 건 = 12월 목록)
+    await mg.page.evaluate(id => { const b = document.querySelector('[data-naopen="' + id + '"], [data-na="open"][data-id="' + id + '"]'); if (b) b.click(); }, rf.id); await mg.page.waitForTimeout(300);
+    const eb = mg.page.locator('[data-na="errby"]').first(); if (await eb.count()) { await eb.click(); await mg.page.waitForTimeout(300); }
+    const admHtml = await mg.page.evaluate(() => document.body.innerText.replace(/\s+/g, ' '));
+    rec('관리자 화면: 기입 오류자 보기를 켜면 그 기록의 기입 오류자가 보임', /기입 오류자/.test(admHtml) && /홍길동/.test(admHtml), (admHtml.match(/기입 오류자.{0,30}/) || [''])[0]);
     rec('관리자 "아직 안 끝난 특이사항"에는 전체가 그대로(해결한 환불 대기는 빠짐)', /건/.test(adm) && !/환불 대기/.test(adm), adm.replace(/\s+/g, ' ').slice(0, 80));
     const errs = U.log.concat(mg.log).filter(l => !/favicon|net::ERR/.test(l));
     rec('오류 없음(야간 파트 함께 보기)', !errs.length, errs.slice(0, 3).join(' | '));

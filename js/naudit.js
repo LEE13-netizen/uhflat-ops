@@ -8,7 +8,7 @@
    화면과 분리한 순수 계산(시험 가능). 저장은 넘겨받은 Store로만 한다. */
 (function (G) {
   const OPS = G.OPS = G.OPS || {};
-  const COL = { issue: "naIssue", imp: "naImport" };
+  const COL = { issue: "naIssue", imp: "naImport", err: "naErr" };   // err(2026-12-03, DB 규칙 0024) = 기입 오류자만 따로. 관리자급 · 적은 본인만 읽는다
   const KIND = "uhc-staff-export";
   const pad = n => String(n).padStart(2, "0");
   const kstYmd = ms => { const d = new Date(ms + 9 * 36e5); return d.getUTCFullYear() + "-" + pad(d.getUTCMonth() + 1) + "-" + pad(d.getUTCDate()); };
@@ -118,7 +118,8 @@
   }
 
   // 무엇을 할지(새 기록 · 바뀐 기록 · 같은 기록)
-  function plan(parsed, existing) {
+  // canErr(cur) = 그 기록의 기입 오류자를 내가 볼 수 있는가(기본: 모두 — 관리자 화면). 못 보는 기록은 기입 오류자를 비교하지 않는다(값을 모르므로)
+  function plan(parsed, existing, canErr) {
     const ex = existing instanceof Map ? existing : new Map((existing || []).map(x => [x.id, x]));
     const out = { meta: parsed.meta, items: [], n: { new: 0, upd: 0, same: 0 } };
     const seen = new Set();
@@ -127,7 +128,8 @@
       const cur = ex.get(id);
       if (!cur) { out.items.push({ id, kind: "new", data: r }); out.n.new++; return; }
       if ((r.uAt || 0) > (cur.uAt || 0)) {
-        const ch = SAME_KEYS.filter(k => JSON.stringify(cur[k] == null ? null : cur[k]) !== JSON.stringify(r[k] == null ? null : r[k])).map(k => [k, cur[k] == null ? null : cur[k], r[k] == null ? null : r[k]]);
+        const eq = (k, a, b) => k === "errBy" ? (a || "") === (b || "") : JSON.stringify(a == null ? null : a) === JSON.stringify(b == null ? null : b);
+        const ch = SAME_KEYS.filter(k => (k !== "errBy" || !canErr || canErr(cur)) && !eq(k, cur[k], r[k])).map(k => [k, cur[k] == null ? null : cur[k], r[k] == null ? null : r[k]]);
         if (ch.length) { out.items.push({ id, kind: "upd", data: r, prevUAt: cur.uAt == null ? null : cur.uAt, prevUid: cur.uid ? String(cur.uid) : "", ch }); out.n.upd++; return; }
       }
       out.items.push({ id, kind: "same" }); out.n.same++;
@@ -139,6 +141,21 @@
   // own = { uid }(2026-12-03): 야간 직원이 자기 파일을 직접 올릴 때. 기록마다 올린 사람 계정(uid)을 남긴다 → 직원은 자기가 올린 기록만 읽고 고친다(DB 규칙 0022).
   //   기록 번호는 관리자가 올릴 때와 같다(기기 + 고유번호) → 같은 파일을 관리자가 또 올려도 중복되지 않는다.
   //   다른 사람(관리자·다른 직원)이 이미 올린 기록은 직원에게 보이지 않으므로 "새 기록"으로 계산되지만, 저장할 때 걸러진다(conflict로 셈 — 덮어쓰지 못함)
+  // ---------- 기입 오류자(2026-12-03, DB 규칙 0024) ----------
+  // 야간 기록(naIssue)은 야간 파트가 함께 본다. 기입 오류자는 관리자급 · 적은 본인만 보도록 문서를 나눠(naErr, 같은 번호) 저장한다
+  const noErr = d => { const o = Object.assign({}, d); delete o.errBy; return o; };
+  async function saveErr(Store, id, uid, errBy, prev, who, now) {
+    errBy = String(errBy || "").trim(); prev = String(prev || "").trim();
+    if (errBy === prev) return false;
+    await Store.merge(COL.err, id, Object.assign(uid ? { uid: String(uid) } : {}, { errBy, uAt: now, uBy: who, log: [{ at: now, who, act: "기입 오류자", ch: [["errBy", prev || null, errBy || null]] }] }));
+    return true;
+  }
+  const errTry = async (res, fn) => { try { await fn(); } catch (e) { res.errFail = (res.errFail || 0) + 1; } };   // 기입 오류자 저장만 실패해도 기록 자체는 들어간 것으로 센다
+  // 기록 목록에 기입 오류자를 붙인다. errs = 내가 읽을 수 있는 naErr 문서들, can(x) = 화면에서도 보여 줄 기록인가(서버 규칙과 같은 조건)
+  function withErr(list, errs, can) {
+    const m = new Map((errs || []).map(e => [e.id, e]));
+    return (list || []).map(x => { const e = m.get(x.id), v = e && (!can || can(x)) ? String(e.errBy || "") : ""; return (x.errBy || "") === v && x.errBy != null ? x : Object.assign({}, x, { errBy: v }); });
+  }
   async function apply(Store, pl, admin, own) {
     const now = Date.now(), m = pl.meta, fileRef = { file: m.file, by: m.by, dev: m.device, at: m.exportedAt };
     const U = own && own.uid ? { uid: String(own.uid) } : {};
@@ -147,15 +164,18 @@
       if (it.kind === "same") continue;
       try {
         if (it.kind === "new") {
-          const ok = await Store.addOnce(COL.issue, it.id, Object.assign({}, it.data, U, { firstFile: fileRef, lastFile: fileRef, inAt: now,
+          const ok = await Store.addOnce(COL.issue, it.id, Object.assign(noErr(it.data), U, { firstFile: fileRef, lastFile: fileRef, inAt: now,
             log: [{ at: now, who: admin, act: "받음", file: m.file }] }));
-          if (ok) res.new++; else if (U.uid) res.dup = (res.dup || 0) + 1; else res.conflict++;   // 직원: 내게 안 보이는 기록 = 다른 사람이 먼저 올림(겹쳐 저장하지 않음)
+          if (ok) { res.new++; if (it.data.errBy) await errTry(res, () => saveErr(Store, it.id, U.uid, it.data.errBy, "", admin, now)); }
+          else if (U.uid) res.dup = (res.dup || 0) + 1; else res.conflict++;   // 직원: 내게 안 보이는 기록 = 다른 사람이 먼저 올림(겹쳐 저장하지 않음)
         } else {
           // 고칠 때는 처음 올린 사람의 기록으로 남긴다(야간 파트 동료 · 관리자가 올린 기록을 내가 다시 올려도 주인이 바뀌지 않는다 — 0023)
           const keep = it.prevUid != null ? (it.prevUid ? { uid: it.prevUid } : {}) : U;
-          const ok = await Store.mergeIf(COL.issue, it.id, Object.assign({}, it.data, keep, { lastFile: fileRef,
-            log: [{ at: now, who: admin, act: "정정", file: m.file, ch: it.ch.slice(0, 12).map(([k, a, b]) => [k, typeof a === "string" ? a.slice(0, 120) : a, typeof b === "string" ? b.slice(0, 120) : b]) }] }), { uAt: it.prevUAt });
-          if (ok) res.upd++; else res.conflict++;
+          // 기입 오류자는 야간 기록 문서 · 이력에 넣지 않고 따로 저장한다(0024)
+          const chI = it.ch.filter(c => c[0] !== "errBy"), chE = it.ch.find(c => c[0] === "errBy");
+          const ok = !chI.length ? true : await Store.mergeIf(COL.issue, it.id, Object.assign(noErr(it.data), keep, { lastFile: fileRef,
+            log: [{ at: now, who: admin, act: "정정", file: m.file, ch: chI.slice(0, 12).map(([k, a, b]) => [k, typeof a === "string" ? a.slice(0, 120) : a, typeof b === "string" ? b.slice(0, 120) : b]) }] }), { uAt: it.prevUAt });
+          if (ok) { res.upd++; if (chE) await errTry(res, () => saveErr(Store, it.id, it.prevUid != null ? it.prevUid : U.uid, chE[2], chE[1], admin, now)); } else res.conflict++;
         }
       } catch (e) { res.fail++; res.err = e && e.message; }
     }
@@ -295,11 +315,17 @@
     now = now || Date.now();
     const id = prev ? prev.id : opsId(rec.uid, rec.lid);
     if (prev) rec = Object.assign({}, rec, { uid: prev.uid, lid: prev.lid });   // 고쳐도 처음 적은 사람의 기록으로 남는다
-    if (!prev) { const ok = await Store.addOnce(COL.issue, id, Object.assign({}, rec, { inAt: now, log: [{ at: now, who: who.name, act: "기록" }] })); if (!ok) throw new Error("같은 기록이 이미 있습니다. 화면을 새로 고친 뒤 다시 해 주세요."); return { id, kind: "new" }; }
+    if (!prev) {
+      const ok = await Store.addOnce(COL.issue, id, Object.assign(noErr(rec), { inAt: now, log: [{ at: now, who: who.name, act: "기록" }] })); if (!ok) throw new Error("같은 기록이 이미 있습니다. 화면을 새로 고친 뒤 다시 해 주세요.");
+      if (rec.errBy) await saveErr(Store, id, rec.uid, rec.errBy, "", who.name, now);   // 기입 오류자는 따로(0024)
+      return { id, kind: "new" };
+    }
     const nz = v => v == null || v === "" ? null : v;
     const ch = FORM_KEYS.filter(k => JSON.stringify(nz(prev[k])) !== JSON.stringify(nz(rec[k]))).map(k => [k, prev[k] == null ? null : prev[k], rec[k] == null ? null : rec[k]]);
     if (!ch.length) return { id, kind: "same" };
-    await Store.merge(COL.issue, id, Object.assign({}, rec, { log: [{ at: now, who: who.name, act: "수정", ch: ch.slice(0, 12).map(([k, a, b]) => [k, typeof a === "string" ? a.slice(0, 120) : a, typeof b === "string" ? b.slice(0, 120) : b]) }] }));
+    const chI = ch.filter(c => c[0] !== "errBy"), chE = ch.find(c => c[0] === "errBy");
+    if (chI.length) await Store.merge(COL.issue, id, Object.assign(noErr(rec), { log: [{ at: now, who: who.name, act: "수정", ch: chI.slice(0, 12).map(([k, a, b]) => [k, typeof a === "string" ? a.slice(0, 120) : a, typeof b === "string" ? b.slice(0, 120) : b]) }] }));
+    if (chE) await saveErr(Store, id, prev.uid, chE[2], chE[1], who.name, now);
     return { id, kind: "upd", ch };
   }
   // 상태만 바꾸기(적은 사람·관리자). 예약 오류 = 미해결/확인필요/보류/해결, 시설·컴플레인 = 처리중/보고필요/처리완료
@@ -364,5 +390,5 @@
   }
 
   OPS.NA = { COL, KIND, mask, parse, plan, apply, month, headline, basisText, reportText, amountText, docId, shiftOf, kstYmd, reType, chName, STATE_LABEL, FIELD_LABEL, won, signed, mdOf, openAll, openHeadline, openText, setDue,
-    OPS_DEV, RE_TYPES, RE_STATUS, CH_FORM, CPL, fromForm, saveDirect, setStatus, closeShift, closeId, opsId };
+    OPS_DEV, RE_TYPES, RE_STATUS, CH_FORM, CPL, fromForm, saveDirect, setStatus, closeShift, closeId, opsId, withErr, saveErr };
 })(typeof window !== "undefined" ? window : globalThis);

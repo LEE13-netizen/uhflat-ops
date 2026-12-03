@@ -54,6 +54,7 @@
         return () => listeners[c].delete(fn);
       },
       watchWhere(c, field, value, fn) { return this.watch(c, list => fn(list.filter(x => x[field] === value))); },
+      async listWhere(c, field, value) { return list(c).filter(x => x[field] === value); },
       _reload(c) { delete cache[c]; emit(c); }
     };
   }
@@ -122,6 +123,7 @@
     get(c, id) { return this.backend.get(c, id); },
     remove(c, id) { return this.backend.remove(c, id); },
     all(c) { return this.backend.all(c); },
+    get listWhere() { const b = this.backend; return b && b.listWhere ? (c, f, v) => b.listWhere(c, f, v) : undefined; },   // [web] 한 값으로 걸러 한 번 받기(실패는 오류). 백엔드에 없으면 undefined
     get refresh() { const b = this.backend; return b && b.refresh ? c => b.refresh(c) : undefined; },   // [web] 서버에서 다시 받기(백엔드에 없으면 undefined)
     watch(c, fn, onErr) { return this.backend.watch(c, fn, onErr); },
     watchWhere(c, field, value, fn, onErr) { return this.backend.watchWhere(c, field, value, fn, onErr); }

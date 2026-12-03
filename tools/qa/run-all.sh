@@ -84,8 +84,6 @@ PY2
   if [ "$GV" -gt 0 ]; then echo "   $GV 건 — 화면 동작이 서버에서 거절됨:"; grep -o "__guard?[^ ]*" "$W/srv.log" | python3 -c "import sys,urllib.parse; [print('     '+urllib.parse.unquote(l.strip()[8:])) for l in sys.stdin]" | sort | uniq -c | head -20; FAIL=1; else echo "   0건"; fi
 else echo "건너뜀: playwright 없음"; fi
 say "6. 배포 버전(휴대폰 캐시)"
-V_NOW=$(grep -o 'OPS_V="[0-9a-z]*"' "$ROOT/index.html" | head -1)
-V_MAIN=$(cd "$ROOT" && git show origin/main:index.html 2>/dev/null | grep -o 'OPS_V="[0-9a-z]*"' | head -1)
-if [ -n "$V_NOW" ] && [ "$V_NOW" = "$V_MAIN" ] && ! (cd "$ROOT" && git diff --quiet origin/main -- js web index.html 2>/dev/null); then echo "경고: 화면 파일이 main과 다른데 $V_NOW 가 같음 — index.html OPS_V·?v= 를 올려야 휴대폰에 바로 반영"; else echo "버전 $V_NOW (main ${V_MAIN:-없음})"; fi
+bash "$QA/ops-v-check.sh" || FAIL=1
 say "결과: $([ $FAIL = 0 ] && echo 통과 || echo 실패)  (기록: $W)"
 exit $FAIL

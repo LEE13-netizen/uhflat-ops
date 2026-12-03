@@ -1178,19 +1178,19 @@
     if (boardM() === DEMO && st.store !== "db") return connCard("운영 요약");
     const D = ctlData(), { M, K, stMap, stage, I, now, isToday } = D, down = OPS.Conn && OPS.Conn.state === "down";
     const today = D.today, dates = weekChips();
-    const tile = (n, label, sub, attrs, tone) => `<button type="button" class="ctl-kpi ${tone || ""}" ${attrs || "disabled"}><b>${n == null ? "—" : n}</b><span>${esc(label)}</span>${sub ? `<small>${sub}</small>` : ""}</button>`;
+    const tile = (n, label, sub, attrs, tone, kind) => `<button type="button" class="ctl-kpi ${kind ? "k-" + kind : ""} ${tone || ""}" ${attrs || "disabled"}><b>${n == null ? "—" : n}</b><span>${esc(label)}</span>${sub ? `<small>${sub}</small>` : ""}</button>`;
     const cnt = k => countIn(K.sets[k] || new Set());
     const saleN = D.sale.length, occP = D.occ == null || !saleN ? null : Math.round(D.occ / saleN * 100);
     const ov = `<section class="ctl-ov" aria-label="호텔 전체 현황">
-      ${tile(D.ids.length, "전체 객실", D.nsSet.size ? `판매 제한 ${D.nsSet.size}` : "")}
-      ${tile(saleN, "판매 가능", D.oooL.length ? `판매 중지 ${D.oooL.length}` : "")}
-      ${tile(occP == null ? null : occP + "%", "오늘 밤 점유율", D.occ == null ? "예약표 없음" : `${D.occ} / ${saleN}실`)}
-      ${tile(K.hasDay ? cnt("c-out") : null, "퇴실", "", `data-gotab="board" data-bfset="c-out"`)}
-      ${tile(K.hasDay ? cnt("c-in") : null, "입실 예정", "", `data-gotab="board" data-bfset="c-in"`)}
-      ${tile(K.hasDay ? cnt("c-stay") : null, "연박(재실)", "", `data-gotab="board" data-bfset="c-stay"`)}
-      ${tile(K.hasDay ? `${K.rc.ready}/${K.rc.total}` : null, "당일 입실 준비", "", `data-gotab="board" data-bfset="rd-ready"`, K.hasDay && K.rc.total && K.rc.ready === K.rc.total ? "ok" : "")}
-      ${tile(cnt("c-vip"), "VIP", cnt("o-vipwait") ? `인스펙 대기 ${cnt("o-vipwait")}` : "", `data-gotab="board" data-bfset="c-vip"`, cnt("o-vipwait") ? "a" : "")}
-      ${tile(D.red, "긴급 이슈", I.length - D.red ? `주의 ${I.length - D.red}` : "", "", D.red ? "r" : "")}
+      ${tile(D.ids.length, "전체 객실", D.nsSet.size ? `판매 제한 ${D.nsSet.size}` : "", "", "", "all")}
+      ${tile(saleN, "판매 가능", D.oooL.length ? `판매 중지 ${D.oooL.length}` : "", "", "", "sale")}
+      ${tile(occP == null ? null : occP + "%", "오늘 밤 점유율", D.occ == null ? "예약표 없음" : `${D.occ} / ${saleN}실`, "", "", "occ")}
+      ${tile(K.hasDay ? cnt("c-out") : null, "퇴실", "", `data-gotab="board" data-bfset="c-out"`, "", "out")}
+      ${tile(K.hasDay ? cnt("c-in") : null, "입실 예정", "", `data-gotab="board" data-bfset="c-in"`, "", "in")}
+      ${tile(K.hasDay ? cnt("c-stay") : null, "연박(재실)", "", `data-gotab="board" data-bfset="c-stay"`, "", "stay")}
+      ${tile(K.hasDay ? `${K.rc.ready}/${K.rc.total}` : null, "당일 입실 준비", "", `data-gotab="board" data-bfset="rd-ready"`, K.hasDay && K.rc.total && K.rc.ready === K.rc.total ? "ok" : "", "rd")}
+      ${tile(cnt("c-vip"), "VIP", cnt("o-vipwait") ? `인스펙 대기 ${cnt("o-vipwait")}` : "", `data-gotab="board" data-bfset="c-vip"`, cnt("o-vipwait") ? "a" : "", "vip")}
+      ${tile(D.red, "긴급 이슈", I.length - D.red ? `주의 ${I.length - D.red}` : "", "", D.red ? "r" : "", "hot")}
     </section>`;
     // ② 객실: 동마다 층을 위로 쌓는다(창문 = 객실)
     const blds = M.buildings.filter(b => st.rb === "all" || b.id === st.rb);
@@ -1253,11 +1253,11 @@
     const head = `<div class="ctl-h"><div><span class="ctl-en">HOTEL OPERATION CONTROL CENTER</span><h1>운영 요약</h1></div>
       <div class="chips dates">${dates.map(x => `<button type="button" data-rdate="${esc(x)}" aria-pressed="${x === st.rdate}">${esc(x.slice(5).replace("-", "/"))}${x === today ? " 오늘" : ""}</button>`).join("")}</div>
       ${multiB() ? `<div class="chips">${[{ id: "all", name: "전체" }].concat(M.buildings).map(b => `<button type="button" data-rb="${esc(b.id)}" aria-pressed="${b.id === st.rb}">${esc(b.name)}</button>`).join("")}</div>` : ""}
-      <button type="button" class="ctl-tvb" data-ctl="tv" aria-pressed="${document.body.classList.contains("ctltv")}">${document.body.classList.contains("ctltv") ? "TV 보기 끝" : "TV 보기"}</button></div>`;
+      <button type="button" class="ctl-tvb" data-ctl="tv" aria-pressed="${document.body.classList.contains("ctltv")}" title="${document.body.classList.contains("ctltv") ? "메뉴를 다시 보이게 합니다(Esc)" : "메뉴를 숨기고 한 화면에 크게 띄웁니다(벽 모니터용) · 끝낼 때 Esc"}">${document.body.classList.contains("ctltv") ? "✕ 전체 화면 끝내기" : "⛶ 전체 화면"}</button></div>`;
     return `<div class="ctl${down ? " is-down" : ""}">${head}${down ? `<div class="ctl-down" role="alert">연결 끊김 — 아래 숫자는 마지막 갱신 ${st.lastRecv ? esc(hm(st.lastRecv).split(" ")[1]) : "-"} 기준입니다. 자동으로 다시 연결합니다.</div>` : ""}
       ${ctlStatus(D)}${ov}<div class="ctl-grid">${roomsZ}${issZ}</div>${timeZ}<div class="ctl-grid3">${flowZ}${fmZ}${insZ}</div></div>`;
   }
-  // TV 보기: 스크롤 없이 한 화면(조작 없음). 넘치면 전체를 줄인다
+  // [web] 2026-12-03 전체 화면(예전 이름 "TV 보기"): 스크롤 없이 한 화면(조작 없음). 넘치면 전체를 줄인다. 숫자 칸은 종류 색(k-*)
   function ctlFit() {
     const c = document.querySelector(".ctl"); if (!c) return;
     c.style.zoom = "";

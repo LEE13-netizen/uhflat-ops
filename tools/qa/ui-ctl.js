@@ -56,12 +56,17 @@ const num = (page, sel) => page.evaluate(s => { const e = document.querySelector
     const down = await page.evaluate(() => { const d = document.querySelector('.ctl-down'); return d ? d.textContent : ''; });
     rec('연결 끊김 → 마지막 갱신 시각 표시', /연결 끊김.*마지막 갱신/.test(down), down.slice(0, 40));
     await page.evaluate(() => { delete window.OPS.Conn; dispatchEvent(new Event('ops-conn')); }); await page.waitForTimeout(200);
-    // TV 보기: 머리 숨김 + 한 화면
+    // 2026-12-03 운영 요약 색: 검정 관제 화면 → 앱 밝은 화면 + 숫자 칸 종류 색 · 단추 이름 "전체 화면"
+    const col = await page.evaluate(() => { const lum = c => { const m = c.match(/[\d.]+/g).map(Number); return (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255; };
+      const ks = [...document.querySelectorAll('.ctl-kpi b')].map(b => getComputedStyle(b).color);
+      return { bg: lum(getComputedStyle(document.querySelector('.ctl')).backgroundColor), kinds: new Set(ks).size, btn: document.querySelector('[data-ctl="tv"]').textContent.trim() }; });
+    rec('운영 요약: 밝은 바탕(검정 아님) · 숫자 칸 종류별 색 5가지 이상 · 단추 "전체 화면"', col.bg > 0.7 && col.kinds >= 5 && /전체 화면/.test(col.btn) && !/TV/.test(col.btn), `바탕 밝기 ${col.bg.toFixed(2)} · 숫자 색 ${col.kinds}가지 · 단추 "${col.btn}"`);
+    // 전체 화면(예전 TV 보기): 머리 숨김 + 한 화면
     await page.setViewportSize({ width: 1920, height: 1080 });
     await page.click('[data-ctl="tv"]'); await page.waitForTimeout(400);
     const tv = await page.evaluate(() => ({ head: getComputedStyle(document.querySelector('header')).display, fit: document.querySelector('.ctl').getBoundingClientRect().bottom <= innerHeight + 24, main: parseFloat(getComputedStyle(document.querySelector('.ctl-main')).fontSize) * (+document.querySelector('.ctl').style.zoom || 1) }));
     await page.keyboard.press('Escape'); await page.waitForTimeout(200);
-    rec('TV 보기: 메뉴 숨김 · 한 화면 · 상태 문장 28px 이상', tv.head === 'none' && tv.fit && tv.main >= 28, `머리 ${tv.head} · 한 화면 ${tv.fit} · 문장 ${tv.main.toFixed(1)}px`);
+    rec('전체 화면: 메뉴 숨김 · 한 화면 · 상태 문장 28px 이상', tv.head === 'none' && tv.fit && tv.main >= 28, `머리 ${tv.head} · 한 화면 ${tv.fit} · 문장 ${tv.main.toFixed(1)}px`);
     rec('오류 없음', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
     await ctx.close();
   }

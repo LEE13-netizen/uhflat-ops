@@ -236,6 +236,12 @@ const msg = page => page.evaluate(() => (document.querySelector('.na-msg') || {}
     await pg.click(`[data-nl="open"][data-id="${rf.id}"]`); await pg.waitForTimeout(250);
     const hd2 = await pg.evaluate(() => ((document.querySelector('.nl-row.on .na-det') || {}).innerText || '').replace(/\s+/g, ' '));
     rec('프론트 부서장(관리자급): 동료 기록의 기입 오류자가 보임', /기입 오류자 홍길동/.test(hd2), hd2.slice(0, 80));
+    // 2026-12-03 0025: 프론트 책임 매니저도 본다(서버 private.na_err_ok와 같은 조건)
+    await pg.evaluate(() => { localStorage.removeItem('opsFrameUi:staffTestHead'); localStorage.setItem('opsFrameUi:staffTestLead', '1'); }); await as(pg, '박야간');
+    await pg.click(`[data-nl="open"][data-id="${rf.id}"]`); await pg.waitForTimeout(250);
+    const ld2 = await pg.evaluate(() => ((document.querySelector('.nl-row.on .na-det') || {}).innerText || '').replace(/\s+/g, ' '));
+    rec('프론트 책임 매니저: 동료 기록의 기입 오류자가 보임', /기입 오류자 홍길동/.test(ld2), ld2.slice(0, 80));
+    await pg.evaluate(() => localStorage.removeItem('opsFrameUi:staffTestLead'));
     await pg.evaluate(() => localStorage.removeItem('opsFrameUi:staffTestHead')); await as(pg, '박야간');
     await pg.click(`[data-nl="open"][data-id="${rf.id}"]`); await pg.waitForTimeout(250);
     await pg.click(`.nl-row.on [data-nl="st"][data-v="해결"]`); await pg.waitForTimeout(500);

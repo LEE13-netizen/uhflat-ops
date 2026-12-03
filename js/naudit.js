@@ -56,7 +56,7 @@
   const RE_TYPE = [
     [/판매금액|입금가/, "판매금액·입금가 혼동"], [/중복/, "중복 입력(두 방)"], [/완전\s*누락|예약\s*누락/, "예약 누락"],
     [/월\s*경계|월경계/, "월 경계 나눔 오류"], [/날짜/, "날짜 잘못 입력"], [/방\s*배정|PMS/i, "방 배정이 PMS와 다름"],
-    [/이상값|오타/, "금액·글자 오타"], [/미기재|정보/, "정보 누락"], [/취소/, "취소건이 매출로 남음"], [/기타/, "기타 예약 오류"]
+    [/이상값|오타/, "금액·글자 오타"], [/미기재|정보/, "정보 누락"], [/환불/, "환불 대기"], [/취소/, "취소건이 매출로 남음"], [/기타/, "기타 예약 오류"]
   ];
   const reType = t => { const s = String(t || "").replace(/^[\s①-⑳]+/, ""); const hit = RE_TYPE.find(([re]) => re.test(s)); return hit ? hit[1] : (s || "유형 미기재"); };
   const CH = [[/아고다|agoda/i, "아고다"], [/익스|expedia/i, "익스피디아"], [/부킹|booking/i, "부킹닷컴"], [/트립|trip\.?com/i, "트립닷컴"], [/디다|dida/i, "디다트래블"],
@@ -98,12 +98,13 @@
       s: cpState(r.status || "", r.followUp, r.followUpDone), content: mask(r.content), action: mask(r.action), remark: mask(r.note), handler: String(r.handler || "").trim() });
   }
   const SAME_KEYS = ["date", "room", "type", "typeRaw", "ch", "amt", "dir", "before", "after", "stRaw", "s", "content", "remark", "errBy", "sev", "fu", "fuDone", "action", "cat", "time", "handler"];
+  const FORM_KEYS = SAME_KEYS.concat(["due"]);   // OPS에서 직접 적은 기록을 고칠 때 비교하는 칸(처리 예정일 포함 — 파일에는 없는 칸이라 파일 비교에는 넣지 않는다)
   const FIELD_LABEL = { date: "날짜", room: "객실", type: "유형", ch: "채널", amt: "금액", dir: "증감", before: "정정 전", after: "정정 후", stRaw: "상태", content: "내용", remark: "비고", errBy: "기입 오류자", sev: "심각도", fu: "후속 조치", fuDone: "후속 완료일", action: "조치", cat: "구분", time: "시각", handler: "처리자" };
 
   // 파일 읽기
   function parse(text, fileName) {
     let p; try { p = JSON.parse(text); } catch (e) { throw new Error(fileName + ": JSON 파일이 아닙니다."); }
-    if (!p || p.kind !== KIND) throw new Error(fileName + ": 나이트 오딧 직원용 \"관리자에게 보내기\"로 만든 파일이 아닙니다.");
+    if (!p || p.kind !== KIND) throw new Error(fileName + ": 나이트 오딧 \"OPS로 자료 전달\"(예전 이름: 관리자에게 보내기)로 만든 파일이 아닙니다.");
     const recs = p.records || {};
     const meta = { file: String(fileName || ""), by: String(p.by || "(미상)"), device: String(p.device || "x"), exportedAt: Number(p.exportedAt) || 0, build: String(p.build || ""), v: p.v || 1 };
     meta.shift = /^\d{4}-\d{2}-\d{2}$/.test(p.shiftDate || "") ? p.shiftDate : (meta.exportedAt ? shiftOf(meta.exportedAt) : "");
@@ -135,18 +136,22 @@
   }
 
   // 저장: 새 기록은 한 번만(addOnce), 바뀐 기록은 "내가 본 수정 시각이 그대로일 때만"(mergeIf) 덮어쓰고 이력을 남긴다
-  async function apply(Store, pl, admin) {
+  // own = { uid }(2026-12-03): 야간 직원이 자기 파일을 직접 올릴 때. 기록마다 올린 사람 계정(uid)을 남긴다 → 직원은 자기가 올린 기록만 읽고 고친다(DB 규칙 0022).
+  //   기록 번호는 관리자가 올릴 때와 같다(기기 + 고유번호) → 같은 파일을 관리자가 또 올려도 중복되지 않는다.
+  //   다른 사람(관리자·다른 직원)이 이미 올린 기록은 직원에게 보이지 않으므로 "새 기록"으로 계산되지만, 저장할 때 걸러진다(conflict로 셈 — 덮어쓰지 못함)
+  async function apply(Store, pl, admin, own) {
     const now = Date.now(), m = pl.meta, fileRef = { file: m.file, by: m.by, dev: m.device, at: m.exportedAt };
+    const U = own && own.uid ? { uid: String(own.uid) } : {};
     const res = { new: 0, upd: 0, same: pl.n.same, conflict: 0, fail: 0 };
     for (const it of pl.items) {
       if (it.kind === "same") continue;
       try {
         if (it.kind === "new") {
-          const ok = await Store.addOnce(COL.issue, it.id, Object.assign({}, it.data, { firstFile: fileRef, lastFile: fileRef, inAt: now,
+          const ok = await Store.addOnce(COL.issue, it.id, Object.assign({}, it.data, U, { firstFile: fileRef, lastFile: fileRef, inAt: now,
             log: [{ at: now, who: admin, act: "받음", file: m.file }] }));
-          if (ok) res.new++; else res.conflict++;
+          if (ok) res.new++; else if (U.uid) res.dup = (res.dup || 0) + 1; else res.conflict++;   // 직원: 내게 안 보이는 기록 = 다른 사람이 먼저 올림(겹쳐 저장하지 않음)
         } else {
-          const ok = await Store.mergeIf(COL.issue, it.id, Object.assign({}, it.data, { lastFile: fileRef,
+          const ok = await Store.mergeIf(COL.issue, it.id, Object.assign({}, it.data, U, { lastFile: fileRef,
             log: [{ at: now, who: admin, act: "정정", file: m.file, ch: it.ch.slice(0, 12).map(([k, a, b]) => [k, typeof a === "string" ? a.slice(0, 120) : a, typeof b === "string" ? b.slice(0, 120) : b]) }] }), { uAt: it.prevUAt });
           if (ok) res.upd++; else res.conflict++;
         }
@@ -156,8 +161,12 @@
     const impId = safeId("imp_" + m.device + "_" + m.exportedAt);
     const rec = { file: m.file, by: m.by, dev: m.device, exportedAt: m.exportedAt, shift: m.shift, build: m.build, noIssue: m.noIssue, total: pl.items.length,
       n: { new: res.new, upd: res.upd, same: res.same }, at: now, admin };
+    if (U.uid) Object.assign(rec, U, { self: true });   // self = 직원이 직접 올림(관리자 화면의 "올린 사람" 칸에 그렇게 보인다)
     const first = await Store.addOnce(COL.imp, impId, rec);
-    if (!first) { const cur = await Store.get(COL.imp, impId); await Store.merge(COL.imp, impId, { again: ((cur && cur.again) || 0) + 1, lastAt: now, lastAdmin: admin, lastN: rec.n }); }
+    if (!first) {
+      try { const cur = await Store.get(COL.imp, impId); await Store.merge(COL.imp, impId, Object.assign({ again: ((cur && cur.again) || 0) + 1, lastAt: now, lastAdmin: admin, lastN: rec.n }, U.uid ? { dev: m.device, uid: U.uid } : {})); }
+      catch (e) { if (!U.uid) throw e; res.others = true; }   // 직원: 같은 파일을 다른 사람이 이미 올림(내 것이 아니라 고칠 수 없음) — 기록 자체는 이미 들어가 있다
+    }
     res.impId = impId; res.again = !first;
     return res;
   }
@@ -231,7 +240,8 @@
   // - 같은 가림 규칙(mask)·같은 유형·같은 상태. 기기 번호 자리는 "ops", 적은 사람 계정(uid)을 함께 남긴다 → 직원은 자기 기록만 읽고 고친다(DB 규칙 0017)
   // - 금액을 못 읽으면 0으로 넣지 않고 막는다. 정정 전·후와 증감이 서로 다르면 막는다(파일로 받을 때는 걸러내지 못하던 것)
   const OPS_DEV = "ops";
-  const RE_TYPES = ["① 판매금액↔입금가 혼동", "② 중복 입력(2개 방)", "③ 예약 완전 누락", "④ 월경계 분할 오류", "⑤ 날짜 오입력", "⑥ 방 배정 불일치(vs 실PMS)", "⑦ 이상값/오타", "⑧ 정보 미기재", "⑨ 취소건 누락(플랫폼 취소인데 시트에 매출로 남음)", "⑩ 기타"];
+  const RE_TYPES = ["① 판매금액↔입금가 혼동", "② 중복 입력(2개 방)", "③ 예약 완전 누락", "④ 월경계 분할 오류", "⑤ 날짜 오입력", "⑥ 방 배정 불일치(vs 실PMS)", "⑦ 이상값/오타", "⑧ 정보 미기재", "⑨ 취소건 누락(플랫폼 취소인데 시트에 매출로 남음)", "⑩ 기타",
+    "⑪ 환불 대기(취소됐고 환불·정산 전)"];   // 2026-12-03 OPS에서만 고르는 유형: 취소일과 환불 처리일 사이에 금액이 안 맞는 건(나이트 오딧 파일에는 없음 — 거기서는 ⑨·⑩에 적는다)
   const RE_STATUS = ["미해결", "확인필요", "보류", "해결"];
   const CH_FORM = ["아고다", "익스피디아", "부킹닷컴", "트립닷컴", "디다트래블", "웹베즈", "스테이션", "야놀자", "여기어때", "네이버", "에어비앤비", "트래블로카", "현장결제", "B2B", "기타"];
   const CPL = { cats: ["시설", "컴플레인", "기타"], types: ["냉방/난방", "수도/배관", "전기/조명", "전자기기/IT", "소음", "안전/보안", "청소/위생", "예약/정산", "직원응대", "기타"], sevs: ["일반", "주의", "긴급"], status: ["처리완료", "처리중", "보고필요"] };
@@ -263,6 +273,9 @@
       const d = dirOf(f.dir, null, null);
       if (before !== null && after !== null && before !== after && d && d !== (after > before ? "+" : "-")) throw new Error(`증감이 금액과 맞지 않습니다: 정정 전 ${won(before)}원 → 후 ${won(after)}원이면 ${after > before ? "증가" : "감소"}입니다.`);
       if (amount !== null && amount < 0) throw new Error("영향 금액은 크기만 적고, 늘었는지 줄었는지는 증감에서 골라 주세요.");
+      const due = t(f.due); if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) throw new Error("처리 예정일을 확인해 주세요.");
+      if (due && due < date) throw new Error("처리 예정일이 기록 날짜보다 앞섭니다. 날짜를 확인해 주세요.");
+      base.due = due;
       r = clean("reservationErrors", Object.assign(base, { type: f.type, platform: t(f.platform), amount: amount === null ? 0 : amount, impactDir: before !== null ? "" : d,
         amountBefore: before === null ? "" : before, amountAfter: after === null ? "" : after, status: RE_STATUS.includes(f.status) ? f.status : "미해결", remark: t(f.remark), errorBy: t(f.errorBy) }), { device: OPS_DEV });
     } else {
@@ -273,7 +286,7 @@
       r = clean("nightComplaints", Object.assign(base, { time, category: f.category, type: f.type, severity: CPL.sevs.includes(f.severity) ? f.severity : "일반", followUp: f.followUp === "필요" ? "필요" : "불필요",
         followUpDone: fuDone, action: t(f.action), handler: t(f.handler) || who.name, status: CPL.status.includes(f.status) ? f.status : "처리완료", note: t(f.remark) }), { device: OPS_DEV });
     }
-    return Object.assign(r, { uid: String(who.uid || ""), direct: true });
+    return Object.assign(r, { uid: String(who.uid || ""), direct: true }, kind === "re" ? { due: base.due || "" } : {});
   }
   // 저장: 새 기록은 한 번만, 고친 기록은 바뀐 칸과 이력을 남긴다
   async function saveDirect(Store, rec, who, prev, now) {
@@ -281,7 +294,8 @@
     const id = prev ? prev.id : opsId(rec.uid, rec.lid);
     if (prev) rec = Object.assign({}, rec, { uid: prev.uid, lid: prev.lid });   // 고쳐도 처음 적은 사람의 기록으로 남는다
     if (!prev) { const ok = await Store.addOnce(COL.issue, id, Object.assign({}, rec, { inAt: now, log: [{ at: now, who: who.name, act: "기록" }] })); if (!ok) throw new Error("같은 기록이 이미 있습니다. 화면을 새로 고친 뒤 다시 해 주세요."); return { id, kind: "new" }; }
-    const ch = SAME_KEYS.filter(k => JSON.stringify(prev[k] == null ? null : prev[k]) !== JSON.stringify(rec[k] == null ? null : rec[k])).map(k => [k, prev[k] == null ? null : prev[k], rec[k] == null ? null : rec[k]]);
+    const nz = v => v == null || v === "" ? null : v;
+    const ch = FORM_KEYS.filter(k => JSON.stringify(nz(prev[k])) !== JSON.stringify(nz(rec[k]))).map(k => [k, prev[k] == null ? null : prev[k], rec[k] == null ? null : rec[k]]);
     if (!ch.length) return { id, kind: "same" };
     await Store.merge(COL.issue, id, Object.assign({}, rec, { log: [{ at: now, who: who.name, act: "수정", ch: ch.slice(0, 12).map(([k, a, b]) => [k, typeof a === "string" ? a.slice(0, 120) : a, typeof b === "string" ? b.slice(0, 120) : b]) }] }));
     return { id, kind: "upd", ch };
@@ -292,8 +306,49 @@
     const s = x.src === "cp" ? cpState(stRaw, x.fu, x.fuDone) : reState(stRaw);
     if (x.stRaw === stRaw) return false;
     // dev·uid를 함께 보낸다: 저장 함수(ops_merge)는 "넣기"를 먼저 시도하므로, 이 두 칸이 없으면 DB 규칙 0017이 직원의 저장을 막는다
-    await Store.merge(COL.issue, x.id, { dev: x.dev, uid: x.uid, stRaw, s, uAt: now, uBy: who.name, log: [{ at: now, who: who.name, act: "상태", ch: [["stRaw", x.stRaw || null, stRaw]] }] });
+    await Store.merge(COL.issue, x.id, { dev: x.dev, uid: x.uid, stRaw, s, doneAt: s === "done" ? now : null, uAt: now, uBy: who.name, log: [{ at: now, who: who.name, act: "상태", ch: [["stRaw", x.stRaw || null, stRaw]] }] });
     return true;
+  }
+  // 처리 예정일만 바꾸기(관리자 · 적은 사람). 파일로 받은 기록에도 붙일 수 있다(파일에는 없는 칸이라 다시 받아도 지워지지 않는다). 수정 시각(uAt)은 건드리지 않는다 → 파일 정정 비교에 영향 없음
+  async function setDue(Store, x, due, who, now) {
+    now = now || Date.now(); due = String(due || "").trim();
+    if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) throw new Error("처리 예정일을 확인해 주세요.");
+    if ((x.due || "") === due) return false;
+    await Store.merge(COL.issue, x.id, { dev: x.dev, uid: x.uid, due, log: [{ at: now, who: who.name, act: "예정일", ch: [["due", x.due || null, due || null]] }] });
+    return true;
+  }
+  // ---------- 아직 안 끝난 특이사항 전체(2026-12-03) ----------
+  // 달과 상관없이 "해결·처리완료가 아닌" 기록을 모두 모은다(미해결 · 확인 필요 · 보류). 예: 12/4 취소 → 12/18 환불처럼 처리까지 시간이 걸려 그 사이 금액이 안 맞는 건.
+  // 달 화면(month)은 그 달 기록만 보여 주고 보류는 "미처리"에서 빼므로, 지난달에서 넘어온 건·보류로 둔 건이 눈에서 사라진다 → 여기서 한 번에 본다.
+  // 순서: 예정일 지남 → 오래된 것 → 금액 큰 것. ym = 지금 보는 달(그 달보다 앞선 기록 수 = 넘어온 것)
+  const dayDiff = (a, b) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 864e5);
+  function openAll(issues, now, ym) {
+    const today = kstYmd(now || Date.now());
+    const L = (issues || []).filter(x => x && x.date && x.s !== "done").map(x => Object.assign({}, x, { age: Math.max(0, dayDiff(x.date, today)), over: !!(x.due && x.due < today), left: x.due ? dayDiff(today, x.due) : null }))
+      .sort((a, b) => (b.over - a.over) || (b.age - a.age) || ((b.amt || 0) - (a.amt || 0)) || String(a.id).localeCompare(String(b.id)));
+    const re = L.filter(x => x.src === "re"), sum = (arr, d) => arr.filter(x => d === "" ? !x.dir : x.dir === d).reduce((a, x) => a + (x.amt || 0), 0);
+    const plus = sum(re, "+"), minus = sum(re, "-"), undir = sum(re, "");
+    const m = new Map();
+    re.forEach(x => { const g = m.get(x.ch) || { k: x.ch, n: 0, net: 0, undir: 0, amt: 0 }; g.n++; g.amt += x.amt || 0; g.net += x.dir === "+" ? x.amt : x.dir === "-" ? -x.amt : 0; if (!x.dir) g.undir += x.amt || 0; m.set(x.ch, g); });
+    return { L, n: L.length, re: re.length, cp: L.length - re.length, plus, minus, net: plus - minus, undir, hasDir: re.some(x => x.dir),
+      over: L.filter(x => x.over).length, noDue: re.filter(x => !x.due).length, hold: L.filter(x => x.s === "hold").length, old30: L.filter(x => x.age >= 30).length,
+      carried: ym ? L.filter(x => x.date.slice(0, 7) < ym).length : 0, oldest: L.reduce((a, x) => Math.max(a, x.age), 0),
+      byCh: [...m.values()].sort((a, b) => b.amt - a.amt || b.n - a.n || a.k.localeCompare(b.k)), today };
+  }
+  function openHeadline(O) {
+    if (!O.n) return "아직 안 끝난 특이사항 없음";
+    const amt = O.hasDir || !O.undir ? `금액 영향 ${signed(O.net)}원${O.undir ? `(방향 미기록 ${won(O.undir)}원 별도)` : ""}` : `영향 금액 ${won(O.undir)}원(증감 방향 미기록)`;
+    return `아직 안 끝난 특이사항 ${O.n}건 · ${amt}${O.over ? ` · 예정일 지남 ${O.over}건` : ""}${O.carried ? ` · 지난달 이전에서 넘어온 것 ${O.carried}건` : ""} · 가장 오래된 것 ${O.oldest}일째`;
+  }
+  function openText(O) {
+    if (!O.n) return "";
+    const amtOf = x => x.amt ? (x.dir ? signed(x.dir === "-" ? -x.amt : x.amt) : won(x.amt)) : "-";
+    const lines = [`[아직 안 끝난 특이사항 전체 · ${mdOf(O.today)} 기준] ${openHeadline(O)}`, "달과 상관없이 해결되지 않은 기록 전부(미해결 · 확인 필요 · 보류). 이 건들이 끝나기 전에는 예약표 매출과 플랫폼 정산 금액이 서로 안 맞을 수 있습니다.", "",
+      ["발생일", "며칠째", "객실", "채널", "유형", "금액(원)", "처리 예정일", "상태", "내용"].join("\t")]
+      .concat(O.L.slice(0, 60).map(x => [mdOf(x.date), x.age + "일", x.room || "-", x.src === "cp" ? (x.cat || "컴플레인") : (x.ch || "-"), x.type, amtOf(x), x.due ? mdOf(x.due) + (x.over ? "(지남)" : "") : "-", STATE_LABEL[x.s], String(x.content || "").replace(/\s+/g, " ").slice(0, 80)].join("\t")));
+    if (O.L.length > 60) lines.push(`외 ${O.L.length - 60}건`);
+    if (O.byCh.length) lines.push("", "■ 채널별(예약 오류)", ["채널", "건수", "금액 영향(원)"].join("\t"), ...O.byCh.map(g => [g.k, g.n, g.net || !g.undir ? signed(g.net) + (g.undir ? ` (방향 미기록 ${won(g.undir)})` : "") : won(g.undir) + " (방향 미기록)"].join("\t")));
+    return lines.join("\n");
   }
   // 야간 기록 마감(그 밤 근무를 끝냈다는 표시). 기록이 0건이면 "이상 없음". 관리자 화면의 "받은 날"에 잡힌다
   const closeId = (uid, shift) => safeId("imp_" + OPS_DEV + "_" + String(uid || "x").replace(/[^A-Za-z0-9]/g, "").slice(0, 8) + "_" + shift);
@@ -306,6 +361,6 @@
     return { id, again: !first };
   }
 
-  OPS.NA = { COL, KIND, mask, parse, plan, apply, month, headline, basisText, reportText, amountText, docId, shiftOf, kstYmd, reType, chName, STATE_LABEL, FIELD_LABEL, won, signed, mdOf,
+  OPS.NA = { COL, KIND, mask, parse, plan, apply, month, headline, basisText, reportText, amountText, docId, shiftOf, kstYmd, reType, chName, STATE_LABEL, FIELD_LABEL, won, signed, mdOf, openAll, openHeadline, openText, setDue,
     OPS_DEV, RE_TYPES, RE_STATUS, CH_FORM, CPL, fromForm, saveDirect, setStatus, closeShift, closeId, opsId };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -256,6 +256,27 @@ const closeDlg = async page => { await page.evaluate(() => { const d = document.
     errs.push(...m.log.filter(x => /pageerror/.test(x)));
     await mctx.close();
   }
+  // ---------- F. 자정 뒤 스스로 다시 열림(2026-12-03) ----------
+  // 3분 넘게 손대지 않으면 보던 탭에서 바로 다시 시작한다. 템플릿 탭은 첫 그리기에서 받기(Store.watch)를 거는데,
+  // 저장소 연결 전에 걸면 시작이 통째로 멈춘다(야간 기록·월정산에서 실제로 난 오류와 같은 꼴) → 연결된 뒤에 걸어야 한다
+  {
+    const until = async (page, read, ok, ms = 8000) => { const t0 = Date.now(); for (;;) { const v = await read(page); if (ok(v) || Date.now() - t0 > ms) return v; await page.waitForTimeout(50); } };
+    const U = await open(b, { role: 'fo', time: '2026-12-02T23:58:00+09:00' }); const pg = U.page;
+    await pg.evaluate(() => localStorage.setItem('opsFrame:v1:tpl', JSON.stringify({ tmid: { cat: '문의 답변', title: '자정시험 안내', body: { all: { ko: '자정시험 본문' } }, pin: 1, reviewed: true, at: 1 } })));
+    await go(pg, 'tpl');
+    const shown = p => p.evaluate(() => [...document.querySelectorAll('.tpl-list .tpi')].some(x => /자정시험/.test(x.textContent)));
+    const before = await until(pg, shown, Boolean);
+    await pg.evaluate(() => document.activeElement && document.activeElement.blur());
+    const nav = pg.waitForEvent('load', { timeout: 10000 }).then(() => true).catch(() => false);
+    await pg.clock.fastForward('00:06:00');   // 자정이 지나고 6분 동안 아무도 만지지 않음
+    const reloaded = await nav;
+    await until(pg, p => p.evaluate(() => ((document.getElementById('foot') || {}).textContent || '').trim()), Boolean);
+    const after = await until(pg, shown, Boolean);
+    const s = await pg.evaluate(() => ({ store: !!(window.OPS.Store && window.OPS.Store.backend), tab: !!document.querySelector('.tpl-top'), wait: /연결하는 중/.test(document.body.innerText), day: (document.getElementById('clockD') || {}).innerText || '' }));
+    const bad = U.log.filter(l => /^(pageerror|error)/.test(l) && !/favicon|net::ERR/.test(l));
+    rec('F1 자정 뒤 스스로 다시 열림: 템플릿 화면·목록이 그대로 뜸(저장소 연결됨 · 멈추지 않음 · 오류 없음)', before && reloaded && after && s.store && s.tab && !s.wait && /12\/3/.test(s.day) && !bad.length, JSON.stringify(Object.assign({ before, reloaded, after }, s)) + (bad.length ? ' · ' + bad.slice(0, 2).join(' | ') : ''));
+    await U.ctx.close();
+  }
   rec('오류 없음', !errs.length, errs.slice(0, 3).join(' | ') || '없음');
   await b.close();
   console.log(`결과: ${R.filter(Boolean).length}/${R.length}`);

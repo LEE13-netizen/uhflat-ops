@@ -504,7 +504,9 @@
   const tpDel = () => OPS.Auth ? !!OPS.Auth.owner : OPS.isMgr(st.role);
   st.tp = { list: [], vars: [], ready: false, q: "", cat: "", room: null, on: false, sheet: null, err: "" };
   function tpWatch() {
-    if (st.tp.on || !TP || !tpAcct()) return; st.tp.on = true;
+    if (st.tp.on || !TP || !tpAcct()) return;
+    if (!Store.backend) return;   // 저장소 연결 전(자정 뒤 스스로 다시 열려 이 탭에서 바로 시작할 때 · 2026-12-03 야간 기록과 같은 꼴): 여기서 받기를 걸면 시작이 통째로 멈춘다 → 연결된 뒤 다시 그릴 때 건다
+    st.tp.on = true;
     const fail = e => { st.tp.err = (e && e.message) || String(e); if (st.tab === "tpl") soon(); };
     Store.watch(TP.COL.tpl, list => { st.tp.list = list; st.tp.ready = true; st.tp.err = ""; if (st.tab === "tpl") soon(); }, fail);
     Store.watch(TP.COL.tplVar, list => { st.tp.vars = list; if (st.tab === "tpl") soon(); if (st.tp.sheet) tpPaint(); }, fail);

@@ -25,8 +25,11 @@ print('시드 $sd: 비번 변경 업무',pw,'· 모순 상태',bad3,'· 지난 �
 done
 say "3. 청소 기록 불러오기(서버 거르기·자동 전환)"
 node "$QA/ww-test.js" "$ROOT" || FAIL=1
+say "3-1. 저장 창구: 바꾼 칸만 저장한 뒤 화면 사본 유지(전수 검사 ERR-004)"
+node "$QA/store-merge-test.js" "$ROOT" > "$W/store-merge.log" 2>&1 || FAIL=1
+grep -E "FAIL|결과|Error" "$W/store-merge.log"
 say "4. 청소표 담당 읽기"
-if (cd "$W" && npm i xlsx@0.18.5 --silent >/dev/null 2>&1); then (cd "$W" && cp "$QA/clean-sheet-parse-test.js" . && node clean-sheet-parse-test.js "$ROOT") || FAIL=1; else echo "건너뜀: xlsx 설치 불가"; fi
+if (cd "$W" && npm i xlsx@0.18.5 jszip@3.10.1 --silent >/dev/null 2>&1); then (cd "$W" && cp "$QA/clean-sheet-parse-test.js" . && node clean-sheet-parse-test.js "$ROOT") || FAIL=1; say "4-0. 정산 계산(월 매출 · 나이트 오딧 가져오기)"; (cd "$W" && cp "$QA/settle-test.js" . && node settle-test.js "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; exit ${PIPESTATUS[0]}) || FAIL=1; else echo "건너뜀: xlsx 설치 불가"; fi
 say "4-1. 당일 입실 판정(예약표 → 청소 목록)"
 node "$QA/sameday-test.js" "$ROOT" || FAIL=1
 say "5. 화면 시나리오"
@@ -41,12 +44,28 @@ files=["js/model.js","js/store.js","js/core.js","js/seocho-ct.js","js/office-cry
 out=src[:i]+'<style>#gate{display:none!important}</style>\n'+"\n".join(f'<script src="{f}"></script>' for f in files)+"\n"+src[j:]
 open(sys.argv[2],'w',encoding='utf-8').write(out.replace('<body class="gated">','<body>'))
 PY
+  # 서버 쓰기 규칙(0018)을 흉내 내는 검사기: 화면이 정상 동작 중 서버에서 거절될 저장을 하면 srv.log에 "__guard"가 남는다(아래에서 실패로 셈)
+  cp "$QA/guard-shim.js" "$W/site/" && sed -i 's#<script src="js/store.js"></script>#<script src="js/store.js"></script><script src="guard-shim.js"></script>#' "$W/site/local.html"
+  grep -q 'guard-shim.js' "$W/site/local.html" || { echo "검사기를 넣지 못함(local.html 구조 바뀜)"; FAIL=1; }
   mkdir -p "$W/na" && node "$QA/na-fixtures.js" "$W/na" >/dev/null   # 나이트 오딧 내보내기 시험 파일(가짜 자료)
   python3 "$QA/sales-fixture.py" "$W/sales" >/dev/null   # 월 매출 시험 예약표(가짜 자료, openpyxl)
   cp "$ROOT/index.html" "$W/site/gate.html"   # 로그인 첫 화면 시험용(ui-brand: Supabase 라이브러리·서버 응답은 시험 안에서 대신 준다)
-  (cd "$W/site" && python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1 & echo $! > "$W/srv.pid"); sleep 1
+  # 엑셀 도구(cdnjs)를 못 받는 환경(사내망·클라우드 작업 환경)이면 4단계에서 받은 같은 판(xlsx 0.18.5)을 미리 넣는다. 안내를 남긴다
+  if ! curl -s -o /dev/null -m 5 -I https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js 2>/dev/null && [ -f "$W/node_modules/xlsx/dist/xlsx.full.min.js" ]; then
+    (cd "$W" && npm i jszip@3.10.1 node-forge@1.3.1 --silent >/dev/null 2>&1)
+    for f in node_modules/xlsx/dist/xlsx.full.min.js node_modules/jszip/dist/jszip.min.js node_modules/node-forge/dist/forge.min.js; do [ -f "$W/$f" ] && cp "$W/$f" "$W/site/"; done
+    python3 - "$W/site/local.html" <<'PY2'
+import sys,os
+p=sys.argv[1]; d=os.path.dirname(p); s=open(p,encoding='utf-8').read()
+pre="".join(f'<script src="{f}"></script>' for f in ["xlsx.full.min.js","jszip.min.js","forge.min.js"] if os.path.exists(os.path.join(d,f)))
+open(p,'w',encoding='utf-8').write(s.replace('<script src="js/model.js"></script>',pre+'\n<script src="js/model.js"></script>',1))
+PY2
+    echo "알림: cdnjs에 연결할 수 없어 엑셀 도구를 로컬 사본으로 넣고 시험함(같은 판)"
+  fi
+  # exec: 저장한 번호가 서버 자체여야 끝에 확실히 끈다(전에는 감싼 셸 번호라 서버가 남아, 다음 회차가 이전 화면 파일로 시험됐다)
+  (cd "$W/site" && exec python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>"$W/srv.log") & echo $! > "$W/srv.pid"; sleep 1
   cp "$QA"/ui-*.js "$W/"; mkdir -p "$W/scripts"; cp "$QA"/ui-*.js "$W/scripts/"
-  for t in ui-scen ui-asg ui-board ui-vip ui-autoreq ui-home ui-mgr ui-shift ui-duty ui-r3 ui-ctl ui-s2 ui-color ui-s3 ui-snap ui-brand ui-naudit ui-sales ui-fb ui-signup ui-ia; do
+  for t in ui-scen ui-asg ui-board ui-vip ui-autoreq ui-home ui-mgr ui-shift ui-duty ui-r3 ui-ctl ui-s2 ui-color ui-s3 ui-snap ui-brand ui-naudit ui-nlog ui-sales ui-fb ui-signup ui-ia ui-audit; do
     echo "-- $t"; S="$W" timeout 600 node "$W/$t.js" > "$W/$t.log" 2>&1; RC=$?
     # 시험 스크립트가 중간에 죽으면(예외·시간 초과) FAIL 줄이 없어도 실패로 친다
     [ $RC -ne 0 ] && { echo "   시험 중단(종료 코드 $RC):"; grep -E "Error|Timeout|at " "$W/$t.log" | head -3 | sed 's/^/     /'; FAIL=1; }
@@ -60,6 +79,9 @@ PY
     grep -E "^\[(PASS|FAIL)\]" "$W/ui-auth-tab.log" | sed 's/ — .*//' | sed 's/^/   /'
   else echo "   건너뜀: supabase-js 설치 불가"; fi
   kill "$(cat "$W/srv.pid")" 2>/dev/null
+  say "5-1. 서버 쓰기 규칙(0018)에 걸린 화면 저장"
+  GV=$(grep -c "__guard" "$W/srv.log" 2>/dev/null); GV=${GV:-0}
+  if [ "$GV" -gt 0 ]; then echo "   $GV 건 — 화면 동작이 서버에서 거절됨:"; grep -o "__guard?[^ ]*" "$W/srv.log" | python3 -c "import sys,urllib.parse; [print('     '+urllib.parse.unquote(l.strip()[8:])) for l in sys.stdin]" | sort | uniq -c | head -20; FAIL=1; else echo "   0건"; fi
 else echo "건너뜀: playwright 없음"; fi
 say "6. 배포 버전(휴대폰 캐시)"
 V_NOW=$(grep -o 'OPS_V="[0-9a-z]*"' "$ROOT/index.html" | head -1)

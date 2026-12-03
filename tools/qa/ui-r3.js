@@ -49,7 +49,7 @@ const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? '
     await page.reload(); await page.waitForTimeout(900); if (await k.count()) { await k.click(); await page.waitForTimeout(600); }
     const again = await page.evaluate(() => document.getElementById('dlg').open);
     rec('로그인 바로 근무 시작 창(이름 고르기 없이 로그인 이름 · 근무마다 한 번)', asked && noPick && closed && bar === 0 && !again, `창 ${asked} · 이름 고르기 없음 ${noPick} · 시작 후 닫힘 ${closed} · 근무 시작 줄 ${bar} · 다시 들어와도 안 뜸 ${!again}`);
-    await page.evaluate(async () => { await OPS.Core.createTask({ kind: 'request', title: '수건 2장 추가', room: '305', building: 'main', roomId: 'main-305', toDept: 'HK', priority: '일반' }, { name: '프론트A', uid: '', role: 'FO' }); });
+    await page.evaluate(async () => { window.__guardRole = 'FO'; try { await OPS.Core.createTask({ kind: 'request', title: '수건 2장 추가', room: '305', building: 'main', roomId: 'main-305', toDept: 'HK', priority: '일반' }, { name: '프론트A', uid: '', role: 'FO' }); } finally { window.__guardRole = ''; } });
     await page.waitForTimeout(500);
     const toast = await page.evaluate(() => { const t = document.getElementById('opsToast'); return t && /on hot/.test(t.className) ? t.textContent : ''; });
     const inbar = await page.locator('.inbar .inb').count();

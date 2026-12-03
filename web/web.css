@@ -1184,3 +1184,20 @@ body.ctltv .viewsw{display:none!important}
 .top>.whead-theme{flex:none}
 @media(min-width:601px){.top>.whead-theme{margin-left:auto}.top>.whead-theme~.me{margin-left:0}.top>#connDot~.whead-theme{margin-left:0}}
 @media(max-width:600px){.top>.whead-theme{width:38px;height:38px;padding:0;justify-content:center}.top>.whead-theme span{display:none}.top>.whead-theme svg{width:18px;height:18px}body.webhead .top{column-gap:6px}body.webhead .top .whoami{padding:0 4px}}
+/* [web] 2026-12-02 야간 기록(직원이 직접 적는 예약 오류·시설·컴플레인) */
+.nl-head{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:center}
+.nl-k{margin:0;font-size:13px;font-weight:700;color:var(--muted)}
+.nl-shift{margin:2px 0 4px;font-size:26px;font-weight:800;line-height:1.2}
+.nl-ok{color:var(--ok)}.nl-wait{color:var(--warn)}
+.nl-close .btn{min-height:48px;width:100%;font-size:16px}
+.nl-close .sub{margin:6px 0 0}
+.nl-sw{margin:0 0 12px}
+.nl-editing{margin:0 0 12px;padding:8px 12px;border-radius:8px;background:var(--warn-bg);color:var(--warn);font-weight:700}
+.nl-hint{margin:-4px 0 0;font-size:13px}
+.na-det .btn[aria-pressed=true],.nl-row .btn[aria-pressed=true]{background:var(--brand,var(--accent));color:var(--card);border-color:transparent}
+@media(max-width:600px){.nl-head{grid-template-columns:minmax(0,1fr)}.nl-shift{font-size:22px}}
+@media(min-width:701px){.nl-row .na-rb{grid-template-columns:4.2em 4.6em 7em minmax(0,1fr) 8.5em 7.5em}}
+/* [web] 2026-12-02 월 매출: 판매·단가 한 줄(예약표 월 집계표 기준) */
+.sl-book{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;margin:12px 0 0;padding:10px 14px;border-radius:8px;background:var(--soft);font-size:15px;font-variant-numeric:tabular-nums}
+.sl-book b{font-weight:800}.sl-book span{font-weight:600}.sl-book small{flex-basis:100%;font-size:12px;color:var(--muted)}
+.na-warnline{margin:8px 0;padding:8px 12px;border-radius:8px;background:var(--warn-bg);color:var(--warn);font-size:14px}

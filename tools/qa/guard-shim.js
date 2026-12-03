@@ -1,0 +1,69 @@
+// 서버 쓰기 규칙(supabase/migrations/0018_ops_write_guard.sql)을 화면 시험(로컬 저장 모드)에서 그대로 흉내 낸다.
+// run-all.sh가 local.html에서 js/store.js 바로 뒤에 넣는다. 화면이 정상 동작 중에 서버 규칙에 걸리는 저장을 하면
+//   ① 서버처럼 저장을 거절하고(오류) ② 시험 서버 기록(srv.log)에 "__guard" 요청을 남긴다 → run-all이 모아서 실패로 센다.
+// 로컬 모드에는 로그인이 없으므로 "지금 부서" = 화면 주소의 #부서(없으면 마지막으로 고른 부서). SYSTEM OWNER(MG) = 소유자(검사 안 함).
+// 로컬 모드에는 부서장이 없으므로 부서장 예외는 흉내 내지 않는다(실제보다 엄격 = 놓치는 쪽이 아님).
+(function () {
+  const S = window.OPS && window.OPS.Store;
+  if (!S) return;
+  const FLOW = { "접수": ["배정", "진행 중", "보류", "취소"], "배정": ["진행 중", "접수", "보류", "취소"], "진행 중": ["완료 대기", "완료", "보류"], "완료 대기": ["완료", "진행 중"], "보류": ["진행 중", "접수", "취소"], "완료": ["진행 중"], "취소": [] };
+  const FREE = ["status", "updatedAt", "startedAt", "doneAt", "ack"];
+  const ROLES = ["FO", "HK", "FM", "MG", "MN"];
+  const role = () => {
+    // 시험 준비 단계에서 다른 부서 이름으로 미리 넣을 때(page.evaluate) window.__guardRole = 그 부서. 실제 서버에서도 그 부서 직원이 넣는 것과 같다
+    if (ROLES.includes(window.__guardRole)) return window.__guardRole;
+    const h = (location.hash || "").slice(1).toUpperCase();
+    if (ROLES.includes(h)) return h;
+    let m = ""; try { m = (localStorage.getItem("opsFrameUi:role") || "").toUpperCase(); } catch (e) {}
+    return ROLES.includes(m) ? m : "FO";
+  };
+  const canon = x => Array.isArray(x) ? x.map(canon) : (x && typeof x === "object") ? Object.keys(x).filter(k => x[k] !== undefined).sort().reduce((o, k) => (o[k] = canon(x[k]), o), {}) : x;
+  const same = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));
+  const strip = (d, keys) => { const o = Object.assign({}, d || {}); keys.forEach(k => delete o[k]); delete o.id; return o; };
+  const nRooms = d => (d && d.rooms && typeof d.rooms === "object") ? Object.keys(d.rooms).length : 0;
+  window.__guardViol = [];
+  function check(c, id, old, neu) {
+    const r = role();
+    if (r === "MG" || r === "MN") return null;
+    if (c === "tasks") {
+      if (!old) {
+        if ((neu.status || "") !== "접수") return "새 업무가 접수 상태가 아님(" + neu.status + ")";
+        if (neu.fromDept !== r) return "요청 부서(" + neu.fromDept + ")가 지금 부서(" + r + ")와 다름";
+      } else {
+        if (!same(strip(neu, FREE), strip(old, FREE))) {
+          const ks = Object.keys(Object.assign({}, old, neu)).filter(k => !FREE.includes(k) && k !== "id" && !same(old[k], neu[k]));
+          return "업무 내용 칸 변경(" + ks.join(",") + ")";
+        }
+        const s0 = old.status, s1 = neu.status;
+        if (s1 !== s0) {
+          if (!(FLOW[s0] || []).includes(s1)) return "허용되지 않는 상태 이동 " + s0 + "→" + s1;
+          const fd = old.fromDept, td = old.toDept;
+          const ok = (s0 === "완료 대기" || s0 === "완료") ? r === fd : s1 === "취소" ? r === fd : r === td;
+          if (!ok) return r + " 부서가 " + s0 + "→" + s1 + "(요청 " + fd + "·받음 " + td + ")";
+        }
+      }
+    } else if (c === "property" || c === "roomDays" || c === "stayIndex") {
+      if (r !== "FO") return c + " 저장을 " + r + " 부서가 함";
+      if (c === "property" && id === "main") { const n1 = nRooms(neu), n0 = old ? nRooms(old) : 0; if (n1 === 0 || n1 < n0) return "객실 목록 " + n0 + "→" + n1; }
+    } else if (c === "settings") return "설정 저장을 " + r + " 부서(부서장 아님)가 함";
+    else if (c === "staff") return "직원 목록 저장을 " + r + " 부서가 함";
+    return null;
+  }
+  function deny(c, id, why) {
+    const msg = c + "/" + id + ": " + why;
+    window.__guardViol.push(msg); try { console.error("[서버 규칙 0018] " + msg); } catch (e) {}
+    try { fetch("/__guard?" + encodeURIComponent(location.pathname + " #" + role() + " " + msg), { cache: "no-store" }).catch(() => {}); } catch (e) {}
+    const err = new Error("[서버 규칙 0018] " + why); err.code = "42501"; throw err;
+  }
+  const cur = async (c, id) => { try { const b = S.backend; if (!b || !b.get) return null; let v = await b.get(c, id); if (v) { v = Object.assign({}, v); delete v.id; } return v || null; } catch (e) { return null; } };
+  const mergeData = (old, patch) => { const o = Object.assign({}, old || {}), p = JSON.parse(JSON.stringify(patch || {})); if (Array.isArray(p.log)) p.log = p.log.concat(o.log || []).slice(0, 20); return Object.assign(o, p); };
+  const exp = (old, x) => Object.keys(x || {}).every(k => JSON.stringify((old || {})[k] == null ? null : old[k]) === JSON.stringify(x[k] == null ? null : x[k]));
+  const orig = { add: S.add, set: S.set, update: S.update, addOnce: Object.getOwnPropertyDescriptor(S, "addOnce") };
+  S.add = async function (c, d) { const why = check(c, "(새)", null, d); if (why) deny(c, "(새)", why); return orig.add.call(this, c, d); };
+  S.set = async function (c, id, d) { const old = await cur(c, id), why = check(c, id, old, d); if (why) deny(c, id, why); return orig.set.call(this, c, id, d); };
+  S.update = async function (c, id, p) { const old = await cur(c, id); if (old) { const why = check(c, id, old, Object.assign({}, old, p)); if (why) deny(c, id, why); } return orig.update.call(this, c, id, p); };
+  const wrapGetter = (name, mk) => { const d = Object.getOwnPropertyDescriptor(S, name); if (!d) return; Object.defineProperty(S, name, { configurable: true, get() { const f = d.get ? d.get.call(this) : d.value; return typeof f === "function" ? mk(f.bind(this)) : f; } }); };
+  wrapGetter("merge", f => async (c, id, p) => { const old = await cur(c, id), why = check(c, id, old, mergeData(old, p)); if (why) deny(c, id, why); return f(c, id, p); });
+  wrapGetter("mergeIf", f => async (c, id, p, x) => { const old = await cur(c, id); if (exp(old, x)) { const why = check(c, id, old, mergeData(old, p)); if (why) deny(c, id, why); } return f(c, id, p, x); });
+  wrapGetter("addOnce", f => async (c, id, d) => { const old = await cur(c, id); if (!old) { const why = check(c, id, null, d); if (why) deny(c, id, why); } return f(c, id, d); });
+})();

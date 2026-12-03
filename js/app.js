@@ -206,7 +206,10 @@
   const rbAllOk = () => OPS.isMgr(st.role);
   // [web] 2026-12-03 근무 건물 고정: 본관/신관이 섞이면 헷갈려서, 부서장급(관리자·SYSTEM OWNER·부서장)이 아닌 직원은 근무 시작 때 고른 건물만 본다(화면에서 못 바꿈).
   //       고른 건물은 이 로그인(탭)에 기억 → 다시 로그인하면 건물만 다시 고른다. 시험: mem staffTest=1 이면 로그인 없이도 일반 직원처럼
-  const bLocked = () => multiB() && !OPS.isMgr(st.role) && (OPS.Auth ? !(OPS.Auth.owner || OPS.Auth.head) : mem.get("staffTest", "") === "1");
+  // [web] 2026-12-03 야간매니저처럼 두 건물을 함께 맡는 직원은 부서장·SYSTEM OWNER가 설정에서 사람별로 "본관·신관 모두"를 켠다(settings main.bothB = 계정 id 목록)
+  const bothKey = () => OPS.Auth ? (OPS.Auth.kind === "personal" ? OPS.Auth.uid || "" : "") : (mem.get("staffTestUid", "") ? "test:" + mem.get("staffTestUid", "") : "");
+  const bothOk = () => { const k = bothKey(), L = (st.settings && st.settings.bothB) || []; return !!k && L.includes(k); };
+  const bLocked = () => multiB() && !OPS.isMgr(st.role) && !bothOk() && (OPS.Auth ? !(OPS.Auth.owner || OPS.Auth.head) : mem.get("staffTest", "") === "1");
   const tabMem = { get(k) { try { return sessionStorage.getItem("ops." + k) || ""; } catch (e) { return ""; } }, set(k, v) { try { v ? sessionStorage.setItem("ops." + k, v) : sessionStorage.removeItem("ops." + k); } catch (e) {} } };
   const bOk = id => !!(st.master && st.master.buildings && st.master.buildings.some(b => b.id === id));
   const bName = id => ((st.master && st.master.buildings || []).find(b => b.id === id) || {}).name || "";
@@ -3054,8 +3057,33 @@
       </div>
       <p class="sub hint">부서장은 자기 부서 신청을 승인하고 자기 부서 직원을 관리합니다. 부서장 지정은 SYSTEM OWNER만 합니다.</p></section>`;
   }
+  // [web] 2026-12-03 본관·신관 모두 보는 직원(야간매니저 등): 부서장은 자기 부서, SYSTEM OWNER는 모든 부서. 켜면 그 사람은 근무 건물이 고정되지 않는다
+  function bothCard() {
+    if (!multiB()) return "";
+    const A = OPS.Auth, own = !A || A.owner;
+    if (A && !(A.owner || A.head)) return "";
+    if (A && A.kind !== "personal") return "";
+    const list = A ? (st.rosterU || []).filter(u => DUTY_DEPTS.includes(u.dept) && (own || u.dept === A.dept))
+      : (st.staff || []).filter(x => x.active !== false && DUTY_DEPTS.includes(x.dept)).map(x => ({ uid: "test:" + x.name, name: x.name, dept: x.dept }));   // 로그인 없는 시험 모드: 직원 목록 이름
+    const on = new Set((st.settings && st.settings.bothB) || []);
+    const rows = list.slice().sort((a, b) => (on.has(b.uid) - on.has(a.uid)) || a.dept.localeCompare(b.dept) || a.name.localeCompare(b.name));
+    return `<section class="card bothc"><h2>본관·신관 모두 보는 직원 <span class="c">${list.filter(u => on.has(u.uid)).length}</span></h2>
+      <p class="sub">야간매니저처럼 두 건물을 함께 맡는 사람만 켜 주십시오. 켜면 그 사람은 근무 시작 때 고른 건물로 시작하되 화면에서 본관·신관을 바꿀 수 있습니다. 끄면 근무 건물 화면만 보입니다. 부서장·SYSTEM OWNER는 원래 모두 봅니다.</p>
+      ${rows.length ? `<div class="bothl">${rows.map(u => `<label class="setrow"><span><b>${esc(u.name)}</b><small>${esc(OPS.deptName(u.dept))}</small></span><input type="checkbox" data-bothb="${esc(u.uid)}" ${on.has(u.uid) ? "checked" : ""}></label>`).join("")}</div>`
+        : `<p class="sub">${own ? "" : esc(OPS.deptName(A.dept)) + " "}활성 개인 계정이 없습니다.</p>`}
+      <div class="msg" id="bothMsg" aria-live="polite"></div></section>`;
+  }
+  document.addEventListener("change", async e => {
+    const c = e.target.closest && e.target.closest("[data-bothb]"); if (!c) return;
+    const k = c.dataset.bothb, L = new Set((st.settings && st.settings.bothB) || []);
+    if (c.checked) L.add(k); else L.delete(k);
+    c.disabled = true;
+    try { await saveSettings({ bothB: [...L] }); const m = $("bothMsg"); if (m) m.textContent = "저장했습니다. 그 직원 화면에 바로 적용됩니다."; }
+    catch (err) { c.checked = !c.checked; flash("저장 실패: " + (err && err.message || err)); }
+    finally { c.disabled = false; render(); }
+  });
   function settingsView() {
-    const ac = acctCard(), top = `<div class="cols"><div>${mySetCard()}</div><div>${ac || (st.role !== "MG" ? `<section class="card"><h2>지점 · 객실 · 분류</h2><p class="sub">지점·객실·이슈 분류·룸 믹스 설정은 SYSTEM OWNER 화면에서 합니다. 직원 계정은 부서장 또는 SYSTEM OWNER가 관리합니다.</p></section>` : "")}</div></div>`;
+    const ac = acctCard(), top = `<div class="cols"><div>${mySetCard()}</div><div>${ac || (st.role !== "MG" ? `<section class="card"><h2>지점 · 객실 · 분류</h2><p class="sub">지점·객실·이슈 분류·룸 믹스 설정은 SYSTEM OWNER 화면에서 합니다. 직원 계정은 부서장 또는 SYSTEM OWNER가 관리합니다.</p></section>` : "")}${bothCard()}</div></div>`;
     if (st.role !== "MG") return top;
     const S = st.settings || {}, M = st.master;
     const blds = M && M.buildings ? M.buildings : [];
@@ -3187,9 +3215,9 @@
   async function loadRoster() {
     if (!(OPS.SB && OPS.Auth)) return;
     try {
-      const { data } = await OPS.SB.from("profiles").select("name, active, departments(code)").eq("active", true);
-      const R = {}; (data || []).forEach(p => { const c = p.departments && p.departments.code; if (c && p.name) (R[c] = R[c] || new Set()).add(p.name); });
-      st.roster = R; soon();
+      const { data } = await OPS.SB.from("profiles").select("user_id, name, active, departments(code)").eq("active", true);
+      const R = {}, U = []; (data || []).forEach(p => { const c = p.departments && p.departments.code; if (c && p.name) { (R[c] = R[c] || new Set()).add(p.name); if (p.user_id) U.push({ uid: p.user_id, name: p.name, dept: c }); } });
+      st.roster = R; st.rosterU = U; soon();
     } catch (e) {}
   }
   // 부서 명단 = 개인 계정(활성) ∪ 직원 목록(활성). 같은 이름은 한 사람

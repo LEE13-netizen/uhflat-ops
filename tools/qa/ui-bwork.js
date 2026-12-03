@@ -91,6 +91,31 @@ async function setup(b, staff) {
       `칩 ${u1.chips} · 신관 줄 ${u1.rows.slice(0, 2).join(' / ')} → 본관 줄 ${u2.rows.slice(0, 2).join(' / ')}`);
     await ctx.close();
   }
+  { // 야간매니저 등: SYSTEM OWNER(시험 모드 관리자)가 설정에서 "본관·신관 모두"를 켜면 그 직원은 동을 바꿀 수 있다
+    const { ctx, page, log } = await setup(b, true);
+    await page.locator('#dlg [data-dutyb="annex"]').click(); await page.waitForTimeout(700);   // 신관 근무 시작
+    await page.evaluate(() => { localStorage.setItem('opsFrameUi:staffTestUid', '박프론트'); });
+    await page.evaluate(async () => { window.__guardRole = 'MG'; try { await OPS.Store.add(OPS.COL.staff, { name: '박프론트', dept: 'FO', active: true, propertyId: 'p1', createdAt: Date.now() }); await OPS.Store.add(OPS.COL.staff, { name: '김키핑', dept: 'HK', active: true, propertyId: 'p1', createdAt: Date.now() }); } finally { window.__guardRole = ''; } });
+    await page.reload(); await page.waitForTimeout(900); await pickRole(page, '프론트'); await page.waitForTimeout(600);
+    const u0 = await ui(page);
+    const mg = await ctx.newPage(); await mg.clock.install({ time: new Date(TIME) }); await mg.goto(URL + '#mg'); await mg.waitForTimeout(800); await pickRole(mg, '관리자'); await mg.waitForTimeout(500);
+    await go(mg, 'settings');
+    const card = await mg.evaluate(() => { const c = document.querySelector('.bothc'); return c ? [...c.querySelectorAll('[data-bothb]')].map(e => e.dataset.bothb + (e.checked ? '*' : '')) : null; });
+    await mg.locator('[data-bothb="test:박프론트"]').check(); await mg.waitForTimeout(700);
+    const saved = await mg.evaluate(() => { const o = JSON.parse(localStorage.getItem('opsFrame:v1:settings') || '{}'); return ((o.main || {}).bothB || []).join(','); });
+    await page.reload(); await page.waitForTimeout(900); await pickRole(page, '프론트'); await page.waitForTimeout(600);
+    const u1 = await ui(page);
+    await page.locator('.nx-bc [data-rb="main"]').click(); await page.waitForTimeout(400);
+    const u2 = await ui(page);
+    rec('설정 "본관·신관 모두 보는 직원" 카드(관리자) → 켜면 저장 · 그 직원은 동 단추 생기고 본관으로 이동 가능', card && card.includes('test:박프론트') && card.includes('test:김키핑') && saved === 'test:박프론트' && u0.chips === 0 && u1.chips > 0 && !u1.bw.length && u2.rows.length > 0 && u2.rows.every(x => x.startsWith('본관')),
+      `카드 ${card && card.join(',')} · 저장 ${saved} · 전 칩 ${u0.chips} → 후 칩 ${u1.chips} · 본관 줄 ${u2.rows.slice(0, 2).join(' / ')}`);
+    await mg.locator('[data-bothb="test:박프론트"]').uncheck(); await mg.waitForTimeout(700);
+    await page.reload(); await page.waitForTimeout(900); await pickRole(page, '프론트'); await page.waitForTimeout(600);
+    const u3 = await ui(page);
+    rec('끄면 다시 근무 건물(신관)만 · 동 단추 없음', u3.chips === 0 && u3.bw.includes('신관 근무') && (u3.rows.length === 0 || u3.rows.every(x => x.startsWith('신관'))), `칩 ${u3.chips} · ${u3.bw.join(',')} · 줄 ${u3.rows.slice(0, 2).join(' / ')}`);
+    rec('콘솔 오류 없음(지정 시험)', !log.filter(x => /error/.test(x)).length, log.filter(x => /error/.test(x)).slice(0, 3).join(' | ') || '없음');
+    await ctx.close();
+  }
   await b.close();
   const f = R.filter(x => !x).length; console.log(`\n${R.length - f}/${R.length} 통과`); process.exit(f ? 1 : 0);
 })();

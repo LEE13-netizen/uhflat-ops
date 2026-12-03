@@ -284,6 +284,11 @@
     const m = +S.ym.slice(5, 7);
     return `${m}월 총 매출 ${won(S.total)}원 · 객실 ${won(S.rooms)}원 · 기타 결제 ${won(S.misc)}원`;
   }
+  // 동별 지표(2026-12-03): 예약표가 본관·신관 시트로 나뉘어 있으므로 각 시트의 월 집계표와 같은 식으로 따로 낸다. 월 집계표 값이 없는 동은 sold 0(화면에서 "—")
+  function bldKpi(S, b) {
+    const B = (S && S.byB && S.byB[b]) || {}, total = (B.rooms || 0) + (B.misc || 0), k = B.book && B.book.sold > 0 && B.book.avail > 0 ? B.book : null;
+    return k ? { total, sold: k.sold, avail: k.avail, occ: k.sold / k.avail, adr: total / k.sold, revpar: total / k.avail } : { total, sold: 0, avail: 0, occ: 0, adr: 0, revpar: 0 };
+  }
   function reportText(S) {
     if (!S) return "";
     const lines = [`[월 매출 · ${S.ym}] ${headline(S)}`, ""];
@@ -291,9 +296,10 @@
     S.rows.forEach(x => lines.push([x.k, won(x.main), won(x.annex), won(x.tot), (x.share * 100).toFixed(1) + "%"].join("\t")));
     lines.push(["객실 합계", won(S.byB.main ? S.byB.main.rooms : 0), won(S.byB.annex ? S.byB.annex.rooms : 0), won(S.rooms), ""].join("\t"));
     lines.push(["기타 결제", won(S.byB.main ? S.byB.main.misc : 0), won(S.byB.annex ? S.byB.annex.misc : 0), won(S.misc), ""].join("\t"));
-    lines.push(["총 매출", "", "", won(S.total), ""].join("\t"));
+    lines.push(["총 매출", won(S.byB.main ? S.byB.main.rooms + S.byB.main.misc : 0), won(S.byB.annex ? S.byB.annex.rooms + S.byB.annex.misc : 0), won(S.total), ""].join("\t"));
     if (S.book) lines.push("", `판매완료 ${S.book.sold.toLocaleString("ko-KR")}박 · 판매가능 ${S.book.avail.toLocaleString("ko-KR")}박 · OCC ${(S.book.occ * 100).toFixed(1)}% · ADR ${won(S.book.adr)}원 · RevPAR ${won(S.book.revpar)}원 (예약표 월 집계표 기준)`);
     else if (S.nights) lines.push("", `판매 ${S.nights.toLocaleString("ko-KR")}박 · 1박 평균 ${won(S.total / S.nights)}원 (금액 칸 기준)`);
+    if (S.blds.length > 1) S.blds.forEach(b => { const k = bldKpi(S, b); if (k.sold) lines.push(`${BN[b]}: 총 매출 ${won(k.total)}원 · 판매완료 ${k.sold.toLocaleString("ko-KR")}박 · 판매가능 ${k.avail.toLocaleString("ko-KR")}박 · OCC ${(k.occ * 100).toFixed(1)}% · ADR ${won(k.adr)}원 · RevPAR ${won(k.revpar)}원`); });
     if (S.cats.length) { lines.push("", "■ 기타 결제 내역"); S.cats.forEach(c => lines.push([c.k, c.n + "건", won(c.amt)].join("\t"))); }
     if (S.notes.length) { lines.push("", "■ 특이사항"); S.notes.forEach(n => lines.push("- " + n.t)); }
     return lines.join("\n");
@@ -306,9 +312,12 @@
     if (man) return sg + man.toLocaleString("ko-KR") + "만";
     return sg + won(n);
   }
-  // 플랫폼 색 자리(고정 — 순위가 바뀌어도 같은 색). 색 순서는 색약 검증을 통과한 순서(파랑·주황·청록·노랑·분홍·초록·보라·빨강), 그 밖은 0(회색)
-  const SLOT = { "부킹닷컴": 1, "익스피디아": 2, "트립닷컴": 3, "야놀자": 4, "웹베즈": 5, "스테이션": 6, "디다트래블": 7, "아고다": 8 };
-  const slotOf = k => SLOT[k] || 0;
+  // 플랫폼 색 = 예약표 칸 색 그대로(2026-12-03 — 직원이 예약표에서 보던 색과 같게). 자리 순서는 색표 순서(고정 — 순위가 바뀌어도 같은 자리), 색표에 없는 이름은 0(회색 "그 밖")
+  const HEX_OF = Object.fromEntries(Object.entries(COLOR).map(([h, k]) => [k, h])), CH_ORDER = Object.values(COLOR);
+  const slotOf = k => CH_ORDER.indexOf(k) + 1;
+  const colorOf = k => HEX_OF[k] ? "#" + HEX_OF[k] : "";
+  // 색 위에 글자를 얹을 때: 밝은 색이면 어두운 글자(WCAG 상대 휘도 0.179 기준)
+  const lightBg = hex => { const c = [1, 3, 5].map(i => parseInt(String(hex).replace("#", "").padStart(6, "0").substr(i - 1, 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] > 0.179; };
   // ---------- 정산 마감(2026-12-03): 마감한 때의 숫자를 따로 보관하고, 그 뒤 바뀐 것을 보여 준다 ----------
   // 보관하는 것은 합계뿐(플랫폼별 본관·신관 금액 · 기타 결제 · 판매완료/판매가능 · 올린 파일 이름과 시각). 차수 = 0차, 1차, 2차 …
   const tot1 = B => Object.values((B && B.rooms) || {}).reduce((a, o) => a + o[0], 0) + ((B && B.misc && B.misc.total) || 0);   // 한 동의 총 매출
@@ -330,5 +339,5 @@
     return { d: Math.abs(d) >= 1 ? d : 0, rows, sold, blds, same: Math.abs(d) < 1 && !rows.length && !sold && !blds };
   }
   const closeId = (ym, n) => ym + "_c" + n;
-  OPS.Sales = { COL: "salesMonth", CLOSE: "salesClose", fromWorkbook, month, headline, reportText, catOf, chOfComment, won, short, slotOf, BN, snapOf, diff, closeId, tot1 };
+  OPS.Sales = { COL: "salesMonth", CLOSE: "salesClose", fromWorkbook, month, headline, reportText, catOf, chOfComment, won, short, slotOf, colorOf, lightBg, bldKpi, MISC_HEX: "#" + MISC_COLOR, BN, snapOf, diff, closeId, tot1 };
 })(typeof window !== "undefined" ? window : globalThis);

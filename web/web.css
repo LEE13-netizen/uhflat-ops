@@ -1019,8 +1019,9 @@ label.f input,label.f select,label.f textarea,.gid input{border-radius:8px}
 .na-imps td{font-size:13.5px}
 .na-prev{border:2px solid var(--brand)}
 /* [web] 2026-12-02 월 매출(예약표) — ① 결과 · 특이사항 · 플랫폼 색(색약 검증: 주간 #FFF·야간 카드 배경, 인접 색 ΔE≥10) */
-.sl-c0{--c:light-dark(#a8a59e,#6e6f74)}.sl-c1{--c:light-dark(#257de0,#338ced)}.sl-c2{--c:light-dark(#f47230,#e76624)}.sl-c3{--c:light-dark(#00b894,#00a888)}.sl-c4{--c:light-dark(#f2a600,#d28e05)}
-.sl-c5{--c:light-dark(#ee7fac,#e24d8b)}.sl-c6{--c:light-dark(#008a17,#0aac23)}.sl-c7{--c:light-dark(#6a4ce2,#9887ef)}.sl-c8{--c:light-dark(#ec4647,#eb6263)}.sl-cm{--c:light-dark(#8c8981,#85868b)}
+/* 2026-12-03: 플랫폼 색 = 예약표 칸 색(js/sales.js COLOR → style="--c:#…"). 색표에 없는 이름만 회색(.sl-c0). 기타 결제 = 예약표 기타 결제 줄 색. 옅은 색(연분홍·연파랑·노랑)도 보이게 가는 테두리 */
+.sl-c0{--c:light-dark(#a8a59e,#6e6f74)}.sl-cm{--c:#3D85C6}
+.sl-sw,.sl-seg,.sl-meter i{box-shadow:inset 0 0 0 1px light-dark(rgba(0,0,0,.28),rgba(255,255,255,.22))}
 .sl-sec{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:18px;font-weight:800;margin:18px 0 10px}
 .sl-sec small,.sl-card h2 small{font-size:13px;font-weight:500;color:var(--muted)}
 .sl-card{margin-bottom:14px}.sl-card h2{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
@@ -1047,11 +1048,11 @@ label.f input,label.f select,label.f textarea,.gid input{border-radius:8px}
 .sl-seg:first-child{border-radius:6px 0 0 6px}.sl-seg:last-child{border-radius:0 6px 6px 0}.sl-seg:only-child{border-radius:6px}
 .sl-bar2.thin .sl-seg:first-child{border-radius:4px 0 0 4px}.sl-bar2.thin .sl-seg:last-child{border-radius:0 4px 4px 0}
 .sl-seg b{font-size:12.5px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden}
-.sl-seg.sl-c4 b,.sl-seg.sl-c0 b{color:#0b0b0b}
+.sl-seg.lt b{color:#0b0b0b}
 .sl-seg[data-tip]:hover::after,.sl-seg[data-tip]:focus-visible::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);background:var(--ink);color:var(--card);font-size:12.5px;font-weight:600;padding:6px 10px;border-radius:6px;white-space:nowrap;z-index:5;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.18)}
 .sl-legend{display:flex;flex-wrap:wrap;gap:4px 14px;list-style:none;margin:0 0 10px;padding:0;font-size:13px;color:var(--ink)}
 .sl-legend li{display:inline-flex;align-items:center}
-.sl-sw{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--c);margin-right:7px;flex:none}
+.sl-sw{display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--c);margin-right:7px;flex:none}
 .sl-bld{display:grid;gap:7px;margin:2px 0 12px}
 .sl-brow{display:grid;grid-template-columns:3em minmax(0,1fr) 8.5em;gap:10px;align-items:center;font-size:13px}
 .sl-bname{font-weight:700}.sl-bval{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
@@ -1273,3 +1274,15 @@ body.ctltv .viewsw{display:none!important}
 .hstrip.t-g .ctl-pill{background:var(--ok);color:#fff}.hstrip.t-a .ctl-pill{background:#F2B33D;color:#2A1A00}.hstrip.t-r .ctl-pill{background:var(--hot);color:#fff}.hstrip.t-none .ctl-pill{background:var(--soft);color:var(--ink)}
 .hstrip .c-r{color:var(--hot)}.hstrip .c-a{color:var(--warn)}
 .hs-go{border-color:var(--brand);background:var(--card);color:var(--ink)}
+
+/* 2026-12-03 월 매출: 본관 · 신관 따로(예약표 각 시트의 월 집계표와 같은 순서) */
+.sl-bldt td:first-child{font-weight:700;white-space:nowrap}.sl-bldt td small{display:block;font-size:11.5px;font-weight:500;color:var(--muted)}
+.sl-bldt td.num{font-size:15px;font-weight:600;vertical-align:middle}.sl-bldt td.sl-bt,.sl-bldt th:last-child{background:var(--soft);font-weight:800}
+.sl-mv small.sl-mb{display:block;margin-left:0;font-size:11.5px}
+.sl-mlist.two li{grid-template-columns:9.5em minmax(0,1fr) 14em}
+@media (max-width:640px){
+  .sl-mlist.two li{grid-template-columns:minmax(0,1fr) auto}
+  .sl-mlist .sl-mn{grid-row:1;grid-column:1}.sl-mlist .sl-mv{grid-column:2}   /* 이름 왼쪽 · 금액 오른쪽(줄을 정해 둔 칸이 먼저 놓여 뒤바뀌던 것) */
+  .sl-bldt th,.sl-bldt td{padding:7px 4px}.sl-bldt td:first-child{white-space:normal;word-break:keep-all;font-size:13px}.sl-bldt td small{display:none}
+  .sl-bldt td.num{font-size:12.5px;letter-spacing:-.02em}
+}

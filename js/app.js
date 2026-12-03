@@ -3886,8 +3886,9 @@
     const two = S.blds.length > 1, one = two ? "" : SL.BN[S.blds[0]];
     const bb = b => S.byB[b] || { rooms: 0, misc: 0 };
     const pct = x => (x * 100 >= 10 ? Math.round(x * 100) : (Math.round(x * 1000) / 10)) + "%";
-    // 플랫폼 색: 플랫폼마다 고정(순위가 바뀌어도 색은 그대로). 정해진 8개 밖은 회색 "그 밖"
-    const sw = k => `<i class="sl-sw sl-c${SL.slotOf(k)}" aria-hidden="true"></i>`;
+    // 플랫폼 색 = 예약표 칸 색 그대로(2026-12-03). 색표에 없는 이름은 회색 "그 밖"
+    const cv = k => SL.colorOf(k) ? `--c:${SL.colorOf(k)};` : "", cc = k => SL.colorOf(k) ? "" : " sl-c0";
+    const sw = k => `<i class="sl-sw${cc(k)}" style="${cv(k)}" aria-hidden="true"></i>`;
     // 한 줄 막대: 고정 순서(색 순서)로 이어 붙이고, 넓은 칸에만 비중 글자. 마우스를 올리면 이름·금액·비중
     const bar = (rows, total, cls, label) => {
       if (!total) return "";
@@ -3895,7 +3896,8 @@
       const segs = Object.values(by).filter(g => g.v > 0).sort((a, b) => (a.s || 99) - (b.s || 99));
       return `<div class="sl-bar2 ${cls}" role="img" aria-label="${esc(label)}: ${esc(segs.map(g => `${g.k} ${pct(g.v / total)}`).join(", "))}">${segs.map(g => {
         const sh = g.v / total, tip = `${g.k}${g.names.length ? " (" + g.names.join("·") + ")" : ""} · ${W(g.v)}원 · ${pct(sh)}`;
-        return `<span class="sl-seg sl-c${g.s}" style="flex-grow:${g.v};" tabindex="0" data-tip="${esc(tip)}">${cls === "tall" && sh >= 0.07 ? `<b>${pct(sh)}</b>` : ""}</span>`;
+        const hex = g.s ? SL.colorOf(g.k) : "";
+        return `<span class="sl-seg${hex ? (SL.lightBg(hex) ? " lt" : "") : " sl-c0 lt"}" data-ch="${esc(g.k)}" style="flex-grow:${g.v};${hex ? `--c:${hex};` : ""}" tabindex="0" data-tip="${esc(tip)}">${cls === "tall" && sh >= 0.07 ? `<b>${pct(sh)}</b>` : ""}</span>`;
       }).join("")}</div>`;
     };
     const rowsAll = S.rows.map(x => ({ k: x.k, v: x.tot }));
@@ -3925,14 +3927,14 @@
     const nLine = t => { const i = t.indexOf(" — "); return i > 0 ? `<b>${esc(t.slice(0, i))}</b><span>${esc(t.slice(i + 3))}</span>` : `<b>${esc(t)}</b>`; };
     const noteHtml = `<section class="card sl-card"><h2>특이사항 <small>${fix ? `확인할 것 ${fix}건` : "확인할 것 없음"}</small></h2>${notes.length ? `<ul class="sl-notes">${notes.map(n => `<li class="sl-n-${n.lv}"><span class="sl-lv ${n.lv}"><i aria-hidden="true">${LV[n.lv][0]}</i>${LV[n.lv][1]}</span><p>${nLine(n.t)}</p></li>`).join("")}</ul>` : `<p class="sub">특이사항이 없습니다.</p>`}</section>`;
     // 플랫폼 표: 색 점 · 본관 · 신관 · 합계 · 비중 막대(플랫폼 색)
-    const rows = S.rows.map(x => `<tr><td><span class="sl-pn">${sw(x.k)}${esc(x.k)}</span></td>${two ? `<td class="num sl-b">${x.main ? W(x.main) : "—"}</td><td class="num sl-b">${x.annex ? W(x.annex) : "—"}</td>` : ""}<td class="num"><b>${W(x.tot)}</b></td><td class="sl-shc"><span class="sl-meter" aria-hidden="true"><i class="sl-c${SL.slotOf(x.k)}" style="width:${Math.max(1.5, x.share * 100 / (S.rows[0].share || 1))}%"></i></span><span class="sl-shn">${pct(x.share)}</span></td></tr>`).join("");
+    const rows = S.rows.map(x => `<tr><td><span class="sl-pn">${sw(x.k)}${esc(x.k)}</span></td>${two ? `<td class="num sl-b">${x.main ? W(x.main) : "—"}</td><td class="num sl-b">${x.annex ? W(x.annex) : "—"}</td>` : ""}<td class="num"><b>${W(x.tot)}</b></td><td class="sl-shc"><span class="sl-meter" aria-hidden="true"><i class="${cc(x.k).trim()}" style="${cv(x.k)}width:${Math.max(1.5, x.share * 100 / (S.rows[0].share || 1))}%"></i></span><span class="sl-shn">${pct(x.share)}</span></td></tr>`).join("");
     const table = `<div class="sl-scroll"><table class="na-t sl-t"><thead><tr><th>플랫폼</th>${two ? `<th class="num sl-b">본관</th><th class="num sl-b">신관</th>` : ""}<th class="num">${two ? "합계(원)" : one + "(원)"}</th><th>비중</th></tr></thead><tbody>${rows}</tbody>
       <tfoot><tr><td>객실 매출</td>${two ? `<td class="num sl-b">${W(bb("main").rooms)}</td><td class="num sl-b">${W(bb("annex").rooms)}</td>` : ""}<td class="num">${W(S.rooms)}</td><td></td></tr>
       <tr><td>기타 결제</td>${two ? `<td class="num sl-b">${W(bb("main").misc)}</td><td class="num sl-b">${W(bb("annex").misc)}</td>` : ""}<td class="num">${W(S.misc)}</td><td></td></tr>
       <tr class="sl-tot"><td>총 매출</td>${two ? `<td class="num sl-b">${W(bb("main").rooms + bb("main").misc)}</td><td class="num sl-b">${W(bb("annex").rooms + bb("annex").misc)}</td>` : ""}<td class="num">${W(S.total)}</td><td></td></tr></tfoot></table></div>`;
-    // 기타 결제: 항목별 막대(한 가지 회색 — 플랫폼 색과 섞이지 않게)
+    // 기타 결제: 항목별 막대(한 가지 색 — 예약표 기타 결제 줄 색). 두 동을 올렸으면 항목마다 본관·신관 금액도 보여 준다
     const cmax = S.cats.length ? S.cats[0].amt : 0;
-    const misc = S.cats.length ? `<section class="card sl-card"><h2>기타 결제 <small>${S.miscN}건 · ${W(S.misc)}원 · 코멘트로 항목 분류</small></h2><ul class="sl-mlist">${S.cats.map(c => `<li><span class="sl-mn">${esc(c.k)}</span><span class="sl-meter"><i class="sl-cm" style="width:${Math.max(1.5, c.amt / cmax * 100)}%"></i></span><span class="sl-mv">${W(c.amt)}원 <small>${c.n}건</small></span></li>`).join("")}</ul></section>` : "";
+    const misc = S.cats.length ? `<section class="card sl-card"><h2>기타 결제 <small>${S.miscN}건 · ${W(S.misc)}원 · 코멘트로 항목 분류</small></h2><ul class="sl-mlist${two ? " two" : ""}">${S.cats.map(c => `<li><span class="sl-mn">${esc(c.k)}</span><span class="sl-meter"><i class="sl-cm" style="width:${Math.max(1.5, c.amt / cmax * 100)}%"></i></span><span class="sl-mv">${W(c.amt)}원 <small>${c.n}건</small>${two ? `<small class="sl-mb">본관 ${c.main ? W(c.main) : "—"} · 신관 ${c.annex ? W(c.annex) : "—"}</small>` : ""}</span></li>`).join("")}</ul></section>` : "";
     // 판매·단가: 예약표 월 집계표 값(판매가능·판매완료 객실)이 있으면 예약표와 같은 식으로, 없으면 금액 칸 기준으로(0원으로 적힌 연박 칸 포함)
     const BK = S.book, pc1 = x => (Math.round(x * 1000) / 10) + "%";
     const vol = BK ? `<p class="sl-book"><b>판매완료 ${BK.sold.toLocaleString("ko-KR")}박</b><span>판매가능 ${BK.avail.toLocaleString("ko-KR")}박</span><span>OCC ${pc1(BK.occ)}</span><span>ADR ${W(BK.adr)}원</span><span>RevPAR ${W(BK.revpar)}원</span><small>예약표 월 집계표 기준 · ADR = 총 매출(객실 + 기타 결제) ÷ 판매완료 객실</small></p>`
@@ -3941,10 +3943,19 @@
       <dl class="sl-hs"><div><dt>객실 매출</dt><dd>${K(S.rooms)}<small>원</small></dd><dd class="sub">플랫폼 색 칸 합계(기타 결제 줄의 플랫폼 색 포함)</dd></div>
       <div><dt>기타 결제</dt><dd>${K(S.misc)}<small>원</small></dd><dd class="sub">${S.miscN}건</dd></div>
       <div class="${fix ? "hot" : ""}"><dt>확인할 것</dt><dd>${fix}<small>건</small></dd><dd class="sub">${fix ? "아래 특이사항" : "없음"}</dd></div></dl>${vol}</section>`;
+    // 본관 · 신관 따로(2026-12-03): 예약표가 동별 시트라서, 각 시트의 월 집계표와 같은 순서·같은 식으로 나란히 보여 준다. 월 집계표 값이 없는 동은 "—"
+    const bld = two ? (() => {
+      const k = { main: SL.bldKpi(S, "main"), annex: SL.bldKpi(S, "annex") }, T = BK ? { total: S.total, sold: BK.sold, avail: BK.avail, occ: BK.occ, adr: BK.adr, revpar: BK.revpar } : { total: S.total, sold: 0 };
+      const cols = [k.main, k.annex, T], n = v => v.toLocaleString("ko-KR"), row = (name, f, sub) => `<tr><td>${name}${sub ? `<small>${sub}</small>` : ""}</td>${cols.map((c, i) => `<td class="num${i === 2 ? " sl-bt" : ""}">${f(c)}</td>`).join("")}</tr>`;
+      const need = f => c => c.sold ? f(c) : "—";
+      return `<section class="card sl-card"><h2>본관 · 신관 <small>예약표 각 시트의 월 집계표와 같은 값</small></h2><div class="sl-scroll"><table class="na-t sl-bldt"><thead><tr><th>항목</th><th class="num">본관</th><th class="num">신관</th><th class="num">합계</th></tr></thead><tbody>
+        ${row("달성매출", c => W(c.total), "원 · 객실 + 기타 결제")}${row("판매가능 객실", need(c => n(c.avail)), "박")}${row("판매완료 객실", need(c => n(c.sold)), "박")}${row("OCC", need(c => (c.occ * 100).toFixed(1) + "%"), "판매완료 ÷ 판매가능")}${row("ADR", need(c => W(c.adr)), "원 · 달성매출 ÷ 판매완료")}${row("RevPAR", need(c => W(c.revpar)), "원 · 달성매출 ÷ 판매가능")}
+        </tbody></table></div>${cols.slice(0, 2).some(c => !c.sold) ? `<p class="sub">"—"는 올린 예약표에서 그 동의 월 집계표 값(판매가능·판매완료 객실)을 찾지 못한 칸입니다.</p>` : ""}</section>`;
+    })() : "";
     const mix = `<section class="card sl-card"><h2>플랫폼 비중 <small>객실 매출 ${W(S.rooms)}원 · 가장 큰 곳 ${esc(S.rows[0] ? S.rows[0].k : "-")} ${S.rows[0] ? pct(S.rows[0].share) : ""}</small></h2>
       ${bar(rowsAll, S.rooms, "tall", "전체 플랫폼 비중")}${legend}${bldBars ? `<div class="sl-bld">${bldBars}</div>` : ""}
-      ${table}<p class="na-basis sl-basis">${esc(slBasis(D))} · 칸이 시작하는 날의 달 기준 · 플랫폼은 칸 색(시트 하단 합계와 같은 색표), 색이 없으면 코멘트 · 막대에 마우스를 올리면 금액</p></section>`;
-    return title + slStatus(ym, S) + hero + noteHtml + slCloseCard(ym, S, D) + mix + misc;
+      ${table}<p class="na-basis sl-basis">${esc(slBasis(D))} · 칸이 시작하는 날의 달 기준 · 플랫폼은 칸 색(시트 하단 합계와 같은 색표), 색이 없으면 코멘트 · 화면의 플랫폼 색 = 예약표 칸 색 · 막대에 마우스를 올리면 금액</p></section>`;
+    return title + slStatus(ym, S) + hero + bld + noteHtml + slCloseCard(ym, S, D) + mix + misc;
   }
   // ---------- [web] 2026-12-03 정산 마감: 마감한 때의 숫자를 따로 보관(차수 0차·1차·2차 …) → 그 뒤 예약표가 바뀌면 차이를 보여 준다 ----------
   // 마감 기록은 추가만(고치지 않음). 마지막 마감 취소는 SYSTEM OWNER만. DB 규칙 0019

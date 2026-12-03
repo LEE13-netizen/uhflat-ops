@@ -122,6 +122,7 @@
     get(c, id) { return this.backend.get(c, id); },
     remove(c, id) { return this.backend.remove(c, id); },
     all(c) { return this.backend.all(c); },
+    get refresh() { const b = this.backend; return b && b.refresh ? c => b.refresh(c) : undefined; },   // [web] 서버에서 다시 받기(백엔드에 없으면 undefined)
     watch(c, fn, onErr) { return this.backend.watch(c, fn, onErr); },
     watchWhere(c, field, value, fn, onErr) { return this.backend.watchWhere(c, field, value, fn, onErr); }
   };

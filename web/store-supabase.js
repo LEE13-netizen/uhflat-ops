@@ -115,6 +115,8 @@
       async remove(c, id) { const { error } = await sb.from(T).delete().eq("col", c).eq("id", id); if (error) throw fail(error, "삭제"); local(c, id, null); },
       async get(c, id) { const { data, error } = await sb.from(T).select("id,data").eq("col", c).eq("id", id).maybeSingle(); if (error) throw fail(error, "불러오기"); return data ? row(data) : null; },
       async all(c) { return fetchAll(c); },
+      // [web] 2026-12-03 이미 구독 중인 묶음을 서버에서 다시 받는다(읽을 수 있는 범위가 바뀐 직후 — 예: 야간 파트로 지정됨. DB 규칙 0023)
+      refresh(c) { const h = hubs[c]; if (h && h.load) h.load(); },
       watch(c, fn, onErr) {
         const h = hub(c); h.fns.add(fn); if (onErr) h.errs.add(onErr);
         if (h.ready) setTimeout(() => fn(Array.from(h.map.values())), 0);

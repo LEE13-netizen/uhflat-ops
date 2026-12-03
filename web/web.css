@@ -1371,3 +1371,28 @@ body.ctltv .viewsw{display:none!important}
 .sp-nt{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:13px;font-weight:500;white-space:nowrap}
 .sp-nt input{width:18px;height:18px;min-width:0}
 .sp-both{margin-left:4px;font-size:11.5px}
+/* [web] 2026-12-03 고객 응대 템플릿(프론트 전용). 기존 색 변수만 씀 */
+.tpl-top .tph{font-size:15px;margin:12px 0 6px}
+.tpl-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin:8px 0 12px}
+.tpi{display:grid;gap:3px;text-align:left;padding:10px 12px;min-height:56px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);cursor:pointer;font:inherit}
+.tpi:active,.tpi:hover{border-color:var(--accent)}
+.tpi b{font-size:15.5px}.tpi small{font-size:13px;color:var(--muted)}
+.tpl-list.pins .tpi{border-color:var(--accent);background:var(--accent-bg)}
+.tpb{font-style:normal;font-weight:700;color:var(--warn)}.tpb.off{color:var(--muted)}
+.tproom{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 12px;margin:0 0 10px;border-radius:8px;background:var(--accent-bg);color:var(--accent);font-weight:600}
+.tpq input{font-size:16px}
+.tptools{margin-top:4px}
+.tpsheet .chips{margin:4px 0 8px}
+.tpsheet .chips button small{font-size:11px;color:var(--muted)}
+.tpf{border:1px solid var(--line);border-radius:10px;padding:8px 12px 10px;margin:8px 0}
+.tpf legend{font-weight:700;padding:0 4px}
+.tpnote p{margin:6px 0 0}
+.tpok{display:flex;align-items:center;gap:8px;min-height:40px;font-weight:600}
+.tpok input{width:22px;height:22px}
+.tppv{white-space:pre-wrap;line-height:1.6;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);max-height:42vh;overflow:auto;font-size:15px}
+.tpm{border-radius:4px;padding:0 2px;background:none;color:inherit}
+.tpm.auto{background:var(--accent-bg);color:var(--accent);font-weight:600}
+.tpm.in{background:var(--ok-bg);font-weight:600}
+.tpm.var{text-decoration:underline dotted}
+.tpm.unconf{background:var(--warn-bg);color:var(--warn);font-weight:600}
+.tpm.miss{background:var(--hot-bg);color:var(--hot);font-weight:700}

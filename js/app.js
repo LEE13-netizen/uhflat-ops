@@ -3068,12 +3068,17 @@
     const on = new Set((st.settings && st.settings.bothB) || []);
     const rows = list.slice().sort((a, b) => (on.has(b.uid) - on.has(a.uid)) || a.dept.localeCompare(b.dept) || a.name.localeCompare(b.name));
     return `<section class="card bothc"><h2>본관·신관 모두 보는 직원 <span class="c">${list.filter(u => on.has(u.uid)).length}</span></h2>
-      <p class="sub">야간매니저처럼 두 건물을 함께 맡는 사람만 켜 주십시오. 켜면 그 사람은 근무 시작 때 고른 건물로 시작하되 화면에서 본관·신관을 바꿀 수 있습니다. 끄면 근무 건물 화면만 보입니다. 부서장·SYSTEM OWNER는 원래 모두 봅니다.</p>
+      <p class="sub">야간매니저처럼 두 건물을 함께 맡는 사람만 켜 주십시오. 켜면 그 사람은 근무 시작 때 고른 건물로 시작하되 화면에서 본관·신관을 바꿀 수 있습니다. 끄면 근무 건물 화면만 보입니다. 부서장·SYSTEM OWNER는 원래 모두 봅니다. 가입 승인·직원 추가 때 "프론트 야간 파트"를 고르면 여기에도 자동으로 켜집니다.</p>
       <p class="sub bothn"><b>프론트 직원을 켜면 야간 파트로 봅니다.</b> 야간 기록(예약 오류·시설·컴플레인)을 야간 파트끼리 함께 보고, 앞 근무자가 남긴 건의 상태·처리 예정일도 바꿀 수 있습니다(건별 금액이 보입니다). 야간 근무자가 아니면 켜지 마십시오.</p>
       ${rows.length ? `<div class="bothl">${rows.map(u => `<label class="setrow"><span><b>${esc(u.name)}</b><small>${esc(OPS.deptName(u.dept))}</small></span><input type="checkbox" data-bothb="${esc(u.uid)}" ${on.has(u.uid) ? "checked" : ""}></label>`).join("")}</div>`
         : `<p class="sub">${own ? "" : esc(OPS.deptName(A.dept)) + " "}활성 개인 계정이 없습니다.</p>`}
       <div class="msg" id="bothMsg" aria-live="polite"></div></section>`;
   }
+  // 직원·권한 창(web/staff.js)에서 가입 승인·직접 추가 때 "프론트 야간 파트"를 고르면 같은 지정값(bothB)에 넣는다
+  window.OPS_BOTHB = {
+    has: k => ((st.settings && st.settings.bothB) || []).includes(k),
+    set: async (k, on) => { const L = new Set((st.settings && st.settings.bothB) || []); if (on) L.add(k); else L.delete(k); await saveSettings({ bothB: [...L] }); render(); }
+  };
   document.addEventListener("change", async e => {
     const c = e.target.closest && e.target.closest("[data-bothb]"); if (!c) return;
     const k = c.dataset.bothb, L = new Set((st.settings && st.settings.bothB) || []);

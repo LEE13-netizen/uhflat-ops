@@ -3069,6 +3069,7 @@
     const rows = list.slice().sort((a, b) => (on.has(b.uid) - on.has(a.uid)) || a.dept.localeCompare(b.dept) || a.name.localeCompare(b.name));
     return `<section class="card bothc"><h2>본관·신관 모두 보는 직원 <span class="c">${list.filter(u => on.has(u.uid)).length}</span></h2>
       <p class="sub">야간매니저처럼 두 건물을 함께 맡는 사람만 켜 주십시오. 켜면 그 사람은 근무 시작 때 고른 건물로 시작하되 화면에서 본관·신관을 바꿀 수 있습니다. 끄면 근무 건물 화면만 보입니다. 부서장·SYSTEM OWNER는 원래 모두 봅니다.</p>
+      <p class="sub bothn"><b>프론트 직원을 켜면 야간 파트로 봅니다.</b> 야간 기록(예약 오류·시설·컴플레인)을 야간 파트끼리 함께 보고, 앞 근무자가 남긴 건의 상태·처리 예정일도 바꿀 수 있습니다(건별 금액이 보입니다). 야간 근무자가 아니면 켜지 마십시오.</p>
       ${rows.length ? `<div class="bothl">${rows.map(u => `<label class="setrow"><span><b>${esc(u.name)}</b><small>${esc(OPS.deptName(u.dept))}</small></span><input type="checkbox" data-bothb="${esc(u.uid)}" ${on.has(u.uid) ? "checked" : ""}></label>`).join("")}</div>`
         : `<p class="sub">${own ? "" : esc(OPS.deptName(A.dept)) + " "}활성 개인 계정이 없습니다.</p>`}
       <div class="msg" id="bothMsg" aria-live="polite"></div></section>`;
@@ -3925,7 +3926,7 @@
     else if (a === "copy") { const ym = naYm(), D = slDoc(ym), NS = NA().month(st.na.issues, st.na.imps, ym); const SM = D && OPS.Sales ? OPS.Sales.month(D, ym, OPS.ymd(Date.now())) : null; const ok = await copyText([SM ? OPS.Sales.reportText(SM, SM.blds.length ? slCloseLine(ym, SM) : "") : "", NS.total ? NA().reportText(NS) : "", NA().openText(NA().openAll(st.na.issues, Date.now(), ym))].filter(Boolean).join("\n\n")); toast(ok ? "보고서를 복사했습니다(요약 문장 + 표)" : "복사하지 못했습니다", ok ? "" : "hot"); }
     else if (a === "xlsx") { try { await naXlsx(); } catch (err) { toast("엑셀을 만들지 못했습니다: " + (err.message || err), "hot"); } }
   });
-  // 처리 예정일: 고르면 바로 저장(관리자 화면 = 모든 기록, 야간 기록 화면 = 내 기록)
+  // 처리 예정일: 고르면 바로 저장(관리자 화면 = 모든 기록, 야간 기록 화면 = 내 기록 · 야간 파트는 동료 기록도)
   document.addEventListener("change", async e => {
     const t = e.target; if (!t || !t.dataset || t.dataset.nadue == null || (st.tab !== "naudit" && st.tab !== "nlog")) return;
     const x = (st.tab === "naudit" ? st.na.issues : st.nl.list).find(i => i.id === t.dataset.nadue); if (!x) return;
@@ -3939,21 +3940,32 @@
   // 전에는 나이트 오딧에서 적고 → 파일로 내보내고 → 관리자가 OPS에 올렸다. 이제 적는 즉시 관리자 "월정산·특이사항"에 보인다.
   // 계산·검증·가림은 js/naudit.js(OPS.NA.fromForm). 직원은 자기가 적은 기록만 읽고 고친다(DB 규칙 0017). 금액 합계·다른 사람 기록은 보이지 않는다.
   // 2026-12-03: 나이트 오딧에서 적은 밤은 "OPS로 자료 전달" 파일을 직원이 여기서 직접 올린다(관리자에게 따로 보내지 않음). 올린 기록도 "내 기록"(계정 uid — DB 규칙 0022)
-  st.nl = { kind: "re", edit: "", seq: 0, msg: "", err: false, busy: false, sub: false, ready: false, list: [], imps: [], more: false };
-  const nlWho = () => ({ uid: (OPS.Auth && OPS.Auth.uid) || (st.me && st.me.id) || "local", name: (OPS.Auth && (OPS.Auth.name || OPS.Auth.label)) || actor().name || "근무자" });
+  st.nl = { kind: "re", edit: "", seq: 0, msg: "", err: false, busy: false, sub: false, ready: false, list: [], imps: [], all: [], impAll: [], more: false };
+  const nlWho = () => ({ uid: (OPS.Auth && OPS.Auth.uid) || (!OPS.Auth && mem.get("staffTestUid", "") ? "test:" + mem.get("staffTestUid", "") : "") || (st.me && st.me.id) || "local", name: (OPS.Auth && (OPS.Auth.name || OPS.Auth.label)) || actor().name || "근무자" });
   function nlSub() {
     if (st.nl.sub || !NA()) return;
     st.nl.sub = true;
-    const mine = x => !!x.uid && x.uid === nlWho().uid;   // 직접 적은 기록 + 내가 올린 나이트 오딧 파일의 기록
     const fail = e => { st.nl.msg = "야간 기록을 불러오지 못했습니다: " + ((e && e.message) || e); st.nl.err = true; soon(); };
-    Store.watch(NA().COL.issue, list => { st.nl.list = list.filter(mine); st.nl.ready = true; if (st.tab === "nlog") soon(); }, fail);
-    Store.watch(NA().COL.imp, list => { st.nl.imps = list.filter(mine); if (st.tab === "nlog") soon(); }, fail);
+    Store.watch(NA().COL.issue, list => { st.nl.all = list; st.nl.ready = true; nlScope(); if (st.tab === "nlog") soon(); }, fail);
+    Store.watch(NA().COL.imp, list => { st.nl.impAll = list; nlScope(); if (st.tab === "nlog") soon(); }, fail);
+  }
+  // 2026-12-03 야간 파트 함께 보기(DB 규칙 0023과 같은 조건): 설정 "본관·신관 모두 보는 직원"에 켜진 프론트 개인 계정은 야간 파트 →
+  //   야간 기록을 동료 것 · 관리자가 올린 것까지 함께 보고 상태 · 처리 예정일을 바꾼다. 그 밖의 직원은 전처럼 자기가 적거나 올린 기록만
+  const nlMine = x => !!x.uid && x.uid === nlWho().uid;
+  const nlTeam = () => bothOk() && (OPS.Auth ? OPS.Auth.dept === "FO" : st.role === "FO");
+  function nlScope() {
+    const L = st.nl, t = nlTeam();
+    // 로그인한 뒤에 켜졌으면 동료 기록은 아직 내려받지 않은 상태 → 서버에서 다시 받는다(끄는 쪽은 아래 걸러 보기로 바로 적용)
+    if (L.ready && L.team === false && t && Store.refresh) { Store.refresh(NA().COL.issue); Store.refresh(NA().COL.imp); }
+    L.team = t;
+    L.list = t ? (L.all || []) : (L.all || []).filter(nlMine);
+    L.imps = t ? (L.impAll || []) : (L.impAll || []).filter(nlMine);
   }
   const nlDow = iso => "일월화수목금토"[new Date(iso + "T00:00:00Z").getUTCDay()];
   function nlView() {
     if (!NA()) return `<section class="card"><p>야간 기록 모듈을 불러오지 못했습니다. 새로고침해 주십시오.</p></section>`;
-    nlSub();
-    const N = NA(), L = st.nl, shift = N.shiftOf(Date.now()), who = nlWho();
+    nlSub(); nlScope();
+    const N = NA(), L = st.nl, shift = N.shiftOf(Date.now()), who = nlWho(), team = !!L.team;
     const ed = L.edit ? L.list.find(x => x.id === L.edit) : null, kind = ed ? ed.src : L.kind;
     const tg = ed ? "e" + ed.id.slice(-6) : kind + L.seq;   // 칸 이름을 바꿔 "입력 중 값 지키기"가 다른 기록의 값을 덮지 않게
     const v = (k, d) => esc(ed && ed[k] != null && ed[k] !== "" ? String(ed[k]) : (d || ""));
@@ -3961,7 +3973,7 @@
     const closed = L.imps.filter(i => i.shift === shift).sort((a2, b2) => (b2.lastAt || b2.at || 0) - (a2.lastAt || a2.at || 0))[0], nShift = L.list.filter(x => x.date === shift).length;
     const msg = L.msg ? `<div class="na-msg ${L.err ? "err" : ""}" role="status">${esc(L.msg)}</div>` : "";
     const head = `<section class="card nl-head"><div><p class="nl-k">지금 근무</p><p class="nl-shift">${esc(N.mdOf(shift))}(${nlDow(shift)}) 밤</p>
-        <p class="sub">이 밤에 내가 적거나 올린 기록 ${nShift}건 · ${closed ? `<b class="nl-ok">✓ 마감함</b> ${esc(hm(closed.lastAt || closed.at))}${closed.self ? " · 나이트 오딧 파일 올림" : closed.noIssue ? " · 이상 없음" : ` · ${closed.total}건`}` : `<b class="nl-wait">● 아직 마감 안 함</b>`}</p></div>
+        <p class="sub">이 밤에 ${team ? "야간 파트가" : "내가"} 적거나 올린 기록 ${nShift}건 · ${closed ? `<b class="nl-ok">✓ 마감함</b> ${esc(hm(closed.lastAt || closed.at))}${closed.self ? " · 나이트 오딧 파일 올림" : closed.noIssue ? " · 이상 없음" : ` · ${closed.total}건`}${team && closed.uid !== who.uid ? " · " + esc((closed.direct ? closed.by : closed.lastAdmin || closed.admin || closed.by) || "관리자") : ""}` : `<b class="nl-wait">● 아직 마감 안 함</b>`}</p></div>
         <div class="nl-close"><button type="button" class="btn ${closed ? "" : "main"}" data-nl="close" ${L.busy ? "disabled" : ""}>${closed ? "마감 다시 하기" : nShift ? "야간 기록 마감" : "이상 없음으로 마감"}</button>
         <p class="sub">근무를 끝낼 때 한 번 누릅니다. 적을 일이 없던 밤도 눌러 주세요. 관리자 화면에 "이상 없음"으로 남습니다.</p></div></section>`;
     // 나이트 오딧에서 적은 밤: 파일을 여기서 올리면 끝(관리자에게 따로 보내지 않는다). 올리면 그 밤은 마감한 것으로 남는다
@@ -4003,14 +4015,15 @@
     const rowsL = L.more ? mineAll : mineAll.filter(x => x.date >= since || x.s !== "done");   // 아직 안 끝난 건은 30일이 지나도 숨기지 않는다
     const nOpen = mineAll.filter(x => x.s !== "done").length, today = N.kstYmd(Date.now()), isFile = x => x.dev !== N.OPS_DEV;
     const stSel = x => (x.src === "cp" ? N.CPL.status : N.RE_STATUS).map(o => `<button type="button" class="btn sm" data-nl="st" data-v="${esc(o)}" data-id="${esc(x.id)}" aria-pressed="${x.stRaw === o}">${esc(o.replace("확인필요", "확인 필요").replace("보고필요", "보고 필요").replace("처리완료", "처리 완료").replace("처리중", "처리 중"))}</button>`).join("");
-    const list = `<section class="card"><h2>내가 적거나 올린 기록 <small>${rowsL.length}건${L.more ? "" : " · 최근 30일 + 아직 안 끝난 것"}${nOpen ? ` · 아직 안 끝난 것 ${nOpen}건` : ""}</small></h2>
+    const other = x => team && !nlMine(x), wr = x => x.by || (x.firstFile && x.firstFile.by) || (x.uid ? "" : "관리자가 올림");
+    const list = `<section class="card ${team ? "nl-team" : ""}"><h2>${team ? "야간 파트 기록" : "내가 적거나 올린 기록"} <small>${rowsL.length}건${L.more ? "" : " · 최근 30일 + 아직 안 끝난 것"}${nOpen ? ` · 아직 안 끝난 것 ${nOpen}건` : ""}</small></h2>
         ${!L.ready ? `<p class="sub">불러오는 중…</p>` : rowsL.length ? `<div class="na-list" role="list">${rowsL.map(x => `<div class="na-row nl-row ${L.open === x.id ? "on" : ""}" role="listitem"><button type="button" class="na-rb" data-nl="open" data-id="${esc(x.id)}" aria-expanded="${L.open === x.id}">
-          <span class="na-c1">${esc(N.mdOf(x.date))}</span><span class="na-c2">${esc(x.room || "-")}</span><span class="na-c3">${esc(x.src === "cp" ? (x.cat || "컴플레인") : x.ch)}</span><span class="na-c4">${esc(x.type)}</span><span class="na-c5 num">${naAmt(x)}</span><span class="na-c7">${naSt(x, true)}</span></button>
-          ${L.open === x.id ? `<div class="na-det"><dl><dt>내용</dt><dd>${esc(x.content || "없음")}</dd>${x.src === "cp" ? `<dt>조치</dt><dd>${esc(x.action || "없음")}</dd>` : ""}${x.remark ? `<dt>비고</dt><dd>${esc(x.remark)}</dd>` : ""}${x.due ? `<dt>처리 예정일</dt><dd>${esc(N.mdOf(x.due))}${x.s !== "done" && x.due < today ? " · 지남" : ""}</dd>` : ""}<dt>적은 때</dt><dd>${esc(hm(x.cAt || x.inAt || 0))}${x.uAt && x.uAt !== x.cAt ? " · 고침 " + esc(hm(x.uAt)) : ""}${isFile(x) ? " · 나이트 오딧 파일로 올림" : ""}</dd></dl>
-            <p class="na-h">상태 바꾸기</p><div class="na-acts">${stSel(x)}</div>${isFile(x) ? (x.src === "re" ? naDueBox(x) : "") + `<p class="sub na-sh">내용은 나이트 오딧에서 고친 뒤 파일을 다시 올립니다. 상태와 처리 예정일은 여기서 바꿉니다.</p>` : `<div class="na-acts"><button type="button" class="btn sm" data-nl="edit" data-id="${esc(x.id)}">내용 고치기</button></div>`}</div>` : ""}</div>`).join("")}</div>
+          <span class="na-c1">${esc(N.mdOf(x.date))}</span><span class="na-c2">${esc(x.room || "-")}</span><span class="na-c3">${esc(x.src === "cp" ? (x.cat || "컴플레인") : x.ch)}</span><span class="na-c4">${esc(x.type)}${other(x) && wr(x) ? ` <small class="nl-by">${esc(wr(x))}</small>` : ""}</span><span class="na-c5 num">${naAmt(x)}</span><span class="na-c7">${naSt(x, true)}</span></button>
+          ${L.open === x.id ? `<div class="na-det"><dl>${team ? `<dt>적은 사람</dt><dd>${esc(wr(x) || "미상")}${nlMine(x) ? " (나)" : !x.uid ? "" : " · 야간 파트 동료"}</dd>` : ""}<dt>내용</dt><dd>${esc(x.content || "없음")}</dd>${x.src === "cp" ? `<dt>조치</dt><dd>${esc(x.action || "없음")}</dd>` : ""}${x.remark ? `<dt>비고</dt><dd>${esc(x.remark)}</dd>` : ""}${team && x.src !== "cp" && x.errBy ? `<dt>기입 오류자</dt><dd>${esc(x.errBy)}</dd>` : ""}${x.due ? `<dt>처리 예정일</dt><dd>${esc(N.mdOf(x.due))}${x.s !== "done" && x.due < today ? " · 지남" : ""}</dd>` : ""}<dt>적은 때</dt><dd>${esc(hm(x.cAt || x.inAt || 0))}${x.uAt && x.uAt !== x.cAt ? " · 고침 " + esc(hm(x.uAt)) : ""}${isFile(x) ? " · 나이트 오딧 파일로 올림" : ""}</dd></dl>
+            <p class="na-h">상태 바꾸기</p><div class="na-acts">${stSel(x)}</div>${isFile(x) ? (x.src === "re" ? naDueBox(x) : "") + `<p class="sub na-sh">내용은 나이트 오딧에서 고친 뒤 파일을 다시 올립니다. 상태와 처리 예정일은 여기서 바꿉니다.</p>` : other(x) ? (x.src === "re" ? naDueBox(x) : "") + `<p class="sub na-sh">동료가 적은 기록입니다. 상태와 처리 예정일은 여기서 바꾸고, 내용은 적은 사람이 고칩니다.</p>` : `<div class="na-acts"><button type="button" class="btn sm" data-nl="edit" data-id="${esc(x.id)}">내용 고치기</button></div>`}</div>` : ""}</div>`).join("")}</div>
           ${!L.more && mineAll.length > rowsL.length ? `<button type="button" class="lnk" data-nl="more">30일보다 오래된 기록 ${mineAll.length - rowsL.length}건 더 보기</button>` : ""}`
           : `<div class="empty">아직 적거나 올린 기록이 없습니다.</div>`}
-        <p class="sub">여기에는 내가 적거나 올린 기록만 보입니다. 전체 기록과 금액 합계는 관리자 "월정산·특이사항"에 모입니다.</p></section>`;
+        <p class="sub">${team ? `야간 파트로 지정된 계정이라 야간 파트 동료가 적거나 올린 기록과 관리자가 올린 기록이 함께 보입니다. 앞 근무자가 남긴 "아직 안 끝난 것"은 처리되면 여기서 상태를 바꿔 주세요. 금액 합계와 월 매출은 관리자 "월정산·특이사항"에만 있습니다.` : `여기에는 내가 적거나 올린 기록만 보입니다. 전체 기록과 금액 합계는 관리자 "월정산·특이사항"에 모입니다.`}</p></section>`;
     return msg + head + up + form + list;
   }
   // 나이트 오딧 "OPS로 자료 전달" 파일을 직원이 직접 올린다. 같은 기록은 건너뛰고, 나이트 오딧에서 고친 기록만 덮어쓴다(이전 값은 이력에 남음)
@@ -4060,7 +4073,7 @@
     if (a === "kind-re" || a === "kind-cp") { L.kind = a.slice(5); L.msg = ""; render(); }
     else if (a === "open") { L.open = L.open === b.dataset.id ? "" : b.dataset.id; render(); }
     else if (a === "more") { L.more = true; render(); }
-    else if (a === "edit" && x && x.dev === NA().OPS_DEV) { L.edit = x.id; L.msg = ""; render(); const f = $("nlForm"); if (f && f.scrollIntoView) f.scrollIntoView({ block: "start" }); }
+    else if (a === "edit" && x && x.dev === NA().OPS_DEV && nlMine(x)) { L.edit = x.id; L.msg = ""; render(); const f = $("nlForm"); if (f && f.scrollIntoView) f.scrollIntoView({ block: "start" }); }
     else if (a === "cancel") { L.edit = ""; L.msg = ""; render(); }
     else if (a === "st" && x) {
       try { const ok = await NA().setStatus(Store, x, b.dataset.v, nlWho()); toast(ok ? `상태를 "${b.dataset.v}"(으)로 바꿨습니다` : "이미 그 상태입니다", ok ? "ok" : ""); } catch (err) { toast("상태를 바꾸지 못했습니다: " + (err.message || err), "hot"); }

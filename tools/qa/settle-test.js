@@ -174,6 +174,22 @@ rec('정상 기록에는 확인할 점 없음', !by('a1').warn && !by('a4').warn
   rec('파일을 다시 올려도 처리 예정일이 남음', S1.db.naIssue[x1.id].due === '2026-12-18' && res.same === 2, JSON.stringify(res));
   await NA.setStatus(S1, Object.assign({ id: x1.id }, S1.db.naIssue[x1.id]), '해결', { name: '관리자' }, NOW + 6000);
   rec('상태 해결: 끝난 때(doneAt) 남음 · 모아보기에서 빠짐', S1.db.naIssue[x1.id].s === 'done' && S1.db.naIssue[x1.id].doneAt === NOW + 6000 && NA.openAll(list(S1), NOW, '2026-12').n === 0, '');
+  // 야간 파트 함께 보기(0023): 동료·관리자가 올린 기록이 보이는 사람이 다시 올리거나 상태를 바꿔도 처음 올린 사람의 기록으로 남는다
+  const S3 = mk(), allOf = S => Object.entries(S.db.naIssue).map(([id, v]) => Object.assign({ id }, v)), u2 = { uid: 'u-staff-2' };
+  await NA.apply(S3, NA.plan(NA.parse(F(recs, NOW), 'a.json'), []), '야간A', own);
+  res = await NA.apply(S3, NA.plan(NA.parse(F(recs, NOW), 'a.json'), allOf(S3)), '야간B', u2);
+  const imp3 = Object.values(S3.db.naImport)[0];
+  rec('야간 파트: 동료가 올린 파일을 다시 올림 → 겹침 없이 "이미 올린 기록" · 받은 파일 주인 그대로', res.new === 0 && res.same === 2 && !res.dup && !res.others && imp3.uid === 'u-staff-1' && imp3.again === 1 && imp3.lastAdmin === '야간B', JSON.stringify(res));
+  res = await NA.apply(S3, NA.plan(NA.parse(F(recs2, NOW + 1000), 'b.json'), allOf(S3)), '야간B', u2);
+  const d3 = S3.db.naIssue[NA.docId('devA', 'r1')];
+  rec('야간 파트: 나이트 오딧에서 고친 내용을 동료가 올려도 반영 · 기록 주인은 처음 올린 사람 · 이력에 올린 사람', res.upd === 1 && d3.s === 'done' && d3.uid === 'u-staff-1' && d3.log[0].act === '정정' && d3.log[0].who === '야간B' && S3.db.naIssue[NA.docId('devA', 'r2')].uid === 'u-staff-1', JSON.stringify(res));
+  const x3 = Object.assign({ id: NA.docId('devA', 'r2') }, S3.db.naIssue[NA.docId('devA', 'r2')]);
+  await NA.setStatus(S3, x3, '해결', { name: '야간B', uid: 'u-staff-2' }, NOW + 7000); await NA.setDue(S3, x3, '2026-12-18', { name: '야간B', uid: 'u-staff-2' }, NOW + 7001);
+  const d4 = S3.db.naIssue[x3.id];
+  rec('야간 파트: 동료 기록의 상태 · 처리 예정일을 바꿔도 주인 그대로 · 이력에 바꾼 사람', d4.s === 'done' && d4.due === '2026-12-18' && d4.uid === 'u-staff-1' && d4.log[0].who === '야간B' && d4.log[1].who === '야간B', JSON.stringify({ s: d4.s, uid: d4.uid }));
+  const S4 = mk(); await NA.apply(S4, NA.plan(NA.parse(F(recs, NOW), 'a.json'), []), '관리자');
+  res = await NA.apply(S4, NA.plan(NA.parse(F(recs2, NOW + 1000), 'a.json'), allOf(S4)), '야간B', u2);
+  rec('야간 파트: 관리자가 올린 기록을 고쳐 올려도 직원 것으로 바뀌지 않음(받은 파일 줄도)', res.upd === 1 && !S4.db.naIssue[NA.docId('devA', 'r1')].uid && S4.db.naIssue[NA.docId('devA', 'r1')].s === 'done' && Object.values(S4.db.naImport).every(i => !i.uid || i.uid === 'u-staff-2') && !Object.values(S4.db.naImport).find(i => i.file === 'a.json' && i.exportedAt === NOW).uid, JSON.stringify(res));
   rec('잘못된 파일 안내에 새 이름("OPS로 자료 전달")', /OPS로 자료 전달/.test(thr(() => NA.parse('{"a":1}', 'x.json'))), '');
   console.log(fail ? `SOME FAIL (${fail})` : 'ALL PASS');
   process.exit(fail ? 1 : 0);

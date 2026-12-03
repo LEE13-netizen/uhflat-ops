@@ -128,7 +128,7 @@
       if (!cur) { out.items.push({ id, kind: "new", data: r }); out.n.new++; return; }
       if ((r.uAt || 0) > (cur.uAt || 0)) {
         const ch = SAME_KEYS.filter(k => JSON.stringify(cur[k] == null ? null : cur[k]) !== JSON.stringify(r[k] == null ? null : r[k])).map(k => [k, cur[k] == null ? null : cur[k], r[k] == null ? null : r[k]]);
-        if (ch.length) { out.items.push({ id, kind: "upd", data: r, prevUAt: cur.uAt == null ? null : cur.uAt, ch }); out.n.upd++; return; }
+        if (ch.length) { out.items.push({ id, kind: "upd", data: r, prevUAt: cur.uAt == null ? null : cur.uAt, prevUid: cur.uid ? String(cur.uid) : "", ch }); out.n.upd++; return; }
       }
       out.items.push({ id, kind: "same" }); out.n.same++;
     });
@@ -151,7 +151,9 @@
             log: [{ at: now, who: admin, act: "받음", file: m.file }] }));
           if (ok) res.new++; else if (U.uid) res.dup = (res.dup || 0) + 1; else res.conflict++;   // 직원: 내게 안 보이는 기록 = 다른 사람이 먼저 올림(겹쳐 저장하지 않음)
         } else {
-          const ok = await Store.mergeIf(COL.issue, it.id, Object.assign({}, it.data, U, { lastFile: fileRef,
+          // 고칠 때는 처음 올린 사람의 기록으로 남긴다(야간 파트 동료 · 관리자가 올린 기록을 내가 다시 올려도 주인이 바뀌지 않는다 — 0023)
+          const keep = it.prevUid != null ? (it.prevUid ? { uid: it.prevUid } : {}) : U;
+          const ok = await Store.mergeIf(COL.issue, it.id, Object.assign({}, it.data, keep, { lastFile: fileRef,
             log: [{ at: now, who: admin, act: "정정", file: m.file, ch: it.ch.slice(0, 12).map(([k, a, b]) => [k, typeof a === "string" ? a.slice(0, 120) : a, typeof b === "string" ? b.slice(0, 120) : b]) }] }), { uAt: it.prevUAt });
           if (ok) res.upd++; else res.conflict++;
         }
@@ -164,7 +166,7 @@
     if (U.uid) Object.assign(rec, U, { self: true });   // self = 직원이 직접 올림(관리자 화면의 "올린 사람" 칸에 그렇게 보인다)
     const first = await Store.addOnce(COL.imp, impId, rec);
     if (!first) {
-      try { const cur = await Store.get(COL.imp, impId); await Store.merge(COL.imp, impId, Object.assign({ again: ((cur && cur.again) || 0) + 1, lastAt: now, lastAdmin: admin, lastN: rec.n }, U.uid ? { dev: m.device, uid: U.uid } : {})); }
+      try { const cur = await Store.get(COL.imp, impId); await Store.merge(COL.imp, impId, Object.assign({ again: ((cur && cur.again) || 0) + 1, lastAt: now, lastAdmin: admin, lastN: rec.n }, U.uid ? Object.assign({ dev: m.device }, cur ? (cur.uid ? { uid: cur.uid } : {}) : { uid: U.uid }) : {})); }
       catch (e) { if (!U.uid) throw e; res.others = true; }   // 직원: 같은 파일을 다른 사람이 이미 올림(내 것이 아니라 고칠 수 없음) — 기록 자체는 이미 들어가 있다
     }
     res.impId = impId; res.again = !first;

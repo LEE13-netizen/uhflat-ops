@@ -1190,7 +1190,7 @@
     // ③ 손볼 곳: 2 = 빨강, 1 = 호박. 같은 줄 안에서는 오래된 것부터
     const I = [], L = (b, no) => (multiB() ? (M.buildings.find(x => x.id === b) || {}).name + " " : "") + no;
     const room = id => M.rooms[id] || {};
-    const hotT = st.tasks.filter(t => Core.isOpen(t) && t.priority === "긴급" && t.status !== "보류");
+    const hotT = st.tasks.filter(t => Core.isOpen(t) && t.priority === "긴급" && t.status !== "보류" && inBT(t, curRb()));   // [web] 2026-12-03 고른 동의 긴급만(위치 없는 업무는 두 동 모두)
     const lateT = st.tasks.filter(t => Core.isOverdue(t, now) && t.priority !== "긴급");
     if (K.hasDay && isToday) {
       (K.sets["o-indefect"] || new Set()).forEach(id => { if (!inRb(id)) return; const t = openFm(id)[0]; const dok = (st.svc[id] || {}).defectOk; I.push({ tone: 2, kind: "입실 예정 객실 시설 하자", at: t ? t.createdAt : now, room: id, no: L(room(id).b, room(id).no), t: dok ? "하자 있는 채 입실 가능 · 오늘 입실" : "시설 하자 · 오늘 입실", d: dok ? "사유: " + dok.why : t ? t.title + " · " + t.status : "" }); });

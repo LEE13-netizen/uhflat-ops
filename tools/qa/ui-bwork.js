@@ -44,7 +44,8 @@ async function setup(b, staff) {
       !(await dlg(page)) && d1.join(',') === 'start:annex' && u1.rows.length > 0 && u1.rows.every(x => x.startsWith('신관')) && u1.bw.includes('신관 근무') && u1.chips === 0 && !u1.bar,
       `기록 ${d1.join(',')} · 줄 ${u1.rows.slice(0, 4).join(' / ')} · 표시 ${u1.bw.join(',')} · 칩 ${u1.chips} · 시작 줄 ${u1.bar}`);
     const top = await page.evaluate(() => { const a = document.getElementById('alert'); return a && a.style.display !== 'none' ? a.textContent : ''; });
-    rec('맨 위 긴급 줄: 본관 긴급(소음 문의)은 신관 근무자에게 안 보임 · 고르기 전 표시는 "근무 건물 고르기 전"', !/본관 소음/.test(top) && /근무 건물 고르기 전/.test(u0.bw.join(',')), `긴급 줄 "${top}" · 고르기 전 ${u0.bw.join(',')}`);
+    const strip = await page.locator('.hs-t').textContent().catch(() => '');
+    rec('맨 위 긴급 줄·호텔 한 줄: 본관 긴급(소음 문의)은 신관 근무자에게 안 보임 · 고르기 전 표시는 "근무 건물 고르기 전"', !/본관 소음/.test(top) && /^신관 지금/.test(strip) && !/긴급 업무/.test(strip) && /근무 건물 고르기 전/.test(u0.bw.join(',')), `긴급 줄 "${top}" · 한 줄 "${strip}" · 고르기 전 ${u0.bw.join(',')}`);
     const tabs = {};
     for (const t of ['board', 'svc', 'work']) { await go(page, t); const x = await ui(page); tabs[t] = x.chips + '/' + (x.bw[0] || ''); }
     await go(page, 'board');

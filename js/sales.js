@@ -289,9 +289,10 @@
     const B = (S && S.byB && S.byB[b]) || {}, total = (B.rooms || 0) + (B.misc || 0), k = B.book && B.book.sold > 0 && B.book.avail > 0 ? B.book : null;
     return k ? { total, sold: k.sold, avail: k.avail, occ: k.sold / k.avail, adr: total / k.sold, revpar: total / k.avail } : { total, sold: 0, avail: 0, occ: 0, adr: 0, revpar: 0 };
   }
-  function reportText(S) {
+  // basis(선택) = 정산 마감 기준 한 줄(화면이 만들어 넘긴다 — 동별 차수). 요약 문장 바로 아래에 둔다
+  function reportText(S, basis) {
     if (!S) return "";
-    const lines = [`[월 매출 · ${S.ym}] ${headline(S)}`, ""];
+    const lines = [`[월 매출 · ${S.ym}] ${headline(S)}`].concat(basis ? [basis] : [], [""]);
     lines.push(["플랫폼", "본관", "신관", "합계", "비중"].join("\t"));
     S.rows.forEach(x => lines.push([x.k, won(x.main), won(x.annex), won(x.tot), (x.share * 100).toFixed(1) + "%"].join("\t")));
     lines.push(["객실 합계", won(S.byB.main ? S.byB.main.rooms : 0), won(S.byB.annex ? S.byB.annex.rooms : 0), won(S.rooms), ""].join("\t"));
@@ -321,8 +322,15 @@
   // ---------- 정산 마감(2026-12-03): 마감한 때의 숫자를 따로 보관하고, 그 뒤 바뀐 것을 보여 준다 ----------
   // 보관하는 것은 합계뿐(플랫폼별 본관·신관 금액 · 기타 결제 · 판매완료/판매가능 · 올린 파일 이름과 시각). 차수 = 0차, 1차, 2차 …
   const tot1 = B => Object.values((B && B.rooms) || {}).reduce((a, o) => a + o[0], 0) + ((B && B.misc && B.misc.total) || 0);   // 한 동의 총 매출
-  function snapOf(S) {
+  // 2026-12-03: 마감은 동별로 따로(예약표가 본관·신관 시트로 나뉘어 관리됨). snapOf(S, b) = 그 동만의 숫자. b 없이 부르면 두 동 합(예전 방식 — 예전 기록을 읽을 때만)
+  function snapOf(S, b) {
     if (!S) return null;
+    if (b) {
+      const B = S.byB[b]; if (!B) return null;
+      const k = bldKpi(S, b), o = b === "main" ? "annex" : "main";
+      return { ym: S.ym, bld: b, blds: [b], total: r2(B.rooms + B.misc), rooms: r2(B.rooms), misc: r2(B.misc), rows: S.rows.filter(x => Math.abs(x[b]) >= 0.005).map(x => ({ k: x.k, [b]: r2(x[b]), [o]: 0 })),
+        miscB: { [b]: r2(B.misc) }, book: k.sold ? { sold: k.sold, avail: k.avail } : null, files: { [b]: { file: B.file || "", at: B.at || 0, by: B.by || "" } } };
+    }
     const files = {}; S.blds.forEach(b => { const x = S.byB[b] || {}; files[b] = { file: x.file || "", at: x.at || 0, by: x.by || "" }; });
     return { ym: S.ym, blds: S.blds.slice(), total: r2(S.total), rooms: r2(S.rooms), misc: r2(S.misc), rows: S.rows.map(x => ({ k: x.k, main: r2(x.main), annex: r2(x.annex) })),
       miscB: Object.fromEntries(S.blds.map(b => [b, r2((S.byB[b] || {}).misc || 0)])), book: S.book ? { sold: S.book.sold, avail: S.book.avail } : null, files };
@@ -338,6 +346,15 @@
     const blds = (a.blds || []).join() !== (b.blds || []).join();
     return { d: Math.abs(d) >= 1 ? d : 0, rows, sold, blds, same: Math.abs(d) < 1 && !rows.length && !sold && !blds };
   }
-  const closeId = (ym, n) => ym + "_c" + n;
-  OPS.Sales = { COL: "salesMonth", CLOSE: "salesClose", fromWorkbook, month, headline, reportText, catOf, chOfComment, won, short, slotOf, colorOf, lightBg, bldKpi, MISC_HEX: "#" + MISC_COLOR, BN, snapOf, diff, closeId, tot1 };
+  // 예전(두 동 함께 마감) 스냅샷에서 한 동만 꺼낸다. 판매완료·판매가능은 합쳐서만 보관돼 있어 나눌 수 없다 → 없음
+  function snapB(snap, b) {
+    if (!snap) return null;
+    if (snap.bld) return snap.bld === b ? snap : null;
+    if (!(snap.blds || []).includes(b)) return null;
+    const o = b === "main" ? "annex" : "main", rows = (snap.rows || []).filter(x => Math.abs(x[b] || 0) >= 0.005).map(x => ({ k: x.k, [b]: x[b], [o]: 0 }));
+    const rooms = r2(rows.reduce((a, x) => a + x[b], 0)), misc = (snap.miscB || {})[b] || 0;
+    return { ym: snap.ym, bld: b, blds: [b], total: r2(rooms + misc), rooms, misc, rows, miscB: { [b]: misc }, book: null, files: { [b]: (snap.files || {})[b] || {} }, joint: true };
+  }
+  const closeId = (ym, n, b) => b ? ym + "_" + b + "_c" + n : ym + "_c" + n;
+  OPS.Sales = { COL: "salesMonth", CLOSE: "salesClose", fromWorkbook, month, headline, reportText, catOf, chOfComment, won, short, slotOf, colorOf, lightBg, bldKpi, MISC_HEX: "#" + MISC_COLOR, BN, snapOf, snapB, diff, closeId, tot1 };
 })(typeof window !== "undefined" ? window : globalThis);

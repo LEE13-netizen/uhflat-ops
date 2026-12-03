@@ -73,6 +73,13 @@ rec('보고서 문구에 예약표 기준 한 줄', /판매완료 230박 · 판�
   const S1 = SL.month(docOf(run(['2026(본관)'], { book: false }), '2026-11'), '2026-11', '2026-12-10');
   rec('월 집계표 값이 없는 동: 달성매출만, 나머지는 0(화면에서 "—")', SL.bldKpi(S1, 'main').sold === 0 && SL.bldKpi(S1, 'main').total === S1.total && SL.bldKpi(S1, 'annex').total === 0, JSON.stringify(SL.bldKpi(S1, 'main')));
   rec('플랫폼 색 = 예약표 칸 색(아고다 EA9999 · 부킹닷컴 6D9EEB · 스테이션 00FFFF), 색표에 없으면 빈 값', SL.colorOf('아고다') === '#EA9999' && SL.colorOf('부킹닷컴') === '#6D9EEB' && SL.colorOf('스테이션') === '#00FFFF' && SL.colorOf('미확인') === '' && SL.slotOf('미확인') === 0 && SL.slotOf('아고다') === 1 && SL.MISC_HEX === '#3D85C6', SL.colorOf('아고다'));
+  // 2026-12-03: 마감은 동별로 따로
+  const sm = SL.snapOf(S2, 'main'), sa = SL.snapOf(S2, 'annex'), both = SL.snapOf(S2);
+  rec('동별 스냅샷: 그 동 금액만 · 두 동을 더하면 전체와 같음', sm.bld === 'main' && sm.blds.join() === 'main' && sm.rows.every(r => !r.annex) && sa.rows.every(r => !r.main) && Math.abs(sm.total + sa.total - both.total) < 0.01 && sm.book.sold === 230 && !/"flags"|"ex"|"room"|"notes"/.test(JSON.stringify(sm)), `본관 ${sm.total} 신관 ${sa.total}`);
+  rec('동별 차이: 같은 동끼리 같으면 차이 없음 · 본관만 바뀌면 본관에만 차이', SL.diff(sm, SL.snapOf(S2, 'main')).same && (() => { const d3 = docOf(r2, '2026-11'); d3.main = JSON.parse(JSON.stringify(d3.main)); d3.main.rooms['아고다'][0] += 7000; const S3 = SL.month(d3, '2026-11', '2026-12-10'); return SL.diff(sm, SL.snapOf(S3, 'main')).d === 7000 && SL.diff(sa, SL.snapOf(S3, 'annex')).same; })(), '');
+  rec('예전(두 동 함께) 스냅샷에서 한 동만 꺼내기: 금액은 그 동 것, 판매완료는 나눌 수 없어 없음', (() => { const p = SL.snapB(both, 'main'); return p.bld === 'main' && Math.abs(p.total - sm.total) < 0.01 && p.book === null && p.joint === true && SL.diff(p, sm).same && SL.snapB(sm, 'annex') === null; })(), '');
+  rec('보고서 문구: 마감 기준 줄을 넘기면 요약 문장 바로 아래에, 안 넘기면 예전과 같음', SL.reportText(S2, '정산 마감: 시험').split('\n')[1] === '정산 마감: 시험' && SL.reportText(S2, '정산 마감: 시험').split('\n')[2] === '' && SL.reportText(S2).split('\n')[1] === '', '');
+  rec('마감 기록 번호: 달 + 동 + 차수(예전 방식은 달 + 차수)', SL.closeId('2026-11', 1, 'annex') === '2026-11_annex_c1' && SL.closeId('2026-11', 0) === '2026-11_c0', SL.closeId('2026-11', 1, 'annex'));
   rec('색 위 글자: 밝은 색(노랑·연분홍)은 어두운 글자, 짙은 색(B2B 보라)은 흰 글자', SL.lightBg('#FFFF00') && SL.lightBg('#EAD1DC') && !SL.lightBg('#9900FF'), '');
 }
 // 월 집계표 수식이 객실 줄을 빼먹은 달 → 고칠 것
@@ -113,5 +120,61 @@ rec('가져오기: 건너뛴 줄 2 · 금액 못 읽음 1 · 증감 모순 1을 
 rec('금액 "약 5만원": 0원 + 확인할 점 표시', by('a2').amt === 0 && /금액을 읽지 못함/.test((by('a2').warn || []).join()), JSON.stringify(by('a2').warn));
 rec('증감 모순(전 300,000 → 후 250,000인데 "증가"): 전·후 기준 감소로 세고 표시', by('a3').dir === '-' && by('a3').amt === 50000 && /증감이 정정 전·후/.test((by('a3').warn || []).join()), by('a3').dir + ' ' + JSON.stringify(by('a3').warn));
 rec('정상 기록에는 확인할 점 없음', !by('a1').warn && !by('a4').warn && !by('a5').warn && by('a1').amt === 1120000 && by('a4').dir === '-' && by('a5').dir === '-', '');
-console.log(fail ? `SOME FAIL (${fail})` : 'ALL PASS');
-process.exit(fail ? 1 : 0);
+
+// ---- 3) 2026-12-03 환불 대기 · 처리 예정일 · 아직 안 끝난 것 전체 · 직원이 직접 올리기 ----
+(async () => {
+  rec('유형: ⑪ 환불 대기 → "환불 대기" · ⑨는 그대로', NA.reType(NA.RE_TYPES[10]) === '환불 대기' && NA.reType(NA.RE_TYPES[8]) === '취소건이 매출로 남음' && NA.RE_TYPES.length === 11, NA.reType(NA.RE_TYPES[10]));
+  const who = { uid: 'u-staff-1', name: '야간A' }, NOW = Date.UTC(2026, 11, 4, 16, 0);   // 12/5 01:00(한국)
+  const ff = o => NA.fromForm('re', Object.assign({ date: '2026-12-04', room: '1203', type: NA.RE_TYPES[10], platform: '아고다', content: '무료 취소 · 환불 대기', amount: '180000', dir: '감소', status: '미해결' }, o), who, NOW);
+  const r1 = ff({ due: '2026-12-18' });
+  rec('직접 적기: 환불 대기 + 처리 예정일 저장', r1.type === '환불 대기' && r1.due === '2026-12-18' && r1.amt === 180000 && r1.dir === '-' && r1.s === 'open' && r1.uid === 'u-staff-1', JSON.stringify({ t: r1.type, due: r1.due }));
+  const thr = f => { try { f(); return ''; } catch (e) { return e.message; } };
+  rec('처리 예정일이 기록 날짜보다 앞서면 막음 · 모양이 틀리면 막음', /앞섭니다/.test(thr(() => ff({ due: '2026-12-01' }))) && /확인해/.test(thr(() => ff({ due: '12/18' }))) && ff({ due: '' }).due === '', '');
+  // 아직 안 끝난 것 전체: 달과 상관없이, 보류 포함, 해결은 뺌
+  const I = (id, date, s, amt, dir, o) => Object.assign({ id, src: 're', date, s, amt, dir, ch: '아고다', type: '환불 대기', room: '1', content: 'c' }, o);
+  const all = [I('a', '2026-10-20', 'hold', 100000, '-'), I('b', '2026-11-28', 'open', 50000, '+', { ch: '부킹닷컴' }), I('c', '2026-12-04', 'open', 180000, '-', { due: '2026-12-18' }), I('d', '2026-11-10', 'chk', 70000, '', { due: '2026-11-30' }),
+    I('e', '2026-11-05', 'done', 999999, '-'), { id: 'f', src: 'cp', date: '2026-12-01', s: 'chk', amt: 0, dir: '', type: '컴플레인 · 소음', cat: '컴플레인' }];
+  const O = NA.openAll(all, Date.UTC(2026, 11, 9, 3, 0), '2026-12');   // 12/9 기준
+  rec('모아보기: 해결 뺀 5건 · 보류 포함 · 예정일 지난 것 맨 위 → 오래된 것', O.n === 5 && O.L.map(x => x.id).join('') === 'dabfc' && O.hold === 1 && O.over === 1 && O.re === 4 && O.cp === 1, O.L.map(x => x.id + ':' + x.age).join(' '));
+  rec('모아보기: 며칠째 · 넘어온 것 · 금액(+50,000 −280,000 · 방향 미기록 70,000 별도)', O.L.find(x => x.id === 'c').age === 5 && O.L.find(x => x.id === 'a').age === 50 && O.carried === 3 && O.net === -230000 && O.undir === 70000 && O.oldest === 50 && O.old30 === 1 && O.noDue === 2, JSON.stringify({ net: O.net, ud: O.undir, car: O.carried, nd: O.noDue }));
+  rec('모아보기: 예정일까지 남은 날 · 채널별', O.L.find(x => x.id === 'c').left === 9 && O.L.find(x => x.id === 'c').over === false && O.byCh.map(g => g.k + g.n).join() === '아고다3,부킹닷컴1', O.byCh.map(g => g.k + g.n).join());
+  const head = NA.openHeadline(O), txt = NA.openText(O);
+  rec('한 줄: 5건 · −230,000원 · 예정일 지남 1건 · 넘어온 것 3건 · 50일째', /5건/.test(head) && /−230,000원/.test(head) && /방향 미기록 70,000원/.test(head) && /예정일 지남 1건/.test(head) && /넘어온 것 3건/.test(head) && /50일째/.test(head), head);
+  rec('보고서 글: 줄마다 발생일·며칠째·예정일(지남)·상태 · 해결된 건 없음', txt.split('\n').filter(l => /^\d+\/\d+\t/.test(l)).length === 5 && /11\/30\(지남\)/.test(txt) && /12\/18/.test(txt) && /보류/.test(txt) && !/999,999/.test(txt), '');
+  rec('안 끝난 것이 없으면 보고서에 넣지 않음', NA.openText(NA.openAll([I('e', '2026-11-05', 'done', 1, '-')], NOW, '2026-12')) === '' && /없음/.test(NA.openHeadline(NA.openAll([], NOW, '2026-12'))), '');
+  // 가짜 저장소: addOnce(이미 있으면 false) · merge · mergeIf · get. hidden = 내게 안 보이는(남이 올린) 문서 → get은 null, merge는 권한 오류
+  const mk = () => { const db = { naIssue: {}, naImport: {} }, hidden = new Set(); return { db, hidden,
+    addOnce: async (c, id, d) => { if (db[c][id]) return false; db[c][id] = JSON.parse(JSON.stringify(d)); return true; },
+    get: async (c, id) => hidden.has(id) ? null : (db[c][id] ? Object.assign({ id }, db[c][id]) : null),
+    merge: async (c, id, d) => { if (hidden.has(id)) throw new Error('row-level security'); const cur = db[c][id] || {}; db[c][id] = Object.assign({}, cur, JSON.parse(JSON.stringify(d)), { log: (d.log || []).concat(cur.log || []) }); },
+    mergeIf: async (c, id, d, cond) => { const cur = db[c][id]; if (!cur || hidden.has(id) || (cur.uAt == null ? null : cur.uAt) !== cond.uAt) return false; db[c][id] = Object.assign({}, cur, JSON.parse(JSON.stringify(d)), { log: (d.log || []).concat(cur.log || []) }); return true; } }; };
+  const F = (recs, at) => JSON.stringify({ kind: 'uhc-staff-export', v: 1, by: '야간A', device: 'devA', exportedAt: at, shiftDate: '2026-12-04', records: { reservationErrors: recs, nightComplaints: [] } });
+  const S1 = mk(), recs = [R0({ localId: 'r1', date: '2026-12-04', amount: 180000, impactDir: '감소', type: '⑨ 취소건 누락(플랫폼 취소인데 시트에 매출로 남음)' }), R0({ localId: 'r2', date: '2026-12-04', amount: 30000 })];
+  const own = { uid: 'u-staff-1' }, list = S => Object.entries(S.db.naIssue).filter(([, v]) => v.uid === own.uid).map(([id, v]) => Object.assign({ id }, v));
+  let res = await NA.apply(S1, NA.plan(NA.parse(F(recs, NOW), 'a.json'), list(S1)), '야간A', own);
+  const docs = Object.values(S1.db.naIssue), imp = Object.values(S1.db.naImport)[0];
+  rec('직원이 직접 올림: 기록 2건에 올린 사람 계정 · 받은 파일 한 줄(직원 직접)', res.new === 2 && !res.dup && docs.length === 2 && docs.every(d => d.uid === 'u-staff-1' && d.dev === 'devA' && d.firstFile.file === 'a.json') && imp.uid === 'u-staff-1' && imp.self === true && imp.shift === '2026-12-04', JSON.stringify(res));
+  res = await NA.apply(S1, NA.plan(NA.parse(F(recs, NOW), 'a.json'), list(S1)), '야간A', own);
+  rec('같은 파일 다시: 새 줄 없음 · 다시 올림 1회', res.new === 0 && res.same === 2 && res.again === true && Object.keys(S1.db.naIssue).length === 2 && Object.values(S1.db.naImport)[0].again === 1, JSON.stringify(res));
+  const recs2 = [Object.assign({}, recs[0], { status: '해결', updatedAt: 99 }), recs[1]];
+  res = await NA.apply(S1, NA.plan(NA.parse(F(recs2, NOW + 1000), 'b.json'), list(S1)), '야간A', own);
+  const d1 = S1.db.naIssue[NA.docId('devA', 'r1')];
+  rec('나이트 오딧에서 고친 기록: 덮어쓰고 이력 · 올린 사람 그대로', res.upd === 1 && d1.s === 'done' && d1.uid === 'u-staff-1' && d1.log[0].act === '정정' && d1.lastFile.file === 'b.json', JSON.stringify(res));
+  // 다른 사람이 먼저 올린 기록(내게 안 보임) → 겹쳐 저장하지 않고 센다 · 받은 파일 문서도 남의 것이면 오류 없이 끝남
+  const S2 = mk(); await NA.apply(S2, NA.plan(NA.parse(F(recs, NOW), 'a.json'), []), '관리자');
+  Object.keys(S2.db.naImport).forEach(k => S2.hidden.add(k));
+  res = await NA.apply(S2, NA.plan(NA.parse(F(recs.concat([R0({ localId: 'r3', date: '2026-12-04', amount: 1 })]), NOW), 'a.json'), list(S2)), '야간B', { uid: 'u-staff-2' });
+  rec('남이 먼저 올린 기록: 겹침 2건으로 세고 새 것 1건만 저장 · 남의 기록은 그대로', res.new === 1 && res.dup === 2 && !res.conflict && res.others === true && !S2.db.naIssue[NA.docId('devA', 'r1')].uid && S2.db.naIssue[NA.docId('devA', 'r3')].uid === 'u-staff-2' && !Object.values(S2.db.naImport)[0].uid, JSON.stringify(res));
+  // 상태 · 처리 예정일(파일로 받은 기록에도)
+  const x1 = Object.assign({ id: NA.docId('devA', 'r2') }, S1.db.naIssue[NA.docId('devA', 'r2')]);
+  await NA.setDue(S1, x1, '2026-12-18', { name: '관리자' }, NOW + 5000);
+  const d2 = S1.db.naIssue[x1.id];
+  rec('처리 예정일: 그 칸과 이력만 바뀜(수정 시각은 그대로 → 파일 다시 받아도 안 지워짐)', d2.due === '2026-12-18' && d2.uAt === x1.uAt && d2.log[0].act === '예정일' && d2.uid === 'u-staff-1', JSON.stringify({ due: d2.due, uAt: d2.uAt }));
+  res = await NA.apply(S1, NA.plan(NA.parse(F(recs2, NOW + 9000), 'c.json'), list(S1)), '야간A', own);
+  rec('파일을 다시 올려도 처리 예정일이 남음', S1.db.naIssue[x1.id].due === '2026-12-18' && res.same === 2, JSON.stringify(res));
+  await NA.setStatus(S1, Object.assign({ id: x1.id }, S1.db.naIssue[x1.id]), '해결', { name: '관리자' }, NOW + 6000);
+  rec('상태 해결: 끝난 때(doneAt) 남음 · 모아보기에서 빠짐', S1.db.naIssue[x1.id].s === 'done' && S1.db.naIssue[x1.id].doneAt === NOW + 6000 && NA.openAll(list(S1), NOW, '2026-12').n === 0, '');
+  rec('잘못된 파일 안내에 새 이름("OPS로 자료 전달")', /OPS로 자료 전달/.test(thr(() => NA.parse('{"a":1}', 'x.json'))), '');
+  console.log(fail ? `SOME FAIL (${fail})` : 'ALL PASS');
+  process.exit(fail ? 1 : 0);
+})().catch(e => { console.log('[ERROR] ' + (e.stack || e)); process.exit(1); });

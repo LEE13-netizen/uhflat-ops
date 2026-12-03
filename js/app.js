@@ -3436,8 +3436,19 @@
   // 열린·지연 업무는 "기록 시각(at)" 기준 — 자정 직후가 아니라 다음 날 아침에 처음 켠 기기가 저장했으면 그 시각의 값이다
   const COL_SNAP = "daySnap";
   const snapMed = a => ({ m: median(a), n: a.length });
+  // [web] 2026-12-03 ERR-009 마감 기록용 불러오기: 서버에서 그날 것을 "다 받았을 때만" 돌려준다.
+  //       실패·15초 시간 초과·연결 끊김은 오류로 알린다. 예전에는 loadDay처럼 빈 목록으로 바꿔서, 청소 기록을 못 받은 날도
+  //       "퇴실 N · 입실 가능 0" 같은 빈 마감 기록이 저장됐고(정해진 id라 다음 기기가 다시 저장할 수도 없음) 고칠 수도 없었다
+  const SNAP_WAIT = 15000;
+  function loadDayStrict(col, date, label) {
+    const why = e => new Error(`${label}을 불러오지 못했습니다(${(e && e.message) || e})`);
+    const timeout = new Promise((r, rej) => setTimeout(() => rej(new Error(`${label}을 ${SNAP_WAIT / 1000}초 안에 다 받지 못했습니다`)), SNAP_WAIT));
+    if (Store.listWhere) return Promise.race([Store.listWhere(col, "date", date).catch(e => { throw why(e); }), timeout]);
+    return Promise.race([timeout, new Promise((res, rej) => { let off = null, done = false; const end = (f, v) => { if (done) return; done = true; f(v); setTimeout(() => { try { off && off(); } catch (e) {} }, 0); };
+      off = Store.watchWhere(col, "date", date, list => end(res, list), e => end(rej, why(e))); setTimeout(() => end(rej, new Error("시간 초과")), SNAP_WAIT); })]);
+  }
   async function snapBuild(date, kind) {
-    const [svc, duty] = await Promise.all([loadDay(COL.roomSvc, date), loadDay(COL_DUTY, date)]);
+    const [svc, duty] = await Promise.all([loadDayStrict(COL.roomSvc, date, "청소 기록"), loadDayStrict(COL_DUTY, date, "근무 기록")]);
     const x = dayStats(date, svc, duty), now = Date.now(), a = actor();
     const d0 = new Date(date + "T00:00:00").getTime(), d1 = d0 + 864e5, inDay = t => t >= d0 && t < d1;
     const mins = (p, q) => svc.filter(v => v[p] && v[q]).map(v => Math.round((v[q].at - v[p].at) / 60000)).filter(m => m >= 0 && m < 600);
@@ -3463,7 +3474,8 @@
       const doc = await snapBuild(y, "auto");
       if (Store.addOnce) await Store.addOnce(COL_SNAP, "snap__" + y, doc);
       else if (!(st.snaps || []).some(s0 => s0.id === "snap__" + y)) await Store.set(COL_SNAP, "snap__" + y, doc);
-    } catch (e) { /* 다음 확인 때 다시 */ }
+      if (st.snapErr) { st.snapErr = null; soon(); }
+    } catch (e) { st.snapErr = { date: y, at: Date.now(), msg: (e && e.message) || String(e) }; soon(); /* 저장하지 않고 10분 뒤 다시(ERR-009) */ }
     finally { snapBusy = false; }
   }
   setInterval(snapTick, 10 * 60000);
@@ -3475,7 +3487,7 @@
   document.addEventListener("click", async e => {
     if (!e.target.closest("[data-snap='now']")) return;
     if (!OPS.isMgr(st.role)) { flash("마감 기록은 관리자가 저장합니다."); return; }
-    try { const d = await snapManual(); flash(`마감 기록 저장(${d.date} ${hm(d.at).split(" ")[1]}, 수동) — 자정 자동 기록은 따로 남습니다`); } catch (err) { flash(err.message || String(err)); }
+    try { const d = await snapManual(); flash(`마감 기록 저장(${d.date} ${hm(d.at).split(" ")[1]}, 수동) — 자정 자동 기록은 따로 남습니다`); } catch (err) { flash(`마감 기록을 저장하지 않았습니다: ${err.message || String(err)}`); }
   });
   // 미처리 추이 · 전일 대비(자동 기록만). 2일 미만이면 "데이터 부족"
   function snapTrend(D) {
@@ -3496,6 +3508,7 @@
       return `<tr><td>${esc(s0.date.slice(5).replace("-", "/"))}</td><td class="num">${s0.ready}/${s0.out}</td><td class="num">${t(s0.t100)}</td><td class="num">${m(s0.stages.clean)}</td><td class="num">${m(s0.stages.insp)}</td><td class="num">${o}${po == null ? "" : ` <small>(${o - po > 0 ? "+" : ""}${o - po})</small>`}</td><td class="num">${["FO", "HK", "FM"].reduce((a, d) => a + (s0.depts[d] || {}).late, 0)}</td><td class="num">${s0.duty.HK || 0}</td></tr>`; }).join("");
     return `<section class="card snapc"><h2>하루 마감 기록 <span class="c">${snapAuto().length}일</span></h2>
       <p class="sub hint">자정이 지나면 켜 있는 기기가 어제 기록을 한 번 저장합니다(추가만, 고칠 수 없음). 열린·지연 업무는 기록 시각 기준. 표본 3건 미만인 소요 시간은 숫자 대신 표본 수.${M ? ` 수동 기록 ${M}건은 표에 넣지 않습니다.` : ""}</p>
+      ${st.snapErr && !(st.snaps || []).some(s0 => s0.id === "snap__" + st.snapErr.date) ? `<p class="sub warnt" role="status">${esc(st.snapErr.date.slice(5).replace("-", "/"))} 마감 기록 저장 보류: ${esc(st.snapErr.msg)}. 빈 기록을 남기지 않으려고 저장하지 않았고 10분마다 다시 시도합니다(${esc(hm(st.snapErr.at).split(" ")[1])} 확인).</p>` : ""}
       ${S.length ? `<div class="scroll"><table class="snapt"><thead><tr><th>날짜</th><th class="num">입실 가능/퇴실</th><th class="num">모두 끝</th><th class="num">1실 청소</th><th class="num">점검 대기</th><th class="num">열린 업무(전일 대비)</th><th class="num">지연</th><th class="num">키핑 최대</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="empty">아직 마감 기록이 없습니다. 오늘 자정이 지나면 첫 기록이 생깁니다.</p>`}
       ${OPS.isMgr(st.role) ? `<button type="button" class="btn sm" data-snap="now">지금 마감 기록(수동)</button>` : ""}</section>`;
   }

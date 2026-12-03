@@ -18,6 +18,17 @@
       }
       return out;
     }
+    // [web] 한 값으로 걸러 서버에서 한 번 받기(구독 없음). 실패하면 오류를 낸다(빈 목록으로 바꾸지 않는다)
+    async function fetchWhere(c, field, value) {
+      const out = []; const N = 1000;
+      for (let from = 0; ; from += N) {
+        const { data, error } = await sb.from(T).select("id,data").eq("col", c).eq("data->>" + field, value).range(from, from + N - 1);
+        if (error) throw fail(error, "불러오기");
+        out.push(...data.map(row));
+        if (data.length < N) break;
+      }
+      return out;
+    }
     // 같은 모음을 여러 화면이 지켜보면 구독 하나를 나눠 쓴다
     const hubs = {};
     // 연결 상태(상단 점 표시용): 모든 구독이 SUBSCRIBED면 ok, 하나라도 끊기면 down
@@ -115,6 +126,11 @@
       async remove(c, id) { const { error } = await sb.from(T).delete().eq("col", c).eq("id", id); if (error) throw fail(error, "삭제"); local(c, id, null); },
       async get(c, id) { const { data, error } = await sb.from(T).select("id,data").eq("col", c).eq("id", id).maybeSingle(); if (error) throw fail(error, "불러오기"); return data ? row(data) : null; },
       async all(c) { return fetchAll(c); },
+      // [web] 2026-12-03 ERR-009 하루 마감 기록용: 그날 것만 서버에서 한 번 받는다. 실패는 오류로(구독처럼 "빈 목록"으로 넘어가지 않음)
+      async listWhere(c, field, value) {
+        if (!/^[a-zA-Z][a-zA-Z0-9]{0,30}$/.test(field) || typeof value !== "string") return (await fetchAll(c)).filter(x => x[field] === value);
+        return fetchWhere(c, field, value);
+      },
       // [web] 2026-12-03 이미 구독 중인 묶음을 서버에서 다시 받는다(읽을 수 있는 범위가 바뀐 직후 — 예: 야간 파트로 지정됨. DB 규칙 0023)
       refresh(c) { const h = hubs[c]; if (h && h.load) h.load(); },
       watch(c, fn, onErr) {
@@ -127,16 +143,7 @@
         const key = c + "|" + field + "=" + value;
         const w = { c, field, value, map: new Map(), alive: true };
         w.emit = () => { if (w.alive) { try { fn(Array.from(w.map.values())); } catch (e) {} } };
-        w.load = async () => {
-          const out = [];
-          for (let from = 0; ; from += 1000) {
-            const { data, error } = await sb.from(T).select("id,data").eq("col", c).eq("data->>" + field, value).range(from, from + 999);
-            if (error) throw fail(error, "불러오기");
-            out.push(...data.map(row));
-            if (data.length < 1000) break;
-          }
-          w.map = new Map(out.map(x => [x.id, x])); w.emit();
-        };
+        w.load = async () => { const out = await fetchWhere(c, field, value); w.map = new Map(out.map(x => [x.id, x])); w.emit(); };
         w.ch = sb.channel("ops:" + key + ":" + Math.random().toString(36).slice(2, 8))
           .on("postgres_changes", { event: "*", schema: "public", table: T, filter: "col=eq." + c }, p => {
             if (p.eventType === "DELETE") { const id = p.old && p.old.id; if (id && w.map.delete(id)) w.emit(); return; }

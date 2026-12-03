@@ -32,5 +32,5 @@
 1. `$S/data/stayIndex.json` — 운영 DB `ops_docs`(col=stayIndex, id=main)의 `data.rooms`. 날짜만 있고 개인정보 없음. 저장소에는 올리지 않는다
 2. `python3 seed.py $S` → `$S/data/seed.json`
 3. `$S/site/local.html` — `index.html`에서 `web/auth.js`·Supabase를 빼고 `js/*.js`를 직접 불러온 페이지(로컬 1인 모드). `body`의 `gated` 클래스를 빼고 `#gate`를 숨긴다. `js`, `web`은 저장소로 심볼릭 링크
-4. `$S/site`에서 `python3 -m http.server 8765 --bind 127.0.0.1`
+4. `$S/site`에서 `python3 -m http.server 8765 --bind 127.0.0.1` — 다 쓰면 반드시 끈다. 남겨 두면 `run-all.sh`가 "실패: 8765 포트 …"로 멈춘다(끄기: `pkill -f 'http.server 8765'`)
 5. `S=$S node ui-scen.js` (일부만: `ONLY='^(A|B)'`)

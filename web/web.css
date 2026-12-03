@@ -1273,3 +1273,32 @@ body.ctltv .viewsw{display:none!important}
 .hstrip.t-g .ctl-pill{background:var(--ok);color:#fff}.hstrip.t-a .ctl-pill{background:#F2B33D;color:#2A1A00}.hstrip.t-r .ctl-pill{background:var(--hot);color:#fff}.hstrip.t-none .ctl-pill{background:var(--soft);color:var(--ink)}
 .hstrip .c-r{color:var(--hot)}.hstrip .c-a{color:var(--warn)}
 .hs-go{border-color:var(--brand);background:var(--card);color:var(--ink)}
+
+/* ===== [web] 2026-12-03 보낸 부서 → 받는 부서 = 부서 색 + 그림 · 다음 할 일 오른쪽 "이어서 할 일"(종류별로 나눠 작게) · 동 고르기 =====
+   색의 뜻은 "누가 맡았나" 하나(부서 고르기·현황판 부서 표시와 같은 색). 업무 종류(이슈·고객 요청·수리)는 글자 그대로 */
+.route{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;vertical-align:middle}
+.dct.rtd{gap:3px;padding:1px 7px 1px 5px;font:700 12.5px/1.4 "Noto Sans KR",sans-serif;letter-spacing:0}
+.dct.dc-MN{background:light-dark(#2F4C8F,#9DB5EE)}
+:root[data-theme=dark] .dct.dc-MN{background:#9DB5EE}:root[data-theme=light] .dct.dc-MN{background:#2F4C8F}
+.nextc .nx-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px}
+.nx-main{display:grid;gap:10px;align-content:start;min-width:0}
+.chips.nx-bc{margin:0}.nx-bc button b,.hubb button b{margin-left:2px}
+.nextc.hasq{grid-template-columns:minmax(0,1fr) minmax(300px,.95fr);column-gap:22px}
+.nextc.hasq .nx-top{grid-column:1/-1}
+.nx-q{min-width:0;padding-left:18px;border-left:1px solid var(--line);font-size:13.5px}
+.nq-body{display:grid;gap:10px;align-content:start;max-height:300px;overflow:auto;margin-top:8px}
+.nx-qh{margin:0;font-size:12.5px;color:var(--muted);cursor:pointer}.nx-qh b{color:var(--ink)}
+.nq-h{display:flex;align-items:center;gap:6px;margin:0 0 3px}.nq-h b{font-size:13px}
+.nq-n{min-width:22px;padding:0 6px;border-radius:10px;background:var(--soft);font-size:12px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
+.nq-h .lnk{margin-left:auto;font-size:12.5px;padding:0}
+.nq-g ul{list-style:none;margin:0;padding:0;display:grid}
+.nq-g li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;padding:3px 0;border-bottom:1px dashed var(--line)}
+.nq-g li:last-child{border-bottom:0}
+.nq-no{font:700 14.5px/1.2 "Barlow Semi Condensed","Noto Sans KR",sans-serif;white-space:nowrap}
+.nq-s{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;color:var(--muted)}
+.nq-g .btn.sm{height:32px;padding:0 12px;font-size:13px}
+.nq-more{margin:2px 0 0;font-size:12px;color:var(--muted)}
+.nq-reply .nq-h b,.nq-def .nq-h b,.nq-hot .nq-h b{color:var(--hot)}
+@media(max-width:760px){.nextc.hasq{grid-template-columns:minmax(0,1fr)}.nx-q{padding:10px 0 0;border-left:0;border-top:1px solid var(--line)}.nx-qh{min-height:40px;display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:14px;color:var(--ink)}.nx-qh span{display:none}.nq-body{max-height:none}.nq-g .btn.sm{height:40px}}
+.nx-q>summary{list-style:none}.nx-q>summary::-webkit-details-marker{display:none}
+.nx-qh::before{content:"▸";margin-right:4px;color:var(--muted)}.nx-q[open]>.nx-qh::before{content:"▾"}

@@ -1910,7 +1910,7 @@
     const cur = st.svc[id] || null, a = actor(), T = st.rdate, S = OPS.Svc;
     const room = boardM().rooms[id];
     // [web] 내일(예정) 화면에서 퇴실·청소 단계를 누르면 그날 기록이 미리 생긴다 → 막는다(레이트·우선·연장 같은 예약은 허용)
-    if (FO_ONLY_ACTS.has(act) && !(st.role === "FO" || OPS.isMgr(st.role) || (OPS.Auth && OPS.Auth.owner))) { flash("청소 종류·재실 요청·VIP·레이트·연장·우선 준비는 프론트가 정합니다. 손님 요청은 프론트에 전달해 주십시오."); return; }
+    if (FO_ONLY_ACTS.has(act) && !(st.role === "FO" || OPS.isMgr(st.role))) { flash("청소 종류·재실 요청·VIP·레이트·연장·우선 준비는 프론트가 정합니다. 손님 요청은 프론트에 전달해 주십시오."); return; }
     if (TODAY_ONLY.has(act) && T > OPS.ymd(Date.now())) { flash("내일(예정) 화면입니다. 퇴실·청소 기록은 그날 화면에서 남겨 주십시오."); return; }
     // [web] 2026-11-30(3단계-5) 끝나지 않은 시설 업무가 있는 객실을 입실 가능으로: 막지는 않되 사유 필수(전에는 확인창).
     //   사유는 객실 기록(log)과 그 시설 업무 이력(댓글)에 남고, 운영 상황판 손볼 곳에 "하자 있는 채 입실 가능"으로 뜬다
@@ -2025,7 +2025,7 @@
   // ---------- [web] VIP 객실(인스펙 필요) ----------
   // 지정: 프론트·관리자(그날만 또는 퇴실일까지. 2026-12-03부터 키핑 부서장 제외). 인스펙: 키핑 부서장·관리자. 빈 방 입실 VIP도 인스펙 대상
   // [web] 2026-12-03 VIP 지정·해제는 프론트·관리자만(키핑 부서장 제외 — 현장에서 들은 내용은 프론트에 전달하고 프론트가 반영). 서버 규칙 0021과 같음
-  const canVipReg = () => st.role === "FO" || OPS.isMgr(st.role) || !!(OPS.Auth && OPS.Auth.owner);
+  const canVipReg = () => st.role === "FO" || OPS.isMgr(st.role);   // [web] 2026-12-03 SYSTEM OWNER도 키핑 화면으로 보고 있으면 키핑과 같게(프론트·관리자 화면에서 지정)
   const canVip = () => !OPS.Auth || OPS.isMgr(st.role) || !!(OPS.Auth && (OPS.Auth.owner || OPS.headOf("HK")));
   const vipDoc = id => { const d = st.svc[id]; return d && d.vip ? d : null; };
   const vipChip = id => { const d = vipDoc(id); return d ? `<span class="chip vip" title="${esc(d.vip.note || "VIP · 인스펙 필요")}">VIP${d.vipOk ? " ✓" : ""}</span>` : ""; };

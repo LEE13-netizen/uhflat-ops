@@ -216,7 +216,7 @@
   }
   function setWorkB(id) { if (!bOk(id)) return; tabMem.set("workB:" + st.role, id); setRb(id, false); }
   // 건물 고르기 칩 자리: 고정된 직원에게는 근무 건물 표시만
-  const bPick = html => !multiB() ? "" : bLocked() ? `<span class="bwork" title="근무 건물은 부서장만 바꿀 수 있습니다. 바꾸려면 근무 끝 뒤 다시 근무 시작">${esc(bName(st.rb) || "건물")} 근무</span>` : html;
+  const bPick = mk => !multiB() ? "" : bLocked() ? `<span class="bwork" title="근무 건물은 부서장만 바꿀 수 있습니다. 바꾸려면 근무 끝 뒤 다시 근무 시작">${esc(bName(st.rb) || "건물")} 근무</span>` :mk();
   const rbList = (M, all) => (all || rbAllOk() ? [{ id: "all", name: "전체" }] : []).concat(M.buildings);
   function rbFix() {
     const M = st.master; if (!M || !M.buildings || M.buildings.length < 2) return;
@@ -364,7 +364,7 @@
     const longT = mgr ? Core.sort(st.tasks.filter(t => Core.isOpen(t) && carryDays(t.createdAt) >= 3)) : [];
     const cnt = k => (k === "all" ? P.todoT.length + P.todoD.length : k === "deliv" ? P.todoD.length : P.todoT.filter(t => hubKind(t) === k).length);
     const bN = id => P0.todoT.filter(t => !carT.includes(t) && t.status !== "보류" && inBT(t, id)).length + P0.todoD.filter(d => !carD.includes(d) && inBD(d, id)).length;
-    const bChips = bPick(`<div class="chips hubb" role="group" aria-label="동 고르기">${rbList(st.master).map(bb => `<button type="button" data-rb="${esc(bb.id)}" aria-pressed="${bb.id === rb}">${esc(bb.name)}${bN(bb.id) ? ` <b>${bN(bb.id)}</b>` : ""}</button>`).join("")}</div>`);
+    const bChips = bPick(() => `<div class="chips hubb" role="group" aria-label="동 고르기">${rbList(st.master).map(bb => `<button type="button" data-rb="${esc(bb.id)}" aria-pressed="${bb.id === rb}">${esc(bb.name)}${bN(bb.id) ? ` <b>${bN(bb.id)}</b>` : ""}</button>`).join("")}</div>`);
     const chips = `<div class="chips hubf">${HUB_FILTERS.filter(([k]) => k !== "deliv" || r === "HK" || r === "FO" || mgr).map(([k, n]) => `<button type="button" data-hf="${k}" aria-pressed="${f === k}">${esc(n)}${cnt(k) ? ` <b>${cnt(k)}</b>` : ""}</button>`).join("")}</div>`;
     const stChips = `<div class="chips" id="chips">${[["open", "처리할 것"], ["hold", "보류"], ["done", "최근 24시간 완료"]].map(([k, n]) => `<button type="button" data-filter="${k}" aria-pressed="${st.filter === k}">${n}</button>`).join("")}</div>`;
     const todoTitle = mgr ? "열린 업무 전체" : r === "FO" ? "우리 부서가 할 것" : "받은 것";
@@ -724,7 +724,7 @@
       <div class="rbar">
         <input id="rq" type="search" inputmode="numeric" placeholder="호수 검색" value="${esc(st.rq)}" aria-label="호수 검색">
         <div class="chips dates">${dateChips.map(x => `<button type="button" data-rdate="${esc(x)}" aria-pressed="${x === st.rdate}">${esc(x.slice(5).replace("-", "/"))}${x === OPS.ymd(Date.now()) ? " 오늘" : ""}</button>`).join("")}</div>
-        ${bPick(`<div class="chips">${rbList(M).map(b => `<button type="button" data-rb="${esc(b.id)}" aria-pressed="${b.id === st.rb}">${esc(b.name)}</button>`).join("")}</div>`)}
+        ${bPick(() => `<div class="chips">${rbList(M).map(b => `<button type="button" data-rb="${esc(b.id)}" aria-pressed="${b.id === st.rb}">${esc(b.name)}</button>`).join("")}</div>`)}
       </div>
       <div class="rbar">
         <label class="tg"><input type="checkbox" id="rOnly" ${st.rOnly ? "checked" : ""}> 업무 있는 객실만</label>
@@ -1044,7 +1044,7 @@
       <div class="rbar">
         <input id="rq" type="search" inputmode="numeric" placeholder="호수 검색" value="${esc(st.rq)}" aria-label="호수 검색">
         <div class="chips dates">${dateChips.map(x => `<button type="button" data-rdate="${esc(x)}" aria-pressed="${x === st.rdate}">${esc(x.slice(5).replace("-", "/"))}${x === today ? " 오늘" : ""}</button>`).join("")}</div>
-        ${mode === "grid" ? bPick(`<div class="chips">${rbList(M).map(b => `<button type="button" data-rb="${esc(b.id)}" aria-pressed="${b.id === st.rb}">${esc(b.name)}</button>`).join("")}</div>`) : ""}
+        ${mode === "grid" ? bPick(() => `<div class="chips">${rbList(M).map(b => `<button type="button" data-rb="${esc(b.id)}" aria-pressed="${b.id === st.rb}">${esc(b.name)}</button>`).join("")}</div>`) : ""}
         ${mode === "grid" && !fset ? `<button type="button" class="chip tgc" id="bNeedBtn" aria-pressed="${!!st.bNeed}">업무 있는 객실만</button>` : ""}
       </div>
       ${demo ? `<p class="demo">예시 객실입니다. 관리자 역할의 설정 탭에서 객실을 등록하거나 예약표를 한 번 올리면 실제 객실로 바뀝니다.</p>` : ""}
@@ -1418,7 +1418,7 @@
     const cntB = id => { const R = nextGroups(D, id); return R ? R.groups.reduce((a, g) => a + gN(g), 0) : 0; };
     // 다른 동에 급한 일(키핑 답 기다림·입실 객실 하자·긴급 업무)이 있으면 그 단추에 빨간 표시 — 한 동만 보고 있어도 놓치지 않게
     const hotB = id => { const R = nextGroups(D, id); return R ? R.groups.filter(g => g.k === "reply" || g.k === "def" || g.k === "hot").reduce((a, g) => a + gN(g), 0) : 0; };
-    const bch = bPick(`<div class="chips nx-bc" role="group" aria-label="동 고르기">${rbList(D.M).map(bb => { const c = cntB(bb.id), h = bb.id !== st.rb && hotB(bb.id); return `<button type="button" data-rb="${esc(bb.id)}" aria-pressed="${bb.id === st.rb}" class="${h ? "hot" : ""}" ${h ? `title="급한 일 ${h}건"` : ""}>${esc(bb.name)}${c ? ` <b>${c}</b>` : ""}${h ? ` <i class="nb-hot">급함 ${h}</i>` : ""}</button>`; }).join("")}</div>`);
+    const bch = bPick(() => `<div class="chips nx-bc" role="group" aria-label="동 고르기">${rbList(D.M).map(bb => { const c = cntB(bb.id), h = bb.id !== st.rb && hotB(bb.id); return `<button type="button" data-rb="${esc(bb.id)}" aria-pressed="${bb.id === st.rb}" class="${h ? "hot" : ""}" ${h ? `title="급한 일 ${h}건"` : ""}>${esc(bb.name)}${c ? ` <b>${c}</b>` : ""}${h ? ` <i class="nb-hot">급함 ${h}</i>` : ""}</button>`; }).join("")}</div>`);
     // 휴대폰은 접어 둔다(펼치면 길어져 현황판이 한참 아래로 밀림). 펼침 여부는 다시 그려도 유지
     const qOpen = foldOpen("nxq", !(window.matchMedia && matchMedia("(max-width:760px)").matches));
     const qHtml = !q.length ? "" : `<details class="nx-q" data-fold="nxq" ${qOpen ? "open" : ""}><summary class="nx-qh">이어서 할 일 <b>${qN}</b>건 <span>· 위에서부터 처리하면 다음 것이 올라옵니다</span></summary><div class="nq-body">${q.map(g => `<div class="nq-g nq-${esc(g.k)}"><div class="nq-h"><b>${esc(g.label)}</b><span class="nq-n">${gN(g)}</span></div>
@@ -1481,7 +1481,7 @@
     const dates = weekChips();
     return `<section class="card dhead"><div class="rbar" style="margin:0"><h2 style="margin:0">통계</h2>
         <div class="chips dates">${dates.map(x => `<button type="button" data-rdate="${esc(x)}" aria-pressed="${x === st.rdate}">${esc(x.slice(5).replace("-", "/"))}${x === today ? " 오늘" : ""}</button>`).join("")}</div>
-        ${bPick(`<div class="chips">${rbList(M).map(b => `<button type="button" data-rb="${esc(b.id)}" aria-pressed="${b.id === st.rb}">${esc(b.name)}</button>`).join("")}</div>`)}</div>
+        ${bPick(() => `<div class="chips">${rbList(M).map(b => `<button type="button" data-rb="${esc(b.id)}" aria-pressed="${b.id === st.rb}">${esc(b.name)}</button>`).join("")}</div>`)}</div>
       <p class="sub" style="margin:8px 0 0">지금 <span data-now>${esc(hm(now))}</span> · 업무·청소·불출은 실시간${fresh.at ? ` · 객실 상태는 예약표 ${esc(hm(fresh.at))} 기준` : ""}${fresh.stale ? ` <span class="warnt">(어제 올린 예약표의 예정 값)</span>` : ""}${demo ? " · 객실 미등록이라 객실 숫자는 없습니다" : ""}</p></section>
       ${taskKpis}
       <div class="dgrid">${readyHtml}${fieldCard}${deptCard}${oldCard}${respCard}${repCard}</div>
@@ -1650,7 +1650,7 @@
     const go = (k, label, n, cls) => `<button type="button" class="svn ${cls || ""}" data-svgo="${k}" ${n ? "" : "disabled"}>${esc(label)} <b>${n}</b></button>`;
     const head = `<section class="card"><div class="rbar" style="margin-bottom:6px"><h2 style="margin:0">청소·재실</h2>
         <div class="chips dates">${dates.map(x => `<button type="button" data-rdate="${esc(x)}" aria-pressed="${x === st.rdate}">${esc(x.slice(5).replace("-", "/"))}${x === today ? " 오늘" : ""}</button>`).join("")}</div>
-        ${bPick(`<div class="chips bldc">${M.buildings.map(b => { const n = svcRows().filter(x => x.r.b === b.id).length; return `<button type="button" data-svcb="${esc(b.id)}" aria-pressed="${b.id === st.svcB}">${esc(b.name)}${n ? ` <b>${n}</b>` : ""}</button>`; }).join("")}</div>`)}</div>
+        ${bPick(() => `<div class="chips bldc">${M.buildings.map(b => { const n = svcRows().filter(x => x.r.b === b.id).length; return `<button type="button" data-svcb="${esc(b.id)}" aria-pressed="${b.id === st.svcB}">${esc(b.name)}${n ? ` <b>${n}</b>` : ""}</button>`; }).join("")}</div>`)}</div>
       ${d ? `<div class="svqrow"><input id="svq" type="search" inputmode="numeric" placeholder="호수 검색" value="${esc(st.svq || "")}" aria-label="청소·재실 호수 검색">${svq ? `<span class="sub" style="margin:0">「${esc(svq)}」 ${list.length}실</span>` : ""}</div>` : ""}
       ${d ? `<div class="svsum">
         <div class="svl"><button type="button" class="svh stay" data-svgo="stay">재실 <b>${sv.stay}</b></button><div class="svi">${go("sNo", "요청 없음", sv.sNo, "nreq cs cs-pre")}${go("sReq", "청소 요청", sv.sReq, "cs cs-wait")}${go("sX", "청소 X", sv.sX, "cs cs-x")}${go("sDone", "완료", sv.sDone, "cs cs-ok")}${sv.sForce ? go("stay", (+OPS.CTX.forceDays || 7) + "일 점검", sv.sForce, "force cs cs-wait") : ""}</div></div>
@@ -2703,7 +2703,7 @@
     const withMix = M.buildings.filter(x => mixOf(x.name));
     if (!st.pb || !withMix.some(x => x.id === st.pb)) st.pb = (withMix[0] || M.buildings[0] || {}).id;
     const b = st.pb, bn = (M.buildings.find(x => x.id === b) || {}).name || "", mb = mixOf(bn);
-    const chips = bPick(`<div class="chips">${M.buildings.map(x => `<button type="button" data-pb="${esc(x.id)}" aria-pressed="${x.id === b}">${esc(x.name)}</button>`).join("")}</div>`);
+    const chips = bPick(() => `<div class="chips">${M.buildings.map(x => `<button type="button" data-pb="${esc(x.id)}" aria-pressed="${x.id === b}">${esc(x.name)}</button>`).join("")}</div>`);
     if (!mb) return `<section class="card">${chips}<p class="sub">${esc(bn)}은(는) 룸 믹스에 없습니다. 엑셀 시트 이름이 "${esc(bn)}"인지 확인해 주십시오.</p></section>`;
     const svcBy = new Map(); svcRows().forEach(x => svcBy.set(x.id, x));
     const L = mb.lines;
@@ -2774,7 +2774,7 @@
     const feat = x => `<g class="pf ${esc(x.type || "")}"><rect x="${x.x}" y="${x.y}" width="${x.w}" height="${x.h}" rx="4"/>${x.label ? `<text x="${x.x + x.w / 2}" y="${x.y + x.h / 2 + 4}" text-anchor="middle">${esc(x.label)}</text>` : ""}</g>`;
     return `<section class="card">
       <div class="rbar">
-        ${bPick(`<div class="chips">${M.buildings.map(x => `<button type="button" data-pb="${esc(x.id)}" aria-pressed="${x.id === b}">${esc(x.name)}${needIn(x.id) ? ` <b class="nb">${needIn(x.id)}</b>` : ""}</button>`).join("")}</div>`)}
+        ${bPick(() => `<div class="chips">${M.buildings.map(x => `<button type="button" data-pb="${esc(x.id)}" aria-pressed="${x.id === b}">${esc(x.name)}${needIn(x.id) ? ` <b class="nb">${needIn(x.id)}</b>` : ""}</button>`).join("")}</div>`)}
       </div>
       <div class="chips fls">${floors.map(x => `<button type="button" data-pf="${esc(x)}" aria-pressed="${x === f}">${esc(x)}F${needIn(b, x) ? ` <b class="nb">${needIn(b, x)}</b>` : ""}</button>`).join("")}</div>
       <div class="pv" id="pv" data-key="${esc(b + "|" + f)}" data-w="${L.w}" data-h="${L.h}">

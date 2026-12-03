@@ -10,15 +10,30 @@ const ui = page => page.evaluate(() => ({ chips: document.querySelectorAll('[dat
   rows: [...document.querySelectorAll('.nextc .nx-no, .nextc .nq-no')].map(e => e.textContent.trim()).filter(x => /^(본관|신관)/.test(x)), bar: !!document.querySelector('.dutybar'), barHide: !!document.querySelector('.dutybar [data-duty="hide"]'), barB: [...document.querySelectorAll('.dutybar [data-dutyb]')].map(e => e.dataset.dutyb) }));
 const duty = page => page.evaluate(() => { const o = JSON.parse(localStorage.getItem('opsFrame:v1:duty') || '{}'); return Object.values(o).sort((a, b) => a.at - b.at).map(e => e.type + ':' + (e.b || '')); });
 async function setup(b, staff) {
-  const r = await open(b, { role: 'fo', time: TIME });
+  const r = await open(b, { role: 'fo', time: TIME }); await r.page.waitForTimeout(400);
+  // 본관·신관에 프론트로 온 업무 하나씩(다음 할 일·다른 부서 줄에 나올 것)
+  r.rooms = await r.page.evaluate(async () => {
+    const d = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays'))['2026-12-02'], ids = Object.keys(d.rooms);
+    const m = ids.find(i => i.startsWith('main-')), a = ids.find(i => i.startsWith('annex-'));
+    const aNo = new Set(ids.filter(i => i.startsWith('annex-')).map(i => i.split('-')[1]));
+    const mOnly = ids.filter(i => i.startsWith('main-')).map(i => i.split('-')[1]).find(n => ![...aNo].some(x => x.startsWith(n)));
+    window.__guardRole = 'HK';
+    try { const u = { name: '키핑A', uid: '', role: 'HK' };
+      await OPS.Core.createTask({ kind: 'issue', title: '본관 소음 문의', room: m.split('-')[1], building: 'main', roomId: m, toDept: 'FO', priority: '긴급' }, u);
+      await OPS.Core.createTask({ kind: 'request', title: '신관 택시 요청', room: a.split('-')[1], building: 'annex', roomId: a, toDept: 'FO', priority: '일반' }, u);
+    } finally { window.__guardRole = ''; }
+    return { m, a, mOnly };
+  });
   await r.page.evaluate(s => { localStorage.setItem('opsFrameUi:dutyAskTest', '1'); localStorage.setItem('opsFrameUi:dutyMe:FO', '박프론트'); if (s) localStorage.setItem('opsFrameUi:staffTest', '1'); }, staff);
+  // 시험 준비 중(옛 화면)에 창이 먼저 떠서 "이번 근무에 물어봄"이 남는 것을 지우고 새로 연다
+  await r.ctx.addInitScript(() => { if (!sessionStorage.getItem('qaAskReset')) { sessionStorage.setItem('qaAskReset', '1'); localStorage.removeItem('opsFrameUi:dutyAsk:FO'); } });   // 탭마다 처음 한 번만
   await r.page.reload(); await r.page.waitForTimeout(900); await pickRole(r.page, '프론트'); await r.page.waitForTimeout(600);
   return r;
 }
 (async () => {
   const b = await chromium.launch();
   { // 일반 직원
-    const { ctx, page, log } = await setup(b, true);
+    const { ctx, page, log, rooms } = await setup(b, true);
     const d0 = await dlg(page);
     rec('근무 시작 창: "본관 근무 시작" · "신관 근무 시작" 두 단추', d0 && d0.start.length === 2 && d0.start.join(',') === 'main:본관 근무 시작,annex:신관 근무 시작', d0 ? d0.start.join(' / ') : '창 없음');
     const u0 = await ui(page);
@@ -34,27 +49,27 @@ async function setup(b, staff) {
     const tiles = await page.evaluate(() => [...document.querySelectorAll('.bld h3, .bldh, .bname')].map(e => e.textContent.trim().slice(0, 4)));
     rec('현황판·청소·재실·작업대: 바꾸는 단추 0 · 모두 신관 근무', Object.values(tabs).every(v => v === '0/신관 근무'), JSON.stringify(tabs) + ' · 현황판 제목 ' + tiles.join(','));
     // 다른 건물 객실 검색 → 넘어가지 않고 알림
-    await page.fill('#rq', '2'); await page.waitForTimeout(300);
+    await page.fill('#rq', rooms.mOnly); await page.waitForTimeout(400);
     const away = await page.evaluate(() => ({ away: (document.querySelector('.bawayl') || {}).textContent || '', pressed: (document.querySelector('.bwork') || {}).textContent || '' }));
     await page.fill('#rq', ''); await page.waitForTimeout(300);
-    rec('본관에만 있는 호수 검색 → 신관 그대로 + "본관에 있습니다" 알림', /본관에 있습니다/.test(away.away) && /신관/.test(away.pressed), `"${away.away.trim()}" · ${away.pressed}`);
+    rec('본관에만 있는 호수 검색 → 신관 그대로 + "본관에 있습니다" 알림', /본관에 있습니다/.test(away.away) && /신관/.test(away.pressed), `검색 ${rooms.mOnly} → "${away.away.trim()}" · ${away.pressed}`);
     // 다른 부서에서 온 것: 본관 업무는 안 보이고 신관 업무만
     await page.evaluate(async () => { window.__guardRole = 'HK'; try { const a = { name: '키핑A', uid: '', role: 'HK' };
       await OPS.Core.createTask({ kind: 'request', title: '본관 수건 문의', room: '206', building: 'main', roomId: 'main-206', toDept: 'FO', priority: '일반' }, a); } finally { window.__guardRole = ''; } });
     await page.waitForTimeout(600);
     const inMain = await page.locator('.inbar .inb').allTextContents();
-    rec('다른 부서에서 온 줄: 본관 업무는 신관 근무자에게 안 보임', !inMain.some(x => /본관 수건/.test(x)), `줄 ${inMain.join(' | ') || '없음'}`);
+    rec('다른 부서에서 온 줄: 신관 업무만(본관 업무는 신관 근무자에게 안 보임)', inMain.some(x => /신관 택시/.test(x)) && !inMain.some(x => /본관 (수건|소음)/.test(x)), `줄 ${inMain.join(' | ') || '없음'}`);
     // 다시 읽기(같은 탭) → 창 안 뜸 · 신관 그대로
     await page.reload(); await page.waitForTimeout(900); await pickRole(page, '프론트'); await page.waitForTimeout(600);
     const u2 = await ui(page);
     rec('새로 고침(같은 로그인): 창 안 뜸 · 신관 그대로', !(await dlg(page)) && u2.bw.includes('신관 근무'), `창 ${!!(await dlg(page))} · ${u2.bw.join(',')}`);
     // 다시 로그인(새 탭) → 근무 시작이 아니라 건물만
-    const p2 = await ctx.newPage(); await p2.clock.install({ time: new Date(TIME) }); await p2.goto(URL + '#fo'); await p2.waitForTimeout(800); await pickRole(p2, '프론트'); await p2.waitForTimeout(700);
+    const p2 = await ctx.newPage(); await p2.clock.install({ time: new Date(Date.parse(TIME) + 30 * 60000) });  /* 탭마다 시계가 따로 → 앞 탭(근무 시작)보다 뒤 시각 */ await p2.goto(URL + '#fo'); await p2.waitForTimeout(800); await pickRole(p2, '프론트'); await p2.waitForTimeout(700);
     const d2 = await dlg(p2);
     rec('다시 로그인: 근무 시작 없이 본관/신관만 고르기(근무 시작 때 신관 표시)', d2 && d2.workb.join(',') === 'main,annex' && !d2.start.length && /근무 중/.test(d2.text) && /신관 근무 \(근무 시작 때\)/.test(d2.text), d2 ? d2.text.slice(0, 90) : '창 없음');
     await p2.locator('#dlg [data-workb="main"]').click(); await p2.waitForTimeout(600);
     const u3 = await ui(p2), d3 = await duty(p2);
-    rec('본관을 고르면 본관 화면만 · 근무 기록은 그대로(시작 1건)', u3.bw.includes('본관 근무') && u3.rows.every(x => x.startsWith('본관')) && u3.chips === 0 && d3.join(',') === 'start:annex', `${u3.bw.join(',')} · 줄 ${u3.rows.slice(0, 3).join(' / ')} · 기록 ${d3.join(',')}`);
+    rec('본관을 고르면 본관 화면만 · 근무 기록은 그대로(시작 1건)', u3.bw.includes('본관 근무') && u3.rows.length > 0 && u3.rows.every(x => x.startsWith('본관')) && u3.chips === 0 && d3.join(',') === 'start:annex', `${u3.bw.join(',')} · 줄 ${u3.rows.slice(0, 3).join(' / ')} · 기록 ${d3.join(',')}`);
     // 근무 끝 → 건물 비움 → 근무 시작 줄(건물 단추)
     await go(p2, 'shift'); await p2.locator('#dutyCard [data-duty="end"]').first().click(); await p2.waitForTimeout(600); await go(p2, 'board');
     const u4 = await ui(p2), d4 = await duty(p2);

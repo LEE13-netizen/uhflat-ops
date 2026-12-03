@@ -103,6 +103,81 @@ const msg = page => page.evaluate(() => (document.querySelector('.na-msg') || {}
   rec('휴대폰: 가로 넘침 없음', over <= 1, '넘침 ' + over + 'px');
   rec('오류 없음(휴대폰)', !P.log.filter(l => !/favicon|net::ERR/.test(l)).length, P.log.slice(0, 3).join(' | '));
   await P.ctx.close();
+  // 9) 2026-12-03 나이트 오딧 파일을 직원이 직접 올린다 · 환불 대기 + 처리 예정일 · 관리자 "아직 안 끝난 특이사항 전체"
+  {
+    const fs = require('fs');
+    const F = n => ({ name: n, mimeType: 'application/json', buffer: fs.readFileSync(process.env.S + '/na/' + n) });
+    const F2 = 'UHC_직원기록_야간A_20261201-0612.json';
+    const U = await open(b, { role: 'fo', time: '2026-12-01T06:20:00+09:00' });
+    const pg = U.page; await go(pg, 'nlog'); await pg.waitForTimeout(400);
+    const upTxt = await pg.evaluate(() => (document.querySelector('.nl-up') || {}).innerText || '');
+    rec('야간 기록 화면: 나이트 오딧 파일 올리기 · "OPS로 자료 전달" 안내', /나이트 오딧 파일 올리기/.test(upTxt) && /OPS로 자료 전달/.test(upTxt) && /관리자에게 따로 보내지 않아도/.test(upTxt), upTxt.replace(/\s+/g, ' ').slice(0, 90));
+    await pg.setInputFiles('#nlFile', [F(F2)]); await pg.waitForTimeout(900);
+    let m2 = await msg(pg), I2 = await issues(pg), M3 = await imps(pg);
+    const uid = (I2[0] || {}).uid;
+    rec('파일 올림: 기록 7건 · 올린 사람 계정 · 받은 파일 한 줄(직원 직접)', /파일 1개\(11\/30 밤\)/.test(m2) && /새 기록 7건/.test(m2) && I2.length === 7 && !!uid && I2.every(i => i.uid === uid && i.dev !== 'ops') && M3.length === 1 && M3[0].self === true && M3[0].uid === uid && M3[0].shift === '2026-11-30', m2.slice(0, 100));
+    rec('가리기: 파일의 카드·전화·이름·예약번호 저장 안 됨', !['4312-3600-1169-4885', '010-4873-5221', 'felix', '1799289754', 'Diana'].some(t => JSON.stringify(I2).includes(t)), '');
+    const hd = await pg.evaluate(() => (document.querySelector('.nl-head') || {}).innerText || '');
+    rec('올린 밤은 마감한 것으로 남음', /마감함/.test(hd) && /나이트 오딧 파일 올림/.test(hd), hd.replace(/\s+/g, ' ').slice(0, 90));
+    rec('목록: 올린 기록 7건이 내 기록으로 보임', (await pg.evaluate(() => document.querySelectorAll('.nl-row').length)) === 7, '');
+    await pg.setInputFiles('#nlFile', [F(F2)]); await pg.waitForTimeout(700);
+    m2 = await msg(pg); I2 = await issues(pg); M3 = await imps(pg);
+    rec('같은 파일 다시: 새 0 · 이미 올린 7 · 줄 안 늘어남', /새 기록 0건/.test(m2) && /이미 올린 기록 7건/.test(m2) && I2.length === 7 && M3.length === 1 && M3[0].again === 1, m2.slice(0, 90));
+    await pg.setInputFiles('#nlFile', [F('not-na.json')]); await pg.waitForTimeout(500);
+    m2 = await msg(pg);
+    rec('다른 파일: 거절하고 이유를 알려 줌 · 저장 없음', /올리지 못한 파일/.test(m2) && /OPS로 자료 전달/.test(m2) && (await issues(pg)).length === 7, m2.slice(0, 90));
+    // 올린 기록: 내용 고치기는 없고(나이트 오딧에서 고쳐 다시 올림), 상태·처리 예정일은 여기서
+    const a1 = I2.find(i => /_a1$/.test(i.id));
+    await pg.click(`[data-nl="open"][data-id="${a1.id}"]`); await pg.waitForTimeout(200);
+    const dt = await pg.evaluate(() => ({ edit: !!document.querySelector('.nl-row.on [data-nl="edit"]'), due: !!document.querySelector('.nl-row.on [data-nadue]'), t: (document.querySelector('.nl-row.on .na-det') || {}).innerText || '' }));
+    rec('올린 기록 상세: 내용 고치기 없음 · 상태 바꾸기 · 처리 예정일', !dt.edit && dt.due && /상태 바꾸기/.test(dt.t) && /나이트 오딧 파일로 올림/.test(dt.t), dt.t.replace(/\s+/g, ' ').slice(0, 80));
+    await pg.fill(`[data-nadue="${a1.id}"]`, '2026-12-18'); await pg.dispatchEvent(`[data-nadue="${a1.id}"]`, 'change'); await pg.waitForTimeout(400);
+    I2 = await issues(pg);
+    rec('처리 예정일 12/18 저장(이력 남음 · 수정 시각 그대로)', I2.find(i => i.id === a1.id).due === '2026-12-18' && I2.find(i => i.id === a1.id).log[0].act === '예정일' && I2.find(i => i.id === a1.id).uAt === a1.uAt, '');
+    // 환불 대기를 직접 적는다(12/4 취소 → 12/18 환불 예정)
+    await pg.clock.setFixedTime(new Date('2026-12-05T01:10:00+09:00')); await pg.reload(); await pg.waitForTimeout(700);
+    const k = pg.locator('#lock button:visible', { hasText: '프론트' }).first(); if (await k.count()) { await k.click(); await pg.waitForTimeout(500); }
+    await go(pg, 'nlog'); await pg.waitForTimeout(400);
+    await fill(pg, { Room: '905', Type: '⑪ 환불 대기(취소됐고 환불·정산 전)', Ch: '아고다', Content: '12/4 무료 취소 · 환불은 12/18 예정', Amt: '180000', Dir: '감소', Due: '2026-12-18' });
+    await pg.click('#nlForm button[type=submit]'); await pg.waitForTimeout(500);
+    I2 = await issues(pg);
+    const rf = I2.find(i => i.type === '환불 대기') || {};
+    rec('환불 대기 저장: 유형 · 금액 −180,000 · 처리 예정일 12/18 · 미해결', rf.due === '2026-12-18' && rf.amt === 180000 && rf.dir === '-' && rf.s === 'open' && rf.date === '2026-12-04' && rf.dev === 'ops', JSON.stringify({ due: rf.due, amt: rf.amt, d: rf.date }) + ' ' + (await msg(pg)).slice(0, 60));
+    rec('오류 없음(직원 올리기)', !U.log.filter(l => !/favicon|net::ERR/.test(l)).length, U.log.slice(0, 3).join(' | '));
+    await pg.close();
+    // 관리자: 12/20 — 예정일(12/18)이 지남 · 11월에 생긴 건도 12월 화면 맨 위에 그대로
+    const A2 = await open(b, { role: 'mg', time: '2026-12-20T10:00:00+09:00', keep: U.ctx });
+    await U.ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await go(A2.page, 'naudit'); await A2.page.waitForTimeout(700);
+    const ac = await A2.page.evaluate(() => ({ ym: (document.querySelector('.na-seg b') || {}).innerText, h: (document.querySelector('.na-allv') || {}).innerText || '', rows: [...document.querySelectorAll('.na-all .na-arow')].map(r => r.innerText.replace(/\s+/g, ' ')), chips: (document.querySelector('.na-chips') || {}).innerText || '',
+      note: [...document.querySelectorAll('.sl-notes li')].map(l => l.innerText).join(' | '), firstOver: (document.querySelector('.na-all .na-arow') || {}).className || '' }));
+    // 안 끝난 것: a1(미해결·예정 12/18) a3(확인필요) a5(보류) a6(확인필요) c1(보고필요) + 환불 대기 = 6건, 예정일 지남 2건(a1 · 환불 대기)
+    rec('관리자 12월 화면: 아직 안 끝난 특이사항 전체 6건 · 예정일 지남 2건 · 넘어온 것 5건', /2026년 12월/.test(ac.ym) && /6건/.test(ac.h) && /예정일 지남 2건/.test(ac.h) && /넘어온 것 5건/.test(ac.h) && ac.rows.length === 6, ac.h);
+    rec('순서: 예정일 지난 것이 맨 위 · 보류도 들어 있음 · 며칠째 표시', /over/.test(ac.firstOver) && /지남/.test(ac.rows[0]) && ac.rows.some(r => /보류/.test(r)) && /\d+일째/.test(ac.rows[0]) && /보류 1건/.test(ac.chips), ac.rows[0].slice(0, 90));
+    await A2.page.click(`.na-all [data-naopen="o:${a1.id}"]`); await A2.page.waitForTimeout(300);
+    const ad = await A2.page.evaluate(() => (document.querySelector('.na-all .na-det') || {}).innerText || '');
+    rec('파일로 받은 기록도 관리자가 여기서 상태를 바꿀 수 있음 · "직원이 OPS에 직접 올림" 표시', /상태 바꾸기/.test(ad) && /직원이 OPS에 직접 올림/.test(ad) && /처리 예정일/.test(ad), ad.replace(/\s+/g, ' ').slice(0, 80));
+    await A2.page.click(`.na-all [data-nast="해결"][data-id="${a1.id}"]`); await A2.page.waitForTimeout(400);
+    I2 = await issues(A2.page);
+    const ac2 = await A2.page.evaluate(() => ({ h: (document.querySelector('.na-allv') || {}).innerText || '', n: document.querySelectorAll('.na-all .na-arow').length }));
+    rec('해결로 바꾸면 모아보기에서 빠짐(5건 · 예정일 지남 1건) · 끝난 때 남음', I2.find(i => i.id === a1.id).s === 'done' && !!I2.find(i => i.id === a1.id).doneAt && ac2.n === 5 && /5건/.test(ac2.h) && /예정일 지남 1건/.test(ac2.h), ac2.h);
+    await A2.page.click('[data-na="copy"]'); await A2.page.waitForTimeout(300);
+    const clip2 = await A2.page.evaluate(() => navigator.clipboard.readText()).catch(() => '');
+    rec('보고서 복사: 아직 안 끝난 특이사항 전체(다른 달에서 넘어온 것 포함)', /\[아직 안 끝난 특이사항 전체 · 12\/20 기준\] 아직 안 끝난 특이사항 5건/.test(clip2) && /12\/18\(지남\)/.test(clip2) && /발생일\t며칠째/.test(clip2) && /11\/30/.test(clip2), (clip2.split('\n').find(l => /아직 안 끝난/.test(l)) || '').slice(0, 120));
+    const [dl2] = await Promise.all([A2.page.waitForEvent('download', { timeout: 15000 }).catch(() => null), A2.page.click('[data-na="xlsx"]')]);
+    let xs = null; if (dl2) { const p2 = await dl2.path(); const X2 = require('xlsx'); const wb2 = X2.read(fs.readFileSync(p2)); const sh = wb2.Sheets['미결 전체']; xs = { names: wb2.SheetNames.join(','), rows: sh ? X2.utils.sheet_to_json(sh, { header: 1 }).length : 0, a1: sh && sh.A1 ? sh.A1.v : '' }; }
+    rec('엑셀: "미결 전체" 시트(머리 4줄 + 5건)', !!xs && /미결 전체/.test(xs.names) && xs.rows === 9 && /5건/.test(xs.a1), xs ? JSON.stringify(xs).slice(0, 150) : '내려받기 없음');
+    rec('오류 없음(관리자 모아보기)', !A2.log.filter(l => !/favicon|net::ERR/.test(l)).length, A2.log.slice(0, 3).join(' | '));
+    await A2.page.close();
+    // 휴대폰 너비
+    const A3 = await open(b, { role: 'mg', time: '2026-12-20T10:00:00+09:00', keep: U.ctx });
+    await A3.page.setViewportSize({ width: 390, height: 800 }); await go(A3.page, 'naudit'); await A3.page.waitForTimeout(600);
+    const mo = await A3.page.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, clip: (c => c ? c.scrollWidth - c.clientWidth : -1)(document.querySelector('.na-all')) }));
+    await go(A3.page, 'nlog'); await A3.page.waitForTimeout(400);
+    const mo2 = await A3.page.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, up: !!document.querySelector('.nl-up #nlFile') }));
+    rec('휴대폰: 모아보기 · 야간 기록 파일 올리기 가로 넘침 없음', mo.over <= 1 && mo.clip <= 2 && mo.clip >= 0 && mo2.over <= 1 && mo2.up, JSON.stringify({ mo, mo2 }));
+    await U.ctx.close();
+  }
   await b.close();
   console.log(R.every(Boolean) ? 'ALL PASS' : 'SOME FAIL');
 })().catch(e => { console.log('[ERROR] ' + e.message); process.exit(1); });

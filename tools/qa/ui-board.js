@@ -39,7 +39,13 @@ const R = []; const rec = (id, ok, note) => { R.push({ id, ok }); console.log(`[
     const btn = p.locator(`.cats [data-bf="${k}"]`); const lab = (await btn.innerText()).replace(/\s+/g, ' ');
     if (await btn.isDisabled()) { rec(`분류 ${name}`, want === 0 || k === 'c-prev', `${lab} (비활성)`); continue; }
     await btn.click(); await p.waitForTimeout(400);
-    const n = await p.locator('.rt[data-room]').count();
+    // 2026-12-03 부서 화면은 한 동만 보인다 → 본관·신관을 차례로 눌러 본 객실을 합쳐 센다(호텔 전체 정답과 비교)
+    const seen = new Set();
+    for (const bid of await p.locator('.card [data-rb]').evaluateAll(es => es.map(e => e.dataset.rb))) {
+      await p.locator(`.card [data-rb="${bid}"]`).first().click(); await p.waitForTimeout(250);
+      (await p.locator('.rt[data-room]').evaluateAll(es => es.map(e => e.dataset.room))).forEach(x => seen.add(x));
+    }
+    const n = seen.size;
     rec(`분류 ${name}`, n === want || (k === 'c-prev' && n === 3), `칩 "${lab}" · 화면 ${n}칸 · 정답 ${k === 'c-prev' ? 3 : want}`);
     await btn.click(); await p.waitForTimeout(300);
   }

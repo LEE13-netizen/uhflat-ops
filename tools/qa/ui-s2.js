@@ -3,7 +3,7 @@ const { open, chromium } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
 const T = '2026-12-02';
 const A = r => ({ name: 'qa', uid: '', role: r });
-const outIds = page => page.evaluate(T => { const d = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays'))[T]; return Object.entries(d.rooms).filter(([i, s]) => s.stay === '퇴실·입실').map(([i]) => i); }, T);
+const outIds = page => page.evaluate(T => { const d = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays'))[T]; return Object.entries(d.rooms).filter(([i, s]) => s.stay === '퇴실·입실').map(([i]) => i).filter(i => i.startsWith('main-')); }, T);   // 2026-12-03 부서 화면은 한 동만 — 처음은 본관
 const cur = (page, id) => page.evaluate(([T, id]) => (JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}')[T + '__' + id]) || null, [T, id]);
 const nx = page => page.evaluate(() => { const c = document.querySelector('.nextc'); return c ? { no: (c.querySelector('.nx-no') || {}).textContent || '', t: c.querySelector('.nx-t p').textContent, btn: (c.querySelector('.nx-a .btn.main') || {}).textContent || '', idle: c.classList.contains('idle') } : null; });
 (async () => {
@@ -21,9 +21,13 @@ const nx = page => page.evaluate(() => { const c = document.querySelector('.next
     // 호텔 한 줄 숫자 = 상황판 숫자
     const sTxt = await page.locator('.hs-t').textContent();
     await page.evaluate(() => document.querySelector('.hs-go').click()); await page.waitForTimeout(500);
+    // 2026-12-03 부서 화면은 한 동만(예: "본관 지금"), 운영 요약은 처음에 두 동 전체 → 같은 동을 골라 비교
+    const bn = (sTxt.match(/^(\S+) 지금/) || [])[1];
+    const allOnCtl = await page.locator('[data-ctlrb="all"][aria-pressed="true"]').count();
+    if (bn && bn !== '호텔') { await page.locator('[data-ctlrb]', { hasText: bn }).first().click(); await page.waitForTimeout(400); }
     const cTxt = await page.locator('.ctl-main').textContent();
     const pick = x => (x.match(/퇴실 (\d+)실 중 (\d+)실/) || []).slice(1).join('/');
-    rec('호텔 한 줄 숫자 = 운영 상황판 숫자', pick(sTxt) && pick(sTxt) === pick(cTxt), `한 줄 ${pick(sTxt)} · 상황판 ${pick(cTxt)}`);
+    rec('호텔 한 줄 숫자 = 운영 상황판 숫자(같은 동) · 운영 요약은 처음에 두 동 전체', pick(sTxt) && pick(sTxt) === pick(cTxt) && allOnCtl === 1, `${bn} · 운영 요약 처음 전체 ${allOnCtl} · 한 줄 ${pick(sTxt)} · 상황판 ${pick(cTxt)}`);
     rec('오류 없음(키핑)', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).join(' | ') || '없음');
     await ctx.close();
   }
@@ -44,7 +48,7 @@ const nx = page => page.evaluate(() => { const c = document.querySelector('.next
   }
   { // 시설: 오늘 입실 객실 하자를 다른 긴급 업무보다 먼저
     const { ctx, page } = await open(b, { role: 'fm', time: '2026-12-02T10:00:00+09:00' });
-    const inRoom = await page.evaluate(T => { const d = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays'))[T]; return Object.entries(d.rooms).find(([i, s]) => s.stay === '입실')[0]; }, T);
+    const inRoom = await page.evaluate(T => { const d = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays'))[T]; return Object.entries(d.rooms).find(([i, s]) => s.stay === '입실' && i.startsWith('main-'))[0]; }, T);
     await page.evaluate(async id => {
       window.__guardRole = 'FO'; try { await OPS.Core.createTask({ kind: 'repair', title: '복도 조명(긴급)', room: '', toDept: 'FM', priority: '긴급' }, { name: 'qa', uid: '', role: 'FO' }); } finally { window.__guardRole = ''; }
       window.__guardRole = 'HK'; try { await OPS.Core.createTask({ kind: 'repair', title: '오늘 입실 방 수전', room: id.split('-')[1], building: id.split('-')[0], roomId: id, toDept: 'FM', priority: '일반' }, { name: 'qa', uid: '', role: 'HK' }); } finally { window.__guardRole = ''; }

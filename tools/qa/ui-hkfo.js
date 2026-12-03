@@ -3,6 +3,7 @@
 // 2) 전달 → 업무 보내기 칸이 고객 요청·받을 부서 프론트·객실 번호로 채워짐 → 보내면 프론트가 받는 업무 1건
 // 3) 프론트는 같은 객실에서 청소 종류·VIP 지정 가능
 // 4) 키핑 화면에 버튼이 억지로 생겨도(오래된 화면 등) 저장하지 않음
+// 5) SYSTEM OWNER가 키핑 화면으로 볼 때도 같음
 const { open, chromium, go, S } = require('./ui-common.js');
 const fs = require('fs');
 const seed = JSON.parse(fs.readFileSync(S + '/data/seed.json', 'utf8'));
@@ -39,6 +40,14 @@ const room = async (page, id) => {
   rec('키핑이 청소 종류 동작을 억지로 눌러도 저장 안 함 + 안내', before === after && /프론트가 정합니다/.test(msg), `기록 ${before === after ? '그대로' : '바뀜(오류)'} · "${msg.slice(0, 60)}"`);
   rec('키핑 화면 오류 없음', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
   await ctx.close();
+  // 5) SYSTEM OWNER가 키핑 화면으로 볼 때도 키핑과 같게(VIP 지정·청소 종류 없음). 운영에서 owner가 키핑 화면에서 VIP를 지정한 기록이 있었음
+  const ow = await open(b, { role: 'hk', time: D + 'T10:05:00+09:00' });
+  await go(ow.page, 'board');
+  await ow.page.evaluate(() => { window.OPS.Auth = Object.assign({}, window.OPS.Auth || {}, { owner: true, dept: 'MG', allowed: ['FO', 'HK', 'FM', 'MG'] }); });
+  await room(ow.page, stay);
+  const own = await ow.page.evaluate(() => ({ kind: document.querySelectorAll('#dlg [data-svc^="kind"]').length, vipset: document.querySelectorAll('#dlg [data-svc="vipset"], #dlg [data-svc="vipclr"]').length, toFo: document.querySelectorAll('#dlg #roomToFo').length }));
+  rec('SYSTEM OWNER가 키핑 화면으로 볼 때도 VIP 지정·청소 종류 없음', own.kind === 0 && own.vipset === 0 && own.toFo === 1, `종류 버튼 ${own.kind} · VIP 지정 ${own.vipset} · 전달 ${own.toFo}`);
+  await ow.ctx.close();
   // 3) 프론트: 같은 객실에서 청소 종류·VIP 지정
   const fo = await open(b, { role: 'fo', time: D + 'T10:10:00+09:00' });
   await room(fo.page, stay);

@@ -3634,6 +3634,7 @@
       x.src === "cp" ? ["심각도 · 후속 조치", [x.sev, x.fu, x.fuDone].filter(Boolean).join(" · ")] : ["", ""],
       ["기록", [x.by, x.uBy && x.uBy !== x.by ? "수정 " + x.uBy : ""].filter(Boolean).join(" · ")],
       x.errBy ? ["기입 오류자", st.na.errBy ? x.errBy : "숨김(위 '기입 오류자 보기'를 누르면 보임)"] : ["", ""],
+      (x.warn || []).length ? ["확인할 점", x.warn.join(" · ")] : ["", ""],
       x.dev === NA().OPS_DEV ? ["기록 방식", `OPS 야간 기록에서 직접 적음${x.inAt ? " · " + hm(x.inAt) : ""}`] : ["받은 파일", `${f.file || ""} · 보낸 사람 ${f.by || ""} · 기기 …${String(f.dev || "").slice(-6)}${f.at ? " · " + hm(f.at) : ""}`]].filter(r => r[0]);
     // OPS에서 직접 적은 기록은 관리자가 여기서 상태를 바꾼다(파일로 받은 기록은 나이트 오딧에서 고쳐 다시 보낸다)
     const stBtns = x.dev === NA().OPS_DEV ? `<p class="na-h">상태 바꾸기</p><div class="na-acts">${(x.src === "cp" ? NA().CPL.status : NA().RE_STATUS).map(v => `<button type="button" class="btn sm" data-nast="${esc(v)}" data-id="${esc(x.id)}" aria-pressed="${x.stRaw === v}">${esc(v.replace("확인필요", "확인 필요").replace("보고필요", "보고 필요"))}</button>`).join("")}</div>` : "";
@@ -3649,7 +3650,9 @@
     const P = st.na.prev;
     const prev = P ? `<section class="card na-prev"><h2>올릴 파일 확인</h2><table class="na-t"><thead><tr><th>파일</th><th>보낸 사람 · 기기</th><th>근무일</th><th class="num">새 기록</th><th class="num">바뀐 기록</th><th class="num">같은 기록</th></tr></thead><tbody>
         ${P.map(p => p.error ? `<tr><td>${esc(p.file)}</td><td colspan="5" class="na-bad">${esc(p.error)}</td></tr>` : `<tr><td>${esc(p.meta.file)}</td><td>${esc(p.meta.by)} · …${esc(p.meta.device.slice(-6))}</td><td>${esc(NA().mdOf(p.meta.shift))} 밤${p.meta.noIssue ? " · <b>이상 없음(0건)</b>" : ""}</td><td class="num">${p.n.new}</td><td class="num">${p.n.upd}</td><td class="num">${p.n.same}</td></tr>`).join("")}
-        </tbody></table><p class="sub">같은 기록은 건너뛰고, 나이트 오딧에서 고친 기록만 덮어씁니다(이전 값은 이력에 남음). 카드·연락처·투숙객 이름·예약번호는 가린 뒤 저장합니다.</p>
+        </tbody></table>${(() => { const ok = P.filter(p => !p.error), sk = ok.reduce((a2, p) => a2 + (p.meta.skipped || 0), 0), ba = ok.reduce((a2, p) => a2 + (p.meta.badAmt || 0), 0), dc = ok.reduce((a2, p) => a2 + (p.meta.dirConflict || 0), 0);
+          return sk || ba || dc ? `<p class="na-warnline" role="status"><b>확인할 점</b>${sk ? ` · 건너뛴 줄 ${sk}개(고유번호나 날짜가 없음 — 저장되지 않음)` : ""}${ba ? ` · 금액을 읽지 못한 기록 ${ba}건(0원으로 들어감 — 나이트 오딧에서 숫자로 고쳐 다시 보내기)` : ""}${dc ? ` · 증감이 정정 전·후 금액과 다른 기록 ${dc}건(전·후 금액 기준으로 셈)` : ""}</p>` : ""; })()}
+        <p class="sub">같은 기록은 건너뛰고, 나이트 오딧에서 고친 기록만 덮어씁니다(이전 값은 이력에 남음). 카드·연락처·투숙객 이름·예약번호는 가린 뒤 저장합니다.</p>
         <div class="na-acts"><button type="button" class="btn main" data-na="apply" ${P.some(p => !p.error) && !st.na.busy ? "" : "disabled"}>${st.na.busy ? "저장 중…" : "운영 DB에 저장"}</button><button type="button" class="btn" data-na="cancel">취소</button></div></section>` : "";
     const head = `<div class="na-bar">
         <span class="na-seg"><button type="button" data-na="prevm" aria-label="이전 달">‹</button><b>${ym.slice(0, 4)}년 ${m}월</b><button type="button" data-na="nextm" aria-label="다음 달">›</button></span>
@@ -3706,8 +3709,9 @@
         const fresh = NA().plan(p.parsed, ex);   // 미리 보기 뒤 다른 관리자가 먼저 올린 것까지 반영해 다시 계산
         const r = await NA().apply(Store, fresh, who);
         ["new", "upd", "same", "conflict", "fail"].forEach(k => { tot[k] += r[k] || 0; }); tot.files++; if (r.again) tot.again++;
+        tot.skipped = (tot.skipped || 0) + (p.parsed.meta.skipped || 0); tot.badAmt = (tot.badAmt || 0) + (p.parsed.meta.badAmt || 0);
       }
-      st.na.msg = `저장 완료 — 파일 ${tot.files}개 · 새 기록 ${tot.new} · 바뀐 기록 ${tot.upd} · 같은 기록 ${tot.same}${tot.again ? ` · 이미 받은 파일 ${tot.again}개(새 줄 안 만듦)` : ""}${tot.conflict ? ` · 동시에 바뀐 ${tot.conflict}건은 건너뜀(다시 올리면 반영)` : ""}${tot.fail ? ` · 실패 ${tot.fail}건` : ""}`;
+      st.na.msg = `저장 완료 — 파일 ${tot.files}개 · 새 기록 ${tot.new} · 바뀐 기록 ${tot.upd} · 같은 기록 ${tot.same}${tot.again ? ` · 이미 받은 파일 ${tot.again}개(새 줄 안 만듦)` : ""}${tot.conflict ? ` · 동시에 바뀐 ${tot.conflict}건은 건너뜀(다시 올리면 반영)` : ""}${tot.fail ? ` · 실패 ${tot.fail}건` : ""}${tot.skipped ? ` · 건너뛴 줄 ${tot.skipped}개(고유번호·날짜 없음)` : ""}${tot.badAmt ? ` · 금액을 읽지 못한 기록 ${tot.badAmt}건(0원)` : ""}`;
       st.na.err = !!tot.fail; st.na.prev = null;
     } catch (e) { st.na.msg = "저장 실패: " + (e.message || e); st.na.err = true; }
     st.na.busy = false; render();
@@ -3920,11 +3924,14 @@
     // 기타 결제: 항목별 막대(한 가지 회색 — 플랫폼 색과 섞이지 않게)
     const cmax = S.cats.length ? S.cats[0].amt : 0;
     const misc = S.cats.length ? `<section class="card sl-card"><h2>기타 결제 <small>${S.miscN}건 · ${W(S.misc)}원 · 코멘트로 항목 분류</small></h2><ul class="sl-mlist">${S.cats.map(c => `<li><span class="sl-mn">${esc(c.k)}</span><span class="sl-meter"><i class="sl-cm" style="width:${Math.max(1.5, c.amt / cmax * 100)}%"></i></span><span class="sl-mv">${W(c.amt)}원 <small>${c.n}건</small></span></li>`).join("")}</ul></section>` : "";
-    const adr = S.nights ? Math.round(S.rooms / S.nights) : 0;
+    // 판매·단가: 예약표 월 집계표 값(판매가능·판매완료 객실)이 있으면 예약표와 같은 식으로, 없으면 금액 칸 기준으로(0원으로 적힌 연박 칸 포함)
+    const BK = S.book, pc1 = x => (Math.round(x * 1000) / 10) + "%";
+    const vol = BK ? `<p class="sl-book"><b>판매완료 ${BK.sold.toLocaleString("ko-KR")}박</b><span>판매가능 ${BK.avail.toLocaleString("ko-KR")}박</span><span>OCC ${pc1(BK.occ)}</span><span>ADR ${W(BK.adr)}원</span><span>RevPAR ${W(BK.revpar)}원</span><small>예약표 월 집계표 기준 · ADR = 총 매출(객실 + 기타 결제) ÷ 판매완료 객실</small></p>`
+      : S.nights ? `<p class="sl-book"><b>판매 ${S.nights.toLocaleString("ko-KR")}박</b><span>1박 평균 ${W(S.total / S.nights)}원</span><small>금액 칸 기준(예약표 월 집계표 값을 찾지 못함) · 0원으로 적힌 연박 칸 포함 · 1박 평균 = 총 매출 ÷ 판매 박</small></p>` : "";
     const hero = `<section class="card sl-card sl-hero"><div class="sl-hl"><span class="sl-hk">${m}월 총 매출</span><b class="sl-hv">${K(S.total)}<small>원</small></b><span class="sl-hx">${W(S.total)}원</span>${deltaHtml}</div>
-      <dl class="sl-hs"><div><dt>객실 매출</dt><dd>${K(S.rooms)}<small>원</small></dd><dd class="sub">판매 ${S.nights.toLocaleString("ko-KR")}박${adr ? ` · 1박 평균 ${W(adr)}원` : ""}</dd></div>
+      <dl class="sl-hs"><div><dt>객실 매출</dt><dd>${K(S.rooms)}<small>원</small></dd><dd class="sub">플랫폼 색 칸 합계(기타 결제 줄의 플랫폼 색 포함)</dd></div>
       <div><dt>기타 결제</dt><dd>${K(S.misc)}<small>원</small></dd><dd class="sub">${S.miscN}건</dd></div>
-      <div class="${fix ? "hot" : ""}"><dt>확인할 것</dt><dd>${fix}<small>건</small></dd><dd class="sub">${fix ? "아래 특이사항" : "없음"}</dd></div></dl></section>`;
+      <div class="${fix ? "hot" : ""}"><dt>확인할 것</dt><dd>${fix}<small>건</small></dd><dd class="sub">${fix ? "아래 특이사항" : "없음"}</dd></div></dl>${vol}</section>`;
     const mix = `<section class="card sl-card"><h2>플랫폼 비중 <small>객실 매출 ${W(S.rooms)}원 · 가장 큰 곳 ${esc(S.rows[0] ? S.rows[0].k : "-")} ${S.rows[0] ? pct(S.rows[0].share) : ""}</small></h2>
       ${bar(rowsAll, S.rooms, "tall", "전체 플랫폼 비중")}${legend}${bldBars ? `<div class="sl-bld">${bldBars}</div>` : ""}
       ${table}<p class="na-basis sl-basis">${esc(slBasis(D))} · 칸이 시작하는 날의 달 기준 · 플랫폼은 칸 색(시트 하단 합계와 같은 색표), 색이 없으면 코멘트 · 막대에 마우스를 올리면 금액</p></section>`;

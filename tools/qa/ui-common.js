@@ -2,9 +2,15 @@ const { chromium, devices } = require('playwright');
 const fs = require('fs');
 const S = process.env.S, URL = 'http://127.0.0.1:8765/local.html';
 const seed = JSON.parse(fs.readFileSync(S + '/data/seed.json', 'utf8'));
+const localLibs = ctx => ctx.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/(xlsx|jszip)\//, route => {
+  const f = /\/xlsx\//.test(route.request().url()) ? S + '/node_modules/xlsx/dist/xlsx.full.min.js' : S + '/node_modules/jszip/dist/jszip.min.js';
+  return fs.existsSync(f) ? route.fulfill({ path: f, contentType: 'application/javascript' }) : route.continue();
+});
 async function open(browser, { role = 'fo', mobile = false, time = '2026-12-02T08:00:00+09:00', keep } = {}) {
   const ctx = keep || await browser.newContext(mobile ? { ...devices['iPhone 13'], locale: 'ko-KR', timezoneId: 'Asia/Seoul' } : { viewport: { width: 1366, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
   if (!keep) await ctx.addInitScript(s => { try { ['FO','HK','FM','MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); } catch (e) {} try { if (!localStorage.getItem('opsFrame:v1:property')) for (const c in s) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(s[c])); } catch (e) {} }, seed);
+  // 엑셀 읽기 도구(xlsx·jszip)는 점검 폴더에 내려받아 둔 파일로 대신 준다 → 외부 주소(cdnjs)가 막힌 환경에서도 월 매출·엑셀 시험이 돈다. 운영 코드는 그대로
+  if (!keep) await localLibs(ctx);
   const page = await ctx.newPage();
   await page.clock.install({ time: new Date(time) });
   const log = [];
@@ -33,4 +39,4 @@ async function setTime(page, wrap, v) {
   const w = typeof wrap === 'string' ? page.locator('#' + wrap + ' + .tpkw') : wrap;
   const [h, m] = v.split(':'); await w.locator('.tpkh').selectOption(h); await w.locator('.tpkm').selectOption(m);
 }
-module.exports = { open, S, chromium, visibleControls, go, setTime };
+module.exports = { open, S, chromium, visibleControls, go, setTime, localLibs };

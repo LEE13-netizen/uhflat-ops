@@ -21,7 +21,10 @@ const ls = (page, c) => page.evaluate(c => JSON.parse(localStorage.getItem('opsF
   await page.waitForTimeout(400);
   const v = await page.evaluate(() => ({
     verdict: ((document.querySelector('.sl-hv') || {}).textContent || '') + ' / ' + ((document.querySelector('.sl-hx') || {}).textContent || ''),
-    kpi: [...document.querySelectorAll('.sl-hs dd:first-of-type')].map(x => x.textContent), seg: [...document.querySelectorAll('.sl-bar2.tall .sl-seg')].map(x => x.className.match(/sl-c\d/)[0] + ':' + x.textContent), legend: [...document.querySelectorAll('.sl-legend li')].map(x => x.textContent).join(','),
+    kpi: [...document.querySelectorAll('.sl-hs dd:first-of-type')].map(x => x.textContent), seg: [...document.querySelectorAll('.sl-bar2.tall .sl-seg')].map(x => x.dataset.ch + ':' + x.textContent), segBg: [...document.querySelectorAll('.sl-bar2.tall .sl-seg')].map(x => x.dataset.ch + '=' + getComputedStyle(x).backgroundColor.replace(/\s/g, '')).join(' '),
+    swBg: [...document.querySelectorAll('.sl-legend li')].map(li => li.textContent + '=' + getComputedStyle(li.querySelector('.sl-sw')).backgroundColor.replace(/\s/g, '')).join(' '), segInk: [...document.querySelectorAll('.sl-bar2.tall .sl-seg b')].map(b => getComputedStyle(b).color.replace(/\s/g, '')).join(' '),
+    bld: [...document.querySelectorAll('.sl-bldt tr')].map(tr => [...tr.cells].map(td => (td.childNodes[0] || {}).textContent.trim()).join('|')), bldH: ([...document.querySelectorAll('.sl-card h2')].map(h => h.textContent).find(t => /^본관 · 신관/.test(t)) || ''),
+    miscB: [...document.querySelectorAll('.sl-mb')].map(x => x.textContent).join(' / '), cardOrder: [...document.querySelectorAll('.sl-card h2')].map(h => h.textContent.split(' ')[0]).join(','), legend: [...document.querySelectorAll('.sl-legend li')].map(x => x.textContent).join(','),
     rows: [...document.querySelectorAll('.sl-t tbody tr')].map(tr => [...tr.cells].slice(0, 4).map(td => td.textContent.trim().replace(/%.*/, '%')).join('|')),
     foot: [...document.querySelectorAll('.sl-t tfoot tr')].map(tr => [...tr.cells].map(td => td.textContent.trim()).join('|')),
     notes: [...document.querySelectorAll('.sl-notes li')].map(li => li.textContent.replace(/\s+/g, ' ').trim()),
@@ -34,7 +37,14 @@ const ls = (page, c) => page.evaluate(c => JSON.parse(localStorage.getItem('opsF
   rec('객실 매출 · 기타 결제 · 확인할 것', v.kpi.join('|') === '229만원|6만원|5건', v.kpi.join('|'));
   const book = await page.evaluate(() => (document.querySelector('.sl-book') || {}).innerText || '');
   rec('판매·단가 한 줄: 월 집계표 값이 없는 시트 → 금액 칸 기준(0원 연박 칸 포함)이라고 밝힘', /판매 \d+박/.test(book) && /1박 평균 [\d,]+원/.test(book) && /금액 칸 기준/.test(book), book.replace(/\s+/g, ' ').slice(0, 90));
-  rec('플랫폼 비중 막대: 플랫폼마다 고정 색(색 순서), 넓은 칸만 비중 글자 · 범례', v.seg.join(' ') === 'sl-c1:20% sl-c2:26% sl-c3: sl-c7: sl-c8:41% sl-c0:' && v.legend === '부킹닷컴,익스피디아,트립닷컴,디다트래블,아고다,그 밖', v.seg.join(' ') + ' / ' + v.legend);
+  rec('플랫폼 비중 막대: 예약표 색표 순서(고정), 넓은 칸만 비중 글자 · 범례', v.seg.join(' ') === '아고다:41% 부킹닷컴:20% 트립닷컴: 익스피디아:26% 디다트래블: 그 밖:' && v.legend === '아고다,부킹닷컴,트립닷컴,익스피디아,디다트래블,그 밖', v.seg.join(' ') + ' / ' + v.legend);
+  // 2026-12-03: 플랫폼 색 = 예약표 칸 색 그대로
+  rec('플랫폼 색 = 예약표 칸 색(아고다 EA9999 · 부킹닷컴 6D9EEB · 트립닷컴 45818E · 익스피디아 F6B26B · 디다트래블 8E7CC3)', /아고다=rgb\(234,153,153\)/.test(v.segBg) && /부킹닷컴=rgb\(109,158,235\)/.test(v.segBg) && /트립닷컴=rgb\(69,129,142\)/.test(v.segBg) && /익스피디아=rgb\(246,178,107\)/.test(v.segBg) && /디다트래블=rgb\(142,124,195\)/.test(v.segBg), v.segBg);
+  rec('범례 색 점도 같은 색 · 밝은 색 위 비중 글자는 어두운 글자', /아고다=rgb\(234,153,153\)/.test(v.swBg) && /부킹닷컴=rgb\(109,158,235\)/.test(v.swBg) && v.segInk.split(' ').every(c => c === 'rgb(11,11,11)'), v.swBg.slice(0, 80) + ' / ' + v.segInk);
+  // 2026-12-03: 본관 · 신관 따로(예약표 각 시트의 월 집계표 순서)
+  rec('본관 · 신관 표: 달성매출은 동별 금액, 월 집계표 값이 없는 시트는 "—"', /월 집계표와 같은 값/.test(v.bldH) && v.bld[0] === '항목|본관|신관|합계' && v.bld[1] === '달성매출|400,000|1,947,390|2,347,390' && v.bld[2] === '판매가능 객실|—|—|—' && v.bld[5] === 'ADR|—|—|—' && v.bld.length === 7, v.bld.join(' / '));
+  rec('기타 결제 항목마다 본관 · 신관 금액', /본관 — · 신관 [\d,]+/.test(v.miscB), v.miscB);
+  rec('카드 순서: 총 매출 → 본관 · 신관 → 특이사항 → 정산 마감 → 플랫폼 비중 → 기타 결제', /^본관,특이사항,정산,플랫폼,기타/.test(v.cardOrder), v.cardOrder);
   rec('플랫폼 표: 본관·신관·합계, 큰 것부터(취소 수수료 = 아고다)', v.rows[0] === '아고다|—|937,390|937,390' && v.rows[2] === '부킹닷컴|250,000|200,000|450,000' && v.rows.some(r => /^미확인\|/.test(r)), v.rows.join(' / '));
   rec('합계 줄: 객실 · 기타 결제 · 총 매출(동별)', v.foot.join(' / ') === '객실 매출|400,000|1,887,390|2,287,390| / 기타 결제|0|60,000|60,000| / 총 매출|400,000|1,947,390|2,347,390|', v.foot.join(' / '));
   rec('기타 결제 항목 막대(코멘트로 항목 분류)', /^기타 결제 2건 · 60,000원/.test(v.misc) && /카드키 분실/.test(v.misc) && /레이트 체크아웃/.test(v.misc), v.misc.replace(/\s+/g, ' ').slice(0, 80));

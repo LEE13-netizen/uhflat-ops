@@ -29,7 +29,7 @@ say "3-1. 저장 창구: 바꾼 칸만 저장한 뒤 화면 사본 유지(전수
 node "$QA/store-merge-test.js" "$ROOT" > "$W/store-merge.log" 2>&1 || FAIL=1
 grep -E "FAIL|결과|Error" "$W/store-merge.log"
 say "4. 청소표 담당 읽기"
-if (cd "$W" && npm i xlsx@0.18.5 --silent >/dev/null 2>&1); then (cd "$W" && cp "$QA/clean-sheet-parse-test.js" . && node clean-sheet-parse-test.js "$ROOT") || FAIL=1; else echo "건너뜀: xlsx 설치 불가"; fi
+if (cd "$W" && npm i xlsx@0.18.5 jszip@3.10.1 --silent >/dev/null 2>&1); then (cd "$W" && cp "$QA/clean-sheet-parse-test.js" . && node clean-sheet-parse-test.js "$ROOT") || FAIL=1; say "4-0. 정산 계산(월 매출 · 나이트 오딧 가져오기)"; (cd "$W" && cp "$QA/settle-test.js" . && node settle-test.js "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; exit ${PIPESTATUS[0]}) || FAIL=1; else echo "건너뜀: xlsx 설치 불가"; fi
 say "4-1. 당일 입실 판정(예약표 → 청소 목록)"
 node "$QA/sameday-test.js" "$ROOT" || FAIL=1
 say "5. 화면 시나리오"
@@ -44,7 +44,7 @@ files=["js/model.js","js/store.js","js/core.js","js/seocho-ct.js","js/office-cry
 out=src[:i]+'<style>#gate{display:none!important}</style>\n'+"\n".join(f'<script src="{f}"></script>' for f in files)+"\n"+src[j:]
 open(sys.argv[2],'w',encoding='utf-8').write(out.replace('<body class="gated">','<body>'))
 PY
-  # 서버 쓰기 규칙(0018·0019)을 흉내 내는 검사기: 화면이 정상 동작 중 서버에서 거절될 저장을 하면 srv.log에 "__guard"가 남는다(아래에서 실패로 셈)
+  # 서버 쓰기 규칙(0018~0020)을 흉내 내는 검사기: 화면이 정상 동작 중 서버에서 거절될 저장을 하면 srv.log에 "__guard"가 남는다(아래에서 실패로 셈)
   cp "$QA/guard-shim.js" "$W/site/" && sed -i 's#<script src="js/store.js"></script>#<script src="js/store.js"></script><script src="guard-shim.js"></script>#' "$W/site/local.html"
   grep -q 'guard-shim.js' "$W/site/local.html" || { echo "검사기를 넣지 못함(local.html 구조 바뀜)"; FAIL=1; }
   mkdir -p "$W/na" && node "$QA/na-fixtures.js" "$W/na" >/dev/null   # 나이트 오딧 내보내기 시험 파일(가짜 자료)
@@ -73,8 +73,13 @@ PY2
     BAD=$(grep -E "^\[(FAIL|ERROR)\]|^errors" "$W/$t.log" | head -5)
     [ -n "$BAD" ] && { echo "   예상 밖 실패:"; echo "$BAD" | sed 's/^/     /'; FAIL=1; }
   done
+  echo "-- ui-auth-tab(로그인은 이 창에만)"
+  if (cd "$W" && npm i @supabase/supabase-js@2.45.4 --silent >/dev/null 2>&1); then
+    timeout 300 node "$QA/ui-auth-tab.js" "$W/node_modules/@supabase/supabase-js/dist/umd/supabase.js" > "$W/ui-auth-tab.log" 2>&1 || FAIL=1
+    grep -E "^\[(PASS|FAIL)\]" "$W/ui-auth-tab.log" | sed 's/ — .*//' | sed 's/^/   /'
+  else echo "   건너뜀: supabase-js 설치 불가"; fi
   kill "$(cat "$W/srv.pid")" 2>/dev/null
-  say "5-1. 서버 쓰기 규칙(0018·0019)에 걸린 화면 저장"
+  say "5-1. 서버 쓰기 규칙(0018~0020)에 걸린 화면 저장"
   GV=$(grep -c "__guard" "$W/srv.log" 2>/dev/null); GV=${GV:-0}
   if [ "$GV" -gt 0 ]; then echo "   $GV 건 — 화면 동작이 서버에서 거절됨:"; grep -o "__guard?[^ ]*" "$W/srv.log" | python3 -c "import sys,urllib.parse; [print('     '+urllib.parse.unquote(l.strip()[8:])) for l in sys.stdin]" | sort | uniq -c | head -20; FAIL=1; else echo "   0건"; fi
 else echo "건너뜀: playwright 없음"; fi

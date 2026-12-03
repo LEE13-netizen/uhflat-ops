@@ -178,6 +178,81 @@ const msg = page => page.evaluate(() => (document.querySelector('.na-msg') || {}
     rec('휴대폰: 모아보기 · 야간 기록 파일 올리기 가로 넘침 없음', mo.over <= 1 && mo.clip <= 2 && mo.clip >= 0 && mo2.over <= 1 && mo2.up, JSON.stringify({ mo, mo2 }));
     await U.ctx.close();
   }
+  // 10) 2026-12-03 야간 파트 함께 보기: 설정 "본관·신관 모두 보는 직원"에 켜진 프론트 직원끼리 야간 기록을 함께 보고 처리(DB 규칙 0023 · 화면은 같은 조건으로 걸러 봄)
+  {
+    const fs = require('fs');
+    const F2 = { name: 'UHC_직원기록_야간A_20261201-0612.json', mimeType: 'application/json', buffer: fs.readFileSync(process.env.S + '/na/UHC_직원기록_야간A_20261201-0612.json') };
+    const as = async (page, name, time) => {   // 그 직원으로 다시 들어온다(로그인 없는 시험 모드: 계정 대신 이름표)
+      await page.evaluate(n => localStorage.setItem('opsFrameUi:staffTestUid', n), name);
+      if (time) await page.clock.setFixedTime(new Date(time));
+      await page.reload(); await page.waitForTimeout(800);
+      const k = page.locator('#lock button:visible', { hasText: '프론트' }).first(); if (await k.count()) { await k.click(); await page.waitForTimeout(500); }
+      await go(page, 'nlog'); await page.waitForTimeout(500);
+    };
+    const view = page => page.evaluate(() => ({ h: ((document.querySelector('.nl-row') || document.querySelector('.empty') || document.body).closest('section').querySelector('h2') || {}).innerText || '', rows: document.querySelectorAll('.nl-row').length, by: document.querySelectorAll('.nl-row .nl-by').length, foot: ([...document.querySelectorAll('section.card > p.sub')].pop() || {}).innerText || '', head: (document.querySelector('.nl-head') || {}).innerText || '' }));
+    const U = await open(b, { role: 'fo', time: '2026-12-04T23:30:00+09:00' });
+    const pg = U.page;
+    await pg.evaluate(async () => { window.__guardRole = 'MG'; try { for (const [name, dept] of [['김야간', 'FO'], ['박야간', 'FO'], ['최주간', 'FO'], ['이키핑', 'HK']]) await OPS.Store.add(OPS.COL.staff, { name, dept, active: true, propertyId: 'p1', createdAt: Date.now() }); } finally { window.__guardRole = ''; } });
+    // 관리자: 설정 카드에서 김야간 · 박야간을 켠다(안내 문구 확인)
+    const mg = await open(b, { role: 'mg', time: '2026-12-04T23:30:00+09:00', keep: U.ctx });
+    await go(mg.page, 'settings'); await mg.page.waitForTimeout(400);
+    const note = await mg.page.evaluate(() => (document.querySelector('.bothc .bothn') || {}).innerText || '');
+    await mg.page.locator('[data-bothb="test:김야간"]').check(); await mg.page.waitForTimeout(600);
+    await mg.page.locator('[data-bothb="test:박야간"]').check(); await mg.page.waitForTimeout(600);
+    const saved = await mg.page.evaluate(() => ((JSON.parse(localStorage.getItem('opsFrame:v1:settings') || '{}').main || {}).bothB || []).join(','));
+    rec('설정 카드: "프론트 직원을 켜면 야간 파트" 안내 · 김야간 · 박야간 켬', /야간 파트/.test(note) && /야간 기록/.test(note) && /금액/.test(note) && saved === 'test:김야간,test:박야간', note.replace(/\s+/g, ' ').slice(0, 70) + ' · ' + saved);
+    // 김야간(12/4 밤): 나이트 오딧 파일을 올리고, 환불 대기 1건을 직접 적는다(기입 오류자 포함)
+    await as(pg, '김야간');
+    let v = await view(pg);
+    rec('야간 파트 직원 화면: 제목 "야간 파트 기록" · 함께 본다는 안내', /야간 파트 기록/.test(v.h) && /동료가 적거나 올린 기록/.test(v.foot) && /야간 파트가 적거나 올린/.test(v.head), v.h.replace(/\s+/g, ' ') + ' · ' + v.foot.slice(0, 50));
+    await pg.setInputFiles('#nlFile', [F2]); await pg.waitForTimeout(900);
+    await fill(pg, { Room: '905', Type: '⑪ 환불 대기(취소됐고 환불·정산 전)', Ch: '아고다', Content: '12/4 무료 취소 · 환불은 12/18 예정', Amt: '180000', Dir: '감소', Due: '2026-12-18', ErrBy: '홍길동' });
+    await pg.click('#nlForm button[type=submit]'); await pg.waitForTimeout(500);
+    let I = await issues(pg), M = await imps(pg);
+    const rf = I.find(i => i.type === '환불 대기') || {};
+    rec('김야간이 올리고 적은 기록 8건 모두 김야간 계정', I.length === 8 && I.every(i => i.uid === 'test:김야간') && M.length === 1 && M[0].uid === 'test:김야간', I.length + '건 · ' + [...new Set(I.map(i => i.uid))].join(','));
+    // 박야간(12/18 밤 — 환불이 처리된 날): 앞 근무자가 남긴 건이 보이고, 끝낼 수 있다
+    await as(pg, '박야간', '2026-12-18T23:10:00+09:00');
+    v = await view(pg);
+    const exp = I.filter(i => i.date >= '2026-11-18' || i.s !== 'done').length;   // 30일이 지난 끝난 건은 "더 보기"에 접힌다(안 끝난 건은 계속 보임)
+    rec('동료(박야간) 화면: 김야간의 기록이 보임(안 끝난 건 전부) · 줄마다 적은 사람 이름표', exp >= 7 && v.rows === exp && v.by === exp && /아직 안 끝난 것/.test(v.h) && I.filter(i => i.s !== 'done').length === Number((v.h.match(/아직 안 끝난 것 (\d+)건/) || [])[1]), `줄 ${v.rows}/${I.length} · 이름표 ${v.by} · ${v.h.replace(/\s+/g, ' ').slice(0, 60)}`);
+    await pg.click(`[data-nl="open"][data-id="${rf.id}"]`); await pg.waitForTimeout(250);
+    let dt = await pg.evaluate(() => ({ edit: !!document.querySelector('.nl-row.on [data-nl="edit"]'), due: !!document.querySelector('.nl-row.on [data-nadue]'), st: document.querySelectorAll('.nl-row.on [data-nl="st"]').length, t: ((document.querySelector('.nl-row.on .na-det') || {}).innerText || '').replace(/\s+/g, ' ') }));
+    rec('동료 기록 상세: 적은 사람 · 기입 오류자 보임 · 상태 · 처리 예정일은 바꿀 수 있고 내용 고치기는 없음', !dt.edit && dt.due && dt.st === 4 && /적은 사람/.test(dt.t) && /야간 파트 동료/.test(dt.t) && /기입 오류자 홍길동/.test(dt.t) && /내용은 적은 사람이 고칩니다/.test(dt.t), dt.t.slice(0, 110));
+    await pg.click(`.nl-row.on [data-nl="st"][data-v="해결"]`); await pg.waitForTimeout(500);
+    I = await issues(pg);
+    const r2 = I.find(i => i.id === rf.id) || {};
+    rec('동료가 "해결"로 바꿈: 끝난 때 남음 · 기록 주인은 김야간 그대로 · 이력에 상태 변경', r2.s === 'done' && !!r2.doneAt && r2.uid === 'test:김야간' && r2.log[0].act === '상태', JSON.stringify({ s: r2.s, uid: r2.uid, act: r2.log && r2.log[0].act }));
+    const a1 = I.find(i => /_a1$/.test(i.id));
+    await pg.click(`[data-nl="open"][data-id="${a1.id}"]`); await pg.waitForTimeout(250);
+    await pg.fill(`[data-nadue="${a1.id}"]`, '2026-12-24'); await pg.dispatchEvent(`[data-nadue="${a1.id}"]`, 'change'); await pg.waitForTimeout(400);
+    I = await issues(pg);
+    rec('동료가 처리 예정일을 적음: 저장 · 주인 그대로', I.find(i => i.id === a1.id).due === '2026-12-24' && I.find(i => i.id === a1.id).uid === 'test:김야간', '');
+    await pg.setInputFiles('#nlFile', [F2]); await pg.waitForTimeout(900);
+    const m3 = await msg(pg); I = await issues(pg); M = await imps(pg);
+    rec('동료가 같은 파일을 다시 올림: 겹침 없이 "이미 올린 기록 7건" · 주인 · 받은 파일 줄 그대로', /이미 올린 기록 7건/.test(m3) && !/다른 사람이 먼저/.test(m3) && I.length === 8 && I.every(i => i.uid === 'test:김야간') && M.length === 1 && M[0].uid === 'test:김야간' && M[0].again === 1, m3.slice(0, 90));
+    await pg.setViewportSize({ width: 390, height: 800 }); await pg.waitForTimeout(300);
+    const mo = await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    rec('휴대폰 너비: 야간 파트 목록 가로 넘침 없음', mo <= 1, '넘침 ' + mo);
+    await pg.setViewportSize({ width: 1366, height: 900 });
+    // 최주간(켜지 않은 프론트 직원): 전처럼 자기 기록만
+    await as(pg, '최주간');
+    v = await view(pg);
+    rec('켜지 않은 프론트 직원: 남의 기록 0건 · 제목 "내가 적거나 올린 기록"', v.rows === 0 && /내가 적거나 올린 기록/.test(v.h) && !/야간 파트/.test(v.h + v.foot), v.h.replace(/\s+/g, ' ') + ' · 줄 ' + v.rows);
+    // 박야간을 끄면 바로 자기 것만
+    await go(mg.page, 'settings'); await mg.page.waitForTimeout(400);   // 시험 시계는 탭이 함께 쓴다 → 날짜가 바뀌어 첫 화면으로 돌아가 있으므로 설정을 다시 연다
+    await mg.page.locator('[data-bothb="test:박야간"]').uncheck(); await mg.page.waitForTimeout(600);
+    await as(pg, '박야간');
+    v = await view(pg);
+    rec('끄면 다시 자기 기록만(박야간 0건)', v.rows === 0 && /내가 적거나 올린 기록/.test(v.h), '줄 ' + v.rows);
+    // 관리자 화면에는 그대로 전체
+    await go(mg.page, 'naudit'); await mg.page.waitForTimeout(600);
+    const adm = await mg.page.evaluate(() => (document.querySelector('.na-all') || {}).innerText || '');
+    rec('관리자 "아직 안 끝난 특이사항"에는 전체가 그대로(해결한 환불 대기는 빠짐)', /건/.test(adm) && !/환불 대기/.test(adm), adm.replace(/\s+/g, ' ').slice(0, 80));
+    const errs = U.log.concat(mg.log).filter(l => !/favicon|net::ERR/.test(l));
+    rec('오류 없음(야간 파트 함께 보기)', !errs.length, errs.slice(0, 3).join(' | '));
+    await U.ctx.close();
+  }
   await b.close();
   console.log(R.every(Boolean) ? 'ALL PASS' : 'SOME FAIL');
 })().catch(e => { console.log('[ERROR] ' + e.message); process.exit(1); });

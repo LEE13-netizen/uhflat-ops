@@ -8,7 +8,13 @@
 (function () {
   const CFG = window.OPS_CONFIG;
   const OPS = window.OPS = window.OPS || {};
-  const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: "ops-auth-" + CFG.env } });
+  // [web] 2026-12-03 로그인은 이 창(탭)에만 둔다 — 주소를 다른 기기·새 창·카톡에서 열면 늘 로그인 화면부터.
+  //   같은 창 새로고침은 유지. 예전 방식(기기에 영구 저장)으로 남은 로그인은 여기서 지운다
+  const AUTH_KEY = "ops-auth-" + CFG.env, LAST_KEY = "ops-last-" + CFG.env, IDLE_KEY = "ops-idle-" + CFG.env;
+  try { localStorage.removeItem(AUTH_KEY); } catch (e) {}
+  const TAB = (() => { try { sessionStorage.setItem("__ops", "1"); sessionStorage.removeItem("__ops"); return sessionStorage; } catch (e) {}
+    const m = {}; return { getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: k => { delete m[k]; } }; })();   // 저장 불가 브라우저는 메모리(새로고침하면 다시 로그인)
+  const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: AUTH_KEY, storage: TAB } });
   OPS.SB = sb;
   // 첫 화면(로그인)은 기기 설정과 상관없이 늘 밝은(주간) 화면. 들어간 뒤에는 앱의 밝기 설정을 따른다
   document.documentElement.dataset.theme = "light";
@@ -94,6 +100,7 @@
   let started = false;
   function startApp() {
     if (started) return; started = true;
+    try { TAB.setItem(LAST_KEY, String(Date.now())); } catch (e) {}   // 들어온 시각 = 마지막 사용(화면 파일을 불러오는 중 새로고침해도 로그인 유지)
     $("gate").hidden = true;
     document.body.classList.remove("gated");
     (function next(i) {
@@ -148,7 +155,7 @@
   async function lock() {
     if (locking) return; locking = true;
     try { await Promise.race([sb.auth.signOut({ scope: "local" }), new Promise(r => setTimeout(r, 1500))]); } catch (e) {}
-    try { localStorage.removeItem("ops-auth-" + CFG.env); localStorage.removeItem("opsFrameUi:role"); } catch (e) {}
+    try { TAB.removeItem(AUTH_KEY); TAB.removeItem(LAST_KEY); localStorage.removeItem(AUTH_KEY); localStorage.removeItem("opsFrameUi:role"); } catch (e) {}
     location.replace(location.pathname + location.search);
   }
 
@@ -159,8 +166,12 @@
       try { const { data } = await sb.from("app_settings").select("idle_logout_min").maybeSingle(); if (data && data.idle_logout_min) min = data.idle_logout_min; } catch (e) {}
     }
     let last = Date.now();
+    // [web] 2026-12-03 마지막 사용 시각을 이 창에 적어 둔다 → 브라우저가 탭을 복원해도 오래 안 썼으면 다시 로그인
+    const mark = () => { try { TAB.setItem(LAST_KEY, String(last)); TAB.setItem(IDLE_KEY, String(min)); } catch (e) {} };
+    mark();
     ["pointerdown", "keydown", "touchstart", "scroll"].forEach(ev => document.addEventListener(ev, () => { last = Date.now(); }, { passive: true, capture: true }));
-    setInterval(() => { if (Date.now() - last > min * 60000) lock(); }, 30000);
+    document.addEventListener("visibilitychange", () => { if (document.hidden) mark(); });
+    setInterval(() => { if (Date.now() - last > min * 60000) lock(); else mark(); }, 30000);
   }
 
   // ---------- 로그인 화면 ----------
@@ -445,6 +456,8 @@
     try {
       const { data } = await sb.auth.getSession();
       const u = data && data.session && data.session.user;
+      const t = +TAB.getItem(LAST_KEY) || 0, im = +TAB.getItem(IDLE_KEY) || 60;
+      if (u && (!t || Date.now() - t > im * 60000)) { await lock(); return; }   // [web] 탭 복원 등으로 남은 오래된 로그인 → 로그인 화면
       if (u && await setSession(u)) {
         if (OPS.Auth.mustChangePin) { showChangePin(true); return; }
         startApp(); return;

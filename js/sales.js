@@ -309,5 +309,26 @@
   // 플랫폼 색 자리(고정 — 순위가 바뀌어도 같은 색). 색 순서는 색약 검증을 통과한 순서(파랑·주황·청록·노랑·분홍·초록·보라·빨강), 그 밖은 0(회색)
   const SLOT = { "부킹닷컴": 1, "익스피디아": 2, "트립닷컴": 3, "야놀자": 4, "웹베즈": 5, "스테이션": 6, "디다트래블": 7, "아고다": 8 };
   const slotOf = k => SLOT[k] || 0;
-  OPS.Sales = { COL: "salesMonth", fromWorkbook, month, headline, reportText, catOf, chOfComment, won, short, slotOf, BN };
+  // ---------- 정산 마감(2026-12-03): 마감한 때의 숫자를 따로 보관하고, 그 뒤 바뀐 것을 보여 준다 ----------
+  // 보관하는 것은 합계뿐(플랫폼별 본관·신관 금액 · 기타 결제 · 판매완료/판매가능 · 올린 파일 이름과 시각). 차수 = 0차, 1차, 2차 …
+  const tot1 = B => Object.values((B && B.rooms) || {}).reduce((a, o) => a + o[0], 0) + ((B && B.misc && B.misc.total) || 0);   // 한 동의 총 매출
+  function snapOf(S) {
+    if (!S) return null;
+    const files = {}; S.blds.forEach(b => { const x = S.byB[b] || {}; files[b] = { file: x.file || "", at: x.at || 0, by: x.by || "" }; });
+    return { ym: S.ym, blds: S.blds.slice(), total: r2(S.total), rooms: r2(S.rooms), misc: r2(S.misc), rows: S.rows.map(x => ({ k: x.k, main: r2(x.main), annex: r2(x.annex) })),
+      miscB: Object.fromEntries(S.blds.map(b => [b, r2((S.byB[b] || {}).misc || 0)])), book: S.book ? { sold: S.book.sold, avail: S.book.avail } : null, files };
+  }
+  // 두 스냅샷의 차이(a = 기준, b = 지금). 1원 미만은 같은 것으로 본다. rows = 차이가 있는 항목만(큰 것부터)
+  function diff(a, b) {
+    if (!a || !b) return null;
+    const A = {}, Bm = {};
+    (a.rows || []).forEach(x => { A[x.k] = (x.main || 0) + (x.annex || 0); }); (b.rows || []).forEach(x => { Bm[x.k] = (x.main || 0) + (x.annex || 0); });
+    A["기타 결제"] = a.misc || 0; Bm["기타 결제"] = b.misc || 0;
+    const rows = [...new Set(Object.keys(A).concat(Object.keys(Bm)))].map(k => ({ k, a: A[k] || 0, b: Bm[k] || 0, d: (Bm[k] || 0) - (A[k] || 0) })).filter(x => Math.abs(x.d) >= 1).sort((x, y) => Math.abs(y.d) - Math.abs(x.d));
+    const d = (b.total || 0) - (a.total || 0), sold = a.book && b.book ? b.book.sold - a.book.sold : 0;
+    const blds = (a.blds || []).join() !== (b.blds || []).join();
+    return { d: Math.abs(d) >= 1 ? d : 0, rows, sold, blds, same: Math.abs(d) < 1 && !rows.length && !sold && !blds };
+  }
+  const closeId = (ym, n) => ym + "_c" + n;
+  OPS.Sales = { COL: "salesMonth", CLOSE: "salesClose", fromWorkbook, month, headline, reportText, catOf, chOfComment, won, short, slotOf, BN, snapOf, diff, closeId, tot1 };
 })(typeof window !== "undefined" ? window : globalThis);

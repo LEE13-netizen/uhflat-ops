@@ -52,6 +52,29 @@ const ls = (page, c) => page.evaluate(c => JSON.parse(localStorage.getItem('opsF
   await page.setInputFiles('#slFile', [FX]); await page.waitForTimeout(1500);
   const again = await page.evaluate(() => document.querySelector('.sl-hv').textContent + ' / ' + document.querySelector('.sl-hx').textContent);
   rec('같은 예약표 다시 올림: 숫자 그대로(두 번 더하지 않음)', again === v.verdict, again);
+  // ---- 정산 마감(2026-12-03): 차수별 숫자 보관 · 마감 뒤 바뀐 것 · 올리기 이력 ----
+  const closes = () => page.evaluate(() => Object.entries(JSON.parse(localStorage.getItem('opsFrame:v1:salesClose') || '{}')).map(([id, c]) => Object.assign({ id }, c)).sort((a, b2) => a.n - b2.n));
+  const stateTxt = () => page.evaluate(() => ((document.querySelector('.sl-state') || {}).innerText || '').replace(/\s+/g, ' '));
+  const lg = await page.evaluate(() => ({ n: (JSON.parse(localStorage.getItem('opsFrame:v1:salesMonth'))['2026-11'].log || []).length, t: ((document.querySelector('.sl-log summary') || {}).innerText || '') }));
+  rec('올리기 이력: 숫자가 바뀐 올리기만 남김(처음 1건, 같은 파일 다시 올림은 안 남김)', lg.n === 1 && /바뀐 이력 1건/.test(lg.t), JSON.stringify(lg));
+  rec('마감 전 상태: 아직 마감 안 함', /아직 마감 안 함/.test(await stateTxt()), await stateTxt());
+  await page.fill('#slMemo', '12/2 예약표 기준'); await page.click('[data-na="close"]'); await page.waitForTimeout(500);
+  let C = await closes();
+  rec('0차 마감: 그때 숫자를 보관(총 매출 · 플랫폼별 · 누가 · 언제)', C.length === 1 && C[0].id === '2026-11_c0' && C[0].n === 0 && Math.round(C[0].snap.total) === 2347390 && C[0].snap.rows.length >= 4 && !!C[0].by && !!C[0].at && C[0].note === '12/2 예약표 기준', JSON.stringify(C[0] || {}).slice(0, 120));
+  rec('마감 뒤 상태: 0차 마감 완료 · 바뀐 것 없음 · 다음 차수 버튼 없음', /0차 마감 완료/.test(await stateTxt()) && /바뀐 것 없음/.test(await stateTxt()) && !(await page.locator('[data-na="close"]').count()), await stateTxt());
+  const orig = await page.evaluate(() => JSON.parse(localStorage.getItem('opsFrame:v1:salesMonth'))['2026-11'].annex);
+  await page.evaluate(async () => { const an = JSON.parse(localStorage.getItem('opsFrame:v1:salesMonth'))['2026-11'].annex; an.rooms['아고다'][0] += 10000; await OPS.Store.merge('salesMonth', '2026-11', { annex: an }); }); await page.waitForTimeout(500);
+  const dt = await page.evaluate(() => [...document.querySelectorAll('.sl-close table')].pop().innerText.replace(/\s+/g, ' '));
+  rec('예약표가 바뀌면: "0차 마감 뒤 숫자가 바뀜 · 총 매출 +10,000원" + 차이표(아고다 937,390 → 947,390)', /0차 마감 뒤 숫자가 바뀜/.test(await stateTxt()) && /\+10,000원/.test(await stateTxt()) && /아고다 937,390 947,390 \+10,000/.test(dt) && /총 매출 2,347,390 2,357,390 \+10,000/.test(dt), (await stateTxt()).slice(0, 60) + ' | ' + dt.slice(0, 90));
+  await page.click('[data-na="close"]'); await page.waitForTimeout(400);
+  rec('숫자가 바뀐 뒤 1차 마감은 이유(메모) 없이는 안 됨', (await closes()).length === 1, String((await closes()).length));
+  await page.fill('#slMemo', '아고다 1건 금액 정정'); await page.click('[data-na="close"]'); await page.waitForTimeout(500);
+  C = await closes();
+  const hist = await page.evaluate(() => [...document.querySelectorAll('.sl-close table')][0].innerText.replace(/\s+/g, ' '));
+  rec('1차 마감: 차수 기록 2줄 · 직전 차수 대비 +10,000 · 메모 · 0차 숫자는 그대로', C.length === 2 && C[1].id === '2026-11_c1' && Math.round(C[1].snap.total) === 2357390 && Math.round(C[0].snap.total) === 2347390 && /1차 .*2,357,390 \+10,000 아고다 1건 금액 정정/.test(hist) && /1차 마감 완료/.test(await stateTxt()), hist.slice(0, 150));
+  await page.click('[data-na="unclose"]'); await page.waitForTimeout(400);
+  rec('마지막 마감 취소(SYSTEM OWNER): 1차만 지워지고 0차는 남음', (await closes()).length === 1 && (await closes())[0].n === 0 && /0차 마감 뒤 숫자가 바뀜/.test(await stateTxt()), await stateTxt());
+  await page.evaluate(async o => { await OPS.Store.merge('salesMonth', '2026-11', { annex: o }); await OPS.Store.remove('salesClose', '2026-11_c0'); }, orig); await page.waitForTimeout(400);   // 뒤 시험을 위해 되돌림
   // 지난달·다음 달
   await page.click('[data-na="prevm"]'); await page.waitForTimeout(300);
   const oct = await page.evaluate(() => ((document.querySelector('.sl-hx') || {}).textContent || '') + ' · ' + ((document.querySelector('.sl-prog, .sl-delta') || {}).textContent || '없음'));

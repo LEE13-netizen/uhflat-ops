@@ -289,9 +289,10 @@
     const B = (S && S.byB && S.byB[b]) || {}, total = (B.rooms || 0) + (B.misc || 0), k = B.book && B.book.sold > 0 && B.book.avail > 0 ? B.book : null;
     return k ? { total, sold: k.sold, avail: k.avail, occ: k.sold / k.avail, adr: total / k.sold, revpar: total / k.avail } : { total, sold: 0, avail: 0, occ: 0, adr: 0, revpar: 0 };
   }
-  function reportText(S) {
+  // basis(선택) = 정산 마감 기준 한 줄(화면이 만들어 넘긴다 — 동별 차수). 요약 문장 바로 아래에 둔다
+  function reportText(S, basis) {
     if (!S) return "";
-    const lines = [`[월 매출 · ${S.ym}] ${headline(S)}`, ""];
+    const lines = [`[월 매출 · ${S.ym}] ${headline(S)}`].concat(basis ? [basis] : [], [""]);
     lines.push(["플랫폼", "본관", "신관", "합계", "비중"].join("\t"));
     S.rows.forEach(x => lines.push([x.k, won(x.main), won(x.annex), won(x.tot), (x.share * 100).toFixed(1) + "%"].join("\t")));
     lines.push(["객실 합계", won(S.byB.main ? S.byB.main.rooms : 0), won(S.byB.annex ? S.byB.annex.rooms : 0), won(S.rooms), ""].join("\t"));

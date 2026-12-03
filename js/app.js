@@ -3811,8 +3811,8 @@
     const sum = [[NA().headline(S)], [NA().basisText(S)], [], ["총 건수", S.total], ["예약 오류", S.re.length], ["컴플레인", S.cp.length], ["미처리", S.pend], ["금액 영향(증감 기록분, 원)", S.net], ["방향 미기록 금액(원)", S.undir], [],
       ["유형", "건수", "금액 영향(원)", "방향 미기록(원)", "미처리"]].concat(S.byType.map(g => [g.k, g.n, g.net, g.undir, g.pend]), [[], ["채널(예약 오류)", "건수", "금액 영향(원)", "방향 미기록(원)", "미처리"]], S.byCh.map(g => [g.k, g.n, g.net, g.undir, g.pend]));
     const SD = slDoc(S.ym), SS = SD && OPS.Sales ? OPS.Sales.month(SD, S.ym, OPS.ymd(Date.now())) : null;   // [web] 월 매출(예약표)
-    if (SS) X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([[OPS.Sales.headline(SS)], [slBasis(SD)], [], ["플랫폼", "본관", "신관", "합계", "비중"]].concat(SS.rows.map(x => [x.k, Math.round(x.main), Math.round(x.annex), Math.round(x.tot), Math.round(x.share * 1000) / 10 + "%"]),
-      [["객실 매출", Math.round((SS.byB.main || {}).rooms || 0), Math.round((SS.byB.annex || {}).rooms || 0), Math.round(SS.rooms)], ["기타 결제", Math.round((SS.byB.main || {}).misc || 0), Math.round((SS.byB.annex || {}).misc || 0), Math.round(SS.misc)], ["총 매출", "", "", Math.round(SS.total)], [], ["기타 결제 내역", "건수", "금액"]],
+    if (SS) X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([[OPS.Sales.headline(SS)], [slCloseLine(S.ym, SS)], [slBasis(SD)], [], ["플랫폼", "본관", "신관", "합계", "비중"]].concat(SS.rows.map(x => [x.k, Math.round(x.main), Math.round(x.annex), Math.round(x.tot), Math.round(x.share * 1000) / 10 + "%"]),
+      [["객실 매출", Math.round((SS.byB.main || {}).rooms || 0), Math.round((SS.byB.annex || {}).rooms || 0), Math.round(SS.rooms)], ["기타 결제", Math.round((SS.byB.main || {}).misc || 0), Math.round((SS.byB.annex || {}).misc || 0), Math.round(SS.misc)], ["총 매출", Math.round(((SS.byB.main || {}).rooms || 0) + ((SS.byB.main || {}).misc || 0)), Math.round(((SS.byB.annex || {}).rooms || 0) + ((SS.byB.annex || {}).misc || 0)), Math.round(SS.total)], [], ["기타 결제 내역", "건수", "금액"]],
       SS.cats.map(c => [c.k, c.n, Math.round(c.amt)]), [[], ["특이사항"]], SS.notes.map(n => [n.t]))), "월 매출");
     X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(sum), "특이사항 요약");
     const det = [["날짜", "객실", "채널", "구분", "유형", "증감", "금액(원)", "정정 전", "정정 후", "상태", "기록", "내용(가림)", "비고(가림)", "받은 파일"]].concat(S.L.map(x => [x.date, x.room, x.ch, x.src === "re" ? "예약 오류" : "컴플레인", x.type, x.dir || "미기록", sgn(x) || (x.dir ? 0 : x.amt), x.before, x.after, x.stRaw || NA().STATE_LABEL[x.s], x.by, x.content, x.remark, (x.lastFile || {}).file || ""]));
@@ -3837,7 +3837,7 @@
     else if (a === "errby") { st.na.errBy = !st.na.errBy; render(); }
     else if (a === "close") slClose(b.dataset.b);
     else if (a === "unclose") slUnclose(b.dataset.b);
-    else if (a === "copy") { const ym = naYm(), D = slDoc(ym), NS = NA().month(st.na.issues, st.na.imps, ym); const ok = await copyText([D && OPS.Sales ? OPS.Sales.reportText(OPS.Sales.month(D, ym, OPS.ymd(Date.now()))) : "", NS.total ? NA().reportText(NS) : ""].filter(Boolean).join("\n\n")); toast(ok ? "보고서를 복사했습니다(요약 문장 + 표)" : "복사하지 못했습니다", ok ? "" : "hot"); }
+    else if (a === "copy") { const ym = naYm(), D = slDoc(ym), NS = NA().month(st.na.issues, st.na.imps, ym); const SM = D && OPS.Sales ? OPS.Sales.month(D, ym, OPS.ymd(Date.now())) : null; const ok = await copyText([SM ? OPS.Sales.reportText(SM, SM.blds.length ? slCloseLine(ym, SM) : "") : "", NS.total ? NA().reportText(NS) : ""].filter(Boolean).join("\n\n")); toast(ok ? "보고서를 복사했습니다(요약 문장 + 표)" : "복사하지 못했습니다", ok ? "" : "hot"); }
     else if (a === "xlsx") { try { await naXlsx(); } catch (err) { toast("엑셀을 만들지 못했습니다: " + (err.message || err), "hot"); } }
   });
   document.addEventListener("change", e => { if (e.target && e.target.id === "naFile" && e.target.files && e.target.files.length) { const fs = [...e.target.files]; e.target.value = ""; naRead(fs); } });
@@ -4060,6 +4060,13 @@
     if (!two) { const x = X[0], chg = x.k === "chg";
       return `<p class="sl-state warn" role="status"><b><i aria-hidden="true">▲</i>${chg ? `${x.last.n}차 마감 뒤 숫자가 바뀜` : "아직 마감 안 함"}</b><span>${chg ? `총 매출 ${x.df.d ? sgn(x.df.d) + "원" : "같음"}${x.df.rows.length ? ` · 바뀐 항목 ${x.df.rows.length}개` : ""} — 아래 "정산 마감"에서 차이를 확인하고 다음 차수로 마감합니다.` : `${m}월 숫자를 확정하려면 아래 "정산 마감"에서 마감합니다.`}</span></p>`; }
     return `<p class="sl-state warn" role="status"><b><i aria-hidden="true">▲</i>${anyChg ? "마감 뒤 숫자가 바뀐 동이 있음" : "마감 안 한 동이 있음"}</b><span>${X.map(part).join(" · ")} — 아래 "정산 마감"에서 동별로 ${anyChg ? "차이를 확인하고 다음 차수로 마감합니다" : "마감합니다"}.</span></p>`;
+  }
+  // 보고서 복사에 넣는 한 줄(2026-12-03): 이 숫자가 몇 차 마감 기준인지 동별로. 보고서 숫자는 "지금 올린 예약표" 값이므로, 마감 뒤 바뀐 동은 그렇다고 밝힌다
+  function slCloseLine(ym, S) {
+    const SL = OPS.Sales, X = S.blds.map(b => slB(ym, S, b));
+    if (!X.some(x => x.last) && !slEnded(ym)) return "정산 마감: 진행 중인 달(마감 전)";
+    const part = x => `${SL.BN[x.b]} ${x.k === "none" ? "마감 전" : x.k === "chg" ? `${x.last.n}차 마감 뒤 바뀜(총 매출 ${x.df.d ? sgn(x.df.d) + "원" : "같음"} · 다음 차수 마감 전)` : `${x.last.n}차 마감 기준(${hm(x.last.at)} 마감)`}`;
+    return `정산 마감: ${X.map(part).join(" · ")}${X.every(x => x.k === "ok") ? "" : " — 아래 숫자는 지금 올린 예약표 기준"}`;
   }
   function slCloseCard(ym, S, D) {
     const SL = OPS.Sales, W = SL.won, m = +ym.slice(5, 7), can = salesOk(), ended = slEnded(ym), two = S.blds.length > 1;

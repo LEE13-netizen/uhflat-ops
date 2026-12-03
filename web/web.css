@@ -1201,6 +1201,26 @@ body.ctltv .viewsw{display:none!important}
 /* [web] 2026-12-02 월 매출: 판매·단가 한 줄(예약표 월 집계표 기준) */
 .sl-book{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;margin:12px 0 0;padding:10px 14px;border-radius:8px;background:var(--soft);font-size:15px;font-variant-numeric:tabular-nums}
 .sl-book b{font-weight:800}.sl-book span{font-weight:600}.sl-book small{flex-basis:100%;font-size:12px;color:var(--muted)}
+/* [web] 2026-12-03 아직 안 끝난 특이사항 전체(모든 달) · 처리 예정일 · 야간 기록에서 나이트 오딧 파일 올리기 */
+.na-all{margin-bottom:14px;border-left:4px solid var(--warn)}.na-all.over{border-left-color:var(--hot)}
+.na-all h2{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}.na-all h2 small{font-size:13px;font-weight:500;color:var(--muted)}
+.na-allv{font-size:20px;font-weight:700;line-height:1.45;margin:0 0 6px;font-variant-numeric:tabular-nums}
+.na-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 6px}
+.na-chips span{font-size:13px;font-weight:700;padding:2px 10px;border-radius:999px;background:var(--soft);white-space:nowrap}
+.na-chips .hot{background:var(--hot-bg);color:var(--hot)}.na-chips .warn{background:var(--warn-bg);color:var(--warn)}
+.na-arow .na-c1 small{display:block;font-size:12px;font-weight:500;color:var(--muted)}
+.na-arow.over{box-shadow:inset 3px 0 0 var(--hot)}
+.na-arow .na-c6{font-size:13.5px}
+.na-due{height:42px;padding:0 10px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit;font-size:16px}
+.na-h small{font-weight:500}.na-sh{margin:0 0 6px;font-size:13px}
+.nl-up{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 16px;align-items:center}
+.nl-up h2{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:0 0 4px}.nl-up h2 small{font-size:13px;font-weight:500;color:var(--muted)}
+.nl-up .sub{margin:0}.nl-up .btn{min-height:48px;padding:0 20px;justify-content:center}.nl-up .btn.dis{opacity:.5;pointer-events:none}
+@media(max-width:700px){
+  .nl-up{grid-template-columns:minmax(0,1fr)}.nl-up .btn{width:100%}
+  .na-arow .na-c1 small{display:inline;margin-left:6px}
+  .na-allv{font-size:17px}
+}
 .na-warnline{margin:8px 0;padding:8px 12px;border-radius:8px;background:var(--warn-bg);color:var(--warn);font-size:14px}
 /* [web] 2026-12-03 정산 마감: 상태 한 줄 · 차수 기록 · 마감 뒤 바뀐 것 */
 .sl-state{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;margin:0 0 12px;padding:10px 14px;border-radius:8px;background:var(--soft);font-size:15px}

@@ -62,6 +62,17 @@
         const ks = Object.keys(Object.assign({}, old, neu)).filter(x => !META.includes(x) && x !== "id" && !same(old[x], neu[x]));
         return "청소 상태를 바꾸면서 이력 없음(" + ks.join(",") + ")";
       }
+    } else if (c === "tpl" || c === "tplVar") {
+      // 템플릿 규칙(예정: 0025 = 3등급 다음 번호. docs/노션-대체-설계.md 2-8): 쓰기·고치기 = 프론트 부서장 + SYSTEM OWNER. 고친 이력(edits)은 줄이지 않음(10개를 넘을 때만 오래된 것이 빠짐)
+      const A = window.OPS && window.OPS.Auth;
+      if (!(A && (A.owner || (A.head && A.dept === "FO")))) return "템플릿 저장을 " + r + " 부서(프론트 부서장 아님)가 함";
+      if (old) {
+        const o = Array.isArray(old.edits) ? old.edits : [], n = Array.isArray(neu.edits) ? neu.edits : null;
+        if (!n) return "템플릿 고친 이력이 목록이 아님";
+        let ok = false;
+        for (let k = 0; k <= 1 && !ok; k++) ok = n.length - k <= o.length && n.length >= Math.min(o.length + k, 10) && same(n.slice(k), o.slice(0, n.length - k));
+        if (!ok) return "템플릿 고친 이력을 고치거나 지움";
+      }
     } else if (c === "settings") return "설정 저장을 " + r + " 부서(부서장 아님)가 함";
     else if (c === "staff") return "직원 목록 저장을 " + r + " 부서가 함";
     return null;
@@ -82,5 +93,8 @@
   const wrapGetter = (name, mk) => { const d = Object.getOwnPropertyDescriptor(S, name); if (!d) return; Object.defineProperty(S, name, { configurable: true, get() { const f = d.get ? d.get.call(this) : d.value; return typeof f === "function" ? mk(f.bind(this)) : f; } }); };
   wrapGetter("merge", f => async (c, id, p) => { const old = await cur(c, id), why = check(c, id, old, mergeData(old, p)); if (why) deny(c, id, why); return f(c, id, p); });
   wrapGetter("mergeIf", f => async (c, id, p, x) => { const old = await cur(c, id); if (exp(old, x)) { const why = check(c, id, old, mergeData(old, p)); if (why) deny(c, id, why); } return f(c, id, p, x); });
+  // 지우기: 서버는 SYSTEM OWNER만(ops guard delete). 템플릿 모음만 흉내 낸다(다른 모음의 지우기는 기존대로 검사 안 함)
+  const origRemove = S.remove;
+  if (origRemove) S.remove = async function (c, id) { if ((c === "tpl" || c === "tplVar") && role() !== "MG" && role() !== "MN" && !(window.OPS && window.OPS.Auth && window.OPS.Auth.owner)) deny(c, id, "템플릿 지우기를 " + role() + " 부서(SYSTEM OWNER 아님)가 함"); return origRemove.call(this, c, id); };
   wrapGetter("addOnce", f => async (c, id, d) => { const old = await cur(c, id); if (!old) { const why = check(c, id, null, d); if (why) deny(c, id, why); } return f(c, id, d); });
 })();

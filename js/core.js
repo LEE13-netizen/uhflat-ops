@@ -92,6 +92,8 @@
         room: clean(input.room, 20),
         building: /^[a-z][a-z0-9]{0,11}$/.test(input.building || "") ? input.building : "",
         roomId: /^[a-z][a-z0-9]{0,11}-\d{1,5}$/.test(input.roomId || "") ? input.roomId : "",
+        // [web] 2026-12-03 룸체인지: 새 객실(있을 때만 저장. 다른 업무에는 칸이 생기지 않음)
+        ...(/^[a-z][a-z0-9]{0,11}-\d{1,5}$/.test(input.toRoomId || "") ? { toRoomId: input.toRoomId, toRoom: clean(input.toRoom, 20), toBuilding: /^[a-z][a-z0-9]{0,11}$/.test(input.toBuilding || "") ? input.toBuilding : "" } : {}),
         category: OPS.CATEGORIES.includes(input.category) ? input.category : "",
         fromDept: actor.role, toDept,
         assignee: "", status: "접수", priority,

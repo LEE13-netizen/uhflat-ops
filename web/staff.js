@@ -38,6 +38,14 @@
   const st = { open: false, data: null, depts: [], logs: null, msg: "", err: false, shown: null, tab: "staff" };
   const fmt = t => { if (!t) return ""; const d = new Date(t); return (d.getMonth() + 1) + "/" + d.getDate() + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
   const A = () => window.OPS.Auth;
+  // [web] 2026-12-03 프론트 야간 파트 = 운영 설정(ops_docs settings/main)의 bothB(계정 id 목록)에 넣는다 — 설정 화면 "본관·신관 모두 보는 직원"과 같은 값
+  const bothHas = uid => !!(window.OPS_BOTHB && window.OPS_BOTHB.has(uid));
+  async function setNight(uid, deptCodeFinal) {
+    if (deptCodeFinal !== "FO") { st.msg += " (야간 파트는 프론트만 지정합니다. 다른 부서는 설정의 '본관·신관 모두 보는 직원'에서 켜 주십시오.)"; render(); return; }
+    try { if (!window.OPS_BOTHB) throw new Error("화면을 새로 고친 뒤 다시 해 주십시오"); await window.OPS_BOTHB.set(uid, true); st.msg += " 프론트 야간 파트로 지정해 본관·신관을 모두 봅니다."; }
+    catch (e) { st.msg += " 다만 야간 파트 지정은 저장하지 못했습니다(" + (e && e.message || e) + "). 설정의 '본관·신관 모두 보는 직원'에서 켜 주십시오."; st.err = true; }
+    render();
+  }
 
   async function call(body) {
     const r = await window.OPS.callFn("staff-admin", body);
@@ -88,7 +96,8 @@
           ${pend.map(s => `<tr data-pu="${s.user_id}"><td><b>${esc(s.name)}</b> <span class="sp-c">${esc(s.login_id)}</span></td>
             <td>${sup ? `<select class="sp-pd" aria-label="부서">${st.depts.filter(d => ["FO", "HK", "FM"].includes(d.code)).map(d => `<option value="${esc(d.code)}" ${(pv(s.user_id).dept ? pv(s.user_id).dept === d.code : d.id === s.dept_id) ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select>` : esc(deptName(s.dept_id))}</td>
             <td>${fmt(s.created_at)}</td>
-            <td><input class="sp-pt" maxlength="30" list="spT-${esc(deptCode(s.dept_id))}" placeholder="골라 주십시오" value="${esc(pv(s.user_id).title != null ? pv(s.user_id).title : s.title || "")}" aria-label="직급"></td>
+            <td><input class="sp-pt" maxlength="30" list="spT-${esc(deptCode(s.dept_id))}" placeholder="골라 주십시오" value="${esc(pv(s.user_id).title != null ? pv(s.user_id).title : s.title || "")}" aria-label="직급">
+              ${sup || deptCode(s.dept_id) === "FO" ? `<label class="sp-chk sp-nt"><input type="checkbox" class="sp-pn" ${pv(s.user_id).night ? "checked" : ""}> 프론트 야간 파트 <span class="sp-c">본관·신관 모두</span></label>` : ""}</td>
             ${sup ? `<td><select class="sp-pr" aria-label="권한"><option value="staff">직원</option><option value="dept_admin" ${pv(s.user_id).role === "dept_admin" ? "selected" : ""}>부서장</option></select></td>` : ""}
             <td class="sp-a"><button type="button" class="btn sm main" data-sp="approve" data-u="${s.user_id}">승인</button><button type="button" class="btn sm sp-del" data-sp="reject" data-u="${s.user_id}">거절</button></td></tr>`).join("")}
           </tbody></table></div>` : `<p class="sp-g">승인 대기 중인 신청이 없습니다.</p>`}${titleLists()}</section>
@@ -100,6 +109,7 @@
             <label>직급<input name="title" id="spTitle" required maxlength="30" list="spT-${esc(sup ? (st.depts[0] || {}).code || "FO" : deptCode(st.data.me.dept_id))}" placeholder="골라 주십시오"></label>
             ${sup ? `<label>권한<select name="role"><option value="staff">직원</option><option value="dept_admin">부서장</option></select></label>` : ""}
             <label>아이디 <span class="sp-c">같은 이름이 있을 때만</span><input name="login_id" maxlength="20" placeholder="비우면 이름 (예: 홍길동2)"></label>
+            <label class="sp-chk" id="spNightL" ${(sup ? (st.depts.filter(d => d.code !== "MN")[0] || {}).code : deptCode(st.data.me.dept_id)) === "FO" ? "" : "hidden"}><input type="checkbox" name="night" value="1"> 프론트 야간 파트 <span class="sp-c">본관·신관 모두 보기</span></label>
             <button class="btn main">추가</button></form></details>
           <section class="sp-card"><h3>직원 목록 <span class="sp-c">${st.data.staff.filter(x => !x.pending).length}명</span></h3>
           <div class="scroll"><table class="sp-t"><thead><tr><th>이름</th><th>아이디</th><th>부서</th><th>권한</th><th>상태</th><th>최근 로그인</th><th></th></tr></thead><tbody>
@@ -115,7 +125,7 @@
               self ? "" : `<button type="button" class="btn sm sp-del" data-sp="delete" data-u="${s.user_id}">삭제</button>`,
               sup && !self ? `<select class="sp-mv" data-sp="move_dept" data-u="${s.user_id}" aria-label="부서 이동">${st.depts.filter(d => d.code !== "MN" || d.id === s.dept_id).map(d => `<option value="${esc(d.code)}" ${d.id === s.dept_id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select>` : ""
             ].join("");
-            return `<tr class="${s.active ? "" : "sp-off"}"><td><b>${esc(s.name)}</b>${s.title ? ` <span class="sp-c">${esc(s.title)}</span>` : ""}</td><td>${esc(s.login_id)}</td><td>${esc(deptName(s.dept_id))}</td><td>${ROLE[s.role]}</td><td>${status(s)}${s.guard && s.guard.failed_count ? ` <span class="sp-c">실패 ${s.guard.failed_count}</span>` : ""}</td><td>${fmt(s.guard && s.guard.last_login_at)}</td><td class="sp-a">${acts}</td></tr>`;
+            return `<tr class="${s.active ? "" : "sp-off"}"><td><b>${esc(s.name)}</b>${s.title ? ` <span class="sp-c">${esc(s.title)}</span>` : ""}${bothHas(s.user_id) ? ` <span class="sx ok sp-both" title="설정의 '본관·신관 모두 보는 직원'에 켜져 있음">본관·신관 모두</span>` : ""}</td><td>${esc(s.login_id)}</td><td>${esc(deptName(s.dept_id))}</td><td>${ROLE[s.role]}</td><td>${status(s)}${s.guard && s.guard.failed_count ? ` <span class="sp-c">실패 ${s.guard.failed_count}</span>` : ""}</td><td>${fmt(s.guard && s.guard.last_login_at)}</td><td class="sp-a">${acts}</td></tr>`;
           }).join("")}</tbody></table></div>
           <p class="sp-g">비활성화해도 그 직원이 남긴 업무 기록은 지워지지 않습니다. 잠금: 누적 10회 실패 15분, 15회 30분, 그 이상은 여기서 잠금 해제.</p></section>`;
       } else if (st.tab === "settings") {
@@ -172,7 +182,9 @@
         const body = { action: "approve", user_id: u, title: q(".sp-pt") ? q(".sp-pt").value : "" };
         if (q(".sp-pd")) body.dept_code = q(".sp-pd").value;
         if (q(".sp-pr")) body.role = q(".sp-pr").value;
-        await act(() => call(body), (s ? s.name : "") + " 승인했습니다. 이제 그 이름과 PIN으로 들어올 수 있습니다.");
+        const night = !!(q(".sp-pn") && q(".sp-pn").checked), fd = body.dept_code || deptCode(s && s.dept_id);
+        const r = await act(() => call(body), (s ? s.name : "") + " 승인했습니다. 이제 그 이름과 PIN으로 들어올 수 있습니다.");
+        if (r && night) await setNight(u, fd);
       }
       paintBadge(); return;
     }
@@ -196,11 +208,11 @@
     }
   });
   // 승인 대기 줄에 적는 값 기억(다시 그려도 유지)
-  const keepPv = e => { const tr = e.target.closest && e.target.closest("#spPend tr[data-pu]"); if (!tr) return false; const q = c => tr.querySelector(c); st.pv = st.pv || {}; st.pv[tr.dataset.pu] = { title: q(".sp-pt") ? q(".sp-pt").value : null, dept: q(".sp-pd") ? q(".sp-pd").value : "", role: q(".sp-pr") ? q(".sp-pr").value : "" }; return true; };
+  const keepPv = e => { const tr = e.target.closest && e.target.closest("#spPend tr[data-pu]"); if (!tr) return false; const q = c => tr.querySelector(c); st.pv = st.pv || {}; st.pv[tr.dataset.pu] = { title: q(".sp-pt") ? q(".sp-pt").value : null, dept: q(".sp-pd") ? q(".sp-pd").value : "", night: !!(q(".sp-pn") && q(".sp-pn").checked), role: q(".sp-pr") ? q(".sp-pr").value : "" }; return true; };
   document.addEventListener("input", keepPv);
   document.addEventListener("change", async e => {
     if (keepPv(e)) return;
-    if (e.target.id === "spDept") { const t = document.getElementById("spTitle"); if (t) { t.setAttribute("list", "spT-" + e.target.value); t.value = ""; } return; }
+    if (e.target.id === "spDept") { const t = document.getElementById("spTitle"); if (t) { t.setAttribute("list", "spT-" + e.target.value); t.value = ""; } const nl = document.getElementById("spNightL"); if (nl) { nl.hidden = e.target.value !== "FO"; if (nl.hidden) nl.querySelector("input").checked = false; } return; }
     const sel = e.target.closest && e.target.closest("select[data-sp=move_dept]"); if (!sel) return;
     if (!confirm("부서를 옮깁니다.")) { render(); return; }
     await act(() => call({ action: "move_dept", user_id: sel.dataset.u, dept_code: sel.value }), "부서를 옮겼습니다.");
@@ -212,6 +224,7 @@
     if (f.id === "spAdd" || f.id === "spBoot") {
       const r = await act(() => call(Object.assign({ action: f.id === "spBoot" ? "bootstrap" : "create" }, v)), f.id === "spBoot" ? "프로그램 관리자 계정을 만들었습니다. 잠금 후 개인 아이디로 로그인하십시오." : "직원을 추가했습니다.");
       if (r && r.temp_pin) { st.shown = { name: v.name, pin: r.temp_pin, login_id: r.login_id }; render(); }
+      if (r && r.user_id && v.night && f.id === "spAdd") await setNight(r.user_id, v.dept_code || deptCode(st.data && st.data.me.dept_id));
     } else if (f.id === "spReset" || f.classList.contains("sp-restoref")) {
       // [web] 초기화 · 되살리기
       const isReset = f.id === "spReset", fd = new FormData(f), pin = String(fd.get("pin") || "");

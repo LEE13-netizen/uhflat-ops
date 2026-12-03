@@ -1353,3 +1353,12 @@ body.ctltv .viewsw{display:none!important}
   .sl-cb{padding:10px 8px}.sl-dt th,.sl-dt td{padding:7px 3px;font-size:12.5px;letter-spacing:-.02em}.sl-dt td:first-child{white-space:normal;word-break:keep-all}
 }
 .sl-ct.sl-dt td:last-child{min-width:0;white-space:nowrap}   /* 차이표의 마지막 칸은 금액(메모 칸용 최소 너비를 쓰지 않는다) */
+/* [web] 2026-12-03 근무 건물: 근무 시작 때 본관/신관을 고르고, 부서장급이 아니면 그 건물만(칩 대신 표시) */
+.bwork{display:inline-flex;align-items:center;gap:4px;padding:4px 12px;border-radius:999px;background:light-dark(#E6F0FB,#0C2F52);color:var(--accent);font-weight:700;font-size:13.5px;border:1px solid currentColor;white-space:nowrap}
+.dacts{flex-wrap:wrap;gap:8px}
+.dacts [data-dutyb],.dacts [data-workb]{flex:1 1 40%;min-width:40%;min-height:56px;font-size:18px}
+.dacts [data-workb] small{font-weight:400;font-size:12px}
+.dutybar [data-dutyb]{margin-left:4px}
+.bawayl{background:light-dark(#FFF4DF,#4A3108);border-left:3px solid #E8A33D}
+.bwork.pre{border-style:dashed;font-weight:600;opacity:.85}
+.dacts [data-dutyask]{flex:1 1 100%}

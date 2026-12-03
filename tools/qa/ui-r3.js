@@ -44,7 +44,7 @@ const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? '
     const k = page.locator('#lock button:visible', { hasText: '키핑' }).first(); if (await k.count()) { await k.click(); await page.waitForTimeout(800); }
     const asked = await page.evaluate(() => document.getElementById('dlg').open && /근무 시작/.test(document.getElementById('dlgBody').textContent));
     const noPick = await page.evaluate(() => !document.querySelector('#dlg #dutyName') && /김민지\s*님/.test(document.getElementById('dlgBody').textContent));
-    if (asked) { await page.locator('#dlg [data-duty="start"]').click(); await page.waitForTimeout(500); }
+    if (asked) { await page.locator('#dlg [data-duty="start"][data-dutyb="main"]').click(); await page.waitForTimeout(500); }
     const closed = !(await page.evaluate(() => document.getElementById('dlg').open)), bar = await page.locator('.dutybar').count();
     await page.reload(); await page.waitForTimeout(900); if (await k.count()) { await k.click(); await page.waitForTimeout(600); }
     const again = await page.evaluate(() => document.getElementById('dlg').open);

@@ -63,7 +63,7 @@
         return "청소 상태를 바꾸면서 이력 없음(" + ks.join(",") + ")";
       }
     } else if (c === "tpl" || c === "tplVar") {
-      // 템플릿 규칙(예정: 0027 이후. docs/노션-대체-설계.md 2-8): 쓰기·고치기 = 프론트 부서장 + SYSTEM OWNER. 고친 이력(edits)은 줄이지 않음(10개를 넘을 때만 오래된 것이 빠짐)
+      // 템플릿 규칙(DB 0027_tpl_front_only. docs/노션-대체-설계.md 2-8): 쓰기·고치기 = 프론트 부서장 + SYSTEM OWNER. 고친 이력(edits)은 줄이지 않음(10개를 넘을 때만 오래된 것이 빠짐)
       const A = window.OPS && window.OPS.Auth;
       if (!(A && (A.owner || (A.head && A.dept === "FO")))) return "템플릿 저장을 " + r + " 부서(프론트 부서장 아님)가 함";
       if (old) {

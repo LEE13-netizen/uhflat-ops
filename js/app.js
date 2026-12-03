@@ -3754,8 +3754,8 @@
     else if (a === "cancel") { st.na.prev = null; render(); }
     else if (a === "apply") naApply();
     else if (a === "errby") { st.na.errBy = !st.na.errBy; render(); }
-    else if (a === "close") slClose();
-    else if (a === "unclose") slUnclose();
+    else if (a === "close") slClose(b.dataset.b);
+    else if (a === "unclose") slUnclose(b.dataset.b);
     else if (a === "copy") { const ym = naYm(), D = slDoc(ym), NS = NA().month(st.na.issues, st.na.imps, ym); const ok = await copyText([D && OPS.Sales ? OPS.Sales.reportText(OPS.Sales.month(D, ym, OPS.ymd(Date.now()))) : "", NS.total ? NA().reportText(NS) : ""].filter(Boolean).join("\n\n")); toast(ok ? "보고서를 복사했습니다(요약 문장 + 표)" : "복사하지 못했습니다", ok ? "" : "hot"); }
     else if (a === "xlsx") { try { await naXlsx(); } catch (err) { toast("엑셀을 만들지 못했습니다: " + (err.message || err), "hot"); } }
   });
@@ -3959,59 +3959,72 @@
   }
   // ---------- [web] 2026-12-03 정산 마감: 마감한 때의 숫자를 따로 보관(차수 0차·1차·2차 …) → 그 뒤 예약표가 바뀌면 차이를 보여 준다 ----------
   // 마감 기록은 추가만(고치지 않음). 마지막 마감 취소는 SYSTEM OWNER만. DB 규칙 0019
-  const slCloses = ym => (st.na.closes || []).filter(x => x.ym === ym).sort((a, b) => (a.n || 0) - (b.n || 0));
+  // 2026-12-03: 본관 · 신관 따로 마감(예약표가 동별 시트로 관리됨). 차수도 동마다 따로 센다. 기록 번호 = 달_동_c차수
+  //   예전 방식(두 동 함께, bld 없음) 기록이 있으면 두 동 모두의 차수로 읽는다(그 동 숫자만 꺼내서)
+  const slCloses = (ym, b) => (st.na.closes || []).filter(x => x.ym === ym && (x.bld ? x.bld === b : ((x.snap && x.snap.blds) || []).includes(b)))
+    .map(x => x.bld ? x : Object.assign({}, x, { snap: OPS.Sales.snapB(x.snap, b), joint: true })).sort((p, q) => (p.n || 0) - (q.n || 0));
   const slEnded = ym => OPS.ymd(Date.now()).slice(0, 7) > ym;
   const sgn = n => (n > 0 ? "+" : n < 0 ? "−" : "") + OPS.Sales.won(n);
+  // 한 동의 마감 상태: none(마감 안 함) · chg(마감 뒤 바뀜) · ok(마감 완료)
+  function slB(ym, S, b) {
+    const SL = OPS.Sales, C = slCloses(ym, b), last = C[C.length - 1], cur = SL.snapOf(S, b), df = last ? SL.diff(last.snap, cur) : null;
+    return { b, C, last, cur, df, n: C.length, k: !last ? "none" : df && !df.same ? "chg" : "ok" };
+  }
   function slStatus(ym, S) {
-    const SL = OPS.Sales, C = slCloses(ym), last = C[C.length - 1], m = +ym.slice(5, 7);
-    if (!last) return slEnded(ym) ? `<p class="sl-state warn" role="status"><b><i aria-hidden="true">▲</i>아직 마감 안 함</b><span>${m}월 숫자를 확정하려면 아래 "정산 마감"에서 마감합니다.</span></p>`
-      : `<p class="sl-state" role="status"><b><i aria-hidden="true">○</i>진행 중인 달</b><span>달이 끝난 뒤 마감할 수 있습니다.</span></p>`;
-    const df = SL.diff(last.snap, SL.snapOf(S));
-    return df && !df.same ? `<p class="sl-state warn" role="status"><b><i aria-hidden="true">▲</i>${last.n}차 마감 뒤 숫자가 바뀜</b><span>총 매출 ${df.d ? sgn(df.d) + "원" : "같음"}${df.rows.length ? ` · 바뀐 항목 ${df.rows.length}개` : ""} — 아래 "정산 마감"에서 차이를 확인하고 다음 차수로 마감합니다.</span></p>`
-      : `<p class="sl-state ok" role="status"><b><i aria-hidden="true">■</i>${last.n}차 마감 완료</b><span>${esc(hm(last.at))} · ${esc(last.by || "")} · 마감 뒤 바뀐 것 없음</span></p>`;
+    const SL = OPS.Sales, m = +ym.slice(5, 7), X = S.blds.map(b => slB(ym, S, b)), two = X.length > 1, nm = x => two ? SL.BN[x.b] + " " : "";
+    if (!X.some(x => x.last) && !slEnded(ym)) return `<p class="sl-state" role="status"><b><i aria-hidden="true">○</i>진행 중인 달</b><span>달이 끝난 뒤 마감할 수 있습니다.</span></p>`;
+    const part = x => x.k === "none" ? `${nm(x)}아직 마감 안 함` : x.k === "chg" ? `${nm(x)}${x.last.n}차 마감 뒤 숫자가 바뀜(총 매출 ${x.df.d ? sgn(x.df.d) + "원" : "같음"}${x.df.rows.length ? ` · 바뀐 항목 ${x.df.rows.length}개` : ""})` : `${nm(x)}${x.last.n}차 마감 완료`;
+    const allOk = X.every(x => x.k === "ok"), anyChg = X.some(x => x.k === "chg");
+    if (allOk) return `<p class="sl-state ok" role="status"><b><i aria-hidden="true">■</i>${X.map(part).join(" · ")}</b><span>${X.map(x => `${nm(x)}${esc(hm(x.last.at))} · ${esc(x.last.by || "")}`).join(" / ")} · 마감 뒤 바뀐 것 없음</span></p>`;
+    if (!two) { const x = X[0], chg = x.k === "chg";
+      return `<p class="sl-state warn" role="status"><b><i aria-hidden="true">▲</i>${chg ? `${x.last.n}차 마감 뒤 숫자가 바뀜` : "아직 마감 안 함"}</b><span>${chg ? `총 매출 ${x.df.d ? sgn(x.df.d) + "원" : "같음"}${x.df.rows.length ? ` · 바뀐 항목 ${x.df.rows.length}개` : ""} — 아래 "정산 마감"에서 차이를 확인하고 다음 차수로 마감합니다.` : `${m}월 숫자를 확정하려면 아래 "정산 마감"에서 마감합니다.`}</span></p>`; }
+    return `<p class="sl-state warn" role="status"><b><i aria-hidden="true">▲</i>${anyChg ? "마감 뒤 숫자가 바뀐 동이 있음" : "마감 안 한 동이 있음"}</b><span>${X.map(part).join(" · ")} — 아래 "정산 마감"에서 동별로 ${anyChg ? "차이를 확인하고 다음 차수로 마감합니다" : "마감합니다"}.</span></p>`;
   }
   function slCloseCard(ym, S, D) {
-    const SL = OPS.Sales, W = SL.won, C = slCloses(ym), last = C[C.length - 1], cur = SL.snapOf(S), df = last ? SL.diff(last.snap, cur) : null, n = C.length, m = +ym.slice(5, 7);
-    const can = salesOk(), ended = slEnded(ym), changed = !!(df && !df.same);
-    const hist = C.length ? `<div class="sl-scroll"><table class="na-t sl-ct"><thead><tr><th>차수</th><th>마감한 때</th><th>마감한 사람</th><th class="num">총 매출(원)</th><th class="num">직전 차수 대비</th><th>메모</th></tr></thead><tbody>${C.map((c, i) => {
-      const pd = i ? SL.diff(C[i - 1].snap, c.snap) : null;
-      return `<tr><td><b>${c.n}차</b></td><td>${esc(hm(c.at))}</td><td>${esc(c.by || "")}</td><td class="num">${W(c.snap.total)}</td><td class="num">${pd ? (pd.d ? sgn(pd.d) : "같음") : "—"}</td><td>${esc(c.note || "")}</td></tr>`; }).join("")}</tbody></table></div>` : `<p class="sub">아직 마감한 기록이 없습니다.</p>`;
-    const dtab = changed ? `<p class="na-h">${last.n}차 마감 뒤 바뀐 것 <small>기준 = ${last.n}차 마감 때 · 지금 = 마지막으로 올린 예약표</small></p>
-        <div class="sl-scroll"><table class="na-t sl-ct"><thead><tr><th>항목</th><th class="num">마감 때(원)</th><th class="num">지금(원)</th><th class="num">차이(원)</th></tr></thead><tbody>
-        ${df.rows.map(x => `<tr><td>${esc(x.k)}</td><td class="num">${W(x.a)}</td><td class="num">${W(x.b)}</td><td class="num ${x.d > 0 ? "sl-up" : "sl-dn"}">${sgn(x.d)}</td></tr>`).join("")}</tbody>
-        <tfoot><tr><td>총 매출</td><td class="num">${W(last.snap.total)}</td><td class="num">${W(cur.total)}</td><td class="num">${df.d ? sgn(df.d) : "같음"}</td></tr></tfoot></table></div>
-        ${df.sold ? `<p class="sub">판매완료 객실 ${df.sold > 0 ? "+" : "−"}${Math.abs(df.sold)}박</p>` : ""}${df.blds ? `<p class="sub">올린 동(본관·신관) 구성이 마감 때와 다릅니다.</p>` : ""}` : "";
-    const need = n > 0 && changed;   // 숫자가 바뀐 뒤의 다음 차수는 이유를 적는다
-    const act = !can ? "" : !ended ? `<p class="sub">${m}월이 끝난 뒤 마감할 수 있습니다.</p>`
-      : n > 0 && !changed ? `<p class="sub">마감 뒤 바뀐 것이 없어 다음 차수로 마감할 것이 없습니다.</p>`
-      : `<div class="sl-cform">${n > 0 ? `<label class="f">바뀐 이유(메모)<input id="slMemo" maxlength="200" placeholder="예: 1015호 11/29 금액 정정, 취소 수수료 추가"${need ? " required" : ""}></label>` : `<label class="f">메모(선택)<input id="slMemo" maxlength="200" placeholder="예: 12/1 예약표 기준"></label>`}
-          <button type="button" class="btn main" data-na="close" ${st.na.clBusy ? "disabled" : ""}>${st.na.clBusy ? "마감 중…" : `${m}월 ${n}차 마감하기`}</button></div>
-          <p class="sub">마감하면 지금 화면의 숫자(플랫폼별 금액 · 기타 결제 · 판매완료)를 ${n}차로 따로 보관합니다. 마감 뒤에도 예약표는 다시 올릴 수 있고, 바뀐 숫자는 여기서 차이로 보입니다.</p>`;
-    const undo = last && adminOk() ? `<button type="button" class="lnk" data-na="unclose">마지막 마감(${last.n}차) 취소</button>` : "";
+    const SL = OPS.Sales, W = SL.won, m = +ym.slice(5, 7), can = salesOk(), ended = slEnded(ym), two = S.blds.length > 1;
+    const one = x => {
+      const { b, C, last, cur, df, n } = x, BN = SL.BN[b], changed = x.k === "chg", ST = { none: ["▲", "아직 마감 안 함", "warn"], chg: ["▲", `${last ? last.n : 0}차 마감 뒤 숫자가 바뀜`, "warn"], ok: ["■", `${last ? last.n : 0}차 마감 완료`, "ok"] }[x.k];
+      const hist = C.length ? `<div class="sl-scroll"><table class="na-t sl-ct"><thead><tr><th>차수</th><th>마감한 때</th><th>마감한 사람</th><th class="num">${BN} 총 매출(원)</th><th class="num">직전 차수 대비</th><th>메모</th></tr></thead><tbody>${C.map((c, i) => {
+        const pd = i ? SL.diff(C[i - 1].snap, c.snap) : null;
+        return `<tr><td><b>${c.n}차</b>${c.joint ? `<small> 두 동 함께</small>` : ""}</td><td>${esc(hm(c.at))}</td><td>${esc(c.by || "")}</td><td class="num">${W(c.snap.total)}</td><td class="num">${pd ? (pd.d ? sgn(pd.d) : "같음") : "—"}</td><td>${esc(c.note || "")}</td></tr>`; }).join("")}</tbody></table></div>` : `<p class="sub">아직 마감한 기록이 없습니다.</p>`;
+      const dtab = changed ? `<p class="na-h">${BN} ${last.n}차 마감 뒤 바뀐 것 <small>기준 = ${last.n}차 마감 때 · 지금 = 마지막으로 올린 예약표</small></p>
+        <div class="sl-scroll"><table class="na-t sl-ct sl-dt"><thead><tr><th>항목</th><th class="num">마감 때(원)</th><th class="num">지금(원)</th><th class="num">차이(원)</th></tr></thead><tbody>
+        ${df.rows.map(r => `<tr><td>${esc(r.k)}</td><td class="num">${W(r.a)}</td><td class="num">${W(r.b)}</td><td class="num ${r.d > 0 ? "sl-up" : "sl-dn"}">${sgn(r.d)}</td></tr>`).join("")}</tbody>
+        <tfoot><tr><td>${BN} 총 매출</td><td class="num">${W(last.snap.total)}</td><td class="num">${W(cur.total)}</td><td class="num">${df.d ? sgn(df.d) : "같음"}</td></tr></tfoot></table></div>
+        ${df.sold ? `<p class="sub">판매완료 객실 ${df.sold > 0 ? "+" : "−"}${Math.abs(df.sold)}박</p>` : ""}` : "";
+      const need = n > 0 && changed;   // 숫자가 바뀐 뒤의 다음 차수는 이유를 적는다
+      const act = !can ? "" : !ended ? `<p class="sub">${m}월이 끝난 뒤 마감할 수 있습니다.</p>`
+        : n > 0 && !changed ? `<p class="sub">마감 뒤 바뀐 것이 없어 다음 차수로 마감할 것이 없습니다.</p>`
+        : `<div class="sl-cform">${n > 0 ? `<label class="f">${BN} 바뀐 이유(메모)<input id="slMemo_${b}" maxlength="200" placeholder="예: 1015호 11/29 금액 정정, 취소 수수료 추가"${need ? " required" : ""}></label>` : `<label class="f">${BN} 메모(선택)<input id="slMemo_${b}" maxlength="200" placeholder="예: 12/1 예약표 기준"></label>`}
+          <button type="button" class="btn main" data-na="close" data-b="${b}" ${st.na.clBusy ? "disabled" : ""}>${st.na.clBusy === b ? "마감 중…" : `${m}월 ${BN} ${n}차 마감하기`}</button></div>`;
+      const undo = last && adminOk() ? `<button type="button" class="lnk" data-na="unclose" data-b="${b}">${BN} 마지막 마감(${last.n}차) 취소</button>` : "";
+      return `<div class="sl-cb" data-b="${b}"><h3>${BN} <span class="sl-cst ${ST[2]}"><i aria-hidden="true">${ST[0]}</i>${ST[1]}</span></h3>${hist}${dtab}${act}${undo}</div>`;
+    };
     const log = ((D && D.log) || []).slice(0, 10);
     const logHtml = log.length ? `<details class="sl-log"><summary>예약표를 올려 ${m}월 숫자가 바뀐 이력 ${log.length}건</summary><ul>${log.map(l => `<li>${esc(hm(l.at))} · ${esc(l.who || "")} · ${esc(l.file || "")}<br><small>${Object.entries(l.ch || {}).map(([b, v]) => `${SL.BN[b] || b} ${v[0] == null ? "처음 올림" : W(v[0]) + "원 →"} ${W(v[1])}원${v[0] == null ? "" : ` (${sgn(v[1] - v[0])})`}`).join(" · ")}</small></li>`).join("")}</ul></details>` : "";
-    return `<section class="card sl-card sl-close"><h2>정산 마감 <small>마감한 때의 숫자를 차수별로 보관합니다</small></h2>${hist}${dtab}${act}${undo}${logHtml}</section>`;
+    const help = can && ended ? `<p class="sub">마감하면 그 동의 지금 숫자(플랫폼별 금액 · 기타 결제 · 판매완료)를 차수로 따로 보관합니다. ${two ? "본관과 신관은 따로 마감하고 차수도 따로 셉니다. " : ""}마감 뒤에도 예약표는 다시 올릴 수 있고, 바뀐 숫자는 여기서 차이로 보입니다.</p>` : "";
+    return `<section class="card sl-card sl-close"><h2>정산 마감 <small>${two ? "본관 · 신관 따로 · " : ""}마감한 때의 숫자를 차수별로 보관합니다</small></h2><div class="sl-cbs${two ? " two" : ""}">${S.blds.map(b => one(slB(ym, S, b))).join("")}</div>${help}${logHtml}</section>`;
   }
-  async function slClose() {
+  async function slClose(b) {
     const SL = OPS.Sales, ym = naYm(), D = slDoc(ym), S = D ? SL.month(D, ym, OPS.ymd(Date.now())) : null;
-    if (!S || !salesOk() || st.na.clBusy) return;
-    const C = slCloses(ym), last = C[C.length - 1], n = C.length, cur = SL.snapOf(S), memo = (($("slMemo") || {}).value || "").trim();
+    if (!S || !S.byB[b] || !salesOk() || st.na.clBusy) return;
+    const x = slB(ym, S, b), BN = SL.BN[b], inp = $("slMemo_" + b), memo = ((inp || {}).value || "").trim();
     if (!slEnded(ym)) { toast("달이 끝난 뒤 마감할 수 있습니다", "hot"); return; }
-    if (last) { const df = SL.diff(last.snap, cur); if (df.same) { toast("마감 뒤 바뀐 것이 없습니다", ""); return; } if (!memo) { toast("바뀐 이유(메모)를 적어 주세요", "hot"); const i = $("slMemo"); if (i) i.focus(); return; } }
-    st.na.clBusy = true; render();
+    if (x.last) { if (x.df.same) { toast(`${BN}: 마감 뒤 바뀐 것이 없습니다`, ""); return; } if (!memo) { toast(`${BN} 바뀐 이유(메모)를 적어 주세요`, "hot"); if (inp) inp.focus(); return; } }
+    st.na.clBusy = b; render();
     try {
       const who = nlWho(), now = Date.now();
-      const ok = await Store.addOnce(SL.CLOSE, SL.closeId(ym, n), { ym, n, at: now, by: who.name, uid: who.uid, note: memo.slice(0, 200), snap: cur });
-      st.na.msg = ok ? `${+ym.slice(5, 7)}월 ${n}차 마감을 저장했습니다 — 총 매출 ${SL.won(cur.total)}원.` : "다른 사람이 방금 같은 차수로 마감했습니다. 화면을 확인해 주세요."; st.na.err = !ok;
-      toast(ok ? `${n}차 마감을 저장했습니다` : "이미 마감된 차수입니다", ok ? "ok" : "hot");
+      const ok = await Store.addOnce(SL.CLOSE, SL.closeId(ym, x.n, b), { ym, bld: b, n: x.n, at: now, by: who.name, uid: who.uid, note: memo.slice(0, 200), snap: x.cur });
+      st.na.msg = ok ? `${+ym.slice(5, 7)}월 ${BN} ${x.n}차 마감을 저장했습니다 — ${BN} 총 매출 ${SL.won(x.cur.total)}원.` : "다른 사람이 방금 같은 차수로 마감했습니다. 화면을 확인해 주세요."; st.na.err = !ok;
+      toast(ok ? `${BN} ${x.n}차 마감을 저장했습니다` : "이미 마감된 차수입니다", ok ? "ok" : "hot");
     } catch (e) { st.na.msg = "마감하지 못했습니다: " + (e.message || e); st.na.err = true; toast(st.na.msg, "hot"); }
     st.na.clBusy = false; render();
   }
-  async function slUnclose() {
-    const SL = OPS.Sales, ym = naYm(), C = slCloses(ym), last = C[C.length - 1];
+  async function slUnclose(b) {
+    const SL = OPS.Sales, ym = naYm(), C = slCloses(ym, b), last = C[C.length - 1], BN = SL.BN[b] || "";
     if (!last || !adminOk()) return;
-    if (!confirm(`${+ym.slice(5, 7)}월 ${last.n}차 마감을 취소할까요? 보관한 ${last.n}차 숫자가 지워집니다.`)) return;
-    try { await Store.remove(SL.CLOSE, last.id); st.na.msg = `${last.n}차 마감을 취소했습니다.`; st.na.err = false; toast("마감을 취소했습니다", "ok"); }
+    if (!confirm(`${+ym.slice(5, 7)}월 ${BN} ${last.n}차 마감을 취소할까요? 보관한 ${last.n}차 숫자가 지워집니다.${last.joint ? "\n\n이 기록은 본관·신관을 함께 마감한 예전 방식 기록이라, 두 동의 " + last.n + "차가 함께 지워집니다." : ""}`)) return;
+    try { await Store.remove(SL.CLOSE, last.id); st.na.msg = `${BN} ${last.n}차 마감을 취소했습니다.`; st.na.err = false; toast("마감을 취소했습니다", "ok"); }
     catch (e) { st.na.msg = "취소하지 못했습니다: " + (e.message || e); st.na.err = true; toast(st.na.msg, "hot"); }
     render();
   }

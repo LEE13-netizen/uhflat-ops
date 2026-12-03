@@ -81,6 +81,17 @@ const old = { ym: '2026-09', main: { rooms: { '아고다': [1000, 1, 1] }, misc:
 let So = null, err = ''; try { So = SL.month(old, '2026-09', '2026-12-10'); } catch (e) { err = e.message; }
 rec('예전에 저장된 달: 오류 없이 읽고 예전 알림 문구 유지', !!So && So.total === 1000 && So.book === null && So.notes.some(n => /시트 하단 합계 수식\(20~154행\)/.test(n.t)), err);
 
+// ---- 1-1) 정산 마감: 스냅샷과 차이 ----
+r = run(['2026(본관)']); S = SL.month(docOf(r, '2026-11'), '2026-11', '2026-12-10');
+const snap0 = SL.snapOf(S), txt0 = JSON.stringify(snap0);
+rec('마감 스냅샷: 합계만 보관(플랫폼별 금액 · 기타 결제 · 판매완료) — 호수·특이사항·코멘트 없음', snap0.total === S.total && snap0.rows.some(x => x.k === '아고다' && x.main === 960000) && snap0.misc === 20000 && snap0.book.sold === 230 && !/"flags"|"ex"|"room"|"notes"/.test(txt0), txt0.slice(0, 140));
+rec('같은 숫자면 차이 없음', SL.diff(snap0, SL.snapOf(S)).same === true, '');
+const d2 = docOf(r, '2026-11'); d2.main = JSON.parse(JSON.stringify(d2.main)); d2.main.rooms['아고다'][0] += 12345; d2.main.rooms['야놀자'] = [50000, 1, 1]; d2.main.misc.total -= 20000; d2.main.misc.cats = {};
+const df = SL.diff(snap0, SL.snapOf(SL.month(d2, '2026-11', '2026-12-10')));
+rec('바뀐 숫자의 차이: 총 +42,345 · 야놀자 +50,000(새 항목) · 기타 결제 −20,000 · 아고다 +12,345(큰 것부터)', df.same === false && df.d === 42345 && df.rows.map(x => x.k + ':' + x.d).join() === '야놀자:50000,기타 결제:-20000,아고다:12345', JSON.stringify(df.rows));
+rec('1원 미만 차이는 같은 것으로 봄', (() => { const d3 = docOf(r, '2026-11'); d3.main = JSON.parse(JSON.stringify(d3.main)); d3.main.rooms['아고다'][0] += 0.4; return SL.diff(snap0, SL.snapOf(SL.month(d3, '2026-11', '2026-12-10'))).same; })(), '');
+rec('마감 문서 번호: 달 + 차수', SL.closeId('2026-11', 0) === '2026-11_c0' && SL.closeId('2026-11', 2) === '2026-11_c2', '');
+
 // ---- 2) 나이트 오딧 파일 가져오기 ----
 const file = recs => JSON.stringify({ kind: 'uhc-staff-export', by: '가상', device: 'devA', exportedAt: Date.UTC(2026, 11, 2, 21, 0), records: { reservationErrors: recs, nightComplaints: [] } });
 const R0 = o => Object.assign({ localId: 'L' + Math.random().toString(36).slice(2, 8), date: '2026-12-02', type: '⑦ 이상값/오타', platform: '아고다', room: '1203', content: '가상', status: '미해결', createdAt: 1, updatedAt: 2 }, o);

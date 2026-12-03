@@ -64,6 +64,17 @@ rec('예약표 기준 지표: OCC = 230/238 · ADR = 총 매출 ÷ 판매완료 
 rec('달성매출 수식 값(1,000)과 칸 합계가 다르면 알림', S.notes.some(n => n.lv === 'warn' && /달성매출 수식 값 1,000원과 칸 합계 1,080,000원이 다릅니다/.test(n.t)), (S.notes.find(n => /달성매출/.test(n.t)) || {}).t || '없음');
 rec('음수 칸 안내', S.notes.some(n => n.lv === 'info' && /음수 금액 1칸 −50,000원/.test(n.t)), '');
 rec('보고서 문구에 예약표 기준 한 줄', /판매완료 230박 · 판매가능 238박 · OCC 96\.6%/.test(SL.reportText(S)), '');
+// 2026-12-03: 본관 · 신관 따로(각 시트의 월 집계표와 같은 식) + 플랫폼 색 = 예약표 칸 색
+{
+  const r2 = run(['2026(본관)', '2026(신관)']), S2 = SL.month(docOf(r2, '2026-11'), '2026-11', '2026-12-10');
+  const km = SL.bldKpi(S2, 'main'), ka = SL.bldKpi(S2, 'annex'), tm = S2.byB.main.rooms + S2.byB.main.misc;
+  rec('동별 지표: 동마다 달성매출 ÷ 그 동 판매완료(합계와 따로)', km.sold === 230 && km.avail === 238 && km.total === tm && Math.abs(km.adr - tm / 230) < 1e-9 && Math.abs(km.revpar - tm / 238) < 1e-9 && ka.sold === 230 && S2.book.sold === 460 && Math.abs(km.total + ka.total - S2.total) < 1e-6, `본관 ADR ${Math.round(km.adr)} 합계 판매완료 ${S2.book.sold}`);
+  rec('보고서 문구: 총 매출 줄에 동별 금액 + 동별 지표 줄', /총 매출\t[\d,]+\t[\d,]+\t[\d,]+/.test(SL.reportText(S2)) && /본관: 총 매출 [\d,]+원 · 판매완료 230박/.test(SL.reportText(S2)) && /신관: 총 매출/.test(SL.reportText(S2)), '');
+  const S1 = SL.month(docOf(run(['2026(본관)'], { book: false }), '2026-11'), '2026-11', '2026-12-10');
+  rec('월 집계표 값이 없는 동: 달성매출만, 나머지는 0(화면에서 "—")', SL.bldKpi(S1, 'main').sold === 0 && SL.bldKpi(S1, 'main').total === S1.total && SL.bldKpi(S1, 'annex').total === 0, JSON.stringify(SL.bldKpi(S1, 'main')));
+  rec('플랫폼 색 = 예약표 칸 색(아고다 EA9999 · 부킹닷컴 6D9EEB · 스테이션 00FFFF), 색표에 없으면 빈 값', SL.colorOf('아고다') === '#EA9999' && SL.colorOf('부킹닷컴') === '#6D9EEB' && SL.colorOf('스테이션') === '#00FFFF' && SL.colorOf('미확인') === '' && SL.slotOf('미확인') === 0 && SL.slotOf('아고다') === 1 && SL.MISC_HEX === '#3D85C6', SL.colorOf('아고다'));
+  rec('색 위 글자: 밝은 색(노랑·연분홍)은 어두운 글자, 짙은 색(B2B 보라)은 흰 글자', SL.lightBg('#FFFF00') && SL.lightBg('#EAD1DC') && !SL.lightBg('#9900FF'), '');
+}
 // 월 집계표 수식이 객실 줄을 빼먹은 달 → 고칠 것
 r = run(['2026(본관)'], { monthFrom: 8 }); B = r.months['2026-11'].main; S = SL.month(docOf(r, '2026-11'), '2026-11', '2026-12-10');
 rec('월 집계표 수식이 8행부터면 "고칠 것": 2칸 400,000원 빠짐', B.fx.m === '8~18' && B.flags.outF.n === 2 && B.flags.outF.amt === 400000 && S.notes.some(n => n.lv === 'hot' && /월 집계표의 플랫폼별 수식\(8~18행\)/.test(n.t) && /2칸 400,000원/.test(n.t)), JSON.stringify(B.flags.outF));

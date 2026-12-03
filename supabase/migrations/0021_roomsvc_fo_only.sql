@@ -1,9 +1,10 @@
--- 0020 청소·재실 기록(roomSvc)에서 프론트가 정하는 칸은 프론트(관리자 포함)만 바꾼다. 2026-12-03 운영 요청
+-- 0021 청소·재실 기록(roomSvc)에서 프론트가 정하는 칸은 프론트(관리자 포함)만 바꾼다. 2026-12-03 운영 요청
 --   청소 종류(kindSet)·재실 요청(reply)·재실 안내 발송(sent)·VIP 지정(vip)·레이트(late)·연장(ext)·우선 준비(prio)·비번 제공(pwGiven)·프론트 확인(foAck·foCoAck)
 --   키핑·시설이 현장에서 손님 요청을 들으면 프론트에 업무로 전달하고 프론트가 반영한다(화면: 객실 상세 "손님 요청 → 프론트에 전달")
 --   키핑이 하는 것(퇴실 확인·청소 단계·완료·VIP 인스펙·담당·손님 아직 있음)은 그대로
 -- "프론트" = 0018 private.ops_actor()의 dept = 'FO'(프론트 직원, SYSTEM OWNER가 아닌 관리자도 FO로 봄). SYSTEM OWNER·서버 함수는 검사하지 않음
--- 표 구조·데이터·기존 규칙(0018·0019)은 바꾸지 않는다. 되돌리기: supabase/rollback/0020_roomsvc_fo_only.down.sql
+-- 표 구조·데이터·기존 규칙(0018·0020 청소 기록 이력 보호)은 바꾸지 않는다. 되돌리기: supabase/rollback/0021_roomsvc_fo_only.down.sql
+-- 번호: 같은 날 0019_sales_close와 번호가 겹쳐 저장소 파일 번호만 0020→0021로 바꿈. 시험 DB 적용 이력 이름은 0020_roomsvc_fo_only
 
 create or replace function private.ops_svc_fo_only()
 returns trigger language plpgsql security definer set search_path = '' as $f$

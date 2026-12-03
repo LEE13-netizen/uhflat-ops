@@ -1,4 +1,4 @@
-// 서버 쓰기 규칙(supabase/migrations/0018_ops_write_guard.sql · 0019_roomsvc_log_guard.sql · 0020_roomsvc_fo_only.sql)을 화면 시험(로컬 저장 모드)에서 그대로 흉내 낸다.
+// 서버 쓰기 규칙(supabase/migrations/0018_ops_write_guard.sql · 0020_roomsvc_log_guard.sql · 0021_roomsvc_fo_only.sql)을 화면 시험(로컬 저장 모드)에서 그대로 흉내 낸다.
 // run-all.sh가 local.html에서 js/store.js 바로 뒤에 넣는다. 화면이 정상 동작 중에 서버 규칙에 걸리는 저장을 하면
 //   ① 서버처럼 저장을 거절하고(오류) ② 시험 서버 기록(srv.log)에 "__guard" 요청을 남긴다 → run-all이 모아서 실패로 센다.
 // 로컬 모드에는 로그인이 없으므로 "지금 부서" = 화면 주소의 #부서(없으면 마지막으로 고른 부서). SYSTEM OWNER(MG) = 소유자(검사 안 함).
@@ -47,11 +47,11 @@
       if (r !== "FO") return c + " 저장을 " + r + " 부서가 함";
       if (c === "property" && id === "main") { const n1 = nRooms(neu), n0 = old ? nRooms(old) : 0; if (n1 === 0 || n1 < n0) return "객실 목록 " + n0 + "→" + n1; }
     } else if (c === "roomSvc") {
-      // 0020: 청소 종류·재실 요청·VIP·레이트·연장·우선 준비·비번 제공·프론트 확인 칸은 프론트(관리자 포함)만
+      // 0021: 청소 종류·재실 요청·VIP·레이트·연장·우선 준비·비번 제공·프론트 확인 칸은 프론트(관리자 포함)만
       const foBad = FO_ONLY.filter(k => old ? !same(old[k] == null ? null : old[k], neu[k] == null ? null : neu[k]) : neu[k] != null);
       if (r !== "FO" && foBad.length) return "프론트만 바꾸는 칸(" + foBad.join(",") + ")을 " + r + " 부서가 바꿈";
       if (!old) return null;
-      // 0019: 청소 기록 이력은 앞에 덧붙이기만(한 번에 3줄까지, 오래된 줄은 20줄을 넘을 때만 빠짐), 상태를 바꾸면 이력 한 줄 이상
+      // 0020: 청소 기록 이력은 앞에 덧붙이기만(한 번에 3줄까지, 오래된 줄은 20줄을 넘을 때만 빠짐), 상태를 바꾸면 이력 한 줄 이상
       const o = Array.isArray(old.log) ? old.log : [], n = neu.log == null ? [] : neu.log;
       if (!Array.isArray(n)) return "청소 기록 이력이 목록이 아님";
       let k = -1;
@@ -68,9 +68,9 @@
   }
   function deny(c, id, why) {
     const msg = c + "/" + id + ": " + why;
-    window.__guardViol.push(msg); try { console.error("[서버 규칙 0018~0020] " + msg); } catch (e) {}
+    window.__guardViol.push(msg); try { console.error("[서버 규칙 0018·0020·0021] " + msg); } catch (e) {}
     try { fetch("/__guard?" + encodeURIComponent(location.pathname + " #" + role() + " " + msg), { cache: "no-store" }).catch(() => {}); } catch (e) {}
-    const err = new Error("[서버 규칙 0018~0020] " + why); err.code = "42501"; throw err;
+    const err = new Error("[서버 규칙 0018·0020·0021] " + why); err.code = "42501"; throw err;
   }
   const cur = async (c, id) => { try { const b = S.backend; if (!b || !b.get) return null; let v = await b.get(c, id); if (v) { v = Object.assign({}, v); delete v.id; } return v || null; } catch (e) { return null; } };
   const mergeData = (old, patch) => { const o = Object.assign({}, old || {}), p = JSON.parse(JSON.stringify(patch || {})); if (Array.isArray(p.log)) p.log = p.log.concat(o.log || []).slice(0, 20); return Object.assign(o, p); };

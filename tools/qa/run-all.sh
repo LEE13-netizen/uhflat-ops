@@ -44,7 +44,7 @@ files=["js/model.js","js/store.js","js/core.js","js/seocho-ct.js","js/office-cry
 out=src[:i]+'<style>#gate{display:none!important}</style>\n'+"\n".join(f'<script src="{f}"></script>' for f in files)+"\n"+src[j:]
 open(sys.argv[2],'w',encoding='utf-8').write(out.replace('<body class="gated">','<body>'))
 PY
-  # 서버 쓰기 규칙(0018~0020)을 흉내 내는 검사기: 화면이 정상 동작 중 서버에서 거절될 저장을 하면 srv.log에 "__guard"가 남는다(아래에서 실패로 셈)
+  # 서버 쓰기 규칙(0018·0020·0021)을 흉내 내는 검사기: 화면이 정상 동작 중 서버에서 거절될 저장을 하면 srv.log에 "__guard"가 남는다(아래에서 실패로 셈)
   cp "$QA/guard-shim.js" "$W/site/" && sed -i 's#<script src="js/store.js"></script>#<script src="js/store.js"></script><script src="guard-shim.js"></script>#' "$W/site/local.html"
   grep -q 'guard-shim.js' "$W/site/local.html" || { echo "검사기를 넣지 못함(local.html 구조 바뀜)"; FAIL=1; }
   mkdir -p "$W/na" && node "$QA/na-fixtures.js" "$W/na" >/dev/null   # 나이트 오딧 내보내기 시험 파일(가짜 자료)
@@ -79,7 +79,7 @@ PY2
     grep -E "^\[(PASS|FAIL)\]" "$W/ui-auth-tab.log" | sed 's/ — .*//' | sed 's/^/   /'
   else echo "   건너뜀: supabase-js 설치 불가"; fi
   kill "$(cat "$W/srv.pid")" 2>/dev/null
-  say "5-1. 서버 쓰기 규칙(0018~0020)에 걸린 화면 저장"
+  say "5-1. 서버 쓰기 규칙(0018·0020·0021)에 걸린 화면 저장"
   GV=$(grep -c "__guard" "$W/srv.log" 2>/dev/null); GV=${GV:-0}
   if [ "$GV" -gt 0 ]; then echo "   $GV 건 — 화면 동작이 서버에서 거절됨:"; grep -o "__guard?[^ ]*" "$W/srv.log" | python3 -c "import sys,urllib.parse; [print('     '+urllib.parse.unquote(l.strip()[8:])) for l in sys.stdin]" | sort | uniq -c | head -20; FAIL=1; else echo "   0건"; fi
 else echo "건너뜀: playwright 없음"; fi

@@ -1,4 +1,4 @@
--- 0019 청소 기록(roomSvc) 이력 보호. 2026-12-02 전수 검사 ERR-001(청소 기록 부분) · ERR-019(이력 20줄 제한)
+-- 0020 청소 기록(roomSvc) 이력 보호. 2026-12-02 전수 검사 ERR-001(청소 기록 부분) · ERR-019(이력 20줄 제한)
 --
 -- 1) 저장 전 검사 private.ops_svc_guard() — SYSTEM OWNER와 서버 함수(service_role)는 검사하지 않음
 --    · 이력(log)은 새 줄을 앞에 덧붙이기만(한 번에 3줄까지). 남아 있는 줄을 고치거나 지우면 거절
@@ -7,7 +7,8 @@
 --    · 새 줄의 작성자(uid·role·by)는 서버가 로그인 계정으로 채움(0018 작성자 규칙과 같음. 공용 계정은 이름을 바꾸지 않음)
 -- 2) 저장 후 보관 private.ops_svc_log — 새 이력 줄과 바뀐 칸을 계속 쌓는다(20줄 제한 없음, 앱에서는 읽지 못함)
 --    지금 있는 이력도 한 번 옮겨 담는다(source = 'backfill')
--- 화면 동작·기존 데이터·표 구조는 바꾸지 않는다. 되돌리기: supabase/rollback/0019_roomsvc_log_guard.down.sql
+-- 화면 동작·기존 데이터·표 구조는 바꾸지 않는다. 되돌리기: supabase/rollback/0020_roomsvc_log_guard.down.sql
+-- 번호: 같은 날 0019_sales_close와 번호가 겹쳐 저장소 파일 번호만 0019→0020으로 바꿈. 운영·시험 DB 적용 이력 이름은 0019_roomsvc_log_guard
 
 create table if not exists private.ops_svc_log (
   seq bigserial primary key,

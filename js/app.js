@@ -2024,7 +2024,7 @@
   });
   // ---------- [web] VIP 객실(인스펙 필요) ----------
   // 지정: 프론트·관리자(그날만 또는 퇴실일까지. 2026-12-03부터 키핑 부서장 제외). 인스펙: 키핑 부서장·관리자. 빈 방 입실 VIP도 인스펙 대상
-  // [web] 2026-12-03 VIP 지정·해제는 프론트·관리자만(키핑 부서장 제외 — 현장에서 들은 내용은 프론트에 전달하고 프론트가 반영). 서버 규칙 0020과 같음
+  // [web] 2026-12-03 VIP 지정·해제는 프론트·관리자만(키핑 부서장 제외 — 현장에서 들은 내용은 프론트에 전달하고 프론트가 반영). 서버 규칙 0021과 같음
   const canVipReg = () => st.role === "FO" || OPS.isMgr(st.role) || !!(OPS.Auth && OPS.Auth.owner);
   const canVip = () => !OPS.Auth || OPS.isMgr(st.role) || !!(OPS.Auth && (OPS.Auth.owner || OPS.headOf("HK")));
   const vipDoc = id => { const d = st.svc[id]; return d && d.vip ? d : null; };
@@ -2254,7 +2254,7 @@
   });
   const nearInput = (el, fallbackId) => { const w = el && el.closest && el.closest(".lt, .sedit, .acts"); const i = w && w.querySelector("input.tpk, input[type=time]"); return i ? i.value : ($(fallbackId) || {}).value || ""; };
   // [web] 오늘 화면에서만 기록하는 동작 / 객실의 끝나지 않은 시설 업무
-  // [web] 2026-12-03 프론트(·관리자)만 하는 청소·재실 동작. 서버 규칙 0020이 같은 칸(vip·kindSet·reply·sent·late·ext·prio·pwGiven·foAck·foCoAck)을 막는다
+  // [web] 2026-12-03 프론트(·관리자)만 하는 청소·재실 동작. 서버 규칙 0021이 같은 칸(vip·kindSet·reply·sent·late·ext·prio·pwGiven·foAck·foCoAck)을 막는다
   const FO_ONLY_ACTS = new Set(["send", "unsend", "time", "req", "refuse", "none", "clear", "pw", "late", "ext", "unext", "prio", "unprio", "kindfull", "kindlite", "kindauto", "vipset", "vipclr", "foack", "foco"]);
   const TODAY_ONLY = new Set(["vipok", "vipun", "co", "unco", "hkco", "hkcostart", "start", "cleaned", "done", "undone", "ack", "foack", "foco", "stillin"]);   // 재실 요청(내일 것 미리 받기)·레이트·우선·연장은 허용
   const openFm = id => st.tasks.filter(t => Core.isOpen(t) && t.toDept === "FM" && (t.roomId === id || OPS.Rooms.resolve(t, boardM()) === id));
@@ -2888,7 +2888,7 @@
     } else {
       steps = [["req", "요청 입력"], ["todo", kindName(x.kind)], ["ok", "청소 완료"]];
       cur = s.done ? "ok" : OPS.Svc.hkTodo(x) ? "todo" : "req";
-      if (!s.done && fo) side.push(x.kind === "전체재실" ? btn("kindlite", "일반 청소로 바꾸기") : btn("kindfull", "전체 청소로 바꾸기"));   // [web] 2026-12-03 청소 종류는 프론트·관리자만(서버 규칙 0020)
+      if (!s.done && fo) side.push(x.kind === "전체재실" ? btn("kindlite", "일반 청소로 바꾸기") : btn("kindfull", "전체 청소로 바꾸기"));   // [web] 2026-12-03 청소 종류는 프론트·관리자만(서버 규칙 0021)
       if (s.kindSet && fo) side.push(btn("kindauto", "자동(주기)으로 되돌리기"));
       if (x.force && !s.done) side.push(`<span class="kd force">${esc(String(x.day))}일째 장기 투숙 점검</span>`);
       if (cur === "req") { note = "손님 요청(시간대)이 없으면 청소하지 않습니다."; if (fo) next = `<button type="button" class="btn main big" data-stepreq="${esc(id)}">청소 요청 입력하기</button>`; }

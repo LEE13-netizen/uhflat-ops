@@ -143,7 +143,7 @@ rec('정상 기록에는 확인할 점 없음', !by('a1').warn && !by('a4').warn
   rec('보고서 글: 줄마다 발생일·며칠째·예정일(지남)·상태 · 해결된 건 없음', txt.split('\n').filter(l => /^\d+\/\d+\t/.test(l)).length === 5 && /11\/30\(지남\)/.test(txt) && /12\/18/.test(txt) && /보류/.test(txt) && !/999,999/.test(txt), '');
   rec('안 끝난 것이 없으면 보고서에 넣지 않음', NA.openText(NA.openAll([I('e', '2026-11-05', 'done', 1, '-')], NOW, '2026-12')) === '' && /없음/.test(NA.openHeadline(NA.openAll([], NOW, '2026-12'))), '');
   // 가짜 저장소: addOnce(이미 있으면 false) · merge · mergeIf · get. hidden = 내게 안 보이는(남이 올린) 문서 → get은 null, merge는 권한 오류
-  const mk = () => { const db = { naIssue: {}, naImport: {} }, hidden = new Set(); return { db, hidden,
+  const mk = () => { const db = { naIssue: {}, naImport: {}, naErr: {} }, hidden = new Set(); return { db, hidden,
     addOnce: async (c, id, d) => { if (db[c][id]) return false; db[c][id] = JSON.parse(JSON.stringify(d)); return true; },
     get: async (c, id) => hidden.has(id) ? null : (db[c][id] ? Object.assign({ id }, db[c][id]) : null),
     merge: async (c, id, d) => { if (hidden.has(id)) throw new Error('row-level security'); const cur = db[c][id] || {}; db[c][id] = Object.assign({}, cur, JSON.parse(JSON.stringify(d)), { log: (d.log || []).concat(cur.log || []) }); },
@@ -190,6 +190,28 @@ rec('정상 기록에는 확인할 점 없음', !by('a1').warn && !by('a4').warn
   const S4 = mk(); await NA.apply(S4, NA.plan(NA.parse(F(recs, NOW), 'a.json'), []), '관리자');
   res = await NA.apply(S4, NA.plan(NA.parse(F(recs2, NOW + 1000), 'a.json'), allOf(S4)), '야간B', u2);
   rec('야간 파트: 관리자가 올린 기록을 고쳐 올려도 직원 것으로 바뀌지 않음(받은 파일 줄도)', res.upd === 1 && !S4.db.naIssue[NA.docId('devA', 'r1')].uid && S4.db.naIssue[NA.docId('devA', 'r1')].s === 'done' && Object.values(S4.db.naImport).every(i => !i.uid || i.uid === 'u-staff-2') && !Object.values(S4.db.naImport).find(i => i.file === 'a.json' && i.exportedAt === NOW).uid, JSON.stringify(res));
+  // 기입 오류자는 따로(0024): 야간 기록 문서 · 이력에는 남기지 않고 naErr(같은 번호)에 저장. 볼 수 없는 기록은 비교하지 않는다
+  const S5 = mk(), eRecs = [R0({ localId: 'e1', date: '2026-12-04', amount: 1000, errorBy: '홍길동' }), R0({ localId: 'e2', date: '2026-12-04', amount: 2000 })];
+  const joined = (S, can) => NA.withErr(allOf(S), Object.entries(S.db.naErr).map(([id, v]) => Object.assign({ id }, v)), can);
+  res = await NA.apply(S5, NA.plan(NA.parse(F(eRecs, NOW), 'e.json'), []), '야간A', own);
+  const e1 = NA.docId('devA', 'e1'), e2 = NA.docId('devA', 'e2');
+  rec('기입 오류자: 야간 기록 문서에는 없고 naErr에 주인 계정과 함께 저장(없는 기록은 문서를 만들지 않음)', res.new === 2 && !('errBy' in S5.db.naIssue[e1]) && !JSON.stringify(S5.db.naIssue).includes('홍길동') && S5.db.naErr[e1].errBy === '홍길동' && S5.db.naErr[e1].uid === 'u-staff-1' && !S5.db.naErr[e2], JSON.stringify(S5.db.naErr[e1] && { e: S5.db.naErr[e1].errBy, u: S5.db.naErr[e1].uid }));
+  rec('붙여 보기: 볼 수 있는 기록에만 기입 오류자가 붙음(동료 화면 = 빈 값)', joined(S5).find(x => x.id === e1).errBy === '홍길동' && joined(S5, () => false).find(x => x.id === e1).errBy === '' && joined(S5).find(x => x.id === e2).errBy === '', '');
+  res = await NA.apply(S5, NA.plan(NA.parse(F(eRecs, NOW), 'e.json'), joined(S5)), '야간A', own);
+  rec('같은 파일 다시(본인): 바뀐 것 없음', res.same === 2 && res.upd === 0, JSON.stringify(res));
+  const eRecs2 = [Object.assign({}, eRecs[0], { errorBy: '김철수', updatedAt: 50 }), eRecs[1]];
+  res = await NA.apply(S5, NA.plan(NA.parse(F(eRecs2, NOW + 1), 'e2.json'), joined(S5, () => false), () => false), '야간B', u2);
+  rec('동료가 다시 올림(기입 오류자를 못 보는 사람): 기입 오류자는 비교 · 저장하지 않음', res.upd === 0 && res.same === 2 && S5.db.naErr[e1].errBy === '홍길동', JSON.stringify(res));
+  res = await NA.apply(S5, NA.plan(NA.parse(F(eRecs2, NOW + 1), 'e2.json'), joined(S5)), '관리자');
+  rec('관리자가 올림: 기입 오류자만 바뀜 → naErr만 고침 · 야간 기록 이력에는 흔적 없음 · 주인 그대로', res.upd === 1 && S5.db.naErr[e1].errBy === '김철수' && S5.db.naErr[e1].uid === 'u-staff-1' && S5.db.naErr[e1].log[0].ch[0][1] === '홍길동' && !JSON.stringify(S5.db.naIssue).match(/홍길동|김철수|errBy/), JSON.stringify(res));
+  const S6 = mk(), who6 = { uid: 'u-staff-1', name: '야간A' };
+  const f6 = NA.fromForm('re', { date: '2026-12-04', room: '905', type: NA.RE_TYPES[10], platform: '아고다', content: '환불 대기 건', amount: '180000', dir: '감소', status: '미해결', errorBy: '홍길동', due: '2026-12-18' }, who6, NOW);
+  const sv = await NA.saveDirect(S6, f6, who6, null, NOW);
+  rec('직접 적기: 기입 오류자는 naErr에만 · 야간 기록에는 없음', sv.kind === 'new' && !('errBy' in S6.db.naIssue[sv.id]) && S6.db.naErr[sv.id].errBy === '홍길동' && S6.db.naErr[sv.id].uid === 'u-staff-1', '');
+  const prev6 = joined(S6).find(x => x.id === sv.id);
+  const f7 = NA.fromForm('re', { date: '2026-12-04', room: '905', type: NA.RE_TYPES[10], platform: '아고다', content: '환불 대기 건', amount: '180000', dir: '감소', status: '미해결', errorBy: '', due: '2026-12-18' }, who6, NOW + 10, prev6);
+  const sv2 = await NA.saveDirect(S6, f7, who6, prev6, NOW + 10);
+  rec('직접 적은 기록 고치기: 기입 오류자만 지움 → naErr만 바뀜 · 야간 기록 이력에 흔적 없음', sv2.kind === 'upd' && S6.db.naErr[sv.id].errBy === '' && S6.db.naIssue[sv.id].log.length === 1 && !JSON.stringify(S6.db.naIssue).match(/홍길동|errBy/), JSON.stringify({ k: sv2.kind, log: S6.db.naIssue[sv.id].log.length }));
   rec('잘못된 파일 안내에 새 이름("OPS로 자료 전달")', /OPS로 자료 전달/.test(thr(() => NA.parse('{"a":1}', 'x.json'))), '');
   console.log(fail ? `SOME FAIL (${fail})` : 'ALL PASS');
   process.exit(fail ? 1 : 0);

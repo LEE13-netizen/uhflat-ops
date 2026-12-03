@@ -89,7 +89,7 @@ PY2
     say "결과: 실패  (기록: $W)"; exit 1
   fi
   cp "$QA"/ui-*.js "$W/"; mkdir -p "$W/scripts"; cp "$QA"/ui-*.js "$W/scripts/"
-  for t in ui-scen ui-asg ui-board ui-vip ui-autoreq ui-home ui-mgr ui-shift ui-duty ui-r3 ui-ctl ui-s2 ui-color ui-s3 ui-snap ui-snapfail ui-brand ui-naudit ui-nlog ui-sales ui-fb ui-signup ui-ia ui-audit ui-hkfo ui-nextq ui-bwork ui-night ui-grade ui-tpl; do
+  for t in ui-scen ui-asg ui-board ui-vip ui-autoreq ui-home ui-mgr ui-shift ui-duty ui-r3 ui-ctl ui-s2 ui-color ui-s3 ui-snap ui-snapfail ui-brand ui-naudit ui-nlog ui-sales ui-fb ui-signup ui-ia ui-audit ui-hkfo ui-nextq ui-bwork ui-night ui-grade ui-tpl ui-hoff; do
     echo "-- $t"; S="$W" timeout 600 node "$W/$t.js" > "$W/$t.log" 2>&1; RC=$?
     # 시험 스크립트가 중간에 죽으면(예외·시간 초과) FAIL 줄이 없어도 실패로 친다
     [ $RC -ne 0 ] && { echo "   시험 중단(종료 코드 $RC):"; grep -E "Error|Timeout|at " "$W/$t.log" | head -3 | sed 's/^/     /'; FAIL=1; }

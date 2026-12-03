@@ -270,7 +270,22 @@
   const carryDays = (at, now = Date.now()) => at ? Math.max(1, Math.round((lastClock(OPS.CTX.dayStart, now) - lastClock(OPS.CTX.dayStart, at)) / 864e5) + 1) : 1;
   const carryChip = at => { const n = carryDays(at); return n >= 2 ? `<span class="carry ${n >= 3 ? "old" : ""}" title="근무일 기준 ${n}일째 열려 있습니다">${n}일째</span>` : ""; };
   // 우리 부서가 이번 근무에서 인수 확인을 했는가
-  const myHandoff = (dept, since) => (st.handoffs || []).filter(h => h.dept === dept && h.at >= since).sort((a, b) => b.at - a.at)[0] || null;
+  // [web] 2026-12-04 인수 확인 본관/신관 따로(대표 승인): 본관 업무 = 본관 근무자, 신관 업무 = 신관 근무자, 위치 없는 업무 = 부서 공통(그 근무에 먼저 확인한 기록에 들어감).
+  //       야간 파트(본관·신관 모두 보는 직원)는 한 번에 두 동을 확인하되 기록은 동별로 하나씩. 부서장은 고른 동을 대신 확인할 수 있다.
+  //       예전 기록(동 없음 b 없음) = 부서 전체 확인으로 본다. 기록 형식은 칸(b · proxy)만 더함 — DB 변경 없음
+  const hoFor = (dept, since, b) => (st.handoffs || []).filter(h => h.dept === dept && h.at >= since && (!h.b || h.b === b)).sort((a, b2) => b2.at - a.at)[0] || null;
+  const hoAny = (dept, since) => (st.handoffs || []).some(h => h.dept === dept && h.at >= since);
+  // 이 사람이 인수 확인할 동: 동이 하나면 [""](부서 전체) · 야간 파트 = 모든 동 · 근무 건물 고정 직원 = 근무 건물 · 부서장 = 지금 고른 동
+  const hoScope = () => !multiB() ? [""] : bothOk() ? st.master.buildings.map(b => b.id) : [bLocked() ? (workB() || st.rb) : st.rb].filter(bOk);
+  // 넘어온 것(이번 근무 시작 전에 생겨 아직 안 끝난 것) 가운데 아직 인수 확인 안 된 동의 것 + (그 근무에 아무도 확인 안 했으면) 위치 없는 공통 업무
+  function carryOf(r, S0, P0) {
+    const old = x => (x.createdAt || x.at || 0) < S0;
+    if (!multiB()) return hoAny(r, S0) ? { T: [], D: [], need: [] } : { T: P0.todoT.filter(old), D: P0.todoD.filter(old), need: [""] };
+    const need = hoScope().filter(b => !hoFor(r, S0, b)), any = hoAny(r, S0);
+    const inNeed = b => b ? need.includes(b) : need.length > 0 && !any;
+    return { T: P0.todoT.filter(t => old(t) && inNeed(taskB(t))), D: P0.todoD.filter(d => old(d) && inNeed(d.b || "")), need };
+  }
+  const hoBName = b => b ? bName(b) : multiB() ? "부서 전체" : "";
   // ---------- [web] 작업대: 모든 업무를 처리하는 한 곳 ----------
   // 업무(tasks)와 불출(deliveries)을 같은 목록으로 본다. 저장 형식은 그대로 두고 화면에서만 맞춘다(DB 변경 없음).
   // 끝난 카드는 보관함으로 간다(보관함은 보기·찾기 전용).
@@ -333,14 +348,26 @@
   // [web] 인수 확인: 넘어온 것을 이 부서가 넘겨받았다는 기록(누가·언제·몇 건). 넘어온 업무는 함께 확인 처리한다
   function handoff() { return oneAtATime("handoff", handoffNow); }
   async function handoffNow() {
-    const r = st.role, a = actor(), S0 = shiftStart(), P = hubParts(r);
-    const old = x => (x.createdAt || x.at || 0) < S0;
-    const ts = P.todoT.filter(old), ds = P.todoD.filter(old);
+    const r = st.role, a = actor(), S0 = shiftStart(), C = carryOf(r, S0, hubParts(r));
+    const ts = C.T, ds = C.D;
+    if (!C.need.length) { render(); return; }
+    // 동별로 한 건씩. 위치 없는 공통 업무는 첫 기록에 함께(공통 표시 c). 넘어온 것이 없는 동은 기록하지 않는다(그 동 근무자 화면에도 카드가 없으므로)
+    const it = (t, x) => t === "task" ? { t, id: x.id, days: carryDays(x.createdAt) } : { t, id: x.id, days: carryDays(x.at) };
+    const bOfT = t => multiB() ? taskB(t) : "", bOfD = d => multiB() ? d.b || "" : "";
+    let recs = C.need.map(b => ({ b, items: ts.filter(t => bOfT(t) === b).map(t => it("task", t)).concat(ds.filter(d => bOfD(d) === b).map(d => it("deliv", d))) }));
+    const common = multiB() ? ts.filter(t => !bOfT(t)).map(t => Object.assign(it("task", t), { c: 1 })).concat(ds.filter(d => !bOfD(d)).map(d => Object.assign(it("deliv", d), { c: 1 }))) : [];
+    if (common.length) { const k = recs.find(x => x.items.length) || recs[0]; k.items = k.items.concat(common); }
+    if (multiB()) recs = recs.filter(x => x.items.length);
+    // 부서장 · SYSTEM OWNER가 자기 근무 건물이 아닌 동을 확인하면 "대신 확인"으로 남긴다(야간 파트·근무 건물 고정 직원은 자기 몫)
+    const proxy = b => multiB() && !bLocked() && !bothOk() && workB() !== b;
     try {
-      await Store.add(COL_HO, { dept: r, at: Date.now(), shiftStart: S0, by: a.name || "", uid: a.uid || "", role: r, propertyId: OPS.CTX.propertyId,
-        items: ts.map(t => ({ t: "task", id: t.id, days: carryDays(t.createdAt) })).concat(ds.map(d => ({ t: "deliv", id: d.id, days: carryDays(d.at) }))) });
+      for (const x of recs) {
+        await Store.add(COL_HO, Object.assign({ dept: r, at: Date.now(), shiftStart: S0, by: a.name || "", uid: a.uid || "", role: r, propertyId: OPS.CTX.propertyId, items: x.items },
+          x.b ? { b: x.b } : {}, x.b && proxy(x.b) ? { proxy: true } : {}));
+      }
       for (const t of ts) { if (Core.needsAck(t, r)) { try { await Core.ack(t, a); } catch (e) {} } }
-      flash(OPS.deptName(r) + " 인수 확인을 남겼습니다(" + (ts.length + ds.length) + "건).");
+      const where = recs.map(x => hoBName(x.b)).filter(Boolean).join("·");
+      flash(OPS.deptName(r) + (where ? " " + where : "") + " 인수 확인을 남겼습니다(" + (ts.length + ds.length) + "건).");
     } catch (e) { flash("인수 확인 실패: " + (e && e.message || e)); }
     render();
   }
@@ -362,9 +389,12 @@
     const CAP = 6, box = (arr, empty, key) => !arr.length ? `<div class="empty">${esc(empty)}</div>`
       : `<div class="list">${(key && arr.length > CAP + 1 && !(st.laneAll || {})[key] ? arr.slice(0, CAP) : arr).map(x => x.h).join("")}</div>${key && arr.length > CAP + 1 ? `<button type="button" class="btn lane-more" data-laneall="${esc(key)}" aria-expanded="${!!(st.laneAll || {})[key]}">${(st.laneAll || {})[key] ? "접기(중요한 6건만)" : `남은 ${arr.length - CAP}건 보기`}</button>` : ""}`;
     // [web] 넘어온 것: 이번 근무 시작 전에 생겨 아직 안 끝난 것. 인수 확인 전에는 위에 따로 모으고 아래 목록에서는 뺀다(한 건은 한 곳에)
-    const S0 = shiftStart(), ho = mgr ? null : myHandoff(r, S0);
-    const old = x => (x.createdAt || x.at || 0) < S0;
-    const carT = !mgr && !ho ? P0.todoT.filter(old) : [], carD = !mgr && !ho ? P0.todoD.filter(old) : [];
+    // [web] 2026-12-04 동별 인수 확인: 내 몫의 동(hoScope)에서 아직 확인 안 된 것만 위에 모은다
+    const S0 = shiftStart(), C = mgr ? { T: [], D: [], need: [] } : carryOf(r, S0, P0);
+    const hos = mgr ? [] : hoScope().map(b => hoFor(r, S0, b)).filter((h, i, A) => h && A.indexOf(h) === i);
+    const carT = C.T, carD = C.D;
+    const needN = C.need.filter(b => carT.some(t => (multiB() ? taskB(t) : "") === b) || carD.some(d => (multiB() ? d.b || "" : "") === b));
+    const hoWhere = (needN.length ? needN : C.need).map(hoBName).filter(Boolean).join("·");
     const carried = merge(carT, carD);
     const todo = merge(P.todoT.filter(t => !carT.includes(t)), P.todoD.filter(d => !carD.includes(d))), conf = merge(P.confirmT, []), sent = merge(P.sentT, P.sentD, true);
     const longT = mgr ? Core.sort(st.tasks.filter(t => Core.isOpen(t) && carryDays(t.createdAt) >= 3)) : [];
@@ -376,9 +406,9 @@
     const todoTitle = mgr ? "열린 업무 전체" : r === "FO" ? "우리 부서가 할 것" : "받은 것";
     const todoSub = mgr ? "모든 부서의 열린 업무와 진행 중 불출입니다." : r === "FO" ? "프론트로 온 업무와, 키핑이 \"못 함\"으로 돌려보낸 불출입니다. 손님께 다시 안내하십시오." : r === "HK" ? "키핑으로 온 업무와 불출입니다. 깜빡이는 줄은 아직 확인 안 한 것입니다." : OPS.deptName(r) + "로 온 업무입니다.";
     const carryCard = carried.length ? `<section class="card carryc"><h2>넘어온 것 <span class="c">${carried.length}</span></h2>
-        <p class="sub hint">${esc(hm(S0))} 근무 시작 전에 생겨 아직 안 끝난 것입니다. 훑어보고 <b>인수 확인</b>을 누르면 누가 넘겨받았는지 남고, 아래 목록으로 내려갑니다.</p>
-        ${box(carried, "")}<div class="acts"><button type="button" class="btn main" data-handoff="1">${esc(OPS.deptName(r))} 인수 확인 (${carried.length}건)</button></div></section>` : "";
-    const hoLine = ho ? `<p class="sub hol">인수 확인 ${esc(hm(ho.at))} · ${esc(nameOf(ho.uid, ho.by) || ho.by || "")} · 넘겨받은 ${ho.items ? ho.items.length : 0}건</p>` : "";
+        <p class="sub hint">${esc(hm(S0))} 근무 시작 전에 생겨 아직 안 끝난 것입니다${multiB() ? ` — <b>${esc(hoWhere || "")}</b> 몫${carT.some(t => !taskB(t)) || carD.some(d => !d.b) ? "과 위치 없는 공통 업무(먼저 확인한 쪽 기록에 들어감)" : ""}` : ""}. 훑어보고 <b>인수 확인</b>을 누르면 누가 넘겨받았는지 남고, 아래 목록으로 내려갑니다.${multiB() && C.need.some(b => workB() !== b) && !bLocked() && !bothOk() ? " 부서장이 누르면 \"대신 확인\"으로 남습니다." : ""}</p>
+        ${box(carried, "")}<div class="acts"><button type="button" class="btn main" data-handoff="1">${esc(OPS.deptName(r))}${hoWhere ? " " + esc(hoWhere) : ""} 인수 확인 (${carried.length}건)</button></div></section>` : "";
+    const hoLine = hos.map(ho => `<p class="sub hol">${multiB() ? esc(hoBName(ho.b)) + " " : ""}인수 확인 ${esc(hm(ho.at))} · ${esc(nameOf(ho.uid, ho.by) || ho.by || "")}${ho.proxy ? " (대신 확인)" : ""} · 넘겨받은 ${ho.items ? ho.items.length : 0}건</p>`).join("");
     const longCard = longT.length ? `<section class="card carryc"><h2>오래 넘어간 것 <span class="c">${longT.length}</span></h2><p class="sub hint">근무일 기준 3일 넘게 열린 업무입니다(SYSTEM OWNER에게 보임). 보류 이유를 적거나, 담당을 바꾸거나, 취소할지 정해 주십시오.</p>${listHtml(longT, r, "")}</section>` : "";
     // [web] 2026-12-02 작업대 = 부서 사이 업무 요청의 처리 현황. 상태 순서로 세 줄(새로 옴 → 진행 중 → 완료 확인 대기)
     const isNew = x => x.status ? OPS.GROUP[x.status] === "대기" : !x.go;   // 업무: 접수·배정 / 불출: 아직 출발 전
@@ -896,7 +926,7 @@
       note = "보관 중인 분실물은 재고·분실물에 있습니다.";
     } else if (k === "hand") {
       const hv = (st.handovers || []).filter(h => h.at >= since && (OPS.isMgr(st.role) || h.dept === st.role) && has(h.memo, h.why, h.by)).map(h => ({ at: h.at, h: row(h.at, OPS.deptName(h.dept), `근무 마감${h.leftTotal ? ` · 남김 ${h.leftTotal}건` : ""}`, `${esc(whoLine(h))}${h.memo ? ` · 메모: ${esc(h.memo)}` : ""}${h.why ? ` · 이유: ${esc(h.why)}` : ""}`) }));
-      const ho = (st.handoffs || []).filter(h => h.at >= since && (OPS.isMgr(st.role) || h.dept === st.role) && has(h.by)).map(h => ({ at: h.at, h: row(h.at, OPS.deptName(h.dept), `인수 확인 · 넘겨받은 ${(h.items || []).length}건`, esc(whoLine(h))) }));
+      const ho = (st.handoffs || []).filter(h => h.at >= since && (OPS.isMgr(st.role) || h.dept === st.role) && has(h.by)).map(h => ({ at: h.at, h: row(h.at, OPS.deptName(h.dept), `${multiB() ? esc(hoBName(h.b)) + " " : ""}인수 확인${h.proxy ? " (대신 확인)" : ""} · 넘겨받은 ${(h.items || []).length}건`, esc(whoLine(h))) }));
       rows = hv.concat(ho).sort((a, b) => b.at - a.at).map(x => x.h);
       note = "근무 마감(넘긴 쪽)과 인수 확인(받은 쪽) 기록입니다. 고치거나 지울 수 없습니다.";
     } else if (k === "ooo") {

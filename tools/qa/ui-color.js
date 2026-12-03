@@ -6,7 +6,7 @@ const CW = { pre: 'cw-pre', wait: 'cw-wait', ing: 'cw-ing', chk: 'cw-chk', ok: '
 async function stages(page) {   // 단계마다 객실 몇 개씩 만든다
   await page.evaluate(async T => {
     const d = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays'))[T];
-    const ids = Object.entries(d.rooms).filter(([i, s]) => s.stay === '퇴실·입실').map(([i]) => i);
+    const ids = Object.entries(d.rooms).filter(([i, s]) => s.stay === '퇴실·입실').map(([i]) => i).sort((a, c) => (a.startsWith('main-') ? 0 : 1) - (c.startsWith('main-') ? 0 : 1));   // 2026-12-03 부서 화면은 한 동(처음 본관)만 → 본관 객실 먼저
     const g = id => (JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}')[T + '__' + id]) || null, A = r => ({ name: 'qa', uid: '', role: r });
     for (const id of ids.slice(0, 8)) await OPS.Svc.checkout(T, id, g(id), A('FO'), { no: id.split('-')[1], b: id.split('-')[0] });
     for (const id of ids.slice(0, 6)) await OPS.Svc.start(T, id, g(id), A('HK'));

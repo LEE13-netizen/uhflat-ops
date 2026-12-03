@@ -21,7 +21,10 @@ const ls = (page, c) => page.evaluate(c => JSON.parse(localStorage.getItem('opsF
   await page.waitForTimeout(400);
   const v = await page.evaluate(() => ({
     verdict: ((document.querySelector('.sl-hv') || {}).textContent || '') + ' / ' + ((document.querySelector('.sl-hx') || {}).textContent || ''),
-    kpi: [...document.querySelectorAll('.sl-hs dd:first-of-type')].map(x => x.textContent), seg: [...document.querySelectorAll('.sl-bar2.tall .sl-seg')].map(x => x.className.match(/sl-c\d/)[0] + ':' + x.textContent), legend: [...document.querySelectorAll('.sl-legend li')].map(x => x.textContent).join(','),
+    kpi: [...document.querySelectorAll('.sl-hs dd:first-of-type')].map(x => x.textContent), seg: [...document.querySelectorAll('.sl-bar2.tall .sl-seg')].map(x => x.dataset.ch + ':' + x.textContent), segBg: [...document.querySelectorAll('.sl-bar2.tall .sl-seg')].map(x => x.dataset.ch + '=' + getComputedStyle(x).backgroundColor.replace(/\s/g, '')).join(' '),
+    swBg: [...document.querySelectorAll('.sl-legend li')].map(li => li.textContent + '=' + getComputedStyle(li.querySelector('.sl-sw')).backgroundColor.replace(/\s/g, '')).join(' '), segInk: [...document.querySelectorAll('.sl-bar2.tall .sl-seg b')].map(b => getComputedStyle(b).color.replace(/\s/g, '')).join(' '),
+    bld: [...document.querySelectorAll('.sl-bldt tr')].map(tr => [...tr.cells].map(td => (td.childNodes[0] || {}).textContent.trim()).join('|')), bldH: ([...document.querySelectorAll('.sl-card h2')].map(h => h.textContent).find(t => /^본관 · 신관/.test(t)) || ''),
+    miscB: [...document.querySelectorAll('.sl-mb')].map(x => x.textContent).join(' / '), cardOrder: [...document.querySelectorAll('.sl-card h2')].map(h => h.textContent.split(' ')[0]).join(','), legend: [...document.querySelectorAll('.sl-legend li')].map(x => x.textContent).join(','),
     rows: [...document.querySelectorAll('.sl-t tbody tr')].map(tr => [...tr.cells].slice(0, 4).map(td => td.textContent.trim().replace(/%.*/, '%')).join('|')),
     foot: [...document.querySelectorAll('.sl-t tfoot tr')].map(tr => [...tr.cells].map(td => td.textContent.trim()).join('|')),
     notes: [...document.querySelectorAll('.sl-notes li')].map(li => li.textContent.replace(/\s+/g, ' ').trim()),
@@ -34,7 +37,14 @@ const ls = (page, c) => page.evaluate(c => JSON.parse(localStorage.getItem('opsF
   rec('객실 매출 · 기타 결제 · 확인할 것', v.kpi.join('|') === '229만원|6만원|5건', v.kpi.join('|'));
   const book = await page.evaluate(() => (document.querySelector('.sl-book') || {}).innerText || '');
   rec('판매·단가 한 줄: 월 집계표 값이 없는 시트 → 금액 칸 기준(0원 연박 칸 포함)이라고 밝힘', /판매 \d+박/.test(book) && /1박 평균 [\d,]+원/.test(book) && /금액 칸 기준/.test(book), book.replace(/\s+/g, ' ').slice(0, 90));
-  rec('플랫폼 비중 막대: 플랫폼마다 고정 색(색 순서), 넓은 칸만 비중 글자 · 범례', v.seg.join(' ') === 'sl-c1:20% sl-c2:26% sl-c3: sl-c7: sl-c8:41% sl-c0:' && v.legend === '부킹닷컴,익스피디아,트립닷컴,디다트래블,아고다,그 밖', v.seg.join(' ') + ' / ' + v.legend);
+  rec('플랫폼 비중 막대: 예약표 색표 순서(고정), 넓은 칸만 비중 글자 · 범례', v.seg.join(' ') === '아고다:41% 부킹닷컴:20% 트립닷컴: 익스피디아:26% 디다트래블: 그 밖:' && v.legend === '아고다,부킹닷컴,트립닷컴,익스피디아,디다트래블,그 밖', v.seg.join(' ') + ' / ' + v.legend);
+  // 2026-12-03: 플랫폼 색 = 예약표 칸 색 그대로
+  rec('플랫폼 색 = 예약표 칸 색(아고다 EA9999 · 부킹닷컴 6D9EEB · 트립닷컴 45818E · 익스피디아 F6B26B · 디다트래블 8E7CC3)', /아고다=rgb\(234,153,153\)/.test(v.segBg) && /부킹닷컴=rgb\(109,158,235\)/.test(v.segBg) && /트립닷컴=rgb\(69,129,142\)/.test(v.segBg) && /익스피디아=rgb\(246,178,107\)/.test(v.segBg) && /디다트래블=rgb\(142,124,195\)/.test(v.segBg), v.segBg);
+  rec('범례 색 점도 같은 색 · 밝은 색 위 비중 글자는 어두운 글자', /아고다=rgb\(234,153,153\)/.test(v.swBg) && /부킹닷컴=rgb\(109,158,235\)/.test(v.swBg) && v.segInk.split(' ').every(c => c === 'rgb(11,11,11)'), v.swBg.slice(0, 80) + ' / ' + v.segInk);
+  // 2026-12-03: 본관 · 신관 따로(예약표 각 시트의 월 집계표 순서)
+  rec('본관 · 신관 표: 달성매출은 동별 금액, 월 집계표 값이 없는 시트는 "—"', /월 집계표와 같은 값/.test(v.bldH) && v.bld[0] === '항목|본관|신관|합계' && v.bld[1] === '달성매출|400,000|1,947,390|2,347,390' && v.bld[2] === '판매가능 객실|—|—|—' && v.bld[5] === 'ADR|—|—|—' && v.bld.length === 7, v.bld.join(' / '));
+  rec('기타 결제 항목마다 본관 · 신관 금액', /본관 — · 신관 [\d,]+/.test(v.miscB), v.miscB);
+  rec('카드 순서: 총 매출 → 본관 · 신관 → 특이사항 → 정산 마감 → 플랫폼 비중 → 기타 결제', /^본관,특이사항,정산,플랫폼,기타/.test(v.cardOrder), v.cardOrder);
   rec('플랫폼 표: 본관·신관·합계, 큰 것부터(취소 수수료 = 아고다)', v.rows[0] === '아고다|—|937,390|937,390' && v.rows[2] === '부킹닷컴|250,000|200,000|450,000' && v.rows.some(r => /^미확인\|/.test(r)), v.rows.join(' / '));
   rec('합계 줄: 객실 · 기타 결제 · 총 매출(동별)', v.foot.join(' / ') === '객실 매출|400,000|1,887,390|2,287,390| / 기타 결제|0|60,000|60,000| / 총 매출|400,000|1,947,390|2,347,390|', v.foot.join(' / '));
   rec('기타 결제 항목 막대(코멘트로 항목 분류)', /^기타 결제 2건 · 60,000원/.test(v.misc) && /카드키 분실/.test(v.misc) && /레이트 체크아웃/.test(v.misc), v.misc.replace(/\s+/g, ' ').slice(0, 80));
@@ -57,24 +67,37 @@ const ls = (page, c) => page.evaluate(c => JSON.parse(localStorage.getItem('opsF
   const stateTxt = () => page.evaluate(() => ((document.querySelector('.sl-state') || {}).innerText || '').replace(/\s+/g, ' '));
   const lg = await page.evaluate(() => ({ n: (JSON.parse(localStorage.getItem('opsFrame:v1:salesMonth'))['2026-11'].log || []).length, t: ((document.querySelector('.sl-log summary') || {}).innerText || '') }));
   rec('올리기 이력: 숫자가 바뀐 올리기만 남김(처음 1건, 같은 파일 다시 올림은 안 남김)', lg.n === 1 && /바뀐 이력 1건/.test(lg.t), JSON.stringify(lg));
-  rec('마감 전 상태: 아직 마감 안 함', /아직 마감 안 함/.test(await stateTxt()), await stateTxt());
-  await page.fill('#slMemo', '12/2 예약표 기준'); await page.click('[data-na="close"]'); await page.waitForTimeout(500);
+  // 2026-12-03: 본관 · 신관 따로 마감(차수도 동마다 따로). 시험 예약표: 본관 400,000 · 신관 1,947,390
+  const cb = bld => page.evaluate(bld => ((document.querySelector('.sl-cb[data-b="' + bld + '"]') || {}).innerText || '').replace(/\s+/g, ' '), bld);
+  const btns = () => page.evaluate(() => [...document.querySelectorAll('[data-na="close"]')].map(x => x.dataset.b + ':' + x.textContent.trim()).join(' | '));
+  rec('마감 전 상태: 마감 안 한 동이 있음(본관 · 신관 모두 아직 마감 안 함) · 동별 버튼 2개', /마감 안 한 동이 있음/.test(await stateTxt()) && /본관 아직 마감 안 함 · 신관 아직 마감 안 함/.test(await stateTxt()) && (await btns()) === 'main:11월 본관 0차 마감하기 | annex:11월 신관 0차 마감하기', (await stateTxt()) + ' / ' + await btns());
+  await page.fill('#slMemo_annex', '12/2 예약표 기준'); await page.click('[data-na="close"][data-b="annex"]'); await page.waitForTimeout(500);
   let C = await closes();
-  rec('0차 마감: 그때 숫자를 보관(총 매출 · 플랫폼별 · 누가 · 언제)', C.length === 1 && C[0].id === '2026-11_c0' && C[0].n === 0 && Math.round(C[0].snap.total) === 2347390 && C[0].snap.rows.length >= 4 && !!C[0].by && !!C[0].at && C[0].note === '12/2 예약표 기준', JSON.stringify(C[0] || {}).slice(0, 120));
-  rec('마감 뒤 상태: 0차 마감 완료 · 바뀐 것 없음 · 다음 차수 버튼 없음', /0차 마감 완료/.test(await stateTxt()) && /바뀐 것 없음/.test(await stateTxt()) && !(await page.locator('[data-na="close"]').count()), await stateTxt());
+  rec('신관 0차 마감: 신관 숫자만 보관(총 매출 · 플랫폼별 · 누가 · 언제) — 본관 금액은 들어가지 않음', C.length === 1 && C[0].id === '2026-11_annex_c0' && C[0].bld === 'annex' && C[0].n === 0 && Math.round(C[0].snap.total) === 1947390 && C[0].snap.rows.length >= 3 && C[0].snap.rows.every(r => !r.main) && !!C[0].by && !!C[0].at && C[0].note === '12/2 예약표 기준', JSON.stringify(C[0] || {}).slice(0, 130));
+  rec('신관만 마감한 상태: 본관은 아직 마감 안 함 · 신관 0차 마감 완료 · 버튼은 본관만', /마감 안 한 동이 있음/.test(await stateTxt()) && /본관 아직 마감 안 함 · 신관 0차 마감 완료/.test(await stateTxt()) && /아직 마감 안 함/.test(await cb('main')) && /0차 마감 완료/.test(await cb('annex')) && (await btns()) === 'main:11월 본관 0차 마감하기', (await stateTxt()).slice(0, 90));
+  await page.click('[data-na="close"][data-b="main"]'); await page.waitForTimeout(500);
+  C = await closes();
+  rec('본관 0차 마감: 차수는 동마다 따로 센다(본관도 0차) · 본관 400,000', C.length === 2 && C.some(c => c.id === '2026-11_main_c0' && c.n === 0 && Math.round(c.snap.total) === 400000 && c.snap.rows.every(r => !r.annex)), C.map(c => c.id).join(','));
+  rec('두 동 모두 마감: "본관 0차 마감 완료 · 신관 0차 마감 완료 · 바뀐 것 없음" · 다음 차수 버튼 없음', /본관 0차 마감 완료 · 신관 0차 마감 완료/.test(await stateTxt()) && /바뀐 것 없음/.test(await stateTxt()) && !(await page.locator('[data-na="close"]').count()), await stateTxt());
   const orig = await page.evaluate(() => JSON.parse(localStorage.getItem('opsFrame:v1:salesMonth'))['2026-11'].annex);
   await page.evaluate(async () => { const an = JSON.parse(localStorage.getItem('opsFrame:v1:salesMonth'))['2026-11'].annex; an.rooms['아고다'][0] += 10000; await OPS.Store.merge('salesMonth', '2026-11', { annex: an }); }); await page.waitForTimeout(500);
-  const dt = await page.evaluate(() => [...document.querySelectorAll('.sl-close table')].pop().innerText.replace(/\s+/g, ' '));
-  rec('예약표가 바뀌면: "0차 마감 뒤 숫자가 바뀜 · 총 매출 +10,000원" + 차이표(아고다 937,390 → 947,390)', /0차 마감 뒤 숫자가 바뀜/.test(await stateTxt()) && /\+10,000원/.test(await stateTxt()) && /아고다 937,390 947,390 \+10,000/.test(dt) && /총 매출 2,347,390 2,357,390 \+10,000/.test(dt), (await stateTxt()).slice(0, 60) + ' | ' + dt.slice(0, 90));
-  await page.click('[data-na="close"]'); await page.waitForTimeout(400);
-  rec('숫자가 바뀐 뒤 1차 마감은 이유(메모) 없이는 안 됨', (await closes()).length === 1, String((await closes()).length));
-  await page.fill('#slMemo', '아고다 1건 금액 정정'); await page.click('[data-na="close"]'); await page.waitForTimeout(500);
+  const dt = await page.evaluate(() => ((document.querySelector('.sl-cb[data-b="annex"] .sl-dt') || {}).innerText || '').replace(/\s+/g, ' '));
+  rec('신관 예약표만 바뀌면: 신관만 "0차 마감 뒤 숫자가 바뀜(+10,000원)" + 차이표 · 본관은 마감 완료 그대로', /마감 뒤 숫자가 바뀐 동이 있음/.test(await stateTxt()) && /본관 0차 마감 완료 · 신관 0차 마감 뒤 숫자가 바뀜\(총 매출 \+10,000원/.test(await stateTxt()) && /아고다 937,390 947,390 \+10,000/.test(dt) && /신관 총 매출 1,947,390 1,957,390 \+10,000/.test(dt) && /0차 마감 완료/.test(await cb('main')) && (await btns()) === 'annex:11월 신관 1차 마감하기', (await stateTxt()).slice(0, 80) + ' | ' + dt.slice(0, 90));
+  await page.click('[data-na="close"][data-b="annex"]'); await page.waitForTimeout(400);
+  rec('숫자가 바뀐 뒤 1차 마감은 이유(메모) 없이는 안 됨', (await closes()).length === 2, String((await closes()).length));
+  await page.fill('#slMemo_annex', '아고다 1건 금액 정정'); await page.click('[data-na="close"][data-b="annex"]'); await page.waitForTimeout(500);
   C = await closes();
-  const hist = await page.evaluate(() => [...document.querySelectorAll('.sl-close table')][0].innerText.replace(/\s+/g, ' '));
-  rec('1차 마감: 차수 기록 2줄 · 직전 차수 대비 +10,000 · 메모 · 0차 숫자는 그대로', C.length === 2 && C[1].id === '2026-11_c1' && Math.round(C[1].snap.total) === 2357390 && Math.round(C[0].snap.total) === 2347390 && /1차 .*2,357,390 \+10,000 아고다 1건 금액 정정/.test(hist) && /1차 마감 완료/.test(await stateTxt()), hist.slice(0, 150));
-  await page.click('[data-na="unclose"]'); await page.waitForTimeout(400);
-  rec('마지막 마감 취소(SYSTEM OWNER): 1차만 지워지고 0차는 남음', (await closes()).length === 1 && (await closes())[0].n === 0 && /0차 마감 뒤 숫자가 바뀜/.test(await stateTxt()), await stateTxt());
-  await page.evaluate(async o => { await OPS.Store.merge('salesMonth', '2026-11', { annex: o }); await OPS.Store.remove('salesClose', '2026-11_c0'); }, orig); await page.waitForTimeout(400);   // 뒤 시험을 위해 되돌림
+  const hist = await page.evaluate(() => document.querySelector('.sl-cb[data-b="annex"] table').innerText.replace(/\s+/g, ' '));
+  const c1 = C.find(c => c.id === '2026-11_annex_c1'), c0 = C.find(c => c.id === '2026-11_annex_c0');
+  rec('신관 1차 마감: 신관 차수 기록 2줄 · 직전 차수 대비 +10,000 · 메모 · 0차 숫자는 그대로 · 본관은 0차 그대로', C.length === 3 && !!c1 && Math.round(c1.snap.total) === 1957390 && Math.round(c0.snap.total) === 1947390 && /1차 .*1,957,390 \+10,000 아고다 1건 금액 정정/.test(hist) && /본관 0차 마감 완료 · 신관 1차 마감 완료/.test(await stateTxt()), hist.slice(0, 150));
+  await page.click('[data-na="unclose"][data-b="annex"]'); await page.waitForTimeout(400);
+  C = await closes();
+  rec('신관 마지막 마감 취소(SYSTEM OWNER): 신관 1차만 지워지고 신관 0차 · 본관 0차는 남음', C.length === 2 && C.map(c => c.id).sort().join() === '2026-11_annex_c0,2026-11_main_c0' && /신관 0차 마감 뒤 숫자가 바뀜/.test(await stateTxt()), await stateTxt());
+  // 예전 방식(두 동 함께 마감) 기록이 있어도 동별 차수로 읽는다
+  await page.evaluate(async o => { await OPS.Store.merge('salesMonth', '2026-11', { annex: o }); await OPS.Store.remove('salesClose', '2026-11_annex_c0'); await OPS.Store.remove('salesClose', '2026-11_main_c0');
+    await OPS.Store.addOnce('salesClose', '2026-11_c0', { ym: '2026-11', n: 0, at: Date.now(), by: '예전', uid: 'x', note: '', snap: { ym: '2026-11', blds: ['main', 'annex'], total: 2347390, rooms: 2287390, misc: 60000, rows: [{ k: '아고다', main: 0, annex: 937390 }, { k: '부킹닷컴', main: 250000, annex: 200000 }], miscB: { main: 0, annex: 60000 }, book: null, files: {} } }); }, orig); await page.waitForTimeout(500);
+  rec('예전 방식(두 동 함께) 마감 기록: 두 동 모두 0차로 읽고 "두 동 함께" 표시 · 그 동 숫자만 꺼내 비교', /두 동 함께/.test(await cb('main')) && /두 동 함께/.test(await cb('annex')) && /0차 마감 뒤 숫자가 바뀜/.test(await cb('main')) && /1차 마감하기/.test(await btns()), (await cb('main')).slice(0, 110));
+  await page.evaluate(async () => { await OPS.Store.remove('salesClose', '2026-11_c0'); }); await page.waitForTimeout(400);   // 뒤 시험을 위해 되돌림
   // 지난달·다음 달
   await page.click('[data-na="prevm"]'); await page.waitForTimeout(300);
   const oct = await page.evaluate(() => ((document.querySelector('.sl-hx') || {}).textContent || '') + ' · ' + ((document.querySelector('.sl-prog, .sl-delta') || {}).textContent || '없음'));
@@ -83,10 +106,22 @@ const ls = (page, c) => page.evaluate(c => JSON.parse(localStorage.getItem('opsF
   const dec = await page.evaluate(() => ({ e: (document.querySelector('.sl-empty') || {}).textContent || '', n: [...document.querySelectorAll('.sl-notes li')].map(x => x.textContent) }));
   rec('12월(진행 중·금액 없음): 안내', /12월 매출이 없습니다/.test(dec.e), dec.e.slice(0, 30));
   await page.click('[data-na="prevm"]'); await page.waitForTimeout(300);
-  // 보고서 복사: 월 매출 + 특이사항
+  // 보고서 복사: 월 매출 + 특이사항. 2026-12-03: 몇 차 마감 기준인지 동별로 한 줄(요약 문장 바로 아래)
+  const copy = async () => { await page.click('[data-na="copy"]'); await page.waitForTimeout(300); return (await page.evaluate(() => navigator.clipboard.readText())).split('\n'); };
+  await page.click('[data-na="close"][data-b="main"]'); await page.waitForTimeout(500);
+  let cl = await copy();
+  rec('보고서 복사 — 마감 기준 줄: 본관만 마감 → "본관 0차 마감 기준 · 신관 마감 전" + 지금 예약표 기준이라고 밝힘', /^정산 마감: 본관 0차 마감 기준\(12\/2 \d\d:\d\d 마감\) · 신관 마감 전 — 아래 숫자는 지금 올린 예약표 기준$/.test(cl[1]) && cl[2] === '', cl[1]);
+  await page.click('[data-na="close"][data-b="annex"]'); await page.waitForTimeout(500);
+  cl = await copy();
+  rec('보고서 복사 — 두 동 모두 마감: "본관 0차 마감 기준 · 신관 0차 마감 기준"(덧붙임 없음)', /^정산 마감: 본관 0차 마감 기준\([^)]*\) · 신관 0차 마감 기준\([^)]*\)$/.test(cl[1]), cl[1]);
+  const keep = await page.evaluate(() => JSON.parse(localStorage.getItem('opsFrame:v1:salesMonth'))['2026-11'].annex);
+  await page.evaluate(async () => { const an = JSON.parse(localStorage.getItem('opsFrame:v1:salesMonth'))['2026-11'].annex; an.rooms['아고다'][0] += 10000; await OPS.Store.merge('salesMonth', '2026-11', { annex: an }); }); await page.waitForTimeout(400);
+  cl = await copy();
+  rec('보고서 복사 — 마감 뒤 신관만 바뀜: "신관 0차 마감 뒤 바뀜(총 매출 +10,000원 · 다음 차수 마감 전)"', /본관 0차 마감 기준\([^)]*\) · 신관 0차 마감 뒤 바뀜\(총 매출 \+10,000원 · 다음 차수 마감 전\) — 아래 숫자는 지금 올린 예약표 기준$/.test(cl[1]), cl[1]);
+  await page.evaluate(async o => { await OPS.Store.merge('salesMonth', '2026-11', { annex: o }); await OPS.Store.remove('salesClose', '2026-11_annex_c0'); await OPS.Store.remove('salesClose', '2026-11_main_c0'); }, keep); await page.waitForTimeout(400);   // 되돌림
   await page.click('[data-na="copy"]'); await page.waitForTimeout(300);
   const clip = await page.evaluate(() => navigator.clipboard.readText());
-  rec('보고서 복사: 월 매출 표 + 기타 결제 + 특이사항', /^\[월 매출 · 2026-11\] 11월 총 매출 2,347,390원/.test(clip) && /아고다\t0\t937,390\t937,390/.test(clip) && /■ 특이사항/.test(clip), clip.split('\n')[0]);
+  rec('보고서 복사: 월 매출 표 + 기타 결제 + 특이사항 · 마감 전이면 "본관 마감 전 · 신관 마감 전"', /^\[월 매출 · 2026-11\] 11월 총 매출 2,347,390원/.test(clip) && /^정산 마감: 본관 마감 전 · 신관 마감 전 — 아래 숫자는 지금 올린 예약표 기준$/.test(clip.split('\n')[1]) && /아고다\t0\t937,390\t937,390/.test(clip) && /■ 특이사항/.test(clip), clip.split('\n').slice(0, 2).join(' / '));
   // 엑셀: 첫 시트 "월 매출"
   const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }).catch(() => null), page.click('[data-na="xlsx"]')]);
   let sheets = '';

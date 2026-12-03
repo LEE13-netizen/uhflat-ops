@@ -14,6 +14,8 @@ const R = []; const rec = (id, ok, note) => { R.push({ id, ok }); console.log(`[
     const nm = { fo: '프론트', hk: '키핑', fm: '시설' }[role]; const k = p.locator('#lock button:visible', { hasText: nm }).first(); if (await k.count()) await k.click(); await p.waitForTimeout(600); };
   const room = async id => {   // 객실 칸은 현황판에 있다(키핑·시설은 첫 화면이 다르므로 현황판으로 먼저)
     if (!(await p.locator(`.rt[data-room="${id}"]`).filter({ visible: true }).count())) { await p.click('#menuBtn'); await p.waitForTimeout(350); await p.locator('[data-tab="board"]').filter({ visible: true }).first().click(); await p.waitForTimeout(500); }
+    // 2026-12-03 부서 화면은 한 동만 보인다 → 그 객실의 동 단추를 먼저 누른다(직원이 하는 그대로)
+    await p.evaluate(b => { const e = document.querySelector(`[data-rb="${b}"]`); if (e && e.getAttribute('aria-pressed') !== 'true') e.click(); }, id.split('-')[0]); await p.waitForTimeout(300);
     await p.locator(`.rt[data-room="${id}"]`).first().click(); await p.waitForTimeout(400); };
   const closeD = async () => { const x = p.locator('#dlgX'); if (await x.isVisible()) await x.click(); await p.waitForTimeout(200); };
   const doc = (id, d) => p.evaluate(([k]) => JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}')[k] || null, [`${d || D}__${id}`]);

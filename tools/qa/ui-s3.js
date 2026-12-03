@@ -2,7 +2,7 @@
 const { open, chromium } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
 const T = '2026-12-02';
-const dayRooms = (page, kind) => page.evaluate(([T, k]) => { const d = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays'))[T]; return Object.entries(d.rooms).filter(([i, s]) => s.stay === k).map(([i]) => i); }, [T, kind]);
+const dayRooms = (page, kind) => page.evaluate(([T, k]) => { const d = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays'))[T]; return Object.entries(d.rooms).filter(([i, s]) => s.stay === k).map(([i]) => i).sort((a, c) => (a.startsWith('main-') ? 0 : 1) - (c.startsWith('main-') ? 0 : 1)); }, [T, kind]);   // 2026-12-03 부서 화면은 한 동(처음 본관)만 → 본관 객실 먼저
 const svc = (page, id) => page.evaluate(([T, id]) => (JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}')[T + '__' + id]) || null, [T, id]);
 const answer = (page, text) => { page.removeAllListeners('dialog'); page.on('dialog', d => d.type() === 'prompt' ? d.accept(text) : d.accept()); };
 (async () => {

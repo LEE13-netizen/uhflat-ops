@@ -5,9 +5,12 @@
    권한 검사는 서버 함수(staff-admin)가 한다. 이 화면은 결과만 보여 준다. */
 (function () {
   const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const ROLE = { super_admin: "SYSTEM OWNER", dept_admin: "부서장", staff: "매니저" };   // [2026-12-03 0025] 직급 3등급: 매니저 · 책임 매니저(staff + lead) · 부서장 — 모두 자기 부서만
-  const roleName = s => s.role === "staff" && s.lead ? "책임 매니저" : ROLE[s.role];   // [web] 부서장 = 자기 부서 직원·권한 관리 · 책임 매니저 지정
-  const ACTION = { login: "로그인", login_locked: "로그인 잠금", pin_changed: "PIN 변경", pin_reset: "PIN 초기화", unlock: "잠금 해제", staff_create: "직원 추가", staff_update: "직원 정보 수정", staff_activate: "재활성화", staff_deactivate: "비활성화", staff_move_dept: "부서 이동", staff_delete: "직원 삭제", staff_set_role: "권한 변경", settings_update: "설정 변경", bootstrap_super_admin: "프로그램 관리자 계정 생성", ops_reset: "초기화(보관 후 비우기)", ops_restore: "초기화 되살리기", ops_reset_denied: "초기화 거절(PIN)", ops_restore_denied: "되살리기 거절(PIN)", signup_request: "가입 신청", signup_approve: "가입 승인", signup_reject: "가입 거절" };
+  // [2026-12-03 0025] 권한 3등급(모두 자기 부서만) + 관리자. [2026-12-04 대표 결정] 화면 이름: 일반 · 책임자(staff + lead) · 부서장 · 관리자(OWNER). 저장 값은 그대로
+  const ROLE = { super_admin: "관리자(OWNER)", dept_admin: "부서장", staff: "일반" };
+  const roleName = s => s.role === "staff" && s.lead ? "책임자" : ROLE[s.role];   // [web] 부서장 = 자기 부서 직원·권한 관리 · 책임자 지정
+  const GRADE = { staff: "일반", lead: "책임자", dept_admin: "부서장", super_admin: "관리자(OWNER)" };
+  const gradeOf = s => s.role === "staff" && s.lead ? "lead" : s.role;
+  const ACTION = { login: "로그인", login_locked: "로그인 잠금", pin_changed: "PIN 변경", pin_reset: "PIN 초기화", unlock: "잠금 해제", staff_create: "직원 추가", staff_update: "직원 정보 수정", staff_activate: "재활성화", staff_deactivate: "비활성화", staff_move_dept: "부서 이동", staff_delete: "직원 삭제", staff_set_role: "권한 변경", staff_set_lead: "책임자 지정·해제", settings_update: "설정 변경", bootstrap_super_admin: "프로그램 관리자 계정 생성", ops_reset: "초기화(보관 후 비우기)", ops_restore: "초기화 되살리기", ops_reset_denied: "초기화 거절(PIN)", ops_restore_denied: "되살리기 거절(PIN)", signup_request: "가입 신청", signup_approve: "가입 승인", signup_reject: "가입 거절" };
   // [web] 초기화(보관 후 비우기): 고를 수 있는 항목. 분실물·처리 이력·인수 확인·직원·설정·객실 목록은 대상이 아니다
   const RESET_COLS = [["roomSvc", "청소·재실 기록(퇴실 완료·청소 단계·재실 요청·VIP·담당 변경)"], ["deliveries", "불출"], ["tasks", "업무(이슈·요청·수리) — 처리 이력은 남음"], ["roomNotes", "객실 비고"], ["manualStays", "직접 추가한 예약"], ["stock", "수건 재고"], ["roomDays", "날짜별 객실 상태(예약표·청소표 반영분)"], ["stayIndex", "투숙 기간(예약표)"]];
   const rs = { counts: null, batches: null, msg: "", err: false, busy: false };
@@ -28,14 +31,38 @@
       ${rs.batches == null ? `<p class="sp-g">불러오는 중…</p>` : !rs.batches.length ? `<p class="sp-g">아직 없습니다.</p>` : `<div class="scroll"><table class="sp-t"><thead><tr><th>시각</th><th>건수</th><th>항목</th><th></th></tr></thead><tbody>${rs.batches.map(b => `<tr><td>${esc(fmtB(b))}</td><td>${b.n}</td><td>${esc(Object.keys(b.cols || {}).map(k => ((RESET_COLS.find(x => x[0] === k) || [k, k])[1].split("(")[0]) + " " + b.cols[k]).join(", "))}</td><td>${b.restored ? `<span class="sp-c">되살림</span>` : `<form class="sp-form sp-restoref" data-batch="${esc(b.batch)}"><input name="pin" type="password" inputmode="numeric" maxlength="6" placeholder="내 PIN" autocomplete="off"><button class="btn sm">되살리기</button></form>`}</td></tr>`).join("")}</tbody></table></div>`}
     </section>`;
   }
-  // 부서별 직급 목록(고르거나 직접 적을 수 있음)
+  // [2026-12-04 대표 결정] 직함은 부서별 고정 목록에서 고르고, 직함을 고르면 권한 등급이 자동으로 정해진다(docs/운영투입-감사-기준.md 6장).
+  //   g = 권한 등급(staff 일반 · lead 책임자 · dept_admin 부서장 · super_admin 관리자), night = 프론트 야간 파트(본관·신관 모두, 설정 bothB)
+  //   권한을 실제로 주는 것은 서버 함수(staff-admin)다: 부서장 지정은 관리자(OWNER)만, 책임자 지정은 부서장(자기 부서)·관리자(OWNER).
+  //   관리자(OWNER) 계정은 이 화면에서 만들지 못한다(처음 한 번 만들기 전용) → 관리 부서에 추가하는 계정은 일반 권한
   const TITLES = {
-    FO: ["인턴", "프론트 사원", "주임", "대리", "프론트 매니저", "프론트 팀장"],
-    HK: ["룸메이드", "하우스맨", "인스펙터", "주임", "하우스키핑 팀장"],
-    FM: ["시설 기사", "주임", "시설 팀장"],
-    MG: ["대표", "관리자"]
+    FO: [{ t: "매니저", g: "staff" }, { t: "야간 매니저", g: "staff", night: true }, { t: "총괄매니저", g: "lead" }, { t: "총괄 팀장", g: "dept_admin" }],
+    HK: [{ t: "룸메이드", g: "staff" }, { t: "하우스맨", g: "staff" }, { t: "하우스키핑 팀장", g: "dept_admin" }],
+    FM: [{ t: "시설 팀장", g: "dept_admin" }],   // 2026-12-04 대표 결정: 시설 직함은 "시설 팀장"(부서장)만 → 시설 계정 승인 · 추가는 관리자(OWNER)만
+    MG: [{ t: "관리자", g: "super_admin" }]
   };
-  const titleLists = () => Object.keys(TITLES).map(c => `<datalist id="spT-${c}">${TITLES[c].map(t => `<option value="${esc(t)}">`).join("")}</datalist>`).join("");
+  const titleOf = (dept, title) => (TITLES[dept] || []).find(x => x.t === title) || null;
+  const supMe = () => { const me = A(); return !!(me && me.owner && me.kind === "personal"); };
+  // 이 로그인이 줄 수 있는 직함만(권한 밖의 직함은 보이지 않는다): 부서장 = 일반·책임자까지, 관리자(OWNER) = 부서장까지. 관리 부서는 "관리자" 하나(권한은 일반으로 만들어짐)
+  const grantable = dept => (TITLES[dept] || []).filter(x => dept === "MG" ? supMe() : x.g === "staff" || x.g === "lead" || (x.g === "dept_admin" && supMe()));
+  const newGrade = (dept, x) => !x ? "" : dept === "MG" ? "staff" : x.g;   // 새로 만들거나 바꿀 때 실제로 주는 등급
+  const noTitle = dept => !grantable(dept).length;   // 내가 줄 수 있는 직함이 없는 부서(시설: 부서장 직함뿐이라 관리자(OWNER)만)
+  const gradeNote = (dept, title) => { const x = titleOf(dept, title); return noTitle(dept) && !x ? "이 부서의 직함은 관리자(OWNER)만 줄 수 있습니다. 관리자에게 요청하십시오" : !x ? "직함을 고르면 권한이 정해집니다" : "권한: " + GRADE[newGrade(dept, x)] + (x.night ? " · 프론트 야간 파트(본관·신관 모두)" : "") + (dept === "MG" ? " · 관리자(OWNER) 권한은 여기서 줄 수 없습니다" : ""); };
+  // 직함 고르기 칸. cur가 목록에 없으면(예전에 적은 직함) 맨 위에 "그대로 두기"로 보여 준다
+  const titleSel = (dept, cur, attrs) => { const L = grantable(dept), has = L.some(x => x.t === cur);
+    return `<select ${attrs} aria-label="직함"><option value="${has || !cur ? "" : esc(cur)}">${has || !cur ? "직함 고르기" : esc(cur) + " (그대로 두기)"}</option>${L.map(x => `<option value="${esc(x.t)}" ${x.t === cur ? "selected" : ""}>${esc(x.t)}</option>`).join("")}</select>`; };
+  // 정보 수정의 권한 안내: 직함을 그대로 두면 지금 권한 그대로(직함 기준과 다르면 함께 보여 줌), 바꾸면 그 직함의 권한
+  const editNote = (s, v) => { const dc = deptCode(s.dept_id), x = titleOf(dc, v); if (v !== (s.title || "")) return gradeNote(dc, v);
+    return "지금 권한: " + roleName(s) + (x && newGrade(dc, x) !== gradeOf(s) ? " (직함 기준: " + GRADE[newGrade(dc, x)] + ")" : !x && v ? " · 예전 직함 — 목록에서 다시 골라 주십시오" : ""); };
+  // 직함에 맞춰 권한을 맞춘다(승인·추가·수정 뒤). 실패하면 무엇이 안 됐는지 알려 준다. cur = 지금 저장된 { role, lead }
+  async function applyGrade(uid, dept, x, cur) {
+    const g = newGrade(dept, x), wantRole = g === "dept_admin" ? "dept_admin" : "staff", wantLead = g === "lead";
+    let role = cur.role, lead = !!cur.lead;
+    try {
+      if (role !== wantRole) { await call({ action: "set_role", user_id: uid, role: wantRole }); role = wantRole; lead = false; }   // 서버가 권한을 바꿀 때 책임자 표시를 끈다
+      if (role === "staff" && lead !== wantLead) await call({ action: "set_lead", user_id: uid, lead: wantLead });
+    } catch (e) { throw new Error("직함은 저장했지만 권한(" + GRADE[g] + ")은 맞추지 못했습니다: " + (e && e.message || e) + " — 직원 목록의 권한 단추로 맞춰 주십시오."); }
+  }
   const st = { open: false, data: null, depts: [], logs: null, msg: "", err: false, shown: null, tab: "staff" };
   const fmt = t => { if (!t) return ""; const d = new Date(t); return (d.getMonth() + 1) + "/" + d.getDate() + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
   const A = () => window.OPS.Auth;
@@ -85,33 +112,32 @@
     if (me.kind === "legacy" && me.legacyOwner) {
       body = `<section class="sp-card"><h3>개인 프로그램 관리자 계정 만들기</h3>
         <p class="sp-g">처음 한 번만 합니다. 만든 뒤에는 이 계정(부서 공용)이 아니라 <b>개인 아이디</b>로 로그인해 직원을 등록합니다. 임시 PIN은 한 번만 보이니 바로 적어 두십시오.</p>
-        <form id="spBoot" class="sp-form"><label>이름 <span class="sp-c">로그인 아이디</span><input name="name" required maxlength="20" placeholder="예: 홍길동"></label><label>직급<input name="title" required maxlength="30" list="spT-MG"></label><button class="btn main">만들기</button></form>${titleLists()}</section>`;
+        <form id="spBoot" class="sp-form"><label>이름 <span class="sp-c">로그인 아이디</span><input name="name" required maxlength="20" placeholder="예: 홍길동"></label><label>직함<select name="title"><option value="관리자">관리자</option></select></label><button class="btn main">만들기</button></form></section>`;
     } else if (st.data) {
       const tabs = [["staff", "직원·권한"]].concat(sup ? [["settings", "일반 설정"], ["audit", "감사 로그"]] : []);
       body = `<div class="sp-tabs">${tabs.map(([k, n]) => `<button type="button" data-sptab="${k}" aria-pressed="${st.tab === k}">${n}</button>`).join("")}</div>`;
       if (st.tab === "staff") {
-        const pend = st.data.staff.filter(x => x.pending), pv = id => (st.pv || {})[id] || {};   // pv: 목록을 다시 불러와도 적던 직급·부서·권한 유지
+        const addDept = sup ? (st.addDept && st.depts.some(d => d.code === st.addDept) ? st.addDept : (st.depts.filter(d => d.code !== "MN")[0] || {}).code || "FO") : deptCode(st.data.me.dept_id);
+        const pend = st.data.staff.filter(x => x.pending), pv = id => (st.pv || {})[id] || {};   // pv: 목록을 다시 불러와도 고른 직함·부서 유지
+        const pd = s => sup && pv(s.user_id).dept ? pv(s.user_id).dept : deptCode(s.dept_id);   // 승인할 부서(관리자가 바꿀 수 있음)
+        const pt = s => { const t = pv(s.user_id).title != null ? pv(s.user_id).title : s.title || ""; return titleOf(pd(s), t) && grantable(pd(s)).some(x => x.t === t) ? t : ""; };
         body += `<section class="sp-card sp-pend" id="spPend"><h3>가입 신청 · 승인 대기${pend.length ? `<span class="sp-n">${pend.length}</span>` : ""}</h3>
-          <p class="sp-g">직원이 로그인 화면에서 부서를 고르고 <b>이름 + PIN</b>으로 신청한 것입니다. 본인이 맞는지 확인하고 승인하십시오. 승인하면 바로 그 이름과 PIN으로 들어옵니다. 모르는 이름은 거절하십시오(계정이 지워집니다).${sup ? "" : " 부서장은 자기 부서 신청만 보입니다."}</p>
-          ${pend.length ? `<div class="scroll"><table class="sp-t"><thead><tr><th>이름</th><th>신청 부서</th><th>신청 시각</th><th>직급</th>${sup ? "<th>권한</th>" : ""}<th></th></tr></thead><tbody>
+          <p class="sp-g">직원이 로그인 화면에서 부서를 고르고 <b>이름 + PIN</b>으로 신청한 것입니다. 본인이 맞는지 확인하고 <b>직함을 고른 뒤</b> 승인하십시오. 직함에 따라 권한이 자동으로 정해집니다. 승인하면 바로 그 이름과 PIN으로 들어옵니다. 모르는 이름은 거절하십시오(계정이 지워집니다).${sup ? "" : " 부서장은 자기 부서 신청만 보입니다."}</p>
+          ${pend.length ? `<div class="scroll"><table class="sp-t"><thead><tr><th>이름</th><th>신청 부서</th><th>신청 시각</th><th>직함 → 권한</th><th></th></tr></thead><tbody>
           ${pend.map(s => `<tr data-pu="${s.user_id}"><td><b>${esc(s.name)}</b> <span class="sp-c">${esc(s.login_id)}</span></td>
             <td>${sup ? `<select class="sp-pd" aria-label="부서">${st.depts.filter(d => ["FO", "HK", "FM"].includes(d.code)).map(d => `<option value="${esc(d.code)}" ${(pv(s.user_id).dept ? pv(s.user_id).dept === d.code : d.id === s.dept_id) ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select>` : esc(deptName(s.dept_id))}</td>
             <td>${fmt(s.created_at)}</td>
-            <td><input class="sp-pt" maxlength="30" list="spT-${esc(deptCode(s.dept_id))}" placeholder="골라 주십시오" value="${esc(pv(s.user_id).title != null ? pv(s.user_id).title : s.title || "")}" aria-label="직급">
-              ${sup || deptCode(s.dept_id) === "FO" ? `<label class="sp-chk sp-nt"><input type="checkbox" class="sp-pn" ${pv(s.user_id).night ? "checked" : ""}> 프론트 야간 파트 <span class="sp-c">본관·신관 모두</span></label>` : ""}</td>
-            ${sup ? `<td><select class="sp-pr" aria-label="권한"><option value="staff">매니저</option><option value="dept_admin" ${pv(s.user_id).role === "dept_admin" ? "selected" : ""}>부서장</option></select></td>` : ""}
-            <td class="sp-a"><button type="button" class="btn sm main" data-sp="approve" data-u="${s.user_id}">승인</button><button type="button" class="btn sm sp-del" data-sp="reject" data-u="${s.user_id}">거절</button></td></tr>`).join("")}
-          </tbody></table></div>` : `<p class="sp-g">승인 대기 중인 신청이 없습니다.</p>`}${titleLists()}</section>
-          <details class="sp-card"><summary><b>직원 직접 추가</b> <span class="sp-c">예외 — 보통은 직원이 가입 신청하고 여기서 승인</span></summary>
+            <td>${titleSel(pd(s), pt(s), 'class="sp-pt"')}<span class="sp-c sp-gr">${esc(gradeNote(pd(s), pt(s)))}</span></td>
+            <td class="sp-a"><button type="button" class="btn sm main" data-sp="approve" data-u="${s.user_id}" ${noTitle(pd(s)) ? "disabled" : ""}>승인</button><button type="button" class="btn sm sp-del" data-sp="reject" data-u="${s.user_id}">거절</button></td></tr>`).join("")}
+          </tbody></table></div>` : `<p class="sp-g">승인 대기 중인 신청이 없습니다.</p>`}</section>
+          <details class="sp-card" id="spAddBox" ${st.addOpen ? "open" : ""}><summary><b>직원 직접 추가</b> <span class="sp-c">예외 — 보통은 직원이 가입 신청하고 여기서 승인</span></summary>
           <p class="sp-g">휴대폰이 없거나 직접 신청하기 어려운 직원만 여기서 만듭니다. 저장하면 <b>임시 PIN이 한 번만</b> 나옵니다 — 직원에게 직접 전하고, 직원은 첫 로그인 때 자기 PIN으로 바꿉니다.</p>
           <form id="spAdd" class="sp-form">
-            ${sup ? `<label>부서<select name="dept_code" id="spDept">${st.depts.filter(d => d.code !== "MN").map(d => `<option value="${esc(d.code)}">${esc(d.name)}</option>`).join("")}</select></label>` : `<label>부서<input value="${esc(deptName(st.data.me.dept_id))}" disabled></label>`}
+            ${sup ? `<label>부서<select name="dept_code" id="spDept">${st.depts.filter(d => d.code !== "MN").map(d => `<option value="${esc(d.code)}" ${d.code === addDept ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select></label>` : `<label>부서<input value="${esc(deptName(st.data.me.dept_id))}" disabled></label>`}
             <label>이름<input name="name" required maxlength="20" placeholder="예: 홍길동"></label>
-            <label>직급<input name="title" id="spTitle" required maxlength="30" list="spT-${esc(sup ? (st.depts[0] || {}).code || "FO" : deptCode(st.data.me.dept_id))}" placeholder="골라 주십시오"></label>
-            ${sup ? `<label>권한<select name="role"><option value="staff">매니저</option><option value="dept_admin">부서장</option></select></label>` : ""}
+            <label>직함 <span class="sp-c" id="spGrade">${esc(gradeNote(addDept, st.addTitle || ""))}</span>${titleSel(addDept, titleOf(addDept, st.addTitle || "") ? st.addTitle : "", 'name="title" id="spTitle" required')}</label>
             <label>아이디 <span class="sp-c">같은 이름이 있을 때만</span><input name="login_id" maxlength="20" placeholder="비우면 이름 (예: 홍길동2)"></label>
-            <label class="sp-chk" id="spNightL" ${(sup ? (st.depts.filter(d => d.code !== "MN")[0] || {}).code : deptCode(st.data.me.dept_id)) === "FO" ? "" : "hidden"}><input type="checkbox" name="night" value="1"> 프론트 야간 파트 <span class="sp-c">본관·신관 모두 보기</span></label>
-            <button class="btn main">추가</button></form></details>
+            <button class="btn main" ${noTitle(addDept) ? "disabled" : ""}>추가</button></form></details>
           <section class="sp-card"><h3>직원 목록 <span class="sp-c">${st.data.staff.filter(x => !x.pending).length}명</span></h3>
           <div class="scroll"><table class="sp-t"><thead><tr><th>이름</th><th>아이디</th><th>부서</th><th>권한</th><th>상태</th><th>최근 로그인</th><th></th></tr></thead><tbody>
           ${st.data.staff.filter(x => !x.pending).map(s => {
@@ -123,11 +149,17 @@
               locked ? `<button type="button" class="btn sm" data-sp="unlock" data-u="${s.user_id}">잠금 해제</button>` : "",
               self ? "" : `<button type="button" class="btn sm" data-sp="set_active" data-u="${s.user_id}" data-v="${!s.active}">${s.active ? "비활성화" : "재활성화"}</button>`,
               sup && !self ? `<button type="button" class="btn sm" data-sp="set_role" data-u="${s.user_id}" data-v="${s.role === "dept_admin" ? "staff" : "dept_admin"}">${s.role === "dept_admin" ? "부서장 해제" : "부서장 지정"}</button>` : "",
-              s.role === "staff" && s.active && !self ? `<button type="button" class="btn sm sp-lead" data-sp="set_lead" data-u="${s.user_id}" data-v="${!s.lead}">${s.lead ? "책임 매니저 해제" : "책임 매니저 지정"}</button>` : "",
+              s.role === "staff" && s.active && !self ? `<button type="button" class="btn sm sp-lead" data-sp="set_lead" data-u="${s.user_id}" data-v="${!s.lead}">${s.lead ? "책임자 해제" : "책임자 지정"}</button>` : "",
               self ? "" : `<button type="button" class="btn sm sp-del" data-sp="delete" data-u="${s.user_id}">삭제</button>`,
               sup && !self ? `<select class="sp-mv" data-sp="move_dept" data-u="${s.user_id}" aria-label="부서 이동">${st.depts.filter(d => d.code !== "MN" || d.id === s.dept_id).map(d => `<option value="${esc(d.code)}" ${d.id === s.dept_id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select>` : ""
             ].join("");
-            return `<tr class="${s.active ? "" : "sp-off"}"><td><b>${esc(s.name)}</b>${s.title ? ` <span class="sp-c">${esc(s.title)}</span>` : ""}${bothHas(s.user_id) ? ` <span class="sx ok sp-both" title="설정의 '본관·신관 모두 보는 직원'에 켜져 있음">본관·신관 모두</span>` : ""}</td><td>${esc(s.login_id)}</td><td>${esc(deptName(s.dept_id))}</td><td>${roleName(s)}</td><td>${status(s)}${s.guard && s.guard.failed_count ? ` <span class="sp-c">실패 ${s.guard.failed_count}</span>` : ""}</td><td>${fmt(s.guard && s.guard.last_login_at)}</td><td class="sp-a">${acts}</td></tr>`;
+            // 직함이 고정 목록에 없거나(예전에 적은 직함 · 빈칸) 직함 기준 권한과 지금 권한이 다르면 알려 준다(관리 부서 제외)
+            const dc = deptCode(s.dept_id), tx = titleOf(dc, s.title), odd = isSup || dc === "MG" ? "" : !tx ? `<span class="sx wait sp-tfix" title="직함을 고정 목록에서 다시 골라 주십시오(정보 수정). 고르기 전까지 권한은 지금 그대로입니다">직함 다시 고르기</span>` : newGrade(dc, tx) !== gradeOf(s) ? `<span class="sx wait sp-tfix" title="이 직함의 기준 권한은 ${esc(GRADE[newGrade(dc, tx)])}입니다. 정보 수정에서 직함을 다시 고르면 맞춰집니다">직함 기준(${esc(GRADE[newGrade(dc, tx)])})과 다름</span>` : "";
+            const editRow = st.edit === s.user_id && !isSup ? `<tr class="sp-editr"><td colspan="7"><form id="spEdit" class="sp-form" data-u="${s.user_id}"><label>이름<input name="name" required maxlength="20" value="${esc(s.name)}"></label>
+              <label>직함 <span class="sp-c" id="spEGrade">${esc(editNote(s, s.title || ""))}</span>${titleSel(dc, s.title || "", 'name="title" id="spETitle"')}</label>
+              <label>아이디 <span class="sp-c">보통 이름과 같게</span><input name="login_id" maxlength="20" value="${esc(s.login_id)}"></label>
+              <button class="btn main">저장</button><button type="button" class="btn" data-sp="edit_close">취소</button></form></td></tr>` : "";
+            return `<tr class="${s.active ? "" : "sp-off"}"><td><b>${esc(s.name)}</b>${s.title ? ` <span class="sp-c">${esc(s.title)}</span>` : ""}${odd}${bothHas(s.user_id) ? ` <span class="sx ok sp-both" title="설정의 '본관·신관 모두 보는 직원'에 켜져 있음">본관·신관 모두</span>` : ""}</td><td>${esc(s.login_id)}</td><td>${esc(deptName(s.dept_id))}</td><td>${roleName(s)}</td><td>${status(s)}${s.guard && s.guard.failed_count ? ` <span class="sp-c">실패 ${s.guard.failed_count}</span>` : ""}</td><td>${fmt(s.guard && s.guard.last_login_at)}</td><td class="sp-a">${acts}</td></tr>${editRow}`;
           }).join("")}</tbody></table></div>
           <p class="sp-g">비활성화해도 그 직원이 남긴 업무 기록은 지워지지 않습니다. 잠금: 누적 10회 실패 15분, 15회 30분, 그 이상은 여기서 잠금 해제.</p></section>`;
       } else if (st.tab === "settings") {
@@ -138,7 +170,7 @@
           <label class="sp-chk"><input type="checkbox" name="legacy_dept_login" ${s.legacy_dept_login ? "checked" : ""}> 부서 공용 PIN(4자리) 로그인 허용 — 끄면 <b>즉시</b> 로그인 화면에서 공용 PIN이 사라지고, 이미 공용 PIN으로 열려 있는 기기도 기록을 읽고 쓰지 못합니다</label>
           <label class="sp-chk"><input type="checkbox" disabled ${s.otp_required ? "checked" : ""}> 관리자 2단계 인증(OTP) — 보류</label>
           <button class="btn main">저장</button></form>
-          <p class="sp-g">부서 관리자는 직원·권한 탭에서 직원별로 지정·해제합니다. 화면 조작이 없으면 설정한 시간 뒤 자동으로 로그인 화면으로 돌아갑니다.</p></section>` + resetCard();
+          <p class="sp-g">부서장은 직원·권한 탭에서 직함으로 정합니다(직원별 지정·해제 단추도 있습니다). 화면 조작이 없으면 설정한 시간 뒤 자동으로 로그인 화면으로 돌아갑니다.</p></section>` + resetCard();
       } else {
         body += `<section class="sp-card"><h3>감사 로그 <span class="sp-c">최근 60건</span></h3>${st.logs ? `<div class="scroll"><table class="sp-t"><thead><tr><th>시각</th><th>누가</th><th>무엇을</th><th>대상</th></tr></thead><tbody>
           ${st.logs.map(l => `<tr><td>${fmt(l.at)}</td><td>${esc(nameOf(l.actor_id))}</td><td>${esc(ACTION[l.action] || l.action)}</td><td>${esc(l.target_id && l.target_id !== l.actor_id ? (l.before && l.before.name && l.action === "staff_delete" ? l.before.name : nameOf(l.target_id)) : "")}${l.after && l.after.login_id ? " (" + esc(l.after.login_id) + ")" : ""}</td></tr>`).join("")}</tbody></table></div>` : "불러오는 중…"}</section>`;
@@ -183,10 +215,14 @@
       else {
         const body = { action: "approve", user_id: u, title: q(".sp-pt") ? q(".sp-pt").value : "" };
         if (q(".sp-pd")) body.dept_code = q(".sp-pd").value;
-        if (q(".sp-pr")) body.role = q(".sp-pr").value;
-        const night = !!(q(".sp-pn") && q(".sp-pn").checked), fd = body.dept_code || deptCode(s && s.dept_id);
-        const r = await act(() => call(body), (s ? s.name : "") + " 승인했습니다. 이제 그 이름과 PIN으로 들어올 수 있습니다.");
-        if (r && night) await setNight(u, fd);
+        const fd = body.dept_code || deptCode(s && s.dept_id), x = titleOf(fd, body.title);
+        if (!x) { st.msg = (s ? s.name + " — " : "") + "직함을 골라 주십시오. 직함에 따라 권한이 정해집니다."; st.err = true; render(); return; }
+        const g = newGrade(fd, x);
+        if (g === "dept_admin") body.role = "dept_admin";   // 부서장 지정은 서버가 관리자(OWNER)에게만 허용
+        const r = await act(async () => { const d = await call(body); if (g === "lead") await applyGrade(u, fd, x, { role: "staff", lead: false }); return d; },
+          (s ? s.name : "") + " 승인했습니다(" + x.t + " · 권한 " + GRADE[g] + "). 이제 그 이름과 PIN으로 들어올 수 있습니다.");
+        if (r && x.night) await setNight(u, fd);
+        if (r && st.pv) delete st.pv[u];
       }
       paintBadge(); return;
     }
@@ -200,22 +236,29 @@
       if (!confirm((s ? s.name : "") + " 직원을 삭제합니다.\n\n· 로그인 계정과 직원 정보가 지워지며 되돌릴 수 없습니다.\n· 그동안 남긴 업무 기록과 작성자 이름은 그대로 남습니다.\n· 잠시 쉬는 직원이면 삭제 대신 '비활성화'를 쓰십시오.")) return;
       await act(() => call({ action: "delete", user_id: u }), "삭제했습니다.");
     }
-    else if (a === "set_lead") await act(() => call({ action: "set_lead", user_id: u, lead: b.dataset.v === "true" }), b.dataset.v === "true" ? "책임 매니저로 지정했습니다. 그 직원이 다시 로그인하면 적용됩니다." : "책임 매니저를 해제했습니다. 그 직원이 다시 로그인하면 적용됩니다.");
+    else if (a === "set_lead") await act(() => call({ action: "set_lead", user_id: u, lead: b.dataset.v === "true" }), b.dataset.v === "true" ? "책임자로 지정했습니다. 그 직원이 다시 로그인하면 적용됩니다." : "책임자를 해제했습니다. 그 직원이 다시 로그인하면 적용됩니다.");
     else if (a === "set_role") await act(() => call({ action: "set_role", user_id: u, role: b.dataset.v }), "권한을 바꿨습니다.");
-    else if (a === "edit") {
-      const name = prompt("이름", s ? s.name : ""); if (name === null) return;
-      const opts = TITLES[deptCode(s && s.dept_id)] || [];
-      const title = prompt("직급" + (opts.length ? " (예: " + opts.join(", ") + ")" : ""), s ? s.title : ""); if (title === null) return;
-      const login_id = prompt("로그인 아이디(보통 이름과 같게. 같은 이름이 있으면 홍길동2처럼)", s ? (s.login_id === (s.name || "").replace(/\s+/g, "") ? name.replace(/\s+/g, "") : s.login_id) : ""); if (login_id === null) return;
-      await act(() => call({ action: "update", user_id: u, name, title, login_id }), "정보를 바꿨습니다.");
-    }
+    else if (a === "edit") { st.edit = st.edit === u ? null : u; st.msg = ""; render(); const f = document.getElementById("spEdit"); if (f && f.scrollIntoView) f.scrollIntoView({ block: "nearest" }); }
+    else if (a === "edit_close") { st.edit = null; render(); }
   });
   // 승인 대기 줄에 적는 값 기억(다시 그려도 유지)
-  const keepPv = e => { const tr = e.target.closest && e.target.closest("#spPend tr[data-pu]"); if (!tr) return false; const q = c => tr.querySelector(c); st.pv = st.pv || {}; st.pv[tr.dataset.pu] = { title: q(".sp-pt") ? q(".sp-pt").value : null, dept: q(".sp-pd") ? q(".sp-pd").value : "", night: !!(q(".sp-pn") && q(".sp-pn").checked), role: q(".sp-pr") ? q(".sp-pr").value : "" }; return true; };
+  const keepPv = e => { const tr = e.target.closest && e.target.closest("#spPend tr[data-pu]"); if (!tr) return false; const q = c => tr.querySelector(c); st.pv = st.pv || {}; st.pv[tr.dataset.pu] = { title: q(".sp-pt") ? q(".sp-pt").value : null, dept: q(".sp-pd") ? q(".sp-pd").value : "" }; return true; };
   document.addEventListener("input", keepPv);
+  document.addEventListener("toggle", e => { if (e.target && e.target.id === "spAddBox") st.addOpen = e.target.open; }, true);   // 다시 그려도 "직원 직접 추가"가 접히지 않게
   document.addEventListener("change", async e => {
-    if (keepPv(e)) return;
-    if (e.target.id === "spDept") { const t = document.getElementById("spTitle"); if (t) { t.setAttribute("list", "spT-" + e.target.value); t.value = ""; } const nl = document.getElementById("spNightL"); if (nl) { nl.hidden = e.target.value !== "FO"; if (nl.hidden) nl.querySelector("input").checked = false; } return; }
+    if (keepPv(e)) { render(); return; }   // 직함·부서를 고르면 권한 안내와 직함 목록을 다시 그린다
+    if (e.target.id === "spDept" || e.target.id === "spTitle") {   // 직접 추가: 부서를 바꾸면 그 부서의 직함 목록으로, 직함을 고르면 권한 안내
+      const f = e.target.form, keep = {}; if (f) new FormData(f).forEach((v, k) => { keep[k] = v; });
+      if (e.target.id === "spDept") { st.addDept = e.target.value; st.addTitle = ""; } else st.addTitle = e.target.value;
+      render();
+      const nf = document.getElementById("spAdd"); if (nf) ["name", "login_id"].forEach(k => { if (nf.elements[k] && keep[k] != null) nf.elements[k].value = keep[k]; });
+      return;
+    }
+    if (e.target.id === "spETitle") {   // 정보 수정: 고른 직함의 권한 안내
+      const s = st.data && st.data.staff.find(x => x.user_id === st.edit), g = document.getElementById("spEGrade");
+      if (s && g) g.textContent = editNote(s, e.target.value);
+      return;
+    }
     const sel = e.target.closest && e.target.closest("select[data-sp=move_dept]"); if (!sel) return;
     if (!confirm("부서를 옮깁니다.")) { render(); return; }
     await act(() => call({ action: "move_dept", user_id: sel.dataset.u, dept_code: sel.value }), "부서를 옮겼습니다.");
@@ -225,9 +268,33 @@
     e.preventDefault();
     const v = Object.fromEntries(new FormData(f).entries());
     if (f.id === "spAdd" || f.id === "spBoot") {
-      const r = await act(() => call(Object.assign({ action: f.id === "spBoot" ? "bootstrap" : "create" }, v)), f.id === "spBoot" ? "프로그램 관리자 계정을 만들었습니다. 잠금 후 개인 아이디로 로그인하십시오." : "직원을 추가했습니다.");
+      const boot = f.id === "spBoot", dc = boot ? "MG" : v.dept_code || deptCode(st.data && st.data.me.dept_id), x = boot ? null : titleOf(dc, v.title);
+      if (!boot && !x) { st.msg = "직함을 골라 주십시오. 직함에 따라 권한이 정해집니다."; st.err = true; render(); return; }
+      const g = boot ? "" : newGrade(dc, x);
+      if (g === "dept_admin") v.role = "dept_admin";   // 부서장 지정은 서버가 관리자(OWNER)에게만 허용
+      const r = await act(async () => { const d = await call(Object.assign({ action: boot ? "bootstrap" : "create" }, v)); if (g === "lead" && d && d.user_id) await applyGrade(d.user_id, dc, x, { role: "staff", lead: false }); return d; },
+        boot ? "프로그램 관리자 계정을 만들었습니다. 잠금 후 개인 아이디로 로그인하십시오." : "직원을 추가했습니다(" + x.t + " · 권한 " + GRADE[g] + ").");
       if (r && r.temp_pin) { st.shown = { name: v.name, pin: r.temp_pin, login_id: r.login_id }; render(); }
-      if (r && r.user_id && v.night && f.id === "spAdd") await setNight(r.user_id, v.dept_code || deptCode(st.data && st.data.me.dept_id));
+      if (r && r.user_id && x && x.night) await setNight(r.user_id, dc);
+      if (r && !boot) { st.addTitle = ""; render(); }
+    } else if (f.id === "spEdit") {
+      // [2026-12-04] 정보 수정: 이름·직함·아이디를 한 번에. 직함을 바꾸면 그 직함의 권한으로 맞춘다(권한이 바뀌면 한 번 묻는다). 직함을 그대로 두면 권한도 그대로
+      const u = f.dataset.u, s = st.data && st.data.staff.find(z => z.user_id === u); if (!s) return;
+      const dc = deptCode(s.dept_id), x = titleOf(dc, v.title), changed = v.title !== (s.title || "");
+      if (!v.title) { st.msg = "직함을 골라 주십시오."; st.err = true; render(); return; }
+      const g = x ? newGrade(dc, x) : "", differs = !!x && g !== gradeOf(s);
+      let move = false;
+      if (differs && changed) { if (!confirm(`${s.name} 직함을 "${x.t}"(으)로 바꾸면 권한이 ${roleName(s)} → ${GRADE[g]}(으)로 바뀝니다.\n그 직원이 다시 로그인하면 적용됩니다. 바꿀까요?`)) return; move = true; }
+      else if (differs) move = confirm(`${s.name}: 직함 "${x.t}"의 기준 권한은 ${GRADE[g]}인데 지금 권한은 ${roleName(s)}입니다.\n기준에 맞출까요?\n(취소 = 권한은 그대로 두고 나머지만 저장)`);
+      const wasNight = !!(titleOf(dc, s.title) || {}).night;
+      const r = await act(async () => { const d = await call({ action: "update", user_id: u, name: v.name, title: v.title, login_id: v.login_id }); if (move) await applyGrade(u, dc, x, { role: s.role, lead: s.lead }); return d; },
+        "정보를 바꿨습니다." + (move ? " 권한: " + GRADE[g] + "." : ""));
+      if (r) {
+        st.edit = null;
+        if (changed && x && x.night && !bothHas(u)) await setNight(u, dc);
+        else if (changed && wasNight && !(x && x.night) && bothHas(u)) { try { await window.OPS_BOTHB.set(u, false); st.msg += " 프론트 야간 파트를 껐습니다."; } catch (e) { st.msg += " 다만 야간 파트 끄기는 저장하지 못했습니다. 설정의 '본관·신관 모두 보는 직원'에서 꺼 주십시오."; st.err = true; } }
+        render();
+      }
     } else if (f.id === "spReset" || f.classList.contains("sp-restoref")) {
       // [web] 초기화 · 되살리기
       const isReset = f.id === "spReset", fd = new FormData(f), pin = String(fd.get("pin") || "");

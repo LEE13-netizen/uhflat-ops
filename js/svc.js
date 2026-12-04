@@ -98,11 +98,15 @@
   }
 
   // 재실 요청 종류. "정비"는 청소표에 적힌 종류(재실청소·전체재실)로 보인다
-  const REQ_KINDS = ["정비", "쓰레기 수거", "수건 교체", "침구 교체", "비품 전달"];
+  // [web] 2026-12-04(2단계 ③) "전체 정비" = 손님이 전체 청소를 요청함 → 그날 그 방의 청소 종류가 전체 청소(전체재실)가 된다(rows의 kind)
+  const REQ_KINDS = ["정비", "전체 정비", "쓰레기 수거", "수건 교체", "침구 교체", "비품 전달"];
+  const NORET_TO = "20:00";   // "복귀 모름" = 이 시각까지 청소할 수 있는 것으로 저장
+  const reqFull = s => !!(s && s.reply && s.reply.type === "time" && (s.reply.kinds || []).includes("전체 정비"));
   function reqText(row) {
     const r = (row.s || {}).reply; if (!r) return "";
     const k = (r.kinds || []).map(x => x === "정비" ? row.kind : x);
-    const t = k.join(" + ") + (r.items ? (k.length ? " · " : "") + r.items : "");
+    if (r.noRet) k.unshift("복귀 모름");   // 복귀 예정 시각을 모르는 요청: 시간대(~20:00) 옆에 항상 같이 보인다
+    const t = k.join(" + ").replace(/^복귀 모름 \+ /, "복귀 모름 · ") + (r.items ? (k.length ? " · " : "") + r.items : "");
     // [web] 2026-12-04 고정 메모: 그날 요청을 직접 넣었어도 요청 글 끝에 붙여 보인다(고정 규칙으로 올라온 요청은 메모가 이미 요청 글이다)
     const fm = row.fmemo && r.auto !== "rule" && r.type !== "refuse" ? row.fmemo : "";   // 청소 X 한 날은 붙이지 않는다
     return t + (fm ? (t ? " · " : "") + "고정 메모: " + fm : "");
@@ -156,8 +160,9 @@
         // [web] 직접 바꾼 종류가 있으면 그것, 점검일이면 전체 청소
         const rule = date ? ruleFor(ruleMap, id, date) : null;   // [web] 2026-12-04 고정 청소 규칙(그날 적용되는 것만)
         const n = +(OPS.CTX && OPS.CTX.forceDays) || 7, force = typeof st.day === "number" && st.day >= n && st.day % n === 0 && !(rule && rule.chk7 === false);
-        const kind = s.kindSet && s.kindSet.kind ? s.kindSet.kind : force ? "전체재실" : STAY_KINDS.has(st.clean) ? st.clean : "재실청소";
-        const row = { id, r, type: "stay", kind, day: st.day, force, s }; if (rule) row.rule = rule; const fm = date ? memoFor(ruleMap, id, date) : ""; if (fm) row.fmemo = fm;
+        const base = s.kindSet && s.kindSet.kind ? s.kindSet.kind : force ? "전체재실" : STAY_KINDS.has(st.clean) ? st.clean : "재실청소";
+        const kind = reqFull(s) ? "전체재실" : base;   // [web] 2026-12-04 요청 종류 "전체 정비" → 전체 청소. base = 요청을 빼고 본 종류(입력 칸의 "정비" 이름)
+        const row = { id, r, type: "stay", kind, base, day: st.day, force, s }; if (rule) row.rule = rule; const fm = date ? memoFor(ruleMap, id, date) : ""; if (fm) row.fmemo = fm;
         out.push(row);
       }
     });
@@ -210,7 +215,7 @@
   const by = (actor, extra) => Object.assign({ at: Date.now(), by: actor.name || "", uid: actor.uid || "", role: actor.role }, extra || {});
 
   OPS.Svc = {
-    sid, rows, status, vipWait, isReady, REQ_KINDS, reqText, RULE_MODES, WD, ruleOn, ruleDue, ruleFor, memoFor, ruleLabel, ruleSkip, hhmm, foNeeds, hkNeedsAck, foNeedsAck, foCoNeedsAck, hkTodo, forceDue, hkSort, summary, windowStart, stayWork,
+    sid, rows, status, vipWait, isReady, REQ_KINDS, NORET_TO, reqFull, reqText, RULE_MODES, WD, ruleOn, ruleDue, ruleFor, memoFor, ruleLabel, ruleSkip, hhmm, foNeeds, hkNeedsAck, foNeedsAck, foCoNeedsAck, hkTodo, forceDue, hkSort, summary, windowStart, stayWork,
     send: (date, id, cur, actor, via) => write(date, id, cur, { sent: by(actor, { via: clean(via, 12) }) }, actor, "재실 안내 발송"),
     unsend: (date, id, cur, actor) => write(date, id, cur, { sent: null }, actor, "발송 취소"),
     replyTime: (date, id, cur, actor, window, items) => {
@@ -218,15 +223,17 @@
       if (!w) throw new Error("청소 시간대를 적어 주십시오. 예: 11~13");
       return write(date, id, cur, { reply: by(actor, { type: "time", window: w, items: clean(items, 200) }), done: null }, actor, "회신: 시간 " + w);
     },
-    // 재실 요청 입력(v0.19): 시작·끝 시각 + 요청 종류(1개 이상) + 짧은 메모(선택)
+    // 재실 요청 입력(v0.19): 외출 시각·복귀 예정 시각(전에는 시작·끝) + 요청 종류(1개 이상) + 짧은 메모(선택)
     request: (date, id, cur, actor, o) => {
-      const from = hhmm(o && o.from), to = hhmm(o && o.to);
-      if (!from || !to) throw new Error("요청 시간대의 시작과 끝을 골라 주십시오.");
-      if (to <= from) throw new Error("끝 시각이 시작 시각보다 늦어야 합니다.");
-      const kinds = REQ_KINDS.filter(k => ((o && o.kinds) || []).includes(k));
+      // [web] 2026-12-04(2단계 ③) 시작 = 외출 시각, 끝 = 복귀 예정 시각. "복귀 모름"이면 끝 = 20:00으로 저장하고 noRet 표시를 남긴다
+      const noRet = !!(o && o.noRet), from = hhmm(o && o.from), to = noRet ? NORET_TO : hhmm(o && o.to);
+      if (!from || !to) throw new Error(!from ? "외출 시각을 골라 주십시오." : "복귀 예정 시각을 골라 주십시오. 모르면 \"복귀 모름\"을 누르십시오.");
+      if (to <= from) throw new Error(noRet ? "외출 시각이 " + NORET_TO + " 이후면 복귀 예정 시각을 직접 골라 주십시오." : "복귀 예정 시각이 외출 시각보다 늦어야 합니다.");
+      let kinds = REQ_KINDS.filter(k => ((o && o.kinds) || []).includes(k));
+      if (kinds.includes("전체 정비")) kinds = kinds.filter(k => k !== "정비");   // 전체 정비가 정비를 포함한다
       if (!kinds.length) throw new Error("요청한 청소를 하나 이상 골라 주십시오.");
       const w = from + "~" + to, memo = clean(o && o.memo, 100);
-      return write(date, id, cur, { reply: by(actor, { type: "time", window: w, from, to, kinds, items: memo }), done: null }, actor, "재실 요청 " + w + " " + kinds.join("·") + (memo ? " / " + memo : ""));
+      return write(date, id, cur, { reply: by(actor, Object.assign({ type: "time", window: w, from, to, kinds, items: memo }, noRet ? { noRet: true } : {})), done: null }, actor, "재실 요청 " + w + (noRet ? "(복귀 모름)" : "") + " " + kinds.join("·") + (memo ? " / " + memo : ""));
     },
     replyRefuse: (date, id, cur, actor, items) => write(date, id, cur, { reply: by(actor, { type: "refuse", window: "", items: clean(items, 200) }), done: null }, actor, items ? "회신: 청소 X, " + clean(items, 40) : "회신: 청소 X"),
     replyNone: (date, id, cur, actor) => write(date, id, cur, { reply: by(actor, { type: "none", window: "", items: "" }), done: null }, actor, "무응답(청소 없음)"),

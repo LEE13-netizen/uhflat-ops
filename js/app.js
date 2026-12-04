@@ -219,6 +219,10 @@
     const d = myDuty(); return d && bOk(d.b) ? d.b : "";
   }
   function setWorkB(id) { if (!bOk(id)) return; tabMem.set("workB:" + st.role, id); setRb(id, false); }
+  // [web] 2026-12-04 ERR-028: 불출 · 분실물 · 업무 보내기의 동 기본값. 근무 건물이 고정된 직원 = 근무 동, 그 밖 = 지금 보고 있는 동(전체를 보는 중이면 빈칸).
+  //       fixB: 한 동만 보는 직원의 근무 동(있으면 동 칸을 숨기고 그 동으로 고정)
+  const fixB = () => bLocked() ? workB() : "";
+  const defB = () => !multiB() ? "" : fixB() || (bOk(st.rb) ? st.rb : "");
   // 건물 고르기 칩 자리: 고정된 직원에게는 근무 건물 표시만
   const bPick = mk => !multiB() ? "" : !bLocked() ? mk() : workB()
     ? `<span class="bwork" title="근무 건물은 부서장만 바꿀 수 있습니다. 바꾸려면 근무 끝 뒤 다시 근무 시작">${esc(bName(st.rb) || "건물")} 근무</span>`
@@ -1012,7 +1016,9 @@
     const to = st.formTo || OPS.defaultTo(kind);
     const kindSel = `<label class="f" ${o.hub ? "hidden" : ""}>종류<select id="fKind">${OPS.KINDS.filter(k => k.id !== "check").map(k => `<option value="${k.id}" ${k.id === kind ? "selected" : ""}>${esc(k.name)}</option>`).join("")}</select></label>`;
     const toSel = `<label class="f">${o.hub ? "받을 부서" : "보낼 부서"}<select id="fTo">${OPS.DEPTS.map(d => `<option value="${d.id}" ${d.id === to ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select></label>`;
-    const roomIn = `<label class="f">객실·위치<span class="pair">${multiB() ? `<select id="fBld" aria-label="동"><option value="">동</option>${st.master.buildings.map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join("")}</select>` : ""}<input id="fRoom" placeholder="예: 1203, 로비" maxlength="20" list="roomList"></span></label>`;
+    // [web] 2026-12-04 ERR-028: 동 기본값 = 근무 동(한 동만 보는 직원은 동 칸 없이 그 동으로 고정) · 그 밖에는 지금 보고 있는 동
+    const fx = multiB() ? fixB() : "", db = defB();
+    const roomIn = `<label class="f">${fx ? `<span>객실·위치 <span class="bfix">${esc(bName(fx))}</span></span>` : "객실·위치"}<span class="pair">${!multiB() ? "" : fx ? `<input type="hidden" id="fBld" value="${esc(fx)}">` : `<select id="fBld" aria-label="동"><option value="">동</option>${st.master.buildings.map(b => `<option value="${esc(b.id)}" ${b.id === db ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select>`}<input id="fRoom" placeholder="예: 1203, 로비" maxlength="20" list="roomList"></span></label>`;
     const catSel = `<label class="f" ${kind === "issue" ? "" : "hidden"}>분류<select id="fCat"><option value="">선택 안 함</option>${OPS.CATEGORIES.map(c => `<option>${esc(c)}</option>`).join("")}</select></label>`;
     const title = `<label class="f">${o.hub ? "내용" : "제목"}<input id="fTitle" required maxlength="120" placeholder="예: 샤워기 누수, 에어컨 안 됨"></label>`;
     const pri = `<div class="seg" id="fPri" role="group" aria-label="우선순위">${OPS.PRIORITY.map(p => `<button type="button" class="${p}" data-pri="${p}" aria-pressed="${p === st.formPri}">${p}</button>`).join("")}</div>`.replace(/<\/div>$/, `</div>${PMAP}`);
@@ -2178,7 +2184,7 @@
       </div>` : ""}
       ${d ? houseLine(multiB() ? st.svcB : null) : ""}${staleLine()}
       <details class="svhelp hint"><summary>처리 순서·청소 종류 설명</summary><p class="sub" style="margin:6px 0 0"><span class="kd full">전체 청소</span> 체크인 후 ${(+OPS.CTX.stayCycle || 3) - 1}박 지난 날부터 ${+OPS.CTX.stayCycle || 3}일마다(지난 청소표의 마지막 전체 청소 날 기준, 못 하면 다음 날로 이월) · <span class="kd force">${+OPS.CTX.forceDays || 7}일 점검</span> 요청이 없어도 ${+OPS.CTX.forceDays || 7}일째마다 전체 청소 · <span class="kd lite">일반 청소</span> 그 사이 날 쓰레기·수건·정리. 청소표를 올리면 청소표 값이 우선입니다.</p>
-        <ul class="sub svsteps"><li><b>재실</b> 요청 시간대(시작~끝)·청소 종류 입력 → 키핑 확인 → 완료. 요청이 없으면 청소하지 않습니다.</li><li><b>퇴실</b> 퇴실 완료 → 키핑 확인 → 완료. 비밀번호를 제공한 객실은 퇴실 완료 때 비번 변경 업무가 생깁니다.</li></ul></details>
+        <ul class="sub svsteps"><li><b>재실</b> 외출 시각~복귀 예정 시각(모르면 "복귀 모름")·요청 종류 입력 → 키핑 확인 → 완료. 요청이 없으면 청소하지 않습니다.</li><li><b>퇴실</b> 퇴실 완료 → 키핑 확인 → 완료. 비밀번호를 제공한 객실은 퇴실 완료 때 비번 변경 업무가 생깁니다.</li></ul></details>
     </section>`;
     const tools = (st.role === "FO" || OPS.isMgr(st.role)) ? frontTools(M) : "";
     if (!d) return head + tools + `<div class="empty">${esc(st.rdate)} 객실 상태가 없습니다. 예약표를 반영하거나 예약을 직접 추가하면 재실·퇴실 목록이 생깁니다.</div>`;
@@ -2195,10 +2201,12 @@
   // ---------- 불출·분실물(키핑·시설 톡방 대체) ----------
   const mins = at => Math.max(0, Math.round((Date.now() - at) / 60000));
   const D_CLS = { "요청": "wait", "가는 중": "go", "완료": "ok", "일부 완료": "go", "불가": "warn", "취소": "off" };
-  function roomPick(prefix, M, pf) {
-    const blds = M.buildings || [];
-    return `${blds.length > 1 ? `<label class="f">동<select id="${prefix}B">${blds.map(b => `<option value="${esc(b.id)}" ${pf && pf.b === b.id ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select></label>` : ""}
-      <label class="f">호수<input id="${prefix}No" inputmode="numeric" list="${prefix}List" placeholder="예: 1512" required value="${esc(pf && pf.no || "")}"><datalist id="${prefix}List">${Array.from(new Set(Object.values(M.rooms).map(r => r.no))).sort((a, b) => +a - +b).map(n => `<option value="${esc(n)}">`).join("")}</datalist></label>`;
+  // lockHide: 한 동만 보는 직원에게는 동 칸을 숨기고 근무 동으로 고정한다(불출 · 분실물). 미리 채운 객실이 다른 동이면 숨기지 않는다
+  function roomPick(prefix, M, pf, lockHide) {
+    const blds = M.buildings || [], fx = lockHide && blds.length > 1 ? fixB() : "", sel = pf && pf.b || defB();
+    const hide = !!fx && sel === fx;
+    return `${blds.length > 1 ? hide ? `<input type="hidden" id="${prefix}B" value="${esc(fx)}">` : `<label class="f">동<select id="${prefix}B">${blds.map(b => `<option value="${esc(b.id)}" ${sel === b.id ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select></label>` : ""}
+      <label class="f">${hide ? `<span>호수 <span class="bfix">${esc(bName(fx))}</span></span>` : "호수"}<input id="${prefix}No" inputmode="numeric" list="${prefix}List" placeholder="예: 1512" required value="${esc(pf && pf.no || "")}"><datalist id="${prefix}List">${Array.from(new Set(Object.values(M.rooms).map(r => r.no))).sort((a, b) => +a - +b).map(n => `<option value="${esc(n)}">`).join("")}</datalist></label>`;
   }
   function readRoom(prefix) {
     const M = boardM();
@@ -2228,7 +2236,7 @@
     const num = (id, label, en) => `<label class="qcell" title="${esc(en)}"><span>${esc(label)}</span><input type="number" id="${id}" min="0" max="99" value="" placeholder="0" inputmode="numeric"></label>`;
     return `<p class="sub hint">객실 → 품목·수량 → 방법. 키핑 화면에 한/영으로 뜨고, 키핑이 완료를 누르면 보관함으로 갑니다.</p>
       <form id="dForm" class="new" data-keep autocomplete="off">
-        <div class="row2">${roomPick("dq", M, st.sendRoom || null)}</div>
+        <div class="row2">${roomPick("dq", M, st.sendRoom || null, true)}</div>
         <div class="qgrid">${D.ITEMS.map(i => num("di-" + i.id, i.ko, i.en)).join("")}</div>
         <div class="acts" style="flex-wrap:wrap;gap:6px 14px">${D.TASKS.map(t => `<label class="tg"><input type="checkbox" id="dt-${t.id}"> ${esc(t.ko)}</label>`).join("")}</div>
         <div class="row2"><label class="f">방법<select id="dMethod">${D.METHODS.map(m => `<option value="${m.id}">${esc(m.ko)}</option>`).join("")}</select></label>
@@ -2258,7 +2266,7 @@
     const lostRow = x => `<div class="srow"><div class="sh"><b class="sn">${esc(lbl(x))}</b><span>${esc(x.item)}</span><span class="chip ${x.status === "보관" ? "go" : "off"}">${esc(x.status)}</span>${x.photo ? `<span class="w" style="display:inline">사진 있음</span>` : ""}</div>
       <div class="sa"><span class="w">${esc(x.date.slice(5).replace("-", "/"))} 발견 · ${esc(x.place)} · 등록 ${esc(whoLine(x))}${x.log && x.log[0] ? ` · ${esc(x.log[0].to)} ${esc(whoLine(x.log[0]))}` : ""}</span>${fo && x.status === "보관" ? `<button type="button" class="btn sm" data-lost="고객 전달" data-id="${esc(x.id)}">고객 전달</button><button type="button" class="btn sm" data-lost="폐기" data-id="${esc(x.id)}">폐기</button>` : ""}${fo && x.status !== "보관" ? `<button type="button" class="lnk" data-lost="보관" data-id="${esc(x.id)}">보관으로 되돌리기</button>` : ""}</div></div>`;
     const lostCard = `<section class="card"><h2>분실물 <span class="c">${st.lost.filter(x => x.status === "보관").length}</span></h2><p class="sub hint">"그 객실 청소 때 발견된 것 있나요?"는 여기서 호수로 찾습니다. 고객 이름은 적지 않습니다. 사진은 아직 저장하지 않으니 사진이 있는지만 표시합니다.</p>
-      <form id="lForm" class="new" data-keep autocomplete="off"><div class="row2">${roomPick("lq", M, null)}<label class="f">발견일<input type="date" id="lDate" value="${esc(today)}"></label></div>
+      <form id="lForm" class="new" data-keep autocomplete="off"><div class="row2">${roomPick("lq", M, null, true)}<label class="f">발견일<input type="date" id="lDate" value="${esc(today)}"></label></div>
         <div class="row2"><label class="f">물건<input id="lItem" maxlength="80" placeholder="예: 검정 충전기, 은색 반지" required></label><label class="f">보관 위치<select id="lPlace">${D.PLACES.map(p => `<option>${esc(p)}</option>`).join("")}</select></label></div>
         <label class="tg" style="margin:4px 0 8px;display:inline-flex"><input type="checkbox" id="lPhoto"> 사진 찍어 둠</label>
         <button class="btn main" type="submit">분실물 등록</button>
@@ -2409,17 +2417,17 @@
     const ready = out.filter(x => x.s.done && !x.s.ext).length, ing = out.filter(x => !x.s.done && (x.s.start || x.s.cleaned)).length;
     const stayRow = x => {
       const s = x.s, editing = st.svcEdit === x.id && !ro, r = s.reply || {}, rt = OPS.Svc.reqText(x) || (x.fmemo && !(s.reply && s.reply.type === "refuse") ? "고정 메모: " + x.fmemo : "");
-      const sel = r.kinds || (s.reply ? [] : ["정비"]);
+      const sel0 = r.kinds || (s.reply ? [] : ["정비"]), sel = (x.base || x.kind) === "전체재실" && sel0.includes("전체 정비") ? sel0.concat("정비") : sel0;   // [web] 이미 전체 청소인 날에는 "전체 정비" 칸이 없으므로 "정비"로 보인다
       return `<div class="srow ${tyCls(x)} ${OPS.Svc.hkNeedsAck(x) ? "pend" : ""}">
         <div class="sh">${bulkBox(x)}<b class="sn">${esc(rLabel(x.r))}</b>${vipChip(x.id)}${foAsg(x.id)}${kindChip(x.kind)}${forceChip(x)}${chip(x)}${r.window ? `<span class="chip k">${esc(r.window)}</span>` : ""}${r.auto === "rule" && ruleChip(x) ? "" : autoChip(s)}${ruleChip(x)}${rt ? `<span class="w" style="display:inline">${esc(rt)}</span>` : ""}</div>
         <div class="sa">${stageMenuBtn(x, ro)}${ro ? "" : `<button type="button" class="btn sm ${s.reply ? "" : "main"}" data-svc="edit" data-id="${esc(x.id)}">${s.reply ? "요청 수정" : "요청 입력"}</button>`}${s.reply && !s.reply.auto ? `<span class="w">${esc(whoLine(s.reply, { short: true }))}</span>` : ""}${ackLine(x)}</div>
         ${editing ? `<div class="sedit req">
-          <div class="acts" style="margin:0"><label class="tw">시작<input type="time" id="rf-${esc(x.id)}" value="${esc(r.from || "")}" step="1800"></label><span aria-hidden="true">~</span><label class="tw">끝<input type="time" id="rt-${esc(x.id)}" value="${esc(r.to || "")}" step="1800"></label></div>
-          ${tpreBtns("rf-" + x.id, "rt-" + x.id, r.from && r.to ? r.from + "~" + r.to : "")}
-          <div class="reqk" role="group" aria-label="요청한 청소">${OPS.Svc.REQ_KINDS.map(k => `<label class="tg"><input type="checkbox" name="rk-${esc(x.id)}" value="${esc(k)}" ${sel.includes(k) ? "checked" : ""}> ${esc(k === "정비" ? x.kind : k)}</label>`).join("")}</div>
+          <div class="acts" style="margin:0"><label class="tw">외출 시각<input type="time" id="rf-${esc(x.id)}" value="${esc(r.from || "")}" step="1800"></label><span aria-hidden="true">~</span><label class="tw">복귀 예정 시각<input type="time" id="rt-${esc(x.id)}" value="${esc(r.to || "")}" step="1800"></label><span class="reqk"><label class="tg noret" title="복귀 예정 시각을 모를 때: ${OPS.Svc.NORET_TO}까지 청소할 수 있는 것으로 저장합니다"><input type="checkbox" id="rn-${esc(x.id)}" data-noret="${esc(x.id)}" ${r.noRet ? "checked" : ""}> 복귀 모름 <small>(${OPS.Svc.NORET_TO}까지)</small></label></span></div>
+          ${tpreBtns("rf-" + x.id, "rt-" + x.id, r.from && r.to && !r.noRet ? r.from + "~" + r.to : "")}
+          <div class="reqk" role="group" aria-label="요청한 청소">${OPS.Svc.REQ_KINDS.filter(k => k !== "전체 정비" || (x.base || x.kind) !== "전체재실").map((k, i) => `<label class="tg"><input type="checkbox" id="rk-${esc(x.id)}-${i}" name="rk-${esc(x.id)}" value="${esc(k)}" ${sel.includes(k) ? "checked" : ""}> ${esc(k === "정비" ? (x.base || x.kind) : k)}</label>`).join("")}</div>
           <input id="rm-${esc(x.id)}" placeholder="메모(선택) 예: 생수 2" value="${esc(r.items || "")}" maxlength="100">
           <div class="acts" style="margin:0"><button type="button" class="btn sm main" data-svc="req" data-id="${esc(x.id)}">저장</button><button type="button" class="btn sm" data-svc="refuse" data-id="${esc(x.id)}">청소 X</button>${s.reply && !s.reply.auto ? `<button type="button" class="btn sm" data-svc="clear" data-id="${esc(x.id)}">지우기</button>` : ""}<button type="button" class="btn sm" data-svc="close" data-id="${esc(x.id)}">닫기</button></div>
-          <div class="acts kindsw" style="margin:0"><span class="sub" style="margin:0">청소 종류 <b>${esc(x.kind === "전체재실" ? "전체 청소" : "일반 청소")}</b>${s.kindSet ? " (직접 바꿈)" : ""}</span>${x.kind === "전체재실" ? `<button type="button" class="btn sm" data-svc="kindlite" data-id="${esc(x.id)}">일반 청소로 변경</button>` : `<button type="button" class="btn sm" data-svc="kindfull" data-id="${esc(x.id)}">전체 청소로 변경</button>`}${s.kindSet ? `<button type="button" class="lnk" data-svc="kindauto" data-id="${esc(x.id)}">자동(주기)으로 되돌리기</button>` : ""}</div></div>` : ""}
+          <div class="acts kindsw" style="margin:0"><span class="sub" style="margin:0">청소 종류 <b>${esc(x.kind === "전체재실" ? "전체 청소" : "일반 청소")}</b>${OPS.Svc.reqFull(s) ? " (요청: 전체 정비 — 바꾸려면 위에서 \"전체 정비\"를 빼고 저장)" : s.kindSet ? " (직접 바꿈)" : ""}</span>${OPS.Svc.reqFull(s) ? "" : x.kind === "전체재실" ? `<button type="button" class="btn sm" data-svc="kindlite" data-id="${esc(x.id)}">일반 청소로 변경</button>` : `<button type="button" class="btn sm" data-svc="kindfull" data-id="${esc(x.id)}">전체 청소로 변경</button>`}${s.kindSet ? `<button type="button" class="lnk" data-svc="kindauto" data-id="${esc(x.id)}">자동(주기)으로 되돌리기</button>` : ""}</div></div>` : ""}
       </div>`;
     };
     const outRow = x => {
@@ -2453,13 +2461,13 @@
     const bulk = !ro && !!st.bulk, sel = st.bulkSel || (st.bulkSel = new Set());
     const bulkBar = ro ? "" : !bulk ? `<div class="acts" style="margin:6px 0"><button type="button" class="btn sm" data-bulk="on">여러 실 한꺼번에 입력</button></div>`
       : `<div class="bulkbar"><b>선택 ${sel.size}실</b>
-        <label class="tw">시작<input type="time" id="bkF" step="1800" value="${esc(st.bkF || "10:00")}"></label><span aria-hidden="true">~</span><label class="tw">끝<input type="time" id="bkT" step="1800" value="${esc(st.bkT || "12:00")}"></label>
+        <label class="tw">외출 시각<input type="time" id="bkF" step="1800" value="${esc(st.bkF || "10:00")}"></label><span aria-hidden="true">~</span><label class="tw">복귀 예정 시각<input type="time" id="bkT" step="1800" value="${esc(st.bkT || "12:00")}"></label>
         ${tpreBtns("bkF", "bkT", (st.bkF || "10:00") + "~" + (st.bkT || "12:00"))}
         <button type="button" class="btn sm main" data-bulk="req" ${sel.size ? "" : "disabled"}>선택 ${sel.size}실 요청 저장</button><button type="button" class="btn sm" data-bulk="refuse" ${sel.size ? "" : "disabled"}>선택 ${sel.size}실 청소 X</button>
         <button type="button" class="lnk" data-bulk="allno">직접 입력 안 한 방 전부 고르기</button><button type="button" class="lnk" data-bulk="none">고르기 해제</button><button type="button" class="lnk" data-bulk="off">끝내기</button></div>`;
     const bulkBox = x => bulk && x.type === "stay" && !x.s.done ? `<input type="checkbox" class="bkc" data-bulkid="${esc(x.id)}" ${sel.has(x.id) ? "checked" : ""} aria-label="${esc(rLabel(x.r))} 고르기">` : "";
     st.bulkIds = { no: stay.filter(x => !x.s.done && (!x.s.reply || x.s.reply.auto) && !x.rule).map(x => x.id) };   // 고정 규칙 객실은 "전부 고르기"에 넣지 않는다
-    return `<section class="card" id="sv-stay"><h2>재실 청소 요청 <span class="c">${stay.length}</span></h2>${bulk ? `<p class="sub" style="margin:4px 0"><b>여러 실 입력 중</b> — 아래에서 방을 고르고, 화면 아래 줄에서 시간대를 정해 저장합니다.</p>` : bulkBar}<p class="sub hint">${OPS.CTX.stayPolicy === "default" ? `요청이 없는 재실은 기본 정비(${esc(OPS.CTX.stayWin || "10:00~16:00")})로 키핑에 갑니다. 청소를 원하지 않는 객실만 "청소 X"로 남기십시오.` : "청소표의 재실 객실입니다. 손님이 요청한 시간대(시작~끝)와 청소 종류를 적으면 키핑 화면에 바로 뜹니다. 적지 않은 객실은 청소하지 않습니다. 청소표 메모에 시간이 있으면 자동으로 채웁니다."} 단락 제목을 누르면 펼치고 접습니다.</p>${stay.length
+    return `<section class="card" id="sv-stay"><h2>재실 청소 요청 <span class="c">${stay.length}</span></h2>${bulk ? `<p class="sub" style="margin:4px 0"><b>여러 실 입력 중</b> — 아래에서 방을 고르고, 화면 아래 줄에서 시간대를 정해 저장합니다.</p>` : bulkBar}<p class="sub hint">${OPS.CTX.stayPolicy === "default" ? `요청이 없는 재실은 기본 정비(${esc(OPS.CTX.stayWin || "10:00~16:00")})로 키핑에 갑니다. 청소를 원하지 않는 객실만 "청소 X"로 남기십시오.` : "청소표의 재실 객실입니다. 손님의 외출 시각 · 복귀 예정 시각(모르면 \"복귀 모름\")과 요청 종류를 적으면 키핑 화면에 바로 뜹니다. 적지 않은 객실은 청소하지 않습니다. 청소표 메모에 시간이 있으면 자동으로 채웁니다."} 단락 제목을 누르면 펼치고 접습니다.</p>${stay.length
         ? secBlock("fo-s-no", "요청 없음(입력 전)", sNo, stayRow) + secBlock("fo-s-req", "요청함·정비 대기", sReq, stayRow) + (sRule.length ? secBlock("fo-s-rule", "고정 규칙 · 오늘 청소 없음", sRule, stayRow, { open: false, note: "손님이 요청하면 여기서 요청을 입력하십시오. 그날은 그 요청이 먼저입니다" }) : "") + secBlock("fo-s-done", "청소 완료", sDn, stayRow, { open: false })
         : `<div class="empty">재실 객실이 없습니다.</div>`}${bulk ? bulkBar : ""}</section>
       <section class="card" id="sv-out"><h2>퇴실 <span class="c">${out.length}</span></h2><p class="sub">입실 가능 <b>${ready}</b>실 · 청소 중 ${ing}실.<span class="hint"> 먼저 필요한 객실은 "우선 준비"로 입실 시각을 걸면 키핑 목록 맨 위로 갑니다. 단락 제목을 누르면 펼치고 접습니다.</span></p>${out.length
@@ -2550,7 +2558,7 @@
       else if (act === "edit") { st.svcEdit = st.svcEdit === id ? null : id; render(); return; }
       else if (act === "close") { st.svcEdit = null; render(); return; }
       else if (act === "time") { doc = await S.replyTime(T, id, cur, a, $("sw-" + id).value, $("si-" + id).value); st.svcEdit = null; }
-      else if (act === "req") { doc = await S.request(T, id, cur, a, { from: $("rf-" + id).value, to: $("rt-" + id).value, kinds: Array.from(document.querySelectorAll(`input[name="rk-${CSS.escape(id)}"]:checked`)).map(c => c.value), memo: $("rm-" + id).value }); st.svcEdit = null; }
+      else if (act === "req") { doc = await S.request(T, id, cur, a, { from: $("rf-" + id).value, to: $("rt-" + id).value, noRet: !!($("rn-" + id) || {}).checked, kinds: Array.from(document.querySelectorAll(`input[name="rk-${CSS.escape(id)}"]:checked`)).map(c => c.value), memo: $("rm-" + id).value }); st.svcEdit = null; }
       else if (act === "refuse") { doc = await S.replyRefuse(T, id, cur, a, ""); st.svcEdit = null; }
       else if (act === "none") { doc = await S.replyNone(T, id, cur, a); st.svcEdit = null; }
       else if (act === "clear") { doc = await S.clearReply(T, id, cur, a); st.svcEdit = null; }
@@ -2938,6 +2946,14 @@
     const h = w.querySelector(".tpkh").value, m = w.querySelector(".tpkm").value || "00";
     tpkSet(i, h ? h + ":" + m : "");
     w.parentNode.closest(".sedit, .bulkbar, .acts") && w.parentNode.closest(".sedit, .bulkbar, .acts").querySelectorAll("[data-tpre]").forEach(b => b.setAttribute("aria-pressed", "false"));
+    if (/^rt-/.test(i.id)) { const n = $("rn-" + i.id.slice(3)); if (n && i.value !== OPS.Svc.NORET_TO) n.checked = false; }   // [web] 2026-12-04 복귀 예정 시각을 직접 고르면 "복귀 모름" 해제
+  });
+  // [web] 2026-12-04(2단계 ③) "복귀 모름": 복귀 예정 시각을 20:00으로 채운다 · 요청 종류의 "정비"와 "전체 정비"는 하나만
+  document.addEventListener("change", e => {
+    const n = e.target.closest && e.target.closest("input[data-noret]");
+    if (n) { if (n.checked) { tpkSet($("rt-" + n.dataset.noret), OPS.Svc.NORET_TO); const se = n.closest(".sedit"); if (se) se.querySelectorAll("[data-tpre]").forEach(b => b.setAttribute("aria-pressed", "false")); } return; }
+    const k = e.target.closest && e.target.closest('.reqk input[type=checkbox][name^="rk-"]');
+    if (k && k.checked && (k.value === "정비" || k.value === "전체 정비")) document.querySelectorAll(`input[name="${CSS.escape(k.name)}"]`).forEach(o => { if (o !== k && (o.value === "정비" || o.value === "전체 정비")) o.checked = false; });
   });
   try { new MutationObserver(() => { if (document.querySelector('input[type="time"]:not(.tpk)')) tpkEnhance(); }).observe(document.body, { childList: true, subtree: true }); } catch (e) {}
   // 빠른 시간대: 한 번 누르면 시작·끝이 같이 들어간다
@@ -2947,14 +2963,17 @@
     const b = e.target.closest && e.target.closest("[data-tpre]"); if (!b) return;
     const [f, t] = b.dataset.tpre.split("~");
     tpkSet($(b.dataset.f), f); tpkSet($(b.dataset.t), t);
+    if (/^rt-/.test(b.dataset.t)) { const n = $("rn-" + b.dataset.t.slice(3)); if (n) n.checked = false; }   // 빠른 선택을 누르면 "복귀 모름" 해제
     b.parentNode.querySelectorAll("[data-tpre]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
   });
-  const nearInput = (el, fallbackId) => { const w = el && el.closest && el.closest(".lt, .sedit, .acts"); const i = w && w.querySelector("input.tpk, input[type=time]"); return i ? i.value : ($(fallbackId) || {}).value || ""; };
+  // [web] 2026-12-04 ERR-027: 같은 묶음에 시간 칸이 둘(레이트 · 입실)이면 첫 칸을 읽어 우선 준비가 레이트 시각으로 저장됐다 → 단추의 자기 칸(id)을 먼저 읽는다
+  const nearInput = (el, fallbackId) => { const w = el && el.closest && el.closest(".lt, .sedit, .acts"); const i = w && ((fallbackId && w.querySelector('[id="' + fallbackId + '"]')) || w.querySelector("input.tpk, input[type=time]")); return i ? i.value : ($(fallbackId) || {}).value || ""; };
   // [web] 오늘 화면에서만 기록하는 동작 / 객실의 끝나지 않은 시설 업무
   // [web] 2026-12-03 프론트(·관리자)만 하는 청소·재실 동작. 서버 규칙 0021이 같은 칸(vip·kindSet·reply·sent·late·ext·prio·pwGiven·foAck·foCoAck)을 막는다
   const FO_ONLY_ACTS = new Set(["send", "unsend", "time", "req", "refuse", "none", "clear", "pw", "late", "ext", "unext", "prio", "unprio", "kindfull", "kindlite", "kindauto", "vipset", "vipclr", "foack", "foco"]);
   const TODAY_ONLY = new Set(["vipok", "vipun", "co", "unco", "hkco", "hkcostart", "start", "cleaned", "done", "undone", "ack", "foack", "foco", "stillin"]);   // 재실 요청(내일 것 미리 받기)·레이트·우선·연장은 허용
-  const openFm = id => st.tasks.filter(t => Core.isOpen(t) && t.toDept === "FM" && (t.roomId === id || OPS.Rooms.resolve(t, boardM()) === id));
+  // [web] 2026-12-04 ERR-026: 비번 변경 업무는 시설로 가지만 "하자"가 아니다 → 하자 판단(수리 중 · 입실 가능 사유 · 손볼 곳)에서 뺀다
+  const openFm = id => st.tasks.filter(t => Core.isOpen(t) && t.toDept === "FM" && t.kind !== "pwchange" && (t.roomId === id || OPS.Rooms.resolve(t, boardM()) === id));
   const fmChip = id => { const n = openFm(id).length; return n ? `<span class="chip warn" title="끝나지 않은 시설 업무">수리 중${n > 1 ? " " + n : ""}</span>` : ""; };
   // ---------- [web] 청소 단계: 현황판·배치도 띠(색만으로 구분하지 않게 기호와 글자를 함께) ----------
   const CS = { pre: ["○", "퇴실 전"], wait: ["●", "청소 대기"], ing: ["◐", "청소 중"], chk: ["◎", "점검 대기"], ok: ["✓", "입실 가능"], sok: ["✓", "청소 완료"], x: ["✕", "청소 X"] };   // [web] 2026-12-04 ERR-067 sok = 재실 청소 완료(입실 가능과 다른 색)
@@ -3662,10 +3681,10 @@
       <p class="sub">${own ? "모든 부서" : esc(A.deptName) + " 부서"}의 직원 계정을 여기서 관리합니다.</p>
       <div class="acctg">
         <button type="button" class="btn ${n ? "main" : ""}" data-staffopen="staff"><b>가입 승인</b><small>${n ? `기다리는 신청 ${n}건` : "기다리는 신청 없음"} · 직원이 로그인 화면에서 "가입 신청"한 것</small></button>
-        <button type="button" class="btn" data-staffopen="staff"><b>직원 목록${own ? " · 부서장 지정" : ""}</b><small>${own ? "직원 줄의 \"부서장 지정\" 버튼 · 부서 이동 · " : ""}PIN 초기화 · 잠금 해제 · 비활성화</small></button>
+        <button type="button" class="btn" data-staffopen="staff"><b>직원 목록 · 직함</b><small>직함을 고르면 권한이 정해집니다 · ${own ? "부서 이동 · " : ""}PIN 초기화 · 잠금 해제 · 비활성화</small></button>
         ${own ? `<button type="button" class="btn" data-staffopen="settings"><b>로그인 설정</b><small>자동 로그아웃 시간 · 부서 공용 PIN 끄기</small></button><button type="button" class="btn" data-staffopen="audit"><b>감사 로그</b><small>누가 언제 로그인·승인·변경했는지</small></button>` : ""}
       </div>
-      <p class="sub hint">부서장은 자기 부서 신청을 승인하고 자기 부서 직원을 관리합니다. 부서장 지정은 SYSTEM OWNER만 합니다.</p></section>`;
+      <p class="sub hint">부서장은 자기 부서 신청을 승인하고 자기 부서 직원을 관리합니다. 부서장 직함(권한)은 관리자(OWNER)만 줄 수 있습니다.</p></section>`;
   }
   // [web] 2026-12-03 본관·신관 모두 보는 직원(야간매니저 등): 부서장은 자기 부서, SYSTEM OWNER는 모든 부서. 켜면 그 사람은 근무 건물이 고정되지 않는다
   function bothCard() {
@@ -3679,7 +3698,7 @@
     const on = new Set((st.settings && st.settings.bothB) || []);
     const rows = list.slice().sort((a, b) => (on.has(b.uid) - on.has(a.uid)) || a.dept.localeCompare(b.dept) || a.name.localeCompare(b.name));
     return `<section class="card bothc"><h2>본관·신관 모두 보는 직원 <span class="c">${list.filter(u => on.has(u.uid)).length}</span></h2>
-      <p class="sub">야간매니저처럼 두 건물을 함께 맡는 사람만 켜 주십시오. 켜면 그 사람은 근무 시작 때 고른 건물로 시작하되 화면에서 본관·신관을 바꿀 수 있습니다. 끄면 근무 건물 화면만 보입니다. 부서장·SYSTEM OWNER는 원래 모두 봅니다. 가입 승인·직원 추가 때 "프론트 야간 파트"를 고르면 여기에도 자동으로 켜집니다.</p>
+      <p class="sub">야간매니저처럼 두 건물을 함께 맡는 사람만 켜 주십시오. 켜면 그 사람은 근무 시작 때 고른 건물로 시작하되 화면에서 본관·신관을 바꿀 수 있습니다. 끄면 근무 건물 화면만 보입니다. 부서장·SYSTEM OWNER는 원래 모두 봅니다. 직원·권한에서 직함 "야간 매니저"를 고르면 여기에도 자동으로 켜집니다.</p>
       <p class="sub bothn"><b>프론트 직원을 켜면 야간 파트로 봅니다.</b> 야간 기록(예약 오류·시설·컴플레인)을 야간 파트끼리 함께 보고, 앞 근무자가 남긴 건의 상태·처리 예정일도 바꿀 수 있습니다(건별 금액이 보입니다). 야간 근무자가 아니면 켜지 마십시오.</p>
       ${rows.length ? `<div class="bothl">${rows.map(u => `<label class="setrow"><span><b>${esc(u.name)}</b><small>${esc(OPS.deptName(u.dept))}</small></span><input type="checkbox" data-bothb="${esc(u.uid)}" ${on.has(u.uid) ? "checked" : ""}></label>`).join("")}</div>`
         : `<p class="sub">${own ? "" : esc(OPS.deptName(A.dept)) + " "}활성 개인 계정이 없습니다.</p>`}
@@ -3907,8 +3926,10 @@
     } catch (e) { flash(e && e.saved ? e.message : "저장 실패: " + (e && e.message || e)); return !!(e && e.saved); }   // [web] saved: 주 저장은 됐고 딸린 일만 실패
   }
   // [web] 2026-12-03 근무 시작 버튼: 두 동이면 "본관 근무 시작" · "신관 근무 시작" 중 하나를 누른다(근무 건물이 함께 기록됨)
-  const dutyStartBtns = cls => multiB() ? st.master.buildings.map(b => `<button type="button" class="btn ${cls || ""} main" data-duty="start" data-dutyb="${esc(b.id)}">${esc(b.name)} 근무 시작</button>`).join("")
-    : `<button type="button" class="btn ${cls || ""} main" data-duty="start">근무 시작</button>`;
+  //       2026-12-04 ERR-044: 키핑은 청소표의 내 담당 방이 있는(많은) 동을 미리 골라 둔다 — 그 동 단추만 진하게 + "내 담당 방", 다른 동도 누를 수는 있다
+  const dutyRecB = () => { const b = mineB(); return bOk(b) ? b : ""; };
+  const dutyStartBtns = cls => { const rec = multiB() ? dutyRecB() : ""; return multiB() ? st.master.buildings.map(b => `<button type="button" class="btn ${cls || ""} ${!rec || b.id === rec ? "main" : ""}" data-duty="start" data-dutyb="${esc(b.id)}">${esc(b.name)} 근무 시작${b.id === rec ? " <small>(내 담당 방)</small>" : ""}</button>`).join("")
+    : `<button type="button" class="btn ${cls || ""} main" data-duty="start">근무 시작</button>`; };
   // [web] 2026-12-02 비밀번호 제공 객실이 퇴실 완료됐는데 비번 변경 업무가 없으면(만들다 끊김 등) 1분마다 다시 만든다(ERR-010).
   //       퇴실 완료 뒤 1분이 지난 것만(누른 기기가 만드는 중일 수 있어서). 여러 기기가 해도 업무는 하나(정해진 id)
   function pwHeal() {
@@ -5022,7 +5043,7 @@
     const anc = anchorCapture();
     $("view").innerHTML = dropMsgHtml() + back + incomingBar() + deptTop() + dutyBar() + (st.tab === "ctl" ? ctlView() : st.tab === "dash" ? dashView() : st.tab === "naudit" ? naView() : st.tab === "nlog" ? nlView() : st.tab === "board" ? boardView() : st.tab === "inbox" ? inboxView() : st.tab === "svc" ? svcView() : st.tab === "desk" ? deskView() : st.tab === "work" ? hubView() : st.tab === "tpl" ? tplView() : st.tab === "log" ? logView() : st.tab === "rooms" ? archView() : st.tab === "settings" ? settingsView() : st.tab === "shift" ? shiftView() : laterView(st.tab));
     if (keep) restoreForm(keep);
-    restoreInputs(keepD);
+    restoreInputs(keepD); st.paintRb = st.rb;
     if ($("rcForm")) tplPaint();   // [web] 다시 그린 뒤에도 템플릿 미리 보기 유지
     try { anchorRestore(anc); } catch (e) {}
     if (rqFocus && $(rqFocus)) { const i = $(rqFocus); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
@@ -5043,11 +5064,13 @@
     const forms = document.querySelectorAll("form[data-keep], .sedit");   // [web] 2026-12-02 청소 요청 칸도: 시간을 고른 뒤 종류를 바꾸거나 다른 기기 변경으로 다시 그려도 고른 값 유지
     if (!forms.length) return null;
     const v = {}; forms.forEach(f => f.querySelectorAll("input,select,textarea").forEach(i => { if (i.id) v[i.id] = i.type === "checkbox" ? i.checked : i.value; }));
-    return { v, focus: document.activeElement && document.activeElement.id };
+    return { v, focus: document.activeElement && document.activeElement.id, rb: st.paintRb };
   }
   function restoreInputs(k) {
     if (!k) return;
-    Object.keys(k.v).forEach(id => { const i = $(id); if (!i || !i.closest("form[data-keep], .sedit")) return; if (i.type === "checkbox") i.checked = k.v[id]; else i.value = k.v[id]; });
+    // [web] 2026-12-04 ERR-028: 숨긴 동 칸(근무 동 고정)은 되살리지 않는다. 보는 동을 바꾸면 불출 · 분실물의 동 칸도 새 동을 따라간다
+    const moved = k.rb !== undefined && k.rb !== st.rb;
+    Object.keys(k.v).forEach(id => { const i = $(id); if (!i || !i.closest("form[data-keep], .sedit")) return; if ((i.type === "hidden" || moved) && /^(dq|lq)B$/.test(id)) return; if (i.type === "checkbox") i.checked = k.v[id]; else i.value = k.v[id]; });
     if (k.focus && $(k.focus)) { try { $(k.focus).focus(); } catch (e) {} }
   }
   function captureForm() {
@@ -5055,7 +5078,7 @@
     return { bld: f("fBld"), room: f("fRoom"), cat: f("fCat"), title: f("fTitle"), detail: f("fDetail"), focus: document.activeElement.id };
   }
   function restoreForm(k) {
-    if ($("fBld")) $("fBld").value = k.bld || "";
+    if ($("fBld") && $("fBld").type !== "hidden") $("fBld").value = k.bld || "";
     if ($("fRoom")) $("fRoom").value = k.room || "";
     if ($("fCat")) $("fCat").value = k.cat || "";
     if ($("fTitle")) $("fTitle").value = k.title || "";
@@ -5384,7 +5407,7 @@
           detail: $("fDetail") ? $("fDetail").value : "", priority: st.formPri
         }, actor());
         st.formPri = "일반"; st.formTo = null;
-        $("fTitle").value = ""; $("fRoom").value = ""; if ($("fDetail")) $("fDetail").value = ""; if ($("fBld")) $("fBld").value = "";
+        $("fTitle").value = ""; $("fRoom").value = ""; if ($("fDetail")) $("fDetail").value = ""; if ($("fBld")) $("fBld").value = defB();
         st.fErr = false; st.fMsg = st.tab === "work" ? "보냈습니다. 받는 부서 작업대에 바로 뜹니다." : "등록했습니다.";   // [web] 다시 그려도 남게
         msg.className = "msg"; msg.textContent = st.fMsg;
         st.sendPicked = false; st.sendRoom = null; sendHint("");

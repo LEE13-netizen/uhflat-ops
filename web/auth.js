@@ -131,7 +131,7 @@
     const who = document.createElement("span");
     who.className = "badge"; who.id = "loginWho";
     who.textContent = A.kind === "personal"
-      ? A.name + (A.title ? " " + A.title : "") + " · " + A.deptName + (A.owner ? " (프로그램 관리자)" : A.role === "dept_admin" ? " (부서장)" : A.lead ? " (책임 매니저)" : "")
+      ? A.name + (A.title ? " " + A.title : "") + " · " + A.deptName + (A.owner ? " (관리자(OWNER))" : A.role === "dept_admin" ? " (부서장)" : A.lead ? " (책임자)" : "")
       : "부서 공용: " + A.label + (A.owner ? " (모든 부서)" : "");
     me.prepend(who);
     if (CFG.env !== "prod") { const e = document.createElement("span"); e.className = "badge envBadge"; e.textContent = CFG.name + " 환경"; me.prepend(e); }

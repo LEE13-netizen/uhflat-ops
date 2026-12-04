@@ -1,0 +1,460 @@
+From cad46b65bb2fb6cd224324d9fdc532c2c780d41c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 27 Nov 2026 23:39:22 +0000
+Subject: [PATCH] =?UTF-8?q?24=EC=8B=9C=20=EC=8A=A4=ED=85=8C=EC=9D=B4=20?=
+ =?UTF-8?q?=EB=88=84=EB=9D=BD=20=EB=B0=A9=EC=A7=80:=20=EC=98=88=EC=95=BD?=
+ =?UTF-8?q?=ED=91=9C=20=EB=A9=94=EB=AA=A8(=ED=95=9C/=EC=98=81)=C2=B7?=
+ =?UTF-8?q?=ED=95=98=EB=8A=98=EC=83=89=20=EC=88=AB=EC=9E=90=20=EC=9D=B8?=
+ =?UTF-8?q?=EC=8B=9D,=20=EB=91=90=20=EC=B9=B8=20=EB=B3=91=ED=95=A9=201?=
+ =?UTF-8?q?=EB=B0=95=20=EB=B3=B4=EC=A0=95,=20=ED=87=B4=EC=8B=A4=20?=
+ =?UTF-8?q?=EC=8B=9C=EA=B0=81,=20=EC=B2=AD=EC=86=8C=ED=91=9C=C2=B7OPS=20?=
+ =?UTF-8?q?=EB=B0=98=EC=98=81?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- seocho-ct: H24 인식·입퇴실 시각·apply24·readFontBlue, 청소표 생성에 24시 퇴실 시각·같은 날 입실 겹침 경고
+- OPS: 24시 퇴실은 자동 레이트(프론트 레이트가 우선), 퇴실 시간 지남은 그 시각 이후, 현황판 24H 표시
+- 버그: 모든 퇴실을 '당일 입실'로 표시하던 것 수정(퇴실·입실만)
+- QA: h24-parse-test.js(합성 예약표), ui-h24.js, 야간 검수용 패치(tools/qa/na-patch)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Q8axhD1havZbgZWCyFLkrx
+---
+ js/app.js                             | 17 ++++--
+ js/rooms.js                           |  5 +-
+ js/seocho-ct.js                       | 87 ++++++++++++++++++++++++++-
+ js/svc.js                             |  4 +-
+ tools/qa/h24-parse-test.js            | 58 ++++++++++++++++++
+ tools/qa/na-patch/24h-stay-edits.json |  1 +
+ tools/qa/na-patch/README.md           | 13 ++++
+ tools/qa/run-all.sh                   |  6 +-
+ tools/qa/ui-h24.js                    | 47 +++++++++++++++
+ 9 files changed, 225 insertions(+), 13 deletions(-)
+ create mode 100644 tools/qa/h24-parse-test.js
+ create mode 100644 tools/qa/na-patch/24h-stay-edits.json
+ create mode 100644 tools/qa/na-patch/README.md
+ create mode 100644 tools/qa/ui-h24.js
+
+diff --git a/js/app.js b/js/app.js
+index 17c64d1..24f1ecf 100644
+--- a/js/app.js
++++ b/js/app.js
+@@ -812,7 +812,8 @@
+       // [web] 청소 단계는 아래 띠(색+기호+글자)로, 글자 줄은 숙박 상태와 재실 요청 시간만
+       const cs = x ? cleanStage(x) : null, win = x && x.type === "stay" && x.s && x.s.reply && x.s.reply.window && !x.s.done ? x.s.reply.window : "";
+       const ckind = x && x.type === "stay" && !(x.s && x.s.done) ? kindName(x.kind) : "";   // [web] 재실 → 일반 청소 / 전체 청소
+-      const stTxt = [s && s.stay ? (STAY_SHORT[s.stay] || s.stay) : "", ckind, win].filter(Boolean).join(" · ");
++      const h24 = x && x.type === "out" && x.h24 && !(x.s && x.s.done) ? "24H" + (x.h24.co ? " " + x.h24.co : "") : s && s.stay === "입실" && s.h24 ? "24H 입실" : "";   // [web] 24시 스테이
++      const stTxt = [s && s.stay ? (STAY_SHORT[s.stay] || s.stay) : "", h24, ckind, win].filter(Boolean).join(" · ");
+       const nsr = nsOf(id);
+       const cls = ["rt", s && s.stay ? "st-" + (STAY_CLS[s.stay] || "") : "", hot ? "hot" : "", meHK && isMine(id, meHK) ? "mine" : "", need ? "need" : "", x && x.s && x.s.done && x.type === "out" ? "ready" : "", cs ? "hasc" : "", nsr ? "ns" : ""].join(" ");
+       const badges = ["FO", "HK", "FM"].filter(k => dc[k]).map(k => `<span class="dct dc-${k}" title="${esc((OPS.DEPTS.find(d => d.id === k) || {}).name || k)} 업무 ${dc[k]}건">${icon(k, 14)}${dc[k]}</span>`).join("")
+@@ -906,12 +907,14 @@
+     });
+     prevOpen().filter(x => x.d.co).forEach(x => add("c-prev", x.id));
+     // [web] 미마감 알림용: 요청 시간이 지난 재실 · 오늘 입실 객실의 시설 하자 · 14시 넘어 아직 준비 안 된 당일 입실
+-    ["o-staylate", "o-indefect", "o-arrnot"].forEach(k => { sets[k] = new Set(); });
++    ["o-staylate", "o-indefect", "o-arrnot", "o-coover"].forEach(k => { sets[k] = new Set(); });
+     const nowMin = new Date(now).getHours() * 60 + new Date(now).getMinutes(), isToday = st.rdate === OPS.ymd(now);
+     rows.forEach(x => {
+       const s = x.s || {};
+       if (isToday && x.type === "stay" && !s.done && OPS.Svc.stayWork(s) && s.reply && s.reply.window) { const end = OPS.Svc.windowStart((s.reply.window.split("~")[1] || "")); if (end < 24 * 60 && nowMin > end) add("o-staylate", x.id); }
+       if (isToday && x.type === "out" && x.sameDayIn && !s.done && !s.ext && nowMin >= 12 * 60) add("o-arrnot", x.id);
++      // [web] 퇴실 시간 지남: 11시 이후 퇴실 전 — 레이트·24시 스테이는 그 시각이 지나야
++      if (isToday && x.type === "out" && !s.co && !s.done && !s.ext) { const lt = s.late && s.late.time ? OPS.Svc.windowStart(s.late.time) : 11 * 60; if (nowMin >= (s.late && !s.late.time ? 24 * 60 : lt)) add("o-coover", x.id); }
+     });
+     // [web] 15시 입실 위험 예측: 남은 당일 입실 객실 vs 최근 1시간 완료 속도 × 남은 시간
+     const risk = (() => {
+@@ -925,7 +928,7 @@
+     const rc = OPS.Dash.ready(rows.filter(x => inRb(x.id)));
+     ["ready", "clean", "wait", "pre"].forEach(k => { sets["rd-" + k] = new Set(rc.ids[k]); });
+     const dn = OPS.deptName(st.role);
+-    const label = { "c-vip": "VIP 객실", "o-vipwait": "VIP 인스펙 안 끝남", "o-staylate": "요청 시간이 지난 재실 청소", "o-indefect": "오늘 입실 객실인데 시설 하자", "o-arrnot": "당일 입실인데 아직 입실 가능 아님(12시 이후)", "c-out": "오늘 퇴실", "c-in": "입실 예정", "c-stay": "재실", "c-free": "공실", "c-cleaning": "청소 중", "c-insp": "점검 대기", "c-ready": "입실 가능", "c-defect": "시설 하자(열린 시설 업무)", "c-prev": "어제 미완료", need: dn + " 확인 필요", hot: "긴급", late: "기한 초과", mine: "우리 부서 업무", pre: "퇴실 전", ing: "청소 대기·중", ready: "입실 가능", reply: "프론트가 답할 것", todo: "할 청소", deliv: "불출 출발 전",
++    const label = { "c-vip": "VIP 객실", "o-vipwait": "VIP 인스펙 안 끝남", "o-staylate": "요청 시간이 지난 재실 청소", "o-indefect": "오늘 입실 객실인데 시설 하자", "o-arrnot": "당일 입실인데 아직 입실 가능 아님(12시 이후)", "o-coover": "퇴실 시간 지남(레이트·24시 스테이는 그 시각 이후)", "c-out": "오늘 퇴실", "c-in": "입실 예정", "c-stay": "재실", "c-free": "공실", "c-cleaning": "청소 중", "c-insp": "점검 대기", "c-ready": "입실 가능", "c-defect": "시설 하자(열린 시설 업무)", "c-prev": "어제 미완료", need: dn + " 확인 필요", hot: "긴급", late: "기한 초과", mine: "우리 부서 업무", pre: "퇴실 전", ing: "청소 대기·중", ready: "입실 가능", reply: "프론트가 답할 것", todo: "할 청소", deliv: "불출 출발 전",
+       "rd-ready": "당일 입실 · 입실 가능", "rd-clean": "당일 입실 · 청소 중·점검 대기", "rd-wait": "당일 입실 · 퇴실 완료, 청소 대기", "rd-pre": "당일 입실 · 아직 퇴실 전" };
+     return { sets, label, hasDay, rows, rc, risk, arr: OPS.Dash.arrivals(Object.keys(M.rooms).filter(inRb), id => roomState(id, st.rdate)), fresh: OPS.Dash.freshness(day, st.rdate, now) };
+   }
+@@ -1115,6 +1118,8 @@
+     const dd = dayDoc(st.rdate) || {}, req = dd.requests || {}, def = OPS.CTX.stayPolicy === "default";
+     const [wf, wt] = (OPS.CTX.stayWin || "10:00~16:00").split("~");
+     return rows.map(x => {
++      // [web] 24시 스테이 퇴실: 레이트 체크아웃처럼(퇴실 시각 = 입실 시각). 프론트가 레이트를 직접 넣으면 그 값이 우선
++      if (x.type === "out" && x.h24 && !(x.s && (x.s.late || x.s.co || x.s.done))) return Object.assign({}, x, { s: Object.assign({}, x.s, { late: { time: x.h24.co || "", at: 0, by: "24시 스테이", auto: "24h" } }) });
+       if (x.type !== "stay" || (x.s && (x.s.reply || x.s.done))) return x;
+       const q = req[x.id], from = q ? q.from : wf, to = q ? q.to : wt;
+       if (!q && !def) return x;
+@@ -1680,13 +1685,13 @@
+     const fmOpen = st.tasks.filter(t => Core.isOpen(t) && t.toDept === "FM").length;
+     let L = [];
+     if (r === "FO") L = [it("o-vipwait", "VIP 준비 안 됨", "hot"), it("reply", "답할 것", "hot"), it("o-indefect", "입실 예정 객실 하자", "hot"), it("c-prev", "어제 미완료", "hot"), arrIt(),
+-      nowMin >= 11 * 60 ? it("pre", "퇴실 시간 지남", "hot") : null, it("need", "확인 필요", "acc"), it("c-defect", "시설 하자 객실", "warn")];
++      it("o-coover", "퇴실 시간 지남", "hot"), it("need", "확인 필요", "acc"), it("c-defect", "시설 하자 객실", "warn")];
+     else if (r === "HK") {
+       const me = myName(), mineLeft = me ? svcRows().filter(x => isMine(x.id, me) && !(x.s && (x.s.done || x.s.ext)) && (x.type === "out" || OPS.Svc.hkTodo(x))).length : 0;
+       L = [me ? { k: "", label: "내 방 남음", tone: "acc", n: mineLeft, tab: "svc" } : null, it("o-vipwait", "VIP 인스펙 대기", "hot"), it("c-prev", "어제 미완료", "hot"), it("o-staylate", "요청 시간 지난 재실", "hot"), arrIt(),
+         it("need", "새로 온 것", "acc"), it("todo", "할 청소", "acc", "svc"), it("c-insp", "점검 대기", "warn"), it("deliv", "불출 대기", "warn")];
+     } else if (r === "FM") L = [it("o-indefect", "오늘 입실 객실 하자", "hot"), it("hot", "긴급", "hot"), it("late", "기한 초과", "hot"), { k: "", label: "열린 시설 업무", tone: "acc", n: fmOpen, tab: "work" }, it("need", "확인 필요", "acc")];
+-    else L = [it("o-vipwait", "VIP 인스펙 대기", "hot"), it("c-prev", "어제 미완료", "hot"), it("o-indefect", "입실 예정 객실 하자", "hot"), arrIt(), it("o-staylate", "요청 시간 지난 재실", "warn"), nowMin >= 11 * 60 ? it("pre", "퇴실 시간 지남", "warn") : null, { k: "", label: "열린 시설 업무", tone: "acc", n: fmOpen, tab: "work" }];
++    else L = [it("o-vipwait", "VIP 인스펙 대기", "hot"), it("c-prev", "어제 미완료", "hot"), it("o-indefect", "입실 예정 객실 하자", "hot"), arrIt(), it("o-staylate", "요청 시간 지난 재실", "warn"), it("o-coover", "퇴실 시간 지남", "warn"), { k: "", label: "열린 시설 업무", tone: "acc", n: fmOpen, tab: "work" }];
+     return L.filter(x => x && x.n > 0);
+   }
+   let baseTitle = "";
+@@ -1788,7 +1793,7 @@
+       if (s.start) return { k: "ing", t: "청소 중" };
+       if (s.co) return { k: "wait", t: "청소 대기" };
+       if (OPS.Svc.foNeeds(x)) return { k: "pre", t: "손님 아직 있음" };
+-      return { k: "pre", t: s.late ? "레이트 " + s.late.time : "퇴실 전" };
++      return { k: "pre", t: s.late && s.late.auto !== "24h" ? "레이트 " + s.late.time : "퇴실 전" };   // [web] 24시 스테이 시각은 칸 글자(24H)에
+     }
+     if (s.done) return { k: "ok", t: "청소 완료" };
+     if (OPS.Svc.stayWork(s)) return { k: "wait", t: s.reply.type === "time" ? "청소 대기" : "요청만" };
+diff --git a/js/rooms.js b/js/rooms.js
+index 4de5d89..4612534 100644
+--- a/js/rooms.js
++++ b/js/rooms.js
+@@ -62,6 +62,7 @@
+       const stays = CT().readStays(wb);
+       let borders = true;
+       try { await need("jszip"); await CT().readMonthBorders(bytes, wb, stays); } catch (e) { borders = false; }
++      try { if (CT().readFontBlue) await CT().readFontBlue(bytes, wb, stays); } catch (e) {}   // [web] 하늘색 숫자(24시 스테이 보조 신호)
+       return { kind: "reservation", fileName: file.name, stays, borders };
+     },
+ 
+@@ -99,7 +100,8 @@
+         const b = bm[src];
+         (g[src] || []).forEach(r => {
+           const flags = (r.flags || []).concat(r.risk || []).filter(f => !/객실구분 미확인|청소표 없음/.test(f)).slice(0, 3);
+-          out[roomId(b, r.room)] = { stay: r.state || "연박", clean: r.kind || "", sameDayIn: r.today === "당일", flags };
++          out[roomId(b, r.room)] = { stay: r.state || "연박", clean: r.kind || "", sameDayIn: r.state === "퇴실·입실", flags };   // [web] 청소표 "당일"은 퇴실 당일 표시라 당일 입실이 아니다
++          if (r.h24) out[roomId(b, r.room)].h24 = r.h24;   // [web] 24시 스테이 퇴실(퇴실 시각)
+           if (typeof r.day === "number") out[roomId(b, r.room)].day = r.day;   // [web] 체크인 후 며칠째(7일 점검용)
+         });
+         const S = stays && stays[src];
+@@ -109,6 +111,7 @@
+           if (out[id]) return;
+           const c = R.cells[T];
+           out[id] = c ? { stay: "입실", clean: "", flags: c.txt ? ["예약표 표기 " + c.txt] : [] } : { stay: "공실", clean: "", flags: [] };
++          if (c && c.h24) { out[id].h24 = { ci: c.h24.ci, co: "" }; out[id].flags.unshift(`24시 스테이 입실${c.h24.ci ? " " + c.h24.ci : ""} → 내일 같은 시각 퇴실`); }
+         });
+       });
+       return out;
+diff --git a/js/seocho-ct.js b/js/seocho-ct.js
+index cd5526c..1df2665 100644
+--- a/js/seocho-ct.js
++++ b/js/seocho-ct.js
+@@ -179,6 +179,78 @@ const na = a.ids.filter(x => x[0] === "n" || x[0] === "q").map(pkey), nb = b.ids
+ return na.length > 0 && nb.length > 0 && !na.some(x => nb.indexOf(x) >= 0);
+ }
+ const md = iso => `${+iso.slice(5, 7)}/${+iso.slice(8, 10)}`;
++// [web] 24시 스테이: 메모(한글·영어)에 "24시 스테이·24시간·24H·24 hours stay" 등 + 하늘색 숫자. 1박 상품이라
++// 예약표에서 두 날짜 칸에 걸쳐 적혀도 1박(다음 날 퇴실)으로 본다(예약 상세의 입·퇴실일이 있으면 그 박수). 퇴실 시각은 입실 시각과 같다.
++const H24_RE = /(?:^|[^\d])24\s*-?\s*(?:시간|hours?|hrs?|h)(?![a-z])|24\s*시\s*(?:스테이|숙박|이용|상품)|(?:스테이|stay)\s*24/i;
++function h24Times(cm) {
++const t = String(cm || "");
++const hm = (ap1, h, m, ap2) => {
++h = +h; m = m === undefined || m === "" ? 0 : +m;
++const ap = (ap1 || "") + (ap2 || "");
++if (/pm|오후/i.test(ap) && h < 12) h += 12;
++if (/am|오전/i.test(ap) && h === 12) h = 0;
++return h >= 0 && h <= 23 && m >= 0 && m < 60 ? String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0") : "";
++};
++const TM = "(오전|오후|am|pm)?\\s*(\\d{1,2})(?:\\s*:\\s*(\\d{2})|\\s*시(?:\\s*(\\d{1,2})\\s*분)?)\\s*(am|pm)?";
++const at = lb => { const m = t.match(new RegExp("(?:" + lb + ")[\\s\\S]{0,40}?" + TM, "i")); return m ? hm(m[1], m[2], m[3] !== undefined ? m[3] : m[4], m[5]) : ""; };
++const ci = at("체크인|입실|check[\\s-]*in|arrival"), co = at("체크아웃|퇴실|check[\\s-]*out|departure");
++return { ci: ci, co: co || ci };
++}
++function apply24(stays) {
++[ "main", "annex" ].forEach(b => stays && stays[b] && Object.values(stays[b].rooms).forEach(R => Object.values(R.cells).forEach(x => {
++if (x.h24 || !(x.h24c || x.blue)) return;
++const t = x.h24t || {};
++x.h24 = { ci: t.ci || "", co: t.co || "", by: x.h24c ? "memo" : "color" };
++if (!x.h24c) return;   // 색만으로는 박수를 바꾸지 않는다(다른 뜻일 수 있음)
++const n = x.cci === x.s && x.cco > x.cci ? diff(x.cci, x.cco) : 1, e = addDays(x.s, Math.max(1, n) - 1);
++if (x.e > e) { x.span = diff(x.s, x.e) + 1; x.e = e; }
++})));
++return stays;
++}
++const skyBlue = hex => {
++const h = String(hex || "").slice(-6); if (!/^[0-9a-f]{6}$/i.test(h)) return false;
++const [r, g, b] = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
++if (!d) return false;
++const sat = d / (1 - Math.abs(2 * l - 1)), hue = (mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60;
++const H = hue < 0 ? hue + 360 : hue;
++return H >= 180 && H <= 220 && sat >= 0.35 && l >= 0.4 && l <= 0.9;
++};
++// 숫자 칸의 글자색이 하늘색인지(엑셀 파일의 styles.xml) — 메모가 없을 때의 보조 신호
++async function readFontBlue(bytes, wb, stays) {
++if (typeof JSZip === "undefined" || !bytes || !stays) return false;
++const zip = await JSZip.loadAsync(bytes);
++const txt = async p => { const f = zip.file(p); return f ? await f.async("string") : ""; };
++const wbx = await txt("xl/workbook.xml"), rels = await txt("xl/_rels/workbook.xml.rels"), sty = await txt("xl/styles.xml");
++if (!wbx || !sty) return false;
++const relT = {};
++rels.replace(/<Relationship\b[^>]*>/g, t => { const id = (t.match(/Id="([^"]+)"/) || [])[1], tg = (t.match(/Target="([^"]+)"/) || [])[1]; if (id && tg) relT[id] = tg.replace(/^\/?xl\//, "").replace(/^\//, ""); return t; });
++const fsec = (sty.match(/<fonts[^>]*>([\s\S]*?)<\/fonts>/) || [])[1] || "";
++const fonts = (fsec.match(/<font\b[^>]*?(?:\/>|>[\s\S]*?<\/font>)/g) || []).map(f => skyBlue((f.match(/<color\b[^>]*rgb="([0-9A-Fa-f]{6,8})"/) || [])[1]));
++const xsec = (sty.match(/<cellXfs[^>]*>([\s\S]*?)<\/cellXfs>/) || [])[1] || "";
++const xBlue = (xsec.match(/<xf\b[^>]*?(?:\/>|>[\s\S]*?<\/xf>)/g) || []).map(x => !!fonts[+((x.match(/fontId="(\d+)"/) || [])[1] || 0)]);
++if (!xBlue.some(Boolean)) return false;
++let any = false;
++for (const [n, b] of [ [ "본관", "main" ], [ "신관", "annex" ] ]) {
++const S = stays[b]; if (!S) continue;
++const sheets = wbx.match(new RegExp('<sheet\\b[^>]*name="[^"]*\\(' + n + '\\)"[^>]*>', "g")) || [];
++const want = {};
++Object.values(S.rooms).forEach(R => Object.values(R.cells).forEach(x => { if (x.rc && x.a !== null) want[x.rc[0] + "|" + x.rc[1]] = x; }));
++for (const sm of sheets) {
++const rid = (sm.match(/r:id="([^"]+)"/) || [])[1], path = rid && relT[rid] ? "xl/" + relT[rid] : "";
++if (!path) continue;
++const xml = await txt(path), re = /<c r="([A-Z]+)(\d+)"([^>]*)>/g;
++let m;
++while (m = re.exec(xml)) {
++const si = (m[3].match(/\ss="(\d+)"/) || [])[1];
++if (!si || !xBlue[+si]) continue;
++const x = want[(+m[2] - 1) + "|" + XLSX.utils.decode_col(m[1])];
++if (x) { x.blue = true; any = true; }
++}
++}
++}
++if (any) apply24(stays);
++return any;
++}
+ function readStays(wb) {
+ const out = {
+ main: null,
+@@ -216,6 +288,7 @@ if (Object.keys(seen[k]).length >= (k[0] === "b" ? 4 : 15)) common[k.split("|")[
+ [ "main", "annex" ].forEach(b => out[b] && Object.values(out[b].rooms).forEach(R => Object.values(R.cells).forEach(x => {
+ if (x.ids) x.ids = x.ids.filter(k => !common[pkey(k)]);
+ })));
++apply24(out);
+ return out;
+ }
+ function readSheet(ws) {
+@@ -294,7 +367,9 @@ a: x.t === "n" ? x.v : null,
+ cci: ik.ci,
+ cco: ik.co,
+ ids: ik.ids,
+-rc: [ r, c, end ]
++rc: [ r, c, end ],
++h24c: H24_RE.test(cm),
++h24t: H24_RE.test(cm) ? h24Times(cm) : null
+ };
+ });
+ out[String(+rv)] = {
+@@ -423,6 +498,13 @@ if (last.txt || startCell && startCell.txt) row.flags.push(`예약표 표기 "${
+ row.risk = [];
+ if (last.txt && txtKey(last.txt) !== "UHC") row.risk.push(`예약표 ${last.txt} 표기 — 정말 퇴실인지`);
+ row.state = startCell && startCell.s === T ? "퇴실·입실" : "퇴실";
++if (last.h24) {   // [web] 24시 스테이 퇴실: 퇴실 시각이 평소(11시)보다 늦다
++row.h24 = { co: last.h24.co, ci: "" };
++row.flags.unshift(`24시 스테이 — 퇴실 ${last.h24.co || "시각 확인"}${last.h24.by === "color" ? "(하늘색 숫자로 추정, 메모 확인)" : ""}`);
++if (last.span) row.flags.push(`예약표 24시 스테이 칸이 ${last.span}일에 걸쳐 있음 — 1박(오늘 퇴실)으로 봄`);
++if (startCell && startCell.s === T) row.risk.unshift(`24시 스테이 퇴실 ${last.h24.co || "시각 확인"} 뒤 정비 — 오늘 입실 시각과 겹치는지`);
++}
++if (startCell && startCell.s === T && startCell.h24) row.flags.push(`오늘 입실 24시 스테이${startCell.h24.ci ? " " + startCell.h24.ci : ""}`);
+ if (startCell && startCell.s === T && !last.txt && !startCell.txt) {
+ const ps = stayStart(R, last), p0 = last.cci && last.cci < ps ? last.cci : ps;
+ const pn = diff(p0, T), ne = startCell.cco && startCell.cci === startCell.s ? startCell.cco : addDays(stayEnd(R, startCell), 1), nn = diff(T, ne);
+@@ -866,6 +948,9 @@ return {
+ stayStart: stayStart,
+ stayEnd: stayEnd,
+ readMonthBorders: readMonthBorders,
++readFontBlue: readFontBlue,
++apply24: apply24,
++h24Times: h24Times,
+ readStays: readStays,
+ generate: generate,
+ learnFromCleanSheet: learnFromCleanSheet,
+diff --git a/js/svc.js b/js/svc.js
+index bc89141..c9e6710 100644
+--- a/js/svc.js
++++ b/js/svc.js
+@@ -44,7 +44,7 @@
+       if (s.start) return "청소 중";
+       if (s.co) return "퇴실 완료·청소 대기";
+       if (foNeeds(row)) return "손님 아직 있음";
+-      if (s.late) return "레이트 " + s.late.time;
++      if (s.late) return (s.late.auto === "24h" ? "24시 스테이 퇴실 " : "레이트 ") + (s.late.time || "시각 확인");
+       return "퇴실 전";
+     }
+     return "";
+@@ -124,7 +124,7 @@
+       if (!st) return;
+       const r = M.rooms[id];
+       const s = (svcMap && svcMap[id]) || {};
+-      if (st.stay === "퇴실" || st.stay === "퇴실·입실") out.push({ id, r, type: "out", kind: "객실청소", sameDayIn: st.stay === "퇴실·입실" || !!st.sameDayIn, s });
++      if (st.stay === "퇴실" || st.stay === "퇴실·입실") out.push({ id, r, type: "out", kind: "객실청소", sameDayIn: st.stay === "퇴실·입실" || !!st.sameDayIn, s, h24: st.h24 || null });
+       else if (STAY_KINDS.has(st.clean) || st.stay === "연박") {
+         // [web] 직접 바꾼 종류가 있으면 그것, 점검일이면 전체 청소
+         const n = +(OPS.CTX && OPS.CTX.forceDays) || 7, force = typeof st.day === "number" && st.day >= n && st.day % n === 0;
+diff --git a/tools/qa/h24-parse-test.js b/tools/qa/h24-parse-test.js
+new file mode 100644
+index 0000000..47ce7d4
+--- /dev/null
++++ b/tools/qa/h24-parse-test.js
+@@ -0,0 +1,58 @@
++// 24시 스테이 읽기 시험(테스트 데이터): 메모(한글·영어) · 하늘색 숫자 · 두 날짜 칸 병합 · 입실 시각 · 오인(24시 이후 도착) 방지
++// 사용: node h24-parse-test.js <저장소 경로>  (같은 폴더에 xlsx·jszip 필요)
++const XLSX = require('xlsx'), JSZip = require('jszip'); global.XLSX = XLSX; global.JSZip = JSZip; global.window = global;
++const ROOT = process.argv[2];
++require(ROOT + '/js/seocho-ct.js'); require(ROOT + '/js/rooms.js');
++const CT = Object.values(global.OPS).find(v => v && v.generate && v.readStays);
++const serial = d => (Date.parse(d + 'T00:00:00Z') - Date.UTC(1899, 11, 30)) / 864e5;
++const D = ['2026-11-25', '2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29', '2026-11-30'];
++// 열: A 동, B 호수, C 객실명, D~ 날짜(7열마다 날짜가 있어야 날짜 행으로 인식 → D~AP까지 날짜를 이어 둔다)
++const NC = 40, dates = []; for (let i = 0; i < NC; i++) dates.push(new Date(Date.parse('2026-11-25T00:00:00Z') + i * 864e5).toISOString().slice(0, 10));
++const aoa = [[], ['동', '호수', '객실명'].concat(dates.map(serial))];
++const ROOMS = { 101: {}, 102: {}, 103: {}, 104: {}, 105: {}, 106: {}, 107: {} };
++Object.keys(ROOMS).forEach(r => aoa.push(['A', +r, 'Studio']));
++const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!merges'] = [];
++const col = d => 3 + dates.indexOf(d), row = r => 2 + Object.keys(ROOMS).indexOf(String(r));
++const put = (r, d, v, cm, span) => { const a = XLSX.utils.encode_cell({ r: row(r), c: col(d) }); ws[a] = { t: 'n', v }; if (cm) ws[a].c = [{ a: 'x', t: cm }]; if (span) ws['!merges'].push({ s: { r: row(r), c: col(d) }, e: { r: row(r), c: col(d) + span - 1 } }); };
++put(101, '2026-11-27', 80000);                                                     // 일반 1박
++put(102, '2026-11-27', 45000, '야놀자\n24시 스테이\n체크인\n2026년 11월 27일 15:00', 2);   // 24시: 두 칸 병합 → 1박으로
++put(103, '2026-11-27', 52000, 'Agoda\n24 Hours Stay\nCheck-in: 3:00 PM');             // 영어 메모 · 다음 날 같은 방 새 입실
++put(103, '2026-11-28', 70000, '부킹\n예약번호: 99887766');
++put(104, '2026-11-27', 40000);                                                     // 하늘색 숫자만(메모 없음)
++put(105, '2026-11-27', 90000, null, 2);                                            // 하늘색 숫자 2칸(메모 없음) → 박수는 그대로
++put(106, '2026-11-27', 60000, '여기어때\n24시 이후 도착 예정');                       // "24시 이후 도착"은 24시 스테이 아님
++put(107, '2026-11-28', 45000, '네이버\n24H stay\n입실 오후 2시');                     // 오늘(11/28) 입실 24시
++const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '2611(본관)');
++(async () => {
++  // 하늘색 글자색(styles.xml)을 104·105 칸에 입힌다
++  const z = await JSZip.loadAsync(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }));
++  let sty = await z.file('xl/styles.xml').async('string');
++  sty = sty.replace(/<fonts count="(\d+)">([\s\S]*?)<\/fonts>/, (m, n, body) => `<fonts count="${+n + 1}">${body}<font><sz val="11"/><color rgb="FF00B0F0"/><name val="Calibri"/></font></fonts>`);
++  const fontId = +(sty.match(/<fonts count="(\d+)"/)[1]) - 1;
++  let xfN; sty = sty.replace(/<cellXfs count="(\d+)">([\s\S]*?)<\/cellXfs>/, (m, n, body) => { xfN = +n; return `<cellXfs count="${+n + 1}">${body}<xf numFmtId="0" fontId="${fontId}" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>`; });
++  z.file('xl/styles.xml', sty);
++  let sh = await z.file('xl/worksheets/sheet1.xml').async('string');
++  for (const r of [104, 105]) { const ref = XLSX.utils.encode_cell({ r: row(r), c: col('2026-11-27') }); sh = sh.replace(new RegExp(`<c r="${ref}"([^>]*?)( s="\\d+")?([^>]*)>`), `<c r="${ref}"$1$3 s="${xfN}">`); }
++  z.file('xl/worksheets/sheet1.xml', sh);
++  const bytes = await z.generateAsync({ type: 'uint8array' });
++  const wb2 = XLSX.read(bytes, { type: 'array', cellNF: true });
++  const stays = CT.readStays(wb2);
++  const blue = await CT.readFontBlue(bytes, wb2, stays);
++  const T = '2026-11-28', g = CT.generate(stays, T, {}, { main: {}, annex: {} }, {});
++  const by = {}; g.main.forEach(r => { by[r.room] = r; });
++  const day27 = global.OPS.Rooms.dayFrom(stays, '2026-11-27', null, { main: 'main', annex: 'annex' }), day28 = global.OPS.Rooms.dayFrom(stays, T, null, { main: 'main', annex: 'annex' });
++  const R = []; const ok = (name, c, note) => { R.push(c); console.log(`[${c ? 'PASS' : 'FAIL'}] ${name} — ${note}`); };
++  const f = r => (by[r] ? `${by[r].state}/${by[r].kind} h24=${JSON.stringify(by[r].h24 || null)} flags=${JSON.stringify(by[r].flags)} risk=${JSON.stringify(by[r].risk || [])}` : '없음');
++  ok('일반 1박은 그대로 퇴실', by[101] && by[101].state === '퇴실' && !by[101].h24, f(101));
++  ok('24시 스테이(한글 메모, 두 칸 병합) → 1박: 오늘 퇴실 15:00', by[102] && by[102].state === '퇴실' && by[102].h24 && by[102].h24.co === '15:00' && by[102].flags.some(x => /2일에 걸쳐/.test(x)), f(102));
++  ok('24시 스테이(영어 메모, 3:00 PM) + 같은 날 새 입실 → 겹침 경고', by[103] && by[103].state === '퇴실·입실' && by[103].h24 && by[103].h24.co === '15:00' && (by[103].risk || []).some(x => /24시 스테이 퇴실 15:00/.test(x)), f(103));
++  ok('하늘색 숫자만 → 24시 스테이 추정(메모 확인 안내)', blue && by[104] && by[104].h24 && by[104].flags.some(x => /하늘색/.test(x)), f(104));
++  ok('하늘색 숫자 2칸(메모 없음) → 박수 바꾸지 않음(오늘 재실)', by[105] && by[105].state !== '퇴실' && by[105].state !== '퇴실·입실', f(105));
++  ok('"24시 이후 도착"은 24시 스테이 아님', by[106] && by[106].state === '퇴실' && !by[106].h24, f(106));
++  ok('OPS 11/27 입실 칸에 24시 표시', day27['main-102'] && day27['main-102'].stay === '입실' && day27['main-102'].h24 && /24시 스테이 입실 15:00/.test(day27['main-102'].flags[0]), JSON.stringify(day27['main-102']));
++  ok('OPS 11/28 퇴실 칸에 퇴실 시각', day28['main-102'] && day28['main-102'].h24 && day28['main-102'].h24.co === '15:00' && day28['main-107'] && /24시 스테이 입실 14:00/.test((day28['main-107'].flags || [])[0] || ''), JSON.stringify([day28['main-102'], day28['main-107']]));
++  const sp = global.OPS.Rooms.spansFrom(stays, { main: 'main', annex: 'annex' }, '2026-11-20', '2026-12-31');
++  ok('투숙 기간(stayIndex)도 1박', JSON.stringify(sp['main-102']) === JSON.stringify([['2026-11-27', '2026-11-28']]), JSON.stringify(sp['main-102']));
++  console.log(R.every(Boolean) ? '24시 스테이 읽기: 통과' : '24시 스테이 읽기: 실패');
++  process.exit(R.every(Boolean) ? 0 : 1);
++})();
+diff --git a/tools/qa/na-patch/24h-stay-edits.json b/tools/qa/na-patch/24h-stay-edits.json
+new file mode 100644
+index 0000000..c2de9c8
+--- /dev/null
++++ b/tools/qa/na-patch/24h-stay-edits.json
+@@ -0,0 +1 @@
++[{"old_str": "ids: ik.ids,\nrc: [ r, c, end ]\n};", "new_str": "ids: ik.ids,\nrc: [ r, c, end ],\nh24c: H24_RE.test(cm),\nh24t: H24_RE.test(cm) ? h24Times(cm) : null\n};"}, {"old_str": "if (x.ids) x.ids = x.ids.filter(k => !common[pkey(k)]);\n})));\nreturn out;\n}", "new_str": "if (x.ids) x.ids = x.ids.filter(k => !common[pkey(k)]);\n})));\napply24(out);\nreturn out;\n}"}, {"old_str": "function readStays(wb) {", "new_str": "// [web] 24시 스테이: 메모(한글·영어)에 \"24시 스테이·24시간·24H·24 hours stay\" 등 + 하늘색 숫자. 1박 상품이라\n// 예약표에서 두 날짜 칸에 걸쳐 적혀도 1박(다음 날 퇴실)으로 본다(예약 상세의 입·퇴실일이 있으면 그 박수). 퇴실 시각은 입실 시각과 같다.\nconst H24_RE = /(?:^|[^\\d])24\\s*-?\\s*(?:시간|hours?|hrs?|h)(?![a-z])|24\\s*시\\s*(?:스테이|숙박|이용|상품)|(?:스테이|stay)\\s*24/i;\nfunction h24Times(cm) {\nconst t = String(cm || \"\");\nconst hm = (ap1, h, m, ap2) => {\nh = +h; m = m === undefined || m === \"\" ? 0 : +m;\nconst ap = (ap1 || \"\") + (ap2 || \"\");\nif (/pm|오후/i.test(ap) && h < 12) h += 12;\nif (/am|오전/i.test(ap) && h === 12) h = 0;\nreturn h >= 0 && h <= 23 && m >= 0 && m < 60 ? String(h).padStart(2, \"0\") + \":\" + String(m).padStart(2, \"0\") : \"\";\n};\nconst TM = \"(오전|오후|am|pm)?\\\\s*(\\\\d{1,2})(?:\\\\s*:\\\\s*(\\\\d{2})|\\\\s*시(?:\\\\s*(\\\\d{1,2})\\\\s*분)?)\\\\s*(am|pm)?\";\nconst at = lb => { const m = t.match(new RegExp(\"(?:\" + lb + \")[\\\\s\\\\S]{0,40}?\" + TM, \"i\")); return m ? hm(m[1], m[2], m[3] !== undefined ? m[3] : m[4], m[5]) : \"\"; };\nconst ci = at(\"체크인|입실|check[\\\\s-]*in|arrival\"), co = at(\"체크아웃|퇴실|check[\\\\s-]*out|departure\");\nreturn { ci: ci, co: co || ci };\n}\nfunction apply24(stays) {\n[ \"main\", \"annex\" ].forEach(b => stays && stays[b] && Object.values(stays[b].rooms).forEach(R => Object.values(R.cells).forEach(x => {\nif (x.h24 || !(x.h24c || x.blue)) return;\nconst t = x.h24t || {};\nx.h24 = { ci: t.ci || \"\", co: t.co || \"\", by: x.h24c ? \"memo\" : \"color\" };\nif (!x.h24c) return;   // 색만으로는 박수를 바꾸지 않는다(다른 뜻일 수 있음)\nconst n = x.cci === x.s && x.cco > x.cci ? diff(x.cci, x.cco) : 1, e = addDays(x.s, Math.max(1, n) - 1);\nif (x.e > e) { x.span = diff(x.s, x.e) + 1; x.e = e; }\n})));\nreturn stays;\n}\nconst skyBlue = hex => {\nconst h = String(hex || \"\").slice(-6); if (!/^[0-9a-f]{6}$/i.test(h)) return false;\nconst [r, g, b] = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;\nif (!d) return false;\nconst sat = d / (1 - Math.abs(2 * l - 1)), hue = (mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60;\nconst H = hue < 0 ? hue + 360 : hue;\nreturn H >= 180 && H <= 220 && sat >= 0.35 && l >= 0.4 && l <= 0.9;\n};\n// 숫자 칸의 글자색이 하늘색인지(엑셀 파일의 styles.xml) — 메모가 없을 때의 보조 신호\nasync function readFontBlue(bytes, wb, stays) {\nif (typeof JSZip === \"undefined\" || !bytes || !stays) return false;\nconst zip = await JSZip.loadAsync(bytes);\nconst txt = async p => { const f = zip.file(p); return f ? await f.async(\"string\") : \"\"; };\nconst wbx = await txt(\"xl/workbook.xml\"), rels = await txt(\"xl/_rels/workbook.xml.rels\"), sty = await txt(\"xl/styles.xml\");\nif (!wbx || !sty) return false;\nconst relT = {};\nrels.replace(/<Relationship\\b[^>]*>/g, t => { const id = (t.match(/Id=\"([^\"]+)\"/) || [])[1], tg = (t.match(/Target=\"([^\"]+)\"/) || [])[1]; if (id && tg) relT[id] = tg.replace(/^\\/?xl\\//, \"\").replace(/^\\//, \"\"); return t; });\nconst fsec = (sty.match(/<fonts[^>]*>([\\s\\S]*?)<\\/fonts>/) || [])[1] || \"\";\nconst fonts = (fsec.match(/<font\\b[^>]*?(?:\\/>|>[\\s\\S]*?<\\/font>)/g) || []).map(f => skyBlue((f.match(/<color\\b[^>]*rgb=\"([0-9A-Fa-f]{6,8})\"/) || [])[1]));\nconst xsec = (sty.match(/<cellXfs[^>]*>([\\s\\S]*?)<\\/cellXfs>/) || [])[1] || \"\";\nconst xBlue = (xsec.match(/<xf\\b[^>]*?(?:\\/>|>[\\s\\S]*?<\\/xf>)/g) || []).map(x => !!fonts[+((x.match(/fontId=\"(\\d+)\"/) || [])[1] || 0)]);\nif (!xBlue.some(Boolean)) return false;\nlet any = false;\nfor (const [n, b] of [ [ \"본관\", \"main\" ], [ \"신관\", \"annex\" ] ]) {\nconst S = stays[b]; if (!S) continue;\nconst sheets = wbx.match(new RegExp('<sheet\\\\b[^>]*name=\"[^\"]*\\\\(' + n + '\\\\)\"[^>]*>', \"g\")) || [];\nconst want = {};\nObject.values(S.rooms).forEach(R => Object.values(R.cells).forEach(x => { if (x.rc && x.a !== null) want[x.rc[0] + \"|\" + x.rc[1]] = x; }));\nfor (const sm of sheets) {\nconst rid = (sm.match(/r:id=\"([^\"]+)\"/) || [])[1], path = rid && relT[rid] ? \"xl/\" + relT[rid] : \"\";\nif (!path) continue;\nconst xml = await txt(path), re = /<c r=\"([A-Z]+)(\\d+)\"([^>]*)>/g;\nlet m;\nwhile (m = re.exec(xml)) {\nconst si = (m[3].match(/\\ss=\"(\\d+)\"/) || [])[1];\nif (!si || !xBlue[+si]) continue;\nconst x = want[(+m[2] - 1) + \"|\" + XLSX.utils.decode_col(m[1])];\nif (x) { x.blue = true; any = true; }\n}\n}\n}\nif (any) apply24(stays);\nreturn any;\n}\nfunction readStays(wb) {"}, {"old_str": "row.state = startCell && startCell.s === T ? \"퇴실·입실\" : \"퇴실\";", "new_str": "row.state = startCell && startCell.s === T ? \"퇴실·입실\" : \"퇴실\";\nif (last.h24) {   // [web] 24시 스테이 퇴실: 퇴실 시각이 평소(11시)보다 늦다\nrow.h24 = { co: last.h24.co, ci: \"\" };\nrow.flags.unshift(`24시 스테이 — 퇴실 ${last.h24.co || \"시각 확인\"}${last.h24.by === \"color\" ? \"(하늘색 숫자로 추정, 메모 확인)\" : \"\"}`);\nif (last.span) row.flags.push(`예약표 24시 스테이 칸이 ${last.span}일에 걸쳐 있음 — 1박(오늘 퇴실)으로 봄`);\nif (startCell && startCell.s === T) row.risk.unshift(`24시 스테이 퇴실 ${last.h24.co || \"시각 확인\"} 뒤 정비 — 오늘 입실 시각과 겹치는지`);\n}\nif (startCell && startCell.s === T && startCell.h24) row.flags.push(`오늘 입실 24시 스테이${startCell.h24.ci ? \" \" + startCell.h24.ci : \"\"}`);"}, {"old_str": "readMonthBorders: readMonthBorders,", "new_str": "readMonthBorders: readMonthBorders,\nreadFontBlue: readFontBlue,\napply24: apply24,\nh24Times: h24Times,"}, {"old_str": "if (bytes) CT.readMonthBorders(bytes, wb, s).then(ok => {", "new_str": "if (bytes) CT.readMonthBorders(bytes, wb, s).then(async ok => {\nif (CT.readFontBlue) ok = (await CT.readFontBlue(bytes, wb, s).catch(() => false)) || ok;"}]
+\ No newline at end of file
+diff --git a/tools/qa/na-patch/README.md b/tools/qa/na-patch/README.md
+new file mode 100644
+index 0000000..06303c3
+--- /dev/null
++++ b/tools/qa/na-patch/README.md
+@@ -0,0 +1,13 @@
++# 야간 검수(NIGHT AUDIT) 24시 스테이 패치
++
++OPS `js/seocho-ct.js`의 24시 스테이 인식과 같은 수정을 야간 검수 페이지(관리자용·직원용 index.html)에 넣는 6곳 교체(old_str → new_str).
++
++- `24h-stay-edits.json`: 정확히 1번씩 나오는 문자열 교체 6개(관리자용·직원용 공통)
++  1. 예약표 칸에 24시 표시(메모 "24시 스테이·24시간·24H·24 hours stay")와 입·퇴실 시각
++  2. 예약표 읽은 뒤 24시 보정(두 칸 병합 → 1박, 예약 상세 박수 우선)
++  3. 보조 함수(H24_RE · h24Times · apply24 · skyBlue · readFontBlue)
++  4. 청소표 생성: 24시 퇴실 행에 "24시 스테이 — 퇴실 HH:MM", 같은 날 입실 겹침 경고, 오늘 입실 24시 표시
++  5. 내보내기에 readFontBlue·apply24·h24Times
++  6. 예약표 올린 뒤 하늘색 숫자 읽기(테두리 읽기 다음)
++- 검증(사본): 24시 읽기 8/8 통과, 월·일 정산 시험대(시드 7·21) 결과가 패치 전과 완전히 같음, 페이지 오류 0
++- 적용 후 예약표를 한 번 다시 올려야 24시 표시가 붙는다(저장된 예전 예약표에는 표시가 없음)
+diff --git a/tools/qa/run-all.sh b/tools/qa/run-all.sh
+index 811cc85..ee5ec1d 100755
+--- a/tools/qa/run-all.sh
++++ b/tools/qa/run-all.sh
+@@ -15,8 +15,8 @@ for sd in 7 21; do
+ done
+ say "3. 청소 기록 불러오기(서버 거르기·자동 전환)"
+ node "$QA/ww-test.js" "$ROOT" || FAIL=1
+-say "4. 청소표 담당 읽기"
+-if (cd "$W" && npm i xlsx@0.18.5 --silent >/dev/null 2>&1); then (cd "$W" && cp "$QA/clean-sheet-parse-test.js" . && node clean-sheet-parse-test.js "$ROOT") || FAIL=1; else echo "건너뜀: xlsx 설치 불가"; fi
++say "4. 청소표 담당·메모 시간 · 예약표 24시 스테이 읽기"
++if (cd "$W" && npm i xlsx@0.18.5 jszip@3.10.1 --silent >/dev/null 2>&1); then (cd "$W" && cp "$QA/clean-sheet-parse-test.js" "$QA/h24-parse-test.js" . && node clean-sheet-parse-test.js "$ROOT" && { node h24-parse-test.js "$ROOT" > h24.log 2>&1; rc=$?; grep -E "FAIL|읽기:|Error" h24.log; [ $rc -eq 0 ]; }) || FAIL=1; else echo "건너뜀: xlsx 설치 불가"; fi
+ say "5. 화면 시나리오"
+ if node -e "require('playwright')" 2>/dev/null; then
+   if [ -f "$QA/data/stayIndex.json" ]; then cp "$QA/data/stayIndex.json" "$W/data/"; echo "실제 예약 패턴 사용"; else python3 "$QA/gen-stays.py" "$W/data/stayIndex.json"; fi
+@@ -31,7 +31,7 @@ open(sys.argv[2],'w',encoding='utf-8').write(out.replace('<body class="gated">',
+ PY
+   (cd "$W/site" && python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1 & echo $! > "$W/srv.pid"); sleep 1
+   cp "$QA"/ui-*.js "$W/"; mkdir -p "$W/scripts"; cp "$QA"/ui-*.js "$W/scripts/"
+-  for t in ui-scen ui-asg ui-board ui-vip ui-autoreq ui-home ui-mgr ui-shift ui-duty; do
++  for t in ui-scen ui-asg ui-board ui-vip ui-autoreq ui-home ui-mgr ui-shift ui-duty ui-h24; do
+     echo "-- $t"; S="$W" timeout 600 node "$W/$t.js" > "$W/$t.log" 2>&1; RC=$?
+     # 시험 스크립트가 중간에 죽으면(예외·시간 초과) FAIL 줄이 없어도 실패로 친다
+     [ $RC -ne 0 ] && { echo "   시험 중단(종료 코드 $RC):"; grep -E "Error|Timeout|at " "$W/$t.log" | head -3 | sed 's/^/     /'; FAIL=1; }
+diff --git a/tools/qa/ui-h24.js b/tools/qa/ui-h24.js
+new file mode 100644
+index 0000000..43b5054
+--- /dev/null
++++ b/tools/qa/ui-h24.js
+@@ -0,0 +1,47 @@
++// 24시 스테이 화면(테스트 데이터): 퇴실 시각까지는 "퇴실 시간 지남"에서 빠짐 · 칩·현황판 표시 · 프론트 레이트가 우선
++const { chromium } = require('playwright'); const fs = require('fs'); const S = process.env.S;
++const seed = JSON.parse(fs.readFileSync(S + '/data/seed.json', 'utf8'));
++const D = '2026-12-02', R2 = seed.roomDays[D].rooms;
++const outs = Object.keys(R2).filter(k => /^퇴실/.test(R2[k].stay) && k.startsWith('main')).sort();
++const A = outs[0], B = outs[1];
++R2[A] = Object.assign({}, R2[A], { h24: { co: '15:00', ci: '' }, flags: ['24시 스테이 — 퇴실 15:00'] });
++R2[B] = Object.assign({}, R2[B], { h24: { co: '', ci: '' }, flags: ['24시 스테이 — 퇴실 시각 확인(하늘색 숫자로 추정, 메모 확인)'] });
++const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
++(async () => {
++  const b = await chromium.launch();
++  const ctx = await b.newContext({ viewport: { width: 1366, height: 900 }, timezoneId: 'Asia/Seoul', locale: 'ko-KR' });
++  await ctx.addInitScript(s => { try { ['FO','HK','FM','MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); localStorage.setItem('opsFrameUi:dutyHide', 'x'); } catch (e) {} if (!localStorage.getItem('opsFrame:v1:property')) for (const c in s) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(s[c])); }, seed);
++  const errs = []; let p;
++  const open = async (role, time) => { if (p) await p.close(); p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept()); await p.clock.install({ time: new Date(`${D}T${time}:00+09:00`) });
++    await p.goto('http://127.0.0.1:8765/local.html#' + role); await p.waitForTimeout(600);
++    const k = p.locator('#lock button:visible', { hasText: { hk: '키핑', fo: '프론트' }[role] }).first(); if (await k.count()) await k.click(); await p.waitForTimeout(600); };
++  const go = async tab => { await p.click('#menuBtn'); await p.waitForTimeout(400); await p.locator(`[data-tab="${tab}"]`).filter({ visible: true }).first().click(); await p.waitForTimeout(600); };
++  const noA = A.split('-')[1], noB = B.split('-')[1];
++  // 1) 12:00 프론트: 퇴실 시간 지남에서 24시 2실 빠짐
++  await open('fo', '12:00');
++  const n12 = await p.evaluate(() => { const b = document.querySelector('#openbar [data-bfset="o-coover"] b'); return b ? +b.textContent : 0; });
++  const tile = (await p.locator(`.rt[data-room="${A}"]`).innerText()).replace(/\s+/g, ' ');
++  rec('현황판 칸에 24H 퇴실 시각', /24H 15:00/.test(tile), tile);
++  await go('svc');
++  const rowA = (await p.locator('#sv-out .srow', { hasText: '본관 ' + noA }).first().innerText()).replace(/\s+/g, ' ');
++  rec('프론트 청소·재실 줄: "24시 스테이 퇴실 15:00"', /24시 스테이 퇴실 15:00/.test(rowA), rowA.slice(0, 90));
++  // 2) 15:10: A는 퇴실 시간 지남에 들어감, B(시각 모름)는 계속 빠짐
++  await open('fo', '15:10');
++  const n15 = await p.evaluate(() => { const b = document.querySelector('#openbar [data-bfset="o-coover"] b'); return b ? +b.textContent : 0; });
++  const all = outs.length + Object.keys(R2).filter(k => /^퇴실/.test(R2[k].stay) && !k.startsWith('main')).length;
++  rec('퇴실 시간 지남: 12시엔 24시 2실 제외, 15:10엔 15시 퇴실 방 포함', n12 === all - 2 && n15 === all - 1, `12:00 ${n12} · 15:10 ${n15} · 전체 퇴실 ${all}`);
++  // 3) 키핑: 할 청소 퇴실 전 줄에 24시 표시
++  await open('hk', '10:00'); await go('svc');
++  const hk = (await p.locator('details.secd[data-sec="hk-o-pre"]').innerText()).replace(/\s+/g, ' ');
++  rec('키핑 퇴실 전 목록에 24시 스테이 퇴실 시각', new RegExp(noA + '[^]*?24시 스테이 퇴실 15:00').test(hk) || /24시 스테이 퇴실 15:00/.test(hk), hk.slice(0, 120));
++  // 4) 프론트가 레이트 13:00 직접 넣으면 그 값이 우선
++  await open('fo', '12:00'); await go('svc');
++  const row = p.locator('#sv-out .srow', { hasText: '본관 ' + noA }).first();
++  await row.locator('[data-svc="edit"]').click(); await p.waitForTimeout(300);
++  await row.locator(`#lt-${A.replace(/([^\w-])/g, '\\$1')}`).fill('13:00').catch(() => {});
++  await row.locator('[data-svc="late"]').click(); await p.waitForTimeout(500);
++  const rowA2 = (await p.locator('#sv-out .srow', { hasText: '본관 ' + noA }).first().innerText()).replace(/\s+/g, ' ');
++  rec('프론트 레이트 직접 입력이 우선', /레이트 13:00/.test(rowA2) && !/24시 스테이 퇴실 15:00/.test(rowA2), rowA2.slice(0, 90));
++  if (errs.length) { console.log('errors', errs); R.push(false); }
++  await b.close(); console.log(`pass ${R.filter(Boolean).length}/${R.length}`);
++})();
+-- 
+2.43.0
+

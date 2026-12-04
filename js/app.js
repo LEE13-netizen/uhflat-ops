@@ -2184,7 +2184,7 @@
       </div>` : ""}
       ${d ? houseLine(multiB() ? st.svcB : null) : ""}${staleLine()}
       <details class="svhelp hint"><summary>처리 순서·청소 종류 설명</summary><p class="sub" style="margin:6px 0 0"><span class="kd full">전체 청소</span> 체크인 후 ${(+OPS.CTX.stayCycle || 3) - 1}박 지난 날부터 ${+OPS.CTX.stayCycle || 3}일마다(지난 청소표의 마지막 전체 청소 날 기준, 못 하면 다음 날로 이월) · <span class="kd force">${+OPS.CTX.forceDays || 7}일 점검</span> 요청이 없어도 ${+OPS.CTX.forceDays || 7}일째마다 전체 청소 · <span class="kd lite">일반 청소</span> 그 사이 날 쓰레기·수건·정리. 청소표를 올리면 청소표 값이 우선입니다.</p>
-        <ul class="sub svsteps"><li><b>재실</b> 요청 시간대(시작~끝)·청소 종류 입력 → 키핑 확인 → 완료. 요청이 없으면 청소하지 않습니다.</li><li><b>퇴실</b> 퇴실 완료 → 키핑 확인 → 완료. 비밀번호를 제공한 객실은 퇴실 완료 때 비번 변경 업무가 생깁니다.</li></ul></details>
+        <ul class="sub svsteps"><li><b>재실</b> 외출 시각~복귀 예정 시각(모르면 "복귀 모름")·요청 종류 입력 → 키핑 확인 → 완료. 요청이 없으면 청소하지 않습니다.</li><li><b>퇴실</b> 퇴실 완료 → 키핑 확인 → 완료. 비밀번호를 제공한 객실은 퇴실 완료 때 비번 변경 업무가 생깁니다.</li></ul></details>
     </section>`;
     const tools = (st.role === "FO" || OPS.isMgr(st.role)) ? frontTools(M) : "";
     if (!d) return head + tools + `<div class="empty">${esc(st.rdate)} 객실 상태가 없습니다. 예약표를 반영하거나 예약을 직접 추가하면 재실·퇴실 목록이 생깁니다.</div>`;
@@ -2417,17 +2417,17 @@
     const ready = out.filter(x => x.s.done && !x.s.ext).length, ing = out.filter(x => !x.s.done && (x.s.start || x.s.cleaned)).length;
     const stayRow = x => {
       const s = x.s, editing = st.svcEdit === x.id && !ro, r = s.reply || {}, rt = OPS.Svc.reqText(x) || (x.fmemo && !(s.reply && s.reply.type === "refuse") ? "고정 메모: " + x.fmemo : "");
-      const sel = r.kinds || (s.reply ? [] : ["정비"]);
+      const sel0 = r.kinds || (s.reply ? [] : ["정비"]), sel = (x.base || x.kind) === "전체재실" && sel0.includes("전체 정비") ? sel0.concat("정비") : sel0;   // [web] 이미 전체 청소인 날에는 "전체 정비" 칸이 없으므로 "정비"로 보인다
       return `<div class="srow ${tyCls(x)} ${OPS.Svc.hkNeedsAck(x) ? "pend" : ""}">
         <div class="sh">${bulkBox(x)}<b class="sn">${esc(rLabel(x.r))}</b>${vipChip(x.id)}${foAsg(x.id)}${kindChip(x.kind)}${forceChip(x)}${chip(x)}${r.window ? `<span class="chip k">${esc(r.window)}</span>` : ""}${r.auto === "rule" && ruleChip(x) ? "" : autoChip(s)}${ruleChip(x)}${rt ? `<span class="w" style="display:inline">${esc(rt)}</span>` : ""}</div>
         <div class="sa">${stageMenuBtn(x, ro)}${ro ? "" : `<button type="button" class="btn sm ${s.reply ? "" : "main"}" data-svc="edit" data-id="${esc(x.id)}">${s.reply ? "요청 수정" : "요청 입력"}</button>`}${s.reply && !s.reply.auto ? `<span class="w">${esc(whoLine(s.reply, { short: true }))}</span>` : ""}${ackLine(x)}</div>
         ${editing ? `<div class="sedit req">
-          <div class="acts" style="margin:0"><label class="tw">시작<input type="time" id="rf-${esc(x.id)}" value="${esc(r.from || "")}" step="1800"></label><span aria-hidden="true">~</span><label class="tw">끝<input type="time" id="rt-${esc(x.id)}" value="${esc(r.to || "")}" step="1800"></label></div>
-          ${tpreBtns("rf-" + x.id, "rt-" + x.id, r.from && r.to ? r.from + "~" + r.to : "")}
-          <div class="reqk" role="group" aria-label="요청한 청소">${OPS.Svc.REQ_KINDS.map(k => `<label class="tg"><input type="checkbox" name="rk-${esc(x.id)}" value="${esc(k)}" ${sel.includes(k) ? "checked" : ""}> ${esc(k === "정비" ? x.kind : k)}</label>`).join("")}</div>
+          <div class="acts" style="margin:0"><label class="tw">외출 시각<input type="time" id="rf-${esc(x.id)}" value="${esc(r.from || "")}" step="1800"></label><span aria-hidden="true">~</span><label class="tw">복귀 예정 시각<input type="time" id="rt-${esc(x.id)}" value="${esc(r.to || "")}" step="1800"></label><span class="reqk"><label class="tg noret" title="복귀 예정 시각을 모를 때: ${OPS.Svc.NORET_TO}까지 청소할 수 있는 것으로 저장합니다"><input type="checkbox" id="rn-${esc(x.id)}" data-noret="${esc(x.id)}" ${r.noRet ? "checked" : ""}> 복귀 모름 <small>(${OPS.Svc.NORET_TO}까지)</small></label></span></div>
+          ${tpreBtns("rf-" + x.id, "rt-" + x.id, r.from && r.to && !r.noRet ? r.from + "~" + r.to : "")}
+          <div class="reqk" role="group" aria-label="요청한 청소">${OPS.Svc.REQ_KINDS.filter(k => k !== "전체 정비" || (x.base || x.kind) !== "전체재실").map((k, i) => `<label class="tg"><input type="checkbox" id="rk-${esc(x.id)}-${i}" name="rk-${esc(x.id)}" value="${esc(k)}" ${sel.includes(k) ? "checked" : ""}> ${esc(k === "정비" ? (x.base || x.kind) : k)}</label>`).join("")}</div>
           <input id="rm-${esc(x.id)}" placeholder="메모(선택) 예: 생수 2" value="${esc(r.items || "")}" maxlength="100">
           <div class="acts" style="margin:0"><button type="button" class="btn sm main" data-svc="req" data-id="${esc(x.id)}">저장</button><button type="button" class="btn sm" data-svc="refuse" data-id="${esc(x.id)}">청소 X</button>${s.reply && !s.reply.auto ? `<button type="button" class="btn sm" data-svc="clear" data-id="${esc(x.id)}">지우기</button>` : ""}<button type="button" class="btn sm" data-svc="close" data-id="${esc(x.id)}">닫기</button></div>
-          <div class="acts kindsw" style="margin:0"><span class="sub" style="margin:0">청소 종류 <b>${esc(x.kind === "전체재실" ? "전체 청소" : "일반 청소")}</b>${s.kindSet ? " (직접 바꿈)" : ""}</span>${x.kind === "전체재실" ? `<button type="button" class="btn sm" data-svc="kindlite" data-id="${esc(x.id)}">일반 청소로 변경</button>` : `<button type="button" class="btn sm" data-svc="kindfull" data-id="${esc(x.id)}">전체 청소로 변경</button>`}${s.kindSet ? `<button type="button" class="lnk" data-svc="kindauto" data-id="${esc(x.id)}">자동(주기)으로 되돌리기</button>` : ""}</div></div>` : ""}
+          <div class="acts kindsw" style="margin:0"><span class="sub" style="margin:0">청소 종류 <b>${esc(x.kind === "전체재실" ? "전체 청소" : "일반 청소")}</b>${OPS.Svc.reqFull(s) ? " (요청: 전체 정비 — 바꾸려면 위에서 \"전체 정비\"를 빼고 저장)" : s.kindSet ? " (직접 바꿈)" : ""}</span>${OPS.Svc.reqFull(s) ? "" : x.kind === "전체재실" ? `<button type="button" class="btn sm" data-svc="kindlite" data-id="${esc(x.id)}">일반 청소로 변경</button>` : `<button type="button" class="btn sm" data-svc="kindfull" data-id="${esc(x.id)}">전체 청소로 변경</button>`}${s.kindSet ? `<button type="button" class="lnk" data-svc="kindauto" data-id="${esc(x.id)}">자동(주기)으로 되돌리기</button>` : ""}</div></div>` : ""}
       </div>`;
     };
     const outRow = x => {
@@ -2461,7 +2461,7 @@
     const bulk = !ro && !!st.bulk, sel = st.bulkSel || (st.bulkSel = new Set());
     const bulkBar = ro ? "" : !bulk ? `<div class="acts" style="margin:6px 0"><button type="button" class="btn sm" data-bulk="on">여러 실 한꺼번에 입력</button></div>`
       : `<div class="bulkbar"><b>선택 ${sel.size}실</b>
-        <label class="tw">시작<input type="time" id="bkF" step="1800" value="${esc(st.bkF || "10:00")}"></label><span aria-hidden="true">~</span><label class="tw">끝<input type="time" id="bkT" step="1800" value="${esc(st.bkT || "12:00")}"></label>
+        <label class="tw">외출 시각<input type="time" id="bkF" step="1800" value="${esc(st.bkF || "10:00")}"></label><span aria-hidden="true">~</span><label class="tw">복귀 예정 시각<input type="time" id="bkT" step="1800" value="${esc(st.bkT || "12:00")}"></label>
         ${tpreBtns("bkF", "bkT", (st.bkF || "10:00") + "~" + (st.bkT || "12:00"))}
         <button type="button" class="btn sm main" data-bulk="req" ${sel.size ? "" : "disabled"}>선택 ${sel.size}실 요청 저장</button><button type="button" class="btn sm" data-bulk="refuse" ${sel.size ? "" : "disabled"}>선택 ${sel.size}실 청소 X</button>
         <button type="button" class="lnk" data-bulk="allno">직접 입력 안 한 방 전부 고르기</button><button type="button" class="lnk" data-bulk="none">고르기 해제</button><button type="button" class="lnk" data-bulk="off">끝내기</button></div>`;
@@ -2558,7 +2558,7 @@
       else if (act === "edit") { st.svcEdit = st.svcEdit === id ? null : id; render(); return; }
       else if (act === "close") { st.svcEdit = null; render(); return; }
       else if (act === "time") { doc = await S.replyTime(T, id, cur, a, $("sw-" + id).value, $("si-" + id).value); st.svcEdit = null; }
-      else if (act === "req") { doc = await S.request(T, id, cur, a, { from: $("rf-" + id).value, to: $("rt-" + id).value, kinds: Array.from(document.querySelectorAll(`input[name="rk-${CSS.escape(id)}"]:checked`)).map(c => c.value), memo: $("rm-" + id).value }); st.svcEdit = null; }
+      else if (act === "req") { doc = await S.request(T, id, cur, a, { from: $("rf-" + id).value, to: $("rt-" + id).value, noRet: !!($("rn-" + id) || {}).checked, kinds: Array.from(document.querySelectorAll(`input[name="rk-${CSS.escape(id)}"]:checked`)).map(c => c.value), memo: $("rm-" + id).value }); st.svcEdit = null; }
       else if (act === "refuse") { doc = await S.replyRefuse(T, id, cur, a, ""); st.svcEdit = null; }
       else if (act === "none") { doc = await S.replyNone(T, id, cur, a); st.svcEdit = null; }
       else if (act === "clear") { doc = await S.clearReply(T, id, cur, a); st.svcEdit = null; }
@@ -2946,6 +2946,14 @@
     const h = w.querySelector(".tpkh").value, m = w.querySelector(".tpkm").value || "00";
     tpkSet(i, h ? h + ":" + m : "");
     w.parentNode.closest(".sedit, .bulkbar, .acts") && w.parentNode.closest(".sedit, .bulkbar, .acts").querySelectorAll("[data-tpre]").forEach(b => b.setAttribute("aria-pressed", "false"));
+    if (/^rt-/.test(i.id)) { const n = $("rn-" + i.id.slice(3)); if (n && i.value !== OPS.Svc.NORET_TO) n.checked = false; }   // [web] 2026-12-04 복귀 예정 시각을 직접 고르면 "복귀 모름" 해제
+  });
+  // [web] 2026-12-04(2단계 ③) "복귀 모름": 복귀 예정 시각을 20:00으로 채운다 · 요청 종류의 "정비"와 "전체 정비"는 하나만
+  document.addEventListener("change", e => {
+    const n = e.target.closest && e.target.closest("input[data-noret]");
+    if (n) { if (n.checked) { tpkSet($("rt-" + n.dataset.noret), OPS.Svc.NORET_TO); const se = n.closest(".sedit"); if (se) se.querySelectorAll("[data-tpre]").forEach(b => b.setAttribute("aria-pressed", "false")); } return; }
+    const k = e.target.closest && e.target.closest('.reqk input[type=checkbox][name^="rk-"]');
+    if (k && k.checked && (k.value === "정비" || k.value === "전체 정비")) document.querySelectorAll(`input[name="${CSS.escape(k.name)}"]`).forEach(o => { if (o !== k && (o.value === "정비" || o.value === "전체 정비")) o.checked = false; });
   });
   try { new MutationObserver(() => { if (document.querySelector('input[type="time"]:not(.tpk)')) tpkEnhance(); }).observe(document.body, { childList: true, subtree: true }); } catch (e) {}
   // 빠른 시간대: 한 번 누르면 시작·끝이 같이 들어간다
@@ -2955,6 +2963,7 @@
     const b = e.target.closest && e.target.closest("[data-tpre]"); if (!b) return;
     const [f, t] = b.dataset.tpre.split("~");
     tpkSet($(b.dataset.f), f); tpkSet($(b.dataset.t), t);
+    if (/^rt-/.test(b.dataset.t)) { const n = $("rn-" + b.dataset.t.slice(3)); if (n) n.checked = false; }   // 빠른 선택을 누르면 "복귀 모름" 해제
     b.parentNode.querySelectorAll("[data-tpre]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
   });
   // [web] 2026-12-04 ERR-027: 같은 묶음에 시간 칸이 둘(레이트 · 입실)이면 첫 칸을 읽어 우선 준비가 레이트 시각으로 저장됐다 → 단추의 자기 칸(id)을 먼저 읽는다

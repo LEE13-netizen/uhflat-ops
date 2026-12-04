@@ -24,7 +24,7 @@ const toastOf = page => page.evaluate(() => { const t = document.getElementById(
     await setTime(page, 'rf-' + id, '14:00'); await setTime(page, 'rt-' + id, '11:00');
     await page.locator(`[data-svc="req"][data-id="${id}"]`).click(); await page.waitForTimeout(300);
     const bad = await toastOf(page);
-    rec('잘못된 시간 → 빨간 안내(화면 아래)', bad.on && /hot/.test(bad.cls) && /끝 시각/.test(bad.text), `${bad.cls} · "${bad.text.slice(0, 40)}"`);
+    rec('잘못된 시간 → 빨간 안내(화면 아래)', bad.on && /hot/.test(bad.cls) && /복귀 예정 시각/.test(bad.text), `${bad.cls} · "${bad.text.slice(0, 40)}"`);
     await setTime(page, 'rf-' + id, '11:00'); await setTime(page, 'rt-' + id, '13:00');
     await page.locator(`[data-svc="req"][data-id="${id}"]`).click(); await page.waitForTimeout(400);
     const ok = await toastOf(page);

@@ -270,7 +270,22 @@
   const carryDays = (at, now = Date.now()) => at ? Math.max(1, Math.round((lastClock(OPS.CTX.dayStart, now) - lastClock(OPS.CTX.dayStart, at)) / 864e5) + 1) : 1;
   const carryChip = at => { const n = carryDays(at); return n >= 2 ? `<span class="carry ${n >= 3 ? "old" : ""}" title="근무일 기준 ${n}일째 열려 있습니다">${n}일째</span>` : ""; };
   // 우리 부서가 이번 근무에서 인수 확인을 했는가
-  const myHandoff = (dept, since) => (st.handoffs || []).filter(h => h.dept === dept && h.at >= since).sort((a, b) => b.at - a.at)[0] || null;
+  // [web] 2026-12-04 인수 확인 본관/신관 따로(대표 승인): 본관 업무 = 본관 근무자, 신관 업무 = 신관 근무자, 위치 없는 업무 = 부서 공통(그 근무에 먼저 확인한 기록에 들어감).
+  //       야간 파트(본관·신관 모두 보는 직원)는 한 번에 두 동을 확인하되 기록은 동별로 하나씩. 부서장은 고른 동을 대신 확인할 수 있다.
+  //       예전 기록(동 없음 b 없음) = 부서 전체 확인으로 본다. 기록 형식은 칸(b · proxy)만 더함 — DB 변경 없음
+  const hoFor = (dept, since, b) => (st.handoffs || []).filter(h => h.dept === dept && h.at >= since && (!h.b || h.b === b)).sort((a, b2) => b2.at - a.at)[0] || null;
+  const hoAny = (dept, since) => (st.handoffs || []).some(h => h.dept === dept && h.at >= since);
+  // 이 사람이 인수 확인할 동: 동이 하나면 [""](부서 전체) · 야간 파트 = 모든 동 · 근무 건물 고정 직원 = 근무 건물 · 부서장 = 지금 고른 동
+  const hoScope = () => !multiB() ? [""] : bothOk() ? st.master.buildings.map(b => b.id) : [bLocked() ? (workB() || st.rb) : st.rb].filter(bOk);
+  // 넘어온 것(이번 근무 시작 전에 생겨 아직 안 끝난 것) 가운데 아직 인수 확인 안 된 동의 것 + (그 근무에 아무도 확인 안 했으면) 위치 없는 공통 업무
+  function carryOf(r, S0, P0) {
+    const old = x => (x.createdAt || x.at || 0) < S0;
+    if (!multiB()) return hoAny(r, S0) ? { T: [], D: [], need: [] } : { T: P0.todoT.filter(old), D: P0.todoD.filter(old), need: [""] };
+    const need = hoScope().filter(b => !hoFor(r, S0, b)), any = hoAny(r, S0);
+    const inNeed = b => b ? need.includes(b) : need.length > 0 && !any;
+    return { T: P0.todoT.filter(t => old(t) && inNeed(taskB(t))), D: P0.todoD.filter(d => old(d) && inNeed(d.b || "")), need };
+  }
+  const hoBName = b => b ? bName(b) : multiB() ? "부서 전체" : "";
   // ---------- [web] 작업대: 모든 업무를 처리하는 한 곳 ----------
   // 업무(tasks)와 불출(deliveries)을 같은 목록으로 본다. 저장 형식은 그대로 두고 화면에서만 맞춘다(DB 변경 없음).
   // 끝난 카드는 보관함으로 간다(보관함은 보기·찾기 전용).
@@ -333,14 +348,26 @@
   // [web] 인수 확인: 넘어온 것을 이 부서가 넘겨받았다는 기록(누가·언제·몇 건). 넘어온 업무는 함께 확인 처리한다
   function handoff() { return oneAtATime("handoff", handoffNow); }
   async function handoffNow() {
-    const r = st.role, a = actor(), S0 = shiftStart(), P = hubParts(r);
-    const old = x => (x.createdAt || x.at || 0) < S0;
-    const ts = P.todoT.filter(old), ds = P.todoD.filter(old);
+    const r = st.role, a = actor(), S0 = shiftStart(), C = carryOf(r, S0, hubParts(r));
+    const ts = C.T, ds = C.D;
+    if (!C.need.length) { render(); return; }
+    // 동별로 한 건씩. 위치 없는 공통 업무는 첫 기록에 함께(공통 표시 c). 넘어온 것이 없는 동은 기록하지 않는다(그 동 근무자 화면에도 카드가 없으므로)
+    const it = (t, x) => t === "task" ? { t, id: x.id, days: carryDays(x.createdAt) } : { t, id: x.id, days: carryDays(x.at) };
+    const bOfT = t => multiB() ? taskB(t) : "", bOfD = d => multiB() ? d.b || "" : "";
+    let recs = C.need.map(b => ({ b, items: ts.filter(t => bOfT(t) === b).map(t => it("task", t)).concat(ds.filter(d => bOfD(d) === b).map(d => it("deliv", d))) }));
+    const common = multiB() ? ts.filter(t => !bOfT(t)).map(t => Object.assign(it("task", t), { c: 1 })).concat(ds.filter(d => !bOfD(d)).map(d => Object.assign(it("deliv", d), { c: 1 }))) : [];
+    if (common.length) { const k = recs.find(x => x.items.length) || recs[0]; k.items = k.items.concat(common); }
+    if (multiB()) recs = recs.filter(x => x.items.length);
+    // 부서장 · SYSTEM OWNER가 자기 근무 건물이 아닌 동을 확인하면 "대신 확인"으로 남긴다(야간 파트·근무 건물 고정 직원은 자기 몫)
+    const proxy = b => multiB() && !bLocked() && !bothOk() && workB() !== b;
     try {
-      await Store.add(COL_HO, { dept: r, at: Date.now(), shiftStart: S0, by: a.name || "", uid: a.uid || "", role: r, propertyId: OPS.CTX.propertyId,
-        items: ts.map(t => ({ t: "task", id: t.id, days: carryDays(t.createdAt) })).concat(ds.map(d => ({ t: "deliv", id: d.id, days: carryDays(d.at) }))) });
+      for (const x of recs) {
+        await Store.add(COL_HO, Object.assign({ dept: r, at: Date.now(), shiftStart: S0, by: a.name || "", uid: a.uid || "", role: r, propertyId: OPS.CTX.propertyId, items: x.items },
+          x.b ? { b: x.b } : {}, x.b && proxy(x.b) ? { proxy: true } : {}));
+      }
       for (const t of ts) { if (Core.needsAck(t, r)) { try { await Core.ack(t, a); } catch (e) {} } }
-      flash(OPS.deptName(r) + " 인수 확인을 남겼습니다(" + (ts.length + ds.length) + "건).");
+      const where = recs.map(x => hoBName(x.b)).filter(Boolean).join("·");
+      flash(OPS.deptName(r) + (where ? " " + where : "") + " 인수 확인을 남겼습니다(" + (ts.length + ds.length) + "건).");
     } catch (e) { flash("인수 확인 실패: " + (e && e.message || e)); }
     render();
   }
@@ -362,9 +389,12 @@
     const CAP = 6, box = (arr, empty, key) => !arr.length ? `<div class="empty">${esc(empty)}</div>`
       : `<div class="list">${(key && arr.length > CAP + 1 && !(st.laneAll || {})[key] ? arr.slice(0, CAP) : arr).map(x => x.h).join("")}</div>${key && arr.length > CAP + 1 ? `<button type="button" class="btn lane-more" data-laneall="${esc(key)}" aria-expanded="${!!(st.laneAll || {})[key]}">${(st.laneAll || {})[key] ? "접기(중요한 6건만)" : `남은 ${arr.length - CAP}건 보기`}</button>` : ""}`;
     // [web] 넘어온 것: 이번 근무 시작 전에 생겨 아직 안 끝난 것. 인수 확인 전에는 위에 따로 모으고 아래 목록에서는 뺀다(한 건은 한 곳에)
-    const S0 = shiftStart(), ho = mgr ? null : myHandoff(r, S0);
-    const old = x => (x.createdAt || x.at || 0) < S0;
-    const carT = !mgr && !ho ? P0.todoT.filter(old) : [], carD = !mgr && !ho ? P0.todoD.filter(old) : [];
+    // [web] 2026-12-04 동별 인수 확인: 내 몫의 동(hoScope)에서 아직 확인 안 된 것만 위에 모은다
+    const S0 = shiftStart(), C = mgr ? { T: [], D: [], need: [] } : carryOf(r, S0, P0);
+    const hos = mgr ? [] : hoScope().map(b => hoFor(r, S0, b)).filter((h, i, A) => h && A.indexOf(h) === i);
+    const carT = C.T, carD = C.D;
+    const needN = C.need.filter(b => carT.some(t => (multiB() ? taskB(t) : "") === b) || carD.some(d => (multiB() ? d.b || "" : "") === b));
+    const hoWhere = (needN.length ? needN : C.need).map(hoBName).filter(Boolean).join("·");
     const carried = merge(carT, carD);
     const todo = merge(P.todoT.filter(t => !carT.includes(t)), P.todoD.filter(d => !carD.includes(d))), conf = merge(P.confirmT, []), sent = merge(P.sentT, P.sentD, true);
     const longT = mgr ? Core.sort(st.tasks.filter(t => Core.isOpen(t) && carryDays(t.createdAt) >= 3)) : [];
@@ -376,9 +406,9 @@
     const todoTitle = mgr ? "열린 업무 전체" : r === "FO" ? "우리 부서가 할 것" : "받은 것";
     const todoSub = mgr ? "모든 부서의 열린 업무와 진행 중 불출입니다." : r === "FO" ? "프론트로 온 업무와, 키핑이 \"못 함\"으로 돌려보낸 불출입니다. 손님께 다시 안내하십시오." : r === "HK" ? "키핑으로 온 업무와 불출입니다. 깜빡이는 줄은 아직 확인 안 한 것입니다." : OPS.deptName(r) + "로 온 업무입니다.";
     const carryCard = carried.length ? `<section class="card carryc"><h2>넘어온 것 <span class="c">${carried.length}</span></h2>
-        <p class="sub hint">${esc(hm(S0))} 근무 시작 전에 생겨 아직 안 끝난 것입니다. 훑어보고 <b>인수 확인</b>을 누르면 누가 넘겨받았는지 남고, 아래 목록으로 내려갑니다.</p>
-        ${box(carried, "")}<div class="acts"><button type="button" class="btn main" data-handoff="1">${esc(OPS.deptName(r))} 인수 확인 (${carried.length}건)</button></div></section>` : "";
-    const hoLine = ho ? `<p class="sub hol">인수 확인 ${esc(hm(ho.at))} · ${esc(nameOf(ho.uid, ho.by) || ho.by || "")} · 넘겨받은 ${ho.items ? ho.items.length : 0}건</p>` : "";
+        <p class="sub hint">${esc(hm(S0))} 근무 시작 전에 생겨 아직 안 끝난 것입니다${multiB() ? ` — <b>${esc(hoWhere || "")}</b> 몫${carT.some(t => !taskB(t)) || carD.some(d => !d.b) ? "과 위치 없는 공통 업무(먼저 확인한 쪽 기록에 들어감)" : ""}` : ""}. 훑어보고 <b>인수 확인</b>을 누르면 누가 넘겨받았는지 남고, 아래 목록으로 내려갑니다.${multiB() && C.need.some(b => workB() !== b) && !bLocked() && !bothOk() ? " 부서장이 누르면 \"대신 확인\"으로 남습니다." : ""}</p>
+        ${box(carried, "")}<div class="acts"><button type="button" class="btn main" data-handoff="1">${esc(OPS.deptName(r))}${hoWhere ? " " + esc(hoWhere) : ""} 인수 확인 (${carried.length}건)</button></div></section>` : "";
+    const hoLine = hos.map(ho => `<p class="sub hol">${multiB() ? esc(hoBName(ho.b)) + " " : ""}인수 확인 ${esc(hm(ho.at))} · ${esc(nameOf(ho.uid, ho.by) || ho.by || "")}${ho.proxy ? " (대신 확인)" : ""} · 넘겨받은 ${ho.items ? ho.items.length : 0}건</p>`).join("");
     const longCard = longT.length ? `<section class="card carryc"><h2>오래 넘어간 것 <span class="c">${longT.length}</span></h2><p class="sub hint">근무일 기준 3일 넘게 열린 업무입니다(SYSTEM OWNER에게 보임). 보류 이유를 적거나, 담당을 바꾸거나, 취소할지 정해 주십시오.</p>${listHtml(longT, r, "")}</section>` : "";
     // [web] 2026-12-02 작업대 = 부서 사이 업무 요청의 처리 현황. 상태 순서로 세 줄(새로 옴 → 진행 중 → 완료 확인 대기)
     const isNew = x => x.status ? OPS.GROUP[x.status] === "대기" : !x.go;   // 업무: 접수·배정 / 불출: 아직 출발 전
@@ -896,7 +926,7 @@
       note = "보관 중인 분실물은 재고·분실물에 있습니다.";
     } else if (k === "hand") {
       const hv = (st.handovers || []).filter(h => h.at >= since && (OPS.isMgr(st.role) || h.dept === st.role) && has(h.memo, h.why, h.by)).map(h => ({ at: h.at, h: row(h.at, OPS.deptName(h.dept), `근무 마감${h.leftTotal ? ` · 남김 ${h.leftTotal}건` : ""}`, `${esc(whoLine(h))}${h.memo ? ` · 메모: ${esc(h.memo)}` : ""}${h.why ? ` · 이유: ${esc(h.why)}` : ""}`) }));
-      const ho = (st.handoffs || []).filter(h => h.at >= since && (OPS.isMgr(st.role) || h.dept === st.role) && has(h.by)).map(h => ({ at: h.at, h: row(h.at, OPS.deptName(h.dept), `인수 확인 · 넘겨받은 ${(h.items || []).length}건`, esc(whoLine(h))) }));
+      const ho = (st.handoffs || []).filter(h => h.at >= since && (OPS.isMgr(st.role) || h.dept === st.role) && has(h.by)).map(h => ({ at: h.at, h: row(h.at, OPS.deptName(h.dept), `${multiB() ? esc(hoBName(h.b)) + " " : ""}인수 확인${h.proxy ? " (대신 확인)" : ""} · 넘겨받은 ${(h.items || []).length}건`, esc(whoLine(h))) }));
       rows = hv.concat(ho).sort((a, b) => b.at - a.at).map(x => x.h);
       note = "근무 마감(넘긴 쪽)과 인수 확인(받은 쪽) 기록입니다. 고치거나 지울 수 없습니다.";
     } else if (k === "ooo") {
@@ -1016,7 +1046,64 @@
     const r = (d.rooms || {})[id] || null;
     const ck = (d.cleanSheet || {})[id];
     if (!r && !ck) return null;
-    return Object.assign({ stay: "", clean: "", flags: [] }, r || {}, ck ? { clean: ck, cleanFromSheet: true } : {});
+    return withFix(Object.assign({ stay: "", clean: "", flags: [] }, r || {}, ck ? { clean: ck, cleanFromSheet: true } : {}), d[fixKey(id)]);
+  }
+  // [web] 2026-12-04 성함이 다른 연박(앞뒤 예약이 다른데 예약표는 이어짐) = "확인 필요"(ask). 연박으로 확정하지 않는다.
+  //   프론트·관리자가 "실제 퇴실 / 연박 맞음"을 누르면 그날 문서(roomDays)에 "fix:<객실>" 칸으로 남는다 { v: "out"|"stay", at, by, uid }
+  //   · 객실마다 칸이 따로라 두 사람이 다른 방을 동시에 확정해도 서로 덮지 않는다(서버는 바꾼 칸만 합친다)
+  //   · 예약표를 다시 올려도 그날 문서의 다른 칸은 그대로 둔다 → 확정 유지. "실제 퇴실"은 다음 올리기부터 그 칸을 끊어 읽는다(stayBreaks → 숙박 일수·청소 주기도 새 손님 기준)
+  //   · 저장은 서버 규칙(ops_guard: roomDays = 프론트·SYSTEM OWNER)이 이미 막고 있어 새 DB 규칙이 없다
+  const ASK_RE = /앞뒤 예약 성함이 다름/;   // 표시(ask)가 없던 때 올린 예약표는 경고 문구로 알아본다
+  const fixKey = id => "fix:" + id;
+  function withFix(b, f) {
+    const ask = b.stay === "연박" && !!(b.ask || (b.flags || []).some(x => ASK_RE.test(x)));
+    if (!f || (f.v !== "out" && f.v !== "stay")) return ask ? Object.assign({}, b, { ask: true }) : b;
+    if (!ask && !b.cut) return b;   // 예약표가 바뀌어 더는 해당 없는 확정은 쓰지 않는다
+    const flags = (b.flags || []).filter(x => !ASK_RE.test(x));
+    if (f.v === "out" && ask) { const o = Object.assign({}, b, { stay: "퇴실·입실", clean: "객실청소", sameDayIn: true, cleanFromSheet: false, ask: false, fix: f, flags }); delete o.day; return o; }
+    // 끊어 읽은 뒤(예약표를 다시 올린 뒤) "연박 맞음"으로 바꾼 경우: 화면은 바로 재실로, 전체 청소 주기는 다음에 예약표를 올릴 때 다시 계산된다
+    if (f.v === "stay" && b.cut && b.stay === "퇴실·입실") return Object.assign({}, b, { stay: "연박", clean: "재실청소", sameDayIn: false, cleanFromSheet: false, ask: false, fix: f, flags });
+    return Object.assign({}, b, { ask: false, fix: f, flags });
+  }
+  // 예약표를 올릴 때 끊어 읽을 칸: 지금까지 "실제 퇴실"로 확정한 { 객실: [날짜…] }
+  function stayBreaks() {
+    const o = {};
+    Object.keys(st.days || {}).forEach(d => { const doc = st.days[d] || {}; Object.keys(doc).forEach(k => { if (k.slice(0, 4) === "fix:" && doc[k] && doc[k].v === "out") (o[k.slice(4)] = o[k.slice(4)] || []).push(d); }); });
+    return o;
+  }
+  const canStayFix = () => st.role === "FO" || OPS.isMgr(st.role);
+  let stayFixLast = { at: 0, id: "" };
+  async function stayFixAct(id, v) {
+    const M = boardM(), r = M.rooms[id], T = st.rdate, d = dayDoc(T);
+    if (!r || !d || M === DEMO || (v !== "out" && v !== "stay")) return;
+    // 다음 할 일 맨 위는 확정하면 같은 자리에 다음 객실의 같은 단추가 올라온다 → 연달아 두 번 누르면(더블 탭) 다음 객실까지 확정된다 → 확정 직후 0.9초 동안 "다른 객실" 누름은 무시
+    if (Date.now() - stayFixLast.at < 900 && stayFixLast.id !== id) return;
+    if (!canStayFix()) { flash("연박인지 퇴실인지는 프론트가 확정합니다."); return; }
+    const cur = baseState(id, T);
+    if (!cur || !(cur.ask || cur.fix)) { flash(`${r.no}호는 확정할 것이 없습니다(예약표가 바뀌었을 수 있습니다).`); return; }
+    if (cur.fix && cur.fix.v === v) return;
+    // 확정을 바꾸는데 이미 그 방의 퇴실 완료·청소 기록이 있으면 기록이 엇갈린다(예: 재실 청소 완료가 "입실 가능"으로 읽힘) → 막고 이유를 알린다
+    const sv = st.svc[id] || {};
+    if (cur.fix && (sv.co || sv.start || sv.cleaned || sv.done)) { flash(`${r.no}호는 이미 퇴실 완료·청소 기록이 있어 확정을 바꿀 수 없습니다. 청소 단계를 먼저 되돌린 뒤 바꿔 주십시오(키핑·관리자).`); return; }
+    const a = actor(), f = { v, at: Date.now(), by: a.name || "", uid: a.uid || "", role: a.role };
+    stayFixLast = { at: Date.now(), id };
+    try {
+      if (Store.merge) await Store.merge(COL.roomDays, T, { [fixKey(id)]: f }); else await Store.update(COL.roomDays, T, { [fixKey(id)]: f });
+      if (st.days[T]) st.days[T] = Object.assign({}, st.days[T], { [fixKey(id)]: f });
+      toast(`${r.no}호 ${v === "out" ? "실제 퇴실(오늘 퇴실→입실)" : "연박 맞음(재실)"}으로 확정했습니다${v === "out" ? " · 손님이 나가면 퇴실 완료를 눌러 주십시오" : ""}`, "ok");
+    } catch (e) { flash("확정을 저장하지 못했습니다: " + ((e && e.message) || e)); }
+    render(); if (st.openRoomId === id && $("dlg").open) openRoom(id, true);
+  }
+  const fixWho = f => f ? `${hm(f.at).split(" ")[1]} ${nameOf(f.uid, f.by) || f.by || OPS.deptName(f.role) || ""}`.trim() : "";
+  // 객실 상세의 확정 칸: 확정 전 = 두 단추(프론트·관리자) / 확정 후 = 누가·언제 + 바꾸기
+  function stayFixBox(id, s) {
+    if (!s || !(s.ask || s.fix)) return "";
+    if (s.ask) return `<div class="askbox"><b>연박 확인 필요</b><span class="sub" style="margin:0">예약표는 이어져 있지만 앞뒤 예약의 성함이 다릅니다. 확정하기 전에는 키핑 정비 목록에 올라가지 않습니다.</span>
+      ${canStayFix() ? `<div class="acts" style="margin:6px 0 0"><button type="button" class="btn main" data-stayfix="out" data-id="${esc(id)}">실제 퇴실</button><button type="button" class="btn main" data-stayfix="stay" data-id="${esc(id)}">연박 맞음</button></div>
+      <span class="sub" style="margin:0">실제 퇴실 = 오늘 퇴실하고 새 손님이 입실 · 연박 맞음 = 같은 손님이 계속 묵음(예약자만 다름)</span>` : `<span class="sub" style="margin:0">프론트가 확정합니다.</span>`}</div>`;
+    const out = s.fix.v === "out";
+    return `<div class="askbox ok"><b>${out ? "실제 퇴실로 확정" : "연박 맞음으로 확정"}</b><span class="sub" style="margin:0">${esc(fixWho(s.fix))} · 예약표를 다시 올려도 유지됩니다</span>
+      ${canStayFix() ? `<button type="button" class="lnk" data-stayfix="${out ? "stay" : "out"}" data-id="${esc(id)}">${out ? "연박 맞음으로 바꾸기" : "실제 퇴실로 바꾸기"}</button>` : ""}</div>`;
   }
   // 예약표 상태 위에 직접 추가한 예약을 덧입힌다
   function roomState(id, date) {
@@ -1062,7 +1149,7 @@
       const hot = ts.some(t => t.priority === "긴급");
       return `<div class="isu-c ${hot ? "hot" : ""}">
         <div class="isu-h"><span class="isu-n">${multiB() ? `<small>${esc(r.building)}</small>` : ""}${esc(r.no)}</span><span class="isu-t">${esc(r.type || "")}${r.dong ? " · " + esc(r.dong) + "동" : ""}</span></div>
-        <div class="isu-s">${s && s.stay ? `<span class="chip ${STAY_CLS[s.stay] || ""}">${esc(stayName(s.stay))}</span>` : `<span class="chip">상태 없음</span>`}${s && s.clean ? `<span class="chip k">${esc(kindName(s.clean))}${s.cleanFromSheet ? "" : " 예상"}</span>` : ""}${s && s.flags && s.flags.length ? `<span class="chip warn" title="${esc(s.flags.join(" / "))}">확인 ${s.flags.length}</span>` : ""}</div>
+        <div class="isu-s">${s && s.stay ? (s.ask ? `<span class="chip warn">확인 필요</span>` : `<span class="chip ${STAY_CLS[s.stay] || ""}">${esc(stayName(s.stay))}</span>`) : `<span class="chip">상태 없음</span>`}${s && s.clean ? `<span class="chip k">${esc(kindName(s.clean))}${s.cleanFromSheet ? "" : " 예상"}</span>` : ""}${s && s.flags && s.flags.length ? `<span class="chip warn" title="${esc(s.flags.join(" / "))}">확인 ${s.flags.length}</span>` : ""}</div>
         ${ts.length ? `<ul class="rtasks">${ts.slice(0, 3).map(t => `<li><a href="#${esc(st.role.toLowerCase())}" data-open="${esc(t.id)}"><span class="pri ${esc(t.priority)}">${esc(t.priority)}</span>${esc(t.title)}</a><span class="w">${esc(OPS.deptName(t.toDept))} · ${esc(t.status)}${Core.isOverdue(t) ? " · 기한 초과" : ""}</span></li>`).join("")}${ts.length > 3 ? `<li class="w">외 ${ts.length - 3}건</li>` : ""}</ul>` : `<div class="w">열린 업무 없음</div>`}
       </div>`;
     };
@@ -1134,10 +1221,11 @@
         const addedN = Object.keys(m.rooms).filter(id => !before.has(id)).length;
         M = Object.assign({}, M || {}, m, { src: Object.assign({}, (M && M.src) || {}, { reservation: { file: resv.fileName, at: now } }), updatedAt: now });
         const today = OPS.ymd(now);
+        const brk = stayBreaks();   // [web] 2026-12-04 "실제 퇴실"로 확정한 칸은 끊어 읽는다(다시 올려도 확정 유지)
         for (let i = 0; i < 2; i++) {   // 당일 기준 + 내일(예정)
           const T = OPS.Rooms.addDays(today, i);
           const prev = st.days[T] || {};
-          const doc = Object.assign({}, prev, { date: T, rooms: OPS.Rooms.dayFrom(resv.stays, T, lm, bm, cleanHistory(cl, bm)), src: Object.assign({}, prev.src || {}, { reservation: { file: resv.fileName, at: now } }) });
+          const doc = Object.assign({}, prev, { date: T, rooms: OPS.Rooms.dayFrom(resv.stays, T, lm, bm, cleanHistory(cl, bm), brk), src: Object.assign({}, prev.src || {}, { reservation: { file: resv.fileName, at: now } }) });
           delete doc.id;
           await Store.set(COL.roomDays, T, doc);
           st.days[T] = doc;
@@ -1241,6 +1329,12 @@
   const STAY_TINY = { ...STAY_SHORT, "퇴실·입실": "퇴→입" };
   const STAY_NAME = { "연박": "재실", "퇴실·입실": "퇴실→입실" };
   const stayName = v => STAY_NAME[v] || v || "";
+  // [web] 2026-12-04 칸 글자 정리(화면 표기만, 저장 값 그대로): 칸 한 줄 = 상태 한 단어 + 시간.
+  //   · 성함이 다른 연박(확정 전) = "확인 필요" · 당일 입실 방은 진행형: "오늘 입실"(기호 ⇄는 호수 옆에 이미 있음) → 입실 가능 뒤 "입실 대기"
+  //   · 청소 종류는 예외인 "전체"만(일반 청소는 숨김) · 청소 단계는 아래 띠 그대로 · 읽어 주는 글(aria-label)은 전체 문장 유지
+  const stayWord = (s, x) => !s || !s.stay ? "" : s.ask ? "확인 필요" : s.stay === "퇴실·입실" ? (x && x.type === "out" && x.s && x.s.done ? "입실 대기" : "오늘 입실") : (STAY_SHORT[s.stay] || s.stay);
+  const stayTiny = s => !s || !s.stay ? "" : s.ask ? "확인" : (STAY_TINY[s.stay] || s.stay);   // 좁은 칸(층·건물 배치도, 46~57px): 넘치지 않게 짧은 말 그대로(입실 가능 여부는 앞의 청소 단계 기호가 말한다)
+  const stayFull = s => !s || !s.stay ? "" : s.ask ? "연박인지 퇴실인지 확인 필요" : stayName(s.stay);   // 설명 글·읽어 주는 글
   const KIND_NAME = { "재실청소": "일반 청소", "전체재실": "전체 청소", "객실청소": "퇴실 청소" };
   const kindName = v => KIND_NAME[v] || v || "";
   const NOTE_DEPTS = ["FO", "HK", "FM"];
@@ -1355,12 +1449,13 @@
       // [web] 청소 단계는 아래 띠(색+기호+글자)로, 글자 줄은 숙박 상태와 재실 요청 시간만
       const cs = x ? cleanStage(x) : null, win = x && x.type === "stay" && x.s && x.s.reply && x.s.reply.window && !x.s.done ? x.s.reply.window : "";
       const ckind = x && x.type === "stay" && !(x.s && x.s.done) ? kindName(x.kind) : "";   // [web] 재실 → 일반 청소 / 전체 청소
-      const stTxt = [s && s.stay ? (STAY_SHORT[s.stay] || s.stay) : "", ckind, win].filter(Boolean).join(" · ");
+      const stTxt = [stayWord(s, x), ckind === "전체 청소" ? "전체" : "", win].filter(Boolean).join(" ");   // [web] 2026-12-04 상태 한 단어 + (전체) + 시간
+      const stSay = [stayFull(s), s && s.stay === "퇴실·입실" && x && x.s && x.s.done ? "입실 가능(입실 대기)" : "", ckind, win].filter(Boolean).join(" · ");   // 읽어 주는 글은 전체 문장
       const nsr = nsOf(id);
-      const cls = ["rt", s && s.stay ? "st-" + (STAY_CLS[s.stay] || "") : "", s && s.stay === "퇴실·입실" ? "st-oi" : "", !demo && s ? "sg-" + stgOf(id, x, s) : "",   /* [web] 퇴·입은 왼쪽 띠 두 색 */ hot ? "hot" : "", meHK && isMine(id, meHK) ? "mine" : "", need ? "need" : "", x && x.s && x.s.done && x.type === "out" ? "ready" : "", cs ? "hasc" : "", nsr ? "ns" : ""].join(" ");
+      const cls = ["rt", s && s.stay ? "st-" + (STAY_CLS[s.stay] || "") : "", s && s.ask ? "st-ask" : "", s && s.stay === "퇴실·입실" ? "st-oi" : "", !demo && s ? "sg-" + stgOf(id, x, s) : "",   /* [web] 퇴·입은 왼쪽 띠 두 색 */ hot ? "hot" : "", meHK && isMine(id, meHK) ? "mine" : "", need ? "need" : "", x && x.s && x.s.done && x.type === "out" ? "ready" : "", cs ? "hasc" : "", nsr ? "ns" : ""].join(" ");
       const badges = ["FO", "HK", "FM"].filter(k => dc[k]).map(k => `<span class="dct dc-${k}" title="${esc((OPS.DEPTS.find(d => d.id === k) || {}).name || k)} 업무 ${dc[k]}건">${icon(k, 14)}${dc[k]}</span>`).join("")
         + (dBy.get(id) ? `<span class="dct dv">불출 ${dBy.get(id)}</span>` : "") + (hasNote(id) ? `<span class="dct nt">비고</span>` : "");
-      return `<button type="button" class="${cls}" data-room="${esc(id)}" aria-label="${esc(r.building)} ${esc(r.no)}호${stTxt ? ", " + esc(stTxt) : ""}${hot ? ", 긴급" : ""}${need ? ", 확인 필요" : ""}${ts.length ? ", 열린 업무 " + ts.length + "건" : ""}${cs ? ", 청소 " + esc(cs.t) : ""}${coLate(x, st.rdate) ? ", 퇴실 시간 지남" : ""}">
+      return `<button type="button" class="${cls}" data-room="${esc(id)}" aria-label="${esc(r.building)} ${esc(r.no)}호${stSay ? ", " + esc(stSay) : ""}${hot ? ", 긴급" : ""}${need ? ", 확인 필요" : ""}${ts.length ? ", 열린 업무 " + ts.length + "건" : ""}${cs ? ", 청소 " + esc(cs.t) : ""}${coLate(x, st.rdate) ? ", 퇴실 시간 지남" : ""}">
         <span class="rtop"><span class="tn">${esc(r.no)}${(() => { const m = stayMk(s); return m ? `<i class="smk" title="${esc(m[1])}" aria-label="${esc(m[1])}">${m[0]}</i>` : ""; })()}</span>${hot ? `<span class="tf hot">긴급</span>` : need ? `<span class="tf need">미확인</span>` : prevIds.has(id) ? `<span class="tf prev" title="어제 퇴실 후 입실 가능까지 못 감">어제 미완료</span>` : vipDoc(id) ? `<span class="tf vip" title="VIP · 인스펙 필요">VIP${st.svc[id].vipOk ? " ✓" : ""}</span>` : oooOf(id) ? `<span class="tf nsr" title="${esc(oooOf(id).why)}">판매 중지</span>` : nsr ? `<span class="tf nsr">${esc(nsr)}</span>` : ""}</span>
         <span class="ts">${esc(stTxt)}</span>
         ${badges ? `<span class="tds">${badges}</span>` : ""}
@@ -1400,7 +1495,7 @@
       </div>
       ${demo ? `<p class="demo">예시 객실입니다. 관리자 역할의 설정 탭에서 객실을 등록하거나 예약표를 한 번 올리면 실제 객실로 바뀝니다.</p>` : ""}
       ${!demo ? boardStatus() : ""}
-      <details class="lgd" ${st.lgOpen ? "open" : ""}><summary>상태·표시 설명</summary>${!demo && dayDoc(st.rdate) ? `<div class="lgst">${dayNote(true)}${liveLine()}</div>` : ""}<p class="sub" style="margin:4px 0">객실을 누르면 퇴실·청소 단계를 바로 바꿀 수 있습니다.</p><div class="legend2"><span><span class="tf hot">긴급</span> 긴급 업무</span><span><span class="tf need">미확인</span> ${esc(OPS.deptName(st.role))} 화면에서 아직 안 본 것</span><span><span class="dct dc-FO">${icon("FO", 14)}1</span><span class="dct dc-HK">${icon("HK", 14)}1</span><span class="dct dc-FM">${icon("FM", 14)}1</span> 부서별 열린 업무(프론트·키핑·시설)</span><span><span class="dct dv">불출 1</span> 진행 중 불출</span></div><div class="legend2"><b>칸 색 = 신호등(어느 화면이든 같음)</b><span><i class="lgty" style="background:var(--cs-pre-b)"></i>퇴실 전·요청 전</span><span><i class="lgty" style="background:var(--cs-wait-b)"></i>청소 대기</span><span><i class="lgty" style="background:var(--cs-ing-b)"></i>청소 중(깜빡임)</span><span><i class="lgty" style="background:var(--cs-chk-b)"></i>점검 대기</span><span><i class="lgty" style="background:var(--cs-ok-b)"></i>입실 가능</span><span>기호: ⇄ 퇴실→입실(당일 재판매) · ↓ 입실 · ↑ 퇴실 · 재실은 기호 없음</span></div><div class="legend2 lgcs"><b>칸 아래 띠 = 청소 단계</b>${Object.keys(CS).map(k => `<span class="lgc cs-${k}"><b>${CS[k][0]}</b>${esc(CS[k][1])}</span>`).join("")}<span>숙박 상태(퇴실·입실·연박·공실)는 호수 아래 글자</span>${canStage() ? `<span>${st.role === "HK" ? "키핑" : "관리자"}: 칸을 우클릭(휴대폰은 길게 누르기)하면 청소 단계를 바로 바꿀 수 있습니다</span>` : ""}</div></details>
+      <details class="lgd" ${st.lgOpen ? "open" : ""}><summary>상태·표시 설명</summary>${!demo && dayDoc(st.rdate) ? `<div class="lgst">${dayNote(true)}${liveLine()}</div>` : ""}<p class="sub" style="margin:4px 0">객실을 누르면 퇴실·청소 단계를 바로 바꿀 수 있습니다.</p><div class="legend2"><span><span class="tf hot">긴급</span> 긴급 업무</span><span><span class="tf need">미확인</span> ${esc(OPS.deptName(st.role))} 화면에서 아직 안 본 것</span><span><span class="dct dc-FO">${icon("FO", 14)}1</span><span class="dct dc-HK">${icon("HK", 14)}1</span><span class="dct dc-FM">${icon("FM", 14)}1</span> 부서별 열린 업무(프론트·키핑·시설)</span><span><span class="dct dv">불출 1</span> 진행 중 불출</span></div><div class="legend2"><b>칸 색 = 신호등(어느 화면이든 같음)</b><span><i class="lgty" style="background:var(--cs-pre-b)"></i>퇴실 전·요청 전</span><span><i class="lgty" style="background:var(--cs-wait-b)"></i>청소 대기</span><span><i class="lgty" style="background:var(--cs-ing-b)"></i>청소 중(깜빡임)</span><span><i class="lgty" style="background:var(--cs-chk-b)"></i>점검 대기</span><span><i class="lgty" style="background:var(--cs-ok-b)"></i>입실 가능</span><span>기호: ⇄ 퇴실→입실(당일 재판매) · ↓ 입실 · ↑ 퇴실 · 재실은 기호 없음</span><span>칸 글자: ⇄ 방은 "오늘 입실" → 입실 가능 뒤 "입실 대기" · "전체" = 전체 청소(일반 청소는 적지 않음) · "확인 필요" = 성함이 다른 연박(프론트가 확정하기 전 · 정비 목록에 없음)</span></div><div class="legend2 lgcs"><b>칸 아래 띠 = 청소 단계</b>${Object.keys(CS).map(k => `<span class="lgc cs-${k}"><b>${CS[k][0]}</b>${esc(CS[k][1])}</span>`).join("")}<span>숙박 상태(퇴실·입실·연박·공실)는 호수 아래 글자</span>${canStage() ? `<span>${st.role === "HK" ? "키핑" : "관리자"}: 칸을 우클릭(휴대폰은 길게 누르기)하면 청소 단계를 바로 바꿀 수 있습니다</span>` : ""}</div></details>
     </section>
     ${mode === "plan" ? planView(M, by, needIds, hotIds, q) : mode === "stack" ? stackView(M, by, needIds, hotIds, q) : sections || `<div class="empty">해당하는 객실이 없습니다.</div>`}`;
   }
@@ -1450,7 +1545,9 @@
     });
     prevOpen().filter(x => x.d.co).forEach(x => add("c-prev", x.id));
     // [web] 미마감 알림용: 요청 시간이 지난 재실 · 오늘 입실 객실의 시설 하자 · 14시 넘어 아직 준비 안 된 당일 입실
-    ["o-staylate", "o-indefect", "o-arrnot"].forEach(k => { sets[k] = new Set(); });
+    ["o-staylate", "o-indefect", "o-arrnot", "o-chk"].forEach(k => { sets[k] = new Set(); });
+    // [web] 2026-12-04 성함이 다른 연박 · 확정 전(확인 필요): 프론트 할 일 맨 위 · 미마감 띠 · 운영 상황판 손볼 곳(11시 지나면 빨강)
+    if (hasDay) Object.keys(M.rooms).forEach(id => { const s = roomState(id, st.rdate); if (s && s.ask) add("o-chk", id); });
     const nowMin = new Date(now).getHours() * 60 + new Date(now).getMinutes(), isToday = st.rdate === OPS.ymd(now);
     rows.forEach(x => {
       const s = x.s || {};
@@ -1469,7 +1566,7 @@
     const rc = OPS.Dash.ready(rows.filter(x => inRb(x.id)));
     ["ready", "clean", "wait", "pre"].forEach(k => { sets["rd-" + k] = new Set(rc.ids[k]); });
     const dn = OPS.deptName(st.role);
-    const label = { "c-vip": "VIP 객실", "o-vipwait": "VIP 인스펙 안 끝남", "o-staylate": "요청 시간이 지난 재실 청소", "o-indefect": "오늘 입실 객실인데 시설 하자", "o-arrnot": "당일 입실인데 아직 입실 가능 아님(12시 이후)", "c-out": "오늘 퇴실", "c-in": "입실 예정", "c-stay": "재실", "c-free": "공실", "c-cleaning": "청소 중", "c-insp": "점검 대기", "c-ready": "입실 가능", "c-defect": "시설 하자(열린 시설 업무)", "c-prev": "어제 미완료", need: dn + " 확인 필요", hot: "긴급", late: "기한 초과", mine: "우리 부서 업무", pre: "퇴실 전", ing: "청소 대기·중", ready: "입실 가능", reply: "프론트가 답할 것", todo: "할 청소", deliv: "불출 출발 전",
+    const label = { "c-vip": "VIP 객실", "o-vipwait": "VIP 인스펙 안 끝남", "o-staylate": "요청 시간이 지난 재실 청소", "o-indefect": "오늘 입실 객실인데 시설 하자", "o-arrnot": "당일 입실인데 아직 입실 가능 아님(12시 이후)", "o-chk": "연박 확인 필요(성함이 다른 연박 · 프론트 확정 전)", "c-out": "오늘 퇴실", "c-in": "입실 예정", "c-stay": "재실", "c-free": "공실", "c-cleaning": "청소 중", "c-insp": "점검 대기", "c-ready": "입실 가능", "c-defect": "시설 하자(열린 시설 업무)", "c-prev": "어제 미완료", need: dn + " 확인 필요", hot: "긴급", late: "기한 초과", mine: "우리 부서 업무", pre: "퇴실 전", ing: "청소 대기·중", ready: "입실 가능", reply: "프론트가 답할 것", todo: "할 청소", deliv: "불출 출발 전",
       "rd-ready": "당일 입실 · 입실 가능", "rd-clean": "당일 입실 · 청소 중·점검 대기", "rd-wait": "당일 입실 · 퇴실 완료, 청소 대기", "rd-pre": "당일 입실 · 아직 퇴실 전" };
     return { sets, label, hasDay, rows, rc, risk, arr: OPS.Dash.arrivals(Object.keys(M.rooms).filter(inRb), id => roomState(id, st.rdate)), fresh: OPS.Dash.freshness(day, st.rdate, now) };
   }
@@ -1544,6 +1641,8 @@
     if (K.hasDay && isToday) {
       (K.sets["o-indefect"] || new Set()).forEach(id => { if (!inRb(id)) return; const t = openFm(id)[0]; const dok = (st.svc[id] || {}).defectOk; I.push({ tone: 2, kind: "입실 예정 객실 시설 하자", at: t ? t.createdAt : now, room: id, no: L(room(id).b, room(id).no), t: dok ? "하자 있는 채 입실 가능 · 오늘 입실" : "시설 하자 · 오늘 입실", d: dok ? "사유: " + dok.why : t ? t.title + " · " + t.status : "" }); });
       outRows.forEach(x => { const p = (x.s || {}).prio; if (p && p.time && !isRd(x) && nowMin > OPS.Svc.windowStart(p.time)) I.push({ tone: 2, kind: "우선 준비 시각 지남", at: p.at, room: x.id, no: L(x.r.b, x.r.no), t: `우선 준비 ${p.time} 지남`, d: CTL_ST[stMap.get(x.id)] }); });
+      // [web] 2026-12-04 방치 방지: 확정이 늦으면 퇴실 청소가 15시 입실에 못 맞춘다 → 퇴실 시간(11시)이 지나면 빨강. 객실마다 한 줄(누르면 그 객실 확정 칸이 바로 열린다)
+      (K.sets["o-chk"] || new Set()).forEach(id => { if (!inRb(id)) return; I.push({ tone: nowMin >= 11 * 60 ? 2 : 1, kind: "연박 확인 필요", at: 0, room: id, no: L(room(id).b, room(id).no), t: nowMin >= 11 * 60 ? "연박 확인 안 됨 · 11시 지남" : "연박 확인 필요", d: "성함이 다른 연박 · 프론트 확정 대기(정비 목록에서 빠져 있음)" }); });
       if (nowMin >= 15 * 60 && sameLeft) I.push({ tone: 2, kind: "15시 지남 · 준비 안 된 당일 입실", at: 0, set: "o-arrnot", no: sameLeft + "실", t: "15시 지남 · 입실 준비 안 됨", d: "당일 입실 객실" });
       (K.sets["o-vipwait"] || new Set()).forEach(id => { if (!inRb(id)) return; const v = st.svc[id] || {}; I.push({ tone: 1, kind: "VIP 인스펙 대기", at: (v.done && v.done.at) || now, room: id, no: L(room(id).b, room(id).no), t: "VIP 인스펙 대기", d: v.done ? Math.round((now - v.done.at) / 60000) + "분째" : "청소·점검 먼저" }); });
       outRows.forEach(x => { const s = x.s || {}; if (s.cleaned && !s.done && now - s.cleaned.at > 20 * 60000) I.push({ tone: 1, kind: "점검 대기 20분 넘음", at: s.cleaned.at, room: x.id, no: L(x.r.b, x.r.no), t: `점검 대기 ${Math.round((now - s.cleaned.at) / 60000)}분`, d: x.sameDayIn ? "당일 입실" : "퇴실 객실" }); });
@@ -1719,6 +1818,10 @@
       const tItem = t => ({ no: tNo(t), t: t.title, why: `${OPS.kindName(t.kind)} · ${OPS.deptName(t.fromDept)}에서 보냄 · 지금 ${t.status}`, sub: t.title,
         btn: `<button type="button" class="btn main" data-open="${esc(t.id)}">업무 열기</button>`, q: qBtn(`data-open="${esc(t.id)}"`, "열기") });
       const ft = Core.sort(st.tasks.filter(t => t.toDept === "FO" && Core.isOpen(t) && t.status !== "완료 대기" && t.status !== "보류" && inBT(t, b)));
+      // [web] 2026-12-04 성함이 다른 연박: 맨 위에서 한 번 눌러 확정(실제 퇴실 = 오늘 퇴실→입실 / 연박 맞음 = 재실). 확정 전에는 키핑 정비 목록에 없다
+      const late = nowMin >= 11 * 60;
+      G.push({ k: "chk", label: late ? "연박 확인 안 됨 · 11시 지남" : "연박 확인 필요", items: K.hasDay ? Array.from(K.sets["o-chk"] || []).filter(id => inB(id) && M.rooms[id]).sort().map(id => { const rr = M.rooms[id], fx = v => `data-stayfix="${v}" data-id="${esc(id)}"`; return { no: (multiB() ? rr.building + " " : "") + rr.no, t: "실제 퇴실인지, 연박이 맞는지 확정해 주십시오", why: (late ? "퇴실 시간(11시)이 지났습니다. " : "") + "예약표는 이어져 있지만 앞뒤 예약의 성함이 다릅니다. 확정하기 전에는 키핑 정비 목록에 올라가지 않습니다.",
+        btn: `<button type="button" class="btn main" ${fx("out")}>실제 퇴실</button><button type="button" class="btn main" ${fx("stay")}>연박 맞음</button><button type="button" class="btn" data-room="${esc(id)}">객실 보기</button>`, sub: "실제 퇴실 / 연박", q: `<span class="nq-two">${qBtn(fx("out"), "퇴실")}${qBtn(fx("stay"), "연박")}</span>` }; }) : [] });
       G.push({ k: "reply", label: "키핑이 답을 기다림", items: R.filter(OPS.Svc.foNeeds).map(x => ({ no: lab(x), t: "키핑이 \"손님 아직 있음\"을 알렸습니다", why: "키핑이 방 앞에서 기다립니다. 레이트·연장·퇴실 완료 중 하나로 답해 주십시오.",
         btn: `<button type="button" class="btn main" data-room="${esc(x.id)}">객실 열고 답하기</button>`, q: qBtn(`data-room="${esc(x.id)}"`, "답하기") })) });
       G.push({ k: "def", label: "입실 객실 시설 하자", items: K.hasDay ? Array.from(K.sets["o-indefect"] || []).filter(id => inB(id) && M.rooms[id]).map(id => { const rr = M.rooms[id]; return { no: (multiB() ? rr.building + " " : "") + rr.no, t: "오늘 입실 객실인데 시설 하자", why: "수리가 늦으면 다른 객실 배정(룸체인지)을 검토합니다.",
@@ -1768,7 +1871,7 @@
     // 동 고르기: 동마다 남은 일 수(맨 앞 한 건 포함)
     const cntB = id => { const R = nextGroups(D, id); return R ? R.groups.reduce((a, g) => a + gN(g), 0) : 0; };
     // 다른 동에 급한 일(키핑 답 기다림·입실 객실 하자·긴급 업무)이 있으면 그 단추에 빨간 표시 — 한 동만 보고 있어도 놓치지 않게
-    const hotB = id => { const R = nextGroups(D, id); return R ? R.groups.filter(g => g.k === "reply" || g.k === "def" || g.k === "hot").reduce((a, g) => a + gN(g), 0) : 0; };
+    const hotB = id => { const R = nextGroups(D, id); return R ? R.groups.filter(g => g.k === "chk" || g.k === "reply" || g.k === "def" || g.k === "hot").reduce((a, g) => a + gN(g), 0) : 0; };
     const bch = bPick(() => `<div class="chips nx-bc" role="group" aria-label="동 고르기">${rbList(D.M).map(bb => { const c = cntB(bb.id), h = bb.id !== st.rb && hotB(bb.id); return `<button type="button" data-rb="${esc(bb.id)}" aria-pressed="${bb.id === st.rb}" class="${h ? "hot" : ""}" ${h ? `title="급한 일 ${h}건"` : ""}>${esc(bb.name)}${c ? ` <b>${c}</b>` : ""}${h ? ` <i class="nb-hot">급함 ${h}</i>` : ""}</button>`; }).join("")}</div>`);
     // 휴대폰은 접어 둔다(펼치면 길어져 현황판이 한참 아래로 밀림). 펼침 여부는 다시 그려도 유지
     const qOpen = foldOpen("nxq", !(window.matchMedia && matchMedia("(max-width:760px)").matches));
@@ -2567,14 +2670,16 @@
     const arrIt = () => it("o-arrnot", nowMin >= 15 * 60 ? "입실 준비 안 됨 · 15시 지남" : `입실 준비 안 됨 · 필요 시간당 ${needHr}실 · 최근 1시간 ${rk.doneHr || 0}실`, nowMin >= 15 * 60 || (nowMin >= 12 * 60 && needHr > (rk.doneHr || 0)) ? "hot" : "warn", "board", `15시까지 남은 당일 입실 ${rk.left || 0}실을 끝내려면 시간당 ${needHr}실이 필요합니다. 최근 1시간에 실제로 ${rk.doneHr || 0}실을 입실 가능으로 바꿨습니다.`);
     const fmOpen = st.tasks.filter(t => Core.isOpen(t) && t.toDept === "FM" && (!lk || inBT(t, st.rb))).length;
     let L = [];
-    if (r === "FO") L = [it("o-vipwait", "VIP 준비 안 됨", "hot"), it("reply", "답할 것", "hot"), it("o-indefect", "입실 예정 객실 하자", "hot"), it("c-prev", "어제 미완료", "hot"), arrIt(),
+    const chkIt = () => it("o-chk", nowMin >= 11 * 60 ? "연박 확인 안 됨 · 11시 지남" : "연박 확인 필요", r === "FO" || nowMin >= 11 * 60 ? "hot" : "warn", "board", "앞뒤 예약의 성함이 다른 연박입니다. 프론트가 실제 퇴실 / 연박 맞음으로 확정하기 전에는 정비 목록에 올라가지 않습니다.");
+    if (r === "FO") L = [chkIt(), it("o-vipwait", "VIP 준비 안 됨", "hot"), it("reply", "답할 것", "hot"), it("o-indefect", "입실 예정 객실 하자", "hot"), it("c-prev", "어제 미완료", "hot"), arrIt(),
       nowMin >= 11 * 60 ? it("pre", "퇴실 시간 지남", "hot") : null, it("need", "확인 필요", "acc"), it("c-defect", "시설 하자 객실", "warn")];
     else if (r === "HK") {
       const me = myName(), mineLeft = me ? svcRows().filter(x => inRbId(x.id) && isMine(x.id, me) && !(x.s && (x.s.done || x.s.ext)) && (x.type === "out" || OPS.Svc.hkTodo(x))).length : 0;
       L = [me ? { k: "", label: "내 방 남음", tone: "acc", n: mineLeft, tab: "svc" } : null, it("o-vipwait", "VIP 인스펙 대기", "hot"), it("c-prev", "어제 미완료", "hot"), it("o-staylate", "요청 시간 지난 재실", "hot"), arrIt(),
+        nowMin >= 11 * 60 ? it("o-chk", "연박 확인 대기(프론트)", "warn", "board", "프론트가 실제 퇴실인지 연박인지 확정하기 전이라 정비 목록에 없는 객실입니다.") : null,
         it("need", "새로 온 것", "acc"), it("todo", "할 청소", "acc", "svc"), it("c-insp", "점검 대기", "warn"), it("deliv", "불출 대기", "warn")];
     } else if (r === "FM") L = [it("o-indefect", "오늘 입실 객실 하자", "hot"), it("hot", "긴급", "hot"), it("late", "기한 초과", "hot"), { k: "", label: "열린 시설 업무", tone: "acc", n: fmOpen, tab: "work" }, it("need", "확인 필요", "acc")];
-    else L = [it("o-vipwait", "VIP 인스펙 대기", "hot"), it("c-prev", "어제 미완료", "hot"), it("o-indefect", "입실 예정 객실 하자", "hot"), arrIt(), it("o-staylate", "요청 시간 지난 재실", "warn"), nowMin >= 11 * 60 ? it("pre", "퇴실 시간 지남", "warn") : null, { k: "", label: "열린 시설 업무", tone: "acc", n: fmOpen, tab: "work" }];
+    else L = [chkIt(), it("o-vipwait", "VIP 인스펙 대기", "hot"), it("c-prev", "어제 미완료", "hot"), it("o-indefect", "입실 예정 객실 하자", "hot"), arrIt(), it("o-staylate", "요청 시간 지난 재실", "warn"), nowMin >= 11 * 60 ? it("pre", "퇴실 시간 지남", "warn") : null, { k: "", label: "열린 시설 업무", tone: "acc", n: fmOpen, tab: "work" }];
     return L.filter(x => x && x.n > 0);
   }
   let baseTitle = "";
@@ -3067,7 +3172,7 @@
       if (!M.rooms[id]) return `<td class="sk other ${x.own === "ours" ? "lost" : ""}" title="${esc(x.no)}호 · ${esc(x.own === "ours" ? "우리 타입인데 객실 목록에 없음" : opName(mb, x.code))}${x.acc ? " · 장애인 객실" : ""}"><b>${esc(x.no)}</b><small>${esc(x.own === "ours" ? "?" : x.code)}</small></td>`;
       const s = roomState(id, st.rdate), ts = by.get(id) || [], sv = svcBy.get(id), cs = sv ? cleanStage(sv) : null;
       const cls = ["sk", "ours", s && s.stay ? "st-" + (STAY_CLS[s.stay] || "") : "", cs ? "cs-" + cs.k : "", ts.length ? "has" : "", needIds.has(id) ? "need" : "", hotIds.has(id) ? "hot" : "", q && x.no.startsWith(q) ? "hit" : "", x.own !== "ours" ? "mixwarn" : ""].join(" ");
-      return `<td class="${cls}" data-room="${esc(id)}" tabindex="0" title="${esc(x.no)}호 · ${esc(x.code)}${s && s.stay ? " · " + esc(stayName(s.stay)) : ""}${cs ? " · " + esc(cs.t) : ""}${ts.length ? " · 열린 업무 " + ts.length : ""}"><b>${esc(x.no)}</b><small>${cs ? CS[cs.k][0] : ""}${s && s.stay ? esc(STAY_TINY[s.stay] || s.stay) : esc(x.code)}</small>${ts.length ? `<i class="skb">${ts.length}</i>` : ""}${x.acc ? `<i class="ska">♿</i>` : ""}</td>`;
+      return `<td class="${cls}" data-room="${esc(id)}" tabindex="0" title="${esc(x.no)}호 · ${esc(x.code)}${s && s.stay ? " · " + esc(stayFull(s)) : ""}${cs ? " · " + esc(cs.t) : ""}${ts.length ? " · 열린 업무 " + ts.length : ""}"><b>${esc(x.no)}</b><small>${cs ? CS[cs.k][0] : ""}${s && s.stay ? esc(stayTiny(s)) : esc(x.code)}</small>${ts.length ? `<i class="skb">${ts.length}</i>` : ""}${x.acc ? `<i class="ska">♿</i>` : ""}</td>`;
     };
     const rows = mb.floors.map(f => { const at = new Map(f.rooms.map(x => [x.line, x])); return `<tr><th>${esc(f.f)}F</th>${L.map(l => cell(at.get(l.n))).join("")}</tr>`; }).join("");
     const fac = (mb.facilities || []).map(x => `<tr class="fac"><th>${esc(x.f)}</th><td colspan="${L.length}">${esc(x.text)}</td></tr>`).join("");
@@ -3107,7 +3212,7 @@
         <rect class="bg" x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" rx="6"/>
         <rect class="bar" x="${it.x + 1}" y="${it.y + it.h - (cs ? 10 : 6)}" width="${it.w - 2}" height="${cs ? 9 : 5}" rx="2"/>
         <text class="no" x="${cx}" y="${it.y + it.h / 2 - 3}" text-anchor="middle">${esc(it.no)}</text>
-        <text class="sy" x="${cx}" y="${it.y + it.h / 2 + 11}" text-anchor="middle">${cs ? CS[cs.k][0] + " " : ""}${s && s.stay ? esc(STAY_TINY[s.stay] || s.stay) : ""}</text>
+        <text class="sy" x="${cx}" y="${it.y + it.h / 2 + 11}" text-anchor="middle">${cs ? CS[cs.k][0] + " " : ""}${s && s.stay ? esc(stayTiny(s)) : ""}</text>
         ${ts.length ? `<circle class="bd" cx="${it.x + it.w - 4}" cy="${it.y + 4}" r="9"/><text class="bdt" x="${it.x + it.w - 4}" y="${it.y + 8}" text-anchor="middle">${ts.length}</text>` : ""}
         ${hasNote(id) ? `<circle class="nd" cx="${it.x + 8}" cy="${it.y + 8}" r="3.5"/>` : ""}
         ${mixWarn ? `<text class="mw" x="${it.x + 6}" y="${it.y + 16}">!</text>` : ""}${mx && mx.acc ? `<text class="acc" x="${it.x + it.w - 6}" y="${it.y + it.h - 14}" text-anchor="end">♿</text>` : ""}
@@ -3269,7 +3374,8 @@
     $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button>
       ${demo ? `<p class="demo">예시 객실입니다. 실제 객실을 등록하면 이 자리에 그 객실 정보가 나옵니다.</p>` : ""}
       <h3>${multiB() ? esc(r.building) + " " : ""}${esc(r.no)}호 <span class="meta" style="font-weight:400">${esc(r.type || "")}${r.dong ? " · " + esc(r.dong) + "동" : ""}</span></h3>
-      <div class="rs">${s && s.stay ? `<span class="chip ${STAY_CLS[s.stay] || ""}">${esc(stayName(s.stay))}</span>` : ""}${s && s.clean && !svx ? `<span class="chip k">${esc(kindName(s.clean))}${s.cleanFromSheet ? "" : " 예상"}</span>` : ""}${s && s.flags && s.flags.length ? s.flags.map(f => `<span class="chip warn">${esc(f)}</span>`).join("") : ""}</div>
+      <div class="rs">${s && s.stay ? (s.ask ? `<span class="chip warn">확인 필요</span>` : `<span class="chip ${STAY_CLS[s.stay] || ""}">${esc(stayName(s.stay))}</span>`) : ""}${s && s.clean && !svx && !s.ask ? `<span class="chip k">${esc(kindName(s.clean))}${s.cleanFromSheet ? "" : " 예상"}</span>` : ""}${s && s.flags && s.flags.length ? s.flags.map(f => `<span class="chip warn">${esc(f)}</span>`).join("") : ""}</div>
+      ${demo ? "" : stayFixBox(id, s)}
       ${demo ? "" : (() => { const h = staySection(id, st.rdate); return `<div class="stayb ${h.includes("stay0") ? "empty" : ""}">${h}</div>`; })()}
       <div class="acts">
         ${!demo ? `<button type="button" class="btn" id="roomNew">이 객실로 보내기</button>` : ""}
@@ -4905,6 +5011,8 @@
     if (dk) { deskAct(dk.dataset.desk, dk.dataset.id); return; }
     const lf = e.target.closest("[data-lost]");
     if (lf) { const x = st.lost.find(y => y.id === lf.dataset.id); if (x) OPS.Desk.setLost(x, lf.dataset.lost, actor()).catch(err => flash(err.message)); return; }
+    const sfx = e.target.closest("[data-stayfix]");   // [web] 2026-12-04 성함이 다른 연박 확정(실제 퇴실 / 연박 맞음)
+    if (sfx) { stayFixAct(sfx.dataset.id, sfx.dataset.stayfix); return; }
     const sv = e.target.closest("[data-svc]");
     if (sv && sv.tagName !== "INPUT") { if (STAGE_ACTS[sv.dataset.svc] && canStage()) stageAct(sv.dataset.svc, sv.dataset.id); else svcAct(sv.dataset.svc, sv.dataset.id, sv); return; }   // [web] 청소 단계는 되돌리기와 함께
     if (e.target.id === "goSvc") { st.openRoomId = null; $("dlg").close(); st.tab = "svc"; render(); return; }

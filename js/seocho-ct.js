@@ -318,6 +318,7 @@ if (a.cco && a.cco > b.s || b.cci && b.cci < b.s) return false;
 return a.cco === b.s && b.cci === b.s;
 }
 function isLinked(a, b) {
+if (b.brk) return false;   // [web] 2026-12-04 프론트가 "실제 퇴실"로 확정한 칸(성함이 다른 연박) — 앞 예약과 잇지 않는다 → 그날 퇴실·입실, 숙박 일수·청소 주기는 새 손님 입실일부터
 if (b.ext) return true;
 if (a.txt && b.txt && txtKey(a.txt) === txtKey(b.txt)) return true;
 return b.s.slice(8) === "01" && (!b.ch || !a.ch || b.ch === a.ch) && !monthSplitApart(a, b);
@@ -540,6 +541,7 @@ const evid = sameIds(last, startCell).length || last.cco && last.cco > T || star
 if (known && !redAny) row.risk.push(`월초 칸 나뉨인데 빨간 테두리로 묶여 있지 않음 — 같은 숙박(월 분할)인지 확인`); else if (!known && !evid) row.risk.push(`월이 바뀌며 예약표 칸이 나뉨 — 같은 예약인지(예약 상세로 확인 안 됨)`);
 }
 if (startCell && startCell !== last && startCell.s === T && namesDiffer(last, startCell) && !sameBooking(last, startCell)) row.risk.push(`연박으로 이어졌지만 앞뒤 예약 성함이 다름(${last.ch || "?"}→${startCell.ch || "?"}) — 예약자만 다른 연박인지, 실제 퇴실인지`);
+if (startCell && startCell !== last && startCell.s === T && namesDiffer(last, startCell) && !sameBooking(last, startCell)) row.nameDiff = true;   // [web] 2026-12-04 연박으로 확정하지 않고 "확인 필요"로 둔다(프론트가 실제 퇴실 / 연박 맞음으로 확정)
 if (last.cco && last.e >= T && last.cco <= T && last.cco >= addDays(last.s, 1)) row.risk.push(`예약 상세상 ${md(last.cco)} 퇴실 — 예약표 칸이 더 길게 칠해짐(오늘 퇴실인지)`);
 const endCell = cellAt(R, end);
 if (endCell && endCell.cco && endCell.cco !== row.checkout && endCell.cco > T && endCell.cco <= addDays(T, 120) && !endCell.ext) row.flags.push(`예약 상세 퇴실일 ${md(endCell.cco)} ≠ 예약표 ${md(row.checkout)} — 퇴실일 확인`);

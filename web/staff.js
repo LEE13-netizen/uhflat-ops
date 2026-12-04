@@ -38,7 +38,7 @@
   const TITLES = {
     FO: [{ t: "매니저", g: "staff" }, { t: "야간 매니저", g: "staff", night: true }, { t: "총괄매니저", g: "lead" }, { t: "총괄 팀장", g: "dept_admin" }],
     HK: [{ t: "룸메이드", g: "staff" }, { t: "하우스맨", g: "staff" }, { t: "하우스키핑 팀장", g: "dept_admin" }],
-    FM: [{ t: "시설 기사", g: "staff" }, { t: "시설 팀장", g: "dept_admin" }],
+    FM: [{ t: "시설 팀장", g: "dept_admin" }],   // 2026-12-04 대표 결정: 시설 직함은 "시설 팀장"(부서장)만 → 시설 계정 승인 · 추가는 관리자(OWNER)만
     MG: [{ t: "관리자", g: "super_admin" }]
   };
   const titleOf = (dept, title) => (TITLES[dept] || []).find(x => x.t === title) || null;
@@ -46,7 +46,8 @@
   // 이 로그인이 줄 수 있는 직함만(권한 밖의 직함은 보이지 않는다): 부서장 = 일반·책임자까지, 관리자(OWNER) = 부서장까지. 관리 부서는 "관리자" 하나(권한은 일반으로 만들어짐)
   const grantable = dept => (TITLES[dept] || []).filter(x => dept === "MG" ? supMe() : x.g === "staff" || x.g === "lead" || (x.g === "dept_admin" && supMe()));
   const newGrade = (dept, x) => !x ? "" : dept === "MG" ? "staff" : x.g;   // 새로 만들거나 바꿀 때 실제로 주는 등급
-  const gradeNote = (dept, title) => { const x = titleOf(dept, title); return !x ? "직함을 고르면 권한이 정해집니다" : "권한: " + GRADE[newGrade(dept, x)] + (x.night ? " · 프론트 야간 파트(본관·신관 모두)" : "") + (dept === "MG" ? " · 관리자(OWNER) 권한은 여기서 줄 수 없습니다" : ""); };
+  const noTitle = dept => !grantable(dept).length;   // 내가 줄 수 있는 직함이 없는 부서(시설: 부서장 직함뿐이라 관리자(OWNER)만)
+  const gradeNote = (dept, title) => { const x = titleOf(dept, title); return noTitle(dept) && !x ? "이 부서의 직함은 관리자(OWNER)만 줄 수 있습니다. 관리자에게 요청하십시오" : !x ? "직함을 고르면 권한이 정해집니다" : "권한: " + GRADE[newGrade(dept, x)] + (x.night ? " · 프론트 야간 파트(본관·신관 모두)" : "") + (dept === "MG" ? " · 관리자(OWNER) 권한은 여기서 줄 수 없습니다" : ""); };
   // 직함 고르기 칸. cur가 목록에 없으면(예전에 적은 직함) 맨 위에 "그대로 두기"로 보여 준다
   const titleSel = (dept, cur, attrs) => { const L = grantable(dept), has = L.some(x => x.t === cur);
     return `<select ${attrs} aria-label="직함"><option value="${has || !cur ? "" : esc(cur)}">${has || !cur ? "직함 고르기" : esc(cur) + " (그대로 두기)"}</option>${L.map(x => `<option value="${esc(x.t)}" ${x.t === cur ? "selected" : ""}>${esc(x.t)}</option>`).join("")}</select>`; };
@@ -127,7 +128,7 @@
             <td>${sup ? `<select class="sp-pd" aria-label="부서">${st.depts.filter(d => ["FO", "HK", "FM"].includes(d.code)).map(d => `<option value="${esc(d.code)}" ${(pv(s.user_id).dept ? pv(s.user_id).dept === d.code : d.id === s.dept_id) ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select>` : esc(deptName(s.dept_id))}</td>
             <td>${fmt(s.created_at)}</td>
             <td>${titleSel(pd(s), pt(s), 'class="sp-pt"')}<span class="sp-c sp-gr">${esc(gradeNote(pd(s), pt(s)))}</span></td>
-            <td class="sp-a"><button type="button" class="btn sm main" data-sp="approve" data-u="${s.user_id}">승인</button><button type="button" class="btn sm sp-del" data-sp="reject" data-u="${s.user_id}">거절</button></td></tr>`).join("")}
+            <td class="sp-a"><button type="button" class="btn sm main" data-sp="approve" data-u="${s.user_id}" ${noTitle(pd(s)) ? "disabled" : ""}>승인</button><button type="button" class="btn sm sp-del" data-sp="reject" data-u="${s.user_id}">거절</button></td></tr>`).join("")}
           </tbody></table></div>` : `<p class="sp-g">승인 대기 중인 신청이 없습니다.</p>`}</section>
           <details class="sp-card" id="spAddBox" ${st.addOpen ? "open" : ""}><summary><b>직원 직접 추가</b> <span class="sp-c">예외 — 보통은 직원이 가입 신청하고 여기서 승인</span></summary>
           <p class="sp-g">휴대폰이 없거나 직접 신청하기 어려운 직원만 여기서 만듭니다. 저장하면 <b>임시 PIN이 한 번만</b> 나옵니다 — 직원에게 직접 전하고, 직원은 첫 로그인 때 자기 PIN으로 바꿉니다.</p>
@@ -136,7 +137,7 @@
             <label>이름<input name="name" required maxlength="20" placeholder="예: 홍길동"></label>
             <label>직함 <span class="sp-c" id="spGrade">${esc(gradeNote(addDept, st.addTitle || ""))}</span>${titleSel(addDept, titleOf(addDept, st.addTitle || "") ? st.addTitle : "", 'name="title" id="spTitle" required')}</label>
             <label>아이디 <span class="sp-c">같은 이름이 있을 때만</span><input name="login_id" maxlength="20" placeholder="비우면 이름 (예: 홍길동2)"></label>
-            <button class="btn main">추가</button></form></details>
+            <button class="btn main" ${noTitle(addDept) ? "disabled" : ""}>추가</button></form></details>
           <section class="sp-card"><h3>직원 목록 <span class="sp-c">${st.data.staff.filter(x => !x.pending).length}명</span></h3>
           <div class="scroll"><table class="sp-t"><thead><tr><th>이름</th><th>아이디</th><th>부서</th><th>권한</th><th>상태</th><th>최근 로그인</th><th></th></tr></thead><tbody>
           ${st.data.staff.filter(x => !x.pending).map(s => {

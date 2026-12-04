@@ -53,6 +53,7 @@ const toastOf = page => page.evaluate(() => { const t = document.getElementById(
     await page.locator('[data-tab="work"]').filter({ visible: true }).first().click(); await page.waitForTimeout(500);
     if (await page.locator('#fRoom').count()) {
       await page.fill('#fRoom', '305'); await page.fill('#fTitle', '공통 반응 시험');
+      if (await page.locator('select#fBld').count()) await page.selectOption('#fBld', '');   // 2026-12-04 ERR-028: 동 기본값이 보고 있는 동이 됐다 → 막히는 경우를 보려면 동을 비운다
       await page.evaluate(() => { const t = document.getElementById('opsToast'); if (t) { t.className = 'opstoast'; t.textContent = ''; } });
       await page.waitForTimeout(5200);   // 앞 알림이 사라진 뒤
       await page.locator('#newForm .btn.main', { hasText: '보내기' }).first().click(); await page.waitForTimeout(1100);

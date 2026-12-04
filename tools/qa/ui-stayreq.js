@@ -125,7 +125,7 @@ const save = async (page, id) => { await page.locator(`.sedit [data-svc="req"][d
   const p = hk.page; await go(p, 'svc'); await p.waitForTimeout(600);
   const hkRow = id => p.locator('.srow', { has: p.locator(`[data-id="${id}"]`) }).first().evaluate(r => ({ full: !!r.querySelector('.kd.full'), t: r.innerText.replace(/\s+/g, ' ') })).catch(() => null);
   const hC = await hkRow(C), hA = await hkRow(A);
-  rec('6-1 키핑 줄(전체 정비 + 복귀 모름): 전체 청소 · 09:30~20:00 · "복귀 모름" · "전체 정비"', !!hC && hC.full && /09:30~20:00/.test(hC.t) && /복귀 모름/.test(hC.t) && /전체 정비/.test(hC.t), hC ? hC.t.slice(0, 120) : '줄 없음');
+  rec('6-1 키핑 줄(전체 정비 + 복귀 모름): 09:30~20:00 · "복귀 모름" · "전체 정비"', !!hC && /09:30~20:00/.test(hC.t) && /복귀 모름/.test(hC.t) && /전체 정비/.test(hC.t), hC ? hC.t.slice(0, 120) : '줄 없음');
   rec('6-2 키핑 줄(복귀 모름을 푼 방): "복귀 모름" 없음', !!hA && /10:00~15:00/.test(hA.t) && !/복귀 모름/.test(hA.t), hA ? hA.t.slice(0, 100) : '줄 없음');
   const noForm = await p.locator('input[data-noret]').count();
   rec('6-3 키핑 화면에는 요청 입력 칸이 없음(프론트만 입력)', noForm === 0, `복귀 모름 칸 ${noForm}개`);

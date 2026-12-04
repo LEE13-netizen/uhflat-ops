@@ -63,7 +63,55 @@
       const stays = CT().readStays(wb);
       let borders = true;
       try { await need("jszip"); await CT().readMonthBorders(bytes, wb, stays); } catch (e) { borders = false; }
-      return { kind: "reservation", fileName: file.name, stays, borders, wb: styles ? wb : undefined };
+      // [web] 2026-12-04 숨긴 행: 올리는 사람 권한과 상관없이 항상 읽는다(파일 원문에서 줄 표시만 읽어 빠르다). 못 읽으면 전에 저장된 표시를 그대로 둔다
+      let hidden = null;
+      try { await need("jszip"); hidden = await this.readHidden(bytes, stays); } catch (e) { hidden = null; }
+      return { kind: "reservation", fileName: file.name, stays, borders, hidden, wb: styles ? wb : undefined };
+    },
+
+    // [web] 2026-12-04 예약표에서 숨긴 행(본사 사용 · 판매하지 않는 호수 등)을 읽어 stays[동].rooms[호수].hid 에 적는다.
+    //   - 동마다 가장 최근 해 시트 기준(월 매출 계산과 같은 시트). 그 시트에 없는 호수는 그 호수가 있는 가장 최근 시트
+    //   - 걸러 보기(필터)가 켜진 채 저장된 시트 · 객실 줄의 20% 넘게 숨겨진 시트는 "숨긴 행"으로 믿지 않는다(일시적으로 가린 줄일 수 있음) → 적용하지 않고 알린다
+    //   돌려주는 값: { main|annex: { read, sheet, nos: [숨긴 호수], skip: "filter"|"many"|"" } }
+    HID_MAX: 0.2,
+    // 파일 원문에서 연도 시트마다 숨긴 행 번호(1부터)와 필터가 켜져 있는지를 읽는다. 못 읽으면 null
+    async hiddenSheets(bytes) {
+      const Z = G.JSZip; if (!Z || !bytes) return null;
+      const zip = await Z.loadAsync(bytes);
+      const txt = async p => { const f = zip.file(p); return f ? await f.async("string") : ""; };
+      const wbx = await txt("xl/workbook.xml"), rels = await txt("xl/_rels/workbook.xml.rels");
+      if (!wbx) return null;
+      const relT = {};
+      rels.replace(/<Relationship\b[^>]*>/g, t => { const id = (t.match(/Id="([^"]+)"/) || [])[1], tg = (t.match(/Target="([^"]+)"/) || [])[1]; if (id && tg) relT[id] = tg.replace(/^\/?xl\//, "").replace(/^\//, ""); return t; });
+      const unesc = v => String(v).replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'");
+      const sheets = {};   // 시트 이름 → { rows: Set(1부터 센 숨긴 행), filter }
+      for (const m of wbx.match(/<sheet\b[^>]*>/g) || []) {
+        const name = unesc((m.match(/name="([^"]*)"/) || [])[1] || "").trim(), rid = (m.match(/r:id="([^"]+)"/) || [])[1];
+        if (!/^\d{4}\((본관|신관)\)$/.test(name) || !rid || !relT[rid]) continue;
+        const xml = await txt("xl/" + relT[rid]); if (!xml) continue;
+        const rows = new Set(); const re = /<row\b([^>]*)>/g; let r;
+        while ((r = re.exec(xml))) { if (/\shidden="(1|true)"/.test(r[1])) { const n = (r[1].match(/\sr="(\d+)"/) || [])[1]; if (n) rows.add(+n); } }
+        sheets[name] = { rows, filter: /<filterColumn\b/.test(xml) };
+      }
+      return sheets;
+    },
+    async readHidden(bytes, stays) {
+      if (!stays) return null;
+      const sheets = await this.hiddenSheets(bytes);
+      if (!sheets) return null;
+      const out = {};
+      ["main", "annex"].forEach(src => {
+        const S = stays[src]; if (!S) return;
+        const names = Object.keys(sheets).filter(n => n.endsWith("(" + BNAME[src] + ")")).sort();
+        if (!names.length) return;
+        const latest = names[names.length - 1], all = Object.entries(S.rooms);
+        const pick = R => (R.rows && R.rows[latest] !== undefined) ? latest : names.slice().reverse().find(n => R.rows && R.rows[n] !== undefined);
+        const hidNos = all.filter(([, R]) => { const n = pick(R); return !!n && sheets[n].rows.has(R.rows[n] + 1); }).map(([no]) => no);
+        const skip = names.some(n => sheets[n].filter) ? "filter" : hidNos.length > all.length * this.HID_MAX ? "many" : "";
+        if (!skip) { S.hidRead = true; const hs = new Set(hidNos); all.forEach(([no, R]) => { R.hid = hs.has(no); }); }
+        out[src] = { read: !skip, sheet: latest, nos: hidNos.sort((a, c) => +a - +c), skip };
+      });
+      return out;
     },
 
     // 객실 기준 정보: 예약표의 호수 열 기준. 청소표의 객실구분이 있으면 타입으로 쓴다.
@@ -79,12 +127,14 @@
         Object.entries(S.rooms).forEach(([no, R]) => {
           const lm = (learnedMaster && learnedMaster[src] && learnedMaster[src][no]) || {};
           const id = roomId(b, no);
+          const hid = S.hidRead ? !!R.hid : !!(rooms[id] && rooms[id].hid);   // [web] 2026-12-04 숨긴 행 표시(못 읽은 날은 전 값 유지). 호수는 지우지 않는다 — 화면에서만 거른다
           rooms[id] = {
             b, building: BNAME[src], no,
             dong: lm.dong || R.dong || "",
             type: lm.label || (rooms[id] && rooms[id].type) || R.label || "",
             sheetType: R.label || ""
           };
+          if (hid) rooms[id].hid = true;
         });
       });
       return { buildings, rooms };

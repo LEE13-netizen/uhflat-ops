@@ -1261,10 +1261,20 @@
         if (!st.days[st.rdate]) st.rdate = c.date;
       }
       if (resv && resv.wb && salesOk()) {   // [web] 2026-12-02 월정산: 같은 예약표로 월 매출(플랫폼 + 기타 결제)
-        try { const n = await slSave(OPS.Sales.fromWorkbook(resv.wb, window.XLSX), resv.fileName); if (n) msgs.push(`월 매출 ${n}개월 갱신(월정산·특이사항 화면)`); }
+        const noHid = {}; ["main", "annex"].forEach(b => { const h = resv.hidden && resv.hidden[b]; noHid[b] = !resv.hidden ? "unread" : h && h.skip ? h.skip : ""; });   // [web] 2026-12-04 믿을 수 없는 숨김은 매출에서도 빼지 않는다(객실 목록과 같은 판단)
+        try { const sv = await slSave(OPS.Sales.fromWorkbook(resv.wb, window.XLSX, { noHid }), resv.fileName); if (sv.n) msgs.push(`월 매출 ${sv.n}개월 갱신(월정산·특이사항 화면)${slHidText(sv.hid)}${slChgText(sv.chg)}`); }
         catch (e) { msgs.push("월 매출 계산 실패: " + (e.message || e)); }
       }
-      if (M && (resv || cl.length)) { const save = Object.assign({}, M); delete save.id; await Store.set(COL.property, "main", save); st.master = M; }
+      if (M && (resv || cl.length)) { const save = Object.assign({}, M); delete save.id; await Store.set(COL.property, "main", save); st.master = M; computeNS(); }
+      if (resv && M) {   // [web] 2026-12-04 숨긴 행: 무엇을 판매 객실에서 뺐는지, 현장 화면에서도 빠지는 호수는 어디인지 알린다(못 읽었으면 그렇다고)
+        const H = resv.hidden, BN = OPS.Rooms.BNAME;
+        if (!H) msgs.push("예약표의 숨긴 행 표시를 읽지 못해 전에 반영된 상태를 그대로 둡니다.");
+        else ["main", "annex"].forEach(src => { const h = H[src]; if (!h) return;
+          if (h.skip) { msgs.push(`${BN[src]} 시트는 ${h.skip === "filter" ? "걸러 보기(필터)가 켜진 채 저장되어" : `객실 줄이 ${h.nos.length}개나 숨겨져 있어`} 숨긴 행을 반영하지 않았습니다(전 상태 유지). ${h.skip === "filter" ? "필터를 끄고" : "숨긴 행을 확인한 뒤"} 저장한 파일을 다시 올려 주십시오.`); return; }
+          if (!h.nos.length) return;
+          const idle = h.nos.filter(no => hidIdle(OPS.Rooms.roomId(bm[src], no)));
+          msgs.push(`${BN[src]} 숨긴 행 ${h.nos.length}실(${h.nos.join("·")}호)은 판매 객실 수 · 매출에서 뺍니다${idle.length ? ` · 투숙이 없는 ${idle.join("·")}호는 현황판 · 청소 목록에서도 뺍니다(투숙이 생기면 다시 나옵니다)` : ""}`); });
+      }
     } catch (e) { msgs.push("저장 실패: " + (e.message || e)); }
     say(msgs.join(" / ") || "읽은 파일이 없습니다.");
     if (!$("rMsg")) st.dropMsg = { text: st.rMsg, at: Date.now() };
@@ -1325,7 +1335,28 @@
     ["3", "4", "5"].forEach(f => { for (let i = 1; i <= 18; i++) { const no = f + String(i).padStart(2, "0"); rooms["demo-" + no] = { b: "demo", building: "예시동", no, dong: i <= 14 ? "A" : "B", type: "" }; } });
     return { buildings: [{ id: "demo", name: "예시동" }], rooms, demo: true };
   })();
-  const boardM = () => (st.master && st.master.rooms && Object.keys(st.master.rooms).length ? st.master : DEMO);
+  // [web] 2026-12-04 숨긴 행 규칙(대표 결정): 예약표에서 숨긴 행의 호수(rooms[id].hid)는
+  //   - 투숙이 있으면 현장 화면(현황판 · 청소 목록 · 재실 요청 · 7일 점검)에 그대로 보인다(구분만 "비판매" — 판매 객실 수 · 오늘 밤 공실 · 점유율에서는 뺀다)
+  //   - 투숙이 없으면 현장 화면에서 뺀다. 객실 목록(저장된 자료)은 그대로 두고 화면에서만 거른다 → 기록은 남고, 다시 투숙이 생기면 저절로 돌아온다
+  //   - 타입이 창고 · 판매불가인 호수는 전처럼 "비판매" 줄에 둔다(여기서 빼지 않는다)
+  // 남는 조건(hidLive): 보는 날짜에 투숙 중 · 어제 나갔거나 앞으로 투숙 예정(예약표 반영 기간 안) · 그날 청소 기록이 있음 · 열린 업무가 있음
+  function hidLive(id) {
+    const s = roomState(id, st.rdate); if (s && s.stay && s.stay !== "공실") return true;
+    const t = OPS.Stays.dayN(st.rdate); if (roomSpans(id).some(x => OPS.Stays.dayN(x.co) >= t - 1)) return true;
+    if (st.svc && st.svc[id]) return true;
+    return st.tasks.some(k => Core.isOpen(k) && OPS.Rooms.resolve(k, st.master) === id);
+  }
+  let bmMemo = null;
+  const boardM = () => {
+    const M = st.master;
+    if (!(M && M.rooms && Object.keys(M.rooms).length)) return DEMO;
+    if (bmMemo && bmMemo.M === M && bmMemo.rd === st.rdate && bmMemo.day === st.days[st.rdate] && bmMemo.idx === st.stayIdx && bmMemo.man === st.manual && bmMemo.svc === st.svc && bmMemo.tasks === st.tasks && bmMemo.nt === st.tasks.length) return bmMemo.out;
+    const drop = new Set(Object.keys(M.rooms).filter(id => M.rooms[id].hid && !NS_TYPE.test(String(M.rooms[id].type || "")) && !hidLive(id)));
+    const out = drop.size ? Object.assign({}, M, { rooms: Object.fromEntries(Object.entries(M.rooms).filter(([id]) => !drop.has(id))) }) : M;
+    bmMemo = { M, rd: st.rdate, day: st.days[st.rdate], idx: st.stayIdx, man: st.manual, svc: st.svc, tasks: st.tasks, nt: st.tasks.length, out };
+    return out;
+  };
+  const hidIdle = id => !!(st.master && st.master.rooms && st.master.rooms[id] && !boardM().rooms[id]);   // 숨긴 행 + 투숙 없음 → 현장 화면에서 뺀 호수
   const STAY_SHORT = { "퇴실": "퇴실", "퇴실·입실": "퇴실→입실", "입실": "입실", "연박": "재실", "공실": "공실" };   // [web] 2026-12-03 "퇴·입"은 "퇴실이냐 입실이냐"로 읽혀 순서가 보이게 화살표로(저장 값 "퇴실·입실"은 그대로)
   // [web] 단어 통일(화면 표기만, 저장 값은 그대로): 연박 → 재실, 재실청소 → 일반 청소, 전체재실 → 전체 청소, 객실청소 → 퇴실 청소
   // [web] 2026-12-03 층·건물 배치도는 칸이 좁아(46~57px) "퇴실→입실"이 넘쳐 옆 방과 겹친다 → 그 두 그림만 짧게(화살표로 순서는 유지)
@@ -1464,11 +1495,11 @@
       const stTxt = [stayWord(s, x, ov), ckind === "전체 청소" ? "전체" : "", win].filter(Boolean).join(" ");   // [web] 2026-12-04 상태 한 단어 + (전체) + 시간
       const stSay = [stayFull(s, ov), s && s.stay === "퇴실·입실" && x && x.s && x.s.done ? "입실 가능(입실 대기)" : "", ckind, win].filter(Boolean).join(" · ");   // 읽어 주는 글은 전체 문장
       const nsr = nsOf(id);
-      const cls = ["rt", s && s.stay ? "st-" + (STAY_CLS[s.stay] || "") : "", s && s.ask ? "st-ask" : "", ov ? "st-vac" + (x && x.s && x.s.done ? " vac-ok" : "") : "", s && s.stay === "퇴실·입실" ? "st-oi" : "", !demo && s ? "sg-" + stgOf(id, x, s) : "",   /* [web] 퇴·입은 왼쪽 띠 두 색 */ hot ? "hot" : "", meHK && isMine(id, meHK) ? "mine" : "", need ? "need" : "", x && x.s && x.s.done && x.type === "out" ? "ready" : "", cs ? "hasc" : "", nsr ? "ns" : ""].join(" ");
+      const cls = ["rt", s && s.stay ? "st-" + (STAY_CLS[s.stay] || "") : "", s && s.ask ? "st-ask" : "", ov ? "st-vac" + (x && x.s && x.s.done ? " vac-ok" : "") : "", s && s.stay === "퇴실·입실" ? "st-oi" : "", !demo && s ? "sg-" + stgOf(id, x, s) : "",   /* [web] 퇴·입은 왼쪽 띠 두 색 */ hot ? "hot" : "", meHK && isMine(id, meHK) ? "mine" : "", need ? "need" : "", x && x.s && x.s.done && x.type === "out" ? "ready" : "", cs ? "hasc" : "", nsr && !softNs(id) ? "ns" : ""].join(" ");
       const badges = ["FO", "HK", "FM"].filter(k => dc[k]).map(k => `<span class="dct dc-${k}" title="${esc((OPS.DEPTS.find(d => d.id === k) || {}).name || k)} 업무 ${dc[k]}건">${icon(k, 14)}${dc[k]}</span>`).join("")
         + (dBy.get(id) ? `<span class="dct dv">불출 ${dBy.get(id)}</span>` : "") + (hasNote(id) ? `<span class="dct nt">비고</span>` : "");
       return `<button type="button" class="${cls}" data-room="${esc(id)}" aria-label="${esc(r.building)} ${esc(r.no)}호${stSay ? ", " + esc(stSay) : ""}${hot ? ", 긴급" : ""}${need ? ", 확인 필요" : ""}${ts.length ? ", 열린 업무 " + ts.length + "건" : ""}${cs ? ", 청소 " + esc(cs.t) : ""}${coLate(x, st.rdate) ? ", 퇴실 시간 지남" : ""}">
-        <span class="rtop"><span class="tn">${esc(r.no)}${(() => { const m = stayMk(s); return m ? `<i class="smk" title="${esc(m[1])}" aria-label="${esc(m[1])}">${m[0]}</i>` : ""; })()}</span>${hot ? `<span class="tf hot">긴급</span>` : need ? `<span class="tf need">미확인</span>` : prevIds.has(id) ? `<span class="tf prev" title="어제 퇴실 후 입실 가능까지 못 감">어제 미완료</span>` : vipDoc(id) ? `<span class="tf vip" title="VIP · 인스펙 필요">VIP${st.svc[id].vipOk ? " ✓" : ""}</span>` : oooOf(id) ? `<span class="tf nsr" title="${esc(oooOf(id).why)}">판매 중지</span>` : nsr ? `<span class="tf nsr">${esc(nsr)}</span>` : ""}</span>
+        <span class="rtop"><span class="tn">${esc(r.no)}${(() => { const m = stayMk(s); return m ? `<i class="smk" title="${esc(m[1])}" aria-label="${esc(m[1])}">${m[0]}</i>` : ""; })()}</span>${hot ? `<span class="tf hot">긴급</span>` : need ? `<span class="tf need">미확인</span>` : prevIds.has(id) ? `<span class="tf prev" title="어제 퇴실 후 입실 가능까지 못 감">어제 미완료</span>` : vipDoc(id) ? `<span class="tf vip" title="VIP · 인스펙 필요">VIP${st.svc[id].vipOk ? " ✓" : ""}</span>` : oooOf(id) ? `<span class="tf nsr" title="${esc(oooOf(id).why)}">판매 중지</span>` : nsr && !(softNs(id) && !showVac()) ? `<span class="tf nsr${softNs(id) ? ' soft" title="예약표에서 숨긴 행 · 판매하지 않는 객실(투숙 · 청소는 일반 객실과 같음)' : ""}">${esc(nsr)}</span>` : ""}</span>
         <span class="ts">${esc(stTxt)}</span>
         ${badges ? `<span class="tds">${badges}</span>` : ""}
         ${csBand(cs)}
@@ -1481,13 +1512,15 @@
       if (fset) rooms = rooms.filter(r => fset.has(OPS.Rooms.roomId(r.b, r.no)));
       if (!rooms.length) return "";
       // [web] 판매 객실은 층별로, 비판매(창고·판매불가·기숙사·타 운영사)는 맨 아래 따로
-      const nsRooms = rooms.filter(r => nsOf(OPS.Rooms.roomId(r.b, r.no))).sort((a, c) => +a.no - +c.no);
+      const nsAll = rooms.filter(r => nsOf(OPS.Rooms.roomId(r.b, r.no)));
+      const nsRooms = nsAll.filter(r => !softNs(OPS.Rooms.roomId(r.b, r.no))).sort((a, c) => +a.no - +c.no);
       const saleRooms = rooms.filter(r => !nsOf(OPS.Rooms.roomId(r.b, r.no)));
       const floors = {};
-      saleRooms.forEach(r => { (floors[floorOf(r.no)] = floors[floorOf(r.no)] || []).push(r); });
+      // [web] 2026-12-04 숨긴 행이지만 투숙 중인 호수는 제 층에(꼬리표 "비판매") — 판매 수에는 넣지 않는다
+      saleRooms.concat(nsAll.filter(r => softNs(OPS.Rooms.roomId(r.b, r.no)))).forEach(r => { (floors[floorOf(r.no)] = floors[floorOf(r.no)] || []).push(r); });
       const fl = Object.keys(floors).sort((a, c) => +c - +a);
       const vacN = K && showVac() ? saleRooms.filter(r => K.sets["c-free"].has(OPS.Rooms.roomId(r.b, r.no))).length : 0;   // [web] 2026-12-04 이 동의 그날 밤 공실
-      return `<section class="card bsec">${multiB() ? `<h2>${esc(b.name)} <span class="c">판매 ${saleRooms.filter(r => !oooOf(OPS.Rooms.roomId(r.b, r.no))).length}실</span>${saleRooms.some(r => oooOf(OPS.Rooms.roomId(r.b, r.no))) ? ` <span class="c nsc">판매 중지 ${saleRooms.filter(r => oooOf(OPS.Rooms.roomId(r.b, r.no))).length}</span>` : ""}${nsRooms.length ? ` <span class="c nsc">비판매 ${nsRooms.length}</span>` : ""}${vacN ? ` <button type="button" class="c vac" data-bf="c-free" aria-pressed="${st.bf === "c-free"}" aria-label="${esc(b.name)} ${nightLbl()} ${vacN}실(들어올 예약이 없는 방)${st.bf === "c-free" ? "" : ", 누르면 이 방만 보기"}">${nightLbl()} ${vacN}실</button>` : ""}</h2>` : ""}
+      return `<section class="card bsec">${multiB() ? `<h2>${esc(b.name)} <span class="c">판매 ${saleRooms.filter(r => !oooOf(OPS.Rooms.roomId(r.b, r.no))).length}실</span>${saleRooms.some(r => oooOf(OPS.Rooms.roomId(r.b, r.no))) ? ` <span class="c nsc">판매 중지 ${saleRooms.filter(r => oooOf(OPS.Rooms.roomId(r.b, r.no))).length}</span>` : ""}${nsAll.length ? ` <span class="c nsc">비판매 ${nsAll.length}</span>` : ""}${vacN ? ` <button type="button" class="c vac" data-bf="c-free" aria-pressed="${st.bf === "c-free"}" aria-label="${esc(b.name)} ${nightLbl()} ${vacN}실(들어올 예약이 없는 방)${st.bf === "c-free" ? "" : ", 누르면 이 방만 보기"}">${nightLbl()} ${vacN}실</button>` : ""}</h2>` : ""}
         ${fl.map(f => `<div class="floor"><span class="fl">${esc(f)}F</span><div class="tiles">${floors[f].sort((a, c) => +a.no - +c.no).map(tile).join("")}</div></div>`).join("")}
         ${nsRooms.length ? `<div class="floor nsfloor"><span class="fl">비판매</span><div class="tiles">${nsRooms.map(tile).join("")}</div></div>` : ""}
       </section>`;
@@ -2858,7 +2891,7 @@
   //   2026-12-02 칸의 빨간 테두리는 없앰(빨강 = 청소 대기 신호등과 겹쳐 헷갈림). 프론트 위쪽 "퇴실 시간 지남 N"과 칸 설명 글로만 알린다
   const coLate = (x, date) => { if (!x || x.type !== "out" || date !== OPS.ymd(Date.now())) return false; const s = x.s || {}; if (s.co || s.ext || s.done) return false;
     const d = new Date(), m = d.getHours() * 60 + d.getMinutes(); if (m < 11 * 60) return false; return !(s.late && s.late.time && m < OPS.Svc.windowStart(s.late.time)); };
-  const stgOf = (id, x, s) => nsOf(id) || oooOf(id) ? "ns" : x ? ((cleanStage(x) || {}).k || "free") : s && s.stay === "입실" ? (vipDoc(id) && !((st.svc[id] || {}).vipOk) ? "chk" : "ok") : "free";
+  const stgOf = (id, x, s) => (nsOf(id) && !softNs(id)) || oooOf(id) ? "ns" : x ? ((cleanStage(x) || {}).k || "free") : s && s.stay === "입실" ? (vipDoc(id) && !((st.svc[id] || {}).vipOk) ? "chk" : "ok") : "free";
 
   // ---------- [web] 우클릭·길게 누르기로 청소 단계 바꾸기(키핑만) + 되돌리기 ----------
   // 청소 단계를 바꿀 수 있는 사람: 키핑과 관리자(관리자 화면·지배인)
@@ -3142,17 +3175,19 @@
   // 비판매 = 예약표 타입이 창고·판매불가이거나, 룸 믹스에서 기숙사·타 운영사로 된 객실. 지우지 않고 따로 보여 주며 숫자에서 뺀다.
   const NS_TYPE = /창고|판매\s*불가/;
   function computeNS() {
-    const out = new Map(), M = st.master; st.ns = out;
+    const out = new Map(), soft = new Set(), M = st.master; st.ns = out; st.nsSoft = soft;
     if (!M || !M.rooms) return;
     const at = {}; (st.mix && st.mix.buildings || []).forEach(mb => { const m = at[mb.name] = new Map(); mb.floors.forEach(f => f.rooms.forEach(x => m.set(x.no, { x, mb }))); });
     Object.entries(M.rooms).forEach(([id, r]) => {
       const t = String(r.type || "");
       if (NS_TYPE.test(t)) { out.set(id, /창고/.test(t) ? "창고" : "판매불가"); return; }
       const hit = at[r.building] && at[r.building].get(r.no);
-      if (hit && hit.x.own === "other") out.set(id, opName(hit.mb, hit.x.code));
+      if (hit && hit.x.own === "other") { out.set(id, opName(hit.mb, hit.x.code)); return; }
+      if (r.hid) { out.set(id, "비판매"); soft.add(id); }   // [web] 2026-12-04 예약표에서 숨긴 행(본사 사용 등): 판매 객실은 아니지만 투숙 · 청소는 일반 객실처럼 다룬다
     });
   }
   const nsOf = id => (st.ns && st.ns.get(id)) || "";
+  const softNs = id => !!(st.nsSoft && st.nsSoft.has(id));   // 숨긴 행이라서 비판매인 호수(칸은 일반 객실처럼 그린다)
   const saleCount = (M, b) => Object.keys(M.rooms).filter(id => M.rooms[id].b === b && !nsOf(id)).length;
   // ---------- [web] 룸 믹스: 건물 전체 객실 중 누가 운영하는지(설정에서 올린 엑셀) ----------
   const mixOf = name => (st.mix && st.mix.buildings || []).find(x => x.name === name) || null;
@@ -3182,6 +3217,7 @@
     const cell = x => {
       if (!x) return `<td class="sk none"></td>`;
       const id = OPS.Rooms.roomId(b, x.no);
+      if (!M.rooms[id] && hidIdle(id)) return `<td class="sk other" title="${esc(x.no)}호 · 판매하지 않는 객실(예약표에서 숨긴 행 · 투숙 없음)"><b>${esc(x.no)}</b><small>-</small></td>`;   // [web] 2026-12-04
       if (!M.rooms[id]) return `<td class="sk other ${x.own === "ours" ? "lost" : ""}" title="${esc(x.no)}호 · ${esc(x.own === "ours" ? "우리 타입인데 객실 목록에 없음" : opName(mb, x.code))}${x.acc ? " · 장애인 객실" : ""}"><b>${esc(x.no)}</b><small>${esc(x.own === "ours" ? "?" : x.code)}</small></td>`;
       const s = roomState(id, st.rdate), ts = by.get(id) || [], sv = svcBy.get(id), cs = sv ? cleanStage(sv) : null;
       const cls = ["sk", "ours", s && s.stay ? "st-" + (STAY_CLS[s.stay] || "") : "", outVac(id, s) ? "st-vac" : "", cs ? "cs-" + cs.k : "", ts.length ? "has" : "", needIds.has(id) ? "need" : "", hotIds.has(id) ? "hot" : "", q && x.no.startsWith(q) ? "hit" : "", x.own !== "ours" ? "mixwarn" : ""].join(" ");
@@ -3234,8 +3270,9 @@
     // [web] 타 운영사 칸: 흐리게, 누를 수 없음, 운영사 이름
     const other = x => {
       const g = geo.rooms[String(x.line).padStart(2, "0")], cx = g.x + g.w / 2;
-      const nm = x.own === "ours" ? "목록 없음" : (mb.ops[x.code] && mb.ops[x.code].name) || x.code || "?";
-      return `<g class="pr other ${x.own === "ours" ? "lost" : ""}" aria-label="${esc(x.no)}호 ${esc(nm)}"><title>${esc(x.no)}호 · ${esc(nm)}${x.acc ? " · 장애인 객실" : ""}</title>
+      const idle = hidIdle(OPS.Rooms.roomId(b, x.no));   // [web] 2026-12-04 숨긴 행 + 투숙 없음
+      const nm = idle ? "비판매" : x.own === "ours" ? "목록 없음" : (mb.ops[x.code] && mb.ops[x.code].name) || x.code || "?";
+      return `<g class="pr other ${x.own === "ours" && !idle ? "lost" : ""}" aria-label="${esc(x.no)}호 ${esc(nm)}"><title>${esc(x.no)}호 · ${esc(nm)}${x.acc ? " · 장애인 객실" : ""}</title>
         <rect class="bg" x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" rx="6"/>
         <text class="no" x="${cx}" y="${g.y + g.h / 2 - 3}" text-anchor="middle">${esc(x.no)}</text>
         <text class="sy" x="${cx}" y="${g.y + g.h / 2 + 12}" text-anchor="middle">${esc(g.w < 70 ? x.code : nm)}</text></g>`;
@@ -4767,7 +4804,11 @@
     const X = window.XLSX;
     const names = X.read(bytes, { type: "array", bookSheets: true }).SheetNames.filter(n => /^\d{4}\((본관|신관)\)$/.test(String(n).trim()));
     if (!names.length) throw new Error(f.name + ": 예약표(2026(본관)·2026(신관) 시트)가 아닙니다.");
-    return OPS.Sales.fromWorkbook(X.read(bytes, { type: "array", sheets: names, cellNF: true, cellStyles: true }), X);
+    // [web] 2026-12-04 숨긴 행을 매출에서 빼기 전에: 필터가 켜진 채 저장한 시트인지 파일 원문에서 확인(못 읽으면 빼지 않는다)
+    let noHid = {};
+    try { await OPS.Rooms.need("jszip"); const hs = await OPS.Rooms.hiddenSheets(bytes); if (!hs) throw new Error("no"); ["main", "annex"].forEach(b => { if (Object.keys(hs).some(n => n.endsWith("(" + OPS.Rooms.BNAME[b] + ")") && hs[n].filter)) noHid[b] = "filter"; }); }
+    catch (e) { noHid = { main: "unread", annex: "unread" }; }
+    return OPS.Sales.fromWorkbook(X.read(bytes, { type: "array", sheets: names, cellNF: true, cellStyles: true }), X, { noHid });
   }
   // 달마다 동(본관·신관)별로 덮어쓴다. 올린 파일에 없는 동은 그대로 둔다. 시트 기간 안인데 금액이 없어진 달은 비운다.
   async function slSave(r, file) {
@@ -4775,7 +4816,7 @@
     const have = new Map((await Store.all(OPS.Sales.COL)).map(x => [x.id, x]));
     const months = new Set(Object.keys(r.months));
     have.forEach((doc, ym) => r.blds.forEach(b => { const I = r.info[b]; if (doc[b] && I && I.from && ym >= I.from.slice(0, 7) && ym <= I.to.slice(0, 7)) months.add(ym); }));
-    let n = 0;
+    let n = 0; const chg = [], hid = [];   // [web] 2026-12-04 이미 있던 달의 총액이 바뀌면 올린 사람에게 바로 알린다(전 → 후) · 숨긴 행이라서 뺀 금액도 달마다 알린다
     for (const ym of [...months].sort()) {
       const patch = { ym };
       r.blds.forEach(b => {
@@ -4789,10 +4830,16 @@
         r.blds.forEach(b => { if (!patch[b]) return; const a0 = old[b] ? T(old[b]) : null, b0 = T(patch[b]); if (a0 === null || Math.abs(b0 - a0) >= 1) ch[b] = [a0, Math.round(b0 * 100) / 100]; });
         if (Object.keys(ch).length) patch.log = [{ at: now, who, file, ch }];
         await Store.merge(OPS.Sales.COL, ym, patch); n++;
+        Object.entries(ch).forEach(([b, v]) => { if (v[0] !== null) chg.push({ ym, b, a: v[0], z: v[1] }); });
+        r.blds.forEach(b => { const H = patch[b] && patch[b].hid; if (H && Math.abs(H.amt) >= 1) hid.push({ ym, b, amt: H.amt, rooms: H.rooms || [] }); });
       }
     }
-    return n;
+    return { n, chg, hid };
   }
+  // 올리기 결과 한 줄: "숨긴 행 금액 제외 2건: 26년 11월 본관 120,000원(1216·1219호)". 많으면 앞 6개만
+  const slHidText = hid => !hid || !hid.length ? "" : ` · 숨긴 행 금액 제외 ${hid.length}건: ${hid.slice(0, 6).map(h => `${+h.ym.slice(2, 4)}년 ${+h.ym.slice(5, 7)}월 ${OPS.Sales.BN[h.b] || h.b} ${OPS.Sales.won(h.amt)}원(${h.rooms.join("·")}호)`).join(", ")}${hid.length > 6 ? " 외" : ""}`;
+  // 올리기 결과 한 줄: "매출이 바뀐 달 — 4월 본관 1,000 → 900원(−100)". 많으면 앞 6개만
+  const slChgText = chg => !chg || !chg.length ? "" : ` · 매출이 바뀐 달 ${chg.length}건: ${chg.slice(0, 6).map(c => `${+c.ym.slice(2, 4)}년 ${+c.ym.slice(5, 7)}월 ${OPS.Sales.BN[c.b] || c.b} ${OPS.Sales.won(c.a)} → ${OPS.Sales.won(c.z)}원(${sgn(c.z - c.a)})`).join(", ")}${chg.length > 6 ? " 외" : ""} — 마감한 달은 마감 때 숫자가 차수로 보관되어 있고, 월정산 화면에서 차이를 볼 수 있습니다`;
   async function slRead(files) {
     if (!OPS.Sales || st.na.slBusy) return;
     if (!salesOk()) { st.na.msg = "월 매출은 관리자만 올릴 수 있습니다."; st.na.err = true; render(); return; }
@@ -4804,9 +4851,9 @@
         await new Promise(res => setTimeout(res, 30));
         const r = await slFromFile(f);
         if (!r.blds.length) throw new Error(f.name + ": 날짜 줄·호수 열을 찾지 못했습니다.");
-        const n = await slSave(r, f.name);
+        const sv = await slSave(r, f.name), n = sv.n;
         const ym = naYm(), M = r.months[ym];
-        out.push(`${f.name}: ${r.blds.map(b => OPS.Sales.BN[b]).join("·")} ${n}개월 매출 반영${M ? "" : ` (${+ym.slice(5, 7)}월 금액 없음)`}`);
+        out.push(`${f.name}: ${r.blds.map(b => OPS.Sales.BN[b]).join("·")} ${n}개월 매출 반영${M ? "" : ` (${+ym.slice(5, 7)}월 금액 없음)`}${slHidText(sv.hid)}${slChgText(sv.chg)}`);
       } catch (e) { out.push(e.message || String(e)); err = true; }
     }
     st.na.slBusy = false; st.na.msg = out.join(" / ") + " · 객실 현황은 바꾸지 않았습니다."; st.na.err = err; render();

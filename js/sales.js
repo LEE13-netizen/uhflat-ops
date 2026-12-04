@@ -145,7 +145,7 @@
           if (x.t !== "n") continue;
           const B = bucket(ym), H = B.hid || (B.hid = { n: 0, amt: 0, w: 0, rooms: [] });
           if (x.v) { H.n++; H.amt += x.v; } if (x.v >= 0) H.w += sp.w;
-          if (!H.rooms.includes(room)) H.rooms.push(room);
+          if (x.v && !H.rooms.includes(room)) H.rooms.push(room);   // 금액이 적힌 호수만(특이사항 · 올리기 결과에 "N원 제외(○·○호)"로 보인다)
           continue;
         }
         if (x.t !== "n") {   // 글자로 적힌 금액은 더하지 못한다 → 알린다(상태 표기 none·Miss 등은 그대로 건너뜀)
@@ -283,7 +283,7 @@
       if (F.byText && F.byText.n) notes.push({ lv: "warn", t: `${BN[b]} 칸 색이 플랫폼 색이 아니어서 코멘트로 플랫폼을 정한 칸 ${F.byText.n}칸 ${won(F.byText.amt)}원 — 시트 하단 합계에는 안 들어가는 칸입니다. 칸 색 확인: ${(F.byText.ex || []).map(e => `${e.room}호 ${mdOf(e.d)}(${e.hex ? "색 #" + e.hex : "색 없음"}·코멘트 ${e.text})`).join(", ")}${F.byText.n > (F.byText.ex || []).length ? " 외" : ""}` });
       const K = B.book, mine = Object.values(B.rooms || {}).reduce((a, o) => a + o[0], 0) + ((B.misc && B.misc.total) || 0);
       const H = B.hid && (B.hid.n || B.hid.w) ? B.hid : null, hidAmt = H ? H.amt : 0;   // [web] 2026-12-04 숨긴 행에서 뺀 금액(예약표 달성매출 수식에는 들어 있다)
-      if (H) notes.push({ lv: "info", t: `${BN[b]} 숨긴 행 ${H.rooms.length}실(${H.rooms.map(n => n + "호").join(", ")})의 ${H.n}칸 ${won(H.amt)}원 · ${H.w}박은 매출과 판매 박 수에서 뺐습니다(예약표에서 숨긴 행 = 판매하지 않는 객실). 예약표의 달성매출 수식은 숨긴 행도 더하므로 예약표 숫자보다 그만큼 작습니다.` });
+      if (H && Math.abs(H.amt) >= 1) notes.push({ lv: "info", t: `${BN[b]} 예약표 숨긴 행 금액 ${won(H.amt)}원 제외(${H.rooms.join("·")}호) — ${H.n}칸 · ${H.w}박을 매출과 판매 박 수에서 뺐습니다(숨긴 행 = 판매하지 않는 객실). 예약표의 달성매출 수식은 숨긴 행도 더하므로 예약표 숫자보다 그만큼 작습니다.` });   // 금액이 0이면 적지 않는다
       if (K && K.rev != null && Math.abs(K.rev - mine - hidAmt) >= 1) notes.push({ lv: "warn", t: `${BN[b]} 예약표 달성매출 수식 값 ${won(K.rev)}원과 칸 합계 ${won(mine)}원이 다릅니다 — 차이 ${won(K.rev - mine - hidAmt)}원${H ? "(숨긴 행 금액은 뺀 차이)" : ""}. 달성매출 수식의 범위를 확인해 주세요.` });
       if (K && K.warn) notes.push({ lv: "warn", t: `${BN[b]} 판매가능·판매완료 객실 수식의 객실 수 범위와 세는 범위가 서로 다릅니다 — 예약표 기준 OCC·ADR이 틀릴 수 있습니다. 월 집계표 수식을 확인해 주세요.` });
       const bk = ((B.misc && B.misc.cats) || {})["객실 예약 건"];

@@ -1262,7 +1262,7 @@
       }
       if (resv && resv.wb && salesOk()) {   // [web] 2026-12-02 월정산: 같은 예약표로 월 매출(플랫폼 + 기타 결제)
         const noHid = {}; ["main", "annex"].forEach(b => { const h = resv.hidden && resv.hidden[b]; noHid[b] = !resv.hidden ? "unread" : h && h.skip ? h.skip : ""; });   // [web] 2026-12-04 믿을 수 없는 숨김은 매출에서도 빼지 않는다(객실 목록과 같은 판단)
-        try { const sv = await slSave(OPS.Sales.fromWorkbook(resv.wb, window.XLSX, { noHid }), resv.fileName); if (sv.n) msgs.push(`월 매출 ${sv.n}개월 갱신(월정산·특이사항 화면)${slChgText(sv.chg)}`); }
+        try { const sv = await slSave(OPS.Sales.fromWorkbook(resv.wb, window.XLSX, { noHid }), resv.fileName); if (sv.n) msgs.push(`월 매출 ${sv.n}개월 갱신(월정산·특이사항 화면)${slHidText(sv.hid)}${slChgText(sv.chg)}`); }
         catch (e) { msgs.push("월 매출 계산 실패: " + (e.message || e)); }
       }
       if (M && (resv || cl.length)) { const save = Object.assign({}, M); delete save.id; await Store.set(COL.property, "main", save); st.master = M; computeNS(); }
@@ -4816,7 +4816,7 @@
     const have = new Map((await Store.all(OPS.Sales.COL)).map(x => [x.id, x]));
     const months = new Set(Object.keys(r.months));
     have.forEach((doc, ym) => r.blds.forEach(b => { const I = r.info[b]; if (doc[b] && I && I.from && ym >= I.from.slice(0, 7) && ym <= I.to.slice(0, 7)) months.add(ym); }));
-    let n = 0; const chg = [];   // [web] 2026-12-04 이미 있던 달의 총액이 바뀌면 올린 사람에게 바로 알린다(전 → 후)
+    let n = 0; const chg = [], hid = [];   // [web] 2026-12-04 이미 있던 달의 총액이 바뀌면 올린 사람에게 바로 알린다(전 → 후) · 숨긴 행이라서 뺀 금액도 달마다 알린다
     for (const ym of [...months].sort()) {
       const patch = { ym };
       r.blds.forEach(b => {
@@ -4831,10 +4831,13 @@
         if (Object.keys(ch).length) patch.log = [{ at: now, who, file, ch }];
         await Store.merge(OPS.Sales.COL, ym, patch); n++;
         Object.entries(ch).forEach(([b, v]) => { if (v[0] !== null) chg.push({ ym, b, a: v[0], z: v[1] }); });
+        r.blds.forEach(b => { const H = patch[b] && patch[b].hid; if (H && Math.abs(H.amt) >= 1) hid.push({ ym, b, amt: H.amt, rooms: H.rooms || [] }); });
       }
     }
-    return { n, chg };
+    return { n, chg, hid };
   }
+  // 올리기 결과 한 줄: "숨긴 행 금액 제외 2건: 26년 11월 본관 120,000원(1216·1219호)". 많으면 앞 6개만
+  const slHidText = hid => !hid || !hid.length ? "" : ` · 숨긴 행 금액 제외 ${hid.length}건: ${hid.slice(0, 6).map(h => `${+h.ym.slice(2, 4)}년 ${+h.ym.slice(5, 7)}월 ${OPS.Sales.BN[h.b] || h.b} ${OPS.Sales.won(h.amt)}원(${h.rooms.join("·")}호)`).join(", ")}${hid.length > 6 ? " 외" : ""}`;
   // 올리기 결과 한 줄: "매출이 바뀐 달 — 4월 본관 1,000 → 900원(−100)". 많으면 앞 6개만
   const slChgText = chg => !chg || !chg.length ? "" : ` · 매출이 바뀐 달 ${chg.length}건: ${chg.slice(0, 6).map(c => `${+c.ym.slice(2, 4)}년 ${+c.ym.slice(5, 7)}월 ${OPS.Sales.BN[c.b] || c.b} ${OPS.Sales.won(c.a)} → ${OPS.Sales.won(c.z)}원(${sgn(c.z - c.a)})`).join(", ")}${chg.length > 6 ? " 외" : ""} — 마감한 달은 마감 때 숫자가 차수로 보관되어 있고, 월정산 화면에서 차이를 볼 수 있습니다`;
   async function slRead(files) {
@@ -4850,7 +4853,7 @@
         if (!r.blds.length) throw new Error(f.name + ": 날짜 줄·호수 열을 찾지 못했습니다.");
         const sv = await slSave(r, f.name), n = sv.n;
         const ym = naYm(), M = r.months[ym];
-        out.push(`${f.name}: ${r.blds.map(b => OPS.Sales.BN[b]).join("·")} ${n}개월 매출 반영${M ? "" : ` (${+ym.slice(5, 7)}월 금액 없음)`}${slChgText(sv.chg)}`);
+        out.push(`${f.name}: ${r.blds.map(b => OPS.Sales.BN[b]).join("·")} ${n}개월 매출 반영${M ? "" : ` (${+ym.slice(5, 7)}월 금액 없음)`}${slHidText(sv.hid)}${slChgText(sv.chg)}`);
       } catch (e) { out.push(e.message || String(e)); err = true; }
     }
     st.na.slBusy = false; st.na.msg = out.join(" / ") + " · 객실 현황은 바꾸지 않았습니다."; st.na.err = err; render();

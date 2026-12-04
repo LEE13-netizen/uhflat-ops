@@ -2098,7 +2098,7 @@
   // [web] 2026-12-04 고정 청소 규칙: 정하고 고치는 것 = 프론트 · 관리 화면(프론트 · 관리 부서 · SYSTEM OWNER). 서버도 같은 범위만 저장을 받는다(객실 목록과 같은 규칙)
   const canRule = () => showVac();
   // 프론트 목록의 줄에 붙이는 표시: 어떤 규칙인지(요일 · 매일 · 요청 있을 때만), 점검 제외 여부. 키핑 · 시설 화면에는 붙이지 않는다
-  const ruleChip = x => x && x.rule && canRule() ? `<span class="chip auto" title="고정 청소 규칙${x.rule.memo ? " · 메모: " + esc(x.rule.memo) : ""}${x.rule.chk7 ? "" : " · 장기 투숙 점검 제외"}">고정: ${esc(OPS.Svc.ruleLabel(x.rule))}</span>` : "";
+  const ruleChip = x => x && x.rule && canRule() ? `<span class="chip auto" title="고정 청소 규칙${x.rule.memo ? " · 메모: " + esc(x.rule.memo) : ""}${x.rule.chk7 ? "" : " · 장기 투숙 점검 제외"}">고정: ${esc(OPS.Svc.ruleLabel(x.rule))}</span>` : x && x.fmemo && canRule() ? `<span class="chip auto" title="고정 메모만 등록한 객실(청소는 평소대로)">고정 메모</span>` : "";
   const SVC_CLS = { "입실 가능": "ok", "점검 대기": "go", "청소 중": "go", "손님 아직 있음": "warn", "연장·청소 없음": "off", "완료": "ok", "시간 확정": "go", "쓰레기·수건만": "go", "퇴실 완료·청소 대기": "go", "회신 대기": "wait", "발송 전": "wait", "요청 없음": "wait", "퇴실 전": "wait", "청소 없음": "off", "무응답·청소 없음": "off" };
   const rLabel = r => { const ns = nsOf(OPS.Rooms.roomId(r.b, r.no)); return (multiB() ? (r.building || "") + " " : "") + r.no + (ns ? " · " + ns : ""); };   // [web] 비판매 객실은 이유를 붙인다
   // [web] 재실 청소 종류: 전체재실(체크인 기준 3박째마다·마지막 전체재실 기준, 빠지면 이월) / 재실청소(그 사이 날 간단 정비)
@@ -2408,7 +2408,7 @@
     const out = list.filter(x => x.type === "out").sort((a, b) => (OPS.Svc.foNeeds(b) ? 1 : 0) - (OPS.Svc.foNeeds(a) ? 1 : 0) || (a.s.co ? 1 : 0) - (b.s.co ? 1 : 0) || (b.sameDayIn ? 1 : 0) - (a.sameDayIn ? 1 : 0) || (+a.r.no - +b.r.no));
     const ready = out.filter(x => x.s.done && !x.s.ext).length, ing = out.filter(x => !x.s.done && (x.s.start || x.s.cleaned)).length;
     const stayRow = x => {
-      const s = x.s, editing = st.svcEdit === x.id && !ro, r = s.reply || {}, rt = OPS.Svc.reqText(x);
+      const s = x.s, editing = st.svcEdit === x.id && !ro, r = s.reply || {}, rt = OPS.Svc.reqText(x) || (x.fmemo && !(s.reply && s.reply.type === "refuse") ? "고정 메모: " + x.fmemo : "");
       const sel = r.kinds || (s.reply ? [] : ["정비"]);
       return `<div class="srow ${tyCls(x)} ${OPS.Svc.hkNeedsAck(x) ? "pend" : ""}">
         <div class="sh">${bulkBox(x)}<b class="sn">${esc(rLabel(x.r))}</b>${vipChip(x.id)}${foAsg(x.id)}${kindChip(x.kind)}${forceChip(x)}${chip(x)}${r.window ? `<span class="chip k">${esc(r.window)}</span>` : ""}${r.auto === "rule" && ruleChip(x) ? "" : autoChip(s)}${ruleChip(x)}${rt ? `<span class="w" style="display:inline">${esc(rt)}</span>` : ""}</div>
@@ -2430,7 +2430,7 @@
       const stage = s.done ? "" : s.cleaned ? `청소 끝 ${tAt(s.cleaned)}` : s.start ? `청소 시작 ${tAt(s.start)}` : "";
       return `<div class="srow ${tyCls(x)} ${need || foA || foC ? "pend blinkrow" : OPS.Svc.hkNeedsAck(x) ? "pend" : ""}">
         ${hkCo && !s.done ? `<div class="sx">${esc(coDept)}에서 손님 퇴실을 확인했습니다(${esc(tAt(s.co))} · ${esc(nameOf(s.co.uid, s.co.by) || coDept)}). 프론트 퇴실 완료는 따로 누르지 않아도 됩니다.</div>` : ""}
-        <div class="sh"><b class="sn">${esc(rLabel(x.r))}</b>${vipChip(x.id)}${foAsg(x.id)}${x.sameDayIn ? `<span class="chip in">당일 입실</span>` : ""}${fmChip(x.id)}${chip(x)}${s.prio ? `<span class="chip k">우선 ${esc(s.prio.time)}</span>` : ""}${s.late && s.co ? `<span class="chip k">레이트 ${esc(s.late.time)}</span>` : ""}${s.pwGiven ? `<span class="chip warn">비번 제공</span>` : ""}${x.rule && canRule() ? `<span class="chip warn" title="이 객실에 고정 청소 규칙(${esc(OPS.Svc.ruleLabel(x.rule))})이 있습니다. 손님이 바뀌면 객실 상세에서 해제하십시오">고정 규칙 있음</span>` : ""}${stage ? `<span class="w" style="display:inline">${esc(stage)}</span>` : ""}</div>${miniSteps(x)}
+        <div class="sh"><b class="sn">${esc(rLabel(x.r))}</b>${vipChip(x.id)}${foAsg(x.id)}${x.sameDayIn ? `<span class="chip in">당일 입실</span>` : ""}${fmChip(x.id)}${chip(x)}${s.prio ? `<span class="chip k">우선 ${esc(s.prio.time)}</span>` : ""}${s.late && s.co ? `<span class="chip k">레이트 ${esc(s.late.time)}</span>` : ""}${s.pwGiven ? `<span class="chip warn">비번 제공</span>` : ""}${(x.rule || x.fmemo) && canRule() ? `<span class="chip warn" title="이 객실에 고정 청소 규칙(${esc(x.rule ? OPS.Svc.ruleLabel(x.rule) : "메모만")})이 있습니다. 손님이 바뀌면 객실 상세에서 해제하십시오">고정 규칙 있음</span>` : ""}${stage ? `<span class="w" style="display:inline">${esc(stage)}</span>` : ""}</div>${miniSteps(x)}
         ${need ? `<div class="sx warnt">키핑이 ${esc(tAt(s.stillIn))}에 방문했는데 아직 손님이 있습니다. 레이트·연장·퇴실 완료 중 하나로 답해 주십시오.</div>` : ""}
         <div class="sa">${stageMenuBtn(x, ro)}${foC ? `<button type="button" class="btn sm main" data-svc="foco" data-id="${esc(x.id)}">${esc(coDept)} 퇴실 확인 읽음</button>` : ""}${foA ? `<button type="button" class="btn sm main" data-svc="foack" data-id="${esc(x.id)}">입실 가능 확인</button>` : ""}${ro ? "" : `<label class="tg"><input type="checkbox" data-svc="pw" data-id="${esc(x.id)}" ${s.pwGiven ? "checked" : ""}> 비번 제공</label>
           ${s.co ? `<button type="button" class="btn sm" data-svc="unco" data-id="${esc(x.id)}" title="누르면 퇴실 완료 취소">${hkCo ? coDept + " 퇴실 확인" : "퇴실 완료"} ${esc(tAt(s.co))}</button>` : s.ext ? `<button type="button" class="btn sm" data-svc="unext" data-id="${esc(x.id)}">연장 취소</button>` : `<button type="button" class="btn sm main" data-svc="co" data-id="${esc(x.id)}">퇴실 완료</button>`}
@@ -2495,7 +2495,7 @@
       const stageBtn = x.type !== "out" ? "" : !s.start ? `<button type="button" class="btn sm main" data-svc="start" data-id="${esc(x.id)}">청소 시작</button>` : !s.cleaned ? `<button type="button" class="btn sm main" data-svc="cleaned" data-id="${esc(x.id)}">청소 끝 → 점검 대기</button>` : "";
       return `<div class="srow ${tyCls(x)} ${need ? "pend blinkrow" : ""}">
         <div class="sh"><b class="sn">${esc(rLabel(x.r))}</b>${vipChip(x.id)}${rowAsg(x.id)}${fmChip(x.id)}<span>${what}</span></div>${miniSteps(x)}
-        ${s.reply && s.reply.items && !s.reply.kinds ? `<div class="sx">요청: ${esc(s.reply.items)}</div>` : ""}${s.memo && s.memo.text ? `<div class="sx">추가: ${esc(s.memo.text)}</div>` : ""}
+        ${s.reply && s.reply.items && !s.reply.kinds ? `<div class="sx">요청: ${esc(s.reply.items)}</div>` : ""}${s.memo && s.memo.text ? `<div class="sx">추가: ${esc(s.memo.text)}</div>` : ""}${x.type === "stay" && x.fmemo && !(s.reply && s.reply.type === "time" && s.reply.kinds) ? `<div class="sx">고정 메모: ${esc(x.fmemo)}</div>` : ""}
         <div class="sa">${need ? `<button type="button" class="btn sm main" data-svc="ack" data-id="${esc(x.id)}">확인</button>` : `<span class="w">확인 ${esc(tAt(s.hkAck))}</span>`}
           <label class="tw">작<select id="ts-${esc(x.id)}">${n.map(v => `<option>${v}</option>`).join("")}</select></label><label class="tw">큰<select id="tl-${esc(x.id)}">${n.map(v => `<option>${v}</option>`).join("")}</select></label>
           ${stageBtn}<button type="button" class="btn sm ${x.type === "out" && s.cleaned ? "main" : ""}" data-svc="done" data-id="${esc(x.id)}">${x.type === "out" ? "점검 완료 → 입실 가능" : "청소 완료"}</button></div>
@@ -2506,7 +2506,7 @@
       <div class="sa">${x.s.ext ? "" : `<button type="button" class="btn sm main" data-svc="hkcostart" data-id="${esc(x.id)}" title="손님이 나간 것을 확인했을 때만. 프론트에 알림이 갑니다">퇴실 확인·청소 시작</button>`}${x.s.stillIn && OPS.Svc.foNeeds(x) ? `<span class="w warnt">프론트 답 기다리는 중 (${esc(tAt(x.s.stillIn))} 알림)</span>` : `<button type="button" class="btn sm" data-svc="stillin" data-id="${esc(x.id)}">아직 손님 있음 → 프론트에 알림</button>`}</div></div>`;   // [web] 키핑 퇴실 확인
     const doneRow = x => { const r = x.s.reply; const what = x.type === "out" ? "퇴실" : r && r.window ? r.window + " · " + (r.kinds ? OPS.Svc.reqText(x) : x.kind) : x.kind;
       return `<div class="srow donerow ${tyCls(x)}"><div class="sh"><b class="sn">${esc(rLabel(x.r))}</b>${vipChip(x.id)}${rowAsg(x.id)}${chip(x)}<span class="w" style="display:inline">${esc(what)}</span>${ackLine(x)}<button type="button" class="lnk" data-svc="undone" data-id="${esc(x.id)}">완료 취소</button></div></div>`; };
-    const offRow = x => `<div class="srow donerow ${tyCls(x)}"><div class="sh"><b class="sn">${esc(rLabel(x.r))}</b>${vipChip(x.id)}${rowAsg(x.id)}${chip(x)}${x.type === "stay" ? kindChip(x.kind) : ""}</div></div>`;
+    const offRow = x => `<div class="srow donerow ${tyCls(x)}"><div class="sh"><b class="sn">${esc(rLabel(x.r))}</b>${vipChip(x.id)}${rowAsg(x.id)}${chip(x)}${x.type === "stay" ? kindChip(x.kind) : ""}${x.type === "stay" && x.fmemo ? `<span class="w" style="display:inline">고정 메모: ${esc(x.fmemo)}</span>` : ""}</div></div>`;
     const outs = list.filter(x => x.type === "out"), stays = list.filter(x => x.type === "stay");
     const oTodo = OPS.Svc.hkSort(outs.filter(OPS.Svc.hkTodo));
     const oPre = outs.filter(x => !x.s.co && !x.s.ext && !x.s.done).sort(byNo);
@@ -2701,20 +2701,20 @@
     const f = ruleEntry(id), on = !!(f && !f.off), T = OPS.ymd(Date.now()), S = OPS.Svc, n7 = +OPS.CTX.forceDays || 7;
     const md = d => String(d || "").slice(5).replace("-", "/");
     if (st.cruleEdit !== id) {
-      if (!on) return `<div class="vipbox crule"><b>고정 청소 규칙</b><span class="sub" style="margin:0">장기 투숙처럼 날마다 같은 방식으로 청소하는 객실. 한 번 정하면 예약표를 다시 올려도 유지됩니다${f && f.off ? ` · 해제 ${esc(hm(f.at))} ${esc(f.by || "")}` : ""}</span><div class="vipf"><button type="button" class="btn sm" data-crule="edit" data-id="${esc(id)}">고정 규칙 정하기</button></div></div>`;
+      if (!on) return `<div class="vipbox crule"><b>고정 청소 규칙 · 고정 메모</b><span class="sub" style="margin:0">장기 투숙처럼 날마다 같은 방식으로 청소하거나, 늘 같은 메모가 필요한 객실. 한 번 정하면 예약표를 다시 올려도 유지됩니다${f && f.off ? ` · 해제 ${esc(hm(f.at))} ${esc(f.by || "")}` : ""}</span><div class="vipf"><button type="button" class="btn sm" data-crule="edit" data-id="${esc(id)}">고정 규칙 정하기</button></div></div>`;
       const ended = f.to && f.to < T, wait = f.from && f.from > T;
-      return `<div class="vipbox crule on"><b>고정 청소 규칙 · ${esc(S.ruleLabel(f))}${f.chk7 === false ? ` · ${n7}일 점검 제외` : ""}</b>${f.memo ? `<span class="vipn">${esc(f.memo)}</span>` : ""}
+      return `<div class="vipbox crule on"><b>${f.mode === "memo" ? "고정 메모(청소는 평소대로)" : "고정 청소 규칙 · " + esc(S.ruleLabel(f))}${f.chk7 === false ? ` · ${n7}일 점검 제외` : ""}</b>${f.memo ? `<span class="vipn">${esc(f.memo)}</span>` : ""}
         <span class="sub" style="margin:0">${esc(md(f.from))}부터 ${f.to ? esc(md(f.to)) + "까지" : "해제할 때까지"} · 정함 ${esc(hm(f.at))} ${esc(f.by || "")}${ended ? ` · <b class="warnt">기간이 끝나 지금은 적용되지 않습니다</b>` : wait ? " · 아직 시작 전" : ""}</span>
         <div class="vipf"><button type="button" class="btn sm" data-crule="edit" data-id="${esc(id)}">바꾸기</button><button type="button" class="btn sm" data-crule="off" data-id="${esc(id)}">해제</button></div></div>`;
     }
-    const m = on ? f.mode : "req", days = on ? f.days || [] : [], LBL = { req: "요청 있을 때만", days: "요일 지정", daily: "매일" };
+    const m = on ? f.mode : "memo", days = on ? f.days || [] : [], LBL = { memo: "메모만(청소는 평소대로)", req: "요청 있을 때만", days: "요일 지정", daily: "매일" };
     return `<form class="vipbox crule on" id="cruleForm" data-id="${esc(id)}"><b>고정 청소 규칙</b>
       <div class="reqk" role="radiogroup" aria-label="청소 방식">${S.RULE_MODES.map(k => `<label class="tg"><input type="radio" name="crMode" value="${k}" ${m === k ? "checked" : ""}> ${LBL[k]}</label>`).join("")}</div>
       <div class="reqk" id="crDays" role="group" aria-label="청소 요일" ${m === "days" ? "" : "hidden"}>${[1, 2, 3, 4, 5, 6, 0].map(d => `<label class="tg"><input type="checkbox" name="crDay" value="${d}" ${days.includes(d) ? "checked" : ""}> ${S.WD[d]}</label>`).join("")}</div>
-      <label class="tg"><input type="checkbox" id="crChk7" ${on && f.chk7 === false ? "" : "checked"}> ${n7}일째 장기 투숙 점검(전체 청소)도 적용</label>
+      <label class="tg" id="crChk7W" ${m === "memo" ? "hidden" : ""}><input type="checkbox" id="crChk7" ${on && f.chk7 === false ? "" : "checked"}> ${n7}일째 장기 투숙 점검(전체 청소)도 적용</label>
       <div class="vipf"><input id="crMemo" maxlength="60" placeholder="고정 메모(선택) 예: 수건만 교체, 침구 주 1회" aria-label="고정 메모" value="${esc(on ? f.memo || "" : "")}"></div>
       <div class="vipf"><label class="tw">시작<input type="date" id="crFrom" value="${esc(on && f.from ? f.from : T)}" required></label><label class="tw">종료(선택)<input type="date" id="crTo" value="${esc(on && f.to ? f.to : "")}"></label></div>
-      <span class="sub" style="margin:0">그날 프론트가 직접 넣은 요청(청소 X 포함)이 항상 먼저입니다. 메모는 키핑의 청소 요청 줄에 함께 보입니다. 투숙객 이름 · 연락처는 적지 마십시오.</span>
+      <span class="sub" style="margin:0">"메모만"은 목록과 청소 요청을 바꾸지 않고 메모만 보여 줍니다. 그날 프론트가 직접 넣은 요청(청소 X 포함)이 항상 먼저입니다. 메모는 키핑의 청소 목록에 함께 보입니다. 투숙객 이름 · 연락처는 적지 마십시오.</span>
       <div class="vipf"><button type="submit" class="btn sm main">저장</button><button type="button" class="btn sm" data-crule="cancel" data-id="${esc(id)}">취소</button></div></form>`;
   }
   async function ruleSave(id, v) {
@@ -2749,7 +2749,7 @@
       render(); if (st.openRoomId === id && $("dlg").open) openRoom(id, true);
     } catch (err) { flash("저장하지 못했습니다: " + (err && err.message || err)); }
   });
-  document.addEventListener("change", e => { if (e.target && e.target.name === "crMode" && $("crDays")) $("crDays").hidden = e.target.value !== "days"; });
+  document.addEventListener("change", e => { if (e.target && e.target.name === "crMode" && $("crDays")) { $("crDays").hidden = e.target.value !== "days"; if ($("crChk7W")) $("crChk7W").hidden = e.target.value === "memo"; } });
   document.addEventListener("submit", async e => {
     if (!e.target || e.target.id !== "cruleForm") return;
     e.preventDefault(); e.stopPropagation();
@@ -2759,9 +2759,10 @@
       const from = $("crFrom").value, to = $("crTo").value;
       if (!OPS.Svc.RULE_MODES.includes(mode)) throw new Error("청소 방식을 골라 주십시오.");
       if (mode === "days" && !days.length) throw new Error("청소할 요일을 하나 이상 골라 주십시오.");
+      if (mode === "memo" && !String($("crMemo").value || "").trim()) throw new Error("메모를 적어 주십시오. 메모만 등록하는 방식입니다.");
       if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) throw new Error("시작일을 골라 주십시오.");
       if (to && to < from) throw new Error("종료일이 시작일보다 빠릅니다.");
-      await ruleSave(id, { mode, days: mode === "days" ? days : [], chk7: $("crChk7").checked, memo: OPS.mask(String($("crMemo").value || "").trim()).slice(0, 60), from, to: to || "", off: false });
+      await ruleSave(id, { mode, days: mode === "days" ? days : [], chk7: mode === "memo" ? true : $("crChk7").checked, memo: OPS.mask(String($("crMemo").value || "").trim()).slice(0, 60), from, to: to || "", off: false });
       st.cruleEdit = null; flash(`${r.no || ""}호 고정 청소 규칙 저장`);
       render(); if (st.openRoomId === id && $("dlg").open) openRoom(id, true);
     } catch (err) { flash(err && err.code === "42501" ? "고정 청소 규칙은 프론트 · 관리자만 저장할 수 있습니다." : (err && err.message) || String(err)); }
@@ -3515,6 +3516,8 @@
     const ev = st.events.filter(e => ids.has(e.taskId) && e.at >= since && e.action !== "확인").sort((a, b) => b.at - a.at).slice(0, 20);
     const n = st.notes[id] || {};
     const keepTxt = refresh && st.noteEdit && $("noteTxt") ? $("noteTxt").value : null;
+    // [web] 2026-12-04 고정 규칙을 적는 중에 화면이 다시 그려져도(다른 직원의 저장 · 시계) 고른 값 · 적던 메모를 잃지 않는다
+    const cf = refresh ? $("cruleForm") : null, keepRule = cf && cf.dataset.id === id ? { mode: (cf.querySelector('input[name="crMode"]:checked') || {}).value, days: [...cf.querySelectorAll('input[name="crDay"]:checked')].map(x => x.value), chk7: $("crChk7").checked, memo: $("crMemo").value, from: $("crFrom").value, to: $("crTo").value, foc: document.activeElement && document.activeElement.id === "crMemo" } : null;
     const canEdit = d => st.role === d && !demo;
     $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button>
       ${demo ? `<p class="demo">예시 객실입니다. 실제 객실을 등록하면 이 자리에 그 객실 정보가 나옵니다.</p>` : ""}
@@ -3540,6 +3543,14 @@
       <p class="sub nguide">세 부서 모두 볼 수 있고, 각 부서는 자기 칸만 고칠 수 있습니다. 카드번호·비밀번호는 자동으로 가려집니다. 투숙객 이름·연락처는 적지 마십시오.</p>
       <h4>인수인계 정리 <span class="sub" style="font-weight:400">최근 24시간</span></h4>
       ${ev.length ? `<ol class="tl">${ev.map(e => { const t = byId.get(e.taskId); return `<li><b>${esc(e.action)}</b> ${esc(t ? t.title : "")}${e.to && e.action !== "댓글" ? ` <span class="w" style="display:inline">${esc(e.from ? e.from + " → " : "")}${esc(e.to)}</span>` : ""}${e.note ? `<br>${esc(e.note)}` : ""}<br><span class="w">${esc(whoLine(e))}</span></li>`; }).join("")}</ol>` : `<div class="w">최근 24시간 동안 이 객실의 처리 기록이 없습니다.</div>`}`;
+    if (keepRule && $("cruleForm")) {
+      const F = $("cruleForm");
+      F.querySelectorAll('input[name="crMode"]').forEach(x => { x.checked = x.value === keepRule.mode; });
+      F.querySelectorAll('input[name="crDay"]').forEach(x => { x.checked = keepRule.days.includes(x.value); });
+      $("crChk7").checked = keepRule.chk7; $("crMemo").value = keepRule.memo; $("crFrom").value = keepRule.from; $("crTo").value = keepRule.to;
+      $("crDays").hidden = keepRule.mode !== "days"; if ($("crChk7W")) $("crChk7W").hidden = keepRule.mode === "memo";
+      if (keepRule.foc) { const m = $("crMemo"); m.focus(); try { m.setSelectionRange(m.value.length, m.value.length); } catch (e) {} }
+    }
     if (!$("dlg").open) $("dlg").showModal();
     if (st.noteEdit && $("noteTxt") && !refresh) $("noteTxt").focus();
   }

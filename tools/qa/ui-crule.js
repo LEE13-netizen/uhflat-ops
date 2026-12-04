@@ -2,6 +2,7 @@
 //   A. 기본 정비(요청 없으면 전부 정비) 지점: 규칙 "요청 있을 때만" → 기본 정비 · 키핑 할 일에서 빠짐 / "요일 지정"은 그 요일에만 올라옴
 //      그날 프론트가 직접 넣은 요청(청소 X 포함)이 먼저 / 해제하면 원래대로 / 키핑 화면에는 상자 · 꼬리표 없이 메모만 요청 글 자리에
 //   B. 요청한 방만 정비하는 지점: "요청 없음" 숫자에서 빠짐 / 7일 점검 제외 · 유지 / 매일 / 시작 전 규칙 / 요일을 안 고르면 저장 안 됨 / 키핑 · 시설 저장 거절
+//   메모만(청소 방식은 정하지 않음): 목록 · 자동 요청 · 경고 · 7일 점검은 그대로이고 메모만 프론트 · 키핑 줄에 보임
 //   C. 예약표를 다시 올려도 규칙 유지 / 운영 제외 객실: 등록하면 현황판 · 청소 목록 · 객실 수에서 빠지고 다시 올려도 유지 · 해제하면 복귀 · 객실 목록(저장 자료)은 그대로 · 관리자 아니면 저장 거절
 // 시험 파일의 이름 · 예약번호 · 금액은 모두 지어낸 값이다.
 const { chromium } = require('playwright'); const fs = require('fs'); const S = process.env.S;
@@ -44,7 +45,7 @@ const sumN = (p, key) => p.evaluate(k => { const e = document.querySelector('.sv
   {
     const seed = JSON.parse(JSON.stringify(base)); seed.settings = { main: { stayPolicy: 'default', stayWin: '10:00~16:00' } };
     const ctx = await mkCtx(b, seed); const fo = await open(ctx, 'fo');
-    const [r1, r2, r3, r4] = stays;   // r1 요청 있을 때만 · r2 수요일(오늘) · r3 목요일 · r4 건드리지 않음(비교용)
+    const [r1, r2, r3, r4, r5] = stays;   // r1 요청 있을 때만 · r2 수요일(오늘) · r3 목요일 · r4 건드리지 않음(비교용) · r5 메모만
     const s0 = await secs(fo);
     rec('A0 규칙 전: 본관 재실은 모두 기본 정비로 올라옴', (s0['fo-s-req'] || []).length === stays.length && !(s0['fo-s-rule'] || []).length, `요청함 ${(s0['fo-s-req'] || []).length}/${stays.length}`);
     await room(fo, r1);
@@ -55,16 +56,20 @@ const sumN = (p, key) => p.evaluate(k => { const e = document.querySelector('.sv
     rec('A2 저장 후 상자에 방식 · 메모 · 시작일 · 정한 사람', /요청 있을 때만/.test(box1) && /수건만 문 앞/.test(box1) && /12\/02부터 해제할 때까지/.test(box1) && /해제/.test(box1), box1.slice(0, 120));
     await setRule(fo, r2, { mode: 'days', days: [3, 5], memo: '침구 교체' });   // 수 · 금
     await setRule(fo, r3, { mode: 'days', days: [4] });                          // 목(오늘 아님)
-    const s1 = await secs(fo), x1 = rowOf(s1, r1), x2 = rowOf(s1, r2), x3 = rowOf(s1, r3), x4 = rowOf(s1, r4);
+    await setRule(fo, r5, { mode: 'memo', memo: '장기 객실 · 침구는 요청 때만' });
+    const s1 = await secs(fo), x1 = rowOf(s1, r1), x2 = rowOf(s1, r2), x3 = rowOf(s1, r3), x4 = rowOf(s1, r4), x5 = rowOf(s1, r5);
     rec('A3 "요청 있을 때만" 객실은 기본 정비에서 빠져 "고정 규칙 · 오늘 청소 없음" 단락으로', x1 && x1.sec === 'fo-s-rule' && /요청 시에만/.test(x1.t) && /고정: 요청 있을 때만/.test(x1.t) && !/기본 정비/.test(x1.t), x1 && x1.sec + ' · ' + x1.t.slice(0, 80));
     rec('A4 요일 지정(수·금) 객실은 수요일인 오늘 자동으로 올라옴(고정 꼬리표 + 메모)', x2 && x2.sec === 'fo-s-req' && /10:00~16:00/.test(x2.t) && /고정: 수·금/.test(x2.t) && /침구 교체/.test(x2.t) && !/기본 정비/.test(x2.t), x2 && x2.sec + ' · ' + x2.t.slice(0, 100));
     rec('A5 요일 지정(목) 객실은 오늘 올라오지 않음("청소 없는 날")', x3 && x3.sec === 'fo-s-rule' && /청소 없는 날/.test(x3.t), x3 && x3.sec + ' · ' + x3.t.slice(0, 80));
     rec('A6 규칙 없는 객실은 그대로 기본 정비 · 요약 숫자 "고정 규칙 2"', x4 && x4.sec === 'fo-s-req' && /기본 정비/.test(x4.t) && await sumN(fo, 'sRule') === 2 && await sumN(fo, 'sNo') === 0, `${x4 && x4.t.slice(0, 50)} · 고정 규칙 ${await sumN(fo, 'sRule')} · 요청 없음 ${await sumN(fo, 'sNo')}`);
+    rec('A6-1 메모만 객실: 기본 정비 그대로(자동 요청 · 숫자 변화 없음) + 줄에 고정 메모', x5 && x5.sec === 'fo-s-req' && /기본 정비/.test(x5.t) && /10:00~16:00/.test(x5.t) && /고정 메모: 장기 객실 · 침구는 요청 때만/.test(x5.t) && !/고정:/.test(x5.t), x5 && x5.sec + ' · ' + x5.t.slice(0, 110));
     // 키핑 화면(휴대폰 크기)
     const hctx = await mkCtx(b, seed, true); await hctx.addInitScript(v => { for (const k in v) localStorage.setItem(k, v[k]); }, await fo.evaluate(() => { const o = {}; ['property', 'roomSvc', 'settings', 'roomDays', 'stayIndex'].forEach(c => { const v = localStorage.getItem('opsFrame:v1:' + c); if (v) o['opsFrame:v1:' + c] = v; }); return o; }));
     const hk = await open(hctx, 'hk'); const h1 = await secs(hk), todo = h1['hk-s-todo'] || [], hx2 = rowOf(h1, r2), hx1 = rowOf(h1, r1);
     rec('A7 키핑 할 재실 청소: 요청 있을 때만 · 목요일 객실은 없고, 수요일 객실은 있음', !has(todo, r1) && !has(todo, r3) && has(todo, r2) && has(todo, r4), `할 재실 ${todo.length} (전체 ${stays.length})`);
-    rec('A8 키핑 화면: 고정 메모가 요청 글 자리에 보이고, "고정" 꼬리표 · 새 문구는 없음', hx2 && /침구 교체/.test(hx2.t) && !/고정/.test(hx2.t) && hx1 && hx1.sec === 'hk-s-off' && /요청 없음/.test(hx1.t) && !/고정|요청 시에만/.test(hx1.t), `${hx2 && hx2.t.slice(0, 70)} | ${hx1 && hx1.sec + ' ' + hx1.t.slice(0, 50)}`);
+    rec('A8 키핑 화면: 고정 메모가 요청 글 자리(요청 없는 줄은 줄 끝)에 보이고, "고정:" 꼬리표 · 새 상태 문구는 없음', hx2 && /침구 교체/.test(hx2.t) && !/고정/.test(hx2.t) && hx1 && hx1.sec === 'hk-s-off' && /요청 없음/.test(hx1.t) && /고정 메모: 수건만 문 앞/.test(hx1.t) && !/고정:|요청 시에만/.test(hx1.t), `${hx2 && hx2.t.slice(0, 70)} | ${hx1 && hx1.sec + ' ' + hx1.t.slice(0, 50)}`);
+    const hx5 = rowOf(h1, r5);
+    rec('A8-1 메모만 객실: 키핑 할 일에 그대로 있고 요청 글에 고정 메모', hx5 && hx5.sec === 'hk-s-todo' && /고정 메모: 장기 객실 · 침구는 요청 때만/.test(hx5.t), hx5 && hx5.sec + ' · ' + hx5.t.slice(0, 90));
     await room(hk, r1);
     rec('A9 키핑 객실 상세에는 고정 규칙 상자가 없음', await hk.locator('#dlg').evaluate(d => d.open) && !(await hk.locator('#dlg .crule').count()), `상자 ${await hk.locator('#dlg .crule').count()}`);
     // 그날 직접 넣은 요청이 먼저: 목요일 객실(r3)에 시간 요청 · 수요일 객실(r2)에 청소 X
@@ -93,28 +98,34 @@ const sumN = (p, key) => p.evaluate(k => { const e = document.querySelector('.sv
   // ================= B. 요청한 방만 정비하는 지점 =================
   {
     const seed = JSON.parse(JSON.stringify(base)); seed.settings = { main: { stayPolicy: 'request', stayWin: '10:00~16:00' } };
-    const [r1, r2, r3, r4, f1, f2] = stays;   // f1 · f2 = 7일째(장기 투숙 점검일)
-    seed.roomDays[D].rooms[f1].day = 7; seed.roomDays[D].rooms[f2].day = 14;
+    const [r1, r2, r3, r4, f1, f2, f3, m2] = stays;   // f1 · f2 · f3 = 장기 투숙 점검일 · f3 · m2 = 메모만
+    seed.roomDays[D].rooms[f1].day = 7; seed.roomDays[D].rooms[f2].day = 14; seed.roomDays[D].rooms[f3].day = 21;
     const ctx = await mkCtx(b, seed); const fo = await open(ctx, 'fo');
     const s0 = await secs(fo), n0 = await sumN(fo, 'sNo');
     const share = async () => fo.evaluate(() => { const o = {}; ['property', 'roomSvc', 'settings', 'roomDays', 'stayIndex'].forEach(c => { const v = localStorage.getItem('opsFrame:v1:' + c); if (v) o['opsFrame:v1:' + c] = v; }); return o; });
     const hctx = await mkCtx(b, seed, true); const hk = await open(hctx, 'hk');
     const sync = async () => { const v = await share(); await hk.evaluate(x => { for (const k in x) localStorage.setItem(k, x[k]); }, v); await reload(hk, 'svc'); return secs(hk); };
     const h0 = await sync(), t0 = h0['hk-s-todo'] || [];
-    rec('B0 규칙 전: 요청 없음 = 본관 재실 전부 · 키핑 할 일에는 7일 점검 2실만', n0 === stays.length && t0.length === 2 && has(t0, f1) && has(t0, f2), `요청 없음 ${n0}/${stays.length} · 키핑 할 재실 ${t0.map(x => x.no).join(',')}`);
+    rec('B0 규칙 전: 요청 없음 = 본관 재실 전부 · 키핑 할 일에는 7일 점검 3실만', n0 === stays.length && t0.length === 3 && has(t0, f1) && has(t0, f2) && has(t0, f3), `요청 없음 ${n0}/${stays.length} · 키핑 할 재실 ${t0.map(x => x.no).join(',')}`);
     await setRule(fo, r1, { mode: 'req' });
     await setRule(fo, r2, { mode: 'daily', memo: '매일 수건 2장' });
     await setRule(fo, f1, { mode: 'req', chk7: false });
     await setRule(fo, f2, { mode: 'req' });
     await setRule(fo, r3, { mode: 'daily', from: '2026-12-03' });   // 내일부터
+    await setRule(fo, f3, { mode: 'memo', memo: '본사 사용 · 수건만 교체' });
+    await setRule(fo, m2, { mode: 'memo', memo: '문 앞에 두기' });
     const s1 = await secs(fo), n1 = await sumN(fo, 'sNo');
     const x1 = rowOf(s1, r1), x2 = rowOf(s1, r2), x3 = rowOf(s1, r3), xf1 = rowOf(s1, f1), xf2 = rowOf(s1, f2);
     rec('B1 "요청 없음" 숫자에서 빠짐(요청 있을 때만 2실 + 매일 1실 = 3실 줄어듦)', n1 === n0 - 3 && x1.sec === 'fo-s-rule' && xf1.sec === 'fo-s-rule', `${n0} → ${n1} · ${x1.sec} · ${xf1.sec}`);
     rec('B2 "매일" 규칙은 요청을 넣지 않아도 올라옴(고정 꼬리표 + 메모)', x2.sec === 'fo-s-req' && /10:00~16:00/.test(x2.t) && /고정: 매일/.test(x2.t) && /매일 수건 2장/.test(x2.t), x2.sec + ' · ' + x2.t.slice(0, 90));
     rec('B3 내일부터인 규칙은 오늘 적용되지 않음', x3.sec === 'fo-s-no' && !/고정/.test(x3.t), x3.sec + ' · ' + x3.t.slice(0, 60));
     rec('B4 점검을 유지한 객실은 7일 점검일에 "오늘 청소 없음"으로 빠지지 않음', xf2.sec === 'fo-s-no' && /14일 점검/.test(xf2.t), xf2.sec + ' · ' + xf2.t.slice(0, 70));
+    const xf3 = rowOf(s1, f3), xm2 = rowOf(s1, m2);
+    rec('B4-1 메모만 객실: "요청 없음" 그대로(경고 · 숫자에서 빠지지 않음) · 7일 점검 그대로 · 줄에 고정 메모', xm2.sec === 'fo-s-no' && /요청 없음/.test(xm2.t) && /고정 메모: 문 앞에 두기/.test(xm2.t) && xf3.sec === 'fo-s-no' && /21일 점검/.test(xf3.t) && /고정 메모: 본사 사용/.test(xf3.t), `${xm2.sec} · ${xm2.t.slice(0, 60)} | ${xf3.sec} · ${xf3.t.slice(0, 60)}`);
     const h1 = await sync(), t1 = h1['hk-s-todo'] || [];
-    rec('B5 키핑 할 일: 점검 제외한 객실은 7일째여도 없음 · 점검 유지 객실은 있음 · 매일 객실 있음', !has(t1, f1) && has(t1, f2) && has(t1, r2) && !has(t1, r1) && t1.length === 2, `할 재실 ${t1.map(x => x.no).join(',')}`);
+    const hf3 = rowOf(h1, f3), hm2 = rowOf(h1, m2);
+    rec('B5-1 메모만 객실(키핑): 7일 점검 줄에 고정 메모 · 요청 없는 날에도 "요청 없음" 줄에 고정 메모', hf3 && hf3.sec === 'hk-s-todo' && /21일째 점검/.test(hf3.t) && /고정 메모: 본사 사용 · 수건만 교체/.test(hf3.t) && hm2 && hm2.sec === 'hk-s-off' && /고정 메모: 문 앞에 두기/.test(hm2.t), `${hf3 && hf3.sec + ' ' + hf3.t.slice(0, 80)} | ${hm2 && hm2.sec + ' ' + hm2.t.slice(0, 50)}`);
+    rec('B5 키핑 할 일: 점검 제외한 객실은 7일째여도 없음 · 점검 유지 객실은 있음 · 매일 객실 있음', !has(t1, f1) && has(t1, f2) && has(t1, f3) && has(t1, r2) && !has(t1, r1) && t1.length === 3, `할 재실 ${t1.map(x => x.no).join(',')}`);
     await room(fo, r3);
     const bx = (await fo.locator('#dlg .crule').innerText()).replace(/\s+/g, ' ');
     rec('B6 객실 상세에 "아직 시작 전" 표시', /아직 시작 전/.test(bx) && /12\/03부터/.test(bx), bx.slice(0, 100));
@@ -125,6 +136,16 @@ const sumN = (p, key) => p.evaluate(k => { const e = document.querySelector('.sv
     await fo.click('#cruleForm button[type=submit]'); await fo.waitForTimeout(500);
     const fl = await fo.evaluate(() => (document.body.innerText.match(/청소할 요일을 하나 이상[^\n]*/) || [''])[0]);
     rec('B7 요일 지정을 고르면 요일 칸이 나오고, 요일 없이 저장하면 막고 알려 줌', daysShown && !!fl && JSON.stringify(await rules(fo)) === before, `요일 칸 ${daysShown} · "${fl}"`);
+    await fo.check('#cruleForm input[name="crMode"][value="memo"]'); await fo.waitForTimeout(150);
+    const chk7Hidden = !(await fo.locator('#crChk7W').isVisible());
+    await fo.fill('#crMemo', ''); await fo.click('#cruleForm button[type=submit]'); await fo.waitForTimeout(500);
+    const fl2 = await fo.evaluate(() => (document.body.innerText.match(/메모를 적어 주십시오[^\n]*/) || [''])[0]);
+    rec('B7-1 메모만: 점검 칸이 숨고, 메모 없이 저장하면 막고 알려 줌', chk7Hidden && !!fl2 && JSON.stringify(await rules(fo)) === before, `점검 칸 숨김 ${chk7Hidden} · "${fl2}"`);
+    // 적는 중에 화면이 다시 그려져도(다른 직원의 저장 등) 고른 값 · 적던 메모가 남는다
+    await fo.check('#cruleForm input[name="crMode"][value="days"]'); await fo.check('#cruleForm input[name="crDay"][value="1"]'); await fo.fill('#crMemo', '적는 중');
+    await fo.evaluate(() => { document.querySelector('[data-tab="board"]').click(); }); await fo.waitForTimeout(400);
+    const kept = await fo.evaluate(() => { const f = document.getElementById('cruleForm'); return f ? { mode: (f.querySelector('input[name="crMode"]:checked') || {}).value, mon: f.querySelector('input[name="crDay"][value="1"]').checked, memo: document.getElementById('crMemo').value, days: !document.getElementById('crDays').hidden } : null; });
+    rec('B7-2 적는 중 화면이 다시 그려져도 고른 방식 · 요일 · 메모 유지', kept && kept.mode === 'days' && kept.mon && kept.memo === '적는 중' && kept.days, JSON.stringify(kept));
     // 권한 밖 저장 거절(서버 규칙 흉내: property 모음은 프론트 · 관리자만)
     for (const [role, name] of [['hk', '키핑'], ['fm', '시설']]) {
       const c2 = await mkCtx(b, seed); const p2 = await open(c2, role);
@@ -196,7 +217,6 @@ const sumN = (p, key) => p.evaluate(k => { const e = document.querySelector('.sv
     // 관리자 아닌 계정의 저장 거절(서버 규칙 흉내: 설정은 SYSTEM OWNER만)
     await fo.route('**/__guard*', r => r.fulfill({ status: 204, body: '' }));
     const rej = await fo.evaluate(async () => { const St = window.OPS.Store; try { const cur = (await St.get('settings', 'main')) || {}; const next = Object.assign({}, cur, { excl: {} }); delete next.id; await St.set('settings', 'main', next); return 'saved'; } catch (e) { return 'rejected ' + (e.code || '') + ' ' + e.message; } });
-    await fo.unroute('**/__guard*');
     rec('C10 프론트 계정이 운영 제외를 바꾸려 하면 거절', /^rejected 42501/.test(rej) && await fo.evaluate(id => !!((JSON.parse(localStorage.getItem('opsFrame:v1:settings')).main.excl || {})[id]), E), rej.slice(0, 80));
     await reload(mg, 'settings'); await mg.click(`[data-excl-off="${E}"]`); await mg.waitForTimeout(700);
     const c2 = await cnt(); await tab(mg, 'board'); await click(mg, '[data-rb="main"]');

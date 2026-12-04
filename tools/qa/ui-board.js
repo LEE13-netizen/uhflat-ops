@@ -3,7 +3,7 @@ const { chromium } = require('playwright'); const fs = require('fs'); const S = 
 const seed = JSON.parse(fs.readFileSync(S + '/data/seed.json', 'utf8'));
 const D = '2026-12-02', Y = '2026-12-01', day = seed.roomDays[D].rooms, yday = seed.roomDays[Y].rooms;
 const ids = st => Object.keys(day).filter(k => st.includes(day[k].stay)).sort();
-const outs = ids(['퇴실', '퇴실·입실']), stays = ids(['연박']), frees = ids(['공실']), ins = ids(['입실', '퇴실·입실']);
+const outs = ids(['퇴실', '퇴실·입실']), stays = ids(['연박']), frees = ids(['공실', '퇴실']) /* 2026-12-04 그날 밤 공실 = 빈 방 + 나가고 들어올 예약 없는 방 */, ins = ids(['입실', '퇴실·입실']);
 const yOut = Object.keys(yday).filter(k => /퇴실/.test(yday[k].stay)).sort().slice(0, 3);
 const at = t => Date.parse(`${D}T${t}:00+09:00`), by = (t, role) => ({ at: at(t), by: 'T', uid: 'u', role });
 seed.roomSvc = {};
@@ -35,7 +35,7 @@ const R = []; const rec = (id, ok, note) => { R.push({ id, ok }); console.log(`[
   await p.screenshot({ path: S + '/shots/board-fo-alert.png' });
   // 분류 칩
   await p.locator('.bfline [data-bf]').click().catch(() => {}); await p.waitForTimeout(300);
-  for (const [k, want, name] of [['c-free', frees.length, '공실'], ['c-out', outs.length, '퇴실'], ['c-in', ins.length, '입실 예정'], ['c-stay', stays.length, '재실'], ['c-cleaning', 1, '청소 중'], ['c-insp', 1, '점검 대기'], ['c-ready', 5, '입실 가능'], ['c-defect', 1, '시설 하자'], ['c-prev', 0, '어제 미완료(오늘 객실판)']]) {
+  for (const [k, want, name] of [['c-free', frees.length, '밤 공실'], ['c-out', outs.length, '퇴실'], ['c-in', ins.length, '입실 예정'], ['c-stay', stays.length, '재실'], ['c-cleaning', 1, '청소 중'], ['c-insp', 1, '점검 대기'], ['c-ready', 5, '입실 가능'], ['c-defect', 1, '시설 하자'], ['c-prev', 0, '어제 미완료(오늘 객실판)']]) {
     const btn = p.locator(`.cats [data-bf="${k}"]`); const lab = (await btn.innerText()).replace(/\s+/g, ' ');
     if (await btn.isDisabled()) { rec(`분류 ${name}`, want === 0 || k === 'c-prev', `${lab} (비활성)`); continue; }
     await btn.click(); await p.waitForTimeout(400);

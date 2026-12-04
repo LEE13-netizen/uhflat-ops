@@ -124,6 +124,7 @@
       if (!st) return;
       const r = M.rooms[id];
       const s = (svcMap && svcMap[id]) || {};
+      if (st.ask) return;   // [web] 2026-12-04 성함이 다른 연박 = 확인 필요: 프론트가 확정(실제 퇴실 / 연박 맞음)하기 전에는 정비 목록 · 키핑 할 일에 올리지 않는다
       if (st.stay === "퇴실" || st.stay === "퇴실·입실") out.push({ id, r, type: "out", kind: "객실청소", sameDayIn: st.stay === "퇴실·입실", s });   // [web] 저장된 sameDayIn은 예전 오류값일 수 있어 숙박 상태로만 판단
       else if (STAY_KINDS.has(st.clean) || st.stay === "연박") {
         // [web] 직접 바꾼 종류가 있으면 그것, 점검일이면 전체 청소

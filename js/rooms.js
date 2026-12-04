@@ -92,8 +92,13 @@
 
     // 날짜 T의 객실 상태: 서초 청소표 생성 로직(generate)을 그대로 쓰고, 전날 밤 비어 있던 방은 입실·공실로 채운다.
     // [web] history: 올려 둔 과거 청소표 { 날짜: { main|annex: { 호수: "전체재실"|"재실청소"… } } } — 전체 청소 날짜의 기준점
-    dayFrom(stays, T, learnedMaster, bm, history) {
+    // [web] 2026-12-04 breaks: 프론트가 "실제 퇴실"로 확정한 칸 { 객실 id: [그 칸이 시작한 날짜…] } — 그 칸은 앞 예약과 잇지 않는다(예약표를 다시 올려도 확정 유지)
+    dayFrom(stays, T, learnedMaster, bm, history, breaks) {
       bm = bm || { main: "main", annex: "annex" };
+      const cut = new Set();
+      if (breaks) ["main", "annex"].forEach(src => { const S = stays && stays[src]; if (!S) return; Object.entries(S.rooms).forEach(([no, R]) => {
+        (breaks[roomId(bm[src], no)] || []).forEach(d => { const c = Object.values(R.cells || {}).find(x => x.s === d); if (c) { c.brk = true; if (d === T) cut.add(roomId(bm[src], no)); } });
+      }); });
       const g = CT().generate(stays, T, history || {}, learnedMaster || { main: {}, annex: {} }, {});
       const out = {};
       ["main", "annex"].forEach(src => {
@@ -102,6 +107,8 @@
           const flags = (r.flags || []).concat(r.risk || []).filter(f => !/객실구분 미확인|청소표 없음/.test(f)).slice(0, 3);
           out[roomId(b, r.room)] = { stay: r.state || "연박", clean: r.kind || "", sameDayIn: r.state === "퇴실·입실", flags };   // [web] today="당일"은 오늘 퇴실 표시라 당일 입실 판단에 쓰지 않는다
           if (typeof r.day === "number") out[roomId(b, r.room)].day = r.day;   // [web] 체크인 후 며칠째(7일 점검용)
+          if (r.nameDiff) out[roomId(b, r.room)].ask = 1;   // [web] 2026-12-04 성함이 다른 연박 = 확인 필요(확정 전에는 정비 목록에 올리지 않는다)
+          if (cut.has(roomId(b, r.room))) out[roomId(b, r.room)].cut = 1;   // [web] 확정("실제 퇴실")으로 끊어 읽은 방 — "연박 맞음"으로 바꾸면 화면에서 되돌린다
         });
         const S = stays && stays[src];
         if (!S) return;

@@ -1,6 +1,7 @@
 // 공실 칸 표시 + 예약표 올리기가 다른 칸을 덮지 않는지 시험 (2026-12-04, 테스트 데이터 · 12/2)
 //   ① 공실 칸: 알약 글자색 ≠ 바탕색(대비 4.5 이상, 주간·야간) · 칸 바탕 ≠ 화면 바탕(빗금) · 비판매(점선·흐림)와 구분
-//      "판매 가능 공실 N실"(동 머리글) = 팔 수 있는 빈 방만(비판매·판매 중지 제외) · 누르면 그 방만 · 360px · 층/건물 배치도 좁은 칸 · 운영 상황판 칸
+//      "오늘 밤 공실 N실"(동 머리글) = 그날 밤 비는 방(빈 방 + 나가고 들어올 예약 없는 방. 비판매·판매 중지·연장 제외) · 누르면 그 방만 · 360px · 층/건물 배치도 좁은 칸 · 운영 상황판 칸
+//   ①-2 만실에 가까운 날(빈 방 0 · 퇴실만 있는 날): 숫자 = 들어올 예약 없는 퇴실 수 · 칸 글자 "퇴실 → 공실" → 입실 가능 뒤 "오늘 밤 공실"(손님 들어올 "입실 대기"와 구분)
 //   ② "확인 필요" 칸 글자가 주황으로 보이는지(같은 CSS 줄에 덮여 먹색이던 것)
 //   ③ 올리기 저장: 다른 기기가 방금 저장한 칸(연박 확정 fix:* · 담당)이 내 화면에 오기 전에 예약표를 올려도 서버에서 사라지지 않는다
 //      (서버는 맨 위 칸 단위로 합친다 → 시험에서는 같은 규칙의 "서버 사본"을 두고 확인) · 합치기가 없는 저장소는 전처럼 통째 저장
@@ -51,12 +52,12 @@ const colorLib = () => { window.__c = { rgb(s) { let m = /rgba?\(([^)]+)\)/.exec
     rec(`A1 ${nm} 공실 알약: 글자색 ≠ 바탕색(대비 4.5 이상) · 글자 "공실" · 넘침 없음`, t.free.length === freeIds.length && t.free.every(x => x.txt === '공실' && x.cr >= 4.5 && !x.over), `${t.free.length}칸 · 최소 대비 ${Math.min(...t.free.map(x => x.cr))}`);
     rec(`A2 ${nm} 공실 칸 바탕: 화면 바탕과 다름 + 빗금 무늬 · 점선 아님`, t.free.every(x => x.hatch && x.tileVsPage > 1.02 && !x.dashed && x.op === 1), `화면 바탕 대비 ${Math.min(...t.free.map(x => x.tileVsPage))} · 빗금 ${t.free.filter(x => x.hatch).length}/${t.free.length}`);
     rec(`A3 ${nm} 비판매 공실: 점선 테두리 + 흐림으로 따로(글자도 보임)`, t.nsFree.length === 1 && t.nsFree[0].dashed && t.nsFree[0].op < 1 && t.nsFree[0].cr >= 4.5, JSON.stringify(t.nsFree.map(x => [x.id, x.dashed, x.op, x.cr])));
-    rec(`A4 ${nm} "판매 가능 공실 ${freeIds.length}실": 비판매 빈 방 1실은 세지 않음 · 분류 "공실"과 같은 수`, t.chips.length === 1 && t.chips[0].t === `판매 가능 공실 ${freeIds.length}실` && new RegExp('공실\\s*' + freeIds.length + '$').test(t.cat.trim()), `${t.chips.map(x => x.t).join('|')} · 분류 ${t.cat.trim()} · 공실 칸 ${t.free.length} + 비판매 공실 ${t.nsFree.length}`);
+    rec(`A4 ${nm} "오늘 밤 공실 ${freeIds.length}실": 비판매 빈 방 1실은 세지 않음 · 분류 "밤 공실"과 같은 수`, t.chips.length === 1 && t.chips[0].t === `오늘 밤 공실 ${freeIds.length}실` && new RegExp('공실\\s*' + freeIds.length + '$').test(t.cat.trim()), `${t.chips.map(x => x.t).join('|')} · 분류 ${t.cat.trim()} · 공실 칸 ${t.free.length} + 비판매 공실 ${t.nsFree.length}`);
     if (nm === '주간 360px') rec('A5 360px: 머리글이 화면을 넘지 않음 · 단추 높이 32 이상 · 가로 넘침 없음', !!t.chips[0] && t.chips[0].right <= t.vw && t.chips[0].h >= 32 && t.pageOver <= 1, t.chips[0] ? `단추 오른쪽 ${t.chips[0].right}/${t.vw} · 높이 ${t.chips[0].h} · 가로 넘침 ${t.pageOver}` : '단추 없음');
     // 한 번 눌러 공실만 → 다시 눌러 전체
     await click(p, '.bsec h2 .c.vac'); const f = await tiles(p);
     await click(p, '.bsec h2 .c.vac'); const g = await tiles(p);
-    rec(`A6 ${nm} 누르면 공실만(1번) · 다시 누르면 전체`, f.shown === freeIds.length && /판매 가능 공실/.test(f.bfline) && !!f.chips[0] && f.chips[0].pressed === 'true' && g.shown > f.shown && !g.bfline, `걸러 보기 ${f.shown}칸 「${f.bfline.slice(0, 30)}」 → 전체 ${g.shown}칸`);
+    rec(`A6 ${nm} 누르면 공실만(1번) · 다시 누르면 전체`, f.shown === freeIds.length && /오늘 밤 공실/.test(f.bfline) && !!f.chips[0] && f.chips[0].pressed === 'true' && g.shown > f.shown && !g.bfline, `걸러 보기 ${f.shown}칸 「${f.bfline.slice(0, 30)}」 → 전체 ${g.shown}칸`);
     if (nm !== '야간 1366px') {
       // 좁은 칸(층 배치도 · 건물 배치도): 공실 글자가 바탕과 구분되는가
       await click(p, '[data-bmode="plan"]'); await click(p, '[data-pb="main"]'); await click(p, '[data-pf="12"]');
@@ -68,17 +69,80 @@ const colorLib = () => { window.__c = { rgb(s) { let m = /rgba?\(([^)]+)\)/.exec
     }
     await ctx.close();
   }
-  // 판매 중지(OOO)인 빈 방은 "판매 가능 공실"에서 빠진다
+  // 판매 중지(OOO)인 빈 방은 "오늘 밤 공실"에서 빠진다
   {
     const big2 = JSON.parse(JSON.stringify(big)); big2.ooo = { [oooId]: { on: true, why: '시험: 누수 점검', at: Date.parse(D + 'T08:00:00+09:00'), by: '시험' } };   // 판매 중지 기록(화면이 저장하는 모양 그대로)
     const ctx = await b.newContext({ viewport: { width: 1366, height: 900 }, timezoneId: 'Asia/Seoul', locale: 'ko-KR' }); await ctx.addInitScript(init, [big2, 'day']);
     const p = await open(ctx, 'mg', '09:10'); await tab(p, 'board'); await click(p, '[data-rb="main"]');
     const t = await tiles(p);
-    rec('A8 판매 중지인 빈 방은 "판매 가능 공실"에서 빠짐', t.chips.length === 1 && t.chips[0].t === `판매 가능 공실 ${sellFree.length}실` && new RegExp('공실\\s*' + sellFree.length + '$').test(t.cat.trim()), `${t.chips.map(x => x.t).join('|')} · 분류 ${t.cat.trim()} (판매 중지 전 ${freeIds.length}실)`);
+    rec('A8 판매 중지인 빈 방은 "오늘 밤 공실"에서 빠짐', t.chips.length === 1 && t.chips[0].t === `오늘 밤 공실 ${sellFree.length}실` && new RegExp('공실\\s*' + sellFree.length + '$').test(t.cat.trim()), `${t.chips.map(x => x.t).join('|')} · 분류 ${t.cat.trim()} (판매 중지 전 ${freeIds.length}실)`);
     // 운영 상황판 칸(관리자 첫 화면): 공실 글자가 바탕과 구분되는가
     await tab(p, 'ctl');
     const cw = await p.evaluate(() => { const C = window.__c; return [...document.querySelectorAll('.cw-free')].slice(0, 40).map(e => C.cr(C.rgb(getComputedStyle(e).color), C.bgOf(e))); });
     rec('A9 운영 상황판 공실 칸: 글자색 ≠ 바탕색(대비 3 이상 · 큰 숫자 글자)', cw.length > 0 && cw.every(x => x >= 3), `${cw.length}칸 · 최소 대비 ${cw.length ? Math.min(...cw) : '-'}`);
+    await ctx.close();
+  }
+
+  // ---------- D. 만실에 가까운 날: 빈 방(공실) 0 · 나가고 들어올 예약이 없는 방(퇴실)만 있다 ----------
+  {
+    const d4 = JSON.parse(JSON.stringify(seed)), dy = d4.roomDays[D].rooms, at0 = Date.parse(D + 'T08:30:00+09:00'), who = { by: '시험', uid: 't', role: 'FO' };
+    const oi = b0 => Object.keys(dy).filter(k => k.startsWith(b0 + '-') && dy[k].stay === '퇴실·입실' && !ns.includes(k)).sort();
+    const mainOut = oi('main').slice(0, 14), annexOut = oi('annex').slice(0, 9);
+    mainOut.concat(annexOut).forEach(k => { dy[k] = Object.assign({}, dy[k], { stay: '퇴실' }); });   // 들어올 예약이 없어진 방
+    if (ns[0]) dy[ns[0]] = { stay: '퇴실', clean: '', flags: [] };                                    // 비판매 줄의 퇴실 → 세지 않는다
+    const [extId, oooId2, doneId, arrId] = mainOut;                                                  // 연장 · 판매 중지 · 입실 가능 · (나중에) 직접 추가 예약
+    d4.roomSvc = { [D + '__' + extId]: { date: D, roomId: extId, ext: Object.assign({ at: at0 }, who) },
+      [D + '__' + doneId]: { date: D, roomId: doneId, co: Object.assign({ at: at0 }, who), done: Object.assign({ at: at0 + 6e5, small: 0, large: 0 }, who, { role: 'HK' }), hkAck: Object.assign({ at: at0 }, who) } };
+    d4.ooo = { [oooId2]: { on: true, why: '시험: 점검', at: at0, by: '시험' } };
+    const wantMain = mainOut.length - 2, hadFree = Object.values(dy).filter(x => x.stay === '공실').length;
+    for (const [nm, vp] of [['1366px', { viewport: { width: 1366, height: 900 } }], ['360px', { viewport: { width: 360, height: 740 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }]]) {
+      const ctx = await b.newContext(Object.assign({ timezoneId: 'Asia/Seoul', locale: 'ko-KR' }, vp)); await ctx.addInitScript(init, [d4, 'day']);
+      const p = await open(ctx, 'fo', '09:10'); await tab(p, 'board'); await click(p, '[data-rb="main"]');
+      const look = () => p.evaluate(() => { const C = window.__c; const one = e => { const t = e.querySelector('.ts'), ct = getComputedStyle(t), ce = getComputedStyle(e);
+          return { id: e.dataset.room, txt: t.textContent.trim(), cls: e.className, cr: C.cr(C.rgb(ct.color), C.rgb(ct.backgroundColor) || C.bgOf(e)), pill: parseFloat(ct.borderTopLeftRadius) > 20, fill: String(C.rgb(ct.backgroundColor)), bd: parseFloat(ct.borderTopWidth), hatch: /repeating-linear-gradient/.test(ce.backgroundImage), band: /linear-gradient\(rgb/.test(ce.backgroundImage), over: t.scrollWidth > t.clientWidth + 1 }; };
+        return { vac: [...document.querySelectorAll('.rt.st-vac')].map(one), by: Object.fromEntries([...document.querySelectorAll('.rt[data-room]')].map(e => [e.dataset.room, one(e)])), shown: document.querySelectorAll('.rt[data-room]').length,
+          chips: [...document.querySelectorAll('.bsec h2 .c.vac')].map(e => ({ t: e.textContent, right: Math.round(e.getBoundingClientRect().right), h: Math.round(e.getBoundingClientRect().height) })), cat: ((document.querySelector('.cat[data-bf="c-free"]') || {}).textContent || '').trim(), outCat: ((document.querySelector('.cat[data-bf="c-out"]') || {}).textContent || '').trim(), pageOver: document.documentElement.scrollWidth - innerWidth, vw: innerWidth }; });
+      let t = await look();
+      rec(`D1 ${nm} 빈 방 0 · 퇴실만 있는 날: "오늘 밤 공실 ${wantMain}실" = 들어올 예약 없는 퇴실 수(연장 1 · 판매 중지 1 · 비판매 1 제외)`, hadFree === 0 && t.chips.length === 1 && t.chips[0].t === `오늘 밤 공실 ${wantMain}실` && new RegExp('공실\\s*' + wantMain + '$').test(t.cat) && t.vac.length === wantMain && t.chips[0].right <= t.vw && t.pageOver <= 1, `${t.chips.map(x => x.t).join('|')} · 분류 「${t.cat}」 · 표시 칸 ${t.vac.length} · 자료의 공실 ${hadFree}`);
+      const pre = t.vac.filter(x => x.id !== doneId), dn = t.by[doneId], oiDone = t.by[extId], wait = Object.values(t.by).find(x => /입실 대기|오늘 입실/.test(x.txt));
+      rec(`D2 ${nm} 퇴실 전 칸 글자 "퇴실 → 공실": 테두리 알약 · 대비 4.5 이상 · 넘침 없음`, pre.length === wantMain - 1 && pre.every(x => x.txt.startsWith('퇴실 → 공실') && x.pill && x.bd >= 1 && x.cr >= 4.5 && !x.over), `${pre.length}칸 · 최소 대비 ${Math.min(...pre.map(x => x.cr))} · 「${(pre[0] || {}).txt}」`);
+      rec(`D3 ${nm} 입실 가능 뒤 "오늘 밤 공실": 먹색 알약 + 빗금 + 왼쪽 단계 띠 · 손님 들어올 방("오늘 입실/입실 대기")은 알약 · 빗금 없음`, dn && dn.txt.startsWith('오늘 밤 공실') && /vac-ok/.test(dn.cls) && dn.pill && pre[0] && dn.fill !== pre[0].fill && dn.cr >= 4.5 && dn.hatch && dn.band && !dn.over && wait && !wait.pill && !wait.hatch, `완료 칸 「${dn && dn.txt}」 대비 ${dn && dn.cr} 알약 바탕 ${dn && dn.fill}(퇴실 전 알약 ${pre[0] && pre[0].fill}) 빗금 ${dn && dn.hatch} 띠 ${dn && dn.band} · 비교 칸 「${wait && wait.txt}」 알약 ${wait && wait.pill} 빗금 ${wait && wait.hatch}`);
+      rec(`D4 ${nm} 빠지는 방: 연장(하루 더) · 판매 중지 · 비판매 줄의 퇴실은 표시도 숫자도 아님`, [extId, oooId2, ns[0]].filter(Boolean).every(k => t.by[k] && !/st-vac/.test(t.by[k].cls) && !/공실/.test(t.by[k].txt)), [extId, oooId2, ns[0]].filter(Boolean).map(k => k + ' 「' + (t.by[k] || {}).txt + '」').join(' · '));
+      await click(p, '.bsec h2 .c.vac'); const f = await look(); await click(p, '.bsec h2 .c.vac');
+      rec(`D5 ${nm} 누르면 그 방만(1번)`, f.shown === wantMain && f.vac.length === wantMain, `걸러 보기 ${f.shown}칸`);
+      if (nm === '1366px') {
+        // 신관도 같은 규칙 · 전체 보기에서는 동마다 따로
+        await click(p, '[data-rb="annex"]'); const a = await look();
+        rec('D6 신관: 같은 규칙으로 따로 셈', a.chips.length === 1 && a.chips[0].t === `오늘 밤 공실 ${annexOut.length}실` && a.vac.length === annexOut.length, a.chips.map(x => x.t).join('|'));
+        await click(p, '[data-rb="main"]');
+        // 좁은 칸(건물 배치도)에서는 "퇴→공" / 완료 뒤 "공실"
+        await p.evaluate(mix => { const k = 'opsFrame:v1:property', o = JSON.parse(localStorage.getItem(k)); o.mix = mix; localStorage.setItem(k, JSON.stringify(o)); }, big.property.mix);
+        await p.reload(); await p.waitForTimeout(700); { const k = p.locator('#lock button:visible', { hasText: '프론트' }).first(); if (await k.count()) await k.click(); } await p.waitForTimeout(500); await p.evaluate(colorLib);
+        await tab(p, 'board'); await click(p, '[data-rb="main"]'); await click(p, '[data-bmode="stack"]'); await click(p, '[data-pb="main"]');
+        const sk = await p.evaluate(() => [...document.querySelectorAll('td.sk.ours.st-vac')].map(td => ({ id: td.dataset.room, t: td.querySelector('small').textContent, over: td.querySelector('small').scrollWidth > td.clientWidth + 1, ti: td.title })));
+        rec('D7 건물 배치도(좁은 칸): "퇴→공" · 입실 가능 뒤 "공실" · 넘침 없음 · 설명 글에 "오늘 밤 공실"', sk.length === wantMain && sk.every(x => !x.over && /오늘 밤 공실/.test(x.ti) && (x.id === doneId ? /공실$/.test(x.t) && !/퇴→공/.test(x.t) : /퇴→공$/.test(x.t))), `${sk.length}칸 · 예 「${(sk.find(x => x.id !== doneId) || {}).t}」 · 완료 「${(sk.find(x => x.id === doneId) || {}).t}」`);
+        await click(p, '[data-bmode="grid"]');
+        // 객실 상세: "오늘 밤 공실 · 들어올 예약 없음"
+        await p.evaluate(id => document.querySelector('.rt[data-room="' + id + '"]').click(), arrId); await p.waitForTimeout(350);
+        const rs = await p.evaluate(() => (document.querySelector('#dlgBody .rs') || {}).textContent || '');
+        rec('D8 객실 상세: "퇴실" 옆에 "오늘 밤 공실 · 들어올 예약 없음"', /퇴실/.test(rs) && /오늘 밤 공실 · 들어올 예약 없음/.test(rs), rs.slice(0, 60));
+        await p.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });
+        // 재업로드 · 직접 추가로 그 방에 입실이 생기면(퇴실·입실) 바로 빠진다 / 연장을 기록하면 빠진다
+        await p.evaluate(async ([d, id]) => { const S = window.OPS.Store, C = window.OPS.COL, cur = await S.get(C.roomDays, d); const rooms = Object.assign({}, cur.rooms); rooms[id] = Object.assign({}, rooms[id], { stay: '퇴실·입실' }); const doc = Object.assign({}, cur, { rooms }); delete doc.id; await S.set(C.roomDays, d, doc); }, [D, arrId]);
+        await p.waitForTimeout(900); const u = await look();
+        rec('D9 그 방에 입실 예약이 생기면 바로 빠짐(숫자 1 줄고 칸 글자 "오늘 입실")', u.chips[0] && u.chips[0].t === `오늘 밤 공실 ${wantMain - 1}실` && !/st-vac/.test(u.by[arrId].cls) && /오늘 입실/.test(u.by[arrId].txt), `${u.chips.map(x => x.t).join('|')} · ${arrId} 「${u.by[arrId].txt}」`);
+        const ext2 = mainOut[4];
+        await p.evaluate(async ([d, id]) => { const O = window.OPS; await O.Store.set(O.COL.roomSvc, d + '__' + id, { date: d, roomId: id, ext: { at: Date.now(), by: '시험', uid: 't', role: 'FO' } }); }, [D, ext2]);
+        await p.waitForTimeout(900); const v = await look();
+        rec('D10 연장(하루 더)을 기록하면 빠짐', v.chips[0] && v.chips[0].t === `오늘 밤 공실 ${wantMain - 2}실` && !/st-vac/.test(v.by[ext2].cls), `${v.chips.map(x => x.t).join('|')} · ${ext2} 「${v.by[ext2].txt}」`);
+      }
+      await ctx.close();
+    }
+    // 키핑 화면: 청소 순서 · 목록은 그대로(나간 뒤 비는 방도 퇴실 청소 목록에 있다)
+    const ctx = await b.newContext({ viewport: { width: 390, height: 800 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, timezoneId: 'Asia/Seoul', locale: 'ko-KR' }); await ctx.addInitScript(init, [d4, 'day']);
+    const p = await open(ctx, 'hk', '09:10'); await tab(p, 'svc');
+    const hk = await p.evaluate(ids => { const txt = document.querySelector('#view') ? document.querySelector('#view').textContent : document.body.textContent; return ids.map(id => txt.includes(id.split('-')[1])); }, mainOut.filter(k => k !== extId).slice(0, 5));
+    rec('D11 키핑 화면: 나간 뒤 비는 방도 퇴실 청소 목록에 그대로 있음', hk.length > 0 && hk.every(Boolean), hk.join(','));
     await ctx.close();
   }
 

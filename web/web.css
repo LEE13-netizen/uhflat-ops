@@ -831,6 +831,14 @@ ol.steps li.past:not(:last-child)::after{background:var(--line)}
 .rt.rt.st-free[class*=" sg-"] .ts{color:var(--card)}   /* 비판매 줄의 빈 방(sg-ns)도 같은 알약 */
 .rt.rt.sg-free.st-free:not(.hot):not(.need){background-color:var(--card);background-image:repeating-linear-gradient(-45deg,transparent 0 7px,var(--soft) 7px 9px)}
 .rt.rt.st-ask[class*=" sg-"] .ts{color:var(--warn)}   /* "확인 필요"도 같은 줄에 덮여 주황이 안 나왔다 */
+/* [web] 2026-12-04 나간 뒤 비는 방(퇴실 · 들어올 예약 없음 = 그날 밤 공실): 퇴실 전 "퇴실 → 공실"은 테두리 알약, 입실 가능 뒤 "오늘 밤 공실"은 공실과 같은 먹색 알약 + 빗금.
+   손님이 들어올 "입실 대기"(초록 바탕 · 알약 없음)와 색이 아니라 글자 · 무늬로 갈린다. 왼쪽 단계 띠(청소 단계)는 그대로 */
+.rt.rt.st-vac .ts{align-self:flex-start;padding:0 9px;border:1.5px solid var(--ink);border-radius:999px;color:var(--ink);font-weight:800;background:var(--card)}
+.rt.rt.st-vac.vac-ok .ts{background:var(--ink);color:var(--card)}
+.rt.rt.st-vac.vac-ok[class*=" sg-"]{background-image:linear-gradient(var(--sgc),var(--sgc)),repeating-linear-gradient(-45deg,transparent 0 7px,var(--soft) 7px 9px);background-repeat:no-repeat,repeat;background-position:left top,left top;background-size:8px 100%,auto}
+.rt.rt.st-vac.vac-ok[class*=" sg-"]:not(.hot):not(.need){background-color:var(--card)}   /* 확인 필요 · 긴급 바탕색은 그대로 두고 빗금만 얹는다 */
+@media(max-width:600px){.rt.rt.st-vac.vac-ok[class*=" sg-"]{background-size:6px 100%,auto}}
+.sk.ours.st-vac small,.pr.st-vac text.sy{font-weight:800}
 .bsec h2 .c.vac{border:1px solid var(--ink);border-radius:999px;background:var(--card);color:var(--ink);padding:2px 12px;min-height:34px;cursor:pointer;font-weight:700;vertical-align:middle}
 .bsec h2 .c.vac[aria-pressed=true]{background:var(--ink);color:var(--card)}
 .bsec h2{flex-wrap:wrap;align-items:center;row-gap:6px}.bsec h2 .c{white-space:nowrap}   /* 좁은 화면: 글자가 세로로 쪼개지지 않고 줄만 바뀐다 */

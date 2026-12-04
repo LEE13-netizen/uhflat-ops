@@ -32,7 +32,7 @@
     if (s.done && vipWait(s)) return "VIP 인스펙 대기";
     if (row.type === "stay") {
       if (s.done) return "완료";
-      if (!s.reply) return "요청 없음";
+      if (!s.reply) return ruleSkip(row) ? (row.rule.mode === "days" ? "청소 없는 날" : "요청 시에만") : "요청 없음";
       if (s.reply.type === "time") return "시간 확정";
       if (s.reply.type === "refuse") return s.reply.items ? "쓰레기·수건만" : "청소 없음";
       if (s.reply.type === "none") return "무응답·청소 없음";
@@ -93,6 +93,7 @@
   function forceDue(row) {
     const s = row.s || {}, n = +(OPS.CTX && OPS.CTX.forceDays) || 7;
     if (row.type !== "stay" || s.done || !(row.day >= n) || row.day % n !== 0) return false;
+    if (row.rule && row.rule.chk7 === false) return false;   // [web] 2026-12-04 고정 청소 규칙에서 "점검 적용 안 함"으로 정한 객실
     return !(s.reply && s.reply.type === "refuse" && !s.reply.items);
   }
 
@@ -101,8 +102,33 @@
   function reqText(row) {
     const r = (row.s || {}).reply; if (!r) return "";
     const k = (r.kinds || []).map(x => x === "정비" ? row.kind : x);
-    return k.join(" + ") + (r.items ? (k.length ? " · " : "") + r.items : "");
+    const t = k.join(" + ") + (r.items ? (k.length ? " · " : "") + r.items : "");
+    // [web] 2026-12-04 고정 메모: 그날 요청을 직접 넣었어도 요청 글 끝에 붙여 보인다(고정 규칙으로 올라온 요청은 메모가 이미 요청 글이다)
+    const fm = row.fmemo && r.auto !== "rule" && r.type !== "refuse" ? row.fmemo : "";   // 청소 X 한 날은 붙이지 않는다
+    return t + (fm ? (t ? " · " : "") + "고정 메모: " + fm : "");
   }
+
+  // ---- 고정 청소 규칙(2026-12-04) ----
+  // 객실마다 한 번 정해 두는 규칙(예약표를 다시 올려도 유지). 저장: property 모음의 cleanRules 문서, 객실 id마다 한 칸
+  //   mode: "req" 요청 있을 때만 · "days" 요일 지정(days: 0=일 … 6=토) · "daily" 매일
+  //   chk7: false면 장기 투숙 점검(N일째 전체 청소)에서 뺀다 · memo: 고정 메모 · from/to: 적용 기간(to 없음 = 해제할 때까지) · off: 해제
+  // 그날 프론트가 직접 넣은 요청(청소 X 포함)과 청소표 메모의 시간이 항상 먼저다(화면의 autoReq)
+  // "memo" = 메모만: 청소 방식은 정하지 않고 고정 메모만 붙인다 → 목록 · 자동 요청 · 경고 · 점검은 하나도 바꾸지 않는다(줄에 rule을 붙이지 않고 fmemo만 붙인다)
+  const RULE_MODES = ["memo", "req", "days", "daily"], WD = ["일", "월", "화", "수", "목", "금", "토"];
+  const wdOf = date => new Date(String(date) + "T00:00:00Z").getUTCDay();
+  function ruleOn(f, date) { return !!(f && !f.off && RULE_MODES.includes(f.mode) && (!f.from || f.from <= date) && (!f.to || date <= f.to)); }
+  function ruleDue(f, date) { return ruleOn(f, date) && (f.mode === "daily" || (f.mode === "days" && (f.days || []).includes(wdOf(date)))); }
+  // 줄에 붙일 규칙 요약(그날 적용되는 규칙만). due = 오늘 규칙으로 청소가 올라오는 날
+  function ruleFor(map, id, date) {
+    const f = map && map[id]; if (!ruleOn(f, date) || f.mode === "memo") return null;
+    return { mode: f.mode, days: (f.days || []).slice(), chk7: f.chk7 !== false, memo: String(f.memo || ""), due: ruleDue(f, date), from: f.from || "", to: f.to || "" };
+  }
+  // 그날 적용되는 고정 메모(방식과 무관. 메모만 등록한 객실 포함)
+  function memoFor(map, id, date) { const f = map && map[id]; return ruleOn(f, date) ? String(f.memo || "").trim() : ""; }
+  const ruleLabel = r => !r ? "" : r.mode === "memo" ? "메모만" : r.mode === "daily" ? "매일" : r.mode === "days" ? (r.days || []).slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => WD[d]).join("·") : "요청 있을 때만";
+  // 규칙이 있는데 오늘은 규칙으로 청소가 없고(요청 있을 때만 · 지정 요일이 아님) 직접 넣은 요청도 없는 줄 → "요청 없음" 경고 · 기본 정비에서 뺀다
+  // 장기 투숙 점검일(row.force)은 규칙이 있어도 점검 청소가 있는 날이라 여기에 넣지 않는다(규칙에서 점검을 뺀 객실은 force가 꺼져 있다)
+  function ruleSkip(row) { const s = row.s || {}; return !!(row.type === "stay" && row.rule && !row.rule.due && !row.force && !s.reply && !s.done); }
   const hhmm = v => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(v || "").trim()); return m && +m[1] < 24 && +m[2] < 60 ? String(+m[1]).padStart(2, "0") + ":" + m[2] : ""; };
 
   const windowStart = w => { const m = /(\d{1,2})(?::(\d{2}))?/.exec(String(w || "")); return m ? +m[1] * 60 + (m[2] ? +m[2] : 0) : 24 * 60; };
@@ -116,7 +142,7 @@
 
   // 날짜 T의 청소 대상 목록(예약표·청소표 상태 기준)
   // getState: (객실id) => 그날 상태. 예전 방식(그날 문서)도 받는다.
-  function rows(M, getState, svcMap) {
+  function rows(M, getState, svcMap, ruleMap, date) {
     const out = [];
     const gs = typeof getState === "function" ? getState : (id => stateOf(getState, id));
     Object.keys(M.rooms || {}).forEach(id => {
@@ -125,12 +151,14 @@
       const r = M.rooms[id];
       const s = (svcMap && svcMap[id]) || {};
       if (st.ask) return;   // [web] 2026-12-04 성함이 다른 연박 = 확인 필요: 프론트가 확정(실제 퇴실 / 연박 맞음)하기 전에는 정비 목록 · 키핑 할 일에 올리지 않는다
-      if (st.stay === "퇴실" || st.stay === "퇴실·입실") out.push({ id, r, type: "out", kind: "객실청소", sameDayIn: st.stay === "퇴실·입실", s });   // [web] 저장된 sameDayIn은 예전 오류값일 수 있어 숙박 상태로만 판단
+      if (st.stay === "퇴실" || st.stay === "퇴실·입실") { const row = { id, r, type: "out", kind: "객실청소", sameDayIn: st.stay === "퇴실·입실", s }; const rl = date ? ruleFor(ruleMap, id, date) : null; if (rl) row.rule = rl; const fm = date ? memoFor(ruleMap, id, date) : ""; if (fm) row.fmemo = fm; out.push(row); }   // [web] 저장된 sameDayIn은 예전 오류값일 수 있어 숙박 상태로만 판단
       else if (STAY_KINDS.has(st.clean) || st.stay === "연박") {
         // [web] 직접 바꾼 종류가 있으면 그것, 점검일이면 전체 청소
-        const n = +(OPS.CTX && OPS.CTX.forceDays) || 7, force = typeof st.day === "number" && st.day >= n && st.day % n === 0;
+        const rule = date ? ruleFor(ruleMap, id, date) : null;   // [web] 2026-12-04 고정 청소 규칙(그날 적용되는 것만)
+        const n = +(OPS.CTX && OPS.CTX.forceDays) || 7, force = typeof st.day === "number" && st.day >= n && st.day % n === 0 && !(rule && rule.chk7 === false);
         const kind = s.kindSet && s.kindSet.kind ? s.kindSet.kind : force ? "전체재실" : STAY_KINDS.has(st.clean) ? st.clean : "재실청소";
-        out.push({ id, r, type: "stay", kind, day: st.day, force, s });
+        const row = { id, r, type: "stay", kind, day: st.day, force, s }; if (rule) row.rule = rule; const fm = date ? memoFor(ruleMap, id, date) : ""; if (fm) row.fmemo = fm;
+        out.push(row);
       }
     });
     return out;
@@ -142,7 +170,7 @@
       const s = x.s || {};
       if (x.type === "stay") {
         c.stay++; if (s.sent) c.sent++;
-        if (!s.reply) c.wait++; else c[s.reply.type === "time" ? "time" : s.reply.type === "refuse" ? "refuse" : "none"]++;
+        if (!s.reply) { if (!ruleSkip(x)) c.wait++; } else c[s.reply.type === "time" ? "time" : s.reply.type === "refuse" ? "refuse" : "none"]++;
       } else { c.out++; if (s.co) c.co++; }
       if (s.done) c.done++;
       if (hkNeedsAck(x)) c.ack++;
@@ -182,7 +210,7 @@
   const by = (actor, extra) => Object.assign({ at: Date.now(), by: actor.name || "", uid: actor.uid || "", role: actor.role }, extra || {});
 
   OPS.Svc = {
-    sid, rows, status, vipWait, isReady, REQ_KINDS, reqText, hhmm, foNeeds, hkNeedsAck, foNeedsAck, foCoNeedsAck, hkTodo, forceDue, hkSort, summary, windowStart, stayWork,
+    sid, rows, status, vipWait, isReady, REQ_KINDS, reqText, RULE_MODES, WD, ruleOn, ruleDue, ruleFor, memoFor, ruleLabel, ruleSkip, hhmm, foNeeds, hkNeedsAck, foNeedsAck, foCoNeedsAck, hkTodo, forceDue, hkSort, summary, windowStart, stayWork,
     send: (date, id, cur, actor, via) => write(date, id, cur, { sent: by(actor, { via: clean(via, 12) }) }, actor, "재실 안내 발송"),
     unsend: (date, id, cur, actor) => write(date, id, cur, { sent: null }, actor, "발송 취소"),
     replyTime: (date, id, cur, actor, window, items) => {

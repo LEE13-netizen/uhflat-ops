@@ -1193,6 +1193,15 @@
     });
   }
 
+  // [web] 2026-12-04 그날 객실 상태 문서는 "바꾼 칸만" 저장한다. 전에는 내 화면의 사본을 통째로 덮어써서,
+  //       다른 기기가 방금 저장한 칸(연박 확정 fix:* · 청소표 담당 · 재실 요청 시간)이 내 화면에 오기 전이면 그 칸이 사라졌다.
+  //       서버(ops_merge)는 맨 위 칸 단위로 합친다 → 여기서 넘기지 않은 칸은 서버 값 그대로. 합치기가 없는 저장소는 전처럼 통째 저장.
+  async function saveDay(T, prev, patch) {
+    if (Store.merge) await Store.merge(COL.roomDays, T, patch);
+    else { const doc = Object.assign({}, prev, patch); delete doc.id; await Store.set(COL.roomDays, T, doc); }
+    const doc = Object.assign({}, st.days[T] || prev, patch); delete doc.id;   // 저장하는 사이 들어온 다른 칸(실시간)은 그대로 둔다
+    return doc;
+  }
   async function importFiles(files, onlyResv) {
     const say = t => { st.rMsg = t; const m = $("rMsg"); if (m) m.textContent = t; };
     const msgs = [];
@@ -1225,10 +1234,7 @@
         for (let i = 0; i < 2; i++) {   // 당일 기준 + 내일(예정)
           const T = OPS.Rooms.addDays(today, i);
           const prev = st.days[T] || {};
-          const doc = Object.assign({}, prev, { date: T, rooms: OPS.Rooms.dayFrom(resv.stays, T, lm, bm, cleanHistory(cl, bm), brk), src: Object.assign({}, prev.src || {}, { reservation: { file: resv.fileName, at: now } }) });
-          delete doc.id;
-          await Store.set(COL.roomDays, T, doc);
-          st.days[T] = doc;
+          st.days[T] = await saveDay(T, prev, { date: T, rooms: OPS.Rooms.dayFrom(resv.stays, T, lm, bm, cleanHistory(cl, bm), brk), src: Object.assign({}, prev.src || {}, { reservation: { file: resv.fileName, at: now } }) });
         }
         // 객실별 투숙 기간(지난 30일 ~ 앞으로 90일). 방을 눌렀을 때 "며칠~며칠" 표시용
         const sFrom = OPS.Rooms.addDays(today, -30), sTo = OPS.Rooms.addDays(today, 90);
@@ -1250,10 +1256,7 @@
         if (!c.date) { msgs.push(`${c.fileName}: 청소표 날짜를 찾지 못했습니다.`); continue; }
         const prev = st.days[c.date] || {};
         const na = Object.keys(c.assign || {}).length, nq = Object.keys(c.requests || {}).length;
-        const doc = Object.assign({}, prev, { date: c.date, cleanSheet: c.kinds, src: Object.assign({}, prev.src || {}, { clean: { file: c.fileName, at: now } }) }, na ? { assign: c.assign } : {}, { requests: c.requests || {} });   // [web] 담당 · 재실 요청 시간(청소표)
-        delete doc.id;
-        await Store.set(COL.roomDays, c.date, doc);
-        st.days[c.date] = doc;
+        st.days[c.date] = await saveDay(c.date, prev, Object.assign({ date: c.date, cleanSheet: c.kinds, src: Object.assign({}, prev.src || {}, { clean: { file: c.fileName, at: now } }) }, na ? { assign: c.assign } : {}, { requests: c.requests || {} }));   // [web] 담당 · 재실 요청 시간(청소표)
         msgs.push(`청소표 ${c.fileName}: ${c.date} ${Object.keys(c.kinds).length}실 청소 유형${na ? ` · 담당 ${na}실(${new Set(Object.values(c.assign).flatMap(splitNames)).size}명)` : " · 담당 칸 비어 있음"}${nq ? ` · 재실 요청 시간 ${nq}실` : ""}`);
         if (!st.days[st.rdate]) st.rdate = c.date;
       }
@@ -1474,7 +1477,8 @@
       const floors = {};
       saleRooms.forEach(r => { (floors[floorOf(r.no)] = floors[floorOf(r.no)] || []).push(r); });
       const fl = Object.keys(floors).sort((a, c) => +c - +a);
-      return `<section class="card bsec">${multiB() ? `<h2>${esc(b.name)} <span class="c">판매 ${saleRooms.filter(r => !oooOf(OPS.Rooms.roomId(r.b, r.no))).length}실</span>${saleRooms.some(r => oooOf(OPS.Rooms.roomId(r.b, r.no))) ? ` <span class="c nsc">판매 중지 ${saleRooms.filter(r => oooOf(OPS.Rooms.roomId(r.b, r.no))).length}</span>` : ""}${nsRooms.length ? ` <span class="c nsc">비판매 ${nsRooms.length}</span>` : ""}</h2>` : ""}
+      const vacN = K ? saleRooms.filter(r => K.sets["c-free"].has(OPS.Rooms.roomId(r.b, r.no))).length : 0;   // [web] 2026-12-04 이 동에서 지금 팔 수 있는 빈 방
+      return `<section class="card bsec">${multiB() ? `<h2>${esc(b.name)} <span class="c">판매 ${saleRooms.filter(r => !oooOf(OPS.Rooms.roomId(r.b, r.no))).length}실</span>${saleRooms.some(r => oooOf(OPS.Rooms.roomId(r.b, r.no))) ? ` <span class="c nsc">판매 중지 ${saleRooms.filter(r => oooOf(OPS.Rooms.roomId(r.b, r.no))).length}</span>` : ""}${nsRooms.length ? ` <span class="c nsc">비판매 ${nsRooms.length}</span>` : ""}${vacN ? ` <button type="button" class="c vac" data-bf="c-free" aria-pressed="${st.bf === "c-free"}" aria-label="${esc(b.name)} 판매 가능 공실 ${vacN}실${st.bf === "c-free" ? "" : ", 누르면 공실만 보기"}">판매 가능 공실 ${vacN}실</button>` : ""}</h2>` : ""}
         ${fl.map(f => `<div class="floor"><span class="fl">${esc(f)}F</span><div class="tiles">${floors[f].sort((a, c) => +a.no - +c.no).map(tile).join("")}</div></div>`).join("")}
         ${nsRooms.length ? `<div class="floor nsfloor"><span class="fl">비판매</span><div class="tiles">${nsRooms.map(tile).join("")}</div></div>` : ""}
       </section>`;
@@ -1535,7 +1539,7 @@
       if (stay === "퇴실" || stay === "퇴실·입실") add("c-out", id);
       if (stay === "입실" || stay === "퇴실·입실") add("c-in", id);
       if (stay === "연박") add("c-stay", id);
-      if (stay === "공실") add("c-free", id);
+      if (stay === "공실" && !nsOf(id) && !oooOf(id)) add("c-free", id);   // [web] 2026-12-04 공실 = 지금 팔 수 있는 빈 방(비판매 · 판매 중지는 따로 표시되므로 세지 않는다)
       if (openFm(id).length) add("c-defect", id);
     });
     rows.forEach(x => {
@@ -1566,7 +1570,7 @@
     const rc = OPS.Dash.ready(rows.filter(x => inRb(x.id)));
     ["ready", "clean", "wait", "pre"].forEach(k => { sets["rd-" + k] = new Set(rc.ids[k]); });
     const dn = OPS.deptName(st.role);
-    const label = { "c-vip": "VIP 객실", "o-vipwait": "VIP 인스펙 안 끝남", "o-staylate": "요청 시간이 지난 재실 청소", "o-indefect": "오늘 입실 객실인데 시설 하자", "o-arrnot": "당일 입실인데 아직 입실 가능 아님(12시 이후)", "o-chk": "연박 확인 필요(성함이 다른 연박 · 프론트 확정 전)", "c-out": "오늘 퇴실", "c-in": "입실 예정", "c-stay": "재실", "c-free": "공실", "c-cleaning": "청소 중", "c-insp": "점검 대기", "c-ready": "입실 가능", "c-defect": "시설 하자(열린 시설 업무)", "c-prev": "어제 미완료", need: dn + " 확인 필요", hot: "긴급", late: "기한 초과", mine: "우리 부서 업무", pre: "퇴실 전", ing: "청소 대기·중", ready: "입실 가능", reply: "프론트가 답할 것", todo: "할 청소", deliv: "불출 출발 전",
+    const label = { "c-vip": "VIP 객실", "o-vipwait": "VIP 인스펙 안 끝남", "o-staylate": "요청 시간이 지난 재실 청소", "o-indefect": "오늘 입실 객실인데 시설 하자", "o-arrnot": "당일 입실인데 아직 입실 가능 아님(12시 이후)", "o-chk": "연박 확인 필요(성함이 다른 연박 · 프론트 확정 전)", "c-out": "오늘 퇴실", "c-in": "입실 예정", "c-stay": "재실", "c-free": "판매 가능 공실", "c-cleaning": "청소 중", "c-insp": "점검 대기", "c-ready": "입실 가능", "c-defect": "시설 하자(열린 시설 업무)", "c-prev": "어제 미완료", need: dn + " 확인 필요", hot: "긴급", late: "기한 초과", mine: "우리 부서 업무", pre: "퇴실 전", ing: "청소 대기·중", ready: "입실 가능", reply: "프론트가 답할 것", todo: "할 청소", deliv: "불출 출발 전",
       "rd-ready": "당일 입실 · 입실 가능", "rd-clean": "당일 입실 · 청소 중·점검 대기", "rd-wait": "당일 입실 · 퇴실 완료, 청소 대기", "rd-pre": "당일 입실 · 아직 퇴실 전" };
     return { sets, label, hasDay, rows, rc, risk, arr: OPS.Dash.arrivals(Object.keys(M.rooms).filter(inRb), id => roomState(id, st.rdate)), fresh: OPS.Dash.freshness(day, st.rdate, now) };
   }

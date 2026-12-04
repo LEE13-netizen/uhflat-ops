@@ -1,7 +1,7 @@
-// 2026-12-03 직급 3등급(DB 규칙 0025): 매니저 · 책임 매니저 · 부서장 — 모두 자기 부서만
+// 2026-12-03 권한 3등급(DB 규칙 0025): 일반 · 책임자 · 부서장 — 모두 자기 부서만 (2026-12-04 화면 이름: 매니저 → 일반, 책임 매니저 → 책임자)
 //   ① 책임 매니저: 설정 "본관·신관 모두 보는 직원" 카드가 보이고 자기 부서 직원만 나온다 · 켜면 bothB에 들어간다(그 칸만 저장)
 //   ② 매니저(일반): 카드 없음
-//   ③ 직원·권한 창: 권한 칸 "매니저 / 책임 매니저 / 부서장" · "책임 매니저 지정/해제" 단추 → 서버 함수 set_lead
+//   ③ 직원·권한 창: 권한 칸 "일반 / 책임자 / 부서장" · "책임자 지정/해제" 단추 → 서버 함수 set_lead
 // 서버 함수 · 계정 표는 시험 안에서 대역으로. 서버 쪽 규칙(자기 부서만 · 템플릿 · 기입 오류자)은 시험 DB에서 SQL로 따로 확인
 const { open, chromium } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
@@ -69,15 +69,15 @@ const bothB = page => page.evaluate(() => { const o = JSON.parse(localStorage.ge
   await page.evaluate(() => { const x = document.createElement('button'); x.dataset.staffopen = 'staff'; document.body.appendChild(x); x.click(); });
   await page.waitForTimeout(700);
   const roles = await page.evaluate(() => [...document.querySelectorAll('#staffPanel .sp-t tbody tr')].map(tr => tr.querySelector('b').textContent + ':' + tr.children[3].textContent).join(','));
-  rec('권한 칸: SYSTEM OWNER · 부서장 · 책임 매니저 · 매니저', roles === '관리자:SYSTEM OWNER,최부장:부서장,김책임:책임 매니저,이매니저:매니저', roles);
+  rec('권한 칸(2026-12-04 이름): 관리자(OWNER) · 부서장 · 책임자 · 일반', roles === '관리자:관리자(OWNER),최부장:부서장,김책임:책임자,이매니저:일반', roles);
   const btns = await page.evaluate(() => [...document.querySelectorAll('#staffPanel [data-sp="set_lead"]')].map(x => x.dataset.u + ':' + x.textContent).join(','));
-  rec('지정/해제 단추는 매니저 · 책임 매니저 줄에만(부서장 · OWNER 줄 없음)', btns === 'u-lead:책임 매니저 해제,u-mgr:책임 매니저 지정', btns);
+  rec('지정/해제 단추는 일반 · 책임자 줄에만(부서장 · OWNER 줄 없음)', btns === 'u-lead:책임자 해제,u-mgr:책임자 지정', btns);
   await page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });
   await page.locator('#staffPanel [data-sp="set_lead"][data-u="u-mgr"]').click(); await page.waitForTimeout(900);
   const calls = await page.evaluate(() => window.__calls.filter(x => /set_lead/.test(x)).join(','));
   const after = await page.evaluate(() => [...document.querySelectorAll('#staffPanel .sp-t tbody tr')].map(tr => tr.querySelector('b').textContent + ':' + tr.children[3].textContent).filter(x => /이매니저/.test(x)).join(''));
   const msg = await page.locator('#staffPanel .sp-msg').first().textContent().catch(() => '');
-  rec('지정 누름 → set_lead(lead=true) · 목록 갱신 · 안내', calls === 'staff-admin:set_lead:u-mgr:true' && after === '이매니저:책임 매니저' && /책임 매니저로 지정/.test(msg), `${calls} · ${after} · "${(msg || '').trim()}"`);
+  rec('지정 누름 → set_lead(lead=true) · 목록 갱신 · 안내', calls === 'staff-admin:set_lead:u-mgr:true' && after === '이매니저:책임자' && /책임자로 지정/.test(msg), `${calls} · ${after} · "${(msg || '').trim()}"`);
   rec('콘솔 오류 없음', !log.filter(x => /error/.test(x)).length, log.filter(x => /error/.test(x)).slice(0, 3).join(' | ') || '없음');
   await ctx.close(); await b.close();
   const f = R.filter(x => !x).length; console.log(`\n${R.length - f}/${R.length} 통과`); process.exit(f ? 1 : 0);

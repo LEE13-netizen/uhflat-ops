@@ -1,4 +1,5 @@
 // 2026-12-03 가입 승인 · 직원 직접 추가 때 "프론트 야간 파트" → 운영 설정 settings/main.bothB(본관·신관 모두 보는 직원)에 자동으로 들어간다
+// 2026-12-04 야간 파트는 따로 체크하지 않고 직함 "야간 매니저"를 고르면 켜진다(직함 → 권한 자동)
 //            서버 함수(staff-admin)·계정 표는 시험 안에서 대역으로. 지정값 저장은 실제 화면 저장 창구(Store) 그대로
 const { open, chromium } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
@@ -28,31 +29,35 @@ const bothB = page => page.evaluate(() => { const o = JSON.parse(localStorage.ge
   await page.waitForTimeout(600);
   await page.evaluate(() => { const x = document.createElement('button'); x.dataset.staffopen = 'staff'; x.id = 'qaOpen'; document.body.appendChild(x); x.click(); });
   await page.waitForTimeout(700);
-  const rows = await page.evaluate(() => [...document.querySelectorAll('#spPend tr[data-pu]')].map(tr => tr.dataset.pu + ':' + !!tr.querySelector('.sp-pn')));
-  rec('승인 대기 줄에 "프론트 야간 파트" 체크', rows.join(',') === 'u-night:true,u-day:true', rows.join(', '));
-  // 야간 파트로 승인
-  await page.locator('#spPend tr[data-pu="u-night"] .sp-pt').fill('프론트 사원');
-  await page.locator('#spPend tr[data-pu="u-night"] .sp-pn').check();
+  // 2026-12-04: "프론트 야간 파트" 체크 칸이 없어지고, 직함 "야간 매니저"를 고르면 자동으로 켜진다
+  const rows = await page.evaluate(() => [...document.querySelectorAll('#spPend tr[data-pu]')].map(tr => tr.dataset.pu + ':' + !!tr.querySelector('.sp-pn') + ':' + [...tr.querySelectorAll('select.sp-pt option')].map(o => o.textContent).join('/')));
+  rec('승인 대기 줄: 야간 파트 체크 칸 없음 · 직함 목록에 "야간 매니저"', rows.join(',') === 'u-night:false:직함 고르기/매니저/야간 매니저/총괄매니저/총괄 팀장,u-day:false:직함 고르기/매니저/야간 매니저/총괄매니저/총괄 팀장', rows.join(', '));
+  // 야간 매니저로 승인
+  await page.locator('#spPend tr[data-pu="u-night"] .sp-pt').selectOption('야간 매니저'); await page.waitForTimeout(200);
+  const note = await page.locator('#spPend tr[data-pu="u-night"] .sp-gr').textContent();
   await page.locator('#spPend tr[data-pu="u-night"] [data-sp="approve"]').click(); await page.waitForTimeout(900);
   const m1 = await page.locator('#staffPanel .sp-msg').first().textContent().catch(() => '');
   const b1 = await bothB(page);
-  rec('야간 파트로 승인 → bothB에 그 계정 id · 안내 문구', b1 === 'u-night' && /야간 파트로 지정/.test(m1), `bothB ${b1} · "${m1.trim()}"`);
-  // 체크 없이 승인 → 안 들어감
-  await page.locator('#spPend tr[data-pu="u-day"] .sp-pt').fill('프론트 사원');
+  rec('직함 "야간 매니저"로 승인 → bothB에 그 계정 id · 안내 문구', b1 === 'u-night' && /야간 파트로 지정/.test(m1) && /권한: 일반 · 프론트 야간 파트/.test(note), `bothB ${b1} · 안내 "${note}" · "${m1.trim()}"`);
+  // 매니저로 승인 → 안 들어감
+  await page.locator('#spPend tr[data-pu="u-day"] .sp-pt').selectOption('매니저');
   await page.locator('#spPend tr[data-pu="u-day"] [data-sp="approve"]').click(); await page.waitForTimeout(900);
   const b2 = await bothB(page);
-  rec('야간 파트 없이 승인 → bothB 그대로', b2 === 'u-night', `bothB ${b2}`);
-  // 직접 추가: 키핑이면 야간 파트 칸 숨김, 프론트면 보임 → 체크해서 추가
+  rec('직함 "매니저"로 승인 → bothB 그대로', b2 === 'u-night', `bothB ${b2}`);
+  // 직접 추가: 키핑 직함 목록에는 야간 매니저가 없고, 프론트에서 야간 매니저를 골라 추가하면 bothB에 들어간다
   await page.evaluate(() => { const d = document.querySelector('#staffPanel details'); if (d) d.open = true; });
-  const vis0 = await page.locator('#spNightL').isVisible();
-  await page.selectOption('#spDept', 'HK'); await page.waitForTimeout(150);
-  const visHK = await page.locator('#spNightL').isVisible();
-  await page.selectOption('#spDept', 'FO'); await page.waitForTimeout(150);
-  await page.fill('#spAdd input[name="name"]', '최야간'); await page.fill('#spTitle', '프론트 사원');
-  await page.locator('#spNightL input').check();
+  const chk0 = await page.locator('#spNightL').count();
+  await page.selectOption('#spDept', 'HK'); await page.waitForTimeout(200);
+  await page.evaluate(() => { const d = document.querySelector('#staffPanel details'); if (d) d.open = true; });
+  const hkT = await page.evaluate(() => [...document.querySelectorAll('#spTitle option')].map(o => o.textContent).join('/'));
+  await page.selectOption('#spDept', 'FO'); await page.waitForTimeout(200);
+  await page.evaluate(() => { const d = document.querySelector('#staffPanel details'); if (d) d.open = true; });
+  await page.fill('#spAdd input[name="name"]', '최야간'); await page.selectOption('#spTitle', '야간 매니저'); await page.waitForTimeout(200);
+  await page.evaluate(() => { const d = document.querySelector('#staffPanel details'); if (d) d.open = true; });
+  const kept = await page.inputValue('#spAdd input[name="name"]');
   await page.locator('#spAdd button.main').click(); await page.waitForTimeout(1000);
   const b3 = await bothB(page);
-  rec('직원 직접 추가: 프론트만 야간 파트 칸 · 체크해서 추가 → bothB에 새 계정', vis0 && !visHK && b3 === 'u-new,u-night', `처음 보임 ${vis0} · 키핑 ${visHK} · bothB ${b3}`);
+  rec('직원 직접 추가: 체크 칸 없음 · 키핑 목록에 야간 매니저 없음 · 프론트 "야간 매니저"로 추가 → bothB에 새 계정', chk0 === 0 && hkT === '직함 고르기/룸메이드/하우스맨/하우스키핑 팀장' && kept === '최야간' && b3 === 'u-new,u-night', `체크 칸 ${chk0} · 키핑 목록 ${hkT} · 적던 이름 ${kept} · bothB ${b3}`);
   const badges = await page.evaluate(() => [...document.querySelectorAll('#staffPanel .sp-both')].map(e => e.closest('tr').querySelector('b').textContent));
   rec('직원 목록에 "본관·신관 모두" 표시(지정된 사람만)', badges.sort().join(',') === '박야간,최야간', badges.join(','));
   rec('콘솔 오류 없음', !log.filter(x => /error/.test(x)).length, log.filter(x => /error/.test(x)).slice(0, 3).join(' | ') || '없음');

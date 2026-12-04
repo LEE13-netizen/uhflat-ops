@@ -1,0 +1,110 @@
+From 0548b96493a4b69473afbd0ddf626cfb6457ccf7 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 27 Nov 2026 03:48:49 +0000
+Subject: [PATCH] =?UTF-8?q?=EC=88=99=EB=B0=95=20=EC=83=81=ED=83=9C=20?=
+ =?UTF-8?q?=ED=91=9C=EA=B8=B0=20=EC=A0=95=EB=A6=AC:=20=ED=87=B4=C2=B7?=
+ =?UTF-8?q?=EC=9E=85=20=E2=86=92=20=ED=87=B4=EC=8B=A4=E2=86=92=EC=9E=85?=
+ =?UTF-8?q?=EC=8B=A4=20=C2=B7=20=ED=91=9C=EC=8B=9C=20=EC=84=A4=EB=AA=85?=
+ =?UTF-8?q?=EC=97=90=20=EB=9C=BB=20=ED=92=80=EC=9D=B4=20=C2=B7=20=EB=8B=B9?=
+ =?UTF-8?q?=EC=9D=BC=20=EC=9E=85=EC=8B=A4=20=EC=98=A4=ED=8C=90=EC=A0=95=20?=
+ =?UTF-8?q?=EC=88=98=EC=A0=95?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- 현황판·칩·요약의 "퇴·입"을 "퇴실→입실"로(저장 값 "퇴실·입실"은 그대로)
+- 표시 설명에 숙박 상태 줄을 따로 두고 퇴실/퇴실→입실/입실/재실/공실 뜻을 한 줄씩
+- 버그: 서초 청소표 today="당일"(오늘 퇴실 표시)을 당일 입실로 읽어, 들어올 손님이 없는
+  퇴실 방까지 당일 입실로 처리하던 것 수정(정렬 우선순위·14시 경고·입실 준비 집계에 영향)
+  이미 저장된 날짜도 숙박 상태로만 판단하도록 svc.js 수정
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Q8axhBdZ3pcrXi8xEAGyAh
+---
+ js/app.js   | 6 +++---
+ js/i18n.js  | 2 +-
+ js/rooms.js | 2 +-
+ js/svc.js   | 2 +-
+ web/web.css | 2 ++
+ 5 files changed, 8 insertions(+), 6 deletions(-)
+
+diff --git a/js/app.js b/js/app.js
+index 9498bb0..ce55ae8 100644
+--- a/js/app.js
++++ b/js/app.js
+@@ -698,9 +698,9 @@
+     return { buildings: [{ id: "demo", name: "예시동" }], rooms, demo: true };
+   })();
+   const boardM = () => (st.master && st.master.rooms && Object.keys(st.master.rooms).length ? st.master : DEMO);
+-  const STAY_SHORT = { "퇴실": "퇴실", "퇴실·입실": "퇴·입", "입실": "입실", "연박": "재실", "공실": "공실" };
++  const STAY_SHORT = { "퇴실": "퇴실", "퇴실·입실": "퇴실→입실", "입실": "입실", "연박": "재실", "공실": "공실" };
+   // [web] 단어 통일(화면 표기만, 저장 값은 그대로): 연박 → 재실, 재실청소 → 일반 청소, 전체재실 → 전체 청소, 객실청소 → 퇴실 청소
+-  const STAY_NAME = { "연박": "재실" };
++  const STAY_NAME = { "연박": "재실", "퇴실·입실": "퇴실→입실" };   // [web] 퇴·입은 "퇴실이냐 입실이냐"로 읽혀서, 순서가 보이게 화살표로
+   const stayName = v => STAY_NAME[v] || v || "";
+   const KIND_NAME = { "재실청소": "일반 청소", "전체재실": "전체 청소", "객실청소": "퇴실 청소" };
+   const kindName = v => KIND_NAME[v] || v || "";
+@@ -855,7 +855,7 @@
+       ${demo ? `<p class="demo">예시 객실입니다. 관리자 역할의 설정 탭에서 객실을 등록하거나 예약표를 한 번 올리면 실제 객실로 바뀝니다.</p>` : ""}
+       ${!demo ? dayNote() : ""}
+       ${!demo ? liveLine() : ""}
+-      <details class="lgd" ${st.lgOpen ? "open" : ""}><summary>표시 설명 · 객실을 누르면 퇴실·청소 단계를 바로 바꿀 수 있습니다</summary><div class="legend2"><span><span class="tf hot">긴급</span> 긴급 업무</span><span><span class="tf need">미확인</span> ${esc(OPS.deptName(st.role))} 화면에서 아직 안 본 것</span><span><span class="dct dc-FO">${icon("FO", 14)}1</span><span class="dct dc-HK">${icon("HK", 14)}1</span><span class="dct dc-FM">${icon("FM", 14)}1</span> 부서별 열린 업무(프론트·키핑·시설)</span><span><span class="dct dv">불출 1</span> 진행 중 불출</span></div><div class="legend2 lgcs"><b>칸 아래 띠 = 청소 단계</b>${Object.keys(CS).map(k => `<span class="lgc cs-${k}"><b>${CS[k][0]}</b>${esc(CS[k][1])}</span>`).join("")}<span>숙박 상태(퇴실·입실·연박·공실)는 호수 아래 글자</span>${canStage() ? `<span>${st.role === "HK" ? "키핑" : "관리자"}: 칸을 우클릭(휴대폰은 길게 누르기)하면 청소 단계를 바로 바꿀 수 있습니다</span>` : ""}</div></details>
++      <details class="lgd" ${st.lgOpen ? "open" : ""}><summary>표시 설명 · 객실을 누르면 퇴실·청소 단계를 바로 바꿀 수 있습니다</summary><div class="legend2"><span><span class="tf hot">긴급</span> 긴급 업무</span><span><span class="tf need">미확인</span> ${esc(OPS.deptName(st.role))} 화면에서 아직 안 본 것</span><span><span class="dct dc-FO">${icon("FO", 14)}1</span><span class="dct dc-HK">${icon("HK", 14)}1</span><span class="dct dc-FM">${icon("FM", 14)}1</span> 부서별 열린 업무(프론트·키핑·시설)</span><span><span class="dct dv">불출 1</span> 진행 중 불출</span></div><div class="legend2 lgcs"><b>칸 아래 띠 = 청소 단계</b>${Object.keys(CS).map(k => `<span class="lgc cs-${k}"><b>${CS[k][0]}</b>${esc(CS[k][1])}</span>`).join("")}${canStage() ? `<span>${st.role === "HK" ? "키핑" : "관리자"}: 칸을 우클릭(휴대폰은 길게 누르기)하면 청소 단계를 바로 바꿀 수 있습니다</span>` : ""}</div><div class="legend2 lgst"><b>호수 아래 글자 = 숙박 상태</b><span><b class="t-out">퇴실</b> 오늘 나가고 빈 방</span><span><b class="t-out">퇴실→입실</b> 오늘 나가고 15시에 새 손님(먼저 청소)</span><span><b class="t-in">입실</b> 빈 방에 새 손님</span><span><b class="t-stay">재실</b> 계속 묵는 손님</span><span><b>공실</b> 손님 없음</span></div></details>
+     </section>
+     ${mode === "plan" ? planView(M, by, needIds, hotIds, q) : mode === "stack" ? stackView(M, by, needIds, hotIds, q) : sections || `<div class="empty">해당하는 객실이 없습니다.</div>`}`;
+   }
+diff --git a/js/i18n.js b/js/i18n.js
+index 68a3767..aa17b31 100644
+--- a/js/i18n.js
++++ b/js/i18n.js
+@@ -21,7 +21,7 @@
+     ["해당하는 객실이 없습니다.", "No matching rooms."], ["상태:", "status:"], ["반영", "loaded"],
+     ["숙박 상태가 아직 없습니다. 객실판은 그대로 쓰고, 예약표를 올리면 퇴실·입실·연박이 표시됩니다", "No stay status yet. Front uploads the reservation sheet to show check-out / check-in / stay-over"],
+     // 숙박·청소 상태
+-    ["퇴실·입실", "C/O + C/I"], ["퇴·입", "C/O+C/I"], ["퇴실 완료·청소 대기", "Checked out · to clean"], ["손님 아직 있음", "HK: guest still in"], ["연장·청소 없음", "Extended · no cleaning"],
++    ["퇴실·입실", "C/O + C/I"], ["퇴·입", "C/O+C/I"], ["퇴실→입실", "C/O → C/I"], ["호수 아래 글자 = 숙박 상태", "Text under room no. = stay status"], ["오늘 나가고 15시에 새 손님(먼저 청소)", "leaves today, new guest at 15:00 (clean first)"], ["오늘 나가고 빈 방", "leaves today, stays empty"], ["빈 방에 새 손님", "new guest into empty room"], ["계속 묵는 손님", "guest staying on"], ["손님 없음", "no guest"], ["퇴실 완료·청소 대기", "Checked out · to clean"], ["손님 아직 있음", "HK: guest still in"], ["연장·청소 없음", "Extended · no cleaning"],
+     ["무응답·청소 없음", "No reply · no cleaning"], ["쓰레기·수건만", "Trash/towels only"], ["입실 가능", "Inspected · ready"], ["청소 끝(점검 대기)", "Cleaned (to inspect)"],
+     ["입실 가능", "Ready"], ["점검 대기", "To inspect"], ["청소 대기", "To clean"], ["청소 중", "Cleaning"], ["청소 시작", "Start cleaning"], ["청소 완료", "Cleaned"], ["청소 없음", "No cleaning"],
+     ["손님 아직 있음", "Guest still in"], ["회신 대기", "Waiting reply"], ["발송 전", "Not sent"], ["시간 확정", "Time set"], ["재실 청소", "Stay-over clean"], ["요청만", "Requests only"],
+diff --git a/js/rooms.js b/js/rooms.js
+index 328979f..74f2106 100644
+--- a/js/rooms.js
++++ b/js/rooms.js
+@@ -99,7 +99,7 @@
+         const b = bm[src];
+         (g[src] || []).forEach(r => {
+           const flags = (r.flags || []).concat(r.risk || []).filter(f => !/객실구분 미확인|청소표 없음/.test(f)).slice(0, 3);
+-          out[roomId(b, r.room)] = { stay: r.state || "연박", clean: r.kind || "", sameDayIn: r.today === "당일", flags };
++          out[roomId(b, r.room)] = { stay: r.state || "연박", clean: r.kind || "", sameDayIn: r.state === "퇴실·입실", flags };   // [web] today="당일"은 오늘 퇴실 표시라 당일 입실 판단에 쓰지 않는다
+           if (typeof r.day === "number") out[roomId(b, r.room)].day = r.day;   // [web] 체크인 후 며칠째(7일 점검용)
+         });
+         const S = stays && stays[src];
+diff --git a/js/svc.js b/js/svc.js
+index 54f038b..5ea00b9 100644
+--- a/js/svc.js
++++ b/js/svc.js
+@@ -118,7 +118,7 @@
+       if (!st) return;
+       const r = M.rooms[id];
+       const s = (svcMap && svcMap[id]) || {};
+-      if (st.stay === "퇴실" || st.stay === "퇴실·입실") out.push({ id, r, type: "out", kind: "객실청소", sameDayIn: st.stay === "퇴실·입실" || !!st.sameDayIn, s });
++      if (st.stay === "퇴실" || st.stay === "퇴실·입실") out.push({ id, r, type: "out", kind: "객실청소", sameDayIn: st.stay === "퇴실·입실", s });   // [web] 저장된 sameDayIn은 예전 오류값일 수 있어 숙박 상태로만 판단
+       else if (STAY_KINDS.has(st.clean) || st.stay === "연박") {
+         // [web] 직접 바꾼 종류가 있으면 그것, 점검일이면 전체 청소
+         const n = +(OPS.CTX && OPS.CTX.forceDays) || 7, force = typeof st.day === "number" && st.day >= n && st.day % n === 0;
+diff --git a/web/web.css b/web/web.css
+index e930ba2..1cb2482 100644
+--- a/web/web.css
++++ b/web/web.css
+@@ -135,6 +135,8 @@ body .task.need{border:2px solid var(--hot);animation:opsNeed 1s ease-in-out inf
+ .rt:not(.hasc)::after{background:var(--soft)!important}
+ .lgc{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;font-size:13px;font-weight:700;background:var(--csb);color:var(--csf)}
+ .lgcs{margin-top:8px}.lgcs>b{color:var(--ink);font-size:14px}
++/* [web] 숙박 상태 설명: 청소 단계와 줄을 나누고, 글자색을 칸 글자색과 맞춘다 */
++.lgst{margin-top:10px}.lgst>b{color:var(--ink);font-size:14px;flex-basis:100%}.lgst .t-out{color:var(--outc)}.lgst .t-in{color:var(--ok)}.lgst .t-stay{color:var(--accent)}
+ .pr[class*="cs-"] rect.bar{fill:var(--csb)}
+ .pr.cs-x rect.bar{fill:var(--cs-x-f);opacity:.5}
+ .pr:not([class*="cs-"]) rect.bar{fill:var(--soft)}
+-- 
+2.43.0
+

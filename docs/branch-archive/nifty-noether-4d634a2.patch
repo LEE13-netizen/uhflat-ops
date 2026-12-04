@@ -1,0 +1,525 @@
+From 4d634a2472fe104b44b588cc9d9352ef77ba8f49 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 2 Dec 2026 12:33:12 +0000
+Subject: [PATCH] =?UTF-8?q?=EC=98=88=EC=95=BD=ED=91=9C=20=EB=A9=94?=
+ =?UTF-8?q?=EB=AA=A8=20=E2=86=92=20=ED=87=B4=EC=8B=A4=20=EC=8B=9C=EA=B0=81?=
+ =?UTF-8?q?=20=EC=9E=90=EB=8F=99=20=EB=B0=98=EC=98=81(=EB=A0=88=EC=9D=B4?=
+ =?UTF-8?q?=ED=8A=B8=20=EC=B2=B4=ED=81=AC=EC=95=84=EC=9B=83=20'13=EC=8B=9C?=
+ =?UTF-8?q?=20=EB=A0=88=EC=9D=B4=ED=8A=B8'=C2=B7'LCO=2012:00',=2024?=
+ =?UTF-8?q?=EC=8B=9C=EA=B0=84=20=EC=8A=A4=ED=85=8C=EC=9D=B4=2014=EC=8B=9C?=
+ =?UTF-8?q?=20=ED=87=B4=EC=8B=A4=20+=2014=EC=8B=9C=20=EC=9E=85=EC=8B=A4=20?=
+ =?UTF-8?q?=EC=9A=B0=EC=84=A0=20=EC=A4=80=EB=B9=84,=20=ED=94=84=EB=A1=A0?=
+ =?UTF-8?q?=ED=8A=B8=EA=B0=80=20=EC=A0=95=ED=95=9C=20=EA=B0=92=EC=9D=80=20?=
+ =?UTF-8?q?=EC=95=88=20=EA=B1=B4=EB=93=9C=EB=A6=BC,=20'=EC=98=88=EC=95=BD?=
+ =?UTF-8?q?=ED=91=9C=20LCO'=C2=B7'24=EC=8B=9C=EA=B0=84=20=EC=8A=A4?=
+ =?UTF-8?q?=ED=85=8C=EC=9D=B4'=20=ED=91=9C=EC=8B=9C)=20=C2=B7=20=EB=A9=94?=
+ =?UTF-8?q?=EB=AA=A8=ED=8C=90(=EB=B6=80=EC=84=9C=EB=81=BC=EB=A6=AC=20?=
+ =?UTF-8?q?=EC=9E=90=EC=9C=A0=20=EB=A9=94=EB=AA=A8:=20=EB=B0=9B=EB=8A=94?=
+ =?UTF-8?q?=20=EA=B3=B3=C2=B7=EA=B0=9D=EC=8B=A4=C2=B7=EA=B3=A0=EC=A0=95?=
+ =?UTF-8?q?=C2=B7=EB=B6=80=EC=84=9C=EB=B3=84=20=ED=99=95=EC=9D=B8=C2=B7?=
+ =?UTF-8?q?=EB=81=9D=EB=83=84,=20=EB=A9=94=EB=89=B4=20=EC=88=AB=EC=9E=90?=
+ =?UTF-8?q?=C2=B7=EC=B2=AB=20=ED=99=94=EB=A9=B4=20'=EC=83=88=20=EB=A9=94?=
+ =?UTF-8?q?=EB=AA=A8'=20=EC=A4=84=C2=B7=EB=8F=84=EC=B0=A9=20=EC=95=8C?=
+ =?UTF-8?q?=EB=A6=BC)=20=C2=B7=20=EA=B5=90=EB=8C=80=C2=B7=EC=9D=B8?=
+ =?UTF-8?q?=EC=88=98=EC=9D=B8=EA=B3=84=EB=8A=94=20=EB=A9=94=EB=AA=A8?=
+ =?UTF-8?q?=ED=8C=90=20=EC=95=88=20'=EA=B7=BC=EB=AC=B4=20=EB=A7=88?=
+ =?UTF-8?q?=EA=B0=90=C2=B7=EC=9D=B8=EC=88=98=EC=9D=B8=EA=B3=84=20=EA=B8=B0?=
+ =?UTF-8?q?=EB=A1=9D'=EC=9C=BC=EB=A1=9C=20=C2=B7=20ui-memo=20=EC=8B=9C?=
+ =?UTF-8?q?=ED=97=98=20=C2=B7=20OPS=5FV=2020261202i?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Q8axhDmEU4P5EAdahRqqL3
+---
+ index.html           |  16 +++---
+ js/app.js            | 127 +++++++++++++++++++++++++++++++++++++++++--
+ js/rooms.js          |  12 +++-
+ js/seocho-ct.js      |  27 +++++++++
+ tools/qa/run-all.sh  |   2 +-
+ tools/qa/ui-duty.js  |   2 +-
+ tools/qa/ui-memo.js  |  51 +++++++++++++++++
+ tools/qa/ui-scen.js  |   2 +-
+ tools/qa/ui-shift.js |   2 +-
+ web/web.css          |  26 +++++++++
+ 10 files changed, 248 insertions(+), 19 deletions(-)
+ create mode 100644 tools/qa/ui-memo.js
+
+diff --git a/index.html b/index.html
+index 584c260..72b6401 100644
+--- a/index.html
++++ b/index.html
+@@ -726,7 +726,7 @@ body.locked{overflow:hidden}
+ @media(min-width:601px){.lk{max-width:1040px}.lkd{grid-template-columns:repeat(4,minmax(0,1fr))}.lkd button{min-height:190px;padding:24px 10px 20px}}
+ @media(min-width:601px) and (max-width:860px){.lkd{grid-template-columns:repeat(2,minmax(0,1fr))}}
+ </style>
+-<link rel="stylesheet" href="web/web.css?v=20261202g">
++<link rel="stylesheet" href="web/web.css?v=20261202i">
+ </head>
+ <body class="gated">
+ <header>
+@@ -783,13 +783,13 @@ body.locked{overflow:hidden}
+ <div class="lock" id="lock" role="dialog" aria-modal="true" aria-label="잠금 화면" hidden></div>
+ <dialog id="dlg"><div class="dlg" id="dlgBody"></div></dialog>
+ <div id="gate" class="gate"><div class="gbox"><div class="glogo">UHC<small>OPERATION SYSTEM · HOTEL INTEGRATED MANAGEMENT</small></div><div class="gmsg">불러오는 중…</div></div></div>
+-<script>window.OPS_APP_SCRIPTS=["js/model.js","js/store.js","web/store-supabase.js","js/core.js","js/seocho-ct.js","js/office-crypto.js","js/rooms.js","js/layout.js","js/stays.js","js/i18n.js","js/desk.js","js/svc.js","js/dash.js","js/naudit.js","web/roommix.js","web/plan-seocho.js","js/app.js"];window.OPS_V="20261202g";   /* 배포할 때마다 바꾼다: 휴대폰이 예전 화면 파일을 쓰지 않게(css·js 주소 끝 ?v=) */</script>
++<script>window.OPS_APP_SCRIPTS=["js/model.js","js/store.js","web/store-supabase.js","js/core.js","js/seocho-ct.js","js/office-crypto.js","js/rooms.js","js/layout.js","js/stays.js","js/i18n.js","js/desk.js","js/svc.js","js/dash.js","js/naudit.js","web/roommix.js","web/plan-seocho.js","js/app.js"];window.OPS_V="20261202i";   /* 배포할 때마다 바꾼다: 휴대폰이 예전 화면 파일을 쓰지 않게(css·js 주소 끝 ?v=) */</script>
+ <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+-<script src="web/config.js?v=20261202g"></script>
+-<script src="web/staff.js?v=20261202g"></script>
+-<script src="web/feedback.js?v=20261202g"></script>
+-<script src="web/header.js?v=20261202g"></script>
+-<script src="web/presence.js?v=20261202g"></script>
+-<script src="web/auth.js?v=20261202g"></script>
++<script src="web/config.js?v=20261202i"></script>
++<script src="web/staff.js?v=20261202i"></script>
++<script src="web/feedback.js?v=20261202i"></script>
++<script src="web/header.js?v=20261202i"></script>
++<script src="web/presence.js?v=20261202i"></script>
++<script src="web/auth.js?v=20261202i"></script>
+ </body>
+ </html>
+diff --git a/js/app.js b/js/app.js
+index 79bd322..1e444ec 100644
+--- a/js/app.js
++++ b/js/app.js
+@@ -14,8 +14,9 @@
+     { id: "board", name: "현황판", grp: "지금 할 일" },
+     { id: "svc", name: "청소·재실", grp: "지금 할 일" },
+     { id: "work", name: "작업대", grp: "지금 할 일" },          // 부서 사이 업무 요청(이슈·고객 요청·수리·불출)의 처리 현황
++    { id: "memo", name: "메모판", grp: "지금 할 일" },          // [web] 2026-12-02 부서끼리 자유 메모(인수인계 포함) 한곳에
+     { id: "desk", name: "재고·분실물", grp: "기록" },
+-    { id: "shift", name: "교대·인수인계", grp: "기록" },
++    { id: "shift", name: "근무 마감", hidden: true },   // 메모판 아래 "근무 마감·인수인계 기록"으로 들어감
+     { id: "rooms", name: "보관함", grp: "찾기·분석" },           // 끝난 기록을 찾고 증빙하는 곳
+     { id: "dash", name: "통계", mg: true, grp: "찾기·분석" },
+     { id: "naudit", name: "월정산·특이사항", mg: true, grp: "찾기·분석" },   // [web] 2026-12-01 관리자만(DB도 관리자만)
+@@ -155,7 +156,7 @@
+     const ab = $("adminBtn"); if (ab) { ab.hidden = !adminOk(); ab.setAttribute("aria-pressed", String(st.role === "MG")); }
+     // 탭 숫자: 키핑은 아직 출발 안 한 불출, 프론트는 키핑이 "못 함"으로 돌려보낸 오늘 요청
+     // [web] 작업대 숫자 = 확인 안 한 업무 + (키핑) 아직 출발 안 한 불출 + (프론트) 키핑이 "못 함"으로 돌려보낸 오늘 불출
+-    const badge = id => (id === "work" ? hubCount(st.role) : id === "settings" ? ((window.OPS_STAFF && OPS_STAFF.pendingN) || 0) : 0);   // [web] 설정 = 가입 승인 대기
++    const badge = id => (id === "work" ? hubCount(st.role) : id === "memo" ? memoUnread().length : id === "settings" ? ((window.OPS_STAFF && OPS_STAFF.pendingN) || 0) : 0);   // [web] 설정 = 가입 승인 대기
+     // 메뉴 버튼 숫자 = 지금 부서가 볼 것(작업대 + 청소·재실 확인)
+     const myN = (st.role === "HK" && st.master ? svcRows().filter(OPS.Svc.hkNeedsAck).length : 0) + (st.role === "FO" && st.master ? svcRows().filter(foSvcNeed).length : 0) + TABS.reduce((a, t) => a + badge(t.id), 0);
+     const mb = $("menuBadge"); if (mb) { mb.hidden = !myN; mb.textContent = myN; }
+@@ -718,7 +719,7 @@
+         const m = OPS.Rooms.masterFrom(resv.stays, lm, M);
+         const addedN = Object.keys(m.rooms).filter(id => !before.has(id)).length;
+         M = Object.assign({}, M || {}, m, { src: Object.assign({}, (M && M.src) || {}, { reservation: { file: resv.fileName, at: now } }), updatedAt: now });
+-        const today = OPS.ymd(now);
++        const today = OPS.ymd(now), coAuto = {};
+         for (let i = 0; i < 2; i++) {   // 당일 기준 + 내일(예정)
+           const T = OPS.Rooms.addDays(today, i);
+           const prev = st.days[T] || {};
+@@ -726,6 +727,7 @@
+           delete doc.id;
+           await Store.set(COL.roomDays, T, doc);
+           st.days[T] = doc;
++          try { coAuto[T] = await applySheetTimes(T, doc.rooms); } catch (e) { coAuto[T] = { err: e.message || String(e) }; }
+         }
+         // 객실별 투숙 기간(지난 30일 ~ 앞으로 90일). 방을 눌렀을 때 "며칠~며칠" 표시용
+         const sFrom = OPS.Rooms.addDays(today, -30), sTo = OPS.Rooms.addDays(today, 90);
+@@ -738,7 +740,9 @@
+         const rcMsg = rc.drop.length ? ` 직접 추가 예약 ${rc.drop.length}건은 예약표에 들어와 정리했습니다${diffs.length ? `(박수 다름, 예약표 기준: ${diffs.join(", ")})` : ""}.` : "";
+         const keepMsg = rc.keep.length ? ` 예약표에 없는 직접 추가 예약 ${rc.keep.length}건(${rc.keep.map(m => m.no + "호").join(", ")})은 그대로 둡니다.` : "";
+         const td = st.days[today].rooms || {}, inH = Object.values(td).filter(x => x.stay === "연박" || x.stay === "퇴실" || x.stay === "퇴실·입실").length;
+-        msgs.push(`예약표 ${resv.fileName}: 오늘 기준 반영(내일은 예정). 어젯밤 투숙 ${inH}실 전부 포함(입실일과 무관).${rcMsg}${keepMsg} 객실 목록은 기존 ${before.size}실 유지${addedN ? `, 예약표에만 있던 ${addedN}실 추가` : ""}${resv.borders ? "" : " (월 경계 표시를 읽지 못해 월말·월초 연박 판정이 덜 정확할 수 있음)"}`);
++        const ca = coAuto[today] || {}, cb = coAuto[OPS.Rooms.addDays(today, 1)] || {};
++        const coMsg = (ca.n || cb.n) ? ` 예약표 메모로 퇴실 시각 자동 반영: 오늘 ${ca.n || 0}실${ca.list && ca.list.length ? "(" + ca.list.join(", ") + ")" : ""}${cb.n ? ` · 내일 ${cb.n}실` : ""}${ca.ci || cb.ci ? ` · 24시간 스테이 입실 우선 준비 ${(ca.ci || 0) + (cb.ci || 0)}실` : ""}.` : "";
++        msgs.push(`예약표 ${resv.fileName}: 오늘 기준 반영(내일은 예정). 어젯밤 투숙 ${inH}실 전부 포함(입실일과 무관).${coMsg}${rcMsg}${keepMsg} 객실 목록은 기존 ${before.size}실 유지${addedN ? `, 예약표에만 있던 ${addedN}실 추가` : ""}${resv.borders ? "" : " (월 경계 표시를 읽지 못해 월말·월초 연박 판정이 덜 정확할 수 있음)"}`);
+       } else if (M && cl.length) {
+         const inv = {}; Object.keys(bm).forEach(k => { inv[bm[k]] = k; });
+         Object.keys(M.rooms).forEach(id => { const r = M.rooms[id]; const x = (lm[inv[r.b] || r.b] || {})[r.no]; if (x && x.label) r.type = x.label; });
+@@ -761,6 +765,27 @@
+     render();
+   }
+ 
++  // [web] 2026-12-02 예약표 메모의 퇴실 시각(레이트 체크아웃·24시간 스테이) → 그날 청소·재실 기록의 "레이트"로 자동 입력.
++  //   24시간 스테이로 오늘 들어오는 객실은 입실 시각(보통 14시)을 "우선 준비"로. 이미 프론트가 정한 값·퇴실 완료한 방은 건드리지 않는다
++  async function applySheetTimes(T, rooms) {
++    const S = OPS.Svc, a = Object.assign({}, actor(), { name: "예약표 자동", uid: "" });
++    const res = { n: 0, ci: 0, list: [] };
++    for (const [id, r] of Object.entries(rooms || {})) {
++      if (!r || (!r.co && !r.ci)) continue;
++      let cur = st.rdate === T ? st.svc[id] || null : null;
++      if (!cur) { try { cur = await Store.get(COL.roomSvc, S.sid(T, id)); } catch (e) { cur = null; } }
++      if (r.co && !(cur && (cur.late || cur.co || cur.done || cur.ext))) {
++        cur = await S.late(T, id, cur, a, r.co.t); res.n++;
++        if (res.list.length < 6) res.list.push(String(id).split("-").pop() + "호 " + r.co.t.replace(":00", "시") + (r.co.k === "24H" ? "(24시간)" : ""));
++        if (st.rdate === T) st.svc[id] = Object.assign({ id: S.sid(T, id) }, cur);
++      }
++      if (r.ci && !(cur && cur.prio)) {
++        cur = await S.prio(T, id, cur, a, r.ci.t); res.ci++;
++        if (st.rdate === T) st.svc[id] = Object.assign({ id: S.sid(T, id) }, cur);
++      }
++    }
++    return res;
++  }
+   // ---------- 끌어다 놓기(v0.17) ----------
+   // 화면 어디에 놓아도 예약표가 반영된다. 올릴 수 있는 사람은 버튼과 같다(프론트·관리자). 설정 화면에서는 청소표도 받는다.
+   const canDrop = () => st.role === "FO" || OPS.isMgr(st.role);
+@@ -1301,6 +1326,10 @@
+     return null;
+   }
+   function deptTop() {
++    const mu = memoUnread(), ms = mu.length && st.tab !== "memo" ? `<button type="button" class="memostrip" data-tab="memo"><b>새 메모 ${mu.length}</b><span>${esc(OPS.deptName(mu[0].role))} ${esc(nameOf(mu[0].uid, mu[0].by) || "")}: ${esc(String(mu[0].text || "").slice(0, 60))}</span><em>메모판 →</em></button>` : "";
++    return ms + deptTop0();
++  }
++  function deptTop0() {
+     if (st.locked || OPS.isMgr(st.role) || st.tab !== homeTab(st.role) || st.rdate !== OPS.ymd(Date.now()) || boardM() === DEMO) return "";
+     let D; try { D = ctlData(); } catch (e) { return ""; }
+     const n = nextAction(D);
+@@ -1747,7 +1776,14 @@
+   }
+ 
+   // [web] 2026-11-29 상태 색 통일: 청소·재실 칩도 현황판 띠와 같은 단계 색(cleanStage 하나로 정함). 어느 부서 화면이든 같은 상태 = 같은 색
+-  function chip(x) { const t = OPS.Svc.status(x), c = cleanStage(x); return `<span class="chip ${c ? "cs cs-" + c.k : SVC_CLS[t] || ""}">${esc(t)}</span>`; }
++  function chip(x) { const t = OPS.Svc.status(x), c = cleanStage(x); return `<span class="chip ${c ? "cs cs-" + c.k : SVC_CLS[t] || ""}">${esc(t)}</span>` + sheetChip(x); }
++  // [web] 2026-12-02 예약표 메모에서 온 시각 표시: 24시간 스테이(퇴실·입실) · 예약표 레이트 체크아웃
++  function sheetChip(x) {
++    const rs = roomState(x.id, st.rdate) || {}, s = x.s || {};
++    if ((x.type === "out" && rs.co && rs.co.k === "24H" && !s.done) || (rs.ci && rs.ci.k === "24H")) return `<span class="chip k" title="예약표 메모: 24시간 스테이 상품">24시간 스테이${rs.ci && rs.ci.k === "24H" ? " 입실 " + esc(rs.ci.t) : ""}</span>`;
++    if (x.type === "out" && s.late && s.late.by === "예약표 자동" && !s.co) return `<span class="chip k" title="예약표 메모에서 자동으로 넣은 레이트 체크아웃(프론트가 바꿀 수 있음)">예약표 LCO</span>`;
++    return "";
++  }
+   // [web] 읽음 표시: 프론트→키핑(퇴실 완료·재실 요청)은 "키핑 읽음", 키핑→프론트(입실 가능)는 "프론트 읽음"
+   const rdWho = o => `${tAt(o)} ${nameOf(o.uid, o.by && o.by !== "(이름 없음)" ? o.by : "") || ""}`.trim();
+   function foRead(x) {
+@@ -3369,6 +3405,84 @@
+     return L;
+   }
+   const hvOf = r => (st.handovers || []).filter(h => OPS.isMgr(r) || h.dept === r).sort((a, b) => b.at - a.at);
++  // ---------- [web] 2026-12-02 메모판: 부서끼리 자유 메모(인수인계·전달·부탁 무엇이든) 한곳에서 ----------
++  //   받는 곳: 전체·프론트·키핑·시설·SYSTEM OWNER. 받은 부서가 "확인"을 누르면 누가·언제 남는다(부서별 칸 r_FO… — 동시에 눌러도 서로 안 지움)
++  //   지우지 않는다(기록). 다 된 메모는 "끝냄"으로 아래 "끝난 메모"로. 고정 메모는 늘 위
++  const COL_MEMO = "memos", MEMO_TO = [["ALL", "전체"], ["FO", "프론트"], ["HK", "키핑"], ["FM", "시설"], ["MG", "SYSTEM OWNER"]];
++  const memoFor = (m, r) => m.to === "ALL" || m.to === r;
++  const memoReadBy = (m, r) => m["r_" + r];
++  function memoUnread() { const r = st.role; return (st.memos || []).filter(m => !m.done && m.role !== r && memoFor(m, r) && !memoReadBy(m, r)).sort((a, b) => b.at - a.at); }
++  let memoSeen = null;
++  function memoIncoming(list) {
++    const ids = new Set(list.map(m => m.id));
++    if (memoSeen) { const fresh = list.filter(m => !memoSeen.has(m.id) && m.role !== st.role && memoFor(m, st.role) && Date.now() - m.at < 120000); if (fresh.length) { const m = fresh[0]; toast(`새 메모 · ${OPS.deptName(m.role)} → ${m.to === "ALL" ? "전체" : OPS.deptName(m.to)}: ${String(m.text).slice(0, 50)}`, "hot"); buzz(); } }
++    memoSeen = ids;
++  }
++  async function memoAdd() {
++    const txt = OPS.mask(String(($("memoTxt") || {}).value || "").trim()).slice(0, 800);
++    if (!txt) { flash("메모 내용을 적어 주십시오."); if ($("memoTxt")) $("memoTxt").focus(); return; }
++    const a = actor(), room = String(($("memoRoom") || {}).value || "").replace(/호$/, "").trim().slice(0, 8);
++    const doc = { at: Date.now(), by: a.name || "", uid: a.uid || "", role: a.role, to: st.memoTo || "ALL", room, text: txt, pin: !!st.memoPin, done: null, propertyId: OPS.CTX.propertyId };
++    doc["r_" + a.role] = { at: doc.at, by: a.name || "", uid: a.uid || "" };   // 쓴 부서는 읽은 것으로
++    await Store.add(COL_MEMO, doc);
++    st.memoPin = false; if ($("memoTxt")) $("memoTxt").value = ""; if ($("memoRoom")) $("memoRoom").value = "";
++    toast(`✓ 메모를 남겼습니다 → ${(MEMO_TO.find(x => x[0] === doc.to) || [])[1]}`, "ok"); render();
++  }
++  async function memoAct(act, id) {
++    const m = (st.memos || []).find(x => x.id === id); if (!m) return;
++    const a = actor(), by = { at: Date.now(), by: a.name || "", uid: a.uid || "" }, p = {};
++    if (act === "read") p["r_" + a.role] = by;
++    else if (act === "done") { p.done = Object.assign({ role: a.role }, by); p["r_" + a.role] = m["r_" + a.role] || by; }
++    else if (act === "undone") p.done = null;
++    else if (act === "pin" || act === "unpin") p.pin = act === "pin";
++    if (Store.merge) await Store.merge(COL_MEMO, id, p); else { const c = Object.assign({}, m, p); delete c.id; await Store.set(COL_MEMO, id, c); }
++    toast(act === "read" ? "✓ 확인했습니다" : act === "done" ? "✓ 끝냄 — 아래 '끝난 메모'로 옮겼습니다" : act === "undone" ? "다시 열었습니다" : act === "pin" ? "✓ 위에 고정했습니다" : "고정을 풀었습니다", "ok");
++  }
++  function memoCard(m) {
++    const r = st.role, mine = m.role === r, need = !m.done && !mine && memoFor(m, r) && !memoReadBy(m, r), toN = m.to === "ALL" ? "전체" : OPS.deptName(m.to);
++    const targets = m.to === "ALL" ? ["FO", "HK", "FM", "MG"].filter(d => d !== m.role) : [m.to];
++    const reads = targets.map(d => { const x = memoReadBy(m, d); return `<span class="mr ${x ? "ok" : ""}">${esc(OPS.deptName(d))} ${x ? "확인 " + esc(rdTime(x.at)) + (x.by ? " " + esc(nameOf(x.uid, x.by)) : "") : "아직"}</span>`; }).join("");
++    const canEnd = mine || OPS.isMgr(r) || memoFor(m, r);
++    return `<article class="memo ${need ? "need" : ""} ${m.pin && !m.done ? "pin" : ""} dc-b-${esc(m.role)}">
++      <div class="mh"><span class="dc dc-${esc(m.role)}">${esc(OPS.deptName(m.role))}</span><b>${esc(nameOf(m.uid, m.by) || "(이름 없음)")}</b><span class="to">→ ${esc(toN)}</span>${m.room ? `<span class="chip k">${esc(m.room)}호</span>` : ""}${m.pin && !m.done ? `<span class="chip warn">고정</span>` : ""}<time>${esc(ago(m.at))} · ${esc(hm(m.at))}</time></div>
++      <p class="mt">${esc(m.text)}</p>
++      <div class="mf"><span class="mrs">${reads}</span><span class="ma">${need ? `<button type="button" class="btn sm main" data-memo="read" data-id="${esc(m.id)}">확인</button>` : ""}${m.done ? `<span class="sub" style="margin:0">끝냄 ${esc(rdTime(m.done.at))} ${esc(nameOf(m.done.uid, m.done.by) || "")}</span> <button type="button" class="lnk" data-memo="undone" data-id="${esc(m.id)}">다시 열기</button>` : `${mine || OPS.isMgr(r) ? `<button type="button" class="btn sm" data-memo="${m.pin ? "unpin" : "pin"}" data-id="${esc(m.id)}">${m.pin ? "고정 풀기" : "위에 고정"}</button>` : ""}${canEnd ? `<button type="button" class="btn sm" data-memo="done" data-id="${esc(m.id)}">끝냄</button>` : ""}`}</span></div>
++    </article>`;
++  }
++  function memoView() {
++    const r = st.role, f = st.memoF || "all", all = (st.memos || []).slice().sort((a, b) => b.at - a.at);
++    const open = all.filter(m => !m.done), unread = memoUnread();
++    const pick = f === "in" ? open.filter(m => m.role !== r && memoFor(m, r)) : f === "out" ? open.filter(m => m.role === r) : f === "unread" ? unread : open;
++    const list = pick.filter(m => m.pin).concat(pick.filter(m => !m.pin));
++    const done = all.filter(m => m.done).sort((a, b) => b.done.at - a.done.at).slice(0, st.memoMore ? 200 : 20);
++    const chips = [["all", "열린 메모 " + open.length], ["unread", "확인 안 한 것 " + unread.length], ["in", "우리 부서에 온 것"], ["out", "우리가 쓴 것"]];
++    const to = st.memoTo || "ALL";
++    return `<div class="cols memob"><div>
++      <section class="card memobd"><h2>메모판 <span class="c">${open.length}</span><button type="button" class="btn sm memogo" data-memogo="1">＋ 메모 쓰기</button></h2>
++        <div class="chips">${chips.map(([k, n]) => `<button type="button" data-memof="${k}" aria-pressed="${f === k}">${esc(n)}</button>`).join("")}</div>
++        ${list.length ? `<div class="memol">${list.map(memoCard).join("")}</div>` : `<div class="empty">${f === "unread" ? "확인할 메모가 없습니다." : "열린 메모가 없습니다."}</div>`}
++      </section>
++      <details class="card fold" data-fold="memodone" ${foldOpen("memodone", false) ? "open" : ""}><summary><b>끝난 메모</b> <span class="c">${all.filter(m => m.done).length}</span></summary>${done.length ? `<div class="memol">${done.map(memoCard).join("")}</div>${!st.memoMore && all.filter(m => m.done).length > 20 ? `<button type="button" class="lnk" data-memomore="1">더 보기</button>` : ""}` : `<p class="sub">없습니다.</p>`}</details>
++    </div><div>
++      <section class="card memow"><h2>메모 남기기</h2>
++        <div class="chips" role="group" aria-label="받는 곳">${MEMO_TO.filter(([k]) => k !== r).map(([k, n]) => `<button type="button" data-memoto="${k}" aria-pressed="${to === k}">${esc(n)}</button>`).join("")}</div>
++        <form data-keep id="memoForm" onsubmit="return false"><textarea id="memoTxt" rows="4" maxlength="800" placeholder="부서끼리 전할 말 무엇이든. 예) 1207호 손님 23시 도착 — 키 미리 준비 / 1504호 리모컨 부품 내일 입고 / 오늘 수건 재고 부족"></textarea>
++        <div class="memof"><input id="memoRoom" maxlength="8" inputmode="numeric" placeholder="객실(선택)"><label class="tg"><input type="checkbox" data-memopin ${st.memoPin ? "checked" : ""}> 위에 고정</label><button type="button" class="btn main" data-memoadd="1">남기기</button></div></form>
++        <p class="sub hint">투숙객 이름·연락처·카드번호는 적지 마십시오(자동으로 가려집니다). 메모는 지워지지 않고 기록으로 남습니다.</p></section>
++      <details class="card fold" data-fold="shiftin" ${foldOpen("shiftin", false) ? "open" : ""}><summary><b>근무 마감 · 인수인계 기록</b> <span class="sub" style="margin:0">근무 시작/끝 · 남은 것 넘기기</span></summary><div class="shiftin">${shiftView()}</div></details>
++    </div></div>`;
++  }
++  document.addEventListener("click", e => {
++    const t = e.target.closest && e.target.closest("[data-memoto],[data-memof],[data-memo],[data-memoadd],[data-memomore],[data-memogo]"); if (!t) return;
++    if (t.dataset.memoto) { st.memoTo = t.dataset.memoto; render(); return; }
++    if (t.dataset.memof) { st.memoF = t.dataset.memof; render(); return; }
++    if (t.dataset.memomore) { st.memoMore = true; render(); return; }
++    if (t.dataset.memogo) { const f = $("memoTxt"); if (f) { f.scrollIntoView({ block: "center" }); f.focus({ preventScroll: true }); } return; }
++    if (t.dataset.memoadd) { t.disabled = true; memoAdd().catch(err => flash("메모 저장 실패: " + (err.message || err))).finally(() => { t.disabled = false; }); return; }
++    if (t.dataset.memo) { t.disabled = true; memoAct(t.dataset.memo, t.dataset.id).catch(err => flash("저장 실패: " + (err.message || err))); }
++  });
++  document.addEventListener("change", e => { if (e.target.matches && e.target.matches("[data-memopin]")) st.memoPin = e.target.checked; });
++  document.addEventListener("keydown", e => { if (e.target && e.target.id === "memoTxt" && e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); memoAdd(); } });
+   function shiftView() {
+     const r = st.role, L = leftItems(r), tot = L.reduce((a, x) => a + x.n, 0), hos = hvOf(r).slice(0, 12), S0 = shiftStart();
+     const mine = hos.find(h => h.dept === r && h.at >= S0);
+@@ -3706,7 +3820,7 @@
+     const viewSw = (st.tab === "board" || st.tab === "ctl") && canCtl() ? `<div class="viewsw" role="group" aria-label="현황판 보기"><button type="button" data-tab="board" aria-pressed="${st.tab === "board"}">객실 판</button><button type="button" data-tab="ctl" aria-pressed="${st.tab === "ctl"}">운영 요약</button></div>` : "";
+     const back = st.tab === "board" || st.tab === "ctl" ? viewSw : `<div class="backbar"><button type="button" class="home" data-tab="board"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>현황판</button><h1>${esc(tabName)}</h1></div>`;
+     const anc = anchorCapture();
+-    $("view").innerHTML = dropMsgHtml() + back + incomingBar() + deptTop() + dutyBar() + (st.tab === "ctl" ? ctlView() : st.tab === "dash" ? dashView() : st.tab === "naudit" ? naView() : st.tab === "board" ? boardView() : st.tab === "inbox" ? inboxView() : st.tab === "svc" ? svcView() : st.tab === "desk" ? deskView() : st.tab === "work" ? hubView() : st.tab === "log" ? logView() : st.tab === "rooms" ? archView() : st.tab === "settings" ? settingsView() : st.tab === "shift" ? shiftView() : laterView(st.tab));
++    $("view").innerHTML = dropMsgHtml() + back + incomingBar() + deptTop() + dutyBar() + (st.tab === "ctl" ? ctlView() : st.tab === "dash" ? dashView() : st.tab === "naudit" ? naView() : st.tab === "board" ? boardView() : st.tab === "inbox" ? inboxView() : st.tab === "svc" ? svcView() : st.tab === "desk" ? deskView() : st.tab === "work" ? hubView() : st.tab === "log" ? logView() : st.tab === "rooms" ? archView() : st.tab === "settings" ? settingsView() : st.tab === "shift" ? shiftView() : st.tab === "memo" ? memoView() : laterView(st.tab));
+     if (keep) restoreForm(keep);
+     restoreInputs(keepD);
+     if ($("rcForm")) tplPaint();   // [web] 다시 그린 뒤에도 템플릿 미리 보기 유지
+@@ -4219,6 +4333,7 @@
+     Store.watch(COL.stock, list => { st.stockAll = list; dayFilter(); if (st.tab === "desk" || st.tab === "svc") soon(); }, err);
+     Store.watch(COL_HO, list => { st.handoffs = list; if (st.tab === "work") soon(); }, err);
+     dutyWatch(); loadRoster();   // [web] 근무 인원
++    Store.watch(COL_MEMO, list => { memoIncoming(list); st.memos = list; soon(); }, err);   // [web] 메모판
+     Store.watch(COL_HV, list => { st.handovers = list; if (st.tab === "work" || st.tab === "shift") soon(); }, err);   // [web] 근무 마감·인수인계   // [web] 인수 확인 기록
+     setInterval(() => {
+       const t = OPS.ymd(Date.now());
+diff --git a/js/rooms.js b/js/rooms.js
+index 4de5d89..f7b8ee7 100644
+--- a/js/rooms.js
++++ b/js/rooms.js
+@@ -94,13 +94,22 @@
+     dayFrom(stays, T, learnedMaster, bm, history) {
+       bm = bm || { main: "main", annex: "annex" };
+       const g = CT().generate(stays, T, history || {}, learnedMaster || { main: {}, annex: {} }, {});
+-      const out = {};
++      const out = {}, Y = this.addDays(T, -1);
++      // [web] 2026-12-02 퇴실 시각(레이트 체크아웃·24시간 스테이)·24시간 스테이 입실 시각: 그 숙박 칸 메모에서 읽은 값(seocho-ct coTime)
++      const cover = (R, d) => Object.values((R && R.cells) || {}).find(c => c.s <= d && d <= c.e) || null;
++      const ltOf = (R, c) => { if (!c) return null; if (c.lt) return c.lt; const st0 = CT().stayStart(R, c), c0 = st0 && R.cells[st0]; return (c0 && c0.lt) || null; };
++      const addTimes = (o, R) => {
++        if (!o || !R) return;
++        if (o.stay === "퇴실" || o.stay === "퇴실·입실") { const lt = ltOf(R, cover(R, Y)); if (lt && lt.co) o.co = { t: lt.co, k: lt.k }; }
++        if (o.stay === "입실" || o.stay === "퇴실·입실") { const c = R.cells[T], lt = c && c.lt; if (lt && lt.k === "24H" && lt.ci) o.ci = { t: lt.ci, k: "24H" }; }
++      };
+       ["main", "annex"].forEach(src => {
+         const b = bm[src];
+         (g[src] || []).forEach(r => {
+           const flags = (r.flags || []).concat(r.risk || []).filter(f => !/객실구분 미확인|청소표 없음/.test(f)).slice(0, 3);
+           out[roomId(b, r.room)] = { stay: r.state || "연박", clean: r.kind || "", sameDayIn: r.today === "당일", flags };
+           if (typeof r.day === "number") out[roomId(b, r.room)].day = r.day;   // [web] 체크인 후 며칠째(7일 점검용)
++          addTimes(out[roomId(b, r.room)], stays && stays[src] && stays[src].rooms[r.room]);
+         });
+         const S = stays && stays[src];
+         if (!S) return;
+@@ -109,6 +118,7 @@
+           if (out[id]) return;
+           const c = R.cells[T];
+           out[id] = c ? { stay: "입실", clean: "", flags: c.txt ? ["예약표 표기 " + c.txt] : [] } : { stay: "공실", clean: "", flags: [] };
++          addTimes(out[id], R);
+         });
+       });
+       return out;
+diff --git a/js/seocho-ct.js b/js/seocho-ct.js
+index cd5526c..830894f 100644
+--- a/js/seocho-ct.js
++++ b/js/seocho-ct.js
+@@ -21,6 +21,31 @@ const k = m[1];
+ return /고다/.test(k) ? "아고다" : /트립/.test(k) ? "트립" : /다트래블|디다/.test(k) ? "디다" : /비엔비|에어비앤비/.test(k) ? "에어비앤비" : k;
+ };
+ const OCC_TXT = /^(VIP|UHC|마케팅|본사|CELL|하자발생|무료숙박권|Miss)(?![A-Za-z0-9가-힣])/i;
++// [web] 2026-12-02 칸 메모에서 퇴실 시각 읽기(이름·연락처는 읽지 않음). 결과만 남긴다: { k: "24H"|"LCO", co: "14:00", ci?: "14:00" }
++//   24시간 스테이: "24시간 스테이 - 오후 2시 체크인, 오후 2시 체크아웃" · "(체크인 14시/체크아웃 14시)" · "24 Hours Stay - 2 PM Check-Out" (시각이 없으면 14시)
++//   레이트 체크아웃: "13시 레이트 체크아웃" · "12시 LCO 제공" · "LCO 12:00" · "~13시 레이트체크아웃" (레이트 체크인·OTA 안내 문구·시각 없는 줄은 제외)
++const hhmm2 = (h, m, pm) => { h = +h; if (pm && h < 12) h += 12; return h >= 0 && h <= 23 ? String(h).padStart(2, "0") + ":" + String(+(m || 0)).padStart(2, "0") : ""; };
++function coTime(cm) {
++const t = s(cm);
++if (!t) return null;
++const T24 = /24\s*시간|24\s*(h|hours?|hrs?)\s*(스테이|투숙|stay)|24\s*스테이|스테이\s*24/i;   // "24H 오픈" 같은 운영 메모는 제외
++if (T24.test(t)) {
++const pick = re => { const m = t.match(re); return m ? hhmm2(m[2], m[3], /오후|pm/i.test(m[1] || "") || /pm/i.test(m[4] || "")) : ""; };
++const co = pick(/(오후|오전|pm|am)?\s*(\d{1,2})(?:\s*[:시]\s*(\d{2})?)?\s*(?:시)?\s*(pm|am)?\s*(?:체크\s*아웃|check\s*-?\s*out)/i) || (t.match(/체크\s*아웃\s*(\d{1,2})\s*[:시]\s*(\d{2})?/) ? hhmm2(RegExp.$1, RegExp.$2) : "");
++const ci = pick(/(오후|오전|pm|am)?\s*(\d{1,2})(?:\s*[:시]\s*(\d{2})?)?\s*(?:시)?\s*(pm|am)?\s*(?:체크\s*인|check\s*-?\s*in)/i) || (t.match(/체크\s*인\s*(\d{1,2})\s*[:시]\s*(\d{2})?/) ? hhmm2(RegExp.$1, RegExp.$2) : "");
++const ok = x => x && x >= "10:00" && x <= "20:00";
++return { k: "24H", co: ok(co) ? co : "14:00", ci: ok(ci) ? ci : "14:00" };
++}
++for (const line of t.split(/\r?\n/)) {
++if (/체크\s*인|check\s*-?\s*in|\$\{|문의/i.test(line)) continue;
++if (!/레이트|lco|l\.c\.o|late\s*check\s*-?\s*out/i.test(line)) continue;
++const m = line.match(/(\d{1,2})\s*:\s*(\d{2})/) || line.match(/(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분)?/);
++if (!m) continue;
++const v = hhmm2(m[1], m[2]);
++if (v && v >= "11:30" && v <= "20:00") return { k: "LCO", co: v };
++}
++return null;
++}
+ const txtKey = t => (String(t || "").match(OCC_TXT) || [ "" ])[0].toUpperCase();
+ const BLDG = {
+ main: "본관",
+@@ -294,6 +319,7 @@ a: x.t === "n" ? x.v : null,
+ cci: ik.ci,
+ cco: ik.co,
+ ids: ik.ids,
++lt: coTime(cm),   // [web] 퇴실 시각(레이트 체크아웃·24시간 스테이)
+ rc: [ r, c, end ]
+ };
+ });
+@@ -863,6 +889,7 @@ any = true;
+ return any;
+ }
+ return {
++coTime: coTime,
+ stayStart: stayStart,
+ stayEnd: stayEnd,
+ readMonthBorders: readMonthBorders,
+diff --git a/tools/qa/run-all.sh b/tools/qa/run-all.sh
+index 7dafdd4..ce2b3e3 100755
+--- a/tools/qa/run-all.sh
++++ b/tools/qa/run-all.sh
+@@ -43,7 +43,7 @@ PY
+   cp "$ROOT/index.html" "$W/site/gate.html"   # 로그인 첫 화면 시험용(ui-brand: Supabase 라이브러리·서버 응답은 시험 안에서 대신 준다)
+   (cd "$W/site" && python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1 & echo $! > "$W/srv.pid"); sleep 1
+   cp "$QA"/ui-*.js "$W/"; mkdir -p "$W/scripts"; cp "$QA"/ui-*.js "$W/scripts/"
+-  for t in ui-scen ui-asg ui-board ui-vip ui-autoreq ui-home ui-mgr ui-shift ui-duty ui-r3 ui-ctl ui-s2 ui-color ui-s3 ui-snap ui-brand ui-naudit ui-fb ui-signup ui-ia; do
++  for t in ui-scen ui-asg ui-board ui-vip ui-autoreq ui-home ui-mgr ui-shift ui-duty ui-r3 ui-ctl ui-s2 ui-color ui-s3 ui-snap ui-brand ui-naudit ui-fb ui-signup ui-ia ui-memo; do
+     echo "-- $t"; S="$W" timeout 600 node "$W/$t.js" > "$W/$t.log" 2>&1; RC=$?
+     # 시험 스크립트가 중간에 죽으면(예외·시간 초과) FAIL 줄이 없어도 실패로 친다
+     [ $RC -ne 0 ] && { echo "   시험 중단(종료 코드 $RC):"; grep -E "Error|Timeout|at " "$W/$t.log" | head -3 | sed 's/^/     /'; FAIL=1; }
+diff --git a/tools/qa/ui-duty.js b/tools/qa/ui-duty.js
+index 7f7969e..0b65bac 100644
+--- a/tools/qa/ui-duty.js
++++ b/tools/qa/ui-duty.js
+@@ -32,7 +32,7 @@ const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? '
+   const open = async (role, time) => { if (p) await p.close(); p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept()); await p.clock.install({ time: new Date(`${D2}T${time}:00+09:00`) });
+     await p.goto('http://127.0.0.1:8765/local.html#' + role); await p.waitForTimeout(600);
+     const k = p.locator('#lock button:visible', { hasText: { mg: '관리자', hk: '키핑', fo: '프론트' }[role] }).first(); if (await k.count()) await k.click(); await p.waitForTimeout(600); };
+-  const go = async tab => { await p.click('#menuBtn'); await p.waitForTimeout(400); await p.locator(`[data-tab="${tab}"]`).filter({ visible: true }).first().click(); await p.waitForTimeout(600); };
++  const go = async tab => { const t0 = tab === 'shift' ? 'memo' : tab; await p.click('#menuBtn'); await p.waitForTimeout(400); await p.locator(`[data-tab="${t0}"]`).filter({ visible: true }).first().click(); await p.waitForTimeout(600); if (tab === 'shift') { await p.evaluate(() => { const d = document.querySelector('[data-fold="shiftin"]'); if (d && !d.open) { d.open = true; d.dispatchEvent(new Event('toggle')); } }); await p.waitForTimeout(300); } };   // 2026-12-02 근무 마감은 메모판 안
+   // 1) 키핑: 근무 시작 전 알림 → 이름 고르고 근무 시작 → 근무 끝
+   await open('hk', '10:00');
+   const bar = await p.locator('.dutybar').count();
+diff --git a/tools/qa/ui-memo.js b/tools/qa/ui-memo.js
+new file mode 100644
+index 0000000..4a13950
+--- /dev/null
++++ b/tools/qa/ui-memo.js
+@@ -0,0 +1,51 @@
++// 2026-12-02 ① 예약표 메모의 퇴실 시각(레이트 체크아웃·24시간 스테이) 읽기 ② 메모판(부서끼리 자유 메모 · 확인 · 끝냄 · 고정)
++const { open, chromium } = require('./ui-common.js');
++const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
++(async () => {
++  const b = await chromium.launch();
++  const { ctx, page, log } = await open(b, { role: 'fo', time: '2026-12-02T10:00:00+09:00' });
++  // ① 메모 읽기 규칙
++  const T = await page.evaluate(() => { const f = OPS.SeochoCT.coTime; return [
++    ['1 X 본관 디럭스 더블 24시간 스테이 - 오후 2시 체크인, 오후 2시 체크아웃 (1016472437)', '24H 14:00'], ['본관 Standard Double(24시간 스테이★(체크인 14시/체크아웃 14시))', '24H 14:00'],
++    ['1 X Main Standard Double 24 Hours Stay - 2 PM Check-In, 2 PM Check-Out', '24H 14:00'], ['24시간 스테이 - 오후 3시 체크인, 오후 3시 체크아웃', '24H 15:00'],
++    ['*13시 레이트 체크아웃', 'LCO 13:00'], ['12시 LCO 제공', 'LCO 12:00'], ['좋은 리뷰 무상 LCO 12:00 퇴실예정', 'LCO 12:00'], ['*~13시 레이트 체크아웃*', 'LCO 13:00'],
++    ['19시 레이트 체크인 특가, 연박불가', ''], ['*레이트 체크아웃 문의', ''], ['${1}${Unit1}까지 레이트 체크아웃, 얼리 체크인', ''], ['12/29 24H 오픈', ''], ['레이트 체크아웃', '']
++  ].map(([t, want]) => { const r = f(t); const got = r ? r.k + ' ' + r.co : ''; return { t: t.slice(0, 30), want, got, ok: got === want }; }); });
++  const bad = T.filter(x => !x.ok);
++  rec('예약표 메모 → 퇴실 시각(24시간 스테이 · LCO, 레이트 체크인·문의·OTA 문구·24H 오픈 제외)', !bad.length, bad.length ? JSON.stringify(bad) : `${T.length}개 모두 맞음`);
++  // ② 프론트 → 키핑 메모
++  await page.evaluate(() => document.querySelector('[data-tab="memo"]').click()); await page.waitForTimeout(400);
++  const inMenu = await page.evaluate(() => [...document.querySelectorAll('#tabs [data-tab]')].map(x => x.dataset.tab));
++  rec('메뉴: 메모판(지금 할 일) · 교대·인수인계는 메모판 안으로', inMenu.includes('memo') && !inMenu.includes('shift') && inMenu.indexOf('memo') < inMenu.indexOf('desk'), inMenu.join(','));
++  await page.click('[data-memoto="HK"]'); await page.waitForTimeout(150);
++  await page.fill('#memoTxt', '1207호 손님 23시 도착 — 키 미리 준비 부탁'); await page.fill('#memoRoom', '1207');
++  await page.evaluate(() => { window.dispatchEvent(new Event('ops-pending')); }); await page.waitForTimeout(300);   // 다시 그려도 적던 글 유지
++  const kept = await page.inputValue('#memoTxt');
++  await page.click('[data-memoadd]'); await page.waitForTimeout(500);
++  const c1 = await page.evaluate(() => { const m = document.querySelector('.memol .memo'); return m ? m.innerText.replace(/\s+/g, ' ') : ''; });
++  rec('메모 남기기: 다시 그려도 글 유지 · 카드(프론트 → 키핑 · 1207호 · 키핑 아직)', /키 미리 준비/.test(kept) && /프론트/.test(c1) && /→ 키핑/.test(c1) && /1207호/.test(c1) && /키핑 아직/.test(c1), c1.slice(0, 90));
++  // 키핑으로: 메뉴 숫자 · 첫 화면 줄 · 확인
++  await page.evaluate(() => { location.hash = '#hk'; }); await page.reload(); await page.waitForTimeout(800);
++  { const k0 = page.locator('#lock button:visible', { hasText: '키핑' }).first(); if (await k0.count()) { await k0.click(); await page.waitForTimeout(500); } }
++  const hk = await page.evaluate(() => ({ badge: (document.querySelector('#tabs [data-tab="memo"] .tbadge') || {}).textContent || '', strip: (document.querySelector('.memostrip') || {}).textContent || '' }));
++  rec('키핑: 메뉴 "메모판 1" · 첫 화면에 "새 메모" 줄', hk.badge === '1' && /새 메모 1/.test(hk.strip) && /1207/.test(hk.strip), JSON.stringify(hk).slice(0, 120));
++  await page.click('.memostrip'); await page.waitForTimeout(400);
++  await page.click('.memo.need [data-memo="read"]'); await page.waitForTimeout(500);
++  const hk2 = await page.evaluate(() => ({ badge: (document.querySelector('#tabs [data-tab="memo"] .tbadge') || {}).textContent || '', card: document.querySelector('.memol .memo').innerText.replace(/\s+/g, ' ') }));
++  rec('키핑 확인 → 숫자 사라짐 · "키핑 확인 시각"', hk2.badge === '' && /키핑 확인 \d/.test(hk2.card), hk2.card.slice(0, 100));
++  // 키핑이 전체에 고정 메모
++  await page.click('[data-memoto="ALL"]'); await page.fill('#memoTxt', '오늘 수건 재고 부족 — 16시 입고'); await page.check('[data-memopin]'); await page.click('[data-memoadd]'); await page.waitForTimeout(500);
++  const first = await page.evaluate(() => document.querySelector('.memol .memo').innerText.replace(/\s+/g, ' '));
++  rec('고정 메모는 맨 위 · 전체에게(프론트·시설·SYSTEM OWNER 확인 칸)', /수건 재고/.test(first) && /고정/.test(first) && /프론트 아직/.test(first) && /시설 아직/.test(first), first.slice(0, 120));
++  // 끝냄 → 끝난 메모
++  await page.click('.memol .memo [data-memo="done"]'); await page.waitForTimeout(500);
++  const fin = await page.evaluate(() => ({ open: document.querySelectorAll('.memob > div > section:nth-of-type(2) .memo').length, doneN: (document.querySelector('[data-fold="memodone"] summary .c') || {}).textContent }));
++  rec('끝냄 → 끝난 메모로(지우지 않음)', fin.doneN === '1', JSON.stringify(fin));
++  // 근무 마감은 메모판 안
++  const sh = await page.evaluate(() => !!document.querySelector('[data-fold="shiftin"] #hvForm'));
++  rec('메모판 안 "근무 마감 · 인수인계 기록"(근무 마감 양식)', sh, String(sh));
++  rec('오류 없음', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
++  await ctx.close(); await b.close();
++  console.log(`결과: ${R.filter(Boolean).length}/${R.length}`);
++  process.exit(R.every(Boolean) ? 0 : 1);
++})();
+diff --git a/tools/qa/ui-scen.js b/tools/qa/ui-scen.js
+index e9c7412..c2345dd 100644
+--- a/tools/qa/ui-scen.js
++++ b/tools/qa/ui-scen.js
+@@ -20,7 +20,7 @@ async function as(role, time, mobile) {
+   cur = p; taps = 0; return p;
+ }
+ const tap = async (loc, o) => { taps++; await loc.evaluate(e => e.scrollIntoView({ block: 'center' })).catch(() => {}); await loc.click(Object.assign({ timeout: 5000 }, o || {})); await cur.waitForTimeout(250); };
+-const menu = async tab => { await tap(cur.locator('#menuBtn')); await cur.waitForTimeout(350); const t = cur.locator(`[data-tab="${tab}"]`).filter({ visible: true }).first(); await tap(t); };
++const menu = async tab => { const t0 = tab === 'shift' ? 'memo' : tab; await tap(cur.locator('#menuBtn')); await cur.waitForTimeout(350); const t = cur.locator(`[data-tab="${t0}"]`).filter({ visible: true }).first(); await tap(t); if (tab === 'shift') { await cur.evaluate(() => { const d = document.querySelector('[data-fold="shiftin"]'); if (d && !d.open) { d.open = true; d.dispatchEvent(new Event('toggle')); } }); await cur.waitForTimeout(300); } };   // 2026-12-02 근무 마감은 메모판 안
+ const svcDoc = id => cur.evaluate(k => { const m = JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}'); return m[k] || null; }, '2026-12-02__' + id);
+ const col = c => cur.evaluate(k => JSON.parse(localStorage.getItem('opsFrame:v1:' + k) || '{}'), c);
+ const dlgText = () => cur.evaluate(() => (document.getElementById('dlg').innerText || '').replace(/\n+/g, ' | '));
+diff --git a/tools/qa/ui-shift.js b/tools/qa/ui-shift.js
+index 305b6b3..53912e5 100644
+--- a/tools/qa/ui-shift.js
++++ b/tools/qa/ui-shift.js
+@@ -11,7 +11,7 @@ const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? '
+   const open = async (role, time) => { if (p) await p.close(); p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept()); await p.clock.install({ time: new Date(`${D}T${time}:00+09:00`) });
+     await p.goto('http://127.0.0.1:8765/local.html#' + role); await p.waitForTimeout(600);
+     const k = p.locator('#lock button:visible', { hasText: { hk: '키핑', fo: '프론트', fm: '시설' }[role] }).first(); if (await k.count()) await k.click(); await p.waitForTimeout(500); };
+-  const go = async tab => { await p.click('#menuBtn'); await p.waitForTimeout(400); await p.locator(`[data-tab="${tab}"]`).filter({ visible: true }).first().click(); await p.waitForTimeout(500); };
++  const go = async tab => { const t0 = tab === 'shift' ? 'memo' : tab; await p.click('#menuBtn'); await p.waitForTimeout(400); await p.locator(`[data-tab="${t0}"]`).filter({ visible: true }).first().click(); await p.waitForTimeout(500); if (tab === 'shift') { await p.evaluate(() => { const d = document.querySelector('[data-fold="shiftin"]'); if (d && !d.open) { d.open = true; d.dispatchEvent(new Event('toggle')); } }); await p.waitForTimeout(300); } };   // 2026-12-02 근무 마감은 메모판 안
+   // 키핑 주간 17:50: 몇 방 퇴실 처리(프론트) 후 마감
+   await open('fo', '11:00'); await go('svc');
+   for (let i = 0; i < 3; i++) { const btn = p.locator('#sv-out [data-svc="co"]').first(); if (await btn.count()) { await btn.click(); await p.waitForTimeout(300); } }
+diff --git a/web/web.css b/web/web.css
+index 588c914..c00ca34 100644
+--- a/web/web.css
++++ b/web/web.css
+@@ -1115,3 +1115,29 @@ body.ctltv .viewsw{display:none!important}
+ .top>.whead-theme{flex:none}
+ @media(min-width:601px){.top>.whead-theme{margin-left:auto}.top>.whead-theme~.me{margin-left:0}.top>#connDot~.whead-theme{margin-left:0}}
+ @media(max-width:600px){.top>.whead-theme{width:38px;height:38px;padding:0;justify-content:center}.top>.whead-theme span{display:none}.top>.whead-theme svg{width:18px;height:18px}body.webhead .top{column-gap:6px}body.webhead .top .whoami{padding:0 4px}}
++/* [web] 2026-12-02 메모판 */
++.memostrip{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;width:100%;margin:0 0 12px;padding:12px 16px;border:2px solid var(--accent);border-radius:12px;background:var(--accent-bg);color:var(--ink);text-align:left;cursor:pointer;font-size:15px}
++.memostrip b{font-size:16px}.memostrip span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}.memostrip em{font-style:normal;font-weight:700;color:var(--accent)}
++.memow textarea{width:100%;min-height:110px;margin:8px 0;padding:12px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit;font-size:16px;resize:vertical}
++.memof{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
++.memof input#memoRoom{width:120px;height:44px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px;font-size:16px;background:var(--card);color:var(--ink)}
++.memof .btn.main{margin-left:auto;min-width:120px}
++.memol{display:grid;gap:10px;margin-top:10px}
++.memo{border:1.5px solid var(--line);border-left:5px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--card)}
++.memo.dc-b-FO{border-left-color:#00727A}.memo.dc-b-HK{border-left-color:#7A4FB5}.memo.dc-b-FM{border-left-color:#C46A12}.memo.dc-b-MG{border-left-color:var(--brand,#1a1a1a)}
++.memo.need{box-shadow:0 0 0 2px var(--accent);background:var(--accent-bg)}
++.memo.pin{border-top:3px solid var(--warn)}
++.memo .mh{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:14px}
++.memo .mh .to{color:var(--muted);font-weight:600}
++.memo .mh time{margin-left:auto;color:var(--muted);font-size:12.5px}
++.memo .mt{margin:8px 0;font-size:16px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
++.memo .mf{display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between}
++.memo .mrs{display:flex;flex-wrap:wrap;gap:4px}
++.memo .mr{font-size:12px;padding:2px 8px;border-radius:999px;background:var(--soft);color:var(--muted)}
++.memo .mr.ok{background:var(--ok-bg);color:var(--ok)}
++.memo .ma{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
++.shiftin .cols{display:block}.shiftin .card{margin-top:10px}
++.memobd h2{display:flex;align-items:center;gap:8px}
++.memobd .memogo{margin-left:auto}
++@media(min-width:861px){.memobd .memogo{display:none}}
++@media(min-width:861px){.cols.memob{grid-template-columns:minmax(0,1.5fr) minmax(320px,1fr)}}
+-- 
+2.43.0
+

@@ -1,37 +1,47 @@
 # 개발 방식
 
-**업무 화면은 claude.ai 아티팩트 "통합 업무 시스템"에서 만들고, 이 저장소는 그 화면에 웹 기능(개인 로그인·권한·Supabase)을 덧입혀 운영합니다.**
-DB·서버 함수·로그인·권한은 이 저장소가 원본입니다.
+**이 저장소가 화면·DB·서버 함수·로그인·권한 모두의 원본입니다.** 작업 원칙과 범위는 [CLAUDE.md](CLAUDE.md), 권한 정답표와 감사 기준은 [docs/운영투입-감사-기준.md](docs/운영투입-감사-기준.md)를 따릅니다.
 
-## 아티팩트에서 바꾼 화면을 웹에 반영할 때
-Claude Code에 "아티팩트 바꾼 것 웹판에 반영해줘"라고 요청하면:
-1. 아티팩트 최신 파일(index.html, js/*.js)을 받는다.
-2. `tools/port-artifact.ps1 -From <받은 폴더>` 실행 → `index.html`, `js/` 갱신 + `js/app.js`에 웹 수정(`[web]`) 덧입힘.
-   기준 문장이 바뀌어 맞지 않으면 스크립트가 멈추고 어느 수정인지 알려 준다.
-3. 부서·권한 구조가 바뀌었으면 `web/auth.js`, DB(`supabase/migrations`)도 맞춘다.
-4. localhost(시험 환경)에서 로그인·권한·화면 확인 → 운영 DB 반영 → GitHub에 올림(1~2분 뒤 반영).
+- 처음(2026-11-26)에는 claude.ai 아티팩트 "통합 업무 시스템"(v0.19)의 화면을 옮겨 왔습니다(`tools/artifact-base/`, `tools/port-artifact.ps1`). 그 뒤로는 화면도 이 저장소에서 직접 고칩니다. 아티팩트 옮기기 도구는 2026-11-26 이후 쓰지 않았고 기록으로만 남겨 둡니다.
+- `js/app.js`의 `[web]` 표시는 아티팩트 원본과 달라진 웹 수정이라는 뜻입니다.
+
+## 고치는 순서
+1. 브랜치를 따서 고친다. 묶음 하나 = PR 하나.
+2. 화면 파일을 바꿨으면 배포 버전(`OPS_V`)을 올린다(아래 "배포 버전").
+3. `bash tools/qa/run-all.sh` → **"결과: 통과"**. 새 기능은 `tools/qa/`에 시험을 하나 더 넣는다.
+4. PR 설명에 자동화 전/후(입력·누름 수), 반대 관점, 시험 결과를 적는다(CLAUDE.md "기능 평가 기준").
+5. 대표가 합치라고 하면 main에 합친다. GitHub Pages가 1~2분 뒤 운영 사이트에 반영한다.
+6. DB 규칙(`supabase/migrations`)이 있는 묶음은: 설계 승인 → 코드 main 합침 → 운영 DB 백업 → 운영 적용 → 확인. 운영 적용은 대표 승인 뒤에만 한다.
 
 ## 구조
 | 위치 | 내용 |
 |---|---|
-| `index.html`, `js/` | 업무 화면과 엔진 (아티팩트에서 옮김) |
-| `web/config.js` | 운영/시험 Supabase 주소·공개 키, 부서 공용 계정 목록 |
-| `web/auth.js` | 로그인 화면(개인 아이디 + PIN, 부서 공용 PIN), 첫 로그인 PIN 변경, 잠금, 자동 로그아웃 |
+| `index.html`, `js/` | 업무 화면과 엔진 (`app.js` 화면 · `rooms.js`·`seocho-ct.js`·`stays.js` 예약표·청소표 해석 · `svc.js` 청소 · `desk.js` 불출·재고 · `naudit.js` 나이트 오딧 · `sales.js` 월 매출 · `tpl.js` 고객 응대 템플릿 · `i18n.js` 언어) |
+| `web/config.js` | 운영/시험 Supabase 주소·공개 키(공개되어도 되는 키), 부서 공용 계정 목록(지금은 쓰지 않음, 아래 "로그인") |
+| `web/auth.js` | 로그인 화면(개인 아이디 + PIN), 가입 신청, 첫 로그인 PIN 변경, 잠금, 자동 로그아웃 |
+| `web/header.js`, `web/presence.js`, `web/feedback.js` | 머리글, 접속 중 표시, 의견 보내기 |
+| `web/roommix.js`, `web/plan-seocho.js` | 룸 믹스(건물 전체 운영 현황) 올리기, 서초 층 배치도 |
 | `web/staff.js` | 직원·권한 창, 일반 설정, 감사 로그 |
 | `web/store-supabase.js` | 저장 창구(`OPS.Store`)를 Supabase로 연결 |
 | `web/web.css` | 로그인·직원 창 스타일, 시험 환경 경고 띠 |
-| `supabase/` | DB 변경(migrations), 서버 함수(functions) |
-| `tools/port-artifact.ps1` | 아티팩트 → 웹 반영 도구 |
+| `supabase/` | DB 규칙(migrations), 서버 함수(functions: login · signup · change-pin · staff-admin · ops-reset) |
+| `tools/qa/` | 전체 점검(`run-all.sh`)과 시험들 |
+| `tools/port-artifact.ps1`, `tools/artifact-base/` | 처음 아티팩트 → 웹 옮기기 도구와 원본(기록용, 지금은 쓰지 않음) |
 | `docs/` | 분석 보고서, 설계서 |
-| `backups/` | 운영 데이터 백업 (저장소에 올리지 않음) |
+| `backups/` | 내려받은 운영 데이터 백업 자리 (저장소에 올리지 않음) |
 
 ## 환경
 - 운영: https://lee13-netizen.github.io/uhflat-ops/ → Supabase `vtlzettgvppkjrvipvyj`
 - 시험: localhost 또는 `?env=staging` → Supabase `vgdavojjtfchdlfzngtk` (화면 맨 위 빨간 "시험 환경" 띠)
 
+## 로그인 (2026-12-04 기준)
+- **개인 계정만** 씁니다(개인 아이디 + PIN). 새 직원은 로그인 화면의 "가입 신청" → SYSTEM OWNER·부서장 승인, 또는 관리자가 설정에서 직접 추가합니다.
+- 부서 공용 PIN 로그인은 **꺼져 있습니다**. 서버 설정 `app_settings.legacy_dept_login = false`가 우선하며(SYSTEM OWNER 설정의 스위치), `web/config.js`의 `legacyDeptLogin: true`는 서버 값을 못 읽을 때만 쓰는 기본값입니다. 코드는 아직 남아 있습니다.
+- 직급: 매니저 · 책임 매니저 · 부서장(DB 규칙 0025), 모두 자기 부서만. SYSTEM OWNER는 전체.
+
 ## 지켜야 할 것
 - 저장은 `OPS.Store` 창구로만 한다. 화면 코드에서 Supabase를 직접 부르지 않는다.
-- DB 구조를 바꾸기 전에는 `backups/`에 먼저 백업한다.
+- DB 규칙을 운영에 적용하기 전에는 바뀌는 표를 DB 안에 먼저 백업한다(`private.backup_before_00NN`, 적용 보고에 행 수를 적는다). 유료 요금제 전환 뒤에는 자동 백업도 함께 본다.
 - 비밀 키(service_role)·PIN 비밀값은 코드에 넣지 않는다(서버 함수·Vault에만).
 - 운영 반영 전에 시험 환경에서 먼저 확인한다.
 
@@ -41,7 +51,7 @@ Claude Code에 "아티팩트 바꾼 것 웹판에 반영해줘"라고 요청하�
 bash tools/qa/run-all.sh
 ```
 - 문법 → 34대 동시 사용 하루 시뮬레이션(기록 손실 0이어야 함) → 청소 기록 불러오기 시험 → 청소표 담당 읽기 → 화면 시나리오(프론트·키핑·시설, PC·휴대폰 폭, 분류·미마감·내 방)
-- 끝에 **"결과: 통과"**일 때만 운영 반영. 알려진 미구현(교대·인수인계·업무 마감)은 따로 표시되고 통과로 친다
+- 끝에 **"결과: 통과"**일 때만 운영 반영. (교대·인수인계·근무 마감 시험도 이제 통과해야 한다 — 예전의 "알려진 미구현은 통과로 친다"는 없어짐)
 - 실제 예약 패턴(날짜만)으로 돌리려면 `tools/qa/data/stayIndex.json`을 둔다(저장소에 올리지 않음). 없으면 가짜 숙박 기간을 만든다
 - 새 기능을 넣으면 `tools/qa/`에 시나리오를 하나 더 넣는다
 - 화면 시험은 점검이 직접 띄우는 시험 서버(`127.0.0.1:8765`)를 쓴다. 다른 프로그램이 그 포트를 잡고 있으면(끊긴 이전 점검이 남긴 서버 · 손으로 띄운 시험 서버) 점검이 화면 시험 전에 **"실패: 8765 포트 …"**로 멈춘다 → `pkill -f 'http.server 8765'`로 끄고 다시 돌린다 (2026-12-03~. 전에는 조용히 남의 화면 파일로 돌아, 첫 화면 시험 `ui-brand`·`ui-signup`·`ui-ia`·`ui-auth-tab`만 "첫 화면이 안 그려짐"으로 실패했다)

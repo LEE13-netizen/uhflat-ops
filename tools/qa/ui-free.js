@@ -2,6 +2,7 @@
 //   ① 공실 칸: 알약 글자색 ≠ 바탕색(대비 4.5 이상, 주간·야간) · 칸 바탕 ≠ 화면 바탕(빗금) · 비판매(점선·흐림)와 구분
 //      "오늘 밤 공실 N실"(동 머리글) = 그날 밤 비는 방(빈 방 + 나가고 들어올 예약 없는 방. 비판매·판매 중지·연장 제외) · 누르면 그 방만 · 360px · 층/건물 배치도 좁은 칸 · 운영 상황판 칸
 //   ①-2 만실에 가까운 날(빈 방 0 · 퇴실만 있는 날): 숫자 = 들어올 예약 없는 퇴실 수 · 칸 글자 "퇴실 → 공실" → 입실 가능 뒤 "오늘 밤 공실"(손님 들어올 "입실 대기"와 구분)
+//   ①-3 "오늘 밤 공실"은 프론트 · 관리 화면에만: 키핑 · 시설 화면은 전과 같다(칸 글자 "퇴실" · 분류 "공실" · 머리글 단추 없음 · 무늬 없음). 공실 알약 대비 수정은 모든 부서
 //   ② "확인 필요" 칸 글자가 주황으로 보이는지(같은 CSS 줄에 덮여 먹색이던 것)
 //   ③ 올리기 저장: 다른 기기가 방금 저장한 칸(연박 확정 fix:* · 담당)이 내 화면에 오기 전에 예약표를 올려도 서버에서 사라지지 않는다
 //      (서버는 맨 위 칸 단위로 합친다 → 시험에서는 같은 규칙의 "서버 사본"을 두고 확인) · 합치기가 없는 저장소는 전처럼 통째 저장
@@ -33,7 +34,7 @@ const colorLib = () => { window.__c = { rgb(s) { let m = /rgba?\(([^)]+)\)/.exec
   const init = ([s, th]) => { try { ['FO', 'HK', 'FM', 'MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); if (th) localStorage.setItem('opsFrameUi:theme', th); } catch (e) {} if (!localStorage.getItem('opsFrame:v1:property')) for (const c in s) localStorage.setItem('opsFrame:v1:' + c, typeof s[c] === 'string' ? s[c] : JSON.stringify(s[c])); };
   const open = async (ctx, role, hhmm) => { const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
     await p.clock.install({ time: new Date(`${D}T${hhmm}:00+09:00`) }); await p.goto(URL + '#' + role); await p.waitForTimeout(500);
-    const nm = { fo: '프론트', hk: '키핑', mg: '관리자' }[role]; const k = p.locator('#lock button:visible', { hasText: nm }).first(); if (await k.count()) await k.click(); await p.waitForTimeout(600);
+    const nm = { fo: '프론트', hk: '키핑', fm: '시설', mg: '관리자' }[role]; const k = p.locator('#lock button:visible', { hasText: nm }).first(); if (await k.count()) await k.click(); await p.waitForTimeout(600);
     await p.evaluate(colorLib); return p; };
   const tab = async (p, t) => { await p.evaluate(x => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); const e = document.querySelector('[data-tab="' + x + '"]'); if (e) e.click(); }, t); await p.waitForTimeout(500); };
   const click = async (p, sel) => { await p.evaluate(x => { const e = document.querySelector(x); if (e) e.click(); }, sel); await p.waitForTimeout(350); };
@@ -136,6 +137,42 @@ const colorLib = () => { window.__c = { rgb(s) { let m = /rgba?\(([^)]+)\)/.exec
         await p.waitForTimeout(900); const v = await look();
         rec('D10 연장(하루 더)을 기록하면 빠짐', v.chips[0] && v.chips[0].t === `오늘 밤 공실 ${wantMain - 2}실` && !/st-vac/.test(v.by[ext2].cls), `${v.chips.map(x => x.t).join('|')} · ${ext2} 「${v.by[ext2].txt}」`);
       }
+      await ctx.close();
+    }
+    // ---------- E. "오늘 밤 공실"은 프론트 · 관리 화면에만 — 키핑 · 시설 화면은 전과 같다 ----------
+    const d5 = JSON.parse(JSON.stringify(d4)); d5.property.mix = big.property.mix;
+    const peek = p => p.evaluate(([one, done]) => { const tx = id => { const e = document.querySelector('.rt[data-room="' + id + '"]'); return e ? e.querySelector('.ts').textContent.trim() + '|' + e.className : ''; };
+      return { vac: document.querySelectorAll('.st-vac,.vac-ok').length, chips: document.querySelectorAll('.bsec h2 .c.vac').length, words: [...document.querySelectorAll('.rt[data-room] .ts')].filter(e => /공실/.test(e.textContent)).length,
+        cat: ((document.querySelector('.cat[data-bf="c-free"]') || {}).textContent || '').replace(/\s+/g, ' ').trim(), one: tx(one), done: tx(done), n: document.querySelectorAll('.rt[data-room]').length }; }, [arrId, doneId]);
+    for (const [role, nm] of [['hk', '키핑'], ['fm', '시설']]) {
+      const ctx = await b.newContext({ viewport: { width: 1366, height: 900 }, timezoneId: 'Asia/Seoul', locale: 'ko-KR' }); await ctx.addInitScript(init, [d5, 'day']);
+      const p = await open(ctx, role, '09:10'); await tab(p, 'board'); await click(p, '[data-rb="main"]');
+      const t = await peek(p);
+      rec(`E1 ${nm} 화면: "공실" · "밤 공실" 글자 0 · 머리글 단추 0 · 무늬 0 · 칸 글자는 전처럼 "퇴실"(입실 가능 뒤에도)`, t.n > 50 && t.vac === 0 && t.chips === 0 && t.words === 0 && /^퇴실(\s|\|)/.test(t.one) && /^퇴실(\s|\|)/.test(t.done) && /^공실 0$/.test(t.cat), `칸 ${t.n} · 무늬 ${t.vac} · 단추 ${t.chips} · 공실 글자 ${t.words} · 분류 「${t.cat}」 · 「${t.one.split('|')[0]}」 · 완료 칸 「${t.done.split('|')[0]}」`);
+      await click(p, '[data-bmode="stack"]'); await click(p, '[data-pb="main"]');
+      const sk = await p.evaluate(() => ({ n: document.querySelectorAll('td.sk.ours').length, bad: [...document.querySelectorAll('td.sk.ours')].filter(td => /공|st-vac/.test(td.querySelector('small').textContent + td.className) || /밤 공실/.test(td.title)).length }));
+      await click(p, '[data-bmode="plan"]'); await click(p, '[data-pb="main"]'); await click(p, '[data-pf="11"]');
+      const pl = await p.evaluate(() => ({ n: document.querySelectorAll('g.pr').length, bad: [...document.querySelectorAll('g.pr')].filter(g => /공/.test((g.querySelector('text.sy') || {}).textContent || '') || /st-vac/.test(g.getAttribute('class'))).length }));
+      await click(p, '[data-bmode="grid"]');
+      await p.evaluate(id => document.querySelector('.rt[data-room="' + id + '"]').click(), arrId); await p.waitForTimeout(350);
+      const rs = await p.evaluate(() => (document.querySelector('#dlgBody .rs') || {}).textContent || '');
+      rec(`E2 ${nm} 화면: 건물 배치도 · 층 배치도 · 객실 상세에도 공실 표시 없음`, sk.n > 50 && sk.bad === 0 && pl.n > 0 && pl.bad === 0 && /퇴실/.test(rs) && !/공실/.test(rs), `건물 ${sk.n}칸 중 ${sk.bad} · 층 ${pl.n}칸 중 ${pl.bad} · 상세 「${rs.slice(0, 30)}」`);
+      await ctx.close();
+    }
+    {
+      // 관리 화면은 프론트와 같다
+      const ctx = await b.newContext({ viewport: { width: 1366, height: 900 }, timezoneId: 'Asia/Seoul', locale: 'ko-KR' }); await ctx.addInitScript(init, [d5, 'day']);
+      const p = await open(ctx, 'mg', '09:10'); await tab(p, 'board'); await click(p, '[data-rb="main"]');
+      const t = await peek(p), chip = await p.evaluate(() => (document.querySelector('.bsec h2 .c.vac') || {}).textContent || '');
+      rec('E3 관리 화면: 프론트와 같이 보임(머리글 단추 · 칸 글자 · 분류 "밤 공실")', chip === `오늘 밤 공실 ${wantMain}실` && t.vac >= wantMain && /^퇴실 → 공실/.test(t.one) && /^오늘 밤 공실/.test(t.done) && new RegExp('^밤 공실 ' + wantMain + '$').test(t.cat), `${chip} · 분류 「${t.cat}」 · 「${t.one.split('|')[0]}」 · 완료 칸 「${t.done.split('|')[0]}」`);
+      await ctx.close();
+    }
+    {
+      // 진짜 빈 방(공실)이 있는 날의 키핑 화면: 공실 알약 대비 수정은 그대로(표시 오류 수정) · 머리글 단추 없음 · 분류 이름 "공실"
+      const ctx = await b.newContext({ viewport: { width: 1366, height: 900 }, timezoneId: 'Asia/Seoul', locale: 'ko-KR' }); await ctx.addInitScript(init, [big, 'day']);
+      const p = await open(ctx, 'hk', '09:10'); await tab(p, 'board'); await click(p, '[data-rb="main"]');
+      const t = await tiles(p);
+      rec('E4 키핑 화면의 빈 방(공실) 칸: 글자 대비 4.5 이상 + 빗금(모든 부서 공통) · 머리글 단추 없음 · 분류 "공실"(전과 같은 셈)', t.free.length === freeIds.length && t.free.every(x => x.txt === '공실' && x.cr >= 4.5 && x.hatch) && t.chips.length === 0 && new RegExp('^공실\\s*' + (freeIds.length + 1) + '$').test(t.cat.trim()), `${t.free.length}칸 최소 대비 ${Math.min(...t.free.map(x => x.cr))} · 단추 ${t.chips.length} · 분류 「${t.cat.trim()}」`);
       await ctx.close();
     }
     // 키핑 화면: 청소 순서 · 목록은 그대로(나간 뒤 비는 방도 퇴실 청소 목록에 있다)

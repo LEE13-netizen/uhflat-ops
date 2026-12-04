@@ -1338,7 +1338,10 @@
   // [web] 2026-12-04 그날 밤 공실 = 원래 빈 방(공실) + 그날 나가고 들어올 예약이 없는 방(퇴실). 연장(하루 더) · 확인 필요 · 비판매 · 판매 중지는 아니다.
   //       전에는 "공실"만 세어, 만실에 가까운 날(빈 방이 전부 "퇴실")에는 팔 수 있는 방이 0으로 보였다. 직접 추가 예약 · 재업로드로 입실이 생기면 "퇴실·입실"이 되어 바로 빠진다
   const vacOf = (id, s) => !!s && !s.ask && (s.stay === "공실" || (s.stay === "퇴실" && !((st.svc[id] || {}).ext))) && !nsOf(id) && !oooOf(id);
-  const outVac = (id, s) => !!s && s.stay === "퇴실" && vacOf(id, s);   // 나간 뒤 비는 방
+  // [web] 2026-12-04 "오늘 밤 공실"(팔 수 있는 방)은 프론트가 확인하는 일 → 프론트 · 관리 화면에만 보인다. 키핑 · 시설 화면은 전과 같다(칸 글자 "퇴실", 분류 "공실").
+  //       화면 표시만 가르는 것이고 권한 장치가 아니다(객실 상태 자료는 모든 부서가 읽는다). 표시하는 곳은 모두 이 함수 하나를 거친다
+  const showVac = () => (st.role === "FO" || OPS.isMgr(st.role)) && (!OPS.Auth || !!OPS.Auth.owner || OPS.Auth.dept === "FO" || OPS.isMgr(OPS.Auth.dept));
+  const outVac = (id, s) => !!s && s.stay === "퇴실" && showVac() && vacOf(id, s);   // 나간 뒤 비는 방
   const nightLbl = () => (st.rdate === OPS.ymd(Date.now()) ? "오늘" : "이날") + " 밤 공실";
   const stayWord = (s, x, ov) => !s || !s.stay ? "" : s.ask ? "확인 필요" : s.stay === "퇴실·입실" ? (x && x.type === "out" && x.s && x.s.done ? "입실 대기" : "오늘 입실") : ov ? (x && x.s && x.s.done ? nightLbl() : "퇴실 → 공실") : (STAY_SHORT[s.stay] || s.stay);
   const stayTiny = (s, ov, done) => !s || !s.stay ? "" : s.ask ? "확인" : ov ? (done ? "공실" : "퇴→공") : (STAY_TINY[s.stay] || s.stay);   // 좁은 칸(층·건물 배치도, 46~57px): 넘치지 않게 짧은 말 그대로(입실 가능 여부는 앞의 청소 단계 기호가 말한다)
@@ -1483,7 +1486,7 @@
       const floors = {};
       saleRooms.forEach(r => { (floors[floorOf(r.no)] = floors[floorOf(r.no)] || []).push(r); });
       const fl = Object.keys(floors).sort((a, c) => +c - +a);
-      const vacN = K ? saleRooms.filter(r => K.sets["c-free"].has(OPS.Rooms.roomId(r.b, r.no))).length : 0;   // [web] 2026-12-04 이 동의 그날 밤 공실
+      const vacN = K && showVac() ? saleRooms.filter(r => K.sets["c-free"].has(OPS.Rooms.roomId(r.b, r.no))).length : 0;   // [web] 2026-12-04 이 동의 그날 밤 공실
       return `<section class="card bsec">${multiB() ? `<h2>${esc(b.name)} <span class="c">판매 ${saleRooms.filter(r => !oooOf(OPS.Rooms.roomId(r.b, r.no))).length}실</span>${saleRooms.some(r => oooOf(OPS.Rooms.roomId(r.b, r.no))) ? ` <span class="c nsc">판매 중지 ${saleRooms.filter(r => oooOf(OPS.Rooms.roomId(r.b, r.no))).length}</span>` : ""}${nsRooms.length ? ` <span class="c nsc">비판매 ${nsRooms.length}</span>` : ""}${vacN ? ` <button type="button" class="c vac" data-bf="c-free" aria-pressed="${st.bf === "c-free"}" aria-label="${esc(b.name)} ${nightLbl()} ${vacN}실(들어올 예약이 없는 방)${st.bf === "c-free" ? "" : ", 누르면 이 방만 보기"}">${nightLbl()} ${vacN}실</button>` : ""}</h2>` : ""}
         ${fl.map(f => `<div class="floor"><span class="fl">${esc(f)}F</span><div class="tiles">${floors[f].sort((a, c) => +a.no - +c.no).map(tile).join("")}</div></div>`).join("")}
         ${nsRooms.length ? `<div class="floor nsfloor"><span class="fl">비판매</span><div class="tiles">${nsRooms.map(tile).join("")}</div></div>` : ""}
@@ -1545,7 +1548,7 @@
       if (stay === "퇴실" || stay === "퇴실·입실") add("c-out", id);
       if (stay === "입실" || stay === "퇴실·입실") add("c-in", id);
       if (stay === "연박") add("c-stay", id);
-      if (vacOf(id, s)) add("c-free", id);   // [web] 2026-12-04 그날 밤 공실(빈 방 + 나가고 들어올 예약 없는 방. 비판매 · 판매 중지 · 연장은 세지 않는다)
+      if (showVac() ? vacOf(id, s) : stay === "공실") add("c-free", id);   // [web] 2026-12-04 그날 밤 공실(빈 방 + 나가고 들어올 예약 없는 방. 비판매 · 판매 중지 · 연장은 세지 않는다)
       if (openFm(id).length) add("c-defect", id);
     });
     rows.forEach(x => {
@@ -1576,7 +1579,7 @@
     const rc = OPS.Dash.ready(rows.filter(x => inRb(x.id)));
     ["ready", "clean", "wait", "pre"].forEach(k => { sets["rd-" + k] = new Set(rc.ids[k]); });
     const dn = OPS.deptName(st.role);
-    const label = { "c-vip": "VIP 객실", "o-vipwait": "VIP 인스펙 안 끝남", "o-staylate": "요청 시간이 지난 재실 청소", "o-indefect": "오늘 입실 객실인데 시설 하자", "o-arrnot": "당일 입실인데 아직 입실 가능 아님(12시 이후)", "o-chk": "연박 확인 필요(성함이 다른 연박 · 프론트 확정 전)", "c-out": "오늘 퇴실", "c-in": "입실 예정", "c-stay": "재실", "c-free": nightLbl() + "(들어올 예약 없음 · 비판매·판매 중지 제외)", "c-cleaning": "청소 중", "c-insp": "점검 대기", "c-ready": "입실 가능", "c-defect": "시설 하자(열린 시설 업무)", "c-prev": "어제 미완료", need: dn + " 확인 필요", hot: "긴급", late: "기한 초과", mine: "우리 부서 업무", pre: "퇴실 전", ing: "청소 대기·중", ready: "입실 가능", reply: "프론트가 답할 것", todo: "할 청소", deliv: "불출 출발 전",
+    const label = { "c-vip": "VIP 객실", "o-vipwait": "VIP 인스펙 안 끝남", "o-staylate": "요청 시간이 지난 재실 청소", "o-indefect": "오늘 입실 객실인데 시설 하자", "o-arrnot": "당일 입실인데 아직 입실 가능 아님(12시 이후)", "o-chk": "연박 확인 필요(성함이 다른 연박 · 프론트 확정 전)", "c-out": "오늘 퇴실", "c-in": "입실 예정", "c-stay": "재실", "c-free": showVac() ? nightLbl() + "(들어올 예약 없음 · 비판매·판매 중지 제외)" : "공실", "c-cleaning": "청소 중", "c-insp": "점검 대기", "c-ready": "입실 가능", "c-defect": "시설 하자(열린 시설 업무)", "c-prev": "어제 미완료", need: dn + " 확인 필요", hot: "긴급", late: "기한 초과", mine: "우리 부서 업무", pre: "퇴실 전", ing: "청소 대기·중", ready: "입실 가능", reply: "프론트가 답할 것", todo: "할 청소", deliv: "불출 출발 전",
       "rd-ready": "당일 입실 · 입실 가능", "rd-clean": "당일 입실 · 청소 중·점검 대기", "rd-wait": "당일 입실 · 퇴실 완료, 청소 대기", "rd-pre": "당일 입실 · 아직 퇴실 전" };
     return { sets, label, hasDay, rows, rc, risk, arr: OPS.Dash.arrivals(Object.keys(M.rooms).filter(inRb), id => roomState(id, st.rdate)), fresh: OPS.Dash.freshness(day, st.rdate, now) };
   }
@@ -1594,7 +1597,7 @@
   const CATS = [["c-out", "퇴실"], ["c-in", "입실 예정"], ["c-stay", "재실"], ["c-free", "밤 공실"], ["c-cleaning", "청소 중"], ["c-insp", "점검 대기"], ["c-ready", "입실 가능"], ["c-defect", "시설 하자", "hot"], ["c-prev", "어제 미완료", "warn"], ["c-vip", "VIP", "acc"]];
   function catStrip(K) {
     if (!K) return "";
-    return `<div class="cats" role="group" aria-label="분류별 보기">${CATS.map(([k, n, tone]) => { const c = countIn(K.sets[k] || new Set());
+    return `<div class="cats" role="group" aria-label="분류별 보기">${CATS.map(([k, n0, tone]) => { const n = k === "c-free" && !showVac() ? "공실" : n0, c = countIn(K.sets[k] || new Set());
       return `<button type="button" class="cat ${c && tone ? "t-" + tone : ""}" data-bf="${k}" aria-pressed="${st.bf === k}" ${c || st.bf === k ? "" : "disabled"}>${esc(n)} <b>${c}</b></button>`; }).join("")}</div>`;
   }
   function kpiStrip(K) {

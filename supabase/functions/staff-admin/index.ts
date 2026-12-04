@@ -1,10 +1,12 @@
 // 직원·권한 관리. 모든 권한 검사는 여기(서버)에서 한다.
 // 프로그램 관리자(super_admin): 모든 부서·직원, 부서 관리자 지정, 부서 이동, 설정
 // 부서 관리자(dept_admin): 자기 부서의 일반 직원만(추가·정보 수정·PIN 초기화·잠금 해제·비활성화·삭제)
+// [2026-12-03 0025] 직급 3등급: 매니저(staff) · 책임 매니저(staff + lead) · 부서장(dept_admin). 세 등급 모두 자기 부서만.
+//   책임 매니저 지정·해제(set_lead) = 부서장(자기 부서 매니저) · SYSTEM OWNER(전체). 부서장 지정·부서 이동 때는 책임 매니저 표시를 끈다
 import { adminClient, audit, BRANCH, caller, cors, derivePassword, EMAIL_DOMAIN, ID_RE, json, normId, PEPPER_VERSION, randomPin } from "../_shared/common.ts";
 
-type Prof = { user_id: string; login_id: string; name: string; title: string; dept_id: string; role: string; active: boolean; pending: boolean; must_change_pin: boolean; branch_id: string };
-const PUBLIC = "user_id, login_id, name, title, dept_id, role, active, pending, must_change_pin, branch_id, created_at, deactivated_at, approved_at";
+type Prof = { user_id: string; login_id: string; name: string; title: string; dept_id: string; role: string; active: boolean; pending: boolean; must_change_pin: boolean; branch_id: string; lead?: boolean };
+const PUBLIC = "user_id, login_id, name, title, dept_id, role, active, pending, must_change_pin, branch_id, created_at, deactivated_at, approved_at, lead";
 const ID_MSG = "아이디는 이름(한글)·영문·숫자로 2~20자입니다. 같은 이름이 있으면 '홍길동2'처럼 붙여 주십시오.";
 const ID_DUP = "같은 아이디가 이미 있습니다. 같은 이름이면 아이디를 '홍길동2'처럼 따로 적어 주십시오.";
 const clean = (v: unknown, n: number) => String(v ?? "").trim().slice(0, n);
@@ -163,8 +165,22 @@ Deno.serve(async (req) => {
     let patch: Record<string, unknown>;
     if (action === "move_dept") { const d = await dept(clean(b.dept_code, 8)); if (!d) return json(400, { error: "부서를 찾지 못했습니다." }); patch = { dept_id: d.id }; }
     else { if (!["staff", "dept_admin"].includes(String(b.role))) return json(400, { error: "권한 값이 올바르지 않습니다." }); patch = { role: b.role }; }
+    if (t.lead) patch.lead = false;   // 0025: 부서장이 되거나 다른 부서로 가면 책임 매니저 표시를 끈다(새 부서에서 다시 지정)
     await admin.from("profiles").update({ ...patch, updated_at: new Date().toISOString() }).eq("user_id", t.user_id);
     await audit(admin, { actor_id: me.user_id, action: action === "move_dept" ? "staff_move_dept" : "staff_set_role", target_type: "profile", target_id: t.user_id, before: action === "move_dept" ? { dept_id: t.dept_id } : { role: t.role }, after: patch });
+    return json(200, { ok: true });
+  }
+
+  // [2026-12-03 0025] 책임 매니저 지정·해제: 부서장 = 자기 부서 매니저(target 검사), SYSTEM OWNER = 전체
+  if (action === "set_lead") {
+    const t = await target(b.user_id); if (t instanceof Response) return t;
+    if (t.role !== "staff") return json(400, { error: "매니저(일반 직원)만 책임 매니저로 지정할 수 있습니다." });
+    if (t.pending) return json(400, { error: "가입 승인 뒤에 지정해 주십시오." });
+    const lead = b.lead === true;
+    if (!!t.lead === lead) return json(200, { ok: true });
+    const up = await admin.from("profiles").update({ lead, updated_at: new Date().toISOString() }).eq("user_id", t.user_id);
+    if (up.error) return json(500, { error: "저장하지 못했습니다." });
+    await audit(admin, { actor_id: me.user_id, action: "staff_set_lead", target_type: "profile", target_id: t.user_id, before: { lead: !!t.lead }, after: { lead } });
     return json(200, { ok: true });
   }
 

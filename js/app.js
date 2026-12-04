@@ -14,6 +14,7 @@
     { id: "board", name: "현황판", grp: "지금 할 일" },
     { id: "svc", name: "청소·재실", grp: "지금 할 일" },
     { id: "work", name: "작업대", grp: "지금 할 일" },          // 부서 사이 업무 요청(이슈·고객 요청·수리·불출)의 처리 현황
+    { id: "tpl", name: "템플릿", grp: "지금 할 일", roles: ["FO", "MG", "MN"] },   // [web] 2026-12-03 고객 응대 템플릿(프론트 전용. 키핑·시설 화면에는 없음)
     { id: "desk", name: "재고·분실물", grp: "기록" },
     { id: "shift", name: "교대·인수인계", grp: "기록" },
     { id: "nlog", name: "야간 기록", grp: "기록", roles: ["FO", "MG", "MN"] },   // [web] 2026-12-02 예약 오류·시설·컴플레인을 직원이 직접 적는다(나이트 오딧 파일 전달 대신)
@@ -269,7 +270,22 @@
   const carryDays = (at, now = Date.now()) => at ? Math.max(1, Math.round((lastClock(OPS.CTX.dayStart, now) - lastClock(OPS.CTX.dayStart, at)) / 864e5) + 1) : 1;
   const carryChip = at => { const n = carryDays(at); return n >= 2 ? `<span class="carry ${n >= 3 ? "old" : ""}" title="근무일 기준 ${n}일째 열려 있습니다">${n}일째</span>` : ""; };
   // 우리 부서가 이번 근무에서 인수 확인을 했는가
-  const myHandoff = (dept, since) => (st.handoffs || []).filter(h => h.dept === dept && h.at >= since).sort((a, b) => b.at - a.at)[0] || null;
+  // [web] 2026-12-04 인수 확인 본관/신관 따로(대표 승인): 본관 업무 = 본관 근무자, 신관 업무 = 신관 근무자, 위치 없는 업무 = 부서 공통(그 근무에 먼저 확인한 기록에 들어감).
+  //       야간 파트(본관·신관 모두 보는 직원)는 한 번에 두 동을 확인하되 기록은 동별로 하나씩. 부서장은 고른 동을 대신 확인할 수 있다.
+  //       예전 기록(동 없음 b 없음) = 부서 전체 확인으로 본다. 기록 형식은 칸(b · proxy)만 더함 — DB 변경 없음
+  const hoFor = (dept, since, b) => (st.handoffs || []).filter(h => h.dept === dept && h.at >= since && (!h.b || h.b === b)).sort((a, b2) => b2.at - a.at)[0] || null;
+  const hoAny = (dept, since) => (st.handoffs || []).some(h => h.dept === dept && h.at >= since);
+  // 이 사람이 인수 확인할 동: 동이 하나면 [""](부서 전체) · 야간 파트 = 모든 동 · 근무 건물 고정 직원 = 근무 건물 · 부서장 = 지금 고른 동
+  const hoScope = () => !multiB() ? [""] : bothOk() ? st.master.buildings.map(b => b.id) : [bLocked() ? (workB() || st.rb) : st.rb].filter(bOk);
+  // 넘어온 것(이번 근무 시작 전에 생겨 아직 안 끝난 것) 가운데 아직 인수 확인 안 된 동의 것 + (그 근무에 아무도 확인 안 했으면) 위치 없는 공통 업무
+  function carryOf(r, S0, P0) {
+    const old = x => (x.createdAt || x.at || 0) < S0;
+    if (!multiB()) return hoAny(r, S0) ? { T: [], D: [], need: [] } : { T: P0.todoT.filter(old), D: P0.todoD.filter(old), need: [""] };
+    const need = hoScope().filter(b => !hoFor(r, S0, b)), any = hoAny(r, S0);
+    const inNeed = b => b ? need.includes(b) : need.length > 0 && !any;
+    return { T: P0.todoT.filter(t => old(t) && inNeed(taskB(t))), D: P0.todoD.filter(d => old(d) && inNeed(d.b || "")), need };
+  }
+  const hoBName = b => b ? bName(b) : multiB() ? "부서 전체" : "";
   // ---------- [web] 작업대: 모든 업무를 처리하는 한 곳 ----------
   // 업무(tasks)와 불출(deliveries)을 같은 목록으로 본다. 저장 형식은 그대로 두고 화면에서만 맞춘다(DB 변경 없음).
   // 끝난 카드는 보관함으로 간다(보관함은 보기·찾기 전용).
@@ -332,14 +348,26 @@
   // [web] 인수 확인: 넘어온 것을 이 부서가 넘겨받았다는 기록(누가·언제·몇 건). 넘어온 업무는 함께 확인 처리한다
   function handoff() { return oneAtATime("handoff", handoffNow); }
   async function handoffNow() {
-    const r = st.role, a = actor(), S0 = shiftStart(), P = hubParts(r);
-    const old = x => (x.createdAt || x.at || 0) < S0;
-    const ts = P.todoT.filter(old), ds = P.todoD.filter(old);
+    const r = st.role, a = actor(), S0 = shiftStart(), C = carryOf(r, S0, hubParts(r));
+    const ts = C.T, ds = C.D;
+    if (!C.need.length) { render(); return; }
+    // 동별로 한 건씩. 위치 없는 공통 업무는 첫 기록에 함께(공통 표시 c). 넘어온 것이 없는 동은 기록하지 않는다(그 동 근무자 화면에도 카드가 없으므로)
+    const it = (t, x) => t === "task" ? { t, id: x.id, days: carryDays(x.createdAt) } : { t, id: x.id, days: carryDays(x.at) };
+    const bOfT = t => multiB() ? taskB(t) : "", bOfD = d => multiB() ? d.b || "" : "";
+    let recs = C.need.map(b => ({ b, items: ts.filter(t => bOfT(t) === b).map(t => it("task", t)).concat(ds.filter(d => bOfD(d) === b).map(d => it("deliv", d))) }));
+    const common = multiB() ? ts.filter(t => !bOfT(t)).map(t => Object.assign(it("task", t), { c: 1 })).concat(ds.filter(d => !bOfD(d)).map(d => Object.assign(it("deliv", d), { c: 1 }))) : [];
+    if (common.length) { const k = recs.find(x => x.items.length) || recs[0]; k.items = k.items.concat(common); }
+    if (multiB()) recs = recs.filter(x => x.items.length);
+    // 부서장 · SYSTEM OWNER가 자기 근무 건물이 아닌 동을 확인하면 "대신 확인"으로 남긴다(야간 파트·근무 건물 고정 직원은 자기 몫)
+    const proxy = b => multiB() && !bLocked() && !bothOk() && workB() !== b;
     try {
-      await Store.add(COL_HO, { dept: r, at: Date.now(), shiftStart: S0, by: a.name || "", uid: a.uid || "", role: r, propertyId: OPS.CTX.propertyId,
-        items: ts.map(t => ({ t: "task", id: t.id, days: carryDays(t.createdAt) })).concat(ds.map(d => ({ t: "deliv", id: d.id, days: carryDays(d.at) }))) });
+      for (const x of recs) {
+        await Store.add(COL_HO, Object.assign({ dept: r, at: Date.now(), shiftStart: S0, by: a.name || "", uid: a.uid || "", role: r, propertyId: OPS.CTX.propertyId, items: x.items },
+          x.b ? { b: x.b } : {}, x.b && proxy(x.b) ? { proxy: true } : {}));
+      }
       for (const t of ts) { if (Core.needsAck(t, r)) { try { await Core.ack(t, a); } catch (e) {} } }
-      flash(OPS.deptName(r) + " 인수 확인을 남겼습니다(" + (ts.length + ds.length) + "건).");
+      const where = recs.map(x => hoBName(x.b)).filter(Boolean).join("·");
+      flash(OPS.deptName(r) + (where ? " " + where : "") + " 인수 확인을 남겼습니다(" + (ts.length + ds.length) + "건).");
     } catch (e) { flash("인수 확인 실패: " + (e && e.message || e)); }
     render();
   }
@@ -361,9 +389,12 @@
     const CAP = 6, box = (arr, empty, key) => !arr.length ? `<div class="empty">${esc(empty)}</div>`
       : `<div class="list">${(key && arr.length > CAP + 1 && !(st.laneAll || {})[key] ? arr.slice(0, CAP) : arr).map(x => x.h).join("")}</div>${key && arr.length > CAP + 1 ? `<button type="button" class="btn lane-more" data-laneall="${esc(key)}" aria-expanded="${!!(st.laneAll || {})[key]}">${(st.laneAll || {})[key] ? "접기(중요한 6건만)" : `남은 ${arr.length - CAP}건 보기`}</button>` : ""}`;
     // [web] 넘어온 것: 이번 근무 시작 전에 생겨 아직 안 끝난 것. 인수 확인 전에는 위에 따로 모으고 아래 목록에서는 뺀다(한 건은 한 곳에)
-    const S0 = shiftStart(), ho = mgr ? null : myHandoff(r, S0);
-    const old = x => (x.createdAt || x.at || 0) < S0;
-    const carT = !mgr && !ho ? P0.todoT.filter(old) : [], carD = !mgr && !ho ? P0.todoD.filter(old) : [];
+    // [web] 2026-12-04 동별 인수 확인: 내 몫의 동(hoScope)에서 아직 확인 안 된 것만 위에 모은다
+    const S0 = shiftStart(), C = mgr ? { T: [], D: [], need: [] } : carryOf(r, S0, P0);
+    const hos = mgr ? [] : hoScope().map(b => hoFor(r, S0, b)).filter((h, i, A) => h && A.indexOf(h) === i);
+    const carT = C.T, carD = C.D;
+    const needN = C.need.filter(b => carT.some(t => (multiB() ? taskB(t) : "") === b) || carD.some(d => (multiB() ? d.b || "" : "") === b));
+    const hoWhere = (needN.length ? needN : C.need).map(hoBName).filter(Boolean).join("·");
     const carried = merge(carT, carD);
     const todo = merge(P.todoT.filter(t => !carT.includes(t)), P.todoD.filter(d => !carD.includes(d))), conf = merge(P.confirmT, []), sent = merge(P.sentT, P.sentD, true);
     const longT = mgr ? Core.sort(st.tasks.filter(t => Core.isOpen(t) && carryDays(t.createdAt) >= 3)) : [];
@@ -375,9 +406,9 @@
     const todoTitle = mgr ? "열린 업무 전체" : r === "FO" ? "우리 부서가 할 것" : "받은 것";
     const todoSub = mgr ? "모든 부서의 열린 업무와 진행 중 불출입니다." : r === "FO" ? "프론트로 온 업무와, 키핑이 \"못 함\"으로 돌려보낸 불출입니다. 손님께 다시 안내하십시오." : r === "HK" ? "키핑으로 온 업무와 불출입니다. 깜빡이는 줄은 아직 확인 안 한 것입니다." : OPS.deptName(r) + "로 온 업무입니다.";
     const carryCard = carried.length ? `<section class="card carryc"><h2>넘어온 것 <span class="c">${carried.length}</span></h2>
-        <p class="sub hint">${esc(hm(S0))} 근무 시작 전에 생겨 아직 안 끝난 것입니다. 훑어보고 <b>인수 확인</b>을 누르면 누가 넘겨받았는지 남고, 아래 목록으로 내려갑니다.</p>
-        ${box(carried, "")}<div class="acts"><button type="button" class="btn main" data-handoff="1">${esc(OPS.deptName(r))} 인수 확인 (${carried.length}건)</button></div></section>` : "";
-    const hoLine = ho ? `<p class="sub hol">인수 확인 ${esc(hm(ho.at))} · ${esc(nameOf(ho.uid, ho.by) || ho.by || "")} · 넘겨받은 ${ho.items ? ho.items.length : 0}건</p>` : "";
+        <p class="sub hint">${esc(hm(S0))} 근무 시작 전에 생겨 아직 안 끝난 것입니다${multiB() ? ` — <b>${esc(hoWhere || "")}</b> 몫${carT.some(t => !taskB(t)) || carD.some(d => !d.b) ? "과 위치 없는 공통 업무(먼저 확인한 쪽 기록에 들어감)" : ""}` : ""}. 훑어보고 <b>인수 확인</b>을 누르면 누가 넘겨받았는지 남고, 아래 목록으로 내려갑니다.${multiB() && C.need.some(b => workB() !== b) && !bLocked() && !bothOk() ? " 부서장이 누르면 \"대신 확인\"으로 남습니다." : ""}</p>
+        ${box(carried, "")}<div class="acts"><button type="button" class="btn main" data-handoff="1">${esc(OPS.deptName(r))}${hoWhere ? " " + esc(hoWhere) : ""} 인수 확인 (${carried.length}건)</button></div></section>` : "";
+    const hoLine = hos.map(ho => `<p class="sub hol">${multiB() ? esc(hoBName(ho.b)) + " " : ""}인수 확인 ${esc(hm(ho.at))} · ${esc(nameOf(ho.uid, ho.by) || ho.by || "")}${ho.proxy ? " (대신 확인)" : ""} · 넘겨받은 ${ho.items ? ho.items.length : 0}건</p>`).join("");
     const longCard = longT.length ? `<section class="card carryc"><h2>오래 넘어간 것 <span class="c">${longT.length}</span></h2><p class="sub hint">근무일 기준 3일 넘게 열린 업무입니다(SYSTEM OWNER에게 보임). 보류 이유를 적거나, 담당을 바꾸거나, 취소할지 정해 주십시오.</p>${listHtml(longT, r, "")}</section>` : "";
     // [web] 2026-12-02 작업대 = 부서 사이 업무 요청의 처리 현황. 상태 순서로 세 줄(새로 옴 → 진행 중 → 완료 확인 대기)
     const isNew = x => x.status ? OPS.GROUP[x.status] === "대기" : !x.go;   // 업무: 접수·배정 / 불출: 아직 출발 전
@@ -472,7 +503,7 @@
       let list = TPL_DEFAULT;
       if (a === "tplsave") list = ($("tplEditBox").value || "").split("\n").map(l => { const i = l.indexOf("|"); return i > 0 ? { t: OPS.mask(l.slice(0, i).trim()).slice(0, 30), x: OPS.mask(l.slice(i + 1).trim()).slice(0, 400) } : null; }).filter(x => x && x.t && x.x).slice(0, 20);
       if (!list.length) { flash("제목 | 문구 형식으로 한 줄 이상 적어 주십시오."); return; }
-      try { await saveSettings({ tpl: a === "tpldef" ? [] : list }); st.tplEdit = false; toast("템플릿 저장됨"); render(); } catch (err) { flash("저장 실패: " + (err.message || err)); }
+      try { await saveSetPatch({ tpl: a === "tpldef" ? [] : list }); /* 0025: 템플릿 칸만(프론트 부서장) */ st.tplEdit = false; toast("템플릿 저장됨"); render(); } catch (err) { flash("저장 실패: " + (err.message || err)); }
       return;
     }
     if (a === "save") {
@@ -482,7 +513,7 @@
       const why = $("rcWhy").value, memo = ($("rcMemo").value || "").trim(), ac = actor(), L = r => (multiB() ? r.building + " " : "") + r.no;
       b.disabled = true;
       try {
-        await Core.createTask({ kind: "clean", title: `룸체인지 ${L(from)}→${L(to)}: ${from.no} 정비 · ${to.no} 입실 상태 확인`, detail: `사유: ${why}${memo ? " / " + memo : ""}`, room: from.no, building: from.b, roomId: from.roomId, toDept: "HK", priority: "주의" }, ac);
+        await Core.createTask({ kind: "clean", title: `룸체인지 ${L(from)}→${L(to)}: ${from.no} 정비 · ${to.no} 입실 상태 확인`, detail: `사유: ${why}${memo ? " / " + memo : ""}`, room: from.no, building: from.b, roomId: from.roomId, toRoom: to.no, toBuilding: to.b, toRoomId: to.roomId, toDept: "HK", priority: "주의" }, ac);   // [web] 2026-12-03 새 객실 칸(템플릿 자동 날짜: 룸체인지 직후 기존 객실 기간 제안)
         if (why === "시설 하자") await Core.createTask({ kind: "repair", title: `${from.no} 수리(룸체인지로 비움)${memo ? ": " + memo : ""}`, detail: `손님은 ${L(to)}호로 이동`, room: from.no, building: from.b, roomId: from.roomId, toDept: "FM", priority: "주의" }, ac);
         const sum = `[룸체인지] ${hm(Date.now())} ${L(from)}호 → ${L(to)}호 / 사유: ${why}${memo ? " (" + memo + ")" : ""} / 키핑: ${from.no} 정비·${to.no} 확인${why === "시설 하자" ? " / 시설: " + from.no + " 수리" : ""} / 등록: ${ac.name}`;
         const ok = await copyText(sum);
@@ -491,6 +522,351 @@
       finally { b.disabled = false; }
     }
   });
+  // ---------- [web] 2026-12-03 고객 응대 템플릿(노션 대체 1차 · docs/노션-대체-설계.md 2장) ----------
+  // 프론트 전용: 메뉴는 프론트·관리 화면에만(키핑·시설 화면에는 없음. SYSTEM OWNER가 키핑 화면으로 볼 때도 숨김)
+  // 고치기 = 프론트 부서장 + SYSTEM OWNER · 지우기 = SYSTEM OWNER. 빈칸에 입력한 값은 저장하지 않는다(화면 칸에만, 창을 닫으면 지움)
+  // 객실·체크인·체크아웃은 객실 화면 "투숙 기간"과 같은 값(roomSpans)으로 자동 채움. 연장·룸체인지·예약표 지연이면 경고
+  const TP = OPS.Tpl;
+  const TP_ROLES = ["FO", "MG", "MN"];
+  const tpSee = () => !!TP && TP_ROLES.includes(st.role);
+  const tpAcct = () => !OPS.Auth || !!OPS.Auth.owner || TP_ROLES.includes(OPS.Auth.dept);   // 서버 읽기 규칙과 같은 기준(로그인 계정)
+  const tpEdit = () => OPS.Auth ? !!(OPS.Auth.owner || (OPS.Auth.head && OPS.Auth.dept === "FO")) : OPS.isMgr(st.role);   // 로컬 시험: 관리자 화면 = SYSTEM OWNER
+  const tpDel = () => OPS.Auth ? !!OPS.Auth.owner : OPS.isMgr(st.role);
+  st.tp = { list: [], vars: [], ready: false, q: "", cat: "", room: null, on: false, sheet: null, err: "" };
+  function tpWatch() {
+    if (st.tp.on || !TP || !tpAcct()) return;
+    if (!Store.backend) return;   // 저장소 연결 전(자정 뒤 스스로 다시 열려 이 탭에서 바로 시작할 때 · 2026-12-03 야간 기록과 같은 꼴): 여기서 받기를 걸면 시작이 통째로 멈춘다 → 연결된 뒤 다시 그릴 때 건다
+    st.tp.on = true;
+    const fail = e => { st.tp.err = (e && e.message) || String(e); if (st.tab === "tpl") soon(); };
+    Store.watch(TP.COL.tpl, list => { st.tp.list = list; st.tp.ready = true; st.tp.err = ""; if (st.tab === "tpl") soon(); }, fail);
+    Store.watch(TP.COL.tplVar, list => { st.tp.vars = list; if (st.tab === "tpl") soon(); if (st.tp.sheet) tpPaint(); }, fail);
+  }
+  const tpVars = () => { const o = {}; (st.tp.vars || []).forEach(v => { if (v && v.key) o[v.key] = v; }); return o; };
+  const tpAllText = t => { const B = (t && t.body) || {}; return ["all", "main", "annex"].map(b => TP.LANGS.map(([l]) => (B[b] || {})[l] || "").join("\n")).join("\n"); };
+  const tpUnconf = t => { const vm = tpVars(); return TP.varsIn(tpAllText(t)).filter(k => !vm[k] || !vm[k].confirmed); };
+  const tpBKey = bId => { const M = boardM(), b = (M.buildings || []).find(x => x.id === bId); return bId === "annex" || /신관/.test((b && b.name) || "") ? "annex" : "main"; };
+  const tpBId = key => { const M = boardM(), bs = M.buildings || []; const b = bs.find(x => tpBKey(x.id) === key); return b ? b.id : (bs[0] || {}).id; };
+  const tpRoomLabel = id => { const r = boardM().rooms[id]; return r ? (multiB() ? r.building + " " : "") + r.no : ""; };
+  function tplView() {
+    if (!tpSee()) return `<section class="card"><p class="sub">템플릿은 프론트·관리 화면에서 씁니다.</p></section>`;
+    tpWatch();
+    const ed = tpEdit(), all = st.tp.list.filter(t => ed || !t.hidden), q = st.tp.q, cat = st.tp.cat;
+    const pins = TP.pinned(all);
+    const shown = all.filter(t => TP.match(t, q) && (!cat || t.cat === cat)).sort((a, b) => (TP.CATS.indexOf(a.cat) - TP.CATS.indexOf(b.cat)) || String(a.title).localeCompare(String(b.title), "ko"));
+    const langTag = t => { const bs = TP.hasBld(t) ? TP.bldsOf(t) : ["all"]; const ls = new Set(); bs.forEach(b => TP.langsOf(t, b).forEach(l => ls.add(l))); return TP.LANGS.filter(([l]) => ls.has(l)).map(([, n]) => n).join("·"); };
+    const item = t => { const uc = tpUnconf(t).length; return `<button type="button" class="tpi" data-tp="${esc(t.id)}"><b>${esc(t.title || "(제목 없음)")}</b><small>${esc(t.cat || "")} · ${esc(langTag(t) || "본문 없음")}${TP.hasBld(t) ? " · 본관/신관" : ""}${t.hidden ? ` · <i class="tpb off">내림</i>` : ""}${ed && !t.reviewed ? ` · <i class="tpb">검토 전</i>` : ""}${uc ? ` · <i class="tpb">확인 필요 ${uc}</i>` : ""}</small></button>`; };
+    const room = st.tp.room && boardM().rooms[st.tp.room] ? st.tp.room : null;
+    const vars = st.tp.vars || [], vUn = vars.filter(v => !v.confirmed).length;
+    const tools = ed ? `<div class="acts tptools"><button type="button" class="btn sm" data-tpa="new">새 템플릿</button><button type="button" class="btn sm" data-tpa="vars">공통 값 ${vars.length}${vUn ? ` · 확인 필요 ${vUn}` : ""}</button>${tpDel() ? `<button type="button" class="btn sm" data-tpa="import">가져오기</button>` : ""}${!st.tp.list.some(t => t.src === "settings.tpl") ? `<button type="button" class="btn sm" data-tpa="move">기존 안내 문구 옮기기</button>` : ""}</div>` : "";
+    return `<section class="card tpl-top">
+      ${room ? `<div class="tproom" role="status"><b>${esc(tpRoomLabel(room))}호</b>에 보낼 안내 · 템플릿을 고르면 객실·날짜가 채워집니다 <button type="button" class="lnk" data-tpa="unroom">객실 빼기</button></div>` : ""}
+      <label class="f tpq">찾기<input id="tpq" type="search" placeholder="예: 와이파이, 주차, late" value="${esc(q)}" autocomplete="off"></label>
+      ${st.tp.err ? `<p class="sub warnt">템플릿을 불러오지 못했습니다: ${esc(st.tp.err)}</p>` : ""}
+      ${!q && !cat && pins.length ? `<h3 class="tph">자주 쓰는 템플릿</h3><div class="tpl-list pins">${pins.map(item).join("")}</div>` : ""}
+      <div class="chips tpcats" role="group" aria-label="분류"><button type="button" data-tpcat="" aria-pressed="${!cat}">전체</button>${TP.CATS.map(c => `<button type="button" data-tpcat="${esc(c)}" aria-pressed="${cat === c}">${esc(c)}</button>`).join("")}</div>
+      ${shown.length ? `<div class="tpl-list">${shown.map(item).join("")}</div>` : `<p class="sub">${!st.tp.ready && !st.tp.err ? "불러오는 중…" : all.length ? "맞는 템플릿이 없습니다." : `아직 템플릿이 없습니다.${ed ? " \"새 템플릿\"이나 \"가져오기\"로 넣습니다." : " 프론트 부서장이 넣으면 여기에 보입니다."}`}</p>`}
+      ${tools}
+    </section>`;
+  }
+  // ----- 보내기 창: 건물 → 언어 → 빈칸 → 미리 보기 → 복사 -----
+  function tpOpen(id) {
+    const t = st.tp.list.find(x => x.id === id); if (!t) return;
+    st.openId = null; st.openRoomId = null;
+    const room = st.tp.room && boardM().rooms[st.tp.room] ? st.tp.room : null;
+    const bKeys = TP.hasBld(t) ? TP.bldsOf(t) : ["all"];
+    const want = room ? tpBKey(boardM().rooms[room].b) : (multiB() && workB() ? tpBKey(workB()) : "main");
+    const b = TP.hasBld(t) ? (bKeys.includes(want) ? want : bKeys[0] || "main") : "all";
+    const langs = TP.langsOf(t, b);
+    st.tp.sheet = { id, b, lang: langs.includes("ko") ? "ko" : (langs[0] || "ko"), room, auto: null, cand: 0, okDates: false };
+    const text = tpAllText(t), slots = TP.slotsIn(text);
+    const needRoom = slots.some(k => k === "객실" || k === "체크인" || k === "체크아웃");
+    const M = boardM(), r0 = room ? M.rooms[room] : null;
+    const other = slots.filter(k => !["객실", "체크인", "체크아웃", "호텔"].includes(k));
+    const LBL = { 예약자명: "예약자명", 도어락: "도어락 번호", 기존: "기존 객실", 새: "새 객실", 시간: "시간", 사유: "사유", 이름: "손님 호칭" };
+    $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button>
+      <div class="tpsheet" id="tpSheet" data-tpl="${esc(id)}">
+      <h3>${esc(t.title || "")} <span class="meta" style="font-weight:400">${esc(t.cat || "")}</span></h3>
+      <div id="tpChips"></div>
+      <form id="tpForm" onsubmit="return false" autocomplete="off">
+        ${needRoom ? `<fieldset class="tpf"><legend>객실 · 숙박 기간 <span class="sub" style="font-weight:400">자동</span></legend>
+          ${roomPick("tpR", M, r0 ? { b: r0.b, no: r0.no } : null)}
+          <div id="tpCand"></div>
+          ${slots.includes("체크인") || slots.includes("체크아웃") ? `<div class="row2">${slots.includes("체크인") ? `<label class="f">체크인<input type="date" id="tpIn" data-slot="체크인"></label>` : ""}${slots.includes("체크아웃") ? `<label class="f">체크아웃<input type="date" id="tpOut" data-slot="체크아웃"></label>` : ""}</div>` : ""}
+          <div id="tpAutoNote" class="tpnote" role="status"></div>
+        </fieldset>` : ""}
+        ${other.length ? `<fieldset class="tpf"><legend>직접 입력 <span class="sub" style="font-weight:400">저장하지 않음</span></legend>${other.map(k => `<label class="f">${esc(LBL[k] || k)}<input id="tpS_${esc(k)}" data-slot="${esc(k)}" autocomplete="off" autocapitalize="off" spellcheck="false" ${k === "도어락" ? `inputmode="numeric" data-lpignore="true" data-1p-ignore` : ""} maxlength="${k === "도어락" ? 16 : 40}"></label>`).join("")}</fieldset>` : ""}
+      </form>
+      <h4>미리 보기</h4>
+      <div class="tppv" id="tpPv" aria-live="polite"></div>
+      <div class="acts"><button type="button" class="btn main" id="tpCopy" disabled>복사</button>${tpEdit() ? `<button type="button" class="btn" data-tpa="edit" data-id="${esc(id)}">고치기</button>` : ""}</div>
+      <p class="sub" id="tpWhy" role="status"></p>
+      </div>`;
+    if (!$("dlg").open) $("dlg").showModal();
+    tpPaint(true);
+    if (needRoom && r0) tpAuto();
+  }
+  // 자동 채우기: 고른 객실의 숙박 기간 + 주의 상황(연장 · 룸체인지 · 예약표 지연 · 기간 없음)
+  async function tpAuto() {
+    const S = st.tp.sheet; if (!S) return;
+    let rid = null; try { rid = readRoom("tpR").roomId; } catch (e) { rid = null; }
+    S.room = rid; S.okDates = false; S.cand = 0;
+    if (!rid) { S.auto = null; if ($("tpIn")) $("tpIn").value = ""; if ($("tpOut")) $("tpOut").value = ""; tpPaint(true); return; }
+    const today = OPS.ymd(Date.now()), notes = [];
+    let spans = roomSpans(rid), hard = false, moved = false;
+    // 룸체인지: 오늘 등록된 룸체인지에 이 객실이 들어 있으면(새 객실이면 기존 객실의 기간을 제안)
+    const rc = st.tasks.filter(t => /^룸체인지 /.test(t.title || "") && t.date === today && (t.roomId === rid || t.toRoomId === rid));
+    if (rc.length) {
+      const x = rc[0]; hard = true;
+      if (x.toRoomId === rid && x.roomId) { const from = roomSpans(x.roomId); if (from.length) { spans = from; moved = true; } notes.push(`오늘 룸체인지로 ${tpRoomLabel(x.roomId)}호에서 옮겨 온 객실입니다. 기존 객실의 숙박 기간을 넣었습니다. 날짜를 확인해 주십시오.`); }
+      else notes.push(`오늘 룸체인지가 등록된 객실입니다${x.toRoomId ? `(→ ${tpRoomLabel(x.toRoomId)}호)` : ""}. 손님이 옮겼다면 새 객실로 다시 고르고, 날짜를 확인해 주십시오.`);
+    }
+    const pk = TP.pickStay(spans, today);
+    if (moved) { const O = ["cur", "out", "arr", "next"]; pk.cands.sort((a, b) => O.indexOf(a.kind) - O.indexOf(b.kind)); pk.def = pk.cands[0] || null; }   // 옮겨 온 손님 = 기존 객실에 지금 묵는(또는 오늘 나가는) 손님. 기존 객실에 오늘 새로 오는 손님이 아님
+    const at = st.master && st.master.src && st.master.src.reservation && st.master.src.reservation.at;
+    if (at && Date.now() - at >= 6 * 3600e3) { hard = true; notes.push(`예약표가 ${Math.floor((Date.now() - at) / 3600e3)}시간 전 것입니다(${hm(at)}). 연장·조기 퇴실·객실 이동이 빠졌을 수 있으니 날짜를 확인해 주십시오.`); }
+    let ext = false;
+    try { const sv = await Store.get(COL.roomSvc, today + "__" + rid); ext = !!(sv && sv.ext); } catch (e) {}
+    if (st.tp.sheet !== S || S.room !== rid) return;   // 그사이 다른 객실을 골랐거나 창을 닫음
+    if (ext) notes.push("오늘 연장 처리된 객실입니다. 퇴실일은 예약표에 아직 없을 수 있어 비워 두었습니다. 직접 입력해 주십시오.");
+    if (!pk.def) notes.push("예약표에 이 객실의 숙박 기간이 없습니다(워크인 등). 날짜를 직접 입력해 주십시오.");
+    S.auto = { cands: pk.cands, notes, hard, ext, src: pk.def ? (pk.def.src === "manual" ? "직접 추가 예약" : at ? `예약표 ${hm(at)} 기준` : "예약표 기준") : "" };
+    tpSetDates();
+  }
+  function tpSetDates() {
+    const S = st.tp.sheet; if (!S || !S.auto) return;
+    const c = S.auto.cands[S.cand] || null;
+    if ($("tpIn")) $("tpIn").value = c ? c.start : "";
+    if ($("tpOut")) $("tpOut").value = c && !S.auto.ext ? c.co : "";
+    tpPaint(true);
+  }
+  function tpVals() {
+    const S = st.tp.sheet, v = { 호텔: OPS.CTX.propertyName || "UH FLAT" }, M = boardM();
+    if (S && S.room && M.rooms[S.room]) v.객실 = M.rooms[S.room].no;
+    document.querySelectorAll("#tpForm [data-slot]").forEach(i => { v[i.dataset.slot] = i.value; });
+    return v;
+  }
+  function tpPaint(full) {   // full = 객실·후보가 바뀜(안내 칸·후보 칩도 다시 그림). 글자 입력 때는 미리 보기·복사 버튼만
+    const S = st.tp.sheet, box = $("tpSheet"); if (!S || !box) return;
+    const t = st.tp.list.find(x => x.id === S.id); if (!t) return;
+    const bKeys = TP.hasBld(t) ? TP.bldsOf(t) : [], langs = TP.langsOf(t, S.b);
+    if (!langs.includes(S.lang) && langs.length) S.lang = langs.includes("ko") ? "ko" : langs[0];
+    $("tpChips").innerHTML = (bKeys.length ? `<div class="chips" role="group" aria-label="건물">${TP.BLDS.map(([k, n]) => `<button type="button" data-tpb="${k}" aria-pressed="${S.b === k}" ${bKeys.includes(k) ? "" : "disabled"}>${n}</button>`).join("")}</div>` : "")
+      + `<div class="chips" role="group" aria-label="언어">${TP.LANGS.map(([k, n]) => langs.includes(k) ? `<button type="button" data-tpl-lang="${k}" aria-pressed="${S.lang === k}">${n}</button>` : `<button type="button" disabled title="번역 없음">${n} <small>번역 없음</small></button>`).join("")}</div>`;
+    const A = S.auto;
+    if (full && $("tpCand")) $("tpCand").innerHTML = A && A.cands.length > 1 ? `<div class="chips" role="group" aria-label="숙박 고르기">${A.cands.map((c, i) => `<button type="button" data-tpcand="${i}" aria-pressed="${S.cand === i}">${esc(TP.KIND_NAME[c.kind] || "")} ${esc(c.start.slice(5).replace("-", "/"))}~${esc(c.co.slice(5).replace("-", "/"))}</button>`).join("")}</div>` : "";
+    if (full && $("tpAutoNote")) $("tpAutoNote").innerHTML = !S.room ? `<span class="sub">객실을 고르면 숙박 기간이 자동으로 들어갑니다.</span>` : A ? `${A.src ? `<span class="sub">자동: ${esc(A.src)}</span>` : ""}${A.notes.map(n => `<p class="warnt">${esc(n)}</p>`).join("")}${A.hard ? `<label class="tpok"><input type="checkbox" id="tpOk" ${S.okDates ? "checked" : ""}> 날짜 확인함</label>` : ""}` : `<span class="sub">불러오는 중…</span>`;
+    const r = TP.fill(TP.bodyOf(t, S.b, S.lang), tpVals(), tpVars(), S.lang);
+    $("tpPv").innerHTML = r.parts.map(p => p.miss ? `<mark class="tpm miss">${esc(p.t)}</mark>` : p.slot && ["객실", "체크인", "체크아웃"].includes(p.slot) ? `<mark class="tpm auto">${esc(p.t)}</mark>` : p.slot ? `<mark class="tpm in">${esc(p.t)}</mark>` : p.var ? `<mark class="tpm ${p.unconf ? "unconf" : "var"}">${esc(p.t)}</mark>` : esc(p.t)).join("") || `<span class="sub">이 언어 본문이 없습니다.</span>`;
+    const why = r.missSlots.slice();
+    if (r.missVars.length) why.push("공통 값 " + r.missVars.join("·") + "(관리 화면에 없음)");
+    const needOk = A && A.hard && !S.okDates && r.parts.some(p => p.slot === "체크인" || p.slot === "체크아웃");
+    if (needOk) why.push("\"날짜 확인함\"");
+    const blank = !r.text.trim();
+    $("tpCopy").disabled = blank || why.length > 0;
+    $("tpWhy").innerHTML = blank ? "" : why.length ? `<span class="warnt">${esc(uniqJoin(why))}을(를) 채워 주십시오. 다 채우면 복사할 수 있습니다.</span>` : r.unconfVars.length ? `<span class="warnt">확인 필요 공통 값: ${esc(r.unconfVars.join(", "))} — 내용이 맞는지 보고 보내 주십시오.</span>` : "";
+  }
+  const uniqJoin = a => Array.from(new Set(a)).join(", ");
+  async function tpCopy() {
+    const S = st.tp.sheet; if (!S || $("tpCopy").disabled) return;
+    const t = st.tp.list.find(x => x.id === S.id); if (!t) return;
+    const r = TP.fill(TP.bodyOf(t, S.b, S.lang), tpVals(), tpVars(), S.lang);
+    if (r.missSlots.length || r.missVars.length || /\{[^{}\n]{1,12}\}/.test(r.text)) { tpPaint(); return; }
+    if (await copyText(r.text)) toast("복사됨 — 붙여 넣은 뒤 호수·날짜를 한 번 더 확인해 주십시오");
+    else flash("복사하지 못했습니다. 미리 보기 글자를 길게 눌러 복사해 주십시오.");
+  }
+  // 창을 닫으면 입력값을 지운다(화면에서도 없앰)
+  // (닫힘 알림은 늦게 온다: 그사이 다시 열었으면 지우지 않음)
+  $("dlg").addEventListener("close", () => { if ($("dlg").open) return; if (st.tp.sheet || $("tpSheet") || $("tpEditF") || $("tpVarF") || $("tpImpF")) { st.tp.sheet = null; $("dlgBody").innerHTML = ""; } });
+  document.addEventListener("input", e => {
+    if (e.target.id === "tpq") { st.tp.q = e.target.value; render(); return; }
+    if (e.target.id === "tpOk" && st.tp.sheet) { st.tp.sheet.okDates = e.target.checked; tpPaint(); return; }
+    if (e.target.closest && e.target.closest("#tpForm")) { if (e.target.id === "tpRNo") { clearTimeout(st.tp.rt); st.tp.rt = setTimeout(tpAuto, 250); } tpPaint(); }
+  });
+  document.addEventListener("change", e => {
+    if (e.target.id === "tpRB") { tpAuto(); return; }
+    if (e.target.id === "tpOk" && st.tp.sheet) { st.tp.sheet.okDates = e.target.checked; tpPaint(); return; }
+    if (e.target.closest && e.target.closest("#tpForm")) tpPaint();
+  });
+  document.addEventListener("click", e => {
+    const el = e.target.closest && e.target.closest("[data-tp],[data-tpcat],[data-tpb],[data-tpl-lang],[data-tpcand],[data-tpa],#tpCopy,#roomTpl"); if (!el) return;
+    const S = st.tp.sheet;
+    if (el.id === "roomTpl") { st.tp.room = st.openRoomId; st.openRoomId = null; $("dlg").close(); st.tab = "tpl"; st.tp.q = ""; st.tp.cat = ""; render(); return; }
+    if (el.id === "tpCopy") { tpCopy(); return; }
+    if (el.dataset.tp != null) { tpOpen(el.dataset.tp); return; }
+    if (el.dataset.tpcat != null) { st.tp.cat = el.dataset.tpcat; render(); return; }
+    if (el.dataset.tpb && S) { S.b = el.dataset.tpb; tpPaint(); return; }
+    if (el.dataset.tplLang && S) { S.lang = el.dataset.tplLang; tpPaint(); return; }
+    if (el.dataset.tpcand != null && S) { S.cand = +el.dataset.tpcand; S.okDates = false; tpSetDates(); return; }
+    const a = el.dataset.tpa; if (!a) return;
+    if (a === "unroom") { st.tp.room = null; render(); return; }
+    if (a === "new") { tpEditForm(null); return; }
+    if (a === "edit") { tpEditForm(el.dataset.id); return; }
+    if (a === "vars") { tpVarForm(); return; }
+    if (a === "import") { tpImpForm(); return; }
+    if (a === "move") { tpMoveOld(); return; }
+    tpEditAct(a, el);
+  });
+  // ----- 고치기(프론트 부서장 + SYSTEM OWNER): 템플릿 1개 = 문서 1개, 내가 본 값이 그대로일 때만 저장(mergeIf) -----
+  const tpNewId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const tpWho = () => { const a = actor(), A = OPS.Auth; return { by: (A && A.kind === "personal" && A.name) || a.name || OPS.deptName(st.role), uid: (A && A.uid) || a.uid || "" }; };   // 개인 계정이면 그 사람 이름
+  function tpDraftRead() {
+    const d = st.tp.draft; if (!d || !$("tpEditF")) return d;
+    d.title = $("teTitle").value; d.cat = $("teCat").value; d.tags = $("teTags").value; d.pin = $("tePin").value; d.hidden = $("teHide").checked; d.reviewed = $("teRev").checked;
+    const body = {}; document.querySelectorAll("#tpEditF [data-teb]").forEach(x => { (body[x.dataset.teb] = body[x.dataset.teb] || {})[x.dataset.tel] = x.value; }); d.body = body;
+    return d;
+  }
+  function tpEditForm(id, keep) {
+    if (!tpEdit()) { flash("템플릿은 프론트 부서장과 SYSTEM OWNER만 고칠 수 있습니다."); return; }
+    const t = id ? st.tp.list.find(x => x.id === id) : null; if (id && !t) return;
+    st.tp.sheet = null; st.openId = null; st.openRoomId = null;
+    if (!keep) st.tp.draft = t ? { id, at: t.at == null ? null : t.at, title: t.title, cat: t.cat, tags: (t.tags || []).join(", "), pin: t.pin || "", hidden: !!t.hidden, reviewed: !!t.reviewed, body: JSON.parse(JSON.stringify(t.body || {})), split: TP.hasBld(t), warnOk: false }
+      : { id: null, at: null, title: "", cat: st.tp.cat || TP.CATS[2], tags: "", pin: "", hidden: false, reviewed: true, body: {}, split: false, warnOk: false };
+    const d = st.tp.draft, bs = d.split ? TP.BLDS : [["all", "공통"]];
+    const ta = (b, l) => { const B = d.body || {}, src = d.split ? (B[b] || (b === "main" ? B.all : null) || {}) : (B.all || B.main || {}); return src[l] || ""; };
+    const hist = (t && t.edits) || [];
+    $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button>
+      <h3>${t ? "템플릿 고치기" : "새 템플릿"}</h3>
+      <form id="tpEditF" class="new" onsubmit="return false">
+        <label class="f">제목(상황이 드러나게)<input id="teTitle" maxlength="60" value="${esc(d.title)}" placeholder="예: 체크인 전날 안내(1차)"></label>
+        <div class="row2"><label class="f">분류<select id="teCat">${TP.CATS.map(c => `<option ${c === d.cat ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
+          <label class="f">자주 쓰는 순서(1~10)<select id="tePin"><option value="">고정 안 함</option>${Array.from({ length: TP.PIN_MAX }, (_, i) => `<option value="${i + 1}" ${+d.pin === i + 1 ? "selected" : ""}>${i + 1}</option>`).join("")}</select></label></div>
+        <label class="f">찾기 낱말(쉼표로)<input id="teTags" maxlength="200" value="${esc(d.tags)}" placeholder="예: 와이파이, wifi"></label>
+        <label class="tpok"><input type="checkbox" id="teSplit" ${d.split ? "checked" : ""}> 본관·신관 본문이 다름</label>
+        <p class="sub">빈칸: ${TP.AUTO.filter(k => k !== "호텔").map(k => `{${k}}`).join(" ")}(자동) · ${TP.MANUAL.map(k => `{${k}}`).join(" ")}(직접 입력, 저장 안 함) · 공통 값: {{이름}}${(st.tp.vars || []).length ? " — " + st.tp.vars.slice(0, 8).map(v => "{{" + esc(v.key) + "}}").join(" ") : ""}. 손님 이름·도어락 번호·계좌는 본문에 직접 적지 마십시오.</p>
+        ${bs.map(([b, bn]) => `<fieldset class="tpf"><legend>${esc(bn)}</legend>${TP.LANGS.map(([l, ln]) => `<label class="f">${ln}<textarea data-teb="${b}" data-tel="${l}" rows="${l === "ko" ? 5 : 3}" maxlength="3000" placeholder="${l === "ko" ? "" : "없으면 비워 둠(번역 없음으로 표시)"}">${esc(ta(b, l))}</textarea></label>`).join("")}</fieldset>`).join("")}
+        <div class="row2"><label class="tpok"><input type="checkbox" id="teHide" ${d.hidden ? "checked" : ""}> 내림(직원에게 안 보임)</label><label class="tpok"><input type="checkbox" id="teRev" ${d.reviewed ? "checked" : ""}> 검토됨</label></div>
+        <div id="teWarn"></div>
+        <div class="acts"><button type="button" class="btn main" data-tpa="esave">저장</button>${t && tpDel() ? `<button type="button" class="btn" data-tpa="edel">지우기</button>` : ""}</div>
+        <div class="msg" id="teMsg"></div>
+      </form>
+      ${hist.length ? `<h4>고친 이력 <span class="sub" style="font-weight:400">최근 ${hist.length}건 · 되돌리기는 칸에 넣기만(저장해야 바뀜)</span></h4><ol class="tl">${hist.map((h, i) => `<li>${esc(h.title || "")} <span class="w" style="display:inline">${h.at ? esc(hm(h.at)) : ""} ${esc(h.by || "")}</span> <button type="button" class="lnk" data-tpa="ehist" data-i="${i}">이 내용으로 되돌리기</button></li>`).join("")}</ol>` : ""}`;
+    if (!$("dlg").open) $("dlg").showModal();
+  }
+  async function tpSave() {
+    const d = tpDraftRead(), t0 = d.id ? st.tp.list.find(x => x.id === d.id) : null, msg = s => { if ($("teMsg")) $("teMsg").textContent = s; };
+    const raw = { title: d.title, cat: d.cat, tags: d.tags, pin: d.pin, hidden: d.hidden, reviewed: d.reviewed, body: d.split ? { main: d.body.main || {}, annex: d.body.annex || {} } : { all: d.body.all || {} } };
+    const doc = TP.cleanTpl(raw);
+    if (!doc.title) { msg("제목을 적어 주십시오."); return; }
+    if (!Object.keys(doc.body).length) { msg("본문을 한 언어 이상 적어 주십시오."); return; }
+    if (doc.pin && TP.pinned(st.tp.list.filter(x => x.id !== d.id)).length >= TP.PIN_MAX && !(t0 && t0.pin)) { msg(`자주 쓰는 템플릿은 ${TP.PIN_MAX}개까지입니다. 다른 템플릿의 고정을 먼저 빼 주십시오.`); return; }
+    const W = TP.lint(doc).concat(OPS.mask ? [].concat(...Object.values(doc.body).map(g => Object.values(g))).filter(s => OPS.mask(s) !== s).map(() => "카드번호·비밀번호처럼 보이는 글이 있음") : []);
+    if (W.length && !d.warnOk) { d.warnOk = true; $("teWarn").innerHTML = `<div class="tpnote"><p class="warnt">확인할 것 ${W.length}건 — 실제 손님 값이 남아 있지 않은지 보고, 맞으면 저장을 한 번 더 누르십시오.</p><ul>${Array.from(new Set(W)).map(w => `<li>${esc(w)}</li>`).join("")}</ul></div>`; return; }
+    const who = tpWho(), now = Date.now();
+    try {
+      if (!t0) {
+        const id = tpNewId("t"), data = Object.assign(doc, { edits: [], by: who.by, uid: who.uid, at: now, createdAt: now });
+        if (Store.addOnce) await Store.addOnce(TP.COL.tpl, id, data); else await Store.set(TP.COL.tpl, id, data);
+      } else {
+        const patch = Object.assign(doc, { edits: TP.addHist(t0.edits, { at: t0.at || 0, by: t0.by || "", title: t0.title || "", cat: t0.cat || "", body: t0.body || {} }), by: who.by, uid: who.uid, at: now });
+        const ok = Store.mergeIf ? await Store.mergeIf(TP.COL.tpl, d.id, patch, { at: d.at }) : (await Store.update(TP.COL.tpl, d.id, patch), true);
+        if (!ok) { msg("다른 사람이 먼저 고쳤습니다. 창을 닫고 다시 열어 그 내용을 보고 고쳐 주십시오(내 글은 아직 칸에 남아 있습니다)."); return; }
+      }
+      st.tp.draft = null; $("dlg").close(); toast("템플릿 저장됨"); render();
+    } catch (err) { msg("저장하지 못했습니다: " + (err.message || err)); }
+  }
+  // ----- 공통 값(운영시간·연락처·주소·링크 등): 한 곳에서 고치면 모든 템플릿에 반영 -----
+  function tpVarForm(editKey) {
+    if (!tpEdit()) return;
+    st.tp.sheet = null; st.openId = null; st.openRoomId = null;
+    const vars = (st.tp.vars || []).slice().sort((a, b) => String(a.key).localeCompare(String(b.key), "ko"));
+    const uses = k => st.tp.list.filter(t => TP.varsIn(tpAllText(t)).includes(k)).length;
+    const v = editKey === "" ? { key: "", label: "", value: "", confirmed: false } : vars.find(x => x.key === editKey);
+    const multi = v && v.value && typeof v.value === "object";
+    $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>공통 값</h3>
+      <p class="sub">템플릿 본문에 {{이름}}으로 넣으면 여기 값이 들어갑니다. 한 곳에서 고치면 모든 템플릿에 바로 반영됩니다. "확인 필요"인 값은 직원 화면에 노란 표시가 붙습니다.</p>
+      ${v ? `<form id="tpVarF" class="new" onsubmit="return false" data-key="${esc(v.key)}" data-at="${v.at == null ? "" : esc(v.at)}">
+        <label class="f">이름(본문의 {{ }} 안)<input id="tvKey" maxlength="30" value="${esc(v.key)}" ${editKey ? "readonly" : ""} placeholder="예: 신관 프런트 운영시간"></label>
+        <label class="tpok"><input type="checkbox" id="tvMulti" ${multi ? "checked" : ""}> 언어마다 다름</label>
+        <div id="tvVals">${tpVarInputs(v, multi)}</div>
+        <label class="tpok"><input type="checkbox" id="tvOk" ${v.confirmed ? "checked" : ""}> 확인됨(맞는 값임을 확인)</label>
+        <div class="acts"><button type="button" class="btn main" data-tpa="vsave">저장</button>${editKey && tpDel() ? `<button type="button" class="btn" data-tpa="vdel">지우기</button>` : ""}<button type="button" class="btn" data-tpa="vlist">목록</button></div>
+        <div class="msg" id="tvMsg"></div></form>`
+      : `<div class="acts"><button type="button" class="btn main" data-tpa="vnew">새 공통 값</button></div>
+        ${vars.length ? `<div class="tpl-list">${vars.map(x => `<button type="button" class="tpi" data-tpa="vedit" data-key="${esc(x.key)}"><b>{{${esc(x.key)}}}</b><small>${esc(TP.varVal(x, "ko")).slice(0, 60) || "(비어 있음)"} · ${x.confirmed ? "확인됨" : `<i class="tpb">확인 필요</i>`} · 템플릿 ${uses(x.key)}개</small></button>`).join("")}</div>` : `<p class="sub">아직 공통 값이 없습니다.</p>`}`}`;
+    if (!$("dlg").open) $("dlg").showModal();
+  }
+  const tpVarInputs = (v, multi) => multi ? TP.LANGS.map(([l, n]) => `<label class="f">${n}<input data-tvl="${l}" maxlength="500" value="${esc((v.value && typeof v.value === "object" ? v.value[l] : l === "ko" ? v.value : "") || "")}"></label>`).join("")
+    : `<label class="f">값<input data-tvl="" maxlength="500" value="${esc(typeof v.value === "object" ? (v.value || {}).ko || "" : v.value || "")}"></label>`;
+  async function tpVarSave() {
+    const f = $("tpVarF"), msg = s => { $("tvMsg").textContent = s; }, edit = !!f.dataset.key;
+    const multi = $("tvMulti").checked, value = multi ? [...f.querySelectorAll("[data-tvl]")].reduce((o, i) => (o[i.dataset.tvl] = i.value, o), {}) : (f.querySelector("[data-tvl]") || {}).value || "";
+    const doc = TP.cleanVar({ key: $("tvKey").value, value, confirmed: $("tvOk").checked });
+    if (!doc.key || /[{}]/.test(doc.key)) { msg("이름을 적어 주십시오({ } 없이)."); return; }
+    if (!edit && (st.tp.vars || []).some(x => x.key === doc.key)) { msg("같은 이름이 이미 있습니다."); return; }
+    const old = edit ? (st.tp.vars || []).find(x => x.key === doc.key) : null, who = tpWho(), now = Date.now();
+    try {
+      if (!old) { if (!(Store.addOnce ? await Store.addOnce(TP.COL.tplVar, "v_" + doc.key, Object.assign(doc, { edits: [], by: who.by, uid: who.uid, at: now })) : (await Store.set(TP.COL.tplVar, "v_" + doc.key, Object.assign(doc, { edits: [], by: who.by, uid: who.uid, at: now })), true))) { msg("같은 이름이 이미 있습니다."); return; } }
+      else {
+        const patch = Object.assign(doc, { edits: TP.addHist(old.edits, { at: old.at || 0, by: old.by || "", value: old.value, confirmed: !!old.confirmed }), by: who.by, uid: who.uid, at: now });
+        if (!(await Store.mergeIf(TP.COL.tplVar, old.id, patch, { at: old.at == null ? null : old.at }))) { msg("다른 사람이 먼저 고쳤습니다. 목록으로 돌아가 다시 열어 주십시오."); return; }
+      }
+      toast("공통 값 저장됨"); tpVarForm();
+    } catch (err) { msg("저장하지 못했습니다: " + (err.message || err)); }
+  }
+  // ----- 가져오기(SYSTEM OWNER 전용): 노션에서 바꾼 결과 파일(JSON) 1개 → 미리 보기 → 넣기. 같은 것을 두 번 넣어도 중복 안 됨 -----
+  function tpImpForm() {
+    if (!tpDel()) return;
+    st.tp.sheet = null; st.tp.imp = null;
+    $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>템플릿 가져오기</h3>
+      <form id="tpImpF" onsubmit="return false"><p class="sub">노션 원문을 바꾼 결과 파일(JSON: { "tpl": [...], "tplVar": [...] })을 고릅니다. 넣은 템플릿은 "검토 전"으로 표시되고, 프론트 부서장이 보고 "검토됨"으로 바꿉니다. 원문·파일은 저장소에 올리지 마십시오.</p>
+      <label class="f">파일<input type="file" id="tpImpFile" accept=".json,application/json"></label><div id="tpImpOut"></div></form>`;
+    if (!$("dlg").open) $("dlg").showModal();
+  }
+  function tpImpRead(file) {
+    const rd = new FileReader();
+    rd.onload = () => {
+      let J; try { J = JSON.parse(rd.result); } catch (e) { $("tpImpOut").innerHTML = `<p class="warnt">JSON 파일이 아닙니다.</p>`; return; }
+      const T = (Array.isArray(J.tpl) ? J.tpl : []).map((x, i) => { const d = TP.cleanTpl(x); return { id: "n_" + String(x.id || d.title || i).replace(/[^\w가-힣-]/g, "").slice(0, 40), d, warn: TP.lint(d) }; }).filter(x => x.d.title && Object.keys(x.d.body).length);
+      const V = (Array.isArray(J.tplVar) ? J.tplVar : []).map(x => TP.cleanVar(x)).filter(v => v.key && !/[{}]/.test(v.key));
+      st.tp.imp = { T, V };
+      const cnt = {}; T.forEach(x => Object.entries(x.d.body).forEach(([b, g]) => Object.keys(g).forEach(l => { const k = (b === "all" ? "" : b === "main" ? "본관 " : "신관 ") + (TP.LANGS.find(z => z[0] === l) || [, l])[1]; cnt[k] = (cnt[k] || 0) + 1; })));
+      const W = T.filter(x => x.warn.length);
+      $("tpImpOut").innerHTML = `<p><b>템플릿 ${T.length}개</b> (${Object.entries(cnt).map(([k, n]) => esc(k) + " " + n).join(" · ") || "-"}) · <b>공통 값 ${V.length}개</b> (확인 필요 ${V.filter(v => !v.confirmed).length}) · 이미 있는 것 ${T.filter(x => st.tp.list.some(t => t.id === x.id)).length}개는 건너뜀</p>
+        ${W.length ? `<div class="tpnote"><p class="warnt">경고 ${W.reduce((a, x) => a + x.warn.length, 0)}건 — 넣은 뒤 하나씩 확인해 주십시오.</p><ul>${W.slice(0, 30).map(x => `<li><b>${esc(x.d.title)}</b>: ${esc(x.warn.join(" / "))}</li>`).join("")}</ul></div>` : `<p class="sub">경고 없음</p>`}
+        <div class="acts"><button type="button" class="btn main" data-tpa="iput" ${T.length || V.length ? "" : "disabled"}>넣기</button></div><div class="msg" id="tpImpMsg"></div>`;
+    };
+    rd.readAsText(file);
+  }
+  async function tpImpPut() {
+    const I = st.tp.imp; if (!I || !tpDel()) return;
+    const who = tpWho(), now = Date.now(); let nt = 0, nv = 0;
+    try {
+      for (const v of I.V) if (await Store.addOnce(TP.COL.tplVar, "v_" + v.key, Object.assign({}, v, { edits: [], by: who.by, uid: who.uid, at: now }))) nv++;
+      for (const x of I.T) if (await Store.addOnce(TP.COL.tpl, x.id, Object.assign({}, x.d, { reviewed: false, src: "import", edits: [], by: who.by, uid: who.uid, at: now, createdAt: now }))) nt++;
+      st.tp.imp = null; $("tpImpOut").innerHTML = `<p class="okline">넣었습니다: 템플릿 ${nt}개 · 공통 값 ${nv}개 (이미 있던 것은 건너뜀)</p>`; render();
+    } catch (err) { $("tpImpMsg").textContent = `중간에 멈췄습니다(템플릿 ${nt}개 · 공통 값 ${nv}개까지 넣음): ${err.message || err}. 다시 넣으면 넣은 것은 건너뜁니다.`; }
+  }
+  // ----- 기존 "룸체인지 · 안내 템플릿" 문구를 새 템플릿(문의 답변)으로 옮김. 기존 카드는 확인 뒤 정리(설계 2-9) -----
+  async function tpMoveOld() {
+    if (!tpEdit()) return;
+    const L = tplList(), who = tpWho(), now = Date.now(); let n = 0;
+    if (!confirm(`작업대 "프론트 도구"의 안내 문구 ${L.length}개를 새 템플릿(분류: 문의 답변)으로 옮길까요? 기존 문구는 그대로 두고, 확인이 끝나면 정리합니다.`)) return;
+    try {
+      for (let i = 0; i < L.length; i++) {
+        const x = L[i], lang = /[가-힣]/.test(x.x) ? "ko" : "en";
+        const d = TP.cleanTpl({ title: x.t, cat: "문의 답변", body: { all: { [lang]: x.x } }, reviewed: false });
+        if (await Store.addOnce(TP.COL.tpl, "o_" + i, Object.assign(d, { src: "settings.tpl", edits: [], by: who.by, uid: who.uid, at: now, createdAt: now }))) n++;
+      }
+      toast(`안내 문구 ${n}개를 옮겼습니다(검토 전)`); render();
+    } catch (err) { flash("옮기지 못했습니다: " + (err.message || err)); }
+  }
+  async function tpEditAct(a, el) {
+    if (a === "esave") { tpSave(); return; }
+    if (a === "ehist") { const d = tpDraftRead(), t = st.tp.list.find(x => x.id === d.id), h = t && (t.edits || [])[+el.dataset.i]; if (!h) return; d.title = h.title || d.title; d.cat = h.cat || d.cat; d.body = JSON.parse(JSON.stringify(h.body || {})); d.split = TP.hasBld(h); d.warnOk = false; tpEditForm(d.id, true); return; }
+    if (a === "edel") { const d = st.tp.draft; if (!d || !d.id || !tpDel() || !confirm("이 템플릿을 지울까요? 되돌릴 수 없습니다. 안 쓰게 하려면 \"내림\"을 권합니다.")) return; try { await Store.remove(TP.COL.tpl, d.id); st.tp.draft = null; $("dlg").close(); toast("지웠습니다"); render(); } catch (err) { flash("지우지 못했습니다: " + (err.message || err)); } return; }
+    if (a === "vnew") { tpVarForm(""); return; }
+    if (a === "vedit") { tpVarForm(el.dataset.key); return; }
+    if (a === "vlist") { tpVarForm(); return; }
+    if (a === "vsave") { tpVarSave(); return; }
+    if (a === "vdel") { const k = $("tpVarF").dataset.key, v = (st.tp.vars || []).find(x => x.key === k); if (!v || !tpDel() || !confirm(`공통 값 {{${k}}}을 지울까요? 쓰고 있는 템플릿에서는 빈칸으로 남아 복사가 막힙니다.`)) return; try { await Store.remove(TP.COL.tplVar, v.id); tpVarForm(); } catch (err) { flash(err.message || String(err)); } return; }
+    if (a === "iput") { tpImpPut(); return; }
+  }
+  document.addEventListener("change", e => {
+    if (e.target.id === "teSplit" && st.tp.draft) { const d = tpDraftRead(); d.split = e.target.checked; if (d.split && d.body.all) { d.body.main = d.body.all; } else if (!d.split && (d.body.main || d.body.annex)) { d.body.all = d.body.main || d.body.annex; } d.warnOk = false; tpEditForm(d.id, true); return; }
+    if (e.target.id === "tvMulti") { const f = $("tpVarF"), cur = [...f.querySelectorAll("[data-tvl]")].reduce((o, i) => (o[i.dataset.tvl || "ko"] = i.value, o), {}); $("tvVals").innerHTML = tpVarInputs({ value: e.target.checked ? cur : cur.ko || "" }, e.target.checked); return; }
+    if (e.target.id === "tpImpFile" && e.target.files.length) { tpImpRead(e.target.files[0]); e.target.value = ""; return; }
+  });
+  document.addEventListener("input", e => { if (e.target.closest && e.target.closest("#tpEditF") && st.tp.draft) st.tp.draft.warnOk = false; });
   function mgrTable() {
     const open = st.tasks.filter(t => Core.isOpen(t));
     const depts = OPS.DEPTS.filter(d => d.id !== "MG");
@@ -550,7 +926,7 @@
       note = "보관 중인 분실물은 재고·분실물에 있습니다.";
     } else if (k === "hand") {
       const hv = (st.handovers || []).filter(h => h.at >= since && (OPS.isMgr(st.role) || h.dept === st.role) && has(h.memo, h.why, h.by)).map(h => ({ at: h.at, h: row(h.at, OPS.deptName(h.dept), `근무 마감${h.leftTotal ? ` · 남김 ${h.leftTotal}건` : ""}`, `${esc(whoLine(h))}${h.memo ? ` · 메모: ${esc(h.memo)}` : ""}${h.why ? ` · 이유: ${esc(h.why)}` : ""}`) }));
-      const ho = (st.handoffs || []).filter(h => h.at >= since && (OPS.isMgr(st.role) || h.dept === st.role) && has(h.by)).map(h => ({ at: h.at, h: row(h.at, OPS.deptName(h.dept), `인수 확인 · 넘겨받은 ${(h.items || []).length}건`, esc(whoLine(h))) }));
+      const ho = (st.handoffs || []).filter(h => h.at >= since && (OPS.isMgr(st.role) || h.dept === st.role) && has(h.by)).map(h => ({ at: h.at, h: row(h.at, OPS.deptName(h.dept), `${multiB() ? esc(hoBName(h.b)) + " " : ""}인수 확인${h.proxy ? " (대신 확인)" : ""} · 넘겨받은 ${(h.items || []).length}건`, esc(whoLine(h))) }));
       rows = hv.concat(ho).sort((a, b) => b.at - a.at).map(x => x.h);
       note = "근무 마감(넘긴 쪽)과 인수 확인(받은 쪽) 기록입니다. 고치거나 지울 수 없습니다.";
     } else if (k === "ooo") {
@@ -2928,6 +3304,7 @@
       <div class="acts">
         ${!demo ? `<button type="button" class="btn" id="roomNew">이 객실로 보내기</button>` : ""}
         ${(st.role === "FO" || OPS.isMgr(st.role)) && !demo ? `<button type="button" class="btn" id="roomAdd">이 객실 예약 추가</button>` : ""}
+        ${tpSee() && !demo ? `<button type="button" class="btn" id="roomTpl">안내 보내기</button>` : ""}
       </div>
       ${demo ? "" : roomStepper(svx, r)}
       ${demo ? "" : oooBox(id) + vipBox(id)}
@@ -3061,8 +3438,9 @@
   function bothCard() {
     if (!multiB()) return "";
     const A = OPS.Auth, own = !A || A.owner;
-    if (A && !(A.owner || A.head)) return "";
+    if (A && !(A.owner || A.head || A.lead)) return "";   // 2026-12-03 책임 매니저도 자기 부서만 켜고 끔(0025)
     if (A && A.kind !== "personal") return "";
+    if (A && !st.rosterU && !st.rosterBusy) { st.rosterBusy = true; loadRoster().finally(() => { st.rosterBusy = false; }); }   // 처음 불러오기에 실패했거나 로그인이 늦으면 여기서 다시
     const list = A ? (st.rosterU || []).filter(u => DUTY_DEPTS.includes(u.dept) && (own || u.dept === A.dept))
       : (st.staff || []).filter(x => x.active !== false && DUTY_DEPTS.includes(x.dept)).map(x => ({ uid: "test:" + x.name, name: x.name, dept: x.dept }));   // 로그인 없는 시험 모드: 직원 목록 이름
     const on = new Set((st.settings && st.settings.bothB) || []);
@@ -3075,16 +3453,23 @@
       <div class="msg" id="bothMsg" aria-live="polite"></div></section>`;
   }
   // 직원·권한 창(web/staff.js)에서 가입 승인·직접 추가 때 "프론트 야간 파트"를 고르면 같은 지정값(bothB)에 넣는다
+  //   2026-12-03 0025: 저장은 bothB 칸만 합친다(서버는 부서장 · 책임 매니저가 bothB 외 칸을 바꾸면 거절 — 화면에 남은 예전 설정 값이 함께 올라가 거절되지 않게)
+  async function saveSetPatch(p) {
+    const patch = Object.assign({}, p, { updatedAt: Date.now() });
+    if (st.settings && Store.update) { await Store.update(COL.settings, "main", patch); applySettings(Object.assign({}, st.settings, patch)); }
+    else await saveSettings(p);
+  }
+  const saveBothB = list => saveSetPatch({ bothB: list });
   window.OPS_BOTHB = {
     has: k => ((st.settings && st.settings.bothB) || []).includes(k),
-    set: async (k, on) => { const L = new Set((st.settings && st.settings.bothB) || []); if (on) L.add(k); else L.delete(k); await saveSettings({ bothB: [...L] }); render(); }
+    set: async (k, on) => { const L = new Set((st.settings && st.settings.bothB) || []); if (on) L.add(k); else L.delete(k); await saveBothB([...L]); render(); }
   };
   document.addEventListener("change", async e => {
     const c = e.target.closest && e.target.closest("[data-bothb]"); if (!c) return;
     const k = c.dataset.bothb, L = new Set((st.settings && st.settings.bothB) || []);
     if (c.checked) L.add(k); else L.delete(k);
     c.disabled = true;
-    try { await saveSettings({ bothB: [...L] }); const m = $("bothMsg"); if (m) m.textContent = "저장했습니다. 그 직원 화면에 바로 적용됩니다."; }
+    try { await saveBothB([...L]); const m = $("bothMsg"); if (m) m.textContent = "저장했습니다. 그 직원 화면에 바로 적용됩니다."; }
     catch (err) { c.checked = !c.checked; flash("저장 실패: " + (err && err.message || err)); }
     finally { c.disabled = false; render(); }
   });
@@ -3780,6 +4165,7 @@
   st.na = { closes: [], clBusy: false, issues: [], imps: [], sales: [], sub: false, ready: false, ym: "", open: "", prev: null, msg: "", err: false, errBy: false, busy: false, slBusy: false };
   function naSub() {
     if (st.na.sub || !OPS.isMgr(st.role) || !NA()) return;
+    if (!Store.backend) return;   // 저장소 연결 전(자정 뒤 스스로 다시 열려 이 탭에서 바로 시작할 때 · 2026-12-03): 여기서 받기를 걸면 시작이 통째로 멈춘다 → 연결된 뒤 다시 그릴 때 건다
     st.na.sub = true;
     const fail = e => { st.na.msg = "특이사항을 불러오지 못했습니다(관리자 계정인지 확인): " + ((e && e.message) || e); st.na.err = true; soon(); };
     // 기입 오류자는 따로 저장된다(naErr · DB 규칙 0024) → 읽어서 기록에 붙인다. 관리자 화면은 모두 보인다
@@ -3965,6 +4351,7 @@
   const nlWho = () => ({ uid: (OPS.Auth && OPS.Auth.uid) || (!OPS.Auth && mem.get("staffTestUid", "") ? "test:" + mem.get("staffTestUid", "") : "") || (st.me && st.me.id) || "local", name: (OPS.Auth && (OPS.Auth.name || OPS.Auth.label)) || actor().name || "근무자" });
   function nlSub() {
     if (st.nl.sub || !NA()) return;
+    if (!Store.backend) return;   // 저장소 연결 전(자정 뒤 스스로 다시 열려 이 탭에서 바로 시작할 때 · 2026-12-03): 여기서 받기를 걸면 시작이 통째로 멈춘다 → 연결된 뒤 다시 그릴 때 건다
     st.nl.sub = true;
     const fail = e => { st.nl.msg = "야간 기록을 불러오지 못했습니다: " + ((e && e.message) || e); st.nl.err = true; soon(); };
     Store.watch(NA().COL.issue, list => { st.nl.all = list; st.nl.ready = true; nlScope(); if (st.tab === "nlog") soon(); }, fail);
@@ -3973,7 +4360,7 @@
   }
   // 2026-12-03 기입 오류자를 볼 수 있는 사람 = 관리자급(SYSTEM OWNER · 관리 부서 · 프론트 부서장) + 그 기록을 적은 본인. 야간 파트 동료에게는 보이지 않는다
   //   DB 규칙 0024의 private.na_err_ok()와 같은 조건 — 직급이 더 나뉘면(중간 등급) 여기와 그 함수 두 곳만 고친다. 시험: mem staffTestHead=1 이면 로그인 없이 부서장처럼
-  const naErrOk = () => OPS.Auth ? !!(OPS.Auth.owner || OPS.isMgr(OPS.Auth.dept) || (OPS.Auth.head && OPS.Auth.dept === "FO")) : (OPS.isMgr(st.role) || (st.role === "FO" && mem.get("staffTestHead", "") === "1"));
+  const naErrOk = () => OPS.Auth ? !!(OPS.Auth.owner || OPS.isMgr(OPS.Auth.dept) || ((OPS.Auth.head || OPS.Auth.lead) && OPS.Auth.dept === "FO")) : (OPS.isMgr(st.role) || (st.role === "FO" && (mem.get("staffTestHead", "") === "1" || mem.get("staffTestLead", "") === "1")));   // 0025: 프론트 책임 매니저 추가
   const nlErrCan = x => naErrOk() || nlMine(x);
   // 2026-12-03 야간 파트 함께 보기(DB 규칙 0023과 같은 조건): 설정 "본관·신관 모두 보는 직원"에 켜진 프론트 개인 계정은 야간 파트 →
   //   야간 기록을 동료 것 · 관리자가 올린 것까지 함께 보고 상태 · 처리 예정일을 바꾼다. 그 밖의 직원은 전처럼 자기가 적거나 올린 기록만
@@ -4359,7 +4746,7 @@
     a.textContent = hot.length ? `긴급 ${hot.length}건: ` + hot.slice(0, 3).map(t => (t.room ? t.room + " " : "") + t.title).join(" / ") + (hot.length > 3 ? " 외" : "") : "";
     try { paintOpenBar(); } catch (e) {}   // [web] 미마감 알림
     const keep = document.activeElement && document.activeElement.closest && document.activeElement.closest("#newForm") ? captureForm() : null;
-    const rqFocus = document.activeElement && (document.activeElement.id === "rq" || document.activeElement.id === "svq" || document.activeElement.id === "lSearch" || document.activeElement.id === "ibQ" || document.activeElement.id === "aq") ? document.activeElement.id : null;
+    const rqFocus = document.activeElement && (document.activeElement.id === "rq" || document.activeElement.id === "svq" || document.activeElement.id === "lSearch" || document.activeElement.id === "ibQ" || document.activeElement.id === "aq" || document.activeElement.id === "tpq") ? document.activeElement.id : null;
     svcSubscribe();
     const keepD = keepInputs();
     // 현황판이 바탕화면. 다른 화면은 위에 "현황판" 돌아가기 줄을 붙인다
@@ -4367,7 +4754,7 @@
     const viewSw = (st.tab === "board" || st.tab === "ctl") && canCtl() ? `<div class="viewsw" role="group" aria-label="현황판 보기"><button type="button" data-tab="board" aria-pressed="${st.tab === "board"}">객실 판</button><button type="button" data-tab="ctl" aria-pressed="${st.tab === "ctl"}">운영 요약</button></div>` : "";
     const back = st.tab === "board" || st.tab === "ctl" ? viewSw : `<div class="backbar"><button type="button" class="home" data-tab="board"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>현황판</button><h1>${esc(tabName)}</h1></div>`;
     const anc = anchorCapture();
-    $("view").innerHTML = dropMsgHtml() + back + incomingBar() + deptTop() + dutyBar() + (st.tab === "ctl" ? ctlView() : st.tab === "dash" ? dashView() : st.tab === "naudit" ? naView() : st.tab === "nlog" ? nlView() : st.tab === "board" ? boardView() : st.tab === "inbox" ? inboxView() : st.tab === "svc" ? svcView() : st.tab === "desk" ? deskView() : st.tab === "work" ? hubView() : st.tab === "log" ? logView() : st.tab === "rooms" ? archView() : st.tab === "settings" ? settingsView() : st.tab === "shift" ? shiftView() : laterView(st.tab));
+    $("view").innerHTML = dropMsgHtml() + back + incomingBar() + deptTop() + dutyBar() + (st.tab === "ctl" ? ctlView() : st.tab === "dash" ? dashView() : st.tab === "naudit" ? naView() : st.tab === "nlog" ? nlView() : st.tab === "board" ? boardView() : st.tab === "inbox" ? inboxView() : st.tab === "svc" ? svcView() : st.tab === "desk" ? deskView() : st.tab === "work" ? hubView() : st.tab === "tpl" ? tplView() : st.tab === "log" ? logView() : st.tab === "rooms" ? archView() : st.tab === "settings" ? settingsView() : st.tab === "shift" ? shiftView() : laterView(st.tab));
     if (keep) restoreForm(keep);
     restoreInputs(keepD);
     if ($("rcForm")) tplPaint();   // [web] 다시 그린 뒤에도 템플릿 미리 보기 유지

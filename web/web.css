@@ -124,9 +124,10 @@ body .task.need{border:2px solid var(--hot);animation:opsNeed 1s ease-in-out inf
   --cs-ing-b:light-dark(#B5D4F4,#0C447C);--cs-ing-f:light-dark(#0C447C,#D6E8FA);
   --cs-chk-b:light-dark(#CECBF6,#3C3489);--cs-chk-f:light-dark(#3C3489,#E4E2FB);
   --cs-ok-b:light-dark(#C0DD97,#27500A);--cs-ok-f:light-dark(#27500A,#D9EDBC);
+  --cs-sok-b:#4DA3FF;--cs-sok-f:#06264D;
   --cs-x-b:light-dark(#E3E1D9,#3A3A37);--cs-x-b2:light-dark(#F6F5F0,#262624);--cs-x-f:light-dark(#5F5E5A,#B4B2A9)}
 .cs-pre{--csb:var(--cs-pre-b);--csf:var(--cs-pre-f)}.cs-wait{--csb:var(--cs-wait-b);--csf:var(--cs-wait-f)}.cs-ing{--csb:var(--cs-ing-b);--csf:var(--cs-ing-f)}
-.cs-chk{--csb:var(--cs-chk-b);--csf:var(--cs-chk-f)}.cs-ok{--csb:var(--cs-ok-b);--csf:var(--cs-ok-f)}.cs-x{--csb:var(--cs-x-b);--csf:var(--cs-x-f)}
+.cs-chk{--csb:var(--cs-chk-b);--csf:var(--cs-chk-f)}.cs-ok{--csb:var(--cs-ok-b);--csf:var(--cs-ok-f)}.cs-sok{--csb:var(--cs-sok-b);--csf:var(--cs-sok-f)}.cs-x{--csb:var(--cs-x-b);--csf:var(--cs-x-f)}
 .cband{position:absolute;left:0;right:0;bottom:0;height:25px;display:flex;align-items:center;gap:5px;padding:0 9px;font-size:13.5px;font-weight:700;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--csb);color:var(--csf)}
 .cband b{font-size:15px;flex:none}
 .cband.cs-x,.lgc.cs-x{background:repeating-linear-gradient(135deg,var(--cs-x-b) 0 6px,var(--cs-x-b2) 6px 12px)}
@@ -770,7 +771,7 @@ body.simple .nx-t p{font-size:21px}body.simple .nx-no{font-size:42px}
 .chip.cs{background:var(--csb);color:var(--csf);border:0;font-weight:700}
 .srow:has(.chip.cs-pre){border-left-color:var(--cs-pre-b)}.srow:has(.chip.cs-wait){border-left-color:var(--cs-wait-b)}
 .srow:has(.chip.cs-ing){border-left-color:var(--cs-ing-b)}.srow:has(.chip.cs-chk){border-left-color:var(--cs-chk-b)}
-.srow:has(.chip.cs-ok){border-left-color:var(--cs-ok-b)}.srow:has(.chip.cs-x){border-left-color:var(--cs-x-b)}
+.srow:has(.chip.cs-ok){border-left-color:var(--cs-ok-b)}.srow:has(.chip.cs-sok){border-left-color:var(--cs-sok-b)}.srow:has(.chip.cs-x){border-left-color:var(--cs-x-b)}
 .srow.blinkrow,.srow.pend.blinkrow{border-left-color:var(--hot)}
 /* 단계 막대: 지난 단계·지금 단계 모두 그 단계 색, 남은 단계는 회색 */
 ol.steps li.past i,ol.steps li.now i{background:var(--csb);border-color:var(--csf);color:var(--csf)}
@@ -805,6 +806,7 @@ ol.steps li.past:not(:last-child)::after{background:var(--line)}
   --cs-ing-b:#FFD60A;--cs-ing-f:#2A2200;--cs-ing-b2:#FFF4A8;
   --cs-chk-b:#FF9A1F;--cs-chk-f:#2A1600;
   --cs-ok-b:#39FF6A;--cs-ok-f:#03300F;
+  --cs-sok-b:#4DA3FF;--cs-sok-f:#06264D;   /* 2026-12-04 ERR-067 재실 청소 완료 = 파랑(입실 가능 초록과 구분) */
   --cs-x-b:#D6D6D2;--cs-x-b2:#F2F2EF;--cs-x-f:#4A4A46}
 /* 청소 중 = 깜빡임(노랑 ↔ 옅은 노랑). 방 하나를 가리키는 표시만(범례·숫자 버튼·단계 막대는 깜빡이지 않음) */
 @keyframes opsCleanBlink{0%,100%{background-color:var(--cs-ing-b)}50%{background-color:var(--cs-ing-b2)}}
@@ -823,11 +825,11 @@ ol.steps li.past:not(:last-child)::after{background:var(--line)}
 .ctl-svg .cv{stroke:var(--cs-ok-b)}
 /* ===== [web] 2026-11-29 현황판 칸도 신호등 단계로(전에는 숙박 종류: 퇴실 파랑·입실 초록 → 상황판과 달라 보였음) =====
    칸 왼쪽 띠 · 옅은 바탕 · 아래 띠 모두 그 방의 단계 색 하나. 숙박 종류(퇴·입·입실·재실)는 칸 글자로만 */
-.rt.sg-pre{--sgc:var(--cs-pre-b)}.rt.sg-wait{--sgc:var(--cs-wait-b)}.rt.sg-ing{--sgc:var(--cs-ing-b)}.rt.sg-chk{--sgc:var(--cs-chk-b)}.rt.sg-ok{--sgc:var(--cs-ok-b)}.rt.sg-x{--sgc:var(--cs-x-b)}.rt.sg-ns{--sgc:#5F5E5A}
+.rt.sg-pre{--sgc:var(--cs-pre-b)}.rt.sg-wait{--sgc:var(--cs-wait-b)}.rt.sg-ing{--sgc:var(--cs-ing-b)}.rt.sg-chk{--sgc:var(--cs-chk-b)}.rt.sg-ok{--sgc:var(--cs-ok-b)}.rt.sg-sok{--sgc:var(--cs-sok-b)}.rt.sg-x{--sgc:var(--cs-x-b)}.rt.sg-ns{--sgc:#5F5E5A}
 .rt.rt[class*=" sg-"]:not(.sg-free){background-image:linear-gradient(var(--sgc),var(--sgc));background-repeat:no-repeat;background-position:left top;background-size:8px 100%;padding-left:calc(10px + 8px)}
 .rt.rt[class*=" sg-"]:not(.sg-free):not(.hot):not(.need){background-color:color-mix(in srgb,var(--sgc) 14%,var(--card))}
 .rt.rt.sg-wait:not(.hot):not(.need){background-color:color-mix(in srgb,var(--sgc) 12%,var(--card))}
-.rt.rt.sg-ok:not(.hot):not(.need){background-color:color-mix(in srgb,var(--sgc) 24%,var(--card))}
+.rt.rt.sg-ok:not(.hot):not(.need),.rt.rt.sg-sok:not(.hot):not(.need){background-color:color-mix(in srgb,var(--sgc) 24%,var(--card))}
 .rt.rt.sg-free{background-image:none;padding-left:10px}
 .rt.rt.sg-free:not(.hot):not(.need){background-color:var(--bg)}
 .rt.rt[class*=" sg-"] .ts{color:var(--ink)}
@@ -856,6 +858,7 @@ ol.steps li.past:not(:last-child)::after{background:var(--line)}
 .cw-ing{background:var(--cs-ing-b);color:var(--cs-ing-f);border-color:transparent;font-weight:700}
 .cw-chk{background:var(--cs-chk-b);color:var(--cs-chk-f);border-color:transparent;font-weight:700}
 .cw-ok{background:var(--cs-ok-b);color:var(--cs-ok-f);border-color:transparent;font-weight:700}
+.cw-sok{background:var(--cs-sok-b);color:var(--cs-sok-f);border-color:transparent;font-weight:700}
 .cw-x{background:repeating-linear-gradient(135deg,var(--cs-x-b) 0 4px,var(--cs-x-b2) 4px 8px);color:var(--cs-x-f);border-color:transparent}
 .cw.cw-ing{animation:opsCleanBlink 1.4s ease-in-out infinite}
 @media(prefers-reduced-motion:reduce){.cw.cw-ing{animation:none;background-image:repeating-linear-gradient(90deg,transparent 0 6px,rgb(0 0 0/.12) 6px 8px)}}

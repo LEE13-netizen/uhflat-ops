@@ -201,6 +201,7 @@ cells: {}
 });
 if (!o.dong) o.dong = x.dong;
 if (!o.label) o.label = x.label;
+(o.rows = o.rows || {})[String(n).trim()] = x.row;   // [web] 2026-12-04 이 호수가 있는 시트 줄(숨긴 행 판정용 · 0부터)
 Object.assign(o.cells, x.cells);
 });
 });
@@ -300,7 +301,8 @@ rc: [ r, c, end ]
 out[String(+rv)] = {
 dong: dongCol >= 0 ? s((g(r, dongCol) || {}).v) : "",
 label: s(typeByRow[r] !== undefined ? typeByRow[r] : (g(r, nameCol) || {}).v),
-cells: cells
+cells: cells,
+row: r
 };
 }
 return out;

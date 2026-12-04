@@ -49,7 +49,7 @@
   const addEx = (f, e) => { if (f.ex.length < 6) f.ex.push(e); };
   const topOf = o => { const t = Object.entries(o || {}).sort((a, b2) => b2[1] - a[1])[0]; return t ? t[0].split("~").map(Number) : null; };
 
-  function readSheet(ws, X, b, out) {
+  function readSheet(ws, X, b, out, opts) {
     if (!ws || !ws["!ref"]) return false;
     const R = X.utils.decode_range(ws["!ref"]);
     const g = (r, c) => ws[X.utils.encode_cell({ r, c })];
@@ -128,13 +128,26 @@
       const rv = s((g(r, roomCol) || {}).v);
       if (/^\d{3,4}$/.test(rv)) { roomRows.push(r); isRoom[r] = 1; if (minRR < 0) minRR = r; maxRR = r; }
     }
+    // [web] 2026-12-04 숨긴 행(본사 사용 등 판매하지 않는 호수)은 매출 · 판매 박 수에 넣지 않는다(대표 결정). 뺀 금액은 달마다 따로 적어 특이사항에 보인다.
+    //       예약표의 달성매출 수식은 숨긴 행도 더한다 → 그만큼 다르게 나오는 것이 정상(아래 month()에서 그 차이는 경고하지 않는다)
+    //       믿을 수 없는 숨김은 빼지 않는다: 필터가 켜진 채 저장한 시트 · 숨김 표시를 읽지 못한 파일(올리는 쪽이 noHid로 알려 줌) · 객실 줄의 20% 넘게 숨긴 시트
+    const rowsMeta = ws["!rows"] || [], hidN = roomRows.filter(r => rowsMeta[r] && rowsMeta[r].hidden).length;
+    const hidSkip = !hidN ? "" : (opts && opts.noHid && opts.noHid[b]) || (hidN > roomRows.length * 0.2 ? "many" : "");
+    const hidRow = r => !hidSkip && !!(rowsMeta[r] && rowsMeta[r].hidden);
     roomRows.forEach(r => {
-      const room = String(+s(g(r, roomCol).v));
+      const room = String(+s(g(r, roomCol).v)), hid = hidRow(r);
       for (const c of cols) {
         if (covered[r + "|" + c]) continue;
         const x = g(r, c);
         if (!x) continue;
         const d0 = dc[c], sp = span[r + "|" + c] || { w: 1, end: d0 }, ym = d0.slice(0, 7);
+        if (hid) {
+          if (x.t !== "n") continue;
+          const B = bucket(ym), H = B.hid || (B.hid = { n: 0, amt: 0, w: 0, rooms: [] });
+          if (x.v) { H.n++; H.amt += x.v; } if (x.v >= 0) H.w += sp.w;
+          if (!H.rooms.includes(room)) H.rooms.push(room);
+          continue;
+        }
         if (x.t !== "n") {   // 글자로 적힌 금액은 더하지 못한다 → 알린다(상태 표기 none·Miss 등은 그대로 건너뜀)
           if (typeof x.v === "string" && TXT_AMT.test(x.v)) { const F = bucket(ym).flags.txt, a = Number(x.v.replace(/[^\d.\-]/g, "")) || 0; F.n++; F.amt += a; addEx(F, { room, d: d0, a }); }
           continue;
@@ -167,7 +180,7 @@
     }
     // 세로 병합(두 객실을 한 칸으로): 병합으로 보지 않고 머리 칸 1박으로만 셌다 → 알린다
     vms.forEach(m => {
-      if (!isRoom[m.s.r]) return;
+      if (!isRoom[m.s.r] || hidRow(m.s.r)) return;
       const x = g(m.s.r, m.s.c); if (!x || x.t !== "n" || !x.v) return;
       const F = bucket(dc[m.s.c].slice(0, 7)).flags.vmerge; F.n++; F.amt += x.v; addEx(F, { room: String(+s(g(m.s.r, roomCol).v)), d: dc[m.s.c], a: r2(x.v), rows: m.e.r - m.s.r + 1 });
     });
@@ -195,18 +208,18 @@
     }
     out.sheets.push(ws.__name || "");
     out.info[b] = { fx: fxD ? fxD.join("~") : "", rooms: minRR >= 0 ? (minRR + 1) + "~" + (maxRR + 1) : "", misc: ms !== null && me !== null ? (ms + 1) + "~" + me : "", from: dc[cols[0]], to: dc[cols[cols.length - 1]],
-      badCols: bad.n ? { n: bad.n, cells: bad.cells, amt: r2(bad.amt) } : null };
+      badCols: bad.n ? { n: bad.n, cells: bad.cells, amt: r2(bad.amt) } : null, hidSkip: hidSkip ? { why: hidSkip, n: hidN } : null };
     return true;
   }
 
   // 예약표 통합문서 → { blds: ["main","annex"], info, months: { "2026-11": { main: B, annex: B } } }
-  function fromWorkbook(wb, X) {
+  function fromWorkbook(wb, X, opts) {
     const out = { sheets: [], info: {}, months: {}, blds: [] };
     const year = {}, years = {};
     wb.SheetNames.forEach(n => { const m = String(n).trim().match(/^(\d{4})\((본관|신관)\)$/); if (m && wb.Sheets[n]) { const b = m[2] === "본관" ? "main" : "annex"; (years[b] || (years[b] = [])).push(m[1]); if (!year[b] || m[1] > year[b].y) year[b] = { y: m[1], n }; } });
     Object.entries(year).forEach(([b, { y, n }]) => {
       const ws = wb.Sheets[n]; ws.__name = n;
-      if (!readSheet(ws, X, b, out)) return;
+      if (!readSheet(ws, X, b, out, opts)) return;
       out.blds.push(b);
       const others = years[b].filter(v => v !== y).sort();
       if (others.length) out.info[b].otherYears = { read: y, skipped: others };   // 연도 시트가 여럿이면 가장 최근 해만 읽었다 → 알린다
@@ -216,6 +229,7 @@
       Object.values(B.rooms).forEach(o => { o[0] = r2(o[0]); });
       Object.values(B.misc.cats).forEach(o => { o[0] = r2(o[0]); });
       B.misc.total = r2(B.misc.total); B.neg.amt = r2(B.neg.amt);
+      if (B.hid) { B.hid.amt = r2(B.hid.amt); B.hid.rooms.sort((a, c) => +a - +c); }
       Object.values(B.flags).forEach(f => { f.amt = r2(f.amt); });
     }));
     return out;
@@ -250,6 +264,7 @@
       const B = doc[b], F = B.flags || {}, I = B.info || {}, fx = B.fx;
       const exL = (f, fn) => `${(f.ex || []).map(fn).join(", ")}${f.n > (f.ex || []).length ? " 외" : ""}`;
       if (I.badCols) notes.push({ lv: "hot", t: `${BN[b]} 날짜 줄에 날짜가 아닌 칸 ${I.badCols.n}개 — 그 열에 적힌 금액 ${I.badCols.cells}칸 ${won(I.badCols.amt)}원은 어느 달에도 넣지 못했습니다. 날짜 줄의 그 칸을 날짜 형식으로 고쳐 주세요.` });
+      if (I.hidSkip) notes.push({ lv: "warn", t: `${BN[b]} 시트에 숨긴 객실 줄 ${I.hidSkip.n}개가 있지만 매출에서 빼지 않았습니다 — ${I.hidSkip.why === "filter" ? "걸러 보기(필터)가 켜진 채 저장된 파일이라 일시적으로 가린 줄일 수 있습니다. 필터를 끄고 저장한 파일을 다시 올려 주세요." : I.hidSkip.why === "many" ? "객실 줄의 20% 넘게 숨겨져 있어 판매하지 않는 객실 표시로 보기 어렵습니다. 숨긴 행을 확인해 주세요." : "숨김 표시를 확인하지 못했습니다. 다시 올려 주세요."}` });
       if (I.otherYears) notes.push({ lv: "warn", t: `${BN[b]} 시트가 여러 해 있습니다 — 가장 최근 해(${I.otherYears.read})만 읽었습니다. 읽지 않은 해: ${I.otherYears.skipped.join(", ")}` });
       if (F.txt && F.txt.n) notes.push({ lv: "hot", t: `${BN[b]} 글자로 적힌 금액 ${F.txt.n}칸 ${won(F.txt.amt)}원 — 숫자가 아니라 매출에 더하지 못했습니다. 칸을 숫자로 다시 적어 주세요: ${exL(F.txt, e => `${/^\d/.test(e.room) ? e.room + "호" : e.room} ${mdOf(e.d)}`)}` });
       if (F.noRoom && F.noRoom.n) notes.push({ lv: "hot", t: `${BN[b]} 호수가 없는 줄의 금액 ${F.noRoom.n}칸 ${won(F.noRoom.amt)}원 — 객실 줄이 아니라 매출에 더하지 못했습니다. 호수 칸(숫자 3~4자리)을 확인해 주세요: ${exL(F.noRoom, e => `${e.row}행${e.no ? `("${e.no}")` : ""} ${mdOf(e.d)}`)}` });
@@ -267,7 +282,9 @@
       if (F.vmerge && F.vmerge.n) notes.push({ lv: "warn", t: `${BN[b]} 두 객실 이상을 세로로 합친 칸 ${F.vmerge.n}칸 ${won(F.vmerge.amt)}원 — 위 객실 1칸·1박으로만 셌습니다. 객실마다 따로 적어 주세요: ${exL(F.vmerge, e => `${e.room}호 ${mdOf(e.d)}(${e.rows}줄)`)}` });
       if (F.byText && F.byText.n) notes.push({ lv: "warn", t: `${BN[b]} 칸 색이 플랫폼 색이 아니어서 코멘트로 플랫폼을 정한 칸 ${F.byText.n}칸 ${won(F.byText.amt)}원 — 시트 하단 합계에는 안 들어가는 칸입니다. 칸 색 확인: ${(F.byText.ex || []).map(e => `${e.room}호 ${mdOf(e.d)}(${e.hex ? "색 #" + e.hex : "색 없음"}·코멘트 ${e.text})`).join(", ")}${F.byText.n > (F.byText.ex || []).length ? " 외" : ""}` });
       const K = B.book, mine = Object.values(B.rooms || {}).reduce((a, o) => a + o[0], 0) + ((B.misc && B.misc.total) || 0);
-      if (K && K.rev != null && Math.abs(K.rev - mine) >= 1) notes.push({ lv: "warn", t: `${BN[b]} 예약표 달성매출 수식 값 ${won(K.rev)}원과 칸 합계 ${won(mine)}원이 다릅니다 — 차이 ${won(K.rev - mine)}원. 달성매출 수식의 범위를 확인해 주세요.` });
+      const H = B.hid && (B.hid.n || B.hid.w) ? B.hid : null, hidAmt = H ? H.amt : 0;   // [web] 2026-12-04 숨긴 행에서 뺀 금액(예약표 달성매출 수식에는 들어 있다)
+      if (H) notes.push({ lv: "info", t: `${BN[b]} 숨긴 행 ${H.rooms.length}실(${H.rooms.map(n => n + "호").join(", ")})의 ${H.n}칸 ${won(H.amt)}원 · ${H.w}박은 매출과 판매 박 수에서 뺐습니다(예약표에서 숨긴 행 = 판매하지 않는 객실). 예약표의 달성매출 수식은 숨긴 행도 더하므로 예약표 숫자보다 그만큼 작습니다.` });
+      if (K && K.rev != null && Math.abs(K.rev - mine - hidAmt) >= 1) notes.push({ lv: "warn", t: `${BN[b]} 예약표 달성매출 수식 값 ${won(K.rev)}원과 칸 합계 ${won(mine)}원이 다릅니다 — 차이 ${won(K.rev - mine - hidAmt)}원${H ? "(숨긴 행 금액은 뺀 차이)" : ""}. 달성매출 수식의 범위를 확인해 주세요.` });
       if (K && K.warn) notes.push({ lv: "warn", t: `${BN[b]} 판매가능·판매완료 객실 수식의 객실 수 범위와 세는 범위가 서로 다릅니다 — 예약표 기준 OCC·ADR이 틀릴 수 있습니다. 월 집계표 수식을 확인해 주세요.` });
       const bk = ((B.misc && B.misc.cats) || {})["객실 예약 건"];
       if (bk) notes.push({ lv: "warn", t: `${BN[b]} 기타 결제 줄에 플랫폼 예약 ${bk[1]}건 ${won(bk[0])}원(코멘트에 예약 정보, 다른 동 투숙 등) — 칸 색이 플랫폼 색이 아니라 기타 결제로 셌습니다. 객실 매출로 볼 건이면 칸 색을 플랫폼 색으로 바꿔 주세요.` });

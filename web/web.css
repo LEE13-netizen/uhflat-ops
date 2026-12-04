@@ -448,6 +448,13 @@ details.hfold[open]>summary{margin-bottom:8px}
 .vipbox{margin:10px 0;padding:10px 12px;border:1.5px dashed var(--line);border-radius:12px;display:grid;gap:6px}
 .vipbox.on{border:2px solid var(--vip);background:color-mix(in srgb,var(--vip) 8%,var(--card))}
 .vipbox .vipn{font-weight:700}
+/* [web] 2026-12-04 고정 청소 규칙 상자: 날짜 칸 이름이 좁은 화면에서 한 글자씩 꺾이지 않게 */
+.crule .tw{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.crule .vipf input[type=date]{flex:0 1 150px;min-width:0}
+/* [web] 2026-12-04 운영 제외 객실 목록(설정 · SYSTEM OWNER) */
+.excll{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:6px}
+.excll li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px}
+.excll li .btn{margin-left:auto}
 .vipf{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .vipf input{flex:1 1 200px;min-height:40px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);padding:0 10px;font-size:15px}
 .vipf select{min-height:40px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}

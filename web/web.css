@@ -1323,7 +1323,13 @@ body.ctltv .viewsw{display:none!important}
 .nq-s{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;color:var(--muted)}
 .nq-g .btn.sm{height:32px;padding:0 12px;font-size:13px}
 .nq-more{margin:2px 0 0;font-size:12px;color:var(--muted)}
-.nq-reply .nq-h b,.nq-def .nq-h b,.nq-hot .nq-h b{color:var(--hot)}
+.nq-chk .nq-h b,.nq-reply .nq-h b,.nq-def .nq-h b,.nq-hot .nq-h b{color:var(--hot)}
+/* [web] 2026-12-04 성함이 다른 연박 = 확인 필요: 프론트 할 일 줄의 두 단추(퇴실 · 연박) · 객실 상세 확정 칸 · 현황판 칸 */
+.nq-two{display:flex;gap:6px}
+.askbox{margin:10px 0;padding:10px 12px;border:2px solid var(--warn);border-radius:12px;display:grid;gap:6px;background:color-mix(in srgb,var(--warn) 8%,var(--card))}
+.askbox.ok{border:1.5px dashed var(--line);background:none}
+.askbox .lnk{justify-self:start}
+.rt.st-ask::after{background:var(--warn)}.rt.st-ask .ts{color:var(--warn);font-weight:800}
 @media(max-width:760px){.nextc.hasq{grid-template-columns:minmax(0,1fr)}.nx-q{padding:10px 0 0;border-left:0;border-top:1px solid var(--line)}.nx-qh{min-height:40px;display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:14px;color:var(--ink)}.nx-qh span{display:none}.nq-body{max-height:none}.nq-g .btn.sm{height:40px}}
 .nx-q>summary{list-style:none}.nx-q>summary::-webkit-details-marker{display:none}
 .nx-qh::before{content:"▸";margin-right:4px;color:var(--muted)}.nx-q[open]>.nx-qh::before{content:"▾"}

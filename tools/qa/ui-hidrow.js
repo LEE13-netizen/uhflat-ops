@@ -74,6 +74,8 @@ const HID = ['1216', '1217', '1218', '1219', '1220'];   // 36실 중 5실(14%)
     rec('A2 올리기 결과에 숨긴 행 5실과 현장 화면에서 빠지는 호수를 알림', /본관 숨긴 행 5실\(1216·1217·1218·1219·1220호\)은 판매 객실 수 · 매출에서 뺍니다/.test(msg) && /투숙이 없는 1217·1219호는 현황판 · 청소 목록에서도 뺍니다/.test(msg), (msg.match(/본관 숨긴 행[^/]*/) || [msg.slice(-160)])[0]);
     const x16 = t.by['1216'], x20 = t.by['1220'];
     rec('A3 숨긴 행 + 투숙 중(1216): 제 층에 그대로 · 꼬리표 "비판매" · 칸은 일반 객실처럼(흐림 · 점선 아님, 청소 단계 표시)', x16 && !x16.inNs && /12F/.test(x16.floor) && x16.tag === '비판매' && !/(^| )ns( |$)/.test(x16.cls) && !/sg-ns/.test(x16.cls) && /재실/.test(x16.txt), JSON.stringify(x16));
+    const lap = await p.evaluate(() => ['main-1216', 'main-1220'].map(id => { const e = document.querySelector('.rt[data-room="' + id + '"]'), n = e.querySelector('.tn'), g = e.querySelector('.tf'), rg = document.createRange(); rg.selectNodeContents(n); return Math.round(rg.getBoundingClientRect().right - g.getBoundingClientRect().left); }));
+    rec('A3-1 꼬리표 "비판매"가 네 자리 호수 숫자와 겹치지 않음', lap.every(v => v <= 0), `숫자 끝 − 꼬리표 시작 = ${lap.join(' · ')}px`);
     rec('A4 숨긴 행 + 투숙 없음(1217) · 지난 투숙만(1219): 현황판에서 빠짐 / 앞으로 투숙 예정(1220)은 남음', !t.by['1217'] && !t.by['1219'] && x20 && x20.tag === '비판매', `1217 ${!!t.by['1217']} · 1219 ${!!t.by['1219']} · 1220 「${x20 && x20.txt}」 ${x20 && x20.tag}`);
     rec('A5 타입이 창고인 숨긴 행(1218): 전처럼 "비판매" 줄(흐림)', t.by['1218'] && t.by['1218'].inNs && /(^| )ns( |$)/.test(t.by['1218'].cls), JSON.stringify(t.by['1218']));
     rec('A6 판매 객실 수: 숨긴 행 4실(1216·1217·1219·1220)만큼 줄고 · 비판매는 화면에 남은 2실(1216·1220)만큼 늘어남', num(t.head, '판매') === sale0 - 4 && num(t.head, '비판매') === ns0 + 2, `판매 ${sale0} → ${num(t.head, '판매')} · 비판매 ${ns0} → ${num(t.head, '비판매')}`);
@@ -109,7 +111,7 @@ const HID = ['1216', '1217', '1218', '1219', '1220'];   // 36실 중 5실(14%)
     const f = await open(ctx, 'fo'); await upload(f, await book(HID)); await f.close();
     const p = await open(ctx, 'hk'); const t = await board(p); await tab(p, 'svc');
     const txt = await p.evaluate(() => (document.querySelector('#view') || document.body).textContent);
-    rec('B1 키핑: 숨긴 행 + 투숙 중(1216)은 현황판 · 청소 화면에 있고, 투숙 없는 1217 · 1219는 없음', !!t.by['1216'] && !t.by['1217'] && !t.by['1219'] && /1216/.test(txt) && !/1217/.test(txt) && !/1219/.test(txt), `현황판 1216 ${!!t.by['1216']} 1217 ${!!t.by['1217']} · 청소 화면 1216 ${/1216/.test(txt)} 1217 ${/1217/.test(txt)}`);
+    rec('B1 키핑: 숨긴 행 + 투숙 중(1216)은 현황판 · 청소 화면에 일반 객실처럼 있고(꼬리표 없음 — 키핑 화면에 새 표시를 넣지 않음), 투숙 없는 1217 · 1219는 없음', !!t.by['1216'] && t.by['1216'].tag === '' && !/(^| )ns( |$)/.test(t.by['1216'].cls) && !t.by['1217'] && !t.by['1219'] && /1216/.test(txt) && !/1217/.test(txt) && !/1219/.test(txt), `현황판 1216 ${!!t.by['1216']} 1217 ${!!t.by['1217']} · 청소 화면 1216 ${/1216/.test(txt)} 1217 ${/1217/.test(txt)}`);
     await ctx.close();
   }
   // ---------- C. 관리: 월 매출(보이는 줄만) ----------

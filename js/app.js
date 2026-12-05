@@ -77,7 +77,21 @@
   const HOME = { HK: "svc", FM: "work", MG: "ctl", MN: "ctl" }, homeTab = r => HOME[r] || "board";
   const tabOk = t => (!t.mg || OPS.isMgr(st.role)) && (!t.roles || t.roles.includes(st.role));   // [web] roles = 그 부서 화면에서만 보이는 메뉴
   const fitTab = () => { if (TABS.some(t => t.id === st.tab && !tabOk(t))) st.tab = "board"; st.bf = ""; };
-  { const t0 = mem.get("tab", ""); if (t0 && TABS.some(t => t.id === t0)) st.tab = t0; else st.tab = homeTab(st.role); mem.set("tab", ""); }
+  // [web] 2026-12-05 ERR-068: 사람이 새로고침해도(휴대폰에서 실수로 당겨 새로고침 포함) 보던 메뉴 · 날짜 · 동으로 돌아온다.
+  //   이 창(브라우저 탭)에만 기억한다 — 새로 열면 지금처럼 부서 첫 화면. 부서가 다르면 쓰지 않고, 날짜는 같은 날에 저장한 것만 되살린다(자정이 지나면 오늘).
+  const VIEW_KEY = "ops.view";
+  const viewLoad = () => { try { const v = JSON.parse(sessionStorage.getItem(VIEW_KEY) || "null"); return v && v.r === st.role ? v : null; } catch (e) { return null; } };
+  const viewSave = () => { try { if (!st.locked) sessionStorage.setItem(VIEW_KEY, JSON.stringify({ r: st.role, t: st.tab, d: st.rdate, td: st.today, rb: st.rb, sb: st.svcB || "", pb: st.pb || "" })); } catch (e) {} };
+  {
+    const t0 = mem.get("tab", ""), v0 = viewLoad(), has = t => !!t && TABS.some(x => x.id === t);
+    st.tab = has(t0) ? t0 : v0 && has(v0.t) ? v0.t : homeTab(st.role); mem.set("tab", "");
+    if (v0) {
+      if (v0.td === st.today && /^\d{4}-\d{2}-\d{2}$/.test(v0.d || "")) st.rdate = v0.d;
+      // 동: 현황판(rb) · 청소·재실(svcB) · 배치도(pb). 없는 동 · 볼 수 없는 동은 그릴 때 바로잡는다(rbFix · 각 화면의 기본값)
+      const str = x => typeof x === "string" && x ? x : "";
+      if (str(v0.rb)) st.rb = v0.rb; if (str(v0.sb)) st.svcB = v0.sb; if (str(v0.pb)) st.pb = v0.pb;
+    }
+  }
   fitTab();
   st.bMode = ["plan", "stack"].includes(mem.get("bmode", "grid")) ? mem.get("bmode", "grid") : "grid";   // [web] stack = 건물 배치도
 
@@ -5105,7 +5119,22 @@
     if (st.locked) lockView();
     else try { dutyPrompt(); } catch (e) {}
     try { ctlFit(); } catch (e) {}
+    viewSave();   // [web] ERR-068 새로고침 뒤 돌아올 자리
   }
+  // [web] 2026-12-05 ERR-068: 적던 글이 있는데 새로고침 · 닫기 · 다른 주소로 나가려 하면 브라우저가 한 번 묻는다.
+  //   "적던 글" = 사람이 직접 친 글 칸 가운데, 화면에 그려진 값(저장된 값)과 달라진 칸. 찾기 칸 · 시간 숫자 칸은 뺀다(잃어도 다시 치면 되는 값).
+  //   한계: 휴대폰 브라우저(특히 아이폰)는 이 물음을 띄우지 않는 경우가 있다 — 막아 주는 장치가 아니라 한 번 더 알리는 장치.
+  const typedIds = new Set(), NO_WARN_ID = /^(rq|svq|lSearch|ibQ|aq|tpq)$/;
+  document.addEventListener("input", e => { const t = e.target; if (e.isTrusted && t && t.id) typedIds.add(t.id); }, true);
+  function dirtyInput() {
+    return [...document.querySelectorAll("#view textarea, #view input, #dlg[open] textarea, #dlg[open] input")].some(i => {
+      if (i.tagName === "INPUT" && !/^(text|tel|url|email|number|)$/.test(i.getAttribute("type") || "")) return false;
+      if (NO_WARN_ID.test(i.id) || i.classList.contains("tpkt") || i.readOnly || i.disabled) return false;
+      if (i.id && !typedIds.has(i.id)) return false;
+      return i.value !== i.defaultValue && i.value.trim() !== "";
+    });
+  }
+  window.addEventListener("beforeunload", e => { if (window.OPS_LEAVING || !dirtyInput()) return; e.preventDefault(); e.returnValue = ""; });
   // 입력 중인 폼(data-keep)은 다시 그려도 값과 커서를 지킨다(다른 사람이 저장하면 화면이 다시 그려짐)
   function keepInputs() {
     const forms = document.querySelectorAll(KEEP_SEL);   // [web] 2026-12-02 청소 요청 칸도: 시간을 고른 뒤 종류를 바꾸거나 다른 기기 변경으로 다시 그려도 고른 값 유지
@@ -5405,7 +5434,7 @@
     // 입력 중·창이 열린 상태·저장 중이면 기다린다(쓰던 내용을 날리지 않는다).
     if (rolled && !rollDone && Date.now() - lastTouch > 3 * 60000 && !st.saving && !st.svcEdit && !($("dlg") && $("dlg").open)) {
       const ae = document.activeElement;
-      if (!(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))) { rollDone = true; mem.set("tab", st.tab); location.reload(); }
+      if (!(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) && !dirtyInput()) { rollDone = true; mem.set("tab", st.tab); location.reload(); }   // ERR-068 적던 글이 있으면 기다린다
     }
   }
   tickClock();

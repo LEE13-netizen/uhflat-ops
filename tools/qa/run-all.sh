@@ -37,6 +37,8 @@ say "4-1. 당일 입실 판정(예약표 → 청소 목록)"
 node "$QA/sameday-test.js" "$ROOT" || FAIL=1
 say "4-2. 성함이 다른 연박 = 확인 필요(예약표 → 확정 → 다시 올리기)"
 node "$QA/stayfix-test.js" "$ROOT" || FAIL=1
+say "4-3. 메일 예약 자동 접수(플랫폼 10곳 메일 읽기 · Apps Script 시트 쓰기 흉내, 가짜 견본)"
+node "$QA/mail-booking-test.js" "$ROOT" | grep -E "^\[FAIL\]|메일 예약 읽기"; [ "${PIPESTATUS[0]}" = 0 ] || FAIL=1
 say "5. 화면 시나리오"
 if node -e "require('playwright')" 2>/dev/null; then
   if [ -f "$QA/data/stayIndex.json" ]; then cp "$QA/data/stayIndex.json" "$W/data/"; echo "실제 예약 패턴 사용"; else python3 "$QA/gen-stays.py" "$W/data/stayIndex.json"; fi

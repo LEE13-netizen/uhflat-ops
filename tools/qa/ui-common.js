@@ -34,9 +34,15 @@ async function go(page, tab) {   // 사람처럼: 메뉴 → 항목 (두 번 누
   await t.click({ timeout: 4000 }).catch(async () => { await page.evaluate(x => document.querySelector('[data-tab="' + x + '"]').click(), tab); });
   await page.waitForTimeout(450); return true;
 }
-// 시간 고르기(2026-12-02~): 브라우저 시간 칸 대신 "시"·"분" 두 칸. wrap = .tpkw 묶음 또는 원래 입력칸 id
+// 시간 고르기(2026-12-02~): 브라우저 시간 칸 대신 "시"·"분" 두 칸(2026-12-05부터 그 앞에 숫자 칸 — typeTime). wrap = .tpkw 묶음 또는 원래 입력칸 id
 async function setTime(page, wrap, v) {
   const w = typeof wrap === 'string' ? page.locator('#' + wrap + ' + .tpkw') : wrap;
   const [h, m] = v.split(':'); await w.locator('.tpkh').selectOption(h); await w.locator('.tpkm').selectOption(m);
 }
-module.exports = { open, S, chromium, visibleControls, go, setTime, localLibs };
+// 숫자로 바로 치기(2026-12-05~): 시간 칸 앞의 숫자 칸에 "1430"처럼 친다. id = 원래 입력칸 id(숫자 칸은 id + "-t"). blur = 칸을 떠남(다 쳤다)
+async function typeTime(page, id, text, blur = true) {
+  const t = page.locator('[id="' + id + '-t"]');
+  await t.click(); await t.fill(''); await t.pressSequentially(text, { delay: 15 });
+  if (blur) { await t.evaluate(e => e.blur()); await page.waitForTimeout(120); }
+}
+module.exports = { open, S, chromium, visibleControls, go, setTime, typeTime, localLibs };

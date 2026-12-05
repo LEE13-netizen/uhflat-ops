@@ -4396,7 +4396,7 @@
   // 실시간 수신이 한꺼번에 여러 번 와도 화면은 한 프레임에 한 번만 다시 그린다(v0.20). 숨긴 탭에서는 돌아올 때 그린다.
   let soonId = 0;
   function soon() { if (soonId) return; const f = () => { soonId = 0; render(); }; soonId = (window.requestAnimationFrame || (fn => setTimeout(fn, 16)))(f); }
-  function switchRole(r) { if (!canRole(r)) { flash(OPS.deptName(OPS.Auth.dept) + " 로그인은 다른 부서로 바꿀 수 없습니다. 잠금 후 해당 부서 계정으로 들어오십시오."); return; } st.role = r;   /* [web] */ fitTab(); mem.set("role", st.role); history.replaceState(null, "", "#" + st.role.toLowerCase()); st.formTo = null; render(); toTop(); }
+  function switchRole(r) { if (!canRole(r)) { flash(OPS.deptName(OPS.Auth.dept) + " 로그인은 다른 부서로 바꿀 수 없습니다. 잠금 후 해당 부서 계정으로 들어오십시오."); return; } st.role = r;   /* [web] */ fitTab(); mem.set("role", st.role); history.replaceState(history.state, "", "#" + st.role.toLowerCase()); st.formTo = null; render(); toTop(); }
 
   // ---------- 야간 검수(NIGHT AUDIT) 연결(v0.20) ----------
   // 프론트·관리자 = 서초 직원용. 이 시스템 소유자에게는 관리자용도 보인다. 열리는지는 각 화면의 공유 설정이 정한다.
@@ -5120,6 +5120,7 @@
     else try { dutyPrompt(); } catch (e) {}
     try { ctlFit(); } catch (e) {}
     viewSave();   // [web] ERR-068 새로고침 뒤 돌아올 자리
+    histSync();   // [web] ERR-068 뒤로가기 기록
   }
   // [web] 2026-12-05 ERR-068: 적던 글이 있는데 새로고침 · 닫기 · 다른 주소로 나가려 하면 브라우저가 한 번 묻는다.
   //   "적던 글" = 사람이 직접 친 글 칸 가운데, 화면에 그려진 값(저장된 값)과 달라진 칸. 찾기 칸 · 시간 숫자 칸은 뺀다(잃어도 다시 치면 되는 값).
@@ -5236,6 +5237,96 @@
     catch (e) { flash(e.message); }
     finally { if (btn) btn.disabled = false; }
   }
+  // ---------- [web] 2026-12-05 ERR-068 ② 휴대폰 뒤로가기 ----------
+  // 뒤로가기 = 열린 창(객실 상세 · 업무 · 대화 상자) 닫기 → 왼쪽 메뉴 닫기 → 이전 메뉴 → 첫 화면에서는 "한 번 더 누르면 나갑니다"(2초 안에 다시 눌러야 나감).
+  // 브라우저 기록 한 칸 = 보던 모습 하나({메뉴, 창 열림, 왼쪽 메뉴 열림}). 주소(#부서)는 건드리지 않는다.
+  //   · 맨 아래 칸 = "나가기 확인" 칸. 그 위에 보던 모습을 쌓는다. 첫 누름 전에는 쌓지 않는다(크롬은 누름 없이 쌓은 칸을 뒤로가기에서 건너뛴다).
+  //   · 누른 직후의 변화만 새 칸으로 쌓고, 누름 없이 바뀐 모습(다른 기기 변경 · 자동 이동)은 지금 칸을 고쳐 쓴다.
+  //   · 창을 화면에서 닫으면(닫기 단추 · Esc · 바깥 누름) 그 창의 칸을 스스로 한 칸 물린다.
+  const HIST = { on: (() => { try { return typeof history.pushState === "function" && typeof history.replaceState === "function"; } catch (e) { return false; } })(),
+    ready: false, boot: false, n: 0, last: null, baseT: "", pop: false, skip: 0, dirty: false, fwd: false, exitT: 0, skipT: 0 };
+  const histNow = () => ({ t: st.tab, dlg: !!($("dlg") && $("dlg").open), dr: document.body.classList.contains("drawer") });
+  const histKey = v => v ? v.t + (v.dlg ? "|d" : "") + (v.dr ? "|m" : "") : "";
+  const histOv = v => !!(v && (v.dlg || v.dr));
+  const histAct = () => { try { return !navigator.userActivation || navigator.userActivation.isActive; } catch (e) { return true; } };
+  const histMine = s => !!(s && s.ops === 1);
+  function histPut(push, v, i, ov) { const s = Object.assign({ ops: 1, i, ov: !!ov }, v); try { if (push) history.pushState(s, ""); else history.replaceState(s, ""); } catch (e) {} HIST.n = i; if (i === 1 && v.t) HIST.baseT = v.t; }
+  { let c = null; try { c = history.state; } catch (e) {} if (HIST.on && histMine(c) && !c.guard) { HIST.ready = true; HIST.boot = true; HIST.n = c.i || 1; } }   // 새로고침: 쌓아 둔 기록 위에서 이어 간다
+  function histArm() {   // 첫 누름: "나가기 확인" 칸 위에 지금 모습을 한 칸 쌓는다
+    if (!HIST.on || HIST.ready || st.locked) return;
+    const cur = history.state;
+    if (!(histMine(cur) && cur.guard)) histPut(false, { guard: true }, 0);
+    HIST.last = histNow(); histPut(true, HIST.last, 1, histOv(HIST.last)); HIST.ready = true;
+  }
+  ["pointerup", "keydown", "click"].forEach(ev => document.addEventListener(ev, e => { if (e.isTrusted) histArm(); }, true));
+  function histBackOne() {
+    HIST.skip++; clearTimeout(HIST.skipT);
+    HIST.skipT = setTimeout(() => { if (HIST.skip) { HIST.skip = 0; HIST.dirty = false; HIST.last = null; histSync(); } }, 800);   // 물리기가 끝났다는 신호가 안 오면 풀어 준다
+    try { history.back(); } catch (e) { HIST.skip = 0; }
+  }
+  function histFwdOne() {   // "나가기 확인" 칸 → 첫 화면 칸으로. 도착하면 histSync가 지금 모습을 그 위에 맞춘다
+    HIST.skip++; HIST.dirty = true; clearTimeout(HIST.skipT);
+    HIST.skipT = setTimeout(() => { if (HIST.skip) { HIST.skip = 0; HIST.dirty = false; HIST.last = null; histSync(); } }, 800);
+    try { history.forward(); } catch (e) { HIST.skip = 0; HIST.dirty = false; }
+  }
+  function histSync() {
+    if (!HIST.on || st.locked) return;
+    let cur = null; try { cur = history.state; } catch (e) { return; }
+    const v = histNow(), k = histKey(v);
+    if (!HIST.ready) { if (!(histMine(cur) && cur.guard)) histPut(false, { guard: true }, 0); HIST.last = v; return; }
+    if (HIST.pop) return;
+    if (HIST.skip) { HIST.dirty = true; return; }
+    if (HIST.boot) { HIST.boot = false; HIST.last = v; histPut(false, v, HIST.n, false); return; }
+    if (histMine(cur) && cur.guard) {   // "나가기 확인" 칸에 서 있는 2초 사이에 메뉴를 누르면 그 위에 새로 쌓는다
+      if (k !== histKey(HIST.last) && histAct()) { clearTimeout(HIST.exitT); histFwdOne(); }
+      return;
+    }
+    if (!histMine(cur)) { HIST.last = v; histPut(false, v, HIST.n || 1, false); return; }   // 표식이 지워진 칸(주소만 바뀐 경우) → 다시 적는다
+    const was = HIST.last || v;
+    if (k === histKey(was)) return;
+    HIST.last = v;
+    if (histOv(was) && !histOv(v) && v.t === was.t && cur.ov) { histBackOne(); return; }   // 창만 닫힘 → 그 창의 칸을 물린다
+    if (histOv(was) || !histAct()) { histPut(false, v, HIST.n, cur.ov && histOv(v)); return; }   // 창을 닫으며 메뉴를 옮김 · 누름 없이 바뀜 → 지금 칸을 고쳐 쓴다
+    histPut(true, v, HIST.n + 1, histOv(v));   // 메뉴를 옮김 · 창을 엶 → 새 칸
+  }
+  window.addEventListener("popstate", e => {
+    if (!HIST.on) return;
+    const s = e.state;
+    if (HIST.skip) {   // 창을 화면에서 닫아 스스로 한 칸 물린 것 — 화면은 이미 그 모습
+      HIST.skip--; if (histMine(s) && !s.guard) HIST.n = s.i;
+      if (!HIST.skip) { clearTimeout(HIST.skipT); if (HIST.dirty) { HIST.dirty = false; histSync(); } }
+      return;
+    }
+    if (!histMine(s) || st.locked) return;
+    if (s.guard) {
+      HIST.n = 0; clearTimeout(HIST.exitT);
+      // 브라우저가 가운데 칸을 건너뛰어(크롬: 누름 없이 쌓인 칸) 창이 열린 채 · 다른 메뉴인 채 맨 아래까지 온 경우: 나가기 안내가 아니라 첫 화면으로 되돌린다
+      const d0 = $("dlg"), ov0 = !!(d0 && d0.open) || document.body.classList.contains("drawer"), base = HIST.baseT;
+      const tabOff = !!base && base !== st.tab && TABS.some(t => t.id === base && tabOk(t));
+      if (ov0 || tabOff) {
+        HIST.pop = true;
+        try { if (d0 && d0.open) d0.close(); if (document.body.classList.contains("drawer")) drawer(false); if (tabOff) { st.tab = base; st.bf = ""; render(); toTop(); } } finally { HIST.pop = false; }
+        HIST.last = histNow(); HIST.fwd = true; try { history.forward(); } catch (x) { HIST.fwd = false; }
+        return;
+      }
+      toast("한 번 더 누르면 나갑니다");
+      HIST.exitT = setTimeout(() => { let c = null; try { c = history.state; } catch (x) {} if (histMine(c) && c.guard) { HIST.fwd = true; try { history.forward(); } catch (x) { HIST.fwd = false; } } }, 2000);
+      return;
+    }
+    clearTimeout(HIST.exitT);
+    const dir = s.i < HIST.n ? -1 : 1, fwd = HIST.fwd; HIST.fwd = false; HIST.n = s.i;
+    let changed = false; HIST.pop = true;
+    try {
+      const d = $("dlg");
+      if (d && d.open && !s.dlg) { d.close(); changed = true; }
+      if (document.body.classList.contains("drawer") && !s.dr) { drawer(false); changed = true; }
+      if (s.t !== st.tab && TABS.some(t => t.id === s.t && tabOk(t))) { st.tab = s.t; st.bf = ""; changed = true; render(); toTop(); }   // 볼 수 없는 메뉴가 적힌 칸은 건너뛴다
+    } finally { HIST.pop = false; }
+    HIST.last = histNow(); histPut(false, HIST.last, s.i, s.ov && histOv(HIST.last));
+    if (!changed && !fwd) { try { history.go(dir); } catch (x) {} }   // 바뀔 것이 없는 낡은 칸(다시 열 수 없는 창 등)은 한 칸 더
+  });
+  try { if ($("dlg")) new MutationObserver(() => histSync()).observe($("dlg"), { attributes: true, attributeFilter: ["open"] }); } catch (e) {}
+
   function flash(text) {
     const a = $("alert");
     a.style.display = "block"; a.textContent = text;
@@ -5254,7 +5345,7 @@
   function fitHead() { const hd = document.querySelector("header"); if (hd) document.documentElement.style.setProperty("--hh", hd.getBoundingClientRect().height + "px"); }
   window.addEventListener("resize", fitHead);
   try { new ResizeObserver(fitHead).observe(document.querySelector("header")); } catch (e) {}
-  const drawer = on => { if (on) $("side").scrollTop = 0; document.body.classList.toggle("drawer", on); $("scrim").hidden = !on; $("menuBtn").setAttribute("aria-expanded", String(on)); if (on) setTimeout(() => { const a = document.querySelector('#tabs [aria-selected="true"]') || $("sideX"); if (a) a.focus({ preventScroll: true }); }, 30); };
+  const drawer = on => { if (on) $("side").scrollTop = 0; document.body.classList.toggle("drawer", on); $("scrim").hidden = !on; $("menuBtn").setAttribute("aria-expanded", String(on)); setTimeout(histSync, 0); if (on) setTimeout(() => { const a = document.querySelector('#tabs [aria-selected="true"]') || $("sideX"); if (a) a.focus({ preventScroll: true }); }, 30); };
   document.addEventListener("keydown", e => { if (e.key === "Escape" && document.body.classList.contains("drawer")) drawer(false); });
   document.addEventListener("click", e => {
     if (e.target.closest("#menuBtn") || e.target.closest("#whoBtn")) { drawer(!document.body.classList.contains("drawer")); return; }
@@ -5573,6 +5664,7 @@
     }
   }
   window.addEventListener("hashchange", () => {
+    try { if (histMine(history.state) && history.state.guard) return; } catch (e) {}   // ERR-068 "나가기 확인" 칸의 옛 주소
     const h = location.hash.slice(1).toUpperCase();
     if (OPS.DEPTS.some(d => d.id === h) && h !== st.role && (h !== "MG" || adminOk()) && canRole(h)) { st.role = h; fitTab(); render(); }
   });
@@ -5612,12 +5704,12 @@
           const nm = $("myName"); nm.placeholder = "로그인: " + (st.names[id] || "계정") + " (다른 표시 이름은 여기에)";
         }
         try { st.owner = typeof UAPI.isOwner === "function" ? !!(await UAPI.isOwner()) : false; } catch (e) { st.owner = false; }
-        if (st.role === "MG" && !st.owner) { st.role = "FO"; mem.set("role", "FO"); history.replaceState(null, "", "#fo"); }
+        if (st.role === "MG" && !st.owner) { st.role = "FO"; mem.set("role", "FO"); history.replaceState(history.state, "", "#fo"); }
         extLinks(); renderHead(); if (st.locked) lockView();
       }
     } catch (e) { UAPI = null; }
     st.uReady = true;
-    if (st.role === "MG" && !adminOk()) { st.role = "FO"; mem.set("role", "FO"); history.replaceState(null, "", "#fo"); }
+    if (st.role === "MG" && !adminOk()) { st.role = "FO"; mem.set("role", "FO"); history.replaceState(history.state, "", "#fo"); }
     renderHead(); if (st.locked) lockView();
     const kind = await Store.init();
     st.store = kind;

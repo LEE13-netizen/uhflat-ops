@@ -48,7 +48,8 @@ const until = async (page, read, ok, ms = 6000) => { const t0 = Date.now(); for 
   };
   const tab = async t => { await p.evaluate(x => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); const e = document.querySelector('[data-tab="' + x + '"]'); if (e) e.click(); }, t); await p.waitForTimeout(450); };
   const doc = (date = D) => p.evaluate(d => (JSON.parse(localStorage.getItem('opsFrame:v1:roomDays') || '{}'))[d] || {}, date);
-  const tile = no => p.evaluate(n => { const e = document.querySelector('.rt[data-room="main-' + n + '"]'); return e ? { t: e.querySelector('.ts').textContent, a: e.getAttribute('aria-label'), c: e.className, mk: (e.querySelector('.smk') || {}).textContent || '' } : null; }, no);
+  const tile = no => p.evaluate(n => { const e = document.querySelector('.rt[data-room="main-' + n + '"]'); const ts = e && e.querySelector('.ts').cloneNode(true), kd = ts && ts.querySelector('.kd'); if (kd) kd.remove();   // t = 상태 글자(청소 유형 꼬리표는 k로 따로. 2026-12-05)
+    return e ? { t: ts.textContent.replace(/\s+/g, ' ').trim(), k: kd ? kd.textContent : '', a: e.getAttribute('aria-label'), c: e.className, mk: (e.querySelector('.smk') || {}).textContent || '' } : null; }, no);
   const tileIs = (no, want) => until(p, () => tile(no), v => v && v.t === want, 4000);
   const has = id => p.evaluate(x => !!document.querySelector('#view [data-id="main-' + x + '"]'), id);
   const bar = () => p.evaluate(() => { const e = document.getElementById('openbar'); return e && e.offsetParent !== null ? e.innerText.replace(/\s+/g, ' ') : ''; });
@@ -63,8 +64,8 @@ const until = async (page, read, ok, ms = 6000) => { const t0 = Date.now(); for 
   let t15 = await tile('1215');
   rec('A2 현황판 칸 "확인 필요" · 읽어 주는 글은 전체 문장', t15 && t15.t === '확인 필요' && /st-ask/.test(t15.c) && /연박인지 퇴실인지 확인 필요/.test(t15.a), JSON.stringify(t15));
   const W = {}; for (const n of ['1217', '1218', '1219', '1220', '1221', '1222']) W[n] = await tile(n);
-  rec('B1 칸 글자 = 상태 한 단어(재실 · 오늘 입실 · 입실) · 나가고 들어올 예약 없는 방은 "퇴실 → 공실"(2026-12-04) · "일반 청소" 숨김 · "전체"만 표시', W['1217'].t === '재실' && W['1218'].t === '재실' && W['1219'].t === '퇴실 → 공실' && W['1220'].t === '오늘 입실' && W['1221'].t === '입실' && W['1222'].t === '재실 전체', Object.keys(W).map(n => n + '[' + W[n].t + ']').join(' '));
-  rec('B2 읽어 주는 글(aria-label)은 전체 문장 유지 · 당일 입실 기호 ⇄는 호수 옆 그대로', /재실 · 일반 청소/.test(W['1218'].a) && /재실 · 전체 청소/.test(W['1222'].a) && /퇴실→입실/.test(W['1220'].a) && W['1220'].mk === '⇄' && W['1219'].mk === '↑' && W['1221'].mk === '↓', W['1218'].a + ' / ' + W['1222'].a + ' / ' + W['1220'].a + ' ' + W['1220'].mk);
+  rec('B1 칸 글자 = 상태 한 단어(재실 · 오늘 입실 · 입실) · 나가고 들어올 예약 없는 방은 "퇴실 → 공실"(2026-12-04) · 청소가 남은 방에는 청소 유형(청소표 단어)이 함께(2026-12-05)', W['1217'].t === '재실' && W['1218'].t === '재실' && W['1219'].t === '퇴실 → 공실' && W['1220'].t === '오늘 입실' && W['1221'].t === '입실' && W['1222'].t === '재실' && W['1218'].k === '재실청소' && W['1219'].k === '객실청소' && W['1220'].k === '객실청소' && W['1221'].k === '' && W['1222'].k === '전체재실', Object.keys(W).map(n => n + '[' + W[n].t + (W[n].k ? '|' + W[n].k : '') + ']').join(' '));
+  rec('B2 읽어 주는 글(aria-label)은 전체 문장 유지 · 당일 입실 기호 ⇄는 호수 옆 그대로', /재실 · 재실청소/.test(W['1218'].a) && /재실 · 전체재실/.test(W['1222'].a) && !/일반 청소|전체 청소/.test(W['1218'].a + W['1222'].a) && /퇴실→입실/.test(W['1220'].a) && W['1220'].mk === '⇄' && W['1219'].mk === '↑' && W['1221'].mk === '↓', W['1218'].a + ' / ' + W['1222'].a + ' / ' + W['1220'].a + ' ' + W['1220'].mk);
   let nx = await next();
   rec('A3 프론트 다음 할 일 맨 위 = "본관 1215" + 실제 퇴실 / 연박 맞음', nx && /1215/.test(nx.no) && nx.btns[0] === '실제 퇴실' && nx.btns[1] === '연박 맞음' && nx.q.some(x => /^nq-chk:연박 확인 필요:.*1216/.test(x)), JSON.stringify(nx));
   rec('A4 프론트 미마감 띠 "연박 확인 필요 2"', /연박 확인 필요 2/.test(await bar()), await bar());
@@ -151,7 +152,7 @@ const until = async (page, read, ok, ms = 6000) => { const t0 = Date.now(); for 
     localStorage.setItem(k, JSON.stringify(o)); }, [D]);
   await open('fo', '11:30'); await tab('board');
   const w17 = await tile('1217'), w22 = await tile('1222'), w20 = await tile('1220');
-  rec('B3 요청 시간: "재실 10:00~18:00" · 전체 청소 + 시간: "재실 전체 13:00~15:00"', w17.t === '재실 10:00~18:00' && w22.t === '재실 전체 13:00~15:00', w17.t + ' / ' + w22.t);
+  rec('B3 요청 시간: "재실 10:00~18:00"(+ 재실청소) · 전체재실 + 시간: "재실 13:00~15:00"(+ 전체재실)', w17.t === '재실 10:00~18:00' && w17.k === '재실청소' && w22.t === '재실 13:00~15:00' && w22.k === '전체재실', w17.t + '|' + w17.k + ' / ' + w22.t + '|' + w22.k);
   rec('B4 당일 입실 방: 입실 가능 뒤 "입실 대기"(청소 단계 띠는 그대로)', w20.t === '입실 대기' && /입실 가능\(입실 대기\)/.test(w20.a) && await p.evaluate(() => !!document.querySelector('.rt[data-room="main-1220"] .csb, .rt[data-room="main-1220"].hasc')), w20.t + ' / ' + w20.a);
 
   // ---------- 360px 휴대폰 · 좁은 칸 넘침(확정 전 자료로) ----------

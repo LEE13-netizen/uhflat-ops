@@ -1155,7 +1155,7 @@
       const hot = ts.some(t => t.priority === "긴급");
       return `<div class="isu-c ${hot ? "hot" : ""}">
         <div class="isu-h"><span class="isu-n">${multiB() ? `<small>${esc(r.building)}</small>` : ""}${esc(r.no)}</span><span class="isu-t">${esc(r.type || "")}${r.dong ? " · " + esc(r.dong) + "동" : ""}</span></div>
-        <div class="isu-s">${s && s.stay ? (s.ask ? `<span class="chip warn">확인 필요</span>` : `<span class="chip ${STAY_CLS[s.stay] || ""}">${esc(stayName(s.stay))}</span>`) : `<span class="chip">상태 없음</span>`}${s && s.clean ? `<span class="chip k">${esc(kindName(s.clean))}${s.cleanFromSheet ? "" : " 예상"}</span>` : ""}${s && s.flags && s.flags.length ? `<span class="chip warn" title="${esc(s.flags.join(" / "))}">확인 ${s.flags.length}</span>` : ""}</div>
+        <div class="isu-s">${s && s.stay ? (s.ask ? `<span class="chip warn">확인 필요</span>` : `<span class="chip ${STAY_CLS[s.stay] || ""}">${esc(stayName(s.stay))}</span>`) : `<span class="chip">상태 없음</span>`}${s && s.clean ? `${kindChip(s.clean)}${s.cleanFromSheet || !KIND_CLS[s.clean] ? "" : `<span class="w" style="display:inline">예상</span>`}` : ""}${s && s.flags && s.flags.length ? `<span class="chip warn" title="${esc(s.flags.join(" / "))}">확인 ${s.flags.length}</span>` : ""}</div>
         ${ts.length ? `<ul class="rtasks">${ts.slice(0, 3).map(t => `<li><a href="#${esc(st.role.toLowerCase())}" data-open="${esc(t.id)}"><span class="pri ${esc(t.priority)}">${esc(t.priority)}</span>${esc(t.title)}</a><span class="w">${esc(OPS.deptName(t.toDept))} · ${esc(t.status)}${Core.isOverdue(t) ? " · 기한 초과" : ""}</span></li>`).join("")}${ts.length > 3 ? `<li class="w">외 ${ts.length - 3}건</li>` : ""}</ul>` : `<div class="w">열린 업무 없음</div>`}
       </div>`;
     };
@@ -1372,14 +1372,14 @@
   };
   const hidIdle = id => !!(st.master && st.master.rooms && st.master.rooms[id] && !boardM().rooms[id]);   // 숨긴 행 + 투숙 없음 → 현장 화면에서 뺀 호수
   const STAY_SHORT = { "퇴실": "퇴실", "퇴실·입실": "퇴실→입실", "입실": "입실", "연박": "재실", "공실": "공실" };   // [web] 2026-12-03 "퇴·입"은 "퇴실이냐 입실이냐"로 읽혀 순서가 보이게 화살표로(저장 값 "퇴실·입실"은 그대로)
-  // [web] 단어 통일(화면 표기만, 저장 값은 그대로): 연박 → 재실, 재실청소 → 일반 청소, 전체재실 → 전체 청소, 객실청소 → 퇴실 청소
+  // [web] 단어 통일(화면 표기만, 저장 값은 그대로): 연박 → 재실. 청소 유형은 2026-12-05부터 청소표 단어 그대로(객실청소 · 전체재실 · 재실청소) — 아래 KIND_CLS
   // [web] 2026-12-03 층·건물 배치도는 칸이 좁아(46~57px) "퇴실→입실"이 넘쳐 옆 방과 겹친다 → 그 두 그림만 짧게(화살표로 순서는 유지)
   const STAY_TINY = { ...STAY_SHORT, "퇴실·입실": "퇴→입" };
   const STAY_NAME = { "연박": "재실", "퇴실·입실": "퇴실→입실" };
   const stayName = v => STAY_NAME[v] || v || "";
   // [web] 2026-12-04 칸 글자 정리(화면 표기만, 저장 값 그대로): 칸 한 줄 = 상태 한 단어 + 시간.
   //   · 성함이 다른 연박(확정 전) = "확인 필요" · 당일 입실 방은 진행형: "오늘 입실"(기호 ⇄는 호수 옆에 이미 있음) → 입실 가능 뒤 "입실 대기"
-  //   · 청소 종류는 예외인 "전체"만(일반 청소는 숨김) · 청소 단계는 아래 띠 그대로 · 읽어 주는 글(aria-label)은 전체 문장 유지
+  //   · 청소 유형은 청소가 남은 방에 색 꼬리표(2026-12-05 청소표 단어 · 색) · 청소 단계는 아래 띠 그대로 · 읽어 주는 글(aria-label)은 전체 문장 유지
   // [web] 2026-12-04 그날 밤 공실 = 원래 빈 방(공실) + 그날 나가고 들어올 예약이 없는 방(퇴실). 연장(하루 더) · 확인 필요 · 비판매 · 판매 중지는 아니다.
   //       전에는 "공실"만 세어, 만실에 가까운 날(빈 방이 전부 "퇴실")에는 팔 수 있는 방이 0으로 보였다. 직접 추가 예약 · 재업로드로 입실이 생기면 "퇴실·입실"이 되어 바로 빠진다
   const vacOf = (id, s) => !!s && !s.ask && (s.stay === "공실" || (s.stay === "퇴실" && !((st.svc[id] || {}).ext))) && !nsOf(id) && !oooOf(id);
@@ -1391,8 +1391,16 @@
   const stayWord = (s, x, ov) => !s || !s.stay ? "" : s.ask ? "확인 필요" : s.stay === "퇴실·입실" ? (x && x.type === "out" && x.s && x.s.done ? "입실 대기" : "오늘 입실") : ov ? (x && x.s && x.s.done ? nightLbl() : "퇴실 → 공실") : (STAY_SHORT[s.stay] || s.stay);
   const stayTiny = (s, ov, done) => !s || !s.stay ? "" : s.ask ? "확인" : ov ? (done ? "공실" : "퇴→공") : (STAY_TINY[s.stay] || s.stay);   // 좁은 칸(층·건물 배치도, 46~57px): 넘치지 않게 짧은 말 그대로(입실 가능 여부는 앞의 청소 단계 기호가 말한다)
   const stayFull = (s, ov) => !s || !s.stay ? "" : s.ask ? "연박인지 퇴실인지 확인 필요" : ov ? "퇴실 · " + nightLbl() + "(들어올 예약 없음)" : stayName(s.stay);   // 설명 글·읽어 주는 글
-  const KIND_NAME = { "재실청소": "일반 청소", "전체재실": "전체 청소", "객실청소": "퇴실 청소" };
-  const kindName = v => KIND_NAME[v] || v || "";
+  // [web] 2026-12-05 청소 유형 = 현장 청소표와 같은 단어 · 같은 색(대표 결정). 2026-11-26의 "퇴실 청소 · 전체 청소 · 일반 청소" 표기를 되돌렸다(저장 값은 처음부터 청소표 값이라 데이터는 그대로).
+  //   색은 web.css의 .kd.out #CFE2F3 · .kd.full #00FFFF · .kd.lite #F7CAAC(검정 굵은 글자, 어두운 화면도 같은 색). 색만으로 구분하지 않도록 단어를 항상 같이 쓴다.
+  //   past = 오늘 청소가 끝났거나 없는 방(완료 · 연장 · 청소 X): 색을 채우지 않고 테두리만 → 청소 단계 색(재실 청소 완료 파랑 · 입실 가능 초록)과 한 줄에서 헷갈리지 않는다. 현황판 칸에서는 아예 붙이지 않는다
+  const KIND_CLS = { "객실청소": ["out", "퇴실한 객실 청소"], "전체재실": ["full", "재실 · 침구·욕실·바닥까지 전체"], "재실청소": ["lite", "재실 · 쓰레기·수건·정리"] };
+  const kindName = v => v || "";
+  const kindChip = (k, past) => KIND_CLS[k] ? `<span class="kd ${KIND_CLS[k][0]}${past ? " past" : ""}" title="${KIND_CLS[k][1]}">${esc(k)}</span>` : esc(k || "");
+  const kindPast = x => !!(x && x.s && (x.s.done || x.s.ext || (x.type === "stay" && x.s.reply && x.s.reply.type === "refuse")));
+  const kChip = x => x ? kindChip(x.kind, kindPast(x)) : "";
+  // 요청 글에서 맨 앞의 청소 유형 단어는 뺀다(줄 앞의 색 꼬리표와 같은 말을 두 번 적지 않는다). "전체재실 + 수건 교체"처럼 다른 요청과 묶인 글은 그대로
+  const reqTail = x => { const t = OPS.Svc.reqText(x); return !x || !KIND_CLS[x.kind] ? t : t === x.kind ? "" : t.startsWith(x.kind + " · ") ? t.slice(x.kind.length + 3) : t; };
   const NOTE_DEPTS = ["FO", "HK", "FM"];
   const floorOf = no => (no.length > 2 ? no.slice(0, -2) : "0");
   function roomTasks(M) {
@@ -1504,9 +1512,9 @@
       const dc = { FO: 0, HK: 0, FM: 0 }; ts.forEach(t => { if (dc[t.toDept] != null) dc[t.toDept]++; });
       // [web] 청소 단계는 아래 띠(색+기호+글자)로, 글자 줄은 숙박 상태와 재실 요청 시간만
       const cs = x ? cleanStage(x) : null, win = x && x.type === "stay" && x.s && x.s.reply && x.s.reply.window && !x.s.done ? x.s.reply.window : "";
-      const ckind = x && x.type === "stay" && !(x.s && x.s.done) ? kindName(x.kind) : "";   // [web] 재실 → 일반 청소 / 전체 청소
+      const ckind = x && !kindPast(x) ? kindName(x.kind) : "";   // [web] 2026-12-05 청소가 남은 방에만 청소 유형(청소표 단어 + 색). 완료 · 연장 · 청소 X에는 붙이지 않는다
       const ov = outVac(id, s);   // [web] 2026-12-04 나간 뒤 비는 방: "퇴실 → 공실" → 입실 가능 뒤 "오늘 밤 공실"(손님이 들어올 "입실 대기"와 글자 · 무늬로 구분)
-      const stTxt = [stayWord(s, x, ov), ckind === "전체 청소" ? "전체" : "", win].filter(Boolean).join(" ");   // [web] 2026-12-04 상태 한 단어 + (전체) + 시간
+      const stHtml = [esc(stayWord(s, x, ov)), ckind ? kindChip(ckind) : "", esc(win)].filter(Boolean).join(" ");   // [web] 상태 한 단어 + 청소 유형(색 + 단어) + 시간
       const stSay = [stayFull(s, ov), s && s.stay === "퇴실·입실" && x && x.s && x.s.done ? "입실 가능(입실 대기)" : "", ckind, win].filter(Boolean).join(" · ");   // 읽어 주는 글은 전체 문장
       const nsr = nsOf(id);
       const cls = ["rt", s && s.stay ? "st-" + (STAY_CLS[s.stay] || "") : "", s && s.ask ? "st-ask" : "", ov ? "st-vac" + (x && x.s && x.s.done ? " vac-ok" : "") : "", s && s.stay === "퇴실·입실" ? "st-oi" : "", !demo && s ? "sg-" + stgOf(id, x, s) : "",   /* [web] 퇴·입은 왼쪽 띠 두 색 */ hot ? "hot" : "", meHK && isMine(id, meHK) ? "mine" : "", need ? "need" : "", x && x.s && x.s.done && x.type === "out" ? "ready" : "", cs ? "hasc" : "", nsr && !softNs(id) ? "ns" : ""].join(" ");
@@ -1514,7 +1522,7 @@
         + (dBy.get(id) ? `<span class="dct dv">불출 ${dBy.get(id)}</span>` : "") + (hasNote(id) ? `<span class="dct nt">비고</span>` : "");
       return `<button type="button" class="${cls}" data-room="${esc(id)}" aria-label="${esc(r.building)} ${esc(r.no)}호${stSay ? ", " + esc(stSay) : ""}${hot ? ", 긴급" : ""}${need ? ", 확인 필요" : ""}${ts.length ? ", 열린 업무 " + ts.length + "건" : ""}${cs ? ", 청소 " + esc(cs.t) : ""}${coLate(x, st.rdate) ? ", 퇴실 시간 지남" : ""}">
         <span class="rtop"><span class="tn">${esc(r.no)}${(() => { const m = stayMk(s); return m ? `<i class="smk" title="${esc(m[1])}" aria-label="${esc(m[1])}">${m[0]}</i>` : ""; })()}</span>${hot ? `<span class="tf hot">긴급</span>` : need ? `<span class="tf need">미확인</span>` : prevIds.has(id) ? `<span class="tf prev" title="어제 퇴실 후 입실 가능까지 못 감">어제 미완료</span>` : vipDoc(id) ? `<span class="tf vip" title="VIP · 인스펙 필요">VIP${st.svc[id].vipOk ? " ✓" : ""}</span>` : oooOf(id) ? `<span class="tf nsr" title="${esc(oooOf(id).why)}">판매 중지</span>` : nsr && !(softNs(id) && !showVac()) ? `<span class="tf nsr${softNs(id) ? ' soft" title="예약표에서 숨긴 행 · 판매하지 않는 객실(투숙 · 청소는 일반 객실과 같음)' : ""}">${esc(nsr)}</span>` : ""}</span>
-        <span class="ts">${esc(stTxt)}</span>
+        <span class="ts">${stHtml}</span>
         ${badges ? `<span class="tds">${badges}</span>` : ""}
         ${csBand(cs)}
       </button>`;
@@ -1555,7 +1563,7 @@
       </div>
       ${demo ? `<p class="demo">예시 객실입니다. 관리자 역할의 설정 탭에서 객실을 등록하거나 예약표를 한 번 올리면 실제 객실로 바뀝니다.</p>` : ""}
       ${!demo ? boardStatus() : ""}
-      <details class="lgd" ${st.lgOpen ? "open" : ""}><summary>상태·표시 설명</summary>${!demo && dayDoc(st.rdate) ? `<div class="lgst">${dayNote(true)}${liveLine()}</div>` : ""}<p class="sub" style="margin:4px 0">객실을 누르면 퇴실·청소 단계를 바로 바꿀 수 있습니다.</p><div class="legend2"><span><span class="tf hot">긴급</span> 긴급 업무</span><span><span class="tf need">미확인</span> ${esc(OPS.deptName(st.role))} 화면에서 아직 안 본 것</span><span><span class="dct dc-FO">${icon("FO", 14)}1</span><span class="dct dc-HK">${icon("HK", 14)}1</span><span class="dct dc-FM">${icon("FM", 14)}1</span> 부서별 열린 업무(프론트·키핑·시설)</span><span><span class="dct dv">불출 1</span> 진행 중 불출</span></div><div class="legend2"><b>칸 색 = 신호등(어느 화면이든 같음)</b><span><i class="lgty" style="background:var(--cs-pre-b)"></i>퇴실 전·요청 전</span><span><i class="lgty" style="background:var(--cs-wait-b)"></i>청소 대기</span><span><i class="lgty" style="background:var(--cs-ing-b)"></i>청소 중(깜빡임)</span><span><i class="lgty" style="background:var(--cs-chk-b)"></i>점검 대기</span><span><i class="lgty" style="background:var(--cs-ok-b)"></i>입실 가능</span><span><i class="lgty" style="background:var(--cs-sok-b)"></i>재실 청소 완료</span><span>기호: ⇄ 퇴실→입실(당일 재판매) · ↓ 입실 · ↑ 퇴실 · 재실은 기호 없음</span><span>칸 글자: ⇄ 방은 "오늘 입실" → 입실 가능 뒤 "입실 대기" · "전체" = 전체 청소(일반 청소는 적지 않음) · "확인 필요" = 성함이 다른 연박(프론트가 확정하기 전 · 정비 목록에 없음)</span></div><div class="legend2 lgcs"><b>칸 아래 띠 = 청소 단계</b>${Object.keys(CS).map(k => `<span class="lgc cs-${k}"><b>${CS[k][0]}</b>${esc(CS[k][1])}</span>`).join("")}<span>숙박 상태(퇴실·입실·연박·공실)는 호수 아래 글자</span>${canStage() ? `<span>${st.role === "HK" ? "키핑" : "관리자"}: 칸을 우클릭(휴대폰은 길게 누르기)하면 청소 단계를 바로 바꿀 수 있습니다</span>` : ""}</div></details>
+      <details class="lgd" ${st.lgOpen ? "open" : ""}><summary>상태·표시 설명</summary>${!demo && dayDoc(st.rdate) ? `<div class="lgst">${dayNote(true)}${liveLine()}</div>` : ""}<p class="sub" style="margin:4px 0">객실을 누르면 퇴실·청소 단계를 바로 바꿀 수 있습니다.</p><div class="legend2"><span><span class="tf hot">긴급</span> 긴급 업무</span><span><span class="tf need">미확인</span> ${esc(OPS.deptName(st.role))} 화면에서 아직 안 본 것</span><span><span class="dct dc-FO">${icon("FO", 14)}1</span><span class="dct dc-HK">${icon("HK", 14)}1</span><span class="dct dc-FM">${icon("FM", 14)}1</span> 부서별 열린 업무(프론트·키핑·시설)</span><span><span class="dct dv">불출 1</span> 진행 중 불출</span></div><div class="legend2"><b>칸 색 = 신호등(어느 화면이든 같음)</b><span><i class="lgty" style="background:var(--cs-pre-b)"></i>퇴실 전·요청 전</span><span><i class="lgty" style="background:var(--cs-wait-b)"></i>청소 대기</span><span><i class="lgty" style="background:var(--cs-ing-b)"></i>청소 중(깜빡임)</span><span><i class="lgty" style="background:var(--cs-chk-b)"></i>점검 대기</span><span><i class="lgty" style="background:var(--cs-ok-b)"></i>입실 가능</span><span><i class="lgty" style="background:var(--cs-sok-b)"></i>재실 청소 완료</span><span>기호: ⇄ 퇴실→입실(당일 재판매) · ↓ 입실 · ↑ 퇴실 · 재실은 기호 없음</span><span>칸 글자: ⇄ 방은 "오늘 입실" → 입실 가능 뒤 "입실 대기" · "확인 필요" = 성함이 다른 연박(프론트가 확정하기 전 · 정비 목록에 없음)</span></div><div class="legend2 lgkd"><b>청소 유형 = 청소표와 같은 색 · 단어</b><span>${kindChip("객실청소")} 퇴실한 객실</span><span>${kindChip("전체재실")} 재실 · 침구까지 전체</span><span>${kindChip("재실청소")} 재실 · 쓰레기·수건·정리</span><span>청소가 끝났거나 오늘 청소가 없는 방(연장 · 청소 X)에는 붙지 않습니다(목록에서는 테두리만)</span></div><div class="legend2 lgcs"><b>칸 아래 띠 = 청소 단계</b>${Object.keys(CS).map(k => `<span class="lgc cs-${k}"><b>${CS[k][0]}</b>${esc(CS[k][1])}</span>`).join("")}<span>숙박 상태(퇴실·입실·연박·공실)는 호수 아래 글자</span>${canStage() ? `<span>${st.role === "HK" ? "키핑" : "관리자"}: 칸을 우클릭(휴대폰은 길게 누르기)하면 청소 단계를 바로 바꿀 수 있습니다</span>` : ""}</div></details>
     </section>
     ${mode === "plan" ? planView(M, by, needIds, hotIds, q) : mode === "stack" ? stackView(M, by, needIds, hotIds, q) : sections || `<div class="empty">해당하는 객실이 없습니다.</div>`}`;
   }
@@ -2108,9 +2116,8 @@
   const SVC_CLS = { "입실 가능": "ok", "점검 대기": "go", "청소 중": "go", "손님 아직 있음": "warn", "연장·청소 없음": "off", "완료": "ok", "청소 완료": "ok", "시간 확정": "go", "쓰레기·수건만": "go", "퇴실 완료·청소 대기": "go", "회신 대기": "wait", "발송 전": "wait", "요청 없음": "wait", "퇴실 전": "wait", "청소 없음": "off", "무응답·청소 없음": "off" };
   const rLabel = r => { const ns = nsOf(OPS.Rooms.roomId(r.b, r.no)); return (multiB() ? (r.building || "") + " " : "") + r.no + (ns ? " · " + ns : ""); };   // [web] 비판매 객실은 이유를 붙인다
   // [web] 재실 청소 종류: 전체재실(체크인 기준 3박째마다·마지막 전체재실 기준, 빠지면 이월) / 재실청소(그 사이 날 간단 정비)
-  const forceChip = x => (x && x.force ? `<span class="kd force" title="장기 투숙 점검: 요청이 없어도 전체 청소">${esc(String(x.day))}일 점검</span>` : "") + (x && x.s && x.s.kindSet ? `<span class="kd lite" title="${esc(whoLine(x.s.kindSet))}">직접 지정</span>` : "");
+  const forceChip = x => (x && x.force ? `<span class="kd force" title="장기 투숙 점검: 요청이 없어도 전체재실">${esc(String(x.day))}일 점검</span>` : "") + (x && x.s && x.s.kindSet ? `<span class="kd set" title="${esc(whoLine(x.s.kindSet))}">직접 지정</span>` : "");
   const tyCls = x => x && x.type === "out" ? (x.sameDayIn ? "ty-out ty-oi" : "ty-out") : x && x.type === "stay" ? "ty-stay" : "";   // [web] 줄마다 퇴실·퇴입·재실 색
-  const kindChip = k => k === "전체재실" ? `<span class="kd full" title="침구·욕실·바닥까지 전체">전체 청소</span>` : k === "재실청소" ? `<span class="kd lite" title="쓰레기·수건·정리">일반 청소</span>` : esc(kindName(k));
 
   const tAt = o => (o && o.at ? hm(o.at).split(" ")[1] : "");
   // [web] 청소·재실 요약 숫자. 아래 단락(foView·hkView)과 같은 기준으로 센다
@@ -2183,7 +2190,7 @@
         ${sm.ack ? `<button type="button" class="needbtn svack" data-svgo="ack">키핑 미확인 <b>${sm.ack}</b> 보기</button>` : ""}
       </div>` : ""}
       ${d ? houseLine(multiB() ? st.svcB : null) : ""}${staleLine()}
-      <details class="svhelp hint"><summary>처리 순서·청소 종류 설명</summary><p class="sub" style="margin:6px 0 0"><span class="kd full">전체 청소</span> 체크인 후 ${(+OPS.CTX.stayCycle || 3) - 1}박 지난 날부터 ${+OPS.CTX.stayCycle || 3}일마다(지난 청소표의 마지막 전체 청소 날 기준, 못 하면 다음 날로 이월) · <span class="kd force">${+OPS.CTX.forceDays || 7}일 점검</span> 요청이 없어도 ${+OPS.CTX.forceDays || 7}일째마다 전체 청소 · <span class="kd lite">일반 청소</span> 그 사이 날 쓰레기·수건·정리. 청소표를 올리면 청소표 값이 우선입니다.</p>
+      <details class="svhelp hint"><summary>처리 순서·청소 종류 설명</summary><p class="sub" style="margin:6px 0 0">${kindChip("전체재실")} 침구·욕실·바닥까지 전체. 체크인 후 ${(+OPS.CTX.stayCycle || 3) - 1}박 지난 날부터 ${+OPS.CTX.stayCycle || 3}일마다(지난 청소표의 마지막 전체재실 날 기준, 못 하면 다음 날로 이월) · <span class="kd force">${+OPS.CTX.forceDays || 7}일 점검</span> 요청이 없어도 ${+OPS.CTX.forceDays || 7}일째마다 전체재실 · ${kindChip("재실청소")} 그 사이 날 쓰레기·수건·정리 · ${kindChip("객실청소")} 퇴실한 객실. 단어와 색은 청소표와 같습니다. 청소표를 올리면 청소표 값이 우선입니다.</p>
         <ul class="sub svsteps"><li><b>재실</b> 외출 시각~복귀 예정 시각(모르면 "복귀 모름")·요청 종류 입력 → 키핑 확인 → 완료. 요청이 없으면 청소하지 않습니다.</li><li><b>퇴실</b> 퇴실 완료 → 키핑 확인 → 완료. 비밀번호를 제공한 객실은 퇴실 완료 때 비번 변경 업무가 생깁니다.</li></ul></details>
     </section>`;
     const tools = (st.role === "FO" || OPS.isMgr(st.role)) ? frontTools(M) : "";
@@ -2416,10 +2423,10 @@
     const out = list.filter(x => x.type === "out").sort((a, b) => (OPS.Svc.foNeeds(b) ? 1 : 0) - (OPS.Svc.foNeeds(a) ? 1 : 0) || (a.s.co ? 1 : 0) - (b.s.co ? 1 : 0) || (b.sameDayIn ? 1 : 0) - (a.sameDayIn ? 1 : 0) || (+a.r.no - +b.r.no));
     const ready = out.filter(x => x.s.done && !x.s.ext).length, ing = out.filter(x => !x.s.done && (x.s.start || x.s.cleaned)).length;
     const stayRow = x => {
-      const s = x.s, editing = st.svcEdit === x.id && !ro, r = s.reply || {}, rt = OPS.Svc.reqText(x) || (x.fmemo && !(s.reply && s.reply.type === "refuse") ? "고정 메모: " + x.fmemo : "");
+      const s = x.s, editing = st.svcEdit === x.id && !ro, r = s.reply || {}, rt = reqTail(x) || (!s.reply && x.fmemo ? "고정 메모: " + x.fmemo : "");   // [web] 2026-12-05 요청이 "정비"뿐이면 요청 글이 곧 청소 유형 → 앞의 색 꼬리표와 같은 말이라 한 번만
       const sel0 = r.kinds || (s.reply ? [] : ["정비"]), sel = (x.base || x.kind) === "전체재실" && sel0.includes("전체 정비") ? sel0.concat("정비") : sel0;   // [web] 이미 전체 청소인 날에는 "전체 정비" 칸이 없으므로 "정비"로 보인다
       return `<div class="srow ${tyCls(x)} ${OPS.Svc.hkNeedsAck(x) ? "pend" : ""}">
-        <div class="sh">${bulkBox(x)}<b class="sn">${esc(rLabel(x.r))}</b>${vipChip(x.id)}${foAsg(x.id)}${kindChip(x.kind)}${forceChip(x)}${chip(x)}${r.window ? `<span class="chip k">${esc(r.window)}</span>` : ""}${r.auto === "rule" && ruleChip(x) ? "" : autoChip(s)}${ruleChip(x)}${rt ? `<span class="w" style="display:inline">${esc(rt)}</span>` : ""}</div>
+        <div class="sh">${bulkBox(x)}<b class="sn">${esc(rLabel(x.r))}</b>${vipChip(x.id)}${foAsg(x.id)}${kChip(x)}${forceChip(x)}${chip(x)}${r.window ? `<span class="chip k">${esc(r.window)}</span>` : ""}${r.auto === "rule" && ruleChip(x) ? "" : autoChip(s)}${ruleChip(x)}${rt ? `<span class="w fmemo" style="display:inline">${esc(rt)}</span>` : ""}</div>
         <div class="sa">${stageMenuBtn(x, ro)}${ro ? "" : `<button type="button" class="btn sm ${s.reply ? "" : "main"}" data-svc="edit" data-id="${esc(x.id)}">${s.reply ? "요청 수정" : "요청 입력"}</button>`}${s.reply && !s.reply.auto ? `<span class="w">${esc(whoLine(s.reply, { short: true }))}</span>` : ""}${ackLine(x)}</div>
         ${editing ? `<div class="sedit req">
           <div class="acts" style="margin:0"><label class="tw">외출 시각<input type="time" id="rf-${esc(x.id)}" value="${esc(r.from || "")}" step="1800"></label><span aria-hidden="true">~</span><label class="tw">복귀 예정 시각<input type="time" id="rt-${esc(x.id)}" value="${esc(r.to || "")}" step="1800"></label><span class="reqk"><label class="tg noret" title="복귀 예정 시각을 모를 때: ${OPS.Svc.NORET_TO}까지 청소할 수 있는 것으로 저장합니다"><input type="checkbox" id="rn-${esc(x.id)}" data-noret="${esc(x.id)}" ${r.noRet ? "checked" : ""}> 복귀 모름 <small>(${OPS.Svc.NORET_TO}까지)</small></label></span></div>
@@ -2427,7 +2434,7 @@
           <div class="reqk" role="group" aria-label="요청한 청소">${OPS.Svc.REQ_KINDS.filter(k => k !== "전체 정비" || (x.base || x.kind) !== "전체재실").map((k, i) => `<label class="tg"><input type="checkbox" id="rk-${esc(x.id)}-${i}" name="rk-${esc(x.id)}" value="${esc(k)}" ${sel.includes(k) ? "checked" : ""}> ${esc(k === "정비" ? (x.base || x.kind) : k)}</label>`).join("")}</div>
           <input id="rm-${esc(x.id)}" placeholder="메모(선택) 예: 생수 2" value="${esc(r.items || "")}" maxlength="100">
           <div class="acts" style="margin:0"><button type="button" class="btn sm main" data-svc="req" data-id="${esc(x.id)}">저장</button><button type="button" class="btn sm" data-svc="refuse" data-id="${esc(x.id)}">청소 X</button>${s.reply && !s.reply.auto ? `<button type="button" class="btn sm" data-svc="clear" data-id="${esc(x.id)}">지우기</button>` : ""}<button type="button" class="btn sm" data-svc="close" data-id="${esc(x.id)}">닫기</button></div>
-          <div class="acts kindsw" style="margin:0"><span class="sub" style="margin:0">청소 종류 <b>${esc(x.kind === "전체재실" ? "전체 청소" : "일반 청소")}</b>${OPS.Svc.reqFull(s) ? " (요청: 전체 정비 — 바꾸려면 위에서 \"전체 정비\"를 빼고 저장)" : s.kindSet ? " (직접 바꿈)" : ""}</span>${OPS.Svc.reqFull(s) ? "" : x.kind === "전체재실" ? `<button type="button" class="btn sm" data-svc="kindlite" data-id="${esc(x.id)}">일반 청소로 변경</button>` : `<button type="button" class="btn sm" data-svc="kindfull" data-id="${esc(x.id)}">전체 청소로 변경</button>`}${s.kindSet ? `<button type="button" class="lnk" data-svc="kindauto" data-id="${esc(x.id)}">자동(주기)으로 되돌리기</button>` : ""}</div></div>` : ""}
+          <div class="acts kindsw" style="margin:0"><span class="sub" style="margin:0">청소 종류 ${kindChip(x.kind)}${OPS.Svc.reqFull(s) ? " (요청: 전체 정비 — 바꾸려면 위에서 \"전체 정비\"를 빼고 저장)" : s.kindSet ? " (직접 바꿈)" : ""}</span>${OPS.Svc.reqFull(s) ? "" : x.kind === "전체재실" ? `<button type="button" class="btn sm" data-svc="kindlite" data-id="${esc(x.id)}">재실청소로 변경</button>` : `<button type="button" class="btn sm" data-svc="kindfull" data-id="${esc(x.id)}">전체재실로 변경</button>`}${s.kindSet ? `<button type="button" class="lnk" data-svc="kindauto" data-id="${esc(x.id)}">자동(주기)으로 되돌리기</button>` : ""}</div></div>` : ""}
       </div>`;
     };
     const outRow = x => {
@@ -2438,7 +2445,7 @@
       const stage = s.done ? "" : s.cleaned ? `청소 끝 ${tAt(s.cleaned)}` : s.start ? `청소 시작 ${tAt(s.start)}` : "";
       return `<div class="srow ${tyCls(x)} ${need || foA || foC ? "pend blinkrow" : OPS.Svc.hkNeedsAck(x) ? "pend" : ""}">
         ${hkCo && !s.done ? `<div class="sx">${esc(coDept)}에서 손님 퇴실을 확인했습니다(${esc(tAt(s.co))} · ${esc(nameOf(s.co.uid, s.co.by) || coDept)}). 프론트 퇴실 완료는 따로 누르지 않아도 됩니다.</div>` : ""}
-        <div class="sh"><b class="sn">${esc(rLabel(x.r))}</b>${vipChip(x.id)}${foAsg(x.id)}${x.sameDayIn ? `<span class="chip in">당일 입실</span>` : ""}${fmChip(x.id)}${chip(x)}${s.prio ? `<span class="chip k">우선 ${esc(s.prio.time)}</span>` : ""}${s.late && s.co ? `<span class="chip k">레이트 ${esc(s.late.time)}</span>` : ""}${s.pwGiven ? `<span class="chip warn">비번 제공</span>` : ""}${(x.rule || x.fmemo) && canRule() ? `<span class="chip warn" title="이 객실에 고정 청소 규칙(${esc(x.rule ? OPS.Svc.ruleLabel(x.rule) : "메모만")})이 있습니다. 손님이 바뀌면 객실 상세에서 해제하십시오">고정 규칙 있음</span>` : ""}${stage ? `<span class="w" style="display:inline">${esc(stage)}</span>` : ""}</div>${miniSteps(x)}
+        <div class="sh"><b class="sn">${esc(rLabel(x.r))}</b>${vipChip(x.id)}${foAsg(x.id)}${kChip(x)}${x.sameDayIn ? `<span class="chip in">당일 입실</span>` : ""}${fmChip(x.id)}${chip(x)}${s.prio ? `<span class="chip k">우선 ${esc(s.prio.time)}</span>` : ""}${s.late && s.co ? `<span class="chip k">레이트 ${esc(s.late.time)}</span>` : ""}${s.pwGiven ? `<span class="chip warn">비번 제공</span>` : ""}${(x.rule || x.fmemo) && canRule() ? `<span class="chip warn" title="이 객실에 고정 청소 규칙(${esc(x.rule ? OPS.Svc.ruleLabel(x.rule) : "메모만")})이 있습니다. 손님이 바뀌면 객실 상세에서 해제하십시오">고정 규칙 있음</span>` : ""}${stage ? `<span class="w" style="display:inline">${esc(stage)}</span>` : ""}</div>${miniSteps(x)}
         ${need ? `<div class="sx warnt">키핑이 ${esc(tAt(s.stillIn))}에 방문했는데 아직 손님이 있습니다. 레이트·연장·퇴실 완료 중 하나로 답해 주십시오.</div>` : ""}
         <div class="sa">${stageMenuBtn(x, ro)}${foC ? `<button type="button" class="btn sm main" data-svc="foco" data-id="${esc(x.id)}">${esc(coDept)} 퇴실 확인 읽음</button>` : ""}${foA ? `<button type="button" class="btn sm main" data-svc="foack" data-id="${esc(x.id)}">입실 가능 확인</button>` : ""}${ro ? "" : `<label class="tg"><input type="checkbox" data-svc="pw" data-id="${esc(x.id)}" ${s.pwGiven ? "checked" : ""}> 비번 제공</label>
           ${s.co ? `<button type="button" class="btn sm" data-svc="unco" data-id="${esc(x.id)}" title="누르면 퇴실 완료 취소">${hkCo ? coDept + " 퇴실 확인" : "퇴실 완료"} ${esc(tAt(s.co))}</button>` : s.ext ? `<button type="button" class="btn sm" data-svc="unext" data-id="${esc(x.id)}">연장 취소</button>` : `<button type="button" class="btn sm main" data-svc="co" data-id="${esc(x.id)}">퇴실 완료</button>`}
@@ -2498,23 +2505,23 @@
     const n = [0, 1, 2, 3, 4, 5, 6, 8], byNo = (a, b) => (+a.r.no - +b.r.no);
     const row = x => {
       const s = x.s, need = OPS.Svc.hkNeedsAck(x);
-      const what = x.type === "out" ? `퇴실 ${esc(tAt(s.co))}${s.prio ? ` · <b class="warnt">${esc(s.prio.time)} 입실 우선</b>` : x.sameDayIn ? ` · <b class="warnt">당일 입실</b>` : ""}${s.cleaned ? ` · 청소 끝 ${esc(tAt(s.cleaned))}` : s.start ? ` · 청소 중` : ""}` : !s.reply ? `${kindChip(x.kind)} · <b class="warnt">${esc(String(x.day))}일째 점검(요청 없음, 프론트와 시간 맞추기)</b>` : s.reply.type === "time" ? `<b>${esc(s.reply.window)}</b> · ${s.reply.kinds ? esc(OPS.Svc.reqText(x)) : kindChip(x.kind)}` : "청소 X · 요청만";
+      const what = x.type === "out" ? `퇴실 ${esc(tAt(s.co))}${s.prio ? ` · <b class="warnt">${esc(s.prio.time)} 입실 우선</b>` : x.sameDayIn ? ` · <b class="warnt">당일 입실</b>` : ""}${s.cleaned ? ` · 청소 끝 ${esc(tAt(s.cleaned))}` : s.start ? ` · 청소 중` : ""}` : !s.reply ? `<b class="warnt">${esc(String(x.day))}일째 점검(요청 없음, 프론트와 시간 맞추기)</b>` : s.reply.type === "time" ? `<b>${esc(s.reply.window)}</b>${s.reply.kinds && reqTail(x) ? ` · <span class="fmemo">${esc(reqTail(x))}</span>` : ""}` : "청소 X · 요청만";   // [web] 2026-12-05 청소 유형은 줄 앞의 색 꼬리표(kChip) 하나로
       // [web] 새로 온 줄도 바로 "청소 시작"(시작하면 확인도 같이 남는다)
       const stageBtn = x.type !== "out" ? "" : !s.start ? `<button type="button" class="btn sm main" data-svc="start" data-id="${esc(x.id)}">청소 시작</button>` : !s.cleaned ? `<button type="button" class="btn sm main" data-svc="cleaned" data-id="${esc(x.id)}">청소 끝 → 점검 대기</button>` : "";
       return `<div class="srow ${tyCls(x)} ${need ? "pend blinkrow" : ""}">
-        <div class="sh"><b class="sn">${esc(rLabel(x.r))}</b>${vipChip(x.id)}${rowAsg(x.id)}${fmChip(x.id)}<span>${what}</span></div>${miniSteps(x)}
-        ${s.reply && s.reply.items && !s.reply.kinds ? `<div class="sx">요청: ${esc(s.reply.items)}</div>` : ""}${s.memo && s.memo.text ? `<div class="sx">추가: ${esc(s.memo.text)}</div>` : ""}${x.type === "stay" && x.fmemo && !(s.reply && s.reply.type === "time" && s.reply.kinds) ? `<div class="sx">고정 메모: ${esc(x.fmemo)}</div>` : ""}
+        <div class="sh"><b class="sn">${esc(rLabel(x.r))}</b>${vipChip(x.id)}${rowAsg(x.id)}${fmChip(x.id)}${kChip(x)}<span>${what}</span></div>${miniSteps(x)}
+        ${s.reply && s.reply.items && !s.reply.kinds ? `<div class="sx">요청: ${esc(s.reply.items)}</div>` : ""}${s.memo && s.memo.text ? `<div class="sx">추가: ${esc(s.memo.text)}</div>` : ""}${x.type === "stay" && x.fmemo && !(s.reply && s.reply.type === "time" && s.reply.kinds) ? `<div class="sx fmemo">고정 메모: ${esc(x.fmemo)}</div>` : ""}
         <div class="sa">${need ? `<button type="button" class="btn sm main" data-svc="ack" data-id="${esc(x.id)}">확인</button>` : `<span class="w">확인 ${esc(tAt(s.hkAck))}</span>`}
           <label class="tw">작<select id="ts-${esc(x.id)}">${n.map(v => `<option>${v}</option>`).join("")}</select></label><label class="tw">큰<select id="tl-${esc(x.id)}">${n.map(v => `<option>${v}</option>`).join("")}</select></label>
           ${stageBtn}<button type="button" class="btn sm ${x.type === "out" && s.cleaned ? "main" : ""}" data-svc="done" data-id="${esc(x.id)}">${x.type === "out" ? "점검 완료 → 입실 가능" : "청소 완료"}</button></div>
       </div>`;
     };
     // 퇴실 완료 전: 방문했는데 손님이 있으면 프론트에 알린다(톡방의 "아직 퇴실 안 하셨다고 합니다")
-    const preRow = x => `<div class="srow ${tyCls(x)}"><div class="sh"><b class="sn">${esc(rLabel(x.r))}</b>${vipChip(x.id)}${rowAsg(x.id)}${chip(x)}${x.s.prio ? `<span class="chip k">${esc(x.s.prio.time)} 입실 우선</span>` : ""}</div>${miniSteps(x)}
+    const preRow = x => `<div class="srow ${tyCls(x)}"><div class="sh"><b class="sn">${esc(rLabel(x.r))}</b>${vipChip(x.id)}${rowAsg(x.id)}${kChip(x)}${chip(x)}${x.s.prio ? `<span class="chip k">${esc(x.s.prio.time)} 입실 우선</span>` : ""}</div>${miniSteps(x)}
       <div class="sa">${x.s.ext ? "" : `<button type="button" class="btn sm main" data-svc="hkcostart" data-id="${esc(x.id)}" title="손님이 나간 것을 확인했을 때만. 프론트에 알림이 갑니다">퇴실 확인·청소 시작</button>`}${x.s.stillIn && OPS.Svc.foNeeds(x) ? `<span class="w warnt">프론트 답 기다리는 중 (${esc(tAt(x.s.stillIn))} 알림)</span>` : `<button type="button" class="btn sm" data-svc="stillin" data-id="${esc(x.id)}">아직 손님 있음 → 프론트에 알림</button>`}</div></div>`;   // [web] 키핑 퇴실 확인
-    const doneRow = x => { const r = x.s.reply; const what = x.type === "out" ? "퇴실" : r && r.window ? r.window + " · " + (r.kinds ? OPS.Svc.reqText(x) : x.kind) : x.kind;
-      return `<div class="srow donerow ${tyCls(x)}"><div class="sh"><b class="sn">${esc(rLabel(x.r))}</b>${vipChip(x.id)}${rowAsg(x.id)}${chip(x)}<span class="w" style="display:inline">${esc(what)}</span>${ackLine(x)}<button type="button" class="lnk" data-svc="undone" data-id="${esc(x.id)}">완료 취소</button></div></div>`; };
-    const offRow = x => `<div class="srow donerow ${tyCls(x)}"><div class="sh"><b class="sn">${esc(rLabel(x.r))}</b>${vipChip(x.id)}${rowAsg(x.id)}${chip(x)}${x.type === "stay" ? kindChip(x.kind) : ""}${x.type === "stay" && x.fmemo ? `<span class="w" style="display:inline">고정 메모: ${esc(x.fmemo)}</span>` : ""}</div></div>`;
+    const doneRow = x => { const r = x.s.reply; const what = x.type === "out" ? "퇴실" : r && r.window ? r.window + (r.kinds && reqTail(x) ? " · " + reqTail(x) : "") : "";
+      return `<div class="srow donerow ${tyCls(x)}"><div class="sh"><b class="sn">${esc(rLabel(x.r))}</b>${vipChip(x.id)}${rowAsg(x.id)}${kChip(x)}${chip(x)}<span class="w" style="display:inline">${esc(what)}</span>${ackLine(x)}<button type="button" class="lnk" data-svc="undone" data-id="${esc(x.id)}">완료 취소</button></div></div>`; };
+    const offRow = x => `<div class="srow donerow ${tyCls(x)}"><div class="sh"><b class="sn">${esc(rLabel(x.r))}</b>${vipChip(x.id)}${rowAsg(x.id)}${kChip(x)}${chip(x)}${x.type === "stay" && x.fmemo ? `<span class="w fmemo" style="display:inline">고정 메모: ${esc(x.fmemo)}</span>` : ""}</div></div>`;
     const outs = list.filter(x => x.type === "out"), stays = list.filter(x => x.type === "stay");
     const oTodo = OPS.Svc.hkSort(outs.filter(OPS.Svc.hkTodo));
     const oPre = outs.filter(x => !x.s.co && !x.s.ext && !x.s.done).sort(byNo);
@@ -2704,14 +2711,19 @@
   //   한 번 정하면 날마다 같은 방식으로 재실 청소 요청이 올라오거나("요일 지정" · "매일") 빠진다("요청 있을 때만"). 예약표를 다시 올려도 유지된다(올리기가 건드리지 않는 cleanRules 문서)
   //   정하고 고치는 사람: 프론트 · 관리 · SYSTEM OWNER(화면 canRule · 서버는 객실 목록과 같은 규칙으로 키핑 · 시설의 저장을 거절). 키핑 · 시설 화면에는 이 상자가 없다
   const ruleEntry = id => { const f = (st.crules || {})[id]; return f && typeof f === "object" && OPS.Svc.RULE_MODES.includes(f.mode) ? f : null; };
-  function ruleBox(id) {
+  // [web] 2026-12-05 이 상자에도 현황판과 같은 청소 색(청소 단계 + 청소 유형)을 한 줄로 보인다(x = 그날 이 객실의 청소 줄. 청소 대상이 아니면 없음)
+  //       고정 메모는 여러 줄 · 200자까지. 보여 줄 때 자르지 않고 줄바꿈으로 전부 보인다(저장 형식은 그대로 문자열)
+  const RULE_MEMO_MAX = 200;
+  const ruleMemoOf = v => OPS.mask(String(v || "").replace(/\r/g, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim()).slice(0, RULE_MEMO_MAX);
+  function ruleBox(id, x) {
     if (!canRule()) return "";
+    const today = `<span class="crst"><span class="sub" style="margin:0">${esc(st.rdate.slice(5).replace("-", "/"))} 청소</span>${x ? chip(x) + kChip(x) : `<span class="sub" style="margin:0">청소 대상 아님(공실·입실)</span>`}</span>`;
     const f = ruleEntry(id), on = !!(f && !f.off), T = OPS.ymd(Date.now()), S = OPS.Svc, n7 = +OPS.CTX.forceDays || 7;
     const md = d => String(d || "").slice(5).replace("-", "/");
     if (st.cruleEdit !== id) {
       if (!on) return `<div class="vipbox crule"><b>고정 청소 규칙 · 고정 메모</b><span class="sub" style="margin:0">장기 투숙처럼 날마다 같은 방식으로 청소하거나, 늘 같은 메모가 필요한 객실. 한 번 정하면 예약표를 다시 올려도 유지됩니다${f && f.off ? ` · 해제 ${esc(hm(f.at))} ${esc(f.by || "")}` : ""}</span><div class="vipf"><button type="button" class="btn sm" data-crule="edit" data-id="${esc(id)}">고정 규칙 정하기</button></div></div>`;
       const ended = f.to && f.to < T, wait = f.from && f.from > T;
-      return `<div class="vipbox crule on"><b>${f.mode === "memo" ? "고정 메모(청소는 평소대로)" : "고정 청소 규칙 · " + esc(S.ruleLabel(f))}${f.chk7 === false ? ` · ${n7}일 점검 제외` : ""}</b>${f.memo ? `<span class="vipn">${esc(f.memo)}</span>` : ""}
+      return `<div class="vipbox crule on"><b>${f.mode === "memo" ? "고정 메모(청소는 평소대로)" : "고정 청소 규칙 · " + esc(S.ruleLabel(f))}${f.chk7 === false ? ` · ${n7}일 점검 제외` : ""}</b>${today}${f.memo ? `<span class="vipn fmemo">${esc(f.memo)}</span>` : ""}
         <span class="sub" style="margin:0">${esc(md(f.from))}부터 ${f.to ? esc(md(f.to)) + "까지" : "해제할 때까지"} · 정함 ${esc(hm(f.at))} ${esc(f.by || "")}${ended ? ` · <b class="warnt">기간이 끝나 지금은 적용되지 않습니다</b>` : wait ? " · 아직 시작 전" : ""}</span>
         <div class="vipf"><button type="button" class="btn sm" data-crule="edit" data-id="${esc(id)}">바꾸기</button><button type="button" class="btn sm" data-crule="off" data-id="${esc(id)}">해제</button></div></div>`;
     }
@@ -2719,8 +2731,8 @@
     return `<form class="vipbox crule on" id="cruleForm" data-id="${esc(id)}"><b>고정 청소 규칙</b>
       <div class="reqk" role="radiogroup" aria-label="청소 방식">${S.RULE_MODES.map(k => `<label class="tg"><input type="radio" name="crMode" value="${k}" ${m === k ? "checked" : ""}> ${LBL[k]}</label>`).join("")}</div>
       <div class="reqk" id="crDays" role="group" aria-label="청소 요일" ${m === "days" ? "" : "hidden"}>${[1, 2, 3, 4, 5, 6, 0].map(d => `<label class="tg"><input type="checkbox" name="crDay" value="${d}" ${days.includes(d) ? "checked" : ""}> ${S.WD[d]}</label>`).join("")}</div>
-      <label class="tg" id="crChk7W" ${m === "memo" ? "hidden" : ""}><input type="checkbox" id="crChk7" ${on && f.chk7 === false ? "" : "checked"}> ${n7}일째 장기 투숙 점검(전체 청소)도 적용</label>
-      <div class="vipf"><input id="crMemo" maxlength="60" placeholder="고정 메모(선택) 예: 수건만 교체, 침구 주 1회" aria-label="고정 메모" value="${esc(on ? f.memo || "" : "")}"></div>
+      <label class="tg" id="crChk7W" ${m === "memo" ? "hidden" : ""}><input type="checkbox" id="crChk7" ${on && f.chk7 === false ? "" : "checked"}> ${n7}일째 장기 투숙 점검(전체재실)도 적용</label>
+      <div class="vipf"><textarea id="crMemo" maxlength="${RULE_MEMO_MAX}" rows="3" placeholder="고정 메모(선택) 예: 수건만 교체, 침구 주 1회" aria-label="고정 메모(여러 줄, ${RULE_MEMO_MAX}자까지)">${esc(on ? f.memo || "" : "")}</textarea><span class="sub crcnt" id="crCnt" style="margin:0" aria-live="polite">${(on ? f.memo || "" : "").length} / ${RULE_MEMO_MAX}자</span></div>
       <div class="vipf"><label class="tw">시작<input type="date" id="crFrom" value="${esc(on && f.from ? f.from : T)}" required></label><label class="tw">종료(선택)<input type="date" id="crTo" value="${esc(on && f.to ? f.to : "")}"></label></div>
       <span class="sub" style="margin:0">"메모만"은 목록과 청소 요청을 바꾸지 않고 메모만 보여 줍니다. 그날 프론트가 직접 넣은 요청(청소 X 포함)이 항상 먼저입니다. 메모는 키핑의 청소 목록에 함께 보입니다. 투숙객 이름 · 연락처는 적지 마십시오.</span>
       <div class="vipf"><button type="submit" class="btn sm main">저장</button><button type="button" class="btn sm" data-crule="cancel" data-id="${esc(id)}">취소</button></div></form>`;
@@ -2757,6 +2769,7 @@
       render(); if (st.openRoomId === id && $("dlg").open) openRoom(id, true);
     } catch (err) { flash("저장하지 못했습니다: " + (err && err.message || err)); }
   });
+  document.addEventListener("input", e => { if (e.target && e.target.id === "crMemo" && $("crCnt")) $("crCnt").textContent = e.target.value.length + " / " + RULE_MEMO_MAX + "자"; });
   document.addEventListener("change", e => { if (e.target && e.target.name === "crMode" && $("crDays")) { $("crDays").hidden = e.target.value !== "days"; if ($("crChk7W")) $("crChk7W").hidden = e.target.value === "memo"; } });
   document.addEventListener("submit", async e => {
     if (!e.target || e.target.id !== "cruleForm") return;
@@ -2770,7 +2783,7 @@
       if (mode === "memo" && !String($("crMemo").value || "").trim()) throw new Error("메모를 적어 주십시오. 메모만 등록하는 방식입니다.");
       if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) throw new Error("시작일을 골라 주십시오.");
       if (to && to < from) throw new Error("종료일이 시작일보다 빠릅니다.");
-      await ruleSave(id, { mode, days: mode === "days" ? days : [], chk7: mode === "memo" ? true : $("crChk7").checked, memo: OPS.mask(String($("crMemo").value || "").trim()).slice(0, 60), from, to: to || "", off: false });
+      await ruleSave(id, { mode, days: mode === "days" ? days : [], chk7: mode === "memo" ? true : $("crChk7").checked, memo: ruleMemoOf($("crMemo").value), from, to: to || "", off: false });
       st.cruleEdit = null; flash(`${r.no || ""}호 고정 청소 규칙 저장`);
       render(); if (st.openRoomId === id && $("dlg").open) openRoom(id, true);
     } catch (err) { flash(err && err.code === "42501" ? "고정 청소 규칙은 프론트 · 관리자만 저장할 수 있습니다." : (err && err.message) || String(err)); }
@@ -3542,7 +3555,7 @@
     $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button>
       ${demo ? `<p class="demo">예시 객실입니다. 실제 객실을 등록하면 이 자리에 그 객실 정보가 나옵니다.</p>` : ""}
       <h3>${multiB() ? esc(r.building) + " " : ""}${esc(r.no)}호 <span class="meta" style="font-weight:400">${esc(r.type || "")}${r.dong ? " · " + esc(r.dong) + "동" : ""}</span></h3>
-      <div class="rs">${s && s.stay ? (s.ask ? `<span class="chip warn">확인 필요</span>` : `<span class="chip ${STAY_CLS[s.stay] || ""}">${esc(stayName(s.stay))}</span>${!demo && outVac(id, s) ? `<span class="chip free">${esc(nightLbl())} · 들어올 예약 없음</span>` : ""}`) : ""}${s && s.clean && !svx && !s.ask ? `<span class="chip k">${esc(kindName(s.clean))}${s.cleanFromSheet ? "" : " 예상"}</span>` : ""}${s && s.flags && s.flags.length ? s.flags.map(f => `<span class="chip warn">${esc(f)}</span>`).join("") : ""}</div>
+      <div class="rs">${s && s.stay ? (s.ask ? `<span class="chip warn">확인 필요</span>` : `<span class="chip ${STAY_CLS[s.stay] || ""}">${esc(stayName(s.stay))}</span>${!demo && outVac(id, s) ? `<span class="chip free">${esc(nightLbl())} · 들어올 예약 없음</span>` : ""}`) : ""}${s && s.clean && !svx && !s.ask ? `${kindChip(s.clean)}${s.cleanFromSheet || !KIND_CLS[s.clean] ? "" : `<span class="w" style="display:inline">예상</span>`}` : ""}${s && s.flags && s.flags.length ? s.flags.map(f => `<span class="chip warn">${esc(f)}</span>`).join("") : ""}</div>
       ${demo ? "" : stayFixBox(id, s)}
       ${demo ? "" : (() => { const h = staySection(id, st.rdate); return `<div class="stayb ${h.includes("stay0") ? "empty" : ""}">${h}</div>`; })()}
       <div class="acts">
@@ -3551,7 +3564,7 @@
         ${tpSee() && !demo ? `<button type="button" class="btn" id="roomTpl">안내 보내기</button>` : ""}
       </div>
       ${demo ? "" : roomStepper(svx, r)}
-      ${demo ? "" : oooBox(id) + vipBox(id) + ruleBox(id)}
+      ${demo ? "" : oooBox(id) + vipBox(id) + ruleBox(id, svx)}
       <h4>열린 업무 <span class="c">${open.length}</span>${open.length ? ` <button type="button" class="lnk" data-tab="work" style="font-weight:600">작업대에서 처리</button>` : ""}</h4>
       ${open.length ? `<div class="list">${open.map(t => { const nd = Core.needsAck(t, st.role), rc = readChip(t, st.events); return `<div class="task ${t.priority === "긴급" ? "hot" : ""} ${nd ? "need" : ""}" tabindex="0" data-open="${esc(t.id)}"><span class="t">${nd ? `<span class="unread">확인 필요</span> ` : ""}<span class="pri ${esc(t.priority)}">${esc(t.priority)}</span>${esc(t.title)}</span><span class="meta">${esc(OPS.kindName(t.kind))} · ${route(t)} · ${esc(t.status)} · ${esc(ago(t.createdAt))}${Core.isOverdue(t) ? ` · <span class="late">기한 초과</span>` : ""}${rc ? " · " + rc : ""}</span></div>`; }).join("")}</div>` : `<div class="w">열린 업무가 없습니다.</div>`}
       ${demo ? "" : roomHistory(id, all)}
@@ -3567,7 +3580,7 @@
       const F = $("cruleForm");
       F.querySelectorAll('input[name="crMode"]').forEach(x => { x.checked = x.value === keepRule.mode; });
       F.querySelectorAll('input[name="crDay"]').forEach(x => { x.checked = keepRule.days.includes(x.value); });
-      $("crChk7").checked = keepRule.chk7; $("crMemo").value = keepRule.memo; $("crFrom").value = keepRule.from; $("crTo").value = keepRule.to;
+      $("crChk7").checked = keepRule.chk7; $("crMemo").value = keepRule.memo; if ($("crCnt")) $("crCnt").textContent = keepRule.memo.length + " / " + RULE_MEMO_MAX + "자"; $("crFrom").value = keepRule.from; $("crTo").value = keepRule.to;
       $("crDays").hidden = keepRule.mode !== "days"; if ($("crChk7W")) $("crChk7W").hidden = keepRule.mode === "memo";
       if (keepRule.foc) { const m = $("crMemo"); m.focus(); try { m.setSelectionRange(m.value.length, m.value.length); } catch (e) {} }
     }
@@ -3621,7 +3634,7 @@
     } else {
       steps = [["req", "요청 입력"], ["todo", kindName(x.kind)], ["ok", "청소 완료"]];
       cur = s.done ? "ok" : OPS.Svc.hkTodo(x) ? "todo" : "req";
-      if (!s.done && fo) side.push(x.kind === "전체재실" ? btn("kindlite", "일반 청소로 바꾸기") : btn("kindfull", "전체 청소로 바꾸기"));   // [web] 2026-12-03 청소 종류는 프론트·관리자만(서버 규칙 0021)
+      if (!s.done && fo) side.push(x.kind === "전체재실" ? btn("kindlite", "재실청소로 바꾸기") : btn("kindfull", "전체재실로 바꾸기"));   // [web] 2026-12-03 청소 종류는 프론트·관리자만(서버 규칙 0021)
       if (s.kindSet && fo) side.push(btn("kindauto", "자동(주기)으로 되돌리기"));
       if (x.force && !s.done) side.push(`<span class="kd force">${esc(String(x.day))}일째 장기 투숙 점검</span>`);
       if (cur === "req") { note = "손님 요청(시간대)이 없으면 청소하지 않습니다."; if (fo) next = `<button type="button" class="btn main big" data-stepreq="${esc(id)}">청소 요청 입력하기</button>`; }
@@ -3631,7 +3644,7 @@
     // [web] 2026-12-03 키핑이 현장에서 손님 요청(청소 추가·종류 변경·VIP 등)을 들으면 프론트에 업무로 전달 → 프론트가 반영
     if (role === "HK") side.push(`<button type="button" class="btn sm" id="roomToFo" title="청소 종류·재실 요청·VIP는 프론트가 정합니다">손님 요청 → 프론트에 전달</button>`);
     const ci = steps.findIndex(z => z[0] === cur);
-    return `<div class="stepw"><div class="steph"><b>${esc(st.rdate.slice(5).replace("-", "/"))} ${x.type === "out" ? "퇴실 청소" : "재실 · " + esc(kindName(x.kind))}</b><span class="sub" style="margin:0">담당 <b>${esc(asgOf(id) || "없음")}</b></span>${ackLine(x) ? `<span class="svcl">${ackLine(x)}</span>` : ""}</div>
+    return `<div class="stepw"><div class="steph"><b>${esc(st.rdate.slice(5).replace("-", "/"))} ${x.type === "out" ? "퇴실" : "재실"}</b>${kChip(x)}<span class="sub" style="margin:0">담당 <b>${esc(asgOf(id) || "없음")}</b></span>${ackLine(x) ? `<span class="svcl">${ackLine(x)}</span>` : ""}</div>
       <ol class="steps">${steps.map(([k, t], i) => `<li class="cs-${({ req: "pre", todo: "wait", ok: "sok" })[k] || k} ${i < ci ? "past" : i === ci ? "now" : ""}"><i>${i < ci ? "✓" : i + 1}</i><span>${esc(t)}</span></li>`).join("")}</ol>
       ${next ? `<div class="stepn">${next}</div>` : ""}${note ? `<p class="sub stepnote">${esc(note)}</p>` : ""}${side.length ? `<div class="steps2">${side.join("")}</div>` : ""}
       ${next || side.length ? `<p class="sub" style="margin:6px 0 0">잘못 누르면 화면 아래 "되돌리기"를 6초 안에 누르십시오. 목록으로 한꺼번에 처리하려면 <button type="button" class="lnk" id="goSvc">청소·재실</button>.</p>` : `<p class="sub" style="margin:6px 0 0">청소 단계는 프론트·키핑이 바꿉니다.</p>`}</div>`;
@@ -3737,12 +3750,12 @@
           <label class="f">지점 표시(영문·숫자)<input id="sPid" maxlength="20" value="${esc(S.propertyId || OPS.CTX.propertyId)}" pattern="[a-z0-9-]{1,20}"></label></div>
           <div class="row2"><label class="f">주간 근무 시작(자동 밝기·인수 기준)<input id="sDay" type="time" value="${esc(S.dayStart || OPS.CTX.dayStart)}"></label>
           <label class="f">어두운 화면 시작(자동 밝기)<input id="sNight" type="time" value="${esc(S.nightStart || OPS.CTX.nightStart)}"></label></div>
-          <div class="row2"><label class="f">재실 전체 청소 주기(일)<input id="sCycle" type="number" min="2" max="14" value="${esc(String(S.stayCycle || 3))}"></label>
-          <label class="f">장기 투숙 점검(요청 없어도 전체 청소, 일)<input id="sForce" type="number" min="3" max="30" value="${esc(String(S.forceDays || 7))}"></label></div>
+          <div class="row2"><label class="f">전체재실 주기(일)<input id="sCycle" type="number" min="2" max="14" value="${esc(String(S.stayCycle || 3))}"></label>
+          <label class="f">장기 투숙 점검(요청 없어도 전체재실, 일)<input id="sForce" type="number" min="3" max="30" value="${esc(String(S.forceDays || 7))}"></label></div>
           <div class="row2"><label class="f">재실 청소 기본<select id="sPolicy"><option value="request" ${S.stayPolicy !== "default" ? "selected" : ""}>요청한 방만 청소(지금 방식)</option><option value="default" ${S.stayPolicy === "default" ? "selected" : ""}>기본 정비 — 거절·시간 지정만 입력</option></select></label>
           <label class="f">기본 정비 시간대<span class="pair"><input id="sWinF" type="time" step="1800" value="${esc((S.stayWin || "10:00~16:00").split("~")[0])}"><input id="sWinT" type="time" step="1800" value="${esc((S.stayWin || "10:00~16:00").split("~")[1])}"></span></label></div>
           <p class="sub" style="margin:-4px 0 8px">청소표 메모에 적힌 시간(11~13·13시 등)은 어느 쪽이든 자동으로 재실 요청이 됩니다. "기본 정비"면 요청이 없는 재실도 기본 시간대로 키핑 할 일에 올라가고, 프론트는 "청소 X"나 다른 시간만 입력합니다(손님이 원치 않으면 꼭 청소 X).</p>
-          <p class="sub" style="margin:-4px 0 8px">주기는 다음에 예약표를 올릴 때부터 적용됩니다. 처음 쓸 때는 지난 청소표를 몇 장 올려 두면 그 날짜를 기준으로 전체 청소 날이 맞춰집니다.</p>
+          <p class="sub" style="margin:-4px 0 8px">주기는 다음에 예약표를 올릴 때부터 적용됩니다. 처음 쓸 때는 지난 청소표를 몇 장 올려 두면 그 날짜를 기준으로 전체재실 날이 맞춰집니다.</p>
           <label class="f">비번 변경 담당 (비밀번호 제공 객실 퇴실 시)<select id="sPw">${OPS.DEPTS.filter(d => d.id !== "MG").map(d => `<option value="${d.id}" ${(S.pwDept || OPS.CTX.pwDept) === d.id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select></label>
           <button class="btn main" type="submit">저장</button>
         </form></section>
@@ -5123,7 +5136,7 @@
       ["교대·마감", "근무를 넘길 때 교대·인수인계에서 남은 일을 확인하고 메모를 남깁니다."]]
   };
   const TERMS = [["퇴실→입실", "오늘 퇴실하고 같은 날 다른 손님이 들어오는 객실(당일 입실). 가장 먼저 준비합니다."], ["재실(연박)", "어제도 오늘도 묵는 손님. 요청 시간대에 청소합니다."], ["청소 X", "손님이 청소를 원하지 않음. 키핑 할 일에서 빠집니다."],
-    ["전체 청소 · 일반 청소", "전체 청소는 침구까지, 일반 청소는 쓰레기·수건·정리."], ["7일 점검", "요청이 없어도 7일째마다 하는 전체 청소. 프론트와 시간을 맞춥니다."], ["점검 대기", "청소는 끝났고 확인(인스펙)만 남은 객실."],
+    ["객실청소 · 전체재실 · 재실청소", "청소표와 같은 단어 · 같은 색입니다. 객실청소는 퇴실한 객실, 전체재실은 재실 객실을 침구까지 전체, 재실청소는 재실 객실의 쓰레기·수건·정리."], ["7일 점검", "요청이 없어도 7일째마다 하는 전체재실. 프론트와 시간을 맞춥니다."], ["점검 대기", "청소는 끝났고 확인(인스펙)만 남은 객실."],
     ["인스펙", "청소 뒤 부서장·관리자가 객실 상태를 확인하는 것. VIP 객실은 이게 끝나야 입실 가능."], ["입실 가능", "점검까지 끝나 손님을 받을 수 있는 객실."], ["우선 준비", "입실 시각을 걸어 키핑 목록 맨 위로 올리는 것."],
     ["불출", "수건·어메니티 등을 객실로 갖다 드리는 요청."], ["미마감", "우리 부서가 아직 끝내지 않은 일. 화면 위 줄에 계속 보입니다."], ["넘어온 것 · 인수 확인", "내 근무 전에 생겨 안 끝난 업무. 인수 확인을 누르면 넘겨받은 사람이 남습니다."],
     ["비판매", "창고·판매불가·기숙사 등 손님을 받지 않는 객실."], ["작업대 · 보관함", "작업대는 지금 할 일, 보관함은 끝난 일과 지난 기록."], ["어제 미완료", "어제 퇴실 완료 뒤 입실 가능까지 못 간 객실."]];

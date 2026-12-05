@@ -44,7 +44,7 @@ const toastOf = page => page.evaluate(() => { const t = document.getElementById(
     const kb = page.locator(`.sedit [data-svc^="kind"][data-id="${id2}"]`).first();
     const kl = (await kb.innerText()).trim(); await kb.click(); await page.waitForTimeout(400);
     const kt = await toastOf(page), kl2 = (await page.locator(`.sedit [data-svc="kindfull"][data-id="${id2}"], .sedit [data-svc="kindlite"][data-id="${id2}"]`).first().innerText()).trim();
-    rec('청소 종류 변경 버튼 + 확인 문구', /청소로 변경/.test(kl) && kl !== kl2 && /청소 종류 → .*저장됨/.test(kt.text), `${kl} → ${kl2} · "${kt.text.slice(0, 60)}"`);
+    rec('청소 종류 변경 버튼 + 확인 문구', /(재실청소|전체재실)로 변경/.test(kl) && kl !== kl2 && /청소 종류 → .*저장됨/.test(kt.text), `${kl} → ${kl2} · "${kt.text.slice(0, 60)}"`);
     await page.locator(`[data-svc="req"][data-id="${id2}"]`).click(); await page.waitForTimeout(400);
     const k2 = await page.evaluate(id => { const d = JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}')['2026-12-02__' + id]; return d && d.reply ? d.reply.window : ''; }, id2);
     rec('빠른 시간대로 저장', k2 === '14:00~16:00', k2 || '없음');

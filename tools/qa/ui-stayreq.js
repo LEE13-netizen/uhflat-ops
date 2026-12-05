@@ -83,10 +83,10 @@ const save = async (page, id) => { await page.locator(`.sedit [data-svc="req"][d
   await save(page, B);
   const dB = await svcDoc(page, B), rowB = await rowOf(page, B).evaluate(r => ({ full: !!r.querySelector('.kd.full'), lite: !!r.querySelector('.kd.lite'), t: r.innerText.replace(/\s+/g, ' ') }));
   rec('4-2 저장: 요청 종류 = 전체 정비 + 수건 교체(정비는 따로 저장하지 않음)', !!(dB && dB.reply) && JSON.stringify(dB.reply.kinds) === JSON.stringify(['전체 정비', '수건 교체']), JSON.stringify(dB && dB.reply && dB.reply.kinds));
-  rec('4-3 그 방의 청소 종류가 "전체 청소"로 바뀌고 요청 글에 "전체 정비"', rowB.full && !rowB.lite && /전체 정비 \+ 수건 교체/.test(rowB.t), rowB.t.slice(0, 110));
+  rec('4-3 그 방의 청소 종류가 "전체재실"로 바뀌고 요청 글에 "전체 정비"', rowB.full && !rowB.lite && /전체 정비 \+ 수건 교체/.test(rowB.t), rowB.t.slice(0, 110));
   await openEdit(page, B);
   const sw = await page.evaluate(k => { const se = document.getElementById('rf-' + k).closest('.sedit'), w = se.querySelector('.kindsw'); return { t: w ? w.textContent.replace(/\s+/g, ' ') : '', btn: w ? w.querySelectorAll('button').length : -1 }; }, B);
-  rec('4-4 아래 "청소 종류" 줄: 전체 청소(요청: 전체 정비) · 바꾸기 단추 없음(눌러도 안 바뀌는 단추를 두지 않음)', /전체 청소/.test(sw.t) && /요청: 전체 정비/.test(sw.t) && sw.btn === 0, JSON.stringify(sw));
+  rec('4-4 아래 "청소 종류" 줄: 전체재실(요청: 전체 정비) · 바꾸기 단추 없음(눌러도 안 바뀌는 단추를 두지 않음)', /전체재실/.test(sw.t) && /요청: 전체 정비/.test(sw.t) && sw.btn === 0, JSON.stringify(sw));
   await page.locator(`.sedit [data-svc="close"][data-id="${B}"]`).click(); await page.waitForTimeout(200);
 
   // 이미 전체 청소인 방: "전체 정비" 칸이 없고 "정비" 이름이 전체재실

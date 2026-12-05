@@ -308,8 +308,23 @@ table.stack tr.fac td{font-size:12.5px;color:var(--muted);background:var(--bg);b
 .chips.bldc button[aria-pressed=true] b{background:var(--on-accent);color:var(--accent)}
 .bldnow{margin:2px 0 8px;font-size:14px;font-weight:600;color:var(--accent)}
 .kd{display:inline-block;padding:1px 8px;border-radius:6px;font-size:12.5px;font-weight:700;white-space:nowrap}
-.kd.full{background:var(--accent);color:var(--on-accent)}
-.kd.lite{border:1.5px solid var(--accent);color:var(--accent);background:none}
+/* [web] 2026-12-05 청소 유형 = 현장 청소표와 같은 색 · 같은 단어(대표 결정, docs/현장직원-단순화면-설계.md 4-3-1).
+   객실청소 #CFE2F3 · 전체재실 #00FFFF · 재실청소 #F7CAAC, 글자 검정 굵게. 어두운 화면에서도 같은 색(light-dark를 쓰지 않는다).
+   청소 단계 색(.cs-* 신호등 · 재실 청소 완료 파랑)과 헷갈리지 않게: 단계 = 둥근 알약 + 기호, 유형 = 각진 꼬리표 + 검정 테두리.
+   .past = 오늘 청소가 끝났거나 없는 방(완료 · 연장 · 청소 X): 색을 채우지 않고 왼쪽 띠만 */
+.kd.out,.kd.full,.kd.lite{--kdc:#CFE2F3;background:var(--kdc);color:#000;font-weight:800;border:1px solid rgb(0 0 0/.55);border-radius:4px;padding:1px 7px}
+.kd.full{--kdc:#00FFFF}.kd.lite{--kdc:#F7CAAC}
+.kd.past{background:none;color:var(--ink);font-weight:700;border-color:var(--line);border-left:6px solid var(--kdc)}
+.kd.set{border:1.5px solid var(--accent);color:var(--accent);background:none}
+.rt .ts .kd{font-size:12px;padding:0 5px;vertical-align:1px}
+.rt.rt[class*=" sg-"] .ts .kd,.rt.rt .ts .kd{color:#000}
+.lgkd .kd{margin-right:4px}
+/* 고정 메모: 자르지 않고 줄바꿈으로 전부 보인다(여러 줄 입력 그대로) */
+.fmemo{white-space:pre-wrap;overflow-wrap:anywhere}
+.sx.fmemo{border-radius:8px}
+.crule .crst{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.crule .vipf textarea{flex:1 1 100%;min-height:76px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);padding:8px 10px;font:inherit;font-size:15px;line-height:1.45;resize:vertical}
+.crule .crcnt{flex:1 1 100%;text-align:right}
 /* [web] 객실 상세 단계 바 */
 .stepw{margin:10px 0 6px;padding:12px 14px;border:1.5px solid var(--accent);border-radius:12px;background:var(--bg)}
 .steph{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;margin-bottom:8px}.steph b{font-size:16px}

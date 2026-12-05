@@ -2,7 +2,7 @@
 //   · 시간 칸 이름: 시작 → "외출 시각", 끝 → "복귀 예정 시각"
 //   · "복귀 모름"(20:00까지): 복귀 예정 시각을 20:00으로 채우고 표시(noRet)를 남김 → 프론트 · 키핑 줄에 "복귀 모름"
 //   · 요청 종류 "전체 정비": 그날 그 방의 청소 종류가 전체 청소가 됨(이미 전체 청소인 날에는 칸이 없음)
-const { open, chromium, go, setTime } = require('./ui-common.js');
+const { open, chromium, go, setTime, typeTime } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
 const DAY = '2026-12-02';
 const svcDoc = (page, id) => page.evaluate(k => (JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}'))[k] || null, DAY + '__' + id);
@@ -55,12 +55,12 @@ const save = async (page, id) => { await page.locator(`.sedit [data-svc="req"][d
   await save(page, A);
   const dA2 = await svcDoc(page, A), rowA2 = one(await rowOf(page, A).innerText());
   rec('2-6 직접 고른 시각으로 저장하면 복귀 모름 표시가 없어짐', !!(dA2 && dA2.reply && dA2.reply.to === '15:00' && !dA2.reply.noRet) && !/복귀 모름/.test(rowA2), JSON.stringify(dA2 && dA2.reply && { w: dA2.reply.window, noRet: !!dA2.reply.noRet }));
-  // 빠른 선택을 누르면 풀림
+  // 숫자로 직접 쳐도 풀림(2026-12-05 빠른 선택 단추는 없앰)
   await openEdit(page, A);
   await page.check('#rn-' + A); await page.waitForTimeout(150);
-  await page.locator(`.sedit [data-tpre="11:00~13:00"][data-f="rf-${A}"]`).click(); await page.waitForTimeout(200);
+  await typeTime(page, 'rt-' + A, '1300'); await page.waitForTimeout(200);
   const preA = { rn: await page.isChecked('#rn-' + A), rt: await page.inputValue('#rt-' + A) };
-  rec('2-7 빠른 선택(11~13시)을 누르면 "복귀 모름"이 풀리고 13:00', preA.rn === false && preA.rt === '13:00', JSON.stringify(preA));
+  rec('2-7 복귀 예정 시각을 숫자로 치면("1300") "복귀 모름"이 풀리고 13:00', preA.rn === false && preA.rt === '13:00', JSON.stringify(preA));
   await page.locator(`.sedit [data-svc="close"][data-id="${A}"]`).click(); await page.waitForTimeout(200);
 
   // ---------- 3. 막히는 경우 ----------

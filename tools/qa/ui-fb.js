@@ -1,5 +1,5 @@
 // 2026-12-02 사용자 제보: (1) TV 보기를 켠 채 다른 화면으로 가면 상단 메뉴가 통째로 사라짐 (2) 청소 요청을 눌러도 저장됐는지 알 수 없음
-const { open, chromium, setTime } = require('./ui-common.js');
+const { open, chromium, setTime, typeTime } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
 const toastOf = page => page.evaluate(() => { const t = document.getElementById('opsToast'); return t ? { on: /\bon\b/.test(t.className), cls: t.className, text: t.textContent } : { on: false, cls: '', text: '' }; });
 (async () => {
@@ -32,14 +32,14 @@ const toastOf = page => page.evaluate(() => { const t = document.getElementById(
     // 퇴실 완료도 같은 확인 문구
     const co = page.locator('[data-svc="co"]').filter({ visible: true }).first();
     if (await co.count()) { await co.click(); await page.waitForTimeout(400); const t = await toastOf(page); rec('퇴실 완료 → 확인 문구', t.on && /퇴실 완료 — 저장됨/.test(t.text), `"${t.text.slice(0, 80)}"`); }
-    // 시간 고르기: 브라우저 시간 칸 없음 · "시"·"분" 두 칸 · 빠른 시간대 한 번에
+    // 시간 입력(2026-12-05): 브라우저 시간 칸 없음 · 숫자 칸 하나 + "시"·"분" 두 칸 · 빠른 시간대 단추 없음 · 숫자로 치면 바로 채워짐
     const row2 = page.locator('#sv-stay .srow', { has: page.locator('[data-svc="edit"]') }).nth(1);
     const id2 = await row2.locator('[data-svc="edit"]').getAttribute('data-id');
     await row2.locator('[data-svc="edit"]').click(); await page.waitForTimeout(300);
-    const tk = await page.evaluate(id => ({ native: [...document.querySelectorAll('#sv-stay input[type=time]')].length, sel: document.querySelectorAll(`#rf-${CSS.escape(id)} + .tpkw select`).length, pre: document.querySelectorAll('.sedit [data-tpre]').length }), id2);
-    await page.locator('.sedit [data-tpre="14:00~16:00"]').click(); await page.waitForTimeout(150);
+    const tk = await page.evaluate(id => ({ native: [...document.querySelectorAll('#sv-stay input[type=time]')].length, sel: document.querySelectorAll(`#rf-${CSS.escape(id)} + .tpkw select`).length, txt: document.querySelectorAll(`#rf-${CSS.escape(id)} + .tpkw input.tpkt`).length, pre: document.querySelectorAll('[data-tpre], .tpre').length }), id2);
+    await typeTime(page, 'rf-' + id2, '1400'); await typeTime(page, 'rt-' + id2, '16');
     const pv = await page.evaluate(id => [document.getElementById('rf-' + id).value, document.getElementById('rt-' + id).value, document.querySelector(`#rf-${CSS.escape(id)} + .tpkw .tpkh`).value], id2);
-    rec('시간: 오전/오후 칸 없음 · 시·분 두 칸 · 빠른 시간대 한 번에', tk.native === 0 && tk.sel === 2 && tk.pre === 6 && pv[0] === '14:00' && pv[1] === '16:00' && pv[2] === '14', `시간 칸 ${tk.native} · 고르기 ${tk.sel} · 빠른 ${tk.pre} · 값 ${pv.join('/')}`);
+    rec('시간: 오전/오후 칸 없음 · 숫자 칸 + 시·분 두 칸 · 빠른 시간대 단추 없음 · "1400" · "16"을 치면 14:00 · 16:00', tk.native === 0 && tk.sel === 2 && tk.txt === 1 && tk.pre === 0 && pv[0] === '14:00' && pv[1] === '16:00' && pv[2] === '14', `시간 칸 ${tk.native} · 숫자 칸 ${tk.txt} · 고르기 ${tk.sel} · 빠른 ${tk.pre} · 값 ${pv.join('/')}`);
     // 청소 종류 바꾸기(요청 칸 안)
     const kb = page.locator(`.sedit [data-svc^="kind"][data-id="${id2}"]`).first();
     const kl = (await kb.innerText()).trim(); await kb.click(); await page.waitForTimeout(400);
@@ -47,7 +47,7 @@ const toastOf = page => page.evaluate(() => { const t = document.getElementById(
     rec('청소 종류 변경 버튼 + 확인 문구', /(재실청소|전체재실)로 변경/.test(kl) && kl !== kl2 && /청소 종류 → .*저장됨/.test(kt.text), `${kl} → ${kl2} · "${kt.text.slice(0, 60)}"`);
     await page.locator(`[data-svc="req"][data-id="${id2}"]`).click(); await page.waitForTimeout(400);
     const k2 = await page.evaluate(id => { const d = JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}')['2026-12-02__' + id]; return d && d.reply ? d.reply.window : ''; }, id2);
-    rec('빠른 시간대로 저장', k2 === '14:00~16:00', k2 || '없음');
+    rec('숫자로 친 시간대로 저장', k2 === '14:00~16:00', k2 || '없음');
     // 공통 반응: 작업대에서 업무 보내기 → 화면 아래 알림
     await page.click('#menuBtn'); await page.waitForTimeout(300);
     await page.locator('[data-tab="work"]').filter({ visible: true }).first().click(); await page.waitForTimeout(500);

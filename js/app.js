@@ -2247,7 +2247,7 @@
         <div class="qgrid">${D.ITEMS.map(i => num("di-" + i.id, i.ko, i.en)).join("")}</div>
         <div class="acts" style="flex-wrap:wrap;gap:6px 14px">${D.TASKS.map(t => `<label class="tg"><input type="checkbox" id="dt-${t.id}"> ${esc(t.ko)}</label>`).join("")}</div>
         <div class="row2"><label class="f">방법<select id="dMethod">${D.METHODS.map(m => `<option value="${m.id}">${esc(m.ko)}</option>`).join("")}</select></label>
-          <label class="f">기한(선택)<input type="time" id="dDue" step="600"></label></div>
+          <label class="f">기한(선택)<input type="time" id="dDue"></label></div>
         <label class="f">기타(선택)<input id="dOther" maxlength="80" placeholder="예: 퀸 이불 시트 1"></label>
         <div class="acts" style="flex-wrap:wrap;gap:6px 14px"><label class="tg"><input type="checkbox" id="dIn"> 손님 객실 안</label><label class="tg"><input type="checkbox" id="dUrg"> 긴급</label></div>
         <button class="btn main" type="submit">${st.dForce ? "그래도 보내기" : "불출 보내기"}</button>
@@ -2429,8 +2429,7 @@
         <div class="sh">${bulkBox(x)}<b class="sn">${esc(rLabel(x.r))}</b>${vipChip(x.id)}${foAsg(x.id)}${kChip(x)}${forceChip(x)}${chip(x)}${r.window ? `<span class="chip k">${esc(r.window)}</span>` : ""}${r.auto === "rule" && ruleChip(x) ? "" : autoChip(s)}${ruleChip(x)}${rt ? `<span class="w fmemo" style="display:inline">${esc(rt)}</span>` : ""}</div>
         <div class="sa">${stageMenuBtn(x, ro)}${ro ? "" : `<button type="button" class="btn sm ${s.reply ? "" : "main"}" data-svc="edit" data-id="${esc(x.id)}">${s.reply ? "요청 수정" : "요청 입력"}</button>`}${s.reply && !s.reply.auto ? `<span class="w">${esc(whoLine(s.reply, { short: true }))}</span>` : ""}${ackLine(x)}</div>
         ${editing ? `<div class="sedit req">
-          <div class="acts" style="margin:0"><label class="tw">외출 시각<input type="time" id="rf-${esc(x.id)}" value="${esc(r.from || "")}" step="1800"></label><span aria-hidden="true">~</span><label class="tw">복귀 예정 시각<input type="time" id="rt-${esc(x.id)}" value="${esc(r.to || "")}" step="1800"></label><span class="reqk"><label class="tg noret" title="복귀 예정 시각을 모를 때: ${OPS.Svc.NORET_TO}까지 청소할 수 있는 것으로 저장합니다"><input type="checkbox" id="rn-${esc(x.id)}" data-noret="${esc(x.id)}" ${r.noRet ? "checked" : ""}> 복귀 모름 <small>(${OPS.Svc.NORET_TO}까지)</small></label></span></div>
-          ${tpreBtns("rf-" + x.id, "rt-" + x.id, r.from && r.to && !r.noRet ? r.from + "~" + r.to : "")}
+          <div class="acts" style="margin:0"><label class="tw">외출 시각<input type="time" id="rf-${esc(x.id)}" value="${esc(r.from || "")}"></label><span aria-hidden="true">~</span><label class="tw">복귀 예정 시각<input type="time" id="rt-${esc(x.id)}" value="${esc(r.to || "")}"></label><span class="reqk"><label class="tg noret" title="복귀 예정 시각을 모를 때: ${OPS.Svc.NORET_TO}까지 청소할 수 있는 것으로 저장합니다"><input type="checkbox" id="rn-${esc(x.id)}" data-noret="${esc(x.id)}" ${r.noRet ? "checked" : ""}> 복귀 모름 <small>(${OPS.Svc.NORET_TO}까지)</small></label></span></div>
           <div class="reqk" role="group" aria-label="요청한 청소">${OPS.Svc.REQ_KINDS.filter(k => k !== "전체 정비" || (x.base || x.kind) !== "전체재실").map((k, i) => `<label class="tg"><input type="checkbox" id="rk-${esc(x.id)}-${i}" name="rk-${esc(x.id)}" value="${esc(k)}" ${sel.includes(k) ? "checked" : ""}> ${esc(k === "정비" ? (x.base || x.kind) : k)}</label>`).join("")}</div>
           <input id="rm-${esc(x.id)}" placeholder="메모(선택) 예: 생수 2" value="${esc(r.items || "")}" maxlength="100">
           <div class="acts" style="margin:0"><button type="button" class="btn sm main" data-svc="req" data-id="${esc(x.id)}">저장</button><button type="button" class="btn sm" data-svc="refuse" data-id="${esc(x.id)}">청소 X</button>${s.reply && !s.reply.auto ? `<button type="button" class="btn sm" data-svc="clear" data-id="${esc(x.id)}">지우기</button>` : ""}<button type="button" class="btn sm" data-svc="close" data-id="${esc(x.id)}">닫기</button></div>
@@ -2451,9 +2450,9 @@
           ${s.co ? `<button type="button" class="btn sm" data-svc="unco" data-id="${esc(x.id)}" title="누르면 퇴실 완료 취소">${hkCo ? coDept + " 퇴실 확인" : "퇴실 완료"} ${esc(tAt(s.co))}</button>` : s.ext ? `<button type="button" class="btn sm" data-svc="unext" data-id="${esc(x.id)}">연장 취소</button>` : `<button type="button" class="btn sm main" data-svc="co" data-id="${esc(x.id)}">퇴실 완료</button>`}
           ${need ? "" : `<button type="button" class="btn sm" data-svc="edit" data-id="${esc(x.id)}">레이트·연장·우선</button>`}`}${ackLine(x)}</div>
         ${editing ? `<div class="sedit"><div class="acts" style="margin:0;flex-wrap:wrap">
-            ${s.co ? "" : `<label class="tw">레이트<input type="time" id="lt-${esc(x.id)}" value="${esc(s.late ? s.late.time : "13:00")}" step="600"></label><button type="button" class="btn sm main" data-svc="late" data-id="${esc(x.id)}">레이트 지정</button>
+            ${s.co ? "" : `<label class="tw">레이트<input type="time" id="lt-${esc(x.id)}" value="${esc(s.late ? s.late.time : "13:00")}"></label><button type="button" class="btn sm main" data-svc="late" data-id="${esc(x.id)}">레이트 지정</button>
             <button type="button" class="btn sm" data-svc="ext" data-id="${esc(x.id)}">연장(오늘 청소 없음)</button>`}
-            <label class="tw">입실<input type="time" id="pt-${esc(x.id)}" value="${esc(s.prio ? s.prio.time : "15:00")}" step="600"></label><button type="button" class="btn sm" data-svc="prio" data-id="${esc(x.id)}">우선 준비</button>${s.prio ? `<button type="button" class="btn sm" data-svc="unprio" data-id="${esc(x.id)}">우선 해제</button>` : ""}
+            <label class="tw">입실<input type="time" id="pt-${esc(x.id)}" value="${esc(s.prio ? s.prio.time : "15:00")}"></label><button type="button" class="btn sm" data-svc="prio" data-id="${esc(x.id)}">우선 준비</button>${s.prio ? `<button type="button" class="btn sm" data-svc="unprio" data-id="${esc(x.id)}">우선 해제</button>` : ""}
             ${need ? "" : `<button type="button" class="btn sm" data-svc="close" data-id="${esc(x.id)}">닫기</button>`}</div>
           <p class="sub hint" style="margin:6px 0 0">연장은 예약표에도 반영해야 다음 날부터 연박으로 잡힙니다(예약 추가 또는 예약표 다시 올리기).</p></div>` : ""}
       </div>`;
@@ -2468,8 +2467,7 @@
     const bulk = !ro && !!st.bulk, sel = st.bulkSel || (st.bulkSel = new Set());
     const bulkBar = ro ? "" : !bulk ? `<div class="acts" style="margin:6px 0"><button type="button" class="btn sm" data-bulk="on">여러 실 한꺼번에 입력</button></div>`
       : `<div class="bulkbar"><b>선택 ${sel.size}실</b>
-        <label class="tw">외출 시각<input type="time" id="bkF" step="1800" value="${esc(st.bkF || "10:00")}"></label><span aria-hidden="true">~</span><label class="tw">복귀 예정 시각<input type="time" id="bkT" step="1800" value="${esc(st.bkT || "12:00")}"></label>
-        ${tpreBtns("bkF", "bkT", (st.bkF || "10:00") + "~" + (st.bkT || "12:00"))}
+        <label class="tw">외출 시각<input type="time" id="bkF" value="${esc(st.bkF || "10:00")}"></label><span aria-hidden="true">~</span><label class="tw">복귀 예정 시각<input type="time" id="bkT" value="${esc(st.bkT || "12:00")}"></label>
         <button type="button" class="btn sm main" data-bulk="req" ${sel.size ? "" : "disabled"}>선택 ${sel.size}실 요청 저장</button><button type="button" class="btn sm" data-bulk="refuse" ${sel.size ? "" : "disabled"}>선택 ${sel.size}실 청소 X</button>
         <button type="button" class="lnk" data-bulk="allno">직접 입력 안 한 방 전부 고르기</button><button type="button" class="lnk" data-bulk="none">고르기 해제</button><button type="button" class="lnk" data-bulk="off">끝내기</button></div>`;
     const bulkBox = x => bulk && x.type === "stay" && !x.s.done ? `<input type="checkbox" class="bkc" data-bulkid="${esc(x.id)}" ${sel.has(x.id) ? "checked" : ""} aria-label="${esc(rLabel(x.r))} 고르기">` : "";
@@ -2926,59 +2924,93 @@
     const a = e.target.closest && e.target.closest("select[data-asg]"); if (a) asgSet(a.dataset.asg, a.value);
   });
   // [web] 누른 버튼 옆 입력칸 값(객실 상세와 목록에 같은 id가 동시에 있을 수 있어서 버튼 기준으로 찾는다)
-  // ---------- [web] 2026-12-02 시간 고르기: 브라우저 시간 칸(오전/오후·숫자 칸을 하나씩 눌러야 함) 대신 "시"·"분" 두 칸 ----------
-  //   원래 입력칸(id·값)은 숨겨 둔 채 그대로 쓴다 → 저장 코드는 바뀌지 않는다. 다시 그려도(화면·창) 자동으로 바꾼다
+  // ---------- [web] 시간 입력(한 곳에서 관리) ----------
+  //   2026-12-02 브라우저 시간 칸(오전/오후·숫자 칸을 하나씩 눌러야 함) 대신 "시"·"분" 두 칸.
+  //   2026-12-05(대표 결정) 숫자로 바로 치는 칸을 앞에 둔다: "1430" → 14:30 · "930" → 09:30 · "14" → 14:00(24시간제, 휴대폰은 숫자 키패드).
+  //     시·분 고르기도 그대로 둔다(둘 중 편한 쪽). "빠른 선택" 단추는 없앴다. 분은 쳐 넣은 그대로(30분 단위 제한 없음. 고르기 칸은 10분 단위).
+  //     틀린 값(25:00 · 14:75)은 칸 옆에 바로 알리고, 그 칸을 쓰는 저장 단추를 막는다(아래 tpkGuard).
+  //   원래 입력칸(id·값 "HH:MM")은 숨겨 둔 채 그대로 쓴다 → 저장 코드는 바뀌지 않는다. 다시 그려도(화면·창) 자동으로 바꾼다
   const tp2 = n => String(n).padStart(2, "0");
-  function tpkSync(i) {
-    const w = i.nextElementSibling; if (!w || !w.classList.contains("tpkw")) return;
+  function tpParse(raw) {
+    const t = String(raw == null ? "" : raw).trim(); if (!t) return { v: "" };
+    let h, m, x;
+    if ((x = /^(\d{1,2})\s*[:.시]\s*(\d{1,2})?\s*분?$/.exec(t))) { h = +x[1]; m = x[2] == null ? 0 : +x[2]; }
+    else if (/^\d{1,2}$/.test(t)) { h = +t; m = 0; }
+    else if (/^\d{3}$/.test(t)) { h = +t[0]; m = +t.slice(1); }
+    else if (/^\d{4}$/.test(t)) { h = +t.slice(0, 2); m = +t.slice(2); }
+    else return { err: "숫자로 적어 주십시오. 예: 1430 → 14:30" };
+    if (h > 23) return { err: h + "시는 없습니다. 0~23시로 적어 주십시오(24시간제)" };
+    if (m > 59) return { err: m + "분은 없습니다. 분은 00~59입니다" };
+    return { v: tp2(h) + ":" + tp2(m) };
+  }
+  // [web] 2026-12-05 여러 실 한꺼번에 입력 줄(.bulkbar)도: 시간을 치는 중에 화면이 다시 그려져도 친 숫자와 틀린 값 알림이 남는다
+  const KEEP_SEL = "form[data-keep], .sedit, .bulkbar";
+  const tpkW = i => { const w = i && i.nextElementSibling; return w && w.classList.contains("tpkw") ? w : null; };
+  const tpkErr = (w, msg, show) => { const e = w.querySelector(".tpke"), t = w.querySelector(".tpkt"); w.classList.toggle("bad", !!msg); w.dataset.err = msg || ""; t.setAttribute("aria-invalid", msg ? "true" : "false"); e.textContent = msg && show ? msg : ""; e.hidden = !(msg && show); };
+  // 숨긴 칸의 값 → 고르기 칸(시·분)과 숫자 칸. keepText = 치고 있는 글자는 건드리지 않는다
+  function tpkSync(i, keepText) {
+    const w = tpkW(i); if (!w) return;
     const v = /^(\d{1,2}):(\d{2})/.exec(i.value || ""), hs = w.querySelector(".tpkh"), ms = w.querySelector(".tpkm");
     hs.value = v ? tp2(v[1]) : "";
     if (v) { if (![...ms.options].some(o => o.value === v[2])) ms.insertAdjacentHTML("beforeend", `<option value="${v[2]}">${v[2]}분</option>`); ms.value = v[2]; }
     ms.disabled = !v;
+    if (!keepText) { w.querySelector(".tpkt").value = v ? tp2(v[1]) + ":" + v[2] : ""; tpkErr(w, ""); }
   }
   function tpkEnhance() {
     document.querySelectorAll('input[type="time"]:not(.tpk)').forEach(i => {
-      const stepM = Math.max(5, Math.round((+i.getAttribute("step") || 600) / 60));
       const lb = i.getAttribute("aria-label") || ((i.closest("label") || {}).textContent || "").trim() || "시각";
       i.classList.add("tpk"); i.type = "hidden";
       let ho = `<option value="">시</option>`; for (let h = 0; h < 24; h++) ho += `<option value="${tp2(h)}">${tp2(h)}시</option>`;
-      let mo = ""; for (let m = 0; m < 60; m += stepM) mo += `<option value="${tp2(m)}">${tp2(m)}분</option>`;
+      let mo = ""; for (let m = 0; m < 60; m += 10) mo += `<option value="${tp2(m)}">${tp2(m)}분</option>`;
       const w = document.createElement("span"); w.className = "tpkw";
-      w.innerHTML = `<select class="tpkh" aria-label="${esc(lb)} 시">${ho}</select><select class="tpkm" aria-label="${esc(lb)} 분">${mo}</select>`;
+      w.innerHTML = `<input class="tpkt" type="text" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="예: 1430"${i.id ? ` id="${esc(i.id)}-t"` : ""} aria-label="${esc(lb)} — 숫자로 입력(예: 1430은 14시 30분)"><select class="tpkh" aria-label="${esc(lb)} 시 고르기">${ho}</select><select class="tpkm" aria-label="${esc(lb)} 분 고르기">${mo}</select><span class="tpke" role="alert" hidden></span>`;
       i.after(w); tpkSync(i);
-    });
-    document.querySelectorAll(".tpre").forEach(g => {   // 빠른 시간대 표시도 지금 값에 맞춘다
-      const b0 = g.querySelector("[data-tpre]"), f = b0 && $(b0.dataset.f), t = b0 && $(b0.dataset.t), cur = f && t ? f.value + "~" + t.value : "";
-      g.querySelectorAll("[data-tpre]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.tpre === cur)));
+      const tw = i.closest("label.tw"); if (tw) tw.classList.add("tpkl");   // 이름표가 좁게 꺾이지 않게(휴대폰에서는 이름표를 칸 위로)
     });
   }
+  // 값이 바뀌었음을 알린다(저장 코드 · 다른 칸이 듣는다). "복귀 예정 시각"을 직접 넣으면 "복귀 모름"을 푼다
+  const tpkFire = i => { i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new Event("change", { bubbles: true }));
+    if (/^rt-/.test(i.id)) { const n = $("rn-" + i.id.slice(3)); if (n && i.value !== OPS.Svc.NORET_TO) n.checked = false; } };
   const tpkSet = (i, v) => { if (!i) return; i.value = v; tpkSync(i); i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new Event("change", { bubbles: true })); };
+  // 숫자 칸에 친 글자를 읽는다. done = 다 쳤다(칸을 떠남 · Enter): 맞으면 "14:30"으로 고쳐 적고, 틀리면 칸 옆에 알린다
+  function tpkType(t, done) {
+    const w = t.parentNode, i = w.previousElementSibling; if (!i || !i.classList.contains("tpk")) return;
+    const r = tpParse(t.value), old = i.value;
+    if (r.err) { i.value = ""; tpkSync(i, true); tpkErr(w, r.err, done || t.value.replace(/\D/g, "").length >= 4); }
+    else { i.value = r.v; tpkSync(i, !done); if (!done) tpkErr(w, ""); }
+    if (i.value !== old) tpkFire(i);
+  }
+  document.addEventListener("input", e => { const t = e.target; if (t && t.classList && t.classList.contains("tpkt")) tpkType(t, false); });
+  document.addEventListener("focusout", e => { const t = e.target; if (t && t.classList && t.classList.contains("tpkt")) tpkType(t, true); });
+  document.addEventListener("keydown", e => { const t = e.target; if (e.key === "Enter" && t && t.classList && t.classList.contains("tpkt")) tpkType(t, true); });
   document.addEventListener("change", e => {
     const sel = e.target.closest && e.target.closest(".tpkw select"); if (!sel) return;
     const w = sel.parentNode, i = w.previousElementSibling; if (!i || !i.classList.contains("tpk")) return;
     const h = w.querySelector(".tpkh").value, m = w.querySelector(".tpkm").value || "00";
-    tpkSet(i, h ? h + ":" + m : "");
-    w.parentNode.closest(".sedit, .bulkbar, .acts") && w.parentNode.closest(".sedit, .bulkbar, .acts").querySelectorAll("[data-tpre]").forEach(b => b.setAttribute("aria-pressed", "false"));
-    if (/^rt-/.test(i.id)) { const n = $("rn-" + i.id.slice(3)); if (n && i.value !== OPS.Svc.NORET_TO) n.checked = false; }   // [web] 2026-12-04 복귀 예정 시각을 직접 고르면 "복귀 모름" 해제
+    i.value = h ? h + ":" + m : ""; tpkSync(i); tpkFire(i);
   });
+  // 틀린 시각이 적힌 채로는 저장하지 않는다(그 칸을 쓰는 단추 · 폼만 막는다. 닫기 · 청소 X 같은 다른 단추는 그대로)
+  const tpkBadIn = (scope, re) => (scope ? [...scope.querySelectorAll(".tpkw.bad")] : []).find(w => !re || re.test((w.previousElementSibling || {}).id || "")) || null;
+  function tpkBlock(w, e) {
+    e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+    tpkErr(w, w.dataset.err, true); const t = w.querySelector(".tpkt"); try { t.focus(); t.select(); } catch (e2) {}
+    flash("시각을 다시 확인해 주십시오 — " + w.dataset.err);
+  }
+  document.addEventListener("click", e => {
+    const b = e.target.closest && e.target.closest("button[data-svc], button[data-bulk]"); if (!b) return;
+    const act = b.dataset.svc || "", lt = b.closest(".lt");
+    const w = lt ? tpkBadIn(lt) : b.dataset.bulk === "req" ? tpkBadIn(b.closest(".bulkbar")) : act === "req" ? tpkBadIn(b.closest(".sedit"), /^r[ft]-/) : act === "late" ? tpkBadIn(b.closest(".sedit, .acts"), /^lt-/) : act === "prio" ? tpkBadIn(b.closest(".sedit, .acts"), /^pt-/) : null;
+    if (w) tpkBlock(w, e);
+  }, true);
+  document.addEventListener("submit", e => { const w = e.target && e.target.querySelector && e.target.querySelector(".tpkw.bad"); if (w) tpkBlock(w, e); }, true);
   // [web] 2026-12-04(2단계 ③) "복귀 모름": 복귀 예정 시각을 20:00으로 채운다 · 요청 종류의 "정비"와 "전체 정비"는 하나만
   document.addEventListener("change", e => {
     const n = e.target.closest && e.target.closest("input[data-noret]");
-    if (n) { if (n.checked) { tpkSet($("rt-" + n.dataset.noret), OPS.Svc.NORET_TO); const se = n.closest(".sedit"); if (se) se.querySelectorAll("[data-tpre]").forEach(b => b.setAttribute("aria-pressed", "false")); } return; }
+    if (n) { if (n.checked) tpkSet($("rt-" + n.dataset.noret), OPS.Svc.NORET_TO); return; }
     const k = e.target.closest && e.target.closest('.reqk input[type=checkbox][name^="rk-"]');
     if (k && k.checked && (k.value === "정비" || k.value === "전체 정비")) document.querySelectorAll(`input[name="${CSS.escape(k.name)}"]`).forEach(o => { if (o !== k && (o.value === "정비" || o.value === "전체 정비")) o.checked = false; });
   });
   try { new MutationObserver(() => { if (document.querySelector('input[type="time"]:not(.tpk)')) tpkEnhance(); }).observe(document.body, { childList: true, subtree: true }); } catch (e) {}
-  // 빠른 시간대: 한 번 누르면 시작·끝이 같이 들어간다
-  const TPRE = ["09:00~11:00", "10:00~12:00", "11:00~13:00", "13:00~15:00", "14:00~16:00", "15:00~17:00"];
-  const tpreBtns = (fId, tId, cur) => `<div class="tpre" role="group" aria-label="빠른 시간대"><span class="sub">빠른 선택</span>${TPRE.map(w => `<button type="button" class="chipb" data-tpre="${w}" data-f="${esc(fId)}" data-t="${esc(tId)}" aria-pressed="${w === cur}">${w.replace(/:00/g, "")}시</button>`).join("")}</div>`;
-  document.addEventListener("click", e => {
-    const b = e.target.closest && e.target.closest("[data-tpre]"); if (!b) return;
-    const [f, t] = b.dataset.tpre.split("~");
-    tpkSet($(b.dataset.f), f); tpkSet($(b.dataset.t), t);
-    if (/^rt-/.test(b.dataset.t)) { const n = $("rn-" + b.dataset.t.slice(3)); if (n) n.checked = false; }   // 빠른 선택을 누르면 "복귀 모름" 해제
-    b.parentNode.querySelectorAll("[data-tpre]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
-  });
   // [web] 2026-12-04 ERR-027: 같은 묶음에 시간 칸이 둘(레이트 · 입실)이면 첫 칸을 읽어 우선 준비가 레이트 시각으로 저장됐다 → 단추의 자기 칸(id)을 먼저 읽는다
   const nearInput = (el, fallbackId) => { const w = el && el.closest && el.closest(".lt, .sedit, .acts"); const i = w && ((fallbackId && w.querySelector('[id="' + fallbackId + '"]')) || w.querySelector("input.tpk, input[type=time]")); return i ? i.value : ($(fallbackId) || {}).value || ""; };
   // [web] 오늘 화면에서만 기록하는 동작 / 객실의 끝나지 않은 시설 업무
@@ -3621,8 +3653,8 @@
       steps = OUT_STEPS; cur = outCur(s);
       if (s.ext) { note = "연장 객실입니다. 오늘은 청소하지 않습니다."; if (fo) side.push(btn("unext", "연장 취소")); }
       else if (cur === "pre") {
-        if (fo) { next = btn("co", "손님 퇴실 → 퇴실 완료", true); side.push(`<span class="lt"><input type="time" id="lt-${esc(id)}" step="600" aria-label="레이트 체크아웃 시각">${btn("late", "레이트 체크아웃")}</span>`, btn("ext", "연장(오늘 청소 없음)")); }
-        if (fo) side.push(`<span class="lt"><input type="time" step="600" value="${esc(s.prio ? s.prio.time : "")}" aria-label="입실 시각(우선 준비)">${btn("prio", s.prio ? "우선 준비 " + s.prio.time + " 바꾸기" : "우선 준비(이른 입실)")}</span>`);   // [web] 객실 상세에서 바로
+        if (fo) { next = btn("co", "손님 퇴실 → 퇴실 완료", true); side.push(`<span class="lt"><input type="time" id="lt-${esc(id)}" aria-label="레이트 체크아웃 시각">${btn("late", "레이트 체크아웃")}</span>`, btn("ext", "연장(오늘 청소 없음)")); }
+        if (fo) side.push(`<span class="lt"><input type="time" value="${esc(s.prio ? s.prio.time : "")}" aria-label="입실 시각(우선 준비)">${btn("prio", s.prio ? "우선 준비 " + s.prio.time + " 바꾸기" : "우선 준비(이른 입실)")}</span>`);   // [web] 객실 상세에서 바로
         else if (hk) { next = btn("hkcostart", "손님 나감 확인 → 청소 시작", true); side.push(btn("stillin", "손님이 아직 있음")); }
         if (s.late) note = `레이트 체크아웃 ${s.late.time}`;
       } else if (cur === "wait") {
@@ -3753,7 +3785,7 @@
           <div class="row2"><label class="f">전체재실 주기(일)<input id="sCycle" type="number" min="2" max="14" value="${esc(String(S.stayCycle || 3))}"></label>
           <label class="f">장기 투숙 점검(요청 없어도 전체재실, 일)<input id="sForce" type="number" min="3" max="30" value="${esc(String(S.forceDays || 7))}"></label></div>
           <div class="row2"><label class="f">재실 청소 기본<select id="sPolicy"><option value="request" ${S.stayPolicy !== "default" ? "selected" : ""}>요청한 방만 청소(지금 방식)</option><option value="default" ${S.stayPolicy === "default" ? "selected" : ""}>기본 정비 — 거절·시간 지정만 입력</option></select></label>
-          <label class="f">기본 정비 시간대<span class="pair"><input id="sWinF" type="time" step="1800" value="${esc((S.stayWin || "10:00~16:00").split("~")[0])}"><input id="sWinT" type="time" step="1800" value="${esc((S.stayWin || "10:00~16:00").split("~")[1])}"></span></label></div>
+          <label class="f">기본 정비 시간대<span class="pair"><input id="sWinF" type="time" value="${esc((S.stayWin || "10:00~16:00").split("~")[0])}"><input id="sWinT" type="time" value="${esc((S.stayWin || "10:00~16:00").split("~")[1])}"></span></label></div>
           <p class="sub" style="margin:-4px 0 8px">청소표 메모에 적힌 시간(11~13·13시 등)은 어느 쪽이든 자동으로 재실 요청이 됩니다. "기본 정비"면 요청이 없는 재실도 기본 시간대로 키핑 할 일에 올라가고, 프론트는 "청소 X"나 다른 시간만 입력합니다(손님이 원치 않으면 꼭 청소 X).</p>
           <p class="sub" style="margin:-4px 0 8px">주기는 다음에 예약표를 올릴 때부터 적용됩니다. 처음 쓸 때는 지난 청소표를 몇 장 올려 두면 그 날짜를 기준으로 전체재실 날이 맞춰집니다.</p>
           <label class="f">비번 변경 담당 (비밀번호 제공 객실 퇴실 시)<select id="sPw">${OPS.DEPTS.filter(d => d.id !== "MG").map(d => `<option value="${d.id}" ${(S.pwDept || OPS.CTX.pwDept) === d.id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select></label>
@@ -4399,7 +4431,7 @@
   // ---------- [web] 2026-12-02 공통 반응: 어느 화면이든 버튼을 눌러 저장이 일어나면 결과를 화면 아래에 알린다 ----------
   //   버튼마다 문구를 따로 만들지 않아도(작업대·재고·분실물·설정·업무 카드 …) "✓ '보내기' 등록되었습니다"가 뜬다.
   //   그 동작이 이미 자기 문구를 띄웠으면(청소·재실 확인 문구, 오류 안내 등) 겹쳐 띄우지 않는다. 화면 이동(메뉴·날짜·거르기) 버튼은 세지 않는다
-  const NAV_BTN = "[data-tab],[data-gotab],[data-rdate],[data-filter],[data-bf],[data-svcb],[data-rb],[data-ctlrb],[data-nqall],[data-laneall],[data-hf],[data-ak],[data-ap],[data-as],[data-ac],[data-amore],[data-bmode],[data-pb],[data-pf],[data-zoom],[data-ctl],[data-tpre],[data-room],[data-open],[data-guide],[data-ibf],[data-ologn],[data-ologsel],[data-workb],#dropMsgX,.x,.x2,.wddb,#menuBtn,#whoBtn";
+  const NAV_BTN = "[data-tab],[data-gotab],[data-rdate],[data-filter],[data-bf],[data-svcb],[data-rb],[data-ctlrb],[data-nqall],[data-laneall],[data-hf],[data-ak],[data-ap],[data-as],[data-ac],[data-amore],[data-bmode],[data-pb],[data-pf],[data-zoom],[data-ctl],[data-room],[data-open],[data-guide],[data-ibf],[data-ologn],[data-ologsel],[data-workb],#dropMsgX,.x,.x2,.wddb,#menuBtn,#whoBtn";
   document.addEventListener("click", e => {
     const b = e.target.closest && e.target.closest("button, input[type=submit]");
     if (!b || b.disabled || b.closest("header, .side, #lock, .wpop") || b.matches(NAV_BTN)) return;
@@ -5056,7 +5088,9 @@
     const anc = anchorCapture();
     $("view").innerHTML = dropMsgHtml() + back + incomingBar() + deptTop() + dutyBar() + (st.tab === "ctl" ? ctlView() : st.tab === "dash" ? dashView() : st.tab === "naudit" ? naView() : st.tab === "nlog" ? nlView() : st.tab === "board" ? boardView() : st.tab === "inbox" ? inboxView() : st.tab === "svc" ? svcView() : st.tab === "desk" ? deskView() : st.tab === "work" ? hubView() : st.tab === "tpl" ? tplView() : st.tab === "log" ? logView() : st.tab === "rooms" ? archView() : st.tab === "settings" ? settingsView() : st.tab === "shift" ? shiftView() : laterView(st.tab));
     if (keep) restoreForm(keep);
+    if (keepD) tpkEnhance();   // [web] 2026-12-05 시간 칸을 먼저 만들어 두어야 치던 숫자와 커서를 되살릴 수 있다
     restoreInputs(keepD); st.paintRb = st.rb;
+    if (keepD) document.querySelectorAll(KEEP_SEL).forEach(f => f.querySelectorAll("input.tpk").forEach(i => { const w = tpkW(i), t = w && w.querySelector(".tpkt"); if (t && t.value) tpkType(t, document.activeElement !== t); else tpkSync(i); }));   // 치던 글자(틀린 값 알림 포함)를 그대로
     if ($("rcForm")) tplPaint();   // [web] 다시 그린 뒤에도 템플릿 미리 보기 유지
     try { anchorRestore(anc); } catch (e) {}
     if (rqFocus && $(rqFocus)) { const i = $(rqFocus); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
@@ -5074,7 +5108,7 @@
   }
   // 입력 중인 폼(data-keep)은 다시 그려도 값과 커서를 지킨다(다른 사람이 저장하면 화면이 다시 그려짐)
   function keepInputs() {
-    const forms = document.querySelectorAll("form[data-keep], .sedit");   // [web] 2026-12-02 청소 요청 칸도: 시간을 고른 뒤 종류를 바꾸거나 다른 기기 변경으로 다시 그려도 고른 값 유지
+    const forms = document.querySelectorAll(KEEP_SEL);   // [web] 2026-12-02 청소 요청 칸도: 시간을 고른 뒤 종류를 바꾸거나 다른 기기 변경으로 다시 그려도 고른 값 유지
     if (!forms.length) return null;
     const v = {}; forms.forEach(f => f.querySelectorAll("input,select,textarea").forEach(i => { if (i.id) v[i.id] = i.type === "checkbox" ? i.checked : i.value; }));
     return { v, focus: document.activeElement && document.activeElement.id, rb: st.paintRb };
@@ -5083,7 +5117,7 @@
     if (!k) return;
     // [web] 2026-12-04 ERR-028: 숨긴 동 칸(근무 동 고정)은 되살리지 않는다. 보는 동을 바꾸면 불출 · 분실물의 동 칸도 새 동을 따라간다
     const moved = k.rb !== undefined && k.rb !== st.rb;
-    Object.keys(k.v).forEach(id => { const i = $(id); if (!i || !i.closest("form[data-keep], .sedit")) return; if ((i.type === "hidden" || moved) && /^(dq|lq)B$/.test(id)) return; if (i.type === "checkbox") i.checked = k.v[id]; else i.value = k.v[id]; });
+    Object.keys(k.v).forEach(id => { const i = $(id); if (!i || !i.closest(KEEP_SEL)) return; if ((i.type === "hidden" || moved) && /^(dq|lq)B$/.test(id)) return; if (i.type === "checkbox") i.checked = k.v[id]; else i.value = k.v[id]; });
     if (k.focus && $(k.focus)) { try { $(k.focus).focus(); } catch (e) {} }
   }
   function captureForm() {

@@ -159,6 +159,8 @@
     if (locking) return; locking = true;
     try { await Promise.race([sb.auth.signOut({ scope: "local" }), new Promise(r => setTimeout(r, 1500))]); } catch (e) {}
     try { TAB.removeItem(AUTH_KEY); TAB.removeItem(LAST_KEY); localStorage.removeItem(AUTH_KEY); localStorage.removeItem("opsFrameUi:role"); } catch (e) {}
+    try { sessionStorage.removeItem("ops.view"); } catch (e) {}   // ERR-068: 잠그면 "보던 자리"도 지운다(다음 사람은 자기 부서 첫 화면부터)
+    window.OPS_LEAVING = true;   // 잠금으로 나가는 중에는 "적던 글" 경고를 띄우지 않는다(로그인 정보를 이미 지웠다)
     location.replace(location.pathname + location.search);
   }
 
@@ -468,5 +470,5 @@
     } catch (e) {}
     renderGate();
   })();
-  sb.auth.onAuthStateChange(ev => { if (ev === "SIGNED_OUT" && started) location.replace(location.pathname + location.search); });
+  sb.auth.onAuthStateChange(ev => { if (ev === "SIGNED_OUT" && started) { window.OPS_LEAVING = true; location.replace(location.pathname + location.search); } });
 })();

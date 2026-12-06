@@ -3,6 +3,21 @@
 //   ① 서버처럼 저장을 거절하고(오류) ② 시험 서버 기록(srv.log)에 "__guard" 요청을 남긴다 → run-all이 모아서 실패로 센다.
 // 로컬 모드에는 로그인이 없으므로 "지금 부서" = 화면 주소의 #부서(없으면 마지막으로 고른 부서). SYSTEM OWNER(MG) = 소유자(검사 안 함).
 // 로컬 모드에는 부서장이 없으므로 부서장 예외는 흉내 내지 않는다(실제보다 엄격 = 놓치는 쪽이 아님).
+// 야간 검수(na/) 서버 규칙 0030 흉내: na/na-store.js가 시험판(기기 저장)에서 서버 모음에 쓰기 전에 부른다. 화면 시험이 addInitScript로 넣는다
+//   관리자 모음(teamConfig · staffAttrConfig) = 관리자용 판(OWNER)만 · 팀 설정은 ciMap만(팀 PIN 없음) · 라운지 고치기 = OWNER만 · 라운지 글 1~3,000자
+window.__naGuard = function (op, c, id, data, staff) {
+  let why = null;
+  if ((c === "teamConfig" || c === "staffAttrConfig") && staff) why = "관리자 모음(" + c + ") 저장을 직원용 판이 함";
+  else if (c === "teamConfig" && op !== "delete" && id !== "ciMap") why = "팀 설정 " + id + " 저장(0030: ciMap만, 팀 PIN 없음)";
+  else if ((c === "lounge" || c === "loungeReplies") && op === "update" && staff) why = "라운지 고치기를 직원용 판이 함(OWNER만)";
+  else if ((c === "lounge" || c === "loungeReplies") && op === "add") { const t = String((data && data.text) || ""); if (!t || t.length > 3000) why = "라운지 글 길이 " + t.length; }
+  if (!why) return;
+  const msg = "na/" + c + "/" + id + ": " + why;
+  (window.__guardViol = window.__guardViol || []).push(msg);
+  try { console.error("[서버 규칙 0030] " + msg); } catch (e) {}
+  try { fetch("/__guard?" + encodeURIComponent(location.pathname + " " + msg), { cache: "no-store" }).catch(() => {}); } catch (e) {}
+  const err = new Error("[서버 규칙 0030] " + why); err.code = "42501"; throw err;
+};
 (function () {
   const S = window.OPS && window.OPS.Store;
   if (!S) return;

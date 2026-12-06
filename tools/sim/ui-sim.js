@@ -136,6 +136,31 @@ async function step(id, fn) { if (ONLY && !ONLY.test(id)) return; try { await fn
     rec("U11 두 기기 실시간(로컬 한계)", "NOTE", `키핑 화면(새로 고침 없이) 418 줄 ${seen ? "보임" : "안 보임"} — 로컬 1인 모드는 기기 사이 실시간이 없어 이 값은 판정에 쓰지 않음(시험 DB에서 확인)`);
     await hk.close(); await fo.close();
   });
+  // U12 · U13 운영 공백(2026-12-06 대표 답: 하우스맨 22:00 퇴근, 시설 19:00 퇴근). "기능 결함"과 "운영 공백(사람 없음)"을 나눠 적는다
+  const viewOf = p => p.evaluate(() => (document.getElementById("view") || document.body).innerText.replace(/\s+/g, " "));
+  const around = (t, k) => { const i = t.indexOf(k); return i < 0 ? "" : t.slice(Math.max(0, i - 40), i + 80); };
+  await step("U12 22:00 뒤 불출 요청(하우스맨 없음)", async () => {
+    let p = await open(ctx, "fo", D + "T22:30:00+09:00");
+    const made = await p.evaluate(async () => { const d = await window.OPS.Desk.request({ roomId: "main-209", b: "main", building: "본관", no: "209", items: { big: 2 }, method: "hang" }, { name: "시험 프론트", uid: "t-fo", role: "FO" }); return d && d.id; }).catch(e => "오류 " + e.message);
+    await p.close();
+    p = await open(ctx, "fo", D + "T23:30:00+09:00"); await menu(p, "work"); const foT = await viewOf(p); await p.close();
+    p = await open(ctx, "hk", "2026-12-03T07:30:00+09:00"); await menu(p, "work"); const hkEarly = await viewOf(p); await p.close();
+    p = await open(ctx, "hk", "2026-12-03T08:05:00+09:00"); await menu(p, "work"); const hkT = await viewOf(p);
+    const doc = await p.evaluate(id => (JSON.parse(localStorage.getItem("opsFrame:v1:deliveries") || "{}"))[id] || null, made); await p.close();
+    const noOne = /받을 사람 없|근무자 없|퇴근|아침에 처리/.test(foT);
+    rec("U12 22:00 뒤 불출 요청(하우스맨 없음)", "NOTE", `저장 ${doc ? "됨(받는 부서 = 키핑, 상태 " + (doc.go ? "가는 중" : "요청") + ")" : "안 됨 " + made} · 프론트 23:30 작업대: ${/209/.test(foT) ? "보임 \"" + around(foT, "209").slice(0, 70) + "\"" : "안 보임"} · '받을 사람 없음' 안내 ${noOne ? "있음" : "없음"} · 키핑 07:30: ${/209/.test(hkEarly) ? "보임" : "안 보임"} · 키핑 08:05: ${/209/.test(hkT) ? "보임 \"" + around(hkT, "209").slice(0, 70) + "\"" : "안 보임"} → 운영 공백: 22:00~08:00 받을 근무자 없음 / 기능: 근무자 없음 안내 ${noOne ? "있음" : "없음"}`, { gap: "운영 공백", func: noOne ? "안내 있음" : "근무자 없음 안내 없음(기능 검토 대상)" });
+  });
+  await step("U13 19:00 뒤 시설 긴급(시설 없음)", async () => {
+    let p = await open(ctx, "fo", D + "T21:00:00+09:00");
+    const made = await p.evaluate(async () => { const t = await window.OPS.Core.createTask({ kind: "repair", title: "시험 야간 누수", room: "1105", building: "annex", roomId: "annex-1105", toDept: "FM", priority: "긴급" }, { name: "시험 프론트", uid: "t-fo", role: "FO" }); return t && t.id; }).catch(e => "오류 " + e.message);
+    await p.close();
+    p = await open(ctx, "fo", D + "T21:10:00+09:00"); const foHome = await viewOf(p); await menu(p, "work"); const foWork = await viewOf(p); await p.close();
+    p = await open(ctx, "fo", "2026-12-03T07:50:00+09:00"); await menu(p, "shift");
+    const left = (await p.locator(".hvi").allInnerTexts().catch(() => [])).map(x => x.replace(/\s+/g, " ")); await p.close();
+    p = await open(ctx, "fm", "2026-12-03T08:05:00+09:00"); const fmHome = await viewOf(p); await p.close();
+    const inLeft = left.some(x => /1105|누수|시설/.test(x));
+    rec("U13 19:00 뒤 시설 긴급(시설 없음)", "NOTE", `등록 ${/^s/.test(String(made)) || made ? "됨" : "안 됨"} · 프론트 21:10 첫 화면 ${/1105|누수|긴급/.test(foHome) ? "보임" : "안 보임"} · 작업대 ${/1105|누수/.test(foWork) ? "보임" : "안 보임"} · 프론트 07:50 마감 '남은 것'에 ${inLeft ? "있음" : "없음"}(남은 것 ${left.length}줄) · 시설 08:05 첫 화면 ${/1105|누수/.test(fmHome) ? "보임 \"" + around(fmHome, "1105").slice(0, 60) + "\"" : "안 보임"} → 운영 공백: 19:00~08:00 시설 근무자 없음 / 기능: 다음 날 인계(마감 남은 것) ${inLeft ? "남음" : "안 남음(기능 검토 대상)"}`, { gap: "운영 공백", func: inLeft ? "인계 남음" : "마감 남은 것에 안 나옴" });
+  });
   await browser.close();
   const sum = { pass: R.filter(r => r.res === "PASS").length, fail: R.filter(r => r.res === "FAIL").length, note: R.filter(r => r.res === "NOTE").length, error: R.filter(r => r.res === "ERROR").length };
   console.log(`결과: PASS ${sum.pass} · FAIL ${sum.fail} · NOTE ${sum.note} · ERROR ${sum.error}`);

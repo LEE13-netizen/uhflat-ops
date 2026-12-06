@@ -71,8 +71,10 @@ const arriving = (rid, d) => stays.get(rid).find(s => s.a === d) || null;
 
 // ---------- 직원 35 + 운영 계정 ----------
 // [가정] 팀장 1 = 프론트 총괄 팀장(부서장), 총괄 2 = 총괄매니저(책임자). 키핑 20 안에 본관·신관 하우스키핑 팀장(부서장) 2.
-// [가정] 근무: 프론트 10 = 3조 24시간(08~08) 근무 후 48시간 휴무 / 팀장·총괄 = 평일 09~18(총괄 2명은 하루씩 번갈아 주말 포함)
-//        키핑 룸메이드 = 08:30~17:30, 주 6일(사람마다 쉬는 요일 다름) / 하우스맨 2 = 24시간 번갈아(밤 불출) / 시설 2 = 24시간 번갈아
+// 근무(2026-12-06 대표 답: 24시간 근무는 프론트만. 하우스맨 22:00 퇴근, 시설 19:00 퇴근. 출근 시각은 답 없음 → [가정] 08:00)
+//   프론트 10 = 3조 24시간(08~08) 근무 후 48시간 휴무[가정: 3조] / 팀장·총괄 = 평일 09~18[가정](총괄 2명은 하루씩 번갈아 주말 포함)
+//   키핑 룸메이드 = 08:30~17:30, 주 6일[가정] / 하우스맨 2 = 하루 1명씩 번갈아 08:00~22:00[출근 가정] / 시설 2 = 하루 1명씩 번갈아 08:00~19:00[출근 가정]
+const HM_ON = "08:00", HM_OFF = "22:00", FM_ON = "08:00", FM_OFF = "19:00";
 const staff = [];
 const mk = (id, dept, role, extra) => { const c = W.mkClient(id, Object.assign({ dept, role, actor: { dept, head: role === "head", owner: dept === "MG" }, a: { name: id, uid: "u-" + id, role: dept }, net: dept === "HK" ? 1.6 : 1 }, extra)); staff.push(c); return c; };
 for (let i = 1; i <= 10; i++) mk("FO" + pad(i), "FO", "staff", { team: (i - 1) % 3 });
@@ -183,8 +185,11 @@ function planDay(d) {
     const led = { d, rid: r.id, at: t }; L.deliv.push(led);
     sched.at(t, () => { const c = foPick(); return doWork(c, () => OPS.Desk.request({ roomId: r.id, b: r.b, building: roomObj(r).building, no: r.no, items: { big: 2 }, method: "hang" }, c.a), "불출 요청", led); });
   }
-  hm0.forEach(c => sched.at(T(d, "08:00"), () => hmLoop(c, d)));
-  fm0.forEach(c => sched.at(T(d, "08:00"), () => fmLoop(c, d)));
+  hm0.forEach(c => sched.at(T(d, HM_ON), () => hmLoop(c, d)));
+  fm0.forEach(c => sched.at(T(d, FM_ON), () => fmLoop(c, d)));
+  // [가정] 시설 퇴근(19:00) 뒤 ~ 다음 날 07:30에 시설 긴급 1건/일(프론트가 등록: 누수 · 전기 등). 운영 공백 측정용
+  { const t = T(d, FM_OFF) + R.flow.int(10, 740) * MIN; const r = R.flow.pick(day.stay.concat(day.arr).map(x => x.r)); const key = "night-fm|" + d;
+    if (r) { L.tasks.push({ d, kind: "repair", key, need: true, night: true }); sched.at(t, () => { const c = foPick(); return doWork(c, () => OPS.Core.createTask({ kind: "repair", title: "야간 긴급(시설 퇴근 뒤)", room: r.no, building: r.b, roomId: r.id, toDept: "FM", priority: "긴급" }, c.a), "야간 시설 긴급"); }); } }
   // 분실물: 키핑이 등록 → 프론트가 며칠 안에 상태 바꿈
   for (let i = 0; i < P.lost; i++) {
     const x = R.flow.pick(day.out); if (!x) break; const t = T(d, "11:00") + R.flow.int(0, 300) * MIN; const led = { d, rid: x.r.id }; L.lost.push(led);
@@ -243,7 +248,7 @@ async function foLoop(d, day, foPick) {
   sched.at(sched.now() + 5 * MIN, () => foLoop(d, day, foPick));
 }
 async function hmLoop(c, d) {
-  if (sched.now() >= T(d, "07:55")) return;
+  if (sched.now() >= T(d, HM_OFF)) return;   // 22:00 퇴근: 그 뒤 요청은 다음 날 08:00까지 받을 사람이 없음(운영 공백)
   const open = Array.from(W.cget(c, "deliveries").values()).filter(x => !x.go && !x.done && !x.cancel).sort((a, b) => a.at - b.at);
   if (!open.length) { sched.at(sched.now() + 3 * MIN, () => hmLoop(c, d)); return; }
   const x = open[0];
@@ -251,13 +256,14 @@ async function hmLoop(c, d) {
   sched.at(sched.now() + Math.max(4, R.flow.norm(9, 3)) * MIN, async () => { await doWork(c, () => OPS.Desk.done(x, c.a), "불출 완료"); hmLoop(c, d); });
 }
 async function fmLoop(c, d) {
-  if (sched.now() >= T(d, "07:55")) return;
-  const open = Array.from(W.cget(c, "tasks").values()).filter(t => t.toDept === "FM" && t.status === "접수").sort((a, b) => a.createdAt - b.createdAt);
+  if (sched.now() >= T(d, FM_OFF)) return;   // 19:00 퇴근
+  const open = Array.from(W.cget(c, "tasks").values()).filter(t => t.toDept === "FM" && t.status === "접수").sort((a, b) => (a.priority === "긴급" ? 0 : 1) - (b.priority === "긴급" ? 0 : 1) || a.createdAt - b.createdAt);   // 긴급 먼저, 그다음 오래된 순
   if (!open.length) { sched.at(sched.now() + 6 * MIN, () => fmLoop(c, d)); return; }
   const t = open[0];
   const r1 = await doWork(c, () => OPS.Core.move(t, "진행 중", c.a), "시설 시작");
   if (!r1.ok) { sched.at(sched.now() + 2 * MIN, () => fmLoop(c, d)); return; }
-  sched.at(sched.now() + Math.max(10, R.flow.norm(30, 10)) * MIN, async () => {
+  const dur = t.kind === "pwchange" ? Math.max(3, R.flow.norm(8, 3)) : Math.max(10, R.flow.norm(30, 10));   // [가정] 비번 변경 약 8분 · 수리 약 30분
+  sched.at(sched.now() + dur * MIN, async () => {
     const r2 = await doWork(c, () => OPS.Core.move(r1.value, "완료 대기", c.a), "시설 완료 보고");
     if (r2.ok) { const req = r2.value.fromDept; sched.at(sched.now() + R.flow.int(5, 180) * MIN, () => { const dd = Math.floor((sched.now() - T0) / DAY); const who = req === "HK" ? hkHead(R.flow.pick(["main", "annex"])) : (onFO(dd)[0]); const cur = W.cget(who, "tasks").get(r2.value.id); return cur && doWork(who, () => OPS.Core.move(cur, "완료", who.a), "완료 확인"); }); }
     fmLoop(c, d);
@@ -441,6 +447,23 @@ function followH1({ d, rid }) {
   const phantomCo = Array.from(svcAll.entries()).filter(([k, s]) => { if (!s.co) return false; const [dt, rid] = k.split("__"); const d = Math.round((Date.parse(dt + "T08:00:00+09:00") - T0) / DAY); return !leaving(rid, d); });
   const logCap = Array.from(svcAll.values()).filter(s => (s.log || []).length >= 20).length;
   const contradictions = Array.from(svcAll.entries()).filter(([, s]) => (!s.co && (s.cleaned || (s.start && s.cleaned))) && !s.reply).map(([k]) => k);
+  // 운영 공백(사람 없음): 하우스맨 22:00~08:00 · 시설 19:00~08:00에 들어온 요청이 언제 처리됐나
+  const inWin = (t, on, off) => { const h = new Date(t).getHours() * 60 + new Date(t).getMinutes(), a = +on.slice(0, 2) * 60 + +on.slice(3), b = +off.slice(0, 2) * 60 + +off.slice(3); return h >= a && h < b; };
+  const nextOn = (t, on) => { const x = new Date(t); const [h, m] = on.split(":").map(Number); const y = new Date(x.getFullYear(), x.getMonth(), x.getDate(), h, m); if (y.getTime() <= t) y.setDate(y.getDate() + 1); return y.getTime(); };
+  const avgMin = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : 0;
+  const nd = Array.from(W.col("deliveries").values()).filter(x => !inWin(x.at, HM_ON, HM_OFF));
+  const ndWait = nd.filter(x => x.done).map(x => (x.done.at - x.at) / MIN);
+  const ndOpenAtMorning = nd.filter(x => !x.done || x.done.at > nextOn(x.at, HM_ON)).length;
+  const nf = tasks.filter(t => t.toDept === "FM" && !inWin(t.createdAt, FM_ON, FM_OFF));
+  const nfUrgent = nf.filter(t => t.priority === "긴급");
+  const nfStart = nf.filter(t => t.startedAt).map(t => (t.startedAt - t.createdAt) / MIN);
+  const nfUntouchedTillMorning = nf.filter(t => !t.startedAt || t.startedAt >= nextOn(t.createdAt, FM_ON)).length;
+  const gaps = {
+    note: "운영 공백(사람 없음) — 기능 결함과 나눠 읽음. 누가 화면에서 보는지는 ui-sim U12 · U13",
+    hours: { houseman: HM_ON + "~" + HM_OFF, facility: FM_ON + "~" + FM_OFF + " (출근 시각은 [가정])" },
+    nightDeliveries: { count: nd.length, waitedUntilNextShift: ndOpenAtMorning, avgWaitMin: avgMin(ndWait), maxWaitMin: Math.round(Math.max(0, ...ndWait)) },
+    afterHoursFacility: { count: nf.length, urgent: nfUrgent.length, untouchedTillMorning: nfUntouchedTillMorning, avgMinToStart: avgMin(nfStart), maxMinToStart: Math.round(Math.max(0, ...nfStart)) }
+  };
   const bytes = {}; Object.keys(W.server).forEach(k => { let n = 0; W.col(k).forEach(v => { n += JSON.stringify(v).length; }); bytes[k] = { docs: W.col(k).size, kb: Math.round(n / 1024) }; });
   const canonState = JSON.stringify(Object.keys(W.server).sort().map(k => [k, Array.from(W.col(k).entries()).sort((a, b) => a[0] < b[0] ? -1 : 1)]));
   const stateHash = crypto.createHash("sha256").update(canonState).digest("hex").slice(0, 16);
@@ -461,6 +484,7 @@ function followH1({ d, rid }) {
     rejectedSample: W.M.rejected.slice(0, 5).map(x => ({ at: stamp(x.t), who: x.who, cl: x.cl, why: x.why })),
     scenarios: Object.values(byId).sort((a, b) => a.id < b.id ? -1 : 1),
     missingExamples: { checkout: missCo.slice(0, 6).map(x => ({ day: x.d, room: x.rid, leave: stamp(x.at), by: x.by, gaveUp: !!x.gaveUp })) },
+    gaps,
     storage: bytes,
     engineErrors: errs.length, engineErrorSample: errs.slice(0, 8)
   };

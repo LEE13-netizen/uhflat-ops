@@ -325,6 +325,14 @@ table.stack tr.fac td{font-size:12.5px;color:var(--muted);background:var(--bg);b
 .crule .crst{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .crule .vipf textarea{flex:1 1 100%;min-height:76px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);padding:8px 10px;font:inherit;font-size:15px;line-height:1.45;resize:vertical}
 .crule .crcnt{flex:1 1 100%;text-align:right}
+/* [web] 2026-12-06 ERR-069 청소·재실 줄에서 고정 메모 쓰기 · 고치기 */
+button.chipb{font:inherit;font-size:inherit;line-height:inherit;border:0;cursor:pointer;min-height:28px;-webkit-tap-highlight-color:transparent}
+button.chipb.auto{color:var(--ink);box-shadow:inset 0 0 0 1.2px var(--accent)}
+button.chipb:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sedit.fmed{padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
+.sedit.fmed textarea{width:100%;box-sizing:border-box;min-height:76px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);padding:8px 10px;font:inherit;font-size:16px;line-height:1.45;resize:vertical}
+.sedit.fmed .crcnt{text-align:right}
+.sedit .fmadd{flex-wrap:wrap;gap:6px;align-items:center}
 /* [web] 객실 상세 단계 바 */
 .stepw{margin:10px 0 6px;padding:12px 14px;border:1.5px solid var(--accent);border-radius:12px;background:var(--bg)}
 .steph{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;margin-bottom:8px}.steph b{font-size:16px}

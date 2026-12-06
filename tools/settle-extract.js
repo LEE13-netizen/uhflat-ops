@@ -42,15 +42,19 @@ function decls(roots) {
 }
 const SP_ROOTS = ["excelSerialToDate", "normKey", "parseAmount", "extractChannelFromComment", "extractReservationNo", "isNonOtaCase", "extractGuestName",
   "pctRoundEps", "resNoOrderKey", "nightsBetween", "buildSheetBook", "mergeBooks", "buildSheetSpans", "buildSheetNights",
-  "CHANNEL_DEFS", "detectChannel", "findHeaderRow", "parsePlatformFile", "cmPayOf", "mmStayOf", "cmCompare"];
+  "CHANNEL_DEFS", "detectChannel", "findHeaderRow", "parsePlatformFile", "cmPayOf", "mmStayOf", "cmCompare",
+  "mmRun", "mmParseSettle", "MM_LABEL"];
 const MODS = [
   { file: "js/settle/clean.js", name: "clean", expose: "CL", title: "청소 정산 계산(나이트 오딧 CL 모듈)",
     parts: () => [block("const CL = function() {", /^}\(\);$/)] },
   { file: "js/settle/sdb.js", name: "sdb", expose: "SDB", title: "투숙명단 DB 변환 계산(나이트 오딧 SDB 모듈)",
     parts: () => [block("const GUESTLIST_HEADER_ALIASES = {", /^};$/), block("const SDB = function() {", /^}\(\);$/)] },
-  { file: "js/settle/sheet-platform.js", name: "sp", title: "예약표 · 플랫폼 파일 읽기 계산(나이트 오딧 일일 정산대조 · 월 매출의 바탕)",
-    expose: "{ " + SP_ROOTS.join(", ") + ", setPlatformColors: v => { sheetPlatformColors = v; }, getPlatformColors: () => sheetPlatformColors }",
-    note: "na/ 최상위 선언 중 아래 뿌리 이름이 쓰는 것을 모두 옮김(" + SP_ROOTS.length + "개 뿌리). 화면 값 하나를 읽는다: window.__seochoDual(본관·신관 두 시트를 함께 올렸는지, roomDisp 표시용)",
+  { file: "js/settle/recon.js", name: "recon", title: "예약표 · 플랫폼 파일 읽기 · 월 매출 정산 계산(나이트 오딧 일일 정산대조 · 월 매출 정산)",
+    // 원본은 na/의 전역 변수(예약표 칸 · 플랫폼 파일 · 정산 파일)를 읽고 결과를 전역(mmResult)에 둔다. 계산은 그대로 두고, 바깥에서 넣고 꺼내는 창구만 덧붙인다
+    expose: "{ " + SP_ROOTS.join(", ") + ",\n  setPlatformColors: v => { sheetPlatformColors = v; }, getPlatformColors: () => sheetPlatformColors,\n" +
+      "  setInputs: o => { if ('sheetCells' in o) sheetCells = o.sheetCells; if ('sheetDates' in o) sheetDates = o.sheetDates; if ('sheetSpans' in o) sheetSpans = o.sheetSpans; if ('sheetBook' in o) sheetBook = o.sheetBook; if ('platformFilesData' in o) platformFilesData = o.platformFilesData; if ('mmSettleFiles' in o) mmSettleFiles = o.mmSettleFiles; __mmIdx = null; },\n" +
+      "  runMonth: (M, tol) => { mmRun(M, tol); return mmResult; } }",
+    note: "na/ 최상위 선언 중 아래 뿌리 이름이 쓰는 것을 모두 옮김(" + SP_ROOTS.length + "개 뿌리). 화면 값 하나를 읽는다: window.__seochoDual(본관·신관 두 시트를 함께 올렸는지, roomDisp 표시용).\n   원본이 전역에서 읽던 입력은 setInputs로, 월 매출 결과는 runMonth의 돌려준 값으로 주고받는다(계산 코드는 그대로)",
     parts: () => [decls(SP_ROOTS)] }
 ];
 const BEGIN = "/* ==== na/index.html에서 그대로 옮김(고치지 말 것 — tools/settle-extract.js --check가 대조) ==== */";

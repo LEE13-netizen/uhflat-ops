@@ -91,7 +91,7 @@ PY2
     say "결과: 실패  (기록: $W)"; exit 1
   fi
   cp "$QA"/ui-*.js "$W/"; mkdir -p "$W/scripts"; cp "$QA"/ui-*.js "$W/scripts/"
-  for t in ui-scen ui-asg ui-asgtool ui-board ui-vip ui-autoreq ui-home ui-mgr ui-shift ui-duty ui-r3 ui-ctl ui-s2 ui-color ui-s3 ui-snap ui-snapfail ui-brand ui-naudit ui-nlog ui-sales ui-fb ui-signup ui-ia ui-audit ui-hkfo ui-nextq ui-bwork ui-night ui-grade ui-tpl ui-hoff ui-stayfix ui-free ui-hidrow ui-crule ui-err067 ui-p1fix ui-title ui-stayreq ui-kind ui-time ui-refresh ui-back ui-fmemo ui-na-port ui-na-srv; do
+  for t in ui-scen ui-asg ui-asgtool ui-board ui-vip ui-autoreq ui-home ui-mgr ui-shift ui-duty ui-r3 ui-ctl ui-s2 ui-color ui-s3 ui-snap ui-snapfail ui-brand ui-naudit ui-nlog ui-sales ui-fb ui-signup ui-ia ui-audit ui-hkfo ui-nextq ui-bwork ui-night ui-grade ui-tpl ui-hoff ui-stayfix ui-free ui-hidrow ui-crule ui-err067 ui-p1fix ui-title ui-stayreq ui-kind ui-time ui-refresh ui-back ui-fmemo ui-na-port ui-na-srv ui-settle-month; do
     echo "-- $t"; S="$W" timeout 600 node "$W/$t.js" > "$W/$t.log" 2>&1; RC=$?
     # 시험 스크립트가 중간에 죽으면(예외·시간 초과) FAIL 줄이 없어도 실패로 친다
     [ $RC -ne 0 ] && { echo "   시험 중단(종료 코드 $RC):"; grep -E "Error|Timeout|at " "$W/$t.log" | head -3 | sed 's/^/     /'; FAIL=1; }
@@ -113,7 +113,7 @@ say "6. 배포 버전(휴대폰 캐시)"
 bash "$QA/ops-v-check.sh" || FAIL=1
 say "7. 야간 검수 저장 연결(나이트 오딧 2차, DB 규칙 0030 — 서버 모음 · 판 확인 · 로그인 없음 막기)"
 node "$QA/na-store-test.js" "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
-say "8. 정산 엔진 분리(청소 · DB 변환 · 예약표·플랫폼 읽기 — na/ 원본과 글자 · 결과가 같은지)"
+say "8. 정산 엔진 분리(청소 · DB 변환 · 예약표·플랫폼·월 매출 — na/ 원본과 글자 · 결과가 같은지. 월 매출 실제 대조는 화면 시험 ui-settle-month)"
 (cd "$W" && npm i acorn@8.12.1 acorn-walk@8.3.4 --silent >/dev/null 2>&1) || echo "   알림: acorn 설치 실패 — 예약표·플랫폼 글자 대조가 실패로 나온다"
 ACORN_DIR="$W/node_modules" node "$QA/settle-parity.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|^\[SKIP\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
 say "결과: $([ $FAIL = 0 ] && echo 통과 || echo 실패)  (기록: $W)"

@@ -88,12 +88,12 @@ try { ca = A.SDB.convert(wa.rows || wa, { main: null, annex: null }); } catch (e
 try { cb = B.SDB.convert(wbb.rows || wbb, { main: null, annex: null }); } catch (e) { cb = { err: e.message }; }
 rec("DB 변환: 변환 결과가 원본과 같음", same(ca, cb), cb && cb.err ? "둘 다 같은 오류: " + cb.err : "");
 
-// ③ 예약표 · 플랫폼 파일 읽기(js/settle/sheet-platform.js): 화면 없이 혼자 돌고, 손으로 계산한 기대값과 같음
+// ③ 예약표 · 플랫폼 파일 읽기(js/settle/recon.js): 화면 없이 혼자 돌고, 손으로 계산한 기대값과 같음
 //   (계산 부분은 ① 글자 대조로 na/ 원본과 같다는 것을 이미 확인 — 여기서는 빠진 선언 없이 돌아가는지와 값)
 const spCtx = ctxOf(); spCtx.window = {};
-vm.runInContext(fs.readFileSync(path.join(ROOT, "js/settle/sheet-platform.js"), "utf8"), spCtx);
-const SP = (spCtx.window.OPS || {}).Settle && spCtx.window.OPS.Settle.sp;   // 모듈은 window가 있으면 window.OPS에 붙는다
-rec("예약표·플랫폼: 새 모듈이 화면 없이 불러와짐(OPS.Settle.sp)", !!(SP && SP.parsePlatformFile && SP.buildSheetNights), "");
+vm.runInContext(fs.readFileSync(path.join(ROOT, "js/settle/recon.js"), "utf8"), spCtx);
+const SP = (spCtx.window.OPS || {}).Settle && spCtx.window.OPS.Settle.recon;   // 모듈은 window가 있으면 window.OPS에 붙는다
+rec("예약표·플랫폼: 새 모듈이 화면 없이 불러와짐(OPS.Settle.recon)", !!(SP && SP.parsePlatformFile && SP.buildSheetNights), "");
 if (SP) {
   rec("예약번호 맞추는 열쇠 normKey: 영문·숫자만 · 대문자", SP.normKey("ab-12 3") === "AB123", SP.normKey("ab-12 3"));
   rec("금액 읽기 parseAmount: 쉼표·원 빼기", SP.parseAmount("1,234원") === 1234 && SP.parseAmount("") === null, String(SP.parseAmount("1,234원")));

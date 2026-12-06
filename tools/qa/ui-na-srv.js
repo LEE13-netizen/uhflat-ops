@@ -7,7 +7,8 @@ const path = require('path');
 const { open, chromium } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
 const BASE = 'http://127.0.0.1:8765/';
-const SHIM = path.join(__dirname, 'guard-shim.js');
+const fs = require('fs');
+const SHIM = [process.env.S && path.join(process.env.S, 'site', 'guard-shim.js'), path.join(__dirname, 'guard-shim.js'), path.join(__dirname, 'site', 'guard-shim.js')].find(p => p && fs.existsSync(p));   // run-all은 시험을 작업 폴더로, 검사기는 site/로 복사한다
 const ticket = (page, ed, name) => page.evaluate(([e, n]) => localStorage.setItem('opsNA:v1', JSON.stringify({ edition: e, name: n, exp: Date.now() + 6 * 3600e3 })), [ed, name]);
 const tab = (page, t) => page.evaluate(x => { const b = document.querySelector('.sidebar-item[data-tab="' + x + '"]'); if (b) b.click(); return !!b; }, t);
 const viol = page => page.evaluate(() => (window.__guardViol || []).slice());

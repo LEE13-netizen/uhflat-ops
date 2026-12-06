@@ -437,6 +437,16 @@ ol.steps.mini{max-width:560px}
 .minebar .btn[aria-pressed=true]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 .chip.asg{background:var(--card);color:var(--ink);box-shadow:inset 0 0 0 1.2px var(--line);font-weight:600}
 .asgsel{min-height:36px;max-width:12em;border:1.5px solid var(--accent);border-radius:8px;background:var(--card);color:var(--ink);font-size:14px;padding:0 6px}
+/* 2026-12-06 3단계 배정판(한꺼번에 배정): 어제와 같게 · 사람 → 층 */
+.asgt{margin-top:10px;padding:10px 12px;border:1.5px solid var(--accent);border-radius:12px;background:var(--soft)}
+.asgt h3{margin:0 0 6px;font-size:15px}.asgt h3 .c{font-weight:500;color:var(--muted);font-size:13px;margin-left:4px}
+.asgt-r{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:8px 0}
+.asgt-l{flex:0 0 auto;font-weight:700;font-size:13px;color:var(--muted);min-width:5.2em}
+.asgt .chips{display:flex;flex-wrap:wrap;gap:6px}
+.asgt .chips button{min-height:44px;padding:6px 12px;font-size:15px}
+.asgt .chips button small{font-weight:500;color:var(--muted)}
+.asgt .chips button[disabled]{opacity:.5}
+.asgt .btn.sm{min-height:44px;font-size:15px}
 .rt.mine:not(.hot):not(.need){outline:3px solid var(--accent);outline-offset:-3px}
 details.hfold{margin:0 0 12px}
 details.hfold>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-weight:600;color:var(--muted)}

@@ -25,8 +25,8 @@ const viol = page => page.evaluate(() => (window.__guardViol || []).slice());
   await tab(page, 'talk'); await page.waitForTimeout(400);
   await page.fill('#loungeText', '야간 인수 확인 부탁드립니다 (시험)');
   await page.click('#loungeSend'); await page.waitForTimeout(800);
-  const posted = await page.evaluate(() => ({ card: (document.getElementById('viewTalk') || {}).innerText || '', msg: (document.getElementById('loungeMsg') || {}).textContent || '' }));
-  rec('직원용: 라운지 글 올림 → 목록에 보임', /야간 인수 확인 부탁드립니다/.test(posted.card.replace('야간 인수 확인 부탁드립니다 (시험)\n', '')) || /야간 인수 확인/.test(posted.card), posted.msg.slice(0, 60));
+  const posted = await page.evaluate(() => ({ feed: (document.getElementById('loungeFeed') || {}).innerText || '', msg: (document.getElementById('loungeMsg') || {}).textContent || '' }));
+  rec('직원용: 라운지 글 올림 → 목록(loungeFeed)에 보임 · claude.ai 댓글 안내 없음', /야간 인수 확인 부탁드립니다/.test(posted.feed) && !/claude\.ai 댓글/.test(posted.feed), posted.msg.slice(0, 40) + ' | ' + posted.feed.slice(0, 60).replace(/\n/g, ' '));
   let v = await viol(page);
   rec('직원용: 서버 규칙 흉내 위반 0(관리자 모음 저장 없음)', v.length === 0, v.join(' | ') || '0');
   // ③ 관리자용

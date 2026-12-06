@@ -57,7 +57,7 @@ const bothB = page => page.evaluate(() => { const o = JSON.parse(localStorage.ge
   const kept = await page.inputValue('#spAdd input[name="name"]');
   await page.locator('#spAdd button.main').click(); await page.waitForTimeout(1000);
   const b3 = await bothB(page);
-  rec('직원 직접 추가: 체크 칸 없음 · 키핑 목록에 야간 매니저 없음 · 프론트 "야간 매니저"로 추가 → bothB에 새 계정', chk0 === 0 && hkT === '직함 고르기/룸메이드/하우스맨/하우스키핑 팀장' && kept === '최야간' && b3 === 'u-new,u-night', `체크 칸 ${chk0} · 키핑 목록 ${hkT} · 적던 이름 ${kept} · bothB ${b3}`);
+  rec('직원 직접 추가: 체크 칸 없음 · 키핑 목록에 야간 매니저 없음 · 프론트 "야간 매니저"로 추가 → bothB에 새 계정', chk0 === 0 && hkT === '직함 고르기/룸메이드/하우스맨/본관 하우스키핑 팀장/신관 하우스키핑 팀장' && kept === '최야간' && b3 === 'u-new,u-night', `체크 칸 ${chk0} · 키핑 목록 ${hkT} · 적던 이름 ${kept} · bothB ${b3}`);
   const badges = await page.evaluate(() => [...document.querySelectorAll('#staffPanel .sp-both')].map(e => e.closest('tr').querySelector('b').textContent));
   rec('직원 목록에 "본관·신관 모두" 표시(지정된 사람만)', badges.sort().join(',') === '박야간,최야간', badges.join(','));
   rec('콘솔 오류 없음', !log.filter(x => /error/.test(x)).length, log.filter(x => /error/.test(x)).slice(0, 3).join(' | ') || '없음');

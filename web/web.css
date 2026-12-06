@@ -1464,6 +1464,11 @@ body.ctltv .viewsw{display:none!important}
 /* 2026-12-04 직함 → 권한 자동: 권한 안내 글 · 직함 다시 고르기 표시 · 정보 수정 줄 */
 .sp-gr{display:block;margin-top:4px;white-space:normal;max-width:220px}
 .sp-tfix{margin-left:6px;font-size:11.5px;cursor:help}
+/* 2026-12-06 직함 정리: 표시를 누르면 그 줄의 정보 수정이 열린다(단추) · 목록 머리의 "직함 다시 고를 직원 n명" */
+button.sp-tfix{border:0;font-family:inherit;font-weight:700;cursor:pointer;min-height:32px;padding:4px 10px;font-size:12.5px;line-height:1.3}
+button.sp-tfix:hover{filter:brightness(.96)}
+button.sp-tfix:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sp-tfixn{margin-left:6px;font-size:12px;vertical-align:middle}
 .sp-editr td{background:var(--soft);white-space:normal!important}
 .sp-editr .sp-form{padding:6px 0;position:sticky;left:0;width:fit-content;max-width:calc(100vw - 72px)}   /* 표가 옆으로 길어도(휴대폰) 양식은 보이는 폭 안에 */
 .sp-editr .sp-form label{flex:1 1 180px}.sp-editr .sp-form input,.sp-editr .sp-form select{width:100%;min-width:0}

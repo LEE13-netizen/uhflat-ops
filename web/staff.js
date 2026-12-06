@@ -37,7 +37,8 @@
   //   관리자(OWNER) 계정은 이 화면에서 만들지 못한다(처음 한 번 만들기 전용) → 관리 부서에 추가하는 계정은 일반 권한
   const TITLES = {
     FO: [{ t: "매니저", g: "staff" }, { t: "야간 매니저", g: "staff", night: true }, { t: "총괄매니저", g: "lead" }, { t: "총괄 팀장", g: "dept_admin" }],
-    HK: [{ t: "룸메이드", g: "staff" }, { t: "하우스맨", g: "staff" }, { t: "하우스키핑 팀장", g: "dept_admin" }],
+    // 2026-12-06 대표 지시: 키핑 팀장은 동마다 1명 → 직함도 "본관 · 신관 하우스키핑 팀장"으로 나눈다. 예전 "하우스키핑 팀장"은 목록에 없는 예전 직함으로 다룬다(권한은 그대로 · 직원 목록에 "직함 다시 고르기")
+    HK: [{ t: "룸메이드", g: "staff" }, { t: "하우스맨", g: "staff" }, { t: "본관 하우스키핑 팀장", g: "dept_admin" }, { t: "신관 하우스키핑 팀장", g: "dept_admin" }],
     FM: [{ t: "시설 팀장", g: "dept_admin" }],   // 2026-12-04 대표 결정: 시설 직함은 "시설 팀장"(부서장)만 → 시설 계정 승인 · 추가는 관리자(OWNER)만
     MG: [{ t: "관리자", g: "super_admin" }]
   };
@@ -45,6 +46,8 @@
   const supMe = () => { const me = A(); return !!(me && me.owner && me.kind === "personal"); };
   // 이 로그인이 줄 수 있는 직함만(권한 밖의 직함은 보이지 않는다): 부서장 = 일반·책임자까지, 관리자(OWNER) = 부서장까지. 관리 부서는 "관리자" 하나(권한은 일반으로 만들어짐)
   const grantable = dept => (TITLES[dept] || []).filter(x => dept === "MG" ? supMe() : x.g === "staff" || x.g === "lead" || (x.g === "dept_admin" && supMe()));
+  const GORD = { staff: 0, lead: 1, dept_admin: 2, super_admin: 3 };
+  const downNote = (from, to) => GORD[to] < GORD[from] ? "\n※ 권한이 낮아집니다. 그 직원이 지금 쓰는 단추 일부(승인 · 배정 · 설정 등)가 보이지 않게 됩니다." : "";
   const newGrade = (dept, x) => !x ? "" : dept === "MG" ? "staff" : x.g;   // 새로 만들거나 바꿀 때 실제로 주는 등급
   const noTitle = dept => !grantable(dept).length;   // 내가 줄 수 있는 직함이 없는 부서(시설: 부서장 직함뿐이라 관리자(OWNER)만)
   const gradeNote = (dept, title) => { const x = titleOf(dept, title); return noTitle(dept) && !x ? "이 부서의 직함은 관리자(OWNER)만 줄 수 있습니다. 관리자에게 요청하십시오" : !x ? "직함을 고르면 권한이 정해집니다" : "권한: " + GRADE[newGrade(dept, x)] + (x.night ? " · 프론트 야간 파트(본관·신관 모두)" : "") + (dept === "MG" ? " · 관리자(OWNER) 권한은 여기서 줄 수 없습니다" : ""); };
@@ -63,6 +66,8 @@
       if (role === "staff" && lead !== wantLead) await call({ action: "set_lead", user_id: uid, lead: wantLead });
     } catch (e) { throw new Error("직함은 저장했지만 권한(" + GRADE[g] + ")은 맞추지 못했습니다: " + (e && e.message || e) + " — 직원 목록의 권한 단추로 맞춰 주십시오."); }
   }
+  // 직함을 다시 골라야 하는 계정인가(목록에 없는 직함 · 빈칸, 또는 직함 기준 권한과 지금 권한이 다름). 관리자(OWNER) · 관리 부서 제외
+  const oddOf = s => { if (s.role === "super_admin") return false; const dc = deptCode(s.dept_id); if (dc === "MG") return false; const tx = titleOf(dc, s.title); return !tx || newGrade(dc, tx) !== gradeOf(s); };
   const st = { open: false, data: null, depts: [], logs: null, msg: "", err: false, shown: null, tab: "staff" };
   const fmt = t => { if (!t) return ""; const d = new Date(t); return (d.getMonth() + 1) + "/" + d.getDate() + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
   const A = () => window.OPS.Auth;
@@ -138,7 +143,7 @@
             <label>직함 <span class="sp-c" id="spGrade">${esc(gradeNote(addDept, st.addTitle || ""))}</span>${titleSel(addDept, titleOf(addDept, st.addTitle || "") ? st.addTitle : "", 'name="title" id="spTitle" required')}</label>
             <label>아이디 <span class="sp-c">같은 이름이 있을 때만</span><input name="login_id" maxlength="20" placeholder="비우면 이름 (예: 홍길동2)"></label>
             <button class="btn main" ${noTitle(addDept) ? "disabled" : ""}>추가</button></form></details>
-          <section class="sp-card"><h3>직원 목록 <span class="sp-c">${st.data.staff.filter(x => !x.pending).length}명</span></h3>
+          <section class="sp-card"><h3>직원 목록 <span class="sp-c">${st.data.staff.filter(x => !x.pending).length}명</span>${(n => n ? ` <span class="sx wait sp-tfixn">직함 다시 고를 직원 ${n}명</span>` : "")(st.data.staff.filter(x => !x.pending && oddOf(x)).length)}</h3>
           <div class="scroll"><table class="sp-t"><thead><tr><th>이름</th><th>아이디</th><th>부서</th><th>권한</th><th>상태</th><th>최근 로그인</th><th></th></tr></thead><tbody>
           ${st.data.staff.filter(x => !x.pending).map(s => {
             const self = s.user_id === st.data.me.user_id, isSup = s.role === "super_admin";
@@ -154,7 +159,10 @@
               sup && !self ? `<select class="sp-mv" data-sp="move_dept" data-u="${s.user_id}" aria-label="부서 이동">${st.depts.filter(d => d.code !== "MN" || d.id === s.dept_id).map(d => `<option value="${esc(d.code)}" ${d.id === s.dept_id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select>` : ""
             ].join("");
             // 직함이 고정 목록에 없거나(예전에 적은 직함 · 빈칸) 직함 기준 권한과 지금 권한이 다르면 알려 준다(관리 부서 제외)
-            const dc = deptCode(s.dept_id), tx = titleOf(dc, s.title), odd = isSup || dc === "MG" ? "" : !tx ? `<span class="sx wait sp-tfix" title="직함을 고정 목록에서 다시 골라 주십시오(정보 수정). 고르기 전까지 권한은 지금 그대로입니다">직함 다시 고르기</span>` : newGrade(dc, tx) !== gradeOf(s) ? `<span class="sx wait sp-tfix" title="이 직함의 기준 권한은 ${esc(GRADE[newGrade(dc, tx)])}입니다. 정보 수정에서 직함을 다시 고르면 맞춰집니다">직함 기준(${esc(GRADE[newGrade(dc, tx)])})과 다름</span>` : "";
+            const dc = deptCode(s.dept_id), tx = titleOf(dc, s.title), oddT = isSup || dc === "MG" ? "" : !tx ? "직함 다시 고르기" : newGrade(dc, tx) !== gradeOf(s) ? `직함 기준(${GRADE[newGrade(dc, tx)]})과 다름` : "";
+            const oddTip = !oddT ? "" : !tx ? "직함을 고정 목록에서 다시 골라 주십시오. 고르기 전까지 권한은 지금 그대로입니다" : `이 직함의 기준 권한은 ${GRADE[newGrade(dc, tx)]}입니다. 직함을 다시 고르면 맞춰집니다`;
+            // 2026-12-06 표시를 누르면 바로 그 줄의 정보 수정이 열린다(풍선 글은 휴대폰에서 보이지 않음). 부서장 직함은 관리자(OWNER)만 줄 수 있어, 부서장 줄은 관리자(OWNER)에게만 단추
+            const odd = !oddT ? "" : supMe() || s.role === "staff" ? `<button type="button" class="sx wait sp-tfix" data-sp="tfix" data-u="${s.user_id}" title="${esc(oddTip)}">${esc(oddT)} ›</button>` : `<span class="sx wait sp-tfix" title="${esc(oddTip)} · 관리자(OWNER)가 바꿉니다">${esc(oddT)}</span>`;
             const editRow = st.edit === s.user_id && !isSup ? `<tr class="sp-editr"><td colspan="7"><form id="spEdit" class="sp-form" data-u="${s.user_id}"><label>이름<input name="name" required maxlength="20" value="${esc(s.name)}"></label>
               <label>직함 <span class="sp-c" id="spEGrade">${esc(editNote(s, s.title || ""))}</span>${titleSel(dc, s.title || "", 'name="title" id="spETitle"')}</label>
               <label>아이디 <span class="sp-c">보통 이름과 같게</span><input name="login_id" maxlength="20" value="${esc(s.login_id)}"></label>
@@ -238,7 +246,8 @@
     }
     else if (a === "set_lead") await act(() => call({ action: "set_lead", user_id: u, lead: b.dataset.v === "true" }), b.dataset.v === "true" ? "책임자로 지정했습니다. 그 직원이 다시 로그인하면 적용됩니다." : "책임자를 해제했습니다. 그 직원이 다시 로그인하면 적용됩니다.");
     else if (a === "set_role") await act(() => call({ action: "set_role", user_id: u, role: b.dataset.v }), "권한을 바꿨습니다.");
-    else if (a === "edit") { st.edit = st.edit === u ? null : u; st.msg = ""; render(); const f = document.getElementById("spEdit"); if (f && f.scrollIntoView) f.scrollIntoView({ block: "nearest" }); }
+    else if (a === "edit" || a === "tfix") { st.edit = a === "tfix" ? u : st.edit === u ? null : u; st.msg = ""; render(); const f = document.getElementById("spEdit"); if (f && f.scrollIntoView) f.scrollIntoView({ block: "nearest" });
+      if (a === "tfix" && f) { const sel = document.getElementById("spETitle"); if (sel) try { sel.focus({ preventScroll: true }); } catch (e) {} } }
     else if (a === "edit_close") { st.edit = null; render(); }
   });
   // 승인 대기 줄에 적는 값 기억(다시 그려도 유지)
@@ -284,8 +293,8 @@
       if (!v.title) { st.msg = "직함을 골라 주십시오."; st.err = true; render(); return; }
       const g = x ? newGrade(dc, x) : "", differs = !!x && g !== gradeOf(s);
       let move = false;
-      if (differs && changed) { if (!confirm(`${s.name} 직함을 "${x.t}"(으)로 바꾸면 권한이 ${roleName(s)} → ${GRADE[g]}(으)로 바뀝니다.\n그 직원이 다시 로그인하면 적용됩니다. 바꿀까요?`)) return; move = true; }
-      else if (differs) move = confirm(`${s.name}: 직함 "${x.t}"의 기준 권한은 ${GRADE[g]}인데 지금 권한은 ${roleName(s)}입니다.\n기준에 맞출까요?\n(취소 = 권한은 그대로 두고 나머지만 저장)`);
+      if (differs && changed) { if (!confirm(`${s.name} 직함을 "${x.t}"(으)로 바꾸면 권한이 ${roleName(s)} → ${GRADE[g]}(으)로 바뀝니다.${downNote(gradeOf(s), g)}\n그 직원이 다시 로그인하면 적용됩니다. 바꿀까요?`)) return; move = true; }
+      else if (differs) move = confirm(`${s.name}: 직함 "${x.t}"의 기준 권한은 ${GRADE[g]}인데 지금 권한은 ${roleName(s)}입니다.${downNote(gradeOf(s), g)}\n기준에 맞출까요?\n(취소 = 권한은 그대로 두고 나머지만 저장)`);
       const wasNight = !!(titleOf(dc, s.title) || {}).night;
       const r = await act(async () => { const d = await call({ action: "update", user_id: u, name: v.name, title: v.title, login_id: v.login_id }); if (move) await applyGrade(u, dc, x, { role: s.role, lead: s.lead }); return d; },
         "정보를 바꿨습니다." + (move ? " 권한: " + GRADE[g] + "." : ""));

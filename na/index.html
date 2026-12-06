@@ -6,7 +6,7 @@
 <script>
 /* [OPS] 2026-12-06 야간 검수를 OPS 안으로(대표 지시: "나이트 오딧 전체를 OPS에 반영, 한 곳에서"). 원본: claude.ai 아티팩트 "UHC NIGHT AUDIT SEOCHO 관리자용" 버전 1796555819-8871.
    OPS가 로그인한 사람 정보를 이 기기에 남겨 두면(opsNA:v1, 12시간) 그 사람으로 바로 들어온다 — 소유자 = 관리자용, 그 밖 = 직원용.
-   한계: 화면에서만 나누는 것(자료는 이 기기 안에만 저장). 공용 저장(서버)은 다음 단계 DB 규칙(대표 승인) 뒤. */
+   2차(2026-12-06, DB 규칙 0030): 판과 관리자 확인은 서버 로그인으로 다시 확인(na-store.js). 팀 칸 맞춤 · 기입자 연결표 · 라운지는 OPS 서버, 나머지는 이 기기 저장. */
 (function () {
   var o = null;
   try { o = JSON.parse(localStorage.getItem("opsNA:v1") || "null"); } catch (e) { o = null; }
@@ -26,6 +26,7 @@
   });
 })();
 </script>
+<script src="../web/config.js"></script><script src="../js/naudit.js"></script><script src="na-store.js"></script>   <!-- [OPS] 2026-12-06 2차: 서버 저장 연결(DB 규칙 0030) · 라운지 글 가리기(OPS.NA.mask) -->
 <title>UHC 야간 검수 · OPS</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&family=Montserrat:wght@500;600;700&display=swap" rel="stylesheet">
@@ -2003,7 +2004,7 @@ return false;
 }
 if (accessProbeP) await accessProbeP;
 let ok = !!(viewerIsOwner || viewerCanEdit), how = ok ? viewerIsOwner ? "소유자" : "편집 권한" : "";
-if (!ok && window.__OPS_NA && window.__OPS_NA.edition === "full") {
+if (!ok && window.__OPS_NA && window.__OPS_NA.edition === "full" && (!window.NAStore || await window.NAStore.isAdmin())) {   /* [OPS] 2차: 서버 등급(OWNER)으로 확인 */
 ok = true;
 how = "OPS 소유자 로그인";
 }
@@ -2058,7 +2059,8 @@ __dbReadyResolve = r;
 
 (async () => {
 try {
-if (IS_STAFF_EDITION) dbCap = makeLocalDb(); else if (window.claude && typeof window.claude.use === "function") {
+if (window.NAStore) dbCap = await window.NAStore.wrap(makeLocalDb(), IS_STAFF_EDITION);   /* [OPS] 2차(0030): 팀 칸 맞춤 · 기입자 연결표 · 라운지는 OPS 서버, 나머지는 이 기기 저장 */
+else if (IS_STAFF_EDITION) dbCap = makeLocalDb(); else if (window.claude && typeof window.claude.use === "function") {
 dbCap = await window.claude.use("db");
 } else dbCap = makeLocalDb();   /* [OPS] 아티팩트 밖: 관리자용도 이 기기 저장(공용 저장은 DB 규칙 뒤) */
 } catch (e) {
@@ -16947,7 +16949,7 @@ if (body.length > LOUNGE_MAX_CHARS) {
 loungeSay("글이 너무 깁니다. 나눠서 올리거나 조금 줄여 주세요.", "warn");
 return;
 }
-if (IS_STAFF_EDITION || !dbCap || canWriteShared === false || loungeUseComments) {
+if ((IS_STAFF_EDITION && !(dbCap && dbCap.__srvLounge)) || !dbCap || canWriteShared === false || loungeUseComments) {   /* [OPS] 2차: 직원용도 OPS 라운지 */
 await loungeCommentFallback(loungeComposeText(cat, body));
 return;
 }
@@ -17007,7 +17009,7 @@ if (text.length > LOUNGE_MAX_CHARS) {
 say("답글이 너무 깁니다.", "warn");
 return;
 }
-if (IS_STAFF_EDITION || !dbCap || canWriteShared === false || loungeUseComments) {
+if ((IS_STAFF_EDITION && !(dbCap && dbCap.__srvLounge)) || !dbCap || canWriteShared === false || loungeUseComments) {   /* [OPS] 2차: 직원용도 OPS 라운지 */
 await loungeCommentFallback(text);
 return;
 }
@@ -17109,7 +17111,7 @@ if (d) ta.value = d;
 }
 
 function loungeSubscribe() {
-if (IS_STAFF_EDITION || !dbCap || loungeSubscribe.done) return;
+if ((IS_STAFF_EDITION && !(dbCap && dbCap.__srvLounge)) || !dbCap || loungeSubscribe.done) return;   /* [OPS] 2차 */
 loungeSubscribe.done = true;
 let gotP = false, gotR = false;
 const ready = () => {

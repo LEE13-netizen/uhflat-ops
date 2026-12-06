@@ -5250,7 +5250,13 @@
     if (A) return A.kind === "personal" && A.role === "staff" && A.dept === "HK" && !A.owner && !A.head && !A.lead && !A.admin && !FS_FULL_TITLES.includes(String(A.title || "").trim());
     return mem.get("fieldSimpleTest", "") === "1" && mem.get("staffTestLead", "") !== "1" && mem.get("staffTestHead", "") !== "1";
   }
-  const fsRows = () => { const me = myName(); return me ? svcRows().filter(x => isMine(x.id, me)) : []; };   // 내 담당 방만(본관 · 신관 모두). "전체" 보기는 없다
+  // 내 담당 방만(본관 · 신관 모두).
+  //   2026-12-07 배정이 없는 날(대표 답 2026-12-06 밤 · Ops 전달 — 12-04 결정 "배정 대기만, 전체 단추 없음"을 바꿈):
+  //   "배정 대기" 안내 + [전체 방 보기]. 누르면 근무 동(근무 시작 전이면 두 동)의 오늘 방을 모두 보여 준다.
+  //   내 담당 방이 1개라도 생기면 저절로 내 방만으로 돌아간다(전체 보기는 배정이 없을 때만). 이번 접속 · 오늘만 기억한다
+  const fsAllOn = () => tabMem.get("fsAll") === OPS.ymd(Date.now());
+  const fsScope = () => { const all = svcRows(), me = myName(), mine = me ? all.filter(x => isMine(x.id, me)) : []; if (mine.length) return { L: mine, all: false, any: true }; if (!fsAllOn()) return { L: [], all: false, any: all.length > 0 }; const wb = multiB() ? workB() : ""; return { L: all.filter(x => !wb || x.r.b === wb), all: true, any: all.length > 0, wb }; };
+  const fsRows = () => fsScope().L;
   const fsNowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
   // 들어가지 마세요(설계 4-3): 판매 중지 · 프론트 답 기다림 · 레이트 시각 전. 단순 화면은 확인 창 대신 단추를 막는다
   function fsBlock(x) {
@@ -5297,16 +5303,17 @@
   }
   const fsMini = (x, twoB) => `<span class="fsm ${x.s.done ? "ok" : ""}">${twoB ? `<i class="fsbd fsbd-${esc(x.r.b)}">${esc(bName(x.r.b))}</i>` : ""}<b data-noi18n>${esc(x.r.no)}</b>${x.s.done ? ` ✔ <span data-noi18n>${esc(tAt(x.s.done))}</span>` : " 🚫"}</span>`;
   function fsView() {
-    const me = myName(), L = fsRows(), P = fsParts(L), duty = myDuty(), en = mem.get("lang", "ko") === "en";
+    const me = myName(), SC = fsScope(), L = SC.L, P = fsParts(L), duty = myDuty(), en = mem.get("lang", "ko") === "en";
     const twoB = multiB() && new Set(L.map(x => x.r.b)).size > 1, wb = duty && multiB() ? bName(workB() || duty.b) : "";
-    const news = L.filter(OPS.Svc.hkNeedsAck), left = P.todo.concat(P.wait).filter(x => !oooOf(x.id)).length;   // 판매 중지(수리 중) 객실은 남은 방에 세지 않는다(직원이 할 수 없는 방)
+    const news = SC.all ? [] : L.filter(OPS.Svc.hkNeedsAck), left = P.todo.concat(P.wait).filter(x => !oooOf(x.id)).length;   // 판매 중지(수리 중) 객실은 남은 방에 세지 않는다(직원이 할 수 없는 방)
     const head = `<div class="fsh"><b class="fsme" data-noi18n>${esc(me || "")}</b>${wb ? `<span class="fswb">${esc(wb)}</span>` : ""}<span class="fssp"></span>
         <button type="button" class="fshb" data-fslang="1" data-noi18n aria-label="English / 한국어">${en ? "한국어" : "EN"}</button>${duty ? `<button type="button" class="fshb end" data-duty="end">⏻ 근무 끝</button>` : ""}</div>
       ${duty || !dutyMe() ? "" : `<div class="fsduty">${dutyStartBtns()}</div>`}`;
     const card = news.length ? `<div class="fsnews" role="alert"><span>🔔 새 내용 <b data-noi18n>${esc(news.map(x => x.r.no).join(" · "))}</b></span><button type="button" class="fsok" data-fsack="1">OK</button></div>` : "";
     const sum = `<div class="fssum"><span>남은 방</span> <b>${left}</b><span class="dot">·</span><span>끝난 방</span> <b>${P.done.length}</b></div>`;
-    const body = !L.length ? `<div class="fswait"><i>⏳</i><b>배정 대기</b><span>부서장 배정 전입니다</span></div>`
-      : `${P.todo.map(x => fsRow(x, twoB)).join("")}${P.wait.map(x => fsRow(x, twoB)).join("")}
+    const allBar = SC.all && L.length ? `<div class="fsallbar"><span><b>배정 대기</b> · ${SC.wb ? esc(bName(SC.wb)) + " " : ""}전체 방입니다</span><button type="button" data-fsall="0">닫기</button></div>` : "";
+    const body = !L.length ? `<div class="fswait"><i>⏳</i><b>배정 대기</b><span>부서장 배정 전입니다</span>${SC.any && !SC.all ? `<button type="button" class="fswall" data-fsall="1">전체 방 보기</button>` : ""}</div>`
+      : `${allBar}${P.todo.map(x => fsRow(x, twoB)).join("")}${P.wait.map(x => fsRow(x, twoB)).join("")}
         ${!left && P.done.length ? `<p class="fsall">✔ 모두 끝났습니다</p>` : ""}
         ${P.off.length + P.done.length ? `<details class="fsfold"><summary><span>청소 X</span> <b>${P.off.length}</b><span class="dot">·</span><span>끝난 방</span> <b>${P.done.length}</b></summary><div class="fsms">${P.off.concat(P.done).map(x => fsMini(x, twoB)).join("")}</div></details>` : ""}`;
     return `<div class="fs" id="fsView">${head}${card}${sum}<div class="fslist">${body}</div>
@@ -5361,7 +5368,8 @@
   const fsOkText = (act, id, room) => `✓ ${room ? room.no + " " : ""}${act === "done" ? ((svcRows().find(y => y.id === id) || {}).type === "stay" ? "청소 완료" : "입실 가능") : FS_OK[act] || "저장됨"}`;
   document.addEventListener("pointerdown", e => { const r = e.target.closest && e.target.closest("[data-fsrow]"); if (r) st.fsRoom = r.dataset.fsrow; }, true);
   document.addEventListener("click", e => {
-    const t = e.target.closest && e.target.closest("[data-fslang], [data-fsopen], [data-fssend], [data-fsack], [data-fslogout]"); if (!t) return;
+    const t = e.target.closest && e.target.closest("[data-fslang], [data-fsopen], [data-fssend], [data-fsack], [data-fslogout], [data-fsall]"); if (!t) return;
+    if (t.dataset.fsall) { tabMem.set("fsAll", t.dataset.fsall === "1" ? OPS.ymd(Date.now()) : ""); render(); window.scrollTo(0, 0); return; }   // 배정이 없는 날 전체 방 보기 · 닫기
     if (t.dataset.fslang) { $("langBtn").click(); render(); return; }   // 머리줄 언어 단추와 같은 동작(기기에 저장)
     if (t.dataset.fsopen) { fsSheet(t.dataset.fsopen); return; }
     if (t.dataset.fssend) { fsSend(t.dataset.fskind, t.dataset.fssend, t); return; }

@@ -224,7 +224,11 @@
   // [web] 2026-12-03 야간매니저처럼 두 건물을 함께 맡는 직원은 부서장·SYSTEM OWNER가 설정에서 사람별로 "본관·신관 모두"를 켠다(settings main.bothB = 계정 id 목록)
   const bothKey = () => OPS.Auth ? (OPS.Auth.kind === "personal" ? OPS.Auth.uid || "" : "") : (mem.get("staffTestUid", "") ? "test:" + mem.get("staffTestUid", "") : "");
   const bothOk = () => { const k = bothKey(), L = (st.settings && st.settings.bothB) || []; return !!k && L.includes(k); };
-  const bLocked = () => multiB() && !OPS.isMgr(st.role) && !bothOk() && (OPS.Auth ? !(OPS.Auth.owner || OPS.Auth.head) : mem.get("staffTest", "") === "1");
+  // [web] 2026-12-06 대표 지시: 프론트 일반 직원도 본관/신관 화면을 바꿔 볼 수 있다(키핑 · 시설은 지금처럼 근무 동 고정).
+  //       bScoped = 근무 동이 있는 일반 직원(프론트 포함): 근무 시작 때 동을 고르고, 인수 확인 · 새 업무 알림 · 긴급 알림은 근무 동 기준 — 지금 그대로
+  //       bLocked = 그 가운데 화면까지 근무 동에 고정되는 직원(키핑 · 시설): 동 고르기 단추가 없고, 불출 · 분실물의 동 칸도 근무 동으로 고정
+  const bScoped = () => multiB() && !OPS.isMgr(st.role) && !bothOk() && (OPS.Auth ? !(OPS.Auth.owner || OPS.Auth.head) : mem.get("staffTest", "") === "1");
+  const bLocked = () => bScoped() && st.role !== "FO";
   const tabMem = { get(k) { try { return sessionStorage.getItem("ops." + k) || ""; } catch (e) { return ""; } }, set(k, v) { try { v ? sessionStorage.setItem("ops." + k, v) : sessionStorage.removeItem("ops." + k); } catch (e) {} } };
   const bOk = id => !!(st.master && st.master.buildings && st.master.buildings.some(b => b.id === id));
   const bName = id => ((st.master && st.master.buildings || []).find(b => b.id === id) || {}).name || "";
@@ -232,13 +236,16 @@
     const s = tabMem.get("workB:" + st.role); if (bOk(s)) return s;
     const d = myDuty(); return d && bOk(d.b) ? d.b : "";
   }
+  const scopeB = () => workB() || st.rb;   // 근무 동이 있는 직원의 "내 동"(알림 · 인수 확인 기준). 화면이 고정된 직원은 보는 동과 같다
+  // 프론트 일반 직원이 근무 동이 아닌 동을 보고 있을 때: 동 고르기 옆에 알리고, 한 번에 돌아가는 단추
+  const bAwayNote = () => { const w = bScoped() && !bLocked() ? workB() : ""; return w && bOk(st.rb) && st.rb !== w ? `<span class="bwork away" role="status"><b>${esc(bName(st.rb))}</b> 보는 중 · 근무 동은 ${esc(bName(w))}<button type="button" class="lnk" data-rb="${esc(w)}" data-rbback="1">${esc(bName(w))}으로</button></span>` : ""; };
   function setWorkB(id) { if (!bOk(id)) return; tabMem.set("workB:" + st.role, id); setRb(id, false); }
   // [web] 2026-12-04 ERR-028: 불출 · 분실물 · 업무 보내기의 동 기본값. 근무 건물이 고정된 직원 = 근무 동, 그 밖 = 지금 보고 있는 동(전체를 보는 중이면 빈칸).
   //       fixB: 한 동만 보는 직원의 근무 동(있으면 동 칸을 숨기고 그 동으로 고정)
   const fixB = () => bLocked() ? workB() : "";
   const defB = () => !multiB() ? "" : fixB() || (bOk(st.rb) ? st.rb : "");
   // 건물 고르기 칩 자리: 고정된 직원에게는 근무 건물 표시만
-  const bPick = mk => !multiB() ? "" : !bLocked() ? mk() : workB()
+  const bPick = mk => !multiB() ? "" : !bLocked() ? mk() + bAwayNote() : workB()
     ? `<span class="bwork" title="근무 건물은 부서장만 바꿀 수 있습니다. 바꾸려면 근무 끝 뒤 다시 근무 시작">${esc(bName(st.rb) || "건물")} 근무</span>`
     : `<span class="bwork pre" title="근무 시작 때 건물을 고르면 그 건물 화면만 보입니다">${esc(bName(st.rb) || "건물")} · 근무 건물 고르기 전</span>`;
   const rbList = (M, all) => (all || rbAllOk() ? [{ id: "all", name: "전체" }] : []).concat(M.buildings);
@@ -250,7 +257,8 @@
       const m = mem.get("rb:" + st.role, "");
       // 키핑은 처음에 청소표 내 담당 방이 많은 동으로(이름을 골랐을 때)
       const mine = ok(m) ? "" : mineB();
-      setRb(ok(m) ? m : ok(mine) ? mine : ok(st.svcB) ? st.svcB : M.buildings[0].id, false);
+      const w = bScoped() ? workB() : "";   // 프론트 일반 직원: 처음은 근무 동(보는 동은 그 뒤 직접 바꾼다)
+      setRb(ok(w) ? w : ok(m) ? m : ok(mine) ? mine : ok(st.svcB) ? st.svcB : M.buildings[0].id, false);
     }
     else if (st.rb !== "all" && !ok(st.rb)) st.rb = "all";
   }
@@ -294,7 +302,7 @@
   const hoFor = (dept, since, b) => (st.handoffs || []).filter(h => h.dept === dept && h.at >= since && (!h.b || h.b === b)).sort((a, b2) => b2.at - a.at)[0] || null;
   const hoAny = (dept, since) => (st.handoffs || []).some(h => h.dept === dept && h.at >= since);
   // 이 사람이 인수 확인할 동: 동이 하나면 [""](부서 전체) · 야간 파트 = 모든 동 · 근무 건물 고정 직원 = 근무 건물 · 부서장 = 지금 고른 동
-  const hoScope = () => !multiB() ? [""] : bothOk() ? st.master.buildings.map(b => b.id) : [bLocked() ? (workB() || st.rb) : st.rb].filter(bOk);
+  const hoScope = () => !multiB() ? [""] : bothOk() ? st.master.buildings.map(b => b.id) : [bScoped() ? scopeB() : st.rb].filter(bOk);
   // 넘어온 것(이번 근무 시작 전에 생겨 아직 안 끝난 것) 가운데 아직 인수 확인 안 된 동의 것 + (그 근무에 아무도 확인 안 했으면) 위치 없는 공통 업무
   function carryOf(r, S0, P0) {
     const old = x => (x.createdAt || x.at || 0) < S0;
@@ -377,7 +385,7 @@
     if (common.length) { const k = recs.find(x => x.items.length) || recs[0]; k.items = k.items.concat(common); }
     if (multiB()) recs = recs.filter(x => x.items.length);
     // 부서장 · SYSTEM OWNER가 자기 근무 건물이 아닌 동을 확인하면 "대신 확인"으로 남긴다(야간 파트·근무 건물 고정 직원은 자기 몫)
-    const proxy = b => multiB() && !bLocked() && !bothOk() && workB() !== b;
+    const proxy = b => multiB() && !bScoped() && !bothOk() && workB() !== b;
     try {
       for (const x of recs) {
         await Store.add(COL_HO, Object.assign({ dept: r, at: Date.now(), shiftStart: S0, by: a.name || "", uid: a.uid || "", role: r, propertyId: OPS.CTX.propertyId, items: x.items },
@@ -2896,7 +2904,7 @@
     if (st.rdate !== OPS.ymd(Date.now())) return [];
     const K = boardSets(); if (!K) return [];
     // [web] 2026-12-03 근무 건물이 고정된 직원은 그 건물 객실만 센다
-    const lk = bLocked(), BM = boardM(), inRbId = id => !lk || !BM.rooms[id] || BM.rooms[id].b === st.rb;
+    const lk = bScoped(), BM = boardM(), inRbId = id => !lk || !BM.rooms[id] || BM.rooms[id].b === st.rb;
     const n = k => (K.sets[k] ? (lk ? [...K.sets[k]].filter(inRbId).length : K.sets[k].size) : 0), nowMin = new Date().getHours() * 60 + new Date().getMinutes(), r = st.role;
     const it = (k, label, tone, tab, title) => ({ k, label, tone, n: n(k), tab: tab || "board", title: title || "" });
     // [web] 입실 준비: 12시부터 알림, 14시부터 또는 15시까지 못 맞출 것으로 보이면 빨강
@@ -3818,7 +3826,7 @@
     const on = new Set((st.settings && st.settings.bothB) || []);
     const rows = list.slice().sort((a, b) => (on.has(b.uid) - on.has(a.uid)) || a.dept.localeCompare(b.dept) || a.name.localeCompare(b.name));
     return `<section class="card bothc"><h2>본관·신관 모두 보는 직원 <span class="c">${list.filter(u => on.has(u.uid)).length}</span></h2>
-      <p class="sub">야간매니저처럼 두 건물을 함께 맡는 사람만 켜 주십시오. 켜면 그 사람은 근무 시작 때 고른 건물로 시작하되 화면에서 본관·신관을 바꿀 수 있습니다. 끄면 근무 건물 화면만 보입니다. 부서장·SYSTEM OWNER는 원래 모두 봅니다. 직원·권한에서 직함 "야간 매니저"를 고르면 여기에도 자동으로 켜집니다.</p>
+      <p class="sub">야간매니저처럼 두 건물을 함께 맡는 사람만 켜 주십시오. 켜면 그 사람은 근무 시작 때 고른 건물로 시작하되 화면에서 본관·신관을 바꿀 수 있습니다. 끄면 근무 건물 화면만 보입니다(키핑 · 시설). 프론트 직원은 켜지 않아도 본관·신관 화면을 바꿔 볼 수 있습니다(2026-12-06~ · 인수 확인과 새 업무 알림은 근무 건물 기준). 부서장·SYSTEM OWNER는 원래 모두 봅니다. 직원·권한에서 직함 "야간 매니저"를 고르면 여기에도 자동으로 켜집니다.</p>
       <p class="sub bothn"><b>프론트 직원을 켜면 야간 파트로 봅니다.</b> 야간 기록(예약 오류·시설·컴플레인)을 야간 파트끼리 함께 보고, 앞 근무자가 남긴 건의 상태·처리 예정일도 바꿀 수 있습니다(건별 금액이 보입니다). 야간 근무자가 아니면 켜지 마십시오.</p>
       ${rows.length ? `<div class="bothl">${rows.map(u => `<label class="setrow"><span><b>${esc(u.name)}</b><small>${esc(OPS.deptName(u.dept))}</small></span><input type="checkbox" data-bothb="${esc(u.uid)}" ${on.has(u.uid) ? "checked" : ""}></label>`).join("")}</div>`
         : `<p class="sub">${own ? "" : esc(OPS.deptName(A.dept)) + " "}활성 개인 계정이 없습니다.</p>`}
@@ -4099,7 +4107,7 @@
   function incomingCheck(list) {
     const ids = new Set(list.map(t => t.id));
     if (!inSeen.tasks) { inSeen.tasks = ids; return; }
-    const fresh = list.filter(t => !inSeen.tasks.has(t.id) && t.fromDept && t.fromDept !== st.role && t.toDept === st.role && Core.isOpen(t) && (!bLocked() || inBT(t, st.rb)));
+    const fresh = list.filter(t => !inSeen.tasks.has(t.id) && t.fromDept && t.fromDept !== st.role && t.toDept === st.role && Core.isOpen(t) && (!bScoped() || inBT(t, scopeB())));
     inSeen.tasks = ids;
     if (!fresh.length || st.locked) return;
     const t = fresh[0];
@@ -4108,7 +4116,7 @@
   function incomingDeliv(list) {
     const ids = new Set(list.map(d => d.id));
     if (!inSeen.deliv) { inSeen.deliv = ids; return; }
-    const fresh = list.filter(d => !inSeen.deliv.has(d.id) && OPS.Desk.isOpen(d) && d.role !== st.role && (!bLocked() || inBD(d, st.rb)));
+    const fresh = list.filter(d => !inSeen.deliv.has(d.id) && OPS.Desk.isOpen(d) && d.role !== st.role && (!bScoped() || inBD(d, scopeB())));
     inSeen.deliv = ids;
     if (!fresh.length || st.locked || st.role !== "HK") return;
     const d = fresh[0];
@@ -4116,7 +4124,7 @@
   }
   function incomingBar() {
     if (st.locked || st.rdate !== OPS.ymd(Date.now())) return "";
-    const L = Core.sort(incomingFor(st.role).filter(t => !bLocked() || inBT(t, st.rb)));   // 근무 건물이 고정된 직원은 그 건물 것만
+    const L = Core.sort(incomingFor(st.role).filter(t => !bScoped() || inBT(t, scopeB())));   // 근무 건물이 있는 직원은 그 건물 것만(프론트가 다른 동을 보고 있어도 근무 동 것)
     if (!L.length) return "";
     return `<div class="inbar" role="alert"><b class="inh">다른 부서에서 온 것 ${L.length}</b><div class="inl">${L.slice(0, 3).map(t => `<button type="button" class="inb ${t.priority === "긴급" ? "hot" : ""}" data-open="${esc(t.id)}"><small>${esc(OPS.deptName(t.status === "완료 대기" ? t.toDept : t.fromDept))} →</small> ${t.room ? `<b>${esc(t.room)}</b> ` : ""}${esc(t.status === "완료 대기" ? "완료 확인: " + t.title : t.title)}</button>`).join("")}${L.length > 3 ? `<button type="button" class="inb more" data-tab="work">외 ${L.length - 3}건 · 작업대</button>` : ""}</div></div>`;
   }
@@ -4153,10 +4161,10 @@
   function dutyBar() {
     if (st.locked || OPS.isMgr(st.role) || st.tab === "shift" || !st.store) return "";
     if (myDuty()) return "";
-    const must = bLocked() && !workB();   // 근무 건물이 고정되는 직원은 건물을 고를 때까지 닫지 못한다
+    const must = bScoped() && !workB();   // 근무 건물이 있는 직원은 건물을 고를 때까지 닫지 못한다
     if (!must && mem.get("dutyHide", "") === String(shiftStart())) return "";
     const me = dutyMe();
-    return `<div class="dutybar"><span>근무 시작 전입니다${me ? ` (${esc(me.name)})` : ""}.${must ? " 근무 건물을 고르면 그 건물 화면만 보입니다." : ""}</span>${me ? dutyStartBtns("sm") : `<button type="button" class="btn sm main" data-tab="shift">근무 시작(이름 고르기)</button>`}${must ? "" : `<button type="button" class="lnk" data-duty="hide">닫기</button>`}</div>`;
+    return `<div class="dutybar"><span>근무 시작 전입니다${me ? ` (${esc(me.name)})` : ""}.${must ? (bLocked() ? " 근무 건물을 고르면 그 건물 화면만 보입니다." : " 근무 건물을 골라 주십시오. 그 건물 화면으로 시작하고, 다른 동도 볼 수 있습니다.") : ""}</span>${me ? dutyStartBtns("sm") : `<button type="button" class="btn sm main" data-tab="shift">근무 시작(이름 고르기)</button>`}${must ? "" : `<button type="button" class="lnk" data-duty="hide">닫기</button>`}</div>`;
   }
   document.addEventListener("click", async e => {
     const b = e.target.closest("[data-duty]"); const be = e.target.closest("[data-dutyend]");
@@ -5147,7 +5155,7 @@
     extLinks();
     connBanner();
     const mine = t => OPS.isMgr(st.role) || (t.toDept === st.role && t.status !== "완료 대기") || (t.fromDept === st.role && t.status === "완료 대기");
-    const hot = st.tasks.filter(t => Core.isOpen(t) && t.priority === "긴급" && t.status !== "보류" && mine(t) && (!bLocked() || inBT(t, st.rb)));   // 근무 건물이 고정된 직원은 그 건물 긴급만
+    const hot = st.tasks.filter(t => Core.isOpen(t) && t.priority === "긴급" && t.status !== "보류" && mine(t) && (!bScoped() || inBT(t, scopeB())));   // 근무 건물이 있는 직원은 그 건물 긴급만
     const a = $("alert");
     a.style.display = hot.length ? "block" : "none";
     a.textContent = hot.length ? `긴급 ${hot.length}건: ` + hot.slice(0, 3).map(t => (t.room ? t.room + " " : "") + t.title).join(" / ") + (hot.length > 3 ? " 외" : "") : "";

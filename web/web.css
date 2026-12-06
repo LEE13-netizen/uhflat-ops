@@ -1425,6 +1425,9 @@ body.ctltv .viewsw{display:none!important}
 .dutybar [data-dutyb]{margin-left:4px}
 .bawayl{background:light-dark(#FFF4DF,#4A3108);border-left:3px solid #E8A33D}
 .bwork.pre{border-style:dashed;font-weight:600;opacity:.85}
+/* [web] 2026-12-06 프론트 일반 직원이 근무 동이 아닌 동을 보는 중 */
+.bwork.away{background:light-dark(#FFF4DF,#4A3108);color:var(--ink);border-color:#E8A33D;font-weight:600;white-space:normal;flex-wrap:wrap;margin:6px 0 0}
+.bwork.away .lnk{margin-left:6px;font-weight:700;min-height:28px}
 .dacts [data-dutyask]{flex:1 1 100%}
 /* [web] 2026-12-03 가입 승인·직접 추가: 프론트 야간 파트(본관·신관 모두) */
 .sp-form .sp-chk[hidden]{display:none}

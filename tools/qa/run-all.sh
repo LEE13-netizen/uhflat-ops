@@ -113,5 +113,7 @@ say "6. 배포 버전(휴대폰 캐시)"
 bash "$QA/ops-v-check.sh" || FAIL=1
 say "7. 야간 검수 저장 연결(나이트 오딧 2차, DB 규칙 0030 — 서버 모음 · 판 확인 · 로그인 없음 막기)"
 node "$QA/na-store-test.js" "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
+say "8. 정산 엔진 분리(청소 · DB 변환 — na/ 원본과 글자 · 결과가 같은지)"
+node "$QA/settle-parity.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|^\[SKIP\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
 say "결과: $([ $FAIL = 0 ] && echo 통과 || echo 실패)  (기록: $W)"
 exit $FAIL

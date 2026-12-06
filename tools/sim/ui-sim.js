@@ -136,52 +136,57 @@ async function step(id, fn) { if (ONLY && !ONLY.test(id)) return; try { await fn
     rec("U11 두 기기 실시간(로컬 한계)", "NOTE", `키핑 화면(새로 고침 없이) 418 줄 ${seen ? "보임" : "안 보임"} — 로컬 1인 모드는 기기 사이 실시간이 없어 이 값은 판정에 쓰지 않음(시험 DB에서 확인)`);
     await hk.close(); await fo.close();
   });
-  // U12 · U13 밤 시간(대표 정정 2026-12-06): 하우스맨 22:00 · 시설 19:00 퇴근 뒤 불출 · 하자는 프론트가 직접 해결. 발견만 기록(고치지 않음)
+  // U12~U15 프론트가 직접 해결하는 시간(대표 답 2026-12-06): 하우스맨 11:00~22:00 · 시설 11:00~19:00 밖의 불출 · 하자. 발견만 기록(고치지 않음)
   //   ① 프론트가 OPS에 직접 완료를 기록할 수 있는가(화면 단추 · 서버 규칙) ② 몇 번 누르는가 ③ 아침에 키핑 · 시설이 보는가 ④ 못 고친 하자가 아침까지 남는가
   const viewOf = p => p.evaluate(() => (document.getElementById("view") || document.body).innerText.replace(/\s+/g, " "));
   const FOA = { name: "시험 프론트", uid: "t-fo", role: "FO" };
-  await step("U12 밤 불출 — 프론트 직접 완료", async () => {
-    let p = await open(ctx, "fo", D + "T22:30:00+09:00");
-    const id = await p.evaluate(async a => (await window.OPS.Desk.request({ roomId: "main-209", b: "main", building: "본관", no: "209", items: { big: 2 }, method: "hang" }, a)).id, FOA);
-    await p.close(); p = await open(ctx, "fo", D + "T22:31:00+09:00");
+  const delivCase = (ID, P) => step(ID, async () => {
+    let p = await open(ctx, "fo", P.create);
+    const id = await p.evaluate(async ([a, no]) => (await window.OPS.Desk.request({ roomId: "main-" + no, b: "main", building: "본관", no, items: { big: 2 }, method: "hang" }, a)).id, [FOA, P.no]);
+    await p.close(); p = await open(ctx, "fo", P.create2);
     // 접힌 칸(details) 안에 있어도 센다(펼치면 보이는 단추)
     let btn = 0, cancelBtn = 0; for (const tab of ["work", "desk"]) { if (await menu(p, tab)) { btn += await p.locator(`[data-desk="done"][data-id="${id}"], [data-desk="go"][data-id="${id}"]`).count(); cancelBtn += await p.locator(`[data-desk="cancel"][data-id="${id}"]`).count(); } }
     const srv = await p.evaluate(async ([id, a]) => { try { const d = (JSON.parse(localStorage.getItem("opsFrame:v1:deliveries") || "{}"))[id]; await window.OPS.Desk.done(Object.assign({ id }, d), a); return "저장됨"; } catch (e) { return "거절: " + e.message; } }, [id, FOA]);
     await p.close();
-    p = await open(ctx, "hk", "2026-12-03T08:05:00+09:00"); await menu(p, "work"); const hkW = await viewOf(p); await menu(p, "desk"); const hkD = await viewOf(p);
+    p = await open(ctx, "hk", P.arrive); await menu(p, "work"); const hkW = await viewOf(p); await menu(p, "desk"); const hkD = await viewOf(p);
     const doc = await p.evaluate(id => (JSON.parse(localStorage.getItem("opsFrame:v1:deliveries") || "{}"))[id] || null, id); await p.close();
-    const seen = /209/.test(hkW + hkD);
-    rec("U12 밤 불출 — 프론트 직접 완료", btn ? "PASS" : "FAIL", `① 화면: 프론트에 이 불출의 '가는 중'·'완료' 단추 ${btn}개(취소 단추 ${cancelBtn}개) · 서버 규칙(시험판 검사기, deliveries 쓰기 규칙 없음): 프론트 완료 ${srv} ② 누름 수: 화면 단추가 없어 기록할 길 없음${btn ? "" : "(취소로 지우면 '완료'가 아닌 '취소'로 남음)"} ③ 키핑 다음 날 08:05 작업대·재고 화면에 209 ${seen ? "보임" : "안 보임"} · 기록 처리자 ${doc && doc.done ? doc.done.role + "/" + doc.done.by : "없음"}`, { kind: btn ? "" : "기능 결함 후보(기록 구멍)" });
+    const seen = new RegExp(P.no).test(hkW + hkD);
+    rec(ID, btn ? "PASS" : "FAIL", `① 화면: 프론트에 이 불출의 '가는 중'·'완료' 단추 ${btn}개(취소 단추 ${cancelBtn}개) · 서버 규칙(시험판 검사기, deliveries 쓰기 규칙 없음): 프론트 완료 ${srv} ② 누름 수: 화면 단추가 없어 기록할 길 없음${btn ? "" : "(취소로 지우면 '완료'가 아닌 '취소'로 남음)"} ③ 키핑 출근(${P.arriveTxt}) 작업대·재고 화면에 ${P.no} ${seen ? "보임" : "안 보임"} · 기록 처리자 ${doc && doc.done ? doc.done.role + "/" + doc.done.by : "없음"}`, { kind: btn ? "" : "기능 결함 후보(기록 구멍)" });
   });
-  await step("U13 밤 하자 — 프론트 직접 처리 · 못 고친 것은 시설로", async () => {
-    let p = await open(ctx, "fo", D + "T21:00:00+09:00"); let taps = 0; const tap = async l => { taps++; await l.click({ timeout: 4000 }); await p.waitForTimeout(250); };
+  const defectCase = (ID, P) => step(ID, async () => {
+    let p = await open(ctx, "fo", P.dCreate); let taps = 0; const tap = async l => { taps++; await l.click({ timeout: 4000 }); await p.waitForTimeout(250); };
     await menu(p, "work"); taps += 2;
     const has = async s0 => (await p.locator(s0).filter({ visible: true }).count()) > 0;
     let made = "";
     if (await has("#fTitle")) {
       if (await has("#fBld")) { await p.selectOption("#fBld", "main"); taps++; }   // 지금 보는 동(본관). 다른 동을 고르면 그 동 화면에서만 보임
       await p.fill("#fRoom", "1105"); taps++;
-      await p.fill("#fTitle", "시험 밤 하자 샤워기 헤드"); taps++;
+      await p.fill("#fTitle", P.title); taps++;
       if (await has("#fTo")) { await p.selectOption("#fTo", "FO"); taps++; }
       await tap(p.locator('#newForm button[type=submit]'));
       made = (await p.locator("#fMsg").innerText().catch(() => "")).trim(); await p.waitForTimeout(600);
     }
-    const task = () => p.locator(".task[data-open]", { hasText: "시험 밤 하자 샤워기 헤드" }).filter({ visible: true }).first();
+    const task = () => p.locator(".task[data-open]", { hasText: P.title }).filter({ visible: true }).first();
     const steps = []; let reopened = false;
     if (!(await task().count())) {   // 등록 직후 목록에 없으면: 화면을 다시 열고(사람이 메뉴를 다시 누르는 것과 같음) 찾는다
-      reopened = true; await p.close(); p = await open(ctx, "fo", D + "T21:02:00+09:00"); await menu(p, "work"); taps += 2;
+      reopened = true; await p.close(); p = await open(ctx, "fo", P.dCreate2); await menu(p, "work"); taps += 2;
     }
     for (let k = 0; k < 3; k++) { const b = task().locator("[data-act]").first(); if (!(await b.count())) break; steps.push(await b.innerText()); await tap(b); await p.waitForTimeout(400); }
-    const st1 = await p.evaluate(() => { const m = JSON.parse(localStorage.getItem("opsFrame:v1:tasks") || "{}"); const t = Object.values(m).find(x => x.title === "시험 밤 하자 샤워기 헤드"); return t ? t.status + "/" + t.toDept : "없음"; });
+    const st1 = await p.evaluate(title => { const m = JSON.parse(localStorage.getItem("opsFrame:v1:tasks") || "{}"); const t = Object.values(m).find(x => x.title === title); return t ? t.status + "/" + t.toDept : "없음"; }, P.title);
     // 못 고친 하자(부품 필요): 시설로 긴급
-    await p.evaluate(async a => window.OPS.Core.createTask({ kind: "repair", title: "시험 밤 하자 부품 필요", room: "1106", building: "annex", roomId: "annex-1106", toDept: "FM", priority: "긴급" }, a), FOA);
+    await p.evaluate(async ([a, ti, no]) => window.OPS.Core.createTask({ kind: "repair", title: ti, room: no, building: "annex", roomId: "annex-" + no, toDept: "FM", priority: "긴급" }, a), [FOA, P.hardTitle, P.hardNo]);
     await p.close();
-    p = await open(ctx, "fo", "2026-12-03T07:50:00+09:00"); await menu(p, "shift"); const left = (await p.locator(".hvi").allInnerTexts().catch(() => [])).join(" | ").replace(/\s+/g, " "); await p.close();
-    p = await open(ctx, "fm", "2026-12-03T08:05:00+09:00"); const fmHome = await viewOf(p); await menu(p, "work"); const fmWork = await viewOf(p); await p.close();
-    p = await open(ctx, "hk", "2026-12-03T08:05:00+09:00"); await menu(p, "work"); const hkWork = await viewOf(p); await p.close();
+    p = await open(ctx, "fo", P.handover); await menu(p, "shift"); const left = (await p.locator(".hvi").allInnerTexts().catch(() => [])).join(" | ").replace(/\s+/g, " "); await p.close();
+    p = await open(ctx, "fm", P.arrive); const fmHome = await viewOf(p); await menu(p, "work"); const fmWork = await viewOf(p); await p.close();
+    p = await open(ctx, "hk", P.arrive); await menu(p, "work"); const hkWork = await viewOf(p); await p.close();
     const done = /^완료\//.test(st1);
-    rec("U13 밤 하자 — 프론트 직접 처리 · 못 고친 것은 시설로", done ? "PASS" : "FAIL", `① 화면: 받을 부서를 '프론트'로 적어 등록 "${made.slice(0, 30)}" → ${reopened ? "등록 직후 목록에 안 보여 다시 엶 → " : ""}단추 ${steps.join(" → ") || "없음"} → 상태 ${st1} ② 누름 ${taps}번(메뉴 2 · 동 · 호수 · 제목 · 받을 부서 · 등록 · 처리 단추, 글자 입력 포함) ③ 아침: 시설 작업대에 프론트 처리분 ${/샤워기 헤드/.test(fmWork + fmHome) ? "보임" : "안 보임"} · 키핑 작업대 ${/샤워기 헤드/.test(hkWork) ? "보임" : "안 보임"} ④ 부품 필요(시설로 긴급): 시설 08:05 ${/부품 필요/.test(fmHome + fmWork) ? "보임" : "안 보임"} · 프론트 07:50 마감 '남은 것' ${/부품 필요|1106/.test(left) ? "있음" : "없음"}`, { kind: done ? "" : "기능 결함 후보" });
+    rec(ID, done ? "PASS" : "FAIL", `① 화면: 받을 부서를 '프론트'로 적어 등록 "${made.slice(0, 30)}" → ${reopened ? "등록 직후 목록에 안 보여 다시 엶 → " : ""}단추 ${steps.join(" → ") || "없음"} → 상태 ${st1} ② 누름 ${taps}번(메뉴 2 · 동 · 호수 · 제목 · 받을 부서 · 등록 · 처리 단추, 글자 입력 포함) ③ 출근(${P.arriveTxt}): 시설 작업대에 프론트 처리분 ${new RegExp(P.title).test(fmWork + fmHome) ? "보임" : "안 보임"} · 키핑 작업대 ${new RegExp(P.title).test(hkWork) ? "보임" : "안 보임"} ④ 부품 필요(시설로 긴급): 시설 ${P.arriveTxt} ${new RegExp(P.hardTitle).test(fmHome + fmWork) ? "보임" : "안 보임"} · 프론트 ${P.handoverTxt} 마감 '남은 것' ${new RegExp(P.hardTitle + "|" + P.hardNo).test(left) ? "있음" : "없음"}`, { kind: done ? "" : "기능 결함 후보" });
   });
+  // 밤(22:00~다음 날 11:00 불출, 19:00~다음 날 11:00 하자)과 아침(08:00~11:00)을 같은 네 가지로 본다. 하우스맨 · 시설 출근 11:00(대표 답 12/6)
+  await delivCase("U12 밤 불출 — 프론트 직접 완료", { create: D + "T22:30:00+09:00", create2: D + "T22:31:00+09:00", no: "209", arrive: "2026-12-03T11:05:00+09:00", arriveTxt: "다음 날 11:05" });
+  await defectCase("U13 밤 하자 — 프론트 직접 처리 · 못 고친 것은 시설로", { dCreate: D + "T21:00:00+09:00", dCreate2: D + "T21:02:00+09:00", title: "시험 밤 하자 샤워기 헤드", hardTitle: "시험 밤 하자 부품 필요", hardNo: "1106", handover: "2026-12-03T07:50:00+09:00", handoverTxt: "07:50", arrive: "2026-12-03T11:05:00+09:00", arriveTxt: "다음 날 11:05" });
+  await delivCase("U14 아침(08~11) 불출 — 프론트 직접 완료", { create: "2026-12-03T09:00:00+09:00", create2: "2026-12-03T09:01:00+09:00", no: "210", arrive: "2026-12-03T11:05:00+09:00", arriveTxt: "11:05" });
+  await defectCase("U15 아침(08~11) 하자 — 프론트 직접 처리 · 못 고친 것은 시설로", { dCreate: "2026-12-03T09:10:00+09:00", dCreate2: "2026-12-03T09:12:00+09:00", title: "시험 아침 하자 전등", hardTitle: "시험 아침 하자 부품 필요", hardNo: "1107", handover: "2026-12-04T07:50:00+09:00", handoverTxt: "다음 날 07:50", arrive: "2026-12-03T11:05:00+09:00", arriveTxt: "11:05" });
   await browser.close();
   const sum = { pass: R.filter(r => r.res === "PASS").length, fail: R.filter(r => r.res === "FAIL").length, note: R.filter(r => r.res === "NOTE").length, error: R.filter(r => r.res === "ERROR").length };
   console.log(`결과: PASS ${sum.pass} · FAIL ${sum.fail} · NOTE ${sum.note} · ERROR ${sum.error}`);

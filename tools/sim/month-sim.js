@@ -71,10 +71,10 @@ const arriving = (rid, d) => stays.get(rid).find(s => s.a === d) || null;
 
 // ---------- 직원 35 + 운영 계정 ----------
 // [가정] 팀장 1 = 프론트 총괄 팀장(부서장), 총괄 2 = 총괄매니저(책임자). 키핑 20 안에 본관·신관 하우스키핑 팀장(부서장) 2.
-// 근무(2026-12-06 대표 답: 24시간 근무는 프론트만. 하우스맨 22:00 퇴근, 시설 19:00 퇴근. 출근 시각은 답 없음 → [가정] 08:00)
+// 근무(2026-12-06 대표 답: 24시간 근무는 프론트만. 하우스맨 11:00~22:00, 시설 11:00~19:00. 그 밖 시간의 불출 · 하자는 프론트가 직접)
 //   프론트 10 = 3조 24시간(08~08) 근무 후 48시간 휴무[가정: 3조] / 팀장·총괄 = 평일 09~18[가정](총괄 2명은 하루씩 번갈아 주말 포함)
-//   키핑 룸메이드 = 08:30~17:30, 주 6일[가정] / 하우스맨 2 = 하루 1명씩 번갈아 08:00~22:00[출근 가정] / 시설 2 = 하루 1명씩 번갈아 08:00~19:00[출근 가정]
-const HM_ON = "08:00", HM_OFF = "22:00", FM_ON = "08:00", FM_OFF = "19:00";
+//   키핑 룸메이드 = 08:30~17:30, 주 6일[가정] / 하우스맨 2 = 하루 1명씩 번갈아[가정: 하루 1명] 11:00~22:00 / 시설 2 = 하루 1명씩 번갈아[가정: 하루 1명] 11:00~19:00
+const HM_ON = "11:00", HM_OFF = "22:00", FM_ON = "11:00", FM_OFF = "19:00";
 const staff = [];
 const mk = (id, dept, role, extra) => { const c = W.mkClient(id, Object.assign({ dept, role, actor: { dept, head: role === "head", owner: dept === "MG" }, a: { name: id, uid: "u-" + id, role: dept }, net: dept === "HK" ? 1.6 : 1 }, extra)); staff.push(c); return c; };
 for (let i = 1; i <= 10; i++) mk("FO" + pad(i), "FO", "staff", { team: (i - 1) % 3 });
@@ -190,8 +190,11 @@ function planDay(d) {
   // 밤(대표 정정 2026-12-06): 하우스맨 22:00 · 시설 19:00 퇴근 뒤의 불출 · 하자는 **프론트가 직접 해결**(다른 부서로 보내지 않음)
   //  · 밤 불출: 프론트가 요청을 적고 직접 "완료"까지 기록(foNight)
   //  · 시설 퇴근 뒤 하자 [가정] 1건/일: 70%는 간단(프론트가 '받을 부서 = 프론트'로 적고 직접 진행 중 → 완료), 30%는 부품 · 외부 업체라 못 고침 → 시설로 긴급(아침에 처리)
-  sched.at(T(d, HM_OFF), () => foNight(d));
-  { const t = T(d, FM_OFF) + R.flow.int(10, 740) * MIN; const r = R.flow.pick(day.stay.concat(day.arr).map(x => x.r)); const hard = R.flow.chance(0.3);
+  // 프론트 직접 불출: 22:00 ~ 다음 날 11:00(다음 날 아침 08:00~11:00 포함). 첫날은 아침 08:00~11:00도
+  sched.at(T(d, HM_OFF), () => foNight(T(d, HM_ON) + DAY));
+  if (d === 0) sched.at(T(d, "08:00"), () => foNight(T(d, HM_ON)));
+  // 시설 퇴근 뒤 하자: 19:10 ~ 다음 날 10:50(시설 출근 11:00 전)
+  { const t = T(d, FM_OFF) + R.flow.int(10, 940) * MIN; const r = R.flow.pick(day.stay.concat(day.arr).map(x => x.r)); const hard = R.flow.chance(0.3);
     if (r) { const key = (hard ? "night-hard|" : "night-easy|") + d; L.tasks.push({ d, kind: "repair", key, need: true, night: true, hard });
       sched.at(t, async () => { const c = foPick();
         const res = await doWork(c, () => OPS.Core.createTask({ kind: "repair", title: hard ? "야간 하자(부품 필요)" : "야간 하자(프론트 처리)", room: r.no, building: r.b, roomId: r.id, toDept: hard ? "FM" : "FO", priority: hard ? "긴급" : "주의" }, c.a), hard ? "야간 하자 → 시설" : "야간 하자 직접");
@@ -265,15 +268,15 @@ async function hmLoop(c, d) {
   await doWork(c, () => OPS.Desk.go(x, c.a), "불출 가는 중");
   sched.at(sched.now() + Math.max(4, R.flow.norm(9, 3)) * MIN, async () => { await doWork(c, () => OPS.Desk.done(x, c.a), "불출 완료"); hmLoop(c, d); });
 }
-// 밤 불출: 프론트 근무자가 열린 불출을 직접 가는 중 → 완료(22:00 ~ 다음 날 08:00)
-async function foNight(d) {
-  if (sched.now() >= T(d, "07:55")) return;
-  const fo = onFO(d); const c = fo[Math.floor(sched.now() / (37 * MIN)) % fo.length];
+// 하우스맨이 없는 시간: 프론트 근무자가 열린 불출을 직접 가는 중 → 완료(22:00 ~ 다음 날 11:00). until = 하우스맨 출근 시각
+async function foNight(until) {
+  if (sched.now() >= until - 5 * MIN) return;
+  const dd = Math.floor((sched.now() - T0) / DAY); const fo = onFO(dd); const c = fo[Math.floor(sched.now() / (37 * MIN)) % fo.length];
   const open = Array.from(W.cget(c, "deliveries").values()).filter(x => !x.go && !x.done && !x.cancel).sort((a, b) => a.at - b.at);
-  if (!open.length) { sched.at(sched.now() + 5 * MIN, () => foNight(d)); return; }
+  if (!open.length) { sched.at(sched.now() + 5 * MIN, () => foNight(until)); return; }
   const x = open[0];
   const g = await doWork(c, () => OPS.Desk.go(x, c.a), "밤 불출 가는 중(프론트)");
-  sched.at(sched.now() + Math.max(3, R.flow.norm(8, 3)) * MIN, async () => { const r = await doWork(c, () => OPS.Desk.done(x, c.a), "밤 불출 완료(프론트)"); if (r.ok) W.M.nightFoDeliv = (W.M.nightFoDeliv || 0) + 1; else W.M.nightFoDelivFail = (W.M.nightFoDelivFail || 0) + 1; foNight(d); });
+  sched.at(sched.now() + Math.max(3, R.flow.norm(8, 3)) * MIN, async () => { const r = await doWork(c, () => OPS.Desk.done(x, c.a), "밤 불출 완료(프론트)"); if (r.ok) W.M.nightFoDeliv = (W.M.nightFoDeliv || 0) + 1; else W.M.nightFoDelivFail = (W.M.nightFoDelivFail || 0) + 1; foNight(until); });
 }
 async function fmLoop(c, d) {
   if (sched.now() >= T(d, FM_OFF)) return;   // 19:00 퇴근
@@ -477,9 +480,12 @@ function followH1({ d, rid }) {
   const nf = tasks.filter(t => !inWin(t.createdAt, FM_ON, FM_OFF) && t.kind === "repair");
   const nfEasy = nf.filter(t => t.toDept === "FO"), nfHard = nf.filter(t => t.toDept === "FM");
   const nfHardStart = nfHard.filter(t => t.startedAt).map(t => (t.startedAt - t.createdAt) / MIN);
+  const isMorning = t => { const h = new Date(t).getHours(); return h >= 8 && h < 11; };
+  const split = (arr, at) => ({ night: arr.filter(x => !isMorning(at(x))).length, morning: arr.filter(x => isMorning(at(x))).length });
   const gaps = {
-    note: "밤 시간(하우스맨 " + HM_OFF + " · 시설 " + FM_OFF + " 퇴근 뒤)은 프론트가 직접 해결(대표 정정 12/6). 엔진 · 서버 수준 측정 — 화면 단추 · 누름 수 · 아침 인계는 ui-sim U12 · U13",
-    hours: { houseman: HM_ON + "~" + HM_OFF, facility: FM_ON + "~" + FM_OFF + " (출근 시각은 [가정])" },
+    note: "하우스맨(" + HM_ON + "~" + HM_OFF + ") · 시설(" + FM_ON + "~" + FM_OFF + ") 근무 밖의 불출 · 하자는 프론트가 직접 해결(대표 답 12/6). 아침 08~11시는 split08to11. 엔진 · 서버 수준 측정 — 화면 단추 · 누름 수 · 출근 때 인계는 ui-sim U12~U15",
+    hours: { houseman: HM_ON + "~" + HM_OFF, facility: FM_ON + "~" + FM_OFF },
+    split08to11: { deliveries: split(nd, x => x.at), deliveriesDoneByFront: split(ndFo, x => x.at), defects: split(nf, t => t.createdAt), defectsSimpleByFront: split(nfEasy, t => t.createdAt), defectsNeedFacility: split(nfHard, t => t.createdAt) },
     nightDeliveries: { count: nd.length, doneByFront: ndFo.length, frontDoneRejected: W.M.nightFoDelivFail || 0, leftForMorning: ndLeft, avgWaitMin: avgMin(ndWait) },
     afterHoursDefects: { count: nf.length, simpleByFront: nfEasy.length, simpleCompletedByFront: W.M.nightFoFixed || 0, frontMoveRejected: W.M.nightFoFixFail || 0,
       needsFacility: nfHard.length, facilityUntouchedTillMorning: nfHard.filter(t => !t.startedAt || t.startedAt >= nextOn(t.createdAt, FM_ON)).length, facilityStillOpenAtEnd: nfHard.filter(t => OPS.OPEN.has(t.status)).length, avgMinToStart: avgMin(nfHardStart) }

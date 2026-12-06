@@ -88,6 +88,34 @@ try { ca = A.SDB.convert(wa.rows || wa, { main: null, annex: null }); } catch (e
 try { cb = B.SDB.convert(wbb.rows || wbb, { main: null, annex: null }); } catch (e) { cb = { err: e.message }; }
 rec("DB 변환: 변환 결과가 원본과 같음", same(ca, cb), cb && cb.err ? "둘 다 같은 오류: " + cb.err : "");
 
+// ③ 예약표 · 플랫폼 파일 읽기(js/settle/sheet-platform.js): 화면 없이 혼자 돌고, 손으로 계산한 기대값과 같음
+//   (계산 부분은 ① 글자 대조로 na/ 원본과 같다는 것을 이미 확인 — 여기서는 빠진 선언 없이 돌아가는지와 값)
+const spCtx = ctxOf(); spCtx.window = {};
+vm.runInContext(fs.readFileSync(path.join(ROOT, "js/settle/sheet-platform.js"), "utf8"), spCtx);
+const SP = (spCtx.window.OPS || {}).Settle && spCtx.window.OPS.Settle.sp;   // 모듈은 window가 있으면 window.OPS에 붙는다
+rec("예약표·플랫폼: 새 모듈이 화면 없이 불러와짐(OPS.Settle.sp)", !!(SP && SP.parsePlatformFile && SP.buildSheetNights), "");
+if (SP) {
+  rec("예약번호 맞추는 열쇠 normKey: 영문·숫자만 · 대문자", SP.normKey("ab-12 3") === "AB123", SP.normKey("ab-12 3"));
+  rec("금액 읽기 parseAmount: 쉼표·원 빼기", SP.parseAmount("1,234원") === 1234 && SP.parseAmount("") === null, String(SP.parseAmount("1,234원")));
+  const defs = Object.keys(SP.CHANNEL_DEFS), detected = defs.filter(ch => SP.detectChannel(SP.CHANNEL_DEFS[ch].signature.slice()) === ch);
+  rec("플랫폼 알아내기: 채널 표의 머리줄 모양마다 그 채널로", detected.length === defs.length, detected.length + "/" + defs.length + " (" + defs.join("·") + ")");
+  // 가짜 여기어때 정산 파일 2줄(하나는 취소) → 수수료 0% · 입금 예정 금액 그대로
+  const aoa = [["통합예약번호", "파트너 예약번호", "예약자", "입금 예정 금액", "입실 일시", "퇴실 일시", "취소 일시", "연락처"],
+    ["Y100001", "P1", "가*", "120,000", "2026-12-01 15:00", "2026-12-03 11:00", "", ""],
+    ["Y100002", "P2", "나*", 80000, "2026-12-02 15:00", "2026-12-03 11:00", "2026-11-30 10:00", ""]];
+  const wbk = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wbk, XLSX.utils.aoa_to_sheet(aoa), "Sheet1");
+  const entry = { name: "fake.xlsx", wb: XLSX.read(XLSX.write(wbk, { type: "buffer", bookType: "xlsx" }), { type: "buffer" }) };
+  let err = null; try { SP.parsePlatformFile(entry); } catch (e) { err = e.message; }
+  const rows = entry.rows || [];
+  rec("플랫폼 파일: 여기어때로 알아냄 · 2줄 · 금액 120,000 / 80,000 · 두 번째 취소", !err && entry.channelType === "여기어때" && rows.length === 2 && rows[0].amount === 120000 && rows[1].amount === 80000 && !rows[0].cancelled && !!rows[1].cancelled,
+    err || `${entry.channelType} ${rows.map(r => r.resNo + ":" + r.amount + (r.cancelled ? "(취소)" : "")).join(" ")}`);
+  rec("플랫폼 파일: 예약번호 색인(byResNo)", !!(entry.byResNo && entry.byResNo[SP.normKey("Y100001")] || entry.byResNo && entry.byResNo["Y100001"]), Object.keys(entry.byResNo || {}).join(","));
+  rec("% 수수료 반올림 허용차 pctRoundEps = max(2, ceil(금액 × 0.0002)) (% 수수료일 때만)", SP.pctRoundEps({ feeDerived: "pct", rawAmount: 1000000 }) === 200 && SP.pctRoundEps({ feeDerived: "pct", rawAmount: 5000 }) === 2 && SP.pctRoundEps({ feeDerived: "none", rawAmount: 1000000 }) === 0,
+    [SP.pctRoundEps({ feeDerived: "pct", rawAmount: 1000000 }), SP.pctRoundEps({ feeDerived: "pct", rawAmount: 5000 }), SP.pctRoundEps({ feeDerived: "none", rawAmount: 1000000 })].join(","));
+  rec("코멘트에서 채널 · 예약번호 읽기", SP.extractChannelFromComment("아고다\n예약번호 1234567890") === "아고다" && SP.extractReservationNo("아고다\n예약번호 1234567890") === "1234567890",
+    SP.extractChannelFromComment("아고다\n예약번호 1234567890") + " / " + SP.extractReservationNo("아고다\n예약번호 1234567890"));
+}
+
 const f = R.filter(x => !x).length;
 console.log(f ? `SOME FAIL ${f}` : "ALL PASS");
 process.exit(f ? 1 : 0);

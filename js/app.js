@@ -4512,6 +4512,7 @@
   // 로그인 화면으로 돌아가지 않는다. 큰 시계와 부서별 할 일 숫자만 보이고, 객실 번호·내용은 가린다.
   // 풀 때 "누가 씁니까"에서 부서를 고르면 바로 그 부서 화면으로 열린다. 보안 장치가 아니라 공용 기기 가림막이다.
   function lockOn(on) {
+    if (on) naHandoff(false);   // 2026-12-06 잠그면 야간 검수(na/) 출입 표도 지운다
     if (on && OPS.Auth) { OPS.Auth.lock(); return; }   // [web] 잠금은 로그아웃(PIN 화면으로)
     st.locked = !!on; mem.set("locked", on ? "1" : "");
     if (on) { drawer(false); try { if ($("dlg").open) $("dlg").close(); } catch (e) {} st.svcEdit = null; }
@@ -4545,16 +4546,25 @@
   function soon() { if (soonId) return; const f = () => { soonId = 0; render(); }; soonId = (window.requestAnimationFrame || (fn => setTimeout(fn, 16)))(f); }
   function switchRole(r) { if (!canRole(r)) { flash(OPS.deptName(OPS.Auth.dept) + " 로그인은 다른 부서로 바꿀 수 없습니다. 잠금 후 해당 부서 계정으로 들어오십시오."); return; } st.role = r;   /* [web] */ fitTab(); mem.set("role", st.role); history.replaceState(history.state, "", "#" + st.role.toLowerCase()); st.formTo = null; render(); toTop(); }
 
-  // ---------- 야간 검수(NIGHT AUDIT) 연결(v0.20) ----------
-  // 프론트·관리자 = 서초 직원용. 이 시스템 소유자에게는 관리자용도 보인다. 열리는지는 각 화면의 공유 설정이 정한다.
-  const NA_LINKS = { staff: "https://claude.ai/artifact/B4G15SSoyixAr1EscfmZtn", admin: "https://claude.ai/artifact/Ju83Y5zkPHigfGubuHL7ZS" };
+  // ---------- 야간 검수(NIGHT AUDIT) 연결 ----------
+  // [web] 2026-12-06 대표 지시("나이트 오딧 전체를 OPS에 반영, 한 곳에서"): claude.ai 아티팩트 새 창 → OPS 안의 na/ 화면.
+  //   프론트·관리자에게 보임. 소유자 = 관리자용(관리 메뉴 포함), 그 밖 = 직원용. 이 기기에 12시간짜리 표(opsNA:v1)를 남겨 na/가 읽는다.
+  //   한계: 화면에서만 나누는 것이고 야간 검수 자료는 그 기기 안에 저장된다(공용 서버 저장은 DB 규칙 승인 뒤).
+  const NA_KEY = "opsNA:v1", NA_TTL = 12 * 3600e3;
+  function naHandoff(show) {
+    try {
+      if (!show) { localStorage.removeItem(NA_KEY); return; }
+      const name = (OPS.Auth && (OPS.Auth.name || OPS.Auth.label)) || OPS.deptName(st.role);
+      localStorage.setItem(NA_KEY, JSON.stringify({ edition: adminOk() ? "full" : "staff", name, exp: Date.now() + NA_TTL }));
+    } catch (e) {}
+  }
   function extLinks() {
     const box = $("extLinks"), h = $("extH"); if (!box) return;
-    const show = st.role === "FO" || OPS.isMgr(st.role);
+    const show = !st.locked && (st.role === "FO" || OPS.isMgr(st.role));
     box.hidden = !show; if (h) h.hidden = !show;
+    naHandoff(show);
     if (!show) { box.innerHTML = ""; return; }
-    const a = (url, t, sub) => `<a class="extlink" href="${url}" target="_blank" rel="noopener noreferrer"><span>${esc(t)}<small>${esc(sub)}</small></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a>`;
-    box.innerHTML = a(NA_LINKS.staff, "야간 검수 (직원용)", "UHC NIGHT AUDIT SEOCHO · 새 창") + (st.owner ? a(NA_LINKS.admin, "야간 검수 (관리자용)", "소유자에게만 보임 · 새 창") : "");
+    box.innerHTML = `<a class="extlink" href="na/" id="naLink"><span>야간 검수<small>${esc(adminOk() ? "관리자용 · 정산 대조 · 월 매출 · 청소 정산" : "정산 대조 · 월 매출 · 청소 정산")}</small></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>`;
   }
 
   // [web] 2026-11-29 화면 유지: 버튼을 누르거나 다른 기기가 저장해 목록이 다시 그려져도 보던 자리를 지킨다.

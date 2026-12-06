@@ -4,6 +4,8 @@
 //   ② 직원 목록: 예전에 적은 직함 = "직함 다시 고르기", 직함 기준과 권한이 다르면 표시
 //   ③ 정보 수정(창 3번 → 한 줄 양식): 직함을 그대로 두면 권한 그대로, 바꾸면 한 번 묻고 권한을 맞춤, 야간 매니저를 떼면 야간 파트도 꺼짐
 //   ④ 부서장: 줄 수 있는 직함만 보임(부서장 직함 없음)
+//   ⑤ 2026-12-06 직함 정리(대표 지시): 키핑 팀장 = "본관 · 신관 하우스키핑 팀장"(부서장), 예전 "하우스키핑 팀장"은 예전 직함 ·
+//      직원 목록의 표시는 누르면 그 줄의 정보 수정이 열리는 단추(부서장 줄은 관리자(OWNER)에게만) · 목록 머리에 몇 명인지 · 권한이 내려가면 확인 글에 알림
 //   서버 함수 · 계정 표는 시험 안에서 대역으로(ui-grade · ui-night와 같은 방식)
 const { open, chromium } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
@@ -50,13 +52,16 @@ const P = (id, name, dept, o) => Object.assign({ user_id: id, login_id: name, na
       P('u-mis', '정다름', 'fo', { lead: true, title: '매니저' }),                     // 직함 기준(일반)과 다름(책임자)
       P('u-nt', '박야간', 'fo', { title: '야간 매니저' }),
       P('u-hk', '한메이드', 'hk', { title: '룸메이드' }),
+      P('u-hko', '오옛팀', 'hk', { role: 'dept_admin', title: '하우스키핑 팀장' }),    // 예전 직함(부서장)
+      P('u-hkm', '육하맨', 'hk', { role: 'dept_admin', title: '하우스맨' }),            // 직함 기준(일반)과 다름(부서장)
+      P('u-nil', '칠빈칸', 'fo', { title: '' }),                                        // 직함 빈칸
       P('p1', '신청일', 'fo', { pending: true, active: false }), P('p2', '신청이', 'hk', { pending: true, active: false }), P('p3', '신청삼', 'fm', { pending: true, active: false })]);
     await openPanel(page);
     const row = id => page.locator(`#spPend tr[data-pu="${id}"]`);
     const o1 = await opts(page, '#spPend tr[data-pu="p1"] select.sp-pt'), o2 = await opts(page, '#spPend tr[data-pu="p2"] select.sp-pt'), o3 = await opts(page, '#spPend tr[data-pu="p3"] select.sp-pt');
     const old = await page.evaluate(() => document.querySelectorAll('#spPend .sp-pr, #spPend .sp-pn, #spPend input.sp-pt').length);
     const th = await page.evaluate(() => [...document.querySelectorAll('#spPend thead th')].map(x => x.textContent).join(','));
-    rec('승인 대기: 직함은 부서별 고정 목록에서 고름(적는 칸 · 권한 칸 · 야간 파트 체크 없음)', o1 === '직함 고르기/매니저/야간 매니저/총괄매니저/총괄 팀장' && o2 === '직함 고르기/룸메이드/하우스맨/하우스키핑 팀장' && o3 === '직함 고르기/시설 팀장' && old === 0 && /직함 → 권한/.test(th) && !/직급/.test(th), `프론트 ${o1} · 키핑 ${o2} · 시설 ${o3} · 예전 칸 ${old} · 머리줄 ${th}`);
+    rec('승인 대기: 직함은 부서별 고정 목록에서 고름(적는 칸 · 권한 칸 · 야간 파트 체크 없음)', o1 === '직함 고르기/매니저/야간 매니저/총괄매니저/총괄 팀장' && o2 === '직함 고르기/룸메이드/하우스맨/본관 하우스키핑 팀장/신관 하우스키핑 팀장' && o3 === '직함 고르기/시설 팀장' && old === 0 && /직함 → 권한/.test(th) && !/직급/.test(th), `프론트 ${o1} · 키핑 ${o2} · 시설 ${o3} · 예전 칸 ${old} · 머리줄 ${th}`);
     await calls(page);
     await row('p1').locator('[data-sp="approve"]').click(); await page.waitForTimeout(500);
     const c0 = await calls(page), m0 = await msgOf(page);
@@ -66,10 +71,10 @@ const P = (id, name, dept, o) => Object.assign({ user_id: id, login_id: name, na
     await row('p1').locator('[data-sp="approve"]').click(); await page.waitForTimeout(900);
     const c1 = await calls(page), m1 = await msgOf(page), r1 = await rowTxt(page, '신청일');
     rec('"총괄매니저"로 승인 → 안내 "권한: 책임자" · 승인 뒤 책임자 지정 요청 · 목록에 책임자', n1 === '권한: 책임자' && c1 === 'approve:p1:총괄매니저:FO → set_lead:p1:true' && /권한 책임자/.test(m1) && /\| 책임자$/.test(r1), `안내 "${n1}" · ${c1} · ${r1}`);
-    await row('p2').locator('select.sp-pt').selectOption('하우스키핑 팀장'); await page.waitForTimeout(250);
+    await row('p2').locator('select.sp-pt').selectOption('본관 하우스키핑 팀장'); await page.waitForTimeout(250);
     await row('p2').locator('[data-sp="approve"]').click(); await page.waitForTimeout(900);
     const c2 = await calls(page), r2 = await rowTxt(page, '신청이');
-    rec('"하우스키핑 팀장"으로 승인 → 승인 요청에 부서장 · 목록에 부서장', c2 === 'approve:p2:하우스키핑 팀장:dept_admin:HK' && /\| 부서장$/.test(r2), `${c2} · ${r2}`);
+    rec('"본관 하우스키핑 팀장"으로 승인 → 승인 요청에 부서장 · 목록에 부서장', c2 === 'approve:p2:본관 하우스키핑 팀장:dept_admin:HK' && /\| 부서장$/.test(r2), `${c2} · ${r2}`);
     await row('p3').locator('select.sp-pt').selectOption('시설 팀장'); await page.waitForTimeout(200);
     await row('p3').locator('select.sp-pd').selectOption('FO'); await page.waitForTimeout(300);
     const o3b = await opts(page, '#spPend tr[data-pu="p3"] select.sp-pt'), v3 = await row('p3').locator('select.sp-pt').inputValue();
@@ -114,6 +119,38 @@ const P = (id, name, dept, o) => Object.assign({ user_id: id, login_id: name, na
     await page.selectOption('#spTitle', '관리자'); await page.waitForTimeout(200);
     const mgN = await page.locator('#spGrade').textContent();
     rec('관리 부서 직접 추가: 직함 "관리자" 하나 · 관리자(OWNER) 권한은 여기서 줄 수 없다고 안내(일반으로 만들어짐)', mgT.o === '직함 고르기/관리자' && /권한: 일반/.test(mgN) && /관리자\(OWNER\) 권한은 여기서 줄 수 없습니다/.test(mgN), `${mgT.o} · "${mgN}"`);
+    // ---- 2026-12-06 직함 정리
+    const mark = id => page.evaluate(u => { const tr = [...document.querySelectorAll('#staffPanel .sp-t tbody tr')].find(t => t.querySelector(`[data-sp="edit"][data-u="${u}"]`)); const m = tr && tr.querySelector('.sp-tfix'); return m ? { tag: m.tagName, txt: m.textContent.trim(), h: Math.round(m.getBoundingClientRect().height) } : null; }, id);
+    const head = () => page.evaluate(() => { const h = document.querySelector('#staffPanel .sp-tfixn'); return { n: h ? +(h.textContent.match(/(\d+)명/) || [0, -1])[1] : 0, marks: document.querySelectorAll('#staffPanel .sp-t tbody .sp-tfix').length }; });
+    const h0 = await head(), mo = await mark('u-hko'), mm = await mark('u-hkm'), mn = await mark('u-nil'), mok = await mark('u-hk');
+    rec('목록 머리 "직함 다시 고를 직원 n명" = 줄의 표시 개수 · 맞는 직원에는 표시 없음', h0.n === h0.marks && h0.n >= 4 && mok === null, `머리 ${h0.n}명 · 표시 ${h0.marks}개 · 룸메이드 줄 ${JSON.stringify(mok)}`);
+    rec('예전 "하우스키핑 팀장" · 빈칸 = "직함 다시 고르기" 단추, 하우스맨인데 부서장 = "직함 기준(일반)과 다름" 단추(누를 높이 32 이상)',
+      !!mo && mo.tag === 'BUTTON' && /직함 다시 고르기/.test(mo.txt) && !!mn && mn.tag === 'BUTTON' && /직함 다시 고르기/.test(mn.txt) && !!mm && mm.tag === 'BUTTON' && /직함 기준\(일반\)과 다름/.test(mm.txt) && Math.min(mo.h, mn.h, mm.h) >= 32, JSON.stringify([mo, mn, mm]));
+    const tfix = async id => { await page.locator(`#staffPanel .sp-tfix[data-u="${id}"]`).click(); await page.waitForTimeout(300); };
+    const form = () => page.evaluate(() => { const f = document.getElementById('spEdit'); return f ? { u: f.dataset.u, sel: f.elements.title.value, first: f.elements.title.options[0].textContent, opts: [...f.elements.title.options].map(o => o.textContent).join('/'), note: document.getElementById('spEGrade').textContent, focus: document.activeElement && document.activeElement.id } : null; });
+    await calls(page); log.length = 0;
+    await tfix('u-hko'); const f1 = await form();
+    await tfix('u-hko'); const f1b = await form();
+    rec('표시를 누르면 그 줄의 정보 수정이 열리고 직함 칸에 커서 · 다시 눌러도 닫히지 않음 · 예전 직함은 "그대로 두기" · 목록에 본관 · 신관 팀장',
+      !!f1 && f1.u === 'u-hko' && f1.sel === '하우스키핑 팀장' && /하우스키핑 팀장 \(그대로 두기\)/.test(f1.first) && /본관 하우스키핑 팀장\/신관 하우스키핑 팀장$/.test(f1.opts) && /지금 권한: 부서장 · 예전 직함/.test(f1.note) && f1.focus === 'spETitle' && !!f1b && f1b.u === 'u-hko', JSON.stringify(f1));
+    await page.selectOption('#spETitle', '본관 하우스키핑 팀장'); await page.waitForTimeout(200);
+    const n8 = await page.locator('#spEGrade').textContent();
+    await page.locator('#spEdit button.main').click(); await page.waitForTimeout(900);
+    const c8 = await calls(page), dl8 = log.filter(x => /^dialog/.test(x)).length, m8 = await mark('u-hko'), r8 = await rowTxt(page, '오옛팀');
+    rec('예전 팀장 → "본관 하우스키핑 팀장": 권한은 같은 부서장이라 묻지 않고 직함만 저장 · 표시 사라짐', n8 === '권한: 부서장' && c8 === 'update:u-hko:본관 하우스키핑 팀장' && dl8 === 0 && m8 === null && /본관 하우스키핑 팀장 \| 부서장$/.test(r8), `"${n8}" · ${c8} · 창 ${dl8} · ${r8}`);
+    log.length = 0;
+    await tfix('u-hkm'); await page.selectOption('#spETitle', '신관 하우스키핑 팀장'); await page.locator('#spEdit button.main').click(); await page.waitForTimeout(900);
+    const c9 = await calls(page), dl9 = log.filter(x => /^dialog/.test(x)).length, m9 = await mark('u-hkm'), r9 = await rowTxt(page, '육하맨');
+    rec('하우스맨인데 부서장 → "신관 하우스키핑 팀장": 직함만 저장(권한 요청 · 확인 창 없음) · 표시 사라짐', c9 === 'update:u-hkm:신관 하우스키핑 팀장' && dl9 === 0 && m9 === null && /신관 하우스키핑 팀장 \| 부서장$/.test(r9), `${c9} · 창 ${dl9} · ${r9}`);
+    log.length = 0;
+    await tfix('u-head'); await page.selectOption('#spETitle', '매니저'); await page.waitForTimeout(200);
+    await page.locator('#spEdit button.main').click(); await page.waitForTimeout(900);
+    const c10 = await calls(page), dl10 = log.filter(x => /^dialog/.test(x)), r10 = await rowTxt(page, '최부장');
+    rec('권한이 내려가는 직함(부서장 → "매니저")을 고르면 확인 글에 "권한이 낮아집니다" · 확인하면 직함 저장 뒤 부서장 해제',
+      dl10.length === 1 && /부서장 → 일반/.test(dl10[0]) && /권한이 낮아집니다/.test(dl10[0]) && c10 === 'update:u-head:매니저 → set_role:u-head:staff' && /매니저 \| 일반$/.test(r10), `${dl10[0] || '창 없음'} · ${c10} · ${r10}`);
+    rec('권한이 올라가는 확인 글에는 "낮아집니다" 없음 · 기준에 맞추며 내려갈 때(책임자 → 일반)는 있음', !/낮아집니다/.test(dl4[0] || '') && /낮아집니다/.test(dl6[0] || ''), `올림 "${dl4[0]}" · 맞춤 "${dl6[0]}"`);
+    const h1 = await head();
+    rec('고친 만큼 머리의 숫자가 줄어듦', h1.n === h1.marks && h1.n === h0.n - 3, `전 ${h0.n} → 후 ${h1.n} · 표시 ${h1.marks}`);
     const txt = await page.evaluate(() => document.getElementById('staffPanel').textContent);
     rec('직원·권한 창에 "직급" · "책임 매니저" 글자 없음', !/직급|책임 매니저/.test(txt), (txt.match(/직급|책임 매니저/g) || []).join(',') || '없음');
     rec('콘솔 오류 없음(관리자)', !log.filter(x => /^(error|pageerror)/.test(x)).length, log.filter(x => /^(error|pageerror)/.test(x)).slice(0, 3).join(' | ') || '없음');
@@ -123,7 +160,8 @@ const P = (id, name, dept, o) => Object.assign({ user_id: id, login_id: name, na
     const { ctx, page, log } = await open(b, { role: 'fo', time: '2026-12-04T15:00:00+09:00' });
     await mount(page, { user_id: 'u-head', role: 'dept_admin', dept_id: 'd-fo' }, [
       P('owner1', '관리자', 'mg', { role: 'super_admin', title: '관리자' }), P('u-head', '최부장', 'fo', { role: 'dept_admin', title: '총괄 팀장' }),
-      P('u-mgr', '이매니저', 'fo', { title: '매니저' }), P('u-hk', '한메이드', 'hk', { title: '룸메이드' }), P('p1', '신청일', 'fo', { pending: true, active: false })]);
+      P('u-mgr', '이매니저', 'fo', { title: '매니저' }), P('u-hk', '한메이드', 'hk', { title: '룸메이드' }), P('p1', '신청일', 'fo', { pending: true, active: false }),
+      P('u-old', '구매니', 'fo', { title: '프론트 매니저' }), P('u-h2', '둘팀장', 'fo', { role: 'dept_admin', title: '프론트 팀장' })]);
     await openPanel(page);
     const o1 = await opts(page, '#spPend tr[data-pu="p1"] select.sp-pt');
     await page.evaluate(() => { document.getElementById('spAddBox').open = true; });
@@ -138,7 +176,29 @@ const P = (id, name, dept, o) => Object.assign({ user_id: id, login_id: name, na
     await page.locator('#staffPanel [data-sp="edit"][data-u="u-mgr"]').click(); await page.waitForTimeout(300);
     const o3 = await opts(page, '#spETitle');
     rec('부서장의 정보 수정 직함 목록에도 부서장 직함 없음', o3 === '직함 고르기/매니저/야간 매니저/총괄매니저', o3);
+    const mk = await page.evaluate(() => { const g = u => { const tr = [...document.querySelectorAll('#staffPanel .sp-t tbody tr')].find(t => t.querySelector(`[data-sp="edit"][data-u="${u}"]`)); const m = tr && tr.querySelector('.sp-tfix'); return m ? m.tagName + ':' + m.textContent.trim() + ':' + (m.getAttribute('title') || '') : ''; }; return { old: g('u-old'), h2: g('u-h2') }; });
+    await page.locator('#staffPanel .sp-tfix[data-u="u-old"]').click(); await page.waitForTimeout(300);
+    const fu = await page.evaluate(() => { const f = document.getElementById('spEdit'); return f ? f.dataset.u : ''; });
+    rec('부서장 화면: 일반 직원의 예전 직함 = 누르는 단추(정보 수정 열림) · 다른 부서장의 예전 직함 = 누를 수 없는 표시("관리자(OWNER)가 바꿉니다")',
+      /^BUTTON:직함 다시 고르기/.test(mk.old) && fu === 'u-old' && /^SPAN:직함 다시 고르기/.test(mk.h2) && /관리자\(OWNER\)가 바꿉니다/.test(mk.h2), JSON.stringify(mk) + ` · 열린 줄 ${fu}`);
     rec('콘솔 오류 없음(부서장)', !log.filter(x => /^(error|pageerror)/.test(x)).length, log.filter(x => /^(error|pageerror)/.test(x)).slice(0, 3).join(' | ') || '없음');
+    await ctx.close();
+  }
+  { // ================= 부서장(키핑 · 본관 팀장): 2026-12-06 직함 정리 =================
+    const { ctx, page, log } = await open(b, { role: 'hk', mobile: true, time: '2026-12-06T10:00:00+09:00' });
+    await mount(page, { user_id: 'u-hkh', role: 'dept_admin', dept_id: 'd-hk' }, [
+      P('owner1', '관리자', 'mg', { role: 'super_admin', title: '관리자' }), P('u-hkh', '최부장', 'hk', { role: 'dept_admin', title: '본관 하우스키핑 팀장' }),
+      P('u-rm', '한메이드', 'hk', { title: '룸메이드' }), P('u-x', '옛직함', 'hk', { title: '메이드' }), P('p5', '신청오', 'hk', { pending: true, active: false })]);
+    await openPanel(page);
+    const o1 = await opts(page, '#spPend tr[data-pu="p5"] select.sp-pt');
+    const k = await page.evaluate(() => { const g = u => { const tr = [...document.querySelectorAll('#staffPanel .sp-t tbody tr')].find(t => t.querySelector(`[data-sp="edit"][data-u="${u}"]`)); const m = tr && tr.querySelector('.sp-tfix'); return m ? { tag: m.tagName, h: Math.round(m.getBoundingClientRect().height) } : null; };
+      const h = document.querySelector('#staffPanel .sp-tfixn'); return { self: g('u-hkh'), rm: g('u-rm'), x: g('u-x'), head: h ? h.textContent.trim() : '' }; });
+    rec('키핑 부서장(본관 팀장): 줄 수 있는 직함 = 룸메이드 · 하우스맨(팀장 직함 없음) · 자기 줄 "본관 하우스키핑 팀장"에는 표시 없음',
+      o1 === '직함 고르기/룸메이드/하우스맨' && k.self === null && k.rm === null, `승인 ${o1} · 내 줄 ${JSON.stringify(k.self)}`);
+    await page.locator('#staffPanel .sp-tfix[data-u="u-x"]').click(); await page.waitForTimeout(300);
+    const fx = await page.evaluate(() => { const f = document.getElementById('spEdit'); if (!f) return null; const r = f.getBoundingClientRect(); return { u: f.dataset.u, l: Math.round(r.left), rt: Math.round(r.right), w: innerWidth, opts: [...f.elements.title.options].map(o => o.textContent).join('/') }; });
+    rec('휴대폰 폭: 표시 단추 높이 32 이상 · 머리에 1명 · 누르면 정보 수정이 화면 폭 안에 열림', !!k.x && k.x.tag === 'BUTTON' && k.x.h >= 32 && /1명/.test(k.head) && !!fx && fx.u === 'u-x' && fx.l >= 0 && fx.rt <= fx.w, JSON.stringify(k.x) + ` · ${k.head} · ${JSON.stringify(fx)}`);
+    rec('콘솔 오류 없음(키핑 부서장)', !log.filter(x => /^(error|pageerror)/.test(x)).length, log.filter(x => /^(error|pageerror)/.test(x)).slice(0, 3).join(' | ') || '없음');
     await ctx.close();
   }
   { // ================= 부서장(시설): 시설 직함은 "시설 팀장"(부서장)뿐 → 줄 수 있는 직함이 없다(2026-12-04 대표 결정) =================

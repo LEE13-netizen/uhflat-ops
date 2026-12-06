@@ -45,6 +45,10 @@ const closeDlg = p => p.evaluate(() => { const d = document.getElementById('dlg'
     const c1 = await card(p);
     rec('본관 근무자: 넘어온 것 = 본관 업무 + 위치 없는 공통 업무(신관 업무 없음) · 단추 "본관 인수 확인 (2건)"',
       c1 && c1.main && c1.common && !c1.annex && /본관 인수 확인 \(2건\)/.test(c1.btn), JSON.stringify(c1));
+    // 2026-12-06 프론트 일반 직원은 신관으로 바꿔 볼 수 있다 — 그래도 인수 확인은 근무 동(본관) 몫이고 "대신 확인"이 아니다
+    await p.locator('[data-rb="annex"]').filter({ visible: true }).first().click(); await p.waitForTimeout(500);
+    const c1v = await card(p), note1 = await p.evaluate(() => (document.querySelector('.bwork.away') || {}).textContent || '');
+    rec('본관 근무자가 신관을 보는 중에도: 넘어온 것 · 인수 확인 단추는 본관 몫 그대로', c1v && c1v.main && c1v.common && !c1v.annex && /본관 인수 확인 \(2건\)/.test(c1v.btn) && /신관 보는 중/.test(note1), JSON.stringify(c1v) + ' · ' + note1);
     await p.locator('[data-handoff]').first().click(); await p.waitForTimeout(700);
     const h1 = await hos(p), c1b = await card(p), l1 = await holine(p);
     rec('누르면 본관 기록 1건(공통 포함 2건) · 카드 사라짐 · "본관 인수 확인" 줄', h1.join(',') === 'main:2c' && !c1b && /본관 인수 확인/.test(l1) && !/대신/.test(l1), `기록 ${h1.join(',')} · 카드 ${!!c1b} · ${l1}`);

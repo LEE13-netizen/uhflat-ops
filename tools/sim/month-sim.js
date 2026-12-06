@@ -187,9 +187,19 @@ function planDay(d) {
   }
   hm0.forEach(c => sched.at(T(d, HM_ON), () => hmLoop(c, d)));
   fm0.forEach(c => sched.at(T(d, FM_ON), () => fmLoop(c, d)));
-  // [가정] 시설 퇴근(19:00) 뒤 ~ 다음 날 07:30에 시설 긴급 1건/일(프론트가 등록: 누수 · 전기 등). 운영 공백 측정용
-  { const t = T(d, FM_OFF) + R.flow.int(10, 740) * MIN; const r = R.flow.pick(day.stay.concat(day.arr).map(x => x.r)); const key = "night-fm|" + d;
-    if (r) { L.tasks.push({ d, kind: "repair", key, need: true, night: true }); sched.at(t, () => { const c = foPick(); return doWork(c, () => OPS.Core.createTask({ kind: "repair", title: "야간 긴급(시설 퇴근 뒤)", room: r.no, building: r.b, roomId: r.id, toDept: "FM", priority: "긴급" }, c.a), "야간 시설 긴급"); }); } }
+  // 밤(대표 정정 2026-12-06): 하우스맨 22:00 · 시설 19:00 퇴근 뒤의 불출 · 하자는 **프론트가 직접 해결**(다른 부서로 보내지 않음)
+  //  · 밤 불출: 프론트가 요청을 적고 직접 "완료"까지 기록(foNight)
+  //  · 시설 퇴근 뒤 하자 [가정] 1건/일: 70%는 간단(프론트가 '받을 부서 = 프론트'로 적고 직접 진행 중 → 완료), 30%는 부품 · 외부 업체라 못 고침 → 시설로 긴급(아침에 처리)
+  sched.at(T(d, HM_OFF), () => foNight(d));
+  { const t = T(d, FM_OFF) + R.flow.int(10, 740) * MIN; const r = R.flow.pick(day.stay.concat(day.arr).map(x => x.r)); const hard = R.flow.chance(0.3);
+    if (r) { const key = (hard ? "night-hard|" : "night-easy|") + d; L.tasks.push({ d, kind: "repair", key, need: true, night: true, hard });
+      sched.at(t, async () => { const c = foPick();
+        const res = await doWork(c, () => OPS.Core.createTask({ kind: "repair", title: hard ? "야간 하자(부품 필요)" : "야간 하자(프론트 처리)", room: r.no, building: r.b, roomId: r.id, toDept: hard ? "FM" : "FO", priority: hard ? "긴급" : "주의" }, c.a), hard ? "야간 하자 → 시설" : "야간 하자 직접");
+        if (hard || !res.ok) return;
+        const r1 = await doWork(c, () => OPS.Core.move(res.value, "진행 중", c.a), "야간 하자 시작(프론트)");
+        if (r1.ok) sched.at(sched.now() + R.flow.int(10, 30) * MIN, () => doWork(c, () => OPS.Core.move(r1.value, "완료", c.a), "야간 하자 완료(프론트)").then(x => { W.M.nightFoFixed = (W.M.nightFoFixed || 0) + (x.ok ? 1 : 0); if (!x.ok) W.M.nightFoFixFail = (W.M.nightFoFixFail || 0) + 1; }));
+        else W.M.nightFoFixFail = (W.M.nightFoFixFail || 0) + 1;
+      }); } }
   // 분실물: 키핑이 등록 → 프론트가 며칠 안에 상태 바꿈
   for (let i = 0; i < P.lost; i++) {
     const x = R.flow.pick(day.out); if (!x) break; const t = T(d, "11:00") + R.flow.int(0, 300) * MIN; const led = { d, rid: x.r.id }; L.lost.push(led);
@@ -254,6 +264,16 @@ async function hmLoop(c, d) {
   const x = open[0];
   await doWork(c, () => OPS.Desk.go(x, c.a), "불출 가는 중");
   sched.at(sched.now() + Math.max(4, R.flow.norm(9, 3)) * MIN, async () => { await doWork(c, () => OPS.Desk.done(x, c.a), "불출 완료"); hmLoop(c, d); });
+}
+// 밤 불출: 프론트 근무자가 열린 불출을 직접 가는 중 → 완료(22:00 ~ 다음 날 08:00)
+async function foNight(d) {
+  if (sched.now() >= T(d, "07:55")) return;
+  const fo = onFO(d); const c = fo[Math.floor(sched.now() / (37 * MIN)) % fo.length];
+  const open = Array.from(W.cget(c, "deliveries").values()).filter(x => !x.go && !x.done && !x.cancel).sort((a, b) => a.at - b.at);
+  if (!open.length) { sched.at(sched.now() + 5 * MIN, () => foNight(d)); return; }
+  const x = open[0];
+  const g = await doWork(c, () => OPS.Desk.go(x, c.a), "밤 불출 가는 중(프론트)");
+  sched.at(sched.now() + Math.max(3, R.flow.norm(8, 3)) * MIN, async () => { const r = await doWork(c, () => OPS.Desk.done(x, c.a), "밤 불출 완료(프론트)"); if (r.ok) W.M.nightFoDeliv = (W.M.nightFoDeliv || 0) + 1; else W.M.nightFoDelivFail = (W.M.nightFoDelivFail || 0) + 1; foNight(d); });
 }
 async function fmLoop(c, d) {
   if (sched.now() >= T(d, FM_OFF)) return;   // 19:00 퇴근
@@ -452,17 +472,17 @@ function followH1({ d, rid }) {
   const nextOn = (t, on) => { const x = new Date(t); const [h, m] = on.split(":").map(Number); const y = new Date(x.getFullYear(), x.getMonth(), x.getDate(), h, m); if (y.getTime() <= t) y.setDate(y.getDate() + 1); return y.getTime(); };
   const avgMin = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : 0;
   const nd = Array.from(W.col("deliveries").values()).filter(x => !inWin(x.at, HM_ON, HM_OFF));
-  const ndWait = nd.filter(x => x.done).map(x => (x.done.at - x.at) / MIN);
-  const ndOpenAtMorning = nd.filter(x => !x.done || x.done.at > nextOn(x.at, HM_ON)).length;
-  const nf = tasks.filter(t => t.toDept === "FM" && !inWin(t.createdAt, FM_ON, FM_OFF));
-  const nfUrgent = nf.filter(t => t.priority === "긴급");
-  const nfStart = nf.filter(t => t.startedAt).map(t => (t.startedAt - t.createdAt) / MIN);
-  const nfUntouchedTillMorning = nf.filter(t => !t.startedAt || t.startedAt >= nextOn(t.createdAt, FM_ON)).length;
+  const ndFo = nd.filter(x => x.done && x.done.role === "FO"), ndWait = nd.filter(x => x.done).map(x => (x.done.at - x.at) / MIN);
+  const ndLeft = nd.filter(x => !x.done || x.done.at > nextOn(x.at, HM_ON)).length;
+  const nf = tasks.filter(t => !inWin(t.createdAt, FM_ON, FM_OFF) && t.kind === "repair");
+  const nfEasy = nf.filter(t => t.toDept === "FO"), nfHard = nf.filter(t => t.toDept === "FM");
+  const nfHardStart = nfHard.filter(t => t.startedAt).map(t => (t.startedAt - t.createdAt) / MIN);
   const gaps = {
-    note: "운영 공백(사람 없음) — 기능 결함과 나눠 읽음. 누가 화면에서 보는지는 ui-sim U12 · U13",
+    note: "밤 시간(하우스맨 " + HM_OFF + " · 시설 " + FM_OFF + " 퇴근 뒤)은 프론트가 직접 해결(대표 정정 12/6). 엔진 · 서버 수준 측정 — 화면 단추 · 누름 수 · 아침 인계는 ui-sim U12 · U13",
     hours: { houseman: HM_ON + "~" + HM_OFF, facility: FM_ON + "~" + FM_OFF + " (출근 시각은 [가정])" },
-    nightDeliveries: { count: nd.length, waitedUntilNextShift: ndOpenAtMorning, avgWaitMin: avgMin(ndWait), maxWaitMin: Math.round(Math.max(0, ...ndWait)) },
-    afterHoursFacility: { count: nf.length, urgent: nfUrgent.length, untouchedTillMorning: nfUntouchedTillMorning, avgMinToStart: avgMin(nfStart), maxMinToStart: Math.round(Math.max(0, ...nfStart)) }
+    nightDeliveries: { count: nd.length, doneByFront: ndFo.length, frontDoneRejected: W.M.nightFoDelivFail || 0, leftForMorning: ndLeft, avgWaitMin: avgMin(ndWait) },
+    afterHoursDefects: { count: nf.length, simpleByFront: nfEasy.length, simpleCompletedByFront: W.M.nightFoFixed || 0, frontMoveRejected: W.M.nightFoFixFail || 0,
+      needsFacility: nfHard.length, facilityUntouchedTillMorning: nfHard.filter(t => !t.startedAt || t.startedAt >= nextOn(t.createdAt, FM_ON)).length, facilityStillOpenAtEnd: nfHard.filter(t => OPS.OPEN.has(t.status)).length, avgMinToStart: avgMin(nfHardStart) }
   };
   const bytes = {}; Object.keys(W.server).forEach(k => { let n = 0; W.col(k).forEach(v => { n += JSON.stringify(v).length; }); bytes[k] = { docs: W.col(k).size, kb: Math.round(n / 1024) }; });
   const canonState = JSON.stringify(Object.keys(W.server).sort().map(k => [k, Array.from(W.col(k).entries()).sort((a, b) => a[0] < b[0] ? -1 : 1)]));

@@ -61,6 +61,13 @@
     return doer;                                            // 시작, 완료, 보류, 재개
   }
 
+  // [web] 2026-12-07 시설 작업대 보강: 보류 이유 · 예정일은 업무 문서가 아니라 업무 이력(추가만 되는 기록)에 남긴다 — DB 변경 없음.
+  //   업무 문서는 서버 규칙(0018 · 0032)이 상태 칸만 바꾸게 막고 있다. 화면(app.js)이 이력에서 "업무별 지금 보류 정보"를 읽어 holdInfo로 넣어 준다.
+  //   기한 초과 계산은 이 파일의 isOverdue 한 곳: 보류가 아니면 기한(dueAt), 보류면 예정일(eta)이 지났는지.
+  //   0029(서버 규칙 보안 묶음) 때 업무 문서의 eta 칸으로 옮기는 것이 후보 — 그때는 holdOf만 바꾸면 된다(docs/현장직원-단순화면-설계.md 5-4).
+  let holdInfo = null;
+  const ETA_RE = /^\d{4}-\d{2}-\d{2}$/;
+  const holdExtra = x => { const o = {}; if (x && ETA_RE.test(x.eta || "")) o.eta = x.eta; else if (x && x.eta === "") o.eta = ""; if (x && /^[a-z]{1,12}$/.test(x.hold || "")) o.hold = x.hold; return o; };
   OPS.Core = {
     finishTarget,
     actionLabel,
@@ -112,7 +119,7 @@
       return Object.assign({ id }, t);
     },
 
-    async move(t, to, actor, note) {
+    async move(t, to, actor, note, extra) {   // extra = { hold: 이유 코드, eta: "YYYY-MM-DD" } — 보류할 때만(이력 줄에 함께 남는다)
       if (!allowed(t, to, actor.role)) throw new Error(OPS.deptName(actor.role) + " 역할에서는 '" + actionLabel(t.status, to) + "'을(를) 할 수 없습니다.");
       const now = Date.now();
       const patch = { status: to, updatedAt: now };
@@ -127,7 +134,7 @@
       if (S().mergeIf) { try { ok = await S().mergeIf(C().tasks, t.id, patch, { status: t.status }); } catch (e) { if (!/PGRST202|ops_merge_if|Could not find the function/i.test(String(e && (e.code || "") + " " + (e.message || "")))) throw e; } }
       if (ok === false) { const err = new Error("다른 사람이 먼저 이 업무 상태를 바꿨습니다. 바뀐 상태를 확인하고 다시 눌러 주십시오."); err.conflict = true; throw err; }
       if (ok === null) await S().update(C().tasks, t.id, patch);
-      await logEvent(t.id, actor, actionLabel(t.status, to), { from: t.status, to, note: clean(note, 500) });
+      await logEvent(t.id, actor, actionLabel(t.status, to), Object.assign({ from: t.status, to, note: clean(note, 500) }, to === "보류" ? holdExtra(extra) : {}));
       return Object.assign({}, t, patch);
     },
 
@@ -187,7 +194,16 @@
     },
 
     isOpen: t => OPS.OPEN.has(t.status),
-    isOverdue: (t, now = Date.now()) => !!t.dueAt && OPS.OPEN.has(t.status) && t.status !== "보류" && now > t.dueAt,
+    // 기한 초과: 보류가 아니면 기한(dueAt)이 지남, 보류면 예정일(eta, 그날까지는 괜찮음)이 지남. 예정일 없는 보류는 세지 않는다(전과 같음)
+    isOverdue: (t, now = Date.now()) => { if (!OPS.OPEN.has(t.status)) return false; if (t.status !== "보류") return !!t.dueAt && now > t.dueAt; const h = OPS.Core.holdOf(t); return !!(h && h.eta && OPS.ymd(now) > h.eta); },
+    setHoldInfo(fn) { holdInfo = typeof fn === "function" ? fn : null; },
+    holdOf: t => (t && t.status === "보류" && holdInfo ? holdInfo(t.id) : null) || null,   // { hold, eta, note, at, by } | null
+    // 보류 중에 예정일만 바꾸기: 상태는 그대로, 이력 한 줄(누가 언제 바꿨는지 남는다)
+    async setEta(t, actor, eta, hold) {
+      if (t.status !== "보류") throw new Error("보류 중인 업무만 예정일을 바꿀 수 있습니다.");
+      const x = holdExtra({ eta: eta || "", hold: hold || "" });
+      return logEvent(t.id, actor, "예정일", Object.assign({ from: "보류", to: "보류", note: x.eta ? "예정일 " + x.eta.slice(5).replace("-", "/") : "예정일 모름" }, x));
+    },
 
     // 긴급 먼저, 같은 우선순위는 오래된 것 먼저
     sort: list => list.slice().sort((a, b) =>

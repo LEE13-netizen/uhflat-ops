@@ -22,6 +22,7 @@ async function ctxNew(b) {
     if (/auth\/v1\/health/.test(u)) return j({ name: 'GoTrue' });
     if (/rest\/v1\/rpc\/ops_login_cfg/.test(u)) return j({ legacy: false, signup: true });
     if (/rest\/v1\/profiles/.test(u)) return j(/user_id=eq/.test(u) ? [PROF] : []);
+    if (/rest\/v1\/staff_pledges/.test(u)) return j([{ version: 999 }]);   // 보호 서약은 이미 동의한 계정(서약 화면은 ui-pledge가 본다)
     if (/rest\/v1\//.test(u)) return j([]);
     return r.abort(); });
   return ctx;

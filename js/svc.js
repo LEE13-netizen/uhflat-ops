@@ -1,7 +1,7 @@
 /* 객실 청소 흐름(서초 청소표 분석 기반, 2026-11-25 사용자 확인 반영)
    재실(v0.19): 청소표의 재실 객실에 프론트가 "몇 시~몇 시 · 어떤 청소"만 적는다 → 키핑 확인 → 완료
          시간이 적힌 것 = 그 시간대 청소 요청(서초 청소표 기준, 사용자 확정). 안 적으면 청소하지 않는다.
-         예전 기록(발송·무응답)은 읽기만 한다.
+         예전 기록(무응답)은 읽기만 한다. 재실 안내 발송(sent)은 2026-12-07 되살림: 프론트가 [안내 보냄] 1번 → 누가 · 언제 · 수단.
          청소 X여도 쓰레기·수건 같은 요청이 있으면 키핑 일로 남는다.
    퇴실: 프론트 "퇴실 완료" → 키핑 확인 → 완료(사용 수건 수). 비밀번호를 제공한 객실은 퇴실 완료 때 "비번 변경" 업무가 생긴다.
    "확인" = 키핑이 추가 내용(시간·요청·퇴실 완료)을 확인했다는 표시. 내용이 바뀌면 다시 확인 대상이 된다.
@@ -222,8 +222,9 @@
 
   OPS.Svc = {
     sid, rows, status, DONE_KINDS, doneSnap, vipWait, isReady, REQ_KINDS, NORET_TO, reqFull, reqText, RULE_MODES, WD, ruleOn, ruleDue, ruleFor, memoFor, ruleLabel, ruleSkip, hhmm, foNeeds, hkNeedsAck, foNeedsAck, foCoNeedsAck, hkTodo, forceDue, hkSort, summary, windowStart, stayWork,
-    send: (date, id, cur, actor, via) => write(date, id, cur, { sent: by(actor, { via: clean(via, 12) }) }, actor, "재실 안내 발송"),
-    unsend: (date, id, cur, actor) => write(date, id, cur, { sent: null }, actor, "발송 취소"),
+    // [web] 2026-12-07 재실 안내 발송 되살림(대표 결정 ⑮): 이력 글은 화면 단추 이름 그대로("안내 보냄")
+    send: (date, id, cur, actor, via) => { const v = clean(via, 12); return write(date, id, cur, { sent: by(actor, { via: v }) }, actor, "안내 보냄" + (v ? "(" + v + ")" : "")); },
+    unsend: (date, id, cur, actor) => write(date, id, cur, { sent: null }, actor, "안내 보냄 취소"),
     replyTime: (date, id, cur, actor, window, items) => {
       const w = clean(window, 30);
       if (!w) throw new Error("청소 시간대를 적어 주십시오. 예: 11~13");

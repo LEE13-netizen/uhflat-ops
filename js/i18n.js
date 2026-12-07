@@ -95,9 +95,25 @@
     // 2026-12-07 영어 1차(업체 키핑 · 시설 단순 화면, CLAUDE.md 3단계 단톡 ①): 단순 화면을 영어로 돌려 남던 문장
     ["퇴실한 객실 청소(청소표의 객실청소)", "Cleaning a checked-out room (Room clean on the cleaning sheet)"], ["재실 · 쓰레기·수건·정리", "In-house · trash, towels, tidy-up"],
     ["재실 · 침구·욕실·바닥까지 전체", "In-house · full: bedding, bathroom, floor"], ["에서 새 업무", " · new task"],
-    ["비번 변경 (비밀번호 제공 객실 퇴실)", "Change door code (code was given · checked out)"], ["접수로 되돌리기", "Back to received"]
+    ["비번 변경 (비밀번호 제공 객실 퇴실)", "Change door code (code was given · checked out)"], ["접수로 되돌리기", "Back to received"],
+    // 2026-12-07 인수인계 정리: 인수인계 창([근무 끝]) · 받기 창([근무 시작]) · 인수인계 기록
+    ["인수인계 기록은 고치거나 지울 수 없습니다. 남은 일은 그대로 다음 근무자에게 넘어갑니다.", "Handover records cannot be edited or deleted. Unfinished work passes to the next shift as it is."],
+    ["누가 받는지는 미리 정해지지 않습니다. 다음 근무에서 근무 시작을 누른 사람이 받고, 받으면 인수인계 기록에 이름이 남습니다.", "The receiver is not fixed in advance. Whoever starts the next shift receives it, and their name is recorded in the handover log."],
+    ["남은 일이 있으면 넘기는 이유를 적어 주십시오.", "Please write why work is left."],
+    ["예) 부품 대기, 손님 외출 중, 다음 근무에서 이어서", "e.g. waiting for parts, guest out, continue next shift"],
+    ["예) 1207호 23시 도착 예정, 1504호 리모컨 교체 부품 내일 입고", "e.g. room 1207 arrives 23:00; parts for 1504 come tomorrow"],
+    ["— 받으면 인수인계 기록에 \"받음\"으로 보입니다.", "— shown as \"Received\" in the handover log once someone receives it."],
+    ["인수인계하고 근무 끝", "Hand over & end shift"], ["인수인계 남기기", "Leave handover"], ["인수인계를 남겼습니다", "Handover saved"], ["인수인계를 받았습니다", "Handover received"],
+    ["받지 않은 인수인계가 있습니다", "You have a handover to receive"], ["받지 않은 인수인계", "Handover not received"], ["인수인계 받기", "Receive handover"], ["인수인계 받음", "Handover received"], ["인수인계 보냄", "Handover sent"],
+    ["인수인계 기록", "Handover log"], ["인수인계", "Handover"], ["받는 사람", "To"], ["다음 근무에서 이어서", "Continue next shift"], ["다음 근무", "next shift"],
+    ["남은 내 일이 없습니다.", "Nothing left on my side."], ["남은 내 일", "My unfinished work"], ["남긴 일 없음", "nothing left"], ["남긴 일", "left"], ["넘겨받은 일", "Work handed to you"],
+    ["자주 쓰는 이유", "Common reasons"], ["남은 일을 넘기는 이유", "Why work is left"], ["손님 재실 · 외출 중", "Guest in room / out"], ["부품 · 물품 대기", "Waiting for parts / supplies"], ["시간 부족", "Not enough time"],
+    ["앞 근무자가 남긴 메모는 없습니다.", "No memo from the previous shift."], ["아직 아무도 받지 않음", "Not received yet"], ["확인했습니다", "Confirmed"], ["(대신 확인)", "(by head)"], ["받음:", "Received:"],
+    ["우리 부서로 온 열린 업무", "Open tasks for our dept"], ["청소 안 된 재실", "Stay-over not cleaned"], ["퇴실 완료 후 아직 입실 가능 아님", "Checked out, not ready yet"], ["VIP 인스펙 안 끝남", "VIP inspection not done"],
+    ["내 담당 방 기준", "my rooms"],
   ];
   const RULES = [
+    [/남은 일 (\d+)건을 넘기는 이유\(필수\)/g, "Why $1 item(s) are left (required)"], [/Left (\d+)건을 넘기는 이유\(필수\)/g, "Why $1 item(s) are left (required)"], [/\((\d{1,2}:\d{2})부터\)/g, "(from $1)"], [/(\d{1,2}:\d{2})부터/g, "from $1"],
     [/(\d+)분 전/g, "$1 min ago"], [/(\d+)시간 전/g, "$1 h ago"], [/30일 (\d+)번째/g, "#$1 in 30 days"], [/(\d+)일째/g, "day $1"], [/(\d+)박째/g, "night $1"], [/(\d+)박 남음/g, "$1 left"], [/(\d+)박/g, "$1 nights"], [/(\d+)일 뒤/g, "in $1 days"],
     [/(\d+)실/g, "$1 rooms"], [/(\d+)건/g, "$1"], [/(\d{1,2}):(\d{2})까지/g, "by $1:$2"], [/(\d{3,4})호/g, "#$1"], [/(\d+)F\b/g, "$1F"],
     [/\((일|월|화|수|목|금|토)\)/g, (m, d) => "(" + { 일: "Sun", 월: "Mon", 화: "Tue", 수: "Wed", 목: "Thu", 금: "Fri", 토: "Sat" }[d] + ")"],

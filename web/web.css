@@ -1740,3 +1740,32 @@ body.fsimple .undobar{left:12px;right:12px;transform:none;max-width:none;justify
 .cw.vipw::after{border-width:0 8px 8px 0}
 /* 전체 화면(벽 모니터)은 아래 숫자 칸이 같은 숫자를 크게 보여 주므로 띠 숫자는 숨겨 상태 문장 크기를 지킨다 */
 body.ctltv .ctl-st.bband .bb-nums{display:none}
+
+/* ---------- 2026-12-07 인수인계 정리: 인수인계 창([근무 끝]) · 받기 창([근무 시작]) · 작업대 카드 · 받음 표시 ---------- */
+.hvto{margin:0 0 8px;padding:12px;border-radius:12px;background:var(--brand-soft,var(--soft));line-height:1.5}
+.hvto span{display:block;font-size:13px;color:var(--muted)}
+.hvto b{font-size:18px}
+.hvh4{margin:16px 0 8px;font-size:15px}
+.hvh4 small{font-weight:400;font-size:13px;color:var(--muted)}
+.hvul{margin:0 0 8px;padding:0;list-style:none;display:grid;gap:4px}
+.hvul li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 8px;padding:8px 12px;border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:8px;font-size:15px}
+.hvul li.w{border-left-color:var(--line);color:var(--muted);font-size:13px}
+.chips.hvwhy{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 8px}
+.hvq{margin:0 0 4px;font-size:15px;font-weight:700}
+.dlg .hvf #hvWhy{height:64px;min-height:56px}
+.chips.hvwhy button{min-height:44px;padding:8px 12px;font-size:15px}
+.hvin{display:grid;gap:4px;margin:0 0 8px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.hvin .sh{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:15px}
+.hvin .sx,.hvr .sx{justify-self:start;font-weight:500;padding:0;border-radius:0;font-size:15px;overflow-wrap:anywhere}
+.hvin .sx.w,.hvr .sx.w{font-size:13px;color:var(--muted)}
+.hvin .sx.hvst,.hvr .sx.hvst{display:inline-block;margin-top:4px;padding:2px 8px;border-radius:999px;font-size:13px;font-weight:700}
+.dutybar.hvb{border-color:var(--warn);background:var(--warn-bg)}
+.dutybar.hvb .btn{min-height:44px}
+#hvEnd .btn.main{min-height:56px;font-size:18px}
+@media (max-width:640px){
+  .hvto b{font-size:16px}
+  .dlg .hvf .dacts .btn.main{width:100%}
+}
+.sideduty{margin:0 0 12px}
+.sideduty .btn{width:100%;min-height:48px;justify-content:center;gap:8px;font-weight:700}
+.sideduty .btn small{font-weight:500;font-size:13px;color:var(--muted)}

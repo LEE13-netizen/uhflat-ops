@@ -74,6 +74,25 @@
       async config() {
         const { data, error } = await T("settle_config").select("key, value");
         if (error) throw korErr(error); const o = {}; (data || []).forEach(r => { o[r.key] = r.value; }); return o;
+      },
+      // OPS 기록 읽기(청소 정산 자동): 날짜 칸으로 기간을 걸러 1,000줄씩 받는다. 읽기 규칙은 기존 ops_docs 그대로(지점 직원)
+      async opsRange(col, from, to) {
+        const out = [];
+        for (let i = 0; i < 50000; i += 1000) {
+          const { data, error } = await T("ops_docs").select("id, data").eq("col", col).gte("data->>date", from).lte("data->>date", to).order("id").range(i, i + 999);
+          if (error) throw korErr(error);
+          (data || []).forEach(r => out.push(Object.assign({ id: r.id }, r.data)));
+          if (!data || data.length < 1000) break;
+        }
+        return out;
+      },
+      async opsGet(col, id) {
+        const { data, error } = await T("ops_docs").select("id, data").eq("col", col).eq("id", id).maybeSingle();
+        if (error) throw korErr(error); return data ? Object.assign({ id: data.id }, data.data) : null;
+      },
+      async opsMerge(col, id, patch) {
+        const { error } = await sb.rpc("ops_merge", { p_col: col, p_id: id, p_patch: patch, p_log_max: 20 });
+        if (error) throw korErr(error);
       }
     };
   }
@@ -102,7 +121,11 @@
         const d = load(); const it = Object.assign({ id: "i" + Date.now().toString(36), version: 1, period: String(x.occurred_on).slice(0, 7), status: "미처리" }, x); d.issues.push(it); save(d); return { id: it.id, version: 1, period: it.period };
       },
       async listIssues(period) { return load().issues.filter(x => x.period === period); },
-      async config() { return { expedia_rate: 82, tolerance: 0 }; }
+      async config() { return { expedia_rate: 82, tolerance: 0 }; },
+      // 시험판: 같은 기기의 OPS 시험 자료(js/store.js 이 기기 저장 opsFrame:v1:<묶음>)를 읽는다
+      async opsRange(col, from, to) { let o = {}; try { o = JSON.parse(localStorage.getItem("opsFrame:v1:" + col) || "{}") || {}; } catch (e) {} return Object.keys(o).map(id => Object.assign({ id }, o[id])).filter(x => x.date >= from && x.date <= to); },
+      async opsGet(col, id) { let o = {}; try { o = JSON.parse(localStorage.getItem("opsFrame:v1:" + col) || "{}") || {}; } catch (e) {} return o[id] ? Object.assign({ id }, o[id]) : null; },
+      async opsMerge(col, id, patch) { if (!me.detail) deny("권한 없음"); let o = {}; try { o = JSON.parse(localStorage.getItem("opsFrame:v1:" + col) || "{}") || {}; } catch (e) {} o[id] = Object.assign({}, o[id] || {}, JSON.parse(JSON.stringify(patch))); localStorage.setItem("opsFrame:v1:" + col, JSON.stringify(o)); }
     };
   }
 

@@ -78,7 +78,7 @@ function makeBook(day) {
   const pg = await c2.newPage(); const log2 = [];
   pg.on('pageerror', e => log2.push('pageerror: ' + e.message.slice(0, 200)));
   pg.on('dialog', d => { log2.push('dialog: ' + d.message()); d.dismiss(); });
-  await pg.goto(BASE + 'settle/clean.html'); await pg.waitForTimeout(1000);
+  await pg.goto(BASE + 'settle/clean.html?grade=detail'); await pg.waitForTimeout(1000);
   const give = () => pg.evaluate(async fs2 => { await window.__settleCleanTake(fs2.map(([n, b]) => new File([new Uint8Array(b)], n))); }, files.map(p => [path.basename(p), Array.from(fs.readFileSync(p))]));
   await give(); await pg.waitForTimeout(500);
   const up = await pg.textContent('#upMsg');
@@ -137,16 +137,16 @@ function makeBook(day) {
   const m = await pg.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, tap: Math.min(...[...document.querySelectorAll('.btn, select')].filter(e => e.offsetParent).map(e => e.getBoundingClientRect().height)) }));
   rec('휴대폰 폭(375): 쪽이 가로로 밀리지 않음(넓은 표는 표 안에서만 밀림) · 누르는 곳 44 이상', m.sw <= m.cw && m.tap >= 44, JSON.stringify(m));
   await pg.screenshot({ path: path.join(W, 'shots', 'settle-clean-375.png'), fullPage: true }).catch(() => {});
-  const p3 = await c2.newPage(); await p3.goto(BASE + 'settle/clean.html?grade=none'); await p3.waitForTimeout(800);
+  const p3 = await c2.newPage(); await p3.goto(BASE + 'settle/clean.html?grade=staff'); await p3.waitForTimeout(800);
   const blk = await p3.evaluate(() => { const e = document.getElementById('stBlock'); return e ? e.textContent : ''; });
-  rec('권한 없는 계정: 화면을 막고 OPS로 안내', /권한 없음/.test(blk), blk.slice(0, 50));
+  rec('프론트 일반 직원: 청소 정산은 권한 없음(주소로 들어와도)', /권한 없음/.test(blk), blk.slice(0, 50));
   // ---- 개인정보 칸(2026-12-07 Ops): 실제 청소표처럼 도어락 비밀번호 · 손님 연락처 칸과 메모 속 전화번호를 넣은 가짜 청소표 ----
   const SECRET = ['4821#', '7731*', '010-5555-1234', '01055551234', '010-7777-8888', '010-3333-4444', 'kakao_guest77'];
   const c3 = await b.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
   await libs(c3); await c3.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net/, r => r.abort());
   const p4 = await c3.newPage(); const clog = [];
   p4.on('console', m => clog.push(m.text())); p4.on('pageerror', e => clog.push('pageerror: ' + e.message));
-  await p4.goto(BASE + 'settle/clean.html'); await p4.waitForTimeout(800);
+  await p4.goto(BASE + 'settle/clean.html?grade=detail'); await p4.waitForTimeout(800);
   const pii = await p4.evaluate(async S => {
     const d = new Date(2026, 11, 7);
     const main = [['', '', d, '', '', '', '', '비번 공지', S[0]], [],

@@ -2613,6 +2613,9 @@
         ${sTodo.length + sDone.length && !sTodo.length ? `<p class="okline">재실 청소 요청을 모두 마쳤습니다.</p>` : ""}</section>` };
   }
 
+  // [web] 2026-12-07 청소 정산 자동: 완료를 누르는 순간 화면에 보이는 청소 종류(kChip과 같은 값) · 객실 마스터의 객실구분 · 업체.
+  //   청소 대상 목록에 없는 방(관리자가 강제로 완료)은 종류를 추측하지 않고 비운다. 업체는 아직 적어 두는 곳이 없어 빈 값 — 정해지면 이 한 곳만 고친다
+  const doneSnapOf = (id, room) => { const x = svcRows().find(y => y.id === id); return { kind: x ? x.kind : "", rtype: (room && room.type) || "", vendor: "" }; };
   async function svcAct(act, id, el) {
     const cur = st.svc[id] || null, a = actor(), T = st.rdate, S = OPS.Svc;
     const room = boardM().rooms[id];
@@ -2650,7 +2653,7 @@
       else if (act === "foack") doc = await S.foAck(T, id, cur, a);
       else if (act === "foco") doc = await S.foCoAck(T, id, cur, a);
       else if (act === "hkco" || act === "hkcostart") doc = await S.hkCheckout(T, id, cur, a, room, act === "hkcostart");
-      else if (act === "done") doc = await S.done(T, id, cur, a, ($("ts-" + id) || {}).value, ($("tl-" + id) || {}).value);
+      else if (act === "done") doc = await S.done(T, id, cur, a, ($("ts-" + id) || {}).value, ($("tl-" + id) || {}).value, doneSnapOf(id, room));
       else if (act === "undone") doc = await S.undoDone(T, id, cur, a);
       else if (act === "stillin") doc = await S.stillIn(T, id, cur, a);
       else if (act === "kindfull" || act === "kindlite" || act === "kindauto") doc = await S.setKind(T, id, cur, a, act === "kindfull" ? "전체재실" : act === "kindlite" ? "재실청소" : "");
@@ -2671,7 +2674,7 @@
         }
       }
       else if (act === "vipok" || act === "vipun") { if (!canVip()) { flash("VIP 인스펙은 키핑 부서장·관리자가 합니다."); return; } doc = await S.vipOk(T, id, cur, a, act === "vipok"); }
-      else if (act === "cleaned") { doc = await S.cleaned(T, id, cur, a); if (doc && fieldSimple() && S.hkNeedsAck({ type: "out", s: doc })) doc = await S.ack(T, id, doc, a); }   // [web] 2026-12-06 단순 화면: 시작 · 끝을 누르면 새 내용 확인도 같이 남긴다
+      else if (act === "cleaned") { doc = await S.cleaned(T, id, cur, a, doneSnapOf(id, room)); if (doc && fieldSimple() && S.hkNeedsAck({ type: "out", s: doc })) doc = await S.ack(T, id, doc, a); }   // [web] 2026-12-06 단순 화면: 시작 · 끝을 누르면 새 내용 확인도 같이 남긴다
       if (doc && defWhy) {   // [web] 하자 있는 채 입실 가능: 객실 기록 + 업무 이력
         doc = await S.defectOk(T, id, doc, a, defWhy, defFm.map(t => t.id));
         for (const t of defFm) { try { await Core.comment(t, "하자 있는 채 입실 가능 처리 — 사유: " + defWhy, a); } catch (e2) {} }

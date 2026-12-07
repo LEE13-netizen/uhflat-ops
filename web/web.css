@@ -1769,3 +1769,28 @@ body.ctltv .ctl-st.bband .bb-nums{display:none}
 .sideduty{margin:0 0 12px}
 .sideduty .btn{width:100%;min-height:48px;justify-content:center;gap:8px;font-weight:700}
 .sideduty .btn small{font-weight:500;font-size:13px;color:var(--muted)}
+
+/* 2026-12-07 재실 안내 발송(프론트): 첫 화면 줄 · 청소·재실 카드 */
+/* 근무 시작 줄(.dutybar)과 같은 모양이지만 다른 줄이다 — 이름을 따로 둔다(근무 시작 줄을 찾는 코드 · 시험과 섞이지 않게) */
+.notebar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px;padding:10px 14px;border:1px solid var(--accent);border-radius:12px;background:var(--accent-bg);font-weight:600}
+body.ctltv .notebar{display:none!important}
+.notebar .btn{min-height:44px}
+.notebar.late{border-color:var(--warn);background:var(--warn-bg)}
+.notec.late{border-left:4px solid var(--warn)}
+.notec .okline{margin:6px 0;font-weight:700;color:var(--ok)}
+.notevia{margin:8px 0;align-items:center}
+.notevia .nvl{font-size:13px;color:var(--muted);margin-right:2px}
+.notevia button{min-height:44px}
+.noteg{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin:8px 0}
+.noter{display:flex;align-items:center;gap:8px;padding:4px 4px 4px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.noter b{font-size:18px;min-width:52px}
+.notect{flex:1;min-width:0;font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.noteb1{min-height:48px;padding:0 14px;border:1px solid var(--accent);border-radius:8px;background:var(--accent-bg);color:var(--ink);font:inherit;font-weight:700;cursor:pointer;white-space:nowrap}
+.noteb1:disabled{opacity:.6}
+.notef{margin-top:8px;border-top:1px solid var(--line)}
+.notef summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center;gap:6px}
+.notes1{display:flex;align-items:center;gap:10px;padding:4px 0;border-top:1px solid var(--line)}
+.notes1 b{min-width:52px;font-size:16px}
+.notes1 span{flex:1;font-size:13px;color:var(--muted)}
+.notes1 .lnk{min-height:44px;padding:0 8px}
+.hvnos{font-weight:400;color:var(--muted)}

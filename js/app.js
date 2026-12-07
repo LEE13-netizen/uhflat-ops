@@ -4832,7 +4832,7 @@
       add(mine, "VIP 인스펙 안 끝남", R.vip.filter(id => inB((M.rooms[id] || {}).b)).length, "svc");
       if (r === "FO") {   // [web] 2026-12-07 재실 안내 발송: 안 보낸 방은 프론트의 남은 일 — 호수와 함께 인수인계에 남는다(noteNow가 근무 동만 센다)
         const N = noteNow();
-        if (N && N.need.length) mine.push({ label: "재실 안내 안 보낸 방", n: N.need.length, tab: "svc", note: "", nos: N.need.slice(0, 80).map(noteNo) });
+        if (N && N.need.length) mine.push({ label: "재실 안내 안 보낸 방", n: N.need.length, tab: "svc", note: "", nos: N.need.slice(0, 400).map(noteNo) });
       }
       if (sc) add(other, "다른 동 객실", (r === "FO" ? R.outPre : hk).filter(x => !inB(rb(x))).length, "svc");
     }

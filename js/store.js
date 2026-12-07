@@ -90,6 +90,33 @@
     };
   }
 
+  // [web] 2026-12-07 ERR-050 저장 실패 안내: 서버 · 브라우저의 영어 원문("Failed to fetch" 등)을 화면에 내지 않는다.
+  //   원문은 err.raw와 콘솔에만 남긴다. 문장 틀 = 무엇이 안 됐는지 + 왜(아는 만큼) + 지금 할 일 (docs/디자인-기준.md 5-8)
+  //   kind: net(연결 끊김) · login(로그인 끝남) · perm(권한 없음) · etc(그 밖). retry = 다시 보내면 될 수 있는 것(net · etc)
+  //   이미 한국어인 문장(업무 규칙 안내 · 서버가 한국어로 돌려준 거절)은 그대로 둔다.
+  const HEAD = { "저장": "저장하지 못했습니다", "삭제": "지우지 못했습니다", "불러오기": "불러오지 못했습니다" };
+  const WHY = {
+    net: "인터넷이 끊겼습니다. 연결을 확인한 뒤 다시 보내 주세요.",
+    login: "로그인이 끝났습니다. 다시 로그인한 뒤 눌러 주세요.",
+    perm: "이 계정에는 권한이 없습니다. 부서장에게 확인해 주세요.",
+    etc: "서버에서 오류가 났습니다. 잠시 뒤 다시 보내 주세요. 계속되면 관리자에게 알려 주세요."
+  };
+  OPS.saveErr = function (e, what) {
+    if (e && e.ko) return e;
+    const raw = String((e && e.message) || e || ""), code = String((e && e.code) || ""), all = code + " " + raw, w = what || "저장";
+    const plain = () => { if (e instanceof Error) return e; const x = new Error(w + " 실패: " + raw); x.code = e && e.code; return x; };
+    if (/PGRST202|Could not find the function/i.test(all)) return plain();   // "서버 함수 없음" — 엔진이 알아보고 예전 방식으로 저장하는 신호라 건드리지 않는다
+    if (/[\uAC00-\uD7A3]/.test(raw)) return plain();                         // 이미 한국어
+    let off = false; try { off = typeof navigator !== "undefined" && navigator.onLine === false; } catch (x) {}
+    const kind = /57014|statement timeout/i.test(all) ? "etc" : code === "42501" || /permission denied|row-level security|not allowed|\b403\b/i.test(all) ? "perm"
+      : /JWT|PGRST30[0-3]|token (is |has )?(expired|invalid)|not authenticated|unauthori[sz]ed|\b401\b/i.test(all) ? "login"
+      : off || /Failed to fetch|NetworkError|Load failed|network (request|error|connection)|fetch failed|ERR_(INTERNET|NETWORK|CONNECTION|NAME)|timed? ?out|AbortError|ECONN|ENOTFOUND|offline/i.test(all) ? "net" : "etc";
+    const err = new Error((HEAD[w] || w + "하지 못했습니다") + " — " + WHY[kind]);
+    err.ko = true; err.kind = kind; err.why = WHY[kind]; err.retry = kind === "net" || kind === "etc"; err.raw = raw; err.code = e && e.code;
+    try { console.warn("[OPS] " + w + " 실패 원문(" + kind + "):", code, raw); } catch (x) {}
+    return err;
+  };
+
   OPS.Store = {
     backend: null,
     // 공유 DB를 10초까지 기다리고, 안 되면 이 기기 저장으로 시작한다.

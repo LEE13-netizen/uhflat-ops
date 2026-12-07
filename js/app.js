@@ -99,7 +99,8 @@
   // 로그인 정보를 못 받으면(공개 링크로 들어온 사람 등) 이름 칸에 적은 이름을 쓴다.
   const actor = () => ({ role: st.role, uid: st.me ? st.me.id : "", name: $("myName").value.trim() || (st.me ? "" : OPS.deptName(st.role) + " 근무자") });   // v0.21: 주간·야간 파트 구분 없앰(새 기록에 파트를 남기지 않음)
   let UAPI = null, nameT = null; const nameQ = new Set();
-  let uClick = { at: 0, label: "", where: "" }, lastToast = { at: 0, tone: "" };   // [web] 2026-12-02 모든 업무 공통 반응(아래 "공통 반응")
+  let uClick = { at: 0, label: "", where: "" }, lastToast = { at: 0, tone: "" }, saveFail = null, stick = null;   // saveFail · stick: 2026-12-07 ERR-050 저장 실패 알림("공통 반응" 참고)
+  const eWhy = e => (e && (e.why || e.message)) || String(e);   // ERR-050: "…하지 못했습니다: " 뒤에 붙일 이유(한국어). 영어 원문은 저장 창구에서 이미 바뀌어 온다(js/store.js OPS.saveErr)   // [web] 2026-12-02 모든 업무 공통 반응(아래 "공통 반응")
   function nameOf(uid, fallback) {
     if (uid && UAPI) {
       if (Object.prototype.hasOwnProperty.call(st.names, uid)) return st.names[uid] || fallback || "(이름 없음)";
@@ -416,7 +417,7 @@
       const n = ts.length + ds.length;
       if ($("dlg").open && $("dlgBody").querySelector("[data-handoff]")) $("dlg").close();   // 창을 먼저 닫아야 아래 안내(토스트)가 창과 함께 사라지지 않는다
       flash(`${OPS.deptName(r)}${where ? " " + where : ""} 인수인계를 받았습니다${hv.length ? ` · 메모 ${hv.length}건` : ""}${n ? ` · 넘겨받은 일 ${n}건 → 할 일 목록에 있습니다` : ""}.`);
-    } catch (e) { flash("인수인계 받기 실패: " + (e && e.message || e)); }
+    } catch (e) { flash("인수인계 받기 실패: " + eWhy(e)); }
     if ($("dlg").open && $("dlgBody").querySelector("[data-handoff]")) $("dlg").close();
     render();
   }
@@ -552,7 +553,7 @@
       let list = TPL_DEFAULT;
       if (a === "tplsave") list = ($("tplEditBox").value || "").split("\n").map(l => { const i = l.indexOf("|"); return i > 0 ? { t: OPS.mask(l.slice(0, i).trim()).slice(0, 30), x: OPS.mask(l.slice(i + 1).trim()).slice(0, 400) } : null; }).filter(x => x && x.t && x.x).slice(0, 20);
       if (!list.length) { flash("제목 | 문구 형식으로 한 줄 이상 적어 주십시오."); return; }
-      try { await saveSetPatch({ tpl: a === "tpldef" ? [] : list }); /* 0025: 템플릿 칸만(프론트 부서장) */ st.tplEdit = false; toast("템플릿 저장됨"); render(); } catch (err) { flash("저장 실패: " + (err.message || err)); }
+      try { await saveSetPatch({ tpl: a === "tpldef" ? [] : list }); /* 0025: 템플릿 칸만(프론트 부서장) */ st.tplEdit = false; toast("템플릿 저장됨"); render(); } catch (err) { flash("저장 실패: " + eWhy(err)); }
       return;
     }
     if (a === "save") {
@@ -811,7 +812,7 @@
         if (!ok) { msg("다른 사람이 먼저 고쳤습니다. 창을 닫고 다시 열어 그 내용을 보고 고쳐 주십시오(내 글은 아직 칸에 남아 있습니다)."); return; }
       }
       st.tp.draft = null; $("dlg").close(); toast("템플릿 저장됨"); render();
-    } catch (err) { msg("저장하지 못했습니다: " + (err.message || err)); }
+    } catch (err) { msg("저장하지 못했습니다: " + eWhy(err)); }
   }
   // ----- 공통 값(운영시간·연락처·주소·링크 등): 한 곳에서 고치면 모든 템플릿에 반영 -----
   function tpVarForm(editKey) {
@@ -850,7 +851,7 @@
         if (!(await Store.mergeIf(TP.COL.tplVar, old.id, patch, { at: old.at == null ? null : old.at }))) { msg("다른 사람이 먼저 고쳤습니다. 목록으로 돌아가 다시 열어 주십시오."); return; }
       }
       toast("공통 값 저장됨"); tpVarForm();
-    } catch (err) { msg("저장하지 못했습니다: " + (err.message || err)); }
+    } catch (err) { msg("저장하지 못했습니다: " + eWhy(err)); }
   }
   // ----- 가져오기(SYSTEM OWNER 전용): 노션에서 바꾼 결과 파일(JSON) 1개 → 미리 보기 → 넣기. 같은 것을 두 번 넣어도 중복 안 됨 -----
   function tpImpForm() {
@@ -897,12 +898,12 @@
         if (await Store.addOnce(TP.COL.tpl, "o_" + i, Object.assign(d, { src: "settings.tpl", edits: [], by: who.by, uid: who.uid, at: now, createdAt: now }))) n++;
       }
       toast(`안내 문구 ${n}개를 옮겼습니다(검토 전)`); render();
-    } catch (err) { flash("옮기지 못했습니다: " + (err.message || err)); }
+    } catch (err) { flash("옮기지 못했습니다: " + eWhy(err)); }
   }
   async function tpEditAct(a, el) {
     if (a === "esave") { tpSave(); return; }
     if (a === "ehist") { const d = tpDraftRead(), t = st.tp.list.find(x => x.id === d.id), h = t && (t.edits || [])[+el.dataset.i]; if (!h) return; d.title = h.title || d.title; d.cat = h.cat || d.cat; d.body = JSON.parse(JSON.stringify(h.body || {})); d.split = TP.hasBld(h); d.warnOk = false; tpEditForm(d.id, true); return; }
-    if (a === "edel") { const d = st.tp.draft; if (!d || !d.id || !tpDel() || !confirm("이 템플릿을 지울까요? 되돌릴 수 없습니다. 안 쓰게 하려면 \"내림\"을 권합니다.")) return; try { await Store.remove(TP.COL.tpl, d.id); st.tp.draft = null; $("dlg").close(); toast("지웠습니다"); render(); } catch (err) { flash("지우지 못했습니다: " + (err.message || err)); } return; }
+    if (a === "edel") { const d = st.tp.draft; if (!d || !d.id || !tpDel() || !confirm("이 템플릿을 지울까요? 되돌릴 수 없습니다. 안 쓰게 하려면 \"내림\"을 권합니다.")) return; try { await Store.remove(TP.COL.tpl, d.id); st.tp.draft = null; $("dlg").close(); toast("지웠습니다"); render(); } catch (err) { flash("지우지 못했습니다: " + eWhy(err)); } return; }
     if (a === "vnew") { tpVarForm(""); return; }
     if (a === "vedit") { tpVarForm(el.dataset.key); return; }
     if (a === "vlist") { tpVarForm(); return; }
@@ -1142,7 +1143,7 @@
       if (Store.merge) await Store.merge(COL.roomDays, T, { [fixKey(id)]: f }); else await Store.update(COL.roomDays, T, { [fixKey(id)]: f });
       if (st.days[T]) st.days[T] = Object.assign({}, st.days[T], { [fixKey(id)]: f });
       toast(`${r.no}호 ${v === "out" ? "실제 퇴실(오늘 퇴실→입실)" : "연박 맞음(재실)"}으로 확정했습니다${v === "out" ? " · 손님이 나가면 퇴실 완료를 눌러 주십시오" : ""}`, "ok");
-    } catch (e) { flash("확정을 저장하지 못했습니다: " + ((e && e.message) || e)); }
+    } catch (e) { flash("확정을 저장하지 못했습니다: " + eWhy(e)); }
     render(); if (st.openRoomId === id && $("dlg").open) openRoom(id, true);
   }
   const fixWho = f => f ? `${hm(f.at).split(" ")[1]} ${nameOf(f.uid, f.by) || f.by || OPS.deptName(f.role) || ""}`.trim() : "";
@@ -1345,7 +1346,7 @@
       if (resv && resv.wb && salesOk()) {   // [web] 2026-12-02 월정산: 같은 예약표로 월 매출(플랫폼 + 기타 결제)
         const noHid = {}; ["main", "annex"].forEach(b => { const h = resv.hidden && resv.hidden[b]; noHid[b] = !resv.hidden ? "unread" : h && h.skip ? h.skip : ""; });   // [web] 2026-12-04 믿을 수 없는 숨김은 매출에서도 빼지 않는다(객실 목록과 같은 판단)
         try { const sv = await slSave(OPS.Sales.fromWorkbook(resv.wb, window.XLSX, { noHid }), resv.fileName); if (sv.n) msgs.push(`월 매출 ${sv.n}개월 갱신(월정산·특이사항 화면)${slHidText(sv.hid)}${slChgText(sv.chg)}`); }
-        catch (e) { msgs.push("월 매출 계산 실패: " + (e.message || e)); }
+        catch (e) { msgs.push("월 매출 계산 실패: " + eWhy(e)); }
       }
       if (M && (resv || cl.length)) { const save = Object.assign({}, M); delete save.id; await Store.set(COL.property, "main", save); st.master = M; computeNS(); }
       if (resv && M) {   // [web] 2026-12-04 숨긴 행: 무엇을 판매 객실에서 뺐는지, 현장 화면에서도 빠지는 호수는 어디인지 알린다(못 읽었으면 그렇다고)
@@ -1360,7 +1361,7 @@
         const td = (st.days[OPS.ymd(now)] || {}).rooms || {}, exIn = Object.keys(st.excl || {}).filter(id => M.rooms[id] && td[id] && td[id].stay && td[id].stay !== "공실");
         if (exIn.length) msgs.push(`! 운영 제외로 등록한 ${exIn.map(id => (multiB() ? (M.rooms[id].building || "") + " " : "") + M.rooms[id].no + "호").join(" · ")}에 오늘 투숙이 적혀 있습니다. 화면에는 나오지 않습니다. 다시 운영하는 객실이면 SYSTEM OWNER가 설정의 "운영 제외 객실"에서 해제해 주십시오.`);
       }
-    } catch (e) { msgs.push("저장 실패: " + (e.message || e)); }
+    } catch (e) { msgs.push("저장 실패: " + eWhy(e)); }
     say(msgs.join(" / ") || "읽은 파일이 없습니다.");
     if (!$("rMsg")) st.dropMsg = { text: st.rMsg, at: Date.now() };
     render();
@@ -2883,7 +2884,7 @@
     if (!confirm(`${x.no}호를 운영 제외에서 해제할까요? 현황판 · 청소 목록 · 객실 수에 바로 다시 나옵니다.`)) return;
     const say = t => { st.setMsg = t; const m = $("setMsg"); if (m) m.textContent = t; };
     try { await exclSave(id, null); say(`${x.no}호 운영 제외를 해제했습니다.`); render(); }
-    catch (err) { say("저장하지 못했습니다: " + (err && err.message || err)); }
+    catch (err) { say("저장하지 못했습니다: " + eWhy(err)); }
   });
   document.addEventListener("click", async e => {
     const b = e.target.closest("[data-crule]"); if (!b) return;
@@ -2894,7 +2895,7 @@
       else if (b.dataset.crule === "cancel") st.cruleEdit = null;
       else if (b.dataset.crule === "off") { if (!confirm(`${r.no || ""}호 고정 청소 규칙을 해제할까요? 해제하면 오늘부터 다른 객실과 같은 기준으로 돌아갑니다.`)) return; await ruleSave(id, { off: true }); flash(`${r.no || ""}호 고정 청소 규칙 해제`); }
       render(); if (st.openRoomId === id && $("dlg").open) openRoom(id, true);
-    } catch (err) { flash("저장하지 못했습니다: " + (err && err.message || err)); }
+    } catch (err) { flash("저장하지 못했습니다: " + eWhy(err)); }
   });
   document.addEventListener("input", e => { if (e.target && e.target.id === "crMemo" && $("crCnt")) $("crCnt").textContent = e.target.value.length + " / " + RULE_MEMO_MAX + "자"; });
   document.addEventListener("change", e => { if (e.target && e.target.name === "crMode" && $("crDays")) { $("crDays").hidden = e.target.value !== "days"; if ($("crChk7W")) $("crChk7W").hidden = e.target.value === "memo"; } });
@@ -2972,7 +2973,7 @@
       render();
     } catch (err) {
       if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = "고정 메모 저장"; }
-      flash(err && err.code === "42501" ? "고정 메모는 프론트 · 관리자만 저장할 수 있습니다." : "저장하지 못했습니다: " + ((err && err.message) || String(err)));
+      flash(err && err.code === "42501" ? "고정 메모는 프론트 · 관리자만 저장할 수 있습니다." : "저장하지 못했습니다: " + eWhy(err));
     }
   });
   function vipBox(id) {
@@ -4188,7 +4189,7 @@
     if (c.checked) L.add(k); else L.delete(k);
     c.disabled = true;
     try { await saveBothB([...L]); const m = $("bothMsg"); if (m) m.textContent = "저장했습니다. 그 직원 화면에 바로 적용됩니다."; }
-    catch (err) { c.checked = !c.checked; flash("저장 실패: " + (err && err.message || err)); }
+    catch (err) { c.checked = !c.checked; flash("저장 실패: " + eWhy(err)); }
     finally { c.disabled = false; render(); }
   });
   function settingsView() {
@@ -4262,7 +4263,7 @@
       await Store.set(COL.property, "mix", doc);
       st.mix = Object.assign({ id: "mix" }, doc);
       say("올렸습니다: " + r.buildings.map(b => `${b.name} 우리 ${b.count.ours} · 타 운영사 ${b.count.other}`).join(" / "));
-    } catch (e) { say("룸 믹스를 읽지 못했습니다: " + (e && e.message || e)); }
+    } catch (e) { say("룸 믹스를 읽지 못했습니다: " + eWhy(e)); }
     render();
   }
   // [web] 2026-12-04 운영 제외 객실 카드(SYSTEM OWNER만 보이고 저장). 사유는 짧게(이름 · 연락처는 가리고 저장)
@@ -4322,7 +4323,7 @@
       if (dl) { await dl.save({ filename: name, data: blob }); }
       else { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); }
       say(`내보냈습니다: ${name} (업무 ${data[COL.tasks].length}건, 이력 ${data[COL.events].length}건, 청소 기록 ${data[COL.roomSvc].length}건, 불출 ${data[COL.deliveries].length}건, 분실물 ${data[COL.lostFound].length}건)`);
-    } catch (e) { say("내보내기 실패: " + (e && e.message || e)); }
+    } catch (e) { say("내보내기 실패: " + eWhy(e)); }
   }
 
   // ---------- 이력 ----------
@@ -4389,7 +4390,7 @@
       await Store.add(COL_DUTY, { type, dept: me.dept, name: me.name, uid: me.uid || "", personal: !!me.personal, ...(b ? { b } : {}), at: Date.now(), date: OPS.ymd(Date.now()), by: a.name || "", byUid: a.uid || "", propertyId: OPS.CTX.propertyId });
       flash(`${me.name}${b ? " " + bName(b) : ""} 근무 ${type === "start" ? "시작" : "끝"} ${hm(Date.now()).split(" ")[1]}`, me.name);
       return true;
-    } catch (e) { flash(e && e.saved ? e.message : "저장 실패: " + (e && e.message || e)); return !!(e && e.saved); }   // [web] saved: 주 저장은 됐고 딸린 일만 실패
+    } catch (e) { flash(e && e.saved ? e.message : "저장 실패: " + eWhy(e)); return !!(e && e.saved); }   // [web] saved: 주 저장은 됐고 딸린 일만 실패
   }
   // [web] 2026-12-03 근무 시작 버튼: 두 동이면 "본관 근무 시작" · "신관 근무 시작" 중 하나를 누른다(근무 건물이 함께 기록됨)
   //       2026-12-04 ERR-044: 키핑은 청소표의 내 담당 방이 있는(많은) 동을 미리 골라 둔다 — 그 동 단추만 진하게 + "내 담당 방", 다른 동도 누를 수는 있다
@@ -4628,7 +4629,7 @@
   document.addEventListener("click", async e => {
     if (!e.target.closest("[data-snap='now']")) return;
     if (!OPS.isMgr(st.role)) { flash("마감 기록은 관리자가 저장합니다."); return; }
-    try { const d = await snapManual(); flash(`마감 기록 저장(${d.date} ${hm(d.at).split(" ")[1]}, 수동) — 자정 자동 기록은 따로 남습니다`); } catch (err) { flash(`마감 기록을 저장하지 않았습니다: ${err.message || String(err)}`); }
+    try { const d = await snapManual(); flash(`마감 기록 저장(${d.date} ${hm(d.at).split(" ")[1]}, 수동) — 자정 자동 기록은 따로 남습니다`); } catch (err) { flash(`마감 기록을 저장하지 않았습니다: ${eWhy(err)}`); }
   });
   // 미처리 추이 · 전일 대비(자동 기록만). 2일 미만이면 "데이터 부족"
   function snapTrend(D) {
@@ -4866,7 +4867,7 @@
       if (onD) await dutyEndMine();   // 인수인계를 남기면 근무 끝도 함께
       if ($("dlg").open && $("dlgBody").querySelector("#hvForm")) $("dlg").close();
       flash(`인수인계를 남겼습니다${tot ? ` (남긴 일 ${tot}건)` : ""}${onD ? " · 근무 끝" : ""}. 받는 사람: ${hvToText(r, b, toAt)} — 받으면 인수인계 기록에 "받음"으로 보입니다.`);
-    } catch (e) { flash("인수인계 실패: " + (e && e.message || e)); }
+    } catch (e) { flash("인수인계 실패: " + eWhy(e)); }
     render();
   }
   document.addEventListener("submit", e => { if (e.target.id === "hvForm") { e.preventDefault(); closeShift(); } });
@@ -5081,22 +5082,25 @@
     }
   }
   // 화면 아래 고정 알림(스크롤해도 보임). 3.5초 뒤 사라진다
-  let toastT = 0, okLast = { text: "", at: 0 };
+  let toastT = 0, noteT = 0, okLast = { text: "", at: 0 };
   // ---------- [web] 2026-12-02 공통 반응: 어느 화면이든 버튼을 눌러 저장이 일어나면 결과를 화면 아래에 알린다 ----------
   //   버튼마다 문구를 따로 만들지 않아도(작업대·재고·분실물·설정·업무 카드 …) "✓ '보내기' 등록되었습니다"가 뜬다.
   //   그 동작이 이미 자기 문구를 띄웠으면(청소·재실 확인 문구, 오류 안내 등) 겹쳐 띄우지 않는다. 화면 이동(메뉴·날짜·거르기) 버튼은 세지 않는다
+  const btnLabel = b => (b.textContent || b.value || "").trim().replace(/\s+/g, " ").slice(0, 26);
+  // ERR-050 다시 보내기: 화면이 다시 그려져 단추가 바뀌어도 같은 단추를 찾을 수 있게, 누를 때 그 단추의 id · data-* 값을 적어 둔다
+  const btnSel = b => { try { const a = Array.from(b.attributes).filter(x => x.name === "id" || x.name.indexOf("data-") === 0); if (a.length) return b.tagName.toLowerCase() + a.map(x => `[${x.name}="${CSS.escape(x.value)}"]`).join(""); const f = b.closest("form[id]"); return f ? "#" + CSS.escape(f.id) + " " + b.tagName.toLowerCase() : ""; /* id · data-*가 없는 보내기 단추는 그 입력 묶음(form) 안에서 같은 글자의 단추 */ } catch (e) { return ""; } };
   const NAV_BTN = "[data-tab],[data-gotab],[data-rdate],[data-filter],[data-bf],[data-svcb],[data-rb],[data-ctlrb],[data-nqall],[data-laneall],[data-hf],[data-ak],[data-ap],[data-as],[data-ac],[data-amore],[data-bmode],[data-pb],[data-pf],[data-zoom],[data-ctl],[data-room],[data-open],[data-guide],[data-ibf],[data-ologn],[data-ologsel],[data-workb],#dropMsgX,.x,.x2,.wddb,#menuBtn,#whoBtn";
   document.addEventListener("click", e => {
     const b = e.target.closest && e.target.closest("button, input[type=submit]");
-    if (!b || b.disabled || b.closest("header, .side, #lock, .wpop") || b.matches(NAV_BTN)) return;
+    if (!b || b.disabled || b.closest("header, .side, #lock, .wpop, .opstoast") || b.matches(NAV_BTN)) return;
     const row = b.closest(".srow, .task, .dlg"), sn = row && row.querySelector(".sn, .room");
-    uClick = { at: Date.now(), label: (b.textContent || b.value || "").trim().replace(/\s+/g, " ").slice(0, 26), where: sn ? sn.textContent.trim().replace(/\s+/g, " ").slice(0, 16) : "" };
+    uClick = { at: Date.now(), label: btnLabel(b), where: sn ? sn.textContent.trim().replace(/\s+/g, " ").slice(0, 16) : "", el: b, sel: btnSel(b) };
     watchMsgs(uClick);
   }, true);
   document.addEventListener("submit", e => {   // 입력칸에서 Enter로 보낸 것도
     const f = e.target, b = f && f.querySelector && f.querySelector("button[type=submit], button:not([type]), input[type=submit]");
     if (Date.now() - uClick.at < 300) return;   // 버튼 누름으로 이미 잡았다
-    uClick = { at: Date.now(), label: b ? (b.textContent || b.value || "").trim().replace(/\s+/g, " ").slice(0, 26) : "", where: "" };
+    uClick = { at: Date.now(), label: b ? btnLabel(b) : "", where: "", el: b || null, sel: b ? btnSel(b) : "" };
     watchMsgs(uClick);
   }, true);
   // 화면 안 안내 줄(.msg — "보냈습니다", "동을 골라 주십시오" 같은 결과)이 누른 뒤 바뀌면 그 문장을 화면 아래에도 띄운다(입력칸이 화면 밖이어도 보이게)
@@ -5120,19 +5124,22 @@
     const fin = () => {
       const c = cur, n = okN, err = errE; okN = 0; errE = null; cur = null;
       if (!c || lastToast.at >= c.at) return;   // 그 동작이 이미 알렸다
-      if (err) toast("저장되지 않았습니다: " + String(err.message || err).slice(0, 80), "hot");
+      if (err) toast(err.ko ? err.message : "저장되지 않았습니다: " + String(err.message || err).slice(0, 80), "hot");
       else if (n) toast(`✓ ${c.where ? c.where + " · " : ""}${c.label ? "'" + c.label + "' " : ""}${okWord(c.label)}`, "ok");
     };
     const track = p => {
       if (!p || typeof p.then !== "function" || !uClick.at || Date.now() - uClick.at > 3000) return p;   // 사람이 누른 직후의 저장만(자동 기록·실시간 반영 제외)
       cur = uClick; pend++;
-      p.then(() => { okN++; }, err => { errE = err; }).then(() => { pend--; if (!pend) { clearTimeout(tm); tm = setTimeout(fin, 1000); } });   // 화면 안내 줄(.msg)이 먼저 알릴 틈을 둔다
+      const c0 = cur;
+      p.then(() => { okN++; }, err => { errE = err; if (err && err.ko) saveFail = { at: Date.now(), click: c0, retry: !!err.retry }; }).then(() => { pend--; if (!pend) { clearTimeout(tm); tm = setTimeout(fin, 1000); } });   // 화면 안내 줄(.msg)이 먼저 알릴 틈을 둔다
       return p;
     };
-    ["add", "set", "update", "remove"].forEach(k => { const f = S0[k]; if (typeof f === "function") S0[k] = function () { return track(f.apply(this, arguments)); }; });
+    // 2026-12-07 ERR-050: 어느 저장소(서버 · 이 기기)든 영어 원문 오류는 여기서 한국어 안내로 바꾼다. 원문은 err.raw · 콘솔
+    const ko = (p, what) => p && typeof p.then === "function" ? p.then(v => v, e => { throw OPS.saveErr ? OPS.saveErr(e, what) : e; }) : p;
+    ["add", "set", "update", "remove"].forEach(k => { const f = S0[k]; if (typeof f === "function") S0[k] = function () { return track(ko(f.apply(this, arguments), k === "remove" ? "삭제" : "저장")); }; });
     ["merge", "mergeIf", "addOnce"].forEach(k => {
       const d = Object.getOwnPropertyDescriptor(S0, k); if (!d || !d.get) return;
-      Object.defineProperty(S0, k, { configurable: true, get() { const f = d.get.call(this); return f ? function () { return track(f.apply(null, arguments)); } : f; } });
+      Object.defineProperty(S0, k, { configurable: true, get() { const f = d.get.call(this); return f ? function () { return track(ko(f.apply(null, arguments), "저장")); } : f; } });
     });
   })();
   // ---------- [web] 2026-12-01 월정산 · 나이트 오딧 특이사항(관리자만) ----------
@@ -5266,7 +5273,7 @@
       }
       st.na.msg = `저장 완료 — 파일 ${tot.files}개 · 새 기록 ${tot.new} · 바뀐 기록 ${tot.upd} · 같은 기록 ${tot.same}${tot.again ? ` · 이미 받은 파일 ${tot.again}개(새 줄 안 만듦)` : ""}${tot.conflict ? ` · 동시에 바뀐 ${tot.conflict}건은 건너뜀(다시 올리면 반영)` : ""}${tot.fail ? ` · 실패 ${tot.fail}건` : ""}${tot.skipped ? ` · 건너뛴 줄 ${tot.skipped}개(고유번호·날짜 없음)` : ""}${tot.badAmt ? ` · 금액을 읽지 못한 기록 ${tot.badAmt}건(0원)` : ""}`;
       st.na.err = !!tot.fail; st.na.prev = null;
-    } catch (e) { st.na.msg = "저장 실패: " + (e.message || e); st.na.err = true; }
+    } catch (e) { st.na.msg = "저장 실패: " + eWhy(e); st.na.err = true; }
     st.na.busy = false; render();
   }
   async function naXlsx() {
@@ -5293,7 +5300,7 @@
     const sb = e.target.closest("[data-nast]");
     if (sb && st.tab === "naudit") {
       const x = st.na.issues.find(i => i.id === sb.dataset.id); if (!x) return;
-      try { const ok = await NA().setStatus(Store, x, sb.dataset.nast, nlWho()); toast(ok ? `상태를 "${sb.dataset.nast}"(으)로 바꿨습니다` : "이미 그 상태입니다", ok ? "ok" : ""); } catch (err) { toast("상태를 바꾸지 못했습니다: " + (err.message || err), "hot"); }
+      try { const ok = await NA().setStatus(Store, x, sb.dataset.nast, nlWho()); toast(ok ? `상태를 "${sb.dataset.nast}"(으)로 바꿨습니다` : "이미 그 상태입니다", ok ? "ok" : ""); } catch (err) { toast("상태를 바꾸지 못했습니다: " + eWhy(err), "hot"); }
       render(); return;
     }
     const b = e.target.closest("[data-na], [data-naopen]"); if (!b || st.tab !== "naudit") return;
@@ -5307,13 +5314,13 @@
     else if (a === "close") slClose(b.dataset.b);
     else if (a === "unclose") slUnclose(b.dataset.b);
     else if (a === "copy") { const ym = naYm(), D = slDoc(ym), NS = NA().month(st.na.issues, st.na.imps, ym); const SM = D && OPS.Sales ? OPS.Sales.month(D, ym, OPS.ymd(Date.now())) : null; const ok = await copyText([SM ? OPS.Sales.reportText(SM, SM.blds.length ? slCloseLine(ym, SM) : "") : "", NS.total ? NA().reportText(NS) : "", NA().openText(NA().openAll(st.na.issues, Date.now(), ym))].filter(Boolean).join("\n\n")); toast(ok ? "보고서를 복사했습니다(요약 문장 + 표)" : "복사하지 못했습니다", ok ? "" : "hot"); }
-    else if (a === "xlsx") { try { await naXlsx(); } catch (err) { toast("엑셀을 만들지 못했습니다: " + (err.message || err), "hot"); } }
+    else if (a === "xlsx") { try { await naXlsx(); } catch (err) { toast("엑셀을 만들지 못했습니다: " + eWhy(err), "hot"); } }
   });
   // 처리 예정일: 고르면 바로 저장(관리자 화면 = 모든 기록, 야간 기록 화면 = 내 기록 · 야간 파트는 동료 기록도)
   document.addEventListener("change", async e => {
     const t = e.target; if (!t || !t.dataset || t.dataset.nadue == null || (st.tab !== "naudit" && st.tab !== "nlog")) return;
     const x = (st.tab === "naudit" ? st.na.issues : st.nl.list).find(i => i.id === t.dataset.nadue); if (!x) return;
-    try { const ok = await NA().setDue(Store, x, t.value, nlWho()); if (ok) toast(t.value ? `처리 예정일을 ${NA().mdOf(t.value)}(으)로 적었습니다` : "처리 예정일을 지웠습니다", "ok"); } catch (err) { toast("처리 예정일을 저장하지 못했습니다: " + (err.message || err), "hot"); }
+    try { const ok = await NA().setDue(Store, x, t.value, nlWho()); if (ok) toast(t.value ? `처리 예정일을 ${NA().mdOf(t.value)}(으)로 적었습니다` : "처리 예정일을 지웠습니다", "ok"); } catch (err) { toast("처리 예정일을 저장하지 못했습니다: " + eWhy(err), "hot"); }
     render();
   });
   document.addEventListener("change", e => { if (e.target && e.target.id === "naFile" && e.target.files && e.target.files.length) { const fs = [...e.target.files]; e.target.value = ""; naRead(fs); } });
@@ -5329,7 +5336,7 @@
     if (st.nl.sub || !NA()) return;
     if (!Store.backend) return;   // 저장소 연결 전(자정 뒤 스스로 다시 열려 이 탭에서 바로 시작할 때 · 2026-12-03): 여기서 받기를 걸면 시작이 통째로 멈춘다 → 연결된 뒤 다시 그릴 때 건다
     st.nl.sub = true;
-    const fail = e => { st.nl.msg = "야간 기록을 불러오지 못했습니다: " + ((e && e.message) || e); st.nl.err = true; soon(); };
+    const fail = e => { st.nl.msg = "야간 기록을 불러오지 못했습니다: " + eWhy(e); st.nl.err = true; soon(); };
     Store.watch(NA().COL.issue, list => { st.nl.all = list; st.nl.ready = true; nlScope(); if (st.tab === "nlog") soon(); }, fail);
     Store.watch(NA().COL.imp, list => { st.nl.impAll = list; nlScope(); if (st.tab === "nlog") soon(); }, fail);
     Store.watch(NA().COL.err, list => { st.nl.errs = list; nlScope(); if (st.tab === "nlog") soon(); }, fail);
@@ -5490,7 +5497,7 @@
     else if (a === "cancel") { L.edit = ""; L.msg = ""; render(); }
     else if (a === "fmreq" && x) { await nlFmReq(x, b); }
     else if (a === "st" && x) {
-      try { const ok = await NA().setStatus(Store, x, b.dataset.v, nlWho()); toast(ok ? `상태를 "${b.dataset.v}"(으)로 바꿨습니다` : "이미 그 상태입니다", ok ? "ok" : ""); } catch (err) { toast("상태를 바꾸지 못했습니다: " + (err.message || err), "hot"); }
+      try { const ok = await NA().setStatus(Store, x, b.dataset.v, nlWho()); toast(ok ? `상태를 "${b.dataset.v}"(으)로 바꿨습니다` : "이미 그 상태입니다", ok ? "ok" : ""); } catch (err) { toast("상태를 바꾸지 못했습니다: " + eWhy(err), "hot"); }
       render();
     } else if (a === "close") {
       if (L.busy) return;
@@ -5499,7 +5506,7 @@
         const who = nlWho(), shift = NA().shiftOf(Date.now()), n = L.list.filter(i => i.date === shift).length;
         await NA().closeShift(Store, who, shift, n);
         L.msg = `${NA().mdOf(shift)} 밤 기록을 마감했습니다${n ? ` (${n}건)` : " (이상 없음)"}. 마감한 뒤에도 기록을 더 적거나 고칠 수 있습니다.`; L.err = false; toast("야간 기록을 마감했습니다", "ok");
-      } catch (err) { L.msg = "마감하지 못했습니다: " + (err.message || err); L.err = true; toast(L.msg, "hot"); }
+      } catch (err) { L.msg = "마감하지 못했습니다: " + eWhy(err); L.err = true; toast(L.msg, "hot"); }
       L.busy = false; render();
     }
   });
@@ -5656,7 +5663,7 @@
       const ok = await Store.addOnce(SL.CLOSE, SL.closeId(ym, x.n, b), { ym, bld: b, n: x.n, at: now, by: who.name, uid: who.uid, note: memo.slice(0, 200), snap: x.cur });
       st.na.msg = ok ? `${+ym.slice(5, 7)}월 ${BN} ${x.n}차 마감을 저장했습니다 — ${BN} 총 매출 ${SL.won(x.cur.total)}원.` : "다른 사람이 방금 같은 차수로 마감했습니다. 화면을 확인해 주세요."; st.na.err = !ok;
       toast(ok ? `${BN} ${x.n}차 마감을 저장했습니다` : "이미 마감된 차수입니다", ok ? "ok" : "hot");
-    } catch (e) { st.na.msg = "마감하지 못했습니다: " + (e.message || e); st.na.err = true; toast(st.na.msg, "hot"); }
+    } catch (e) { st.na.msg = "마감하지 못했습니다: " + eWhy(e); st.na.err = true; toast(st.na.msg, "hot"); }
     st.na.clBusy = false; render();
   }
   async function slUnclose(b) {
@@ -5664,7 +5671,7 @@
     if (!last || !adminOk()) return;
     if (!confirm(`${+ym.slice(5, 7)}월 ${BN} ${last.n}차 마감을 취소할까요? 보관한 ${last.n}차 숫자가 지워집니다.${last.joint ? "\n\n이 기록은 본관·신관을 함께 마감한 예전 방식 기록이라, 두 동의 " + last.n + "차가 함께 지워집니다." : ""}`)) return;
     try { await Store.remove(SL.CLOSE, last.id); st.na.msg = `${BN} ${last.n}차 마감을 취소했습니다.`; st.na.err = false; toast("마감을 취소했습니다", "ok"); }
-    catch (e) { st.na.msg = "취소하지 못했습니다: " + (e.message || e); st.na.err = true; toast(st.na.msg, "hot"); }
+    catch (e) { st.na.msg = "취소하지 못했습니다: " + eWhy(e); st.na.err = true; toast(st.na.msg, "hot"); }
     render();
   }
   async function slFromFile(f) {
@@ -5742,11 +5749,40 @@
   }
   function toast(text, tone, keep) {
     let t = $("opsToast"); if (!t) { t = document.createElement("div"); t.id = "opsToast"; t.className = "opstoast"; t.setAttribute("role", "status"); }
+    // 2026-12-07 ERR-050: 방금 저장이 실패했으면(saveFail) 이 알림은 사라지지 않고 [다시 보내기] · [닫기]를 단다.
+    //   떠 있는 동안에는 사람이 새로 누른 것이 아니면 다른 알림이 덮지 않는다(자동 기록 · 실시간 반영 알림에 묻히지 않게). 그 알림은 아래 한 줄(.tn)로 같이 보인다
+    const sf = saveFail && Date.now() - saveFail.at < 2500 && (tone === "hot" || isErrText(text)) ? saveFail : null;
+    if (!sf && stick && uClick.at <= stick.at) {   // 그사이 온 알림(새 업무 · 불출 등)은 잃지 않게 실패 알림 안에 한 줄로 같이 보인다
+      let n = t.querySelector(".tn"); if (!n) { n = document.createElement("span"); n.className = "tn"; t.appendChild(n); }
+      setTxt(n, text, keep); lastToast = { at: Date.now(), tone: tone || "" }; clearTimeout(noteT); noteT = setTimeout(() => { if (n.parentNode) n.remove(); }, 8000);
+      return;
+    }
     const host = $("dlg") && $("dlg").open ? $("dlg") : document.body; if (t.parentNode !== host) host.appendChild(t);   // 열린 창(최상위 층) 위에서도 보이게
     if (tone === "ok") okLast = { text, at: Date.now() };
     lastToast = { at: Date.now(), tone: tone || "" };
-    setTxt(t, text, keep); t.className = "opstoast on" + (tone ? " " + tone : ""); clearTimeout(toastT); toastT = setTimeout(() => { t.className = "opstoast"; }, tone === "hot" ? 6000 : tone === "ok" ? 5000 : 3500);
+    clearTimeout(toastT);
+    if (sf) {
+      saveFail = null; stick = { at: Date.now(), c: sf.click || null };
+      t.textContent = ""; t.className = "opstoast on hot stick"; t.setAttribute("role", "alert");
+      const s = document.createElement("span"); s.className = "tt"; setTxt(s, text, keep); t.appendChild(s);
+      const mk = (id, label, fn) => { const b = document.createElement("button"); b.type = "button"; b.id = id; b.textContent = label; b.addEventListener("click", e => { e.stopPropagation(); fn(); }); t.appendChild(b); };
+      if (sf.retry && stick.c && (stick.c.el || stick.c.sel)) mk("toastRetry", "다시 보내기", toastRetry);
+      mk("toastClose", "닫기", toastOff);
+      return;
+    }
+    stick = null; t.setAttribute("role", "status");
+    setTxt(t, text, keep); t.className = "opstoast on" + (tone ? " " + tone : ""); toastT = setTimeout(() => { t.className = "opstoast"; }, tone === "hot" ? 6000 : tone === "ok" ? 5000 : 3500);
   }
+  function toastOff() { stick = null; const t = $("opsToast"); if (t) { t.className = "opstoast"; t.textContent = ""; } }
+  // [다시 보내기] = 방금 누른 그 단추를 한 번 더 누르는 것과 같다(같은 확인 · 같은 동시 누름 방어를 그대로 거친다. 새 저장 길을 만들지 않는다).
+  //   화면이 바뀌어 그 단추가 없으면 누르지 않고 알린다 — 먼저 보낸 것이 이미 들어갔을 수 있다
+  function toastRetry() {
+    const c = stick && stick.c; toastOff(); if (!c) return;
+    let el = c.el && c.el.isConnected && !c.el.disabled ? c.el : null;
+    if (!el && c.sel) { try { el = Array.from(document.querySelectorAll(c.sel)).find(x => !x.disabled && btnLabel(x) === c.label) || null; } catch (e) {} }
+    if (el) el.click(); else toast("화면이 바뀌었습니다. 이미 저장됐을 수 있으니 화면을 확인하고, 안 됐으면 그 단추를 다시 눌러 주세요.", "hot");
+  }
+  addEventListener("online", () => { const s = stick && $("opsToast") && $("opsToast").querySelector(".tt"); if (s && $("toastRetry")) s.textContent = "인터넷이 다시 연결됐습니다. [다시 보내기]를 눌러 주세요."; });
   document.addEventListener("pointerdown", e => { const b = e.target.closest("#view button"), row = b && b.closest(".srow, .task[data-open]"); st.clickKey = row ? rowKey(row) : ""; setTimeout(() => { st.clickKey = ""; }, 1500); }, true);
   // ---------- [web] 2026-12-06 3단계 ② 키핑 일반 직원(룸메이드) 단순 화면 ----------
   //   설계: docs/현장직원-단순화면-설계.md 3 · 4 · 6장. 메뉴 없이 "내 방 목록 + 큰 단추 1개 + 문제 알리기 · 도움"만 그린다.
@@ -6380,7 +6416,8 @@
     setTimeout(render, 3500);
     const hotMsg = /다른 사람이 (방금|먼저)/.test(text);   // [web] 동시 누름으로 저장 안 됨 → 눈에 띄게
     const errish = isErrText(text), recent = Date.now() - uClick.at < 3000;
-    if (hotMsg || recent || window.scrollY > 120 || ($("dlg") && $("dlg").open)) toast(text, hotMsg || (recent && errish) ? "hot" : recent ? "ok" : "", keep);   // [web] 2026-12-02 누른 직후면 늘 아래에도   // 스크롤해 있거나 창이 열려 있으면 위 알림이 안 보이므로 아래에도
+    if (saveFail && Date.now() - saveFail.at < 2500 && errish) toast(text, "hot", keep);   // 2026-12-07 ERR-050 저장 실패는 누른 지 오래됐어도(응답을 오래 기다린 뒤) 사라지지 않는 알림으로
+    else if (hotMsg || recent || window.scrollY > 120 || ($("dlg") && $("dlg").open)) toast(text, hotMsg || (recent && errish) ? "hot" : recent ? "ok" : "", keep);   // [web] 2026-12-02 누른 직후면 늘 아래에도   // 스크롤해 있거나 창이 열려 있으면 위 알림이 안 보이므로 아래에도
   }
 
   // 부서·메뉴를 바꾸면 새 화면의 맨 위에서 시작한다(이전 화면의 스크롤 위치를 끌고 오지 않음)

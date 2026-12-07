@@ -606,6 +606,13 @@ body.nohint .hint{display:none!important}
 .opstoast.on{transform:translate(-50%,0);opacity:1}
 .opstoast.hot{background:var(--hot);color:#fff}
 .opstoast.ok{background:#1E7A43;color:#fff;border-left:6px solid rgb(255 255 255/.55)}   /* [web] 2026-12-02 저장 확인(초록) */
+/* [web] 2026-12-07 ERR-050 저장 실패 알림: 사라지지 않고 [다시 보내기] · [닫기]가 달린다(디자인 기준 5-7 · 5-8). 단추 44px 이상 · 한 줄 */
+.opstoast.stick{pointer-events:auto;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;width:min(560px,calc(100vw - 24px));padding:12px 16px;word-break:keep-all}
+.opstoast.stick .tt{flex:1 1 100%}
+.opstoast.stick .tn{flex:1 1 100%;order:9;padding-top:8px;border-top:1px solid rgb(255 255 255/.45);font-weight:400;font-size:13px}
+.opstoast.stick button{flex:1 1 auto;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid rgb(255 255 255/.7);background:transparent;color:#fff;font:inherit;font-size:15px;font-weight:800;white-space:nowrap;cursor:pointer}
+.opstoast.stick #toastRetry{flex:2 1 auto;background:#fff;color:var(--hot);border-color:#fff}
+.opstoast.stick button:active{transform:scale(.98);filter:brightness(.92)}
 @media(prefers-reduced-motion:reduce){.opstoast{transition:none}}
 /* [web] 다른 부서에서 온 것: 맨 위 빨간 줄(우리 부서가 확인할 때까지) */
 .inbar{display:grid;gap:8px;margin:0 0 12px;padding:12px 14px;border:2px solid var(--hot);border-left-width:8px;border-radius:12px;background:var(--hot-bg);color:var(--ink)}

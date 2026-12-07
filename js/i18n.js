@@ -81,10 +81,20 @@
     ["✓ 확인했습니다", "✓ Got it"], ["확인했습니다", "Got it"], ["분실물 기록", "Lost item recorded"], ["린넨실 분실물 카트에 두세요", "put it on the lost-item cart in the linen room"], ["저장됨", "Saved"],
     ["되돌리기", "Undo"], ["퇴실 확인·청소 시작으로 바꿨습니다. 프론트에 알림이 갑니다", "Guest left · cleaning started. Front desk is notified"], ["청소 시작으로 바꿨습니다", "Cleaning started"], ["점검 대기로 바꿨습니다", "Cleaning finished"],
     ["입실 가능으로 바꿨습니다. 프론트에 바로 알림이 갑니다", "Room ready. Front desk is notified"], ["청소 완료로 바꿨습니다", "Cleaning done"], ["점검 완료 — VIP 객실이라 부서장·관리자 VIP 인스펙 후 입실 가능이 됩니다", "Finished — VIP room: ready after the team lead's VIP inspection"],
+    // ---- 시설 단순 화면 묶음(시설 일반 직원, 2026-12-06) — js/app.js fmView · 설계 5장. 자동 시험 tools/qa/ui-fieldsimple-fm.js가 영문 화면에 한글이 남는지 확인한다
+    ["남은 일", "Left"], ["확인 기다림", "Waiting for check"], ["새 업무", "New tasks"], ["✔ 지금 할 일이 없습니다", "✔ Nothing to do right now"], ["위치 없음", "No location"],
+    ["✔ 완료 보고", "✔ Report done"], ["▶ 다시 시작", "▶ Resume"], ["⏸ 보류", "⏸ Hold"], ["🚫 방 못 씀", "🚫 No use"], ["✔ 판매 중지 풀기", "✔ Release"], ["판매 중지 풀기", "Release room"],
+    ["🚫 판매 중지 중", "🚫 Off sale"], ["판매 중지 풀림", "back on sale"], ["판매 중지", "Off sale"], ["↩ 반려", "↩ Sent back"], ["오늘 입실", "Check-in today"], ["비번 변경", "Door code change"], ["수리", "Repair"],
+    ["고침", "Fixed"], ["부품 교체", "Part replaced"], ["점검 · 이상 없음", "Checked · no fault"], ["부품 기다림", "Waiting for parts"], ["외부 업체", "Outside contractor"], ["손님 있음", "Guest inside"], ["다음 근무", "Next shift"],
+    ["어떻게 했는지 고르면 저장됩니다.", "Pick what you did — it saves right away."], ["이유를 고르면 저장됩니다.", "Pick a reason — it saves right away."], ["이 객실을 다시 팔 수 있게 합니다.", "This room goes back on sale."],
+    ["이 객실을 판매 중지로 바꿉니다. 프론트 현황판에 바로 보입니다.", "This room is taken off sale. The front desk sees it right away."], ["이 객실은 판매 중지 중입니다. 수리가 끝났으면 풀어 주세요.", "This room is off sale. Release it if the repair is finished."], ["그대로 두기", "Keep as is"],
+    ["호수(없으면 비워 두기)", "Room (leave empty if none)"], ["없는 호수입니다", "No such room"], ["동을 골라 주세요", "Choose the building"], ["목록에 넣었습니다", "added to your list"], ["부품·자재 부족", "Parts short"],
+    ["다시 시작했습니다", "resumed"], ["시작했습니다", "started"], ["완료 보고 · 확인 기다림", "reported · waiting for check"], ["완료했습니다", "done"], ["보류했습니다", "on hold"], ["방금", "just now"],
+    ["다른 사람이 먼저 이 업무 상태를 바꿨습니다. 바뀐 상태를 확인하고 다시 눌러 주십시오.", "Someone else changed this task first. Check it and tap again."],
     ["예약표", "reservation sheet"], ["오늘", "Today"], ["전체", "All"], ["본관", "Main"], ["신관", "New wing"], ["기준", "basis"]
   ];
   const RULES = [
-    [/(\d+)분 전/g, "$1 min ago"], [/(\d+)박째/g, "night $1"], [/(\d+)박 남음/g, "$1 left"], [/(\d+)박/g, "$1 nights"], [/(\d+)일 뒤/g, "in $1 days"],
+    [/(\d+)분 전/g, "$1 min ago"], [/(\d+)시간 전/g, "$1 h ago"], [/30일 (\d+)번째/g, "#$1 in 30 days"], [/(\d+)일째/g, "day $1"], [/(\d+)박째/g, "night $1"], [/(\d+)박 남음/g, "$1 left"], [/(\d+)박/g, "$1 nights"], [/(\d+)일 뒤/g, "in $1 days"],
     [/(\d+)실/g, "$1 rooms"], [/(\d+)건/g, "$1"], [/(\d{1,2}):(\d{2})까지/g, "by $1:$2"], [/(\d{3,4})호/g, "#$1"], [/(\d+)F\b/g, "$1F"],
     [/\((일|월|화|수|목|금|토)\)/g, (m, d) => "(" + { 일: "Sun", 월: "Mon", 화: "Tue", 수: "Wed", 목: "Thu", 금: "Fri", 토: "Sat" }[d] + ")"],
     [/(\((?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)\)) 밤(?![가-힣])/g, "$1 night"]

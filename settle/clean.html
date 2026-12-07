@@ -54,6 +54,7 @@ main{padding:var(--sp-4) 0 var(--sp-6)}
 .verdict.ok{background:var(--c-ok-bg);color:var(--c-ok)}
 .verdict.bad{background:var(--c-danger-bg);color:var(--c-danger)}
 .verdict.wait{background:var(--c-warn-bg);color:var(--c-warn)}
+.steps{margin:var(--sp-2) 0 0;font-size:var(--fs-sub);line-height:1.7}.steps b{white-space:nowrap}
 .note{padding:var(--sp-2) var(--sp-3);border-radius:var(--r-s);background:var(--c-warn-bg);color:var(--c-warn);font-size:var(--fs-sub);margin-top:var(--sp-2)}
 .err{padding:var(--sp-3);border-radius:var(--r-s);background:var(--c-danger-bg);color:var(--c-danger);margin-top:var(--sp-3)}
 .probs{list-style:none;margin:var(--sp-3) 0 0;padding:0;display:grid;gap:var(--sp-2)}
@@ -122,6 +123,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
   <section class="card">
     <div class="row"><h2>청소 정산 <span class="sub" id="vendor"></span></h2><label class="sel">월 <select id="monPick"></select></label></div>
     <p class="src" id="srcLine">OPS 청소 완료 기록을 불러오는 중…</p>
+    <p class="steps" id="steps" hidden></p>
     <div id="loadMsg"></div>
     <div class="note">노쇼 · 정비X 표기는 아직 OPS에 기록이 없어(6단계 전) 셀 수 없습니다 — 노쇼 객실은 청소표로 확인하세요. 기록이 없는 날은 숫자를 만들지 않고 "확인 필요"로 둡니다.</div>
   </section>
@@ -160,6 +162,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     <div id="prices"></div>
     <div class="act" id="priceAct"><label class="sel">적용 시작일 <input type="date" id="priceFrom"></label><button type="button" class="btn main" id="priceSave">새 단가 저장</button><span id="priceMsg"></span></div>
     <div class="act"><label class="sel">청소 업체 <input type="text" id="vendorIn" maxlength="40" autocomplete="off"></label><button type="button" class="btn" id="vendorSave">업체 이름 저장</button></div>
+    <div class="note" id="legacyBox" hidden>예전 자리(OPS 객실 설정 문서)에 저장된 단가 · 업체를 읽어 보여 주고 있습니다. <b>[예전 단가 · 업체 옮기기]</b>를 한 번 누르면 정산 기준값(서버가 권한을 막는 곳)으로 옮겨집니다. 예전 값은 지우지 않습니다. <button type="button" class="btn sm main" id="legacyMove">예전 단가 · 업체 옮기기</button></div>
     <div id="priceHist"></div>
   </section>
 
@@ -191,7 +194,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
   const tlT = t => ABBR[t] ? `${ABBR[t]} (${t})` : String(t || "");
   // 두 장부: book = OPS 청소 완료 기록으로 만든 것(기본, 화면 표 · 금액), file = 청소표 파일(대조용, 이 기기 저장)
   const LS = "opsSettleClean:v1", LSO = "opsSettleCleanOps:v1";
-  let file = C.emptyBook(), opsBook = C.emptyBook(), book = opsBook, view = "ops", curDay = null, curMon = null, priceDoc = null, master = null, loadedYm = null, noRec = [];
+  let file = C.emptyBook(), opsBook = C.emptyBook(), book = opsBook, view = "ops", curDay = null, curMon = null, priceDoc = null, legacy = null, master = null, loadedYm = null, noRec = [];
   try { const raw = localStorage.getItem(LS); if (raw) file = Object.assign(file, JSON.parse(raw)); } catch (e) {}
   let opsLocal = { ovr: {}, delivery: {} };   // OPS 장부의 직접 지정 · 배달 직접 입력(이 기기)
   try { opsLocal = Object.assign(opsLocal, JSON.parse(localStorage.getItem(LSO) || "{}")); } catch (e) {}
@@ -205,8 +208,17 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     $("srcLine").textContent = "OPS 청소 완료 기록을 불러오는 중…";
     const from = ym + "-01", to = (lastOf(ym) < kst() ? lastOf(ym) : kst());
     try {
-      const [svc, dels, M, P] = await Promise.all([S.api.opsRange("roomSvc", from, to), S.api.opsRange("deliveries", from, to), S.api.opsGet("property", "main"), S.api.opsGet("property", "cleanPrices")]);
-      master = M; priceDoc = P || {};
+      const [svc, dels, M, P] = await Promise.all([S.api.opsRange("roomSvc", from, to), S.api.opsRange("deliveries", from, to), S.api.opsGet("property", "main"), S.api.cleanCfg()]);
+      master = M; priceDoc = Object.assign({}, P.prices || {}, { vendor: P.vendor || "" });
+      // 옮기기(#121 → #127): 기준값이 비어 있으면 예전 자리(ops_docs property "cleanPrices")를 읽기만 해서 보여 준다. 예전 값은 지우지 않는다
+      legacy = null;
+      if (!P.prices && !P.vendor) {
+        const old = await S.api.opsGet("property", "cleanPrices").catch(() => null);
+        if (old && ((Array.isArray(old.hist) && old.hist.length) || old.vendor)) {
+          legacy = { hist: Array.isArray(old.hist) ? old.hist : [], delivOn: old.delivOn, vendor: typeof old.vendor === "string" ? old.vendor.slice(0, 40) : "" };
+          priceDoc = { hist: legacy.hist, delivOn: legacy.delivOn, vendor: legacy.vendor };
+        }
+      }
       opsBook = C.emptyBook(); const ob = opsBook;
       ob.priceHist = Array.isArray(priceDoc.hist) ? priceDoc.hist : [];
       ob.delivOn = Object.assign({ main: true, annex: false }, priceDoc.delivOn || {});
@@ -325,7 +337,13 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     $("srcLine").innerHTML = view === "file" ? `자료: <b>청소표 파일</b>(대조 보기) ${ds.length}일 — <button type="button" class="btn sm" data-view="ops">OPS 자동으로 돌아가기</button>` : loadedYm ? `자료: <b>OPS 청소 완료 기록(자동)</b> ${esc(loadedYm)} · 기록 있는 날 ${rec.length}일 / ${ds.length}일${noRec.length ? ` · <span class="badt">기록 없는 날 ${noRec.length}일 = 확인 필요</span>` : ""}${book.settle ? ` · 정산 탭 대조: ${esc(book.settle.file)}` : ""}` : "";
     const fd = Object.keys(file.days).sort();
     $("cmpLine").innerHTML = fd.length ? `청소표 파일 ${fd.length}일(${esc(fd[0])} ~ ${esc(fd[fd.length - 1])}) · ${streakText()} ${view === "ops" ? '<button type="button" class="btn sm" data-view="file">청소표 파일 숫자로 보기</button>' : ""}` : "올린 청소표 없음";
-    renderDay(); renderMonth(); renderCheck(); renderPrices();
+    renderDay(); renderMonth(); renderCheck(); renderPrices(); renderSteps();
+  }
+  // 다음 할 일(UI 명확성 규칙 12-07): ① 날짜 → ② 확인 필요 → ③ 열 복사
+  function renderSteps() {
+    const el = $("steps"); el.hidden = view !== "ops" || !curDay; if (el.hidden) return;
+    const n = book.days[curDay] ? C.needs(book, curDay).length : null;
+    el.innerHTML = `다음 할 일: <b>① 날짜 고르기</b>(지금 ${esc(curDay)}) → <b>② ${n === null ? "기록 없는 날 — 청소표로 확인" : n ? `확인 필요 ${n}건 보기` : "확인 필요 없음 ✓"}</b> → <b>③ [본관 열 복사] · [신관 열 복사]로 정산 탭에 붙이기</b>`;
   }
   // 청소표 파일과 나란히: 마지막 비교한 날부터 거꾸로 차이 0인 날 수
   function streakText() {
@@ -454,12 +472,23 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
       <tr><td>배달(문앞)</td><td colspan="2" class="l">${b === "main" ? `D 객실 재실 단가와 같음 — ${won(((P.main || {}).D || {}).재실)}` : inp(b + "|배달", P[b].배달)}</td></tr><tr><td>관리비(월)</td><td colspan="2" class="l">${inp(b + "|관리비", P[b].관리비)}</td></tr></tbody></table></div>`).join("");
     $("priceHist").innerHTML = H.length ? `<p class="sub">저장한 판: ${H.map(h => esc(h.from) + "부터" + (h.by ? " (" + esc(h.by) + ")" : "")).join(" · ")}</p>` : "";
     $("vendorIn").value = (priceDoc && priceDoc.vendor) || "";
+    $("legacyBox").hidden = !legacy;
   }
-  // 단가 · 업체 · 배달 켜짐은 서버 한 곳(ops_docs property "cleanPrices")에 둔다. 새 단가는 "적용 시작일"부터의 새 판으로 덧붙임(지난 판은 지우지 않음)
+  // 단가 · 업체는 서버 기준값 한 곳(settle_config 'clean_prices' · 'clean_vendor', DB 규칙 0036)에 둔다. 고치기 = 상세 등급, 바꾼 기록은 서버가 남김
+  // 새 단가는 "적용 시작일"부터의 새 판으로 덧붙임(지난 판은 지우지 않음, 서버 한도 200판)
   async function savePriceDoc(patch, msg) {
     const S = await SettleStore.ready(); if (S.mode === "nologin") return;
-    try { await S.api.opsMerge("property", "cleanPrices", patch); priceDoc = Object.assign({}, priceDoc, patch); $("priceMsg").innerHTML = `<span class="saved">✓ ${esc(msg)}</span>`; await loadMonth(loadedYm); }
-    catch (e) { $("priceMsg").innerHTML = `<span class="failed">! ${esc(e.message)}</span>`; }
+    try {
+      if ("vendor" in patch && !patch.vendor) { $("priceMsg").innerHTML = '<span class="failed">! 업체 이름을 적어 주세요</span>'; return; }
+      await moveLegacy(S);
+      if ("vendor" in patch) {
+        await S.api.putCleanCfg("clean_vendor", patch.vendor);
+      } else {
+        const hist = patch.hist.slice().sort((x, y) => (x.from < y.from ? -1 : 1)).slice(-200);
+        await S.api.putCleanCfg("clean_prices", { hist, delivOn: Object.assign({ main: true, annex: false }, priceDoc && priceDoc.delivOn) });
+      }
+      priceDoc = Object.assign({}, priceDoc, patch); $("priceMsg").innerHTML = `<span class="saved">✓ ${esc(msg)}</span>`; await loadMonth(loadedYm);
+    } catch (e) { $("priceMsg").innerHTML = `<span class="failed">! ${esc(e.message)}</span>`; }
   }
   $("priceSave").addEventListener("click", async () => {
     const from = $("priceFrom").value; if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) { $("priceMsg").innerHTML = '<span class="failed">! 적용 시작일을 골라 주세요</span>'; return; }
@@ -468,6 +497,20 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     const S = await SettleStore.ready();
     const hist = (opsBook.priceHist || []).filter(h => h.from !== from).concat([{ from, prices: P, by: (S.me && S.me.name) || "", at: Date.now() }]);
     await savePriceDoc({ hist }, from + "부터 새 단가를 저장했습니다");
+  });
+  // 예전 자리 값을 기준값으로 옮김(예전 값은 지우지 않음). 새 단가 · 업체를 저장할 때도 먼저 옮겨, 한쪽만 옮겨지고 나머지가 안 보이게 되는 일을 막는다
+  async function moveLegacy(S) {
+    if (!legacy) return;
+    if (legacy.hist.length) await S.api.putCleanCfg("clean_prices", { hist: legacy.hist.slice().sort((x, y) => (x.from < y.from ? -1 : 1)).slice(-200), delivOn: Object.assign({ main: true, annex: false }, legacy.delivOn) });
+    if (legacy.vendor) await S.api.putCleanCfg("clean_vendor", legacy.vendor);
+    legacy = null;
+  }
+  $("legacyMove").addEventListener("click", async () => {
+    if (!legacy) return; const S = await SettleStore.ready(); if (S.mode === "nologin") return;
+    try {
+      await moveLegacy(S);
+      $("priceMsg").innerHTML = '<span class="saved">✓ 예전 단가 · 업체를 정산 기준값으로 옮겼습니다(예전 값은 그대로 둠)</span>'; await loadMonth(loadedYm);
+    } catch (e) { $("priceMsg").innerHTML = `<span class="failed">! ${esc(e.message)}</span>`; }
   });
   $("vendorSave").addEventListener("click", () => savePriceDoc({ vendor: $("vendorIn").value.trim().slice(0, 40) }, "업체 이름을 저장했습니다"));
   $("monPick").addEventListener("change", e => loadMonth(e.target.value));

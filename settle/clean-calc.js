@@ -179,7 +179,7 @@
   //   셈: 완료 도장 + 종류 + 객실구분이 있으면 정비 1회. 재실 청소 X(reply refuse) · 연장(ext) · 무응답(reply none, 완료 없음)은 정비X.
   //   추측하지 않음: 종류 칸이 없는 완료(기록 형식 전) · 종류 "" · 객실구분을 정산 줄에 못 맞춤 · 완료 없이 끝난 퇴실 → 확인 필요.
   //   노쇼는 OPS에 기록이 없어(6단계 전) 셀 수 없음 → 화면에 확인 필요로 밝힘.
-  //   배달(문앞) = 그날 그 동의 불출 완료 1건 = 1회(대표 답 12-07, 품목 수와 무관, 같은 객실 2건이면 2회 — 청소표 실제 방식과 맞는지 확인 필요).
+  //   배달(문앞): 대표 답(12-07) "불출 1건 = 1회"는 11월 정산 탭(신관 35건/월)과 크게 어긋나 대표 재확인 중 → 금액에 넣지 않고 불출 완료 건수는 참고(확인 필요)로만.
   const OPS_KIND = { "객실청소": "청소", "전체재실": "전체", "재실청소": "재실" };
   // 엔진 mapType과 같은 규칙(엔진은 이 함수를 밖에 내놓지 않아 같은 글을 옮김 — 시험에서 엔진 청소표 읽기와 대조)
   function mapType(b, raw) {
@@ -192,7 +192,7 @@
   function bOf(id, master) { const r = master && master.rooms && master.rooms[id]; const b = (r && r.b) || String(id || "").split("-")[0]; return b === "main" || b === "annex" ? b : null; }
   function noOf(id, master) { const r = master && master.rooms && master.rooms[id]; return String((r && r.no) || String(id || "").split("-").slice(1).join("-")); }
   function fromOps(book, day, svc, dels, master) {
-    const recs = { main: null, annex: null }, mk = b => recs[b] || (recs[b] = { src: "ops", counts: CL().emptyCounts(b), noShow: CL().emptyCounts(b), skipped: CL().emptyCounts(b), list: [], hasDelivCol: true, delivSum: 0, rows: 0, other: {}, issues: [] });
+    const recs = { main: null, annex: null }, mk = b => recs[b] || (recs[b] = { src: "ops", counts: CL().emptyCounts(b), noShow: CL().emptyCounts(b), skipped: CL().emptyCounts(b), list: [], hasDelivCol: false, delivSum: 0, delivRef: 0, rows: 0, other: {}, issues: [] });
     let unknownB = 0;
     (svc || []).filter(d => d.date === day).forEach(d => {
       const id = d.roomId || String(d.id || "").split("__")[1] || "", b = bOf(id, master);
@@ -217,9 +217,11 @@
       if (d.reply && d.reply.type === "none") return skip("무응답 · 완료 없음(OPS)");
       if (d.co || d.start) issue("open", "청소를 시작했거나 퇴실했는데 완료 기록이 없음 — 완료 누락인지 확인");
     });
-    (dels || []).filter(x => x.date === day && x.done && !x.cancel && !x.fail).forEach(x => { const b = (x.b === "main" || x.b === "annex") ? x.b : bOf(x.roomId, master); if (b) mk(b).delivSum++; });
+    (dels || []).filter(x => x.date === day && x.done && !x.cancel && !x.fail).forEach(x => { const b = (x.b === "main" || x.b === "annex") ? x.b : bOf(x.roomId, master); if (b) mk(b).delivRef++; });
     BL.forEach(b => {
       const R = recs[b]; if (!R) return;
+      // 배달(문앞) 기준은 대표 확인 전(12-07: 11월 정산 탭 신관 배달 35건 vs 불출 하루 약 42건) → 금액에 넣지 않고 참고 건수만 확인 필요로
+      if (R.delivRef) R.issues.push({ code: "delivchk", room: "", row: "", text: `배달(문앞) 기준 확인 전 — 이 날 불출 완료 ${R.delivRef}건(참고, 금액에 넣지 않음). 실제 배달 횟수는 배달 줄 "실제"에 직접 넣기` });
       R.list.forEach(x => { if (!x.type || !KINDS.includes(x.kind)) return; if (x.status === "count") R.counts[x.type][x.kind]++; });
       book.days[day] = book.days[day] || {};
       book.days[day][b] = R;

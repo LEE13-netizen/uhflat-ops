@@ -214,16 +214,16 @@ function makeBook(day) {
     const B = window.__settleCleanOps(), C = SettleClean, D = OPS.Settle.clean.DEFAULT_PRICES;
     const m1 = C.dayCounts(B, d1, 'main'), a1 = C.dayCounts(B, d1, 'annex'), m2 = C.dayCounts(B, d2, 'main');
     return { mA: m1.A.청소, mD: m1.D.재실, aFS: a1['Family Suite'].전체, m2A: m2.A.청소,
-      amt1: C.dayAmount(B, d1, 'main'), hand1: 2 * D.main.A.청소 + 2 * D.main.D.재실,     // A 청소 2 + D 재실(1 + 배달 1) — d1은 새 단가 전(기본 단가)
+      amt1: C.dayAmount(B, d1, 'main'), hand1: 2 * D.main.A.청소 + 1 * D.main.D.재실,     // A 청소 2 + D 재실 1(배달은 기준 확인 전이라 금액에 안 넣음) — d1은 새 단가 전(기본 단가)
       amt2: C.dayAmount(B, d2, 'main'), hand2: 30000,                                     // d2부터 새 판(A 청소 30,000)
       amtA: C.dayAmount(B, d1, 'annex'), handA: D.annex['Family Suite'].청소,              // 신관 배달은 기본 꺼짐
       need: C.needs(B, d1).map(x => x.code).sort().join(','), x: B.days[d1].main.list.filter(x => x.status === 'skip').length,
       d3: !B.days[d3], src: document.getElementById('srcLine').textContent, vendor: document.getElementById('vendor').textContent };
   }, [d1, d2, d3]);
-  rec('OPS 자동: 완료 기록으로 건수(퇴실 cleaned만 있어도 인정, 본관 배달 = 불출 완료 1건 → D 재실)', auto.mA === 2 && auto.mD === 2 && auto.aFS === 1 && auto.m2A === 1, JSON.stringify({ A: auto.mA, D: auto.mD, FS: auto.aFS, d2A: auto.m2A }));
+  rec('OPS 자동: 완료 기록으로 건수(퇴실 cleaned만 있어도 인정, 배달은 기준 확인 전이라 D 재실에 안 더함)', auto.mA === 2 && auto.mD === 1 && auto.aFS === 1 && auto.m2A === 1, JSON.stringify({ A: auto.mA, D: auto.mD, FS: auto.aFS, d2A: auto.m2A }));
   rec('OPS 자동: 금액 = 손 계산(그날 단가 × 건수)', auto.amt1 === auto.hand1 && auto.amtA === auto.handA, `${auto.amt1} = ${auto.hand1} · 신관 ${auto.amtA} = ${auto.handA}`);
   rec('단가 바뀐 날 경계: 새 판 적용 시작일부터만 새 단가', auto.amt2 === auto.hand2 && auto.amt1 !== auto.amt2 * 2, `${d1} ${auto.amt1} · ${d2} ${auto.amt2}`);
-  rec('추측 안 함: 종류 없는 완료 · 종류 "" · 완료 없는 퇴실 = 확인 필요, 청소 X = 정비X', auto.need === 'nokind,nokind,open' && auto.x === 1, `${auto.need} · 정비X ${auto.x}`);
+  rec('추측 안 함: 종류 없는 완료 · 종류 "" · 완료 없는 퇴실 · 배달 기준 확인 전(불출 참고) = 확인 필요, 청소 X = 정비X', auto.need === 'delivchk,delivchk,nokind,nokind,open' && auto.x === 1, `${auto.need} · 정비X ${auto.x}`);
   rec('기록 없는 날 = 숫자 없음 + 확인 필요 표시, 업체 이름은 설정 한 곳에서', auto.d3 && /기록 없는 날 \d+일 = 확인 필요/.test(auto.src) && /가짜업체/.test(auto.vendor), auto.src.replace(/\s+/g, ' ').slice(0, 90));
   await p5.selectOption('#daySel', d3); await p5.waitForTimeout(200);
   const d3t = await p5.textContent('#dayTables');

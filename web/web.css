@@ -1630,3 +1630,39 @@ body.fsimple .undobar{left:12px;right:12px;transform:none;max-width:none;justify
 .glang{min-width:64px;min-height:44px;padding:0 14px;border:1.5px solid var(--ink);border-radius:8px;background:var(--panel);color:var(--ink);font:700 15px var(--font-brand);cursor:pointer}
 .glang:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .gbox > .glang{justify-self:end}
+/* ===== [web] 2026-12-07 첫 화면 임팩트(대표 "바로 추천안대로 구현", docs/디자인-기준.md 7-3) =====
+   맨 위 띠 = 상태 한 단어(순조·주의·위험) + 큰 숫자 3개. 색은 디자인 기준 상태색만(--ok 완료 · --hot 위험 · --warn 주의), 글자 4단계(34/28 · 18 · 15 · 13), 간격 4의 배수.
+   숫자는 누르면 그 목록으로 간다(단추, 44px 이상). 0이면 회색. 휴대폰 첫 화면 안에 띠 전체가 들어온다 */
+.bb-nums{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:4px;width:100%}
+.bb-n{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;min-height:72px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);text-align:left;cursor:pointer;font:inherit}
+.bb-n:disabled{cursor:default}
+.bb-n:not(:disabled):active{transform:scale(.98);filter:brightness(.95)}
+.bb-n:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.bb-n b{font:700 34px/1 "Barlow Semi Condensed","Noto Sans KR",sans-serif;white-space:nowrap;letter-spacing:-.01em}
+.bb-n b small{font-size:18px;font-weight:600;color:var(--muted)}
+.bb-n span{font-size:13px;font-weight:600;color:var(--muted);word-break:keep-all}
+.bb-n.ok b{color:var(--ok)}.bb-n.hot b{color:var(--hot)}.bb-n.warn b{color:var(--warn)}.bb-n.zero b{color:var(--muted)}
+.bb-n.hot{border-color:color-mix(in srgb,var(--hot) 45%,var(--line))}
+.ctl-st.bband .ctl-pill{font-size:34px;padding:8px 20px}
+.ctl-st.bband{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center}
+.ctl-st.bband .ctl-stt{grid-column:2;grid-row:1}.ctl-st.bband .bb-nums{grid-column:1/-1;grid-row:2}
+.hstrip.hs-big{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 12px;padding:12px 16px 12px 20px}
+.hstrip.hs-big .ctl-pill{font-size:18px;padding:4px 12px}
+.hstrip.hs-big .hs-t{font-size:15px;word-break:keep-all}
+.hstrip.hs-big .hs-ttl{font-size:18px}
+.hstrip.hs-big .bb-nums{grid-column:1/-1}
+@media(max-width:600px){
+  .bb-nums{gap:4px}
+  .bb-n{min-height:64px;padding:8px}
+  .bb-n b{font-size:28px}
+  .bb-n b small{font-size:15px}
+  .ctl-st.bband .ctl-pill{font-size:28px;padding:4px 16px}
+  .ctl-st.bband{grid-template-columns:auto minmax(0,1fr)}
+  .ctl-st.bband .ctl-stt{grid-column:1/-1;grid-row:3}   /* 휴대폰: 상태 → 큰 숫자 → 설명 문장(숫자를 먼저 보게) */
+  .ctl-h .ctl-en{display:none}   /* 휴대폰: 영문 머리글은 접어 상태 띠를 첫 화면 안으로 */
+  .bb-n span{font-size:13px;line-height:1.25}
+  .hstrip.hs-big{padding:12px}
+  .hstrip.hs-big .hs-d{display:none}   /* 휴대폰: 같은 내용이 아래 큰 숫자에 있어 설명 줄은 접는다(운영 요약에서 전체 문장) */
+}
+/* 넓은 화면(1024px 이상): 객실 판에서 두 동을 같이 볼 때 나란히. 근무 동이 고정된 직원은 한 동만이라 그대로 */
+@media(min-width:1024px){.bsecs.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}.bsecs.two>.bsec{margin:0}}

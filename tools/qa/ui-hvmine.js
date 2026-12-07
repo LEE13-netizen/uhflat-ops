@@ -1,4 +1,5 @@
-// 2026-12-07 ERR-037 근무 마감 "남은 것"은 내 몫만 센다(3단계 안전 P1).
+// 2026-12-07 ERR-037 근무 끝(인수인계) "남은 것"은 내 몫만 센다(3단계 안전 P1).
+//   2026-12-07 인수인계 정리: 근무 마감 폼 → 인수인계 기록 화면의 [근무 끝] 단추 → 인수인계 창(#hvForm). 기록 형식 rule 3(받는 사람 toAt · 동 b)
 //   · 내 몫 = 우리 부서로 온 업무 가운데 지금 할 것(접수 · 진행 중) + 불출 + 객실(키핑 = 청소 · 점검, 프론트 = 퇴실 시각이 지난 퇴실 처리)
 //   · 따로 보는 것 = 상대 확인 기다림 · 보류 · 다른 부서 몫 · 다른 동 · 아직 퇴실 시각 전 — 이유를 묻지 않는다
 //   · 이유 필수는 내 몫이 있을 때만 · 기록의 "남김 n건"은 내 몫 수 · 따로 보는 것도 기록에 함께 남는다(rule 2)
@@ -18,8 +19,13 @@ const prep = (page, steps) => page.evaluate(async ([D, steps]) => {
     if (fn === 'checkout') await S.checkout(D, id, cur, w, { no: id.split('-')[1], b: id.split('-')[0] }); else if (fn === 'asg') await S.setAsg(D, id, cur, w, a[0], a[1]); else await S[fn](D, id, cur, w, ...a); }
   window.__guardRole = '';
 }, [D, steps]);
-const shift = async page => { await go(page, 'shift'); await page.waitForTimeout(400); return view(page); };
-const submit = async page => { await page.evaluate(() => { const w = document.getElementById('hvWhy'); if (w) w.removeAttribute('required'); }); await page.click('#hvForm button[type=submit]'); await page.waitForTimeout(500); };
+const openSend = async page => { if (!(await page.locator('#dlg[open] #hvForm').count())) { await page.locator('[data-hvsend]').first().click(); await page.waitForTimeout(400); } };
+const closeSend = page => page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });
+// 화면(지금 남은 것 카드)을 읽고, [근무 끝]을 눌러 인수인계 창의 이유 칸 · 단추 글을 읽은 뒤 창을 닫는다
+const shift = async page => { await go(page, 'shift'); await page.waitForTimeout(400); const v = await view(page); await openSend(page);
+  const d = await page.evaluate(() => { const T = e => e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; return { why: !!document.getElementById('hvWhy'), btn: T(document.querySelector('#hvForm button[type=submit]')), to: T(document.querySelector('#dlg .hvto')) }; });
+  await closeSend(page); return Object.assign(v, d); };
+const submit = async page => { await openSend(page); await page.evaluate(() => { const w = document.getElementById('hvWhy'); if (w) w.removeAttribute('required'); }); await page.click('#hvForm button[type=submit]'); await page.waitForTimeout(500); };
 (async () => {
   const b = await chromium.launch();
   { // ① 프론트 21:50 — 키핑 몫(퇴실 완료 뒤 청소 중)은 내 몫이 아니다
@@ -38,11 +44,11 @@ const submit = async page => { await page.evaluate(() => { const w = document.ge
     const { ctx, page, log } = await open(b, { role: 'fo', time: `${D}T07:50:00+09:00` });
     const I = await ids(page), v = await shift(page), all = I.m.length + I.a.length;
     rec('프론트 07:50: 남은 것 0 · 퇴실 시각 전 ' + all + '실은 "따로 보는 것"', v.h2 === '지금 남은 것 0' && n(v.other, /^아직 퇴실 시각 전인 퇴실 객실/) === all, v.h2 + ' | ' + v.other.join(' · '));
-    rec('내 몫이 0이면 이유 칸이 없고 단추는 "근무 마감하기"', !v.why && v.btn === '근무 마감하기', v.btn);
+    rec('내 몫이 0이면 이유 칸이 없고 단추는 "인수인계 남기기"(근무 시작 전) · 받는 사람 = 프론트 · 본관·신관 전체 · 다음 근무', !v.why && v.btn === '인수인계 남기기' && /프론트 · 본관·신관 전체 · 다음 근무\(\d\d:\d\d부터\)/.test(v.to), v.btn + ' | ' + v.to);
     await submit(page); const H = await hvs(page), h = H[H.length - 1] || {};
-    rec('이유 없이 마감됨: 기록 남김 0 · 따로 ' + all + ' · rule 2', H.length === 1 && h.leftTotal === 0 && h.rule === 2 && (h.other || []).reduce((a, x) => a + x.n, 0) === all && !(h.left || []).length, JSON.stringify({ leftTotal: h.leftTotal, other: h.other, rule: h.rule }).slice(0, 160));
+    rec('이유 없이 인수인계됨: 기록 남긴 일 0 · 따로 ' + all + ' · rule 3', H.length === 1 && h.leftTotal === 0 && h.rule === 3 && (h.other || []).reduce((a, x) => a + x.n, 0) === all && !(h.left || []).length, JSON.stringify({ leftTotal: h.leftTotal, other: h.other, rule: h.rule }).slice(0, 160));
     await go(page, 'shift'); const row = await page.evaluate(() => (document.querySelector('.hvr') || {}).textContent || '');
-    rec('인수인계 기록 줄: "남김 없음 · 따로 ' + all + '건"', new RegExp('남김 없음 · 따로 ' + all + '건').test(row.replace(/\s+/g, ' ')), row.replace(/\s+/g, ' ').slice(0, 110));
+    rec('인수인계 기록 줄: "남긴 일 없음 · 따로 ' + all + '건"', new RegExp('남긴 일 없음 · 따로 ' + all + '건').test(row.replace(/\s+/g, ' ')), row.replace(/\s+/g, ' ').slice(0, 110));
     if (log.some(x => /pageerror/.test(x))) rec('오류 없음(프론트 07:50)', false, log.join(' | '));
     await ctx.close();
   }
@@ -60,10 +66,10 @@ const submit = async page => { await page.evaluate(() => { const w = document.ge
     rec('시설: 내 몫 = 접수 1 + 진행 중 1 = 2', v.h2 === '지금 남은 것 2' && n(v.mine, /^우리 부서로 온 열린 업무/) === 2, v.h2 + ' | ' + v.mine.join(' · '));
     rec('시설: 상대 확인 기다림 1 · 보류 1은 따로', n(v.other, /^상대 확인 기다림/) === 1 && n(v.other, /^보류/) === 1 && /따로 보는 것 2/.test(v.oh), v.other.join(' · '));
     rec('안내 글 조사: "시설이"("시설가" 아님)', /^시설이 /.test(v.hint) && !/시설가/.test(v.hint), v.hint.slice(0, 30));
-    rec('내 몫이 있으면 이유 칸 · 단추 "남은 것 2건 넘기고 근무 마감하기"', v.why && v.btn === '남은 것 2건 넘기고 근무 마감하기', v.btn);
-    await submit(page); rec('내 몫이 있는데 이유가 없으면 마감 안 됨', (await hvs(page)).length === 0, String((await hvs(page)).length));
-    await page.fill('#hvWhy', '부품 기다림'); await submit(page); const H = await hvs(page), h = H[0] || {};
-    rec('이유 적으면 마감: 남김 2 · 따로 2(상대 확인 기다림 1 · 보류 1)', H.length === 1 && h.leftTotal === 2 && (h.other || []).length === 2 && h.why === '부품 기다림', JSON.stringify({ leftTotal: h.leftTotal, left: h.left, other: h.other }).slice(0, 200));
+    rec('내 몫이 있으면 이유 칸(필수) · 단추 "인수인계 남기기"', v.why && v.btn === '인수인계 남기기', v.btn);
+    await submit(page); rec('내 몫이 있는데 이유가 없으면 인수인계 안 됨', (await hvs(page)).length === 0, String((await hvs(page)).length));
+    await openSend(page); await page.fill('#hvWhy', '부품 기다림'); await submit(page); const H = await hvs(page), h = H[0] || {};
+    rec('이유 적으면 인수인계: 남긴 일 2 · 따로 2(상대 확인 기다림 1 · 보류 1)', H.length === 1 && h.leftTotal === 2 && (h.other || []).length === 2 && h.why === '부품 기다림', JSON.stringify({ leftTotal: h.leftTotal, left: h.left, other: h.other }).slice(0, 200));
     if (log.some(x => /pageerror/.test(x))) rec('오류 없음(시설)', false, log.join(' | '));
     await ctx.close();
   }
@@ -104,7 +110,7 @@ const submit = async page => { await page.evaluate(() => { const w = document.ge
     v = await shift(page);
     rec('내 방을 다 끝내면: 남은 것 0 · 이유 칸 없음(남의 방 3 · 다른 동 1은 그대로 따로)', v.h2 === '지금 남은 것 0' && !v.why && n(v.other, /^다른 직원 방 · 담당 없는 방/) === 3, v.h2 + ' | ' + v.other.join(' · '));
     await submit(page); const H = await hvs(page), h = H[H.length - 1] || {};
-    rec('이유 없이 마감됨: 남김 0 · basis "내 담당 방"', H.length === 1 && h.leftTotal === 0 && h.basis === '내 담당 방', JSON.stringify({ leftTotal: h.leftTotal, basis: h.basis, other: h.other }).slice(0, 160));
+    rec('이유 없이 인수인계됨: 남긴 일 0 · basis "내 담당 방"', H.length === 1 && h.leftTotal === 0 && h.basis === '내 담당 방', JSON.stringify({ leftTotal: h.leftTotal, basis: h.basis, other: h.other }).slice(0, 160));
     if (log.some(x => /pageerror/.test(x))) rec('오류 없음(키핑 일반 직원)', false, log.join(' | '));
     await ctx.close();
   }
@@ -124,6 +130,6 @@ const submit = async page => { await page.evaluate(() => { const w = document.ge
     await ctx.close();
   }
   await b.close();
-  console.log(`\n근무 마감 내 몫(ERR-037): ${R.filter(Boolean).length}/${R.length} 통과`);
+  console.log(`\n근무 끝 내 몫(ERR-037): ${R.filter(Boolean).length}/${R.length} 통과`);
   if (R.some(x => !x)) process.exitCode = 1;
 })();

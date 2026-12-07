@@ -20,7 +20,7 @@
     const n = k => rs.counts ? (rs.counts[k] || 0) : "…", fmtB = b => new Date(b.at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
     return `<section class="sp-card sp-reset"><h3>초기화 <span class="sp-c">보관 후 비우기 · SYSTEM OWNER 본인 PIN 필요</span></h3>
       <p class="sp-g">고른 기록을 <b>지우지 않고 보관함으로 옮긴 뒤</b> 화면에서 비웁니다. 아래 "보관된 초기화"에서 언제든 되살릴 수 있습니다.<br>
-      <b>절대 비우지 않는 것</b>: 분실물 · 처리 이력 · 인수 확인 · 직원 계정 · 설정 · 객실 목록 · 의견함. 실행하면 감사 로그에 남습니다.</p>
+      <b>절대 비우지 않는 것</b>: 분실물 · 처리 이력 · 인수인계 기록 · 직원 계정 · 설정 · 객실 목록 · 의견함. 실행하면 감사 로그에 남습니다.</p>
       ${rs.msg ? `<p class="sp-msg ${rs.err ? "err" : ""}">${esc(rs.msg)}</p>` : ""}
       <form id="spReset" class="sp-form sp-resetf">
         <fieldset class="sp-cols"><legend>비울 항목</legend>${RESET_COLS.map(([k, t]) => `<label class="sp-chk"><input type="checkbox" name="col" value="${k}" ${k === "stayIndex" || k === "roomDays" ? "" : "checked"}> ${esc(t)} <span class="sp-c">${n(k)}건</span></label>`).join("")}</fieldset>

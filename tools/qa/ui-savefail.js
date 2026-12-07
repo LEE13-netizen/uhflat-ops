@@ -131,6 +131,15 @@ const logN = (d, act) => (d.log || []).filter(x => x.act === act).length;
     await fail(page, ''); await page.click('#toastRetry'); await page.waitForTimeout(900); d = await svcDoc(page, id);
     rec('⑤ 화면이 다시 그려진 뒤 [다시 보내기] → 퇴실 완료 1번만 기록', !!d.co && logN(d, '퇴실 완료') === 1, `퇴실 ${!!d.co} · 이력 "퇴실 완료" ${logN(d, '퇴실 완료')}줄`);
 
+    // 재실 안내 [안내 보냄](2026-12-07에 생긴 단추도 같은 길): 실패 → 한국어 안내 → 다시 보내기 → 1번만 기록
+    const nid = await page.evaluate(() => { const e = [...document.querySelectorAll('#sv-note .noteb1[data-svc="send"]')].find(x => x.offsetParent); return e ? e.dataset.id : null; });
+    if (nid) {
+      await fail(page, 'net'); await page.locator(`#sv-note .noteb1[data-id="${nid}"]`).click(); await page.waitForTimeout(800);
+      t = await tst(page); d = await svcDoc(page, nid);
+      rec('⑤ 재실 안내 [안내 보냄] 실패: 한국어 안내 · 영어 원문 없음 · 보냄 기록 안 생김 · [다시 보내기] 있음', t.stick && /인터넷이 끊겼습니다/.test(t.text) && t.raw === '' && !d.sent && !!t.retry, `"${t.text.slice(0, 50)}" · 보냄 ${!!d.sent}`);
+      await fail(page, ''); await page.click('#toastRetry'); await page.waitForTimeout(900); d = await svcDoc(page, nid);
+      rec('⑤ [다시 보내기] → 안내 보냄 1번만 기록', !!d.sent && logN(d, '안내 보냄(문자)') === 1, `보냄 ${!!d.sent} · 이력 ${logN(d, '안내 보냄(문자)')}줄`);
+    } else rec('⑤ 재실 안내 [안내 보냄] 단추가 화면에 있음(시험 자료)', false, '단추 없음');
     // 근무 끝 → 인수인계(새 기록 만들기): 실패 → 다시 보내기 → 인수인계 기록 1건
     //   2026-12-07 인수인계 정리 뒤: 인수인계 기록 화면의 [근무 끝] → 인수인계 창(#hvForm)
     await go(page, 'shift'); await page.waitForTimeout(500);

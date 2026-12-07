@@ -31,6 +31,62 @@
   const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const $ = id => document.getElementById(id);
 
+  // ---------- [web] 2026-12-07 로그인 화면 영문 전환(대표 결정 12-07 · Ops 전달) ----------
+  // 이 기기에 저장한다 — 앱 안의 EN/한국어 단추와 같은 칸(opsFrameUi:lang)이라, 여기서 EN을 고르면 들어간 뒤 화면도 영문으로 시작한다.
+  // 글자는 이 사전 한 곳에서만 바꾼다(한글이 원문 · 사전에 없으면 한글 그대로). 서버가 돌려주는 안내(잠금 · 승인 대기 등)도 아는 문장은 여기서 영어로 바꾼다 — 서버 함수는 그대로
+  const LANG_KEY = "opsFrameUi:lang";
+  const gEn = () => { try { return localStorage.getItem(LANG_KEY) === "en"; } catch (e) { return false; } };
+  const GT = {
+    "불러오는 중…": "Loading…", "부서를 선택해 주십시오": "Choose your department", "SYSTEM OWNER 로그인": "SYSTEM OWNER login", "프로그램 관리자": "Program administrator",
+    "공용 기기는 사용 후 잠금을 눌러 주십시오.": "On a shared device, press Lock when you finish.",
+    "← 부서 다시 고르기": "← Choose department again", "이름": "Name", "예: 홍길동": "e.g. your name", "이름(아이디)": "Name (login ID)", "이름(실명)": "Name (real name)", "실명 예: 홍길동": "Your real name",
+    "이름을 적고 PIN 6자리를 누르십시오": "Type your name, then enter your 6-digit PIN", "PIN 6자리를 누르십시오": "Enter your 6-digit PIN", "이름을 적어 주십시오": "Please type your name",
+    "처음이신가요?": "First time here?", "가입 신청": "Sign up", "부서 공용 PIN으로 들어가기": "Use the department shared PIN", "SYSTEM OWNER 공용 PIN으로 들어가기": "Use the SYSTEM OWNER shared PIN", "(병행 기간)": "(transition period)",
+    "가입 신청을 보냈습니다": "Sign-up request sent", "로그인 화면으로": "Back to login", "← 로그인으로": "← Back to login", "다음": "Next",
+    "이름을 적고 다음을 누르십시오": "Type your name and press Next", "사용할 PIN 6자리를 누르십시오": "Choose a 6-digit PIN", "같은 PIN을 한 번 더 누르십시오": "Enter the same PIN again",
+    "이름을 적고 다음을 누르십시오. 이 이름이 로그인 이름이 되고 업무 기록에 남습니다. 같은 이름이 있으면 '홍길동2'처럼": "Type your name and press Next. This becomes your login name and appears in work records. If the name is taken, add a number (e.g. name2)",
+    "← 개인 계정(이름 + PIN)으로": "← Use my own account (name + PIN)", "부서 공용 PIN 4자리를 누르십시오": "Enter the 4-digit department PIN", "SYSTEM OWNER 공용 PIN 4자리를 누르십시오": "Enter the 4-digit SYSTEM OWNER PIN",
+    "지움": "Clear", "한 자리 지우기": "Delete one digit", "환경": "environment",
+    "서버 연결 확인 중": "Checking server connection", "서버 연결됨": "Server connected", "서버 응답 없음 — 인터넷 연결을 확인해 주십시오": "No response from server — check your internet connection",
+    "이름은 한글·영문 2~20자로 적어 주십시오(특수문자 없이)": "Name must be 2–20 letters (Korean or English, no symbols)", "두 번 누른 PIN이 다릅니다. 처음부터 다시 눌러 주십시오": "The two PINs do not match. Please start again",
+    "신청 보내는 중…": "Sending request…", "신청하지 못했습니다": "Could not send the request", "승인되면 이름과 PIN으로 들어오십시오": "After approval, log in with your name and PIN",
+    "이름(아이디)을 확인해 주십시오": "Please check your name (login ID)", "확인 중…": "Checking…", "로그인하지 못했습니다": "Could not log in", "세션을 시작하지 못했습니다": "Could not start the session",
+    "사용할 수 없는 계정입니다": "This account cannot be used", "사용할 수 없는 계정입니다.": "This account cannot be used.", "SYSTEM OWNER는 프로그램 관리자 계정만 들어갈 수 있습니다": "Only the program administrator account can enter SYSTEM OWNER",
+    "인터넷 연결을 확인해 주십시오": "Check your internet connection", "PIN이 맞지 않습니다": "Wrong PIN",
+    "같은 숫자만 반복한 PIN은 쓸 수 없습니다": "A PIN of one repeated digit is not allowed", "연속된 숫자(123456 등)는 쓸 수 없습니다": "Sequential digits (such as 123456) are not allowed",
+    "처음 로그인 — PIN을 바꿔 주십시오": "First login — please change your PIN", "PIN 변경": "Change PIN", "받은 임시 PIN 6자리": "The 6-digit temporary PIN you received", "지금 PIN 6자리": "Current 6-digit PIN", "새 PIN 6자리": "New 6-digit PIN", "새 PIN 한 번 더": "New PIN again",
+    "같은 숫자 반복(000000)·연속 숫자(123456)는 쓸 수 없습니다": "Repeated digits (000000) and sequential digits (123456) are not allowed", "두 번 입력한 PIN이 다릅니다": "The two PINs do not match", "바꾸는 중…": "Changing…", "바꾸지 못했습니다": "Could not change the PIN",
+    "로그아웃": "Log out", "취소": "Cancel", "PIN을 바꿨습니다.": "Your PIN has been changed.",
+    // 서버(로그인 · 가입 신청 · PIN 변경 함수)가 돌려주는 안내 — 문장이 바뀌면 한글 그대로 보인다
+    "이름(아이디) 또는 PIN이 맞지 않습니다.": "Wrong name (login ID) or PIN.",
+    "이름은 한글·영문 2~20자로 적어 주십시오. 같은 이름이 있으면 '홍길동2'처럼 숫자를 붙여 주십시오.": "Name must be 2–20 letters (Korean or English). If the name is taken, add a number (e.g. name2).",
+    "같은 이름으로 방금 신청이 들어왔습니다. 다른 사람이면 '홍길동2'처럼 숫자를 붙여 주십시오.": "A request with the same name was just sent. If you are a different person, add a number (e.g. name2).",
+    "같은 이름으로 이미 가입 신청이 들어와 있습니다. 관리자 승인을 기다려 주십시오. 다른 사람이면 '홍길동2'처럼 숫자를 붙여 주십시오.": "A sign-up request with this name already exists. Please wait for approval. If you are a different person, add a number (e.g. name2).",
+    "같은 이름의 계정이 이미 있습니다. 본인이면 그 이름으로 로그인하고(PIN을 잊었으면 관리자에게 초기화 요청), 다른 사람이면 '홍길동2'처럼 숫자를 붙여 주십시오.": "An account with this name already exists. If it is yours, log in with it (ask a manager to reset a forgotten PIN). If you are a different person, add a number (e.g. name2).",
+    "현재 PIN이 맞지 않습니다.": "Your current PIN is wrong.", "현재 PIN을 확인해 주십시오.": "Please check your current PIN.", "지금 PIN과 다른 PIN을 정해 주십시오.": "Choose a PIN different from your current one.",
+    "PIN을 바꾸지 못했습니다.": "Could not change the PIN.", "계정이 잠겼습니다. 부서 관리자에게 잠금 해제를 요청하십시오.": "Your account is locked. Ask your department manager to unlock it.",
+    "가입 승인 대기 중입니다. 관리자(SYSTEM OWNER 또는 부서장)가 승인하면 들어올 수 있습니다.": "Your sign-up is waiting for approval. You can log in after the SYSTEM OWNER or your department head approves it.",
+    "신청을 저장하지 못했습니다. 잠시 뒤 다시 시도해 주십시오.": "Could not save the request. Please try again shortly.", "잠시 뒤 다시 신청해 주십시오.": "Please try again shortly.",
+    "승인 대기 중인 신청이 너무 많습니다. 관리자에게 먼저 승인을 요청해 주십시오.": "Too many requests are waiting for approval. Ask a manager to approve them first.",
+    "부서를 찾지 못했습니다.": "Department not found.", "부서를 다시 골라 주십시오.": "Please choose the department again.", "로그인이 필요합니다.": "Please log in.", "잘못된 요청": "Invalid request"
+  };
+  const GT_RX = [   // 숫자 · 이름이 들어가는 문장
+    [/^계정이 잠겼습니다\. (\d+)분 뒤 다시 시도하거나 부서 관리자에게 요청하십시오\.$/, (m, n) => `Your account is locked. Try again in ${n} min, or ask your department manager.`],
+    [/^(.+) 소속 계정입니다\. .+ 눌러 다시 로그인해 주십시오$/, (m, d) => `This account belongs to ${gDeptEn(d)}. Choose ${gDeptEn(d)} and log in again`],
+    [/^SYSTEM OWNER 또는 (.+) 부서장이 승인하면 이 화면에서 이름과 방금 정한 PIN으로 들어오십시오\. 승인 전에는 로그인되지 않습니다\.$/, (m, d) => `After the SYSTEM OWNER or the ${gDeptEn(d)} head approves, log in here with your name and the PIN you just chose. You cannot log in before approval.`]
+  ];
+  function tr(v) {
+    const t = String(v == null ? "" : v); if (!gEn() || !t) return t;
+    if (GT[t]) return GT[t];
+    const tail = / \(잠금까지 (\d+)회\)$/.exec(t);   // 로그인 실패 뒤에 붙는 남은 횟수
+    if (tail) return tr(t.slice(0, tail.index)) + ` (${tail[1]} more ${tail[1] === "1" ? "try" : "tries"} before lock)`;
+    for (const [rx, fn] of GT_RX) { const m = rx.exec(t); if (m) return fn(...m); }
+    return t;
+  }
+  const gDeptEn = name => (GATE_DEPTS.find(d => d.name === name) || {}).en || name;
+  if (gEn()) document.documentElement.lang = "en";
+  const langBtn = () => `<button type="button" class="glang" id="gLang" aria-label="English / 한국어" aria-pressed="${gEn()}">${gEn() ? "한국어" : "EN"}</button>`;
+
   async function callFn(name, body, token) {
     const h = { "Content-Type": "application/json", apikey: CFG.supabaseKey };
     if (token) h.Authorization = "Bearer " + token;
@@ -207,22 +263,22 @@
   const gIcon = (id, size) => `<svg class="di" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${GICON[id] || ""}</svg>`;
   // 받침에 따라 을/를
   const eul = w => { const c = (w || "").charCodeAt(w.length - 1); return c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 ? w + "을" : w + "를"; };
-  const WD = ["일", "월", "화", "수", "목", "금", "토"];
-  const clockTxt = () => { const d = new Date(), p = n => String(n).padStart(2, "0"); return `${p(d.getHours())}:${p(d.getMinutes())} · ${d.getMonth() + 1}월 ${d.getDate()}일 (${WD[d.getDay()]})`; };
+  const WD = ["일", "월", "화", "수", "목", "금", "토"], WD_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], MON_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const clockTxt = () => { const d = new Date(), p = n => String(n).padStart(2, "0"); return gEn() ? `${p(d.getHours())}:${p(d.getMinutes())} · ${WD_EN[d.getDay()]}, ${MON_EN[d.getMonth()]} ${d.getDate()}` : `${p(d.getHours())}:${p(d.getMinutes())} · ${d.getMonth() + 1}월 ${d.getDate()}일 (${WD[d.getDay()]})`; };
   setInterval(() => { const c = $("gClock"); if (c) c.textContent = clockTxt(); }, 15000);
   const canPin = () => S.mode === "personal" || (S.mode === "legacy" && !!S.pick) || (S.mode === "signup" && S.su && S.su.step > 0 && !S.su.done);
   const PIN_LEN = () => (S.mode === "legacy" ? 4 : 6);
 
-  function dots() { return `<div class="gdots" id="gDots" tabindex="0" role="textbox" aria-label="PIN ${S.pin.length}자리 입력됨">${Array.from({ length: PIN_LEN() }, (_, i) => `<i class="${i < S.pin.length ? "on" : ""}"></i>`).join("")}</div>`; }
-  function pad() { return `<div class="gpad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button type="button" data-k="${n}">${n}</button>`).join("")}<button type="button" data-k="C" class="sm">지움</button><button type="button" data-k="0">0</button><button type="button" data-k="B" class="sm" aria-label="한 자리 지우기">←</button></div>`; }
-  function msg(d) { return `<div class="gmsg ${S.err ? "err" : ""}" role="status">${esc(S.msg || d)}</div>`; }
-  const logo = () => `<div class="glogo">UHC<small>OPERATION SYSTEM · HOTEL INTEGRATED MANAGEMENT</small></div>${CFG.env !== "prod" ? `<div class="genv">${esc(CFG.name)} 환경</div>` : ""}`;
+  function dots() { return `<div class="gdots" id="gDots" tabindex="0" role="textbox" aria-label="${gEn() ? `PIN: ${S.pin.length} digits entered` : `PIN ${S.pin.length}자리 입력됨`}">${Array.from({ length: PIN_LEN() }, (_, i) => `<i class="${i < S.pin.length ? "on" : ""}"></i>`).join("")}</div>`; }
+  function pad() { return `<div class="gpad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button type="button" data-k="${n}">${n}</button>`).join("")}<button type="button" data-k="C" class="sm">${esc(tr("지움"))}</button><button type="button" data-k="0">0</button><button type="button" data-k="B" class="sm" aria-label="${esc(tr("한 자리 지우기"))}">←</button></div>`; }
+  function msg(d) { return `<div class="gmsg ${S.err ? "err" : ""}" role="status">${esc(tr(S.msg || d))}</div>`; }
+  const logo = () => `<div class="glogo">UHC<small>OPERATION SYSTEM · HOTEL INTEGRATED MANAGEMENT</small></div>${CFG.env !== "prod" ? `<div class="genv">${esc(CFG.name)} ${esc(tr("환경"))}</div>` : ""}`;
   /* 브랜드 첫 화면(2026-12-01). 공식 로고 파일이 저장소에 없어 글자 워드마크(임시)를 쓴다 — 로고를 다시 그리지 않는다.
      SYSTEM STATUS는 꾸밈 글자가 아니라 실제 서버 응답(/auth/v1/health)으로 정한다: 확인 중 → CONNECTED / OFFLINE */
   const SYS = { st: "checking", at: 0 };
   const SYS_TXT = { checking: "CHECKING", ok: "CONNECTED", down: "OFFLINE" };
   const SYS_KO = { checking: "서버 연결 확인 중", ok: "서버 연결됨", down: "서버 응답 없음 — 인터넷 연결을 확인해 주십시오" };
-  function sysHtml() { return `<span class="gsys-d" aria-hidden="true"></span><b>${SYS_TXT[SYS.st]}</b><small>${esc(SYS_KO[SYS.st])}</small>`; }
+  function sysHtml() { return `<span class="gsys-d" aria-hidden="true"></span><b>${SYS_TXT[SYS.st]}</b><small>${esc(tr(SYS_KO[SYS.st]))}</small>`; }
   function paintSys() { document.querySelectorAll("[data-gsys]").forEach(e => { e.dataset.st = SYS.st; e.innerHTML = sysHtml(); }); }
   async function checkSys() {
     const ac = typeof AbortController === "function" ? new AbortController() : null, t = ac && setTimeout(() => ac.abort(), 6000);
@@ -241,58 +297,59 @@
         <div><dt>BRANCH</dt><dd>${esc(CFG.branch || "SEOCHO")}</dd></div>
         <div><dt>SYSTEM STATUS</dt><dd class="gsys" data-gsys data-st="${SYS.st}">${sysHtml()}</dd></div>
         <div><dt>MODE</dt><dd>INTEGRATED</dd></div>
-        <div><dt>ENVIRONMENT</dt><dd>${CFG.env === "prod" ? "PRODUCTION" : "STAGING · 시험"}</dd></div>
+        <div><dt>ENVIRONMENT</dt><dd>${CFG.env === "prod" ? "PRODUCTION" : gEn() ? "STAGING · TEST" : "STAGING · 시험"}</dd></div>
       </dl>
     </aside>`;
   }
   // 왼쪽 브랜드 · 오른쪽 로그인(휴대폰은 위아래). 업무 화면에는 브랜드 그림을 쓰지 않는다
   function shell(inner, wide) {
     return `<div class="gsplit ${wide ? "" : "gs-pin"}">${brandPanel()}<div class="gmain"><div class="gbox ${wide ? "gwide" : ""}">
-      <div class="ghead"><span class="gclock" id="gClock">${esc(clockTxt())}</span>${CFG.env !== "prod" ? `<span class="genv">${esc(CFG.name)} 환경</span>` : ""}</div>${inner}</div></div></div>`;
+      <div class="ghead"><span class="gclock" id="gClock">${esc(clockTxt())}</span>${CFG.env !== "prod" ? `<span class="genv">${esc(CFG.name)} ${esc(tr("환경"))}</span>` : ""}${langBtn()}</div>${inner}</div></div></div>`;
   }
 
+  const dBig = d => gEn() && d.id !== "MG" && d.en ? d.en : d.name, dSmall = d => gEn() ? (d.id === "MG" ? tr(d.en) : d.name) : d.en;
   function deptHead(id) {
     const d = gDept(id);
-    return `<div class="gdh lk-${d.id}"><span class="ic">${gIcon(d.id, 30)}</span><b>${esc(d.name)}</b><small>${esc(d.en)}</small></div>`;
+    return `<div class="gdh lk-${d.id}"><span class="ic">${gIcon(d.id, 30)}</span><b>${esc(dBig(d))}</b><small>${esc(dSmall(d))}</small></div>`;
   }
   function renderGate() {
     const g = $("gate");
-    const foot = `<p class="gfoot">공용 기기는 사용 후 <b>잠금</b>을 눌러 주십시오.</p>`;
+    const foot = gEn() ? `<p class="gfoot">On a shared device, press <b>Lock</b> when you finish.</p>` : `<p class="gfoot">공용 기기는 사용 후 <b>잠금</b>을 눌러 주십시오.</p>`;
     if (S.mode === "pick") {
       g.classList.add("gsp");
-      g.innerHTML = shell(`<p class="lkq">부서를 선택해 주십시오</p>${S.msg ? msg("") : ""}
-        <div class="lkd">${GATE_DEPTS.map(d => `<button type="button" data-gdept="${d.id}" class="lk-${d.id}"><span class="ic">${gIcon(d.id, 48)}</span><b>${esc(d.name)}</b><small>${esc(d.en)}</small></button>`).join("")}</div>
-        ${foot}<button type="button" class="gowner" id="gOwner" data-gdept="MG">${gIcon("MG", 14)}SYSTEM OWNER 로그인</button>`, true);
+      g.innerHTML = shell(`<p class="lkq">${esc(tr("부서를 선택해 주십시오"))}</p>${S.msg ? msg("") : ""}
+        <div class="lkd">${GATE_DEPTS.map(d => `<button type="button" data-gdept="${d.id}" class="lk-${d.id}"><span class="ic">${gIcon(d.id, 48)}</span><b>${esc(dBig(d))}</b><small>${esc(dSmall(d))}</small></button>`).join("")}</div>
+        ${foot}<button type="button" class="gowner" id="gOwner" data-gdept="MG">${gIcon("MG", 14)}${esc(tr("SYSTEM OWNER 로그인"))}</button>`, true);
       if (!SYS.at) checkSys();
       return;
     }
     let body;
     if (S.mode === "personal") {
-      body = `<button type="button" class="gback" id="gBack">← 부서 다시 고르기</button>${deptHead(S.dept)}
+      body = `<button type="button" class="gback" id="gBack">${esc(tr("← 부서 다시 고르기"))}</button>${deptHead(S.dept)}
         <form class="gform" id="gIdForm" autocomplete="off">
-          <label class="gid"><span>이름</span><input id="gId" value="${esc(S.id)}" autocapitalize="none" spellcheck="false" maxlength="20" placeholder="예: 홍길동" aria-label="이름(아이디)"></label>
+          <label class="gid"><span>${esc(tr("이름"))}</span><input id="gId" value="${esc(S.id)}" autocapitalize="none" spellcheck="false" maxlength="20" placeholder="${esc(tr("예: 홍길동"))}" aria-label="${esc(tr("이름(아이디)"))}"></label>
         </form>
         ${dots()}${msg("이름을 적고 PIN 6자리를 누르십시오")}${pad()}
-        ${SIGNUP_DEPTS.includes(S.dept) ? `<button type="button" class="gsignup" id="gSignup">처음이신가요? <b>가입 신청</b></button>` : ""}
-        ${legacyOn() && LEGACY_ACC[S.dept] ? `<button type="button" class="gback" id="gLegacy">${esc(S.dept === "MG" ? "SYSTEM OWNER 공용 PIN으로 들어가기" : "부서 공용 PIN으로 들어가기")} (병행 기간)</button>` : ""}`;
+        ${SIGNUP_DEPTS.includes(S.dept) ? `<button type="button" class="gsignup" id="gSignup">${esc(tr("처음이신가요?"))} <b>${esc(tr("가입 신청"))}</b></button>` : ""}
+        ${legacyOn() && LEGACY_ACC[S.dept] ? `<button type="button" class="gback" id="gLegacy">${esc(tr(S.dept === "MG" ? "SYSTEM OWNER 공용 PIN으로 들어가기" : "부서 공용 PIN으로 들어가기"))} ${esc(tr("(병행 기간)"))}</button>` : ""}`;
     } else if (S.mode === "signup") {
       const u = S.su;
       if (u.done) {
-        body = `${deptHead(S.dept)}<div class="gdone" role="status"><b>가입 신청을 보냈습니다</b><span>${esc(gDept(S.dept).name)} · ${esc(u.name)}</span>
-          <p>SYSTEM OWNER 또는 ${esc(gDept(S.dept).name)} 부서장이 <b>승인하면</b> 이 화면에서 이름과 방금 정한 PIN으로 들어오십시오. 승인 전에는 로그인되지 않습니다.</p></div>
-          <button type="button" class="gback" id="gSuDone">로그인 화면으로</button>`;
+        body = `${deptHead(S.dept)}<div class="gdone" role="status"><b>${esc(tr("가입 신청을 보냈습니다"))}</b><span>${esc(dBig(gDept(S.dept)))} · ${esc(u.name)}</span>
+          ${gEn() ? `<p>${esc(tr(`SYSTEM OWNER 또는 ${gDept(S.dept).name} 부서장이 승인하면 이 화면에서 이름과 방금 정한 PIN으로 들어오십시오. 승인 전에는 로그인되지 않습니다.`))}</p>` : `<p>SYSTEM OWNER 또는 ${esc(gDept(S.dept).name)} 부서장이 <b>승인하면</b> 이 화면에서 이름과 방금 정한 PIN으로 들어오십시오. 승인 전에는 로그인되지 않습니다.</p>`}</div>
+          <button type="button" class="gback" id="gSuDone">${esc(tr("로그인 화면으로"))}</button>`;
       } else {
         const lab = u.step === 0 ? "이름을 적고 다음을 누르십시오" : u.step === 1 ? "사용할 PIN 6자리를 누르십시오" : "같은 PIN을 한 번 더 누르십시오";
-        body = `<button type="button" class="gback" id="gSuBack">← 로그인으로</button>${deptHead(S.dept)}
-          <div class="gsuh">가입 신청 <span>${u.step + 1} / 3</span></div>
+        body = `<button type="button" class="gback" id="gSuBack">${esc(tr("← 로그인으로"))}</button>${deptHead(S.dept)}
+          <div class="gsuh">${esc(tr("가입 신청"))} <span>${u.step + 1} / 3</span></div>
           <form class="gform" id="gSuForm" autocomplete="off">
-            <label class="gid"><span>이름</span><input id="gSuName" value="${esc(u.name)}" ${u.step ? "readonly" : ""} autocapitalize="none" spellcheck="false" maxlength="20" placeholder="실명 예: 홍길동" aria-label="이름(실명)"></label>
-            ${u.step === 0 ? `<button type="submit" class="gnext">다음</button>` : ""}
+            <label class="gid"><span>${esc(tr("이름"))}</span><input id="gSuName" value="${esc(u.name)}" ${u.step ? "readonly" : ""} autocapitalize="none" spellcheck="false" maxlength="20" placeholder="${esc(tr("실명 예: 홍길동"))}" aria-label="${esc(tr("이름(실명)"))}"></label>
+            ${u.step === 0 ? `<button type="submit" class="gnext">${esc(tr("다음"))}</button>` : ""}
           </form>
           ${u.step ? dots() + msg(lab) + pad() : msg(lab + ". 이 이름이 로그인 이름이 되고 업무 기록에 남습니다. 같은 이름이 있으면 '홍길동2'처럼")}`;
       }
     } else {
-      body = `<button type="button" class="gback" id="gPersonal">← 개인 계정(이름 + PIN)으로</button>${deptHead(S.dept)}
+      body = `<button type="button" class="gback" id="gPersonal">${esc(tr("← 개인 계정(이름 + PIN)으로"))}</button>${deptHead(S.dept)}
         ${dots()}${msg((S.dept === "MG" ? "SYSTEM OWNER" : "부서") + " 공용 PIN 4자리를 누르십시오")}${pad()}`;
     }
     g.classList.add("gsp");
@@ -378,13 +435,13 @@
     const labels = [C.forced ? "받은 임시 PIN 6자리" : "지금 PIN 6자리", "새 PIN 6자리", "새 PIN 한 번 더"];
     const v = [C.cur, C.a, C.b][C.step];
     $("gate").classList.remove("gsp");   // PIN 변경은 짧은 확인 창이므로 브랜드 화면 없이
-    $("gate").innerHTML = `<div class="gbox">${logo()}
-      <div class="gdept">${C.forced ? "처음 로그인 — PIN을 바꿔 주십시오" : "PIN 변경"}</div>
-      <div class="gmsg">${esc(labels[C.step])}</div>
+    $("gate").innerHTML = `<div class="gbox">${logo()}${langBtn()}
+      <div class="gdept">${esc(tr(C.forced ? "처음 로그인 — PIN을 바꿔 주십시오" : "PIN 변경"))}</div>
+      <div class="gmsg">${esc(tr(labels[C.step]))}</div>
       <div class="gdots">${Array.from({ length: 6 }, (_, i) => `<i class="${i < v.length ? "on" : ""}"></i>`).join("")}</div>
-      <div class="gmsg ${C.err ? "err" : ""}" role="status">${esc(C.msg || "같은 숫자 반복(000000)·연속 숫자(123456)는 쓸 수 없습니다")}</div>
+      <div class="gmsg ${C.err ? "err" : ""}" role="status">${esc(tr(C.msg || "같은 숫자 반복(000000)·연속 숫자(123456)는 쓸 수 없습니다"))}</div>
       ${pad()}
-      ${C.forced ? `<button type="button" class="gback" id="cOut">로그아웃</button>` : `<button type="button" class="gback" id="cCancel">취소</button>`}
+      ${C.forced ? `<button type="button" class="gback" id="cOut">${esc(tr("로그아웃"))}</button>` : `<button type="button" class="gback" id="cCancel">${esc(tr("취소"))}</button>`}
     </div>`;
   }
   async function changeKey(k) {
@@ -398,7 +455,7 @@
       const r = await OPS.callFn("change-pin", { current_pin: C.cur, new_pin: C.a });
       if (r.status !== 200) { Object.assign(C, { step: r.status === 401 ? 0 : 1, cur: r.status === 401 ? "" : C.cur, a: "", b: "", msg: r.data.error || "바꾸지 못했습니다", err: true }); renderChange(); return; }
       OPS.Auth.mustChangePin = false;
-      if (C.forced) startApp(); else { $("gate").hidden = true; $("gate").classList.remove("over"); alert("PIN을 바꿨습니다."); }
+      if (C.forced) startApp(); else { $("gate").hidden = true; $("gate").classList.remove("over"); alert(tr("PIN을 바꿨습니다.")); }
       return;
     }
     renderChange();
@@ -418,6 +475,12 @@
   function isChange() { return !!document.querySelector("#gate #cOut, #gate #cCancel"); }
   document.addEventListener("click", e => {
     const g = $("gate"); if (!g || g.hidden || S.busy) return;
+    if (e.target.closest("#gLang")) {   // 2026-12-07 영문 전환: 이 기기에 저장하고 지금 화면을 다시 그린다(적던 이름은 그대로)
+      try { localStorage.setItem(LANG_KEY, gEn() ? "ko" : "en"); } catch (er) {}
+      document.documentElement.lang = gEn() ? "en" : "ko";
+      if (isChange()) renderChange(); else { if ($("gId")) S.id = $("gId").value; if ($("gSuName") && S.su) S.su.name = $("gSuName").value; renderGate(); }
+      return;
+    }
     if (isChange()) {
       if (e.target.closest("#cOut")) { lock(); return; }
       if (e.target.closest("#cCancel")) { g.hidden = true; g.classList.remove("over"); return; }

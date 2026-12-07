@@ -4746,9 +4746,9 @@
   function noteBar() {
     if (st.locked || fieldSimple() || !st.store || st.tab === "svc") return "";
     const N = noteNow(); if (!N) return "";
-    if (N.nodata) return `<div class="dutybar noteb" role="status"><span>재실 안내: 오늘 객실 상태(예약표)가 아직 없어 보낼 방을 알 수 없습니다.</span><button type="button" class="btn sm" data-tab="svc">청소·재실</button></div>`;
+    if (N.nodata) return `<div class="notebar" role="status"><span>재실 안내: 오늘 객실 상태(예약표)가 아직 없어 보낼 방을 알 수 없습니다.</span><button type="button" class="btn sm" data-tab="svc">청소·재실</button></div>`;
     if (!N.need.length) return "";
-    return `<div class="dutybar noteb ${N.w === "late" ? "late" : ""}" role="${N.w === "late" ? "alert" : "status"}"><span>재실 안내 안 보낸 방 <b>${N.need.length}</b>실${noteDue(N.w)}</span><button type="button" class="btn sm main" data-notego="1">보내기</button></div>`;
+    return `<div class="notebar ${N.w === "late" ? "late" : ""}" role="${N.w === "late" ? "alert" : "status"}"><span>재실 안내 안 보낸 방 <b>${N.need.length}</b>실${noteDue(N.w)}</span><button type="button" class="btn sm main" data-notego="1">보내기</button></div>`;
   }
   // 청소·재실 화면의 「재실 안내」 카드: 안 보낸 방(누르면 기록) · 보낸 방(취소) · 보내지 않아도 되는 방
   function noteCard() {

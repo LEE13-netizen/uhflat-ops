@@ -4754,12 +4754,12 @@
   const hvToB = () => multiB() && bScoped() && bOk(scopeB()) ? scopeB() : "";   // 보내는 사람의 근무 동(동을 나누지 않는 부서는 빈칸 = 전체)
   // 받는 사람(글): 부서 · 동 · 다음 근무 시각. 사람 이름은 미리 알 수 없다(근무 시작을 누를 때 정해진다)
   const hvToText = (r, b, at) => [OPS.deptName(r), multiB() ? (b ? bName(b) : st.master.buildings.map(x => x.name).join("·") + " 전체") : "", at ? `다음 근무(${hm(at).split(" ")[1]}부터)` : "다음 근무"].filter(Boolean).join(" · ");
-  // 내가 받을 인수인계: 우리 부서 · 내 동(동 기록이 없으면 부서 전체) · 최근 18시간 · 아직 아무도 안 받음 · 내가 보낸 것 아님 · 내 근무 시작(또는 근무 바뀜)보다 앞
+  // 내가 받을 인수인계: 우리 부서 · 내 동(동 기록이 없으면 부서 전체) · 최근 36시간(하루 쉬는 부서도 다음 근무자가 받게 — 부서장 알림과 같은 기간) · 아직 아무도 안 받음 · 내가 보낸 것 아님 · 내 근무 시작(또는 근무 바뀜)보다 앞
   function hvPending(r) {
     if (OPS.isMgr(r) || fieldSimple()) return [];
     const now = Date.now(), sc = bScoped() ? scopeB() : "", mine = myDuty(), S0 = shiftStart(), A = OPS.Auth;
     const own = h => !!(A && A.kind === "personal" && h.uid && h.uid === A.uid);
-    return (st.handovers || []).filter(h => h.dept === r && h.at >= now - HV_WIN && h.at <= now && hvHas(h) && !hvRecv(h) && (!h.b || !sc || h.b === sc) && !own(h) && (!mine || mine.start >= h.at || S0 > h.at)).sort((a, b) => a.at - b.at);
+    return (st.handovers || []).filter(h => h.dept === r && h.at >= now - 2 * HV_WIN && h.at <= now && hvHas(h) && !hvRecv(h) && (!h.b || !sc || h.b === sc) && !own(h) && (!mine || mine.start >= h.at || S0 > h.at)).sort((a, b) => a.at - b.at);
   }
   // 받지 않은 채 다음 근무 시작 1시간이 지난 인수인계(부서장 · 관리 알림). 새 형식(rule 3)만 — 그 전 기록에는 받음 표시가 없다
   function hvLate(r) {

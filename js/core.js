@@ -102,7 +102,7 @@
         createdBy: actor.name || "(이름 없음)", createdUid: actor.uid || "", createdRole: actor.role,
         part: actor.part || "", date: OPS.ymd(now),
         carryCount: 0, parentId: input.parentId || "",
-        ack: { [actor.role]: now }
+        ack: input.unread ? {} : { [actor.role]: now }   // [web] 2026-12-06 unread: 같은 부서 안에서 보낸 알림(도움 필요 등)은 만든 사람이 읽음으로 치지 않는다 → 부서장 화면에 확인 필요로 뜬다
       };
       // [web] onceId: 정해진 id로 한 번만(동시에 여러 명이 같은 자동 업무를 만들 때). 이미 있으면 새로 만들지 않는다
       let id;

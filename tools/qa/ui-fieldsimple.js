@@ -79,6 +79,11 @@ const prep = (page, steps) => page.evaluate(async ([D, steps]) => {
       ...[A, B, C, E, F, G, S1, S2, S3, AN].map(id => ['HK', 'asg', id, '박하나', 'u-c']), ['HK', 'asg', OTHER, '최두리', 'u-d'], ['FO', 'checkout', OTHER]]);
     await page.evaluate(async id => { window.__guardRole = 'FM'; await window.OPS.Store.set('ooo', id, { on: true, roomId: id, why: '시험: 누수', at: Date.now(), by: '시설', role: 'FM', log: [{ at: Date.now(), by: '시설', role: 'FM', act: '판매 중지 지정', why: '시험: 누수' }] }); window.__guardRole = ''; }, F);
     await paint(page); await noDlg(page);
+    // ---- 배정 변경 표시(2026-12-07): 배정 전에 화면을 열어 둔 사람은 배정이 나오는 순간 "새로 배정됨 n실" 카드 1번 → OK 1번이면 사라진다(자세한 것은 ui-asgboard ⑩)
+    const ac0 = await page.evaluate(() => { const c = document.getElementById('fsAsgChg'); return { t: c ? c.textContent.replace(/\s+/g, ' ').trim() : '', n: document.querySelectorAll('#fsView .fsrow.asgnew').length, rows: document.querySelectorAll('#fsView .fsrow').length }; });
+    await page.locator('#fsAsgChg [data-fsasgok]').click().catch(() => {}); await page.waitForTimeout(400);
+    const ac1 = await page.evaluate(() => ({ c: !!document.getElementById('fsAsgChg'), n: document.querySelectorAll('#fsView .fsrow.asgnew').length }));
+    rec('배정 전에 열어 둔 화면: 배정이 나오면 "새로 배정됨 9실" 카드(근무 동의 내 방만 셈) + 보이는 줄마다 표시 → OK 1번이면 모두 사라짐', /새로 배정됨 9실/.test(ac0.t) && ac0.n === ac0.rows && ac0.rows === 8 && !ac1.c && ac1.n === 0, `"${ac0.t}" · 표시 ${ac0.n}/${ac0.rows}줄 → OK 뒤 카드 ${ac1.c} · 표시 ${ac1.n}`);
     v = await view(page);
     const ids = v.rows.map(r => r.id), row = id => v.rows.find(r => r.id === id) || { cls: '', t: '', go: '', act: '' };
     rec('전체 보기를 켠 채 배정을 받으면 저절로 내 방만(안내 줄 · 전체 단추 없음)', !(await page.locator('#fsView .fsallbar, #fsView [data-fsall]').count()) && ids.length === 8, `${ids.length}줄`);

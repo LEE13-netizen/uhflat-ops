@@ -4650,6 +4650,20 @@
       localStorage.setItem(NA_KEY, JSON.stringify({ edition: adminOk() ? "full" : "staff", name, exp: Date.now() + NA_TTL }));
     } catch (e) {}
   }
+  // [web] 2026-12-07 정산 메뉴별 볼 사람 — 판정은 메뉴마다 한 줄(settle/settle-store.js CAN · 서버 0033 등급과 같은 기준)
+  //   일일 정산 = 프론트 전원 · 관리 부서 · OWNER(서버 settle_result_ok) / 나머지 = OWNER · 책임 매니저 · 프론트 · 관리 부서장(서버 na_err_ok). 키핑 · 시설 부서장 제외
+  const SETTLE_MENU = [
+    ["db", "settle/db.html", "settleDbLink", "DB 명단", "윙스 + 예약표 → 서초 DB 16열 파일"],
+    ["clean", "settle/clean.html", "settleCleanLink", "청소 정산", "그날 청소 건수 · 청소비 · 정산 탭 대조"],
+    ["daily", "settle/", "settleLink", "일일 정산", "파일만 올리면 정상 완료 / 불일치"],
+    ["month", "settle/month.html", "settleMonthLink", "월 정산", "그 달 귀속 매출 대조"]];
+  const settleCan = {
+    daily: A => !!(A.owner || A.dept === "FO" || OPS.isMgr(A.dept)),
+    db: A => !!(A.owner || A.lead || (A.head && (A.dept === "FO" || OPS.isMgr(A.dept)))),
+    clean: A => !!(A.owner || A.lead || (A.head && (A.dept === "FO" || OPS.isMgr(A.dept)))),
+    month: A => !!(A.owner || A.lead || (A.head && (A.dept === "FO" || OPS.isMgr(A.dept))))
+  };
+  const settleWho = () => OPS.Auth ? OPS.Auth : { owner: false, dept: st.role, head: OPS.isMgr(st.role) || mem.get("staffTestHead", "") === "1", lead: mem.get("staffTestLead", "") === "1" };   // 로그인 없는 시험판: 화면 역할 + 시험 스위치
   function extLinks() {
     const box = $("extLinks"), h = $("extH"); if (!box) return;
     const show = !st.locked && (st.role === "FO" || OPS.isMgr(st.role));
@@ -4657,14 +4671,8 @@
     naHandoff(show);
     if (!show) { box.innerHTML = ""; return; }
     box.innerHTML = `<a class="extlink" href="na/" id="naLink"><span>야간 검수<small>${esc(adminOk() ? "관리자용 · 정산 대조 · 월 매출 · 청소 정산" : "정산 대조 · 월 매출 · 청소 정산")}</small></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>`
-      // [web] 2026-12-07 정산 재설계 ⑤: 새 정산 화면(settle/). 들어가서도 서버 등급으로 다시 막는다(키핑 · 시설 = 권한 없음)
-      + `<a class="extlink" href="settle/" id="settleLink"><span>정산<small>일일 정산 · 파일만 올리면 결과</small></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>`
-      // [web] 2026-12-07 정산 재설계 ⑥: 새 청소 정산 화면(settle/clean.html). 들어가서도 서버 등급으로 다시 막는다(키핑 · 시설 = 권한 없음)
-      + `<a class="extlink" href="settle/clean.html" id="settleCleanLink"><span>청소 정산<small>청소표 올리면 일 · 월 건수 · 청소비 · 정산 탭 대조</small></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>`
-      // [web] 2026-12-07 정산 재설계 ⑧: DB 변환(settle/db.html). 프론트 · 관리자(들어가서도 서버 등급으로 다시 막음). 성함 · 연락처는 내려받기 파일에만
-      + `<a class="extlink" href="settle/db.html" id="settleDbLink"><span>DB 변환<small>윙스 전체 고객 목록 + 예약표 → 서초 DB 16열 파일</small></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>`
-      // [web] 2026-12-07 정산 재설계 ⑦: 월 정산(settle/month.html)은 프론트 책임자 · 부서장 · 관리자만(대표 결정 9, 서버 0033 상세 등급). 그 밖에는 링크도 안 보임
-      + ((OPS.Auth ? !!(OPS.Auth.owner || OPS.isMgr(OPS.Auth.dept) || ((OPS.Auth.head || OPS.Auth.lead) && OPS.Auth.dept === "FO")) : OPS.isMgr(st.role)) ? `<a class="extlink" href="settle/month.html" id="settleMonthLink"><span>월 정산<small>예약표 · 플랫폼 파일로 그 달 귀속 매출 대조</small></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>` : "");
+      // [web] 2026-12-07 정산 메뉴 4개(대표 결정: 순서 DB 명단 → 청소 정산 → 일일 정산 → 월 정산, 각자 볼 수 있는 메뉴만). 들어가서도 서버 등급으로 다시 막는다(settle/settle-store.js CAN)
+      + SETTLE_MENU.filter(m => settleCan[m[0]](settleWho())).map(m => `<a class="extlink" href="${m[1]}" id="${m[2]}"><span>${esc(m[3])}<small>${esc(m[4])}</small></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>`).join("");
   }
 
   // [web] 2026-11-29 화면 유지: 버튼을 누르거나 다른 기기가 저장해 목록이 다시 그려져도 보던 자리를 지킨다.

@@ -208,6 +208,13 @@
   let initP = null;
   G.SettleStore = {
     state: S, sha256, korErr, CAN,
+    // 다음 할 일 한 줄(UI 명확성 규칙 12-07, 원칙 6 "A를 하면 → 다음은 B"): list = 단계 글 3개, cur = 지금 단계(0~2), 다 끝나면 -1
+    steps(el, list, cur) {
+      if (!el) return;
+      const esc = t => String(t == null ? "" : t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+      el.hidden = false;
+      el.innerHTML = "다음 할 일: " + list.map((t, i) => `<span class="${i === cur ? "now" : (cur < 0 || i < cur) ? "done" : ""}">${"①②③④"[i]} ${esc(t)}</span>`).join(" → ");
+    },
     ready() { return initP || (initP = init().then(gate).catch(e => { console.warn("[정산 저장 연결]", e); S.mode = isLocalHost() ? "local" : "nologin"; if (S.mode === "nologin") block("OPS 서버에 연결하지 못했습니다"); return S; })); }
   };
   G.SettleStore.ready();

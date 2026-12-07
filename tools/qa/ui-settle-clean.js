@@ -256,6 +256,18 @@ function makeBook(day) {
     return out;
   });
   rec('객실구분 맞추기 = 엔진 청소표 읽기와 같은 규칙(13가지 표기)', mt.every(x => (x[2] || null) === (x[3] || null)), mt.filter(x => (x[2] || null) !== (x[3] || null)).map(x => x.join(':')).join(' ') || mt.map(x => x[3] || '-').join(','));
+  // 옮기기(#121 → #127): 기준값이 비어 있고 예전 자리(property "cleanPrices")에 값이 있으면 읽어 보여 주고, [옮기기] 1번으로 기준값에 넣는다. 예전 값은 지우지 않는다(가짜 단가 · 가짜 업체)
+  await p5.evaluate(d2 => {
+    localStorage.removeItem('opsSettleLocal:v1:cfg');
+    const pr = JSON.parse(localStorage.getItem('opsFrame:v1:property'));
+    pr.cleanPrices = { vendor: '예전업체', delivOn: { main: true, annex: false }, hist: [{ from: d2, prices: { main: { A: { 청소: 32000, 재실: 16000 } } }, by: '시험', at: 1 }] };
+    localStorage.setItem('opsFrame:v1:property', JSON.stringify(pr));
+  }, d2);
+  await p5.evaluate(m => window.__settleCleanLoad(m), ym); await p5.waitForTimeout(500);
+  const lg1 = await p5.evaluate(d2 => ({ box: !document.getElementById('legacyBox').hidden, head: document.getElementById('vendor').textContent, amt: SettleClean.dayAmount(window.__settleCleanOps(), d2, 'main') }), d2);
+  await p5.click('#legacyMove'); await p5.waitForTimeout(600);
+  const lg2 = await p5.evaluate(() => { const c = JSON.parse(localStorage.getItem('opsSettleLocal:v1:cfg') || '{}'), pr = JSON.parse(localStorage.getItem('opsFrame:v1:property')); return { vendor: c.clean_vendor, n: c.clean_prices && c.clean_prices.hist.length, kept: !!(pr.cleanPrices && pr.cleanPrices.vendor === '예전업체' && pr.cleanPrices.hist.length === 1), box: !document.getElementById('legacyBox').hidden, msg: document.getElementById('priceMsg').textContent }; });
+  rec('옮기기: 기준값이 비면 예전 자리 단가 · 업체를 읽어 보여 줌(단가 0이 아님) → [옮기기] 1번 → 기준값에 들어가고 예전 값은 그대로', lg1.box && /예전업체/.test(lg1.head) && lg1.amt === 32000 && lg2.vendor === '예전업체' && lg2.n === 1 && lg2.kept && !lg2.box && /옮겼습니다/.test(lg2.msg), JSON.stringify({ lg1, lg2 }).slice(0, 160));
   rec('OPS 자동 화면 오류 없음', log5.length === 0, log5.slice(0, 2).join(' | ') || '0');
   const bad = log2.filter(l => /pageerror|dialog/.test(l));
   rec('화면 오류 · 브라우저 확인창 없음', bad.length === 0, bad.slice(0, 3).join(' | ') || '0');

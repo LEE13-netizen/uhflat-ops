@@ -1608,3 +1608,10 @@ body.fsimple .undobar{left:12px;right:12px;transform:none;max-width:none;justify
 
 /* [web] 2026-12-07 단순 화면 부품을 docs/디자인-기준.md에 맞춤: 글자 4단계(28·18·15·13, 입력칸 16) · 간격 4·8·12·16·24·32 · 모서리 8(단추)·12(카드)·999(꼬리표) · 큰 단추 56 · 동 꼬리표 회색+글자 · 알림은 위 · 눌림 표시. 그림 글자(이모지 34·44px)는 글자 단계에서 뺀다 */
 .fs button:active,.fsbar button:active,.fsgrid button:active{transform:scale(.98);filter:brightness(.92)}
+/* 2026-12-07 키핑: 근무 동 고르기 전 안내 · 다른 동에 배정된 방 알림 */
+.bgate .acts .btn{min-height:56px;font-size:17px}
+.fsaway{margin:0 0 8px;padding:10px 12px;border:2px solid var(--ink);border-radius:8px;font-size:15px;font-weight:700}
+/* 2026-12-07 로그인 화면 영문 전환 단추(EN / 한국어) */
+.glang{min-width:64px;min-height:44px;padding:0 14px;border:1.5px solid var(--ink);border-radius:8px;background:var(--panel);color:var(--ink);font:700 15px var(--font-brand);cursor:pointer}
+.glang:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.gbox > .glang{justify-self:end}

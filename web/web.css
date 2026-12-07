@@ -1680,3 +1680,5 @@ body.fsimple .undobar{left:12px;right:12px;transform:none;max-width:none;justify
 .cw.vipw{outline:3px solid var(--vip);outline-offset:-3px}
 .cw.vipok{outline:2px solid color-mix(in srgb,var(--vip) 70%,transparent)}
 .cw.vipw::after{border-width:0 8px 8px 0}
+/* 전체 화면(벽 모니터)은 아래 숫자 칸이 같은 숫자를 크게 보여 주므로 띠 숫자는 숨겨 상태 문장 크기를 지킨다 */
+body.ctltv .ctl-st.bband .bb-nums{display:none}

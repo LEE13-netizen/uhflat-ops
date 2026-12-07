@@ -1940,9 +1940,9 @@
     const K = D.K, cnt = k => countIn(K.sets[k] || new Set());
     if (!K.hasDay) return null;
     if (st.role === "FM") {
-      const hot = st.tasks.filter(t => Core.isOpen(t) && t.toDept === "FM" && t.priority === "긴급" && t.status !== "보류" && inBT(t, st.rb)).length;
+      const now = Date.now(), hot = st.tasks.filter(t => Core.isOpen(t) && t.toDept === "FM" && (t.priority === "긴급" || Core.isOverdue(t, now)) && t.status !== "보류" && inBT(t, st.rb)).length;   // 미마감 줄을 대신하므로 기한 초과도 함께 센다
       return { title: "오늘 시설이 볼 것", L: [{ n: cnt("o-indefect"), label: "입실 예정 객실 하자", tone: "hot", attrs: `data-gotab="board" data-bfset="o-indefect"` },
-        { n: hot, label: "긴급", tone: "hot", attrs: `data-tab="work"` }, { n: D.oooL.length, label: "판매 중지", tone: "warn", attrs: `data-tab="ctl"` }] };
+        { n: hot, label: "긴급·기한 초과", tone: "hot", attrs: `data-tab="work"` }, { n: D.oooL.length, label: "판매 중지", tone: "warn", attrs: `data-tab="ctl"` }] };
     }
     if (st.role === "HK") {
       const left = D.outRows.length - D.readyN;

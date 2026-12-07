@@ -22,7 +22,7 @@ const nx = page => page.evaluate(() => { const c = document.querySelector('.next
     const sTxt = await page.locator('.hs-t').textContent();
     await page.evaluate(() => document.querySelector('.hs-go').click()); await page.waitForTimeout(500);
     // 2026-12-03 부서 화면은 한 동만(예: "본관 지금"), 운영 요약은 처음에 두 동 전체 → 같은 동을 골라 비교
-    const bn = (sTxt.match(/^(\S+) 지금/) || [])[1];
+    const bn = (sTxt.match(/(\S+) 지금/) || [])[1];   // 2026-12-07 키핑 띠는 "오늘 키핑이 볼 것 · 본관 지금 …"
     const allOnCtl = await page.locator('[data-ctlrb="all"][aria-pressed="true"]').count();
     if (bn && bn !== '호텔') { await page.locator('[data-ctlrb]', { hasText: bn }).first().click(); await page.waitForTimeout(400); }
     const cTxt = await page.locator('.ctl-main').textContent();

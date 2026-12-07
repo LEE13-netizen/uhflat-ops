@@ -74,7 +74,7 @@ const hotTask = page => page.evaluate(async T => {
     await page.evaluate(() => { const t = document.querySelector('[data-tab="work"]'); if (t) t.click(); }); await page.waitForTimeout(600);
     const top = await page.evaluate(() => { const h = document.querySelector('#view .hstrip'); return h ? { big: h.classList.contains('hs-big'), ttl: (h.querySelector('.hs-ttl') || {}).textContent, first: h === document.querySelector('#view').querySelector('.hstrip, .nextc, .inbar') } : null; });
     const L = await nums(page);
-    rec('시설 첫 화면 맨 위 = "오늘 시설이 볼 것"(입실 예정 객실 하자 · 긴급·기한 초과 · 판매 중지)', top && top.big && top.ttl === '오늘 시설이 볼 것' && L.map(x => x.l).join('|') === '입실 예정 객실 하자|긴급·기한 초과|판매 중지' && +L[1].n >= 1, JSON.stringify({ top, L }));
+    rec('시설 첫 화면 맨 위 = "오늘 시설이 볼 것"(입실 예정 객실 하자 · 긴급·기한 초과 · 판매 중지)', top && top.big && /^오늘 시설이 볼 것( · 호텔 전체)?$/.test(top.ttl) && L.map(x => x.l).join('|') === '입실 예정 객실 하자|긴급·기한 초과|판매 중지' && +L[1].n >= 1, JSON.stringify({ top, L }));
     const rep = await page.evaluate(() => {
       const vis = e => e && e.offsetParent !== null && getComputedStyle(e).display !== 'none' && !e.hidden;
       const a = document.getElementById('alert'), ob = document.getElementById('openbar'), ib = document.querySelector('#view .inbar');

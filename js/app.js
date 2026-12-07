@@ -1940,9 +1940,12 @@
     const K = D.K, cnt = k => countIn(K.sets[k] || new Set());
     if (!K.hasDay) return null;
     if (st.role === "FM") {
-      const now = Date.now(), hot = st.tasks.filter(t => Core.isOpen(t) && t.toDept === "FM" && (t.priority === "긴급" || Core.isOverdue(t, now)) && t.status !== "보류" && inBT(t, st.rb)).length;   // 미마감 줄을 대신하므로 기한 초과도 함께 센다
-      return { title: "오늘 시설이 볼 것", L: [{ n: cnt("o-indefect"), label: "입실 예정 객실 하자", tone: "hot", attrs: `data-gotab="board" data-bfset="o-indefect"` },
-        { n: hot, label: "긴급·기한 초과", tone: "hot", attrs: `data-tab="work"` }, { n: D.oooL.length, label: "판매 중지", tone: "warn", attrs: `data-tab="ctl"` }] };
+      // 미마감 줄을 대신하므로 그 줄과 같은 범위로 센다: 근무 동이 고정된 직원은 그 동, 아니면 호텔 전체(다른 동 하자를 놓치지 않게) · 기한 초과도 함께
+      const lk = bScoped(), now = Date.now(), M = boardM(), all = k => lk ? cnt(k) : (K.sets[k] || new Set()).size;
+      const hot = st.tasks.filter(t => Core.isOpen(t) && t.toDept === "FM" && (t.priority === "긴급" || Core.isOverdue(t, now)) && t.status !== "보류" && (!lk || inBT(t, st.rb))).length;
+      const ooo = lk ? D.oooL.length : Object.keys(M.rooms).filter(id => !nsOf(id) && oooOf(id)).length;
+      return { title: lk ? "오늘 시설이 볼 것" : "오늘 시설이 볼 것 · 호텔 전체", L: [{ n: all("o-indefect"), label: "입실 예정 객실 하자", tone: "hot", attrs: `data-gotab="board" data-bfset="o-indefect"` },
+        { n: hot, label: "긴급·기한 초과", tone: "hot", attrs: `data-tab="work"` }, { n: ooo, label: "판매 중지", tone: "warn", attrs: `data-tab="ctl"` }] };
     }
     if (st.role === "HK") {
       const left = D.outRows.length - D.readyN;

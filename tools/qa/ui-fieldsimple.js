@@ -80,7 +80,7 @@ const prep = (page, steps) => page.evaluate(async ([D, steps]) => {
     rec('전체 보기를 켠 채 배정을 받으면 저절로 내 방만(안내 줄 · 전체 단추 없음)', !(await page.locator('#fsView .fsallbar, #fsView [data-fsall]').count()) && ids.length === 8, `${ids.length}줄`);
     rec('내 담당 방만 보임(다른 사람 방 없음) · 본관 · 신관 모두', ids.includes(A) && ids.includes(G) && !ids.includes(OTHER) && ids.length === 8, `${ids.length}줄 ${ids.map(no).join(',')}`);
     rec('순서: 우선(14:00) → 당일 입실 퇴실 → 재실 시간순(09시 → 11시) → 기다림', ids.indexOf(B) === 0 && ids.indexOf(A) === 1 && ids.indexOf(S2) < ids.indexOf(S1) && ids.indexOf(S1) < ids.indexOf(E) && ids.indexOf(S1) < ids.indexOf(C), ids.map(no).join(' → '));
-    rec('줄 = 큰 호수 + 청소 종류 꼬리표 + 시각 하나 + 큰 단추 1개', /객실청소/.test(row(B).t) && /14:00 입실 우선/.test(row(B).t) && /시작/.test(row(B).go) && /재실청소/.test(row(S1).t) && /11:00~13:00/.test(row(S1).t) && /청소 완료/.test(row(S1).go), `${row(B).t} / ${row(S1).t}`);
+    rec('줄 = 큰 호수 + 청소 종류 꼬리표 + 시각 하나 + 큰 단추 1개', /퇴실 청소/.test(row(B).t) && /14:00 입실 우선/.test(row(B).t) && /시작/.test(row(B).go) && /재실청소/.test(row(S1).t) && /11:00~13:00/.test(row(S1).t) && /청소 완료/.test(row(S1).go), `${row(B).t} / ${row(S1).t}`);
     rec('수건만 요청은 청소 종류 대신 요청 종류(수건 교체) · 사람이 쓴 메모는 그대로', /수건 교체/.test(row(S2).t) && !/재실청소/.test(row(S2).t) && /문 앞에 두기/.test(row(S1).t), `${row(S2).t} / ${row(S1).t}`);
     rec('수건 수 칸 · 확인 단추 · 완료 취소 · 담당 칩이 없음', !(await page.locator('#fsView select[id^="ts-"], #fsView [data-svc="ack"], #fsView [data-svc="undone"], #fsView .asgchip, #fsView select.asgsel').count()), '');
     rec('요청 없는 재실(청소 X)은 접은 줄에만', !ids.includes(S3) && /청소 X\s*1/.test(v.fold), v.fold);

@@ -176,29 +176,42 @@
   //   기록은 서버 표 staff_pledges에 추가만 된다(계정 · 시각 · 지점은 서버가 채움). 저장에 실패하면 넘어가지 않고 [다시 보내기].
   //   서버에 0034가 아직 없으면(표 없음) 서약을 띄우지 않고 예전처럼 시작한다 — 기록할 곳이 없는 동의를 받지 않는다(0034 적용 즉시 켜짐).
   //   같은 창에서 새로고침할 때마다 서버에 묻지 않도록 "이 계정 · 이 판 확인함"을 이 창(sessionStorage)에만 적어 둔다(권한 근거가 아님)
-  const PL = { on: false, checked: false, busy: false, err: false };
+  const PL = { on: false, checked: false, busy: false, err: false, chk: false };   // chk = 동의 기록 확인 실패 화면
   const plKey = () => "ops.pledge:" + ((OPS.Auth && OPS.Auth.uid) || "");
-  const plMissing = e => /PGRST205|PGRST202|42P01|Could not find the (table|function)|does not exist/i.test(String(e && ((e.code || "") + " " + (e.message || ""))));
-  async function pledgeState() {
+  // 서약을 건너뛰는 경우는 하나뿐: 서버가 "그 표가 없다"고 답할 때(0034 적용 전). 코드로만 판단한다(PostgREST PGRST205 · Postgres 42P01).
+  //   연결 끊김 · 401 · 403 · 5xx · 시간 초과 · 그 밖의 오류는 건너뛰지 않고 막는다(다시 확인).
+  //   ※ 이 건너뜀은 0034를 운영 DB에 넣은 뒤 바로 다음 PR에서 지운다(표가 실수로 사라졌을 때 조용히 넘어가지 않게 — Ops 2026-12-07). 시험: tools/qa/ui-pledge.js ⑦
+  const plMissing = e => !!e && (e.code === "PGRST205" || e.code === "42P01");
+  const PL_WAIT = 8000;
+  async function pledgeState() {   // "ok" 동의함 · "need" 동의 필요 · "off" 표 없음(0034 전) · "fail" 확인하지 못함
     const P = window.OPS_PLEDGE; if (!P || !OPS.Auth) return "off";
     try { if (TAB.getItem(plKey()) === String(P.ver)) return "ok"; } catch (e) {}
     try {
-      const { data, error } = await sb.from("staff_pledges").select("version").eq("user_id", OPS.Auth.uid).gte("version", P.ver).limit(1);
-      if (error) return plMissing(error) ? "off" : "need";
-      return data && data.length ? "ok" : "need";
-    } catch (e) { return "need"; }
+      const r = await Promise.race([sb.from("staff_pledges").select("version").eq("user_id", OPS.Auth.uid).gte("version", P.ver).limit(1), new Promise(ok => setTimeout(() => ok({ error: { code: "timeout" } }), PL_WAIT))]);
+      if (r.error) return plMissing(r.error) ? "off" : "fail";
+      return Array.isArray(r.data) ? (r.data.length ? "ok" : "need") : "fail";
+    } catch (e) { return "fail"; }
   }
   const plDone = () => { try { TAB.setItem(plKey(), String(window.OPS_PLEDGE.ver)); } catch (e) {} PL.on = false; startApp(); };
   async function enter() {
     const s = await pledgeState();
-    if (s === "need") { Object.assign(PL, { on: true, checked: false, busy: false, err: false }); const g = $("gate"); g.hidden = false; g.classList.remove("over"); renderPledge(); return; }
+    if (s === "need" || s === "fail") { Object.assign(PL, { on: true, checked: false, busy: false, err: false, chk: s === "fail" }); const g = $("gate"); g.hidden = false; g.classList.remove("over"); renderPledge(); return; }
     if (s === "ok") { plDone(); return; }
-    startApp();
+    PL.on = false; startApp();
   }
   function renderPledge() {
     const P = window.OPS_PLEDGE, T = gEn() ? P.en : P.ko, A = OPS.Auth || {};
     const who = A.kind === "personal" ? (A.name || "") + (A.title ? " " + A.title : "") : (A.label || "");
     $("gate").classList.remove("gsp");
+    if (PL.chk) {   // 동의 기록을 확인하지 못함: 서약도 업무 화면도 보여 주지 않고 다시 확인만
+      $("gate").innerHTML = `<div class="gbox gpl" id="gPledge">${langBtn()}
+        <h1 class="gpl-t">${esc(T.title)}</h1>
+        <div class="gmsg ${PL.busy ? "" : "err"}" role="status">${esc(PL.busy ? T.checking : T.checkFail)}</div>
+        <button type="button" class="gpl-go" id="gPlRe" ${PL.busy ? "disabled" : ""}>${esc(T.recheck)}</button>
+        <button type="button" class="gback" id="gPlOut" ${PL.busy ? "disabled" : ""}>${esc(T.outPlain)}</button>
+      </div>`;
+      return;
+    }
     $("gate").innerHTML = `<div class="gbox gpl" id="gPledge">${langBtn()}
       <h1 class="gpl-t">${esc(T.title)}</h1>
       <p class="gpl-top">${esc(T.top)}</p>
@@ -231,6 +244,7 @@
   document.addEventListener("click", e => {
     if (!PL.on) return;
     if (e.target.closest("#gPlGo")) { pledgeAgree(); return; }
+    if (e.target.closest("#gPlRe")) { if (!PL.busy) { PL.busy = true; renderPledge(); enter(); } return; }
     if (e.target.closest("#gPlOut")) { if (!PL.busy) lock(); return; }
   });
 

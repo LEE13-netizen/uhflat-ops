@@ -21,7 +21,9 @@ window.OPS_PLEDGE = {
     // 아래는 서약 본문이 아닌 화면 안내(판 번호와 무관)
     hint: "체크해야 시작할 수 있습니다.", saving: "저장 중…", ver: "서약 문구 판",
     fail: "동의 기록을 저장하지 못했습니다. 인터넷 연결을 확인하고 [다시 보내기]를 눌러 주십시오. 저장되기 전에는 업무 화면으로 넘어가지 않습니다.",
-    retry: "다시 보내기", out: "동의하지 않고 로그아웃"
+    retry: "다시 보내기", out: "동의하지 않고 로그아웃",
+    checking: "동의 기록을 확인하는 중…", recheck: "다시 확인", outPlain: "로그아웃",
+    checkFail: "동의 기록을 확인하지 못했습니다. 인터넷 연결을 확인하고 [다시 확인]을 눌러 주십시오. 확인되기 전에는 업무 화면으로 넘어가지 않습니다."
   },
   en: {
     title: "Privacy and Work Information Protection Pledge",
@@ -38,6 +40,8 @@ window.OPS_PLEDGE = {
     go: "Agree and start",
     hint: "Tick the box to start.", saving: "Saving…", ver: "Pledge version",
     fail: "Your agreement could not be saved. Check the internet connection and press [Send again]. You cannot continue until it is saved.",
-    retry: "Send again", out: "Log out without agreeing"
+    retry: "Send again", out: "Log out without agreeing",
+    checking: "Checking your agreement record…", recheck: "Check again", outPlain: "Log out",
+    checkFail: "Your agreement record could not be checked. Check the internet connection and press [Check again]. You cannot continue until it is checked."
   }
 };

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
-<title>DB 변환 · UHC OPS</title>
+<title>DB 명단 · UHC OPS</title>
 <!-- 정산 재설계 ⑧ DB 변환(docs/정산엔진-재설계.md 4-10). 변환은 js/settle/sdb.js(na/ 서초 DB 변환 그대로). 성함 · 연락처는 내려받기 파일 · 행 복사에만(대표 결정 4). 저장은 settle-store.js(0033)만 -->
 <style>
 :root{color-scheme:light dark;
@@ -102,13 +102,13 @@ details.opt{margin-top:var(--sp-3)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/forge/1.4.0/forge.min.js"></script>
 <script src="../js/office-crypto.js"></script>
 <script src="../js/settle/sdb.js"></script>
-<script src="settle-store.js"></script>
+<script>window.SETTLE_MENU = "db";</script><script src="settle-store.js"></script>
 <script src="db-calc.js"></script>
 </head>
 <body>
 <header><div class="wrap top">
   <a class="back" href="../">← OPS</a>
-  <h1>DB 변환</h1>
+  <h1>DB 명단</h1>
   <span class="who" id="who"></span>
 </div></header>
 <main class="wrap">

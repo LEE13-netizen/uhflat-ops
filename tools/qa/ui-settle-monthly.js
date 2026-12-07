@@ -68,7 +68,7 @@ const SECRET = ['HongSecretGuest', '010-2222-3333', '01022223333', '411111111111
   await pg.screenshot({ path: path.join(W, 'shots', 'settle-month-375.png'), fullPage: true }).catch(() => {});
   // 등급: 프론트 일반(결과 등급) = 월 정산 권한 없음, 권한 없는 계정도
   const s1 = await mk('?grade=staff'); const blk1 = await s1.pg.evaluate(() => (document.getElementById('stBlock') || {}).textContent || '');
-  rec('프론트 일반 직원: 월 정산은 권한 없음(책임자 · 부서장 · 관리자만)', /권한 없음/.test(blk1) && /책임자/.test(blk1), blk1.slice(0, 50));
+  rec('프론트 일반 직원: 월 정산은 권한 없음(OWNER · 책임 매니저 · 프론트 · 관리 부서장만)', /권한 없음/.test(blk1) && /책임 매니저/.test(blk1), blk1.slice(0, 50));
   const s2 = await mk('?grade=none'); const blk2 = await s2.pg.evaluate(() => (document.getElementById('stBlock') || {}).textContent || '');
   rec('권한 없는 계정: 막힘', /권한 없음/.test(blk2), blk2.slice(0, 40));
   const bad = log.filter(l => /pageerror|dialog/.test(l));

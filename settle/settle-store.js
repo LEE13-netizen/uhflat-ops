@@ -112,7 +112,7 @@
     const put = () => {
       if (document.getElementById("stBlock")) return;
       const d = document.createElement("div"); d.id = "stBlock"; d.className = "block";
-      d.innerHTML = '<div><b>' + msg + '</b><p>OPS에 로그인한 뒤 메뉴의 "정산"을 같은 창에서 누르세요.</p><a class="btn main" href="../">OPS로 가기</a></div>';
+      d.innerHTML = '<div><b>' + msg + '</b><p>' + (/^권한 없음/.test(msg) ? "볼 수 있는 정산 메뉴는 OPS 메뉴에 보입니다." : "OPS에 로그인한 뒤 메뉴의 정산 화면을 같은 창에서 누르세요.") + '</p><a class="btn main" href="../">OPS로 가기</a></div>';
       document.body.appendChild(d);
     };
     if (document.body) put(); else document.addEventListener("DOMContentLoaded", put);
@@ -155,10 +155,24 @@
     if (!S.me.result) { S.mode = "nologin"; block("권한 없음 — 정산 화면은 프론트 · 관리자만 씁니다"); return S; }
     S.api = serverApi(sb, S.me); S.mode = "server"; return S;
   }
+  // ---------- 메뉴별 볼 사람(2026-12-07 대표 결정) — 판정은 여기 한 곳. OPS 메뉴(js/app.js settleCan)와 같은 기준 ----------
+  //   일일 정산 = 결과 등급(프론트 전원 · 관리 부서 · OWNER — 서버 0033 settle_result_ok)
+  //   DB 명단 · 청소 정산 · 월 정산 = 상세 등급(OWNER · 책임 매니저 · 프론트 · 관리 부서장 — 서버 na_err_ok). 키핑 · 시설 부서장은 못 봄
+  const CAN = { daily: m => !!m.result, db: m => !!m.detail, clean: m => !!m.detail, month: m => !!m.detail };
+  const NAMES = { daily: "일일 정산", db: "DB 명단", clean: "청소 정산", month: "월 정산" };
+  function gate() {
+    const menu = G.SETTLE_MENU;
+    if (S.mode === "nologin" || !menu || !CAN[menu]) return S;
+    if (!S.me || !CAN[menu](S.me)) {
+      S.mode = "nologin";
+      block("권한 없음 — " + NAMES[menu] + (menu === "daily" ? "은 프론트 직원 · 관리자만 봅니다" : "은 OWNER · 책임 매니저 · 프론트 · 관리 부서장만 봅니다"));
+    }
+    return S;
+  }
   let initP = null;
   G.SettleStore = {
-    state: S, sha256, korErr,
-    ready() { return initP || (initP = init().catch(e => { console.warn("[정산 저장 연결]", e); S.mode = isLocalHost() ? "local" : "nologin"; if (S.mode === "nologin") block("OPS 서버에 연결하지 못했습니다"); return S; })); }
+    state: S, sha256, korErr, CAN,
+    ready() { return initP || (initP = init().then(gate).catch(e => { console.warn("[정산 저장 연결]", e); S.mode = isLocalHost() ? "local" : "nologin"; if (S.mode === "nologin") block("OPS 서버에 연결하지 못했습니다"); return S; })); }
   };
   G.SettleStore.ready();
 })(typeof window !== "undefined" ? window : globalThis);

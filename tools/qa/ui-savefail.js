@@ -131,13 +131,15 @@ const logN = (d, act) => (d.log || []).filter(x => x.act === act).length;
     await fail(page, ''); await page.click('#toastRetry'); await page.waitForTimeout(900); d = await svcDoc(page, id);
     rec('⑤ 화면이 다시 그려진 뒤 [다시 보내기] → 퇴실 완료 1번만 기록', !!d.co && logN(d, '퇴실 완료') === 1, `퇴실 ${!!d.co} · 이력 "퇴실 완료" ${logN(d, '퇴실 완료')}줄`);
 
-    // 근무 마감(새 기록 만들기): 실패 → 다시 보내기 → 인수인계 기록 1건
+    // 근무 끝 → 인수인계(새 기록 만들기): 실패 → 다시 보내기 → 인수인계 기록 1건
+    //   2026-12-07 인수인계 정리 뒤: 인수인계 기록 화면의 [근무 끝] → 인수인계 창(#hvForm)
     await go(page, 'shift'); await page.waitForTimeout(500);
+    await page.locator('#hvEnd [data-hvsend]').click(); await page.waitForTimeout(500);
     await page.evaluate(() => { const w = document.getElementById('hvWhy'); if (w) { w.value = '시험: 남은 것은 다음 근무에 넘김'; } });
     const h0 = (await col(page, 'handovers')).length;
     await fail(page, 'net'); await page.click('#hvForm button[type=submit]'); await page.waitForTimeout(800); t = await tst(page);
     const h1 = (await col(page, 'handovers')).length;
-    rec('⑤ 근무 마감 실패: "마감 실패: 인터넷이 끊겼습니다 …" · 기록 안 생김', t.stick && /마감 실패: 인터넷이 끊겼습니다/.test(t.text) && t.raw === '' && h1 === h0 && !!t.retry, `"${t.text.slice(0, 50)}" · 기록 ${h1 - h0}건`);
+    rec('⑤ 근무 끝(인수인계) 실패: "인수인계 실패: 인터넷이 끊겼습니다 …" · 기록 안 생김 · 창은 그대로(적은 이유가 남음)', t.stick && /인수인계 실패: 인터넷이 끊겼습니다/.test(t.text) && (await page.evaluate(() => { const d = document.getElementById('dlg'), w = document.getElementById('hvWhy'); return !!(d && d.open && w && /시험: 남은 것/.test(w.value)); })) && t.raw === '' && h1 === h0 && !!t.retry, `"${t.text.slice(0, 50)}" · 기록 ${h1 - h0}건`);
     await fail(page, ''); await page.click('#toastRetry'); await page.waitForTimeout(900);
     const h2 = (await col(page, 'handovers')).length; t = await tst(page);
     rec('⑤ [다시 보내기] → 인수인계 기록 1건만', h2 === h0 + 1 && !t.stick, `기록 ${h2 - h0}건`);

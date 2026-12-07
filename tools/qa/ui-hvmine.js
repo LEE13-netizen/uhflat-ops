@@ -4,7 +4,7 @@
 //   · 따로 보는 것 = 상대 확인 기다림 · 보류 · 다른 부서 몫 · 다른 동 · 아직 퇴실 시각 전 — 이유를 묻지 않는다
 //   · 이유 필수는 내 몫이 있을 때만 · 기록의 "남김 n건"은 내 몫 수 · 따로 보는 것도 기록에 함께 남는다(rule 2)
 //   시험 자료는 지어낸 값(seed) · 로그인 없는 시험판은 부서장처럼 보이므로 staffTest=1 로 일반 직원을 흉내 낸다
-const { open, go, chromium } = require('./ui-common.js');
+const { open, go, chromium, noteAllSent } = require('./ui-common.js');
 const D = '2026-12-02';
 const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
 const view = page => page.evaluate(() => { const T = e => e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; const sec = [...document.querySelectorAll('section.card')].find(s => /^지금 남은 것/.test(T(s.querySelector('h2'))));
@@ -30,6 +30,7 @@ const submit = async page => { await openSend(page); await page.evaluate(() => {
   const b = await chromium.launch();
   { // ① 프론트 21:50 — 키핑 몫(퇴실 완료 뒤 청소 중)은 내 몫이 아니다
     const { ctx, page, log } = await open(b, { role: 'fo', time: `${D}T21:50:00+09:00` });
+    await noteAllSent(page);   // 2026-12-07 재실 안내는 모두 보낸 날(안 보낸 방은 야간 근무 시작 전까지 프론트 몫 — ui-staynote가 봄)
     const I = await ids(page); const co = I.m.slice(0, 3);
     await prep(page, co.map(id => ['FO', 'checkout', id]));
     await page.reload(); await page.waitForTimeout(700);
@@ -42,6 +43,7 @@ const submit = async page => { await openSend(page); await page.evaluate(() => {
   }
   { // ② 프론트 07:50(야간 마감) — 아직 11시 전인 퇴실은 내 몫이 아니다 → 이유 없이 마감
     const { ctx, page, log } = await open(b, { role: 'fo', time: `${D}T07:50:00+09:00` });
+    await noteAllSent(page);   // 2026-12-07 재실 안내를 모두 보낸 야간(안 보낸 방이 있으면 그것이 내 몫 — ui-staynote가 봄)
     const I = await ids(page), v = await shift(page), all = I.m.length + I.a.length;
     rec('프론트 07:50: 남은 것 0 · 퇴실 시각 전 ' + all + '실은 "따로 보는 것"', v.h2 === '지금 남은 것 0' && n(v.other, /^아직 퇴실 시각 전인 퇴실 객실/) === all, v.h2 + ' | ' + v.other.join(' · '));
     rec('내 몫이 0이면 이유 칸이 없고 단추는 "인수인계 남기기"(근무 시작 전) · 받는 사람 = 프론트 · 본관·신관 전체 · 다음 근무', !v.why && v.btn === '인수인계 남기기' && /프론트 · 본관·신관 전체 · 다음 근무\(\d\d:\d\d부터\)/.test(v.to), v.btn + ' | ' + v.to);

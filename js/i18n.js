@@ -91,7 +91,11 @@
     ["호수(없으면 비워 두기)", "Room (leave empty if none)"], ["없는 호수입니다", "No such room"], ["동을 골라 주세요", "Choose the building"], ["목록에 넣었습니다", "added to your list"], ["부품·자재 부족", "Parts short"],
     ["다시 시작했습니다", "resumed"], ["시작했습니다", "started"], ["완료 보고 · 확인 기다림", "reported · waiting for check"], ["완료했습니다", "done"], ["보류했습니다", "on hold"], ["방금", "just now"],
     ["다른 사람이 먼저 이 업무 상태를 바꿨습니다. 바뀐 상태를 확인하고 다시 눌러 주십시오.", "Someone else changed this task first. Check it and tap again."],
-    ["예약표", "reservation sheet"], ["오늘", "Today"], ["전체", "All"], ["본관", "Main"], ["신관", "New wing"], ["기준", "basis"]
+    ["예약표", "reservation sheet"], ["오늘", "Today"], ["전체", "All"], ["본관", "Main"], ["신관", "New wing"], ["기준", "basis"],
+    // 2026-12-07 영어 1차(업체 키핑 · 시설 단순 화면, CLAUDE.md 3단계 단톡 ①): 단순 화면을 영어로 돌려 남던 문장
+    ["퇴실한 객실 청소(청소표의 객실청소)", "Cleaning a checked-out room (Room clean on the cleaning sheet)"], ["재실 · 쓰레기·수건·정리", "In-house · trash, towels, tidy-up"],
+    ["재실 · 침구·욕실·바닥까지 전체", "In-house · full: bedding, bathroom, floor"], ["에서 새 업무", " · new task"],
+    ["비번 변경 (비밀번호 제공 객실 퇴실)", "Change door code (code was given · checked out)"], ["접수로 되돌리기", "Back to received"]
   ];
   const RULES = [
     [/(\d+)분 전/g, "$1 min ago"], [/(\d+)시간 전/g, "$1 h ago"], [/30일 (\d+)번째/g, "#$1 in 30 days"], [/(\d+)일째/g, "day $1"], [/(\d+)박째/g, "night $1"], [/(\d+)박 남음/g, "$1 left"], [/(\d+)박/g, "$1 nights"], [/(\d+)일 뒤/g, "in $1 days"],

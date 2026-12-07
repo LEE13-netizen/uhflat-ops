@@ -4374,7 +4374,7 @@
     if (!me || !me.name) { flash("이름을 먼저 골라 주십시오."); return false; }
     try {
       await Store.add(COL_DUTY, { type, dept: me.dept, name: me.name, uid: me.uid || "", personal: !!me.personal, ...(b ? { b } : {}), at: Date.now(), date: OPS.ymd(Date.now()), by: a.name || "", byUid: a.uid || "", propertyId: OPS.CTX.propertyId });
-      flash(`${me.name}${b ? " " + bName(b) : ""} 근무 ${type === "start" ? "시작" : "끝"} ${hm(Date.now()).split(" ")[1]}`);
+      flash(`${me.name}${b ? " " + bName(b) : ""} 근무 ${type === "start" ? "시작" : "끝"} ${hm(Date.now()).split(" ")[1]}`, me.name);
       return true;
     } catch (e) { flash(e && e.saved ? e.message : "저장 실패: " + (e && e.message || e)); return !!(e && e.saved); }   // [web] saved: 주 저장은 됐고 딸린 일만 실패
   }
@@ -4465,7 +4465,7 @@
       if (!multiB() || bOk(tabMem.get("workB:" + st.role)) || tabMem.get("bAsk:" + st.role)) return;
       tabMem.set("bAsk:" + st.role, "1");
       $("dlgBody").innerHTML = `<h3>근무 건물</h3>
-        <div class="dstart"><span class="dc dc-${esc(st.role)}">${icon(st.role, 18)}${esc(OPS.deptName(st.role))}</span><p><b>${esc(mine.name)}</b>님, 근무 중입니다.<br>어느 건물에서 근무합니까?</p><span class="dtime">${esc(hm(mine.start).split(" ")[1])} 시작</span></div>
+        <div class="dstart"><span class="dc dc-${esc(st.role)}">${icon(st.role, 18)}${esc(OPS.deptName(st.role))}</span><p><b data-noi18n>${esc(mine.name)}</b>님, 근무 중입니다.<br>어느 건물에서 근무합니까?</p><span class="dtime">${esc(hm(mine.start).split(" ")[1])} 시작</span></div>
         <div class="acts dacts">${st.master.buildings.map(b => `<button type="button" class="btn ${b.id === mine.b ? "main" : ""}" data-workb="${esc(b.id)}">${esc(b.name)} 근무${b.id === mine.b ? " <small>(근무 시작 때)</small>" : ""}</button>`).join("")}</div>`;
       $("dlg").showModal(); return;
     }
@@ -4475,7 +4475,7 @@
     // 2026-11-29 사용자 요청: 이름을 고르지 않고 로그인한 이름 그대로 "근무 시작합니다" 한 화면. 이름을 모를 때(시험 모드 등)만 고르기
     const me = dutyMe();
     $("dlgBody").innerHTML = me && me.name ? `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>근무 시작</h3>
-      <div class="dstart"><span class="dc dc-${esc(st.role)}">${icon(st.role, 18)}${esc(OPS.deptName(st.role))}</span><p><b>${esc(me.name)}</b>님,<br>근무를 시작합니다.</p><span class="dtime">${esc(hm(Date.now()).split(" ")[1])}</span></div>
+      <div class="dstart"><span class="dc dc-${esc(st.role)}">${icon(st.role, 18)}${esc(OPS.deptName(st.role))}</span><p><b data-noi18n>${esc(me.name)}</b>님,<br>근무를 시작합니다.</p><span class="dtime">${esc(hm(Date.now()).split(" ")[1])}</span></div>
       <div class="acts dacts">${dutyStartBtns()}<button type="button" class="btn" data-dutyask="later">나중에</button></div>`
       : `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>근무 시작 · ${esc(OPS.deptName(st.role))}</h3>
       <p class="sub">지금 ${esc(hm(Date.now()).split(" ")[1])}. 근무 시작을 누르면 근무 인원·운영 기록에 들어갑니다.</p>${dutyCard()}
@@ -5527,12 +5527,17 @@
   }
 
 
-  function toast(text, tone) {
+  // [web] 2026-12-07 영어 1차: 글 속 사람 이름(keep)은 번역하지 않게 data-noi18n으로 감싼다(이름 속 "시설" 같은 낱말이 바뀌어 이름이 망가지던 것)
+  function setTxt(el, text, keep) {
+    if (!keep || !String(text).includes(keep)) { el.textContent = text; return; }
+    el.textContent = ""; String(text).split(keep).forEach((part, i) => { if (i) { const k = document.createElement("span"); k.setAttribute("data-noi18n", ""); k.textContent = keep; el.appendChild(k); } if (part) el.appendChild(document.createTextNode(part)); });
+  }
+  function toast(text, tone, keep) {
     let t = $("opsToast"); if (!t) { t = document.createElement("div"); t.id = "opsToast"; t.className = "opstoast"; t.setAttribute("role", "status"); }
     const host = $("dlg") && $("dlg").open ? $("dlg") : document.body; if (t.parentNode !== host) host.appendChild(t);   // 열린 창(최상위 층) 위에서도 보이게
     if (tone === "ok") okLast = { text, at: Date.now() };
     lastToast = { at: Date.now(), tone: tone || "" };
-    t.textContent = text; t.className = "opstoast on" + (tone ? " " + tone : ""); clearTimeout(toastT); toastT = setTimeout(() => { t.className = "opstoast"; }, tone === "hot" ? 6000 : tone === "ok" ? 5000 : 3500);
+    setTxt(t, text, keep); t.className = "opstoast on" + (tone ? " " + tone : ""); clearTimeout(toastT); toastT = setTimeout(() => { t.className = "opstoast"; }, tone === "hot" ? 6000 : tone === "ok" ? 5000 : 3500);
   }
   document.addEventListener("pointerdown", e => { const b = e.target.closest("#view button"), row = b && b.closest(".srow, .task[data-open]"); st.clickKey = row ? rowKey(row) : ""; setTimeout(() => { st.clickKey = ""; }, 1500); }, true);
   // ---------- [web] 2026-12-06 3단계 ② 키핑 일반 직원(룸메이드) 단순 화면 ----------
@@ -6108,13 +6113,13 @@
   });
   try { if ($("dlg")) new MutationObserver(() => histSync()).observe($("dlg"), { attributes: true, attributeFilter: ["open"] }); } catch (e) {}
 
-  function flash(text) {
+  function flash(text, keep) {
     const a = $("alert");
-    a.style.display = "block"; a.textContent = text;
+    a.style.display = "block"; setTxt(a, text, keep);
     setTimeout(render, 3500);
     const hotMsg = /다른 사람이 (방금|먼저)/.test(text);   // [web] 동시 누름으로 저장 안 됨 → 눈에 띄게
     const errish = isErrText(text), recent = Date.now() - uClick.at < 3000;
-    if (hotMsg || recent || window.scrollY > 120 || ($("dlg") && $("dlg").open)) toast(text, hotMsg || (recent && errish) ? "hot" : recent ? "ok" : "");   // [web] 2026-12-02 누른 직후면 늘 아래에도   // 스크롤해 있거나 창이 열려 있으면 위 알림이 안 보이므로 아래에도
+    if (hotMsg || recent || window.scrollY > 120 || ($("dlg") && $("dlg").open)) toast(text, hotMsg || (recent && errish) ? "hot" : recent ? "ok" : "", keep);   // [web] 2026-12-02 누른 직후면 늘 아래에도   // 스크롤해 있거나 창이 열려 있으면 위 알림이 안 보이므로 아래에도
   }
 
   // 부서·메뉴를 바꾸면 새 화면의 맨 위에서 시작한다(이전 화면의 스크롤 위치를 끌고 오지 않음)

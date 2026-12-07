@@ -1771,8 +1771,11 @@ body.ctltv .ctl-st.bband .bb-nums{display:none}
 .sideduty .btn small{font-weight:500;font-size:13px;color:var(--muted)}
 
 /* 2026-12-07 재실 안내 발송(프론트): 첫 화면 줄 · 청소·재실 카드 */
-.dutybar.noteb .btn{min-height:44px}
-.dutybar.noteb.late{border-color:var(--warn);background:var(--warn-bg)}
+/* 근무 시작 줄(.dutybar)과 같은 모양이지만 다른 줄이다 — 이름을 따로 둔다(근무 시작 줄을 찾는 코드 · 시험과 섞이지 않게) */
+.notebar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px;padding:10px 14px;border:1px solid var(--accent);border-radius:12px;background:var(--accent-bg);font-weight:600}
+body.ctltv .notebar{display:none!important}
+.notebar .btn{min-height:44px}
+.notebar.late{border-color:var(--warn);background:var(--warn-bg)}
 .notec.late{border-left:4px solid var(--warn)}
 .notec .okline{margin:6px 0;font-weight:700;color:var(--ok)}
 .notevia{margin:8px 0;align-items:center}
@@ -1801,6 +1804,7 @@ body.ctltv .ctl-st.bband .bb-nums{display:none}
 .holdm{font-weight:600}
 .evwarn{margin:6px 0;padding:8px 10px;border:1px solid var(--warn);border-radius:10px;background:var(--warn-bg);font-size:13px}
 
+.nl-fm .btn{min-height:44px}
 /* 2026-12-07 고장 신고 사진 1장(0038): 문제 알리기 창의 사진 칸 · 업무의 사진 줄 · 다시 올리기 줄 */
 .fsphoto{margin:12px 0;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
 .fsphb{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 16px;border:1px dashed var(--line);border-radius:10px;font-weight:700;cursor:pointer}

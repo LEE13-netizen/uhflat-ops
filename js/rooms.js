@@ -172,6 +172,18 @@
       return out;
     },
 
+    // [web] 2026-12-07 ERR-029 예약표를 반영하기 전에 "오늘" 객실 상태가 얼마나 바뀌는지 센다. 화면 확인 창과 (7단계) 자동 반영이 같은 함수를 쓴다.
+    //   재실 = 연박, 퇴실 = 퇴실 + 퇴실·입실, 입실 = 입실 + 퇴실·입실
+    //   big = 재실 또는 퇴실이 5실 이상 · 30% 이상 줄 때(지금 상태가 하나도 없으면 false)
+    //   lost = busy(오늘 진행 기록이 있는 객실 id) 가운데 지금은 재실 · 퇴실인데 새 상태에서는 아닌 객실
+    dayDiff(prev, next, busy) {
+      const cnt = R => { const c = { stay: 0, out: 0, inn: 0 }; Object.values(R || {}).forEach(x => { const v = x && x.stay; if (v === "연박") c.stay++; if (v === "퇴실" || v === "퇴실·입실") c.out++; if (v === "입실" || v === "퇴실·입실") c.inn++; }); return c; };
+      const a = cnt(prev), b = cnt(next), drop = k => a[k] - b[k] >= 5 && b[k] <= a[k] * 0.7;
+      const live = x => !!x && (x.stay === "연박" || x.stay === "퇴실" || x.stay === "퇴실·입실");
+      const lost = (busy || []).filter(id => live((prev || {})[id]) && !live((next || {})[id]));
+      return { before: a, after: b, lost, big: drop("stay") || drop("out") };
+    },
+
     // 객실별 투숙 기간(입실일~퇴실일). 이름·채널·코멘트는 넣지 않는다.
     // 예약표 칸이 월초에 나뉘어 있어도 서초 규칙(stayStart/stayEnd)으로 한 숙박으로 잇는다.
     // from~to: 저장할 범위(퇴실일이 from 이후이고 입실일이 to 이전인 숙박만)

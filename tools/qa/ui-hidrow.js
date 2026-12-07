@@ -54,7 +54,7 @@ const HID = ['1216', '1217', '1218', '1219', '1220'];   // 36실 중 5실(14%)
   const tab = async (p, t) => { await p.evaluate(x => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); const e = document.querySelector('[data-tab="' + x + '"]'); if (e) e.click(); }, t); await p.waitForTimeout(500); };
   const click = async (p, sel) => { await p.evaluate(x => { const e = document.querySelector(x); if (e) e.click(); }, sel); await p.waitForTimeout(350); };
   const upload = async (p, file, where) => { await tab(p, where || 'svc'); const before = await p.evaluate(() => { const m = document.getElementById('rMsg'); return m ? m.textContent : ''; });
-    await p.setInputFiles('#rFile', [file]); const t0 = Date.now(); let msg = before;
+    await p.setInputFiles('#rFile', [file]); { const g = await p.waitForSelector('#rvGo', { timeout: 2500 }).catch(() => null); if (g) await g.click(); } /* 2026-12-07 ERR-029 확인 창이 뜨면 "올리기" */ const t0 = Date.now(); let msg = before;
     while (Date.now() - t0 < 15000) { msg = await p.evaluate(() => { const m = document.getElementById('rMsg'); return m ? m.textContent : ''; }); if (msg && msg !== before && !/읽는 중/.test(msg)) break; await p.waitForTimeout(120); }
     await p.waitForTimeout(600); return msg; };
   const board = async p => { await tab(p, 'board'); await click(p, '[data-rb="main"]'); return p.evaluate(() => {

@@ -1233,6 +1233,26 @@
     });
   }
 
+  // [web] 2026-12-07 ERR-029 예약표 올리기 확인 창: 오늘 재실 · 퇴실이 크게 줄거나, 진행 기록이 있는 객실이 빠지면 숫자를 보여 주고 한 번 묻는다.
+  //   평소(조금 바뀜)에는 묻지 않는다 → 누르는 횟수 그대로. 취소(Esc · 바깥 닫기 포함)하면 아무것도 저장하지 않는다. 세는 것은 OPS.Rooms.dayDiff 한 곳
+  function askResvChange(df, name) {
+    return new Promise(res => {
+      const dlg = $("dlg"), M = boardM(), row = (t, k) => `<div class="${df.after[k] < df.before[k] ? "dn" : ""}"><span>${t}</span><b>${df.before[k]} → ${df.after[k]}</b></div>`;
+      const lost = df.lost.map(id => { const r = M.rooms[id]; return r ? (multiB() ? r.building + " " : "") + r.no : id; });
+      st.openId = null;
+      $("dlgBody").innerHTML = `<h3>오늘 객실 상태가 크게 바뀝니다</h3><p class="meta">${esc(name)}</p>
+        <div class="rvd">${row("재실", "stay")}${row("퇴실", "out")}${row("입실", "inn")}</div>
+        ${lost.length ? `<p class="rvl"><b>오늘 진행 기록이 있는데 빠지는 객실 ${lost.length}</b><span>${esc(lost.slice(0, 12).join(" · "))}${lost.length > 12 ? " …" : ""}</span></p>` : ""}
+        <p class="sub">다른 날짜나 다른 지점의 파일이 아닌지 확인해 주십시오. 취소하면 아무것도 바뀌지 않습니다.</p>
+        <div class="rva"><button type="button" class="btn" id="rvNo">취소</button><button type="button" class="btn main" id="rvGo">올리기</button></div>`;
+      let done = false; const end = v => { if (done) return; done = true; if (dlg.open) dlg.close(); res(v); };
+      $("rvGo").addEventListener("click", () => end(true));
+      $("rvNo").addEventListener("click", () => end(false));
+      dlg.addEventListener("close", () => end(false), { once: true });
+      if (!dlg.open) dlg.showModal();
+      $("rvNo").focus();
+    });
+  }
   // [web] 2026-12-04 그날 객실 상태 문서는 "바꾼 칸만" 저장한다. 전에는 내 화면의 사본을 통째로 덮어써서,
   //       다른 기기가 방금 저장한 칸(연박 확정 fix:* · 청소표 담당 · 재실 요청 시간)이 내 화면에 오기 전이면 그 칸이 사라졌다.
   //       서버(ops_merge)는 맨 위 칸 단위로 합친다 → 여기서 넘기지 않은 칸은 서버 값 그대로. 합치기가 없는 저장소는 전처럼 통째 저장.
@@ -1264,6 +1284,17 @@
       const lm = { main: {}, annex: {} };
       cl.forEach(c => ["main", "annex"].forEach(b => Object.assign(lm[b], (c.master || {})[b] || {})));
       let M = st.master ? JSON.parse(JSON.stringify(st.master)) : null;
+      if (resv) {   // [web] 2026-12-07 ERR-029 저장하기 전에 오늘 상태가 얼마나 바뀌는지 본다
+        const T0 = OPS.ymd(now), cur0 = (st.days[T0] || {}).rooms;
+        if (cur0) {
+          const busy = st.rdate === T0 ? Object.keys(st.svc || {}).filter(id => { const v = st.svc[id]; return v && (v.co || v.start || v.cleaned || v.done); }) : [];
+          const df = OPS.Rooms.dayDiff(cur0, OPS.Rooms.dayFrom(resv.stays, T0, lm, bm, cleanHistory(cl, bm), stayBreaks()), busy);
+          if (df.big || df.lost.length) {
+            say("확인을 기다리는 중…");
+            if (!(await askResvChange(df, resv.fileName))) { msgs.push(`예약표 ${resv.fileName}: 올리기를 취소했습니다. 바뀐 것은 없습니다.`); resv = null; }
+          }
+        }
+      }
       if (resv) {
         const before = new Set(Object.keys((M && M.rooms) || {}));
         const m = OPS.Rooms.masterFrom(resv.stays, lm, M);
@@ -4474,49 +4505,77 @@
     const rows = st.rdate === OPS.ymd(Date.now()) ? svcRows() : [];
     const s = x => x.s || {};
     return {
+      all: rows,
       outNot: rows.filter(x => x.type === "out" && s(x).co && !s(x).done && !s(x).ext),
       outPre: rows.filter(x => x.type === "out" && !s(x).co && !s(x).done && !s(x).ext),
       stayNot: rows.filter(x => x.type === "stay" && !s(x).done && OPS.Svc.hkTodo(x)),
       vip: Object.keys(st.svc || {}).filter(id => vipDoc(id) && !st.svc[id].vipOk)
     };
   }
-  function leftItems(r) {
-    const mgr = OPS.isMgr(r), R = roomLeft(), L = [];
-    const tasks = st.tasks.filter(t => Core.isOpen(t) && (mgr || t.toDept === r)).length;
-    const deliv = r === "HK" || mgr ? st.deliv.filter(OPS.Desk.isOpen).length : r === "FO" ? st.deliv.filter(d => d.fail && !d.cancel).length : 0;
-    const add = (label, n, tab, note) => { if (n) L.push({ label, n, tab, note: note || "" }); };
-    add(mgr ? "열린 업무(전 부서)" : "우리 부서로 온 열린 업무", tasks, "work");
-    add(r === "FO" ? "키핑이 못 한 불출" : "진행 중 불출", deliv, "work");
+  // [web] 2026-12-07 ERR-037: "남은 것"은 내 몫만 센다. 이유 필수도 내 몫이 있을 때만.
+  //   내 몫 = 우리 부서로 온 업무 가운데 지금 할 것(접수 · 진행 중) + 불출 + 객실(키핑 = 청소 · 점검, 프론트 = 퇴실 시각이 지난 퇴실 처리, VIP 인스펙)
+  //   따로 = 상대 확인 기다림(완료 보고함) · 보류 · 다른 부서 몫 · 다른 동 · 아직 퇴실 시각 전 — 보여 주기만 하고 이유를 묻지 않는다
+  //   동: 근무 동이 있는 일반 직원(bScoped)은 근무 동만. 키핑 일반 직원은 오늘 내 담당 방이 하나라도 있으면 내 방만(배정이 없으면 동 기준)
+  const hvSolo = r => r === "HK" && (OPS.Auth ? OPS.Auth.kind === "personal" && OPS.Auth.role === "staff" && !(OPS.Auth.owner || OPS.Auth.head || OPS.Auth.lead || OPS.Auth.admin)
+    : mem.get("staffTest", "") === "1" && mem.get("staffTestLead", "") !== "1" && mem.get("staffTestHead", "") !== "1");
+  const iGa = w => { const c = String(w || "").charCodeAt(String(w || "").length - 1); return c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 ? "이" : "가"; };
+  function leftParts(r) {
+    const mgr = OPS.isMgr(r), R = roomLeft(), M = boardM(), mine = [], other = [];
+    const sc = !mgr && bScoped() ? scopeB() : "";
+    const inB = b => !sc || !b || b === sc, rb = x => (x.r && x.r.b) || "";
+    const add = (L, label, n, tab, note) => { if (n) L.push({ label, n, tab, note: note || "" }); };
+    const T = st.tasks.filter(t => Core.isOpen(t) && (mgr || t.toDept === r)), Tb = T.filter(t => inB(taskB(t)));
+    const wait = Tb.filter(t => t.status === "완료 대기").length, hold = Tb.filter(t => t.status === "보류").length;
+    add(mine, mgr ? "열린 업무(전 부서)" : "우리 부서로 온 열린 업무", Tb.length - wait - hold, "work", "접수 · 진행 중");
+    const dl = st.deliv.filter(d => inB(d.b));
+    add(mine, r === "FO" ? "키핑이 못 한 불출" : "진행 중 불출", r === "HK" || mgr ? dl.filter(OPS.Desk.isOpen).length : r === "FO" ? dl.filter(d => d.fail && !d.cancel).length : 0, "work");
+    add(other, "상대 확인 기다림", wait, "work", "완료 보고를 했고 요청한 쪽의 확인을 기다립니다");
+    add(other, "보류", hold, "work");
+    add(other, "다른 동 업무", T.length - Tb.length, "work");
     if (r !== "FM") {
-      if (r !== "FO") add("청소 안 된 재실", R.stayNot.length, "svc", "요청·기본 정비가 있는데 아직 완료 안 됨");
-      add("퇴실 완료 후 아직 입실 가능 아님", R.outNot.length, "svc", "청소 중·점검 대기");
-      if (r !== "HK") add("아직 퇴실 처리 안 된 퇴실 객실", R.outPre.length, "svc");
-      add("VIP 인스펙 안 끝남", R.vip.length, "svc");
+      const me = myName(), hk = R.stayNot.concat(R.outNot);
+      const solo = hvSolo(r) && !!me && R.all.some(x => isMine(x.id, me));   // 오늘 내 담당 방이 하나라도 있는 키핑 일반 직원(다 끝낸 뒤에도 내 방 기준 그대로)
+      const own = x => inB(rb(x)) && (!solo || isMine(x.id, me));
+      const due = x => coLate(x, st.rdate);
+      if (r !== "FO") {
+        add(mine, "청소 안 된 재실", R.stayNot.filter(own).length, "svc", "요청·기본 정비가 있는데 아직 완료 안 됨");
+        add(mine, "퇴실 완료 후 아직 입실 가능 아님", R.outNot.filter(own).length, "svc", "청소 중·점검 대기");
+        if (solo) add(other, "다른 직원 방 · 담당 없는 방", hk.filter(x => inB(rb(x)) && !isMine(x.id, me)).length, "svc");
+      } else add(other, "키핑 몫 · 퇴실 완료 후 아직 입실 가능 아님", R.outNot.filter(x => inB(rb(x))).length, "svc", "청소 중·점검 대기");
+      if (r !== "HK") {
+        add(mine, "퇴실 시각이 지났는데 퇴실 처리 안 된 객실", R.outPre.filter(x => inB(rb(x)) && due(x)).length, "svc");
+        add(other, "아직 퇴실 시각 전인 퇴실 객실", R.outPre.filter(x => inB(rb(x)) && !due(x)).length, "svc");
+      }
+      add(mine, "VIP 인스펙 안 끝남", R.vip.filter(id => inB((M.rooms[id] || {}).b)).length, "svc");
+      if (sc) add(other, "다른 동 객실", (r === "FO" ? R.outPre : hk).filter(x => !inB(rb(x))).length, "svc");
     }
-    return L;
+    const sum = L => L.reduce((a, x) => a + x.n, 0);
+    return { mine, other, tot: sum(mine), oth: sum(other), sc, basis: r !== "FM" && hvSolo(r) && !!myName() && R.all.some(x => isMine(x.id, myName())) ? "내 담당 방" : sc ? bName(sc) : "" };
   }
   const hvOf = r => (st.handovers || []).filter(h => OPS.isMgr(r) || h.dept === r).sort((a, b) => b.at - a.at);
   function shiftView() {
-    const r = st.role, L = leftItems(r), tot = L.reduce((a, x) => a + x.n, 0), hos = hvOf(r).slice(0, 12), S0 = shiftStart();
+    const r = st.role, P = leftParts(r), L = P.mine, tot = P.tot, hos = hvOf(r).slice(0, 12), S0 = shiftStart(), dn = OPS.deptName(r);
     const mine = hos.find(h => h.dept === r && h.at >= S0);
-    const leftCard = `<section class="card"><h2>지금 남은 것 <span class="c">${tot}</span></h2><p class="sub hint">${esc(OPS.deptName(r))}가 아직 끝내지 않은 것을 자동으로 모았습니다. 누르면 그 화면으로 갑니다. 근무를 넘기기 전에 확인하십시오.</p>
-      ${L.length ? `<div class="hvl">${L.map(x => `<button type="button" class="hvi" data-tab="${x.tab}"><b>${esc(x.label)}</b><span class="c">${x.n}</span>${x.note ? `<small>${esc(x.note)}</small>` : ""}</button>`).join("")}</div>` : `<p class="okline">남은 것이 없습니다.</p>`}</section>`;
+    const hvRow = (x, cls) => `<button type="button" class="hvi ${cls}" data-tab="${x.tab}"><b>${esc(x.label)}</b><span class="c">${x.n}</span>${x.note ? `<small>${esc(x.note)}</small>` : ""}</button>`;
+    const leftCard = `<section class="card"><h2>지금 남은 것 <span class="c">${tot}</span></h2><p class="sub hint">${esc(dn)}${iGa(dn)} 지금까지 할 수 있었는데 아직 끝내지 않은 것만 셉니다${P.basis ? `(${esc(P.basis)} 기준)` : ""}. 누르면 그 화면으로 갑니다.</p>
+      ${L.length ? `<div class="hvl">${L.map(x => hvRow(x, "")).join("")}</div>` : `<p class="okline">남은 것이 없습니다.</p>`}
+      ${P.other.length ? `<h3 class="hvoh">따로 보는 것 <span class="c">${P.oth}</span></h3><p class="sub hint">상대 확인을 기다리거나, 다른 부서 · 다른 동 몫이거나, 아직 때가 안 된 것입니다. 남은 것에 넣지 않고 이유도 묻지 않습니다.</p><div class="hvl">${P.other.map(x => hvRow(x, "oth")).join("")}</div>` : ""}</section>`;
     const form = `<section class="card"><h2>근무 마감</h2>${mine ? `<p class="sub">이번 근무 마감 기록: ${esc(hm(mine.at))} · ${esc(nameOf(mine.uid, mine.by) || mine.by || "")}. 다시 마감하면 새 기록이 더해집니다.</p>` : ""}
       <form id="hvForm" class="hvf"><label class="f">다음 근무자에게(선택)<textarea id="hvMemo" maxlength="500" placeholder="예) 1207호 23시 도착 예정, 1504호 리모컨 교체 부품 내일 입고"></textarea></label>
       ${tot ? `<label class="f">남은 것 ${tot}건을 넘기는 이유(필수)<textarea id="hvWhy" maxlength="300" required placeholder="예) 부품 대기, 손님 외출 중, 다음 근무에서 이어서"></textarea></label>` : ""}
       <div class="acts"><button type="submit" class="btn main">${tot ? `남은 것 ${tot}건 넘기고 근무 마감하기` : "근무 마감하기"}</button></div></form>
       <p class="sub hint">마감 기록은 고치거나 지울 수 없습니다. 남은 업무는 그대로 다음 근무의 "넘어온 것"으로 갑니다.</p></section>`;
-    const list = `<section class="card"><h2>인수인계 기록 <span class="c">${hos.length}</span></h2>${hos.length ? `<div class="hvh">${hos.map(h => `<div class="hvr"><div class="sh"><b>${esc(hm(h.at))}</b> <span class="dc dc-${esc(h.dept)}">${icon(h.dept, 14)}${esc(OPS.deptName(h.dept))}</span> ${esc(nameOf(h.uid, h.by) || h.by || "")}${h.leftTotal ? ` · <span class="warnt">남김 ${h.leftTotal}건</span>` : " · 남김 없음"}</div>
-        ${h.memo ? `<div class="sx">메모: ${esc(h.memo)}</div>` : ""}${h.why ? `<div class="sx">이유: ${esc(h.why)}</div>` : ""}${h.left && h.left.length ? `<div class="sx w">${h.left.map(x => esc(x.label) + " " + x.n).join(" · ")}</div>` : ""}</div>`).join("")}</div>` : `<div class="empty">아직 마감 기록이 없습니다.</div>`}</section>`;
+    const list = `<section class="card"><h2>인수인계 기록 <span class="c">${hos.length}</span></h2>${hos.length ? `<div class="hvh">${hos.map(h => `<div class="hvr"><div class="sh"><b>${esc(hm(h.at))}</b> <span class="dc dc-${esc(h.dept)}">${icon(h.dept, 14)}${esc(OPS.deptName(h.dept))}</span> ${esc(nameOf(h.uid, h.by) || h.by || "")}${h.leftTotal ? ` · <span class="warnt">남김 ${h.leftTotal}건</span>` : " · 남김 없음"}${h.other && h.other.length ? ` · 따로 ${h.other.reduce((n, x) => n + (x.n || 0), 0)}건` : ""}</div>
+        ${h.memo ? `<div class="sx">메모: ${esc(h.memo)}</div>` : ""}${h.why ? `<div class="sx">이유: ${esc(h.why)}</div>` : ""}${h.left && h.left.length ? `<div class="sx w">${h.left.map(x => esc(x.label) + " " + x.n).join(" · ")}</div>` : ""}${h.other && h.other.length ? `<div class="sx">따로: ${h.other.map(x => esc(x.label) + " " + x.n).join(" · ")}</div>` : ""}</div>`).join("")}</div>` : `<div class="empty">아직 마감 기록이 없습니다.</div>`}</section>`;
     return `<div class="cols"><div>${dutyCard()}${leftCard}${form}</div><div>${list}</div></div>`;
   }
   function closeShift() { return oneAtATime("closeShift", closeShiftNow); }
   async function closeShiftNow() {
-    const r = st.role, L = leftItems(r), tot = L.reduce((a, x) => a + x.n, 0), a = actor();
+    const r = st.role, P = leftParts(r), L = P.mine, tot = P.tot, a = actor();
     const memo = OPS.mask(String(($("hvMemo") || {}).value || "").trim()).slice(0, 500), why = OPS.mask(String(($("hvWhy") || {}).value || "").trim()).slice(0, 300);
     if (tot && !why) { flash("남은 것이 있으면 넘기는 이유를 적어 주십시오."); if ($("hvWhy")) $("hvWhy").focus(); return; }
     try {
-      await Store.add(COL_HV, { dept: r, date: OPS.ymd(Date.now()), at: Date.now(), shiftStart: shiftStart(), by: a.name || "", uid: a.uid || "", role: r, propertyId: OPS.CTX.propertyId, memo, why, leftTotal: tot, left: L.map(x => ({ label: x.label, n: x.n })) });
+      await Store.add(COL_HV, { dept: r, date: OPS.ymd(Date.now()), at: Date.now(), shiftStart: shiftStart(), by: a.name || "", uid: a.uid || "", role: r, propertyId: OPS.CTX.propertyId, memo, why, leftTotal: tot, left: L.map(x => ({ label: x.label, n: x.n })), other: P.other.map(x => ({ label: x.label, n: x.n })), basis: P.basis, rule: 2 });   // rule 2 = 내 몫만 셈(ERR-037). 그 전 기록은 전부를 셌다
       if (myDuty()) await dutyEndMine();   // [web] 근무 마감한 사람은 근무 끝도 함께
       flash(`${OPS.deptName(r)} 근무 마감을 남겼습니다${tot ? ` (남김 ${tot}건)` : ""}.`);
     } catch (e) { flash("마감 실패: " + (e && e.message || e)); }

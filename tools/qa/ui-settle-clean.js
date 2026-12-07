@@ -81,10 +81,14 @@ function makeBook(day) {
   await pg.goto(BASE + 'settle/clean.html?grade=detail'); await pg.waitForTimeout(1000);
   const give = () => pg.evaluate(async fs2 => { await window.__settleCleanTake(fs2.map(([n, b]) => new File([new Uint8Array(b)], n))); }, files.map(p => [path.basename(p), Array.from(fs.readFileSync(p))]));
   await give(); await pg.waitForTimeout(500);
+  // 기본 화면은 OPS 자동(이 시험판 기기엔 OPS 기록이 없음). 청소표 파일 숫자로 보기로 바꿔 na/ 원본과 대조
+  const src0 = await pg.textContent('#srcLine');
+  rec('기본 화면 = OPS 청소 완료 기록(자동)', /OPS 청소 완료 기록\(자동\)/.test(src0), src0.trim().slice(0, 60));
+  await pg.evaluate(() => window.__settleCleanView('file')); await pg.waitForTimeout(300);
   const up = await pg.textContent('#upMsg');
   rec('새 화면: 청소표 2개를 한 번에 올림(본관 · 신관 · 정산 탭)', /1205 청소표/.test(up) && /1206 청소표/.test(up) && /정산 탭/.test(up), up.replace(/\s+/g, ' ').slice(0, 160));
   const src = await pg.textContent('#srcLine');
-  rec('새 화면: 어느 자료로 셌는지 표시(청소표 파일)', /자료: 청소표 파일 2일/.test(src), src.trim().slice(0, 80));
+  rec('새 화면: 어느 자료로 셌는지 표시(청소표 파일)', /자료: 청소표 파일\(대조 보기\) 2일/.test(src), src.trim().slice(0, 80));
   const mine = {};
   for (const d of ['2026-12-05', '2026-12-06']) {
     await pg.selectOption('#daySel', d); await pg.waitForTimeout(200);
@@ -170,7 +174,7 @@ function makeBook(day) {
     await new Promise(r => setTimeout(r, 200));
     const stores = Object.keys(localStorage).map(k => localStorage.getItem(k)).join('\n');
     const hit = where => S.filter(x => where.includes(x) || where.includes(x.replace(/\D/g, '')) && x.replace(/\D/g, '').length >= 8);
-    const B = window.__settleCleanBook();
+    const B = window.__settleCleanFile();
     return { scrub: hit(left), store: hit(stores), screen: hit(document.body.innerText + document.body.innerHTML), copy: hit(String(window.__lastCopy || '')),
       kept: { days: Object.keys(B.days), d: B.days['2026-12-07'] && B.days['2026-12-07'].main ? B.days['2026-12-07'].main.list.map(x => x.room + ':' + x.kind + ':' + x.status).join(',') : '' } };
   }, SECRET);
@@ -180,6 +184,91 @@ function makeBook(day) {
   rec('개인정보 칸: 화면 글자(판정 상세 · 확인 필요 펼친 상태)에 없음', pii.screen.length === 0, pii.screen.join(',') || '없음');
   rec('개인정보 칸: 열 복사(내보내기) 글 · console에 없음', pii.copy.length === 0 && conHit.length === 0, (pii.copy.concat(conHit)).join(',') || '없음');
   rec('개인정보 칸을 버려도 셈은 그대로(1201 객실청소 · 1203 재실 시간+추가 = 정비 인정)', /1201:청소:count/.test(pii.kept.d) && /1203:재실:count/.test(pii.kept.d), pii.kept.d);
+  // ---- OPS 자동(기본): 가짜 OPS 완료 기록(개인정보 없음)으로 자동 계산 = 손 계산 · 단가 바뀐 날 경계 · 기록 없는 날 = 확인 필요 ----
+  const c5 = await b.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
+  await libs(c5); await c5.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net/, r => r.abort());
+  const p5 = await c5.newPage(); const log5 = []; p5.on('pageerror', e => log5.push(e.message));
+  await p5.goto(BASE + 'settle/clean.html?grade=detail'); await p5.waitForTimeout(600);
+  const ym = await p5.evaluate(() => { const t = new Date(Date.now() + 9 * 3600e3); t.setUTCDate(1); t.setUTCMonth(t.getUTCMonth() - 1); return t.toISOString().slice(0, 7); });   // 지난달(모든 날이 지난 날)
+  const d1 = ym + '-10', d2 = ym + '-11', d3 = ym + '-12';
+  await p5.evaluate(([d1, d2]) => {
+    const st = (kind, rtype) => ({ at: 1, by: '시험', uid: 'u1', role: 'HK', kind, rtype });
+    const svc = {}, put = (d, id, o) => { svc[d + '__' + id] = Object.assign({ date: d, roomId: id }, o); };
+    put(d1, 'main-1201', { done: st('객실청소', 'A') });
+    put(d1, 'main-1202', { cleaned: st('객실청소', 'A(4인실)') });            // 퇴실: done 없이 cleaned만 → 인정
+    put(d1, 'main-1203', { done: st('재실청소', 'D') });
+    put(d1, 'main-1204', { reply: { type: 'refuse' } });                      // 청소 X → 정비X
+    put(d1, 'main-1205', { done: { at: 1, by: '시험', uid: 'u1', role: 'HK' } }); // 종류 칸 없음(기록 형식 전) → 확인 필요
+    put(d1, 'main-1206', { done: st('', 'C') });                              // 종류 "" → 확인 필요
+    put(d1, 'main-1207', { co: { at: 1 } });                                  // 퇴실만, 완료 없음 → 확인 필요
+    put(d1, 'annex-101', { done: st('전체재실', 'FS(4인실)') });
+    put(d2, 'main-1201', { done: st('객실청소', 'A') });
+    const dels = { x1: { date: d1, roomId: 'main-1203', b: 'main', done: { at: 1 } }, x2: { date: d1, roomId: 'main-1201', b: 'main', cancel: { at: 1 } }, x3: { date: d1, roomId: 'annex-101', b: 'annex', done: { at: 1 } } };
+    const rooms = {}; ['1201', '1202', '1203', '1204', '1205', '1206', '1207'].forEach(n => { rooms['main-' + n] = { b: 'main', no: n, type: '' }; }); rooms['annex-101'] = { b: 'annex', no: '101', type: 'FS' };
+    localStorage.setItem('opsFrame:v1:roomSvc', JSON.stringify(svc));
+    localStorage.setItem('opsFrame:v1:deliveries', JSON.stringify(dels));
+    localStorage.setItem('opsFrame:v1:property', JSON.stringify({ main: { rooms } }));
+    // 단가 · 업체 = 정산 기준값 한 곳(서버 settle_config, 시험판은 이 기기 opsSettleLocal:v1:cfg)
+    localStorage.setItem('opsSettleLocal:v1:cfg', JSON.stringify({ clean_vendor: '가짜업체', clean_prices: { hist: [{ from: d2, prices: { main: { A: { 청소: 30000, 재실: 15000 } } }, by: '시험', at: 1 }], delivOn: { main: true, annex: false } } }));
+  }, [d1, d2]);
+  await p5.evaluate(m => window.__settleCleanLoad(m), ym); await p5.waitForTimeout(500);
+  const auto = await p5.evaluate(([d1, d2, d3]) => {
+    const B = window.__settleCleanOps(), C = SettleClean, D = OPS.Settle.clean.DEFAULT_PRICES;
+    const m1 = C.dayCounts(B, d1, 'main'), a1 = C.dayCounts(B, d1, 'annex'), m2 = C.dayCounts(B, d2, 'main');
+    return { mA: m1.A.청소, mD: m1.D.재실, aFS: a1['Family Suite'].전체, m2A: m2.A.청소,
+      amt1: C.dayAmount(B, d1, 'main'), hand1: 2 * D.main.A.청소 + 1 * D.main.D.재실,     // A 청소 2 + D 재실 1(배달은 기준 확인 전이라 금액에 안 넣음) — d1은 새 단가 전(기본 단가)
+      amt2: C.dayAmount(B, d2, 'main'), hand2: 30000,                                     // d2부터 새 판(A 청소 30,000)
+      amtA: C.dayAmount(B, d1, 'annex'), handA: D.annex['Family Suite'].청소,              // 신관 배달은 기본 꺼짐
+      need: C.needs(B, d1).map(x => x.code).sort().join(','), x: B.days[d1].main.list.filter(x => x.status === 'skip').length,
+      d3: !B.days[d3], src: document.getElementById('srcLine').textContent, vendor: document.getElementById('vendor').textContent };
+  }, [d1, d2, d3]);
+  rec('OPS 자동: 완료 기록으로 건수(퇴실 cleaned만 있어도 인정, 배달은 기준 확인 전이라 D 재실에 안 더함)', auto.mA === 2 && auto.mD === 1 && auto.aFS === 1 && auto.m2A === 1, JSON.stringify({ A: auto.mA, D: auto.mD, FS: auto.aFS, d2A: auto.m2A }));
+  rec('OPS 자동: 금액 = 손 계산(그날 단가 × 건수)', auto.amt1 === auto.hand1 && auto.amtA === auto.handA, `${auto.amt1} = ${auto.hand1} · 신관 ${auto.amtA} = ${auto.handA}`);
+  rec('단가 바뀐 날 경계: 새 판 적용 시작일부터만 새 단가', auto.amt2 === auto.hand2 && auto.amt1 !== auto.amt2 * 2, `${d1} ${auto.amt1} · ${d2} ${auto.amt2}`);
+  rec('추측 안 함: 종류 없는 완료 · 종류 "" · 완료 없는 퇴실 · 배달 기준 확인 전(불출 참고) = 확인 필요, 청소 X = 정비X', auto.need === 'delivchk,delivchk,nokind,nokind,open' && auto.x === 1, `${auto.need} · 정비X ${auto.x}`);
+  rec('기록 없는 날 = 숫자 없음 + 확인 필요 표시, 업체 이름은 설정 한 곳에서', auto.d3 && /기록 없는 날 \d+일 = 확인 필요/.test(auto.src) && /가짜업체/.test(auto.vendor), auto.src.replace(/\s+/g, ' ').slice(0, 90));
+  await p5.selectOption('#daySel', d3); await p5.waitForTimeout(200);
+  const d3t = await p5.textContent('#dayTables');
+  rec('기록 없는 날 화면: "OPS 청소 완료 기록이 없습니다 — 확인 필요"', /기록이 없습니다 — 확인 필요/.test(d3t), d3t.trim().slice(0, 60));
+  const st3 = await p5.textContent('#steps');
+  await p5.selectOption('#daySel', d1); await p5.waitForTimeout(200);
+  const st1 = await p5.textContent('#steps');
+  rec('다음 할 일 줄: ① 날짜 → ② 확인 필요(그날 건수 · 기록 없는 날 안내) → ③ 열 복사', /① 날짜 고르기/.test(st1) && /확인 필요 5건 보기/.test(st1) && /③ \[본관 열 복사\]/.test(st1) && /기록 없는 날 — 청소표로 확인/.test(st3), st1.replace(/\s+/g, ' ').slice(0, 90));
+  // 새 단가 저장 = 새 판 덧붙임(지난 판 유지)
+  await p5.selectOption('#daySel', d2); await p5.waitForTimeout(200);
+  await p5.fill('#priceFrom', d3); await p5.fill('[data-price="main|A|청소"]', '31000'); await p5.click('#priceSave'); await p5.waitForTimeout(600);
+  const ph = await p5.evaluate(([d2, d3]) => { const doc = JSON.parse(localStorage.getItem('opsSettleLocal:v1:cfg')).clean_prices; return { n: doc.hist.length, froms: doc.hist.map(h => h.from).sort().join(','), a: doc.hist.find(h => h.from === d3).prices.main.A.청소, deliv: JSON.stringify(doc.delivOn), prop: Object.keys(JSON.parse(localStorage.getItem('opsFrame:v1:property'))).join(',') }; }, [d2, d3]);
+  rec('새 단가 저장: 정산 기준값(clean_prices)에 적용 시작일부터의 새 판으로 덧붙임(지난 판 · 배달 켜짐 그대로, 객실 설정 문서에는 안 씀)', ph.n === 2 && ph.froms === [d2, d3].join(',') && ph.a === 31000 && ph.deliv === '{"main":true,"annex":false}' && ph.prop === 'main', JSON.stringify(ph));
+  await p5.fill('#vendorIn', ''); await p5.click('#vendorSave'); await p5.waitForTimeout(300);
+  const vEmpty = await p5.textContent('#priceMsg');
+  await p5.fill('#vendorIn', '가짜업체2'); await p5.click('#vendorSave'); await p5.waitForTimeout(600);
+  const vAfter = await p5.evaluate(() => ({ cfg: JSON.parse(localStorage.getItem('opsSettleLocal:v1:cfg')).clean_vendor, head: document.getElementById('vendor').textContent }));
+  rec('업체 이름: 빈칸은 저장 안 함(안내) · 저장하면 정산 기준값(clean_vendor)과 제목에 반영', /업체 이름을 적어 주세요/.test(vEmpty) && vAfter.cfg === '가짜업체2' && /가짜업체2/.test(vAfter.head), `${vEmpty.trim()} · ${JSON.stringify(vAfter)}`);
+  const runs5 = await p5.evaluate(() => (JSON.parse(localStorage.getItem('opsSettleLocal:v1') || '{}').runs || []).filter(r => r.kind === 'clean').map(r => r.period + ':' + r.status));
+  rec('OPS 자동 기록 저장: 지난 날 요약만(건수 · 금액), 같은 결과는 다시 저장 안 함', runs5.length >= 2 && runs5.some(r => /-10:확인 대기/.test(r)), runs5.join(' '));
+  const mt = await p5.evaluate(() => {
+    const labels = { main: ['A', 'B-1(4인실)', 'b', 'C ', 'D(2인실)', 'E', ''], annex: ['FS(4인실)', 'Family Twin', 'st', 'Studio Double', 'SD', 'XX'] }, out = [];
+    ['main', 'annex'].forEach(b => {
+      const aoa = [['', new Date(2026, 0, 1)], [], ['호수', '객실구분', '청소', '메모', '완료']].concat(labels[b].map((t, i) => [String(1100 + i), t, '객실청소', '', '완료']));
+      const r = OPS.Settle.clean.parseCleanSheet(XLSX.utils.aoa_to_sheet(aoa, { cellDates: true }), b);
+      labels[b].forEach((t, i) => { const row = r.list.find(x => x.room === String(1100 + i)); out.push([b, t, row ? row.type : null, SettleClean.mapType(b, t)]); });
+    });
+    return out;
+  });
+  rec('객실구분 맞추기 = 엔진 청소표 읽기와 같은 규칙(13가지 표기)', mt.every(x => (x[2] || null) === (x[3] || null)), mt.filter(x => (x[2] || null) !== (x[3] || null)).map(x => x.join(':')).join(' ') || mt.map(x => x[3] || '-').join(','));
+  // 옮기기(#121 → #127): 기준값이 비어 있고 예전 자리(property "cleanPrices")에 값이 있으면 읽어 보여 주고, [옮기기] 1번으로 기준값에 넣는다. 예전 값은 지우지 않는다(가짜 단가 · 가짜 업체)
+  await p5.evaluate(d2 => {
+    localStorage.removeItem('opsSettleLocal:v1:cfg');
+    const pr = JSON.parse(localStorage.getItem('opsFrame:v1:property'));
+    pr.cleanPrices = { vendor: '예전업체', delivOn: { main: true, annex: false }, hist: [{ from: d2, prices: { main: { A: { 청소: 32000, 재실: 16000 } } }, by: '시험', at: 1 }] };
+    localStorage.setItem('opsFrame:v1:property', JSON.stringify(pr));
+  }, d2);
+  await p5.evaluate(m => window.__settleCleanLoad(m), ym); await p5.waitForTimeout(500);
+  const lg1 = await p5.evaluate(d2 => ({ box: !document.getElementById('legacyBox').hidden, head: document.getElementById('vendor').textContent, amt: SettleClean.dayAmount(window.__settleCleanOps(), d2, 'main') }), d2);
+  await p5.click('#legacyMove'); await p5.waitForTimeout(600);
+  const lg2 = await p5.evaluate(() => { const c = JSON.parse(localStorage.getItem('opsSettleLocal:v1:cfg') || '{}'), pr = JSON.parse(localStorage.getItem('opsFrame:v1:property')); return { vendor: c.clean_vendor, n: c.clean_prices && c.clean_prices.hist.length, kept: !!(pr.cleanPrices && pr.cleanPrices.vendor === '예전업체' && pr.cleanPrices.hist.length === 1), box: !document.getElementById('legacyBox').hidden, msg: document.getElementById('priceMsg').textContent }; });
+  rec('옮기기: 기준값이 비면 예전 자리 단가 · 업체를 읽어 보여 줌(단가 0이 아님) → [옮기기] 1번 → 기준값에 들어가고 예전 값은 그대로', lg1.box && /예전업체/.test(lg1.head) && lg1.amt === 32000 && lg2.vendor === '예전업체' && lg2.n === 1 && lg2.kept && !lg2.box && /옮겼습니다/.test(lg2.msg), JSON.stringify({ lg1, lg2 }).slice(0, 160));
+  rec('OPS 자동 화면 오류 없음', log5.length === 0, log5.slice(0, 2).join(' | ') || '0');
   const bad = log2.filter(l => /pageerror|dialog/.test(l));
   rec('화면 오류 · 브라우저 확인창 없음', bad.length === 0, bad.slice(0, 3).join(' | ') || '0');
   await b.close();

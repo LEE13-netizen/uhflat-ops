@@ -45,4 +45,15 @@ async function typeTime(page, id, text, blur = true) {
   await t.click(); await t.fill(''); await t.pressSequentially(text, { delay: 15 });
   if (blur) { await t.evaluate(e => e.blur()); await page.waitForTimeout(120); }
 }
-module.exports = { open, S, chromium, visibleControls, go, setTime, typeTime, localLibs };
+// 2026-12-07 재실 안내 발송: "오늘 재실 방에 안내를 모두 보낸 상태"로 만든다(프론트가 방마다 [안내 보냄]을 누른 것과 같은 저장).
+//   근무 끝 · 남은 일 시험처럼 "프론트의 남은 내 일이 0"이어야 하는 시험이 먼저 부른다. 저장 뒤 화면을 다시 불러온다.
+async function noteAllSent(page, D = '2026-12-02') {
+  const n = await page.evaluate(async D => { const S = window.OPS.Svc, St = window.OPS.Store, d = (JSON.parse(localStorage.getItem('opsFrame:v1:roomDays') || '{}')[D] || {}).rooms || {}, w = { role: 'FO', name: '김야간', uid: 'u-n' };
+    const g = window.__guardRole; window.__guardRole = 'FO'; let n = 0;
+    for (const id of Object.keys(d)) { const stay = d[id].stay || ''; if (!stay || /퇴실/.test(stay)) continue; const cur = (await St.get('roomSvc', D + '__' + id)) || null; if (cur && cur.sent) continue; await S.send(D, id, cur, w, '문자'); n++; }
+    window.__guardRole = g; return n; }, D);
+  await page.reload(); await page.waitForTimeout(800);
+  await page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });
+  return n;
+}
+module.exports = { open, S, chromium, visibleControls, go, setTime, typeTime, localLibs, noteAllSent };

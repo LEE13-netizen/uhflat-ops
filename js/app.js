@@ -4746,9 +4746,9 @@
   function noteBar() {
     if (st.locked || fieldSimple() || !st.store || st.tab === "svc") return "";
     const N = noteNow(); if (!N) return "";
-    if (N.nodata) return `<div class="dutybar noteb" role="status"><span>재실 안내: 오늘 객실 상태(예약표)가 아직 없어 보낼 방을 알 수 없습니다.</span><button type="button" class="btn sm" data-tab="svc">청소·재실</button></div>`;
+    if (N.nodata) return `<div class="notebar" role="status"><span>재실 안내: 오늘 객실 상태(예약표)가 아직 없어 보낼 방을 알 수 없습니다.</span><button type="button" class="btn sm" data-tab="svc">청소·재실</button></div>`;
     if (!N.need.length) return "";
-    return `<div class="dutybar noteb ${N.w === "late" ? "late" : ""}" role="${N.w === "late" ? "alert" : "status"}"><span>재실 안내 안 보낸 방 <b>${N.need.length}</b>실${noteDue(N.w)}</span><button type="button" class="btn sm main" data-notego="1">보내기</button></div>`;
+    return `<div class="notebar ${N.w === "late" ? "late" : ""}" role="${N.w === "late" ? "alert" : "status"}"><span>재실 안내 안 보낸 방 <b>${N.need.length}</b>실${noteDue(N.w)}</span><button type="button" class="btn sm main" data-notego="1">보내기</button></div>`;
   }
   // 청소·재실 화면의 「재실 안내」 카드: 안 보낸 방(누르면 기록) · 보낸 방(취소) · 보내지 않아도 되는 방
   function noteCard() {
@@ -4832,7 +4832,7 @@
       add(mine, "VIP 인스펙 안 끝남", R.vip.filter(id => inB((M.rooms[id] || {}).b)).length, "svc");
       if (r === "FO") {   // [web] 2026-12-07 재실 안내 발송: 안 보낸 방은 프론트의 남은 일 — 호수와 함께 인수인계에 남는다(noteNow가 근무 동만 센다)
         const N = noteNow();
-        if (N && N.need.length) mine.push({ label: "재실 안내 안 보낸 방", n: N.need.length, tab: "svc", note: "", nos: N.need.slice(0, 80).map(noteNo) });
+        if (N && N.need.length) mine.push({ label: "재실 안내 안 보낸 방", n: N.need.length, tab: "svc", note: "", nos: N.need.slice(0, 400).map(noteNo) });
       }
       if (sc) add(other, "다른 동 객실", (r === "FO" ? R.outPre : hk).filter(x => !inB(rb(x))).length, "svc");
     }
@@ -5029,7 +5029,7 @@
   //   일일 정산 = 프론트 전원 · 관리 부서 · OWNER(서버 settle_result_ok) / 나머지 = OWNER · 책임 매니저 · 프론트 · 관리 부서장(서버 na_err_ok). 키핑 · 시설 부서장 제외
   const SETTLE_MENU = [
     ["db", "settle/db.html", "settleDbLink", "DB 명단", "윙스 + 예약표 → 서초 DB 16열 파일"],
-    ["clean", "settle/clean.html", "settleCleanLink", "청소 정산", "그날 청소 건수 · 청소비 · 정산 탭 대조"],
+    ["clean", "settle/clean.html", "settleCleanLink", "청소 정산", "OPS 청소 완료 기록으로 자동 · 그날 단가"],
     ["daily", "settle/", "settleLink", "일일 정산", "파일만 올리면 정상 완료 / 불일치"],
     ["month", "settle/month.html", "settleMonthLink", "월 정산", "그 달 귀속 매출 대조"]];
   const settleCan = {

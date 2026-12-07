@@ -92,6 +92,12 @@
     ["다시 시작했습니다", "resumed"], ["시작했습니다", "started"], ["완료 보고 · 확인 기다림", "reported · waiting for check"], ["완료했습니다", "done"], ["보류했습니다", "on hold"], ["방금", "just now"],
     ["다른 사람이 먼저 이 업무 상태를 바꿨습니다. 바뀐 상태를 확인하고 다시 눌러 주십시오.", "Someone else changed this task first. Check it and tap again."],
     ["예약표", "reservation sheet"], ["오늘", "Today"], ["전체", "All"], ["본관", "Main"], ["신관", "New wing"], ["기준", "basis"],
+    // 2026-12-07 영어 1차(업체 키핑 · 시설 단순 화면, CLAUDE.md 3단계 단톡 ①): 단순 화면을 영어로 돌려 남던 문장
+    ["퇴실한 객실 청소(청소표의 객실청소)", "Cleaning a checked-out room (Room clean on the cleaning sheet)"], ["재실 · 쓰레기·수건·정리", "In-house · trash, towels, tidy-up"],
+    ["재실 · 침구·욕실·바닥까지 전체", "In-house · full: bedding, bathroom, floor"], ["에서 새 업무", " · new task"],
+    ["비번 변경 (비밀번호 제공 객실 퇴실)", "Change door code (code was given · checked out)"], ["접수로 되돌리기", "Back to received"],
+    ["누르면 받은 사람과 시각이 기록되고 보낸 사람에게 보입니다.", "Tapping records who received it and when; the sender can see it."], [" 넘겨받은 일은 할 일 목록에 있습니다.", " Handed-over work is in your to-do list."],
+    ["→ 할 일 목록에 있습니다", "→ in your to-do list"], [" 지금 닫아도 작업대 맨 위에 남아 있습니다.", " If you close it now, it stays at the top of your work screen."], ["메모:", "Memo:"], ["이유:", "Reason:"], [" 몫)", ")"],
     // 2026-12-07 인수인계 정리: 인수인계 창([근무 끝]) · 받기 창([근무 시작]) · 인수인계 기록
     ["인수인계 기록은 고치거나 지울 수 없습니다. 남은 일은 그대로 다음 근무자에게 넘어갑니다.", "Handover records cannot be edited or deleted. Unfinished work passes to the next shift as it is."],
     ["누가 받는지는 미리 정해지지 않습니다. 다음 근무에서 근무 시작을 누른 사람이 받고, 받으면 인수인계 기록에 이름이 남습니다.", "The receiver is not fixed in advance. Whoever starts the next shift receives it, and their name is recorded in the handover log."],
@@ -109,6 +115,7 @@
     ["내 담당 방 기준", "my rooms"],
   ];
   const RULES = [
+    [/메모 (\d+)건/g, "memo $1"],
     [/남은 일 (\d+)건을 넘기는 이유\(필수\)/g, "Why $1 item(s) are left (required)"], [/Left (\d+)건을 넘기는 이유\(필수\)/g, "Why $1 item(s) are left (required)"], [/\((\d{1,2}:\d{2})부터\)/g, "(from $1)"], [/(\d{1,2}:\d{2})부터/g, "from $1"],
     [/(\d+)분 전/g, "$1 min ago"], [/(\d+)시간 전/g, "$1 h ago"], [/30일 (\d+)번째/g, "#$1 in 30 days"], [/(\d+)일째/g, "day $1"], [/(\d+)박째/g, "night $1"], [/(\d+)박 남음/g, "$1 left"], [/(\d+)박/g, "$1 nights"], [/(\d+)일 뒤/g, "in $1 days"],
     [/(\d+)실/g, "$1 rooms"], [/(\d+)건/g, "$1"], [/(\d{1,2}):(\d{2})까지/g, "by $1:$2"], [/(\d{3,4})호/g, "#$1"], [/(\d+)F\b/g, "$1F"],

@@ -5893,7 +5893,8 @@
   let phM = null, phMsrc = null;
   const phMap = () => { if (phMsrc !== st.events) { phM = {}; st.events.forEach(e => { if (e.action === "사진 첨부" && (!phM[e.taskId] || e.at > phM[e.taskId].at)) phM[e.taskId] = e; }); phMsrc = st.events; } return phM; };
   const phOld = e => Date.now() - e.at >= PH_DAYS * 864e5;
-  const phCan = e => (OPS.Auth ? !!(OPS.Auth.owner || OPS.Auth.head || OPS.Auth.lead) || st.role === "FM" || !!(e.uid && st.me && e.uid === st.me.id) : true);
+  const phUid = () => (st.me && st.me.id) || (OPS.Auth && OPS.Auth.uid) || "";
+  const phCan = e => (OPS.Auth ? !!(OPS.Auth.owner || OPS.Auth.head || OPS.Auth.lead) || OPS.Auth.dept === "FM" || !!(e.uid && e.uid === phUid()) : true);   // 서버 규칙(0038)과 같은 범위: 올린 사람 · 시설 부서 · 부서장 · 책임 매니저 · SYSTEM OWNER
   // 사진을 긴 변 1280px JPEG로 줄인다. 1MB를 넘으면 화질을 더 낮춘다
   async function phShrink(file) {
     if (!file || !/^image\//.test(file.type || "")) throw new Error("사진 파일이 아닙니다");
@@ -5963,6 +5964,7 @@
       mem.set("phPurge", today);
     } catch (e) {}
   }
+  window.__phPurge = phPurge;   // 점검(tools/qa/ui-faultphoto.js)에서 부른다. 서버 규칙이 지울 수 있는 파일을 정한다
   document.addEventListener("change", async e => {
     const t = e.target; if (!t || t.id !== "fsPhoto") return; const f = t.files && t.files[0]; if (!f) return;
     try { st.fsPhoto = await phShrink(f); } catch (err) { st.fsPhoto = null; toast(err && err.message || String(err), "hot"); }

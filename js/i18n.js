@@ -67,6 +67,20 @@
     ["공유 DB에 연결되지 않아 이 브라우저에만 저장됩니다. 다른 기기에서는 보이지 않습니다.", "Not connected to the shared DB: saved in this browser only, not visible on other devices."],
     ["기록은 이 페이지의 공유 DB에 저장됩니다. 1인 시험판이며 역할은 화면 위에서 바꿉니다. 실제 투숙객 정보는 넣지 마십시오.", "Records are saved in this page's shared DB. Do not enter real guest information."],
     ["수정", "Edit"], ["쓰기", "Write"], ["저장", "Save"], ["취소", "Cancel"], ["닫기", "Close"], ["완료", "Done"], ["확인", "OK"], ["긴급", "Urgent"], ["불출", "Supplies"], ["비고", "Note"],
+    // ---- 현장 단순 화면 묶음(키핑 일반 직원, 2026-12-06) — js/app.js fsView · 설계 7-7. 단순 화면에 보이는 말은 모두 이 묶음(과 위의 청소 종류 · 요청 종류)에 둔다.
+    //      자동 시험 tools/qa/ui-fieldsimple.js가 영문 화면에 한글이 남는지(사전 밖 문장) 확인한다. 사람이 쓴 글(메모 · 이름)은 번역하지 않는다
+    ["근무 시작", "Start shift"], ["근무 끝", "End shift"], ["근무를 시작합니다.", "starting your shift."], ["(내 담당 방)", "(my rooms)"], ["나중에", "Later"], ["님,", ","],
+    ["남은 방", "Left"], ["끝난 방", "Done"], ["배정 대기", "Waiting for rooms"], ["전체 방 보기", "Show all rooms"], ["전체 방입니다", "— all rooms"], ["부서장 배정 전입니다", "Your team lead has not assigned rooms yet"], ["새 내용", "New"],
+    ["▶ 시작", "▶ Start"], ["✔ 끝", "✔ Finished"], ["✔ 입실 가능", "✔ Room ready"], ["✔ 청소 완료", "✔ Done"], ["손님 나감 ▶ 시작", "Guest left ▶ Start"], ["손님 있음 → 프론트", "Guest inside → Front desk"],
+    ["들어가지 마세요", "Do not enter"], ["이후 가능", "or later"], ["프론트 답 기다림", "Waiting for front desk"], ["수리 중 · 부서장 확인", "Repair open · team lead will release"], ["수리 중", "Under repair"], ["⏳ 기다림", "⏳ Waiting"],
+    ["시간 미정", "Time not set"], ["복귀 모름", "Return time unknown"], ["✔ 모두 끝났습니다", "✔ All done"], ["로그아웃", "Log out"],
+    ["⚠ 문제 알리기", "⚠ Problem"], ["🙋 도움", "🙋 Help"], ["방 고르기", "Room"], ["방 없음", "No room"], ["방을 골라 주세요", "Choose a room"],
+    ["전기·조명", "Light / power"], ["물·배관", "Water / plumbing"], ["냉난방", "Heating / cooling"], ["TV·기기", "TV / devices"], ["가구·파손", "Furniture / damage"], ["분실물 발견", "Lost item found"],
+    ["도움 필요", "Need help"], ["린넨 부족", "Linen short"], ["비품 부족", "Supplies short"],
+    ["손님 나감 · 청소 시작", "Guest left · cleaning started"], ["프론트에 알렸습니다", "Front desk notified"], ["시설에 알렸습니다", "Facilities notified"], ["부서장에게 알렸습니다", "Team lead notified"], ["이미 알렸습니다", "already reported"],
+    ["✓ 확인했습니다", "✓ Got it"], ["확인했습니다", "Got it"], ["분실물 기록", "Lost item recorded"], ["린넨실 분실물 카트에 두세요", "put it on the lost-item cart in the linen room"], ["저장됨", "Saved"],
+    ["되돌리기", "Undo"], ["퇴실 확인·청소 시작으로 바꿨습니다. 프론트에 알림이 갑니다", "Guest left · cleaning started. Front desk is notified"], ["청소 시작으로 바꿨습니다", "Cleaning started"], ["점검 대기로 바꿨습니다", "Cleaning finished"],
+    ["입실 가능으로 바꿨습니다. 프론트에 바로 알림이 갑니다", "Room ready. Front desk is notified"], ["청소 완료로 바꿨습니다", "Cleaning done"], ["점검 완료 — VIP 객실이라 부서장·관리자 VIP 인스펙 후 입실 가능이 됩니다", "Finished — VIP room: ready after the team lead's VIP inspection"],
     ["예약표", "reservation sheet"], ["오늘", "Today"], ["전체", "All"], ["본관", "Main"], ["신관", "New wing"], ["기준", "basis"]
   ];
   const RULES = [

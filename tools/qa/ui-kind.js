@@ -11,8 +11,8 @@ const { open, chromium, go, setTime } = require('./ui-common.js');
 const DAY = '2026-12-02';
 const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${String(note == null ? '' : note).replace(/\s+/g, ' ').slice(0, 300)}`); };
 const BG = { out: 'rgb(207, 226, 243)', full: 'rgb(0, 255, 255)', lite: 'rgb(247, 202, 172)' };
-const WORD = { out: '객실청소', full: '전체재실', lite: '재실청소' };
-const OLD = /전체 청소|일반 청소|퇴실 청소/;
+const WORD = { out: '퇴실 청소', full: '전체재실', lite: '재실청소' };   // 2026-12-07 화면 글자: 청소표의 "객실청소" = 화면의 "퇴실 청소"(저장 값은 객실청소 그대로)
+const OLD = /전체 청소|일반 청소|객실청소/;   // 2026-12-07부터 화면에 "객실청소"는 안내 글(청소표의 객실청소) 말고는 나오지 않는다
 const tab = async (p, t) => { await p.evaluate(x => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); const e = document.querySelector('[data-tab="' + x + '"]'); if (e) e.click(); }, t); await p.waitForTimeout(500); };
 const chipsOf = (p, scope) => p.evaluate(sc => [...document.querySelectorAll(sc + ' .kd.out,' + sc + ' .kd.full,' + sc + ' .kd.lite')].filter(e => !e.classList.contains('past')).map(e => { const c = getComputedStyle(e); return { k: ['out', 'full', 'lite'].find(x => e.classList.contains(x)), t: e.textContent.trim(), bg: c.backgroundColor, fg: c.color, w: +c.fontWeight }; }), scope);
 const okChips = a => a.length > 0 && a.every(x => x.bg === BG[x.k] && x.fg === 'rgb(0, 0, 0)' && x.w >= 700 && x.t === WORD[x.k]);
@@ -28,14 +28,14 @@ const MEMO = '수건만 교체하고 침구는 주 1회(월요일)만 교체합�
   // ---------- 1. 현황판 칸 ----------
   await go(fo, 'board'); await fo.waitForTimeout(500);
   const c1 = await chipsOf(fo, '.bsec .rt');
-  rec('1-1 현황판 칸: 청소 유형 꼬리표 = 청소표 단어 + 색(객실청소 #CFE2F3 · 전체재실 #00FFFF · 재실청소 #F7CAAC), 검정 굵은 글자', okChips(c1) && ['out', 'full', 'lite'].every(k => c1.some(x => x.k === k)), sum(c1));
+  rec('1-1 현황판 칸: 청소 유형 꼬리표 = 청소표 단어 + 색(퇴실 청소 #CFE2F3 · 전체재실 #00FFFF · 재실청소 #F7CAAC), 검정 굵은 글자', okChips(c1) && ['out', 'full', 'lite'].every(k => c1.some(x => x.k === k)), sum(c1));
   const ids = await fo.evaluate(() => { const pick = sel => { const e = [...document.querySelectorAll('.bsec .rt')].find(t => t.querySelector(sel)); return e ? e.dataset.room : ''; };
     const inOnly = [...document.querySelectorAll('.bsec .rt.st-in')].find(t => !t.classList.contains('st-oi')); return { out: pick('.kd.out'), full: pick('.kd.full'), lite: pick('.kd.lite'), inOnly: inOnly ? inOnly.dataset.room : '' }; });
   const tO = await tileOf(fo, ids.out), tF = await tileOf(fo, ids.full), tL = await tileOf(fo, ids.lite), tI = ids.inOnly ? await tileOf(fo, ids.inOnly) : null;
-  rec('1-2 칸 글자: 상태 단어 + 청소 유형 단어(색만으로 구분하지 않음) · 입실만 있는 방에는 꼬리표 없음', /객실청소$/.test(tO.t) && /^재실 전체재실/.test(tF.t) && /^재실 재실청소/.test(tL.t) && (!tI || !tI.kd), [tO.t, tF.t, tL.t, tI ? tI.t : '(입실만 있는 방 없음)'].join(' / '));
-  rec('1-3 읽어 주는 글(aria-label)에도 청소표 단어', /객실청소/.test(tO.a) && /전체재실/.test(tF.a) && /재실청소/.test(tL.a), tF.a);
+  rec('1-2 칸 글자: 상태 단어 + 청소 유형 단어(색만으로 구분하지 않음) · 입실만 있는 방에는 꼬리표 없음', /퇴실 청소$/.test(tO.t) && /^재실 전체재실/.test(tF.t) && /^재실 재실청소/.test(tL.t) && (!tI || !tI.kd), [tO.t, tF.t, tL.t, tI ? tI.t : '(입실만 있는 방 없음)'].join(' / '));
+  rec('1-3 읽어 주는 글(aria-label)에도 같은 단어', /퇴실 청소/.test(tO.a) && !/객실청소/.test(tO.a) && /전체재실/.test(tF.a) && /재실청소/.test(tL.a), tF.a);
   const bt = await fo.evaluate(() => { const d = document.querySelector('details.lgd'); if (d) d.open = true; return { tiles: [...document.querySelectorAll('.bsec .rt')].map(e => e.textContent + ' ' + e.getAttribute('aria-label')).join(' '), lg: d ? d.textContent : '', lgk: [...document.querySelectorAll('.lgkd .kd')].map(e => e.textContent).join(',') }; });
-  rec('1-4 옛 단어(전체 청소 · 일반 청소 · 퇴실 청소)가 칸 · 범례에 없음 · 범례에 청소 유형 3가지', !OLD.test(bt.tiles) && !OLD.test(bt.lg) && bt.lgk === '객실청소,전체재실,재실청소', '범례: ' + bt.lgk);
+  rec('1-4 옛 단어(전체 청소 · 일반 청소)와 "객실청소"가 칸에 없음 · 범례에 청소 유형 3가지(퇴실 청소 · 전체재실 · 재실청소) · 범례에 "청소표의 객실청소" 안내', !OLD.test(bt.tiles) && !/전체 청소|일반 청소/.test(bt.lg) && /청소표의 객실청소/.test(bt.lg) && bt.lgk === '퇴실 청소,전체재실,재실청소', '범례: ' + bt.lgk);
   await fo.evaluate(() => { document.documentElement.dataset.theme = 'dark'; }); await fo.waitForTimeout(200);
   const c1d = await chipsOf(fo, '.bsec .rt');
   rec('1-5 어두운 화면에서도 같은 색 · 검정 글자', okChips(c1d) && c1d.length === c1.length, sum(c1d));
@@ -46,7 +46,7 @@ const MEMO = '수건만 교체하고 침구는 주 1회(월요일)만 교체합�
   const c2s = await chipsOf(fo, '#sv-stay .srow .sh'), c2o = await chipsOf(fo, '#sv-out .srow .sh');
   const n2 = await fo.evaluate(() => ({ s: document.querySelectorAll('#sv-stay .srow').length, o: document.querySelectorAll('#sv-out .srow').length, old: /전체 청소|일반 청소/.test(document.querySelector('.scr, main, body').innerText) }));
   rec('2-1 프론트 재실 줄마다 전체재실 · 재실청소 꼬리표(같은 색)', okChips(c2s) && c2s.length === n2.s && c2s.every(x => x.k !== 'out'), `${c2s.length}/${n2.s}줄 · ${sum(c2s)}`);
-  rec('2-2 프론트 퇴실 줄마다 객실청소 꼬리표(같은 색)', okChips(c2o) && c2o.length === n2.o && c2o.every(x => x.k === 'out'), `${c2o.length}/${n2.o}줄 · ${sum(c2o)}`);
+  rec('2-2 프론트 퇴실 줄마다 퇴실 청소 꼬리표(같은 색)', okChips(c2o) && c2o.length === n2.o && c2o.every(x => x.k === 'out'), `${c2o.length}/${n2.o}줄 · ${sum(c2o)}`);
   rec('2-3 프론트 청소 화면 글에 "전체 청소" · "일반 청소"가 없음', !n2.old, n2.old ? '옛 단어가 남아 있음' : '없음');
   // 재실 요청 입력(A = 재실청소 방: 완료까지 / B = 다른 재실 방: 청소 X)
   const [A, B] = await fo.evaluate(() => [...document.querySelectorAll('#sv-stay .srow')].filter(r => r.querySelector('.kd.lite') && r.querySelector('[data-svc="edit"]')).slice(0, 2).map(r => r.querySelector('[data-svc="edit"]').dataset.id));
@@ -65,7 +65,7 @@ const MEMO = '수건만 교체하고 침구는 주 1회(월요일)만 교체합�
   await go(hk, 'svc'); await hk.waitForTimeout(500);
   const c3 = await chipsOf(hk, '.srow .sh');
   const h2 = await hk.evaluate(() => [...document.querySelectorAll('#sv-out h2, #sv-stay h2')].map(e => e.childNodes[0].textContent.trim()).join(' / '));
-  rec('3-1 키핑 청소 줄에도 같은 꼬리표(객실청소 · 재실청소)', okChips(c3) && c3.some(x => x.k === 'out') && c3.some(x => x.k !== 'out'), sum(c3));
+  rec('3-1 키핑 청소 줄에도 같은 꼬리표(퇴실 청소 · 재실청소)', okChips(c3) && c3.some(x => x.k === 'out') && c3.some(x => x.k !== 'out'), sum(c3));
   const rA = await rowOf(hk, A);
   rec('3-2 키핑 줄(요청 받은 재실): 꼬리표 재실청소(채움) + 요청 시간', !!rA && rA.kd === '재실청소' && !rA.past && rA.bg === BG.lite && /11:00~15:00/.test(rA.t), rA ? rA.t.slice(0, 70) : '줄 없음');
   await hk.locator(`.srow [data-svc="done"][data-id="${A}"]`).first().click(); await hk.waitForTimeout(600);

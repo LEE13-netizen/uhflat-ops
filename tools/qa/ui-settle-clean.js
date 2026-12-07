@@ -207,7 +207,9 @@ function makeBook(day) {
     const rooms = {}; ['1201', '1202', '1203', '1204', '1205', '1206', '1207'].forEach(n => { rooms['main-' + n] = { b: 'main', no: n, type: '' }; }); rooms['annex-101'] = { b: 'annex', no: '101', type: 'FS' };
     localStorage.setItem('opsFrame:v1:roomSvc', JSON.stringify(svc));
     localStorage.setItem('opsFrame:v1:deliveries', JSON.stringify(dels));
-    localStorage.setItem('opsFrame:v1:property', JSON.stringify({ main: { rooms }, cleanPrices: { vendor: '가짜업체', hist: [{ from: d2, prices: { main: { A: { 청소: 30000, 재실: 15000 } } }, by: '시험', at: 1 }] } }));
+    localStorage.setItem('opsFrame:v1:property', JSON.stringify({ main: { rooms } }));
+    // 단가 · 업체 = 정산 기준값 한 곳(서버 settle_config, 시험판은 이 기기 opsSettleLocal:v1:cfg)
+    localStorage.setItem('opsSettleLocal:v1:cfg', JSON.stringify({ clean_vendor: '가짜업체', clean_prices: { hist: [{ from: d2, prices: { main: { A: { 청소: 30000, 재실: 15000 } } }, by: '시험', at: 1 }], delivOn: { main: true, annex: false } } }));
   }, [d1, d2]);
   await p5.evaluate(m => window.__settleCleanLoad(m), ym); await p5.waitForTimeout(500);
   const auto = await p5.evaluate(([d1, d2, d3]) => {
@@ -228,11 +230,20 @@ function makeBook(day) {
   await p5.selectOption('#daySel', d3); await p5.waitForTimeout(200);
   const d3t = await p5.textContent('#dayTables');
   rec('기록 없는 날 화면: "OPS 청소 완료 기록이 없습니다 — 확인 필요"', /기록이 없습니다 — 확인 필요/.test(d3t), d3t.trim().slice(0, 60));
+  const st3 = await p5.textContent('#steps');
+  await p5.selectOption('#daySel', d1); await p5.waitForTimeout(200);
+  const st1 = await p5.textContent('#steps');
+  rec('다음 할 일 줄: ① 날짜 → ② 확인 필요(그날 건수 · 기록 없는 날 안내) → ③ 열 복사', /① 날짜 고르기/.test(st1) && /확인 필요 5건 보기/.test(st1) && /③ \[본관 열 복사\]/.test(st1) && /기록 없는 날 — 청소표로 확인/.test(st3), st1.replace(/\s+/g, ' ').slice(0, 90));
   // 새 단가 저장 = 새 판 덧붙임(지난 판 유지)
   await p5.selectOption('#daySel', d2); await p5.waitForTimeout(200);
   await p5.fill('#priceFrom', d3); await p5.fill('[data-price="main|A|청소"]', '31000'); await p5.click('#priceSave'); await p5.waitForTimeout(600);
-  const ph = await p5.evaluate(([d2, d3]) => { const doc = JSON.parse(localStorage.getItem('opsFrame:v1:property')).cleanPrices; return { n: doc.hist.length, froms: doc.hist.map(h => h.from).sort().join(','), a: doc.hist.find(h => h.from === d3).prices.main.A.청소 }; }, [d2, d3]);
-  rec('새 단가 저장: 적용 시작일부터의 새 판으로 덧붙임(지난 판 그대로)', ph.n === 2 && ph.froms === [d2, d3].join(',') && ph.a === 31000, JSON.stringify(ph));
+  const ph = await p5.evaluate(([d2, d3]) => { const doc = JSON.parse(localStorage.getItem('opsSettleLocal:v1:cfg')).clean_prices; return { n: doc.hist.length, froms: doc.hist.map(h => h.from).sort().join(','), a: doc.hist.find(h => h.from === d3).prices.main.A.청소, deliv: JSON.stringify(doc.delivOn), prop: Object.keys(JSON.parse(localStorage.getItem('opsFrame:v1:property'))).join(',') }; }, [d2, d3]);
+  rec('새 단가 저장: 정산 기준값(clean_prices)에 적용 시작일부터의 새 판으로 덧붙임(지난 판 · 배달 켜짐 그대로, 객실 설정 문서에는 안 씀)', ph.n === 2 && ph.froms === [d2, d3].join(',') && ph.a === 31000 && ph.deliv === '{"main":true,"annex":false}' && ph.prop === 'main', JSON.stringify(ph));
+  await p5.fill('#vendorIn', ''); await p5.click('#vendorSave'); await p5.waitForTimeout(300);
+  const vEmpty = await p5.textContent('#priceMsg');
+  await p5.fill('#vendorIn', '가짜업체2'); await p5.click('#vendorSave'); await p5.waitForTimeout(600);
+  const vAfter = await p5.evaluate(() => ({ cfg: JSON.parse(localStorage.getItem('opsSettleLocal:v1:cfg')).clean_vendor, head: document.getElementById('vendor').textContent }));
+  rec('업체 이름: 빈칸은 저장 안 함(안내) · 저장하면 정산 기준값(clean_vendor)과 제목에 반영', /업체 이름을 적어 주세요/.test(vEmpty) && vAfter.cfg === '가짜업체2' && /가짜업체2/.test(vAfter.head), `${vEmpty.trim()} · ${JSON.stringify(vAfter)}`);
   const runs5 = await p5.evaluate(() => (JSON.parse(localStorage.getItem('opsSettleLocal:v1') || '{}').runs || []).filter(r => r.kind === 'clean').map(r => r.period + ':' + r.status));
   rec('OPS 자동 기록 저장: 지난 날 요약만(건수 · 금액), 같은 결과는 다시 저장 안 함', runs5.length >= 2 && runs5.some(r => /-10:확인 대기/.test(r)), runs5.join(' '));
   const mt = await p5.evaluate(() => {
@@ -245,6 +256,18 @@ function makeBook(day) {
     return out;
   });
   rec('객실구분 맞추기 = 엔진 청소표 읽기와 같은 규칙(13가지 표기)', mt.every(x => (x[2] || null) === (x[3] || null)), mt.filter(x => (x[2] || null) !== (x[3] || null)).map(x => x.join(':')).join(' ') || mt.map(x => x[3] || '-').join(','));
+  // 옮기기(#121 → #127): 기준값이 비어 있고 예전 자리(property "cleanPrices")에 값이 있으면 읽어 보여 주고, [옮기기] 1번으로 기준값에 넣는다. 예전 값은 지우지 않는다(가짜 단가 · 가짜 업체)
+  await p5.evaluate(d2 => {
+    localStorage.removeItem('opsSettleLocal:v1:cfg');
+    const pr = JSON.parse(localStorage.getItem('opsFrame:v1:property'));
+    pr.cleanPrices = { vendor: '예전업체', delivOn: { main: true, annex: false }, hist: [{ from: d2, prices: { main: { A: { 청소: 32000, 재실: 16000 } } }, by: '시험', at: 1 }] };
+    localStorage.setItem('opsFrame:v1:property', JSON.stringify(pr));
+  }, d2);
+  await p5.evaluate(m => window.__settleCleanLoad(m), ym); await p5.waitForTimeout(500);
+  const lg1 = await p5.evaluate(d2 => ({ box: !document.getElementById('legacyBox').hidden, head: document.getElementById('vendor').textContent, amt: SettleClean.dayAmount(window.__settleCleanOps(), d2, 'main') }), d2);
+  await p5.click('#legacyMove'); await p5.waitForTimeout(600);
+  const lg2 = await p5.evaluate(() => { const c = JSON.parse(localStorage.getItem('opsSettleLocal:v1:cfg') || '{}'), pr = JSON.parse(localStorage.getItem('opsFrame:v1:property')); return { vendor: c.clean_vendor, n: c.clean_prices && c.clean_prices.hist.length, kept: !!(pr.cleanPrices && pr.cleanPrices.vendor === '예전업체' && pr.cleanPrices.hist.length === 1), box: !document.getElementById('legacyBox').hidden, msg: document.getElementById('priceMsg').textContent }; });
+  rec('옮기기: 기준값이 비면 예전 자리 단가 · 업체를 읽어 보여 줌(단가 0이 아님) → [옮기기] 1번 → 기준값에 들어가고 예전 값은 그대로', lg1.box && /예전업체/.test(lg1.head) && lg1.amt === 32000 && lg2.vendor === '예전업체' && lg2.n === 1 && lg2.kept && !lg2.box && /옮겼습니다/.test(lg2.msg), JSON.stringify({ lg1, lg2 }).slice(0, 160));
   rec('OPS 자동 화면 오류 없음', log5.length === 0, log5.slice(0, 2).join(' | ') || '0');
   const bad = log2.filter(l => /pageerror|dialog/.test(l));
   rec('화면 오류 · 브라우저 확인창 없음', bad.length === 0, bad.slice(0, 3).join(' | ') || '0');

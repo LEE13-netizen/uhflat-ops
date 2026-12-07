@@ -49,6 +49,9 @@ const SECRET = ['HongSecretGuest', '010-2222-3333', '01022223333', '411111111111
   await put(); await pg.waitForSelector('#resCard:not([hidden])', { timeout: 15000 }).catch(() => {});
   const got = await pg.evaluate(() => ({ s: document.getElementById('tSheet').textContent, p: document.getElementById('tPlat').textContent, d: document.getElementById('tDiff').textContent, v: document.getElementById('verdict').textContent.trim(), n: document.querySelectorAll('#probs > li').length, m: document.getElementById('monSel').value, save: document.getElementById('save').textContent.trim() }));
   const wn = n => Math.round(n).toLocaleString('ko-KR') + '원';
+  { const s1 = await pg.evaluate(() => { const e = document.getElementById('steps'); return { t: e.textContent.replace(/\s+/g, ' ').trim(), now: (e.querySelector('.now') || {}).textContent || '' }; });
+    const ok = /정상 완료/.test(got.v) ? /할 일 없음/.test(s1.t) : /확인할 예약 \d+건 보기|노란 줄/.test(s1.now) && /다시 올리기/.test(s1.t);
+    rec('다음 할 일 줄(월): 결과 뒤 ② 확인할 예약 보기 → ③ 예약표 고친 뒤 파일 다시 올리기(마감 단추가 없어 "마감"이라 쓰지 않음)', ok && !/마감/.test(s1.t), `${s1.t.slice(0, 100)} | now: ${s1.now}`); }
   rec('새 화면: 월은 파일에서(2026-11)', got.m === '2026-11', got.m);
   rec('새 화면: 큰 숫자 셋(예약표 · 플랫폼 · 차액)이 원본 mmRun과 같음', got.s === wn(want.s) && got.p === wn(want.p) && got.d.replace('+', '') === wn(want.d), `${got.s} / ${got.p} / ${got.d} (원본 ${wn(want.s)} / ${wn(want.p)} / ${wn(want.d)})`);
   rec('새 화면: 판정 · 확인할 예약 수가 원본과 같음', (want.v === 'ok') === /정상 완료/.test(got.v) && got.n === want.n, `${got.v.slice(0, 30)} · ${got.n}건 (원본 ${want.v} · ${want.n}건)`);

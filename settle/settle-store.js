@@ -21,6 +21,7 @@
     let msg;
     if (code === "40001" || /먼저 고쳤습니다/.test(m)) msg = "다른 직원이 먼저 고쳤습니다. 새로 불러온 뒤 다시 고쳐 주세요.";
     else if (code === "42501" || /row-level security|permission denied/i.test(m)) msg = /마감/.test(m) ? m : "이 일은 권한이 있는 직원만 할 수 있습니다.";
+    else if (/단가 판|settle_config_value|업체 이름/.test(m)) msg = "단가 · 업체 이름 형식이 맞지 않습니다(적용 시작일 · 단가 숫자 · 업체 이름 40자 이내).";
     else if (code === "22023" || /긴 숫자/.test(m)) msg = "특이사항 글에 예약번호 전체 · 전화번호 같은 긴 숫자를 적을 수 없습니다(예약번호는 뒤 4자리 칸에).";
     else if (/Failed to fetch|NetworkError|network/i.test(m)) msg = "저장하지 못했습니다 — 인터넷 연결을 확인한 뒤 [다시 보내기]를 눌러 주세요.";
     else msg = "저장하지 못했습니다 — " + m;
@@ -75,6 +76,16 @@
         const { data, error } = await T("settle_config").select("key, value");
         if (error) throw korErr(error); const o = {}; (data || []).forEach(r => { o[r.key] = r.value; }); return o;
       },
+      // 청소 단가 · 업체(0036): 읽기 · 고치기 = 상세 등급. 판 모양 · 업체 글자 수는 서버가 다시 검사
+      async cleanCfg() {
+        const { data, error } = await T("settle_config").select("key, value").in("key", ["clean_prices", "clean_vendor"]);
+        if (error) throw korErr(error); const o = {}; (data || []).forEach(r => { o[r.key] = r.value; });
+        return { prices: o.clean_prices || null, vendor: o.clean_vendor || "" };
+      },
+      async putCleanCfg(key, value) {
+        const { error } = await T("settle_config").upsert({ branch_id: me.branch, key, value }, { onConflict: "branch_id,key" });
+        if (error) throw korErr(error);
+      },
       // OPS 기록 읽기(청소 정산 자동): 날짜 칸으로 기간을 걸러 1,000줄씩 받는다. 읽기 규칙은 기존 ops_docs 그대로(지점 직원)
       async opsRange(col, from, to) {
         const out = [];
@@ -89,10 +100,6 @@
       async opsGet(col, id) {
         const { data, error } = await T("ops_docs").select("id, data").eq("col", col).eq("id", id).maybeSingle();
         if (error) throw korErr(error); return data ? Object.assign({ id: data.id }, data.data) : null;
-      },
-      async opsMerge(col, id, patch) {
-        const { error } = await sb.rpc("ops_merge", { p_col: col, p_id: id, p_patch: patch, p_log_max: 20 });
-        if (error) throw korErr(error);
       }
     };
   }
@@ -122,10 +129,16 @@
       },
       async listIssues(period) { return load().issues.filter(x => x.period === period); },
       async config() { return { expedia_rate: 82, tolerance: 0 }; },
+      async cleanCfg() { if (!me.detail) deny("권한 없음"); let o = {}; try { o = JSON.parse(localStorage.getItem(K + ":cfg") || "{}") || {}; } catch (e) {} return { prices: o.clean_prices || null, vendor: o.clean_vendor || "" }; },
+      async putCleanCfg(key, value) {
+        if (!me.detail) deny("권한 없음");
+        if (key === "clean_vendor" && !(typeof value === "string" && value.length >= 1 && value.length <= 40)) { const e = new Error("업체 이름"); e.code = "23514"; throw korErr(e); }
+        if (key === "clean_prices" && !(value && Array.isArray(value.hist) && value.hist.length <= 200 && value.hist.every(h => h && /^\d{4}-\d{2}-\d{2}$/.test(h.from || "") && h.prices && typeof h.prices === "object"))) { const e = new Error("단가 판"); e.code = "22023"; throw korErr(e); }
+        let o = {}; try { o = JSON.parse(localStorage.getItem(K + ":cfg") || "{}") || {}; } catch (e) {} o[key] = JSON.parse(JSON.stringify(value)); localStorage.setItem(K + ":cfg", JSON.stringify(o));
+      },
       // 시험판: 같은 기기의 OPS 시험 자료(js/store.js 이 기기 저장 opsFrame:v1:<묶음>)를 읽는다
       async opsRange(col, from, to) { let o = {}; try { o = JSON.parse(localStorage.getItem("opsFrame:v1:" + col) || "{}") || {}; } catch (e) {} return Object.keys(o).map(id => Object.assign({ id }, o[id])).filter(x => x.date >= from && x.date <= to); },
-      async opsGet(col, id) { let o = {}; try { o = JSON.parse(localStorage.getItem("opsFrame:v1:" + col) || "{}") || {}; } catch (e) {} return o[id] ? Object.assign({ id }, o[id]) : null; },
-      async opsMerge(col, id, patch) { if (!me.detail) deny("권한 없음"); let o = {}; try { o = JSON.parse(localStorage.getItem("opsFrame:v1:" + col) || "{}") || {}; } catch (e) {} o[id] = Object.assign({}, o[id] || {}, JSON.parse(JSON.stringify(patch))); localStorage.setItem("opsFrame:v1:" + col, JSON.stringify(o)); }
+      async opsGet(col, id) { let o = {}; try { o = JSON.parse(localStorage.getItem("opsFrame:v1:" + col) || "{}") || {}; } catch (e) {} return o[id] ? Object.assign({ id }, o[id]) : null; }
     };
   }
 
@@ -195,6 +208,13 @@
   let initP = null;
   G.SettleStore = {
     state: S, sha256, korErr, CAN,
+    // 다음 할 일 한 줄(UI 명확성 규칙 12-07, 원칙 6 "A를 하면 → 다음은 B"): list = 단계 글 3개, cur = 지금 단계(0~2), 다 끝나면 -1
+    steps(el, list, cur) {
+      if (!el) return;
+      const esc = t => String(t == null ? "" : t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+      el.hidden = false;
+      el.innerHTML = "다음 할 일: " + list.map((t, i) => `<span class="${i === cur ? "now" : (cur < 0 || i < cur) ? "done" : ""}">${"①②③④"[i]} ${esc(t)}</span>`).join(" → ");
+    },
     ready() { return initP || (initP = init().then(gate).catch(e => { console.warn("[정산 저장 연결]", e); S.mode = isLocalHost() ? "local" : "nologin"; if (S.mode === "nologin") block("OPS 서버에 연결하지 못했습니다"); return S; })); }
   };
   G.SettleStore.ready();

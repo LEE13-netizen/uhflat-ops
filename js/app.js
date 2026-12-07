@@ -203,8 +203,39 @@
       <span class="room ${t.room ? "" : "none"}">${t.room ? (bTag(t) ? `<small>${esc(bTag(t))}</small>` : "") + esc(t.room) : "위치<br>없음"}</span>
       <span class="t">${need ? `<span class="unread">확인 필요</span> ` : ""}<span class="pri ${esc(t.priority)}">${esc(t.priority)}</span>${Core.isOpen(t) ? carryChip(t.createdAt) : ""}${esc(t.title)}</span>
       ${go}
-      <span class="meta">${esc(OPS.kindName(t.kind))} · ${route(t)} · <span class="st">${esc(t.status)}</span>${t.status === "보류" ? holdMeta(t) : ""} · ${esc(nameOf(t.createdUid, t.createdBy !== "(이름 없음)" ? t.createdBy : "") || "(이름 없음)")} ${esc(ago(t.createdAt))}${late ? ` · <span class="late">기한 초과</span>` : ""}${readChip(t, st.events, role) ? " · " + readChip(t, st.events, role) : ""}</span>
+      <span class="meta">${esc(OPS.kindName(t.kind))} · ${route(t)} · <span class="st">${esc(t.status)}</span>${foChip(t)}${t.status === "보류" ? holdMeta(t) : ""} · ${esc(nameOf(t.createdUid, t.createdBy !== "(이름 없음)" ? t.createdBy : "") || "(이름 없음)")} ${esc(ago(t.createdAt))}${late ? ` · <span class="late">기한 초과</span>` : ""}${readChip(t, st.events, role) ? " · " + readChip(t, st.events, role) : ""}</span>
     </div>`;
+  }
+  // [web] 2026-12-07 프론트 처리 완료(0032 화면 쪽 · ERR-087~089): 하우스맨 · 시설이 없는 시간에 프론트가 직접 끝낸 다른 부서 일.
+  //   표시는 이력(업무) · 완료 기록(불출)의 부서 = 프론트에서 읽는다 — 새 칸 없음, DB 변경 없음. 이름은 「프론트 처리」 하나만 쓴다.
+  const FO_DAY = 864e5;
+  const foChip = t => (Core.foDone(t, st.events) ? ` <span class="chip k fochip">프론트 처리</span>` : "");
+  const foDChip = d => (d && d.done && d.done.role === "FO" && !d.cancel ? `<span class="chip k fochip">프론트 처리</span>` : "");
+  // 우리 부서가 없는 사이 프론트가 대신 끝낸 일(최근 24시간): 받은 부서 = r인 업무 + (키핑이면) 불출. 그날 날짜가 지난 불출도 보이게 전체 목록(delivAll)에서 찾는다
+  function foDoneFor(r) {
+    if (r !== "HK" && r !== "FM") return { T: [], D: [], n: 0 };
+    const since = Date.now() - FO_DAY;
+    const T = st.tasks.filter(t => t.toDept === r && (t.updatedAt || 0) >= since).map(t => ({ t, e: Core.foDone(t, st.events) })).filter(x => x.e && x.e.at >= since).sort((a, b) => b.e.at - a.e.at);
+    const D = r === "HK" ? (st.delivAll || st.deliv || []).filter(d => d.done && d.done.role === "FO" && !d.cancel && d.done.at >= since).sort((a, b) => b.done.at - a.done.at) : [];
+    return { T, D, n: T.length + D.length };
+  }
+  const foLine = (no, b, what, x, open) => `<div class="forow"${open ? ` tabindex="0" data-open="${esc(open)}"` : ""}><b class="sn" data-noi18n>${b && multiB() ? esc(b) + " " : ""}${esc(no || "—")}</b><span class="fow" data-noi18n>${esc(what)}</span><span class="w">프론트 처리 ${esc(rdTime(x.at))} · <span data-noi18n>${esc(nameOf(x.uid, x.by) || x.by || "")}</span></span></div>`;
+  const foRows = (F, link) => F.T.map(x => foLine(x.t.room, bTag(x.t), x.t.title, x.e, link ? x.t.id : "")).concat(F.D.map(d => foLine(d.no, d.building, OPS.Desk.line(d), d.done))).join("");
+  const FO_HINT = "우리 부서가 없는 시간에 프론트가 직접 끝낸 일입니다(최근 24시간). 다시 할 필요는 없고, 보고 알아 두면 됩니다.";
+  function foCard(r) {
+    const F = foDoneFor(r); if (!F.n) return "";
+    return `<details class="card focard"><summary><h2>프론트가 대신 처리한 일 <span class="c">${F.n}</span></h2></summary><p class="sub hint">${FO_HINT}</p><div class="folist">${foRows(F, true)}</div></details>`;
+  }
+  // [프론트가 처리 완료]: 업무 창에서 1번. 시작 전이면 시작 → 끝을 이어서 저장한다(서버는 접수 → 완료를 바로 받지 않음)
+  async function foFinish(id, btn) {
+    const t = st.tasks.find(x => x.id === id); if (!t) return;
+    if (btn) btn.disabled = true;
+    try {
+      const n = await Core.foFinish(t, actor()), dn = OPS.deptName(t.toDept);
+      toast(`✓ ${t.room ? t.room + "호 " : ""}${t.title} — 프론트 처리로 ${n.status === "완료" ? "완료했습니다" : `완료 보고했습니다. ${OPS.deptName(t.fromDept)} 확인을 기다립니다`}. ${dn} 화면에 「프론트 처리」로 보입니다.`, "ok");
+      await oooOffer(t, n.status);
+    } catch (e) { flash(e.message); }
+    finally { if (btn && btn.isConnected) btn.disabled = false; }
   }
   // [web] 읽음 표시 칩: 받은 부서(완료 보고면 요청 부서)가 읽었는가. 그 부서 화면에는 안 보인다(대신 깜빡임)
   const rdTime = at => { const h = hm(at); return OPS.ymd(at) === OPS.ymd(Date.now()) ? h.split(" ")[1] : h; };
@@ -475,7 +506,7 @@
     const holdN = st.tasks.filter(t => t.status === "보류" && (mgr || t.toDept === r)).length;
     const stChips2 = `<div class="chips" id="chips">${[["open", "처리할 것"], ["hold", "보류" + (holdN ? " " + holdN : "")], ["done", "최근 24시간 완료"]].map(([k, n]) => `<button type="button" data-filter="${k}" aria-pressed="${st.filter === k}">${n}</button>`).join("")}</div>`;
     return `${headOk ? mgrTable() : ""}<div class="cols hub"><div>
-      ${carryCard}${longCard}
+      ${carryCard}${mgr ? "" : foCard(r)}${longCard}
       <div class="lanebar"><div><b>${esc(todoTitle)}</b> <span class="sub" style="margin:0">${esc(todoSub)} 긴급 먼저, 오래된 것 먼저.</span>${hoLine}</div>${bChips}${chips}${stChips2}</div>
       ${lanes}
     </div><div>
@@ -2350,10 +2381,11 @@
     const lbl = x => (multiB() ? (x.building || "") + " " : "") + x.no;
       const stt = D.status(d), age = mins(d.at), slow = D.isOpen(d) && age >= 30;
       return `<div class="srow ${D.isOpen(d) && hk && !d.go ? "pend" : ""}">
-        <div class="sh"><b class="sn">${esc(lbl(d))}</b>${D.isOpen(d) ? carryChip(d.at) : ""}<span class="chip ${D_CLS[stt] || ""}">${esc(stt)}</span>${d.urgent ? `<span class="chip warn">긴급</span>` : ""}${d.due ? `<span class="chip k">${esc(d.due)}까지</span>` : ""}<span>${esc(D.line(d))}</span></div>
+        <div class="sh"><b class="sn">${esc(lbl(d))}</b>${D.isOpen(d) ? carryChip(d.at) : ""}<span class="chip ${D_CLS[stt] || ""}">${esc(stt)}</span>${foDChip(d)}${d.urgent ? `<span class="chip warn">긴급</span>` : ""}${d.due ? `<span class="chip k">${esc(d.due)}까지</span>` : ""}<span>${esc(D.line(d))}</span></div>
         <div class="sx">${esc(D.methodName(d.method))}${d.guestIn ? " · 손님 객실 안" : ""}${hk ? ` <span class="w" style="display:inline">/ ${esc(D.line(d, true))} · ${esc(D.methodName(d.method, true))}${d.guestIn ? " · guest in room" : ""}</span>` : ""}</div>
         <div class="sa"><span class="w ${slow ? "warnt" : ""}">요청 ${esc(whoLine(d, { short: true }))} (${age < 60 ? age + "분" : durTxt(age * 60000)} 전)${d.go ? ` · 출발 ${esc(whoLine(d.go, { short: true }))}` : ""}${d.done ? ` · 완료 ${esc(whoLine(d.done, { short: true }))}${d.done.note ? " (" + esc(d.done.note) + ")" : ""}` : ""}${d.fail ? ` · 불가(${esc(whoLine(d.fail, { short: true }))}): ${esc(d.fail.why)}` : ""}</span>
           ${D.isOpen(d) && hk ? `${d.go ? "" : `<button type="button" class="btn sm" data-desk="go" data-id="${esc(d.id)}">가는 중</button>`}<button type="button" class="btn sm main" data-desk="done" data-id="${esc(d.id)}">완료</button><button type="button" class="btn sm" data-desk="part" data-id="${esc(d.id)}">일부만</button><button type="button" class="btn sm" data-desk="fail" data-id="${esc(d.id)}">못 함</button>` : ""}
+          ${D.isOpen(d) && role === "FO" ? `<button type="button" class="btn sm main" data-desk="fodone" data-id="${esc(d.id)}" title="하우스맨이 없는 시간에 프론트가 직접 갖다 드렸을 때 누릅니다">프론트가 처리 완료</button>` : ""}
           ${D.isOpen(d) && fo ? `<button type="button" class="lnk" data-desk="cancel" data-id="${esc(d.id)}">취소</button>` : ""}
           ${!D.isOpen(d) && !d.cancel && fo ? `<button type="button" class="lnk" data-desk="reopen" data-id="${esc(d.id)}">다시 요청</button>` : ""}</div>
         ${st.dNote === d.id ? `<div class="sedit"><input id="dn-${esc(d.id)}" maxlength="80" placeholder="${st.dNoteKind === "fail" ? "이유 예: 큰수건 재고 없음 / no large towel" : "한 것 예: 큰수건 대신 작은수건 4"}"><div class="acts" style="margin:0"><button type="button" class="btn sm main" data-desk="${st.dNoteKind === "fail" ? "failok" : "partok"}" data-id="${esc(d.id)}">저장</button><button type="button" class="btn sm" data-desk="noteclose" data-id="${esc(d.id)}">닫기</button></div></div>` : ""}
@@ -2446,6 +2478,10 @@
       if (!d) return;
       if (act === "go") await D.go(d, a);
       else if (act === "done") await D.done(d, a, "");
+      else if (act === "fodone") {   // [web] 2026-12-07 ERR-087: 하우스맨이 없는 시간에 프론트가 직접 갖다 드린 불출. 완료 기록의 부서 = 프론트 → 키핑 화면에 「프론트 처리」
+        if (st.role !== "FO" || !D.isOpen(d)) return;
+        await D.done(d, a, ""); toast(`✓ ${d.no}호 불출 — 프론트 처리로 완료했습니다. 키핑 화면에 「프론트 처리」로 보입니다.`, "ok");
+      }
       else if (act === "part" || act === "fail") { st.dNote = id; st.dNoteKind = act; render(); return; }
       else if (act === "noteclose") { st.dNote = null; render(); return; }
       else if (act === "partok") { const v = $("dn-" + id).value.trim(); if (!v) throw new Error("실제로 한 것을 적어 주십시오."); await D.done(d, a, v); st.dNote = null; }
@@ -4816,6 +4852,12 @@
     add(other, "상대 확인 기다림", wait, "work", "완료 보고를 했고 요청한 쪽의 확인을 기다립니다");
     add(other, "보류", hold, "work");
     add(other, "다른 동 업무", T.length - Tb.length, "work");
+    // [web] 2026-12-07 ERR-089: 우리가 다른 부서로 보낸 일 가운데 아직 안 끝난 것 — 내 몫은 아니지만 다음 근무자가 알아야 한다(긴급은 호수까지). 인수인계 기록의 "따로 보는 것"에 함께 남는다
+    if (r === "FO") {   // 프론트만: 24시간 교대로 인수인계를 주고받는 부서. 키핑 · 시설 일반 직원의 인수인계에는 넣지 않는다(부서 전체 몫이라 개인 인수인계가 늘어남)
+      const sent = st.tasks.filter(t => t.fromDept === r && t.toDept && t.toDept !== r && Core.isOpen(t) && t.status !== "완료 대기" && inB(taskB(t)));
+      const hot = sent.filter(t => t.priority === "긴급");
+      if (sent.length) other.push({ key: "sent", label: "다른 부서로 보낸 일 · 아직 안 끝남", n: sent.length, tab: "work", note: hot.length ? `긴급 ${hot.length}건 포함` : "", nos: hot.slice(0, 30).map(t => (t.room || "위치 없음") + " " + OPS.deptName(t.toDept) + " 긴급") });
+    }
     if (r !== "FM") {
       const me = myName(), hk = R.stayNot.concat(R.outNot);
       const solo = hvSolo(r) && !!me && R.all.some(x => isMine(x.id, me));   // 오늘 내 담당 방이 하나라도 있는 키핑 일반 직원(다 끝낸 뒤에도 내 방 기준 그대로)
@@ -4863,7 +4905,7 @@
     if (tot && !why) { flash("남은 일이 있으면 넘기는 이유를 적어 주십시오."); if ($("hvWhy")) $("hvWhy").focus(); return; }
     try {
       const b = hvToB(), toAt = nextShiftStart(), onD = !!myDuty();
-      await Store.add(COL_HV, Object.assign({ dept: r, date: OPS.ymd(Date.now()), at: Date.now(), shiftStart: shiftStart(), by: a.name || "", uid: a.uid || "", role: r, propertyId: OPS.CTX.propertyId, memo, why, leftTotal: tot, left: L.map(x => Object.assign({ label: x.label, n: x.n }, x.nos && x.nos.length ? { nos: x.nos } : {})), other: P.other.map(x => ({ label: x.label, n: x.n })), basis: P.basis, toAt, rule: 3 }, b ? { b } : {}));   // rule 2 = 내 몫만 셈(ERR-037) · rule 3 = 받는 사람(동 b · 다음 근무 toAt) + 받음 표시(2026-12-07 인수인계 정리)
+      await Store.add(COL_HV, Object.assign({ dept: r, date: OPS.ymd(Date.now()), at: Date.now(), shiftStart: shiftStart(), by: a.name || "", uid: a.uid || "", role: r, propertyId: OPS.CTX.propertyId, memo, why, leftTotal: tot, left: L.map(x => Object.assign({ label: x.label, n: x.n }, x.nos && x.nos.length ? { nos: x.nos } : {})), other: P.other.map(x => Object.assign({ label: x.label, n: x.n }, x.key ? { key: x.key } : {}, x.nos && x.nos.length ? { nos: x.nos } : {})), basis: P.basis, toAt, rule: 3 }, b ? { b } : {}));   // rule 2 = 내 몫만 셈(ERR-037) · rule 3 = 받는 사람(동 b · 다음 근무 toAt) + 받음 표시(2026-12-07 인수인계 정리)
       if (onD) await dutyEndMine();   // 인수인계를 남기면 근무 끝도 함께
       if ($("dlg").open && $("dlgBody").querySelector("#hvForm")) $("dlg").close();
       flash(`인수인계를 남겼습니다${tot ? ` (남긴 일 ${tot}건)` : ""}${onD ? " · 근무 끝" : ""}. 받는 사람: ${hvToText(r, b, toAt)} — 받으면 인수인계 기록에 "받음"으로 보입니다.`);
@@ -4880,7 +4922,8 @@
   const nextShiftStart = (now = Date.now()) => { const L = [nextClock(OPS.CTX.dayStart, now), nextClock(OPS.CTX.nightStart, now)].filter(Boolean); return L.length ? Math.min(...L) : 0; };
   const HV_WIN = 18 * 3600000, HV_LATE = 3600000;
   const hvNos = x => x && Array.isArray(x.nos) && x.nos.length ? ` <small class="hvnos">(${esc(x.nos.slice(0, 30).join(", "))}${x.nos.length > 30 ? ` 외 ${x.nos.length - 30}실` : ""})</small>` : "";   // [web] 2026-12-07 남은 일에 붙는 호수(재실 안내 안 보낸 방)
-  const hvHas = h => !!(h && (h.memo || h.why || h.leftTotal));   // 받을 내용이 있는 인수인계(메모 · 이유 · 남긴 일)
+  const hvSent = h => ((h && h.other) || []).filter(x => x && x.key === "sent" && x.n);   // [web] 2026-12-07 ERR-089 다른 부서로 보낸 일(아직 안 끝남) — 긴급이 있으면 받을 내용으로 친다
+  const hvHas = h => !!(h && (h.memo || h.why || h.leftTotal || hvSent(h).some(x => x.nos && x.nos.length)));   // 받을 내용이 있는 인수인계(메모 · 이유 · 남긴 일)
   const hvRecv = h => (st.handoffs || []).filter(x => Array.isArray(x.hv) && x.hv.includes(h.id)).sort((a, b) => a.at - b.at)[0] || null;   // 이 인수인계를 받은 기록
   const hvToB = () => multiB() && bScoped() && bOk(scopeB()) ? scopeB() : "";   // 보내는 사람의 근무 동(동을 나누지 않는 부서는 빈칸 = 전체)
   // 받는 사람(글): 부서 · 동 · 다음 근무 시각. 사람 이름은 미리 알 수 없다(근무 시작을 누를 때 정해진다)
@@ -4900,7 +4943,7 @@
   // 받지 않은 인수인계 알림을 보는 사람: SYSTEM OWNER · 관리 · 그 부서 부서장. 로그인 없는 시험판은 staffTest=1(일반 직원 흉내)이면 안 보임(staffTestHead=1 이면 보임)
   const hvBoss = r => OPS.Auth ? !!(OPS.Auth.owner || OPS.isMgr(r) || OPS.headOf(r)) : (OPS.isMgr(r) || mem.get("staffTest", "") !== "1" || mem.get("staffTestHead", "") === "1");
   const hvStatus = h => { if (!(h.rule >= 3) || !hvHas(h)) return ""; const x = hvRecv(h); return x ? `<div class="sx hvst ok">받음: <span data-noi18n>${esc(nameOf(x.uid, x.by) || x.by || "")}</span> · ${esc(hm(x.at))}${x.proxy ? " (대신 확인)" : ""}</div>` : `<div class="sx hvst wait">아직 아무도 받지 않음</div>`; };
-  const hvMemoHtml = (h, status) => `<div class="hvin"><div class="sh"><b data-noi18n>${esc(nameOf(h.uid, h.by) || h.by || "")}</b> <span class="w" style="display:inline">${esc(hm(h.at))}${h.b && multiB() ? " · " + esc(bName(h.b)) : ""}</span>${h.leftTotal ? ` · <span class="warnt">남긴 일 ${h.leftTotal}건</span>` : ""}</div>${h.memo ? `<div class="sx">메모: <span data-noi18n>${esc(h.memo)}</span></div>` : ""}${h.why ? `<div class="sx">이유: ${esc(h.why)}</div>` : ""}${h.left && h.left.length ? `<div class="sx w">${h.left.map(x => esc(x.label) + " " + x.n + hvNos(x)).join(" · ")}</div>` : ""}${status ? hvStatus(h) : ""}</div>`;
+  const hvMemoHtml = (h, status) => `<div class="hvin"><div class="sh"><b data-noi18n>${esc(nameOf(h.uid, h.by) || h.by || "")}</b> <span class="w" style="display:inline">${esc(hm(h.at))}${h.b && multiB() ? " · " + esc(bName(h.b)) : ""}</span>${h.leftTotal ? ` · <span class="warnt">남긴 일 ${h.leftTotal}건</span>` : ""}</div>${h.memo ? `<div class="sx">메모: <span data-noi18n>${esc(h.memo)}</span></div>` : ""}${h.why ? `<div class="sx">이유: ${esc(h.why)}</div>` : ""}${h.left && h.left.length ? `<div class="sx w">${h.left.map(x => esc(x.label) + " " + x.n + hvNos(x)).join(" · ")}</div>` : ""}${hvSent(h).map(x => `<div class="sx w hvsent">${esc(x.label)} ${x.n}${hvNos(x)}</div>`).join("")}${status ? hvStatus(h) : ""}</div>`;
   // 내가 받을 것 전체: 인수인계(메모) + 넘겨받은 일(이번 근무 시작 전에 생겨 아직 안 끝난 것)
   function hvInParts(r) {
     if (OPS.isMgr(r) || fieldSimple()) return { hv: [], T: [], D: [], n: 0 };
@@ -4953,6 +4996,7 @@
       <p class="hvto"><span>받는 사람</span> <b>${esc(hvToText(r, b, at))}</b></p>
       <h4 class="hvh4">남은 내 일 <span class="c">${tot}</span>${P.basis ? ` <small>(${esc(P.basis)} 기준)</small>` : ""}</h4>
       ${tot ? `<ul class="hvul">${P.mine.map(x => `<li><b>${esc(x.label)}</b> <span class="c">${x.n}</span>${hvNos(x)}</li>`).join("")}</ul>` : `<p class="okline">남은 내 일이 없습니다.</p>`}
+      ${P.other.filter(x => x.key === "sent").map(x => `<p class="sub hvsent">${esc(x.label)} <b>${x.n}</b>${hvNos(x)} — 내 몫이 아니라 이유는 묻지 않습니다. 다음 근무자에게 함께 보입니다.</p>`).join("")}
       <form id="hvForm" class="hvf">
         ${tot ? `<p class="hvq">남은 일 ${tot}건을 넘기는 이유(필수)</p>
         <div class="chips hvwhy" role="group" aria-label="자주 쓰는 이유">${HV_WHY.map(w => `<button type="button" data-hvwhy="${esc(w)}">${esc(w)}</button>`).join("")}</div>
@@ -6056,6 +6100,7 @@
     const sum = `<div class="fssum"><span>남은 일</span> <b>${todo.length}</b><span class="dot">·</span><span>확인 기다림</span> <b>${P.sent.length}</b></div>`;
     return `<div class="fs" id="fsView">${head}${card}${sum}${evWarn()}<div class="fslist">${todo.length ? todo.map(t => fmRow(t, P)).join("") : `<p class="fsall">✔ 지금 할 일이 없습니다</p>`}</div>
       ${P.sent.length ? `<details class="fsfold"><summary><span>확인 기다림</span> <b>${P.sent.length}</b></summary><div class="fsms">${P.sent.map(fmMini).join("")}</div></details>` : ""}
+      ${(F => F.n ? `<details class="fsfold fofold"><summary><span>프론트가 대신 처리한 일</span> <b>${F.n}</b></summary><p class="sub hint">${FO_HINT}</p><div class="folist">${foRows(F)}</div></details>` : "")(foDoneFor("FM"))}
       ${OPS.Auth ? `<p class="fsout"><button type="button" class="lnk" data-fslogout="1">로그아웃</button></p>` : ""}
       <div class="fsbar"><button type="button" class="fsrep" data-fsopen="rep">⚠ 문제 알리기</button><button type="button" class="fshelp" data-fsopen="help">🙋 도움</button></div></div>`;
   }
@@ -6252,14 +6297,15 @@
     if (!t) { if (dlg.open) dlg.close(); st.openId = null; return; }
     st.openId = id; if (!refresh) { st.backRoom = st.openRoomId || st.backRoom; } st.openRoomId = null;
     const ev = st.events.filter(e => e.taskId === id).sort((a, b) => a.at - b.at);
-    const acts = Core.actions(t, st.role);
+    const acts = Core.actions(t, st.role), fo = Core.foCan(t, st.role);
     const prevCmt = refresh && $("cmtText") ? $("cmtText").value : "";
     if (Core.needsAck(t, st.role)) Core.ack(t, actor()).catch(() => {});
     $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button>${st.backRoom ? `<button type="button" class="lnk" id="backRoom">← 객실로</button>` : ""}
       <h3><span class="pri ${esc(t.priority)}">${esc(t.priority)}</span>${t.room ? (bTag(t) ? esc(bTag(t)) + " " : "") + esc(t.room) + " · " : ""}${esc(t.title)}</h3>
-      <div class="meta">${esc(OPS.kindName(t.kind))}${t.category ? " · " + esc(t.category) : ""} · ${route(t)} · <b>${esc(t.status)}</b> · 등록 ${esc(whoLine({ uid: t.createdUid, by: t.createdBy, role: t.createdRole || t.fromDept, at: t.createdAt }))}${t.doneAt ? " · 완료 " + esc(hm(t.doneAt)) : ""}${readChip(t, st.events) ? " · " + readChip(t, st.events) : ""}</div>
+      <div class="meta">${esc(OPS.kindName(t.kind))}${t.category ? " · " + esc(t.category) : ""} · ${route(t)} · <b>${esc(t.status)}</b>${foChip(t)} · 등록 ${esc(whoLine({ uid: t.createdUid, by: t.createdBy, role: t.createdRole || t.fromDept, at: t.createdAt }))}${t.doneAt ? " · 완료 " + esc(hm(t.doneAt)) : ""}${readChip(t, st.events) ? " · " + readChip(t, st.events) : ""}</div>
       ${t.detail ? `<div class="detail">${esc(t.detail)}</div>` : ""}
-      <div class="acts">${acts.map((a, i) => `<button type="button" class="btn ${i === 0 ? "main" : ""}" data-act="${esc(a.to)}" data-id="${esc(t.id)}">${esc(a.label)}</button>`).join("") || `<span class="sub">${esc(OPS.deptName(st.role))} 역할에서 할 수 있는 동작이 없습니다.</span>`}</div>
+      <div class="acts">${(fo ? `<button type="button" class="btn main" data-fodone="${esc(t.id)}">프론트가 처리 완료</button>` : "") + acts.map((a, i) => `<button type="button" class="btn ${i === 0 && !fo ? "main" : ""}" data-act="${esc(a.to)}" data-id="${esc(t.id)}">${esc(a.label)}</button>`).join("") || `<span class="sub">${esc(OPS.deptName(st.role))} 역할에서 할 수 있는 동작이 없습니다.</span>`}</div>
+      ${fo ? `<p class="sub hint fohint">${esc(OPS.deptName(t.toDept))}${iGa(OPS.deptName(t.toDept))} 없는 시간에 프론트가 직접 해결했을 때만 누릅니다. 누르면 이 업무가 끝나고 ${esc(OPS.deptName(t.toDept))} 화면에 「프론트 처리」로 남습니다.</p>` : ""}
       <form class="cmt" id="cmtForm"><input id="cmtText" placeholder="댓글·조치 내용" maxlength="1000" aria-label="댓글"><button class="btn" type="submit">남기기</button></form>
       <ol class="tl">${ev.map(e => `<li><b>${esc(e.action)}</b>${e.field ? ` ${esc(e.field)}: ${esc(e.from)} → ${esc(e.to)}` : e.to && e.action !== "댓글" ? ` <span class="w">${esc(e.from ? e.from + " → " : "")}${esc(e.to)}</span>` : ""}${e.note ? `<br>${esc(e.note)}` : ""}<br><span class="w">${esc(whoLine(e))}</span></li>`).join("")}</ol>`;
     if (prevCmt) $("cmtText").value = prevCmt;
@@ -6310,15 +6356,18 @@
     try {
       await Core.move(t, to, actor());
       toast(`✓ ${t.room ? t.room + "호 " : ""}${t.title} → ${to}${to === "취소" ? "" : " — 저장됨"}`, "ok");
-      // [web] 3단계-4 시설 업무 완료 보고 때 그 객실이 판매 중지면 해제를 제안
-      const rid = t.roomId || OPS.Rooms.resolve(t, boardM());
-      if ((to === "완료 대기" || to === "완료") && t.toDept === "FM" && rid && oooOf(rid) && canOoo()) {
-        const r = boardM().rooms[rid] || {};
-        if (confirm(`${r.no || ""}호는 판매 중지(OOO) 중입니다.\n사유: ${oooOf(rid).why}\n\n이 업무가 끝났으니 판매 중지를 해제할까요?`)) { await oooSet(rid, false, "시설 업무 완료: " + t.title); flash(`${r.no || ""}호 판매 중지 해제`); }
-      }
+      await oooOffer(t, to);
     }
     catch (e) { flash(e.message); }
     finally { if (btn) btn.disabled = false; }
+  }
+  // [web] 3단계-4 시설 업무 완료 보고 때 그 객실이 판매 중지면 해제를 제안(보통 완료 · 프론트 처리 완료가 함께 씀)
+  async function oooOffer(t, to) {
+    const rid = t.roomId || OPS.Rooms.resolve(t, boardM());
+    if ((to === "완료 대기" || to === "완료") && t.toDept === "FM" && rid && oooOf(rid) && canOoo()) {
+      const r = boardM().rooms[rid] || {};
+      if (confirm(`${r.no || ""}호는 판매 중지(OOO) 중입니다.\n사유: ${oooOf(rid).why}\n\n이 업무가 끝났으니 판매 중지를 해제할까요?`)) { await oooSet(rid, false, "시설 업무 완료: " + t.title); flash(`${r.no || ""}호 판매 중지 해제`); }
+    }
   }
   // ---------- [web] 2026-12-05 ERR-068 ② 휴대폰 뒤로가기 ----------
   // 뒤로가기 = 열린 창(객실 상세 · 업무 · 대화 상자) 닫기 → 왼쪽 메뉴 닫기 → 이전 메뉴 → 첫 화면에서는 "한 번 더 누르면 나갑니다"(2초 안에 다시 눌러야 나감).
@@ -6554,6 +6603,8 @@
     if (sd) { switchSend(sd.dataset.send, true); return; }
     const p = e.target.closest("[data-pri]");
     if (p) { st.formPri = p.dataset.pri; document.querySelectorAll("#fPri button").forEach(b => b.setAttribute("aria-pressed", b.dataset.pri === st.formPri)); return; }
+    const fod = e.target.closest("[data-fodone]");
+    if (fod) { e.stopPropagation(); foFinish(fod.dataset.fodone, fod); return; }
     const act = e.target.closest("[data-act]");
     if (act) { e.stopPropagation(); doMove(act.dataset.id, act.dataset.act, act); return; }
     if (e.target.id === "dlgX") { $("dlg").close(); return; }

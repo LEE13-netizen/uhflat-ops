@@ -50,7 +50,7 @@
   const downNote = (from, to) => GORD[to] < GORD[from] ? "\n※ 권한이 낮아집니다. 그 직원이 지금 쓰는 단추 일부(승인 · 배정 · 설정 등)가 보이지 않게 됩니다." : "";
   const newGrade = (dept, x) => !x ? "" : dept === "MG" ? "staff" : x.g;   // 새로 만들거나 바꿀 때 실제로 주는 등급
   const noTitle = dept => !grantable(dept).length;   // 내가 줄 수 있는 직함이 없는 부서(시설: 부서장 직함뿐이라 관리자(OWNER)만)
-  const gradeNote = (dept, title) => { const x = titleOf(dept, title); return noTitle(dept) && !x ? "이 부서의 직함은 관리자(OWNER)만 줄 수 있습니다. 관리자에게 요청하십시오" : !x ? "직함을 고르면 권한이 정해집니다" : "권한: " + GRADE[newGrade(dept, x)] + (x.night ? " · 프론트 야간 파트(본관·신관 모두)" : "") + (dept === "MG" ? " · 관리자(OWNER) 권한은 여기서 줄 수 없습니다" : ""); };
+  const gradeNote = (dept, title) => { const x = titleOf(dept, title); return noTitle(dept) && !x ? "이 부서의 직함은 관리자(OWNER)만 줄 수 있습니다. 관리자에게 요청하십시오" : !x ? "직함을 고르면 권한이 정해집니다" : "권한: " + GRADE[newGrade(dept, x)] + (x.night ? " · 프론트 야간 파트" : "") + (dept === "MG" ? " · 관리자(OWNER) 권한은 여기서 줄 수 없습니다" : ""); };
   // 직함 고르기 칸. cur가 목록에 없으면(예전에 적은 직함) 맨 위에 "그대로 두기"로 보여 준다
   const titleSel = (dept, cur, attrs) => { const L = grantable(dept), has = L.some(x => x.t === cur);
     return `<select ${attrs} aria-label="직함"><option value="${has || !cur ? "" : esc(cur)}">${has || !cur ? "직함 고르기" : esc(cur) + " (그대로 두기)"}</option>${L.map(x => `<option value="${esc(x.t)}" ${x.t === cur ? "selected" : ""}>${esc(x.t)}</option>`).join("")}</select>`; };
@@ -74,9 +74,9 @@
   // [web] 2026-12-03 프론트 야간 파트 = 운영 설정(ops_docs settings/main)의 bothB(계정 id 목록)에 넣는다 — 설정 화면 "본관·신관 모두 보는 직원"과 같은 값
   const bothHas = uid => !!(window.OPS_BOTHB && window.OPS_BOTHB.has(uid));
   async function setNight(uid, deptCodeFinal) {
-    if (deptCodeFinal !== "FO") { st.msg += " (야간 파트는 프론트만 지정합니다. 다른 부서는 설정의 '본관·신관 모두 보는 직원'에서 켜 주십시오.)"; render(); return; }
-    try { if (!window.OPS_BOTHB) throw new Error("화면을 새로 고친 뒤 다시 해 주십시오"); await window.OPS_BOTHB.set(uid, true); st.msg += " 프론트 야간 파트로 지정해 본관·신관을 모두 봅니다."; }
-    catch (e) { st.msg += " 다만 야간 파트 지정은 저장하지 못했습니다(" + (e && e.message || e) + "). 설정의 '본관·신관 모두 보는 직원'에서 켜 주십시오."; st.err = true; }
+    if (deptCodeFinal !== "FO") { st.msg += " (야간 파트는 프론트만 지정합니다.)"; render(); return; }
+    try { if (!window.OPS_BOTHB) throw new Error("화면을 새로 고친 뒤 다시 해 주십시오"); await window.OPS_BOTHB.set(uid, true); st.msg += " 프론트 야간 파트로 지정했습니다."; }
+    catch (e) { st.msg += " 다만 야간 파트 지정은 저장하지 못했습니다(" + (e && e.message || e) + "). 설정의 '프론트 야간 파트'에서 켜 주십시오."; st.err = true; }
     render();
   }
 
@@ -167,7 +167,7 @@
               <label>직함 <span class="sp-c" id="spEGrade">${esc(editNote(s, s.title || ""))}</span>${titleSel(dc, s.title || "", 'name="title" id="spETitle"')}</label>
               <label>아이디 <span class="sp-c">보통 이름과 같게</span><input name="login_id" maxlength="20" value="${esc(s.login_id)}"></label>
               <button class="btn main">저장</button><button type="button" class="btn" data-sp="edit_close">취소</button></form></td></tr>` : "";
-            return `<tr class="${s.active ? "" : "sp-off"}"><td><b>${esc(s.name)}</b>${s.title ? ` <span class="sp-c">${esc(s.title)}</span>` : ""}${odd}${bothHas(s.user_id) ? ` <span class="sx ok sp-both" title="설정의 '본관·신관 모두 보는 직원'에 켜져 있음">본관·신관 모두</span>` : ""}</td><td>${esc(s.login_id)}</td><td>${esc(deptName(s.dept_id))}</td><td>${roleName(s)}</td><td>${status(s)}${s.guard && s.guard.failed_count ? ` <span class="sp-c">실패 ${s.guard.failed_count}</span>` : ""}</td><td>${fmt(s.guard && s.guard.last_login_at)}</td><td class="sp-a">${acts}</td></tr>${editRow}`;
+            return `<tr class="${s.active ? "" : "sp-off"}"><td><b>${esc(s.name)}</b>${s.title ? ` <span class="sp-c">${esc(s.title)}</span>` : ""}${odd}${bothHas(s.user_id) ? ` <span class="sx ok sp-both" title="설정의 '프론트 야간 파트'에 켜져 있음">야간 파트</span>` : ""}</td><td>${esc(s.login_id)}</td><td>${esc(deptName(s.dept_id))}</td><td>${roleName(s)}</td><td>${status(s)}${s.guard && s.guard.failed_count ? ` <span class="sp-c">실패 ${s.guard.failed_count}</span>` : ""}</td><td>${fmt(s.guard && s.guard.last_login_at)}</td><td class="sp-a">${acts}</td></tr>${editRow}`;
           }).join("")}</tbody></table></div>
           <p class="sp-g">비활성화해도 그 직원이 남긴 업무 기록은 지워지지 않습니다. 잠금: 누적 10회 실패 15분, 15회 30분, 그 이상은 여기서 잠금 해제.</p></section>`;
       } else if (st.tab === "settings") {
@@ -301,7 +301,7 @@
       if (r) {
         st.edit = null;
         if (changed && x && x.night && !bothHas(u)) await setNight(u, dc);
-        else if (changed && wasNight && !(x && x.night) && bothHas(u)) { try { await window.OPS_BOTHB.set(u, false); st.msg += " 프론트 야간 파트를 껐습니다."; } catch (e) { st.msg += " 다만 야간 파트 끄기는 저장하지 못했습니다. 설정의 '본관·신관 모두 보는 직원'에서 꺼 주십시오."; st.err = true; } }
+        else if (changed && wasNight && !(x && x.night) && bothHas(u)) { try { await window.OPS_BOTHB.set(u, false); st.msg += " 프론트 야간 파트를 껐습니다."; } catch (e) { st.msg += " 다만 야간 파트 끄기는 저장하지 못했습니다. 설정의 '프론트 야간 파트'에서 꺼 주십시오."; st.err = true; } }
         render();
       }
     } else if (f.id === "spReset" || f.classList.contains("sp-restoref")) {

@@ -1,7 +1,9 @@
 // 2026-12-04 인수 확인 본관/신관 따로(대표 승인안)
 //   본관 업무 = 본관 근무자, 신관 업무 = 신관 근무자, 위치 없는 업무 = 부서 공통(그 근무에 먼저 확인한 기록에 들어감)
 //   야간 파트(본관·신관 모두 보는 직원) = 한 번에 두 동 확인 · 기록은 동별 / 부서장 = 고른 동을 "대신 확인" / 예전 기록(동 없음) = 부서 전체
-// 준비: 주간(10:00)에 프론트로 업무 3건(본관 객실 · 신관 객실 · 위치 없음) → 야간(23:00, 근무 시작 22:00 뒤) 화면에서 "넘어온 것"
+// 2026-12-07 근무 동 규칙이 바뀜(대표 결정): 프론트 = 동을 나누지 않음(전 직급이 두 동 한 번에) · 키핑 = 한 동만(부서장도)
+//   → 동별 인수 확인(①②)은 키핑 근무자로, "한 번에 두 동"(③)은 프론트 일반 직원으로, "대신 확인"(④)은 동이 고정되지 않은 계정(시험 기본 = SYSTEM OWNER급)으로 본다
+// 준비: 주간(10:00)에 받는 부서로 업무 3건(본관 객실 · 신관 객실 · 위치 없음) → 야간(23:00, 근무 시작 22:00 뒤) 화면에서 "넘어온 것"
 const { open, go, chromium } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
 const URL = 'http://127.0.0.1:8765/local.html', DAY = '2026-12-02T10:00:00+09:00', NIGHT = Date.parse('2026-12-02T23:00:00+09:00');
@@ -11,48 +13,49 @@ const card = page => page.evaluate(() => { const c = [...document.querySelectorA
 const hos = page => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:handoffs') || '{}')).sort((a, b) => a.at - b.at)
   .map(h => `${h.b || '-'}:${(h.items || []).length}${(h.items || []).some(i => i.c) ? 'c' : ''}${h.proxy ? ':대신' : ''}`));
 const holine = page => page.evaluate(() => [...document.querySelectorAll('.hol')].map(e => e.textContent.trim()).join(' | '));
-async function setup(b) {
+async function setup(b, to = 'FO') {
   const r = await open(b, { role: 'fo', time: DAY }); await r.page.waitForTimeout(400);
-  await r.page.evaluate(async () => {
+  await r.page.evaluate(async to => {
+    const from = to === 'FO' ? 'HK' : 'FO';
     const d = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays'))['2026-12-02'], ids = Object.keys(d.rooms);
     const m = ids.find(i => i.startsWith('main-')), a = ids.find(i => i.startsWith('annex-'));
-    window.__guardRole = 'HK';
-    try { const u = { name: '키핑A', uid: '', role: 'HK' };
-      await OPS.Core.createTask({ kind: 'issue', title: '본관 소음 문의', room: m.split('-')[1], building: 'main', roomId: m, toDept: 'FO', priority: '일반' }, u);
-      await OPS.Core.createTask({ kind: 'request', title: '신관 택시 요청', room: a.split('-')[1], building: 'annex', roomId: a, toDept: 'FO', priority: '일반' }, u);
-      await OPS.Core.createTask({ kind: 'request', title: '공통 비품 확인', room: '', building: '', toDept: 'FO', priority: '일반' }, u);
+    window.__guardRole = from;
+    try { const u = { name: from === 'HK' ? '키핑A' : '프론A', uid: '', role: from };
+      await OPS.Core.createTask({ kind: 'issue', title: '본관 소음 문의', room: m.split('-')[1], building: 'main', roomId: m, toDept: to, priority: '일반' }, u);
+      await OPS.Core.createTask({ kind: 'request', title: '신관 택시 요청', room: a.split('-')[1], building: 'annex', roomId: a, toDept: to, priority: '일반' }, u);
+      await OPS.Core.createTask({ kind: 'request', title: '공통 비품 확인', room: '', building: '', toDept: to, priority: '일반' }, u);
     } finally { window.__guardRole = ''; }
-  });
+  }, to);
   return r;
 }
 // 야간 탭 열기: 시험 설정(staff = 일반 직원 흉내, uid = 야간 파트 지정용) 후 23:00 시계로
-async function night(ctx, { staff, uid, plus = 0 }) {
+async function night(ctx, { staff, uid, plus = 0, role = 'fo' }) {
+  const R0 = role.toUpperCase(), me = role === 'hk' ? '김키핑' : '박프론트';
   const p = await ctx.newPage(); await p.clock.install({ time: new Date(NIGHT + plus * 60000) });
-  await p.addInitScript(([s, u]) => { localStorage.setItem('opsFrameUi:dutyAskTest', '1'); localStorage.setItem('opsFrameUi:dutyMe:FO', u || '박프론트');
+  await p.addInitScript(([s, u, R0, me]) => { localStorage.setItem('opsFrameUi:dutyAskTest', '1'); localStorage.setItem('opsFrameUi:dutyMe:' + R0, u || me);
     s ? localStorage.setItem('opsFrameUi:staffTest', '1') : localStorage.removeItem('opsFrameUi:staffTest');
-    u ? localStorage.setItem('opsFrameUi:staffTestUid', u) : localStorage.removeItem('opsFrameUi:staffTestUid'); }, [staff, uid]);
+    u ? localStorage.setItem('opsFrameUi:staffTestUid', u) : localStorage.removeItem('opsFrameUi:staffTestUid'); }, [staff, uid, R0, me]);
   const log = []; p.on('pageerror', e => log.push('pageerror: ' + e.message.slice(0, 200))); p.on('console', m => { if (m.type() === 'error') log.push('error: ' + m.text().slice(0, 200)); });
-  await p.goto(URL + '#fo'); await p.waitForTimeout(800); await pickRole(p, '프론트'); await p.waitForTimeout(600);
+  await p.goto(URL + '#' + role); await p.waitForTimeout(800); await pickRole(p, role === 'hk' ? '키핑' : '프론트'); await p.waitForTimeout(600);
   p.__log = log; return p;
 }
 const startB = async (p, b) => { const x = p.locator(`#dlg [data-dutyb="${b}"], #dlg [data-workb="${b}"]`).first(); if (await x.count()) { await x.click(); await p.waitForTimeout(700); } };
 const closeDlg = p => p.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });
 (async () => {
   const b = await chromium.launch();
-  { // ① 본관 근무자 → ② 신관 근무자 → 기록(보관함)
-    const { ctx, page } = await setup(b); await page.close();
-    const p = await night(ctx, { staff: true }); await startB(p, 'main'); await go(p, 'work');
+  { // ① 키핑 본관 근무자 → ② 키핑 신관 근무자 → 기록(보관함)
+    const { ctx, page } = await setup(b, 'HK'); await page.close();
+    const p = await night(ctx, { staff: true, role: 'hk' }); await startB(p, 'main'); await closeDlg(p); await go(p, 'work');
     const c1 = await card(p);
     rec('본관 근무자: 넘어온 것 = 본관 업무 + 위치 없는 공통 업무(신관 업무 없음) · 단추 "본관 인수 확인 (2건)"',
       c1 && c1.main && c1.common && !c1.annex && /본관 인수 확인 \(2건\)/.test(c1.btn), JSON.stringify(c1));
-    // 2026-12-06 프론트 일반 직원은 신관으로 바꿔 볼 수 있다 — 그래도 인수 확인은 근무 동(본관) 몫이고 "대신 확인"이 아니다
-    await p.locator('[data-rb="annex"]').filter({ visible: true }).first().click(); await p.waitForTimeout(500);
-    const c1v = await card(p), note1 = await p.evaluate(() => (document.querySelector('.bwork.away') || {}).textContent || '');
-    rec('본관 근무자가 신관을 보는 중에도: 넘어온 것 · 인수 확인 단추는 본관 몫 그대로', c1v && c1v.main && c1v.common && !c1v.annex && /본관 인수 확인 \(2건\)/.test(c1v.btn) && /신관 보는 중/.test(note1), JSON.stringify(c1v) + ' · ' + note1);
+    // 2026-12-07 키핑은 한 동만: 다른 동으로 바꿔 보는 칩이 없다(근무 동 고정)
+    const sw1 = await p.locator('[data-rb="annex"]').filter({ visible: true }).count();
+    rec('키핑 본관 근무자: 신관으로 바꿔 보는 칩이 없음(한 동만)', sw1 === 0, `신관 칩 ${sw1}`);
     await p.locator('[data-handoff]').first().click(); await p.waitForTimeout(700);
     const h1 = await hos(p), c1b = await card(p), l1 = await holine(p);
     rec('누르면 본관 기록 1건(공통 포함 2건) · 카드 사라짐 · "본관 인수 확인" 줄', h1.join(',') === 'main:2c' && !c1b && /본관 인수 확인/.test(l1) && !/대신/.test(l1), `기록 ${h1.join(',')} · 카드 ${!!c1b} · ${l1}`);
-    const p2 = await night(ctx, { staff: true, uid: '', plus: 10 }); await startB(p2, 'annex'); await go(p2, 'work');
+    const p2 = await night(ctx, { staff: true, uid: '', plus: 10, role: 'hk' }); await startB(p2, 'annex'); await closeDlg(p2); await go(p2, 'work');
     const c2 = await card(p2);
     rec('신관 근무자(그 뒤): 신관 업무만(본관 · 공통은 본관이 이미 확인) · "신관 인수 확인 (1건)"', c2 && c2.annex && !c2.main && !c2.common && /신관 인수 확인 \(1건\)/.test(c2.btn), JSON.stringify(c2));
     await p2.locator('[data-handoff]').first().click(); await p2.waitForTimeout(700);
@@ -64,33 +67,33 @@ const closeDlg = p => p.evaluate(() => { const d = document.getElementById('dlg'
     rec('콘솔 오류 없음(①②)', ![...p.__log, ...p2.__log].length, [...p.__log, ...p2.__log].slice(0, 3).join(' | ') || '없음');
     await ctx.close();
   }
-  { // ③ 야간 파트(본관·신관 모두) — 한 번에 두 동, 기록은 동별
+  { // ③ 프론트 일반 직원(동을 나누지 않음) — 한 번에 두 동, 기록은 동별
     const { ctx, page } = await setup(b);
-    await page.evaluate(async () => { window.__guardRole = 'MG'; try { await OPS.Store.set('settings', 'main', Object.assign({}, (JSON.parse(localStorage.getItem('opsFrame:v1:settings') || '{}').main) || {}, { bothB: ['test:김야간'], updatedAt: Date.now() })); } finally { delete window.__guardRole; } });
     await page.close();
-    const p = await night(ctx, { staff: true, uid: '김야간' }); await startB(p, 'main'); await closeDlg(p); await go(p, 'work');
+    const p = await night(ctx, { staff: true }); const ask = await p.locator('#dlg [data-dutyb], #dlg [data-workb]').count(); await p.locator('#dlg [data-dutystart], #dlg .dacts button').first().click().catch(() => {}); await p.waitForTimeout(600); await closeDlg(p); await go(p, 'work');
+    rec('프론트 근무 시작: 동을 묻지 않음(본관 · 신관 단추 없음)', ask === 0, `동 단추 ${ask}`);
     const c = await card(p);
-    rec('야간 파트: 두 동 + 공통 모두 · 단추 "본관·신관 인수 확인 (3건)"', c && c.main && c.annex && c.common && /본관·신관 인수 확인 \(3건\)/.test(c.btn), JSON.stringify(c));
+    rec('프론트 일반 직원: 두 동 + 공통 모두 · 단추 "본관·신관 인수 확인 (3건)"', c && c.main && c.annex && c.common && /본관·신관 인수 확인 \(3건\)/.test(c.btn), JSON.stringify(c));
     await p.locator('[data-handoff]').first().click(); await p.waitForTimeout(800);
     const h = await hos(p), l = await holine(p);
     rec('한 번 누름 → 동별 기록 2건(본관 = 본관 + 공통, 신관 = 신관) · 대신 확인 아님 · 두 줄 표시', h.join(',') === 'main:2c,annex:1' && !(await card(p)) && /본관 인수 확인/.test(l) && /신관 인수 확인/.test(l), `${h.join(',')} · ${l}`);
     rec('콘솔 오류 없음(③)', !p.__log.length, p.__log.slice(0, 3).join(' | ') || '없음');
     await ctx.close();
   }
-  { // ④ 부서장(시험 모드 기본 = 부서장급) — 고른 동을 대신 확인 · ⑤ 예전 기록(동 없음) = 부서 전체
-    const { ctx, page } = await setup(b); await page.close();
-    const p = await night(ctx, { staff: false }); await closeDlg(p); await go(p, 'work');
+  { // ④ 동이 고정되지 않은 계정(시험 기본 = SYSTEM OWNER급이 키핑 화면을 봄) — 고른 동을 대신 확인 · ⑤ 예전 기록(동 없음) = 부서 전체
+    const { ctx, page } = await setup(b, 'HK'); await page.close();
+    const p = await night(ctx, { staff: false, role: 'hk' }); await closeDlg(p); await go(p, 'work');
     await p.locator('[data-rb="annex"]').first().click(); await p.waitForTimeout(500);
     const c = await card(p);
-    rec('부서장: 신관을 고르면 신관 업무 + 공통 · "신관 인수 확인 (2건)" · 대신 확인 안내', c && c.annex && c.common && !c.main && /신관 인수 확인 \(2건\)/.test(c.btn) && await p.locator('.carryc', { hasText: '대신 확인' }).count() > 0, JSON.stringify(c));
+    rec('동이 고정되지 않은 계정: 신관을 고르면 신관 업무 + 공통 · "신관 인수 확인 (2건)" · 대신 확인 안내', c && c.annex && c.common && !c.main && /신관 인수 확인 \(2건\)/.test(c.btn) && await p.locator('.carryc', { hasText: '대신 확인' }).count() > 0, JSON.stringify(c));
     await p.locator('[data-handoff]').first().click(); await p.waitForTimeout(700);
     const h = await hos(p), l = await holine(p);
-    rec('부서장 대신 확인 기록(신관, 대신 표시) · 줄에 "(대신 확인)"', h.join(',') === 'annex:2c:대신' && /신관 인수 확인 .*\(대신 확인\)/.test(l), `${h.join(',')} · ${l}`);
+    rec('대신 확인 기록(신관, 대신 표시) · 줄에 "(대신 확인)"', h.join(',') === 'annex:2c:대신' && /신관 인수 확인 .*\(대신 확인\)/.test(l), `${h.join(',')} · ${l}`);
     await p.locator('[data-rb="main"]').first().click(); await p.waitForTimeout(500);
     const c2 = await card(p);
     rec('본관으로 바꾸면 본관 업무는 아직 남음(공통은 이미 확인)', c2 && c2.main && !c2.common && !c2.annex, JSON.stringify(c2));
     // 예전 형식 기록(동 없음) — 배포 전 같은 근무에 남긴 것 → 부서 전체 확인으로 보고 카드 없음
-    await p.evaluate(async () => { window.__guardRole = 'FO'; try { await OPS.Store.add('handoffs', { dept: 'FO', at: Date.now(), shiftStart: 0, by: '옛기록', uid: '', role: 'FO', items: [] }); } finally { window.__guardRole = ''; } });
+    await p.evaluate(async () => { window.__guardRole = 'HK'; try { await OPS.Store.add('handoffs', { dept: 'HK', at: Date.now(), shiftStart: 0, by: '옛기록', uid: '', role: 'HK', items: [] }); } finally { window.__guardRole = ''; } });
     await p.waitForTimeout(600);
     const c3 = await card(p), l3 = await holine(p);
     rec('예전 기록(동 없음)이 있으면 부서 전체 확인 → 카드 없음 · "부서 전체 인수 확인" 줄', !c3 && /부서 전체 인수 확인/.test(l3), `카드 ${JSON.stringify(c3)} · ${l3}`);

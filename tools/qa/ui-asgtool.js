@@ -20,6 +20,8 @@ const svcDocs = page => page.evaluate(() => JSON.parse(localStorage.getItem('ops
 const bar = page => page.evaluate(() => { const b = document.getElementById('openBar') || document.querySelector('.openbar'); return b && !b.hidden ? b.textContent.replace(/\s+/g, ' ').trim() : ''; });
 const tool = page => page.evaluate(() => { const t = document.querySelector('.asgt'); if (!t) return null;
   return { txt: t.textContent.replace(/\s+/g, ' ').trim(), people: [...t.querySelectorAll('[data-asgpick]')].map(x => x.textContent.trim()), floors: [...t.querySelectorAll('[data-asgfloor]')].map(x => ({ f: x.dataset.asgfloor, off: x.disabled, t: x.textContent.replace(/\s+/g, ' ').trim(), h: Math.round(x.getBoundingClientRect().height) })), prev: !!t.querySelector('[data-asgprev]'), prevT: (t.querySelector('[data-asgprev]') || {}).textContent || '' }; });
+// 2026-12-07 키핑은 부서장(팀장)도 근무 동 하나만 본다 → 시험에서는 이 탭의 근무 동을 직접 넣는다(근무 시작 때 고른 것과 같은 칸)
+const setWB = async (page, b) => { await page.evaluate(async b => { sessionStorage.setItem('ops.workB:HK', b); const g = window.__guardRole; window.__guardRole = 'MG'; await window.OPS.Store.set('ooo', 'zz-0', { on: false, roomId: 'zz-0', at: Date.now() }); window.__guardRole = g || ''; }, b); await page.waitForTimeout(500); };
 const svcB = async (page, b) => { await page.evaluate(b => { const x = document.querySelector(`[data-svcb="${b}"]`); if (x && x.getAttribute('aria-pressed') !== 'true') x.click(); }, b); await page.waitForTimeout(450); };   // 키핑 화면의 동 단추는 접힌 칸 안에 있을 수 있어 직접 누른다
 const flashT = page => page.evaluate(() => { const a = document.getElementById('opsToast'); return a && /\bon\b/.test(a.className) ? a.textContent.replace(/\s+/g, ' ').trim() : ''; });
 (async () => {
@@ -27,6 +29,10 @@ const flashT = page => page.evaluate(() => { const a = document.getElementById('
   { // ================= 본관 팀장 =================
     const { ctx, page, log } = await open(b, { role: 'hk', time: D + 'T09:00:00+09:00' });
     await login(page, 'u-t1', '오본관', '본관 하우스키핑 팀장', true); await noDlg(page);
+    await go(page, 'svc');   // 로그인 흉내 뒤 화면을 다시 그린다
+    const g0 = await page.evaluate(() => ({ gate: !!document.querySelector('.bgate'), b: [...document.querySelectorAll('.bgate [data-dutyb]')].map(e => e.dataset.dutyb + (e.classList.contains('main') ? '*' : '')).join(','), rows: document.querySelectorAll('#view .srow, .asgt, #view [data-asgedit]').length }));
+    rec('키핑 팀장도 근무 동을 고르기 전에는 목록이 나오지 않음 · 직함의 동(본관) 단추가 진하게', g0.gate && g0.b === 'main*,annex' && g0.rows === 0, JSON.stringify(g0));
+    await setWB(page, 'main');
     // 어제 기록: 본관 2개 방은 어제 박하나(계정) · 한 방은 청소표 이름뿐
     const ids = await page.evaluate(() => { const o = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays') || '{}')['2026-12-02'] || {}; return Object.keys(o.rooms || {}).filter(k => /퇴실/.test(o.rooms[k].stay)).sort(); });
     const mainOut = ids.filter(x => x.startsWith('main-')), annexOut = ids.filter(x => x.startsWith('annex-'));
@@ -78,11 +84,12 @@ const flashT = page => page.evaluate(() => { const a = document.getElementById('
     rec('"담당 없는 방 전부" → 본관의 남은 방이 모두 배정됨 · 신관 방은 건드리지 않음 · 단추 사라짐', !!noneBtn && leftMain === 0 && annexTouched === 0 && !!t5 && !t5.floors.some(f => f.f === '__none'), `단추 "${noneBtn && noneBtn.t}" · 본관 남음 ${leftMain} · 신관 바뀜 ${annexTouched}`);
     const b5 = await bar(page);
     rec('배정이 끝나면 미마감 줄의 "배정 안 된 방" 사라짐', !/배정 안 된 방/.test(b5), b5.slice(0, 80));
-    // 다른 동(신관): 보기만
-    await svcB(page, 'annex');
+    // 다른 동(신관) 근무를 고르면: 보기만(직함의 동이 아님)
+    await setWB(page, 'annex'); await go(page, 'svc'); await page.waitForTimeout(300);
     const t6 = await tool(page), sel6 = await page.locator('#view select.asgsel').count(), chip6 = await page.locator('#view .srow').count();
-    rec('본관 팀장이 신관을 보면: 배정판 대신 "다른 팀장의 동" · 줄에 고르기 칸 없음', !!t6 && /다른 팀장의 동/.test(t6.txt) && t6.floors.length === 0 && sel6 === 0 && chip6 > 0, t6 ? `${t6.txt.slice(0, 50)} · 고르기 칸 ${sel6} · 줄 ${chip6}` : '');
+    rec('본관 팀장이 신관 근무를 고르면: 배정판 대신 "다른 팀장의 동" · 줄에 고르기 칸 없음', !!t6 && /다른 팀장의 동/.test(t6.txt) && t6.floors.length === 0 && sel6 === 0 && chip6 > 0, t6 ? `${t6.txt.slice(0, 50)} · 고르기 칸 ${sel6} · 줄 ${chip6}` : '');
     // 내 방: 계정으로 가림 (김민지 = u-b 가 받은 층. 이름이 겹치는 김민 = u-a 에게는 안 보여야 함)
+    await setWB(page, 'main'); await go(page, 'svc'); await page.waitForTimeout(300);
     await page.locator('[data-asgedit]').first().click(); await page.waitForTimeout(300);
     const mineOf = async (uid, name) => { await login(page, uid, name, '하우스키핑 팀장', true); await noDlg(page); await go(page, 'board'); await noDlg(page); await go(page, 'svc'); await page.waitForTimeout(300); return page.evaluate(() => { const m = document.querySelector('.minebar .mme'); return m ? m.textContent.replace(/\s+/g, ' ').trim() : ''; }); };
     const mB = await mineOf('u-b', '김민지'), mA = await mineOf('u-a', '김민');
@@ -93,32 +100,34 @@ const flashT = page => page.evaluate(() => { const a = document.getElementById('
     await page.waitForTimeout(400);
     const mA2 = await mineOf('u-a', '김민'), nA2 = +(mA2.match(/담당 (\d+)실/) || [0, -1])[1];
     rec('계정 id 없이 이름만 적힌 담당(청소표 · 직접 입력)은 지금처럼 이름으로 맞춤', nA2 === 1, mA2);
-    // 직함에 동이 없는 부서장: 두 동 모두
-    await page.locator('[data-asgedit]').first().click(); await page.waitForTimeout(300); await svcB(page, 'annex');
+    // 직함에 동이 없는 부서장: 고른 근무 동에서 배정(본관 근무 → 본관, 신관 근무 → 신관)
+    const sel7m = await page.locator('#view select.asgsel').count() + await page.locator('[data-asgedit]').count();
+    await setWB(page, 'annex'); await go(page, 'svc'); await page.waitForTimeout(300);
+    await page.locator('[data-asgedit]').first().click(); await page.waitForTimeout(300);
     const t7 = await tool(page), sel7 = await page.locator('#view select.asgsel').count();
-    rec('직함에 동이 없는 키핑 부서장(예전 직함): 두 동 모두 배정할 수 있음(신관에도 배정판 · 고르기 칸)', !!t7 && /한꺼번에 배정 · 신관/.test(t7.txt) && sel7 > 0, t7 ? t7.txt.slice(0, 50) + ` · 고르기 칸 ${sel7}` : '');
+    rec('직함에 동이 없는 키핑 부서장(예전 직함): 고른 근무 동에서 배정할 수 있음(본관 근무 때 본관 · 신관 근무로 바꾸면 신관에 배정판 · 고르기 칸)', sel7m > 0 && !!t7 && /한꺼번에 배정 · 신관/.test(t7.txt) && sel7 > 0, t7 ? t7.txt.slice(0, 50) + ` · 고르기 칸 ${sel7}` : '');
     rec('콘솔 오류 없음(팀장)', !log.filter(x => /^(error|pageerror)/.test(x)).length, log.filter(x => /^(error|pageerror)/.test(x)).slice(0, 3).join(' | ') || '없음');
     await ctx.close();
   }
   { // ================= 휴대폰 폭 · 신관 팀장 =================
     const { ctx, page, log } = await open(b, { role: 'hk', mobile: true, time: D + 'T09:00:00+09:00' });
     await login(page, 'u-t2', '육신관', '신관 하우스키핑 팀장', true); await noDlg(page);
-    await go(page, 'svc'); await svcB(page, 'annex');
+    await setWB(page, 'annex'); await go(page, 'svc');
     await page.locator('[data-asgedit]').first().click(); await page.waitForTimeout(500);
     const t = await tool(page), ov = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     const ph = await page.evaluate(() => Math.min(...[...document.querySelectorAll('.asgt [data-asgpick]')].map(x => Math.round(x.getBoundingClientRect().height))));
     rec('휴대폰 폭 · 신관 팀장: 신관에 배정판 · 사람 · 층 단추 높이 44 이상 · 옆으로 넘치지 않음', !!t && /한꺼번에 배정 · 신관/.test(t.txt) && ph >= 44 && t.floors.every(f => f.h >= 44) && ov <= 0, t ? `사람 단추 ${ph}px · 층 ${t.floors.map(f => f.h).join(',')} · 넘침 ${ov}` : '배정판 없음');
     await page.screenshot({ path: process.env.S + '/shots/asgtool-m.png' });
-    await svcB(page, 'main');
+    await setWB(page, 'main'); await go(page, 'svc'); await page.waitForTimeout(300);
     const t2 = await tool(page);
-    rec('신관 팀장이 본관을 보면 보기만', !!t2 && /다른 팀장의 동/.test(t2.txt), t2 ? t2.txt.slice(0, 40) : '');
+    rec('신관 팀장이 본관 근무를 고르면 보기만', !!t2 && /다른 팀장의 동/.test(t2.txt), t2 ? t2.txt.slice(0, 40) : '');
     rec('콘솔 오류 없음(휴대폰)', !log.filter(x => /^(error|pageerror)/.test(x)).length, log.filter(x => /^(error|pageerror)/.test(x)).slice(0, 3).join(' | ') || '없음');
     await ctx.close();
   }
   { // ================= 일반 직원(계정): 배정 단추 없음 =================
     const { ctx, page, log } = await open(b, { role: 'hk', time: D + 'T09:00:00+09:00' });
     await login(page, 'u-a', '김민', '룸메이드', false); await noDlg(page);
-    await page.evaluate(() => { sessionStorage.setItem('opsFrameUi:workB:HK', 'main'); });
+    await setWB(page, 'main');
     await go(page, 'svc'); await page.waitForTimeout(300);
     const n = await page.evaluate(() => ({ edit: document.querySelectorAll('[data-asgedit]').length, tool: document.querySelectorAll('.asgt').length, sel: document.querySelectorAll('select.asgsel').length, none: document.querySelectorAll('[data-asgnone]').length, view: !!document.querySelector('#view .minebar, #view .srow, #view .card') }));
     rec('키핑 일반 직원 계정: "담당 바꾸기" · 배정판 · 고르기 칸 · "배정 안 된 방" 알림 없음', n.edit === 0 && n.tool === 0 && n.sel === 0 && n.none === 0, JSON.stringify(n));

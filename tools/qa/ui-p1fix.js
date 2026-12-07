@@ -95,6 +95,7 @@ const errs = log => log.filter(x => /^(error|pageerror)/.test(x));
 
   // ================= B. ERR-028 =================
   // 2026-12-06: 화면이 근무 동에 고정되는 직원 = 키핑 · 시설 일반 직원(동 칸 없이 근무 동). 프론트 일반 직원은 동을 바꿔 볼 수 있어 동 칸이 있고 기본값 = 보는 동
+  // 2026-12-07: 프론트는 근무 동이 없다(직급과 상관없이 "전체"로 시작) → 동 칸은 처음에 비어 있고, 두 동에 다 있는 호수는 동을 골라야 저장된다. 한 동으로 좁혀 보면 그 동이 기본값
   for (const [role, staff] of [['hk', true], ['fo', true], ['fo', false]]) {
     const RU = role.toUpperCase(), lock = staff && role !== 'fo';
     const r = await open(b, { role, time: DAY + 'T09:00:00+09:00' }); const { ctx, page, log } = r;
@@ -103,7 +104,7 @@ const errs = log => log.filter(x => /^(error|pageerror)/.test(x));
     await page.reload(); await page.waitForTimeout(900); await pickRole(page, role === 'hk' ? '키핑' : '프론트'); await page.waitForTimeout(600);
     // 두 동에 다 있는 호수
     const no = await page.evaluate(() => { const ids = Object.keys(JSON.parse(localStorage.getItem('opsFrame:v1:roomDays'))['2026-12-02'].rooms); const a = ids.find(i => i.startsWith('annex-') && ids.includes('main-' + i.split('-')[1])); return a.split('-')[1]; });
-    await page.locator('#dlg [data-dutyb="annex"]').click(); await page.waitForTimeout(700);
+    await page.locator(role === 'hk' ? '#dlg [data-dutyb="annex"]' : '#dlg [data-duty="start"]').click(); await page.waitForTimeout(700);
     await go(page, 'work'); await page.waitForTimeout(500);
     const f1 = await page.evaluate(() => { const e = document.getElementById('fBld'); return e ? { tag: e.tagName, type: e.type, v: e.value, fix: (document.querySelector('#newForm .bfix') || {}).textContent || '' } : null; });
     if (lock) {
@@ -117,38 +118,33 @@ const errs = log => log.filter(x => /^(error|pageerror)/.test(x));
       await page.fill('#lqNo', no); await page.fill('#lItem', '검정 충전기'); await page.locator('#lForm button[type=submit]').click(); await page.waitForTimeout(700);
       const lf = (await col(page, 'lostFound')).find(x => x.item === '검정 충전기');
       rec('ERR-028 분실물(키핑): 동 칸 없음 · 신관 고정 → 신관 객실로 저장', !!l1 && l1.type === 'hidden' && l1.v === 'annex' && !!lf && lf.roomId === 'annex-' + no, `${JSON.stringify(l1)} · 저장 ${lf ? lf.roomId : '없음'}`);
-    } else if (staff) {
-      // 프론트 일반 직원(2026-12-06~): 동을 바꿔 볼 수 있다 → 동 칸이 있고 기본값은 보는 동(처음 = 근무 동). 두 동에 다 있는 호수도 고른 동으로 저장
-      rec('프론트 일반 직원(신관 근무): 업무 보내기에 동 칸이 있고 기본값 = 신관(근무 동)', !!f1 && f1.tag === 'SELECT' && f1.v === 'annex', JSON.stringify(f1));
-      await page.fill('#fRoom', no); await page.fill('#fTitle', '에어컨 소음'); await page.locator('#newForm button[type=submit]').click(); await page.waitForTimeout(700);
-      const t = (await col(page, 'tasks')).find(x => x.title === '에어컨 소음');
-      const after = await page.evaluate(() => (document.getElementById('fBld') || {}).value);
-      rec('프론트 일반 직원: 두 동에 다 있는 호수로 업무 보내기 → 신관 객실로 저장 · 보낸 뒤에도 신관', !!t && t.roomId === 'annex-' + no && after === 'annex', `저장 ${t ? t.roomId : '없음'} · 보낸 뒤 동 ${after}`);
-      await page.locator('[data-send="deliv"]').click(); await page.waitForTimeout(400);
-      const q1 = await page.evaluate(() => { const e = document.getElementById('dqB'); return e ? { tag: e.tagName, v: e.value } : null; });
-      await page.fill('#dqNo', no); await page.fill('#di-big', '2').catch(async () => { const i = page.locator('#dForm .qgrid input').first(); await i.fill('2'); });
-      await page.locator('#dForm button[type=submit]').click(); await page.waitForTimeout(700);
-      const dv = (await col(page, 'deliveries')).find(x => String(x.no) === no);
-      rec('프론트 일반 직원 불출: 동 칸 기본값 = 신관 → 신관 객실로 저장', !!q1 && q1.tag === 'SELECT' && q1.v === 'annex' && !!dv && dv.roomId === 'annex-' + no, `${JSON.stringify(q1)} · 저장 ${dv ? dv.roomId : '없음'}`);
-      // 본관으로 바꿔 보면: 동 칸 기본값이 본관을 따라가고, "본관 보는 중 · 근무 동은 신관"이 보인다
-      await page.locator('[data-rb="main"],[data-svcb="main"],[data-pb="main"]').filter({ visible: true }).first().click(); await page.waitForTimeout(500);
-      const sw = await page.evaluate(() => ({ dq: (document.getElementById('dqB') || {}).value || '', note: (document.querySelector('.bwork.away') || {}).textContent || '' }));
-      rec('프론트 일반 직원: 본관으로 바꿔 보면 불출 동 칸 = 본관 · "본관 보는 중 · 근무 동은 신관" 알림', sw.dq === 'main' && /본관 보는 중/.test(sw.note) && /근무 동은 신관/.test(sw.note), JSON.stringify(sw));
     } else {
-      // 동을 바꿀 수 있는 사람(시험 모드 = 부서장처럼): 동 칸은 그대로 있고, 기본값이 지금 보고 있는 동
-      rec('ERR-028 동을 바꿀 수 있는 사람(신관 근무 시작): 업무 보내기 동 칸 기본값 = 신관', !!f1 && f1.tag === 'SELECT' && f1.v === 'annex', JSON.stringify(f1));
+      // 프론트(일반 직원 · 부서장급 모두, 2026-12-07~): 근무 동이 없어 "전체"로 시작 → 동 칸이 있고 처음엔 비어 있다
+      const who = staff ? '프론트 일반 직원' : '프론트 부서장급';
+      rec(`ERR-028 ${who}(전체 보기): 업무 보내기에 동 칸이 있고 처음엔 비어 있음(근무 동 없음)`, !!f1 && f1.tag === 'SELECT' && f1.v === '', JSON.stringify(f1));
+      await page.fill('#fRoom', no); await page.fill('#fTitle', '에어컨 소음'); await page.locator('#newForm button[type=submit]').click(); await page.waitForTimeout(700);
+      const t0 = (await col(page, 'tasks')).filter(x => x.title === '에어컨 소음').length;
+      await page.selectOption('#fBld', 'annex'); await page.locator('#newForm button[type=submit]').click(); await page.waitForTimeout(700);
+      const t = (await col(page, 'tasks')).find(x => x.title === '에어컨 소음');
+      rec(`ERR-028 ${who}: 두 동에 다 있는 호수는 동을 고르지 않으면 저장되지 않음 → 신관을 고르면 신관 객실로 저장`, t0 === 0 && !!t && t.roomId === 'annex-' + no, `동 없이 ${t0}건 · 고른 뒤 ${t ? t.roomId : '없음'}`);
       await page.locator('[data-send="deliv"]').click(); await page.waitForTimeout(400);
       const q0 = await page.evaluate(() => { const e = document.getElementById('dqB'); return e ? e.tagName + ':' + e.value : ''; });
+      await page.locator('[data-rb="annex"],[data-svcb="annex"],[data-pb="annex"]').filter({ visible: true }).first().click(); await page.waitForTimeout(500);
+      const q1 = await page.evaluate(() => { const e = document.getElementById('dqB'); return e ? e.tagName + ':' + e.value : ''; });
       await page.locator('[data-rb="main"],[data-svcb="main"],[data-pb="main"]').filter({ visible: true }).first().click(); await page.waitForTimeout(500);
-      const q2 = await page.evaluate(() => { const e = document.getElementById('dqB'); return e ? e.tagName + ':' + e.value : ''; });
-      rec('ERR-028 불출 동 칸: 신관을 보는 중 = 신관 → 본관으로 바꾸면 본관(보는 동을 따라감)', q0 === 'SELECT:annex' && q2 === 'SELECT:main', `${q0} → ${q2}`);
+      const q2 = await page.evaluate(() => ({ v: (document.getElementById('dqB') || {}).value || '', note: (document.querySelector('.bwork') || {}).textContent || '' }));
+      rec(`ERR-028 ${who} 불출 동 칸: 전체 = 빈칸 → 신관으로 좁히면 신관 → 본관으로 바꾸면 본관(보는 동을 따라감) · "보는 중" 알림 없음`, q0 === 'SELECT:' && q1 === 'SELECT:annex' && q2.v === 'main' && !q2.note, `${q0} → ${q1} → ${q2.v} · 알림 "${q2.note}"`);
       await page.selectOption('#dqB', 'annex'); await page.fill('#dqNo', no);
       await page.evaluate(() => window.dispatchEvent(new Event('ops-pending')));   // 다른 이유로 다시 그려져도
       await page.waitForTimeout(400);
       const q3 = await page.evaluate(() => { const e = document.getElementById('dqB'); return e.value + ':' + document.getElementById('dqNo').value; });
-      rec('ERR-028 직접 고른 동과 적던 호수는 화면이 다시 그려져도 유지', q3 === 'annex:' + no, q3);
+      rec(`ERR-028 ${who}: 직접 고른 동과 적던 호수는 화면이 다시 그려져도 유지`, q3 === 'annex:' + no, q3);
+      await page.fill('#di-big', '2').catch(async () => { const i = page.locator('#dForm .qgrid input').first(); await i.fill('2'); });
+      await page.locator('#dForm button[type=submit]').click(); await page.waitForTimeout(700);
+      const dv = (await col(page, 'deliveries')).find(x => String(x.no) === no);
+      rec(`ERR-028 ${who} 불출: 고른 동(신관) 객실로 저장`, !!dv && dv.roomId === 'annex-' + no, `저장 ${dv ? dv.roomId : '없음'}`);
     }
-    rec(`B 화면 오류 없음(${lock ? '한 동만 보는 직원(키핑)' : staff ? '프론트 일반 직원' : '동을 바꿀 수 있는 사람'})`, !errs(log).length, errs(log).slice(0, 3).join(' | ') || '없음');
+    rec(`B 화면 오류 없음(${lock ? '한 동만 보는 직원(키핑)' : staff ? '프론트 일반 직원' : '프론트 부서장급'})`, !errs(log).length, errs(log).slice(0, 3).join(' | ') || '없음');
     await ctx.close();
   }
 
@@ -166,21 +162,22 @@ const errs = log => log.filter(x => /^(error|pageerror)/.test(x));
     await page.reload(); await page.waitForTimeout(900); await pickRole(page, '키핑'); await page.waitForTimeout(700);
     const d0 = await page.evaluate(() => { const d = document.getElementById('dlg'); return d.open ? [...d.querySelectorAll('[data-dutyb]')].map(e => e.dataset.dutyb + ':' + (e.classList.contains('main') ? '진하게' : '보통') + ':' + e.textContent.replace(/\s+/g, ' ').trim()) : []; });
     rec('ERR-044 키핑 근무 시작 창: 내 담당 방이 있는 신관 단추만 진하게 + "(내 담당 방)" · 본관도 누를 수 있음', d0.join(',') === 'main:보통:본관 근무 시작,annex:진하게:신관 근무 시작 (내 담당 방)', d0.join(' / ') || '창 없음');
-    const bar = await page.evaluate(() => [...document.querySelectorAll('.dutybar [data-dutyb]')].map(e => e.dataset.dutyb + ':' + (e.classList.contains('main') ? '진하게' : '보통')).join(','));
-    rec('ERR-044 근무 시작 줄의 단추도 같은 표시', bar === 'main:보통,annex:진하게', bar);
+    // 2026-12-07 키핑은 동을 고르기 전에 목록 대신 "근무 동을 골라 주세요" 카드가 보인다(근무 시작 줄은 겹쳐 보이지 않음) → 그 카드의 단추도 같은 표시
+    const bar = await page.evaluate(() => [...document.querySelectorAll('.bgate [data-dutyb]')].map(e => e.dataset.dutyb + ':' + (e.classList.contains('main') ? '진하게' : '보통')).join(',') + ' / 줄 ' + document.querySelectorAll('.dutybar').length);
+    rec('ERR-044 "근무 동을 골라 주세요" 카드의 단추도 같은 표시(근무 시작 줄은 겹쳐 보이지 않음)', bar === 'main:보통,annex:진하게 / 줄 0', bar);
     await page.locator('#dlg [data-dutyb="annex"]').click(); await page.waitForTimeout(700);
     const bw = await page.evaluate(() => [...document.querySelectorAll('.bwork')].map(e => e.textContent.trim()).join(','));
     rec('ERR-044 신관 근무 시작 → "신관 근무"', /신관 근무/.test(bw), bw);
     rec('C 화면 오류 없음', !errs(log).length, errs(log).slice(0, 3).join(' | ') || '없음');
     await ctx.close();
   }
-  { // 담당 방이 없으면(프론트 등) 지금처럼 두 단추 모두 진하게
+  { // 2026-12-07 프론트는 근무 동을 묻지 않는다 → "근무 시작" 단추 하나
     const r = await open(b, { role: 'fo', time: DAY + 'T09:00:00+09:00' }); const { ctx, page } = r;
     await page.evaluate(() => { localStorage.setItem('opsFrameUi:dutyAskTest', '1'); localStorage.setItem('opsFrameUi:dutyMe:FO', '박프론트'); localStorage.setItem('opsFrameUi:staffTest', '1'); });
     await ctx.addInitScript(() => { if (!sessionStorage.getItem('qaAskReset')) { sessionStorage.setItem('qaAskReset', '1'); localStorage.removeItem('opsFrameUi:dutyAsk:FO'); } });
     await page.reload(); await page.waitForTimeout(900); await pickRole(page, '프론트'); await page.waitForTimeout(700);
-    const d0 = await page.evaluate(() => { const d = document.getElementById('dlg'); return d.open ? [...d.querySelectorAll('[data-dutyb]')].map(e => e.dataset.dutyb + ':' + (e.classList.contains('main') ? '진하게' : '보통') + ':' + e.textContent.trim()) : []; });
-    rec('ERR-044 담당 방 정보가 없는 부서(프론트)는 지금처럼 두 단추 모두 진하게', d0.join(',') === 'main:진하게:본관 근무 시작,annex:진하게:신관 근무 시작', d0.join(' / ') || '창 없음');
+    const d0 = await page.evaluate(() => { const d = document.getElementById('dlg'); return d.open ? [...d.querySelectorAll('[data-duty="start"]')].map(e => (e.dataset.dutyb || '동 없음') + ':' + (e.classList.contains('main') ? '진하게' : '보통') + ':' + e.textContent.trim()) : []; });
+    rec('ERR-044 프론트는 동을 묻지 않음: 근무 시작 창에 "근무 시작" 단추 하나(진하게)', d0.join(',') === '동 없음:진하게:근무 시작', d0.join(' / ') || '창 없음');
     await ctx.close();
   }
   await b.close();

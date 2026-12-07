@@ -1,5 +1,5 @@
 // 2026-12-06 3단계(배정 도구): 키핑 부서장이 OPS 안에서 배정한다 (docs/현장직원-단순화면-설계.md 4-1 · docs/운영투입-감사-기준.md 6장)
-//   ① 미마감 줄 "배정 안 된 방 n"(퇴실 확인됐거나 할 재실인데 담당 없음) → 누르면 담당 없는 방만 + 배정판
+//   ① 미마감 줄 "배정 안 된 방 n"(퇴실 확인됐거나 할 재실인데 담당 없음) → 누르면 「오늘 배정」 화면(2026-12-07~, ui-asgboard). 이 파일은 [담당 바꾸기]로 여는 예전 배정판을 본다
 //   ② 배정판: 사람 → 층(한 번에 여러 방) · 담당 없는 방 전부 · 어제와 같게 · 이미 담당이 있으면 한 번 물음
 //   ③ 계정 목록에서 고른 담당은 계정 id(asg.to)를 함께 남김 → "내 방"은 이름 글자가 아니라 계정으로(이름이 비슷한 다른 사람에게 안 보임)
 //   ④ 직함에 동이 있는 팀장("본관 하우스키핑 팀장")은 자기 동만 배정 · 다른 동은 보기만. 직함에 동이 없는 부서장은 두 동 모두
@@ -45,8 +45,13 @@ const flashT = page => page.evaluate(() => { const a = document.getElementById('
     const b1 = await bar(page), m1 = (b1.match(/배정 안 된 방 (\d+)/) || [])[1];
     rec('퇴실 확인된 방에 담당이 없으면 미마감 줄에 "배정 안 된 방 1"', m1 === '1', b1.slice(0, 90));
     await page.locator('[data-asgnone]').first().click(); await page.waitForTimeout(600);
+    // 2026-12-07 배정 간결화: 알림은 새 「오늘 배정」 화면으로 열린다(ui-asgboard가 그 화면을 본다). 예전 배정판은 [배정 끝] 뒤 [담당 바꾸기]로 연다 — 기능은 그대로
+    const nb = await page.locator('#asgBoard').count();
+    rec('알림을 누르면 「오늘 배정」 화면이 열림(2026-12-07 배정하는 길을 하나로)', nb === 1, `배정 화면 ${nb}`);
+    await page.locator('#asgBoard [data-asgclose]').first().click(); await page.waitForTimeout(400);
+    await page.locator('#view [data-asgedit]').first().click(); await page.waitForTimeout(400);
     const t1 = await tool(page), rows1 = await page.locator('#view .srow').count(), sel1 = await page.locator('#view select.asgsel').count();
-    rec('알림을 누르면 청소·재실 · 담당 없는 방만 · 배정판이 열림(사람 고르기 전에는 층 단추 꺼짐)', !!t1 && rows1 > 0 && sel1 > 0 && t1.floors.length > 0 && t1.floors.every(f => f.off) && /한꺼번에 배정 · 본관/.test(t1.txt), t1 ? `${t1.txt.slice(0, 70)} · 줄 ${rows1} · 층 ${t1.floors.map(f => f.f).join(',')}` : '배정판 없음');
+    rec('[담당 바꾸기]를 누르면 청소·재실 줄에 고르기 칸 · 배정판이 열림(사람 고르기 전에는 층 단추 꺼짐)', !!t1 && rows1 > 0 && sel1 > 0 && t1.floors.length > 0 && t1.floors.every(f => f.off) && /한꺼번에 배정 · 본관/.test(t1.txt), t1 ? `${t1.txt.slice(0, 70)} · 줄 ${rows1} · 층 ${t1.floors.map(f => f.f).join(',')}` : '배정판 없음');
     rec('배정판의 사람 = 키핑 계정만(프론트 계정 없음)', !!t1 && t1.people.join(',') === ['김민', '김민지', '박하나', '오본관', '육신관'].sort((a, c) => a.localeCompare(c, 'ko')).join(','), t1 ? t1.people.join(',') : '');
     rec('"어제와 같게 2실"(어제 그 방의 담당이 있는 방만)', !!t1 && t1.prev && /어제와 같게\s*2\s*실/.test(t1.prevT), t1 ? t1.prevT : '');
     // 어제와 같게

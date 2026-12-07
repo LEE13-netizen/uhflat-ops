@@ -518,11 +518,13 @@
   }
   // [web] 2026-12-02 설정 탭 "내 화면": 숨겨 둔 원래 버튼·칸을 대신 누른다(동작은 그대로)
   document.addEventListener("click", e => {
+    if (e.target.closest && e.target.closest("[data-sndtest]")) { const ok = Snd.play("test"); toast(ok ? `🔔 이 소리가 납니다. ${SND_NOTE}` : "소리를 내지 못했습니다. 휴대폰 소리 크기와 무음 모드를 확인해 주세요.", ok ? "" : "hot"); return; }
     const b = e.target.closest && e.target.closest("[data-proxy]"); if (!b) return;
     if (b.dataset.proxy === "pin") { const p = [...document.querySelectorAll("button")].find(x => x.textContent.trim() === "PIN 변경"); if (p) p.click(); return; }
     const o = $(b.dataset.proxy); if (o) { o.click(); setTimeout(render, 30); }
   });
   document.addEventListener("change", e => {
+    const sn = e.target.closest && e.target.closest("[data-snd]"); if (sn) { sndSet(sn.checked); return; }   // 2026-12-07 알림 소리 켬 · 끔
     const c = e.target.closest && e.target.closest("[data-pref]"); if (!c) return;
     const o = $(c.dataset.pref); if (o) { o.checked = c.checked; o.dispatchEvent(new Event("change", { bubbles: true })); }
   });
@@ -4299,6 +4301,8 @@
       <div class="setbtns">${pb("themeBtn")}${pb("sizeBtn")}${pb("langBtn")}</div>
       ${chk("simpleUi", "쉬운 화면", "글자·버튼을 크게 하고 설명·통계를 숨깁니다. 기능과 기록은 같습니다")}
       ${chk("hideHint", "안내 문구 숨기기", "화면마다 반복되는 설명 글을 숨깁니다")}
+      <label class="setrow"><span><b>알림 소리</b><small>${Snd.can ? "OPS를 보고 있을 때 새 업무 · 불출이 오면 소리가 납니다(긴급은 3번). 화면을 한 번 누른 뒤부터 납니다. " + SND_NOTE : "이 브라우저는 알림 소리를 낼 수 없습니다"}</small></span><input type="checkbox" data-snd="1" ${Snd.on() && Snd.can ? "checked" : ""} ${Snd.can ? "" : "disabled"}></label>
+      ${Snd.can ? `<div class="setbtns"><button type="button" class="btn" data-sndtest="1">🔔 소리 들어 보기</button></div>` : ""}
       <div class="setbtns"><button type="button" class="btn" id="guideBtn">처음 쓰는 분 · 용어집</button>${A && A.kind === "personal" ? `<button type="button" class="btn" data-proxy="pin">내 PIN 바꾸기</button>` : ""}</div></section>`;
   }
   function acctCard() {
@@ -4605,7 +4609,37 @@
   const inSeen = { tasks: null, deliv: null };
   // 우리 부서로 온 것(다른 부서가 보냄) + 우리가 보낸 것의 완료 보고(다른 부서가 끝냄)만. 남의 부서끼리 주고받은 것은 넣지 않는다
   const incomingFor = r => st.tasks.filter(t => t.fromDept && t.toDept && t.fromDept !== t.toDept && Core.needsAck(t, r) && ((t.toDept === r && t.status !== "완료 대기") || (t.fromDept === r && t.status === "완료 대기")));
-  function buzz() { try { if (navigator.vibrate) navigator.vibrate([220, 120, 220]); } catch (e) {} }
+  // ---------- [web] 2026-12-07 앱 안 알림 소리(3단계 · CLAUDE.md 2026-12-06 대표 결정) ----------
+  //   OPS를 보고 있을 때 새 업무 · 불출 · 긴급이 오면 진동과 함께 소리를 낸다(전에는 진동만, 아이폰은 진동도 없음).
+  //   소리 파일 없이 브라우저가 만드는 짧은 음(WebAudio)이다. 보통 = 2음, 긴급 = 3음.
+  //   브라우저 제약: 화면을 한 번 누른 뒤부터 난다 · 휴대폰 무음 모드에서는 안 날 수 있다 · 화면이 꺼지거나 다른 앱을 보면 안 난다(잠금 화면 알림은 웹 푸시가 맡는다).
+  //   이 기기 설정(opsFrameUi:snd — 없음 = 켬, "off" = 끔). 설정 "내 화면"과 단순 화면 머리줄 🔔에서 끄고 켠다
+  const SND_NOTE = "휴대폰 무음 모드이거나 화면이 꺼져 있으면 소리가 나지 않습니다.";
+  const Snd = OPS.Snd = (() => {
+    const AC = window.AudioContext || window.webkitAudioContext; let ctx = null;
+    const o = { can: !!AC, count: 0, last: null, on: () => mem.get("snd", "") !== "off", ready: () => !!ctx && ctx.state === "running" };
+    const unlock = () => { if (!AC) return; try { if (!ctx) ctx = new AC(); if (ctx.state === "suspended") ctx.resume(); } catch (e) {} };
+    ["pointerdown", "keydown", "touchend"].forEach(ev => document.addEventListener(ev, unlock, { capture: true, passive: true }));   // 처음 누를 때 소리 길을 연다(브라우저 규칙)
+    o.play = kind => {   // kind: "new"(2음) · "urgent"(3음 · 조금 크게) · "test"(들어 보기 = 2음)
+      o.last = { kind, at: Date.now(), played: false };
+      if ((kind !== "test" && !o.on()) || !ctx) return false;
+      try {
+        if (ctx.state === "suspended") ctx.resume();
+        const seq = kind === "urgent" ? [[988, 0, .16], [988, .22, .16], [1319, .44, .3]] : [[784, 0, .14], [1047, .17, .24]];
+        const t0 = ctx.currentTime + 0.02, vol = kind === "urgent" ? 0.5 : 0.35;
+        seq.forEach(([f, at, len]) => { const os = ctx.createOscillator(), g = ctx.createGain(); os.type = "sine"; os.frequency.value = f; g.gain.setValueAtTime(0.0001, t0 + at); g.gain.exponentialRampToValueAtTime(vol, t0 + at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + len); os.connect(g); g.connect(ctx.destination); os.start(t0 + at); os.stop(t0 + at + len + 0.03); });
+        o.last.played = true; o.count++; return true;
+      } catch (e) { return false; }
+    };
+    return o;
+  })();
+  // 소리 켬 · 끔(이 기기). 켤 때는 바로 한 번 들려 준다(직원이 어떤 소리인지 알게) — 누르는 동작이라 소리 길도 같이 열린다
+  function sndSet(on) {
+    mem.set("snd", on ? "" : "off");
+    if (on) { const ok = Snd.play("test"); toast(Snd.can ? `🔔 알림 소리 켬 — 새 업무 · 불출이 오면 ${ok ? "이 소리가" : "소리가"} 납니다. ${SND_NOTE}` : "이 브라우저는 알림 소리를 낼 수 없습니다. 화면 알림만 옵니다."); }
+    else toast("🔕 알림 소리 끔 — 화면 알림만 옵니다(진동은 그대로).");
+  }
+  function buzz(kind) { try { if (navigator.vibrate) navigator.vibrate(kind === "urgent" ? [300, 120, 300, 120, 300] : [220, 120, 220]); } catch (e) {} Snd.play(kind === "urgent" ? "urgent" : "new"); }
   function incomingCheck(list) {
     const ids = new Set(list.map(t => t.id));
     if (!inSeen.tasks) { inSeen.tasks = ids; return; }
@@ -4613,7 +4647,7 @@
     inSeen.tasks = ids;
     if (!fresh.length || st.locked) return;
     const t = fresh[0];
-    toast(`${OPS.deptName(t.fromDept)}에서 새 업무${fresh.length > 1 ? " " + fresh.length + "건" : ""}: ${t.room ? t.room + " " : ""}${t.title}`, "hot"); buzz();
+    toast(`${OPS.deptName(t.fromDept)}에서 새 업무${fresh.length > 1 ? " " + fresh.length + "건" : ""}: ${t.room ? t.room + " " : ""}${t.title}`, "hot"); buzz(fresh.some(x => x.priority === "긴급") ? "urgent" : "new");
   }
   function incomingDeliv(list) {
     const ids = new Set(list.map(d => d.id));
@@ -6071,8 +6105,11 @@
     const twoB = multiB() && new Set(L.map(x => x.r.b)).size > 1, wb = duty && multiB() ? bName(workB() || duty.b) : "";
     const AD0 = SC.pick ? { fresh: [], gone: [] } : asgDiff(), inWb = x => !SC.wb || x.r.b === SC.wb, AD = { fresh: AD0.fresh.filter(inWb), gone: AD0.gone.filter(inWb) };   // 보이는 목록과 같은 범위(근무 동)만 알린다 — 다른 동의 내 방은 아래 "다른 동에 내 담당 방이 있습니다"가 알린다
     fsFresh = new Set(AD.fresh.map(x => x.id)); asgTell(AD);
-    const news = SC.all ? [] : L.filter(OPS.Svc.hkNeedsAck), left = P.todo.concat(P.wait).filter(x => !oooOf(x.id)).length;   // 판매 중지(수리 중) 객실은 남은 방에 세지 않는다(직원이 할 수 없는 방)
+    const news = SC.all ? [] : L.filter(OPS.Svc.hkNeedsAck);
+    { const ids = news.map(x => x.id), seen = st.fsNewsSeen; st.fsNewsSeen = new Set(ids); if (seen && ids.some(id => !seen.has(id)) && !st.locked) buzz("new"); }   // 2026-12-07 새 내용 카드가 새로 생기면 소리 · 진동(설계 7-4)
+    const left = P.todo.concat(P.wait).filter(x => !oooOf(x.id)).length;   // 판매 중지(수리 중) 객실은 남은 방에 세지 않는다(직원이 할 수 없는 방)
     const head = `<div class="fsh"><b class="fsme" data-noi18n>${esc(me || "")}</b>${wb ? `<span class="fswb">${esc(wb)}</span>` : ""}<span class="fssp"></span>
+        ${Snd.can ? `<button type="button" class="fshb snd" data-fssnd="1" data-noi18n aria-pressed="${Snd.on()}" aria-label="${Snd.on() ? "알림 소리 켜짐. 누르면 끔" : "알림 소리 꺼짐. 누르면 켬"}">${Snd.on() ? "🔔" : "🔕"}</button>` : ""}
         <button type="button" class="fshb" data-fslang="1" data-noi18n aria-label="English / 한국어">${en ? "한국어" : "EN"}</button>${duty ? `<button type="button" class="fshb end" data-duty="end">⏻ 근무 끝</button>` : ""}</div>
       ${(duty && !SC.pick) || !(dutyMe() || duty) ? "" : `<div class="fsduty">${bPickBtns()}</div>`}`;
     const card = news.length ? `<div class="fsnews" role="alert"><span>🔔 새 내용 <b data-noi18n>${esc(news.map(x => x.r.no).join(" · "))}</b></span><button type="button" class="fsok" data-fsack="1">OK</button></div>` : "";
@@ -6221,6 +6258,7 @@
     const me = myName(), P = fmParts(), duty = myDuty(), en = mem.get("lang", "ko") === "en", todo = P.live.concat(P.hold);
     const news = todo.filter(t => Core.needsAck(t, "FM"));
     const head = `<div class="fsh"><b class="fsme" data-noi18n>${esc(me || "")}</b><span class="fssp"></span>
+        ${Snd.can ? `<button type="button" class="fshb snd" data-fssnd="1" data-noi18n aria-pressed="${Snd.on()}" aria-label="${Snd.on() ? "알림 소리 켜짐. 누르면 끔" : "알림 소리 꺼짐. 누르면 켬"}">${Snd.on() ? "🔔" : "🔕"}</button>` : ""}
         <button type="button" class="fshb" data-fslang="1" data-noi18n aria-label="English / 한국어">${en ? "한국어" : "EN"}</button>${duty ? `<button type="button" class="fshb end" data-duty="end">⏻ 근무 끝</button>` : ""}</div>
       ${duty || !dutyMe() ? "" : `<div class="fsduty">${dutyStartBtns()}</div>`}`;
     const card = news.length ? `<div class="fsnews" role="alert"><span>🔔 새 업무 <b>${news.length}</b></span><button type="button" class="fsok" data-fsack="1">OK</button></div>` : "";
@@ -6312,12 +6350,13 @@
   document.addEventListener("pointerdown", e => { const r = e.target.closest && e.target.closest("[data-fsrow]"); if (r) st.fsRoom = r.dataset.fsrow; }, true);
   document.addEventListener("change", e => { const t = e.target; if (t && t.id === "fsEta" && /^\d{4}-\d{2}-\d{2}$/.test(t.value || "")) fmPick("eta", t.value, t.dataset.id, null); });   // [web] 2026-12-07 예정일 날짜 고르기
   document.addEventListener("click", e => {
-    const t = e.target.closest && e.target.closest("[data-fslang], [data-fsopen], [data-fssend], [data-fsack], [data-fslogout], [data-fsall], [data-fmact], [data-fmopen], [data-fmpick], [data-fsb]"); if (!t) return;
+    const t = e.target.closest && e.target.closest("[data-fssnd], [data-fslang], [data-fsopen], [data-fssend], [data-fsack], [data-fslogout], [data-fsall], [data-fmact], [data-fmopen], [data-fmpick], [data-fsb]"); if (!t) return;
     if (t.dataset.fsall) { tabMem.set("fsAll", t.dataset.fsall === "1" ? OPS.ymd(Date.now()) : ""); render(); window.scrollTo(0, 0); return; }   // 배정이 없는 날 전체 방 보기 · 닫기
     if (t.dataset.fmact) { fmAct(t.dataset.fmact, t.dataset.id, t); return; }
     if (t.dataset.fmopen) { fmOpen(t.dataset.fmopen, t.dataset.id); return; }
     if (t.dataset.fmpick) { fmPick(t.dataset.fmpick, t.dataset.code, t.dataset.id, t); return; }
     if (t.dataset.fsb) { st.fsB = t.dataset.fsb; t.parentNode.querySelectorAll("[data-fsb]").forEach(x => x.setAttribute("aria-pressed", String(x === t))); return; }
+    if (t.dataset.fssnd) { sndSet(!Snd.on()); render(); return; }   // 2026-12-07 알림 소리 켬 · 끔(이 기기)
     if (t.dataset.fslang) { $("langBtn").click(); render(); return; }   // 머리줄 언어 단추와 같은 동작(기기에 저장)
     if (t.dataset.fsopen) { fsSheet(t.dataset.fsopen); return; }
     if (t.dataset.fssend) { fsSend(t.dataset.fskind, t.dataset.fssend, t); return; }

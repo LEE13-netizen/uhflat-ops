@@ -83,7 +83,17 @@
     ["입실 가능으로 바꿨습니다. 프론트에 바로 알림이 갑니다", "Room ready. Front desk is notified"], ["청소 완료로 바꿨습니다", "Cleaning done"], ["점검 완료 — VIP 객실이라 부서장·관리자 VIP 인스펙 후 입실 가능이 됩니다", "Finished — VIP room: ready after the team lead's VIP inspection"],
     // ---- 시설 단순 화면 묶음(시설 일반 직원, 2026-12-06) — js/app.js fmView · 설계 5장. 자동 시험 tools/qa/ui-fieldsimple-fm.js가 영문 화면에 한글이 남는지 확인한다
     ["남은 일", "Left"], ["확인 기다림", "Waiting for check"], ["새 업무", "New tasks"], ["✔ 지금 할 일이 없습니다", "✔ Nothing to do right now"], ["위치 없음", "No location"],
-    ["✔ 완료 보고", "✔ Report done"], ["▶ 다시 시작", "▶ Resume"], ["⏸ 보류", "⏸ Hold"], ["🚫 방 못 씀", "🚫 No use"], ["✔ 판매 중지 풀기", "✔ Release"], ["판매 중지 풀기", "Release room"],
+    ["✔ 완료 보고", "✔ Report done"], ["▶ 다시 시작", "▶ Resume"], ["⏸ 보류", "⏸ Hold"], ["🚫 방 못 씀", "🚫 No use"], 
+    // 2026-12-07 ERR-050 저장 실패 알림(js/store.js OPS.saveErr · js/app.js toast)
+    ["저장하지 못했습니다 — ", "Not saved — "], ["지우지 못했습니다 — ", "Not deleted — "], ["불러오지 못했습니다 — ", "Could not load — "],
+    ["인터넷이 끊겼습니다. 연결을 확인한 뒤 다시 보내 주세요.", "No internet. Check the connection and send again."],
+    ["로그인이 끝났습니다. 다시 로그인한 뒤 눌러 주세요.", "You were signed out. Sign in and tap again."],
+    ["이 계정에는 권한이 없습니다. 부서장에게 확인해 주세요.", "This account is not allowed to do this. Ask your manager."],
+    ["서버에서 오류가 났습니다. 잠시 뒤 다시 보내 주세요. 계속되면 관리자에게 알려 주세요.", "Server error. Send again in a moment. If it keeps failing, tell a manager."],
+    ["인터넷이 다시 연결됐습니다. [다시 보내기]를 눌러 주세요.", "Back online. Tap [Send again]."],
+    ["화면이 바뀌었습니다. 이미 저장됐을 수 있으니 화면을 확인하고, 안 됐으면 그 단추를 다시 눌러 주세요.", "The screen has changed. It may already be saved. Check the screen, and tap the button again if it is not."],
+    ["다시 보내기", "Send again"],
+    ["✔ 판매 중지 풀기", "✔ Release"], ["판매 중지 풀기", "Release room"],
     ["🚫 판매 중지 중", "🚫 Off sale"], ["판매 중지 풀림", "back on sale"], ["판매 중지", "Off sale"], ["↩ 반려", "↩ Sent back"], ["오늘 입실", "Check-in today"], ["비번 변경", "Door code change"], ["수리", "Repair"],
     ["고침", "Fixed"], ["부품 교체", "Part replaced"], ["점검 · 이상 없음", "Checked · no fault"], ["부품 기다림", "Waiting for parts"], ["외부 업체", "Outside contractor"], ["손님 있음", "Guest inside"], ["다음 근무", "Next shift"],
     ["어떻게 했는지 고르면 저장됩니다.", "Pick what you did — it saves right away."], ["이유를 고르면 저장됩니다.", "Pick a reason — it saves right away."], ["이 객실을 다시 팔 수 있게 합니다.", "This room goes back on sale."],

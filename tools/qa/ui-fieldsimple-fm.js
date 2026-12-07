@@ -114,10 +114,22 @@ const clickRow = async (page, title, sel) => { const r = page.locator('.fsrow', 
     // ----- 보류: 이유 필수 -----
     await clickRow(page, '에어컨 안 나옴', '[data-fmopen="hold"]');
     sh = await sheet(page);
-    rec('보류 창: 이유 그림 4칸, 고르기 전에는 저장 안 됨', /부품 기다림/.test(sh) && /외부 업체/.test(sh) && /손님 있음/.test(sh) && /다음 근무/.test(sh) && (await task(page, '에어컨 안 나옴')).status === '접수', sh.slice(0, 70));
-    await page.locator('[data-fmpick="hold"][data-code="part"]').click(); await page.waitForTimeout(800);
+    rec('보류 창: 이유 그림 4칸(부품 대기 · 외부 업체 · 손님 있음 · 다음 근무), 고르기 전에는 저장 안 됨', /부품 대기/.test(sh) && !/부품 기다림/.test(sh) && /외부 업체/.test(sh) && /손님 있음/.test(sh) && /다음 근무/.test(sh) && (await task(page, '에어컨 안 나옴')).status === '접수', sh.slice(0, 70));
+    await page.locator('[data-fmpick="hold"][data-code="part"]').click(); await page.waitForTimeout(500);
+    sh = await sheet(page); t = await task(page, '에어컨 안 나옴');
+    rec('부품 대기를 고르면 예정일을 한 번 더 고름(내일 · 모레 · 3일 뒤 · 1주 뒤 · 날짜 고르기 · 모름) · 아직 저장 전', /예정일/.test(sh) && /내일/.test(sh) && /모레/.test(sh) && /3일 뒤/.test(sh) && /1주 뒤/.test(sh) && /날짜 고르기/.test(sh) && /모름/.test(sh) && t.status === '접수', sh.slice(0, 110));
+    await page.locator('#dlg [data-fmpick="eta"]').nth(1).click(); await page.waitForTimeout(800);   // 모레 = 12/04
     t = await task(page, '에어컨 안 나옴'); ev = (await col(page, 'taskEvents')).filter(e => e.taskId === t.id); v = await view(page); r0 = row(v, '에어컨 안 나옴');
-    rec('이유 그림 1번 → 보류 · 이유가 이력과 줄에 남음', t.status === '보류' && ev.some(e => e.action === '보류' && e.note === '보류: 부품 기다림') && /⏸ 보류 · 🧩 부품 기다림/.test(r0.t) && /▶ 다시 시작/.test(r0.go), r0.t.slice(0, 70));
+    let hv = ev.find(e => e.action === '보류') || {};
+    rec('예정일 1번 → 보류 · 이유 코드와 예정일이 이력에 남고(업무 문서에는 칸을 만들지 않음) 줄에 "부품 대기 · 예정 12/04" · [📅 예정일] 단추', t.status === '보류' && hv.note === '보류: 부품 대기' && hv.hold === 'part' && hv.eta === '2026-12-04' && !('eta' in t) && !('hold' in t) && /⏸ 보류 · 🧩 부품 대기 · 예정 12\/04/.test(r0.t) && /▶ 다시 시작/.test(r0.go) && r0.subs.includes('📅 예정일'), r0.t.slice(0, 80));
+    const od = await page.evaluate(id => { const C = window.OPS.Core, t = Object.assign({ id }, JSON.parse(localStorage.getItem('opsFrame:v1:tasks'))[id]), d = 864e5, n = Date.now(); return [C.isOverdue(t, n), C.isOverdue(t, n + 2 * d), C.isOverdue(t, n + 3 * d)]; }, t.id);
+    rec('기한 초과 계산(한 곳): 예정일(12/04) 당일까지는 아님 · 다음 날부터 기한 초과', od[0] === false && od[1] === false && od[2] === true, JSON.stringify(od));
+    await clickRow(page, '에어컨 안 나옴', '[data-fmopen="eta"]');
+    await page.locator('#dlg [data-fmpick="eta"][data-code=""]').click(); await page.waitForTimeout(800);
+    ev = (await col(page, 'taskEvents')).filter(e => e.taskId === t.id); v = await view(page); r0 = row(v, '에어컨 안 나옴'); t = await task(page, '에어컨 안 나옴');
+    const e2 = ev.filter(e => e.action === '예정일');
+    const od2 = await page.evaluate(id => { const C = window.OPS.Core, t = Object.assign({ id }, JSON.parse(localStorage.getItem('opsFrame:v1:tasks'))[id]); return C.isOverdue(t, Date.now() + 30 * 864e5); }, t.id);
+    rec('[📅 예정일] → 모름: 상태는 그대로 보류 · 바꾼 것이 이력 한 줄로 남음(누가) · 줄에 "예정일 모름" · 예정일 없는 보류는 기한 초과로 세지 않음', t.status === '보류' && e2.length === 1 && e2[0].eta === '' && e2[0].hold === 'part' && !!e2[0].by && /부품 대기 · 예정일 모름/.test(r0.t) && od2 === false, r0.t.slice(0, 80));
     rec('보류한 업무는 목록 맨 아래 · 남은 일에 그대로 셈', v.rows[v.rows.length - 1].id === t.id && /남은 일 5/.test(v.sum), v.sum);
     await clickRow(page, '에어컨 안 나옴', '[data-fmact="start"]');
     t = await task(page, '에어컨 안 나옴');

@@ -1,7 +1,7 @@
 /* 예약표 · 플랫폼 파일 읽기 · 월 매출 정산 계산(나이트 오딧 일일 정산대조 · 월 매출 정산) — 정산 엔진 분리(②, docs/정산엔진-재설계.md 3장). 이 파일은 tools/settle-extract.js가 만든다.
-   원본: na/index.html 2181~14908줄(2026-12-06 판). 화면(DOM)·기기 저장을 쓰지 않는 순수 계산이다.
+   원본: na/index.html 2181~14908줄, 4649~5627줄(2026-12-06 판). 화면(DOM)·기기 저장을 쓰지 않는 순수 계산이다.
    엑셀 읽기는 전역 XLSX(SheetJS 0.18.5, na/·OPS와 같은 판)를 쓴다. 쓰는 곳: OPS.Settle.recon
-   na/ 최상위 선언 중 아래 뿌리 이름이 쓰는 것을 모두 옮김(24개 뿌리). 화면 값 하나를 읽는다: window.__seochoDual(본관·신관 두 시트를 함께 올렸는지, roomDisp 표시용).
+   na/ 최상위 선언 중 아래 뿌리 이름이 쓰는 것을 모두 옮김(40개 뿌리). 화면 값 하나를 읽는다: window.__seochoDual(본관·신관 두 시트를 함께 올렸는지, roomDisp 표시용).
    원본이 전역에서 읽던 입력은 setInputs로, 월 매출 결과는 runMonth의 돌려준 값으로 주고받는다(계산 코드는 그대로) */
 (function (G) {
 /* ==== na/index.html에서 그대로 옮김(고치지 말 것 — tools/settle-extract.js --check가 대조) ==== */
@@ -53,6 +53,18 @@ const n = parseInt(String(x).replace(/[^0-9]/g, ""), 10);
 if (isNaN(n)) return x;
 if (n >= 3000) return "신관 " + +String(n).slice(1);
 return window.__seochoDual ? "본관 " + n : x;
+}
+
+function roomBld(x) {
+const n = parseInt(String(x == null ? "" : x).replace(/[^0-9]/g, ""), 10);
+if (isNaN(n)) return "";
+return n >= 3000 ? "annex" : window.__seochoDual ? "main" : "";
+}
+
+function normRoom(s) {
+if (s === null || s === undefined) return "";
+const n = parseInt(String(s).replace(/[^0-9]/g, ""), 10);
+return isNaN(n) ? "" : String(n);
 }
 
 function parseAmount(v) {
@@ -225,7 +237,11 @@ if (m) return m[1].trim();
 return null;
 }
 
+let sheetRows = [];
+
 let sheetCells = [];
+
+let sheetCacheSchemaStale = false;
 
 let sheetDates = [];
 
@@ -1119,6 +1135,8 @@ if (sk) (entry.byResNoSegment[sk] = entry.byResNoSegment[sk] || []).push(row);
 });
 }
 
+let reconciled = [];
+
 function cmPayOf(text, ch) {
 if (!text) return null;
 const t = String(text);
@@ -1223,11 +1241,27 @@ if (CHANNEL_ALIASES[channelKeyword]) return CHANNEL_ALIASES[channelKeyword];
 return null;
 }
 
+function monthKeyOf(dateKey) {
+const m = /^(\d{4}-\d{2})-\d{2}$/.exec(dateKey);
+return m ? m[1] : "(월미상)";
+}
+
+var reconPlatformSource = [];
+
+let reconAutoRange = null;
+
 function fmtWon0(n) {
 return Math.round(n).toLocaleString() + "원";
 }
 
+const RES_ERR_TYPES = [ "① 판매금액↔입금가 혼동", "② 중복 입력(2개 방)", "③ 예약 완전 누락", "④ 월경계 분할 오류", "⑤ 날짜 오입력", "⑥ 방 배정 불일치(vs 실PMS)", "⑦ 이상값/오타", "⑧ 정보 미기재", "⑨ 취소건 누락(플랫폼 취소인데 시트에 매출로 남음)", "⑩ 기타" ];
+
 const CI_CHANNEL_FILE_HINTS = [ [ /agoda|아고다/i, "아고다" ], [ /booking|부킹/i, "부킹닷컴" ], [ /yanolja|야놀자|\bnol\b/i, "야놀자" ], [ /여기어때|goodchoice|yeogi/i, "여기어때" ], [ /trip\.?com|트립닷컴|ctrip/i, "트립닷컴" ], [ /expedia|익스피디아/i, "익스피디아" ], [ /naver|네이버|smartplace|스마트플레이스/i, "네이버" ], [ /uh_?flat|station|스테이션|reservation_\d{8}/i, "FLAT 자체예약" ], [ /topas|토파즈|예약관리_?리스트/i, "트립토파즈" ], [ /dida|디다|다다/i, "디다트래블" ], [ /webbeds|웹베즈|invoice/i, "웹베즈" ] ];
+
+function v3dAddDays(ds, n) {
+const t = excelSerialToDate(ds);
+return t ? fmtDate(new Date(t.getTime() + n * 864e5)) : ds;
+}
 
 const PLATFORM_COLORS_DEFAULT = {
 "네이버": "#6AA84F",
@@ -2420,9 +2454,1000 @@ idx: idx
 };
 return mmResult;
 }
+function __runCompare(document, window, customAlert, populateDateFilterOptions, renderAgg, applyFilters, diag, __srPlatSnap) {
+return (() => {
+if (!sheetRows.length) {
+customAlert('먼저 구글시트 매출표를 올려주세요.\n\n대조는 "구글시트에 적힌 매출"과 "플랫폼(채널) DB"를 맞춰보는 작업이라, 시트가 없으면 비교할 대상이 없습니다.\n(이전에 올린 시트가 저장되어 있다면 페이지를 새로고침하면 자동으로 복원됩니다.)');
+return;
+}
+const notice = document.getElementById("compareNotice");
+if (notice) {
+const noPlatform = !platformFilesData.length;
+notice.textContent = noPlatform ? '채널(플랫폼) DB 파일이 하나도 올라오지 않아, 모든 건이 "플랫폼미확인"으로 나옵니다 — 금액 대조 결과가 아니라 시트 목록에 가깝습니다. 아고다·야놀자 등 채널 파일을 올린 뒤 다시 "대조 실행"을 눌러주세요.' : "";
+notice.classList.toggle("hidden", !noPlatform);
+}
+const readyPlatform = platformFilesData.filter(e => !e.needsPassword && e.byResNo && e.rows);
+const lockedCount = platformFilesData.length - readyPlatform.length;
+if (notice && lockedCount > 0 && readyPlatform.length) {
+notice.textContent = `비밀번호를 아직 입력하지 않은 채널 파일 ${lockedCount}개는 이번 대조에서 빠졌습니다 — 그 채널 예약은 "플랫폼미확인"으로 나올 수 있으니, 파일 카드에서 비밀번호를 입력한 뒤 다시 "대조 실행"을 눌러주세요.`;
+notice.classList.remove("hidden");
+}
+const tolerance = Number(document.getElementById("tolerance").value) || 0;
+reconciled = [];
+const sheetDateKeys = typeof sheetDates !== "undefined" && sheetDates.length ? sheetDates : sheetRows.map(g => fmtDate(g.date)).filter(Boolean).sort();
+const sheetMinD = sheetDateKeys.length ? sheetDateKeys.reduce((a, b) => a < b ? a : b) : null;
+const sheetMaxD = sheetDateKeys.length ? sheetDateKeys.reduce((a, b) => a > b ? a : b) : null;
+const outOfSheet = ci => !!(ci && sheetMinD && (ci < sheetMinD || ci > sheetMaxD));
+readyPlatform.forEach(entry => {
+entry.outOfSheetRange = entry.rows.filter(r => !r.cancelled && outOfSheet(r.checkin)).length;
+entry.sheetRangeTxt = sheetMinD ? sheetMinD + " ~ " + sheetMaxD : "";
+});
+reconPlatformSource = [];
+const platRowSig = (entry, row) => (entry.channelType || "") + "|" + normKey(row.resNoFull || row.resNo) + "|" + (row.checkin || "") + "|" + (row.checkout || "") + "|" + row.amount + "|" + (row.cancelled ? 1 : 0);
+const platSigOwner = new Map;
+let platDupRows = 0;
+readyPlatform.forEach(entry => entry.rows.forEach(row => {
+delete row.__dupOf;
+delete row.__netSB;
+const sg = platRowSig(entry, row);
+if (!platSigOwner.has(sg)) platSigOwner.set(sg, entry.id); else if (platSigOwner.get(sg) !== entry.id) {
+row.__dupOf = platSigOwner.get(sg);
+platDupRows++;
+}
+}));
+if (notice && platDupRows > 0) {
+notice.textContent = (notice.textContent ? notice.textContent + " " : "") + `같은 채널 파일끼리 기간이 겹쳐 두 파일에 똑같이 들어 있는 예약 ${platDupRows}건은 한 번만 셌습니다.`;
+notice.classList.remove("hidden");
+}
+readyPlatform.forEach(entry => entry.rows.forEach(row => {
+if (row.cancelled || row.amount === null || row.amount === undefined) return;
+if (row.__dupOf) return;
+if (outOfSheet(row.checkin)) return;
+reconPlatformSource.push({
+bld: row.bld || "",
+channel: entry.channelType || "(미인식)",
+date: row.checkin ? excelSerialToDate(row.checkin) : null,
+amount: Number(row.amount) || 0
+});
+}));
+const matchedPlatformKeys = new Set;
+const dayShift = (d, n) => {
+const t = excelSerialToDate(d);
+return t ? fmtDate(new Date(t.getTime() + n * 864e5)) : d;
+};
+const chCoverage = {};
+readyPlatform.forEach(e => {
+const ch = e.channelType;
+if (!ch) return;
+const cis = e.rows.map(r => r.checkin).filter(Boolean).sort();
+const cos = e.rows.map(r => r.checkout).filter(Boolean).sort();
+if (!cis.length) return;
+let from = cis[0];
+if (cos.length) {
+const c1 = dayShift(cos[0], -1);
+if (c1 > from) from = c1;
+}
+const to = cis[cis.length - 1];
+const cv = chCoverage[ch];
+if (!cv) chCoverage[ch] = {
+from: from,
+to: to
+}; else {
+if (from < cv.from) cv.from = from;
+if (to > cv.to) cv.to = to;
+}
+});
+const firstSheetDate = {};
+sheetRows.forEach(g => {
+const k = (findChannelDef(g.channel) || g.channel || "") + "|" + normKey(g.reservationNo);
+const d = fmtDate(g.date);
+if (d && (!firstSheetDate[k] || d < firstSheetDate[k])) firstSheetDate[k] = d;
+});
+const NON_PLATFORM_SHEET_CH = /^(현장결제|VIP)$/;
+const exportEdge = platExportEdge([].concat(...readyPlatform.map(e => e.channelType ? e.rows.map(r => ({
+ch: e.channelType,
+no: r.resNo || r.resNoFull
+})) : [])));
+const monthSplitGroups = {};
+const __stIso = (iso, n) => {
+const t = new Date(iso + "T00:00:00Z");
+t.setUTCDate(t.getUTCDate() + n);
+return t.toISOString().slice(0, 10);
+};
+const __stCell = new Map, __stSpan = new Map, __stRes = new Map;
+(sheetCells || []).forEach(c => {
+const d = fmtDate(c.date);
+if (!d) return;
+__stCell.set(normRoom(c.room) + "|" + d, c);
+if (c.reservationNo) {
+const k = normKey(c.reservationNo);
+if (k) {
+if (!__stRes.has(k)) __stRes.set(k, []);
+__stRes.get(k).push(c);
+}
+}
+});
+(sheetSpans || []).forEach(s => __stSpan.set(normRoom(s.room) + "|" + s.ad, s.n || 1));
+const __stDone = new Set;
+const __stSpanOf = c => __stSpan.get(normRoom(c.room) + "|" + fmtDate(c.date)) || 1;
+function sheetChainOf(gk, room, d, want) {
+const same = __stRes.get(gk) || [];
+const start = !same.some(c => {
+const cd = fmtDate(c.date);
+return cd < d && __stIso(cd, __stSpanOf(c)) === d && (normRoom(c.room) === normRoom(room) || true);
+});
+const nights = [];
+const rooms = [];
+let cur = {
+room: room,
+d: d
+};
+const take = (rm, dd) => {
+const n = __stSpan.get(normRoom(rm) + "|" + dd) || 1;
+for (let i = 0; i < n; i++) nights.push(__stIso(dd, i));
+if (rooms.indexOf(String(rm)) < 0) rooms.push(String(rm));
+cur = {
+room: rm,
+d: __stIso(dd, n - 1)
+};
+};
+take(room, d);
+let guard = 0;
+while (guard++ < 62) {
+const nx = __stIso(cur.d, 1);
+const c = __stCell.get(normRoom(cur.room) + "|" + nx);
+if (c && c.reservationNo && normKey(c.reservationNo) === gk) {
+take(c.room, nx);
+continue;
+}
+if (c && !c.reservationNo && c.noComment && nights.length < want) {
+take(c.room, nx);
+continue;
+}
+if (!c || c.noComment) {
+const mv = same.find(x => fmtDate(x.date) === nx && normRoom(x.room) !== normRoom(cur.room));
+if (mv) {
+take(mv.room, nx);
+continue;
+}
+}
+break;
+}
+return {
+start: start,
+ci: d,
+n: nights.length,
+rooms: rooms,
+gap: false
+};
+}
+sheetRows.forEach(g => {
+const gChKey = findChannelDef(g.channel);
+if (!gChKey || !g.reservationNo) return;
+const k = gChKey + "|" + normKey(g.reservationNo);
+monthSplitGroups[k] = monthSplitGroups[k] || {
+sum: 0,
+entries: []
+};
+monthSplitGroups[k].sum += g.amount || 0;
+monthSplitGroups[k].entries.push(g);
+});
+Object.keys(monthSplitGroups).forEach(k => {
+const info = monthSplitGroups[k];
+const seen = {}, kept = [], extra = [];
+info.entries.map((e, i) => [ e, i ]).sort((a, b) => fmtDate(a[0].date) < fmtDate(b[0].date) ? -1 : fmtDate(a[0].date) > fmtDate(b[0].date) ? 1 : a[1] - b[1]).forEach(([e]) => {
+const d0 = fmtDate(e.date);
+const n = __stSpan.get(normRoom(e.room) + "|" + d0) || 1;
+const ns = [];
+for (let i = 0; i < n; i++) ns.push(__stIso(d0, i));
+const clash = ns.filter(x => seen[x] && normRoom(seen[x]) !== normRoom(e.room));
+if (clash.length) {
+extra.push({
+e: e,
+nights: clash,
+other: seen[clash[0]]
+});
+return;
+}
+ns.forEach(x => seen[x] = e.room);
+kept.push(e);
+});
+if (extra.length) info.dup = {
+kept: kept,
+extra: extra,
+sum: kept.reduce((s, e) => s + (Number(e.amount) || 0), 0)
+};
+});
+Object.keys(monthSplitGroups).forEach(k => {
+const info = monthSplitGroups[k];
+const months = new Set(info.entries.map(e => monthKeyOf(fmtDate(e.date))));
+if (info.entries.length < 2 || months.size < 2) delete monthSplitGroups[k];
+});
+sheetRows.forEach(g => {
+const chKey = findChannelDef(g.channel);
+const gk = normKey(g.reservationNo);
+if (NON_PLATFORM_SHEET_CH.test(String(g.channel || ""))) {
+let conv = "";
+for (const entry of readyPlatform) {
+const hit = [].concat(entry.byResNo[gk] || [], entry.byResNoFull[gk] || []).find(x => x.cancelled);
+if (hit) {
+conv = ` — 코멘트에 적힌 ${entry.channelType || "채널"} 예약 ${hit.resNoFull || hit.resNo}는 플랫폼에서 취소됨(OTA 취소 후 현장결제로 바꾼 건으로 보임)`;
+break;
+}
+}
+reconciled.push({
+status: "플랫폼미확인",
+date: g.date,
+room: g.room,
+channel: g.channel,
+sheetAmount: g.amount,
+platformAmount: null,
+diff: null,
+resNo: g.reservationNo,
+name: null,
+basis: `${g.channel} 칸(플랫폼 밖 결제) — 채널 DB 대조 대상 아님${conv}`,
+note: "",
+fromSheet: true
+});
+return;
+}
+let match = null, matchEntry = null, splitGroup = null;
+let matchBasisNote = "";
+for (const entry of readyPlatform) {
+const targetsThisChannel = chKey ? entry.channelType === chKey : true;
+if (!targetsThisChannel && entry.channelType) continue;
+let cands = entry.byResNo[gk];
+if (cands && cands.length) {
+match = cands.find(c => c.checkin === fmtDate(g.date)) || cands[0];
+matchEntry = entry;
+break;
+}
+cands = entry.byResNoFull[gk];
+if (cands && cands.length) {
+match = cands.find(c => c.checkin === fmtDate(g.date)) || cands[0];
+matchEntry = entry;
+break;
+}
+const cands2 = entry.byResNoSegment[gk];
+if (cands2 && cands2.length) {
+match = cands2.find(c => c.checkin === fmtDate(g.date)) || cands2[0];
+matchEntry = entry;
+matchBasisNote = " (예약번호 부분일치)";
+break;
+}
+}
+let crossChannelMismatch = false;
+if (!match) {
+for (const entry of readyPlatform) {
+const targetsThisChannel = chKey ? entry.channelType === chKey : true;
+if (targetsThisChannel) continue;
+let cands = entry.byResNo[gk];
+if (cands && cands.length) {
+match = cands.find(c => c.checkin === fmtDate(g.date)) || cands[0];
+matchEntry = entry;
+crossChannelMismatch = true;
+break;
+}
+cands = entry.byResNoFull[gk];
+if (cands && cands.length) {
+match = cands.find(c => c.checkin === fmtDate(g.date)) || cands[0];
+matchEntry = entry;
+crossChannelMismatch = true;
+break;
+}
+}
+}
+let status, basis, wingsAmount = null, diff = null, cmRes0 = null;
+let platMissInRange = false;
+if (!match) {
+status = "플랫폼미확인";
+const hasChannelFile = chKey && readyPlatform.some(e => e.channelType === chKey);
+const cv = chKey ? chCoverage[chKey] : null;
+const d0 = firstSheetDate[(chKey || g.channel || "") + "|" + gk] || fmtDate(g.date);
+const afterEdge = hasChannelFile ? isAfterExport(exportEdge, chKey, g.reservationNo) : null;
+if (afterEdge) {
+basis = `"${chKey}" DB 파일의 가장 늦은 예약(예약번호 기준 ${afterEdge.label})보다 뒤에 들어온 예약 — 파일을 내려받은 뒤 예약이라 파일에 없는 게 정상, 최신 파일을 올리면 대조됨`;
+} else if (hasChannelFile && cv && (d0 < cv.from || d0 > cv.to)) {
+basis = `"${chKey}" 채널 DB는 ${cv.from}~${cv.to} 체크인 예약만 담고 있어 이 예약(시트 첫 칸 ${d0})은 대조 범위 밖 — 해당 기간 파일을 올리면 대조됨`;
+} else if (hasChannelFile) {
+platMissInRange = true;
+basis = `업로드된 "${chKey}" 채널 DB의 기간(${cv ? cv.from + "~" + cv.to : "?"}) 안인데 이 예약번호가 없음 — 예약번호 오기입·채널 표기 오류·플랫폼 누락 확인`;
+} else {
+basis = "시트엔 있는데 해당 채널의 DB 파일이 이번 세션에 업로드되지 않음 (파일을 올리면 대조 가능)";
+}
+} else {
+matchedPlatformKeys.add(matchEntry.id + "|" + normKey(match.resNo) + "|" + (match.checkin || ""));
+if (match.cancelled) {
+status = "취소건";
+basis = "플랫폼DB상 취소된 예약 — 시트에 매출로 남아있다면 확인 필요" + matchBasisNote;
+} else if (match.amount === null) {
+status = "값불일치";
+basis = "플랫폼DB에 금액 정보 없음(빈 값)" + matchBasisNote;
+} else if (!crossChannelMismatch && (cmRes0 = cmCompare(g, match, chKey, tolerance, chKey && g.reservationNo ? monthSplitGroups[chKey + "|" + normKey(g.reservationNo)] : null))) {
+status = cmRes0.status;
+basis = cmRes0.basis + matchBasisNote;
+wingsAmount = cmRes0.wa;
+diff = cmRes0.diff;
+if (cmRes0.grp) splitGroup = cmRes0.grp;
+} else {
+wingsAmount = match.amount;
+diff = g.amount - match.amount;
+const bookingFeeNote = matchEntry.channelType === "부킹닷컴" ? " — 부킹닷컴은 예약건마다 실제 수수료율이 달라 DB 표시 수수료와 시트 기입액(계좌이체 하단 수수료 기준)이 정상적으로 다를 수 있음, 계좌이체 명세로 재확인 필요" : "";
+const roundEps = pctRoundEps(match);
+const withinRound = Math.abs(diff) > tolerance && Math.abs(diff) <= roundEps;
+if (Math.abs(diff) <= tolerance || withinRound) {
+status = "일치";
+basis = `${matchEntry.channelType || "채널"} DB 매칭 (수수료 ${match.feePct}% 반영)${withinRound ? ` — 수수료율 계산 반올림 차이 ${diff > 0 ? "+" : ""}${diff}원 허용` : ""}${matchBasisNote}`;
+} else {
+const splitKey = chKey && g.reservationNo ? chKey + "|" + normKey(g.reservationNo) : null;
+splitGroup = splitKey ? monthSplitGroups[splitKey] : null;
+if (splitGroup) {
+const splitDiff = splitGroup.sum - match.amount;
+const partsStr = splitGroup.entries.map(e => fmtDate(e.date) + " " + fmtWon0(e.amount)).join(" + ");
+wingsAmount = null;
+diff = null;
+if (Math.abs(splitDiff) <= Math.max(tolerance, splitGroup.entries.length - 1 + roundEps)) {
+status = "일치";
+basis = `월경계 분할 입력 확인됨(${partsStr} = 합계 ${fmtWon0(splitGroup.sum)}) — ${matchEntry.channelType || "채널"} DB 총액과 일치${matchBasisNote}`;
+} else if (dupSplitOk(splitGroup, match.amount, Math.max(tolerance, roundEps))) {
+status = "값불일치";
+basis = dupSplitText(splitGroup, match.amount, `${matchEntry.channelType || "채널"} DB 총액`) + matchBasisNote;
+} else {
+status = "값불일치";
+basis = `월경계 분할로 추정되나 합계(${partsStr} = ${fmtWon0(splitGroup.sum)})가 ${matchEntry.channelType || "채널"} DB 총액(${fmtWon0(match.amount)})과 불일치 — 분할 금액 재확인 필요${splitGroup.dup ? ` (같은 날짜 칸이 두 방에 있음: ${splitGroup.dup.extra.map(x => x.nights.join("·") + " " + roomDisp(x.other) + "·" + roomDisp(x.e.room)).join(", ")})` : ""}${matchBasisNote}${bookingFeeNote}`;
+}
+} else {
+status = "값불일치";
+basis = `${matchEntry.channelType || "채널"} DB 매칭이나 금액 차이 발생 (원금액 ${match.rawAmount}, 수수료 ${match.feePct}%)${matchBasisNote}${bookingFeeNote}`;
+}
+}
+}
+if (crossChannelMismatch) {
+basis = `[채널 오기입 의심] 시트 코멘트엔 "${g.channel || "(인식 안됨)"}"(으)로 적혀있으나 예약번호가 "${matchEntry.channelType || "다른"}" 채널 DB에서 발견됨 — ` + basis;
+}
+}
+let note = "";
+const addNote = n => {
+note = note ? note + " / " + n : n;
+};
+if (crossChannelMismatch) addNote("채널 오기입 의심 — 확인 필요"); else if (!match && platMissInRange) addNote("플랫폼미확인 — 확인 필요");
+if (status === "취소건" && Number(g.amount) > 0) addNote("취소건인데 시트에 매출이 남아있음 — 확인 필요");
+if (splitGroup) addNote(status === "일치" ? "월경계 분할 — 확인 필요" : /^중복 기입 — 같은 예약번호가/.test(basis) ? "같은 예약 두 방 중복 기입 — 확인 필요" : "월경계 분할 의심(합계 불일치) — 확인 필요");
+if (cmRes0) cmRes0.notes.forEach(addNote);
+if (status === "값불일치" && wingsAmount !== null && (g.amount === 0 || wingsAmount === 0)) {
+addNote("연결객실(2R) 가능성 — 확인 필요");
+}
+let stayErr = null;
+if (match && !match.cancelled && match.checkin && !crossChannelMismatch && gk) {
+let pn = Number(match.nights) || 0;
+if (!pn && match.checkout) pn = Math.round((new Date(match.checkout + "T00:00:00Z") - new Date(match.checkin + "T00:00:00Z")) / 864e5);
+const sk = gk + "|" + normRoom(g.room) + "|" + fmtDate(g.date);
+if (pn > 0 && pn < 400 && !__stDone.has(sk)) {
+const ss = sheetChainOf(gk, g.room, fmtDate(g.date), pn);
+if (ss.start) {
+__stDone.add(sk);
+let ciBad = ss.ci !== match.checkin, nBad = ss.n !== pn;
+if (ciBad) {
+const owned = (__stRes.get(gk) || []).some(c => fmtDate(c.date) === match.checkin);
+const cvx = chKey ? chCoverage[chKey] : null;
+if (owned || cvx && (ss.ci < cvx.from || ss.ci > cvx.to)) ciBad = nBad = false;
+}
+if (ciBad || nBad) {
+stayErr = {
+sci: ss.ci,
+sn: ss.n,
+pci: match.checkin,
+pn: pn,
+pco: match.checkout || __stIso(match.checkin, pn),
+gap: ss.gap,
+rooms: ss.rooms,
+kind: ciBad && nBad ? "체크인·박수" : ciBad ? "체크인" : nBad ? "박수" : "칸 끊김"
+};
+addNote(`숙박 기간 다름 — 시트 ${ss.ci} ${ss.n}박 · 플랫폼 ${match.checkin} ${pn}박${ss.rooms.length > 1 ? ` · 방 이동 ${ss.rooms.join("→")}` : ""}`);
+}
+}
+}
+}
+let mrKey = null, mrRows = null;
+if (match && !match.cancelled && match.amount !== null && !splitGroup) {
+mrKey = matchEntry.id + "|" + normKey(match.resNo) + "|" + (match.checkin || "");
+const pool = [].concat(matchEntry.byResNo[normKey(match.resNo)] || [], matchEntry.byResNoFull[normKey(match.resNoFull)] || [], [ match ]);
+mrRows = Array.from(new Set(pool)).filter(c => c && !c.cancelled && c.amount !== null && normKey(c.resNo) === normKey(match.resNo) && (c.checkin || "") === (match.checkin || ""));
+}
+reconciled.push({
+status: status,
+date: g.date,
+room: g.room,
+channel: g.channel,
+sheetAmount: g.amount,
+platformAmount: wingsAmount,
+diff: diff,
+resNo: g.reservationNo,
+name: match ? match.name : null,
+basis: basis,
+note: note,
+stayErr: stayErr,
+fromSheet: true,
+_mrKey: mrKey,
+_mrRows: mrRows,
+_mrCh: match ? matchEntry.channelType || "채널" : null,
+_mrEps: match ? pctRoundEps(match) : 0,
+_mrBasisNote: matchBasisNote
+});
+});
+(function attachUnnumberedStayCells() {
+if (!Array.isArray(sheetCells) || !sheetCells.length || sheetCacheSchemaStale) return;
+const taken = new Set(reconciled.filter(r => r.fromSheet).map(r => fmtDate(r.date) + "|" + normRoom(r.room)));
+const byRoom = {};
+sheetCells.forEach(c => {
+if (c.reservationNo || c.noComment || !(Number(c.amount) > 0)) return;
+const k = normRoom(c.room);
+(byRoom[k] = byRoom[k] || []).push(c);
+});
+const extra = [];
+reconciled.forEach(r => {
+if (!r._mrKey || !r._mrRows || !r._mrRows.length) return;
+const p = r._mrRows[0], ci = p.checkin, co = p.checkout;
+if (!ci || !co || fmtDate(r.date) !== ci) return;
+const rCh = findChannelDef(r.channel);
+(byRoom[normRoom(r.room)] || []).forEach(c => {
+const d = fmtDate(c.date);
+if (!(d > ci && d < co)) return;
+const ck = d + "|" + normRoom(c.room);
+if (taken.has(ck)) return;
+if (!rCh || findChannelDef(c.channel) !== rCh) return;
+taken.add(ck);
+extra.push({
+status: "일치",
+date: c.date,
+room: c.room,
+channel: r.channel,
+sheetAmount: Number(c.amount),
+platformAmount: null,
+diff: null,
+resNo: r.resNo,
+name: r.name,
+basis: "",
+note: "",
+fromSheet: true,
+unnumbered: true,
+_mrKey: r._mrKey,
+_mrRows: r._mrRows,
+_mrCh: r._mrCh,
+_mrEps: r._mrEps,
+_mrBasisNote: r._mrBasisNote
+});
+});
+});
+extra.forEach(x => reconciled.push(x));
+const ncByRoom = {};
+sheetCells.forEach(c => {
+if (c.noComment && Number(c.amount) > 0) {
+const k = normRoom(c.room);
+(ncByRoom[k] = ncByRoom[k] || []).push(c);
+}
+});
+const grp = {};
+reconciled.forEach(r => {
+if (r._mrKey && r._mrRows && r._mrRows.length) (grp[r._mrKey] = grp[r._mrKey] || []).push(r);
+});
+const extra2 = [];
+Object.values(grp).forEach(gs => {
+const pr = gs[0]._mrRows, ci = pr[0].checkin, co = pr[0].checkout;
+if (!ci || !co) return;
+const first = gs.filter(x => fmtDate(x.date) === ci);
+if (first.length !== 1) return;
+const room = normRoom(first[0].room);
+const platTotal = pr.reduce((a, x) => a + (Number(x.amount) || 0), 0);
+const sheetTotal = gs.reduce((a, x) => a + (Number(x.sheetAmount) || 0), 0);
+const eps = Math.max(tolerance, gs[0]._mrEps || 0);
+if (!(platTotal > 0) || Math.abs(sheetTotal - platTotal) <= eps) return;
+const add = (ncByRoom[room] || []).filter(c => {
+const d = fmtDate(c.date);
+return d > ci && d < co && !taken.has(d + "|" + room);
+});
+if (!add.length) return;
+const sum = add.reduce((a, c) => a + Number(c.amount), 0);
+if (Math.abs(sheetTotal + sum - platTotal) > eps * (1 + add.length)) return;
+const r = first[0];
+add.forEach(c => {
+taken.add(fmtDate(c.date) + "|" + room);
+extra2.push({
+status: "일치",
+date: c.date,
+room: c.room,
+channel: r.channel,
+sheetAmount: Number(c.amount),
+platformAmount: null,
+diff: null,
+resNo: r.resNo,
+name: r.name,
+basis: "",
+note: "",
+fromSheet: true,
+unnumbered: true,
+noCommentCont: true,
+_mrKey: r._mrKey,
+_mrRows: r._mrRows,
+_mrCh: r._mrCh,
+_mrEps: r._mrEps,
+_mrBasisNote: r._mrBasisNote
+});
+});
+});
+extra2.forEach(x => reconciled.push(x));
+})();
+(function mergeMultiRoomGroups() {
+const groups = {};
+reconciled.forEach(r => {
+if (r._mrKey) (groups[r._mrKey] = groups[r._mrKey] || []).push(r);
+});
+Object.values(groups).forEach(cells0 => {
+const pRows = cells0[0]._mrRows || [];
+const ci = pRows[0] && pRows[0].checkin ? pRows[0].checkin : "";
+const co = pRows[0] && pRows[0].checkout ? pRows[0].checkout : "";
+const inStay = c => {
+const d = fmtDate(c.date);
+return !!(ci && co && d > ci && d < co);
+};
+const onDate = ci ? cells0.filter(c => fmtDate(c.date) === ci) : cells0;
+const stayCells = ci && onDate.length ? cells0.filter(c => fmtDate(c.date) !== ci && inStay(c)) : [];
+const stayZero = stayCells.filter(c => !(Number(c.sheetAmount) > 0));
+const stayPaid = stayCells.filter(c => Number(c.sheetAmount) > 0);
+stayZero.forEach(c => {
+const onRooms = onDate.map(o => normRoom(o.room));
+const moved = !onRooms.includes(normRoom(c.room));
+c.status = "일치";
+c.platformAmount = null;
+c.diff = null;
+c.basis = `예약번호 ${c.resNo}(${ci}~${co}) 투숙 중 ${fmtDate(c.date)} 칸 — ${moved ? `객실 이동(${onDate.map(o => roomDisp(o.room) + "호").join("·")} → ${roomDisp(c.room)}호) 기록` : "연박을 날짜별로 나눠 적은 칸"}, 금액은 체크인일(${ci}) 칸 기준으로 대조${c._mrBasisNote || ""}`;
+c.note = String(c.note || "").split(" / ").filter(n => n && !/연결객실\(2R\) 가능성/.test(n)).join(" / ");
+});
+const offDate = ci && onDate.length ? cells0.filter(c => fmtDate(c.date) !== ci && !inStay(c)) : [];
+offDate.forEach(c => {
+c.status = "값불일치";
+c.platformAmount = null;
+c.diff = null;
+c.basis = `예약번호 ${c.resNo}는 ${ci} 체크인 예약으로 ${onDate.map(o => roomDisp(o.room) + "호").join("·")}(${ci}) 칸에 이미 기록됨 — 이 칸(${fmtDate(c.date)}, ${roomDisp(c.room)}호)은 다른 예약에 번호를 잘못 붙였거나 중복 기입한 것으로 보임${c._mrBasisNote || ""}`;
+const keep = String(c.note || "").split(" / ").filter(n => n && !/연결객실\(2R\) 가능성/.test(n));
+keep.push("예약번호 중복(투숙일 밖 칸) — 확인 필요");
+c.note = keep.join(" / ");
+});
+const cells = ci && onDate.length ? onDate.concat(stayPaid) : cells0;
+if (cells.length < 2 && pRows.length < 2) {
+return;
+}
+const platTotal = pRows.reduce((s, x) => s + (Number(x.__netSB !== undefined && x.__netSB !== null ? x.__netSB : x.amount) || 0), 0);
+const sheetTotal = cells.reduce((s, x) => s + (Number(x.sheetAmount) || 0), 0);
+const ordered = cells.slice().sort((a, b) => (Number(b.sheetAmount) || 0) - (Number(a.sheetAmount) || 0) || (fmtDate(a.date) === ci ? 0 : 1) - (fmtDate(b.date) === ci ? 0 : 1) || String(a.room).localeCompare(String(b.room)));
+const primary = ordered[0];
+const d = sheetTotal - platTotal;
+const eps = Math.max(tolerance, cells[0]._mrEps * Math.max(cells.length, pRows.length));
+const ok = Math.abs(d) <= eps;
+const sameRoom = new Set(cells.map(c => normRoom(c.room))).size === 1;
+const dupFull = cells.length >= 2 && pRows.length === 1 && platTotal > 0 && cells.every(c => Math.abs((Number(c.sheetAmount) || 0) - platTotal) <= Math.max(tolerance, cells[0]._mrEps));
+const kind = dupFull ? `같은 예약번호가 ${cells.length}칸에 각각 전액` : cells.length >= 2 ? sameRoom ? `같은 예약 ${cells.length}개 셀` : `연결객실 ${cells.length}실` : "한 셀";
+const parts = ordered.map(c => `${roomDisp(c.room)}호${sameRoom ? " " + fmtDate(c.date) : ""} ${fmtWon0(Number(c.sheetAmount) || 0)}`).join(" + ");
+const platStr = pRows.length >= 2 ? `플랫폼 ${pRows.length}행 합계 ${fmtWon0(platTotal)}` : `${cells[0]._mrCh} DB 총액 ${fmtWon0(platTotal)}`;
+const epsNote = (ok && Math.abs(d) > tolerance ? ` — 수수료율 계산 반올림 차이 ${d > 0 ? "+" : ""}${d}원 허용` : "") + (cells.some(c => c.unnumbered && !c.noCommentCont) ? " — 예약번호 없이 채널명만 적힌 이어지는 칸을 같은 방·숙박 기간으로 연결" : "") + (cells.some(c => c.noCommentCont) ? " — 코멘트 없이 금액만 적힌 이어지는 밤 칸을 같은 방·숙박 기간으로 연결(합계가 플랫폼 총액과 맞을 때만)" : "");
+const basisTxt = ok ? `${kind} 합산 확인됨(${parts} = ${fmtWon0(sheetTotal)}) — ${platStr}과 일치${epsNote}${cells[0]._mrBasisNote || ""}` : dupFull ? `${kind}(${parts}) — ${platStr}은 1건분이라 시트가 ${d > 0 ? "+" : ""}${d.toLocaleString()}원 많음. 한 예약이 여러 칸에 전액씩 적혀 있으니 실제 투숙 칸만 남기고 나머지 칸이 다른 예약이면 그 예약번호로 고쳐 주세요${cells[0]._mrBasisNote || ""}` : `${kind} 합산(${parts} = ${fmtWon0(sheetTotal)})이 ${platStr}과 ${d > 0 ? "+" : ""}${d.toLocaleString()}원 차이${cells[0]._mrBasisNote || ""}`;
+cells.forEach(c => {
+const isP = c === primary;
+c.status = ok ? "일치" : "값불일치";
+c.platformAmount = isP ? platTotal : null;
+c.diff = isP ? d : null;
+c.basis = isP ? basisTxt : `${basisTxt} — 플랫폼 금액은 ${roomDisp(primary.room)}호 행에 한 번만 반영`;
+const keep = String(c.note || "").split(" / ").filter(n => n && !/연결객실\(2R\) 가능성/.test(n));
+if (!ok && isP) keep.push(dupFull ? "같은 예약번호 중복 기입 의심(방 이동 후 이전 칸 미정리·다른 예약 칸에 번호 오기입 등) — 확인 필요" : `${cells.length >= 2 ? "다객실" : "플랫폼 다행"} 합계 불일치 — 확인 필요`);
+c.note = keep.join(" / ");
+if (dupFull && !ok) c._dupFullGroup = cells.__dupG = cells.__dupG || {
+cells: cells,
+platTotal: platTotal,
+resNo: c.resNo,
+spare: cells.length - 1
+};
+});
+});
+reconciled.forEach(r => {
+delete r._mrKey;
+delete r._mrRows;
+delete r._mrCh;
+delete r._mrEps;
+delete r._mrBasisNote;
+});
+})();
+const addDaysStr = (d, n) => {
+const t = excelSerialToDate(d);
+if (!t) return null;
+return fmtDate(new Date(t.getTime() + n * 864e5));
+};
+const cellKey = c => fmtDate(c.date) + "|" + normRoom(c.room);
+const canSecondPass = Array.isArray(sheetCells) && sheetCells.length > 0 && !sheetCacheSchemaStale;
+const cellsByDate = {};
+const cellsByResNo = {};
+const consumedCells = new Set;
+const unconfirmedIdxByCell = {};
+if (canSecondPass) {
+sheetCells.forEach(c => {
+if (c.noComment || !c.rawComment) return;
+const k = fmtDate(c.date);
+(cellsByDate[k] = cellsByDate[k] || []).push(c);
+const rk = normKey(c.reservationNo);
+if (rk) (cellsByResNo[rk] = cellsByResNo[rk] || []).push(c);
+});
+reconciled.forEach((r, i) => {
+if (!r.fromSheet) return;
+const k = fmtDate(r.date) + "|" + normRoom(r.room);
+if (r.status === "플랫폼미확인") unconfirmedIdxByCell[k] = i; else consumedCells.add(k);
+});
+}
+const normName = s => String(s || "").toLowerCase().replace(/[\s\/,.\-·_]/g, "");
+const escRe = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const replacedUnconfirmed = new Set;
+const SECOND_PASS_KIND = {
+channel: {
+label: "플랫폼명 누락/오기",
+type: RES_ERR_TYPES[7]
+},
+resNoMissing: {
+label: "예약번호 누락",
+type: RES_ERR_TYPES[7]
+},
+resNoWrong: {
+label: "예약번호 오기입",
+type: RES_ERR_TYPES[6]
+}
+};
+function identifyInSheet(entry, row) {
+if (!canSecondPass || !row.checkin) return null;
+const rn = normKey(row.resNo);
+const rnFull = normKey(row.resNoFull);
+const ph8 = (row.phone || "").length >= 9 ? row.phone.slice(-8) : "";
+const nm = normName(row.name);
+const nmUsable = nm.length >= 3 && !nm.includes("*");
+const nmNoDigits = nm.replace(/\d+$/, "");
+const nmMaskRe = nm.includes("*") && nm.replace(/\*/g, "").length >= 2 && nm.length <= 6 ? new RegExp("(^|[^가-힣a-z])" + nm.split("").map(ch => ch === "*" ? "[가-힣a-z]" : escRe(ch)).join("") + "($|[^가-힣a-z])") : null;
+const phPre = (() => {
+const p = String(row.phone || "").replace(/\D/g, "");
+return p.length >= 7 && p.length <= 8 && p[0] === "0" ? p : "";
+})();
+const dates = [ addDaysStr(row.checkin, 0), addDaysStr(row.checkin, -1), addDaysStr(row.checkin, 1) ].filter(Boolean);
+const cands = [];
+dates.forEach((ds, di) => {
+(cellsByDate[ds] || []).forEach(c => {
+const ck = cellKey(c);
+if (consumedCells.has(ck)) return;
+const text = String(c.rawComment);
+const cellRn = normKey(c.reservationNo);
+let resHit = !!rn && (cellRn === rn || rnFull && cellRn === rnFull);
+if (!resHit && rn) {
+if (rn.length >= 6) resHit = new RegExp("(^|[^0-9A-Za-z])" + escRe(row.resNo) + "([^0-9A-Za-z]|$)").test(text); else resHit = new RegExp("(^|\\n)\\s*#?" + escRe(row.resNo) + "\\s*(\\n|$)").test(text);
+}
+const phoneHit = !!ph8 && text.replace(/\D/g, "").includes(ph8) || !!phPre && (text.match(/0\d{1,3}[-\s.]?\d{3,4}[-\s.]?\d{4}/g) || []).some(t => t.replace(/\D/g, "").startsWith(phPre));
+const tn = normName(text);
+const nameHitFull = nmUsable && (tn.includes(nm) || nmNoDigits.length >= 3 && tn.includes(nmNoDigits));
+const tokenNameHit = (() => {
+const toks = String(row.name || "").toLowerCase().replace(/,/g, " ").split(/[\s\/\-·_]+/).map(t => t.replace(/[^0-9a-z가-힣]/g, "")).filter(t => t.length >= 2);
+if (toks.length < 2) return false;
+const textToks = new Set(String(text).toLowerCase().replace(/,/g, " ").split(/[\s\/\-·_]+/).map(t => t.replace(/[^0-9a-z가-힣]/g, "")).filter(Boolean));
+return toks.every(t => textToks.has(t));
+})();
+const maskHit = !!nmMaskRe && String(text).toLowerCase().split("\n").some(l => nmMaskRe.test(l.trim()));
+const sameCh = findChannelDef(c.channel) === entry.channelType;
+const amtHit = Number(row.amount) > 0 && Number(c.amount) === Number(row.amount);
+const nameHit = nameHitFull || tokenNameHit || maskHit && (amtHit || phoneHit);
+const strong = resHit || phoneHit;
+if (!strong && !nameHit && !(amtHit && sameCh && di === 0)) return;
+const score = (resHit ? 8 : 0) + (phoneHit ? 6 : 0) + (nameHit ? 4 : 0) + (amtHit ? 2 : 0) + (sameCh ? 1 : 0) + (di === 0 ? .5 : 0);
+cands.push({
+c: c,
+ck: ck,
+resHit: resHit,
+phoneHit: phoneHit,
+nameHit: nameHit,
+amtHit: amtHit,
+sameCh: sameCh,
+weakOnly: !strong && !nameHit,
+score: score
+});
+});
+});
+if (!cands.length) return null;
+cands.sort((a, b) => b.score - a.score);
+const best = cands[0];
+if (best.weakOnly && cands.filter(x => x.weakOnly).length > 1) return null;
+const tie = cands.filter(x => x.score === best.score).length > 1;
+return Object.assign({}, best, {
+tie: tie
+});
+}
+const matchedSigs = new Set;
+readyPlatform.forEach(entry => entry.rows.forEach(row => {
+if (matchedPlatformKeys.has(entry.id + "|" + normKey(row.resNo) + "|" + (row.checkin || ""))) matchedSigs.add(platRowSig(entry, row));
+}));
+const unmatchedSigSeen = new Set;
+const strayPool = [];
+const seenDupGroups = new Set;
+reconciled.forEach(r => {
+if (r._dupFullGroup && !seenDupGroups.has(r._dupFullGroup)) {
+seenDupGroups.add(r._dupFullGroup);
+strayPool.push({
+kind: "dup",
+g: r._dupFullGroup,
+ch: findChannelDef(r.channel) || r.channel,
+date: fmtDate(r.date),
+amount: Number(r.sheetAmount) || 0,
+left: r._dupFullGroup.spare,
+rows: r._dupFullGroup.cells
+});
+} else if (r.fromSheet && r.status === "취소건" && Number(r.sheetAmount) > 0) strayPool.push({
+kind: "cancel",
+ch: findChannelDef(r.channel) || r.channel,
+date: fmtDate(r.date),
+amount: Number(r.sheetAmount) || 0,
+left: 1,
+rows: [ r ]
+});
+});
+readyPlatform.forEach(entry => {
+entry.rows.forEach(row => {
+const key = entry.id + "|" + normKey(row.resNo) + "|" + (row.checkin || "");
+if (matchedPlatformKeys.has(key)) return;
+const sigU = platRowSig(entry, row);
+if (matchedSigs.has(sigU) || unmatchedSigSeen.has(sigU)) return;
+unmatchedSigSeen.add(sigU);
+if (row.cancelled) return;
+if (outOfSheet(row.checkin)) return;
+const found = identifyInSheet(entry, row);
+if (found) {
+const c = found.c;
+consumedCells.add(found.ck);
+const evid = [ found.resHit ? "예약번호" : "", found.phoneHit ? "전화번호" : "", found.nameHit ? "예약자명" : "", found.amtHit ? "금액" : "" ].filter(Boolean).join("·") || "날짜·채널";
+const cLines = String(c.rawComment).split("\n").map(x => x.trim()).filter(Boolean);
+const firstLine = cLines[0] || "";
+const chLineIdx = Math.max(0, cLines.findIndex(l => !/^[A-Za-z0-9 ]{1,6}\s*(>|→|->)\s*[A-Za-z0-9 ]{1,6}$/.test(l)));
+const chLine = cLines[chLineIdx] || "";
+let sheetAmt = Number(c.amount) || 0;
+let splitNote = "";
+const cRk = normKey(c.reservationNo);
+if (found.resHit && cRk) {
+const t0 = excelSerialToDate(row.checkin);
+const extra = (cellsByResNo[cRk] || []).filter(o => o !== c && !consumedCells.has(cellKey(o)) && normRoom(o.room) === normRoom(c.room) && t0 && o.date - t0 >= 0 && o.date - t0 <= 45 * 864e5);
+if (extra.length) {
+extra.forEach(o => {
+sheetAmt += Number(o.amount) || 0;
+consumedCells.add(cellKey(o));
+});
+splitNote = ` / 같은 예약번호가 ${extra.length + 1}개 셀에 나뉘어 적혀 있어 합산(${[ c ].concat(extra).map(o => fmtDate(o.date) + " " + (Number(o.amount) || 0).toLocaleString()).join(" + ")})`;
+}
+}
+let grpNote = "";
+const epsG = Math.max(tolerance, pctRoundEps(row));
+if (!found.resHit && row.amount != null && Math.abs(sheetAmt - Number(row.amount)) > epsG) {
+const bodyOf = x => String(x.rawComment || "").replace(/\s+/g, " ").trim();
+const h = bodyOf(c);
+const sib = (cellsByDate[fmtDate(c.date)] || []).filter(o => o !== c && !consumedCells.has(cellKey(o)) && bodyOf(o) === h && normKey(o.reservationNo) === normKey(c.reservationNo));
+const sibSum = sib.reduce((t, o) => t + (Number(o.amount) || 0), 0);
+if (sib.length && sib.length <= 8 && sheetAmt + sibSum <= Number(row.amount) + epsG) {
+sib.forEach(o => {
+sheetAmt += Number(o.amount) || 0;
+consumedCells.add(cellKey(o));
+});
+grpNote = ` / 같은 코멘트가 ${sib.length + 1}개 객실(${[ c ].concat(sib).map(o => roomDisp(o.room) + "호").join("·")})에 복사돼 있어 한 예약(다객실)으로 합산`;
+}
+}
+const d = sheetAmt - (row.amount || 0);
+let missRoomHint = "";
+if (grpNote && d < 0) {
+const per = Number(c.amount) || 0, need = per > 0 ? Math.round(-d / per) : 0;
+if (need >= 1 && Math.abs(sheetAmt + need * per - Number(row.amount)) <= epsG) {
+const ds0 = fmtDate(c.date);
+const cand = sheetCells.filter(o => o.noComment && Number(o.amount) === per && fmtDate(o.date) === ds0);
+if (cand.length >= need) missRoomHint = ` — 같은 날 코멘트 없이 ${per.toLocaleString()}원만 적힌 칸(${cand.slice(0, 4).map(o => roomDisp(o.room) + "호").join("·")}${cand.length > 4 ? " 등" : ""})이 빠진 객실일 수 있음, 코멘트 확인`;
+}
+}
+const amtNote = row.amount != null && Math.abs(d) > Math.max(tolerance, pctRoundEps(row)) ? ` / 금액도 차이 ${d > 0 ? "+" : ""}${d.toLocaleString()}원(시트 ${sheetAmt.toLocaleString()} ↔ 플랫폼 ${Number(row.amount).toLocaleString()})${grpNote && d < 0 ? " — 객실 일부가 시트에 빠졌거나 다른 코멘트로 적혔을 수 있음" + missRoomHint : ""}` : "";
+const tieNote = (found.tie && !grpNote ? " / 같은 근거의 후보 셀이 여러 개라 한 곳을 골랐음" : "") + splitNote + grpNote;
+const isOwner = entry.channelType === "FLAT 자체예약" && /소유주/.test(firstLine);
+const uIdx = unconfirmedIdxByCell[found.ck];
+if (uIdx !== undefined) replacedUnconfirmed.add(uIdx);
+if (isOwner) {
+reconciled.push({
+status: "일치",
+date: c.date,
+room: c.room,
+channel: entry.channelType,
+sheetAmount: sheetAmt,
+platformAmount: row.amount,
+diff: row.amount != null ? d : null,
+resNo: row.resNo,
+name: row.name,
+note: found.resHit ? "" : "소유주 예약(예약번호 없이 " + evid + "로 연결) — 확인 필요",
+basis: `소유주 예약 — 시트 ${roomDisp(c.room)}호 "${firstLine.slice(0, 20)}" 셀과 ${evid}로 연결${amtNote}${tieNote}`,
+fromSheet: false,
+secondPass: true
+});
+return;
+}
+const cellCh = findChannelDef(c.channel);
+const cellRn = normKey(c.reservationNo);
+let kind;
+if (found.resHit && cellCh !== entry.channelType) kind = "channel"; else if (!found.resHit && cellRn && cellRn !== normKey(row.resNo)) kind = "resNoWrong"; else if (!found.resHit && !cellRn) kind = "resNoMissing"; else kind = "resNoWrong";
+const K = SECOND_PASS_KIND[kind];
+let why;
+if (kind === "channel") why = cellCh ? `시트엔 플랫폼이 "${c.channel}"(으)로 적혀 있음` : `시트 코멘트에 플랫폼명이 없거나 알아볼 수 없게 적힘(${chLineIdx > 0 ? chLineIdx + 1 + "번째 줄" : "첫 줄"}: "${chLine.slice(0, 20)}")`; else if (kind === "resNoMissing") why = "시트 코멘트에 예약번호가 없음" + (cellCh ? "" : " — 플랫폼명도 인식 안 됨"); else why = `시트엔 예약번호가 ${c.reservationNo}(으)로 적혀 있음 — 실제 ${entry.channelType} 예약번호는 ${row.resNo}`;
+const weak = found.weakOnly ? " (날짜·채널·금액만 일치하는 약한 근거)" : "";
+reconciled.push({
+status: "예약정보 오류",
+errKind: K.label,
+errType: K.type,
+date: c.date,
+room: c.room,
+channel: entry.channelType,
+sheetAmount: sheetAmt,
+platformAmount: row.amount,
+diff: row.amount != null ? d : null,
+resNo: row.resNo,
+sheetResNo: c.reservationNo || null,
+name: row.name,
+note: K.label + " — 확인 필요",
+basis: `[${K.label}] 시트 ${roomDisp(c.room)}호에 ${evid}(이)가 일치하는 셀이 있어 ${entry.channelType} 예약으로 식별 — ${why}${weak}${amtNote}${tieNote}`,
+fromSheet: false,
+secondPass: true
+});
+return;
+}
+const eps0 = Math.max(tolerance, pctRoundEps(row));
+const sp = row.amount != null ? strayPool.find(p => p.left > 0 && p.ch === entry.channelType && p.date === row.checkin && Math.abs(p.amount - Number(row.amount)) <= eps0) : null;
+if (sp) {
+sp.left--;
+const rooms = sp.rows.map(x => roomDisp(x.room) + "호").join("·");
+const K = SECOND_PASS_KIND.resNoWrong;
+const why = sp.kind === "dup" ? `시트 ${rooms}(${sp.date})에 다른 예약번호 ${sp.g.resNo}가 같은 금액(${fmtWon0(sp.amount)})으로 ${sp.rows.length}칸 모두 적혀 있음 — 그중 한 칸이 이 예약일 가능성(코멘트 복사 후 번호 미수정)` : `시트 ${rooms}(${sp.date})에는 플랫폼에서 취소된 예약 ${sp.rows[0].resNo}의 번호가 ${fmtWon0(sp.amount)}으로 남아 있음 — 이 칸이 같은 날·같은 금액인 이 예약일 가능성(재예약·교체 후 옛 번호 남음)`;
+const linkNote = ` / 같은 날·같은 금액의 ${entry.channelType} 예약 ${row.resNoFull || row.resNo}(${row.name || "-"})가 시트에 없어 이 칸의 예약번호 오기입 가능성`;
+sp.rows.forEach(x => {
+if (!String(x.basis || "").includes(linkNote)) x.basis = (x.basis || "") + linkNote;
+});
+reconciled.push({
+status: "예약정보 오류",
+errKind: K.label,
+errType: K.type,
+date: excelSerialToDate(row.checkin),
+room: sp.rows.map(x => x.room).join("·"),
+channel: entry.channelType,
+sheetAmount: sp.amount,
+platformAmount: row.amount,
+diff: row.amount != null ? sp.amount - row.amount : null,
+resNo: row.resNo,
+sheetResNo: sp.kind === "dup" ? sp.g.resNo : sp.rows[0].resNo,
+name: row.name,
+note: K.label + " — 확인 필요",
+basis: `[${K.label}] 이 ${entry.channelType} 예약(${row.resNoFull || row.resNo}, ${row.name || "-"}, ${fmtWon0(Number(row.amount) || 0)})은 시트에 번호가 없음 — ${why}`,
+fromSheet: false,
+secondPass: true
+});
+return;
+}
+reconciled.push({
+status: "시트미기재",
+date: excelSerialToDate(row.checkin),
+room: null,
+channel: entry.channelType || "(미인식)",
+sheetAmount: null,
+platformAmount: row.amount,
+diff: null,
+resNo: row.resNo,
+name: row.name,
+note: "",
+basis: canSecondPass ? "플랫폼 DB에는 있으나 구글시트에서 매칭되는 셀을 찾지 못함(체크인 ±1일 셀의 예약번호·전화번호·예약자명까지 대조해도 없음)" : "플랫폼 DB에는 있으나 구글시트에서 매칭되는 셀을 찾지 못함",
+fromSheet: false
+});
+});
+});
+reconciled.forEach(r => {
+delete r._dupFullGroup;
+});
+if (replacedUnconfirmed.size) {
+reconciled = reconciled.filter((r, i) => !replacedUnconfirmed.has(i));
+}
+const dupGroups = {};
+reconciled.forEach(r => {
+if (!r.fromSheet || !r.resNo) return;
+if (r.sheetAmount === null || r.sheetAmount === undefined || r.sheetAmount === 0) return;
+const dateKey = fmtDate(r.date);
+if (!dateKey) return;
+const k = (r.channel || "") + "|" + normKey(r.resNo) + "|" + dateKey;
+(dupGroups[k] = dupGroups[k] || []).push(r);
+});
+Object.values(dupGroups).forEach(group => {
+const byAmount = {};
+group.forEach(r => {
+(byAmount[r.sheetAmount] = byAmount[r.sheetAmount] || []).push(r);
+});
+Object.values(byAmount).forEach(sameAmtGroup => {
+const distinctRooms = new Set(sameAmtGroup.map(r => r.room).filter(Boolean));
+if (distinctRooms.size < 2) return;
+const roomList = Array.from(distinctRooms).map(roomDisp).join("·");
+const dateStr = fmtDate(sameAmtGroup[0].date);
+const amtStr = Number(sameAmtGroup[0].sheetAmount).toLocaleString("ko-KR");
+const dupNote = `시트 중복 의심 — 같은 예약번호·같은 금액(${amtStr}원)이 같은 날짜(${dateStr})에 서로 다른 방 ${distinctRooms.size}곳(${roomList})에 입력됨 — 한 예약이 같은 날 두 방에 동시에 들어갈 수 없으므로 중복 입력 가능성`;
+sameAmtGroup.forEach(r => {
+r.note = r.note ? r.note + " / " + dupNote : dupNote;
+});
+});
+});
+(function attachBuilding() {
+const bldByRes = {};
+platformFilesData.forEach(e => (e.rows || []).forEach(p => {
+if (!p.bld) return;
+[ p.resNo, p.resNoFull ].forEach(k => {
+const nk = normKey(k);
+if (nk) bldByRes[nk] = p.bld;
+});
+}));
+const KO = {
+main: "본관",
+annex: "신관"
+};
+reconciled.forEach(r => {
+const sb = r.room ? roomBld(r.room) : "";
+const pb = r.resNo ? bldByRes[normKey(r.resNo)] || "" : "";
+r.bld = sb || pb;
+if (sb && pb && sb !== pb && r.status !== "취소건") {
+const n = `동 다름 — 플랫폼은 ${KO[pb]} 객실 예약인데 시트는 ${roomDisp(r.room)}호에 적힘 — 확인 필요`;
+r.note = r.note ? r.note + " / " + n : n;
+}
+});
+})();
+document.getElementById("summaryCard").classList.remove("hidden");
+document.getElementById("tableCard").classList.remove("hidden");
+const chSel = document.getElementById("channelFilter");
+const channels = Array.from(new Set(reconciled.map(r => r.channel).filter(Boolean)));
+chSel.innerHTML = '<option value="">전체</option>' + channels.map(c => `<option value="${c}">${c}</option>`).join("");
+const monthSel = document.getElementById("monthFilter");
+const months = Array.from(new Set(reconciled.map(r => monthKeyOf(fmtDate(r.date) || "")).filter(m => m !== "(월미상)"))).sort();
+monthSel.innerHTML = '<option value="">전체</option>' + months.map(m => `<option value="${m}">${m}</option>`).join("");
+monthSel.value = "";
+reconAutoRange = null;
+{
+const ds = [];
+platformFilesData.forEach(e => (e.rows || []).forEach(r => {
+if (r.checkin) ds.push(r.checkin);
+if (r.checkout && r.checkin && r.checkout > r.checkin) ds.push(v3dAddDays(r.checkout, -1));
+}));
+ds.sort();
+if (ds.length) reconAutoRange = {
+from: ds[0],
+to: ds[ds.length - 1]
+};
+}
+document.getElementById("reconDateFrom").value = reconAutoRange ? reconAutoRange.from : "";
+document.getElementById("reconDateTo").value = reconAutoRange ? reconAutoRange.to : "";
+populateDateFilterOptions();
+renderAgg();
+diag("[대조] 총 대조 건수", reconciled.length);
+applyFilters();
+try {
+window.__srPlat = __srPlatSnap();
+if (window.__srRenderDay) window.__srRenderDay();
+} catch (e) {
+diag("[대조] 그날 표 연결 오류", e && e.message);
+}
+})();
+}
 /* ==== 옮김 끝 ==== */
-G.OPS = G.OPS || {}; G.OPS.Settle = G.OPS.Settle || {}; G.OPS.Settle.recon = { excelSerialToDate, normKey, parseAmount, extractChannelFromComment, extractReservationNo, isNonOtaCase, extractGuestName, pctRoundEps, resNoOrderKey, nightsBetween, buildSheetBook, mergeBooks, buildSheetSpans, buildSheetNights, CHANNEL_DEFS, detectChannel, findHeaderRow, parsePlatformFile, cmPayOf, mmStayOf, cmCompare, mmRun, mmParseSettle, MM_LABEL,
+function __runDay(o, run) {
+  o = o || {};
+  if ('sheetRows' in o) sheetRows = o.sheetRows; if ('sheetCacheSchemaStale' in o) sheetCacheSchemaStale = !!o.sheetCacheSchemaStale;
+  const alerts = [], el = id => ({ id, value: id === 'tolerance' ? String(o.tolerance || 0) : '', textContent: '', innerHTML: '', classList: { add() {}, remove() {}, toggle() {} } });
+  const els = {}, doc = { getElementById: id => els[id] || (els[id] = el(id)) };
+  const win = {};
+  run(doc, win, m => alerts.push(String(m)), () => {}, () => {}, () => {}, () => {}, () => null);
+  return { reconciled, reconPlatformSource, reconAutoRange, alerts, notice: els.compareNotice ? els.compareNotice.textContent : '' };
+}
+G.OPS = G.OPS || {}; G.OPS.Settle = G.OPS.Settle || {}; G.OPS.Settle.recon = { excelSerialToDate, normKey, parseAmount, extractChannelFromComment, extractReservationNo, isNonOtaCase, extractGuestName, pctRoundEps, resNoOrderKey, nightsBetween, buildSheetBook, mergeBooks, buildSheetSpans, buildSheetNights, CHANNEL_DEFS, detectChannel, findHeaderRow, parsePlatformFile, cmPayOf, mmStayOf, cmCompare, mmRun, mmParseSettle, MM_LABEL, findChannelDef, platExportEdge, isAfterExport, normRoom, monthKeyOf, roomBld, v3dAddDays, RES_ERR_TYPES, fmtWon0, dupSplitOk, dupSplitText, sheetRows, sheetCacheSchemaStale, reconciled, reconPlatformSource, reconAutoRange,
   setPlatformColors: v => { sheetPlatformColors = v; }, getPlatformColors: () => sheetPlatformColors,
   setInputs: o => { if ('sheetCells' in o) sheetCells = o.sheetCells; if ('sheetDates' in o) sheetDates = o.sheetDates; if ('sheetSpans' in o) sheetSpans = o.sheetSpans; if ('sheetBook' in o) sheetBook = o.sheetBook; if ('platformFilesData' in o) platformFilesData = o.platformFilesData; if ('mmSettleFiles' in o) mmSettleFiles = o.mmSettleFiles; __mmIdx = null; },
-  runMonth: (M, tol) => { mmRun(M, tol); return mmResult; } };
+  runMonth: (M, tol) => { mmRun(M, tol); return mmResult; },
+  runDay: o => __runDay(o, __runCompare) };
 })(typeof window !== "undefined" ? window : globalThis);

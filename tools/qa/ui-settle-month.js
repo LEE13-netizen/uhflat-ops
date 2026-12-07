@@ -1,4 +1,4 @@
-// 정산 엔진 분리(②) 월 매출 정산 같은 결과 확인 — docs/정산엔진-재설계.md 3-1
+// 정산 엔진 분리(②) 월 매출 정산 · 일일 정산대조 같은 결과 확인 — docs/정산엔진-재설계.md 3-1
 //   na/ 화면(관리자용)에 가짜 예약표(sales-fixture.py)와 가짜 아고다 정산 파일을 올리고 원본 mmRun(11월)을 돌린 결과와,
 //   같은 화면의 입력(예약표 칸 · 플랫폼 파일)을 새 모듈 js/settle/recon.js(OPS.Settle.recon.runMonth)에 넣은 결과가 같은지 본다.
 //   허용차 0원 · 1,000원 두 번. 결과 JSON 전체(예약 단위 상태 · 금액 · 차액 · 합계)를 비교한다. 가짜 자료만 쓴다.
@@ -46,6 +46,21 @@ const W = process.env.S || '.';
       return { same: a === bb, len: a.length, units, keys: Object.keys(o).slice(0, 12).join(','), diffAt: a === bb ? -1 : [...a].findIndex((ch, i) => ch !== bb[i]) };
     }, tol);
     rec(`월 매출(11월, 허용차 ${tol}원): 원본 mmRun과 새 모듈 결과가 글자까지 같음`, r.same && r.len > 200, `${r.len}자 · 항목 ${r.keys}${r.same ? '' : ' · 처음 다른 곳 ' + r.diffAt}`);
+  }
+  // 일일 정산대조: 원본 = na/ 화면의 "대조 실행" 단추(허용차 입력 칸), 새 모듈 = OPS.Settle.recon.runDay(같은 입력)
+  for (const tol of [0, 1000]) {
+    const r = await page.evaluate(t => {
+      document.getElementById('tolerance').value = String(t);
+      document.getElementById('runCompare').click();
+      const a = JSON.stringify({ rec: reconciled, src: reconPlatformSource, range: reconAutoRange });
+      const S = window.OPS.Settle.recon;
+      S.setInputs({ sheetCells, sheetDates, sheetSpans, sheetBook, platformFilesData, mmSettleFiles });
+      const o = S.runDay({ sheetRows, sheetCacheSchemaStale, tolerance: t });
+      const bb = JSON.stringify({ rec: o.reconciled, src: o.reconPlatformSource, range: o.reconAutoRange });
+      const st = {}; reconciled.forEach(x => { st[x.status] = (st[x.status] || 0) + 1; });
+      return { same: a === bb, n: reconciled.length, st: JSON.stringify(st), len: a.length, diffAt: a === bb ? -1 : [...a].findIndex((ch, i) => ch !== bb[i]) };
+    }, tol);
+    rec(`일일 정산대조(허용차 ${tol}원): 원본 "대조 실행" 결과와 새 모듈 결과가 글자까지 같음`, r.same && r.n > 0, `${r.n}건 ${r.st} · ${r.len}자${r.same ? '' : ' · 처음 다른 곳 ' + r.diffAt}`);
   }
   const bad = log.filter(l => /pageerror/.test(l) && !/Chart|forge|JSZip|Failed to load|net::/.test(l));
   rec('화면 오류 없음', bad.length === 0, bad.slice(0, 3).join(' | ') || '0');

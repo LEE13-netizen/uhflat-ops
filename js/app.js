@@ -4758,7 +4758,8 @@
     if (!P.need.length && !P.sent.length && !P.off.length) return "";
     const w = noteWin(), via = noteVia(), sc = !OPS.isMgr(st.role) && bScoped() ? scopeB() : "";
     const others = multiB() ? boardM().buildings.filter(b => b.id !== st.svcB && (!sc || b.id === sc)).map(b => ({ b, n: noteParts(all.filter(x => x.r.b === b.id)).need.length })).filter(o => o.n) : [];
-    const btn = x => `<button type="button" class="noteb1" data-svc="send" data-id="${esc(x.id)}" aria-label="${esc(x.r.no)}호 안내 보냄"><b>${esc(x.r.no)}</b> <span>안내 보냄</span></button>`;
+    // 방마다 한 줄: 호수 · (0028 뒤 연락처가 들어갈 자리 — 지금은 비워 둔다. 번호를 읽지도 넣지도 않는다) · [안내 보냄]
+    const btn = x => `<div class="noter"><b>${esc(x.r.no)}</b><span class="notect"></span><button type="button" class="noteb1" data-svc="send" data-id="${esc(x.id)}" aria-label="${esc(x.r.no)}호 안내 보냄">안내 보냄</button></div>`;
     const sentRow = x => { const s = x.s.sent; return `<div class="notes1"><b>${esc(x.r.no)}</b><span>${esc(s.via || "")}${s.via ? " · " : ""}${esc(tAt(s))} · ${esc(nameOf(s.uid, s.by) || s.by || "")}</span><button type="button" class="lnk" data-svc="unsend" data-id="${esc(x.id)}" aria-label="${esc(x.r.no)}호 안내 보냄 취소">취소</button></div>`; };
     const offRow = x => `<div class="notes1"><b>${esc(x.r.no)}</b><span>${esc(noteWhy(x))}</span><button type="button" class="lnk" data-svc="send" data-id="${esc(x.id)}" aria-label="${esc(x.r.no)}호 안내 보냄">안내 보냄</button></div>`;
     const fold = (k, title, n, body, hint) => n ? `<details class="notef" data-fold="${k}" ${st.fold && st.fold[k] ? "open" : ""}><summary>${title} <b>${n}</b>실</summary><p class="sub hint">${hint}</p><div class="notesl">${body}</div></details>` : "";

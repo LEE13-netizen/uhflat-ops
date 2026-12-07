@@ -103,7 +103,16 @@
 
   // ---------- na/ 화면 규칙 그대로 ----------
   const rkey = (day, b, room) => day + "|" + b + "|" + room;
-  const prices = book => book.prices || CL().DEFAULT_PRICES;
+  // 단가(대표 결정 12-07 "단가는 한 곳, 지난 날짜는 그날 단가"): book.priceHist = [{ from: "YYYY-MM-DD", prices }] 가 있으면
+  //   그 날짜에 맞는 가장 최근 판(없으면 na/ 기본 단가 DEFAULT_PRICES). 없으면 예전처럼 book.prices(정산 탭 단가) → 기본값
+  function prices(book, day) {
+    const D = CL().DEFAULT_PRICES, H = book.priceHist;
+    if (H && H.length) {
+      const h = H.filter(x => x && x.from && (!day || x.from <= day)).sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0)).pop();
+      return h ? CL().mergePrices(D, h.prices) : D;
+    }
+    return book.prices || D;
+  }
   function finalStatus(book, day, b, x) { const o = book.ovr[rkey(day, b, x.room)]; if (o) return o; return x.status === "noshow" ? "skip" : x.status; }
   const delivOn = (book, b) => b === "main" ? book.delivOn.main !== false : !!book.delivOn.annex;
   function delivery(book, day, b) {
@@ -127,7 +136,7 @@
   // 금액: 엔진 dayAmount(본관 배달은 D 재실에 이미 더했으므로 배달 0, 신관은 배달 횟수 × 배달 단가) — na/ 열 복사와 같은 기준
   function dayAmount(book, day, b) {
     const c = dayCounts(book, day, b); if (!c) return null;
-    return CL().dayAmount(b, c, b === "main" ? 0 : delivery(book, day, b), prices(book));
+    return CL().dayAmount(b, c, b === "main" ? 0 : delivery(book, day, b), prices(book, day));
   }
   const settleDay = (book, b, day) => (book.settle && book.settle.days[b] && book.settle.days[b][day]) || null;
   function roomsOf(book, b, t) { let mx = 0; Object.values(book.days).forEach(D => { const L = D && D[b] && D[b].list; if (L) mx = Math.max(mx, L.filter(x => x.type === t).length); }); return mx; }
@@ -154,7 +163,7 @@
   function month(book, ym) {
     const [Y, M] = ym.split("-").map(Number), n = new Date(Y, M, 0).getDate();
     const days = Array.from({ length: n }, (_, i) => ym + "-" + String(i + 1).padStart(2, "0"));
-    const P = prices(book), out = {};
+    const P = prices(book, days[days.length - 1]), out = {};   // 관리비 · 검산은 그 달 마지막 날 판
     BL.forEach(b => {
       let amt = 0, nd = 0, tot = 0, diffCells = 0;
       days.forEach(d => { const a = dayAmount(book, d, b); if (a === null) return; nd++; amt += a; const c = dayCounts(book, d, b); KINDS.forEach(k => CL().BLDG[b].types.forEach(t => { tot += c[t][k]; })); diffCells += dayDiff(book, d, b).cells.length; });
@@ -165,5 +174,68 @@
     return out;
   }
 
-  G.SettleClean = { emptyBook, readFile, scrub, finalStatus, delivOn, delivery, dayCounts, dayCountsBase, dayAmount, settleDay, roomsOf, doneInfo, dayDiff, needs, month, rkey, prices, BL, KINDS, DV_TYPE, ENGINE_VER };
+  // ---------- OPS 청소 완료 기록 → 하루 기록(대표 결정 12-07 "파일 올리기가 아니라 OPS 청소 기록으로 자동") ----------
+  //   roomSvc(날짜__객실id) 완료 도장 안의 kind(청소 종류) · rtype(객실구분) — 작업 세션 A가 남김. 퇴실은 done 우선, 없으면 cleaned. 재실은 done.
+  //   셈: 완료 도장 + 종류 + 객실구분이 있으면 정비 1회. 재실 청소 X(reply refuse) · 연장(ext) · 무응답(reply none, 완료 없음)은 정비X.
+  //   추측하지 않음: 종류 칸이 없는 완료(기록 형식 전) · 종류 "" · 객실구분을 정산 줄에 못 맞춤 · 완료 없이 끝난 퇴실 → 확인 필요.
+  //   노쇼는 OPS에 기록이 없어(6단계 전) 셀 수 없음 → 화면에 확인 필요로 밝힘.
+  //   배달(문앞) = 그날 그 동의 불출 완료 1건 = 1회(대표 답 12-07, 품목 수와 무관, 같은 객실 2건이면 2회 — 청소표 실제 방식과 맞는지 확인 필요).
+  const OPS_KIND = { "객실청소": "청소", "전체재실": "전체", "재실청소": "재실" };
+  // 엔진 mapType과 같은 규칙(엔진은 이 함수를 밖에 내놓지 않아 같은 글을 옮김 — 시험에서 엔진 청소표 읽기와 대조)
+  function mapType(b, raw) {
+    const t = sv(raw); if (!t) return null; const B = CL().BLDG;
+    if (b === "main") { const k = t.replace(/\(.*?\)/g, "").replace(/\s+/g, "").toUpperCase(); return B.main.types.includes(k) ? k : null; }
+    const AC = { FS: "Family Suite", FT: "Family Twin", ST: "Standard Twin", SD: "Studio Double" };
+    const code = (t.match(/^[A-Za-z]{2}/) || [""])[0].toUpperCase(); if (AC[code]) return AC[code];
+    return B.annex.types.find(x => t.replace(/\s+/g, "").toLowerCase().startsWith(x.replace(/\s+/g, "").toLowerCase())) || null;
+  }
+  function bOf(id, master) { const r = master && master.rooms && master.rooms[id]; const b = (r && r.b) || String(id || "").split("-")[0]; return b === "main" || b === "annex" ? b : null; }
+  function noOf(id, master) { const r = master && master.rooms && master.rooms[id]; return String((r && r.no) || String(id || "").split("-").slice(1).join("-")); }
+  function fromOps(book, day, svc, dels, master) {
+    const recs = { main: null, annex: null }, mk = b => recs[b] || (recs[b] = { src: "ops", counts: CL().emptyCounts(b), noShow: CL().emptyCounts(b), skipped: CL().emptyCounts(b), list: [], hasDelivCol: true, delivSum: 0, rows: 0, other: {}, issues: [] });
+    let unknownB = 0;
+    (svc || []).filter(d => d.date === day).forEach(d => {
+      const id = d.roomId || String(d.id || "").split("__")[1] || "", b = bOf(id, master);
+      if (!b) { unknownB++; return; }
+      const R = mk(b), room = noOf(id, master), rt = master && master.rooms && master.rooms[id] && master.rooms[id].type;
+      R.rows++;
+      const st = d.done || d.cleaned || null;
+      const issue = (code, text) => R.issues.push({ code, room, row: "", text });
+      if (st) {
+        if (!("kind" in st)) { issue("nokind", "완료 기록에 청소 종류가 없음(기록 형식이 들어오기 전 완료) — 청소표로 확인"); return; }
+        const kind = OPS_KIND[st.kind];
+        if (!kind) { issue("nokind", "청소 대상 목록에 없던 객실을 완료함(종류 없음) — 종류 확인"); return; }
+        const type = mapType(b, st.rtype || rt);
+        if (!type) { issue("notype", `객실구분 "${sv(st.rtype || rt) || "(빈칸)"}"을 정산 줄에 맞추지 못함 — 객실 마스터 확인`); return; }
+        R.list.push({ room, row: "", type, kind, status: "count", reason: "OPS 완료 기록", review: false, opt: "", done: true, memo: false, deliv: 0 });
+        return;
+      }
+      const type = mapType(b, rt);
+      const skip = reason => R.list.push({ room, row: "", type: type || "", kind: "", status: "skip", reason, review: false, opt: "", done: false, memo: false, deliv: 0 });
+      if (d.ext) return skip("연장(OPS)");
+      if (d.reply && d.reply.type === "refuse") return skip("청소 X(OPS 손님 거부)");
+      if (d.reply && d.reply.type === "none") return skip("무응답 · 완료 없음(OPS)");
+      if (d.co || d.start) issue("open", "청소를 시작했거나 퇴실했는데 완료 기록이 없음 — 완료 누락인지 확인");
+    });
+    (dels || []).filter(x => x.date === day && x.done && !x.cancel && !x.fail).forEach(x => { const b = (x.b === "main" || x.b === "annex") ? x.b : bOf(x.roomId, master); if (b) mk(b).delivSum++; });
+    BL.forEach(b => {
+      const R = recs[b]; if (!R) return;
+      R.list.forEach(x => { if (!x.type || !KINDS.includes(x.kind)) return; if (x.status === "count") R.counts[x.type][x.kind]++; });
+      book.days[day] = book.days[day] || {};
+      book.days[day][b] = R;
+    });
+    return { any: !!(recs.main || recs.annex), unknownB };
+  }
+  // 두 기록(OPS 자동 · 청소표 파일)의 하루 건수 비교 — 다른 칸 목록
+  function compareDay(a, f, day) {
+    const out = [];
+    BL.forEach(b => {
+      const x = dayCounts(a, day, b), y = dayCounts(f, day, b); if (!x || !y) return;
+      CL().BLDG[b].types.forEach(t => KINDS.forEach(k => { if (x[t][k] !== y[t][k]) out.push({ b, t, k, ops: x[t][k], file: y[t][k] }); }));
+      const dx = delivery(a, day, b), dy = delivery(f, day, b); if (dx !== dy) out.push({ b, t: null, k: "배달", ops: dx, file: dy });
+    });
+    return out;
+  }
+
+  G.SettleClean = { emptyBook, readFile, scrub, fromOps, compareDay, mapType, OPS_KIND, finalStatus, delivOn, delivery, dayCounts, dayCountsBase, dayAmount, settleDay, roomsOf, doneInfo, dayDiff, needs, month, rkey, prices, BL, KINDS, DV_TYPE, ENGINE_VER };
 })(typeof window !== "undefined" ? window : globalThis);

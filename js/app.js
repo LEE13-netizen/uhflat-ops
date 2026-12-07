@@ -4654,7 +4654,7 @@
   //   일일 정산 = 프론트 전원 · 관리 부서 · OWNER(서버 settle_result_ok) / 나머지 = OWNER · 책임 매니저 · 프론트 · 관리 부서장(서버 na_err_ok). 키핑 · 시설 부서장 제외
   const SETTLE_MENU = [
     ["db", "settle/db.html", "settleDbLink", "DB 명단", "윙스 + 예약표 → 서초 DB 16열 파일"],
-    ["clean", "settle/clean.html", "settleCleanLink", "청소 정산", "그날 청소 건수 · 청소비 · 정산 탭 대조"],
+    ["clean", "settle/clean.html", "settleCleanLink", "청소 정산", "OPS 청소 완료 기록으로 자동 · 그날 단가"],
     ["daily", "settle/", "settleLink", "일일 정산", "파일만 올리면 정상 완료 / 불일치"],
     ["month", "settle/month.html", "settleMonthLink", "월 정산", "그 달 귀속 매출 대조"]];
   const settleCan = {

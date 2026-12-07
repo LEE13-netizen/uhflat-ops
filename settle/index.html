@@ -50,6 +50,7 @@ main{padding:var(--sp-4) 0 var(--sp-6)}
 .big b{display:block;font-size:var(--fs-num);line-height:1.2;font-variant-numeric:tabular-nums;word-break:break-all}
 .big .d b.neg{color:var(--c-danger)}
 @media (max-width:560px){.big{grid-template-columns:1fr}.big b{font-size:24px}}
+.steps{margin:0 0 var(--sp-3);font-size:var(--fs-sub);line-height:1.7}.steps span{white-space:normal}.steps .now{font-weight:700;text-decoration:underline;text-underline-offset:3px}.steps .done{color:var(--muted)}
 .verdict{display:flex;gap:var(--sp-2);align-items:center;padding:var(--sp-3);border-radius:var(--r-s);font-weight:700;font-size:var(--fs-title)}
 .verdict.ok{background:var(--c-ok-bg);color:var(--c-ok)}
 .verdict.bad{background:var(--c-danger-bg);color:var(--c-danger)}
@@ -94,11 +95,12 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   <span class="who" id="who"></span>
 </div></header>
 <main class="wrap">
+  <p class="steps" id="steps" aria-live="polite"></p>
   <section class="card" id="upCard">
     <h2>파일 올리기</h2>
     <p class="sub">예약표 1개와 플랫폼 파일(아고다 · 야놀자 등)을 <b>한 번에</b> 고르면 바로 대조합니다. 기간은 플랫폼 파일에서 정하고, 허용차는 기준값(<span id="tolTxt">0</span>원)을 씁니다. 원본 파일은 저장하지 않습니다.</p>
     <label class="drop" id="drop">
-      <b>여기를 눌러 파일 고르기</b>
+      <b>여기를 눌러 파일 올리기</b>
       <span class="sub" style="margin:0">컴퓨터에서는 파일을 끌어다 놓아도 됩니다 (.xlsx · .xls · .csv)</span>
       <input type="file" id="pick" class="sr" multiple accept=".xlsx,.xls,.csv,.xlsm">
     </label>
@@ -137,7 +139,10 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     $("who").textContent = (S.me && S.me.name ? S.me.name : "") + (S.mode === "local" ? " · 시험판(이 기기 저장)" : "");
     try { const c = await S.api.config(); st.tol = Number(c.tolerance) || 0; } catch (e) { st.tol = 0; }
     $("tolTxt").textContent = st.tol.toLocaleString("ko-KR");
+    steps(0);
   });
+  // 다음 할 일: ① 파일 올리기 → ② 결과 확인 → ③ 불일치 줄마다 특이사항(결과 등급 단추만 안내)
+  function steps(cur, one, two, three) { SettleStore.steps($("steps"), [one || "예약표 + 플랫폼 파일을 한 번에 올리기", two || "결과 확인", three || "불일치가 있으면 줄마다 [특이사항 남기기]"], cur); }
 
   // ---------- 파일 받기(누르기 · 끌어다 놓기) ----------
   const drop = $("drop");
@@ -157,13 +162,13 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
         const buf = await f.arrayBuffer();
         st.files.push({ name: f.name, bytes: new Uint8Array(buf), sha256: await SettleStore.sha256(buf) });
       }
-    } catch (e) { showErr(["파일을 읽지 못했습니다 — " + (e.message || e)]); return; }
+    } catch (e) { showErr(["파일을 읽지 못했습니다 — " + (e.message || e)]); steps(0, "파일 다시 올리기(위 빨간 줄 확인)"); return; }
     // 계산이 화면을 멈추지 않게 한 박자 쉬고
     await new Promise(r => setTimeout(r, 30));
     let res;
     try { res = SettleDaily.run(st.files, st.tol); } catch (e) { console.error(e); showErr(["대조 중 오류가 났습니다 — " + SettleDaily.maskLong(e.message || e) + ". 같은 파일을 na/ 야간 검수의 정산 대조로 확인해 주세요."]); return; }
     await drawFiles(res, S);
-    if (res.errors.length) { showErr(res.errors); return; }
+    if (res.errors.length) { showErr(res.errors); steps(0, "파일 다시 올리기(위 빨간 줄 확인)"); return; }
     st.res = res;
     drawResult(res);
     await save(S, false);
@@ -190,6 +195,9 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     $("tDiff").textContent = signWon(r.totals.diff);
     $("tDiff").className = r.totals.diff ? "neg" : "";
     const V = r.status === "정상 완료" ? ["ok", "✓ 정상 완료", ""] : r.status === "확인 대기" ? ["wait", "! 대조하지 못했습니다", "플랫폼 파일이 없어 금액을 비교하지 못했습니다 — 플랫폼 파일을 함께 올려 주세요."] : ["bad", `! 불일치 ${r.problems.length}건`, "아래 줄을 확인하고, 처리할 내용은 [특이사항 남기기]로 기록하세요."];
+    if (r.status === "정상 완료") steps(-1, "파일 올림", "✓ 정상 완료", "할 일 없음");
+    else if (r.status === "확인 대기") steps(0, "플랫폼 파일을 함께 다시 올리기", "결과 확인");
+    else steps(2, "파일 올림", `불일치 ${r.problems.length}건 확인`, "줄마다 [특이사항 남기기]로 원인 · 조치 적기");
     $("verdict").innerHTML = `<div class="verdict ${V[0]}">${V[1]}</div>${V[2] ? `<p class="sub" style="margin:8px 0 0">${esc(V[2])}</p>` : ""}`;
     const notes = [];
     if (r.skipped.length) notes.push("대조하지 않은 예약(그 채널 파일이 없거나 파일 기간 밖): " + r.skipped.map(s => `${s.channel} ${s.n}건`).join(" · ") + " — 정상 완료는 올린 파일의 범위만 뜻합니다.");
@@ -236,7 +244,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     const f = document.createElement("form");
     f.innerHTML = `<label for="c${i}">원인 (고쳐도 됩니다)</label><textarea id="c${i}" maxlength="500" required>${esc(SettleDaily.maskLong(p.status + " — " + p.reason).slice(0, 500))}</textarea>
       <label for="a${i}">조치 (선택)</label><textarea id="a${i}" maxlength="500" placeholder="예: 예약표 금액 수정함, 플랫폼에 문의함"></textarea>
-      <div class="act"><button class="btn main" type="submit">저장</button><button class="btn" type="button" data-x>닫기</button></div>`;
+      <div class="act"><button class="btn main" type="submit">특이사항 저장</button><button class="btn" type="button" data-x>닫기</button></div>`;
     li.appendChild(f);
     f.querySelector("[data-x]").onclick = () => f.remove();
     f.onsubmit = async ev => {

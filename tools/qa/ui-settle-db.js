@@ -64,7 +64,7 @@ const NAME = ['HongSecretGuest', 'KimSecretGuest'], PHONE = ['010-2345-6789', '0
   const pg = await c2.newPage(); const log = [];
   pg.on('console', m => log.push(m.text())); pg.on('pageerror', e => log.push('pageerror: ' + e.message.slice(0, 200)));
   pg.on('dialog', d => { log.push('dialog: ' + d.message()); d.dismiss(); });
-  await pg.goto(BASE + 'settle/db.html'); await pg.waitForTimeout(1000);
+  await pg.goto(BASE + 'settle/db.html?grade=detail'); await pg.waitForTimeout(1000);
   const files = [wgP, shP].map(p => [path.basename(p), Array.from(fs.readFileSync(p))]);
   const put = () => pg.evaluate(async fs2 => { await window.__settleDbTake(fs2.map(([n, b]) => new File([new Uint8Array(b)], n))); }, files);
   await put(); await pg.waitForSelector('#resCard:not([hidden])', { timeout: 15000 }).catch(() => {});
@@ -93,9 +93,9 @@ const NAME = ['HongSecretGuest', 'KimSecretGuest'], PHONE = ['010-2345-6789', '0
   const m = await pg.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, tap: Math.min(...[...document.querySelectorAll('.btn, select')].filter(e => e.offsetParent).map(e => e.getBoundingClientRect().height)) }));
   rec('휴대폰 폭(375): 가로로 밀리지 않음 · 누르는 곳 44 이상', m.sw <= m.cw && m.tap >= 44, JSON.stringify(m));
   await pg.screenshot({ path: path.join(W, 'shots', 'settle-db-375.png'), fullPage: true }).catch(() => {});
-  const p3 = await c2.newPage(); await p3.goto(BASE + 'settle/db.html?grade=none'); await p3.waitForTimeout(800);
+  const p3 = await c2.newPage(); await p3.goto(BASE + 'settle/db.html?grade=staff'); await p3.waitForTimeout(800);
   const blk = await p3.evaluate(() => (document.getElementById('stBlock') || {}).textContent || '');
-  rec('권한 없는 계정: 막힘', /권한 없음/.test(blk), blk.slice(0, 40));
+  rec('프론트 일반 직원: DB 명단은 권한 없음(주소로 들어와도)', /권한 없음/.test(blk), blk.slice(0, 40));
   const bad = log.filter(l => /pageerror|dialog/.test(l));
   rec('화면 오류 · 브라우저 확인창 없음', bad.length === 0, bad.slice(0, 3).join(' | ') || '0');
   await b.close();

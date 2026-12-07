@@ -90,7 +90,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
 <script src="../web/config.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="../js/settle/recon.js"></script>
-<script src="settle-store.js"></script>
+<script>window.SETTLE_MENU = "month";</script><script src="settle-store.js"></script>
 <script src="month-calc.js"></script>
 </head>
 <body>
@@ -139,7 +139,6 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
 
   SettleStore.ready().then(async S => {
     if (S.mode === "nologin") return;
-    if (!S.me.detail) { const d = document.createElement("div"); d.id = "stBlock"; d.className = "block"; d.innerHTML = '<div><b>권한 없음 — 월 정산은 프론트 책임자 · 부서장 · 관리자만 봅니다</b><p>일일 정산 · 청소 정산은 OPS 메뉴에서 열 수 있습니다.</p><a class="btn main" href="../">OPS로 가기</a></div>'; document.body.appendChild(d); S.mode = "nologin"; return; }
     $("who").textContent = (S.me.name || "") + (S.mode === "local" ? " · 시험판(이 기기 저장)" : "");
     try { const c = await S.api.config(); st.tol = Number(c.tolerance) || 0; } catch (e) { st.tol = 0; }
     $("tolTxt").textContent = st.tol.toLocaleString("ko-KR");

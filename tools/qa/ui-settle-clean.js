@@ -207,7 +207,9 @@ function makeBook(day) {
     const rooms = {}; ['1201', '1202', '1203', '1204', '1205', '1206', '1207'].forEach(n => { rooms['main-' + n] = { b: 'main', no: n, type: '' }; }); rooms['annex-101'] = { b: 'annex', no: '101', type: 'FS' };
     localStorage.setItem('opsFrame:v1:roomSvc', JSON.stringify(svc));
     localStorage.setItem('opsFrame:v1:deliveries', JSON.stringify(dels));
-    localStorage.setItem('opsFrame:v1:property', JSON.stringify({ main: { rooms }, cleanPrices: { vendor: '가짜업체', hist: [{ from: d2, prices: { main: { A: { 청소: 30000, 재실: 15000 } } }, by: '시험', at: 1 }] } }));
+    localStorage.setItem('opsFrame:v1:property', JSON.stringify({ main: { rooms } }));
+    // 단가 · 업체 = 정산 기준값 한 곳(서버 settle_config, 시험판은 이 기기 opsSettleLocal:v1:cfg)
+    localStorage.setItem('opsSettleLocal:v1:cfg', JSON.stringify({ clean_vendor: '가짜업체', clean_prices: { hist: [{ from: d2, prices: { main: { A: { 청소: 30000, 재실: 15000 } } }, by: '시험', at: 1 }], delivOn: { main: true, annex: false } } }));
   }, [d1, d2]);
   await p5.evaluate(m => window.__settleCleanLoad(m), ym); await p5.waitForTimeout(500);
   const auto = await p5.evaluate(([d1, d2, d3]) => {
@@ -231,8 +233,13 @@ function makeBook(day) {
   // 새 단가 저장 = 새 판 덧붙임(지난 판 유지)
   await p5.selectOption('#daySel', d2); await p5.waitForTimeout(200);
   await p5.fill('#priceFrom', d3); await p5.fill('[data-price="main|A|청소"]', '31000'); await p5.click('#priceSave'); await p5.waitForTimeout(600);
-  const ph = await p5.evaluate(([d2, d3]) => { const doc = JSON.parse(localStorage.getItem('opsFrame:v1:property')).cleanPrices; return { n: doc.hist.length, froms: doc.hist.map(h => h.from).sort().join(','), a: doc.hist.find(h => h.from === d3).prices.main.A.청소 }; }, [d2, d3]);
-  rec('새 단가 저장: 적용 시작일부터의 새 판으로 덧붙임(지난 판 그대로)', ph.n === 2 && ph.froms === [d2, d3].join(',') && ph.a === 31000, JSON.stringify(ph));
+  const ph = await p5.evaluate(([d2, d3]) => { const doc = JSON.parse(localStorage.getItem('opsSettleLocal:v1:cfg')).clean_prices; return { n: doc.hist.length, froms: doc.hist.map(h => h.from).sort().join(','), a: doc.hist.find(h => h.from === d3).prices.main.A.청소, deliv: JSON.stringify(doc.delivOn), prop: Object.keys(JSON.parse(localStorage.getItem('opsFrame:v1:property'))).join(',') }; }, [d2, d3]);
+  rec('새 단가 저장: 정산 기준값(clean_prices)에 적용 시작일부터의 새 판으로 덧붙임(지난 판 · 배달 켜짐 그대로, 객실 설정 문서에는 안 씀)', ph.n === 2 && ph.froms === [d2, d3].join(',') && ph.a === 31000 && ph.deliv === '{"main":true,"annex":false}' && ph.prop === 'main', JSON.stringify(ph));
+  await p5.fill('#vendorIn', ''); await p5.click('#vendorSave'); await p5.waitForTimeout(300);
+  const vEmpty = await p5.textContent('#priceMsg');
+  await p5.fill('#vendorIn', '가짜업체2'); await p5.click('#vendorSave'); await p5.waitForTimeout(600);
+  const vAfter = await p5.evaluate(() => ({ cfg: JSON.parse(localStorage.getItem('opsSettleLocal:v1:cfg')).clean_vendor, head: document.getElementById('vendor').textContent }));
+  rec('업체 이름: 빈칸은 저장 안 함(안내) · 저장하면 정산 기준값(clean_vendor)과 제목에 반영', /업체 이름을 적어 주세요/.test(vEmpty) && vAfter.cfg === '가짜업체2' && /가짜업체2/.test(vAfter.head), `${vEmpty.trim()} · ${JSON.stringify(vAfter)}`);
   const runs5 = await p5.evaluate(() => (JSON.parse(localStorage.getItem('opsSettleLocal:v1') || '{}').runs || []).filter(r => r.kind === 'clean').map(r => r.period + ':' + r.status));
   rec('OPS 자동 기록 저장: 지난 날 요약만(건수 · 금액), 같은 결과는 다시 저장 안 함', runs5.length >= 2 && runs5.some(r => /-10:확인 대기/.test(r)), runs5.join(' '));
   const mt = await p5.evaluate(() => {

@@ -205,8 +205,8 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     $("srcLine").textContent = "OPS 청소 완료 기록을 불러오는 중…";
     const from = ym + "-01", to = (lastOf(ym) < kst() ? lastOf(ym) : kst());
     try {
-      const [svc, dels, M, P] = await Promise.all([S.api.opsRange("roomSvc", from, to), S.api.opsRange("deliveries", from, to), S.api.opsGet("property", "main"), S.api.opsGet("property", "cleanPrices")]);
-      master = M; priceDoc = P || {};
+      const [svc, dels, M, P] = await Promise.all([S.api.opsRange("roomSvc", from, to), S.api.opsRange("deliveries", from, to), S.api.opsGet("property", "main"), S.api.cleanCfg()]);
+      master = M; priceDoc = Object.assign({}, P.prices || {}, { vendor: P.vendor || "" });
       opsBook = C.emptyBook(); const ob = opsBook;
       ob.priceHist = Array.isArray(priceDoc.hist) ? priceDoc.hist : [];
       ob.delivOn = Object.assign({ main: true, annex: false }, priceDoc.delivOn || {});
@@ -455,11 +455,20 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     $("priceHist").innerHTML = H.length ? `<p class="sub">저장한 판: ${H.map(h => esc(h.from) + "부터" + (h.by ? " (" + esc(h.by) + ")" : "")).join(" · ")}</p>` : "";
     $("vendorIn").value = (priceDoc && priceDoc.vendor) || "";
   }
-  // 단가 · 업체 · 배달 켜짐은 서버 한 곳(ops_docs property "cleanPrices")에 둔다. 새 단가는 "적용 시작일"부터의 새 판으로 덧붙임(지난 판은 지우지 않음)
+  // 단가 · 업체는 서버 기준값 한 곳(settle_config 'clean_prices' · 'clean_vendor', DB 규칙 0036)에 둔다. 고치기 = 상세 등급, 바꾼 기록은 서버가 남김
+  // 새 단가는 "적용 시작일"부터의 새 판으로 덧붙임(지난 판은 지우지 않음, 서버 한도 200판)
   async function savePriceDoc(patch, msg) {
     const S = await SettleStore.ready(); if (S.mode === "nologin") return;
-    try { await S.api.opsMerge("property", "cleanPrices", patch); priceDoc = Object.assign({}, priceDoc, patch); $("priceMsg").innerHTML = `<span class="saved">✓ ${esc(msg)}</span>`; await loadMonth(loadedYm); }
-    catch (e) { $("priceMsg").innerHTML = `<span class="failed">! ${esc(e.message)}</span>`; }
+    try {
+      if ("vendor" in patch) {
+        if (!patch.vendor) { $("priceMsg").innerHTML = '<span class="failed">! 업체 이름을 적어 주세요</span>'; return; }
+        await S.api.putCleanCfg("clean_vendor", patch.vendor);
+      } else {
+        const hist = patch.hist.slice().sort((x, y) => (x.from < y.from ? -1 : 1)).slice(-200);
+        await S.api.putCleanCfg("clean_prices", { hist, delivOn: Object.assign({ main: true, annex: false }, priceDoc && priceDoc.delivOn) });
+      }
+      priceDoc = Object.assign({}, priceDoc, patch); $("priceMsg").innerHTML = `<span class="saved">✓ ${esc(msg)}</span>`; await loadMonth(loadedYm);
+    } catch (e) { $("priceMsg").innerHTML = `<span class="failed">! ${esc(e.message)}</span>`; }
   }
   $("priceSave").addEventListener("click", async () => {
     const from = $("priceFrom").value; if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) { $("priceMsg").innerHTML = '<span class="failed">! 적용 시작일을 골라 주세요</span>'; return; }

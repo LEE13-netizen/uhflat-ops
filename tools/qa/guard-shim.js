@@ -41,6 +41,11 @@ window.__naGuard = function (op, c, id, data, staff) {
   function check(c, id, old, neu) {
     const r = role();
     if (r === "MG" || r === "MN") return null;
+    if (c === "linenCfg") {   // 0031 린넨 기준표: SYSTEM OWNER · 키핑 부서장(개인 계정)만. 로그인 없는 시험판은 키핑 부서만
+      const A = window.OPS && window.OPS.Auth;
+      if (!(A ? (A.owner || (A.head && A.dept === "HK" && A.kind === "personal")) : r === "HK")) return "린넨 기준표 저장을 " + r + " 부서(키핑 부서장 아님)가 함";
+      return null;
+    }
     if (c === "tasks") {
       if (!old) {
         if ((neu.status || "") !== "접수") return "새 업무가 접수 상태가 아님(" + neu.status + ")";

@@ -219,9 +219,15 @@
   //   도장 안에 두므로 완료 취소 · 재실 요청 다시 저장으로 done이 지워지면 같이 지워진다. 모르는 값은 추측하지 않고 ""로 둔다.
   const DONE_KINDS = ["객실청소", "전체재실", "재실청소"];
   const doneSnap = o => ({ kind: o && DONE_KINDS.includes(o.kind) ? o.kind : "", rtype: clean(o && o.rtype, 20) });
+  // [web] 2026-12-07 린넨 투입 자동 기록(2026-12-06 대표 결정): 청소 끝 · 완료 도장에 그 객실에 넣은 린넨(큰수건 · 작은수건 · 침구 세트 수)을 같이 남긴다(추가 누름 0).
+  //   ln = "std"(기준표 기본값 그대로) · "edit"(그 자리에서 고침). ln이 없는 도장 = 미입력(기준표 없음 · 인실 없는 방 · 예전 기록) → 집계에서 뺀다(0장 사용과 구분, 설계 3-4)
+  //   새 칸은 도장 안의 bed · ln 둘(small · large는 예전부터 있던 칸). 서버 규칙(0020 · 0021)이 막지 않는 칸이다 — DB 변경 없음
+  const lnN = v => Math.max(0, Math.min(20, parseInt(v, 10) || 0));
+  const lnSnap = o => { const l = o && o.ln; return l && (l.mode === "std" || l.mode === "edit") ? { small: lnN(l.small), large: lnN(l.large), bed: lnN(l.bed), ln: l.mode } : {}; };
+  const lnLog = o => { const l = lnSnap(o); return l.ln ? ` (린넨 큰${l.large} 작${l.small} 침구${l.bed}${l.ln === "edit" ? " 고침" : ""})` : ""; };
 
   OPS.Svc = {
-    sid, rows, status, DONE_KINDS, doneSnap, vipWait, isReady, REQ_KINDS, NORET_TO, reqFull, reqText, RULE_MODES, WD, ruleOn, ruleDue, ruleFor, memoFor, ruleLabel, ruleSkip, hhmm, foNeeds, hkNeedsAck, foNeedsAck, foCoNeedsAck, hkTodo, forceDue, hkSort, summary, windowStart, stayWork,
+    sid, rows, status, DONE_KINDS, doneSnap, lnN, vipWait, isReady, REQ_KINDS, NORET_TO, reqFull, reqText, RULE_MODES, WD, ruleOn, ruleDue, ruleFor, memoFor, ruleLabel, ruleSkip, hhmm, foNeeds, hkNeedsAck, foNeedsAck, foCoNeedsAck, hkTodo, forceDue, hkSort, summary, windowStart, stayWork,
     // [web] 2026-12-07 재실 안내 발송 되살림(대표 결정 ⑮): 이력 글은 화면 단추 이름 그대로("안내 보냄")
     send: (date, id, cur, actor, via) => { const v = clean(via, 12); return write(date, id, cur, { sent: by(actor, { via: v }) }, actor, "안내 보냄" + (v ? "(" + v + ")" : "")); },
     unsend: (date, id, cur, actor) => write(date, id, cur, { sent: null }, actor, "안내 보냄 취소"),
@@ -288,7 +294,7 @@
     prio: (date, id, cur, actor, time) => write(date, id, cur, { prio: time ? by(actor, { time }) : null }, actor, time ? "우선 준비 " + time : "우선 해제"),
     // 키핑: 퇴실 객실 진행 단계
     start: (date, id, cur, actor) => write(date, id, cur, { start: by(actor), hkAck: by(actor) }, actor, "청소 시작"),   // [web] 시작 = 새 내용도 본 것
-    cleaned: (date, id, cur, actor, snap) => write(date, id, cur, { cleaned: by(actor, doneSnap(snap)) }, actor, "청소 끝·점검 대기"),
+    cleaned: (date, id, cur, actor, snap) => write(date, id, cur, { cleaned: by(actor, Object.assign(doneSnap(snap), lnSnap(snap))) }, actor, "청소 끝·점검 대기" + lnLog(snap)),
     setPwGiven: (date, id, cur, actor, on) => write(date, id, cur, { pwGiven: !!on }, actor, on ? "비번 제공 표시" : "비번 제공 해제"),
     // [web] 담당 바꾸기(청소표 담당보다 우선). name "" = 담당 없음, null = 청소표 담당으로 되돌리기
     //   [web] 2026-12-06 to = 계정 목록에서 고른 담당의 계정 id(있을 때만). "내 방"을 이름 글자가 아니라 계정으로 가리는 데 쓴다
@@ -299,7 +305,7 @@
     foAck: (date, id, cur, actor) => write(date, id, cur, { foAck: by(actor) }, actor, "프론트 확인(입실 가능)"),
     done: (date, id, cur, actor, small, large, snap) => {
       const n = v => Math.max(0, Math.min(20, parseInt(v, 10) || 0));
-      return write(date, id, cur, { done: by(actor, Object.assign({ small: n(small), large: n(large) }, doneSnap(snap))), hkAck: (cur && cur.hkAck) || by(actor) }, actor, "청소 완료" + (n(small) || n(large) ? ` (작${n(small)} 큰${n(large)})` : ""), { co: (cur && cur.co) || null });   // [web] 그사이 퇴실 완료가 취소됐으면 저장 안 함
+      return write(date, id, cur, { done: by(actor, Object.assign({ small: n(small), large: n(large) }, doneSnap(snap), lnSnap(snap))), hkAck: (cur && cur.hkAck) || by(actor) }, actor, "청소 완료" + (lnLog(snap) || (n(small) || n(large) ? ` (작${n(small)} 큰${n(large)})` : "")), { co: (cur && cur.co) || null });   // [web] 그사이 퇴실 완료가 취소됐으면 저장 안 함
     },
     // [web] 2026-11-30 시설 업무가 열린 채 입실 가능으로 바꾼 사유(객실 기록에 남김). tasks = 그때 열려 있던 시설 업무 id
     defectOk: (date, id, cur, actor, why, tasks) => write(date, id, cur, { defectOk: by(actor, { why: clean(why, 120), tasks: (tasks || []).slice(0, 10) }) }, actor, "하자 있는 채 입실 가능 — 사유: " + clean(why, 120)),

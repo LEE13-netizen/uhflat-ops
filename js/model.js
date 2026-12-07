@@ -98,6 +98,7 @@
     deliveries: "deliveries",
     stayIndex: "stayIndex",
     stock: "stock",
+    linenCfg: "linenCfg",   // [web] 2026-12-07 린넨 기준표(인실별 기본 수량 · 객실별 인실). 저장 = SYSTEM OWNER · 키핑 부서장(DB 규칙 0031)
     lostFound: "lostFound",
     settings: "settings"
   };

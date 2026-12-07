@@ -1826,3 +1826,28 @@ body.ctltv .notebar{display:none!important}
 .fofold>.folist{margin:0;padding:0 12px 12px}
 .fohint{margin:6px 0 0}
 .hvsent{margin:6px 0 0}
+
+/* 2026-12-07 린넨 투입 자동 기록: 청소 줄의 린넨 한 줄 · 수량 고치기 창 · 재고 화면의 기준표 카드 */
+.lnl{font-size:13px;color:var(--muted)}
+.lnl b{color:var(--ink)}
+.lnl.no{color:var(--warn)}
+.lnbtn{min-height:36px;white-space:nowrap}
+.fsln{display:block;margin-top:2px;line-height:1.5}
+.fsln .lnl{font-size:13px}
+.fsln .lnbtn{display:inline-flex;align-items:center;min-height:44px;padding:0 4px;margin-left:6px;font-size:13px}
+.lnrs{display:flex;flex-direction:column;gap:10px;margin:12px 0}
+.lnr{display:flex;align-items:center;gap:10px}
+.lnr>span{flex:1;font-weight:700}
+.lnr>b{min-width:36px;text-align:center;font-size:22px}
+.lnpm{min-width:52px;min-height:52px;font-size:22px;font-weight:700}
+.lntot{margin:8px 0;font-weight:600}
+.lnwarn{margin:8px 0;padding:8px 10px;border:1px solid var(--warn);border-radius:10px;background:var(--warn-bg);font-size:14px}
+.lntw{overflow-x:auto}
+.lnt{border-collapse:collapse;width:auto;min-width:280px;max-width:480px}
+.lnt th,.lnt td{padding:4px 8px;text-align:center;font-size:14px}
+.lnt th[scope="row"]{text-align:left;white-space:nowrap}
+.lnt input{width:64px;min-height:40px;text-align:center}
+.lncap{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px}
+.lncap .f{margin:0;flex:0 1 120px}
+.lncap .btn{min-height:44px}
+

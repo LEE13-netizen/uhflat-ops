@@ -162,24 +162,24 @@ async function step(id, fn) { if (process.env.ONLY && !new RegExp(process.env.ON
     const made = Object.values(await col('tasks')).find(x => /아기 침대/.test(x.title));
     await as(made ? made.toDept.toLowerCase() : 'hk', '2026-12-02T22:10:00+09:00'); await menu('work');
     const t = await viewText(); await shot('D1-night');
-    const hasCarry = /넘어온 것/.test(t), ho = cur.locator('[data-handoff]');
+    const hasCarry = /넘겨받은 일/.test(t), ho = cur.locator('[data-handoff]');
     if (await ho.count()) await tap(ho);
     const hos = Object.values(await col('handoffs')).concat(Object.values(await col('handovers')));
-    rec('D1 주간 프론트가 남긴 고객 요청이 야간에 넘어가는가', hasCarry ? 'PASS' : 'FAIL', `받은 부서 ${made && made.toDept}(${made && made.kind}) 야간 화면 "넘어온 것" 카드 ${hasCarry} · 인수 확인 기록 ${hos.length}건 (프론트→키핑 업무는 키핑 화면에서 확인)`);
+    rec('D1 주간 프론트가 남긴 고객 요청이 야간에 넘어가는가', hasCarry ? 'PASS' : 'FAIL', `받은 부서 ${made && made.toDept}(${made && made.kind}) 야간 화면 「인수인계 받기」 카드(넘겨받은 일) ${hasCarry} · 인수인계 기록 ${hos.length}건 (프론트→키핑 업무는 키핑 화면에서 확인)`);
   });
   await step('D2 청소·객실 상태도 인수인계에 들어가는가', async () => {
     const t = await viewText();
-    rec('D2 청소·객실 상태도 인수인계에 들어가는가', /입실 가능 아님|청소 안 된|미완료 객실/.test(t) ? 'PASS' : 'FAIL', /입실 가능 아님|청소 안 된|미완료 객실/.test(t) ? '작업대 "교대 전달"에 객실 미완료(입실 가능 아님·청소 안 된 재실)가 보임' : '넘어온 것은 업무·불출만. 객실 상태·메모형 전달사항이 인수인계에 안 들어감');
+    rec('D2 청소·객실 상태도 인수인계에 들어가는가', /입실 가능 아님|청소 안 된|미완료 객실/.test(t) ? 'PASS' : 'FAIL', /입실 가능 아님|청소 안 된|미완료 객실/.test(t) ? '작업대 「인수인계」 카드에 객실 미완료(입실 가능 아님·청소 안 된 재실)가 보임' : '넘겨받은 일은 업무·불출만. 객실 상태·메모형 전달사항이 인수인계에 안 들어감');
   });
-  await step('D3 교대·인수인계 화면', async () => {
+  await step('D3 인수인계 기록 화면', async () => {
     await menu('shift'); const t = await viewText();
-    rec('D3 교대·인수인계 화면', /3단계에서 구현/.test(t) ? 'FAIL' : 'PASS', /3단계에서 구현/.test(t) ? '미구현("3단계에서 구현합니다")' : '교대·인수인계 화면: 남은 것 자동 수집·메모·마감');
+    rec('D3 인수인계 기록 화면', /3단계에서 구현/.test(t) || !/근무 끝/.test(t) ? 'FAIL' : 'PASS', /3단계에서 구현/.test(t) ? '미구현("3단계에서 구현합니다")' : '인수인계 기록 화면: 남은 것 자동 수집 · [근무 끝] → 인수인계 창(메모 · 이유)');
   });
 
   // ===== E. 마감 =====
   await step('E1 업무 마감 기능', async () => {
     const t = (await viewText()) + (await cur.evaluate(() => document.body.innerText));
-    rec('E1 업무 마감 기능', /마감하기|업무 마감|마감 요청/.test(t) ? 'PASS' : 'FAIL', /마감하기|업무 마감|마감 요청/.test(t) ? '근무 마감(남은 것 있으면 이유 필수, 기록은 추가만)' : '부서별 마감 없음');
+    rec('E1 업무 마감 기능', /근무 끝/.test(t) && /인수인계/.test(t) ? 'PASS' : 'FAIL', /근무 끝/.test(t) && /인수인계/.test(t) ? '근무 끝 → 인수인계(남은 일이 있으면 이유 필수, 기록은 추가만)' : '부서별 마감 없음');
   });
   await step('E2 다음날: 전날 입실 가능 못 된 객실이 보이는가', async () => {
     // 418호: 퇴실 완료만 하고 청소 안 함 → 다음 날

@@ -7,6 +7,8 @@ const { open, go, chromium } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
 const URL = 'http://127.0.0.1:8765/local.html', TIME = '2026-12-02T10:00:00+09:00';
 const pickRole = async (page, name) => { const k = page.locator('#lock button:visible', { hasText: name }).first(); if (await k.count()) { await k.click(); await page.waitForTimeout(700); } };
+// 2026-12-07 인수인계 정리: [근무 끝] → 인수인계 창 → [인수인계하고 근무 끝](남은 일이 있으면 이유 필수)
+const hvEnd = async pg => { if (await pg.locator('#dlg[open] #hvForm').count()) { if (await pg.locator('#hvWhy').count()) await pg.fill('#hvWhy', '시험: 다음 근무에서 이어서'); await pg.click('#hvForm button[type=submit]'); await pg.waitForTimeout(600); } };
 const dlg = page => page.evaluate(() => { const d = document.getElementById('dlg'); return d.open ? { text: d.textContent.replace(/\s+/g, ' '), start: [...d.querySelectorAll('[data-dutyb]')].map(e => e.dataset.dutyb + ':' + e.textContent.trim()), one: d.querySelectorAll('[data-duty="start"]:not([data-dutyb])').length, workb: [...d.querySelectorAll('[data-workb]')].map(e => e.dataset.workb) } : null; });
 const ui = page => page.evaluate(() => ({ chips: document.querySelectorAll('[data-rb],[data-svcb],[data-pb]').length, bw: [...document.querySelectorAll('.bwork')].map(e => e.textContent.trim()),
   rows: [...document.querySelectorAll('.nextc .nx-no, .nextc .nq-no')].map(e => e.textContent.trim()).filter(x => /^(본관|신관)/.test(x)), bar: !!document.querySelector('.dutybar'), barHide: !!document.querySelector('.dutybar [data-duty="hide"]'), barB: [...document.querySelectorAll('.dutybar [data-dutyb]')].map(e => e.dataset.dutyb),
@@ -83,7 +85,7 @@ const alertOf = page => page.evaluate(() => { const a = document.getElementById(
     const d2 = await dlg(p2), u3 = await ui(p2), d3 = await duty(p2);
     rec('다시 로그인(새 탭): 건물을 묻는 창 없음 · 전체로 시작 · 근무 기록은 그대로(시작 1건)', !d2 && u3.rb === 'all' && both(u3.rows) && d3.join(',') === 'start:', `창 ${d2 ? d2.text.slice(0, 40) : '없음'} · 보는 동 ${u3.rb} · 기록 ${d3.join(',')}`);
     // 근무 끝 → 근무 시작 줄(동 단추 없음)
-    await go(p2, 'shift'); await p2.locator('#dutyCard [data-duty="end"]').first().click(); await p2.waitForTimeout(600); await go(p2, 'board');
+    await go(p2, 'shift'); await p2.locator('#dutyCard [data-duty="end"]').first().click(); await p2.waitForTimeout(600); await hvEnd(p2); await go(p2, 'board');
     const u4 = await ui(p2), d4 = await duty(p2);
     rec('근무 끝 → 기록 끝 · 근무 시작 줄에 "근무 시작" 하나(동 단추 없음)', d4.join(',') === 'start:,end:' && u4.bar && !u4.barB.length && u4.barOne === 1, `기록 ${d4.join(',')} · 줄 ${u4.bar} · 동 단추 ${u4.barB.length}`);
     rec('콘솔 오류 없음', !log.filter(x => /error/.test(x)).length, log.filter(x => /error/.test(x)).slice(0, 3).join(' | ') || '없음');
@@ -125,7 +127,7 @@ const alertOf = page => page.evaluate(() => { const a = document.getElementById(
     const saved = await page.evaluate(() => { const o = JSON.parse(localStorage.getItem('opsFrame:v1:settings') || '{}'); return ((o.main || {}).bothB || []).join(','); });
     rec('예전 지정 목록(bothB)에 키핑 직원이 있어도 한 동만(동 단추 0 · 신관 객실만)', saved === 'test:김키핑' && u3.chips === 0 && u3.rt === 'annex' && u3.bw.includes('신관 근무'), `목록 ${saved} · 칩 ${u3.chips} · 객실 동 ${u3.rt}`);
     // 근무 끝 → 다시 안내 카드
-    await go(page, 'shift'); await page.locator('#dutyCard [data-duty="end"]').first().click(); await page.waitForTimeout(600); await go(page, 'board');
+    await go(page, 'shift'); await page.locator('#dutyCard [data-duty="end"]').first().click(); await page.waitForTimeout(600); await hvEnd(page); await go(page, 'board');
     const u4 = await ui(page);
     rec('근무 끝 → 다시 "근무 동을 골라 주세요"(목록 0)', u4.gate && u4.list === 0 && u4.gateB.join(',') === 'main,annex', `안내 ${u4.gate} · 목록 ${u4.list}`);
     rec('콘솔 오류 없음(키핑)', !log.filter(x => /error/.test(x)).length, log.filter(x => /error/.test(x)).slice(0, 3).join(' | ') || '없음');

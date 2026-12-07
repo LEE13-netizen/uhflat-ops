@@ -82,6 +82,7 @@
     ["되돌리기", "Undo"], ["퇴실 확인·청소 시작으로 바꿨습니다. 프론트에 알림이 갑니다", "Guest left · cleaning started. Front desk is notified"], ["청소 시작으로 바꿨습니다", "Cleaning started"], ["점검 대기로 바꿨습니다", "Cleaning finished"],
     ["입실 가능으로 바꿨습니다. 프론트에 바로 알림이 갑니다", "Room ready. Front desk is notified"], ["청소 완료로 바꿨습니다", "Cleaning done"], ["점검 완료 — VIP 객실이라 부서장·관리자 VIP 인스펙 후 입실 가능이 됩니다", "Finished — VIP room: ready after the team lead's VIP inspection"],
     // ---- 시설 단순 화면 묶음(시설 일반 직원, 2026-12-06) — js/app.js fmView · 설계 5장. 자동 시험 tools/qa/ui-fieldsimple-fm.js가 영문 화면에 한글이 남는지 확인한다
+    ["프론트가 대신 처리한 일", "Done by Front Desk"], ["우리 부서가 없는 시간에 프론트가 직접 끝낸 일입니다(최근 24시간). 다시 할 필요는 없고, 보고 알아 두면 됩니다.", "Front Desk finished these while your team was away (last 24 hours). Nothing to redo — just take note."], ["프론트 처리", "Front Desk"],
     ["남은 일", "Left"], ["확인 기다림", "Waiting for check"], ["새 업무", "New tasks"], ["✔ 지금 할 일이 없습니다", "✔ Nothing to do right now"], ["위치 없음", "No location"],
     ["✔ 완료 보고", "✔ Report done"], ["▶ 다시 시작", "▶ Resume"], ["⏸ 보류", "⏸ Hold"], ["🚫 방 못 씀", "🚫 No use"], 
     // 2026-12-07 ERR-050 저장 실패 알림(js/store.js OPS.saveErr · js/app.js toast)

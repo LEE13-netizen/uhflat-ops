@@ -39,14 +39,15 @@ async function seed(page, rA, rB, ackR) {
     const mainO = outs.filter(i => i.startsWith('main-')), annO = outs.filter(i => !i.startsWith('main-'));
     const [rA, rB, ackR] = [mainO[0], annO[0], annO[1]];
     await seed(page, rA, rB, ackR);
-    // 1) 처음: 본관/신관 두 단추뿐(전체 없음), 본관만
+    // 1) 처음: 전체 · 본관 · 신관(2026-12-07 프론트는 동을 나누지 않는다 — "전체"로 시작), 두 동 객실이 함께
     const c = await card(page);
     const gk = c.groups.map(g => g.k).join(',');
-    rec('프론트 동 단추: 본관/신관만(전체 없음) · 처음 본관 · 본관 객실만 + 위치 없는 업무', c.chips.map(x => x.id).join(',') === 'main,annex' && c.chips[0].on && rowsOf(c).every(x => x.startsWith('본관')) && c.groups.some(g => g.rows.includes('위치 없음')),
-      `단추 ${c.chips.map(x => x.id + (x.on ? '*' : '')).join(',')} · 줄 ${rowsOf(c).slice(0, 6).join(' / ')}`);
+    rec('프론트 동 단추: 전체 · 본관 · 신관 · 처음 전체 · 두 동 객실 + 위치 없는 업무 · 전체 숫자 = 카드 건수', c.chips.map(x => x.id).join(',') === 'all,main,annex' && c.chips[0].on && rowsOf(c).some(x => x.startsWith('본관')) && rowsOf(c).some(x => x.startsWith('신관')) && c.groups.some(g => g.rows.includes('위치 없음')) && c.chips[0].n === total(c),
+      `단추 ${c.chips.map(x => x.id + (x.on ? '*' : '') + ' ' + x.n).join(',')} · 카드 ${total(c)} · 줄 ${rowsOf(c).slice(0, 6).join(' / ')}`);
     rec('맨 앞 1건 크게 + 오른쪽에 종류별 "이어서 할 일"(키핑 답 → 긴급 → 받은 업무 순)', /손님 아직 있음/.test(c.t) && /nq-hot/.test(gk) && /nq-task/.test(gk) && gk.indexOf('nq-hot') < gk.indexOf('nq-task') && c.qx > c.mx + c.w * 0.4, `맨 앞 ${c.no} "${c.t}" · 오른쪽 ${gk}`);
-    const m = c.chips.find(x => x.id === 'main'), a2 = c.chips.find(x => x.id === 'annex');
-    rec('보고 있는 동 숫자 = 카드 건수 · 다른 동(신관)에 급한 일 있으면 빨간 "급함" 표시', m.n === total(c) && a2.hot && !m.hot, `본관 ${m.n}(카드 ${total(c)}) · 신관 ${a2.n} 급함 ${a2.hot}`);
+    await page.locator('.nx-bc [data-rb="main"]').click(); await page.waitForTimeout(400);   // 본관으로 좁혀 보기
+    const cM = await card(page), m = cM.chips.find(x => x.id === 'main'), a2 = cM.chips.find(x => x.id === 'annex');
+    rec('본관으로 좁히면 본관 객실만 · 보고 있는 동 숫자 = 카드 건수 · 다른 동(신관)에 급한 일 있으면 빨간 "급함" 표시', rowsOf(cM).every(x => x.startsWith('본관')) && m.on && m.n === total(cM) && a2.hot && !m.hot, `본관 ${m.n}(카드 ${total(cM)}) · 신관 ${a2.n} 급함 ${a2.hot} · 줄 ${rowsOf(cM).slice(0, 4).join(' / ')}`);
     // 2) 신관을 누르면 → 다음 할 일·현황판·청소·재실·작업대 모두 신관
     await page.locator('.nx-bc [data-rb="annex"]').click(); await page.waitForTimeout(400);
     const ca = await card(page);
@@ -67,7 +68,7 @@ async function seed(page, rA, rB, ackR) {
     const wA = await wk();
     await page.locator('.hubb [data-rb="main"]').click(); await page.waitForTimeout(300); const wM = await wk();
     const has = (w, x) => w.titles.some(y => y.includes(x));
-    rec('청소·재실·작업대도 같은 동: 신관이면 신관 업무만(위치 없는 업무는 양쪽) · 전체 단추 없음', svcSel.join() === '신관' && wA.chips.join() === 'main,annex*' && has(wA, '택시') && !has(wA, '소음') && has(wA, '우산') && has(wM, '소음') && !has(wM, '택시') && has(wM, '우산'),
+    rec('청소·재실·작업대도 같은 동: 신관이면 신관 업무만(위치 없는 업무는 양쪽) · 프론트는 전체 단추도 있음', svcSel.join() === '신관' && wA.chips.join() === 'all,main,annex*' && has(wA, '택시') && !has(wA, '소음') && has(wA, '우산') && has(wM, '소음') && !has(wM, '택시') && has(wM, '우산'),
       `청소·재실 ${svcSel} · 작업대 단추 ${wA.chips} · 신관 ${wA.titles.length}건 · 본관 ${wM.titles.length}건`);
     rec('업무 카드: 보낸 부서 → 받는 부서 = 부서 색 + 그림', wM.route && wM.route.tags.join('>') === 'dc-HK>dc-FO' && wM.route.svg === 2 && wM.route.bg !== 'rgba(0, 0, 0, 0)' && /키핑 → 프론트/.test(wM.route.txt), JSON.stringify(wM.route));
     // 3) 작업대 카드가 많으면: 중요한 순 6장 + 남은 N건 보기

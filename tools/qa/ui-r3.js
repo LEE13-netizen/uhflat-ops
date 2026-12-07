@@ -63,7 +63,11 @@ const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? '
     await ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.evaluate(() => document.querySelector('[data-tab="work"]').click()); await page.waitForTimeout(500);
     await page.evaluate(() => document.querySelectorAll('details.fold').forEach(d => { if (d.querySelector('#rcFromNo')) d.open = true; })); await page.waitForTimeout(200);   // 2026-12-02 프론트 도구는 접힌 칸
-    await page.fill('#rcFromNo', '305'); await page.fill('#rcToNo', '411'); await page.selectOption('#rcWhy', '시설 하자'); await page.fill('#rcMemo', '에어컨 소음');
+    // 2026-12-07 프론트는 "전체"로 시작 → 동 칸이 비어 있다. 두 동에 다 있는 호수(305)는 동을 골라야 하고, 한 동에만 있는 호수(411)는 고르지 않아도 된다
+    const rcBlank = await page.evaluate(() => [document.querySelector('#rcFromB').value, document.querySelector('#rcToB').value].join('|'));
+    await page.fill('#rcFromNo', '305'); await page.fill('#rcToNo', '411'); await page.click('[data-rc="save"]'); await page.waitForTimeout(300);
+    rec('룸체인지: 전체 보기에서 동 칸 비움 · 두 동에 다 있는 호수는 동을 골라야 등록', rcBlank === '|' && /305호는 .*모두 있습니다/.test(await page.locator('#rcMsg').textContent()), `동 칸 "${rcBlank}" · ${await page.locator('#rcMsg').textContent()}`);
+    await page.selectOption('#rcFromB', { label: '본관' }); await page.selectOption('#rcWhy', '시설 하자'); await page.fill('#rcMemo', '에어컨 소음');
     const pv = await page.locator('[data-tplx="0"]').textContent();
     await page.click('[data-rc="save"]'); await page.waitForTimeout(700);
     const clip = await page.evaluate(() => navigator.clipboard.readText()).catch(() => '');

@@ -71,6 +71,10 @@ const menu = page => page.evaluate(() => ({ tabs: [...document.querySelectorAll(
     const { ctx, page, log } = await open(b, { role: 'hk', time: '2026-12-02T11:30:00+09:00' });
     const look = async head => { await page.evaluate(h => { OPS.Auth = { kind: 'personal', uid: 'k1', name: '시험키퍼', dept: 'HK', allowed: ['HK'], head: h, owner: false, admin: h }; document.querySelector('[data-tab="svc"]').click(); }, head); await page.waitForTimeout(400);
       return page.evaluate(() => ({ strip: document.querySelectorAll('#view .hstrip').length, ctlBtn: document.querySelectorAll('#view [data-tab="ctl"]').length, next: document.querySelectorAll('#view .nextc').length })); };
+    // 2026-12-07 키핑은 근무 동을 골라야 화면이 나온다 — 고르기 전에는 "근무 동을 골라 주세요"만
+    const pre = await look(false), gate = await page.evaluate(() => document.querySelectorAll('#view .bgate').length);
+    rec('키핑 일반 직원: 근무 동을 고르기 전에는 고르기 카드만(다음 할 일 · 운영 요약 없음)', gate === 1 && pre.next === 0 && pre.strip === 0, `고르기 카드 ${gate} · ${JSON.stringify(pre)}`);
+    await page.evaluate(() => sessionStorage.setItem('ops.workB:HK', 'main'));
     const k = await look(false), h = await look(true);
     rec('키핑 일반 직원: 운영 요약 띠·버튼 없음(다음 할 일은 있음) · 부서장은 보임', k.strip === 0 && k.ctlBtn === 0 && k.next === 1 && h.strip === 1 && h.ctlBtn >= 1, `직원 ${JSON.stringify(k)} · 부서장 ${JSON.stringify(h)}`);
     rec('오류 없음(키핑)', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');

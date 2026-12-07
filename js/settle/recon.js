@@ -1,7 +1,7 @@
 /* 예약표 · 플랫폼 파일 읽기 · 월 매출 정산 계산(나이트 오딧 일일 정산대조 · 월 매출 정산) — 정산 엔진 분리(②, docs/정산엔진-재설계.md 3장). 이 파일은 tools/settle-extract.js가 만든다.
-   원본: na/index.html 2181~14908줄, 4649~5627줄(2026-12-06 판). 화면(DOM)·기기 저장을 쓰지 않는 순수 계산이다.
+   원본: na/index.html 2181~17584줄, 4649~5627줄, 3169~3442줄, 4364~4406줄(2026-12-06 판). 화면(DOM)·기기 저장을 쓰지 않는 순수 계산이다.
    엑셀 읽기는 전역 XLSX(SheetJS 0.18.5, na/·OPS와 같은 판)를 쓴다. 쓰는 곳: OPS.Settle.recon
-   na/ 최상위 선언 중 아래 뿌리 이름이 쓰는 것을 모두 옮김(40개 뿌리). 화면 값 하나를 읽는다: window.__seochoDual(본관·신관 두 시트를 함께 올렸는지, roomDisp 표시용).
+   na/ 최상위 선언 중 아래 뿌리 이름이 쓰는 것을 모두 옮김(54개 뿌리). 화면 값 하나를 읽는다: window.__seochoDual(본관·신관 두 시트를 함께 올렸는지, roomDisp 표시용).
    원본이 전역에서 읽던 입력은 setInputs로, 월 매출 결과는 runMonth의 돌려준 값으로 주고받는다(계산 코드는 그대로) */
 (function (G) {
 /* ==== na/index.html에서 그대로 옮김(고치지 말 것 — tools/settle-extract.js --check가 대조) ==== */
@@ -239,15 +239,23 @@ return null;
 
 let sheetRows = [];
 
+let occupancyRows = [];
+
 let sheetCells = [];
 
+let miscFeeRows = [];
+
 let sheetCacheSchemaStale = false;
+
+let sheetNights = [];
 
 let sheetDates = [];
 
 let sheetSpans = null;
 
 let sheetBook = null;
+
+let sheetBooks = null;
 
 const BOOK_STATUS_STD = [ "객실보수", "준비중", "신규인수", "인수완료", "오픈예정", "하자발생", "배정불가", "vip", "vvip", "본사", "소유주", "무료숙박권", "단기투숙", "uhc", "마케팅" ];
 
@@ -706,6 +714,79 @@ res: g.res || ""
 return out;
 }
 
+function findMatrixSheet(wb) {
+let best = null, bestCount = 0;
+wb.SheetNames.forEach(name => {
+const ws = wb.Sheets[name];
+if (!ws) return;
+const ref = ws["!ref"];
+if (!ref) return;
+const range = XLSX.utils.decode_range(ref);
+if (range.e.r < 3) return;
+const loc = ciLocateMatrix(ws);
+const count = loc ? loc.dateCount : 0;
+if (count > bestCount) {
+bestCount = count;
+best = name;
+}
+});
+return {
+name: best,
+dateCount: bestCount
+};
+}
+
+function guessWorkbookKind(wb) {
+try {
+const name = wb.SheetNames[0];
+const ws = wb.Sheets[name];
+if (!ws || !ws["!ref"]) return null;
+const range = XLSX.utils.decode_range(ws["!ref"]);
+const top = [];
+for (let r = range.s.r; r <= Math.min(range.s.r + 10, range.e.r); r++) {
+for (let c = range.s.c; c <= Math.min(range.e.c, 60); c++) {
+const cell = ws[XLSX.utils.encode_cell({
+r: r,
+c: c
+})];
+if (cell && typeof cell.v === "string") top.push(cell.v.trim());
+}
+}
+const has = s => top.includes(s);
+if (top.some(v => v === "재실목록") || has("폴리오번호") && has("객실번호")) return "inhouse";
+if (has("예약번호") && has("거래처") || has("Rsvn No") && has("Account")) return "wingsFull";
+if (wb.SheetNames.some(n => /^\d{4}(\([^)]*\))?$/.test(String(n).trim()))) return "reservationSheet";
+return null;
+} catch (e) {
+return null;
+}
+}
+
+const WRONG_FILE_HINT = {
+inhouse: '이 파일은 윙스 "재실목록(In House List)"으로 보입니다 — ④ 투숙명단 DB 변환 또는 ⑤ 룸메이드 배정표 탭에 올려주세요.',
+wingsFull: '이 파일은 윙스 "전체 고객 목록"으로 보입니다 — 윙스 대조 탭에 올려주세요.',
+reservationSheet: "이 파일은 구글시트 예약표로 보입니다 — 일일 정산대조 탭 맨 위 예약표 업로드에 올려주세요."
+};
+
+function getCfbStream(cfb, name) {
+const re = new RegExp("(^|/)" + name + "$");
+const idx = cfb.FullPaths.findIndex(p => re.test(p));
+if (idx < 0) return null;
+const content = cfb.FileIndex[idx].content;
+return content instanceof Uint8Array ? content : new Uint8Array(content);
+}
+
+function isEncryptedOfficeFile(bytes) {
+try {
+const cfb = XLSX.CFB.read(bytes, {
+type: "array"
+});
+return !!getCfbStream(cfb, "EncryptionInfo");
+} catch (e) {
+return false;
+}
+}
+
 const CHANNEL_DEFS = {
 "여기어때": {
 signature: [ "통합예약번호", "입금 예정 금액" ],
@@ -858,6 +939,8 @@ defaultFeePct: 0
 
 let platformFilesData = [];
 
+let fileIdSeq = 0;
+
 function detectChannel(headers) {
 for (const [chName, def] of Object.entries(CHANNEL_DEFS)) {
 if (def.signature.every(sig => headers.includes(sig))) return chName;
@@ -900,6 +983,8 @@ r: range.s.r,
 rowVals: []
 };
 }
+
+const MM_CHECKIN_HDR_RE = /^(체크\s*인(\s*(날짜|일자|일시|일))?|입실(\s*(일시|일자|일|날짜))?|check\s*-?\s*in(\s*date)?|staydatefrom|arrival(\s*date)?)$/i;
 
 const MM_CHECKOUT_HDR_RE = /^(체크\s*아웃(\s*(날짜|일자|일시|일))?|퇴실(\s*(일시|일자|일|날짜))?|check\s*-?\s*out(\s*date)?|staydateto|departure(\s*date)?)$/i;
 
@@ -1256,7 +1341,676 @@ return Math.round(n).toLocaleString() + "원";
 
 const RES_ERR_TYPES = [ "① 판매금액↔입금가 혼동", "② 중복 입력(2개 방)", "③ 예약 완전 누락", "④ 월경계 분할 오류", "⑤ 날짜 오입력", "⑥ 방 배정 불일치(vs 실PMS)", "⑦ 이상값/오타", "⑧ 정보 미기재", "⑨ 취소건 누락(플랫폼 취소인데 시트에 매출로 남음)", "⑩ 기타" ];
 
+function ciNormHeader(s) {
+return String(s == null ? "" : s).replace(/\u00a0/g, " ").toLowerCase().replace(/[\s_\-.()\[\]\/:·,'"]/g, "");
+}
+
+function ciBlank(v) {
+return v === null || v === undefined || typeof v === "string" && v.replace(/\u00a0/g, "").trim() === "";
+}
+
+function ciCell(ws, r, c) {
+return ws[XLSX.utils.encode_cell({
+r: r,
+c: c
+})];
+}
+
+function ciStr(v) {
+if (v instanceof Date) return fmtDate(excelSerialToDate(v));
+return String(v).replace(/\u00a0/g, " ").trim();
+}
+
+function ciAsDate(cell) {
+if (!cell) return null;
+const v = cell.v;
+if (v instanceof Date) return excelSerialToDate(v);
+if (typeof v === "number") {
+if (v > 2e4 && v < 8e4 && (cell.t === "d" || /[ymd]/i.test(String(cell.z || "")) || /^\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}/.test(String(cell.w || "")))) return excelSerialToDate(v);
+return null;
+}
+if (typeof v === "string") {
+const s = v.trim();
+let m = s.match(/^(\d{4})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})/);
+if (m) return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+m = s.match(/^(\d{2})\.\s*(\d{1,2})\.\s*(\d{1,2})\./);
+if (m) return new Date(Date.UTC(2e3 + +m[1], +m[2] - 1, +m[3]));
+m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+if (m) return new Date(Date.UTC(+m[3], +m[1] - 1, +m[2]));
+}
+return null;
+}
+
+function ciAsNum(v) {
+if (typeof v === "number" && isFinite(v)) return v;
+if (typeof v === "string") {
+const s = v.replace(/\u00a0/g, "").trim();
+if (/^-?[₩\\]?\s*[\d,]+(\.\d+)?\s*(원|KRW)?$/i.test(s)) {
+const n = Number(s.replace(/[^0-9.\-]/g, ""));
+return isFinite(n) ? n : null;
+}
+}
+return null;
+}
+
+const CI_SUMMARY_RE = /^(grand\s*total|총\s*합계|합\s*계|total|소\s*계|subtotal)$/i;
+
+function ciFindHeaderRow(ws) {
+if (!ws || !ws["!ref"]) return {
+range: null,
+headerRow: -1
+};
+const range = XLSX.utils.decode_range(ws["!ref"]);
+const maxC = Math.min(range.e.c, range.s.c + 80);
+const typed = cell => cell && !ciBlank(cell.v) && (ciAsDate(cell) || ciAsNum(cell.v) !== null);
+const isLabel = cell => cell && typeof cell.v === "string" && !ciBlank(cell.v) && !ciAsDate(cell) && ciAsNum(cell.v) === null && cell.v.trim().length <= 40;
+let best = -1, bestScore = 0;
+for (let r = range.s.r; r <= Math.min(range.s.r + 15, range.e.r - 1); r++) {
+let contrast = 0, labels = 0;
+const seen = new Set;
+for (let c = range.s.c; c <= maxC; c++) {
+const cell = ciCell(ws, r, c);
+if (!isLabel(cell)) continue;
+labels++;
+seen.add(ciNormHeader(cell.v));
+let below = 0, t = 0;
+for (let rr = r + 1; rr <= Math.min(r + 12, range.e.r); rr++) {
+const b = ciCell(ws, rr, c);
+if (!b || ciBlank(b.v)) continue;
+below++;
+if (typed(b)) t++;
+}
+if (below >= 2 && t / below >= .7) contrast++;
+}
+if (contrast < 2 || seen.size < labels * .8) continue;
+const score = contrast + labels * .1;
+if (score > bestScore) {
+bestScore = score;
+best = r;
+}
+}
+return {
+range: range,
+headerRow: best
+};
+}
+
+function ciProfile(ws, range, headerRow, maxRows) {
+const maxC = Math.min(range.e.c, range.s.c + 80);
+const dataRows = [];
+for (let r = headerRow + 1; r <= range.e.r && dataRows.length < (maxRows || 1500); r++) {
+let filled = 0, summary = false;
+for (let c = range.s.c; c <= maxC; c++) {
+const cell = ciCell(ws, r, c);
+if (!cell || ciBlank(cell.v)) continue;
+filled++;
+if (typeof cell.v === "string" && CI_SUMMARY_RE.test(cell.v.trim())) summary = true;
+}
+if (!filled || summary) continue;
+dataRows.push(r);
+}
+const cols = [];
+for (let c = range.s.c; c <= maxC; c++) {
+const hc = headerRow >= 0 ? ciCell(ws, headerRow, c) : null;
+const p = {
+c: c,
+header: hc && !ciBlank(hc.v) ? String(hc.v).replace(/\u00a0/g, " ").trim() : "",
+rows: dataRows,
+vals: [],
+dates: [],
+nums: [],
+strs: []
+};
+let n = 0, date = 0, num = 0, room = 0, text = 0, chan = 0, code = 0, phone = 0, id = 0, nameL = 0, pct = 0, email = 0, lenSum = 0, time = 0;
+const uniq = new Set;
+dataRows.forEach(r => {
+const cell = ciCell(ws, r, c);
+const blank = !cell || ciBlank(cell.v);
+const s = blank ? "" : ciStr(cell.v);
+const d = blank ? null : ciAsDate(cell);
+const x = blank ? null : ciAsNum(cell.v);
+p.vals.push(blank ? null : cell.v);
+p.dates.push(d);
+p.nums.push(x);
+p.strs.push(s);
+if (blank) return;
+n++;
+uniq.add(s);
+lenSum += s.length;
+if (d) date++;
+if (x !== null) num++;
+if (/^\d{3,4}(\s*,\s*\d{3,4})*$/.test(s) && s.split(",").every(t => {
+const k = +t;
+return k >= 100 && k <= 9999;
+})) room++;
+if (x === null && !d) text++;
+if (x === null && extractChannelFromComment(s)) chan++;
+if (/^[A-Z]{1,4}$/.test(s) || /^(예약|재실|퇴실|취소|확정|노쇼|완료|대기|확정된 예약|변경된 예약|취소된 예약)$/.test(s)) code++;
+if (/^(\+?\d[\d*\s-]{7,}\d)$/.test(s) && /\d{2,}/.test(s) && /[-*\s]|^0\d{9,10}$|^\+/.test(s)) phone++;
+if (/^[0-9A-Z][0-9A-Z-]{5,39}$/i.test(s) && (s.match(/\d/g) || []).length >= 6 && !d) id++;
+if (x === null && !d && /[A-Za-z가-힣]/.test(s) && !/\d{3,}/.test(s) && s.length >= 2 && s.length <= 40) nameL++;
+if (/^\d{1,2}(\.\d+)?\s*%$/.test(s) || x !== null && x > 0 && x <= 40) pct++;
+if (/@/.test(s)) email++;
+if (/\d{1,2}:\d{2}/.test(s)) time++;
+});
+const N = Math.max(n, 1);
+Object.assign(p, {
+n: n,
+fill: dataRows.length ? n / dataRows.length : 0,
+uniq: uniq.size / N,
+card: uniq.size,
+date: date / N,
+num: num / N,
+room: room / N,
+text: text / N,
+chan: chan / N,
+code: code / N,
+phone: phone / N,
+id: id / N,
+nameL: nameL / N,
+pct: pct / N,
+email: email / N,
+avgLen: lenSum / N,
+time: time / N
+});
+const ns = p.nums.filter(v => v !== null).sort((a, b) => a - b);
+p.median = ns.length ? ns[Math.floor(ns.length / 2)] : null;
+p.intSmall = ns.length ? ns.filter(v => Number.isInteger(v) && v >= 0 && v <= 60).length / N : 0;
+cols.push(p);
+}
+return {
+cols: cols,
+dataRows: dataRows
+};
+}
+
+function ciAgree(a, b, fn) {
+let both = 0, ok = 0;
+for (let i = 0; i < a.length; i++) {
+if (a[i] === null || b[i] === null) continue;
+both++;
+if (fn(a[i], b[i], i)) ok++;
+}
+return {
+both: both,
+ok: ok,
+ratio: both ? ok / both : 0
+};
+}
+
+const ciDayDiff = (a, b) => Math.round((b.getTime() - a.getTime()) / 864e5);
+
+function ciShiftDown(ws, fromRow) {
+const range = XLSX.utils.decode_range(ws["!ref"]);
+const cells = [];
+Object.keys(ws).forEach(k => {
+if (k[0] === "!") return;
+const a = XLSX.utils.decode_cell(k);
+if (a.r >= fromRow) {
+cells.push([ a, ws[k] ]);
+delete ws[k];
+}
+});
+cells.forEach(([a, cell]) => {
+ws[XLSX.utils.encode_cell({
+r: a.r + 1,
+c: a.c
+})] = cell;
+});
+range.e.r += 1;
+ws["!ref"] = XLSX.utils.encode_range(range);
+}
+
+function ciApplyHeaders(ws, headerRow, labelsByCol, reservedLabels) {
+const range = XLSX.utils.decode_range(ws["!ref"]);
+if (headerRow < 0) {
+const first = range.s.r;
+ciShiftDown(ws, first);
+headerRow = first;
+}
+const rs = new Set((reservedLabels || []).map(ciNormHeader));
+for (let c = range.s.c; c <= Math.max(range.e.c, ...Object.keys(labelsByCol).map(Number)); c++) {
+const addr = XLSX.utils.encode_cell({
+r: headerRow,
+c: c
+});
+if (labelsByCol[c] !== undefined) {
+ws[addr] = {
+t: "s",
+v: labelsByCol[c]
+};
+continue;
+}
+const cell = ws[addr];
+if (cell && typeof cell.v === "string" && rs.has(ciNormHeader(cell.v))) ws[addr] = {
+t: "s",
+v: cell.v + " (미사용)"
+};
+}
+const r2 = XLSX.utils.decode_range(ws["!ref"]);
+Object.keys(labelsByCol).forEach(c => {
+if (+c > r2.e.c) r2.e.c = +c;
+});
+ws["!ref"] = XLSX.utils.encode_range(r2);
+return headerRow;
+}
+
+function ciAddColumn(ws, headerRow, label, valueFor) {
+const range = XLSX.utils.decode_range(ws["!ref"]);
+const c = range.e.c + 1;
+ws[XLSX.utils.encode_cell({
+r: headerRow,
+c: c
+})] = {
+t: "s",
+v: label
+};
+for (let r = headerRow + 1; r <= range.e.r; r++) {
+const v = valueFor(r);
+if (v !== null && v !== undefined) ws[XLSX.utils.encode_cell({
+r: r,
+c: c
+})] = {
+t: "s",
+v: String(v)
+};
+}
+range.e.c = c;
+ws["!ref"] = XLSX.utils.encode_range(range);
+}
+
 const CI_CHANNEL_FILE_HINTS = [ [ /agoda|아고다/i, "아고다" ], [ /booking|부킹/i, "부킹닷컴" ], [ /yanolja|야놀자|\bnol\b/i, "야놀자" ], [ /여기어때|goodchoice|yeogi/i, "여기어때" ], [ /trip\.?com|트립닷컴|ctrip/i, "트립닷컴" ], [ /expedia|익스피디아/i, "익스피디아" ], [ /naver|네이버|smartplace|스마트플레이스/i, "네이버" ], [ /uh_?flat|station|스테이션|reservation_\d{8}/i, "FLAT 자체예약" ], [ /topas|토파즈|예약관리_?리스트/i, "트립토파즈" ], [ /dida|디다|다다/i, "디다트래블" ], [ /webbeds|웹베즈|invoice/i, "웹베즈" ] ];
+
+function ciChannelRoles(def) {
+const a = v => v ? Array.isArray(v) ? v : [ v ] : [];
+return [ {
+role: "resNo",
+names: a(def.resNoCols),
+required: true
+}, {
+role: "amount",
+names: a(def.amountCol),
+required: true
+}, {
+role: "checkin",
+names: a(def.checkinCol),
+required: false
+}, {
+role: "checkout",
+names: a(def.checkoutCol),
+required: false
+}, {
+role: "nights",
+names: a(def.nightsCol),
+required: false
+}, {
+role: "cancel",
+names: a(def.cancelCol),
+required: false
+}, {
+role: "name",
+names: a(def.nameCol),
+required: false
+}, {
+role: "feeAmount",
+names: a(def.feeAmountCol),
+required: false
+}, {
+role: "feePct",
+names: a(def.feePctCol),
+required: false
+}, {
+role: "phone",
+names: a(def.phoneCol),
+required: false
+}, {
+role: "branch",
+names: a(def.branchCol),
+required: false
+}, {
+role: "sig",
+names: def.signature.filter(s => ![].concat(a(def.resNoCols), a(def.amountCol), a(def.checkinCol), a(def.cancelCol), a(def.nameCol), a(def.feeAmountCol), a(def.feePctCol), a(def.phoneCol), a(def.branchCol), a(def.checkoutCol), a(def.nightsCol), a(def.altIdCols)).includes(s)),
+required: false
+} ];
+}
+
+const CI_ROLE_LABEL = {
+checkout: "체크아웃",
+nights: "박수",
+resNo: "예약번호",
+amount: "금액",
+checkin: "체크인",
+cancel: "예약상태",
+name: "예약자",
+feeAmount: "수수료 금액",
+feePct: "수수료율",
+phone: "연락처",
+branch: "지점",
+sig: "판매가(참고)"
+};
+
+function ciPlatformContent(prof, def, taken) {
+const out = {};
+const used = new Set(Object.values(taken));
+const free = () => prof.cols.filter(p => p.n > 0 && !used.has(p.c));
+const take = (role, p, why) => {
+if (!p || used.has(p.c)) return;
+out[role] = {
+c: p.c,
+header: p.header,
+why: why
+};
+used.add(p.c);
+};
+const roles = ciChannelRoles(def).map(r => r.role);
+const has = r => taken[r] !== undefined || out[r];
+if (roles.includes("resNo") && !has("resNo")) {
+const sheetRes = new Set((typeof sheetCells !== "undefined" ? sheetCells : []).map(c => normKey(c.reservationNo)).filter(Boolean));
+const c = free().filter(p => p.id + p.num > .8 && p.uniq > .85 && p.date < .1 && p.room < .5 && p.phone < .3 && (p.median === null || p.median > 9999)).map(p => ({
+p: p,
+hit: sheetRes.size ? p.strs.filter(s => s && (sheetRes.has(normKey(String(s).match(/^[0-9]+/) ? String(s).match(/^[0-9]+/)[0] : s)) || String(s).split("-").some(t => sheetRes.has(normKey(t))))).length : 0
+})).sort((a, b) => b.hit - a.hit || b.p.uniq - a.p.uniq || a.p.c - b.p.c);
+if (c[0]) take("resNo", c[0].p, c[0].hit ? `구글시트 예약번호와 ${c[0].hit}건 일치` : `고유한 번호(고유 ${Math.round(c[0].p.uniq * 100)}%)`);
+}
+const money = free().filter(p => p.num > .8 && p.date < .2 && p.median !== null && p.median >= 1e3 && !(p.uniq > .95 && p.median > 1e7));
+let triple = null;
+money.forEach(g => money.forEach(n => prof.cols.forEach(f => {
+if (g === n || f === g || f === n || f.num < .8 || f.date > .2) return;
+const ag = ciAgree(n.nums, g.nums, (x, y, i) => f.nums[i] !== null && Math.abs(y - f.nums[i] - x) <= 2);
+if (ag.both >= 3 && ag.ratio > .9 && (!triple || ag.ratio > triple.ratio)) triple = {
+g: g,
+n: n,
+f: f,
+ratio: ag.ratio,
+ok: ag.ok,
+both: ag.both
+};
+})));
+const wantsGross = !!(def.feeAmountCol || def.feePctCol);
+if (!has("amount")) {
+if (triple) take("amount", wantsGross ? triple.g : triple.n, `${wantsGross ? "판매가" : "순입금"} = ${wantsGross ? "순입금 + 수수료" : "판매가 − 수수료"} 관계 ${triple.ok}/${triple.both}행`); else if (money.length === 1) take("amount", money[0], "금액 열이 하나뿐"); else if (money.length > 1) {
+const m = money.slice().sort((a, b) => wantsGross ? b.median - a.median : a.median - b.median)[0];
+take("amount", m, `금액 열 ${money.length}개 중 ${wantsGross ? "가장 큰" : "가장 작은"} 값 — 확인 필요`);
+out.amount.low = true;
+}
+}
+if (roles.includes("feeAmount") && !has("feeAmount") && triple && wantsGross) take("feeAmount", triple.f, "판매가 − 순입금과 같은 값");
+if (roles.includes("feeAmount") && !has("feeAmount") && !triple) {
+const amtC = taken.amount !== undefined ? taken.amount : out.amount && out.amount.c;
+const A = prof.cols.find(p => p.c === amtC);
+if (A) {
+const f = free().filter(p => p.num > .8).map(p => ({
+p: p,
+g: ciAgree(p.nums, A.nums, (x, y) => y > 0 && x / y > .03 && x / y < .35)
+})).filter(o => o.g.ratio > .9).sort((a, b) => b.g.ratio - a.g.ratio)[0];
+if (f) take("feeAmount", f.p, "금액의 3~35% 범위(수수료)");
+}
+}
+if (roles.includes("feePct") && !has("feePct")) {
+const p = free().filter(p => p.strs.filter(s => /^\d{1,2}(\.\d+)?\s*%?$/.test(s) && +String(s).replace("%", "") <= 40).length / Math.max(p.n, 1) > .9 && p.card <= 20).sort((a, b) => a.card - b.card)[0];
+if (p) take("feePct", p, "0~40 사이 비율 값");
+}
+if (roles.includes("checkin") && !has("checkin")) {
+const ds = free().filter(p => p.date > .8);
+let best = null;
+ds.forEach(a => ds.forEach(b => {
+if (a === b) return;
+const g = ciAgree(a.dates, b.dates, (x, y) => {
+const d = ciDayDiff(x, y);
+return d >= 1 && d <= 60;
+});
+if (g.ratio > .9 && (!best || g.ratio > best.ratio)) best = {
+a: a,
+g: g,
+ratio: g.ratio
+};
+}));
+if (best) take("checkin", best.a, `체크아웃보다 1~60일 앞선 날짜 ${best.g.ok}/${best.g.both}행`); else if (ds.length === 1) take("checkin", ds[0], "날짜 열이 하나뿐"); else if (ds.length) {
+const d = ds.sort((a, b) => {
+const ma = a.dates.filter(Boolean).map(x => x.getTime()).sort()[0], mb = b.dates.filter(Boolean).map(x => x.getTime()).sort()[0];
+return mb - ma;
+})[0];
+take("checkin", d, "날짜 열 중 가장 늦은 쪽(예약일 제외) — 확인 필요");
+out.checkin.low = true;
+}
+}
+if (roles.includes("cancel") && !has("cancel")) {
+const p = free().filter(p => p.text > .8 && p.card <= 12 && p.strs.some(s => /취소|cancel|확정|confirm|완료|변경|정상|예약/i.test(s))).sort((a, b) => a.card - b.card)[0];
+if (p) take("cancel", p, "예약 상태 값(확정·취소 등)");
+}
+if (roles.includes("branch") && !has("branch")) {
+const p = free().filter(p => p.strs.filter(s => /SOKCHO|속초|강남|서초|대구|송도|지점|branch/i.test(s)).length / Math.max(p.n, 1) > .5).sort((a, b) => a.card - b.card)[0];
+if (p) take("branch", p, "지점명 값");
+}
+if (roles.includes("phone") && !has("phone")) {
+const p = free().filter(p => p.phone > .5)[0];
+if (p) take("phone", p, "전화번호 형태");
+}
+if (roles.includes("name") && !has("name")) {
+const p = free().filter(p => p.nameL > .7 && p.chan < .2 && p.uniq > .4 && p.email < .1 && p.card > 2).sort((a, b) => a.c - b.c)[0];
+if (p) take("name", p, "사람 이름 형태");
+}
+return out;
+}
+
+function ciPreparePlatform(entry) {
+entry.ciReport = null;
+const wb = entry.wb;
+if (!wb) return;
+const ws = wb.Sheets[wb.SheetNames[0]];
+if (!ws || !ws["!ref"]) return;
+const range0 = XLSX.utils.decode_range(ws["!ref"]);
+const fh = findHeaderRow(ws, range0);
+if (detectChannel(fh.rowVals) && !entry.ciForcedChannel) return;
+let headerRow = ciFindHeaderRow(ws).headerRow;
+const headerInferred = headerRow !== fh.r;
+const prof = ciProfile(ws, range0, headerRow, 1500);
+if (!prof.dataRows.length) return;
+const headersNorm = prof.cols.map(p => ciNormHeader(p.header));
+let channel = entry.ciForcedChannel || null, how = channel ? "직접 지정" : "";
+if (!channel) {
+let best = null;
+Object.entries(CHANNEL_DEFS).forEach(([ch, def]) => {
+const hit = def.signature.filter(s => headersNorm.includes(ciNormHeader(s))).length;
+if (hit === def.signature.length && (!best || hit > best.hit)) best = {
+ch: ch,
+hit: hit
+};
+});
+if (best) {
+channel = best.ch;
+how = "비슷한 헤더 이름";
+}
+}
+if (!channel) {
+const f = CI_CHANNEL_FILE_HINTS.find(([re]) => re.test(entry.file ? entry.file.name : ""));
+if (f) {
+channel = f[1];
+how = `파일명("${entry.file.name}")`;
+}
+}
+if (!channel) {
+const txt = prof.cols.map(p => p.strs.slice(0, 50).join(" ")).join(" ");
+const f = CI_CHANNEL_FILE_HINTS.find(([re]) => re.test(txt));
+if (f) {
+channel = f[1];
+how = "파일 내용 속 채널명";
+}
+}
+const items = [], warnings = [];
+if (!channel) {
+const g = ciPlatformContent(prof, {
+resNoCols: [ "예약번호" ],
+amountCol: "금액",
+checkinCol: "체크인",
+cancelCol: "상태",
+nameCol: "예약자",
+signature: []
+}, {});
+const hdr = c => {
+const p = prof.cols.find(x => x.c === c);
+return p ? p.header : null;
+};
+if (headerRow < 0 || Object.values(g).some(o => !hdr(o.c))) {
+const labels = {};
+prof.cols.forEach(p => {
+if (!p.header) labels[p.c] = ciColLetter(p.c) + "열";
+});
+headerRow = ciApplyHeaders(ws, headerRow, labels, []);
+}
+const nh = c => {
+const cell = ciCell(ws, headerRow, c);
+return cell ? String(cell.v) : null;
+};
+entry.mapping = {
+resNoCol: g.resNo ? nh(g.resNo.c) : null,
+amountCol: g.amount ? nh(g.amount.c) : null,
+checkinCol: g.checkin ? nh(g.checkin.c) : null,
+cancelCol: g.cancel ? nh(g.cancel.c) : null,
+nameCol: g.name ? nh(g.name.c) : null
+};
+entry.ciGuess = true;
+Object.keys(g).forEach(k => items.push({
+label: CI_ROLE_LABEL[k] || k,
+col: ciColLetter(g[k].c) + "열",
+header: prof.cols.find(p => p.c === g[k].c).header,
+method: "content",
+why: g[k].why
+}));
+warnings.push('채널을 판별하지 못했습니다 — 아래 "채널 지정"에서 채널을 고르면 그 채널 규칙(수수료 등)으로 다시 읽습니다. 지금은 내용으로 찾은 열로 임시 대조합니다.');
+entry.ciReport = {
+items: items,
+warnings: warnings,
+headerInferred: headerInferred
+};
+return;
+}
+const def = CHANNEL_DEFS[channel];
+const roles = ciChannelRoles(def);
+const taken = {};
+const meth = {};
+roles.forEach(r => {
+const syn = r.names.map(ciNormHeader);
+const p = prof.cols.find(x => x.n > 0 && !Object.values(taken).includes(x.c) && syn.includes(ciNormHeader(x.header)));
+if (p) {
+taken[r.role] = p.c;
+meth[r.role] = r.names.includes(p.header) ? "name" : "loose";
+}
+});
+const P = c => prof.cols.find(p => p.c === c);
+if (taken.amount !== undefined && P(taken.amount).num < .5) {
+delete taken.amount;
+}
+if (taken.resNo !== undefined && P(taken.resNo).id + P(taken.resNo).num < .5) {
+delete taken.resNo;
+}
+if (taken.checkin !== undefined && P(taken.checkin).date < .5 && !def.checkinParser) {
+delete taken.checkin;
+}
+[ [ "checkin", MM_CHECKIN_HDR_RE ], [ "checkout", MM_CHECKOUT_HDR_RE ] ].forEach(([role, re]) => {
+if (taken[role] !== undefined || !roles.some(r => r.role === role)) return;
+const p = prof.cols.find(x => x.n > 0 && !Object.values(taken).includes(x.c) && re.test(String(x.header || "").trim()) && x.date >= .5);
+if (p) {
+taken[role] = p.c;
+meth[role] = "loose";
+}
+});
+const found = ciPlatformContent(prof, def, taken);
+const labels = {};
+roles.forEach(r => {
+const c = taken[r.role] !== undefined ? taken[r.role] : found[r.role] ? found[r.role].c : undefined;
+if (c === undefined || !r.names.length) return;
+labels[c] = r.names[0];
+const m = taken[r.role] !== undefined ? meth[r.role] : "content";
+items.push({
+label: CI_ROLE_LABEL[r.role] || r.role,
+col: ciColLetter(c) + "열",
+header: P(c).header,
+method: m,
+why: m === "content" ? found[r.role].why : m === "loose" ? `비슷한 이름("${P(c).header}")` : "헤더 이름 일치"
+});
+if (found[r.role] && found[r.role].low) warnings.push(`${CI_ROLE_LABEL[r.role]}을(를) ${ciColLetter(c)}열로 읽었지만 확신이 낮습니다 — ${found[r.role].why}.`);
+});
+const reserved = [].concat(...roles.map(r => r.names));
+headerRow = ciApplyHeaders(ws, headerRow, labels, reserved);
+const hdrNow = (() => {
+const rg = XLSX.utils.decode_range(ws["!ref"]);
+const a = [];
+for (let c = rg.s.c; c <= rg.e.c; c++) {
+const cell = ciCell(ws, headerRow, c);
+a.push(cell ? cell.v : null);
+}
+return a;
+})();
+def.signature.forEach(s => {
+if (!hdrNow.includes(s)) ciAddColumn(ws, headerRow, s, () => null);
+});
+const missReq = roles.filter(r => r.required && !items.some(i => i.label === CI_ROLE_LABEL[r.role]));
+if (missReq.length) warnings.push(`${channel} 파일에서 ${missReq.map(r => CI_ROLE_LABEL[r.role]).join(", ")} 열을 찾지 못했습니다 — 대조 결과가 비어 있을 수 있습니다.`);
+items.unshift({
+label: "채널",
+col: channel,
+header: "",
+method: how === "직접 지정" ? "user" : how === "비슷한 헤더 이름" ? "loose" : "content",
+why: how
+});
+entry.ciChannel = channel;
+entry.ciReport = {
+items: items,
+warnings: warnings,
+headerInferred: headerInferred
+};
+}
+
+function ciLocateMatrix(ws) {
+if (!ws || !ws["!ref"]) return null;
+const range = XLSX.utils.decode_range(ws["!ref"]);
+let dateRow = -1, dateCount = 0;
+for (let r = range.s.r; r <= Math.min(range.s.r + 20, range.e.r); r++) {
+let n = 0;
+for (let c = range.s.c; c <= Math.min(range.e.c, 800); c++) {
+if (looksLikeDateCell(ciCell(ws, r, c))) n++;
+}
+if (n > dateCount) {
+dateCount = n;
+dateRow = r;
+}
+}
+if (dateRow < 0) return null;
+let firstDateCol = -1;
+for (let c = range.s.c; c <= range.e.c; c++) {
+if (looksLikeDateCell(ciCell(ws, dateRow, c))) {
+firstDateCol = c;
+break;
+}
+}
+let roomCol = -1, roomCount = 0;
+for (let c = range.s.c; c < firstDateCol; c++) {
+const seen = new Set;
+let n = 0;
+for (let r = dateRow + 1; r <= Math.min(range.e.r, dateRow + 600); r++) {
+const cell = ciCell(ws, r, c);
+if (!cell || ciBlank(cell.v)) continue;
+const k = typeof cell.v === "number" ? cell.v : /^\s*\d{3,4}\s*$/.test(String(cell.v)) ? parseInt(cell.v, 10) : NaN;
+if (Number.isInteger(k) && k >= 100 && k <= 9999 && !seen.has(k)) {
+seen.add(k);
+n++;
+}
+}
+if (n > roomCount) {
+roomCount = n;
+roomCol = c;
+}
+}
+return {
+dateRow: dateRow,
+dateCount: dateCount,
+firstDateCol: firstDateCol,
+roomCol: roomCol,
+roomCount: roomCount,
+range: range
+};
+}
 
 function v3dAddDays(ds, n) {
 const t = excelSerialToDate(ds);
@@ -1286,6 +2040,49 @@ VIP: "#00FF00",
 };
 
 let sheetPlatformColors = null;
+
+function readPlatformColors(bytes) {
+const names = XLSX.read(bytes, {
+type: "array",
+bookSheets: true
+}).SheetNames;
+const nm = names.find(n => /플랫폼\s*색상/.test(String(n)));
+if (!nm) return null;
+const ws = XLSX.read(bytes, {
+type: "array",
+sheets: [ nm ],
+cellStyles: true
+}).Sheets[nm];
+if (!ws || !ws["!ref"]) return null;
+const rg = XLSX.utils.decode_range(ws["!ref"]);
+const out = {};
+for (let r = rg.s.r; r <= Math.min(rg.e.r, rg.s.r + 200); r++) {
+for (let c = rg.s.c; c <= Math.min(rg.e.c, rg.s.c + 20); c++) {
+const cell = ws[XLSX.utils.encode_cell({
+r: r,
+c: c
+})];
+if (!cell || typeof cell.v !== "string" || !cell.s || cell.s.patternType !== "solid" || !cell.s.fgColor || !cell.s.fgColor.rgb) continue;
+const rgb = String(cell.s.fgColor.rgb).slice(-6);
+if (!/^[0-9A-F]{6}$/i.test(rgb)) continue;
+const label = cell.v.trim();
+if (!label || label.length > 12) continue;
+const left = c > rg.s.c ? ws[XLSX.utils.encode_cell({
+r: r,
+c: c - 1
+})] : null;
+const leftName = left && typeof left.v === "string" ? left.v.trim() : "";
+if (!leftName || leftName.length > 12) continue;
+if (label === "하드블럭") {
+out[leftName + " 하드블럭"] = "#" + rgb;
+continue;
+}
+if (!out[leftName]) out[leftName] = "#" + rgb;
+if (!out[label]) out[label] = "#" + rgb;
+}
+}
+return Object.keys(out).length >= 3 ? out : null;
+}
 
 function luhnOk(d) {
 let sum = 0;
@@ -2454,6 +3251,14 @@ idx: idx
 };
 return mmResult;
 }
+
+function ciColLetter(c) {
+try {
+return XLSX.utils.encode_col(Number(c));
+} catch (e) {
+return String(Number(c) + 1);
+}
+}
 function __runCompare(document, window, customAlert, populateDateFilterOptions, renderAgg, applyFilters, diag, __srPlatSnap) {
 return (() => {
 if (!sheetRows.length) {
@@ -3435,6 +4240,327 @@ diag("[대조] 그날 표 연결 오류", e && e.message);
 }
 })();
 }
+function __readSheet(statusEl, file, diag, updateReconSheetStatusNote, ciAttachReport, maybeEnableRun, renderRevenue, saveSheetCache, tryWingsReconcile) {
+return (function(bytes) {
+try {
+let wb = null;
+try {
+const nameOnly = XLSX.read(bytes, {
+type: "array",
+bookSheets: true
+});
+const yearCandidates = nameOnly.SheetNames.filter(n => /^\d{4}(\([^)]*\))?$/.test(String(n).trim()));
+if (yearCandidates.length) {
+const fastWb = XLSX.read(bytes, {
+type: "array",
+sheets: yearCandidates,
+cellNF: true,
+cellStyles: true
+});
+const fast = findMatrixSheet(fastWb);
+if (fast.name && fast.dateCount >= 5) wb = fastWb;
+}
+} catch (fastErr) {}
+if (!wb) {
+statusEl.textContent = "파일 읽는 중... (시트 수가 많아 다소 시간이 걸릴 수 있습니다)";
+wb = XLSX.read(bytes, {
+type: "array",
+cellNF: true,
+cellStyles: true
+});
+}
+const {name: name, dateCount: dateCount} = findMatrixSheet(wb);
+if (!name || dateCount < 5) {
+const kind = guessWorkbookKind(wb);
+const hint = kind && kind !== "reservationSheet" ? " " + WRONG_FILE_HINT[kind] : ' (3행에 날짜가 가로로 나열된 "연도 이름(예: 2026)" 시트가 있는 예약표 원본인지 확인해주세요.)';
+statusEl.textContent = "날짜 매출 매트릭스 시트를 찾지 못했습니다." + hint;
+return;
+}
+const ws = wb.Sheets[name];
+try {
+if (typeof window.srOnWorkbook === "function") window.srOnWorkbook(wb, file.name);
+} catch (srErr) {}
+try {
+if (typeof window.ctOnReservationWb === "function") window.ctOnReservationWb(wb, file.name, bytes);
+} catch (ctErr) {}
+try {
+sheetPlatformColors = readPlatformColors(bytes) || sheetPlatformColors;
+} catch (colErr) {}
+const __pairs = (() => {
+const out = [];
+wb.SheetNames.forEach(n => {
+const m = String(n).trim().match(/^(\d{4})\((본관|신관)\)$/);
+if (m && wb.Sheets[n]) out.push({
+n: n,
+b: m[2] === "본관" ? "main" : "annex",
+y: m[1]
+});
+});
+const y0 = (String(name).trim().match(/^(\d{4})/) || [])[1];
+const pick = out.filter(o => !y0 || o.y === y0);
+const mn = pick.find(o => o.b === "main"), an = pick.find(o => o.b === "annex");
+return mn && an ? [ mn, an ] : null;
+})();
+window.__seochoDual = !!__pairs;
+const __list = __pairs ? __pairs.map(p => ({
+ws: wb.Sheets[p.n],
+b: p.b,
+n: p.n
+})) : [ {
+ws: wb.Sheets[name],
+b: "",
+n: name
+} ];
+sheetRows = [];
+occupancyRows = [];
+sheetCells = [];
+miscFeeRows = [];
+sheetCacheSchemaStale = false;
+let __nights = [], __spans = [], __spanFail = false;
+const __dates = new Set;
+const __bookCount = {};
+const __books = {};
+for (const __S of __list) {
+const ws = __S.ws;
+const __rx = n => __S.b === "annex" ? Number("3" + n) : n;
+const range = XLSX.utils.decode_range(ws["!ref"]);
+const mloc = ciLocateMatrix(ws);
+const DATE_ROW = mloc ? mloc.dateRow : 2;
+const ROOM_COL = mloc && mloc.roomCol >= 0 ? mloc.roomCol : 3;
+const FIRST_DATE_COL = mloc && mloc.firstDateCol >= 0 ? mloc.firstDateCol : 9;
+const dateCols = [];
+for (let c = FIRST_DATE_COL; c <= range.e.c; c++) {
+const addr = XLSX.utils.encode_cell({
+r: DATE_ROW,
+c: c
+});
+const cell = ws[addr];
+if (cell && looksLikeDateCell(cell)) {
+const d = excelSerialToDate(cell.v);
+if (d) dateCols.push({
+c: c,
+date: d
+});
+}
+}
+let roomEndR = Math.min(range.e.r, DATE_ROW + 600);
+for (let r = DATE_ROW + 1; r <= roomEndR; r++) {
+let hit = false;
+for (let c = 0; c <= Math.min(range.e.c, 20); c++) {
+const cc = ws[XLSX.utils.encode_cell({
+r: r,
+c: c
+})];
+if (cc && typeof cc.v === "string" && (cc.v.includes("매출 반영") || cc.v.includes("매출 미반영"))) {
+hit = true;
+break;
+}
+}
+if (hit) {
+roomEndR = r - 1;
+break;
+}
+}
+const roomRows = [];
+const roomSeen = new Set;
+for (let r = DATE_ROW + 1; r <= roomEndR; r++) {
+const dCell = ws[XLSX.utils.encode_cell({
+r: r,
+c: ROOM_COL
+})];
+if (dCell && dCell.v !== null && dCell.v !== "") {
+const roomNum = typeof dCell.v === "number" ? dCell.v : parseInt(String(dCell.v).replace(/[^0-9]/g, ""), 10);
+if (!isNaN(roomNum) && roomNum >= 100 && roomNum <= 9999 && !roomSeen.has(roomNum)) {
+roomSeen.add(roomNum);
+roomRows.push({
+r: r,
+room: __rx(roomNum)
+});
+}
+}
+}
+const matrixMoved = DATE_ROW !== 2 || ROOM_COL !== 3 || FIRST_DATE_COL < 9;
+window.__ciSheetReport = matrixMoved ? {
+items: [ {
+label: "날짜 헤더 행",
+col: DATE_ROW + 1 + "행",
+header: "",
+method: "content",
+why: `날짜 ${dateCols.length}개가 가로로 나열된 행`
+}, {
+label: "호수 열",
+col: ciColLetter(ROOM_COL) + "열",
+header: "",
+method: "content",
+why: `객실번호 ${roomRows.length}개가 세로로 나열된 열`
+}, {
+label: "첫 날짜 열",
+col: ciColLetter(FIRST_DATE_COL) + "열",
+header: "",
+method: "content",
+why: "날짜 헤더의 시작 위치"
+} ],
+warnings: [],
+headerInferred: false
+} : null;
+let miscStartR = null, miscEndR = null;
+for (let r = 0; r <= Math.min(range.e.r, 400) && (miscStartR === null || miscEndR === null); r++) {
+for (let c = 0; c <= Math.min(range.e.c, 20); c++) {
+const cell = ws[XLSX.utils.encode_cell({
+r: r,
+c: c
+})];
+if (!cell || typeof cell.v !== "string") continue;
+if (miscStartR === null && cell.v.includes("매출 반영") && !cell.v.includes("매출 미반영")) miscStartR = r;
+if (miscEndR === null && cell.v.includes("매출 미반영")) miscEndR = r;
+}
+}
+if (miscStartR !== null && miscEndR !== null && miscEndR > miscStartR) {
+dateCols.forEach(dc => {
+let sumForDate = 0;
+for (let r = miscStartR; r < miscEndR; r++) {
+const cell = ws[XLSX.utils.encode_cell({
+r: r,
+c: dc.c
+})];
+if (cell && typeof cell.v === "number") sumForDate += cell.v;
+}
+if (sumForDate) miscFeeRows.push({
+date: dc.date,
+amount: sumForDate
+});
+});
+}
+dateCols.forEach(dc => {
+roomRows.forEach(rr => {
+const addr = XLSX.utils.encode_cell({
+r: rr.r,
+c: dc.c
+});
+const cell = ws[addr];
+if (!cell) return;
+const comment = cell.c && cell.c[0] && cell.c[0].t ? cell.c[0].t : null;
+const isNumericAmount = typeof cell.v === "number";
+if (!isNumericAmount && !comment) return;
+const amount = isNumericAmount ? cell.v : 0;
+const channel = extractChannelFromComment(comment);
+const resNo = extractReservationNo(comment);
+const nonOta = isNonOtaCase(comment);
+const noComment = !comment || !String(comment).trim();
+occupancyRows.push({
+date: dc.date,
+room: rr.room,
+amount: amount
+});
+sheetCells.push({
+date: dc.date,
+room: rr.room,
+amount: amount,
+channel: channel,
+reservationNo: resNo,
+guestName: extractGuestName(comment),
+nonOta: nonOta,
+noComment: noComment,
+rawComment: comment
+});
+if (!channel || !resNo) return;
+sheetRows.push({
+date: dc.date,
+room: rr.room,
+amount: amount,
+channel: channel,
+reservationNo: resNo,
+nonOta: nonOta,
+comment: comment
+});
+});
+});
+dateCols.forEach(dc => __dates.add(fmtDate(dc.date)));
+__nights = __nights.concat(buildSheetNights(ws, dateCols, roomRows));
+try {
+__spans = __spans.concat(buildSheetSpans(ws, dateCols, roomRows) || []);
+} catch (spErr) {
+__spanFail = true;
+console.warn("병합 범위 읽기 실패", spErr);
+}
+__bookCount[__S.n] = roomRows.length;
+__books[__S.b || "main"] = buildSheetBook(ws, dateCols, roomRows, miscStartR, miscEndR, DATE_ROW);
+}
+sheetBooks = __books.main && __books.annex ? __books : null;
+sheetBook = sheetBooks ? mergeBooks(__books.main, __books.annex) : __books.main || __books.annex || null;
+sheetDates = Array.from(__dates).sort();
+sheetNights = __nights;
+sheetNightsApprox = false;
+sheetSpans = __spanFail ? null : __spans;
+diag("[시트] 예약표 기준", `객실수 ${sheetBook.R}, 월 블록 ${Object.keys(sheetBook.months).length}개, 수식 점검 ${sheetBook.issues.length}건`);
+diag("[시트] 밤 단위 원장", `${sheetNights.length}건 (유상 ${sheetNights.filter(n => n.k === "sold").length} · 무상 ${sheetNights.filter(n => n.k === "comp").length} · 하드블럭 ${sheetNights.filter(n => n.k === "hb").length} · 고장 ${sheetNights.filter(n => n.k === "ooo").length})`);
+diag("[시트] 인식 시트명", __list.map(o => o.n + (o.b ? `(객실 ${__bookCount[o.n] || 0})` : "")).join(" + ") + (window.__seochoDual ? " — 신관 호수는 윙스 방식(앞에 3)으로 내부 구분" : ""));
+diag("[시트] 날짜×객실 셀 중 점유(occupied)로 인식된 건", occupancyRows.length);
+diag("[시트] 그 중 채널+예약번호 모두 확인된 건(금액대조 대상)", sheetRows.length);
+diag("[시트] 기타비용(객실번호 없는 부가매출) 인식 행범위", miscFeeRows.length ? `시트 ${__list.length}개, 날짜 ${miscFeeRows.length}건, 합계 ${miscFeeRows.reduce((s, o) => s + o.amount, 0).toLocaleString()}원` : '탐지 안됨("매출 반영"/"매출 미반영" 안내문을 찾지 못함)');
+statusEl.textContent = (window.__seochoDual ? `본관·신관 두 시트 함께 읽음 (본관 ${occupancyRows.filter(o => Number(o.room) < 3000).length} · 신관 ${occupancyRows.filter(o => Number(o.room) >= 3000).length}). ` : "") + `완료: 점유 셀 ${occupancyRows.length}건 인식 (채널·예약번호까지 확인된 금액대조 대상 ${sheetRows.length}건 — 소유주/워크인 등은 매출현황 탭에서 함께 집계됨, 기타비용 ${miscFeeRows.reduce((s, o) => s + o.amount, 0).toLocaleString()}원 별도 집계). 이 결과는 브라우저에 저장되어 다시 열어도 유지됩니다.`;
+updateReconSheetStatusNote();
+ciAttachReport(statusEl, window.__ciSheetReport, "sheet");
+maybeEnableRun();
+sheetDataLoadedAt = Date.now();
+renderRevenue();
+sheetCacheOldBuild = null;
+saveSheetCache({
+fileName: file.name,
+sheetName: name
+});
+tryWingsReconcile();
+} catch (err) {
+statusEl.textContent = "오류: " + err.message;
+console.error(err);
+}
+});
+}
+function __readPlatform(file, renderPlatformFileRow, diag, customAlert) {
+return (function(e) {
+try {
+const bytes = new Uint8Array(e.target.result);
+const id = ++fileIdSeq;
+if (isEncryptedOfficeFile(bytes)) {
+const entry = {
+id: id,
+file: file,
+feePct: 0,
+needsPassword: true,
+encryptedBytes: bytes
+};
+platformFilesData.push(entry);
+renderPlatformFileRow(entry);
+diag("[플랫폼] " + file.name, "비밀번호로 보호됨 — 입력 대기 중");
+return;
+}
+const wb = XLSX.read(bytes, {
+type: "array"
+});
+const entry = {
+id: id,
+file: file,
+wb: wb,
+feePct: 0,
+rawBytes: bytes
+};
+platformFilesData.push(entry);
+ciPreparePlatform(entry);
+const ws = wb.Sheets[wb.SheetNames[0]];
+const range = XLSX.utils.decode_range(ws["!ref"]);
+const {rowVals: headers} = findHeaderRow(ws, range);
+const chName = detectChannel(headers) || entry.ciChannel;
+entry.feePct = chName ? CHANNEL_DEFS[chName].defaultFeePct : 15;
+parsePlatformFile(entry);
+renderPlatformFileRow(entry);
+diag("[플랫폼] " + file.name + " 인식 채널", entry.channelType || "미인식");
+diag("[플랫폼] " + file.name + " 파싱 건수", entry.rows.length);
+} catch (err) {
+console.error(err);
+customAlert(file.name + " 처리 중 오류: " + err.message);
+}
+});
+}
 /* ==== 옮김 끝 ==== */
 function __runDay(o, run) {
   o = o || {};
@@ -3445,9 +4571,28 @@ function __runDay(o, run) {
   run(doc, win, m => alerts.push(String(m)), () => {}, () => {}, () => {}, () => {}, () => null);
   return { reconciled, reconPlatformSource, reconAutoRange, alerts, notice: els.compareNotice ? els.compareNotice.textContent : '' };
 }
-G.OPS = G.OPS || {}; G.OPS.Settle = G.OPS.Settle || {}; G.OPS.Settle.recon = { excelSerialToDate, normKey, parseAmount, extractChannelFromComment, extractReservationNo, isNonOtaCase, extractGuestName, pctRoundEps, resNoOrderKey, nightsBetween, buildSheetBook, mergeBooks, buildSheetSpans, buildSheetNights, CHANNEL_DEFS, detectChannel, findHeaderRow, parsePlatformFile, cmPayOf, mmStayOf, cmCompare, mmRun, mmParseSettle, MM_LABEL, findChannelDef, platExportEdge, isAfterExport, normRoom, monthKeyOf, roomBld, v3dAddDays, RES_ERR_TYPES, fmtWon0, dupSplitOk, dupSplitText, sheetRows, sheetCacheSchemaStale, reconciled, reconPlatformSource, reconAutoRange,
+// 예약표 읽기 창구: 원본 콜백을 가짜 화면 함수와 함께 부른다(암호 파일은 부르기 전에 풀어서 넘긴다)
+function __loadSheet(bytes, name, mk) {
+  const st = { textContent: '' }, alerts = [];
+  const noop = () => {};
+  mk(st, { name: name || '' }, noop, noop, noop, noop, noop, noop, noop)(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes));
+  return { status: st.textContent, rows: sheetRows.length, cells: sheetCells.length };
+}
+// 플랫폼 파일 창구: 원본 onload에 파일 내용을 그대로 넘긴다
+function __addPlatform(bytes, name, mk) {
+  const alerts = [];
+  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  mk({ name: name || '' }, () => {}, () => {}, m => alerts.push(String(m)))({ target: { result: u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength) } });
+  const e = platformFilesData[platformFilesData.length - 1] || null;
+  return { alerts, entry: e && { channel: e.channelType || null, rows: (e.rows || []).length, needsPassword: !!e.needsPassword } };
+}
+G.OPS = G.OPS || {}; G.OPS.Settle = G.OPS.Settle || {}; G.OPS.Settle.recon = { excelSerialToDate, normKey, parseAmount, extractChannelFromComment, extractReservationNo, isNonOtaCase, extractGuestName, pctRoundEps, resNoOrderKey, nightsBetween, buildSheetBook, mergeBooks, buildSheetSpans, buildSheetNights, CHANNEL_DEFS, detectChannel, findHeaderRow, parsePlatformFile, cmPayOf, mmStayOf, cmCompare, mmRun, mmParseSettle, MM_LABEL, findChannelDef, platExportEdge, isAfterExport, normRoom, monthKeyOf, roomBld, v3dAddDays, RES_ERR_TYPES, fmtWon0, dupSplitOk, dupSplitText, sheetRows, sheetCacheSchemaStale, reconciled, reconPlatformSource, reconAutoRange, findMatrixSheet, guessWorkbookKind, WRONG_FILE_HINT, readPlatformColors, ciLocateMatrix, looksLikeDateCell, ciColLetter, miscFeeRows, occupancyRows, sheetNights, sheetBooks, ciPreparePlatform, isEncryptedOfficeFile, fileIdSeq,
   setPlatformColors: v => { sheetPlatformColors = v; }, getPlatformColors: () => sheetPlatformColors,
   setInputs: o => { if ('sheetCells' in o) sheetCells = o.sheetCells; if ('sheetDates' in o) sheetDates = o.sheetDates; if ('sheetSpans' in o) sheetSpans = o.sheetSpans; if ('sheetBook' in o) sheetBook = o.sheetBook; if ('platformFilesData' in o) platformFilesData = o.platformFilesData; if ('mmSettleFiles' in o) mmSettleFiles = o.mmSettleFiles; __mmIdx = null; },
   runMonth: (M, tol) => { mmRun(M, tol); return mmResult; },
-  runDay: o => __runDay(o, __runCompare) };
+  runDay: o => __runDay(o, __runCompare),
+  loadSheet: (bytes, name) => __loadSheet(bytes, name, __readSheet),
+  addPlatform: (bytes, name) => __addPlatform(bytes, name, __readPlatform),
+  clearPlatforms: () => { platformFilesData = []; },
+  state: () => ({ sheetRows, sheetCells, sheetDates, sheetSpans, sheetBook, sheetBooks, occupancyRows, miscFeeRows, platformFilesData, sheetCacheSchemaStale }) };
 })(typeof window !== "undefined" ? window : globalThis);

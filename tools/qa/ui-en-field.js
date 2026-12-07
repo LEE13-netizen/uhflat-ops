@@ -9,7 +9,7 @@ const { open, chromium } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
 const D = '2026-12-02';
 // 사람이 넣은 값(번역하지 않는 것이 맞음): 시험 이름 · 업무 제목 · 메모 · 설정 값
-const DATA = ['박하나', '오본관', '최두리', '이프론', '최시설', '옛기사', '문 앞에 두기', '검정 충전기', '밸브 조임', '에어컨 안 나옴', '전등 나감', '로비 문 삐걱', '변기 물 샘', '손님이 밤에 말함', '시험: 누수', '침대 옆 얼룩 확인'];
+const DATA = ['정재실', '오본관', '최두리', '이프론', '최시설', '옛기사', '문 앞에 두기', '검정 충전기', '밸브 조임', '에어컨 안 나옴', '전등 나감', '로비 문 삐걱', '변기 물 샘', '손님이 밤에 말함', '시험: 누수', '침대 옆 얼룩 확인'];
 const paint = async page => { await page.evaluate(async () => { const g = window.__guardRole; window.__guardRole = 'MG'; await window.OPS.Store.set('ooo', 'zz-0', { on: false, roomId: 'zz-0', at: Date.now() }); window.__guardRole = g || ''; }); await page.waitForTimeout(500); };
 const login = (page, o, roster) => page.evaluate(([o, roster]) => {
   const list = roster.map(([user_id, name, code]) => ({ user_id, name, active: true, departments: { code } }));
@@ -27,6 +27,10 @@ const left = page => page.evaluate(DATA => {
     const c = e.cloneNode(true); c.querySelectorAll('[data-noi18n]').forEach(x => x.remove());
     let t = c.textContent.replace(/\s+/g, ' ');
     const at = [...c.querySelectorAll('[aria-label],[title],[placeholder]')].flatMap(x => ['aria-label', 'title', 'placeholder'].map(a => x.getAttribute(a) || ''));
+    // 이름이 번역돼 망가진 흔적: 한글 바로 옆에 붙은 번역 낱말(예: "최Engineering", "정In-house")
+    // 글자 칸 하나 안에서만 본다(부서 표시 옆에 이름 칸이 붙어 있는 것은 망가진 것이 아님)
+    const tw = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); let raw = ''; for (let n; (n = tw.nextNode());) raw += n.nodeValue + '\n';
+    (raw.match(/[가-힣](?:Engineering|Front|Housekeeping|Management|In-house|Check-out|Check-in|Stay-over|Vacant|Main|New wing)|(?:Engineering|Front|Housekeeping|In-house|Check-out|Check-in|Stay-over|Vacant)[가-힣]/g) || []).forEach(m => out.push(sel.replace(/\[open\]|\.on/, '') + ': 이름 망가짐 ' + m));
     for (let s of [t, ...at]) { DATA.forEach(d => { s = s.split(d).join(''); }); (s.match(/[가-힣][가-힣 ·]*/g) || []).forEach(m => out.push(sel.replace(/\[open\]|\.on/, '') + ': ' + m.trim())); }
   }
   return [...new Set(out)];
@@ -55,10 +59,10 @@ const en = async page => { await page.evaluate(() => localStorage.setItem('opsFr
     const info = await page.evaluate(D => { const r = (JSON.parse(localStorage.getItem('opsFrame:v1:roomDays') || '{}')[D] || {}).rooms || {}; return { out: Object.keys(r).filter(k => /퇴실/.test(r[k].stay)).sort(), stay: Object.keys(r).filter(k => r[k].stay === '연박').sort() }; }, D);
     const mo = info.out.filter(x => x.startsWith('main-')), ms = info.stay.filter(x => x.startsWith('main-'));
     const [A, B, C, E, F, G] = mo, S1 = ms[0], S2 = ms[1], S3 = ms[2];
-    const ROSTER = [['u-t1', '오본관', 'HK'], ['u-c', '박하나', 'HK'], ['u-f', '이프론', 'FO']];
-    await login(page, { uid: 'u-c', name: '박하나', title: '룸메이드', dept: 'HK', allowed: ['HK'] }, ROSTER); await page.waitForTimeout(500);
+    const ROSTER = [['u-t1', '오본관', 'HK'], ['u-c', '정재실', 'HK'], ['u-f', '이프론', 'FO']];
+    await login(page, { uid: 'u-c', name: '정재실', title: '룸메이드', dept: 'HK', allowed: ['HK'] }, ROSTER); await page.waitForTimeout(500);
     const d0 = await dlgText(page);
-    rec('① 로그인 직후 근무 시작 창이 뜸 · 이름이 번역되지 않고 그대로(박하나)', /박하나/.test(d0), d0.slice(0, 80) || '(창 없음)');
+    rec('① 로그인 직후 근무 시작 창이 뜸 · 이름이 번역되지 않고 그대로(정재실)', /정재실/.test(d0), d0.slice(0, 80) || '(창 없음)');
     await check(page, '① 근무 시작 창'); await closeDlg(page);
     rec('영어로 켜진 단순 화면(언어 단추 "한국어")', await page.evaluate(() => document.body.classList.contains('fsimple') && (document.querySelector('[data-fslang]') || {}).textContent.trim() === '한국어'), '');
     await check(page, '① 근무 동 고르기 화면');
@@ -69,7 +73,7 @@ const en = async page => { await page.evaluate(() => localStorage.setItem('opsFr
     await check(page, '① 전체 방 보기(안내 줄 · 닫기)');
     await prep(page, [['FO', 'checkout', A], ['FO', 'prio', B, '14:00'], ['FO', 'checkout', B], ['FO', 'late', C, '10:30'],
       ['FO', 'request', S1, { from: '11:00', to: '13:00', kinds: ['정비', '수건 교체'], memo: '문 앞에 두기' }], ['FO', 'request', S2, { from: '09:00', to: '10:00', kinds: ['수건 교체'], memo: '' }],
-      ...[A, B, C, E, F, G, S1, S2, S3].map(id => ['HK', 'asg', id, '박하나', 'u-c'])]);
+      ...[A, B, C, E, F, G, S1, S2, S3].map(id => ['HK', 'asg', id, '정재실', 'u-c'])]);
     await page.evaluate(async id => { window.__guardRole = 'FM'; await window.OPS.Store.set('ooo', id, { on: true, roomId: id, why: '시험: 누수', at: Date.now(), by: '시설', role: 'FM', log: [] }); window.__guardRole = ''; }, F);
     await paint(page); await page.waitForTimeout(300);
     await check(page, '② 배정이 나옴: 새로 배정됨 카드 · 내 방 목록(우선 · 레이트 · 판매 중지 · 재실 요청 · 퇴실 전)');

@@ -1501,79 +1501,110 @@ html,body{overscroll-behavior-y:contain}
    메뉴 없이 한 화면. 색의 뜻은 하나씩: 빨강 = 들어가지 마세요 · 노랑 = 새 내용 · 초록 = 끝 · 회색 = 기다림 · 수리 중. 단추는 48px 이상 */
 body.fsimple>header,body.fsimple .side,body.fsimple #scrim,body.fsimple>footer,body.fsimple #openbar{display:none!important}
 body.fsimple main{padding-top:0;padding-bottom:calc(104px + env(safe-area-inset-bottom))}
-body.fsimple .opstoast,body.fsimple .undobar{bottom:calc(92px + env(safe-area-inset-bottom))}
+body.fsimple .undobar{bottom:calc(92px + env(safe-area-inset-bottom))}
+body.fsimple .opstoast{top:max(12px,env(safe-area-inset-top));bottom:auto;transform:translate(-50%,-160%)}
+body.fsimple .opstoast.on{transform:translate(-50%,0)}
+body.fsimple .opstoast{word-break:keep-all}
 body.fsimple .undobar{left:12px;right:12px;transform:none;max-width:none;justify-content:space-between}
-.fs{max-width:640px;margin:0 auto}
-.fsh{display:flex;align-items:center;gap:8px;padding:10px 0 8px;position:sticky;top:0;z-index:20;background:var(--bg)}
-.fsme{font-size:18px;font-weight:800;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.fswb{flex:none;padding:3px 10px;border-radius:999px;background:var(--soft);color:var(--muted);font-weight:700;font-size:14px}
+.fs{max-width:640px;margin:0 auto;word-break:keep-all}
+.fsh{display:flex;align-items:center;gap:8px;padding:12px 0 8px;position:sticky;top:0;z-index:20;background:var(--bg)}
+.fsme{font-size:18px;font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fswb{flex:none;padding:4px 12px;border-radius:999px;background:var(--soft);color:var(--muted);font-weight:700;font-size:13px}
 .fssp{flex:1}
-.fshb{flex:none;min-height:48px;min-width:56px;padding:0 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-weight:800;font-size:15px;cursor:pointer;white-space:nowrap}
-.fsduty{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}
-.fsduty .btn{flex:1 1 140px;height:auto;min-height:56px;font-size:17px;white-space:normal}
-.fsnews{display:flex;align-items:center;gap:10px;margin:0 0 10px;padding:10px 12px;border-radius:14px;background:#FFE08A;color:#000;font-weight:800;font-size:17px;border:2px solid #C99700}
+.fshb{flex:none;min-height:48px;min-width:56px;padding:0 12px;border:1.5px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-weight:700;font-size:15px;cursor:pointer;white-space:nowrap}
+.fsduty{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.fsduty .btn{flex:1 1 auto;height:auto;min-height:56px;font-size:18px;white-space:nowrap}
+.fsnews{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:12px 12px;border-radius:12px;background:#FFE08A;color:#000;font-weight:700;font-size:18px;border:2px solid #C99700}
 .fsnews span{flex:1;min-width:0;overflow-wrap:anywhere}
-.fsok{flex:none;min-height:52px;min-width:84px;border:0;border-radius:12px;background:#000;color:#fff;font-weight:800;font-size:18px;cursor:pointer}
-.fssum{display:flex;align-items:baseline;gap:6px;margin:2px 2px 10px;font-size:16px;color:var(--muted);font-weight:700}
-.fssum b{font-size:22px;color:var(--ink)}
+.fsok{flex:none;min-height:48px;min-width:84px;border:0;border-radius:8px;background:#000;color:#fff;font-weight:700;font-size:18px;cursor:pointer}
+.fssum{display:flex;align-items:baseline;gap:8px;margin:4px 4px 12px;font-size:15px;color:var(--muted);font-weight:700}
+.fssum b{font-size:28px;color:var(--ink)}
 .fssum .dot,.fsfold .dot{margin:0 4px}
-.fsrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(42%,auto);gap:10px;align-items:center;margin:0 0 8px;padding:10px 10px 10px 12px;border-radius:14px;background:var(--card);border:1.5px solid var(--line);border-left:8px solid var(--line)}
-.fsrow.ing{border-left-color:var(--accent)}
+.fsrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(42%,auto);gap:8px;align-items:center;margin:0 0 8px;padding:12px 12px 12px 12px;border-radius:12px;background:var(--card);border:1.5px solid var(--line);border-left:8px solid var(--line)}
+.fsrow.ing{border-left-color:var(--outc)}
 .fsrow.new{background:#FFF3C4;border-color:#C99700;color:#000}
 .fsrow.no{background:#FBE3E4;border-color:#C0262D;color:#000}
 .fsrow.fix,.fsrow.wait{background:var(--soft);border-style:dashed}
 .fsi{min-width:0;display:grid;gap:4px}
 .fsl{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px}
-.fsn{font-size:30px;line-height:1.05;font-weight:800;letter-spacing:-.5px}
-.fsbd{font-style:normal;font-size:12.5px;font-weight:800;padding:1px 6px;border-radius:5px;background:var(--ink);color:var(--card)}
-.fsbd-annex{background:var(--accent);color:#fff}
+.fsn{font-size:28px;line-height:1.05;font-weight:700;letter-spacing:-.5px;white-space:nowrap}
+.fsbd{font-style:normal;font-size:13px;font-weight:700;line-height:20px;padding:2px 8px;border-radius:999px;background:var(--soft);color:var(--ink);border:1px solid var(--muted);white-space:nowrap}
+.fsbd-annex{background:var(--ink);color:var(--card);border-color:var(--ink)}
 .fsk{display:inline-flex;align-items:center;gap:4px;font-size:15px;min-width:0}
-.fsk .kd{font-size:14px}
-.fsk .kd.x{background:none;border:1px dashed currentColor;font-weight:800}
-.fst{font-size:16px;font-weight:800;min-width:0;overflow-wrap:anywhere}
-.fst.pri{color:var(--hot)}
+.fsk .kd{font-size:13px}
+.fsk .kd.x{background:none;border:1px dashed currentColor;font-weight:700}
+.fst{font-size:15px;font-weight:700;min-width:0;overflow-wrap:anywhere}
+.fst.pri{color:var(--hot);padding:0;margin:0;border-radius:0;vertical-align:baseline}
 .fsrow.new .fst.pri,.fsrow.no .fst.pri{color:#8C1210}
-.fsst{font-size:15.5px;font-weight:800}
+.fsst{font-size:15px;font-weight:700}
 .fsrow.no .fsst{color:#8C1210}
-.fsfm{font-size:14px;font-weight:700;color:var(--muted)}
+.fsfm{font-size:13px;font-weight:700;color:var(--muted)}
 .fsrow.new .fsfm,.fsrow.no .fsfm{color:#333}
-.fsx{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:14px;line-height:1.35;overflow-wrap:anywhere}
+.fsx{display:flex;flex-wrap:wrap;gap:4px 8px;font-size:15px;line-height:1.35;overflow-wrap:anywhere}
 .fsx span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.fsa{display:grid;gap:6px;justify-items:stretch}
-.fsgo{min-height:64px;padding:6px 10px;border:0;border-radius:14px;background:var(--ink);color:var(--card);font-size:19px;font-weight:800;line-height:1.15;cursor:pointer;white-space:normal}   /* 2026-12-07 주 단추 = 검정(대표 답 12-06 · Ops 전달, 전에는 청록) */
+.fsa{display:grid;gap:8px;justify-items:stretch}
+.fsgo{min-height:56px;padding:8px 12px;border:0;border-radius:8px;background:var(--ink);color:var(--card);font-size:18px;font-weight:700;line-height:1.15;cursor:pointer;white-space:normal}   /* 2026-12-07 주 단추 = 검정(대표 결정 12-06, 전에는 청록) */
 .fsgo.ok{background:#1E7A43;color:#fff}
 .fsgo.wait{background:var(--card);color:var(--ink);border:2px solid var(--ink)}
 .fsgo:disabled,.fs2:disabled,.fsok:disabled{opacity:.55}
-.fs2{min-height:48px;padding:4px 8px;border:1.5px solid var(--hot);border-radius:12px;background:var(--card);color:var(--hot);font-size:14.5px;font-weight:800;line-height:1.15;cursor:pointer;white-space:normal}
-.fswait{display:grid;justify-items:center;gap:6px;margin:28px 0;padding:32px 16px;border-radius:16px;background:var(--soft);text-align:center}
+.fs2{min-height:48px;padding:4px 8px;border:1.5px solid var(--hot);border-radius:8px;background:var(--card);color:var(--hot);font-size:15px;font-weight:700;line-height:1.15;cursor:pointer;white-space:normal}
+.fswait{display:grid;justify-items:center;gap:8px;margin:32px 0;padding:32px 16px;border-radius:12px;background:var(--soft);text-align:center}
 .fswait i{font-style:normal;font-size:44px}
-.fswait b{font-size:24px}
-.fswait span{color:var(--muted);font-size:16px}
+.fswait b{font-size:18px}
+.fswait span{color:var(--muted);font-size:15px}
 /* 2026-12-07 배정이 없는 날: [전체 방 보기] · 전체 보기 중 안내 줄(대표 답 12-06 · Ops 전달) */
-.fswall{margin-top:12px;min-height:56px;min-width:200px;padding:0 20px;border:2px solid var(--ink);border-radius:8px;background:var(--card);color:var(--ink);font-size:18px;font-weight:800;white-space:nowrap;cursor:pointer}
+.fswall{margin-top:12px;min-height:56px;min-width:200px;padding:0 20px;border:2px solid var(--ink);border-radius:8px;background:var(--card);color:var(--ink);font-size:18px;font-weight:700;white-space:nowrap;cursor:pointer}
 .fsallbar{display:flex;align-items:center;gap:12px;margin:0 0 12px;padding:8px 8px 8px 16px;border-radius:12px;background:var(--soft);font-size:15px}
 .fsallbar span{flex:1 1 auto;min-width:0}
 .fsallbar button{flex:none;min-height:44px;padding:0 16px;border:1px solid var(--muted);border-radius:8px;background:var(--card);color:var(--ink);font-size:15px;font-weight:700;white-space:nowrap;cursor:pointer}
-.fsall{margin:14px 0;padding:14px;border-radius:14px;background:#DDF3E4;color:#0B4F27;font-size:19px;font-weight:800;text-align:center}
-.fsfold{margin:12px 0 0;border:1.5px solid var(--line);border-radius:14px;background:var(--card)}
-.fsfold summary{min-height:48px;display:flex;align-items:center;gap:6px;padding:0 14px;font-weight:700;color:var(--muted);cursor:pointer}
+.fsall{margin:16px 0;padding:16px;border-radius:12px;background:#DDF3E4;color:#0B4F27;font-size:18px;font-weight:700;text-align:center}
+.fsfold{margin:12px 0 0;border:1.5px solid var(--line);border-radius:12px;background:var(--card)}
+.fsfold summary{min-height:48px;display:flex;align-items:center;gap:8px;padding:0 16px;font-weight:700;color:var(--muted);cursor:pointer}
 .fsfold summary b{color:var(--ink);font-size:18px}
-.fsms{display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 12px}
-.fsm{display:inline-flex;align-items:center;gap:4px;padding:5px 10px;border-radius:10px;background:var(--soft);font-size:15px}
+.fsms{display:flex;flex-wrap:wrap;gap:8px;padding:0 12px 12px}
+.fsm{display:inline-flex;align-items:center;gap:4px;padding:4px 12px;border-radius:999px;background:var(--soft);font-size:15px}
 .fsm.ok{background:#DDF3E4;color:#0B4F27}
-.fsm b{font-size:17px}
-.fsout{margin:22px 0 0;text-align:center}
-.fsout .lnk{min-height:44px;padding:0 14px;color:var(--muted)}
-.fsbar{position:fixed;z-index:40;left:0;right:0;bottom:0;display:flex;gap:10px;justify-content:center;padding:10px max(12px,3vw) calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1.5px solid var(--line)}
-.fsbar button{flex:1 1 0;max-width:310px;min-height:60px;border-radius:14px;font-size:18px;font-weight:800;cursor:pointer}
+.fsm b{font-size:18px}
+.fsout{margin:24px 0 0;text-align:center}
+.fsout .lnk{min-height:44px;padding:0 16px;color:var(--muted);font-size:15px}
+.fsbar{position:fixed;z-index:40;left:0;right:0;bottom:0;display:flex;gap:8px;justify-content:center;padding:12px max(12px,3vw) calc(12px + env(safe-area-inset-bottom));background:var(--bg);border-top:1.5px solid var(--line)}
+.fsbar button{flex:1 1 0;max-width:310px;min-height:56px;border-radius:8px;font-size:18px;font-weight:700;cursor:pointer}
 .fsrep{border:2px solid var(--hot);background:var(--card);color:var(--hot)}
 .fshelp{border:2px solid var(--ink);background:var(--card);color:var(--ink)}
-.fsroom,.fsmemo{display:grid;gap:4px;margin:10px 0}
-.fsroom select,.fsmemo input{min-height:52px;font-size:20px;font-weight:700;border-radius:12px}
-.fsmemo input{font-size:16px;font-weight:500}
-.fsgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
-.fsgrid button{min-height:96px;display:grid;justify-items:center;align-content:center;gap:4px;padding:8px 4px;border:1.5px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font-weight:800;font-size:15px;line-height:1.2;cursor:pointer}
+.fsroom,.fsmemo{display:grid;gap:4px;margin:12px 0}
+.fsroom select,.fsmemo input{min-height:48px;font-size:16px;font-weight:700;border-radius:8px}
+.fsmemo input{font-size:16px;font-weight:600}
+.fsgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.fsgrid button{min-height:96px;display:grid;justify-items:center;align-content:center;gap:4px;padding:8px 4px;border:1.5px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-weight:700;font-size:15px;line-height:1.2;cursor:pointer}
 .fsgrid button i{font-style:normal;font-size:34px;line-height:1}
 .fsgrid button:disabled{opacity:.5}
-@media (max-width:380px){.fsn{font-size:27px}.fsgo{font-size:17px}.fsrow{grid-template-columns:minmax(0,1fr) minmax(44%,auto);padding-left:10px}}
-body.fsimple .opstoast{bottom:calc(164px + env(safe-area-inset-bottom))}
+@media (max-width:380px){.fsrow{grid-template-columns:minmax(0,1fr) minmax(44%,auto)}}
+/* [web] 2026-12-06 3단계 ③ 시설 일반 직원 단순 화면: 키핑 단순 화면 부품(.fs…)을 그대로 쓰고 다른 것만 더한다 */
+.fsrow.fm{align-items:start;grid-template-columns:minmax(0,1fr) minmax(46%,auto)}
+@media (max-width:380px){.fsrow.fm{grid-template-columns:minmax(0,1fr) minmax(48%,auto)}}
+.fsrow.hot{background:#FBE3E4;border-color:#C0262D;border-left-color:#C0262D;color:#000}
+.fsrow.hot .fst.pri,.fsrow.hot .fsst{color:#8C1210}
+.fsrow.hot .fsfm,.fsrow.hot .fsmeta{color:#333}
+.fsn.none{font-size:18px;letter-spacing:0}
+.fspr{padding:2px 8px;border-radius:999px;background:#C0262D;color:#fff;font-size:13px;font-weight:700}
+.fsst.back{color:var(--hot)}
+.fsrow.new .fsst.back{color:#8C1210}
+.fsmeta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:13px;color:var(--muted);font-weight:700}
+.fsrow.new .fsmeta{color:#333}
+.fsmeta .fst{font-size:15px}
+.fsrp{color:var(--hot)}
+.fsrow.new .fsrp,.fsrow.hot .fsrp{color:#8C1210}
+.fsb{display:flex;gap:8px}
+.fsb .fs2{flex:1 1 auto;min-width:0;min-height:44px;padding:4px 4px;font-size:13px;white-space:nowrap}
+.fsb .fs2.plain:not(:only-child){flex:0 1 auto}
+.fs2.plain{border-color:var(--line);color:var(--ink)}
+.fsgrid.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.fsgrid.one{grid-template-columns:minmax(0,1fr)}
+.fsttl{margin:8px 0 4px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:18px;overflow-wrap:anywhere}
+.fsttl b{font-size:18px}
+.fsroom input{min-height:48px;font-size:16px;font-weight:700;border-radius:8px}
+.fsbs{margin:0 0 8px}
+.fsbs button{min-height:48px;min-width:96px;font-size:15px;font-weight:700}
+
+/* [web] 2026-12-07 단순 화면 부품을 docs/디자인-기준.md에 맞춤: 글자 4단계(28·18·15·13, 입력칸 16) · 간격 4·8·12·16·24·32 · 모서리 8(단추)·12(카드)·999(꼬리표) · 큰 단추 56 · 동 꼬리표 회색+글자 · 알림은 위 · 눌림 표시. 그림 글자(이모지 34·44px)는 글자 단계에서 뺀다 */
+.fs button:active,.fsbar button:active,.fsgrid button:active{transform:scale(.98);filter:brightness(.92)}

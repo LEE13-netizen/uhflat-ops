@@ -1791,3 +1791,12 @@ body.ctltv .ctl-st.bband .bb-nums{display:none}
 .notes1 span{flex:1;font-size:13px;color:var(--muted)}
 .notes1 .lnk{min-height:44px;padding:0 8px}
 .hvnos{font-weight:400;color:var(--muted)}
+
+/* 2026-12-07 시설 작업대 보강: 보류 예정일 */
+.fsst .etalate{color:var(--hot)}
+.fsgrid.fseta button small{display:block;font-size:12px;color:var(--muted);font-weight:400}
+.fsgrid.fseta2{margin-top:8px;align-items:stretch}
+.fsdate{margin:0}
+.fsdate input{min-height:48px;width:100%}
+.holdm{font-weight:600}
+.evwarn{margin:6px 0;padding:8px 10px;border:1px solid var(--warn);border-radius:10px;background:var(--warn-bg);font-size:13px}

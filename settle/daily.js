@@ -1,0 +1,118 @@
+/* 일일 정산 계산 묶음 — 정산 재설계 ⑤ (docs/정산엔진-재설계.md 4-4)
+   - 계산은 엔진(js/settle/recon.js, na/ "정산 대조"를 글자 그대로 옮긴 것)만 쓴다. 여기서는 엔진 결과를 "정상 완료 / 불일치 목록"으로 나누고
+     채널별 합계를 na/ 화면의 "채널별 매출 집계"(buildChannelDateAgg, 취소건 제외)와 같은 방식으로 센다.
+   - 기간 = 플랫폼 파일에서 자동(na/ 자동 기간과 같음), 허용차 = 서버 기준값 한 곳(settle_config.tolerance).
+   - 화면 · 저장과 떨어진 계산이라 시험(tools/qa/ui-settle-daily.js)에서 na/ 원본과 숫자를 대조한다. */
+(function (G) {
+  "use strict";
+  const ENGINE_VER = "recon-20261206";        // 엔진 원본 판(na/ 2026-12-06). 엔진 기준을 바꾸면(대표 결정 2-1) 올린다
+  const R = () => G.OPS.Settle.recon;
+  const YEAR_SHEET = /^\d{4}(\([^)]*\))?$/;
+
+  // 예약표인지(연도 이름 시트가 있음) — na/ handleSheetFile과 같은 단서
+  function isSheet(bytes) {
+    try { return G.XLSX.read(bytes, { type: "array", bookSheets: true }).SheetNames.some(n => YEAR_SHEET.test(String(n).trim())); } catch (e) { return false; }
+  }
+  function encrypted(bytes) { try { return !!R().isEncryptedOfficeFile(bytes); } catch (e) { return false; } }
+  const fmtD = d => { if (!d) return ""; if (typeof d === "string") return d.slice(0, 10); try { return new Date(d).toISOString().slice(0, 10); } catch (e) { return ""; } };
+  const num = v => (v === null || v === undefined || v === "" || isNaN(Number(v))) ? null : Number(v);
+  const inRange = (k, rg) => !rg || (!!k && (!rg.from || k >= rg.from) && (!rg.to || k <= rg.to));
+  // 화면 · 특이사항에 옮길 때 긴 숫자(예약번호 전체 · 전화)는 뒤 4자리만 남긴다(서버도 거절)
+  const maskLong = s => String(s || "").replace(/\d[\d\- ]{7,}\d/g, m => { const d = m.replace(/\D/g, ""); return d.length >= 9 ? "…" + d.slice(-4) : m; });
+  // 호수 표시(na/ roomDisp와 같은 규칙: 신관은 앞에 3을 붙여 구분해 둔 것을 되돌림)
+  function roomText(x) { if (x === null || x === undefined || x === "") return ""; const n = parseInt(String(x).replace(/[^0-9]/g, ""), 10); if (isNaN(n)) return String(x); return n >= 3000 ? "신관 " + (+String(n).slice(1)) : String(x); }
+  // 영업일(06:00 넘어가기) — 플랫폼 파일이 없을 때만 쓴다
+  function bizDate(now) {
+    const t = new Date((now || Date.now()) + 9 * 3600e3 - 6 * 3600e3);
+    return t.toISOString().slice(0, 10);
+  }
+
+  // 한 줄을 "불일치 / 대조 안 함 / 정상"으로
+  //   불일치: 값불일치 · 시트미기재 · 예약정보 오류, 그리고 엔진이 "확인 필요" 비고를 단 줄(채널 오기입 · 기간 안 플랫폼 누락 · 취소인데 매출 남음 등)
+  //   대조 안 함: 플랫폼미확인인데 비고가 없는 줄(그 채널 파일이 없거나 파일 기간 밖 · 파일 뒤 예약 — 엔진 근거 글에 이유가 있음)
+  function kindOf(r) {
+    if (r.note) return "bad";
+    if (r.status === "일치" || r.status === "취소건") return "ok";
+    if (r.status === "플랫폼미확인") return "skip";
+    return "bad";
+  }
+
+  // files: [{ name, bytes(Uint8Array) }], tolerance: 원
+  function run(files, tolerance) {
+    const E = R(), out = { files: [], notices: [], errors: [] };
+    const sheets = [], plats = [];
+    files.forEach(f => {
+      const info = { name: f.name, sha256: f.sha256, kind: null, rows: 0, total: null, channel: null, msg: "" };
+      out.files.push(info);
+      if (encrypted(f.bytes)) { info.kind = "locked"; info.msg = "비밀번호가 걸린 파일 — 비밀번호를 푼 파일로 다시 올려 주세요"; return; }
+      if (isSheet(f.bytes)) { info.kind = "sheet"; sheets.push([f, info]); } else { info.kind = "platform"; plats.push([f, info]); }
+    });
+    if (!sheets.length) { out.errors.push("예약표 파일이 없습니다 — 구글 시트 예약표(연도 이름 시트가 있는 파일)를 함께 올려 주세요."); return out; }
+    if (sheets.length > 1) { out.errors.push("예약표 파일이 " + sheets.length + "개입니다 — 가장 최근 예약표 1개만 올려 주세요."); return out; }
+
+    // 1) 예약표 읽기(원본 콜백 그대로)
+    const [sf, si] = sheets[0];
+    const ls = E.loadSheet(sf.bytes, sf.name);
+    const st = E.state();
+    if (!ls.rows && !ls.cells) { si.kind = "bad"; si.msg = ls.status || "예약표를 읽지 못했습니다"; out.errors.push(si.name + ": " + si.msg); return out; }
+    si.rows = st.sheetRows.length; si.total = st.sheetRows.reduce((s, g) => s + (num(g.amount) || 0), 0);
+
+    // 2) 플랫폼 파일 읽기(원본 onload 그대로)
+    E.clearPlatforms();
+    plats.forEach(([f, info]) => {
+      const a = E.addPlatform(f.bytes, f.name);
+      const e = E.state().platformFilesData.slice(-1)[0];
+      if (a.alerts.length || !a.entry) { info.kind = "bad"; info.msg = maskLong(a.alerts.join(" ")) || "읽지 못했습니다"; out.errors.push(info.name + ": " + info.msg); return; }
+      if (!a.entry.channel) { info.kind = "bad"; info.msg = "어느 플랫폼 파일인지 알아보지 못했습니다 — 플랫폼 사이트에서 받은 원본 파일인지 확인해 주세요"; out.errors.push(info.name + ": " + info.msg); return; }
+      info.channel = a.entry.channel; info.rows = a.entry.rows;
+      info.total = (e && e.rows || []).reduce((s, r) => s + (r.cancelled ? 0 : (num(r.amount) || 0)), 0);
+    });
+    if (out.errors.length) return out;      // 읽지 못한 파일이 있으면 계산하지 않는다(일부만 대조해 "정상"으로 보이는 것을 막음)
+
+    // 3) 대조(원본 "대조 실행" 그대로)
+    const d = E.runDay({ tolerance: tolerance || 0 });
+    if (d.alerts.length) out.notices.push(...d.alerts.map(maskLong));
+    if (d.notice) out.notices.push(d.notice);
+    const rg = d.reconAutoRange ? { from: d.reconAutoRange.from, to: d.reconAutoRange.to } : null;
+    out.range = rg; out.period = rg ? rg.to : bizDate(); out.noPlatform = !plats.length;
+
+    // 4) 채널별 합계 — na/ buildChannelDateAgg(취소건 제외 · 자동 기간 안)와 같은 방식
+    const useSrc = Array.isArray(d.reconPlatformSource) && d.reconPlatformSource.length > 0;
+    const ch = {}, B = k => ch[k] || (ch[k] = { channel: k, sheet_total: 0, platform_total: 0, n_all: 0, n_ok: 0, n_mismatch: 0, n_missing: 0, n_dup: 0 });
+    const bad = [], skip = {};
+    d.reconciled.forEach(r => {
+      const dk = fmtD(r.date);
+      if (!inRange(dk, rg)) return;
+      const k = kindOf(r);
+      if (k === "bad") bad.push(r);
+      if (k === "skip") { const c = r.channel || "(채널 없음)"; skip[c] = (skip[c] || 0) + 1; }
+      if (r.status === "취소건") return;
+      const key = (useSrc ? (E.findChannelDef(r.channel) || r.channel) : r.channel) || "(미인식)";
+      const b = B(String(key).slice(0, 60));
+      b.n_all++;
+      if (k === "ok") b.n_ok++;
+      if (k === "bad") { if (r.status === "시트미기재" || r.status === "플랫폼미확인") b.n_missing++; else b.n_mismatch++; }
+      if (/중복/.test(r.note || "")) b.n_dup++;
+      if (num(r.sheetAmount) !== null) b.sheet_total += num(r.sheetAmount);
+      if (!useSrc && num(r.platformAmount) !== null) b.platform_total += num(r.platformAmount);
+    });
+    if (useSrc) d.reconPlatformSource.forEach(p => { if (!inRange(fmtD(p.date), rg)) return; const b = B(String(p.channel || "(미인식)").slice(0, 60)); if (num(p.amount) !== null) b.platform_total += num(p.amount); });
+    out.channels = Object.keys(ch).sort().map(k => Object.assign(ch[k], { diff: ch[k].sheet_total - ch[k].platform_total }));
+    const T = out.channels.reduce((a, c) => ({ sheet: a.sheet + c.sheet_total, platform: a.platform + c.platform_total }), { sheet: 0, platform: 0 });
+    out.totals = { sheet: T.sheet, platform: T.platform, diff: T.sheet - T.platform };
+
+    // 5) 불일치 목록(대상 · 금액 · 차액 · 이유) — 예약번호는 화면에서만, 저장할 때는 뒤 4자리
+    out.problems = bad.map(r => ({
+      status: r.status, date: fmtD(r.date), room: r.room == null ? "" : String(r.room), roomText: roomText(r.room),
+      channel: r.channel || "", resNo: r.resNo || "", sheetAmount: num(r.sheetAmount), platformAmount: num(r.platformAmount),
+      diff: num(r.diff) !== null ? num(r.diff) : (num(r.sheetAmount) !== null && num(r.platformAmount) !== null ? num(r.sheetAmount) - num(r.platformAmount) : null),   // 한쪽 금액이 없으면 차액을 지어내지 않는다(이유 글에 설명)
+      reason: r.note ? r.note + (r.basis ? " — " + r.basis : "") : (r.basis || r.status)
+    })).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    out.skipped = Object.keys(skip).sort().map(c => ({ channel: c, n: skip[c] }));
+    out.status = out.problems.length ? "불일치 있음" : (out.noPlatform ? "확인 대기" : "정상 완료");
+    out.engine_ver = ENGINE_VER;
+    return out;
+  }
+
+  G.SettleDaily = { run, isSheet, maskLong, bizDate, ENGINE_VER };
+})(typeof window !== "undefined" ? window : globalThis);

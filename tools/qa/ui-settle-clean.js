@@ -140,6 +140,46 @@ function makeBook(day) {
   const p3 = await c2.newPage(); await p3.goto(BASE + 'settle/clean.html?grade=none'); await p3.waitForTimeout(800);
   const blk = await p3.evaluate(() => { const e = document.getElementById('stBlock'); return e ? e.textContent : ''; });
   rec('권한 없는 계정: 화면을 막고 OPS로 안내', /권한 없음/.test(blk), blk.slice(0, 50));
+  // ---- 개인정보 칸(2026-12-07 Ops): 실제 청소표처럼 도어락 비밀번호 · 손님 연락처 칸과 메모 속 전화번호를 넣은 가짜 청소표 ----
+  const SECRET = ['4821#', '7731*', '010-5555-1234', '01055551234', '010-7777-8888', '010-3333-4444', 'kakao_guest77'];
+  const c3 = await b.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
+  await libs(c3); await c3.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net/, r => r.abort());
+  const p4 = await c3.newPage(); const clog = [];
+  p4.on('console', m => clog.push(m.text())); p4.on('pageerror', e => clog.push('pageerror: ' + e.message));
+  await p4.goto(BASE + 'settle/clean.html'); await p4.waitForTimeout(800);
+  const pii = await p4.evaluate(async S => {
+    const d = new Date(2026, 11, 7);
+    const main = [['', '', d, '', '', '', '', '비번 공지', S[0]], [],
+      ['구분', '호수', '객실구분', '청소', '메모', '완료', '담당', '확인', '비번', '연락처', '메신저'],
+      ['당일', '1201', 'A', '객실청소', '', '완료', '가짜담당', '', S[0], S[2], S[6]],
+      ['', '1203', 'D', '재실청소', '14:00 이불 추가 부탁 ' + S[4], '완료', '', '추가', S[1], S[3], ''],
+      ['', '1204', 'C', '전화 ' + S[5], '', '', '', '', '', '', '']];
+    const annex = [['', d], [], ['호수', '객실구분', '청소', '메모', '완료', '비번', '연락처'], ['205', 'FS', '객실청소', S[2] + ' 늦은 퇴실', '완료', S[1], S[3]]];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(main, { cellDates: true }), '청소표(본관)');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(annex, { cellDates: true }), '청소표(신관)');
+    const bytes = XLSX.write(wb, { type: 'array', bookType: 'xlsx', cellDates: true });
+    // 1) 버리기 단계만 따로: 엔진에 넘기는 통에 비밀 값이 남지 않음
+    const wb2 = XLSX.read(bytes, { type: 'array', cellNF: true }); SettleClean.scrub(wb2);
+    const left = JSON.stringify(wb2.SheetNames.map(n => wb2.Sheets[n]));
+    // 2) 화면에 올리기
+    await window.__settleCleanTake([new File([bytes], '1207 청소표.xlsx')]);
+    document.querySelectorAll('details').forEach(x => { x.open = true; });
+    await new Promise(r => setTimeout(r, 300));
+    const c = document.querySelector('[data-copy="main"]'); if (c) c.click();
+    await new Promise(r => setTimeout(r, 200));
+    const stores = Object.keys(localStorage).map(k => localStorage.getItem(k)).join('\n');
+    const hit = where => S.filter(x => where.includes(x) || where.includes(x.replace(/\D/g, '')) && x.replace(/\D/g, '').length >= 8);
+    const B = window.__settleCleanBook();
+    return { scrub: hit(left), store: hit(stores), screen: hit(document.body.innerText + document.body.innerHTML), copy: hit(String(window.__lastCopy || '')),
+      kept: { days: Object.keys(B.days), d: B.days['2026-12-07'] && B.days['2026-12-07'].main ? B.days['2026-12-07'].main.list.map(x => x.room + ':' + x.kind + ':' + x.status).join(',') : '' } };
+  }, SECRET);
+  const conHit = SECRET.filter(x => clog.join('\n').includes(x));
+  rec('개인정보 칸: 엔진에 넘기기 전에 비밀번호 · 연락처 · 메신저 칸을 버리고(필요한 칸만 이름으로 골라 남김) 메모 · 청소 칸 속 전화번호도 가림', pii.scrub.length === 0, pii.scrub.join(',') || '남은 값 없음');
+  rec('개인정보 칸: 이 기기 저장 · 서버 기록(흉내)에 비밀번호 · 전화번호가 없음', pii.store.length === 0, pii.store.join(',') || '없음');
+  rec('개인정보 칸: 화면 글자(판정 상세 · 확인 필요 펼친 상태)에 없음', pii.screen.length === 0, pii.screen.join(',') || '없음');
+  rec('개인정보 칸: 열 복사(내보내기) 글 · console에 없음', pii.copy.length === 0 && conHit.length === 0, (pii.copy.concat(conHit)).join(',') || '없음');
+  rec('개인정보 칸을 버려도 셈은 그대로(1201 객실청소 · 1203 재실 시간+추가 = 정비 인정)', /1201:청소:count/.test(pii.kept.d) && /1203:재실:count/.test(pii.kept.d), pii.kept.d);
   const bad = log2.filter(l => /pageerror|dialog/.test(l));
   rec('화면 오류 · 브라우저 확인창 없음', bad.length === 0, bad.slice(0, 3).join(' | ') || '0');
   await b.close();

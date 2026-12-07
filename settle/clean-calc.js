@@ -15,7 +15,50 @@
   // ---------- 청소표 파일 → 하루 기록(na/ handleFiles와 같은 저장 모양) ----------
   //   book: 작업 장부 { days:{날짜:{main,annex}}, delivery:{날짜:{b:n}}, settle, prices, priceSrc, ovr:{}, delivOn:{main,annex} }
   function emptyBook() { return { days: {}, delivery: {}, settle: null, prices: null, priceSrc: "기본값", ovr: {}, delivOn: { main: true, annex: false } }; }
+  // ---------- 개인정보 칸 버리기(2026-12-07 Ops: 실제 청소표에는 도어락 비밀번호 · 손님 연락처 칸이 있다) ----------
+  //   엔진에 넘기기 전에 청소표(본관 · 신관)에서 엔진이 읽는 칸만 남기고 나머지 칸은 통째로 지운다.
+  //   남기는 칸: 머리글 이름으로 찾은 호수 · 객실구분 · 청소 · 배달, 청소 바로 오른쪽 메모 · 완료(엔진 규칙), 그 오른쪽 3칸은 "추가"라고만 적힌 칸만,
+  //   머리글 위 줄은 0~6열의 날짜만. 메모 글은 판정에만 쓰고 저장 · 화면에 내보내지 않는다. 정산 탭(건수 · 단가)은 그대로.
+  const sv = v => (v === null || v === undefined ? "" : String(v)).trim();
+  function scrub(wb) {
+    const X = G.XLSX, out = { sheets: 0, dropped: 0 };
+    wb.SheetNames.filter(n => /^청소표\s*\(\s*(본관|신관)\s*\)$/.test(String(n).trim())).forEach(n => {
+      const ws = wb.Sheets[n]; if (!ws || !ws["!ref"]) return;
+      const R = X.utils.decode_range(ws["!ref"]), at = (r, c) => ws[X.utils.encode_cell({ r, c })];
+      let hr = -1, col = {};
+      for (let r = 0; r <= Math.min(R.e.r, 40) && hr < 0; r++) {
+        const f = {};
+        for (let c = 0; c <= Math.min(R.e.c, 40); c++) { const v = sv(at(r, c) && at(r, c).v); if (v === "호수") f.room = c; else if (v === "객실구분") f.type = c; else if (v === "청소") f.kind = c; else if (v === "배달" || v === "배달(문앞)" || v === "배달 횟수") f.deliv = c; }
+        if (f.room !== undefined && f.type !== undefined && f.kind !== undefined) { hr = r; col = f; }
+      }
+      out.sheets++;
+      const keep = new Set([col.room, col.type, col.kind, col.deliv, col.kind + 1, col.kind + 2].filter(x => x !== undefined && x >= 0));
+      const isDate = c => c && (c.t === "d" || c.t === "n" || /^\d{4}\s*[.\-/]\s*\d{1,2}\s*[.\-/]\s*\d{1,2}/.test(sv(c.v)));
+      Object.keys(ws).forEach(k => {
+        if (k[0] === "!") return;
+        const a = X.utils.decode_cell(k), c = ws[k];
+        let ok;
+        if (hr < 0) ok = false;                                         // 머리글을 못 찾으면 엔진도 오류로 멈춘다 — 글자는 남기지 않음
+        else if (a.r < hr) ok = a.c <= 6 && isDate(c);
+        else if (a.r === hr) ok = keep.has(a.c);
+        else ok = keep.has(a.c) || (a.c >= col.kind + 3 && a.c <= col.kind + 5 && /^\s*추가\s*(건|청소|정비|요청)?\s*$/.test(sv(c.v)));
+        if (!ok) { delete ws[k]; out.dropped++; }
+        else if (typeof c.v === "string" && (a.c === col.kind + 1 || a.c === col.kind)) {
+          // 메모 · 청소 칸 안의 전화번호 · 메신저 ID처럼 보이는 것(숫자 8자리 이상 덩어리)은 판정 전에 "(연락처)"로 바꾼다. 시간(14:00 · 3시)은 그대로
+          const nv = c.v.replace(/\+?\d[\d\- ().]{6,}\d/g, m => m.replace(/\D/g, "").length >= 8 ? "(연락처)" : m);
+          if (nv !== c.v) { c.v = nv; out.masked = (out.masked || 0) + 1; }
+          delete c.w; delete c.h; delete c.r;                           // 서식 글자 사본도 버림
+        }
+      });
+      if (hr < 0) { ws["!ref"] = "A1:A1"; }
+    });
+    return out;
+  }
+  // 화면 · 기록에 나가는 안내 글의 긴 숫자(전화 · 비밀번호처럼 보이는 4자리 이상 숫자 덩어리, 호수 제외)를 가린다
+  const maskNum = (s, room) => String(s || "").replace(/\+?\d[\d\- ]{2,}\d/g, m => (room && m.replace(/\D/g, "") === String(room)) ? m : (m.replace(/\D/g, "").length >= 4 ? "…" : m));
+
   function readFile(book, wb, fileName) {
+    scrub(wb);
     const E = CL(), r = E.readWorkbook(wb), msgs = [], warn = [];
     let lastDay = null;
     const fm = String(fileName).match(/(?:^|\D)(0[1-9]|1[0-2])([0-3]\d)(?=\D|$)/);
@@ -37,8 +80,8 @@
       const dt = target[b];
       book.days[dt] = book.days[dt] || {};
       if (book.delivery[dt]) delete book.delivery[dt][b];
-      book.days[dt][b] = { src: "file", file: String(fileName).slice(0, 200), counts: d.counts, noShow: d.noShow, skipped: d.skipped, list: d.list, hasDelivCol: !!d.hasDelivCol, delivSum: d.delivSum || 0, rows: d.rows, other: d.other,
-        issues: d.issues.map(x => ({ code: x.code, room: x.room, row: x.row, text: x.text, type: x.type, kind: x.kind, kw: x.kw })) };   // 메모 원문은 넣지 않는다(na/와 같음)
+      book.days[dt][b] = { src: "file", file: String(fileName).slice(0, 200), counts: d.counts, noShow: d.noShow, skipped: d.skipped, list: d.list, hasDelivCol: !!d.hasDelivCol, delivSum: d.delivSum || 0, rows: d.rows, other: Object.fromEntries(Object.entries(d.other || {}).map(([k, v]) => [maskNum(k), v])),
+        issues: d.issues.map(x => ({ code: x.code, room: x.room, row: x.row, text: maskNum(x.text, x.room), type: x.type, kind: x.kind, kw: x.kw ? maskNum(x.kw, x.room) : x.kw })) };   // 메모 원문은 넣지 않는다(na/와 같음)
       msgs.push(`${nm} ${dt} · ${d.rows}행`);
       lastDay = dt;
     });
@@ -122,5 +165,5 @@
     return out;
   }
 
-  G.SettleClean = { emptyBook, readFile, finalStatus, delivOn, delivery, dayCounts, dayCountsBase, dayAmount, settleDay, roomsOf, doneInfo, dayDiff, needs, month, rkey, prices, BL, KINDS, DV_TYPE, ENGINE_VER };
+  G.SettleClean = { emptyBook, readFile, scrub, finalStatus, delivOn, delivery, dayCounts, dayCountsBase, dayAmount, settleDay, roomsOf, doneInfo, dayDiff, needs, month, rkey, prices, BL, KINDS, DV_TYPE, ENGINE_VER };
 })(typeof window !== "undefined" ? window : globalThis);

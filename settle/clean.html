@@ -54,6 +54,7 @@ main{padding:var(--sp-4) 0 var(--sp-6)}
 .verdict.ok{background:var(--c-ok-bg);color:var(--c-ok)}
 .verdict.bad{background:var(--c-danger-bg);color:var(--c-danger)}
 .verdict.wait{background:var(--c-warn-bg);color:var(--c-warn)}
+.steps{margin:var(--sp-2) 0 0;font-size:var(--fs-sub);line-height:1.7}.steps b{white-space:nowrap}
 .note{padding:var(--sp-2) var(--sp-3);border-radius:var(--r-s);background:var(--c-warn-bg);color:var(--c-warn);font-size:var(--fs-sub);margin-top:var(--sp-2)}
 .err{padding:var(--sp-3);border-radius:var(--r-s);background:var(--c-danger-bg);color:var(--c-danger);margin-top:var(--sp-3)}
 .probs{list-style:none;margin:var(--sp-3) 0 0;padding:0;display:grid;gap:var(--sp-2)}
@@ -122,6 +123,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
   <section class="card">
     <div class="row"><h2>청소 정산 <span class="sub" id="vendor"></span></h2><label class="sel">월 <select id="monPick"></select></label></div>
     <p class="src" id="srcLine">OPS 청소 완료 기록을 불러오는 중…</p>
+    <p class="steps" id="steps" hidden></p>
     <div id="loadMsg"></div>
     <div class="note">노쇼 · 정비X 표기는 아직 OPS에 기록이 없어(6단계 전) 셀 수 없습니다 — 노쇼 객실은 청소표로 확인하세요. 기록이 없는 날은 숫자를 만들지 않고 "확인 필요"로 둡니다.</div>
   </section>
@@ -325,7 +327,13 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     $("srcLine").innerHTML = view === "file" ? `자료: <b>청소표 파일</b>(대조 보기) ${ds.length}일 — <button type="button" class="btn sm" data-view="ops">OPS 자동으로 돌아가기</button>` : loadedYm ? `자료: <b>OPS 청소 완료 기록(자동)</b> ${esc(loadedYm)} · 기록 있는 날 ${rec.length}일 / ${ds.length}일${noRec.length ? ` · <span class="badt">기록 없는 날 ${noRec.length}일 = 확인 필요</span>` : ""}${book.settle ? ` · 정산 탭 대조: ${esc(book.settle.file)}` : ""}` : "";
     const fd = Object.keys(file.days).sort();
     $("cmpLine").innerHTML = fd.length ? `청소표 파일 ${fd.length}일(${esc(fd[0])} ~ ${esc(fd[fd.length - 1])}) · ${streakText()} ${view === "ops" ? '<button type="button" class="btn sm" data-view="file">청소표 파일 숫자로 보기</button>' : ""}` : "올린 청소표 없음";
-    renderDay(); renderMonth(); renderCheck(); renderPrices();
+    renderDay(); renderMonth(); renderCheck(); renderPrices(); renderSteps();
+  }
+  // 다음 할 일(UI 명확성 규칙 12-07): ① 날짜 → ② 확인 필요 → ③ 열 복사
+  function renderSteps() {
+    const el = $("steps"); el.hidden = view !== "ops" || !curDay; if (el.hidden) return;
+    const n = book.days[curDay] ? C.needs(book, curDay).length : null;
+    el.innerHTML = `다음 할 일: <b>① 날짜 고르기</b>(지금 ${esc(curDay)}) → <b>② ${n === null ? "기록 없는 날 — 청소표로 확인" : n ? `확인 필요 ${n}건 보기` : "확인 필요 없음 ✓"}</b> → <b>③ [본관 열 복사] · [신관 열 복사]로 정산 탭에 붙이기</b>`;
   }
   // 청소표 파일과 나란히: 마지막 비교한 날부터 거꾸로 차이 0인 날 수
   function streakText() {

@@ -539,6 +539,21 @@ body.nohint .hint{display:none!important}
 .hvi{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 10px;text-align:left;padding:10px 12px;min-height:52px;border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:10px;background:var(--card);color:var(--ink);cursor:pointer;font-size:15px}
 .hvi small{grid-column:1/-1;color:var(--muted);font-size:12px}
 .hvf textarea{min-height:72px}
+/* [web] 2026-12-07 ERR-029 예약표 올리기 확인 창(디자인 기준 5-5: 제목 + 바뀌는 숫자 전 → 후 + 단추 2개, 휴대폰은 실행 단추가 아래) */
+.rvd{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.rvd div{display:grid;gap:4px;padding:12px 8px;border:1.5px solid var(--line);border-radius:12px;text-align:center;background:var(--card)}
+.rvd span{font-size:13px;font-weight:700;color:var(--muted)}
+.rvd b{font-size:18px;white-space:nowrap}
+.rvd .dn{border-color:var(--hot)}.rvd .dn b{color:var(--hot)}
+.rvl{display:grid;gap:4px;margin:0 0 12px;padding:12px;border-radius:12px;background:var(--hot-bg,var(--soft));font-size:15px;overflow-wrap:anywhere}
+.rvl b{color:var(--hot)}
+.rva{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+.rva .btn{min-height:48px;min-width:112px;font-size:15px}
+@media (max-width:560px){.rva{flex-direction:column}.rva .btn{width:100%}}
+/* [web] 2026-12-07 ERR-037 따로 보는 것(내 몫 아님): 회색 띠 · 보조 글자 */
+.hvoh{margin:16px 0 0;font-size:15px}
+.hvi.oth{border-left-color:var(--line);background:var(--soft);color:var(--muted)}
+.hvi.oth .c{color:var(--muted)}
 .hvh{display:grid;gap:10px}
 .hvr{border-bottom:1px solid var(--line);padding-bottom:8px}
 .hvr .sh{display:flex;flex-wrap:wrap;align-items:center;gap:6px}

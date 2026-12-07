@@ -2613,9 +2613,9 @@
         ${sTodo.length + sDone.length && !sTodo.length ? `<p class="okline">재실 청소 요청을 모두 마쳤습니다.</p>` : ""}</section>` };
   }
 
-  // [web] 2026-12-07 청소 정산 자동: 완료를 누르는 순간 화면에 보이는 청소 종류(kChip과 같은 값) · 객실 마스터의 객실구분 · 업체.
-  //   청소 대상 목록에 없는 방(관리자가 강제로 완료)은 종류를 추측하지 않고 비운다. 업체는 아직 적어 두는 곳이 없어 빈 값 — 정해지면 이 한 곳만 고친다
-  const doneSnapOf = (id, room) => { const x = svcRows().find(y => y.id === id); return { kind: x ? x.kind : "", rtype: (room && room.type) || "", vendor: "" }; };
+  // [web] 2026-12-07 청소 정산 자동: 완료를 누르는 순간 화면에 보이는 청소 종류(kChip과 같은 값) · 객실 마스터의 객실구분.
+  //   청소 대상 목록에 없는 방은 종류를 추측하지 않고 비운다. 업체는 지점에 한 곳이라 여기 남기지 않는다(정산 화면이 설정에서 읽음)
+  const doneSnapOf = (id, room) => { const x = svcRows().find(y => y.id === id); return { kind: x ? x.kind : "", rtype: (room && room.type) || "" }; };
   async function svcAct(act, id, el) {
     const cur = st.svc[id] || null, a = actor(), T = st.rdate, S = OPS.Svc;
     const room = boardM().rooms[id];

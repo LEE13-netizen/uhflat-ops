@@ -213,11 +213,12 @@
     return doc;
   }
   const by = (actor, extra) => Object.assign({ at: Date.now(), by: actor.name || "", uid: actor.uid || "", role: actor.role }, extra || {});
-  // [web] 2026-12-07 청소 정산 자동(대표 결정): 청소 끝 · 완료를 누르는 순간의 청소 종류 · 객실구분 · 업체를 그 도장 안에 같이 남긴다(추가 누름 0).
+  // [web] 2026-12-07 청소 정산 자동(대표 결정): 청소 끝 · 완료를 누르는 순간의 청소 종류 · 객실구분을 그 도장 안에 같이 남긴다(추가 누름 0).
+  //   업체는 남기지 않는다(2026-12-07 대표 답 "업체는 한 곳" — 정산 화면이 설정 한 곳에서 읽는다).
   //   종류는 화면을 열 때마다 다시 계산되는 값이라(청소표 · 직접 바꿈 · 7일 점검 · 요청) 나중에는 그날 값을 알 수 없다 → 누른 순간 값을 굳힌다.
   //   도장 안에 두므로 완료 취소 · 재실 요청 다시 저장으로 done이 지워지면 같이 지워진다. 모르는 값은 추측하지 않고 ""로 둔다.
   const DONE_KINDS = ["객실청소", "전체재실", "재실청소"];
-  const doneSnap = o => ({ kind: o && DONE_KINDS.includes(o.kind) ? o.kind : "", rtype: clean(o && o.rtype, 20), vendor: clean(o && o.vendor, 20) });
+  const doneSnap = o => ({ kind: o && DONE_KINDS.includes(o.kind) ? o.kind : "", rtype: clean(o && o.rtype, 20) });
 
   OPS.Svc = {
     sid, rows, status, DONE_KINDS, doneSnap, vipWait, isReady, REQ_KINDS, NORET_TO, reqFull, reqText, RULE_MODES, WD, ruleOn, ruleDue, ruleFor, memoFor, ruleLabel, ruleSkip, hhmm, foNeeds, hkNeedsAck, foNeedsAck, foCoNeedsAck, hkTodo, forceDue, hkSort, summary, windowStart, stayWork,

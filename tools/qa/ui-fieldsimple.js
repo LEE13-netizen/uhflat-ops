@@ -115,13 +115,13 @@ const prep = (page, steps) => page.evaluate(async ([D, steps]) => {
     rec('② ✔ 끝 1번 → 청소 끝 기록 + 새 내용 확인도 같이(노란 줄 풀림) · 다음 단추 "입실 가능"', !!(a1 && a1.cleaned) && a1.hkAck.at >= a1.memo.at && !/\bnew\b/.test(row(A).cls) && row(A).act === 'done', `${row(A).go} · ${row(A).cls}`);
     await page.locator(`[data-fsrow="${A}"] .fsgo`).click(); await page.waitForTimeout(800);
     a1 = await svcDoc(page, A); v = await view(page);
-    rec('②③-1 단순 화면도 같은 한 번으로: 청소 끝 · 완료 도장에 그 순간의 청소 종류(객실청소) · 객실구분 · 업체 칸이 같이 남음(2026-12-07 청소 정산 자동)', !!(a1 && a1.cleaned && a1.done) && a1.cleaned.kind === '객실청소' && a1.done.kind === '객실청소' && ['rtype', 'vendor'].every(k => typeof a1.cleaned[k] === 'string' && typeof a1.done[k] === 'string'), JSON.stringify(a1 && a1.done && { kind: a1.done.kind, rtype: a1.done.rtype, vendor: a1.done.vendor }));
+    rec('②③-1 단순 화면도 같은 한 번으로: 청소 끝 · 완료 도장에 그 순간의 청소 종류(객실청소) · 객실구분 칸이 같이 남음(2026-12-07 청소 정산 자동)', !!(a1 && a1.cleaned && a1.done) && a1.cleaned.kind === '객실청소' && a1.done.kind === '객실청소' && typeof a1.cleaned.rtype === 'string' && typeof a1.done.rtype === 'string' && !('vendor' in a1.done), JSON.stringify(a1 && a1.done && { kind: a1.done.kind, rtype: a1.done.rtype }));
     rec('③ ✔ 입실 가능 1번 → 완료 기록 · 줄은 접은 "끝난 방"으로 · 남은 방 숫자 줄어듦', !!(a1 && a1.done) && !v.rows.some(r => r.id === A) && /끝난 방\s*1/.test(v.fold) && /남은 방\s*6/.test(v.txt), `${v.fold} · ${(v.txt.match(/남은 방\s*\d+/) || [''])[0]}`);
     // ---- 재실 1번
     await page.locator(`[data-fsrow="${S2}"] .fsgo`).click(); await page.waitForTimeout(800);
     const s2 = await svcDoc(page, S2), t2 = await toastT(page);
     rec('재실은 1번(청소 완료) → 완료 + 확인 기록', !!(s2 && s2.done && s2.hkAck) && t2 === `✓ ${no(S2)} 청소 완료`, t2);
-    rec('재실 완료 도장에도 청소 종류(재실청소 · 전체재실 중 그 방의 값)가 남음', !!(s2 && s2.done) && ['재실청소', '전체재실'].includes(s2.done.kind) && typeof s2.done.rtype === 'string' && s2.done.vendor === '', s2 && s2.done ? s2.done.kind : '(없음)');
+    rec('재실 완료 도장에도 청소 종류(재실청소 · 전체재실 중 그 방의 값)가 남음', !!(s2 && s2.done) && ['재실청소', '전체재실'].includes(s2.done.kind) && typeof s2.done.rtype === 'string' && !('vendor' in s2.done), s2 && s2.done ? s2.done.kind : '(없음)');
     // ---- 새 내용 카드 OK
     await page.locator('[data-fsack]').click(); await page.waitForTimeout(900);
     const s1 = await svcDoc(page, S1), bDoc = await svcDoc(page, B);

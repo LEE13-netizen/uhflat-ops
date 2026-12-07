@@ -1,9 +1,10 @@
-// 청소 정산 자동(2026-12-07 대표 결정): 청소 끝 · 완료를 누르는 순간의 청소 종류 · 객실구분 · 업체가 그 완료 도장 안에 같이 남는지
+// 청소 정산 자동(2026-12-07 대표 결정): 청소 끝 · 완료를 누르는 순간의 청소 종류 · 객실구분이 그 완료 도장 안에 같이 남는지
+//   업체는 남기지 않는다(2026-12-07 대표 답 "업체는 한 곳" — 정산 화면이 설정 한 곳에서 읽음). 도장에 vendor 칸이 없는지도 본다
 //   1. 퇴실 객실: 청소 끝(cleaned) · 점검 완료(done) 도장에 종류 "객실청소" + 객실구분. 청소 끝 없이 바로 완료해도 done에 남음
 //   2. 재실 객실: 완료(done) 도장에 그 순간 화면에 보이던 종류 — 재실청소 · 전체재실 · 프론트가 직접 바꾼 종류
-//   3. 풀림: 완료 취소 · 재실 요청 다시 저장으로 done이 지워지면 세 값도 같이 사라짐. 다시 완료하면 그때 값으로 다시 남음
+//   3. 풀림: 완료 취소 · 재실 요청 다시 저장으로 done이 지워지면 두 값도 같이 사라짐. 다시 완료하면 그때 값으로 다시 남음
 //   4. 누름 수 그대로: 한 번 누르면 저장 · 묻는 창 없음 · 입력 칸이 늘지 않음 · 서버 규칙 흉내(0018 · 0020 · 0021)에 걸리지 않음
-//   5. 값 다듬기: 모르는 종류는 추측하지 않고 "" · 업체는 적어 두는 곳이 아직 없어 ""
+//   5. 값 다듬기: 모르는 종류는 추측하지 않고 "" · 넘겨도 업체 칸은 만들지 않음
 // 시험 자료의 객실구분은 지어낸 값이다(시험 자료의 객실 마스터에는 객실구분이 비어 있어 시험 안에서 채운다).
 const { open, chromium, go, setTime } = require('./ui-common.js');
 const DAY = '2026-12-02';
@@ -15,8 +16,8 @@ const inputs = p => p.evaluate(() => document.querySelectorAll('#view input, #vi
 const dlgOpen = p => p.evaluate(() => { const d = document.getElementById('dlg'); return !!(d && d.open); });
 // 이 기기 저장(시험용 1인 모드)은 화면마다 따로 기억해 둔다 → 다른 화면이 저장한 것을 다시 읽게 한다(실제 서버에서는 실시간으로 들어오는 것과 같은 길)
 const sync = async p => { await p.evaluate(() => window.OPS.Store.backend._reload('roomSvc')); await p.waitForTimeout(400); };
-const snap = s => s ? `${s.kind}/${s.rtype}/"${s.vendor}"` : '(없음)';
-const is = (s, kind, rtype) => !!s && s.kind === kind && s.rtype === rtype && s.vendor === '';
+const snap = s => s ? `${s.kind}/${s.rtype}${'vendor' in s ? '/vendor 있음' : ''}` : '(없음)';
+const is = (s, kind, rtype) => !!s && s.kind === kind && s.rtype === rtype && !('vendor' in s);
 // 한 번 누르고(사람이 누르는 것과 같은 한 번) 묻는 창 · 늘어난 입력 칸이 없는지 본다
 async function press(p, log, sel) {
   const n0 = await inputs(p), d0 = log.filter(x => /^dialog/.test(x)).length;
@@ -61,7 +62,7 @@ const quiet = c => c.more <= 0 && c.dialogs === 0 && !c.dlg;
   await press(hk, hkLog, `.srow [data-svc="start"][data-id="${O1}"]`);
   const c1 = await press(hk, hkLog, `.srow [data-svc="cleaned"][data-id="${O1}"]`);
   let d = await doc(hk, O1);
-  rec('1-1 퇴실: [청소 끝] 한 번 → cleaned 도장에 종류 "객실청소" · 객실구분 · 업체(빈 값)', is(d && d.cleaned, '객실청소', TYPE[O1]) && !d.done && k0 === WORD['객실청소'], `화면 꼬리표 "${k0}" · 저장 ${snap(d && d.cleaned)}`);
+  rec('1-1 퇴실: [청소 끝] 한 번 → cleaned 도장에 종류 "객실청소" · 객실구분(업체 칸은 없음)', is(d && d.cleaned, '객실청소', TYPE[O1]) && !d.done && k0 === WORD['객실청소'], `화면 꼬리표 "${k0}" · 저장 ${snap(d && d.cleaned)}`);
   rec('1-2 [청소 끝]: 묻는 창 없음 · 입력 칸 늘지 않음(누름 수 그대로)', quiet(c1), JSON.stringify(c1));
   const c2 = await press(hk, hkLog, `.srow [data-svc="done"][data-id="${O1}"]`);
   d = await doc(hk, O1);
@@ -88,7 +89,7 @@ const quiet = c => c.more <= 0 && c.dialogs === 0 && !c.dlg;
   await hk.evaluate(() => document.querySelectorAll('#sv-stay details').forEach(e => { e.open = true; })); await hk.waitForTimeout(200);   // 접혀 있는 "완료" 묶음을 편다(기존 화면 그대로)
   const c4 = await press(hk, hkLog, `.srow [data-svc="undone"][data-id="${L1}"]`);
   d = await doc(hk, L1);
-  rec('3-1 완료 취소 → done이 지워지면서 종류 · 객실구분 · 업체도 같이 사라짐(문서 어디에도 남지 않음)', !!d && !d.done && !('kind' in d) && !('rtype' in d) && !('vendor' in d) && !/"rtype"/.test(JSON.stringify(Object.assign({}, d, { log: [] }))), `done ${d && d.done ? '남음' : '없음'} · ${JSON.stringify(c4)}`);
+  rec('3-1 완료 취소 → done이 지워지면서 종류 · 객실구분도 같이 사라짐(문서 어디에도 남지 않음)', !!d && !d.done && !('kind' in d) && !('rtype' in d) && !/"rtype"/.test(JSON.stringify(Object.assign({}, d, { log: [] }))), `done ${d && d.done ? '남음' : '없음'} · ${JSON.stringify(c4)}`);
   // 취소한 사이 프론트가 전체재실로 바꿈 → 다시 완료하면 바뀐 값으로
   await sync(fo);
   await edit(L1);
@@ -102,7 +103,7 @@ const quiet = c => c.more <= 0 && c.dialogs === 0 && !c.dlg;
   await sync(fo);
   await req(F, '13:00', '15:00');
   d = await doc(fo, F); await sync(hk);
-  rec('3-3 완료한 재실에 요청을 다시 저장(기존 동작: 완료가 풀림) → 세 값도 같이 풀림', !!d && !d.done && !/"rtype"/.test(JSON.stringify(Object.assign({}, d, { log: [] }))), `done ${d && d.done ? '남음' : '없음'}`);
+  rec('3-3 완료한 재실에 요청을 다시 저장(기존 동작: 완료가 풀림) → 두 값도 같이 풀림', !!d && !d.done && !/"rtype"/.test(JSON.stringify(Object.assign({}, d, { log: [] }))), `done ${d && d.done ? '남음' : '없음'}`);
   d = await doc(hk, O1);
   rec('3-4 다른 방의 완료 기록은 그대로', is(d && d.done, '객실청소', TYPE[O1]) && is(d.cleaned, '객실청소', TYPE[O1]), snap(d && d.done));
 
@@ -116,7 +117,7 @@ const quiet = c => c.more <= 0 && c.dialogs === 0 && !c.dlg;
 
   // 5. 값 다듬기
   const u = await hk.evaluate(() => { const f = window.OPS.Svc.doneSnap; return { none: f(), odd: f({ kind: '대청소', rtype: 'B-1', vendor: 'x' }), long: f({ kind: '재실청소', rtype: 'A'.repeat(40), vendor: 'B'.repeat(40) }), kinds: window.OPS.Svc.DONE_KINDS.join(',') }; });
-  rec('5-1 값이 없으면 셋 다 "" · 모르는 종류는 "" (추측하지 않음) · 길이 제한(20자)', JSON.stringify(u.none) === '{"kind":"","rtype":"","vendor":""}' && u.odd.kind === '' && u.odd.rtype === 'B-1' && u.long.rtype.length === 20 && u.long.vendor.length === 20 && u.kinds === '객실청소,전체재실,재실청소', JSON.stringify(u.odd) + ' · ' + u.kinds);
+  rec('5-1 값이 없으면 둘 다 "" · 모르는 종류는 "" (추측하지 않음) · 길이 제한(20자) · 업체를 넘겨도 칸을 만들지 않음', JSON.stringify(u.none) === '{"kind":"","rtype":""}' && u.odd.kind === '' && u.odd.rtype === 'B-1' && !('vendor' in u.odd) && u.long.rtype.length === 20 && !('vendor' in u.long) && u.kinds === '객실청소,전체재실,재실청소', JSON.stringify(u.odd) + ' · ' + u.kinds);
 
   await b.close();
   const bad = R.filter(x => !x).length;

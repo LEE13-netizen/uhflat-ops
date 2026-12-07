@@ -55,7 +55,9 @@ const R = []; const rec = (id, ok, note) => { R.push({ id, ok }); console.log(`[
   await p.screenshot({ path: S + '/shots/board-hk-alert.png' });
   // 시설
   await open('fm'); t = await bar();
-  rec('시설 미마감 줄', /오늘 입실 객실 하자 1/.test(t) && /열린 시설 업무 1/.test(t), t.slice(0, 160));
+  // 2026-12-07 ERR-078(첫 화면 임팩트): 시설 부서장 작업대는 미마감 줄 대신 맨 위 띠 "오늘 시설이 볼 것"이 같은 숫자를 보여 준다
+  { const band = await p.evaluate(() => [...document.querySelectorAll('.hstrip .bb-n')].map(b => b.innerText.replace(/\s+/g, ' ')).join(' | '));
+    rec('시설 미마감 줄', t === '(없음)' && /1 입실 예정 객실 하자/.test(band) && /긴급·기한 초과/.test(band), `미마감 줄 ${t.slice(0, 60)} · 띠 ${band}`); }
   // 다른 날짜 보기에서는 숨김
   await open('fo'); await p.locator('[data-rdate="2026-12-03"]').first().click(); await p.waitForTimeout(400);
   rec('내일 화면에선 알림 숨김', !(await p.locator('#openbar').isVisible()), await bar());

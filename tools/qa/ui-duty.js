@@ -43,7 +43,7 @@ const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? '
   const hk1 = (await p.locator('.dutyr', { hasText: '키핑' }).innerText()).replace(/\s+/g, ' '), me1 = await p.locator('#dutyCard').innerText();
   await go('svc'); const bar2 = await p.locator('.dutybar').count();
   rec('근무 시작 → 근무 중 2명 · 알림 사라짐', /키핑 2 \/ 전체 5명/.test(hk1) && /김민지/.test(me1) && /근무 중/.test(me1) && bar2 === 0, `"${hk1.slice(0, 50)}" · 다른 화면 알림 ${bar2}`);
-  await go('shift'); await p.click('[data-duty="end"]'); await p.waitForTimeout(500);
+  await go('shift'); await p.click('#view [data-duty="end"]');   // 메뉴 안에도 [근무 끝]이 있다(닫힌 메뉴의 단추는 누를 수 없음) await p.waitForTimeout(500);
   // 2026-12-07 인수인계 정리: [근무 끝] → 인수인계 창 → [인수인계하고 근무 끝]을 눌러야 근무가 끝난다
   const endBtn = (await p.locator('#dlg[open] #hvForm button[type=submit]').innerText().catch(() => '')).trim(), still = (await p.locator('.dutyr', { hasText: '키핑' }).innerText()).replace(/\s+/g, ' ');
   rec('[근무 끝] → 인수인계 창이 뜨고(단추 "인수인계하고 근무 끝") 아직 근무 중', endBtn === '인수인계하고 근무 끝' && /키핑 2 \/ 전체 5명/.test(still), `단추 "${endBtn}" · "${still.slice(0, 30)}"`);

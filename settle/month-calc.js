@@ -1,0 +1,80 @@
+/* 월 정산 계산 묶음 — 정산 재설계 ⑦ (docs/정산엔진-재설계.md 4-9)
+   - 계산은 엔진(js/settle/recon.js의 loadSheet · addPlatform · runMonth = na/ "월 매출 정산" mmRun을 글자 그대로 옮긴 것)만 쓴다.
+   - 여기서는 엔진 결과를 화면용으로 나눈다: 판정(정상 완료 / 확인 필요), 큰 숫자 셋(예약표 · 플랫폼 · 차액), 채널별 합계, 예외 목록, 자료 부족(파일 없는 채널).
+   - 손님 이름 · 연락처 · 결제 정보는 결과에 옮기지 않는다(엔진 안 메모리에만 잠깐). 예약번호는 화면에서만, 저장은 하지 않는다.
+   - 지급 내역(통장 · 플랫폼 지급 명세, na/에서도 선택)은 이번 판에 없다. */
+(function (G) {
+  "use strict";
+  const ENGINE_VER = "recon-20261206";
+  const R = () => G.OPS.Settle.recon;
+  const YEAR_SHEET = /^\d{4}(\([^)]*\))?$/;
+  function isSheet(bytes) { try { return G.XLSX.read(bytes, { type: "array", bookSheets: true }).SheetNames.some(n => YEAR_SHEET.test(String(n).trim())); } catch (e) { return false; } }
+  const maskLong = s => String(s || "").replace(/\d[\d\- ]{7,}\d/g, m => { const d = m.replace(/\D/g, ""); return d.length >= 9 ? "…" + d.slice(-4) : m; });
+
+  // 파일 읽기(엔진) — files: [{name, bytes, sha256}]
+  function load(files) {
+    const E = R(), out = { files: [], errors: [], months: [] };
+    const sheets = [], plats = [];
+    files.forEach(f => {
+      const info = { name: f.name, sha256: f.sha256, kind: null, rows: 0, total: null, channel: null, msg: "" };
+      out.files.push(info);
+      let enc = false; try { enc = !!E.isEncryptedOfficeFile(f.bytes); } catch (e) {}
+      if (enc) { info.kind = "locked"; info.msg = "비밀번호가 걸린 파일 — 비밀번호를 푼 파일로 다시 올려 주세요"; return; }
+      if (isSheet(f.bytes)) { info.kind = "sheet"; sheets.push([f, info]); } else { info.kind = "platform"; plats.push([f, info]); }
+    });
+    if (!sheets.length) out.errors.push("예약표 파일이 없습니다 — 구글 시트 예약표(연도 이름 시트가 있는 파일)를 함께 올려 주세요. (시트 자동 반영 7단계 뒤에는 플랫폼 파일만 올리면 됩니다)");
+    if (sheets.length > 1) out.errors.push("예약표 파일이 " + sheets.length + "개입니다 — 가장 최근 예약표 1개만 올려 주세요.");
+    if (!plats.length) out.errors.push("플랫폼 예약 파일이 없습니다 — 아고다 · 야놀자 등 채널 예약 목록을 함께 올려 주세요.");
+    if (out.errors.length) return out;
+    const [sf, si] = sheets[0];
+    const ls = E.loadSheet(sf.bytes, sf.name), st = E.state();
+    if (!ls.rows && !ls.cells) { si.kind = "bad"; si.msg = maskLong(ls.status) || "예약표를 읽지 못했습니다"; out.errors.push(si.name + ": " + si.msg); return out; }
+    si.rows = st.sheetRows.length;
+    E.clearPlatforms();
+    const months = {};
+    plats.forEach(([f, info]) => {
+      const a = E.addPlatform(f.bytes, f.name), e = E.state().platformFilesData.slice(-1)[0];
+      if (a.alerts.length || !a.entry) { info.kind = "bad"; info.msg = maskLong(a.alerts.join(" ")) || "읽지 못했습니다"; out.errors.push(info.name + ": " + info.msg); return; }
+      if (!a.entry.channel) { info.kind = "bad"; info.msg = "어느 플랫폼 파일인지 알아보지 못했습니다 — 플랫폼 사이트에서 받은 원본 파일인지 확인해 주세요"; out.errors.push(info.name + ": " + info.msg); return; }
+      info.channel = a.entry.channel; info.rows = a.entry.rows;
+      (e && e.rows || []).forEach(r => { const m = String(r.checkin || "").slice(0, 7); if (/^\d{4}-\d{2}$/.test(m)) months[m] = (months[m] || 0) + 1; });
+    });
+    E.setInputs({ mmSettleFiles: [] });      // 지급 내역은 이번 판에 없음
+    out.months = Object.keys(months).sort();
+    out.monthCount = months;
+    return out;
+  }
+
+  // 한 달 계산(엔진 runMonth) → 화면용
+  function month(M, tol) {
+    const E = R(), m = E.runMonth(M, tol || 0), T = m.T, L = E.MM_LABEL;
+    const ch = {};
+    m.rows.forEach(r => {
+      const k = String(r.ch || "(채널 없음)").slice(0, 60), b = ch[k] || (ch[k] = { channel: k, sheet_total: 0, platform_total: 0, n_all: 0, n_ok: 0, n_mismatch: 0, n_missing: 0, n_dup: 0 });
+      b.n_all++;
+      if (r.status === "LACK") { b.n_missing++; return; }
+      b.sheet_total += r.S_M || 0; b.platform_total += r.C_M || 0;
+      if (r.status === "OK") b.n_ok++;
+      else if (r.status === "SET_DUP") b.n_dup++;
+      else if (r.status === "SHEET_MISS" || r.status === "PLAT_MISS") b.n_missing++;
+      else b.n_mismatch++;
+    });
+    const channels = Object.keys(ch).sort().map(k => Object.assign(ch[k], { diff: ch[k].sheet_total - ch[k].platform_total }));
+    // 예외 목록: 정상 · 자료 부족 이외(자료 부족은 채널 묶음으로 따로). 이름 · 결제 칸은 옮기지 않는다
+    const problems = m.rows.filter(r => r.status !== "OK" && r.status !== "LACK").map(r => ({
+      status: r.status, label: L[r.status] || r.status, ch: r.ch || "", resNo: r.resNo || "", rooms: (r.rooms || []).join("·"),
+      checkin: r.checkin || "", checkout: r.checkout || "", sheet: r.S_M || 0, plat: r.C_M || 0, diff: r.diff || 0, boundary: !!r.boundary,
+      why: maskLong((r.issues || []).map(i => i.msg).filter(Boolean).join(" · "))
+    }));
+    const lack = (m.lackGroups || []).map(g => ({ ch: g.ch, kind: g.kind, n: g.n, amt: g.amt, from: g.minIn, to: g.maxIn }));
+    return {
+      M, verdict: m.verdict, s1: m.s1, s2: m.s2, s3: m.stage3,
+      totals: { sheet: T.sheetCmp, platform: T.platC, diff: T.diff, sheetAll: T.sheetAllM, tol: T.tolTotal, coverPct: T.coverPct, book: T.book ? { formula: T.book.formula, gap: T.book.gap } : null, identityGap: T.identityGap },
+      channels, problems, lack, nRows: m.rows.length,
+      status: m.verdict === "ok" ? "정상 완료" : (problems.length ? "불일치 있음" : "확인 대기"),
+      engine_ver: ENGINE_VER
+    };
+  }
+
+  G.SettleMonth = { load, month, isSheet, maskLong, ENGINE_VER };
+})(typeof window !== "undefined" ? window : globalThis);

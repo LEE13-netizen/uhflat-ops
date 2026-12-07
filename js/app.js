@@ -4660,7 +4660,9 @@
       // [web] 2026-12-07 정산 재설계 ⑤: 새 정산 화면(settle/). 들어가서도 서버 등급으로 다시 막는다(키핑 · 시설 = 권한 없음)
       + `<a class="extlink" href="settle/" id="settleLink"><span>정산<small>일일 정산 · 파일만 올리면 결과</small></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>`
       // [web] 2026-12-07 정산 재설계 ⑥: 새 청소 정산 화면(settle/clean.html). 들어가서도 서버 등급으로 다시 막는다(키핑 · 시설 = 권한 없음)
-      + `<a class="extlink" href="settle/clean.html" id="settleCleanLink"><span>청소 정산<small>청소표 올리면 일 · 월 건수 · 청소비 · 정산 탭 대조</small></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>`;
+      + `<a class="extlink" href="settle/clean.html" id="settleCleanLink"><span>청소 정산<small>청소표 올리면 일 · 월 건수 · 청소비 · 정산 탭 대조</small></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>`
+      // [web] 2026-12-07 정산 재설계 ⑦: 월 정산(settle/month.html)은 프론트 책임자 · 부서장 · 관리자만(대표 결정 9, 서버 0033 상세 등급). 그 밖에는 링크도 안 보임
+      + ((OPS.Auth ? !!(OPS.Auth.owner || OPS.isMgr(OPS.Auth.dept) || ((OPS.Auth.head || OPS.Auth.lead) && OPS.Auth.dept === "FO")) : OPS.isMgr(st.role)) ? `<a class="extlink" href="settle/month.html" id="settleMonthLink"><span>월 정산<small>예약표 · 플랫폼 파일로 그 달 귀속 매출 대조</small></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>` : "");
   }
 
   // [web] 2026-11-29 화면 유지: 버튼을 누르거나 다른 기기가 저장해 목록이 다시 그려져도 보던 자리를 지킨다.

@@ -53,6 +53,16 @@ const st = page => page.evaluate(() => { const g = document.getElementById('gate
     check: c ? c.textContent.trim() : '', checked: !!(document.getElementById('gPlChk') || {}).checked, go: go ? go.textContent.trim() : '', dis: go ? go.disabled : null, msg: p ? (p.querySelector('.gmsg') || {}).textContent.trim() : '', err: !!(p && p.querySelector('.gmsg.err')), ver: p ? (p.querySelector('.gpl-v') || {}).textContent.trim() : '',
     hGo: h(go), hChk: h(c), hOut: h(o), over: document.documentElement.scrollWidth - document.documentElement.clientWidth, inputs: p ? p.querySelectorAll('input:not([type=checkbox]), textarea, select').length : 0, pad: !!document.querySelector('#gate .gpad') }; });
 (async () => {
+  // 0 문구 대조(파일만 읽음): web/pledge.js의 서약 본문이 docs 2-6의 공식 문구와 글자까지 같고, 판 1에는 연락처 14일 삭제 문장이 없다
+  { const path = require('path'); const root = path.join(__dirname, '..', '..'); const has = f => fs.existsSync(path.join(root, f));
+    if (has('web/pledge.js') && has('docs/예약자정보-0028-필수요건.md')) {
+      const w = {}; new Function('window', fs.readFileSync(path.join(root, 'web/pledge.js'), 'utf8'))(w); const P = w.OPS_PLEDGE;
+      const doc = fs.readFileSync(path.join(root, 'docs/예약자정보-0028-필수요건.md'), 'utf8');
+      const miss = []; for (const l of ['ko', 'en']) for (const t of [P[l].title, P[l].top, ...P[l].items, P[l].note, P[l].check, P[l].go]) if (!doc.includes(t)) miss.push(l + ': ' + t.slice(0, 30));
+      rec('0-1 서약 본문(한국어 · 영어 20줄)이 docs 2-6 공식 문구와 글자까지 같음', !miss.length, miss.join(' / ') || '모두 있음');
+      const body = JSON.stringify([P.ko.top, P.ko.items, P.ko.note, P.en.top, P.en.items, P.en.note]);
+      rec('0-2 판 1에는 "연락처 14일 삭제" 문장이 없음(판 2 = 0028 적용 때)', P.ver !== 1 || !/14일|14 days/.test(body), 'ver ' + P.ver);
+    } else rec('0-1 서약 문구 대조', false, '저장소 파일을 찾지 못함(tools/qa에서 실행)'); }
   const b = await chromium.launch();
   for (const mobile of [false, true]) { // ================= ①②③ 처음 로그인 → 서약 → 저장 실패 → 다시 보내기 → 업무 화면 =================
     const T = mobile ? '(휴대폰) ' : '', srv = S0({ fail: 1, failKind: mobile ? 'net' : '500' });

@@ -9,7 +9,7 @@ const { open, chromium } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
 const D = '2026-12-02';
 // 사람이 넣은 값(번역하지 않는 것이 맞음): 시험 이름 · 업무 제목 · 메모 · 설정 값
-const DATA = ['정재실', '오본관', '최두리', '이프론', '최시설', '옛기사', '문 앞에 두기', '검정 충전기', '밸브 조임', '에어컨 안 나옴', '전등 나감', '로비 문 삐걱', '변기 물 샘', '손님이 밤에 말함', '시험: 누수', '침대 옆 얼룩 확인'];
+const DATA = ['한시설', '오야간', '1207호 23시 도착 예정', '정재실', '오본관', '최두리', '이프론', '최시설', '옛기사', '문 앞에 두기', '검정 충전기', '밸브 조임', '에어컨 안 나옴', '전등 나감', '로비 문 삐걱', '변기 물 샘', '손님이 밤에 말함', '시험: 누수', '침대 옆 얼룩 확인'];
 const paint = async page => { await page.evaluate(async () => { const g = window.__guardRole; window.__guardRole = 'MG'; await window.OPS.Store.set('ooo', 'zz-0', { on: false, roomId: 'zz-0', at: Date.now() }); window.__guardRole = g || ''; }); await page.waitForTimeout(500); };
 const login = (page, o, roster) => page.evaluate(([o, roster]) => {
   const list = roster.map(([user_id, name, code]) => ({ user_id, name, active: true, departments: { code } }));
@@ -151,6 +151,34 @@ const en = async page => { await page.evaluate(() => localStorage.setItem('opsFr
     await page.locator('[data-fsopen="help"]').click(); await page.waitForTimeout(400);
     await check(page, '③ 시설: 도움 창'); await closeDlg(page);
     rec('시설: 화면 오류 없음', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).join(' | ').slice(0, 160));
+  }
+  { // ================= ④ 인수인계(전체 화면 키핑 직원 — 하우스맨 · 저녁 불출 담당): 보냄 창 · 받기 창 · 기록의 이름이 번역되지 않음 =================
+    //   단순 화면 직원은 받기 창을 쓰지 않는다(hvPending). 이름은 사전 낱말이 든 지어낸 이름(한시설 → "시설"이 Engineering으로 바뀌면 드러남)
+    const URL = 'http://127.0.0.1:8765/local.html';
+    const r0 = await open(b, { role: 'hk', time: D + 'T10:00:00+09:00' }); const ctx = r0.ctx;
+    await r0.page.evaluate(async () => { window.__guardRole = 'FO'; try { await OPS.Core.createTask({ kind: 'request', title: '로비 문 삐걱', room: '', building: '', toDept: 'HK', priority: '일반' }, { name: '이프론', uid: 'u-f', role: 'FO' }); } finally { window.__guardRole = ''; } });
+    await r0.page.close();
+    const tab = async (time, me) => { const p = await ctx.newPage(); await p.clock.install({ time: new Date(`${D}T${time}:00+09:00`) });
+      await p.addInitScript(me => { localStorage.setItem('opsFrameUi:dutyAskTest', '1'); localStorage.setItem('opsFrameUi:dutyMe:HK', me); localStorage.setItem('opsFrameUi:staffTest', '1'); localStorage.setItem('opsFrameUi:lang', 'en'); }, me);
+      const log = []; p.on('pageerror', e => log.push('pageerror: ' + e.message.slice(0, 200))); p.on('dialog', d => d.accept());
+      await p.goto(URL + '#hk'); await p.waitForTimeout(900);
+      const k = p.locator('#lock button:visible', { hasText: /Housekeeping|키핑/ }).first(); if (await k.count()) { await k.click(); await p.waitForTimeout(700); }
+      p.__log = log; return p; };
+    const start = async p => { const x = p.locator('#dlg [data-duty="start"]').first(); if (await x.count()) { await x.click(); await p.waitForTimeout(800); } };
+    const p = await tab('17:50', '한시설'); await start(p); await closeDlg(p);
+    if (!(await p.locator('#sideDuty [data-duty="end"]').isVisible().catch(() => false))) { await p.click('#menuBtn'); await p.waitForTimeout(450); }
+    await p.locator('#sideDuty [data-duty="end"]').click(); await p.waitForTimeout(600);
+    await check(p, '④ 인수인계 창(보냄)');
+    await p.locator('[data-hvwhy]').first().click().catch(() => {}); await p.fill('#hvMemo', '1207호 23시 도착 예정'); await p.click('#hvForm button[type=submit]'); await p.waitForTimeout(800);
+    await check(p, '④ 인수인계하고 근무 끝 뒤(알림)');
+    const sent = p.__log.filter(x => /pageerror/.test(x)); await p.close();
+    const q = await tab('22:10', '오야간'); await start(q);
+    const d2 = await dlgText(q);
+    rec('④ 받기 창이 뜸 · 직원이 쓴 메모는 번역하지 않고 그대로("1207호 23시 도착 예정" — 호수 · 시각이 바뀌면 뜻이 달라짐)', /Receive handover/.test(d2) && /1207호 23시 도착 예정/.test(d2), d2.slice(0, 120) || '(창 없음)');
+    await check(q, '④ 받기 창');
+    await q.locator('#dlg [data-handoff]').click().catch(() => {}); await q.waitForTimeout(800);
+    await check(q, '④ 받은 뒤(알림)');
+    rec('인수인계: 화면 오류 없음', !sent.length && !q.__log.some(x => /pageerror/.test(x)), sent.concat(q.__log).join(' | ').slice(0, 160));
   }
   await b.close();
   console.log(R.every(Boolean) ? 'ALL PASS' : 'SOME FAIL');

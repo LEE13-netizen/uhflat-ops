@@ -1803,3 +1803,5 @@ body.ctltv .notebar{display:none!important}
 .fsdate input{min-height:48px;width:100%}
 .holdm{font-weight:600}
 .evwarn{margin:6px 0;padding:8px 10px;border:1px solid var(--warn);border-radius:10px;background:var(--warn-bg);font-size:13px}
+
+.nl-fm .btn{min-height:44px}

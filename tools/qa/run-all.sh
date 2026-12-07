@@ -41,7 +41,7 @@ say "5. 화면 시나리오"
 if node -e "require('playwright')" 2>/dev/null; then
   if [ -f "$QA/data/stayIndex.json" ]; then cp "$QA/data/stayIndex.json" "$W/data/"; echo "실제 예약 패턴 사용"; else python3 "$QA/gen-stays.py" "$W/data/stayIndex.json"; fi
   python3 "$QA/seed.py" "$W" >/dev/null
-  ln -s "$ROOT/js" "$W/site/js"; ln -s "$ROOT/web" "$W/site/web"; ln -s "$ROOT/na" "$W/site/na"   # 야간 검수(2026-12-06 OPS 안으로)
+  ln -s "$ROOT/js" "$W/site/js"; ln -s "$ROOT/web" "$W/site/web"; ln -s "$ROOT/na" "$W/site/na"; ln -s "$ROOT/settle" "$W/site/settle"   # 야간 검수(2026-12-06 OPS 안으로)
   python3 - "$ROOT/index.html" "$W/site/local.html" <<'PY'
 import sys
 src=open(sys.argv[1],encoding='utf-8').read(); i=src.index('<script>window.OPS_APP_SCRIPTS'); j=src.index('</body>')
@@ -91,7 +91,7 @@ PY2
     say "결과: 실패  (기록: $W)"; exit 1
   fi
   cp "$QA"/ui-*.js "$W/"; mkdir -p "$W/scripts"; cp "$QA"/ui-*.js "$W/scripts/"
-  for t in ui-scen ui-asg ui-asgtool ui-fieldsimple ui-fieldsimple-fm ui-board ui-vip ui-autoreq ui-home ui-mgr ui-shift ui-duty ui-r3 ui-ctl ui-s2 ui-color ui-s3 ui-snap ui-snapfail ui-brand ui-naudit ui-nlog ui-sales ui-fb ui-signup ui-loginen ui-ia ui-audit ui-hkfo ui-nextq ui-bwork ui-night ui-grade ui-tpl ui-hoff ui-stayfix ui-free ui-hidrow ui-crule ui-err067 ui-p1fix ui-title ui-stayreq ui-kind ui-time ui-refresh ui-back ui-fmemo ui-na-port ui-na-srv ui-settle-month; do
+  for t in ui-scen ui-asg ui-asgtool ui-fieldsimple ui-fieldsimple-fm ui-board ui-vip ui-autoreq ui-home ui-mgr ui-shift ui-duty ui-r3 ui-ctl ui-s2 ui-color ui-s3 ui-snap ui-snapfail ui-brand ui-naudit ui-nlog ui-sales ui-fb ui-signup ui-loginen ui-ia ui-audit ui-hkfo ui-nextq ui-bwork ui-night ui-grade ui-tpl ui-hoff ui-stayfix ui-free ui-hidrow ui-crule ui-err067 ui-p1fix ui-title ui-stayreq ui-kind ui-time ui-refresh ui-back ui-fmemo ui-na-port ui-na-srv ui-settle-month ui-settle-daily; do
     echo "-- $t"; S="$W" timeout 600 node "$W/$t.js" > "$W/$t.log" 2>&1; RC=$?
     # 시험 스크립트가 중간에 죽으면(예외·시간 초과) FAIL 줄이 없어도 실패로 친다
     [ $RC -ne 0 ] && { echo "   시험 중단(종료 코드 $RC):"; grep -E "Error|Timeout|at " "$W/$t.log" | head -3 | sed 's/^/     /'; FAIL=1; }

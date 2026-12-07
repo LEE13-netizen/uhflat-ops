@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>정산 · UHC OPS</title>
+<!-- 정산 재설계 ⑤ 일일 정산(docs/정산엔진-재설계.md 4-4, 디자인 기준 docs/디자인-기준.md). OPS 로그인을 그대로 쓰고, 저장은 settle-store.js(DB 규칙 0033)만 -->
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#EDF1F4,hsl(220 3% 12%));--card:light-dark(#FFFFFF,hsl(220 3% 15.5%));--ink:light-dark(#16212C,hsl(220 3% 93%));
+--muted:light-dark(#4D5B69,hsl(220 3% 64%));--line:light-dark(#C5D0DA,hsl(220 3% 24%));--soft:light-dark(#E1E7EC,hsl(220 3% 19%));
+--accent:light-dark(#00727A,hsl(28 26% 58%));
+--hot:light-dark(#C0262D,hsl(6 62% 64%));--hot-bg:light-dark(#FCE8E8,hsl(6 22% 18%));
+--warn:light-dark(#8A5A00,hsl(28 46% 60%));--warn-bg:light-dark(#FFF1D6,hsl(28 14% 17%));
+--ok:light-dark(#1E7A43,hsl(145 24% 62%));--ok-bg:light-dark(#DFF3E6,hsl(145 10% 17%));
+--brand:light-dark(#1A1A1A,#ECEAE6);--on-brand:light-dark(#FFFFFF,#141414);
+--c-btn:var(--brand);--c-on-btn:var(--on-brand);--c-danger:var(--hot);--c-danger-bg:var(--hot-bg);--c-warn:var(--warn);--c-warn-bg:var(--warn-bg);--c-ok:var(--ok);--c-ok-bg:var(--ok-bg);
+--fs-num:28px;--fs-title:18px;--fs-body:15px;--fs-sub:13px;--fs-input:16px;
+--sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:24px;--sp-6:32px;--r-s:8px;--r-m:12px;--h-tap:44px;--h-btn:48px}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:var(--fs-body)/1.55 "Noto Sans KR",-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;-webkit-text-size-adjust:100%}
+button,input,select,textarea{font:inherit;color:inherit}
+.wrap{max-width:960px;margin:0 auto;padding:0 var(--sp-4)}
+header{background:var(--card);border-bottom:1px solid var(--line)}
+.top{display:flex;align-items:center;gap:var(--sp-3);min-height:56px}
+.top a.back{display:inline-flex;align-items:center;min-height:var(--h-tap);color:var(--accent);text-decoration:none;font-weight:600}
+.top h1{font-size:var(--fs-title);margin:0}
+.top .who{margin-left:auto;color:var(--muted);font-size:var(--fs-sub)}
+main{padding:var(--sp-4) 0 var(--sp-6)}
+.card{background:var(--card);border:1px solid var(--soft);border-radius:var(--r-m);padding:var(--sp-4);margin-bottom:var(--sp-4)}
+.card h2{font-size:var(--fs-title);margin:0 0 var(--sp-1)}
+.sub{color:var(--muted);font-size:var(--fs-sub);margin:0 0 var(--sp-3)}
+.drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp-2);min-height:140px;border:2px dashed var(--line);border-radius:var(--r-m);padding:var(--sp-4);text-align:center;cursor:pointer}
+.drop.on{border-color:var(--accent)}
+.drop b{font-size:var(--fs-title)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:var(--h-tap);padding:0 var(--sp-4);border-radius:var(--r-s);border:1px solid var(--line);background:var(--card);font-weight:600;cursor:pointer;text-decoration:none;color:var(--ink)}
+.btn.main{min-height:var(--h-btn);background:var(--c-btn);border-color:var(--c-btn);color:var(--c-on-btn)}
+.btn:focus-visible,.drop:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.btn[disabled]{opacity:.5;cursor:default}
+.files{list-style:none;margin:var(--sp-3) 0 0;padding:0;display:grid;gap:var(--sp-2)}
+.files li{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-2);align-items:baseline;padding:var(--sp-2) var(--sp-3);background:var(--bg);border-radius:var(--r-s);font-size:var(--fs-sub)}
+.files li .n{font-weight:600;word-break:break-all}
+.files li .k{color:var(--muted)}
+.files li.bad{background:var(--c-danger-bg);color:var(--c-danger)}
+.big{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-2);margin:var(--sp-3) 0}
+.big div{background:var(--bg);border-radius:var(--r-s);padding:var(--sp-3)}
+.big small{display:block;color:var(--muted);font-size:var(--fs-sub)}
+.big b{display:block;font-size:var(--fs-num);line-height:1.2;font-variant-numeric:tabular-nums;word-break:break-all}
+.big .d b.neg{color:var(--c-danger)}
+@media (max-width:560px){.big{grid-template-columns:1fr}.big b{font-size:24px}}
+.verdict{display:flex;gap:var(--sp-2);align-items:center;padding:var(--sp-3);border-radius:var(--r-s);font-weight:700;font-size:var(--fs-title)}
+.verdict.ok{background:var(--c-ok-bg);color:var(--c-ok)}
+.verdict.bad{background:var(--c-danger-bg);color:var(--c-danger)}
+.verdict.wait{background:var(--c-warn-bg);color:var(--c-warn)}
+.note{padding:var(--sp-2) var(--sp-3);border-radius:var(--r-s);background:var(--c-warn-bg);color:var(--c-warn);font-size:var(--fs-sub);margin-top:var(--sp-2)}
+.err{padding:var(--sp-3);border-radius:var(--r-s);background:var(--c-danger-bg);color:var(--c-danger);margin-top:var(--sp-3)}
+.probs{list-style:none;margin:var(--sp-3) 0 0;padding:0;display:grid;gap:var(--sp-2)}
+.probs li{border:1px solid var(--line);border-left:4px solid var(--c-danger);border-radius:var(--r-s);padding:var(--sp-3)}
+.probs .t{font-weight:700}
+.probs .a{font-variant-numeric:tabular-nums;margin-top:var(--sp-1)}
+.probs .a .x{color:var(--c-danger);font-weight:700}
+.probs .r{color:var(--muted);font-size:var(--fs-sub);margin-top:var(--sp-1)}
+.probs .act{margin-top:var(--sp-2);display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center}
+.probs form{display:grid;gap:var(--sp-2);margin-top:var(--sp-2);width:100%}
+.probs label{font-size:var(--fs-sub);color:var(--muted)}
+.probs textarea{width:100%;min-height:72px;font-size:var(--fs-input);border:1px solid var(--line);border-radius:var(--r-s);padding:var(--sp-2);background:var(--card)}
+.saved{font-size:var(--fs-sub);color:var(--c-ok);font-weight:600}
+.saving{font-size:var(--fs-sub);color:var(--muted)}
+.failed{font-size:var(--fs-sub);color:var(--c-danger);font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:var(--fs-sub);font-variant-numeric:tabular-nums}
+th,td{padding:var(--sp-2);border-bottom:1px solid var(--soft);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;white-space:normal}
+.scroll{overflow-x:auto}
+details{margin-top:var(--sp-3)}
+summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;font-weight:600}
+.save{display:flex;gap:var(--sp-2);align-items:center;margin-top:var(--sp-3);flex-wrap:wrap}
+.block{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:var(--sp-4);z-index:9;text-align:center}
+.block p{color:var(--muted)}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+<script src="../web/config.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="../js/settle/recon.js"></script>
+<script src="settle-store.js"></script>
+<script src="daily.js"></script>
+</head>
+<body>
+<header><div class="wrap top">
+  <a class="back" href="../">← OPS</a>
+  <h1>일일 정산</h1>
+  <span class="who" id="who"></span>
+</div></header>
+<main class="wrap">
+  <section class="card" id="upCard">
+    <h2>파일 올리기</h2>
+    <p class="sub">예약표 1개와 플랫폼 파일(아고다 · 야놀자 등)을 <b>한 번에</b> 고르면 바로 대조합니다. 기간은 플랫폼 파일에서 정하고, 허용차는 기준값(<span id="tolTxt">0</span>원)을 씁니다. 원본 파일은 저장하지 않습니다.</p>
+    <label class="drop" id="drop">
+      <b>여기를 눌러 파일 고르기</b>
+      <span class="sub" style="margin:0">컴퓨터에서는 파일을 끌어다 놓아도 됩니다 (.xlsx · .xls · .csv)</span>
+      <input type="file" id="pick" class="sr" multiple accept=".xlsx,.xls,.csv,.xlsm">
+    </label>
+    <ul class="files" id="files"></ul>
+    <div id="errs"></div>
+  </section>
+
+  <section class="card" id="resCard" hidden>
+    <h2>결과 <span class="sub" id="period" style="font-weight:400"></span></h2>
+    <div id="verdict"></div>
+    <div class="big">
+      <div><small>예약표 합계</small><b id="tSheet">0</b></div>
+      <div><small>플랫폼 합계</small><b id="tPlat">0</b></div>
+      <div class="d"><small>차액</small><b id="tDiff">0</b></div>
+    </div>
+    <div id="notes"></div>
+    <ul class="probs" id="probs"></ul>
+    <details id="chDet"><summary>채널별 합계 보기</summary>
+      <div class="scroll"><table><thead><tr><th>채널</th><th>예약표</th><th>플랫폼</th><th>차액</th><th>건수</th><th>불일치</th></tr></thead><tbody id="chBody"></tbody></table></div>
+    </details>
+    <div class="save" id="save"></div>
+  </section>
+</main>
+<script>
+(function () {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const won = n => (n == null ? "—" : Math.round(n).toLocaleString("ko-KR") + "원");
+  const signWon = n => (n > 0 ? "+" : "") + won(n);
+  const st = { tol: 0, files: [], res: null, run: null, saveState: "", saveErr: null, runId: null };
+
+  // ---------- 시작 ----------
+  SettleStore.ready().then(async S => {
+    if (S.mode === "nologin") return;
+    $("who").textContent = (S.me && S.me.name ? S.me.name : "") + (S.mode === "local" ? " · 시험판(이 기기 저장)" : "");
+    try { const c = await S.api.config(); st.tol = Number(c.tolerance) || 0; } catch (e) { st.tol = 0; }
+    $("tolTxt").textContent = st.tol.toLocaleString("ko-KR");
+  });
+
+  // ---------- 파일 받기(누르기 · 끌어다 놓기) ----------
+  const drop = $("drop");
+  $("pick").addEventListener("change", e => { take(Array.from(e.target.files || [])); e.target.value = ""; });
+  ["dragenter", "dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("on"); }));
+  ["dragleave", "drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("on"); }));
+  drop.addEventListener("drop", e => take(Array.from((e.dataTransfer && e.dataTransfer.files) || [])));
+
+  async function take(list) {
+    if (!list.length) return;
+    const S = await SettleStore.ready(); if (S.mode === "nologin") return;
+    $("errs").innerHTML = ""; $("resCard").hidden = true;
+    st.files = [];
+    $("files").innerHTML = '<li><span class="k">파일 읽는 중…</span></li>';
+    try {
+      for (const f of list) {
+        const buf = await f.arrayBuffer();
+        st.files.push({ name: f.name, bytes: new Uint8Array(buf), sha256: await SettleStore.sha256(buf) });
+      }
+    } catch (e) { showErr(["파일을 읽지 못했습니다 — " + (e.message || e)]); return; }
+    // 계산이 화면을 멈추지 않게 한 박자 쉬고
+    await new Promise(r => setTimeout(r, 30));
+    let res;
+    try { res = SettleDaily.run(st.files, st.tol); } catch (e) { console.error(e); showErr(["대조 중 오류가 났습니다 — " + SettleDaily.maskLong(e.message || e) + ". 같은 파일을 na/ 야간 검수의 정산 대조로 확인해 주세요."]); return; }
+    await drawFiles(res, S);
+    if (res.errors.length) { showErr(res.errors); return; }
+    st.res = res;
+    drawResult(res);
+    await save(S, false);
+  }
+
+  async function drawFiles(res, S) {
+    const KIND = { sheet: "예약표", platform: "플랫폼", locked: "비밀번호 걸림", bad: "읽지 못함" };
+    const seen = await Promise.all(res.files.map(f => S.api.fileSeen(f.kind === "sheet" ? "sheet" : "platform", f.sha256).catch(() => null)));
+    $("files").innerHTML = res.files.map((f, i) => {
+      const bad = f.kind === "locked" || f.kind === "bad";
+      const what = f.kind === "platform" && f.channel ? f.channel + " " + f.rows + "건" : f.kind === "sheet" ? "예약표 금액 대조 대상 " + f.rows + "건" : (KIND[f.kind] || "");
+      const old = seen[i] ? ' · <span class="k">전에 올린 파일과 같음</span>' : "";
+      return `<li class="${bad ? "bad" : ""}"><span class="n">${bad ? "! " : "✓ "}${esc(f.name)}</span><span class="k">${esc(what)}</span>${old}${f.msg ? `<span>${esc(f.msg)}</span>` : ""}</li>`;
+    }).join("");
+  }
+  function showErr(list) { $("errs").innerHTML = list.map(m => `<div class="err">! ${esc(m)}</div>`).join(""); }
+
+  // ---------- 결과 ----------
+  function drawResult(r) {
+    $("resCard").hidden = false;
+    $("period").textContent = r.range ? `· 기간 ${r.range.from} ~ ${r.range.to} · 허용차 ${st.tol.toLocaleString("ko-KR")}원` : "· 플랫폼 파일 없음";
+    $("tSheet").textContent = won(r.totals.sheet);
+    $("tPlat").textContent = won(r.totals.platform);
+    $("tDiff").textContent = signWon(r.totals.diff);
+    $("tDiff").className = r.totals.diff ? "neg" : "";
+    const V = r.status === "정상 완료" ? ["ok", "✓ 정상 완료", ""] : r.status === "확인 대기" ? ["wait", "! 대조하지 못했습니다", "플랫폼 파일이 없어 금액을 비교하지 못했습니다 — 플랫폼 파일을 함께 올려 주세요."] : ["bad", `! 불일치 ${r.problems.length}건`, "아래 줄을 확인하고, 처리할 내용은 [특이사항 남기기]로 기록하세요."];
+    $("verdict").innerHTML = `<div class="verdict ${V[0]}">${V[1]}</div>${V[2] ? `<p class="sub" style="margin:8px 0 0">${esc(V[2])}</p>` : ""}`;
+    const notes = [];
+    if (r.skipped.length) notes.push("대조하지 않은 예약(그 채널 파일이 없거나 파일 기간 밖): " + r.skipped.map(s => `${s.channel} ${s.n}건`).join(" · ") + " — 정상 완료는 올린 파일의 범위만 뜻합니다.");
+    r.notices.forEach(n => notes.push(n));
+    $("notes").innerHTML = notes.map(n => `<div class="note">! ${esc(n)}</div>`).join("");
+    $("probs").innerHTML = r.problems.map((p, i) => `<li data-i="${i}">
+      <div class="t">${esc(p.date)} · ${esc(p.roomText || "호수 없음")} · ${esc(p.channel || "채널 없음")} <span class="sub">${esc(p.status)}</span></div>
+      <div class="a">예약표 ${won(p.sheetAmount)} / 플랫폼 ${won(p.platformAmount)} · 차액 <span class="x">${p.diff == null ? "—" : signWon(p.diff)}</span>${p.resNo ? ` · 예약 ${esc(p.resNo)}` : ""}</div>
+      <div class="r">${esc(p.reason)}</div>
+      <div class="act"><button type="button" class="btn" data-issue="${i}">특이사항 남기기</button><span class="st" id="is${i}"></span></div>
+    </li>`).join("");
+    $("chBody").innerHTML = r.channels.map(c => `<tr><td>${esc(c.channel)}</td><td>${won(c.sheet_total)}</td><td>${won(c.platform_total)}</td><td>${signWon(c.diff)}</td><td>${c.n_all}</td><td>${c.n_mismatch + c.n_missing}</td></tr>`).join("") || '<tr><td colspan="6">채널 합계 없음</td></tr>';
+  }
+
+  // ---------- 저장(지문 · 실행 · 채널 요약) — 같은 파일 묶음은 한 번만(멱등) ----------
+  async function save(S, retry) {
+    const r = st.res; if (!r) return;
+    setSave("saving");
+    try {
+      const hashes = r.files.map(f => f.sha256).sort();
+      const key = await SettleStore.sha256(new TextEncoder().encode(hashes.join(",")));
+      const prev = !retry && await S.api.findRun("daily", r.period, key);
+      if (prev) { st.runId = prev.id; setSave("dup", prev); return; }
+      for (const f of r.files) await S.api.putFile({ kind: f.kind === "sheet" ? "sheet" : "platform", sha256: f.sha256, name: f.name, rows: f.rows, total: f.total });
+      const out = await S.api.putRun({ kind: "daily", period: r.period, files_key: key, engine_ver: r.engine_ver, status: r.status },
+        r.channels.map(c => ({ channel: c.channel, sheet_total: Math.round(c.sheet_total), platform_total: Math.round(c.platform_total), diff: Math.round(c.diff), n_all: c.n_all, n_ok: c.n_ok, n_mismatch: c.n_mismatch, n_missing: c.n_missing, n_dup: c.n_dup })));
+      st.runId = out.id || null;
+      setSave("saved");
+    } catch (e) { st.saveErr = e; setSave("failed"); }
+  }
+  function setSave(s, prev) {
+    const box = $("save");
+    if (s === "saving") box.innerHTML = '<span class="saving">결과 저장 중…</span>';
+    else if (s === "saved") box.innerHTML = '<span class="saved">✓ 결과 저장됨</span>';
+    else if (s === "dup") box.innerHTML = `<span class="saved">✓ 이미 저장된 정산입니다 (같은 파일 · ${esc(new Date(prev.created_at).toLocaleString("ko-KR"))}) — 다시 저장하지 않았습니다</span>`;
+    else { box.innerHTML = `<span class="failed">! ${esc(st.saveErr && st.saveErr.message)}</span><button type="button" class="btn" id="retry">다시 보내기</button>`; $("retry").onclick = async () => save(await SettleStore.ready(), true); }
+  }
+
+  // ---------- 특이사항(예약번호는 뒤 4자리만, 글에 긴 숫자 금지) ----------
+  $("probs").addEventListener("click", async e => {
+    const b = e.target.closest("button[data-issue]"); if (!b) return;
+    const i = +b.dataset.issue, p = st.res.problems[i], li = b.closest("li");
+    if (li.querySelector("form")) return;
+    const f = document.createElement("form");
+    f.innerHTML = `<label for="c${i}">원인 (고쳐도 됩니다)</label><textarea id="c${i}" maxlength="500" required>${esc(SettleDaily.maskLong(p.status + " — " + p.reason).slice(0, 500))}</textarea>
+      <label for="a${i}">조치 (선택)</label><textarea id="a${i}" maxlength="500" placeholder="예: 예약표 금액 수정함, 플랫폼에 문의함"></textarea>
+      <div class="act"><button class="btn main" type="submit">저장</button><button class="btn" type="button" data-x>닫기</button></div>`;
+    li.appendChild(f);
+    f.querySelector("[data-x]").onclick = () => f.remove();
+    f.onsubmit = async ev => {
+      ev.preventDefault();
+      const S = await SettleStore.ready(), out = $("is" + i);
+      const room = /^[0-9A-Za-z가-힣 \-]{1,20}$/.test(p.roomText) ? p.roomText : null;
+      const last4 = (String(p.resNo || "").replace(/[^A-Za-z0-9]/g, "").slice(-4)) || null;
+      out.className = "saving"; out.textContent = "저장 중…";
+      try {
+        await S.api.putIssue({ occurred_on: p.date || st.res.period, kind: "daily", res_last4: last4, room, amount_before: p.sheetAmount == null ? null : Math.round(p.sheetAmount), amount_after: p.platformAmount == null ? null : Math.round(p.platformAmount),
+          cause: f.querySelector("#c" + i).value.trim(), action: f.querySelector("#a" + i).value.trim() || null, run_id: S.mode === "server" ? st.runId : null });
+        out.className = "saved"; out.textContent = "✓ 특이사항 저장됨"; f.remove(); b.disabled = true;
+      } catch (err) { out.className = "failed"; out.textContent = "! " + err.message + " — 고친 뒤 [저장]을 다시 누르세요"; }
+    };
+  });
+
+  // 시험용 창구(화면 시험에서 파일 고르기 대신)
+  window.__settleTake = take;
+})();
+</script>
+</body>
+</html>

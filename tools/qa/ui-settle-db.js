@@ -70,6 +70,9 @@ const NAME = ['HongSecretGuest', 'KimSecretGuest'], PHONE = ['010-2345-6789', '0
   await put(); await pg.waitForSelector('#resCard:not([hidden])', { timeout: 15000 }).catch(() => {});
   const mine = await pg.evaluate(() => ({ grid: [...document.querySelectorAll('#grid > div > b')].map(x => x.textContent.trim()), iss: document.getElementById('issN').textContent.trim(), save: document.getElementById('save').textContent.trim() }));
   rec('새 화면: 건수 타일(행 · 연락처 출처 · 국적)이 원본과 같음', JSON.stringify(mine.grid) === JSON.stringify(naV.grid), `원본 ${naV.grid.join(' | ')} / 새 ${mine.grid.join(' | ')}`);
+  { const s1 = await pg.evaluate(() => { const e = document.getElementById('steps'); return { t: e.textContent.replace(/\s+/g, ' ').trim(), now: (e.querySelector('.now') || {}).textContent || '' }; });
+    const n = Number(mine.iss.replace(/\D/g, '')) || 0;
+    rec('다음 할 일 줄(DB 명단): 결과 뒤 확인 필요가 있으면 ② 확인 필요 N건 보기(지금) → ③ [엑셀 내려받기] · [행 복사]', (n ? new RegExp('확인 필요 ' + n + '건 보기').test(s1.now) : /\[엑셀 내려받기\]/.test(s1.now)) && /③ \[엑셀 내려받기\] 또는 \[본관 행 복사\] · \[신관 행 복사\]/.test(s1.t), `${s1.t.slice(0, 110)} | now: ${s1.now}`); }
   rec('새 화면: 확인 필요 수가 원본과 같음', naV.iss.replace(/\D/g, '') === mine.iss.replace(/\D/g, ''), `${naV.iss} / ${mine.iss}`);
   const myCopy = {};
   for (const bb of ['main', 'annex']) { await pg.click(`[data-copy="${bb}"]`); await pg.waitForTimeout(300); myCopy[bb] = await pg.evaluate(() => navigator.clipboard.readText()); }

@@ -50,6 +50,8 @@ const libs = ctx => ctx.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/xlsx\//, r =>
   pg.on('pageerror', e => log.push('pageerror: ' + e.message.slice(0, 200)));
   pg.on('dialog', d => { log.push('dialog: ' + d.message()); d.dismiss(); });
   await pg.goto(BASE + 'settle/'); await pg.waitForTimeout(1200);
+  const stepTxt = () => pg.evaluate(() => { const e = document.getElementById('steps'); return { t: e ? e.textContent.replace(/\s+/g, ' ').trim() : '', now: e && e.querySelector('.now') ? e.querySelector('.now').textContent.trim() : '' }; });
+  const step0 = await stepTxt();
   const files = [sheet, agPath].map(p => [path.basename(p), Array.from(fs.readFileSync(p))]);
   const put = list => pg.evaluate(async fs2 => { await window.__settleTake(fs2.map(([n, b]) => new File([new Uint8Array(b)], n))); }, list);
   await put(files);
@@ -61,6 +63,9 @@ const libs = ctx => ctx.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/xlsx\//, r =>
     files: [...document.querySelectorAll('#files li')].map(l => l.textContent.trim())
   }));
   const wn = n => Math.round(n).toLocaleString('ko-KR') + '원';
+  { const s1 = await stepTxt(), btn = await pg.evaluate(() => [...document.querySelectorAll('#probs button')].map(x => x.textContent.trim()));
+    const after = got.probs ? /불일치 \d+건 확인/.test(s1.t) && /\[특이사항 남기기\]/.test(s1.now) && btn.includes('특이사항 남기기') : /정상 완료/.test(s1.t) && /할 일 없음/.test(s1.t);
+    rec('다음 할 일 줄(일일): 처음 = ① 파일 올리기(지금) → 결과 뒤 = 불일치면 ③ 줄마다 [특이사항 남기기](화면에 있는 단추만) · 정상이면 할 일 없음', /^다음 할 일: ① 예약표 \+ 플랫폼 파일을 한 번에 올리기/.test(step0.t) && /① 예약표/.test(step0.now) && after && !/마감|잠금|내려받기/.test(s1.t), `${step0.t.slice(0, 60)} | ${s1.t.slice(0, 80)} | now: ${s1.now}`); }
   rec('새 화면: 두 파일을 한 번에 올리면 예약표 · 플랫폼으로 알아봄', got.files.length === 2 && /예약표/.test(got.files[0]) && /아고다 1건/.test(got.files[1]), got.files.join(' | '));
   rec('새 화면: 큰 숫자(예약표 · 플랫폼 합계)가 원본 채널별 집계와 같음', got.sheet === wn(want.s) && got.plat === wn(want.p), `${got.sheet} / ${got.plat} (원본 ${wn(want.s)} / ${wn(want.p)})`);
   rec('새 화면: 불일치 건수가 원본(기간 안 불일치 · 확인 필요 줄)과 같음', got.probs === want.bad && (want.bad ? /불일치 \d+건/.test(got.verdict) : /정상 완료/.test(got.verdict)), `${got.probs}건 · ${got.verdict}`);

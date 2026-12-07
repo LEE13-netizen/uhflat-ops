@@ -75,11 +75,15 @@ const hangul = (page, sel) => page.evaluate(sel => { const e = document.querySel
   await page.locator('[data-fsopen="rep"]').click(); await page.waitForTimeout(400);
   await page.selectOption('#fsRoom', B); await pick(page, png);
   const pv = await page.evaluate(() => { const s = document.getElementById('fsPhS'); return { t: s ? s.textContent.replace(/\s+/g, ' ').trim() : '', img: !!(s && s.querySelector('img')), drop: s && s.querySelector('[data-phdrop]') ? Math.round(s.querySelector('[data-phdrop]').getBoundingClientRect().height) : 0 }; });
+  const hl = await page.evaluate(() => { const g = document.querySelector('#dlg .fsgrid'), on = e => getComputedStyle(e).boxShadow !== 'none'; return { cls: g.classList.contains('hasph'), fault: [...g.querySelectorAll('button:not([data-fssend="lost"])')].filter(on).length, lost: on(g.querySelector('[data-fssend="lost"]')), lostOp: +getComputedStyle(g.querySelector('[data-fssend="lost"]')).opacity }; });
   rec('③-1 사진을 고르면 그 자리에 작은 그림 + "✓ 사진 1장" + [빼기](44px 이상)', pv.img && /✓ 사진 1장/.test(pv.t) && /빼기/.test(pv.t) && pv.drop >= 44, JSON.stringify(pv));
+  const hl2 = async () => page.evaluate(() => document.querySelector('#dlg .fsgrid').classList.contains('hasph'));
+  rec('③-1b 사진을 고른 상태: 고장 그림 5칸만 강조 · 분실물은 흐리게 + "↓ 고장 그림을 누르면 사진과 함께 보냅니다"(다음 누를 것이 하나로)', hl.cls && hl.fault === 5 && !hl.lost && hl.lostOp < 1 && /고장 그림을 누르면 사진과 함께 보냅니다/.test(pv.t), JSON.stringify(hl));
   await page.locator('#dlg [data-phdrop]').click(); await page.waitForTimeout(300);
   const pv2 = await page.evaluate(() => document.getElementById('fsPhS').textContent.trim());
+  const hlOff = !(await hl2());
   await pick(page, png);
-  rec('③-2 [빼기] → 사진 없음으로 돌아감 · 다시 고를 수 있음', pv2 === '' && /✓ 사진 1장/.test(await page.evaluate(() => document.getElementById('fsPhS').textContent)), `빼기 뒤 "${pv2}"`);
+  rec('③-2 [빼기] → 사진 없음으로 돌아감(강조도 꺼짐) · 다시 고를 수 있음', pv2 === '' && hlOff && /✓ 사진 1장/.test(await page.evaluate(() => document.getElementById('fsPhS').textContent)), `빼기 뒤 "${pv2}"`);
   await page.locator('[data-fssend="elec"]').click(); await page.waitForTimeout(1500);
   tasks = await col(page, 'tasks'); const t1 = tasks.find(t => t.title === `${no(B)} 전기·조명`); const toast1 = await toastT(page);
   f = await fake(page); const up = f.calls.filter(c => c.op === 'upload');

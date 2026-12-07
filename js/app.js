@@ -5932,9 +5932,10 @@
   function phPickShow() {
     const el = $("fsPhS"); if (!el) return; const b = st.fsPhoto;
     if (st.fsPhotoUrl) { URL.revokeObjectURL(st.fsPhotoUrl); st.fsPhotoUrl = ""; }
+    const g = document.querySelector("#dlgBody .fsgrid"); if (g) g.classList.toggle("hasph", !!b);   // 사진을 고르면 고장 그림을 강조한다(다음에 누를 것이 하나로 보이게 — Ops 12-07). 분실물은 흐리게
     if (!b) { el.innerHTML = ""; return; }
     st.fsPhotoUrl = URL.createObjectURL(b);
-    el.innerHTML = `<img src="${st.fsPhotoUrl}" alt="고른 사진" class="fsphi"><b>✓ 사진 1장</b><button type="button" class="lnk" data-phdrop="1">빼기</button>`;
+    el.innerHTML = `<img src="${st.fsPhotoUrl}" alt="고른 사진" class="fsphi"><b>✓ 사진 1장</b><button type="button" class="lnk" data-phdrop="1">빼기</button><span class="fsphgo">↓ 고장 그림을 누르면 사진과 함께 보냅니다</span>`;
   }
   const phClear = () => { st.fsPhoto = null; if (st.fsPhotoUrl) { URL.revokeObjectURL(st.fsPhotoUrl); st.fsPhotoUrl = ""; } };
   // 업무에 붙은 사진 줄(업무 창 · 시설 단순 화면)

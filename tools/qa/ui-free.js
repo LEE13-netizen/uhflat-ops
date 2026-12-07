@@ -206,7 +206,7 @@ const colorLib = () => { window.__c = { rgb(s) { let m = /rgba?\(([^)]+)\)/.exec
       const oset = B.set.bind(B), omerge = B.merge.bind(B); window.__omerge = omerge;
       B.set = async (c, id, d) => { if (c === 'roomDays') { srv[id] = JSON.parse(JSON.stringify(d)); calls.push('set:' + id); } return oset(c, id, d); };
       B.merge = async (c, id, pt) => { if (c === 'roomDays') { srv[id] = Object.assign({}, srv[id] || {}, JSON.parse(JSON.stringify(pt))); calls.push('merge:' + id + ':' + Object.keys(pt).sort().join(',')); } return omerge(c, id, pt); }; });
-    const upload = async () => { await tab(p, 'svc'); await p.evaluate(() => { window.__calls.length = 0; }); await p.setInputFiles('#rFile', [FILE]); const t0 = Date.now(); while (Date.now() - t0 < 8000) { if (await p.evaluate(() => window.__calls.length >= 2)) break; await p.waitForTimeout(80); } await p.waitForTimeout(700); };
+    const upload = async () => { await tab(p, 'svc'); await p.evaluate(() => { window.__calls.length = 0; }); await p.setInputFiles('#rFile', [FILE]); { const g = await p.waitForSelector('#rvGo', { timeout: 2500 }).catch(() => null); if (g) await g.click(); } const t0 = Date.now(); while (Date.now() - t0 < 8000) { if (await p.evaluate(() => window.__calls.length >= 2)) break; await p.waitForTimeout(80); } await p.waitForTimeout(700); };
     const srv = () => p.evaluate(d => window.__srv[d] || {}, D);
     await upload(); await tab(p, 'board');
     // B. "확인 필요" 칸 글자색
@@ -229,7 +229,7 @@ const colorLib = () => { window.__c = { rgb(s) { let m = /rgba?\(([^)]+)\)/.exec
     rec('C3 내가 확정한 "실제 퇴실"도 다시 올린 뒤 서버 · 화면에 그대로', s2['fix:main-1215'] && s2['fix:main-1215'].v === 'out' && s2['fix:main-1216'] && /오늘 입실/.test(t15) && !/st-ask/.test(t15), `fix1215 ${JSON.stringify((s2['fix:main-1215'] || {}).v)} · fix1216 ${JSON.stringify((s2['fix:main-1216'] || {}).v)} · 칸 ${t15.slice(0, 40)}`);
     // 합치기가 없는 저장소(예전 방식)는 통째 저장으로 계속 동작
     await p.evaluate(() => { delete window.OPS.Store.backend.merge; });
-    await tab(p, 'svc'); await p.evaluate(() => { window.__calls.length = 0; }); await p.setInputFiles('#rFile', [FILE]); await p.waitForTimeout(2500);
+    await tab(p, 'svc'); await p.evaluate(() => { window.__calls.length = 0; }); await p.setInputFiles('#rFile', [FILE]); { const g = await p.waitForSelector('#rvGo', { timeout: 2500 }).catch(() => null); if (g) await g.click(); } /* 2026-12-07 ERR-029 */ await p.waitForTimeout(2500);
     c1 = await p.evaluate(() => window.__calls.slice()); s2 = await srv();
     rec('C4 합치기가 없는 저장소: 전처럼 통째 저장(올리기는 계속 됨)', c1.length === 2 && c1.every(x => /^set:/.test(x)) && s2.rooms && s2.rooms['main-1215'], c1.join(' | '));
     await ctx.close();

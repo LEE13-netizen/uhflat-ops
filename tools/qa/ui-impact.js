@@ -3,6 +3,7 @@
 //   ② 직급별 맨 위: 시설 = "오늘 시설이 볼 것", 키핑 = "오늘 키핑이 볼 것", 프론트 = 지금 띠 그대로
 //   ③ ERR-078: 시설 부서장 작업대에서 같은 긴급 업무가 띠·미마감·다른 부서·다음 할 일로 반복되지 않음(긴급 줄은 건수 + 보기)
 //   ④ 넓은 화면(1024px 이상) 객실 판에서 두 동을 볼 때 나란히, 휴대폰은 한 줄
+//   ⑤ VIP(대표 "현황판 + 운영판 둘다"): 긴급과 겹쳐도 VIP가 보임 · 현황판·운영 요약 둘 다 · 인스펙 대기와 ✓가 다름 · 읽어 주는 글에 VIP
 const { open, chromium } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
 const T = '2026-12-02';
@@ -101,6 +102,32 @@ const hotTask = page => page.evaluate(async T => {
     const fo = await f.page.evaluate(() => { const h = document.querySelector('#view .hstrip'); return h ? { big: h.classList.contains('hs-big'), nums: h.querySelectorAll('.bb-n').length } : null; });
     rec('프론트 첫 화면 맨 위 띠는 지금 그대로(큰 숫자 없음)', fo && !fo.big && fo.nums === 0, JSON.stringify(fo));
     await f.ctx.close();
+  }
+  // ⑤ VIP: 긴급 업무가 있는 객실(A)과 인스펙 끝난 객실(B)
+  {
+    const { ctx, page, log } = await open(b, { role: 'mg', time: '2026-12-02T11:00:00+09:00' });
+    const ids = await page.evaluate(async T => {
+      const day = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays') || '{}')[T];
+      const L = Object.entries(day.rooms).filter(([i, s]) => s.stay === '퇴실·입실' && i.startsWith('main-')).map(([i]) => i).sort();
+      const a = L[0], c = L[1], cur = id => (JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}')[T + '__' + id]) || null, A = r => ({ name: 'qa', uid: '', role: r });
+      await OPS.Svc.setVip(T, a, cur(a), A('FO'), '단골'); await OPS.Svc.setVip(T, c, cur(c), A('FO'), '단골');
+      await OPS.Svc.vipOk(T, c, cur(c), A('MG'), true);
+      window.__guardRole = 'FO';
+      try { await OPS.Core.createTask({ kind: 'repair', title: 'VIP시험 긴급', room: a.split('-')[1], building: 'main', roomId: a, toDept: 'FM', priority: '긴급' }, A('FO')); } finally { window.__guardRole = ''; }
+      return { a, c };
+    }, T);
+    await page.waitForTimeout(700);
+    const cell = (sel, id) => page.evaluate(([sel, id]) => { const e = document.querySelector(`${sel}[data-room="${id}"]`); if (!e) return null; const cs = getComputedStyle(e); return { cls: e.className, mark: (e.querySelector('.vipm') || {}).textContent || '', hot: !!e.querySelector('.tf.hot'), aria: e.getAttribute('aria-label') || '', ow: parseFloat(cs.outlineWidth) || 0, oc: cs.outlineColor, tri: getComputedStyle(e, '::after').borderRightColor }; }, [sel, id]);
+    const vipColor = await page.evaluate(() => { const d = document.createElement('i'); d.style.color = 'var(--vip)'; document.body.appendChild(d); const c = getComputedStyle(d).color; d.remove(); return c; });
+    const cA = await cell('.cw', ids.a), cC = await cell('.cw', ids.c);
+    rec('운영 요약 칸: VIP 인스펙 대기 = --vip 굵은 테두리 + 모서리 · 끝남 = 얇은 테두리 · 읽어 주는 글에 VIP', cA && /vipw/.test(cA.cls) && cA.ow >= 3 && cA.tri === vipColor && /VIP 인스펙 대기/.test(cA.aria) && cC && /vipok/.test(cC.cls) && cC.ow > 0 && cC.ow < cA.ow && /VIP 인스펙 끝남/.test(cC.aria), JSON.stringify({ cA, cC, vipColor }));
+    await page.evaluate(() => document.querySelector('[data-tab="board"]').click()); await page.waitForTimeout(500);
+    await page.evaluate(() => { const a = document.querySelector('[data-rb="all"]'); if (a) a.click(); }); await page.waitForTimeout(400);
+    const bA = await cell('.rt', ids.a), bC = await cell('.rt', ids.c);
+    rec('현황판 칸: 긴급과 VIP가 겹쳐도 둘 다 보임(긴급 표시 + "VIP")', bA && bA.hot && bA.mark === 'VIP' && /VIP 인스펙 대기/.test(bA.aria) && /, 긴급/.test(bA.aria), JSON.stringify(bA));
+    rec('현황판 칸: 인스펙 대기와 끝남(✓)이 다름(꽉 찬 "VIP" + 굵은 테두리 / 빈 "VIP ✓" + 얇은 테두리)', bA && bC && bC.mark === 'VIP ✓' && /vipok/.test(bC.cls) && bA.ow > bC.ow && bA.oc === vipColor, JSON.stringify({ bA: [bA.mark, bA.ow, bA.oc], bC: [bC.mark, bC.ow] }));
+    rec('화면 오류 없음(VIP)', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | '));
+    await ctx.close();
   }
   await b.close();
   console.log(R.every(Boolean) ? 'ALL PASS' : 'SOME FAIL');

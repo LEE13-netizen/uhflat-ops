@@ -53,6 +53,13 @@ const dlgText = page => page.evaluate(() => { const d = document.getElementById(
 const en = async page => { await page.evaluate(() => localStorage.setItem('opsFrameUi:lang', 'en')); await page.reload(); await page.waitForTimeout(700); };
 (async () => {
   const b = await chromium.launch();
+  { // ⑤ 사전 한 곳 한 이름(원칙 4 · 6): 같은 한국어가 사전에 두 번 있으면 먼저 적힌 것만 쓰이고 나머지는 죽은 줄이 된다 → 같은 상태가 두 이름이 되는 원인. 중복 키 0
+    const src = await (await fetch('http://127.0.0.1:8765/js/i18n.js')).text();
+    const a = src.indexOf('const PHRASES'), z = src.indexOf('const RULES'), keys = [...src.slice(a, z).matchAll(/\["((?:[^"\\]|\\.)*)",\s*"/g)].map(m => m[1]);
+    const ex = src.indexOf('const EXACT'), exKeys = [...src.slice(ex, src.indexOf('};', ex)).matchAll(/"((?:[^"\\]|\\.)*)":/g)].map(m => m[1]);
+    const dup = L => [...new Set(L.filter((k, i) => L.indexOf(k) !== i))];
+    rec('⑤ 사전: 같은 한국어 키가 두 번 없음(한 낱말 = 영어 한 이름)', keys.length > 300 && !dup(keys).length && !dup(exKeys).length, `낱말 ${keys.length}개 · 중복 ${dup(keys).concat(dup(exKeys)).join(', ') || '0'}`);
+  }
   { // ================= 키핑 일반 직원(업체 룸메이드) · 휴대폰 · 영어 =================
     const { page, log } = await open(b, { role: 'hk', mobile: true, time: D + 'T10:00:00+09:00' });
     await en(page);

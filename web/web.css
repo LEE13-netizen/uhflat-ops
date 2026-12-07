@@ -1717,3 +1717,24 @@ body.fsimple .undobar{left:12px;right:12px;transform:none;max-width:none;justify
 .sideduty{margin:0 0 12px}
 .sideduty .btn{width:100%;min-height:48px;justify-content:center;gap:8px;font-weight:700}
 .sideduty .btn small{font-weight:500;font-size:13px;color:var(--muted)}
+
+/* 2026-12-07 재실 안내 발송(프론트): 첫 화면 줄 · 청소·재실 카드 */
+.dutybar.noteb .btn{min-height:44px}
+.dutybar.noteb.late{border-color:var(--warn);background:var(--warn-bg)}
+.notec.late{border-left:4px solid var(--warn)}
+.notec .okline{margin:6px 0;font-weight:700;color:var(--ok)}
+.notevia{margin:8px 0;align-items:center}
+.notevia .nvl{font-size:13px;color:var(--muted);margin-right:2px}
+.notevia button{min-height:44px}
+.noteg{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;margin:8px 0}
+.noteb1{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:60px;padding:6px 4px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit;cursor:pointer}
+.noteb1 b{font-size:18px;line-height:1.1}
+.noteb1 span{font-size:12px;font-weight:700;color:var(--accent)}
+.noteb1:disabled{opacity:.6}
+.notef{margin-top:8px;border-top:1px solid var(--line)}
+.notef summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center;gap:6px}
+.notes1{display:flex;align-items:center;gap:10px;padding:4px 0;border-top:1px solid var(--line)}
+.notes1 b{min-width:52px;font-size:16px}
+.notes1 span{flex:1;font-size:13px;color:var(--muted)}
+.notes1 .lnk{min-height:44px;padding:0 8px}
+.hvnos{font-weight:400;color:var(--muted)}

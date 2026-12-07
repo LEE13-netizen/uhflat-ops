@@ -4656,7 +4656,11 @@
     box.hidden = !show; if (h) h.hidden = !show;
     naHandoff(show);
     if (!show) { box.innerHTML = ""; return; }
-    box.innerHTML = `<a class="extlink" href="na/" id="naLink"><span>야간 검수<small>${esc(adminOk() ? "관리자용 · 정산 대조 · 월 매출 · 청소 정산" : "정산 대조 · 월 매출 · 청소 정산")}</small></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>`;
+    box.innerHTML = `<a class="extlink" href="na/" id="naLink"><span>야간 검수<small>${esc(adminOk() ? "관리자용 · 정산 대조 · 월 매출 · 청소 정산" : "정산 대조 · 월 매출 · 청소 정산")}</small></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>`
+      // [web] 2026-12-07 정산 재설계 ⑤: 새 정산 화면(settle/). 들어가서도 서버 등급으로 다시 막는다(키핑 · 시설 = 권한 없음)
+      + `<a class="extlink" href="settle/" id="settleLink"><span>정산<small>일일 정산 · 파일만 올리면 결과</small></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>`
+      // [web] 2026-12-07 정산 재설계 ⑥: 새 청소 정산 화면(settle/clean.html). 들어가서도 서버 등급으로 다시 막는다(키핑 · 시설 = 권한 없음)
+      + `<a class="extlink" href="settle/clean.html" id="settleCleanLink"><span>청소 정산<small>청소표 올리면 일 · 월 건수 · 청소비 · 정산 탭 대조</small></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>`;
   }
 
   // [web] 2026-11-29 화면 유지: 버튼을 누르거나 다른 기기가 저장해 목록이 다시 그려져도 보던 자리를 지킨다.

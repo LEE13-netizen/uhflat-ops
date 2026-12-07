@@ -1,4 +1,4 @@
-// 정산 엔진 분리(②) 월 매출 정산 같은 결과 확인 — docs/정산엔진-재설계.md 3-1
+// 정산 엔진 분리(②) 월 매출 정산 · 일일 정산대조 같은 결과 확인 — docs/정산엔진-재설계.md 3-1
 //   na/ 화면(관리자용)에 가짜 예약표(sales-fixture.py)와 가짜 아고다 정산 파일을 올리고 원본 mmRun(11월)을 돌린 결과와,
 //   같은 화면의 입력(예약표 칸 · 플랫폼 파일)을 새 모듈 js/settle/recon.js(OPS.Settle.recon.runMonth)에 넣은 결과가 같은지 본다.
 //   허용차 0원 · 1,000원 두 번. 결과 JSON 전체(예약 단위 상태 · 금액 · 차액 · 합계)를 비교한다. 가짜 자료만 쓴다.
@@ -47,6 +47,44 @@ const W = process.env.S || '.';
     }, tol);
     rec(`월 매출(11월, 허용차 ${tol}원): 원본 mmRun과 새 모듈 결과가 글자까지 같음`, r.same && r.len > 200, `${r.len}자 · 항목 ${r.keys}${r.same ? '' : ' · 처음 다른 곳 ' + r.diffAt}`);
   }
+  // 일일 정산대조: 원본 = na/ 화면의 "대조 실행" 단추(허용차 입력 칸), 새 모듈 = OPS.Settle.recon.runDay(같은 입력)
+  for (const tol of [0, 1000]) {
+    const r = await page.evaluate(t => {
+      document.getElementById('tolerance').value = String(t);
+      document.getElementById('runCompare').click();
+      const a = JSON.stringify({ rec: reconciled, src: reconPlatformSource, range: reconAutoRange });
+      const S = window.OPS.Settle.recon;
+      S.setInputs({ sheetCells, sheetDates, sheetSpans, sheetBook, platformFilesData, mmSettleFiles });
+      const o = S.runDay({ sheetRows, sheetCacheSchemaStale, tolerance: t });
+      const bb = JSON.stringify({ rec: o.reconciled, src: o.reconPlatformSource, range: o.reconAutoRange });
+      const st = {}; reconciled.forEach(x => { st[x.status] = (st[x.status] || 0) + 1; });
+      return { same: a === bb, n: reconciled.length, st: JSON.stringify(st), len: a.length, diffAt: a === bb ? -1 : [...a].findIndex((ch, i) => ch !== bb[i]) };
+    }, tol);
+    rec(`일일 정산대조(허용차 ${tol}원): 원본 "대조 실행" 결과와 새 모듈 결과가 글자까지 같음`, r.same && r.n > 0, `${r.n}건 ${r.st} · ${r.len}자${r.same ? '' : ' · 처음 다른 곳 ' + r.diffAt}`);
+  }
+  // 파일 읽기까지 새 모듈로(③-2): 같은 파일 내용을 모듈의 loadSheet · addPlatform에 넣어 원본 화면이 읽은 결과와 같은지, 그 위에서 runDay가 원본 "대조 실행"과 같은지
+  const sheetB = Array.from(fs.readFileSync(sheet)), agB = Array.from(fs.readFileSync(agPath));
+  const full = await page.evaluate(([sb, ab]) => {
+    const S = window.OPS.Settle.recon;
+    S.setInputs({ sheetCells: [], sheetDates: [], sheetSpans: null, sheetBook: null });
+    S.clearPlatforms();
+    const ls = S.loadSheet(new Uint8Array(sb), '예약표_시험.xlsx');
+    const ap = S.addPlatform(new Uint8Array(ab), '아고다_시험.xlsx');
+    const m = S.state();
+    const pick = o => JSON.stringify({ r: o.sheetRows, c: o.sheetCells, d: o.sheetDates, sp: o.sheetSpans, b: o.sheetBook, occ: o.occupancyRows, misc: o.miscFeeRows });
+    const a = pick({ sheetRows, sheetCells, sheetDates, sheetSpans, sheetBook, occupancyRows, miscFeeRows });
+    const b = pick(m);
+    const pa = JSON.stringify(platformFilesData.map(e => ({ ch: e.channelType, rows: e.rows, by: Object.keys(e.byResNo || {}).sort() })));
+    const pb = JSON.stringify(m.platformFilesData.map(e => ({ ch: e.channelType, rows: e.rows, by: Object.keys(e.byResNo || {}).sort() })));
+    document.getElementById('tolerance').value = '0'; document.getElementById('runCompare').click();
+    const ra = JSON.stringify({ rec: reconciled, src: reconPlatformSource });
+    const o = S.runDay({ tolerance: 0 });
+    const rb = JSON.stringify({ rec: o.reconciled, src: o.reconPlatformSource });
+    return { sheet: a === b, sheetLen: a.length, plat: pa === pb, platLen: pa.length, day: ra === rb, n: o.reconciled.length, ls, ap };
+  }, [sheetB, agB]);
+  rec('파일 읽기(예약표): 새 모듈 loadSheet = 원본 화면 읽기(sheetRows·칸·날짜·병합·장부·점유·기타비용)', full.sheet && full.sheetLen > 200, `${full.sheetLen}자 · ${JSON.stringify(full.ls)}`);
+  rec('파일 읽기(플랫폼): 새 모듈 addPlatform = 원본 화면 읽기(채널·줄·예약번호 색인)', full.plat && full.ap.entry && full.ap.entry.channel === '아고다', `${full.platLen}자 · ${JSON.stringify(full.ap.entry)}`);
+  rec('파일만으로 일일 대조: 새 모듈(읽기→runDay) = 원본 "대조 실행"', full.day && full.n > 0, `${full.n}건`);
   const bad = log.filter(l => /pageerror/.test(l) && !/Chart|forge|JSZip|Failed to load|net::/.test(l));
   rec('화면 오류 없음', bad.length === 0, bad.slice(0, 3).join(' | ') || '0');
   await b.close();

@@ -1,0 +1,164 @@
+/* 정산 화면(settle/) 저장 창구 — 정산 재설계 ⑤ (docs/정산엔진-재설계.md 4장, DB 규칙 0033)
+   - 화면 코드는 Supabase를 직접 부르지 않고 이 파일만 쓴다(DEVELOPMENT.md "저장은 창구로만").
+   - OPS와 같은 창의 로그인(sessionStorage "ops-auth-<환경>")을 그대로 쓴다. 새 로그인을 만들지 않는다.
+   - 등급(결과 · 상세 · 관리)은 서버 프로필로 정하고, 서버 규칙(0033 RLS)이 마지막 관문이다.
+   - 로그인이 없으면: 시험(로컬 주소)은 이 기기 저장(가짜 서버), 운영 주소는 막고 "OPS에서 다시 여세요".
+   - 원본 파일은 저장하지 않는다. 지문(해시 · 이름 · 행 수 · 합계)과 결과 요약 · 특이사항만(대표 결정 ①). */
+(function (G) {
+  "use strict";
+  const LIB = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js";
+  const isLocalHost = () => /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  const loadLib = () => new Promise((ok, no) => { const s = document.createElement("script"); s.src = LIB; s.onload = ok; s.onerror = no; document.head.appendChild(s); setTimeout(no, 15000); });
+  const hex = buf => Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+  async function sha256(bytes) {
+    if (G.crypto && G.crypto.subtle) return hex(await G.crypto.subtle.digest("SHA-256", bytes));
+    throw new Error("이 브라우저는 파일 지문(SHA-256)을 만들 수 없습니다.");
+  }
+
+  // 서버 거절 → 한국어(디자인 기준 5-8: 무엇이 · 왜 · 지금 할 일)
+  function korErr(e) {
+    const m = String((e && e.message) || e || ""), code = e && e.code;
+    let msg;
+    if (code === "40001" || /먼저 고쳤습니다/.test(m)) msg = "다른 직원이 먼저 고쳤습니다. 새로 불러온 뒤 다시 고쳐 주세요.";
+    else if (code === "42501" || /row-level security|permission denied/i.test(m)) msg = /마감/.test(m) ? m : "이 일은 권한이 있는 직원만 할 수 있습니다.";
+    else if (code === "22023" || /긴 숫자/.test(m)) msg = "특이사항 글에 예약번호 전체 · 전화번호 같은 긴 숫자를 적을 수 없습니다(예약번호는 뒤 4자리 칸에).";
+    else if (/Failed to fetch|NetworkError|network/i.test(m)) msg = "저장하지 못했습니다 — 인터넷 연결을 확인한 뒤 [다시 보내기]를 눌러 주세요.";
+    else msg = "저장하지 못했습니다 — " + m;
+    const err = new Error(msg); err.code = code || "settle_error"; err.retry = /Failed to fetch|NetworkError|network/i.test(m); return err;
+  }
+
+  // ---------- 서버(0033 표) ----------
+  function serverApi(sb, me) {
+    const T = (t) => sb.from(t);
+    return {
+      mode: "server",
+      async fileSeen(kind, h) {
+        const { data, error } = await T("settle_files").select("name, rows, total, uploaded_by, uploaded_at").eq("kind", kind).eq("sha256", h).maybeSingle();
+        if (error) throw korErr(error); return data || null;
+      },
+      async putFile(f) {
+        const { error } = await T("settle_files").insert({ branch_id: me.branch, kind: f.kind, sha256: f.sha256, name: f.name.slice(0, 200), rows: f.rows | 0, total: f.total == null ? null : Math.round(f.total) });
+        if (error && error.code !== "23505") throw korErr(error);   // 같은 지문은 이미 있음 = 괜찮다(멱등)
+      },
+      async findRun(kind, period, key) {
+        const { data, error } = await T("settle_runs").select("id, status, created_at, created_by, engine_ver").eq("kind", kind).eq("period", period).eq("files_key", key).maybeSingle();
+        if (error) throw korErr(error); if (!data) return null;
+        const r = await T("settle_results").select("*").eq("run_id", data.id);
+        if (r.error) throw korErr(r.error);
+        return Object.assign({}, data, { results: r.data || [] });
+      },
+      async putRun(run, results) {
+        const { data, error } = await T("settle_runs").insert({ branch_id: me.branch, kind: run.kind, period: run.period, files_key: run.files_key, engine_ver: run.engine_ver, status: run.status }).select("id").single();
+        let id = data && data.id, dup = false;
+        if (error) {
+          if (error.code !== "23505") throw korErr(error);
+          // 같은 실행이 이미 있음(멱등). 지난번에 요약만 못 남겼다면 이어서 남긴다(내가 만든 실행만 서버가 허락).
+          const ex = await this.findRun(run.kind, run.period, run.files_key);
+          if (!ex || ex.results.length || !results.length) return { dup: true, id: ex && ex.id };
+          id = ex.id; dup = true;
+        }
+        if (results.length) {
+          const rr = await T("settle_results").insert(results.map(x => Object.assign({ run_id: id }, x)));
+          if (rr.error) throw korErr(rr.error);
+        }
+        return { id, dup };
+      },
+      async putIssue(x) {
+        const { data, error } = await T("settle_issues").insert(Object.assign({ branch_id: me.branch }, x)).select("id, version, period").single();
+        if (error) throw korErr(error); return data;
+      },
+      async listIssues(period) {
+        const { data, error } = await T("settle_issues").select("*").eq("period", period).order("occurred_on");
+        if (error) throw korErr(error); return data || [];
+      },
+      async config() {
+        const { data, error } = await T("settle_config").select("key, value");
+        if (error) throw korErr(error); const o = {}; (data || []).forEach(r => { o[r.key] = r.value; }); return o;
+      }
+    };
+  }
+
+  // ---------- 시험판(로그인 없는 로컬 주소): 이 기기 저장 + 서버 규칙 흉내 ----------
+  function localApi(me) {
+    const K = "opsSettleLocal:v1";
+    const load = () => { try { return JSON.parse(localStorage.getItem(K) || "null") || { files: {}, runs: [], results: [], issues: [] }; } catch (e) { return { files: {}, runs: [], results: [], issues: [] }; } };
+    const save = d => { try { localStorage.setItem(K, JSON.stringify(d)); } catch (e) { throw new Error("이 기기의 저장 공간이 부족합니다."); } };
+    const deny = why => { const e = new Error(why); e.code = "42501"; throw korErr(e); };
+    const LONG = /(\+?\d[\d \-().]*\d)/g;
+    return {
+      mode: "local",
+      async fileSeen(kind, h) { return load().files[kind + ":" + h] || null; },
+      async putFile(f) { if (!me.result) deny("결과 권한 없음"); const d = load(); const k = f.kind + ":" + f.sha256; if (!d.files[k]) d.files[k] = { name: f.name, rows: f.rows, total: f.total, uploaded_at: new Date().toISOString() }; save(d); },
+      async findRun(kind, period, key) { const d = load(); const r = d.runs.find(x => x.kind === kind && x.period === period && x.files_key === key); return r ? Object.assign({}, r, { results: d.results.filter(x => x.run_id === r.id) }) : null; },
+      async putRun(run, results) {
+        if (!me.result || (run.kind === "month" && !me.detail)) deny("권한 없음");
+        const d = load(); if (d.runs.some(x => x.kind === run.kind && x.period === run.period && x.files_key === run.files_key)) return { dup: true };
+        const id = "r" + Date.now().toString(36); d.runs.push(Object.assign({ id, created_at: new Date().toISOString() }, run)); results.forEach(x => d.results.push(Object.assign({ run_id: id }, x))); save(d); return { id };
+      },
+      async putIssue(x) {
+        if (!me.result) deny("권한 없음");
+        ["cause", "action", "evidence_note", "room"].forEach(f => { const v = x[f]; if (v && (String(v).replace(/\d{4}-\d{2}-\d{2}/g, " ").match(LONG) || []).some(r => r.replace(/\D/g, "").length >= 9)) { const e = new Error("긴 숫자"); e.code = "22023"; throw korErr(e); } });
+        if (x.res_last4 && !/^[A-Za-z0-9]{1,4}$/.test(x.res_last4)) { const e = new Error("긴 숫자"); e.code = "22023"; throw korErr(e); }
+        const d = load(); const it = Object.assign({ id: "i" + Date.now().toString(36), version: 1, period: String(x.occurred_on).slice(0, 7), status: "미처리" }, x); d.issues.push(it); save(d); return { id: it.id, version: 1, period: it.period };
+      },
+      async listIssues(period) { return load().issues.filter(x => x.period === period); },
+      async config() { return { expedia_rate: 82, tolerance: 0 }; }
+    };
+  }
+
+  // ---------- 시작: 누구인가 ----------
+  const S = { mode: "pending", me: null, api: null };
+  function block(msg) {
+    const put = () => {
+      if (document.getElementById("stBlock")) return;
+      const d = document.createElement("div"); d.id = "stBlock"; d.className = "block";
+      d.innerHTML = '<div><b>' + msg + '</b><p>OPS에 로그인한 뒤 메뉴의 "정산"을 같은 창에서 누르세요.</p><a class="btn main" href="../">OPS로 가기</a></div>';
+      document.body.appendChild(d);
+    };
+    if (document.body) put(); else document.addEventListener("DOMContentLoaded", put);
+  }
+  async function init() {
+    const CFG = G.OPS_CONFIG;
+    let raw = null;
+    try { raw = CFG && sessionStorage.getItem("ops-auth-" + CFG.env); } catch (e) { raw = null; }
+    if (raw && CFG && !G.supabase) await loadLib().catch(() => {});
+    if (!raw || !G.supabase || !CFG) {
+      if (isLocalHost()) {
+        // 시험판: 주소 ?grade=staff|detail|manage|none 로 등급을 흉내(기본 = 프론트 일반)
+        const g = new URLSearchParams(location.search).get("grade") || "staff";
+        S.me = { name: "시험", branch: "SEOCHO", result: g !== "none", detail: g === "detail" || g === "manage", manage: g === "manage", grade: g };
+        S.api = localApi(S.me);
+        if (!S.me.result) { S.mode = "nologin"; block("권한 없음 — 정산 화면은 프론트 · 관리자만 씁니다"); return S; }
+        S.mode = "local"; return S;
+      }
+      S.mode = "nologin"; block("OPS 로그인이 확인되지 않습니다"); return S;
+    }
+    const sb = G.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: "ops-auth-" + CFG.env, storage: sessionStorage } });
+    let user = null;
+    try { const { data } = await sb.auth.getUser(); user = data && data.user; } catch (e) { user = null; }
+    if (!user) { S.mode = "nologin"; block("OPS 로그인이 끝났습니다"); return S; }
+    const { data: p } = await sb.from("profiles").select("name, role, lead, branch_id, active, departments(code)").eq("user_id", user.id).maybeSingle();
+    // 화면 판정은 서버(0025 ops_actor · 0033)와 같은 규칙으로 메뉴만 정한다. 마지막 관문은 서버 규칙.
+    //   결과 = OWNER · 프론트(관리 부서 일반 · 부서 없는 계정은 서버에서도 프론트) / 상세 = 관리(OWNER · 관리 부서 부서장) · 프론트 부서장 · 책임자 / 관리 = OWNER · 관리 부서 부서장
+    if (p && p.active) {
+      const owner = p.role === "super_admin", code = p.departments && p.departments.code;
+      const dept = ["FO", "HK", "FM"].includes(code) ? code : (code === "MG" && owner ? "MG" : "FO");
+      const manage = owner || (code === "MG" && p.role !== "staff");
+      S.me = { name: p.name, branch: p.branch_id, owner, result: owner || dept === "FO", manage,
+               detail: manage || (dept === "FO" && (p.role === "dept_admin" || (p.role === "staff" && p.lead === true))) };
+    } else if (!p) {
+      // 예전 공용 계정(프로필 없음): 로그인 정보의 부서 · 소유자 표시. 실제 허용은 서버가 정한다.
+      const m = user.app_metadata || {}, owner = m.owner === true || m.owner === "true";
+      const ok = ["FO", "MG"].includes(m.dept);
+      S.me = { name: "공용", branch: null, owner, result: owner || ok, detail: owner || m.dept === "MG", manage: owner || m.dept === "MG" };
+    } else { S.mode = "nologin"; block("정산 화면을 쓸 수 있는 계정이 아닙니다"); return S; }
+    if (!S.me.result) { S.mode = "nologin"; block("권한 없음 — 정산 화면은 프론트 · 관리자만 씁니다"); return S; }
+    S.api = serverApi(sb, S.me); S.mode = "server"; return S;
+  }
+  let initP = null;
+  G.SettleStore = {
+    state: S, sha256, korErr,
+    ready() { return initP || (initP = init().catch(e => { console.warn("[정산 저장 연결]", e); S.mode = isLocalHost() ? "local" : "nologin"; if (S.mode === "nologin") block("OPS 서버에 연결하지 못했습니다"); return S; })); }
+  };
+  G.SettleStore.ready();
+})(typeof window !== "undefined" ? window : globalThis);

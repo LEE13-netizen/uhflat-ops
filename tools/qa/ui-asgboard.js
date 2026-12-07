@@ -4,6 +4,7 @@
 //   ③ 묶음 머리(청소 종류 · 객실구분 · 층) = 그 묶음의 담당 없는 방을 한꺼번에(이미 담당 있는 방은 덮지 않음) · "어제처럼 채우기"는 빈 칸만
 //   ④ 방금 것 되돌리기(묶음이면 묶음 전체) · 두 기기가 같은 방을 동시에 바꾸면 나중 것은 저장하지 않고 알림(ops_merge_if)
 //   ⑤ 권한: 키핑 부서장 · OWNER · 책임 매니저. 동 이름이 든 팀장은 그 동만. 프론트 · 키핑 일반 직원에게는 없음. 룸메이드 화면에 바로 반영
+//   ⑩ 배정 변경 표시: 첫 배정 뒤 담당이 바뀐 방 — 룸메이드 화면 "새로 배정됨 · 다른 담당으로 바뀜"(누르면 사라짐, 이 기기에만 적음) · 부서장 화면 "변경"(누가 언제)
 //   서버 규칙은 바꾸지 않았다(저장 형식 asg name · to 그대로). 계정 표(profiles)는 시험 안에서 대역으로. 이름 · 객실구분은 지어낸 것
 const { open, go: go0, chromium } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
@@ -214,6 +215,52 @@ const sayYes = page => page.evaluate(() => { const L = window.__no || []; if (wi
     await login(page, 'u-a', '김민', '룸메이드', false); await noDlg(page); await go(page, 'board'); await go(page, 'svc'); await page.waitForTimeout(400);
     const mm = await page.evaluate(() => ({ simple: document.body.classList.contains('fsimple'), t: document.querySelector('#view').textContent.replace(/\s+/g, ' ').trim().slice(0, 200), entry: document.querySelectorAll('.asge, #asgBoard, [data-asgopen]').length }));
     rec(`⑥-1 룸메이드(김민) 단순 화면: 배정한 ${mineN}실이 "남은 방 ${mineN}"으로 그대로 · 배정 단추는 없음`, mineN > 0 && mm.simple && new RegExp(`남은 방\\s*${mineN}\\b`).test(mm.t) && mm.entry === 0, `"${mm.t.slice(0, 80)}" · 배정 단추 ${mm.entry}`);
+    { // ---- ⑩ 배정 변경 표시(2026-12-07 · 업무 단톡 분석: 청소표 "바뀐 방 주황색 표시" 요청) — 룸메이드 "새로 배정됨 · 다른 담당으로 바뀜" · 부서장 "변경"
+    const fsq = page => page.evaluate(() => { const txt = e => e ? e.textContent.replace(/\s+/g, ' ').trim() : '', c = document.getElementById('fsAsgChg');
+      return { card: txt(c), okH: c ? Math.round(c.querySelector('.fsok').getBoundingClientRect().height) : 0, rows: [...document.querySelectorAll('.fsrow.asgnew')].map(r => ({ id: r.dataset.fsrow, t: txt(r.querySelector('.fsasg')) })), all: document.querySelectorAll('.fsrow').length }; });
+    const chgQ = page => page.evaluate(() => { const b = document.getElementById('asgBoard'), txt = e => e.textContent.replace(/\s+/g, ' ').trim();
+      return { tiles: [...b.querySelectorAll('.asgtile.chg')].map(x => x.dataset.asgtile), aria: [...b.querySelectorAll('.asgtile.chg')].every(x => /변경/.test(x.getAttribute('aria-label')) && !!x.querySelector('.asgc')), list: [...b.querySelectorAll('.asgchg li')].map(txt), sum: b.querySelector('.asgchg summary') ? txt(b.querySelector('.asgchg summary')) : '' }; });
+    const asMaid = async () => { await login(page, 'u-a', '김민', '룸메이드', false); await noDlg(page); await go(page, 'board'); await go(page, 'svc'); await page.waitForTimeout(500); };
+    const asHead = async () => { await login(page, 'u-t1', '오본관', '본관 하우스키핑 팀장', true); await noDlg(page); await setWB(page, 'main'); await go(page, 'board'); await go(page, 'svc'); await page.waitForTimeout(400); await page.locator('#view .asge').click(); await page.waitForTimeout(500); };   // setWB = 저장 1건으로 화면을 다시 그리게(단순 화면에는 메뉴가 없다)
+    const f0 = await fsq(page);
+    rec('⑩-1 룸메이드가 오늘 처음 본 목록(첫 배정)에는 표시가 없음 — 알림 카드 0 · "새로 배정됨" 0', !f0.card && !f0.rows.length && f0.all > 0, `카드 "${f0.card}" · 표시 ${f0.rows.length} · 줄 ${f0.all}`);
+    S = await svcDocs(page);
+    // 담당 기록이 한 줄뿐인 방(처음 배정 그대로)만 골라 쓴다: mv = 김민 → 박하나 · nw = 오본관 → 김민 · rt = 김민 → 박하나 → 김민(되돌림) → 나중에 담당 없음(fr)
+    const once = k => (S[k].log || []).filter(e => /^담당/.test(e.act || '')).length === 1;
+    const pickIds = to => Object.keys(S).filter(k => k.startsWith(D + '__main-') && S[k].asg && S[k].asg.to === to && once(k)).map(k => k.slice(D.length + 2)).sort();
+    const kimIds = pickIds('u-a'), bossIds = pickIds('u-t1'), [mv, rt] = kimIds, nw = bossIds[0], fr = rt;
+    const nos = await page.evaluate(async () => { const p = await window.OPS.Store.get('property', 'main'), o = {}; Object.keys(p.rooms).forEach(k => { o[k] = String(p.rooms[k].no); }); return o; });
+    await asHead();
+    const c0 = await chgQ(page);
+    await pickP(page, 'u:u-c'); await tap(page, mv, 700); await tap(page, rt, 700);
+    await pickP(page, 'u:u-a'); await tap(page, nw, 700); await tap(page, rt, 700);
+    const c1 = await chgQ(page), line = c1.list.find(t => t.startsWith(nos[mv] + ' ')) || '';
+    rec('⑩-2 부서장 배정 화면: 첫 배정 뒤 담당이 바뀐 방 칸에 "변경" · 바꿨다가 되돌린 방은 표시 없음', kimIds.length >= 2 && !!nw && c1.tiles.includes(mv) && c1.tiles.includes(nw) && !c1.tiles.includes(rt) && c1.tiles.length === c0.tiles.length + 2 && c1.aria, `고른 방 ${kimIds.length} · ${bossIds.length} · 처음 ${c0.tiles.length} → ${c1.tiles.length} · 되돌린 방 표시 ${c1.tiles.includes(rt)} · 꼬리표 ${c1.aria}`);
+    rec('⑩-3 "변경 n실" 줄을 펴면 누가 언제 바꿨는지: "호수 김민 → 박하나 09:00 · 바꾼 사람"', new RegExp(`변경 ${c1.tiles.length}실`).test(c1.sum) && /김민 → 박하나 \d\d:\d\d · \S+/.test(line), `${c1.sum.slice(0, 30)} · "${line}"`);
+    const S1 = JSON.stringify(await svcDocs(page));
+    await asMaid();
+    const f1 = await fsq(page), t1 = await flashT(page);
+    rec('⑩-4 룸메이드 화면: 카드 "새로 배정됨 (받은 방) · 다른 담당으로 바뀜 (빠진 방)" · 받은 방 줄에 "새로 배정됨 · 받은 시각" · 알림 글 · 되돌린 방은 없음',
+      new RegExp(`새로 배정됨 ${nos[nw]}(?!\\d)`).test(f1.card) && new RegExp(`다른 담당으로 바뀜 ${nos[mv]}(?!\\d)`).test(f1.card) && !f1.card.includes(nos[rt]) && f1.rows.length === 1 && f1.rows[0].id === nw && /새로 배정됨 · \d\d:\d\d/.test(f1.rows[0].t) && /배정이 바뀌었습니다/.test(t1) && f1.okH >= 44,
+      `카드 "${f1.card}" · 줄 ${JSON.stringify(f1.rows)} · 알림 "${t1.slice(0, 40)}" · OK 높이 ${f1.okH}`);
+    await page.locator('.fsrow.asgnew .fsn').first().click(); await page.waitForTimeout(400);
+    const f2 = await fsq(page);
+    rec('⑩-5 새로 배정된 방을 누르면 그 방의 표시가 사라짐(빠진 방 알림은 남음)', !f2.rows.length && !/새로 배정됨/.test(f2.card) && new RegExp(`다른 담당으로 바뀜 ${nos[mv]}(?!\\d)`).test(f2.card), `카드 "${f2.card}" · 표시 ${f2.rows.length}`);
+    await page.locator('#fsAsgChg [data-fsasgok]').click(); await page.waitForTimeout(400);
+    const f3 = await fsq(page), t3 = await flashT(page);
+    await go(page, 'board'); await go(page, 'svc'); await page.waitForTimeout(400);
+    const f4 = await fsq(page);
+    rec('⑩-6 OK 1번이면 카드가 사라지고 "확인했습니다" · 다시 열어도 나오지 않음 · 서버 기록은 그대로(이 기기에만 적음)', !f3.card && /확인했습니다/.test(t3) && !f4.card && !f4.rows.length && JSON.stringify(await svcDocs(page)) === S1, `"${t3.slice(0, 30)}" · 다시 연 뒤 카드 "${f4.card}"`);
+    // 담당 없음으로 풀린 방
+    await asHead(); if (!(await board(page)).people.some(p => p.k === 'u:u-a' && p.on)) await pickP(page, 'u:u-a');   // 이미 골라져 있으면 다시 누르지 않는다(다시 누르면 고르기가 풀림)
+    await tap(page, fr, 700);
+    const c2 = await chgQ(page);
+    await asMaid();
+    const f5 = await fsq(page);
+    rec('⑩-7 담당을 푼 방: 부서장 화면 "변경"(김민 → 담당 없음) · 룸메이드 화면 "담당 없음으로 바뀜 (호수)"', c2.tiles.includes(fr) && c2.list.some(t => t.startsWith(nos[fr] + ' ') && /김민 → 담당 없음/.test(t)) && new RegExp(`담당 없음으로 바뀜 ${nos[fr]}(?!\\d)`).test(f5.card) && !f5.rows.length, `카드 "${f5.card}" · 변경 줄 ${c2.list.filter(t => t.startsWith(nos[fr] + ' ')).join('')}`);
+    const viol10 = await page.evaluate(() => (window.__guardViol || []).length);
+    rec('⑩-8 서버 규칙 흉내에 걸린 저장 0 · 콘솔 오류 없음(배정 변경 표시)', viol10 === 0 && !errs(log).length, `걸린 저장 ${viol10} · ${errs(log).slice(0, 2).join(' | ') || '오류 없음'}`);
+    }
     await ctx.close();
   }
   { // ================= 권한: 다른 동 팀장 · 프론트 · 관리자 =================

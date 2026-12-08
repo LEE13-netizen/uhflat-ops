@@ -57,7 +57,8 @@ begin
    where s.nspname = 'public' and c.relkind = 'r'
      and ('public.' || c.relname) not in (select tbl from private.audit_tables)
      and c.relname not in ('profiles','auth_guard','app_settings','branches','departments','feedback','audit_logs',
-                           'staff_pledges','guest_view_log','guest_purge_log','guest_sync_fail','settle_issue_log','settle_config_log');
+                           'staff_pledges','guest_view_log','guest_purge_log','guest_sync_fail','settle_issue_log','settle_config_log',
+                           'sync_runs','sync_state');   -- 0041 구글 연동 실행 기록 · 상태(기록 표 자체)
   ok := e is null; out := out || format(E'\n[%s] 0 감사 기록이 안 붙은 업무 표 없음(%s)', case when ok then 'PASS' else 'FAIL' end, coalesce(e, '없음'));
 
   -- 1) 개인 계정 청소 완료 → 한 줄(누가 · 경로 · 객실 · 부서)
@@ -357,6 +358,14 @@ begin
   perform pg_temp.who(null);
   ok := ok and e = 'ok' and (select actor_kind from private.biz_audit where tbl = 'screen' order by id desc limit 1) = 'legacy';
   out := out || format(E'\n[%s] 화면 동작 기록: 내보내기 한 줄 · 허용 밖 칸 · 전화 · 긴 번호 거절 · 되돌리기 없음 · 공용 계정은 이름 없이', case when ok then 'PASS' else 'FAIL' end); if not ok then fails := fails + 1; end if;
+
+  -- 서버 함수 이름(ops.system_actor): 로그인 없이 저장하면 actor_kind = system, 이름 = 알린 이름(0041 구글 연동)
+  perform set_config('ops.system_actor', '구글 연동', true);
+  update public.ops_docs set data = data || '{"sysT":1}' where col = 'roomSvc' and id = sb;
+  perform set_config('ops.system_actor', '', true);
+  select * into r from private.biz_audit where doc_id = sb order by id desc limit 1;
+  ok := r.actor_kind = 'system' and r.actor_name = '구글 연동' and r.actor_uid is null;
+  out := out || format(E'\n[%s] 서버 함수 저장: system · 이름 "%s"', case when ok then 'PASS' else 'FAIL' end, r.actor_name); if not ok then fails := fails + 1; end if;
 
   -- 14) 1년 자동 삭제: 1년 1초 지난 줄만
   insert into private.biz_audit (at, branch_id, actor_kind, tbl, doc_id, op) values (now() - interval '1 year 1 second', 'SEOCHO', 'system', 'T39', 'old', 'update'),

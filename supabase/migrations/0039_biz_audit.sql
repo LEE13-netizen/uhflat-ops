@@ -328,7 +328,9 @@ begin
   insert into private.biz_audit (branch_id, actor_uid, actor_name, actor_kind, actor_dept, actor_grade, tbl, col, doc_id, op,
                                  paths, pk, before, after, doc_h, depts, room, label, undo_of, too_big)
   values (vbr, auth.uid(),
-          case when ac ->> 'kind' = 'personal' then ac ->> 'name' end,
+          -- 서버 함수(auth.uid() 없음)는 ops.system_actor로 이름을 알릴 수 있다(예: 0041 구글 연동 = '구글 연동', 40자까지)
+          case when ac ->> 'kind' = 'personal' then ac ->> 'name'
+               when auth.uid() is null then left(nullif(current_setting('ops.system_actor', true), ''), 40) end,
           case when auth.uid() is null then 'system' when ac is null then 'unknown' else ac ->> 'kind' end,
           ac ->> 'dept',
           case when (ac ->> 'owner')::boolean then 'owner' when (ac ->> 'head')::boolean then 'head' when (ac ->> 'lead')::boolean then 'lead'

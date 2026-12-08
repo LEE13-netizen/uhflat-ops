@@ -97,7 +97,7 @@ const rowOf = (page, id) => page.evaluate(id => { const b = document.querySelect
 
   // ④ 고치기 · 인실 모르는 방
   await page.locator(`[data-lnedit="${S3}"]`).click(); await page.waitForTimeout(400);
-  const dl = await page.evaluate(() => { const d = document.getElementById('dlg'); return { open: d.open, t: d.textContent.replace(/\s+/g, ' '), pm: [...d.querySelectorAll('.lnpm')].map(x => Math.round(x.getBoundingClientRect().height)), ok: !!d.querySelector('[data-lnok]') }; });
+  const dl = await page.evaluate(() => { const d = document.getElementById('dlg'); return { open: d.open, t: d.textContent.replace(/\s+/g, ' '), pm: [...d.querySelectorAll('.lnpm:not([data-lnpm^="r"])')].map(x => Math.round(x.getBoundingClientRect().height)), ok: !!d.querySelector('[data-lnok]') }; });
   rec('④-1 [수량 고치기] 창: 기본값 · 인실 표시 · 품목마다 − + (44px 이상) · [이대로]', dl.open && /기본값: 큰수건 2 · 작은수건 2 · 침구 [01] \(2인실\)/.test(dl.t) && dl.pm.length === 6 && dl.pm.every(h => h >= 44) && dl.ok, `${dl.pm.join(',')} · ${dl.t.slice(0, 90)}`);
   const bed3 = +((dl.t.match(/기본값: 큰수건 2 · 작은수건 2 · 침구 (\d)/) || [])[1] || 0);   // 이 방의 청소 종류(청소표)에 따라 침구 기본값이 0 또는 1
   await page.locator('[data-lnpm="large"][data-d="1"]').click(); await page.locator('[data-lnpm="small"][data-d="-1"]').click(); await page.locator('[data-lnok]').click(); await page.waitForTimeout(400);

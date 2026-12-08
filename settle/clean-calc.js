@@ -14,6 +14,9 @@
 
   // ---------- 청소표 파일 → 하루 기록(na/ handleFiles와 같은 저장 모양) ----------
   //   book: 작업 장부 { days:{날짜:{main,annex}}, delivery:{날짜:{b:n}}, settle, prices, priceSrc, ovr:{}, delivOn:{main,annex} }
+  // 배달 정산 기본값(저장된 값이 없을 때): 본관 · 신관 모두 켜짐 — 2026-12-08 대표 결정 73 = 가(신관 더티룸도 정산). 저장된 값(settle_config clean_prices.delivOn)이 있으면 그 값을 따른다
+  //   OPS 자동 장부에만 쓴다(clean.html loadMonth). 청소표 파일 장부(emptyBook)는 na/ 원본 대조용이라 na/ 기본값(신관 꺼짐) 그대로 — "na/와 같음" 시험 기준
+  const DELIV_DEFAULT = () => ({ main: true, annex: true });
   function emptyBook() { return { days: {}, delivery: {}, settle: null, prices: null, priceSrc: "기본값", ovr: {}, delivOn: { main: true, annex: false } }; }
   // ---------- 개인정보 칸 버리기(2026-12-07 Ops: 실제 청소표에는 도어락 비밀번호 · 손님 연락처 칸이 있다) ----------
   //   엔진에 넘기기 전에 청소표(본관 · 신관)에서 엔진이 읽는 칸만 남기고 나머지 칸은 통째로 지운다.
@@ -192,7 +195,7 @@
   function bOf(id, master) { const r = master && master.rooms && master.rooms[id]; const b = (r && r.b) || String(id || "").split("-")[0]; return b === "main" || b === "annex" ? b : null; }
   function noOf(id, master) { const r = master && master.rooms && master.rooms[id]; return String((r && r.no) || String(id || "").split("-").slice(1).join("-")); }
   function fromOps(book, day, svc, dels, master) {
-    const recs = { main: null, annex: null }, mk = b => recs[b] || (recs[b] = { src: "ops", counts: CL().emptyCounts(b), noShow: CL().emptyCounts(b), skipped: CL().emptyCounts(b), list: [], hasDelivCol: false, delivSum: 0, delivRef: 0, rows: 0, other: {}, issues: [] });
+    const recs = { main: null, annex: null }, mk = b => recs[b] || (recs[b] = { src: "ops", counts: CL().emptyCounts(b), noShow: CL().emptyCounts(b), skipped: CL().emptyCounts(b), list: [], hasDelivCol: false, delivSum: 0, dirty: 0, rows: 0, other: {}, issues: [] });
     let unknownB = 0;
     (svc || []).filter(d => d.date === day).forEach(d => {
       const id = d.roomId || String(d.id || "").split("__")[1] || "", b = bOf(id, master);
@@ -207,7 +210,11 @@
         if (!kind) { issue("nokind", "청소 대상 목록에 없던 객실을 완료함(종류 없음) — 종류 확인"); return; }
         const type = mapType(b, st.rtype || rt);
         if (!type) { issue("notype", `객실구분 "${sv(st.rtype || rt) || "(빈칸)"}"을 정산 줄에 맞추지 못함 — 객실 마스터 확인`); return; }
-        R.list.push({ room, row: "", type, kind, status: "count", reason: "OPS 완료 기록", review: false, opt: "", done: true, memo: false, deliv: 0 });
+        // 더티룸(2026-12-08 대표 결정 43 · 49 = 가, 같은 날 대표 지시 "신관도 더티룸 추가 기능 필요"): 청소 완료 때 [더티룸] 표시(done.dirty) = 재실 청소 1 + 배달 1
+        //   본관: 배달 1 → D 재실에 더함(= D 재실 단가 ×2) / 신관: 배달 1 → 신관 배달 단가(신관 배달 정산이 켜져 있을 때)
+        const dirty = !!(d.done && d.done.dirty === true);
+        if (dirty) R.dirty++;
+        R.list.push({ room, row: "", type, kind, status: "count", reason: "OPS 완료 기록" + (dirty ? " · 더티룸" : ""), review: false, opt: "", done: true, memo: false, deliv: dirty ? 1 : 0 });
         return;
       }
       const type = mapType(b, rt);
@@ -217,11 +224,11 @@
       if (d.reply && d.reply.type === "none") return skip("무응답 · 완료 없음(OPS)");
       if (d.co || d.start) issue("open", "청소를 시작했거나 퇴실했는데 완료 기록이 없음 — 완료 누락인지 확인");
     });
-    (dels || []).filter(x => x.date === day && x.done && !x.cancel && !x.fail).forEach(x => { const b = (x.b === "main" || x.b === "annex") ? x.b : bOf(x.roomId, master); if (b) mk(b).delivRef++; });
     BL.forEach(b => {
       const R = recs[b]; if (!R) return;
-      // 배달(문앞) 기준은 대표 확인 전(12-07: 11월 정산 탭 신관 배달 35건 vs 불출 하루 약 42건) → 금액에 넣지 않고 참고 건수만 확인 필요로
-      if (R.delivRef) R.issues.push({ code: "delivchk", room: "", row: "", text: `배달(문앞) 기준 확인 전 — 이 날 불출 완료 ${R.delivRef}건(참고, 금액에 넣지 않음). 실제 배달 횟수는 배달 줄 "실제"에 직접 넣기` });
+      // 배달(문앞) = 더티룸 표시 건수(본관). 불출 완료는 정산 기준이 아님(12-08 대표 결정 49 — 더티룸은 청소표의 배달 기입과 같음). 직접 입력("실제")이 있으면 그것이 우선(delivery())
+      R.hasDelivCol = true; R.delivSum = R.dirty; R.delivSrc = "dirty";
+      if (b !== "main" && R.dirty && !delivOn(book, b)) R.issues.push({ code: "annexdirty", room: "", row: "", text: `신관 더티룸 ${R.dirty}실 — 신관 배달 정산이 꺼져 있어 금액에 들어가지 않음(배달 줄에서 [신관 배달 정산 켜기])` });
       R.list.forEach(x => { if (!x.type || !KINDS.includes(x.kind)) return; if (x.status === "count") R.counts[x.type][x.kind]++; });
       book.days[day] = book.days[day] || {};
       book.days[day][b] = R;
@@ -239,5 +246,5 @@
     return out;
   }
 
-  G.SettleClean = { emptyBook, readFile, scrub, fromOps, compareDay, mapType, OPS_KIND, finalStatus, delivOn, delivery, dayCounts, dayCountsBase, dayAmount, settleDay, roomsOf, doneInfo, dayDiff, needs, month, rkey, prices, BL, KINDS, DV_TYPE, ENGINE_VER };
+  G.SettleClean = { DELIV_DEFAULT, emptyBook, readFile, scrub, fromOps, compareDay, mapType, OPS_KIND, finalStatus, delivOn, delivery, dayCounts, dayCountsBase, dayAmount, settleDay, roomsOf, doneInfo, dayDiff, needs, month, rkey, prices, BL, KINDS, DV_TYPE, ENGINE_VER };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -1,0 +1,55 @@
+# 화면 PR 대기 줄 개선 ③(2026-12-08 대표 결정 질문 20 · Ops 결정 "(나) + 조건"):
+#   PR마다 · main에 합칠 때마다 bash tools/qa/run-all.sh 를 자동으로 돌린다. 배포는 지금처럼 GitHub Pages(이 점검과 묶지 않음).
+#   Ops는 PR head가 최신 main을 포함하고 그 head에서 이 점검이 통과했을 때만 합친다. main 실행이 실패하면 알림으로 본다.
+# 비밀 키 없음: run-all은 가짜 자료 · 로컬 시험 서버(127.0.0.1:8765)만 쓴다. 기본 토큰도 읽기만.
+name: run-all
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: run-all-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  run-all:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}   # PR은 head 그대로(합친 결과 = 점검한 코드가 되도록 Ops가 head에 최신 main을 포함시킨 뒤 합침)
+          fetch-depth: 0                                                 # ops-v-check가 origin/main과 비교
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 시험 도구(판 고정)
+        run: |
+          pip install openpyxl==3.1.5
+          npm i -g playwright@1.63.0
+          echo "NODE_PATH=$(npm root -g)" >> "$GITHUB_ENV"
+          npx -y playwright@1.63.0 install --with-deps chromium
+      - name: run-all
+        run: |
+          set -o pipefail
+          bash tools/qa/run-all.sh 2>&1 | tee run-all.log
+      - name: 실패 줄을 점검 결과에 보이기
+        if: failure()
+        run: |
+          # Actions 기록 화면을 못 여는 곳(작업 세션 · Ops)에서도 원인이 보이게, 실패 · 중단 줄을 점검 결과 표시(annotation)로 남긴다(최대 40줄)
+          grep -nE "\[(FAIL|ERROR)\]|^errors|시험 중단|예상 밖 실패|^ +실패:|결과: 실패|건너뜀|Error:|Timeout" run-all.log | head -40 | while IFS= read -r l; do
+            printf '::error title=run-all::%s\n' "$(printf '%s' "$l" | cut -c1-300 | sed 's/%/%25/g')"
+          done
+          tail -5 run-all.log | while IFS= read -r l; do printf '::notice title=run-all 끝::%s\n' "$(printf '%s' "$l" | cut -c1-300 | sed 's/%/%25/g')"; done
+      - name: 기록 남기기
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: run-all-log
+          path: run-all.log
+          retention-days: 14

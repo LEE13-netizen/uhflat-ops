@@ -77,9 +77,10 @@ const st = page => page.evaluate(() => { const g = document.getElementById('gate
       const body = JSON.stringify([P.ko.top, P.ko.items, P.ko.note, P.en.top, P.en.items, P.en.note]);
       rec('0-2 판 1에는 "연락처 14일 삭제" 문장이 없음(판 2 = 0028 적용 때)', P.ver !== 1 || !/14일|14 days/.test(body), 'ver ' + P.ver);
       // 0-3 (2026-12-08) 화면의 판과 서버의 현재 판이 같은가 — 0028이 private.pledge_ok(private.pledge_cur())로 손님 정보 읽기를 가른다. 어긋나면 화면에서 동의해도 서버가 거절한다
+      //   규칙 파일 전체에서 pledge_cur 정의를 모두 찾아 가장 큰 값을 서버의 현재 판으로 본다(판은 오르기만 한다. 0028은 파일 번호가 0034보다 앞이지만 적용은 뒤라 "이름순 마지막"으로 읽으면 틀린다)
       { const dir = path.join(root, 'supabase/migrations'); let cur = null, src = '';
-        for (const f of fs.readdirSync(dir).sort()) { const m = /function private\.pledge_cur\(\)[\s\S]*?\$f\$\s*select\s+(\d+)\s*\$f\$/.exec(fs.readFileSync(path.join(dir, f), 'utf8')); if (m) { cur = +m[1]; src = f; } }
-        rec('0-3 화면의 판(web/pledge.js ver) = 서버의 현재 판(규칙 파일 private.pledge_cur())', cur !== null && cur === P.ver, `화면 ${P.ver} · 서버 ${cur} (${src || '규칙 파일에 없음'})`); }
+        for (const f of fs.readdirSync(dir).sort()) { const re = /function private\.pledge_cur\(\)[\s\S]*?\$f\$\s*select\s+(\d+)\s*\$f\$/g, t = fs.readFileSync(path.join(dir, f), 'utf8'); let m; while ((m = re.exec(t))) if (cur === null || +m[1] > cur) { cur = +m[1]; src = f; } }
+        rec('0-3 화면의 판(web/pledge.js ver) = 서버의 현재 판(규칙 파일들의 private.pledge_cur() 중 가장 큰 값)', cur !== null && cur === P.ver, `화면 ${P.ver} · 서버 ${cur} (${src || '규칙 파일에 없음'})`); }
     } else rec('0-1 서약 문구 대조', false, '저장소 파일을 찾지 못함(tools/qa에서 실행)'); }
   const b = await chromium.launch();
   for (const mobile of [false, true]) { // ================= ①②③ 처음 로그인 → 서약 → 저장 실패 → 다시 보내기 → 업무 화면 =================

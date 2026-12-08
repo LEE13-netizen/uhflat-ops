@@ -1,8 +1,9 @@
 // qa:skip run-all이 supabase-js 경로를 넘겨 따로 돌림(5번 끝 "ui-pledge")
 // [web] 2026-12-07 직원 "개인정보 및 업무정보 보호 서약"(대표 결정 12-07 · docs/예약자정보-0028-필수요건.md 2-6 · DB 규칙 0034) — 화면 시험
 //   ① 로그인 직후 서약 화면 · 체크해야 [동의하고 시작] ② 저장 실패 = 넘어가지 않음 + 한국어 안내 + [다시 보내기] ③ 저장되면 업무 화면
-//   ④ 이미 동의한 계정 = 바로 업무 화면 ⑤ 판이 오르면 다시 ⑥ 영어 ⑦ 서버에 0034가 아직 없으면 서약 없이 예전처럼 ⑧ 동의하지 않고 로그아웃
-//   ⑨ 건너뜀은 "표 없음" 코드(PGRST205 · 42P01)뿐 — 연결 끊김 · 401 · 403 · 5xx · 시간 초과는 막고 [다시 확인] (이 건너뜀은 0034 운영 적용 뒤 다음 PR에서 지운다)
+//   ④ 이미 동의한 계정 = 바로 업무 화면 ⑤ 판이 오르면 다시 ⑥ 영어 ⑦ "이미 있음"은 저장된 것 ⑧ 동의하지 않고 로그아웃
+//   ⑨ 건너뛰는 길은 없다(2026-12-08, 0034 운영 적용 뒤): 표 없음(PGRST205 · 42P01) · 연결 끊김 · 401 · 403 · 5xx · 시간 초과 모두 막고 [다시 확인]
+//   ⑩ 서약 문구 파일(web/pledge.js)이 없어도 업무 화면이 열리지 않는다 — "서약 화면을 불러오지 못했습니다" + [다시 확인](파일부터 다시 받음)
 //   실제 supabase-js(UMD)를 쓰고 서버 응답만 대신 준다(서버 규칙 자체는 tools/qa/sql/0034-pledge-grade-test.sql로 시험 DB에서 확인).
 //   사용: node ui-pledge.js <supabase.js 경로> (gate.html은 run-all이 띄운 8765 서버)
 const { chromium, devices } = require('playwright'); const fs = require('fs');
@@ -22,6 +23,7 @@ async function ctxNew(b, srv, { mobile, ver, lang } = {}) {
   if (lang) await ctx.addInitScript(l => { try { localStorage.setItem('opsFrameUi:lang', l); } catch (e) {} }, lang);
   await ctx.route('https://cdn.jsdelivr.net/npm/@supabase/**', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: LIB }));
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+  await ctx.route(/\/web\/pledge\.js/, r => (srv.noPl ? r.abort() : r.continue()));   // srv.noPl = 서약 문구 파일을 받지 못하는 경우(⑩)
   await ctx.route(/supabase\.co\//, r => { const u = decodeURIComponent(r.request().url()), m = r.request().method();
     const j = (o, s = 200) => r.fulfill({ status: s, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }, body: JSON.stringify(o) });
     if (m === 'OPTIONS') return j({});
@@ -148,31 +150,18 @@ const st = page => page.evaluate(() => { const g = document.getElementById('gate
     rec('⑥ 영어로 동의하면 기록의 언어 = en', e2.app && srv.posts.length === 1 && srv.posts[0].lang === 'en' && srv.posts[0].version === PV, JSON.stringify(srv.posts));
     await ctx.close();
   }
-  { // ================= ⑦ 서버에 0034가 아직 없음 · 이미 있음(중복) =================
-    const srv = S0({ missing: true });
-    let ctx = await ctxNew(b, srv); let page = await ctx.newPage();
-    await page.goto(URL); await page.waitForTimeout(1500); await login(page);
-    const m = await st(page);
-    rec('⑦ 서버에 0034가 아직 없으면(표 없음) 서약을 띄우지 않고 예전처럼 업무 화면 — 기록할 곳 없는 동의를 받지 않음', !m.gate && m.app && srv.posts.length === 0, JSON.stringify({ gate: m.gate, app: m.app }));
-    await ctx.close();
-    const srv2 = S0({ dup: true }); ctx = await ctxNew(b, srv2); page = await ctx.newPage();
+  { // ================= ⑦ 이미 있음(중복) =================
+    const srv2 = S0({ dup: true }); const ctx = await ctxNew(b, srv2); const page = await ctx.newPage();
     await page.goto(URL); await page.waitForTimeout(1500); await login(page);
     await page.click('.gpl-c'); await page.click('#gPlGo'); await page.waitForTimeout(3000);
     const d = await st(page);
     rec('⑦ 서버가 "이미 있음"(다른 창에서 먼저 동의)이라고 답하면 저장된 것으로 보고 업무 화면', !d.gate && d.app && srv2.posts.length === 1, JSON.stringify({ gate: d.gate, app: d.app }));
     await ctx.close();
   }
-  { // ================= ⑨ 건너뜀은 "표 없음" 코드 하나뿐 — 그 밖의 확인 실패는 막는다(Ops 2026-12-07. 이 건너뜀은 0034 운영 적용 뒤 다음 PR에서 지운다) =================
+  { // ================= ⑨ 건너뛰는 길은 없다 — 동의 기록을 확인하지 못하면(표 없음 포함) 막는다(2026-12-08, 0034 운영 적용 뒤 "표 없음이면 건너뜀"을 지움) =================
     const ck = page => page.evaluate(() => { const g = document.getElementById('gate'), p = document.getElementById('gPledge'), re = document.getElementById('gPlRe'), m = p && p.querySelector('.gmsg');
       return { gate: !g.hidden, box: !!p, re: !!re, reH: re ? Math.round(re.getBoundingClientRect().height) : 0, chk: !!document.getElementById('gPlChk'), items: p ? p.querySelectorAll('.gpl-l li').length : 0, msg: m ? m.textContent.trim() : '', err: !!(p && p.querySelector('.gmsg.err')), out: !!document.getElementById('gPlOut'), app: !!(window.OPS && window.OPS.Core) }; });
-    for (const code of ['PGRST205', '42P01']) {
-      const srv = S0({ getErr: code }); const ctx = await ctxNew(b, srv); const page = await ctx.newPage();
-      await page.goto(URL); await page.waitForTimeout(1500); await login(page);
-      const c = await ck(page);
-      rec(`⑨ 건너뜀: 서버 답이 "표 없음"(${code})일 때만 서약 없이 예전처럼 업무 화면`, !c.gate && c.app && srv.posts.length === 0, JSON.stringify({ gate: c.gate, app: c.app }));
-      await ctx.close();
-    }
-    for (const [code, name] of [['net', '연결 끊김'], ['401', '401 로그인 만료'], ['403', '403 권한 없음'], ['500', '500 서버 오류'], ['502', '502(코드 없는 답)'], ['PGRST202', '다른 "찾지 못함" 코드'], ['hang', '답 없음(시간 초과 8초)']]) {
+    for (const [code, name] of [['PGRST205', '표 없음(PGRST205)'], ['42P01', '표 없음(42P01)'], ['net', '연결 끊김'], ['401', '401 로그인 만료'], ['403', '403 권한 없음'], ['500', '500 서버 오류'], ['502', '502(코드 없는 답)'], ['PGRST202', '다른 "찾지 못함" 코드'], ['hang', '답 없음(시간 초과 8초)']]) {
       const srv = S0({ getErr: code }); const ctx = await ctxNew(b, srv); const page = await ctx.newPage();
       await page.goto(URL); await page.waitForTimeout(1500); await login(page); if (code === 'hang') await page.waitForTimeout(7500);
       const c = await ck(page);
@@ -213,6 +202,28 @@ const st = page => page.evaluate(() => { const g = document.getElementById('gate
     const o = await page.evaluate(() => ({ gate: !document.getElementById('gate').hidden, pledge: !!document.getElementById('gPledge'), pick: !!document.querySelector('[data-gdept]'), auth: Object.keys(sessionStorage).filter(k => k.startsWith('ops-auth')).length, app: !!(window.OPS && window.OPS.Core) }));
     rec('⑧ "동의하지 않고 로그아웃" → 로그인 화면 · 로그인 정보 지움 · 기록 없음 · 업무 화면에 들어간 적 없음', o.gate && !o.pledge && o.pick && o.auth === 0 && !o.app && srv.posts.length === 0, JSON.stringify(o));
     await ctx.close();
+  }
+  { // ================= ⑩ 서약 문구 파일(web/pledge.js)이 없음 — 업무 화면이 열리지 않는다(2026-12-08 결함: 예전에는 조용히 건너뛰었다) =================
+    const ck = page => page.evaluate(() => { const g = document.getElementById('gate'), p = document.getElementById('gPledge'), re = document.getElementById('gPlRe'), m = p && p.querySelector('.gmsg');
+      return { gate: !g.hidden, box: !!p, re: !!re, reH: re ? Math.round(re.getBoundingClientRect().height) : 0, chk: !!document.getElementById('gPlChk'), items: p ? p.querySelectorAll('.gpl-l li').length : 0, msg: m ? m.textContent.trim() : '', err: !!(p && p.querySelector('.gmsg.err')), out: !!document.getElementById('gPlOut'), app: !!(window.OPS && window.OPS.Core), pl: !!window.OPS_PLEDGE }; });
+    const srv = S0({ noPl: true }); const ctx = await ctxNew(b, srv); const page = await ctx.newPage();
+    await page.goto(URL); await page.waitForTimeout(1500); await login(page);
+    const c0 = await ck(page);
+    rec('⑩ 서약 문구 파일 없이 로그인 → 업무 화면이 열리지 않음 · "서약 화면을 불러오지 못했습니다" + [다시 확인](44px 이상) + 로그아웃 · 서버에 묻지도 넣지도 않음', !c0.pl && c0.gate && c0.box && !c0.app && c0.re && c0.reH >= 44 && !c0.chk && c0.items === 0 && c0.err && /서약 화면을 불러오지 못했습니다/.test(c0.msg) && c0.out && srv.gets.length === 0 && srv.posts.length === 0, JSON.stringify(c0));
+    await page.click('#gPlRe'); await page.waitForTimeout(1500); const c1 = await ck(page);
+    rec('⑩ 파일을 여전히 못 받으면 [다시 확인]을 눌러도 그대로 막힘', !c1.pl && c1.gate && c1.re && !c1.app && /서약 화면을 불러오지 못했습니다/.test(c1.msg), JSON.stringify({ re: c1.re, app: c1.app }));
+    srv.noPl = false; await page.click('#gPlRe'); await page.waitForTimeout(2000); const c2 = await ck(page);
+    rec('⑩ 파일을 다시 받으면 [다시 확인] 1번 → 서약 화면(체크 · 5개 항목) — 새로 고침 없이', c2.pl && c2.gate && c2.chk && c2.items === 5 && !c2.re && !c2.app, JSON.stringify({ pl: c2.pl, chk: c2.chk, items: c2.items }));
+    await page.click('.gpl-c'); await page.click('#gPlGo'); await page.waitForTimeout(3000); const c3 = await ck(page);
+    rec('⑩ 이어서 체크 + 동의 → 기록 1줄 → 업무 화면', !c3.gate && c3.app && srv.rows.length === 1, JSON.stringify({ gate: c3.gate, app: c3.app, rows: srv.rows.length }));
+    await ctx.close();
+    // 이미 동의한 계정이라도 파일이 없으면 막힌다(판 번호를 알 수 없으므로) · 영어 안내
+    const srv2 = S0({ noPl: true, rows: [{ user_id: UID, version: 1, lang: 'ko' }] }); const ctx2 = await ctxNew(b, srv2, { lang: 'en' }); const page2 = await ctx2.newPage();
+    await page2.goto(URL); await page2.waitForTimeout(1500); await login(page2); const e0 = await ck(page2);
+    rec('⑩ 이미 동의한 계정도 파일이 없으면 막힘 · 영어 안내(한글 없음)', e0.gate && !e0.app && e0.re && /could not be loaded/i.test(e0.msg) && !/[가-힣]/.test(await page2.locator('#gPledge .gpl-t, #gPledge .gmsg, #gPlRe, #gPlOut').allInnerTexts().then(a => a.join(' '))), e0.msg.slice(0, 60));
+    srv2.noPl = false; await page2.click('#gPlRe'); await page2.waitForTimeout(3000); const e1 = await ck(page2);
+    rec('⑩ 이미 동의한 계정: 파일을 다시 받으면 [다시 확인] 1번 → 서약을 다시 받지 않고 업무 화면(새 기록 없음)', !e1.gate && e1.app && srv2.posts.length === 0, JSON.stringify({ gate: e1.gate, app: e1.app, posts: srv2.posts.length }));
+    await ctx2.close();
   }
   await b.close();
   const ok = R.every(Boolean);

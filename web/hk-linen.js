@@ -1,0 +1,113 @@
+/* [web] 2026-12-08 키핑 린넨 · 세탁 고도화 A단계(설계: docs/키핑-린넨세탁-고도화-설계.md 3 · 5 · 12장) — DB 변경 없음
+   이 파일 = 새 기능만(Ops 지시: app.js에 붙이지 않음, 기존 린넨 투입 코드는 옮기지 않음).
+   app.js 안쪽 값은 인자로 받는다. DOM · 저장을 만지지 않는 순수 계산 + 키핑 화면에서만 쓰는 그리기(HTML 글자)뿐이다.
+   ① 걷음(회수): 청소 끝 · 완료 도장에 같이 남는 "그 청소에서 걷어 낸 수건 · 침구"
+      기본값 = 퇴실 청소: 투입 기본값(인실 기본 수량) + 이번 숙박 중 완료된 불출의 큰수건 · 작은수건 / 재실 청소: 투입 기본값과 같음(1:1 교체)
+      투입 기본값이 없는 방(기준표 없음 · 인실 모르는 방)은 걷음도 기록하지 않는다(틀린 값을 자동으로 넣지 않음, 원칙 8)
+   ② 하루 마감 기록(daySnap)에 더할 칸: 점유 객실 · 판매 객실 · 그날 투입 합 · 걷음 합 · 미입력 방
+   ③ 사용량 ÷ 점유 객실(OCC): 날짜별 표 + 튀는 날(최근 28일 가운데 값 대비 1.3배 초과 · 0.7배 미만, 비교할 날 7일 이상일 때만) */
+(function (G) {
+  const OPS = G.OPS = G.OPS || {};
+  const N = v => Math.max(0, Math.min(50, parseInt(v, 10) || 0));
+  const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const MODES = ["std", "edit"];
+  const SPIKE_HI = 1.3, SPIKE_LO = 0.7, SPIKE_DAYS = 28, SPIKE_MIN = 7;
+
+  // ---------- ① 걷음 ----------
+  // 이번 숙박 중 완료된 불출의 수건 수(취소 · 못 함 제외). since = 숙박 시작 시각(ms). 모르면(null) 더하지 않는다
+  function towels(deliv, roomId, since) {
+    const o = { large: 0, small: 0, n: 0 };
+    if (since == null || !roomId) return o;
+    (deliv || []).forEach(d => {
+      if (!d || d.roomId !== roomId || d.cancel || !d.done || !(d.done.at >= since)) return;
+      const it = d.items || {}, b = N(it.big), s = N(it.small);
+      if (b || s) { o.large += b; o.small += s; o.n++; }
+    });
+    return o;
+  }
+  // 걷음 기본값. def = 투입 기본값 {large, small, bed}(없으면 null) · out = 퇴실 청소 · extra = towels() 결과
+  function rcDefault(def, out, extra) {
+    if (!def) return null;
+    const x = out && extra ? extra : { large: 0, small: 0 };
+    return { large: N(def.large) + N(x.large), small: N(def.small) + N(x.small), bed: N(def.bed) };
+  }
+  const same = (a, b) => !!a && !!b && N(a.large) === N(b.large) && N(a.small) === N(b.small) && N(a.bed) === N(b.bed);
+  // 도장 안의 걷음(rc). m이 없거나 모르는 값이면 미입력(null)
+  function ofStamp(s) {
+    const r = s && s.rc;
+    return r && MODES.includes(r.m) ? { large: N(r.large), small: N(r.small), bed: N(r.bed), mode: r.m } : null;
+  }
+  // 지금 누르면 남을 걷음: 그 자리에서 고친 값 > (퇴실 방) 청소 끝 때 남긴 값 > 기본값. 없으면 null(기록 안 함)
+  //   o = { def, out, extra, edit, cleaned }
+  function pick(o) {
+    const d = rcDefault(o.def, o.out, o.extra), e = o.edit, c = o.out ? ofStamp(o.cleaned) : null;
+    if (e) return { large: N(e.large), small: N(e.small), bed: N(e.bed), mode: d && same(e, d) ? "std" : "edit" };
+    if (c) return c;
+    return d ? Object.assign({ mode: "std" }, d) : null;
+  }
+  const txt = v => `큰수건 ${N(v.large)} · 작은수건 ${N(v.small)} · 침구 ${N(v.bed)}`;
+  // 청소 줄 · 누른 뒤 한 줄에 붙일 글(앞에 " · " 포함). 불출 더한 것이 있으면 밝힌다(자동값이 어디서 왔는지 — 원칙 8)
+  function lineTxt(v, extra) {
+    if (!v) return "";
+    const ex = extra && extra.n && v.mode === "std" ? ` (불출 ${extra.large + extra.small}장 포함)` : "";
+    return ` · 걷음 ${txt(v)}${v.mode === "edit" ? " (고침)" : ex}`;
+  }
+
+  // ---------- ② 하루 마감 칸 ----------
+  // svc = 그날 roomSvc 문서들 · oc = { occ, sale } 또는 null(예약표 없음)
+  function snapFields(svc, oc) {
+    const ln = { large: 0, small: 0, bed: 0, rooms: 0, edit: 0 }, rc = { large: 0, small: 0, bed: 0, rooms: 0, edit: 0 };
+    let none = 0;
+    (svc || []).forEach(s => {
+      const st = s && (s.done || s.cleaned); if (!st) return;
+      const l = lnStamp(s.done) || lnStamp(s.cleaned), r = ofStamp(s.done) || ofStamp(s.cleaned);
+      if (!l) none++;
+      else { ln.large += l.large; ln.small += l.small; ln.bed += l.bed; ln.rooms++; if (l.mode === "edit") ln.edit++; }
+      if (r) { rc.large += r.large; rc.small += r.small; rc.bed += r.bed; rc.rooms++; if (r.mode === "edit") rc.edit++; }
+    });
+    return { hk: { v: 1, occ: oc ? oc.occ : null, sale: oc ? oc.sale : null, ln, rc, none } };
+  }
+  const lnStamp = s => (s && (s.ln === "std" || s.ln === "edit") ? { large: N(s.large), small: N(s.small), bed: N(s.bed), mode: s.ln } : null);
+
+  // ---------- ③ 사용량 ÷ 점유 객실 ----------
+  const median = a => { if (!a.length) return null; const b = a.slice().sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
+  // snaps = 하루 마감 기록 목록(자동 기록만 씀). 새 칸(hk)이 없는 날은 "자료 없음"
+  function usage(snaps, days) {
+    const L = (snaps || []).filter(s => s && s.kind !== "manual" && /^\d{4}-\d{2}-\d{2}$/.test(s.date || "")).sort((a, b) => (a.date < b.date ? -1 : 1));
+    const rows = L.map(s => {
+      const h = s.hk;
+      if (!h || !h.ln) return { date: s.date, none: true };
+      const tw = h.ln.large + h.ln.small, clean = h.ln.rooms;
+      return { date: s.date, occ: h.occ, sale: h.sale, tw, rcTw: h.rc ? h.rc.large + h.rc.small : null, clean, miss: h.none || 0,
+        perOcc: h.occ ? Math.round(tw / h.occ * 100) / 100 : null, perClean: clean ? Math.round(tw / clean * 100) / 100 : null };
+    });
+    rows.forEach((r, i) => {
+      if (r.none || r.perOcc == null) return;
+      const prev = rows.slice(0, i).filter(x => !x.none && x.perOcc != null && x.date >= addDays(r.date, -SPIKE_DAYS)).map(x => x.perOcc);
+      if (prev.length < SPIKE_MIN) { r.few = true; return; }
+      const m = median(prev); r.base = Math.round(m * 100) / 100;
+      if (m > 0 && r.perOcc > m * SPIKE_HI) r.spike = "hi"; else if (m > 0 && r.perOcc < m * SPIKE_LO) r.spike = "lo";
+    });
+    return rows.slice(-(days || 14)).reverse();
+  }
+  const addDays = (d, n) => { const t = new Date(d + "T00:00:00"); t.setDate(t.getDate() + n); return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); };
+  // 튀는 날 이유 후보(사람이 확인할 곳을 짚어 줌)
+  const why = r => [r.miss ? `미입력 ${r.miss}실` : "", r.occ != null && r.occ < 10 ? "점유 객실이 적음" : ""].filter(Boolean).join(" · ");
+  function usageCard(snaps) {
+    const R = usage(snaps, 14), spk = R.filter(r => r.spike).length;
+    const body = !R.length ? `<p class="sub">아직 하루 마감 기록이 없습니다. 자정이 지나면 그날 숫자가 저절로 쌓입니다.</p>`
+      : `<div class="lntw"><table class="lnt hkuse"><thead><tr><th scope="col">날짜</th><th scope="col">점유</th><th scope="col">수건 투입</th><th scope="col">점유 객실당</th><th scope="col">청소 객실당</th><th scope="col">걷음</th></tr></thead><tbody>${R.map(r => r.none
+        ? `<tr><th scope="row" data-noi18n>${esc(r.date.slice(5))}</th><td colspan="5" class="sub">자료 없음(이 기능 전의 마감 기록)</td></tr>`
+        : `<tr${r.spike ? ` class="hkspk"` : ""}><th scope="row" data-noi18n>${esc(r.date.slice(5))}</th><td data-noi18n>${r.occ == null ? "—" : `${r.occ}/${r.sale}`}</td><td data-noi18n>${r.tw}</td><td><b data-noi18n>${r.perOcc == null ? "—" : r.perOcc}</b>${r.spike ? ` <span class="warnt">${r.spike === "hi" ? "많음" : "적음"}(보통 ${r.base})</span>${why(r) ? ` <span class="sub">${esc(why(r))}</span>` : ""}` : r.few ? ` <span class="sub">비교할 날 부족</span>` : ""}</td><td data-noi18n>${r.perClean == null ? "—" : r.perClean}</td><td data-noi18n>${r.rcTw == null ? "—" : r.rcTw}</td></tr>`).join("")}</tbody></table></div>`;
+    return `<section class="card" id="hkUse"><h2>린넨 사용량</h2>
+      <p class="sub hint">하루 마감 기록에서 자동으로 계산합니다(입력 없음). 점유 객실당 = 그날 넣은 수건 ÷ 그날 밤 점유 객실. 최근 28일 가운데 값보다 1.3배 넘게 많거나 0.7배보다 적으면 붉게 보입니다.</p>
+      ${spk ? `<p class="lnwarn" role="status">튀는 날 <b>${spk}</b>일 — 미입력 · 고침이 많았는지 먼저 확인합니다.</p>` : ""}${body}</section>`;
+  }
+
+  // ---------- ④ [더티룸] 표시(2026-12-08 대표 결정 43 · 49 = 가 + "신관도 더티룸" → 본관 · 신관, docs/키핑정산-더티룸-설계.md 1-3) ----------
+  //   저장 = 완료 도장 done.dirty === true(정산 #167이 읽음). 재실 방만(설계 "더티룸 1실 = 재실 청소 1 + 배달 1"). 더티룸일 때만 1번 더 누름, 다시 누르면 끔
+  const dirtyBtn = (id, on, cls) => `<button type="button" class="${cls || "btn sm"} hkdirty${on ? " on" : ""}" data-hkdirty="${esc(id)}" aria-pressed="${on ? "true" : "false"}" title="아주 더러운 방(더티룸)일 때만 누릅니다. 다시 누르면 꺼집니다">${on ? "✓ 더티룸" : "더티룸"}</button>`;
+  const isDirty = s => !!(s && s.done && s.done.dirty === true);
+
+  OPS.HkLinen = { dirtyBtn, isDirty, towels, rcDefault, pick, ofStamp, txt, lineTxt, snapFields, usage, usageCard, N, SPIKE_HI, SPIKE_LO };
+})(typeof window !== "undefined" ? window : globalThis);

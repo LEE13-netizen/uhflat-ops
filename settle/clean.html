@@ -107,11 +107,11 @@ table.mon th,table.mon td{padding:6px}
 .act{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin-top:var(--sp-3)}
 details.rule,#revWrap{margin-top:var(--sp-3)}
 </style>
-<script src="../web/config.js"></script>
+<script src="../web/config.js?v=dev"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="../js/settle/clean.js"></script>
-<script>window.SETTLE_MENU = "clean";</script><script src="settle-store.js"></script>
-<script src="clean-calc.js"></script>
+<script src="../js/settle/clean.js?v=dev"></script>
+<script>window.SETTLE_MENU = "clean";</script><script src="settle-store.js?v=dev"></script>
+<script src="clean-calc.js?v=dev"></script>
 </head>
 <body>
 <header><div class="wrap top">
@@ -136,7 +136,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     <div id="dayTables"></div>
     <div id="cmpDay"></div>
     <details class="rule"><summary>정산 기준</summary>
-      <p class="sub"><b>OPS 자동(기본)</b>: 그날 청소 완료를 누른 객실 = 정비 1회(완료 기록에 남은 청소 종류 · 객실구분으로 줄을 정함). 재실 청소 X · 연장 · 무응답은 정비X. 배달(문앞)은 기준을 대표께 확인하는 중이라 금액에 넣지 않습니다(불출 완료 건수는 확인 필요에 참고로, 실제 횟수는 배달 줄에 직접 입력). 금액 = 그날 적용 단가 × 건수.</p>
+      <p class="sub"><b>OPS 자동(기본)</b>: 그날 청소 완료를 누른 객실 = 정비 1회(완료 기록에 남은 청소 종류 · 객실구분으로 줄을 정함). 재실 청소 X · 연장 · 무응답은 정비X. <b>더티룸</b> = 청소 완료 때 [더티룸]을 누른 객실 = 재실 청소 1 + 배달 1(2026-12-08부터, 대표 결정). 본관은 배달을 D 재실에 더함(= D 재실 단가 ×2), 신관은 신관 배달 단가(신관 배달 정산이 켜져 있을 때 — 꺼져 있으면 확인 필요). 불출 완료는 정산 기준이 아님. 표시를 빠뜨렸으면 배달 줄 "실제"에 직접 입력(그 값이 우선). 금액 = 그날 적용 단가 × 건수.</p>
       <p class="sub">재실청소 · 전체재실은 기입란에 <b>시간이 적혀 있으면</b> 정비 1회로 셉니다. 시간이 없거나, 청소 칸이 정비X · 노쇼이거나, 청소 X와 같은 뜻의 표기(필요 없음 · 요청할 때만 · 비품만 · 수거만 등)가 있으면 정비X(횟수에서 제외). 객실청소(퇴실 정비)는 시간과 관계없이 셉니다. 확인 칸에 <b>추가건</b>이 적힌 행은 시간이 없어도 셉니다.<br>배달(문앞): 청소표에 머리글 "배달" 칸이 있으면 그 숫자를 더합니다. 없으면 배달 줄 "실제" 칸에 숫자를 넣습니다. 본관 배달은 <b>D 재실</b>에 더해집니다(정산 탭과 같은 방식).<br>[열 복사] → 정산 탭 그 날짜 열 첫 칸(본관 A(청소) · 신관 Family Suite(청소))에 붙여넣기. 0은 빈칸.</p>
     </details>
     <h2 style="margin-top:24px">확인 필요</h2>
@@ -221,7 +221,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
       }
       opsBook = C.emptyBook(); const ob = opsBook;
       ob.priceHist = Array.isArray(priceDoc.hist) ? priceDoc.hist : [];
-      ob.delivOn = Object.assign({ main: true, annex: false }, priceDoc.delivOn || {});
+      ob.delivOn = Object.assign(C.DELIV_DEFAULT(), priceDoc.delivOn || {});
       ob.ovr = opsLocal.ovr || {}; ob.delivery = opsLocal.delivery || {};
       ob.settle = file.settle;
       noRec = [];
@@ -385,7 +385,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
         if (b !== "main" && sd && sdv !== dv) dfN++;
         rows += `<tr><td>배달(문앞) <span class="pill">켜짐</span></td><td colspan="4" class="l">
           <label class="dv">실제 <input type="number" min="0" step="1" inputmode="numeric" data-dv="${b}" value="${hasM ? +man : rec.hasDelivCol ? dv : ""}" placeholder="0"> 회</label>
-          <span class="mut">${hasM ? "직접 입력" : rec.src === "ops" ? "OPS 불출 완료 건수" : rec.hasDelivCol ? "청소표 배달 칸" : "미입력"}</span>
+          <span class="mut">${hasM ? "직접 입력" : rec.src === "ops" ? `더티룸 표시 ${rec.delivSum || 0}실(청소 완료 때 [더티룸]) → ${b === "main" ? "D 재실" : "신관 배달"}` : rec.hasDelivCol ? "청소표 배달 칸" : "미입력"}</span>
           ${guess.length ? `<span class="pill warn">메모로 본 후보 ${guess.length}회: ${esc(guess.map(g => g.room + " " + (g.kw || "")).join(" · "))}</span>` : ""}
           ${b !== "main" && sd && sdv !== dv ? `<span class="badt">정산 탭 ${sdv}</span>` : ""}
           ${b === "main" ? '<small>본관 배달은 정산 탭 D(재실) 칸에 들어갑니다 — 위 D 재실에 더해졌고, 열 복사 때 배달 줄은 빈칸입니다.</small>' : ""}
@@ -412,7 +412,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     $("dayGrid").innerHTML = tile(tot.main === null ? "-" : tot.main + "회", "본관 정비") + tile(tot.annex === null ? "-" : tot.annex + "회", "신관 정비")
       + tile(book.settle ? (hasSd ? dfN + "칸" : "기입 전") : "-", (book.settle ? (hasSd ? "정산 탭과 다른 칸" : "정산 탭에 이 날짜 값 없음") : "정산 탭 없음") + (ovN ? ` · 객실 수 초과 ${ovN}줄` : ""), dfN || ovN ? "bad" : "")
       + tile(skips.length + "건", "정비X(횟수 제외)") + tile(dTot + "회", "배달(문앞)") + tile(need.length + "건", "확인 필요", need.length ? "warn" : "");
-    const lab = { delivchk: "배달 기준 확인", open: "완료 없음", nokind: "유형 없음", other: "정산 행 없음", notype: "객실구분 미연결", dup: "호수 중복", skipdone: "완료인데 시간 없음", xdone: "정비X인데 완료" };
+    const lab = { annexdirty: "신관 더티룸(배달 정산 꺼짐)", open: "완료 없음", nokind: "유형 없음", other: "정산 행 없음", notype: "객실구분 미연결", dup: "호수 중복", skipdone: "완료인데 시간 없음", xdone: "정비X인데 완료" };
     $("needs").innerHTML = need.length ? `<ul class="probs">${need.map(x => `<li><div class="t">${NAME[x.b]} ${esc(x.room)}호 <span class="sub">청소표 ${x.row}행 · ${esc(lab[x.code] || x.code)}</span></div><div class="r">${esc(x.text)}</div></li>`).join("")}</ul>` : '<p class="okline">✓ 확인 필요 항목 없음</p>';
     renderReview();
   }
@@ -485,7 +485,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
         await S.api.putCleanCfg("clean_vendor", patch.vendor);
       } else {
         const hist = patch.hist.slice().sort((x, y) => (x.from < y.from ? -1 : 1)).slice(-200);
-        await S.api.putCleanCfg("clean_prices", { hist, delivOn: Object.assign({ main: true, annex: false }, priceDoc && priceDoc.delivOn) });
+        await S.api.putCleanCfg("clean_prices", { hist, delivOn: Object.assign(C.DELIV_DEFAULT(), priceDoc && priceDoc.delivOn) });
       }
       priceDoc = Object.assign({}, priceDoc, patch); $("priceMsg").innerHTML = `<span class="saved">✓ ${esc(msg)}</span>`; await loadMonth(loadedYm);
     } catch (e) { $("priceMsg").innerHTML = `<span class="failed">! ${esc(e.message)}</span>`; }
@@ -501,7 +501,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
   // 예전 자리 값을 기준값으로 옮김(예전 값은 지우지 않음). 새 단가 · 업체를 저장할 때도 먼저 옮겨, 한쪽만 옮겨지고 나머지가 안 보이게 되는 일을 막는다
   async function moveLegacy(S) {
     if (!legacy) return;
-    if (legacy.hist.length) await S.api.putCleanCfg("clean_prices", { hist: legacy.hist.slice().sort((x, y) => (x.from < y.from ? -1 : 1)).slice(-200), delivOn: Object.assign({ main: true, annex: false }, legacy.delivOn) });
+    if (legacy.hist.length) await S.api.putCleanCfg("clean_prices", { hist: legacy.hist.slice().sort((x, y) => (x.from < y.from ? -1 : 1)).slice(-200), delivOn: Object.assign(C.DELIV_DEFAULT(), legacy.delivOn) });
     if (legacy.vendor) await S.api.putCleanCfg("clean_vendor", legacy.vendor);
     legacy = null;
   }

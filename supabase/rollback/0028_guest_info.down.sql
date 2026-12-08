@@ -12,6 +12,7 @@ drop function if exists private.guest_upsert(jsonb, jsonb, int);
 drop function if exists private.guest_phones(jsonb, jsonb, boolean);
 drop function if exists private.guest_row(public.guest_info);
 drop function if exists private.guest_stale();
+drop function if exists private.guest_cofail();
 drop function if exists private.guest_purge_branch(text);
 drop function if exists private.guest_purge();
 drop function if exists private.guest_log(jsonb, text, text, date, int, text[]);
@@ -21,6 +22,7 @@ drop function if exists private.guest_phone_due(public.guest_info);
 drop function if exists private.guest_kst(date, int);
 drop table if exists public.guest_view_log;
 drop table if exists public.guest_purge_log;
+drop table if exists public.guest_sync_fail;
 drop table if exists public.guest_info;
 -- 서약 판을 1로 되돌린다(0034가 만든 모양 그대로)
 create or replace function private.pledge_cur()

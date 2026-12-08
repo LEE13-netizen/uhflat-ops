@@ -6,7 +6,7 @@
 (function (G) {
   const OPS = G.OPS = G.OPS || {};
   const TTL = 60e3;
-  const S = { off: false, room: new Map(), list: new Map(), stale: false, why: "" };
+  const S = { off: false, room: new Map(), list: new Map(), stale: false, coFail: 0, why: "" };
   const sb = () => (OPS.SB && typeof OPS.SB.rpc === "function" ? OPS.SB : null);
   const changed = () => { try { if (typeof Guest.onChange === "function") Guest.onChange(); } catch (e) {} };
 
@@ -24,6 +24,7 @@
     const { data, error } = await c.rpc(fn, args);
     if (error) { const w = why(error); if (w.off) { S.off = true; changed(); } throw Object.assign(new Error(w.t), w); }
     if (data && typeof data.stale === "boolean") S.stale = data.stale;
+    if (data && typeof data.coFail === "number") S.coFail = data.coFail;
     return data;
   }
 
@@ -49,6 +50,8 @@
     },
     // 자동 삭제가 36시간 넘게 멈춤(관리 · OWNER 화면 경고용)
     stale() { return S.stale; },
+    // 최근 7일 퇴실 시각 옮겨 적기 실패 건수(서버가 시각만 남김)
+    coFail() { return S.coFail; },
     off() { return S.off; },
     clear() { S.room.clear(); S.list.clear(); },
 

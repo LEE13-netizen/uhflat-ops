@@ -5,6 +5,7 @@
 //   ③ 객실 창: 예약자 · 예약번호 · 연락처(전화 · 문자) 한 줄, 이름 · 번호는 번역하지 않음(⑪) · [고치기] → guest_put(연락처는 직접, version 함께)
 //   ④ 재실 안내 카드: 안 보낸 방 줄에 번호
 //   ⑤ 키핑 · 공용 PIN 계정: 자리도 없고 서버 함수를 부르지도 않음 · 서버에 함수가 없으면(0028 적용 전) 조용히 꺼짐 · 서약 판 2 전이면 이유 한 줄
+//   ⑥ 퇴실 시각 옮겨 적기 실패 건수는 관리 · OWNER에게만 한 줄
 // 시험 파일의 이름 · 번호 · 예약번호는 모두 지어낸 값이다.
 const { chromium } = require('playwright'); const fs = require('fs'); const S = process.env.S;
 let XLSX = null; try { XLSX = require(S + '/node_modules/xlsx'); } catch (e) {}
@@ -32,14 +33,14 @@ CELLS[2] = ['1219', '2026-11-28', 1, cm(2)];
 
 // 화면 안 가짜 서버(Supabase rpc · from). mode: ok | missing(함수 없음) | pledge(서약 판 2 전)
 const FAKE = (o) => {
-  const G = window.__g = { calls: [], db: {}, mode: o.mode || 'ok' };
+  const G = window.__g = { calls: [], db: {}, mode: o.mode || 'ok', coFail: o.coFail || 0 };
   const q = { select() { return q; }, eq() { return Promise.resolve({ data: [] }); }, order() { return Promise.resolve({ data: [] }); }, in() { return Promise.resolve({ data: [] }); } };
   window.OPS.SB = { from: () => q, rpc: async (fn, a) => {
     G.calls.push({ fn, a: JSON.parse(JSON.stringify(a || {})) });
     if (G.mode === 'missing') return { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.' + fn } };
     if (G.mode === 'pledge') return { data: null, error: { code: '42501', message: '개인정보 보호 서약(판 2)에 동의한 뒤 볼 수 있습니다.', hint: 'pledge' } };
     const row = r => r && { room: r.room, ci: r.ci, out: r.out, name: r.name || null, resNo: r.resNo || null, phone1: r.phones[0] && r.phones[0].n || null, phone1Src: r.phones[0] && r.phones[0].s || null, phone2: r.phones[1] && r.phones[1].n || null, phone2Src: r.phones[1] && r.phones[1].s || null, checkedOut: false, version: r.version };
-    if (fn === 'guest_get') return { data: { row: row(G.db[a.p_room]) || null, stale: false } };
+    if (fn === 'guest_get') return { data: { row: row(G.db[a.p_room]) || null, stale: false, coFail: G.coFail } };
     if (fn === 'guest_list') return { data: { rows: Object.values(G.db).map(row), stale: false } };
     if (fn === 'guest_put') { const p = a.p, cur = G.db[p.room]; G.db[p.room] = Object.assign({}, cur || {}, p, { phones: p.phones, version: ((cur && cur.version) || 0) + 1 }); return { data: row(G.db[p.room]) }; }
     if (fn === 'guest_put_many') { a.p_rows.forEach(r => { G.db[r.room] = Object.assign({}, r, { phones: (r.phones || []).map(n => ({ n, s: a.p_from })), version: 1 }); }); return { data: { ok: a.p_rows.length, changed: a.p_rows.length, skipped: 0 } }; }
@@ -128,6 +129,13 @@ const FAKE = (o) => {
     if (want === 'none') rec(label, !g && n === 0, `자리 ${!!g} · 호출 ${n}`);
     if (want === 'off') rec(label, !g && off && !/예약자 정보/.test(msg), `자리 ${!!g} · 꺼짐 ${off} · 호출 ${n}`);
     if (want === 'pledge') rec(label, !!g && /서약\(판 2\)/.test(g.txt), g ? g.txt.slice(0, 120) : '없음');
+    await ctx.close(); }
+
+  // ---- 퇴실 시각 옮겨 적기 실패 건수: 관리(OWNER)에게만 한 줄, 프론트에는 없음 ----
+  for (const [label, fake, want] of [['⑥ OWNER: "퇴실 시각 옮겨 적기 실패 2건(최근 7일)"', { coFail: 2, auth: { owner: true, dept: 'MG' } }, true], ['⑥ 프론트 직원: 실패 줄 없음', { coFail: 2 }, false]]) {
+    const { ctx, p } = await open('fo', fake); await upload(p);
+    const g = await roomWin(p, 'main-1215');
+    rec(label, !!g && /퇴실 시각 옮겨 적기 실패 2건\(최근 7일\)/.test(g.txt) === want, g ? g.txt.slice(0, 160) : '없음');
     await ctx.close(); }
 
   rec('화면 오류 없음', errs.length === 0, errs.slice(0, 3).join(' | '));

@@ -117,3 +117,14 @@ reset role;
 select pg_temp.ok('pg_cron 없음: 읽기 뒤 표에도 번호 남지 않음', (select phone1 is null from public.guest_info where room_id='main-1201'));
 -- 서약 판: 0028이 pledge_cur를 2로 올림
 select pg_temp.ok('0028 적용 뒤 pledge_cur() = 2', private.pledge_cur() = 2);
+-- 퇴실 시각 옮겨 적기 실패: 저장은 막지 않고 실패 시각만 남김 → 읽기 결과에 coFail 건수
+reset role;
+alter table public.guest_info add constraint t_force_fail check (co_at is null or co_at > '2100-01-01') not valid;
+insert into public.ops_docs(col,id,data) values ('roomSvc', to_char(current_date,'YYYY-MM-DD')||'__main-1201',
+  jsonb_build_object('date', to_char(current_date + 5,'YYYY-MM-DD'), 'roomId','main-1201','co', jsonb_build_object('at', (extract(epoch from now())*1000)::bigint)));
+select pg_temp.ok('옮겨 적기 실패해도 객실 기록 저장은 됨', exists (select 1 from public.ops_docs where id = to_char(current_date,'YYYY-MM-DD')||'__main-1201'));
+select pg_temp.ok('실패 시각 1건 남음(값 · 객실 없음)', (select count(*) from public.guest_sync_fail) = 1);
+alter table public.guest_info drop constraint t_force_fail;
+set role authenticated; select pg_temp.who('11111111-0000-0000-0000-000000000001', 2);
+select pg_temp.ok('읽기 결과 coFail = 1', (public.guest_get('main-1201', current_date) ->> 'coFail')::int = 1);
+reset role;

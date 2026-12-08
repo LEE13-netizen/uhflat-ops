@@ -2,7 +2,7 @@
 -- 설계: docs/예약자정보-0028-설계.md · 필수 요건: docs/예약자정보-0028-필수요건.md 6가지
 --
 -- 바꾸는 것
--- 1) 새 표 3개: guest_info(예약 한 건 = 한 줄) · guest_view_log(조회 기록, 값 없음) · guest_purge_log(자동 삭제 건수)
+-- 1) 새 표 4개: guest_info(예약 한 건 = 한 줄) · guest_view_log(조회 기록, 값 없음) · guest_purge_log(자동 삭제 건수) · guest_sync_fail(퇴실 시각 옮기기 실패 시각)
 --    - 모든 권한을 빼고(revoke all) 직접 읽는 정책을 만들지 않는다 → 표를 직접 select하면 누구든 거절
 --    - 실시간 반영(realtime)에 넣지 않는다
 -- 2) 서버 함수로만 읽고 쓴다(public, 이 지점만, search_path 고정)
@@ -65,6 +65,16 @@ create table if not exists public.guest_purge_log (
   logs_del int not null default 0
 );
 comment on table public.guest_purge_log is '예약자 정보 자동 삭제 건수(0028). 값 없음';
+
+-- 퇴실 시각 옮겨 적기(7번) 실패 시각만(값 · 객실 없음). 관리 화면에 최근 7일 건수로 보인다. 1년 보관
+create table if not exists public.guest_sync_fail (
+  id bigint generated always as identity primary key,
+  at timestamptz not null default now(),
+  branch_id text
+);
+comment on table public.guest_sync_fail is '예약자 정보 퇴실 시각 옮겨 적기 실패(0028). 시각 · 지점만';
+alter table public.guest_sync_fail enable row level security;
+revoke all on table public.guest_sync_fail from public, anon, authenticated;
 
 alter table public.guest_info      enable row level security;
 alter table public.guest_view_log  enable row level security;
@@ -150,6 +160,7 @@ begin
   get diagnostics nl = row_count;
   insert into public.guest_purge_log (phones, rows_del, logs_del) values (np, nr, nl);
   delete from public.guest_purge_log p where p.at < now() - interval '1 year';
+  delete from public.guest_sync_fail f where f.at < now() - interval '1 year';
   return jsonb_build_object('phones', np, 'rows', nr, 'logs', nl);
 end $f$;
 revoke execute on function private.guest_purge() from public, anon, authenticated;
@@ -169,6 +180,13 @@ returns boolean language sql stable security definer set search_path = '' as $f$
   select coalesce((select max(p.at) from public.guest_purge_log p), '-infinity'::timestamptz) < now() - interval '36 hours'
 $f$;
 revoke execute on function private.guest_stale() from public, anon, authenticated;
+
+-- 최근 7일 퇴실 시각 옮겨 적기 실패 건수(이 지점)
+create or replace function private.guest_cofail()
+returns integer language sql stable security definer set search_path = '' as $f$
+  select count(*)::int from public.guest_sync_fail f where f.branch_id is not distinct from private.fb_branch() and f.at > now() - interval '7 days'
+$f$;
+revoke execute on function private.guest_cofail() from public, anon, authenticated;
 
 -- 화면에 돌려주는 한 줄(필요한 칸만)
 create or replace function private.guest_row(g public.guest_info)
@@ -193,7 +211,7 @@ begin
    where x.branch_id = b and x.room_id = p_room and x.ci_date <= p_date and x.plan_out >= p_date
    order by x.ci_date desc limit 1;
   perform private.guest_log(a, 'view', p_room, p_date, case when found then 1 else 0 end, null);
-  return jsonb_build_object('row', case when found then private.guest_row(g) end, 'stale', private.guest_stale());
+  return jsonb_build_object('row', case when found then private.guest_row(g) end, 'stale', private.guest_stale(), 'coFail', private.guest_cofail());
 end $f$;
 
 -- 재실 안내 목록: 그날 객실 상태(roomDays)에서 "연박"인 객실만 서버가 고른다(화면에서 거르지 않음)
@@ -212,7 +230,7 @@ begin
    where g.branch_id = b and g.ci_date < p_date and g.plan_out > p_date
      and d.data -> 'rooms' -> g.room_id ->> 'stay' = '연박';
   perform private.guest_log(a, 'list', null, p_date, n, null);
-  return jsonb_build_object('rows', rows, 'stale', private.guest_stale());
+  return jsonb_build_object('rows', rows, 'stale', private.guest_stale(), 'coFail', private.guest_cofail());
 end $f$;
 
 -- 6) 쓰기 --------------------------------------------------------------------------
@@ -374,7 +392,9 @@ begin
    where g.branch_id = new.branch_id and g.room_id = r and g.plan_out = d;
   return null;
 exception when others then
-  return null;   -- 객실 기록 저장은 이 옮겨 적기 때문에 실패하면 안 된다(기한은 예정일 + 14일 안전 삭제가 지킨다)
+  -- 객실 기록 저장은 이 옮겨 적기 때문에 실패하면 안 된다(기한은 예정일 + 14일 안전 삭제가 지킨다). 실패 시각만 남겨 관리 화면에 건수로 보인다
+  begin insert into public.guest_sync_fail (branch_id) values (new.branch_id); exception when others then null; end;
+  return null;
 end $f$;
 revoke execute on function private.guest_co_sync() from public, anon, authenticated;
 drop trigger if exists ops_docs_guest_co on public.ops_docs;

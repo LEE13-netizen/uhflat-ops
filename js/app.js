@@ -4171,7 +4171,8 @@
   //   이름 · 번호는 번역하지 않는다(data-noi18n). 연락처를 누르면 전화, [문자]는 재실 안내 문구가 채워진 문자 앱
   const G_NOTE = "안녕하세요. 오늘 객실 청소(재실 정비)를 원하시는 시간을 알려 주세요. Hello, please let us know what time you would like your room cleaned today.";
   const gMgr = () => !!(OPS.Auth && (OPS.Auth.owner || OPS.Auth.dept === "MG"));
-  const gStaleLine = () => OPS.Guest.stale() && gMgr() ? `<p class="rhwarn" role="alert">예약자 정보 자동 삭제가 36시간 넘게 돌지 않았습니다. 화면에서는 지난 값을 지우고 있지만, SYSTEM OWNER에게 알려 주십시오.</p>` : "";
+  const gStaleLine = () => !gMgr() ? "" : (OPS.Guest.stale() ? `<p class="rhwarn" role="alert">예약자 정보 자동 삭제가 36시간 넘게 돌지 않았습니다. 화면에서는 지난 값을 지우고 있지만, SYSTEM OWNER에게 알려 주십시오.</p>` : "")
+    + (OPS.Guest.coFail() ? `<p class="rhwarn" role="status">퇴실 시각 옮겨 적기 실패 ${OPS.Guest.coFail()}건(최근 7일). 그 예약은 퇴실 예정일 + 14일에 연락처가 지워집니다. SYSTEM OWNER에게 알려 주십시오.</p>` : "");
   function gPhone(n, src) {
     const S = { resv: "예약표", clean: "청소표", manual: "직접" };
     return `<span class="gph"><a class="gtel" href="${esc(OPS.Guest.tel(n))}" data-noi18n>${esc(OPS.Guest.show(n))}</a><a class="btn sm" href="${esc(OPS.Guest.sms(n, G_NOTE))}" aria-label="문자 보내기">문자</a><span class="w" style="display:inline">${esc(S[src] || "")}</span></span>`;

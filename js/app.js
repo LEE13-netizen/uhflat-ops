@@ -4383,6 +4383,7 @@
     const M = boardM(); if (!M || !M.rooms[id]) return;
     const demo = M === DEMO;
     const r = M.rooms[id], s = roomState(id, st.rdate);
+    const sameRoom = st.openRoomId === id;
     if (st.openRoomId !== id) st.gEdit = null;
     st.openRoomId = id; st.openId = null;
     const all = st.tasks.filter(t => OPS.Rooms.resolve(t, M) === id);
@@ -4395,6 +4396,9 @@
     const keepTxt = refresh && st.noteEdit && $("noteTxt") ? $("noteTxt").value : null;
     // [web] 2026-12-04 고정 규칙을 적는 중에 화면이 다시 그려져도(다른 직원의 저장 · 시계) 고른 값 · 적던 메모를 잃지 않는다
     const cf = refresh ? $("cruleForm") : null, keepRule = cf && cf.dataset.id === id ? { mode: (cf.querySelector('input[name="crMode"]:checked') || {}).value, days: [...cf.querySelectorAll('input[name="crDay"]:checked')].map(x => x.value), chk7: $("crChk7").checked, memo: $("crMemo").value, from: $("crFrom").value, to: $("crTo").value, foc: document.activeElement && document.activeElement.id === "crMemo" } : null;
+    // [web] 2026-12-08 레이트 · 우선 준비 칸에 시각을 치는 중에 창이 다시 그려져도(안내 글이 사라질 때 · 다른 직원의 저장) 친 글자 · 커서를 잃지 않는다.
+    //   전에는 친 시각이 지워져 빈 칸으로 [우선 준비]를 누르면 "우선 해제"가 저장됐다. 그 칸의 저장 값이 바뀌었으면(내 저장 · 다른 직원의 저장) 새 값을 보여 준다.
+    const keepLt = refresh && sameRoom ? [...$("dlgBody").querySelectorAll(".lt[data-k]")].map(w => { const t = w.querySelector(".tpkt"); return t ? { k: w.dataset.k, sv: w.dataset.sv, v: t.value, foc: document.activeElement === t, a: t.selectionStart, b: t.selectionEnd } : null; }).filter(Boolean) : [];
     const canEdit = d => st.role === d && !demo;
     $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button>
       ${demo ? `<p class="demo">예시 객실입니다. 실제 객실을 등록하면 이 자리에 그 객실 정보가 나옵니다.</p>` : ""}
@@ -4421,6 +4425,14 @@
       <p class="sub nguide">세 부서 모두 볼 수 있고, 각 부서는 자기 칸만 고칠 수 있습니다. 카드번호·비밀번호는 자동으로 가려집니다. 투숙객 이름·연락처는 적지 마십시오.</p>
       <h4>인수인계 정리 <span class="sub" style="font-weight:400">최근 24시간</span></h4>
       ${ev.length ? `<ol class="tl">${ev.map(e => { const t = byId.get(e.taskId); return `<li><b>${esc(e.action)}</b> ${esc(t ? t.title : "")}${e.to && e.action !== "댓글" ? ` <span class="w" style="display:inline">${esc(e.from ? e.from + " → " : "")}${esc(e.to)}</span>` : ""}${e.note ? `<br>${esc(e.note)}` : ""}<br><span class="w">${esc(whoLine(e))}</span></li>`; }).join("")}</ol>` : `<div class="w">최근 24시간 동안 이 객실의 처리 기록이 없습니다.</div>`}`;
+    if (keepLt.length) {
+      tpkEnhance();   // 시간 칸을 먼저 만들어 두어야 치던 글자를 되살릴 수 있다
+      keepLt.forEach(k => {
+        const w = $("dlgBody").querySelector('.lt[data-k="' + k.k + '"]'), t = w && w.dataset.sv === k.sv ? w.querySelector(".tpkt") : null; if (!t) return;
+        if (t.value !== k.v) { t.value = k.v; tpkType(t, !k.foc); }
+        if (k.foc) { try { t.focus(); t.setSelectionRange(k.a, k.b); } catch (e) {} }
+      });
+    }
     if (keepRule && $("cruleForm")) {
       const F = $("cruleForm");
       F.querySelectorAll('input[name="crMode"]').forEach(x => { x.checked = x.value === keepRule.mode; });
@@ -4466,8 +4478,8 @@
       steps = OUT_STEPS; cur = outCur(s);
       if (s.ext) { note = "연장 객실입니다. 오늘은 청소하지 않습니다."; if (fo) side.push(btn("unext", "연장 취소")); }
       else if (cur === "pre") {
-        if (fo) { next = btn("co", "손님 퇴실 → 퇴실 완료", true); side.push(`<span class="lt"><input type="time" id="lt-${esc(id)}" aria-label="레이트 체크아웃 시각">${btn("late", "레이트 체크아웃")}</span>`, btn("ext", "연장(오늘 청소 없음)")); }
-        if (fo) side.push(`<span class="lt"><input type="time" value="${esc(s.prio ? s.prio.time : "")}" aria-label="입실 시각(우선 준비)">${btn("prio", s.prio ? "우선 준비 " + s.prio.time + " 바꾸기" : "우선 준비(이른 입실)")}</span>`);   // [web] 객실 상세에서 바로
+        if (fo) { next = btn("co", "손님 퇴실 → 퇴실 완료", true); side.push(`<span class="lt" data-k="late" data-sv="${esc(s.late ? s.late.time : "")}"><input type="time" id="lt-${esc(id)}" aria-label="레이트 체크아웃 시각">${btn("late", "레이트 체크아웃")}</span>`, btn("ext", "연장(오늘 청소 없음)")); }
+        if (fo) side.push(`<span class="lt" data-k="prio" data-sv="${esc(s.prio ? s.prio.time : "")}"><input type="time" value="${esc(s.prio ? s.prio.time : "")}" aria-label="입실 시각(우선 준비)">${btn("prio", s.prio ? "우선 준비 " + s.prio.time + " 바꾸기" : "우선 준비(이른 입실)")}</span>`);   // [web] 객실 상세에서 바로
         else if (hk) { next = btn("hkcostart", "손님 나감 확인 → 청소 시작", true); side.push(btn("stillin", "손님이 아직 있음")); }
         if (s.late) note = `레이트 체크아웃 ${s.late.time}`;
       } else if (cur === "wait") {

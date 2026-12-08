@@ -130,5 +130,7 @@ node "$QA/na-store-test.js" "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ 
 say "8. 정산 엔진 분리(청소 · DB 변환 · 예약표·플랫폼·월 매출 — na/ 원본과 글자 · 결과가 같은지. 월 매출 실제 대조는 화면 시험 ui-settle-month)"
 (cd "$W" && npm i acorn@8.12.1 acorn-walk@8.3.4 --silent >/dev/null 2>&1) || echo "   알림: acorn 설치 실패 — 예약표·플랫폼 글자 대조가 실패로 나온다"
 ACORN_DIR="$W/node_modules" node "$QA/settle-parity.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|^\[SKIP\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
+say "9. 감사 기록 빠뜨림 막기(DB 규칙 0039 — 화면이 저장하는 모음이 모두 감사 등록에 있는지)"
+python3 "$QA/audit-col-check.py" || FAIL=1
 say "결과: $([ $FAIL = 0 ] && echo 통과 || echo 실패)  (기록: $W)"
 exit $FAIL

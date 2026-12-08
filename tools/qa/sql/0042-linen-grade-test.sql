@@ -12,7 +12,7 @@ declare
   fm uuid := (select id from public.departments where code = 'FM' and branch_id = 'SEOCHO');
   u_owner uuid := gen_random_uuid(); u_hkh uuid := gen_random_uuid(); u_hkl uuid := gen_random_uuid(); u_hk1 uuid := gen_random_uuid(); u_hk2 uuid := gen_random_uuid();
   u_fol uuid := gen_random_uuid(); u_fo uuid := gen_random_uuid(); u_fm uuid := gen_random_uuid();
-  d1 uuid; d2 uuid; d3 uuid; ok1 uuid; n int; ok boolean; r record;
+  d1 uuid; d2 uuid; d3 uuid; ok1 uuid; n int; d_n int; ok boolean; r record;
 begin
   -- 가짜 계정
   insert into auth.users (id) select unnest(array[u_owner, u_hkh, u_hkl, u_hk1, u_hk2, u_fol, u_fo, u_fm]);
@@ -131,6 +131,21 @@ begin
   update public.settle_config set value = '{"hist":[]}' where key = 'clean_prices'; get diagnostics n = row_count;
   ok := n = 0; out := out || format(E'\n[%s] ⑫ 키핑 부서장: 청소 단가 고치기 %s행(쓰기는 그대로 상세 등급만)', case when ok then 'PASS' else 'FAIL' end, n); if not ok then fails := fails + 1; end if;
   reset role;
+
+  -- ⑫-2 0043 위에 얹었는가(Ops 2기 확인): 키핑 부서장 = tolerance · clean_* 읽기, expedia_rate 안 보임 / 프론트 일반(결과 등급) = clean_* 보임 · laundry_prices · expedia_rate 안 보임
+  insert into public.settle_config (branch_id, key, value) values ('SEOCHO', 'tolerance', '100'), ('SEOCHO', 'clean_vendor', '"업체"'), ('SEOCHO', 'expedia_rate', '80') on conflict (branch_id, key) do nothing;
+  perform set_config('request.jwt.claim.sub', u_hkh::text, true); execute 'set local role authenticated';
+  select count(*) filter (where key in ('tolerance', 'clean_prices', 'clean_vendor', 'laundry_prices')), count(*) filter (where key = 'expedia_rate') into n, d_n from public.settle_config;
+  ok := n = 4 and d_n = 0; out := out || format(E'\n[%s] ⑫-2 키핑 부서장: 허용차 · 청소 단가 · 업체 · 세탁 단가 %s줄, 익스피디아 %s줄(0043 상세 등급 그대로)', case when ok then 'PASS' else 'FAIL' end, n, d_n); if not ok then fails := fails + 1; end if;
+  reset role;
+  perform set_config('request.jwt.claim.sub', u_fo::text, true); execute 'set local role authenticated';
+  select count(*) filter (where key in ('tolerance', 'clean_prices', 'clean_vendor')), count(*) filter (where key in ('laundry_prices', 'expedia_rate')) into n, d_n from public.settle_config;
+  ok := n = 3 and d_n = 0; out := out || format(E'\n[%s] ⑫-2 프론트 일반(결과 등급): 허용차 · 청소 단가 · 업체 %s줄(0043 그대로), 세탁 단가 · 익스피디아 %s줄', case when ok then 'PASS' else 'FAIL' end, n, d_n); if not ok then fails := fails + 1; end if;
+  reset role;
+  -- ⑫-3 감사 기록(0039): 두 표 등록 · 폐기 기입이 기록됨 · 사유(note)는 가릴 칸
+  select count(*) into n from private.audit_tables where tbl in ('public.linen_log', 'public.linen_laundry') and depts = array['HK'] and 'note' = any(masks);
+  select count(*) into d_n from private.biz_audit where tbl = 'public.linen_log';
+  ok := n = 2 and d_n > 0; out := out || format(E'\n[%s] ⑫-3 감사 기록: 등록 %s표(HK · note 가림) · 린넨 장부 기록 %s줄', case when ok then 'PASS' else 'FAIL' end, n, d_n); if not ok then fails := fails + 1; end if;
 
   -- ⑬ 키핑 책임 · 일반: 세탁 대조 · 단가 안 보임 / 프론트 책임(상세 등급): 보임
   perform set_config('request.jwt.claim.sub', u_hkl::text, true); execute 'set local role authenticated';

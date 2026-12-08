@@ -13,6 +13,11 @@ RUN "$PGB/initdb -D $D/data -U postgres -A trust" >/dev/null || exit 1
 RUN "$PGB/pg_ctl -D $D/data -o '-p $PORT -k $D' -l $D/log start" >/dev/null || exit 1
 sleep 2; P="psql -h $D -p $PORT -U postgres -q"
 $P -c "create database ops" && $P -d ops -v ON_ERROR_STOP=1 -f "$ROOT/tools/qa/sql/local-supabase-stub.sql" || exit 1
-for f in "$ROOT"/supabase/migrations/0*.sql; do e=$($P -d ops -v ON_ERROR_STOP=1 -f "$f" 2>&1 | grep ERROR | head -1); [ -n "$e" ] && echo "알림: $(basename "$f") — $e"; done
+# 적용 순서 = 파일 번호순, 단 번호보다 늦게 적용하는 규칙(CLAUDE.md "DB 규칙 순서": 0034 → 0028 → 0039 → 0043 → 0041 → 0042 → 0040)은 맨 뒤에.
+#   0042는 0043 · 0044 뒤에 적용한다(0043이 settle_config 읽기 정책을 다시 만들기 때문 — 번호순으로 돌리면 0042가 더한 키핑 부서장 읽기가 지워짐)
+LATE="0042"
+APPLY() { e=$($P -d ops -v ON_ERROR_STOP=1 -f "$1" 2>&1 | grep ERROR | head -1); [ -n "$e" ] && echo "알림: $(basename "$1") — $e"; }
+for f in "$ROOT"/supabase/migrations/0*.sql; do case " $LATE " in *" $(basename "$f" | cut -c1-4) "*) continue;; esac; APPLY "$f"; done
+for n in $LATE; do for f in "$ROOT"/supabase/migrations/${n}_*.sql; do [ -f "$f" ] && APPLY "$f"; done; done
 $P -d ops -f "$T" 2>&1 | grep -vE "^CONTEXT|^psql:.*NOTICE"
 RUN "$PGB/pg_ctl -D $D/data stop" >/dev/null

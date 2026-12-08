@@ -65,7 +65,7 @@ begin
       select count(*) into c_tol from public.settle_config where key = 'tolerance';
       select count(*) into c_log from public.settle_issue_log where issue_id = iclean;
       ok := c_d = (case when want_result then 1 else 0 end) and c_c = (case when want_detail then 1 else 0 end) and c_s = c_c and c_m = c_c
-        and c_id = (case when want_result then 1 else 0 end) and c_ic = c_c and c_cfg = (case when want_detail or (v = 'hk_head' and to_regclass('public.linen_log') is not null) then 2 else 0 end)   -- 0042(결정 66) 뒤: 키핑 부서장은 청소 단가 · 업체를 읽기만
+        and c_id = (case when want_result then 1 else 0 end) and c_ic = c_c and c_cfg = (case when want_detail then 2 else 0 end)
         and c_tol = (case when want_result then 1 else 0 end);
       out := out || format(E'\n[%s] %s 읽기: 일일 %s · 청소 %s · DB 명단 %s · 월 %s · 특이사항 일일 %s / 청소 %s · 청소 단가 · 업체 %s · 허용차 %s',
         case when ok then 'PASS' else 'FAIL' end, v, c_d, c_c, c_s, c_m, c_id, c_ic, c_cfg, c_tol); if not ok then fails := fails + 1; end if;

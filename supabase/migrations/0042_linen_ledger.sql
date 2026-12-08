@@ -2,7 +2,7 @@
 -- 근거(CLAUDE.md 2026-12-08 추가 승인 ②): 38 = 가(폐기 · 회수 · 세탁 보류 해제) · 40 = 가(키핑 직원 기입 → 부서장 확인) · 42 = 가(세탁 단가 한 곳 · 날짜별 대조 저장)
 --   · 52 = 가(세탁 단가 = 키핑 부서장 + 상세 등급) · 53 = 가(업체 칸 비워 둠 — 화면) · 54 · 57(폐기 확인 = 키핑 부서장 · OWNER + 프론트 책임 매니저)
 --   · 55 = 가(사진은 0038 뒤 — 이 파일에 없음) · 56(세탁 = 청소와 같은 외부 업체, 청구 모양 미정 → 날짜 판 + 달 판 둘 다)
---   · 59 = 가(순서 0034 → 0028 → 0039 → 0041 → 0042 → 0040 — 이 파일은 0039 뒤) · 61 = 가(추가만 되는 기록은 "취소 기록"으로 되돌림)
+--   · 59 = 가(순서 0034 → 0028 → 0039 → 0043 → 0041 → 0042 → 0040 — 이 파일은 0039 · 0043 뒤) · 61 = 가(추가만 되는 기록은 "취소 기록"으로 되돌림)
 --   · 66 = 가(키핑 부서장 청소 단가 읽기만 + 세탁 대조 읽기 = 키핑 부서장 + 상세 등급, 승인 범위 포함)
 -- 승인 범위: 시험 DB 진행 · PR 합치기(Ops 해석, 질문 38). 운영 적용은 합친 뒤 백업하고 적용 직전 대표에게 알림. 시험 DB 쓰기 직전 Ops에 알림.
 -- 설계: docs/키핑-린넨세탁-고도화-설계.md 2 · 4 · 6-3 · 7장
@@ -11,9 +11,9 @@
 --   1) 판정 함수 private.linen_*                                   — 기존 판정(ops_actor · fb_branch · linen_cfg_ok · settle_detail_ok)만 묶음. 새 인증 없음
 --   2) public.linen_log     폐기 장부. 한 줄 = 한 사건, 추가만     — discard(기입) · ok(확인) · back(돌려보냄) · void(취소)
 --   3) public.linen_laundry 세탁 대조. 한 줄 = 한 판, 추가만       — period = 날짜(날짜별 품목 수량) 또는 달(월 합계 금액)
---   4) settle_config 키 laundry_prices(적용 시작일별 판) + clean_* 읽기에 키핑 부서장 추가(쓰기는 그대로)
+--   4) settle_config 키 laundry_prices(적용 시작일별 판) + 0043 읽기(결과 등급 키)에 키핑 부서장 추가(쓰기 · expedia_rate는 그대로)
 --   5) 감사 기록 붙이기(0039 2-5절) — 파일 끝
--- 손님 정보 칸 없음(0028 조건 3). 돌려보낸 사유(note)는 짧은 글, 긴 숫자 거절, 감사 기록에는 값을 남기지 않음(audit_mask)
+-- 손님 정보 칸 없음(0028 조건 3). 돌려보낸 사유(note)는 짧은 글, 긴 숫자 거절, 감사 기록에는 가린 글로(결정 88)
 -- 되돌리기: supabase/rollback/0042_linen_ledger.down.sql
 
 -- 1) 누구인가 --------------------------------------------------------------------
@@ -286,10 +286,16 @@ revoke execute on function private.settle_config_guard() from public, anon;
 drop policy if exists "settle config read" on public.settle_config;
 drop policy if exists "settle config insert" on public.settle_config;
 drop policy if exists "settle config update" on public.settle_config;
--- 읽기: clean_* · laundry_prices = 상세 등급 + 키핑 부서장(결정 66: 청소 단가는 읽기만) / 그 밖 = 결과 등급(0036 그대로)
+-- 읽기(0043 위에 키핑 부서장만 더함 — 0043을 되돌리지 않는다, Ops 2기 확인 2026-12-08):
+--   | 키 | 0043 | 0042 |
+--   | tolerance · clean_prices · clean_vendor | 결과 등급 | 결과 등급 + 키핑 부서장(결정 66: 청소 단가는 읽기만) |
+--   | laundry_prices(새 키) | — | 상세 등급 + 키핑 부서장(결정 52) |
+--   | expedia_rate | 상세 등급 | 상세 등급(그대로) |
 create policy "settle config read" on public.settle_config for select to authenticated
   using (branch_id = (select private.fb_branch())
-    and case when key in ('clean_prices', 'clean_vendor', 'laundry_prices') then (select private.linen_laundry_ok()) else (select private.settle_result_ok()) end);
+    and case when key = 'expedia_rate' then (select private.settle_detail_ok())
+             when key = 'laundry_prices' then (select private.linen_laundry_ok())
+             else (select private.settle_result_ok()) or coalesce((select private.linen_cfg_ok()), false) end);
 -- 쓰기: 관리 · (clean_* = 상세 등급, 0036 그대로) · (laundry_prices = 상세 등급 + 키핑 부서장, 결정 52)
 create policy "settle config insert" on public.settle_config for insert to authenticated
   with check (branch_id = (select private.fb_branch())
@@ -307,10 +313,8 @@ create policy "settle config update" on public.settle_config for update to authe
       or (key = 'laundry_prices' and (select private.linen_laundry_ok()))));
 -- 바꾼 기록 읽기(settle_config_log): 0033 정책 그대로. laundry_prices 기록을 키핑 부서장이 볼지는 화면 PR 때 정한다(설계 6-3 · 지금은 상세 등급)
 
--- 6) 감사 기록(0039 2-5절, 결정 59 — 0042는 0039 뒤) -----------------------------------
--- 0039 규칙 파일이 아직 없다(2026-12-08). 함수 이름 · 인자는 docs/업무감사기록-0039-설계.md 2-5절 그대로이며,
--- 0039 파일이 나오면 인자 모양(특히 방 칸 null)을 맞춘다(나이트 오딧 2차 세션과). 0039 없이 이 파일을 적용하면 여기서 멈춘다(순서 보호).
-select private.audit_attach('public.linen_log', 'HK', 'room');
-select private.audit_attach('public.linen_laundry', 'HK', null);
-select private.audit_mask('public.linen_log', array['note']);
-select private.audit_mask('public.linen_laundry', array['note']);
+-- 6) 감사 기록(0039, 결정 59 — 0042는 0039 뒤) ------------------------------------------------
+-- 0039 private.audit_attach(표, 이름, 담당 부서, 객실 칸, 가릴 칸). 가릴 칸(note)은 결정 88 = 가대로 전화번호 꼴만 가린 글로 남는다.
+-- 담당 부서 = HK(부서장은 자기 부서 기록만 봄, 결정 31). 0039 없이 이 파일을 적용하면 여기서 멈춘다(순서 보호).
+select private.audit_attach('public.linen_log', '린넨 폐기', array['HK'], 'room', array['note']);
+select private.audit_attach('public.linen_laundry', '세탁 대조', array['HK'], null, array['note']);

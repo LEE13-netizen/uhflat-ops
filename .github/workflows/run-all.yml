@@ -38,6 +38,14 @@ jobs:
         run: |
           set -o pipefail
           bash tools/qa/run-all.sh 2>&1 | tee run-all.log
+      - name: 실패 줄을 점검 결과에 보이기
+        if: failure()
+        run: |
+          # Actions 기록 화면을 못 여는 곳(작업 세션 · Ops)에서도 원인이 보이게, 실패 · 중단 줄을 점검 결과 표시(annotation)로 남긴다(최대 40줄)
+          grep -nE "\[(FAIL|ERROR)\]|^errors|시험 중단|예상 밖 실패|^ +실패:|결과: 실패|건너뜀|Error:|Timeout" run-all.log | head -40 | while IFS= read -r l; do
+            printf '::error title=run-all::%s\n' "$(printf '%s' "$l" | cut -c1-300 | sed 's/%/%25/g')"
+          done
+          tail -5 run-all.log | while IFS= read -r l; do printf '::notice title=run-all 끝::%s\n' "$(printf '%s' "$l" | cut -c1-300 | sed 's/%/%25/g')"; done
       - name: 기록 남기기
         if: always()
         uses: actions/upload-artifact@v4

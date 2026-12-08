@@ -26,7 +26,7 @@ const view = page => page.evaluate(() => {
   const vis = e => { if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
   const T = e => e ? e.innerText.replace(/\s+/g, ' ').trim() : '';
   return { fs: document.body.classList.contains('fsimple'), has: !!v, menu: vis(document.getElementById('menuBtn')),
-    rows: v ? [...v.querySelectorAll('.fsrow')].map(r => ({ id: r.dataset.fsrow, cls: r.className, t: T(r), go: T(r.querySelector('.fsgo')), nGo: r.querySelectorAll('.fsgo').length, subs: [...r.querySelectorAll('.fsb .fs2')].map(T), h: Math.round(r.getBoundingClientRect().height),
+    rows: v ? [...v.querySelectorAll('.fsrow')].map(r => ({ id: r.dataset.fsrow, cls: r.className, t: T(r), go: T(r.querySelector('.fsgo')), nGo: r.querySelectorAll('.fsgo').length, subs: [...r.querySelectorAll('.fsa .fs2')].map(T), h: Math.round(r.getBoundingClientRect().height),
       bh: [...r.querySelectorAll('button')].map(x => Math.round(x.getBoundingClientRect().height)) })) : [],
     sum: T(v && v.querySelector('.fssum')), news: T(v && v.querySelector('.fsnews')), fold: T(v && v.querySelector('.fsfold summary')), minis: v ? [...v.querySelectorAll('.fsm')].map(e => e.textContent.replace(/\s+/g, ' ').trim()) : [],   // 접힌 칸이라 textContent로 읽는다
     duty: v ? [...v.querySelectorAll('.fsduty button')].map(x => ({ t: T(x), b: x.dataset.dutyb || '' })) : [], end: !!(v && v.querySelector('[data-duty="end"]')),
@@ -77,7 +77,7 @@ const clickRow = async (page, title, sel) => { const r = page.locator('.fsrow', 
     rec('오늘 입실 객실 표시 · 위치 없는 업무 · 비번 변경 그림', /오늘 입실/.test(row(v, '전등 나감').t) && !/오늘 입실/.test(row(v, '에어컨 안 나옴').t) && /위치 없음/.test(row(v, '로비 문 삐걱').t) && /🔑 비번 변경/.test(row(v, '비번 바꾸기').t), row(v, '비번 바꾸기').t.slice(0, 50));
     rec('같은 객실 수리 30일 안 3번째 표시(ERR-048)', /🔁 30일 3번째/.test(row(v, '에어컨 안 나옴').t), row(v, '에어컨 안 나옴').t.slice(0, 80));
     rec('줄마다 큰 단추 1개 · 처음은 "▶ 시작"', v.rows.every(r => r.nGo === 1 && /▶ 시작/.test(r.go)), v.rows.map(r => r.go).join(' | '));
-    rec('객실 업무에는 "⏸ 보류" · "🚫 방 못 씀", 위치 없는 업무에는 보류만', row(v, '전등 나감').subs.join('|') === '⏸ 보류|🚫 방 못 씀' && row(v, '로비 문 삐걱').subs.join('|') === '⏸ 보류', row(v, '로비 문 삐걱').subs.join('|'));
+    rec('객실 업무에는 [오늘 가능] · [⛔ 조치 불가] · [🚫 방 못 씀], 위치 없는 업무에는 [오늘 가능] · [⛔ 조치 불가]만(2026-12-08 「보류」 → 「조치 불가」, 대표 결정 79)', row(v, '전등 나감').subs.join('|') === '오늘 가능|⛔ 조치 불가|🚫 방 못 씀' && row(v, '로비 문 삐걱').subs.join('|') === '오늘 가능|⛔ 조치 불가', row(v, '로비 문 삐걱').subs.join('|'));
     const base = row(v, '전등 나감');
     rec('줄 높이 150px 이하(기본 줄) · 단추 44px 이상 · 넘침 0 (390px)', base.h <= 150 && v.rows.every(r => r.bh.every(h => h >= 44)) && v.ov <= 0, `줄 ${base.h}px · 단추 최소 ${Math.min(...v.rows.flatMap(r => r.bh))}px · 넘침 ${v.ov}`);
     rec('새 업무 카드: 확인 안 한 시설 업무 수', /새 업무 5/.test(v.news) && /남은 일 5/.test(v.sum), `${v.news} · ${v.sum}`);
@@ -121,7 +121,7 @@ const clickRow = async (page, title, sel) => { const r = page.locator('.fsrow', 
     await page.locator('#dlg [data-fmpick="eta"]').nth(1).click(); await page.waitForTimeout(800);   // 모레 = 12/04
     t = await task(page, '에어컨 안 나옴'); ev = (await col(page, 'taskEvents')).filter(e => e.taskId === t.id); v = await view(page); r0 = row(v, '에어컨 안 나옴');
     let hv = ev.find(e => e.action === '보류') || {};
-    rec('예정일 1번 → 보류 · 이유 코드와 예정일이 이력에 남고(업무 문서에는 칸을 만들지 않음) 줄에 "부품 대기 · 예정 12/04" · [📅 예정일] 단추', t.status === '보류' && hv.note === '보류: 부품 대기' && hv.hold === 'part' && hv.eta === '2026-12-04' && !('eta' in t) && !('hold' in t) && /⏸ 보류 · 🧩 부품 대기 · 예정 12\/04/.test(r0.t) && /▶ 다시 시작/.test(r0.go) && r0.subs.includes('📅 예정일'), r0.t.slice(0, 80));
+    rec('예정일 1번 → 보류 · 이유 코드와 예정일이 이력에 남고(업무 문서에는 칸을 만들지 않음) 줄에 "부품 대기 · 예정 12/04" · [📅 예정일] 단추', t.status === '보류' && hv.note === '보류: 부품 대기' && hv.hold === 'part' && hv.eta === '2026-12-04' && !('eta' in t) && !('hold' in t) && /⛔ 조치 불가 · 🧩 부품 대기 · 예정 12\/04/.test(r0.t) && /▶ 다시 시작/.test(r0.go) && r0.subs.includes('📅 예정일'), r0.t.slice(0, 80));
     const od = await page.evaluate(id => { const C = window.OPS.Core, t = Object.assign({ id }, JSON.parse(localStorage.getItem('opsFrame:v1:tasks'))[id]), d = 864e5, n = Date.now(); return [C.isOverdue(t, n), C.isOverdue(t, n + 2 * d), C.isOverdue(t, n + 3 * d)]; }, t.id);
     rec('기한 초과 계산(한 곳): 예정일(12/04) 당일까지는 아님 · 다음 날부터 기한 초과', od[0] === false && od[1] === false && od[2] === true, JSON.stringify(od));
     await clickRow(page, '에어컨 안 나옴', '[data-fmopen="eta"]');

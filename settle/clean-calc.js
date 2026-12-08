@@ -207,11 +207,11 @@
         if (!kind) { issue("nokind", "청소 대상 목록에 없던 객실을 완료함(종류 없음) — 종류 확인"); return; }
         const type = mapType(b, st.rtype || rt);
         if (!type) { issue("notype", `객실구분 "${sv(st.rtype || rt) || "(빈칸)"}"을 정산 줄에 맞추지 못함 — 객실 마스터 확인`); return; }
-        // 더티룸(2026-12-08 대표 결정 43 · 49 = 가, 본관만): 청소 완료 때 [더티룸] 표시(done.dirty) = 재실 청소 1 + 배달 1 → 본관 D 재실에 배달 1을 더함
+        // 더티룸(2026-12-08 대표 결정 43 · 49 = 가, 같은 날 대표 지시 "신관도 더티룸 추가 기능 필요"): 청소 완료 때 [더티룸] 표시(done.dirty) = 재실 청소 1 + 배달 1
+        //   본관: 배달 1 → D 재실에 더함(= D 재실 단가 ×2) / 신관: 배달 1 → 신관 배달 단가(신관 배달 정산이 켜져 있을 때)
         const dirty = !!(d.done && d.done.dirty === true);
-        if (dirty && b === "main") R.dirty++;
-        if (dirty && b !== "main") issue("annexdirty", "신관 더티룸 표시 — 정산에 넣지 않음(더티룸은 본관만, 12-08 대표 결정)");
-        R.list.push({ room, row: "", type, kind, status: "count", reason: "OPS 완료 기록" + (dirty ? " · 더티룸" : ""), review: false, opt: "", done: true, memo: false, deliv: dirty && b === "main" ? 1 : 0 });
+        if (dirty) R.dirty++;
+        R.list.push({ room, row: "", type, kind, status: "count", reason: "OPS 완료 기록" + (dirty ? " · 더티룸" : ""), review: false, opt: "", done: true, memo: false, deliv: dirty ? 1 : 0 });
         return;
       }
       const type = mapType(b, rt);
@@ -224,7 +224,8 @@
     BL.forEach(b => {
       const R = recs[b]; if (!R) return;
       // 배달(문앞) = 더티룸 표시 건수(본관). 불출 완료는 정산 기준이 아님(12-08 대표 결정 49 — 더티룸은 청소표의 배달 기입과 같음). 직접 입력("실제")이 있으면 그것이 우선(delivery())
-      if (b === "main") { R.hasDelivCol = true; R.delivSum = R.dirty; R.delivSrc = "dirty"; }
+      R.hasDelivCol = true; R.delivSum = R.dirty; R.delivSrc = "dirty";
+      if (b !== "main" && R.dirty && !delivOn(book, b)) R.issues.push({ code: "annexdirty", room: "", row: "", text: `신관 더티룸 ${R.dirty}실 — 신관 배달 정산이 꺼져 있어 금액에 들어가지 않음(배달 줄에서 [신관 배달 정산 켜기])` });
       R.list.forEach(x => { if (!x.type || !KINDS.includes(x.kind)) return; if (x.status === "count") R.counts[x.type][x.kind]++; });
       book.days[day] = book.days[day] || {};
       book.days[day][b] = R;

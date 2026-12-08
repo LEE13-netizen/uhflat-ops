@@ -104,6 +104,7 @@
   // 파일 읽기
   function parse(text, fileName) {
     let p; try { p = JSON.parse(text); } catch (e) { throw new Error(fileName + ": JSON 파일이 아닙니다."); }
+    if (p && p.kind === "uhc-na-leftover" && p.ops && p.ops.kind === KIND) p = p.ops;   // 2026-12-08 na/ "남은 기록 내보내기" 파일: OPS용 부분(ops)만 읽는다(보관 원문 data는 쓰지 않음)
     if (!p || p.kind !== KIND) throw new Error(fileName + ": 나이트 오딧 \"OPS로 자료 전달\"(예전 이름: 관리자에게 보내기)로 만든 파일이 아닙니다.");
     const recs = p.records || {};
     const meta = { file: String(fileName || ""), by: String(p.by || "(미상)"), device: String(p.device || "x"), exportedAt: Number(p.exportedAt) || 0, build: String(p.build || ""), v: p.v || 1 };

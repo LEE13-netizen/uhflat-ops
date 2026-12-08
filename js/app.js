@@ -2031,6 +2031,10 @@
           btn: `<button type="button" class="btn main" data-svc="${act[0]}" data-id="${esc(x.id)}">${esc(act[1])}</button><button type="button" class="btn" data-room="${esc(x.id)}">객실 보기</button>`,
           sub: x.type === "out" ? (s.start && !s.cleaned ? "청소 중" : s.cleaned ? "점검" : "퇴실 청소") : "재실 청소", q: qBtn(`data-svc="${act[0]}" data-id="${esc(x.id)}"`, act[2]) };
       }) });
+      // [web] 2026-12-08 키핑 부서장 · 책임: 린넨 사용량이 튄 날(설계 5-3 · 6-2). 다른 할 일 뒤(맨 마지막 묶음) · 0일이면 묶음이 비어 줄이 안 보임
+      const spk = OPS.HkLinen && (b === st.rb || b === "all") && hkUseCan() && (!OPS.Auth || OPS.Auth.owner || OPS.Auth.head || OPS.Auth.lead) ? OPS.HkLinen.spikeDays(st.snaps) : 0;
+      if (spk) G.push({ k: "lnspk", label: "린넨 사용량이 튄 날", n: spk, agg: true, items: [{ no: spk + "일", t: `린넨 사용량이 튄 날 ${spk}일(최근 14일)`, why: "점유 객실당 수건이 평소(최근 28일 가운데 값)보다 1.3배 넘게 많거나 0.7배보다 적은 날입니다. 미입력 · 고침이 많았는지 먼저 봅니다.",
+        btn: `<button type="button" class="btn main" data-tab="desk">린넨 사용량 보기</button>`, sub: "재고 화면 「린넨 사용량」", q: qBtn(`data-tab="desk"`, "보기") }] });
       return { groups: G, idle: { t: anyMine ? `${me}님 담당 방에 지금 할 청소가 없습니다` : "지금 할 청소가 없습니다", why: "프론트가 퇴실 완료를 누르거나 재실 요청이 오면 여기에 뜹니다." } };
     }
     if (r === "FO") {
@@ -2313,6 +2317,56 @@
     jumpTo(d);
   }
 
+  // ---------- [web] 2026-12-08 청소 · 재실표 새 폼 1차(대표 결정 74 = 가 · docs/청소재실표-새폼-설계.md) ----------
+  // 부서장 · 프론트 「청소 · 재실」 맨 위: 연동 줄 + 요약 칩 4개 + [표 | 판]. 표 = 청소표 줄 순서(객실청소 → 재실청소 → 전체재실 · 그 안에 객실구분),
+  //   칸 = 호수 · 객실구분 · 청소 · 담당(+ 청소표와 다름) · 요청 · 상태 · 린넨(걷음 자리만) · 다음 단추 1개. 판 = 층마다 한 줄, 칸 = 객실, 누르면 방 창.
+  //   단추는 기존 단계 단추(data-svc)를 그대로 쓴다 → 저장 · 린넨 자동 기록 · 서버 규칙(0032 프론트 처리)이 같다. 도어락 · 연락처 · 메모 원문은 넣지 않는다.
+  //   룸메이드(일반 · 업체) 화면은 그대로. 아래 기존 목록은 2차 PR에서 정리한다.
+  const ctShow = () => st.role === "FO" || OPS.isMgr(st.role) || (st.role === "HK" && (asgUi() || OPS.headOf("HK")));
+  const ctRows = list => list.filter(x => x.type === "out" || (x.s && x.s.done) || OPS.Svc.hkTodo(x));
+  const ctBlock = x => x.type === "out" && !(x.s && (x.s.co || x.s.done || x.s.ext)) && (OPS.Svc.foNeeds(x) || !!(x.s && x.s.stillIn));
+  const ctLeft = x => !(x.s && (x.s.done || x.s.ext));
+  const ctDone = x => x.type === "out" ? !!(x.s && x.s.done && !x.s.ext) : false;
+  function ctNext(x) {   // [이름, data-svc] — 줄마다 다음 한 단계만
+    const s = x.s || {};
+    if (s.done || s.ext) return null;
+    if (x.type !== "out") return ["청소 완료", "done"];
+    if (!s.co) return st.role === "HK" ? ["퇴실 확인·시작", "hkcostart"] : ["퇴실 완료", "co"];
+    if (!s.start) return ["청소 시작", "start"];
+    if (!s.cleaned) return ["청소 끝", "cleaned"];
+    return ["점검 끝", "done"];
+  }
+  const ctReq = x => { const s = x.s || {}; if (x.type === "out") return s.prio ? "입실 " + s.prio.time : s.late ? "레이트 " + s.late.time : ""; const r = s.reply; return r && r.type === "time" ? (r.window || "") : r ? "요청만" : ""; };
+  const ctKind = k => KIND_CLS[k] ? `<span class="kd ${KIND_CLS[k][0]} ctk" title="${esc(kindLabel(k))}"><span class="ctkl">${esc(kindLabel(k))}</span><span class="ctks" aria-hidden="true">${k === "객실청소" ? "퇴실" : k === "전체재실" ? "전체" : "재실"}</span></span>` : esc(k || "");   // 휴대폰은 짧은 이름(퇴실 · 재실 · 전체 — 배정 화면 층별 보기와 같은 말)
+  function ctSort(L) {
+    const ki = k => { const i = ASG_KINDS.indexOf(k); return i < 0 ? 9 : i; };
+    return L.slice().sort((a, c) => ki(a.kind) - ki(c.kind) || (!asgTypeOf(a)) - (!asgTypeOf(c)) || asgTypeOf(a).localeCompare(asgTypeOf(c)) || a.r.no.localeCompare(c.r.no, "ko", { numeric: true }));
+  }
+  function ctSync() {   // 0041 전: 올린 시각 · 아직 안 올림. 0041 뒤 같은 자리에 "반영 n분 전 · 바뀐 방 n" · 멈춤 띠(설계 0041 9장)
+    const dd = dayDoc(st.rdate) || {}, c = (dd.src || {}).clean;
+    if (sheetMissing()) return `<p class="ctsync warn" role="status">📄 <b>오늘 청소표 아직 안 올림</b> · 올리면 담당 · 청소 종류가 바로 표에 들어옵니다</p>`;
+    return `<p class="ctsync" role="status">📄 ${c ? `청소표 올림 <b>${esc(hm(c.at).split(" ")[1] || hm(c.at))}</b>` : "청소표 없음 — 예약표 기준"}</p>`;
+  }
+  function ctCard(list) {
+    if (!ctShow() || !(dayDoc(st.rdate) || manualOn(st.rdate))) return "";
+    const all = ctSort(ctRows(list)), f = st.ctF || "", v = mem.get("ctView", "table") === "board" ? "board" : "table";
+    const n = { left: all.filter(ctLeft).length, ok: all.filter(ctDone).length, blk: all.filter(ctBlock).length, diff: all.filter(x => sheetDiff(x.id)).length };
+    const pick = { left: ctLeft, ok: ctDone, blk: ctBlock, diff: x => !!sheetDiff(x.id) }[f];
+    const L = pick ? all.filter(pick) : all;
+    const chip = (k, t, c) => `<button type="button" class="ctc ${k === "blk" && c ? "hot" : k === "diff" && c ? "warn" : ""}" data-ctf="${k}" aria-pressed="${f === k}" ${c || f === k ? "" : "disabled"}>${t} <b>${c}</b></button>`;
+    const st0 = x => { const c = cleanStage(x); return c ? `<span class="ctst cs-${c.k}"><b aria-hidden="true">${CS[c.k][0]}</b>${esc(c.t)}</span>` : ""; };
+    const who = x => { const a = asgOf(x.id), d = sheetDiff(x.id); return `${a ? esc(a) : `<span class="ctnone">없음</span>`}${d ? ` <span class="ctdiff" title="청소표: ${esc(d.from || "담당 없음")}">청소표와 다름</span>` : ""}`; };
+    const btn = x => { const a = ctNext(x); return a ? `<button type="button" class="btn ctgo" data-svc="${a[1]}" data-id="${esc(x.id)}">${esc(a[0])}</button>` : ""; };
+    let body;
+    if (!L.length) body = `<div class="empty">${f ? "해당하는 방이 없습니다." : "오늘 청소할 방이 없습니다."}</div>`;
+    else if (v === "table") body = `<div class="ctwrap"><table class="ct"><thead><tr><th>호수</th><th class="ctm">객실구분</th><th>청소</th><th>담당</th><th class="ctm">요청</th><th>상태</th><th class="ctm">린넨</th><th aria-label="다음 할 일"></th></tr></thead><tbody>${L.map(x => `<tr class="${tyCls(x)}" data-ctrow="${esc(x.id)}"><td class="ctno"><button type="button" class="lnk ctroom" data-room="${esc(x.id)}" aria-label="${esc(rLabel(x.r))}">${esc(x.r.no)}</button></td><td class="ctm">${esc(asgTypeOf(x))}</td><td>${ctKind(x.kind)}</td><td class="ctwho">${who(x)}</td><td class="ctm">${esc(ctReq(x))}</td><td>${st0(x)}</td><td class="ctm"><span class="ctslot">걷음</span></td><td>${btn(x)}</td></tr>`).join("")}</tbody></table></div>`;
+    else { const F = new Map(); L.forEach(x => { const k = floorOf(x.r.no); (F.get(k) || F.set(k, []).get(k)).push(x); });
+      body = `<div class="ctb">${[...F.keys()].sort((a, c) => +a - +c).map(k => `<div class="ctfl"><span class="ctfn">${esc(k)}층</span><div class="ctcells">${F.get(k).map(x => { const c = cleanStage(x) || { k: "pre", t: "" }, a = asgOf(x.id), d = sheetDiff(x.id);
+        return `<button type="button" class="ctcell cs-${c.k}${d ? " d" : ""}" data-room="${esc(x.id)}" aria-label="${esc(rLabel(x.r))} ${esc(x.kind)} ${esc(c.t)}${a ? " 담당 " + esc(a) : " 담당 없음"}${d ? " 청소표와 다름" : ""}"><b>${esc(x.r.no)}</b><small>${esc(c.t)}</small><small>${a ? esc(a) : "담당 없음"}</small></button>`; }).join("")}</div></div>`).join("")}<p class="sub hint">칸을 누르면 그 방 창이 열립니다 · 주황 테두리 = 청소표와 다름</p></div>`; }
+    return `<section class="card ctcard" id="ctCard"><div class="rbar"><h2 style="margin:0">청소표</h2><div class="chips ctv" role="group" aria-label="보기"><button type="button" data-ctv="table" aria-pressed="${v === "table"}">표</button><button type="button" data-ctv="board" aria-pressed="${v === "board"}">판</button></div></div>
+      ${ctSync()}<div class="ctchips" role="group" aria-label="걸러 보기">${chip("left", "남은", n.left)}${chip("ok", "입실 가능", n.ok)}${chip("blk", "막힘", n.blk)}${chip("diff", "청소표와 다름", n.diff)}</div>${body}</section>`;
+  }
+
   function svcView() {
     const M = boardM();
     if (M === DEMO && st.store !== "db") return connCard("청소·재실");
@@ -2333,29 +2387,32 @@
     // [web] 요약: 재실 줄 · 퇴실 줄로 나누고, 숫자를 누르면 아래 그 단락으로 바로 간다(접혀 있으면 펼침)
     const sv = svcCounts(list);
     const go = (k, label, n, cls) => `<button type="button" class="svn ${cls || ""}" data-svgo="${k}" ${n ? "" : "disabled"}>${esc(label)} <b>${n}</b></button>`;
-    const head = `<section class="card"><div class="rbar" style="margin-bottom:6px"><h2 style="margin:0">청소·재실</h2>
-        <div class="chips dates">${dates.map(x => `<button type="button" data-rdate="${esc(x)}" aria-pressed="${x === st.rdate}">${esc(x.slice(5).replace("-", "/"))}${x === today ? " 오늘" : ""}</button>`).join("")}</div>
-        ${bPick(() => `<div class="chips bldc">${M.buildings.map(b => { const n = svcRows().filter(x => x.r.b === b.id).length; return `<button type="button" data-svcb="${esc(b.id)}" aria-pressed="${b.id === st.svcB}">${esc(b.name)}${n ? ` <b>${n}</b>` : ""}</button>`; }).join("")}</div>`)}</div>
-      ${d ? `<div class="svqrow"><input id="svq" type="search" inputmode="numeric" placeholder="호수 검색" value="${esc(st.svq || "")}" aria-label="청소·재실 호수 검색">${svq ? `<span class="sub" style="margin:0">「${esc(svq)}」 ${list.length}실</span>` : ""}</div>` : ""}
-      ${d ? `<div class="svsum">
+    const ctOn = ctShow() && !!d;   // [web] 2026-12-08 새 폼: 표 카드를 보는 사람은 요약 숫자 · 동 숫자 · 설명을 표 아래로(첫 화면에 표가 먼저)
+    const sumBlk = `      ${d ? `<div class="svsum">
         <div class="svl"><button type="button" class="svh stay" data-svgo="stay">재실 <b>${sv.stay}</b></button><div class="svi">${go("sNo", "요청 없음", sv.sNo, "nreq cs cs-pre")}${go("sReq", "청소 요청", sv.sReq, "cs cs-wait")}${go("sX", "청소 X", sv.sX, "cs cs-x")}${go("sDone", "완료", sv.sDone, "cs cs-ok")}${sv.sRule ? go("sRule", "고정 규칙", sv.sRule, "cs cs-x") : ""}${sv.sForce ? go("stay", (+OPS.CTX.forceDays || 7) + "일 점검", sv.sForce, "force cs cs-wait") : ""}</div></div>
         <div class="svl"><button type="button" class="svh out" data-svgo="out">퇴실 <b>${sv.out}</b></button><div class="svi">${go("oPre", "퇴실 전", sv.oPre, "cs cs-pre")}${go("oIng", "퇴실 완료·청소 중", sv.oIng, "cs cs-ing")}${go("oRdy", "입실 가능", sv.oRdy, "cs cs-ok")}${sv.oExt ? go("oExt", "연장", sv.oExt, "cs cs-x") : ""}</div></div>
         ${sm.ack ? `<button type="button" class="needbtn svack" data-svgo="ack">키핑 미확인 <b>${sm.ack}</b> 보기</button>` : ""}
       </div>` : ""}
       ${d ? houseLine(multiB() ? st.svcB : null) : ""}${staleLine()}
       <details class="svhelp hint"><summary>처리 순서·청소 종류 설명</summary><p class="sub" style="margin:6px 0 0">${kindChip("전체재실")} 침구·욕실·바닥까지 전체. 체크인 후 ${(+OPS.CTX.stayCycle || 3) - 1}박 지난 날부터 ${+OPS.CTX.stayCycle || 3}일마다(지난 청소표의 마지막 전체재실 날 기준, 못 하면 다음 날로 이월) · <span class="kd force">${+OPS.CTX.forceDays || 7}일 점검</span> 요청이 없어도 ${+OPS.CTX.forceDays || 7}일째마다 전체재실 · ${kindChip("재실청소")} 그 사이 날 쓰레기·수건·정리 · ${kindChip("객실청소")} 퇴실한 객실(청소표의 객실청소). 색은 청소표와 같습니다. 청소표를 올리면 청소표 값이 우선입니다.</p>
-        <ul class="sub svsteps"><li><b>재실</b> 외출 시각~복귀 예정 시각(모르면 "복귀 모름")·요청 종류 입력 → 키핑 확인 → 완료. 요청이 없으면 청소하지 않습니다.</li><li><b>퇴실</b> 퇴실 완료 → 키핑 확인 → 완료. 비밀번호를 제공한 객실은 퇴실 완료 때 비번 변경 업무가 생깁니다.</li></ul></details>
+        <ul class="sub svsteps"><li><b>재실</b> 외출 시각~복귀 예정 시각(모르면 "복귀 모름")·요청 종류 입력 → 키핑 확인 → 완료. 요청이 없으면 청소하지 않습니다.</li><li><b>퇴실</b> 퇴실 완료 → 키핑 확인 → 완료. 비밀번호를 제공한 객실은 퇴실 완료 때 비번 변경 업무가 생깁니다.</li></ul></details>`;
+    const head = `<section class="card"><div class="rbar" style="margin-bottom:6px"><h2 style="margin:0">청소·재실</h2>
+        <div class="chips dates">${dates.map(x => `<button type="button" data-rdate="${esc(x)}" aria-pressed="${x === st.rdate}">${esc(x.slice(5).replace("-", "/"))}${x === today ? " 오늘" : ""}</button>`).join("")}</div>
+        ${bPick(() => `<div class="chips bldc">${M.buildings.map(b => { const n = svcRows().filter(x => x.r.b === b.id).length; return `<button type="button" data-svcb="${esc(b.id)}" aria-pressed="${b.id === st.svcB}">${esc(b.name)}${n ? ` <b>${n}</b>` : ""}</button>`; }).join("")}</div>`)}</div>
+      ${d ? `<div class="svqrow"><input id="svq" type="search" inputmode="numeric" placeholder="호수 검색" value="${esc(st.svq || "")}" aria-label="청소·재실 호수 검색">${svq ? `<span class="sub" style="margin:0">「${esc(svq)}」 ${list.length}실</span>` : ""}</div>` : ""}
+      ${ctOn ? "" : sumBlk}
     </section>`;
     const tools = (st.role === "FO" || OPS.isMgr(st.role)) ? frontTools(M) : "";
+    const ctSum = ctOn ? `<section class="card svsumc" aria-label="재실 · 퇴실 요약">${sumBlk}</section>` : "";
     if (!d) return head + tools + `<div class="empty">${esc(st.rdate)} 객실 상태가 없습니다. 예약표를 반영하거나 예약을 직접 추가하면 재실·퇴실 목록이 생깁니다.</div>`;
     if (st.role === "HK") {
       const hv = hkView(list, listAllB), mineNow = !st.asgWho && !!myName() && mem.get("hkMine", "1") === "1";
       // [web] "내 방"일 때 동 전체 숫자는 접어 둔다(내 목록이 첫 화면에 보이게)
       const h = mineNow ? `<details class="hfold"><summary>동 전체 현황 보기 (날짜·본관/신관·숫자)</summary>${head}</details>` : head;
-      return hv.bar + h + asgCard(listAllB) + prevCard() + vipSection() + hv.body;
+      return hv.bar + h + ctCard(list) + ctSum + asgCard(listAllB) + prevCard() + vipSection() + hv.body;
     }   // [web] 키핑은 "내 방" 줄을 맨 위에
     if (st.role === "FM") return head + `<section class="card"><p class="sub hint">시설 역할은 보기만 합니다. 청소 중 발견한 시설 이상은 키핑이 객실에서 업무로 등록합니다.</p>${foView(list, true)}</section>`;
-    return head + noteCard() + asgCard(listAllB) + prevCard() + vipSection() + foView(list, false) + tools;
+    return head + ctCard(list) + ctSum + noteCard() + asgCard(listAllB) + prevCard() + vipSection() + foView(list, false) + tools;
   }
 
   // ---------- [web] 2026-12-07 린넨 투입 자동 기록(2026-12-06 대표 결정 · docs/린넨-재고-설계.md 3-1 · 3-2 ① · 3-4) ----------
@@ -2458,7 +2515,7 @@
   function lnCard(M) {
     const can = lnCan(), has = !!st.lnCfg && lnHasSets(), miss = lnMissing(M), T = lnToday(), TY = lnTypes(M);
     const noType = miss.filter(r => !lnTypeOf(r)), noMap = miss.length - noType.length;
-    const tot = T ? `<p class="lntot">오늘 객실 투입(청소 기록 합계): <b data-noi18n>${esc(lnTxt(T))}</b> · ${T.rooms}실${T.edit ? ` (고침 ${T.edit}실)` : ""}${T.none ? ` · <span class="warnt">미입력 ${T.none}실</span>` : ""}</p>` : "";
+    const tot = T ? `<p class="lntot">오늘 객실 투입(청소 기록 합계): <b data-noi18n>${esc(lnTxt(T))}</b> · ${T.rooms}실${T.edit ? ` (고침 ${T.edit}실)` : ""}${T.none ? ` · <span class="warnt">미입력 ${T.none}실</span>` : ""}${OPS.HkLinen ? `<span class="lnrc">${esc(OPS.HkLinen.rcTodayTxt(OPS.HkLinen.rcToday(st.svc)))}</span>` : ""}</p>` : "";   // [web] 2026-12-08 걷음 합계(web/hk-linen.js)
     const warn = !has ? `<p class="lnwarn" role="status">린넨 기준표 없음 — 청소 완료 때 린넨이 자동으로 기록되지 않습니다.${can ? " 아래 인실별 기본 수량을 넣어 주십시오." : " 키핑 부서장이 넣습니다."}</p>`
       : miss.length ? `<p class="lnwarn" role="status">인실 모르는 방 <b>${miss.length}</b>실 — 이 방들은 린넨을 자동으로 기록하지 않습니다.${noMap ? ` 인실을 정하지 않은 타입 ${noMap}실은 아래 표에서 정합니다.` : ""}${noType.length ? ` 타입이 빈 방 ${noType.length}실은 예약표에 타입을 적어 다시 올리면 채워집니다 <span class="hvnos" data-noi18n>(${esc(lnRoomNos(noType))})</span>.` : ""}</p>` : `<p class="okline">모든 객실의 인실을 압니다.</p>`;
     const setRows = LN_CAPS.map(n => { const s = lnSetOf(n) || {}; return `<tr><th scope="row">${n}인실</th>${LN_ITEMS.map(([k, name]) => `<td>${can ? `<input type="number" inputmode="numeric" min="0" max="20" id="lns-${n}-${k}" value="${s[k] == null ? "" : s[k]}" aria-label="${n}인실 ${name}">` : `<span data-noi18n>${s[k] == null ? "—" : s[k]}</span>`}</td>`).join("")}</tr>`; }).join("");
@@ -7019,6 +7076,10 @@
       }, 50);
       return;
     }
+    const ctf = e.target.closest("[data-ctf]");
+    if (ctf) { st.ctF = st.ctF === ctf.dataset.ctf ? "" : ctf.dataset.ctf; render(); return; }
+    const ctv = e.target.closest("[data-ctv]");
+    if (ctv) { mem.set("ctView", ctv.dataset.ctv); render(); return; }
     const sg = e.target.closest("[data-svgo]");
     if (sg) { svGo(sg.dataset.svgo); return; }
     const bm = e.target.closest("[data-bmode]");

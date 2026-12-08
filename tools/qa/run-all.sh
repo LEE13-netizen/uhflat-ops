@@ -117,6 +117,8 @@ PY2
 else echo "건너뜀: playwright 없음"; fi
 say "6. 배포 버전(휴대폰 캐시)"
 bash "$QA/ops-v-check.sh" || FAIL=1
+say "6-1. 서버 쓰기 규칙 0040(청소표 올리기 키핑 부서장) — 청소표 가지 말고는 그 전 규칙과 글자까지 같은지"
+node "$QA/guard-0040-diff-test.js" | grep -E "^\[FAIL\]|ALL PASS|실패"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
 say "7. 야간 검수 저장 연결(나이트 오딧 2차, DB 규칙 0030 — 서버 모음 · 판 확인 · 로그인 없음 막기)"
 node "$QA/na-store-test.js" "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
 say "8. 정산 엔진 분리(청소 · DB 변환 · 예약표·플랫폼·월 매출 — na/ 원본과 글자 · 결과가 같은지. 월 매출 실제 대조는 화면 시험 ui-settle-month)"

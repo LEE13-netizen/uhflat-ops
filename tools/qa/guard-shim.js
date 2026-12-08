@@ -64,7 +64,21 @@ window.__naGuard = function (op, c, id, data, staff) {
         }
       }
     } else if (c === "property" || c === "roomDays" || c === "stayIndex") {
-      if (r !== "FO") return c + " 저장을 " + r + " 부서가 함";
+      if (r !== "FO") {
+        // 0040 청소표 올리기: 키핑 부서장 · 키핑 책임 매니저(개인 계정)는 roomDays의 청소표 칸(cleanSheet · assign · requests · src.clean · date)만 저장한다.
+        //   로그인 없는 시험판에는 직급이 없어 키핑 부서면 통과시킨다(단추를 부서장급에게만 보이는지는 화면 시험이 본다). 예약 칸 · property · stayIndex는 계속 프론트만
+        const A = window.OPS && window.OPS.Auth;
+        if (!(c === "roomDays" && (A ? (A.dept === "HK" && (A.head || A.lead) && A.kind === "personal") : r === "HK"))) return c + " 저장을 " + r + " 부서가 함";
+        const o = old || {}, n = neu || {};
+        for (const k of new Set(Object.keys(n).concat(Object.keys(o)))) {
+          if (k === "id" || same(o[k] == null ? null : o[k], n[k] == null ? null : n[k])) continue;
+          if (k === "cleanSheet" || k === "assign" || k === "requests") { if (n[k] != null && (typeof n[k] !== "object" || Array.isArray(n[k]))) return "청소표 " + k + " 칸 형식"; continue; }
+          if (k === "date") { if (n.date !== id) return "날짜 칸(" + n.date + ")이 문서 날짜(" + id + ")와 다름"; continue; }
+          if (k === "src") { const x = Object.assign({}, n.src || {}), y = Object.assign({}, o.src || {}); delete x.clean; delete y.clean; if (!n.src || typeof n.src !== "object" || !same(x, y)) return "키핑이 src.clean 말고 다른 올린 기록을 바꿈"; continue; }
+          return "roomDays의 " + k + " 칸(프론트만)을 키핑이 바꿈";
+        }
+        return null;
+      }
       if (c === "property" && id === "main") { const n1 = nRooms(neu), n0 = old ? nRooms(old) : 0; if (n1 === 0 || n1 < n0) return "객실 목록 " + n0 + "→" + n1; }
     } else if (c === "roomSvc") {
       // 0021: 청소 종류·재실 요청·VIP·레이트·연장·우선 준비·비번 제공·프론트 확인 칸은 프론트(관리자 포함)만

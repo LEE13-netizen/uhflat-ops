@@ -171,6 +171,83 @@
       document.body.appendChild(s);
     })(0);
   }
+  // ---------- [web] 2026-12-07 직원 보호 서약(대표 결정 12-07 · DB 규칙 0034) ----------
+  //   로그인 직후: 현재 판(web/pledge.js ver)에 동의한 기록이 서버에 있는 계정만 업무 화면으로 간다. 처음 한 번 + 판이 오르면 다시.
+  //   기록은 서버 표 staff_pledges에 추가만 된다(계정 · 시각 · 지점은 서버가 채움). 저장에 실패하면 넘어가지 않고 [다시 보내기].
+  //   서버에 0034가 아직 없으면(표 없음) 서약을 띄우지 않고 예전처럼 시작한다 — 기록할 곳이 없는 동의를 받지 않는다(0034 적용 즉시 켜짐).
+  //   같은 창에서 새로고침할 때마다 서버에 묻지 않도록 "이 계정 · 이 판 확인함"을 이 창(sessionStorage)에만 적어 둔다(권한 근거가 아님)
+  const PL = { on: false, checked: false, busy: false, err: false, chk: false };   // chk = 동의 기록 확인 실패 화면
+  const plKey = () => "ops.pledge:" + ((OPS.Auth && OPS.Auth.uid) || "");
+  // 서약을 건너뛰는 경우는 하나뿐: 서버가 "그 표가 없다"고 답할 때(0034 적용 전). 코드로만 판단한다(PostgREST PGRST205 · Postgres 42P01).
+  //   연결 끊김 · 401 · 403 · 5xx · 시간 초과 · 그 밖의 오류는 건너뛰지 않고 막는다(다시 확인).
+  //   ※ 이 건너뜀은 0034를 운영 DB에 넣은 뒤 바로 다음 PR에서 지운다(표가 실수로 사라졌을 때 조용히 넘어가지 않게 — Ops 2026-12-07). 시험: tools/qa/ui-pledge.js ⑦
+  const plMissing = e => !!e && (e.code === "PGRST205" || e.code === "42P01");
+  const PL_WAIT = 8000;
+  async function pledgeState() {   // "ok" 동의함 · "need" 동의 필요 · "off" 표 없음(0034 전) · "fail" 확인하지 못함
+    const P = window.OPS_PLEDGE; if (!P || !OPS.Auth) return "off";
+    try { if (TAB.getItem(plKey()) === String(P.ver)) return "ok"; } catch (e) {}
+    try {
+      const r = await Promise.race([sb.from("staff_pledges").select("version").eq("user_id", OPS.Auth.uid).gte("version", P.ver).limit(1), new Promise(ok => setTimeout(() => ok({ error: { code: "timeout" } }), PL_WAIT))]);
+      if (r.error) return plMissing(r.error) ? "off" : "fail";
+      return Array.isArray(r.data) ? (r.data.length ? "ok" : "need") : "fail";
+    } catch (e) { return "fail"; }
+  }
+  const plDone = () => { try { TAB.setItem(plKey(), String(window.OPS_PLEDGE.ver)); } catch (e) {} PL.on = false; startApp(); };
+  async function enter() {
+    const s = await pledgeState();
+    if (s === "need" || s === "fail") { Object.assign(PL, { on: true, checked: false, busy: false, err: false, chk: s === "fail" }); const g = $("gate"); g.hidden = false; g.classList.remove("over"); renderPledge(); return; }
+    if (s === "ok") { plDone(); return; }
+    PL.on = false; startApp();
+  }
+  function renderPledge() {
+    const P = window.OPS_PLEDGE, T = gEn() ? P.en : P.ko, A = OPS.Auth || {};
+    const who = A.kind === "personal" ? (A.name || "") + (A.title ? " " + A.title : "") : (A.label || "");
+    $("gate").classList.remove("gsp");
+    if (PL.chk) {   // 동의 기록을 확인하지 못함: 서약도 업무 화면도 보여 주지 않고 다시 확인만
+      $("gate").innerHTML = `<div class="gbox gpl" id="gPledge">${langBtn()}
+        <h1 class="gpl-t">${esc(T.title)}</h1>
+        <div class="gmsg ${PL.busy ? "" : "err"}" role="status">${esc(PL.busy ? T.checking : T.checkFail)}</div>
+        <button type="button" class="gpl-go" id="gPlRe" ${PL.busy ? "disabled" : ""}>${esc(T.recheck)}</button>
+        <button type="button" class="gback" id="gPlOut" ${PL.busy ? "disabled" : ""}>${esc(T.outPlain)}</button>
+      </div>`;
+      return;
+    }
+    $("gate").innerHTML = `<div class="gbox gpl" id="gPledge">${langBtn()}
+      <h1 class="gpl-t">${esc(T.title)}</h1>
+      <p class="gpl-top">${esc(T.top)}</p>
+      <ol class="gpl-l">${T.items.map(x => `<li>${esc(x)}</li>`).join("")}</ol>
+      <p class="gpl-n">${esc(T.note)}</p>
+      <label class="gpl-c"><input type="checkbox" id="gPlChk" ${PL.checked ? "checked" : ""} ${PL.busy ? "disabled" : ""}><span>${esc(T.check)}</span></label>
+      <div class="gmsg ${PL.err ? "err" : ""}" role="status">${esc(PL.busy ? T.saving : PL.err ? T.fail : PL.checked ? "" : T.hint)}</div>
+      <button type="button" class="gpl-go" id="gPlGo" ${PL.checked && !PL.busy ? "" : "disabled"}>${esc(PL.err ? T.retry : T.go)}</button>
+      <p class="gpl-v">${who ? esc(who) + " · " : ""}${esc(T.ver)} ${P.ver}</p>
+      <button type="button" class="gback" id="gPlOut" ${PL.busy ? "disabled" : ""}>${esc(T.out)}</button>
+    </div>`;
+  }
+  async function pledgeAgree() {
+    if (!PL.checked || PL.busy) return;
+    PL.busy = true; PL.err = false; renderPledge();
+    let ok = false;
+    try {
+      const { error } = await sb.from("staff_pledges").insert({ version: window.OPS_PLEDGE.ver, lang: gEn() ? "en" : "ko" });
+      ok = !error || error.code === "23505" || /duplicate key/i.test(error.message || "");   // 같은 계정 · 같은 판이 이미 있음(다른 창에서 먼저 동의) = 저장된 것
+    } catch (e) { ok = false; }
+    PL.busy = false;
+    if (ok) { plDone(); return; }
+    PL.err = true; renderPledge();
+  }
+  document.addEventListener("change", e => {   // 다시 그리지 않고 단추 · 안내만 바꾼다(체크 칸의 글쇠 초점 유지)
+    if (!PL.on || !e.target || e.target.id !== "gPlChk") return;
+    PL.checked = e.target.checked; $("gPlGo").disabled = !PL.checked || PL.busy;
+    if (!PL.err) { const T = gEn() ? window.OPS_PLEDGE.en : window.OPS_PLEDGE.ko, m = document.querySelector("#gPledge .gmsg"); if (m) m.textContent = PL.checked ? "" : T.hint; }
+  });
+  document.addEventListener("click", e => {
+    if (!PL.on) return;
+    if (e.target.closest("#gPlGo")) { pledgeAgree(); return; }
+    if (e.target.closest("#gPlRe")) { if (!PL.busy) { PL.busy = true; renderPledge(); enter(); } return; }
+    if (e.target.closest("#gPlOut")) { if (!PL.busy) lock(); return; }
+  });
+
   function afterApp() {
     addHeader();
     startIdle();
@@ -412,14 +489,14 @@
       }
       if (A.owner) { try { localStorage.setItem("opsFrameUi:role", S.dept); } catch (e) {} }
       if (A.mustChangePin) { showChangePin(true); return; }
-      startApp();
+      enter();
     } else {
       S.busy = true; S.msg = "확인 중…"; S.err = false; renderGate();
       const { data, error } = await sb.auth.signInWithPassword({ email: S.pick.email, password: "uhops-" + S.pin });
       S.busy = false; S.pin = "";
       if (error || !data.user) { S.msg = error && /fetch|network/i.test(error.message) ? "인터넷 연결을 확인해 주십시오" : "PIN이 맞지 않습니다"; S.err = true; renderGate(); return; }
       if (!(await setSession(data.user))) { await sb.auth.signOut(); S.msg = "사용할 수 없는 계정입니다"; S.err = true; renderGate(); return; }
-      startApp();
+      enter();
     }
   }
 
@@ -455,7 +532,7 @@
       const r = await OPS.callFn("change-pin", { current_pin: C.cur, new_pin: C.a });
       if (r.status !== 200) { Object.assign(C, { step: r.status === 401 ? 0 : 1, cur: r.status === 401 ? "" : C.cur, a: "", b: "", msg: r.data.error || "바꾸지 못했습니다", err: true }); renderChange(); return; }
       OPS.Auth.mustChangePin = false;
-      if (C.forced) startApp(); else { $("gate").hidden = true; $("gate").classList.remove("over"); alert(tr("PIN을 바꿨습니다.")); }
+      if (C.forced) enter(); else { $("gate").hidden = true; $("gate").classList.remove("over"); alert(tr("PIN을 바꿨습니다.")); }
       return;
     }
     renderChange();
@@ -478,9 +555,10 @@
     if (e.target.closest("#gLang")) {   // 2026-12-07 영문 전환: 이 기기에 저장하고 지금 화면을 다시 그린다(적던 이름은 그대로)
       try { localStorage.setItem(LANG_KEY, gEn() ? "ko" : "en"); } catch (er) {}
       document.documentElement.lang = gEn() ? "en" : "ko";
-      if (isChange()) renderChange(); else { if ($("gId")) S.id = $("gId").value; if ($("gSuName") && S.su) S.su.name = $("gSuName").value; renderGate(); }
+      if (PL.on) renderPledge(); else if (isChange()) renderChange(); else { if ($("gId")) S.id = $("gId").value; if ($("gSuName") && S.su) S.su.name = $("gSuName").value; renderGate(); }
       return;
     }
+    if (PL.on) return;   // 서약 화면: 아래 로그인 단추 처리로 내려가지 않는다
     if (isChange()) {
       if (e.target.closest("#cOut")) { lock(); return; }
       if (e.target.closest("#cCancel")) { g.hidden = true; g.classList.remove("over"); return; }
@@ -506,7 +584,7 @@
   });
   document.addEventListener("submit", e => { if (e.target && e.target.id === "gSuForm") { e.preventDefault(); suName(); } });
   document.addEventListener("keydown", e => {
-    const g = $("gate"); if (!g || g.hidden || S.busy) return;
+    const g = $("gate"); if (!g || g.hidden || S.busy || PL.on) return;
     // 이름 칸: 엔터(또는 탭)를 누르면 PIN 칸으로 넘어간다. 그 밖의 입력은 그대로
     if (e.target && e.target.id === "gSuName") { if (e.key === "Enter") { e.preventDefault(); suName(); } return; }
     if (e.target && e.target.id === "gId") {
@@ -528,7 +606,7 @@
       if (u && (!t || Date.now() - t > im * 60000)) { await lock(); return; }   // [web] 탭 복원 등으로 남은 오래된 로그인 → 로그인 화면
       if (u && await setSession(u)) {
         if (OPS.Auth.mustChangePin) { showChangePin(true); return; }
-        startApp(); return;
+        await enter(); return;
       }
     } catch (e) {}
     renderGate();

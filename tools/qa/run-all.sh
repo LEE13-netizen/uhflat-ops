@@ -109,6 +109,10 @@ PY2
   if (cd "$W" && npm i @supabase/supabase-js@2.45.4 --silent >/dev/null 2>&1); then
     timeout 300 node "$QA/ui-auth-tab.js" "$W/node_modules/@supabase/supabase-js/dist/umd/supabase.js" > "$W/ui-auth-tab.log" 2>&1 || { FAIL=1; grep -q "^\[FAIL\]" "$W/ui-auth-tab.log" || { echo "   시험 중단:"; grep -E "Error|Timeout|at " "$W/ui-auth-tab.log" | head -3 | sed 's/^/     /'; }; }
     grep -E "^\[(PASS|FAIL)\]" "$W/ui-auth-tab.log" | sed 's/ — .*//' | sed 's/^/   /'
+    echo "-- ui-pledge(직원 보호 서약: 로그인 직후 동의)"
+    timeout 300 node "$QA/ui-pledge.js" "$W/node_modules/@supabase/supabase-js/dist/umd/supabase.js" > "$W/ui-pledge.log" 2>&1 || { FAIL=1; grep -q "^\[FAIL\]" "$W/ui-pledge.log" || { echo "   시험 중단:"; grep -E "Error|Timeout|at " "$W/ui-pledge.log" | head -3 | sed 's/^/     /'; }; }
+    grep -E "^\[(PASS|FAIL)\]" "$W/ui-pledge.log" | sed 's/ — .*//' | sort | uniq -c | sed 's/^/   /'
+    grep -E "^\[FAIL\]" "$W/ui-pledge.log" | head -5 | sed 's/^/     /'
   else echo "   건너뜀: supabase-js 설치 불가"; fi
   kill "$(cat "$W/srv.pid")" 2>/dev/null
   say "5-1. 서버 쓰기 규칙(0018·0020·0021)에 걸린 화면 저장"

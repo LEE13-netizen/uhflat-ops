@@ -5476,24 +5476,31 @@
   // [web] 2026-12-07 정산 메뉴별 볼 사람 — 판정은 메뉴마다 한 줄(settle/settle-store.js CAN · 서버 0033 등급과 같은 기준)
   //   [2026-12-08 대표 결정 82 = 가, DB 규칙 0043] DB 명단 · 청소 정산 · 일일 정산 = 프론트 전원 · 관리 부서 · OWNER(서버 settle_result_ok)
   //   월 정산 = OWNER · 책임 매니저 · 프론트 · 관리 부서장(서버 na_err_ok). 키핑 · 시설(부서장 포함) 제외. DB 명단은 공용 PIN 계정 제외
+  // [web] 2026-12-08 키핑 정산 페이지(docs/키핑정산-더티룸-설계.md 2장, 대표 결정 44 · 64 · 65 · 66): 키핑 부서장(개인 계정)에게 「청소 · 세탁 정산」을 보기 전용으로 연다.
+  //   서버 규칙(0042 · 0046: 키핑 부서장 청소 단가 읽기 · 청소 특이사항)이 들어오기 전에는 닫아 둔다(설계 2-4 "화면만 먼저 열지 않는다").
+  //   0042 · 0046을 합칠 때 이 줄과 settle/settle-store.js HK_OPEN을 함께 true로 바꾼다(#186)
+  const HK_SETTLE_OPEN = false;
   const SETTLE_MENU = [
     ["db", "settle/db.html", "settleDbLink", "DB 명단", "윙스 + 예약표 → 서초 DB 16열 파일"],
-    ["clean", "settle/clean.html", "settleCleanLink", "청소 정산", "OPS 청소 완료 기록으로 자동 · 그날 단가"],
+    ["clean", "settle/clean.html", "settleCleanLink", "청소 · 세탁 정산", "OPS 청소 완료 기록으로 자동 · 그날 단가 · 세탁 대조"],   // 이름 = 대표 결정 65
     ["daily", "settle/", "settleLink", "일일 정산", "파일만 올리면 정상 완료 / 불일치"],
     ["month", "settle/month.html", "settleMonthLink", "월 정산", "그 달 귀속 매출 대조"]];
   const settleCan = {
     daily: A => !!(A.owner || A.dept === "FO" || OPS.isMgr(A.dept)),
     db: A => A.kind !== "legacy" && !!(A.owner || A.dept === "FO" || OPS.isMgr(A.dept)),   // 예약자 성함 · 연락처를 다뤄 공용 PIN 계정은 뺌(0028 결정 25)
-    clean: A => !!(A.owner || A.dept === "FO" || OPS.isMgr(A.dept)),
+    clean: A => !!(A.owner || A.dept === "FO" || OPS.isMgr(A.dept)) || (HK_SETTLE_OPEN && A.kind !== "legacy" && !!A.head && A.dept === "HK"),
     month: A => !!(A.owner || A.lead || (A.head && (A.dept === "FO" || OPS.isMgr(A.dept))))
   };
   const settleWho = () => OPS.Auth ? OPS.Auth : { owner: false, dept: st.role, head: OPS.isMgr(st.role) || mem.get("staffTestHead", "") === "1", lead: mem.get("staffTestLead", "") === "1" };   // 로그인 없는 시험판: 화면 역할 + 시험 스위치
   function extLinks() {
     const box = $("extLinks"), h = $("extH"); if (!box) return;
-    const show = !st.locked && (st.role === "FO" || OPS.isMgr(st.role));
+    const showFo = !st.locked && (st.role === "FO" || OPS.isMgr(st.role));
+    const hkSettle = HK_SETTLE_OPEN && !st.locked && st.role === "HK" && settleCan.clean(settleWho());   // 키핑 부서장: 「청소 · 세탁 정산」 하나만
+    const show = showFo || hkSettle;
     box.hidden = !show; if (h) h.hidden = !show;
-    naHandoff(show);
+    naHandoff(showFo);
     if (!show) { box.innerHTML = ""; return; }
+    if (!showFo) { box.innerHTML = SETTLE_MENU.filter(m => m[0] === "clean").map(m => `<a class="extlink" href="${m[1]}" id="${m[2]}"><span>${esc(m[3])}<small>${esc(m[4])}</small></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>`).join(""); return; }
     // [web] 2026-12-08 대표 결정 58 = 가 "지금 바로 숨김"(야간 검수 폐지 이관표 3단계): OPS 메뉴에서 "야간 검수" 링크만 뺀다.
     //   na/ 주소 · 코드 · 출입 표(naHandoff)는 그대로(급할 때 주소로 열림). 되돌리기 = 아래 NA_MENU를 true로 한 줄
     const NA_MENU = false;

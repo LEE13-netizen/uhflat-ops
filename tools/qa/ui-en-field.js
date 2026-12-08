@@ -72,6 +72,9 @@ const en = async page => { await page.evaluate(() => localStorage.setItem('opsFr
     rec('① 로그인 직후 근무 시작 창이 뜸 · 이름이 번역되지 않고 그대로(정재실)', /정재실/.test(d0), d0.slice(0, 80) || '(창 없음)');
     await check(page, '① 근무 시작 창'); await closeDlg(page);
     rec('영어로 켜진 단순 화면(언어 단추 "한국어")', await page.evaluate(() => document.body.classList.contains('fsimple') && (document.querySelector('[data-fslang]') || {}).textContent.trim() === '한국어'), '');
+    // 같은 상태 = 같은 이름(2026-12-07 Ops 판단): 한국어 상태 이름에 "키핑:"이 없고 프론트 · 키핑 화면이 같이 쓰므로 영어도 그대로
+    const gs = await page.evaluate(() => OPS.I18n.tr('손님 아직 있음'));
+    rec('상태 이름 "손님 아직 있음" = "Guest still in"(앞에 "HK:" 없음)', gs === 'Guest still in', gs);
     await check(page, '① 근무 동 고르기 화면');
     await page.locator('#fsView .fsduty [data-duty="start"][data-dutyb="main"]').click(); await page.waitForTimeout(800);
     await check(page, '① 본관 근무 시작 뒤(알림 · 이름 그대로)'); await closeDlg(page); await page.waitForTimeout(300);

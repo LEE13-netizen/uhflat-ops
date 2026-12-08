@@ -3349,7 +3349,7 @@
     const diffN = W.filter(x => sheetDiff(x.id)).length;
     return `<button type="button" class="asge ${none ? "need" : "ok"}" data-asgopen="1">${none ? `<b>${esc(day)} 배정</b><span>담당 없음 <b class="n">${none}</b>실</span>` : `<b>${esc(day)} 배정 완료</b><span>${ppl.size}명 · ${W.length}실</span>`}<i aria-hidden="true">›</i></button>`
       + (sheetMissing() ? `<p class="asge-w" role="status"><b>오늘 청소표 아직 안 올림</b> · 배정을 끝낸 청소표를 올리면 담당이 그대로 들어옵니다</p>` : "")
-      + (diffN ? `<button type="button" class="asge asge-d" data-asgopen="diff"><b>청소표와 다름</b><span><b class="n">${diffN}</b>실</span><i aria-hidden="true">›</i></button>` : "");
+      + (diffN ? `<button type="button" class="asgsd" data-asgopen="diff"><b>청소표와 다름</b><span><b class="n">${diffN}</b>실</span><i aria-hidden="true">›</i></button>` : "");
   }
   function asgBoardView() {
     const M = boardM(), b = multiB() ? st.svcB : "", bn = b ? bName(b) : "", ok = asgBOk(b);

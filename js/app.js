@@ -41,7 +41,7 @@
     openId: null,
     master: null, days: {}, settings: null, staff: [], setMsg: "",
     svc: {}, svcDate: null, svcUnsub: null, svcEdit: null,
-    stayIdx: null, stayAll: false, lgOpen: false,
+    stayIdx: null, stayAll: false, lgOpen: false, gEdit: null,
     deliv: [], stock: {}, lost: [], dMsg: "", dForce: null, lMsg: "", sMsg: "", lq: "", dDone: false, keep: null, manual: [], forceAdd: null, addPrefill: null, addMsg: "",
     bMode: "grid", pb: null, pFloor: {}, zoom: null, drag: null,
     notes: {}, openRoomId: null, backRoom: null, noteEdit: null, prefill: null, bNeed: false, crules: null, cruleEdit: null, fmEdit: null, excl: null,
@@ -1378,6 +1378,17 @@
         if (na) { const rs = await asgSheetReset(c.date, c.assign); if (rs.n || rs.keep.length) rsMsg = ` · OPS에서 바꾼 담당 ${rs.n}실을 청소표대로 되돌림${rs.keep.length ? `(이미 시작한 ${rs.keep.length}실은 그대로)` : ""}`; }
         msgs.push(`청소표 ${c.fileName}: ${c.date} ${Object.keys(c.kinds).length}실 청소 유형${na ? ` · 담당 ${na}실(${new Set(Object.values(c.assign).flatMap(splitNames)).size}명)` : " · 담당 칸 비어 있음"}${nq ? ` · 재실 요청 시간 ${nq}실` : ""}${rsMsg}`);
         if (!st.days[st.rdate]) st.rdate = c.date;
+      }
+      if ((resv || cleans.length) && OPS.Guest && OPS.Guest.can()) {   // [web] 2026-12-08 0028 예약자 정보: 서버 함수로만(이 기기 · 객실 문서 · 로그에 안 남김)
+        const T0 = OPS.ymd(now), gFrom = T0, gTo = OPS.Rooms.addDays(T0, 7);   // 지금 묵는 손님 + 7일 안에 올 손님만
+        try {
+          const parts = [];
+          if (resv) { const r = await OPS.Guest.putMany(OPS.Rooms.guestRows(resv.stays, bm, gFrom, gTo), "resv"); parts.push(`예약표 ${r.ok}건`); }
+          const sp = resv ? OPS.Rooms.spansFrom(resv.stays, bm, OPS.Rooms.addDays(T0, -30), gTo) : (st.stayIdx && st.stayIdx.rooms) || {};
+          const cr = [].concat(...cleans.map(c => OPS.Rooms.guestFromClean(c.learned, bm, sp)));
+          if (cr.length) { const r = await OPS.Guest.putMany(cr, "clean"); parts.push(`청소표 연락처 ${r.ok}건`); }
+          if (parts.length) msgs.push(`예약자 정보 ${parts.join(" · ")} 저장(프론트 · 관리만 봄)`);
+        } catch (e) { if (!e.off) msgs.push("예약자 정보 저장 안 됨: " + (e.message || "다시 올려 주십시오")); }
       }
       if (resv && resv.wb && salesOk()) {   // [web] 2026-12-02 월정산: 같은 예약표로 월 매출(플랫폼 + 기타 결제)
         const noHid = {}; ["main", "annex"].forEach(b => { const h = resv.hidden && resv.hidden[b]; noHid[b] = !resv.hidden ? "unread" : h && h.skip ? h.skip : ""; });   // [web] 2026-12-04 믿을 수 없는 숨김은 매출에서도 빼지 않는다(객실 목록과 같은 판단)
@@ -4258,10 +4269,47 @@
       ${idx && !idx.borders ? `<p class="w">월 경계 표시를 읽지 못한 파일이라 월말·월초에 걸친 숙박은 둘로 나뉘어 보일 수 있습니다.</p>` : ""}`;
   }
 
+  // [web] 2026-12-08 0028 예약자 정보(객실 창, 프론트 · 관리 · OWNER 개인 계정만). 값은 서버 함수로 받아 이 화면 메모리에만 잠깐 둔다
+  //   이름 · 번호는 번역하지 않는다(data-noi18n). 연락처를 누르면 전화, [문자]는 재실 안내 문구가 채워진 문자 앱
+  const G_NOTE = "안녕하세요. 오늘 객실 청소(재실 정비)를 원하시는 시간을 알려 주세요. Hello, please let us know what time you would like your room cleaned today.";
+  const gMgr = () => !!(OPS.Auth && (OPS.Auth.owner || OPS.Auth.dept === "MG"));
+  const gStaleLine = () => !gMgr() ? "" : (OPS.Guest.stale() ? `<p class="rhwarn" role="alert">예약자 정보 자동 삭제가 36시간 넘게 돌지 않았습니다. 화면에서는 지난 값을 지우고 있지만, SYSTEM OWNER에게 알려 주십시오.</p>` : "")
+    + (OPS.Guest.coFail() ? `<p class="rhwarn" role="status">퇴실 시각 옮겨 적기 실패 ${OPS.Guest.coFail()}건(최근 7일). 그 예약은 퇴실 예정일 + 14일에 연락처가 지워집니다. SYSTEM OWNER에게 알려 주십시오.</p>` : "");
+  function gPhone(n, src) {
+    const S = { resv: "예약표", clean: "청소표", manual: "직접" };
+    return `<span class="gph"><a class="gtel" href="${esc(OPS.Guest.tel(n))}" data-noi18n>${esc(OPS.Guest.show(n))}</a><a class="btn sm" href="${esc(OPS.Guest.sms(n, G_NOTE))}" aria-label="문자 보내기">문자</a><span class="w" style="display:inline">${esc(S[src] || "")}</span></span>`;
+  }
+  function guestBox(id) {
+    if (!OPS.Guest || !OPS.Guest.can()) return "";
+    const x = OPS.Guest.peek(id, st.rdate);
+    const head = `<h4>예약자 정보 <span class="sub" style="font-weight:400">프론트 · 관리만 봄 · 퇴실 30일(연락처 14일) 뒤 자동 삭제</span></h4>`;
+    if (!x) return `<div class="gsbox" id="gBox">${head}<p class="w">불러오는 중…</p></div>`;
+    if (x.err) return `<div class="gsbox" id="gBox">${head}<p class="w">${esc(x.err)}</p></div>`;
+    const r = x.row, L = roomSpans(id), t = OPS.Stays.dayN(st.rdate);
+    const sp = r ? { start: r.ci, co: r.out } : L.find(z => OPS.Stays.dayN(z.start) <= t && t < OPS.Stays.dayN(z.co)) || L.find(z => OPS.Stays.dayN(z.co) === t);
+    if (st.gEdit === id && sp) {
+      const ph = r ? [r.phone1, r.phone2] : [];
+      return `<div class="gsbox" id="gBox">${head}<form id="gForm" data-id="${esc(id)}" data-ci="${esc(sp.start)}" data-out="${esc(sp.co)}" data-ver="${r ? esc(String(r.version)) : ""}">
+        <label>예약자명<input id="gName" maxlength="60" autocomplete="off" value="${esc((r && r.name) || "")}" data-noi18n></label>
+        <label>예약번호<input id="gRes" maxlength="40" autocomplete="off" value="${esc((r && r.resNo) || "")}" data-noi18n></label>
+        <label>연락처(주)<input id="gP1" inputmode="tel" maxlength="20" autocomplete="off" value="${esc(ph[0] || "")}" data-noi18n></label>
+        <label>연락처(보조)<input id="gP2" inputmode="tel" maxlength="20" autocomplete="off" value="${esc(ph[1] || "")}" data-noi18n></label>
+        <p class="sub">${esc(dLabel(sp.start))} 입실 → ${esc(dLabel(sp.co))} 퇴실 예약에 저장합니다. 업무 · 인수인계 · 비고에는 옮겨 적지 않습니다.</p>
+        <div class="acts"><button class="btn main" type="submit">저장</button><button type="button" class="btn" data-gcancel="1">취소</button></div></form></div>`;
+    }
+    if (!r) return `<div class="gsbox" id="gBox">${head}${gStaleLine()}<p class="w">이 날짜 예약자 정보 없음${sp ? "" : " · 투숙 기간이 없어 적을 수 없습니다"}</p>${sp ? `<button type="button" class="btn sm" data-gedit="${esc(id)}">적기</button>` : ""}</div>`;
+    const ph = [[r.phone1, r.phone1Src], [r.phone2, r.phone2Src]].filter(z => z[0]);
+    return `<div class="gsbox" id="gBox">${head}${gStaleLine()}
+      <div class="gl"><span class="gk">예약자</span><b data-noi18n>${esc(r.name || "—")}</b></div>
+      <div class="gl"><span class="gk">예약번호</span><span data-noi18n>${esc(r.resNo || "—")}</span></div>
+      <div class="gl"><span class="gk">연락처</span>${ph.length ? ph.map(z => gPhone(z[0], z[1])).join("") : `<span class="w" style="display:inline">${r.checkedOut ? "퇴실 처리 뒤 기한이 지나 지웠거나 " : ""}없음</span>`}</div>
+      <button type="button" class="btn sm" data-gedit="${esc(id)}">고치기</button></div>`;
+  }
   function openRoom(id, refresh) {
     const M = boardM(); if (!M || !M.rooms[id]) return;
     const demo = M === DEMO;
     const r = M.rooms[id], s = roomState(id, st.rdate);
+    if (st.openRoomId !== id) st.gEdit = null;
     st.openRoomId = id; st.openId = null;
     const all = st.tasks.filter(t => OPS.Rooms.resolve(t, M) === id);
     const open = Core.sort(all.filter(t => Core.isOpen(t)));
@@ -4280,6 +4328,7 @@
       <div class="rs">${s && s.stay ? (s.ask ? `<span class="chip warn">확인 필요</span>` : `<span class="chip ${STAY_CLS[s.stay] || ""}">${esc(stayName(s.stay))}</span>${!demo && outVac(id, s) ? `<span class="chip free">${esc(nightLbl())} · 들어올 예약 없음</span>` : ""}`) : ""}${s && s.clean && !svx && !s.ask ? `${kindChip(s.clean)}${s.cleanFromSheet || !KIND_CLS[s.clean] ? "" : `<span class="w" style="display:inline">예상</span>`}` : ""}${s && s.flags && s.flags.length ? s.flags.map(f => `<span class="chip warn">${esc(f)}</span>`).join("") : ""}</div>
       ${demo ? "" : stayFixBox(id, s)}
       ${demo ? "" : (() => { const h = staySection(id, st.rdate); return `<div class="stayb ${h.includes("stay0") ? "empty" : ""}">${h}</div>`; })()}
+      ${demo ? "" : guestBox(id)}
       <div class="acts">
         ${!demo ? `<button type="button" class="btn" id="roomNew">이 객실로 보내기</button>` : ""}
         ${(st.role === "FO" || OPS.isMgr(st.role)) && !demo ? `<button type="button" class="btn" id="roomAdd">이 객실 예약 추가</button>` : ""}
@@ -5068,12 +5117,15 @@
     const w = noteWin(), via = noteVia(), sc = !OPS.isMgr(st.role) && bScoped() ? scopeB() : "";
     const others = multiB() ? boardM().buildings.filter(b => b.id !== st.svcB && (!sc || b.id === sc)).map(b => ({ b, n: noteParts(all.filter(x => x.r.b === b.id)).need.length })).filter(o => o.n) : [];
     // 방마다 한 줄: 호수 · (0028 뒤 연락처가 들어갈 자리 — 지금은 비워 둔다. 번호를 읽지도 넣지도 않는다) · [안내 보냄]
-    const btn = x => `<div class="noter"><b>${esc(x.r.no)}</b><span class="notect"></span><button type="button" class="noteb1" data-svc="send" data-id="${esc(x.id)}" aria-label="${esc(x.r.no)}호 안내 보냄">안내 보냄</button></div>`;
+    // 2026-12-08 0028: 연락처 자리에 그 방 예약자 번호(서버가 그날 연박 객실만 돌려준다). 누르면 전화, [문자]는 안내 문구가 채워진 문자 앱
+    const GL = OPS.Guest && OPS.Guest.can() ? OPS.Guest.peekList(today) : null, gm = (GL && GL.map) || {};
+    const ct = x => { const g = gm[x.id]; return g && g.phone1 ? gPhone(g.phone1, g.phone1Src) + (g.phone2 ? gPhone(g.phone2, g.phone2Src) : "") : ""; };
+    const btn = x => `<div class="noter"><b>${esc(x.r.no)}</b><span class="notect">${ct(x)}</span><button type="button" class="noteb1" data-svc="send" data-id="${esc(x.id)}" aria-label="${esc(x.r.no)}호 안내 보냄">안내 보냄</button></div>`;
     const sentRow = x => { const s = x.s.sent; return `<div class="notes1"><b>${esc(x.r.no)}</b><span>${esc(s.via || "")}${s.via ? " · " : ""}${esc(tAt(s))} · ${esc(nameOf(s.uid, s.by) || s.by || "")}</span><button type="button" class="lnk" data-svc="unsend" data-id="${esc(x.id)}" aria-label="${esc(x.r.no)}호 안내 보냄 취소">취소</button></div>`; };
     const offRow = x => `<div class="notes1"><b>${esc(x.r.no)}</b><span>${esc(noteWhy(x))}</span><button type="button" class="lnk" data-svc="send" data-id="${esc(x.id)}" aria-label="${esc(x.r.no)}호 안내 보냄">안내 보냄</button></div>`;
     const fold = (k, title, n, body, hint) => n ? `<details class="notef" data-fold="${k}" ${st.fold && st.fold[k] ? "open" : ""}><summary>${title} <b>${n}</b>실</summary><p class="sub hint">${hint}</p><div class="notesl">${body}</div></details>` : "";
     return `<section class="card notec ${P.need.length && w === "late" ? "late" : ""}" id="sv-note"><h2>재실 안내 <span class="c">${P.need.length}</span></h2>
-      ${P.need.length ? `<p class="sub">안 보낸 방 <b>${P.need.length}</b>실${noteDue(w)}. 손님께 안내를 보낸 뒤 그 방을 누르면 누가 · 언제 · 무엇으로 보냈는지 남습니다. 번호는 청소표에서 봅니다.</p>` : P.sent.length ? `<p class="okline">✓ ${others.length ? esc(bName(st.svcB)) + " 방은 " : ""}모두 보냈습니다.</p>` : `<p class="sub">지금 보낼 방이 없습니다.</p>`}
+      ${P.need.length ? `<p class="sub">안 보낸 방 <b>${P.need.length}</b>실${noteDue(w)}. 손님께 안내를 보낸 뒤 그 방을 누르면 누가 · 언제 · 무엇으로 보냈는지 남습니다. ${GL && !GL.err ? "번호를 누르면 전화, [문자]는 안내 문구가 채워진 문자가 열립니다." : "번호는 청소표에서 봅니다."}</p>${GL && GL.err ? `<p class="w">${esc(GL.err)}</p>` : ""}${GL ? gStaleLine() : ""}` : P.sent.length ? `<p class="okline">✓ ${others.length ? esc(bName(st.svcB)) + " 방은 " : ""}모두 보냈습니다.</p>` : `<p class="sub">지금 보낼 방이 없습니다.</p>`}
       ${P.need.length || P.off.length ? `<div class="chips notevia" role="group" aria-label="보낸 수단"><span class="nvl">수단</span>${NOTE_VIA.map(v => `<button type="button" data-notevia="${esc(v)}" aria-pressed="${v === via}">${esc(v)}</button>`).join("")}</div>` : ""}
       ${P.need.length ? `<div class="noteg">${P.need.map(btn).join("")}</div>` : ""}
       ${others.map(o => `<p class="sub" style="margin:4px 0"><button type="button" class="lnk" data-svcb="${esc(o.b.id)}">${esc(o.b.name)} 안 보낸 방 ${o.n}실 보기</button></p>`).join("")}
@@ -5329,6 +5381,8 @@
   // 실시간 수신이 한꺼번에 여러 번 와도 화면은 한 프레임에 한 번만 다시 그린다(v0.20). 숨긴 탭에서는 돌아올 때 그린다.
   let soonId = 0;
   function soon() { if (soonId) return; const f = () => { soonId = 0; render(); }; soonId = (window.requestAnimationFrame || (fn => setTimeout(fn, 16)))(f); }
+  // [web] 2026-12-08 0028 예약자 정보가 서버에서 오면: 열린 객실 창(고치는 중이 아니면)과 재실 안내 카드를 다시 그린다
+  if (OPS.Guest) OPS.Guest.onChange = () => { const d = $("dlg"); if (d && d.open && st.openRoomId && !st.gEdit && $("gBox")) openRoom(st.openRoomId, true); soon(); };
   function switchRole(r) { if (!canRole(r)) { flash(OPS.deptName(OPS.Auth.dept) + " 로그인은 다른 부서로 바꿀 수 없습니다. 잠금 후 해당 부서 계정으로 들어오십시오."); return; } st.role = r;   /* [web] */ fitTab(); mem.set("role", st.role); history.replaceState(history.state, "", "#" + st.role.toLowerCase()); st.formTo = null; render(); toTop(); }
 
   // ---------- 야간 검수(NIGHT AUDIT) 연결 ----------
@@ -7028,6 +7082,9 @@
     const ds = e.target.closest("[data-delstay]");
     if (ds) { Store.remove(COL.manualStays, ds.dataset.delstay).catch(err => flash(err.message)); st.addMsg = "삭제했습니다."; return; }
     if (e.target.id === "stayAll") { st.stayAll = !st.stayAll; openRoom(st.openRoomId, true); return; }
+    const ge = e.target.closest("[data-gedit]");
+    if (ge) { st.gEdit = ge.dataset.gedit; openRoom(st.openRoomId, true); if ($("gName")) $("gName").focus(); return; }
+    if (e.target.closest("[data-gcancel]")) { st.gEdit = null; openRoom(st.openRoomId, true); return; }
     if (e.target.id === "roomAdd") { const r = boardM().rooms[st.openRoomId]; st.addPrefill = { b: r.b, no: r.no, start: st.rdate, n: 1 }; st.forceAdd = null; st.openRoomId = null; $("dlg").close(); st.tab = "svc"; render(); return; }
     const dk = e.target.closest("[data-desk]");
     if (dk) { deskAct(dk.dataset.desk, dk.dataset.id); return; }
@@ -7233,6 +7290,19 @@
       if (e.target.id === "addStay") {
         try { await addStay(); } catch (err) { st.addMsg = err.message; }
         render(); return;
+      }
+      if (e.target.id === "gForm") {   // [web] 2026-12-08 0028 예약자 정보 직접 고치기(서버 함수 guest_put)
+        const F = e.target, btn = F.querySelector("button[type=submit]");
+        const phones = [$("gP1").value, $("gP2").value].map(v => v.trim()).filter(Boolean);
+        const bad = phones.find(v => !OPS.Guest.norm(v));
+        if (bad) { flash("연락처는 숫자 8~16자리로 적어 주십시오(+ 가능)."); return; }
+        if (btn) btn.disabled = true;
+        try {
+          await OPS.Guest.put({ room: F.dataset.id, ci: F.dataset.ci, out: F.dataset.out, name: $("gName").value.trim(), resNo: $("gRes").value.trim(),
+            phones: phones.map(v => ({ n: OPS.Guest.norm(v), s: "manual" })) }, F.dataset.ver ? +F.dataset.ver : null);
+          st.gEdit = null; flash("예약자 정보를 저장했습니다."); openRoom(st.openRoomId, true);
+        } catch (err) { if (btn) btn.disabled = false; flash(err.message || "저장하지 못했습니다. 다시 눌러 주십시오."); }
+        return;
       }
       if (e.target.id === "noteForm") {
         await saveNote(e.target.dataset.dept, $("noteTxt").value);

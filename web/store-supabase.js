@@ -7,7 +7,9 @@
     const T = "ops_docs";
     const newId = () => "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     const row = r => Object.assign({ id: r.id }, r.data || {});
-    const fail = (e, what) => { const err = new Error((what || "저장") + " 실패: " + (e && e.message || e)); err.code = e && e.code; return err; };
+    // [web] 2026-12-07 ERR-050: 영어 원문 대신 한국어 안내(원문은 err.raw · 콘솔). 문장은 js/store.js OPS.saveErr 한 곳에서 만든다
+    const fail = (e, what) => OPS.saveErr({ message: String(e && e.message || e), code: e && e.code }, what);
+    const RT = { CHANNEL_ERROR: "연결 오류", TIMED_OUT: "시간 초과" };
     async function fetchAll(c) {
       const out = []; const N = 1000;
       for (let from = 0; ; from += N) {
@@ -75,7 +77,7 @@
           else if (p.new) h.map.set(p.new.id, row(p.new));
           emit();
         })
-        .subscribe(s => { connUpdate(c, s); if (s === "SUBSCRIBED") load(); if (s === "CHANNEL_ERROR" || s === "TIMED_OUT") h.errs.forEach(f => f(new Error("실시간 연결이 끊겼습니다(" + s + ")"))); });
+        .subscribe(s => { connUpdate(c, s); if (s === "SUBSCRIBED") load(); if (s === "CHANNEL_ERROR" || s === "TIMED_OUT") h.errs.forEach(f => f(new Error("실시간 연결이 끊겼습니다(" + (RT[s] || "연결 오류") + ")"))); });
       return h;
     }
     // 내 저장은 실시간 알림을 기다리지 않고 화면에 바로 반영
@@ -95,9 +97,23 @@
       if (h) { if (v == null) h.map.delete(id); else h.map.set(id, Object.assign({ id }, v)); h.emit(); }
       wheres.forEach(w => { if (w.c !== c) return; if (v != null && v[w.field] === w.value) { w.map.set(id, Object.assign({ id }, v)); w.emit(); } else if (w.map.delete(id)) w.emit(); });
     };
+    const lost = [];   // 응답을 못 받은 새 기록(들어갔는지 모름) — add 참고
+    const sig = d => { try { return JSON.stringify(d, (k, v) => typeof v === "number" && v >= 1e12 ? 0 : v); } catch (e) { return ""; } };   // 시각(ms)은 다시 누를 때마다 달라지므로 빼고 비교
     const backend = {
       kind: "db",
-      async add(c, data) { const id = newId(); const { error } = await sb.from(T).insert({ col: c, id, data }); if (error) throw fail(error); local(c, id, data); return id; },
+      // [web] 2026-12-07 ERR-050 두 번 저장 막기: 새 기록을 보냈는데 응답을 못 받으면(연결 끊김) 서버에 들어갔는지 알 수 없다.
+      //   같은 내용을 다시 보내기 전에 그 id가 서버에 있는지 한 번 읽어, 있으면 새로 만들지 않고 그 기록을 쓴다(10분 안 · 시각 칸은 빼고 비교).
+      //   읽지 못하면(권한 · 연결) 예전처럼 새로 만든다.
+      async add(c, data) {
+        const s = sig(data), now = Date.now();
+        for (const x of lost.filter(x => x.c === c && x.s === s && now - x.at < 600e3)) {
+          let hit = null; try { const r = await sb.from(T).select("id,data").eq("col", c).eq("id", x.id).maybeSingle(); hit = r && !r.error ? r.data : null; } catch (e) {}
+          if (hit) { lost.splice(lost.indexOf(x), 1); local(c, x.id, hit.data || data); return x.id; }
+        }
+        const id = newId(); const { error } = await sb.from(T).insert({ col: c, id, data });
+        if (error) { const f = fail(error); if (f.kind === "net") { lost.push({ c, s, id, at: now }); if (lost.length > 30) lost.shift(); } throw f; }
+        local(c, id, data); return id;
+      },
       async set(c, id, data) { const { error } = await sb.from(T).upsert({ col: c, id, data }); if (error) throw fail(error); local(c, id, data); },
       async update(c, id, patch) {
         const { error } = await sb.rpc("ops_patch", { p_col: c, p_id: id, p_patch: patch }); if (error) throw fail(error);
@@ -151,7 +167,7 @@
             const x = row(p.new);
             if (x[field] === value) { w.map.set(x.id, x); w.emit(); } else if (w.map.delete(x.id)) w.emit();
           })
-          .subscribe(s => { connUpdate(key, s); if (s === "SUBSCRIBED") w.load().catch(fallback); if ((s === "CHANNEL_ERROR" || s === "TIMED_OUT") && onErr) onErr(new Error("실시간 연결이 끊겼습니다(" + s + ")")); });
+          .subscribe(s => { connUpdate(key, s); if (s === "SUBSCRIBED") w.load().catch(fallback); if ((s === "CHANNEL_ERROR" || s === "TIMED_OUT") && onErr) onErr(new Error("실시간 연결이 끊겼습니다(" + (RT[s] || "연결 오류") + ")")); });
         wheres.add(w);
         const stop = () => { w.alive = false; wheres.delete(w); delete chState[key]; try { sb.removeChannel(w.ch); } catch (e) {} };
         // 서버에서 걸러 받기가 실패하면(예: 필터 미지원) 예전 방식(전체를 받아 화면에서 거르기)으로 바꿔 계속 보이게 한다

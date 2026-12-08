@@ -54,7 +54,7 @@ const until = async (page, read, ok, ms = 6000) => { const t0 = Date.now(); for 
   const has = id => p.evaluate(x => !!document.querySelector('#view [data-id="main-' + x + '"]'), id);
   const bar = () => p.evaluate(() => { const e = document.getElementById('openbar'); return e && e.offsetParent !== null ? e.innerText.replace(/\s+/g, ' ') : ''; });
   const next = () => p.evaluate(() => { const c = document.querySelector('.nextc'); return c ? { no: (c.querySelector('.nx-no') || {}).textContent || '', t: (c.querySelector('.nx-t p') || {}).textContent || '', why: (c.querySelector('.nx-t small') || {}).textContent || '', btns: [...c.querySelectorAll('.nx-a button')].map(e => e.textContent), q: [...c.querySelectorAll('.nq-g')].map(g => [...g.classList].find(x => x.startsWith('nq-') && x !== 'nq-g') + ':' + g.querySelector('.nq-h b').textContent + ':' + [...g.querySelectorAll('.nq-no')].map(e => e.textContent).join(',')) } : null; });
-  const upload = async () => { await tab('svc'); await p.setInputFiles('#rFile', [FILE]); await until(p, () => doc(), v => v.src && v.src.reservation && v.src.reservation.file === FILE.name && Date.now(), 8000); await p.waitForTimeout(900); };
+  const upload = async () => { await tab('svc'); await p.setInputFiles('#rFile', [FILE]); { const g = await p.waitForSelector('#rvGo', { timeout: 2500 }).catch(() => null); if (g) await g.click(); } /* 2026-12-07 ERR-029 확인 창이 뜨면 "올리기" */ await until(p, () => doc(), v => v.src && v.src.reservation && v.src.reservation.file === FILE.name && Date.now(), 8000); await p.waitForTimeout(900); };
 
   // ---------- A. 09:00 프론트: 예약표 올림 → 확인 필요 ----------
   await open('fo', '09:00'); await upload();

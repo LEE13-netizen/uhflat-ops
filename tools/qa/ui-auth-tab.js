@@ -1,3 +1,4 @@
+// qa:skip run-all이 supabase-js 경로를 넘겨 따로 돌림(5번 끝 "ui-auth-tab")
 // [web] 2026-12-03 로그인은 이 창(탭)에만: 새 창·다른 기기·카톡 링크 = 로그인 화면, 같은 창 새로고침 = 유지, 오래 안 쓴 창·예전 영구 로그인 = 로그인 화면
 // 실제 supabase-js(UMD)를 쓰고 서버 응답만 대신 준다. 사용: node ui-auth-tab.js <supabase.js 경로> (gate.html은 run-all이 띄운 8765 서버)
 const { chromium } = require('playwright'); const fs = require('fs');

@@ -174,7 +174,7 @@ const sumN = (p, key) => p.evaluate(k => { const e = document.querySelector('.sv
       const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '2026(본관)');
       return { name, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) }; };
     const upload = async (p, file) => { await tab(p, 'svc'); const before = await p.evaluate(() => { const m = document.getElementById('rMsg'); return m ? m.textContent : ''; });
-      await p.setInputFiles('#rFile', [file]); const t0 = Date.now(); let msg = before;
+      await p.setInputFiles('#rFile', [file]); { const g = await p.waitForSelector('#rvGo', { timeout: 2500 }).catch(() => null); if (g) await g.click(); } /* 2026-12-07 ERR-029 확인 창이 뜨면 "올리기" */ const t0 = Date.now(); let msg = before;
       while (Date.now() - t0 < 15000) { msg = await p.evaluate(() => { const m = document.getElementById('rMsg'); return m ? m.textContent : ''; }); if (msg && msg !== before && !/읽는 중/.test(msg)) break; await p.waitForTimeout(120); }
       await p.waitForTimeout(600); return msg; };
     const seed = JSON.parse(JSON.stringify(base)); seed.settings = { main: { stayPolicy: 'default', stayWin: '10:00~16:00' } };

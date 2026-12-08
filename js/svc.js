@@ -1,7 +1,7 @@
 /* 객실 청소 흐름(서초 청소표 분석 기반, 2026-11-25 사용자 확인 반영)
    재실(v0.19): 청소표의 재실 객실에 프론트가 "몇 시~몇 시 · 어떤 청소"만 적는다 → 키핑 확인 → 완료
          시간이 적힌 것 = 그 시간대 청소 요청(서초 청소표 기준, 사용자 확정). 안 적으면 청소하지 않는다.
-         예전 기록(발송·무응답)은 읽기만 한다.
+         예전 기록(무응답)은 읽기만 한다. 재실 안내 발송(sent)은 2026-12-07 되살림: 프론트가 [안내 보냄] 1번 → 누가 · 언제 · 수단.
          청소 X여도 쓰레기·수건 같은 요청이 있으면 키핑 일로 남는다.
    퇴실: 프론트 "퇴실 완료" → 키핑 확인 → 완료(사용 수건 수). 비밀번호를 제공한 객실은 퇴실 완료 때 "비번 변경" 업무가 생긴다.
    "확인" = 키핑이 추가 내용(시간·요청·퇴실 완료)을 확인했다는 표시. 내용이 바뀌면 다시 확인 대상이 된다.
@@ -213,11 +213,24 @@
     return doc;
   }
   const by = (actor, extra) => Object.assign({ at: Date.now(), by: actor.name || "", uid: actor.uid || "", role: actor.role }, extra || {});
+  // [web] 2026-12-07 청소 정산 자동(대표 결정): 청소 끝 · 완료를 누르는 순간의 청소 종류 · 객실구분을 그 도장 안에 같이 남긴다(추가 누름 0).
+  //   업체는 남기지 않는다(2026-12-07 대표 답 "업체는 한 곳" — 정산 화면이 설정 한 곳에서 읽는다).
+  //   종류는 화면을 열 때마다 다시 계산되는 값이라(청소표 · 직접 바꿈 · 7일 점검 · 요청) 나중에는 그날 값을 알 수 없다 → 누른 순간 값을 굳힌다.
+  //   도장 안에 두므로 완료 취소 · 재실 요청 다시 저장으로 done이 지워지면 같이 지워진다. 모르는 값은 추측하지 않고 ""로 둔다.
+  const DONE_KINDS = ["객실청소", "전체재실", "재실청소"];
+  const doneSnap = o => ({ kind: o && DONE_KINDS.includes(o.kind) ? o.kind : "", rtype: clean(o && o.rtype, 20) });
+  // [web] 2026-12-07 린넨 투입 자동 기록(2026-12-06 대표 결정): 청소 끝 · 완료 도장에 그 객실에 넣은 린넨(큰수건 · 작은수건 · 침구 세트 수)을 같이 남긴다(추가 누름 0).
+  //   ln = "std"(기준표 기본값 그대로) · "edit"(그 자리에서 고침). ln이 없는 도장 = 미입력(기준표 없음 · 인실 없는 방 · 예전 기록) → 집계에서 뺀다(0장 사용과 구분, 설계 3-4)
+  //   새 칸은 도장 안의 bed · ln 둘(small · large는 예전부터 있던 칸). 서버 규칙(0020 · 0021)이 막지 않는 칸이다 — DB 변경 없음
+  const lnN = v => Math.max(0, Math.min(20, parseInt(v, 10) || 0));
+  const lnSnap = o => { const l = o && o.ln; return l && (l.mode === "std" || l.mode === "edit") ? { small: lnN(l.small), large: lnN(l.large), bed: lnN(l.bed), ln: l.mode } : {}; };
+  const lnLog = o => { const l = lnSnap(o); return l.ln ? ` (린넨 큰${l.large} 작${l.small} 침구${l.bed}${l.ln === "edit" ? " 고침" : ""})` : ""; };
 
   OPS.Svc = {
-    sid, rows, status, vipWait, isReady, REQ_KINDS, NORET_TO, reqFull, reqText, RULE_MODES, WD, ruleOn, ruleDue, ruleFor, memoFor, ruleLabel, ruleSkip, hhmm, foNeeds, hkNeedsAck, foNeedsAck, foCoNeedsAck, hkTodo, forceDue, hkSort, summary, windowStart, stayWork,
-    send: (date, id, cur, actor, via) => write(date, id, cur, { sent: by(actor, { via: clean(via, 12) }) }, actor, "재실 안내 발송"),
-    unsend: (date, id, cur, actor) => write(date, id, cur, { sent: null }, actor, "발송 취소"),
+    sid, rows, status, DONE_KINDS, doneSnap, lnN, vipWait, isReady, REQ_KINDS, NORET_TO, reqFull, reqText, RULE_MODES, WD, ruleOn, ruleDue, ruleFor, memoFor, ruleLabel, ruleSkip, hhmm, foNeeds, hkNeedsAck, foNeedsAck, foCoNeedsAck, hkTodo, forceDue, hkSort, summary, windowStart, stayWork,
+    // [web] 2026-12-07 재실 안내 발송 되살림(대표 결정 ⑮): 이력 글은 화면 단추 이름 그대로("안내 보냄")
+    send: (date, id, cur, actor, via) => { const v = clean(via, 12); return write(date, id, cur, { sent: by(actor, { via: v }) }, actor, "안내 보냄" + (v ? "(" + v + ")" : "")); },
+    unsend: (date, id, cur, actor) => write(date, id, cur, { sent: null }, actor, "안내 보냄 취소"),
     replyTime: (date, id, cur, actor, window, items) => {
       const w = clean(window, 30);
       if (!w) throw new Error("청소 시간대를 적어 주십시오. 예: 11~13");
@@ -281,17 +294,18 @@
     prio: (date, id, cur, actor, time) => write(date, id, cur, { prio: time ? by(actor, { time }) : null }, actor, time ? "우선 준비 " + time : "우선 해제"),
     // 키핑: 퇴실 객실 진행 단계
     start: (date, id, cur, actor) => write(date, id, cur, { start: by(actor), hkAck: by(actor) }, actor, "청소 시작"),   // [web] 시작 = 새 내용도 본 것
-    cleaned: (date, id, cur, actor) => write(date, id, cur, { cleaned: by(actor) }, actor, "청소 끝·점검 대기"),
+    cleaned: (date, id, cur, actor, snap) => write(date, id, cur, { cleaned: by(actor, Object.assign(doneSnap(snap), lnSnap(snap))) }, actor, "청소 끝·점검 대기" + lnLog(snap)),
     setPwGiven: (date, id, cur, actor, on) => write(date, id, cur, { pwGiven: !!on }, actor, on ? "비번 제공 표시" : "비번 제공 해제"),
     // [web] 담당 바꾸기(청소표 담당보다 우선). name "" = 담당 없음, null = 청소표 담당으로 되돌리기
     //   [web] 2026-12-06 to = 계정 목록에서 고른 담당의 계정 id(있을 때만). "내 방"을 이름 글자가 아니라 계정으로 가리는 데 쓴다
-    setAsg: (date, id, cur, actor, name, to) => write(date, id, cur, { asg: name === null ? null : by(actor, Object.assign({ name: clean(name, 20) }, to && name ? { to: String(to).slice(0, 64) } : {})) }, actor, name === null ? "담당 → 청소표대로" : name ? "담당 → " + clean(name, 20) : "담당 없음"),
+    //   [web] 2026-12-07 expect(선택) = "내가 본 담당이 그대로일 때만"(붓 칠하기 배정: 두 기기가 같은 방을 동시에 바꾸면 나중 것은 저장하지 않고 알린다). 안 주면 예전처럼 조건 없이 저장
+    setAsg: (date, id, cur, actor, name, to, expect) => write(date, id, cur, { asg: name === null ? null : by(actor, Object.assign({ name: clean(name, 20) }, to && name ? { to: String(to).slice(0, 64) } : {})) }, actor, name === null ? "담당 → 청소표대로" : name ? "담당 → " + clean(name, 20) : "담당 없음", expect),
     setMemo: (date, id, cur, actor, text) => write(date, id, cur, { memo: text ? by(actor, { text: clean(text, 300) }) : null }, actor, "추가 내용"),
     ack: (date, id, cur, actor) => write(date, id, cur, { hkAck: by(actor) }, actor, "키핑 확인"),
     foAck: (date, id, cur, actor) => write(date, id, cur, { foAck: by(actor) }, actor, "프론트 확인(입실 가능)"),
-    done: (date, id, cur, actor, small, large) => {
+    done: (date, id, cur, actor, small, large, snap) => {
       const n = v => Math.max(0, Math.min(20, parseInt(v, 10) || 0));
-      return write(date, id, cur, { done: by(actor, { small: n(small), large: n(large) }), hkAck: (cur && cur.hkAck) || by(actor) }, actor, "청소 완료" + (n(small) || n(large) ? ` (작${n(small)} 큰${n(large)})` : ""), { co: (cur && cur.co) || null });   // [web] 그사이 퇴실 완료가 취소됐으면 저장 안 함
+      return write(date, id, cur, { done: by(actor, Object.assign({ small: n(small), large: n(large) }, doneSnap(snap), lnSnap(snap))), hkAck: (cur && cur.hkAck) || by(actor) }, actor, "청소 완료" + (lnLog(snap) || (n(small) || n(large) ? ` (작${n(small)} 큰${n(large)})` : "")), { co: (cur && cur.co) || null });   // [web] 그사이 퇴실 완료가 취소됐으면 저장 안 함
     },
     // [web] 2026-11-30 시설 업무가 열린 채 입실 가능으로 바꾼 사유(객실 기록에 남김). tasks = 그때 열려 있던 시설 업무 id
     defectOk: (date, id, cur, actor, why, tasks) => write(date, id, cur, { defectOk: by(actor, { why: clean(why, 120), tasks: (tasks || []).slice(0, 10) }) }, actor, "하자 있는 채 입실 가능 — 사유: " + clean(why, 120)),

@@ -1,0 +1,107 @@
+// 정산 재설계 ⑧ 새 "DB 변환" 화면(settle/db.html) — docs/정산엔진-재설계.md 4-10
+//   ① 같은 가짜 윙스 목록 + 가짜 예약표(본관 · 신관, 코멘트에 가짜 전화 · 카드번호)로 na/ 원본 "서초 DB 변환"과 새 화면의
+//      건수 타일 · 확인 필요 수 · 행 복사 글(본관 · 신관 16열)이 같은지
+//   ② 개인정보: 가짜 성함 · 전화는 내려받기 파일 · 행 복사에만 있고 화면 글자 · 이 기기 저장 · 서버 기록 · console에는 없음,
+//      카드번호는 어디에도 없음(내려받기 파일 포함)
+//   ③ 저장 · 멱등, 휴대폰 폭, 권한 없음. 가짜 자료만 쓴다. (비밀번호 걸린 파일 풀기는 시험 파일을 만들 도구가 없어 이 시험에 없음)
+const path = require('path'), fs = require('fs');
+const { open, chromium } = require('./ui-common.js');
+const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
+const BASE = 'http://127.0.0.1:8765/';
+const W = process.env.S || '.';
+const libs = ctx => ctx.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/(xlsx|forge)\//, r => {
+  const f = /xlsx/.test(r.request().url()) ? W + '/node_modules/xlsx/dist/xlsx.full.min.js' : W + '/node_modules/node-forge/dist/forge.min.js';
+  return fs.existsSync(f) ? r.fulfill({ path: f, contentType: 'application/javascript' }) : r.continue();
+});
+const NAME = ['HongSecretGuest', 'KimSecretGuest'], PHONE = ['010-2345-6789', '01023456789'], CARD = ['4111 1111 1111 1111', '4111111111111111'];
+(async () => {
+  const b = await chromium.launch();
+  const { ctx, page, log: naLog } = await open(b, { role: 'mg' });
+  await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+  await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://127.0.0.1:8765' });
+  await page.evaluate(() => localStorage.setItem('opsNA:v1', JSON.stringify({ edition: 'full', name: '시험', exp: Date.now() + 6 * 3600e3 })));
+  await page.goto(BASE + 'na/'); await page.waitForTimeout(2500);
+  // 가짜 파일 만들기(na/ 화면의 XLSX)
+  const made = await page.evaluate(([N, P, C]) => {
+    const X = XLSX, ser = iso => (Date.parse(iso + 'T00:00:00Z') - Date.UTC(1899, 11, 30)) / 864e5;
+    const days = Array.from({ length: 21 }, (_, i) => '2026-12-' + String(i + 1).padStart(2, '0'));
+    const mat = rows => {
+      const aoa = [['호수', '객실명'], ['', ''].concat(days.map(ser))].concat(rows.map(r => [r[0], r[1]].concat(days.map(() => ''))));
+      const ws = X.utils.aoa_to_sheet(aoa);
+      days.forEach((d, i) => { const a = X.utils.encode_cell({ r: 1, c: 2 + i }); ws[a].t = 'n'; });
+      rows.forEach((r, ri) => { if (!r[2]) return; const a = X.utils.encode_cell({ r: 2 + ri, c: 2 + days.indexOf(r[2]) }); ws[a] = { t: 's', v: r[3], c: [{ a: '프론트', t: r[4] }] }; });
+      return ws;
+    };
+    const wbS = X.utils.book_new();
+    X.utils.book_append_sheet(wbS, mat([['1201', 'A(4인실)', '2026-12-01', '아고다', P[0] + '\n' + C[0] + '\n일본\n아고다 - ' + N[0]], ['1202', 'B(2인실)', '', '', '']]), '2026(본관)');
+    X.utils.book_append_sheet(wbS, mat([['101', 'Family Suite(4인실)', '2026-12-02', '야놀자', '카톡: secretkakao\n' + C[1] + '\n야놀자 - 손님']]), '2026(신관)');
+    const wings = [['전체 고객 목록'], ['UH FLAT 서초'], [],
+      ['상태', '예약번호', '객실번호', '고객명', '입실일자', '퇴실일자', '박수', '객실타입', '총금액', '예약일자', '거래처', '국적'],
+      ['IN', 'R12345678', '1201', N[0], '2026-12-01', '2026-12-03', 2, 'A', 200000, '2026-11-20', '아고다', 'JPN'],
+      ['CO', 'R23456789', '3101', N[1], '2026-12-02', '2026-12-05', 3, 'FS', 450000, '2026-11-01', '야놀자', 'KOR'],
+      ['IN', 'R34567890', '1299', N[1], '2026-12-04', '2026-12-05', 1, 'A', 90000, '2026-12-01', '네이버', 'KOR']];
+    const wbW = X.utils.book_new(); X.utils.book_append_sheet(wbW, X.utils.aoa_to_sheet(wings), 'Sheet1');
+    const arr = wb => Array.from(new Uint8Array(X.write(wb, { type: 'array', bookType: 'xlsx' })));
+    return { sheet: arr(wbS), wings: arr(wbW) };
+  }, [NAME, PHONE, CARD]);
+  const shP = path.join(W, 'shots', 'resv-db.xlsx'), wgP = path.join(W, 'shots', 'wings-db.xlsx');
+  fs.writeFileSync(shP, Buffer.from(made.sheet)); fs.writeFileSync(wgP, Buffer.from(made.wings));
+  // ---- 원본(na/ 서초 DB 변환) ----
+  await page.evaluate(() => { const t = document.querySelector('[data-tab="sdb"]'); if (t) t.click(); });
+  await page.setInputFiles('#fileSdbWings', wgP); await page.waitForTimeout(800);
+  await page.setInputFiles('#fileSdbSheet', shP); await page.waitForTimeout(1500);
+  await page.evaluate(() => document.getElementById('sdbRun').click()); await page.waitForTimeout(800);
+  const naV = await page.evaluate(() => ({ grid: [...document.querySelectorAll('#sdbGrid .n')].map(x => x.textContent.trim()), iss: document.getElementById('sdbIssueSum').textContent.trim(), st: document.getElementById('sdbStatus').textContent }));
+  const naCopy = {};
+  for (const bb of ['main', 'annex']) { await page.evaluate(x => document.querySelector(`[data-sdb-copy="${x}"]`).click(), bb); await page.waitForTimeout(300); naCopy[bb] = await page.evaluate(() => navigator.clipboard.readText()); }
+  rec('원본(na/) DB 변환 실행', naV.grid.length >= 6 && /변환 완료/.test(naV.st), `${naV.grid.join(' | ')} · ${naV.iss}`);
+  await ctx.close();
+
+  // ---- 새 화면 ----
+  const c2 = await b.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul', acceptDownloads: true });
+  await libs(c2); await c2.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net/, r => r.abort());
+  await c2.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://127.0.0.1:8765' });
+  const pg = await c2.newPage(); const log = [];
+  pg.on('console', m => log.push(m.text())); pg.on('pageerror', e => log.push('pageerror: ' + e.message.slice(0, 200)));
+  pg.on('dialog', d => { log.push('dialog: ' + d.message()); d.dismiss(); });
+  await pg.goto(BASE + 'settle/db.html?grade=detail'); await pg.waitForTimeout(1000);
+  const files = [wgP, shP].map(p => [path.basename(p), Array.from(fs.readFileSync(p))]);
+  const put = () => pg.evaluate(async fs2 => { await window.__settleDbTake(fs2.map(([n, b]) => new File([new Uint8Array(b)], n))); }, files);
+  await put(); await pg.waitForSelector('#resCard:not([hidden])', { timeout: 15000 }).catch(() => {});
+  const mine = await pg.evaluate(() => ({ grid: [...document.querySelectorAll('#grid > div > b')].map(x => x.textContent.trim()), iss: document.getElementById('issN').textContent.trim(), save: document.getElementById('save').textContent.trim() }));
+  rec('새 화면: 건수 타일(행 · 연락처 출처 · 국적)이 원본과 같음', JSON.stringify(mine.grid) === JSON.stringify(naV.grid), `원본 ${naV.grid.join(' | ')} / 새 ${mine.grid.join(' | ')}`);
+  { const s1 = await pg.evaluate(() => { const e = document.getElementById('steps'); return { t: e.textContent.replace(/\s+/g, ' ').trim(), now: (e.querySelector('.now') || {}).textContent || '' }; });
+    const n = Number(mine.iss.replace(/\D/g, '')) || 0;
+    rec('다음 할 일 줄(DB 명단): 결과 뒤 확인 필요가 있으면 ② 확인 필요 N건 보기(지금) → ③ [엑셀 내려받기] · [행 복사]', (n ? new RegExp('확인 필요 ' + n + '건 보기').test(s1.now) : /\[엑셀 내려받기\]/.test(s1.now)) && /③ \[엑셀 내려받기\] 또는 \[본관 행 복사\] · \[신관 행 복사\]/.test(s1.t), `${s1.t.slice(0, 110)} | now: ${s1.now}`); }
+  rec('새 화면: 확인 필요 수가 원본과 같음', naV.iss.replace(/\D/g, '') === mine.iss.replace(/\D/g, ''), `${naV.iss} / ${mine.iss}`);
+  const myCopy = {};
+  for (const bb of ['main', 'annex']) { await pg.click(`[data-copy="${bb}"]`); await pg.waitForTimeout(300); myCopy[bb] = await pg.evaluate(() => navigator.clipboard.readText()); }
+  rec('행 복사(본관 · 신관 16열)가 원본과 글자까지 같음', myCopy.main === naCopy.main && myCopy.annex === naCopy.annex && myCopy.main.split('\t').length >= 16, `본관 ${myCopy.main.length}자 · 신관 ${myCopy.annex.length}자`);
+  const [dl] = await Promise.all([pg.waitForEvent('download'), pg.click('#dl')]);
+  const dlPath = path.join(W, 'shots', 'db-out.xlsx'); await dl.saveAs(dlPath);
+  const dlText = await pg.evaluate(bytes => { const wb = XLSX.read(new Uint8Array(bytes), { type: 'array' }); return wb.SheetNames.map(n => XLSX.utils.sheet_to_csv(wb.Sheets[n])).join('\n'); }, Array.from(fs.readFileSync(dlPath)));
+  fs.unlinkSync(dlPath);
+  rec('내려받기 파일: 본관 · 신관 DB · 확인 필요 시트에 성함 · 연락처가 들어감(대표 결정 4)', dlText.includes(NAME[0]) && dlText.includes(PHONE[0]), dlText.includes(NAME[0]) ? '성함 · 연락처 있음' : '없음');
+  rec('카드번호: 내려받기 파일 · 행 복사에도 없음', !CARD.some(x => dlText.includes(x) || myCopy.main.includes(x) || myCopy.annex.includes(x)), '없음');
+  rec('저장: 파일 지문 · 건수만', /기록 저장됨/.test(mine.save), mine.save);
+  const leak = await pg.evaluate(S => { const all = Object.keys(localStorage).map(k => localStorage.getItem(k)).join('\n') + '\n' + document.body.innerText + '\n' + document.body.innerHTML; return S.filter(x => all.includes(x)); }, NAME.concat(PHONE, CARD, ['secretkakao', 'R12345678', 'R23456789']));
+  rec('개인정보: 성함 · 전화 · 메신저 · 카드번호 · 예약번호 전체가 화면 글자 · 이 기기 저장 · 서버 기록에 없음', leak.length === 0, leak.join(',') || '없음');
+  const conLeak = NAME.concat(PHONE, CARD, ['secretkakao']).filter(x => log.join('\n').includes(x));
+  rec('개인정보: console에도 없음', conLeak.length === 0, conLeak.join(',') || '없음');
+  await put(); await pg.waitForTimeout(600);
+  const again = await pg.evaluate(() => ({ save: document.getElementById('save').textContent, runs: (JSON.parse(localStorage.getItem('opsSettleLocal:v1') || '{}').runs || []).filter(r => r.kind === 'sdb').length }));
+  rec('같은 파일 다시 올리기: 새 기록을 만들지 않음(멱등)', /이미 기록된/.test(again.save) && again.runs === 1, JSON.stringify(again));
+  // 휴대폰 폭
+  await pg.setViewportSize({ width: 375, height: 800 }); await pg.waitForTimeout(300);
+  const m = await pg.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, tap: Math.min(...[...document.querySelectorAll('.btn, select')].filter(e => e.offsetParent).map(e => e.getBoundingClientRect().height)) }));
+  rec('휴대폰 폭(375): 가로로 밀리지 않음 · 누르는 곳 44 이상', m.sw <= m.cw && m.tap >= 44, JSON.stringify(m));
+  await pg.screenshot({ path: path.join(W, 'shots', 'settle-db-375.png'), fullPage: true }).catch(() => {});
+  const p3 = await c2.newPage(); await p3.goto(BASE + 'settle/db.html?grade=staff'); await p3.waitForTimeout(800);
+  const blk = await p3.evaluate(() => (document.getElementById('stBlock') || {}).textContent || '');
+  rec('프론트 일반 직원: DB 명단은 권한 없음(주소로 들어와도)', /권한 없음/.test(blk), blk.slice(0, 40));
+  const bad = log.filter(l => /pageerror|dialog/.test(l));
+  rec('화면 오류 · 브라우저 확인창 없음', bad.length === 0, bad.slice(0, 3).join(' | ') || '0');
+  await b.close();
+  [shP, wgP].forEach(p => { try { fs.unlinkSync(p); } catch (e) {} });
+  const f = R.filter(x => !x).length; console.log(f ? `errors ${f}` : 'ALL PASS'); process.exit(f ? 1 : 0);
+})();

@@ -79,6 +79,11 @@ const prep = (page, steps) => page.evaluate(async ([D, steps]) => {
       ...[A, B, C, E, F, G, S1, S2, S3, AN].map(id => ['HK', 'asg', id, '박하나', 'u-c']), ['HK', 'asg', OTHER, '최두리', 'u-d'], ['FO', 'checkout', OTHER]]);
     await page.evaluate(async id => { window.__guardRole = 'FM'; await window.OPS.Store.set('ooo', id, { on: true, roomId: id, why: '시험: 누수', at: Date.now(), by: '시설', role: 'FM', log: [{ at: Date.now(), by: '시설', role: 'FM', act: '판매 중지 지정', why: '시험: 누수' }] }); window.__guardRole = ''; }, F);
     await paint(page); await noDlg(page);
+    // ---- 배정 변경 표시(2026-12-07): 배정 전에 화면을 열어 둔 사람은 배정이 나오는 순간 "새로 배정됨 n실" 카드 1번 → OK 1번이면 사라진다(자세한 것은 ui-asgboard ⑩)
+    const ac0 = await page.evaluate(() => { const c = document.getElementById('fsAsgChg'); return { t: c ? c.textContent.replace(/\s+/g, ' ').trim() : '', n: document.querySelectorAll('#fsView .fsrow.asgnew').length, rows: document.querySelectorAll('#fsView .fsrow').length }; });
+    await page.locator('#fsAsgChg [data-fsasgok]').click().catch(() => {}); await page.waitForTimeout(400);
+    const ac1 = await page.evaluate(() => ({ c: !!document.getElementById('fsAsgChg'), n: document.querySelectorAll('#fsView .fsrow.asgnew').length }));
+    rec('배정 전에 열어 둔 화면: 배정이 나오면 "새로 배정됨 9실" 카드(근무 동의 내 방만 셈) + 보이는 줄마다 표시 → OK 1번이면 모두 사라짐', /새로 배정됨 9실/.test(ac0.t) && ac0.n === ac0.rows && ac0.rows === 8 && !ac1.c && ac1.n === 0, `"${ac0.t}" · 표시 ${ac0.n}/${ac0.rows}줄 → OK 뒤 카드 ${ac1.c} · 표시 ${ac1.n}`);
     v = await view(page);
     const ids = v.rows.map(r => r.id), row = id => v.rows.find(r => r.id === id) || { cls: '', t: '', go: '', act: '' };
     rec('전체 보기를 켠 채 배정을 받으면 저절로 내 방만(안내 줄 · 전체 단추 없음)', !(await page.locator('#fsView .fsallbar, #fsView [data-fsall]').count()) && ids.length === 8, `${ids.length}줄`);
@@ -115,11 +120,13 @@ const prep = (page, steps) => page.evaluate(async ([D, steps]) => {
     rec('② ✔ 끝 1번 → 청소 끝 기록 + 새 내용 확인도 같이(노란 줄 풀림) · 다음 단추 "입실 가능"', !!(a1 && a1.cleaned) && a1.hkAck.at >= a1.memo.at && !/\bnew\b/.test(row(A).cls) && row(A).act === 'done', `${row(A).go} · ${row(A).cls}`);
     await page.locator(`[data-fsrow="${A}"] .fsgo`).click(); await page.waitForTimeout(800);
     a1 = await svcDoc(page, A); v = await view(page);
+    rec('②③-1 단순 화면도 같은 한 번으로: 청소 끝 · 완료 도장에 그 순간의 청소 종류(객실청소) · 객실구분 칸이 같이 남음(2026-12-07 청소 정산 자동)', !!(a1 && a1.cleaned && a1.done) && a1.cleaned.kind === '객실청소' && a1.done.kind === '객실청소' && typeof a1.cleaned.rtype === 'string' && typeof a1.done.rtype === 'string' && !('vendor' in a1.done), JSON.stringify(a1 && a1.done && { kind: a1.done.kind, rtype: a1.done.rtype }));
     rec('③ ✔ 입실 가능 1번 → 완료 기록 · 줄은 접은 "끝난 방"으로 · 남은 방 숫자 줄어듦', !!(a1 && a1.done) && !v.rows.some(r => r.id === A) && /끝난 방\s*1/.test(v.fold) && /남은 방\s*6/.test(v.txt), `${v.fold} · ${(v.txt.match(/남은 방\s*\d+/) || [''])[0]}`);
     // ---- 재실 1번
     await page.locator(`[data-fsrow="${S2}"] .fsgo`).click(); await page.waitForTimeout(800);
     const s2 = await svcDoc(page, S2), t2 = await toastT(page);
     rec('재실은 1번(청소 완료) → 완료 + 확인 기록', !!(s2 && s2.done && s2.hkAck) && t2 === `✓ ${no(S2)} 청소 완료`, t2);
+    rec('재실 완료 도장에도 청소 종류(재실청소 · 전체재실 중 그 방의 값)가 남음', !!(s2 && s2.done) && ['재실청소', '전체재실'].includes(s2.done.kind) && typeof s2.done.rtype === 'string' && !('vendor' in s2.done), s2 && s2.done ? s2.done.kind : '(없음)');
     // ---- 새 내용 카드 OK
     await page.locator('[data-fsack]').click(); await page.waitForTimeout(900);
     const s1 = await svcDoc(page, S1), bDoc = await svcDoc(page, B);

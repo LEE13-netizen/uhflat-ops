@@ -1,3 +1,4 @@
+// qa:skip 측정용(화면 밀도 · 가독성 숫자를 남김, 통과 · 실패 판정 없음) — 필요할 때 손으로 돌림
 // 화면 밀도·가독성 측정: 부서별 첫 화면(PC·휴대폰), 주요 탭
 const { chromium } = require('playwright'); const fs = require('fs'); const S = process.env.S;
 const seed = JSON.parse(fs.readFileSync(S + '/data/seed.json', 'utf8'));

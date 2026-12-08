@@ -147,7 +147,7 @@ const ls = (page, c) => page.evaluate(c => JSON.parse(localStorage.getItem('opsF
     const p3 = await c3.newPage(); const e3 = []; p3.on('pageerror', e => e3.push(e.message));
     await p3.goto('http://127.0.0.1:8765/local.html#fo'); await p3.waitForTimeout(1200);
     await p3.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); const t = document.querySelector('[data-tab="svc"]'); if (t) t.click(); }); await p3.waitForTimeout(600);
-    await p3.setInputFiles('#rFile', [FX]); await p3.waitForTimeout(3000);
+    await p3.setInputFiles('#rFile', [FX]); { const g = await p3.waitForSelector('#rvGo', { timeout: 2500 }).catch(() => null); if (g) await g.click(); } /* 2026-12-07 ERR-029 확인 창이 뜨면 "올리기" */ await p3.waitForTimeout(3000);
     const sm3 = await p3.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('opsFrame:v1:salesMonth') || '{}')));
     rec(`${who.label}가 프론트 화면에서 예약표 반영: 월 매출 ${who.want ? '저장' : '저장 안 함'}`, (sm3.length > 0) === who.want && !e3.length, sm3.join(',') || '없음');
     await c3.close();

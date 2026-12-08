@@ -554,6 +554,21 @@ body.nohint .hint{display:none!important}
 .hvi{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 10px;text-align:left;padding:10px 12px;min-height:52px;border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:10px;background:var(--card);color:var(--ink);cursor:pointer;font-size:15px}
 .hvi small{grid-column:1/-1;color:var(--muted);font-size:12px}
 .hvf textarea{min-height:72px}
+/* [web] 2026-12-07 ERR-029 예약표 올리기 확인 창(디자인 기준 5-5: 제목 + 바뀌는 숫자 전 → 후 + 단추 2개, 휴대폰은 실행 단추가 아래) */
+.rvd{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.rvd div{display:grid;gap:4px;padding:12px 8px;border:1.5px solid var(--line);border-radius:12px;text-align:center;background:var(--card)}
+.rvd span{font-size:13px;font-weight:700;color:var(--muted)}
+.rvd b{font-size:18px;white-space:nowrap}
+.rvd .dn{border-color:var(--hot)}.rvd .dn b{color:var(--hot)}
+.rvl{display:grid;gap:4px;margin:0 0 12px;padding:12px;border-radius:12px;background:var(--hot-bg,var(--soft));font-size:15px;overflow-wrap:anywhere}
+.rvl b{color:var(--hot)}
+.rva{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+.rva .btn{min-height:48px;min-width:112px;font-size:15px}
+@media (max-width:560px){.rva{flex-direction:column}.rva .btn{width:100%}}
+/* [web] 2026-12-07 ERR-037 따로 보는 것(내 몫 아님): 회색 띠 · 보조 글자 */
+.hvoh{margin:16px 0 0;font-size:15px}
+.hvi.oth{border-left-color:var(--line);background:var(--soft);color:var(--muted)}
+.hvi.oth .c{color:var(--muted)}
 .hvh{display:grid;gap:10px}
 .hvr{border-bottom:1px solid var(--line);padding-bottom:8px}
 .hvr .sh{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
@@ -606,6 +621,13 @@ body.nohint .hint{display:none!important}
 .opstoast.on{transform:translate(-50%,0);opacity:1}
 .opstoast.hot{background:var(--hot);color:#fff}
 .opstoast.ok{background:#1E7A43;color:#fff;border-left:6px solid rgb(255 255 255/.55)}   /* [web] 2026-12-02 저장 확인(초록) */
+/* [web] 2026-12-07 ERR-050 저장 실패 알림: 사라지지 않고 [다시 보내기] · [닫기]가 달린다(디자인 기준 5-7 · 5-8). 단추 44px 이상 · 한 줄 */
+.opstoast.stick{pointer-events:auto;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;width:min(560px,calc(100vw - 24px));padding:12px 16px;word-break:keep-all}
+.opstoast.stick .tt{flex:1 1 100%}
+.opstoast.stick .tn{flex:1 1 100%;order:9;padding-top:8px;border-top:1px solid rgb(255 255 255/.45);font-weight:400;font-size:13px}
+.opstoast.stick button{flex:1 1 auto;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid rgb(255 255 255/.7);background:transparent;color:#fff;font:inherit;font-size:15px;font-weight:800;white-space:nowrap;cursor:pointer}
+.opstoast.stick #toastRetry{flex:2 1 auto;background:#fff;color:var(--hot);border-color:#fff}
+.opstoast.stick button:active{transform:scale(.98);filter:brightness(.92)}
 @media(prefers-reduced-motion:reduce){.opstoast{transition:none}}
 /* [web] 다른 부서에서 온 것: 맨 위 빨간 줄(우리 부서가 확인할 때까지) */
 .inbar{display:grid;gap:8px;margin:0 0 12px;padding:12px 14px;border:2px solid var(--hot);border-left-width:8px;border-radius:12px;background:var(--hot-bg);color:var(--ink)}
@@ -1527,6 +1549,7 @@ body.fsimple .undobar{left:12px;right:12px;transform:none;max-width:none;justify
 .fswb{flex:none;padding:4px 12px;border-radius:999px;background:var(--soft);color:var(--muted);font-weight:700;font-size:13px}
 .fssp{flex:1}
 .fshb{flex:none;min-height:48px;min-width:56px;padding:0 12px;border:1.5px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-weight:700;font-size:15px;cursor:pointer;white-space:nowrap}
+.fshb.snd{min-width:48px;padding:0;font-size:18px}   /* 2026-12-07 알림 소리 켬 · 끔(🔔 · 🔕) */
 .fsduty{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
 .fsduty .btn{flex:1 1 auto;height:auto;min-height:56px;font-size:18px;white-space:nowrap}
 .fsnews{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:12px 12px;border-radius:12px;background:#FFE08A;color:#000;font-weight:700;font-size:18px;border:2px solid #C99700}
@@ -1630,3 +1653,220 @@ body.fsimple .undobar{left:12px;right:12px;transform:none;max-width:none;justify
 .glang{min-width:64px;min-height:44px;padding:0 14px;border:1.5px solid var(--ink);border-radius:8px;background:var(--panel);color:var(--ink);font:700 15px var(--font-brand);cursor:pointer}
 .glang:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .gbox > .glang{justify-self:end}
+
+/* ===== 2026-12-07 오늘 배정(키핑 부서장이 직접: 사람을 누르고 방을 누름) — docs/디자인-기준.md: 글자 18·15·13, 간격 4·8·12·16, 모서리 8·12, 누르는 곳 44px 이상, 눌림 표시 ===== */
+.asge{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;margin:0 0 12px;padding:8px 16px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;font-size:15px;text-align:left;cursor:pointer}
+.asge>b{font-size:18px}.asge>span{color:var(--muted)}.asge>i{margin-left:auto;font-style:normal;font-size:18px;color:var(--muted)}
+.asge.need{border-color:var(--warn);background:var(--warn-bg)}.asge.need>span{color:var(--warn);font-weight:700}.asge.need .n{font-size:18px}
+.asge.ok>b::before{content:"✔ ";color:var(--ok)}
+.asge:active,.asgtile:active,.asgg:active,.asgpp:active{transform:scale(.97)}
+.asge:focus-visible,.asgtile:focus-visible,.asgg:focus-visible,.asgpp:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.asgb .btn{min-height:44px;height:auto;font-size:15px;padding:0 16px}
+.asgb .chips button{min-height:44px;padding:4px 12px;font-size:15px}
+.asgw{color:var(--warn);font-weight:700}
+.asgb-how{margin:8px 0}.asgb-how.on{color:var(--ink)}
+.asgb-p{position:sticky;top:var(--asg-top,0px);z-index:15;display:flex;gap:8px;overflow-x:auto;margin:0 -4px;padding:8px 4px;background:var(--card);border-bottom:1px solid var(--line);-webkit-overflow-scrolling:touch}
+.asgb-p.nudge{animation:asgnudge .5s}
+@keyframes asgnudge{0%,100%{box-shadow:none}50%{box-shadow:0 0 0 3px var(--warn)}}
+.asgpp{flex:0 0 auto;display:flex;flex-direction:column;justify-content:center;gap:0;min-width:88px;min-height:48px;padding:4px 12px;border:1.5px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.asgpp b{font-size:15px;white-space:nowrap}.asgpp small{font-size:13px;color:var(--muted);white-space:nowrap}
+.asgpp[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}.asgpp[aria-pressed=true] small{color:inherit;opacity:.85}
+.asgpp[disabled],.asgtile[disabled],.asgg[disabled]{opacity:.55;cursor:default}
+.asgb-t{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 4px}
+.asgsec{margin:12px 0 0}.asgsub{margin:8px 0 0}
+.asgg{display:flex;flex-wrap:wrap;align-items:center;gap:4px;width:100%;min-height:44px;padding:4px 12px;border:1px solid var(--line);border-radius:8px;background:var(--soft);color:var(--ink);font:inherit;font-size:15px;text-align:left;cursor:pointer}
+.asgg.big{font-weight:700}.asgg small{font-size:13px;font-weight:500;color:var(--muted)}.asgg small.asgw{color:var(--warn);font-weight:700}
+.asgg-go{margin-left:auto;font-size:13px;font-weight:700;white-space:nowrap}
+.asgsub>.asgg{background:none;border-style:dashed}
+.asgtiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;margin:8px 0 0}
+.asgtile{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:0;min-height:64px;min-width:0;padding:4px 8px;border:1.5px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;text-align:left;cursor:pointer;overflow:hidden}
+.asgtile b{font-size:18px;line-height:1.2}.asgtile small{font-size:13px;line-height:1.2;color:var(--muted);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.asgtile span{font-size:13px;font-weight:700;line-height:1.3;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.asgtile.none{border-style:dashed;border-color:var(--warn);background:var(--warn-bg)}.asgtile.none span{color:var(--warn)}
+.asgtile.mine{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}.asgtile.mine small{color:inherit;opacity:.85}
+.asgtile.mine span::before{content:"✔ "}
+.asgtile.pend{opacity:.6}
+.asgtile.blink{animation:asgblink 1.2s}
+@keyframes asgblink{0%,100%{box-shadow:none}25%,75%{box-shadow:0 0 0 4px var(--warn)}}
+.asgb-foot{position:sticky;bottom:8px;z-index:20;display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:16px 0 0;padding:8px 12px;border:1.5px solid var(--ink);border-radius:12px;background:var(--card);box-shadow:0 4px 16px rgb(0 0 0 / .18)}
+.asgb-foot .btn.main{margin-left:auto;min-height:48px}
+.btn.asgnx{border-color:var(--warn);background:var(--warn-bg);color:var(--warn);font-weight:700}
+.asgb-ok{color:var(--ok);font-weight:700;font-size:15px}.asgb-ok::before{content:"✔ "}
+@media (prefers-reduced-motion:reduce){.asge:active,.asgtile:active,.asgg:active,.asgpp:active{transform:none}.asgb-p.nudge,.asgtile.blink{animation:none;outline:3px solid var(--warn)}}
+@media(max-width:600px){.asgtiles{grid-template-columns:repeat(auto-fill,minmax(76px,1fr))}.asgb-foot{margin-inline:-8px;padding:8px}.asgb-foot .btn{padding:0 12px}.asgw-l{display:none}}
+@media(min-width:601px){.asgb-p{flex-wrap:wrap;overflow-x:visible}}   /* PC는 사람 줄을 여러 줄로. 붙는 자리(--asg-top)는 머리 줄 높이 — app.js asgTopFix */
+
+/* ---------- 2026-12-07 배정 변경 표시: 부서장 배정 화면 "변경" · 룸메이드 "새로 배정됨"(청소표의 주황색 표시를 대신) ---------- */
+.asgtile{position:relative}
+.asgtile.chg{box-shadow:inset 0 0 0 2px var(--warn)}
+.asgtile .asgc{position:absolute;top:2px;right:2px;padding:0 5px;border-radius:999px;background:var(--warn);color:#fff;font:700 11px/16px inherit;font-style:normal}
+.asgchg{margin:10px 0 0;padding:8px 12px;border-radius:10px;background:var(--warn-bg);color:var(--ink)}
+.asgchg summary{min-height:44px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;cursor:pointer;font-weight:700;color:var(--warn)}
+.asgchg summary small{font-weight:500;color:var(--ink);opacity:.75}
+.asgchg ul{list-style:none;margin:4px 0 2px;padding:0;display:grid;gap:4px}
+.asgchg li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;font-size:15px}
+.asgchg li small{opacity:.75}
+.fsasgc{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:12px;border-radius:12px;background:#FFD3A8;color:#000;font-weight:700;font-size:18px;border:2px solid #C25E00}
+.fsasgc>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.fsasgc .fsc1{display:inline-block;margin-right:10px}
+.fsrow.asgnew{border-left-color:#E8730C}
+.fsasg{justify-self:start;max-width:100%;padding:2px 10px;border-radius:999px;background:#FFD3A8;color:#000;font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* ===== [web] 2026-12-07 첫 화면 임팩트(대표 "바로 추천안대로 구현", docs/디자인-기준.md 7-3) =====
+   맨 위 띠 = 상태 한 단어(순조·주의·위험) + 큰 숫자 3개. 색은 디자인 기준 상태색만(--ok 완료 · --hot 위험 · --warn 주의), 글자 4단계(34/28 · 18 · 15 · 13), 간격 4의 배수.
+   숫자는 누르면 그 목록으로 간다(단추, 44px 이상). 0이면 회색. 휴대폰 첫 화면 안에 띠 전체가 들어온다 */
+.bb-nums{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:4px;width:100%}
+.bb-n{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;min-height:72px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);text-align:left;cursor:pointer;font:inherit}
+.bb-n:disabled{cursor:default}
+.bb-n:not(:disabled):active{transform:scale(.98);filter:brightness(.95)}
+.bb-n:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.bb-n b{font:700 34px/1 "Barlow Semi Condensed","Noto Sans KR",sans-serif;white-space:nowrap;letter-spacing:-.01em}
+.bb-n b small{font-size:18px;font-weight:600;color:var(--muted)}
+.bb-n span{font-size:13px;font-weight:600;color:var(--muted);word-break:keep-all}
+.bb-n.ok b{color:var(--ok)}.bb-n.hot b{color:var(--hot)}.bb-n.warn b{color:var(--warn)}.bb-n.zero b{color:var(--muted)}
+.bb-n.hot{border-color:color-mix(in srgb,var(--hot) 45%,var(--line))}
+.ctl-st.bband .ctl-pill{font-size:34px;padding:8px 20px}
+.ctl-st.bband{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center}
+.ctl-st.bband .ctl-stt{grid-column:2;grid-row:1}.ctl-st.bband .bb-nums{grid-column:1/-1;grid-row:2}
+.hstrip.hs-big{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 12px;padding:12px 16px 12px 20px}
+.hstrip.hs-big .ctl-pill{font-size:18px;padding:4px 12px}
+.hstrip.hs-big .hs-t{font-size:15px;word-break:keep-all}
+.hstrip.hs-big .hs-ttl{font-size:18px}
+.hstrip.hs-big .bb-nums{grid-column:1/-1}
+@media(max-width:600px){
+  .bb-nums{gap:4px}
+  .bb-n{min-height:64px;padding:8px}
+  .bb-n b{font-size:28px}
+  .bb-n b small{font-size:15px}
+  .ctl-st.bband .ctl-pill{font-size:28px;padding:4px 16px}
+  .ctl-st.bband{grid-template-columns:auto minmax(0,1fr)}
+  .ctl-st.bband .ctl-stt{grid-column:1/-1;grid-row:3}   /* 휴대폰: 상태 → 큰 숫자 → 설명 문장(숫자를 먼저 보게) */
+  .ctl-h .ctl-en{display:none}   /* 휴대폰: 영문 머리글은 접어 상태 띠를 첫 화면 안으로 */
+  .bb-n span{font-size:13px;line-height:1.25}
+  .hstrip.hs-big{padding:12px}
+  .hstrip.hs-big .hs-d{display:none}   /* 휴대폰: 같은 내용이 아래 큰 숫자에 있어 설명 줄은 접는다(운영 요약에서 전체 문장) */
+}
+/* 넓은 화면(1024px 이상): 객실 판에서 두 동을 같이 볼 때 나란히. 근무 동이 고정된 직원은 한 동만이라 그대로 */
+@media(min-width:1024px){.bsecs.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}.bsecs.two>.bsec{margin:0}}
+/* [web] 2026-12-07 VIP 잘 보이게(대표 "현황판 + 운영판 둘다"): VIP는 상태 표시와 따로 늘 보인다. 색은 --vip 하나(현황판·운영 요약 같음), 빨강(위험)과 다름.
+   인스펙 대기(할 일 남음) = 굵은 테두리 + 꽉 찬 "VIP" + 모서리 삼각형 / 끝남 = 얇은 테두리 + 빈 "VIP ✓". 색만이 아니라 글자·모양으로도 구분 */
+.vipm{display:inline-block;margin-left:4px;padding:2px 6px;border-radius:999px;background:var(--vip);color:var(--on-vip);font:800 13px/1 "Noto Sans KR",sans-serif;letter-spacing:.02em;vertical-align:3px;white-space:nowrap}
+.vipm.ok{background:transparent;color:var(--vip);box-shadow:inset 0 0 0 1.5px var(--vip)}
+.rt.vip{position:relative}
+.rt.vipw{outline:3px solid var(--vip);outline-offset:-3px}
+.rt.vipok{outline:2px solid color-mix(in srgb,var(--vip) 70%,transparent);outline-offset:-2px}
+.rt.vipw::after,.cw.vipw::after{content:"";position:absolute;top:0;right:0;border-style:solid;border-width:0 18px 18px 0;border-color:transparent var(--vip) transparent transparent;pointer-events:none}
+.cw.vip{position:relative}
+.cw.vip:not(.dft){box-shadow:none}
+.cw.dft.vip{box-shadow:0 0 0 2px var(--c-bg),0 0 0 4px var(--c-r)}   /* 시설 이상 고리(빨강)는 그대로, VIP는 안쪽 테두리로 */
+.cw.vipw{outline:3px solid var(--vip);outline-offset:-3px}
+.cw.vipok{outline:2px solid color-mix(in srgb,var(--vip) 70%,transparent)}
+.cw.vipw::after{border-width:0 8px 8px 0}
+/* 전체 화면(벽 모니터)은 아래 숫자 칸이 같은 숫자를 크게 보여 주므로 띠 숫자는 숨겨 상태 문장 크기를 지킨다 */
+body.ctltv .ctl-st.bband .bb-nums{display:none}
+
+/* ---------- 2026-12-07 인수인계 정리: 인수인계 창([근무 끝]) · 받기 창([근무 시작]) · 작업대 카드 · 받음 표시 ---------- */
+.hvto{margin:0 0 8px;padding:12px;border-radius:12px;background:var(--brand-soft,var(--soft));line-height:1.5}
+.hvto span{display:block;font-size:13px;color:var(--muted)}
+.hvto b{font-size:18px}
+.hvh4{margin:16px 0 8px;font-size:15px}
+.hvh4 small{font-weight:400;font-size:13px;color:var(--muted)}
+.hvul{margin:0 0 8px;padding:0;list-style:none;display:grid;gap:4px}
+.hvul li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 8px;padding:8px 12px;border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:8px;font-size:15px}
+.hvul li.w{border-left-color:var(--line);color:var(--muted);font-size:13px}
+.chips.hvwhy{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 8px}
+.hvq{margin:0 0 4px;font-size:15px;font-weight:700}
+.dlg .hvf #hvWhy{height:64px;min-height:56px}
+.chips.hvwhy button{min-height:44px;padding:8px 12px;font-size:15px}
+.hvin{display:grid;gap:4px;margin:0 0 8px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.hvin .sh{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:15px}
+.hvin .sx,.hvr .sx{justify-self:start;font-weight:500;padding:0;border-radius:0;font-size:15px;overflow-wrap:anywhere}
+.hvin .sx.w,.hvr .sx.w{font-size:13px;color:var(--muted)}
+.hvin .sx.hvst,.hvr .sx.hvst{display:inline-block;margin-top:4px;padding:2px 8px;border-radius:999px;font-size:13px;font-weight:700}
+.dutybar.hvb{border-color:var(--warn);background:var(--warn-bg)}
+.dutybar.hvb .btn{min-height:44px}
+#hvEnd .btn.main{min-height:56px;font-size:18px}
+@media (max-width:640px){
+  .hvto b{font-size:16px}
+  .dlg .hvf .dacts .btn.main{width:100%}
+}
+.sideduty{margin:0 0 12px}
+.sideduty .btn{width:100%;min-height:48px;justify-content:center;gap:8px;font-weight:700}
+.sideduty .btn small{font-weight:500;font-size:13px;color:var(--muted)}
+
+/* 2026-12-07 재실 안내 발송(프론트): 첫 화면 줄 · 청소·재실 카드 */
+/* 근무 시작 줄(.dutybar)과 같은 모양이지만 다른 줄이다 — 이름을 따로 둔다(근무 시작 줄을 찾는 코드 · 시험과 섞이지 않게) */
+.notebar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px;padding:10px 14px;border:1px solid var(--accent);border-radius:12px;background:var(--accent-bg);font-weight:600}
+body.ctltv .notebar{display:none!important}
+.notebar .btn{min-height:44px}
+.notebar.late{border-color:var(--warn);background:var(--warn-bg)}
+.notec.late{border-left:4px solid var(--warn)}
+.notec .okline{margin:6px 0;font-weight:700;color:var(--ok)}
+.notevia{margin:8px 0;align-items:center}
+.notevia .nvl{font-size:13px;color:var(--muted);margin-right:2px}
+.notevia button{min-height:44px}
+.noteg{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin:8px 0}
+.noter{display:flex;align-items:center;gap:8px;padding:4px 4px 4px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.noter b{font-size:18px;min-width:52px}
+.notect{flex:1;min-width:0;font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.noteb1{min-height:48px;padding:0 14px;border:1px solid var(--accent);border-radius:8px;background:var(--accent-bg);color:var(--ink);font:inherit;font-weight:700;cursor:pointer;white-space:nowrap}
+.noteb1:disabled{opacity:.6}
+.notef{margin-top:8px;border-top:1px solid var(--line)}
+.notef summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center;gap:6px}
+.notes1{display:flex;align-items:center;gap:10px;padding:4px 0;border-top:1px solid var(--line)}
+.notes1 b{min-width:52px;font-size:16px}
+.notes1 span{flex:1;font-size:13px;color:var(--muted)}
+.notes1 .lnk{min-height:44px;padding:0 8px}
+.hvnos{font-weight:400;color:var(--muted)}
+
+/* 2026-12-07 시설 작업대 보강: 보류 예정일 */
+.fsst .etalate{color:var(--hot)}
+.fsgrid.fseta button small{display:block;font-size:12px;color:var(--muted);font-weight:400}
+.fsgrid.fseta2{margin-top:8px;align-items:stretch}
+.fsdate{margin:0}
+.fsdate input{min-height:48px;width:100%}
+.holdm{font-weight:600}
+.evwarn{margin:6px 0;padding:8px 10px;border:1px solid var(--warn);border-radius:10px;background:var(--warn-bg);font-size:13px}
+
+.nl-fm .btn{min-height:44px}
+
+/* 2026-12-07 프론트 처리 완료(0032 화면 쪽 · ERR-087~089): 표시 칩 · "프론트가 대신 처리한 일" 접는 카드 · 인수인계의 보낸 일 줄 */
+.chip.fochip{background:var(--card);color:var(--accent);box-shadow:inset 0 0 0 1.5px var(--accent);font-weight:700;white-space:nowrap}
+.focard>summary{cursor:pointer;min-height:44px;padding:4px 0}
+.focard>summary h2{display:inline;margin:0}
+.folist{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.forow{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.forow[data-open]{cursor:pointer}
+.forow .fow{flex:1 1 140px;min-width:0;overflow-wrap:anywhere}
+.forow .w{font-size:13px;color:var(--muted)}
+.fofold>.sub{margin:0;padding:0 12px 8px}
+.fofold>.folist{margin:0;padding:0 12px 12px}
+.fohint{margin:6px 0 0}
+.hvsent{margin:6px 0 0}
+
+/* 2026-12-07 린넨 투입 자동 기록: 청소 줄의 린넨 한 줄 · 수량 고치기 창 · 재고 화면의 기준표 카드 */
+.lnl{font-size:13px;color:var(--muted)}
+.lnl b{color:var(--ink)}
+.lnl.no{color:var(--warn)}
+.lnbtn{min-height:36px;white-space:nowrap}
+.fsln{display:block;margin-top:2px;line-height:1.5}
+.fsln .lnl{font-size:13px}
+.fsln .lnbtn{display:inline-flex;align-items:center;min-height:44px;padding:0 4px;margin-left:6px;font-size:13px}
+.lnrs{display:flex;flex-direction:column;gap:10px;margin:12px 0}
+.lnr{display:flex;align-items:center;gap:10px}
+.lnr>span{flex:1;font-weight:700}
+.lnr>b{min-width:36px;text-align:center;font-size:22px}
+.lnpm{min-width:52px;min-height:52px;font-size:22px;font-weight:700}
+.lntot{margin:8px 0;font-weight:600}
+.lnwarn{margin:8px 0;padding:8px 10px;border:1px solid var(--warn);border-radius:10px;background:var(--warn-bg);font-size:14px}
+.lntw{overflow-x:auto}
+.lnt{border-collapse:collapse;width:auto;min-width:280px;max-width:480px}
+.lnt th,.lnt td{padding:4px 8px;text-align:center;font-size:14px}
+.lnt th[scope="row"]{text-align:left;white-space:nowrap}
+.lnt input{width:64px;min-height:40px;text-align:center}
+.lnt.lnty{max-width:720px}
+.lnty th[scope="row"]{white-space:normal;font-weight:600;max-width:340px}
+.lnty td{white-space:nowrap}
+.lnty select{min-height:44px}
+.lnty tr.lnty-no th[scope="row"]{color:var(--warn,#8a5a00)}
+.lnpre{display:block;font-size:12px;color:var(--muted,#6b6b6b);white-space:normal}
+

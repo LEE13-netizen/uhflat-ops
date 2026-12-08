@@ -1,0 +1,554 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>청소 정산 · UHC OPS</title>
+<!-- 정산 재설계 ⑥ 청소 정산(docs/정산엔진-재설계.md 4-8, 디자인 기준 docs/디자인-기준.md). 숫자는 js/settle/clean.js(na/ 청소 정산 그대로). OPS 로그인을 그대로 쓰고, 서버 기록은 settle-store.js(DB 규칙 0033)만 -->
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#EDF1F4,hsl(220 3% 12%));--card:light-dark(#FFFFFF,hsl(220 3% 15.5%));--ink:light-dark(#16212C,hsl(220 3% 93%));
+--muted:light-dark(#4D5B69,hsl(220 3% 64%));--line:light-dark(#C5D0DA,hsl(220 3% 24%));--soft:light-dark(#E1E7EC,hsl(220 3% 19%));
+--accent:light-dark(#00727A,hsl(28 26% 58%));
+--hot:light-dark(#C0262D,hsl(6 62% 64%));--hot-bg:light-dark(#FCE8E8,hsl(6 22% 18%));
+--warn:light-dark(#8A5A00,hsl(28 46% 60%));--warn-bg:light-dark(#FFF1D6,hsl(28 14% 17%));
+--ok:light-dark(#1E7A43,hsl(145 24% 62%));--ok-bg:light-dark(#DFF3E6,hsl(145 10% 17%));
+--brand:light-dark(#1A1A1A,#ECEAE6);--on-brand:light-dark(#FFFFFF,#141414);
+--c-btn:var(--brand);--c-on-btn:var(--on-brand);--c-danger:var(--hot);--c-danger-bg:var(--hot-bg);--c-warn:var(--warn);--c-warn-bg:var(--warn-bg);--c-ok:var(--ok);--c-ok-bg:var(--ok-bg);
+--fs-num:28px;--fs-title:18px;--fs-body:15px;--fs-sub:13px;--fs-input:16px;
+--sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:24px;--sp-6:32px;--r-s:8px;--r-m:12px;--h-tap:44px;--h-btn:48px}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:var(--fs-body)/1.55 "Noto Sans KR",-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;-webkit-text-size-adjust:100%}
+button,input,select,textarea{font:inherit;color:inherit}
+.wrap{max-width:960px;margin:0 auto;padding:0 var(--sp-4)}
+header{background:var(--card);border-bottom:1px solid var(--line)}
+.top{display:flex;align-items:center;gap:var(--sp-3);min-height:56px}
+.top a.back{display:inline-flex;align-items:center;min-height:var(--h-tap);color:var(--accent);text-decoration:none;font-weight:600}
+.top h1{font-size:var(--fs-title);margin:0}
+.top .who{margin-left:auto;color:var(--muted);font-size:var(--fs-sub)}
+main{padding:var(--sp-4) 0 var(--sp-6)}
+.card{background:var(--card);border:1px solid var(--soft);border-radius:var(--r-m);padding:var(--sp-4);margin-bottom:var(--sp-4)}
+.card h2{font-size:var(--fs-title);margin:0 0 var(--sp-1)}
+.sub{color:var(--muted);font-size:var(--fs-sub);margin:0 0 var(--sp-3)}
+.drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp-2);min-height:140px;border:2px dashed var(--line);border-radius:var(--r-m);padding:var(--sp-4);text-align:center;cursor:pointer}
+.drop.on{border-color:var(--accent)}
+.drop b{font-size:var(--fs-title)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:var(--h-tap);padding:0 var(--sp-4);border-radius:var(--r-s);border:1px solid var(--line);background:var(--card);font-weight:600;cursor:pointer;text-decoration:none;color:var(--ink)}
+.btn.main{min-height:var(--h-btn);background:var(--c-btn);border-color:var(--c-btn);color:var(--c-on-btn)}
+.btn:focus-visible,.drop:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.btn[disabled]{opacity:.5;cursor:default}
+.files{list-style:none;margin:var(--sp-3) 0 0;padding:0;display:grid;gap:var(--sp-2)}
+.files li{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-2);align-items:baseline;padding:var(--sp-2) var(--sp-3);background:var(--bg);border-radius:var(--r-s);font-size:var(--fs-sub)}
+.files li .n{font-weight:600;word-break:break-all}
+.files li .k{color:var(--muted)}
+.files li.bad{background:var(--c-danger-bg);color:var(--c-danger)}
+.big{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-2);margin:var(--sp-3) 0}
+.big div{background:var(--bg);border-radius:var(--r-s);padding:var(--sp-3)}
+.big small{display:block;color:var(--muted);font-size:var(--fs-sub)}
+.big b{display:block;font-size:var(--fs-num);line-height:1.2;font-variant-numeric:tabular-nums;word-break:break-all}
+.big .d b.neg{color:var(--c-danger)}
+@media (max-width:560px){.big{grid-template-columns:1fr}.big b{font-size:24px}}
+.verdict{display:flex;gap:var(--sp-2);align-items:center;padding:var(--sp-3);border-radius:var(--r-s);font-weight:700;font-size:var(--fs-title)}
+.verdict.ok{background:var(--c-ok-bg);color:var(--c-ok)}
+.verdict.bad{background:var(--c-danger-bg);color:var(--c-danger)}
+.verdict.wait{background:var(--c-warn-bg);color:var(--c-warn)}
+.steps{margin:var(--sp-2) 0 0;font-size:var(--fs-sub);line-height:1.7}.steps b{white-space:nowrap}
+.note{padding:var(--sp-2) var(--sp-3);border-radius:var(--r-s);background:var(--c-warn-bg);color:var(--c-warn);font-size:var(--fs-sub);margin-top:var(--sp-2)}
+.err{padding:var(--sp-3);border-radius:var(--r-s);background:var(--c-danger-bg);color:var(--c-danger);margin-top:var(--sp-3)}
+.probs{list-style:none;margin:var(--sp-3) 0 0;padding:0;display:grid;gap:var(--sp-2)}
+.probs li{border:1px solid var(--line);border-left:4px solid var(--c-danger);border-radius:var(--r-s);padding:var(--sp-3)}
+.probs .t{font-weight:700}
+.probs .a{font-variant-numeric:tabular-nums;margin-top:var(--sp-1)}
+.probs .a .x{color:var(--c-danger);font-weight:700}
+.probs .r{color:var(--muted);font-size:var(--fs-sub);margin-top:var(--sp-1)}
+.probs .act{margin-top:var(--sp-2);display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center}
+.probs form{display:grid;gap:var(--sp-2);margin-top:var(--sp-2);width:100%}
+.probs label{font-size:var(--fs-sub);color:var(--muted)}
+.probs textarea{width:100%;min-height:72px;font-size:var(--fs-input);border:1px solid var(--line);border-radius:var(--r-s);padding:var(--sp-2);background:var(--card)}
+.saved{font-size:var(--fs-sub);color:var(--c-ok);font-weight:600}
+.saving{font-size:var(--fs-sub);color:var(--muted)}
+.failed{font-size:var(--fs-sub);color:var(--c-danger);font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:var(--fs-sub);font-variant-numeric:tabular-nums}
+th,td{padding:var(--sp-2);border-bottom:1px solid var(--soft);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;white-space:normal}
+.scroll{overflow-x:auto}
+details{margin-top:var(--sp-3)}
+summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;font-weight:600}
+.save{display:flex;gap:var(--sp-2);align-items:center;margin-top:var(--sp-3);flex-wrap:wrap}
+.block{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:var(--sp-4);z-index:9;text-align:center}
+.block p{color:var(--muted)}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+
+<style>
+.row{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4);align-items:center;justify-content:space-between}
+.sel{display:flex;gap:var(--sp-2);align-items:center;font-weight:600}
+.sel select{min-height:var(--h-tap);font-size:var(--fs-input);border:1px solid var(--line);border-radius:var(--r-s);background:var(--card);padding:0 var(--sp-2)}
+h3{font-size:var(--fs-body);margin:var(--sp-4) 0 var(--sp-2)}
+.bh{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;justify-content:space-between}.bh h3{margin-bottom:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:var(--sp-2);margin:var(--sp-3) 0}
+.grid>div{background:var(--bg);border-radius:var(--r-s);padding:var(--sp-3)}
+.grid b{display:block;font-size:24px;line-height:1.2;font-variant-numeric:tabular-nums}.grid small{color:var(--muted);font-size:var(--fs-sub)}
+.grid .bad{background:var(--c-danger-bg)}.grid .bad b{color:var(--c-danger)}.grid .warn{background:var(--c-warn-bg)}.grid .warn b{color:var(--c-warn)}
+td small,th small{display:block;font-size:12px;color:var(--muted);font-weight:400;white-space:normal}
+td.bad{color:var(--c-danger);font-weight:700}td.bad small{color:var(--c-danger)}
+tr.over td{background:var(--c-warn-bg)}tr.sum td{font-weight:700}
+td.l{text-align:left;white-space:normal}.nw{white-space:nowrap}.mut{color:var(--muted)}
+table.mon th,table.mon td{padding:6px}
+.pill{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--soft);font-size:12px}
+.pill.warn{background:var(--c-warn-bg);color:var(--c-warn)}.pill.bad{background:var(--c-danger-bg);color:var(--c-danger)}.pill.ok{background:var(--c-ok-bg);color:var(--c-ok)}
+.badt{color:var(--c-danger);font-weight:700}
+.btn.sm{min-height:var(--h-tap);padding:0 var(--sp-3);font-size:var(--fs-sub)}
+.dv input,td input[type=number]{width:96px;min-height:var(--h-tap);font-size:var(--fs-input);text-align:right;border:1px solid var(--line);border-radius:var(--r-s);background:var(--card);padding:0 var(--sp-2)}
+.okline{color:var(--c-ok);font-weight:600;margin:var(--sp-2) 0}.src{font-size:var(--fs-sub);margin:var(--sp-3) 0 0}
+.act{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin-top:var(--sp-3)}
+details.rule,#revWrap{margin-top:var(--sp-3)}
+</style>
+<script src="../web/config.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="../js/settle/clean.js"></script>
+<script>window.SETTLE_MENU = "clean";</script><script src="settle-store.js"></script>
+<script src="clean-calc.js"></script>
+</head>
+<body>
+<header><div class="wrap top">
+  <a class="back" href="../">← OPS</a>
+  <h1>청소 정산</h1>
+  <span class="who" id="who"></span>
+</div></header>
+<main class="wrap">
+  <section class="card">
+    <div class="row"><h2>청소 정산 <span class="sub" id="vendor"></span></h2><label class="sel">월 <select id="monPick"></select></label></div>
+    <p class="src" id="srcLine">OPS 청소 완료 기록을 불러오는 중…</p>
+    <p class="steps" id="steps" hidden></p>
+    <div id="loadMsg"></div>
+    <div class="note">노쇼 · 정비X 표기는 아직 OPS에 기록이 없어(6단계 전) 셀 수 없습니다 — 노쇼 객실은 청소표로 확인하세요. 기록이 없는 날은 숫자를 만들지 않고 "확인 필요"로 둡니다.</div>
+  </section>
+
+  <section class="card" id="dayCard" hidden>
+    <div class="row"><h2>일 정산 <span class="sub">정산 탭 날짜 칸에 들어갈 건수</span></h2>
+      <label class="sel">날짜 <select id="daySel"></select></label></div>
+    <div class="note" id="dateRule" hidden>청소 날짜 기준(퇴실 다음 날로 넣는 규칙 등)은 실제 파일 대조 전까지 <b>확인 대기</b>입니다(대표 결정 6). 정산 탭에 넣기 전에 날짜를 한 번 확인하세요.</div>
+    <div class="grid" id="dayGrid"></div>
+    <div id="dayTables"></div>
+    <div id="cmpDay"></div>
+    <details class="rule"><summary>정산 기준</summary>
+      <p class="sub"><b>OPS 자동(기본)</b>: 그날 청소 완료를 누른 객실 = 정비 1회(완료 기록에 남은 청소 종류 · 객실구분으로 줄을 정함). 재실 청소 X · 연장 · 무응답은 정비X. 배달(문앞)은 기준을 대표께 확인하는 중이라 금액에 넣지 않습니다(불출 완료 건수는 확인 필요에 참고로, 실제 횟수는 배달 줄에 직접 입력). 금액 = 그날 적용 단가 × 건수.</p>
+      <p class="sub">재실청소 · 전체재실은 기입란에 <b>시간이 적혀 있으면</b> 정비 1회로 셉니다. 시간이 없거나, 청소 칸이 정비X · 노쇼이거나, 청소 X와 같은 뜻의 표기(필요 없음 · 요청할 때만 · 비품만 · 수거만 등)가 있으면 정비X(횟수에서 제외). 객실청소(퇴실 정비)는 시간과 관계없이 셉니다. 확인 칸에 <b>추가건</b>이 적힌 행은 시간이 없어도 셉니다.<br>배달(문앞): 청소표에 머리글 "배달" 칸이 있으면 그 숫자를 더합니다. 없으면 배달 줄 "실제" 칸에 숫자를 넣습니다. 본관 배달은 <b>D 재실</b>에 더해집니다(정산 탭과 같은 방식).<br>[열 복사] → 정산 탭 그 날짜 열 첫 칸(본관 A(청소) · 신관 Family Suite(청소))에 붙여넣기. 0은 빈칸.</p>
+    </details>
+    <h2 style="margin-top:24px">확인 필요</h2>
+    <div id="needs"></div>
+    <details id="revWrap"><summary>판정 상세 · 행별 직접 지정</summary><div id="rev"></div></details>
+  </section>
+
+  <section class="card" id="monCard" hidden>
+    <div class="row"><h2>월 정산 <span class="sub">날짜별 정비 횟수 · 정산 탭 대조 · 청소비</span></h2>
+      <label class="sel">월 <select id="monSel"></select></label></div>
+    <div class="grid" id="monGrid"></div>
+    <div id="monTables"></div>
+  </section>
+
+  <section class="card" id="chkCard" hidden>
+    <h2>정산 탭 검산 <span class="sub">시트 수식 점검</span></h2>
+    <div id="chk"></div>
+  </section>
+
+  <section class="card">
+    <h2>단가 · 관리비 · 업체 <span class="sub">한 곳에서 관리 — 지난 날짜는 그날 단가로 계산</span></h2>
+    <p class="sub" id="priceSrc"></p>
+    <div id="prices"></div>
+    <div class="act" id="priceAct"><label class="sel">적용 시작일 <input type="date" id="priceFrom"></label><button type="button" class="btn main" id="priceSave">새 단가 저장</button><span id="priceMsg"></span></div>
+    <div class="act"><label class="sel">청소 업체 <input type="text" id="vendorIn" maxlength="40" autocomplete="off"></label><button type="button" class="btn" id="vendorSave">업체 이름 저장</button></div>
+    <div class="note" id="legacyBox" hidden>예전 자리(OPS 객실 설정 문서)에 저장된 단가 · 업체를 읽어 보여 주고 있습니다. <b>[예전 단가 · 업체 옮기기]</b>를 한 번 누르면 정산 기준값(서버가 권한을 막는 곳)으로 옮겨집니다. 예전 값은 지우지 않습니다. <button type="button" class="btn sm main" id="legacyMove">예전 단가 · 업체 옮기기</button></div>
+    <div id="priceHist"></div>
+  </section>
+
+  <section class="card">
+    <details id="cmpWrap"><summary><b>청소표 파일로 대조(선택)</b> — 나란히 비교하는 기간에만 씁니다. 7일 연속 차이 0이면 파일 대조를 끝냅니다</summary>
+      <p class="sub">날마다 쓰는 "MMDD 청소표" 파일을 고르면 그날 OPS 자동 결과와 칸마다 비교합니다. 비밀번호 · 연락처 칸은 읽지 않고 버립니다. 정산 탭이 있으면 위 표에 정산 탭 값과 다른 칸이 빨간색으로 보입니다.</p>
+      <label class="drop" id="drop">
+        <b>여기를 눌러 청소표 올리기</b>
+        <span class="sub" style="margin:0">컴퓨터에서는 파일을 끌어다 놓아도 됩니다 (.xlsx)</span>
+        <input type="file" id="pick" class="sr" multiple accept=".xlsx,.xls,.xlsm">
+      </label>
+      <div id="upMsg"></div>
+      <p class="src" id="cmpLine"></p>
+      <div class="act"><button type="button" class="btn" id="clearAll">이 기기의 청소표 대조 자료 지우기</button><span id="clearAsk"></span></div>
+    </details>
+    <div class="save" id="save"></div>
+  </section>
+</main>
+<script>
+(function () {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const won = n => Math.round(n || 0).toLocaleString("ko-KR") + "원";
+  const C = SettleClean, E = () => OPS.Settle.clean, BL = C.BL, KINDS = C.KINDS;
+  const NAME = { main: "본관", annex: "신관" };
+  const ABBR = { "Family Suite": "FS", "Family Twin": "FT", "Standard Twin": "ST", "Studio Double": "SD" };
+  const tl = t => ABBR[t] ? `<b>${ABBR[t]}</b> <span class="mut">(${esc(t)})</span>` : esc(t || "객실구분 없음");
+  const tlT = t => ABBR[t] ? `${ABBR[t]} (${t})` : String(t || "");
+  // 두 장부: book = OPS 청소 완료 기록으로 만든 것(기본, 화면 표 · 금액), file = 청소표 파일(대조용, 이 기기 저장)
+  const LS = "opsSettleClean:v1", LSO = "opsSettleCleanOps:v1";
+  let file = C.emptyBook(), opsBook = C.emptyBook(), book = opsBook, view = "ops", curDay = null, curMon = null, priceDoc = null, legacy = null, master = null, loadedYm = null, noRec = [];
+  try { const raw = localStorage.getItem(LS); if (raw) file = Object.assign(file, JSON.parse(raw)); } catch (e) {}
+  let opsLocal = { ovr: {}, delivery: {} };   // OPS 장부의 직접 지정 · 배달 직접 입력(이 기기)
+  try { opsLocal = Object.assign(opsLocal, JSON.parse(localStorage.getItem(LSO) || "{}")); } catch (e) {}
+  const keep = () => { try { localStorage.setItem(LS, JSON.stringify(file)); localStorage.setItem(LSO, JSON.stringify({ ovr: opsBook.ovr, delivery: opsBook.delivery })); } catch (e) { $("loadMsg").innerHTML = '<div class="err">! 이 기기의 저장 공간이 부족해 작업 자료를 남기지 못했습니다.</div>'; } };
+  const kst = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  const ymOf = d => d.slice(0, 7), lastOf = ym => { const [Y, M] = ym.split("-").map(Number); return ym + "-" + String(new Date(Y, M, 0).getDate()).padStart(2, "0"); };
+
+  // ---------- OPS 기록 불러오기(한 달) ----------
+  async function loadMonth(ym) {
+    const S = await SettleStore.ready(); if (S.mode === "nologin") return;
+    $("srcLine").textContent = "OPS 청소 완료 기록을 불러오는 중…";
+    const from = ym + "-01", to = (lastOf(ym) < kst() ? lastOf(ym) : kst());
+    try {
+      const [svc, dels, M, P] = await Promise.all([S.api.opsRange("roomSvc", from, to), S.api.opsRange("deliveries", from, to), S.api.opsGet("property", "main"), S.api.cleanCfg()]);
+      master = M; priceDoc = Object.assign({}, P.prices || {}, { vendor: P.vendor || "" });
+      // 옮기기(#121 → #127): 기준값이 비어 있으면 예전 자리(ops_docs property "cleanPrices")를 읽기만 해서 보여 준다. 예전 값은 지우지 않는다
+      legacy = null;
+      if (!P.prices && !P.vendor) {
+        const old = await S.api.opsGet("property", "cleanPrices").catch(() => null);
+        if (old && ((Array.isArray(old.hist) && old.hist.length) || old.vendor)) {
+          legacy = { hist: Array.isArray(old.hist) ? old.hist : [], delivOn: old.delivOn, vendor: typeof old.vendor === "string" ? old.vendor.slice(0, 40) : "" };
+          priceDoc = { hist: legacy.hist, delivOn: legacy.delivOn, vendor: legacy.vendor };
+        }
+      }
+      opsBook = C.emptyBook(); const ob = opsBook;
+      ob.priceHist = Array.isArray(priceDoc.hist) ? priceDoc.hist : [];
+      ob.delivOn = Object.assign({ main: true, annex: false }, priceDoc.delivOn || {});
+      ob.ovr = opsLocal.ovr || {}; ob.delivery = opsLocal.delivery || {};
+      ob.settle = file.settle;
+      noRec = [];
+      for (let d = from; d <= to; d = new Date(Date.parse(d + "T00:00:00Z") + 864e5).toISOString().slice(0, 10)) { const r = C.fromOps(ob, d, svc, dels, master); if (!r.any) noRec.push(d); }
+      ob.allDays = []; for (let d = from; d <= to; d = new Date(Date.parse(d + "T00:00:00Z") + 864e5).toISOString().slice(0, 10)) ob.allDays.push(d);
+      loadedYm = ym; curMon = ym; if (view === "ops") book = opsBook;
+      if (!curDay || ymOf(curDay) !== ym) curDay = to;
+      $("loadMsg").innerHTML = "";
+    } catch (e) { $("loadMsg").innerHTML = `<div class="err">! OPS 기록을 불러오지 못했습니다 — ${esc(e.message || e)}</div>`; }
+    render();
+    await saveOps(S);
+  };
+
+  SettleStore.ready().then(S => {
+    if (S.mode === "nologin") return;
+    $("who").textContent = (S.me && S.me.name ? S.me.name : "") + (S.mode === "local" ? " · 시험판(이 기기 저장)" : "");
+    const t = kst(), yms = [0, 1, 2].map(i => { const d = new Date(Date.parse(t.slice(0, 7) + "-01T00:00:00Z")); d.setUTCMonth(d.getUTCMonth() - i); return d.toISOString().slice(0, 7); });
+    $("monPick").innerHTML = yms.map(m => `<option value="${m}">${m}</option>`).join("");
+    $("priceFrom").value = t;
+    loadMonth(yms[0]);
+  });
+
+  // ---------- 올리기 ----------
+  const drop = $("drop");
+  $("pick").addEventListener("change", e => { take(Array.from(e.target.files || [])); e.target.value = ""; });
+  ["dragenter", "dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("on"); }));
+  ["dragleave", "drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("on"); }));
+  drop.addEventListener("drop", e => take(Array.from((e.dataTransfer && e.dataTransfer.files) || [])));
+  async function take(list) {
+    if (!list.length) return;
+    const S = await SettleStore.ready(); if (S.mode === "nologin") return;
+    $("upMsg").innerHTML = '<p class="sub">파일 읽는 중…</p>';
+    const out = [], saved = [];
+    for (const f of list) {
+      try {
+        const buf = await f.arrayBuffer(), bytes = new Uint8Array(buf);
+        const names = XLSX.read(bytes, { type: "array", bookSheets: true }).SheetNames;
+        const want = names.filter(n => /^청소표\s*\(\s*(본관|신관)\s*\)$|^정산$/.test(String(n).trim()));
+        if (!want.length) { out.push(`<div class="err">! ${esc(f.name)}: 청소표(본관) · 청소표(신관) · 정산 탭이 없습니다 — 청소표 파일이 맞는지 확인해 주세요.</div>`); continue; }
+        const wb = XLSX.read(bytes, { type: "array", sheets: want, cellNF: true });
+        const r = C.readFile(file, wb, f.name);
+        out.push(`<div class="okline">✓ <b>${esc(f.name)}</b> — ${esc(r.msgs.join(" · "))}</div>` + r.warn.map(w => `<div class="note">! ${esc(w)}</div>`).join(""));
+        saved.push({ name: f.name, sha256: await SettleStore.sha256(buf), days: Object.keys(file.days).filter(d => BL.some(b => file.days[d][b] && file.days[d][b].file === String(f.name).slice(0, 200))) });
+      } catch (e) { console.error(e); out.push(`<div class="err">! ${esc(f.name)}: 읽지 못했습니다 — ${esc(e.message || e)}</div>`); }
+    }
+    opsBook.settle = file.settle;
+    keep();
+    $("upMsg").innerHTML = out.join("");
+    render();
+    await saveRuns(S, saved);
+  }
+
+  // ---------- 서버 기록(0033): 파일 지문 + 날짜별 실행 요약. 같은 파일은 다시 저장하지 않음 ----------
+  let lastSaved = [];
+  async function saveRuns(S, saved, retry) {
+    if (!saved.length) return;
+    lastSaved = saved; setSave("saving");
+    try {
+      for (const f of saved) {
+        await S.api.putFile({ kind: "clean", sha256: f.sha256, name: f.name, rows: f.days.reduce((a, d) => a + BL.reduce((q, b) => q + ((file.days[d][b] || {}).rows || 0), 0), 0), total: null });
+        for (const d of f.days) {
+          const key = await SettleStore.sha256(new TextEncoder().encode(f.sha256 + "|" + d));
+          const res = BL.filter(b => file.days[d][b]).map(b => {
+            const c = C.dayCounts(file, d, b), n = KINDS.reduce((a, k) => a + E().BLDG[b].types.reduce((q, t) => q + c[t][k], 0), 0);
+            const sd = C.settleDay(file, b, d), diff = C.dayDiff(file, d, b), need = C.needs(file, d).filter(x => x.b === b).length;
+            const sAmt = sd ? sheetDayAmount(b, sd, d) : 0, tAmt = C.dayAmount(file, d, b);
+            return { channel: NAME[b], sheet_total: Math.round(tAmt), platform_total: Math.round(sAmt), diff: Math.round(tAmt - sAmt), n_all: n, n_ok: 0, n_mismatch: diff.cells.length, n_missing: need, n_dup: 0 };
+          });
+          const bad = res.some(x => x.n_mismatch || x.n_missing);
+          const prev = !retry && await S.api.findRun("clean", d, key);
+          if (prev) continue;
+          await S.api.putRun({ kind: "clean", period: d, files_key: key, engine_ver: C.ENGINE_VER, status: bad ? "불일치 있음" : "확인 대기" }, res);
+        }
+      }
+      setSave("saved");
+    } catch (e) { setSave("failed", e); }
+  }
+  // OPS 자동 기록 저장(0033): 지난 날(오늘 제외)만, 결과가 같으면 다시 저장하지 않음(멱등). 이름 · 객실별 자료 없음 — 동별 건수 · 금액만
+  async function saveOps(S) {
+    const t = kst(), ds = (opsBook.allDays || []).filter(d => d < t && opsBook.days[d]);
+    if (!ds.length) return;
+    try {
+      for (const d of ds) {
+        const res = BL.filter(b => opsBook.days[d][b]).map(b => {
+          const c = C.dayCounts(opsBook, d, b), n = KINDS.reduce((a, k) => a + E().BLDG[b].types.reduce((q, t2) => q + c[t2][k], 0), 0), need = C.needs(opsBook, d).filter(x => x.b === b).length;
+          const sd = C.settleDay(opsBook, b, d), sAmt = sd ? sheetDayAmount(b, sd, d) : 0, tAmt = C.dayAmount(opsBook, d, b);
+          return { channel: NAME[b], sheet_total: Math.round(tAmt), platform_total: Math.round(sAmt), diff: Math.round(sd ? tAmt - sAmt : 0), n_all: n, n_ok: 0, n_mismatch: C.dayDiff(opsBook, d, b).cells.length, n_missing: need, n_dup: 0 };
+        });
+        const key = await SettleStore.sha256(new TextEncoder().encode("ops|" + d + "|" + JSON.stringify(res)));
+        if (await S.api.findRun("clean", d, key)) continue;
+        await S.api.putRun({ kind: "clean", period: d, files_key: key, engine_ver: C.ENGINE_VER + "+ops", status: res.some(x => x.n_missing || x.n_mismatch) ? "확인 대기" : "정상 완료" }, res);
+      }
+    } catch (e) { setSave("failed", e); }
+  }
+  function sheetDayAmount(b, sd, d) {
+    const c = E().emptyCounts(b);
+    Object.keys(sd).forEach(k => { if (k === "배달") return; const [t, kd] = k.split("|"); if (c[t]) c[t][kd] += sd[k]; });
+    return E().dayAmount(b, c, b === "main" ? 0 : (sd["배달"] || 0), C.prices(opsBook, d));
+  }
+  function setSave(s, e) {
+    const box = $("save");
+    if (s === "saving") box.innerHTML = '<span class="saving">정산 기록 저장 중…</span>';
+    else if (s === "saved") box.innerHTML = '<span class="saved">✓ 정산 기록 저장됨(파일 지문 · 날짜별 요약)</span>';
+    else { box.innerHTML = `<span class="failed">! ${esc(e && e.message)}</span><button type="button" class="btn" id="retry">다시 보내기</button>`; $("retry").onclick = async () => { const S = await SettleStore.ready(); if (lastSaved.length) await saveRuns(S, lastSaved, true); await saveOps(S); }; }
+  }
+
+  // ---------- 그리기 ----------
+  const days = () => view === "ops" ? (opsBook.allDays || []).slice() : Object.keys(file.days).filter(d => file.days[d].main || file.days[d].annex).sort();
+  function setView(v) { view = v; book = v === "ops" ? opsBook : file; curDay = null; render(); }
+  function render() {
+    const ds = days(), rec = ds.filter(d => book.days[d]);
+    $("vendor").textContent = priceDoc && priceDoc.vendor ? "· 업체 " + priceDoc.vendor : "· 업체 이름 미설정";
+    $("srcLine").innerHTML = view === "file" ? `자료: <b>청소표 파일</b>(대조 보기) ${ds.length}일 — <button type="button" class="btn sm" data-view="ops">OPS 자동으로 돌아가기</button>` : loadedYm ? `자료: <b>OPS 청소 완료 기록(자동)</b> ${esc(loadedYm)} · 기록 있는 날 ${rec.length}일 / ${ds.length}일${noRec.length ? ` · <span class="badt">기록 없는 날 ${noRec.length}일 = 확인 필요</span>` : ""}${book.settle ? ` · 정산 탭 대조: ${esc(book.settle.file)}` : ""}` : "";
+    const fd = Object.keys(file.days).sort();
+    $("cmpLine").innerHTML = fd.length ? `청소표 파일 ${fd.length}일(${esc(fd[0])} ~ ${esc(fd[fd.length - 1])}) · ${streakText()} ${view === "ops" ? '<button type="button" class="btn sm" data-view="file">청소표 파일 숫자로 보기</button>' : ""}` : "올린 청소표 없음";
+    renderDay(); renderMonth(); renderCheck(); renderPrices(); renderSteps();
+  }
+  // 다음 할 일(UI 명확성 규칙 12-07): ① 날짜 → ② 확인 필요 → ③ 열 복사
+  function renderSteps() {
+    const el = $("steps"); el.hidden = view !== "ops" || !curDay; if (el.hidden) return;
+    const n = book.days[curDay] ? C.needs(book, curDay).length : null;
+    el.innerHTML = `다음 할 일: <b>① 날짜 고르기</b>(지금 ${esc(curDay)}) → <b>② ${n === null ? "기록 없는 날 — 청소표로 확인" : n ? `확인 필요 ${n}건 보기` : "확인 필요 없음 ✓"}</b> → <b>③ [본관 열 복사] · [신관 열 복사]로 정산 탭에 붙이기</b>`;
+  }
+  // 청소표 파일과 나란히: 마지막 비교한 날부터 거꾸로 차이 0인 날 수
+  function streakText() {
+    const both = Object.keys(file.days).filter(d => opsBook.days[d]).sort();
+    if (!both.length) return "OPS 기록과 겹치는 날 없음";
+    let n = 0; for (let i = both.length - 1; i >= 0; i--) { if (C.compareDay(opsBook, file, both[i]).length) break; n++; }
+    return `비교한 날 ${both.length}일 · 끝에서 연속 차이 0: <b>${n}일</b>${n >= 7 ? " — 7일 연속 같음: 파일 대조를 끝내도 됩니다" : " (7일 연속이면 파일 대조를 끝냄)"}`;
+  }
+  function renderDay() {
+    const ds = days(); $("dayCard").hidden = !ds.length; if (!ds.length) return;
+    if (!curDay || !ds.includes(curDay)) curDay = ds[ds.length - 1];
+    $("daySel").innerHTML = ds.map(d => `<option value="${d}"${d === curDay ? " selected" : ""}>${d}</option>`).join("");
+    const tot = {}, out = [];
+    let dfN = 0, ovN = 0;
+    BL.forEach(b => {
+      const c = C.dayCounts(book, curDay, b), rec = (book.days[curDay] || {})[b];
+      if (!c) { out.push(`<h3>${NAME[b]}</h3><p class="note">! 이 날짜의 ${NAME[b]} OPS 청소 완료 기록이 없습니다 — 확인 필요(기록 시작 전이거나 청소가 없던 날). 숫자를 만들지 않았습니다.</p>`); tot[b] = null; return; }
+      const sd = C.settleDay(book, b, curDay), xBy = {};
+      (rec.list || []).forEach(x => { if (x.type && C.finalStatus(book, curDay, b, x) === "skip") xBy[x.type] = (xBy[x.type] || 0) + 1; });
+      const sumK = { 청소: 0, 전체: 0, 재실: 0 }; let sumX = 0, rows = "";
+      E().BLDG[b].types.forEach(t => {
+        const cc = c[t], cap = C.roomsOf(book, b, t);
+        const sTot = sd ? KINDS.filter(k => !(b === "main" && t === C.DV_TYPE && k === "재실")).reduce((a, k) => a + (sd[t + "|" + k] || 0), 0) : 0;
+        const over = !!(sd && cap && sTot > cap); if (over) ovN++;
+        const cells = KINDS.map(k => {
+          sumK[k] += cc[k]; const sv = sd ? sd[t + "|" + k] || 0 : null, diff = sd && sv !== cc[k]; if (diff) dfN++;
+          const dvIn = b === "main" && t === C.DV_TYPE && k === "재실" ? C.delivery(book, curDay, b) : 0;
+          return `<td class="${diff ? "bad" : ""}">${cc[k] || ""}${dvIn ? `<small>배달 ${dvIn} 포함</small>` : ""}${diff ? `<small>정산 탭 ${sv || 0}</small>` : ""}</td>`;
+        }).join("");
+        const xn = xBy[t] || 0; sumX += xn;
+        rows += `<tr class="${over ? "over" : ""}"><td>${tl(t)}${over ? `<small>정산 탭 이 유형 합계 ${sTot} &gt; 객실 ${cap}실 — 다른 줄과 바뀌었는지 확인</small>` : ""}</td>${cells}<td class="mut">${xn || ""}</td><td><b>${cc.청소 + cc.전체 + cc.재실 || ""}</b></td></tr>`;
+      });
+      // 배달 줄
+      if (!C.delivOn(book, b)) rows += `<tr><td>배달(문앞) <span class="pill">꺼짐</span></td><td colspan="4" class="l"><span class="mut">${NAME[b]} 배달 정산 꺼짐 — 배달 횟수를 세지 않습니다.</span> <button type="button" class="btn sm" data-dvon="${b}:1">${NAME[b]} 배달 정산 켜기</button></td><td></td></tr>`;
+      else {
+        const dv = C.delivery(book, curDay, b), man = (book.delivery[curDay] || {})[b], hasM = man !== undefined && man !== null && man !== "";
+        const guess = (rec.issues || []).filter(x => x.code === "delivery");
+        const sdv = sd ? sd["배달"] || 0 : null;
+        if (b !== "main" && sd && sdv !== dv) dfN++;
+        rows += `<tr><td>배달(문앞) <span class="pill">켜짐</span></td><td colspan="4" class="l">
+          <label class="dv">실제 <input type="number" min="0" step="1" inputmode="numeric" data-dv="${b}" value="${hasM ? +man : rec.hasDelivCol ? dv : ""}" placeholder="0"> 회</label>
+          <span class="mut">${hasM ? "직접 입력" : rec.src === "ops" ? "OPS 불출 완료 건수" : rec.hasDelivCol ? "청소표 배달 칸" : "미입력"}</span>
+          ${guess.length ? `<span class="pill warn">메모로 본 후보 ${guess.length}회: ${esc(guess.map(g => g.room + " " + (g.kw || "")).join(" · "))}</span>` : ""}
+          ${b !== "main" && sd && sdv !== dv ? `<span class="badt">정산 탭 ${sdv}</span>` : ""}
+          ${b === "main" ? '<small>본관 배달은 정산 탭 D(재실) 칸에 들어갑니다 — 위 D 재실에 더해졌고, 열 복사 때 배달 줄은 빈칸입니다.</small>' : ""}
+          <button type="button" class="btn sm" data-dvon="${b}:0">${NAME[b]} 배달 정산 끄기</button></td><td><b>${b === "main" ? (dv ? "→ D 재실" : "") : (dv || "")}</b></td></tr>`;
+      }
+      tot[b] = sumK.청소 + sumK.전체 + sumK.재실;
+      const di = C.doneInfo(book, curDay, b), amt = C.dayAmount(book, curDay, b);
+      out.push(`<div class="bh"><h3>${NAME[b]} <span class="sub">${rec.src === "ops" ? `OPS 기록 ${rec.rows}실 · 완료 ${di.n}` : `청소표 ${rec.rows}행 · 완료 표시 ${di.n}/${di.all}`}${rec.src !== "ops" && di.low ? ' · <span class="badt">진행 중 청소표로 보임</span>' : ""}${sd ? " · 정산 탭 기입값 있음(다른 칸 빨간색)" : book.settle ? " · 정산 탭에 이 날짜 값 없음" : ""}</span></h3>
+        <button type="button" class="btn" data-copy="${b}">${NAME[b]} 열 복사</button></div>
+        <div class="scroll"><table><thead><tr><th>객실구분</th><th>청소</th><th>전체</th><th>재실</th><th title="노쇼 · 청소 거부 · 시간 미기입 등 정비가 안 들어가 뺀 행">정비X</th><th>정비 계</th></tr></thead>
+        <tbody>${rows}<tr class="sum"><td>합계</td>${KINDS.map(k => `<td>${sumK[k]}</td>`).join("")}<td class="mut">${sumX}</td><td>${tot[b]}</td></tr></tbody></table></div>
+        <p class="sub">이 날 청소비(단가 × 건수${b === "annex" ? " + 배달" : ""}): <b>${won(amt)}</b></p>`);
+    });
+    $("dayTables").innerHTML = out.join("");
+    // 청소표 파일과 나란히(그날 파일이 있을 때만)
+    const fd = view === "ops" && file.days[curDay];
+    if (!fd) $("cmpDay").innerHTML = "";
+    else { const df = C.compareDay(opsBook, file, curDay); $("cmpDay").innerHTML = df.length ? `<div class="note">! 청소표 파일과 다른 칸 ${df.length}개: ${esc(df.map(x => `${NAME[x.b]} ${x.t ? tlT(x.t) + " " : ""}${x.k} OPS ${x.ops} / 청소표 ${x.file}`).join(" · "))}</div>` : '<p class="okline">✓ 청소표 파일과 같음(이 날)</p>'; }
+    const need = C.needs(book, curDay);
+    const skips = BL.flatMap(b => (((book.days[curDay] || {})[b] || {}).list || []).filter(x => C.finalStatus(book, curDay, b, x) === "skip"));
+    const dTot = BL.reduce((a, b) => a + C.delivery(book, curDay, b), 0);
+    const hasSd = BL.some(b => C.settleDay(book, b, curDay));
+    const tile = (n, l, tone) => `<div class="${tone || ""}"><b>${n}</b><small>${l}</small></div>`;
+    $("dayGrid").innerHTML = tile(tot.main === null ? "-" : tot.main + "회", "본관 정비") + tile(tot.annex === null ? "-" : tot.annex + "회", "신관 정비")
+      + tile(book.settle ? (hasSd ? dfN + "칸" : "기입 전") : "-", (book.settle ? (hasSd ? "정산 탭과 다른 칸" : "정산 탭에 이 날짜 값 없음") : "정산 탭 없음") + (ovN ? ` · 객실 수 초과 ${ovN}줄` : ""), dfN || ovN ? "bad" : "")
+      + tile(skips.length + "건", "정비X(횟수 제외)") + tile(dTot + "회", "배달(문앞)") + tile(need.length + "건", "확인 필요", need.length ? "warn" : "");
+    const lab = { delivchk: "배달 기준 확인", open: "완료 없음", nokind: "유형 없음", other: "정산 행 없음", notype: "객실구분 미연결", dup: "호수 중복", skipdone: "완료인데 시간 없음", xdone: "정비X인데 완료" };
+    $("needs").innerHTML = need.length ? `<ul class="probs">${need.map(x => `<li><div class="t">${NAME[x.b]} ${esc(x.room)}호 <span class="sub">청소표 ${x.row}행 · ${esc(lab[x.code] || x.code)}</span></div><div class="r">${esc(x.text)}</div></li>`).join("")}</ul>` : '<p class="okline">✓ 확인 필요 항목 없음</p>';
+    renderReview();
+  }
+  function renderReview() {
+    const rows = BL.flatMap(b => (((book.days[curDay] || {})[b] || {}).list || []).filter(x => x.status !== "none").map(x => Object.assign({ b }, x)));
+    const fin = x => C.finalStatus(book, curDay, x.b, x);
+    $("rev").innerHTML = `<p class="sub">기준 판정이 틀렸으면 그 행만 직접 지정하세요(직접 지정이 기준보다 우선, 이 기기에 남음).</p><div class="scroll"><table><thead><tr><th>동 · 호수</th><th>유형</th><th>기준 판정</th><th>최종</th><th>지정</th></tr></thead><tbody>${rows.map(x => { const k = C.rkey(curDay, x.b, x.room), o = book.ovr[k], f = fin(x);
+      return `<tr class="${x.review && !o ? "over" : ""}"><td>${NAME[x.b]} ${esc(x.room)}</td><td>${tl(x.type)} ${esc(x.kind)}${x.done ? ' <small>완료표시</small>' : ""}</td><td class="l">${esc(x.reason || "정비 대상(기본)")}</td><td>${f === "count" ? "✓ 정비 인정" : "✕ 제외"}${o ? " <small>직접</small>" : ""}</td>
+        <td class="l"><button type="button" class="btn sm" data-ovr="${esc(k)}|count">인정</button> <button type="button" class="btn sm" data-ovr="${esc(k)}|skip">제외</button>${o ? ` <button type="button" class="btn sm" data-ovr="${esc(k)}|">기준대로</button>` : ""}</td></tr>`; }).join("")}</tbody></table></div>`;
+  }
+  function renderMonth() {
+    const ds = days(); const mons = Array.from(new Set(ds.map(d => d.slice(0, 7)).concat(book.settle ? BL.flatMap(b => Object.keys(book.settle.days[b] || {}).map(d => d.slice(0, 7))) : []))).sort();
+    $("monCard").hidden = !mons.length; if (!mons.length) return;
+    if (!curMon || !mons.includes(curMon)) curMon = curDay && mons.includes(curDay.slice(0, 7)) ? curDay.slice(0, 7) : mons[mons.length - 1];
+    $("monSel").innerHTML = mons.map(m => `<option value="${m}"${m === curMon ? " selected" : ""}>${m}</option>`).join("");
+    const M = C.month(book, curMon), out = [];
+    BL.forEach(b => {
+      const lines = []; E().BLDG[b].types.forEach(t => KINDS.forEach(k => lines.push({ t, k, label: `${tlT(t)} ${k}` })));
+      if (C.delivOn(book, b)) lines.push({ t: null, k: "배달", label: "배달(문앞)" });
+      let diffCells = 0;
+      const body = lines.map(L => {
+        let tt = 0, ss = 0;
+        const tds = M.days.map(d => {
+          const c = C.dayCounts(book, d, b), sd = C.settleDay(book, b, d);
+          const tv = c ? (L.t ? c[L.t][L.k] : C.delivery(book, d, b)) : null;
+          const sv = sd && !(b === "main" && !L.t) ? sd[L.t ? L.t + "|" + L.k : "배달"] || 0 : null;
+          if (tv !== null) tt += tv; if (sv !== null) ss += sv;
+          const diff = tv !== null && sv !== null && tv !== sv; if (diff) diffCells++;
+          return `<td class="${diff ? "bad" : tv === null && sv !== null ? "mut" : ""}" title="${diff ? "정산 탭 " + sv : tv === null && sv !== null ? "청소표 없음 — 정산 탭 기입값" : ""}">${(tv !== null ? tv : sv) || ""}</td>`;
+        }).join("");
+        return `<tr><td class="l nw">${esc(L.label)}${b === "main" && !L.t ? "<small>D 재실에 포함(참고)</small>" : ""}</td>${tds}<td><b>${tt || ""}</b></td><td class="mut">${book.settle ? ss || "" : ""}</td></tr>`;
+      }).join("");
+      const m = M[b];
+      out.push(`<h3>${NAME[b]} <span class="sub">청소표 ${m.days}일 / ${m.of}일${diffCells ? ` · <span class="badt">정산 탭과 다른 칸 ${diffCells}개</span>` : ""}</span></h3>
+        <div class="scroll"><table class="mon"><thead><tr><th>구분</th>${M.days.map(d => `<th>${+d.slice(8)}</th>`).join("")}<th>청소표 합계</th><th>정산 탭 합계</th></tr></thead><tbody>${body}</tbody></table></div>`);
+    });
+    const tile = (n, l, tone) => `<div class="${tone || ""}"><b>${n}</b><small>${l}</small></div>`;
+    $("monGrid").innerHTML = BL.map(b => tile(won(M[b].total), `${NAME[b]} 청소비(청소표 ${M[b].days}일분 ${won(M[b].amount)} + 관리비 ${won(M[b].mgmt)})` + (M[b].days < M[b].of ? " · 빠진 날 있음" : ""), M[b].days < M[b].of ? "warn" : "")).join("")
+      + BL.filter(b => M[b].check && M[b].check.sheet !== null).map(b => tile(won(M[b].check.sheet), `${NAME[b]} 정산 탭 금액(시트)`)).join("");
+    $("monTables").innerHTML = out.join("");
+  }
+  function renderCheck() {
+    $("chkCard").hidden = !book.settle; if (!book.settle) return;
+    const res = E().checkSettle(book.settle, C.prices(book));
+    $("chk").innerHTML = `<p class="sub">${esc(book.settle.file)}의 정산 탭에서 날짜별 건수를 다시 더하고 단가를 곱해, 시트의 청구 줄 · 금액과 비교했습니다. 다르면 시트 수식(참조 줄 · 합계 칸)을 확인해야 합니다.</p>` + BL.map(b => {
+      const r = res[b], bad = r.sheet !== null && r.sheet !== r.expect;
+      return `<h3>${NAME[b]} — 시트 금액 ${r.sheet === null ? "없음" : won(r.sheet)} / 다시 계산 ${won(r.expect)} ${r.sheet === null ? "" : bad ? `<span class="pill bad">! 차이 ${won(r.expect - r.sheet)}</span>` : '<span class="pill ok">✓ 일치</span>'}</h3>
+        <div class="scroll"><table><thead><tr><th>청구 줄</th><th>시트 건수</th><th>날짜 칸 합계</th><th>판정</th></tr></thead><tbody>${r.rows.map(x => `<tr><td class="l">${esc(x.label)}</td><td>${x.sheet}</td><td>${x.expect}</td><td>${x.sheet === x.expect ? "✓ 일치" : '<span class="badt">! 다름</span>'}</td></tr>`).join("")}</tbody></table></div>`;
+    }).join("") + '<p class="sub">청구 줄 "청소"에는 전체재실이 함께 들어갑니다. 본관은 배달(문앞) 건수가 D(재실) 줄에 더해지는 수식입니다.</p>';
+  }
+  function renderPrices() {
+    const P = C.prices(opsBook, curDay || kst()), H = (opsBook.priceHist || []).slice().sort((x, y) => (x.from < y.from ? 1 : -1));
+    const cur = H.find(h => !curDay || h.from <= curDay);
+    $("priceSrc").textContent = cur ? `${curDay} 적용 단가: ${cur.from}부터의 판` : `${curDay || ""} 적용 단가: 기본값(na/ 청소 정산 단가) — 아직 저장한 판이 없습니다`;
+    const inp = (path, v) => `<input type="number" min="0" step="500" inputmode="numeric" data-price="${path}" value="${v || 0}">`;
+    $("prices").innerHTML = BL.map(b => `<h3>${NAME[b]}</h3><div class="scroll"><table><thead><tr><th>객실구분</th><th>청소 · 전체 단가</th><th>재실 단가</th></tr></thead><tbody>${E().BLDG[b].types.map(t => `<tr><td>${tl(t)}</td><td>${inp(b + "|" + t + "|청소", (P[b][t] || {}).청소)}</td><td>${inp(b + "|" + t + "|재실", (P[b][t] || {}).재실)}</td></tr>`).join("")}
+      <tr><td>배달(문앞)</td><td colspan="2" class="l">${b === "main" ? `D 객실 재실 단가와 같음 — ${won(((P.main || {}).D || {}).재실)}` : inp(b + "|배달", P[b].배달)}</td></tr><tr><td>관리비(월)</td><td colspan="2" class="l">${inp(b + "|관리비", P[b].관리비)}</td></tr></tbody></table></div>`).join("");
+    $("priceHist").innerHTML = H.length ? `<p class="sub">저장한 판: ${H.map(h => esc(h.from) + "부터" + (h.by ? " (" + esc(h.by) + ")" : "")).join(" · ")}</p>` : "";
+    $("vendorIn").value = (priceDoc && priceDoc.vendor) || "";
+    $("legacyBox").hidden = !legacy;
+  }
+  // 단가 · 업체는 서버 기준값 한 곳(settle_config 'clean_prices' · 'clean_vendor', DB 규칙 0036)에 둔다. 고치기 = 상세 등급, 바꾼 기록은 서버가 남김
+  // 새 단가는 "적용 시작일"부터의 새 판으로 덧붙임(지난 판은 지우지 않음, 서버 한도 200판)
+  async function savePriceDoc(patch, msg) {
+    const S = await SettleStore.ready(); if (S.mode === "nologin") return;
+    try {
+      if ("vendor" in patch && !patch.vendor) { $("priceMsg").innerHTML = '<span class="failed">! 업체 이름을 적어 주세요</span>'; return; }
+      await moveLegacy(S);
+      if ("vendor" in patch) {
+        await S.api.putCleanCfg("clean_vendor", patch.vendor);
+      } else {
+        const hist = patch.hist.slice().sort((x, y) => (x.from < y.from ? -1 : 1)).slice(-200);
+        await S.api.putCleanCfg("clean_prices", { hist, delivOn: Object.assign({ main: true, annex: false }, priceDoc && priceDoc.delivOn) });
+      }
+      priceDoc = Object.assign({}, priceDoc, patch); $("priceMsg").innerHTML = `<span class="saved">✓ ${esc(msg)}</span>`; await loadMonth(loadedYm);
+    } catch (e) { $("priceMsg").innerHTML = `<span class="failed">! ${esc(e.message)}</span>`; }
+  }
+  $("priceSave").addEventListener("click", async () => {
+    const from = $("priceFrom").value; if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) { $("priceMsg").innerHTML = '<span class="failed">! 적용 시작일을 골라 주세요</span>'; return; }
+    const P = JSON.parse(JSON.stringify(C.prices(opsBook, from)));
+    document.querySelectorAll("[data-price]").forEach(el => { const [b, t, k] = el.dataset.price.split("|"), v = Math.max(0, Number(el.value) || 0); if (k) { P[b][t] = P[b][t] || {}; P[b][t][k] = v; } else P[b][t] = v; });
+    const S = await SettleStore.ready();
+    const hist = (opsBook.priceHist || []).filter(h => h.from !== from).concat([{ from, prices: P, by: (S.me && S.me.name) || "", at: Date.now() }]);
+    await savePriceDoc({ hist }, from + "부터 새 단가를 저장했습니다");
+  });
+  // 예전 자리 값을 기준값으로 옮김(예전 값은 지우지 않음). 새 단가 · 업체를 저장할 때도 먼저 옮겨, 한쪽만 옮겨지고 나머지가 안 보이게 되는 일을 막는다
+  async function moveLegacy(S) {
+    if (!legacy) return;
+    if (legacy.hist.length) await S.api.putCleanCfg("clean_prices", { hist: legacy.hist.slice().sort((x, y) => (x.from < y.from ? -1 : 1)).slice(-200), delivOn: Object.assign({ main: true, annex: false }, legacy.delivOn) });
+    if (legacy.vendor) await S.api.putCleanCfg("clean_vendor", legacy.vendor);
+    legacy = null;
+  }
+  $("legacyMove").addEventListener("click", async () => {
+    if (!legacy) return; const S = await SettleStore.ready(); if (S.mode === "nologin") return;
+    try {
+      await moveLegacy(S);
+      $("priceMsg").innerHTML = '<span class="saved">✓ 예전 단가 · 업체를 정산 기준값으로 옮겼습니다(예전 값은 그대로 둠)</span>'; await loadMonth(loadedYm);
+    } catch (e) { $("priceMsg").innerHTML = `<span class="failed">! ${esc(e.message)}</span>`; }
+  });
+  $("vendorSave").addEventListener("click", () => savePriceDoc({ vendor: $("vendorIn").value.trim().slice(0, 40) }, "업체 이름을 저장했습니다"));
+  $("monPick").addEventListener("change", e => loadMonth(e.target.value));
+
+  // ---------- 누름 ----------
+  $("daySel").addEventListener("change", e => { curDay = e.target.value; render(); });
+  $("monSel").addEventListener("change", e => { curMon = e.target.value; renderMonth(); });
+  document.addEventListener("change", e => {
+    const dv = e.target.closest("[data-dv]");
+    if (dv) { const b = dv.dataset.dv; book.delivery[curDay] = book.delivery[curDay] || {}; book.delivery[curDay][b] = dv.value === "" ? "" : Math.max(0, Math.round(+dv.value || 0)); keep(); render(); return; }
+  });
+  document.addEventListener("click", e => {
+    const on = e.target.closest("[data-dvon]");
+    if (on) { const [b, v] = on.dataset.dvon.split(":"); if (view === "file") { file.delivOn[b] = v === "1"; keep(); render(); return; } savePriceDoc({ delivOn: Object.assign({}, opsBook.delivOn, { [b]: v === "1" }) }, NAME[b] + " 배달 정산을 " + (v === "1" ? "켰습니다" : "껐습니다")); return; }
+    const vw = e.target.closest("[data-view]"); if (vw) { setView(vw.dataset.view); return; }
+    const ov = e.target.closest("[data-ovr]");
+    if (ov) { const s = ov.dataset.ovr, i = s.lastIndexOf("|"), k = s.slice(0, i), v = s.slice(i + 1); if (v) book.ovr[k] = v; else delete book.ovr[k]; keep(); render(); $("revWrap").open = true; return; }
+    const cp = e.target.closest("[data-copy]");
+    if (cp && curDay) {
+      const b = cp.dataset.copy, c = C.dayCounts(book, curDay, b); if (!c) return;
+      const text = E().pasteColumn(b, c, b === "main" ? 0 : C.delivery(book, curDay, b)), o = cp.textContent;
+      const done = () => { cp.textContent = "복사됨 — 정산 탭 첫 칸에 붙여넣기"; setTimeout(() => { cp.textContent = o; }, 2200); };
+      const fb = () => { const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); done(); } catch (x) {} ta.remove(); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fb); else fb();
+      window.__lastCopy = text; return;
+    }
+    if (e.target.id === "clearAll") { $("clearAsk").innerHTML = ' 이 기기의 청소표 대조 자료(OPS 기록 · 서버 기록은 그대로)를 지울까요? <button type="button" class="btn sm" id="clearYes">지우기</button> <button type="button" class="btn sm" id="clearNo">취소</button>'; return; }
+    if (e.target.id === "clearNo") { $("clearAsk").innerHTML = ""; return; }
+    if (e.target.id === "clearYes") { file = C.emptyBook(); opsBook.settle = null; if (view === "file") { view = "ops"; book = opsBook; } keep(); $("clearAsk").innerHTML = ""; $("upMsg").innerHTML = '<p class="sub">이 기기의 청소표 대조 자료를 지웠습니다.</p>'; render(); }
+  });
+
+  window.__settleCleanTake = take;   // 시험용 창구
+  window.__settleCleanBook = () => book;
+  window.__settleCleanOps = () => opsBook;
+  window.__settleCleanView = v => setView(v);
+  window.__settleCleanFile = () => file;
+  window.__settleCleanLoad = ym => loadMonth(ym || loadedYm);
+})();
+</script>
+</body>
+</html>

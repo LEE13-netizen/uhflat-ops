@@ -743,6 +743,7 @@ body.locked{overflow:hidden}
         <span class="badge" id="where">저장소 연결 중</span>
         <input id="myName" placeholder="작성자 이름" autocomplete="off" aria-label="작성자 이름" list="nameList"><datalist id="nameList"></datalist>
         <select id="myPart" aria-label="근무 파트" hidden></select>
+        <button type="button" class="tgl findbtn" id="findBtn" aria-label="무엇을 찾나요?" aria-haspopup="dialog" data-noi18n><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><span>무엇을 찾나요?</span></button>
         <button type="button" class="tgl" id="themeBtn" aria-pressed="false" title="화면 밝기: 자동(야간 파트 시간에 어둡게) / 주간 / 야간"></button>
         <button type="button" class="tgl" id="langBtn" title="English screen for international staff / 한국어 화면" data-noi18n>EN</button>
         <button type="button" class="tgl" id="sizeBtn" aria-pressed="false" title="글자 크게">가+</button>
@@ -785,7 +786,7 @@ body.locked{overflow:hidden}
 <div class="lock" id="lock" role="dialog" aria-modal="true" aria-label="잠금 화면" hidden></div>
 <dialog id="dlg"><div class="dlg" id="dlgBody"></div></dialog>
 <div id="gate" class="gate"><div class="gbox"><div class="glogo">UHC<small>OPERATION SYSTEM · HOTEL INTEGRATED MANAGEMENT</small></div><div class="gmsg">불러오는 중…</div></div></div>
-<script>window.OPS_APP_SCRIPTS=["js/model.js","js/store.js","web/store-supabase.js","js/core.js","js/seocho-ct.js","js/office-crypto.js","js/rooms.js","js/layout.js","js/stays.js","js/i18n.js","js/desk.js","js/svc.js","js/dash.js","js/naudit.js","js/sales.js","web/roommix.js","web/plan-seocho.js","js/tpl.js","web/hk-linen.js","js/app.js"];window.OPS_V="dev";   /* 배포 버전(휴대폰 캐시): 저장소에는 표식 "dev"만 둔다. main에 합쳐 배포할 때 GitHub Actions(.github/workflows/deploy.yml → tools/deploy/stamp.sh)가 배포 시각 + 커밋으로 바꾼다(2026-12-08 대표 결정 20 · 22). PR에서 숫자를 손으로 넣지 않는다. 검사: tools/qa/ops-v-check.sh */</script>
+<script>window.OPS_APP_SCRIPTS=["js/model.js","js/store.js","web/store-supabase.js","js/core.js","js/seocho-ct.js","js/office-crypto.js","js/rooms.js","js/layout.js","js/stays.js","js/i18n.js","js/desk.js","js/svc.js","js/dash.js","js/naudit.js","js/sales.js","web/roommix.js","web/plan-seocho.js","js/tpl.js","web/hk-linen.js","js/search.js","js/app.js"];window.OPS_V="dev";   /* 배포 버전(휴대폰 캐시): 저장소에는 표식 "dev"만 둔다. main에 합쳐 배포할 때 GitHub Actions(.github/workflows/deploy.yml → tools/deploy/stamp.sh)가 배포 시각 + 커밋으로 바꾼다(2026-12-08 대표 결정 20 · 22). PR에서 숫자를 손으로 넣지 않는다. 검사: tools/qa/ops-v-check.sh */</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="web/config.js?v=dev"></script>
 <script src="web/staff.js?v=dev"></script>

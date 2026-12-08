@@ -145,6 +145,7 @@
   function applyLang() {
     const en = mem.get("lang", "ko") === "en", b = $("langBtn");
     if (b) { b.textContent = en ? "한국어" : "EN"; b.setAttribute("aria-pressed", String(en)); }
+    placeFind();   // 2026-12-07 업무 검색: 머리 단추 글자도 언어에 맞춘다
   }
   function applyTheme() {
     const mode = mem.get("theme", "auto");
@@ -5238,6 +5239,7 @@
   // 로그인 화면으로 돌아가지 않는다. 큰 시계와 부서별 할 일 숫자만 보이고, 객실 번호·내용은 가린다.
   // 풀 때 "누가 씁니까"에서 부서를 고르면 바로 그 부서 화면으로 열린다. 보안 장치가 아니라 공용 기기 가림막이다.
   function lockOn(on) {
+    if (on) findForget();   // 2026-12-07 업무 검색: 잠그면(로그아웃) "최근에 찾은 것"도 지운다
     if (on) naHandoff(false);   // 2026-12-06 잠그면 야간 검수(na/) 출입 표도 지운다
     if (on && OPS.Auth) { OPS.Auth.lock(); return; }   // [web] 잠금은 로그아웃(PIN 화면으로)
     st.locked = !!on; mem.set("locked", on ? "1" : "");
@@ -5353,7 +5355,7 @@
   const btnLabel = b => (b.textContent || b.value || "").trim().replace(/\s+/g, " ").slice(0, 26);
   // ERR-050 다시 보내기: 화면이 다시 그려져 단추가 바뀌어도 같은 단추를 찾을 수 있게, 누를 때 그 단추의 id · data-* 값을 적어 둔다
   const btnSel = b => { try { const a = Array.from(b.attributes).filter(x => x.name === "id" || x.name.indexOf("data-") === 0); if (a.length) return b.tagName.toLowerCase() + a.map(x => `[${x.name}="${CSS.escape(x.value)}"]`).join(""); const f = b.closest("form[id]"); return f ? "#" + CSS.escape(f.id) + " " + b.tagName.toLowerCase() : ""; /* id · data-*가 없는 보내기 단추는 그 입력 묶음(form) 안에서 같은 글자의 단추 */ } catch (e) { return ""; } };
-  const NAV_BTN = "[data-tab],[data-gotab],[data-rdate],[data-filter],[data-bf],[data-svcb],[data-rb],[data-ctlrb],[data-nqall],[data-laneall],[data-hf],[data-ak],[data-ap],[data-as],[data-ac],[data-amore],[data-bmode],[data-pb],[data-pf],[data-zoom],[data-ctl],[data-room],[data-open],[data-guide],[data-ibf],[data-ologn],[data-ologsel],[data-workb],#dropMsgX,.x,.x2,.wddb,#menuBtn,#whoBtn";
+  const NAV_BTN = "[data-tab],[data-gotab],[data-rdate],[data-filter],[data-bf],[data-svcb],[data-rb],[data-ctlrb],[data-nqall],[data-laneall],[data-hf],[data-ak],[data-ap],[data-as],[data-ac],[data-amore],[data-bmode],[data-pb],[data-pf],[data-zoom],[data-ctl],[data-room],[data-open],[data-guide],[data-ibf],[data-ologn],[data-ologsel],[data-workb],[data-find],#dropMsgX,.x,.x2,.wddb,#menuBtn,#whoBtn";
   document.addEventListener("click", e => {
     const b = e.target.closest && e.target.closest("button, input[type=submit]");
     if (!b || b.disabled || b.closest("header, .side, #lock, .wpop, .opstoast") || b.matches(NAV_BTN)) return;
@@ -6727,6 +6729,71 @@
     const g = e.target.closest("[data-guide]"); if (g) guideView(g.dataset.guide);
   });
 
+  // ---------- [web] 2026-12-07 업무 검색 1차(AI 없음, 대표 결정 12-07): "무엇을 찾나요?" — 낱말로 화면을 찾아 바로 간다 ----------
+  //   낱말 사전 · 찾기 계산은 js/search.js 한 곳(OPS.Search). 여기는 그리기 · 권한 거르기 · 이동만 한다. 서버 호출 없음.
+  //   권한: 메뉴는 tabOk 그대로(안 보이는 메뉴는 결과에도 없다) · 야간 검수는 지금 옆 메뉴(#extLinks)에 그려진 링크만. 새 권한 규칙은 없다.
+  //   적은 글자는 어디에도 남기지 않는다(손님 이름이 섞일 수 있다). "최근에 찾은 것"은 연 항목의 id만, 이 창(sessionStorage)에, 계정 · 부서별 칸으로 — 잠금 · 로그아웃 때 지운다.
+  //   누름: 단추 1 + 결과 1 = 2번(글자 입력 제외). 머리 줄이 없는 현장 단순 화면(fsimple) · 잠금 화면에는 없다.
+  //   익명 집계(DB 규칙 0037, 2026-12-07 대표 결정 — 낱말 · 건수 · 찾았는지, 누가 물었는지는 남기지 않음)는 아직 없다. 붙일 자리 = findGo(찾음) · 찾기 창을 닫을 때 결과를 누르지 않았으면(못 찾음). 그때까지 서버 호출 0.
+  const FS = OPS.Search;
+  const findU = () => FS.UI[mem.get("lang", "ko") === "en" ? "en" : "ko"];
+  const findExt = id => { const b = $("extLinks"); return b && !b.hidden ? b.querySelector("a#" + id) : null; };
+  const findOk = e => { const to = e.to; if (!tabOk(e)) return false; if (to.ext) return !!findExt(to.ext); if (to.guide) return true; const t = TABS.find(x => x.id === to.tab); return !!t && !t.hidden && !t.later && tabOk(t); };
+  const findKey = () => "ops.find:" + (OPS.Auth && OPS.Auth.uid ? OPS.Auth.uid : "local:" + ($("myName").value.trim() || "-")) + ":" + st.role;
+  const findIds = () => { try { const a = JSON.parse(sessionStorage.getItem(findKey()) || "[]"); return Array.isArray(a) ? a.filter(x => typeof x === "string") : []; } catch (e) { return []; } };
+  const findRemember = id => { try { sessionStorage.setItem(findKey(), JSON.stringify([id].concat(findIds().filter(x => x !== id)).slice(0, 5))); } catch (e) {} };
+  function findForget() { try { Object.keys(sessionStorage).filter(k => k.indexOf("ops.find:") === 0).forEach(k => sessionStorage.removeItem(k)); } catch (e) {} }
+  const findRow = e => { const en = findU() === FS.UI.en, t = TABS.find(x => x.id === e.to.tab); return `<button type="button" class="findi" data-find="${esc(e.id)}" data-noi18n><b>${esc(en ? e.en : e.ko)}</b><small>${esc(FS.where(e, en, t ? t.name : ""))}</small></button>`; };
+  function findPaint() {
+    const box = $("findList"), q = $("findQ"); if (!box || !q) return;
+    const U = findU(), head = t => `<p class="findh" data-noi18n>${esc(t)}</p>`;
+    if (FS.norm(q.value)) { const R = FS.find(q.value, { ok: findOk }); box.innerHTML = R.length ? R.map(findRow).join("") : `<p class="findnone" data-noi18n>${esc(U.none)}</p>`; return; }
+    const rec = findIds().map(FS.byId).filter(e => e && findOk(e)).slice(0, 5);   // 지금 부서가 볼 수 없게 된 것은 뺀다
+    const com = (FS.COMMON[st.role] || FS.COMMON.FO).map(FS.byId).filter(e => e && findOk(e) && !rec.includes(e)).slice(0, 6);
+    box.innerHTML = (rec.length ? head(U.recent) + rec.map(findRow).join("") : "") + (com.length ? head(U.common) + com.map(findRow).join("") : "");
+  }
+  function findView() {
+    if (!FS || st.locked) return;
+    const U = findU();
+    $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="${esc(U.close)}" data-noi18n>×</button><h3 id="findH" data-noi18n>${esc(U.title)}</h3>
+      <input type="search" id="findQ" class="findq" placeholder="${esc(U.ph)}" aria-labelledby="findH" aria-controls="findList" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" maxlength="60" autofocus data-noi18n>
+      <div class="findl" id="findList"></div><p class="sub findnote" data-noi18n>${esc(U.note)}</p>`;
+    findPaint();
+    if (!$("dlg").open) $("dlg").showModal();
+    $("findQ").focus();
+  }
+  function findGo(id) {
+    const e = FS.byId(id); if (!e || !findOk(e)) return;
+    const to = e.to;
+    findRemember(e.id);   // 연 항목의 id만(적은 글자는 남기지 않는다)
+    if (to.guide) { guideView(to.guide); return; }
+    // 야간 검수: 옆 메뉴의 그 링크를 그대로 누른다. 창은 닫지 않는다 — 닫으면 뒤로가기 기록 정리(histSync의 한 칸 물리기)가 이 이동을 끊는다. 적은 글자만 지운다
+    if (to.ext) { const a = findExt(to.ext); if (a) { if ($("findQ")) $("findQ").value = ""; a.click(); } return; }
+    if ($("dlg").open) $("dlg").close();
+    st.tab = to.tab; st.bf = to.bf || "";
+    if (to.ak) { st.ak = to.ak; st.as = "all"; st.ac = ""; }   // 보관함 종류([data-ak]와 같게)
+    if (to.send && sendTypes().some(x => x.id === to.send)) { st.sendType = to.send; st.sendPicked = true; st.formTo = null; st.fMsg = ""; st.dMsg = ""; }   // 작업대 "보내기" 종류(이 부서가 보낼 수 있는 것만)
+    if (to.nl) { st.nl.kind = to.nl; st.nl.msg = ""; }   // 야간 기록 종류
+    render(); toTop();
+  }
+  // 머리 단추 자리 = 밝기 단추 바로 왼쪽. 휴대폰에서는 내 계정 묶음(.me)이 메뉴 서랍으로 들어가므로(placeMe), 밝기 단추가 머리 줄에 없으면 머리 줄 오른쪽 끝에 남긴다
+  function placeFind() {
+    const f = $("findBtn"), tb = $("themeBtn"), top = document.querySelector(".top"); if (!f || !top) return;
+    f.hidden = !FS;
+    const U = FS ? findU() : null; if (U) { f.setAttribute("aria-label", U.title); f.title = U.title; const s = f.querySelector("span"); if (s) s.textContent = U.btn; }
+    if (tb && (tb.parentNode === top || innerWidth > 600)) { if (f.nextElementSibling !== tb) tb.parentNode.insertBefore(f, tb); }
+    else if (f.parentNode !== top) top.appendChild(f);
+  }
+  document.addEventListener("click", e => {
+    if (e.target.closest("#findBtn")) { if (document.body.classList.contains("drawer")) drawer(false); findView(); return; }
+    const f = e.target.closest("[data-find]"); if (f) findGo(f.dataset.find);
+  });
+  document.addEventListener("input", e => { if (e.target.id === "findQ") findPaint(); });
+  document.addEventListener("keydown", e => {   // Enter = 첫 결과 열기(한글 조합 중 Enter는 글자 확정이므로 건너뛴다)
+    if (e.key !== "Enter" || e.target.id !== "findQ" || e.isComposing || e.keyCode === 229 || !FS.norm(e.target.value)) return;
+    e.preventDefault(); const b = document.querySelector("#findList [data-find]"); if (b) findGo(b.dataset.find);
+  });
+
   // ---------- 동작 ----------
   async function doMove(id, to, btn) {
     const t = st.tasks.find(x => x.id === id);
@@ -6858,6 +6925,9 @@
   function fitHead() { const hd = document.querySelector("header"); if (hd) document.documentElement.style.setProperty("--hh", hd.getBoundingClientRect().height + "px"); }
   window.addEventListener("resize", fitHead);
   try { new ResizeObserver(fitHead).observe(document.querySelector("header")); } catch (e) {}
+  // [web] 2026-12-07 업무 검색 단추가 머리 줄에 들어오면서: 휴대폰 폭에서 워드마크(UHC)가 제 칸에 다 안 들어가면 숨긴다(시계 위로 겹쳐 그려지지 않게). 자리가 나면 다시 보인다
+  const fitMark = () => { const mk = document.querySelector(".top>.mark"), wm = mk && mk.querySelector(".wm"); if (wm) mk.classList.toggle("nofit", wm.scrollWidth > mk.clientWidth + 1); };
+  try { new ResizeObserver(fitMark).observe(document.querySelector(".top>.mark")); } catch (e) {}
   const drawer = on => { if (on) $("side").scrollTop = 0; document.body.classList.toggle("drawer", on); $("scrim").hidden = !on; $("menuBtn").setAttribute("aria-expanded", String(on)); setTimeout(histSync, 0); if (on) setTimeout(() => { const a = document.querySelector('#tabs [aria-selected="true"]') || $("sideX"); if (a) a.focus({ preventScroll: true }); }, 30); };
   document.addEventListener("keydown", e => { if (e.key === "Escape" && document.body.classList.contains("drawer")) drawer(false); });
   document.addEventListener("click", e => {
@@ -7018,8 +7088,7 @@
   const p2 = n => String(n).padStart(2, "0");
   function tickClock() {
     const d = new Date(), en = mem.get("lang", "ko") === "en";
-    const t = p2(d.getHours()) + ":" + p2(d.getMinutes()) + ":" + p2(d.getSeconds());
-    if ($("clockT")) $("clockT").textContent = t;
+    if ($("clockT")) $("clockT").innerHTML = p2(d.getHours()) + ":" + p2(d.getMinutes()) + `<i class="cs">:${p2(d.getSeconds())}</i>`;   // 2026-12-07 초는 따로 감싼다: 휴대폰 폭에서는 숨겨 "무엇을 찾나요?" 단추 자리를 낸다(web.css .clock .cs)
     // 자동 잠금: 이 기기에서 정한 시간 동안 아무도 만지지 않으면(입력 중·창 열림이면 기다림)
     const al = +mem.get("autoLock", "0");
     if (al && !st.locked && Date.now() - lastTouch > al * 60000 && !($("dlg") && $("dlg").open) && !st.svcEdit) {
@@ -7048,7 +7117,7 @@
   tickClock();
   (function loop() { tickClock(); setTimeout(loop, 1000 - (Date.now() % 1000) + 5); })();
   // 휴대폰에서는 이름·파트·밝기·언어·글자 크기를 머리에서 빼서 메뉴 서랍 안으로(현황판을 더 넓게)
-  const placeMe = () => { const me = document.querySelector(".me"), narrow = innerWidth <= 600; const to = narrow ? $("sideMe") : document.querySelector(".top"); if (me && to && me.parentNode !== to) { to.appendChild(me); if (typeof fitHead === "function") fitHead(); } };
+  const placeMe = () => { const me = document.querySelector(".me"), narrow = innerWidth <= 600; const to = narrow ? $("sideMe") : document.querySelector(".top"); if (me && to && me.parentNode !== to) { to.appendChild(me); if (typeof fitHead === "function") fitHead(); } placeFind(); };
   placeMe(); addEventListener("resize", placeMe);
   document.addEventListener("toggle", e => { if (e.target.classList && e.target.classList.contains("lgd")) st.lgOpen = e.target.open; }, true);
   applyLang(); if (mem.get("lang", "ko") === "en") OPS.I18n.set("en");

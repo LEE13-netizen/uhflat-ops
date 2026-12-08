@@ -1405,6 +1405,8 @@
   // ---------- 끌어다 놓기(v0.17) ----------
   // 화면 어디에 놓아도 예약표가 반영된다. 올릴 수 있는 사람은 버튼과 같다(프론트·관리자). 설정 화면에서는 청소표도 받는다.
   const canDrop = () => st.role === "FO" || OPS.isMgr(st.role);
+  // 2026-12-08 대표 결정 37: 청소표는 키핑 부서장이 올린다(DB 규칙 0040 뒤). 그 전까지 프론트가 대신 올린다 → 프론트 · 관리자 화면에서 청소표도 받는다(서버 규칙 0032가 이미 허용)
+  const cleanOk = () => st.role === "FO" || OPS.isMgr(st.role);
   const XL = /\.(xlsx|xlsm)$/i;
   let dragDepth = 0;
   const hasFiles = e => !!(e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files"));
@@ -1412,10 +1414,10 @@
     const d = $("dropzone"); if (!d) return;
     if (st.locked) on = false;
     if (!on) { d.hidden = true; return; }
-    const ok = canDrop(), all = st.tab === "settings" && st.role === "MG";
+    const ok = canDrop();
     d.className = "dropzone " + (ok ? "ok" : "no");
     d.innerHTML = ok
-      ? `<div><b>여기에 놓으면 ${all ? "예약표·청소표" : "예약표"}가 반영됩니다</b><span>.xlsx · 여러 개 가능 · 오늘 기준(내일은 예정)으로 계산 · ${st.store === "db" ? "모든 기기에 바로 공유됩니다" : "지금은 공유 DB에 연결되지 않아 이 기기에만 저장됩니다"}</span></div>`
+      ? `<div><b>여기에 놓으면 예약표·청소표가 반영됩니다</b><span>.xlsx · 여러 개 가능 · 오늘 기준(내일은 예정)으로 계산 · ${st.store === "db" ? "모든 기기에 바로 공유됩니다" : "지금은 공유 DB에 연결되지 않아 이 기기에만 저장됩니다"}</span></div>`
       : `<div><b>예약표는 프론트·관리자만 올릴 수 있습니다</b><span>지금 부서: ${esc(OPS.deptName(st.role))}. 놓아도 반영되지 않습니다.</span></div>`;
     d.hidden = false;
   }
@@ -1432,7 +1434,7 @@
     if (!xl.length) { st.dropMsg = { text: `엑셀 파일(.xlsx)이 아닙니다: ${other.map(f => f.name).join(", ")}`, at: Date.now(), err: true }; render(); return; }
     if (other.length) st.dropSkip = other.map(f => f.name).join(", ");
     if (st.tab === "naudit" && OPS.isMgr(st.role)) { slRead(xl); return; }   // [web] 월정산 화면: 월 매출만 반영
-    importFiles(xl, !(st.tab === "settings" && st.role === "MG")).then(() => {
+    importFiles(xl, !cleanOk()).then(() => {
       if (st.dropSkip) { const t = ` / 엑셀이 아니라 건너뜀: ${st.dropSkip}`; st.dropSkip = ""; if (st.dropMsg) st.dropMsg.text += t; else { st.rMsg += t; const m = $("rMsg"); if (m) m.textContent = st.rMsg; } render(); }
     });
   });
@@ -2649,7 +2651,7 @@
     const lastSrc = (() => { const k = Object.keys(st.days).filter(x => st.days[x] && st.days[x].src && st.days[x].src.reservation).sort().pop(); return k ? st.days[k].src.reservation : null; })();
     return `<div class="cols"><section class="card"><h2>예약표 반영</h2>
         <p class="sub hint">예약표(.xlsx)를 올리면 오늘 기준으로 투숙 중인 객실이 입실일과 관계없이 전부 반영됩니다(장기 투숙 포함). 내일은 예정 상태로 함께 계산됩니다. 이름·연락처·예약번호는 저장하지 않습니다.${lastSrc ? ` 마지막 반영: ${esc(hm(lastSrc.at))} ${esc(lastSrc.file)}` : ""}</p>
-        <label class="btn main" style="display:inline-flex;align-items:center;cursor:pointer">예약표 올리기<input type="file" id="rFile" accept=".xlsx,.xlsm" multiple hidden></label> <span class="sub" style="margin:0 0 0 6px">또는 화면 아무 곳에 파일을 끌어다 놓기</span>
+        <label class="btn main" style="display:inline-flex;align-items:center;cursor:pointer">예약표 · 청소표 올리기<input type="file" id="rFile" accept=".xlsx,.xlsm" multiple hidden></label> <span class="sub" style="margin:0 0 0 6px">또는 화면 아무 곳에 파일을 끌어다 놓기</span>
         <div class="msg" id="rMsg" aria-live="polite">${esc(st.rMsg)}</div></section>
       <section class="card"><h2>예약 추가</h2>
         <p class="sub hint">예약표 반영 뒤 새로 들어온 예약을 넣습니다. 입실일부터 박수만큼 연박, 마지막 다음 날 퇴실로 잡힙니다.</p>
@@ -6809,7 +6811,7 @@
     if (e.target.id === "bNeed") { st.bNeed = e.target.checked; render(); }
     if (e.target.matches && e.target.matches("input[data-svc]")) svcAct(e.target.dataset.svc, e.target.dataset.id, e.target);
     if (e.target.id === "fBld" && $("roomList")) $("roomList").innerHTML = roomOptions();
-    if (e.target.id === "rFile" && e.target.files.length) { const fs = Array.from(e.target.files); e.target.value = ""; importFiles(fs, st.tab === "svc"); }
+    if (e.target.id === "rFile" && e.target.files.length) { const fs = Array.from(e.target.files); e.target.value = ""; importFiles(fs, !cleanOk()); }
   });
   $("myName").addEventListener("input", e => mem.set("name", e.target.value));
   applyTheme(); setInterval(applyTheme, 60000);

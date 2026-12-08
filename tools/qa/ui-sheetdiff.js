@@ -3,7 +3,7 @@
 //   ② 청소표를 다시 올리면: OPS에서 바꾼 담당 중 새 청소표와 다른 방은 청소표대로(담당 기록에 "담당 → 청소표대로"), 이미 시작한 방은 그대로,
 //      같은 이름인 방은 건드리지 않음 · 올리기 결과에 "되돌림 n실(이미 시작한 m실은 그대로)"
 //   ③ 그 뒤 "청소표와 다름 n실" 단추(= 그대로 둔 시작한 방) → 누르면 배정 화면이 열리고 목록이 펴져 있음 · 줄 "청소표 A → 지금 B"
-// 이름은 지어낸 값이다. 지금 청소표는 관리자(설정 화면)만 올릴 수 있어 관리자로 올린다.
+// 이름은 지어낸 값이다. 올리기는 프론트(청소·재실 탭), 표시 확인은 관리자 화면(부서장 시험 모드)에서 한다.
 const { chromium } = require('playwright'); const fs = require('fs'); const S = process.env.S;
 let XLSX = null; try { XLSX = require(S + '/node_modules/xlsx'); } catch (e) {}
 const seed = JSON.parse(fs.readFileSync(S + '/data/seed.json', 'utf8'));
@@ -45,12 +45,21 @@ function sheet(rows) {   // rows = [[호수, 청소, 담당]]
     await put(ids[2], c => S.setAsg(D, ids[2], c, w, '시험박', ''));
     window.__guardRole = g; }, [D, ids]);
   await p.reload(); await p.waitForTimeout(800);
-  // 관리자 설정 화면에서 청소표 올리기
-  await tab('settings');
-  const before = await p.evaluate(() => { const m = document.getElementById('rMsg'); return m ? m.textContent : ''; });
-  await p.setInputFiles('#rFile', [sheet([[nos[0], '재실청소', '시험김'], [nos[1], '재실청소', '시험김'], [nos[2], '재실청소', '시험박']])]);
-  let msg = before; { const t1 = Date.now(); while (Date.now() - t1 < 12000) { msg = await p.evaluate(() => { const m = document.getElementById('rMsg'); return m ? m.textContent : ''; }); if (msg && msg !== before && !/읽는 중/.test(msg)) break; await p.waitForTimeout(120); } }
-  await p.waitForTimeout(600);
+  // 프론트가 청소·재실 탭에서 청소표 올리기(결정 37: 0040 전까지 프론트가 대신 올림 — 전에는 "여기에는 예약표를 올려 주십시오"로 거절)
+  const pf = await ctx.newPage(); pf.on('pageerror', e => errs.push(e.message)); pf.on('dialog', d => d.accept());
+  await pf.clock.install({ time: new Date(`${D}T09:12:00+09:00`) }); await pf.goto(URL + '#fo'); await pf.waitForTimeout(500);
+  { const k2 = pf.locator('#lock button:visible', { hasText: '프론트' }).first(); if (await k2.count()) await k2.click(); await pf.waitForTimeout(600); }
+  await pf.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); const e = document.querySelector('[data-tab="svc"]'); if (e) e.click(); }); await pf.waitForTimeout(600);
+  const lbl = await pf.evaluate(() => { const i = document.getElementById('rFile'); return i && i.closest('label') ? i.closest('label').textContent.trim() : ''; });
+  rec('프론트 청소·재실 단추 이름 "예약표 · 청소표 올리기"', /예약표 · 청소표 올리기/.test(lbl), lbl);
+  const before = await pf.evaluate(() => { const m = document.getElementById('rMsg'); return m ? m.textContent : ''; });
+  await pf.setInputFiles('#rFile', [sheet([[nos[0], '재실청소', '시험김'], [nos[1], '재실청소', '시험김'], [nos[2], '재실청소', '시험박']])]);
+  let msg = before; { const t1 = Date.now(); while (Date.now() - t1 < 12000) { msg = await pf.evaluate(() => { const m = document.getElementById('rMsg'); return m ? m.textContent : ''; }); if (msg && msg !== before && !/읽는 중/.test(msg)) break; await pf.waitForTimeout(120); } }
+  await pf.waitForTimeout(600);
+  rec('프론트가 올린 청소표가 반영됨(거절 문구 없음)', /청소표 청소표_다름_시험\.xlsx/.test(msg) && !/예약표를 올려 주십시오/.test(msg), msg.slice(0, 120));
+  const violF = await pf.evaluate(() => (window.__guardViol || []).length);
+  rec('프론트 올리기: 서버 규칙 흉내에 걸린 저장 0', violF === 0, `걸린 저장 ${violF}`);
+  await pf.close(); await p.reload(); await p.waitForTimeout(800);
   rec('② 올리기 결과: "OPS에서 바꾼 담당 1실을 청소표대로 되돌림(이미 시작한 1실은 그대로)"', /OPS에서 바꾼 담당 1실을 청소표대로 되돌림\(이미 시작한 1실은 그대로\)/.test(msg), msg.slice(-160));
   const sv = await p.evaluate(async ([D, ids]) => { const St = window.OPS.Store, o = []; for (const id of ids) { const d = await St.get('roomSvc', D + '__' + id); o.push({ asg: d && d.asg ? d.asg.name : d && d.asg === null ? null : undefined, log: ((d && d.log) || []).filter(e => /^담당/.test(e.act || '')).map(e => e.act) }); } return o; }, [D, ids]);
   rec('② 시작 전 방(A): OPS 담당을 지우고 청소표대로 · 기록 "담당 → 청소표대로"', sv[0].asg === null && sv[0].log[0] === '담당 → 청소표대로', JSON.stringify(sv[0]));

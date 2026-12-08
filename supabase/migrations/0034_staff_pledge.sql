@@ -8,7 +8,10 @@
 --   읽기   = 본인 것(이미 동의했는지 화면이 확인) + 관리 = private.na_ok()(OWNER · 관리 부서 부서장 · 공용 관리 계정(스위치 켜짐), 0016 · 0025와 같은 판정)
 -- 계정 표(auth.users · profiles)와 외래 키로 묶지 않는다: 계정을 지워도 동의 기록은 남고, 이 표가 계정 삭제를 막지도 않는다.
 -- 본인이 고칠 수 있는 계정 정보(user_metadata)에는 두지 않는다(대표 결정).
--- 0028 뒤: 예약자 정보 저장소의 읽기 정책이 "현재 판에 동의한 계정"을 이 표로 확인한다(그때 판 번호를 서버 설정에도 둔다 — 이번 범위 아님).
+-- 0028과의 접점(2026-12-08 추가): 0028은 이 표를 직접 읽지 않고 아래 두 함수만 부른다.
+--   private.pledge_cur()        = 서버가 아는 현재 판 번호(지금 1 — 0028 적용 때 2로 올린다). 화면의 판(web/pledge.js ver)과 같아야 한다 → tools/qa/ui-pledge.js가 대조
+--   private.pledge_ok(p_ver)    = 지금 로그인한 계정이 판 p_ver 이상에 동의했는가. 계정 기준이다("계정당 1회" 대표 결정 — 지점 조건을 두면 지점이 바뀐 계정이 다시 동의할 길이 없다)
+--   판 번호는 pledge_cur()+1까지만 받는다(화면을 거치지 않고 큰 판 번호를 직접 넣어 앞으로의 재서약을 건너뛰지 못하게. +1 = 화면이 먼저 배포되고 DB가 뒤따르는 틈)
 -- 여러 번 돌려도 같다. 되돌리기: supabase/rollback/0034_staff_pledge.down.sql (표를 지움 = 동의 기록이 사라짐 → 되돌리기 전에 내보낸다)
 
 -- 1) 표 ------------------------------------------------------------------------
@@ -30,7 +33,19 @@ revoke all on table public.staff_pledges from public, anon, authenticated, servi
 grant select, insert on table public.staff_pledges to authenticated;
 grant select on table public.staff_pledges to service_role;
 
--- 2) 저장 직전 검사 · 채우기 / 고치기 · 지우기 · 비우기 거절 ---------------------------
+-- 2) 현재 판 번호 · 동의 확인(0028이 부른다) ------------------------------------------
+create or replace function private.pledge_cur()
+returns integer language sql stable set search_path = '' as $f$ select 1 $f$;
+
+create or replace function private.pledge_ok(p_ver integer)
+returns boolean language sql stable security definer set search_path = '' as $f$
+  select p_ver is not null and (select auth.uid()) is not null
+     and exists (select 1 from public.staff_pledges s where s.user_id = (select auth.uid()) and s.version >= p_ver)
+$f$;
+revoke execute on function private.pledge_cur(), private.pledge_ok(integer) from public, anon;
+grant execute on function private.pledge_cur(), private.pledge_ok(integer) to authenticated;
+
+-- 3) 저장 직전 검사 · 채우기 / 고치기 · 지우기 · 비우기 거절 ---------------------------
 create or replace function private.pledge_guard()
 returns trigger language plpgsql security definer set search_path = '' as $f$
 begin
@@ -46,6 +61,9 @@ begin
   if new.branch_id is null then
     raise exception '지점을 알 수 없는 계정입니다' using errcode = '42501';
   end if;
+  if new.version > private.pledge_cur() + 1 then
+    raise exception '없는 서약 판입니다' using errcode = '23514';
+  end if;
   return new;
 end $f$;
 revoke execute on function private.pledge_guard() from public, anon, authenticated;
@@ -57,7 +75,7 @@ drop trigger if exists staff_pledges_no_truncate on public.staff_pledges;
 create trigger staff_pledges_no_truncate before truncate on public.staff_pledges
   for each statement execute function private.pledge_guard();
 
--- 3) 정책(허락만 둔다. 고치기 · 지우기 정책은 만들지 않는다 = 모두 거절) ----------------
+-- 4) 정책(허락만 둔다. 고치기 · 지우기 정책은 만들지 않는다 = 모두 거절) ----------------
 drop policy if exists "pledge read" on public.staff_pledges;
 drop policy if exists "pledge insert" on public.staff_pledges;
 create policy "pledge read" on public.staff_pledges for select to authenticated

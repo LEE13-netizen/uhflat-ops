@@ -4,3 +4,5 @@
 -- 화면(web/auth.js)은 표가 없으면 서약을 띄우지 않고 예전처럼 시작한다(로그인이 막히지 않음).
 drop table if exists public.staff_pledges;
 drop function if exists private.pledge_guard();
+drop function if exists private.pledge_ok(integer);
+drop function if exists private.pledge_cur();

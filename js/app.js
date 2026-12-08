@@ -42,12 +42,12 @@
     master: null, days: {}, settings: null, staff: [], setMsg: "",
     svc: {}, svcDate: null, svcUnsub: null, svcEdit: null,
     stayIdx: null, stayAll: false, lgOpen: false, gEdit: null,
-    deliv: [], stock: {}, lost: [], dMsg: "", dForce: null, lMsg: "", sMsg: "", lq: "", dDone: false, keep: null, manual: [], forceAdd: null, addPrefill: null, addMsg: "",
+    deliv: [], stock: {}, lost: [], dMsg: "", dForce: null, lMsg: "", sMsg: "", lq: "", ld: "", dDone: false, keep: null, manual: [], forceAdd: null, addPrefill: null, addMsg: "",
     bMode: "grid", pb: null, pFloor: {}, zoom: null, drag: null,
     notes: {}, openRoomId: null, backRoom: null, noteEdit: null, prefill: null, bNeed: false, crules: null, cruleEdit: null, fmEdit: null, excl: null,
     rdate: OPS.ymd(Date.now()), rq: "", rb: "all", rOnly: true, rHide: true, rMsg: "",
     hf: "all", sendType: "", sendPicked: false, ns: new Map(), svcB: "", today: OPS.ymd(Date.now()), delivAll: [], stockAll: [], handoffs: [], handovers: [],          // [web] 작업대: 종류 거르기, 보내기 종류
-    ak: "issue", ap: "30", as: "all", ac: "", aq: "", aMore: false   // [web] 보관함: 종류·기간·상태·분류·찾기
+    ak: "issue", ap: "30", as: "all", ac: "", aq: "", ad: "", aMore: false   // [web] 보관함: 종류·기간·상태·분류·찾기 · ad = 하루만 보기(2026-12-08 검색 "호수 + 날짜 + 종류"가 넣는다. ld = 분실물 발견일)
   };
   // [web] 웹 로그인: 허용된 부서만(프로그램 관리자 = 모든 부서)
   const canRole = id => !OPS.Auth || OPS.Auth.allowed.includes(id);
@@ -131,6 +131,7 @@
     const d = new Date(ms); return (d.getMonth() + 1) + "/" + d.getDate();
   };
   const hm = ms => { const d = new Date(ms); return (d.getMonth() + 1) + "/" + d.getDate() + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+  const mdTxt = ymd => { const a = String(ymd || "").split("-"); return a.length === 3 ? (a[0] !== OPS.ymd(Date.now()).slice(0, 4) ? a[0] + "/" : "") + (+a[1]) + "/" + (+a[2]) : ""; };   // "2026-10-07" → "10/7"(올해가 아니면 "2025/12/30") — 하루만 보기 표시(분실물 · 보관함 · 검색)
 
   // ---------- 머리 ----------
   function renderNames() {
@@ -988,44 +989,49 @@
     const q = String(st.aq || "").replace(/호$/, "").trim();
     const chipRow = (arr, cur, attr) => `<div class="chips">${arr.map(([v, n]) => `<button type="button" ${attr}="${v}" aria-pressed="${cur === v}">${esc(n)}</button>`).join("")}</div>`;
     const has = (...xs) => !q || xs.some(x => String(x || "").includes(q));
+    const day = (...ts) => !st.ad || ts.some(t => t && OPS.ymd(t) === st.ad);   // 하루만 보기(검색이 넣는다): 그날 생겼거나 그날 끝난 기록
     const row = (at, room, title, meta, open) => `<div class="arow" ${open ? `tabindex="0" ${open}` : ""}><span class="ad">${esc(hm(at))}</span><span class="ar">${esc(room || "-")}</span><span class="at">${title}</span><span class="am">${meta}</span></div>`;
     let rows = [], kn = (ARCH_KINDS.find(x => x[0] === k) || [])[1] || "", note = "";
     if (["issue", "request", "repair", "etc"].includes(k)) {
       const L = st.tasks.filter(t => hubKind(t) === k && !Core.isOpen(t)).map(t => ({ t, end: t.doneAt || t.updatedAt || t.createdAt }))
-        .filter(x => x.end >= since && (!st.ac || x.t.category === st.ac) && has(x.t.room, x.t.title, x.t.detail)).sort((a, b) => b.end - a.end);
+        .filter(x => x.end >= since && day(x.end, x.t.createdAt) && (!st.ac || x.t.category === st.ac) && has(x.t.room, x.t.title, x.t.detail)).sort((a, b) => b.end - a.end);
       rows = L.map(({ t, end }) => row(end, roomTxt(t), `${t.priority === "긴급" ? `<span class="pri 긴급">긴급</span>` : ""}${esc(t.title)}${t.category ? ` <span class="chip k">${esc(t.category)}</span>` : ""}`,
         `${route(t)} · <span class="chip ${t.status === "취소" ? "off" : "ok"}">${esc(t.status)}</span>${t.doneAt ? ` · ${esc(durTxt(t.doneAt - t.createdAt))} 걸림` : ""}`, `data-open="${esc(t.id)}"`));
       note = "줄을 누르면 그 업무의 처리 기록 전체(누가·언제·무엇을)가 열립니다.";
     } else if (k === "deliv") {
       const D = OPS.Desk;
-      const L = (st.delivAll || []).filter(d => !D.isOpen(d) && d.at >= since && has(d.no, D.line(d))).sort((a, b) => b.at - a.at);
+      const L = (st.delivAll || []).filter(d => !D.isOpen(d) && d.at >= since && day(d.at) && has(d.no, D.line(d))).sort((a, b) => b.at - a.at);
       const sum = { big: 0, small: 0 }; L.filter(d => !d.cancel).forEach(d => { sum.big += (d.items || {}).big || 0; sum.small += (d.items || {}).small || 0; });
       rows = L.map(d => { const stt = D.status(d), end = d.done || d.fail || d.cancel;
         return row(d.at, (multiB() ? (d.building || "") + " " : "") + d.no, `${d.urgent ? `<span class="pri 긴급">긴급</span>` : ""}${esc(D.line(d))}`,
           `<span class="chip ${D_CLS[stt] || ""}">${esc(stt)}</span>${end && end.at ? ` · ${esc(durTxt(end.at - d.at))}` : ""}${d.fail ? ` · ${esc(d.fail.why || "")}` : ""}${d.done && d.done.note ? ` · ${esc(d.done.note)}` : ""}`); });
       note = `이 기간 수건: 큰수건 ${sum.big} · 작은수건 ${sum.small}.`;
     } else if (k === "lost") {
-      const L = (st.lost || []).filter(x => x.status !== "보관" && (x.updatedAt || x.at) >= since && has(x.no, x.item, x.place)).sort((a, b) => (b.updatedAt || b.at) - (a.updatedAt || a.at));
+      const L = (st.lost || []).filter(x => x.status !== "보관" && (x.updatedAt || x.at) >= since && (!st.ad || x.date === st.ad || day(x.updatedAt, x.at)) && has(x.no, x.item, x.place)).sort((a, b) => (b.updatedAt || b.at) - (a.updatedAt || a.at));
       rows = L.map(x => { const l = (x.log || [])[0]; return row(x.updatedAt || x.at, (x.building ? x.building + " " : "") + x.no, esc(x.item), `${esc(x.date ? x.date.slice(5).replace("-", "/") : "")} 발견 · ${esc(x.place)} · <span class="chip ${x.status === "폐기" ? "off" : "ok"}">${esc(x.status)}</span>${l ? ` · ${esc(whoLine(l))}` : ""}`); });
       note = "보관 중인 분실물은 재고·분실물에 있습니다.";
     } else if (k === "hand") {
-      const hv = (st.handovers || []).filter(h => h.at >= since && (OPS.isMgr(st.role) || h.dept === st.role) && has(h.memo, h.why, h.by)).map(h => ({ at: h.at, h: row(h.at, OPS.deptName(h.dept), `인수인계 보냄${h.leftTotal ? ` · 남긴 일 ${h.leftTotal}건` : ""}`, `${esc(whoLine(h))}${h.memo ? ` · 메모: <span data-noi18n>${esc(h.memo)}</span>` : ""}${h.why ? ` · 이유: ${esc(h.why)}` : ""}`) }));
-      const ho = (st.handoffs || []).filter(h => h.at >= since && (OPS.isMgr(st.role) || h.dept === st.role) && has(h.by)).map(h => ({ at: h.at, h: row(h.at, OPS.deptName(h.dept), `${multiB() ? esc(hoBName(h.b)) + " " : ""}인수인계 받음${h.proxy ? " (대신 확인)" : ""}${Array.isArray(h.hv) && h.hv.length ? ` · 메모 ${h.hv.length}건` : ""} · 넘겨받은 일 ${(h.items || []).length}건`, esc(whoLine(h))) }));
+      const hv = (st.handovers || []).filter(h => h.at >= since && day(h.at) && (OPS.isMgr(st.role) || h.dept === st.role) && has(h.memo, h.why, h.by)).map(h => ({ at: h.at, h: row(h.at, OPS.deptName(h.dept), `인수인계 보냄${h.leftTotal ? ` · 남긴 일 ${h.leftTotal}건` : ""}`, `${esc(whoLine(h))}${h.memo ? ` · 메모: <span data-noi18n>${esc(h.memo)}</span>` : ""}${h.why ? ` · 이유: ${esc(h.why)}` : ""}`) }));
+      const ho = (st.handoffs || []).filter(h => h.at >= since && day(h.at) && (OPS.isMgr(st.role) || h.dept === st.role) && has(h.by)).map(h => ({ at: h.at, h: row(h.at, OPS.deptName(h.dept), `${multiB() ? esc(hoBName(h.b)) + " " : ""}인수인계 받음${h.proxy ? " (대신 확인)" : ""}${Array.isArray(h.hv) && h.hv.length ? ` · 메모 ${h.hv.length}건` : ""} · 넘겨받은 일 ${(h.items || []).length}건`, esc(whoLine(h))) }));
       rows = hv.concat(ho).sort((a, b) => b.at - a.at).map(x => x.h);
       note = "인수인계를 보낸 기록(근무 끝)과 받은 기록(근무 시작)입니다. 고치거나 지울 수 없습니다.";
     } else if (k === "ooo") {
       const M = boardM(), L = [];
-      Object.entries(st.ooo || {}).forEach(([id, d]) => (d.log || []).forEach(l => { if (l.at >= since) L.push({ id, l, no: ((M.rooms || {})[id] || {}).no || id }); }));
+      Object.entries(st.ooo || {}).forEach(([id, d]) => (d.log || []).forEach(l => { if (l.at >= since && day(l.at)) L.push({ id, l, no: ((M.rooms || {})[id] || {}).no || id }); }));
       rows = L.filter(x => has(x.no, x.l.why)).sort((a, b) => b.l.at - a.l.at).map(x => row(x.l.at, x.no, esc(x.l.act || ""), `${esc(whoLine(x.l))}${x.l.why ? ` · 사유: ${esc(x.l.why)}` : ""}`, `data-room="${esc(x.id)}"`));
       note = "판매 중지 지정·해제 기록입니다. 줄을 누르면 그 객실이 열립니다.";
     }
     const shownN = rows.length, more = !st.aMore && shownN > 100;
+    // 호수 · 날짜로 거른 때: 아직 끝나지 않은 같은 종류 업무가 있으면 몇 건인지 알려 준다(보관함은 끝난 것만 — 못 찾았다고 오해하지 않게)
+    const openN = (q || st.ad) && ["issue", "request", "repair", "etc"].includes(k) ? st.tasks.filter(t => hubKind(t) === k && Core.isOpen(t) && day(t.createdAt) && (!q || String(t.room || "").includes(q))).length : 0;
     return `<div class="abar">${chipRow(ARCH_KINDS, k, "data-ak")}</div>
       <section class="card"><h2>${esc(kn)} 보관함 <span class="c">${shownN}</span></h2>
         <p class="sub hint">끝난 기록만 모입니다. <b>진행 중인 것은 <button type="button" class="lnk" data-tab="work">작업대</button></b>에 있습니다. ${esc(note)}${OPS.isMgr(st.role) ? ` 반복 객실·처리 시간 분석은 <button type="button" class="lnk" data-tab="dash">통계</button>.` : ""}</p>
         <div class="abar">${chipRow(ARCH_PERIODS, st.ap, "data-ap")}<input id="aq" type="search" placeholder="호수 또는 내용" value="${esc(st.aq)}" aria-label="호수 또는 내용 찾기"></div>
         ${st.ac ? `<p class="sub">분류: <b>${esc(st.ac)}</b> <button type="button" class="lnk" data-ac="">분류 풀기</button></p>` : ""}
-        ${shownN ? `<div class="alist">${(more ? rows.slice(0, 100) : rows).join("")}</div>${more ? `<p><button type="button" class="lnk" data-amore="1">${shownN - 100}건 더 보기</button></p>` : ""}` : `<div class="empty">${q ? "찾는 기록이 없습니다." : "이 기간에 끝난 기록이 없습니다."}</div>`}
+        ${st.ad ? `<p class="sub dayf">날짜: <b data-noi18n>${esc(mdTxt(st.ad))}</b> 하루만 보는 중 <button type="button" class="lnk" data-ad="">날짜 풀기</button></p>` : ""}
+        ${openN ? `<p class="sub dayf">이 조건의 진행 중인 것 <b>${openN}</b>건은 <button type="button" class="lnk" data-tab="work">작업대</button>에 있습니다.</p>` : ""}
+        ${shownN ? `<div class="alist">${(more ? rows.slice(0, 100) : rows).join("")}</div>${more ? `<p><button type="button" class="lnk" data-amore="1">${shownN - 100}건 더 보기</button></p>` : ""}` : `<div class="empty">${q || st.ad ? "찾는 기록이 없습니다." : "이 기간에 끝난 기록이 없습니다."}</div>`}
       </section>`;
   }
   // [web] 2026-12-02 보관함에서 옮겨 온 분석: 종류별 처리 시간 · 이슈 분류(반복 객실은 통계의 "반복 발생" 카드)
@@ -2653,7 +2659,7 @@
     const stock = `<section class="card"><h2>수건 재고 (오늘)</h2><p class="sub hint">키핑이 린넨실 수량을 적으면 모두에게 보입니다. 3시간 넘게 갱신이 없으면 시간이 붉게 보입니다.</p><div class="slist">${(M.buildings || []).map(stockRow).join("")}</div><div class="msg" aria-live="polite">${esc(st.sMsg)}</div></section>`;
     // 분실물
     const q = String(st.lq || "").trim();
-    const lost = st.lost.filter(x => !q || String(x.no).startsWith(q) || String(x.item).includes(q)).sort((a, b) => b.at - a.at).slice(0, 40);
+    const lost = st.lost.filter(x => (!st.ld || x.date === st.ld) && (!q || String(x.no).startsWith(q) || String(x.item).includes(q))).sort((a, b) => b.at - a.at).slice(0, 40);   // ld = 발견일 하루만(검색 "10월 7일 518호 분실물"이 넣는다)
     const lostRow = x => `<div class="srow"><div class="sh"><b class="sn">${esc(lbl(x))}</b><span>${esc(x.item)}</span><span class="chip ${x.status === "보관" ? "go" : "off"}">${esc(x.status)}</span>${x.photo ? `<span class="w" style="display:inline">사진 있음</span>` : ""}</div>
       <div class="sa"><span class="w">${esc(x.date.slice(5).replace("-", "/"))} 발견 · ${esc(x.place)} · 등록 ${esc(whoLine(x))}${x.log && x.log[0] ? ` · ${esc(x.log[0].to)} ${esc(whoLine(x.log[0]))}` : ""}</span>${fo && x.status === "보관" ? `<button type="button" class="btn sm" data-lost="고객 전달" data-id="${esc(x.id)}">고객 전달</button><button type="button" class="btn sm" data-lost="폐기" data-id="${esc(x.id)}">폐기</button>` : ""}${fo && x.status !== "보관" ? `<button type="button" class="lnk" data-lost="보관" data-id="${esc(x.id)}">보관으로 되돌리기</button>` : ""}</div></div>`;
     const lostCard = `<section class="card"><h2>분실물 <span class="c">${st.lost.filter(x => x.status === "보관").length}</span></h2><p class="sub hint">"그 객실 청소 때 발견된 것 있나요?"는 여기서 호수로 찾습니다. 고객 이름은 적지 않습니다. 사진은 아직 저장하지 않으니 사진이 있는지만 표시합니다.</p>
@@ -2663,7 +2669,8 @@
         <button class="btn main" type="submit">분실물 등록</button>
         <div class="msg" id="lMsg" aria-live="polite">${esc(st.lMsg)}</div></form>
       <label class="f" style="margin-top:12px">찾기 (호수 또는 물건)<input id="lSearch" value="${esc(q)}" placeholder="예: 1209 또는 충전기"></label>
-      ${lost.length ? `<div class="slist">${lost.map(lostRow).join("")}</div>` : `<div class="empty">${q ? "찾는 분실물이 없습니다." : "등록된 분실물이 없습니다."}</div>`}</section>`;
+      ${st.ld ? `<p class="sub dayf"><span>발견일:</span> <b data-noi18n>${esc(mdTxt(st.ld))}</b> <span>하루만 보는 중</span> <button type="button" class="lnk" data-ld="">날짜 풀기</button></p>` : ""}
+      ${lost.length ? `<div class="slist">${lost.map(lostRow).join("")}</div>` : `<div class="empty">${q || st.ld ? "찾는 분실물이 없습니다." : "등록된 분실물이 없습니다."}</div>`}</section>`;
     // [web] 불출 요청·처리는 작업대로 옮겼다. 여기는 재고와 분실물(보관 대장)만
     const dOpen = st.deliv.filter(D.isOpen).length;
     const toHub = `<p class="sub" style="margin:0 0 12px">불출 요청과 처리는 <button type="button" class="lnk" data-tab="work">작업대</button>에서 합니다${dOpen ? ` · 지금 진행 중 ${dOpen}건` : ""}. 끝난 불출은 <button type="button" class="lnk" data-tab="rooms" data-ak="deliv">보관함</button>에 모입니다.</p>`;
@@ -5510,7 +5517,7 @@
   const btnLabel = b => (b.textContent || b.value || "").trim().replace(/\s+/g, " ").slice(0, 26);
   // ERR-050 다시 보내기: 화면이 다시 그려져 단추가 바뀌어도 같은 단추를 찾을 수 있게, 누를 때 그 단추의 id · data-* 값을 적어 둔다
   const btnSel = b => { try { const a = Array.from(b.attributes).filter(x => x.name === "id" || x.name.indexOf("data-") === 0); if (a.length) return b.tagName.toLowerCase() + a.map(x => `[${x.name}="${CSS.escape(x.value)}"]`).join(""); const f = b.closest("form[id]"); return f ? "#" + CSS.escape(f.id) + " " + b.tagName.toLowerCase() : ""; /* id · data-*가 없는 보내기 단추는 그 입력 묶음(form) 안에서 같은 글자의 단추 */ } catch (e) { return ""; } };
-  const NAV_BTN = "[data-tab],[data-gotab],[data-rdate],[data-filter],[data-bf],[data-svcb],[data-rb],[data-ctlrb],[data-nqall],[data-laneall],[data-hf],[data-ak],[data-ap],[data-as],[data-ac],[data-amore],[data-bmode],[data-pb],[data-pf],[data-zoom],[data-ctl],[data-room],[data-open],[data-guide],[data-ibf],[data-ologn],[data-ologsel],[data-workb],[data-find],#dropMsgX,.x,.x2,.wddb,#menuBtn,#whoBtn";
+  const NAV_BTN = "[data-tab],[data-gotab],[data-rdate],[data-filter],[data-bf],[data-svcb],[data-rb],[data-ctlrb],[data-nqall],[data-laneall],[data-hf],[data-ak],[data-ap],[data-as],[data-ac],[data-ad],[data-ld],[data-amore],[data-bmode],[data-pb],[data-pf],[data-zoom],[data-ctl],[data-room],[data-open],[data-guide],[data-ibf],[data-ologn],[data-ologsel],[data-workb],[data-find],[data-findrec],#dropMsgX,.x,.x2,.wddb,#menuBtn,#whoBtn";
   document.addEventListener("click", e => {
     const b = e.target.closest && e.target.closest("button, input[type=submit]");
     if (!b || b.disabled || b.closest("header, .side, #lock, .wpop, .opstoast") || b.matches(NAV_BTN)) return;
@@ -6918,11 +6925,33 @@
   const findIds = () => { try { const a = JSON.parse(sessionStorage.getItem(findKey()) || "[]"); return Array.isArray(a) ? a.filter(x => typeof x === "string") : []; } catch (e) { return []; } };
   const findRemember = id => { try { sessionStorage.setItem(findKey(), JSON.stringify([id].concat(findIds().filter(x => x !== id)).slice(0, 5))); } catch (e) {} };
   function findForget() { try { Object.keys(sessionStorage).filter(k => k.indexOf("ops.find:") === 0).forEach(k => sessionStorage.removeItem(k)); } catch (e) {} }
+  // 2026-12-08 호수 + 날짜 + 업무 종류(대표 결정 83): "10월 7일 518호 분실물" → 그 조건으로 거른 목록을 바로 연다. 풀이는 js/search.js parse 한 곳.
+  //   가는 곳: 분실물 = 재고·분실물의 분실물 목록(찾기 칸 + 발견일) · 시설 수리 = 보관함 수리(찾기 칸 + 하루만 보기) · 청소 = 청소·재실의 그날 화면(호수 검색).
+  //   호수 · 날짜는 그 화면의 거르기 값으로만 쓴다(이 탭의 메모리). "최근에 찾은 것"에는 남기지 않는다(적은 글자를 남기지 않는 규칙 그대로). 서버 호출 없음.
+  const findRecOk = e => { const t = TABS.find(x => x.id === e.to.tab); return !!t && !t.hidden && !t.later && tabOk(t); };
+  const findRecs = q => { const T = OPS.ymd(Date.now()), p = FS.parse(q, T); return { p, T, list: p.recs.map(FS.recById).filter(e => e && findRecOk(e)) }; };
+  const findRecRow = (e, p, T) => { const en = findU() === FS.UI.en, t = TABS.find(x => x.id === e.to.tab); return `<button type="button" class="findi findrec" data-findrec="${esc(e.id)}" data-noi18n><b>${esc(FS.recTitle(e, p, en, T))}</b><small>${esc(FS.where(e, en, t ? t.name : ""))} · ${esc(findU().filt)}</small></button>`; };
+  function findRecGo(id) {
+    const q = $("findQ"), e = FS.recById(id); if (!q || !e || !findRecOk(e)) return;
+    const { p, T } = findRecs(q.value); if (!p.recs.includes(id)) return;
+    const U = findU(), en = U === FS.UI.en, md = p.date ? mdTxt(p.date) : "", rm = p.room ? (en ? "Room " + p.room : p.room + "호") : "";
+    if (id === "rec-clean" && p.date && p.date !== T && !dayDoc(p.date)) { toast(md + " " + U.noDay, "hot"); return; }   // 그날 예약표 기록이 없으면 청소 화면을 그릴 수 없다(OPS를 쓰기 전 날짜 — 한계를 그대로 알린다)
+    if ($("dlg").open) $("dlg").close();
+    st.tab = e.to.tab; st.bf = "";
+    if (id === "rec-lost") { st.lq = p.room; st.ld = p.date; }
+    else if (id === "rec-repair") { st.ak = "repair"; st.as = "all"; st.ac = ""; st.aq = p.room; st.ad = p.date; st.aMore = false; if (p.date || p.room) st.ap = "all"; }
+    else if (id === "rec-clean") { st.rdate = p.date || T; st.svq = p.room; st.asgBoard = false; st.asgWho = ""; }
+    render(); toTop();
+    toast("✓ " + [rm, md].filter(Boolean).join(" · ") + " " + U.filtOk, "ok");   // 누른 뒤 한 줄(원칙 6): 무엇으로 걸렀는지
+  }
   const findRow = e => { const en = findU() === FS.UI.en, t = TABS.find(x => x.id === e.to.tab); return `<button type="button" class="findi" data-find="${esc(e.id)}" data-noi18n><b>${esc(en ? e.en : e.ko)}</b><small>${esc(FS.where(e, en, t ? t.name : ""))}</small></button>`; };
   function findPaint() {
     const box = $("findList"), q = $("findQ"); if (!box || !q) return;
     const U = findU(), head = t => `<p class="findh" data-noi18n>${esc(t)}</p>`;
-    if (FS.norm(q.value)) { const R = FS.find(q.value, { ok: findOk }); box.innerHTML = R.length ? R.map(findRow).join("") : `<p class="findnone" data-noi18n>${esc(U.none)}</p>`; return; }
+    if (FS.norm(q.value)) {
+      const rc = findRecs(q.value), R = FS.find(q.value, { ok: findOk, max: Math.max(3, 6 - rc.list.length) });   // 걸러서 여는 줄이 먼저(호수 · 날짜를 적었을 때만 생긴다)
+      box.innerHTML = rc.list.length || R.length ? rc.list.map(e => findRecRow(e, rc.p, rc.T)).join("") + R.map(findRow).join("") : `<p class="findnone" data-noi18n>${esc(U.none)}</p>`; return;
+    }
     const rec = findIds().map(FS.byId).filter(e => e && findOk(e)).slice(0, 5);   // 지금 부서가 볼 수 없게 된 것은 뺀다
     const com = (FS.COMMON[st.role] || FS.COMMON.FO).map(FS.byId).filter(e => e && findOk(e) && !rec.includes(e)).slice(0, 6);
     box.innerHTML = (rec.length ? head(U.recent) + rec.map(findRow).join("") : "") + (com.length ? head(U.common) + com.map(findRow).join("") : "");
@@ -6961,12 +6990,13 @@
   }
   document.addEventListener("click", e => {
     if (e.target.closest("#findBtn")) { if (document.body.classList.contains("drawer")) drawer(false); findView(); return; }
-    const f = e.target.closest("[data-find]"); if (f) findGo(f.dataset.find);
+    const f = e.target.closest("[data-find]"); if (f) { findGo(f.dataset.find); return; }
+    const fr = e.target.closest("[data-findrec]"); if (fr) findRecGo(fr.dataset.findrec);
   });
   document.addEventListener("input", e => { if (e.target.id === "findQ") findPaint(); });
   document.addEventListener("keydown", e => {   // Enter = 첫 결과 열기(한글 조합 중 Enter는 글자 확정이므로 건너뛴다)
     if (e.key !== "Enter" || e.target.id !== "findQ" || e.isComposing || e.keyCode === 229 || !FS.norm(e.target.value)) return;
-    e.preventDefault(); const b = document.querySelector("#findList [data-find]"); if (b) findGo(b.dataset.find);
+    e.preventDefault(); const b = document.querySelector("#findList [data-find], #findList [data-findrec]"); if (b) { if (b.dataset.findrec) findRecGo(b.dataset.findrec); else findGo(b.dataset.find); }
   });
 
   // ---------- 동작 ----------
@@ -7223,7 +7253,9 @@
     // [web] 보관함 거르기
     const akb = e.target.closest("[data-ak]");
     if (akb && !akb.dataset.tab) { st.ak = akb.dataset.ak; st.ac = ""; st.aMore = false; render(); return; }
-    const apb = e.target.closest("[data-ap]"); if (apb) { st.ap = apb.dataset.ap; st.aMore = false; render(); return; }
+    const apb = e.target.closest("[data-ap]"); if (apb) { st.ap = apb.dataset.ap; st.ad = ""; st.aMore = false; render(); return; }   // 기간을 고르면 하루만 보기(검색이 넣은 날짜)는 푼다
+    const adb = e.target.closest("[data-ad]"); if (adb) { st.ad = ""; st.aMore = false; render(); return; }
+    const ldb = e.target.closest("[data-ld]"); if (ldb) { st.ld = ""; render(); return; }
     const asb = e.target.closest("[data-as]"); if (asb) { st.as = asb.dataset.as; render(); return; }
     const acb = e.target.closest("[data-ac]"); if (acb) { st.ac = st.ac === acb.dataset.ac ? "" : acb.dataset.ac; render(); return; }
     const arb = e.target.closest("[data-aroom]"); if (arb) { st.aq = arb.dataset.aroom; if (st.tab !== "rooms") { st.tab = "rooms"; toTop(); } render(); return; }

@@ -159,6 +159,10 @@ dialog:has(.findq){margin-top:min(12vh,96px)}
 .findi:focus-visible{border-color:var(--accent);background:var(--accent-bg)}
 @media(hover:hover){.findi:hover{border-color:var(--accent);background:var(--accent-bg)}}
 .findl>.findi:first-child{border-color:var(--accent)}
+/* 2026-12-08 호수 + 날짜 + 종류로 걸러서 여는 줄(왼쪽 굵은 줄로 구분) · 하루만 보기 표시 */
+.findi.findrec{border-left:4px solid var(--accent)}
+.sub.dayf{margin:8px 0;padding:6px 10px;border-radius:8px;background:var(--accent-bg);color:var(--ink)}
+.sub.dayf .lnk{min-height:32px;margin-left:6px}
 .findnone{margin:10px 2px;font-size:16px;line-height:1.5}
 .dlg p.sub.findnote{margin:10px 2px 0;font-size:13px}
 

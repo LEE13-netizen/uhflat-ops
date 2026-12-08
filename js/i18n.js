@@ -43,7 +43,7 @@
     ["키핑이 린넨실 수량을 적으면 모두에게 보입니다. 3시간 넘게 갱신이 없으면 시간이 붉게 보입니다.", "Housekeeping enters linen-room counts; everyone sees them. Time turns red after 3 hours without update."],
     ["긴급 → 기한 → 들어온 순. 30분이 넘은 요청은 시간이 붉게 보입니다. 오늘 요청 합계:", "Urgent → deadline → oldest. Requests over 30 min turn red. Today's total:"],
     ["분실물 등록", "Register item"], ["분실물", "Lost & found"], ["발견일", "Found on"], ["물건", "Item"], ["보관 위치", "Stored at"], ["사진 찍어 둠", "Photo taken"], ["사진 있음", "photo"],
-    ["찾기 (호수 또는 물건)", "Search (room or item)"], ["찾는 분실물이 없습니다.", "Nothing found."], ["등록된 분실물이 없습니다.", "No items registered."], ["보관으로 되돌리기", "Back to stored"],
+    ["찾기 (호수 또는 물건)", "Search (room or item)"], ["찾는 분실물이 없습니다.", "Nothing found."], ["발견일:", "Found on:"], ["하루만 보는 중", "— this day only"], ["날짜 풀기", "Clear date"], ["등록된 분실물이 없습니다.", "No items registered."], ["보관으로 되돌리기", "Back to stored"],
     ["고객 전달", "Returned to guest"], ["폐기", "Discarded"], ["보관", "Stored"], ["발견", "found"],
     ["린넨실 분실물 카트", "Linen-room lost cart"], ["본관 프론트", "Main front desk"], ["신관 프론트", "New-wing front desk"], ["객실 냉장고", "Room fridge"],
     ["큰수건", "Large towel"], ["작은수건", "Small towel"], ["생수", "Water"], ["롤휴지", "Toilet paper"], ["각티슈", "Tissue box"], ["베개", "Pillow"], ["이불", "Duvet"], ["토퍼", "Topper"],

@@ -55,7 +55,7 @@ const rowOf = (page, id) => page.evaluate(id => { const b = document.querySelect
   let d = await svcDoc(page, S4);
   rec('①-2 기준표 없이 완료 → 완료는 저장되고 린넨 표시는 없음(미입력 — 0장 사용과 구분)', d && d.done && d.done.ln === undefined && d.done.bed === undefined, JSON.stringify(d && d.done));
   await go(page, 'desk'); await page.waitForTimeout(500);
-  let card = await page.evaluate(() => { const c = document.getElementById('lnCard'); return c ? { warn: (c.querySelector('.lnwarn') || {}).textContent || '', inputs: c.querySelectorAll('#lnSetForm input').length, cap: !!c.querySelector('[data-lncap]'), tot: (c.querySelector('.lntot') || {}).textContent || '' } : null; });
+  let card = await page.evaluate(() => { const c = document.getElementById('lnCard'); return c ? { warn: (c.querySelector('.lnwarn') || {}).textContent || '', inputs: c.querySelectorAll('#lnSetForm input').length, tot: (c.querySelector('.lntot') || {}).textContent || '' } : null; });
   rec('①-3 재고 화면 「린넨 기준표」: "린넨 기준표 없음 — 자동으로 기록되지 않습니다" · 오늘 미입력 1실', card && /린넨 기준표 없음/.test(card.warn) && /자동으로 기록되지 않습니다/.test(card.warn) && /미입력 1실/.test(card.tot), card ? `${card.warn} / ${card.tot}` : '카드 없음');
 
   // ② 기준표 넣기

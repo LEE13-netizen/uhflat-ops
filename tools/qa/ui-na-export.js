@@ -57,8 +57,10 @@ const BASE = 'http://127.0.0.1:8765/';
     const p = NA.parse(txt, 'x.json'), first = NA.plan(p, []);
     const existing = first.items.map(it => Object.assign({ id: it.id }, it.data));
     const again = NA.plan(NA.parse(txt, 'x.json'), existing);
-    return { rows: p.rows.length, n1: first.n, n2: again.n };
+    const sent = JSON.stringify([p, first.items]);   // OPS 서버로 가는 것 = parse 결과 · plan 항목(저장은 이것만)
+    return { rows: p.rows.length, n1: first.n, n2: again.n, leak: ['보내지 않는 칸', 'uhcLocalDb', 'uhcSeochoClean', 'monthLocks', 'reconConfirmations'].filter(w => sent.includes(w)) };
   }, JSON.stringify(A));
+  rec('보관 원문은 OPS 서버로 가지 않음(가져오기 결과 · 저장 항목에 보관 자리 · 보내지 않는 칸 글이 없음)', !!imp && imp.leak.length === 0, (imp && imp.leak.join(',')) || '없음');
   rec('OPS 야간 기록 가져오기가 이 파일을 그대로 읽음(OPS용 부분만, 새 기록 3) · 같은 파일을 다시 올려도 새 기록 0(같은 기기 + 고유번호)', !!imp && imp.rows === 3 && imp.n1.new === 3 && imp.n2.new === 0 && imp.n2.same === 3, JSON.stringify(imp));
   const after = await page.evaluate(() => Object.keys(localStorage).sort().join(','));
   const msg = await page.textContent('#naLeftMsg');

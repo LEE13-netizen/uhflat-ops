@@ -13,7 +13,8 @@
 --    매일 04:10(한국) pg_cron + 읽을 때 지우기. 마지막 삭제가 36시간보다 오래되면 읽기 결과에 stale = true
 -- 4) 실제 퇴실 시각 옮겨 적기: roomSvc(날짜__객실)의 co가 생기거나 지워지면 같은 객실 · 퇴실 예정일 = 그 날짜인 줄의 co_at만 맞춘다
 -- 그대로 둔 것: ops_docs와 그 규칙 전부(이 표로 돌아 들어오는 길 없음), 업무 · 인수인계 · 로그 · 내보내기
--- 기다리는 것: private.pledge_ok(int) — 0034(서약 기록)가 만든다. 0034가 운영에 들어간 뒤에 이 규칙을 적용한다
+-- 기다리는 것: private.pledge_ok(int) · private.pledge_cur() — 0034(서약 기록)가 만든다. 0034가 운영에 들어간 뒤에 이 규칙을 적용한다
+-- 5) 서약 판을 2로 올린다(pledge_cur 교체): 모든 직원이 다음 로그인 때 판 2(연락처 14일 삭제 문장 포함)에 다시 동의해야 예약자 정보를 본다
 -- 되돌리기: supabase/rollback/0028_guest_info.down.sql
 
 -- 1) 표 ------------------------------------------------------------------------
@@ -109,7 +110,7 @@ begin
   if not (coalesce((a ->> 'owner')::boolean, false) or a ->> 'dept' in ('FO','MG')) then
     raise exception '예약자 정보는 프론트 · 관리만 볼 수 있습니다.' using errcode = '42501';
   end if;
-  if not coalesce(private.pledge_ok(2), false) then
+  if not coalesce(private.pledge_ok(private.pledge_cur()), false) then
     raise exception '개인정보 보호 서약(판 2)에 동의한 뒤 볼 수 있습니다.' using errcode = '42501', hint = 'pledge';
   end if;
   if private.fb_branch() is null then raise exception '지점을 알 수 없습니다.' using errcode = '42501'; end if;
@@ -380,6 +381,10 @@ drop trigger if exists ops_docs_guest_co on public.ops_docs;
 create trigger ops_docs_guest_co after insert or update on public.ops_docs
   for each row when (new.col = 'roomSvc') execute function private.guest_co_sync();
 
--- 8) 매일 04:10(한국) = 19:10 UTC 자동 삭제 ----------------------------------------------
+-- 8) 서약 판 2(0034의 pledge_cur를 교체, 화면 web/pledge.js 판 2와 함께 나간다) ------------------------
+create or replace function private.pledge_cur()
+returns integer language sql immutable set search_path = '' as $f$ select 2 $f$;
+
+-- 9) 매일 04:10(한국) = 19:10 UTC 자동 삭제 ----------------------------------------------
 create extension if not exists pg_cron;
 select cron.schedule('guest_purge', '10 19 * * *', 'select private.guest_purge()');

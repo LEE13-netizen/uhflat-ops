@@ -19,3 +19,5 @@ create function private.legacy_on() returns boolean language sql stable security
 -- 서약 스텁(0034 대신): test.pledge 값 이상 판에 동의했다고 본다
 create function private.pledge_ok(p int) returns boolean language sql stable security definer set search_path = '' as $$ select coalesce(nullif(current_setting('test.pledge', true), '')::int, 0) >= p $$;
 grant execute on function private.pledge_ok(int) to authenticated;
+create function private.pledge_cur() returns integer language sql immutable set search_path = '' as $$ select 1 $$;
+grant execute on function private.pledge_cur() to authenticated;

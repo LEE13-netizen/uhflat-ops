@@ -115,3 +115,5 @@ select pg_temp.ok('pg_cron 없음: 목록에서도 지난 번호 안 나옴 + st
   (select not (r->'rows')::text ~ '01000006666' and (r->>'stale')::boolean from (select public.guest_list(current_date) r) z));
 reset role;
 select pg_temp.ok('pg_cron 없음: 읽기 뒤 표에도 번호 남지 않음', (select phone1 is null from public.guest_info where room_id='main-1201'));
+-- 서약 판: 0028이 pledge_cur를 2로 올림
+select pg_temp.ok('0028 적용 뒤 pledge_cur() = 2', private.pledge_cur() = 2);

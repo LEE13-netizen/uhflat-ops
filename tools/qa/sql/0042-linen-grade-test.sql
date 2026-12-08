@@ -148,6 +148,30 @@ begin
   select count(*) into d_n from private.biz_audit where tbl = 'public.linen_log';
   ok := n = 2 and d_n > 0; out := out || format(E'\n[%s] ⑫-3 감사 기록: 등록 %s표(HK · note 가림) · 린넨 장부 기록 %s줄', case when ok then 'PASS' else 'FAIL' end, n, d_n); if not ok then fails := fails + 1; end if;
 
+  -- ⑫-4 청소 특이사항(0046, 결정 64 = E): 키핑 부서장 clean 읽기 · 남기기만, daily · 처리 표시 · 정산 실행 저장은 거절 / 키핑 일반 막힘 / 프론트 일반 그대로
+  insert into public.settle_issues (branch_id, occurred_on, kind, cause, period) values ('SEOCHO', '2026-12-05', 'daily', '시험 일일', '2026-12'), ('SEOCHO', '2026-12-05', 'clean', '시험 청소', '2026-12');
+  perform set_config('request.jwt.claim.sub', u_hkh::text, true); execute 'set local role authenticated';
+  select count(*) filter (where kind = 'clean'), count(*) filter (where kind <> 'clean') into n, d_n from public.settle_issues;
+  ok := n = 1 and d_n = 0; out := out || format(E'\n[%s] ⑫-4 키핑 부서장: 청소 특이사항 %s줄 봄 · 그 밖 %s줄', case when ok then 'PASS' else 'FAIL' end, n, d_n); if not ok then fails := fails + 1; end if;
+  insert into public.settle_issues (branch_id, occurred_on, kind, cause, period) values ('SEOCHO', '2026-12-06', 'clean', '부서장 남김', '2026-12');
+  out := out || E'\n[PASS] ⑫-4 키핑 부서장: 청소 특이사항 남기기';
+  begin insert into public.settle_issues (branch_id, occurred_on, kind, cause, period) values ('SEOCHO', '2026-12-06', 'daily', 'x', '2026-12'); out := out || E'\n[FAIL] ⑫-4 키핑 부서장이 일일 특이사항 넣음'; fails := fails + 1;
+  exception when others then out := out || E'\n[PASS] ⑫-4 키핑 부서장: 일일 특이사항 넣기 거절'; end;
+  update public.settle_issues set status = '처리' where kind = 'clean'; get diagnostics n = row_count;
+  ok := n = 0 and not private.settle_kind_ok('clean'); out := out || format(E'\n[%s] ⑫-4 키핑 부서장: 처리 표시 %s줄 · settle_kind_ok(clean) = 거짓(정산 실행 저장 안 열림)', case when ok then 'PASS' else 'FAIL' end, n); if not ok then fails := fails + 1; end if;
+  reset role;
+  perform set_config('request.jwt.claim.sub', u_hk1::text, true); execute 'set local role authenticated';
+  select count(*) into n from public.settle_issues;
+  begin insert into public.settle_issues (branch_id, occurred_on, kind, cause, period) values ('SEOCHO', '2026-12-06', 'clean', 'x', '2026-12'); d_n := 1;
+  exception when others then d_n := 0; end;
+  ok := n = 0 and d_n = 0; out := out || format(E'\n[%s] ⑫-4 키핑 일반: 특이사항 읽기 %s줄 · 넣기 %s', case when ok then 'PASS' else 'FAIL' end, n, case when d_n = 0 then '거절' else '됨' end); if not ok then fails := fails + 1; end if;
+  reset role;
+  perform set_config('request.jwt.claim.sub', u_fo::text, true); execute 'set local role authenticated';
+  select count(*) into n from public.settle_issues;
+  update public.settle_issues set status = '처리' where cause = '부서장 남김'; get diagnostics d_n = row_count;
+  ok := n = 3 and d_n = 1; out := out || format(E'\n[%s] ⑫-4 프론트 일반: 특이사항 %s줄 봄 · 키핑 부서장 글 처리 표시 %s줄', case when ok then 'PASS' else 'FAIL' end, n, d_n); if not ok then fails := fails + 1; end if;
+  reset role;
+
   -- ⑬ 키핑 책임 · 일반: 세탁 대조 · 단가 안 보임 / 프론트 책임(상세 등급): 보임
   perform set_config('request.jwt.claim.sub', u_hkl::text, true); execute 'set local role authenticated';
   select (select count(*) from public.linen_laundry) + (select count(*) from public.settle_config where key in ('laundry_prices', 'clean_prices')) into n;

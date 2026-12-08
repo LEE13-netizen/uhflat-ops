@@ -18,6 +18,7 @@
 --    public.audit_undo(번호, 확인)      — 되돌리기(security invoker: 되돌림 저장도 누른 사람 권한으로 기존 규칙을 그대로 통과)
 --                                         확인 = false면 미리 보기(방법 · 칸 · 함께 저장한 기록 수)만 돌려준다
 --    private.biz_audit_purge()          — 매일 04:20(한국) biz_audit · audit_logs 1년 지난 줄, doc_versions 30일 지난 판 지움(결정 63 = 가)
+--    public.audit_note(동작, 내용)      — 화면에서만 일어나는 동작(CSV 내보내기 등) 한 줄. 허용 칸만 · 손님 정보 값 거절 · 되돌리기 없음
 --    private.staff_purge()              — 매일 04:30(한국) "삭제 예정" 30일 지난 계정만 실제로 지움(결정 67 = 가)
 -- 4) profiles.delete_at · delete_by(직원 삭제 = 비활성 + 30일 삭제 예정). 서버 함수 staff-admin이 쓴다(같은 PR)
 --
@@ -47,7 +48,7 @@ create table if not exists private.biz_audit (
   tbl text not null,
   col text,                            -- ops_docs · na_docs 모음
   doc_id text not null,
-  op text not null check (op in ('insert', 'update', 'delete', 'undo')),
+  op text not null,                    -- insert · update · delete · undo · note(화면 동작, audit_note)
   paths text[] not null default '{}',  -- 바뀐 칸(화면 표시 · 찾기, "memo.text" 꼴)
   pk jsonb not null default '[]',      -- 되돌릴 수 있는 칸 경로(["memo","text"] 꼴). 이력 배열(log · hist · edits)은 빠진다
   before jsonb,                        -- 바뀐 칸의 전 값(같은 모양으로 중첩). 가린 칸 = {"_m":1,"n":글자 수,"h":해시 8자}
@@ -61,6 +62,8 @@ create table if not exists private.biz_audit (
   act_id text,                         -- 같은 누름 묶음(2단계, 지금은 비어 있음)
   too_big boolean not null default false
 );
+alter table private.biz_audit drop constraint if exists biz_audit_op_check;
+alter table private.biz_audit add constraint biz_audit_op_check check (op in ('insert', 'update', 'delete', 'undo', 'note'));
 create index if not exists biz_audit_at on private.biz_audit (branch_id, at desc);
 create index if not exists biz_audit_doc on private.biz_audit (tbl, col, doc_id, id desc);
 create index if not exists biz_audit_actor on private.biz_audit (actor_uid, at desc);
@@ -610,6 +613,7 @@ begin
   r := private.audit_get_for_undo(p_id);
   if r ->> 'op' = 'undo' then raise exception '되돌린 기록은 다시 되돌릴 수 없습니다(필요하면 화면에서 다시 하세요)' using errcode = '22023'; end if;
   if r ->> 'undone_by' is not null then raise exception '이미 되돌린 기록입니다' using errcode = '22023'; end if;
+  if r ->> 'op' = 'note' then raise exception '화면 동작 기록(내보내기 등)은 되돌릴 수 없습니다. 이미 기기로 나간 파일은 OPS가 거둘 수 없습니다' using errcode = '22023'; end if;
 
   -- 표마다 방법 정하기
   if r ->> 'tbl' in ('public.settle_runs', 'public.settle_results', 'public.settle_files') then
@@ -799,6 +803,40 @@ exception when others then
 end $f$;
 revoke execute on function public.audit_undo(bigint, boolean) from public, anon;
 grant execute on function public.audit_undo(bigint, boolean) to authenticated;
+
+-- 6-1) 화면 동작 기록(Ops 요청 2026-12-08, CSV 설계 docs/자료-내보내기-CSV-설계.md Q2 = 가): 표 저장이 없어 트리거로 안 잡히는 동작
+--   (CSV 내보내기 등)을 화면이 한 줄 남긴다. 화면: OPS.Audit.note("export", {kind, from, to, rows}) → web/audit.js
+--   받는 칸만(허용 목록): kind · from · to · rows · n · target · room · dept · fmt. 글자 값 60자까지, 7자리 넘는 숫자 줄(전화 · 예약번호 꼴)은 거절 — 손님 정보 값을 넣지 못하게
+--   누가: 로그인한 직원 누구나(공용 계정도 남김 — 그 경우 이름 없음). 읽기 · 보관은 다른 감사 줄과 같다(1년). 되돌리기 없음
+create or replace function public.audit_note(p_act text, p jsonb default '{}')
+returns bigint language plpgsql security definer set search_path = '' as $f$
+declare
+  a jsonb := private.ops_actor(); k text; v jsonb; nid bigint; dd text[];
+  allow constant text[] := array['kind','from','to','rows','n','target','room','dept','fmt'];
+begin
+  if a is null then raise exception '로그인이 필요합니다' using errcode = '42501'; end if;
+  if p_act is null or p_act !~ '^[a-z][a-z0-9_-]{1,30}$' then raise exception '동작 이름 형식이 맞지 않습니다' using errcode = '22023'; end if;
+  p := coalesce(p, '{}'::jsonb);
+  if jsonb_typeof(p) <> 'object' then raise exception '기록 내용은 객체여야 합니다' using errcode = '22023'; end if;
+  for k, v in select e.key, e.value from jsonb_each(p) e loop
+    if not (k = any(allow)) then raise exception '기록할 수 없는 칸입니다(%)', k using errcode = '22023'; end if;
+    if jsonb_typeof(v) not in ('string', 'number', 'boolean', 'null') then raise exception '칸 %은(는) 글자 · 숫자만 됩니다', k using errcode = '22023'; end if;
+    if jsonb_typeof(v) = 'string' and (length(v #>> '{}') > 60 or (v #>> '{}') ~ '[0-9]{7,}' or (v #>> '{}') ~ '[0-9]{2,4}[- ][0-9]{3,4}[- ][0-9]{4}') then
+      raise exception '칸 %의 값은 기록할 수 없습니다(긴 숫자 · 60자 넘음)', k using errcode = '22023';
+    end if;
+  end loop;
+  dd := array(select distinct x from unnest(array[a ->> 'dept', p ->> 'dept']) x where x in ('FO', 'HK', 'FM', 'MG'));
+  insert into private.biz_audit (branch_id, actor_uid, actor_name, actor_kind, actor_dept, actor_grade, tbl, col, doc_id, op, paths, after, depts, room, label)
+  values (private.fb_branch(), auth.uid(), case when a ->> 'kind' = 'personal' then a ->> 'name' end, a ->> 'kind', a ->> 'dept',
+          case when (a ->> 'owner')::boolean then 'owner' when (a ->> 'head')::boolean then 'head' when (a ->> 'lead')::boolean then 'lead' else 'staff' end,
+          'screen', p_act, coalesce(p ->> 'kind', p_act), 'note', array(select jsonb_object_keys(p)), p, dd, p ->> 'room',
+          case p_act when 'export' then '내보내기: ' || coalesce(p ->> 'kind', '') || coalesce(' ' || (p ->> 'rows') || '줄', '')
+                     else '화면 동작: ' || p_act || coalesce(' ' || (p ->> 'kind'), '') end)
+  returning id into nid;
+  return nid;
+end $f$;
+revoke execute on function public.audit_note(text, jsonb) from public, anon;
+grant execute on function public.audit_note(text, jsonb) to authenticated;
 
 -- 7) 자동 삭제(결정 63 = 가 · 결정 67 = 가) -------------------------------------------------
 create or replace function private.biz_audit_purge()

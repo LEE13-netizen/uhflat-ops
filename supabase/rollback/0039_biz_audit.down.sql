@@ -17,6 +17,7 @@ drop trigger if exists zz_memo_prev on public.na_docs;
 
 drop function if exists public.audit_undo(bigint, boolean);
 drop function if exists public.audit_list(jsonb);
+drop function if exists public.audit_note(text, jsonb);
 drop function if exists private.audit_unmask(jsonb, jsonb, jsonb);
 drop function if exists private.audit_set(jsonb, text[], jsonb);
 drop function if exists private.audit_siblings(bigint);

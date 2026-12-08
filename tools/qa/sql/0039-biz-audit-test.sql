@@ -333,6 +333,28 @@ begin
         and (select data #>> '{main-9901,memo__prev,v}' from public.ops_docs where col = 'property' and id = 'T39-rules') = '가짜규칙메모1';
   out := out || format(E'\n[%s] 14-2 판에 메모 · 이전 메모(__prev) 없음(문서에는 이전 메모 있음)', case when ok then 'PASS' else 'FAIL' end); if not ok then fails := fails + 1; end if;
 
+  -- 화면 동작 기록(audit_note): CSV 내보내기 한 줄 · 허용 밖 칸 · 손님 값 꼴 거절 · 되돌리기 없음
+  perform pg_temp.who(fo);
+  j := pg_temp.tryj($q$select jsonb_build_object('id', public.audit_note('export', '{"kind":"linen-use","from":"2026-11-01","to":"2026-11-30","rows":412}'))$q$);
+  e := pg_temp.try($q$select public.audit_note('export', '{"kind":"x","name":"가짜손님N"}')$q$);
+  ok := (j ->> '_ok')::boolean and (j ->> 'id') is not null and e like '22023%';
+  e := pg_temp.try($q$select public.audit_note('export', '{"kind":"x","target":"010-0000-0000"}')$q$);
+  ok := ok and e like '22023%';
+  e := pg_temp.try($q$select public.audit_note('export', '{"kind":"x","target":"TESTRES12345678"}')$q$);
+  ok := ok and e like '22023%';
+  perform pg_temp.who(null);
+  select * into r from private.biz_audit where tbl = 'screen' order by id desc limit 1;
+  ok := ok and r.op = 'note' and r.actor_uid = fo and r.label = '내보내기: linen-use 412줄' and r.after ->> 'rows' = '412' and r.depts = array['FO']
+        and (select count(*) from private.biz_audit where tbl = 'screen') = 1;
+  perform pg_temp.who(owner);
+  j := pg_temp.tryj(format('select public.audit_undo(%s, false)', r.id));
+  ok := ok and j ->> '_err' = '22023';
+  perform pg_temp.who(leg, '{"dept":"FO"}');
+  e := pg_temp.try($q$select public.audit_note('export', '{"kind":"ops-log","rows":3}')$q$);
+  perform pg_temp.who(null);
+  ok := ok and e = 'ok' and (select actor_kind from private.biz_audit where tbl = 'screen' order by id desc limit 1) = 'legacy';
+  out := out || format(E'\n[%s] 화면 동작 기록: 내보내기 한 줄 · 허용 밖 칸 · 전화 · 긴 번호 거절 · 되돌리기 없음 · 공용 계정은 이름 없이', case when ok then 'PASS' else 'FAIL' end); if not ok then fails := fails + 1; end if;
+
   -- 14) 1년 자동 삭제: 1년 1초 지난 줄만
   insert into private.biz_audit (at, branch_id, actor_kind, tbl, doc_id, op) values (now() - interval '1 year 1 second', 'SEOCHO', 'system', 'T39', 'old', 'update'),
     (now() - interval '1 year' + interval '1 minute', 'SEOCHO', 'system', 'T39', 'keep', 'update');

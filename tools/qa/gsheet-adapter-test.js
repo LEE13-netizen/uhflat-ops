@@ -56,6 +56,12 @@ function batchGet(ranges) {
   }) };
 }
 
+// 서버 함수 연습 실행(tools/qa/gsheet-fn-smoke.ts)용: 같은 가짜 청소표의 Sheets 응답을 파일로 내보냄(GSHEET_FIXTURE_OUT가 있을 때만)
+if (process.env.GSHEET_FIXTURE_OUT) {
+  const all = {}; [AD.headerRanges(), AD.dataRanges(null, { memo: true })].forEach(rs => { all[rs.join('|')] = batchGet(rs); });
+  require('fs').writeFileSync(process.env.GSHEET_FIXTURE_OUT, JSON.stringify({ responses: all, secret: SECRET }));
+}
+
 // ---- 범위: 받으면 안 되는 열 · 줄이 없다 ----
 const rMemo = AD.dataRanges(null, { memo: true }), rNo = AD.dataRanges(null, { memo: false });
 console.log('범위(메모 받음):', rMemo.join(' '));

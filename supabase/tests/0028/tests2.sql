@@ -107,3 +107,11 @@ select pg_temp.ok('내부 함수 중 authenticated가 실행 가능한 것 = gue
 select pg_temp.ok('anon은 public.guest_* 실행 불가', not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname like 'guest%' and has_function_privilege('anon', p.oid, 'execute')));
 reset role;
+-- pg_cron이 없을 때(예약 작업 0회): 읽기 · 목록만으로 지난 번호가 나오지 않고 stale로 알린다
+reset role; delete from public.guest_purge_log;
+update public.guest_info set phone1='01000006666', phone1_src='resv', co_at = now() - interval '20 days' where room_id='main-1201';
+set role authenticated; select pg_temp.who('11111111-0000-0000-0000-000000000001', 2);
+select pg_temp.ok('pg_cron 없음: 목록에서도 지난 번호 안 나옴 + stale = true',
+  (select not (r->'rows')::text ~ '01000006666' and (r->>'stale')::boolean from (select public.guest_list(current_date) r) z));
+reset role;
+select pg_temp.ok('pg_cron 없음: 읽기 뒤 표에도 번호 남지 않음', (select phone1 is null from public.guest_info where room_id='main-1201'));

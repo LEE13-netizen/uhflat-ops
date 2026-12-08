@@ -219,7 +219,7 @@ const sayYes = page => page.evaluate(() => { const L = window.__no || []; if (wi
     const fsq = page => page.evaluate(() => { const txt = e => e ? e.textContent.replace(/\s+/g, ' ').trim() : '', c = document.getElementById('fsAsgChg');
       return { card: txt(c), okH: c ? Math.round(c.querySelector('.fsok').getBoundingClientRect().height) : 0, rows: [...document.querySelectorAll('.fsrow.asgnew')].map(r => ({ id: r.dataset.fsrow, t: txt(r.querySelector('.fsasg')) })), all: document.querySelectorAll('.fsrow').length }; });
     const chgQ = page => page.evaluate(() => { const b = document.getElementById('asgBoard'), txt = e => e.textContent.replace(/\s+/g, ' ').trim();
-      return { tiles: [...b.querySelectorAll('.asgtile.chg')].map(x => x.dataset.asgtile), aria: [...b.querySelectorAll('.asgtile.chg')].every(x => /변경/.test(x.getAttribute('aria-label')) && !!x.querySelector('.asgc')), list: [...b.querySelectorAll('.asgchg li')].map(txt), sum: b.querySelector('.asgchg summary') ? txt(b.querySelector('.asgchg summary')) : '' }; });
+      return { tiles: [...b.querySelectorAll('.asgtile.chg')].map(x => x.dataset.asgtile), aria: [...b.querySelectorAll('.asgtile.chg')].every(x => /청소표와 다름/.test(x.getAttribute('aria-label')) && !!x.querySelector('.asgc')), list: [...b.querySelectorAll('.asgchg li')].map(txt), sum: b.querySelector('.asgchg summary') ? txt(b.querySelector('.asgchg summary')) : '' }; });
     const asMaid = async () => { await login(page, 'u-a', '김민', '룸메이드', false); await noDlg(page); await go(page, 'board'); await go(page, 'svc'); await page.waitForTimeout(500); };
     const asHead = async () => { await login(page, 'u-t1', '오본관', '본관 하우스키핑 팀장', true); await noDlg(page); await setWB(page, 'main'); await go(page, 'board'); await go(page, 'svc'); await page.waitForTimeout(400); await page.locator('#view .asge').click(); await page.waitForTimeout(500); };   // setWB = 저장 1건으로 화면을 다시 그리게(단순 화면에는 메뉴가 없다)
     const f0 = await fsq(page);
@@ -230,13 +230,17 @@ const sayYes = page => page.evaluate(() => { const L = window.__no || []; if (wi
     const pickIds = to => Object.keys(S).filter(k => k.startsWith(D + '__main-') && S[k].asg && S[k].asg.to === to && once(k)).map(k => k.slice(D.length + 2)).sort();
     const kimIds = pickIds('u-a'), bossIds = pickIds('u-t1'), [mv, rt] = kimIds, nw = bossIds[0], fr = rt;
     const nos = await page.evaluate(async () => { const p = await window.OPS.Store.get('property', 'main'), o = {}; Object.keys(p.rooms).forEach(k => { o[k] = String(p.rooms[k].no); }); return o; });
+    // 2026-12-08 결정 28 · 33: 표시 기준 = 올린 청소표 담당. 지금 담당 그대로 청소표 담당 칸이 올라온 상태를 만든다(프론트가 청소표를 올린 것과 같은 저장)
+    await page.evaluate(async ([D, S]) => { const g = window.__guardRole; window.__guardRole = 'FO'; const St = window.OPS.Store, doc = (await St.get('roomDays', D)) || {}, asg = {};
+      Object.keys(S).forEach(k => { if (k.startsWith(D + '__') && S[k].asg && S[k].asg.name) asg[k.slice(D.length + 2)] = S[k].asg.name; });
+      const o = Object.assign({}, doc, { assign: asg, src: Object.assign({}, doc.src || {}, { clean: { file: '청소표_시험.xlsx', at: Date.now() } }) }); delete o.id; await St.set('roomDays', D, o); window.__guardRole = g; }, [D, S]);
     await asHead();
     const c0 = await chgQ(page);
     await pickP(page, 'u:u-c'); await tap(page, mv, 700); await tap(page, rt, 700);
     await pickP(page, 'u:u-a'); await tap(page, nw, 700); await tap(page, rt, 700);
     const c1 = await chgQ(page), line = c1.list.find(t => t.startsWith(nos[mv] + ' ')) || '';
-    rec('⑩-2 부서장 배정 화면: 첫 배정 뒤 담당이 바뀐 방 칸에 "변경" · 바꿨다가 되돌린 방은 표시 없음', kimIds.length >= 2 && !!nw && c1.tiles.includes(mv) && c1.tiles.includes(nw) && !c1.tiles.includes(rt) && c1.tiles.length === c0.tiles.length + 2 && c1.aria, `고른 방 ${kimIds.length} · ${bossIds.length} · 처음 ${c0.tiles.length} → ${c1.tiles.length} · 되돌린 방 표시 ${c1.tiles.includes(rt)} · 꼬리표 ${c1.aria}`);
-    rec('⑩-3 "변경 n실" 줄을 펴면 누가 언제 바꿨는지: "호수 김민 → 박하나 09:00 · 바꾼 사람"', new RegExp(`변경 ${c1.tiles.length}실`).test(c1.sum) && /김민 → 박하나 \d\d:\d\d · \S+/.test(line), `${c1.sum.slice(0, 30)} · "${line}"`);
+    rec('⑩-2 부서장 배정 화면: 청소표 담당과 다른 방 칸에 "다름"(2026-12-08 결정 28 · 33) · 바꿨다가 청소표대로 되돌린 방은 표시 없음', kimIds.length >= 2 && !!nw && c1.tiles.includes(mv) && c1.tiles.includes(nw) && !c1.tiles.includes(rt) && c1.tiles.length === c0.tiles.length + 2 && c1.aria, `고른 방 ${kimIds.length} · ${bossIds.length} · 처음 ${c0.tiles.length} → ${c1.tiles.length} · 되돌린 방 표시 ${c1.tiles.includes(rt)} · 꼬리표 ${c1.aria}`);
+    rec('⑩-3 "청소표와 다름 n실" 줄을 펴면: "호수 청소표 김민 → 지금 박하나 09:00 · 바꾼 사람"', new RegExp(`청소표와 다름 ${c1.tiles.length}실`).test(c1.sum) && /청소표 김민 → 지금 박하나 \d\d:\d\d · \S+/.test(line), `${c1.sum.slice(0, 30)} · "${line}"`);
     const S1 = JSON.stringify(await svcDocs(page));
     await asMaid();
     const f1 = await fsq(page), t1 = await flashT(page);
@@ -257,7 +261,7 @@ const sayYes = page => page.evaluate(() => { const L = window.__no || []; if (wi
     const c2 = await chgQ(page);
     await asMaid();
     const f5 = await fsq(page);
-    rec('⑩-7 담당을 푼 방: 부서장 화면 "변경"(김민 → 담당 없음) · 룸메이드 화면 "담당 없음으로 바뀜 (호수)"', c2.tiles.includes(fr) && c2.list.some(t => t.startsWith(nos[fr] + ' ') && /김민 → 담당 없음/.test(t)) && new RegExp(`담당 없음으로 바뀜 ${nos[fr]}(?!\\d)`).test(f5.card) && !f5.rows.length, `카드 "${f5.card}" · 변경 줄 ${c2.list.filter(t => t.startsWith(nos[fr] + ' ')).join('')}`);
+    rec('⑩-7 담당을 푼 방: 부서장 화면 "청소표와 다름"(청소표 김민 → 지금 담당 없음) · 룸메이드 화면 "담당 없음으로 바뀜 (호수)"', c2.tiles.includes(fr) && c2.list.some(t => t.startsWith(nos[fr] + ' ') && /청소표 김민 → 지금 담당 없음/.test(t)) && new RegExp(`담당 없음으로 바뀜 ${nos[fr]}(?!\\d)`).test(f5.card) && !f5.rows.length, `카드 "${f5.card}" · 변경 줄 ${c2.list.filter(t => t.startsWith(nos[fr] + ' ')).join('')}`);
     const viol10 = await page.evaluate(() => (window.__guardViol || []).length);
     rec('⑩-8 서버 규칙 흉내에 걸린 저장 0 · 콘솔 오류 없음(배정 변경 표시)', viol10 === 0 && !errs(log).length, `걸린 저장 ${viol10} · ${errs(log).slice(0, 2).join(' | ') || '오류 없음'}`);
     }

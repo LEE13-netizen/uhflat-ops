@@ -76,10 +76,10 @@
     ["시간 미정", "Time not set"], ["복귀 모름", "Return time unknown"], ["✔ 모두 끝났습니다", "✔ All done"], ["로그아웃", "Log out"],
     ["⚠ 문제 알리기", "⚠ Problem"], ["🙋 도움", "🙋 Help"], ["방 고르기", "Room"], ["방 없음", "No room"], ["방을 골라 주세요", "Choose a room"],
     // 2026-12-07 고장 신고 사진 1장(0038)
-    ["📷 사진 1장(선택)", "📷 1 photo (optional)"], ["손님 얼굴 · 문서 · 도어락 화면은 찍지 마세요. 사진은 90일 뒤 자동으로 지워집니다.", "Do not photograph guests' faces, documents or door-lock screens. Photos are deleted automatically after 90 days."],
+    ["📷 사진 1장(선택)", "📷 1 photo (optional)"], ["손님 얼굴 · 문서 · 도어락 화면은 찍지 마세요. 사진은 1년 뒤 자동으로 지워집니다.", "Do not photograph guests' faces, documents or door-lock screens. Photos are deleted automatically after 1 year."],
     ["고장을 알릴 때만 붙습니다.", "Attached only when you report a fault."], ["✓ 사진 1장", "✓ 1 photo"], ["↓ 고장 그림을 누르면 사진과 함께 보냅니다", "↓ Tap a fault picture to send it with the photo"], ["빼기", "Remove"],
     ["사진을 올리지 못했습니다. 업무는 보냈습니다.", "The photo was not uploaded. The report was sent."], ["다시 올리기", "Upload again"], ["사진 없이 두기", "Leave without photo"],
-    ["📷 사진 보기", "📷 View photo"], ["📷 사진은 90일이 지나 지워졌습니다", "📷 Photo deleted after 90 days"], ["📷 사진 1장 · 올린 사람 · 시설 · 부서장급만 볼 수 있습니다", "📷 1 photo · only the sender, facilities and managers can view it"],
+    ["📷 사진 보기", "📷 View photo"], ["📷 사진은 1년이 지나 지워졌습니다", "📷 Photo deleted after 1 year"], ["📷 사진 1장 · 올린 사람 · 시설 · 부서장급만 볼 수 있습니다", "📷 1 photo · only the sender, facilities and managers can view it"],
     ["📷 사진", "📷 Photo"], [" · 사진 1장", " · 1 photo"], [" · 사진은 올리지 못했습니다", " · photo not uploaded"], ["사진은 고장을 알릴 때만 붙습니다", "photos attach only to fault reports"],
     ["사진을 붙였습니다", "photo attached"], ["사진은 올리지 못했습니다", "photo not uploaded"], ["✓ 사진을 올렸습니다", "✓ Photo uploaded"], ["사진을 올리지 못했습니다. 잠시 뒤 다시 눌러 주세요", "Photo not uploaded. Please try again shortly"],
     ["사진 파일이 아닙니다", "Not a photo file"], ["사진을 읽지 못했습니다", "Could not read the photo"], ["사진이 너무 큽니다", "The photo is too large"], ["이 업무에는 이미 사진이 있습니다", "This task already has a photo"],

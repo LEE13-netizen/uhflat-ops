@@ -6345,12 +6345,13 @@
   //   [문제 알리기]로 시설 수리 업무를 만들 때 사진 1장을 붙일 수 있다(선택 — 안 붙이면 지금처럼 바로 보냄). 분실물 · 도움에는 붙지 않는다.
   //   파일: 비공개 저장 칸 fault-photos 의 "<지점>/<업무 id>.jpg"(업무마다 1장). 화면에서 긴 변 1280px JPEG로 줄여 올린다(서버도 JPEG · 1MB만 받음).
   //   업무 쪽 표시는 이력 한 줄("사진 첨부") — 업무 문서에 새 칸을 만들지 않는다.
-  //   읽기 = 올린 사람 · 시설 · 부서장 · 책임 매니저 · SYSTEM OWNER, 올린 지 90일 안(서버 규칙 0038이 막는다. 여기 phCan은 단추를 보일지만 정한다)
-  //   90일 뒤: 서버가 읽기를 끊고, 파일은 그 뒤 누군가 로그인할 때 지운다(phPurge — 기기마다 하루 1번, 실패해도 화면을 막지 않음).
+  //   읽기 = 올린 사람 · 시설 · 부서장 · 책임 매니저 · SYSTEM OWNER, 올린 지 1년(365일) 안(서버 규칙 0038 + 0044가 막는다. 여기 phCan은 단추를 보일지만 정한다)
+  //   (2026-12-08 대표 결정 84 = 다 "모든사진 1년": 처음 90일에서 바꿈. 기간은 아래 PH_DAYS 한 곳 + 서버 규칙 0044)
+  //   1년 뒤: 서버가 읽기를 끊고, 파일은 그 뒤 누군가 로그인할 때 지운다(phPurge — 기기마다 하루 1번, 실패해도 화면을 막지 않음).
   //   한계: 아무도 로그인하지 않으면 파일은 남지만 읽을 수 없다. 0028 때 서버 예약 작업이 생기면 삭제를 거기로 옮기는 것이 후보(docs/현장직원-단순화면-설계.md 6-1).
   //   공유 DB에 연결되지 않은 화면(시험판)은 이 탭의 메모리에만 둔다(새로 고치면 사라짐).
-  const PH_BUCKET = "fault-photos", PH_DAYS = 90, PH_PX = 1280, PH_BYTES = 1000000;
-  const PH_NOTE = "손님 얼굴 · 문서 · 도어락 화면은 찍지 마세요. 사진은 90일 뒤 자동으로 지워집니다.";
+  const PH_BUCKET = "fault-photos", PH_DAYS = 365, PH_PX = 1280, PH_BYTES = 1000000;
+  const PH_NOTE = "손님 얼굴 · 문서 · 도어락 화면은 찍지 마세요. 사진은 1년 뒤 자동으로 지워집니다.";
   const phBranch = () => String((window.OPS_CONFIG && window.OPS_CONFIG.branch) || "SEOCHO");
   const phPath = id => phBranch() + "/" + id + ".jpg";
   const phStore = () => (OPS.SB && OPS.SB.storage ? OPS.SB.storage.from(PH_BUCKET) : null);
@@ -6367,7 +6368,7 @@
     return phM;
   };
   const phHas = id => { const e = phMap()[id]; return !!(e && !e.del); };   // 지금 붙어 있는 사진이 있는가(지운 것은 없음으로 본다)
-  const phOwner = () => (OPS.Auth ? !!OPS.Auth.owner : true);               // 90일 전에 지우기 = SYSTEM OWNER만(서버 규칙 0038과 같은 범위)
+  const phOwner = () => (OPS.Auth ? !!OPS.Auth.owner : true);               // 1년 전에 지우기 = SYSTEM OWNER만(서버 규칙과 같은 범위)
   const phOld = e => Date.now() - e.at >= PH_DAYS * 864e5;
   const phUid = () => (st.me && st.me.id) || (OPS.Auth && OPS.Auth.uid) || "";
   const phCan = e => (OPS.Auth ? !!(OPS.Auth.owner || OPS.Auth.head || OPS.Auth.lead) || OPS.Auth.dept === "FM" || !!(e.uid && e.uid === phUid()) : true);   // 서버 규칙(0038)과 같은 범위: 올린 사람 · 시설 부서 · 부서장 · 책임 매니저 · SYSTEM OWNER
@@ -6419,7 +6420,7 @@
     const e = phMap()[t.id]; if (!e) return "";
     const who = esc(whoLine(e));
     if (e.del && !phOld(e)) return `<div class="phv"><span>📷 사진은 지워졌습니다</span> <span class="w">${esc(whoLine(e.del))}</span></div>`;
-    if (phOld(e)) return `<div class="phv"><span>📷 사진은 90일이 지나 지워졌습니다</span> <span class="w">${who}</span></div>`;
+    if (phOld(e)) return `<div class="phv"><span>📷 사진은 1년이 지나 지워졌습니다</span> <span class="w">${who}</span></div>`;
     if (!phCan(e)) return `<div class="phv"><span>📷 사진 1장 · 올린 사람 · 시설 · 부서장급만 볼 수 있습니다</span> <span class="w">${who}</span></div>`;
     return `<div class="phv"><button type="button" class="btn sm" data-phview="${esc(t.id)}">📷 사진 보기</button> <span class="w">${who}</span>${phOwner() ? ` <button type="button" class="lnk" data-phdel="${esc(t.id)}">사진 지우기</button>` : ""}<div class="phimg" id="phImg-${esc(t.id)}"></div></div>`;
   }
@@ -6441,8 +6442,8 @@
     for (const x of q) { try { await Core.photoDelNote(x.id, actor(), x.why, x.k); } catch (e) { left.push(x); } }
     mem.set("phDelQ", JSON.stringify(left.slice(-500))); return !left.length;
   }
-  // 90일 지난 사진 파일 지우기: 기기마다 하루 1번. 실패해도 조용히 넘어가고 다음 로그인 때 다시 한다
-  //   지운 파일마다 그 업무 이력에 "사진 삭제 · 90일 지나 자동 삭제" 한 줄(실제로 이 기기가 지운 파일만 — 다른 기기가 먼저 지웠으면 그쪽이 남긴다)
+  // 1년 지난 사진 파일 지우기: 기기마다 하루 1번. 실패해도 조용히 넘어가고 다음 로그인 때 다시 한다
+  //   지운 파일마다 그 업무 이력에 "사진 삭제 · 1년 지나 자동 삭제" 한 줄(실제로 이 기기가 지운 파일만 — 다른 기기가 먼저 지웠으면 그쪽이 남긴다)
   async function phPurge() {
     const s = phStore(), today = OPS.ymd(Date.now()); if (!s) return;
     try { await phDelFlush(); } catch (e) {}
@@ -6453,12 +6454,12 @@
       if (old.length) {
         const r = await s.remove(old.map(o => phBranch() + "/" + o.name)); if (r && r.error) return;
         const gone = Array.isArray(r && r.data) ? new Set(r.data.map(o => String(o && o.name || "").split("/").pop())) : null;
-        await phDelFlush(old.filter(o => !gone || gone.has(o.name)).map(o => ({ id: o.name.replace(/\.jpg$/i, ""), why: "90일 지나 자동 삭제", k: new Date(o.created_at).getTime() })));
+        await phDelFlush(old.filter(o => !gone || gone.has(o.name)).map(o => ({ id: o.name.replace(/\.jpg$/i, ""), why: "1년 지나 자동 삭제", k: new Date(o.created_at).getTime() })));
       }
       mem.set("phPurge", today);
     } catch (e) {}
   }
-  // SYSTEM OWNER가 90일 전에 지우기(잘못 찍힌 사진). 지운 것은 업무 이력에 남는다. 서버 규칙(0038)이 OWNER만 허락한다
+  // SYSTEM OWNER가 1년 전에 지우기(잘못 찍힌 사진). 지운 것은 업무 이력에 남는다. 서버 규칙(0038)이 OWNER만 허락한다
   async function phDelete(id, b) {
     const e = phMap()[id]; if (!e || e.del || !phOwner()) return;
     if (!confirm("이 사진을 지울까요? 되돌릴 수 없습니다. 지운 것은 업무 이력에 남습니다.")) return;
@@ -7525,7 +7526,7 @@
     Store.watch(COL_SNAP, list => { st.snaps = list; st.snapReady = true; snapTick(); if (st.tab === "ctl" || st.tab === "dash") soon(); }, err);   // [web] 3단계-1 하루 마감 스냅샷
     Store.watch(COL_OOO, list => { const o = {}; list.forEach(x => { if (x.roomId || x.id) o[x.roomId || x.id] = x; }); st.ooo = o; soon(); }, err);   // [web] 3단계-4 판매 중지
     Store.watch(COL.tasks, list => { st.tasks = list; try { incomingCheck(list); } catch (e) {} soon(); }, err);
-    setTimeout(() => { phPurge(); }, 4000);   // [web] 2026-12-07 고장 신고 사진: 90일 지난 파일 지우기(기기마다 하루 1번, 화면을 막지 않음)
+    setTimeout(() => { phPurge(); }, 4000);   // [web] 2026-12-07 고장 신고 사진: 1년 지난 파일 지우기(기기마다 하루 1번, 화면을 막지 않음)
     Store.watch(COL.events, list => { st.events = list; st.eventsErr = false; if (st.tab === "log" || st.openId || st.tasks.some(t => t.status === "보류" || (t.toDept === "FM" && Core.isOpen(t)))) soon(); }, e => { st.eventsErr = true; err(e); });   // [web] 2026-12-07 보류 예정일은 이력에서 읽는다
     Store.watch(COL.settings, list => { applySettings(list.find(x => x.id === "main")); soon(); }, err);
     Store.watch(COL.manualStays, list => { st.manual = list; soon(); }, err);

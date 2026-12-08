@@ -254,7 +254,10 @@ async function step(id, fn) { if (process.env.ONLY && !new RegExp(process.env.ON
       for (const tab of ['board', 'work', 'svc', 'desk', 'rooms']) {
         if (tab !== 'board') await menu(tab);
         const ov = await cur.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-        if (ov > 2) out.push(`${role}/${tab} +${ov}px`);
+        if (ov > 2) {   // 넘치면 어느 요소인지 함께 적는다(시험 환경마다 글꼴이 달라 원인을 바로 찾게, 2026-12-08)
+          const wide = await cur.evaluate(() => [...document.querySelectorAll('body *')].map(e => { const r = e.getBoundingClientRect(); return { r: Math.round(r.right), w: Math.round(r.width), d: e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\s+/).slice(0, 2).join('.') : ''), t: (e.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 24) }; }).filter(x => x.r > innerWidth + 1 && x.w > 0).sort((a, b) => a.w - b.w).slice(0, 3).map(x => `${x.d}[${x.w}px→${x.r}]"${x.t}"`).join(' ; '));
+          out.push(`${role}/${tab} +${ov}px (${wide})`);
+        }
         if (tab === 'svc') await cur.screenshot({ path: `${S}/shots/m-${role}-svc.png`, fullPage: false });
       }
     }

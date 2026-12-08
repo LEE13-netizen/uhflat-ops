@@ -1,6 +1,6 @@
 /* 서초 예약표·청소표 해석 모듈 (UHC NIGHT AUDIT SEOCHO 관리자용 V0.61의 CT 모듈을 그대로 복사).
    원본: artifact 90f25fc5-966f-44ee-b5a5-9aa04ba54229, 버전 1795402629-1978. 원본은 수정하지 않는다.
-   여기서는 객실 기준 정보와 그날의 퇴실·입실·연박·청소 유형만 꺼내 쓴다. 이름·연락처·예약번호는 저장하지 않는다. */
+   여기서는 객실 기준 정보와 그날의 퇴실·입실·연박·청소 유형만 꺼내 쓴다. 이름·연락처·예약번호는 저장하지 않는다(0028: guestOf로 꺼낸 값은 서버 함수로만 보낸다). */
 (function (G) {
 const OPS = G.OPS = G.OPS || {};
 OPS.SeochoCT = function() {
@@ -52,6 +52,37 @@ return n.length >= 2 && n.length <= 5 && !NM_STOP.test(n) ? n : "";
 const t = v.toLowerCase().split(/[^a-z]+/).filter(x => x && !/^(mr|mrs|ms|miss|dr|mstr)$/.test(x));
 if (t.length < 2 || t.length > 4 || t.some(x => NM_STOP.test(x)) || t.join("").length < 4) return "";
 return t.sort().join(" ");
+}
+// [web] 2026-12-08 0028: 칸 메모에서 예약자명 · 예약번호 · 휴대폰 번호(원래 값)를 꺼낸다. 프론트 · 관리 · OWNER가 예약표를 올릴 때만 부르고,
+//   결과는 서버 함수(guest_put_many)로만 보낸다. 객실 상태 · 기간 · 로그 · 이 기기 저장에는 넣지 않는다(지문 idKeys는 그대로)
+function guestOf(cm) {
+const out = { name: "", resNo: "", phones: [] };
+if (!cm) return out;
+const L = String(cm).split(/\r?\n/).map(x => x.trim());
+const next = i => { let j = i + 1; while (j < L.length && !L[j]) j++; return L[j] || ""; };
+const nm = v => { v = String(v || "").split(/[,;]/)[0].replace(/\s+/g, " ").trim(); return v && v.length <= 60 && !/\d{4}/.test(v) ? v : ""; };
+let first = "", last = "";
+L.forEach((l, i) => {
+if (!l) return;
+if (!out.name && NAME_LB.test(l.replace(/\s*[:：]$/, ""))) out.name = nm(next(i));
+const il = l.match(/^(투숙객\s*이름|예약자\s*명|예약자\s*이름|예약자|투숙자\s*명|고객\s*명|이용자\s*성함|성함|이름|guest\s*name\(?s?\)?)\s*[:：]\s*(.+)$/i);
+if (il && !out.name) out.name = nm(il[2]);
+const tb = l.split("\t").map(x => x.trim()).filter(Boolean);
+if (tb.length > 1) tb.forEach((t, j) => {
+if (j + 1 >= tb.length) return;
+if (!out.name && /^(guest\s*name\(?s?\)?|lead\s*guest|투숙객\s*이름|예약자\s*명)$/i.test(t)) out.name = nm(tb[j + 1]);
+if (/^customer\s*first\s*name$/i.test(t)) first = tb[j + 1];
+if (/^customer\s*last\s*name$/i.test(t)) last = tb[j + 1];
+if (!out.resNo && /^(예약\s*번호|booking\s*(number|no\.?|id)|reservation\s*(number|no\.?|id)|confirmation\s*(number|no\.?))$/i.test(t)) out.resNo = tb[j + 1].replace(/\s+/g, "").slice(0, 40);
+});
+if (!out.resNo && /^예약\s*번호\s*:?$/.test(l)) { const v = next(i).replace(/\s+/g, ""); if (/^[A-Za-z0-9-]{5,40}$/.test(v)) out.resNo = v; }
+const rn = l.match(/^(예약\s*번호|booking\s*(?:number|no\.?|id)|reservation\s*(?:number|no\.?|id))\s*[:：]\s*([A-Za-z0-9-]{5,40})$/i);
+if (rn && !out.resNo) out.resNo = rn[2];
+const p = l.match(/(?:^|[^\d])(01[016789])[\s-]?(\d{3,4})[\s-]?(\d{4})(?!\d)/);
+if (p && out.phones.length < 2) { const n = p[1] + p[2] + p[3]; if (out.phones.indexOf(n) < 0) out.phones.push(n); }
+});
+if (!out.name && (first || last)) out.name = nm((first + " " + last).trim());
+return out;
 }
 function idKeys(cm) {
 const out = {
@@ -297,6 +328,7 @@ cco: ik.co,
 ids: ik.ids,
 rc: [ r, c, end ]
 };
+Object.defineProperty(cells[dc[c]], "_cm", { value: cm, enumerable: false });   // [web] 0028: 메모 원문은 이 화면 메모리에만(저장 · JSON에 안 들어감)
 });
 out[String(+rv)] = {
 dong: dongCol >= 0 ? s((g(r, dongCol) || {}).v) : "",
@@ -873,6 +905,7 @@ readMonthBorders: readMonthBorders,
 readStays: readStays,
 generate: generate,
 learnFromCleanSheet: learnFromCleanSheet,
+guestOf: guestOf,
 fixedSusp: fixedSusp,
 tsv: tsv,
 BLDG: BLDG,

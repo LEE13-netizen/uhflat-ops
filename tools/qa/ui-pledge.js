@@ -139,13 +139,13 @@ const st = page => page.evaluate(() => { const g = document.getElementById('gate
     const ctx = await ctxNew(b, srv, { lang: 'en' }); const page = await ctx.newPage();
     await page.goto(URL); await page.waitForTimeout(1500); await login(page);
     const e = await st(page), ko = (e.title + e.top + e.items.join('') + e.note + e.check + e.go + e.msg).match(/[가-힣]+/g) || [];
-    rec('⑥ 화면 언어가 EN이면 서약도 영어(본문에 한글 없음) · 5개 항목', e.pledge && e.title === 'Privacy and Work Information Protection Pledge' && e.items.length === 5 && e.go === 'Agree and start' && !ko.length && !/14 days/.test(e.items.join(' ')), `${e.title} · 한글 ${ko.length}`);
+    rec('⑥ 화면 언어가 EN이면 서약도 영어(본문에 한글 없음) · 5개 항목 · 판 '+PV+' 14일 문장 '+(PV === 1 ? '없음' : '있음'), e.pledge && e.title === 'Privacy and Work Information Protection Pledge' && e.items.length === 5 && e.go === 'Agree and start' && !ko.length && (PV === 1 ? !/14 days/.test(e.items.join(' ')) : /deleted automatically 14 days after check-out/.test(e.items[0]) && /backups for up to 7 more days/.test(e.items[0])), `${e.title} · 한글 ${ko.length} · 판 ${PV}`);
     await page.click('.gpl-c'); await page.click('#gLang'); await page.waitForTimeout(300);
     const k = await st(page);
     rec('⑥ 서약 화면에서 [한국어]로 바꾸면 한국어 문구 · 체크는 그대로', k.pledge && k.title === '개인정보 및 업무정보 보호 서약' && k.checked && k.dis === false, `${k.title} · 체크 ${k.checked}`);
     await page.click('#gLang'); await page.waitForTimeout(300); await page.click('#gPlGo'); await page.waitForTimeout(3000);
     const e2 = await st(page);
-    rec('⑥ 영어로 동의하면 기록의 언어 = en', e2.app && srv.posts.length === 1 && srv.posts[0].lang === 'en' && srv.posts[0].version === 1, JSON.stringify(srv.posts));
+    rec('⑥ 영어로 동의하면 기록의 언어 = en', e2.app && srv.posts.length === 1 && srv.posts[0].lang === 'en' && srv.posts[0].version === PV, JSON.stringify(srv.posts));
     await ctx.close();
   }
   { // ================= ⑦ 서버에 0034가 아직 없음 · 이미 있음(중복) =================

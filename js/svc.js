@@ -227,6 +227,8 @@
   const lnLog = o => { const l = lnSnap(o); return l.ln ? ` (린넨 큰${l.large} 작${l.small} 침구${l.bed}${l.ln === "edit" ? " 고침" : ""})` : ""; };
   // [web] 2026-12-08 걷음(회수) — 그 청소에서 걷어 낸 수건 · 침구(설계 docs/키핑-린넨세탁-고도화-설계.md 3장). 계산은 web/hk-linen.js, 여기는 도장에 남기기만.
   //   rc = { large, small, bed, m }(m = "std" 기본값 · "edit" 고침). rc가 없는 도장 = 미입력. DB 변경 없음(도장 안 칸)
+  // [web] 2026-12-08 더티룸 표시: 완료 도장 done.dirty === true(정산 #167이 읽는 키). 없으면 칸을 만들지 않는다
+  const dirtySnap = o => (o && o.dirty === true ? { dirty: true } : {});
   const rcSnap = o => { const r = o && o.rc; return r && (r.mode === "std" || r.mode === "edit") ? { rc: { large: lnN(r.large), small: lnN(r.small), bed: lnN(r.bed), m: r.mode } } : {}; };
 
   OPS.Svc = {
@@ -308,10 +310,16 @@
     foAck: (date, id, cur, actor) => write(date, id, cur, { foAck: by(actor) }, actor, "프론트 확인(입실 가능)"),
     done: (date, id, cur, actor, small, large, snap) => {
       const n = v => Math.max(0, Math.min(20, parseInt(v, 10) || 0));
-      return write(date, id, cur, { done: by(actor, Object.assign({ small: n(small), large: n(large) }, doneSnap(snap), lnSnap(snap), rcSnap(snap))), hkAck: (cur && cur.hkAck) || by(actor) }, actor, "청소 완료" + (lnLog(snap) || (n(small) || n(large) ? ` (작${n(small)} 큰${n(large)})` : "")), { co: (cur && cur.co) || null });   // [web] 그사이 퇴실 완료가 취소됐으면 저장 안 함
+      return write(date, id, cur, { done: by(actor, Object.assign({ small: n(small), large: n(large) }, doneSnap(snap), lnSnap(snap), rcSnap(snap), dirtySnap(snap))), hkAck: (cur && cur.hkAck) || by(actor) }, actor, "청소 완료" + (dirtySnap(snap).dirty ? " · 더티룸" : "") + (lnLog(snap) || (n(small) || n(large) ? ` (작${n(small)} 큰${n(large)})` : "")), { co: (cur && cur.co) || null });   // [web] 그사이 퇴실 완료가 취소됐으면 저장 안 함
     },
     // [web] 2026-11-30 시설 업무가 열린 채 입실 가능으로 바꾼 사유(객실 기록에 남김). tasks = 그때 열려 있던 시설 업무 id
     defectOk: (date, id, cur, actor, why, tasks) => write(date, id, cur, { defectOk: by(actor, { why: clean(why, 120), tasks: (tasks || []).slice(0, 10) }) }, actor, "하자 있는 채 입실 가능 — 사유: " + clean(why, 120)),
+    // [web] 2026-12-08 완료 뒤에 더티룸 표시를 고침(빠뜨림 · 잘못 누름). 완료 도장은 그대로 두고 dirty 칸만 켜고 끈다. 이력 한 줄
+    setDirty: (date, id, cur, actor, on) => {
+      if (!cur || !cur.done) throw new Error("청소 완료 뒤에만 더티룸 표시를 고칠 수 있습니다.");
+      const d = Object.assign({}, cur.done); if (on) d.dirty = true; else delete d.dirty;
+      return write(date, id, cur, { done: d }, actor, on ? "더티룸 표시" : "더티룸 표시 취소");
+    },
     undoDone: (date, id, cur, actor) => write(date, id, cur, { done: null, vipOk: null }, actor, "완료 취소"),
     // [web] VIP 객실 지정(인스펙 필요) / 해제, VIP 인스펙 완료 / 취소. 메모에 투숙객 이름·연락처는 적지 않는다
     setVip: (date, id, cur, actor, note) => write(date, id, cur, note === null ? { vip: null, vipOk: null } : { vip: by(actor, { note: clean(note, 60) }) }, actor, note === null ? "VIP 해제" : "VIP 지정(인스펙 필요)" + (note ? " / " + clean(note, 60) : "")),

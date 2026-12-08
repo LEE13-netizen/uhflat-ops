@@ -1907,3 +1907,7 @@ button:not(:disabled):active,[role=button]:not([aria-disabled=true]):active{filt
 .phimg img{display:block;max-width:100%;max-height:70vh;border-radius:10px;border:1px solid var(--line);margin-top:6px}
 .phbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px;padding:10px 14px;border:1px solid var(--warn);border-radius:12px;background:var(--warn-bg);font-weight:600}
 .phbar .btn,.phbar .lnk{min-height:44px}
+/* [web] 2026-12-08 [더티룸] 표시(web/hk-linen.js dirtyBtn): 꺼짐 = 테두리만, 켜짐 = 채움 · 단순 화면에서는 fs2(붉은 테두리) 대신 주의 색 */
+.hkdirty{border-color:var(--warn);color:var(--warn)}
+.hkdirty.on{background:var(--warn);border-color:var(--warn);color:#fff}
+.fs2.hkdirty{border-color:var(--warn);color:var(--warn)}.fs2.hkdirty.on{background:var(--warn);color:#fff}

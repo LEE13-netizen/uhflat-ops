@@ -11,6 +11,9 @@ const BASE = 'http://127.0.0.1:8765/';
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul', acceptDownloads: true });
   await ctx.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com/, r => r.abort());
+  // 2026-12-08 시험 시각을 낮 2시(한국)로 고정: na/ 직원용은 근무 마감 시간(새벽)에 "OPS로 전달하지 않은 기록" 알림 창을 띄워
+  //   [남은 기록 내보내기] 단추를 덮는다 → 시험을 도는 시각에 따라 실패했다(CI 05:37 한국 시각에 page.click 30초 초과, main 66f13ac)
+  await ctx.clock.setFixedTime(new Date('2026-12-02T14:00:00+09:00'));
   const page = await ctx.newPage(); const log = [];
   page.on('pageerror', e => log.push(e.message.slice(0, 160)));
   await page.goto(BASE + 'na/'); await page.waitForTimeout(300);

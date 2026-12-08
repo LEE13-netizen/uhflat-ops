@@ -5340,7 +5340,8 @@
     } catch (e) {}
   }
   // [web] 2026-12-07 정산 메뉴별 볼 사람 — 판정은 메뉴마다 한 줄(settle/settle-store.js CAN · 서버 0033 등급과 같은 기준)
-  //   일일 정산 = 프론트 전원 · 관리 부서 · OWNER(서버 settle_result_ok) / 나머지 = OWNER · 책임 매니저 · 프론트 · 관리 부서장(서버 na_err_ok). 키핑 · 시설 부서장 제외
+  //   [2026-12-08 대표 결정 82 = 가, DB 규칙 0043] DB 명단 · 청소 정산 · 일일 정산 = 프론트 전원 · 관리 부서 · OWNER(서버 settle_result_ok)
+  //   월 정산 = OWNER · 책임 매니저 · 프론트 · 관리 부서장(서버 na_err_ok). 키핑 · 시설(부서장 포함) 제외
   const SETTLE_MENU = [
     ["db", "settle/db.html", "settleDbLink", "DB 명단", "윙스 + 예약표 → 서초 DB 16열 파일"],
     ["clean", "settle/clean.html", "settleCleanLink", "청소 정산", "OPS 청소 완료 기록으로 자동 · 그날 단가"],
@@ -5348,8 +5349,8 @@
     ["month", "settle/month.html", "settleMonthLink", "월 정산", "그 달 귀속 매출 대조"]];
   const settleCan = {
     daily: A => !!(A.owner || A.dept === "FO" || OPS.isMgr(A.dept)),
-    db: A => !!(A.owner || A.lead || (A.head && (A.dept === "FO" || OPS.isMgr(A.dept)))),
-    clean: A => !!(A.owner || A.lead || (A.head && (A.dept === "FO" || OPS.isMgr(A.dept)))),
+    db: A => !!(A.owner || A.dept === "FO" || OPS.isMgr(A.dept)),
+    clean: A => !!(A.owner || A.dept === "FO" || OPS.isMgr(A.dept)),
     month: A => !!(A.owner || A.lead || (A.head && (A.dept === "FO" || OPS.isMgr(A.dept))))
   };
   const settleWho = () => OPS.Auth ? OPS.Auth : { owner: false, dept: st.role, head: OPS.isMgr(st.role) || mem.get("staffTestHead", "") === "1", lead: mem.get("staffTestLead", "") === "1" };   // 로그인 없는 시험판: 화면 역할 + 시험 스위치

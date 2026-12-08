@@ -76,7 +76,7 @@
         const { data, error } = await T("settle_config").select("key, value");
         if (error) throw korErr(error); const o = {}; (data || []).forEach(r => { o[r.key] = r.value; }); return o;
       },
-      // 청소 단가 · 업체(0036): 읽기 · 고치기 = 상세 등급. 판 모양 · 업체 글자 수는 서버가 다시 검사
+      // 청소 단가 · 업체(0036 → 0043): 읽기 = 결과 등급(청소 정산을 보는 프론트 전원), 고치기 = 상세 등급. 판 모양 · 업체 글자 수는 서버가 다시 검사
       async cleanCfg() {
         const { data, error } = await T("settle_config").select("key, value").in("key", ["clean_prices", "clean_vendor"]);
         if (error) throw korErr(error); const o = {}; (data || []).forEach(r => { o[r.key] = r.value; });
@@ -129,7 +129,7 @@
       },
       async listIssues(period) { return load().issues.filter(x => x.period === period); },
       async config() { return { expedia_rate: 82, tolerance: 0 }; },
-      async cleanCfg() { if (!me.detail) deny("권한 없음"); let o = {}; try { o = JSON.parse(localStorage.getItem(K + ":cfg") || "{}") || {}; } catch (e) {} return { prices: o.clean_prices || null, vendor: o.clean_vendor || "" }; },
+      async cleanCfg() { if (!me.result) deny("권한 없음"); let o = {}; try { o = JSON.parse(localStorage.getItem(K + ":cfg") || "{}") || {}; } catch (e) {} return { prices: o.clean_prices || null, vendor: o.clean_vendor || "" }; },
       async putCleanCfg(key, value) {
         if (!me.detail) deny("권한 없음");
         if (key === "clean_vendor" && !(typeof value === "string" && value.length >= 1 && value.length <= 40)) { const e = new Error("업체 이름"); e.code = "23514"; throw korErr(e); }
@@ -192,16 +192,16 @@
     S.api = serverApi(sb, S.me); S.mode = "server"; return S;
   }
   // ---------- 메뉴별 볼 사람(2026-12-07 대표 결정) — 판정은 여기 한 곳. OPS 메뉴(js/app.js settleCan)와 같은 기준 ----------
-  //   일일 정산 = 결과 등급(프론트 전원 · 관리 부서 · OWNER — 서버 0033 settle_result_ok)
-  //   DB 명단 · 청소 정산 · 월 정산 = 상세 등급(OWNER · 책임 매니저 · 프론트 · 관리 부서장 — 서버 na_err_ok). 키핑 · 시설 부서장은 못 봄
-  const CAN = { daily: m => !!m.result, db: m => !!m.detail, clean: m => !!m.detail, month: m => !!m.detail };
+  //   [2026-12-08 대표 결정 82 = 가, DB 규칙 0043] DB 명단 · 청소 정산 · 일일 정산 = 결과 등급(프론트 전원 · 관리 부서 · OWNER — 서버 settle_result_ok). 키핑 · 시설은 못 봄
+  //   월 정산 = 상세 등급(OWNER · 책임 매니저 · 프론트 · 관리 부서장 — 서버 na_err_ok). 청소 단가 · 업체 고치기도 상세 등급
+  const CAN = { daily: m => !!m.result, db: m => !!m.result, clean: m => !!m.result, month: m => !!m.detail };
   const NAMES = { daily: "일일 정산", db: "DB 명단", clean: "청소 정산", month: "월 정산" };
   function gate() {
     const menu = G.SETTLE_MENU;
     if (S.mode === "nologin" || !menu || !CAN[menu]) return S;
     if (!S.me || !CAN[menu](S.me)) {
       S.mode = "nologin";
-      block("권한 없음 — " + NAMES[menu] + (menu === "daily" ? "은 프론트 직원 · 관리자만 봅니다" : "은 OWNER · 책임 매니저 · 프론트 · 관리 부서장만 봅니다"));
+      block("권한 없음 — " + NAMES[menu] + (menu === "month" ? "은 OWNER · 책임 매니저 · 프론트 · 관리 부서장만 봅니다" : "은 프론트 직원 · 관리자만 봅니다"));
     }
     return S;
   }

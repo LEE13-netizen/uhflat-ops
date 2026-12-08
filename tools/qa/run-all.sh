@@ -33,6 +33,9 @@ node "$QA/store-merge-test.js" "$ROOT" > "$W/store-merge.log" 2>&1 || FAIL=1
 grep -E "FAIL|결과|Error" "$W/store-merge.log"
 say "3-2. 저장 실패 안내: 한국어 문장 · 두 번 저장 막기(ERR-050)"
 node "$QA/saveerr-test.js" "$ROOT" || FAIL=1
+say "3-3. 업무 검색 1차: 낱말 사전 · 찾기 계산(AI 없음)"
+node "$QA/search-test.js" "$ROOT" > "$W/search-test.log" 2>&1 || FAIL=1
+grep -E "FAIL|결과|Error" "$W/search-test.log"
 say "4. 청소표 담당 읽기"
 if (cd "$W" && npm i xlsx@0.18.5 jszip@3.10.1 --silent >/dev/null 2>&1); then (cd "$W" && cp "$QA/clean-sheet-parse-test.js" . && node clean-sheet-parse-test.js "$ROOT") || FAIL=1; say "4-00. 구글 청소표 연동(0041) 어댑터: 파일 올리기와 같은 결과 · 받지 않는 칸"; (cd "$W" && cp "$QA/gsheet-adapter-test.js" . && node gsheet-adapter-test.js "$ROOT") || FAIL=1; (cd "$W" && cp "$QA/gsheet-core-test.js" . && node gsheet-core-test.js "$ROOT") || FAIL=1; say "4-0. 정산 계산(월 매출 · 나이트 오딧 가져오기)"; (cd "$W" && cp "$QA/settle-test.js" . && node settle-test.js "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; exit ${PIPESTATUS[0]}) || FAIL=1; else echo "건너뜀: xlsx 설치 불가"; fi
 say "4-1. 당일 입실 판정(예약표 → 청소 목록)"
@@ -47,7 +50,7 @@ if node -e "require('playwright')" 2>/dev/null; then
   python3 - "$ROOT/index.html" "$W/site/local.html" <<'PY'
 import sys
 src=open(sys.argv[1],encoding='utf-8').read(); i=src.index('<script>window.OPS_APP_SCRIPTS'); j=src.index('</body>')
-files=["js/model.js","js/store.js","js/core.js","js/seocho-ct.js","js/office-crypto.js","js/rooms.js","js/layout.js","js/stays.js","js/i18n.js","js/desk.js","js/svc.js","js/dash.js","js/naudit.js","js/sales.js","web/roommix.js","web/plan-seocho.js","js/tpl.js","js/app.js","web/presence.js"]
+files=["js/model.js","js/store.js","js/core.js","js/seocho-ct.js","js/office-crypto.js","js/rooms.js","js/layout.js","js/stays.js","js/i18n.js","js/desk.js","js/svc.js","js/dash.js","js/naudit.js","js/sales.js","web/roommix.js","web/plan-seocho.js","js/tpl.js","web/hk-linen.js","js/search.js","js/app.js","web/presence.js"]
 out=src[:i]+'<style>#gate{display:none!important}</style>\n'+"\n".join(f'<script src="{f}"></script>' for f in files)+"\n"+src[j:]
 open(sys.argv[2],'w',encoding='utf-8').write(out.replace('<body class="gated">','<body>'))
 PY
@@ -69,11 +72,12 @@ open(p,'w',encoding='utf-8').write(s.replace('<script src="js/model.js"></script
 PY2
     echo "알림: cdnjs에 연결할 수 없어 엑셀 도구를 로컬 사본으로 넣고 시험함(같은 판)"
   fi
-  # 글꼴(Google Fonts)은 화면을 그리기 전에 기다리는 파일이다. 응답 없이 막힌 환경(사내망 등)에서는 페이지를 열 때마다 30초씩 멈추므로, 연결이 안 되면 시험 페이지에서만 뺀다(운영 index.html은 그대로)
-  if ! curl -s -o /dev/null -m 5 -I "https://fonts.googleapis.com/css2?family=Inter" 2>/dev/null; then
-    sed -i '/fonts\.googleapis\.com/d' "$W/site/local.html"
-    echo "알림: 글꼴 서버(fonts.googleapis.com)에 연결할 수 없어 시험 페이지에서 글꼴 링크를 빼고 시험함(기기 기본 글꼴)"
-  fi
+  # 글꼴(Google Fonts) 링크는 시험 페이지에서 항상 뺀다(2026-12-08, Ops 판단 "가") — 시험 도구만, 실제 화면(index.html)은 그대로.
+  # 왜: ① 글꼴 서버가 응답 없이 막힌 환경에서는 페이지를 열 때마다 30초씩 멈춘다 ② 시작할 때는 연결되다가 도중에 끊기면
+  #     "net::ERR_TUNNEL_CONNECTION_FAILED" 콘솔 오류가 나서 "화면 오류 없음" 검사가 화면과 상관없이 실패한다(12/8 ui-asgtool에서 실제로 있었음).
+  # 한계: 치수 검사(글자 넘침 · 단추 크기 등)가 웹 글꼴이 아니라 기기 기본 글꼴 기준이 된다. 실제 글꼴로 보는 것은 시험용 주소 · 실기기 확인에서 한다.
+  sed -i '/fonts\.googleapis\.com/d' "$W/site/local.html"
+  echo "알림: 시험 페이지에서 글꼴 링크를 빼고 시험함(기기 기본 글꼴 기준 — 치수 검사의 한계)"
   # exec: 저장한 번호가 서버 자체여야 끝에 확실히 끈다(전에는 감싼 셸 번호라 서버가 남아, 다음 회차가 이전 화면 파일로 시험됐다)
   (cd "$W/site" && exec python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>"$W/srv.log") & echo $! > "$W/srv.pid"
   # 8765 포트에서 답하는 서버가 "이번 점검이 띄운 서버"인지 표식 파일로 확인한다. 다른 서버(끊긴 이전 점검이 남긴 것 · 손으로 띄운 시험 서버)가 포트를 잡고 있으면

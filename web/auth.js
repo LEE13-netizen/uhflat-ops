@@ -174,33 +174,42 @@
   // ---------- [web] 2026-12-07 직원 보호 서약(대표 결정 12-07 · DB 규칙 0034) ----------
   //   로그인 직후: 현재 판(web/pledge.js ver)에 동의한 기록이 서버에 있는 계정만 업무 화면으로 간다. 처음 한 번 + 판이 오르면 다시.
   //   기록은 서버 표 staff_pledges에 추가만 된다(계정 · 시각 · 지점은 서버가 채움). 저장에 실패하면 넘어가지 않고 [다시 보내기].
-  //   서버에 0034가 아직 없으면(표 없음) 서약을 띄우지 않고 예전처럼 시작한다 — 기록할 곳이 없는 동의를 받지 않는다(0034 적용 즉시 켜짐).
+  //   건너뛰는 길은 없다(2026-12-08): 0034가 운영 DB에 들어간 뒤 "표 없음이면 건너뜀"을 지웠고, 서약 문구 파일(web/pledge.js)이 없을 때도 막는다(원칙 5 — 실수는 구조로 막는다).
+  //     · 동의 기록을 확인하지 못함(표 없음 포함 · 연결 끊김 · 401 · 403 · 5xx · 시간 초과) → [다시 확인]
+  //     · 서약 문구 파일이 없음(index.html에서 줄이 빠짐 · 내려받기 실패 · 스크립트 오류) → "서약 화면을 불러오지 못했습니다" + [다시 확인](파일부터 다시 받는다)
+  //   한계: 서버는 0028 손님 정보만 서약 여부(pledge_ok)로 막는다. 다른 업무는 서버에서 서약 여부를 보지 않는다(화면을 거치지 않는 고의 우회는 막지 못함)
   //   같은 창에서 새로고침할 때마다 서버에 묻지 않도록 "이 계정 · 이 판 확인함"을 이 창(sessionStorage)에만 적어 둔다(권한 근거가 아님)
-  const PL = { on: false, checked: false, busy: false, err: false, chk: false };   // chk = 동의 기록 확인 실패 화면
+  const PL = { on: false, checked: false, busy: false, err: false, chk: false, nf: false };   // chk = 확인 실패 화면 · nf = 서약 문구 파일이 없음
   const plKey = () => "ops.pledge:" + ((OPS.Auth && OPS.Auth.uid) || "");
-  // 서약을 건너뛰는 경우는 하나뿐: 서버가 "그 표가 없다"고 답할 때(0034 적용 전). 코드로만 판단한다(PostgREST PGRST205 · Postgres 42P01).
-  //   연결 끊김 · 401 · 403 · 5xx · 시간 초과 · 그 밖의 오류는 건너뛰지 않고 막는다(다시 확인).
-  //   ※ 이 건너뜀은 0034를 운영 DB에 넣은 뒤 바로 다음 PR에서 지운다(표가 실수로 사라졌을 때 조용히 넘어가지 않게 — Ops 2026-12-07). 시험: tools/qa/ui-pledge.js ⑦
-  const plMissing = e => !!e && (e.code === "PGRST205" || e.code === "42P01");
   const PL_WAIT = 8000;
-  async function pledgeState() {   // "ok" 동의함 · "need" 동의 필요 · "off" 표 없음(0034 전) · "fail" 확인하지 못함
-    const P = window.OPS_PLEDGE; if (!P || !OPS.Auth) return "off";
+  // 서약 문구 파일이 없을 때 쓰는 최소 안내(그 파일 없이도 막는 화면은 그려야 한다). 서약 본문은 여기에 두지 않는다(본문 · 판 번호는 web/pledge.js 한 곳)
+  const PL_NF = {
+    ko: { title: "직원 보호 서약", checking: "서약 화면을 다시 불러오는 중…", recheck: "다시 확인", outPlain: "로그아웃", checkFail: "서약 화면을 불러오지 못했습니다. 인터넷 연결을 확인하고 [다시 확인]을 눌러 주십시오. 불러오기 전에는 업무 화면으로 넘어가지 않습니다." },
+    en: { title: "Staff pledge", checking: "Loading the pledge screen again…", recheck: "Check again", outPlain: "Log out", checkFail: "The pledge screen could not be loaded. Check the internet connection and press [Check again]. You cannot continue until it is loaded." }
+  };
+  const plLoad = () => new Promise(ok => {   // 서약 문구 파일을 다시 받는다(있으면 그대로)
+    if (window.OPS_PLEDGE) { ok(true); return; }
+    const s = document.createElement("script"); s.src = "web/pledge.js?v=" + encodeURIComponent(window.OPS_V || "") + "&r=" + Date.now();
+    s.onload = () => ok(!!window.OPS_PLEDGE); s.onerror = () => ok(false); document.head.appendChild(s); setTimeout(() => ok(!!window.OPS_PLEDGE), PL_WAIT);
+  });
+  async function pledgeState() {   // "ok" 동의함 · "need" 동의 필요 · "fail" 확인하지 못함 · "nofile" 서약 문구 파일이 없음. 건너뜀("off")은 없다
+    const P = window.OPS_PLEDGE; if (!P || !P.ver || !P.ko || !P.en) return "nofile"; if (!OPS.Auth || !OPS.Auth.uid) return "fail";
     try { if (TAB.getItem(plKey()) === String(P.ver)) return "ok"; } catch (e) {}
     try {
       const r = await Promise.race([sb.from("staff_pledges").select("version").eq("user_id", OPS.Auth.uid).gte("version", P.ver).limit(1), new Promise(ok => setTimeout(() => ok({ error: { code: "timeout" } }), PL_WAIT))]);
-      if (r.error) return plMissing(r.error) ? "off" : "fail";
+      if (r.error) return "fail";
       return Array.isArray(r.data) ? (r.data.length ? "ok" : "need") : "fail";
     } catch (e) { return "fail"; }
   }
   const plDone = () => { try { TAB.setItem(plKey(), String(window.OPS_PLEDGE.ver)); } catch (e) {} PL.on = false; startApp(); };
-  async function enter() {
+  async function enter(again) {   // 업무 화면으로 가는 길은 "ok" 하나뿐
+    if (again) await plLoad();     // [다시 확인]: 서약 문구 파일이 없었으면 그것부터 다시 받는다
     const s = await pledgeState();
-    if (s === "need" || s === "fail") { Object.assign(PL, { on: true, checked: false, busy: false, err: false, chk: s === "fail" }); const g = $("gate"); g.hidden = false; g.classList.remove("over"); renderPledge(); return; }
     if (s === "ok") { plDone(); return; }
-    PL.on = false; startApp();
+    Object.assign(PL, { on: true, checked: false, busy: false, err: false, chk: s !== "need", nf: s === "nofile" }); const g = $("gate"); g.hidden = false; g.classList.remove("over"); renderPledge();
   }
   function renderPledge() {
-    const P = window.OPS_PLEDGE, T = gEn() ? P.en : P.ko, A = OPS.Auth || {};
+    const P = window.OPS_PLEDGE, T = PL.nf || !P ? (gEn() ? PL_NF.en : PL_NF.ko) : (gEn() ? P.en : P.ko), A = OPS.Auth || {};
     const who = A.kind === "personal" ? (A.name || "") + (A.title ? " " + A.title : "") : (A.label || "");
     $("gate").classList.remove("gsp");
     if (PL.chk) {   // 동의 기록을 확인하지 못함: 서약도 업무 화면도 보여 주지 않고 다시 확인만
@@ -244,7 +253,7 @@
   document.addEventListener("click", e => {
     if (!PL.on) return;
     if (e.target.closest("#gPlGo")) { pledgeAgree(); return; }
-    if (e.target.closest("#gPlRe")) { if (!PL.busy) { PL.busy = true; renderPledge(); enter(); } return; }
+    if (e.target.closest("#gPlRe")) { if (!PL.busy) { PL.busy = true; renderPledge(); enter(true); } return; }
     if (e.target.closest("#gPlOut")) { if (!PL.busy) lock(); return; }
   });
 
@@ -293,6 +302,7 @@
     try { await Promise.race([sb.auth.signOut({ scope: "local" }), new Promise(r => setTimeout(r, 1500))]); } catch (e) {}
     try { TAB.removeItem(AUTH_KEY); TAB.removeItem(LAST_KEY); localStorage.removeItem(AUTH_KEY); localStorage.removeItem("opsFrameUi:role"); localStorage.removeItem("opsNA:v1"); } catch (e) {}   // 2026-12-06 야간 검수(na/) 출입 표도 지운다
     try { sessionStorage.removeItem("ops.view"); } catch (e) {}   // ERR-068: 잠그면 "보던 자리"도 지운다(다음 사람은 자기 부서 첫 화면부터)
+    try { Object.keys(sessionStorage).filter(k => k.indexOf("ops.find:") === 0).forEach(k => sessionStorage.removeItem(k)); } catch (e) {}   // 2026-12-07 업무 검색 "최근에 찾은 것"도 지운다(js/app.js findForget과 같은 칸)
     window.OPS_LEAVING = true;   // 잠금으로 나가는 중에는 "적던 글" 경고를 띄우지 않는다(로그인 정보를 이미 지웠다)
     location.replace(location.pathname + location.search);
   }

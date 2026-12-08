@@ -1909,6 +1909,17 @@ body{word-break:keep-all;overflow-wrap:anywhere}
 /* ERR-083 누른 순간 눌림 표시(0.1초 안에 보이는 반응, 두 번 누름 줄이기). 마우스를 올린 때(hover)는 바꾸지 않는다 */
 /*   밝기만 바꾼다(transform은 위치 지정에 쓰는 단추가 있어 건드리지 않음). 이미 자기 눌림 표시가 있는 단추(.fs · .asg · .bb-n 등)는 그 규칙이 우선 */
 button:not(:disabled):active,[role=button]:not([aria-disabled=true]):active{filter:brightness(.9)}
+/* [web] 2026-12-08 0028 예약자 정보(객실 창 · 재실 안내 번호) */
+.gsbox{margin:8px 0 10px;padding:8px 10px;border:1px solid var(--line);border-radius:10px}
+.gsbox h4{margin:0 0 6px}
+.gl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-height:32px}
+.gk{min-width:4.5em;color:var(--muted);font-size:13px}
+.gph{display:inline-flex;gap:6px;align-items:center;margin-right:8px}
+.gtel{font-weight:700;font-variant-numeric:tabular-nums;min-height:44px;display:inline-flex;align-items:center}
+.gph .btn.sm{min-height:44px}
+#gForm label{display:block;margin:0 0 6px}
+#gForm input{width:100%}
+.notect:has(.gph){white-space:normal;overflow:visible;color:inherit}
 /* [web] 2026-12-08 결정 28 · 33: 청소표 아직 안 올림 · 청소표와 다름 */
 .asge-w{margin:-6px 0 12px;padding:8px 12px;border-radius:10px;background:var(--warn-bg);color:var(--ink);font-size:14px}
 .asge-w b{color:var(--warn)}
@@ -1968,3 +1979,14 @@ table.ct .ctno{white-space:nowrap}.ctroom{min-height:44px;font-weight:800;font-s
 .hkdirty{border-color:var(--warn);color:var(--warn)}
 .hkdirty.on{background:var(--warn);border-color:var(--warn);color:#fff}
 .fs2.hkdirty{border-color:var(--warn);color:var(--warn)}.fs2.hkdirty.on{background:var(--warn);color:#fff}
+
+/* 2026-12-08 시설 조치 상태(설계 5-5): 시설 확인 전 · 오늘 조치 가능 · 조치 불가 · 조치함 — 글자가 항상 같이 나오고 색은 보조 */
+.st.fmpl{font-weight:700}
+.st.fmpl-today,.st.fmpl-done{color:var(--ok)}
+.st.fmpl-no{color:var(--hot)}
+.fmcarry,.fsst.carry{color:var(--hot);font-weight:700}
+.fsst.plan{color:var(--ok)}
+/* 시설 줄: [▶ 시작] 옆에 [오늘 가능] — 줄 높이를 늘리지 않으려고 큰 단추와 한 줄에 둔다 */
+.fsg2{display:flex;gap:8px;align-items:stretch}
+.fsg2 .fsgo{flex:1 1 0;min-width:0;padding-left:6px;padding-right:6px}
+.fsg2 .fs2{flex:0 0 auto;min-height:44px;padding:4px 8px;font-size:13px;white-space:nowrap}

@@ -66,7 +66,7 @@ const submit = async page => { await openSend(page); await page.evaluate(() => {
     await page.reload(); await page.waitForTimeout(700);
     const v = await shift(page);
     rec('시설: 내 몫 = 접수 1 + 진행 중 1 = 2', v.h2 === '지금 남은 것 2' && n(v.mine, /^우리 부서로 온 열린 업무/) === 2, v.h2 + ' | ' + v.mine.join(' · '));
-    rec('시설: 상대 확인 기다림 1 · 보류 1은 따로', n(v.other, /^상대 확인 기다림/) === 1 && n(v.other, /^보류/) === 1 && /따로 보는 것 2/.test(v.oh), v.other.join(' · '));
+    rec('시설: 상대 확인 기다림 1 · 조치 불가 1은 따로(2026-12-08 시설 업무의 「보류」 → 「조치 불가」, 대표 결정 79)', n(v.other, /^상대 확인 기다림/) === 1 && n(v.other, /^조치 불가/) === 1 && n(v.other, /^보류/) === 0 && /따로 보는 것 2/.test(v.oh), v.other.join(' · '));
     rec('안내 글 조사: "시설이"("시설가" 아님)', /^시설이 /.test(v.hint) && !/시설가/.test(v.hint), v.hint.slice(0, 30));
     rec('내 몫이 있으면 이유 칸(필수) · 단추 "인수인계 남기기"', v.why && v.btn === '인수인계 남기기', v.btn);
     await submit(page); rec('내 몫이 있는데 이유가 없으면 인수인계 안 됨', (await hvs(page)).length === 0, String((await hvs(page)).length));

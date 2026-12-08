@@ -228,6 +228,42 @@
       return { date, kinds: out, assign, requests, master: learned.master };
     },
 
+    // [web] 2026-12-08 0028 예약자 정보: 예약표 칸 메모 → 예약 한 건(객실 · 입실일 · 퇴실일)마다 {name, resNo, phones}.
+    //   기간 [from, to]에 걸친 예약만(지금 묵는 손님 · 곧 올 손님). 표기 칸(UHC·Miss 등)은 뺀다. 결과는 OPS.Guest.putMany로만 보낸다
+    guestRows(stays, bm, from, to) {
+      bm = bm || { main: "main", annex: "annex" };
+      const by = new Map();
+      ["main", "annex"].forEach(src => {
+        const S = stays && stays[src]; if (!S) return;
+        Object.entries(S.rooms).forEach(([no, R]) => Object.values(R.cells || {}).forEach(c => {
+          if (c.txt || !c._cm) return;
+          const ci = CT().stayStart(R, c), co = this.addDays(CT().stayEnd(R, c), 1);
+          if (co < from || ci > to) return;
+          const g = CT().guestOf(c._cm); if (!g.name && !g.resNo && !g.phones.length) return;
+          const room = roomId(bm[src], no), k = room + "|" + ci;
+          const o = by.get(k) || { room, ci, out: co, name: "", resNo: "", phones: [] };
+          if (co > o.out) o.out = co;
+          if (!o.name) o.name = g.name; if (!o.resNo) o.resNo = g.resNo;
+          g.phones.forEach(n => { if (o.phones.length < 2 && o.phones.indexOf(n) < 0) o.phones.push(n); });
+          by.set(k, o);
+        }));
+      });
+      return [...by.values()].map(o => { const r = { room: o.room, ci: o.ci, out: o.out, phones: o.phones }; if (o.name) r.name = o.name; if (o.resNo) r.resNo = o.resNo; return r; });
+    },
+    // 청소표 연락처 칸 → 그날 묵는 예약(spans = stayIndex.rooms 형식 { 객실: [[입실, 퇴실], ...] })에 붙인다. 번호 모양만(메신저 아이디는 버림)
+    guestFromClean(learned, bm, spans) {
+      bm = bm || { main: "main", annex: "annex" };
+      const date = (learned && (learned.date.main || learned.date.annex)) || "", out = [];
+      if (!date || !learned.contact) return out;
+      ["main", "annex"].forEach(src => Object.entries(learned.contact[src] || {}).forEach(([no, x]) => {
+        const n = String((x && x.id) || "").replace(/[^0-9+]/g, "");
+        if (!/^(0|\+)[0-9]{7,15}$/.test(n)) return;
+        const room = roomId(bm[src], no), sp = ((spans || {})[room] || []).find(z => z.length === 2 && z[0] <= date && date < z[1]);
+        if (sp) out.push({ room, ci: sp[0], out: sp[1], phones: [n] });
+      }));
+      return out;
+    },
+
     // 업무의 객실 표기를 객실 기준 정보에 맞춘다. 번호가 두 동에 다 있으면 동을 알아야 한다.
     resolve(task, master) {
       if (!master || !master.rooms) return null;

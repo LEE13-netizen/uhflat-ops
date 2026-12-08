@@ -60,13 +60,13 @@
     if (error) { const e = new Error(error.message && /[가-힣]/.test(error.message) ? error.message : "처리하지 못했습니다. 잠시 뒤 다시 해 주십시오."); e.code = error.code; throw e; }
     return data;
   }
-  async function load(append) {
+  async function load(append, keep) {
     st.busy = true; render();
     try {
       const last = append && st.rows.length ? st.rows[st.rows.length - 1].id : null;
       const d = await rpc("audit_list", { p: params(last ? { before_id: last } : null) });
       const rows = (d && d.rows) || [];
-      st.rows = append ? st.rows.concat(rows) : rows; st.more = rows.length >= 100; st.msg = ""; st.err = false;
+      st.rows = append ? st.rows.concat(rows) : rows; st.more = rows.length >= 100; st.msg = keep || ""; st.err = false;
     } catch (e) { st.msg = e.message; st.err = true; }
     st.busy = false; render();
   }
@@ -79,7 +79,7 @@
       lines.push("", pv.note || "OPS 안의 기록만 되돌립니다.");
       if (!confirm(lines.join("\n"))) return;
       await rpc("audit_undo", { p_id: +id, p_confirm: true });
-      st.msg = "되돌렸습니다."; st.err = false; await load(false);
+      await load(false, "되돌렸습니다. 이 일도 감사 기록에 남았습니다.");
     } catch (e) { st.msg = e.message; st.err = true; render(); }
   }
   async function csv() {

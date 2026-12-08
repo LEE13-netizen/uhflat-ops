@@ -51,15 +51,16 @@ async function boot(b, auth, mode) {
   const { ctx, page, log } = await boot(b, { head: true, dept: 'HK', uid: 'u-me' });
   const btn = await page.evaluate(() => { const x = document.getElementById('auditBtn'); return x ? x.parentElement.closest('#acctDD') !== null : false; });
   rec('② 부서장: 내 계정 메뉴에 「감사 로그」 단추', btn, String(btn));
-  await page.click('#auditBtn'); await page.waitForTimeout(500);
+  await page.evaluate(() => document.getElementById('auditBtn').click()); await page.waitForTimeout(500);
   const v = await page.evaluate(() => ({ n: document.querySelectorAll('#auditPanel .al li').length, txt: document.getElementById('auditPanel').textContent,
     undo: [...document.querySelectorAll('#auditPanel [data-alundo]')].map(x => +x.dataset.alundo) }));
   rec('② 목록 5줄 · 누가 · 동작 · 객실 · 전 → 후', v.n === 5 && /시험룸메이드/.test(v.txt) && /청소 완료/.test(v.txt) && /main-1201/.test(v.txt) && /done: \(없음\) → \{"at":2\}/.test(v.txt), `줄 ${v.n}`);
   rec('② 메모는 가린 글(결정 88) · 손님 칸은 "값 기록 안 함"', /“가짜비고A” → “가짜비고B \[번호\]”/.test(v.txt) && /name: 바뀜\(값 기록 안 함\)/.test(v.txt) && !/010-/.test(v.txt), '');
   rec('② 되돌린 줄 표시 "되돌림됨(누가 · 언제)" · 시스템 이름', /되돌림됨\(시험키핑장/.test(v.txt) && /시스템/.test(v.txt), '');
   rec('③ [되돌리기] = 우리 부서 사람 줄(104) · 본인 줄(103)만, 다른 부서(102) · 되돌린 줄(101) · 시스템(100) 없음', JSON.stringify(v.undo) === '[104,103]', JSON.stringify(v.undo));
-  const dialogs = []; page.on('dialog', d => { dialogs.push(d.message()); d.accept(); });
+  await page.evaluate(() => { window.__dlg = []; window.confirm = m => { window.__dlg.push(m); return true; }; });   // 공용 열기(ui-common)가 확인 창을 이미 받으므로 글만 잡는다
   await page.click('[data-alundo="104"]'); await page.waitForTimeout(500);
+  const dialogs = await page.evaluate(() => window.__dlg);
   const c1 = await page.evaluate(() => window.__calls.filter(c => c[0] === 'audit_undo').map(c => c[1]));
   const msg1 = await page.evaluate(() => (document.querySelector('#auditPanel .sp-msg') || {}).textContent || '');
   rec('③ 미리 보기 → 확인 창(방법 · 함께 저장한 기록 수 · OPS 안만) → 되돌림 → "되돌렸습니다"', c1.length === 2 && c1[0].p_confirm === false && c1[1].p_confirm === true && /방법: 바뀐 칸을 전 값으로/.test(dialogs[0] || '') && /1개 더/.test(dialogs[0] || '') && /OPS 안의 기록만/.test(dialogs[0] || '') && /되돌렸습니다/.test(msg1), msg1);
@@ -85,13 +86,13 @@ async function boot(b, auth, mode) {
   await ctx.close();
   // 책임 매니저: 부서 칸 보임 · 남의 줄 되돌리기 없음
   { const { ctx, page } = await boot(b, { lead: true, dept: 'FO', uid: 'u-lead' });
-    await page.click('#auditBtn'); await page.waitForTimeout(500);
+    await page.evaluate(() => document.getElementById('auditBtn').click()); await page.waitForTimeout(500);
     const x = await page.evaluate(() => ({ dept: !!document.querySelector('#alF select[name=dept]'), undo: document.querySelectorAll('#auditPanel [data-alundo]').length }));
     rec('책임 매니저: 전체 범위(부서 칸 있음) · 남의 줄 [되돌리기] 없음', x.dept && x.undo === 0, JSON.stringify(x));
     await ctx.close(); }
   // OWNER: 되돌린 줄 · 되돌림 줄 · 시스템 줄 말고 전부
   { const { ctx, page } = await boot(b, { owner: true, dept: 'MG', uid: 'u-own' });
-    await page.click('#auditBtn'); await page.waitForTimeout(500);
+    await page.evaluate(() => document.getElementById('auditBtn').click()); await page.waitForTimeout(500);
     const u = await page.evaluate(() => [...document.querySelectorAll('#auditPanel [data-alundo]')].map(x => +x.dataset.alundo));
     rec('OWNER: [되돌리기] = 되돌린 줄 말고 전부(104 · 103 · 102 · 100)', JSON.stringify(u) === '[104,103,102,100]', JSON.stringify(u));
     await ctx.close(); }

@@ -109,5 +109,22 @@
   const dirtyBtn = (id, on, cls) => `<button type="button" class="${cls || "btn sm"} hkdirty${on ? " on" : ""}" data-hkdirty="${esc(id)}" aria-pressed="${on ? "true" : "false"}" title="아주 더러운 방(더티룸)일 때만 누릅니다. 다시 누르면 꺼집니다">${on ? "✓ 더티룸" : "더티룸"}</button>`;
   const isDirty = s => !!(s && s.done && s.done.dirty === true);
 
-  OPS.HkLinen = { dirtyBtn, isDirty, towels, rcDefault, pick, ofStamp, txt, lineTxt, snapFields, usage, usageCard, N, SPIKE_HI, SPIKE_LO };
+  // ---------- ⑤ 오늘 걷음 합계 · 튄 날 수(2026-12-08, 설계 5-3 · 6-2 — DB 변경 없음) ----------
+  // svcObj = 오늘 청소 기록(객실 id → 문서). 린넨(투입) 표시가 있는 도장만 센다. 투입은 있는데 걷음이 없으면 "걷음 미입력"(A단계 전 기록 등)
+  function rcToday(svcObj) {
+    const o = { large: 0, small: 0, bed: 0, rooms: 0, edit: 0, none: 0 };
+    Object.values(svcObj || {}).forEach(s => {
+      if (!s || !(s.done || s.cleaned)) return;
+      if (!(lnStamp(s.done) || lnStamp(s.cleaned))) return;
+      const r = ofStamp(s.done) || ofStamp(s.cleaned);
+      if (!r) { o.none++; return; }
+      o.large += r.large; o.small += r.small; o.bed += r.bed; o.rooms++; if (r.mode === "edit") o.edit++;
+    });
+    return o;
+  }
+  const rcTodayTxt = o => (o && (o.rooms || o.none) ? ` · 걷음 ${txt(o)} · ${o.rooms}실${o.edit ? ` (고침 ${o.edit}실)` : ""}${o.none ? ` · 걷음 미입력 ${o.none}실` : ""}` : "");
+  // 키핑 부서장 "다음 할 일" 맨 뒤 묶음: 사용량 카드(최근 14일)와 같은 숫자를 쓴다(한 곳에서 계산 — 원칙 4). 0일이면 null(줄 자체가 안 보임)
+  function spikeDays(snaps) { return usage(snaps, 14).filter(r => r.spike).length; }
+
+  OPS.HkLinen = { rcToday, rcTodayTxt, spikeDays, dirtyBtn, isDirty, towels, rcDefault, pick, ofStamp, txt, lineTxt, snapFields, usage, usageCard, N, SPIKE_HI, SPIKE_LO };
 })(typeof window !== "undefined" ? window : globalThis);

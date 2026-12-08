@@ -218,7 +218,7 @@ const st = page => page.evaluate(() => { const g = document.getElementById('gate
     rec('⑩ 이어서 체크 + 동의 → 기록 1줄 → 업무 화면', !c3.gate && c3.app && srv.rows.length === 1, JSON.stringify({ gate: c3.gate, app: c3.app, rows: srv.rows.length }));
     await ctx.close();
     // 이미 동의한 계정이라도 파일이 없으면 막힌다(판 번호를 알 수 없으므로) · 영어 안내
-    const srv2 = S0({ noPl: true, rows: [{ user_id: UID, version: 1, lang: 'ko' }] }); const ctx2 = await ctxNew(b, srv2, { lang: 'en' }); const page2 = await ctx2.newPage();
+    const srv2 = S0({ noPl: true, rows: [{ user_id: UID, version: PV, lang: 'ko' }] }); const ctx2 = await ctxNew(b, srv2, { lang: 'en' }); const page2 = await ctx2.newPage();
     await page2.goto(URL); await page2.waitForTimeout(1500); await login(page2); const e0 = await ck(page2);
     rec('⑩ 이미 동의한 계정도 파일이 없으면 막힘 · 영어 안내(한글 없음)', e0.gate && !e0.app && e0.re && /could not be loaded/i.test(e0.msg) && !/[가-힣]/.test(await page2.locator('#gPledge .gpl-t, #gPledge .gmsg, #gPlRe, #gPlOut').allInnerTexts().then(a => a.join(' '))), e0.msg.slice(0, 60));
     srv2.noPl = false; await page2.click('#gPlRe'); await page2.waitForTimeout(3000); const e1 = await ck(page2);

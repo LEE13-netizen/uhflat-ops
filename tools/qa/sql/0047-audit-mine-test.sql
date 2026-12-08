@@ -22,6 +22,7 @@ begin
   update public.profiles set dept_id = hkdept, role = 'staff', lead = false, active = true where user_id = hk;
   update public.profiles set dept_id = hkdept, role = 'dept_admin', lead = false, active = true where user_id = hkh;
   insert into public.app_settings (branch_id, legacy_dept_login) values ('SEOCHO', true) on conflict (branch_id) do update set legacy_dept_login = true;
+  delete from private.biz_audit where actor_uid in (fo, hk, hkh);   -- 시험 계정의 예전 기록(시험 DB)을 이 묶음 안에서만 비움(끝에서 되돌림)
   sa := d0 || '__main-9901'; sb := d0 || '__main-9902';
   delete from public.ops_docs where id in (sa, sb);
   perform pg_temp.who(hk);

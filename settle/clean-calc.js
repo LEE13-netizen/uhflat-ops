@@ -15,8 +15,9 @@
   // ---------- 청소표 파일 → 하루 기록(na/ handleFiles와 같은 저장 모양) ----------
   //   book: 작업 장부 { days:{날짜:{main,annex}}, delivery:{날짜:{b:n}}, settle, prices, priceSrc, ovr:{}, delivOn:{main,annex} }
   // 배달 정산 기본값(저장된 값이 없을 때): 본관 · 신관 모두 켜짐 — 2026-12-08 대표 결정 73 = 가(신관 더티룸도 정산). 저장된 값(settle_config clean_prices.delivOn)이 있으면 그 값을 따른다
+  //   OPS 자동 장부에만 쓴다(clean.html loadMonth). 청소표 파일 장부(emptyBook)는 na/ 원본 대조용이라 na/ 기본값(신관 꺼짐) 그대로 — "na/와 같음" 시험 기준
   const DELIV_DEFAULT = () => ({ main: true, annex: true });
-  function emptyBook() { return { days: {}, delivery: {}, settle: null, prices: null, priceSrc: "기본값", ovr: {}, delivOn: DELIV_DEFAULT() }; }
+  function emptyBook() { return { days: {}, delivery: {}, settle: null, prices: null, priceSrc: "기본값", ovr: {}, delivOn: { main: true, annex: false } }; }
   // ---------- 개인정보 칸 버리기(2026-12-07 Ops: 실제 청소표에는 도어락 비밀번호 · 손님 연락처 칸이 있다) ----------
   //   엔진에 넘기기 전에 청소표(본관 · 신관)에서 엔진이 읽는 칸만 남기고 나머지 칸은 통째로 지운다.
   //   남기는 칸: 머리글 이름으로 찾은 호수 · 객실구분 · 청소 · 배달, 청소 바로 오른쪽 메모 · 완료(엔진 규칙), 그 오른쪽 3칸은 "추가"라고만 적힌 칸만,
@@ -116,7 +117,7 @@
     return book.prices || D;
   }
   function finalStatus(book, day, b, x) { const o = book.ovr[rkey(day, b, x.room)]; if (o) return o; return x.status === "noshow" ? "skip" : x.status; }
-  const delivOn = (book, b) => b === "main" ? book.delivOn.main !== false : book.delivOn.annex !== false;
+  const delivOn = (book, b) => b === "main" ? book.delivOn.main !== false : !!book.delivOn.annex;
   function delivery(book, day, b) {
     if (!delivOn(book, b)) return 0;
     const m = (book.delivery[day] || {})[b];

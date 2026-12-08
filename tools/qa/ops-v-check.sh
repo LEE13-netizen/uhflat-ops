@@ -9,6 +9,7 @@
 #   2) index.html · settle/*.html · na/*.html의 ?v= 값 중 dev가 아닌 것
 #   3) settle/ · na/ 화면이 자기 파일(js · css)을 ?v=dev 없이 부름 — 새 파일을 붙일 때 빠뜨림(휴대폰이 예전 파일을 씀)
 #   4) 배포 찍기(stamp.sh)를 시험 폴더에 한 번 돌려 실패하면
+#   5) index.html에 서약 문구 파일 줄(web/pledge.js)이 없거나 web/auth.js보다 뒤에 있음 — 빠지면 로그인 직후 서약 화면이 문구 없이 막힌다
 # 끝 코드: 0 통과 · 1 실패
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT" || exit 1
@@ -19,6 +20,9 @@ idx = open("index.html", encoding="utf-8").read()
 ov = re.findall(r'OPS_V="([^"]*)"', idx)
 if len(ov) != 1: bad.append(f"index.html: OPS_V가 {len(ov)}개(1개여야 함)")
 elif ov[0] != "dev": bad.append(f'index.html: OPS_V="{ov[0]}" — 표식 "dev"로 두세요(배포 때 자동으로 찍힘)')
+pl = re.search(r'<script src="web/pledge\.js[^"]*"', idx); au = re.search(r'<script src="web/auth\.js[^"]*"', idx)
+if au and not pl: bad.append("index.html에 서약 문구 파일 줄(web/pledge.js)이 없음 — web/auth.js 바로 앞에 넣어야 로그인 직후 서약 화면이 뜬다")
+elif au and pl.start() > au.start(): bad.append("index.html에서 web/pledge.js가 web/auth.js보다 뒤에 있음 — 앞에 있어야 한다")
 files = ["index.html"] + sorted(glob.glob("settle/*.html")) + sorted(glob.glob("na/*.html"))
 for f in files:
     s = open(f, encoding="utf-8").read()

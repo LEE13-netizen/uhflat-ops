@@ -227,6 +227,13 @@
     // 보류 중에 예정일만 바꾸기: 상태는 그대로, 이력 한 줄(누가 언제 바꿨는지 남는다)
     // [web] 2026-12-07 고장 신고 사진(0038): 사진 파일은 저장 칸(Storage)에, 업무에는 이력 한 줄만(업무 문서에 새 칸 없음)
     photoNote: (taskId, actor) => logEvent(taskId, actor, "사진 첨부", { note: "사진 1장" }),
+    // 사진을 지운 것도 이력 한 줄(2026-12-08 대표 지시 "모든걸 반영하고 기록" — taskEvents는 0039 감사 기록 대상).
+    //   key = 그 파일을 가리키는 값(올린 시각). 같은 파일은 한 줄만 남는다(정해진 id — 여러 기기가 함께 지워도 겹치지 않음). 이미 있으면 false
+    async photoDelNote(taskId, actor, why, key) {
+      const e = { taskId, propertyId: OPS.CTX.propertyId, at: Date.now(), by: actor.name || "(이름 없음)", uid: actor.uid || "", role: actor.role, action: "사진 삭제", from: "", to: "", field: "", note: why || "" };
+      const st = S(); if (!st.addOnce) { await st.add(C().events, e); return true; }
+      return st.addOnce(C().events, "phdel_" + taskId + "_" + String(key || 0), e);
+    },
     async setEta(t, actor, eta, hold) {
       if (t.status !== "보류") throw new Error("보류 중인 업무만 예정일을 바꿀 수 있습니다.");
       const x = holdExtra({ eta: eta || "", hold: hold || "" });

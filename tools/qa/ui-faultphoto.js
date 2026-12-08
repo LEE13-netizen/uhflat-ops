@@ -7,6 +7,7 @@
 //   ⑥ 올리기에 실패해도 업무는 보내지고, [다시 올리기] 줄이 남음
 //   ⑦ 볼 사람: 시설 · 부서장급은 [사진 보기], 다른 부서 일반 직원은 볼 수 없다는 안내만 · 90일 지나면 "지워졌습니다"
 //   ⑧ 90일 지난 파일 지우기: 기기마다 하루 1번, 90일 지난 것만
+//      지운 것도 업무 이력에 "사진 삭제" 한 줄(2026-12-08 대표 지시 "모든걸 반영하고 기록"): 90일 자동 · SYSTEM OWNER 직접. 이력 저장 실패 → 다음에 다시 남김 · 같은 파일은 한 줄
 //   ⑨ 영문 화면에 한글이 남지 않음 · 360px 넘침 없음
 //   저장 칸(Storage)은 시험 안에서 대역으로 둔다 — 서버 규칙(누가 읽고 지우나)은 시험 DB에서 따로 확인한다. 이름은 지어낸 것
 const { open, chromium } = require('./ui-common.js');
@@ -168,6 +169,32 @@ const hangul = (page, sel) => page.evaluate(sel => { const e = document.querySel
   await page.evaluate(() => { window.__fakeSt.calls.length = 0; }); await page.evaluate(() => window.__phPurge()); await page.waitForTimeout(200);
   f = await fake(page);
   rec('⑧-2 같은 날 같은 기기에서는 다시 돌지 않음(하루 1번)', f.calls.length === 0, `호출 ${f.calls.length}`);
+  // ---- ⑧-3~ 지운 것도 업무 이력에 남는다(taskEvents "사진 삭제" — 0039 감사 기록 대상)
+  const delEv = async id => (await col(page, 'taskEvents')).filter(e => e.action === '사진 삭제' && (!id || e.taskId === id));
+  let dlv = await delEv();
+  rec('⑧-3 90일 지나 지운 파일의 업무 이력에 "사진 삭제 · 90일 지나 자동 삭제" 한 줄(지우지 않은 업무에는 없음)', dlv.length === 1 && dlv[0].taskId === t1.id && dlv[0].note === '90일 지나 자동 삭제' && /^phdel_/.test(dlv[0].id), JSON.stringify(dlv.map(e => [e.taskId === t1.id, e.note, e.by])));
+  const again = await page.evaluate(async ([tid, eid]) => { const k = eid.split('_').pop(); return window.OPS.Core.photoDelNote(tid, { role: 'HK', name: '오본관', uid: 'u-h' }, '90일 지나 자동 삭제', k); }, [t1.id, dlv[0] ? dlv[0].id : 'x_0']);
+  dlv = await delEv(t1.id);
+  rec('⑧-4 같은 파일은 한 줄만(다른 기기가 같이 지워도 겹치지 않음 — 정해진 id)', again === false && dlv.length === 1, `다시 남기기 ${again} · 줄 ${dlv.length}`);
+  //   이력 저장 실패: 파일은 지워지고, 못 남긴 것은 기기에 적어 두었다가 다음에 다시 남긴다
+  f = await fake(page); const third = f.files.map(p => p.replace(/^SEOCHO\//, '').replace(/\.jpg$/, '')).find(id => id !== t0.id);
+  await page.evaluate(id => { const F = window.__fakeSt; F.files['SEOCHO/' + id + '.jpg'].created_at = new Date(Date.now() - 95 * 864e5).toISOString(); F.calls.length = 0; localStorage.removeItem('opsFrameUi:phPurge'); window.__pdn = window.OPS.Core.photoDelNote; window.OPS.Core.photoDelNote = async () => { throw new Error('저장 실패(시험)'); }; }, third);
+  await page.evaluate(() => window.__phPurge()); await page.waitForTimeout(300);
+  f = await fake(page); let q1 = await page.evaluate(() => JSON.parse(localStorage.getItem('opsFrameUi:phDelQ') || '[]'));
+  const failOk = !f.files.includes('SEOCHO/' + third + '.jpg') && (await delEv(third)).length === 0 && q1.length === 1 && q1[0].id === third;
+  await page.evaluate(() => { window.OPS.Core.photoDelNote = window.__pdn; window.__fakeSt.calls.length = 0; }); await page.evaluate(() => window.__phPurge()); await page.waitForTimeout(300);
+  f = await fake(page); q1 = await page.evaluate(() => JSON.parse(localStorage.getItem('opsFrameUi:phDelQ') || '[]')); dlv = await delEv(third);
+  rec('⑧-5 이력 저장이 실패해도 파일은 지워짐 → 못 남긴 것은 다음에 다시 남김(저장 칸은 다시 건드리지 않음)', failOk && dlv.length === 1 && dlv[0].note === '90일 지나 자동 삭제' && q1.length === 0 && f.calls.length === 0, `실패 때 ${failOk} · 뒤에 줄 ${dlv.length} · 남은 대기 ${q1.length} · 저장 칸 호출 ${f.calls.length}`);
+  //   직접 지우기 = SYSTEM OWNER만(서버 규칙 0038과 같은 범위). 부서장에게는 단추가 없다
+  await openTask(t0.id); const hdDel = await page.locator('#dlg .phv [data-phdel]').count(); await noDlg(page);
+  await page.evaluate(() => { window.OPS.Auth.owner = true; }); await paint(page); await noDlg(page);
+  await openTask(t0.id); const owDel = await page.locator('#dlg .phv [data-phdel]').count();
+  await page.locator('#dlg .phv [data-phdel]').click().catch(() => {}); await page.waitForTimeout(900);
+  const asked = log.filter(x => /^dialog: /.test(x)).pop() || '';   // 확인 창은 ui-common이 받아 적고 [확인]을 누른다
+  const delToast = await toastT(page); await noDlg(page);
+  f = await fake(page); dlv = await delEv(t0.id); const afterV = await openTask(t0.id); await noDlg(page);
+  rec('⑧-6 [사진 지우기]는 SYSTEM OWNER에게만 → 확인 1번 → 파일 지움 + 이력 "사진 삭제 · 직접 삭제" + "사진은 지워졌습니다"(보기 단추 없음)', hdDel === 0 && owDel === 1 && /지울까요/.test(asked) && !f.files.includes('SEOCHO/' + t0.id + '.jpg') && dlv.length === 1 && dlv[0].note === '직접 삭제' && !!afterV && /사진은 지워졌습니다/.test(afterV.t) && !afterV.btn && /사진을 지웠습니다/.test(delToast), `부서장 단추 ${hdDel} · OWNER 단추 ${owDel} · 줄 ${JSON.stringify(dlv.map(e => e.note))} · ${JSON.stringify(afterV)} · ${delToast}`);
+  await page.evaluate(() => { window.OPS.Auth.owner = false; });
   // ---- ⑨ 영문 · 360px (룸메이드 화면)
   //   (맨 끝에 둔다: 영문 → 한국어로 돌아갈 때 화면을 새로 읽어 저장 칸 대역이 사라진다)
   await page.evaluate(() => { window.OPS.Auth = null; location.hash = '#hk'; }); await page.waitForTimeout(300);   // 부서 바꾸기: 로그인 대역을 잠시 비워야 다른 부서 화면으로 넘어간다

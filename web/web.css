@@ -1895,6 +1895,7 @@ button:not(:disabled):active,[role=button]:not([aria-disabled=true]):active{filt
 .fsgrid.hasph button[data-fssend="lost"]{opacity:.45}
 .phv{margin:8px 0;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:14px}
 .phv .btn{min-height:44px}
+.phv .lnk{min-height:44px;padding:0 8px}
 .phimg{flex-basis:100%}
 .phimg img{display:block;max-width:100%;max-height:70vh;border-radius:10px;border:1px solid var(--line);margin-top:6px}
 .phbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px;padding:10px 14px;border:1px solid var(--warn);border-radius:12px;background:var(--warn-bg);font-weight:600}

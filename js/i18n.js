@@ -84,6 +84,8 @@
     ["사진을 붙였습니다", "photo attached"], ["사진은 올리지 못했습니다", "photo not uploaded"], ["✓ 사진을 올렸습니다", "✓ Photo uploaded"], ["사진을 올리지 못했습니다. 잠시 뒤 다시 눌러 주세요", "Photo not uploaded. Please try again shortly"],
     ["사진 파일이 아닙니다", "Not a photo file"], ["사진을 읽지 못했습니다", "Could not read the photo"], ["사진이 너무 큽니다", "The photo is too large"], ["이 업무에는 이미 사진이 있습니다", "This task already has a photo"],
     ["사진을 불러오지 못했습니다(볼 수 없는 사진이거나 지워졌습니다)", "Could not load the photo (not viewable or deleted)"], ["사진이 없습니다", "No photo"],
+    ["사진 지우기", "Delete photo"], ["📷 사진은 지워졌습니다", "📷 Photo deleted"], ["이 사진을 지울까요? 되돌릴 수 없습니다. 지운 것은 업무 이력에 남습니다.", "Delete this photo? This cannot be undone. The deletion is kept in the task history."],
+    ["사진을 지우지 못했습니다", "Could not delete the photo"], ["✓ 사진을 지웠습니다 · 업무 이력에 남겼습니다", "✓ Photo deleted · recorded in the task history"], ["✓ 사진을 지웠습니다 · 이력은 다음 로그인 때 남깁니다", "✓ Photo deleted · the history line will be saved at the next sign-in"],
     ["전기·조명", "Light / power"], ["물·배관", "Water / plumbing"], ["냉난방", "Heating / cooling"], ["TV·기기", "TV / devices"], ["가구·파손", "Furniture / damage"], ["분실물 발견", "Lost item found"],
     ["도움 필요", "Need help"], ["린넨 부족", "Linen short"], ["비품 부족", "Supplies short"],
     ["손님 나감 · 청소 시작", "Guest left · cleaning started"], ["프론트에 알렸습니다", "Front desk notified"], ["시설에 알렸습니다", "Facilities notified"], ["부서장에게 알렸습니다", "Team lead notified"], ["이미 알렸습니다", "already reported"],

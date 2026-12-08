@@ -6143,7 +6143,18 @@
   const phStore = () => (OPS.SB && OPS.SB.storage ? OPS.SB.storage.from(PH_BUCKET) : null);
   const phLocal = window.__phLocal = {};
   let phM = null, phMsrc = null;
-  const phMap = () => { if (phMsrc !== st.events) { phM = {}; st.events.forEach(e => { if (e.action === "사진 첨부" && (!phM[e.taskId] || e.at > phM[e.taskId].at)) phM[e.taskId] = e; }); phMsrc = st.events; } return phM; };
+  // 업무 id → 가장 최근 "사진 첨부" 이력. 그 뒤에 "사진 삭제" 이력이 있으면 .del 에 붙인다(지운 뒤에는 보기 단추를 내고, 다시 붙일 수 있다)
+  const phMap = () => {
+    if (phMsrc !== st.events) {
+      const a = {}, d = {};
+      st.events.forEach(e => { if (e.action === "사진 첨부") { if (!a[e.taskId] || e.at > a[e.taskId].at) a[e.taskId] = e; } else if (e.action === "사진 삭제") { if (!d[e.taskId] || e.at > d[e.taskId].at) d[e.taskId] = e; } });
+      phM = {}; Object.keys(a).forEach(id => { phM[id] = d[id] && d[id].at >= a[id].at ? Object.assign({}, a[id], { del: d[id] }) : a[id]; });
+      phMsrc = st.events;
+    }
+    return phM;
+  };
+  const phHas = id => { const e = phMap()[id]; return !!(e && !e.del); };   // 지금 붙어 있는 사진이 있는가(지운 것은 없음으로 본다)
+  const phOwner = () => (OPS.Auth ? !!OPS.Auth.owner : true);               // 90일 전에 지우기 = SYSTEM OWNER만(서버 규칙 0038과 같은 범위)
   const phOld = e => Date.now() - e.at >= PH_DAYS * 864e5;
   const phUid = () => (st.me && st.me.id) || (OPS.Auth && OPS.Auth.uid) || "";
   const phCan = e => (OPS.Auth ? !!(OPS.Auth.owner || OPS.Auth.head || OPS.Auth.lead) || OPS.Auth.dept === "FM" || !!(e.uid && e.uid === phUid()) : true);   // 서버 규칙(0038)과 같은 범위: 올린 사람 · 시설 부서 · 부서장 · 책임 매니저 · SYSTEM OWNER
@@ -6194,9 +6205,10 @@
   function phLine(t) {
     const e = phMap()[t.id]; if (!e) return "";
     const who = esc(whoLine(e));
+    if (e.del && !phOld(e)) return `<div class="phv"><span>📷 사진은 지워졌습니다</span> <span class="w">${esc(whoLine(e.del))}</span></div>`;
     if (phOld(e)) return `<div class="phv"><span>📷 사진은 90일이 지나 지워졌습니다</span> <span class="w">${who}</span></div>`;
     if (!phCan(e)) return `<div class="phv"><span>📷 사진 1장 · 올린 사람 · 시설 · 부서장급만 볼 수 있습니다</span> <span class="w">${who}</span></div>`;
-    return `<div class="phv"><button type="button" class="btn sm" data-phview="${esc(t.id)}">📷 사진 보기</button> <span class="w">${who}</span><div class="phimg" id="phImg-${esc(t.id)}"></div></div>`;
+    return `<div class="phv"><button type="button" class="btn sm" data-phview="${esc(t.id)}">📷 사진 보기</button> <span class="w">${who}</span>${phOwner() ? ` <button type="button" class="lnk" data-phdel="${esc(t.id)}">사진 지우기</button>` : ""}<div class="phimg" id="phImg-${esc(t.id)}"></div></div>`;
   }
   async function phView(id, b) {
     const box = $("phImg-" + id); if (b) b.disabled = true;
@@ -6207,15 +6219,45 @@
     } catch (e) { toast(e && e.message || String(e), "hot"); }
     finally { if (b && b.isConnected) b.disabled = false; }
   }
+  // 지운 것을 업무 이력에 남기기("사진 삭제"). 이력 저장에 실패해도 파일 삭제는 끝난 것이므로, 못 남긴 것은 이 기기에 적어 두고 다음 로그인 때 다시 남긴다
+  const phDelQ = () => { try { const v = JSON.parse(mem.get("phDelQ", "[]")); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
+  async function phDelFlush(add) {
+    let q = phDelQ().concat(add || []); if (!q.length) return true;
+    mem.set("phDelQ", JSON.stringify(q.slice(-500)));
+    const left = [];
+    for (const x of q) { try { await Core.photoDelNote(x.id, actor(), x.why, x.k); } catch (e) { left.push(x); } }
+    mem.set("phDelQ", JSON.stringify(left.slice(-500))); return !left.length;
+  }
   // 90일 지난 사진 파일 지우기: 기기마다 하루 1번. 실패해도 조용히 넘어가고 다음 로그인 때 다시 한다
+  //   지운 파일마다 그 업무 이력에 "사진 삭제 · 90일 지나 자동 삭제" 한 줄(실제로 이 기기가 지운 파일만 — 다른 기기가 먼저 지웠으면 그쪽이 남긴다)
   async function phPurge() {
-    const s = phStore(), today = OPS.ymd(Date.now()); if (!s || mem.get("phPurge", "") === today) return;
+    const s = phStore(), today = OPS.ymd(Date.now()); if (!s) return;
+    try { await phDelFlush(); } catch (e) {}
+    if (mem.get("phPurge", "") === today) return;
     try {
       const { data, error } = await s.list(phBranch(), { limit: 1000, sortBy: { column: "created_at", order: "asc" } }); if (error) return;
-      const old = (data || []).filter(o => o && o.name && o.created_at && Date.now() - new Date(o.created_at).getTime() >= PH_DAYS * 864e5).map(o => phBranch() + "/" + o.name);
-      if (old.length) { const r = await s.remove(old); if (r && r.error) return; }
+      const old = (data || []).filter(o => o && o.name && o.created_at && Date.now() - new Date(o.created_at).getTime() >= PH_DAYS * 864e5);
+      if (old.length) {
+        const r = await s.remove(old.map(o => phBranch() + "/" + o.name)); if (r && r.error) return;
+        const gone = Array.isArray(r && r.data) ? new Set(r.data.map(o => String(o && o.name || "").split("/").pop())) : null;
+        await phDelFlush(old.filter(o => !gone || gone.has(o.name)).map(o => ({ id: o.name.replace(/\.jpg$/i, ""), why: "90일 지나 자동 삭제", k: new Date(o.created_at).getTime() })));
+      }
       mem.set("phPurge", today);
     } catch (e) {}
+  }
+  // SYSTEM OWNER가 90일 전에 지우기(잘못 찍힌 사진). 지운 것은 업무 이력에 남는다. 서버 규칙(0038)이 OWNER만 허락한다
+  async function phDelete(id, b) {
+    const e = phMap()[id]; if (!e || e.del || !phOwner()) return;
+    if (!confirm("이 사진을 지울까요? 되돌릴 수 없습니다. 지운 것은 업무 이력에 남습니다.")) return;
+    if (b) b.disabled = true;
+    try {
+      const s = phStore();
+      if (s) { const r = await s.remove([phPath(id)]); if ((r && r.error) || (Array.isArray(r && r.data) && !r.data.length)) throw new Error("사진을 지우지 못했습니다"); }
+      else delete phLocal[id];
+      const ok = await phDelFlush([{ id, why: "직접 삭제", k: e.at }]);
+      toast(ok ? "✓ 사진을 지웠습니다 · 업무 이력에 남겼습니다" : "✓ 사진을 지웠습니다 · 이력은 다음 로그인 때 남깁니다", ok ? "ok" : "");
+    } catch (err) { toast(err && err.message || String(err), "hot"); }
+    finally { if (b && b.isConnected) b.disabled = false; render(); }
   }
   window.__phPurge = phPurge;   // 점검(tools/qa/ui-faultphoto.js)에서 부른다. 서버 규칙이 지울 수 있는 파일을 정한다
   document.addEventListener("change", async e => {
@@ -6224,7 +6266,8 @@
     t.value = ""; phPickShow();
   });
   document.addEventListener("click", async e => {
-    const t = e.target.closest && e.target.closest("[data-phdrop], [data-phview], [data-phretry]"); if (!t) return;
+    const t = e.target.closest && e.target.closest("[data-phdrop], [data-phview], [data-phretry], [data-phdel]"); if (!t) return;
+    if (t.dataset.phdel) { phDelete(t.dataset.phdel, t); return; }
     if (t.dataset.phdrop) { phClear(); phPickShow(); return; }
     if (t.dataset.phview) { phView(t.dataset.phview, t); return; }
     if (t.dataset.phretry === "0") { st.phRetry = null; render(); return; }
@@ -6267,7 +6310,7 @@
       const dup = st.tasks.find(t => Core.isOpen(t) && t.title === title && (t.roomId || "") === (r ? id : "") && (rep ? t.kind === "repair" && t.toDept === "FM" : t.toDept === st.role && t.fromDept === st.role));
       const ph = rep ? st.fsPhoto : null;   // [web] 2026-12-07 사진은 고장(시설 수리 업무)에만
       if (dup) {   // 같은 방 · 같은 내용이 아직 열려 있으면 다시 만들지 않는다. 사진이 아직 없으면 그 업무에 붙인다
-        if (ph && !phMap()[dup.id]) { const ok = await phAttach(dup.id, ph, title); phClear(); fin(`✓ ${title} — 이미 알렸습니다 · ${ok ? "사진을 붙였습니다" : "사진은 올리지 못했습니다"}`); return; }
+        if (ph && !phHas(dup.id)) { const ok = await phAttach(dup.id, ph, title); phClear(); fin(`✓ ${title} — 이미 알렸습니다 · ${ok ? "사진을 붙였습니다" : "사진은 올리지 못했습니다"}`); return; }
         phClear(); fin(`✓ ${title} — 이미 알렸습니다`); return;
       }
       const made = await Core.createTask(Object.assign({ title, detail: memo, room: r ? r.no : "", building: r ? r.b : "", roomId: r ? id : "" },
@@ -6360,7 +6403,7 @@
       : back ? `<b class="fsst back">↩ 반려${last.note ? ` · <span data-noi18n>${esc(last.note)}</span>` : ""}</b>` : "";
     const go = ing ? `<button type="button" class="fsgo ok" data-fmopen="done" data-id="${id}">✔ 완료 보고</button>`
       : `<button type="button" class="fsgo ${held ? "wait" : ""}" data-fmact="start" data-id="${id}">${held ? "▶ 다시 시작" : "▶ 시작"}</button>`;
-    const pe = phMap()[t.id], phBtn = pe && !phOld(pe) && phCan(pe) ? `<button type="button" class="fs2 plain" data-phview="${id}">📷 사진</button>` : "";
+    const pe = phMap()[t.id], phBtn = pe && !pe.del && !phOld(pe) && phCan(pe) ? `<button type="button" class="fs2 plain" data-phview="${id}">📷 사진</button>` : "";
     const sub = `${phBtn}${held ? (hi && holdEtaNeeded(hi.hold) ? `<button type="button" class="fs2 plain" data-fmopen="eta" data-id="${id}">📅 예정일</button>` : "") : `<button type="button" class="fs2 plain" data-fmopen="hold" data-id="${id}">⏸ 보류</button>`}${rid && canOoo() ? `<button type="button" class="fs2 ${ooo ? "plain" : ""}" data-fmopen="ooo" data-id="${id}">${ooo ? "✔ 판매 중지 풀기" : "🚫 방 못 씀"}</button>` : ""}`;
     return `<div class="fsrow fm ${hot ? "hot" : need ? "new" : held ? "wait" : ""} ${ing ? "ing" : ""}" data-fsrow="${id}">
       <div class="fsi"><div class="fsl">${fmBd(t)}<b class="fsn ${t.room ? "" : "none"}" ${t.room ? "data-noi18n" : ""}>${t.room ? esc(t.room) : "위치 없음"}</b><span class="fsk">${k[0]} <b>${esc(k[1])}</b></span>${hot ? `<b class="fspr">긴급</b>` : ""}</div>

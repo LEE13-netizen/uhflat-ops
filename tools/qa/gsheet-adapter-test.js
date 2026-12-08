@@ -111,5 +111,13 @@ const fa = AD.fakeAssign(aC.assign);
 ok(!/가짜/.test(JSON.stringify(fa)) && fa['main-208'].split(' / ').length === 2 && fa['main-206'] === fa['main-214'], '시험 환경: 담당 이름 → 직원n(같은 사람 = 같은 번호, 여러 명은 사람마다)');
 ok(JSON.stringify(AD.fakeAssign(aC.assign)) === JSON.stringify(fa), '시험 환경: 실행마다 같은 번호');
 
+// 운영에서 켜지지 않음: 운영 주소면 비밀이 "1"이어도 끔, 주소가 없거나 다르면 끔, 시험 주소 + "1"일 때만 켬
+const PROD = 'https://vtlzettgvppkjrvipvyj.supabase.co', STG = 'https://vgdavojjtfchdlfzngtk.supabase.co';
+ok(!AD.fakeNamesOn({ SUPABASE_URL: PROD, OPS_FAKE_NAMES: '1' }) && !AD.fakeNamesOn({ SUPABASE_URL: PROD }), '운영 주소: 이름 바꾸기 꺼짐(비밀이 잘못 "1"이어도)');
+ok(!AD.fakeNamesOn({}) && !AD.fakeNamesOn({ SUPABASE_URL: 'https://example.supabase.co', OPS_FAKE_NAMES: '1' }) && !AD.fakeNamesOn({ SUPABASE_URL: 'https://vgdavojjtfchdlfzngtk.supabase.co.evil.test', OPS_FAKE_NAMES: '1' }), '주소 없음 · 다른 주소 · 비슷한 주소: 꺼짐');
+ok(!AD.fakeNamesOn({ SUPABASE_URL: STG }) && AD.fakeNamesOn({ SUPABASE_URL: STG, OPS_FAKE_NAMES: '1' }), '시험 주소 + 비밀 "1"일 때만 켜짐');
+const cfg = require('fs').readFileSync(ROOT + '/web/config.js', 'utf8');
+ok(cfg.includes('vtlzettgvppkjrvipvyj') && cfg.includes('vgdavojjtfchdlfzngtk'), '어댑터의 운영 · 시험 주소 = web/config.js와 같음');
+
 console.log(fail ? '구글 청소표 어댑터: 실패 ' + fail : '구글 청소표 어댑터: 통과');
 process.exit(fail ? 1 : 0);

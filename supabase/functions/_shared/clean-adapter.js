@@ -149,7 +149,18 @@
     return out;
   }
 
-  const API = { LAYOUT, NEVER, headerRanges, dataRanges, checkHeader, headRowsOf, toWorkbook, parseRange, fakeAssign, patchOf, maskPhone, colNum, colLet };
+  // 시험 환경 이름 바꾸기를 켤지(설계 11장 Q5 = 다). 둘 다 맞아야 켠다: ① 서버 함수 비밀 OPS_FAKE_NAMES = "1"
+  //   ② Supabase 주소가 시험 프로젝트(web/config.js와 같은 공개 주소). 운영 주소면 비밀이 잘못 들어가도 끈다.
+  //   주소를 모르거나 다른 주소면 끈다(운영 담당 이름이 번호로 바뀌는 사고 막기). 서버 함수는 이 값으로만 fakeAssign을 부른다.
+  const STAGING_REF = "vgdavojjtfchdlfzngtk", PROD_REF = "vtlzettgvppkjrvipvyj";
+  function fakeNamesOn(env) {
+    const url = String((env && env.SUPABASE_URL) || "");
+    let host = ""; try { host = new URL(url).hostname; } catch (e) { return false; }
+    if (host.split(".")[0] === PROD_REF) return false;
+    return host === STAGING_REF + ".supabase.co" && String(env.OPS_FAKE_NAMES || "") === "1";
+  }
+
+  const API = { LAYOUT, NEVER, headerRanges, dataRanges, checkHeader, headRowsOf, toWorkbook, parseRange, fakeAssign, fakeNamesOn, patchOf, maskPhone, colNum, colLet };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   G.OPS = G.OPS || {}; G.OPS.CleanAdapter = API;
 })(typeof window !== "undefined" ? window : globalThis);

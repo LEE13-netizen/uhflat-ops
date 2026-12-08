@@ -221,7 +221,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
       }
       opsBook = C.emptyBook(); const ob = opsBook;
       ob.priceHist = Array.isArray(priceDoc.hist) ? priceDoc.hist : [];
-      ob.delivOn = Object.assign({ main: true, annex: false }, priceDoc.delivOn || {});
+      ob.delivOn = Object.assign(C.DELIV_DEFAULT(), priceDoc.delivOn || {});
       ob.ovr = opsLocal.ovr || {}; ob.delivery = opsLocal.delivery || {};
       ob.settle = file.settle;
       noRec = [];
@@ -485,7 +485,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
         await S.api.putCleanCfg("clean_vendor", patch.vendor);
       } else {
         const hist = patch.hist.slice().sort((x, y) => (x.from < y.from ? -1 : 1)).slice(-200);
-        await S.api.putCleanCfg("clean_prices", { hist, delivOn: Object.assign({ main: true, annex: false }, priceDoc && priceDoc.delivOn) });
+        await S.api.putCleanCfg("clean_prices", { hist, delivOn: Object.assign(C.DELIV_DEFAULT(), priceDoc && priceDoc.delivOn) });
       }
       priceDoc = Object.assign({}, priceDoc, patch); $("priceMsg").innerHTML = `<span class="saved">✓ ${esc(msg)}</span>`; await loadMonth(loadedYm);
     } catch (e) { $("priceMsg").innerHTML = `<span class="failed">! ${esc(e.message)}</span>`; }
@@ -501,7 +501,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
   // 예전 자리 값을 기준값으로 옮김(예전 값은 지우지 않음). 새 단가 · 업체를 저장할 때도 먼저 옮겨, 한쪽만 옮겨지고 나머지가 안 보이게 되는 일을 막는다
   async function moveLegacy(S) {
     if (!legacy) return;
-    if (legacy.hist.length) await S.api.putCleanCfg("clean_prices", { hist: legacy.hist.slice().sort((x, y) => (x.from < y.from ? -1 : 1)).slice(-200), delivOn: Object.assign({ main: true, annex: false }, legacy.delivOn) });
+    if (legacy.hist.length) await S.api.putCleanCfg("clean_prices", { hist: legacy.hist.slice().sort((x, y) => (x.from < y.from ? -1 : 1)).slice(-200), delivOn: Object.assign(C.DELIV_DEFAULT(), legacy.delivOn) });
     if (legacy.vendor) await S.api.putCleanCfg("clean_vendor", legacy.vendor);
     legacy = null;
   }

@@ -229,6 +229,8 @@ function makeBook(day) {
   const dv = await p5.evaluate(d1 => { const B = window.__settleCleanOps(), C = SettleClean, D = OPS.Settle.clean.DEFAULT_PRICES; const auto = C.delivery(B, d1, 'main'), annOff = C.delivery(B, d1, 'annex'), amtOff = C.dayAmount(B, d1, 'annex');
     B.delivOn.annex = true; const annOn = C.delivery(B, d1, 'annex'), amtOn = C.dayAmount(B, d1, 'annex'), want = D.annex['Family Suite'].청소 + D.annex.배달; B.delivOn.annex = false;
     B.delivery[d1] = { main: 3 }; const man = C.delivery(B, d1, 'main'); delete B.delivery[d1]; return { auto, annOff, amtOff, annOn, amtOn, want, man }; }, d1);
+  const dflt = await p5.evaluate(() => { const C = SettleClean, b = C.emptyBook(); return { on: C.delivOn(b, 'annex') && C.delivOn(b, 'main'), stored: (window.__settleCleanOps().delivOn || {}).annex }; });
+  rec('신관 배달 정산 기본값 = 켜짐(저장된 값이 없을 때, 대표 결정 73) · 저장된 "꺼짐"은 그대로 따름', dflt.on === true && dflt.stored === false, JSON.stringify(dflt));
   rec('더티룸: 본관 배달 = 표시 1(불출 완료 2건과 무관) · 신관 = 표시 1 → 신관 배달 정산 꺼짐이면 0(확인 필요) · 켜면 배달 1(신관 배달 단가) · "실제" 직접 입력 3이 우선', dv.auto === 1 && dv.annOff === 0 && dv.annOn === 1 && dv.amtOn === dv.want && dv.amtOn > dv.amtOff && dv.man === 3, JSON.stringify(dv));
   rec('기록 없는 날 = 숫자 없음 + 확인 필요 표시, 업체 이름은 설정 한 곳에서', auto.d3 && /기록 없는 날 \d+일 = 확인 필요/.test(auto.src) && /가짜업체/.test(auto.vendor), auto.src.replace(/\s+/g, ' ').slice(0, 90));
   await p5.selectOption('#daySel', d3); await p5.waitForTimeout(200);

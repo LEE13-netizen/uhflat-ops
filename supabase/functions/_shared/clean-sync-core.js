@@ -78,13 +78,50 @@
     return out;
   }
 
+
+  // ---- 보내기 방식(2026-12-09 방식 변경, 설계 14장): 스크립트가 보낸 값을 서버가 다시 검사 ----
+  // 파일이 정해 둔 폴더 아래인가. chain = 파일의 상위 폴더 사슬 [월 폴더, 연도 폴더, 맨 위, …](ID만). 3단계까지 본다(맨 위 폴더를 설정 값으로 써도 됨)
+  function rootOk(file, chain, root) {
+    if (!root) return false;
+    if ((file && file.parents || []).includes(root)) return true;
+    return (chain || []).slice(0, 3).includes(root);
+  }
+  // A1 범위 → { sheet, r1, c1, r2, c2 }(1부터). 끝이 없으면(C13:L) 행 끝 = 무한
+  const colN = L => [...L].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
+  function boundsOf(a1) {
+    const m = /^('(?:[^']|'')+'|[^!]+)!\$?([A-Z]+)\$?(\d+)(?::\$?([A-Z]+)\$?(\d*))?$/.exec(String(a1));
+    if (!m) return null;
+    return { sheet: m[1], c1: colN(m[2]), r1: +m[3], c2: m[4] ? colN(m[4]) : colN(m[2]), r2: m[5] ? +m[5] : (m[4] ? Infinity : +m[3]) };
+  }
+  // 서버가 요청한 범위(req)와 스크립트가 보낸 값(got = valueRanges)을 맞춘다.
+  //   범위 글자는 서버 것으로 바꾸고(스크립트가 다른 칸 이름을 붙여 보내도 허용 칸 자리에만 놓임), 값은 요청한 줄 · 칸 수까지만 자른다.
+  //   → 비번 · 연락처 칸 값이 와도 저장 · 해석에 들어가지 않는다. 개수가 다르면 거절.
+  function fitRanges(req, got) {
+    if (!Array.isArray(got) || got.length !== req.length) return null;
+    const out = [];
+    for (let i = 0; i < req.length; i++) {
+      const b = boundsOf(req[i]); if (!b) return null;
+      const rows = Array.isArray(got[i] && got[i].values) ? got[i].values : [];
+      const h = b.r2 - b.r1 + 1, w = b.c2 - b.c1 + 1;
+      out.push({ range: req[i], values: rows.slice(0, h).map(r => (Array.isArray(r) ? r : []).slice(0, w).map(v => (typeof v === "number" || typeof v === "boolean") ? v : String(v == null ? "" : v).slice(0, 500))) });
+    }
+    return out;
+  }
+  // 스크립트가 알린 실패 종류(고정 목록) → 화면에 보일 글. 스크립트가 보낸 글은 쓰지 않는다(값이 섞일 수 있음)
+  const PUSH_FAIL = {
+    gperm: "스크립트 계정이 청소표를 볼 수 없습니다 — 그 계정의 폴더 권한 · 스크립트 권한 확인",
+    gquota: "구글 사용 한도 초과",
+    google: "구글 응답 오류",
+    script: "청소표 스크립트 오류 — 스크립트 실행 기록 확인",
+  };
+
   // 서버 함수가 DB 함수(gsheet_apply_clean)에 넘길 묶음
   function applyPayload(d, meta) {
     return { date: meta.date, set: d.set, del: d.del, revert: d.revert, seen: d.seen, changes: d.changes,
              file: { id: meta.fileId, name: meta.fileName, modified: meta.modified }, ms: meta.ms || 0, why: meta.why || "" };
   }
 
-  const API = { kstDate, kstHour, addDays, fileNameOf, driveQuery, pickFile, checkDate, diff, applyPayload, fnv, EARLY_HOUR };
+  const API = { kstDate, kstHour, addDays, fileNameOf, driveQuery, pickFile, checkDate, diff, applyPayload, fnv, EARLY_HOUR, rootOk, boundsOf, fitRanges, PUSH_FAIL };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   G.OPS = G.OPS || {}; G.OPS.CleanSyncCore = API;
 })(typeof window !== "undefined" ? window : globalThis);

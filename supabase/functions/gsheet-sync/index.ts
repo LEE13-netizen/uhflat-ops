@@ -1,15 +1,19 @@
-// 구글 청소표 자동 연동(DB 규칙 0041) — 서버 함수. 설계: docs/구글연동-0041-설계.md
-//   부르는 곳: ① pg_cron 5분마다(pg_net, 머리글 x-sync-secret) ② 화면 [지금 반영](로그인 토큰, 부서장급 · 프론트, 1분에 1번)
-//   하는 일: 서비스 계정(읽기만) → Drive에서 오늘 "MMDD 청소표" 찾기 → 바뀌었으면 Sheets에서 허용 칸만 읽기
-//            → 파일 올리기와 같은 해석 코드(_shared/seocho-ct.js · rooms.js — js/의 글자 그대로 사본) → 직전 청소표와 방별 비교
-//            → DB 함수 gsheet_apply_clean 한 번(저장 · 결정 33 되돌림 · 반영 기록 · 상태 · 0039 감사 동작자 "구글 연동")
-//   비밀(Supabase 함수 비밀에만, 저장소 · 채팅 금지): GOOGLE_SA_JSON(서비스 계정 JSON) · GDRIVE_CLEAN_FOLDER(상위 폴더 ID) · SYNC_CALL_SECRET
+// 구글 청소표 자동 연동(DB 규칙 0041) — 서버 함수. 설계: docs/구글연동-0041-설계.md (14장 = 지금 방식)
+//   (2026-12-09 방식 변경, 대표 결정 — Ops 질문 97 "나") 서버가 구글에서 끌어오지 않는다. 회사 계정(청소표 폴더 읽기 권한)에서 도는
+//   Apps Script(tools/gsheet-push/Code.gs)가 5분마다 보낸다(push). 서버는 받은 것을 다시 검사하고, 판단 · 저장은 그대로 한다.
+//   단계(본문 JSON step):
+//     plan → 오늘 파일 검색식(이름 · 시각만)
+//     file → 스크립트가 찾은 파일 목록 + 상위 폴더 사슬 → 오늘 파일 고르기 · 폴더 확인 · 수정 시각 같으면 "변경 없음"으로 끝 / 아니면 읽을 칸 목록(허용 칸만)
+//     data → 그 칸의 값 → 범위 글자를 서버 것으로 바꾸고 크기를 잘라(fitRanges) → 파일 올리기와 같은 해석 → 방별 비교 → gsheet_apply_clean 한 번
+//     fail → 스크립트 쪽 구글 오류 종류(고정 목록)만 기록
+//   부르는 곳: 스크립트만(머리글 x-sync-secret). 화면 [지금 반영]은 없앰(서버가 구글을 부를 수 없음, 설계 14-3).
+//   비밀(Supabase 함수 비밀에만, 저장소 · 채팅 금지): SYNC_CALL_SECRET(스크립트 [설정 시작]이 만든 값) · GDRIVE_CLEAN_FOLDER(청소표 폴더 ID, 3단계 위까지 확인).
+//     SYNC_CALL_SECRET이 없으면 Vault 'gsheet_sync_secret'과 DB 함수 gsheet_call_ok로 비교(옛 배치와 맞춤).
 //   시험 환경 이름 바꾸기: 시험 프로젝트 주소일 때만, 기본 켜짐(OPS_FAKE_NAMES = "0"이면 끔. clean-adapter fakeNamesOn).
-//   호출 비밀: Vault 'gsheet_sync_secret'(예약 작업이 보내는 값과 같은 곳 — 한 곳 관리)과 DB 함수 gsheet_call_ok로 비교. 함수 비밀 SYNC_CALL_SECRET이 있으면 그것을 씀.
 //   로그 · 오류 글에 시트 값(이름 · 메모 · 연락처)을 넣지 않는다 — 종류 코드 · 칸 위치 · 파일 이름만.
-//   배포: verify_jwt 끔(pg_cron이 로그인 토큰 없이 부름). 대신 아래 둘 중 하나가 맞아야 실행한다.
+//   배포: verify_jwt 끔(스크립트는 Supabase 로그인 토큰이 없음). 대신 비밀 머리글이 맞아야 실행한다.
 import * as XLSX from "npm:xlsx@0.18.5";
-import { adminClient, caller, json, cors } from "../_shared/common.ts";
+import { adminClient, json, cors } from "../_shared/common.ts";
 
 (globalThis as any).XLSX = XLSX;
 await import("../_shared/seocho-ct.js");
@@ -18,8 +22,6 @@ await import("../_shared/clean-adapter.js");
 await import("../_shared/clean-sync-core.js");
 const OPS = (globalThis as any).OPS;
 const AD = OPS.CleanAdapter, CORE = OPS.CleanSyncCore, CT = OPS.SeochoCT, ROOMS = OPS.Rooms;
-
-const SCOPE = "https://www.googleapis.com/auth/spreadsheets.readonly https://www.googleapis.com/auth/drive.metadata.readonly";
 
 class SyncError extends Error { constructor(public code: string, msg: string) { super(msg); } }
 
@@ -31,77 +33,52 @@ function same(a: string, b: string) {
   return d === 0;
 }
 
-// ---- 구글 접근 토큰(서비스 계정 JWT, RS256) ----
-const b64u = (b: Uint8Array | string) => btoa(typeof b === "string" ? b : String.fromCharCode(...b)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
-async function googleToken(): Promise<string> {
-  let sa: { client_email: string; private_key: string };
-  try { sa = JSON.parse(Deno.env.get("GOOGLE_SA_JSON") || ""); } catch { throw new SyncError("nokey", "서비스 계정 열쇠가 설정되지 않았습니다"); }
-  if (!sa.client_email || !sa.private_key) throw new SyncError("nokey", "서비스 계정 열쇠 모양이 올바르지 않습니다");
-  const now = Math.floor(Date.now() / 1000);
-  const head = b64u(JSON.stringify({ alg: "RS256", typ: "JWT" }));
-  const body = b64u(JSON.stringify({ iss: sa.client_email, scope: SCOPE, aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 }));
-  const der = Uint8Array.from(atob(sa.private_key.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "")), c => c.charCodeAt(0));
-  const key = await crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
-  const sig = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(head + "." + body)));
-  const r = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: head + "." + body + "." + b64u(sig) }),
-  });
-  if (!r.ok) throw new SyncError("auth", "구글 로그인 실패(" + r.status + ")");
-  return (await r.json()).access_token;
-}
-async function gget(tok: string, url: string) {
-  const r = await fetch(url, { headers: { Authorization: "Bearer " + tok } });
-  if (r.status === 403 || r.status === 404) throw new SyncError("perm", "청소표를 읽을 권한이 없습니다(" + r.status + ") — 상위 폴더 공유 확인");
-  if (r.status === 429) throw new SyncError("quota", "구글 사용 한도 초과(429)");
-  if (!r.ok) throw new SyncError("google", "구글 응답 오류(" + r.status + ")");
-  return await r.json();
-}
-const DRIVE = "https://www.googleapis.com/drive/v3/files";
-const SHEETS = "https://sheets.googleapis.com/v4/spreadsheets/";
-const batchGet = (tok: string, id: string, ranges: string[]) =>
-  gget(tok, SHEETS + encodeURIComponent(id) + "/values:batchGet?" + new URLSearchParams([
-    ...ranges.map(r => ["ranges", r]), ["valueRenderOption", "UNFORMATTED_VALUE"], ["dateTimeRenderOption", "SERIAL_NUMBER"], ["majorDimension", "ROWS"],
-  ]).toString());
+const MAX_BODY = 2_000_000;   // 청소표 허용 칸은 수십 KB — 넘으면 거절
+const FIELDS = "files(id,name,createdTime,modifiedTime,parents)";
 
-// 파일이 정해 둔 상위 폴더 아래(월 폴더 → 상위 폴더)인지
-async function underRoot(tok: string, file: { parents?: string[] }, root: string) {
-  for (const p of file.parents || []) {
-    if (p === root) return true;
-    const f = await gget(tok, DRIVE + "/" + encodeURIComponent(p) + "?fields=id,parents&supportsAllDrives=true");
-    if ((f.parents || []).includes(root)) return true;
+// 받은 파일 목록 정리(필요한 칸만, 글자 길이 제한)
+function cleanFiles(files: any): any[] {
+  return (Array.isArray(files) ? files : []).slice(0, 10).map((f: any) => ({
+    id: String(f && f.id || "").slice(0, 100), name: String(f && f.name || "").slice(0, 100),
+    createdTime: String(f && f.createdTime || ""), modifiedTime: String(f && f.modifiedTime || ""),
+    parents: (Array.isArray(f && f.parents) ? f.parents : []).slice(0, 5).map((x: any) => String(x).slice(0, 100)),
+  })).filter((f: any) => f.id);
+}
+
+// 오늘 파일 고르기 + 폴더 확인(file · data 단계 공통)
+function chooseFile(b: any, root: string, t0: number) {
+  const files = cleanFiles(b.files);
+  const pick = CORE.pickFile(files, t0);
+  if (!pick.ok) {
+    if (pick.code === "nofile" && !files.length) throw new SyncError("nofile", pick.msg + " — 스크립트 계정이 청소표 폴더를 볼 수 있는지도 확인");
+    throw new SyncError(pick.code, pick.msg);
   }
-  return false;
+  const chain = (b.chains && Array.isArray(b.chains[pick.file.id]) ? b.chains[pick.file.id] : []).map((x: any) => String(x));
+  if (!CORE.rootOk(pick.file, chain, root)) throw new SyncError("folder", "청소표 폴더 밖의 파일입니다(" + pick.file.name + ")");
+  return pick;
 }
 
-async function run(admin: any, why: string) {
-  const t0 = Date.now();
+async function run(admin: any, b: any, t0: number) {
   const root = Deno.env.get("GDRIVE_CLEAN_FOLDER") || "";
-  if (!root) throw new SyncError("nofolder", "청소표 상위 폴더가 설정되지 않았습니다");
+  if (!root) throw new SyncError("nofolder", "청소표 폴더가 설정되지 않았습니다");
   const { data: st } = await admin.from("sync_state").select("file_id, file_modified, layout").eq("source", "clean").maybeSingle();
-  const tok = await googleToken();
-  // 1) 오늘 파일 찾기(이름 · 시각만)
-  const list = await gget(tok, DRIVE + "?" + new URLSearchParams({
-    q: CORE.driveQuery(t0), fields: "files(id,name,createdTime,modifiedTime,parents)", pageSize: "10",
-    corpora: "allDrives", includeItemsFromAllDrives: "true", supportsAllDrives: "true",
-  }).toString());
-  const pick = CORE.pickFile(list.files, t0);
-  if (!pick.ok && pick.code === "nofile") {   // 파일이 없을 때 상위 폴더도 안 보이면 = 공유 문제(파일 없음과 구분, 2026-12-08 시험 DB 첫 실행에서 나온 일)
-    const r = await fetch(DRIVE + "/" + encodeURIComponent(root) + "?fields=id&supportsAllDrives=true", { headers: { Authorization: "Bearer " + tok } });
-    if (r.status === 403 || r.status === 404) throw new SyncError("share", "청소표 상위 폴더를 볼 수 없습니다 — 서비스 계정에 폴더 공유(뷰어)가 됐는지 확인");
-  }
-  if (!pick.ok) throw new SyncError(pick.code, pick.msg);
-  const f = pick.file;
-  if (st && st.file_id === f.id && st.file_modified === f.modifiedTime) {   // 수정 시각이 같으면 시트를 읽지 않는다(성공으로 침 — 멈춤 경고 기준)
-    await admin.rpc("gsheet_sync_mark", { p: { status: "nochange", why } });
-    return { status: "nochange", why };
-  }
-  if (!(st && st.file_id === f.id) && !(await underRoot(tok, f, root))) throw new SyncError("folder", "청소표 폴더 밖의 파일입니다(" + f.name + ")");
-  // 2) 머리글 모양 확인 → 3) 허용 칸만 읽기(메모 칸 포함 — 대표 결정 Q1 = 가, 판정만)
   const layout = (st && st.layout) || AD.LAYOUT;
-  const hc = AD.checkHeader(layout, AD.headRowsOf(await batchGet(tok, f.id, AD.headerRanges(layout))));
+  const pick = chooseFile(b, root, t0);
+  const f = pick.file;
+  const head = AD.headerRanges(layout), data = AD.dataRanges(layout, { memo: true });   // 허용 칸만(4장) — 스크립트에는 칸 목록이 없다
+  if (b.step === "file") {
+    if (st && st.file_id === f.id && st.file_modified === f.modifiedTime) {   // 수정 시각이 같으면 시트를 읽지 않는다(성공으로 침 — 멈춤 경고 기준)
+      await admin.rpc("gsheet_sync_mark", { p: { status: "nochange", why: "push" } });
+      return { status: "nochange" };
+    }
+    return { status: "need", fileId: f.id, ranges: { head, data } };
+  }
+  // data 단계: 범위 글자 · 크기를 서버 기준으로 맞춘다(스크립트가 다른 칸을 보내도 허용 칸 자리에만 놓이고 잘림)
+  const vr = CORE.fitRanges(head.concat(data), b.values);
+  if (!vr) throw new SyncError("shape", "보낸 칸 수가 요청과 다릅니다 — 스크립트가 저장소 것과 같은지 확인");
+  const hc = AD.checkHeader(layout, AD.headRowsOf({ valueRanges: vr.slice(0, head.length) }));
   if (!hc.ok) throw new SyncError("header", "청소표 칸 위치가 바뀌었습니다: " + hc.why.slice(0, 3).join(" / "));
-  const wb = AD.toWorkbook(await batchGet(tok, f.id, AD.dataRanges(layout, { memo: true })), XLSX, layout);
+  const wb = AD.toWorkbook({ valueRanges: vr.slice(head.length) }, XLSX, layout);
   const learned = CT.learnFromCleanSheet(wb);
   const dc = CORE.checkDate(learned, pick.date);
   if (!dc.ok) throw new SyncError(dc.code, dc.msg);
@@ -113,37 +90,43 @@ async function run(admin: any, why: string) {
   // 5) 직전 청소표와 비교 → DB 함수 한 번
   const { data: seen } = await admin.rpc("gsheet_seen_get", { p_date: pick.date });
   const d = CORE.diff(seen || null, patch);
-  const p = CORE.applyPayload(d, { date: pick.date, fileId: f.id, fileName: f.name, modified: f.modifiedTime, ms: Date.now() - t0, why });
+  const p = CORE.applyPayload(d, { date: pick.date, fileId: f.id, fileName: f.name, modified: f.modifiedTime, ms: Date.now() - t0, why: "push" });
   const { data: res, error } = await admin.rpc("gsheet_apply_clean", { p });
   if (error) throw new SyncError("db", "저장 실패(" + (error.code || "") + ")");
-  return Object.assign({ status: d.changed ? "ok" : "nochange", why }, res || {});
+  return Object.assign({ status: d.changed ? "ok" : "nochange" }, res || {});
 }
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json(405, { error: "POST만 받습니다" });
   const admin = adminClient();
-  // 누가 불렀나: ① 예약 작업(비밀 머리글) ② 로그인한 부서장급 · 프론트([지금 반영])
+  // 부르는 사람 = 스크립트(비밀 머리글)만
   const secret = Deno.env.get("SYNC_CALL_SECRET") || "", given = req.headers.get("x-sync-secret") || "";
-  let why = "";
-  if (given && (secret ? same(given, secret) : (await admin.rpc("gsheet_call_ok", { p_secret: given })).data === true)) why = "cron";
-  else {
-    const u = await caller(req, admin);
-    if (!u) return json(401, { error: "로그인이 필요합니다" });
-    const { data: may } = await admin.rpc("gsheet_may_trigger", { p_uid: u.id });
-    if (!may) return json(403, { error: "청소표 반영은 키핑 부서장 · 책임 매니저 · 프론트 · OWNER만 누를 수 있습니다" });
-    why = "button";
+  const okCaller = given && (secret ? same(given, secret) : (await admin.rpc("gsheet_call_ok", { p_secret: given })).data === true);
+  if (!okCaller) return json(401, { error: "호출 비밀이 맞지 않습니다" });
+  const raw = await req.text();
+  if (raw.length > MAX_BODY) return json(413, { error: "보낸 내용이 너무 큽니다" });
+  let b: any;
+  try { b = JSON.parse(raw || "{}"); } catch { return json(400, { error: "JSON이 아닙니다" }); }
+  const t0 = Date.now();
+  if (b.step === "plan") return json(200, { status: "plan", q: CORE.driveQuery(t0), fields: FIELDS });
+  if (b.step === "fail") {   // 스크립트 쪽 구글 오류: 고정 목록의 종류만 받는다(스크립트가 보낸 글은 쓰지 않음)
+    const code = Object.prototype.hasOwnProperty.call(CORE.PUSH_FAIL, b.code) ? b.code : "script";
+    await admin.rpc("gsheet_sync_mark", { p: { status: "fail", code, msg: CORE.PUSH_FAIL[code], why: "push" } });
+    return json(200, { status: "fail", code });
   }
-  // 1분에 1번만(예약 작업과 단추가 겹쳐도) — DB가 판단
-  const { data: go } = await admin.rpc("gsheet_try_start", { p_why: why });
-  if (!go) return json(200, { status: "skip", why });
+  if (b.step !== "file" && b.step !== "data") return json(400, { error: "step = plan · file · data · fail" });
+  if (b.step === "file") {   // 1분에 1번만 — DB가 판단(트리거가 겹쳐 돌아도)
+    const { data: go } = await admin.rpc("gsheet_try_start", { p_why: "push" });
+    if (!go) return json(200, { status: "skip" });
+  }
   try {
-    return json(200, await run(admin, why));
+    return json(200, await run(admin, b, t0));
   } catch (e) {
     const code = e instanceof SyncError ? e.code : "error";
     const msg = e instanceof SyncError ? e.message : "알 수 없는 오류";   // 다른 오류의 원문은 시트 값이 섞일 수 있어 내보내지 않는다
     if (!(e instanceof SyncError)) console.error("gsheet-sync: 알 수 없는 오류(종류: " + (e && (e as Error).name) + ")");
-    await admin.rpc("gsheet_sync_mark", { p: { status: "fail", code, msg, why } });
+    await admin.rpc("gsheet_sync_mark", { p: { status: "fail", code, msg, why: "push" } });
     return json(200, { status: "fail", code, msg });
   }
 });

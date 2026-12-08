@@ -25,11 +25,12 @@ begin
     (u_owner, '오너', 'super_admin', dfo, false), (u_fo, '프론트', 'staff', dfo, false), (u_hk, '키핑', 'staff', dhk, false),
     (u_hkh, '키핑장', 'dept_admin', dhk, false), (u_hkl, '키핑책임', 'staff', dhk, true), (u_fmh, '시설장', 'dept_admin', dfm, false);
 
-  -- 1) 예약 작업 2개
-  select count(*) into n from cron.job where jobname in ('gsheet-clean', 'gsheet-purge');
-  if n = 2 then out := out || E'\n[PASS] 예약 작업 2개(5분 · 매일)'; else fails := fails + 1; out := out || E'\n[FAIL] 예약 작업 ' || n; end if;
-  if (select schedule from cron.job where jobname = 'gsheet-clean') = '*/5 * * * *' and (select command from cron.job where jobname = 'gsheet-clean') like '%vault.decrypted_secrets%' then
-    out := out || E'\n[PASS] 5분마다 · 주소와 비밀은 Vault에서(저장소에 없음)'; else fails := fails + 1; out := out || E'\n[FAIL] 예약 작업 모양'; end if;
+  -- 1) 예약 작업: 정리 1개만(5분 호출은 스크립트가 대신 — 설계 14장)
+  select count(*) into n from cron.job where jobname = 'gsheet-purge';
+  if n = 1 and not exists (select 1 from cron.job where jobname = 'gsheet-clean') then out := out || E'\n[PASS] 예약 작업: 매일 정리 1개 · 5분 호출 없음(보내기 방식)'; else fails := fails + 1; out := out || E'\n[FAIL] 예약 작업 모양'; end if;
+  insert into public.sync_runs (status, why) values ('fail', 'push');
+  if exists (select 1 from public.sync_runs where why = 'push') then out := out || E'\n[PASS] 반영 기록: why = push 받음'; else fails := fails + 1; out := out || E'\n[FAIL] why push'; end if;
+  delete from public.sync_runs;
 
   -- 2) 허용 칸 검사
   ok := private.clean_sheet_keys_ok('{"set":{"cleanSheet":{"main-206":"객실청소"},"assign":{"main-206":"김가짜"},"requests":{"main-208":{"from":"11:00","to":"13:00"}}},"del":{"assign":["annex-1004"]}}');

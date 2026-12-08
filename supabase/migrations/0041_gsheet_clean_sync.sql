@@ -1,4 +1,6 @@
--- 0041 구글 청소표 자동 연동(서버 연동 · 읽기만) — 반영 기록 · 상태 · 저장 함수 · 5분 예약 작업
+-- 0041 구글 청소표 자동 연동(읽기만) — 반영 기록 · 상태 · 저장 함수 · 정리 예약 작업
+--   (2026-12-09 방식 변경, 대표 결정 — Ops 질문 97 "나", 설계 14장) 회사 계정 Apps Script가 5분마다 서버 함수로 보낸다(push).
+--   그래서 5분 호출 예약 작업(gsheet-clean)과 pg_net은 쓰지 않는다. 표 · 저장 함수 · 감사 · 권한은 그대로.
 --   근거: CLAUDE.md 2026-12-08 "추가 승인 ②" 질문 39 · 46 = 가(시험 DB 진행 · PR 합치기 승인, 운영 적용은 합친 뒤 백업 · 적용 직전 대표 알림)
 --         설계 docs/구글연동-0041-설계.md 11-0 결정: Q1 = 가(메모 판정만 · 원문 저장 0) · Q2 = 가(담당이 바뀐 방만 되돌림) · Q3 = 가(pg_cron · pg_net) · Q6 = 가
 --   순서: 0034 → 0028 → 0039 → 0041 → 0042 → 0040(결정 59). 0039(감사 기록)가 이미 있다는 전제.
@@ -11,17 +13,16 @@
 --                                 + 결정 33 되돌림(시작 안 한 방의 roomSvc.asg) + 반영 기록 + 상태. 한 트랜잭션.
 --   public.gsheet_sync_mark(p) · gsheet_try_start · gsheet_seen_get · gsheet_may_trigger  서버 함수 보조(service_role만)
 --   private.clean_sheet_keys_ok(p)  허용 칸 검사 — 0040(키핑 부서장 청소표 올리기)이 같은 함수를 부른다(규칙 한 곳).
---   예약 작업: gsheet-clean(5분마다 서버 함수 호출) · gsheet-purge(매일 04:40 KST)
+--   예약 작업: gsheet-purge(매일 04:40 KST)만. (옛 gsheet-clean 5분 호출은 있으면 해제)
 -- 0039 감사 기록과의 관계(설계 7-1)
 --   roomDays · roomSvc 저장은 ops_docs라 0039 zz_biz_audit가 자동으로 남긴다. 저장 전에 set_config('ops.system_actor', 'gsheet')를 해 두어
 --   0039가 동작자 "구글 연동"으로 남긴다(Q7 = 가, 0039 biz_audit_row 쪽 한 줄). sync_runs · sync_state · gsheet_seen은 기록 표 자체라 감사 대상에서 뺀다.
 --   0039가 있든 없든 그대로 돈다: 이 규칙은 0039의 함수 · 표를 부르지 않는다(설정 값 하나만 둠). 0039가 있으면 zz_biz_audit가 저장을 기록하고,
 --   없으면 기록 없이 저장만 된다. (2026-12-08 시험 DB 확인: 0039 biz_audit_row는 아직 ops.system_actor를 읽지 않아 동작자 이름 없이 actor_kind = system으로 남음 → 0039 쪽 한 줄 필요)
--- 비밀(저장소에 넣지 않음): Vault 'gsheet_sync_url'(서버 함수 주소) · 'gsheet_sync_secret'(= 서버 함수 비밀 SYNC_CALL_SECRET). 없으면 예약 작업이 실패하고 멈춤 경고가 뜬다.
+-- 비밀(저장소에 넣지 않음): 서버 함수 비밀 SYNC_CALL_SECRET(스크립트가 만든 값). gsheet_call_ok(Vault 'gsheet_sync_secret' 비교)는 함수 비밀이 없을 때만 쓰는 예비.
 -- 여러 번 돌려도 같다. 되돌리기: supabase/rollback/0041_gsheet_clean_sync.down.sql
 
 create extension if not exists pg_cron;
-create extension if not exists pg_net;
 
 -- 1) 표 -------------------------------------------------------------------------
 create table if not exists public.sync_runs (
@@ -40,8 +41,11 @@ create table if not exists public.sync_runs (
   ms integer,
   constraint sync_runs_source check (source in ('clean')),
   constraint sync_runs_status check (status in ('ok', 'fail')),
-  constraint sync_runs_why check (why in ('cron', 'button', ''))
+  constraint sync_runs_why check (why in ('push', 'cron', 'button', ''))
 );
+-- 이미 있는 표(시험 DB 첫 판)도 'push'를 받게
+alter table public.sync_runs drop constraint if exists sync_runs_why;
+alter table public.sync_runs add constraint sync_runs_why check (why in ('push', 'cron', 'button', ''));
 create index if not exists sync_runs_at_idx on public.sync_runs (source, at desc);
 comment on table public.sync_runs is '구글 연동 반영 기록(0041). 추가만 됨. 바뀐 방 · 칸 이름만(값은 0039 감사 기록). 1년 보관';
 alter table public.sync_runs enable row level security;
@@ -277,13 +281,5 @@ revoke execute on function private.gsheet_purge() from public, anon, authenticat
 do $c$
 begin
   perform cron.unschedule(j.jobid) from cron.job j where j.jobname in ('gsheet-clean', 'gsheet-purge');
-  perform cron.schedule('gsheet-clean', '*/5 * * * *', $j$
-    select net.http_post(
-      url := (select decrypted_secret from vault.decrypted_secrets where name = 'gsheet_sync_url'),
-      headers := jsonb_build_object('Content-Type', 'application/json',
-                   'x-sync-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'gsheet_sync_secret')),
-      body := '{}'::jsonb,
-      timeout_milliseconds := 60000)
-  $j$);
   perform cron.schedule('gsheet-purge', '40 19 * * *', $j$ select private.gsheet_purge() $j$);   -- 매일 04:40 KST(0028 guest_purge 04:10 · 0039 biz_audit_purge 04:20 · 0039 staff_purge 04:30과 겹치지 않게)
 end $c$;

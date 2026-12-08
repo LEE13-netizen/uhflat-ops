@@ -196,12 +196,12 @@ function makeBook(day) {
     const svc = {}, put = (d, id, o) => { svc[d + '__' + id] = Object.assign({ date: d, roomId: id }, o); };
     put(d1, 'main-1201', { done: st('객실청소', 'A') });
     put(d1, 'main-1202', { cleaned: st('객실청소', 'A(4인실)') });            // 퇴실: done 없이 cleaned만 → 인정
-    put(d1, 'main-1203', { done: st('재실청소', 'D') });
+    put(d1, 'main-1203', { done: Object.assign(st('재실청소', 'D'), { dirty: true }) });   // 더티룸(본관) → 재실 청소 1 + 배달 1 = D 재실 2회
     put(d1, 'main-1204', { reply: { type: 'refuse' } });                      // 청소 X → 정비X
     put(d1, 'main-1205', { done: { at: 1, by: '시험', uid: 'u1', role: 'HK' } }); // 종류 칸 없음(기록 형식 전) → 확인 필요
     put(d1, 'main-1206', { done: st('', 'C') });                              // 종류 "" → 확인 필요
     put(d1, 'main-1207', { co: { at: 1 } });                                  // 퇴실만, 완료 없음 → 확인 필요
-    put(d1, 'annex-101', { done: st('전체재실', 'FS(4인실)') });
+    put(d1, 'annex-101', { done: Object.assign(st('전체재실', 'FS(4인실)'), { dirty: true }) });   // 신관 더티룸 → 정산 안 함(확인 필요만)
     put(d2, 'main-1201', { done: st('객실청소', 'A') });
     const dels = { x1: { date: d1, roomId: 'main-1203', b: 'main', done: { at: 1 } }, x2: { date: d1, roomId: 'main-1201', b: 'main', cancel: { at: 1 } }, x3: { date: d1, roomId: 'annex-101', b: 'annex', done: { at: 1 } } };
     const rooms = {}; ['1201', '1202', '1203', '1204', '1205', '1206', '1207'].forEach(n => { rooms['main-' + n] = { b: 'main', no: n, type: '' }; }); rooms['annex-101'] = { b: 'annex', no: '101', type: 'FS' };
@@ -216,16 +216,18 @@ function makeBook(day) {
     const B = window.__settleCleanOps(), C = SettleClean, D = OPS.Settle.clean.DEFAULT_PRICES;
     const m1 = C.dayCounts(B, d1, 'main'), a1 = C.dayCounts(B, d1, 'annex'), m2 = C.dayCounts(B, d2, 'main');
     return { mA: m1.A.청소, mD: m1.D.재실, aFS: a1['Family Suite'].전체, m2A: m2.A.청소,
-      amt1: C.dayAmount(B, d1, 'main'), hand1: 2 * D.main.A.청소 + 1 * D.main.D.재실,     // A 청소 2 + D 재실 1(배달은 기준 확인 전이라 금액에 안 넣음) — d1은 새 단가 전(기본 단가)
+      amt1: C.dayAmount(B, d1, 'main'), hand1: 2 * D.main.A.청소 + 2 * D.main.D.재실,     // A 청소 2 + D 재실 2(재실 청소 1 + 더티룸 배달 1 = D 재실 단가 ×2, 불출 완료는 안 셈) — d1은 새 단가 전(기본 단가)
       amt2: C.dayAmount(B, d2, 'main'), hand2: 30000,                                     // d2부터 새 판(A 청소 30,000)
       amtA: C.dayAmount(B, d1, 'annex'), handA: D.annex['Family Suite'].청소,              // 신관 배달은 기본 꺼짐
       need: C.needs(B, d1).map(x => x.code).sort().join(','), x: B.days[d1].main.list.filter(x => x.status === 'skip').length,
       d3: !B.days[d3], src: document.getElementById('srcLine').textContent, vendor: document.getElementById('vendor').textContent };
   }, [d1, d2, d3]);
-  rec('OPS 자동: 완료 기록으로 건수(퇴실 cleaned만 있어도 인정, 배달은 기준 확인 전이라 D 재실에 안 더함)', auto.mA === 2 && auto.mD === 1 && auto.aFS === 1 && auto.m2A === 1, JSON.stringify({ A: auto.mA, D: auto.mD, FS: auto.aFS, d2A: auto.m2A }));
+  rec('OPS 자동: 완료 기록으로 건수(퇴실 cleaned만 있어도 인정, 본관 더티룸 1실 = D 재실 2회, 불출 완료는 안 셈)', auto.mA === 2 && auto.mD === 2 && auto.aFS === 1 && auto.m2A === 1, JSON.stringify({ A: auto.mA, D: auto.mD, FS: auto.aFS, d2A: auto.m2A }));
   rec('OPS 자동: 금액 = 손 계산(그날 단가 × 건수)', auto.amt1 === auto.hand1 && auto.amtA === auto.handA, `${auto.amt1} = ${auto.hand1} · 신관 ${auto.amtA} = ${auto.handA}`);
   rec('단가 바뀐 날 경계: 새 판 적용 시작일부터만 새 단가', auto.amt2 === auto.hand2 && auto.amt1 !== auto.amt2 * 2, `${d1} ${auto.amt1} · ${d2} ${auto.amt2}`);
-  rec('추측 안 함: 종류 없는 완료 · 종류 "" · 완료 없는 퇴실 · 배달 기준 확인 전(불출 참고) = 확인 필요, 청소 X = 정비X', auto.need === 'delivchk,delivchk,nokind,nokind,open' && auto.x === 1, `${auto.need} · 정비X ${auto.x}`);
+  rec('추측 안 함: 종류 없는 완료 · 종류 "" · 완료 없는 퇴실 · 신관 더티룸(정산 안 함) = 확인 필요, 청소 X = 정비X', auto.need === 'annexdirty,nokind,nokind,open' && auto.x === 1, `${auto.need} · 정비X ${auto.x}`);
+  const dv = await p5.evaluate(d1 => { const B = window.__settleCleanOps(), C = SettleClean; const auto = C.delivery(B, d1, 'main'), ann = C.delivery(B, d1, 'annex'); B.delivery[d1] = { main: 3 }; const man = C.delivery(B, d1, 'main'); delete B.delivery[d1]; return { auto, ann, man }; }, d1);
+  rec('더티룸: 본관 배달 = 더티룸 표시 1(불출 완료 2건과 무관) · 신관 0 · "실제" 직접 입력 3이 우선', dv.auto === 1 && dv.ann === 0 && dv.man === 3, JSON.stringify(dv));
   rec('기록 없는 날 = 숫자 없음 + 확인 필요 표시, 업체 이름은 설정 한 곳에서', auto.d3 && /기록 없는 날 \d+일 = 확인 필요/.test(auto.src) && /가짜업체/.test(auto.vendor), auto.src.replace(/\s+/g, ' ').slice(0, 90));
   await p5.selectOption('#daySel', d3); await p5.waitForTimeout(200);
   const d3t = await p5.textContent('#dayTables');

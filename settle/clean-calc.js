@@ -192,7 +192,7 @@
   function bOf(id, master) { const r = master && master.rooms && master.rooms[id]; const b = (r && r.b) || String(id || "").split("-")[0]; return b === "main" || b === "annex" ? b : null; }
   function noOf(id, master) { const r = master && master.rooms && master.rooms[id]; return String((r && r.no) || String(id || "").split("-").slice(1).join("-")); }
   function fromOps(book, day, svc, dels, master) {
-    const recs = { main: null, annex: null }, mk = b => recs[b] || (recs[b] = { src: "ops", counts: CL().emptyCounts(b), noShow: CL().emptyCounts(b), skipped: CL().emptyCounts(b), list: [], hasDelivCol: false, delivSum: 0, delivRef: 0, rows: 0, other: {}, issues: [] });
+    const recs = { main: null, annex: null }, mk = b => recs[b] || (recs[b] = { src: "ops", counts: CL().emptyCounts(b), noShow: CL().emptyCounts(b), skipped: CL().emptyCounts(b), list: [], hasDelivCol: false, delivSum: 0, dirty: 0, rows: 0, other: {}, issues: [] });
     let unknownB = 0;
     (svc || []).filter(d => d.date === day).forEach(d => {
       const id = d.roomId || String(d.id || "").split("__")[1] || "", b = bOf(id, master);
@@ -207,7 +207,11 @@
         if (!kind) { issue("nokind", "청소 대상 목록에 없던 객실을 완료함(종류 없음) — 종류 확인"); return; }
         const type = mapType(b, st.rtype || rt);
         if (!type) { issue("notype", `객실구분 "${sv(st.rtype || rt) || "(빈칸)"}"을 정산 줄에 맞추지 못함 — 객실 마스터 확인`); return; }
-        R.list.push({ room, row: "", type, kind, status: "count", reason: "OPS 완료 기록", review: false, opt: "", done: true, memo: false, deliv: 0 });
+        // 더티룸(2026-12-08 대표 결정 43 · 49 = 가, 본관만): 청소 완료 때 [더티룸] 표시(done.dirty) = 재실 청소 1 + 배달 1 → 본관 D 재실에 배달 1을 더함
+        const dirty = !!(d.done && d.done.dirty === true);
+        if (dirty && b === "main") R.dirty++;
+        if (dirty && b !== "main") issue("annexdirty", "신관 더티룸 표시 — 정산에 넣지 않음(더티룸은 본관만, 12-08 대표 결정)");
+        R.list.push({ room, row: "", type, kind, status: "count", reason: "OPS 완료 기록" + (dirty ? " · 더티룸" : ""), review: false, opt: "", done: true, memo: false, deliv: dirty && b === "main" ? 1 : 0 });
         return;
       }
       const type = mapType(b, rt);
@@ -217,11 +221,10 @@
       if (d.reply && d.reply.type === "none") return skip("무응답 · 완료 없음(OPS)");
       if (d.co || d.start) issue("open", "청소를 시작했거나 퇴실했는데 완료 기록이 없음 — 완료 누락인지 확인");
     });
-    (dels || []).filter(x => x.date === day && x.done && !x.cancel && !x.fail).forEach(x => { const b = (x.b === "main" || x.b === "annex") ? x.b : bOf(x.roomId, master); if (b) mk(b).delivRef++; });
     BL.forEach(b => {
       const R = recs[b]; if (!R) return;
-      // 배달(문앞) 기준은 대표 확인 전(12-07: 11월 정산 탭 신관 배달 35건 vs 불출 하루 약 42건) → 금액에 넣지 않고 참고 건수만 확인 필요로
-      if (R.delivRef) R.issues.push({ code: "delivchk", room: "", row: "", text: `배달(문앞) 기준 확인 전 — 이 날 불출 완료 ${R.delivRef}건(참고, 금액에 넣지 않음). 실제 배달 횟수는 배달 줄 "실제"에 직접 넣기` });
+      // 배달(문앞) = 더티룸 표시 건수(본관). 불출 완료는 정산 기준이 아님(12-08 대표 결정 49 — 더티룸은 청소표의 배달 기입과 같음). 직접 입력("실제")이 있으면 그것이 우선(delivery())
+      if (b === "main") { R.hasDelivCol = true; R.delivSum = R.dirty; R.delivSrc = "dirty"; }
       R.list.forEach(x => { if (!x.type || !KINDS.includes(x.kind)) return; if (x.status === "count") R.counts[x.type][x.kind]++; });
       book.days[day] = book.days[day] || {};
       book.days[day][b] = R;

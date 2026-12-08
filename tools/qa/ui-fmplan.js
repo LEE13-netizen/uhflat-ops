@@ -115,13 +115,45 @@ const row = (L, title) => L.find(r => r.title.includes(title)) || { st: '없음'
     const n = await open(b, { role: 'fm', mobile: true, time: '2026-12-03T09:00:00+09:00', keep: ctx }); await login(n.page, { uid: 'u-m', name: '최시설', title: '시설 기사' }); await noDlg(n.page);
     V = await fmv(n.page);
     rec('⑤ 다음 날: 어제 [오늘 가능]을 누른 업무는 「시설 확인 전」으로 돌아가고 줄에 "어제 \'오늘 조치 가능\' → 넘김" · [오늘 가능] 단추가 다시 나옴', rowOf(ids.a).plan === 'none carry' && /어제 '오늘 조치 가능' → 넘김/.test(rowOf(ids.a).st) && rowOf(ids.a).btns[0] === '오늘 가능', `${rowOf(ids.a).plan} · ${rowOf(ids.a).st}`);
-    rec('⑤ 다음 날: 어제 시작해 둔 채 끝나지 않은 업무도 같은 규칙(넘김) · 넘긴 업무가 목록 위쪽', rowOf(ids.c).plan === 'none carry' && V.slice(0, 2).map(r => r.id).sort().join() === [ids.a, ids.c].sort().join(), V.map(r => r.plan).join(' | '));
+    rec('⑤ 다음 날: 어제 시작해 진행 중인 업무는 「오늘 조치 가능」 그대로 + "어제 시작"(안 한 일처럼 보이지 않음) · 큰 단추는 그대로 [✔ 완료 보고] · 넘긴 것 · 오래 끄는 것이 목록 위쪽', rowOf(ids.c).plan === 'today since' && /^어제 시작$/.test(rowOf(ids.c).st) && rowOf(ids.c).go === '✔ 완료 보고' && V.slice(0, 2).map(r => r.id).sort().join() === [ids.a, ids.c].sort().join(), `${rowOf(ids.c).plan} · ${rowOf(ids.c).st} · ${V.map(r => r.plan).join(' | ')}`);
+    const evAll = await col(n.page, 'taskEvents'), tc = (await col(n.page, 'tasks')).find(x => x.id === ids.c);
+    rec('⑤ 날이 바뀌어도 기록은 그대로: 어제의 시작 · 조치 판단 이력이 남아 있고 업무 상태 · 시작 시각도 그대로', evAll.some(e => e.taskId === ids.c && e.to === '진행 중') && evAll.filter(e => e.taskId === ids.a && e.action === '조치 판단').length === 3 && tc.status === '진행 중' && !!tc.startedAt, `이력 ${evAll.length}줄 · ${tc.status}`);
     const f2 = await open(b, { role: 'fo', time: '2026-12-03T09:01:00+09:00', keep: ctx }); await go(f2.page, 'work'); await f2.page.waitForTimeout(500);
     const r2 = row(await rows(f2.page), '판단 나중에');
     rec('⑤ 다음 날 프론트 업무 줄: "시설 확인 전 · 어제 \'오늘 조치 가능\' → 넘김"(어제의 약속이 초록으로 남지 않음)', r2.st === '시설 확인 전' && /시설 확인 전 · 어제 '오늘 조치 가능' → 넘김/.test(r2.meta), r2.meta);
+    const r3 = row(await rows(f2.page), '판단 바로시작');
+    rec('⑤ 다음 날 프론트 업무 줄: 진행 중인 업무는 "✓ 오늘 조치 가능 · 어제 시작"', r3.st === '✓ 오늘 조치 가능' && /오늘 조치 가능 · 어제 시작/.test(r3.meta), r3.meta);
     await n.page.click(`[data-fsrow="${ids.a}"] [data-fmact="plan"]`); await n.page.waitForTimeout(500); V = await fmv(n.page);
     rec('⑤ 다시 [오늘 가능] 1번 → 오늘 날짜로 「오늘 조치 가능」', rowOf(ids.a).plan === 'today' && /^✓ 오늘 조치 가능/.test(rowOf(ids.a).st), rowOf(ids.a).st);
     rec('화면 오류 없음(다음 날)', errs(n.log).length === 0 && errs(f2.log).length === 0, errs(n.log).concat(errs(f2.log)).join(' | ') || '없음');
+    await ctx.close();
+  }
+  { // ================= 시설(전체 화면 · 부서장급) — 남은 옛 이름(대표 결정 79) =================
+    const { ctx, page, log } = await open(b, { role: 'fm', time: D + 'T11:00:00+09:00' });
+    const ids = await page.evaluate(async () => { const C = window.OPS.Core, fo = { role: 'FO', name: '이프론', uid: 'u-f' }, fm = { role: 'FM', name: '김시설', uid: 'u-m' }; window.__guardRole = 'FO';
+      const a = await C.createTask({ kind: 'repair', title: '전체화면 이름 확인', category: '기타', priority: '일반', toDept: 'FM' }, fo), h = await C.createTask({ kind: 'repair', title: '전체화면 불가', category: '기타', priority: '일반', toDept: 'FM' }, fo);
+      window.__guardRole = 'FM'; await C.move(Object.assign({ id: h.id }, JSON.parse(localStorage.getItem('opsFrame:v1:tasks'))[h.id]), '보류', fm, '보류: 다음 근무', { hold: 'next' }); window.__guardRole = ''; return { a: a.id, h: h.id }; });
+    await go(page, 'work'); await page.waitForTimeout(500);
+    const chips = await page.evaluate(() => [...document.querySelectorAll('#chips [data-filter]')].map(e => e.textContent.replace(/\s+/g, ' ').trim()));
+    rec('⑥ 시설 「업무」 화면의 상태 거르기: "보류"가 아니라 "조치 불가"', chips.some(c => /^조치 불가( \d+)?$/.test(c)) && !chips.some(c => /보류/.test(c)), chips.join(' | '));
+    await page.click(`.task[data-open="${ids.a}"]`); await page.waitForTimeout(500);
+    const d1 = await page.evaluate(() => ({ acts: [...document.querySelectorAll('#dlgBody .acts [data-act]')].map(e => e.textContent.trim()), meta: (document.querySelector('#dlgBody .meta') || {}).textContent || '' }));
+    rec('⑥ 시설 업무 상세 창: 단추 이름 [조치 불가](「보류」 없음) · 상태 자리에 "시설 확인 전"', d1.acts.includes('조치 불가') && !d1.acts.includes('보류') && /시설 확인 전/.test(d1.meta) && !/접수/.test(d1.meta.split('등록')[0]), `${d1.acts.join('|')} · ${d1.meta.replace(/\s+/g, ' ').slice(0, 60)}`);
+    await page.click('#dlgBody .acts [data-act="보류"]'); await page.waitForTimeout(400);
+    const d2 = await page.evaluate(() => document.getElementById('dlgBody').textContent.replace(/\s+/g, ' ').trim());
+    rec('⑥ [조치 불가] → 이유 고르는 창(제목 "⛔ 조치 불가")', /⛔ 조치 불가/.test(d2) && /부품 대기/.test(d2) && !/보류/.test(d2), d2.slice(0, 60));
+    await page.evaluate(() => document.getElementById('dlg').close());
+    await page.click('#chips [data-filter="hold"]'); await page.waitForTimeout(400);
+    const hl = await page.evaluate(() => ({ h2: [...document.querySelectorAll('main h2, #view h2, h2')].map(e => e.textContent.replace(/\s+/g, ' ').trim()).filter(x => /조치 불가|보류/.test(x)), rows: [...document.querySelectorAll('.task[data-open] .meta .st')].map(e => e.textContent.trim()) }));
+    rec('⑥ 거른 목록: 제목 "조치 불가" · 줄마다 "⛔ 조치 불가" — 한 화면에 「보류」 글자 없음', hl.h2.some(x => /^조치 불가/.test(x)) && !hl.h2.some(x => /보류/.test(x)) && hl.rows.length > 0 && hl.rows.every(x => x === '⛔ 조치 불가'), `${hl.h2.join(' | ')} · ${hl.rows.join(',')}`);
+    rec('화면 오류 없음(시설 전체 화면)', errs(log).length === 0, errs(log).join(' | ') || '없음');
+    await ctx.close();
+  }
+  { // 다른 부서(키핑) 화면의 거르기 단추는 그대로 「보류」
+    const { ctx, page } = await open(b, { role: 'hk', time: D + 'T11:00:00+09:00' });
+    await go(page, 'work'); await page.waitForTimeout(500);
+    const chips = await page.evaluate(() => [...document.querySelectorAll('#chips [data-filter]')].map(e => e.textContent.replace(/\s+/g, ' ').trim()));
+    rec('⑥ 다른 부서(키핑) 화면의 거르기 단추는 그대로 "보류"', chips.some(c => /^보류( \d+)?$/.test(c)) && !chips.some(c => /조치 불가/.test(c)), chips.join(' | '));
     await ctx.close();
   }
   await b.close();

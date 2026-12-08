@@ -41,6 +41,11 @@ window.__naGuard = function (op, c, id, data, staff) {
   function check(c, id, old, neu) {
     const r = role();
     if (r === "MG" || r === "MN") return null;
+    if (c === "linenCfg") {   // 0031 린넨 기준표: SYSTEM OWNER · 키핑 부서장(개인 계정)만. 로그인 없는 시험판은 키핑 부서만
+      const A = window.OPS && window.OPS.Auth;
+      if (!(A ? (A.owner || (A.head && A.dept === "HK" && A.kind === "personal")) : r === "HK")) return "린넨 기준표 저장을 " + r + " 부서(키핑 부서장 아님)가 함";
+      return null;
+    }
     if (c === "tasks") {
       if (!old) {
         if ((neu.status || "") !== "접수") return "새 업무가 접수 상태가 아님(" + neu.status + ")";
@@ -54,7 +59,7 @@ window.__naGuard = function (op, c, id, data, staff) {
         if (s1 !== s0) {
           if (!(FLOW[s0] || []).includes(s1)) return "허용되지 않는 상태 이동 " + s0 + "→" + s1;
           const fd = old.fromDept, td = old.toDept;
-          const ok = (s0 === "완료 대기" || s0 === "완료") ? r === fd : s1 === "취소" ? r === fd : r === td;
+          const ok = (s0 === "완료 대기" || s0 === "완료") ? r === fd : s1 === "취소" ? r === fd : (r === td || (r === "FO" && ["진행 중", "완료 대기", "완료"].includes(s1)));   // 0032 프론트: 다른 부서가 받은 업무도 시작(재개) · 완료
           if (!ok) return r + " 부서가 " + s0 + "→" + s1 + "(요청 " + fd + "·받음 " + td + ")";
         }
       }

@@ -31,6 +31,8 @@ node "$QA/ww-test.js" "$ROOT" || FAIL=1
 say "3-1. 저장 창구: 바꾼 칸만 저장한 뒤 화면 사본 유지(전수 검사 ERR-004)"
 node "$QA/store-merge-test.js" "$ROOT" > "$W/store-merge.log" 2>&1 || FAIL=1
 grep -E "FAIL|결과|Error" "$W/store-merge.log"
+say "3-2. 저장 실패 안내: 한국어 문장 · 두 번 저장 막기(ERR-050)"
+node "$QA/saveerr-test.js" "$ROOT" || FAIL=1
 say "4. 청소표 담당 읽기"
 if (cd "$W" && npm i xlsx@0.18.5 jszip@3.10.1 --silent >/dev/null 2>&1); then (cd "$W" && cp "$QA/clean-sheet-parse-test.js" . && node clean-sheet-parse-test.js "$ROOT") || FAIL=1; say "4-0. 정산 계산(월 매출 · 나이트 오딧 가져오기)"; (cd "$W" && cp "$QA/settle-test.js" . && node settle-test.js "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; exit ${PIPESTATUS[0]}) || FAIL=1; else echo "건너뜀: xlsx 설치 불가"; fi
 say "4-1. 당일 입실 판정(예약표 → 청소 목록)"
@@ -91,7 +93,11 @@ PY2
     say "결과: 실패  (기록: $W)"; exit 1
   fi
   cp "$QA"/ui-*.js "$W/"; mkdir -p "$W/scripts"; cp "$QA"/ui-*.js "$W/scripts/"
-  for t in ui-scen ui-asg ui-asgtool ui-asgboard ui-fieldsimple ui-fieldsimple-fm ui-board ui-vip ui-autoreq ui-home ui-mgr ui-shift ui-hvmine ui-duty ui-r3 ui-ctl ui-s2 ui-color ui-s3 ui-snap ui-snapfail ui-brand ui-naudit ui-nlog ui-sales ui-fb ui-signup ui-loginen ui-ia ui-audit ui-hkfo ui-nextq ui-bwork ui-night ui-grade ui-tpl ui-hoff ui-handover ui-staynote ui-fmboost ui-faultphoto ui-stayfix ui-free ui-hidrow ui-resvask ui-crule ui-err067 ui-p1fix ui-title ui-stayreq ui-kind ui-donesnap ui-time ui-refresh ui-back ui-fmemo ui-na-port ui-na-srv ui-settle-month ui-settle-daily ui-settle-clean ui-settle-monthly ui-settle-db ui-settle-menu ui-impact; do
+  # 시험 목록 = tools/qa/ui-*.js 전부(이름순). 시험이 아닌 파일 · 따로 돌리는 파일은 그 파일 첫 줄에 "qa:skip 이유"를 적는다
+  # (2026-12-08 대표 결정 질문 20 · 화면 PR 대기 줄 개선 ②: 공용 목록 줄을 PR마다 고치다 충돌하던 것을 없앰)
+  UI_TESTS=$(cd "$QA" && for f in ui-*.js; do head -1 "$f" | grep -q 'qa:skip' || echo "${f%.js}"; done | LC_ALL=C sort)
+  echo "   시험 $(printf '%s\n' "$UI_TESTS" | grep -c .)개(tools/qa/ui-*.js 자동, 첫 줄 qa:skip 제외: $(cd "$QA" && for f in ui-*.js; do head -1 "$f" | grep -q 'qa:skip' && printf '%s ' "${f%.js}"; done))"
+  for t in $UI_TESTS; do
     echo "-- $t"; S="$W" timeout 600 node "$W/$t.js" > "$W/$t.log" 2>&1; RC=$?
     # 시험 스크립트가 중간에 죽으면(예외·시간 초과) FAIL 줄이 없어도 실패로 친다
     [ $RC -ne 0 ] && { echo "   시험 중단(종료 코드 $RC):"; grep -E "Error|Timeout|at " "$W/$t.log" | head -3 | sed 's/^/     /'; FAIL=1; }

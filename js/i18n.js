@@ -16,26 +16,26 @@
     // 현황판
     ["실시간 반영 중", "Live updates on"], ["마지막 변경", "last change"], ["내 저장", "my last save"], ["숙박 상태는 예약표", "stay status from reservation sheet"],
     ["이 기기에만 저장(다른 기기와 공유 안 됨)", "Saved on this device only (not shared)"],
-    ["화면에서 아직 안 본 것", ": not seen yet"], ["미확인", "New"], ["긴급 업무", "urgent task"], ["부서별 열린 업무", "open tasks by dept"], ["진행 중 불출", "supply request open"],
+    ["화면에서 아직 안 본 것", ": not seen yet"], ["미확인", "New"], ["부서별 열린 업무", "open tasks by dept"], ["진행 중 불출", "supply request open"],
     ["업무 있는 객실만", "Rooms with tasks only"], ["호수 검색", "Room no."], ["보기 방식", "View"], ["블록", "Blocks"], ["배치도", "Floor plan"], ["전체 보기", "Show all"],
     ["해당하는 객실이 없습니다.", "No matching rooms."], ["상태:", "status:"], ["반영", "loaded"],
     ["숙박 상태가 아직 없습니다. 객실판은 그대로 쓰고, 예약표를 올리면 퇴실·입실·연박이 표시됩니다", "No stay status yet. Front uploads the reservation sheet to show check-out / check-in / stay-over"],
     // 야간 기록(2026-12-02)
     ["야간 기록 마감", "Close night log"], ["이상 없음으로 마감", "Close: nothing to report"], ["마감 다시 하기", "Close again"], ["아직 마감 안 함", "Not closed yet"], ["마감함", "Closed"], ["이 밤에 내가 적은 기록", "My records tonight"], ["내가 적은 기록", "My records"], ["예약 오류 적기", "Record a booking error"], ["시설·컴플레인 적기", "Record a facility issue / complaint"], ["기록 고치기", "Edit record"], ["근무를 끝낼 때 한 번 누릅니다. 적을 일이 없던 밤도 눌러 주세요. 관리자 화면에 \"이상 없음\"으로 남습니다.", "Press once when your shift ends, even if nothing happened. Managers will see \"nothing to report\"."], ["정정 전 금액(원)", "Amount before (KRW)"], ["정정 후 금액(원)", "Amount after (KRW)"], ["영향 금액(원)", "Impact amount (KRW)"], ["기입 오류자(알면)", "Entered by (if known)"], ["후속 조치 완료일", "Follow-up done on"], ["시각(24시간제)", "Time (24h)"], ["정정 전·후를 적으면 영향 금액과 증감은 자동으로 계산합니다. 전·후를 모르면 아래 두 칸만 적습니다.", "Enter before/after and the impact is calculated. If unknown, fill only the two fields below."], ["투숙객 이름·전화·카드 번호는 적지 않습니다. 전화번호·예약번호처럼 긴 숫자는 저장할 때 자동으로 가립니다.", "Do not enter guest names, phone or card numbers. Long numbers (phone, booking no.) are masked on save."], ["심각도는 처리 상태와 별개로 일 자체의 무게입니다. 경찰 인계 등 안전 사건은 상태 \"보고 필요\", 심각도 \"긴급\"으로 남깁니다.", "Severity is how serious the event is, separate from status. For safety incidents (e.g. police), use status \"Report needed\" and severity \"Urgent\"."], ["여기에는 내가 적은 기록만 보입니다. 전체 기록과 금액 합계는 관리자 \"월정산·특이사항\"에 모입니다.", "Only your own records are shown here. Managers see all records and totals."], ["기록 저장", "Save record"], ["고친 내용 저장", "Save changes"], ["내용 고치기", "Edit details"], ["상태 바꾸기", "Change status"], ["고치기 취소", "Cancel edit"], ["고치는 중:", "Editing:"], ["아직 적은 기록이 없습니다.", "No records yet."], ["매출 증가(+)", "Revenue up (+)"], ["매출 감소(−)", "Revenue down (−)"], ["필요(다음 근무에서 마무리)", "Needed (next shift)"], ["전·후를 적었으면 비워 둠", "leave empty if before/after given"], ["예약표에 잘못 적은 사람", "who entered it wrong"], ["최근 30일", "last 30 days"], ["적은 때", "Recorded"], ["판매금액·입금가 혼동", "Gross vs net amount mix-up"], ["중복 입력(두 방)", "Entered twice (two rooms)"], ["예약 누락", "Booking missing"], ["월 경계 나눔 오류", "Month-split error"], ["날짜 잘못 입력", "Wrong date"], ["방 배정이 PMS와 다름", "Room differs from PMS"], ["금액·글자 오타", "Amount / text typo"], ["정보 누락", "Info missing"], ["취소건이 매출로 남음", "Cancelled but still in revenue"], ["기타 예약 오류", "Other booking error"], ["냉방/난방", "Heating / cooling"], ["수도/배관", "Water / plumbing"], ["전기/조명", "Power / lighting"], ["전자기기/IT", "Devices / IT"], ["안전/보안", "Safety / security"], ["청소/위생", "Cleaning / hygiene"], ["예약/정산", "Booking / billing"], ["직원응대", "Staff service"],
     // 숙박·청소 상태
-    ["퇴실·입실", "C/O + C/I"], ["퇴·입", "C/O+C/I"], ["퇴실→입실", "C/O→C/I"], ["전체 화면 끝내기", "Exit full screen"], ["전체 화면", "Full screen"], ["퇴→입", "C/O→C/I"], ["퇴실 완료·청소 대기", "Checked out · to clean"], ["손님 아직 있음", "HK: guest still in"], ["연장·청소 없음", "Extended · no cleaning"],
+    ["퇴실·입실", "C/O + C/I"], ["퇴·입", "C/O+C/I"], ["퇴실→입실", "C/O→C/I"], ["전체 화면 끝내기", "Exit full screen"], ["전체 화면", "Full screen"], ["퇴→입", "C/O→C/I"], ["퇴실 완료·청소 대기", "Checked out · to clean"], ["손님 아직 있음", "Guest still in"], 
     ["무응답·청소 없음", "No reply · no cleaning"], ["쓰레기·수건만", "Trash/towels only"], ["입실 가능", "Inspected · ready"], ["청소 끝(점검 대기)", "Cleaned (to inspect)"],
-    ["입실 가능", "Ready"], ["점검 대기", "To inspect"], ["청소 대기", "To clean"], ["청소 중", "Cleaning"], ["청소 시작", "Start cleaning"], ["청소 완료", "Cleaned"], ["청소 없음", "No cleaning"],
-    ["손님 아직 있음", "Guest still in"], ["회신 대기", "Waiting reply"], ["발송 전", "Not sent"], ["시간 확정", "Time set"], ["재실 청소", "Stay-over clean"], ["요청만", "Requests only"],
-    ["전체재실", "Full stay-over"], ["재실청소", "Stay-over"], ["전체 청소", "Full clean"], ["일반 청소", "Light service"], ["퇴실 청소", "Check-out clean"], ["퇴실 완료", "Checked out"], ["입실 가능", "Ready"], ["점검 대기", "Awaiting inspection"], ["객실청소", "Check-out clean"], ["당일 입실", "Same-day check-in"], ["퇴실 전", "Before check-out"], ["퇴실 완료", "Checked out"],
+    ["점검 대기", "To inspect"], ["청소 대기", "To clean"], ["청소 중", "Cleaning"], ["청소 시작", "Start cleaning"], ["청소 완료", "Cleaned"], ["청소 없음", "No cleaning"],
+    ["회신 대기", "Waiting reply"], ["발송 전", "Not sent"], ["시간 확정", "Time set"], ["요청만", "Requests only"],
+    ["전체재실", "Full stay-over"], ["재실청소", "Stay-over service"], ["VIP 인스펙 대기", "VIP inspection pending"], ["VIP 인스펙", "VIP inspection"], ["전체 청소", "Full clean"], ["일반 청소", "Light service"], ["퇴실 완료", "Checked out"], ["객실청소", "Check-out cleaning"], ["당일 입실", "Same-day check-in"], ["퇴실 전", "Before check-out"], 
     ["입실 우선", "priority check-in"], ["우선 준비", "Priority"], ["레이트", "Late C/O"], ["연장", "Extended"], ["무응답", "No reply"], ["청소 X", "No cleaning"], ["청소 끝", "Cleaned"],
     ["퇴실", "Check-out"], ["입실", "Check-in"], ["연박", "Stay-over"], ["공실", "Vacant"], ["재실", "In-house"], ["예상", "est."],
     // 키핑 청소 화면
-    ["오늘 할 청소", "Today's cleaning"], ["지금 할 청소가 없습니다.", "Nothing to clean now."], ["아직 없습니다.", "None yet."], ["완료 취소", "Undo"],
+    ["오늘 할 청소", "Today's cleaning"], ["지금 할 청소가 없습니다.", "Nothing to clean now."], ["아직 없습니다.", "None yet."], 
     ["아직 손님 있음 → 프론트에 알림", "Guest still inside → tell Front"], ["프론트 답 기다리는 중", "Waiting for Front"], ["알림)", "sent)"],
     ["당일 입실 퇴실 → 퇴실 → 재실 시간순 → 요청만. 깜빡이는 줄은 새로 들어온 내용이니 확인을 눌러 주십시오.", "Same-day check-in rooms first → check-outs → stay-overs by time → requests only. Press OK on highlighted rows (new info)."],
     ["프론트가 퇴실 완료를 누르면 위 목록으로 올라갑니다. 방문했는데 손님이 있으면 알림을 눌러 주십시오. 프론트가 레이트·연장으로 답하면 여기 표시됩니다.", "When Front marks checked out, the room moves up to the list. If a guest is still inside, press the alert. Front's late/extension reply shows here."],
-    ["회신 대기", "waiting reply"], ["실은 아직 목록에 없습니다.", " rooms not listed yet."], ["키핑 확인", "HK OK"], ["키핑 미확인", "HK not seen"], ["요청:", "Request:"], ["추가:", "Note:"],
+    ["실은 아직 목록에 없습니다.", " rooms not listed yet."], ["키핑 확인", "HK OK"], ["키핑 미확인", "HK not seen"], ["요청:", "Request:"], ["추가:", "Note:"],
     // 불출·분실물
     ["불출 요청", "Supply request"], ["진행 중인 요청이 없습니다.", "No open requests."], ["끝난 요청 숨기기", "Hide finished"], ["끝난 요청 보기", "Show finished"],
     ["진행 중", "Open"], ["가는 중", "On my way"], ["일부만", "Partly"], ["못 함", "Can't do"], ["일부 완료", "Partly done"], ["다시 요청", "Request again"],
@@ -47,7 +47,7 @@
     ["고객 전달", "Returned to guest"], ["폐기", "Discarded"], ["보관", "Stored"], ["발견", "found"],
     ["린넨실 분실물 카트", "Linen-room lost cart"], ["본관 프론트", "Main front desk"], ["신관 프론트", "New-wing front desk"], ["객실 냉장고", "Room fridge"],
     ["큰수건", "Large towel"], ["작은수건", "Small towel"], ["생수", "Water"], ["롤휴지", "Toilet paper"], ["각티슈", "Tissue box"], ["베개", "Pillow"], ["이불", "Duvet"], ["토퍼", "Topper"],
-    ["세제", "Detergent"], ["쓰레기봉투", "Trash bag"], ["옷걸이", "Hanger"], ["스팀다리미", "Steam iron"], ["쓰레기 수거", "Collect trash"], ["수건 교체", "Replace towels"], ["사용 수건 수거", "Collect used towels"],
+    ["세제", "Detergent"], ["쓰레기봉투", "Trash bag"], ["옷걸이", "Hanger"], ["스팀다리미", "Steam iron"], ["사용 수건 수거", "Collect used towels"],
     ["문고리+벨링", "Door handle + bell"], ["직접 전달(벨링)", "Ring bell, hand over"], ["부재중 입실", "Guest out, enter"], ["프론트로", "To front desk"], ["문고리", "Door handle"],
     ["큰", "Large"], ["작은", "Small"],
     // 객실 창
@@ -66,7 +66,7 @@
     ["전날 밤 투숙", "Last night in-house"], ["오늘 밤 투숙", "tonight in-house"], ["실 = ", " rooms = "],
     ["공유 DB에 연결되지 않아 이 브라우저에만 저장됩니다. 다른 기기에서는 보이지 않습니다.", "Not connected to the shared DB: saved in this browser only, not visible on other devices."],
     ["기록은 이 페이지의 공유 DB에 저장됩니다. 1인 시험판이며 역할은 화면 위에서 바꿉니다. 실제 투숙객 정보는 넣지 마십시오.", "Records are saved in this page's shared DB. Do not enter real guest information."],
-    ["수정", "Edit"], ["쓰기", "Write"], ["저장", "Save"], ["취소", "Cancel"], ["닫기", "Close"], ["완료", "Done"], ["확인", "OK"], ["긴급", "Urgent"], ["불출", "Supplies"], ["비고", "Note"],
+    ["수정", "Edit"], ["쓰기", "Write"], ["취소", "Cancel"], ["닫기", "Close"], ["완료", "Done"], ["확인", "OK"], ["긴급", "Urgent"], ["불출", "Supplies"], ["비고", "Note"],
     // ---- 현장 단순 화면 묶음(키핑 일반 직원, 2026-12-06) — js/app.js fsView · 설계 7-7. 단순 화면에 보이는 말은 모두 이 묶음(과 위의 청소 종류 · 요청 종류)에 둔다.
     //      자동 시험 tools/qa/ui-fieldsimple.js가 영문 화면에 한글이 남는지(사전 밖 문장) 확인한다. 사람이 쓴 글(메모 · 이름)은 번역하지 않는다
     ["근무 시작", "Start shift"], ["근무 끝", "End shift"], ["근무를 시작합니다.", "starting your shift."], ["(내 담당 방)", "(my rooms)"], ["나중에", "Later"], ["님,", ","],
@@ -91,8 +91,30 @@
     ["되돌리기", "Undo"], ["퇴실 확인·청소 시작으로 바꿨습니다. 프론트에 알림이 갑니다", "Guest left · cleaning started. Front desk is notified"], ["청소 시작으로 바꿨습니다", "Cleaning started"], ["점검 대기로 바꿨습니다", "Cleaning finished"],
     ["입실 가능으로 바꿨습니다. 프론트에 바로 알림이 갑니다", "Room ready. Front desk is notified"], ["청소 완료로 바꿨습니다", "Cleaning done"], ["점검 완료 — VIP 객실이라 부서장·관리자 VIP 인스펙 후 입실 가능이 됩니다", "Finished — VIP room: ready after the team lead's VIP inspection"],
     // ---- 시설 단순 화면 묶음(시설 일반 직원, 2026-12-06) — js/app.js fmView · 설계 5장. 자동 시험 tools/qa/ui-fieldsimple-fm.js가 영문 화면에 한글이 남는지 확인한다
+    ["프론트가 대신 처리한 일", "Done by Front Desk"], ["우리 부서가 없는 시간에 프론트가 직접 끝낸 일입니다(최근 24시간). 다시 할 필요는 없고, 보고 알아 두면 됩니다.", "Front Desk finished these while your team was away (last 24 hours). Nothing to redo — just take note."], ["프론트 처리", "Front Desk"],
+    ["린넨 수량 고치기", "Change linen count"], ["수량 고치기", "Change count"], ["린넨", "Linen"], ["(고침)", "(changed)"], ["이대로", "Use this"], ["기본값으로", "Back to default"], ["침구 세트", "Bedding set"], ["침구", "Bedding"],
+    ["인실 모르는 방 — 린넨 자동 기록 안 함", "Room size not set — linen is not recorded"], ["인실 기본 수량 없음 — 린넨 자동 기록 안 함", "-person default not set — linen is not recorded"], ["실제로 넣은 수와 다를 때만 고칩니다.", "Change only if you used a different number."], ["청소 끝 · 완료를 누를 때 이 수량이 함께 기록됩니다.", "This count is saved when you tap Done."],
+    ["수량을 고쳤습니다. 청소 끝 · 완료를 누르면 함께 기록됩니다.", "Count changed. It is saved when you tap Done."], ["기본값으로 되돌렸습니다.", "Back to default."], ["기본값:", "Default:"], ["인실)", "-person)"], ["하나 줄이기", "one less"], ["하나 늘리기", "one more"],
     ["남은 일", "Left"], ["확인 기다림", "Waiting for check"], ["새 업무", "New tasks"], ["✔ 지금 할 일이 없습니다", "✔ Nothing to do right now"], ["위치 없음", "No location"],
-    ["✔ 완료 보고", "✔ Report done"], ["▶ 다시 시작", "▶ Resume"], ["⏸ 보류", "⏸ Hold"], ["🚫 방 못 씀", "🚫 No use"], ["✔ 판매 중지 풀기", "✔ Release"], ["판매 중지 풀기", "Release room"],
+    ["✔ 완료 보고", "✔ Report done"], ["▶ 다시 시작", "▶ Resume"], ["⏸ 보류", "⏸ Hold"], ["🚫 방 못 씀", "🚫 No use"], 
+    // 2026-12-07 ERR-050 저장 실패 알림(js/store.js OPS.saveErr · js/app.js toast)
+    ["저장하지 못했습니다 — ", "Not saved — "], ["지우지 못했습니다 — ", "Not deleted — "], ["불러오지 못했습니다 — ", "Could not load — "],
+    ["인터넷이 끊겼습니다. 연결을 확인한 뒤 다시 보내 주세요.", "No internet. Check the connection and send again."],
+    ["로그인이 끝났습니다. 다시 로그인한 뒤 눌러 주세요.", "You were signed out. Sign in and tap again."],
+    ["이 계정에는 권한이 없습니다. 부서장에게 확인해 주세요.", "This account is not allowed to do this. Ask your manager."],
+    ["서버에서 오류가 났습니다. 잠시 뒤 다시 보내 주세요. 계속되면 관리자에게 알려 주세요.", "Server error. Send again in a moment. If it keeps failing, tell a manager."],
+    ["인터넷이 다시 연결됐습니다. [다시 보내기]를 눌러 주세요.", "Back online. Tap [Send again]."],
+    ["화면이 바뀌었습니다. 이미 저장됐을 수 있으니 화면을 확인하고, 안 됐으면 그 단추를 다시 눌러 주세요.", "The screen has changed. It may already be saved. Check the screen, and tap the button again if it is not."],
+    ["다시 보내기", "Send again"],
+    // 2026-12-07 앱 안 알림 소리(js/app.js Snd · sndSet)
+    ["🔔 알림 소리 켬 — 새 업무 · 불출이 오면 이 소리가 납니다.", "🔔 Alert sound on — you will hear this sound when new work or a supply request arrives."],
+    ["🔔 알림 소리 켬 — 새 업무 · 불출이 오면 소리가 납니다.", "🔔 Alert sound on — a sound plays when new work or a supply request arrives."],
+    ["🔕 알림 소리 끔 — 화면 알림만 옵니다(진동은 그대로).", "🔕 Alert sound off — on-screen alerts only (vibration stays on)."],
+    ["휴대폰 무음 모드이거나 화면이 꺼져 있으면 소리가 나지 않습니다.", "No sound if the phone is on silent or the screen is off."],
+    ["🔔 이 소리가 납니다.", "🔔 This is the sound."], ["🔔 소리 들어 보기", "🔔 Play the sound"], ["알림 소리", "Alert sound"],
+    ["소리를 내지 못했습니다. 휴대폰 소리 크기와 무음 모드를 확인해 주세요.", "Could not play the sound. Check the phone volume and silent mode."],
+    ["이 브라우저는 알림 소리를 낼 수 없습니다. 화면 알림만 옵니다.", "This browser cannot play alert sounds. On-screen alerts only."],
+    ["✔ 판매 중지 풀기", "✔ Release"], ["판매 중지 풀기", "Release room"],
     ["🚫 판매 중지 중", "🚫 Off sale"], ["판매 중지 풀림", "back on sale"], ["판매 중지", "Off sale"], ["↩ 반려", "↩ Sent back"], ["오늘 입실", "Check-in today"], ["비번 변경", "Door code change"], ["수리", "Repair"],
     ["고침", "Fixed"], ["부품 교체", "Part replaced"], ["점검 · 이상 없음", "Checked · no fault"], ["부품 기다림", "Waiting for parts"], ["부품 대기", "Waiting for parts"], ["📅 예정일", "📅 Expected date"], ["예정일 지남", "Past expected date"], ["예정일 모름", "Date unknown"], ["3일 뒤", "In 3 days"], ["1주 뒤", "In 1 week"], ["날짜 고르기", "Pick a date"], ["언제 다시 할 수 있는지 고르면 저장됩니다.", "Pick when work can resume. It saves at once."], ["바뀐 예정일을 고르면 저장됩니다.", "Pick the new date. It saves at once."], ["외부 업체", "Outside contractor"], ["손님 있음", "Guest inside"], ["다음 근무", "Next shift"],
     ["어떻게 했는지 고르면 저장됩니다.", "Pick what you did — it saves right away."], ["이유를 고르면 저장됩니다.", "Pick a reason — it saves right away."], ["이 객실을 다시 팔 수 있게 합니다.", "This room goes back on sale."],
@@ -101,6 +123,12 @@
     ["다시 시작했습니다", "resumed"], ["시작했습니다", "started"], ["완료 보고 · 확인 기다림", "reported · waiting for check"], ["완료했습니다", "done"], ["보류했습니다", "on hold"], ["방금", "just now"],
     ["다른 사람이 먼저 이 업무 상태를 바꿨습니다. 바뀐 상태를 확인하고 다시 눌러 주십시오.", "Someone else changed this task first. Check it and tap again."],
     ["예약표", "reservation sheet"], ["오늘", "Today"], ["전체", "All"], ["본관", "Main"], ["신관", "New wing"], ["기준", "basis"],
+    // 2026-12-07 영어 1차(업체 키핑 · 시설 단순 화면, CLAUDE.md 3단계 단톡 ①): 단순 화면을 영어로 돌려 남던 문장
+    ["퇴실한 객실 청소(청소표의 객실청소)", "Cleaning a checked-out room (Room clean on the cleaning sheet)"], ["재실 · 쓰레기·수건·정리", "In-house · trash, towels, tidy-up"],
+    ["재실 · 침구·욕실·바닥까지 전체", "In-house · full: bedding, bathroom, floor"], ["에서 새 업무", " · new task"],
+    ["비번 변경 (비밀번호 제공 객실 퇴실)", "Change door code (code was given · checked out)"], ["접수로 되돌리기", "Back to received"],
+    ["누르면 받은 사람과 시각이 기록되고 보낸 사람에게 보입니다.", "Tapping records who received it and when; the sender can see it."], [" 넘겨받은 일은 할 일 목록에 있습니다.", " Handed-over work is in your to-do list."],
+    ["→ 할 일 목록에 있습니다", "→ in your to-do list"], [" 지금 닫아도 작업대 맨 위에 남아 있습니다.", " If you close it now, it stays at the top of your work screen."], ["메모:", "Memo:"], ["이유:", "Reason:"], [" 몫)", ")"],
     // 2026-12-07 인수인계 정리: 인수인계 창([근무 끝]) · 받기 창([근무 시작]) · 인수인계 기록
     ["인수인계 기록은 고치거나 지울 수 없습니다. 남은 일은 그대로 다음 근무자에게 넘어갑니다.", "Handover records cannot be edited or deleted. Unfinished work passes to the next shift as it is."],
     ["누가 받는지는 미리 정해지지 않습니다. 다음 근무에서 근무 시작을 누른 사람이 받고, 받으면 인수인계 기록에 이름이 남습니다.", "The receiver is not fixed in advance. Whoever starts the next shift receives it, and their name is recorded in the handover log."],
@@ -110,14 +138,15 @@
     ["— 받으면 인수인계 기록에 \"받음\"으로 보입니다.", "— shown as \"Received\" in the handover log once someone receives it."],
     ["인수인계하고 근무 끝", "Hand over & end shift"], ["인수인계 남기기", "Leave handover"], ["인수인계를 남겼습니다", "Handover saved"], ["인수인계를 받았습니다", "Handover received"],
     ["받지 않은 인수인계가 있습니다", "You have a handover to receive"], ["받지 않은 인수인계", "Handover not received"], ["인수인계 받기", "Receive handover"], ["인수인계 받음", "Handover received"], ["인수인계 보냄", "Handover sent"],
-    ["인수인계 기록", "Handover log"], ["인수인계", "Handover"], ["받는 사람", "To"], ["다음 근무에서 이어서", "Continue next shift"], ["다음 근무", "next shift"],
+    ["인수인계 기록", "Handover log"], ["인수인계", "Handover"], ["받는 사람", "To"], ["다음 근무에서 이어서", "Continue next shift"], 
     ["남은 내 일이 없습니다.", "Nothing left on my side."], ["남은 내 일", "My unfinished work"], ["남긴 일 없음", "nothing left"], ["남긴 일", "left"], ["넘겨받은 일", "Work handed to you"],
     ["자주 쓰는 이유", "Common reasons"], ["남은 일을 넘기는 이유", "Why work is left"], ["손님 재실 · 외출 중", "Guest in room / out"], ["부품 · 물품 대기", "Waiting for parts / supplies"], ["시간 부족", "Not enough time"],
-    ["앞 근무자가 남긴 메모는 없습니다.", "No memo from the previous shift."], ["아직 아무도 받지 않음", "Not received yet"], ["확인했습니다", "Confirmed"], ["(대신 확인)", "(by head)"], ["받음:", "Received:"],
+    ["앞 근무자가 남긴 메모는 없습니다.", "No memo from the previous shift."], ["아직 아무도 받지 않음", "Not received yet"], ["(대신 확인)", "(by head)"], ["받음:", "Received:"],
     ["우리 부서로 온 열린 업무", "Open tasks for our dept"], ["청소 안 된 재실", "Stay-over not cleaned"], ["퇴실 완료 후 아직 입실 가능 아님", "Checked out, not ready yet"], ["VIP 인스펙 안 끝남", "VIP inspection not done"],
     ["내 담당 방 기준", "my rooms"],
   ];
   const RULES = [
+    [/메모 (\d+)건/g, "memo $1"],
     [/남은 일 (\d+)건을 넘기는 이유\(필수\)/g, "Why $1 item(s) are left (required)"], [/Left (\d+)건을 넘기는 이유\(필수\)/g, "Why $1 item(s) are left (required)"], [/\((\d{1,2}:\d{2})부터\)/g, "(from $1)"], [/(\d{1,2}:\d{2})부터/g, "from $1"],
     [/(\d+)분 전/g, "$1 min ago"], [/(\d+)시간 전/g, "$1 h ago"], [/30일 (\d+)번째/g, "#$1 in 30 days"], [/(\d+)일째/g, "day $1"], [/(\d+)박째/g, "night $1"], [/(\d+)박 남음/g, "$1 left"], [/(\d+)박/g, "$1 nights"], [/(\d+)일 뒤/g, "in $1 days"],
     [/(\d+)실/g, "$1 rooms"], [/(\d+)건/g, "$1"], [/(\d{1,2}):(\d{2})까지/g, "by $1:$2"], [/(\d{3,4})호/g, "#$1"], [/(\d+)F\b/g, "$1F"],
@@ -125,7 +154,7 @@
     [/(\((?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)\)) 밤(?![가-힣])/g, "$1 night"]
   ];
   // 글자 하나짜리 이름표처럼 다른 낱말 속에도 들어가는 것은 칸 전체가 그 글자일 때만 바꾼다
-  const EXACT = { "예정": "Expected", "내일": "Tomorrow", "모레": "In 2 days", "모름": "Unknown", "동": "Building", "호수": "Room", "기타": "Other", "요청": "Request", "방법": "Method", "기한(선택)": "Deadline (optional)", "기타(선택)": "Other (optional)", "메모(선택)": "Memo (optional)", "입실일": "Check-in date", "박수": "Nights", "추가": "Add", "삭제": "Delete", "남기기": "Post", "메뉴": "Menu", "표시 설명": "Legend", "발송": "Sent", "작": "Small", "주간": "Day", "야간": "Night", "날짜": "Date", "유형": "Type", "플랫폼": "Platform", "내용": "Details", "상태": "Status", "증감": "Increase / decrease", "구분": "Category", "심각도": "Severity", "조치": "Action taken", "후속 조치": "Follow-up", "모름": "Unknown", "미해결": "Open", "해결": "Resolved", "보류": "On hold", "일반": "Normal", "주의": "Caution", "불필요": "Not needed", "처리 완료": "Done", "처리 중": "In progress", "보고 필요": "Report needed", "컴플레인": "Complaint", "고르기": "Select", "예약 오류": "Booking error", "시설·컴플레인": "Facility / Complaint", "객실 번호": "Room no.", "지금 근무": "Current shift", "야간 기록": "Night log", "소음": "Noise" };
+  const EXACT = { "예정": "Expected", "내일": "Tomorrow", "모레": "In 2 days", "모름": "Unknown", "동": "Building", "호수": "Room", "기타": "Other", "요청": "Request", "방법": "Method", "기한(선택)": "Deadline (optional)", "기타(선택)": "Other (optional)", "메모(선택)": "Memo (optional)", "입실일": "Check-in date", "박수": "Nights", "추가": "Add", "삭제": "Delete", "남기기": "Post", "메뉴": "Menu", "표시 설명": "Legend", "발송": "Sent", "작": "Small", "주간": "Day", "야간": "Night", "날짜": "Date", "유형": "Type", "플랫폼": "Platform", "내용": "Details", "상태": "Status", "증감": "Increase / decrease", "구분": "Category", "심각도": "Severity", "조치": "Action taken", "후속 조치": "Follow-up", "미해결": "Open", "해결": "Resolved", "보류": "On hold", "일반": "Normal", "주의": "Caution", "불필요": "Not needed", "처리 완료": "Done", "처리 중": "In progress", "보고 필요": "Report needed", "컴플레인": "Complaint", "고르기": "Select", "예약 오류": "Booking error", "시설·컴플레인": "Facility / Complaint", "객실 번호": "Room no.", "지금 근무": "Current shift", "야간 기록": "Night log", "소음": "Noise" };
   const sorted = PHRASES.slice().sort((a, b) => b[0].length - a[0].length);
   const HAS_KO = /[가-힣]/;
   function tr(text) {

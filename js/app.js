@@ -2563,6 +2563,29 @@
     try { const doc = await OPS.Svc.setDirty(T, id, cur, actor(), on); if (doc) st.svc[id] = Object.assign({ id: OPS.Svc.sid(T, id) }, doc); render(); toast(on ? "더티룸으로 기록했습니다 · 청소 정산에 재실 청소 1 + 배달 1로 들어갑니다(본관 = D 재실 2회)." : "더티룸 표시를 취소했습니다 · 청소 정산에서 배달 1이 빠집니다.", "ok"); }
     catch (err) { flash(err.message || String(err)); }
   }, true);
+  // [web] 2026-12-08 린넨 CSV 내려받기(설계 docs/자료-내보내기-CSV-설계.md 3장 1 · 2번). 자료 · 기간 칩 → [CSV 내려받기]
+  //   객실별 투입 · 걷음은 기간의 날짜마다 청소 기록을 "다 받았을 때만" 불러온다(loadDayStrict) — 하루라도 실패하면 파일을 만들지 않는다(원칙 8)
+  document.addEventListener("click", async e => {
+    const t = e.target.closest && e.target.closest("[data-hkcsvk],[data-hkcsvp],[data-hkcsv]"); if (!t || !OPS.HkLinen || !OPS.Csv) return;
+    const c = st.hkCsv || (st.hkCsv = { k: "rc", p: "30" });
+    if (t.dataset.hkcsvk) { c.k = t.dataset.hkcsvk; render(); return; }
+    if (t.dataset.hkcsvp) { c.p = t.dataset.hkcsvp; render(); return; }
+    if (c.busy) return;
+    const H = OPS.HkLinen, [from, to] = H.csvRange(c.p, OPS.ymd(Date.now())), pt = (H.CSV_P.find(x => x[0] === c.p) || [])[1] || "";
+    try {
+      let rows, cols, title;
+      if (c.k === "use") { rows = H.useRows(st.snaps, from, to); cols = H.USE_COLS; title = "린넨사용량"; }
+      else {
+        c.busy = true; render();
+        const per = {}, M = boardM(), roomOf = id => { const r = (M.rooms || {})[id]; return r ? { bld: r.building || bName(r.b) || "", no: r.no } : null; };
+        for (const d of H.dates(from, to)) per[d] = await loadDayStrict(COL.roomSvc, d, `${d} 청소 기록`);
+        rows = H.rcRows(per, roomOf); cols = H.RC_COLS; title = "린넨투입걷음";
+      }
+      const r = OPS.Csv.download({ kind: "linen-" + c.k, title, from, to, cols, rows });
+      toast(`✓ ${c.k === "use" ? "린넨 사용량" : "객실별 투입 · 걷음"} ${pt} · ${r.n}줄을 CSV로 저장했습니다(엑셀에서 열기).`, "ok");
+    } catch (err) { flash((err && err.message) || String(err)); }
+    finally { c.busy = false; render(); }
+  });
   const lnBase = () => { const c = st.lnCfg || {}, a = actor(); return { propertyId: OPS.CTX.propertyId, sets: Object.assign({}, c.sets || {}), types: Object.assign({}, c.types || {}), at: Date.now(), by: a.name || "", uid: a.uid || "" }; };
   async function lnSetSave() {
     if (!lnCan()) return;
@@ -2667,7 +2690,7 @@
     // [web] 불출 요청·처리는 작업대로 옮겼다. 여기는 재고와 분실물(보관 대장)만
     const dOpen = st.deliv.filter(D.isOpen).length;
     const toHub = `<p class="sub" style="margin:0 0 12px">불출 요청과 처리는 <button type="button" class="lnk" data-tab="work">작업대</button>에서 합니다${dOpen ? ` · 지금 진행 중 ${dOpen}건` : ""}. 끝난 불출은 <button type="button" class="lnk" data-tab="rooms" data-ak="deliv">보관함</button>에 모입니다.</p>`;
-    return toHub + stock + lnCard(M) + (OPS.HkLinen && hkUseCan() ? OPS.HkLinen.usageCard(st.snaps) : "") + lostCard;
+    return toHub + stock + lnCard(M) + (OPS.HkLinen && hkUseCan() ? OPS.HkLinen.usageCard(st.snaps, OPS.Csv && OPS.Csv.allowed() ? Object.assign({ k: "rc", p: "30" }, st.hkCsv) : null) : "") + lostCard;
   }
   async function deskSubmit(f) {
     const D = OPS.Desk, a = actor();
@@ -5099,6 +5122,8 @@
     const rows = (olog().rows || []).slice().sort((a, b) => a.date < b.date ? -1 : 1);
     const H = ["날짜", "키핑근무최대", "키핑근무시간", "청소표담당", "프론트근무", "시설근무", "퇴실", "퇴실완료", "첫시작", "50%", "90%", "끝", "12시완료", "13시완료", "14시완료", "15시완료", "1실청소분", "재실", "재실완료", "방per인시간", "1인당", "고객요청", "요청완료", "요청처리분", "불출", "불출완료", "불출처리분"];
     const L = rows.map(x => [x.date, x.hkPeak, x.hkHours, x.sheetN, x.fo, x.fm, x.out, x.outDone, hhm(x.first), hhm(x.t50), hhm(x.t90), hhm(x.t100), ...x.by, x.cleanMin ?? "", x.stay, x.stayDone, x.perHr ?? "", x.perHead ?? "", x.req, x.reqDone, x.reqMin ?? "", x.dv, x.dvDone, x.dvMin ?? ""]);
+    // [web] 2026-12-08 공통 함수(web/csv.js)로: 모양 그대로 + 엑셀 수식 막기 · 개인 계정만 · 감사 기록 자리. 파일 이름은 예전 그대로
+    if (OPS.Csv) { try { OPS.Csv.download({ kind: "olog", title: "운영기록", file: `운영기록_${OPS.ymd(Date.now())}.csv`, cols: H.map((h, i) => ({ k: "c" + i, h, v: r => r[i] })), rows: L }); } catch (e) { flash(e.message || String(e)); } return; }
     const csv = "﻿" + [H].concat(L).map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\r\n");
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })); a.download = `운영기록_${OPS.ymd(Date.now())}.csv`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
   }

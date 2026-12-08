@@ -1994,3 +1994,11 @@ table.ct .ctno{white-space:nowrap}.ctroom{min-height:44px;font-weight:800;font-s
 .fsg2{display:flex;gap:8px;align-items:stretch}
 .fsg2 .fsgo{flex:1 1 0;min-width:0;padding-left:6px;padding-right:6px}
 .fsg2 .fs2{flex:0 0 auto;min-height:44px;padding:4px 8px;font-size:13px;white-space:nowrap}
+
+/* [web] 2026-12-08 감사 로그(web/auditlog.js, DB 규칙 0039) */
+.al{list-style:none;margin:0;padding:0}
+.al li{padding:10px 0;border-bottom:1px solid var(--line);display:grid;gap:4px}
+.al .al-h{font-size:15px;line-height:1.5;overflow-wrap:anywhere}
+.al .al-c{font-size:13.5px;color:var(--muted);line-height:1.5;overflow-wrap:anywhere}
+.al .btn.sm{justify-self:start;min-height:44px}
+.al li.al-x{opacity:.65}.al li.al-u .al-h{color:var(--accent)}

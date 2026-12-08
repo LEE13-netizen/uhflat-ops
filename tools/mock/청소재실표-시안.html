@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>청소·재실표 새 폼 시안(가짜 자료)</title>
+<style>
+:root{--ink:#1d1d1f;--muted:#6e6e73;--line:#d9d9de;--card:#fff;--bg:#f4f3ef;--ok:#1f7a45;--ok-bg:#e6f4ea;--warn:#b25b00;--warn-bg:#fff4e0;--hot:#c62828;--hot-bg:#fde8e8;--ing:#1565c0;--ing-bg:#e3effc;--chk:#6a3fb5;--chk-bg:#efe8fb}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Noto Sans KR",sans-serif;word-break:keep-all}
+.wrap{padding:12px;max-width:1280px;margin:0 auto}
+.sync{display:flex;gap:8px;align-items:center;padding:8px 12px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-size:13px;color:var(--muted);margin-bottom:8px;flex-wrap:wrap}
+.sync b{color:var(--ink)}.sync .now{margin-left:auto;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:#fff;font:inherit}
+.stopbar{background:var(--hot);color:#fff;padding:10px 12px;border-radius:10px;font-weight:700;margin-bottom:8px}
+.sum{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}.sum span{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:13px}.sum b{font-size:15px}
+.st{display:inline-block;min-width:4.2em;text-align:center;padding:3px 8px;border-radius:999px;font-size:13px;font-weight:700}
+.s0{background:#eee;color:var(--muted)}.s1{background:var(--ing-bg);color:var(--ing)}.s2{background:var(--chk-bg);color:var(--chk)}.s3{background:var(--ok-bg);color:var(--ok)}.s4{background:var(--hot-bg);color:var(--hot)}
+.diff{display:inline-block;margin-left:4px;padding:1px 6px;border-radius:6px;background:var(--warn-bg);color:var(--warn);font-size:12px;font-weight:700}
+.slot{display:inline-block;border:1px dashed var(--line);border-radius:6px;padding:1px 6px;color:var(--muted);font-size:12px}
+h2{font-size:17px;margin:14px 0 8px}
+/* 가: 표 */
+table{width:100%;border-collapse:collapse;background:var(--card);border-radius:10px;overflow:hidden}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;font-size:14px;vertical-align:middle}
+th{background:#f7f7f9;font-size:12px;color:var(--muted);font-weight:600;position:sticky;top:0}
+td.no{font-weight:800;font-size:16px}td.k{white-space:nowrap}
+.btn{min-height:44px;min-width:64px;border:0;border-radius:10px;background:#111;color:#fff;font:inherit;font-weight:700;padding:0 12px}
+.btn.l{background:#fff;color:var(--ink);border:1px solid var(--line)}
+.m360 .hideM{display:none}
+/* 나: 담당자 카드 */
+.grp{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:10px;overflow:hidden}
+.grp>.h{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#f7f7f9;font-weight:800}.grp>.h small{color:var(--muted);font-weight:600}
+.rw{display:flex;align-items:center;gap:8px;padding:8px 12px;border-top:1px solid var(--line);min-height:56px}.rw .no{font-weight:800;font-size:17px;min-width:3.2em}.rw .k{font-size:13px;color:var(--muted)}.rw .r{margin-left:auto;display:flex;gap:6px;align-items:center}
+.cols2{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
+/* 다: 층 판 */
+.fl{display:flex;gap:6px;align-items:stretch;margin-bottom:6px}.fl>.lb{min-width:3em;font-weight:800;color:var(--muted);display:flex;align-items:center}
+.cells{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px;flex:1}
+.cell{border-radius:10px;padding:6px 4px;text-align:center;min-height:64px;border:2px solid transparent;font-size:12px;line-height:1.25}
+.cell b{display:block;font-size:16px}.cell.c0{background:#fff;border-color:var(--line)}.cell.c1{background:var(--ing-bg)}.cell.c2{background:var(--chk-bg)}.cell.c3{background:var(--ok-bg)}.cell.c4{background:var(--hot-bg)}.cell.d{border-color:var(--warn)}
+.legend{display:flex;gap:6px;flex-wrap:wrap;font-size:12px;margin:6px 0 10px}
+</style></head>
+<body>
+<div class="wrap" id="root"></div>
+<script>
+// 가짜 자료(사람 이름 · 연락처 · 비번 없음): 담당은 "직원1 ~ 직원4"
+const K = { out: "퇴실 청소", stay: "재실 청소", full: "전체 재실" };
+const ST = ["할 일", "청소 중", "점검 대기", "입실 가능", "막힘"];
+const R = [
+ ["1001","2인실","out","직원1",3,""],["1002","2인실","out","직원1",1,""],["1003","4인실","stay","직원1",0,"11~13"],
+ ["1004","2인실","out","직원2",2,""],["1005","2인실","full","직원2",0,"14시"],["1006","4인실","out","직원2",0,"",1],
+ ["1101","2인실","out","직원3",0,""],["1102","2인실","stay","직원3",4,""],["1103","4인실","out","직원3",0,""],
+ ["1104","2인실","out","직원4",1,""],["1105","2인실","stay","직원4",0,"12~"],["1106","4인실","out","직원1",0,"",1],
+];
+const mode = new URLSearchParams(location.search).get("v") || "a", m = innerWidth < 500;
+document.body.classList.toggle("m360", m);
+const stop = new URLSearchParams(location.search).get("stop");
+let h = stop ? `<div class="stopbar">청소표 자동 반영 멈춤 — 마지막 09:02. 원인: 머리글 칸 위치가 바뀜. [청소표 올리기]로 이어 가기</div>` : `<div class="sync">📄 <b>청소표 반영 3분 전</b> · 바뀐 방 2 <span class="slot">0041 연동 자리</span><button class="now">지금 반영</button></div>`;
+const cnt = s => R.filter(r => r[4] === s).length;
+h += `<div class="sum"><span>남은 <b>${R.filter(r=>r[4]<3).length}</b></span><span>입실 가능 <b>${cnt(3)}</b></span><span>막힘 <b>${cnt(4)}</b></span><span>청소표와 다름 <b>${R.filter(r=>r[6]).length}</b></span></div>`;
+const stc = s => `<span class="st s${s}">${ST[s]}</span>`;
+const dif = r => r[6] ? `<span class="diff">청소표와 다름</span>` : "";
+const next = r => r[4] === 0 ? "시작" : r[4] === 1 ? "끝" : r[4] === 2 ? "점검 끝" : "";
+if (mode === "a") {
+  h += `<h2>가 — 청소표 그대로 표(줄 = 객실, 청소표 칸 순서)</h2><table><thead><tr><th>호수</th><th class="hideM">객실구분</th><th>청소</th><th>담당</th><th class="hideM">요청</th><th>상태</th><th class="hideM">린넨</th><th></th></tr></thead><tbody>` +
+    R.map(r => `<tr><td class="no">${r[0]}</td><td class="hideM">${r[1]}</td><td class="k">${K[r[2]]}</td><td>${r[3]}${dif(r)}</td><td class="hideM">${r[5]}</td><td>${stc(r[4])}</td><td class="hideM"><span class="slot">걷음 자리</span></td><td>${next(r) ? `<button class="btn">${next(r)}</button>` : ""}</td></tr>`).join("") + `</tbody></table>`;
+} else if (mode === "b") {
+  const by = {}; R.forEach(r => (by[r[3]] = by[r[3]] || []).push(r));
+  h += `<h2>나 — 담당자별 묶음(사람마다 카드, 그 안은 청소표 줄 순서)</h2><div class="cols2">` + Object.keys(by).map(n => { const L = by[n]; return `<div class="grp"><div class="h">${n} <small>${L.filter(r=>r[4]>=3).length}/${L.length} 끝</small></div>` +
+    L.map(r => `<div class="rw"><span class="no">${r[0]}</span><span><span class="k">${K[r[2]]}${r[5] ? " · " + r[5] : ""}</span>${dif(r)}</span><span class="r">${stc(r[4])}${next(r) ? `<button class="btn">${next(r)}</button>` : ""}</span></div>`).join("") + `</div>`; }).join("") + `</div>`;
+} else {
+  const fl = {}; R.forEach(r => (fl[r[0].slice(0, -2)] = fl[r[0].slice(0, -2)] || []).push(r));
+  h += `<h2>다 — 층별 판(칸 = 객실, 색 = 상태)</h2><div class="legend">${ST.map((t,i)=>`<span class="st s${i}">${t}</span>`).join("")}<span class="diff">테두리 = 청소표와 다름</span></div>` +
+    Object.keys(fl).map(f => `<div class="fl"><div class="lb">${f}층</div><div class="cells">${fl[f].map(r => `<div class="cell c${r[4]} ${r[6] ? "d" : ""}"><b>${r[0]}</b>${K[r[2]].replace(" 청소","")}<br>${r[3]}</div>`).join("")}</div></div>`).join("") +
+    `<p style="font-size:13px;color:var(--muted)">칸을 누르면 그 방 창(시작 · 끝 · 점검 단추)이 열린다.</p>`;
+}
+document.getElementById("root").innerHTML = h;
+</script></body></html>

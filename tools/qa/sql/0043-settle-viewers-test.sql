@@ -27,14 +27,14 @@ begin
   update public.profiles set dept_id = hkdept, role = 'staff', lead = false, active = true where user_id = hk;
   update public.profiles set dept_id = hkdept, role = 'dept_admin', lead = false, active = true where user_id = hkh;
   insert into public.app_settings (branch_id, legacy_dept_login) values ('SEOCHO', true) on conflict (branch_id) do update set legacy_dept_login = true;
-  insert into public.settle_config (branch_id, key, value) values ('SEOCHO', 'clean_vendor', '"시험업체0043"')
+  insert into public.settle_config (branch_id, key, value) values ('SEOCHO', 'clean_vendor', '"시험업체0043"'), ('SEOCHO', 'expedia_rate', '82'), ('SEOCHO', 'tolerance', '0')
     on conflict (branch_id, key) do update set value = excluded.value;
 
   -- 판정표: 누구 → {daily, clean, sdb, month, 청소 키 읽기, 청소 키 고치기}
   for k, want in select * from (values
       ('fo',  '{"daily":true,"clean":true,"sdb":true,"month":false,"read":true,"write":false}'::jsonb),
       ('foh', '{"daily":true,"clean":true,"sdb":true,"month":true,"read":true,"write":true}'::jsonb),
-      ('leg', '{"daily":true,"clean":true,"sdb":true,"month":false,"read":true,"write":false}'::jsonb),
+      ('leg', '{"daily":true,"clean":true,"sdb":false,"month":false,"read":true,"write":false}'::jsonb),
       ('hk',  '{"daily":false,"clean":false,"sdb":false,"month":false,"read":false,"write":false}'::jsonb),
       ('hkh', '{"daily":false,"clean":false,"sdb":false,"month":false,"read":false,"write":false}'::jsonb)) t(a, b) loop
     case k when 'fo' then perform pg_temp.who(fo); when 'foh' then perform pg_temp.who(mn); when 'leg' then perform pg_temp.who(leg, '{"dept":"FO"}');
@@ -43,6 +43,10 @@ begin
       and private.settle_kind_ok('sdb') = (want ->> 'sdb')::boolean and private.settle_kind_ok('month') = (want ->> 'month')::boolean;
     select count(*) into n from public.settle_config where key = 'clean_vendor';
     ok := ok and (n = 1) = (want ->> 'read')::boolean;
+    select count(*) into n from public.settle_config where key = 'tolerance';                 -- 허용차 = 일일 정산이 읽음
+    ok := ok and (n = 1) = (want ->> 'daily')::boolean;
+    select count(*) into n from public.settle_config where key = 'expedia_rate';              -- 월 정산 전용 키 = 상세 등급만
+    ok := ok and (n = 1) = (want ->> 'month')::boolean;
     begin
       update public.settle_config set value = '"시험업체0043B"' where key = 'clean_vendor';
       get diagnostics n = row_count;
@@ -50,7 +54,7 @@ begin
     ok := ok and (n = 1) = (want ->> 'write')::boolean;
     perform pg_temp.who(null);
     update public.settle_config set value = '"시험업체0043"' where key = 'clean_vendor' and branch_id = 'SEOCHO';
-    out := out || format(E'\n[%s] %s: 일일 %s · 청소 %s · DB 명단 %s · 월 %s · 단가 · 업체 읽기 %s · 고치기 %s', case when ok then 'PASS' else 'FAIL' end,
+    out := out || format(E'\n[%s] %s: 일일 %s · 청소 %s · DB 명단 %s · 월 %s · 단가 · 업체 읽기 %s · 고치기 %s · 허용차 읽기 = 일일 · 수수료율 읽기 = 월', case when ok then 'PASS' else 'FAIL' end,
       case k when 'fo' then '프론트 일반' when 'foh' then '프론트 부서장' when 'leg' then '프론트 공용 계정' when 'hk' then '키핑 일반' else '키핑 부서장' end,
       want ->> 'daily', want ->> 'clean', want ->> 'sdb', want ->> 'month', want ->> 'read', want ->> 'write');
     if not ok then fails := fails + 1; end if;

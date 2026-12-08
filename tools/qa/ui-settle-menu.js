@@ -49,6 +49,9 @@ const ALL = ['settleDbLink', 'settleCleanLink', 'settleLink', 'settleMonthLink']
   const ps = await priceUi('staff'), pd = await priceUi('detail');
   rec('청소 정산 단가 · 업체: 프론트 일반 = 보기만(입력 칸 0 · 저장 단추 · 업체 저장 숨김 · 안내 한 줄)', ps.inputs === 0 && !ps.save && !ps.vendor && ps.ro && ps.shown, JSON.stringify(ps));
   rec('청소 정산 단가 · 업체: 책임 이상 = 고침(입력 칸 · 저장 단추 보임)', pd.inputs > 0 && pd.save && pd.vendor && !pd.ro, JSON.stringify(pd));
+  // 공용 PIN 계정: DB 명단만 막힘(예약자 성함 · 연락처, 0028 결정 25) · 청소 · 일일은 열림
+  const lg = { db: await blocked('db.html', 'legacy'), clean: await blocked('clean.html', 'legacy'), daily: await blocked('', 'legacy') };
+  rec('공용 계정: DB 명단 = 권한 없음(공용 계정 안내) · 청소 · 일일 = 열림', /공용 계정/.test(lg.db) && !lg.clean && !lg.daily, JSON.stringify(lg).slice(0, 120));
   const none = await blocked('', 'none');
   rec('주소로 일일 정산: 권한 없는 계정 = 권한 없음', /권한 없음/.test(none), none.slice(0, 30));
   await b.close();

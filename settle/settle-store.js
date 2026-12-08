@@ -160,9 +160,9 @@
     if (raw && CFG && !G.supabase) await loadLib().catch(() => {});
     if (!raw || !G.supabase || !CFG) {
       if (isLocalHost()) {
-        // 시험판: 주소 ?grade=staff|detail|manage|none 로 등급을 흉내(기본 = 프론트 일반)
+        // 시험판: 주소 ?grade=staff|detail|manage|legacy|none 로 등급을 흉내(기본 = 프론트 일반, legacy = 프론트 공용 PIN 계정)
         const g = new URLSearchParams(location.search).get("grade") || "staff";
-        S.me = { name: "시험", branch: "SEOCHO", result: g !== "none", detail: g === "detail" || g === "manage", manage: g === "manage", grade: g };
+        S.me = { name: "시험", branch: "SEOCHO", result: g !== "none", detail: g === "detail" || g === "manage", manage: g === "manage", legacy: g === "legacy", grade: g };
         S.api = localApi(S.me);
         if (!S.me.result) { S.mode = "nologin"; block("권한 없음 — 정산 화면은 프론트 · 관리자만 씁니다"); return S; }
         S.mode = "local"; return S;
@@ -186,7 +186,7 @@
       // 예전 공용 계정(프로필 없음): 로그인 정보의 부서 · 소유자 표시. 실제 허용은 서버가 정한다.
       const m = user.app_metadata || {}, owner = m.owner === true || m.owner === "true";
       const ok = ["FO", "MG"].includes(m.dept);
-      S.me = { name: "공용", branch: null, owner, result: owner || ok, detail: owner || m.dept === "MG", manage: owner || m.dept === "MG" };
+      S.me = { name: "공용", branch: null, owner, result: owner || ok, detail: owner || m.dept === "MG", manage: owner || m.dept === "MG", legacy: true };
     } else { S.mode = "nologin"; block("정산 화면을 쓸 수 있는 계정이 아닙니다"); return S; }
     if (!S.me.result) { S.mode = "nologin"; block("권한 없음 — 정산 화면은 프론트 · 관리자만 씁니다"); return S; }
     S.api = serverApi(sb, S.me); S.mode = "server"; return S;
@@ -194,14 +194,16 @@
   // ---------- 메뉴별 볼 사람(2026-12-07 대표 결정) — 판정은 여기 한 곳. OPS 메뉴(js/app.js settleCan)와 같은 기준 ----------
   //   [2026-12-08 대표 결정 82 = 가, DB 규칙 0043] DB 명단 · 청소 정산 · 일일 정산 = 결과 등급(프론트 전원 · 관리 부서 · OWNER — 서버 settle_result_ok). 키핑 · 시설은 못 봄
   //   월 정산 = 상세 등급(OWNER · 책임 매니저 · 프론트 · 관리 부서장 — 서버 na_err_ok). 청소 단가 · 업체 고치기도 상세 등급
-  const CAN = { daily: m => !!m.result, db: m => !!m.result, clean: m => !!m.result, month: m => !!m.detail };
+  //   DB 명단은 예약자 성함 · 연락처를 다뤄 공용 PIN 계정은 뺀다(0028 결정 25와 같음, 서버 0043 settle_kind_ok('sdb'))
+  const CAN = { daily: m => !!m.result, db: m => !!m.result && !m.legacy, clean: m => !!m.result, month: m => !!m.detail };
   const NAMES = { daily: "일일 정산", db: "DB 명단", clean: "청소 정산", month: "월 정산" };
   function gate() {
     const menu = G.SETTLE_MENU;
     if (S.mode === "nologin" || !menu || !CAN[menu]) return S;
     if (!S.me || !CAN[menu](S.me)) {
       S.mode = "nologin";
-      block("권한 없음 — " + NAMES[menu] + (menu === "month" ? "은 OWNER · 책임 매니저 · 프론트 · 관리 부서장만 봅니다" : "은 프론트 직원 · 관리자만 봅니다"));
+      block("권한 없음 — " + NAMES[menu] + (menu === "month" ? "은 OWNER · 책임 매니저 · 프론트 · 관리 부서장만 봅니다"
+        : menu === "db" && S.me && S.me.legacy ? "은 예약자 성함 · 연락처를 다뤄 공용 계정으로는 열 수 없습니다. 개인 계정으로 들어와 주십시오" : "은 프론트 직원 · 관리자만 봅니다"));
     }
     return S;
   }

@@ -103,10 +103,12 @@ begin
   perform pg_temp.who(null);
   select * into r from private.biz_audit where col = 'roomSvc' and doc_id = sa order by id desc limit 1;
   y := r.id;  -- 메모 A → B
+  -- 결정 88 = 가: 메모 본문은 가린 글로 남김(전화 꼴 · 7자리 넘는 숫자 → [번호])
   ok := r.paths @> array['memo.text'] and (r.after #> '{memo,text}') ? '_m' and (r.after #>> '{memo,text,n}')::int = 5
-        and not exists (select 1 from private.biz_audit b where b.before::text ~ '가짜메모|010-0000' or b.after::text ~ '가짜메모|010-0000')
+        and r.after #>> '{memo,text,t}' = '가짜메모B' and r.before #>> '{memo,text,t}' = '가짜메모A [번호]'
+        and not exists (select 1 from private.biz_audit b where coalesce(b.before::text, '') ~ '010-0000' or coalesce(b.after::text, '') ~ '010-0000')
         and (select data #>> '{memo,text__prev,v}' from public.ops_docs where col = 'roomSvc' and id = sa) = '가짜메모A 010-0000-0000';
-  out := out || format(E'\n[%s] 4 메모: 감사 기록에 글 없음(글자 수 %s · 해시), 문서 안 이전 메모 = A', case when ok then 'PASS' else 'FAIL' end, r.after #>> '{memo,text,n}');
+  out := out || format(E'\n[%s] 4 메모: 감사 기록에 가린 글 "%s" → "%s"(전화번호 없음) · 문서 안 이전 메모 = A', case when ok then 'PASS' else 'FAIL' end, r.before #>> '{memo,text,t}', r.after #>> '{memo,text,t}');
   if not ok then fails := fails + 1; end if;
   -- 예약자 정보(0028): 칸 이름만
   if to_regclass('public.guest_info') is not null then
@@ -116,7 +118,7 @@ begin
     e := pg_temp.try(format($q$select public.guest_put(jsonb_build_object('room','main-9901','ci',%L::date,'out',%L::date + 1,'name','가짜손님Q','resNo','TESTRES039','phones',jsonb_build_array(jsonb_build_object('n','01000000000','s','manual'))))$q$, d0, d0));
     perform pg_temp.who(null);
     select * into r from private.biz_audit where tbl = 'public.guest_info' order by id desc limit 1;
-    ok := e = 'ok' and r.paths @> array['name','res_no','phone1'] and (r.after -> 'name') ? '_m'
+    ok := e = 'ok' and r.paths @> array['name','res_no','phone1'] and (r.after -> 'name') ? '_m' and not ((r.after -> 'name') ? 't')
           and not exists (select 1 from private.biz_audit b where b.tbl = 'public.guest_info' and (b.after::text ~ '가짜손님|TESTRES|0100000' or coalesce(b.before::text, '') ~ '가짜손님|TESTRES|0100000'));
     out := out || format(E'\n[%s] 4 예약자 정보: 칸 이름만 · 값 없음(%s)', case when ok then 'PASS' else 'FAIL' end, left(e, 40));
     if not ok then fails := fails + 1; end if;
@@ -292,15 +294,16 @@ begin
   perform pg_temp.who(null);
   select * into r from private.biz_audit where col = 'roomNotes' and doc_id = 'main-9901' order by id desc limit 1;
   x := r.id;
-  ok := r.paths = array['FO.text'] and (r.after #> '{FO,text}') ? '_m' and r.after::text !~ '가짜비고' and r.before::text !~ '가짜비고' and r.depts @> array['FO']
+  ok := r.paths = array['FO.text'] and (r.after #> '{FO,text}') ? '_m' and r.after #>> '{FO,text,t}' = '가짜비고B' and r.before #>> '{FO,text,t}' = '가짜비고A' and r.depts @> array['FO']
         and (select data #>> '{FO,text__prev,v}' from public.ops_docs where col = 'roomNotes' and id = 'main-9901') = '가짜비고A';
   perform pg_temp.who(fo);
   j := pg_temp.tryj(format('select public.audit_undo(%s, true)', x));
   perform pg_temp.who(null);
   select data into big from public.ops_docs where col = 'roomNotes' and id = 'main-9901';
   ok := ok and (j ->> '_ok')::boolean and big #>> '{FO,text}' = '가짜비고A' and big #>> '{FO,text__prev,v}' = '가짜비고B'
-        and not exists (select 1 from private.biz_audit b where b.doc_id = 'main-9901' and (coalesce(b.after::text, '') ~ '가짜비고' or coalesce(b.before::text, '') ~ '가짜비고'));
-  out := out || format(E'\n[%s] 14-2 이전 메모: A → B 되돌리기 → 글 A · 이전 메모 B · 감사 기록에 글 없음 %s', case when ok then 'PASS' else 'FAIL' end, coalesce(j ->> 'msg', '')); if not ok then fails := fails + 1; end if;
+        and (select after #>> '{FO,text,t}' from private.biz_audit where undo_of = x) = '가짜비고A'
+        and not exists (select 1 from private.biz_audit b where b.doc_id = 'main-9901' and (coalesce(b.after::text, '') ~ '__prev' or coalesce(b.before::text, '') ~ '__prev'));
+  out := out || format(E'\n[%s] 14-2 이전 메모: A → B 되돌리기 → 글 A · 이전 메모 B · 되돌림 기록에 가린 글 A · __prev는 감사 기록에 안 들어감 %s', case when ok then 'PASS' else 'FAIL' end, coalesce(j ->> 'msg', '')); if not ok then fails := fails + 1; end if;
   perform pg_temp.who(fo);
   update public.ops_docs set data = jsonb_set(data, '{FO,text}', '"가짜비고D"') where col = 'roomNotes' and id = 'main-9901';
   perform pg_temp.who(null);
@@ -321,7 +324,7 @@ begin
   j := pg_temp.tryj(format('select public.audit_undo(%s, true)', x));
   perform pg_temp.who(null);
   ok := (j ->> '_ok')::boolean and (select data #>> '{memo,text}' from public.ops_docs where col = 'roomSvc' and id = sa) = '가짜메모B'
-        and not exists (select 1 from private.biz_audit b where b.doc_id = sa and (coalesce(b.after::text, '') ~ '가짜메모' or coalesce(b.before::text, '') ~ '가짜메모'));
+        and not exists (select 1 from private.biz_audit b where b.doc_id = sa and (coalesce(b.after::text, '') ~ '010-0000|__prev' or coalesce(b.before::text, '') ~ '010-0000|__prev'));
   out := out || format(E'\n[%s] 14-2 메모 칸을 통째로 지운 기록 되돌리기 → 지우기 전 메모 %s', case when ok then 'PASS' else 'FAIL' end, coalesce(j ->> 'msg', '')); if not ok then fails := fails + 1; end if;
   -- 판 보관 모음(지점 정보 · 고정 청소 규칙 메모)에서 메모 · 이전 메모가 판에 없음
   insert into public.ops_docs (col, id, data) values ('property', 'T39-rules', '{"main-9901":{"mode":"매일","memo":"가짜규칙메모1"}}');

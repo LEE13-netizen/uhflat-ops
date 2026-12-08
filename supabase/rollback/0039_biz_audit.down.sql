@@ -40,6 +40,8 @@ drop function if exists private.audit_diff(jsonb, jsonb, text[], text[], text[],
 drop function if exists private.audit_hist_new(jsonb, jsonb);
 drop function if exists private.audit_mval(text[], jsonb, text[]);
 drop function if exists private.audit_pmatch(text[], text[]);
+drop function if exists private.audit_mark_t(jsonb);
+drop function if exists private.audit_redact(text);
 drop function if exists private.audit_mark(jsonb);
 
 drop table if exists private.doc_versions;

@@ -4,7 +4,8 @@
 --
 -- 바꾸는 것(새 것만 만든다 — 기존 검사 함수 ops_guard · ops_svc_guard · tpl_guard · na_guard · settle_* · guest_* 정의는 고치지 않는다)
 -- 1) 새 표(private, 앱에서 직접 못 읽음)
---    biz_audit     업무 저장 한 줄 = 한 기록(누가 · 언제 · 어디 · 바뀐 칸 전/후). 메모 · 손님 정보 칸은 값 없이(글자 수 · 해시 8자만)
+--    biz_audit     업무 저장 한 줄 = 한 기록(누가 · 언제 · 어디 · 바뀐 칸 전/후). 메모 본문은 전화 꼴 · 7자리 넘는 숫자를 가린 글로(결정 88 = 가),
+--                  손님 이름 · 예약번호 · 연락처(0028)는 값 없이(글자 수 · 해시 8자만)
 --    audit_tables  기록을 붙인 표(담당 부서 · 객실 칸 · 가릴 칸)
 --    audit_cols    ops_docs · na_docs 모음별 담당 부서 · 가릴 칸(메모) · 판 보관 여부 · 이름
 --    doc_versions  통째로 덮어쓰는 큰 문서(예약표 · 지점 · 설정)의 저장 직전 판(문서마다 5판 · 30일). 손님 정보 · 메모 · 이전 메모 칸은 빼고 둔다
@@ -123,6 +124,20 @@ returns jsonb language sql immutable set search_path = '' as $f$
                 'h', left(md5(v::text), 8)) end
 $f$;
 
+-- 메모 본문(2026-12-08 대표 결정 88 = 가, 결정 61을 바꿈): 감사 기록에 글도 남긴다. 전화 꼴 · 7자리 넘는 숫자는 가린다. 2,000자까지
+create or replace function private.audit_redact(t text)
+returns text language sql immutable set search_path = '' as $f$
+  select left(regexp_replace(regexp_replace(coalesce(t, ''),
+           '(\+?82[- .]?|0)1[0-9][- .]?[0-9]{3,4}[- .]?[0-9]{4}|0[2-9][0-9]?[- .)][0-9]{3,4}[- .][0-9]{4}', '[번호]', 'g'),
+           '[0-9]{7,}', '[번호]', 'g'), 2000)   -- 날짜(2026-12-08) · 객실 번호 · 인원은 그대로
+$f$;
+-- 메모 칸 표시 = 글자 수 · 해시 + 가린 글(t). 해시는 원래 글 기준(되돌리기 충돌 검사), t는 보기용
+create or replace function private.audit_mark_t(v jsonb)
+returns jsonb language sql immutable set search_path = '' as $f$
+  select case when v is null or v = 'null'::jsonb then v
+         else private.audit_mark(v) || jsonb_build_object('t', private.audit_redact(case when jsonb_typeof(v) = 'string' then v #>> '{}' else v::text end)) end
+$f$;
+
 -- 경로가 가릴 칸과 맞는가("*"는 아무 칸)
 create or replace function private.audit_pmatch(p text[], m text[])
 returns boolean language sql immutable set search_path = '' as $f$
@@ -136,17 +151,20 @@ returns jsonb language plpgsql immutable set search_path = '' as $f$
 declare m text; ma text[]; k text; out jsonb;
 begin
   if v is null then return null; end if;
+  -- 가릴 칸: 앞에 "!"가 붙은 칸(손님 이름 · 예약번호 · 연락처, 0028)은 글자 수 · 해시만, 그 밖(메모 본문)은 가린 글도(결정 88 = 가)
   foreach m in array coalesce(masks, '{}') loop
-    if private.audit_pmatch(p, string_to_array(m, '.')) then return private.audit_mark(v); end if;
+    if private.audit_pmatch(p, string_to_array(ltrim(m, '!'), '.')) then
+      return case when left(m, 1) = '!' then private.audit_mark(v) else private.audit_mark_t(v) end;
+    end if;
   end loop;
   if jsonb_typeof(v) <> 'object' then return v; end if;
   out := v;
   for k in select jsonb_object_keys(v) loop
     if right(k, 6) = '__prev' then out := out - k; continue; end if;
     foreach m in array coalesce(masks, '{}') loop
-      ma := string_to_array(m, '.');
+      ma := string_to_array(ltrim(m, '!'), '.');
       if cardinality(ma) = cardinality(p) + 1 and private.audit_pmatch(p || k, ma) then
-        out := jsonb_set(out, array[k], private.audit_mark(v -> k)); exit;
+        out := jsonb_set(out, array[k], case when left(m, 1) = '!' then private.audit_mark(v -> k) else private.audit_mark_t(v -> k) end); exit;
       end if;
     end loop;
   end loop;
@@ -209,7 +227,7 @@ create or replace function private.audit_hit(p text[], masks text[])
 returns boolean language sql immutable set search_path = '' as $f$
   select right(p[cardinality(p)], 6) = '__prev'
       or p[cardinality(p)] = any(array['guest','guestName','name','name_raw','resNo','res_no','resno','phone','phone1','phone2','tel','mobile','contact','booker','bookerName'])
-      or exists (select 1 from unnest(coalesce(masks, '{}')) m where private.audit_pmatch(p, string_to_array(m, '.')))
+      or exists (select 1 from unnest(coalesce(masks, '{}')) m where private.audit_pmatch(p, string_to_array(ltrim(m, '!'), '.')))
 $f$;
 create or replace function private.audit_strip_v(v jsonb, masks text[], p text[])
 returns jsonb language sql immutable set search_path = '' as $f$
@@ -231,7 +249,7 @@ returns jsonb language sql immutable set search_path = '' as $f$
   select jsonb_build_object('data', private.audit_strip_v(v, masks, '{}'), 'stripped', private.audit_strip_p(v, masks, '{}'))
 $f$;
 
-revoke execute on function private.audit_mark(jsonb), private.audit_pmatch(text[], text[]), private.audit_mval(text[], jsonb, text[]),
+revoke execute on function private.audit_mark(jsonb), private.audit_redact(text), private.audit_mark_t(jsonb), private.audit_pmatch(text[], text[]), private.audit_mval(text[], jsonb, text[]),
   private.audit_hist_new(jsonb, jsonb), private.audit_diff(jsonb, jsonb, text[], text[], text[], boolean),
   private.audit_hit(text[], text[]), private.audit_strip_v(jsonb, text[], text[]), private.audit_strip_p(jsonb, text[], text[]),
   private.audit_strip(jsonb, text[]) from public, anon, authenticated;
@@ -397,7 +415,7 @@ begin
   insert into private.audit_tables (tbl, name, depts, room_col, pk_cols, masks, jdoc)
   values (sch || '.' || tn, p_name, coalesce(p_depts, '{}'), p_room_col, pkc, coalesce(p_masks, '{}'), jd)
   on conflict (tbl) do update set name = excluded.name, depts = excluded.depts, room_col = excluded.room_col,
-    pk_cols = excluded.pk_cols, masks = (select array(select distinct x from unnest(private.audit_tables.masks || excluded.masks) x order by 1)), jdoc = excluded.jdoc;
+    pk_cols = excluded.pk_cols, masks = excluded.masks, jdoc = excluded.jdoc;   -- 가릴 칸은 부를 때마다 통째로(더하기는 audit_mask)
   execute format('drop trigger if exists zz_biz_audit on %I.%I', sch, tn);
   execute format('create trigger zz_biz_audit after insert or update or delete on %I.%I for each row execute function private.biz_audit_row()', sch, tn);
 end $f$;
@@ -457,7 +475,7 @@ select private.audit_attach('public.settle_results',     '정산 결과', array[
 select private.audit_attach('public.settle_files',       '정산 파일 지문', array['FO']);
 select private.audit_attach('public.settle_month_close', '정산 월 마감', array['FO']);
 select private.audit_attach('public.guest_info',         '예약자 정보', array['FO'], 'room_id',
-                            array['name','res_no','phone1','phone2','phone1_src','phone2_src']);
+                            array['!name','!res_no','!phone1','!phone2','!phone1_src','!phone2_src']);   -- "!" = 값 없이 칸 이름만(0028 조건 3)
 
 -- 이전 메모 트리거(ops_docs · na_docs)
 drop trigger if exists zz_memo_prev on public.ops_docs;
@@ -595,7 +613,7 @@ begin
   return out;
 end $f$;
 -- 되돌리기(security invoker)가 부르는 순수 함수: 값만 다루고 표를 읽지 않는다
-grant execute on function private.audit_mark(jsonb), private.audit_pmatch(text[], text[]), private.audit_mval(text[], jsonb, text[]),
+grant execute on function private.audit_mark(jsonb), private.audit_redact(text), private.audit_mark_t(jsonb), private.audit_pmatch(text[], text[]), private.audit_mval(text[], jsonb, text[]),
   private.audit_unmask(jsonb, jsonb, jsonb) to authenticated;
 revoke execute on function private.audit_unmask(jsonb, jsonb, jsonb) from public, anon;
 

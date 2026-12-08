@@ -1,9 +1,10 @@
 // 2026-12-07 린넨 투입 자동 기록(2026-12-06 대표 결정) — DB 변경 없음(기준표 저장 규칙 0031은 이미 있음)
 //   청소 끝 · 완료를 누르면 그 객실 인실(n인실)의 기본 수량이 도장 안에 같이 남는다(추가 누름 0). 다를 때만 [수량 고치기].
+//   (2026-12-08 대표 결정) 인실은 객실마다 정하지 않고 객실 타입(예약표 시트의 타입)으로 안다 — 기준표의 "타입 → 인실" 연결표
 //   ① 기준표가 없을 때: 화면은 예전 그대로(수건 고르는 칸) · 재고 화면에 "린넨 기준표 없음" · 완료해도 린넨 표시 없음(미입력)
-//   ② 기준표(재고 화면): 인실별 기본 수량 저장 · 객실별 인실을 동 · 층 · 호수 범위로 한꺼번에 · "인실 없는 방 n실" 경고 · 잘못된 범위는 저장 안 함
+//   ② 기준표(재고 화면): 인실별 기본 수량 저장 · 객실 타입별 인실(타입 수만큼만 · 이름의 "n인"은 미리 채움 — 저장해야 적용) · "인실 모르는 방 n실" 경고(타입이 빈 방 포함)
 //   ③ 전체 화면 청소 줄: 린넨 한 줄(일반 청소 = 수건만 / 전체 청소 = 수건 + 침구) → 완료 1번 = 기본값 그대로 기록(std)
-//   ④ [수량 고치기] → + → [이대로] → 완료 = 고친 값(edit) · 인실 없는 방은 자동 기록 안 함(그렇게 표시)
+//   ④ [수량 고치기] → + → [이대로] → 완료 = 고친 값(edit) · 인실 모르는 방은 자동 기록 안 함(그렇게 표시)
 //   ⑤ 퇴실 방: 청소 끝에 기록 → 입실 가능 때 그 값이 그대로 따라감
 //   ⑥ 룸메이드 단순 화면(휴대폰): 카드에 린넨 한 줄 · 큰 단추 1번에 자동 기록 · 누른 뒤 한 줄 · 가로 넘침 없음 · 영문
 //   ⑦ 재고 화면 "오늘 객실 투입" 합계 · 미입력 수 · 프론트는 기준표를 고칠 수 없음(칸 없음 · 서버 규칙 흉내 거절)
@@ -38,6 +39,12 @@ const rowOf = (page, id) => page.evaluate(id => { const b = document.querySelect
   await prep(page, [['FO', 'request', S1, { from: '11:00', to: '13:00', kinds: ['정비'], memo: '' }], ['FO', 'request', S2, { from: '11:00', to: '13:00', kinds: ['전체 정비'], memo: '' }],
     ['FO', 'request', S3, { from: '11:00', to: '13:00', kinds: ['정비'], memo: '' }], ['FO', 'request', S4, { from: '11:00', to: '13:00', kinds: ['정비'], memo: '' }], ['FO', 'request', N1, { from: '11:00', to: '13:00', kinds: ['정비'], memo: '' }],
     ['FO', 'checkout', O1], ['HK', 'start', O1]]);
+  // 객실 타입(지어낸 이름 — 예약표에서 읽은 것처럼 줄바꿈이 섞여 있다): 본관 = "시험 더블 (2인실)" · S2 = "시험 패밀리"(숫자 없음) · 신관 = "시험 신관 타입" · 본관 한 방 = 빈 타입
+  const BL = ms.find(x => ![S1, S2, S3, S4].includes(x));
+  const TY2 = '시험 더블 (2인실) [Main] Test Double', TYF = '시험 패밀리', TYA = '시험 신관 타입';
+  await page.evaluate(([S2, BL]) => { const k = 'opsFrame:v1:property', P = JSON.parse(localStorage.getItem(k)), R = P.main.rooms;
+    Object.keys(R).forEach(id => { if (R[id].type) return; R[id].sheetType = id === BL ? '' : id === S2 ? '시험 패밀리' : R[id].b === 'main' ? '시험 더블 (2인실)\n[Main]  Test Double' : '시험 신관 타입'; });
+    localStorage.setItem(k, JSON.stringify(P)); }, [S2, BL]);
   await page.reload(); await page.waitForTimeout(900); await closeDlg(page);
 
   // ① 기준표 없음
@@ -57,24 +64,25 @@ const rowOf = (page, id) => page.evaluate(id => { const b = document.querySelect
   await page.click('#lnSetForm button[type=submit]'); await page.waitForTimeout(500);
   let c = await cfg(page), tt = await toastT(page);
   rec('②-1 인실별 기본 수량 저장(쓴 인실만) · 누른 뒤 한 줄', c && JSON.stringify(c.sets) === JSON.stringify({ 2: { large: 2, small: 2, bed: 1 }, 4: { large: 4, small: 4, bed: 2 } }) && /인실별 기본 수량을 저장했습니다\(2인실 · 4인실\)/.test(tt) && /자동으로 기록됩니다/.test(tt), tt);
-  const total = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('opsFrame:v1:property')).main.rooms).length);
+  const cnt = await page.evaluate(() => { const R = Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:property')).main.rooms); return { total: R.length, annex: R.filter(r => r.b !== 'main').length, ns: R.filter(r => r.type).length, main: R.filter(r => r.b === 'main').length }; });
+  const total = cnt.total, n2 = cnt.main - cnt.ns - 2;   // 본관 중 "시험 더블" = 본관 − 창고류 − S2 − 빈 타입 1
   let warn = await page.evaluate(() => (document.querySelector('#lnCard .lnwarn') || {}).textContent || '');
-  rec('②-2 인실을 아직 안 정함 → "인실 없는 방 n실"(전 객실) 경고', new RegExp(`인실 없는 방 ${total}실`).test(warn) && /자동으로 기록하지 않습니다/.test(warn), warn.slice(0, 90));
-  await page.selectOption('#lncB', 'main'); await page.fill('#lncFrom', '1500'); await page.fill('#lncTo', '1200'); await page.click('[data-lncap]'); await page.waitForTimeout(300);
-  let msg = await page.evaluate(() => (document.getElementById('lnMsg') || {}).textContent || '');
-  rec('②-3 거꾸로 된 호수 범위는 저장하지 않고 알림', /호수 범위가 거꾸로/.test(msg) && Object.keys((await cfg(page)).cap || {}).length === 0, msg);
-  const mainN = await page.evaluate(() => { const M = JSON.parse(localStorage.getItem('opsFrame:v1:property')).main; return Object.values(M.rooms).filter(r => r.b === 'main').length; });
-  await page.selectOption('#lncB', 'main'); await page.fill('#lncFrom', ''); await page.fill('#lncTo', ''); await page.selectOption('#lncN', '2'); await page.click('[data-lncap]'); await page.waitForTimeout(500);
-  c = await cfg(page); tt = await toastT(page);
-  rec('②-4 동(본관) 전체를 한 번에 2인실로 · 한 줄에 남은 방 수', Object.keys(c.cap).length === mainN && Object.values(c.cap).every(v => v === 2) && new RegExp(`${mainN}실을 2인실로 지정했습니다`).test(tt) && new RegExp(`인실 없는 방 ${total - mainN}실이 남았습니다`).test(tt), tt);
-  const fl = Math.floor(+no(S2) / 100);
-  await page.selectOption('#lncB', 'main'); await page.selectOption('#lncF', String(fl)); await page.fill('#lncFrom', no(S2)); await page.fill('#lncTo', no(S2)); await page.selectOption('#lncN', '4'); await page.click('[data-lncap]'); await page.waitForTimeout(500);
+  rec('②-2 타입별 인실을 아직 안 정함 → "인실 모르는 방 n실"(전 객실) 경고 · 타입이 빈 방은 호수와 함께 따로', new RegExp(`인실 모르는 방 ${total}실`).test(warn) && /자동으로 기록하지 않습니다/.test(warn) && /타입이 빈 방 1실/.test(warn) && warn.includes(no(BL)), warn.slice(0, 160));
+  const tyT = () => page.evaluate(() => [...document.querySelectorAll('#lnTypeForm tbody tr')].map(tr => { const sel = tr.querySelector('select'); return { t: tr.querySelector('th').textContent, n: tr.querySelector('td').textContent.trim(), v: sel ? sel.value : null, pre: !!tr.querySelector('.lnpre'), h: sel ? Math.round(sel.getBoundingClientRect().height) : 0, key: sel ? sel.dataset.lnty : '' }; }));
+  let ty = await tyT(); const row = t => ty.find(x => x.key === t) || {};
+  rec('②-3 객실 타입별 인실 표: 타입마다 한 줄(방 수 많은 순) · 줄바꿈 섞인 타입 이름은 한 줄로 · 고르는 칸 44px 이상', ty.length === 3 + cnt.ns && ty.every((x, i) => !i || parseInt(ty[i - 1].n, 10) >= parseInt(x.n, 10)) && !/\n| {2}/.test(row(TY2).t || '\n') && row(TY2).n === `${n2}실` && row(TYF).n === '1실' && row(TYA).n === `${cnt.annex}실` && ty.every(x => x.h >= 44), ty.map(x => `${x.key}=${x.n}`).join(' | ').slice(0, 200));
   c = await cfg(page);
-  rec('②-5 층 + 호수 범위로 한 방만 4인실로 다시 지정(나머지는 그대로)', c.cap[S2] === 4 && c.cap[S1] === 2 && Object.keys(c.cap).length === mainN, `${S2}=${c.cap[S2]} · ${S1}=${c.cap[S1]}`);
+  rec('②-4 이름에 "2인실"이 있는 타입 · 창고는 미리 채워 둠(표시 있음) · 숫자 없는 타입은 "정하지 않음" · 저장 전에는 적용 안 됨', row(TY2).v === '2' && row(TY2).pre && row('창고').v === '0' && row('창고').pre && row(TYF).v === '' && !row(TYF).pre && row(TYA).v === '' && Object.keys(c.types || {}).length === 0, `${row(TY2).v}/${row('창고').v}/${row(TYF).v}/${row(TYA).v} · 저장된 타입 ${Object.keys(c.types || {}).length}`);
+  await page.selectOption(`#lnTypeForm select[data-lnty="${TYF}"]`, '4');
+  await page.click('#lnTypeForm button[type=submit]'); await page.waitForTimeout(500);
+  c = await cfg(page); tt = await toastT(page);
+  rec('②-5 [타입별 인실 저장] 1번 → 미리 채운 값 + 고른 값이 저장 · 안 정한 타입은 빠짐 · 누른 뒤 한 줄에 남은 방 수', c.types && c.types[TY2] === 2 && c.types[TYF] === 4 && c.types['창고'] === 0 && !(TYA in c.types) && Object.keys(c.types).length === 2 + cnt.ns && c.cap === undefined && new RegExp(`타입별 인실을 저장했습니다\\(타입 ${2 + cnt.ns}개\\)`).test(tt) && new RegExp(`인실 모르는 방 ${cnt.annex + 1}실이 남았습니다`).test(tt), tt);
+  warn = await page.evaluate(() => (document.querySelector('#lnCard .lnwarn') || {}).textContent || ''); ty = await tyT();
+  rec('②-6 경고가 남은 것만: 인실을 정하지 않은 타입 n실(표에서 정함) + 타입이 빈 방 1실 · 저장된 타입에는 "미리 채움" 표시가 없어짐', new RegExp(`인실 모르는 방 ${cnt.annex + 1}실`).test(warn) && new RegExp(`인실을 정하지 않은 타입 ${cnt.annex}실`).test(warn) && /타입이 빈 방 1실/.test(warn) && !row(TY2).pre && row(TY2).v === '2' && row(TYF).v === '4', warn.slice(0, 170));
   const sum = await page.evaluate(() => [...document.querySelectorAll('#lnCard p.sub')].map(x => x.textContent).find(x => /인실 \d+실/.test(x)) || '');
-  rec('②-6 객실별 인실 요약(인실마다 몇 실)', new RegExp(`2인실 ${mainN - 1}실 · 4인실 1실`).test(sum), sum);
+  rec('②-7 타입별 인실 요약(인실마다 몇 실)', new RegExp(`2인실 ${n2}실 · 4인실 1실 · 해당 없음 ${cnt.ns}실`).test(sum), sum);
   const over = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
-  rec('②-7 기준표 카드 가로 넘침 없음(데스크톱)', !over, '');
+  rec('②-8 기준표 카드 가로 넘침 없음(데스크톱)', !over, '');
 
   // ③ 전체 화면 청소 줄
   await go(page, 'svc'); await page.waitForTimeout(700);
@@ -87,7 +95,7 @@ const rowOf = (page, id) => page.evaluate(id => { const b = document.querySelect
   const doneT = await page.evaluate(id => { const x = [...document.querySelectorAll('.srow')].find(r => r.querySelector(`[data-id="${id}"]`)); return x ? x.textContent.replace(/\s+/g, ' ') : ''; }, S1);
   rec('③-4 완료된 줄에 무엇이 기록됐는지 보임', /린넨 큰수건 2 · 작은수건 2 · 침구 0/.test(doneT), (doneT.match(/완료.{0,80}/) || [''])[0]);
 
-  // ④ 고치기 · 인실 없는 방
+  // ④ 고치기 · 인실 모르는 방
   await page.locator(`[data-lnedit="${S3}"]`).click(); await page.waitForTimeout(400);
   const dl = await page.evaluate(() => { const d = document.getElementById('dlg'); return { open: d.open, t: d.textContent.replace(/\s+/g, ' '), pm: [...d.querySelectorAll('.lnpm')].map(x => Math.round(x.getBoundingClientRect().height)), ok: !!d.querySelector('[data-lnok]') }; });
   rec('④-1 [수량 고치기] 창: 기본값 · 인실 표시 · 품목마다 − + (44px 이상) · [이대로]', dl.open && /기본값: 큰수건 2 · 작은수건 2 · 침구 [01] \(2인실\)/.test(dl.t) && dl.pm.length === 6 && dl.pm.every(h => h >= 44) && dl.ok, `${dl.pm.join(',')} · ${dl.t.slice(0, 90)}`);
@@ -101,7 +109,7 @@ const rowOf = (page, id) => page.evaluate(id => { const b = document.querySelect
   const rn = await page.evaluate(id => { const sw = document.querySelector('[data-rb="annex"], [data-rb="all"]'); return !!sw; }, N1);
   if (rn) { await page.locator('[data-rb="annex"]').first().click().catch(() => {}); await page.waitForTimeout(600); }
   let rN = await rowOf(page, N1);
-  rec('④-4 인실 없는 방(신관): "인실 없는 방 — 린넨 자동 기록 안 함"으로 표시', rN && rN.no && /인실 없는 방 — 린넨 자동 기록 안 함/.test(rN.ln), rN ? rN.ln : '줄 없음');
+  rec('④-4 인실을 정하지 않은 타입의 방(신관): "인실 모르는 방 — 린넨 자동 기록 안 함"으로 표시', rN && rN.no && /인실 모르는 방 — 린넨 자동 기록 안 함/.test(rN.ln), rN ? rN.ln : '줄 없음');
   await page.locator(`.srow [data-svc="done"][data-id="${N1}"]`).click(); await page.waitForTimeout(600);
   d = await svcDoc(page, N1);
   rec('④-5 그 방을 완료 → 완료만 저장, 린넨 표시 없음(미입력)', d && d.done && d.done.ln === undefined, JSON.stringify(d && d.done));
@@ -130,14 +138,14 @@ const rowOf = (page, id) => page.evaluate(id => { const b = document.querySelect
   await fo.page.waitForTimeout(500); await closeDlg(fo.page); await go(fo.page, 'desk'); await fo.page.waitForTimeout(500);
   const fc = await fo.page.evaluate(async () => { const c = document.getElementById('lnCard'); let thrown = ''; const before = localStorage.getItem('opsFrame:v1:linenCfg');
     const f0 = window.fetch; window.fetch = (u, o) => (String(u).startsWith('/__guard') ? Promise.resolve() : f0(u, o));   // 일부러 내는 거절이라 점검 기록(srv.log)에는 남기지 않는다 — run-all은 그 기록을 실패로 센다
-    try { await window.OPS.Store.set('linenCfg', 'main', { sets: {}, cap: {} }); } catch (e) { thrown = e.message || String(e); } window.fetch = f0;
-    return { card: !!c, inputs: c ? c.querySelectorAll('input,select,[data-lncap],button[type=submit]').length : -1, vals: c ? [...c.querySelectorAll('.lnt td')].map(x => x.textContent.trim()).slice(3, 6).join(',') : '', thrown, same: before === localStorage.getItem('opsFrame:v1:linenCfg'), viol: (window.__guardViol || []).length }; });
+    try { await window.OPS.Store.set('linenCfg', 'main', { sets: {}, types: {} }); } catch (e) { thrown = e.message || String(e); } window.fetch = f0;
+    return { card: !!c, inputs: c ? c.querySelectorAll('input,select,button[type=submit]').length : -1, vals: c ? [...c.querySelectorAll('.lnt td')].map(x => x.textContent.trim()).slice(3, 6).join(',') : '', thrown, same: before === localStorage.getItem('opsFrame:v1:linenCfg'), viol: (window.__guardViol || []).length }; });
   rec('⑦-2 프론트: 기준표는 보이기만(입력 칸 · 단추 0) · 값은 읽힘', fc.card && fc.inputs === 0 && fc.vals === '2,2,1', JSON.stringify(fc).slice(0, 200));
   rec('⑦-3 프론트가 저장을 시도하면 서버 규칙 흉내(0031)가 거절 · 기준표 그대로', (!!fc.thrown || fc.viol > 0) && fc.same, `거절 글: ${fc.thrown || '(기록 ' + fc.viol + '건)'}`);
   rec('⑦-4 키핑이 한 저장 중 서버 규칙 흉내가 거절한 것 0건', viol0 === 0, `거절 ${viol0}건`);
 
   // ⑥ 룸메이드 단순 화면(휴대폰)
-  const data = await page.evaluate(() => { const o = {}; ['roomSvc', 'linenCfg'].forEach(c => { o['opsFrame:v1:' + c] = localStorage.getItem('opsFrame:v1:' + c) || '{}'; }); return o; });
+  const data = await page.evaluate(() => { const o = {}; ['roomSvc', 'linenCfg', 'property'].forEach(c => { o['opsFrame:v1:' + c] = localStorage.getItem('opsFrame:v1:' + c) || '{}'; }); return o; });
   const mb = await open(b, { role: 'hk', mobile: true, time: D + 'T14:00:00+09:00' });
   await mb.page.evaluate(d => { for (const k in d) localStorage.setItem(k, d[k]); localStorage.setItem('opsFrameUi:fieldSimpleTest', '1'); }, data);
   await mb.page.reload(); await mb.page.waitForTimeout(900);

@@ -1848,7 +1848,10 @@ body.ctltv .notebar{display:none!important}
 .lnt th,.lnt td{padding:4px 8px;text-align:center;font-size:14px}
 .lnt th[scope="row"]{text-align:left;white-space:nowrap}
 .lnt input{width:64px;min-height:40px;text-align:center}
-.lncap{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px}
-.lncap .f{margin:0;flex:0 1 120px}
-.lncap .btn{min-height:44px}
+.lnt.lnty{max-width:720px}
+.lnty th[scope="row"]{white-space:normal;font-weight:600;max-width:340px}
+.lnty td{white-space:nowrap}
+.lnty select{min-height:44px}
+.lnty tr.lnty-no th[scope="row"]{color:var(--warn,#8a5a00)}
+.lnpre{display:block;font-size:12px;color:var(--muted,#6b6b6b);white-space:normal}
 

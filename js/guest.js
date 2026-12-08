@@ -1,0 +1,90 @@
+// [web] 2026-12-08 예약자 정보(예약자명 · 예약번호 · 연락처) — DB 규칙 0028(docs/예약자정보-0028-설계.md)
+//   - 서버 함수(guest_get · guest_list · guest_put · guest_put_many)로만 읽고 쓴다. ops_docs · 이 기기 저장(localStorage) · 로그에는 넣지 않는다
+//   - 보이는 사람: 프론트 · 관리 · OWNER 개인 계정(공용 PIN 계정 · 키핑 · 시설은 부르지도 않는다). 서버가 한 번 더 막는다(서약 판 2 포함)
+//   - 서버에 함수가 아직 없으면(0028 적용 전) 조용히 꺼진다(화면에 아무것도 나오지 않음)
+//   - 받은 값은 이 화면의 메모리에만 잠깐(1분) 둔다
+(function (G) {
+  const OPS = G.OPS = G.OPS || {};
+  const TTL = 60e3;
+  const S = { off: false, room: new Map(), list: new Map(), stale: false, why: "" };
+  const sb = () => (OPS.SB && typeof OPS.SB.rpc === "function" ? OPS.SB : null);
+  const changed = () => { try { if (typeof Guest.onChange === "function") Guest.onChange(); } catch (e) {} };
+
+  // 오류 → 한 줄 안내. 서버가 보낸 한국어 문장이 있으면 그대로
+  function why(e) {
+    const c = e && e.code, m = (e && e.message) || "";
+    if (c === "PGRST202" || c === "42883" || /Could not find the function|does not exist/i.test(m)) return { off: true, t: "" };
+    if (c === "42501") return { t: m && /[가-힣]/.test(m) ? m : "예약자 정보를 볼 권한이 없습니다.", pledge: e.hint === "pledge" };
+    if (c === "40001") return { t: "다른 기기에서 먼저 고쳤습니다. 다시 열어 확인해 주십시오.", conflict: true };
+    if (c === "22023") return { t: m && /[가-힣]/.test(m) ? m : "입력한 값의 형식이 맞지 않습니다." };
+    return { t: "예약자 정보를 불러오지 못했습니다. 잠시 뒤 다시 열어 주십시오.", net: true };
+  }
+  async function call(fn, args) {
+    const c = sb(); if (!c || S.off) throw Object.assign(new Error(""), { off: true });
+    const { data, error } = await c.rpc(fn, args);
+    if (error) { const w = why(error); if (w.off) { S.off = true; changed(); } throw Object.assign(new Error(w.t), w); }
+    if (data && typeof data.stale === "boolean") S.stale = data.stale;
+    return data;
+  }
+
+  // 캐시에서 꺼내고, 없거나 1분 지났으면 다시 불러온 뒤 onChange. 한 번이라도 받은 것(at > 0)만 돌려준다
+  function load(M, k, fn, args, pick) {
+    const x = M.get(k);
+    if (!x || (!x.busy && Date.now() - x.at > TTL)) {
+      M.set(k, Object.assign({ at: 0 }, x || {}, { busy: true }));
+      call(fn, args)
+        .then(d => { M.set(k, Object.assign({ at: Date.now() }, pick(d))); changed(); })
+        .catch(e => { if (e.off) { M.delete(k); return; } M.set(k, { at: Date.now(), err: e.message || "", pledge: !!e.pledge }); changed(); });
+    }
+    return x && x.at ? x : null;
+  }
+
+  const Guest = {
+    onChange: null,
+    // 부를 수 있는 계정인가(화면에 자리를 만들지 말지). 최종 판단은 서버
+    can() {
+      const A = OPS.Auth;
+      if (S.off || !sb() || !A || A.kind !== "personal") return false;
+      return !!A.owner || A.dept === "FO" || A.dept === "MG";
+    },
+    // 자동 삭제가 36시간 넘게 멈춤(관리 · OWNER 화면 경고용)
+    stale() { return S.stale; },
+    off() { return S.off; },
+    clear() { S.room.clear(); S.list.clear(); },
+
+    // 객실 창 1건. 캐시에 있으면 바로 돌려주고, 없거나 오래됐으면 불러온 뒤 onChange
+    peek(room, date) { return load(S.room, room + "|" + date, "guest_get", { p_room: room, p_date: date }, d => ({ row: (d && d.row) || null })); },
+    // 재실 안내 목록(서버가 그날 연박 객실만 고름) → { room: {name, phone1, phone2} }
+    peekList(date) {
+      return load(S.list, date, "guest_list", { p_date: date }, d => { const m = {}; ((d && d.rows) || []).forEach(r => { m[r.room] = r; }); return { map: m }; });
+    },
+    // 프론트 직접 고치기. p = {room, ci, out, name, resNo, phones: [{n, s:"manual"}]}
+    async put(p, version) {
+      const row = await call("guest_put", { p, p_version: version == null ? null : version });
+      S.room.forEach((v, k) => { if (k.startsWith(p.room + "|")) S.room.delete(k); });
+      S.list.clear(); changed();
+      return row;
+    },
+    // 예약표 · 청소표 올리기. from = "resv" | "clean". 500건씩 나눠 보낸다
+    async putMany(rows, from) {
+      const sum = { ok: 0, changed: 0, skipped: 0 };
+      for (let i = 0; i < rows.length; i += 500) {
+        const r = await call("guest_put_many", { p_rows: rows.slice(i, i + 500), p_from: from });
+        sum.ok += +r.ok || 0; sum.changed += +r.changed || 0; sum.skipped += +r.skipped || 0;
+      }
+      this.clear(); changed();
+      return sum;
+    },
+
+    // 번호 모양: 숫자만(+ 허용). 01012345678 → 010-1234-5678
+    norm(v) { const n = String(v || "").replace(/[^0-9+]/g, ""); return /^\+?[0-9]{8,16}$/.test(n) ? n : ""; },
+    show(n) {
+      n = String(n || "");
+      if (/^01[016789]\d{7,8}$/.test(n)) return n.replace(/^(\d{3})(\d{3,4})(\d{4})$/, "$1-$2-$3");
+      return n;
+    },
+    tel(n) { return "tel:" + encodeURIComponent(n); },
+    sms(n, body) { return "sms:" + encodeURIComponent(n) + (body ? "?&body=" + encodeURIComponent(body) : ""); }
+  };
+  OPS.Guest = Guest;
+})(typeof window !== "undefined" ? window : globalThis);

@@ -1,0 +1,101 @@
+// 구글 청소표 자동 연동(0041) 어댑터 시험 — docs/구글연동-0041-설계.md 4 · 5장
+//   ① 파일 경로(통합 문서 전체 → learnFromCleanSheet)와 ② 연동 경로(허용 범위만 받은 Sheets API 응답 → 어댑터 → 같은 해석 코드)가 같은 결과인가
+//   ② 받지 않는 칸(비번 · 연락처 · 연락수단 · 발송확인 · 6~11행)의 값이 연동 경로 어디에도 없는가
+//   ③ 머리글 모양이 바뀌면 멈추는가 · 설정에 받으면 안 되는 칸이 있으면 멈추는가 · 시험 환경 이름 바꾸기
+// 가짜 자료만 쓴다(실제 시트 값 없음). 실행: node gsheet-adapter-test.js <저장소 뿌리> (xlsx가 있는 폴더에서, run-all 4번)
+const XLSX = require('xlsx'); global.XLSX = XLSX; global.window = global;
+const ROOT = process.argv[2];
+require(ROOT + '/js/seocho-ct.js'); require(ROOT + '/js/rooms.js');
+const AD = require(ROOT + '/supabase/functions/_shared/clean-adapter.js');
+const CT = global.OPS.SeochoCT;
+let fail = 0;
+const ok = (c, m) => { console.log((c ? '[PASS] ' : '[FAIL] ') + m); if (!c) fail++; };
+const serial = d => (Date.parse(d + 'T00:00:00Z') - Date.UTC(1899, 11, 30)) / 864e5;
+
+// ---- 가짜 청소표(실제 모양: 머리글 12행, Ops 확인 2026-12-08) ----
+const SECRET = { pw: '7391#', phone: '010-5555-0199', msg: 'wa:guest55', sent: '보냄확인X', guide: '안내 담당 가짜이름' };
+function sheet(rowsTop, head, data) {
+  const aoa = [];
+  rowsTop.forEach((r, i) => { aoa[i] = r; });
+  for (let i = 0; i < 12; i++) aoa[i] = aoa[i] || [];
+  aoa[10] = [SECRET.guide];                                       // 11행 안내 글(사람 이름) — 받으면 안 됨
+  aoa[11] = head; data.forEach(r => aoa.push(r));
+  return XLSX.utils.aoa_to_sheet(aoa);
+}
+const top = [[], ['', serial('2026-12-08')], ['', '', 12, 30, 5], ['', '', '', '연락수단: 문자 · 왓츠앱 · 라인']];
+const mainHead = ['', '', '청소기준', 'UH기준', '동', '호수', '객실구분', '청소', '', '', '', '', '피난도', '안마의자커버', '에어컨 리모컨', '연락처', '연락수단', '발송확인'];
+const P = SECRET;
+const mainRows = [
+  ['', '당일', 1, 1, 'A', 206, '1C', '객실청소', '', '완료', '김가짜', '', 'O', '', '', P.phone, '문자', P.sent],
+  ['', '', 1, 1, 'A', 208, '1B-1', '재실청소', '11~13', '', '박가짜 / 최가짜', '', '', '', '', P.phone, P.msg, ''],
+  ['', '', 1, 1, 'A', 209, '1B-1', '전체재실', '오후 2시 정비 부탁 (전체 12/1)', '', '', '', '', '', '', '', '', ''],
+  ['', '', 1, 1, 'B', 211, '1B', '재실청소', '13:00 ★고정\n수건 4장', '', '이가짜', '', '', '', '', P.phone, '라인', ''],
+  ['', '', 1, 1, 'B', 212, '1B', '재실청소', '※확인 11/24 1512호 13시', '', '', '', '', '', '', '', '', ''],
+  ['', '', 1, 1, 'B', 214, '1B', '객실청소', '11~13', '완료', '김가짜', '확인', '', '', '', '', '', ''],
+  ['', '', 1, 1, 'B', 215, '1B', '재실청소', '퇴실 완료 했음', '', '', '', '', '', '', '', '', '']];
+const annexHead = ['', '', 'UH기준', '호수', '비번', '객실구분', '청소', '비고', '', '', '', '의자', '연락처', '연락수단', '발송확인'];
+const annexRows = [
+  ['', '당일', 1, 1002, P.pw, 'Studio Double', '객실청소', '', '', '정가짜', '', '', P.phone, '문자', P.sent],
+  ['', '', 1, 1004, P.pw, 'Studio Double', '재실청소', '12~', '', '김가짜', '', '', '', '', ''],
+  ['', '', 1, 1005, P.pw, 'Studio Twin', '전체재실', '15시~17시', '완료', '정가짜 / 김가짜', '', '', P.phone, P.msg, '']];
+const wb = XLSX.utils.book_new();
+XLSX.utils.book_append_sheet(wb, sheet(top, mainHead, mainRows), '청소표(본관)');
+XLSX.utils.book_append_sheet(wb, sheet(top, annexHead, annexRows), '청소표(신관)');
+XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['정산 탭 — 받지 않음', P.phone]]), '정산');
+
+// ---- Sheets API values:batchGet 흉내(UNFORMATTED_VALUE · ROWS): 범위 안 값만, 줄 끝 빈칸은 뺌 ----
+function batchGet(ranges) {
+  return { valueRanges: ranges.map(a1 => {
+    const m = /^'((?:[^']|'')+)'!([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(a1); if (!m) throw new Error('범위 모양: ' + a1);
+    const ws = wb.Sheets[m[1].replace(/''/g, "'")]; if (!ws) return { range: a1, majorDimension: 'ROWS' };
+    const c0 = AD.colNum(m[2]), r0 = +m[3] - 1, c1 = AD.colNum(m[4]), r1 = +m[5] - 1, rows = [];
+    for (let r = r0; r <= r1; r++) { const row = []; for (let c = c0; c <= c1; c++) { const x = ws[XLSX.utils.encode_cell({ r, c })]; row.push(x ? x.v : ''); } while (row.length && row[row.length - 1] === '') row.pop(); rows.push(row); }
+    while (rows.length && !rows[rows.length - 1].length) rows.pop();
+    return { range: a1, majorDimension: 'ROWS', values: rows };
+  }) };
+}
+
+// ---- 범위: 받으면 안 되는 열 · 줄이 없다 ----
+const rMemo = AD.dataRanges(null, { memo: true }), rNo = AD.dataRanges(null, { memo: false });
+console.log('범위(메모 받음):', rMemo.join(' '));
+const hit = (rs, sh, L) => rs.some(a => { const p = /^'(.+)'!([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(a); return p && p[1] === sh && +p[3] > 12 && AD.colNum(p[2]) <= AD.colNum(L) && AD.colNum(L) <= AD.colNum(p[4]); });
+ok(!['P', 'Q', 'R'].some(L => hit(rMemo, '청소표(본관)', L)) && !['E', 'M', 'N', 'O'].some(L => hit(rMemo, '청소표(신관)', L)), '자료 범위에 비번 · 연락처 · 연락수단 · 발송확인 열 없음');
+ok(!hit(rNo, '청소표(본관)', 'I') && !hit(rNo, '청소표(신관)', 'H') && hit(rMemo, '청소표(본관)', 'I') && hit(rMemo, '청소표(신관)', 'H'), '메모 열(본관 I · 신관 H)은 메모 받기를 켰을 때만');
+ok(rMemo.every(a => !/![A-Z]+(6|7|8|9|10|11):/.test(a)), '6~11행(안내 글)은 받지 않음');
+ok(rMemo.every(a => /^'청소표\((본관|신관)\)'!/.test(a)), '청소표 두 탭만(정산 · 침구 · 청소리스트 탭 없음)');
+
+// ---- 머리글 확인 ----
+const head = AD.headRowsOf(batchGet(AD.headerRanges()));
+ok(AD.checkHeader(null, head).ok, '머리글 모양 = 설정과 같음');
+const moved = JSON.parse(JSON.stringify(head)); moved['청소표(본관)'].splice(8, 0, '새 칸');   // I열에 칸이 끼면 담당 자리에 다른 값이 옴
+const ck = AD.checkHeader(null, moved);
+ok(!ck.ok && ck.why.length > 0, '칸이 하나 끼면 멈춤: ' + (ck.why[0] || ''));
+let threw = false; try { const L = JSON.parse(JSON.stringify(AD.LAYOUT)); L.sheets['청소표(본관)'].take.push('P'); AD.dataRanges(L, {}); } catch (e) { threw = /받으면 안 되는 칸/.test(e.message); }
+ok(threw, '설정에 연락처 열을 넣으면 범위 만들기가 거절');
+
+// ---- 같은 결과: 파일 경로 vs 연동 경로 ----
+const fileL = CT.learnFromCleanSheet(wb);
+const bm = { main: 'main', annex: 'annex' };
+const strip = L => { const o = JSON.parse(JSON.stringify(L)); delete o.contact; delete o.contactCols; return o; };
+const wbM = AD.toWorkbook(batchGet(rMemo), XLSX), adL = CT.learnFromCleanSheet(wbM);
+ok(JSON.stringify(strip(adL)) === JSON.stringify(strip(fileL)), '메모 받음: 해석 결과 전체가 파일 올리기와 같음(연락처 묶음 제외 — 원래 저장 안 함)');
+const fC = global.OPS.Rooms.cleanFrom(fileL, bm), aC = global.OPS.Rooms.cleanFrom(adL, bm);
+ok(JSON.stringify(fC) === JSON.stringify(aC), '메모 받음: cleanFrom(날짜 · 종류 · 담당 · 재실 요청 · 객실구분) 같음');
+ok(Object.keys(aC.requests).length >= 4 && aC.assign['main-208'] === '박가짜 / 최가짜' && aC.date === '2026-12-08', '값 확인: 재실 요청 ' + Object.keys(aC.requests).length + '실 · 담당 · 날짜');
+const wbN = AD.toWorkbook(batchGet(rNo), XLSX), noL = CT.learnFromCleanSheet(wbN), nC = global.OPS.Rooms.cleanFrom(noL, bm);
+const pick = c => JSON.stringify({ date: c.date, kinds: c.kinds, assign: c.assign, master: c.master });
+ok(pick(nC) === pick(fC), '메모 안 받음(Q1 = 나): 날짜 · 종류 · 담당 · 객실구분은 같음');
+ok(Object.keys(nC.requests).length === 0, '메모 안 받음: 재실 요청 시간은 0실(설계 2장 — Q1이 필요한 이유)');
+
+// ---- 받지 않은 값이 어디에도 없음 ----
+const blob = JSON.stringify([wbM, adL, aC, wbN]);
+const leaks = Object.entries(SECRET).filter(([, v]) => blob.includes(v)).map(([k]) => k);
+ok(!leaks.length, '비번 · 연락처 · 메신저 · 발송확인 · 11행 이름 값이 연동 결과에 없음' + (leaks.length ? ' (새어 나옴: ' + leaks.join(',') + ')' : ''));
+
+// ---- 시험 환경 이름 바꾸기(Q5 = 다) ----
+const fa = AD.fakeAssign(aC.assign);
+ok(!/가짜/.test(JSON.stringify(fa)) && fa['main-208'].split(' / ').length === 2 && fa['main-206'] === fa['main-214'], '시험 환경: 담당 이름 → 직원n(같은 사람 = 같은 번호, 여러 명은 사람마다)');
+ok(JSON.stringify(AD.fakeAssign(aC.assign)) === JSON.stringify(fa), '시험 환경: 실행마다 같은 번호');
+
+console.log(fail ? '구글 청소표 어댑터: 실패 ' + fail : '구글 청소표 어댑터: 통과');
+process.exit(fail ? 1 : 0);

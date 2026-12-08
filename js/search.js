@@ -11,8 +11,8 @@
   const FO = ["FO", "MG", "MN"];
   // 화면 글자(한국어 · 영어). 찾기 창은 이 글자를 그대로 쓴다(data-noi18n — 사전 번역을 한 번 더 거치지 않는다)
   const UI = {
-    ko: { btn: "무엇을 찾나요?", title: "무엇을 찾나요?", ph: "예: 분실물, 불출, 인수인계", recent: "최근에 찾은 것", common: "자주 찾는 것", none: "맞는 화면을 찾지 못했습니다. 메뉴에서 찾아 주세요.", menu: "메뉴", close: "닫기", note: "적은 글자는 저장하지 않습니다." },
-    en: { btn: "Find", title: "What are you looking for?", ph: "e.g. lost item, towels, handover", recent: "Recently opened", common: "Often used", none: "No matching screen. Please look in the menu.", menu: "Menu", close: "Close", note: "What you type is not saved." }
+    ko: { btn: "무엇을 찾나요?", title: "무엇을 찾나요?", ph: "예: 분실물, 불출, 인수인계", recent: "최근에 찾은 것", common: "자주 찾는 것", none: "맞는 화면을 찾지 못했습니다. 메뉴에서 찾아 주세요.", menu: "메뉴", close: "닫기", note: "호수 · 날짜를 같이 적으면 그 조건으로 걸러서 엽니다(예: 10월 7일 518호 분실물). 적은 글자는 저장하지 않습니다.", filt: "걸러서 열기", filtOk: "조건으로 걸러서 열었습니다", noDay: "청소 기록이 OPS에 없습니다(예약표를 올리기 전 날짜)." },
+    en: { btn: "Find", title: "What are you looking for?", ph: "e.g. lost item, towels, handover", recent: "Recently opened", common: "Often used", none: "No matching screen. Please look in the menu.", menu: "Menu", close: "Close", note: "Add a room number or date to open a filtered list (e.g. 10/7 518 lost item). What you type is not saved.", filt: "open filtered", filtOk: "— filtered list opened", noDay: "has no cleaning record in OPS (before the reservation sheet was uploaded)." }
   };
   // 메뉴 이름의 영어(한국어 이름은 app.js TABS에서 읽는다 — 한 곳에서만 관리)
   const TAB_EN = { board: "Room board", svc: "Cleaning", work: "Workbench", tpl: "Templates", desk: "Stock & Lost items", shift: "Handover", nlog: "Night log", rooms: "Archive", dash: "Stats", naudit: "Monthly settlement", settings: "Settings" };
@@ -117,6 +117,55 @@
       .filter(r => r.s > 0).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, max).map(r => r.e);
   }
   const byId = id => ENTRIES.find(e => e.id === id) || null;
+
+  // ---- 2026-12-08 호수 + 날짜 + 업무 종류(대표 결정 83: "날짜 + 호수 + 분실물"처럼 적으면 그 조건으로 걸러서 연다) ----
+  //   순수 계산만. 화면(app.js findRecGo)이 그 조건을 그 화면의 찾기 칸 · 날짜에 넣는다. 서버 호출 없음 · 적은 글자는 어디에도 남기지 않는다.
+  //   기록 종류는 3가지(분실물 · 시설 수리 · 청소)만. 가는 곳(to)은 ENTRIES와 같은 모양.
+  //   호수 = 3~4자리 숫자(뒤에 "호"가 없어도 됨). 날짜 = "10월 7일" · "10/7" · "10.7" · "해-월-일" · 어제 · 그제 — 구분 글자가 없는 네 자리 숫자는 호수로 본다.
+  //   이 파일에는 실제 객실 번호를 적지 않는다(시험이 세 자리 넘는 숫자를 막는다). 화면 안내의 예시 한 줄만 대표 결정 원문의 예를 그대로 쓴다(시험이 그 문장만 허락).
+  //   해가 없으면 올해, 그 날이 아직 오지 않았으면 지난해로 본다(기록은 지난 일). "오늘"은 날짜로 치지 않는다(오늘 화면이 기본 — "오늘 퇴실" 같은 기존 찾기를 바꾸지 않으려고).
+  //   한계: OPS를 쓰기 전 날짜의 기록은 없다. 호수가 없는 건물 · 다섯 자리 호수는 알아듣지 못한다.
+  const REC = [
+    { id: "rec-lost", ko: "분실물", en: "Lost items", to: { tab: "desk" }, sub: ["분실물", "Lost items"], w: ["분실", "유실물", "습득", "두고 간", "놓고 간", "잃어버린", "lost", "found", "left behind", "forgot", "forgotten"] },
+    { id: "rec-repair", ko: "시설 수리 기록", en: "Repair records", to: { tab: "rooms", ak: "repair" }, sub: ["수리", "Repairs"], w: ["시설", "수리", "고장", "고친", "repair", "repairs", "repaired", "facility", "facilities", "maintenance", "broken", "fault"] },
+    { id: "rec-clean", ko: "청소 기록", en: "Cleaning record", to: { tab: "svc" }, w: ["청소", "정비", "키핑", "룸메이드", "cleaning", "cleaned", "clean", "housekeeping"] }
+  ];
+  const p2 = n => (n < 10 ? "0" : "") + n;
+  const ymdOf = (y, m, d) => { const t = new Date(y, m - 1, d); return t.getFullYear() === y && t.getMonth() === m - 1 && t.getDate() === d ? y + "-" + p2(m) + "-" + p2(d) : ""; };
+  const dayAdd = (ymd, n) => { const a = ymd.split("-").map(Number), t = new Date(a[0], a[1] - 1, a[2] + n); return t.getFullYear() + "-" + p2(t.getMonth() + 1) + "-" + p2(t.getDate()); };
+  // parse(묻는 말, 오늘 "YYYY-MM-DD") → { room: 호수 숫자 | "", date: "YYYY-MM-DD" | "", recs: [기록 종류 id], rest: 호수 · 날짜를 뺀 나머지 }
+  //   호수도 날짜도 없으면 recs는 비어 있다(기존 찾기만). 호수 · 날짜만 적으면 3가지를 모두 낸다.
+  function parse(query, today) {
+    const now = new Date(), T = /^\d{4}-\d{2}-\d{2}$/.test(today || "") ? today : now.getFullYear() + "-" + p2(now.getMonth() + 1) + "-" + p2(now.getDate());
+    const ty = +T.slice(0, 4);
+    let s = " " + String(query == null ? "" : query).toLowerCase().replace(/\s+/g, " ") + " ", date = "", room = "";
+    const past = (m, d) => { let v = ymdOf(ty, m, d); if (!v || v > T) v = ymdOf(ty - 1, m, d); return v && v <= T ? v : ""; };   // 2월 29일처럼 올해 없는 날은 지난해에서 찾는다
+    // 정규식의 첫 묶음은 앞 글자(숫자가 아닌 것) — 옛 아이폰 사파리에는 뒤돌아보기(lookbehind)가 없어 쓰지 않는다
+    //   해까지 적은 날짜가 없는 날 · 앞날이면 날짜 없음으로 두고 더 찾지 않는다(해를 적은 앞날을 지난해 같은 날로 읽지 않게)
+    let stop = false;
+    const take = (re, fn, full) => { if (date || stop) return; const m = re.exec(s); if (!m) return; const v = fn(m); if (!v && !full) return; date = v; stop = !v; s = s.slice(0, m.index) + m[1] + " " + s.slice(m.index + m[0].length); };
+    take(/([^\d])(20\d{2})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})\s*일?(?!\d)/, m => { const v = ymdOf(+m[2], +m[3], +m[4]); return v && v <= T ? v : ""; }, true);
+    take(/([^\d])(\d{1,2})\s*월\s*(\d{1,2})\s*일?(?!\d)/, m => past(+m[2], +m[3]));
+    take(/([^\d/.-])(\d{1,2})\s*[/.-]\s*(\d{1,2})(?![\d/.-])/, m => past(+m[2], +m[3]));
+    take(/([^가-힣a-z])(엊그제|그저께|그제)/, () => dayAdd(T, -2));
+    take(/([^가-힣a-z])(어제|yesterday)(?![a-z])/, () => dayAdd(T, -1));
+    const cut = m => { room = m[2]; s = s.slice(0, m.index) + m[1] + " " + s.slice(m.index + m[0].length); };
+    const r = /([^\d])(\d{3,4})\s*호(?!\d)/.exec(s) || /(\b(?:room|rm)\s*#?\s*)(\d{3,4})(?!\d)/.exec(s) || /([^\d.])(\d{3,4})(?![\d.]|\s*[년월일원건개분시명장실층])/.exec(s);
+    if (r) cut(r);
+    const rest = norm(s.replace(/\b(?:room|rm)\b/g, " "));
+    if (!room && !date) return { room: "", date: "", recs: [], rest };
+    const hit = REC.filter(x => x.w.some(w => inQuery(rest, norm(w)))).map(x => x.id);
+    // 종류 낱말이 없을 때: 다른 뜻 있는 낱말이 있으면(호수 + "수건") 기록 줄을 내지 않고 기존 찾기에 맡긴다. 호수 · 날짜만 적었으면 3가지를 모두 낸다
+    const other = rest.split(" ").some(t => t.length >= 2 && !FILLER.has(t));
+    return { room, date, recs: hit.length ? hit : other ? [] : REC.map(x => x.id), rest };
+  }
+  const recById = id => REC.find(e => e.id === id) || null;
+  // 결과 줄의 제목: "(호수)호 · 10월 7일 · 분실물" / "Room (호수) · 해-월-일 · Lost items". 올해가 아니면 해도 적는다
+  function recTitle(e, p, en, today) {
+    const y = String(today || "").slice(0, 4), d = p.date ? p.date.split("-").map(Number) : null;
+    const dt = !d ? "" : en ? p.date : (String(d[0]) !== y ? d[0] + "년 " : "") + d[1] + "월 " + d[2] + "일";
+    return [p.room ? (en ? "Room " + p.room : p.room + "호") : "", dt, en ? e.en : e.ko].filter(Boolean).join(" · ");
+  }
   // "메뉴 › 재고·분실물 › 분실물" 같은 위치 한 줄. tabKo = app.js TABS의 메뉴 이름(to.tab일 때)
   function where(e, en, tabKo) {
     const U = en ? UI.en : UI.ko, to = e.to, sub = e.sub ? e.sub[en ? 1 : 0] : "";
@@ -124,5 +173,5 @@
     const tail = to.guide ? (en ? "Getting started · Glossary" : "처음 쓰는 분 · 용어집") : sub;
     return [U.menu, mid, tail].filter(Boolean).join(" › ");
   }
-  OPS.Search = { ENTRIES, COMMON, UI, TAB_EN, find, byId, where, norm };
+  OPS.Search = { ENTRIES, COMMON, UI, TAB_EN, find, byId, where, norm, REC, parse, recById, recTitle };
 })(typeof window !== "undefined" ? window : globalThis);

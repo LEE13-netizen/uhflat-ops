@@ -1886,3 +1886,30 @@ button:not(:disabled):active,[role=button]:not([aria-disabled=true]):active{filt
 .asgsd>b{font-size:18px}.asgsd>span{color:var(--warn);font-weight:700}.asgsd>i{margin-left:auto;font-style:normal;font-size:18px;color:var(--muted)}
 .asgsd:active{transform:scale(.97)}.asgsd:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.asgsd:active{transform:none}}
+/* [web] 2026-12-08 청소 · 재실표 새 폼 1차(대표 결정 74 = 가): 표 + 연동 줄 + 요약 칩 + [표 | 판]. 누르는 곳 44px 이상 · 360px 가로 넘침 없음 · 상태는 색 + 기호 + 글자 */
+.ctcard .rbar{margin-bottom:6px}
+.ctsync{margin:0 0 8px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;font-size:14px;color:var(--muted)}
+.ctsync b{color:var(--ink)}.ctsync.warn{background:var(--warn-bg);border-color:var(--warn);color:var(--ink)}.ctsync.warn b{color:var(--warn)}
+.ctchips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
+.ctc{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+.ctc b{font-size:16px;margin-left:2px}.ctc[aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.ctc.hot{border-color:var(--hot);color:var(--hot)}.ctc.warn{border-color:var(--warn)}.ctc:disabled{opacity:.45;cursor:default}
+.ctv button{min-height:44px;min-width:56px}
+.ctwrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table.ct{width:100%;border-collapse:collapse;font-size:14px}
+table.ct th{position:sticky;top:0;background:var(--card);text-align:left;font-size:12px;font-weight:600;color:var(--muted);padding:6px 6px;border-bottom:1px solid var(--line)}
+table.ct td{padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+table.ct .ctno{white-space:nowrap}.ctroom{min-height:44px;font-weight:800;font-size:16px;color:var(--ink);text-decoration:none;padding:0}
+.ctwho{word-break:keep-all}.ctnone{color:var(--muted)}
+.ctdiff{display:inline-block;padding:1px 6px;border-radius:6px;background:var(--warn-bg);color:var(--warn);font-size:12px;font-weight:700}
+.ctst{display:inline-flex;gap:4px;align-items:center;padding:3px 8px;border-radius:999px;background:var(--csb);color:var(--csf);font-size:13px;font-weight:700;white-space:nowrap}
+.ctslot{display:inline-block;border:1px dashed var(--line);border-radius:6px;padding:1px 6px;color:var(--muted);font-size:12px}
+.ctgo{min-height:44px;min-width:64px;white-space:nowrap;padding:0 12px}
+@media(max-width:600px){table.ct .ctm{display:none}table.ct{font-size:13px}table.ct td{padding:4px 3px}.ctgo{min-width:0;padding:0 10px}}
+.ctfl{display:flex;gap:6px;align-items:stretch;margin:0 0 6px}.ctfn{min-width:2.8em;font-weight:800;color:var(--muted);display:flex;align-items:center}
+.ctcells{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px;flex:1}
+.ctcell{min-height:64px;padding:6px 4px;border:2px solid transparent;border-radius:10px;background:var(--csb);color:var(--csf);font:inherit;font-size:12px;line-height:1.25;text-align:center;cursor:pointer}
+.ctcell b{display:block;font-size:16px}.ctcell small{display:block}.ctcell.cs-pre{background:var(--card);border-color:var(--line);color:var(--ink)}.ctcell.d{border-color:var(--warn)}
+.ctcell:focus-visible,.ctc:focus-visible,.ctgo:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.ctk .ctks{display:none}
+@media(max-width:600px){.ctk .ctkl{display:none}.ctk .ctks{display:inline}table.ct .ctwho{max-width:6.5em}.ctdiff{font-size:11px;padding:1px 4px}}

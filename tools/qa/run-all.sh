@@ -72,11 +72,12 @@ open(p,'w',encoding='utf-8').write(s.replace('<script src="js/model.js"></script
 PY2
     echo "알림: cdnjs에 연결할 수 없어 엑셀 도구를 로컬 사본으로 넣고 시험함(같은 판)"
   fi
-  # 글꼴(Google Fonts)은 화면을 그리기 전에 기다리는 파일이다. 응답 없이 막힌 환경(사내망 등)에서는 페이지를 열 때마다 30초씩 멈추므로, 연결이 안 되면 시험 페이지에서만 뺀다(운영 index.html은 그대로)
-  if ! curl -s -o /dev/null -m 5 -I "https://fonts.googleapis.com/css2?family=Inter" 2>/dev/null; then
-    sed -i '/fonts\.googleapis\.com/d' "$W/site/local.html"
-    echo "알림: 글꼴 서버(fonts.googleapis.com)에 연결할 수 없어 시험 페이지에서 글꼴 링크를 빼고 시험함(기기 기본 글꼴)"
-  fi
+  # 글꼴(Google Fonts) 링크는 시험 페이지에서 항상 뺀다(2026-12-08, Ops 판단 "가") — 시험 도구만, 실제 화면(index.html)은 그대로.
+  # 왜: ① 글꼴 서버가 응답 없이 막힌 환경에서는 페이지를 열 때마다 30초씩 멈춘다 ② 시작할 때는 연결되다가 도중에 끊기면
+  #     "net::ERR_TUNNEL_CONNECTION_FAILED" 콘솔 오류가 나서 "화면 오류 없음" 검사가 화면과 상관없이 실패한다(12/8 ui-asgtool에서 실제로 있었음).
+  # 한계: 치수 검사(글자 넘침 · 단추 크기 등)가 웹 글꼴이 아니라 기기 기본 글꼴 기준이 된다. 실제 글꼴로 보는 것은 시험용 주소 · 실기기 확인에서 한다.
+  sed -i '/fonts\.googleapis\.com/d' "$W/site/local.html"
+  echo "알림: 시험 페이지에서 글꼴 링크를 빼고 시험함(기기 기본 글꼴 기준 — 치수 검사의 한계)"
   # exec: 저장한 번호가 서버 자체여야 끝에 확실히 끈다(전에는 감싼 셸 번호라 서버가 남아, 다음 회차가 이전 화면 파일로 시험됐다)
   (cd "$W/site" && exec python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>"$W/srv.log") & echo $! > "$W/srv.pid"
   # 8765 포트에서 답하는 서버가 "이번 점검이 띄운 서버"인지 표식 파일로 확인한다. 다른 서버(끊긴 이전 점검이 남긴 것 · 손으로 띄운 시험 서버)가 포트를 잡고 있으면

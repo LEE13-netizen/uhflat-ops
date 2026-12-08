@@ -28,7 +28,8 @@ Deno.serve(async (req) => {
 
   const { data: d } = await admin.from("departments").select("id, code, name").eq("branch_id", BRANCH).eq("code", code).maybeSingle();
   if (!d) return json(400, { error: "부서를 찾지 못했습니다." });
-  const { data: same } = await admin.from("profiles").select("pending, active").eq("branch_id", BRANCH).eq("login_id", loginId).maybeSingle();
+  const { data: same } = await admin.from("profiles").select("pending, active, delete_at").eq("branch_id", BRANCH).eq("login_id", loginId).maybeSingle();
+  if (same?.delete_at) return json(409, { error: "같은 이름의 계정이 삭제 예정입니다. 본인이면 관리자에게 [삭제 되돌리기]를 요청하고, 다른 사람이면 '홍길동2'처럼 숫자를 붙여 주십시오." });   // 0039: 30일 삭제 예정
   if (same) return json(409, { error: same.pending ? "같은 이름으로 이미 가입 신청이 들어와 있습니다. 관리자 승인을 기다려 주십시오. 다른 사람이면 '홍길동2'처럼 숫자를 붙여 주십시오." : "같은 이름의 계정이 이미 있습니다. 본인이면 그 이름으로 로그인하고(PIN을 잊었으면 관리자에게 초기화 요청), 다른 사람이면 '홍길동2'처럼 숫자를 붙여 주십시오." });
 
   const email = crypto.randomUUID() + "@" + EMAIL_DOMAIN;

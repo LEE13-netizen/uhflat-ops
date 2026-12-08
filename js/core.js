@@ -234,6 +234,13 @@
       const st = S(); if (!st.addOnce) { await st.add(C().events, e); return true; }
       return st.addOnce(C().events, "phdel_" + taskId + "_" + String(key || 0), e);
     },
+    // [web] 2026-12-08 조치 판단(설계 5-5 · 대표 결정 78 = 가): 시설이 "오늘 조치 가능"을 고르거나 취소한다. 업무 문서는 그대로 두고 이력(추가만 되는 기록)에 한 줄 — 누가 · 언제는 이력이 남긴다.
+    async setPlan(t, actor, plan) {
+      if (!t || t.toDept !== "FM" || (t.status !== "접수" && t.status !== "배정" && t.status !== "진행 중")) throw new Error("지금은 조치 판단을 바꿀 수 없는 업무입니다.");
+      if (actor.role !== "FM" && actor.role !== "MG") throw new Error(OPS.deptName(actor.role) + " 역할에서는 조치 판단을 바꿀 수 없습니다.");
+      const p = plan === "today" ? "today" : "";
+      return logEvent(t.id, actor, "조치 판단", { from: t.status, to: t.status, plan: p, note: p ? "오늘 조치 가능" : "오늘 조치 가능 취소" });
+    },
     async setEta(t, actor, eta, hold) {
       if (t.status !== "보류") throw new Error("보류 중인 업무만 예정일을 바꿀 수 있습니다.");
       const x = holdExtra({ eta: eta || "", hold: hold || "" });

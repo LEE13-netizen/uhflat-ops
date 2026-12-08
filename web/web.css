@@ -1968,3 +1968,14 @@ table.ct .ctno{white-space:nowrap}.ctroom{min-height:44px;font-weight:800;font-s
 .hkdirty{border-color:var(--warn);color:var(--warn)}
 .hkdirty.on{background:var(--warn);border-color:var(--warn);color:#fff}
 .fs2.hkdirty{border-color:var(--warn);color:var(--warn)}.fs2.hkdirty.on{background:var(--warn);color:#fff}
+
+/* 2026-12-08 시설 조치 상태(설계 5-5): 시설 확인 전 · 오늘 조치 가능 · 조치 불가 · 조치함 — 글자가 항상 같이 나오고 색은 보조 */
+.st.fmpl{font-weight:700}
+.st.fmpl-today,.st.fmpl-done{color:var(--ok)}
+.st.fmpl-no{color:var(--hot)}
+.fmcarry,.fsst.carry{color:var(--hot);font-weight:700}
+.fsst.plan{color:var(--ok)}
+/* 시설 줄: [▶ 시작] 옆에 [오늘 가능] — 줄 높이를 늘리지 않으려고 큰 단추와 한 줄에 둔다 */
+.fsg2{display:flex;gap:8px;align-items:stretch}
+.fsg2 .fsgo{flex:1 1 0;min-width:0;padding-left:6px;padding-right:6px}
+.fsg2 .fs2{flex:0 0 auto;min-height:44px;padding:4px 8px;font-size:13px;white-space:nowrap}

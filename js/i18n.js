@@ -118,6 +118,10 @@
     ["이 브라우저는 알림 소리를 낼 수 없습니다. 화면 알림만 옵니다.", "This browser cannot play alert sounds. On-screen alerts only."],
     ["✔ 판매 중지 풀기", "✔ Release"], ["판매 중지 풀기", "Release room"],
     ["🚫 판매 중지 중", "🚫 Off sale"], ["판매 중지 풀림", "back on sale"], ["판매 중지", "Off sale"], ["↩ 반려", "↩ Sent back"], ["오늘 입실", "Check-in today"], ["비번 변경", "Door code change"], ["수리", "Repair"],
+    // 시설 조치 상태(2026-12-08, 설계 5-5) — 업무 줄 · 객실 꼬리표 · 입실 예정 객실 하자가 같은 네 이름을 쓴다
+    ["시설 확인 전", "Not checked yet"], ["오늘 조치 가능", "Can fix today"], ["오늘 가능", "Can fix today"], ["조치 불가", "Cannot fix"], ["조치함", "Fixed"], ["오늘 가능 취소", "Undo \"today\""], ["오늘 조치 가능으로 알렸습니다", "marked as can fix today"], ["오늘 조치 가능을 취소했습니다", "\"can fix today\" undone"],
+    ["'오늘 조치 가능' → 넘김", "\"can fix today\" → carried over"], ["어제 '오늘 조치 가능' → 넘김", "Yesterday: \"can fix today\" → carried over"], ["오늘 못 하는 이유를 고르면 저장됩니다.", "Pick why it cannot be done today — it saves right away."],
+    ["업무 이력을 받지 못했습니다. 조치 상태와 예정일이 덜 보이고, 기한 초과 숫자가 덜 잡힐 수 있습니다.", "Could not load task history. Fix status and expected dates may be missing, and overdue counts may be low."],
     ["고침", "Fixed"], ["부품 교체", "Part replaced"], ["점검 · 이상 없음", "Checked · no fault"], ["부품 기다림", "Waiting for parts"], ["부품 대기", "Waiting for parts"], ["📅 예정일", "📅 Expected date"], ["예정일 지남", "Past expected date"], ["예정일 모름", "Date unknown"], ["3일 뒤", "In 3 days"], ["1주 뒤", "In 1 week"], ["날짜 고르기", "Pick a date"], ["언제 다시 할 수 있는지 고르면 저장됩니다.", "Pick when work can resume. It saves at once."], ["바뀐 예정일을 고르면 저장됩니다.", "Pick the new date. It saves at once."], ["외부 업체", "Outside contractor"], ["손님 있음", "Guest inside"], ["다음 근무", "Next shift"],
     ["어떻게 했는지 고르면 저장됩니다.", "Pick what you did — it saves right away."], ["이유를 고르면 저장됩니다.", "Pick a reason — it saves right away."], ["이 객실을 다시 팔 수 있게 합니다.", "This room goes back on sale."],
     ["이 객실을 판매 중지로 바꿉니다. 프론트 현황판에 바로 보입니다.", "This room is taken off sale. The front desk sees it right away."], ["이 객실은 판매 중지 중입니다. 수리가 끝났으면 풀어 주세요.", "This room is off sale. Release it if the repair is finished."], ["그대로 두기", "Keep as is"],

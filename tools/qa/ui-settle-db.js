@@ -98,7 +98,10 @@ const NAME = ['HongSecretGuest', 'KimSecretGuest'], PHONE = ['010-2345-6789', '0
   await pg.screenshot({ path: path.join(W, 'shots', 'settle-db-375.png'), fullPage: true }).catch(() => {});
   const p3 = await c2.newPage(); await p3.goto(BASE + 'settle/db.html?grade=staff'); await p3.waitForTimeout(800);
   const blk = await p3.evaluate(() => (document.getElementById('stBlock') || {}).textContent || '');
-  rec('프론트 일반 직원: DB 명단은 권한 없음(주소로 들어와도)', /권한 없음/.test(blk), blk.slice(0, 40));
+  rec('프론트 일반 직원: DB 명단 열림(2026-12-08 결정 82 = 가 · DB 규칙 0043 — 프론트 전원)', !blk, blk.slice(0, 50) || '막힘 없음');
+  const pN = await c2.newPage(); await pN.goto(BASE + 'settle/db.html?grade=none'); await pN.waitForTimeout(800);
+  const blk4 = await pN.evaluate(() => (document.getElementById('stBlock') || {}).textContent || '');
+  rec('권한 없는 계정(키핑 · 시설): DB 명단 권한 없음', /권한 없음/.test(blk4), blk4.slice(0, 40));
   const bad = log.filter(l => /pageerror|dialog/.test(l));
   rec('화면 오류 · 브라우저 확인창 없음', bad.length === 0, bad.slice(0, 3).join(' | ') || '0');
   await b.close();

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
-<title>청소 정산 · UHC OPS</title>
+<title>청소 · 세탁 정산 · UHC OPS</title>
 <!-- 정산 재설계 ⑥ 청소 정산(docs/정산엔진-재설계.md 4-8, 디자인 기준 docs/디자인-기준.md). 숫자는 js/settle/clean.js(na/ 청소 정산 그대로). OPS 로그인을 그대로 쓰고, 서버 기록은 settle-store.js(DB 규칙 0033)만 -->
 <style>
 :root{color-scheme:light dark;
@@ -67,6 +67,10 @@ main{padding:var(--sp-4) 0 var(--sp-6)}
 .probs form{display:grid;gap:var(--sp-2);margin-top:var(--sp-2);width:100%}
 .probs label{font-size:var(--fs-sub);color:var(--muted)}
 .probs textarea{width:100%;min-height:72px;font-size:var(--fs-input);border:1px solid var(--line);border-radius:var(--r-s);padding:var(--sp-2);background:var(--card)}
+.issf label[for]{display:block;margin-top:var(--sp-2);font-weight:600}
+.issf textarea{width:100%;min-height:72px;font-size:var(--fs-input);border:1px solid var(--line);border-radius:var(--r-s);padding:var(--sp-2);background:var(--card)}
+.issf input[type=text],.issf input[type=date]{font-size:var(--fs-input);min-height:44px}
+.iss{list-style:none;padding:0;margin:var(--sp-2) 0}.iss li{padding:var(--sp-2) 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 .saved{font-size:var(--fs-sub);color:var(--c-ok);font-weight:600}
 .saving{font-size:var(--fs-sub);color:var(--muted)}
 .failed{font-size:var(--fs-sub);color:var(--c-danger);font-weight:600}
@@ -116,7 +120,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
 <body>
 <header><div class="wrap top">
   <a class="back" href="../">← OPS</a>
-  <h1>청소 정산</h1>
+  <h1>청소 · 세탁 정산</h1>
   <span class="who" id="who"></span>
 </div></header>
 <main class="wrap">
@@ -156,12 +160,32 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     <div id="chk"></div>
   </section>
 
+  <!-- [web] 2026-12-08 키핑 정산 페이지(docs/키핑정산-더티룸-설계.md 2장): 청소 특이사항(결정 64) · 세탁 비용 대조(0042 뒤) -->
+  <section class="card" id="issCard" hidden>
+    <h2>청소 특이사항 <span class="sub">업체에 확인할 것 · 정산과 다른 점 — 고른 달</span></h2>
+    <p class="steps">① 위 표에서 "확인 필요" · 차이를 본다 → ② 날짜 · 객실과 무엇이 다른지 적는다 → ③ 업체에 확인한 뒤 조치를 적는다</p>
+    <ul class="iss" id="issList"></ul>
+    <form id="issForm" class="issf" autocomplete="off">
+      <div class="act"><label class="sel">날짜 <input type="date" id="issDate" required></label><label class="sel">객실(선택) <input type="text" id="issRoom" maxlength="20" placeholder="예: 1201"></label></div>
+      <label for="issCause">무엇이 다른가</label><textarea id="issCause" maxlength="500" required placeholder="예: 1201 재실 청소가 청소표에는 있고 OPS 완료 기록에는 없음"></textarea>
+      <label for="issAction">조치(선택)</label><textarea id="issAction" maxlength="500" placeholder="예: 업체에 확인 요청함"></textarea>
+      <div class="act"><button type="submit" class="btn main" id="issSave">특이사항 저장</button><span id="issMsg"></span></div>
+      <p class="sub">손님 이름 · 연락처 · 예약번호는 적지 않습니다(긴 숫자는 서버가 거절).</p>
+    </form>
+  </section>
+
+  <section class="card" id="lauCard" hidden>
+    <h2>세탁 비용 대조 <span class="sub">날짜별 OPS 수건 · 침구 사용량 × 세탁 단가 ↔ 업체 청구</span></h2>
+    <p class="note" id="lauMsg">준비 중 — 린넨 · 세탁 규칙(DB 규칙 0042)이 들어오면 여기에 날짜별 세탁 비용과 업체 청구의 차이가 보입니다. 계산 · 저장은 「린넨 · 세탁」 화면이 하고, 여기서는 읽기만 합니다.</p>
+  </section>
+
   <section class="card">
     <h2>단가 · 관리비 · 업체 <span class="sub">한 곳에서 관리 — 지난 날짜는 그날 단가로 계산</span></h2>
     <p class="sub" id="priceSrc"></p>
+    <p class="sub" id="priceRo" hidden>단가 · 업체 이름은 프론트 · 관리 부서장, 책임 매니저, OWNER만 고칠 수 있습니다(여기서는 보기만).</p>
     <div id="prices"></div>
     <div class="act" id="priceAct"><label class="sel">적용 시작일 <input type="date" id="priceFrom"></label><button type="button" class="btn main" id="priceSave">새 단가 저장</button><span id="priceMsg"></span></div>
-    <div class="act"><label class="sel">청소 업체 <input type="text" id="vendorIn" maxlength="40" autocomplete="off"></label><button type="button" class="btn" id="vendorSave">업체 이름 저장</button></div>
+    <div class="act" id="vendorAct"><label class="sel">청소 업체 <input type="text" id="vendorIn" maxlength="40" autocomplete="off"></label><button type="button" class="btn" id="vendorSave">업체 이름 저장</button></div>
     <div class="note" id="legacyBox" hidden>예전 자리(OPS 객실 설정 문서)에 저장된 단가 · 업체를 읽어 보여 주고 있습니다. <b>[예전 단가 · 업체 옮기기]</b>를 한 번 누르면 정산 기준값(서버가 권한을 막는 곳)으로 옮겨집니다. 예전 값은 지우지 않습니다. <button type="button" class="btn sm main" id="legacyMove">예전 단가 · 업체 옮기기</button></div>
     <div id="priceHist"></div>
   </section>
@@ -194,7 +218,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
   const tlT = t => ABBR[t] ? `${ABBR[t]} (${t})` : String(t || "");
   // 두 장부: book = OPS 청소 완료 기록으로 만든 것(기본, 화면 표 · 금액), file = 청소표 파일(대조용, 이 기기 저장)
   const LS = "opsSettleClean:v1", LSO = "opsSettleCleanOps:v1";
-  let file = C.emptyBook(), opsBook = C.emptyBook(), book = opsBook, view = "ops", curDay = null, curMon = null, priceDoc = null, legacy = null, master = null, loadedYm = null, noRec = [];
+  let file = C.emptyBook(), opsBook = C.emptyBook(), book = opsBook, view = "ops", curDay = null, curMon = null, priceDoc = null, canPrice = false, canRun = false, legacy = null, master = null, loadedYm = null, noRec = [];
   try { const raw = localStorage.getItem(LS); if (raw) file = Object.assign(file, JSON.parse(raw)); } catch (e) {}
   let opsLocal = { ovr: {}, delivery: {} };   // OPS 장부의 직접 지정 · 배달 직접 입력(이 기기)
   try { opsLocal = Object.assign(opsLocal, JSON.parse(localStorage.getItem(LSO) || "{}")); } catch (e) {}
@@ -232,16 +256,50 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
       $("loadMsg").innerHTML = "";
     } catch (e) { $("loadMsg").innerHTML = `<div class="err">! OPS 기록을 불러오지 못했습니다 — ${esc(e.message || e)}</div>`; }
     render();
+    loadIssues(ym);
     await saveOps(S);
   };
 
   SettleStore.ready().then(S => {
     if (S.mode === "nologin") return;
     $("who").textContent = (S.me && S.me.name ? S.me.name : "") + (S.mode === "local" ? " · 시험판(이 기기 저장)" : "");
+    canPrice = !!(S.me && S.me.detail);   // 0043: 고치기 = 상세 등급(서버 settle_config 쓰기 정책과 같음)
+    $("priceAct").hidden = !canPrice; $("vendorAct").hidden = !canPrice; $("priceRo").hidden = canPrice;
+    canRun = !!(S.me && S.me.result);   // 프론트 · 관리 · OWNER = 정산 실행 저장, 키핑 부서장 = 보기 전용(파일 대조 · 실행 저장 없음)
+    $("cmpWrap").hidden = !canRun;
+    $("issCard").hidden = false;                                        // 청소 특이사항: 이 화면을 볼 수 있는 사람 모두(결정 64 — 키핑 부서장 포함)
+    $("lauCard").hidden = !(S.me && (S.me.detail || S.me.hkHead));      // 세탁 대조: 키핑 부서장 + 상세 등급(결정 66)
+    $("issDate").value = t0();
     const t = kst(), yms = [0, 1, 2].map(i => { const d = new Date(Date.parse(t.slice(0, 7) + "-01T00:00:00Z")); d.setUTCMonth(d.getUTCMonth() - i); return d.toISOString().slice(0, 7); });
     $("monPick").innerHTML = yms.map(m => `<option value="${m}">${m}</option>`).join("");
     $("priceFrom").value = t;
     loadMonth(yms[0]);
+  });
+
+  // ---------- 청소 특이사항(결정 64): 고른 달의 kind = clean 줄 보기 · 넣기. 서버 규칙(0033 · 0043 · 0042)이 볼 사람 · 넣을 사람을 다시 막는다 ----------
+  function t0() { return kst(); }
+  async function loadIssues(ym) {
+    const S = await SettleStore.ready(); if (S.mode === "nologin" || !ym) return;
+    try {
+      const rows = (await S.api.listIssues(ym)).filter(x => x.kind === "clean");
+      $("issList").innerHTML = rows.length ? rows.map(x => `<li><b>${esc(x.occurred_on)}</b>${x.room ? " · " + esc(x.room) : ""} · <span class="${x.status === "처리" ? "saved" : "failed"}">${esc(x.status || "미처리")}</span><br>${esc(x.cause)}${x.action ? `<br><span class="sub">조치: ${esc(x.action)}</span>` : ""}</li>`).join("")
+        : `<li class="sub">${esc(ym)} 청소 특이사항 없음</li>`;
+    } catch (e) { $("issList").innerHTML = `<li class="failed">! 특이사항을 불러오지 못했습니다 — ${esc(e.message || e)}</li>`; }
+  }
+  $("issForm").addEventListener("submit", async ev => {
+    ev.preventDefault();
+    const S = await SettleStore.ready(); if (S.mode === "nologin") return;
+    const d = $("issDate").value, room = $("issRoom").value.trim(), cause = $("issCause").value.trim(), action = $("issAction").value.trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { $("issMsg").innerHTML = '<span class="failed">! 날짜를 골라 주세요</span>'; return; }
+    if (room && !/^[0-9A-Za-z가-힣 \-]{1,20}$/.test(room)) { $("issMsg").innerHTML = '<span class="failed">! 객실은 글자 · 숫자 20자까지입니다</span>'; return; }
+    if (!cause) { $("issMsg").innerHTML = '<span class="failed">! 무엇이 다른지 적어 주세요</span>'; return; }
+    $("issSave").disabled = true; $("issMsg").innerHTML = '<span class="saving">저장 중…</span>';
+    try {
+      await S.api.putIssue({ occurred_on: d, kind: "clean", room: room || null, cause, action: action || null });
+      $("issMsg").innerHTML = '<span class="saved">✓ 특이사항 저장됨</span>'; $("issCause").value = ""; $("issAction").value = ""; $("issRoom").value = "";
+      await loadIssues(d.slice(0, 7));
+    } catch (e) { $("issMsg").innerHTML = `<span class="failed">! ${esc(e.message || e)} — 고친 뒤 [특이사항 저장]을 다시 누르세요</span>`; }
+    finally { $("issSave").disabled = false; }
   });
 
   // ---------- 올리기 ----------
@@ -277,6 +335,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
   // ---------- 서버 기록(0033): 파일 지문 + 날짜별 실행 요약. 같은 파일은 다시 저장하지 않음 ----------
   let lastSaved = [];
   async function saveRuns(S, saved, retry) {
+    if (!canRun) return;
     if (!saved.length) return;
     lastSaved = saved; setSave("saving");
     try {
@@ -301,6 +360,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
   }
   // OPS 자동 기록 저장(0033): 지난 날(오늘 제외)만, 결과가 같으면 다시 저장하지 않음(멱등). 이름 · 객실별 자료 없음 — 동별 건수 · 금액만
   async function saveOps(S) {
+    if (!canRun) return;   // 키핑 부서장(보기 전용)은 정산 실행 기록을 저장하지 않는다(설계 2-3 ③ — 서버도 막음)
     const t = kst(), ds = (opsBook.allDays || []).filter(d => d < t && opsBook.days[d]);
     if (!ds.length) return;
     try {
@@ -467,12 +527,13 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     const P = C.prices(opsBook, curDay || kst()), H = (opsBook.priceHist || []).slice().sort((x, y) => (x.from < y.from ? 1 : -1));
     const cur = H.find(h => !curDay || h.from <= curDay);
     $("priceSrc").textContent = cur ? `${curDay} 적용 단가: ${cur.from}부터의 판` : `${curDay || ""} 적용 단가: 기본값(na/ 청소 정산 단가) — 아직 저장한 판이 없습니다`;
-    const inp = (path, v) => `<input type="number" min="0" step="500" inputmode="numeric" data-price="${path}" value="${v || 0}">`;
+    // [web] 2026-12-08 DB 규칙 0043: 청소 정산은 프론트 전원이 보지만 단가 · 업체 고치기는 상세 등급만 → 그 밖에는 숫자만 보인다(입력 칸 · 저장 단추 없음)
+    const inp = (path, v) => canPrice ? `<input type="number" min="0" step="500" inputmode="numeric" data-price="${path}" value="${v || 0}">` : `<span>${won(v)}</span>`;
     $("prices").innerHTML = BL.map(b => `<h3>${NAME[b]}</h3><div class="scroll"><table><thead><tr><th>객실구분</th><th>청소 · 전체 단가</th><th>재실 단가</th></tr></thead><tbody>${E().BLDG[b].types.map(t => `<tr><td>${tl(t)}</td><td>${inp(b + "|" + t + "|청소", (P[b][t] || {}).청소)}</td><td>${inp(b + "|" + t + "|재실", (P[b][t] || {}).재실)}</td></tr>`).join("")}
       <tr><td>배달(문앞)</td><td colspan="2" class="l">${b === "main" ? `D 객실 재실 단가와 같음 — ${won(((P.main || {}).D || {}).재실)}` : inp(b + "|배달", P[b].배달)}</td></tr><tr><td>관리비(월)</td><td colspan="2" class="l">${inp(b + "|관리비", P[b].관리비)}</td></tr></tbody></table></div>`).join("");
     $("priceHist").innerHTML = H.length ? `<p class="sub">저장한 판: ${H.map(h => esc(h.from) + "부터" + (h.by ? " (" + esc(h.by) + ")" : "")).join(" · ")}</p>` : "";
     $("vendorIn").value = (priceDoc && priceDoc.vendor) || "";
-    $("legacyBox").hidden = !legacy;
+    $("legacyBox").hidden = !legacy || !canPrice;
   }
   // 단가 · 업체는 서버 기준값 한 곳(settle_config 'clean_prices' · 'clean_vendor', DB 규칙 0036)에 둔다. 고치기 = 상세 등급, 바꾼 기록은 서버가 남김
   // 새 단가는 "적용 시작일"부터의 새 판으로 덧붙임(지난 판은 지우지 않음, 서버 한도 200판)

@@ -142,14 +142,25 @@ const save = async (page, id) => { await page.locator(`.sedit [data-svc="req"][d
   const P = await page.evaluate(k => { const e = [...document.querySelectorAll('.bsec .rt')].find(t => t.querySelector('.kd.out') && t.dataset.room !== k && /퇴실 전/.test(t.textContent)); return e ? e.dataset.room : ''; }, O);
   await page.evaluate(k => document.querySelector('.rt[data-room="' + k + '"]').click(), P); await page.waitForTimeout(400);
   const dlgN = await page.evaluate(() => ({ lt: document.querySelectorAll('#dlg .lt .tpkw .tpkt').length, native: document.querySelectorAll('#dlg input[type=time]').length }));
-  const pr = page.locator('#dlg .lt').last();
-  await pr.locator('.tpkt').click(); await pr.locator('.tpkt').pressSequentially('2630'); await pr.locator('.tpkt').evaluate(e => e.blur()); await page.waitForTimeout(150);
+  const pr = page.locator('#dlg .lt').last(), pt = pr.locator('.tpkt');
+  const ptNow = () => page.evaluate(() => { const t = [...document.querySelectorAll('#dlg .lt .tpkt')].pop(); return t ? { t: t.value, foc: document.activeElement === t, bad: t.parentNode.classList.contains('bad') } : null; });
+  await pt.click(); await pt.pressSequentially('2630'); await pt.evaluate(e => e.blur()); await page.waitForTimeout(150);
   await pr.locator('button[data-svc="prio"]').click(); await page.waitForTimeout(400);
-  const dq1 = await svcDoc(page, P);
-  await pr.locator('.tpkt').fill(''); await pr.locator('.tpkt').pressSequentially('1410'); await pr.locator('.tpkt').evaluate(e => e.blur()); await page.waitForTimeout(150);
-  await pr.locator('button[data-svc="prio"]').click(); await page.waitForTimeout(500);
-  const dq2 = await svcDoc(page, P);
-  rec('6-5 객실 상세의 레이트 · 우선 준비 칸도 같은 방식: "2630"은 막히고 "1410"은 14:10으로 저장', dlgN.lt === 2 && dlgN.native === 0 && !(dq1 && dq1.prio) && !!(dq2 && dq2.prio) && dq2.prio.time === '14:10', `칸 ${dlgN.lt} · 틀린 값 저장 ${!!(dq1 && dq1.prio)} · ${dq2 && dq2.prio && dq2.prio.time}`);
+  const dq1 = await svcDoc(page, P), tq1 = await toastOf(page);
+  // 6-5b 2026-12-08: 틀린 시각 안내("시각을 다시 확인…")는 3.5초 뒤 사라지면서 화면 · 객실 창을 다시 그린다. 그때 고쳐 치던 시각이 지워지면 안 된다
+  //   (전에는 지워졌다 → 빈 칸으로 [우선 준비]를 누르게 되어 저장이 안 되거나 "우선 해제"가 저장됨. 기계가 느릴 때 6-5가 가끔 실패하던 원인)
+  await pt.fill(''); await pt.pressSequentially('14');   // 치는 중(커서가 칸에 있는 채로)
+  await page.clock.runFor(4000); await page.waitForTimeout(150);   // 안내가 사라지는 시각을 지나게 한다 → 다시 그림
+  const q1 = await ptNow();
+  await pt.pressSequentially('10'); await pt.evaluate(e => e.blur());
+  await page.waitForFunction(() => { const t = [...document.querySelectorAll('#dlg .lt .tpkt')].pop(); return !!t && t.value === '14:10'; }, null, { timeout: 5000 }).catch(() => {});
+  const q2 = await ptNow();
+  rec('6-5b 객실 상세: 시각을 치는 중에 창이 다시 그려져도(안내가 사라질 때) 친 글자 · 커서가 그대로 → 이어서 치면 14:10', !!q1 && q1.t === "14" && q1.foc && !!q2 && q2.t === "14:10" && !q2.bad, JSON.stringify({ 다시그린뒤: q1, 이어친뒤: q2 }));
+  await pr.locator('button[data-svc="prio"]').click();
+  await page.waitForFunction(k => { const d = (JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}'))[k]; return !!(d && d.prio); }, DAY + '__' + P, { timeout: 5000 }).catch(() => {});   // 고정 대기 대신 저장될 때까지(최대 5초)
+  const dq2 = await svcDoc(page, P), q3 = await ptNow();
+  rec('6-5 객실 상세의 레이트 · 우선 준비 칸도 같은 방식: "2630"은 막히고 "1410"은 14:10으로 저장', dlgN.lt === 2 && dlgN.native === 0 && !(dq1 && dq1.prio) && /시각을 다시 확인/.test(tq1.text) && !!(dq2 && dq2.prio) && dq2.prio.time === '14:10', `칸 ${dlgN.lt} · 틀린 값 저장 ${!!(dq1 && dq1.prio)} · "${tq1.text.slice(0, 14)}" · ${dq2 && dq2.prio && dq2.prio.time}`);
+  rec('6-5c 저장한 뒤 그 칸은 저장된 값(14:10)을 보여 줌 — 붙잡아 둔 글자가 새 값을 가리지 않음', !!q3 && q3.t === "14:10" && !q3.bad, JSON.stringify(q3));
   await page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });
 
   // 6-6 설정(관리자): 폼 안의 시간 칸 — 틀린 값이면 폼 저장이 막힘

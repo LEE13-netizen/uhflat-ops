@@ -43,7 +43,7 @@
     ["키핑이 린넨실 수량을 적으면 모두에게 보입니다. 3시간 넘게 갱신이 없으면 시간이 붉게 보입니다.", "Housekeeping enters linen-room counts; everyone sees them. Time turns red after 3 hours without update."],
     ["긴급 → 기한 → 들어온 순. 30분이 넘은 요청은 시간이 붉게 보입니다. 오늘 요청 합계:", "Urgent → deadline → oldest. Requests over 30 min turn red. Today's total:"],
     ["분실물 등록", "Register item"], ["분실물", "Lost & found"], ["발견일", "Found on"], ["물건", "Item"], ["보관 위치", "Stored at"], ["사진 찍어 둠", "Photo taken"], ["사진 있음", "photo"],
-    ["찾기 (호수 또는 물건)", "Search (room or item)"], ["찾는 분실물이 없습니다.", "Nothing found."], ["등록된 분실물이 없습니다.", "No items registered."], ["보관으로 되돌리기", "Back to stored"],
+    ["찾기 (호수 또는 물건)", "Search (room or item)"], ["찾는 분실물이 없습니다.", "Nothing found."], ["발견일:", "Found on:"], ["하루만 보는 중", "— this day only"], ["날짜 풀기", "Clear date"], ["등록된 분실물이 없습니다.", "No items registered."], ["보관으로 되돌리기", "Back to stored"],
     ["고객 전달", "Returned to guest"], ["폐기", "Discarded"], ["보관", "Stored"], ["발견", "found"],
     ["린넨실 분실물 카트", "Linen-room lost cart"], ["본관 프론트", "Main front desk"], ["신관 프론트", "New-wing front desk"], ["객실 냉장고", "Room fridge"],
     ["큰수건", "Large towel"], ["작은수건", "Small towel"], ["생수", "Water"], ["롤휴지", "Toilet paper"], ["각티슈", "Tissue box"], ["베개", "Pillow"], ["이불", "Duvet"], ["토퍼", "Topper"],
@@ -76,10 +76,10 @@
     ["시간 미정", "Time not set"], ["복귀 모름", "Return time unknown"], ["✔ 모두 끝났습니다", "✔ All done"], ["로그아웃", "Log out"],
     ["⚠ 문제 알리기", "⚠ Problem"], ["🙋 도움", "🙋 Help"], ["방 고르기", "Room"], ["방 없음", "No room"], ["방을 골라 주세요", "Choose a room"],
     // 2026-12-07 고장 신고 사진 1장(0038)
-    ["📷 사진 1장(선택)", "📷 1 photo (optional)"], ["손님 얼굴 · 문서 · 도어락 화면은 찍지 마세요. 사진은 90일 뒤 자동으로 지워집니다.", "Do not photograph guests' faces, documents or door-lock screens. Photos are deleted automatically after 90 days."],
+    ["📷 사진 1장(선택)", "📷 1 photo (optional)"], ["손님 얼굴 · 문서 · 도어락 화면은 찍지 마세요. 사진은 1년 뒤 자동으로 지워집니다.", "Do not photograph guests' faces, documents or door-lock screens. Photos are deleted automatically after 1 year."],
     ["고장을 알릴 때만 붙습니다.", "Attached only when you report a fault."], ["✓ 사진 1장", "✓ 1 photo"], ["↓ 고장 그림을 누르면 사진과 함께 보냅니다", "↓ Tap a fault picture to send it with the photo"], ["빼기", "Remove"],
     ["사진을 올리지 못했습니다. 업무는 보냈습니다.", "The photo was not uploaded. The report was sent."], ["다시 올리기", "Upload again"], ["사진 없이 두기", "Leave without photo"],
-    ["📷 사진 보기", "📷 View photo"], ["📷 사진은 90일이 지나 지워졌습니다", "📷 Photo deleted after 90 days"], ["📷 사진 1장 · 올린 사람 · 시설 · 부서장급만 볼 수 있습니다", "📷 1 photo · only the sender, facilities and managers can view it"],
+    ["📷 사진 보기", "📷 View photo"], ["📷 사진은 1년이 지나 지워졌습니다", "📷 Photo deleted after 1 year"], ["📷 사진 1장 · 올린 사람 · 시설 · 부서장급만 볼 수 있습니다", "📷 1 photo · only the sender, facilities and managers can view it"],
     ["📷 사진", "📷 Photo"], [" · 사진 1장", " · 1 photo"], [" · 사진은 올리지 못했습니다", " · photo not uploaded"], ["사진은 고장을 알릴 때만 붙습니다", "photos attach only to fault reports"],
     ["사진을 붙였습니다", "photo attached"], ["사진은 올리지 못했습니다", "photo not uploaded"], ["✓ 사진을 올렸습니다", "✓ Photo uploaded"], ["사진을 올리지 못했습니다. 잠시 뒤 다시 눌러 주세요", "Photo not uploaded. Please try again shortly"],
     ["사진 파일이 아닙니다", "Not a photo file"], ["사진을 읽지 못했습니다", "Could not read the photo"], ["사진이 너무 큽니다", "The photo is too large"], ["이 업무에는 이미 사진이 있습니다", "This task already has a photo"],
@@ -118,6 +118,10 @@
     ["이 브라우저는 알림 소리를 낼 수 없습니다. 화면 알림만 옵니다.", "This browser cannot play alert sounds. On-screen alerts only."],
     ["✔ 판매 중지 풀기", "✔ Release"], ["판매 중지 풀기", "Release room"],
     ["🚫 판매 중지 중", "🚫 Off sale"], ["판매 중지 풀림", "back on sale"], ["판매 중지", "Off sale"], ["↩ 반려", "↩ Sent back"], ["오늘 입실", "Check-in today"], ["비번 변경", "Door code change"], ["수리", "Repair"],
+    // 시설 조치 상태(2026-12-08, 설계 5-5) — 업무 줄 · 객실 꼬리표 · 입실 예정 객실 하자가 같은 네 이름을 쓴다
+    ["시설 확인 전", "Not checked yet"], ["오늘 조치 가능", "Can fix today"], ["오늘 가능", "Can fix today"], ["조치 불가", "Cannot fix"], ["조치함", "Fixed"], ["오늘 가능 취소", "Undo \"today\""], ["오늘 조치 가능으로 알렸습니다", "marked as can fix today"], ["오늘 조치 가능을 취소했습니다", "\"can fix today\" undone"],
+    ["'오늘 조치 가능' → 넘김", "\"can fix today\" → carried over"], ["어제 시작", "Started yesterday"], ["어제 '오늘 조치 가능' → 넘김", "Yesterday: \"can fix today\" → carried over"], ["오늘 못 하는 이유를 고르면 저장됩니다.", "Pick why it cannot be done today — it saves right away."],
+    ["업무 이력을 받지 못했습니다. 조치 상태와 예정일이 덜 보이고, 기한 초과 숫자가 덜 잡힐 수 있습니다.", "Could not load task history. Fix status and expected dates may be missing, and overdue counts may be low."],
     ["고침", "Fixed"], ["부품 교체", "Part replaced"], ["점검 · 이상 없음", "Checked · no fault"], ["부품 기다림", "Waiting for parts"], ["부품 대기", "Waiting for parts"], ["📅 예정일", "📅 Expected date"], ["예정일 지남", "Past expected date"], ["예정일 모름", "Date unknown"], ["3일 뒤", "In 3 days"], ["1주 뒤", "In 1 week"], ["날짜 고르기", "Pick a date"], ["언제 다시 할 수 있는지 고르면 저장됩니다.", "Pick when work can resume. It saves at once."], ["바뀐 예정일을 고르면 저장됩니다.", "Pick the new date. It saves at once."], ["외부 업체", "Outside contractor"], ["손님 있음", "Guest inside"], ["다음 근무", "Next shift"],
     ["어떻게 했는지 고르면 저장됩니다.", "Pick what you did — it saves right away."], ["이유를 고르면 저장됩니다.", "Pick a reason — it saves right away."], ["이 객실을 다시 팔 수 있게 합니다.", "This room goes back on sale."],
     ["이 객실을 판매 중지로 바꿉니다. 프론트 현황판에 바로 보입니다.", "This room is taken off sale. The front desk sees it right away."], ["이 객실은 판매 중지 중입니다. 수리가 끝났으면 풀어 주세요.", "This room is off sale. Release it if the repair is finished."], ["그대로 두기", "Keep as is"],
@@ -146,6 +150,14 @@
     ["앞 근무자가 남긴 메모는 없습니다.", "No memo from the previous shift."], ["아직 아무도 받지 않음", "Not received yet"], ["(대신 확인)", "(by head)"], ["받음:", "Received:"],
     ["우리 부서로 온 열린 업무", "Open tasks for our dept"], ["청소 안 된 재실", "Stay-over not cleaned"], ["퇴실 완료 후 아직 입실 가능 아님", "Checked out, not ready yet"], ["VIP 인스펙 안 끝남", "VIP inspection not done"],
     ["내 담당 방 기준", "my rooms"],
+    // 2026-12-08 0028 예약자 정보(객실 창 · 재실 안내). 이름 · 번호 자체는 data-noi18n으로 번역하지 않는다
+    ["프론트 · 관리만 봄 · 퇴실 30일(연락처 14일) 뒤 자동 삭제", "Front & management only · auto-deleted 30 days after check-out (phone: 14 days)"],
+    ["예약자 정보 자동 삭제가 36시간 넘게 돌지 않았습니다. 화면에서는 지난 값을 지우고 있지만, SYSTEM OWNER에게 알려 주십시오.", "Guest info auto-delete has not run for over 36 hours. Old values are hidden here, but please tell the SYSTEM OWNER."],
+    ["번호를 누르면 전화, [문자]는 안내 문구가 채워진 문자가 열립니다.", "Tap a number to call; [Text] opens a message with the notice filled in."],
+    ["업무 · 인수인계 · 비고에는 옮겨 적지 않습니다.", "Do not copy it into tasks, handovers or notes."],
+    ["이 날짜 예약자 정보 없음", "No guest info for this date"], ["투숙 기간이 없어 적을 수 없습니다", "no stay period, so it cannot be entered"],
+    ["예약자 정보를 저장했습니다.", "Guest info saved."], ["예약자 정보", "Guest info"], ["연락처(주)", "Phone (main)"], ["연락처(보조)", "Phone (2nd)"],
+    ["예약자명", "Guest name"], ["예약번호", "Booking no."], ["예약자", "Guest"],
   ];
   const RULES = [
     [/메모 (\d+)건/g, "memo $1"],
@@ -156,7 +168,7 @@
     [/(\((?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)\)) 밤(?![가-힣])/g, "$1 night"]
   ];
   // 글자 하나짜리 이름표처럼 다른 낱말 속에도 들어가는 것은 칸 전체가 그 글자일 때만 바꾼다
-  const EXACT = { "예정": "Expected", "내일": "Tomorrow", "모레": "In 2 days", "모름": "Unknown", "동": "Building", "호수": "Room", "기타": "Other", "요청": "Request", "방법": "Method", "기한(선택)": "Deadline (optional)", "기타(선택)": "Other (optional)", "메모(선택)": "Memo (optional)", "입실일": "Check-in date", "박수": "Nights", "추가": "Add", "삭제": "Delete", "남기기": "Post", "메뉴": "Menu", "표시 설명": "Legend", "발송": "Sent", "작": "Small", "주간": "Day", "야간": "Night", "날짜": "Date", "유형": "Type", "플랫폼": "Platform", "내용": "Details", "상태": "Status", "증감": "Increase / decrease", "구분": "Category", "심각도": "Severity", "조치": "Action taken", "후속 조치": "Follow-up", "미해결": "Open", "해결": "Resolved", "보류": "On hold", "일반": "Normal", "주의": "Caution", "불필요": "Not needed", "처리 완료": "Done", "처리 중": "In progress", "보고 필요": "Report needed", "컴플레인": "Complaint", "고르기": "Select", "예약 오류": "Booking error", "시설·컴플레인": "Facility / Complaint", "객실 번호": "Room no.", "지금 근무": "Current shift", "야간 기록": "Night log", "소음": "Noise" };
+  const EXACT = { "예정": "Expected", "내일": "Tomorrow", "모레": "In 2 days", "모름": "Unknown", "동": "Building", "호수": "Room", "기타": "Other", "요청": "Request", "방법": "Method", "기한(선택)": "Deadline (optional)", "기타(선택)": "Other (optional)", "메모(선택)": "Memo (optional)", "입실일": "Check-in date", "박수": "Nights", "추가": "Add", "삭제": "Delete", "남기기": "Post", "메뉴": "Menu", "표시 설명": "Legend", "발송": "Sent", "작": "Small", "주간": "Day", "야간": "Night", "날짜": "Date", "유형": "Type", "플랫폼": "Platform", "내용": "Details", "상태": "Status", "증감": "Increase / decrease", "구분": "Category", "심각도": "Severity", "조치": "Action taken", "후속 조치": "Follow-up", "미해결": "Open", "해결": "Resolved", "보류": "On hold", "일반": "Normal", "주의": "Caution", "불필요": "Not needed", "처리 완료": "Done", "처리 중": "In progress", "보고 필요": "Report needed", "컴플레인": "Complaint", "고르기": "Select", "예약 오류": "Booking error", "시설·컴플레인": "Facility / Complaint", "객실 번호": "Room no.", "지금 근무": "Current shift", "야간 기록": "Night log", "소음": "Noise", "문자": "Text", "고치기": "Edit", "적기": "Enter", "연락처": "Phone", "직접": "Manual" };
   const sorted = PHRASES.slice().sort((a, b) => b[0].length - a[0].length);
   const HAS_KO = /[가-힣]/;
   function tr(text) {

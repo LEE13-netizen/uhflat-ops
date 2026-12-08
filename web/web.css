@@ -1855,22 +1855,3 @@ body.ctltv .notebar{display:none!important}
 .lnty tr.lnty-no th[scope="row"]{color:var(--warn,#8a5a00)}
 .lnpre{display:block;font-size:12px;color:var(--muted,#6b6b6b);white-space:normal}
 
-/* 2026-12-07 고장 신고 사진 1장(0038): 문제 알리기 창의 사진 칸 · 업무의 사진 줄 · 다시 올리기 줄 */
-.fsphoto{margin:12px 0;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
-.fsphb{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 16px;border:1px dashed var(--line);border-radius:10px;font-weight:700;cursor:pointer}
-.fsphb:focus-within{outline:2px solid var(--accent);outline-offset:2px}
-.fsphs{display:flex;flex-wrap:wrap;flex-basis:100%;align-items:center;gap:6px 10px;font-size:14px}
-.fsphs:empty{display:none}
-.fsphs b,.fsphs .lnk{white-space:nowrap}
-.fsphs .lnk{min-height:44px;padding:0 8px}
-.fsphi{width:48px;height:48px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
-.fsphn{flex-basis:100%;margin:0;font-size:13px}
-.fsphgo{flex-basis:100%;font-weight:700;color:var(--accent)}
-.fsgrid.hasph button:not([data-fssend="lost"]){border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
-.fsgrid.hasph button[data-fssend="lost"]{opacity:.45}
-.phv{margin:8px 0;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:14px}
-.phv .btn{min-height:44px}
-.phimg{flex-basis:100%}
-.phimg img{display:block;max-width:100%;max-height:70vh;border-radius:10px;border:1px solid var(--line);margin-top:6px}
-.phbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px;padding:10px 14px;border:1px solid var(--warn);border-radius:12px;background:var(--warn-bg);font-weight:600}
-.phbar .btn,.phbar .lnk{min-height:44px}

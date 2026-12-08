@@ -6124,113 +6124,10 @@
       : `${awayNote}${allBar}${P.todo.map(x => fsRow(x, twoB)).join("")}${P.wait.map(x => fsRow(x, twoB)).join("")}
         ${!left && P.done.length ? `<p class="fsall">✔ 모두 끝났습니다</p>` : ""}
         ${P.off.length + P.done.length ? `<details class="fsfold"><summary><span>청소 X</span> <b>${P.off.length}</b><span class="dot">·</span><span>끝난 방</span> <b>${P.done.length}</b></summary><div class="fsms">${P.off.concat(P.done).map(x => fsMini(x, twoB)).join("")}</div></details>` : ""}`;
-    return `<div class="fs" id="fsView">${head}${phBar()}${asgCardHtml(AD)}${card}${sum}<div class="fslist">${body}</div>
+    return `<div class="fs" id="fsView">${head}${asgCardHtml(AD)}${card}${sum}<div class="fslist">${body}</div>
       ${OPS.Auth ? `<p class="fsout"><button type="button" class="lnk" data-fslogout="1">로그아웃</button></p>` : ""}
       <div class="fsbar"><button type="button" class="fsrep" data-fsopen="rep">⚠ 문제 알리기</button><button type="button" class="fshelp" data-fsopen="help">🙋 도움</button></div></div>`;
   }
-  // ---------- [web] 2026-12-07 고장 신고 사진 1장(대표 결정 ② · DB 규칙 0038) ----------
-  //   [문제 알리기]로 시설 수리 업무를 만들 때 사진 1장을 붙일 수 있다(선택 — 안 붙이면 지금처럼 바로 보냄). 분실물 · 도움에는 붙지 않는다.
-  //   파일: 비공개 저장 칸 fault-photos 의 "<지점>/<업무 id>.jpg"(업무마다 1장). 화면에서 긴 변 1280px JPEG로 줄여 올린다(서버도 JPEG · 1MB만 받음).
-  //   업무 쪽 표시는 이력 한 줄("사진 첨부") — 업무 문서에 새 칸을 만들지 않는다.
-  //   읽기 = 올린 사람 · 시설 · 부서장 · 책임 매니저 · SYSTEM OWNER, 올린 지 90일 안(서버 규칙 0038이 막는다. 여기 phCan은 단추를 보일지만 정한다)
-  //   90일 뒤: 서버가 읽기를 끊고, 파일은 그 뒤 누군가 로그인할 때 지운다(phPurge — 기기마다 하루 1번, 실패해도 화면을 막지 않음).
-  //   한계: 아무도 로그인하지 않으면 파일은 남지만 읽을 수 없다. 0028 때 서버 예약 작업이 생기면 삭제를 거기로 옮기는 것이 후보(docs/현장직원-단순화면-설계.md 6-1).
-  //   공유 DB에 연결되지 않은 화면(시험판)은 이 탭의 메모리에만 둔다(새로 고치면 사라짐).
-  const PH_BUCKET = "fault-photos", PH_DAYS = 90, PH_PX = 1280, PH_BYTES = 1000000;
-  const PH_NOTE = "손님 얼굴 · 문서 · 도어락 화면은 찍지 마세요. 사진은 90일 뒤 자동으로 지워집니다.";
-  const phBranch = () => String((window.OPS_CONFIG && window.OPS_CONFIG.branch) || "SEOCHO");
-  const phPath = id => phBranch() + "/" + id + ".jpg";
-  const phStore = () => (OPS.SB && OPS.SB.storage ? OPS.SB.storage.from(PH_BUCKET) : null);
-  const phLocal = window.__phLocal = {};
-  let phM = null, phMsrc = null;
-  const phMap = () => { if (phMsrc !== st.events) { phM = {}; st.events.forEach(e => { if (e.action === "사진 첨부" && (!phM[e.taskId] || e.at > phM[e.taskId].at)) phM[e.taskId] = e; }); phMsrc = st.events; } return phM; };
-  const phOld = e => Date.now() - e.at >= PH_DAYS * 864e5;
-  const phUid = () => (st.me && st.me.id) || (OPS.Auth && OPS.Auth.uid) || "";
-  const phCan = e => (OPS.Auth ? !!(OPS.Auth.owner || OPS.Auth.head || OPS.Auth.lead) || OPS.Auth.dept === "FM" || !!(e.uid && e.uid === phUid()) : true);   // 서버 규칙(0038)과 같은 범위: 올린 사람 · 시설 부서 · 부서장 · 책임 매니저 · SYSTEM OWNER
-  // 사진을 긴 변 1280px JPEG로 줄인다. 1MB를 넘으면 화질을 더 낮춘다
-  async function phShrink(file) {
-    if (!file || !/^image\//.test(file.type || "")) throw new Error("사진 파일이 아닙니다");
-    let src;
-    try { src = await createImageBitmap(file); }
-    catch (e) { src = await new Promise((ok, no) => { const im = new Image(), u = URL.createObjectURL(file); im.onload = () => { URL.revokeObjectURL(u); ok(im); }; im.onerror = () => { URL.revokeObjectURL(u); no(new Error("사진을 읽지 못했습니다")); }; im.src = u; }); }
-    const w = src.width, h = src.height; if (!w || !h) throw new Error("사진을 읽지 못했습니다");
-    const k = Math.min(1, PH_PX / Math.max(w, h)), c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
-    c.getContext("2d").drawImage(src, 0, 0, c.width, c.height); if (src.close) src.close();
-    for (const q of [0.8, 0.65, 0.5, 0.35]) { const b = await new Promise(ok => c.toBlob(ok, "image/jpeg", q)); if (b && b.size <= PH_BYTES) return b; }
-    throw new Error("사진이 너무 큽니다");
-  }
-  async function phUpload(taskId, blob) {
-    const s = phStore(); if (!s) { phLocal[taskId] = { blob, at: Date.now() }; return; }
-    const { error } = await s.upload(phPath(taskId), blob, { contentType: "image/jpeg", upsert: false });
-    if (error) throw new Error(/exist|duplicate/i.test(error.message || "") ? "이 업무에는 이미 사진이 있습니다" : "사진을 올리지 못했습니다");
-  }
-  async function phGet(taskId) {
-    const s = phStore(); if (!s) { const x = phLocal[taskId]; if (!x) throw new Error("사진이 없습니다"); return x.blob; }
-    const { data, error } = await s.download(phPath(taskId)); if (error || !data) throw new Error("사진을 불러오지 못했습니다(볼 수 없는 사진이거나 지워졌습니다)");
-    return data;
-  }
-  // 올리고 이력 한 줄. 실패하면 다시 올릴 수 있게 들고 있는다(업무는 이미 보내졌다)
-  async function phAttach(taskId, blob, label) {
-    try { await phUpload(taskId, blob); await Core.photoNote(taskId, actor()); st.phRetry = null; return true; }
-    catch (e) { st.phRetry = { id: taskId, blob, label: label || "", err: e && e.message || String(e) }; return false; }
-  }
-  function phBar() {
-    const r = st.phRetry; if (!r) return "";
-    return `<div class="phbar" role="alert"><span>${r.label ? `<b data-noi18n>${esc(r.label)}</b> ` : ""}사진을 올리지 못했습니다. 업무는 보냈습니다.</span><button type="button" class="btn sm main" data-phretry="1">다시 올리기</button><button type="button" class="lnk" data-phretry="0">사진 없이 두기</button></div>`;
-  }
-  // [문제 알리기] 창의 사진 칸(고장 알릴 때만 붙는다)
-  const phPickHtml = () => `<div class="fsphoto"><label class="fsphb"><input type="file" id="fsPhoto" accept="image/*" capture="environment" hidden><span>📷 사진 1장(선택)</span></label><span class="fsphs" id="fsPhS"></span>
-      <p class="sub fsphn">${PH_NOTE} 고장을 알릴 때만 붙습니다.</p></div>`;
-  function phPickShow() {
-    const el = $("fsPhS"); if (!el) return; const b = st.fsPhoto;
-    if (st.fsPhotoUrl) { URL.revokeObjectURL(st.fsPhotoUrl); st.fsPhotoUrl = ""; }
-    const g = document.querySelector("#dlgBody .fsgrid"); if (g) g.classList.toggle("hasph", !!b);   // 사진을 고르면 고장 그림을 강조한다(다음에 누를 것이 하나로 보이게 — Ops 12-07). 분실물은 흐리게
-    if (!b) { el.innerHTML = ""; return; }
-    st.fsPhotoUrl = URL.createObjectURL(b);
-    el.innerHTML = `<img src="${st.fsPhotoUrl}" alt="고른 사진" class="fsphi"><b>✓ 사진 1장</b><button type="button" class="lnk" data-phdrop="1">빼기</button><span class="fsphgo">↓ 고장 그림을 누르면 사진과 함께 보냅니다</span>`;
-  }
-  const phClear = () => { st.fsPhoto = null; if (st.fsPhotoUrl) { URL.revokeObjectURL(st.fsPhotoUrl); st.fsPhotoUrl = ""; } };
-  // 업무에 붙은 사진 줄(업무 창 · 시설 단순 화면)
-  function phLine(t) {
-    const e = phMap()[t.id]; if (!e) return "";
-    const who = esc(whoLine(e));
-    if (phOld(e)) return `<div class="phv"><span>📷 사진은 90일이 지나 지워졌습니다</span> <span class="w">${who}</span></div>`;
-    if (!phCan(e)) return `<div class="phv"><span>📷 사진 1장 · 올린 사람 · 시설 · 부서장급만 볼 수 있습니다</span> <span class="w">${who}</span></div>`;
-    return `<div class="phv"><button type="button" class="btn sm" data-phview="${esc(t.id)}">📷 사진 보기</button> <span class="w">${who}</span><div class="phimg" id="phImg-${esc(t.id)}"></div></div>`;
-  }
-  async function phView(id, b) {
-    const box = $("phImg-" + id); if (b) b.disabled = true;
-    try {
-      const blob = await phGet(id), u = URL.createObjectURL(blob);
-      if (box) { box.innerHTML = `<img src="${u}" alt="고장 사진">`; }
-      else { const t = fmT(id); $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>📷 사진</h3>${t ? `<p class="fsttl">${t.room ? `<b data-noi18n>${esc(t.room)}</b> ` : ""}<span data-noi18n>${esc(t.title)}</span></p>` : ""}<div class="phimg"><img src="${u}" alt="고장 사진"></div>`; st.openId = null; if (!$("dlg").open) $("dlg").showModal(); }
-    } catch (e) { toast(e && e.message || String(e), "hot"); }
-    finally { if (b && b.isConnected) b.disabled = false; }
-  }
-  // 90일 지난 사진 파일 지우기: 기기마다 하루 1번. 실패해도 조용히 넘어가고 다음 로그인 때 다시 한다
-  async function phPurge() {
-    const s = phStore(), today = OPS.ymd(Date.now()); if (!s || mem.get("phPurge", "") === today) return;
-    try {
-      const { data, error } = await s.list(phBranch(), { limit: 1000, sortBy: { column: "created_at", order: "asc" } }); if (error) return;
-      const old = (data || []).filter(o => o && o.name && o.created_at && Date.now() - new Date(o.created_at).getTime() >= PH_DAYS * 864e5).map(o => phBranch() + "/" + o.name);
-      if (old.length) { const r = await s.remove(old); if (r && r.error) return; }
-      mem.set("phPurge", today);
-    } catch (e) {}
-  }
-  window.__phPurge = phPurge;   // 점검(tools/qa/ui-faultphoto.js)에서 부른다. 서버 규칙이 지울 수 있는 파일을 정한다
-  document.addEventListener("change", async e => {
-    const t = e.target; if (!t || t.id !== "fsPhoto") return; const f = t.files && t.files[0]; if (!f) return;
-    try { st.fsPhoto = await phShrink(f); } catch (err) { st.fsPhoto = null; toast(err && err.message || String(err), "hot"); }
-    t.value = ""; phPickShow();
-  });
-  document.addEventListener("click", async e => {
-    const t = e.target.closest && e.target.closest("[data-phdrop], [data-phview], [data-phretry]"); if (!t) return;
-    if (t.dataset.phdrop) { phClear(); phPickShow(); return; }
-    if (t.dataset.phview) { phView(t.dataset.phview, t); return; }
-    if (t.dataset.phretry === "0") { st.phRetry = null; render(); return; }
-    const r = st.phRetry; if (!r) return; t.disabled = true;
-    const ok = await phAttach(r.id, r.blob, r.label); render(); toast(ok ? "✓ 사진을 올렸습니다" : "사진을 올리지 못했습니다. 잠시 뒤 다시 눌러 주세요", ok ? "ok" : "hot");
-  });
   // 문제 알리기 · 도움(설계 6장): 방은 마지막으로 누른 줄 → 청소 중인 방 → 첫 줄 순으로 미리 채운다. 그림 1번이면 저장(연 것까지 2번)
   //   분류는 OPS.DEFAULT_CATEGORIES와 맞춘다. 저장 값(제목 · 분류)은 한글 그대로
   const FS_REP = [["elec", "💡", "전기·조명", "전기/조명"], ["water", "🚿", "물·배관", "수도/배관"], ["air", "❄", "냉난방", "냉방/난방"], ["tv", "📺", "TV·기기", "전자기기/IT"], ["furn", "🪑", "가구·파손", "기타"], ["lost", "👜", "분실물 발견", ""]];
@@ -6243,10 +6140,10 @@
     const cur = L.some(x => x.id === st.fsRoom) ? st.fsRoom : ing ? ing.id : (P.todo[0] || P.wait[0] || L[0] || {}).id || "";
     const opts = L.slice().sort((a, b) => a.r.b.localeCompare(b.r.b) || +a.r.no - +b.r.no).map(x => `<option value="${esc(x.id)}" ${x.id === cur ? "selected" : ""} data-noi18n>${esc((twoB ? bName(x.r.b) + " " : "") + x.r.no)}</option>`).join("");
     $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>${rep ? "⚠ 문제 알리기" : "🙋 도움"}</h3>
-      <label class="f fsroom"><span>방 고르기</span><select id="fsRoom">${rep ? "" : `<option value="">방 없음</option>`}${opts}</select></label>${rep ? phPickHtml() : ""}
+      <label class="f fsroom"><span>방 고르기</span><select id="fsRoom">${rep ? "" : `<option value="">방 없음</option>`}${opts}</select></label>
       <div class="fsgrid ${rep ? "" : "three"}">${(rep ? FS_REP : FS_HELP).map(v => `<button type="button" data-fssend="${v[0]}" data-fskind="${kind}"><i>${v[1]}</i><span>${esc(v[2])}</span></button>`).join("")}</div>
       <label class="f fsmemo"><span>메모(선택)</span><input id="fsMemo" maxlength="80" autocomplete="off"></label>`;
-    st.openId = null; st.openRoomId = null; phClear();
+    st.openId = null; st.openRoomId = null;
     if (!$("dlg").open) $("dlg").showModal();
   }
   async function fsSend(kind, code, el) {
@@ -6260,22 +6157,14 @@
     try {
       if (code === "lost") {
         await OPS.Desk.addLost({ roomId: id, b: r.b, no: r.no, building: r.building || "", item: memo || "분실물 발견(물건 확인 필요)", place: FS_LOST_PLACE }, a);
-        const hadPh = !!st.fsPhoto; phClear();
-        fin(`✓ ${r.no} 분실물 기록 · ${FS_LOST_PLACE}에 두세요${hadPh ? " · 사진은 고장을 알릴 때만 붙습니다" : ""}`); return;
+        fin(`✓ ${r.no} 분실물 기록 · ${FS_LOST_PLACE}에 두세요`); return;
       }
       const title = (r ? r.no + " " : "") + it[2], rep = kind === "rep";
       const dup = st.tasks.find(t => Core.isOpen(t) && t.title === title && (t.roomId || "") === (r ? id : "") && (rep ? t.kind === "repair" && t.toDept === "FM" : t.toDept === st.role && t.fromDept === st.role));
-      const ph = rep ? st.fsPhoto : null;   // [web] 2026-12-07 사진은 고장(시설 수리 업무)에만
-      if (dup) {   // 같은 방 · 같은 내용이 아직 열려 있으면 다시 만들지 않는다. 사진이 아직 없으면 그 업무에 붙인다
-        if (ph && !phMap()[dup.id]) { const ok = await phAttach(dup.id, ph, title); phClear(); fin(`✓ ${title} — 이미 알렸습니다 · ${ok ? "사진을 붙였습니다" : "사진은 올리지 못했습니다"}`); return; }
-        phClear(); fin(`✓ ${title} — 이미 알렸습니다`); return;
-      }
-      const made = await Core.createTask(Object.assign({ title, detail: memo, room: r ? r.no : "", building: r ? r.b : "", roomId: r ? id : "" },
+      if (dup) { fin(`✓ ${title} — 이미 알렸습니다`); return; }   // 같은 방 · 같은 내용이 아직 열려 있으면 다시 만들지 않는다
+      await Core.createTask(Object.assign({ title, detail: memo, room: r ? r.no : "", building: r ? r.b : "", roomId: r ? id : "" },
         rep ? { kind: "repair", toDept: "FM", category: it[3], priority: "일반" } : { kind: "issue", toDept: st.role, priority: code === "help" ? "주의" : "일반", unread: true }), a);   // unread: 같은 부서 업무라도 부서장 화면에 "확인 필요"로 뜨게
-      let tail = "";
-      if (ph && made && made.id) { const ok = await phAttach(made.id, ph, title); tail = ok ? " · 사진 1장" : " · 사진은 올리지 못했습니다"; }
-      phClear();
-      fin(`✓ ${title} — ${rep ? (fm ? "목록에 넣었습니다" : "시설에 알렸습니다") : "부서장에게 알렸습니다"}${tail}`);
+      fin(`✓ ${title} — ${rep ? (fm ? "목록에 넣었습니다" : "시설에 알렸습니다") : "부서장에게 알렸습니다"}`);
     } catch (e) { const m = e && e.message || String(e); toast(m, "hot"); }
     finally { if (el && el.isConnected) el.disabled = false; }
   }
@@ -6360,8 +6249,7 @@
       : back ? `<b class="fsst back">↩ 반려${last.note ? ` · <span data-noi18n>${esc(last.note)}</span>` : ""}</b>` : "";
     const go = ing ? `<button type="button" class="fsgo ok" data-fmopen="done" data-id="${id}">✔ 완료 보고</button>`
       : `<button type="button" class="fsgo ${held ? "wait" : ""}" data-fmact="start" data-id="${id}">${held ? "▶ 다시 시작" : "▶ 시작"}</button>`;
-    const pe = phMap()[t.id], phBtn = pe && !phOld(pe) && phCan(pe) ? `<button type="button" class="fs2 plain" data-phview="${id}">📷 사진</button>` : "";
-    const sub = `${phBtn}${held ? (hi && holdEtaNeeded(hi.hold) ? `<button type="button" class="fs2 plain" data-fmopen="eta" data-id="${id}">📅 예정일</button>` : "") : `<button type="button" class="fs2 plain" data-fmopen="hold" data-id="${id}">⏸ 보류</button>`}${rid && canOoo() ? `<button type="button" class="fs2 ${ooo ? "plain" : ""}" data-fmopen="ooo" data-id="${id}">${ooo ? "✔ 판매 중지 풀기" : "🚫 방 못 씀"}</button>` : ""}`;
+    const sub = `${held ? (hi && holdEtaNeeded(hi.hold) ? `<button type="button" class="fs2 plain" data-fmopen="eta" data-id="${id}">📅 예정일</button>` : "") : `<button type="button" class="fs2 plain" data-fmopen="hold" data-id="${id}">⏸ 보류</button>`}${rid && canOoo() ? `<button type="button" class="fs2 ${ooo ? "plain" : ""}" data-fmopen="ooo" data-id="${id}">${ooo ? "✔ 판매 중지 풀기" : "🚫 방 못 씀"}</button>` : ""}`;
     return `<div class="fsrow fm ${hot ? "hot" : need ? "new" : held ? "wait" : ""} ${ing ? "ing" : ""}" data-fsrow="${id}">
       <div class="fsi"><div class="fsl">${fmBd(t)}<b class="fsn ${t.room ? "" : "none"}" ${t.room ? "data-noi18n" : ""}>${t.room ? esc(t.room) : "위치 없음"}</b><span class="fsk">${k[0]} <b>${esc(k[1])}</b></span>${hot ? `<b class="fspr">긴급</b>` : ""}</div>
         ${state}<div class="fsx"><span data-noi18n>${esc(t.title)}</span>${t.detail ? `<span data-noi18n>✎ ${esc(t.detail)}</span>` : ""}</div>
@@ -6378,7 +6266,7 @@
       ${duty || !dutyMe() ? "" : `<div class="fsduty">${dutyStartBtns()}</div>`}`;
     const card = news.length ? `<div class="fsnews" role="alert"><span>🔔 새 업무 <b>${news.length}</b></span><button type="button" class="fsok" data-fsack="1">OK</button></div>` : "";
     const sum = `<div class="fssum"><span>남은 일</span> <b>${todo.length}</b><span class="dot">·</span><span>확인 기다림</span> <b>${P.sent.length}</b></div>`;
-    return `<div class="fs" id="fsView">${head}${phBar()}${card}${sum}${evWarn()}<div class="fslist">${todo.length ? todo.map(t => fmRow(t, P)).join("") : `<p class="fsall">✔ 지금 할 일이 없습니다</p>`}</div>
+    return `<div class="fs" id="fsView">${head}${card}${sum}${evWarn()}<div class="fslist">${todo.length ? todo.map(t => fmRow(t, P)).join("") : `<p class="fsall">✔ 지금 할 일이 없습니다</p>`}</div>
       ${P.sent.length ? `<details class="fsfold"><summary><span>확인 기다림</span> <b>${P.sent.length}</b></summary><div class="fsms">${P.sent.map(fmMini).join("")}</div></details>` : ""}
       ${(F => F.n ? `<details class="fsfold fofold"><summary><span>프론트가 대신 처리한 일</span> <b>${F.n}</b></summary><p class="sub hint">${FO_HINT}</p><div class="folist">${foRows(F)}</div></details>` : "")(foDoneFor("FM"))}
       ${OPS.Auth ? `<p class="fsout"><button type="button" class="lnk" data-fslogout="1">로그아웃</button></p>` : ""}
@@ -6446,10 +6334,10 @@
     st.fsB = r ? r.b : "";
     const bs = multiB() ? `<div class="chips fsbs" role="group" aria-label="동">${st.master.buildings.map(b => `<button type="button" data-fsb="${esc(b.id)}" aria-pressed="${st.fsB === b.id}">${esc(b.name)}</button>`).join("")}</div>` : "";
     $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>${rep ? "⚠ 문제 알리기" : "🙋 도움"}</h3>
-      <label class="f fsroom"><span>${rep ? "호수" : "호수(없으면 비워 두기)"}</span><input id="fsNo" inputmode="numeric" maxlength="5" autocomplete="off" value="${r ? esc(r.no) : ""}"></label>${bs}${rep ? phPickHtml() : ""}
+      <label class="f fsroom"><span>${rep ? "호수" : "호수(없으면 비워 두기)"}</span><input id="fsNo" inputmode="numeric" maxlength="5" autocomplete="off" value="${r ? esc(r.no) : ""}"></label>${bs}
       <div class="fsgrid ${rep ? "" : "two"}">${(rep ? FS_REP : FM_HELP).map(v => `<button type="button" data-fssend="${v[0]}" data-fskind="${kind}"><i>${v[1]}</i><span>${esc(v[2])}</span></button>`).join("")}</div>
       <label class="f fsmemo"><span>메모(선택)</span><input id="fsMemo" maxlength="80" autocomplete="off"></label>`;
-    st.openId = null; st.openRoomId = null; phClear();
+    st.openId = null; st.openRoomId = null;
     if (!$("dlg").open) $("dlg").showModal();
   }
   function fmPickRoom() {
@@ -6584,7 +6472,7 @@
     $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button>${st.backRoom ? `<button type="button" class="lnk" id="backRoom">← 객실로</button>` : ""}
       <h3><span class="pri ${esc(t.priority)}">${esc(t.priority)}</span>${t.room ? (bTag(t) ? esc(bTag(t)) + " " : "") + esc(t.room) + " · " : ""}${esc(t.title)}</h3>
       <div class="meta">${esc(OPS.kindName(t.kind))}${t.category ? " · " + esc(t.category) : ""} · ${route(t)} · <b>${esc(t.status)}</b>${foChip(t)} · 등록 ${esc(whoLine({ uid: t.createdUid, by: t.createdBy, role: t.createdRole || t.fromDept, at: t.createdAt }))}${t.doneAt ? " · 완료 " + esc(hm(t.doneAt)) : ""}${readChip(t, st.events) ? " · " + readChip(t, st.events) : ""}</div>
-      ${t.detail ? `<div class="detail">${esc(t.detail)}</div>` : ""}${phLine(t)}
+      ${t.detail ? `<div class="detail">${esc(t.detail)}</div>` : ""}
       <div class="acts">${(fo ? `<button type="button" class="btn main" data-fodone="${esc(t.id)}">프론트가 처리 완료</button>` : "") + acts.map((a, i) => `<button type="button" class="btn ${i === 0 && !fo ? "main" : ""}" data-act="${esc(a.to)}" data-id="${esc(t.id)}">${esc(a.label)}</button>`).join("") || `<span class="sub">${esc(OPS.deptName(st.role))} 역할에서 할 수 있는 동작이 없습니다.</span>`}</div>
       ${fo ? `<p class="sub hint fohint">${esc(OPS.deptName(t.toDept))}${iGa(OPS.deptName(t.toDept))} 없는 시간에 프론트가 직접 해결했을 때만 누릅니다. 누르면 이 업무가 끝나고 ${esc(OPS.deptName(t.toDept))} 화면에 「프론트 처리」로 남습니다.</p>` : ""}
       <form class="cmt" id="cmtForm"><input id="cmtText" placeholder="댓글·조치 내용" maxlength="1000" aria-label="댓글"><button class="btn" type="submit">남기기</button></form>
@@ -7163,7 +7051,6 @@
     Store.watch(COL_SNAP, list => { st.snaps = list; st.snapReady = true; snapTick(); if (st.tab === "ctl" || st.tab === "dash") soon(); }, err);   // [web] 3단계-1 하루 마감 스냅샷
     Store.watch(COL_OOO, list => { const o = {}; list.forEach(x => { if (x.roomId || x.id) o[x.roomId || x.id] = x; }); st.ooo = o; soon(); }, err);   // [web] 3단계-4 판매 중지
     Store.watch(COL.tasks, list => { st.tasks = list; try { incomingCheck(list); } catch (e) {} soon(); }, err);
-    setTimeout(() => { phPurge(); }, 4000);   // [web] 2026-12-07 고장 신고 사진: 90일 지난 파일 지우기(기기마다 하루 1번, 화면을 막지 않음)
     Store.watch(COL.events, list => { st.events = list; st.eventsErr = false; if (st.tab === "log" || st.openId || st.tasks.some(t => t.status === "보류")) soon(); }, e => { st.eventsErr = true; err(e); });   // [web] 2026-12-07 보류 예정일은 이력에서 읽는다
     Store.watch(COL.settings, list => { applySettings(list.find(x => x.id === "main")); soon(); }, err);
     Store.watch(COL.manualStays, list => { st.manual = list; soon(); }, err);

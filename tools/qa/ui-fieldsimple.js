@@ -174,7 +174,7 @@ const prep = (page, steps) => page.evaluate(async ([D, steps]) => {
     const en = await page.evaluate(() => { const c = document.getElementById('fsView').cloneNode(true); c.querySelectorAll('[data-noi18n]').forEach(x => x.remove()); const t = c.textContent.replace(/\s+/g, ' '); return { ko: (t.match(/[가-힣][가-힣 ·]*/g) || []).slice(0, 6), t: t.slice(0, 160), over: document.documentElement.scrollWidth - innerWidth, lang: document.querySelector('[data-fslang]').textContent.trim() }; });
     rec('영문 화면: 단순 화면에 한글이 남지 않음(사전 밖 문장 0) · 언어 단추 "한국어" · 360px 넘침 없음', en.ko.length === 0 && en.lang === '한국어' && en.over <= 0 && /Left/.test(en.t), en.ko.length ? '남은 한글: ' + en.ko.join(' | ') : en.t.slice(0, 110));
     await page.locator('[data-fsopen="rep"]').click(); await page.waitForTimeout(400);
-    const enS = await page.evaluate(() => { const c = document.getElementById('dlgBody').cloneNode(true); c.querySelectorAll('[data-noi18n]').forEach(x => x.remove()); const t = c.textContent.replace(/\s+/g, ' '); return { ko: (t.match(/[가-힣][가-힣 ·]*/g) || []).slice(0, 6), t: t.slice(0, 400) }; });   // 2026-12-07 사진 칸 안내가 앞에 들어가 길어졌다
+    const enS = await page.evaluate(() => { const c = document.getElementById('dlgBody').cloneNode(true); c.querySelectorAll('[data-noi18n]').forEach(x => x.remove()); const t = c.textContent.replace(/\s+/g, ' '); return { ko: (t.match(/[가-힣][가-힣 ·]*/g) || []).slice(0, 6), t: t.slice(0, 140) }; });
     rec('영문 화면: 문제 알리기 창에도 한글이 남지 않음', enS.ko.length === 0 && /Light \/ power/.test(enS.t), enS.ko.length ? '남은 한글: ' + enS.ko.join(' | ') : enS.t);
     await page.evaluate(() => document.getElementById('dlg').close());
     // ---- 근무 끝 1번

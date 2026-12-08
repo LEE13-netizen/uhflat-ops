@@ -117,6 +117,12 @@ begin
     out := out || E'\n[PASS] [지금 반영]: OWNER · 프론트 · 키핑 부서장 · 키핑 책임 매니저만(키핑 일반 · 시설 부서장 · 모르는 계정 아님)';
   else fails := fails + 1; out := out || E'\n[FAIL] 지금 반영 권한'; end if;
 
+  -- 10-1) 예약 작업 호출 비밀(Vault)
+  if public.gsheet_call_ok('anything') then fails := fails + 1; out := out || E'\n[FAIL] Vault 비밀 없는데 통과'; end if;
+  insert into vault.decrypted_secrets values ('gsheet_sync_secret', 'test-secret-0123456789abcdef');
+  if public.gsheet_call_ok('test-secret-0123456789abcdef') and not public.gsheet_call_ok('test-secret-0123456789abcde') and not public.gsheet_call_ok('') and not public.gsheet_call_ok(null) then
+    out := out || E'\n[PASS] 호출 비밀: Vault 값과 같을 때만(없음 · 한 글자 모자람 · 빈 값 거절)'; else fails := fails + 1; out := out || E'\n[FAIL] 호출 비밀 비교'; end if;
+
   -- 11) 보관: 1년 지난 기록 · 7일 지난 지문 지움
   insert into public.sync_runs (at, status) values (now() - interval '400 days', 'ok');
   insert into private.gsheet_seen (date, rooms) values (today - 10, '{}');
@@ -149,6 +155,8 @@ begin
   if err = 'denied' then out := out || E'\n[PASS] 직원은 반영 기록을 직접 못 씀'; else fails := fails + 1; out := out || E'\n[FAIL] 직원이 기록을 씀'; end if;
   begin perform public.gsheet_apply_clean('{}'::jsonb); err := null; exception when insufficient_privilege then err := 'denied'; end;
   if err = 'denied' then out := out || E'\n[PASS] 직원은 저장 함수를 못 부름(서버 함수만)'; else fails := fails + 1; out := out || E'\n[FAIL] 직원이 저장 함수를 부름'; end if;
+  begin perform public.gsheet_call_ok('x'); err := null; exception when insufficient_privilege then err := 'denied'; end;
+  if err is distinct from 'denied' then fails := fails + 1; out := out || E'\n[FAIL] 직원이 호출 비밀 확인 함수를 부름'; end if;
   begin perform public.gsheet_seen_get(current_date); err := null; exception when insufficient_privilege then err := 'denied'; end;
   if err = 'denied' then out := out || E'\n[PASS] 직원은 지문 · 보조 함수를 못 부름'; else fails := fails + 1; out := out || E'\n[FAIL] 보조 함수 열림'; end if;
   raise notice '%', out || E'\n' || case when fails = 0 then '0041 로컬 시험(직원 권한 부분): 통과' else '0041 로컬 시험(직원): 실패 ' || fails end;

@@ -59,6 +59,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     if (m) {
       const body = await req.json(); calls.push({ rpc: m[1], body });
       if (m[1] === "gsheet_try_start") return J(true);
+      if (m[1] === "gsheet_call_ok") return J(body.p_secret === "vault-secret-0123456789");   // Vault 비교 흉내(실제 비교는 0041 SQL 시험)
       if (m[1] === "gsheet_may_trigger") return J(body.p_uid === "u-fo");   // 프론트 = 허용, 키핑 일반 = 거절(실제 판정은 0041 SQL 시험)
       if (m[1] === "gsheet_seen_get") return J(seen);
       if (m[1] === "gsheet_sync_mark") return J(null);
@@ -100,6 +101,12 @@ r = await call({ "x-sync-secret": "wrong" });
 ok(r.error === "로그인이 필요합니다", "틀린 비밀 → 401");
 r = await call({ "x-sync-secret": "cron-secre" }); const r2 = await call({ "x-sync-secret": "cron-secret-x" }); const r3 = await call({ "x-sync-secret": "" });
 ok([r, r2, r3].every(x => x.error === "로그인이 필요합니다"), "비밀 앞부분만 · 뒤에 더 붙임 · 빈 값 → 401(길이까지 비교하는 일정 시간 비교)");
+
+// 3-1) 함수 비밀이 없으면 Vault 값으로 확인(시험 DB 실제 배치)
+Deno.env.delete("SYNC_CALL_SECRET");
+r = await call({ "x-sync-secret": "vault-secret-0123456789" }); const rv = await call({ "x-sync-secret": "cron-secret" });
+ok(r.status !== undefined && r.why === "cron" && rv.error === "로그인이 필요합니다" && last("gsheet_call_ok")?.body.p_secret === "cron-secret", "함수 비밀 없음: Vault 비밀과 같으면 실행, 다르면 401(DB 함수로 비교)");
+Deno.env.set("SYNC_CALL_SECRET", "cron-secret");
 
 // 4) 시트 고침 + 머리글 칸이 끼면 멈춤(값 숨김)
 modified = "2026-12-08T02:00:00Z"; headerBreak = true; r = await call();

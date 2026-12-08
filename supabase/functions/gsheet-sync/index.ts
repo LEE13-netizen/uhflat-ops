@@ -4,7 +4,8 @@
 //            → 파일 올리기와 같은 해석 코드(_shared/seocho-ct.js · rooms.js — js/의 글자 그대로 사본) → 직전 청소표와 방별 비교
 //            → DB 함수 gsheet_apply_clean 한 번(저장 · 결정 33 되돌림 · 반영 기록 · 상태 · 0039 감사 동작자 "구글 연동")
 //   비밀(Supabase 함수 비밀에만, 저장소 · 채팅 금지): GOOGLE_SA_JSON(서비스 계정 JSON) · GDRIVE_CLEAN_FOLDER(상위 폴더 ID) · SYNC_CALL_SECRET
-//   시험 환경 이름 바꾸기: OPS_FAKE_NAMES = "1" + 시험 프로젝트 주소일 때만(clean-adapter fakeNamesOn).
+//   시험 환경 이름 바꾸기: 시험 프로젝트 주소일 때만, 기본 켜짐(OPS_FAKE_NAMES = "0"이면 끔. clean-adapter fakeNamesOn).
+//   호출 비밀: Vault 'gsheet_sync_secret'(예약 작업이 보내는 값과 같은 곳 — 한 곳 관리)과 DB 함수 gsheet_call_ok로 비교. 함수 비밀 SYNC_CALL_SECRET이 있으면 그것을 씀.
 //   로그 · 오류 글에 시트 값(이름 · 메모 · 연락처)을 넣지 않는다 — 종류 코드 · 칸 위치 · 파일 이름만.
 //   배포: verify_jwt 끔(pg_cron이 로그인 토큰 없이 부름). 대신 아래 둘 중 하나가 맞아야 실행한다.
 import * as XLSX from "npm:xlsx@0.18.5";
@@ -119,9 +120,9 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json(405, { error: "POST만 받습니다" });
   const admin = adminClient();
   // 누가 불렀나: ① 예약 작업(비밀 머리글) ② 로그인한 부서장급 · 프론트([지금 반영])
-  const secret = Deno.env.get("SYNC_CALL_SECRET") || "";
+  const secret = Deno.env.get("SYNC_CALL_SECRET") || "", given = req.headers.get("x-sync-secret") || "";
   let why = "";
-  if (secret && same(req.headers.get("x-sync-secret") || "", secret)) why = "cron";
+  if (given && (secret ? same(given, secret) : (await admin.rpc("gsheet_call_ok", { p_secret: given })).data === true)) why = "cron";
   else {
     const u = await caller(req, admin);
     if (!u) return json(401, { error: "로그인이 필요합니다" });

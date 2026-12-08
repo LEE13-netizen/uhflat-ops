@@ -9,6 +9,7 @@ drop function if exists public.gsheet_sync_mark(jsonb);
 drop function if exists public.gsheet_seen_get(date);
 drop function if exists public.gsheet_try_start(text);
 drop function if exists public.gsheet_may_trigger(uuid);
+drop function if exists public.gsheet_call_ok(text);
 drop function if exists private.gsheet_purge();
 drop function if exists private.clean_sheet_keys_ok(jsonb);   -- 0040이 이미 쓰고 있으면 0040을 먼저 되돌린다
 drop policy if exists "sync runs read" on public.sync_runs;

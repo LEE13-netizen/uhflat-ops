@@ -121,7 +121,7 @@ ok(JSON.stringify(AD.fakeAssign(aC.assign)) === JSON.stringify(fa), '시험 환�
 const PROD = 'https://vtlzettgvppkjrvipvyj.supabase.co', STG = 'https://vgdavojjtfchdlfzngtk.supabase.co';
 ok(!AD.fakeNamesOn({ SUPABASE_URL: PROD, OPS_FAKE_NAMES: '1' }) && !AD.fakeNamesOn({ SUPABASE_URL: PROD }), '운영 주소: 이름 바꾸기 꺼짐(비밀이 잘못 "1"이어도)');
 ok(!AD.fakeNamesOn({}) && !AD.fakeNamesOn({ SUPABASE_URL: 'https://example.supabase.co', OPS_FAKE_NAMES: '1' }) && !AD.fakeNamesOn({ SUPABASE_URL: 'https://vgdavojjtfchdlfzngtk.supabase.co.evil.test', OPS_FAKE_NAMES: '1' }), '주소 없음 · 다른 주소 · 비슷한 주소: 꺼짐');
-ok(!AD.fakeNamesOn({ SUPABASE_URL: STG }) && AD.fakeNamesOn({ SUPABASE_URL: STG, OPS_FAKE_NAMES: '1' }), '시험 주소 + 비밀 "1"일 때만 켜짐');
+ok(AD.fakeNamesOn({ SUPABASE_URL: STG }) && AD.fakeNamesOn({ SUPABASE_URL: STG, OPS_FAKE_NAMES: '1' }) && !AD.fakeNamesOn({ SUPABASE_URL: STG, OPS_FAKE_NAMES: '0' }), '시험 주소: 기본 켜짐(비밀 "0"이면 끔)');
 const cfg = require('fs').readFileSync(ROOT + '/web/config.js', 'utf8');
 ok(cfg.includes('vtlzettgvppkjrvipvyj') && cfg.includes('vgdavojjtfchdlfzngtk'), '어댑터의 운영 · 시험 주소 = web/config.js와 같음');
 

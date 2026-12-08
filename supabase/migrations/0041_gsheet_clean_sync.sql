@@ -154,6 +154,16 @@ begin
   return found;
 end $f$;
 
+-- 예약 작업의 호출 비밀 확인: Vault 'gsheet_sync_secret'(예약 작업이 보내는 값)과 같은가. 해시끼리 비교(앞부분 맞추기로 알아내지 못하게). 비밀이 없으면 false
+create or replace function public.gsheet_call_ok(p_secret text)
+returns boolean language plpgsql stable security definer set search_path = '' as $f$
+declare s text;
+begin
+  select decrypted_secret into s from vault.decrypted_secrets where name = 'gsheet_sync_secret';
+  if s is null or length(s) < 16 or p_secret is null then return false; end if;
+  return md5('gsheet:' || p_secret) = md5('gsheet:' || s);
+end $f$;
+
 create or replace function public.gsheet_seen_get(p_date date)
 returns jsonb language sql stable security definer set search_path = '' as $f$
   select rooms from private.gsheet_seen where date = p_date
@@ -248,6 +258,8 @@ begin
   return jsonb_build_object('changed', n, 'reverted', nrev);
 end $f$;
 
+revoke execute on function public.gsheet_call_ok(text) from public, anon, authenticated;
+grant execute on function public.gsheet_call_ok(text) to service_role;
 revoke execute on function public.gsheet_may_trigger(uuid), public.gsheet_try_start(text), public.gsheet_seen_get(date),
                            public.gsheet_sync_mark(jsonb), public.gsheet_apply_clean(jsonb) from public, anon, authenticated;
 grant execute on function public.gsheet_may_trigger(uuid), public.gsheet_try_start(text), public.gsheet_seen_get(date),

@@ -58,22 +58,32 @@
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   }
 
+  // 내보낸 기록(체크표용): 이 기기에 "언제 · 어느 기기 · 몇 건"을 남겨 화면에 계속 보인다(보관 파일에는 넣지 않는 자리)
+  const DONE_KEY = "uhcNaLeftoverDone";
+  const lastDone = () => { try { const o = JSON.parse(G.localStorage.getItem(DONE_KEY) || "null"); return o && o.at ? o : null; } catch (e) { return null; } };
+  function doneText(o) { const t = kst(o.at); return `이 기기 내보냄: ${t.ymd} ${t.hm.slice(0, 2)}:${t.hm.slice(2)} · 기기 …${String(o.device).slice(-6)} · 예약오류 ${o.re}건 · 컴플레인 ${o.cp}건 · 저장 자리 ${o.keys}곳`; }
+
   function run() {
     const now = Date.now(), ed = (G.UHC_EDITION || (document.body.className.match(/edition-(\w+)/) || [])[1] || "");
     const r = collect(G.localStorage, now, ed), t = kst(now), stamp = t.ymd.replace(/-/g, "") + "-" + t.hm, dev = String(r.archive.device).slice(-6);
     download(`UHC_나이트오딧_남은기록_${dev}_${stamp}.json`, r.archive);
+    try { G.localStorage.setItem(DONE_KEY, JSON.stringify({ at: now, device: r.archive.device, re: r.counts.re, cp: r.counts.cp, keys: r.counts.keys })); } catch (e) {}
     return r;
   }
 
-  // 화면: 맨 위 띠 하나(관리자용 · 직원용 둘 다). 다음 할 일 ① 내보내기 → ② OPS에 올리기 → ③ 이 기기에서 지우기(OPS에 올린 뒤)
+  // 화면: 맨 위 띠 하나(관리자용 · 직원용 둘 다). 다음 할 일 ① 내보내기 → ② OPS에 올리기 → ③ 받은 파일 지우기
   function mount() {
     const at = document.getElementById("viewSplash") || document.getElementById("appMain"); if (!at || document.getElementById("naLeftBar")) return;   // 첫 화면 · 메뉴 화면 모두 위에 보이게
     const bar = document.createElement("div"); bar.className = "staff-banner"; bar.id = "naLeftBar";
-    bar.innerHTML = '<span><b>야간 검수는 곧 OPS로 옮겨집니다</b> — 이 기기에 남은 기록을 먼저 파일로 받아 두세요. 다음 할 일: <b>① [남은 기록 내보내기]</b> → ② 받은 파일을 OPS(메뉴 → 야간 기록 → 나이트 오딧 파일 올리기)에 올리기 → ③ 올린 파일은 관리자에게 전달하고 이 기기 · 공유 폴더에 두지 않기(손님 · 직원 정보가 있을 수 있음)</span>' +
-      '<button type="button" id="naLeftBtn">남은 기록 내보내기</button><span id="naLeftMsg" role="status"></span>';
+    bar.innerHTML = '<span><b>야간 검수는 곧 OPS로 옮겨집니다</b> — 이 기기에 남은 기록을 먼저 파일로 받아 두세요. 다음 할 일: <b>① [남은 기록 내보내기]</b> → ② 받은 파일을 OPS(메뉴 → 야간 기록 → 나이트 오딧 파일 올리기)에 올리기 → ③ 받은 파일 지우기<br>' +
+      '<b id="naLeftWarn">받은 파일에는 손님 · 직원 정보가 있을 수 있습니다. OPS에 올린 뒤 이 기기에서 지우세요 · 공유 폴더 · 카톡에 두지 마세요.</b> 야간 검수 화면의 기록은 지우지 않습니다(내보내기만).</span>' +
+      '<button type="button" id="naLeftBtn">남은 기록 내보내기</button><span id="naLeftDone"></span><span id="naLeftMsg" role="status"></span>';
     at.parentNode.insertBefore(bar, at);
+    const showDone = () => { const o = lastDone(); G.document.getElementById("naLeftDone").textContent = o ? doneText(o) : "이 기기: 아직 내보내지 않음"; };
+    showDone();
     bar.querySelector("#naLeftBtn").addEventListener("click", () => {
       let r; try { r = run(); } catch (e) { G.document.getElementById("naLeftMsg").textContent = "만들지 못했습니다 — " + (e && e.message || e); return; }
+      showDone();
       G.document.getElementById("naLeftMsg").textContent = `파일 1개를 만들었습니다(저장 자리 ${r.counts.keys}곳 · 예약오류 ${r.counts.re}건 · 컴플레인 ${r.counts.cp}건). 이 기기의 자료는 지우지 않았습니다.`;
     });
   }

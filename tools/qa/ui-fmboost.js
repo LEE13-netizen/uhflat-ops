@@ -37,7 +37,7 @@ const errs = log => log.filter(x => /pageerror|^error/.test(x));
     const I1 = await col(page, 'naIssue');
     rec('①-5 야간 기록 문서는 그대로(수리 업무만 새로 생김)', JSON.stringify(I0) === JSON.stringify(I1), `기록 ${I0.length} → ${I1.length}`);
     bx = await fmBox(page);
-    rec('①-6 단추 자리에 "수리 요청함 · 접수" + [업무 보기] — 다시 누를 단추가 없음', bx && !bx.req && bx.open && /수리 요청함 · 접수/.test(bx.t), bx ? bx.t : '칸 없음');
+    rec('①-6 단추 자리에 "수리 요청함 · 시설 확인 전" + [업무 보기] — 다시 누를 단추가 없음', bx && !bx.req && bx.open && /수리 요청함 · 시설 확인 전/.test(bx.t), bx ? bx.t : '칸 없음');
     await page.reload(); await page.waitForTimeout(900); await go(page, 'nlog'); await nlReady(page);
     await page.locator('.nl-row [data-nl="open"]').first().click(); await page.waitForTimeout(400);
     bx = await fmBox(page);

@@ -5,9 +5,9 @@
 //   ④ 같은 방 · 같은 내용이 열려 있으면 새로 만들지 않고, 사진이 없던 업무에만 사진을 붙임
 //   ⑤ 분실물에는 사진을 붙이지 않음
 //   ⑥ 올리기에 실패해도 업무는 보내지고, [다시 올리기] 줄이 남음
-//   ⑦ 볼 사람: 시설 · 부서장급은 [사진 보기], 다른 부서 일반 직원은 볼 수 없다는 안내만 · 90일 지나면 "지워졌습니다"
-//   ⑧ 90일 지난 파일 지우기: 기기마다 하루 1번, 90일 지난 것만
-//      지운 것도 업무 이력에 "사진 삭제" 한 줄(2026-12-08 대표 지시 "모든걸 반영하고 기록"): 90일 자동 · SYSTEM OWNER 직접. 이력 저장 실패 → 다음에 다시 남김 · 같은 파일은 한 줄
+//   ⑦ 볼 사람: 시설 · 부서장급은 [사진 보기], 다른 부서 일반 직원은 볼 수 없다는 안내만 · 1년 지나면 "지워졌습니다"
+//   ⑧ 1년 지난 파일 지우기: 기기마다 하루 1번, 1년 지난 것만
+//      지운 것도 업무 이력에 "사진 삭제" 한 줄(2026-12-08 대표 지시 "모든걸 반영하고 기록"): 1년 자동 · SYSTEM OWNER 직접. 이력 저장 실패 → 다음에 다시 남김 · 같은 파일은 한 줄
 //   ⑨ 영문 화면에 한글이 남지 않음 · 360px 넘침 없음
 //   저장 칸(Storage)은 시험 안에서 대역으로 둔다 — 서버 규칙(누가 읽고 지우나)은 시험 DB에서 따로 확인한다. 이름은 지어낸 것
 const { open, chromium } = require('./ui-common.js');
@@ -64,7 +64,7 @@ const hangul = (page, sel) => page.evaluate(sel => { const e = document.querySel
   await page.locator('[data-fsopen="rep"]').click(); await page.waitForTimeout(400);
   const box = await page.evaluate(() => { const l = document.querySelector('#dlg .fsphb'), n = document.querySelector('#dlg .fsphn'), i = document.getElementById('fsPhoto'); return { h: l ? Math.round(l.getBoundingClientRect().height) : 0, t: l ? l.textContent.trim() : '', note: n ? n.textContent.replace(/\s+/g, ' ').trim() : '', accept: i ? i.accept : '', n: document.querySelectorAll('#dlg [data-fssend]').length, over: document.documentElement.scrollWidth - innerWidth }; });
   rec('①-1 [문제 알리기] 창에 사진 칸 1개("📷 사진 1장(선택)" · 48px 이상) · [도움] 창에는 없음 · 그림 6칸 그대로', box.h >= 48 && /사진 1장\(선택\)/.test(box.t) && helpHas === 0 && box.n === 6 && box.accept === 'image/*' && box.over <= 0, JSON.stringify({ h: box.h, t: box.t, 도움: helpHas, 그림: box.n }));
-  rec('①-2 안내 문구: 손님 얼굴 · 문서 · 도어락 화면을 찍지 않기 + 90일 뒤 자동으로 지워짐 + 고장을 알릴 때만', /손님 얼굴 · 문서 · 도어락 화면은 찍지 마세요/.test(box.note) && /사진은 90일 뒤 자동으로 지워집니다/.test(box.note) && /고장을 알릴 때만 붙습니다/.test(box.note), box.note);
+  rec('①-2 안내 문구: 손님 얼굴 · 문서 · 도어락 화면을 찍지 않기 + 1년 뒤 자동으로 지워짐 + 고장을 알릴 때만', /손님 얼굴 · 문서 · 도어락 화면은 찍지 마세요/.test(box.note) && /사진은 1년 뒤 자동으로 지워집니다/.test(box.note) && /고장을 알릴 때만 붙습니다/.test(box.note), box.note);
 
   // ---- ② 사진 없이: 전과 같이 그림 1번
   await page.selectOption('#fsRoom', A); await page.locator('[data-fssend="water"]').click(); await page.waitForTimeout(800);
@@ -154,37 +154,43 @@ const hangul = (page, sel) => page.evaluate(sel => { const e = document.querySel
   const hdImg = await page.evaluate(() => { const i = document.querySelector('#dlg .phimg img'); return i ? i.naturalWidth : 0; });
   rec('⑦-4 부서장: 업무 창에 [📷 사진 보기] + 올린 사람 → 누르면 그 자리에 사진', !!hdV && hdV.btn && /박하나/.test(hdV.t) && hdImg === 1280, `${JSON.stringify(hdV)} · 그림 ${hdImg}px`);
   await noDlg(page);
-  // 90일 지남: 이력 시각을 91일 전으로 돌려 본다(서버가 읽기를 끊는 것은 시험 DB에서 확인)
-  await page.evaluate(async id => { const k = 'opsFrame:v1:taskEvents', all = JSON.parse(localStorage.getItem(k) || '{}'); const e = Object.entries(all).find(([, v]) => v.action === '사진 첨부' && v.taskId === id); window.__guardRole = 'MG'; await window.OPS.Store.update('taskEvents', e[0], { at: Date.now() - 91 * 864e5 }); window.__guardRole = ''; }, t1.id);
+  // 91일 지남(옛 기준 90일을 넘김): 아직 볼 수 있어야 한다(2026-12-08 결정 84 — 1년)
+  const setAt = (id, days) => page.evaluate(async ([id, days]) => { const k = 'opsFrame:v1:taskEvents', all = JSON.parse(localStorage.getItem(k) || '{}'); const e = Object.entries(all).find(([, v]) => v.action === '사진 첨부' && v.taskId === id); window.__guardRole = 'MG'; await window.OPS.Store.update('taskEvents', e[0], { at: Date.now() - days * 864e5 }); window.__guardRole = ''; }, [id, days]);
+  await setAt(t1.id, 91); await page.waitForTimeout(600);
+  const midV = await openTask(t1.id);
+  rec('⑦-4b 91일 된 사진(옛 기준 90일 지남): 아직 [📷 사진 보기]가 보임 · "지워졌습니다" 아님', !!midV && midV.btn && !/지워졌습니다/.test(midV.t), JSON.stringify(midV));
+  await noDlg(page);
+  // 1년 지남: 이력 시각을 366일 전으로 돌려 본다(서버가 읽기를 끊는 것은 시험 DB에서 확인)
+  await page.evaluate(async id => { const k = 'opsFrame:v1:taskEvents', all = JSON.parse(localStorage.getItem(k) || '{}'); const e = Object.entries(all).find(([, v]) => v.action === '사진 첨부' && v.taskId === id); window.__guardRole = 'MG'; await window.OPS.Store.update('taskEvents', e[0], { at: Date.now() - 366 * 864e5 }); window.__guardRole = ''; }, t1.id);
   await page.waitForTimeout(600);
   const oldV = await openTask(t1.id);
-  rec('⑦-5 90일이 지난 사진: "사진은 90일이 지나 지워졌습니다" · 보기 단추 없음(부서장도)', !!oldV && /사진은 90일이 지나 지워졌습니다/.test(oldV.t) && !oldV.btn, JSON.stringify(oldV));
+  rec('⑦-5 1년이 지난 사진: "사진은 1년이 지나 지워졌습니다" · 보기 단추 없음(부서장도)', !!oldV && /사진은 1년이 지나 지워졌습니다/.test(oldV.t) && !oldV.btn, JSON.stringify(oldV));
   await noDlg(page);
 
-  // ---- ⑧ 90일 지난 파일 지우기
-  await page.evaluate(([a, b]) => { const F = window.__fakeSt, old = new Date(Date.now() - 91 * 864e5).toISOString(), edge = new Date(Date.now() - 89 * 864e5).toISOString(); F.files['SEOCHO/' + a + '.jpg'].created_at = old; F.files['SEOCHO/' + b + '.jpg'].created_at = edge; F.calls.length = 0; localStorage.removeItem('opsFrameUi:phPurge'); }, [t1.id, t0.id]);
+  // ---- ⑧ 1년 지난 파일 지우기
+  await page.evaluate(([a, b]) => { const F = window.__fakeSt, old = new Date(Date.now() - 366 * 864e5).toISOString(), edge = new Date(Date.now() - 364 * 864e5).toISOString(); F.files['SEOCHO/' + a + '.jpg'].created_at = old; F.files['SEOCHO/' + b + '.jpg'].created_at = edge; F.calls.length = 0; localStorage.removeItem('opsFrameUi:phPurge'); }, [t1.id, t0.id]);
   await page.evaluate(() => window.__phPurge()); await page.waitForTimeout(300);
   f = await fake(page); const rm = f.calls.filter(c => c.op === 'remove');
-  rec('⑧-1 지우기: 지점 폴더 목록 1번 → 90일 지난 파일 1개만 지움(89일 된 파일 · 새 파일은 그대로)', f.calls.filter(c => c.op === 'list').length === 1 && rm.length === 1 && rm[0].paths.length === 1 && rm[0].paths[0] === 'SEOCHO/' + t1.id + '.jpg' && f.files.length === 2 && f.files.includes('SEOCHO/' + t0.id + '.jpg'), `지움 ${JSON.stringify(rm.map(c => c.paths))} · 남은 파일 ${f.files.length}`);
+  rec('⑧-1 지우기: 지점 폴더 목록 1번 → 1년 지난 파일 1개만 지움(364일 된 파일 · 새 파일은 그대로)', f.calls.filter(c => c.op === 'list').length === 1 && rm.length === 1 && rm[0].paths.length === 1 && rm[0].paths[0] === 'SEOCHO/' + t1.id + '.jpg' && f.files.length === 2 && f.files.includes('SEOCHO/' + t0.id + '.jpg'), `지움 ${JSON.stringify(rm.map(c => c.paths))} · 남은 파일 ${f.files.length}`);
   await page.evaluate(() => { window.__fakeSt.calls.length = 0; }); await page.evaluate(() => window.__phPurge()); await page.waitForTimeout(200);
   f = await fake(page);
   rec('⑧-2 같은 날 같은 기기에서는 다시 돌지 않음(하루 1번)', f.calls.length === 0, `호출 ${f.calls.length}`);
   // ---- ⑧-3~ 지운 것도 업무 이력에 남는다(taskEvents "사진 삭제" — 0039 감사 기록 대상)
   const delEv = async id => (await col(page, 'taskEvents')).filter(e => e.action === '사진 삭제' && (!id || e.taskId === id));
   let dlv = await delEv();
-  rec('⑧-3 90일 지나 지운 파일의 업무 이력에 "사진 삭제 · 90일 지나 자동 삭제" 한 줄(지우지 않은 업무에는 없음)', dlv.length === 1 && dlv[0].taskId === t1.id && dlv[0].note === '90일 지나 자동 삭제' && /^phdel_/.test(dlv[0].id), JSON.stringify(dlv.map(e => [e.taskId === t1.id, e.note, e.by])));
-  const again = await page.evaluate(async ([tid, eid]) => { const k = eid.split('_').pop(); return window.OPS.Core.photoDelNote(tid, { role: 'HK', name: '오본관', uid: 'u-h' }, '90일 지나 자동 삭제', k); }, [t1.id, dlv[0] ? dlv[0].id : 'x_0']);
+  rec('⑧-3 1년 지나 지운 파일의 업무 이력에 "사진 삭제 · 1년 지나 자동 삭제" 한 줄(지우지 않은 업무에는 없음)', dlv.length === 1 && dlv[0].taskId === t1.id && dlv[0].note === '1년 지나 자동 삭제' && /^phdel_/.test(dlv[0].id), JSON.stringify(dlv.map(e => [e.taskId === t1.id, e.note, e.by])));
+  const again = await page.evaluate(async ([tid, eid]) => { const k = eid.split('_').pop(); return window.OPS.Core.photoDelNote(tid, { role: 'HK', name: '오본관', uid: 'u-h' }, '1년 지나 자동 삭제', k); }, [t1.id, dlv[0] ? dlv[0].id : 'x_0']);
   dlv = await delEv(t1.id);
   rec('⑧-4 같은 파일은 한 줄만(다른 기기가 같이 지워도 겹치지 않음 — 정해진 id)', again === false && dlv.length === 1, `다시 남기기 ${again} · 줄 ${dlv.length}`);
   //   이력 저장 실패: 파일은 지워지고, 못 남긴 것은 기기에 적어 두었다가 다음에 다시 남긴다
   f = await fake(page); const third = f.files.map(p => p.replace(/^SEOCHO\//, '').replace(/\.jpg$/, '')).find(id => id !== t0.id);
-  await page.evaluate(id => { const F = window.__fakeSt; F.files['SEOCHO/' + id + '.jpg'].created_at = new Date(Date.now() - 95 * 864e5).toISOString(); F.calls.length = 0; localStorage.removeItem('opsFrameUi:phPurge'); window.__pdn = window.OPS.Core.photoDelNote; window.OPS.Core.photoDelNote = async () => { throw new Error('저장 실패(시험)'); }; }, third);
+  await page.evaluate(id => { const F = window.__fakeSt; F.files['SEOCHO/' + id + '.jpg'].created_at = new Date(Date.now() - 370 * 864e5).toISOString(); F.calls.length = 0; localStorage.removeItem('opsFrameUi:phPurge'); window.__pdn = window.OPS.Core.photoDelNote; window.OPS.Core.photoDelNote = async () => { throw new Error('저장 실패(시험)'); }; }, third);
   await page.evaluate(() => window.__phPurge()); await page.waitForTimeout(300);
   f = await fake(page); let q1 = await page.evaluate(() => JSON.parse(localStorage.getItem('opsFrameUi:phDelQ') || '[]'));
   const failOk = !f.files.includes('SEOCHO/' + third + '.jpg') && (await delEv(third)).length === 0 && q1.length === 1 && q1[0].id === third;
   await page.evaluate(() => { window.OPS.Core.photoDelNote = window.__pdn; window.__fakeSt.calls.length = 0; }); await page.evaluate(() => window.__phPurge()); await page.waitForTimeout(300);
   f = await fake(page); q1 = await page.evaluate(() => JSON.parse(localStorage.getItem('opsFrameUi:phDelQ') || '[]')); dlv = await delEv(third);
-  rec('⑧-5 이력 저장이 실패해도 파일은 지워짐 → 못 남긴 것은 다음에 다시 남김(저장 칸은 다시 건드리지 않음)', failOk && dlv.length === 1 && dlv[0].note === '90일 지나 자동 삭제' && q1.length === 0 && f.calls.length === 0, `실패 때 ${failOk} · 뒤에 줄 ${dlv.length} · 남은 대기 ${q1.length} · 저장 칸 호출 ${f.calls.length}`);
+  rec('⑧-5 이력 저장이 실패해도 파일은 지워짐 → 못 남긴 것은 다음에 다시 남김(저장 칸은 다시 건드리지 않음)', failOk && dlv.length === 1 && dlv[0].note === '1년 지나 자동 삭제' && q1.length === 0 && f.calls.length === 0, `실패 때 ${failOk} · 뒤에 줄 ${dlv.length} · 남은 대기 ${q1.length} · 저장 칸 호출 ${f.calls.length}`);
   //   직접 지우기 = SYSTEM OWNER만(서버 규칙 0038과 같은 범위). 부서장에게는 단추가 없다
   await openTask(t0.id); const hdDel = await page.locator('#dlg .phv [data-phdel]').count(); await noDlg(page);
   await page.evaluate(() => { window.OPS.Auth.owner = true; }); await paint(page); await noDlg(page);
@@ -203,7 +209,7 @@ const hangul = (page, sel) => page.evaluate(sel => { const e = document.querySel
   await page.locator('[data-fslang]').click(); await page.waitForTimeout(700);
   await page.locator('[data-fsopen="rep"]').click(); await page.waitForTimeout(400); await pick(page, png);
   const ko = await hangul(page, '#dlgBody'), over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), enT = await page.evaluate(() => document.querySelector('#dlg .fsphoto').textContent.replace(/\s+/g, ' ').trim());
-  rec('⑨ 영문 화면: 사진 칸 · 안내에 한글이 남지 않음 · 360px 넘침 없음', ko.length === 0 && over <= 0 && /1 photo \(optional\)/.test(enT) && /90 days/.test(enT), ko.length ? '남은 한글: ' + ko.join(' | ') : enT.slice(0, 150));
+  rec('⑨ 영문 화면: 사진 칸 · 안내에 한글이 남지 않음 · 360px 넘침 없음', ko.length === 0 && over <= 0 && /1 photo \(optional\)/.test(enT) && /after 1 year/.test(enT), ko.length ? '남은 한글: ' + ko.join(' | ') : enT.slice(0, 150));
   const errs = log.filter(x => /^pageerror|^error/.test(x) && !/favicon|net::ERR/.test(x));
   rec('화면 오류 없음', errs.length === 0, errs.slice(0, 3).join(' | ') || '0건');
   await b.close();

@@ -5,8 +5,9 @@
 //   책임 매니저 지정·해제(set_lead) = 부서장(자기 부서 매니저) · SYSTEM OWNER(전체). 부서장 지정·부서 이동 때는 책임 매니저 표시를 끈다
 import { adminClient, audit, BRANCH, caller, cors, derivePassword, EMAIL_DOMAIN, ID_RE, json, normId, PEPPER_VERSION, randomPin } from "../_shared/common.ts";
 
-type Prof = { user_id: string; login_id: string; name: string; title: string; dept_id: string; role: string; active: boolean; pending: boolean; must_change_pin: boolean; branch_id: string; lead?: boolean };
-const PUBLIC = "user_id, login_id, name, title, dept_id, role, active, pending, must_change_pin, branch_id, created_at, deactivated_at, approved_at, lead";
+type Prof = { user_id: string; login_id: string; name: string; title: string; dept_id: string; role: string; active: boolean; pending: boolean; must_change_pin: boolean; branch_id: string; lead?: boolean; delete_at?: string | null };
+const PUBLIC = "user_id, login_id, name, title, dept_id, role, active, pending, must_change_pin, branch_id, created_at, deactivated_at, approved_at, lead, delete_at";   // delete_at: 0039 삭제 예정
+const DELETE_DAYS = 30;   // [2026-12-08 대표 결정 67 = 가] 직원 삭제 = 비활성 + 30일 뒤 실제 삭제(DB 예약 작업 private.staff_purge). 그 사이 되돌리기
 const ID_MSG = "아이디는 이름(한글)·영문·숫자로 2~20자입니다. 같은 이름이 있으면 '홍길동2'처럼 붙여 주십시오.";
 const ID_DUP = "같은 아이디가 이미 있습니다. 같은 이름이면 아이디를 '홍길동2'처럼 따로 적어 주십시오.";
 const clean = (v: unknown, n: number) => String(v ?? "").trim().slice(0, n);
@@ -137,24 +138,39 @@ Deno.serve(async (req) => {
     if (t.pending) return json(400, { error: "가입 신청은 '승인' 또는 '거절'로 처리해 주십시오." });
     if (t.user_id === me.user_id) return json(400, { error: "본인 계정은 비활성화할 수 없습니다." });
     const active = b.active === true;
-    await admin.from("profiles").update({ active, deactivated_at: active ? null : new Date().toISOString(), deactivated_by: active ? null : me.user_id, updated_at: new Date().toISOString() }).eq("user_id", t.user_id);
+    // 다시 쓰게 하면 삭제 예정도 함께 풀린다(삭제 되돌리기와 같은 결과)
+    await admin.from("profiles").update({ active, deactivated_at: active ? null : new Date().toISOString(), deactivated_by: active ? null : me.user_id, updated_at: new Date().toISOString(), ...(active ? { delete_at: null, delete_by: null } : {}) }).eq("user_id", t.user_id);
+    if (active && t.delete_at) await audit(admin, { actor_id: me.user_id, action: "staff_delete_cancelled", target_type: "profile", target_id: t.user_id, before: { delete_at: t.delete_at }, after: null });
     // 비활성화 시 이미 로그인된 기기도 끊는다
     if (!active) await admin.auth.admin.signOut(t.user_id, "global").catch(() => {});
     await audit(admin, { actor_id: me.user_id, action: active ? "staff_activate" : "staff_deactivate", target_type: "profile", target_id: t.user_id, before: { active: t.active }, after: { active } });
     return json(200, { ok: true });
   }
 
-  // 직원 삭제: 계정(로그인)과 직원 정보만 지운다. 업무 기록은 남고 작성자 이름도 기록에 그대로 남는다. 되돌릴 수 없다
+  // 직원 삭제(0039, 결정 67 = 가): 바로 지우지 않고 비활성 + 30일 뒤 삭제 예정. 로그인된 기기는 끊는다.
+  //   30일 안에는 "삭제 되돌리기"(undelete)로 다시 쓸 수 있다. 30일이 지나면 DB 예약 작업(private.staff_purge, 매일 04:30)이
+  //   계정(로그인)과 직원 정보를 지우고 audit_logs에 staff_delete를 남긴다. 업무 기록과 작성자 이름은 그대로 남는다.
   if (action === "delete") {
     const t = await target(b.user_id); if (t instanceof Response) return t;
     if (t.user_id === me.user_id) return json(400, { error: "본인 계정은 삭제할 수 없습니다." });
     if (t.role === "super_admin") return json(403, { error: "프로그램 관리자 계정은 삭제할 수 없습니다." });
+    if (t.pending) return json(400, { error: "가입 신청은 '거절'로 처리해 주십시오." });
+    if (t.delete_at) return json(400, { error: "이미 삭제 예정인 직원입니다." });
+    const now = new Date(), at = new Date(now.getTime() + DELETE_DAYS * 86400000).toISOString();
+    const up = await admin.from("profiles").update({ active: false, deactivated_at: now.toISOString(), deactivated_by: me.user_id, delete_at: at, delete_by: me.user_id, updated_at: now.toISOString() }).eq("user_id", t.user_id);
+    if (up.error) return json(500, { error: "삭제 예정으로 바꾸지 못했습니다." });
+    await admin.auth.admin.signOut(t.user_id, "global").catch(() => {});
     const d = (await admin.from("departments").select("code").eq("id", t.dept_id).maybeSingle()).data;
-    // 직원 정보를 지우면 데이터 접근(RLS)이 바로 막히고, 로그인 계정을 지우면 다시 로그인할 수 없다
-    const del = await admin.from("profiles").delete().eq("user_id", t.user_id);
-    if (del.error) return json(500, { error: "직원 정보를 지우지 못했습니다." });
-    const du = await admin.auth.admin.deleteUser(t.user_id);
-    await audit(admin, { actor_id: me.user_id, action: "staff_delete", target_type: "profile", target_id: t.user_id, before: { login_id: t.login_id, name: t.name, title: t.title, dept: d?.code, role: t.role }, after: du.error ? { auth_user_left: true } : null });
+    await audit(admin, { actor_id: me.user_id, action: "staff_delete_scheduled", target_type: "profile", target_id: t.user_id, before: { login_id: t.login_id, name: t.name, title: t.title, dept: d?.code, role: t.role, active: t.active }, after: { delete_at: at } });
+    return json(200, { ok: true, delete_at: at });
+  }
+  // 삭제 되돌리기: 삭제 예정(30일 안)인 직원을 다시 쓰게 한다. 권한은 삭제와 같다(OWNER · 그 부서 부서장)
+  if (action === "undelete") {
+    const t = await target(b.user_id); if (t instanceof Response) return t;
+    if (!t.delete_at) return json(400, { error: "삭제 예정인 직원이 아닙니다." });
+    const up = await admin.from("profiles").update({ active: true, deactivated_at: null, deactivated_by: null, delete_at: null, delete_by: null, updated_at: new Date().toISOString() }).eq("user_id", t.user_id).not("delete_at", "is", null);
+    if (up.error) return json(500, { error: "되돌리지 못했습니다." });
+    await audit(admin, { actor_id: me.user_id, action: "staff_delete_cancelled", target_type: "profile", target_id: t.user_id, before: { delete_at: t.delete_at }, after: { active: true } });
     return json(200, { ok: true });
   }
 

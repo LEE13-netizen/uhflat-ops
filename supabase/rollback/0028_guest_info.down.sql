@@ -24,4 +24,4 @@ drop table if exists public.guest_purge_log;
 drop table if exists public.guest_info;
 -- 서약 판을 1로 되돌린다(0034가 만든 모양 그대로)
 create or replace function private.pledge_cur()
-returns integer language sql immutable set search_path = '' as $f$ select 1 $f$;
+returns integer language sql stable set search_path = '' as $f$ select 1 $f$;

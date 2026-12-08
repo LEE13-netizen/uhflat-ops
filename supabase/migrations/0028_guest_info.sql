@@ -383,7 +383,7 @@ create trigger ops_docs_guest_co after insert or update on public.ops_docs
 
 -- 8) 서약 판 2(0034의 pledge_cur를 교체, 화면 web/pledge.js 판 2와 함께 나간다) ------------------------
 create or replace function private.pledge_cur()
-returns integer language sql immutable set search_path = '' as $f$ select 2 $f$;
+returns integer language sql stable set search_path = '' as $f$ select 2 $f$;
 
 -- 9) 매일 04:10(한국) = 19:10 UTC 자동 삭제 ----------------------------------------------
 create extension if not exists pg_cron;

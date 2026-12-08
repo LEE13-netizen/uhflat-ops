@@ -24,7 +24,7 @@ const today = KST(Date.now()), mmdd = today.slice(5, 7) + today.slice(8, 10);
 const state: any = { file_id: null, file_modified: null, layout: null };
 let seen: any = null, modified = "2026-12-08T01:00:00Z", headerBreak = false, sheetDate = today;
 const calls: { rpc: string; body: any }[] = [], ranges: string[][] = [];
-let jwt = "", drive403 = false;
+let jwt = "", drive403 = false, noFiles = false, rootHidden = false;
 const J = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "Content-Type": "application/json" } });
 const serial = (iso: string) => (Date.parse(iso + "T00:00:00Z") - Date.UTC(1899, 11, 30)) / 864e5;
 const realFetch = globalThis.fetch;
@@ -34,9 +34,11 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (u.hostname === "oauth2.googleapis.com") { jwt = new URLSearchParams(await req.text()).get("assertion") || ""; return J({ access_token: "gtok" }); }
   if (u.hostname === "www.googleapis.com" && u.pathname === "/drive/v3/files") {
     if (drive403) return J({ error: { message: "secret detail " + fx.secret.phone } }, 403);
+    if (noFiles) return J({ files: [] });
     return J({ files: [{ id: "FILE1", name: mmdd + " 청소표", createdTime: new Date(Date.now() - 3600e3).toISOString(), modifiedTime: modified, parents: ["M12"] }] });
   }
   if (u.hostname === "www.googleapis.com" && u.pathname === "/drive/v3/files/M12") return J({ id: "M12", parents: ["ROOT"] });
+  if (u.hostname === "www.googleapis.com" && u.pathname === "/drive/v3/files/ROOT") return rootHidden ? J({ error: {} }, 404) : J({ id: "ROOT" });
   if (u.hostname === "sheets.googleapis.com") {
     const rs = u.searchParams.getAll("ranges"); ranges.push(rs);
     const resp = JSON.parse(JSON.stringify(fx.responses[rs.join("|")] || { valueRanges: [] }));
@@ -143,6 +145,10 @@ const failMark = last("gsheet_sync_mark")?.body.p;
 ok(b.status === "fail" && b.code === "perm" && !JSON.stringify(b).includes(fx.secret.phone) && !JSON.stringify(failMark).includes(fx.secret.phone), "구글 403: 실패 응답 · 실패 기록에 구글 오류 원문(값) 없음");
 const outs = calls.filter(c => c.rpc === "gsheet_sync_mark").map(c => JSON.stringify(c.body));
 ok(outs.every(o => !Object.values(fx.secret).some((v: any) => o.includes(String(v))) && !/정비 부탁|수건 4장|문자 주세요|박가짜|김가짜/.test(o)), "모든 실패 · 변경 없음 기록에 비번 · 연락처 · 메모 · 이름 0");
+
+// 9) 파일 없음 vs 공유 안 됨 구분
+noFiles = true; b = await call(); const b1 = b; rootHidden = true; b = await call(); noFiles = false; rootHidden = false;
+ok(b1.code === "nofile" && b.code === "share" && /공유/.test(b.msg), "파일이 없을 때: 상위 폴더가 보이면 \"파일 없음\", 안 보이면 \"공유 확인\"으로 구분");
 
 console.log(fail ? "0041 서버 함수 연습 실행: 실패 " + fail : "0041 서버 함수 연습 실행: 통과");
 Deno.exit(fail ? 1 : 0);

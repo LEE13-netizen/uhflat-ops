@@ -86,6 +86,10 @@ async function run(admin: any, why: string) {
     corpora: "allDrives", includeItemsFromAllDrives: "true", supportsAllDrives: "true",
   }).toString());
   const pick = CORE.pickFile(list.files, t0);
+  if (!pick.ok && pick.code === "nofile") {   // 파일이 없을 때 상위 폴더도 안 보이면 = 공유 문제(파일 없음과 구분, 2026-12-08 시험 DB 첫 실행에서 나온 일)
+    const r = await fetch(DRIVE + "/" + encodeURIComponent(root) + "?fields=id&supportsAllDrives=true", { headers: { Authorization: "Bearer " + tok } });
+    if (r.status === 403 || r.status === 404) throw new SyncError("share", "청소표 상위 폴더를 볼 수 없습니다 — 서비스 계정에 폴더 공유(뷰어)가 됐는지 확인");
+  }
   if (!pick.ok) throw new SyncError(pick.code, pick.msg);
   const f = pick.file;
   if (st && st.file_id === f.id && st.file_modified === f.modifiedTime) {   // 수정 시각이 같으면 시트를 읽지 않는다(성공으로 침 — 멈춤 경고 기준)

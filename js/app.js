@@ -5254,7 +5254,13 @@
     box.hidden = !show; if (h) h.hidden = !show;
     naHandoff(show);
     if (!show) { box.innerHTML = ""; return; }
-    box.innerHTML = `<a class="extlink" href="na/" id="naLink"><span>야간 검수<small>${esc(adminOk() ? "관리자용 · 정산 대조 · 월 매출 · 청소 정산" : "정산 대조 · 월 매출 · 청소 정산")}</small></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>`
+    // [web] 2026-12-08 대표 결정 58 = 가 "지금 바로 숨김"(야간 검수 폐지 이관표 3단계): OPS 메뉴에서 "야간 검수" 링크만 뺀다.
+    //   na/ 주소 · 코드 · 출입 표(naHandoff)는 그대로(급할 때 주소로 열림). 되돌리기 = 아래 NA_MENU를 true로 한 줄
+    const NA_MENU = false;
+    //   예외(기록 보존): 이 기기에 예전 야간 검수 기록(na/ 기기 저장)이 남아 있고 아직 "남은 기록 내보내기"를 하지 않았으면, 그 기기에서만 내보내기 링크 하나를 보인다(이관표 2단계)
+    const naLeft = (() => { try { if (localStorage.getItem("uhcNaLeftoverDone")) return false; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i) || ""; if (/^uhcLocalDb:v1:/.test(k) && (localStorage.getItem(k) || "{}").length > 2) return true; } } catch (e) {} return false; })();
+    const naLeftHtml = naLeft ? `<a class="extlink" href="na/" id="naLeftLink"><span>야간 검수 남은 기록 내보내기<small>이 기기에 예전 기록이 남아 있습니다 — 열어서 [남은 기록 내보내기]를 눌러 주세요</small></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>` : "";
+    box.innerHTML = (NA_MENU ? `<a class="extlink" href="na/" id="naLink"><span>야간 검수<small>${esc(adminOk() ? "관리자용 · 정산 대조 · 월 매출 · 청소 정산" : "정산 대조 · 월 매출 · 청소 정산")}</small></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>` : naLeftHtml)
       // [web] 2026-12-07 정산 메뉴 4개(대표 결정: 순서 DB 명단 → 청소 정산 → 일일 정산 → 월 정산, 각자 볼 수 있는 메뉴만). 들어가서도 서버 등급으로 다시 막는다(settle/settle-store.js CAN)
       + SETTLE_MENU.filter(m => settleCan[m[0]](settleWho())).map(m => `<a class="extlink" href="${m[1]}" id="${m[2]}"><span>${esc(m[3])}<small>${esc(m[4])}</small></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>`).join("");
   }

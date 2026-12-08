@@ -61,7 +61,11 @@ const sweep = async page => { const bad = [], seen = new Set(); for (const q of 
     const naSame = noExp(after.l['opsNA:v1'] || '') === noExp(before.l['opsNA:v1'] || '');
     rec('⑤ 찾기 창을 써도 localStorage는 그대로(새 칸 없음 · 값 그대로 — 화면이 스스로 고쳐 쓰는 야간 검수 출입 표 만료 시각 · 하루 스냅샷은 제외) · 적은 글자는 어디에도 없음', lsDiff.length === 0 && naSame && Object.keys(after.l).length === Object.keys(before.l).length + (('opsFrame:v1:daySnap' in after.l) && !('opsFrame:v1:daySnap' in before.l) ? 1 : 0) && !typed.test(JSON.stringify(after.l)) && !typed.test(JSON.stringify(after.s)) && !Object.keys(after.l).some(k => /find|search/i.test(k)), lsDiff.length ? '바뀐 칸: ' + lsDiff.slice(0, 4).join(',') : `칸 ${Object.keys(after.l).length}개 그대로`);
     rec('⑤ 남는 것은 연 항목의 id뿐: sessionStorage 한 칸(ops.find:계정:부서) = ["lost"]', fk.length === 1 && /^ops\.find:local:.*:FO$/.test(fk[0]) && after.s[fk[0]] === '["lost"]', `${fk.join(',')} = ${after.s[fk[0]]}`);
-    rec('⑤ 찾는 동안 서버 · 바깥 요청 0', net.length === 0, net.slice(0, 3).join(' | ') || '0건');
+    // 글꼴 조각은 세지 않는다: 결과 줄에 처음 나오는 한글 글자를 그릴 때 브라우저가 구글 글꼴 조각(.woff2)을 받는다(인터넷이 되는 자동 점검에서만 생김).
+    // 주소에는 글자 범위 번호만 있고 적은 글자는 없다 — 아래에서 "어느 요청 주소에도 적은 글자 없음"을 따로 확인한다. 서버(Supabase) · 그 밖의 바깥 주소는 그대로 0이어야 한다.
+    const FONT = u => /^https:\/\/fonts\.(gstatic|googleapis)\.com\//.test(u);
+    const out = net.filter(u => !FONT(u)), dec = u => { try { return decodeURIComponent(u); } catch (e) { return u; } };
+    rec('⑤ 찾는 동안 서버 · 바깥 요청 0(글꼴 조각 제외) · 어느 요청 주소에도 적은 글자 없음', out.length === 0 && !net.some(u => typed.test(dec(u))), out.slice(0, 3).join(' | ') || `0건(글꼴 조각 ${net.length}건 제외)`);
     // 다시 열면 최근에 찾은 것
     await openFind(page);
     const l2 = await list(page);

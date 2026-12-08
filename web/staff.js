@@ -10,7 +10,7 @@
   const roleName = s => s.role === "staff" && s.lead ? "책임자" : ROLE[s.role];   // [web] 부서장 = 자기 부서 직원·권한 관리 · 책임자 지정
   const GRADE = { staff: "일반", lead: "책임자", dept_admin: "부서장", super_admin: "관리자(OWNER)" };
   const gradeOf = s => s.role === "staff" && s.lead ? "lead" : s.role;
-  const ACTION = { login: "로그인", login_locked: "로그인 잠금", pin_changed: "PIN 변경", pin_reset: "PIN 초기화", unlock: "잠금 해제", staff_create: "직원 추가", staff_update: "직원 정보 수정", staff_activate: "재활성화", staff_deactivate: "비활성화", staff_move_dept: "부서 이동", staff_delete: "직원 삭제", staff_set_role: "권한 변경", staff_set_lead: "책임자 지정·해제", settings_update: "설정 변경", bootstrap_super_admin: "프로그램 관리자 계정 생성", ops_reset: "초기화(보관 후 비우기)", ops_restore: "초기화 되살리기", ops_reset_denied: "초기화 거절(PIN)", ops_restore_denied: "되살리기 거절(PIN)", signup_request: "가입 신청", signup_approve: "가입 승인", signup_reject: "가입 거절" };
+  const ACTION = { login: "로그인", login_locked: "로그인 잠금", pin_changed: "PIN 변경", pin_reset: "PIN 초기화", unlock: "잠금 해제", staff_create: "직원 추가", staff_update: "직원 정보 수정", staff_activate: "재활성화", staff_deactivate: "비활성화", staff_move_dept: "부서 이동", staff_delete: "직원 삭제(30일 지나 실제 삭제)", staff_delete_scheduled: "직원 삭제 예정", staff_delete_cancelled: "직원 삭제 되돌리기", staff_set_role: "권한 변경", staff_set_lead: "책임자 지정·해제", settings_update: "설정 변경", bootstrap_super_admin: "프로그램 관리자 계정 생성", ops_reset: "초기화(보관 후 비우기)", ops_restore: "초기화 되살리기", ops_reset_denied: "초기화 거절(PIN)", ops_restore_denied: "되살리기 거절(PIN)", signup_request: "가입 신청", signup_approve: "가입 승인", signup_reject: "가입 거절" };
   // [web] 초기화(보관 후 비우기): 고를 수 있는 항목. 분실물·처리 이력·인수 확인·직원·설정·객실 목록은 대상이 아니다
   const RESET_COLS = [["roomSvc", "청소·재실 기록(퇴실 완료·청소 단계·재실 요청·VIP·담당 변경)"], ["deliveries", "불출"], ["tasks", "업무(이슈·요청·수리) — 처리 이력은 남음"], ["roomNotes", "객실 비고"], ["manualStays", "직접 추가한 예약"], ["stock", "수건 재고"], ["roomDays", "날짜별 객실 상태(예약표·청소표 반영분)"], ["stayIndex", "투숙 기간(예약표)"]];
   const rs = { counts: null, batches: null, msg: "", err: false, busy: false };
@@ -103,6 +103,7 @@
   function status(s) {
     const g = s.guard || {};
     if (s.pending) return `<span class="sx wait">승인 대기</span>`;
+    if (s.delete_at) return `<span class="sx hot">삭제 예정(${Math.max(0, Math.ceil((new Date(s.delete_at) - new Date()) / 86400000))}일 남음)</span>`;   // 0039: 30일 안 되돌리기
     if (!s.active) return `<span class="sx off">비활성</span>`;
     if (g.admin_lock) return `<span class="sx hot">잠김(관리자 해제)</span>`;
     if (g.locked_until && new Date(g.locked_until) > new Date()) return `<span class="sx hot">잠김 ~${fmt(g.locked_until)}</span>`;
@@ -152,10 +153,11 @@
               `<button type="button" class="btn sm" data-sp="edit" data-u="${s.user_id}">정보 수정</button>`,
               `<button type="button" class="btn sm" data-sp="reset_pin" data-u="${s.user_id}">PIN 초기화</button>`,
               locked ? `<button type="button" class="btn sm" data-sp="unlock" data-u="${s.user_id}">잠금 해제</button>` : "",
-              self ? "" : `<button type="button" class="btn sm" data-sp="set_active" data-u="${s.user_id}" data-v="${!s.active}">${s.active ? "비활성화" : "재활성화"}</button>`,
+              self ? "" : s.delete_at ? `<button type="button" class="btn sm" data-sp="undelete" data-u="${s.user_id}">삭제 되돌리기</button>`
+                : `<button type="button" class="btn sm" data-sp="set_active" data-u="${s.user_id}" data-v="${!s.active}">${s.active ? "비활성화" : "재활성화"}</button>`,
               sup && !self ? `<button type="button" class="btn sm" data-sp="set_role" data-u="${s.user_id}" data-v="${s.role === "dept_admin" ? "staff" : "dept_admin"}">${s.role === "dept_admin" ? "부서장 해제" : "부서장 지정"}</button>` : "",
               s.role === "staff" && s.active && !self ? `<button type="button" class="btn sm sp-lead" data-sp="set_lead" data-u="${s.user_id}" data-v="${!s.lead}">${s.lead ? "책임자 해제" : "책임자 지정"}</button>` : "",
-              self ? "" : `<button type="button" class="btn sm sp-del" data-sp="delete" data-u="${s.user_id}">삭제</button>`,
+              self || s.delete_at ? "" : `<button type="button" class="btn sm sp-del" data-sp="delete" data-u="${s.user_id}">삭제</button>`,
               sup && !self ? `<select class="sp-mv" data-sp="move_dept" data-u="${s.user_id}" aria-label="부서 이동">${st.depts.filter(d => d.code !== "MN" || d.id === s.dept_id).map(d => `<option value="${esc(d.code)}" ${d.id === s.dept_id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select>` : ""
             ].join("");
             // 직함이 고정 목록에 없거나(예전에 적은 직함 · 빈칸) 직함 기준 권한과 지금 권한이 다르면 알려 준다(관리 부서 제외)
@@ -241,9 +243,10 @@
     } else if (a === "unlock") await act(() => call({ action: "unlock", user_id: u }), "잠금을 풀었습니다.");
     else if (a === "set_active") { const v = b.dataset.v === "true"; if (!v && !confirm((s ? s.name : "") + " 직원을 비활성화합니다. 로그인된 기기도 끊깁니다. 기록은 남습니다.")) return; await act(() => call({ action: "set_active", user_id: u, active: v }), v ? "다시 쓸 수 있게 했습니다." : "비활성화했습니다."); }
     else if (a === "delete") {
-      if (!confirm((s ? s.name : "") + " 직원을 삭제합니다.\n\n· 로그인 계정과 직원 정보가 지워지며 되돌릴 수 없습니다.\n· 그동안 남긴 업무 기록과 작성자 이름은 그대로 남습니다.\n· 잠시 쉬는 직원이면 삭제 대신 '비활성화'를 쓰십시오.")) return;
-      await act(() => call({ action: "delete", user_id: u }), "삭제했습니다.");
+      if (!confirm((s ? s.name : "") + " 직원을 삭제합니다.\n\n· 지금 바로 로그인할 수 없게 되고, 30일 뒤 로그인 계정과 직원 정보가 지워집니다.\n· 30일 안에는 [삭제 되돌리기]로 다시 쓸 수 있습니다.\n· 그동안 남긴 업무 기록과 작성자 이름은 그대로 남습니다.\n· 잠시 쉬는 직원이면 삭제 대신 '비활성화'를 쓰십시오.")) return;
+      await act(() => call({ action: "delete", user_id: u }), "삭제 예정으로 바꿨습니다. 30일 뒤 지워지며, 그 전에는 [삭제 되돌리기]로 다시 쓸 수 있습니다.");
     }
+    else if (a === "undelete") await act(() => call({ action: "undelete", user_id: u }), "삭제를 되돌렸습니다. 다시 그 이름과 PIN으로 들어올 수 있습니다.");
     else if (a === "set_lead") await act(() => call({ action: "set_lead", user_id: u, lead: b.dataset.v === "true" }), b.dataset.v === "true" ? "책임자로 지정했습니다. 그 직원이 다시 로그인하면 적용됩니다." : "책임자를 해제했습니다. 그 직원이 다시 로그인하면 적용됩니다.");
     else if (a === "set_role") await act(() => call({ action: "set_role", user_id: u, role: b.dataset.v }), "권한을 바꿨습니다.");
     else if (a === "edit" || a === "tfix") { st.edit = a === "tfix" ? u : st.edit === u ? null : u; st.msg = ""; render(); const f = document.getElementById("spEdit"); if (f && f.scrollIntoView) f.scrollIntoView({ block: "nearest" });

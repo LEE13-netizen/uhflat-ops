@@ -1,0 +1,27 @@
+-- 로컬 시험용 Supabase 흉내(운영 · 시험 DB와 무관)
+do $$ begin create role anon nologin; exception when duplicate_object then null; end $$;
+do $$ begin create role authenticated nologin; exception when duplicate_object then null; end $$;
+do $$ begin create role service_role nologin bypassrls; exception when duplicate_object then null; end $$;
+create schema auth; create schema storage; create schema cron; create schema extensions;
+grant usage on schema auth, public to anon, authenticated, service_role;
+create table auth.users(id uuid primary key, email text, raw_app_meta_data jsonb);
+create function auth.uid() returns uuid language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claim.sub', true), ''), (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub'))::uuid $$;
+create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
+create function auth.role() returns text language sql stable as $$ select coalesce(auth.jwt() ->> 'role', 'anon') $$;
+create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+create table storage.objects(id uuid primary key default gen_random_uuid(), bucket_id text, name text, owner uuid, owner_id text, metadata jsonb);
+alter table storage.objects enable row level security;
+create function storage.foldername(name text) returns text[] language sql immutable as $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'),1)-1] $$;
+create table cron.job(jobid bigserial primary key, jobname text unique, schedule text, command text);
+create function cron.schedule(n text, s text, c text) returns bigint language sql as $$ insert into cron.job(jobname, schedule, command) values (n, s, c) on conflict (jobname) do update set schedule = excluded.schedule, command = excluded.command returning jobid $$;
+create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname = n returning true $$;
+create publication supabase_realtime;
+create extension if not exists pgcrypto;
+create schema vault;
+create table vault.secrets_t(name text, secret text);
+create view vault.decrypted_secrets as select name, secret as decrypted_secret from vault.secrets_t;
+create function vault.create_secret(s text, n text, d text) returns void language sql as $$ insert into vault.secrets_t values (n, s) $$;
+create function extensions.gen_random_bytes(int) returns bytea language sql as $$ select public.gen_random_bytes($1) $$;
+alter table storage.objects add column created_at timestamptz default now();
+create function storage.allow_any_operation(text[]) returns boolean language sql as $$ select true $$;
+create function storage.allow_only_operation(text) returns boolean language sql as $$ select true $$;

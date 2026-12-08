@@ -3346,7 +3346,7 @@
     if (!W.length) return "";
     const none = W.filter(x => !asgOf(x.id)).length, ppl = new Set(); W.forEach(x => splitNames(asgOf(x.id)).forEach(n => ppl.add(normName(n))));
     const day = st.rdate === OPS.ymd(Date.now()) ? "오늘" : st.rdate.slice(5).replace("-", "/");
-    const diffN = W.filter(x => asgDiff(x.id)).length;
+    const diffN = W.filter(x => sheetDiff(x.id)).length;
     return `<button type="button" class="asge ${none ? "need" : "ok"}" data-asgopen="1">${none ? `<b>${esc(day)} 배정</b><span>담당 없음 <b class="n">${none}</b>실</span>` : `<b>${esc(day)} 배정 완료</b><span>${ppl.size}명 · ${W.length}실</span>`}<i aria-hidden="true">›</i></button>`
       + (sheetMissing() ? `<p class="asge-w" role="status"><b>오늘 청소표 아직 안 올림</b> · 배정을 끝낸 청소표를 올리면 담당이 그대로 들어옵니다</p>` : "")
       + (diffN ? `<button type="button" class="asge asge-d" data-asgopen="diff"><b>청소표와 다름</b><span><b class="n">${diffN}</b>실</span><i aria-hidden="true">›</i></button>` : "");
@@ -3358,7 +3358,7 @@
     // 사람별 맡은 방 수(이 동, 끝난 방 포함) — 방 수 + 퇴실 · 재실
     const all = svcRows().filter(x => (!b || x.r.b === b) && ((x.type === "out" && !(x.s && x.s.ext)) || (x.type === "stay" && ((x.s && x.s.done) || OPS.Svc.hkTodo(x)))));
     const cnt = p => { const L = all.filter(x => asgIs(x.id, p)); return { n: L.length, o: L.filter(x => x.type === "out").length, s: L.filter(x => x.type !== "out").length }; };
-    const CH = new Map(); W.forEach(x => { const c = asgDiff(x.id); if (c) CH.set(x.id, c); });
+    const CH = new Map(); W.forEach(x => { const c = sheetDiff(x.id); if (c) CH.set(x.id, c); });
     const tile = x => { const n = asgOf(x.id), mine = !!u && asgIs(x.id, u), pend = asgPend.has(x.id), t = asgTypeShort(asgTypeOf(x)), chg = CH.has(x.id);
       return `<button type="button" class="asgtile ${n ? "" : "none"} ${mine ? "mine" : ""} ${pend ? "pend" : ""} ${chg ? "chg" : ""}" data-asgtile="${esc(x.id)}" ${ok ? "" : "disabled"} aria-label="${esc(rLabel(x.r))}호 ${esc(x.kind)} ${n ? "담당 " + esc(n) : "담당 없음"}${chg ? " · 청소표와 다름" : ""}"><b>${esc(x.r.no)}</b>${sort === "floor" ? `<small class="k k-${x.kind === "객실청소" ? "out" : x.kind === "전체재실" ? "full" : "lite"}">${esc(x.kind === "객실청소" ? "퇴실" : x.kind === "전체재실" ? "전체" : "재실")}</small>` : t ? `<small>${esc(t)}</small>` : ""}<span>${n ? esc(n) : "없음"}</span>${chg ? `<i class="asgc">다름</i>` : ""}</button>`; };
     const head = (key, label, L, big) => { const f = L.filter(x => !asgOf(x.id)).length; return `<button type="button" class="asgg ${big ? "big" : ""}" data-asggrp="${esc(key)}" ${ok ? "" : "disabled"} aria-label="${esc(label.replace(/<[^>]+>/g, ""))} ${L.length}실, 담당 없음 ${f}실 — 누르면 담당 없는 방을 한꺼번에 배정">${label} <b>${L.length}</b>${f ? `<small class="asgw"> · 없음 ${f}</small>` : `<small> · 다 정함</small>`}${ok && u && f ? `<span class="asgg-go">${esc(u.name)}에게 ${f}실 ›</span>` : ""}</button>`; };
@@ -3388,7 +3388,7 @@
   }
   // 2026-12-08 결정 28 · 33(배정 기준 = 구글 청소표): "청소표와 다름" = 이 날짜 청소표에 담당 칸이 있고, OPS에서 바꾼 담당(asg)이 청소표 담당과 다른 방.
   //   (전에는 "첫 배정 뒤 바뀜"을 방 기록 20줄에서 읽었다 → 지금 올린 청소표와 바로 비교. 기록 길이와 상관없다.) 저장 · DB 변경 없음
-  function asgDiff(id) {
+  function sheetDiff(id) {   // (이름 주의: 룸메이드 화면의 asgDiff()는 다른 함수)
     const sv = st.svc[id], dd = dayDoc(st.rdate);
     if (!sv || sv.asg === undefined || sv.asg === null || !(dd && dd.assign)) return null;
     const sh = sheetAsg(id), cur = sv.asg.name || "";

@@ -22,14 +22,15 @@ function sheet(rows) {   // rows = [[호수, 청소, 담당]]
   const b = await chromium.launch(); const errs = [];
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
   await ctx.addInitScript(s => { try { ['FO', 'HK', 'FM', 'MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); localStorage.setItem('opsFrameUi:theme', 'day'); localStorage.setItem('opsFrameUi:staffTestHead', '1'); } catch (e) {} if (!localStorage.getItem('opsFrame:v1:property')) for (const c in s) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(s[c])); }, seed);
+  await ctx.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/(xlsx|jszip)\//, r => { const f = /\/xlsx\//.test(r.request().url()) ? S + '/node_modules/xlsx/dist/xlsx.full.min.js' : S + '/node_modules/jszip/dist/jszip.min.js'; return fs.existsSync(f) ? r.fulfill({ path: f, contentType: 'application/javascript' }) : r.continue(); });   // 엑셀 도구는 점검 폴더의 같은 판으로
   const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
   await p.clock.install({ time: new Date(`${D}T09:10:00+09:00`) }); await p.goto(URL + '#mg'); await p.waitForTimeout(500);
   const k = p.locator('#lock button:visible', { hasText: '관리자' }).first(); if (await k.count()) await k.click(); await p.waitForTimeout(600);
   const tab = async t => { await p.evaluate(x => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); const e = document.querySelector('[data-tab="' + x + '"]'); if (e) e.click(); }, t); await p.waitForTimeout(600); };
   const top = () => p.evaluate(() => ({ warn: [...document.querySelectorAll('#view .asge-w')].map(e => e.textContent.replace(/\s+/g, ' ').trim()).join(' '), diff: [...document.querySelectorAll('#view [data-asgopen="diff"]')].map(e => e.textContent.replace(/\s+/g, ' ').trim()).join(' ') }));
 
-  // 오늘 청소할 방 3개(연박 · 재실)를 고른다
-  const ids = await p.evaluate(D => { const r = (JSON.parse(localStorage.getItem('opsFrame:v1:roomDays') || '{}')[D] || {}).rooms || {}; return Object.keys(r).filter(k => k.startsWith('main-') && r[k].stay === '연박').sort().slice(0, 3); }, D);
+  // 오늘 청소할 방 3개(퇴실 — 배정 화면의 청소할 방 목록에 늘 들어감)를 고른다
+  const ids = await p.evaluate(D => { const r = (JSON.parse(localStorage.getItem('opsFrame:v1:roomDays') || '{}')[D] || {}).rooms || {}; return Object.keys(r).filter(k => k.startsWith('main-') && /퇴실/.test(r[k].stay || '')).sort().slice(0, 3); }, D);
   const nos = ids.map(id => id.split('-')[1]);
   // 청소표가 없을 때(오늘 문서의 src.clean 없음) — 시험 자료에 이미 있으면 지운다
   await p.evaluate(async D => { const g = window.__guardRole; window.__guardRole = 'FO'; const St = window.OPS.Store, d = (await St.get('roomDays', D)) || {}; const o = Object.assign({}, d); delete o.id; delete o.assign; if (o.src) { o.src = Object.assign({}, o.src); delete o.src.clean; } await St.set('roomDays', D, o); window.__guardRole = g; }, D);
@@ -53,7 +54,7 @@ function sheet(rows) {   // rows = [[호수, 청소, 담당]]
   const lbl = await pf.evaluate(() => { const i = document.getElementById('rFile'); return i && i.closest('label') ? i.closest('label').textContent.trim() : ''; });
   rec('프론트 청소·재실 단추 이름 "예약표 · 청소표 올리기"', /예약표 · 청소표 올리기/.test(lbl), lbl);
   const before = await pf.evaluate(() => { const m = document.getElementById('rMsg'); return m ? m.textContent : ''; });
-  await pf.setInputFiles('#rFile', [sheet([[nos[0], '재실청소', '시험김'], [nos[1], '재실청소', '시험김'], [nos[2], '재실청소', '시험박']])]);
+  await pf.setInputFiles('#rFile', [sheet([[nos[0], '객실청소', '시험김'], [nos[1], '객실청소', '시험김'], [nos[2], '객실청소', '시험박']])]);
   let msg = before; { const t1 = Date.now(); while (Date.now() - t1 < 12000) { msg = await pf.evaluate(() => { const m = document.getElementById('rMsg'); return m ? m.textContent : ''; }); if (msg && msg !== before && !/읽는 중/.test(msg)) break; await pf.waitForTimeout(120); } }
   await pf.waitForTimeout(600);
   rec('프론트가 올린 청소표가 반영됨(거절 문구 없음)', /청소표 청소표_다름_시험\.xlsx/.test(msg) && !/예약표를 올려 주십시오/.test(msg), msg.slice(0, 120));

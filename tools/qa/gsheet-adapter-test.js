@@ -13,7 +13,7 @@ const ok = (c, m) => { console.log((c ? '[PASS] ' : '[FAIL] ') + m); if (!c) fai
 const serial = d => (Date.parse(d + 'T00:00:00Z') - Date.UTC(1899, 11, 30)) / 864e5;
 
 // ---- 가짜 청소표(실제 모양: 머리글 12행, Ops 확인 2026-12-08) ----
-const SECRET = { pw: '7391#', phone: '010-5555-0199', msg: 'wa:guest55', sent: '보냄확인X', guide: '안내 담당 가짜이름' };
+const SECRET = { pw: '7391#', phone: '010-5555-0199', msg: 'wa:guest55', sent: '보냄확인X', guide: '안내 담당 가짜이름', memoPhone: '010 7777 0123' };
 function sheet(rowsTop, head, data) {
   const aoa = [];
   rowsTop.forEach((r, i) => { aoa[i] = r; });
@@ -32,7 +32,8 @@ const mainRows = [
   ['', '', 1, 1, 'B', 211, '1B', '재실청소', '13:00 ★고정\n수건 4장', '', '이가짜', '', '', '', '', P.phone, '라인', ''],
   ['', '', 1, 1, 'B', 212, '1B', '재실청소', '※확인 11/24 1512호 13시', '', '', '', '', '', '', '', '', ''],
   ['', '', 1, 1, 'B', 214, '1B', '객실청소', '11~13', '완료', '김가짜', '확인', '', '', '', '', '', ''],
-  ['', '', 1, 1, 'B', 215, '1B', '재실청소', '퇴실 완료 했음', '', '', '', '', '', '', '', '', '']];
+  ['', '', 1, 1, 'B', 215, '1B', '재실청소', '퇴실 완료 했음', '', '', '', '', '', '', '', '', ''],
+  ['', '', 1, 1, 'B', 216, '1B', '재실청소', '15시 정비 손님폰 ' + P.memoPhone + ' 문자 주세요', '', '이가짜', '', '', '', '', '', '', '']];
 const annexHead = ['', '', 'UH기준', '호수', '비번', '객실구분', '청소', '비고', '', '', '', '의자', '연락처', '연락수단', '발송확인'];
 const annexRows = [
   ['', '당일', 1, 1002, P.pw, 'Studio Double', '객실청소', '', '', '정가짜', '', '', P.phone, '문자', P.sent],
@@ -91,6 +92,19 @@ ok(Object.keys(nC.requests).length === 0, '메모 안 받음: 재실 요청 시�
 const blob = JSON.stringify([wbM, adL, aC, wbN]);
 const leaks = Object.entries(SECRET).filter(([, v]) => blob.includes(v)).map(([k]) => k);
 ok(!leaks.length, '비번 · 연락처 · 메신저 · 발송확인 · 11행 이름 값이 연동 결과에 없음' + (leaks.length ? ' (새어 나옴: ' + leaks.join(',') + ')' : ''));
+
+// ---- 메모 칸(대표 결정 Q1 = 가): 판정만 · 원문 저장 0 · 전화번호 꼴 가림 ----
+ok(aC.requests['main-216'] && aC.requests['main-216'].from === '15:00', '메모 속 전화번호를 가려도 시간(15시)은 그대로 판정');
+ok(!JSON.stringify([wbM, adL]).includes(P.memoPhone) && JSON.stringify(wbM).includes('(연락처)'), '메모 속 전화번호는 판정 전에 "(연락처)"로 가려짐(해석 코드에도 안 들어감)');
+const patch = AD.patchOf(aC), pj = JSON.stringify(patch);
+const memoBits = ['정비 부탁', '수건 4장', '고정', '퇴실 완료', '※확인', '문자 주세요', '(연락처)', '손님폰', '전체 12/1'];
+ok(Object.keys(patch).sort().join() === 'assign,cleanSheet,date,requests' && !memoBits.some(b => pj.includes(b)), '저장할 값(cleanSheet · assign · requests)에 메모 글이 없음 — 시간대만');
+ok(Object.values(patch.requests).every(r => Object.keys(r).sort().join() === 'from,to'), '재실 요청은 from · to만 저장');
+// 로그 · 오류 글에 칸 값이 없음: 어댑터가 내는 오류 · 머리글 안내 글에는 칸 위치와 머리글만
+const msgs = []; try { AD.toWorkbook({ valueRanges: [{ range: '잘못된 범위', values: [[P.memoPhone]] }] }, XLSX); } catch (e) { msgs.push(e.message); }
+const bad = JSON.parse(JSON.stringify(head)); bad['청소표(본관)'][15] = P.phone; msgs.push(AD.checkHeader(null, bad).why.join(' '));
+ok(msgs.length === 2 && !msgs.some(m => m.includes(P.memoPhone)), '오류 글에 받은 칸 값이 없음(범위 오류)');
+ok(/P12/.test(msgs[1]) && /값 숨김/.test(msgs[1]) && !msgs[1].includes(P.phone), '머리글 다름 안내: 칸 위치는 알리되 값처럼 보이는 글자(전화번호)는 숨김');
 
 // ---- 시험 환경 이름 바꾸기(Q5 = 다) ----
 const fa = AD.fakeAssign(aC.assign);

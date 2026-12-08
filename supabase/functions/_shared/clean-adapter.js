@@ -85,7 +85,9 @@
       if (!row) { why.push(n + " 탭을 찾지 못함"); return; }
       Object.entries(sh.head).forEach(([L, want]) => {
         const got = String(row[colNum(L)] === undefined || row[colNum(L)] === null ? "" : row[colNum(L)]).trim();
-        if (got !== want) why.push(n + " " + L + sh.hdr + ": 기대 \"" + want + "\" · 지금 \"" + got + "\"");
+        // 안내 글에는 머리글처럼 보이는 글자만 옮긴다(숫자 4자리 이상 · 20자 넘음 = 값일 수 있어 숨김 — 로그에 칸 값 금지)
+        const show = got.length <= 20 && !/\d{4,}/.test(got.replace(/\D(?=\d)/g, "")) && !/\d[\d\- ]{3,}\d/.test(got) ? "\"" + got + "\"" : "(값 숨김)";
+        if (got !== want) why.push(n + " " + L + sh.hdr + ": 기대 \"" + want + "\" · 지금 " + show);
       });
       // 마지막 열 뒤에 새 머리글이 생긴 것은 받지 않으므로 문제없다(읽는 범위 밖)
     });
@@ -100,8 +102,16 @@
 
   // 3) batchGet 응답(valueRenderOption=UNFORMATTED_VALUE, dateTimeRenderOption=SERIAL_NUMBER, majorDimension=ROWS)
   //    → SheetJS 통합 문서. 받은 칸만 원래 좌표에 둔다. 받지 않은 칸은 없다(빈칸으로 읽힘).
+  //    메모 칸(대표 결정 Q1 = 가): 판정 전에 전화번호 꼴(숫자 8자리 이상 덩어리)을 "(연락처)"로 바꾼다 — 정산 scrub(settle/clean-calc.js)과 같은 규칙.
+  //    시간(14:00 · 3시 · 11~13)은 그대로. 청소 칸도 같은 처리(scrub과 같음).
+  const maskPhone = t => String(t).replace(/\+?\d[\d\- ().]{6,}\d/g, m => m.replace(/\D/g, "").length >= 8 ? "(연락처)" : m);
   function toWorkbook(resp, XLSX, layout) {
     layout = layout || LAYOUT;
+    const maskCols = {};
+    Object.entries(layout.sheets).forEach(([n, sh]) => {
+      const kind = Object.keys(sh.head).find(L => sh.head[L] === "청소");
+      maskCols[n] = new Set([sh.memo, kind].filter(Boolean).map(colNum));
+    });
     const wb = { SheetNames: [], Sheets: {} };
     const ensure = n => { if (!wb.Sheets[n]) { wb.SheetNames.push(n); wb.Sheets[n] = { _er: 0, _ec: 0 }; } return wb.Sheets[n]; };
     ((resp && resp.valueRanges) || []).forEach(v => {
@@ -111,13 +121,21 @@
       (v.values || []).forEach((row, i) => (row || []).forEach((val, j) => {
         if (val === "" || val === null || val === undefined) return;
         const r = p.r + i, c = p.c + j;
-        const cell = typeof val === "number" ? { t: "n", v: val } : typeof val === "boolean" ? { t: "b", v: val } : { t: "s", v: String(val) };
+        const cell = typeof val === "number" ? { t: "n", v: val } : typeof val === "boolean" ? { t: "b", v: val } : { t: "s", v: maskCols[p.sheet].has(c) ? maskPhone(val) : String(val) };
         ws[XLSX.utils.encode_cell({ r, c })] = cell;
         if (r > ws._er) ws._er = r; if (c > ws._ec) ws._ec = c;
       }));
     });
     Object.keys(layout.sheets).forEach(n => { if (wb.Sheets[n]) { const ws = wb.Sheets[n]; ws["!ref"] = "A1:" + XLSX.utils.encode_cell({ r: ws._er, c: ws._ec }); delete ws._er; delete ws._ec; } });
     return wb;
+  }
+
+  // 저장할 값만 남기기(대표 결정 Q1 = 가: 메모 원문 저장 0). cleanFrom 결과 → roomDays[날짜]에 넣을 칸.
+  //   cleanSheet(종류) · assign(담당) · requests(시간대 from/to만). master(객실구분)는 저장하지 않고 비교에만 쓴다(설계 6장).
+  function patchOf(cf) {
+    const req = {};
+    Object.entries((cf && cf.requests) || {}).forEach(([k, r]) => { if (r && /^\d{2}:\d{2}$/.test(r.from) && /^\d{2}:\d{2}$/.test(r.to)) req[k] = { from: r.from, to: r.to }; });
+    return { date: cf.date, cleanSheet: Object.assign({}, cf.kinds), assign: Object.assign({}, cf.assign), requests: req };
   }
 
   // 4) 시험 환경 전용: 담당 이름 → "직원n"(그날 안에서 같은 사람 = 같은 번호, 이름 순서로 번호를 정해 실행마다 같음).
@@ -131,7 +149,7 @@
     return out;
   }
 
-  const API = { LAYOUT, NEVER, headerRanges, dataRanges, checkHeader, headRowsOf, toWorkbook, parseRange, fakeAssign, colNum, colLet };
+  const API = { LAYOUT, NEVER, headerRanges, dataRanges, checkHeader, headRowsOf, toWorkbook, parseRange, fakeAssign, patchOf, maskPhone, colNum, colLet };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   G.OPS = G.OPS || {}; G.OPS.CleanAdapter = API;
 })(typeof window !== "undefined" ? window : globalThis);

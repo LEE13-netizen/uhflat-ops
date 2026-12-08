@@ -83,6 +83,8 @@
     // 밝기 버튼만 머리 위에 둔다(야간에 바로 바꾸게). 글자 크게·English는 설정 탭
     //   휴대폰은 내 계정 묶음(.me)이 메뉴 서랍으로 들어가므로, 밝기 버튼은 머리 줄(.top)에 직접 둔다
     const tb = $("themeBtn"); if (tb) { tb.classList.add("whead-theme"); top.insertBefore(tb, me.parentNode === top ? me : null); }
+    // [2026-12-07] 업무 검색 "무엇을 찾나요?" 단추는 밝기 단추 바로 왼쪽(휴대폰도 머리 줄에 남는다). 이후 자리 지키기는 app.js placeFind
+    const fd = $("findBtn"); if (fd && tb) top.insertBefore(fd, tb);
     const go = document.createElement("button"); go.type = "button"; go.className = "tgl wgo"; go.dataset.tab = "settings"; go.innerHTML = ICON.sliders + "설정 · 화면 · 용어집";
     ap.insertBefore(go, ap.querySelector("#lockBtn") || null);
     me.appendChild(acct);

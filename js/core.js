@@ -225,6 +225,8 @@
     setHoldInfo(fn) { holdInfo = typeof fn === "function" ? fn : null; },
     holdOf: t => (t && t.status === "보류" && holdInfo ? holdInfo(t.id) : null) || null,   // { hold, eta, note, at, by } | null
     // 보류 중에 예정일만 바꾸기: 상태는 그대로, 이력 한 줄(누가 언제 바꿨는지 남는다)
+    // [web] 2026-12-07 고장 신고 사진(0038): 사진 파일은 저장 칸(Storage)에, 업무에는 이력 한 줄만(업무 문서에 새 칸 없음)
+    photoNote: (taskId, actor) => logEvent(taskId, actor, "사진 첨부", { note: "사진 1장" }),
     async setEta(t, actor, eta, hold) {
       if (t.status !== "보류") throw new Error("보류 중인 업무만 예정일을 바꿀 수 있습니다.");
       const x = holdExtra({ eta: eta || "", hold: hold || "" });

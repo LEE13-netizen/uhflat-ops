@@ -1,5 +1,5 @@
 // 2026-12-06 야간 검수(NIGHT AUDIT)를 OPS 안으로(대표 지시: "나이트 오딧 전체를 OPS에 반영, 한 곳에서")
-//   ① OPS 메뉴의 "야간 검수"가 OPS 안 na/로 감(claude.ai 새 창 아님)  ② 소유자 = 관리자용, 그 밖 = 직원용 표가 이 기기에 남음
+//   ① (2026-12-08 숨김) OPS 메뉴에 "야간 검수" 링크 없음 · 주소 na/로는 열림(claude.ai 새 창 아님)  ② 소유자 = 관리자용, 그 밖 = 직원용 표가 이 기기에 남음
 //   ③ na/는 표가 있으면 OPS 이름으로 바로 들어옴(이름·PIN 입구 없음), 관리자용만 관리 메뉴  ④ 표가 없거나 지났으면 "OPS에서 엽니다"
 //   ⑤ 공개 저장소: 고정 PIN·개인 연락처가 파일에 없음  ⑥ 화면 오류 없음(외부 도구 주소가 막힌 것은 제외)
 const { open, chromium } = require('./ui-common.js');
@@ -32,11 +32,24 @@ async function naState(page) {
   await asAuth(page, false); await rerender(page); await page.waitForTimeout(400);
   const link = await page.evaluate(() => { const a = document.getElementById('naLink'); return a ? a.getAttribute('href') : null; });
   const ext = await page.evaluate(() => [...document.querySelectorAll('#extLinks a')].map(a => a.href).filter(h => /claude\.ai/.test(h)).length);
-  rec('프론트: 메뉴 "야간 검수" = OPS 안 na/', link === 'na/' && ext === 0, `href=${link} · claude.ai 연결 ${ext}개`);
+  // 2026-12-08 대표 결정 58 = 가: OPS 메뉴에서 "야간 검수" 링크를 숨김(이관표 3단계). 주소(na/) · 출입 표는 그대로
+  const settleN = await page.evaluate(() => [...document.querySelectorAll('#extLinks a')].filter(a => /^settle/.test(a.id)).length);
+  rec('프론트: 메뉴에 "야간 검수" 없음(숨김) · 정산 메뉴는 그대로 · claude.ai 연결 없음', link === null && ext === 0 && settleN >= 1, `야간 검수 링크=${link} · 정산 메뉴 ${settleN}개 · claude.ai 연결 ${ext}개`);
+  // 예외(기록 보존): 이 기기에 예전 야간 검수 기록이 있고 아직 내보내지 않았을 때만 "남은 기록 내보내기" 링크(na/) 하나
+  await page.evaluate(() => localStorage.setItem('uhcLocalDb:v1:reservationErrors', JSON.stringify({ r1: { date: '2026-12-01' } })));
+  await rerender(page); await page.waitForTimeout(300);
+  const left1 = await page.evaluate(() => { const a = document.getElementById('naLeftLink'); return a ? a.getAttribute('href') : null; });
+  await page.evaluate(() => localStorage.setItem('uhcNaLeftoverDone', JSON.stringify({ at: Date.now() })));
+  await rerender(page); await page.waitForTimeout(300);
+  const left2 = await page.evaluate(() => !!document.getElementById('naLeftLink'));
+  await page.evaluate(() => { localStorage.removeItem('uhcLocalDb:v1:reservationErrors'); localStorage.removeItem('uhcNaLeftoverDone'); });
+  await rerender(page); await page.waitForTimeout(300);
+  const left3 = await page.evaluate(() => !!document.getElementById('naLeftLink'));
+  rec('예전 기록이 남은 기기에만 "야간 검수 남은 기록 내보내기"(na/) · 내보낸 뒤 · 기록 없는 기기는 안 보임', left1 === 'na/' && !left2 && !left3, `남음=${left1} · 내보낸 뒤=${left2} · 없음=${left3}`);
   let h = await hand(page); const left = await page.evaluate(x => x - Date.now(), h ? h.exp : 0);   // 시험 시계(page.clock) 기준
   rec('프론트: 직원용 표 · 이름 · 12시간', !!h && h.edition === 'staff' && h.name === '이프론트' && left > 11 * 3600e3 && left <= 12 * 3600e3 + 5e3, JSON.stringify(h && { e: h.edition, n: h.name, h: Math.round(left / 36e5) }));
   // ③ 직원용으로 열기
-  await page.click('#naLink').catch(async () => { await page.goto(BASE + 'na/'); });
+  await page.goto(BASE + 'na/');   // 메뉴에서는 숨겼고 주소로는 열림(급할 때)
   await page.waitForLoadState('domcontentloaded'); await page.waitForTimeout(2500);
   let s = await naState(page);
   rec('직원용: OPS 이름으로 바로 들어옴(입구 없음) · 막힘 없음 · OPS로 돌아가기', !s.block && s.gateHidden && s.back && s.recon, JSON.stringify(s));

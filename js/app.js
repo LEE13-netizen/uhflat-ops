@@ -1373,7 +1373,9 @@
         const prev = st.days[c.date] || {};
         const na = Object.keys(c.assign || {}).length, nq = Object.keys(c.requests || {}).length;
         st.days[c.date] = await saveDay(c.date, prev, Object.assign({ date: c.date, cleanSheet: c.kinds, src: Object.assign({}, prev.src || {}, { clean: { file: c.fileName, at: now } }) }, na ? { assign: c.assign } : {}, { requests: c.requests || {} }));   // [web] 담당 · 재실 요청 시간(청소표)
-        msgs.push(`청소표 ${c.fileName}: ${c.date} ${Object.keys(c.kinds).length}실 청소 유형${na ? ` · 담당 ${na}실(${new Set(Object.values(c.assign).flatMap(splitNames)).size}명)` : " · 담당 칸 비어 있음"}${nq ? ` · 재실 요청 시간 ${nq}실` : ""}`);
+        let rsMsg = "";
+        if (na) { const rs = await asgSheetReset(c.date, c.assign); if (rs.n || rs.keep.length) rsMsg = ` · OPS에서 바꾼 담당 ${rs.n}실을 청소표대로 되돌림${rs.keep.length ? `(이미 시작한 ${rs.keep.length}실은 그대로)` : ""}`; }
+        msgs.push(`청소표 ${c.fileName}: ${c.date} ${Object.keys(c.kinds).length}실 청소 유형${na ? ` · 담당 ${na}실(${new Set(Object.values(c.assign).flatMap(splitNames)).size}명)` : " · 담당 칸 비어 있음"}${nq ? ` · 재실 요청 시간 ${nq}실` : ""}${rsMsg}`);
         if (!st.days[st.rdate]) st.rdate = c.date;
       }
       if (resv && resv.wb && salesOk()) {   // [web] 2026-12-02 월정산: 같은 예약표로 월 매출(플랫폼 + 기타 결제)
@@ -1403,6 +1405,8 @@
   // ---------- 끌어다 놓기(v0.17) ----------
   // 화면 어디에 놓아도 예약표가 반영된다. 올릴 수 있는 사람은 버튼과 같다(프론트·관리자). 설정 화면에서는 청소표도 받는다.
   const canDrop = () => st.role === "FO" || OPS.isMgr(st.role);
+  // 2026-12-08 대표 결정 37: 청소표는 키핑 부서장이 올린다(DB 규칙 0040 뒤). 그 전까지 프론트가 대신 올린다 → 프론트 · 관리자 화면에서 청소표도 받는다(서버 규칙 0032가 이미 허용)
+  const cleanOk = () => st.role === "FO" || OPS.isMgr(st.role);
   const XL = /\.(xlsx|xlsm)$/i;
   let dragDepth = 0;
   const hasFiles = e => !!(e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files"));
@@ -1410,10 +1414,10 @@
     const d = $("dropzone"); if (!d) return;
     if (st.locked) on = false;
     if (!on) { d.hidden = true; return; }
-    const ok = canDrop(), all = st.tab === "settings" && st.role === "MG";
+    const ok = canDrop();
     d.className = "dropzone " + (ok ? "ok" : "no");
     d.innerHTML = ok
-      ? `<div><b>여기에 놓으면 ${all ? "예약표·청소표" : "예약표"}가 반영됩니다</b><span>.xlsx · 여러 개 가능 · 오늘 기준(내일은 예정)으로 계산 · ${st.store === "db" ? "모든 기기에 바로 공유됩니다" : "지금은 공유 DB에 연결되지 않아 이 기기에만 저장됩니다"}</span></div>`
+      ? `<div><b>여기에 놓으면 예약표·청소표가 반영됩니다</b><span>.xlsx · 여러 개 가능 · 오늘 기준(내일은 예정)으로 계산 · ${st.store === "db" ? "모든 기기에 바로 공유됩니다" : "지금은 공유 DB에 연결되지 않아 이 기기에만 저장됩니다"}</span></div>`
       : `<div><b>예약표는 프론트·관리자만 올릴 수 있습니다</b><span>지금 부서: ${esc(OPS.deptName(st.role))}. 놓아도 반영되지 않습니다.</span></div>`;
     d.hidden = false;
   }
@@ -1430,7 +1434,7 @@
     if (!xl.length) { st.dropMsg = { text: `엑셀 파일(.xlsx)이 아닙니다: ${other.map(f => f.name).join(", ")}`, at: Date.now(), err: true }; render(); return; }
     if (other.length) st.dropSkip = other.map(f => f.name).join(", ");
     if (st.tab === "naudit" && OPS.isMgr(st.role)) { slRead(xl); return; }   // [web] 월정산 화면: 월 매출만 반영
-    importFiles(xl, !(st.tab === "settings" && st.role === "MG")).then(() => {
+    importFiles(xl, !cleanOk()).then(() => {
       if (st.dropSkip) { const t = ` / 엑셀이 아니라 건너뜀: ${st.dropSkip}`; st.dropSkip = ""; if (st.dropMsg) st.dropMsg.text += t; else { st.rMsg += t; const m = $("rMsg"); if (m) m.textContent = st.rMsg; } render(); }
     });
   });
@@ -2647,7 +2651,7 @@
     const lastSrc = (() => { const k = Object.keys(st.days).filter(x => st.days[x] && st.days[x].src && st.days[x].src.reservation).sort().pop(); return k ? st.days[k].src.reservation : null; })();
     return `<div class="cols"><section class="card"><h2>예약표 반영</h2>
         <p class="sub hint">예약표(.xlsx)를 올리면 오늘 기준으로 투숙 중인 객실이 입실일과 관계없이 전부 반영됩니다(장기 투숙 포함). 내일은 예정 상태로 함께 계산됩니다. 이름·연락처·예약번호는 저장하지 않습니다.${lastSrc ? ` 마지막 반영: ${esc(hm(lastSrc.at))} ${esc(lastSrc.file)}` : ""}</p>
-        <label class="btn main" style="display:inline-flex;align-items:center;cursor:pointer">예약표 올리기<input type="file" id="rFile" accept=".xlsx,.xlsm" multiple hidden></label> <span class="sub" style="margin:0 0 0 6px">또는 화면 아무 곳에 파일을 끌어다 놓기</span>
+        <label class="btn main" style="display:inline-flex;align-items:center;cursor:pointer">예약표 · 청소표 올리기<input type="file" id="rFile" accept=".xlsx,.xlsm" multiple hidden></label> <span class="sub" style="margin:0 0 0 6px">또는 화면 아무 곳에 파일을 끌어다 놓기</span>
         <div class="msg" id="rMsg" aria-live="polite">${esc(st.rMsg)}</div></section>
       <section class="card"><h2>예약 추가</h2>
         <p class="sub hint">예약표 반영 뒤 새로 들어온 예약을 넣습니다. 입실일부터 박수만큼 연박, 마지막 다음 날 퇴실로 잡힙니다.</p>
@@ -3342,7 +3346,10 @@
     if (!W.length) return "";
     const none = W.filter(x => !asgOf(x.id)).length, ppl = new Set(); W.forEach(x => splitNames(asgOf(x.id)).forEach(n => ppl.add(normName(n))));
     const day = st.rdate === OPS.ymd(Date.now()) ? "오늘" : st.rdate.slice(5).replace("-", "/");
-    return `<button type="button" class="asge ${none ? "need" : "ok"}" data-asgopen="1">${none ? `<b>${esc(day)} 배정</b><span>담당 없음 <b class="n">${none}</b>실</span>` : `<b>${esc(day)} 배정 완료</b><span>${ppl.size}명 · ${W.length}실</span>`}<i aria-hidden="true">›</i></button>`;
+    const diffN = W.filter(x => sheetDiff(x.id)).length;
+    return `<button type="button" class="asge ${none ? "need" : "ok"}" data-asgopen="1">${none ? `<b>${esc(day)} 배정</b><span>담당 없음 <b class="n">${none}</b>실</span>` : `<b>${esc(day)} 배정 완료</b><span>${ppl.size}명 · ${W.length}실</span>`}<i aria-hidden="true">›</i></button>`
+      + (sheetMissing() ? `<p class="asge-w" role="status"><b>오늘 청소표 아직 안 올림</b> · 배정을 끝낸 청소표를 올리면 담당이 그대로 들어옵니다</p>` : "")
+      + (diffN ? `<button type="button" class="asgsd" data-asgopen="diff"><b>청소표와 다름</b><span><b class="n">${diffN}</b>실</span><i aria-hidden="true">›</i></button>` : "");
   }
   function asgBoardView() {
     const M = boardM(), b = multiB() ? st.svcB : "", bn = b ? bName(b) : "", ok = asgBOk(b);
@@ -3351,9 +3358,9 @@
     // 사람별 맡은 방 수(이 동, 끝난 방 포함) — 방 수 + 퇴실 · 재실
     const all = svcRows().filter(x => (!b || x.r.b === b) && ((x.type === "out" && !(x.s && x.s.ext)) || (x.type === "stay" && ((x.s && x.s.done) || OPS.Svc.hkTodo(x)))));
     const cnt = p => { const L = all.filter(x => asgIs(x.id, p)); return { n: L.length, o: L.filter(x => x.type === "out").length, s: L.filter(x => x.type !== "out").length }; };
-    const CH = new Map(); W.forEach(x => { const c = asgChg(x.id); if (c) CH.set(x.id, c); });
+    const CH = new Map(); W.forEach(x => { const c = sheetDiff(x.id); if (c) CH.set(x.id, c); });
     const tile = x => { const n = asgOf(x.id), mine = !!u && asgIs(x.id, u), pend = asgPend.has(x.id), t = asgTypeShort(asgTypeOf(x)), chg = CH.has(x.id);
-      return `<button type="button" class="asgtile ${n ? "" : "none"} ${mine ? "mine" : ""} ${pend ? "pend" : ""} ${chg ? "chg" : ""}" data-asgtile="${esc(x.id)}" ${ok ? "" : "disabled"} aria-label="${esc(rLabel(x.r))}호 ${esc(x.kind)} ${n ? "담당 " + esc(n) : "담당 없음"}${chg ? " · 변경" : ""}"><b>${esc(x.r.no)}</b>${sort === "floor" ? `<small class="k k-${x.kind === "객실청소" ? "out" : x.kind === "전체재실" ? "full" : "lite"}">${esc(x.kind === "객실청소" ? "퇴실" : x.kind === "전체재실" ? "전체" : "재실")}</small>` : t ? `<small>${esc(t)}</small>` : ""}<span>${n ? esc(n) : "없음"}</span>${chg ? `<i class="asgc">변경</i>` : ""}</button>`; };
+      return `<button type="button" class="asgtile ${n ? "" : "none"} ${mine ? "mine" : ""} ${pend ? "pend" : ""} ${chg ? "chg" : ""}" data-asgtile="${esc(x.id)}" ${ok ? "" : "disabled"} aria-label="${esc(rLabel(x.r))}호 ${esc(x.kind)} ${n ? "담당 " + esc(n) : "담당 없음"}${chg ? " · 청소표와 다름" : ""}"><b>${esc(x.r.no)}</b>${sort === "floor" ? `<small class="k k-${x.kind === "객실청소" ? "out" : x.kind === "전체재실" ? "full" : "lite"}">${esc(x.kind === "객실청소" ? "퇴실" : x.kind === "전체재실" ? "전체" : "재실")}</small>` : t ? `<small>${esc(t)}</small>` : ""}<span>${n ? esc(n) : "없음"}</span>${chg ? `<i class="asgc">다름</i>` : ""}</button>`; };
     const head = (key, label, L, big) => { const f = L.filter(x => !asgOf(x.id)).length; return `<button type="button" class="asgg ${big ? "big" : ""}" data-asggrp="${esc(key)}" ${ok ? "" : "disabled"} aria-label="${esc(label.replace(/<[^>]+>/g, ""))} ${L.length}실, 담당 없음 ${f}실 — 누르면 담당 없는 방을 한꺼번에 배정">${label} <b>${L.length}</b>${f ? `<small class="asgw"> · 없음 ${f}</small>` : `<small> · 다 정함</small>`}${ok && u && f ? `<span class="asgg-go">${esc(u.name)}에게 ${f}실 ›</span>` : ""}</button>`; };
     let body = "";
     if (sort === "floor") {
@@ -3366,7 +3373,7 @@
         return `<div class="asgsec">${head("k|" + k, kindChip(k), K, true)}${types.map(t => `<div class="asgsub">${types.length > 1 || t ? head("t|" + k + "|" + t, esc(t || "객실구분 없음"), T.get(t), false) : ""}<div class="asgtiles">${T.get(t).map(tile).join("")}</div></div>`).join("")}</div>`; }).join("");
     }
     const chgL = W.filter(x => CH.has(x.id)).sort((a, c) => CH.get(c.id).at - CH.get(a.id).at);
-    const chgHtml = chgL.length ? `<details class="asgchg"><summary>변경 <b>${chgL.length}</b>실 <small>첫 배정 뒤 담당이 바뀐 방 · 누르면 누가 언제 바꿨는지</small></summary><ul>${chgL.map(x => { const c = CH.get(x.id); return `<li><b>${esc(x.r.no)}</b> <span>${esc(c.from)} → ${esc(c.to || "담당 없음")}</span> <small>${esc(tAt(c))}${c.by ? " · " + esc(c.by) : ""}</small></li>`; }).join("")}</ul></details>` : "";
+    const chgHtml = chgL.length ? `<details class="asgchg" id="asgDiff" ${st.asgDiffOpen ? "open" : ""}><summary>청소표와 다름 <b>${chgL.length}</b>실 <small>OPS에서 바꿔 청소표 담당과 다른 방 · 청소표를 고쳐 다시 올리면 청소표대로 돌아갑니다(시작한 방 빼고)</small></summary><ul>${chgL.map(x => { const c = CH.get(x.id); return `<li><b>${esc(x.r.no)}</b> <span>청소표 ${esc(c.from || "담당 없음")} → 지금 ${esc(c.to || "담당 없음")}</span> <small>${esc(tAt(c))}${c.by ? " · " + esc(c.by) : ""}</small></li>`; }).join("")}</ul></details>` : "";
     const prevN = none.filter(x => asgPrev(x.id).name).length, un = st.asgUndo, ob = asgNoneB(), obN = ob ? allB.filter(y => y.r.b === ob && !asgOf(y.id)).length : 0;
     return `<section class="card asgb" id="asgBoard"><div class="rbar" style="margin-bottom:6px"><h2 style="margin:0">${esc(day)} 배정${bn ? ` · ${esc(bn)}` : ""}</h2></div>
       ${bPick(() => `<div class="chips bldc">${M.buildings.map(x => { const nb = allB.filter(y => y.r.b === x.id && !asgOf(y.id)).length; return `<button type="button" data-svcb="${esc(x.id)}" aria-pressed="${x.id === st.svcB}">${esc(x.name)}${nb ? `<small class="asgw"> · 없음 ${nb}</small>` : ""}</button>`; }).join("")}</div>`)}
@@ -3379,15 +3386,26 @@
       <div class="asgb-foot">${none.length ? `<button type="button" class="btn asgnx" data-asgnext="1">담당 없음 <b>${none.length}</b>실 ›</button>` : ob ? `<button type="button" class="btn asgnx" data-svcb="${esc(ob)}">${esc(bName(ob))} 담당 없음 <b>${obN}</b>실 ›</button>` : `<span class="asgb-ok">모두 배정했습니다 · ${W.length}실</span>`}
         ${un ? `<button type="button" class="btn" data-asgundo="1" aria-label="방금 것 되돌리기${un.items.length > 1 ? ` ${un.items.length}실` : ""}"><span class="asgw-l">방금 것 </span>되돌리기${un.items.length > 1 ? ` (${un.items.length}실)` : ""}</button>` : ""}<button type="button" class="btn main" data-asgclose="1">배정 끝</button></div>`}</section>`;
   }
-  // 2026-12-07 배정 변경 표시(부서장 화면): 첫 배정 뒤 담당이 바뀐 방에 "변경". 그 방 기록(log)의 담당 줄을 차례로 읽는다.
-  //   처음 담당 = 청소표 담당이 있으면 그것, 없으면 처음 적은 이름. 지금 담당이 처음과 다르면 변경(담당 없음으로 바뀐 것 포함).
-  //   잘못 눌렀다가 되돌린 방(처음과 같음)은 표시하지 않는다. 기록은 방마다 최근 20줄이라 그보다 오래된 줄은 읽지 못한다. 저장 · DB 변경 없음
-  function asgChg(id) {
-    const sv = st.svc[id], sh = sheetAsg(id), L = ((sv && sv.log) || []).filter(e => /^담당( →| 없음)/.test(e.act || "")).slice().reverse();
-    let first = sh || "", last = null;
-    L.forEach(e => { const m = /^담당 → (.*)$/.exec(e.act), n = !m ? "" : m[1] === "청소표대로" ? sh : m[1]; if (!first) { if (n) first = n; return; } last = e; });
-    const cur = asgOf(id);
-    return first && last && normName(cur) !== normName(first) ? { from: first, to: cur, at: last.at, by: last.by || "" } : null;
+  // 2026-12-08 결정 28 · 33(배정 기준 = 구글 청소표): "청소표와 다름" = 이 날짜 청소표에 담당 칸이 있고, OPS에서 바꾼 담당(asg)이 청소표 담당과 다른 방.
+  //   (전에는 "첫 배정 뒤 바뀜"을 방 기록 20줄에서 읽었다 → 지금 올린 청소표와 바로 비교. 기록 길이와 상관없다.) 저장 · DB 변경 없음
+  function sheetDiff(id) {   // (이름 주의: 룸메이드 화면의 asgDiff()는 다른 함수)
+    const sv = st.svc[id], dd = dayDoc(st.rdate);
+    if (!sv || sv.asg === undefined || sv.asg === null || !(dd && dd.assign)) return null;
+    const sh = sheetAsg(id), cur = sv.asg.name || "";
+    return normName(cur) !== normName(sh) ? { from: sh, to: cur, at: sv.asg.at || 0, by: sv.asg.by || "" } : null;
+  }
+  // 오늘 청소표를 아직 안 올렸나(올리면 roomDays.src.clean이 생김)
+  const sheetMissing = () => { const T = OPS.ymd(Date.now()); return st.rdate === T && !!dayDoc(T) && !((dayDoc(T).src || {}).clean); };
+  // 청소표를 다시 올리면(결정 33): 이 날짜에 OPS에서 바꾼 담당 중 새 청소표와 다른 방을 청소표대로 되돌린다. 이미 시작한 방(시작 · 청소 끝 · 완료)은 그대로
+  async function asgSheetReset(date, assign) {
+    const out = { n: 0, keep: [] }; if (date !== st.svcDate) return out;
+    for (const [id, sv] of Object.entries(st.svc || {})) {
+      if (!sv || sv.asg === undefined || sv.asg === null || normName(sv.asg.name || "") === normName((assign || {})[id] || "")) continue;
+      if (sv.start || sv.cleaned || sv.done) { out.keep.push(id); continue; }
+      try { const doc = await OPS.Svc.setAsg(date, id, sv, actor(), null, "", { asg: sv.asg }); st.svc[id] = Object.assign({ id: OPS.Svc.sid(date, id) }, doc); out.n++; }
+      catch (e) { out.keep.push(id); }
+    }
+    return out;
   }
   const asgPend = new Set();
   // 한 방 저장: 누른 순간 화면에 먼저 보이고(기다리지 않고 다음 방을 누를 수 있게) 저장이 안 되면 되돌린다. expect = 내가 본 담당 그대로일 때만
@@ -3450,7 +3468,7 @@
   }
   document.addEventListener("click", e => {
     const t = e.target.closest ? e.target : null; if (!t) return;
-    if (t.closest("[data-asgopen]")) { asgOpen(false); return; }
+    if (t.closest("[data-asgopen]")) { st.asgDiffOpen = t.closest("[data-asgopen]").dataset.asgopen === "diff"; asgOpen(false); if (st.asgDiffOpen) setTimeout(() => { const d = $("asgDiff"); if (d) try { d.scrollIntoView({ block: "center" }); } catch (e) {} }, 120); return; }
     if (t.closest("[data-asgclose]")) { st.asgBoard = false; render(); return; }
     const so = t.closest("[data-asgsort]"); if (so) { mem.set("asgSort", so.dataset.asgsort); render(); return; }
     const ti = t.closest("[data-asgtile]"); if (ti) { asgPaint(ti.dataset.asgtile); return; }
@@ -6954,7 +6972,7 @@
     if (e.target.id === "bNeed") { st.bNeed = e.target.checked; render(); }
     if (e.target.matches && e.target.matches("input[data-svc]")) svcAct(e.target.dataset.svc, e.target.dataset.id, e.target);
     if (e.target.id === "fBld" && $("roomList")) $("roomList").innerHTML = roomOptions();
-    if (e.target.id === "rFile" && e.target.files.length) { const fs = Array.from(e.target.files); e.target.value = ""; importFiles(fs, st.tab === "svc"); }
+    if (e.target.id === "rFile" && e.target.files.length) { const fs = Array.from(e.target.files); e.target.value = ""; importFiles(fs, !cleanOk()); }
   });
   $("myName").addEventListener("input", e => mem.set("name", e.target.value));
   applyTheme(); setInterval(applyTheme, 60000);

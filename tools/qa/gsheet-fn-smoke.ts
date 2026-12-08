@@ -24,7 +24,7 @@ const today = KST(Date.now()), mmdd = today.slice(5, 7) + today.slice(8, 10);
 const state: any = { file_id: null, file_modified: null, layout: null };
 let seen: any = null, modified = "2026-12-08T01:00:00Z", headerBreak = false, sheetDate = today;
 const calls: { rpc: string; body: any }[] = [], ranges: string[][] = [];
-let jwt = "";
+let jwt = "", drive403 = false;
 const J = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "Content-Type": "application/json" } });
 const serial = (iso: string) => (Date.parse(iso + "T00:00:00Z") - Date.UTC(1899, 11, 30)) / 864e5;
 const realFetch = globalThis.fetch;
@@ -33,6 +33,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (u.hostname === "registry.npmjs.org") return realFetch(input, init);
   if (u.hostname === "oauth2.googleapis.com") { jwt = new URLSearchParams(await req.text()).get("assertion") || ""; return J({ access_token: "gtok" }); }
   if (u.hostname === "www.googleapis.com" && u.pathname === "/drive/v3/files") {
+    if (drive403) return J({ error: { message: "secret detail " + fx.secret.phone } }, 403);
     return J({ files: [{ id: "FILE1", name: mmdd + " 청소표", createdTime: new Date(Date.now() - 3600e3).toISOString(), modifiedTime: modified, parents: ["M12"] }] });
   }
   if (u.hostname === "www.googleapis.com" && u.pathname === "/drive/v3/files/M12") return J({ id: "M12", parents: ["ROOT"] });
@@ -46,13 +47,19 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     return J(resp);
   }
   if (u.hostname.endsWith(".supabase.co")) {
-    if (u.pathname === "/auth/v1/user") return J({ message: "bad jwt" }, 401);
+    if (u.pathname === "/auth/v1/user") {                                 // 로그인 토큰 → 계정(흉내)
+      const t = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+      if (t === "tok-fo") return J({ id: "u-fo", aud: "authenticated", role: "authenticated" });
+      if (t === "tok-hk") return J({ id: "u-hk", aud: "authenticated", role: "authenticated" });
+      return J({ message: "bad jwt" }, 401);
+    }
     if (u.pathname === "/rest/v1/sync_state") return J(state);
     if (u.pathname === "/rest/v1/ops_docs") return J({ data: { buildings: [] } });
     const m = /^\/rest\/v1\/rpc\/(\w+)$/.exec(u.pathname);
     if (m) {
       const body = await req.json(); calls.push({ rpc: m[1], body });
       if (m[1] === "gsheet_try_start") return J(true);
+      if (m[1] === "gsheet_may_trigger") return J(body.p_uid === "u-fo");   // 프론트 = 허용, 키핑 일반 = 거절(실제 판정은 0041 SQL 시험)
       if (m[1] === "gsheet_seen_get") return J(seen);
       if (m[1] === "gsheet_sync_mark") return J(null);
       if (m[1] === "gsheet_apply_clean") { seen = body.p.seen; state.file_id = body.p.file.id; state.file_modified = body.p.file.modified; return J({ changed: body.p.changes.length, reverted: 0 }); }
@@ -91,6 +98,8 @@ r = await call({});
 ok(r.error === "로그인이 필요합니다", "비밀도 로그인도 없으면 401");
 r = await call({ "x-sync-secret": "wrong" });
 ok(r.error === "로그인이 필요합니다", "틀린 비밀 → 401");
+r = await call({ "x-sync-secret": "cron-secre" }); const r2 = await call({ "x-sync-secret": "cron-secret-x" }); const r3 = await call({ "x-sync-secret": "" });
+ok([r, r2, r3].every(x => x.error === "로그인이 필요합니다"), "비밀 앞부분만 · 뒤에 더 붙임 · 빈 값 → 401(길이까지 비교하는 일정 시간 비교)");
 
 // 4) 시트 고침 + 머리글 칸이 끼면 멈춤(값 숨김)
 modified = "2026-12-08T02:00:00Z"; headerBreak = true; r = await call();
@@ -107,6 +116,26 @@ sheetDate = today;
 Deno.env.set("SUPABASE_URL", STG); modified = "2026-12-08T03:00:00Z"; seen = null; r = await call();
 const ap2 = last("gsheet_apply_clean")?.body.p;
 ok(r.status === "ok" && ap2 && Object.values(ap2.set.assign).every((v: any) => /^직원\d+( \/ 직원\d+)*$/.test(v)) && !JSON.stringify(ap2).includes("가짜"), "시험 프로젝트 + 비밀 \"1\": 담당 이름 → 직원n(사람 이름이 시험 DB로 가지 않음)");
+
+// 7) 로그인 경로([지금 반영]): 권한 함수가 통과시킬 때만 실행
+const nApply = calls.filter(c => c.rpc === "gsheet_apply_clean").length, nTry = calls.filter(c => c.rpc === "gsheet_try_start").length;
+let res = await handler(new Request("http://x/", { method: "POST", headers: { Authorization: "Bearer tok-hk" } }));
+let b = await res.json();
+ok(res.status === 403 && /키핑 부서장/.test(b.error) && calls.filter(c => c.rpc === "gsheet_try_start").length === nTry, "로그인 경로 · 권한 없음(키핑 일반): 403, 실행 시작도 안 함");
+res = await handler(new Request("http://x/", { method: "POST", headers: { Authorization: "Bearer tok-bad" } }));
+ok(res.status === 401, "로그인 경로 · 틀린 토큰: 401");
+modified = "2026-12-08T04:00:00Z";
+res = await handler(new Request("http://x/", { method: "POST", headers: { Authorization: "Bearer tok-fo" } }));
+b = await res.json();
+ok(res.status === 200 && b.why === "button" && calls.filter(c => c.rpc === "gsheet_apply_clean").length === nApply + 1, "로그인 경로 · 권한 있음(프론트): [지금 반영] 실행");
+ok(last("gsheet_apply_clean")?.body.p.why === "button", "반영 기록에 누가 불렀는지(button) 남김");
+
+// 8) 실패 응답에 시트 내용 0 — 구글 오류 글(흉내에 전화번호를 넣어 둠)도 그대로 내보내지 않음
+drive403 = true; b = await call(); drive403 = false;
+const failMark = last("gsheet_sync_mark")?.body.p;
+ok(b.status === "fail" && b.code === "perm" && !JSON.stringify(b).includes(fx.secret.phone) && !JSON.stringify(failMark).includes(fx.secret.phone), "구글 403: 실패 응답 · 실패 기록에 구글 오류 원문(값) 없음");
+const outs = calls.filter(c => c.rpc === "gsheet_sync_mark").map(c => JSON.stringify(c.body));
+ok(outs.every(o => !Object.values(fx.secret).some((v: any) => o.includes(String(v))) && !/정비 부탁|수건 4장|문자 주세요|박가짜|김가짜/.test(o)), "모든 실패 · 변경 없음 기록에 비번 · 연락처 · 메모 · 이름 0");
 
 console.log(fail ? "0041 서버 함수 연습 실행: 실패 " + fail : "0041 서버 함수 연습 실행: 통과");
 Deno.exit(fail ? 1 : 0);

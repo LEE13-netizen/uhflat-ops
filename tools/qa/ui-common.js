@@ -1,3 +1,4 @@
+// qa:skip 공용 함수 모음(시험이 아님) — 다른 ui 시험이 require로 씀
 const { chromium, devices } = require('playwright');
 const fs = require('fs');
 const S = process.env.S, URL = 'http://127.0.0.1:8765/local.html';

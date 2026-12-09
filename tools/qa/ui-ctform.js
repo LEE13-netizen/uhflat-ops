@@ -110,12 +110,12 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
       const g = window.__guardRole; window.__guardRole = 'FO'; const cur = (await window.OPS.Store.get('roomSvc', D + '__' + id)) || null; await window.OPS.Svc.request(D, id, cur, { role: 'FO', name: '직원1', uid: 'u-f1' }, { from: '11:00', to: '13:00', kinds: ['정비'], memo: '' }); window.__guardRole = g; return id; }, D);
     await q.reload(); await q.waitForTimeout(900); await q.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); const e = document.querySelector('[data-tab="svc"]'); if (e) e.click(); }); await q.waitForTimeout(700);
     const sub = await q.evaluate(() => { const vis = e => !!e && getComputedStyle(e).display !== 'none' && e.getClientRects().length > 0;
-      return [...document.querySelectorAll('#ctCard tbody tr[data-ctrow]')].map(tr => { const id = tr.dataset.ctrow, s = document.querySelector(`#ctCard tr[data-ctsub="${CSS.escape(id)}"]`), ty = s && s.querySelector('.ctty'), m = s && s.querySelector('[data-ctmemo]');
+      return [...document.querySelectorAll('#ctCard tbody tr[data-ctrow]')].map(tr => { const id = tr.dataset.ctrow, s = document.querySelector(`#ctCard tr[data-ctsub="${CSS.escape(id)}"]`), ty = tr.querySelector('.ctno .ctty'), m = [...document.querySelectorAll(`#ctCard [data-ctmemo="${CSS.escape(id)}"]`)].find(vis);
         return { id, sub: vis(s), ty: ty ? ty.textContent : '', title: ty ? ty.title : '', memo: m ? m.textContent.trim() : '', mh: m ? Math.round(m.getBoundingClientRect().height) : 0, h: Math.round(tr.getBoundingClientRect().height + (vis(s) ? s.getBoundingClientRect().height : 0)) }; }); });
     const no = id => +id.split('-')[1];
     const aRow = sub.find(x => x.id.startsWith('main-') && no(x.id) % 2 === 0), bRow = sub.find(x => x.id.startsWith('main-') && no(x.id) % 2 === 1);
     rec('⑪ 짧은 타입: 기준표에 짧은 이름이 있으면 그 이름(전체 이름은 title) · 없으면 앞 4글자', !!aRow && aRow.ty === 'A더블' && aRow.title === TA && !!bRow && bRow.ty === '타입B패' && bRow.title === TB, JSON.stringify({ a: aRow && [aRow.ty, aRow.title], b: bRow && [bRow.ty, bRow.title] }));
-    rec('⑩ 360px: 방마다 줄 아래 한 줄(타입 · 메모 단추) · 메모 단추 44px 이상', sub.length > 3 && sub.every(x => x.sub && x.mh >= 44 && /메모/.test(x.memo)), `${sub.length}실 · 아래 줄 ${sub.filter(x => x.sub).length} · 단추 높이 최소 ${Math.min(...sub.map(x => x.mh))}px`);
+    rec('⑩ 360px: 아래 줄은 요청 시간 · 메모 내용이 있을 때만 · 메모가 비면 방 줄 안 ✎ 하나(44px 이상) · 타입은 호수 옆', sub.length > 3 && sub.every(x => x.mh >= 44 && x.ty) && sub.filter(x => x.sub).length < sub.length, `${sub.length}실 · 아래 줄 ${sub.filter(x => x.sub).length} · 단추 높이 최소 ${Math.min(...sub.map(x => x.mh))}px`);
     const hs = sub.map(x => x.h).sort((a, c) => a - c);
     console.log(`[NOTE] 360px 방 하나 높이(방 줄 + 아래 줄) 가운데 값 ${hs[hs.length >> 1]}px · 1차(방 줄만) 53px`);
     // ⑫ 요청 시간
@@ -126,7 +126,7 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
     else rec('⑫ 요청 시간: 시험 자료에 재실 방 없음', false, '');
     // ⑩ 메모 적기: [✎ 메모] → 적기 → [저장] = 2번 누름
     const M = aRow.id, memoDoc = () => q.evaluate(([D, id]) => ((JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}'))[D + '__' + id] || {}).memo || null, [D, M]);
-    await q.locator(`#ctCard tr[data-ctsub="${M}"] [data-ctmemo]`).click(); await q.waitForTimeout(400);
+    await q.locator(`#ctCard [data-ctmemo="${M}"]:visible`).click(); await q.waitForTimeout(400);
     const ed = await q.evaluate(() => { const f = document.getElementById('ctmf'), i = document.getElementById('ctmi'); if (!f) return null; const r = f.getBoundingClientRect();
       return { top: Math.round(r.top), bottom: Math.round(r.bottom), vh: innerHeight, focus: document.activeElement === i, max: i.maxLength, warn: [...f.querySelectorAll('.ctmwarn')].map(e => e.textContent.trim()), over: document.documentElement.scrollWidth - document.documentElement.clientWidth, small: [...f.querySelectorAll('button,input')].filter(e => e.getBoundingClientRect().height < 44).length }; });
     rec('⑩ [✎ 메모] → 그 줄 아래 입력 칸이 360px 화면 안 · 바로 칠 수 있음 · 300자 · 안내 한 줄 "손님 이름 · 연락처 · 비번은 적지 마세요" · 넘침 0 · 44px', !!ed && ed.top >= 0 && ed.bottom <= ed.vh && ed.focus && ed.max === 300 && ed.warn.length === 1 && ed.warn[0] === '손님 이름 · 연락처 · 비번은 적지 마세요' && ed.over <= 0 && !ed.small, JSON.stringify(ed));
@@ -136,19 +136,19 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
     rec('⑩ 치는 중에 화면이 다시 그려져도 친 글 그대로', kept === '수건 2장 더', kept);
     await q.fill('#ctmi', '수건 2장 더 · 도어코드 1234 · 오후 2시 이후');
     await q.locator('#ctmf button[type=submit]').click(); await q.waitForTimeout(600);
-    let md = await memoDoc(); const shown = await q.evaluate(id => { const b = document.querySelector(`#ctCard tr[data-ctsub="${CSS.escape(id)}"] [data-ctmemo]`); return { t: b ? b.textContent.trim() : '', title: b ? b.title : '', ed: !!document.getElementById('ctmf'), toast: (document.querySelector('#opsToast') || {}).textContent || '' }; }, M);
+    let md = await memoDoc(); const shown = await q.evaluate(id => { const b = [...document.querySelectorAll(`#ctCard [data-ctmemo="${CSS.escape(id)}"]`)].find(e => e.getClientRects().length); return { t: b ? b.textContent.trim() : '', title: b ? b.title : '', ed: !!document.getElementById('ctmf'), toast: (document.querySelector('#opsToast') || {}).textContent || '' }; }, M);
     rec('⑩ [저장] → 기존 메모 칸(roomSvc memo)에 저장 · 도어 코드 꼴은 가림 · 표에 글(전체는 title) · 입력 칸 닫힘 · 한 줄 알림 · 누름 2번', !!md && md.text === '수건 2장 더 · 도어코드 [가림] · 오후 2시 이후' && shown.t === md.text && shown.title === md.text && !shown.ed && /메모 저장됨/.test(shown.toast), JSON.stringify({ md, shown }));
     // 취소 = 바뀌지 않음
-    await q.locator(`#ctCard tr[data-ctsub="${M}"] [data-ctmemo]`).click(); await q.waitForTimeout(300);
+    await q.locator(`#ctCard [data-ctmemo="${M}"]:visible`).click(); await q.waitForTimeout(300);
     await q.fill('#ctmi', '저장하지 않을 글'); await q.locator('#ctmf [data-ctmemox]').click(); await q.waitForTimeout(400);
     const md2 = await memoDoc();
     rec('⑩ [취소] → 저장하지 않고 닫힘', md2 && md2.text === md.text && !(await q.locator('#ctmf').count()), md2 && md2.text);
     // 지우기 = 비우고 저장
-    await q.locator(`#ctCard tr[data-ctsub="${M}"] [data-ctmemo]`).click(); await q.waitForTimeout(300);
+    await q.locator(`#ctCard [data-ctmemo="${M}"]:visible`).click(); await q.waitForTimeout(300);
     await q.fill('#ctmi', ''); await q.locator('#ctmf button[type=submit]').click(); await q.waitForTimeout(600);
-    const md3 = await memoDoc(), t3 = await q.evaluate(id => document.querySelector(`#ctCard tr[data-ctsub="${CSS.escape(id)}"] [data-ctmemo]`).textContent.trim(), M);
+    const md3 = await memoDoc(), t3 = await q.evaluate(id => [...document.querySelectorAll(`#ctCard [data-ctmemo="${CSS.escape(id)}"]`)].find(e => e.getClientRects().length).textContent.trim(), M);
     const log3 = await q.evaluate(([D, id]) => ((JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}'))[D + '__' + id] || {}).log || [], [D, M]);
-    rec('⑩ 비우고 [저장] → 메모 지워짐(null) · 표는 "✎ 메모" · 이력 2줄(추가 내용)', md3 === null && /✎\s*메모/.test(t3) && log3.filter(x => x.act === '추가 내용').length === 2, JSON.stringify({ md3, t3, log: log3.map(x => x.act).slice(0, 3) }));
+    rec('⑩ 비우고 [저장] → 메모 지워짐(null) · 표는 "✎ 메모" · 이력 2줄(추가 내용)', md3 === null && /✎/.test(t3) && log3.filter(x => x.act === '추가 내용').length === 2, JSON.stringify({ md3, t3, log: log3.map(x => x.act).slice(0, 3) }));
     viol2 += await q.evaluate(() => (window.__guardViol || []).length);
     await q.context().close(); }
 
@@ -161,9 +161,9 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
     await q.evaluate(() => { const e = document.querySelector('#ctCard [data-ctv="table"]'); if (e) e.click(); }); await q.waitForTimeout(300);
     const id0 = await q.evaluate(() => document.querySelector('#ctCard tbody tr[data-ctrow]').dataset.ctrow);
     const LONG = '시험 메모 ' + '수건과 휴지 보충 부탁 '.repeat(12);
-    await q.locator(`#ctCard tr[data-ctrow="${id0}"] [data-ctmemo]`).click(); await q.waitForTimeout(300);
+    await q.locator(`#ctCard tr[data-ctrow="${id0}"] [data-ctmemo]:visible`).click(); await q.waitForTimeout(300);
     await q.fill('#ctmi', LONG); await q.locator('#ctmf button[type=submit]').click(); await q.waitForTimeout(600);
-    const el = await q.evaluate(id => { const b = document.querySelector(`#ctCard tr[data-ctrow="${CSS.escape(id)}"] [data-ctmemo]`), t = b && b.querySelector('.ctmt'); return t ? { ell: getComputedStyle(t).textOverflow, cut: t.scrollWidth > t.clientWidth, title: b.title.length, over: document.documentElement.scrollWidth - document.documentElement.clientWidth } : null; }, id0);
+    const el = await q.evaluate(id => { const b = document.querySelector(`#ctCard tr[data-ctrow="${CSS.escape(id)}"] .ctmemoc [data-ctmemo]`), t = b && b.querySelector('.ctmt'); return t ? { ell: getComputedStyle(t).textOverflow, cut: t.scrollWidth > t.clientWidth, title: b.title.length, over: document.documentElement.scrollWidth - document.documentElement.clientWidth } : null; }, id0);
     rec('⑩ PC: 메모 칸 = 긴 글은 말줄임(…) · 전체 글은 title(300자까지) · 가로 넘침 0', !!el && el.ell === 'ellipsis' && el.cut && el.title === Math.min(300, LONG.replace(/\s+/g, ' ').trim().length) && el.over <= 0, JSON.stringify(el));
     // 기준표 화면(재고)에서 짧은 이름 저장
     await q.evaluate(() => { const e = document.querySelector('[data-tab="desk"]'); if (e) e.click(); }); await q.waitForTimeout(700);
@@ -191,8 +191,8 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
   { const { p: q } = await open('#hk', '키핑');
     await q.evaluate(() => sessionStorage.setItem('ops.workB:HK', 'main')); await q.reload(); await q.waitForTimeout(800);   // 근무 동 = 본관
     await q.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); const e = document.querySelector('[data-tab="svc"]'); if (e) e.click(); }); await q.waitForTimeout(700);
-    const id = await q.evaluate(() => { const b = document.querySelector('#ctCard tr[data-ctsub] [data-ctmemo]'); return b ? b.dataset.ctmemo : ''; });
-    if (id) { await q.locator(`#ctCard tr[data-ctsub="${id}"] [data-ctmemo]`).click(); await q.waitForTimeout(300); await q.fill('#ctmi', '키핑 시험 메모'); await q.locator('#ctmf button[type=submit]').click(); await q.waitForTimeout(600); }
+    const id = await q.evaluate(() => { const b = [...document.querySelectorAll('#ctCard [data-ctmemo]')].find(e => e.getClientRects().length); return b ? b.dataset.ctmemo : ''; });
+    if (id) { await q.locator(`#ctCard [data-ctmemo="${id}"]:visible`).click(); await q.waitForTimeout(300); await q.fill('#ctmi', '키핑 시험 메모'); await q.locator('#ctmf button[type=submit]').click(); await q.waitForTimeout(600); }
     const r = await q.evaluate(([D, id]) => ({ m: (((JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}'))[D + '__' + id] || {}).memo || {}).text || '', v: (window.__guardViol || []).length }), [D, id]);
     rec('⑩ 키핑 부서장도 표에서 메모 저장 · 서버 규칙 흉내에 걸리지 않음', !!id && r.m === '키핑 시험 메모' && r.v === 0, JSON.stringify(r));
     await q.context().close(); }

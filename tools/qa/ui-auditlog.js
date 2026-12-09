@@ -25,7 +25,7 @@ async function boot(b, auth, mode) {
     OPS.SB = { rpc: async (fn, args) => {
       window.__calls.push([fn, JSON.parse(JSON.stringify(args))]);
       if (mode === 'nofn') return { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.audit_list' } };
-      if (fn === 'audit_list') { const p = args.p || {}; const all = p.before_id ? [] : rows; return { data: { rows: all.slice(0, p.limit || 100), all: !!(OPS.Auth.owner || OPS.Auth.lead) }, error: null }; }
+      if (fn === 'audit_list') { const p = args.p || {}; const all = p.before_id ? [] : rows; return { data: { rows: all.slice(0, p.limit || 100), all: !!(OPS.Auth.owner || OPS.Auth.lead || (OPS.Auth.head && OPS.Auth.dept === 'FO')) }, error: null }; }
       if (fn === 'audit_undo') {
         if (args.p_id === 102) return { data: null, error: { code: '42501', message: '다른 직원이 한 일은 그 부서 부서장이나 OWNER에게 되돌려 달라고 요청하세요' } };
         if (args.p_id === 103 && args.p_confirm) return { data: null, error: { code: '40001', message: '그 뒤에 시험프론트님이 (12-02 10:06) 바꿔서 되돌릴 수 없습니다' } };
@@ -89,6 +89,12 @@ async function boot(b, auth, mode) {
     await page.evaluate(() => document.getElementById('auditBtn').click()); await page.waitForTimeout(500);
     const x = await page.evaluate(() => ({ dept: !!document.querySelector('#alF select[name=dept]'), undo: document.querySelectorAll('#auditPanel [data-alundo]').length }));
     rec('책임 매니저: 전체 범위(부서 칸 있음) · 남의 줄 [되돌리기] 없음', x.dept && x.undo === 0, JSON.stringify(x));
+    await ctx.close(); }
+  // 2026-12-09 DB 규칙 0048: 프론트 부서장 = 전체(부서 칸 있음) · [되돌리기]는 결정 35 그대로(프론트 사람 줄 102만)
+  { const { ctx, page } = await boot(b, { head: true, dept: 'FO', uid: 'u-foh' });
+    await page.evaluate(() => document.getElementById('auditBtn').click()); await page.waitForTimeout(500);
+    const x = await page.evaluate(() => ({ dept: !!document.querySelector('#alF select[name=dept]'), scope: /이 지점 전체/.test(document.getElementById('auditPanel').textContent), undo: [...document.querySelectorAll('#auditPanel [data-alundo]')].map(e => +e.dataset.alundo) }));
+    rec('프론트 부서장(0048): 이 지점 전체 · 부서 칸 있음 · [되돌리기]는 프론트 사람 줄(102)만', x.dept && x.scope && JSON.stringify(x.undo) === '[102]', JSON.stringify(x));
     await ctx.close(); }
   // OWNER: 되돌린 줄 · 되돌림 줄 · 시스템 줄 말고 전부
   { const { ctx, page } = await boot(b, { owner: true, dept: 'MG', uid: 'u-own' });

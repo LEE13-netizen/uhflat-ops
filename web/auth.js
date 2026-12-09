@@ -262,6 +262,7 @@
     startIdle();
     if (window.OPS_STAFF && (OPS.Auth.admin || OPS.Auth.legacyOwner)) window.OPS_STAFF.mount();
     if (window.OPS_FEEDBACK) window.OPS_FEEDBACK.mount();   // 의견 보내기(모든 계정)
+    if (window.OPS_AUDITLOG) setTimeout(() => window.OPS_AUDITLOG.mount(), 600);   // 감사 로그(OWNER · 책임 매니저 · 부서장, 서버 0039가 있을 때만)
     if (window.OPS_HEADER) setTimeout(() => window.OPS_HEADER.mount(), 0);
     if (window.OPS_PRESENCE) setTimeout(() => window.OPS_PRESENCE.mount(), 300);   // 지금 접속 중(옆 메뉴)
   }

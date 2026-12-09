@@ -770,6 +770,7 @@
   }
   // 창을 닫으면 입력값을 지운다(화면에서도 없앰)
   // (닫힘 알림은 늦게 온다: 그사이 다시 열었으면 지우지 않음)
+  $("dlg").addEventListener("close", () => { st.lnCnt = null; });   // [web] 2026-12-09 린넨 세기 창을 닫으면(×) 센 값은 버린다 — 청소 끝 · 완료도 저장되지 않음
   $("dlg").addEventListener("close", () => { if ($("dlg").open) return; if (st.tp.sheet || $("tpSheet") || $("tpEditF") || $("tpVarF") || $("tpImpF")) { st.tp.sheet = null; st.tp.nz = null; st.tp.imp = null; $("dlgBody").innerHTML = ""; } });
   document.addEventListener("input", e => {
     if (e.target.id === "tpq") { st.tp.q = e.target.value; render(); return; }
@@ -2746,11 +2747,13 @@
   const lnTxt = v => `큰수건 ${v.large} · 작은수건 ${v.small} · 침구 ${v.bed}`;
   const lnOfStamp = s => (s && (s.ln === "std" || s.ln === "edit") ? { large: lnNum(s.large), small: lnNum(s.small), bed: lnNum(s.bed), mode: s.ln } : null);
   // 지금 누르면 남을 값: 고친 값 > (퇴실 방) 청소 끝 때 남긴 값 > 기준표 기본값. 없으면 null(자동 기록 안 함)
+  //   (2026-12-09 대표 지시 "린넨 투입량을 실제로 룸메이드가 직접 기입하는 걸로 전체 변경") 기준표 기본값을 자동으로 남기지 않는다 — 센 값(st.lnIn)만.
+  //   std = 센 값이 기본값과 같음 · edit = 다름. 센 값이 없으면 null(미입력, 예: 프론트 · 관리자가 대신 누른 완료)
   function lnPick(x) {
-    const d = lnDef(x), e = (st.lnEdit || {})[x.id], c = x.type === "out" ? lnOfStamp(x.s && x.s.cleaned) : null;
-    if (e) return Object.assign({ mode: d.v && lnSame(e, d.v) ? "std" : "edit" }, e);
+    const d = lnDef(x), i = (st.lnIn || {})[x.id], e = i ? i.ln : (st.lnEdit || {})[x.id], c = x.type === "out" ? lnOfStamp(x.s && x.s.cleaned) : null;
+    if (e) return Object.assign({ mode: !d.v || lnSame(e, d.v) ? "std" : "edit" }, e);   // 기본값이 없는 방(인실 모름)은 비교할 것이 없어 std
     if (c) return c;
-    return d.v ? Object.assign({ mode: "std" }, d.v) : null;
+    return null;
   }
   // [web] 2026-12-08 걷음(회수) 연결 — 계산은 web/hk-linen.js(OPS.HkLinen). 여기는 app.js 안쪽 값(투입 기본값 · 불출 · 예약표)을 넘기기만 한다
   //   숙박 시작 = 어제부터 거꾸로 예약표를 보아 처음 "입실 · 퇴실·입실"인 날 0시(최대 30일, 모르면 불출을 더하지 않음)
@@ -2762,16 +2765,38 @@
     return null;
   }
   const rcExtra = x => { if (!rcHas() || x.type !== "out") return null; const L = rcDelivOf(x.id); return L.length ? OPS.HkLinen.towels(L, x.id, rcSince(x.id)) : null; };
-  const rcPick = x => (rcHas() ? OPS.HkLinen.pick({ def: lnDef(x).v || null, out: x.type === "out", extra: rcExtra(x), edit: (st.rcEdit || {})[x.id], cleaned: x.s && x.s.cleaned }) : null);
+  const rcPick = x => { if (!rcHas()) return null; const i = (st.lnIn || {})[x.id], H = OPS.HkLinen, c = x.type === "out" ? H.ofStamp(x.s && x.s.cleaned) : null;
+    if (!i && !(st.rcEdit || {})[x.id] && !c) return null;   // 2026-12-09: 센 값 없으면 회수도 남기지 않음(자동 기본값 없음)
+    return H.pick({ def: lnDef(x).v || null, out: x.type === "out", extra: rcExtra(x), edit: i ? i.rc : (st.rcEdit || {})[x.id], cleaned: x.s && x.s.cleaned }); };
+  // [web] 2026-12-09 린넨 직접 입력(설계 3-5): 누가 · 언제 세는가. 키핑이 [청소 끝](퇴실) · [완료](재실, 또는 청소 끝 없이 완료한 퇴실)를 누를 때.
+  //   이번 청소에 넣는 품목이 하나도 없거나(요청만 · 수건/침구 없음) 해당 없는 방(창고 등)이면 세지 않는다
+  function lnNeed(x, act) {
+    if (!x || st.role !== "HK" || !OPS.HkLinen) return null;
+    if (act === "done" && x.type === "out" && x.s && x.s.cleaned && x.s.cleaned.lnc) return null;   // 청소 끝 때 이미 셈
+    if (!(act === "cleaned" || act === "done")) return null;
+    const d = lnDef(x); if (d.why === "na" || d.why === "cfg") return null;   // 기준표가 아직 없으면 린넨 기능 자체가 꺼진 상태(예전 화면 그대로) — 부서장이 기준표를 넣으면 시작
+    const w = lnWant(x); if (!w.tw && !w.bed) return null;
+    const def = d.v || null, rcDef = def ? OPS.HkLinen.rcDefault(def, x.type === "out", rcExtra(x)) : null;
+    return { want: { large: w.tw, small: w.tw, bed: w.bed }, def, rcDef };
+  }
+  function lnCountOpen(x, act) {
+    const n = lnNeed(x, act); if (!n) return false;
+    st.lnCnt = Object.assign({ id: x.id, act, title: rLabel(x.r), rc: { large: null, small: null, bed: null }, ln: { large: null, small: null, bed: null }, same: OPS.HkLinen.IN_MODE === "same" ? false : false }, n,
+      { act: act === "cleaned" ? "청소 끝" : "완료", svcAct: act });
+    $("dlgBody").innerHTML = OPS.HkLinen.countDlg(st.lnCnt);
+    if (!$("dlg").open) $("dlg").showModal();
+    return true;
+  }
   const lnWhy = d => (d.why === "cap" ? "인실 모르는 방 — 린넨 자동 기록 안 함" : d.why === "set" ? `${d.cap}인실 기본 수량 없음 — 린넨 자동 기록 안 함` : "");
   // 청소 줄의 린넨 한 줄(아직 완료 전인 방). 기준표가 아예 없으면 줄을 만들지 않는다(예전 화면 그대로 — 안내는 재고 화면 한 곳)
   function lnLine(x) {
     const d = lnDef(x), p = lnPick(x);
     if (d.why === "cfg" && !p) return "";
     if (d.why === "na" && !p) return "";
-    return `<span class="lnl${p ? "" : " no"}">${p ? `린넨 <b data-noi18n>${esc(lnTxt(p))}</b>${p.mode === "edit" ? " (고침)" : ""}${rcHas() ? esc(OPS.HkLinen.lineTxt(rcPick(x), rcExtra(x))) : ""}` : esc(lnWhy(d))}</span><button type="button" class="lnk lnbtn" data-lnedit="${esc(x.id)}">수량 고치기</button>`;
+    if (!p) { const w = lnWant(x); return d.why === "na" || (!w.tw && !w.bed) ? "" : `<span class="lnl no">${x.type === "out" ? "린넨: [청소 끝]을 누르면 걷은 것 · 넣은 것을 셉니다" : "린넨: [완료]를 누르면 걷은 것 · 넣은 것을 셉니다"}${d.v ? ` <span class="sub">(<span>기본</span> <span data-noi18n>${esc(lnTxt(d.v))}</span>)</span>` : ""}</span>`; }   // 2026-12-09 직접 입력: 미리 채우지 않음
+    return `<span class="lnl">린넨 <b data-noi18n>${esc(lnTxt(p))}</b>${p.mode === "edit" ? " (기본과 다름)" : ""}${rcHas() ? esc(OPS.HkLinen.lineTxt(rcPick(x), rcExtra(x))) : ""}</span>`;
   }
-  const lnDoneTxt = s => { const l = lnOfStamp(s); return l ? ` · 린넨 ${lnTxt(l)}${l.mode === "edit" ? " (고침)" : ""}${rcHas() ? OPS.HkLinen.lineTxt(OPS.HkLinen.ofStamp(s)) : ""}` : ""; };
+  const lnDoneTxt = s => { const l = lnOfStamp(s); return l ? ` · 린넨 ${lnTxt(l)}${l.mode === "edit" ? (s.lnc ? " (기본과 다름)" : " (고침)") : ""}${rcHas() ? OPS.HkLinen.lineTxt(OPS.HkLinen.ofStamp(s)) : ""}` : ""; };
   // [수량 고치기] 창: 품목마다 − 숫자 +. [이대로]를 눌러도 아직 저장되지 않는다 — 청소 끝 · 완료를 누를 때 도장과 함께 남는다
   function lnOpen(id) {
     const x = svcRows().find(y => y.id === id); if (!x) return;
@@ -2790,6 +2815,14 @@
   document.addEventListener("click", e => {
     const t = e.target.closest ? e.target : null; if (!t) return;
     const ed = t.closest("[data-lnedit]"); if (ed) { e.stopPropagation(); lnOpen(ed.dataset.lnedit); return; }
+    // [web] 2026-12-09 린넨 세기 창: 숫자 한 번 누르기 · 해당 없음 품목 [넣었음] · [회수와 같음] · [이대로 청소 끝/완료]
+    if (st.lnCnt && t.closest("#dlg")) {
+      const C = st.lnCnt, H = OPS.HkLinen, redraw = () => { $("dlgBody").innerHTML = H.countDlg(C); };
+      const pc = t.closest("[data-lnc]"); if (pc) { const [w, k, v] = pc.dataset.lnc.split("."); C[w][k] = +v; redraw(); return; }
+      const na = t.closest("[data-lncna]"); if (na) { const k = na.dataset.lncna.split(".")[1]; C.want[k] = true; redraw(); return; }
+      const sm = t.closest("[data-lncsame]"); if (sm) { C.same = sm.dataset.lncsame === "1"; redraw(); return; }
+      if (t.closest("[data-lncok]")) { const v = H.countVal(C); (st.lnIn || (st.lnIn = {}))[C.id] = v; const id = C.id, act = C.svcAct; st.lnCnt = null; $("dlg").close(); svcAct(act, id); return; }
+    }
     const pm = t.closest("[data-lnpm]"); if (pm && st.lnDraft) { const k = pm.dataset.lnpm; st.lnDraft[k] = lnNum(st.lnDraft[k] + (+pm.dataset.d)); const b = $("lnv-" + k); if (b) b.textContent = st.lnDraft[k]; return; }
     if (t.closest("[data-lnok]") && st.lnDraft) { const D = st.lnDraft; (st.lnEdit || (st.lnEdit = {}))[D.id] = { large: D.large, small: D.small, bed: D.bed }; if (D.rlarge != null) (st.rcEdit || (st.rcEdit = {}))[D.id] = { large: D.rlarge, small: D.rsmall, bed: D.rbed }; st.lnDraft = null; $("dlg").close(); render(); toast("수량을 고쳤습니다. 청소 끝 · 완료를 누르면 함께 기록됩니다.", "ok"); return; }
     if (t.closest("[data-lnreset]") && st.lnDraft) { if (st.lnEdit) delete st.lnEdit[st.lnDraft.id]; if (st.rcEdit) delete st.rcEdit[st.lnDraft.id]; st.lnDraft = null; $("dlg").close(); render(); toast("기본값으로 되돌렸습니다.", "ok"); return; }
@@ -2802,6 +2835,12 @@
     Object.values(st.svc || {}).forEach(s => { const stamp = s.done || s.cleaned; if (!stamp) return; const l = lnOfStamp(s.done) || lnOfStamp(s.cleaned); if (!l) { o.none++; return; } o.large += l.large; o.small += l.small; o.bed += l.bed; o.rooms++; if (l.mode === "edit") o.edit++; });
     return o;
   }
+  // [web] 2026-12-09 기본과 2개 넘게 다르게 센 방(설계 3-5 — 부서장 화면 모음). 직원이 센 값을 고치지 않고 부서장이 확인할 곳만 보인다
+  function lnDevCard() {
+    if (!OPS.HkLinen || !lnCan()) return "";
+    const M = boardM(), L = OPS.HkLinen.devToday(st.svc, id => { const r = (M.rooms || {})[id]; return r ? (multiB() ? (r.building || "") + " " : "") + r.no : id; });
+    return L.length ? `<div class="lndev" role="status"><p class="lnwarn">오늘 기본과 2개 넘게 다르게 센 방 <b>${L.length}</b>실 — 맞게 셌는지 확인합니다.</p><ul>${L.slice(0, 20).map(r => `<li><b data-noi18n>${esc(r.no)}</b> <span data-noi18n>${esc(r.txt)}</span>${r.by ? ` <span class="sub">${esc(r.by)}</span>` : ""}</li>`).join("")}</ul></div>` : "";
+  }
   function lnMissing(M) { return Object.keys(M.rooms).filter(id => lnTypeRaw(lnTypeOf(M.rooms[id])) == null).map(id => M.rooms[id]); }
   // 지금 객실에 있는 타입 목록(방 수 많은 순): cur = 저장된 인실(null = 안 정함) · guess = 이름에서 미리 채울 값
   function lnTypes(M) {
@@ -2813,7 +2852,7 @@
   function lnCard(M) {
     const can = lnCan(), has = !!st.lnCfg && lnHasSets(), miss = lnMissing(M), T = lnToday(), TY = lnTypes(M);
     const noType = miss.filter(r => !lnTypeOf(r)), noMap = miss.length - noType.length;
-    const tot = T ? `<p class="lntot">오늘 객실 투입(청소 기록 합계): <b data-noi18n>${esc(lnTxt(T))}</b> · ${T.rooms}실${T.edit ? ` (고침 ${T.edit}실)` : ""}${T.none ? ` · <span class="warnt">미입력 ${T.none}실</span>` : ""}${OPS.HkLinen ? `<span class="lnrc">${esc(OPS.HkLinen.rcTodayTxt(OPS.HkLinen.rcToday(st.svc)))}</span>` : ""}</p>` : "";   // [web] 2026-12-08 걷음 합계(web/hk-linen.js)
+    const tot = T ? `<p class="lntot">오늘 객실 투입(청소 기록 합계): <b data-noi18n>${esc(lnTxt(T))}</b> · ${T.rooms}실${T.edit ? ` (고침 ${T.edit}실)` : ""}${T.none ? ` · <span class="warnt">미입력 ${T.none}실</span>` : ""}${OPS.HkLinen ? `<span class="lnrc">${esc(OPS.HkLinen.rcTodayTxt(OPS.HkLinen.rcToday(st.svc)))}</span>` : ""}</p>${lnDevCard()}` : "";   // [web] 2026-12-08 걷음 합계(web/hk-linen.js)
     const warn = !has ? `<p class="lnwarn" role="status">린넨 기준표 없음 — 청소 완료 때 린넨이 자동으로 기록되지 않습니다.${can ? " 아래 인실별 기본 수량을 넣어 주십시오." : " 키핑 부서장이 넣습니다."}</p>`
       : miss.length ? `<p class="lnwarn" role="status">인실 모르는 방 <b>${miss.length}</b>실 — 이 방들은 린넨을 자동으로 기록하지 않습니다.${noMap ? ` 인실을 정하지 않은 타입 ${noMap}실은 아래 표에서 정합니다.` : ""}${noType.length ? ` 타입이 빈 방 ${noType.length}실은 예약표에 타입을 적어 다시 올리면 채워집니다 <span class="hvnos" data-noi18n>(${esc(lnRoomNos(noType))})</span>.` : ""}</p>` : `<p class="okline">모든 객실의 인실을 압니다.</p>`;
     const setRows = LN_CAPS.map(n => { const s = lnSetOf(n) || {}; return `<tr><th scope="row">${n}인실</th>${LN_ITEMS.map(([k, name]) => `<td>${can ? `<input type="number" inputmode="numeric" min="0" max="20" id="lns-${n}-${k}" value="${s[k] == null ? "" : s[k]}" aria-label="${n}인실 ${name}">` : `<span data-noi18n>${s[k] == null ? "—" : s[k]}</span>`}</td>`).join("")}</tr>`; }).join("");
@@ -2852,6 +2891,11 @@
     try { const doc = await OPS.Svc.setDirty(T, id, cur, actor(), on); if (doc) st.svc[id] = Object.assign({ id: OPS.Svc.sid(T, id) }, doc); render(); toast(on ? "더티룸으로 기록했습니다 · 청소 정산에 재실 청소 1 + 배달 1로 들어갑니다(본관 = D 재실 2회)." : "더티룸 표시를 취소했습니다 · 청소 정산에서 배달 1이 빠집니다.", "ok"); }
     catch (err) { flash(err.message || String(err)); }
   }, true);
+  // [web] 2026-12-09 린넨 사용량 [일 | 주 | 월] 보기(대표 "린넨 관리 주별로") — 화면 상태만, 저장 없음
+  document.addEventListener("click", e => {
+    const t = e.target.closest && e.target.closest("[data-hkview]"); if (!t || !OPS.HkLinen) return;
+    st.hkView = t.dataset.hkview; render();
+  });
   // [web] 2026-12-08 린넨 CSV 내려받기(설계 docs/자료-내보내기-CSV-설계.md 3장 1 · 2번). 자료 · 기간 칩 → [CSV 내려받기]
   //   객실별 투입 · 걷음은 기간의 날짜마다 청소 기록을 "다 받았을 때만" 불러온다(loadDayStrict) — 하루라도 실패하면 파일을 만들지 않는다(원칙 8)
   document.addEventListener("click", async e => {
@@ -2864,6 +2908,7 @@
     try {
       let rows, cols, title;
       if (c.k === "use") { rows = H.useRows(st.snaps, from, to); cols = H.USE_COLS; title = "린넨사용량"; }
+      else if (c.k === "wk" || c.k === "mo") { rows = H.perRows(st.snaps, c.k === "wk" ? "w" : "m", from, to); cols = H.PER_COLS; title = c.k === "wk" ? "린넨주별" : "린넨월별"; }
       else {
         c.busy = true; render();
         const per = {}, M = boardM(), roomOf = id => { const r = (M.rooms || {})[id]; return r ? { bld: r.building || bName(r.b) || "", no: r.no } : null; };
@@ -2871,7 +2916,7 @@
         rows = H.rcRows(per, roomOf); cols = H.RC_COLS; title = "린넨투입걷음";
       }
       const r = OPS.Csv.download({ kind: "linen-" + c.k, title, from, to, cols, rows });
-      toast(`✓ ${c.k === "use" ? "린넨 사용량" : "객실별 투입 · 걷음"} ${pt} · ${r.n}줄을 CSV로 저장했습니다(엑셀에서 열기).`, "ok");
+      toast(`✓ ${c.k === "use" ? "린넨 사용량" : (H.CSV_KINDS.find(x => x[0] === c.k) || [])[1] || ""} ${pt} · ${r.n}줄을 CSV로 저장했습니다(엑셀에서 열기).`, "ok");
     } catch (err) { flash((err && err.message) || String(err)); }
     finally { c.busy = false; render(); }
   });
@@ -3003,7 +3048,7 @@
     // [web] 불출 요청·처리는 작업대로 옮겼다. 여기는 재고와 분실물(보관 대장)만
     const dOpen = st.deliv.filter(D.isOpen).length;
     const toHub = `<p class="sub" style="margin:0 0 12px">불출 요청과 처리는 <button type="button" class="lnk" data-tab="work">작업대</button>에서 합니다${dOpen ? ` · 지금 진행 중 ${dOpen}건` : ""}. 끝난 불출은 <button type="button" class="lnk" data-tab="rooms" data-ak="deliv">보관함</button>에 모입니다.</p>`;
-    return toHub + stock + csvBox("deliv", "불출 기록") + lnCard(M) + (OPS.HkLinen && hkUseCan() ? OPS.HkLinen.usageCard(st.snaps, OPS.Csv && OPS.Csv.allowed() ? Object.assign({ k: "rc", p: "30" }, st.hkCsv) : null) : "") + lostCard;
+    return toHub + stock + csvBox("deliv", "불출 기록") + lnCard(M) + (OPS.HkLinen && hkUseCan() ? OPS.HkLinen.usageCard(st.snaps, OPS.Csv && OPS.Csv.allowed() ? Object.assign({ k: "rc", p: "30" }, st.hkCsv) : null, st.hkView) : "") + lostCard;
   }
   async function deskSubmit(f) {
     const D = OPS.Desk, a = actor();
@@ -3273,8 +3318,12 @@
 
   // [web] 2026-12-07 청소 정산 자동: 완료를 누르는 순간 화면에 보이는 청소 종류(kChip과 같은 값) · 객실 마스터의 객실구분.
   //   청소 대상 목록에 없는 방은 종류를 추측하지 않고 비운다. 업체는 지점에 한 곳이라 여기 남기지 않는다(정산 화면이 설정에서 읽음)
-  const doneSnapOf = (id, room) => { const x = svcRows().find(y => y.id === id); return { kind: x ? x.kind : "", rtype: sheetTypeOf(id) || (room && room.type) || "", ln: x ? lnPick(x) : null, rc: x && lnPick(x) ? rcPick(x) : null, dirty: !!(x && x.type !== "out" && (st.dirtyPick || {})[id]) }; };   // dirty = [더티룸](2026-12-08, 재실 방만)   // ln = 린넨 투입(기준표 기본값 또는 고친 값, 없으면 null)
+  const doneSnapOf = (id, room) => { const x = svcRows().find(y => y.id === id); return { kind: x ? x.kind : "", rtype: sheetTypeOf(id) || (room && room.type) || "", ln: x ? lnPick(x) : null, rc: x && lnPick(x) ? rcPick(x) : null, lnc: x ? lncOf(x) : null, dirty: !!(x && x.type !== "out" && (st.dirtyPick || {})[id]) }; };   // dirty = [더티룸](2026-12-08, 재실 방만)   // ln = 린넨 투입(기준표 기본값 또는 고친 값, 없으면 null)
+  // 센 값(st.lnIn) → 도장의 lnc · 퇴실 방 완료는 청소 끝 도장의 lnc를 그대로
+  const lncOf = x => { const i = (st.lnIn || {})[x.id]; if (i) return { m: i.m, dev: i.dev }; const c = x.type === "out" && x.s && x.s.cleaned && x.s.cleaned.lnc; return c || null; };
   async function svcAct(act, id, el) {
+    // [web] 2026-12-09 린넨 직접 입력: 키핑이 청소 끝 · 완료를 누르면 먼저 세는 창(센 뒤 창의 [이대로 …]가 이 함수를 다시 부른다)
+    if ((act === "cleaned" || act === "done") && !(st.lnIn || {})[id] && !pastBlock()) { const x0 = svcRows().find(y => y.id === id); if (lnCountOpen(x0, act)) return; }
     const cur = st.svc[id] || null, a = actor(), T = st.rdate, S = OPS.Svc;
     const room = boardM().rooms[id];
     if (act !== "close" && pastBlock()) { st.svcEdit = null; return; }   // [web] 2026-12-09 결정 96: 이틀 전 날짜는 보기만
@@ -3341,7 +3390,7 @@
       if (doc) {
         st.svc[id] = Object.assign({ id: OPS.Svc.sid(T, id) }, doc);
         st.okMsg = act === "vipset" ? "" : fieldSimple() ? fsOkText(act, id, room) : svcOkText(act, id, room, doc, T);
-        if (act === "done" || act === "cleaned") { if (st.okMsg) st.okMsg += lnDoneTxt(doc && doc[act]); if (st.lnEdit) delete st.lnEdit[id]; if (st.rcEdit) delete st.rcEdit[id]; if (act === "done" && st.dirtyPick && st.dirtyPick[id]) { delete st.dirtyPick[id]; if (st.okMsg && doc && doc.done && doc.done.dirty) st.okMsg += " · 더티룸(정산: 재실 청소 1 + 배달 1)"; } }   // [web] 2026-12-07 린넨 투입: 누른 뒤 한 줄에 무엇이 기록됐는지 · 고친 값은 도장에 남았으니 비운다   // VIP 지정은 위에서 따로 알림
+        if (act === "done" || act === "cleaned") { if (st.okMsg) st.okMsg += lnDoneTxt(doc && doc[act]); if (st.lnEdit) delete st.lnEdit[id]; if (st.rcEdit) delete st.rcEdit[id]; if (st.lnIn) delete st.lnIn[id]; if (act === "done" && st.dirtyPick && st.dirtyPick[id]) { delete st.dirtyPick[id]; if (st.okMsg && doc && doc.done && doc.done.dirty) st.okMsg += " · 더티룸(정산: 재실 청소 1 + 배달 1)"; } }   // [web] 2026-12-07 린넨 투입: 누른 뒤 한 줄에 무엇이 기록됐는지 · 고친 값은 도장에 남았으니 비운다   // VIP 지정은 위에서 따로 알림
         render();
         const mvd = st.movedMsg; st.movedMsg = null;   // 저장 직후 다른 화면 갱신이 먼저 "옮겨졌습니다"를 띄웠으면 합친다
         if (st.okMsg && mvd && Date.now() - mvd.at < 2500 && st.okMsg.indexOf(mvd.mv) < 0) st.okMsg += " · " + mvd.mv;

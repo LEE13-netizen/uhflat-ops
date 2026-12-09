@@ -1,9 +1,10 @@
 // 2026-12-08 키핑 린넨 · 세탁 고도화 A단계 — 걷음(회수) 자동 기록 · 하루 마감 칸 · 린넨 사용량(OCC) (docs/키핑-린넨세탁-고도화-설계.md 3 · 5 · 12장, web/hk-linen.js)
 //   DB 변경 없음. 걷음은 청소 끝 · 완료 도장 안의 rc 칸(기존 투입 칸 옆)
-//   ① 재실 일반 청소: 걷음 = 넣은 수와 같음 → 완료 1번에 rc(std) 기록(추가 누름 0)
-//   ② 퇴실 청소: 걷음 = 인실 기본 + 이번 숙박 중 완료된 불출 수건(숙박 전 · 취소 불출은 빼고) · 줄에 "불출 n장 포함" · 청소 끝 → 입실 가능 때 그대로 따라감
-//   ③ [수량 고치기]에서 걷음만 고침 → rc = edit, 투입은 std 그대로
-//   ④ 인실 모르는 방 = 투입처럼 걷음도 기록 안 함(미입력)
+//   (2026-12-09 대표 지시로 바뀜) 걷음은 룸메이드가 센 값을 직접 넣는다. 기본값(인실 기본 + 이번 숙박 불출)은 세기 창의 참고 "기본 n"과 ±2 비교에만 쓴다
+//   ① 재실 일반 청소: 센 걷음 = 기본과 같음 → rc std
+//   ② 퇴실 청소: 참고 기본 = 인실 기본 + 이번 숙박 중 완료된 불출 수건(숙박 전 · 취소 불출은 빼고) · 청소 끝 → 입실 가능 때 그대로 따라감
+//   ③ 걷음을 기본과 다르게 셈 → rc = edit
+//   ④ 인실 모르는 방도 센 값이 남음(참고 기본 없음)
 //   ⑤ 순수 계산: 하루 마감 칸(snapFields) · 사용량 표(usage)의 튀는 날 · 비교할 날 부족 · 예전 마감 기록 = 자료 없음
 //   ⑥ 재고 화면 「린넨 사용량」 카드: 키핑에게 보임 · 프론트 일반에게 안 보임
 //   시험 자료 · 수량은 지어낸 값
@@ -47,38 +48,45 @@ const prep = (page, steps) => page.evaluate(async ([D, steps]) => {
     ['FO', 'request', U1, { from: '11:00', to: '13:00', kinds: ['정비'], memo: '' }], ['FO', 'checkout', O1], ['HK', 'start', O1]]);
   await go(page, 'svc'); await page.waitForTimeout(700);
 
+  const tap = sel => page.locator('#dlg ' + sel).click();
+  const refs = () => page.evaluate(() => [...document.querySelectorAll('#dlg .lncr')].slice(0, 3).map(r => (r.querySelector('.lnref [data-noi18n]') || {}).textContent || (r.classList.contains('na') ? 'na' : '-')).join(','));
   // ① 재실 일반 청소
   let l = await lnOf(page, S1);
-  rec('①-1 재실 줄: 넣음 옆에 "걷음 큰수건 2 · 작은수건 2 · 침구 0"(일반 청소 = 수건만, 넣은 수와 같음)', l && /걷음 큰수건 2 · 작은수건 2 · 침구 0/.test(l) && !/포함/.test(l), l);
-  await page.locator(`.srow [data-svc="done"][data-id="${S1}"]`).click(); await page.waitForTimeout(600);
+  rec('①-1 재실 줄: 미리 채운 걷음 없음 · "린넨: [완료]를 누르면 걷은 것 · 넣은 것을 셉니다"', l && /린넨: \[완료\]를 누르면/.test(l) && !/걷음 큰수건/.test(l), l);
+  await page.locator(`.srow [data-svc="done"][data-id="${S1}"]`).click(); await page.waitForTimeout(400);
+  let rf = await refs();
+  await tap('[data-lnc="rc.large.2"]'); await tap('[data-lnc="rc.small.2"]'); await tap('[data-lncsame="1"]'); await tap('[data-lncok]'); await page.waitForTimeout(600);
   let d = await svcDoc(page, S1);
-  rec('①-2 완료 1번 → 도장에 rc = 큰2 작2 침구0 · std(추가 누름 0) · 투입 ln도 그대로', d && d.done && JSON.stringify(d.done.rc) === JSON.stringify({ large: 2, small: 2, bed: 0, m: 'std' }) && d.done.ln === 'std', JSON.stringify(d && d.done));
+  rec('①-2 세기 창 참고 기본 2,2,해당 없음 → 센 값 2 · 2 → rc = 큰2 작2 침구0 · std · 투입 ln std', rf === '2,2,na' && d && d.done && JSON.stringify(d.done.rc) === JSON.stringify({ large: 2, small: 2, bed: 0, m: 'std' }) && d.done.ln === 'std', `${rf} / ${JSON.stringify(d && d.done)}`);
 
   // ② 퇴실 청소 + 불출
   l = await lnOf(page, O1);
-  rec('②-1 퇴실 줄: 걷음 = 인실 기본(큰2 작2 침구1) + 이번 숙박 불출(큰1 작1) = 큰3 작3 침구1 · "불출 2장 포함" · 숙박 전 · 취소 불출은 빠짐', l && /걷음 큰수건 3 · 작은수건 3 · 침구 1/.test(l) && /불출 2장 포함/.test(l), l);
-  await page.locator(`.srow [data-svc="cleaned"][data-id="${O1}"]`).click(); await page.waitForTimeout(600);
+  rec('②-1 퇴실 줄: "린넨: [청소 끝]을 누르면 …" · 참고 투입 기본(큰2 작2 침구1)', l && /린넨: \[청소 끝\]을 누르면/.test(l) && /기본 큰수건 2 · 작은수건 2 · 침구 1/.test(l), l);
+  await page.locator(`.srow [data-svc="cleaned"][data-id="${O1}"]`).click(); await page.waitForTimeout(400);
+  rf = await refs();
+  rec('②-2 세기 창 걷음 참고 기본 = 인실 기본 + 이번 숙박 불출(큰1 작1) = 3,3,1(숙박 전 · 취소 불출은 빠짐)', rf === '3,3,1', rf);
+  await tap('[data-lnc="rc.large.3"]'); await tap('[data-lnc="rc.small.3"]'); await tap('[data-lnc="rc.bed.1"]');
+  await tap('[data-lnc="ln.large.2"]'); await tap('[data-lnc="ln.small.2"]'); await tap('[data-lnc="ln.bed.1"]'); await tap('[data-lncok]'); await page.waitForTimeout(600);
   d = await svcDoc(page, O1);
-  rec('②-2 청소 끝 → 청소 끝 도장에 rc 큰3 작3 침구1 · std', d && d.cleaned && JSON.stringify(d.cleaned.rc) === JSON.stringify({ large: 3, small: 3, bed: 1, m: 'std' }), JSON.stringify(d && d.cleaned && d.cleaned.rc));
+  rec('②-3 청소 끝 → rc 큰3 작3 침구1 · std(참고 기본과 같음) · 투입 2 · 2 · 1 std · lnc each', d && d.cleaned && JSON.stringify(d.cleaned.rc) === JSON.stringify({ large: 3, small: 3, bed: 1, m: 'std' }) && d.cleaned.ln === 'std' && d.cleaned.lnc.m === 'each', JSON.stringify(d && d.cleaned));
   const rd = page.locator(`.srow [data-svc="done"][data-id="${O1}"]`);
   if (await rd.count()) { await rd.click(); await page.waitForTimeout(600); }
   d = await svcDoc(page, O1);
-  rec('②-3 입실 가능 → 완료 도장에 같은 걷음이 따라감(다시 입력 없음)', d && d.done && JSON.stringify(d.done.rc) === JSON.stringify({ large: 3, small: 3, bed: 1, m: 'std' }), JSON.stringify(d && d.done && d.done.rc));
+  rec('②-4 입실 가능 → 완료 도장에 같은 걷음이 따라감(다시 세지 않음)', d && d.done && JSON.stringify(d.done.rc) === JSON.stringify({ large: 3, small: 3, bed: 1, m: 'std' }), JSON.stringify(d && d.done && d.done.rc));
 
-  // ③ 걷음만 고치기
-  await page.locator(`.srow [data-lnedit="${S2}"]`).click(); await page.waitForTimeout(400);
-  const rows = await page.evaluate(() => [...document.querySelectorAll('#dlgBody [data-lnpm]')].map(x => x.dataset.lnpm + x.dataset.d));
-  rec('③-1 [수량 고치기] 창에 걷음 줄(큰수건 · 작은수건 · 침구 세트 ±)이 같이 있음', ['rlarge-1', 'rlarge1', 'rsmall-1', 'rbed1'].every(k => rows.includes(k)) && /걷음/.test(await page.locator('#dlgBody').textContent()), rows.join(','));
-  await page.locator('#dlgBody [data-lnpm="rlarge"][data-d="-1"]').click(); await page.locator('#dlgBody [data-lnok]').click(); await page.waitForTimeout(400);
-  l = await lnOf(page, S2);
-  await page.locator(`.srow [data-svc="done"][data-id="${S2}"]`).click(); await page.waitForTimeout(600);
-  d = await svcDoc(page, S2);
-  rec('③-2 걷음 큰수건 −1 → [이대로] → 완료: rc = 큰1 · edit, 투입은 std 그대로 · 줄에 "(고침)"', d && d.done && JSON.stringify(d.done.rc) === JSON.stringify({ large: 1, small: 2, bed: 0, m: 'edit' }) && d.done.ln === 'std' && /걷음 큰수건 1 · 작은수건 2 · 침구 0 \(고침\)/.test(l || ''), `${l} / ${JSON.stringify(d && d.done && d.done.rc)}`);
+  // ③ 걷음을 기본과 다르게
+  await page.locator(`.srow [data-svc="done"][data-id="${S2}"]`).click(); await page.waitForTimeout(400);
+  await tap('[data-lnc="rc.large.1"]'); await tap('[data-lnc="rc.small.2"]'); await tap('[data-lncsame="1"]'); await tap('[data-lncok]'); await page.waitForTimeout(600);
+  d = await svcDoc(page, S2); l = await page.evaluate(id => { const x = [...document.querySelectorAll('.srow')].find(r => r.querySelector(`[data-id="${id}"]`)); return x ? x.textContent.replace(/\s+/g, ' ') : ''; }, S2);
+  rec('③ 걷음 큰수건 1(기본 2) → rc = 큰1 · edit · 투입 = 회수와 같음(1 · 2) edit · 1개 차이는 "크게 다름" 아님', d && d.done && JSON.stringify(d.done.rc) === JSON.stringify({ large: 1, small: 2, bed: 0, m: 'edit' }) && d.done.ln === 'edit' && d.done.large === 1 && d.done.lnc.dev.length === 0, `${JSON.stringify(d && d.done)}`);
 
   // ④ 인실 모르는 방
-  await page.locator(`.srow [data-svc="done"][data-id="${U1}"]`).click(); await page.waitForTimeout(600);
+  await page.locator(`.srow [data-svc="done"][data-id="${U1}"]`).click(); await page.waitForTimeout(400);
+  rf = await refs();
+  const bedU = rf.endsWith('na') ? 0 : 1;   // 이 방의 청소 종류(전체재실이면 침구도 셈)
+  await tap('[data-lnc="rc.large.1"]'); await tap('[data-lnc="rc.small.1"]'); if (bedU) await tap('[data-lnc="rc.bed.1"]'); await tap('[data-lncsame="1"]'); await tap('[data-lncok]'); await page.waitForTimeout(600);
   d = await svcDoc(page, U1);
-  rec('④ 인실 모르는 방: 완료는 저장되고 투입 · 걷음 모두 기록 안 함(미입력)', d && d.done && d.done.rc === undefined && d.done.ln === undefined, JSON.stringify(d && d.done));
+  rec('④ 인실 모르는 방: 참고 기본 없음 · 센 값이 남음(rc 1 · 1 · std, 투입 = 회수)', /^-,-,(-|na)$/.test(rf) && d && d.done && JSON.stringify(d.done.rc) === JSON.stringify({ large: 1, small: 1, bed: bedU, m: 'std' }) && d.done.large === 1 && d.done.bed === bedU, `${rf} / ${JSON.stringify(d && d.done)}`);
 
   // ⑤ 순수 계산
   const calc = await page.evaluate(() => {

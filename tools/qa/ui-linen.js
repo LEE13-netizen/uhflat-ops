@@ -1,13 +1,12 @@
-// 2026-12-07 린넨 투입 자동 기록(2026-12-06 대표 결정) — DB 변경 없음(기준표 저장 규칙 0031은 이미 있음)
-//   청소 끝 · 완료를 누르면 그 객실 인실(n인실)의 기본 수량이 도장 안에 같이 남는다(추가 누름 0). 다를 때만 [수량 고치기].
-//   (2026-12-08 대표 결정) 인실은 객실마다 정하지 않고 객실 타입(예약표 시트의 타입)으로 안다 — 기준표의 "타입 → 인실" 연결표
-//   ① 기준표가 없을 때: 화면은 예전 그대로(수건 고르는 칸) · 재고 화면에 "린넨 기준표 없음" · 완료해도 린넨 표시 없음(미입력)
-//   ② 기준표(재고 화면): 인실별 기본 수량 저장 · 객실 타입별 인실(타입 수만큼만 · 이름의 "n인"은 미리 채움 — 저장해야 적용) · "인실 모르는 방 n실" 경고(타입이 빈 방 포함)
-//   ③ 전체 화면 청소 줄: 린넨 한 줄(일반 청소 = 수건만 / 전체 청소 = 수건 + 침구) → 완료 1번 = 기본값 그대로 기록(std)
-//   ④ [수량 고치기] → + → [이대로] → 완료 = 고친 값(edit) · 인실 모르는 방은 자동 기록 안 함(그렇게 표시)
-//   ⑤ 퇴실 방: 청소 끝에 기록 → 입실 가능 때 그 값이 그대로 따라감
-//   ⑥ 룸메이드 단순 화면(휴대폰): 카드에 린넨 한 줄 · 큰 단추 1번에 자동 기록 · 누른 뒤 한 줄 · 가로 넘침 없음 · 영문
-//   ⑦ 재고 화면 "오늘 객실 투입" 합계 · 미입력 수 · 프론트는 기준표를 고칠 수 없음(칸 없음 · 서버 규칙 흉내 거절)
+// 2026-12-07 린넨 투입 기록 → 2026-12-09 대표 지시로 "룸메이드가 실제로 센 값을 직접 입력"으로 바꿈(Ops 질문 122 = 나 · 123 = 가 · 124 = 가) — DB 변경 없음
+//   (2026-12-08 대표 결정) 인실은 객실 타입(예약표 시트의 타입)으로 안다 — 기준표의 "타입 → 인실" 연결표
+//   ① 기준표가 없을 때: 화면은 예전 그대로(수건 고르는 칸) · 재고 화면에 "린넨 기준표 없음" · 완료해도 린넨 표시 없음(미입력) · 세기 창도 안 뜸
+//   ② 기준표(재고 화면): 인실별 기본 수량 저장 · 객실 타입별 인실 · "인실 모르는 방 n실" 경고
+//   ③ 재실 청소 줄: "린넨: [완료]를 누르면 … 셉니다 (기본 …)" → [완료] = 세기 창(회수 3칸 직접 · 해당 없는 품목은 "해당 없음 · 0" · [회수와 같음]) → [이대로 완료]
+//   ④ 투입을 다르게 · 기본과 2개 넘게 다르면 부서장 화면 모음 · 창을 닫으면 저장 안 됨 · 인실 모르는 방도 센 값이 남음
+//   ⑤ 퇴실 방: [청소 끝]에서 세고 → [입실 가능] 때 그 값이 그대로 따라감(다시 세지 않음)
+//   ⑥ 룸메이드 단순 화면(휴대폰 · 영문): 큰 단추 → 세기 창 → 저장 · 누른 뒤 한 줄 · 가로 넘침 없음
+//   ⑦ 재고 화면 "오늘 객실 투입" 합계 · 미입력 수 · 프론트는 기준표를 고칠 수 없음
 //   시험 자료 · 수량은 지어낸 값. 로컬 저장 + 서버 규칙 흉내(guard-shim) — 실제 서버 · 실제 계정은 보지 않는다
 const { open, chromium, go } = require('./ui-common.js');
 const D = '2026-12-02';
@@ -84,54 +83,74 @@ const rowOf = (page, id) => page.evaluate(id => { const b = document.querySelect
   const over = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
   rec('②-8 기준표 카드 가로 넘침 없음(데스크톱)', !over, '');
 
-  // ③ 전체 화면 청소 줄
+  // ③ 재실 청소 줄 · 세기 창
   await go(page, 'svc'); await page.waitForTimeout(700);
   r1 = await rowOf(page, S1); let r2 = await rowOf(page, S2);
-  rec('③-1 일반 청소(2인실): "린넨 큰수건 2 · 작은수건 2 · 침구 0" + [수량 고치기] · 수건 고르는 칸은 없어짐', r1 && /린넨 큰수건 2 · 작은수건 2 · 침구 0/.test(r1.ln) && r1.edit && r1.sel === 0, r1 ? r1.ln : '줄 없음');
-  rec('③-2 전체 청소(4인실): 수건 + 침구 "큰수건 4 · 작은수건 4 · 침구 2"', r2 && /린넨 큰수건 4 · 작은수건 4 · 침구 2/.test(r2.ln), r2 ? r2.ln : '줄 없음');
-  await page.locator(`.srow [data-svc="done"][data-id="${S1}"]`).click(); await page.waitForTimeout(600);
+  rec('③-1 일반 청소(2인실): "린넨: [완료]를 누르면 … 셉니다 (기본 큰수건 2 · 작은수건 2 · 침구 0)" · 수건 고르는 칸 · [수량 고치기] 없음', r1 && /린넨: \[완료\]를 누르면 걷은 것 · 넣은 것을 셉니다/.test(r1.ln) && /기본 큰수건 2 · 작은수건 2 · 침구 0/.test(r1.ln) && !r1.edit && r1.sel === 0, r1 ? r1.ln : '줄 없음');
+  rec('③-2 전체 청소(4인실): 참고 기본 "큰수건 4 · 작은수건 4 · 침구 2"', r2 && /기본 큰수건 4 · 작은수건 4 · 침구 2/.test(r2.ln), r2 ? r2.ln : '줄 없음');
+  const dlgT = p => p.evaluate(() => { const d = document.getElementById('dlg'); const ok = d.querySelector('[data-lncok]'), sm = d.querySelector('[data-lncsame="1"]');
+    return { open: d.open, t: d.textContent.replace(/\s+/g, ' '), ok: ok ? { dis: ok.disabled, t: ok.textContent.trim() } : null, same: sm ? !sm.disabled : null, na: [...d.querySelectorAll('.lncr.na')].length, pads: [...d.querySelectorAll('.lnpad')].map(x => Math.round(x.getBoundingClientRect().height)) }; });
+  const tap = (p, sel) => p.locator('#dlg ' + sel).click();
+  let taps = 0; const T1 = async (p, sel) => { taps++; await tap(p, sel); };
+  await page.locator(`.srow [data-svc="done"][data-id="${S1}"]`).click(); taps = 1; await page.waitForTimeout(400);
+  let dg = await dlgT(page);
+  rec('③-3 [완료] → 세기 창(저장 전) · 기본은 참고로만 · 침구는 "이번 청소 해당 없음 · 0" · 숫자 칸 44px 이상 · [이대로 완료] 막힘 · [회수와 같음] 막힘', dg.open && /린넨 세기/.test(dg.t) && dg.na === 2 && dg.pads.length && dg.pads.every(h => h >= 44) && dg.ok && dg.ok.dis && /걷은 수를 모두 누르세요/.test(dg.ok.t) && dg.same === false && !((await svcDoc(page, S1)) || {}).done, `${dg.ok && dg.ok.t} · 해당 없음 ${dg.na}`);
+  await T1(page, '[data-lnc="rc.large.2"]'); await T1(page, '[data-lnc="rc.small.2"]'); dg = await dlgT(page);
+  rec('③-4 걷은 수 2칸을 모두 누르면 [회수와 같음] 켜짐(그 전엔 막힘)', dg.same === true && dg.ok.dis, dg.ok.t);
+  await T1(page, '[data-lncsame="1"]'); dg = await dlgT(page);
+  rec('③-5 [회수와 같음] → "투입 = 회수와 같음 큰수건 2 · 작은수건 2" · [이대로 완료] 켜짐', /투입 = 회수와 같음 큰수건 2 · 작은수건 2/.test(dg.t) && !dg.ok.dis && /이대로 완료/.test(dg.ok.t), dg.ok.t);
+  await T1(page, '[data-lncok]'); await page.waitForTimeout(700);
   d = await svcDoc(page, S1);
-  rec('③-3 [청소 완료] 1번 → 기본값 그대로 기록(std) · 추가 누름 0 · 이력 글에 린넨', d && d.done && d.done.ln === 'std' && d.done.large === 2 && d.done.small === 2 && d.done.bed === 0 && /린넨 큰2 작2 침구0/.test(JSON.stringify(d.log || [])), JSON.stringify(d && d.done));
+  rec(`③-6 저장: 투입 std(2 · 2 · 0) · 회수(2 · 2 · 0) · lnc same · 기본과 다름 없음 — 한 방 누름 ${taps}번(완료 1 + 숫자 2 + 회수와 같음 1 + 이대로 1)`, d && d.done && d.done.ln === 'std' && d.done.large === 2 && d.done.small === 2 && d.done.bed === 0 && d.done.rc && d.done.rc.large === 2 && d.done.rc.small === 2 && d.done.rc.bed === 0 && d.done.lnc && d.done.lnc.m === 'same' && d.done.lnc.dev.length === 0 && taps === 5, JSON.stringify(d && d.done));
   const doneT = await page.evaluate(id => { const x = [...document.querySelectorAll('.srow')].find(r => r.querySelector(`[data-id="${id}"]`)); return x ? x.textContent.replace(/\s+/g, ' ') : ''; }, S1);
-  rec('③-4 완료된 줄에 무엇이 기록됐는지 보임', /린넨 큰수건 2 · 작은수건 2 · 침구 0/.test(doneT), (doneT.match(/완료.{0,80}/) || [''])[0]);
+  rec('③-7 완료된 줄에 무엇이 기록됐는지 보임', /린넨 큰수건 2 · 작은수건 2 · 침구 0/.test(doneT), (doneT.match(/완료.{0,80}/) || [''])[0]);
 
-  // ④ 고치기 · 인실 모르는 방
-  await page.locator(`[data-lnedit="${S3}"]`).click(); await page.waitForTimeout(400);
-  const dl = await page.evaluate(() => { const d = document.getElementById('dlg'); return { open: d.open, t: d.textContent.replace(/\s+/g, ' '), pm: [...d.querySelectorAll('.lnpm:not([data-lnpm^="r"])')].map(x => Math.round(x.getBoundingClientRect().height)), ok: !!d.querySelector('[data-lnok]') }; });
-  rec('④-1 [수량 고치기] 창: 기본값 · 인실 표시 · 품목마다 − + (44px 이상) · [이대로]', dl.open && /기본값: 큰수건 2 · 작은수건 2 · 침구 [01] \(2인실\)/.test(dl.t) && dl.pm.length === 6 && dl.pm.every(h => h >= 44) && dl.ok, `${dl.pm.join(',')} · ${dl.t.slice(0, 90)}`);
-  const bed3 = +((dl.t.match(/기본값: 큰수건 2 · 작은수건 2 · 침구 (\d)/) || [])[1] || 0);   // 이 방의 청소 종류(청소표)에 따라 침구 기본값이 0 또는 1
-  await page.locator('[data-lnpm="large"][data-d="1"]').click(); await page.locator('[data-lnpm="small"][data-d="-1"]').click(); await page.locator('[data-lnok]').click(); await page.waitForTimeout(400);
-  let r3 = await rowOf(page, S3);
-  rec('④-2 [이대로] → 줄에 고친 값 "(고침)" · 아직 저장 전', r3 && new RegExp(`큰수건 3 · 작은수건 1 · 침구 ${bed3} \\(고침\\)`).test(r3.ln) && !((await svcDoc(page, S3)) || {}).done, r3 ? r3.ln : '');
-  await page.locator(`.srow [data-svc="done"][data-id="${S3}"]`).click(); await page.waitForTimeout(600);
+  // ④ 다르게 넣음 · 기본과 크게 다름 · 닫으면 저장 안 됨 · 인실 모르는 방
+  await page.locator(`.srow [data-svc="done"][data-id="${S3}"]`).click(); await page.waitForTimeout(400);
+  await tap(page, '[data-lnc="rc.large.6"]'); await page.locator('#dlgX').click(); await page.waitForTimeout(300);
+  rec('④-1 창을 닫으면(×) 완료도 린넨도 저장 안 됨', !((await svcDoc(page, S3)) || {}).done, '');
+  await page.locator(`.srow [data-svc="done"][data-id="${S3}"]`).click(); await page.waitForTimeout(400);
+  dg = await dlgT(page); const bed3 = dg.na === 2 ? 0 : 1;   // 이 방의 청소 종류(청소표)에 따라 침구가 들어가는지
+  rec('④-2 다시 열면 처음부터(앞서 누른 값 없음)', dg.ok.dis && dg.same === false, dg.ok.t);
+  await tap(page, '[data-lnc="rc.large.6"]'); await tap(page, '[data-lnc="rc.small.1"]'); if (bed3) await tap(page, '[data-lnc="rc.bed.1"]');
+  await tap(page, '[data-lnc="ln.large.3"]'); await tap(page, '[data-lnc="ln.small.1"]'); if (bed3) await tap(page, '[data-lnc="ln.bed.1"]');
+  dg = await dlgT(page);
+  rec('④-3 [회수와 같음] 대신 넣은 수를 하나씩 눌러도 됨 → [이대로 완료] 켜짐', !dg.ok.dis, dg.ok.t);
+  await tap(page, '[data-lncok]'); await page.waitForTimeout(700);
   d = await svcDoc(page, S3);
-  rec('④-3 완료 → 고친 값으로 기록(edit)', d && d.done && d.done.ln === 'edit' && d.done.large === 3 && d.done.small === 1 && d.done.bed === bed3, JSON.stringify(d && d.done));
+  rec('④-4 저장: 투입 edit(3 · 1) · 회수(6 · 1) · lnc each · 기본과 2개 넘게 다른 칸 = 회수 큰수건', d && d.done && d.done.ln === 'edit' && d.done.large === 3 && d.done.small === 1 && d.done.bed === bed3 && d.done.rc.large === 6 && d.done.lnc.m === 'each' && JSON.stringify(d.done.lnc.dev) === '["rc.large"]', JSON.stringify(d && d.done));
   const rn = await page.evaluate(id => { const sw = document.querySelector('[data-rb="annex"], [data-rb="all"]'); return !!sw; }, N1);
   if (rn) { await page.locator('[data-rb="annex"]').first().click().catch(() => {}); await page.waitForTimeout(600); }
   let rN = await rowOf(page, N1);
-  rec('④-4 인실을 정하지 않은 타입의 방(신관): "인실 모르는 방 — 린넨 자동 기록 안 함"으로 표시', rN && rN.no && /인실 모르는 방 — 린넨 자동 기록 안 함/.test(rN.ln), rN ? rN.ln : '줄 없음');
-  await page.locator(`.srow [data-svc="done"][data-id="${N1}"]`).click(); await page.waitForTimeout(600);
+  rec('④-5 인실을 정하지 않은 타입의 방(신관): 기본 없이 "린넨: [완료]를 누르면 … 셉니다"', rN && /린넨: \[완료\]를 누르면/.test(rN.ln) && !/기본/.test(rN.ln), rN ? rN.ln : '줄 없음');
+  await page.locator(`.srow [data-svc="done"][data-id="${N1}"]`).click(); await page.waitForTimeout(400);
+  dg = await dlgT(page);
+  await tap(page, '[data-lnc="rc.large.1"]'); await tap(page, '[data-lnc="rc.small.1"]'); await tap(page, '[data-lncsame="1"]'); await tap(page, '[data-lncok]'); await page.waitForTimeout(700);
   d = await svcDoc(page, N1);
-  rec('④-5 그 방을 완료 → 완료만 저장, 린넨 표시 없음(미입력)', d && d.done && d.done.ln === undefined, JSON.stringify(d && d.done));
+  rec('④-6 그 방도 센 값이 남음(기본이 없어 비교 없음 · std)', !/기본 \d/.test(dg.t) && d && d.done && d.done.ln === 'std' && d.done.large === 1 && d.done.rc.large === 1 && d.done.lnc.dev.length === 0, JSON.stringify(d && d.done));
   if (rn) { await page.locator('[data-rb="main"]').first().click().catch(() => {}); await page.waitForTimeout(600); }
 
-  // ⑤ 퇴실 방: 청소 끝에 기록 → 입실 가능 때 따라감
+  // ⑤ 퇴실 방: 청소 끝에서 세고 → 입실 가능 때 따라감
   let ro = await rowOf(page, O1);
-  rec('⑤-1 퇴실 청소 중인 방: 수건 + 침구 기본값이 줄에 보임', ro && /린넨 큰수건 2 · 작은수건 2 · 침구 1/.test(ro.ln) && ro.acts.includes('cleaned'), ro ? ro.ln : '줄 없음');
-  await page.locator(`[data-lnedit="${O1}"]`).click(); await page.waitForTimeout(300); await page.locator('[data-lnpm="bed"][data-d="1"]').click(); await page.locator('[data-lnok]').click(); await page.waitForTimeout(300);
-  await page.locator(`.srow [data-svc="cleaned"][data-id="${O1}"]`).click(); await page.waitForTimeout(600);
+  rec('⑤-1 퇴실 청소 중인 방: "린넨: [청소 끝]을 누르면 … 셉니다 (기본 큰수건 2 · 작은수건 2 · 침구 1)"', ro && /린넨: \[청소 끝\]을 누르면/.test(ro.ln) && /기본 큰수건 2 · 작은수건 2 · 침구 1/.test(ro.ln) && ro.acts.includes('cleaned'), ro ? ro.ln : '줄 없음');
+  await page.locator(`.srow [data-svc="cleaned"][data-id="${O1}"]`).click(); await page.waitForTimeout(400);
+  dg = await dlgT(page);
+  await tap(page, '[data-lnc="rc.large.2"]'); await tap(page, '[data-lnc="rc.small.2"]'); await tap(page, '[data-lnc="rc.bed.2"]'); await tap(page, '[data-lncsame="1"]'); await tap(page, '[data-lncok]'); await page.waitForTimeout(700);
   d = await svcDoc(page, O1);
-  rec('⑤-2 [청소 끝] → 청소 끝 도장에 고친 값(edit, 침구 2)', d && d.cleaned && d.cleaned.ln === 'edit' && d.cleaned.bed === 2 && d.cleaned.large === 2 && !d.done, JSON.stringify(d && d.cleaned));
+  rec('⑤-2 [청소 끝] → 세기 창(침구도 들어감 · [이대로 청소 끝]) → 청소 끝 도장에 센 값(침구 2 = 기본과 다름 edit)', dg.na === 0 && d && d.cleaned && d.cleaned.ln === 'edit' && d.cleaned.bed === 2 && d.cleaned.large === 2 && d.cleaned.rc.bed === 2 && d.cleaned.lnc.m === 'same' && !d.done, JSON.stringify(d && d.cleaned));
   ro = await rowOf(page, O1);
-  rec('⑤-3 점검 대기 줄에 청소 끝 때 남긴 값이 그대로 보임', ro && /큰수건 2 · 작은수건 2 · 침구 2 \(고침\)/.test(ro.ln), ro ? ro.ln : '');
+  rec('⑤-3 점검 대기 줄에 청소 끝 때 센 값이 그대로 보임', ro && /큰수건 2 · 작은수건 2 · 침구 2 \(기본과 다름\)/.test(ro.ln), ro ? ro.ln : '');
   await page.locator(`.srow [data-svc="done"][data-id="${O1}"]`).click(); await page.waitForTimeout(700);
+  const reopen = await page.evaluate(() => document.getElementById('dlg').open);
   d = await svcDoc(page, O1);
-  rec('⑤-4 [입실 가능] → 완료 도장에 같은 값이 따라감(다시 입력 없음)', d && d.done && d.done.ln === 'edit' && d.done.bed === 2 && d.done.large === 2 && d.done.small === 2, JSON.stringify(d && d.done));
+  rec('⑤-4 [입실 가능] → 창 없이 완료 도장에 같은 값이 따라감(다시 세지 않음)', !reopen && d && d.done && d.done.ln === 'edit' && d.done.bed === 2 && d.done.large === 2 && d.done.small === 2 && d.done.lnc && d.done.lnc.m === 'same', JSON.stringify(d && d.done));
 
   // ⑦ 재고 화면 합계 · 권한
   await go(page, 'desk'); await page.waitForTimeout(500);
   const tot = await page.evaluate(() => (document.querySelector('#lnCard .lntot') || {}).textContent || '');
-  rec('⑦-1 오늘 객실 투입 합계 = 기록 3실의 합 · 고침 2실 · 미입력 2실', new RegExp(`큰수건 7 · 작은수건 5 · 침구 ${2 + bed3} · 3실`).test(tot) && /고침 2실/.test(tot) && /미입력 2실/.test(tot), tot);
+  rec('⑦-1 오늘 객실 투입 합계 = 센 4실의 합 · 기본과 다름(고침) 2실 · 미입력 1실(기준표 전 완료)', new RegExp(`큰수건 8 · 작은수건 6 · 침구 ${2 + bed3} · 4실`).test(tot) && /고침 2실/.test(tot) && /미입력 1실/.test(tot), tot);
+  const dev = await page.evaluate(() => { const e = document.querySelector('#lnCard .lndev'); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; });
+  rec('⑦-1b 부서장 화면 모음: "기본과 2개 넘게 다르게 센 방 1실" · 그 방 · 회수 큰수건 6', /기본과 2개 넘게 다르게 센 방 1실/.test(dev) && dev.includes(no(S3)) && /회수 큰수건 6/.test(dev), dev);
   const viol0 = await page.evaluate(() => (window.__guardViol || []).length);
   const eHk = errs(log);
   const fo = await open(b, { role: 'fo', time: D + 'T13:30:00+09:00', keep: ctx });
@@ -153,20 +172,22 @@ const rowOf = (page, id) => page.evaluate(id => { const b = document.querySelect
   await closeDlg(mb.page);
   const all = mb.page.locator('[data-fsall="1"]'); if (await all.count()) { await all.first().click(); await mb.page.waitForTimeout(500); }
   const cardOf = id => mb.page.evaluate(id => { const r = document.querySelector(`[data-fsrow="${id}"]`); if (!r) return null; const l = r.querySelector('.fsln'); return { simple: document.body.classList.contains('fsimple'), ln: l ? l.textContent.replace(/\s+/g, ' ').trim() : '', act: (r.querySelector('.fsgo') || { dataset: {} }).dataset.svc || '', editH: l && l.querySelector('[data-lnedit]') ? Math.round(l.querySelector('[data-lnedit]').getBoundingClientRect().height) : 0, over: document.documentElement.scrollWidth > innerWidth + 1 }; }, id);
-  let cd = await cardOf(S2);
-  rec('⑥-1 단순 화면 카드(전체 청소 · 4인실): 린넨 한 줄 + [수량 고치기](44px 이상) · 가로 넘침 없음', cd && cd.simple && /린넨 큰수건 4 · 작은수건 4 · 침구 2/.test(cd.ln) && cd.act === 'done' && cd.editH >= 44 && !cd.over, JSON.stringify(cd));
-  await mb.page.locator(`[data-fsrow="${S2}"] .fsgo[data-svc="done"]`).click(); await mb.page.waitForTimeout(800);
-  d = await svcDoc(mb.page, S2); tt = await toastT(mb.page);
-  rec('⑥-2 큰 단추 [✔ 청소 완료] 1번 → 기본값 그대로 기록(std · 큰 4 · 작 4 · 침구 2) · 추가 누름 0', d && d.done && d.done.ln === 'std' && d.done.large === 4 && d.done.small === 4 && d.done.bed === 2, JSON.stringify(d && d.done));
-  rec('⑥-3 누른 뒤 한 줄에 무엇이 기록됐는지', /청소 완료/.test(tt) && /린넨 큰수건 4 · 작은수건 4 · 침구 2/.test(tt), tt);
-  // ⑥-4 영문 화면
+  // 영문으로 바꾼 뒤 세기 — 줄 · 창에 한글이 남지 않는지(수량 · 품목 글자 제외)
   await mb.page.locator('[data-fslang]').click(); await mb.page.waitForTimeout(900);
-  const en = await mb.page.evaluate(() => { const l = document.querySelector('.fsln'); if (!l) return null; const k = l.cloneNode(true); k.querySelectorAll('[data-noi18n]').forEach(x => x.remove()); return { t: l.textContent.replace(/\s+/g, ' ').trim(), ko: (k.textContent.match(/[가-힣][가-힣 ·]*/g) || []).join(' | ') }; });
-  rec('⑥-4 영문 화면: 린넨 줄 · 단추에 한글이 남지 않음(수량 글자 제외)', en ? /Linen/.test(en.t) && /Change count/.test(en.t) && en.ko === '' : true, en ? `${en.t} · 남은 한글: ${en.ko || '없음'}` : '남은 방 카드에 린넨 줄 없음(확인할 줄 없음)');
+  let cd = await cardOf(S2);
+  const enL = await mb.page.evaluate(id => { const l = document.querySelector(`[data-fsrow="${id}"] .fsln`); if (!l) return null; const k = l.cloneNode(true); k.querySelectorAll('[data-noi18n]').forEach(x => x.remove()); return { t: l.textContent.replace(/\s+/g, ' ').trim(), ko: (k.textContent.match(/[가-힣][가-힣 ·]*/g) || []).join(' | ') }; }, S2);
+  rec('⑥-1 단순 화면 카드(전체 청소 · 4인실, 영문): 린넨 한 줄 "Linen: tap [Done] …" · 한글 없음 · 가로 넘침 없음', cd && cd.simple && enL && /Linen: tap \[Done\]/.test(enL.t) && enL.ko === '' && cd.act === 'done' && !cd.over, enL ? `${enL.t} · 남은 한글: ${enL.ko || '없음'}` : JSON.stringify(cd));
+  await mb.page.locator(`[data-fsrow="${S2}"] .fsgo[data-svc="done"]`).click(); await mb.page.waitForTimeout(500);
+  const enD = await mb.page.evaluate(() => { const d = document.getElementById('dlg'); const k = d.cloneNode(true); k.querySelectorAll('[data-noi18n]').forEach(x => x.remove());   /* 열린 창 층에 붙는 공통 저장 알림도 함께 본다(영문 번역 확인) */ return { open: d.open, ko: (k.textContent.match(/[가-힣][가-힣 ·]*/g) || []).join(' | '), over: document.documentElement.scrollWidth > innerWidth + 1, w: Math.round(d.getBoundingClientRect().width) }; });
+  rec('⑥-2 세기 창(휴대폰 · 영문): 한글이 남지 않음 · 가로 넘침 없음', enD.open && enD.ko === '' && !enD.over, `남은 한글: ${enD.ko || '없음'} · 폭 ${enD.w}`);
+  await tap(mb.page, '[data-lnc="rc.large.4"]'); await tap(mb.page, '[data-lnc="rc.small.4"]'); await tap(mb.page, '[data-lnc="rc.bed.2"]'); await tap(mb.page, '[data-lncsame="1"]'); await tap(mb.page, '[data-lncok]'); await mb.page.waitForTimeout(800);
+  d = await svcDoc(mb.page, S2); tt = await toastT(mb.page);
+  rec('⑥-3 큰 단추 → 세기(4 · 4 · 2) → [회수와 같음] → 저장(std · 큰 4 · 작 4 · 침구 2 · 회수 같음)', d && d.done && d.done.ln === 'std' && d.done.large === 4 && d.done.small === 4 && d.done.bed === 2 && d.done.rc.bed === 2 && d.done.lnc.m === 'same', JSON.stringify(d && d.done));
+  rec('⑥-4 누른 뒤 한 줄에 무엇이 기록됐는지(영문)', /Cleaned|Done/.test(tt) && /Linen Large towel 4 · Small towel 4 · Bedding 2/.test(tt), tt);
   const E = eHk.concat(errs(fo.log).filter(x => !/린넨 기준표 저장을 FO 부서/.test(x)), errs(mb.log));   // 프론트의 저장 시도는 일부러 낸 거절(⑦-3)
   rec('화면 오류 없음(키핑 · 프론트 · 단순 화면)', E.length === 0, E.slice(0, 3).join(' / ') || '0건');
   await b.close();
   const fail = R.filter(x => !x).length;
-  console.log(`\n린넨 투입 자동 기록 시험: ${R.length}항목 중 통과 ${R.length - fail} · 실패 ${fail}`);
+  console.log(`\n린넨 직접 입력 시험: ${R.length}항목 중 통과 ${R.length - fail} · 실패 ${fail}`);
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.log('[FAIL] 시험 중단 — ' + (e && e.stack || e)); process.exit(1); });

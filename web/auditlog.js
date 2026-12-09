@@ -62,7 +62,7 @@
     taskEvents: { action: "동작", field: "고친 칸", note: "메모" },
     deliveries: { items: "품목", tasks: "할 일", other: "기타 요청", method: "전달 방법", guestIn: "손님 재실", urgent: "급함", due: "희망 시각", go: "가는 중", done: "불출 완료", fail: "불출 불가", cancel: "취소", reopened: "다시 열기" },
     stock: { big: "큰 수건", small: "작은 수건", dry: "건조 중 메모" },
-    lostFound: { item: "물건", place: "보관 위치", status: "상태", photo: "사진", photoDel: "사진 지움" },
+    lostFound: { item: "물건", place: "보관 위치", status: "상태", photo: "사진", photoDel: "사진 지움", seen: "프론트 받음", placeFix: "보관 위치 고침" },
     ooo: { on: "판매 중지", why: "사유", offWhy: "해제 사유" },
     roomNotes: { FO: "프론트 비고", HK: "키핑 비고", FM: "시설 비고" },
     handovers: { memo: "메모", why: "이유", leftTotal: "남긴 일(건)", toAt: "받을 근무 시작", dept: "부서", other: "다른 몫" },
@@ -175,6 +175,8 @@
       else if (r.op === "delete") s = R + "분실물 기록 지움";
       else if (has("status")) { s = R + "분실물 상태: " + (val(b.status, "status", c) || "없음") + " → " + (val(a.status, "status", c) || "없음"); skip = ["status"]; }
       else if (has("photo")) { s = R + (a.photo ? "분실물 사진 올림" : "분실물 사진 지움"); skip = ["photo"]; }
+      else if (has("seen")) { s = R + (a.seen ? "분실물 받음" : "분실물 받았음 취소"); skip = ["seen"]; }   // 2026-12-09 프론트 [받았음]
+      else if (has("place")) { s = R + "분실물 보관 위치: " + (val(b.place, "place", c) || "없음") + " → " + (val(a.place, "place", c) || "없음"); skip = ["place", "placeFix"]; }
       else s = R + "분실물 고침";
     } else if (c === "roomNotes") { const d = tops.filter(k => DEPT[k]); s = R + (d.length ? d.map(k => DEPT[k]).join(" · ") + " " : "") + "객실 비고 " + (r.op === "delete" ? "지움" : "고침"); }
     else if (c === "stock") s = "수건 재고 입력";

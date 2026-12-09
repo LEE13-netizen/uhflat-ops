@@ -1991,8 +1991,7 @@ table.ct tr.ctsub{display:none}.ctmo{display:none}.ctgoc{white-space:nowrap}
 .fsphi{width:48px;height:48px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
 .fsphn{flex-basis:100%;margin:0;font-size:13px}
 .fsphgo{flex-basis:100%;font-weight:700;color:var(--accent)}
-.fsgrid.hasph button:not([data-fssend="lost"]){border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
-.fsgrid.hasph button[data-fssend="lost"]{opacity:.45}
+.fsgrid.hasph button{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
 .phv{margin:8px 0;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:14px}
 .phv .btn{min-height:44px}
 .phv .lnk{min-height:44px;padding:0 8px}

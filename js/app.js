@@ -3198,6 +3198,64 @@
         <button class="btn main" type="submit">${st.dForce ? "그래도 보내기" : "불출 보내기"}</button>
         <div class="msg ${st.dForce ? "err" : ""}" id="dMsg" aria-live="polite">${esc(st.dMsg)}</div></form>`;
   }
+  // ---------- [web] 2026-12-09 세탁 대조(web/laundry.js · 0042 linen_laundry · 0046 laundry_prices) ----------
+  //   보는 사람 · 적는 사람 = 키핑 부서장 · OWNER · 상세 등급(OWNER · 책임 매니저 · 프론트 · 관리 부서장) — 결정 52 · 66, 서버 private.linen_laundry_ok와 같음
+  function lwCan() {
+    const A = OPS.Auth;
+    if (!A) { const ok = st.role === "HK" || OPS.isMgr(st.role); return { see: ok, write: ok, price: ok }; }
+    const ok = !!(A.owner || (A.dept === "HK" && A.head) || settleCan.month(A));
+    return { see: ok, write: ok, price: ok };
+  }
+  const lwMe = () => { const A = OPS.Auth; return { ok: lwCan().see, uid: A ? A.uid : "local:" + st.role, name: A ? A.name : myName(), branch: (A && A.branch) || (window.OPS_CONFIG && window.OPS_CONFIG.branch) || "SEOCHO" }; };   // settle_config 키는 지점 칸이 필요(서버 정책이 내 지점인지 다시 본다)
+  async function lwLoad(force) {
+    if (!OPS.Laundry || !lwCan().see) return;
+    const g = st.lw || (st.lw = { rows: [], hist: [], at: 0, draft: {} }), who = lwMe().uid;
+    if (g.who !== who) { g.who = who; g.at = 0; force = true; }
+    if (g.loading || (!force && Date.now() - g.at < 60000)) return;
+    g.loading = true;
+    try { const A = OPS.Laundry.api(lwMe()), since = OPS.Laundry.addDays(OPS.ymd(Date.now()), -70); [g.rows, g.hist] = await Promise.all([A.rows(since), A.prices()]); g.err = ""; }
+    catch (e) { g.err = (e && e.message) || String(e); }
+    finally { g.at = Date.now(); g.loading = false; soon(); }
+  }
+  function lwCard() {
+    if (!OPS.Laundry) return ""; const can = lwCan(); if (!can.see) return "";
+    const g = st.lw || {}; if (!g.at || g.who !== lwMe().uid) { lwLoad(); return `<section class="card" id="lwCard"><h2>세탁 대조</h2><p class="sub">불러오는 중…</p></section>`; }
+    if (Date.now() - g.at > 60000) lwLoad();
+    return OPS.Laundry.card({ snaps: st.snaps, rows: g.rows, hist: g.hist, today: OPS.ymd(Date.now()), can, draft: g.draft, priceOpen: !!g.priceOpen, msg: g.err ? "세탁 기록을 불러오지 못했습니다 — " + g.err : "" });
+  }
+  document.addEventListener("input", e => { const id = e.target && e.target.id; if (st.lw && id && /^lw[vpm]-/.test(id)) st.lw.draft[id] = e.target.value; });
+  async function lwDo(fn, okTxt) {
+    try { await fn(); toast("✓ " + (typeof okTxt === "function" ? okTxt() : okTxt), "ok"); }   // 결과에 따라 바뀌는 문구는 저장 뒤에 만든다
+    catch (err) { flash((err && err.message) || String(err)); }
+    finally { render(); }
+  }
+  document.addEventListener("submit", e => {
+    if (!e.target || !e.target.matches || !e.target.matches("[data-lwpricef]")) return; e.preventDefault();
+    const LW = OPS.Laundry, from = ($("lwp-from") || {}).value || "", p = {};
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) { flash("적용 시작일을 골라 주십시오."); return; }
+    for (const k of LW.K3) { const v = ($("lwp-" + k) || {}).value; if (v === "" || !(+v >= 0)) { flash(`${LW.NAME[k]} 단가를 0 이상 숫자로 적어 주십시오.`); return; } p[k] = Math.round(+v); }
+    const g = st.lw, hist = (g.hist || []).filter(h => h.from !== from).concat([{ from, prices: p }]).sort((a, b) => (a.from < b.from ? -1 : 1));
+    lwDo(async () => { await LW.api(lwMe()).savePrices(hist); g.hist = hist; g.priceOpen = false; ["lwp-from"].concat(LW.K3.map(k => "lwp-" + k)).forEach(k => delete g.draft[k]); }, `세탁 단가를 저장했습니다(${from}부터). 이 날 뒤 저장하는 판부터 새 단가로 계산합니다.`);
+  });
+  document.addEventListener("click", e => {
+    const t = e.target.closest && e.target.closest("[data-lwprice],[data-lwsave],[data-lwmon]"); if (!t || !OPS.Laundry || !st.lw) return;
+    const LW = OPS.Laundry, g = st.lw;
+    if (t.dataset.lwprice) { g.priceOpen = t.dataset.lwprice === "1"; render(); return; }
+    if (t.dataset.lwsave) {
+      const d = t.dataset.lwsave, o = LW.opsOf(st.snaps, d); if (!o) return;
+      const v = {}; let any = false;
+      for (const k of LW.K3) { const x = ($(`lwv-${d}-${k}`) || {}).value; if (x === "" || x == null) { v[k] = null; continue; } if (!(+x >= 0) || +x > 9999) { flash("업체 수량은 0~9999 숫자로 적습니다."); return; } v[k] = Math.round(+x); any = true; }
+      if (!any) { flash("업체 명세의 수량을 한 칸 이상 적어 주십시오(모르는 품목은 비워 둡니다)."); return; }
+      lwDo(async () => { const r = await LW.api(lwMe()).add({ period: d, b: "all", ops: { large: o.large, small: o.small, bed: o.bed }, vendor: v }); g.rows = (g.rows || []).concat(r); LW.K3.forEach(k => delete g.draft[`lwv-${d}-${k}`]);
+        g.last = r; }, () => `${d.slice(5)} 세탁 대조를 저장했습니다 → ${g.last && g.last.diff_qty && LW.K3.some(k => g.last.diff_qty[k]) ? "차이가 있습니다(표의 결과 칸)." : "일치합니다."}`);
+      return;
+    }
+    if (t.dataset.lwmon) {
+      const m = t.dataset.lwmon, x = ($("lwm-amt") || {}).value;
+      if (x === "" || !(+x >= 0)) { flash("업체 청구 금액을 0 이상 숫자로 적어 주십시오."); return; }
+      lwDo(async () => { const r = await LW.api(lwMe()).add({ period: m, b: "all", vendor_amt: Math.round(+x) }); g.rows = (g.rows || []).concat(r); delete g.draft["lwm-amt"]; }, `${m} 업체 월 청구 금액을 저장했습니다.`);
+    }
+  });
   // ---------- [web] 2026-12-09 린넨 폐기 장부(web/linen-ledger.js · DB 규칙 0042 linen_log) ----------
   //   누가: 적기 = 키핑 개인 계정 · OWNER / 확인 · 돌려보내기 = 키핑 부서장 · OWNER · 프론트 책임 매니저(결정 54 · 57) / 취소 = 적은 본인(확인 전) · 키핑 부서장 · OWNER
   //   화면에서 막은 것은 서버(0042 트리거 · 정책)에서도 막는다. 계정 없는 시험판은 키핑 · 관리자 역할 = 부서장 권한(다른 시험판 화면과 같음)
@@ -3314,7 +3372,7 @@
     // [web] 불출 요청·처리는 작업대로 옮겼다. 여기는 재고와 분실물(보관 대장)만
     const dOpen = st.deliv.filter(D.isOpen).length;
     const toHub = `<p class="sub" style="margin:0 0 12px">불출 요청과 처리는 <button type="button" class="lnk" data-tab="work">작업대</button>에서 합니다${dOpen ? ` · 지금 진행 중 ${dOpen}건` : ""}. 끝난 불출은 <button type="button" class="lnk" data-tab="rooms" data-ak="deliv">보관함</button>에 모입니다.</p>`;
-    return toHub + stock + csvBox("deliv", "불출 기록") + lnCard(M) + inspCard() + (OPS.HkLinen && hkUseCan() ? OPS.HkLinen.usageCard(st.snaps, OPS.Csv && OPS.Csv.allowed() ? Object.assign({ k: "rc", p: "30" }, st.hkCsv) : null, st.hkView) : "") + lgCard() + lostCard;
+    return toHub + stock + csvBox("deliv", "불출 기록") + lnCard(M) + inspCard() + (OPS.HkLinen && hkUseCan() ? OPS.HkLinen.usageCard(st.snaps, OPS.Csv && OPS.Csv.allowed() ? Object.assign({ k: "rc", p: "30" }, st.hkCsv) : null, st.hkView) : "") + lgCard() + lwCard() + lostCard;
   }
   async function deskSubmit(f) {
     const D = OPS.Desk, a = actor();

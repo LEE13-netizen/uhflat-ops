@@ -4810,7 +4810,7 @@
   const G_NOTE = "안녕하세요. 오늘 객실 청소(재실 정비)를 원하시는 시간을 알려 주세요. Hello, please let us know what time you would like your room cleaned today.";
   const gMgr = () => !!(OPS.Auth && (OPS.Auth.owner || OPS.Auth.dept === "MG"));
   const gStaleLine = () => !gMgr() ? "" : (OPS.Guest.stale() ? `<p class="rhwarn" role="alert">예약자 정보 자동 삭제가 36시간 넘게 돌지 않았습니다. 화면에서는 지난 값을 지우고 있지만, SYSTEM OWNER에게 알려 주십시오.</p>` : "")
-    + (OPS.Guest.coFail() ? `<p class="rhwarn" role="status">퇴실 시각 옮겨 적기 실패 ${OPS.Guest.coFail()}건(최근 7일). 그 예약은 퇴실 예정일 + 14일에 연락처가 지워집니다. SYSTEM OWNER에게 알려 주십시오.</p>` : "");
+    + (OPS.Guest.coFail() ? `<p class="rhwarn" role="status">퇴실 시각 옮겨 적기 실패 ${OPS.Guest.coFail()}건(최근 7일). 그 예약은 퇴실 예정일 + 3개월에 연락처가 지워집니다. SYSTEM OWNER에게 알려 주십시오.</p>` : "");
   function gPhone(n, src) {
     const S = { resv: "예약표", clean: "청소표", manual: "직접" };
     return `<span class="gph"><a class="gtel" href="${esc(OPS.Guest.tel(n))}" data-noi18n>${esc(OPS.Guest.show(n))}</a><a class="btn sm" href="${esc(OPS.Guest.sms(n, G_NOTE))}" aria-label="문자 보내기">문자</a><span class="w" style="display:inline">${esc(S[src] || "")}</span></span>`;
@@ -4818,7 +4818,7 @@
   function guestBox(id) {
     if (!OPS.Guest || !OPS.Guest.can()) return "";
     const x = OPS.Guest.peek(id, st.rdate);
-    const head = `<h4>예약자 정보 <span class="sub" style="font-weight:400">프론트 · 관리만 봄 · 퇴실 30일(연락처 14일) 뒤 자동 삭제</span></h4>`;
+    const head = `<h4>예약자 정보 <span class="sub" style="font-weight:400">프론트 · 관리만 봄 · 퇴실 1년(연락처 3개월) 뒤 자동 삭제</span></h4>`;
     if (!x) return `<div class="gsbox" id="gBox">${head}<p class="w">불러오는 중…</p></div>`;
     if (x.err) return `<div class="gsbox" id="gBox">${head}<p class="w">${esc(x.err)}</p></div>`;
     const r = x.row, L = roomSpans(id), t = OPS.Stays.dayN(st.rdate);

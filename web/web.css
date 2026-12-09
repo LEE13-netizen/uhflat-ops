@@ -2030,3 +2030,7 @@ table.ct tr.ctsub{display:none}
 .mine-u{min-height:44px;min-width:44px}
 .mine-msg{margin:0 0 6px;font-size:14px}
 .mine-msg.err{color:var(--hot,#c00)}
+/* [web] 2026-12-09 결정 96: 이틀 전 날짜는 보기만 — 화면 맨 위 한 줄 */
+.plock{margin:8px 0 4px;padding:10px 12px;border:1px solid var(--warn);border-radius:10px;background:var(--warn-bg);color:var(--ink);font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+.plock b{color:var(--warn)}
+.ctmemo.ro{display:inline-flex;max-width:100%;color:var(--muted)}

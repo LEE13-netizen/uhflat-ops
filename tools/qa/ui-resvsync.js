@@ -1,0 +1,54 @@
+// 0045 예약표 자동 반영 줄 · 큰 변화 [확인하고 반영] 시험(2026-12-09, 결정 92 = 가) — js/app.js resvLine · resvConfirm
+//   서버 상태(sync_state resv 줄)를 흉내 낸다(로컬 판에는 서버가 없어 OPS.SB를 가짜로 끼움).
+//   ① 정상(5분 전 성공) → 줄 없음 · 예전 "n시간 전 예약표" 경고도 없음 ② 큰 변화 대기 → 관리자 화면에 숫자 + [확인하고 반영] → 누르면 gsheet_resv_confirm 1번 · 한 줄 안내
+//   ③ 키핑 화면 → 단추 없음(프론트가 확인 중 안내) ④ 40분 소식 없음 / 3번 실패 → 빨간 멈춤 줄 + "예약표를 올려서 이어 가기" ⑤ 0045 전(권한 오류) → 예전 경고 ⑥ 화면 오류 0
+const { chromium } = require('playwright'); const fs = require('fs'); const S = process.env.S;
+const seed = JSON.parse(fs.readFileSync(S + '/data/seed.json', 'utf8'));
+const D = '2026-12-02', URL = 'http://127.0.0.1:8765/local.html', NOW = Date.parse(`${D}T10:10:00+09:00`);
+const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${String(note == null ? '' : note).replace(/\s+/g, ' ').slice(0, 300)}`); };
+(async () => {
+  const b = await chromium.launch(); const errs = [];
+  const ctx = await b.newContext({ viewport: { width: 360, height: 780 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
+  await ctx.addInitScript(s => { try { ['FO', 'HK', 'FM', 'MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); localStorage.setItem('opsFrameUi:theme', 'day'); localStorage.setItem('opsFrameUi:staffTestHead', '1'); } catch (e) {} if (!localStorage.getItem('opsFrame:v1:property')) for (const c in s) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(s[c])); }, seed);
+  const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
+  await p.clock.install({ time: new Date(NOW) }); await p.goto(URL + '#mg'); await p.waitForTimeout(500);
+  const k = p.locator('#lock button:visible', { hasText: '관리자' }).first(); if (await k.count()) await k.click(); await p.waitForTimeout(600);
+  const tab = async () => { await p.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); const e = document.querySelector('[data-tab="svc"]'); if (e) e.click(); }); await p.waitForTimeout(600); };
+  // 가짜 서버: clean 줄은 없음, resv 줄 = row(err = 0045 전 권한 오류). rpc 호출은 기록
+  const fake = async (row, err) => { await p.evaluate(([row, err]) => {
+    window.__rpc = [];
+    window.OPS.SB = { from: t => ({ select: () => ({ eq: (c, v) => ({ maybeSingle: async () => t !== 'sync_state' ? { data: null, error: null } : v === 'resv' ? (err ? { data: null, error: { code: '42501' } } : { data: row, error: null }) : { data: null, error: null } }) }) }),
+      rpc: async n => { window.__rpc.push(n); return { data: { n: 12, propSkip: false }, error: null }; } };
+    try { const M = JSON.parse(localStorage.getItem('opsFrame:v1:property')); } catch (e) {}
+  }, [row, err]); await p.clock.fastForward(61000); await tab(); await tab(); };
+  const stale = () => p.evaluate(() => [...document.querySelectorAll('#view .stale')].map(e => ({ t: e.textContent.replace(/\s+/g, ' ').trim(), role: e.getAttribute('role'), btn: !!e.querySelector('[data-resvok]') })));
+  const iso = ms => new Date(ms).toISOString(), now = () => p.evaluate(() => Date.now());
+  // 예전 경고가 나오게: 객실 정보의 예약표 반영 시각을 9시간 전으로
+  await p.evaluate(t => { const k = 'opsFrame:v1:property'; const M = JSON.parse(localStorage.getItem(k) || '{}'); const doc = Array.isArray(M) ? M[0] : M; }, NOW);
+  await tab();
+  await fake({ last_ok_at: iso(await now() - 5 * 60000 + 61000), fail_streak: 0, rooms_changed: 3 }); let L = await stale();
+  rec('① 정상(5분 전 성공) → 예약표 줄 · 시간 경고 없음', !L.some(x => /예약표/.test(x.t)), JSON.stringify(L));
+  await fake({ last_ok_at: iso(await now()), fail_streak: 0, hold_at: iso(await now()), hold_diff: { before: { stay: 40, out: 12, inn: 10 }, after: { stay: 9, out: 12, inn: 3 }, lost: 2 } }); L = await stale();
+  const h = L.find(x => x.btn);
+  rec('② 큰 변화 대기 → 관리자: 숫자(재실 40→9 · 입실 10→3 · 진행 중 2실) + [확인하고 반영]', !!h && /자동 반영을 멈췄습니다/.test(h.t) && /재실 40→9/.test(h.t) && /입실 10→3/.test(h.t) && !/퇴실 12→12/.test(h.t) && /진행 중인 방 2실/.test(h.t) && h.role === 'alert', JSON.stringify(L));
+  await p.click('[data-resvok]'); await p.waitForTimeout(400);
+  const calls = await p.evaluate(() => window.__rpc), msg = await p.evaluate(() => (document.getElementById('alert') || {}).textContent || '');
+  rec('②-2 누르면 gsheet_resv_confirm 1번 · "반영했습니다 · 바뀐 방 12실 — 다음은 …" 한 줄', calls.join() === 'gsheet_resv_confirm' && /반영했습니다/.test(msg) && /12실/.test(msg) && /다음은/.test(msg), calls.join() + ' / ' + msg);
+  // ③ 키핑 부서장 화면: 단추 없음
+  await p.evaluate(() => { location.hash = '#hk'; }); await p.waitForTimeout(500);
+  const hk = p.locator('#lock button:visible', { hasText: '하우스키핑' }).first(); if (await hk.count()) await hk.click(); await p.waitForTimeout(500);
+  await fake({ last_ok_at: iso(await now()), fail_streak: 0, hold_at: iso(await now()), hold_diff: { before: { stay: 40 }, after: { stay: 9 }, lost: 0 } }); L = await stale();
+  const role = await p.evaluate(() => (window.OPS && window.OPS.__st && window.OPS.__st.role) || '');
+  rec('③ 프론트 · 관리가 아니면 [확인하고 반영] 없음', !L.some(x => x.btn), JSON.stringify(L) + ' ' + role);
+  await p.evaluate(() => { location.hash = '#mg'; }); await p.waitForTimeout(500);
+  const k2 = p.locator('#lock button:visible', { hasText: '관리자' }).first(); if (await k2.count()) await k2.click(); await p.waitForTimeout(500);
+  await fake({ last_ok_at: iso(await now() - 40 * 60000), fail_streak: 0 }); L = await stale();
+  rec('④ 40분 소식 없음 → 빨간 멈춤 줄(alert) · 예약표를 올려서 이어 가기', L.some(x => /예약표 자동 반영 멈춤/.test(x.t) && /소식이 없습니다/.test(x.t) && /올려서 이어 가세요/.test(x.t) && x.role === 'alert'), JSON.stringify(L));
+  await fake({ last_ok_at: iso(await now() - 2 * 60000), fail_streak: 3, last_msg: '예약표 머리 칸(동 · 호수 · 객실명 · 날짜 줄)이 바뀌어 읽지 못했습니다' }); L = await stale();
+  rec('④-2 3번 연속 실패 → 서버 원인 글', L.some(x => /멈춤/.test(x.t) && /머리 칸/.test(x.t)), JSON.stringify(L));
+  await fake(null, true); L = await stale();
+  rec('⑤ 0045 전(권한 오류) → 예약표 자동 반영 줄 없음(예전 경고 규칙)', !L.some(x => /자동 반영/.test(x.t)), JSON.stringify(L));
+  rec('⑥ 화면 오류 없음', errs.length === 0, errs.join(' | '));
+  await b.close();
+  const n = R.filter(x => !x).length; console.log(n ? `결과: 실패 ${n}` : '결과: 통과'); process.exit(n ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

@@ -139,7 +139,7 @@ const rowOf = (page, id) => page.evaluate(id => { const b = document.querySelect
   d = await svcDoc(page, O1);
   rec('⑤-2 [청소 끝] → 세기 창(침구도 들어감 · [이대로 청소 끝]) → 청소 끝 도장에 센 값(침구 2 = 기본과 다름 edit)', dg.na === 0 && d && d.cleaned && d.cleaned.ln === 'edit' && d.cleaned.bed === 2 && d.cleaned.large === 2 && d.cleaned.rc.bed === 2 && d.cleaned.lnc.m === 'same' && !d.done, JSON.stringify(d && d.cleaned));
   ro = await rowOf(page, O1);
-  rec('⑤-3 점검 대기 줄에 청소 끝 때 센 값이 그대로 보임', ro && /큰수건 2 · 작은수건 2 · 침구 2 \(기본과 다름\)/.test(ro.ln), ro ? ro.ln : '');
+  rec('⑤-3 인스펙 대기 줄에 청소 끝 때 센 값이 그대로 보임', ro && /큰수건 2 · 작은수건 2 · 침구 2 \(기본과 다름\)/.test(ro.ln), ro ? ro.ln : '');
   await page.locator(`.srow [data-svc="done"][data-id="${O1}"]`).click(); await page.waitForTimeout(700);
   const reopen = await page.evaluate(() => document.getElementById('dlg').open);
   d = await svcDoc(page, O1);

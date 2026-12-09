@@ -1,6 +1,6 @@
 // 청소 정산 자동(2026-12-07 대표 결정): 청소 끝 · 완료를 누르는 순간의 청소 종류 · 객실구분이 그 완료 도장 안에 같이 남는지
 //   업체는 남기지 않는다(2026-12-07 대표 답 "업체는 한 곳" — 정산 화면이 설정 한 곳에서 읽음). 도장에 vendor 칸이 없는지도 본다
-//   1. 퇴실 객실: 청소 끝(cleaned) · 점검 완료(done) 도장에 종류 "객실청소" + 객실구분. 청소 끝 없이 바로 완료해도 done에 남음
+//   1. 퇴실 객실: 청소 끝(cleaned) · 인스펙 완료(done) 도장에 종류 "객실청소" + 객실구분. 청소 끝 없이 바로 완료해도 done에 남음
 //   2. 재실 객실: 완료(done) 도장에 그 순간 화면에 보이던 종류 — 재실청소 · 전체재실 · 프론트가 직접 바꾼 종류
 //   3. 풀림: 완료 취소 · 재실 요청 다시 저장으로 done이 지워지면 두 값도 같이 사라짐. 다시 완료하면 그때 값으로 다시 남음
 //   4. 누름 수 그대로: 한 번 누르면 저장 · 묻는 창 없음 · 입력 칸이 늘지 않음 · 서버 규칙 흉내(0018 · 0020 · 0021)에 걸리지 않음
@@ -61,7 +61,7 @@ const quiet = c => c.more <= 0 && c.dialogs === 0 && !c.dlg;
   // ---------- 키핑 ----------
   const { page: hk, log: hkLog } = await open(b, { role: 'hk', time: DAY + 'T10:40:00+09:00', keep: ctx });
   await go(hk, 'svc'); await hk.waitForTimeout(600);
-  // 1. 퇴실 객실: 시작 → 청소 끝 → 점검 완료
+  // 1. 퇴실 객실: 시작 → 청소 끝 → 인스펙 완료
   const k0 = await chip(hk, O1);
   await press(hk, hkLog, `.srow [data-svc="start"][data-id="${O1}"]`);
   const c1 = await press(hk, hkLog, `.srow [data-svc="cleaned"][data-id="${O1}"]`);
@@ -70,8 +70,8 @@ const quiet = c => c.more <= 0 && c.dialogs === 0 && !c.dlg;
   rec('1-2 [청소 끝]: 묻는 창 없음 · 입력 칸 늘지 않음(누름 수 그대로)', quiet(c1), JSON.stringify(c1));
   const c2 = await press(hk, hkLog, `.srow [data-svc="done"][data-id="${O1}"]`);
   d = await doc(hk, O1);
-  rec('1-3 퇴실: [점검 완료] 한 번 → done 도장에도 같은 값 · 수건 수(small · large)와 작성자 칸은 그대로', is(d && d.done, '객실청소', TYPE[O1]) && typeof d.done.small === 'number' && typeof d.done.large === 'number' && !!d.done.at && 'by' in d.done && is(d.cleaned, '객실청소', TYPE[O1]), `done ${snap(d && d.done)} · small ${d && d.done && d.done.small} · large ${d && d.done && d.done.large}`);
-  rec('1-4 [점검 완료]: 묻는 창 없음 · 입력 칸 늘지 않음', quiet(c2), JSON.stringify(c2));
+  rec('1-3 퇴실: [인스펙 완료] 한 번 → done 도장에도 같은 값 · 수건 수(small · large)와 작성자 칸은 그대로', is(d && d.done, '객실청소', TYPE[O1]) && typeof d.done.small === 'number' && typeof d.done.large === 'number' && !!d.done.at && 'by' in d.done && is(d.cleaned, '객실청소', TYPE[O1]), `done ${snap(d && d.done)} · small ${d && d.done && d.done.small} · large ${d && d.done && d.done.large}`);
+  rec('1-4 [인스펙 완료]: 묻는 창 없음 · 입력 칸 늘지 않음', quiet(c2), JSON.stringify(c2));
   await press(hk, hkLog, `.srow [data-svc="start"][data-id="${O2}"]`);
   await press(hk, hkLog, `.srow [data-svc="done"][data-id="${O2}"]`);
   d = await doc(hk, O2);

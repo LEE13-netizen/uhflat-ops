@@ -12,7 +12,7 @@ const set = (id, o) => { seed.roomSvc[`${D}__${id}`] = Object.assign({ date: D, 
 const sameDayIn = outs.filter(k => day[k].stay === '퇴실·입실');
 sameDayIn.slice(0, 5).forEach(id => set(id, { co: by('10:00', 'FO'), done: by('12:00', 'HK'), hkAck: by('10:05', 'HK') }));   // 입실 가능 5
 set(sameDayIn[5], { co: by('10:00', 'FO'), start: by('11:00', 'HK'), hkAck: by('10:05', 'HK') });                              // 청소 중
-set(sameDayIn[6], { co: by('10:00', 'FO'), start: by('11:00', 'HK'), cleaned: by('12:00', 'HK'), hkAck: by('10:05', 'HK') });  // 점검 대기
+set(sameDayIn[6], { co: by('10:00', 'FO'), start: by('11:00', 'HK'), cleaned: by('12:00', 'HK'), hkAck: by('10:05', 'HK') });  // 인스펙 대기
 stays.slice(0, 4).forEach(id => set(id, { reply: Object.assign(by('09:00', 'FO'), { type: 'time', window: '10:00~12:00', from: '10:00', to: '12:00', kinds: ['정비'] }) }));   // 요청 시간 지남
 const defectRoom = sameDayIn[10];
 seed.tasks = { t1: { kind: 'repair', title: '에어컨 안 됨', room: defectRoom.split('-')[1], building: defectRoom.split('-')[0], roomId: defectRoom, fromDept: 'HK', toDept: 'FM', status: '접수', priority: '주의', createdAt: at('11:00'), updatedAt: at('11:00'), ack: { HK: at('11:00') } } };
@@ -35,7 +35,7 @@ const R = []; const rec = (id, ok, note) => { R.push({ id, ok }); console.log(`[
   await p.screenshot({ path: S + '/shots/board-fo-alert.png' });
   // 분류 칩
   await p.locator('.bfline [data-bf]').click().catch(() => {}); await p.waitForTimeout(300);
-  for (const [k, want, name] of [['c-free', frees.length, '밤 공실'], ['c-out', outs.length, '퇴실'], ['c-in', ins.length, '입실 예정'], ['c-stay', stays.length, '재실'], ['c-cleaning', 1, '청소 중'], ['c-insp', 1, '점검 대기'], ['c-ready', 5, '입실 가능'], ['c-defect', 1, '시설 하자'], ['c-prev', 0, '어제 미완료(오늘 객실판)']]) {
+  for (const [k, want, name] of [['c-free', frees.length, '밤 공실'], ['c-out', outs.length, '퇴실'], ['c-in', ins.length, '입실 예정'], ['c-stay', stays.length, '재실'], ['c-cleaning', 1, '청소 중'], ['c-insp', 1, '인스펙 대기'], ['c-ready', 5, '입실 가능'], ['c-defect', 1, '시설 하자'], ['c-prev', 0, '어제 미완료(오늘 객실판)']]) {
     const btn = p.locator(`.cats [data-bf="${k}"]`); const lab = (await btn.innerText()).replace(/\s+/g, ' ');
     if (await btn.isDisabled()) { rec(`분류 ${name}`, want === 0 || k === 'c-prev', `${lab} (비활성)`); continue; }
     await btn.click(); await p.waitForTimeout(400);
@@ -51,7 +51,7 @@ const R = []; const rec = (id, ok, note) => { R.push({ id, ok }); console.log(`[
   }
   // 키핑
   await open('hk'); t = await bar();
-  rec('키핑 미마감 줄', /어제 미완료 3/.test(t) && /요청 시간 지난 재실 4/.test(t) && /점검 대기 1/.test(t), t.slice(0, 160));
+  rec('키핑 미마감 줄', /어제 미완료 3/.test(t) && /요청 시간 지난 재실 4/.test(t) && /인스펙 대기 1/.test(t), t.slice(0, 160));
   await p.screenshot({ path: S + '/shots/board-hk-alert.png' });
   // 시설
   await open('fm'); t = await bar();

@@ -1,6 +1,6 @@
 // 2026-12-04 2단계(현장 점검 P1 · docs/현장-업무-점검-20261204.md) — 화면만 고친 오류 5건
 //   ERR-027 우선 준비 시각: 같은 묶음의 레이트 칸 값이 저장되던 것 → 단추의 자기 칸 값
-//   ERR-026 비번 변경 업무는 시설 하자가 아님: "수리 중" 표시 · 점검 완료 때 사유 창 없음 (진짜 시설 업무는 그대로)
+//   ERR-026 비번 변경 업무는 시설 하자가 아님: "수리 중" 표시 · 인스펙 완료 때 사유 창 없음 (진짜 시설 업무는 그대로)
 //   ERR-067 재실 청소 완료 때 "입실 가능 · 프론트 알림" 문구가 뜨던 것 → "청소 완료" 문구 (퇴실 객실은 그대로 · 단독 PR, 자세한 시험은 ui-err067.js)
 //   ERR-028 불출 · 분실물 · 업무 보내기의 동 기본값 = 근무 동(한 동만 보는 직원은 동 칸 없음) · 그 밖 = 보고 있는 동
 //   ERR-044 키핑 근무 시작 창: 내 담당 방이 있는 동을 미리 골라 둠
@@ -71,8 +71,8 @@ const errs = log => log.filter(x => /^(error|pageerror)/.test(x));
     await finish(X);
     const dx = await svcDoc(p, X), barX = await p.locator('#undoBar').innerText().catch(() => '');
     const askX = hk.log.filter(x => /끝나지 않은 시설 업무/.test(x));
-    rec('ERR-026 비번 변경 객실: 점검 완료가 사유 창 없이 저장됨', !!(dx && dx.done) && !askX.length, `입실 가능 ${!!(dx && dx.done)} · 사유 창 ${askX.length}번`);
-    rec('ERR-067 퇴실 객실 점검 완료 문구는 그대로("입실 가능으로 … 프론트에 바로 알림")', /입실 가능으로 바꿨습니다/.test(barX) && /프론트에 바로 알림/.test(barX), `"${barX.replace(/\s+/g, ' ').trim()}"`);
+    rec('ERR-026 비번 변경 객실: 인스펙 완료가 사유 창 없이 저장됨', !!(dx && dx.done) && !askX.length, `입실 가능 ${!!(dx && dx.done)} · 사유 창 ${askX.length}번`);
+    rec('ERR-067 퇴실 객실 인스펙 완료 문구는 그대로("입실 가능으로 … 프론트에 바로 알림")', /입실 가능으로 바꿨습니다/.test(barX) && /프론트에 바로 알림/.test(barX), `"${barX.replace(/\s+/g, ' ').trim()}"`);
     hk.log.length = 0;
     await finish(Y);
     const dy = await svcDoc(p, Y), askY = hk.log.filter(x => /끝나지 않은 시설 업무 1건/.test(x));

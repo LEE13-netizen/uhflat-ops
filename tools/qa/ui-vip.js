@@ -27,15 +27,15 @@ const R = []; const rec = (id, ok, note) => { R.push({ id, ok }); console.log(`[
   rec('프론트 VIP 지정(퇴실일까지)', d1 && d1.vip && d1.vip.note === 'VIP 회원 · 웰컴 과일', `${turn} 메모 "${d1 && d1.vip && d1.vip.note}" · 지정된 날 ${[D].concat(nextDays).join(', ')}`);
   await closeD(); await room(empty); await tap('#dlg [data-svc="vipset"]'); await closeD();
   rec('빈 방 입실 VIP 지정', !!((await doc(empty)) || {}).vip, `${empty}(${day[empty].stay})`);
-  // 2) 퇴실 완료 → 청소 → 점검 완료 (프론트·키핑)
+  // 2) 퇴실 완료 → 청소 → 인스펙 완료 (프론트·키핑)
   await room(turn); await tap('#dlg [data-svc="co"]'); await closeD();
   await open('hk', '11:00'); await room(turn);
   for (const a of ['start', 'cleaned', 'done']) { const bt = p.locator(`#dlg [data-svc="${a}"]`); if (await bt.count()) { await tap(`#dlg [data-svc="${a}"]`); if (!(await p.locator('#dlg[open]').count())) await room(turn); } }
   await closeD();
   const toast = await p.locator('#undoBar').innerText().catch(() => '');
-  rec('점검 완료 알림 문구(VIP)', /VIP 인스펙 후 입실 가능/.test(toast) && !/입실 가능으로 바꿨습니다/.test(toast), toast.replace(/\s+/g, ' ').slice(0, 80));
+  rec('인스펙 완료 알림 문구(VIP)', /VIP 인스펙 후 입실 가능/.test(toast) && !/입실 가능으로 바꿨습니다/.test(toast), toast.replace(/\s+/g, ' ').slice(0, 80));
   const tile = (await p.locator(`.rt[data-room="${turn}"]`).innerText()).replace(/\s+/g, ' ');
-  rec('점검 끝나도 VIP는 입실 가능 아님', /VIP/.test(tile) && /VIP 인스펙/.test(tile) && !/입실 가능/.test(tile), `현황판 칸 "${tile.slice(0, 50)}"`);
+  rec('인스펙이 끝나도 VIP는 입실 가능 아님', /VIP/.test(tile) && /VIP 인스펙/.test(tile) && !/입실 가능/.test(tile), `현황판 칸 "${tile.slice(0, 50)}"`);
   const hbar = (await p.locator('#openbar').innerText()).replace(/\s+/g, ' ');
   rec('키핑 미마감에 VIP 인스펙 대기', /VIP 인스펙 대기 2/.test(hbar), hbar.slice(0, 90));
   await p.click('#menuBtn'); await p.waitForTimeout(350); await p.locator('[data-tab="svc"]').filter({ visible: true }).first().click(); await p.waitForTimeout(500);

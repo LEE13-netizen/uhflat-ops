@@ -89,6 +89,12 @@
         const { error } = await T("settle_config").upsert({ branch_id: me.branch, key, value }, { onConflict: "branch_id,key" });
         if (error) throw korErr(error);
       },
+      // [web] 2026-12-09 세탁 대조 읽기(0042 linen_laundry · 0046 laundry_prices): 키핑 부서장 + 상세 등급만 서버가 내준다. 여기서는 읽기만(적기는 OPS 재고 화면)
+      async laundry(since) {
+        const [r, c] = await Promise.all([T("linen_laundry").select("*").gte("period", since.slice(0, 7)).order("at").limit(2000), T("settle_config").select("value").eq("key", "laundry_prices").maybeSingle()]);
+        if (r.error) throw korErr(r.error); if (c.error) throw korErr(c.error);
+        return { rows: r.data || [], hist: (c.data && c.data.value && c.data.value.hist) || [] };
+      },
       // OPS 기록 읽기(청소 정산 자동): 날짜 칸으로 기간을 걸러 1,000줄씩 받는다. 읽기 규칙은 기존 ops_docs 그대로(지점 직원)
       async opsRange(col, from, to) {
         const out = [];
@@ -142,6 +148,12 @@
       },
       async listIssues(period) { return load().issues.filter(x => x.period === period); },
       async config() { return { expedia_rate: 82, tolerance: 0 }; },
+      // 시험판: OPS 화면(web/laundry.js 시험판)이 쓰는 같은 기기 저장을 읽는다
+      async laundry(since) {
+        if (!(me.detail || me.hkHead)) deny("권한 없음");
+        const rd = k => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } };
+        return { rows: (rd("opsFrame:v1:laundry") || []).filter(r => r.period >= since.slice(0, 7)), hist: rd("opsFrame:v1:laundryPrices") || [] };
+      },
       async cleanCfg() { if (!me.result) deny("권한 없음"); let o = {}; try { o = JSON.parse(localStorage.getItem(K + ":cfg") || "{}") || {}; } catch (e) {} return { prices: o.clean_prices || null, vendor: o.clean_vendor || "" }; },
       async putCleanCfg(key, value) {
         if (!me.detail) deny("권한 없음");

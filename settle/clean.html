@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
-<title>청소 정산 · UHC OPS</title>
+<title>청소 · 세탁 정산 · UHC OPS</title>
 <!-- 정산 재설계 ⑥ 청소 정산(docs/정산엔진-재설계.md 4-8, 디자인 기준 docs/디자인-기준.md). 숫자는 js/settle/clean.js(na/ 청소 정산 그대로). OPS 로그인을 그대로 쓰고, 서버 기록은 settle-store.js(DB 규칙 0033)만 -->
 <style>
 :root{color-scheme:light dark;
@@ -50,6 +50,37 @@ main{padding:var(--sp-4) 0 var(--sp-6)}
 .big b{display:block;font-size:var(--fs-num);line-height:1.2;font-variant-numeric:tabular-nums;word-break:break-all}
 .big .d b.neg{color:var(--c-danger)}
 @media (max-width:560px){.big{grid-template-columns:1fr}.big b{font-size:24px}}
+/* [web] 2026-12-09 건수표 · 청소비(정산 탭 모양) · 휴대폰은 날짜 하나씩(결정 99) · 인쇄 A4 가로 1장/동(결정 100) */
+.shbar{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin:var(--sp-2) 0}
+.seg{display:inline-flex;gap:0}.seg .btn{border-radius:0}.seg .btn:first-child{border-radius:var(--r-s) 0 0 var(--r-s)}.seg .btn:last-child{border-radius:0 var(--r-s) var(--r-s) 0}
+.seg .btn[aria-pressed="true"]{background:var(--c-btn);border-color:var(--c-btn);color:var(--c-on-btn)}
+.shh{margin:var(--sp-4) 0 var(--sp-2)}
+.shb[hidden]{display:none}
+.mon th button.dbtn{all:unset;cursor:pointer;display:block;min-width:24px;min-height:24px;text-align:center;font-weight:700}
+.mon th button.dbtn:focus-visible{outline:2px solid var(--accent)}
+.mon th.on{background:var(--c-warn-bg)}
+i.dm{font-style:normal;color:var(--c-danger);font-size:.8em;margin-left:1px}
+.mon td.bad::after{content:"◆";color:var(--c-danger);font-size:.8em;margin-left:1px}
+.mon tfoot td{font-weight:700;border-top:2px solid var(--line)}
+.cost td.n,.cost th.n,.phd td.n,.phd th.n{text-align:right;font-variant-numeric:tabular-nums}
+.cost tr.sum td{font-weight:700;border-top:2px solid var(--line)}
+#shPhone{display:none}
+.phnav{display:flex;align-items:center;gap:var(--sp-2);margin:var(--sp-2) 0}
+.phnav .btn{min-width:var(--h-tap)}.phnav b{flex:1;text-align:center}
+.phd{width:100%}.phd td,.phd th{padding:10px 6px;min-height:44px}
+@media (max-width:700px){#monTables{display:none}#shPhone{display:block}}
+#printSheet{display:none}
+@media print{
+  @page{size:A4 landscape;margin:8mm}
+  body.prsheet header,body.prsheet main{display:none!important}
+  body.prsheet #printSheet{display:block}
+  #printSheet .pb{break-after:page;page-break-after:always}
+  #printSheet table{border-collapse:collapse;font-size:9px;width:100%}
+  #printSheet td,#printSheet th{border:1px solid #999;padding:1px 2px;text-align:center}
+  #printSheet td.l{text-align:left;white-space:nowrap}
+  #printSheet h2{font-size:13px;margin:0 0 4px}#printSheet p{font-size:10px;margin:0 0 4px}
+}
+
 .verdict{display:flex;gap:var(--sp-2);align-items:center;padding:var(--sp-3);border-radius:var(--r-s);font-weight:700;font-size:var(--fs-title)}
 .verdict.ok{background:var(--c-ok-bg);color:var(--c-ok)}
 .verdict.bad{background:var(--c-danger-bg);color:var(--c-danger)}
@@ -67,6 +98,10 @@ main{padding:var(--sp-4) 0 var(--sp-6)}
 .probs form{display:grid;gap:var(--sp-2);margin-top:var(--sp-2);width:100%}
 .probs label{font-size:var(--fs-sub);color:var(--muted)}
 .probs textarea{width:100%;min-height:72px;font-size:var(--fs-input);border:1px solid var(--line);border-radius:var(--r-s);padding:var(--sp-2);background:var(--card)}
+.issf label[for]{display:block;margin-top:var(--sp-2);font-weight:600}
+.issf textarea{width:100%;min-height:72px;font-size:var(--fs-input);border:1px solid var(--line);border-radius:var(--r-s);padding:var(--sp-2);background:var(--card)}
+.issf input[type=text],.issf input[type=date]{font-size:var(--fs-input);min-height:44px}
+.iss{list-style:none;padding:0;margin:var(--sp-2) 0}.iss li{padding:var(--sp-2) 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 .saved{font-size:var(--fs-sub);color:var(--c-ok);font-weight:600}
 .saving{font-size:var(--fs-sub);color:var(--muted)}
 .failed{font-size:var(--fs-sub);color:var(--c-danger);font-weight:600}
@@ -112,11 +147,12 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
 <script src="../js/settle/clean.js?v=dev"></script>
 <script>window.SETTLE_MENU = "clean";</script><script src="settle-store.js?v=dev"></script>
 <script src="clean-calc.js?v=dev"></script>
+<script src="../web/csv.js?v=dev"></script><script src="../web/audit.js?v=dev"></script>
 </head>
 <body>
 <header><div class="wrap top">
   <a class="back" href="../">← OPS</a>
-  <h1>청소 정산</h1>
+  <h1>청소 · 세탁 정산</h1>
   <span class="who" id="who"></span>
 </div></header>
 <main class="wrap">
@@ -129,7 +165,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
   </section>
 
   <section class="card" id="dayCard" hidden>
-    <div class="row"><h2>일 정산 <span class="sub">정산 탭 날짜 칸에 들어갈 건수</span></h2>
+    <div class="row"><h2>그날 상세 <span class="sub">확인 필요 · 정산 탭 날짜 칸에 들어갈 건수</span></h2>
       <label class="sel">날짜 <select id="daySel"></select></label></div>
     <div class="note" id="dateRule" hidden>청소 날짜 기준(퇴실 다음 날로 넣는 규칙 등)은 실제 파일 대조 전까지 <b>확인 대기</b>입니다(대표 결정 6). 정산 탭에 넣기 전에 날짜를 한 번 확인하세요.</div>
     <div class="grid" id="dayGrid"></div>
@@ -144,11 +180,19 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     <details id="revWrap"><summary>판정 상세 · 행별 직접 지정</summary><div id="rev"></div></details>
   </section>
 
+  <!-- [web] 2026-12-09 정산 탭 모양(docs/청소정산표-시트모양-설계.md, 대표 답 99 · 100 · 101 = 가): ① 건수표 ② 청소비 — 구글 청소표 정산 탭과 같은 줄 · 칸 순서 -->
   <section class="card" id="monCard" hidden>
-    <div class="row"><h2>월 정산 <span class="sub">날짜별 정비 횟수 · 정산 탭 대조 · 청소비</span></h2>
+    <div class="row"><h2>건수표 · 청소비 <span class="sub">구글 청소표 정산 탭과 같은 줄 · 칸 순서</span></h2>
       <label class="sel">월 <select id="monSel"></select></label></div>
+    <div class="act shbar"><span class="seg" role="group" aria-label="본관 · 신관"><button type="button" class="btn sm" data-shb="main">본관</button><button type="button" class="btn sm" data-shb="annex">신관</button></span>
+      <button type="button" class="btn sm" id="shCsv">CSV</button><button type="button" class="btn sm main" id="shPrint">인쇄</button><span class="sub" id="shMsg"></span></div>
+    <p class="sub" id="shDiff"></p>
     <div class="grid" id="monGrid"></div>
+    <h3 class="shh">① 건수표 <span class="sub">날짜를 누르면 아래 「그날 상세」</span></h3>
     <div id="monTables"></div>
+    <div id="shPhone"></div>
+    <h3 class="shh">② 청소비 <span class="sub">정산 탭 [청소비] 줄과 같은 순서</span></h3>
+    <div id="shCost"></div>
   </section>
 
   <section class="card" id="chkCard" hidden>
@@ -156,12 +200,32 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     <div id="chk"></div>
   </section>
 
+  <!-- [web] 2026-12-08 키핑 정산 페이지(docs/키핑정산-더티룸-설계.md 2장): 청소 특이사항(결정 64) · 세탁 비용 대조(0042 뒤) -->
+  <section class="card" id="issCard" hidden>
+    <h2>청소 특이사항 <span class="sub">업체에 확인할 것 · 정산과 다른 점 — 고른 달</span></h2>
+    <p class="steps">① 위 표에서 "확인 필요" · 차이를 본다 → ② 날짜 · 객실과 무엇이 다른지 적는다 → ③ 업체에 확인한 뒤 조치를 적는다</p>
+    <ul class="iss" id="issList"></ul>
+    <form id="issForm" class="issf" autocomplete="off">
+      <div class="act"><label class="sel">날짜 <input type="date" id="issDate" required></label><label class="sel">객실(선택) <input type="text" id="issRoom" maxlength="20" placeholder="예: 1201"></label></div>
+      <label for="issCause">무엇이 다른가</label><textarea id="issCause" maxlength="500" required placeholder="예: 1201 재실 청소가 청소표에는 있고 OPS 완료 기록에는 없음"></textarea>
+      <label for="issAction">조치(선택)</label><textarea id="issAction" maxlength="500" placeholder="예: 업체에 확인 요청함"></textarea>
+      <div class="act"><button type="submit" class="btn main" id="issSave">특이사항 저장</button><span id="issMsg"></span></div>
+      <p class="sub">손님 이름 · 연락처 · 예약번호는 적지 않습니다(긴 숫자는 서버가 거절).</p>
+    </form>
+  </section>
+
+  <section class="card" id="lauCard" hidden>
+    <h2>세탁 비용 대조 <span class="sub">날짜별 OPS 수건 · 침구 사용량 × 세탁 단가 ↔ 업체 청구</span></h2>
+    <p class="note" id="lauMsg">준비 중 — 린넨 · 세탁 규칙(DB 규칙 0042)이 들어오면 여기에 날짜별 세탁 비용과 업체 청구의 차이가 보입니다. 계산 · 저장은 「린넨 · 세탁」 화면이 하고, 여기서는 읽기만 합니다.</p>
+  </section>
+
   <section class="card">
     <h2>단가 · 관리비 · 업체 <span class="sub">한 곳에서 관리 — 지난 날짜는 그날 단가로 계산</span></h2>
     <p class="sub" id="priceSrc"></p>
+    <p class="sub" id="priceRo" hidden>단가 · 업체 이름은 프론트 · 관리 부서장, 책임 매니저, OWNER만 고칠 수 있습니다(여기서는 보기만).</p>
     <div id="prices"></div>
     <div class="act" id="priceAct"><label class="sel">적용 시작일 <input type="date" id="priceFrom"></label><button type="button" class="btn main" id="priceSave">새 단가 저장</button><span id="priceMsg"></span></div>
-    <div class="act"><label class="sel">청소 업체 <input type="text" id="vendorIn" maxlength="40" autocomplete="off"></label><button type="button" class="btn" id="vendorSave">업체 이름 저장</button></div>
+    <div class="act" id="vendorAct"><label class="sel">청소 업체 <input type="text" id="vendorIn" maxlength="40" autocomplete="off"></label><button type="button" class="btn" id="vendorSave">업체 이름 저장</button></div>
     <div class="note" id="legacyBox" hidden>예전 자리(OPS 객실 설정 문서)에 저장된 단가 · 업체를 읽어 보여 주고 있습니다. <b>[예전 단가 · 업체 옮기기]</b>를 한 번 누르면 정산 기준값(서버가 권한을 막는 곳)으로 옮겨집니다. 예전 값은 지우지 않습니다. <button type="button" class="btn sm main" id="legacyMove">예전 단가 · 업체 옮기기</button></div>
     <div id="priceHist"></div>
   </section>
@@ -181,6 +245,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     <div class="save" id="save"></div>
   </section>
 </main>
+<div id="printSheet" aria-hidden="true"></div>
 <script>
 (function () {
   "use strict";
@@ -194,7 +259,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
   const tlT = t => ABBR[t] ? `${ABBR[t]} (${t})` : String(t || "");
   // 두 장부: book = OPS 청소 완료 기록으로 만든 것(기본, 화면 표 · 금액), file = 청소표 파일(대조용, 이 기기 저장)
   const LS = "opsSettleClean:v1", LSO = "opsSettleCleanOps:v1";
-  let file = C.emptyBook(), opsBook = C.emptyBook(), book = opsBook, view = "ops", curDay = null, curMon = null, priceDoc = null, legacy = null, master = null, loadedYm = null, noRec = [];
+  let file = C.emptyBook(), opsBook = C.emptyBook(), book = opsBook, view = "ops", curDay = null, curMon = null, priceDoc = null, canPrice = false, canRun = false, legacy = null, master = null, loadedYm = null, noRec = [];
   try { const raw = localStorage.getItem(LS); if (raw) file = Object.assign(file, JSON.parse(raw)); } catch (e) {}
   let opsLocal = { ovr: {}, delivery: {} };   // OPS 장부의 직접 지정 · 배달 직접 입력(이 기기)
   try { opsLocal = Object.assign(opsLocal, JSON.parse(localStorage.getItem(LSO) || "{}")); } catch (e) {}
@@ -232,16 +297,51 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
       $("loadMsg").innerHTML = "";
     } catch (e) { $("loadMsg").innerHTML = `<div class="err">! OPS 기록을 불러오지 못했습니다 — ${esc(e.message || e)}</div>`; }
     render();
+    loadIssues(ym);
     await saveOps(S);
   };
 
   SettleStore.ready().then(S => {
     if (S.mode === "nologin") return;
+    meRef = S.me || null;
     $("who").textContent = (S.me && S.me.name ? S.me.name : "") + (S.mode === "local" ? " · 시험판(이 기기 저장)" : "");
+    canPrice = !!(S.me && S.me.detail);   // 0043: 고치기 = 상세 등급(서버 settle_config 쓰기 정책과 같음)
+    $("priceAct").hidden = !canPrice; $("vendorAct").hidden = !canPrice; $("priceRo").hidden = canPrice;
+    canRun = !!(S.me && S.me.result);   // 프론트 · 관리 · OWNER = 정산 실행 저장, 키핑 부서장 = 보기 전용(파일 대조 · 실행 저장 없음)
+    $("cmpWrap").hidden = !canRun;
+    $("issCard").hidden = false;                                        // 청소 특이사항: 이 화면을 볼 수 있는 사람 모두(결정 64 — 키핑 부서장 포함)
+    $("lauCard").hidden = !(S.me && (S.me.detail || S.me.hkHead));      // 세탁 대조: 키핑 부서장 + 상세 등급(결정 66)
+    $("issDate").value = t0();
     const t = kst(), yms = [0, 1, 2].map(i => { const d = new Date(Date.parse(t.slice(0, 7) + "-01T00:00:00Z")); d.setUTCMonth(d.getUTCMonth() - i); return d.toISOString().slice(0, 7); });
     $("monPick").innerHTML = yms.map(m => `<option value="${m}">${m}</option>`).join("");
     $("priceFrom").value = t;
     loadMonth(yms[0]);
+  });
+
+  // ---------- 청소 특이사항(결정 64): 고른 달의 kind = clean 줄 보기 · 넣기. 서버 규칙(0033 · 0043 · 0042)이 볼 사람 · 넣을 사람을 다시 막는다 ----------
+  function t0() { return kst(); }
+  async function loadIssues(ym) {
+    const S = await SettleStore.ready(); if (S.mode === "nologin" || !ym) return;
+    try {
+      const rows = (await S.api.listIssues(ym)).filter(x => x.kind === "clean");
+      $("issList").innerHTML = rows.length ? rows.map(x => `<li><b>${esc(x.occurred_on)}</b>${x.room ? " · " + esc(x.room) : ""} · <span class="${x.status === "처리" ? "saved" : "failed"}">${esc(x.status || "미처리")}</span><br>${esc(x.cause)}${x.action ? `<br><span class="sub">조치: ${esc(x.action)}</span>` : ""}</li>`).join("")
+        : `<li class="sub">${esc(ym)} 청소 특이사항 없음</li>`;
+    } catch (e) { $("issList").innerHTML = `<li class="failed">! 특이사항을 불러오지 못했습니다 — ${esc(e.message || e)}</li>`; }
+  }
+  $("issForm").addEventListener("submit", async ev => {
+    ev.preventDefault();
+    const S = await SettleStore.ready(); if (S.mode === "nologin") return;
+    const d = $("issDate").value, room = $("issRoom").value.trim(), cause = $("issCause").value.trim(), action = $("issAction").value.trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { $("issMsg").innerHTML = '<span class="failed">! 날짜를 골라 주세요</span>'; return; }
+    if (room && !/^[0-9A-Za-z가-힣 \-]{1,20}$/.test(room)) { $("issMsg").innerHTML = '<span class="failed">! 객실은 글자 · 숫자 20자까지입니다</span>'; return; }
+    if (!cause) { $("issMsg").innerHTML = '<span class="failed">! 무엇이 다른지 적어 주세요</span>'; return; }
+    $("issSave").disabled = true; $("issMsg").innerHTML = '<span class="saving">저장 중…</span>';
+    try {
+      await S.api.putIssue({ occurred_on: d, kind: "clean", room: room || null, cause, action: action || null });
+      $("issMsg").innerHTML = '<span class="saved">✓ 특이사항 저장됨</span>'; $("issCause").value = ""; $("issAction").value = ""; $("issRoom").value = "";
+      await loadIssues(d.slice(0, 7));
+    } catch (e) { $("issMsg").innerHTML = `<span class="failed">! ${esc(e.message || e)} — 고친 뒤 [특이사항 저장]을 다시 누르세요</span>`; }
+    finally { $("issSave").disabled = false; }
   });
 
   // ---------- 올리기 ----------
@@ -277,6 +377,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
   // ---------- 서버 기록(0033): 파일 지문 + 날짜별 실행 요약. 같은 파일은 다시 저장하지 않음 ----------
   let lastSaved = [];
   async function saveRuns(S, saved, retry) {
+    if (!canRun) return;
     if (!saved.length) return;
     lastSaved = saved; setSave("saving");
     try {
@@ -301,6 +402,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
   }
   // OPS 자동 기록 저장(0033): 지난 날(오늘 제외)만, 결과가 같으면 다시 저장하지 않음(멱등). 이름 · 객실별 자료 없음 — 동별 건수 · 금액만
   async function saveOps(S) {
+    if (!canRun) return;   // 키핑 부서장(보기 전용)은 정산 실행 기록을 저장하지 않는다(설계 2-3 ③ — 서버도 막음)
     const t = kst(), ds = (opsBook.allDays || []).filter(d => d < t && opsBook.days[d]);
     if (!ds.length) return;
     try {
@@ -423,36 +525,136 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
       return `<tr class="${x.review && !o ? "over" : ""}"><td>${NAME[x.b]} ${esc(x.room)}</td><td>${tl(x.type)} ${esc(x.kind)}${x.done ? ' <small>완료표시</small>' : ""}</td><td class="l">${esc(x.reason || "정비 대상(기본)")}</td><td>${f === "count" ? "✓ 정비 인정" : "✕ 제외"}${o ? " <small>직접</small>" : ""}</td>
         <td class="l"><button type="button" class="btn sm" data-ovr="${esc(k)}|count">인정</button> <button type="button" class="btn sm" data-ovr="${esc(k)}|skip">제외</button>${o ? ` <button type="button" class="btn sm" data-ovr="${esc(k)}|">기준대로</button>` : ""}</td></tr>`; }).join("")}</tbody></table></div>`;
   }
+  // ---------- ① 건수표 · ② 청소비(정산 탭 모양, 2026-12-09 결정 99 · 100 · 101 = 가) ----------
+  //   줄 = 정산 탭 이름 칸("A (청소)" … "Studio Double (재실)" · 배달), 칸 = 날짜. 정산 탭 파일이 있으면 다른 칸에 ◆(키핑 부서장에게도 보임, 결정 101)
+  //   계산은 엔진 그대로(dayCounts · delivery · dayAmount · month) — 바뀐 것은 배치뿐. 본관 배달은 D 재실에 이미 들어 있다(참고 줄)
+  let shB = "main", mDay = null;
+  const sheetLabel = (t, k) => `${t} (${k})`;
+  function sheetLines(b) {
+    const L = []; E().BLDG[b].types.forEach(t => KINDS.forEach(k => L.push({ t, k, label: sheetLabel(t, k) })));
+    if (C.delivOn(book, b)) L.push({ t: null, k: "배달", label: "배달" });
+    return L;
+  }
+  // 한 칸: OPS 값(tv) · 정산 탭 값(sv)
+  function cellOf(b, d, L) {
+    const c = C.dayCounts(book, d, b), sd = C.settleDay(book, b, d);
+    const tv = c ? (L.t ? c[L.t][L.k] : C.delivery(book, d, b)) : null;
+    const sv = sd && !(b === "main" && !L.t) ? sd[L.t ? L.t + "|" + L.k : "배달"] || 0 : null;
+    return { tv, sv, diff: tv !== null && sv !== null && tv !== sv };
+  }
+  function gridHtml(b, M, forPrint) {
+    const lines = sheetLines(b); let diffCells = 0;
+    const body = lines.map(L => {
+      let tt = 0, ss = 0;
+      const tds = M.days.map(d => {
+        const x = cellOf(b, d, L);
+        if (x.tv !== null) tt += x.tv; if (x.sv !== null) ss += x.sv; if (x.diff) diffCells++;
+        const v = (x.tv !== null ? x.tv : x.sv) || "";
+        return `<td class="${x.diff ? "bad" : x.tv === null && x.sv !== null ? "mut" : ""}" title="${x.diff ? `정산 탭 ${x.sv} / OPS ${x.tv}` : x.tv === null && x.sv !== null ? "OPS 기록 없음 — 정산 탭 기입값" : ""}">${v}</td>`;   // ◆는 CSS(td.bad::after) — 칸 글자는 숫자만(na/ 대조 · 복사 그대로)
+      }).join("");
+      return `<tr><td class="l nw">${esc(L.label)}${b === "main" && !L.t && !forPrint ? "<small>D 재실에 포함(참고)</small>" : ""}</td>${tds}<td><b>${tt || ""}</b></td>${forPrint ? "" : `<td class="mut">${book.settle ? ss || "" : ""}</td>`}</tr>`;
+    }).join("");
+    const amt = M.days.map(d => { const a = C.dayAmount(book, d, b); return `<td>${a === null ? "" : Math.round(a / 1000).toLocaleString("ko-KR")}</td>`; }).join("");
+    const head = M.days.map(d => forPrint ? `<th>${+d.slice(8)}</th>` : `<th class="${d === curDay ? "on" : ""}"><button type="button" class="dbtn" data-shday="${d}" aria-label="${d} 그날 상세">${+d.slice(8)}</button></th>`).join("");
+    return { diffCells, html: `<div class="scroll"><table class="mon"><thead><tr><th>객실구분(종류)</th>${head}<th>계</th>${forPrint ? "" : "<th>정산 탭 계</th>"}</tr></thead><tbody>${body}</tbody>
+      <tfoot><tr><td class="l nw">일 금액(천 원)</td>${amt}<td>${Math.round(M[b].amount / 1000).toLocaleString("ko-KR")}</td>${forPrint ? "" : "<td></td>"}</tr></tfoot></table></div>` };
+  }
+  // ② 청소비: 정산 탭 [본관 청소비] 줄 — 단가가 같은 객실구분은 한 줄로 묶음("B-1/B/C (청소)"). 금액은 날마다 그날 단가로 더함
+  function costRows(b, M) {
+    const P = C.prices(book, M.days[M.days.length - 1] || kst())[b], acc = {};
+    const add = (key, label, n, won1, price) => { const r = acc[key] = acc[key] || { label, n: 0, amt: 0, prices: new Set(), price }; r.n += n; r.amt += won1; r.prices.add(price); };
+    M.days.forEach(d => {
+      const c = C.dayCounts(book, d, b); if (!c) return;
+      const Pd = C.prices(book, d)[b];
+      E().BLDG[b].types.forEach(t => {
+        [["청소", (c[t].청소 || 0) + (c[t].전체 || 0)], ["재실", c[t].재실 || 0]].forEach(([k, n]) => {
+          const p = (Pd[t] || {})[k] || 0, gp = (P[t] || {})[k] || 0;
+          const grp = E().BLDG[b].types.filter(x => ((P[x] || {})[k] || 0) === gp);
+          add(k + "|" + gp, grp.join("/") + ` (${k})`, n, n * p, p);
+        });
+      });
+      if (b !== "main") { const n = C.delivery(book, d, b) || 0, p = E().deliveryPrice(C.prices(book, d), b); add("배달", "배달", n, n * p, p); }
+    });
+    const order = [];   // 정산 탭 순서: 객실구분 순 · 청소 → 재실, 마지막 배달
+    E().BLDG[b].types.forEach(t => ["청소", "재실"].forEach(k => { const key = k + "|" + ((P[t] || {})[k] || 0); if (acc[key] && !order.includes(key)) order.push(key); }));
+    if (acc["배달"]) order.push("배달");
+    const rows = order.map(k => acc[k]), sum = rows.reduce((a, r) => a + r.amt, 0);
+    return { rows, sum, mgmt: M[b].mgmt, total: sum + M[b].mgmt, ok: Math.round(sum) === Math.round(M[b].amount) };
+  }
+  function costHtml(b, M) {
+    const R = costRows(b, M), pr = r => r.prices.size > 1 ? [...r.prices].map(x => x.toLocaleString("ko-KR")).join(" · ") + " (달 중간에 바뀜)" : (r.price || 0).toLocaleString("ko-KR");
+    return `<div class="scroll"><table class="cost"><thead><tr><th>구분</th><th class="n">건수</th><th class="n">금액</th><th class="n">단가</th></tr></thead><tbody>
+      ${R.rows.map(r => `<tr><td class="l">${esc(r.label)}</td><td class="n">${r.n}</td><td class="n">${Math.round(r.amt).toLocaleString("ko-KR")}</td><td class="n">${pr(r)}</td></tr>`).join("")}
+      <tr><td class="l">관리비</td><td></td><td class="n">${Math.round(R.mgmt).toLocaleString("ko-KR")}</td><td></td></tr>
+      <tr class="sum"><td class="l">금액</td><td></td><td class="n">${Math.round(R.sum).toLocaleString("ko-KR")}</td><td></td></tr>
+      <tr class="sum"><td class="l">합계(관리비 포함)</td><td></td><td class="n">${Math.round(R.total).toLocaleString("ko-KR")}</td><td></td></tr></tbody></table></div>
+      ${R.ok ? "" : `<p class="err">! 줄 합계가 엔진 금액(${won(M[b].amount)})과 다릅니다 — 단가표를 확인하세요</p>`}${M[b].days < M[b].of ? `<p class="note">OPS 기록이 없는 날이 있습니다(${M[b].days}일 / ${M[b].of}일) — 그날은 금액에 들어가지 않았습니다.</p>` : ""}`;
+  }
+  // 휴대폰: 날짜 하나씩 세로표(결정 99 = 가)
+  function phoneHtml(b, M) {
+    if (!M.days.length) return "";
+    if (!mDay || !M.days.includes(mDay)) mDay = M.days.includes(curDay) ? curDay : M.days[M.days.length - 1];
+    const i = M.days.indexOf(mDay), P = C.prices(book, mDay)[b], dsp = E().deliveryPrice(C.prices(book, mDay), b);
+    let nd = 0;
+    const rows = sheetLines(b).map(L => {
+      const x = cellOf(b, mDay, L); if (x.diff) nd++;
+      const price = L.t ? ((P[L.t] || {})[L.k === "전체" ? "청소" : L.k] || 0) : b === "main" ? 0 : dsp;
+      const amt = x.tv === null ? "" : (x.tv * price).toLocaleString("ko-KR");
+      return `<tr><td class="l">${esc(L.label)}${b === "main" && !L.t ? " <small>(D 재실에 포함)</small>" : ""}</td><td class="n">${x.tv === null ? "—" : x.tv}${x.diff ? `<i class="dm" title="정산 탭 ${x.sv}">◆</i>` : ""}</td><td class="n">${amt}</td></tr>`;
+    }).join("");
+    const a = C.dayAmount(book, mDay, b);
+    return `<div class="phnav"><button type="button" class="btn" data-mday="-1" ${i <= 0 ? "disabled" : ""} aria-label="전날">◀</button><b>${esc(mDay)}${nd ? ` <i class="dm">◆ 다른 칸 ${nd}</i>` : ""}</b><button type="button" class="btn" data-mday="1" ${i >= M.days.length - 1 ? "disabled" : ""} aria-label="다음 날">▶</button></div>
+      <table class="phd"><thead><tr><th>객실구분(종류)</th><th class="n">건수</th><th class="n">금액</th></tr></thead><tbody>${rows}
+      <tr class="sum"><td class="l"><b>이날 합계</b></td><td></td><td class="n"><b>${a === null ? "기록 없음" : Math.round(a).toLocaleString("ko-KR")}</b></td></tr></tbody></table>`;
+  }
   function renderMonth() {
     const ds = days(); const mons = Array.from(new Set(ds.map(d => d.slice(0, 7)).concat(book.settle ? BL.flatMap(b => Object.keys(book.settle.days[b] || {}).map(d => d.slice(0, 7))) : []))).sort();
     $("monCard").hidden = !mons.length; if (!mons.length) return;
     if (!curMon || !mons.includes(curMon)) curMon = curDay && mons.includes(curDay.slice(0, 7)) ? curDay.slice(0, 7) : mons[mons.length - 1];
     $("monSel").innerHTML = mons.map(m => `<option value="${m}"${m === curMon ? " selected" : ""}>${m}</option>`).join("");
-    const M = C.month(book, curMon), out = [];
+    const M = C.month(book, curMon), out = []; let diffAll = 0;
     BL.forEach(b => {
-      const lines = []; E().BLDG[b].types.forEach(t => KINDS.forEach(k => lines.push({ t, k, label: `${tlT(t)} ${k}` })));
-      if (C.delivOn(book, b)) lines.push({ t: null, k: "배달", label: "배달(문앞)" });
-      let diffCells = 0;
-      const body = lines.map(L => {
-        let tt = 0, ss = 0;
-        const tds = M.days.map(d => {
-          const c = C.dayCounts(book, d, b), sd = C.settleDay(book, b, d);
-          const tv = c ? (L.t ? c[L.t][L.k] : C.delivery(book, d, b)) : null;
-          const sv = sd && !(b === "main" && !L.t) ? sd[L.t ? L.t + "|" + L.k : "배달"] || 0 : null;
-          if (tv !== null) tt += tv; if (sv !== null) ss += sv;
-          const diff = tv !== null && sv !== null && tv !== sv; if (diff) diffCells++;
-          return `<td class="${diff ? "bad" : tv === null && sv !== null ? "mut" : ""}" title="${diff ? "정산 탭 " + sv : tv === null && sv !== null ? "청소표 없음 — 정산 탭 기입값" : ""}">${(tv !== null ? tv : sv) || ""}</td>`;
-        }).join("");
-        return `<tr><td class="l nw">${esc(L.label)}${b === "main" && !L.t ? "<small>D 재실에 포함(참고)</small>" : ""}</td>${tds}<td><b>${tt || ""}</b></td><td class="mut">${book.settle ? ss || "" : ""}</td></tr>`;
-      }).join("");
+      const g = gridHtml(b, M); diffAll += g.diffCells;
       const m = M[b];
-      out.push(`<h3>${NAME[b]} <span class="sub">청소표 ${m.days}일 / ${m.of}일${diffCells ? ` · <span class="badt">정산 탭과 다른 칸 ${diffCells}개</span>` : ""}</span></h3>
-        <div class="scroll"><table class="mon"><thead><tr><th>구분</th>${M.days.map(d => `<th>${+d.slice(8)}</th>`).join("")}<th>청소표 합계</th><th>정산 탭 합계</th></tr></thead><tbody>${body}</tbody></table></div>`);
+      // 두 동 모두 그려 두고 고른 동만 보인다(인쇄 · 대조 시험이 두 동을 함께 읽음)
+      out.push(`<div class="shb" data-shbox="${b}"${b === shB ? "" : " hidden"}><h3>${NAME[b]} <span class="sub">OPS 기록 ${m.days}일 / ${m.of}일${g.diffCells ? ` · <span class="badt">정산 탭과 다른 칸 ${g.diffCells}개 ◆</span>` : ""}</span></h3>${g.html}</div>`);
     });
+    document.querySelectorAll("[data-shb]").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.shb === shB)));
+    $("shDiff").innerHTML = diffAll ? `<span class="badt">정산 탭과 다른 칸 ${diffAll}개 ◆</span> — 칸에 대면 "정산 탭 n / OPS m"이 보입니다. 업체와 맞춘 뒤 아래 특이사항에 적습니다.` : book.settle ? "정산 탭과 다른 칸 없음 ✓ — 다음 할 일: [인쇄]로 업체에 1장" : "다음 할 일: [인쇄]로 업체에 1장(PDF로 저장해 보내도 됩니다)";
     const tile = (n, l, tone) => `<div class="${tone || ""}"><b>${n}</b><small>${l}</small></div>`;
-    $("monGrid").innerHTML = BL.map(b => tile(won(M[b].total), `${NAME[b]} 청소비(청소표 ${M[b].days}일분 ${won(M[b].amount)} + 관리비 ${won(M[b].mgmt)})` + (M[b].days < M[b].of ? " · 빠진 날 있음" : ""), M[b].days < M[b].of ? "warn" : "")).join("")
+    $("monGrid").innerHTML = BL.map(b => tile(won(M[b].total), `${NAME[b]} 청소비(OPS 기록 ${M[b].days}일분 ${won(M[b].amount)} + 관리비 ${won(M[b].mgmt)})` + (M[b].days < M[b].of ? " · 빠진 날 있음" : ""), M[b].days < M[b].of ? "warn" : "")).join("")
       + BL.filter(b => M[b].check && M[b].check.sheet !== null).map(b => tile(won(M[b].check.sheet), `${NAME[b]} 정산 탭 금액(시트)`)).join("");
     $("monTables").innerHTML = out.join("");
+    $("shPhone").innerHTML = `<h3>${NAME[shB]}</h3>` + phoneHtml(shB, M);
+    $("shCost").innerHTML = `<h3>${NAME[shB]}</h3>` + costHtml(shB, M);
+    $("shCsv").hidden = !!(SM() && SM().legacy);   // 공용 PIN 계정은 내려받기 막음(결정 86)
+  }
+  let meRef = null; const SM = () => meRef;
+  function sheetCsv() {
+    const M = C.month(book, curMon), rows = [], rows2 = [];
+    BL.forEach(b => {
+      sheetLines(b).forEach(L => { const r = { bl: NAME[b], label: L.label }; let t = 0; M.days.forEach(d => { const x = cellOf(b, d, L); r["d" + d.slice(8)] = x.tv === null ? "" : x.tv; t += x.tv || 0; }); r.tot = t; rows.push(r); });
+      const R = costRows(b, M);
+      R.rows.forEach(x => rows2.push({ bl: NAME[b], label: x.label, n: x.n, amt: Math.round(x.amt), price: x.prices.size > 1 ? [...x.prices].join(" · ") : x.price }));
+      rows2.push({ bl: NAME[b], label: "관리비", n: "", amt: Math.round(R.mgmt), price: "" }, { bl: NAME[b], label: "금액", n: "", amt: Math.round(R.sum), price: "" }, { bl: NAME[b], label: "합계", n: "", amt: Math.round(R.total), price: "" });
+    });
+    const from = curMon + "-01", to = lastOf(curMon);
+    const c1 = [{ k: "bl", h: "동" }, { k: "label", h: "객실구분(종류)" }].concat(M.days.map(d => ({ k: "d" + d.slice(8), h: String(+d.slice(8)), num: true }))).concat([{ k: "tot", h: "계", num: true }]);
+    const c2 = [{ k: "bl", h: "동" }, { k: "label", h: "구분" }, { k: "n", h: "건수", num: true }, { k: "amt", h: "금액", num: true }, { k: "price", h: "단가" }];
+    OPS.Csv.download({ kind: "clean-count", title: "청소 건수표", from, to, cols: c1, rows });
+    OPS.Csv.download({ kind: "clean-cost", title: "청소비", from, to, cols: c2, rows: rows2 });
+    $("shMsg").textContent = `CSV 2개(건수표 · 청소비, ${curMon}) — 엑셀에서 바로 열립니다`;
+  }
+  function sheetPrint() {
+    const M = C.month(book, curMon), me = SM(), now = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 16).replace("T", " ");
+    $("printSheet").innerHTML = BL.map((b, i) => `<div class="${i < BL.length - 1 ? "pb" : ""}"><h2>청소 정산 ${esc(curMon)} — ${NAME[b]}${priceDoc && priceDoc.vendor ? " · " + esc(priceDoc.vendor) : ""}</h2>
+      <p>자료: OPS 청소 완료 기록(자동) · 인쇄 ${esc(now)}${me && me.name ? " · " + esc(me.name) : ""}</p>${gridHtml(b, M, true).html}${costHtml(b, M)}</div>`).join("");
+    document.body.classList.add("prsheet");
+    const off = () => { document.body.classList.remove("prsheet"); window.removeEventListener("afterprint", off); };
+    window.addEventListener("afterprint", off);
+    try { if (OPS.Audit && OPS.Audit.note) OPS.Audit.note("export", { kind: "clean-sheet", from: curMon + "-01", to: lastOf(curMon), fmt: "print" }); } catch (e) {}
+    window.print();
+    setTimeout(off, 1500);
   }
   function renderCheck() {
     $("chkCard").hidden = !book.settle; if (!book.settle) return;
@@ -467,12 +669,13 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     const P = C.prices(opsBook, curDay || kst()), H = (opsBook.priceHist || []).slice().sort((x, y) => (x.from < y.from ? 1 : -1));
     const cur = H.find(h => !curDay || h.from <= curDay);
     $("priceSrc").textContent = cur ? `${curDay} 적용 단가: ${cur.from}부터의 판` : `${curDay || ""} 적용 단가: 기본값(na/ 청소 정산 단가) — 아직 저장한 판이 없습니다`;
-    const inp = (path, v) => `<input type="number" min="0" step="500" inputmode="numeric" data-price="${path}" value="${v || 0}">`;
+    // [web] 2026-12-08 DB 규칙 0043: 청소 정산은 프론트 전원이 보지만 단가 · 업체 고치기는 상세 등급만 → 그 밖에는 숫자만 보인다(입력 칸 · 저장 단추 없음)
+    const inp = (path, v) => canPrice ? `<input type="number" min="0" step="500" inputmode="numeric" data-price="${path}" value="${v || 0}">` : `<span>${won(v)}</span>`;
     $("prices").innerHTML = BL.map(b => `<h3>${NAME[b]}</h3><div class="scroll"><table><thead><tr><th>객실구분</th><th>청소 · 전체 단가</th><th>재실 단가</th></tr></thead><tbody>${E().BLDG[b].types.map(t => `<tr><td>${tl(t)}</td><td>${inp(b + "|" + t + "|청소", (P[b][t] || {}).청소)}</td><td>${inp(b + "|" + t + "|재실", (P[b][t] || {}).재실)}</td></tr>`).join("")}
       <tr><td>배달(문앞)</td><td colspan="2" class="l">${b === "main" ? `D 객실 재실 단가와 같음 — ${won(((P.main || {}).D || {}).재실)}` : inp(b + "|배달", P[b].배달)}</td></tr><tr><td>관리비(월)</td><td colspan="2" class="l">${inp(b + "|관리비", P[b].관리비)}</td></tr></tbody></table></div>`).join("");
     $("priceHist").innerHTML = H.length ? `<p class="sub">저장한 판: ${H.map(h => esc(h.from) + "부터" + (h.by ? " (" + esc(h.by) + ")" : "")).join(" · ")}</p>` : "";
     $("vendorIn").value = (priceDoc && priceDoc.vendor) || "";
-    $("legacyBox").hidden = !legacy;
+    $("legacyBox").hidden = !legacy || !canPrice;
   }
   // 단가 · 업체는 서버 기준값 한 곳(settle_config 'clean_prices' · 'clean_vendor', DB 규칙 0036)에 둔다. 고치기 = 상세 등급, 바꾼 기록은 서버가 남김
   // 새 단가는 "적용 시작일"부터의 새 판으로 덧붙임(지난 판은 지우지 않음, 서버 한도 200판)
@@ -526,6 +729,12 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     const on = e.target.closest("[data-dvon]");
     if (on) { const [b, v] = on.dataset.dvon.split(":"); if (view === "file") { file.delivOn[b] = v === "1"; keep(); render(); return; } savePriceDoc({ delivOn: Object.assign({}, opsBook.delivOn, { [b]: v === "1" }) }, NAME[b] + " 배달 정산을 " + (v === "1" ? "켰습니다" : "껐습니다")); return; }
     const vw = e.target.closest("[data-view]"); if (vw) { setView(vw.dataset.view); return; }
+    // [web] 2026-12-09 건수표: 동 바꾸기 · 날짜 누르면 그날 상세 · 휴대폰 ◀ ▶ · CSV · 인쇄
+    const sb2 = e.target.closest("[data-shb]"); if (sb2) { shB = sb2.dataset.shb; renderMonth(); return; }
+    const sd = e.target.closest("[data-shday]"); if (sd) { curDay = sd.dataset.shday; mDay = curDay; render(); const dc = $("dayCard"); if (dc && dc.scrollIntoView) dc.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+    const md = e.target.closest("[data-mday]"); if (md) { const M = C.month(book, curMon), i = M.days.indexOf(mDay) + +md.dataset.mday; if (M.days[i]) { mDay = M.days[i]; renderMonth(); } return; }
+    if (e.target.closest("#shCsv")) { try { sheetCsv(); } catch (er) { $("shMsg").textContent = "! " + (er.message || er); } return; }
+    if (e.target.closest("#shPrint")) { sheetPrint(); return; }
     const ov = e.target.closest("[data-ovr]");
     if (ov) { const s = ov.dataset.ovr, i = s.lastIndexOf("|"), k = s.slice(0, i), v = s.slice(i + 1); if (v) book.ovr[k] = v; else delete book.ovr[k]; keep(); render(); $("revWrap").open = true; return; }
     const cp = e.target.closest("[data-copy]");

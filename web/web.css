@@ -159,6 +159,10 @@ dialog:has(.findq){margin-top:min(12vh,96px)}
 .findi:focus-visible{border-color:var(--accent);background:var(--accent-bg)}
 @media(hover:hover){.findi:hover{border-color:var(--accent);background:var(--accent-bg)}}
 .findl>.findi:first-child{border-color:var(--accent)}
+/* 2026-12-08 호수 + 날짜 + 종류로 걸러서 여는 줄(왼쪽 굵은 줄로 구분) · 하루만 보기 표시 */
+.findi.findrec{border-left:4px solid var(--accent)}
+.sub.dayf{margin:8px 0;padding:6px 10px;border-radius:8px;background:var(--accent-bg);color:var(--ink)}
+.sub.dayf .lnk{min-height:32px;margin-left:6px}
 .findnone{margin:10px 2px;font-size:16px;line-height:1.5}
 .dlg p.sub.findnote{margin:10px 2px 0;font-size:13px}
 
@@ -1944,9 +1948,22 @@ table.ct .ctno{white-space:nowrap}.ctroom{min-height:44px;font-weight:800;font-s
 .ctwho{word-break:keep-all}.ctnone{color:var(--muted)}
 .ctdiff{display:inline-block;padding:1px 6px;border-radius:6px;background:var(--warn-bg);color:var(--warn);font-size:12px;font-weight:700}
 .ctst{display:inline-flex;gap:4px;align-items:center;padding:3px 8px;border-radius:999px;background:var(--csb);color:var(--csf);font-size:13px;font-weight:700;white-space:nowrap}
-.ctslot{display:inline-block;border:1px dashed var(--line);border-radius:6px;padding:1px 6px;color:var(--muted);font-size:12px}
+/* 2026-12-09 새 폼 2차: 타입(짧은 이름) · 요청 시간 · 메모 칸. 휴대폰은 방 줄 바로 아래 한 줄(ctsub) */
+.ctty{display:inline-block;padding:1px 6px;border-radius:6px;border:1px solid var(--line);font-size:12px;font-weight:700;white-space:nowrap;color:var(--ink)}
+.ctreq,.ctmemo{min-height:44px;padding:0 4px;text-decoration:none;color:var(--ink);font-size:13px;text-align:left}
+.ctreq{white-space:nowrap}.ctreq.none,.ctmemo.none{color:var(--muted)}
+.ctmemo{display:inline-flex;align-items:center;gap:4px;max-width:14em;min-width:44px}
+.ctmemo .ctmt{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+table.ct tr.ctsub{display:none}.ctmo{display:none}.ctgoc{white-space:nowrap}
+.ctsubi{display:flex;align-items:center;gap:6px;min-width:0}.ctsubi .ctmemo{flex:1;max-width:none}
+.ctmedr td{background:var(--warn-bg)}
+.ctmed{display:grid;gap:6px;padding:4px 0}.ctmed label{font-size:13px;font-weight:700}
+.ctmed input{width:100%;box-sizing:border-box;min-height:44px;font-size:16px}
+.ctmwarn{margin:0;color:var(--warn);font-size:13px;font-weight:700}
+.ctmacts{display:flex;gap:8px}.ctmacts .btn{min-height:44px;flex:1}
+.lnty .lnsh{width:7.5em;min-height:44px}
 .ctgo{min-height:44px;min-width:64px;white-space:nowrap;padding:0 12px}
-@media(max-width:600px){table.ct .ctm{display:none}table.ct{font-size:13px}table.ct td{padding:4px 3px}.ctgo{min-width:0;padding:0 10px}}
+@media(max-width:600px){table.ct .ctm{display:none}table.ct{font-size:13px}table.ct td{padding:4px 3px}.ctgo{min-width:0;padding:0 10px}table.ct tr[data-ctrow] td{border-bottom:0;padding-bottom:0}table.ct tr.ctsub{display:table-row}table.ct tr.ctsub td{padding:0 3px 2px}.ctmo{display:inline}.ctno .ctmo .ctty{margin-left:4px;font-size:11px;padding:0 4px}.ctgoc .ctmemo{min-width:44px;justify-content:center;padding:0;margin-right:2px}.ctgoc .ctmw{display:none}table.ct tr[data-ctrow]:not(:has(+ tr.ctsub)) td{border-bottom:1px solid var(--line);padding-bottom:4px}}
 .ctfl{display:flex;gap:6px;align-items:stretch;margin:0 0 6px}.ctfn{min-width:2.8em;font-weight:800;color:var(--muted);display:flex;align-items:center}
 .ctcells{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px;flex:1}
 .ctcell{min-height:64px;padding:6px 4px;border:2px solid transparent;border-radius:10px;background:var(--csb);color:var(--csf);font:inherit;font-size:12px;line-height:1.25;text-align:center;cursor:pointer}
@@ -1979,6 +1996,8 @@ table.ct .ctno{white-space:nowrap}.ctroom{min-height:44px;font-weight:800;font-s
 .hkdirty{border-color:var(--warn);color:var(--warn)}
 .hkdirty.on{background:var(--warn);border-color:var(--warn);color:#fff}
 .fs2.hkdirty{border-color:var(--warn);color:var(--warn)}.fs2.hkdirty.on{background:var(--warn);color:#fff}
+/* [web] 2026-12-08 프론트 전원 운영 요약(대표 지시): 휴대폰(360px)에서 「부서별 업무」 표가 35px 넘쳐 화면이 옆으로 밀리던 것(관리자도 같았음) — 칸을 좁히고, 그래도 넓으면 표 안에서만 옆으로 넘김 */
+@media(max-width:600px){.ctl-t{display:block;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;font-size:13px}.ctl-t th,.ctl-t td{padding:5px 4px}.ctl-t .dc{padding:2px 6px}}
 
 /* 2026-12-08 시설 조치 상태(설계 5-5): 시설 확인 전 · 오늘 조치 가능 · 조치 불가 · 조치함 — 글자가 항상 같이 나오고 색은 보조 */
 .st.fmpl{font-weight:700}
@@ -1990,3 +2009,40 @@ table.ct .ctno{white-space:nowrap}.ctroom{min-height:44px;font-weight:800;font-s
 .fsg2{display:flex;gap:8px;align-items:stretch}
 .fsg2 .fsgo{flex:1 1 0;min-width:0;padding-left:6px;padding-right:6px}
 .fsg2 .fs2{flex:0 0 auto;min-height:44px;padding:4px 8px;font-size:13px;white-space:nowrap}
+
+/* [web] 2026-12-08 감사 로그(web/auditlog.js, DB 규칙 0039) */
+.al{list-style:none;margin:0;padding:0}
+.al li{padding:10px 0;border-bottom:1px solid var(--line);display:grid;gap:4px}
+.al .al-h{font-size:15px;line-height:1.5;overflow-wrap:anywhere}
+.al .al-c{font-size:13.5px;color:var(--muted);line-height:1.5;overflow-wrap:anywhere}
+.al .btn.sm{justify-self:start;min-height:44px}
+.al li.al-x{opacity:.65}.al li.al-u .al-h{color:var(--accent)}
+/* [web] 2026-12-08 최근 내 기록 [되돌리기](web/mine.js, 0039 · 0047) — 서버에 없으면 빈 자리(아무것도 안 그림) */
+.mine:empty{display:none}
+.mine{margin:12px 0 4px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card,transparent)}
+.mine-h{margin:0 0 6px;font-size:14px}
+.mine-h .sub{font-weight:400;margin-left:4px}
+.mine-l{list-style:none;margin:0;padding:0}
+.mine-l li{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.mine-l li:first-child{border-top:0}
+.mine-t{font-variant-numeric:tabular-nums;color:var(--sub,#666);min-width:3em}
+.mine-w{flex:1 1 8em;overflow-wrap:anywhere}
+.mine-u{min-height:44px;min-width:44px}
+.mine-msg{margin:0 0 6px;font-size:14px}
+.mine-msg.err{color:var(--hot,#c00)}
+/* [web] 2026-12-09 결정 96: 이틀 전 날짜는 보기만 — 화면 맨 위 한 줄 */
+.plock{margin:8px 0 4px;padding:10px 12px;border:1px solid var(--warn);border-radius:10px;background:var(--warn-bg);color:var(--ink);font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+.plock b{color:var(--warn)}
+.ctmemo.ro{display:inline-flex;max-width:100%;color:var(--muted)}
+/* 2026-12-09 대표 지시: 머리줄 버전 번호(v2.07 = main에 합친 횟수 ÷ 100). 작게 · 모든 직원에게 · 누르면 배포 시각 한 줄 */
+.top>.verb{flex:none;align-self:center;min-height:28px;padding:2px 8px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--muted);font:600 11.5px/1.4 "Noto Sans KR",sans-serif;letter-spacing:.02em;white-space:nowrap;cursor:pointer}
+.top>.verb:hover,.top>.verb:focus-visible{color:var(--ink);border-color:var(--muted)}
+/* 휴대폰: 머리줄 한 줄이 이미 꽉 차 있어 44px 단추 자리가 없다 → 오른쪽 위 구석에 글자만(#verLbl, 누르는 것이 아님 · 로고와 단추가 밀리지 않는다). 누르는 곳은 메뉴 맨 아래(.sidever) */
+.top>.verl{display:none}
+@media(max-width:600px){.top{position:relative}.top>.verb{display:none}.top>.verl{display:block;position:absolute;right:0;top:0;padding:0 2px;color:var(--muted);font:600 10px/13px "Noto Sans KR",sans-serif;letter-spacing:.02em;white-space:nowrap;pointer-events:none}}
+/* 메뉴 맨 아래: 버전(누르면 배포 시각 한 줄) — PC · 휴대폰 공통, 44px */
+.sidever{display:block;width:100%;min-height:44px;margin:8px 0 0;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--muted);font:600 13px/1.4 "Noto Sans KR",sans-serif;text-align:left;cursor:pointer}
+.sidever:hover,.sidever:focus-visible{color:var(--ink);border-color:var(--muted)}
+/* 키핑 · 시설 단순 화면(머리줄 없음): 이름 옆에 작게 */
+.fsverl{position:absolute;right:0;top:0;color:var(--muted);font:600 10px/12px "Noto Sans KR",sans-serif;pointer-events:none}
+.fsvp{margin:0}

@@ -136,6 +136,45 @@ function makeBook(day) {
   await give(); await pg.waitForTimeout(500);
   const st2 = await pg.evaluate(() => (JSON.parse(localStorage.getItem('opsSettleLocal:v1')).runs || []).length);
   rec('같은 파일 다시 올리기: 실행이 늘지 않음(멱등)', st2 === 2, String(st2));
+  // ---- 2026-12-09 건수표 · 청소비(정산 탭 모양, docs/청소정산표-시트모양-설계.md · 결정 99 · 100 · 101 = 가) ----
+  await pg.selectOption('#monSel', '2026-12'); await pg.waitForTimeout(200);
+  const sh = await pg.evaluate(() => {
+    const box = b => document.querySelector(`[data-shbox="${b}"]`), B = window.__settleCleanBook(), C = SettleClean, M = C.month(B, '2026-12');
+    const lab = b => [...box(b).querySelectorAll('tbody tr')].map(tr => tr.querySelector('td').childNodes[0].textContent.trim());
+    const hd = [...box('main').querySelectorAll('thead th')].map(th => th.textContent.trim()), fc = [...box('main').querySelectorAll('tfoot td')].map(td => td.textContent.trim()), foot = [fc[0], fc[hd.indexOf('5')], fc[hd.indexOf('6')]];
+    const dm = b => [...box(b).querySelectorAll('td.bad')].filter(td => /◆/.test(getComputedStyle(td, '::after').content)).length, bad = b => box(b).querySelectorAll('td.bad').length;
+    const k = n => Math.round(n / 1000).toLocaleString('ko-KR');
+    return { main: lab('main'), annex: lab('annex'), vis: [!box('main').hidden, !box('annex').hidden], foot, footExp: ['일 금액(천 원)', k(C.dayAmount(B, '2026-12-05', 'main')), k(C.dayAmount(B, '2026-12-06', 'main'))],
+      dm: [dm('main'), dm('annex')], bad: [bad('main'), bad('annex')], diffTxt: document.getElementById('shDiff').textContent, title: (box('annex').querySelector('td.bad') || {}).title || '',
+      cost: [...document.querySelectorAll('#shCost tr')].map(tr => [...tr.children].map(td => td.textContent.trim()).join('|')).join(' / '), err: !!document.querySelector('#shCost .err'), total: Math.round(M.main.total).toLocaleString('ko-KR'), amount: Math.round(M.main.amount).toLocaleString('ko-KR') };
+  });
+  rec('건수표: 줄 이름 = 정산 탭 이름 칸 그대로("A (청소)" … "D (재실)" · 신관 "Family Suite (청소)" … "Studio Double (재실)"), 본관만 보임',
+    sh.main[0] === 'A (청소)' && sh.main[14] === 'D (재실)' && sh.annex[0] === 'Family Suite (청소)' && sh.annex[11] === 'Studio Double (재실)' && sh.vis[0] && !sh.vis[1], `${sh.main.slice(0, 3).join(' · ')} … ${sh.annex[11]} · 보임 ${sh.vis}`);
+  rec('건수표: 맨 아래 "일 금액(천 원)" = 엔진 dayAmount(5일 · 6일)', JSON.stringify(sh.foot.slice(0, 3)) === JSON.stringify(sh.footExp), sh.foot.slice(0, 3).join(' · ') + ' / ' + sh.footExp.join(' · '));
+  rec('◆ 정산 탭과 다른 칸: 칸마다 ◆ 하나 · 칸에 "정산 탭 n / OPS m" · 위 한 줄에 개수(신관 노쇼 SD 청소 = 2칸)', sh.dm[0] === sh.bad[0] && sh.dm[1] === sh.bad[1] && sh.bad[1] >= 2 && /정산 탭 \d+ \/ OPS \d+/.test(sh.title) && new RegExp('다른 칸 ' + (sh.bad[0] + sh.bad[1]) + '개').test(sh.diffTxt), `◆ ${sh.dm} · ${sh.title} · ${sh.diffTxt.slice(0, 30)}`);
+  rec('청소비: 정산 탭 [청소비] 줄 순서(구분 · 건수 · 금액 · 단가 → 관리비 · 금액 · 합계), 금액 = 엔진 월 금액 · 합계 = 엔진 월 청소비', /^구분\|건수\|금액\|단가 \/ A \(청소\)\|/.test(sh.cost) && /관리비\|\|/.test(sh.cost) && sh.cost.includes('금액||' + sh.amount + '|') && sh.cost.includes('합계(관리비 포함)||' + sh.total + '|') && !sh.err, sh.cost.slice(0, 90));
+  await pg.click('[data-shb="annex"]'); await pg.waitForTimeout(200);
+  const sh2 = await pg.evaluate(() => ({ vis: [!document.querySelector('[data-shbox="main"]').hidden, !document.querySelector('[data-shbox="annex"]').hidden], cost: document.getElementById('shCost').textContent, pr: document.querySelector('[data-shb="annex"]').getAttribute('aria-pressed') }));
+  rec('[신관] 누르면 신관 건수표 · 신관 청소비(눌린 단추 표시)', !sh2.vis[0] && sh2.vis[1] && /신관/.test(sh2.cost) && sh2.pr === 'true', JSON.stringify(sh2.vis));
+  await pg.click('[data-shb="main"]'); await pg.click('[data-shday="2026-12-05"]'); await pg.waitForTimeout(300);
+  rec('건수표 날짜(5일) 누르면 「그날 상세」가 그 날짜로', await pg.inputValue('#daySel') === '2026-12-05', await pg.inputValue('#daySel'));
+  // CSV 2개
+  const dls = []; pg.on('download', d => dls.push(d));
+  await pg.click('#shCsv'); await pg.waitForTimeout(800);
+  const csvs = []; for (const d of dls) { try { csvs.push(fs.readFileSync(await d.path(), 'utf8')); } catch (e) {} }
+  rec('[CSV] 2개: 건수표(동 · 객실구분(종류) · 날짜 · 계) · 청소비(구분 · 건수 · 금액 · 단가 · 합계) — 호수 · 이름 없음', csvs.length === 2 && /객실구분\(종류\)/.test(csvs[0]) && /"계"/.test(csvs[0]) && /A \(청소\)/.test(csvs[0]) && /합계/.test(csvs[1]) && /단가/.test(csvs[1]) && !/1201|1203/.test(csvs.join('')), `${csvs.length}개 · ${dls.map(d => d.suggestedFilename()).join(', ')}`);
+  // 인쇄: 두 동 모두 · 자료 · 시각 줄 · 날짜 단추 없음
+  await pg.evaluate(() => { window.__printed = 0; window.print = () => { window.__printed++; window.__prCls = document.body.classList.contains('prsheet'); }; });
+  await pg.click('#shPrint'); await pg.waitForTimeout(300);
+  const pr = await pg.evaluate(() => { const e = document.getElementById('printSheet'); return { n: window.__printed, cls: window.__prCls, h: [...e.querySelectorAll('h2')].map(x => x.textContent), src: /자료: OPS 청소 완료 기록/.test(e.textContent), btn: e.querySelectorAll('button').length, pb: e.querySelectorAll('.pb').length, sum: /합계\(관리비 포함\)/.test(e.textContent) }; });
+  rec('[인쇄]: 본관 · 신관 한 장씩(쪽 나눔) · 자료 · 인쇄 시각 줄 · 청소비 합계 · 누르는 단추 없음', pr.n === 1 && pr.cls && pr.h.length === 2 && /본관/.test(pr.h[0]) && /신관/.test(pr.h[1]) && pr.src && pr.btn === 0 && pr.pb === 1 && pr.sum, JSON.stringify(pr));
+  // 휴대폰: 날짜 하나씩 세로표 + ◀ ▶
+  await pg.setViewportSize({ width: 375, height: 800 }); await pg.waitForTimeout(300);
+  const phv = await pg.evaluate(() => ({ grid: getComputedStyle(document.getElementById('monTables')).display, phone: getComputedStyle(document.getElementById('shPhone')).display, txt: document.getElementById('shPhone').textContent.replace(/\s+/g, ' ') }));
+  await pg.click('[data-mday="1"]'); await pg.waitForTimeout(200);
+  const ph2 = await pg.evaluate(() => document.querySelector('#shPhone .phnav b').textContent);
+  rec('휴대폰: 가로 31칸 표 대신 날짜 하나씩(객실구분 · 건수 · 금액 · 이날 합계) · ▶로 다음 날', phv.grid === 'none' && phv.phone === 'block' && /2026-12-05/.test(phv.txt) && /A \(청소\)/.test(phv.txt) && /이날 합계/.test(phv.txt) && /2026-12-06/.test(ph2), `${phv.txt.slice(0, 60)} → ${ph2}`);
+  await pg.setViewportSize({ width: 1280, height: 900 }); await pg.waitForTimeout(200);
   // 휴대폰 폭
   await pg.setViewportSize({ width: 375, height: 800 }); await pg.waitForTimeout(300);
   const m = await pg.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, tap: Math.min(...[...document.querySelectorAll('.btn, select')].filter(e => e.offsetParent).map(e => e.getBoundingClientRect().height)) }));
@@ -143,14 +182,17 @@ function makeBook(day) {
   await pg.screenshot({ path: path.join(W, 'shots', 'settle-clean-375.png'), fullPage: true }).catch(() => {});
   const p3 = await c2.newPage(); await p3.goto(BASE + 'settle/clean.html?grade=staff'); await p3.waitForTimeout(800);
   const blk = await p3.evaluate(() => { const e = document.getElementById('stBlock'); return e ? e.textContent : ''; });
-  rec('프론트 일반 직원: 청소 정산은 권한 없음(주소로 들어와도)', /권한 없음/.test(blk), blk.slice(0, 50));
+  rec('프론트 일반 직원: 청소 정산 열림(2026-12-08 결정 82 = 가 · DB 규칙 0043 — 프론트 전원)', !blk, blk.slice(0, 50) || '막힘 없음');
+  const pN = await c2.newPage(); await pN.goto(BASE + 'settle/clean.html?grade=none'); await pN.waitForTimeout(800);
+  const blk4 = await pN.evaluate(() => (document.getElementById('stBlock') || {}).textContent || '');
+  rec('권한 없는 계정(키핑 · 시설): 청소 정산 권한 없음', /권한 없음/.test(blk4), blk4.slice(0, 40));
   // ---- 개인정보 칸(2026-12-07 Ops): 실제 청소표처럼 도어락 비밀번호 · 손님 연락처 칸과 메모 속 전화번호를 넣은 가짜 청소표 ----
   const SECRET = ['4821#', '7731*', '010-5555-1234', '01055551234', '010-7777-8888', '010-3333-4444', 'kakao_guest77'];
   const c3 = await b.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
   await libs(c3); await c3.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net/, r => r.abort());
   const p4 = await c3.newPage(); const clog = [];
   p4.on('console', m => clog.push(m.text())); p4.on('pageerror', e => clog.push('pageerror: ' + e.message));
-  await p4.goto(BASE + 'settle/clean.html?grade=detail'); await p4.waitForTimeout(800);
+  await p4.goto(BASE + 'settle/clean.html?grade=detail'); await pN.waitForTimeout(800);
   const pii = await p4.evaluate(async S => {
     const d = new Date(2026, 11, 7);
     const main = [['', '', d, '', '', '', '', '비번 공지', S[0]], [],

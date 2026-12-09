@@ -161,7 +161,7 @@
     ["우리 부서로 온 열린 업무", "Open tasks for our dept"], ["청소 안 된 재실", "Stay-over not cleaned"], ["퇴실 완료 후 아직 입실 가능 아님", "Checked out, not ready yet"], ["VIP 인스펙 안 끝남", "VIP inspection not done"],
     ["내 담당 방 기준", "my rooms"],
     // 2026-12-08 0028 예약자 정보(객실 창 · 재실 안내). 이름 · 번호 자체는 data-noi18n으로 번역하지 않는다
-    ["프론트 · 관리만 봄 · 퇴실 30일(연락처 14일) 뒤 자동 삭제", "Front & management only · auto-deleted 30 days after check-out (phone: 14 days)"],
+    ["프론트 · 관리만 봄 · 퇴실 1년(연락처 3개월) 뒤 자동 삭제", "Front & management only · auto-deleted 1 year after check-out (phone: 3 months)"],
     ["예약자 정보 자동 삭제가 36시간 넘게 돌지 않았습니다. 화면에서는 지난 값을 지우고 있지만, SYSTEM OWNER에게 알려 주십시오.", "Guest info auto-delete has not run for over 36 hours. Old values are hidden here, but please tell the SYSTEM OWNER."],
     ["번호를 누르면 전화, [문자]는 안내 문구가 채워진 문자가 열립니다.", "Tap a number to call; [Text] opens a message with the notice filled in."],
     ["업무 · 인수인계 · 비고에는 옮겨 적지 않습니다.", "Do not copy it into tasks, handovers or notes."],

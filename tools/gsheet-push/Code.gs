@@ -187,24 +187,35 @@ function resvRead_(fileId, plan) {
   var meta = gfetch_(base + '?fields=' + encodeURIComponent('sheets.properties(title,hidden,gridProperties)'), '탭 보기');
   var tabs = (meta.sheets || []).map(function (s) { return s.properties; }).filter(function (p) { return /^\d{4}\((본관|신관)\)$/.test(p.title) && !p.hidden; });
   if (!tabs.length) throw { gfail: 'head' };
-  var H = resvHead_(fileId, base, tabs, plan.head), ts = Math.round((Date.parse(plan.today + 'T00:00:00Z') - Date.UTC(1899, 11, 30)) / 864e5), ranges = [], want = [];
+  var H = resvHead_(fileId, base, tabs, plan.head), ts = Math.round((Date.parse(plan.today + 'T00:00:00Z') - Date.UTC(1899, 11, 30)) / 864e5), ranges = [], want = [], bcols = [];
+  var split = !!(plan.vmask && plan.bmask);   // 새 서버: 값 · 메모와 월 경계 테두리를 따로(32.7MB → 측정 크기 수준). 옛 서버: 한 번에(mask)
   tabs.forEach(function (p) {
     var h = H.tabs[p.title], nm = "'" + p.title.replace(/'/g, "''") + "'", tc = h.c0 + (ts - h.s0);
     Object.keys(h.hc).forEach(function (k) { var x = h.hc[k][1] + 1; ranges.push(nm + '!' + colL_(x) + '1:' + colL_(x) + h.rows); want.push([p.title, h.hc[k][0], h.hc[k][1], k]); });   // 머리 칸은 이름으로 찾은 칸만(비밀번호 칸 없음)
     var c1 = Math.max(h.c0, Math.min(tc + plan.win[0], h.c0 + h.n - 1)), c2 = Math.min(h.c0 + h.n - 1, Math.max(tc + plan.win[1], h.c0));
     ranges.push(nm + '!' + colL_(c1 + 1) + '1:' + colL_(c2 + 1) + h.rows); want.push([p.title, h.dr, c1, h.s0 + (c1 - h.c0)]);
+    if (split) for (var c = c1; c <= c2; c++) {   // 월 경계 열(1일 · 말일)만 테두리를 받는다 — 이어진 열(말일 + 다음 1일)은 한 범위로
+      var dd = new Date(Date.UTC(1899, 11, 30) + (h.s0 + (c - h.c0)) * 864e5).getUTCDate(), nx = new Date(Date.UTC(1899, 11, 30) + (h.s0 + (c - h.c0) + 1) * 864e5).getUTCDate();
+      if (dd !== 1 && nx !== 1) continue;
+      var last = bcols[bcols.length - 1];
+      if (last && last[0] === nm && last[2] === c - 1) last[2] = c; else bcols.push([nm, c, c, h.rows]);
+    }
   });
-  var t = Date.now(), res = UrlFetchApp.fetch(base + '?' + ranges.map(function (r) { return 'ranges=' + encodeURIComponent(r); }).join('&') + '&fields=' + encodeURIComponent(plan.mask), { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
-  var code = res.getResponseCode();
-  if (code !== 200) { GERR = '예약표 읽기 ' + code; throw { gfail: code === 403 || code === 404 || code === 401 ? 'gperm' : 'google' }; }
-  var txt = res.getContentText(), api = JSON.parse(txt);
+  var auth = { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true }, q = function (rs, mask) { return base + '?' + rs.map(function (r) { return 'ranges=' + encodeURIComponent(r); }).join('&') + '&fields=' + encodeURIComponent(mask); };
+  var reqs = [Object.assign({ url: q(ranges, split ? plan.vmask : plan.mask) }, auth)];
+  if (split && bcols.length) reqs.push(Object.assign({ url: q(bcols.map(function (b) { return b[0] + '!' + colL_(b[1] + 1) + '1:' + colL_(b[2] + 1) + b[3]; }), plan.bmask) }, auth));
+  var t = Date.now(), rs = reqs.length > 1 ? UrlFetchApp.fetchAll(reqs) : [UrlFetchApp.fetch(reqs[0].url, auth)];   // 두 요청을 같이 보냄(기다리는 시간 = 둘 중 긴 것)
+  rs.forEach(function (res) { var code = res.getResponseCode(); if (code !== 200) { GERR = '예약표 읽기 ' + code; throw { gfail: code === 403 || code === 404 || code === 401 ? 'gperm' : 'google' }; } });
+  var txt = rs[0].getContentText(), api = JSON.parse(txt), kb = txt.length;
+  if (rs[1]) { var btxt = rs[1].getContentText(); kb += btxt.length;   // 테두리 응답을 같은 탭의 data에 붙인다(값 없는 칸 = 테두리만 읽힘, resvWb_ 그대로)
+    (JSON.parse(btxt).sheets || []).forEach(function (bs) { var t2 = (bs.properties || {}).title; (api.sheets || []).forEach(function (s2) { if (s2.properties && s2.properties.title === t2) s2.data = (s2.data || []).concat(bs.data || []); }); }); }
   // 기억한 위치가 맞는지: 머리 칸 이름 · 첫 날짜 칸의 날짜. 다르면 기억을 지우고 이번은 멈춤(다음 실행이 다시 찾음)
   var at = function (title, r, c) { var sh = (api.sheets || []).filter(function (s) { return s.properties && s.properties.title === title; })[0] || {}, v = null;
     (sh.data || []).forEach(function (d) { var row = ((d.rowData || [])[r - (d.startRow || 0)] || {}).values || [], x = row[c - (d.startColumn || 0)]; if (x && x.effectiveValue && c >= (d.startColumn || 0)) v = x.effectiveValue.numberValue !== undefined ? x.effectiveValue.numberValue : x.effectiveValue.stringValue; });
     return v; };
   var okHead = want.every(function (w) { var v = at(w[0], w[1], w[2]); return typeof w[3] === 'number' ? v === w[3] : String(v === null ? '' : v).trim() === w[3]; });
   if (!okHead) { P.setProperty('RESV_HEAD', 'null'); GERR = '예약표 머리 위치 바뀜'; throw { gfail: 'head' }; }
-  return { api: api, ms: Date.now() - t, kb: Math.round(txt.length / 1024) };
+  return { api: api, ms: Date.now() - t, kb: Math.round(kb / 1024) };
 }
 
 // ---- 구글 읽기(스크립트 계정의 읽기 권한 토큰) ----

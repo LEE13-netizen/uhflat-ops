@@ -122,6 +122,7 @@ const w2 = JSON.parse(JSON.stringify(wire)); w2.stays.main.rooms['201'].cells['2
 bad(() => CORE.clean(w2.stays), '검사: 모르는 칸(memo 등)이 있으면 거절');
 const w3 = JSON.parse(JSON.stringify(wire)); w3.stays.main.rooms['201'].cells['2026-12-05'].ch = 'x'.repeat(200);
 bad(() => CORE.clean(w3.stays), '검사: 긴 글(메모 원문일 수 있음)은 거절');
+{ let e3 = null; try { CORE.clean(w3.stays); } catch (x) { e3 = x; } ok(e3 && /칸 값 모양 ch 길이$/.test(e3.message) && !/xxx/.test(e3.message), '거절 글: 어느 칸(ch) · 길이/형식만 — 값은 넣지 않음'); }
 const w4 = JSON.parse(JSON.stringify(wire)); w4.stays.main.rooms['201'].cells['2026-12-05'].g.phones = ['4111111111111111'];
 bad(() => CORE.clean(w4.stays), '검사: 연락처 모양이 아니면 거절(카드 번호 등)');
 // 파일 고르기

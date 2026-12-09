@@ -24,6 +24,7 @@ function world(opt) {
     },
     console: { log: m => log.push(String(m)), error: m => log.push('ERR ' + m) },
     UrlFetchApp: {
+      fetchAll(reqs) { W.fetchAll = (W.fetchAll || 0) + 1; return reqs.map(r => W.UrlFetchApp.fetch(r.url, r)); },
       fetch(url, o) {
         o = o || {};
         const res = (code, body) => ({ getResponseCode: () => code, getContentText: () => JSON.stringify(body) });
@@ -37,7 +38,7 @@ function world(opt) {
         }
         if (/gsheet-resv/.test(url)) {
           const b = JSON.parse(o.payload); W.ops.push({ url, b, secret: o.headers['x-sync-secret'], method: o.method, raw: o.payload });
-          if (b.step === 'plan') return res(200, { status: 'plan', q: "name contains '예약표'", fields: 'files(id,name,modifiedTime)', head: ['동', '호수', '객실명'], win: [-45, 91], gDays: 7, borders: true, mask: 'sheets(x)', today: '2026-12-09' });
+          if (b.step === 'plan') return res(200, Object.assign({ status: 'plan', q: "name contains '예약표'", fields: 'files(id,name,modifiedTime)', head: ['동', '호수', '객실명'], win: [-45, 91], gDays: 7, borders: true, mask: 'sheets(x)', today: '2026-12-09' }, opt.split ? { vmask: 'sheets(v)', bmask: 'sheets(b)' } : {}));
           if (b.step === 'file') return res(200, opt.rvNochange ? { status: 'nochange' } : { status: 'need', file: { id: 'RS', name: '01. 2026 [가짜] 예약표', modifiedTime: 'm1' } });
           if (b.step === 'data') return res(200, { status: 'ok', n: 1 });
           if (b.step === 'fail') return res(200, { status: 'fail', code: b.code });
@@ -157,6 +158,13 @@ w = world({ rv: true }); w.setup(); w.useProd(); w.resvOn(); w.syncResv();
 ok(w.props.OPS_TARGETS === 'staging,prod' && w.ops.filter(o => /gsheet-resv/.test(o.url)).every(o => /vgdavojjtfchdlfzngtk/.test(o.url)), '청소표가 운영이어도 예약표는 시험 DB만(RESV_TARGETS 따로)');
 w.resvUseProd(); w.ops.length = 0; w.props.RESV_RUN = '0'; w.props.RESV_READ_AT = '0'; w.syncResv();
 ok(w.ops.filter(o => o.b.step === 'data').map(o => o.url).join() === 'https://vgdavojjtfchdlfzngtk.supabase.co/functions/v1/gsheet-resv,https://vtlzettgvppkjrvipvyj.supabase.co/functions/v1/gsheet-resv' && w.google.filter(g => /spreadsheets\/RS\?ranges=/.test(g.url)).length === 2, 'resvUseProd: 시험 + 운영 — 시트는 실행마다 1번만 읽음');
+// 2026-12-09 시험 실행 32.7MB: 새 서버(vmask · bmask)면 값 · 메모와 월 경계 열 테두리를 따로 같이(fetchAll) 받는다
+w = world({ rv: true, split: true }); w.setup(); w.syncResv();
+const spl = w.google.filter(g => /spreadsheets\/RS\?ranges=/.test(g.url)).map(g => decodeURIComponent(g.url));
+const brs = spl[1] ? spl[1].match(/ranges=[^&]+/g).map(x => x.slice(7)) : [];
+ok(w.fetchAll === 1 && spl.length === 2 && /fields=sheets\(v\)/.test(spl[0]) && /fields=sheets\(b\)/.test(spl[1]) && brs.join(' ') === "'2026(본관)'!L1:L6 '2026(본관)'!AO1:AP6 '2026(본관)'!BT1:BT6" && w.ops.some(o => o.b.step === 'data'),
+  '예약표: 값 · 메모(vmask)와 월 경계 열(11/1 · 11/30~12/1 · 12/31)의 테두리(bmask)를 같이 받음 · 정상 반영');
+ok(spl.length === 2 && !/fields=sheets\(x\)/.test(spl.join(' ')), '예약표: 새 서버면 테두리 포함 전체 필드(mask)는 쓰지 않음');
 // 하루 실행 시간: 청소표 · 예약표 따로 쌓고, 어림 합계가 75분 넘으면 예약표 간격 15분 · 85분 넘으면 20분
 w.status(); ok(w.log.some(l => /오늘\(서울\) 실행 시간: 청소표 \d+분 · 예약표 \d+분 · 합계 \d+분/.test(l)) && typeof JSON.parse(w.props.USE_DAY).resv === 'number', 'status: 오늘 실행 시간(청소표 · 예약표 따로) · 지금 간격');
 const kd = new Date(Date.now() + 9 * 3600e3), mins = Math.max(60, kd.getUTCHours() * 60 + kd.getUTCMinutes()), day = kd.toISOString().slice(0, 10);

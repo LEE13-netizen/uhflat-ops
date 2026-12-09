@@ -20,10 +20,13 @@
     return "sheets(properties(title),merges,basicFilter(filterSpecs,criteria),data(startRow,startColumn,rowMetadata(hiddenByUser),rowData(values(effectiveValue,note" +
       (borders ? ",userEnteredFormat(borders(top(style,color,colorStyle),bottom(style,color,colorStyle)))" : "") + "))))";
   }
+  // 테두리만 받는 필드(2026-12-09 시험 실행 32.7MB — 날짜 칸 전체에 테두리를 받으면 측정 11MB의 약 3배). 새 스크립트는 값 · 메모(vmask)와
+  //   월 경계 칸(1일 · 말일 열)의 테두리(bmask)를 따로 같이(fetchAll) 받는다. mask(테두리 포함 전체)는 옛 스크립트용으로 그대로 둔다
+  const BMASK = "sheets(properties(title),data(startRow,startColumn,rowData(values(userEnteredFormat(borders(top(style,color,colorStyle),bottom(style,color,colorStyle)))))))";
   function plan(nowMs) {
     return { q: "name contains '예약표' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false",
       fields: "files(id,name,modifiedTime)", head: PLAN.head, win: PLAN.win, gDays: PLAN.gDays, borders: PLAN.borders,
-      mask: fieldsMask(PLAN.borders), today: kstDate(nowMs) };
+      mask: fieldsMask(PLAN.borders), vmask: fieldsMask(false), bmask: PLAN.borders ? BMASK : "", today: kstDate(nowMs) };
   }
   // files = [{id, name, modifiedTime}] → { ok, file } | { ok:false, code, msg }
   function pickFile(files, nowMs) {
@@ -42,22 +45,23 @@
   const CTf = () => (G.OPS && G.OPS.SeochoCT) || {};
   const cardLike = v => { const c = CTf(); if (!c.cardLike) throw new Error("seocho-ct.js가 먼저 불러와져야 합니다"); return !!c.cardLike(String(v || "")) && !(c.resNoKnown && c.resNoKnown(v)); };
   class Bad extends Error { constructor(m) { super(m); this.code = "shape"; } }
-  const str = (v, n, re) => { if (v === undefined || v === null || v === "") return ""; v = String(v); if (v.length > n || (re && !re.test(v))) throw new Bad("칸 값 모양"); return v; };
+  // f = 칸 이름(값이 아님) — 어느 칸이 모양 밖인지 오류 글에 남긴다(2026-12-09 시험 DB "칸 값 모양" 원인 찾기). 값 · 길이는 넣지 않는다
+  const str = (v, n, re, f) => { if (v === undefined || v === null || v === "") return ""; v = String(v); if (v.length > n || (re && !re.test(v))) throw new Bad("칸 값 모양 " + (f || "?") + (v.length > n ? " 길이" : "형식")); return v; };
   function cleanCell(x) {
     if (!x || typeof x !== "object") throw new Bad("칸");
     const ok = new Set(["s", "e", "ch", "ext", "txt", "z", "a", "cci", "cco", "ids", "rc", "bf", "bl", "g"]);
     Object.keys(x).forEach(k => { if (!ok.has(k)) throw new Bad("모르는 칸 " + k.slice(0, 10)); });
-    const o = { s: str(x.s, 10, DATE), e: str(x.e, 10, DATE), ch: str(x.ch, 20), ext: !!x.ext, txt: str(x.txt, 20), z: !!x.z,
-      a: typeof x.a === "number" && isFinite(x.a) ? x.a : null, cci: str(x.cci, 10, DATE), cco: str(x.cco, 10, DATE) };
+    const o = { s: str(x.s, 10, DATE, "s"), e: str(x.e, 10, DATE, "e"), ch: str(x.ch, 20, null, "ch"), ext: !!x.ext, txt: str(x.txt, 20, null, "txt"), z: !!x.z,
+      a: typeof x.a === "number" && isFinite(x.a) ? x.a : null, cci: str(x.cci, 10, DATE, "cci"), cco: str(x.cco, 10, DATE, "cco") };
     if (!o.s || !o.e) throw new Bad("날짜 없음");
-    if (x.ids !== undefined) { if (!Array.isArray(x.ids) || x.ids.length > 24) throw new Bad("지문"); o.ids = x.ids.map(v => str(v, 11, ID)); }
+    if (x.ids !== undefined) { if (!Array.isArray(x.ids) || x.ids.length > 24) throw new Bad("지문"); o.ids = x.ids.map(v => str(v, 11, ID, "ids")); }
     if (x.rc !== undefined) { if (!Array.isArray(x.rc) || x.rc.length !== 3 || !x.rc.every(n => Number.isInteger(n) && n >= 0 && n < 1e5)) throw new Bad("칸 위치"); o.rc = x.rc.slice(); }
-    if (x.bf !== undefined) o.bf = str(x.bf, 1, /^[rR]$/);
-    if (x.bl !== undefined) o.bl = str(x.bl, 1, /^[rR]$/);
+    if (x.bf !== undefined) o.bf = str(x.bf, 1, /^[rR]$/, "bf");
+    if (x.bl !== undefined) o.bl = str(x.bl, 1, /^[rR]$/, "bl");
     if (x.g !== undefined) {
       const g = x.g || {}; Object.keys(g).forEach(k => { if (!/^(name|resNo|phones)$/.test(k)) throw new Bad("예약자 정보 칸"); });
       if (!Array.isArray(g.phones || []) || (g.phones || []).length > 2) throw new Bad("연락처");
-      o.g = { name: str(g.name, 60), resNo: str(g.resNo, 40, /^[A-Za-z0-9-]{5,40}$/), phones: (g.phones || []).map(v => str(v, 11, /^01[016789]\d{7,8}$/)) };
+      o.g = { name: str(g.name, 60, null, "g.name"), resNo: str(g.resNo, 40, /^[A-Za-z0-9-]{5,40}$/, "g.resNo"), phones: (g.phones || []).map(v => str(v, 11, /^01[016789]\d{7,8}$/, "g.phones")) };
       if (o.g.resNo && cardLike(o.g.resNo)) o.g.resNo = "";   // 카드번호 꼴(플랫폼 모양 아님) → 버림(결과 전체는 받음)
     }
     return o;
@@ -75,7 +79,7 @@
         const R = S.rooms[no] || {}, cells = {};
         Object.keys(R.cells || {}).forEach(d => { if (!DATE.test(d) || ++nCells > 200000) throw new Bad("칸 날짜"); cells[d] = cleanCell(R.cells[d]); if (cells[d].s !== d) throw new Bad("칸 날짜"); });
         const rows = {}; Object.keys(R.rows || {}).forEach(t => { if (!/^\d{4}\((본관|신관)\)$/.test(t) || !Number.isInteger(R.rows[t])) throw new Bad("줄"); rows[t] = R.rows[t]; });
-        o.rooms[no] = { dong: str(R.dong, 10), label: str(R.label, 40), cells, rows };
+        o.rooms[no] = { dong: str(R.dong, 10, null, "dong"), label: str(R.label, 40, null, "label"), cells, rows };
       });
     });
     return out;

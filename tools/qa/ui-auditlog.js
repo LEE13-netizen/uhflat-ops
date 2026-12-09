@@ -36,7 +36,11 @@ const ROWS2 = [
   base(211, { col: 'ooo', label: '판매 중지 고침', room: 'main-701', paths: ['at', 'by', 'log', 'on', 'role', 'roomId', 'uid', 'why'], before: { on: false }, after: { on: true, at: T0, by: '시험', role: 'FM', roomId: 'main-701', uid: 'u', why: { _m: 1, n: 2, h: 'h', t: '누수' } } }),
   base(210, { col: 'settings', label: '설정 고침', paths: ['dayStart', 'zzNewField'], before: { dayStart: '07:00' }, after: { dayStart: '08:00', zzNewField: 'abc' } }),
   base(209, { col: 'roomSvc', op: 'undo', label: '되돌리기: 청소 완료', room: 'main-518', paths: ['done', 'log'], before: { done: stamp({ small: 1, large: 1 }) }, after: {} }),
-  base(208, { col: 'roomSvc', label: '더티룸 표시', room: 'main-601', paths: ['done.dirty', 'log'], after: { done: { dirty: true } } })
+  base(208, { col: 'roomSvc', label: '더티룸 표시', room: 'main-601', paths: ['done.dirty', 'log'], after: { done: { dirty: true } } }),
+  // 2026-12-09 프론트 [받았음] · 보관 위치 고침(인스펙 PR ②)
+  base(207, { col: 'lostFound', label: '분실물 고침', room: 'main-518', paths: ['seen'], before: {}, after: { seen: stamp({ by: '시험프론트', uid: 'u-fo1', role: 'FO' }) } }),
+  base(206, { col: 'lostFound', label: '분실물 고침', room: 'main-518', paths: ['place', 'placeFix'], before: { place: '린넨실 분실물 카트' }, after: { place: '본관 프론트', placeFix: stamp({ from: '린넨실 분실물 카트' }) } }),
+  base(205, { col: 'lostFound', label: '분실물 고침', room: 'main-518', paths: ['seen'], before: { seen: stamp({ by: '시험프론트', uid: 'u-fo1', role: 'FO' }) }, after: { seen: null } })
 ];
 async function boot(b, auth, mode, rows0) {
   const { ctx, page, log } = await open(b, { role: auth.dept === 'HK' ? 'hk' : 'fo' });
@@ -127,6 +131,7 @@ async function boot(b, auth, mode, rows0) {
     rec('⑦ 업무 이력 · 불출 · 근무 · 분실물 · 판매 중지', h(216) === '업무 이력 · 완료 보고: 진행 중 → 완료 대기' && c(216) === '메모: “교체함”' && h(215) === '신관 1002호 불출 요청' && /전달 방법: 문고리/.test(c(215)) && /희망 시각: 14:00/.test(c(215)) && /급함: 예/.test(c(215)) && !/손님 재실/.test(c(215)) && h(214) === '신관 1002호 불출 완료' && c(214) === ''
       && h(213) === '시험룸메이드 근무 시작(키핑)' && c(213) === '' && h(212) === '본관 518호 분실물 상태: 보관 → 고객 전달' && h(211) === '본관 701호 판매 중지 지정' && c(211) === '사유: “누수”', [h(216), c(216), h(215), c(215), h(214), h(213), h(212), h(211), c(211)].join(' / '));
     rec('⑦ 사전에 있는 설정 칸은 한국어 · 사전에 없는 칸은 "기타 변경(칸 이름)"으로 보임(숨기지 않음)', h(210) === '설정 고침' && c(210) === '주간 근무 시작: 07:00 → 08:00 | 기타 변경(zzNewField): abc', c(210));
+    rec('⑦ 분실물 [받았음] · 받았음 취소 · 보관 위치 고침이 업무 문장으로(아래 줄에 내부 값 없음)', h(207) === '본관 518호 분실물 받음' && c(207) === '' && h(205) === '본관 518호 분실물 받았음 취소' && c(205) === '' && h(206) === '본관 518호 분실물 보관 위치: 린넨실 분실물 카트 → 본관 프론트' && c(206) === '', [h(207), c(207), h(205), c(205), h(206), c(206)].join(' / '));
     const hook = await page.evaluate(() => !!(window.OPS_ROOMS && typeof window.OPS_ROOMS.name === 'function' && Array.isArray(window.OPS_ROOMS.blds())));
     rec('⑦ 객실 이름 · 동 목록은 앱의 객실 정보 한 곳에서 받음(OPS_ROOMS)', hook, String(hook));
     if (process.env.AL_SHOT) { await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(200); await page.locator('#auditPanel ul.al').screenshot({ path: process.env.AL_SHOT }); }   // 눈으로 볼 때만(AL_SHOT=경로)

@@ -47,7 +47,7 @@
     notes: {}, openRoomId: null, backRoom: null, noteEdit: null, prefill: null, bNeed: false, crules: null, cruleEdit: null, fmEdit: null, excl: null,
     rdate: OPS.ymd(Date.now()), rq: "", rb: "all", rOnly: true, rHide: true, rMsg: "",
     hf: "all", sendType: "", sendPicked: false, ns: new Map(), svcB: "", today: OPS.ymd(Date.now()), delivAll: [], stockAll: [], handoffs: [], handovers: [],          // [web] 작업대: 종류 거르기, 보내기 종류
-    ak: "issue", ap: "30", apd: "all", as: "all", ac: "", aq: "", ad: "", aMore: false   // [web] 보관함: 종류·기간·상태·분류·찾기 · ad = 하루만 보기(2026-12-08 검색 "호수 + 날짜 + 종류"가 넣는다. ld = 분실물 발견일)
+    ak: "issue", ap: "30", apd: "all", as: "all", ac: "", aq: "", ad: "", aMore: false, agp: "future", gq: "", gx: ""   // [web] 보관함: 종류·기간·상태·분류·찾기 · ad = 하루만 보기(2026-12-08 검색 "호수 + 날짜 + 종류"가 넣는다. ld = 분실물 발견일)
   };
   // [web] 웹 로그인: 허용된 부서만(프로그램 관리자 = 모든 부서)
   const canRole = id => !OPS.Auth || OPS.Auth.allowed.includes(id);
@@ -1051,6 +1051,48 @@
   const ARCH_KINDS = [["issue", "이슈"], ["request", "고객 요청"], ["repair", "수리"], ["etc", "기타 업무"], ["deliv", "불출"], ["lost", "분실물"], ["hand", "인수인계·마감"], ["ooo", "판매 중지"], ["photo", "📷 사진"]];
   const ARCH_PH_DEPTS = [["all", "모든 부서"], ["FO", "프론트"], ["HK", "키핑"], ["FM", "시설"]];   // 「📷 사진」 종류에서만: 그 업무를 맡은 부서 · 분실물은 사진을 올린 사람의 부서
   const ARCH_PERIODS = [["7", "7일"], ["30", "30일"], ["90", "90일"], ["all", "전체"]];
+  // [web] 2026-12-09 손님 장부(DB 규칙 0050, 대표 결정 127 = 가: 보관함 안 "손님", 새 메뉴 없음). 프론트 · 관리 · OWNER 개인 계정에만 종류 단추가 보인다(서버도 막음)
+  const archKinds = () => OPS.Guest && OPS.Guest.can() ? ARCH_KINDS.concat([["guest", "👤 손님"]]) : ARCH_KINDS;
+  const G_PERIODS = [["future", "앞으로 31일"], ["now", "오늘"], ["past", "지난 31일"]];
+  const G_STATE = { future: ["예정", ""], stay: ["투숙 중", "ok"], out: ["퇴실", ""], noshow: ["노쇼", "off"], gone: ["취소 — 확인 필요", "off"] };
+  const dAdd = (ymd, n) => { const d = new Date(ymd + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const gRoomTxt = id => { const r = ((boardM() || {}).rooms || {})[id] || ((st.master || {}).rooms || {})[id]; return r ? (multiB() && r.b ? bName(r.b) + " " : "") + r.no + "호" : id; };
+  function guestArch(chipRow) {
+    const G = OPS.Guest, today = OPS.ymd(Date.now()), per = G_PERIODS.some(x => x[0] === st.agp) ? st.agp : "future";
+    const [from, to] = per === "future" ? [today, dAdd(today, 31)] : per === "now" ? [today, today] : [dAdd(today, -31), today];
+    const q = String(st.gq || "").trim(), roomQ = /^\d{1,3}$/.test(q) ? q : "";   // 숫자 1~3자리 = 호수(받은 목록 안에서 거름), 그 밖 = 이름 · 예약번호 · 연락처 찾기(서버)
+    const R = G.find(roomQ ? "" : q, from, to);
+    const own = OPS.Auth && OPS.Auth.owner, H = own ? G.heavy() : null;
+    const heavyLine = H && H.rows && H.rows.length ? `<p class="rhwarn" role="status">오늘 손님 찾기가 100번을 넘은 계정: ${H.rows.map(h => `<b data-noi18n>${esc(h.who || "이름 없음")}</b> ${h.n}번`).join(" · ")} — 업무 밖 조회인지 확인해 주십시오.</p>` : "";
+    let body;
+    if (!R) body = `<p class="sub">불러오는 중…</p>`;
+    else if (R.err) body = `<p class="rhwarn" role="alert">${esc(R.err)}</p>`;
+    else {
+      const L = R.rows.filter(x => !roomQ || gRoomTxt(x.room).replace(/호$/, "").endsWith(roomQ));
+      body = L.length ? `<div class="alist">${L.map(x => {
+        const k = x.room + "|" + x.ci, open = st.gx === k, s = G_STATE[x.state] || [x.state, ""];
+        let det = "";
+        if (open) {
+          const D = G.peek(x.room, x.ci), g = D && D.row;
+          det = `<div class="gdet">${!D ? `<p class="sub">불러오는 중…</p>` : D.err ? `<p class="rhwarn">${esc(D.err)}</p>` : !g ? `<p class="sub">이 예약의 정보가 지워졌거나 바뀌었습니다.</p>` : `
+            <p>예약번호 <b data-noi18n>${esc(g.resNo || "-")}</b></p>
+            <p>연락처 ${g.phone1 ? [g.phone1, g.phone2].filter(Boolean).map(n => `<a href="${esc(G.tel(n))}" data-noi18n>${esc(G.show(n))}</a>`).join(" · ") : g.phoneGone ? "연락처 지움(퇴실 3개월)" : "없음"}</p>
+            <p class="sub">출처: ${x.sheetPos ? `예약표 · <span data-noi18n>${esc(x.sheetPos)}</span>` : "예약표 또는 직접 입력"}${x.state === "gone" ? " · 예약표에서 사라진 예약입니다. 취소인지 예약표 · 플랫폼에서 확인해 주십시오." : ""}</p>
+            <p><button type="button" class="lnk" data-room="${esc(x.room)}">객실 열기</button></p>`}</div>`;
+        }
+        return `<div class="arow grow" tabindex="0" data-gx="${esc(k)}" aria-expanded="${open}"><span class="ad">${esc(mdTxt(x.ci))}~${esc(mdTxt(x.out))}</span><span class="ar">${esc(gRoomTxt(x.room))}</span><span class="at"><span data-noi18n>${esc(x.name || "이름 없음")}</span>${x.platform ? ` · <span data-noi18n>${esc(x.platform)}</span>` : ""}${x.resLast4 ? ` · …<span data-noi18n>${esc(x.resLast4)}</span>` : ""}</span><span class="am">${x.nights}박 · <span class="chip ${s[1]}">${esc(s[0])}</span></span></div>${det}`;
+      }).join("")}</div>${R.more ? `<p class="sub">50줄까지만 보입니다. 이름 · 번호로 좁혀 주십시오.</p>` : ""}` : `<div class="empty">${q ? "찾는 손님이 없습니다." : "이 기간에 예약이 없습니다."}</div>`;
+    }
+    return `<div class="abar">${chipRow(archKinds(), "guest", "data-ak")}</div>
+      <section class="card gbook"><h2>손님 장부</h2>
+        <p class="sub hint">지난 투숙 · 투숙 중 · 앞으로 올 예약을 찾습니다. 줄을 누르면 예약번호 · 연락처가 보입니다. 이 화면을 연 기록이 남고, 내려받기는 없습니다.</p>
+        ${heavyLine}
+        <div class="abar">${chipRow(G_PERIODS, per, "data-agp")}</div>
+        <form class="abar" id="gFind"><input id="gq" type="search" placeholder="이름 · 예약번호 · 전화 · 호수" value="${esc(st.gq)}" aria-label="이름 · 예약번호 · 전화 · 호수 찾기" autocomplete="off"><button type="submit">찾기</button>${q ? `<button type="button" class="lnk" data-gq="">찾기 풀기</button>` : ""}</form>
+        <p class="sub">이름은 2글자, 번호는 4자리부터 찾습니다. 호수는 3자리까지 넣으면 이 기간 목록에서 거릅니다. 이름 · 예약번호는 퇴실 1년, 연락처는 퇴실 3개월 뒤 자동으로 지워집니다.</p>
+        ${body}
+      </section>`;
+  }
   const durTxt = ms => { const m = Math.max(0, Math.round(ms / 60000)); if (m < 60) return m + "분"; const h = Math.floor(m / 60); if (h < 48) return h + "시간" + (m % 60 ? " " + (m % 60) + "분" : ""); return Math.round(h / 24) + "일"; };
   const roomTxt = t => (bTag(t) ? bTag(t) + " " : "") + (t.room || "위치 없음");
   // [web] 2026-12-02 보관함 = 끝난(완료·취소) 기록을 찾고 증빙하는 곳. 진행 중인 것은 작업대, 분석(반복 객실·처리 시간)은 통계
@@ -1058,6 +1100,7 @@
     const k = st.ak, now = Date.now(), since = st.ap === "all" ? 0 : now - (+st.ap) * 864e5;
     const q = String(st.aq || "").replace(/호$/, "").trim();
     const chipRow = (arr, cur, attr) => `<div class="chips">${arr.map(([v, n]) => `<button type="button" ${attr}="${v}" aria-pressed="${cur === v}">${esc(n)}</button>`).join("")}</div>`;
+    if (k === "guest") { if (OPS.Guest && OPS.Guest.can()) return guestArch(chipRow); st.ak = "issue"; return archView(); }   // 손님 장부(볼 수 없는 계정이면 이슈로)
     const has = (...xs) => !q || xs.some(x => String(x || "").includes(q));
     const day = (...ts) => !st.ad || ts.some(t => t && OPS.ymd(t) === st.ad);   // 하루만 보기(검색이 넣는다): 그날 생겼거나 그날 끝난 기록
     const row = (at, room, title, meta, open) => `<div class="arow" ${open ? `tabindex="0" ${open}` : ""}><span class="ad">${esc(hm(at))}</span><span class="ar">${esc(room || "-")}</span><span class="at">${title}</span><span class="am">${meta}</span></div>`;
@@ -1108,7 +1151,7 @@
     const shownN = rows.length, more = !st.aMore && shownN > 100;
     // 호수 · 날짜로 거른 때: 아직 끝나지 않은 같은 종류 업무가 있으면 몇 건인지 알려 준다(보관함은 끝난 것만 — 못 찾았다고 오해하지 않게)
     const openN = (q || st.ad) && ["issue", "request", "repair", "etc"].includes(k) ? st.tasks.filter(t => hubKind(t) === k && Core.isOpen(t) && day(t.createdAt) && (!q || String(t.room || "").includes(q))).length : 0;
-    return `<div class="abar">${chipRow(ARCH_KINDS, k, "data-ak")}</div>
+    return `<div class="abar">${chipRow(archKinds(), k, "data-ak")}</div>
       <section class="card"><h2>${esc(kn)} 보관함 <span class="c">${shownN}</span></h2>
         <p class="sub hint">${k === "photo" ? "사진이 붙은 기록이 모입니다(진행 중인 업무 포함). 사진은 1년 뒤 자동으로 지워집니다." : `끝난 기록만 모입니다. <b>진행 중인 것은 <button type="button" class="lnk" data-tab="work">작업대</button></b>에 있습니다.`} ${esc(note)}${OPS.isMgr(st.role) ? ` 반복 객실·처리 시간 분석은 <button type="button" class="lnk" data-tab="dash">통계</button>.` : ""}</p>
         <div class="abar">${chipRow(ARCH_PERIODS, st.ap, "data-ap")}<input id="aq" type="search" placeholder="호수 또는 내용" value="${esc(st.aq)}" aria-label="호수 또는 내용 찾기"></div>
@@ -2614,6 +2657,8 @@
     finally { if (b && b.isConnected) { b.disabled = false; b.textContent = "저장"; } }
   }
   document.addEventListener("submit", e => { const f = e.target; if (f && f.id === "ctmf") { e.preventDefault(); ctMemoSave(f); } });
+  // [web] 2026-12-09 손님 장부 찾기: 글자마다 서버에 묻지 않고 [찾기] · Enter 때만(조회 기록 · 하루 100번 알림이 글자 수만큼 늘지 않게)
+  document.addEventListener("submit", e => { const f = e.target; if (f && f.id === "gFind") { e.preventDefault(); st.gq = String(($("gq") || {}).value || "").trim(); st.gx = ""; render(); } });
 
   function svcView() {
     const M = boardM();
@@ -5940,7 +5985,7 @@
   const btnLabel = b => (b.textContent || b.value || "").trim().replace(/\s+/g, " ").slice(0, 26);
   // ERR-050 다시 보내기: 화면이 다시 그려져 단추가 바뀌어도 같은 단추를 찾을 수 있게, 누를 때 그 단추의 id · data-* 값을 적어 둔다
   const btnSel = b => { try { const a = Array.from(b.attributes).filter(x => x.name === "id" || x.name.indexOf("data-") === 0); if (a.length) return b.tagName.toLowerCase() + a.map(x => `[${x.name}="${CSS.escape(x.value)}"]`).join(""); const f = b.closest("form[id]"); return f ? "#" + CSS.escape(f.id) + " " + b.tagName.toLowerCase() : ""; /* id · data-*가 없는 보내기 단추는 그 입력 묶음(form) 안에서 같은 글자의 단추 */ } catch (e) { return ""; } };
-  const NAV_BTN = "[data-tab],[data-gotab],[data-rdate],[data-filter],[data-bf],[data-svcb],[data-rb],[data-ctlrb],[data-nqall],[data-laneall],[data-hf],[data-ak],[data-ap],[data-apd],[data-as],[data-ac],[data-ad],[data-ld],[data-amore],[data-bmode],[data-pb],[data-pf],[data-zoom],[data-ctl],[data-room],[data-open],[data-guide],[data-ibf],[data-ologn],[data-ologsel],[data-workb],[data-find],[data-findrec],#dropMsgX,.x,.x2,.wddb,#menuBtn,#whoBtn";
+  const NAV_BTN = "[data-tab],[data-gotab],[data-rdate],[data-filter],[data-bf],[data-svcb],[data-rb],[data-ctlrb],[data-nqall],[data-laneall],[data-hf],[data-ak],[data-ap],[data-apd],[data-as],[data-ac],[data-ad],[data-ld],[data-amore],[data-agp],[data-gq],[data-bmode],[data-pb],[data-pf],[data-zoom],[data-ctl],[data-room],[data-open],[data-guide],[data-ibf],[data-ologn],[data-ologsel],[data-workb],[data-find],[data-findrec],#dropMsgX,.x,.x2,.wddb,#menuBtn,#whoBtn";
   document.addEventListener("click", e => {
     const b = e.target.closest && e.target.closest("button, input[type=submit]");
     if (!b || b.disabled || b.closest("header, .side, #lock, .wpop, .opstoast") || b.matches(NAV_BTN)) return;
@@ -7808,6 +7853,9 @@
     if (akb && !akb.dataset.tab) { st.ak = akb.dataset.ak; st.ac = ""; st.aMore = false; render(); return; }
     const apb = e.target.closest("[data-ap]"); if (apb) { st.ap = apb.dataset.ap; st.ad = ""; st.aMore = false; render(); return; }   // 기간을 고르면 하루만 보기(검색이 넣은 날짜)는 푼다
     const apdb = e.target.closest("[data-apd]"); if (apdb) { st.apd = apdb.dataset.apd; st.aMore = false; render(); return; }
+    const agpb = e.target.closest("[data-agp]"); if (agpb) { st.agp = agpb.dataset.agp; st.gx = ""; render(); return; }   // 손님 장부 기간
+    const gqb = e.target.closest("[data-gq]"); if (gqb) { st.gq = ""; st.gx = ""; render(); return; }
+    const gxb = e.target.closest("[data-gx]"); if (gxb && !e.target.closest("a, button")) { st.gx = st.gx === gxb.dataset.gx ? "" : gxb.dataset.gx; render(); return; }   // 줄 펼치기 = 그때 guest_get(조회 기록)
     const adb = e.target.closest("[data-ad]"); if (adb) { st.ad = ""; st.aMore = false; render(); return; }
     const ldb = e.target.closest("[data-ld]"); if (ldb) { st.ld = ""; render(); return; }
     const asb = e.target.closest("[data-as]"); if (asb) { st.as = asb.dataset.as; render(); return; }

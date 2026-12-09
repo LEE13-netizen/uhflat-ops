@@ -6,7 +6,7 @@
 (function (G) {
   const OPS = G.OPS = G.OPS || {};
   const TTL = 60e3;
-  const S = { off: false, room: new Map(), list: new Map(), stale: false, coFail: 0, why: "" };
+  const S = { off: false, room: new Map(), list: new Map(), find: new Map(), heavy: new Map(), stale: false, coFail: 0, why: "" };
   const sb = () => (OPS.SB && typeof OPS.SB.rpc === "function" ? OPS.SB : null);
   const changed = () => { try { if (typeof Guest.onChange === "function") Guest.onChange(); } catch (e) {} };
 
@@ -53,7 +53,7 @@
     // 최근 7일 퇴실 시각 옮겨 적기 실패 건수(서버가 시각만 남김)
     coFail() { return S.coFail; },
     off() { return S.off; },
-    clear() { S.room.clear(); S.list.clear(); },
+    clear() { S.room.clear(); S.list.clear(); S.find.clear(); S.heavy.clear(); },
 
     // 객실 창 1건. 캐시에 있으면 바로 돌려주고, 없거나 오래됐으면 불러온 뒤 onChange
     peek(room, date) { return load(S.room, room + "|" + date, "guest_get", { p_room: room, p_date: date }, d => ({ row: (d && d.row) || null })); },
@@ -61,6 +61,13 @@
     peekList(date) {
       return load(S.list, date, "guest_list", { p_date: date }, d => { const m = {}; ((d && d.rows) || []).forEach(r => { m[r.room] = r; }); return { map: m }; });
     },
+    // [web] 2026-12-09 손님 장부(DB 규칙 0050, 보관함 「손님」 — 대표 결정 127 = 가). 찾기어 q(이름 2글자 · 숫자 4자리 이상) 또는 없음(기간 목록),
+    //   기간 [from, to] 최대 31일, 최대 50줄(more). 서버가 조회 기록(search · book)을 남긴다 — 찾기어는 남기지 않는다. 화면 메모리에 1분만
+    find(q, from, to) {
+      return load(S.find, [q || "", from, to].join("|"), "guest_search", { p_q: q || null, p_from: from, p_to: to }, d => ({ rows: (d && d.rows) || [], more: !!(d && d.more) }));
+    },
+    // 오늘 손님 찾기 · 목록이 100번 넘은 계정(OWNER만, 결정 135 = 가) → [{who, n}]
+    heavy() { return load(S.heavy, "today", "guest_heavy", {}, d => ({ rows: Array.isArray(d) ? d : [] })); },
     // 프론트 직접 고치기. p = {room, ci, out, name, resNo, phones: [{n, s:"manual"}]}
     async put(p, version) {
       const row = await call("guest_put", { p, p_version: version == null ? null : version });

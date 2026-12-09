@@ -234,6 +234,25 @@
   //   rc = { large, small, bed, m }(m = "std" 기본값 · "edit" 고침). rc가 없는 도장 = 미입력. DB 변경 없음(도장 안 칸)
   // [web] 2026-12-08 더티룸 표시: 완료 도장 done.dirty === true(정산 #167이 읽는 키). 없으면 칸을 만들지 않는다
   const dirtySnap = o => (o && o.dirty === true ? { dirty: true } : {});
+  // [web] 2026-12-09 인스펙(대표 결정 136 = 나 · 140 = 가 화면만 먼저): 점검 결과는 청소 기록 문서의 insp 칸에 남긴다(설계 docs/객실점검-인스펙션-설계메모.md 4-1).
+  //   항목은 id로만(글은 기준표 linenCfg/insp에). 모양은 web/hk-insp.js build()가 만든 것만 받는다 — 여기서는 길이 · 글자만 다시 자른다. DB 변경 없음(서버 규칙 0021이 막지 않는 칸)
+  const INSP_ID = /^[a-z][a-z0-9]{0,11}$/, INSP_TO = ["fm", "hk", "lost", "note"], INSP_KIND = ["out", "stay", "only"];
+  const INSP_TEL = /(?<!\d)(?:\+\d{1,3}[-\s.]?)?0\d{1,2}[-\s.]?\d{3,4}[-\s.]?\d{4}(?!\d)/g;
+  const inspClean = i => {
+    if (!i || !INSP_KIND.includes(i.kind) || !Array.isArray(i.ok) || !Array.isArray(i.bad)) return null;
+    const ok = i.ok.filter(x => INSP_ID.test(x)).slice(0, 160), bad = i.bad.filter(b => b && INSP_ID.test(b.i) && INSP_TO.includes(b.to)).slice(0, 160).map(b => {
+      const o = { i: b.i, to: b.to };
+      if (b.ref) o.ref = String(b.ref).slice(0, 60);
+      if (b.ref && b.d) o.d = 1;
+      if (b.note) o.note = clean(String(b.note).replace(INSP_TEL, "[번호 가림]"), 80);   // 전화번호 꼴 숫자는 저장 전에 가린다(손님 연락처가 객실 기록에 남지 않게 — 0028 조건 3)
+      if (b.x && b.x.at > 0) o.x = { at: +b.x.at, uid: String(b.x.uid || "").slice(0, 64), by: clean(b.x.by, 40) };
+      return o;
+    });
+    if (!ok.length && !bad.length) return null;
+    return { v: Math.max(0, parseInt(i.v, 10) || 0), kind: i.kind, t0: +i.t0 > 0 ? +i.t0 : 0, n: ok.length + bad.length, ok, bad };
+  };
+  const inspSnap = (o, actor) => { const i = inspClean(o && o.insp); return i ? { insp: by(actor, i) } : {}; };
+  const inspLog = o => { const i = inspClean(o && o.insp); if (!i) return ""; const n = i.bad.filter(b => !b.x).length; return " · 인스펙" + (n ? `(문제 ${n}건)` : ""); };
   const rcSnap = o => { const r = o && o.rc; return r && (r.mode === "std" || r.mode === "edit") ? { rc: { large: lnN(r.large), small: lnN(r.small), bed: lnN(r.bed), m: r.mode } } : {}; };
   // [web] 2026-12-09 린넨 직접 입력(대표 지시): 룸메이드가 센 값이면 lnc = { m: "same"(투입 = 회수와 같음) | "each", dev: [기본과 ±2 넘게 다른 칸] }
   const lncSnap = o => { const c = o && o.lnc; return c && (c.m === "same" || c.m === "each") ? { lnc: { m: c.m, dev: (Array.isArray(c.dev) ? c.dev : []).filter(x => /^(rc|ln)\.(large|small|bed)$/.test(x)).slice(0, 6) } } : {}; };
@@ -317,7 +336,7 @@
     foAck: (date, id, cur, actor) => write(date, id, cur, { foAck: by(actor) }, actor, "프론트 확인(입실 가능)"),
     done: (date, id, cur, actor, small, large, snap) => {
       const n = v => Math.max(0, Math.min(20, parseInt(v, 10) || 0));
-      return write(date, id, cur, { done: by(actor, Object.assign({ small: n(small), large: n(large) }, doneSnap(snap), lnSnap(snap), rcSnap(snap), lncSnap(snap), dirtySnap(snap))), hkAck: (cur && cur.hkAck) || by(actor) }, actor, "청소 완료" + (dirtySnap(snap).dirty ? " · 더티룸" : "") + (lnLog(snap) || (n(small) || n(large) ? ` (작${n(small)} 큰${n(large)})` : "")), { co: (cur && cur.co) || null });   // [web] 그사이 퇴실 완료가 취소됐으면 저장 안 함
+      return write(date, id, cur, Object.assign({ done: by(actor, Object.assign({ small: n(small), large: n(large) }, doneSnap(snap), lnSnap(snap), rcSnap(snap), lncSnap(snap), dirtySnap(snap))), hkAck: (cur && cur.hkAck) || by(actor) }, inspSnap(snap, actor)), actor, "청소 완료" + (dirtySnap(snap).dirty ? " · 더티룸" : "") + (lnLog(snap) || (n(small) || n(large) ? ` (작${n(small)} 큰${n(large)})` : "")) + inspLog(snap), { co: (cur && cur.co) || null });   // [web] 그사이 퇴실 완료가 취소됐으면 저장 안 함
     },
     // [web] 2026-11-30 시설 업무가 열린 채 입실 가능으로 바꾼 사유(객실 기록에 남김). tasks = 그때 열려 있던 시설 업무 id
     defectOk: (date, id, cur, actor, why, tasks) => write(date, id, cur, { defectOk: by(actor, { why: clean(why, 120), tasks: (tasks || []).slice(0, 10) }) }, actor, "하자 있는 채 입실 가능 — 사유: " + clean(why, 120)),
@@ -327,6 +346,8 @@
       const d = Object.assign({}, cur.done); if (on) d.dirty = true; else delete d.dirty;
       return write(date, id, cur, { done: d }, actor, on ? "더티룸 표시" : "더티룸 표시 취소");
     },
+    // [web] 2026-12-09 인스펙만 남기기(완료 도장 없이): 시설 문제가 열려 있어 입실 가능을 못 누르는 퇴실 방 · 문제 하나 취소(144)
+    insp: (date, id, cur, actor, i, act) => { const s = inspSnap({ insp: i }, actor); if (!s.insp) throw new Error("인스펙 결과가 비어 있습니다."); if (act && cur && cur.insp && cur.insp.at) { s.insp.at = cur.insp.at; s.insp.by = cur.insp.by || ""; s.insp.uid = cur.insp.uid || ""; s.insp.role = cur.insp.role || s.insp.role; } return write(date, id, cur, s, actor, act || ("인스펙 끝" + inspLog({ insp: i }).replace(" · 인스펙", ""))); },
     undoDone: (date, id, cur, actor) => write(date, id, cur, { done: null, vipOk: null }, actor, "완료 취소"),
     // [web] VIP 객실 지정(인스펙 필요) / 해제, VIP 인스펙 완료 / 취소. 메모에 투숙객 이름·연락처는 적지 않는다
     setVip: (date, id, cur, actor, note) => write(date, id, cur, note === null ? { vip: null, vipOk: null } : { vip: by(actor, { note: clean(note, 60) }) }, actor, note === null ? "VIP 해제" : "VIP 지정(인스펙 필요)" + (note ? " / " + clean(note, 60) : "")),

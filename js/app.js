@@ -2271,7 +2271,38 @@
     return h;
   }
   // [web] 예약표가 오래되면 경고(연장·조기 퇴실·객실 이동이 빠질 수 있다)
+  // [web] 2026-12-09 예약표 자동 반영(0045, 10분마다). 켜져 있으면 "n시간 전 예약표" 경고 대신 이 줄을 쓴다.
+  //   큰 변화 대기(결정 92 = 가): 프론트 · 관리에게 숫자(재실 · 퇴실 · 입실 전→후)와 [확인하고 반영] — 누르면 서버가 멈춰 둔 반영을 그대로 저장.
+  //   멈춤(마지막 성공 30분 넘음 · 3번 연속 실패): 빨간 줄 + 원인(서버가 만든 글) + "예약표를 올려서 이어 가기". 정상이면 줄 없음.
+  const RESV_STALE = 30 * 60000;
+  function resvLine() {
+    if (OPS.SB && (!st.sync || Date.now() - st.sync.at > 60000)) loadSync();
+    const r = st.resvSync;
+    if (!r || (!r.last_ok_at && !r.hold_at && !r.fail_streak)) return null;   // 연동 전 — 예전 경고
+    if (r.hold_at) {
+      const d = r.hold_diff || {}, b = d.before || {}, a = d.after || {}, ar = (k, t) => b[k] !== a[k] ? `${t} ${+b[k] || 0}→${+a[k] || 0}` : "";
+      const nums = [ar("stay", "재실"), ar("out", "퇴실"), ar("inn", "입실"), d.lost ? `진행 중인 방 ${+d.lost}실이 빠짐` : ""].filter(Boolean).join(" · ");
+      return canDrop()
+        ? `<div class="stale resvhold" role="alert">⚠️ <b>예약표가 크게 바뀌어 자동 반영을 멈췄습니다</b>${nums ? ` · ${esc(nums)}` : ""}<br>예약표가 맞으면 → <button type="button" class="btn sm" data-resvok>확인하고 반영</button> · 틀렸으면 예약표를 고치면 10분 안에 다시 읽습니다</div>`
+        : `<p class="stale" role="status">예약표가 크게 바뀌어 프론트가 확인하는 중입니다 — 확인 전까지는 지금 객실 상태 그대로</p>`;
+    }
+    const ok = r.last_ok_at ? Date.parse(r.last_ok_at) : 0;
+    if (ok && Date.now() - ok <= RESV_STALE && (r.fail_streak || 0) < 3) return "";
+    const why = r.fail_streak && r.last_msg ? esc(String(r.last_msg).slice(0, 140)) : "자동 반영 소식이 없습니다(예약표 스크립트 확인)";
+    return `<p class="stale" role="alert">⚠️ <b>예약표 자동 반영 멈춤</b> · 마지막 성공 ${ok ? esc(hm(ok)) : "없음"} · ${why} — 그동안은 예약표를 올려서 이어 가세요</p>`;
+  }
+  async function resvConfirm(btn) {
+    if (!OPS.SB) return;
+    if (btn) btn.disabled = true;
+    try {
+      const { data, error } = await OPS.SB.rpc("gsheet_resv_confirm");
+      if (error) { flash("반영 안 됨: " + (error.message || "다시 눌러 주십시오")); if (btn) btn.disabled = false; return; }
+      flash(`예약표를 반영했습니다 · 바뀐 방 ${+(data && data.n) || 0}실 — 다음은 객실 상태를 확인하세요`);
+      st.resvSync = null; st.sync = null; loadSync();
+    } catch (e) { flash("반영 안 됨: 연결을 확인하고 다시 눌러 주십시오"); if (btn) btn.disabled = false; }
+  }
   function staleLine() {
+    const rl = resvLine(); if (rl !== null) return rl;
     const M = st.master, at = M && M.src && M.src.reservation && M.src.reservation.at;
     if (!at) return "";
     const h = Math.floor((Date.now() - at) / 3600e3);
@@ -2454,13 +2485,16 @@
   async function loadSync() {
     if (!OPS.SB || st.syncBusy) return;
     st.syncBusy = true;
-    const before = JSON.stringify((st.sync && st.sync.row) || null);
+    const before = JSON.stringify([(st.sync && st.sync.row) || null, st.resvSync || null]);
     try {
       const { data, error } = await OPS.SB.from("sync_state").select("last_ok_at, last_try_at, last_code, last_msg, fail_streak, rooms_changed, sheet_date").eq("source", "clean").maybeSingle();
       st.sync = error ? { none: true, at: Date.now() } : { row: data || null, at: Date.now() };
-    } catch (e) { st.sync = { none: true, at: Date.now() }; }
+      // [web] 2026-12-09 예약표 연동(0045): 같은 표의 resv 줄. 0045 전(칸 권한 없음 · 줄 없음)이면 null — 예전 경고 그대로
+      const rv = await OPS.SB.from("sync_state").select("last_ok_at, last_code, last_msg, fail_streak, rooms_changed, hold_at, hold_diff").eq("source", "resv").maybeSingle();
+      st.resvSync = rv && !rv.error ? rv.data || null : null;
+    } catch (e) { st.sync = { none: true, at: Date.now() }; st.resvSync = null; }
     st.syncBusy = false;
-    if (JSON.stringify(st.sync.row || null) !== before || (st.sync.row && st.tab === "svc")) soon();   // 바뀐 것이 없으면 다시 그리지 않음(0041 전 · 서버 없음) — 자동 반영 중이면 분 숫자 때문에 그림
+    if (JSON.stringify([st.sync.row || null, st.resvSync || null]) !== before || (st.sync.row && st.tab === "svc")) soon();   // 바뀐 것이 없으면 다시 그리지 않음(0041 전 · 서버 없음) — 자동 반영 중이면 분 숫자 때문에 그림
     clearTimeout(st.syncTimer);   // 「청소 · 재실」을 펴 둔 동안은 1분마다 새로(분 숫자 · 멈춤 줄이 저절로 바뀌게)
     st.syncTimer = setTimeout(() => { if (st.tab === "svc" && !document.hidden) loadSync(); }, 60000);
   }
@@ -7643,6 +7677,8 @@
     const ctm = e.target.closest("[data-ctmemo]");   // [web] 2026-12-09 청소표 메모: 누르면 그 줄 아래 작은 입력 칸(다시 누르면 닫힘)
     if (ctm) { ctMemoOpen(st.ctMemo === ctm.dataset.ctmemo ? null : ctm.dataset.ctmemo); return; }
     if (e.target.closest("[data-ctmemox]")) { ctMemoOpen(null); return; }
+    const rvo = e.target.closest("[data-resvok]");   // [web] 2026-12-09 예약표 큰 변화 [확인하고 반영](0045)
+    if (rvo) { resvConfirm(rvo); return; }
     const ctf = e.target.closest("[data-ctf]");
     if (ctf) { st.ctF = st.ctF === ctf.dataset.ctf ? "" : ctf.dataset.ctf; render(); return; }
     const ctv = e.target.closest("[data-ctv]");

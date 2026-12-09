@@ -55,10 +55,38 @@ return t.sort().join(" ");
 }
 // [web] 2026-12-08 0028: 칸 메모에서 예약자명 · 예약번호 · 휴대폰 번호(원래 값)를 꺼낸다. 프론트 · 관리 · OWNER가 예약표를 올릴 때만 부르고,
 //   결과는 서버 함수(guest_put_many)로만 보낸다. 객실 상태 · 기간 · 로그 · 이 기기 저장에는 넣지 않는다(지문 idKeys는 그대로)
+// [web] 2026-12-09 카드번호 꼴은 예약번호 · 연락처 후보에서 뺀다(대표 질문 "카드번호 안 가져오지?"): 13~19자리 숫자 묶음(공백 · 하이픈 사이)이
+//   Luhn 검사에 맞거나 4자리로 시작해 3묶음 이상이면 지운 뒤 읽는다. 휴대폰(3-4-4, 11자리)은 그대로
+const CARD_RUN = /(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)/g;
+const luhnOk = d => { let t = 0; for (let i = d.length - 1, k = 0; i >= 0; i--, k++) { let n = +d[i]; if (k % 2) { n *= 2; if (n > 9) n -= 9; } t += n; } return t % 10 === 0; };
+// 카드로 보는 것(플랫폼 모양에 안 맞을 때): 4자리로 시작한 3묶음 이상(카드 적는 꼴) · 또는 Luhn에 맞고 첫 자리가 카드사 번호대(3 · 4 · 5 · 6 · 9, 2221~2720)
+const cardLike = v => { const d = String(v).replace(/\D/g, ""), g = String(v).trim().split(/[ -]+/); return d.length >= 13 && d.length <= 19 && ((g.length >= 3 && g[0].length === 4) || (luhnOk(d) && (/^[34569]/.test(d) || (+d.slice(0, 4) >= 2221 && +d.slice(0, 4) <= 2720)))); };
+// [web] 2026-12-09 플랫폼별 예약번호 모양(한 곳 — 대표 지적 "플랫폼별 예약번호 구조가 있어"). 식은 정산 엔진 js/settle/recon.js(resNoOrderKey)와 같은 글자(시험이 대조).
+//   날짜로 시작하는 모양(야놀자 · 여기어때 · 트립토파즈)은 그 날짜가 올해 ±(3년 전 ~ 1년 뒤) · 맞는 월일일 때만 — 카드번호(3~6으로 시작 = 30~69년)는 여기에 들 수 없다.
+//   맞으면 예약번호로 확정(카드 거르기 예외). 코드에 모양이 없는 플랫폼은 카드 거르기 그대로.
+//   (2026-12-09 정산 대조 세션 회신, Ops 전달 — 값 없이 모양만) 네이버 · 트래블로카 · 야놀자 주문번호 = 20YYMMDD로 시작하는 14~16자리, 트립닷컴(추정) · 웹베즈 = "1"로 시작하는 16자리,
+//   디다트래블 DEB+15자리 · 에어비앤비 HM+영숫자 8 · 여기어때 영숫자 17 · 웹베즈 영문 6-숫자 9~10 · 아고다 9~10 · 부킹닷컴 · 네이버 10 · 스테이션 4~5(12자리 이하는 원래 카드 꼴이 아님). 익스피디아는 모양을 모름(카드 거르기 그대로)
+const RESNO_SHAPES = [ [ "야놀자", /^(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)\d{6}$/, 1 ], [ "여기어때", /^(\d\d)(\d\d)(\d\d)(\d\d)\d{2}/, 1 ], [ "트립토파즈", /^\d(\d\d)(\d\d)(\d\d)[A-Z]\d{4,}$/, 1 ], [ "FLAT 자체예약", /^\d{3,6}$/, 0 ],
+  [ "네이버 · 트래블로카 · 야놀자(주문번호)", /^20(\d\d)(\d\d)(\d\d)\d{6,8}$/, 1 ], [ "트립닷컴 · 웹베즈", /^1\d{15}$/, 0 ], [ "디다트래블", /^DEB\d{12,}$/, 0 ], [ "에어비앤비", /^HM[0-9A-Z]{8}$/, 0 ],
+  [ "아고다 · 부킹닷컴 · 네이버 · 디다트래블", /^\d{8,10}$/, 0 ], [ "여기어때", /^(?=.*[A-Z])[0-9A-Z]{17}$/, 0 ], [ "웹베즈", /^[A-Z]{6}\d{9,10}$/, 0 ] ];
+function resNoKnown(v, nowMs) {
+const s = String(v || "").toUpperCase().replace(/[^0-9A-Z]/g, "");
+if (!s || s.length > 30) return "";
+const yNow = new Date(nowMs || Date.now()).getUTCFullYear() % 100;
+for (const [ch, re, dated] of RESNO_SHAPES) {
+const m = re.exec(s);
+if (!m) continue;
+if (!dated) return ch;
+const yy = +m[1], mm = +m[2], dd = +m[3];
+if (yy >= yNow - 3 && yy <= yNow + 1 && mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31) return ch;
+}
+return "";
+}
+const noCard = t => String(t).replace(CARD_RUN, m => cardLike(m) && !resNoKnown(m) ? " " : m);
 function guestOf(cm) {
 const out = { name: "", resNo: "", phones: [] };
 if (!cm) return out;
-const L = String(cm).split(/\r?\n/).map(x => x.trim());
+const L = noCard(cm).split(/\r?\n/).map(x => x.trim());
 const next = i => { let j = i + 1; while (j < L.length && !L[j]) j++; return L[j] || ""; };
 const nm = v => { v = String(v || "").split(/[,;]/)[0].replace(/\s+/g, " ").trim(); return v && v.length <= 60 && !/\d{4}/.test(v) ? v : ""; };
 let first = "", last = "";
@@ -906,6 +934,8 @@ readStays: readStays,
 generate: generate,
 learnFromCleanSheet: learnFromCleanSheet,
 guestOf: guestOf,
+resNoKnown: resNoKnown,
+cardLike: cardLike,
 fixedSusp: fixedSusp,
 tsv: tsv,
 BLDG: BLDG,

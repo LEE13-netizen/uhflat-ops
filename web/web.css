@@ -2030,6 +2030,10 @@ table.ct tr.ctsub{display:none}.ctmo{display:none}.ctgoc{white-space:nowrap}
 .mine-u{min-height:44px;min-width:44px}
 .mine-msg{margin:0 0 6px;font-size:14px}
 .mine-msg.err{color:var(--hot,#c00)}
+/* [web] 2026-12-09 결정 96: 이틀 전 날짜는 보기만 — 화면 맨 위 한 줄 */
+.plock{margin:8px 0 4px;padding:10px 12px;border:1px solid var(--warn);border-radius:10px;background:var(--warn-bg);color:var(--ink);font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+.plock b{color:var(--warn)}
+.ctmemo.ro{display:inline-flex;max-width:100%;color:var(--muted)}
 /* 2026-12-09 대표 지시: 머리줄 버전 번호(v2.07 = main에 합친 횟수 ÷ 100). 작게 · 모든 직원에게 · 누르면 배포 시각 한 줄 */
 .top>.verb{flex:none;align-self:center;min-height:28px;padding:2px 8px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--muted);font:600 11.5px/1.4 "Noto Sans KR",sans-serif;letter-spacing:.02em;white-space:nowrap;cursor:pointer}
 .top>.verb:hover,.top>.verb:focus-visible{color:var(--ink);border-color:var(--muted)}

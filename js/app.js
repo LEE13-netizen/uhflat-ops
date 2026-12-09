@@ -1177,6 +1177,7 @@
     // 다음 할 일 맨 위는 확정하면 같은 자리에 다음 객실의 같은 단추가 올라온다 → 연달아 두 번 누르면(더블 탭) 다음 객실까지 확정된다 → 확정 직후 0.9초 동안 "다른 객실" 누름은 무시
     if (Date.now() - stayFixLast.at < 900 && stayFixLast.id !== id) return;
     if (!canStayFix()) { flash("연박인지 퇴실인지는 프론트가 확정합니다."); return; }
+    if (pastBlock()) return;   // [web] 2026-12-09 결정 96
     const cur = baseState(id, T);
     if (!cur || !(cur.ask || cur.fix)) { flash(`${r.no}호는 확정할 것이 없습니다(예약표가 바뀌었을 수 있습니다).`); return; }
     if (cur.fix && cur.fix.v === v) return;
@@ -2229,6 +2230,13 @@
   }
 
   // ---------- 청소·재실(프론트 ↔ 키핑) ----------
+  // [web] 2026-12-09 대표 결정 96 = 가: 오늘 · 어제는 기록 단추 그대로(야간 자정 넘긴 마무리), 이틀 전부터는 보기만.
+  //   그 전 날짜 고침 = 부서장이 「감사 로그」에서 되돌리기(0039) — 새 고침 길을 만들지 않는다. 앞날(내일 · 예정)은 막지 않는다. 서버 규칙은 그대로(화면 · 누름 처리에서 막음)
+  const PAST_LOCK_MSG = "이틀 전 날짜는 보기만입니다";
+  const pastLockOf = d => /^\d{4}-\d{2}-\d{2}$/.test(d || "") && d < OPS.Stays.addDays(OPS.ymd(Date.now()), -1);
+  const pastLock = () => pastLockOf(st.rdate);
+  const pastBlock = () => { if (!pastLock()) return false; flash(PAST_LOCK_MSG); return true; };   // 누름 처리 맨 앞: 지난 화면(그려 둔 단추 · 엔터 저장)이 쓰지 못하게
+  const pastNote = () => pastLock() ? `<p class="plock" role="status"><b>이틀 전 날짜는 보기만</b> — 고칠 것은 부서장이 「감사 로그」에서 되돌립니다</p>` : "";
   function svcSubscribe() {
     if (st.svcDate === st.rdate || !Store.backend) return;
     if (st.svcUnsub) { try { st.svcUnsub(); } catch (e) {} }
@@ -2388,11 +2396,12 @@
     const chip = (k, t, c) => `<button type="button" class="ctc ${k === "blk" && c ? "hot" : k === "diff" && c ? "warn" : ""}" data-ctf="${k}" aria-pressed="${f === k}" ${c || f === k ? "" : "disabled"}>${t} <b>${c}</b></button>`;
     const st0 = x => { const c = cleanStage(x); return c ? `<span class="ctst cs-${c.k}"><b aria-hidden="true">${CS[c.k][0]}</b>${esc(c.t)}</span>` : ""; };
     const who = x => { const a = asgOf(x.id), d = sheetDiff(x.id); return `${a ? esc(a) : `<span class="ctnone">없음</span>`}${d ? ` <span class="ctdiff" title="청소표: ${esc(d.from || "담당 없음")}">청소표와 다름</span>` : ""}`; };
-    const btn = x => { const a = ctNext(x); return a ? `<button type="button" class="btn ctgo" data-svc="${a[1]}" data-id="${esc(x.id)}">${esc(a[0])}</button>` : ""; };
+    const pl = pastLock();   // [web] 2026-12-09 결정 96: 이틀 전 날짜 = 단계 단추 · 메모 단추 없음(메모 글은 그대로 보임)
+    const btn = x => { const a = pl ? null : ctNext(x); return a ? `<button type="button" class="btn ctgo" data-svc="${a[1]}" data-id="${esc(x.id)}">${esc(a[0])}</button>` : ""; };
     const tyC = x => { const t = ctTypeFull(x), sh = ctTypeShort(x); return sh ? `<span class="ctty" title="${esc(t)}" data-noi18n>${esc(sh)}</span>` : ""; };
     const reqB = (x, sub) => { const q = ctReq(x); if (!q && sub) return ""; return `<button type="button" class="lnk ctreq${q ? "" : " none"}" data-room="${esc(x.id)}" aria-label="${esc(rLabel(x.r))}호 요청 시간 ${q ? esc(q) : "없음"} — 방 창에서 고침">${q ? `<span aria-hidden="true">⏰</span> ${esc(q)}` : "—"}</button>`; };
-    const memoB = x => { const t = ctMemoOf(x), on = st.ctMemo === x.id; return `<button type="button" class="lnk ctmemo${t ? "" : " none"}" data-ctmemo="${esc(x.id)}" aria-expanded="${on}" aria-label="${esc(rLabel(x.r))}호 청소 요청 메모 ${t ? "고치기: " + esc(t) : "적기"}"${t ? ` title="${esc(t)}"` : ""}>${t ? `<span class="ctmt" data-noi18n>${esc(t)}</span>` : `<span aria-hidden="true">✎</span><span class="ctmw"> 메모</span>`}</button>`; };
-    const memoEd = x => st.ctMemo !== x.id || st.ctMemoD !== st.rdate ? "" : `<tr class="ctmedr"><td colspan="8"><form class="ctmed" id="ctmf" data-keep data-ctmemoform="${esc(x.id)}" autocomplete="off">
+    const memoB = x => { const t = ctMemoOf(x), on = st.ctMemo === x.id; if (pl) return t ? `<span class="ctmemo ro" title="${esc(t)}"><span class="ctmt" data-noi18n>${esc(t)}</span></span>` : ""; return `<button type="button" class="lnk ctmemo${t ? "" : " none"}" data-ctmemo="${esc(x.id)}" aria-expanded="${on}" aria-label="${esc(rLabel(x.r))}호 청소 요청 메모 ${t ? "고치기: " + esc(t) : "적기"}"${t ? ` title="${esc(t)}"` : ""}>${t ? `<span class="ctmt" data-noi18n>${esc(t)}</span>` : `<span aria-hidden="true">✎</span><span class="ctmw"> 메모</span>`}</button>`; };
+    const memoEd = x => pl || st.ctMemo !== x.id || st.ctMemoD !== st.rdate ? "" : `<tr class="ctmedr"><td colspan="8"><form class="ctmed" id="ctmf" data-keep data-ctmemoform="${esc(x.id)}" autocomplete="off">
         <label for="ctmi">${esc(rLabel(x.r))}호 청소 요청 메모</label><input id="ctmi" type="text" maxlength="${CT_MEMO_MAX}" enterkeyhint="done" value="${esc(ctMemoOf(x))}" placeholder="비우고 저장하면 메모가 지워집니다">
         <p class="ctmwarn">손님 이름 · 연락처 · 비번은 적지 마세요</p>
         <div class="ctmacts"><button type="submit" class="btn main">저장</button><button type="button" class="btn" data-ctmemox="1">취소</button></div></form></td></tr>`;
@@ -2408,6 +2417,7 @@
 
   // [web] 2026-12-09 청소표 메모 저장: 기존 roomSvc 메모 칸(OPS.Svc.setMemo) · 저장 버릇은 svcAct와 같다(저장 중 단추 막기 · st.svc 갱신 · 한 줄 알림 · 실패는 한국어로)
   function ctMemoOpen(id) {
+    if (id && pastBlock()) return;   // [web] 2026-12-09 결정 96
     st.ctMemo = id || null; st.ctMemoD = st.rdate; render();   // 날짜를 바꾸면 열린 칸은 닫힌 것으로 본다
     if (!id) return;
     const i = $("ctmi"); if (!i) return;
@@ -2418,6 +2428,7 @@
     const id = f.dataset.ctmemoform, T = st.rdate, cur = st.svc[id] || null, room = boardM().rooms[id];
     const text = OPS.mask(String(($("ctmi") || {}).value || "").replace(/\s+/g, " ").trim()).slice(0, CT_MEMO_MAX), old = (cur && cur.memo && cur.memo.text) || "";
     if (!ctShow()) { flash("청소표 메모는 프론트 · 관리자 · 키핑 부서장이 적습니다."); return; }
+    if (pastBlock()) { st.ctMemo = null; render(); return; }   // [web] 2026-12-09 결정 96: 열어 둔 칸에서 엔터로 저장해도 막는다
     if (text === old) { ctMemoOpen(null); return; }   // 바뀐 것 없음 = 저장하지 않고 닫기
     const b = f.querySelector('button[type="submit"]'); if (b) { b.disabled = true; b.textContent = "저장 중…"; }
     try {
@@ -2434,7 +2445,8 @@
     const M = boardM();
     if (M === DEMO && st.store !== "db") return connCard("청소·재실");
     if (M === DEMO) return `<section class="card later-box"><h2>청소·재실</h2><p class="sub">객실이 등록되어야 씁니다. 관리자 역할의 설정 탭에서 객실을 등록하거나 예약표·청소표를 올려 주십시오.</p></section>`;
-    const today = OPS.ymd(Date.now());
+    const today = OPS.ymd(Date.now()), pl = pastLock();   // [web] 2026-12-09 결정 96: 이틀 전 날짜 = 보기만
+    if (pl) { st.asgBoard = false; st.asgEdit = false; st.bulk = false; }
     if (st.asgBoard && asgUi()) { if (multiB() && (!st.svcB || !M.buildings.some(b => b.id === st.svcB))) st.svcB = M.buildings[0].id; return asgBoardView(); }   // [web] 2026-12-07 오늘 배정 화면
     const dates = weekChips();
     const d = dayDoc(st.rdate) || (manualOn(st.rdate) ? {} : null);
@@ -2462,12 +2474,15 @@
     const head = `<section class="card"><div class="rbar" style="margin-bottom:6px"><h2 style="margin:0">청소·재실</h2>
         <div class="chips dates">${dates.map(x => `<button type="button" data-rdate="${esc(x)}" aria-pressed="${x === st.rdate}">${esc(x.slice(5).replace("-", "/"))}${x === today ? " 오늘" : ""}</button>`).join("")}</div>
         ${bPick(() => `<div class="chips bldc">${M.buildings.map(b => { const n = svcRows().filter(x => x.r.b === b.id).length; return `<button type="button" data-svcb="${esc(b.id)}" aria-pressed="${b.id === st.svcB}">${esc(b.name)}${n ? ` <b>${n}</b>` : ""}</button>`; }).join("")}</div>`)}</div>
+      ${pastNote()}
       ${d ? `<div class="svqrow"><input id="svq" type="search" inputmode="numeric" placeholder="호수 검색" value="${esc(st.svq || "")}" aria-label="청소·재실 호수 검색">${svq ? `<span class="sub" style="margin:0">「${esc(svq)}」 ${list.length}실</span>` : ""}</div>` : ""}
       ${ctOn ? "" : sumBlk}
     </section>`;
-    const tools = (st.role === "FO" || OPS.isMgr(st.role)) ? frontTools(M) : "";
+    const tools = !pl && (st.role === "FO" || OPS.isMgr(st.role)) ? frontTools(M) : "";
     const ctSum = ctOn ? `<section class="card svsumc" aria-label="재실 · 퇴실 요약">${sumBlk}</section>` : "";
     if (!d) return head + tools + `<div class="empty">${esc(st.rdate)} 객실 상태가 없습니다. 예약표를 반영하거나 예약을 직접 추가하면 재실·퇴실 목록이 생깁니다.</div>`;
+    // [web] 2026-12-09 결정 96: 이틀 전 날짜는 부서와 상관없이 보기 전용 목록(시설 화면과 같은 foView 보기 전용) — 배정 · 안내 발송 · VIP 지정 · 여러 실 입력 · 예약표 도구 없음
+    if (pl) return head + ctCard(list) + ctSum + `<section class="card"><h2 style="margin:0 0 6px">${esc(st.rdate.slice(5).replace("-", "/"))} 기록 보기</h2>${foView(list, true)}</section>` + csvBox("clean", "청소 완료 기록");
     if (st.role === "HK") {
       const hv = hkView(list, listAllB), mineNow = !st.asgWho && !!myName() && mem.get("hkMine", "1") === "1";
       // [web] "내 방"일 때 동 전체 숫자는 접어 둔다(내 목록이 첫 화면에 보이게)
@@ -2866,6 +2881,7 @@
   }
 
   async function addStay() {
+    if (pastBlock()) throw new Error(PAST_LOCK_MSG);   // [web] 2026-12-09 결정 96: 화면에서 숨긴 예약 추가 칸(지난 화면)에서 보내도 막는다
     const M = boardM();
     const b = $("asB") ? $("asB").value : (M.buildings[0] || {}).id;
     const no = String(+String($("asNo").value).replace(/호$/, "").trim() || "");
@@ -3034,6 +3050,7 @@
   async function svcAct(act, id, el) {
     const cur = st.svc[id] || null, a = actor(), T = st.rdate, S = OPS.Svc;
     const room = boardM().rooms[id];
+    if (act !== "close" && pastBlock()) { st.svcEdit = null; return; }   // [web] 2026-12-09 결정 96: 이틀 전 날짜는 보기만
     // [web] 내일(예정) 화면에서 퇴실·청소 단계를 누르면 그날 기록이 미리 생긴다 → 막는다(레이트·우선·연장 같은 예약은 허용)
     if (FO_ONLY_ACTS.has(act) && !(st.role === "FO" || OPS.isMgr(st.role))) { flash("청소 종류·재실 요청·VIP·레이트·연장·우선 준비는 프론트가 정합니다. 손님 요청은 프론트에 전달해 주십시오."); return; }
     if (TODAY_ONLY.has(act) && T > OPS.ymd(Date.now())) { flash("내일(예정) 화면입니다. 퇴실·청소 기록은 그날 화면에서 남겨 주십시오."); return; }
@@ -3137,6 +3154,7 @@
     if (a === "none") { sel.clear(); render(); return; }
     if (a === "allno") { ((st.bulkIds || {}).no || []).forEach(id => sel.add(id)); render(); return; }
     if (st.rdate > OPS.ymd(Date.now()) && a === "refuse") { /* 내일 거절도 미리 받을 수 있다 */ }
+    if (pastBlock()) { st.bulk = false; sel.clear(); render(); return; }   // [web] 2026-12-09 결정 96
     const ids = [...sel], from = ($("bkF") || {}).value || st.bkF || "", to = ($("bkT") || {}).value || st.bkT || "";
     b.disabled = true; let ok = 0, err = "";
     for (const id of ids) {
@@ -3236,6 +3254,7 @@
   }
   async function ruleSave(id, v) {
     if (!canRule()) throw new Error("고정 청소 규칙은 프론트 · 관리자가 정합니다.");
+    if (pastLock()) throw new Error(PAST_LOCK_MSG);   // [web] 2026-12-09 결정 96: 이틀 전 날짜 화면에서 연 고정 규칙 · 고정 메모는 저장하지 않는다
     const a = actor(), now = Date.now(), old = (st.crules || {})[id] || null;
     const act = v.off ? "해제" : old && !old.off ? "바꿈" : "정함";
     const e = Object.assign({}, old && typeof old === "object" ? old : {}, v, { by: a.name || "", uid: a.uid || "", role: a.role, at: now });
@@ -3502,6 +3521,7 @@
     const u = pFind(v); return u ? { name: u.name, to: u.uid } : { name: v, to: "" };
   }
   async function asgSet(id, v) {
+    if (pastBlock()) { render(); return; }   // [web] 2026-12-09 결정 96
     if (!canAssign()) { flash("담당은 키핑 부서장·관리자가 바꿉니다."); return; }
     if (!canAssignRoom(id)) { flash("다른 동의 담당은 그 동 팀장이 정합니다."); render(); return; }
     let pk = asgPickOf(v);
@@ -3528,6 +3548,7 @@
   const asgAllRows = () => svcRows().filter(x => asgWork(x) && asgBOk(multiB() ? x.r.b : "") && (!multiB() || !bLocked() || x.r.b === (fixB() || st.svcB)));   // 근무 동에 고정된 사람(키핑)은 그 동만
   const asgNoneB = () => { if (!multiB()) return ""; const N = asgAllRows().filter(x => !asgOf(x.id)); if (!N.length || N.some(x => x.r.b === st.svcB)) return ""; return N[0].r.b; };   // 지금 동은 다 정했는데 다른 동에 담당 없는 방이 있으면 그 동
   function asgOpen(toNone) {
+    if (pastBlock()) return;   // [web] 2026-12-09 결정 96: 이틀 전 날짜에는 배정 화면을 열지 않는다
     st.asgBoard = true; st.asgEdit = false; st.asgWho = ""; st.tab = "svc";
     if (multiB()) { const my = asgMyB(), nb = asgNoneB(); if (my) st.svcB = my; else if (nb && !bLocked()) st.svcB = nb; }
     render(); asgTopFix();
@@ -3538,7 +3559,7 @@
   window.addEventListener("resize", () => { if (st.asgBoard) asgTopFix(); });
   function asgToNone() { const n = document.querySelector("#asgBoard .asgtile.none"); if (!n) return; try { n.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) {} n.classList.remove("blink"); void n.offsetWidth; n.classList.add("blink"); try { n.focus({ preventScroll: true }); } catch (e) {} }
   function asgEntry() {
-    if (!asgUi() || st.asgBoard || boardM() === DEMO) return "";
+    if (pastLock() || !asgUi() || st.asgBoard || boardM() === DEMO) return "";
     const W = asgAllRows();
     if (!W.length) return "";
     const none = W.filter(x => !asgOf(x.id)).length, ppl = new Set(); W.forEach(x => splitNames(asgOf(x.id)).forEach(n => ppl.add(normName(n))));
@@ -3608,6 +3629,7 @@
   const asgPend = new Set();
   // 한 방 저장: 누른 순간 화면에 먼저 보이고(기다리지 않고 다음 방을 누를 수 있게) 저장이 안 되면 되돌린다. expect = 내가 본 담당 그대로일 때만
   async function asgPut(id, pk) {
+    if (pastLock()) throw new Error(PAST_LOCK_MSG);   // [web] 2026-12-09 결정 96
     const cur0 = st.svc[id] || null, prev = cur0 && cur0.asg !== undefined ? cur0.asg : null, a = actor();
     asgPend.add(id);
     st.svc[id] = Object.assign({ id: OPS.Svc.sid(st.rdate, id) }, cur0 || {}, { asg: pk ? { name: pk.name, to: pk.to || "", at: Date.now() } : null });
@@ -3693,7 +3715,7 @@
       : `<p class="sub warnt">키핑 직원 계정이 없습니다. 설정 → 직원·권한에서 계정을 만들거나 가입 신청을 승인하십시오.</p>`}</div>`;
   }
   async function asgBulk(L, pk, what) {
-    if (st.asgBusy) return; st.asgBusy = true; let ok = 0, err = "";
+    if (st.asgBusy || pastBlock()) return; st.asgBusy = true; let ok = 0, err = "";
     try { for (const x of L) { try { const p = typeof pk === "function" ? pk(x) : pk; const doc = await OPS.Svc.setAsg(st.rdate, x.id, st.svc[x.id] || null, actor(), p.name, p.to); st.svc[x.id] = Object.assign({ id: OPS.Svc.sid(st.rdate, x.id) }, doc); ok++; } catch (e) { err = e.message || String(e); } } }
     finally { st.asgBusy = false; }
     render(); if (err) flash(`${what}: ${ok}실 저장, ${L.length - ok}실은 저장하지 못했습니다 — ${err}`); else toast(`${what}: ${ok}실 배정했습니다.`, "ok");
@@ -4477,20 +4499,21 @@
     //   전에는 친 시각이 지워져 빈 칸으로 [우선 준비]를 누르면 "우선 해제"가 저장됐다. 그 칸의 저장 값이 바뀌었으면(내 저장 · 다른 직원의 저장) 새 값을 보여 준다.
     const keepLt = refresh && sameRoom ? [...$("dlgBody").querySelectorAll(".lt[data-k]")].map(w => { const t = w.querySelector(".tpkt"); return t ? { k: w.dataset.k, sv: w.dataset.sv, v: t.value, foc: document.activeElement === t, a: t.selectionStart, b: t.selectionEnd } : null; }).filter(Boolean) : [];
     const canEdit = d => st.role === d && !demo;
+    const pl = !demo && pastLock();   // [web] 2026-12-09 결정 96: 이틀 전 날짜에서 연 방 창 = 그날 기록 단추(연박 확정 · 청소 단계 · 요청 · VIP · 고정 규칙 · 예약 추가) 없음
     $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button>
       ${demo ? `<p class="demo">예시 객실입니다. 실제 객실을 등록하면 이 자리에 그 객실 정보가 나옵니다.</p>` : ""}
       <h3>${multiB() ? esc(r.building) + " " : ""}${esc(r.no)}호 <span class="meta" style="font-weight:400">${esc(r.type || "")}${r.dong ? " · " + esc(r.dong) + "동" : ""}</span></h3>
       <div class="rs">${s && s.stay ? (s.ask ? `<span class="chip warn">확인 필요</span>` : `<span class="chip ${STAY_CLS[s.stay] || ""}">${esc(stayName(s.stay))}</span>${!demo && outVac(id, s) ? `<span class="chip free">${esc(nightLbl())} · 들어올 예약 없음</span>` : ""}`) : ""}${s && s.clean && !svx && !s.ask ? `${kindChip(s.clean)}${s.cleanFromSheet || !KIND_CLS[s.clean] ? "" : `<span class="w" style="display:inline">예상</span>`}` : ""}${s && s.flags && s.flags.length ? s.flags.map(f => `<span class="chip warn">${esc(f)}</span>`).join("") : ""}</div>
-      ${demo ? "" : stayFixBox(id, s)}
+      ${pl ? pastNote() : demo ? "" : stayFixBox(id, s)}
       ${demo ? "" : (() => { const h = staySection(id, st.rdate); return `<div class="stayb ${h.includes("stay0") ? "empty" : ""}">${h}</div>`; })()}
       ${demo ? "" : guestBox(id)}
       <div class="acts">
         ${!demo ? `<button type="button" class="btn" id="roomNew">이 객실로 보내기</button>` : ""}
-        ${(st.role === "FO" || OPS.isMgr(st.role)) && !demo ? `<button type="button" class="btn" id="roomAdd">이 객실 예약 추가</button>` : ""}
+        ${(st.role === "FO" || OPS.isMgr(st.role)) && !demo && !pl ? `<button type="button" class="btn" id="roomAdd">이 객실 예약 추가</button>` : ""}
         ${tpSee() && !demo ? `<button type="button" class="btn" id="roomTpl">안내 보내기</button>` : ""}
       </div>
-      ${demo ? "" : roomStepper(svx, r)}
-      ${demo ? "" : oooBox(id) + vipBox(id) + ruleBox(id, svx)}
+      ${demo || pl ? "" : roomStepper(svx, r)}
+      ${demo ? "" : oooBox(id) + (pl ? "" : vipBox(id) + ruleBox(id, svx))}
       <h4>열린 업무 <span class="c">${open.length}</span>${open.length ? ` <button type="button" class="lnk" data-tab="work" style="font-weight:600">작업대에서 처리</button>` : ""}</h4>
       ${open.length ? `<div class="list">${open.map(t => { const nd = Core.needsAck(t, st.role), rc = readChip(t, st.events); return `<div class="task ${t.priority === "긴급" ? "hot" : ""} ${nd ? "need" : ""}" tabindex="0" data-open="${esc(t.id)}"><span class="t">${nd ? `<span class="unread">확인 필요</span> ` : ""}<span class="pri ${esc(t.priority)}">${esc(t.priority)}</span>${esc(t.title)}</span><span class="meta">${esc(OPS.kindName(t.kind))} · ${route(t)} · ${esc(t.status)} · ${esc(ago(t.createdAt))}${Core.isOverdue(t) ? ` · <span class="late">기한 초과</span>` : ""}${rc ? " · " + rc : ""}</span></div>`; }).join("")}</div>` : `<div class="w">열린 업무가 없습니다.</div>`}
       ${demo ? "" : roomHistory(id, all)}
@@ -6891,6 +6914,7 @@
   function render() {
     rbFix();
     if (st.tab !== "svc") st.asgBoard = false;   // [web] 오늘 배정 화면은 청소·재실 안에서만
+    if (pastLock()) st.asgBoard = false;   // [web] 2026-12-09 결정 96: 이틀 전 날짜에는 배정 화면 없음
     const fsOn = fieldSimple();   // [web] 2026-12-06 키핑 일반 직원 단순 화면: 머리 · 메뉴 · 미마감 줄을 숨기고(CSS body.fsimple) 오늘 내 방 목록만 그린다
     document.body.classList.toggle("fsimple", fsOn);
     if (fsOn) { st.tab = st.role === "FM" ? "work" : "svc"; if (st.today && st.rdate !== st.today) st.rdate = st.today; }

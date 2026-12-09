@@ -47,7 +47,7 @@ async function boot(b, auth, mode, rows0) {
     OPS.SB = { rpc: async (fn, args) => {
       window.__calls.push([fn, JSON.parse(JSON.stringify(args))]);
       if (mode === 'nofn') return { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.audit_list' } };
-      if (fn === 'audit_list') { const p = args.p || {}; const all = p.before_id ? [] : rows; return { data: { rows: all.slice(0, p.limit || 100), all: !!(OPS.Auth.owner || OPS.Auth.lead || (OPS.Auth.head && OPS.Auth.dept === 'FO')) }, error: null }; }
+      if (fn === 'audit_list') { const p = args.p || {}; const all = p.before_id ? [] : rows; return { data: { rows: all.slice(0, p.limit || 100), all: !!(OPS.Auth.owner || (OPS.Auth.head && OPS.Auth.dept === 'FO')) }, error: null }; }
       if (fn === 'audit_undo') {
         if (args.p_id === 102) return { data: null, error: { code: '42501', message: '다른 직원이 한 일은 그 부서 부서장이나 OWNER에게 되돌려 달라고 요청하세요' } };
         if (args.p_id === 103 && args.p_confirm) return { data: null, error: { code: '40001', message: '그 뒤에 시험프론트님이 (12-02 10:06) 바꿔서 되돌릴 수 없습니다' } };
@@ -133,13 +133,18 @@ async function boot(b, auth, mode, rows0) {
     const who = (L[218] || {}).w; rec('⑦ 문장 아래 줄 = 누가 · 부서 · 언제', /시험룸메이드/.test(who) && /키핑/.test(who) && /12-02 10:00/.test(who), who);
     const bad = log.filter(l => /pageerror/.test(l)); rec('⑦ 화면 오류 없음', bad.length === 0, bad.slice(0, 2).join(' | ') || '0');
     await ctx.close(); }
-  // 책임 매니저: 부서 칸 보임 · 남의 줄 되돌리기 없음
+  // 2026-12-09 DB 규칙 0052: 책임 매니저만으로는 감사 로그 단추가 없다(보는 사람 = OWNER + 부서장)
   { const { ctx, page } = await boot(b, { lead: true, dept: 'FO', uid: 'u-lead' });
-    await page.evaluate(() => document.getElementById('auditBtn').click()); await page.waitForTimeout(500);
-    const x = await page.evaluate(() => ({ dept: !!document.querySelector('#alF select[name=dept]'), undo: document.querySelectorAll('#auditPanel [data-alundo]').length }));
-    rec('책임 매니저: 전체 범위(부서 칸 있음) · 남의 줄 [되돌리기] 없음', x.dept && x.undo === 0, JSON.stringify(x));
+    const n = await page.evaluate(() => ({ btn: document.querySelectorAll('#auditBtn').length, asked: window.__calls.filter(c => c[0] === 'audit_list').length }));
+    rec('책임 매니저(부서장 아님, 0052): 감사 로그 단추 없음 · 서버에 묻지도 않음', n.btn === 0 && n.asked === 0, JSON.stringify(n));
     await ctx.close(); }
-  // 2026-12-09 DB 규칙 0048: 프론트 부서장 = 전체(부서 칸 있음) · [되돌리기]는 결정 35 그대로(프론트 사람 줄 102만)
+  // 책임 매니저이면서 키핑 부서장 = 부서장 범위(자기 부서, 부서 칸 없음)
+  { const { ctx, page } = await boot(b, { lead: true, head: true, dept: 'HK', uid: 'u-me' });
+    await page.evaluate(() => document.getElementById('auditBtn').click()); await page.waitForTimeout(500);
+    const x = await page.evaluate(() => ({ dept: !!document.querySelector('#alF select[name=dept]'), scope: /이 지점 전체/.test(document.getElementById('auditPanel').textContent), n: document.querySelectorAll('#auditPanel .al li').length }));
+    rec('책임 매니저 + 키핑 부서장(0052): 부서장 범위(부서 칸 없음 · "이 지점 전체" 아님)', !x.dept && !x.scope && x.n === 5, JSON.stringify(x));
+    await ctx.close(); }
+  // 2026-12-09 DB 규칙 0048(0052에서도 그대로): 프론트 부서장 = 전체(부서 칸 있음) · [되돌리기]는 결정 35 그대로(프론트 사람 줄 102만)
   { const { ctx, page } = await boot(b, { head: true, dept: 'FO', uid: 'u-foh' });
     await page.evaluate(() => document.getElementById('auditBtn').click()); await page.waitForTimeout(500);
     const x = await page.evaluate(() => ({ dept: !!document.querySelector('#alF select[name=dept]'), scope: /이 지점 전체/.test(document.getElementById('auditPanel').textContent), undo: [...document.querySelectorAll('#auditPanel [data-alundo]')].map(e => +e.dataset.alundo) }));

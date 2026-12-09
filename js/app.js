@@ -3885,7 +3885,7 @@
     if (!asgBoss() || st.rdate !== OPS.ymd(Date.now())) return "";
     const g = asgNameGap(); if (!g || !g.noAcc.length) return "";
     const show = g.noAcc.slice(0, 5).map(esc).join(" · ") + (g.noAcc.length > 5 ? ` 외 ${g.noAcc.length - 5}` : "");
-    return `<p class="asge-w asgap" role="status"><b>청소표 이름 중 계정 없는 이름 ${g.noAcc.length}개</b>${g.noSheet.length ? ` · 오늘 청소표에 없는 키핑 계정 ${g.noSheet.length}개` : ""}<br><span data-noi18n>${show}</span> — 이 이름의 방은 룸메이드 화면에 "담당 확인 안 됨"으로 보이고 누구나 누를 수 있습니다</p>`;
+    return `<p class="asgap" role="status"><b>청소표 이름 중 계정 없는 이름 ${g.noAcc.length}개</b>${g.noSheet.length ? ` · 오늘 청소표에 없는 키핑 계정 ${g.noSheet.length}개` : ""}<br><span data-noi18n>${show}</span> — 이 이름의 방은 룸메이드 화면에 "담당 확인 안 됨"으로 보이고 누구나 누를 수 있습니다</p>`;
   }
   function asgBoardView() {
     const M = boardM(), b = multiB() ? st.svcB : "", bn = b ? bName(b) : "", ok = asgBOk(b);

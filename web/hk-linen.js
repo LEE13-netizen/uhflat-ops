@@ -95,7 +95,8 @@
   //   주 = 월요일 ~ 일요일. 점유 객실당 = 그 기간 투입 수건 합 ÷ 그 기간 점유 객실 합(객실 · 밤). 자료 없는 날(hk 칸 없음)은 합에서 빼고 날 수로 밝힘
   const monOf = d => { const t = new Date(d + "T00:00:00"), w = (t.getDay() + 6) % 7; return addDays(d, -w); };
   const VIEWS = [["d", "일"], ["w", "주"], ["m", "월"]];
-  function period(snaps, unit, count) {
+  // ext(선택) = { disc: { 날짜: 확인된 폐기 장 수 }, cost: { 날짜: { exp: 우리 예상 금액, diff: 업체 − 우리 차이 } } } — 그 카드를 볼 수 있는 사람에게만 화면이 넘김
+  function period(snaps, unit, count, ext) {
     const G = {}, key = d => (unit === "m" ? d.slice(0, 7) : monOf(d));
     usage(snaps, 4000).slice().reverse().forEach(r => {
       const k = key(r.date), g = G[k] || (G[k] = { key: k, from: unit === "m" ? k + "-01" : k, to: unit === "m" ? k + "-31" : addDays(k, 6), days: 0, none: 0, occ: 0, sale: 0, tw: 0, rcTw: 0, rcDays: 0, clean: 0, miss: 0, spike: 0, gap: 0 });
@@ -104,6 +105,10 @@
       if (r.rcTw != null) { g.rcTw += r.rcTw; g.rcDays++; g.gap += r.tw - r.rcTw; }   // 투입 − 회수(걷음을 센 날만): 돌아오지 않은 수건(149 = 가)
       if (r.spike) g.spike++;
     });
+    if (ext) {   // 폐기 · 세탁 비용은 하루 마감 기록이 있는 주 · 달에만 더한다(자료 없는 기간을 새로 만들지 않음)
+      Object.keys(ext.disc || {}).forEach(d => { const g = G[key(d)]; if (g) g.disc = (g.disc || 0) + ext.disc[d]; });
+      Object.keys(ext.cost || {}).forEach(d => { const g = G[key(d)], c = ext.cost[d]; if (!g || !c) return; if (c.exp != null) g.exp = (g.exp || 0) + c.exp; if (c.diff != null) { g.diff = (g.diff || 0) + c.diff; g.diffN = (g.diffN || 0) + 1; } });
+    }
     return Object.values(G).sort((a, b) => (a.key < b.key ? 1 : -1)).slice(0, count || 8).map(g => Object.assign(g, {
       label: unit === "m" ? g.key : `${g.from.slice(5)}~${addDays(g.from, 6).slice(5)}`,
       perOcc: g.occ ? Math.round(g.tw / g.occ * 100) / 100 : null, perClean: g.clean ? Math.round(g.tw / g.clean * 100) / 100 : null }));
@@ -121,23 +126,24 @@
   const todayOf = () => ymdOf(Date.now());
   // 튀는 날 이유 후보(사람이 확인할 곳을 짚어 줌)
   const why = r => [r.miss ? `미입력 ${r.miss}실` : "", r.occ != null && r.occ < 10 ? "점유 객실이 적음" : ""].filter(Boolean).join(" · ");
-  function usageCard(snaps, csv, view) {
+  function usageCard(snaps, csv, view, ext) {
     const V = view === "w" || view === "m" ? view : "d";
     const R = usage(snaps, 14), spk = R.filter(r => r.spike).length;
     const body = !R.length ? `<p class="sub">아직 하루 마감 기록이 없습니다. 자정이 지나면 그날 숫자가 저절로 쌓입니다.</p>`
       : `<div class="lntw"><table class="lnt hkuse"><thead><tr><th scope="col">날짜</th><th scope="col">점유</th><th scope="col">수건 투입</th><th scope="col">점유 객실당</th><th scope="col">청소 객실당</th><th scope="col">걷음</th></tr></thead><tbody>${R.map(r => r.none
         ? `<tr><th scope="row" data-noi18n>${esc(r.date.slice(5))}</th><td colspan="5" class="sub">자료 없음(이 기능 전의 마감 기록)</td></tr>`
         : `<tr${r.spike ? ` class="hkspk"` : ""}><th scope="row" data-noi18n>${esc(r.date.slice(5))}</th><td data-noi18n>${r.occ == null ? "—" : `${r.occ}/${r.sale}`}</td><td data-noi18n>${r.tw}</td><td><b data-noi18n>${r.perOcc == null ? "—" : r.perOcc}</b>${r.spike ? ` <span class="warnt">${r.spike === "hi" ? "많음" : "적음"}(보통 ${r.base})</span>${why(r) ? ` <span class="sub">${esc(why(r))}</span>` : ""}` : r.few ? ` <span class="sub">비교할 날 부족</span>` : ""}</td><td data-noi18n>${r.perClean == null ? "—" : r.perClean}</td><td data-noi18n>${r.rcTw == null ? "—" : r.rcTw}</td></tr>`).join("")}</tbody></table></div>`;
-    const P = V === "d" ? null : period(snaps, V, V === "w" ? 8 : 6);
+    const P = V === "d" ? null : period(snaps, V, V === "w" ? 8 : 6, ext);
+    const hasD = !!(ext && ext.disc), hasC = !!(ext && ext.cost), won = n => (n == null ? "—" : (n < 0 ? "−" : "") + Math.abs(n).toLocaleString("ko-KR") + "원");
     const pBody = !P ? "" : !P.length ? `<p class="sub">아직 하루 마감 기록이 없습니다.</p>`
-      : `<div class="lntw"><table class="lnt hkuse hkper"><thead><tr><th scope="col">${V === "w" ? "주(월~일)" : "달"}</th><th scope="col">점유(객실·밤)</th><th scope="col">수건 투입</th><th scope="col">점유 객실당</th><th scope="col">청소 객실당</th><th scope="col">걷음</th><th scope="col">투입 − 회수</th><th scope="col">자료</th></tr></thead><tbody>${P.map(g => `<tr${g.spike ? ` class="hkspk"` : ""}><th scope="row" data-noi18n>${esc(g.label)}</th><td data-noi18n>${g.days ? g.occ : "—"}</td><td data-noi18n>${g.tw}</td><td><b data-noi18n>${g.perOcc == null ? "—" : g.perOcc}</b>${g.spike ? ` <span class="warnt">튄 날 ${g.spike}일</span>` : ""}</td><td data-noi18n>${g.perClean == null ? "—" : g.perClean}</td><td data-noi18n>${g.rcDays ? g.rcTw : "—"}</td><td data-noi18n>${g.rcDays ? g.gap : "—"}</td><td class="sub">${g.days}일${g.none ? ` · 자료 없음 ${g.none}일` : ""}${g.miss ? ` · 미입력 ${g.miss}실` : ""}</td></tr>`).join("")}</tbody></table></div>`;
+      : `<div class="lntw"><table class="lnt hkuse hkper"><thead><tr><th scope="col">${V === "w" ? "주(월~일)" : "달"}</th><th scope="col">점유(객실·밤)</th><th scope="col">수건 투입</th><th scope="col">점유 객실당</th><th scope="col">청소 객실당</th><th scope="col">걷음</th><th scope="col">투입 − 회수</th>${hasD ? `<th scope="col">폐기(확인)</th>` : ""}${hasC ? `<th scope="col">세탁 예상 금액</th><th scope="col">업체 차이</th>` : ""}<th scope="col">자료</th></tr></thead><tbody>${P.map(g => `<tr${g.spike ? ` class="hkspk"` : ""}><th scope="row" data-noi18n>${esc(g.label)}</th><td data-noi18n>${g.days ? g.occ : "—"}</td><td data-noi18n>${g.tw}</td><td><b data-noi18n>${g.perOcc == null ? "—" : g.perOcc}</b>${g.spike ? ` <span class="warnt">튄 날 ${g.spike}일</span>` : ""}</td><td data-noi18n>${g.perClean == null ? "—" : g.perClean}</td><td data-noi18n>${g.rcDays ? g.rcTw : "—"}</td><td data-noi18n>${g.rcDays ? g.gap : "—"}</td>${hasD ? `<td data-noi18n>${g.disc || 0}</td>` : ""}${hasC ? `<td data-noi18n>${won(g.exp == null ? null : g.exp)}</td><td data-noi18n>${g.diffN ? won(g.diff) : "—"}</td>` : ""}<td class="sub">${g.days}일${g.none ? ` · 자료 없음 ${g.none}일` : ""}${g.miss ? ` · 미입력 ${g.miss}실` : ""}</td></tr>`).join("")}</tbody></table></div>`;
     const GA = gapAlert(snaps, todayOf()), W4 = V === "w" ? period(snaps, "w", 4).filter(g => g.rcDays) : [];
     const gapLine = (GA ? `<p class="lnwarn" role="status">수건이 덜 돌아온 주 — <span data-noi18n>${esc(GA.label)}</span> 투입 − 회수 <b data-noi18n>${GA.gap}</b>장(앞 ${GA.n}주 평균 <span data-noi18n>${GA.avg}</span>장보다 많음). 회수를 빠뜨렸는지 · 수건이 객실 밖으로 나갔는지 확인합니다.</p>` : "")
       + (V === "w" && W4.length ? `<p class="sub hint">최근 4주 투입 − 회수(룸메이드가 센 값, 돌아오지 않은 수건) <b data-noi18n>${W4.reduce((a, g) => a + g.gap, 0)}</b>장. 창고에 실제로 남은 수량과는 대조하지 않습니다.</p>` : "");
     const vChips = `<div class="chips" role="group" aria-label="보기">${VIEWS.map(([v, t]) => `<button type="button" data-hkview="${v}" aria-pressed="${v === V}">${t}</button>`).join("")}</div>`;
     return `<section class="card" id="hkUse"><h2>린넨 사용량</h2>
       <p class="sub hint">하루 마감 기록에서 자동으로 계산합니다(입력 없음). 점유 객실당 = 그날 넣은 수건 ÷ 그날 밤 점유 객실. 최근 28일 가운데 값보다 1.3배 넘게 많거나 0.7배보다 적으면 붉게 보입니다.</p>
-      ${vChips}${gapLine}${spk ? `<p class="lnwarn" role="status">최근 14일 튀는 날 <b>${spk}</b>일 — 미입력 · 고침이 많았는지 먼저 확인합니다.</p>` : ""}${V === "d" ? body : pBody + `<p class="sub hint">${V === "w" ? "최근 8주" : "최근 6달"} · 점유 객실당 = 기간 투입 합 ÷ 기간 점유 객실 합. 폐기 · 세탁 비용 칸은 린넨 장부(DB 규칙 0042) 적용 뒤 붙습니다.</p>`}${csv ? csvBox(csv) : ""}</section>`;
+      ${vChips}${gapLine}${spk ? `<p class="lnwarn" role="status">최근 14일 튀는 날 <b>${spk}</b>일 — 미입력 · 고침이 많았는지 먼저 확인합니다.</p>` : ""}${V === "d" ? body : pBody + `<p class="sub hint">${V === "w" ? "최근 8주" : "최근 6달"} · 점유 객실당 = 기간 투입 합 ÷ 기간 점유 객실 합.${hasD || hasC ? " 폐기 = 부서장이 확인한 것만 · 세탁 예상 금액 = 센 걷음 × 그날 단가 · 업체 차이 = 업체 숫자를 적은 날의 차이 합." : " 폐기 · 세탁 비용 칸은 키핑 부서장 · 상세 등급에게만 보입니다."}</p>`}${csv ? csvBox(csv) : ""}</section>`;
   }
 
   // ---------- ④ [더티룸] 표시(2026-12-08 대표 결정 43 · 49 = 가 + "신관도 더티룸" → 본관 · 신관, docs/키핑정산-더티룸-설계.md 1-3) ----------

@@ -53,6 +53,11 @@ const auth = async (p, o) => { await p.evaluate(o => { window.OPS.Auth = Object.
   const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }).catch(() => null), page.click('#lwCard [data-csvp="laundry|30"]').then(() => page.waitForTimeout(200)).then(() => page.click('#lwCard [data-csvgo="laundry"]'))]);
   let csv = []; if (dl) csv = require('fs').readFileSync(await dl.path(), 'utf8').replace(/^\uFEFF/, '').split('\r\n').filter(Boolean);
   rec('④-2 세탁 대조 CSV: 판 3줄(12-01 판 1 · 2, 11-30) + 지난달 달 판 · 머리줄에 차이 금액 · 메모 칸 없음', csv.length === 5 && /"차이 금액"/.test(csv[0]) && !/메모|note/.test(csv[0]) && csv.filter(l => l.startsWith('"2026-12-01"')).length === 2 && csv.some(l => l.startsWith('"2026-11",')), `${csv.length}줄 ${csv.slice(0, 3).join(' | ').slice(0, 200)}`);
+  // ④-3 「린넨 사용량」 [주] 표에 폐기(확인) · 세탁 예상 금액 · 업체 차이 칸(11-30~12-06 주: 11-30 · 12-01 = 8,500원 × 2 · 차이 = 11-30 +300 · 12-01 0)
+  await page.click('#hkUse [data-hkview="w"]'); await page.waitForTimeout(800);
+  const wk = await page.evaluate(() => { const c = document.getElementById('hkUse'); const h = [...c.querySelectorAll('table thead th')].map(x => x.textContent.trim()); const r = [...c.querySelectorAll('table tbody tr')].map(tr => [...tr.children].map(td => td.textContent.trim())).find(r => r[0] === '11-30~12-06'); return { h, r }; });
+  const ix = k => wk.h.indexOf(k);
+  rec('④-3 주별 보기: 폐기(확인) · 세탁 예상 금액 17,000원 · 업체 차이 300원', ix('폐기(확인)') > 0 && wk.r && wk.r[ix('세탁 예상 금액')] === '17,000원' && wk.r[ix('업체 차이')] === '300원', JSON.stringify(wk).slice(0, 300));
   // ⑤ 권한
   const fo = await open(b, { role: 'fo', time: D + 'T13:30:00+09:00', keep: ctx }); const fp = fo.page;
   await closeDlg(fp); await auth(fp, { dept: 'FO', uid: 'u-fo', name: '프론트일반', allowed: ['FO'] }); await go(fp, 'desk'); await fp.waitForTimeout(800);

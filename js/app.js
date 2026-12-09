@@ -3312,6 +3312,19 @@
     const W = lgWait().filter(s => OPS.LinenLedger.hoursSince(s.row.at, Date.now()) > LG_OWNER_H);
     return W.length ? `<p class="lnwarn lgowner" role="status">폐기 확인이 ${LG_OWNER_H}시간 넘게 밀린 건 <b>${W.length}</b>건 — 키핑 부서장에게 확인을 부탁하거나 직접 확인합니다. <button type="button" class="lnk" data-tab="desk">폐기 보기</button></p>` : "";
   }
+  // [web] 2026-12-09 주별 · 월별 보기의 폐기 · 세탁 비용 칸(설계 5-3-1): 그 카드를 볼 수 있는 사람에게만 · 불러온 것만(없으면 칸 없음)
+  function useExt() {
+    if (st.hkView !== "w" && st.hkView !== "m") return null;
+    const o = {}, ymd = t => OPS.ymd(new Date(t).getTime());
+    if (OPS.LinenLedger && lgCan().see && st.lg && st.lg.rows && st.lg.at) { o.disc = {}; OPS.LinenLedger.states(st.lg.rows).filter(x => x.st === "ok").forEach(x => { const d = ymd(x.row.at); o.disc[d] = (o.disc[d] || 0) + x.row.qty; }); }
+    else if (OPS.LinenLedger && lgCan().see) lgLoad();
+    if (OPS.Laundry && lwCan().see && st.lw && st.lw.at && !st.lw.err) {
+      const L = OPS.Laundry, last = L.latest((st.lw.rows || []).filter(r => r.period.length === 10)); o.cost = {};
+      (st.snaps || []).forEach(sn => { const d = sn && sn.date; if (!d) return; const op = L.opsOf(st.snaps, d), p = L.priceOn(st.lw.hist, d); if (!op && !last[d]) return;
+        o.cost[d] = { exp: op && p ? L.K3.reduce((a, k) => a + op[k] * (+p[k] || 0), 0) : null, diff: last[d] && last[d].diff_amt != null ? last[d].diff_amt : null }; });
+    } else if (OPS.Laundry && lwCan().see) lwLoad();
+    return o.disc || o.cost ? o : null;
+  }
   const lgWithCsv = html => (lgCan().see ? html.replace(/<\/section>\s*$/, csvBox("disc", "폐기 기록") + "</section>") : html);
   const lgWait = () => (st.lg && st.lg.rows ? OPS.LinenLedger.states(st.lg.rows).filter(s => s.st === "wait") : []);
   function lgDraw() { if (st.lgD) $("dlgBody").innerHTML = OPS.LinenLedger.dlg(st.lgD); }
@@ -3398,7 +3411,7 @@
     // [web] 불출 요청·처리는 작업대로 옮겼다. 여기는 재고와 분실물(보관 대장)만
     const dOpen = st.deliv.filter(D.isOpen).length;
     const toHub = `<p class="sub" style="margin:0 0 12px">불출 요청과 처리는 <button type="button" class="lnk" data-tab="work">작업대</button>에서 합니다${dOpen ? ` · 지금 진행 중 ${dOpen}건` : ""}. 끝난 불출은 <button type="button" class="lnk" data-tab="rooms" data-ak="deliv">보관함</button>에 모입니다.</p>`;
-    return toHub + stock + csvBox("deliv", "불출 기록") + lnCard(M) + inspCard() + (OPS.HkLinen && hkUseCan() ? OPS.HkLinen.usageCard(st.snaps, OPS.Csv && OPS.Csv.allowed() ? Object.assign({ k: "rc", p: "30" }, st.hkCsv) : null, st.hkView) : "") + lgCard() + lwCard() + lostCard;
+    return toHub + stock + csvBox("deliv", "불출 기록") + lnCard(M) + inspCard() + (OPS.HkLinen && hkUseCan() ? OPS.HkLinen.usageCard(st.snaps, OPS.Csv && OPS.Csv.allowed() ? Object.assign({ k: "rc", p: "30" }, st.hkCsv) : null, st.hkView, useExt()) : "") + lgCard() + lwCard() + lostCard;
   }
   async function deskSubmit(f) {
     const D = OPS.Desk, a = actor();

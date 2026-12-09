@@ -35,9 +35,9 @@ function newSecret() { P.setProperty('SYNC_SECRET', makeSecret_()); console.log(
 function resvOn() {
   if (!P.getProperty('SYNC_SECRET')) throw new Error('setup을 먼저 실행하세요');
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'syncResv') ScriptApp.deleteTrigger(t); });
-  ScriptApp.newTrigger('syncResv').timeBased().everyMinutes(10).create();
+  ScriptApp.newTrigger('syncResv').timeBased().everyMinutes(5).create();
   if (!P.getProperty('RESV_TARGETS')) P.setProperty('RESV_TARGETS', 'staging');
-  console.log('예약표 보내기 켬 — 10분마다(청소표 5분 실행과 따로). 보낼 곳: ' + P.getProperty('RESV_TARGETS'));
+  console.log('예약표 보내기 켬 — 5분마다 수정 시각만 확인, 바뀌면 읽기(읽기 사이 최소 10분, 청소표 5분 실행과 따로). 보낼 곳: ' + P.getProperty('RESV_TARGETS'));
 }
 function resvUseProd() { P.setProperty('RESV_TARGETS', 'staging,prod'); console.log('예약표 보낼 곳: staging,prod'); }   // 운영 DB 0045 적용 뒤에만
 function resvStagingOff() { P.setProperty('RESV_TARGETS', 'prod'); console.log('예약표 보낼 곳: prod'); }
@@ -46,6 +46,8 @@ function resvOff() {
   console.log('예약표 보내기 끔(청소표는 그대로)');
 }
 function status() {
+  var u = useToday_();
+  console.log('오늘(서울) 실행 시간: 청소표 ' + Math.round(u.clean / 6e4) + '분 · 예약표 ' + Math.round(u.resv / 6e4) + '분 · 합계 ' + Math.round((u.clean + u.resv) / 6e4) + '분(하루 한도 90분, 목표 75분 이하) · 예약표 읽기 간격 지금 ' + resvGap_() / 6e4 + '분');
   var rm = JSON.parse(P.getProperty('RESV_MS') || '[]');
   if (rm.length) console.log('예약표(' + (P.getProperty('RESV_TARGETS') || 'staging') + '): 최근 ' + rm.length + '번 평균 ' + Math.round(rm.reduce(function (a, b) { return a + b; }, 0) / rm.length) + 'ms · 최대 ' + Math.max.apply(null, rm) + 'ms · 마지막 ' + (P.getProperty('RESV_LAST') || '-'));
   var ms = JSON.parse(P.getProperty('RUN_MS') || '[]');
@@ -90,13 +92,13 @@ function sync() {
     throw e;
   } finally {
     var ms = Date.now() - t0, runs = JSON.parse(P.getProperty('RUN_MS') || '[]');
-    runs.push(ms); P.setProperty('RUN_MS', JSON.stringify(runs.slice(-50)));
+    runs.push(ms); P.setProperty('RUN_MS', JSON.stringify(runs.slice(-50))); useAdd_('clean', ms);
     P.setProperty('LAST', new Date().toISOString() + ' ' + last.join(' '));
     lock.releaseLock();
   }
 }
 
-// ---- 예약표: 10분마다(resvOn) ----
+// ---- 예약표: 5분마다 수정 시각 확인(resvOn) · 바뀌면 읽기(읽기 사이 최소 10분, 하루 실행 시간이 한도에 가까우면 15~20분) ----
 // 순서: OPS에 읽을 것을 물음(plan) → 드라이브에서 올해 예약표 이름 · 수정 시각만 → OPS가 "바뀜"이면
 //   두 탭의 머리 칸(동 · 호수 · 객실명) + 날짜 칸(오늘 −45 ~ +91일)을 호출 1번에 묶어 읽음(실측 약 18초) → 여기서 해석 → 결과만 보냄.
 //   날짜 줄 · 머리 칸 위치는 기억해 두고(RESV_HEAD) 다음 실행은 다시 읽지 않는다(실측 머리 줄 읽기만 약 17초). 어긋나면 지우고 다음에 다시 찾음.
@@ -122,6 +124,9 @@ function syncResv() {
       } catch (e) { last.push(k + ':오류'); console.error('예약표 보내기 실패(' + k + '): ' + String(e && e.message || e).slice(0, 120)); }
     });
     if (!file) return;
+    var lastRead = +(P.getProperty('RESV_READ_AT') || 0), gap = resvGap_();
+    if (lastRead && Date.now() - lastRead < gap) { last.push('바뀜 · 읽기 대기(마지막 읽기 ' + Math.round((Date.now() - lastRead) / 6e4) + '분 전, 간격 ' + gap / 6e4 + '분)'); return; }
+    P.setProperty('RESV_READ_AT', String(Date.now()));
     var got = google_(function () { return resvRead_(file.id, plan); });
     var out = got.fail ? null : resvParse_(got.api, plan.today, plan.gDays, !!plan.borders);
     var body = out ? JSON.stringify({ step: 'data', files: found.files, file: file, today: plan.today, stays: out.stays, hid: out.hid }) : '';
@@ -139,10 +144,20 @@ function syncResv() {
     throw e;
   } finally {
     var ms = Date.now() - t0, runs = JSON.parse(P.getProperty('RESV_MS') || '[]');
-    runs.push(ms); P.setProperty('RESV_MS', JSON.stringify(runs.slice(-50)));
+    runs.push(ms); P.setProperty('RESV_MS', JSON.stringify(runs.slice(-50))); useAdd_('resv', ms);
     P.setProperty('RESV_LAST', new Date().toISOString() + ' ' + last.join(' '));
     P.setProperty('RESV_RUN', '0');
   }
+}
+// 하루 실행 시간(서울 날짜 기준, 청소표 · 예약표 따로) — 트리거 한도(일반 Gmail 하루 90분) 관리. 대표 결정(2026-12-09 07:30 "그렇게 진행하자")
+function kstDay_() { return new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); }
+function useToday_() { var u = JSON.parse(P.getProperty('USE_DAY') || 'null'); return u && u.d === kstDay_() ? u : { d: kstDay_(), clean: 0, resv: 0 }; }
+function useAdd_(k, ms) { var u = useToday_(); u[k] = (u[k] || 0) + ms; P.setProperty('USE_DAY', JSON.stringify(u)); }
+// 예약표 읽기 간격: 기본 10분. 오늘 지금까지 쓴 시간으로 하루 합계를 어림해 75분을 넘을 것 같으면 15분, 85분이면 20분(청소표는 그대로)
+function resvGap_() {
+  var u = useToday_(), now = new Date(Date.now() + 9 * 3600e3), mins = Math.max(60, now.getUTCHours() * 60 + now.getUTCMinutes());
+  var proj = (u.clean + u.resv) / 6e4 * 1440 / mins;
+  return (proj > 85 ? 20 : proj > 75 ? 15 : 10) * 6e4;
 }
 // 머리(날짜 줄 · 머리 칸 위치) 찾기 — 두 탭 머리 6줄을 호출 1번에. 값은 숫자 위치 · 칸 이름만 기억한다
 function resvHead_(fileId, base, tabs, names) {

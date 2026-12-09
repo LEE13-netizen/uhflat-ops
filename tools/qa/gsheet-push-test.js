@@ -127,7 +127,7 @@ ok(/③ 두 탭 머리 줄 묶어 1번 \d+ms/.test(m2) && /⑥ 두 탭 −45~\+6
 
 // ---- 예약표 10분 실행(syncResv) ----
 w = world({ rv: true }); w.setup(); w.resvOn();
-ok(w.triggers.length === 2 && w.triggers.some(t => t.fn === 'syncResv' && t.n === 10) && w.triggers.some(t => t.fn === 'sync' && t.n === 5), 'resvOn: 예약표 10분 트리거 추가 · 청소표 5분 트리거 그대로');
+ok(w.triggers.length === 2 && w.triggers.some(t => t.fn === 'syncResv' && t.n === 5) && w.triggers.some(t => t.fn === 'sync' && t.n === 5), 'resvOn: 예약표 5분 확인 트리거 추가(청소표 트리거와 따로) · 청소표 5분 트리거 그대로');
 w.syncResv();
 const rvSteps = w.ops.filter(o => /gsheet-resv/.test(o.url)).map(o => o.b.step).join(','), rvData = w.ops.find(o => o.b.step === 'data');
 const rvSheet = w.google.filter(g => /spreadsheets\/RS\?ranges=/.test(g.url)), rvRanges = rvSheet.length ? decodeURIComponent(rvSheet[0].url).match(/ranges=[^&]+/g).map(x => x.slice(7)) : [];
@@ -137,24 +137,31 @@ const rvB = JSON.parse(rvData.raw);
 ok(rvB.today === '2026-12-09' && rvB.stays.main.rooms['201'] && rvB.stays.main.rooms['201'].cells['2026-12-08'] && rvB.stays.main.rooms['201'].cells['2026-12-08'].g.phones[0] === '01012345678', '예약표: 해석 결과(칸 · 예약자 정보)를 보냄');
 ok(!/투숙객 이름|4111 1111|7391#|010-1234-5678|AG10001\\n/.test(rvData.raw) && !/note/.test(rvData.raw), '예약표: 메모 원문 · 카드 번호 · 비밀번호 칸 값은 보내지 않음');
 const nHead = w.google.filter(g => /values:batchGet/.test(g.url)).length; w.ops.length = 0; w.google.length = 0; w.syncResv();
+ok(!w.google.some(g => /sheets\.googleapis/.test(g.url)) && !w.ops.some(o => o.b.step === 'data') && /읽기 대기/.test(w.props.RESV_LAST), '읽은 지 10분 안에 또 바뀜: 시트를 열지 않고 다음 확인으로 미룸(대표 결정 07:30)');
+w.props.RESV_READ_AT = String(Date.now() - 11 * 60e3); w.ops.length = 0; w.google.length = 0; w.syncResv();
 ok(nHead === 1 && w.google.filter(g => /values:batchGet/.test(g.url)).length === 0 && w.google.filter(g => /spreadsheets\/RS\?ranges=/.test(g.url)).length === 1, '예약표: 머리 위치는 기억 — 두 번째 실행은 머리 줄을 다시 읽지 않음(시트 읽기 1번)');
-w.status(); ok(w.log.some(l => /예약표\(staging\): 최근 2번 평균/.test(l)), 'status: 예약표 실행 시간 따로 보여 줌');
+w.status(); ok(w.log.some(l => /예약표\(staging\): 최근 \d+번 평균/.test(l)), 'status: 예약표 실행 시간 따로 보여 줌');
 w = world({ rv: true, rvNochange: true }); w.setup(); w.syncResv();
 ok(!w.google.some(g => /sheets\.googleapis/.test(g.url)) && w.ops.map(o => o.b.step).join(',') === 'plan,file', '예약표 변경 없음: 시트를 열지 않음(드라이브 1번 + OPS 2번)');
 // 머리 위치가 바뀌면(칸이 하나 밀림) 기억을 지우고 멈춤 → 다음 실행이 다시 찾아 성공
 w = world({ rv: true }); w.setup(); w.syncResv(); w.ops.length = 0;
-const W2 = world({ rv: true, rvMove: 1 }); Object.assign(W2.props, w.props); W2.syncResv();
+const W2 = world({ rv: true, rvMove: 1 }); Object.assign(W2.props, w.props); W2.props.RESV_READ_AT = '0'; W2.syncResv();
 const f2 = W2.ops.find(o => o.b.step === 'fail');
 ok(f2 && f2.b.code === 'head' && W2.props.RESV_HEAD === 'null', '머리 위치가 바뀜: 보내지 않고 head 실패 · 기억 지움');
-W2.ops.length = 0; W2.syncResv();
+W2.ops.length = 0; W2.props.RESV_READ_AT = '0'; W2.syncResv();
 ok(W2.ops.some(o => o.b.step === 'data'), '다음 실행: 머리를 다시 찾아 정상 반영');
 // 앞 실행이 도는 중이면 건너뜀(청소표 잠금과 따로)
 w = world({ rv: true }); w.setup(); w.props.RESV_RUN = String(Date.now()); w.syncResv();
 ok(w.ops.length === 0, '예약표 앞 실행이 도는 중이면 건너뜀(청소표 잠금은 쓰지 않음)');
 w = world({ rv: true }); w.setup(); w.useProd(); w.resvOn(); w.syncResv();
 ok(w.props.OPS_TARGETS === 'staging,prod' && w.ops.filter(o => /gsheet-resv/.test(o.url)).every(o => /vgdavojjtfchdlfzngtk/.test(o.url)), '청소표가 운영이어도 예약표는 시험 DB만(RESV_TARGETS 따로)');
-w.resvUseProd(); w.ops.length = 0; w.props.RESV_RUN = '0'; w.syncResv();
+w.resvUseProd(); w.ops.length = 0; w.props.RESV_RUN = '0'; w.props.RESV_READ_AT = '0'; w.syncResv();
 ok(w.ops.filter(o => o.b.step === 'data').map(o => o.url).join() === 'https://vgdavojjtfchdlfzngtk.supabase.co/functions/v1/gsheet-resv,https://vtlzettgvppkjrvipvyj.supabase.co/functions/v1/gsheet-resv' && w.google.filter(g => /spreadsheets\/RS\?ranges=/.test(g.url)).length === 2, 'resvUseProd: 시험 + 운영 — 시트는 실행마다 1번만 읽음');
+// 하루 실행 시간: 청소표 · 예약표 따로 쌓고, 어림 합계가 75분 넘으면 예약표 간격 15분 · 85분 넘으면 20분
+w.status(); ok(w.log.some(l => /오늘\(서울\) 실행 시간: 청소표 \d+분 · 예약표 \d+분 · 합계 \d+분/.test(l)) && typeof JSON.parse(w.props.USE_DAY).resv === 'number', 'status: 오늘 실행 시간(청소표 · 예약표 따로) · 지금 간격');
+const kd = new Date(Date.now() + 9 * 3600e3), mins = Math.max(60, kd.getUTCHours() * 60 + kd.getUTCMinutes()), day = kd.toISOString().slice(0, 10);
+const gapAt = totalMin => { w.props.USE_DAY = JSON.stringify({ d: day, clean: totalMin * 6e4 * mins / 1440, resv: 0 }); w.log.length = 0; w.status(); const m = w.log.join('\n').match(/간격 지금 (\d+)분/); return m && +m[1]; };
+ok(gapAt(50) === 10 && gapAt(80) === 15 && gapAt(88) === 20, '하루 합계 어림 50분 → 10분 · 80분 → 15분 · 88분 → 20분(청소표는 그대로)');
 w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff: 예약표만 끔');
 console.log(fail ? '보내기 스크립트 시험: 실패 ' + fail : '보내기 스크립트 시험: 통과');
 process.exit(fail ? 1 : 0);

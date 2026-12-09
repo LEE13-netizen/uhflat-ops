@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>애플풍 디자인 시안(가짜 자료)</title>
+<!-- 2026-12-09 대표 결정 150 = 가: 먼저 시안 그림만 — 휴대폰 화면 3장(룸메이드 · 청소 표 · 첫 화면) 지금 vs 애플풍 나란히.
+     왼쪽 "지금" = 시험 화면(로컬 시험판 · 가짜 자료)을 찍은 그림(tools/mock/애플풍-지금-*.png). 오른쪽 "애플풍" = 이 파일에서 그린 그림(실제 화면 아님).
+     애플풍 원칙(Ops 정리): 이모지 대신 단색 선 아이콘 한 세트(이 파일 안 SVG — 외부 CDN 없음) · 기기 기본 글꼴 · 회색 바탕 · 흰 카드 · 넓은 여백 · 색은 상태에만.
+     호수 · 이름은 모두 지어낸 것. 대표가 보고 마음에 들면 룸메이드 화면부터 하나씩 바꾼다. -->
+<style>
+:root{--bg:#F2F2F7;--card:#FFFFFF;--label:#000;--sec:#6C6C70;--ter:#AEAEB2;--sep:#E5E5EA;--fill:#EFEFF4;--ink:#1C1C1E;--blue:#0A64D6;--green:#248A3D;--orange:#C93400;--red:#D70015;--yellow:#B25000}
+*{box-sizing:border-box}
+body{margin:0;background:#E9E9EE;color:var(--label);font:15px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;word-break:keep-all}
+.page{padding:20px 20px 28px;max-width:680px;margin:0 auto}
+.page h1{font-size:22px;margin:0 0 4px}.page p.sub{margin:0 0 18px;color:var(--sec);font-size:13px}
+.pairs{display:grid;gap:26px;justify-content:center}
+.pair{display:grid;grid-template-columns:300px 300px;gap:14px}
+.pair h2{grid-column:1/-1;font-size:15px;margin:0;text-align:center}
+.cap{font-size:12px;color:var(--sec);text-align:center;margin:4px 0 0}
+.phone{width:300px;height:511px;border-radius:22px;overflow:hidden;background:var(--bg);box-shadow:0 0 0 1px #c7c7cc,0 6px 18px rgba(0,0,0,.12);position:relative}
+.phone img{width:300px;display:block}
+/* 애플풍 화면: 390 폭으로 그리고 0.7692배(300px)로 줄임 */
+.ios{width:390px;height:664px;transform:scale(.7692);transform-origin:0 0;background:var(--bg);position:relative;overflow:hidden}
+.ico{width:22px;height:22px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ico.s{width:17px;height:17px}.ico.l{width:26px;height:26px}
+.nav{display:flex;align-items:center;gap:10px;padding:14px 16px 4px}
+.nav .t{font-size:13px;color:var(--sec)}
+.nav .sp{flex:1}
+.circ{width:38px;height:38px;border-radius:50%;background:var(--card);display:grid;place-items:center;color:var(--ink);box-shadow:0 0 0 .5px var(--sep)}
+.lt{font-size:32px;font-weight:700;letter-spacing:-.4px;padding:2px 16px 6px}
+.lt small{display:block;font-size:14px;font-weight:500;color:var(--sec);letter-spacing:0}
+.card{background:var(--card);border-radius:14px;margin:0 16px 12px}
+.row{display:flex;align-items:center;gap:12px;padding:12px 14px;min-height:64px}
+.row+.row{border-top:.5px solid var(--sep)}
+.rn{font-size:24px;font-weight:700;letter-spacing:-.3px;min-width:68px}.rn small{display:block;font-size:12px;font-weight:500;color:var(--blue);letter-spacing:0}
+.rm{flex:1;min-width:0}.rm b{display:block;font-size:15px;font-weight:600}.rm span{font-size:13px;color:var(--sec);display:flex;align-items:center;gap:4px}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.pill{min-height:44px;min-width:88px;padding:0 18px;border-radius:22px;border:0;background:var(--ink);color:#fff;font:600 16px/1 inherit;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.pill.g{background:var(--green)}.pill.lt2{background:var(--fill);color:var(--ink)}
+.note{display:flex;align-items:center;gap:10px;padding:12px 14px;color:var(--ink)}
+.note b{flex:1;font-weight:600}.note .ok{color:var(--blue);font-weight:600}
+.sum{display:flex;gap:10px;margin:0 16px 12px}
+.sum div{flex:1;background:var(--card);border-radius:14px;padding:10px 12px}
+.sum b{display:block;font-size:26px;font-weight:700;letter-spacing:-.3px}.sum span{font-size:12px;color:var(--sec)}
+.bar{position:absolute;left:0;right:0;bottom:0;display:flex;gap:10px;padding:10px 16px 22px;background:rgba(242,242,247,.94);border-top:.5px solid var(--sep)}
+.bar button{flex:1;min-height:50px;border-radius:14px;border:0;background:var(--card);font:600 16px/1 inherit;color:var(--ink);display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 0 0 .5px var(--sep)}
+.bar button.w{color:var(--red)}
+.seg{display:flex;background:#E3E3E8;border-radius:9px;padding:2px;margin:0 16px 12px}
+.seg span{flex:1;text-align:center;padding:7px 0;font-size:13px;font-weight:600;color:var(--ink);border-radius:7px}
+.seg span.on{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.lnk{display:flex;align-items:center;gap:10px;padding:13px 14px;min-height:52px}
+.lnk+.lnk{border-top:.5px solid var(--sep)}
+.lnk b{flex:1;font-weight:600}.lnk .v{color:var(--sec)}.lnk .v.hot{color:var(--orange);font-weight:600}
+.chev{color:var(--ter)}
+.tbl .hd,.tbl .tr{display:grid;grid-template-columns:52px 44px 64px 1fr 70px;align-items:center;gap:6px;padding:0 14px}
+.tbl .hd{font-size:12px;color:var(--sec);padding-top:10px;padding-bottom:6px}
+.tbl .tr{min-height:48px;border-top:.5px solid var(--sep);font-size:14px}
+.tbl .tr b{font-size:17px}
+.st{font-size:12px;font-weight:600;border-radius:999px;padding:3px 8px;text-align:center;white-space:nowrap}
+.st.w{background:#F2F2F7;color:var(--sec)}.st.i{background:#E8F0FD;color:var(--blue)}.st.o{background:#E7F5EA;color:var(--green)}.st.r{background:#FDECEC;color:var(--red)}
+.search{display:flex;align-items:center;gap:6px;background:#E3E3E8;border-radius:10px;margin:0 16px 12px;padding:9px 10px;color:var(--sec);font-size:15px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 16px 12px}
+.grid3 div{background:var(--card);border-radius:14px;padding:12px}
+.grid3 b{display:block;font-size:26px;font-weight:700}.grid3 span{font-size:12px;color:var(--sec);display:flex;align-items:center;gap:4px}
+.legend{max-width:640px;margin:22px auto 0;background:#fff;border-radius:14px;padding:14px 18px;font-size:13px;line-height:1.6}
+.legend b{font-size:14px}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-door" viewBox="0 0 24 24"><path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17"/><path d="M4 21h16"/><circle cx="14.5" cy="12" r=".8"/></symbol>
+  <symbol id="i-bed" viewBox="0 0 24 24"><path d="M3 18V7"/><path d="M3 14h18v4"/><path d="M21 14v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7" cy="11" r="1.6"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9S9.5 5.5 12 3z"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.3" r=".6"/></symbol>
+  <symbol id="i-hand" viewBox="0 0 24 24"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11"/><path d="M11 10V4.5a1.5 1.5 0 0 1 3 0V11"/><path d="M14 10.5V6a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-7 7 6 6 0 0 1-5.2-3l-2-3.6a1.5 1.5 0 0 1 2.5-1.6L8 15"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-people" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><circle cx="17" cy="9.5" r="2.3"/><path d="M15.5 14.3A4.5 4.5 0 0 1 21 18.6"/></symbol>
+</svg>
+<div class="page">
+  <h1>애플풍 디자인 시안 — 지금 vs 애플풍(가짜 자료)</h1>
+  <p class="sub">대표 결정 150 = 가: 그림만 먼저. 왼쪽 = 지금 시험 화면을 찍은 그림, 오른쪽 = 같은 내용을 애플풍으로 그린 그림(실제 화면 아님). 호수 · 이름은 지어낸 것.</p>
+  <div class="pairs">
+    <!-- ① 룸메이드 -->
+    <div class="pair"><h2>① 룸메이드 화면</h2>
+      <div><div class="phone"><img src="애플풍-지금-룸메이드.png" alt="지금 룸메이드 화면"></div><p class="cap">지금</p></div>
+      <div><div class="phone"><div class="ios">
+        <div class="nav"><span class="t">본관 · 10:00</span><span class="sp"></span><span class="circ"><svg class="ico s"><use href="#i-bell"/></svg></span><span class="circ"><svg class="ico s"><use href="#i-globe"/></svg></span><span class="circ"><svg class="ico s"><use href="#i-power"/></svg></span></div>
+        <div class="lt">내 방<small>박하나 · 남은 방 4 · 끝난 방 0</small></div>
+        <div class="card"><div class="note"><svg class="ico" style="color:var(--yellow)"><use href="#i-bell"/></svg><b>새 내용 1001 · 1002 · 1006</b><span class="ok">확인</span></div></div>
+        <div class="card">
+          <div class="row"><span class="rn">1006<small>기록 ›</small></span><span class="rm"><b>퇴실 청소</b><span><svg class="ico s" style="color:var(--orange)"><use href="#i-star"/></svg>14:00 입실 우선</span></span><button class="pill"><svg class="ico s" style="fill:#fff;stroke:none"><use href="#i-play"/></svg>시작</button></div>
+          <div class="row"><span class="rn">1001<small>기록 ›</small></span><span class="rm"><b>퇴실 청소</b><span><span class="dot" style="background:var(--orange)"></span>당일 입실</span></span><button class="pill"><svg class="ico s" style="fill:#fff;stroke:none"><use href="#i-play"/></svg>시작</button></div>
+          <div class="row"><span class="rn">1002<small>기록 ›</small></span><span class="rm"><b>재실 청소</b><span><svg class="ico s"><use href="#i-clock"/></svg>11:00~13:00</span></span><span style="display:grid;gap:6px"><button class="pill lt2" style="min-height:38px">더티룸</button><button class="pill g"><svg class="ico s"><use href="#i-check"/></svg>완료</button></span></div>
+          <div class="row"><span class="rn">1203<small>기록 ›</small></span><span class="rm"><b>퇴실 청소</b><span><span class="dot" style="background:var(--ter)"></span>퇴실 전 · 기다림</span></span><button class="pill lt2">손님 나감</button></div>
+        </div>
+        <div class="bar"><button class="w"><svg class="ico"><use href="#i-warn"/></svg>문제 알리기</button><button><svg class="ico"><use href="#i-hand"/></svg>도움</button></div>
+      </div></div><p class="cap">애플풍</p></div>
+    </div>
+    <!-- ② 청소 표 -->
+    <div class="pair"><h2>② 청소 · 재실 표(부서장 · 프론트)</h2>
+      <div><div class="phone"><img src="애플풍-지금-청소표.png" alt="지금 청소 · 재실 화면"></div><p class="cap">지금</p></div>
+      <div><div class="phone"><div class="ios">
+        <div class="nav"><span class="circ"><svg class="ico s"><use href="#i-back"/></svg></span><span class="t">현황판</span><span class="sp"></span><span class="circ"><svg class="ico s"><use href="#i-search"/></svg></span></div>
+        <div class="lt">청소 · 재실<small>12/2(수) · 본관</small></div>
+        <div class="card"><div class="lnk"><svg class="ico" style="color:var(--orange)"><use href="#i-people"/></svg><b>오늘 배정</b><span class="v hot">담당 없음 43실</span><svg class="ico s chev"><use href="#i-chev"/></svg></div></div>
+        <div class="sum"><div><b>43</b><span>남은 퇴실 청소</span></div><div><b>0</b><span>요청 시간 지남</span></div><div><b>53</b><span>입실 예정</span></div></div>
+        <div class="seg"><span class="on">표</span><span>판</span></div>
+        <div class="card tbl">
+          <div class="hd"><span>호수</span><span>타입</span><span>종류</span><span>담당</span><span>상태</span></div>
+          <div class="tr"><b>418</b><span>A</span><span>퇴실</span><span>박하나</span><span class="st i">청소 중</span></div>
+          <div class="tr"><b>501</b><span>B</span><span>퇴실</span><span>최두리</span><span class="st w">퇴실 전</span></div>
+          <div class="tr"><b>502</b><span>A</span><span>재실</span><span>박하나</span><span class="st o">완료</span></div>
+          <div class="tr"><b>504</b><span>C</span><span>전체재실</span><span style="color:var(--orange)">없음</span><span class="st w">요청 대기</span></div>
+          <div class="tr"><b>506</b><span>B</span><span>퇴실</span><span>최두리</span><span class="st r">점검 대기</span></div>
+          <div class="tr"><b>507</b><span>A</span><span>퇴실</span><span>박하나</span><span class="st w">퇴실 전</span></div>
+        </div>
+      </div></div><p class="cap">애플풍</p></div>
+    </div>
+    <!-- ③ 첫 화면 -->
+    <div class="pair"><h2>③ 첫 화면(현황판)</h2>
+      <div><div class="phone"><img src="애플풍-지금-첫화면.png" alt="지금 첫 화면"></div><p class="cap">지금</p></div>
+      <div><div class="phone"><div class="ios">
+        <div class="nav"><span class="circ"><svg class="ico s"><use href="#i-menu"/></svg></span><span class="t">UHC · 12/2(수) 10:00</span><span class="sp"></span><span class="circ"><svg class="ico s"><use href="#i-search"/></svg></span></div>
+        <div class="lt">현황판</div>
+        <div class="seg"><span class="on">객실 판</span><span>운영 요약</span></div>
+        <div class="grid3">
+          <div><b>43</b><span><span class="dot" style="background:var(--orange)"></span>퇴실</span></div>
+          <div><b>53</b><span><span class="dot" style="background:var(--blue)"></span>입실 예정</span></div>
+          <div><b>49</b><span><span class="dot" style="background:var(--green)"></span>재실</span></div>
+          <div><b>0</b><span>청소 중</span></div><div><b>0</b><span>점검 대기</span></div><div><b>0</b><span>입실 가능</span></div>
+        </div>
+        <div class="search"><svg class="ico s"><use href="#i-search"/></svg>호수 검색</div>
+        <div class="seg"><span class="on">블록</span><span>층 배치도</span><span>건물 배치도</span></div>
+        <div class="card">
+          <div class="lnk"><svg class="ico" style="color:var(--sec)"><use href="#i-door"/></svg><b>본관 · 판매 102실</b><span class="v">비판매 2</span><svg class="ico s chev"><use href="#i-chev"/></svg></div>
+          <div class="lnk"><svg class="ico" style="color:var(--sec)"><use href="#i-bed"/></svg><b>신관 · 판매 48실</b><span class="v">비판매 0</span><svg class="ico s chev"><use href="#i-chev"/></svg></div>
+        </div>
+      </div></div><p class="cap">애플풍</p></div>
+    </div>
+  </div>
+  <div class="legend"><b>애플풍으로 바꾸는 것(제안 — 대표 확인 전)</b><br>
+    ① 이모지 37종 · 426곳 → 단색 선 아이콘 한 세트(이 화면 안 SVG, 외부 서버 없음): 기기(갤럭시 · 아이폰)와 상관없이 같은 그림.<br>
+    ② 기기 기본 글꼴(아이폰 = 애플 글꼴, 갤럭시 = 기기 글꼴) · 회색 바탕 + 흰 둥근 카드 · 칸 사이 넓게.<br>
+    ③ 색은 상태에만(주황 = 급함 · 초록 = 끝 · 파랑 = 진행 · 빨강 = 문제). 노란 바탕 줄 · 굵은 테두리를 뺀다.<br>
+    ④ 바꾸지 않는 것: 단추 종류 · 누르는 횟수 · 이름(명칭) · 손가락 크기(44px 이상) — 모양만 바꾼다(예: [더티룸] · 「기록 ›」도 그대로).<br>
+    한계: 그림은 시안이고, 애플풍 쪽은 보기 쉽게 일부 칸(현황판의 공실 · 시설 하자 · 날짜 단추 등)을 줄여 그렸다 — 실제로 바꿀 때는 지금 있는 칸을 모두 남긴다. 글자 줄바꿈 · 길이도 실제와 다를 수 있다. 바꿀 때는 룸메이드 화면부터 하나씩, 매번 화면 시험(run-all)으로 확인.</div>
+</div>
+</body></html>

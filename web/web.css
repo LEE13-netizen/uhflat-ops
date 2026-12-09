@@ -1615,6 +1615,10 @@ body.fsimple .undobar{left:12px;right:12px;transform:none;max-width:none;justify
 .fsrow.new{background:#FFF3C4;border-color:#C99700;color:#000}
 .fsrow.no{background:#FBE3E4;border-color:#C0262D;color:#000}
 .fsrow.fix,.fsrow.wait{background:var(--soft);border-style:dashed}
+.fsrow.other{background:var(--soft);border-style:dashed;opacity:.92}   /* 2026-12-09 결정 146: 남의 방 = 보기만 + [이 방 내가 할게요] */
+.fsunk{font-size:13px;font-weight:700;color:var(--muted);border:1px dashed currentColor;border-radius:6px;padding:1px 6px}
+.asgap{margin:6px 0 12px;padding:8px 12px;border-radius:10px;background:var(--soft);color:var(--ink);font-size:14px}
+.asgap b{color:var(--warn)}
 .fsi{min-width:0;display:grid;gap:4px}
 .fsl{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px}
 .fsn{font-size:28px;line-height:1.05;font-weight:700;letter-spacing:-.5px;white-space:nowrap}
@@ -2102,3 +2106,14 @@ table.ct tr.ctsub{display:none}.ctmo{display:none}.ctgoc{white-space:nowrap}
 .lwsum{margin:6px 0;font-size:15px}
 .lwmon{margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
 .lwmon input{width:140px;min-height:44px}
+/* [web] 2026-12-09 린넨 폐기 장부 */
+.lgchips{flex-wrap:wrap}
+.lgchip{min-height:44px;padding:0 14px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:15px;font-weight:600;cursor:pointer}
+.lgchip.on{border-width:3px;border-color:var(--accent);background:var(--accent-bg)}
+.lglist{list-style:none;margin:6px 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.lgrow{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:6px 8px;border:1px solid var(--line);border-radius:10px;font-size:14px}
+.lgrow.late{border-color:var(--warn);background:var(--warn-bg)}
+.lgrow .btn{min-height:44px}
+.lgmon{margin:8px 0;font-size:14px}
+.okt{color:var(--ok,#1a7f37);font-weight:600}
+#dlg .lgchip,.lgchips .lgchip{min-height:44px;height:auto}

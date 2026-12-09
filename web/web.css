@@ -2141,3 +2141,14 @@ table.ct tr.ctsub{display:none}.ctmo{display:none}.ctgoc{white-space:nowrap}
 .ipend:disabled{opacity:.4;cursor:not-allowed}   /* 꺼진 단추가 켜진 것처럼 진하게 보이지 않게(남은 항목이 있을 때) */
 .fsm.ipm{border:0;font:inherit;font-size:15px;min-height:44px;cursor:pointer;color:#0B4F27}
 .fsm.ipm span:last-of-type{font-weight:700;color:#8A4B00}
+/* [web] 2026-12-09 린넨 폐기 장부 */
+.lgchips{flex-wrap:wrap}
+.lgchip{min-height:44px;padding:0 14px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:15px;font-weight:600;cursor:pointer}
+.lgchip.on{border-width:3px;border-color:var(--accent);background:var(--accent-bg)}
+.lglist{list-style:none;margin:6px 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.lgrow{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:6px 8px;border:1px solid var(--line);border-radius:10px;font-size:14px}
+.lgrow.late{border-color:var(--warn);background:var(--warn-bg)}
+.lgrow .btn{min-height:44px}
+.lgmon{margin:8px 0;font-size:14px}
+.okt{color:var(--ok,#1a7f37);font-weight:600}
+#dlg .lgchip,.lgchips .lgchip{min-height:44px;height:auto}

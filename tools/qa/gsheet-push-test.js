@@ -36,7 +36,7 @@ function world(opt) {
           if (b.step === 'fail') return res(200, { status: 'fail', code: b.code });
         }
         W.google.push({ url, auth: (o.headers || {}).Authorization });
-        if (opt.g403 && /drive\/v3\/files\?/.test(url)) return res(403, { error: { message: '010-1234-5678' } });
+        if (opt.g403 && /drive\/v3\/files\?/.test(url)) return res(403, { error: { message: '010-1234-5678', errors: [{ reason: 'accessNotConfigured', message: '010-1234-5678' }] } });
         if (/drive\/v3\/files\?/.test(url)) return res(200, { files: [{ id: 'F1', name: '1209 청소표', parents: ['M12'] }] });
         const m = /drive\/v3\/files\/([^?]+)\?/.exec(url);
         if (m) return res(200, { parents: { M12: ['Y26'], Y26: ['TOP'], TOP: ['DRV'] }[m[1]] || [] });
@@ -77,6 +77,7 @@ ok(w.ops.map(o => o.b.step).join(',') === 'plan,file' && !w.google.some(g => /sh
 w = world({ g403: true }); w.setup(); w.sync();
 const f = w.ops.find(o => o.b.step === 'fail');
 ok(f && f.b.code === 'gperm' && Object.keys(f.b).join(',') === 'step,code' && !JSON.stringify(w.ops).includes('010-1234'), '구글 403: 종류(gperm)만 보냄 — 구글 오류 글은 보내지 않음');
+ok(/파일 찾기 403 accessNotConfigured/.test(w.props.LAST) && !/010/.test(w.props.LAST + w.log.join(' ')), '구글 403: 스크립트 기록(status)에 단계 · 번호 · 이유 낱말만(구글 오류 글 · 값 없음)');
 
 w = world(); w.setup(); w.useProd(); w.sync();
 const urls = w.ops.filter(o => o.b.step === 'data').map(o => o.url);

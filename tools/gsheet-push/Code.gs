@@ -48,12 +48,12 @@ function sync() {
     targets.forEach(function (k) {
       var url = OPS_URLS[k];
       try {
-        if (found.fail) { post_(url, secret, { step: 'fail', code: found.fail }); last.push(k + ':구글 ' + found.fail); return; }
+        if (found.fail) { post_(url, secret, { step: 'fail', code: found.fail }); last.push(k + ':구글 ' + found.fail + '(' + GERR + ')'); return; }
         var r = post_(url, secret, { step: 'file', files: shared.files, chains: shared.chains });
         if (r.status !== 'need') { last.push(k + ':' + r.status + (r.code ? '(' + r.code + ')' : '')); return; }
         var ranges = r.ranges.head.concat(r.ranges.data), key = r.fileId + '|' + ranges.join('|');
         if (!cache[key]) cache[key] = google_(function () { return batchGet_(r.fileId, ranges); });
-        if (cache[key].fail) { post_(url, secret, { step: 'fail', code: cache[key].fail }); last.push(k + ':구글 ' + cache[key].fail); return; }
+        if (cache[key].fail) { post_(url, secret, { step: 'fail', code: cache[key].fail }); last.push(k + ':구글 ' + cache[key].fail + '(' + GERR + ')'); return; }
         var d = post_(url, secret, { step: 'data', files: shared.files, chains: shared.chains, values: cache[key].values });
         last.push(k + ':' + d.status + (d.code ? '(' + d.code + ')' : ''));
       } catch (e) {
@@ -75,20 +75,26 @@ function sync() {
 }
 
 // ---- 구글 읽기(스크립트 계정의 읽기 권한 토큰) ----
-function gfetch_(url) {
+// 구글 오류는 종류만 OPS로 보낸다. 어디서(단계) · 응답 번호 · 구글이 붙인 이유 낱말(예: accessNotConfigured)은 이 스크립트의 실행 기록 · status에만 남긴다(시트 값 없음)
+var GERR = '';
+function gfetch_(url, stage) {
   var res = UrlFetchApp.fetch(url, { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
   var c = res.getResponseCode();
+  if (c === 200) return JSON.parse(res.getContentText());
+  var why = '';
+  try { var e = JSON.parse(res.getContentText()).error || {}; why = ((e.errors || [])[0] || {}).reason || e.status || ''; } catch (x) {}
+  GERR = (stage || '?') + ' ' + c + (why ? ' ' + String(why).replace(/[^A-Za-z_]/g, '').slice(0, 40) : '');
+  console.error('구글 오류: ' + GERR);
   if (c === 403 || c === 404 || c === 401) throw { gfail: 'gperm' };
   if (c === 429) throw { gfail: 'gquota' };
-  if (c !== 200) throw { gfail: 'google' };
-  return JSON.parse(res.getContentText());
+  throw { gfail: 'google' };
 }
 function google_(fn) {
   try { return fn(); } catch (e) { if (e && e.gfail) return { fail: e.gfail }; throw e; }
 }
 function driveList_(q, fields) {
   var url = 'https://www.googleapis.com/drive/v3/files?' + qs_({ q: q, fields: fields, pageSize: '10', corpora: 'allDrives', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true' });
-  var files = gfetch_(url).files || [], chains = {};
+  var files = gfetch_(url, '파일 찾기').files || [], chains = {};
   files.forEach(function (f) { chains[f.id] = chainOf_((f.parents || [])[0]); });
   return { files: files, chains: chains };
 }
@@ -99,7 +105,7 @@ function chainOf_(id) {
     out.push(id);
     var p = cache.get('p:' + id);
     if (p === null) {
-      var f = gfetch_('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id) + '?fields=parents&supportsAllDrives=true');
+      var f = gfetch_('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id) + '?fields=parents&supportsAllDrives=true', '폴더 확인');
       p = (f.parents || [])[0] || '-';
       cache.put('p:' + id, p, 21600);
     }
@@ -111,7 +117,7 @@ function chainOf_(id) {
 function batchGet_(fileId, ranges) {
   var parts = ranges.map(function (r) { return 'ranges=' + encodeURIComponent(r); });
   parts.push('valueRenderOption=UNFORMATTED_VALUE', 'dateTimeRenderOption=SERIAL_NUMBER', 'majorDimension=ROWS');
-  var j = gfetch_('https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(fileId) + '/values:batchGet?' + parts.join('&'));
+  var j = gfetch_('https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(fileId) + '/values:batchGet?' + parts.join('&'), '시트 읽기');
   return { values: (j.valueRanges || []).map(function (v) { return { values: v.values || [] }; }) };
 }
 

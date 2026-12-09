@@ -4,13 +4,14 @@
 //   판 1 = 공식 문구에서 1번의 "고객 연락처는 퇴실 후 14일이 지나면 자동으로 삭제됩니다."를 뺀 것(아직 연락처를 저장하지 않음).
 //   판 2 = DB 규칙 0028 적용 때 그 문장과 백업 문장(2026-12-08 대표 결정, 질문 36 = 가, 필수요건 2-5 · 2-6)을 넣고 ver: 2
 //          0028 규칙 파일이 서버 판(private.pledge_cur)을 2로 올린다 — 화면 판과 서버 판이 같아야 한다(tools/qa/ui-pledge.js가 대조)
+//   판 3 = DB 규칙 0050(손님 장부) — 연락처 14일 → 3개월, 성명 · 예약번호 1년 문장 추가(2026-12-09 대표 결정 134 = 가). 0050이 서버 판을 3으로 올린다
 window.OPS_PLEDGE = {
-  ver: 2,
+  ver: 3,
   ko: {
     title: "개인정보 및 업무정보 보호 서약",
     top: "본 시스템의 업무정보 및 고객정보를 촬영·캡처·복사하여 외부로 전송하거나, 업무 외 목적으로 이용하는 행위를 금지합니다.",
     items: [
-      "본 시스템에는 고객의 예약정보(성명·예약번호·연락처) 및 임직원 정보가 포함되어 있습니다. 고객 연락처는 퇴실 후 14일이 지나면 자동으로 삭제됩니다. 삭제된 정보는 시스템 백업에 최대 7일간 더 남은 뒤 함께 삭제됩니다.",
+      "본 시스템에는 고객의 예약정보(성명·예약번호·연락처) 및 임직원 정보가 포함되어 있습니다. 고객 성명·예약번호는 퇴실 후 1년이 지나면 자동으로 삭제됩니다. 고객 연락처는 퇴실 후 3개월이 지나면 자동으로 삭제됩니다. 삭제된 정보는 시스템 백업에 최대 7일간 더 남은 뒤 함께 삭제됩니다.",
       "본인은 업무 수행에 필요한 범위에서만 정보를 열람하며, 이를 외부로 유출하거나 제3자에게 제공하지 않습니다.",
       "본인은 메모·업무·인수인계에 고객의 연락처, 결제정보, 도어락 번호를 기재하지 않습니다.",
       "계정은 본인만 사용하며 타인과 공유하지 않습니다. 정보 열람 및 처리 내역은 시스템에 기록됩니다.",
@@ -30,7 +31,7 @@ window.OPS_PLEDGE = {
     title: "Privacy and Work Information Protection Pledge",
     top: "Photographing, capturing, copying or sending any work or guest information from this system to outside parties, or using it for any purpose other than work, is prohibited.",
     items: [
-      "This system contains guest reservation information (name, reservation number, contact) and staff information. Guest contact details are deleted automatically 14 days after check-out. Deleted information may remain in system backups for up to 7 more days before it is also deleted.",
+      "This system contains guest reservation information (name, reservation number, contact) and staff information. Guest names and reservation numbers are deleted automatically 1 year after check-out. Guest contact details are deleted automatically 3 months after check-out. Deleted information may remain in system backups for up to 7 more days before it is also deleted.",
       "I will access information only to the extent necessary for my duties and will not disclose it externally or provide it to any third party.",
       "I will not write guest contact details, payment information or door-lock codes in notes, tasks or handovers.",
       "My account is for my use only and will not be shared. Access to and handling of information are recorded by the system.",

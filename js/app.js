@@ -2807,6 +2807,11 @@
     try { const doc = await OPS.Svc.setDirty(T, id, cur, actor(), on); if (doc) st.svc[id] = Object.assign({ id: OPS.Svc.sid(T, id) }, doc); render(); toast(on ? "더티룸으로 기록했습니다 · 청소 정산에 재실 청소 1 + 배달 1로 들어갑니다(본관 = D 재실 2회)." : "더티룸 표시를 취소했습니다 · 청소 정산에서 배달 1이 빠집니다.", "ok"); }
     catch (err) { flash(err.message || String(err)); }
   }, true);
+  // [web] 2026-12-09 린넨 사용량 [일 | 주 | 월] 보기(대표 "린넨 관리 주별로") — 화면 상태만, 저장 없음
+  document.addEventListener("click", e => {
+    const t = e.target.closest && e.target.closest("[data-hkview]"); if (!t || !OPS.HkLinen) return;
+    st.hkView = t.dataset.hkview; render();
+  });
   // [web] 2026-12-08 린넨 CSV 내려받기(설계 docs/자료-내보내기-CSV-설계.md 3장 1 · 2번). 자료 · 기간 칩 → [CSV 내려받기]
   //   객실별 투입 · 걷음은 기간의 날짜마다 청소 기록을 "다 받았을 때만" 불러온다(loadDayStrict) — 하루라도 실패하면 파일을 만들지 않는다(원칙 8)
   document.addEventListener("click", async e => {
@@ -2819,6 +2824,7 @@
     try {
       let rows, cols, title;
       if (c.k === "use") { rows = H.useRows(st.snaps, from, to); cols = H.USE_COLS; title = "린넨사용량"; }
+      else if (c.k === "wk" || c.k === "mo") { rows = H.perRows(st.snaps, c.k === "wk" ? "w" : "m", from, to); cols = H.PER_COLS; title = c.k === "wk" ? "린넨주별" : "린넨월별"; }
       else {
         c.busy = true; render();
         const per = {}, M = boardM(), roomOf = id => { const r = (M.rooms || {})[id]; return r ? { bld: r.building || bName(r.b) || "", no: r.no } : null; };
@@ -2826,7 +2832,7 @@
         rows = H.rcRows(per, roomOf); cols = H.RC_COLS; title = "린넨투입걷음";
       }
       const r = OPS.Csv.download({ kind: "linen-" + c.k, title, from, to, cols, rows });
-      toast(`✓ ${c.k === "use" ? "린넨 사용량" : "객실별 투입 · 걷음"} ${pt} · ${r.n}줄을 CSV로 저장했습니다(엑셀에서 열기).`, "ok");
+      toast(`✓ ${(H.CSV_KINDS.find(x => x[0] === c.k) || [])[1] || ""} ${pt} · ${r.n}줄을 CSV로 저장했습니다(엑셀에서 열기).`, "ok");
     } catch (err) { flash((err && err.message) || String(err)); }
     finally { c.busy = false; render(); }
   });
@@ -2958,7 +2964,7 @@
     // [web] 불출 요청·처리는 작업대로 옮겼다. 여기는 재고와 분실물(보관 대장)만
     const dOpen = st.deliv.filter(D.isOpen).length;
     const toHub = `<p class="sub" style="margin:0 0 12px">불출 요청과 처리는 <button type="button" class="lnk" data-tab="work">작업대</button>에서 합니다${dOpen ? ` · 지금 진행 중 ${dOpen}건` : ""}. 끝난 불출은 <button type="button" class="lnk" data-tab="rooms" data-ak="deliv">보관함</button>에 모입니다.</p>`;
-    return toHub + stock + csvBox("deliv", "불출 기록") + lnCard(M) + (OPS.HkLinen && hkUseCan() ? OPS.HkLinen.usageCard(st.snaps, OPS.Csv && OPS.Csv.allowed() ? Object.assign({ k: "rc", p: "30" }, st.hkCsv) : null) : "") + lostCard;
+    return toHub + stock + csvBox("deliv", "불출 기록") + lnCard(M) + (OPS.HkLinen && hkUseCan() ? OPS.HkLinen.usageCard(st.snaps, OPS.Csv && OPS.Csv.allowed() ? Object.assign({ k: "rc", p: "30" }, st.hkCsv) : null, st.hkView) : "") + lostCard;
   }
   async function deskSubmit(f) {
     const D = OPS.Desk, a = actor();

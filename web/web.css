@@ -2232,3 +2232,8 @@ header{background:color-mix(in srgb,var(--card) 80%,transparent);-webkit-backdro
 .asge,.asgpp,.asgtile,.asgb-foot,.asgsel,.asgt,.asgsd,.fsasgc,.menubtn,.backbar .home,.findq,.lnpad,.ob,.fs2,.inb,.prevr,.kd.set,.kd.force,.sk.ours,.tpkw .tpkt,.tpkw select,.na-due,.reqk .tg,.adminbtn,.fb-kinds button,.rvd div{border-width:1px}
 .rt.hot,.rt.need,.rt.colate:not(.hot):not(.need){border-width:2px}
 .nextc,.stepw,.bulkbar,.openbar,.inbar,.askbox,.card.prevc,.card.vipsec{border-radius:12px}
+/* 맥북 디자인에 맞춤 — 인스펙 PR ③ 카드(2026-12-09): 경고 줄 = 연한 바탕 + 왼쪽 색 띠(154 = 가, 뜻 색 그대로) · 누름 0.2초. 동 고르기는 붙은 단추(.seg2) */
+.ipbc .lnwarn{background:light-dark(#FFFBEB,var(--card));border:.5px solid var(--hair,var(--line));box-shadow:inset 4px 0 0 #C99700}
+.ipbc .needbtn{transition:transform .2s ease,background-color .2s ease}
+.ipbc .needbtn:active{transform:scale(.97)}
+@media (prefers-reduced-motion:reduce){.ipbc .needbtn{transition:none}.ipbc .needbtn:active{transform:none}}

@@ -42,6 +42,8 @@ say "4-1. 당일 입실 판정(예약표 → 청소 목록)"
 node "$QA/sameday-test.js" "$ROOT" || FAIL=1
 say "4-2. 성함이 다른 연박 = 확인 필요(예약표 → 확정 → 다시 올리기)"
 node "$QA/stayfix-test.js" "$ROOT" || FAIL=1
+say "4-3. WINGS 명단 ↔ OPS 전체 고객 목록 대조 계산(0050 · 대표 결정 138 = 가)"
+node "$QA/settle-db-recon-test.js" "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
 say "5. 화면 시나리오"
 if node -e "require('playwright')" 2>/dev/null; then
   if [ -f "$QA/data/stayIndex.json" ]; then cp "$QA/data/stayIndex.json" "$W/data/"; echo "실제 예약 패턴 사용"; else python3 "$QA/gen-stays.py" "$W/data/stayIndex.json"; fi

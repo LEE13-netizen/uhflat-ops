@@ -97,6 +97,20 @@ h3{font-size:var(--fs-body);margin:var(--sp-4) 0 var(--sp-2)}
 .pwbox input{min-height:var(--h-tap);font-size:var(--fs-input);border:1px solid var(--line);border-radius:var(--r-s);padding:0 var(--sp-2);background:var(--card)}
 .okline{color:var(--c-ok);font-weight:600;border:0!important}
 details.opt{margin-top:var(--sp-3)}
+/* WINGS 대조(시안 tools/mock/대조결과-시안.png, 대표 결정 138 = 가) */
+.rcbase{color:var(--muted);font-size:var(--fs-sub);margin:0 0 var(--sp-2)}
+.verdict small{display:block;font-size:var(--fs-sub);font-weight:600;margin-top:2px}
+.rcg{font-size:var(--fs-sub);color:var(--muted);margin:var(--sp-4) 0 var(--sp-2);font-weight:700;display:flex;align-items:center;gap:var(--sp-2)}
+.rcg::after{content:"";flex:1;border-top:1px solid var(--line)}
+.rcl{list-style:none;margin:0;padding:0;display:grid;gap:var(--sp-2)}
+.rcl>li{border:1px solid var(--line);border-left:4px solid var(--c-danger);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3)}
+.rch{display:flex;width:100%;align-items:baseline;gap:var(--sp-2);min-height:var(--h-tap);background:none;border:0;padding:0;text-align:left;cursor:pointer;font-size:var(--fs-body)}
+.rch b{font-size:var(--fs-body)}.rch .k4{color:var(--muted);font-size:var(--fs-sub);font-variant-numeric:tabular-nums}.rch .tw{margin-left:auto;color:var(--muted);font-size:var(--fs-sub)}
+.rcv{font-variant-numeric:tabular-nums}.rcv .x{color:var(--c-danger);font-weight:700}
+.rca{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);margin-top:var(--sp-2);font-size:var(--fs-sub);color:var(--muted)}
+.rca .btn{margin-left:auto}
+.rcd{margin-top:var(--sp-2);padding:var(--sp-2) var(--sp-3);background:var(--bg);border-radius:var(--r-s);font-size:var(--fs-sub);display:grid;gap:var(--sp-1)}
+.rcd b{font-weight:700}
 </style>
 <script src="../web/config.js?v=dev"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -105,6 +119,7 @@ details.opt{margin-top:var(--sp-3)}
 <script src="../js/settle/sdb.js?v=dev"></script>
 <script>window.SETTLE_MENU = "db";</script><script src="settle-store.js?v=dev"></script>
 <script src="db-calc.js?v=dev"></script>
+<script src="db-recon.js?v=dev"></script>
 </head>
 <body>
 <header><div class="wrap top">
@@ -116,7 +131,7 @@ details.opt{margin-top:var(--sp-3)}
   <p class="steps" id="steps" aria-live="polite"></p>
   <section class="card">
     <h2>파일 올리기</h2>
-    <p class="sub">윙스 <b>전체 고객 목록</b>과 <b>예약표</b>(본관 · 신관 연도 시트)를 한 번에 고르면 서초 DB 16열로 바꿉니다. 예약자 성함 · 연락처는 <b>내려받기 파일 · 행 복사에만</b> 들어가고, 화면 · 이 기기 · 서버에는 남기지 않습니다.</p>
+    <p class="sub">윙스 <b>전체 고객 목록</b>만 올리면 <b>OPS 전체 고객 목록(예약표 연동)</b>과 바로 대조합니다. 서초 DB 16열 파일이 필요하면 <b>예약표</b>(본관 · 신관 연도 시트)도 함께 고르세요. 예약자 성함 · 연락처는 <b>내려받기 파일 · 행 복사에만</b> 들어가고, 이 기기 · 서버에는 남기지 않습니다.</p>
     <label class="drop" id="drop">
       <b>여기를 눌러 파일 올리기</b>
       <span class="sub" style="margin:0">컴퓨터에서는 파일을 끌어다 놓아도 됩니다 (.xlsx · .xls)</span>
@@ -130,6 +145,14 @@ details.opt{margin-top:var(--sp-3)}
       <label class="sel">에어비앤비 표기 <select id="optAirbnb"><option value="비엔비">비엔비</option><option value="에어비앤비">에어비앤비</option></select></label></div>
       <p class="sub">지역은 모든 행 서울입니다(na/와 같음). 표기를 바꾸면 바로 다시 변환합니다.</p>
     </details>
+  </section>
+
+  <section class="card" id="rcCard" hidden>
+    <h2 id="rcTitle">WINGS 대조</h2>
+    <p class="rcbase" id="rcBase"></p>
+    <div id="rcVerdict"></div>
+    <div id="rcList"></div>
+    <p class="sub" id="rcHelp" style="margin-top:var(--sp-3)"></p>
   </section>
 
   <section class="card" id="resCard" hidden>
@@ -152,11 +175,11 @@ details.opt{margin-top:var(--sp-3)}
   "use strict";
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-  const st = { wings: null, mats: null, out: null, files: [] };
+  const st = { wings: null, mats: null, out: null, files: [], rc: null };
 
   SettleStore.ready().then(S => { if (S.mode === "nologin") return; $("who").textContent = (S.me.name || "") + (S.mode === "local" ? " · 시험판(이 기기 저장)" : ""); steps(0); });
   // 다음 할 일: ① 파일 올리기 → ② 확인 필요 보기 → ③ 엑셀 내려받기 또는 행 복사
-  function steps(cur, one, two) { SettleStore.steps($("steps"), [one || "윙스 전체 고객 목록 + 예약표를 한 번에 올리기", two || "확인 필요 보기", "[엑셀 내려받기] 또는 [본관 행 복사] · [신관 행 복사]로 DB 시트에 붙이기"], cur); }
+  function steps(cur, one, two, three) { SettleStore.steps($("steps"), [one || "윙스 전체 고객 목록 올리기(16열 파일이 필요하면 예약표도 함께)", two || "불일치 · 확인 필요 보기", three || "[엑셀 내려받기] 또는 [본관 행 복사] · [신관 행 복사]로 DB 시트에 붙이기"], cur); }
   const drop = $("drop");
   $("pick").addEventListener("change", e => { take(Array.from(e.target.files || [])); e.target.value = ""; });
   ["dragenter", "dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("on"); }));
@@ -167,7 +190,7 @@ details.opt{margin-top:var(--sp-3)}
   async function take(list) {
     if (!list.length) return;
     const S = await SettleStore.ready(); if (S.mode === "nologin") return;
-    $("errs").innerHTML = ""; $("pw").innerHTML = ""; $("resCard").hidden = true; $("files").innerHTML = '<li><span class="k">파일 읽는 중… (큰 예약표는 수십 초 걸릴 수 있습니다)</span></li>';
+    $("errs").innerHTML = ""; $("pw").innerHTML = ""; $("resCard").hidden = true; $("rcCard").hidden = true; st.rc = null; $("files").innerHTML = '<li><span class="k">파일 읽는 중… (큰 예약표는 수십 초 걸릴 수 있습니다)</span></li>';
     st.files = []; st.lines = []; st.wings = st.mats = st.out = null;
     const rows = [];
     for (const f of list) {
@@ -194,10 +217,12 @@ details.opt{margin-top:var(--sp-3)}
     }
     const waiting = rows.filter(x => x.enc).map(x => ({ name: x.f.name, txt: "비밀번호가 걸린 파일 — 아래에 비밀번호를 넣어 주세요", bad: true }));
     $("files").innerHTML = out.concat(waiting).map(o => `<li class="${o.bad ? "bad" : ""}"><span class="n">${o.bad ? "! " : "✓ "}${esc(o.name)}</span><span class="k">${esc(o.txt)}</span></li>`).join("");
-    const miss = []; if (!st.wings) miss.push("윙스 전체 고객 목록"); if (!st.mats) miss.push("예약표(본관 · 신관 연도 시트)");
-    if (miss.length && !rows.some(x => x.enc)) { showErr([miss.join(" · ") + " 파일이 필요합니다 — 두 파일을 함께 골라 주세요."]); return; }
+    if (rows.some(x => x.enc)) return;
+    if (!st.wings) { showErr(["윙스 전체 고객 목록 파일이 필요합니다 — 예약표만으로는 대조 · 변환을 할 수 없습니다."]); return; }
     $("errs").innerHTML = "";
-    if (!miss.length && !rows.some(x => x.enc)) await run();
+    await recon();                // 대조는 윙스만으로(132 = 가 · 목록 기준 자동 검수)
+    if (st.mats) await run();     // 16열 변환은 예약표 파일이 있을 때만(국적 · 연락처가 예약표 메모에서 옴)
+    else steps(1, "윙스 올림", st.rc && st.rc.left ? `불일치 ${st.rc.left}건 — 예약표 고치고 [확인함]` : "✓ 대조 끝", "(16열 파일이 필요하면) 예약표 파일도 함께 올리기");
   }
   // 비밀번호: 입력 칸에서만 쓰고 저장 · 기록하지 않는다(브라우저가 기억하지 않게 autocomplete off)
   function askPw(x, rows) {
@@ -214,6 +239,85 @@ details.opt{margin-top:var(--sp-3)}
     box.querySelector("button").onclick = go;
     box.querySelector("[data-pw]").addEventListener("keyup", e => { if (e.key === "Enter") go(); });
   }
+
+  // ---------- WINGS 대조(0050 guest_recon · settle/db-recon.js) ----------
+  const R = () => window.SettleDbRecon;
+  const ACK = "settleDbRecon:ack:v1";   // [확인함] 누른 줄(이 기기). 값은 동 · 호수 · 입실일 · 예약번호 뒤 4자리만, 120일 뒤 정리
+  const ackGet = () => { let o = {}; try { o = JSON.parse(localStorage.getItem(ACK) || "{}") || {}; } catch (e) { o = {}; } const lim = Date.now() - 120 * 864e5; Object.keys(o).forEach(k => { if (!(o[k] > lim)) delete o[k]; }); return o; };
+  const ackPut = o => { try { localStorage.setItem(ACK, JSON.stringify(o)); } catch (e) {} };
+  const hm = t => { if (!t) return ""; const d = new Date(t); return isNaN(d) ? "" : `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+  async function recon() {
+    const S = await SettleStore.ready(); if (S.mode === "nologin") return;
+    const W = st.wings.rows, cis = W.map(w => w.ci).sort(), from = cis[0], to = cis[cis.length - 1];
+    $("rcCard").hidden = false; $("rcList").innerHTML = ""; $("rcHelp").textContent = "";
+    $("rcVerdict").innerHTML = '<div class="verdict wait">OPS 전체 고객 목록 읽는 중…</div>';
+    const parts = R().chunks(from, to);
+    if (parts.length > 7) { $("rcVerdict").innerHTML = '<div class="verdict bad">! 윙스 파일의 입실일이 1년 넘게 퍼져 있습니다 — 한 달 · 두 달씩 나눠 받은 파일로 대조해 주세요</div>'; st.rc = null; return; }
+    let list = [], full = true, lastSync = null;
+    try {
+      for (const [a, b] of parts) { const d = await S.api.guestRecon(a, b); list = list.concat(d.rows || []); full = full && !!d.full; lastSync = d.lastSync || lastSync; }
+    } catch (e) {
+      $("rcVerdict").innerHTML = `<div class="verdict bad">! 고객 목록을 읽지 못했습니다 — ${esc(e.message)}</div><div class="act"><button type="button" class="btn" id="rcRetry">다시 대조</button></div>`;
+      $("rcRetry").onclick = () => recon(); st.rc = null; return;
+    }
+    st.rc = { res: R().compare(W, list, { full }), list, full, lastSync, from, to, name: (st.files.find(f => f.kind === "sdb") || {}).name || "" };
+    drawRc();
+  }
+  function drawRc() {
+    const C = st.rc, r = C.res, ack = ackGet(), probs = r.probs.filter(p => !ack[p.id]);
+    const m1 = +C.from.slice(5, 7), m2 = +C.to.slice(5, 7);
+    $("rcTitle").textContent = `DB 명단 · ${m1 === m2 ? m1 : m1 + "~" + m2}월 대조`;
+    $("rcBase").textContent = `기준: OPS 전체 고객 목록(${C.lastSync ? "예약표 " + hm(C.lastSync) + " 반영" : "예약표 연동 기록 없음"} · 입실 ${R().md(C.from)} ~ ${R().md(C.to)}) · 윙스 파일 ${C.name}`;
+    C.left = probs.length;
+    if (!C.list.length && r.nWLive) {
+      $("rcVerdict").innerHTML = `<div class="verdict wait">! OPS 전체 고객 목록이 이 기간에 비어 있습니다<small>예약표 연동 전이거나 연동 범위(약 −45 ~ +60일) 밖입니다 — 이대로면 모든 줄이 "예약표에 없음"으로 나와 대조하지 않았습니다</small></div>`;
+      $("rcList").innerHTML = ""; $("rcHelp").textContent = ""; return;
+    }
+    if (!probs.length) {
+      const done = r.probs.length ? ` · 확인함 ${r.probs.length}건` : "";
+      $("rcVerdict").innerHTML = `<div class="verdict ok">✓ 정상 완료<small>윙스 ${r.nWLive}건 · OPS 목록 ${r.nL}건 모두 맞음${done}</small></div>`;
+      $("rcList").innerHTML = ""; $("rcHelp").textContent = ""; return;
+    }
+    const cnt = []; [0, 1, 2, 3, 4].forEach(k => { const n = probs.filter(p => p.kind === k).length; if (n) cnt.push(R().kindName(k) + " " + n); });
+    const okN = Math.max(0, r.nPairs - probs.filter(p => p.wi >= 0 && p.li >= 0).length);
+    $("rcVerdict").innerHTML = `<div class="verdict bad">⚠ 불일치 ${probs.length}건<small>${esc(cnt.join(" · "))} — 윙스 ${r.nWLive}건 중 ${okN}건은 맞음</small></div>`;
+    let html = "", last = -1;
+    probs.forEach(p => {
+      if (p.kind !== last) { if (last >= 0) html += "</ul>"; html += `<h3 class="rcg">${esc(R().kindName(p.kind))}</h3><ul class="rcl">`; last = p.kind; }
+      const ln = p.lines.map(x => `<div class="rcv">${x.f ? esc(x.f) + ": 예약표 " : ""}<span class="x">${esc(x.s)}</span> ← ${x.f ? "WINGS " : ""}${esc(x.w)}</div>`).join("");
+      html += `<li data-rc="${esc(p.id)}"><button type="button" class="rch" aria-expanded="false"><b>${esc(p.room)} · ${esc(R().md(p.ci))}</b>${p.last4 ? `<span class="k4">…${esc(p.last4)}</span>` : ""}<span class="tw">▸ 양쪽 값</span></button>${ln}`
+        + `<div class="rca"><span>고칠 곳: ${esc(p.fix)}</span><button type="button" class="btn" data-ack>확인함</button></div><div class="rcd" hidden></div></li>`;
+    });
+    $("rcList").innerHTML = html + "</ul>";
+    $("rcHelp").textContent = "빨간 값 = 예약표(고칠 쪽), 화살표 오른쪽 = WINGS 값. 줄을 누르면 양쪽 원래 값을 봅니다" + (C.full ? "(예약자 이름 포함)" : " — 예약자 이름 · 전체 예약번호는 프론트 · 관리 · OWNER(서약 판 3 동의)만 봅니다")
+      + ". 예약표를 고친 뒤 [확인함]을 누르면 목록에서 빠지고 감사 기록에 남습니다(값 없이). 예약표 파일은 올리지 않아도 됩니다.";
+  }
+  // 펼치기: 누를 때만 그리고, 접으면 지운다(이름 · 전체 번호가 화면에 남지 않게)
+  function detail(li, p) {
+    const C = st.rc, box = li.querySelector(".rcd"), btn = li.querySelector(".rch");
+    if (!box.hidden) { box.hidden = true; box.innerHTML = ""; btn.setAttribute("aria-expanded", "false"); return; }
+    const w = p.wi >= 0 ? st.wings.rows[p.wi] : null, g = p.li >= 0 ? C.list[p.li] : null, RR = R();
+    const nts = (a, b) => a && b ? Math.round((Date.parse(b) - Date.parse(a)) / 864e5) + "박" : "";
+    const gl = g ? [RR.roomTxt(RR.splitRoom(g.room).dong, RR.splitRoom(g.room).no), `${RR.md(g.ci)} ~ ${RR.md(g.out)} ${nts(g.ci, g.out)}`, g.platform || "", RR.L_TXT[g.state] || g.state || "",
+      C.full && g.name ? "예약자 " + g.name : "", C.full && g.resKey ? "예약번호 " + g.resKey : g.resLast4 ? "예약번호 …" + g.resLast4 : "", g.sheetPos ? "시트 " + g.sheetPos : ""].filter(Boolean).join(" · ") : "없음";
+    const wl = w ? [RR.roomTxt(w.dong, String(+w.room || w.room)), `${RR.md(w.ci)} ~ ${RR.md(w.co)} ${nts(w.ci, w.co)}`, w.partner || "", w.status ? "상태 " + w.status : "",
+      C.full && w.name ? "예약자 " + w.name : "", C.full ? "예약번호 " + w.resNo : "예약번호 …" + String(w.resNo || "").replace(/[^A-Za-z0-9]/g, "").slice(-4)].filter(Boolean).join(" · ") : "없음";
+    box.innerHTML = `<div><b>예약표(OPS 목록)</b> ${esc(gl)}</div><div><b>WINGS</b> ${esc(wl)}</div>`;
+    box.hidden = false; btn.setAttribute("aria-expanded", "true");
+  }
+  $("rcList").addEventListener("click", async e => {
+    const li = e.target.closest("[data-rc]"); if (!li || !st.rc) return;
+    const p = st.rc.res.probs.find(x => x.id === li.dataset.rc); if (!p) return;
+    if (e.target.closest(".rch")) { detail(li, p); return; }
+    const b = e.target.closest("[data-ack]"); if (!b) return;
+    b.disabled = true; b.textContent = "기록 중…";
+    try {
+      const S = await SettleStore.ready();
+      await S.api.note("recon_ack", { kind: "sdb", target: R().kindName(p.kind), room: p.roomId || undefined, from: p.ci });
+      const o = ackGet(); o[p.id] = Date.now(); ackPut(o); drawRc();
+      if (!st.mats) steps(1, "윙스 올림", st.rc.left ? `불일치 ${st.rc.left}건 — 예약표 고치고 [확인함]` : "✓ 대조 끝", "(16열 파일이 필요하면) 예약표 파일도 함께 올리기");
+    } catch (x) { b.disabled = false; b.textContent = "확인함"; const s = document.createElement("span"); s.className = "failed"; s.textContent = "! 기록하지 못했습니다 — " + x.message; b.after(s); setTimeout(() => s.remove(), 6000); }
+  });
 
   async function run() {
     try { st.out = SettleDb.convert(st.wings, st.mats, { tripLabel: $("optTrip").value, airbnbLabel: $("optAirbnb").value, seoulDefault: true }); }
@@ -269,6 +373,7 @@ details.opt{margin-top:var(--sp-3)}
   });
   window.__settleDbTake = take;
   window.__settleDbOut = () => st.out;
+  window.__settleDbRc = () => st.rc && { left: st.rc.left, full: st.rc.full, counts: st.rc.res.counts, n: st.rc.res.probs.length };
 })();
 </script>
 </body>

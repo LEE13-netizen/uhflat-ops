@@ -5967,7 +5967,7 @@
   //   0042 · 0046을 합칠 때 이 줄과 settle/settle-store.js HK_OPEN을 함께 true로 바꾼다(#186)
   const HK_SETTLE_OPEN = false;
   const SETTLE_MENU = [
-    ["db", "settle/db.html", "settleDbLink", "DB 명단", "윙스 + 예약표 → 서초 DB 16열 파일"],
+    ["db", "settle/db.html", "settleDbLink", "DB 명단", "윙스 ↔ 예약표 대조 · 서초 DB 16열 파일"],
     ["clean", "settle/clean.html", "settleCleanLink", "청소 · 세탁 정산", "OPS 청소 완료 기록으로 자동 · 그날 단가 · 세탁 대조"],   // 이름 = 대표 결정 65
     ["daily", "settle/", "settleLink", "일일 정산", "파일만 올리면 정상 완료 / 불일치"],
     ["month", "settle/month.html", "settleMonthLink", "월 정산", "그 달 귀속 매출 대조"]];

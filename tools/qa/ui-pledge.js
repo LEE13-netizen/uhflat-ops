@@ -75,7 +75,7 @@ const st = page => page.evaluate(() => { const g = document.getElementById('gate
   { const path = require('path'); const root = path.join(__dirname, '..', '..'); const has = f => fs.existsSync(path.join(root, f));
     if (has('web/pledge.js') && has('docs/예약자정보-0028-필수요건.md')) {
       const w = {}; new Function('window', fs.readFileSync(path.join(root, 'web/pledge.js'), 'utf8'))(w); const P = w.OPS_PLEDGE;
-      const doc = fs.readFileSync(path.join(root, 'docs/예약자정보-0028-필수요건.md'), 'utf8').replace(/\*\((판 2부터|from version 2)\)\* /g, '');   // 문서의 판 2 표시는 비교에서 뺀다(화면에는 없는 표시)
+      const doc = fs.readFileSync(path.join(root, 'docs/예약자정보-0028-필수요건.md'), 'utf8').replace(/\*\((판 \d+부터|from version \d+)\)\* /g, '');   // 문서의 판 표시(판 2부터 · 판 3부터)는 비교에서 뺀다(화면에는 없는 표시)
       const miss = []; for (const l of ['ko', 'en']) for (const t of [P[l].title, P[l].top, ...P[l].items, P[l].note, P[l].check, P[l].go]) if (!doc.includes(t)) miss.push(l + ': ' + t.slice(0, 30));
       rec('0-1 서약 본문(한국어 · 영어 20줄)이 docs 2-6 공식 문구와 글자까지 같음', !miss.length, miss.join(' / ') || '모두 있음');
       const body = JSON.stringify([P.ko.top, P.ko.items, P.ko.note, P.en.top, P.en.items, P.en.note]);
@@ -94,8 +94,9 @@ const st = page => page.evaluate(() => { const g = document.getElementById('gate
     const a = await st(page);
     rec(T + '① 로그인 직후 서약 화면이 뜨고 업무 화면은 아직 시작하지 않음(화면 파일도 안 불러옴)', a.gate && a.pledge && !a.app && !a.pad, JSON.stringify({ gate: a.gate, pledge: a.pledge, app: a.app }));
     rec(T + `① 문구 = 판 ${PV}: 제목 · 굵은 금지 문장 · 5개 항목 · ※ 안내 · 체크 문장 · 단추 이름`, a.title === '개인정보 및 업무정보 보호 서약' && /촬영·캡처·복사하여 외부로 전송/.test(a.top) && a.topW >= 700 && a.items.length === 5 && /예약정보\(성명·예약번호·연락처\)/.test(a.items[0]) && /개인정보 보호법/.test(a.items[4]) && /퇴사 후에도/.test(a.items[4]) && /^※ 임직원 본인의/.test(a.note) && a.check === '위 내용을 읽고 이해하였으며, 이에 동의합니다.' && a.go === '동의하고 시작', `${a.title} · ${a.items.length}항 · ${a.go}`);
-    rec(T + (PV === 1 ? '① 판 1에는 "고객 연락처 14일 삭제" 문장이 없음(아직 연락처를 저장하지 않음)' : `① 판 ${PV}에는 "고객 연락처 14일 삭제" · "백업 최대 7일" 문장이 있음(0028)`) + ' · 판 번호와 계정 이름이 보임',
-      (PV === 1 ? !/14일/.test(a.items.join(' ')) : /퇴실 후 14일이 지나면 자동으로 삭제/.test(a.items[0]) && /백업에 최대 7일/.test(a.items[0])) && new RegExp('서약 문구 판 ' + PV + '$').test(a.ver) && /시험/.test(a.ver), a.ver);
+    rec(T + (PV === 1 ? '① 판 1에는 "고객 연락처 14일 삭제" 문장이 없음(아직 연락처를 저장하지 않음)' : PV === 2 ? '① 판 2에는 "고객 연락처 14일 삭제" · "백업 최대 7일" 문장이 있음(0028)' : `① 판 ${PV}에는 "성명·예약번호 1년" · "연락처 3개월" · "백업 최대 7일" 문장이 있고 14일 문장은 없음(0050)`) + ' · 판 번호와 계정 이름이 보임',
+      (PV === 1 ? !/14일/.test(a.items.join(' ')) : PV === 2 ? /퇴실 후 14일이 지나면 자동으로 삭제/.test(a.items[0]) && /백업에 최대 7일/.test(a.items[0])
+        : /성명·예약번호는 퇴실 후 1년이 지나면 자동으로 삭제/.test(a.items[0]) && /연락처는 퇴실 후 3개월이 지나면 자동으로 삭제/.test(a.items[0]) && /백업에 최대 7일/.test(a.items[0]) && !/14일/.test(a.items.join(' '))) && new RegExp('서약 문구 판 ' + PV + '$').test(a.ver) && /시험/.test(a.ver), a.ver);
     rec(T + '① 체크 전에는 단추가 꺼져 있음 + "체크해야 시작할 수 있습니다" · 입력 칸 없음', a.dis === true && !a.checked && /체크해야/.test(a.msg) && a.inputs === 0, JSON.stringify({ dis: a.dis, msg: a.msg, inputs: a.inputs }));
     rec(T + '① 누르는 곳 44px 이상(체크 줄 · 단추 · 로그아웃) · 옆으로 넘침 없음', a.hGo >= 44 && a.hChk >= 44 && a.hOut >= 44 && a.over <= 0, JSON.stringify({ go: a.hGo, chk: a.hChk, out: a.hOut, over: a.over }));
     const top0 = await page.evaluate(() => { const g = document.getElementById('gate'); g.scrollTop = 0; const t = document.querySelector('.gpl-t').getBoundingClientRect(), strip = document.querySelector('.envstrip'), sb = strip ? strip.getBoundingClientRect().bottom : 0; g.scrollTop = g.scrollHeight; const go = document.getElementById('gPlOut').getBoundingClientRect(); return { title: Math.round(t.top), strip: Math.round(sb), outBottom: Math.round(go.bottom), vh: innerHeight }; });
@@ -141,7 +142,8 @@ const st = page => page.evaluate(() => { const g = document.getElementById('gate
     const ctx = await ctxNew(b, srv, { lang: 'en' }); const page = await ctx.newPage();
     await page.goto(URL); await page.waitForTimeout(1500); await login(page);
     const e = await st(page), ko = (e.title + e.top + e.items.join('') + e.note + e.check + e.go + e.msg).match(/[가-힣]+/g) || [];
-    rec('⑥ 화면 언어가 EN이면 서약도 영어(본문에 한글 없음) · 5개 항목 · 판 '+PV+' 14일 문장 '+(PV === 1 ? '없음' : '있음'), e.pledge && e.title === 'Privacy and Work Information Protection Pledge' && e.items.length === 5 && e.go === 'Agree and start' && !ko.length && (PV === 1 ? !/14 days/.test(e.items.join(' ')) : /deleted automatically 14 days after check-out/.test(e.items[0]) && /backups for up to 7 more days/.test(e.items[0])), `${e.title} · 한글 ${ko.length} · 판 ${PV}`);
+    rec('⑥ 화면 언어가 EN이면 서약도 영어(본문에 한글 없음) · 5개 항목 · 판 '+PV+' 보관 기간 문장 '+(PV === 1 ? '없음' : PV === 2 ? '14일' : '1년 · 3개월'), e.pledge && e.title === 'Privacy and Work Information Protection Pledge' && e.items.length === 5 && e.go === 'Agree and start' && !ko.length && (PV === 1 ? !/14 days/.test(e.items.join(' ')) : PV === 2 ? /deleted automatically 14 days after check-out/.test(e.items[0]) && /backups for up to 7 more days/.test(e.items[0])
+        : /deleted automatically 1 year after check-out/.test(e.items[0]) && /deleted automatically 3 months after check-out/.test(e.items[0]) && /backups for up to 7 more days/.test(e.items[0]) && !/14 days/.test(e.items.join(' '))), `${e.title} · 한글 ${ko.length} · 판 ${PV}`);
     await page.click('.gpl-c'); await page.click('#gLang'); await page.waitForTimeout(300);
     const k = await st(page);
     rec('⑥ 서약 화면에서 [한국어]로 바꾸면 한국어 문구 · 체크는 그대로', k.pledge && k.title === '개인정보 및 업무정보 보호 서약' && k.checked && k.dis === false, `${k.title} · 체크 ${k.checked}`);

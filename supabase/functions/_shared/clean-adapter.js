@@ -135,7 +135,7 @@
   function patchOf(cf) {
     const req = {};
     Object.entries((cf && cf.requests) || {}).forEach(([k, r]) => { if (r && /^\d{2}:\d{2}$/.test(r.from) && /^\d{2}:\d{2}$/.test(r.to)) req[k] = { from: r.from, to: r.to }; });
-    return { date: cf.date, cleanSheet: Object.assign({}, cf.kinds), assign: Object.assign({}, cf.assign), requests: req };
+    return { date: cf.date, cleanSheet: Object.assign({}, cf.kinds), assign: Object.assign({}, cf.assign), requests: req, cleanType: Object.assign({}, cf.types) };   // cleanType = 0051(결정 115)
   }
 
   // 4) 시험 환경 전용: 담당 이름 → "직원n"(그날 안에서 같은 사람 = 같은 번호, 이름 순서로 번호를 정해 실행마다 같음).

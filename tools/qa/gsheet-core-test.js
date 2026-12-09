@@ -54,9 +54,9 @@ ok(d3.changed === 1 && d3.revert.length === 0 && d3.changes[0].fields.join() ===
 
 // DB에 넘길 묶음: 허용 칸만(0041 clean_sheet_keys_ok와 같은 모양)
 const pay = C.applyPayload(d2, { date: '2026-12-08', fileId: 'F', fileName: '1208 청소표', modified: 'm', ms: 5, why: 'cron' });
-ok(Object.keys(pay.set).sort().join() === 'assign,cleanSheet,requests' && Object.keys(pay.del).sort().join() === 'assign,cleanSheet,requests'
+ok(Object.keys(pay.set).sort().join() === 'assign,cleanSheet,cleanType,requests' && Object.keys(pay.del).sort().join() === 'assign,cleanSheet,cleanType,requests'
    && Object.values(pay.set.requests).every(v => Object.keys(v).sort().join() === 'from,to') && Object.keys(pay.set.assign).every(k => /^[A-Za-z0-9_]{1,30}-\d{3,4}$/.test(k)),
-   '묶음 모양: set · del은 세 칸만 · 요청은 from/to만 · 객실 id 모양(DB 검사와 같음)');
+   '묶음 모양: set · del은 네 칸만(cleanType = 0051) · 요청은 from/to만 · 객실 id 모양(DB 검사와 같음)');
 ok(pay.changes.every(c => Object.keys(c).sort().join() === 'fields,room'), '바뀐 방 목록은 방 · 칸 이름만(값 없음)');
 
 console.log(fail ? '구글 청소표 연동 판단: 실패 ' + fail : '구글 청소표 연동 판단: 통과');

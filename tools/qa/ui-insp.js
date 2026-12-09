@@ -88,10 +88,13 @@ const PASTE = ['번호\t점검 내역\t점검(O)', '1\t가짜 현관 신발장 �
   const fpk = fo.page.locator('#lock button:visible', { hasText: '프론트' }).first(); if (await fpk.count()) { await fpk.click(); await fo.page.waitForTimeout(500); }
   await closeDlg(fo.page); await go(fo.page, 'desk'); await fo.page.waitForTimeout(500);
   const fc = await fo.page.evaluate(async () => { const c = document.getElementById('inspCard'), before = localStorage.getItem('opsFrame:v1:linenCfg'); let thrown = '';
-    try { await window.OPS.Store.set('linenCfg', 'insp', { on: false, items: [] }); } catch (e) { thrown = e.message || String(e); }
+    const f0 = window.fetch; window.fetch = (u, o) => (String(u).startsWith('/__guard') ? Promise.resolve() : f0(u, o));   // 일부러 내는 거절이라 점검 기록(srv.log)에는 남기지 않는다 — run-all은 그 기록을 실패로 센다(ui-linen ⑦-3과 같은 방식)
+    try { await window.OPS.Store.set('linenCfg', 'insp', { on: false, items: [] }); } catch (e) { thrown = e.message || String(e); } finally { window.fetch = f0; }
     return { card: !!c, inputs: c ? c.querySelectorAll('input,select,textarea,button').length : -1, line: c ? (c.querySelector('.okline') || {}).textContent || '' : '', thrown, same: before === localStorage.getItem('opsFrame:v1:linenCfg'), viol: (window.__guardViol || []).length }; });
   rec('③-1 프론트: 카드는 상태 한 줄만(입력 칸 · 단추 0)', fc.card && fc.inputs === 0 && /켜짐/.test(fc.line), JSON.stringify(fc).slice(0, 200));
   rec('③-2 프론트가 저장을 시도하면 서버 규칙 흉내(0031)가 거절 · 기준표 그대로', (!!fc.thrown || fc.viol > 0) && fc.same, `거절 글: ${fc.thrown || '(기록 ' + fc.viol + '건)'}`);
+  await fo.page.waitForTimeout(300);
+  rec('③-3 일부러 낸 거절은 점검 기록(/__guard)으로 나가지 않음 — run-all 5-1이 실패로 세지 않게', F404.filter(u => u.startsWith('/__guard')).length === 0, `${F404.filter(u => u.startsWith('/__guard')).length}건`);
 
   // ④ 룸메이드 단순 화면(휴대폰) — 재실 청소
   const mb = await open(b, { role: 'hk', mobile: true, time: D + 'T14:00:00+09:00' });

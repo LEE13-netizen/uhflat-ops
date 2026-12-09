@@ -119,6 +119,10 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
 </style>
 
 <style>
+/* [web] 2026-12-09 세탁 대조(읽기만) — web/laundry.js 그림을 이 화면에서 */
+#lauBody .lntw{overflow-x:auto} #lauBody table{border-collapse:collapse;min-width:360px} #lauBody th,#lauBody td{padding:4px 8px;text-align:center;font-size:14px;border-bottom:1px solid #e5e5e5}
+#lauBody .warnt{color:#b42318;font-weight:600} #lauBody .okt{color:#1a7f37;font-weight:600} #lauBody .lnwarn{padding:6px 10px;border:1px solid #f0c36d;border-radius:8px;background:#fff8e6}
+
 .row{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4);align-items:center;justify-content:space-between}
 .sel{display:flex;gap:var(--sp-2);align-items:center;font-weight:600}
 .sel select{min-height:var(--h-tap);font-size:var(--fs-input);border:1px solid var(--line);border-radius:var(--r-s);background:var(--card);padding:0 var(--sp-2)}
@@ -147,7 +151,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
 <script src="../js/settle/clean.js?v=dev"></script>
 <script>window.SETTLE_MENU = "clean";</script><script src="settle-store.js?v=dev"></script>
 <script src="clean-calc.js?v=dev"></script>
-<script src="../web/csv.js?v=dev"></script><script src="../web/audit.js?v=dev"></script>
+<script src="../web/csv.js?v=dev"></script><script src="../web/audit.js?v=dev"></script><script src="../web/laundry.js?v=dev"></script>
 </head>
 <body>
 <header><div class="wrap top">
@@ -216,7 +220,8 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
 
   <section class="card" id="lauCard" hidden>
     <h2>세탁 비용 대조 <span class="sub">날짜별 OPS 수건 · 침구 사용량 × 세탁 단가 ↔ 업체 청구</span></h2>
-    <p class="note" id="lauMsg">준비 중 — 린넨 · 세탁 규칙(DB 규칙 0042)이 들어오면 여기에 날짜별 세탁 비용과 업체 청구의 차이가 보입니다. 계산 · 저장은 「린넨 · 세탁」 화면이 하고, 여기서는 읽기만 합니다.</p>
+    <p class="note" id="lauMsg">여기서는 읽기만 합니다. 업체 수량 · 세탁 단가 적기는 OPS 「재고」 화면의 「세탁 대조」에서 합니다(계산은 같은 파일 web/laundry.js 한 곳).</p>
+    <div id="lauBody"><p class="sub">불러오는 중…</p></div>
   </section>
 
   <section class="card">
@@ -311,6 +316,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     $("cmpWrap").hidden = !canRun;
     $("issCard").hidden = false;                                        // 청소 특이사항: 이 화면을 볼 수 있는 사람 모두(결정 64 — 키핑 부서장 포함)
     $("lauCard").hidden = !(S.me && (S.me.detail || S.me.hkHead));      // 세탁 대조: 키핑 부서장 + 상세 등급(결정 66)
+    if (!$("lauCard").hidden) loadLaundry(S);
     $("issDate").value = t0();
     const t = kst(), yms = [0, 1, 2].map(i => { const d = new Date(Date.parse(t.slice(0, 7) + "-01T00:00:00Z")); d.setUTCMonth(d.getUTCMonth() - i); return d.toISOString().slice(0, 7); });
     $("monPick").innerHTML = yms.map(m => `<option value="${m}">${m}</option>`).join("");
@@ -318,6 +324,16 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     loadMonth(yms[0]);
   });
 
+  // ---------- [web] 2026-12-09 세탁 대조(읽기만): OPS 재고 화면과 같은 계산 · 같은 그림(web/laundry.js) — 우리 수 = 하루 마감 기록(daySnap)의 걷음 ----------
+  async function loadLaundry(S) {
+    const L = window.OPS && window.OPS.Laundry; if (!L || !S.api.laundry) { $("lauBody").innerHTML = `<p class="sub">세탁 대조 화면 파일을 불러오지 못했습니다.</p>`; return; }
+    try {
+      const today = kst(), since = L.addDays(today, -70);
+      const [d, snaps] = await Promise.all([S.api.laundry(since), S.api.opsRange("daySnap", since, today)]);
+      const html = L.card({ snaps, rows: d.rows, hist: d.hist, today, can: { write: false, price: false }, draft: {} });
+      $("lauBody").innerHTML = html.replace(/^<section class="card" id="lwCard"><h2>세탁 대조<\/h2>/, '<div id="lwCard">').replace(/<\/section>\s*$/, "</div>");
+    } catch (e) { $("lauBody").innerHTML = `<p class="failed">! 세탁 대조를 불러오지 못했습니다 — ${esc(e.message || e)}</p>`; }
+  }
   // ---------- 청소 특이사항(결정 64): 고른 달의 kind = clean 줄 보기 · 넣기. 서버 규칙(0033 · 0043 · 0042)이 볼 사람 · 넣을 사람을 다시 막는다 ----------
   function t0() { return kst(); }
   async function loadIssues(ym) {

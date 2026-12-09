@@ -4,8 +4,10 @@
 //   ③ 같은 날 다시 저장 = 새 판("고침 1회") · 7일 누적 차이 · 업체 숫자 안 적은 날 n일
 //   ④ 지난달 월 합계 금액 저장 · 차이
 //   ⑤ 프론트 일반 계정 · 키핑 일반 계정: 카드 없음 / 프론트 부서장(상세 등급): 보임
+//   ⑥ 「청소 · 세탁 정산」(settle/clean.html, 상세 등급): 같은 계산 · 같은 숫자를 읽기만(입력 칸 · 저장 단추 0)
 //   단가 · 수량은 지어낸 값
 const { open, chromium, go } = require('./ui-common.js');
+const BASE = 'http://127.0.0.1:8765/';
 const D = '2026-12-02';
 const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${String(note == null ? '' : note).replace(/\s+/g, ' ').slice(0, 300)}`); };
 const errs = log => log.filter(x => /pageerror|^error/.test(x));
@@ -57,6 +59,11 @@ const auth = async (p, o) => { await p.evaluate(o => { window.OPS.Auth = Object.
   await page.bringToFront(); await auth(page, { dept: 'HK', uid: 'u-hk1', name: '룸메이드1' });
   const hkStaff = await page.evaluate(() => !!document.getElementById('lwCard'));
   rec('⑤-3 키핑 일반 계정: 「세탁 대조」 없음', !hkStaff, '');
+  // ⑥ 정산 화면(같은 기기 저장을 읽음)
+  const sp = await ctx.newPage(); const sErr = []; sp.on('pageerror', e => sErr.push(String(e)));
+  await sp.goto(BASE + 'settle/clean.html?grade=detail'); await sp.waitForTimeout(1500);
+  const sv = await sp.evaluate(() => { const b = document.getElementById('lauBody'), c = document.getElementById('lauCard'); return b ? { hidden: c.hidden, t: b.textContent.replace(/\s+/g, ' ').trim(), inputs: b.querySelectorAll('input, button').length, r: (b.querySelector('tr[data-lwday="2026-12-01"]') || {}).textContent || '' } : null; });
+  rec('⑥ 「청소 · 세탁 정산」 세탁 비용 대조: 같은 숫자(7일 누적 +3장 · 12-01 일치 · 고침 1회) · 입력 칸 · 단추 0 · 오류 없음', sv && !sv.hidden && /큰수건 \+3장/.test(sv.t) && /일치/.test(sv.r) && /고침 1회/.test(sv.r) && sv.inputs === 0 && !sErr.length, sv ? `${sv.t.slice(0, 140)} · 입력 ${sv.inputs} · 오류 ${sErr.join('|')}` : '없음');
   const E = errs(log).concat(errs(fo.log));
   rec('화면 오류 없음', E.length === 0, E.slice(0, 3).join(' | '));
   await b.close();

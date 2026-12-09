@@ -5,10 +5,16 @@
  * 구글 권한: 드라이브 파일 이름 · 시각 보기, 시트 읽기(편집 없음), 바깥으로 보내기, 5분 실행 예약. (appsscript.json)
  * 비밀: 스크립트 속성 SYNC_SECRET에만 둔다. 채팅 · 메신저 · 저장소에 붙여 넣지 않는다.
  * 대표가 누르는 함수: setup(처음 1번) · useProd(운영 추가) · stagingOff(시험 빼기) · status(최근 실행 시간) · newSecret(비밀 바꾸기)
+ * (2026-12-09 예약표 연동, DB 규칙 0045) resvOn(10분마다 예약표 보내기 켜기, 1번) · resvOff(끄기). 예약표는 청소표와 따로 돈다(syncResv).
+ *   예약표 칸 메모는 이 스크립트 안에서만 해석하고(대표 결정 91 = 나) 결과(칸 구조 · 판정 값 · 예약자 정보)만 보낸다. 메모 원문 · 비밀번호 칸은 보내지 않는다.
  */
 var OPS_URLS = {
   staging: 'https://vgdavojjtfchdlfzngtk.supabase.co/functions/v1/gsheet-sync',
   prod: 'https://vtlzettgvppkjrvipvyj.supabase.co/functions/v1/gsheet-sync'
+};
+var RESV_URLS = {
+  staging: 'https://vgdavojjtfchdlfzngtk.supabase.co/functions/v1/gsheet-resv',
+  prod: 'https://vtlzettgvppkjrvipvyj.supabase.co/functions/v1/gsheet-resv'
 };
 var P = PropertiesService.getScriptProperties();
 
@@ -25,7 +31,19 @@ function setup() {
 function useProd() { setTargets_(['staging', 'prod']); }
 function stagingOff() { setTargets_(['prod']); }
 function newSecret() { P.setProperty('SYNC_SECRET', makeSecret_()); console.log('새 비밀(Supabase SYNC_CALL_SECRET도 이 값으로 바꾸세요):'); console.log(P.getProperty('SYNC_SECRET')); }
+function resvOn() {
+  if (!P.getProperty('SYNC_SECRET')) throw new Error('setup을 먼저 실행하세요');
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'syncResv') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('syncResv').timeBased().everyMinutes(10).create();
+  console.log('예약표 보내기 켬 — 10분마다(청소표 5분 실행과 따로). 보낼 곳: ' + P.getProperty('OPS_TARGETS'));
+}
+function resvOff() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'syncResv') ScriptApp.deleteTrigger(t); });
+  console.log('예약표 보내기 끔(청소표는 그대로)');
+}
 function status() {
+  var rm = JSON.parse(P.getProperty('RESV_MS') || '[]');
+  if (rm.length) console.log('예약표: 최근 ' + rm.length + '번 평균 ' + Math.round(rm.reduce(function (a, b) { return a + b; }, 0) / rm.length) + 'ms · 최대 ' + Math.max.apply(null, rm) + 'ms · 마지막 ' + (P.getProperty('RESV_LAST') || '-'));
   var ms = JSON.parse(P.getProperty('RUN_MS') || '[]');
   var avg = ms.length ? Math.round(ms.reduce(function (a, b) { return a + b; }, 0) / ms.length) : 0;
   console.log('최근 ' + ms.length + '번 평균 ' + avg + 'ms · 최대 ' + (ms.length ? Math.max.apply(null, ms) : 0) + 'ms · 보낼 곳 ' + P.getProperty('OPS_TARGETS') + ' · 마지막 결과 ' + (P.getProperty('LAST') || '-'));
@@ -72,6 +90,102 @@ function sync() {
     P.setProperty('LAST', new Date().toISOString() + ' ' + last.join(' '));
     lock.releaseLock();
   }
+}
+
+// ---- 예약표: 10분마다(resvOn) ----
+// 순서: OPS에 읽을 것을 물음(plan) → 드라이브에서 올해 예약표 이름 · 수정 시각만 → OPS가 "바뀜"이면
+//   두 탭의 머리 칸(동 · 호수 · 객실명) + 날짜 칸(오늘 −45 ~ +91일)을 호출 1번에 묶어 읽음(실측 약 18초) → 여기서 해석 → 결과만 보냄.
+//   날짜 줄 · 머리 칸 위치는 기억해 두고(RESV_HEAD) 다음 실행은 다시 읽지 않는다(실측 머리 줄 읽기만 약 17초). 어긋나면 지우고 다음에 다시 찾음.
+//   청소표 실행(sync)과 잠금을 같이 쓰지 않는다(예약표가 오래 걸려도 청소표가 건너뛰지 않게). 겹침은 실행 표시 + OPS 서버가 막는다.
+function syncResv() {
+  var run = +(P.getProperty('RESV_RUN') || 0);
+  if (run && Date.now() - run < 5 * 60e3) return;   // 앞 실행이 아직 도는 중
+  P.setProperty('RESV_RUN', String(Date.now()));
+  var t0 = Date.now(), last = [];
+  try {
+    var secret = P.getProperty('SYNC_SECRET');
+    if (!secret) throw new Error('setup을 먼저 실행하세요');
+    var targets = (P.getProperty('OPS_TARGETS') || 'staging').split(',').filter(function (k) { return RESV_URLS[k]; });
+    if (!targets.length) return;
+    var plan = post_(RESV_URLS[targets[0]], secret, { step: 'plan' });
+    var found = google_(function () { return { files: (gfetch_('https://www.googleapis.com/drive/v3/files?' + qs_({ q: plan.q, fields: plan.fields, pageSize: '20', corpora: 'allDrives', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true' }), '예약표 찾기').files || []) }; });
+    var need = {}, file = null;
+    targets.forEach(function (k) {
+      try {
+        if (found.fail) { post_(RESV_URLS[k], secret, { step: 'fail', code: found.fail === 'gperm' ? 'gperm' : 'gapi' }); last.push(k + ':구글 ' + found.fail + '(' + GERR + ')'); return; }
+        var r = post_(RESV_URLS[k], secret, { step: 'file', files: found.files });
+        if (r.status === 'need') { need[k] = 1; file = r.file; } else last.push(k + ':' + r.status + (r.code ? '(' + r.code + ')' : ''));
+      } catch (e) { last.push(k + ':오류'); console.error('예약표 보내기 실패(' + k + '): ' + String(e && e.message || e).slice(0, 120)); }
+    });
+    if (!file) return;
+    var got = google_(function () { return resvRead_(file.id, plan); });
+    var out = got.fail ? null : resvParse_(got.api, plan.today, plan.gDays, !!plan.borders);
+    var body = out ? JSON.stringify({ step: 'data', files: found.files, file: file, today: plan.today, stays: out.stays, hid: out.hid }) : '';
+    Object.keys(need).forEach(function (k) {
+      try {
+        if (got.fail) { post_(RESV_URLS[k], secret, { step: 'fail', code: got.fail === 'head' ? 'head' : got.fail === 'gperm' ? 'gperm' : 'gapi' }); last.push(k + ':' + got.fail + '(' + GERR + ')'); return; }
+        var d = postRaw_(RESV_URLS[k], secret, body);
+        last.push(k + ':' + d.status + (d.code ? '(' + d.code + ')' : '') + (d.n !== undefined ? ' 바뀐 방 ' + d.n : ''));
+      } catch (e) { last.push(k + ':오류'); console.error('예약표 보내기 실패(' + k + '): ' + String(e && e.message || e).slice(0, 120)); }
+    });
+    if (out) last.push('읽기 ' + got.ms + 'ms · ' + got.kb + 'KB · 보냄 ' + Math.round(body.length / 1024) + 'KB');
+  } catch (e) {
+    last.push('전체 오류: ' + String(e && e.message || e).slice(0, 120));
+    console.error(last[last.length - 1]);
+    throw e;
+  } finally {
+    var ms = Date.now() - t0, runs = JSON.parse(P.getProperty('RESV_MS') || '[]');
+    runs.push(ms); P.setProperty('RESV_MS', JSON.stringify(runs.slice(-50)));
+    P.setProperty('RESV_LAST', new Date().toISOString() + ' ' + last.join(' '));
+    P.setProperty('RESV_RUN', '0');
+  }
+}
+// 머리(날짜 줄 · 머리 칸 위치) 찾기 — 두 탭 머리 6줄을 호출 1번에. 값은 숫자 위치 · 칸 이름만 기억한다
+function resvHead_(fileId, base, tabs, names) {
+  var c = JSON.parse(P.getProperty('RESV_HEAD') || 'null');
+  if (c && c.fileId === fileId && tabs.every(function (p) { var h = c.tabs[p.title]; return h && h.rows === p.gridProperties.rowCount && h.cols === p.gridProperties.columnCount; })) return c;
+  var nm = function (p) { return "'" + p.title.replace(/'/g, "''") + "'"; };
+  var j = gfetch_(base + '/values:batchGet?' + tabs.map(function (p) { return 'ranges=' + encodeURIComponent(nm(p) + '!A1:' + colL_(p.gridProperties.columnCount) + '6'); }).join('&') + '&valueRenderOption=UNFORMATTED_VALUE', '예약표 머리');
+  c = { fileId: fileId, tabs: {} };
+  tabs.forEach(function (p, i) {
+    var rows = ((j.valueRanges || [])[i] || {}).values || [], dr = -1, best = 0;
+    rows.forEach(function (row, r) { var n = 0; for (var x = 0; x < row.length; x += 7) if (typeof row[x] === 'number' && row[x] > 4e4 && row[x] < 6e4) n++; if (n > best) { best = n; dr = r; } });   // readSheet와 같은 찾기
+    if (dr < 0) throw { gfail: 'head' };
+    var dates = [];
+    (rows[dr] || []).forEach(function (v, x) { if (typeof v === 'number' && v > 4e4 && v < 6e4) dates.push([x, v]); });
+    var c0 = dates[0][0], s0 = dates[0][1];
+    if (!dates.every(function (d, k) { return d[0] === c0 + k && d[1] === s0 + k; })) throw { gfail: 'head' };   // 날짜 칸이 하루 1칸씩 이어져 있어야 함
+    var hc = {};
+    for (var r = Math.max(0, dr - 2); r <= dr + 1; r++) (rows[r] || []).slice(0, 20).forEach(function (v, x) { var t = String(v === null || v === undefined ? '' : v).trim(); if (names.indexOf(t) >= 0) hc[t] = [r, x]; });
+    if (!hc['호수']) throw { gfail: 'head' };
+    c.tabs[p.title] = { rows: p.gridProperties.rowCount, cols: p.gridProperties.columnCount, dr: dr, c0: c0, s0: s0, n: dates.length, hc: hc };
+  });
+  P.setProperty('RESV_HEAD', JSON.stringify(c));
+  return c;
+}
+function resvRead_(fileId, plan) {
+  var base = 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(fileId);
+  var meta = gfetch_(base + '?fields=' + encodeURIComponent('sheets.properties(title,hidden,gridProperties)'), '탭 보기');
+  var tabs = (meta.sheets || []).map(function (s) { return s.properties; }).filter(function (p) { return /^\d{4}\((본관|신관)\)$/.test(p.title) && !p.hidden; });
+  if (!tabs.length) throw { gfail: 'head' };
+  var H = resvHead_(fileId, base, tabs, plan.head), ts = Math.round((Date.parse(plan.today + 'T00:00:00Z') - Date.UTC(1899, 11, 30)) / 864e5), ranges = [], want = [];
+  tabs.forEach(function (p) {
+    var h = H.tabs[p.title], nm = "'" + p.title.replace(/'/g, "''") + "'", tc = h.c0 + (ts - h.s0);
+    Object.keys(h.hc).forEach(function (k) { var x = h.hc[k][1] + 1; ranges.push(nm + '!' + colL_(x) + '1:' + colL_(x) + h.rows); want.push([p.title, h.hc[k][0], h.hc[k][1], k]); });   // 머리 칸은 이름으로 찾은 칸만(비밀번호 칸 없음)
+    var c1 = Math.max(h.c0, Math.min(tc + plan.win[0], h.c0 + h.n - 1)), c2 = Math.min(h.c0 + h.n - 1, Math.max(tc + plan.win[1], h.c0));
+    ranges.push(nm + '!' + colL_(c1 + 1) + '1:' + colL_(c2 + 1) + h.rows); want.push([p.title, h.dr, c1, h.s0 + (c1 - h.c0)]);
+  });
+  var t = Date.now(), res = UrlFetchApp.fetch(base + '?' + ranges.map(function (r) { return 'ranges=' + encodeURIComponent(r); }).join('&') + '&fields=' + encodeURIComponent(plan.mask), { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+  var code = res.getResponseCode();
+  if (code !== 200) { GERR = '예약표 읽기 ' + code; throw { gfail: code === 403 || code === 404 || code === 401 ? 'gperm' : 'google' }; }
+  var txt = res.getContentText(), api = JSON.parse(txt);
+  // 기억한 위치가 맞는지: 머리 칸 이름 · 첫 날짜 칸의 날짜. 다르면 기억을 지우고 이번은 멈춤(다음 실행이 다시 찾음)
+  var at = function (title, r, c) { var sh = (api.sheets || []).filter(function (s) { return s.properties && s.properties.title === title; })[0] || {}, v = null;
+    (sh.data || []).forEach(function (d) { var row = ((d.rowData || [])[r - (d.startRow || 0)] || {}).values || [], x = row[c - (d.startColumn || 0)]; if (x && x.effectiveValue && c >= (d.startColumn || 0)) v = x.effectiveValue.numberValue !== undefined ? x.effectiveValue.numberValue : x.effectiveValue.stringValue; });
+    return v; };
+  var okHead = want.every(function (w) { var v = at(w[0], w[1], w[2]); return typeof w[3] === 'number' ? v === w[3] : String(v === null ? '' : v).trim() === w[3]; });
+  if (!okHead) { P.setProperty('RESV_HEAD', 'null'); GERR = '예약표 머리 위치 바뀜'; throw { gfail: 'head' }; }
+  return { api: api, ms: Date.now() - t, kb: Math.round(txt.length / 1024) };
 }
 
 // ---- 구글 읽기(스크립트 계정의 읽기 권한 토큰) ----
@@ -122,8 +236,9 @@ function batchGet_(fileId, ranges) {
 }
 
 // ---- OPS로 보내기 ----
-function post_(url, secret, body) {
-  var res = UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', headers: { 'x-sync-secret': secret }, payload: JSON.stringify(body), muteHttpExceptions: true });
+function post_(url, secret, body) { return postRaw_(url, secret, JSON.stringify(body)); }
+function postRaw_(url, secret, payload) {
+  var res = UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', headers: { 'x-sync-secret': secret }, payload: payload, muteHttpExceptions: true });
   var c = res.getResponseCode();
   if (c !== 200) throw new Error('OPS 응답 ' + c + (c === 401 ? ' — Supabase SYNC_CALL_SECRET 값이 스크립트 비밀과 같은지 확인' : ''));
   return JSON.parse(res.getContentText());

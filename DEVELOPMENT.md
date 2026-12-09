@@ -72,3 +72,14 @@ bash tools/qa/run-all.sh
 - 검사: `bash tools/qa/ops-v-check.sh`(몇 초, `run-all.sh` 6번에서도 돈다). 실패로 치는 것: `OPS_V`가 `dev`가 아님(손으로 숫자를 넣음) · `?v=` 값이 `dev`가 아님 · `settle/` · `na/` 자기 파일에 `?v=dev`가 없음 · 배포 찍기(stamp.sh) 시험 실패.
 - 필요한 설정: 저장소 Settings → Pages → Source = "GitHub Actions"(대표가 한 번, 이 방식이 main에 들어간 직후). 되돌리기: Source를 "Deploy from a branch"(main)로 돌리고 PR을 revert.
 - 예전 방식(2026-12-07까지): PR마다 `OPS_V` · `?v=`를 지금 시각으로 올리고, main보다 커야 했다.
+
+### 화면 버전 번호(머리줄의 "v2.07")
+> (2026-12-09 대표 지시, 원문 "현재 버전 정보도 상단에 출력해서 몇버전인지 표기 업데이트 메인에 반영된기준으로 한번일시 0.1 열번이면 0.10 백번이면 1.00 이런식") Ops 해석: 1번 = 0.01 · 10번 = 0.10 · 100번 = 1.00(CLAUDE.md 기록).
+
+- **버전 = main에 합친 횟수 ÷ 100, 소수 둘째 자리.** 합친 횟수 = `git rev-list --count --merges --first-parent HEAD`(main 줄기의 합치기 커밋 수). 207번이면 `v2.07`.
+- 저장소에는 표식만 둔다: `index.html`의 `OPS_REL="dev"`. **PR은 이 줄을 바꾸지 않는다.** 배포 때 `tools/deploy/rel.sh --count`가 세고 `tools/deploy/stamp.sh`(네 번째 값)가 찍는다. 그래서 `deploy.yml`의 checkout은 `fetch-depth: 0`(전체 이력)이어야 한다 — 얕은 복제면 세지 않고 배포를 멈춘다(틀린 번호를 내보내지 않기 위해).
+- 보이는 곳: 머리줄 로고 옆(휴대폰은 머리줄 오른쪽 위 구석, 키핑 · 시설 단순 화면은 이름 옆). 누르면 한 줄 "v2.07 · 2026-12-09 10:12 배포 · 커밋 7자". 프로그램 안의 `OPS.VERSION`(의견 보내기 · 내보내기 파일)이 같은 값이다. 손으로 적던 `v0.23`은 없앴다.
+- 배포본이 아니면(시험 페이지 · 내 컴퓨터) `dev`로 보인다.
+- 시작 번호를 바꾸려면 `tools/deploy/rel.sh`의 `BASE`(빼는 수) 한 곳만 고친다(0 = 처음부터).
+- 번호가 오르는 때: main에 합칠 때만. 손으로 다시 배포(workflow_dispatch)해도 번호는 같다. 합치기 커밋 없이 main에 직접 넣은 커밋은 세지 않는다.
+- 검사: `bash tools/qa/ops-v-check.sh`(표식 · 계산 1 → 0.01 · 10 → 0.10 · 100 → 1.00 · 찍기 · deploy.yml), 화면은 `tools/qa/ui-ver.js`.

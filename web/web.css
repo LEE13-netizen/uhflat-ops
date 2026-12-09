@@ -2015,3 +2015,10 @@ table.ct .ctno{white-space:nowrap}.ctroom{min-height:44px;font-weight:800;font-s
 .mine-u{min-height:44px;min-width:44px}
 .mine-msg{margin:0 0 6px;font-size:14px}
 .mine-msg.err{color:var(--hot,#c00)}
+/* 2026-12-09 대표 지시: 머리줄 버전 번호(v2.07 = main에 합친 횟수 ÷ 100). 작게 · 모든 직원에게 · 누르면 배포 시각 한 줄 */
+.top>.verb{flex:none;align-self:center;min-height:28px;padding:2px 8px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--muted);font:600 11.5px/1.4 "Noto Sans KR",sans-serif;letter-spacing:.02em;white-space:nowrap;cursor:pointer}
+.top>.verb:hover,.top>.verb:focus-visible{color:var(--ink);border-color:var(--muted)}
+/* 휴대폰: 머리줄 한 줄이 이미 꽉 차 있어 자리를 차지하지 않게 오른쪽 위 구석에 글자만(로고 · 단추가 밀리지 않는다) */
+@media(max-width:600px){.top{position:relative}.top>.verb{position:absolute;right:0;top:0;min-height:0;padding:0 2px;border:0;border-radius:4px;font-size:10px;line-height:13px}.top>.verb::after{content:"";position:absolute;inset:-6px -8px -10px}}
+/* 키핑 · 시설 단순 화면(머리줄 없음): 이름 옆에 작게 */
+.fsver{flex:none;min-height:28px;padding:2px 4px;border:0;background:transparent;color:var(--muted);font:600 11px/1.4 "Noto Sans KR",sans-serif;cursor:pointer}

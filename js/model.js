@@ -2,7 +2,9 @@
 (function (G) {
   const OPS = G.OPS = G.OPS || {};
 
-  OPS.VERSION = "v0.23";
+  // 버전 번호(2026-12-09 대표 지시): main에 합친 횟수 ÷ 100(207번 → "v2.07"). 배포 때 index.html의 OPS_REL에 찍힌 값을 쓴다.
+  //   손으로 적던 "v0.23"은 없앴다(버전은 한 곳). 배포본이 아니면(시험 페이지 · 내 컴퓨터) "dev".
+  OPS.VERSION = typeof G.OPS_REL === "string" && /^\d+\.\d{2}$/.test(G.OPS_REL) ? "v" + G.OPS_REL : "dev";
 
   // 현재 지점·설정 값(설정 화면에서 바뀜)
   OPS.CTX = { propertyId: "p1", propertyName: "", dayStart: "07:00", nightStart: "22:00", pwDept: "FM" };

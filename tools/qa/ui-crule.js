@@ -5,7 +5,7 @@
 //   메모만(청소 방식은 정하지 않음): 목록 · 자동 요청 · 경고 · 7일 점검은 그대로이고 메모만 프론트 · 키핑 줄에 보임
 //   C. 예약표를 다시 올려도 규칙 유지 / 운영 제외 객실: 등록하면 현황판 · 청소 목록 · 객실 수에서 빠지고 다시 올려도 유지 · 해제하면 복귀 · 객실 목록(저장 자료)은 그대로 · 관리자 아니면 저장 거절
 // 시험 파일의 이름 · 예약번호 · 금액은 모두 지어낸 값이다.
-const { chromium } = require('playwright'); const fs = require('fs'); const S = process.env.S;
+const { chromium } = require('playwright'); const fs = require('fs'); const S = process.env.S; const { openStayReq, ctRowsBy } = require('./ui-common.js');
 let XLSX = null; try { XLSX = require(S + '/node_modules/xlsx'); } catch (e) {}
 const base = JSON.parse(fs.readFileSync(S + '/data/seed.json', 'utf8'));
 const D = '2026-12-02', URL = 'http://127.0.0.1:8765/local.html';
@@ -33,7 +33,13 @@ const setRule = async (p, id, o) => { await room(p, id); await p.click('#dlg [da
   if (o.from) await p.fill('#crFrom', o.from);
   await p.click('#cruleForm button[type=submit]'); await p.waitForTimeout(600); };
 // 청소·재실 화면의 단락별 호수
-const secs = async (p) => { await tab(p, 'svc'); await click(p, '[data-svcb="main"]'); return p.evaluate(() => { const o = {}; document.querySelectorAll('details.secd').forEach(d => { o[d.dataset.sec] = [...d.querySelectorAll('.srow')].map(r => ({ no: ((r.querySelector('.sn') || {}).textContent || '').replace(/\D/g, ''), t: r.textContent.replace(/\s+/g, ' ').trim() })); }); return o; }); };
+// 2026-12-09 프론트 · 관리는 「재실 청소 요청」 목록이 없다 → 재실 줄은 요약 숫자로 거른 청소표에서 같은 단락 이름으로 모은다(요청 없음 = sNo · 요청함 = 청소 요청 + 청소 X · 고정 규칙 = sRule · 완료 = sDone). 퇴실 · 키핑 단락은 그대로
+const secs = async (p) => { await tab(p, 'svc'); await click(p, '[data-svcb="main"]'); const o = await p.evaluate(() => { const o = {}; document.querySelectorAll('details.secd').forEach(d => { o[d.dataset.sec] = [...d.querySelectorAll('.srow')].map(r => ({ no: ((r.querySelector('.sn') || {}).textContent || '').replace(/\D/g, ''), t: r.textContent.replace(/\s+/g, ' ').trim() })); }); return o; });
+  if (await p.evaluate(() => !!document.getElementById('ctCard') && !document.getElementById('sv-stay'))) {
+    for (const [k, sec] of [['sNo', 'fo-s-no'], ['sReq', 'fo-s-req'], ['sX', 'fo-s-req'], ['sRule', 'fo-s-rule'], ['sDone', 'fo-s-done']]) o[sec] = (o[sec] || []).concat((await ctRowsBy(p, k)).map(r => ({ no: r.no, t: r.t })));
+    await p.evaluate(() => { const c = document.querySelector('#ctCard [data-ctf][aria-pressed="true"]'); if (c) c.click(); }); await p.waitForTimeout(200);
+  }
+  return o; };
 const has = (arr, id) => (arr || []).some(x => x.no === no(id));
 const rowOf = (o, id) => { for (const k in o) { const x = o[k].find(y => y.no === no(id)); if (x) return Object.assign({ sec: k }, x); } return null; };
 const rules = p => p.evaluate(() => ((JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}')).cleanRules) || null);
@@ -73,11 +79,10 @@ const sumN = (p, key) => p.evaluate(k => { const e = document.querySelector('.sv
     await room(hk, r1);
     rec('A9 키핑 객실 상세에는 고정 규칙 상자가 없음', await hk.locator('#dlg').evaluate(d => d.open) && !(await hk.locator('#dlg .crule').count()), `상자 ${await hk.locator('#dlg .crule').count()}`);
     // 그날 직접 넣은 요청이 먼저: 목요일 객실(r3)에 시간 요청 · 수요일 객실(r2)에 청소 X
-    await tab(fo, 'svc'); await click(fo, '[data-svcb="main"]'); await fo.evaluate(() => { const d = document.querySelector('details.secd[data-sec="fo-s-rule"]'); if (d) d.open = true; });
-    await click(fo, `[data-svc="edit"][data-id="${r3}"]`);
+    await tab(fo, 'svc'); await click(fo, '[data-svcb="main"]'); await openStayReq(fo, r3);   // 요청 칸 = 청소표 → 방 창
     await fo.evaluate(id => { const f = document.getElementById('rf-' + id), t = document.getElementById('rt-' + id); f.value = '13:00'; t.value = '15:00'; [f, t].forEach(e => { e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }); }, r3);
     await click(fo, `[data-svc="req"][data-id="${r3}"]`); await fo.waitForTimeout(400);
-    await click(fo, `[data-svc="edit"][data-id="${r2}"]`); await click(fo, `[data-svc="refuse"][data-id="${r2}"]`); await fo.waitForTimeout(400);
+    await openStayReq(fo, r2); await click(fo, `#dlg [data-svc="refuse"][data-id="${r2}"]`); await fo.waitForTimeout(400);
     const s2 = await secs(fo), y3 = rowOf(s2, r3), y2 = rowOf(s2, r2);
     rec('A10 그날 직접 넣은 요청이 규칙보다 먼저(목요일 객실에 13~15시 요청 · 수요일 객실에 청소 X)', y3 && y3.sec === 'fo-s-req' && /13:00~15:00/.test(y3.t) && y2 && /청소 X|청소 없음/.test(y2.t) && !/침구 교체/.test(y2.t), `${y3 && y3.t.slice(0, 60)} | ${y2 && y2.t.slice(0, 60)}`);
     const svc2 = await fo.evaluate(() => localStorage.getItem('opsFrame:v1:roomSvc')); await hk.evaluate(v => localStorage.setItem('opsFrame:v1:roomSvc', v), svc2); await reload(hk, 'svc');
@@ -121,7 +126,7 @@ const sumN = (p, key) => p.evaluate(k => { const e = document.querySelector('.sv
     rec('B3 내일부터인 규칙은 오늘 적용되지 않음', x3.sec === 'fo-s-no' && !/고정/.test(x3.t), x3.sec + ' · ' + x3.t.slice(0, 60));
     rec('B4 점검을 유지한 객실은 7일 점검일에 "오늘 청소 없음"으로 빠지지 않음', xf2.sec === 'fo-s-no' && /14일 점검/.test(xf2.t), xf2.sec + ' · ' + xf2.t.slice(0, 70));
     const xf3 = rowOf(s1, f3), xm2 = rowOf(s1, m2);
-    rec('B4-1 메모만 객실: "요청 없음" 그대로(경고 · 숫자에서 빠지지 않음) · 7일 점검 그대로 · 줄에 고정 메모', xm2.sec === 'fo-s-no' && /요청 없음/.test(xm2.t) && /고정 메모: 문 앞에 두기/.test(xm2.t) && xf3.sec === 'fo-s-no' && /21일 점검/.test(xf3.t) && /고정 메모: 본사 사용/.test(xf3.t), `${xm2.sec} · ${xm2.t.slice(0, 60)} | ${xf3.sec} · ${xf3.t.slice(0, 60)}`);
+    rec('B4-1 메모만 객실: "요청 없음" 그대로(경고 · 숫자에서 빠지지 않음) · 7일 점검 그대로 · 줄에 고정 메모', xm2.sec === 'fo-s-no' && /요청 없음|요청 전/.test(xm2.t) && /고정 메모: 문 앞에 두기/.test(xm2.t) && xf3.sec === 'fo-s-no' && /21일 점검/.test(xf3.t) && /고정 메모: 본사 사용/.test(xf3.t), `${xm2.sec} · ${xm2.t.slice(0, 60)} | ${xf3.sec} · ${xf3.t.slice(0, 60)}`);
     const h1 = await sync(), t1 = h1['hk-s-todo'] || [];
     const hf3 = rowOf(h1, f3), hm2 = rowOf(h1, m2);
     rec('B5-1 메모만 객실(키핑): 7일 점검 줄에 고정 메모 · 요청 없는 날에도 "요청 없음" 줄에 고정 메모', hf3 && hf3.sec === 'hk-s-todo' && /21일째 점검/.test(hf3.t) && /고정 메모: 본사 사용 · 수건만 교체/.test(hf3.t) && hm2 && hm2.sec === 'hk-s-off' && /고정 메모: 문 앞에 두기/.test(hm2.t), `${hf3 && hf3.sec + ' ' + hf3.t.slice(0, 80)} | ${hm2 && hm2.sec + ' ' + hm2.t.slice(0, 50)}`);

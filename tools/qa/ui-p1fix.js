@@ -4,7 +4,7 @@
 //   ERR-067 재실 청소 완료 때 "입실 가능 · 프론트 알림" 문구가 뜨던 것 → "청소 완료" 문구 (퇴실 객실은 그대로 · 단독 PR, 자세한 시험은 ui-err067.js)
 //   ERR-028 불출 · 분실물 · 업무 보내기의 동 기본값 = 근무 동(한 동만 보는 직원은 동 칸 없음) · 그 밖 = 보고 있는 동
 //   ERR-044 키핑 근무 시작 창: 내 담당 방이 있는 동을 미리 골라 둠
-const { open, chromium, go, setTime } = require('./ui-common.js');
+const { open, chromium, go, setTime, openStayReq, ctRowsBy } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
 const DAY = '2026-12-02';
 const svcDoc = (page, id) => page.evaluate(k => (JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}'))[k] || null, DAY + '__' + id);
@@ -53,8 +53,8 @@ const errs = log => log.filter(x => /^(error|pageerror)/.test(x));
     await go(page, 'svc'); await page.waitForTimeout(400);
     for (const id of [X, Y]) { await rowOf(page, id).locator('[data-svc="co"]').click(); await page.waitForTimeout(500); }
     // 재실 청소 요청 하나(ERR-067용)
-    const W = await page.evaluate(() => { const e = [...document.querySelectorAll('.srow [data-svc="edit"]')].find(x => /요청 입력/.test(x.textContent)); return e ? e.dataset.id : ''; });
-    await rowOf(page, W).locator('[data-svc="edit"]').click(); await page.waitForTimeout(300);
+    const W = ((await ctRowsBy(page, 'sNo')).find(x => !/ · /.test(x.lab)) || {}).id || '';   // 비판매(운영 제외 · 창고) 객실은 빼고   // 2026-12-09 요청 입력 전 재실 = 요약 [요청 없음] 숫자로 거른 청소표 줄
+    await openStayReq(page, W);
     await setTime(page, 'rf-' + W, '10:00'); await setTime(page, 'rt-' + W, '12:00');
     await page.locator(`.sedit [data-svc="req"][data-id="${W}"]`).click(); await page.waitForTimeout(500);
     const foErr = errs(log);

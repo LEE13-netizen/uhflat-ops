@@ -6,7 +6,7 @@
 //   4. 누름 수 그대로: 한 번 누르면 저장 · 묻는 창 없음 · 입력 칸이 늘지 않음 · 서버 규칙 흉내(0018 · 0020 · 0021)에 걸리지 않음
 //   5. 값 다듬기: 모르는 종류는 추측하지 않고 "" · 넘겨도 업체 칸은 만들지 않음
 // 시험 자료의 객실구분은 지어낸 값이다(시험 자료의 객실 마스터에는 객실구분이 비어 있어 시험 안에서 채운다).
-const { open, chromium, go, setTime } = require('./ui-common.js');
+const { open, chromium, go, setTime, openStayReq, ctRowsBy } = require('./ui-common.js');
 const DAY = '2026-12-02';
 const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${String(note == null ? '' : note).replace(/\s+/g, ' ').slice(0, 300)}`); };
 const WORD = { '객실청소': '퇴실 청소', '전체재실': '전체재실', '재실청소': '재실청소' };   // 화면 글자(저장 값 → 꼬리표)
@@ -31,11 +31,14 @@ const quiet = c => c.more <= 0 && c.dialogs === 0 && !c.dlg;
   const { ctx, page: fo, log: foLog } = await open(b, { role: 'fo', time: DAY + 'T10:30:00+09:00' });
   await go(fo, 'svc'); await fo.waitForTimeout(500);
   // 방 고르기: 재실청소 2(L1 · L2) · 전체재실 1(F) · 퇴실 2(O1 · O2)
-  const pick = await fo.evaluate(() => {
-    const stay = cls => [...document.querySelectorAll('#sv-stay .srow')].filter(r => r.querySelector('.sh .kd.' + cls) && r.querySelector('[data-svc="edit"]')).map(r => r.querySelector('[data-svc="edit"]').dataset.id);
+  // 2026-12-09 재실 줄 = 요약 [요청 없음]으로 거른 청소표(「재실 청소 요청」 목록 없앰) · 비판매 객실 제외
+  const sNo = (await ctRowsBy(fo, 'sNo')).filter(x => !/ · /.test(x.lab));
+  await fo.evaluate(() => { const c = document.querySelector('#ctCard [data-ctf][aria-pressed="true"]'); if (c) c.click(); }); await fo.waitForTimeout(200);
+  const pick = await fo.evaluate(sNo => {
+    const stay = cls => sNo.filter(x => new RegExp('\\b' + cls + '\\b').test(x.kd)).map(x => x.id);
     const out = [...document.querySelectorAll('#sv-out .srow')].filter(r => r.querySelector('[data-svc="co"]')).map(r => r.querySelector('[data-svc="co"]').dataset.id);
     return { lite: stay('lite'), full: stay('full'), out };
-  });
+  }, sNo);
   const [L1, L2] = pick.lite, F = pick.full[0], [O1, O2] = pick.out;
   rec('0-1 시험할 방: 재실청소 2 · 전체재실 1 · 퇴실 2', !!(L1 && L2 && F && O1 && O2), JSON.stringify({ L1, L2, F, O1, O2 }));
   if (!(L1 && L2 && F && O1 && O2)) { await b.close(); process.exit(1); }
@@ -44,12 +47,13 @@ const quiet = c => c.more <= 0 && c.dialogs === 0 && !c.dlg;
   await fo.evaluate(async T => { const g = window.__guardRole; window.__guardRole = 'MG'; const p = await window.OPS.Store.get('property', 'main'); Object.keys(T).forEach(id => { p.rooms[id].type = T[id]; }); await window.OPS.Store.set('property', 'main', p); window.__guardRole = g || ''; }, TYPE);
   await fo.waitForTimeout(500);
   // 프론트: 재실 요청(L1 · F) · L2는 전체재실로 직접 바꾼 뒤 요청 · 퇴실 완료(O1 · O2)
-  const edit = async id => { if (!(await fo.locator(`.sedit [data-svc="req"][data-id="${id}"]`).count())) { await fo.locator(`#sv-stay [data-svc="edit"][data-id="${id}"]`).first().click(); await fo.waitForTimeout(300); } };   // 입력 칸이 닫혀 있을 때만 연다(다시 누르면 닫힘)
+  const edit = async id => { await openStayReq(fo, id); };   // 방 창의 요청 칸(이미 열려 있으면 그대로)   // 입력 칸이 닫혀 있을 때만 연다(다시 누르면 닫힘)
   const req = async (id, a, z) => { await edit(id); await setTime(fo, 'rf-' + id, a); await setTime(fo, 'rt-' + id, z); await fo.locator(`.sedit [data-svc="req"][data-id="${id}"]`).click(); await fo.waitForTimeout(500); };
   await req(L1, '11:00', '15:00'); await req(F, '11:00', '14:00');
   await edit(L2);
   await fo.locator(`.sedit [data-svc="kindfull"][data-id="${L2}"]`).click(); await fo.waitForTimeout(500);
   await req(L2, '12:00', '16:00');
+  await fo.evaluate(() => document.getElementById('dlg').close());
   for (const id of [O1, O2]) { await fo.locator(`#sv-out [data-svc="co"][data-id="${id}"]`).first().click(); await fo.waitForTimeout(500); }
   const pre = { L1: await doc(fo, L1), L2: await doc(fo, L2), O1: await doc(fo, O1) };
   rec('0-2 준비: 요청 · 직접 바꿈 · 퇴실 완료가 저장됨(아직 완료 도장 없음)', !!(pre.L1 && pre.L1.reply && !pre.L1.done && pre.L2.kindSet && pre.L2.kindSet.kind === '전체재실' && pre.O1.co && !pre.O1.cleaned), `L2 직접 바꿈 ${pre.L2 && pre.L2.kindSet && pre.L2.kindSet.kind}`);

@@ -5,7 +5,7 @@
 //   ③ 주간 [근무 시작] → "인수인계 받기" 창에 그 항목 → [확인했습니다] · 마감이 지나면 경고 줄 · 다 보내면 "모두 보냈습니다"
 //   ④ 야간 근무 시작 뒤에는 그날 안내를 더 세지 않음 ⑤ 다른 날 화면 · 키핑 화면에는 없음 ⑥ 휴대폰
 //   마감 시각 = 설정의 주간 근무 시작 시각(한 곳). 연락처 · 문자 내용은 다루지 않는다. 시험 자료는 지어낸 값(seed)
-const { open, go, chromium, setTime } = require('./ui-common.js');
+const { open, go, chromium, setTime, openStayReq } = require('./ui-common.js');
 const D = '2026-12-02', URL = 'http://127.0.0.1:8765/local.html';
 const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${String(note == null ? '' : note).replace(/\s+/g, ' ').slice(0, 300)}`); };
 const T = s => String(s || '').replace(/\s+/g, ' ').trim();
@@ -73,15 +73,20 @@ async function sendAll(p) {
     await p.locator(`#sv-note .noteb1[data-id="${B2}"]`).click(); await p.waitForTimeout(600);
     const dB = await doc(p, B2), viaMem = await p.evaluate(() => localStorage.getItem('opsFrameUi:noteVia'));
     rec('①-7 수단을 바꾸면(왓츠앱) 그 수단으로 남고, 다음에도 그것이 기본(이 기기에 기억)', dB && dB.sent && dB.sent.via === '왓츠앱' && viaMem === '왓츠앱' && (await card(p)).via.includes('왓츠앱*'), `${dB && dB.sent && dB.sent.via} · 기억 ${viaMem}`);
-    const chipT = T(await p.locator(`#sv-stay .srow:has([data-id="${A}"]) .notechip`).first().textContent().catch(() => ''));
-    rec('①-8 아래 재실 줄에도 "안내 보냄 03:00" 표시', /^안내 보냄 03:0\d$/.test(chipT), chipT || '표시 없음');
+    // 2026-12-09 「재실 청소 요청」 목록을 없앰 → 그 방 창(청소표 호수)에 표시
+    await p.evaluate(() => { const g = document.querySelector('[data-svgo="stay"]'); if (g) g.click(); }); await p.waitForTimeout(400);
+    await p.evaluate(id => document.querySelector(`#ctCard tr[data-ctrow="${id}"] .ctroom`).click(), A); await p.waitForTimeout(400);
+    const chipT = T(await p.locator('#dlg .stayinfo .notechip').first().textContent().catch(() => ''));
+    await p.evaluate(() => { document.getElementById('dlg').close(); const c = document.querySelector('#ctCard [data-ctf][aria-pressed="true"]'); if (c) c.click(); }); await p.waitForTimeout(300);
+    rec('①-8 그 방 창(청소표 호수)에도 "안내 보냄 03:00 · 문자" 표시', /^안내 보냄 03:0\d · 문자$/.test(chipT), chipT || '표시 없음');
     await p.locator('#sv-note [data-fold="noteSent"] summary').click(); await p.waitForTimeout(250);
     await p.locator(`#sv-note [data-svc="unsend"][data-id="${A}"]`).click(); await p.waitForTimeout(600);
     const dA2 = await doc(p, A), c2 = await card(p);
     rec('①-9 잘못 눌렀으면 [취소] 1번 → 다시 안 보낸 방으로 · 취소도 이력에 남음(앞 기록은 그대로)', dA2 && !dA2.sent && dA2.log[0].act === '안내 보냄 취소' && dA2.log.some(l => l.act === '안내 보냄(문자)') && c2.need.includes(A) && c2.n === c0.n - 1, dA2 ? dA2.log.slice(0, 2).map(l => l.act).join(' ← ') : '');
     // 손님 요청을 사람이 이미 적은 방은 세지 않는다
-    await p.locator(`#sv-stay [data-svc="edit"][data-id="${C3}"]`).first().click(); await p.waitForTimeout(300);
+    await openStayReq(p, C3);
     await setTime(p, 'rf-' + C3, '11:00'); await setTime(p, 'rt-' + C3, '14:00'); await p.locator(`.sedit [data-svc="req"][data-id="${C3}"]`).click(); await p.waitForTimeout(600);
+    await p.evaluate(() => { document.getElementById('dlg').close(); const c = document.querySelector('#ctCard [data-ctf][aria-pressed="true"]'); if (c) c.click(); }); await p.waitForTimeout(300);
     const c3 = await card(p);
     rec('①-10 손님 요청을 이미 적은 방은 숫자에서 빠지고 "보내지 않아도 되는 방"에(이유: 요청 받음 · 눌러서 남길 수는 있음)', c3.n === c2.n - 1 && !c3.need.includes(C3) && c3.off.some(t => /요청 받음/.test(t) && /안내 보냄$/.test(t)), `카드 ${c2.n} → ${c3.n} · ${c3.off.slice(0, 2).join(' | ')}`);
     const viol1 = await p.evaluate(() => (window.__guardViol || []).length);

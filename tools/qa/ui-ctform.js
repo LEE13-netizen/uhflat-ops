@@ -36,7 +36,7 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
   // ---------- 관리자(부서장 시험) 360px ----------
   const { p } = await open('#mg', '관리자');
   let c = await card(p);
-  rec('① 관리자 「청소 · 재실」에 표 카드(제목 · 연동 줄 · 칩 4 · [표 | 판] 기본 = 표)', !!c && c.chips.length === 4 && /^남은/.test(c.chips[0]) && /입실 가능/.test(c.chips[1]) && /막힘/.test(c.chips[2]) && /청소표와 다름/.test(c.chips[3]) && c.view.join() === '표:true,판:false' && /청소표/.test(c.sync), c && JSON.stringify({ sync: c.sync, chips: c.chips, view: c.view }));
+  rec('① 관리자 「청소 · 재실」에 표 카드(제목 · 연동 줄 · 칩 4(+ 청소표에 없는 재실이 있으면 「요청 없음」, 2026-12-09) · [표 | 판] 기본 = 표)', !!c && (c.chips.length === 4 || (c.chips.length === 5 && /^요청 없음/.test(c.chips[4]))) && /^남은/.test(c.chips[0]) && /입실 가능/.test(c.chips[1]) && /막힘/.test(c.chips[2]) && /청소표와 다름/.test(c.chips[3]) && c.view.join() === '표:true,판:false' && /청소표/.test(c.sync), c && JSON.stringify({ sync: c.sync, chips: c.chips, view: c.view }));
   const KO = ['객실청소', '재실청소', '전체재실'], ki = k => { const i = KO.findIndex(x => k.includes(x) || (x === '객실청소' && /퇴실|객실/.test(k))); return i < 0 ? 9 : i; };
   const ord = c ? c.rows.map(r => ki(r.kind)) : [];
   rec('① 줄 순서 = 청소표 순서(객실청소 → 재실청소 → 전체재실)', !!c && c.rows.length > 3 && ord.every((v, i) => i === 0 || ord[i - 1] <= v), c && `${c.rows.length}줄 · ${[...new Set(c.rows.map(r => r.kind))].join(' → ')}`);

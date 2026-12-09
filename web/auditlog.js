@@ -55,7 +55,7 @@
   const F = {
     _: { status: "상태", memo: "메모", why: "사유", note: "메모", title: "제목", detail: "내용", name: "이름", dept: "부서", toDept: "받는 부서", items: "품목", photo: "사진", priority: "우선순위",
       category: "분류", kind: "종류", room: "객실", start: "시작", nights: "박수", text: "글", due: "희망 시각", urgent: "급함", method: "전달 방법", type: "구분", ack: "확인", hkAck: "키핑 확인", foAck: "프론트 확인" },
-    roomSvc: { done: "청소 완료", start: "청소 시작", cleaned: "청소 끝(점검 대기)", co: "퇴실 완료", hkAck: "키핑 확인", foAck: "프론트 확인(입실 가능)", foCoAck: "프론트 확인(키핑 퇴실 확인)", sent: "재실 안내 보냄",
+    roomSvc: { insp: "인스펙", done: "청소 완료", start: "청소 시작", cleaned: "청소 끝(점검 대기)", co: "퇴실 완료", hkAck: "키핑 확인", foAck: "프론트 확인(입실 가능)", foCoAck: "프론트 확인(키핑 퇴실 확인)", sent: "재실 안내 보냄",
       reply: "재실 요청 · 회신", memo: "추가 내용", asg: "담당", kindSet: "청소 종류", stillIn: "손님 아직 있음", late: "레이트 체크아웃", ext: "연장(오늘 청소 없음)", prio: "우선 준비", pwGiven: "비번 제공 표시",
       pwTask: "비번 변경 업무 연결", vip: "VIP 지정", vipOk: "VIP 인스펙", defectOk: "하자 있는 채 입실 가능", reqTime: "청소 요청 시간" },
     tasks: { title: "제목", detail: "내용", room: "객실", toDept: "담당 부서", priority: "우선순위", category: "분류", dueAt: "기한", status: "상태", kind: "업무 종류", ack: "확인", toRoom: "옮길 객실" },
@@ -70,7 +70,7 @@
     duty: { type: "구분", name: "이름", dept: "부서" },
     roomDays: { assign: "담당(청소표)", cleanSheet: "청소 종류(청소표)", requests: "청소 요청(청소표)", cleanType: "객실구분(청소표)", rooms: "객실 상태(예약표)" },
     manualStays: { start: "입실일", nights: "박수", memo: "메모" },
-    linenCfg: { sets: "인실별 기본 수량", types: "타입별 인실", short: "타입 짧은 이름" },
+    linenCfg: { sets: "인실별 기본 수량", types: "타입별 인실", short: "타입 짧은 이름", items: "인스펙 항목", zones: "인스펙 구역", on: "인스펙 켜짐", since: "켠 날", days: "인스펙 안 된 방 기준(일)", guide: "안내 한 줄", v: "판", seq: "번호표" },   // items 뒤는 인스펙 항목 문서(linenCfg/insp — 2026-12-09)
     settings: { propertyName: "지점 이름", dayStart: "주간 근무 시작", nightStart: "야간 근무 시작", pwDept: "비번 변경 담당 부서", stayCycle: "재실 전체 청소 주기(일)", forceDays: "장기 투숙 점검(일)", stayPolicy: "재실 청소 방식",
       stayWin: "재실 청소 시간대", categories: "이슈 분류", excl: "운영 제외 객실", bothB: "두 동 함께 보기" },
     "public.guest_info": { name: "예약자명", res_no: "예약번호", phone1: "연락처(주)", phone2: "연락처(보조)", phone1_src: "연락처(주) 출처", phone2_src: "연락처(보조) 출처", ci_date: "입실일", plan_out: "퇴실 예정일",
@@ -178,6 +178,7 @@
       else s = R + "분실물 고침";
     } else if (c === "roomNotes") { const d = tops.filter(k => DEPT[k]); s = R + (d.length ? d.map(k => DEPT[k]).join(" · ") + " " : "") + "객실 비고 " + (r.op === "delete" ? "지움" : "고침"); }
     else if (c === "stock") s = "수건 재고 입력";
+    else if (c === "linenCfg" && r.doc_id === "insp") s = has("on") ? (a.on ? "인스펙 켬" : "인스펙 끔") : "인스펙 항목 고침";   // 2026-12-09 인스펙 항목(같은 모음의 문서 하나 — 모음 이름은 "린넨 기준표"로 남는다)
     else if (c === "linenCfg") s = "린넨 기준표 고침" + (tops.length ? "(" + tops.map(k => F.linenCfg[k] || k).join(" · ") + ")" : "");
     else if (c === "roomDays" && r.op === "update") {
       const asg = P.filter(p => sp(p)[0] === "assign" && sp(p)[1]), rest = tops.filter(k => k !== "assign");

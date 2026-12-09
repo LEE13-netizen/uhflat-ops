@@ -35,7 +35,9 @@ say "3-2. 저장 실패 안내: 한국어 문장 · 두 번 저장 막기(ERR-05
 node "$QA/saveerr-test.js" "$ROOT" || FAIL=1
 say "3-3. 업무 검색 1차: 낱말 사전 · 찾기 계산(AI 없음)"
 node "$QA/search-test.js" "$ROOT" > "$W/search-test.log" 2>&1 || FAIL=1
+node "$QA/insp-test.js" "$ROOT" > "$W/insp-test.log" 2>&1 || FAIL=1   # 2026-12-09 인스펙 계산(web/hk-insp.js — 가짜 항목)
 grep -E "FAIL|결과|Error" "$W/search-test.log"
+grep -E "FAIL|결과|Error" "$W/insp-test.log"
 say "4. 청소표 담당 읽기"
 if (cd "$W" && npm i xlsx@0.18.5 jszip@3.10.1 --silent >/dev/null 2>&1); then (cd "$W" && cp "$QA/clean-sheet-parse-test.js" . && node clean-sheet-parse-test.js "$ROOT") || FAIL=1; say "4-00. 구글 청소표 연동(0041) 어댑터: 파일 올리기와 같은 결과 · 받지 않는 칸"; (cd "$W" && cp "$QA/gsheet-adapter-test.js" . && node gsheet-adapter-test.js "$ROOT") || FAIL=1; (cd "$W" && cp "$QA/gsheet-core-test.js" . && node gsheet-core-test.js "$ROOT") || FAIL=1; node "$QA/gsheet-push-test.js" "$ROOT" || FAIL=1; node "$ROOT/tools/deploy/gsheet-push-build.js" "$ROOT" --check || FAIL=1; (cd "$W" && cp "$QA/gsheet-resv-test.js" . && node gsheet-resv-test.js "$ROOT") || FAIL=1; say "4-0. 정산 계산(월 매출 · 나이트 오딧 가져오기)"; (cd "$W" && cp "$QA/settle-test.js" . && node settle-test.js "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; exit ${PIPESTATUS[0]}) || FAIL=1; else echo "건너뜀: xlsx 설치 불가"; fi
 say "4-1. 당일 입실 판정(예약표 → 청소 목록)"
@@ -52,7 +54,7 @@ if node -e "require('playwright')" 2>/dev/null; then
   python3 - "$ROOT/index.html" "$W/site/local.html" <<'PY'
 import sys
 src=open(sys.argv[1],encoding='utf-8').read(); i=src.index('<script>window.OPS_APP_SCRIPTS'); j=src.index('</body>')
-files=["js/model.js","js/store.js","js/core.js","js/seocho-ct.js","js/office-crypto.js","js/rooms.js","js/layout.js","js/stays.js","js/i18n.js","js/desk.js","js/svc.js","js/dash.js","js/naudit.js","js/sales.js","web/roommix.js","web/plan-seocho.js","js/tpl.js","web/csv.js","web/csv-sets.js","web/hk-linen.js","web/linen-ledger.js","web/laundry.js","js/search.js","js/guest.js","js/app.js","web/presence.js"]
+files=["js/model.js","js/store.js","js/core.js","js/seocho-ct.js","js/office-crypto.js","js/rooms.js","js/layout.js","js/stays.js","js/i18n.js","js/desk.js","js/svc.js","js/dash.js","js/naudit.js","js/sales.js","web/roommix.js","web/plan-seocho.js","js/tpl.js","web/csv.js","web/csv-sets.js","web/hk-linen.js","web/linen-ledger.js","web/laundry.js","web/hk-insp.js","js/search.js","js/guest.js","js/app.js","web/presence.js"]
 out=src[:i]+'<style>#gate{display:none!important}</style>\n'+"\n".join(f'<script src="{f}"></script>' for f in files)+"\n"+src[j:]
 open(sys.argv[2],'w',encoding='utf-8').write(out.replace('<body class="gated">','<body>'))
 PY

@@ -2098,6 +2098,53 @@ table.ct tr.ctsub{display:none}.ctmo{display:none}.ctgoc{white-space:nowrap}
 .lncsame{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px;border:1px dashed var(--line);border-radius:10px}
 .lncsame p{flex:1;margin:0}
 .lndev ul{margin:4px 0 8px;padding-left:18px;font-size:14px}
+/* [web] 2026-12-09 인스펙(룸메이드 청소 인스펙션) — 인스펙 창: 구역 접기 · 줄마다 큰 단추 2개(O · X), 다 누르기 전에는 맨 아래 단추가 꺼져 있다 */
+.ipc{margin-left:6px;font-size:15px;font-weight:700;color:var(--muted)}
+.ipzs{display:flex;flex-direction:column;gap:6px;margin:8px 0 12px}
+.ipz{border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.ipz.open{border-color:var(--ink)}
+.ipzh{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:48px;padding:0 12px;border:0;background:var(--soft);color:var(--ink);font:inherit;font-size:16px;cursor:pointer;text-align:left}
+.ipz.fin .ipzh{color:var(--muted)}
+.ipz.fin .ipzh span{color:var(--ok);font-weight:700}
+.ipzb{display:flex;flex-direction:column}
+.ipr{display:grid;grid-template-columns:1fr auto;gap:4px 8px;align-items:center;padding:8px 10px;border-top:1px solid var(--line)}
+.ipr.ok{background:var(--accent-bg)}
+.ipr.bad{background:var(--warn-bg)}
+.ipx{min-width:0}
+.ipq{font-size:16px;line-height:1.35;overflow-wrap:anywhere}
+.ipx small{display:block;font-size:13px;color:var(--muted);line-height:1.3}
+.ipb{display:flex;gap:6px}
+.ipo,.ipxb{min-width:56px;min-height:48px;padding:0 10px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:18px;font-weight:700;cursor:pointer}
+.ipo[aria-pressed=true]{border-width:3px;border-color:var(--ok);color:var(--ok)}
+.ipxb[aria-pressed=true]{border-width:3px;border-color:var(--hot);color:var(--hot)}
+.ipo:disabled,.ipxb:disabled{opacity:.55}
+.ipl{grid-column:1 / -1;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px}
+.ipl .lnk,.ipl .btn{min-height:44px}
+.ipl .lnk{padding:0 6px}
+.ipt.ok{color:var(--ok);font-weight:700}
+.ipt.hot{color:var(--hot);font-weight:700}
+.ipn{flex:1;min-width:120px;min-height:44px;box-sizing:border-box}
+.ipnx{align-self:flex-end;min-height:44px;margin:8px 10px}
+.ipwhy{min-height:1.4em}
+.fsip .lnl{font-weight:700}
+.iprs{margin:6px 0 10px;padding-left:20px;font-size:15px;line-height:1.6}
+.iprs .ipcan>span[data-noi18n],.iprs .ipcan>b{text-decoration:line-through;color:var(--muted)}
+.iprs .lnk{min-height:44px;padding:0 6px}
+/* 기준표 「인스펙 항목」 카드(재고 화면 — 키핑 부서장) */
+.ipcard .lnt.ipt{width:100%;max-width:none}
+.ipcard .lnt.ipt td:first-child{width:52%}
+.ipcard .ipck input{width:20px;height:20px;min-height:0;flex:none}
+.ipcard .lnt.ipt td{vertical-align:top;text-align:left}
+.ipcard .lnt.ipt td small{display:block;font-size:12.5px;color:var(--muted)}
+.ipcard .lnt.ipt select{display:block;min-height:40px;max-width:100%;margin-top:4px}
+.ipcard .ipzr th{background:var(--soft);text-align:left;font-size:14px}
+.ipcard tr.ipno td:first-child{box-shadow:inset 3px 0 0 var(--warn)}
+.ipcard tr.ipoff td>span,.ipcard tr.ipoff td>small{text-decoration:line-through;color:var(--muted)}
+.ipcard .ipck{display:inline-flex;align-items:center;gap:4px;min-height:40px;white-space:nowrap}
+.ipcard textarea{width:100%;box-sizing:border-box}
+.ipend:disabled{opacity:.4;cursor:not-allowed}   /* 꺼진 단추가 켜진 것처럼 진하게 보이지 않게(남은 항목이 있을 때) */
+.fsm.ipm{border:0;font:inherit;font-size:15px;min-height:44px;cursor:pointer;color:#0B4F27}
+.fsm.ipm span:last-of-type{font-weight:700;color:#8A4B00}
 /* [web] 2026-12-09 세탁 대조 */
 .lwt input{width:64px;min-height:44px;text-align:center}
 .lwt .btn{min-height:44px}

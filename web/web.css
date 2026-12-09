@@ -2235,3 +2235,8 @@ header{background:color-mix(in srgb,var(--card) 80%,transparent);-webkit-backdro
 .fsbar button{border-radius:12px}
 .fsrep{border:1px solid color-mix(in srgb,var(--hot) 55%,transparent)}
 .fshelp{border:.5px solid var(--hair)}
+/* 굵은 겉선(1.5~2px) → 1px. 색(뜻)은 그대로. 상태를 알리는 칸(긴급 · 확인 필요)은 3px → 2px만 */
+.nextc,.stepw,.bulkbar,.openbar,.inbar,.askbox,.sp-pend,.card.prevc,.card.vipsec,.vipbox.on,.fswall,.fsaway,.fsgo.wait,.fshb,.fsfold,.fsgrid button,
+.asge,.asgpp,.asgtile,.asgb-foot,.asgsel,.asgt,.asgsd,.fsasgc,.menubtn,.backbar .home,.findq,.lnpad,.ob,.fs2,.inb,.prevr,.kd.set,.kd.force,.sk.ours,.tpkw .tpkt,.tpkw select,.na-due,.reqk .tg,.adminbtn,.fb-kinds button,.rvd div{border-width:1px}
+.rt.hot,.rt.need,.rt.colate:not(.hot):not(.need){border-width:2px}
+.nextc,.stepw,.bulkbar,.openbar,.inbar,.askbox,.card.prevc,.card.vipsec{border-radius:12px}

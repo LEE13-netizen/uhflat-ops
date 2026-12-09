@@ -137,7 +137,7 @@ function syncResv() {
         last.push(k + ':' + d.status + (d.code ? '(' + d.code + ')' : '') + (d.n !== undefined ? ' 바뀐 방 ' + d.n : ''));
       } catch (e) { last.push(k + ':오류'); console.error('예약표 보내기 실패(' + k + '): ' + String(e && e.message || e).slice(0, 120)); }
     });
-    if (out) last.push('읽기 ' + got.ms + 'ms · ' + got.kb + 'KB · 보냄 ' + Math.round(body.length / 1024) + 'KB');
+    if (out) { last.push('읽기 ' + got.ms + 'ms · ' + got.kb + 'KB · 보냄 ' + Math.round(body.length / 1024) + 'KB'); if (out.cut) last.push('객실명 자름 ' + out.cut); var ov = resvOver_(out.stays); if (ov) last.push('서버 제한 넘는 칸: ' + ov); }
   } catch (e) {
     last.push('전체 오류: ' + String(e && e.message || e).slice(0, 120));
     console.error(last[last.length - 1]);
@@ -187,24 +187,35 @@ function resvRead_(fileId, plan) {
   var meta = gfetch_(base + '?fields=' + encodeURIComponent('sheets.properties(title,hidden,gridProperties)'), '탭 보기');
   var tabs = (meta.sheets || []).map(function (s) { return s.properties; }).filter(function (p) { return /^\d{4}\((본관|신관)\)$/.test(p.title) && !p.hidden; });
   if (!tabs.length) throw { gfail: 'head' };
-  var H = resvHead_(fileId, base, tabs, plan.head), ts = Math.round((Date.parse(plan.today + 'T00:00:00Z') - Date.UTC(1899, 11, 30)) / 864e5), ranges = [], want = [];
+  var H = resvHead_(fileId, base, tabs, plan.head), ts = Math.round((Date.parse(plan.today + 'T00:00:00Z') - Date.UTC(1899, 11, 30)) / 864e5), ranges = [], want = [], bcols = [];
+  var split = !!(plan.vmask && plan.bmask);   // 새 서버: 값 · 메모와 월 경계 테두리를 따로(32.7MB → 측정 크기 수준). 옛 서버: 한 번에(mask)
   tabs.forEach(function (p) {
     var h = H.tabs[p.title], nm = "'" + p.title.replace(/'/g, "''") + "'", tc = h.c0 + (ts - h.s0);
     Object.keys(h.hc).forEach(function (k) { var x = h.hc[k][1] + 1; ranges.push(nm + '!' + colL_(x) + '1:' + colL_(x) + h.rows); want.push([p.title, h.hc[k][0], h.hc[k][1], k]); });   // 머리 칸은 이름으로 찾은 칸만(비밀번호 칸 없음)
     var c1 = Math.max(h.c0, Math.min(tc + plan.win[0], h.c0 + h.n - 1)), c2 = Math.min(h.c0 + h.n - 1, Math.max(tc + plan.win[1], h.c0));
     ranges.push(nm + '!' + colL_(c1 + 1) + '1:' + colL_(c2 + 1) + h.rows); want.push([p.title, h.dr, c1, h.s0 + (c1 - h.c0)]);
+    if (split) for (var c = c1; c <= c2; c++) {   // 월 경계 열(1일 · 말일)만 테두리를 받는다 — 이어진 열(말일 + 다음 1일)은 한 범위로
+      var dd = new Date(Date.UTC(1899, 11, 30) + (h.s0 + (c - h.c0)) * 864e5).getUTCDate(), nx = new Date(Date.UTC(1899, 11, 30) + (h.s0 + (c - h.c0) + 1) * 864e5).getUTCDate();
+      if (dd !== 1 && nx !== 1) continue;
+      var last = bcols[bcols.length - 1];
+      if (last && last[0] === nm && last[2] === c - 1) last[2] = c; else bcols.push([nm, c, c, h.rows]);
+    }
   });
-  var t = Date.now(), res = UrlFetchApp.fetch(base + '?' + ranges.map(function (r) { return 'ranges=' + encodeURIComponent(r); }).join('&') + '&fields=' + encodeURIComponent(plan.mask), { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
-  var code = res.getResponseCode();
-  if (code !== 200) { GERR = '예약표 읽기 ' + code; throw { gfail: code === 403 || code === 404 || code === 401 ? 'gperm' : 'google' }; }
-  var txt = res.getContentText(), api = JSON.parse(txt);
+  var auth = { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true }, q = function (rs, mask) { return base + '?' + rs.map(function (r) { return 'ranges=' + encodeURIComponent(r); }).join('&') + '&fields=' + encodeURIComponent(mask); };
+  var reqs = [Object.assign({ url: q(ranges, split ? plan.vmask : plan.mask) }, auth)];
+  if (split && bcols.length) reqs.push(Object.assign({ url: q(bcols.map(function (b) { return b[0] + '!' + colL_(b[1] + 1) + '1:' + colL_(b[2] + 1) + b[3]; }), plan.bmask) }, auth));
+  var t = Date.now(), rs = reqs.length > 1 ? UrlFetchApp.fetchAll(reqs) : [UrlFetchApp.fetch(reqs[0].url, auth)];   // 두 요청을 같이 보냄(기다리는 시간 = 둘 중 긴 것)
+  rs.forEach(function (res) { var code = res.getResponseCode(); if (code !== 200) { GERR = '예약표 읽기 ' + code; throw { gfail: code === 403 || code === 404 || code === 401 ? 'gperm' : 'google' }; } });
+  var txt = rs[0].getContentText(), api = JSON.parse(txt), kb = txt.length;
+  if (rs[1]) { var btxt = rs[1].getContentText(); kb += btxt.length;   // 테두리 응답을 같은 탭의 data에 붙인다(값 없는 칸 = 테두리만 읽힘, resvWb_ 그대로)
+    (JSON.parse(btxt).sheets || []).forEach(function (bs) { var t2 = (bs.properties || {}).title; (api.sheets || []).forEach(function (s2) { if (s2.properties && s2.properties.title === t2) s2.data = (s2.data || []).concat(bs.data || []); }); }); }
   // 기억한 위치가 맞는지: 머리 칸 이름 · 첫 날짜 칸의 날짜. 다르면 기억을 지우고 이번은 멈춤(다음 실행이 다시 찾음)
   var at = function (title, r, c) { var sh = (api.sheets || []).filter(function (s) { return s.properties && s.properties.title === title; })[0] || {}, v = null;
     (sh.data || []).forEach(function (d) { var row = ((d.rowData || [])[r - (d.startRow || 0)] || {}).values || [], x = row[c - (d.startColumn || 0)]; if (x && x.effectiveValue && c >= (d.startColumn || 0)) v = x.effectiveValue.numberValue !== undefined ? x.effectiveValue.numberValue : x.effectiveValue.stringValue; });
     return v; };
   var okHead = want.every(function (w) { var v = at(w[0], w[1], w[2]); return typeof w[3] === 'number' ? v === w[3] : String(v === null ? '' : v).trim() === w[3]; });
   if (!okHead) { P.setProperty('RESV_HEAD', 'null'); GERR = '예약표 머리 위치 바뀜'; throw { gfail: 'head' }; }
-  return { api: api, ms: Date.now() - t, kb: Math.round(txt.length / 1024) };
+  return { api: api, ms: Date.now() - t, kb: Math.round(kb / 1024) };
 }
 
 // ---- 구글 읽기(스크립트 계정의 읽기 권한 토큰) ----
@@ -404,9 +415,14 @@ function resvWb_(api) {
 // T = 오늘(서울), gDays = 예약자 정보를 붙일 앞날 수(지금 묵는 손님 + gDays일 안에 올 손님 — 파일 올리기 guestRows와 같은 범위)
 // withBorders = 응답에 테두리(userEnteredFormat.borders)를 받았는지. 돌려주는 것: { stays, hid, borders } — 메모 원문 없음
 function resvParse_(api, T, gDays, withBorders) {
-  var x = resvWb_(api), stays = CT_.readStays(x.wb), to = CT_.addDays(T, gDays);
+  var x = resvWb_(api), stays = CT_.readStays(x.wb), to = CT_.addDays(T, gDays), cutAll = 0;
   [['본관', 'main'], ['신관', 'annex']].forEach(function (p) {
     var S = stays[p[1]]; if (!S) return;
+    // 객실명(label)은 서버가 40자까지만 받는다(그 이상이면 "칸 값 모양 label 길이"로 전체 거절, 2026-12-09 시험 DB).
+    // 서버도 객실 타입을 40자로 잘라 쓰므로 여기서 같게 자른다. 값은 남기지 않고 자른 줄 수만 로그에.
+    var cut = 0;
+    Object.keys(S.rooms).forEach(function (no) { var R = S.rooms[no]; if (R.label && String(R.label).length > 40) { R.label = String(R.label).slice(0, 40); cut++; } });
+    if (cut) console.log('예약표 ' + p[0] + ' 객실명 40자 넘어 자른 줄: ' + cut); cutAll += cut;
     if (withBorders) {   // readMonthBorders와 같은 규칙: 그 동의 첫 연도 탭 기준, 1일에 시작한 칸의 앞(bf) · 말일에 끝난 칸의 뒤(bl)
       var tab = x.wb.SheetNames.filter(function (n) { return n.slice(-4) === '(' + p[0] + ')'; })[0], bm = x.brd[tab] || {}, any = false;
       Object.keys(S.rooms).forEach(function (no) { var R = S.rooms[no]; Object.keys(R.cells).forEach(function (k) { var c = R.cells[k]; if (!c.rc) return;
@@ -425,7 +441,24 @@ function resvParse_(api, T, gDays, withBorders) {
       if (g.name || g.resNo || g.phones.length) c.g = g;
     }); });
   });
-  return { stays: stays, hid: x.hid };
+  return { stays: stays, hid: x.hid, cut: cutAll };
+}
+// 서버 검사(resv-sync-core.js clean)의 길이 · 모양 제한을 넘는 칸을 칸 이름별로 센다 — 값은 남기지 않음.
+// 서버는 첫 칸에서 멈추므로, 이 수를 RESV_LAST에 남겨 한 번 실행으로 원인 칸을 모두 본다(2026-12-09).
+function resvOver_(stays) {
+  var n = {}, add = function (f) { n[f] = (n[f] || 0) + 1; }, L = function (v, m) { return v !== undefined && v !== null && String(v).length > m; };
+  ['main', 'annex'].forEach(function (b) { var S = stays[b]; if (!S) return;
+    Object.keys(S.rooms).forEach(function (no) { var R = S.rooms[no];
+      if (!/^\d{3,4}$/.test(no)) add('호수');
+      if (L(R.dong, 10)) add('dong'); if (L(R.label, 40)) add('label');
+      Object.keys(R.cells || {}).forEach(function (d) { var c = R.cells[d];
+        if (L(c.ch, 20)) add('ch'); if (L(c.txt, 20)) add('txt'); if (c.ids && c.ids.length > 24) add('ids');
+        if (c.g) { if (L(c.g.name, 60)) add('g.name'); if (c.g.resNo && !/^[A-Za-z0-9-]{5,40}$/.test(c.g.resNo)) add('g.resNo');
+          (c.g.phones || []).forEach(function (v) { if (!/^01[016789]\d{7,8}$/.test(v)) add('g.phones'); }); }
+      });
+    });
+  });
+  return Object.keys(n).map(function (k) { return k + ' ' + n[k]; }).join(' · ');
 }
 
 // ==== 예약표 해석 사본 시작 — 자동 생성(tools/deploy/gsheet-push-build.js), 손으로 고치지 않는다. 원본 js/seocho-ct.js

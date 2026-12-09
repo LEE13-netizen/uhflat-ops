@@ -15,7 +15,7 @@ const addD = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(
 const src = fs.readFileSync(ROOT + '/tools/gsheet-push/Code.gs', 'utf8');
 const stub = { getProperty: () => null, setProperty: () => {} };
 const GS = new Function('PropertiesService', 'CacheService', 'LockService', 'Utilities', 'ScriptApp', 'console', 'UrlFetchApp',
-  src.replace(/^var XLSX = /m, 'var XLSX_GS = ').replace(/XLSX\.utils/g, 'XLSX_GS.utils') + '\nreturn { resvParse_: resvParse_, resvWb_: resvWb_ };')(
+  src.replace(/^var XLSX = /m, 'var XLSX_GS = ').replace(/XLSX\.utils/g, 'XLSX_GS.utils') + '\nreturn { resvParse_: resvParse_, resvWb_: resvWb_, resvOver_: resvOver_ };')(
   { getScriptProperties: () => stub }, {}, {}, {}, {}, { log() {} }, {});
 
 // ---- 가짜 예약표: 4행 = 날짜, 3행 = 동 · 호수 · 객실명, A~K 머리 칸, L부터 날짜(11/1 ~ 12/31) ----
@@ -122,6 +122,7 @@ const w2 = JSON.parse(JSON.stringify(wire)); w2.stays.main.rooms['201'].cells['2
 bad(() => CORE.clean(w2.stays), '검사: 모르는 칸(memo 등)이 있으면 거절');
 const w3 = JSON.parse(JSON.stringify(wire)); w3.stays.main.rooms['201'].cells['2026-12-05'].ch = 'x'.repeat(200);
 bad(() => CORE.clean(w3.stays), '검사: 긴 글(메모 원문일 수 있음)은 거절');
+{ let e3 = null; try { CORE.clean(w3.stays); } catch (x) { e3 = x; } ok(e3 && /칸 값 모양 ch 길이$/.test(e3.message) && !/xxx/.test(e3.message), '거절 글: 어느 칸(ch) · 길이/형식만 — 값은 넣지 않음'); }
 const w4 = JSON.parse(JSON.stringify(wire)); w4.stays.main.rooms['201'].cells['2026-12-05'].g.phones = ['4111111111111111'];
 bad(() => CORE.clean(w4.stays), '검사: 연락처 모양이 아니면 거절(카드 번호 등)');
 // 파일 고르기
@@ -162,5 +163,13 @@ ok(CORE.clean(w6.stays).main.rooms['201'].cells['2026-12-05'].g.resNo === lY[0],
 // 정산 엔진(js/settle/recon.js resNoOrderKey)과 같은 식인지 — 정산 쪽 식이 바뀌면 여기서 알림
 const recon = fs.readFileSync(ROOT + '/js/settle/recon.js', 'utf8');
 ok(['/^(\\d\\d)(\\d\\d)(\\d\\d)(\\d\\d)(\\d\\d)\\d{6}$/', '/^(\\d\\d)(\\d\\d)(\\d\\d)(\\d\\d)\\d{2}/', '/^\\d(\\d\\d)(\\d\\d)(\\d\\d)[A-Z]\\d{4,}$/', '/^\\d{3,6}$/'].every(r => recon.includes(r)), '예약번호 모양 식 = 정산 엔진(recon.js resNoOrderKey)과 같은 글자');
+// 객실명 40자 넘음(2026-12-09 시험 DB "칸 값 모양 label 길이") — 스크립트가 40자로 잘라 보내 서버 검사를 통과, 나머지 결과는 그대로
+{ const ws = wb.Sheets['2026(신관)'], a = XLSX.utils.encode_cell({ r: 4, c: 2 }), old = ws[a].v; ws[a].v = '가짜 긴 객실명 '.repeat(6);
+  const lw = JSON.parse(JSON.stringify(GS.resvParse_(api(), T, 7, false))); ws[a].v = old;
+  let e7 = null, c7 = null; try { c7 = CORE.clean(lw.stays); } catch (x) { e7 = x; }
+  ok(!e7 && c7.annex.rooms['1002'].label.length === 40 && c7.annex.rooms['1002'].cells['2026-12-09'].g.resNo === 'AB6006', '객실명 40자 넘음: 스크립트가 40자로 잘라 보냄 → 서버 검사 통과(예약자 정보 그대로)');
+  ok(GS.resvOver_(lw.stays) === '', '서버 제한 넘는 칸 세기: 정상 결과는 빈 글');
+  lw.stays.main.rooms['201'].dong = 'x'.repeat(11); lw.stays.main.rooms['205'].cells['2026-12-08'].txt = 'y'.repeat(21);
+  const ov = GS.resvOver_(lw.stays); ok(ov === 'dong 1 · txt 1' && !/xx|yy/.test(ov), '서버 제한 넘는 칸 세기: 칸 이름 · 개수만(값 없음) — ' + ov); }
 console.log(fail ? '예약표 스크립트 해석 시험: 실패 ' + fail : '예약표 스크립트 해석 시험: 통과');
 process.exit(fail ? 1 : 0);

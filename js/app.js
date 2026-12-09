@@ -4705,6 +4705,8 @@
   }
   // [web] 2026-12-08 「최근 내 기록 [되돌리기]」 자리(web/mine.js가 채움). 서버 함수(0047)가 없거나 공용 계정이면 빈 글자
   const mineRoom = rid => { const M = boardM(), r = M && M.rooms[rid]; return r ? (multiB() && r.building ? r.building + " " : "") + r.no + "호" : ""; };
+  // [web] 2026-12-09 「감사 로그」(web/auditlog.js)가 객실 번호(main-1201)를 "본관 1201호"로 읽을 때 쓰는 이름 · 동 목록(이름은 객실 정보 한 곳)
+  window.OPS_ROOMS = { name: mineRoom, blds: () => ((boardM() || {}).buildings || []).map(x => ({ id: x.id, name: x.name })) };
   const mineHtml = (f, title) => { const X = window.OPS_MINE; if (!X) return ""; X.roomName = mineRoom; return X.slot(f, title); };
   function mineSlot(el, f, title) { const h = mineHtml(f, title); if (el && h) el.insertAdjacentHTML("beforeend", h); }
   function openRoom(id, refresh) {

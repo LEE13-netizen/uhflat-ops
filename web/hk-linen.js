@@ -175,7 +175,8 @@
       <p class="sub">실제로 센 수를 누릅니다. 회색 "기본"은 참고입니다(기본과 2개 넘게 다르면 부서장 화면에 모입니다).</p>
       <p class="fsttl">① 걷은 것(세탁으로 나감)</p><div class="lncrs">${K.map(k => row("rc", k)).join("")}</div>
       <p class="fsttl">② 넣은 것</p><div class="lncrs">${lnPart}</div>
-      <div class="acts dacts"><button type="button" class="btn main" data-lncok="1"${ok ? "" : " disabled"}>${ok ? "이대로 " + esc(d.act) : !rcDone ? "걷은 수를 모두 누르세요" : "넣은 수를 모두 누르세요"}</button></div>`;
+      <div class="acts dacts"><button type="button" class="btn main" data-lncok="1"${ok ? "" : " disabled"}>${ok ? "이대로 " + esc(d.act) : !rcDone ? "걷은 수를 모두 누르세요" : "넣은 수를 모두 누르세요"}</button></div>
+      ${d.canDisc ? `<p class="sub lncdisc">찢어지거나 못 쓰는 린넨이 있으면 <button type="button" class="lnk" data-lgnew="1" data-lgroom="1">🗑 폐기 적기</button>(이 방으로 적히고, 저장하면 여기로 돌아옵니다)</p>` : ""}`;
   }
   // 입력값 → 도장에 넘길 값. same이면 투입 = 회수(해당 없음 품목은 0)
   function countVal(d) {

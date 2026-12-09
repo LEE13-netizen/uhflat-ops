@@ -97,6 +97,13 @@ const rowOf = (page, id) => page.evaluate(id => { const b = document.querySelect
   rec('③-3 [완료] → 세기 창(저장 전) · 기본은 참고로만 · 침구는 "이번 청소 해당 없음 · 0" · 숫자 칸 44px 이상 · [이대로 완료] 막힘 · [회수와 같음] 막힘', dg.open && /린넨 세기/.test(dg.t) && dg.na === 2 && dg.pads.length && dg.pads.every(h => h >= 44) && dg.ok && dg.ok.dis && /걷은 수를 모두 누르세요/.test(dg.ok.t) && dg.same === false && !((await svcDoc(page, S1)) || {}).done, `${dg.ok && dg.ok.t} · 해당 없음 ${dg.na}`);
   await T1(page, '[data-lnc="rc.large.2"]'); await T1(page, '[data-lnc="rc.small.2"]'); dg = await dlgT(page);
   rec('③-4 걷은 수 2칸을 모두 누르면 [회수와 같음] 켜짐(그 전엔 막힘)', dg.same === true && dg.ok.dis, dg.ok.t);
+  // ③-4b 세기 창 안 [🗑 폐기 적기] → 이 방 · 동으로 적힘 → 저장하면 세기 창으로 돌아옴(누른 걷은 수 그대로)
+  await tap(page, '[data-lgroom]'); await page.waitForTimeout(200);
+  const dRoom = await page.evaluate(() => document.getElementById('dlgBody').textContent.replace(/\s+/g, ' '));
+  await tap(page, '[data-lgi="large"]'); await tap(page, '[data-lgw="torn"]'); await tap(page, '[data-lgsave]'); await page.waitForTimeout(500);
+  const lg = await page.evaluate(() => JSON.parse(localStorage.getItem('opsFrame:v1:linenLog') || '[]').filter(r => r.kind === 'discard'));
+  dg = await dlgT(page);
+  rec('③-4b 세기 창 안 [폐기 적기] → 창 제목에 이 방 · 저장 = 객실 · 동 채운 폐기 · 세기 창으로 돌아오고 걷은 수 그대로', /폐기 적기/.test(dRoom) && dRoom.includes(no(S1)) && lg.length === 1 && lg[0].room === no(S1) && lg[0].b === 'main' && lg[0].item === 'large' && /린넨 세기/.test(dg.t) && dg.same === true, `${JSON.stringify(lg[0] || {}).slice(0, 140)} · 세기 창 ${/린넨 세기/.test(dg.t)} · 회수와 같음 켜짐 ${dg.same}`);
   await T1(page, '[data-lncsame="1"]'); dg = await dlgT(page);
   rec('③-5 [회수와 같음] → "투입 = 회수와 같음 큰수건 2 · 작은수건 2" · [이대로 완료] 켜짐', /투입 = 회수와 같음 큰수건 2 · 작은수건 2/.test(dg.t) && !dg.ok.dis && /이대로 완료/.test(dg.ok.t), dg.ok.t);
   await T1(page, '[data-lncok]'); await page.waitForTimeout(700);

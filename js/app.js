@@ -2787,7 +2787,7 @@
   function lnCountOpen(x, act) {
     const n = lnNeed(x, act); if (!n) return false;
     st.lnCnt = Object.assign({ id: x.id, act, title: rLabel(x.r), rc: { large: null, small: null, bed: null }, ln: { large: null, small: null, bed: null }, same: OPS.HkLinen.IN_MODE === "same" ? false : false }, n,
-      { act: act === "cleaned" ? "청소 끝" : "완료", svcAct: act });
+      { act: act === "cleaned" ? "청소 끝" : "완료", svcAct: act, room: x.r ? { no: x.r.no, b: x.r.b } : null, canDisc: !!(OPS.LinenLedger && lgCan().write) });
     $("dlgBody").innerHTML = OPS.HkLinen.countDlg(st.lnCnt);
     if (!$("dlg").open) $("dlg").showModal();
     return true;
@@ -3306,16 +3306,24 @@
     const t = e.target.closest && e.target.closest("[data-lgnew],[data-lgi],[data-lgq],[data-lgw],[data-lgsave],[data-lgall],[data-lgback],[data-lgvoid]");
     if (!t || !OPS.LinenLedger) return;
     const LL = OPS.LinenLedger, can = lgCan();
-    if (t.dataset.lgnew) { if (!can.write) return; st.lgD = { item: mem.get("lgLast", "") || null, qty: 1, why: null, last: mem.get("lgLast", "") }; lgDraw(); if (!$("dlg").open) $("dlg").showModal(); return; }
+    if (t.dataset.lgnew) {
+      if (!can.write) return;
+      st.lgD = { item: mem.get("lgLast", "") || null, qty: 1, why: null, last: mem.get("lgLast", "") };
+      // [web] 2026-12-09 린넨 세기 창에서 연 폐기(설계 2-2 "방 줄의 [폐기]"): 객실 · 동을 그 방으로 채우고, 저장하면 세기 창으로 돌아간다(센 값은 그대로)
+      const C = t.dataset.lgroom && st.lnCnt && st.lnCnt.room;
+      if (C) Object.assign(st.lgD, { room: /^[0-9A-Za-z\-]{1,10}$/.test(String(C.no || "")) ? String(C.no) : null, b: C.b, roomTxt: st.lnCnt.title, back: true });
+      lgDraw(); if (!$("dlg").open) $("dlg").showModal(); return;
+    }
     if (t.dataset.lgi && st.lgD) { st.lgD.item = t.dataset.lgi; lgDraw(); return; }
     if (t.dataset.lgq && st.lgD) { st.lgD.qty = Math.max(1, Math.min(50, st.lgD.qty + (+t.dataset.lgq))); lgDraw(); return; }
     if (t.dataset.lgw && st.lgD) { st.lgD.why = t.dataset.lgw; lgDraw(); return; }
     try {
       if (t.dataset.lgsave && st.lgD) {
-        const D = st.lgD, b = st.rb && st.rb !== "all" ? st.rb : "main";
-        const [r] = await lgAdd([{ b, kind: "discard", item: D.item, qty: D.qty, why: D.why }]);
+        const D = st.lgD, b = D.b || (st.rb && st.rb !== "all" ? st.rb : "main");
+        const [r] = await lgAdd([Object.assign({ b, kind: "discard", item: D.item, qty: D.qty, why: D.why }, D.room ? { room: D.room } : {})]);
         if (can.review) await lgAdd([{ b, kind: "ok", ref: r.id }]);   // 부서장이 자기가 적은 폐기는 바로 확인(설계 2-3)
-        mem.set("lgLast", D.item); st.lgD = null; $("dlg").close();
+        mem.set("lgLast", D.item); st.lgD = null;
+        if (D.back && st.lnCnt) $("dlgBody").innerHTML = OPS.HkLinen.countDlg(st.lnCnt); else $("dlg").close();   // 세기 창에서 왔으면 세기 창으로(센 값 그대로)
         toast("✓ " + (can.review ? `${LL.NAME[D.item]} ${D.qty}장 폐기를 적고 확인했습니다(폐기 합계에 들어감).` : LL.savedTxt(D)), "ok"); render(); return;
       }
       if (t.dataset.lgall) {

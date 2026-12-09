@@ -23,10 +23,10 @@ const login = (page, o) => page.evaluate(([o, ROSTER]) => {
     async upload(path, blob, opt) { F.calls.push({ op: 'upload', bucket, path, type: opt && opt.contentType, upsert: opt && opt.upsert, size: blob.size });
       if (F.fail) return { data: null, error: { message: 'Failed to fetch' } };
       if (F.files[path]) return { data: null, error: { message: 'The resource already exists' } };
-      F.files[path] = { blob, created_at: new Date(Date.now()).toISOString() }; return { data: { path }, error: null }; },
-    async download(path) { F.calls.push({ op: 'download', bucket, path }); const f = F.files[path]; return f ? { data: f.blob, error: null } : { data: null, error: { message: 'Object not found' } }; },
-    async list(folder) { F.calls.push({ op: 'list', bucket, path: folder }); return { data: Object.keys(F.files).filter(k => k.startsWith(folder + '/')).map(k => ({ name: k.slice(folder.length + 1), created_at: F.files[k].created_at })), error: null }; },
-    async remove(paths) { F.calls.push({ op: 'remove', bucket, paths: paths.slice() }); paths.forEach(p => { delete F.files[p]; }); return { data: paths.map(name => ({ name })), error: null }; }
+      F.files[path] = { blob, bucket, created_at: new Date(Date.now()).toISOString() }; return { data: { path }, error: null }; },
+    async download(path) { F.calls.push({ op: 'download', bucket, path }); const f = F.files[path]; return f && f.bucket === bucket ? { data: f.blob, error: null } : { data: null, error: { message: 'Object not found' } }; },
+    async list(folder) { F.calls.push({ op: 'list', bucket, path: folder }); return { data: Object.keys(F.files).filter(k => F.files[k].bucket === bucket && k.startsWith(folder + '/') && !k.slice(folder.length + 1).includes('/')).map(k => ({ name: k.slice(folder.length + 1), created_at: F.files[k].created_at })), error: null }; },   // 실제 저장 칸처럼: 그 저장 칸 · 그 폴더 바로 아래 파일만
+    async remove(paths) { F.calls.push({ op: 'remove', bucket, paths: paths.slice() }); paths.forEach(p => { if (F.files[p] && F.files[p].bucket === bucket) delete F.files[p]; }); return { data: paths.map(name => ({ name })), error: null }; }
   });
   window.OPS.SB = { from: () => q, storage: { from: api } };
   window.OPS.Auth = Object.assign({ kind: 'personal', dept: 'HK', role: 'staff', owner: false, head: false, lead: false, admin: false, allowed: [o.dept || 'HK'], lock() { window.__locked = true; } }, o);
@@ -36,7 +36,7 @@ const noDlg = async page => { await page.waitForTimeout(450); await page.evaluat
 const paint = async page => { await page.evaluate(async () => { const g = window.__guardRole; window.__guardRole = 'MG'; await window.OPS.Store.set('ooo', 'zz-0', { on: false, roomId: 'zz-0', at: Date.now() }); window.__guardRole = g || ''; }); await page.waitForTimeout(500); };
 const col = (page, c) => page.evaluate(c => Object.entries(JSON.parse(localStorage.getItem('opsFrame:v1:' + c) || '{}')).map(([id, v]) => Object.assign({ id }, v)), c);
 const toastT = page => page.evaluate(() => { const a = document.getElementById('opsToast'); return a && /\bon\b/.test(a.className) ? a.textContent.replace(/\s+/g, ' ').trim() : ''; });
-const fake = page => page.evaluate(() => ({ files: Object.keys(window.__fakeSt.files), calls: window.__fakeSt.calls.slice() }));
+const fake = page => page.evaluate(() => { const F = window.__fakeSt, of = b => Object.keys(F.files).filter(k => F.files[k].bucket === b); return { files: of('fault-photos'), wfiles: of('work-photos'), calls: F.calls.slice() }; });   // files = 고장 신고 사진(0038) · wfiles = 업무 사진(0049)
 const phEv = async (page, id) => (await col(page, 'taskEvents')).filter(e => e.action === '사진 첨부' && (!id || e.taskId === id));
 // 큰 사진(3000×2000 PNG)을 화면 안에서 만들어 사진 칸에 넣는다(실제 휴대폰 사진 대신)
 const bigPhoto = async page => Buffer.from(await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 3000; c.height = 2000; const x = c.getContext('2d'); for (let i = 0; i < 300; i++) { x.fillStyle = `hsl(${i * 37 % 360} 70% ${30 + i % 40}%)`; x.fillRect((i * 97) % 3000, (i * 61) % 2000, 420, 310); } return c.toDataURL('image/png').split(',')[1]; }), 'base64');
@@ -64,7 +64,7 @@ const hangul = (page, sel) => page.evaluate(sel => { const e = document.querySel
   await page.locator('[data-fsopen="rep"]').click(); await page.waitForTimeout(400);
   const box = await page.evaluate(() => { const l = document.querySelector('#dlg .fsphb'), n = document.querySelector('#dlg .fsphn'), i = document.getElementById('fsPhoto'); return { h: l ? Math.round(l.getBoundingClientRect().height) : 0, t: l ? l.textContent.trim() : '', note: n ? n.textContent.replace(/\s+/g, ' ').trim() : '', accept: i ? i.accept : '', n: document.querySelectorAll('#dlg [data-fssend]').length, over: document.documentElement.scrollWidth - innerWidth }; });
   rec('①-1 [문제 알리기] 창에 사진 칸 1개("📷 사진 1장(선택)" · 48px 이상) · [도움] 창에는 없음 · 그림 6칸 그대로', box.h >= 48 && /사진 1장\(선택\)/.test(box.t) && helpHas === 0 && box.n === 6 && box.accept === 'image/*' && box.over <= 0, JSON.stringify({ h: box.h, t: box.t, 도움: helpHas, 그림: box.n }));
-  rec('①-2 안내 문구: 손님 얼굴 · 문서 · 도어락 화면을 찍지 않기 + 1년 뒤 자동으로 지워짐 + 고장을 알릴 때만', /손님 얼굴 · 문서 · 도어락 화면은 찍지 마세요/.test(box.note) && /사진은 1년 뒤 자동으로 지워집니다/.test(box.note) && /고장을 알릴 때만 붙습니다/.test(box.note), box.note);
+  rec('①-2 안내 문구: 손님 얼굴 · 문서 · 도어락 화면을 찍지 않기 + 1년 뒤 자동으로 지워짐(2026-12-09 결정 106: 분실물에도 붙으므로 "고장을 알릴 때만"은 뺌)', /손님 얼굴 · 문서 · 도어락 화면은 찍지 마세요/.test(box.note) && /사진은 1년 뒤 자동으로 지워집니다/.test(box.note) && !/고장을 알릴 때만/.test(box.note), box.note);
 
   // ---- ② 사진 없이: 전과 같이 그림 1번
   await page.selectOption('#fsRoom', A); await page.locator('[data-fssend="water"]').click(); await page.waitForTimeout(800);
@@ -79,7 +79,7 @@ const hangul = (page, sel) => page.evaluate(sel => { const e = document.querySel
   const hl = await page.evaluate(() => { const g = document.querySelector('#dlg .fsgrid'), on = e => getComputedStyle(e).boxShadow !== 'none'; return { cls: g.classList.contains('hasph'), fault: [...g.querySelectorAll('button:not([data-fssend="lost"])')].filter(on).length, lost: on(g.querySelector('[data-fssend="lost"]')), lostOp: +getComputedStyle(g.querySelector('[data-fssend="lost"]')).opacity }; });
   rec('③-1 사진을 고르면 그 자리에 작은 그림 + "✓ 사진 1장" + [빼기](44px 이상)', pv.img && /✓ 사진 1장/.test(pv.t) && /빼기/.test(pv.t) && pv.drop >= 44, JSON.stringify(pv));
   const hl2 = async () => page.evaluate(() => document.querySelector('#dlg .fsgrid').classList.contains('hasph'));
-  rec('③-1b 사진을 고른 상태: 고장 그림 5칸만 강조 · 분실물은 흐리게 + "↓ 고장 그림을 누르면 사진과 함께 보냅니다"(다음 누를 것이 하나로)', hl.cls && hl.fault === 5 && !hl.lost && hl.lostOp < 1 && /고장 그림을 누르면 사진과 함께 보냅니다/.test(pv.t), JSON.stringify(hl));
+  rec('③-1b 사진을 고른 상태: 그림 6칸 모두 강조(2026-12-09 결정 106: 분실물에도 사진이 붙음 — 흐리게 하지 않음) + "↓ 그림을 누르면 사진과 함께 보냅니다"', hl.cls && hl.fault === 5 && hl.lost && hl.lostOp === 1 && /↓ 그림을 누르면 사진과 함께 보냅니다/.test(pv.t), JSON.stringify(hl));
   await page.locator('#dlg [data-phdrop]').click(); await page.waitForTimeout(300);
   const pv2 = await page.evaluate(() => document.getElementById('fsPhS').textContent.trim());
   const hlOff = !(await hl2());
@@ -104,11 +104,12 @@ const hangul = (page, sel) => page.evaluate(sel => { const e = document.querySel
   tasks = await col(page, 'tasks'); f = await fake(page);
   rec('④-2 사진이 없던 열린 업무에는 그 업무에 사진을 붙임(업무는 그대로 1건)', tasks.filter(t => t.title === `${no(A)} 물·배관`).length === 1 && f.files.includes('SEOCHO/' + t0.id + '.jpg') && (await phEv(page, t0.id)).length === 1 && /이미 알렸습니다 · 사진을 붙였습니다$/.test(await toastT(page)), await toastT(page));
 
-  // ---- ⑤ 분실물에는 붙이지 않음
+  // ---- ⑤ 분실물에도 붙는다(2026-12-09 결정 106 · 0049) — 고장 신고 사진 저장 칸에는 올리지 않고 업무 사진 저장 칸의 l/<분실물 id>.jpg
   await page.locator('[data-fsopen="rep"]').click(); await page.waitForTimeout(400);
   await page.selectOption('#fsRoom', C); await pick(page, png); await page.locator('#fsMemo').fill('검정 우산'); await page.locator('[data-fssend="lost"]').click(); await page.waitForTimeout(900);
   f = await fake(page); const lost = await col(page, 'lostFound');
-  rec('⑤ 분실물 발견: 기록은 전과 같이 남고 사진은 올리지 않음 + "사진은 고장을 알릴 때만 붙습니다"', lost.length === 1 && lost[0].item === '검정 우산' && f.calls.filter(c => c.op === 'upload').length === 2 && (await phEv(page)).length === 2 && /사진은 고장을 알릴 때만 붙습니다/.test(await toastT(page)), await toastT(page));
+  const lup = f.calls.filter(c => c.op === 'upload' && c.bucket === 'work-photos');
+  rec('⑤ 분실물 발견 + 사진: 기록이 남고(photo = true · 누가 · 언제) 사진은 업무 사진 저장 칸의 l/<분실물 id>.jpg로 1번 · 고장 사진 저장 칸 올리기는 그대로 2번 · 업무 이력 "사진 첨부"는 그대로 2줄 · "사진 1장 붙임"', lost.length === 1 && lost[0].item === '검정 우산' && lost[0].photo === true && lost[0].photoAt > 0 && lost[0].photoBy === '박하나' && lup.length === 1 && lup[0].path === 'SEOCHO/l/' + lost[0].id + '.jpg' && lup[0].upsert === false && f.wfiles.length === 1 && f.calls.filter(c => c.op === 'upload' && c.bucket === 'fault-photos').length === 2 && (await phEv(page)).length === 2 && /분실물 기록 · .*사진 1장 붙임/.test(await toastT(page)), await toastT(page) + ' · ' + JSON.stringify(lup.map(c => c.path)));
 
   // ---- ⑥ 올리기 실패 → 업무는 보내지고 다시 올리기 줄
   await page.evaluate(() => { window.__fakeSt.fail = true; });
@@ -171,7 +172,7 @@ const hangul = (page, sel) => page.evaluate(sel => { const e = document.querySel
   await page.evaluate(([a, b]) => { const F = window.__fakeSt, old = new Date(Date.now() - 366 * 864e5).toISOString(), edge = new Date(Date.now() - 364 * 864e5).toISOString(); F.files['SEOCHO/' + a + '.jpg'].created_at = old; F.files['SEOCHO/' + b + '.jpg'].created_at = edge; F.calls.length = 0; localStorage.removeItem('opsFrameUi:phPurge'); }, [t1.id, t0.id]);
   await page.evaluate(() => window.__phPurge()); await page.waitForTimeout(300);
   f = await fake(page); const rm = f.calls.filter(c => c.op === 'remove');
-  rec('⑧-1 지우기: 지점 폴더 목록 1번 → 1년 지난 파일 1개만 지움(364일 된 파일 · 새 파일은 그대로)', f.calls.filter(c => c.op === 'list').length === 1 && rm.length === 1 && rm[0].paths.length === 1 && rm[0].paths[0] === 'SEOCHO/' + t1.id + '.jpg' && f.files.length === 2 && f.files.includes('SEOCHO/' + t0.id + '.jpg'), `지움 ${JSON.stringify(rm.map(c => c.paths))} · 남은 파일 ${f.files.length}`);
+  rec('⑧-1 지우기: 지점 폴더 목록 1번 → 1년 지난 파일 1개만 지움(364일 된 파일 · 새 파일은 그대로)', f.calls.filter(c => c.op === 'list' && c.bucket === 'fault-photos').length === 1 && rm.length === 1 && rm[0].paths.length === 1 && rm[0].paths[0] === 'SEOCHO/' + t1.id + '.jpg' && f.files.length === 2 && f.files.includes('SEOCHO/' + t0.id + '.jpg'), `지움 ${JSON.stringify(rm.map(c => c.paths))} · 남은 파일 ${f.files.length}`);
   await page.evaluate(() => { window.__fakeSt.calls.length = 0; }); await page.evaluate(() => window.__phPurge()); await page.waitForTimeout(200);
   f = await fake(page);
   rec('⑧-2 같은 날 같은 기기에서는 다시 돌지 않음(하루 1번)', f.calls.length === 0, `호출 ${f.calls.length}`);

@@ -1994,3 +1994,24 @@ table.ct .ctno{white-space:nowrap}.ctroom{min-height:44px;font-weight:800;font-s
 .fsg2{display:flex;gap:8px;align-items:stretch}
 .fsg2 .fsgo{flex:1 1 0;min-width:0;padding-left:6px;padding-right:6px}
 .fsg2 .fs2{flex:0 0 auto;min-height:44px;padding:4px 8px;font-size:13px;white-space:nowrap}
+
+/* [web] 2026-12-08 감사 로그(web/auditlog.js, DB 규칙 0039) */
+.al{list-style:none;margin:0;padding:0}
+.al li{padding:10px 0;border-bottom:1px solid var(--line);display:grid;gap:4px}
+.al .al-h{font-size:15px;line-height:1.5;overflow-wrap:anywhere}
+.al .al-c{font-size:13.5px;color:var(--muted);line-height:1.5;overflow-wrap:anywhere}
+.al .btn.sm{justify-self:start;min-height:44px}
+.al li.al-x{opacity:.65}.al li.al-u .al-h{color:var(--accent)}
+/* [web] 2026-12-08 최근 내 기록 [되돌리기](web/mine.js, 0039 · 0047) — 서버에 없으면 빈 자리(아무것도 안 그림) */
+.mine:empty{display:none}
+.mine{margin:12px 0 4px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card,transparent)}
+.mine-h{margin:0 0 6px;font-size:14px}
+.mine-h .sub{font-weight:400;margin-left:4px}
+.mine-l{list-style:none;margin:0;padding:0}
+.mine-l li{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.mine-l li:first-child{border-top:0}
+.mine-t{font-variant-numeric:tabular-nums;color:var(--sub,#666);min-width:3em}
+.mine-w{flex:1 1 8em;overflow-wrap:anywhere}
+.mine-u{min-height:44px;min-width:44px}
+.mine-msg{margin:0 0 6px;font-size:14px}
+.mine-msg.err{color:var(--hot,#c00)}

@@ -98,16 +98,27 @@
   function period(snaps, unit, count) {
     const G = {}, key = d => (unit === "m" ? d.slice(0, 7) : monOf(d));
     usage(snaps, 4000).slice().reverse().forEach(r => {
-      const k = key(r.date), g = G[k] || (G[k] = { key: k, from: unit === "m" ? k + "-01" : k, to: unit === "m" ? k + "-31" : addDays(k, 6), days: 0, none: 0, occ: 0, sale: 0, tw: 0, rcTw: 0, rcDays: 0, clean: 0, miss: 0, spike: 0 });
+      const k = key(r.date), g = G[k] || (G[k] = { key: k, from: unit === "m" ? k + "-01" : k, to: unit === "m" ? k + "-31" : addDays(k, 6), days: 0, none: 0, occ: 0, sale: 0, tw: 0, rcTw: 0, rcDays: 0, clean: 0, miss: 0, spike: 0, gap: 0 });
       if (r.none) { g.none++; return; }
       g.days++; g.occ += r.occ || 0; g.sale += r.sale || 0; g.tw += r.tw; g.clean += r.clean; g.miss += r.miss;
-      if (r.rcTw != null) { g.rcTw += r.rcTw; g.rcDays++; }
+      if (r.rcTw != null) { g.rcTw += r.rcTw; g.rcDays++; g.gap += r.tw - r.rcTw; }   // 투입 − 회수(걷음을 센 날만): 돌아오지 않은 수건(149 = 가)
       if (r.spike) g.spike++;
     });
     return Object.values(G).sort((a, b) => (a.key < b.key ? 1 : -1)).slice(0, count || 8).map(g => Object.assign(g, {
       label: unit === "m" ? g.key : `${g.from.slice(5)}~${addDays(g.from, 6).slice(5)}`,
       perOcc: g.occ ? Math.round(g.tw / g.occ * 100) / 100 : null, perClean: g.clean ? Math.round(g.tw / g.clean * 100) / 100 : null }));
   }
+  // ③-3 창고 재고 대조 알림(2026-12-09 대표 149 = 가 — 새 입력 0 · DB 변경 없음): 지난 주(다 끝난 주) "투입 − 회수"가
+  //   그 앞 4주 평균보다 크면 알림. 앞 주가 2주 이상 있어야 비교한다. 한계: 창고 실제 수량과는 대조하지 않는다(화면에 밝힘)
+  const GAP_PREV = 4, GAP_MIN_PREV = 2;
+  function gapAlert(snaps, today) {
+    const W = period(snaps, "w", 4000).filter(g => g.rcDays && g.to < today);
+    if (W.length < 1 + GAP_MIN_PREV) return null;
+    const last = W[0], prev = W.slice(1, 1 + GAP_PREV);
+    const avg = Math.round(prev.reduce((a, g) => a + g.gap, 0) / prev.length);
+    return last.gap > 0 && last.gap > avg ? { label: last.label, gap: last.gap, avg, n: prev.length } : null;
+  }
+  const todayOf = () => ymdOf(Date.now());
   // 튀는 날 이유 후보(사람이 확인할 곳을 짚어 줌)
   const why = r => [r.miss ? `미입력 ${r.miss}실` : "", r.occ != null && r.occ < 10 ? "점유 객실이 적음" : ""].filter(Boolean).join(" · ");
   function usageCard(snaps, csv, view) {
@@ -119,11 +130,14 @@
         : `<tr${r.spike ? ` class="hkspk"` : ""}><th scope="row" data-noi18n>${esc(r.date.slice(5))}</th><td data-noi18n>${r.occ == null ? "—" : `${r.occ}/${r.sale}`}</td><td data-noi18n>${r.tw}</td><td><b data-noi18n>${r.perOcc == null ? "—" : r.perOcc}</b>${r.spike ? ` <span class="warnt">${r.spike === "hi" ? "많음" : "적음"}(보통 ${r.base})</span>${why(r) ? ` <span class="sub">${esc(why(r))}</span>` : ""}` : r.few ? ` <span class="sub">비교할 날 부족</span>` : ""}</td><td data-noi18n>${r.perClean == null ? "—" : r.perClean}</td><td data-noi18n>${r.rcTw == null ? "—" : r.rcTw}</td></tr>`).join("")}</tbody></table></div>`;
     const P = V === "d" ? null : period(snaps, V, V === "w" ? 8 : 6);
     const pBody = !P ? "" : !P.length ? `<p class="sub">아직 하루 마감 기록이 없습니다.</p>`
-      : `<div class="lntw"><table class="lnt hkuse hkper"><thead><tr><th scope="col">${V === "w" ? "주(월~일)" : "달"}</th><th scope="col">점유(객실·밤)</th><th scope="col">수건 투입</th><th scope="col">점유 객실당</th><th scope="col">청소 객실당</th><th scope="col">걷음</th><th scope="col">자료</th></tr></thead><tbody>${P.map(g => `<tr${g.spike ? ` class="hkspk"` : ""}><th scope="row" data-noi18n>${esc(g.label)}</th><td data-noi18n>${g.days ? g.occ : "—"}</td><td data-noi18n>${g.tw}</td><td><b data-noi18n>${g.perOcc == null ? "—" : g.perOcc}</b>${g.spike ? ` <span class="warnt">튄 날 ${g.spike}일</span>` : ""}</td><td data-noi18n>${g.perClean == null ? "—" : g.perClean}</td><td data-noi18n>${g.rcDays ? g.rcTw : "—"}</td><td class="sub">${g.days}일${g.none ? ` · 자료 없음 ${g.none}일` : ""}${g.miss ? ` · 미입력 ${g.miss}실` : ""}</td></tr>`).join("")}</tbody></table></div>`;
+      : `<div class="lntw"><table class="lnt hkuse hkper"><thead><tr><th scope="col">${V === "w" ? "주(월~일)" : "달"}</th><th scope="col">점유(객실·밤)</th><th scope="col">수건 투입</th><th scope="col">점유 객실당</th><th scope="col">청소 객실당</th><th scope="col">걷음</th><th scope="col">투입 − 회수</th><th scope="col">자료</th></tr></thead><tbody>${P.map(g => `<tr${g.spike ? ` class="hkspk"` : ""}><th scope="row" data-noi18n>${esc(g.label)}</th><td data-noi18n>${g.days ? g.occ : "—"}</td><td data-noi18n>${g.tw}</td><td><b data-noi18n>${g.perOcc == null ? "—" : g.perOcc}</b>${g.spike ? ` <span class="warnt">튄 날 ${g.spike}일</span>` : ""}</td><td data-noi18n>${g.perClean == null ? "—" : g.perClean}</td><td data-noi18n>${g.rcDays ? g.rcTw : "—"}</td><td data-noi18n>${g.rcDays ? g.gap : "—"}</td><td class="sub">${g.days}일${g.none ? ` · 자료 없음 ${g.none}일` : ""}${g.miss ? ` · 미입력 ${g.miss}실` : ""}</td></tr>`).join("")}</tbody></table></div>`;
+    const GA = gapAlert(snaps, todayOf()), W4 = V === "w" ? period(snaps, "w", 4).filter(g => g.rcDays) : [];
+    const gapLine = (GA ? `<p class="lnwarn" role="status">수건이 덜 돌아온 주 — <span data-noi18n>${esc(GA.label)}</span> 투입 − 회수 <b data-noi18n>${GA.gap}</b>장(앞 ${GA.n}주 평균 <span data-noi18n>${GA.avg}</span>장보다 많음). 회수를 빠뜨렸는지 · 수건이 객실 밖으로 나갔는지 확인합니다.</p>` : "")
+      + (V === "w" && W4.length ? `<p class="sub hint">최근 4주 투입 − 회수(룸메이드가 센 값, 돌아오지 않은 수건) <b data-noi18n>${W4.reduce((a, g) => a + g.gap, 0)}</b>장. 창고에 실제로 남은 수량과는 대조하지 않습니다.</p>` : "");
     const vChips = `<div class="chips" role="group" aria-label="보기">${VIEWS.map(([v, t]) => `<button type="button" data-hkview="${v}" aria-pressed="${v === V}">${t}</button>`).join("")}</div>`;
     return `<section class="card" id="hkUse"><h2>린넨 사용량</h2>
       <p class="sub hint">하루 마감 기록에서 자동으로 계산합니다(입력 없음). 점유 객실당 = 그날 넣은 수건 ÷ 그날 밤 점유 객실. 최근 28일 가운데 값보다 1.3배 넘게 많거나 0.7배보다 적으면 붉게 보입니다.</p>
-      ${vChips}${spk ? `<p class="lnwarn" role="status">최근 14일 튀는 날 <b>${spk}</b>일 — 미입력 · 고침이 많았는지 먼저 확인합니다.</p>` : ""}${V === "d" ? body : pBody + `<p class="sub hint">${V === "w" ? "최근 8주" : "최근 6달"} · 점유 객실당 = 기간 투입 합 ÷ 기간 점유 객실 합. 폐기 · 세탁 비용 칸은 린넨 장부(DB 규칙 0042) 적용 뒤 붙습니다.</p>`}${csv ? csvBox(csv) : ""}</section>`;
+      ${vChips}${gapLine}${spk ? `<p class="lnwarn" role="status">최근 14일 튀는 날 <b>${spk}</b>일 — 미입력 · 고침이 많았는지 먼저 확인합니다.</p>` : ""}${V === "d" ? body : pBody + `<p class="sub hint">${V === "w" ? "최근 8주" : "최근 6달"} · 점유 객실당 = 기간 투입 합 ÷ 기간 점유 객실 합. 폐기 · 세탁 비용 칸은 린넨 장부(DB 규칙 0042) 적용 뒤 붙습니다.</p>`}${csv ? csvBox(csv) : ""}</section>`;
   }
 
   // ---------- ④ [더티룸] 표시(2026-12-08 대표 결정 43 · 49 = 가 + "신관도 더티룸" → 본관 · 신관, docs/키핑정산-더티룸-설계.md 1-3) ----------
@@ -242,11 +256,11 @@
   const PER_COLS = [
     { k: "label", h: "기간" }, { k: "from", h: "시작" }, { k: "days", h: "자료 있는 날", num: true }, { k: "none", h: "자료 없는 날", num: true },
     { k: "occ", h: "점유 객실(객실·밤)", num: true }, { k: "sale", h: "판매 객실(객실·밤)", num: true }, { k: "tw", h: "투입 수건", num: true },
-    { k: "rcTw", h: "걷음 수건", num: true }, { k: "clean", h: "린넨 기록 객실", num: true }, { k: "miss", h: "미입력 방", num: true },
+    { k: "rcTw", h: "걷음 수건", num: true }, { k: "gap", h: "투입 − 회수", num: true }, { k: "clean", h: "린넨 기록 객실", num: true }, { k: "miss", h: "미입력 방", num: true },
     { k: "perOcc", h: "점유 객실당 수건", num: true }, { k: "perClean", h: "청소 객실당 수건", num: true }, { k: "spike", h: "튄 날", num: true }];
   function perRows(snaps, unit, from, to) {
     return period(snaps, unit, 4000).filter(g => g.to >= from && g.from <= to).reverse()
-      .map(g => Object.assign({}, g, { rcTw: g.rcDays ? g.rcTw : "", perOcc: g.perOcc == null ? "" : g.perOcc, perClean: g.perClean == null ? "" : g.perClean }));
+      .map(g => Object.assign({}, g, { rcTw: g.rcDays ? g.rcTw : "", gap: g.rcDays ? g.gap : "", perOcc: g.perOcc == null ? "" : g.perOcc, perClean: g.perClean == null ? "" : g.perClean }));
   }
 
   // ---------- ⑤ 오늘 걷음 합계 · 튄 날 수(2026-12-08, 설계 5-3 · 6-2 — DB 변경 없음) ----------
@@ -266,5 +280,5 @@
   // 키핑 부서장 "다음 할 일" 맨 뒤 묶음: 사용량 카드(최근 14일)와 같은 숫자를 쓴다(한 곳에서 계산 — 원칙 4). 0일이면 null(줄 자체가 안 보임)
   function spikeDays(snaps) { return usage(snaps, 14).filter(r => r.spike).length; }
 
-  OPS.HkLinen = { IN_MODE, DEV, devOf, devTxt, devToday, countDlg, countVal, VIEWS, period, PER_COLS, perRows, CSV_KINDS, CSV_P, csvRange, dates, RC_COLS, rcRows, USE_COLS, useRows, rcToday, rcTodayTxt, spikeDays, dirtyBtn, isDirty, towels, rcDefault, pick, ofStamp, txt, lineTxt, snapFields, usage, usageCard, N, SPIKE_HI, SPIKE_LO };
+  OPS.HkLinen = { gapAlert, todayOf, IN_MODE, DEV, devOf, devTxt, devToday, countDlg, countVal, VIEWS, period, PER_COLS, perRows, CSV_KINDS, CSV_P, csvRange, dates, RC_COLS, rcRows, USE_COLS, useRows, rcToday, rcTodayTxt, spikeDays, dirtyBtn, isDirty, towels, rcDefault, pick, ofStamp, txt, lineTxt, snapFields, usage, usageCard, N, SPIKE_HI, SPIKE_LO };
 })(typeof window !== "undefined" ? window : globalThis);

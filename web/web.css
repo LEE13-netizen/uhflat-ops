@@ -2175,3 +2175,54 @@ table.ct tr.ctsub{display:none}.ctmo{display:none}.ctgoc{white-space:nowrap}
 .lgmon{margin:8px 0;font-size:14px}
 .okt{color:var(--ok,#1a7f37);font-weight:600}
 #dlg .lgchip,.lgchips .lgchip{min-height:44px;height:auto}
+
+/* ===== 맥북 디자인(2026-12-09 대표 지시 14:37 UTC "메인화면에 그냥 맥북 디자인 변경 다 반영해버려", 3판 기준) =====
+   근거: 대표 결정 154 = 가(색의 뜻은 그대로, 진하기만 낮춤 — 꽉 찬 진한 바탕 → 연한 바탕 + 왼쪽 띠) · 14:13 정정(색 구조 유지) ·
+         Ops 설명 기준(대표가 "그 느낌"으로 받음): 색은 행동 · 문제에만, 글자 위계, 숫자 고정폭, 8px 격자, 얇은 선, 반투명 머리줄, 붙은 단추, 0.2초 움직임, 선 아이콘(web/icons.js).
+   바꾸지 않는 것: 누르는 곳 크기(44px · 현장 큰 단추) · 단추 이름 · 순서 · 색이 뜻하는 것(상태 · 부서 · 청소 종류) · 어두운 화면 값.
+   이 묶음 하나만 지우면 예전 모양으로 돌아간다(되돌리기 = 이 블록 삭제 + index.html 글꼴 줄 + icons.js 줄). */
+:root{
+  --hair:light-dark(rgb(20 20 20/.12),rgb(255 255 255/.14));
+  --radius:12px;
+  --mac-font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Apple SD Gothic Neo",system-ui,"Noto Sans KR","Malgun Gothic",sans-serif}
+/* 청소 단계 신호등 색(--cs-*)은 바꾸지 않는다: 띠 · 칩(넓은 바탕 아님)이라 154 "띠는 뜻 색 그대로"에 해당, 구분 · 대비 유지(2026-12-09 #296 Actions 실패 4건 중 3건 원인) */
+/* 글꼴: 기기 기본 글꼴(아이폰 · 맥 = SF, 갤럭시 = 시스템) + 숫자 고정폭 */
+body,button,input,select,textarea{font-family:var(--mac-font)}
+body{font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;letter-spacing:-.003em}
+.tn,.rn,.fsno,.card h2 .c,.n,.num{font-family:var(--mac-font)!important;font-variant-numeric:tabular-nums}
+/* 머리줄: 반투명(뒤가 비침) + 가는 선 */
+header{background:color-mix(in srgb,var(--card) 80%,transparent);-webkit-backdrop-filter:saturate(180%) blur(18px);backdrop-filter:saturate(180%) blur(18px);border-bottom:.5px solid var(--hair)}
+/* 카드 · 칸: 굵은 테두리 · 그림자 → 가는 선 */
+.card{border:.5px solid var(--hair);border-radius:12px;box-shadow:none}
+.rt{border-width:.5px;border-color:var(--hair)}
+.btn,.chips button,.roles button,.tgl,.me input,.me select,label.f input,label.f select,label.f textarea{border-width:.5px;border-color:var(--hair)}
+.btn{border-radius:10px}
+/* 붙은 단추(세그먼트): 표 | 판 · 객실 판 | 운영 요약 · 블록 | 층 배치도 */
+.seg2,.viewsw{display:inline-flex;gap:2px;padding:2px;border:0;border-radius:10px;background:var(--soft);overflow:visible}
+.seg2 button,.viewsw button{border:0!important;border-radius:8px;background:none;color:var(--muted);font-weight:600;min-height:40px;padding:0 16px}
+.seg2 button[aria-pressed=true],.viewsw button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 0 0 .5px var(--hair),0 1px 2px rgb(0 0 0/.08)}
+/* 0.2초 부드러운 움직임(누름) — 움직임 줄이기 설정이면 없음 */
+.btn,.chips button,.roles button,.seg2 button,.viewsw button,.fsrow button,.rt,nav.tabs button{transition:transform .2s ease,background-color .2s ease,box-shadow .2s ease}
+.btn:active,.fsrow button:active,.rt:active,.seg2 button:active,.viewsw button:active{transform:scale(.97)}
+@media (prefers-reduced-motion:reduce){.btn,.chips button,.roles button,.seg2 button,.viewsw button,.fsrow button,.rt,nav.tabs button{transition:none}.btn:active,.fsrow button:active,.rt:active{transform:none}}
+/* 현장 단순 화면(룸메이드): 꽉 찬 노랑 · 빨강 줄 → 흰(아주 연한) 바탕 + 왼쪽 색 띠. 단추 크기 · 이름은 그대로 */
+.fsrow{border:.5px solid var(--hair);border-left:6px solid var(--line)}
+.fsrow.new{background:light-dark(#FFFBEB,var(--card));border-color:var(--hair);border-left-color:#C99700;color:inherit}
+.fsrow.no,.fsrow.hot{background:light-dark(#FFF7F7,var(--card));border-color:var(--hair);border-left-color:#C0262D;color:inherit}
+.fsrow.ing{border-left-color:var(--outc)}
+.fsrow.asgnew{border-left-color:#E8730C}
+.fsnews{background:light-dark(#FFFBEB,var(--card));color:inherit;border:.5px solid var(--hair);box-shadow:inset 5px 0 0 #C99700;font-weight:600}
+/* 선 아이콘(web/icons.js): 글자 크기에 맞춤, 원래 이모지는 화면에서만 숨김(읽어 주는 글 · 복사 · 시험 문구는 그대로) */
+.ei{display:inline-flex;align-items:center;vertical-align:-.15em;line-height:1}
+.ei .eis{width:1.15em;height:1.15em;flex:none}
+.ei-t{position:absolute!important;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
+/* 현장 아래 단추 줄: 반투명 바탕 + 가는 선. 빨강 = 문제 알리기 뜻은 그대로(글자 · 테두리) */
+.fsbar{background:color-mix(in srgb,var(--bg) 82%,transparent);-webkit-backdrop-filter:saturate(180%) blur(18px);backdrop-filter:saturate(180%) blur(18px);border-top:.5px solid var(--hair)}
+.fsbar button{border-radius:12px}
+.fsrep{border:1px solid color-mix(in srgb,var(--hot) 55%,transparent)}
+.fshelp{border:.5px solid var(--hair)}
+/* 굵은 겉선(1.5~2px) → 1px. 색(뜻)은 그대로. 상태를 알리는 칸(긴급 · 확인 필요)은 3px → 2px만 */
+.nextc,.stepw,.bulkbar,.openbar,.inbar,.askbox,.sp-pend,.card.prevc,.card.vipsec,.vipbox.on,.fswall,.fsaway,.fsgo.wait,.fshb,.fsfold,.fsgrid button,
+.asge,.asgpp,.asgtile,.asgb-foot,.asgsel,.asgt,.asgsd,.fsasgc,.menubtn,.backbar .home,.findq,.lnpad,.ob,.fs2,.inb,.prevr,.kd.set,.kd.force,.sk.ours,.tpkw .tpkt,.tpkw select,.na-due,.reqk .tg,.adminbtn,.fb-kinds button,.rvd div{border-width:1px}
+.rt.hot,.rt.need,.rt.colate:not(.hot):not(.need){border-width:2px}
+.nextc,.stepw,.bulkbar,.openbar,.inbar,.askbox,.card.prevc,.card.vipsec{border-radius:12px}

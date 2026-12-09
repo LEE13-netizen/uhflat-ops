@@ -110,6 +110,19 @@ rec('④ 영어는 낱말 단위로("fixture"는 fix가 아님 · "ost"는 lost�
   rec('⑧ 기록 종류 3가지: 가는 곳이 실제 메뉴 · 보관함 종류 · 한국어/영어 제목 · id가 사전과 겹치지 않음', R3.length === 3 && tabsOk && R3.every(e => e.ko && e.en && !/[가-힣]/.test(e.en) && !S.byId(e.id)) && R3.map(e => e.to.tab).join() === 'desk,rooms,svc', R3.map(e => e.id + '→' + e.to.tab + (e.to.ak ? '/' + e.to.ak : '')).join(' · '));
   const p = P(`10월 7일 ${NO}호 분실물`), q = P(`12월 30일 ${NO}호 청소`);
   rec('⑧ 결과 줄 제목: "○○○호 · 10월 7일 · 분실물" · 영어 "Room ○○○ · 해-월-일 · Lost items" · 올해가 아니면 해를 적음', S.recTitle(S.recById('rec-lost'), p, false, TODAY) === `${NO}호 · 10월 7일 · 분실물` && S.recTitle(S.recById('rec-lost'), p, true, TODAY) === `Room ${NO} · 2026-10-07 · Lost items` && S.recTitle(S.recById('rec-clean'), q, false, TODAY) === `${NO}호 · 2025년 12월 30일 · 청소 기록`, S.recTitle(S.recById('rec-clean'), q, false, TODAY));
+  // ---- ⑨ 2026-12-09 호수 + 기록 · 이력 · 히스토리 → 객실 이력 줄(결정 38 · 83)
+  const hs = q => { const p = P(q); return [p.recs.join('+'), p.hist ? 'H' : '-', p.histTop ? 'T' : '-'].join('|'); };
+  const hc = [
+    [`${NO} 기록`, '|H|T'], [`${NO}호 히스토리`, '|H|T'], [`${NO}호 이력`, '|H|T'], [`room ${NO} history`, '|H|T'], [`${NO4}호 기록 보여줘`, '|H|T'],   // 기록 낱말만 → 객실 이력 줄 하나(맨 위)
+    [NO, `${all}|H|-`], [`${NO}호`, `${all}|H|-`],                                              // 호수만 → 전처럼 3가지가 먼저, 객실 이력은 그 아래
+    [`${NO}호 수리 기록`, 'rec-repair|H|-'], [`${NO}호 분실물`, 'rec-lost|-|-'],                 // 종류 낱말이 있으면 그 종류가 먼저. 기록 낱말이 없으면 객실 이력 줄 없음
+    [`10월 7일 ${NO}호 기록`, `${all}|-|-`], [`어제 ${NO}호 이력`, `${all}|-|-`],                 // 날짜를 적으면 객실 이력 줄 없음(날짜 거르기가 없다) → 그날의 3가지
+    [`${NO}호 수건`, '|-|-'], ['기록', '|-|-'], ['호수 히스토리', '|-|-'], ['logbook', '|-|-']    // 호수가 없거나 다른 낱말이면 없음
+  ];
+  const hbad = hc.filter(([q, w]) => hs(q) !== w).map(([q]) => q + ' → ' + hs(q));
+  rec('⑨ 호수 + 기록 · 이력 · 히스토리 → 객실 이력 줄(맨 위) · 호수만 → 3가지 뒤 · 날짜가 있으면 없음 · 호수가 없으면 없음', hbad.length === 0, hbad.join(' / ') || `${hc.length}가지 맞음`);
+  rec('⑨ 호수 없이 "호수 히스토리" · "방 기록" · "room history" → 사전의 「객실 이력」(현황판에서 객실 누르기 안내)이 첫 결과', ['호수 히스토리', '방 기록', '객실 히스토리', 'room history'].every(q => ids(q)[0] === 'roomhist') && S.byId('roomhist').to.tab === 'board' && ids('기록')[0] === 'arch', ['호수 히스토리', '방 기록', 'room history', '기록'].map(q => ids(q)[0]).join(','));
+  rec('⑨ 화면 글자: 객실 이력 줄 이름 · 위치 글자가 한국어 · 영어에 있음 · 안내에 "기록" 예시', S.UI.ko.hist === '객실 이력' && !!S.UI.ko.histSub && S.UI.en.hist === 'Room history' && !/[가-힣]/.test(S.UI.en.histSub) && /기록/.test(S.UI.ko.note) && /history/.test(S.UI.en.note), S.UI.ko.hist + ' · ' + S.UI.en.hist);
   const snap = JSON.stringify(S.REC); P(`10월 7일 ${NO}호 분실물`); P('어제');
   rec('⑧ parse는 사전을 바꾸지 않는다 · 옛 사파리에 없는 뒤돌아보기(lookbehind) 정규식을 쓰지 않는다', JSON.stringify(S.REC) === snap && !/\(\?<[=!]/.test(fs.readFileSync(path.join(ROOT, 'js/search.js'), 'utf8')), 'ok');
 }

@@ -1983,6 +1983,8 @@ table.ct .ctno{white-space:nowrap}.ctroom{min-height:44px;font-weight:800;font-s
 .hkdirty{border-color:var(--warn);color:var(--warn)}
 .hkdirty.on{background:var(--warn);border-color:var(--warn);color:#fff}
 .fs2.hkdirty{border-color:var(--warn);color:var(--warn)}.fs2.hkdirty.on{background:var(--warn);color:#fff}
+/* [web] 2026-12-08 프론트 전원 운영 요약(대표 지시): 휴대폰(360px)에서 「부서별 업무」 표가 35px 넘쳐 화면이 옆으로 밀리던 것(관리자도 같았음) — 칸을 좁히고, 그래도 넓으면 표 안에서만 옆으로 넘김 */
+@media(max-width:600px){.ctl-t{display:block;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;font-size:13px}.ctl-t th,.ctl-t td{padding:5px 4px}.ctl-t .dc{padding:2px 6px}}
 
 /* 2026-12-08 시설 조치 상태(설계 5-5): 시설 확인 전 · 오늘 조치 가능 · 조치 불가 · 조치함 — 글자가 항상 같이 나오고 색은 보조 */
 .st.fmpl{font-weight:700}

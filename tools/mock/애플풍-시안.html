@@ -94,6 +94,18 @@ body{margin:0;background:#E6E4DE;color:var(--ink);font:15px/1.4 -apple-system,Bl
 .note table{border-collapse:collapse;width:100%;margin:8px 0 10px;font-size:12.5px}
 .note th,.note td{border-bottom:1px solid #E5E2DB;padding:5px 6px;text-align:left;vertical-align:top}
 .note th{color:var(--muted);font-weight:600}
+/* 3판(2026-12-09 대표 결정 154 = 가): 색의 뜻은 그대로, 진하기만 낮춤 — 꽉 찬 진한 바탕 → 흰 · 아주 연한 바탕 + 왼쪽 색 띠.
+   + Ops 설명 기준(대표가 "그 느낌"으로 받음): 색은 행동 · 문제에만 · 글자 위계 3단계 · 숫자 고정폭 · 8px 격자 · 얇은 선 · 0.2초 움직임 */
+body{font-variant-numeric:tabular-nums}
+.room{background:#fff;border:.5px solid var(--hair);box-shadow:inset 4px 0 0 var(--newb);margin:0 16px 8px;padding:16px 12px 16px 20px;gap:16px}
+.room .l{gap:8px}
+.room.new .rn::after{content:"새";font-size:12px;font-weight:700;color:#7A5200;background:#FFF1CC;border-radius:999px;padding:2px 8px;margin-left:8px;vertical-align:4px;letter-spacing:0}
+.newbox{background:#FFFBEB;border:.5px solid var(--hair);box-shadow:inset 4px 0 0 var(--newb);margin:8px 16px 16px;padding:12px 16px}
+.chip.out{background:#E8F0F9;color:#1D4E7E}.chip.stay{background:#FCEBDF;color:#8A3E10}
+.sum{margin:0 24px 8px}
+.go,.btn2,.act,.ok,.bar button{transition:transform .2s ease,opacity .2s ease}
+.go:active,.btn2:active,.act:active{transform:scale(.97)}
+.lnk.hotln{background:#fff!important;box-shadow:inset 4px 0 0 var(--newb);border-radius:12px}
 </style></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-door" viewBox="0 0 24 24"><path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17"/><path d="M4 21h16"/><circle cx="14.5" cy="12" r=".8"/></symbol>
@@ -120,8 +132,8 @@ body{margin:0;background:#E6E4DE;color:var(--ink);font:15px/1.4 -apple-system,Bl
   <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19z"/></symbol>
 </svg>
 <div class="page">
-  <h1>맥북풍 디테일 시안 — 지금 vs 새 모양(가짜 자료)</h1>
-  <p class="sub">대표 정정(14:13 UTC) "색상 구조는 유지해서 헷갈리진않게"에 맞춰 <b>색은 지금 그대로</b>(부서 색 · 상태 색 · 청소 종류 색 · 검정 주 단추 · 새 내용 노랑), <b>바꾸는 것은 디테일만</b>. 왼쪽 = 지금 시험 화면을 찍은 그림, 오른쪽 = 그린 그림(실제 화면 아님). 호수 · 이름은 지어낸 것.</p>
+  <h1>맥북풍 고급화 시안 3판 — 지금 vs 새 모양(가짜 자료)</h1>
+  <p class="sub"><b>3판</b>(대표 결정 154 = 가, 14:23 UTC "154가 그 깔끔하고 고급진 느낌을 원하는것"): <b>색의 뜻은 그대로</b>(노랑 = 새 내용 · 급함, 초록 = 끝, 파랑/살구 = 퇴실/재실 청소, 보라 = 키핑, 검정 = 주 단추), <b>진하기만 낮춤</b> — 카드 전체를 칠하던 노란 바탕을 흰 바탕 + 왼쪽 노란 띠 + 작은 "새" 꼬리표로. 왼쪽 = 지금 시험 화면을 찍은 그림, 오른쪽 = 그린 그림(실제 화면 아님). 호수 · 이름은 지어낸 것.</p>
   <div class="pairs">
     <div class="pair"><h2>① 룸메이드 화면(휴대폰)</h2>
       <div><div class="phone"><img src="애플풍-지금-룸메이드.png" alt="지금 룸메이드 화면"></div><p class="cap">지금</p></div>
@@ -129,9 +141,9 @@ body{margin:0;background:#E6E4DE;color:var(--ink);font:15px/1.4 -apple-system,Bl
         <div class="hdr"><span class="me">박하나</span><span class="tag">본관</span><span class="sp"></span><span class="circ"><svg class="ico s"><use href="#i-bell"/></svg></span><span class="circ w">EN</span><span class="circ w"><svg class="ico s"><use href="#i-power"/></svg>근무 끝</span></div>
         <div class="newbox"><svg class="ico"><use href="#i-bell"/></svg><b>새 내용 1001 · 1002 · 1006</b><button class="ok">OK</button></div>
         <div class="sum">남은 방 <b>4</b> · 끝난 방 <b>0</b></div>
-        <div class="room"><div class="l"><span class="rn">1006<a>기록 ›</a></span><span class="kd"><svg class="ico s"><use href="#i-door"/></svg><span class="chip out">퇴실 청소</span></span><span class="pri"><svg class="ico s"><use href="#i-star"/></svg>14:00 입실 우선</span></div><button class="go"><svg class="ico s" style="fill:#fff;stroke:none"><use href="#i-play"/></svg>시작</button></div>
-        <div class="room"><div class="l"><span class="rn">1001<a>기록 ›</a></span><span class="kd"><svg class="ico s"><use href="#i-door"/></svg><span class="chip out">퇴실 청소</span><span class="pri">당일 입실</span></span></div><button class="go"><svg class="ico s" style="fill:#fff;stroke:none"><use href="#i-play"/></svg>시작</button></div>
-        <div class="room"><div class="l"><span class="rn">1002<a>기록 ›</a></span><span class="kd"><svg class="ico s"><use href="#i-bed"/></svg><span class="chip stay">재실청소</span></span><span class="kd" style="font-weight:600"><svg class="ico s"><use href="#i-clock"/></svg>11:00~13:00</span></div><div style="display:grid;gap:8px"><button class="go ln">더티룸</button><button class="go ok"><svg class="ico s"><use href="#i-check"/></svg>청소 완료</button></div></div>
+        <div class="room new"><div class="l"><span class="rn">1006<a>기록 ›</a></span><span class="kd"><svg class="ico s"><use href="#i-door"/></svg><span class="chip out">퇴실 청소</span></span><span class="pri"><svg class="ico s"><use href="#i-star"/></svg>14:00 입실 우선</span></div><button class="go"><svg class="ico s" style="fill:#fff;stroke:none"><use href="#i-play"/></svg>시작</button></div>
+        <div class="room new"><div class="l"><span class="rn">1001<a>기록 ›</a></span><span class="kd"><svg class="ico s"><use href="#i-door"/></svg><span class="chip out">퇴실 청소</span><span class="pri">당일 입실</span></span></div><button class="go"><svg class="ico s" style="fill:#fff;stroke:none"><use href="#i-play"/></svg>시작</button></div>
+        <div class="room new"><div class="l"><span class="rn">1002<a>기록 ›</a></span><span class="kd"><svg class="ico s"><use href="#i-bed"/></svg><span class="chip stay">재실청소</span></span><span class="kd" style="font-weight:600"><svg class="ico s"><use href="#i-clock"/></svg>11:00~13:00</span></div><div style="display:grid;gap:8px"><button class="go ln">더티룸</button><button class="go ok"><svg class="ico s"><use href="#i-check"/></svg>청소 완료</button></div></div>
         <div class="bar"><button class="w"><svg class="ico"><use href="#i-warn"/></svg>문제 알리기</button><button><svg class="ico"><use href="#i-hand"/></svg>도움</button></div>
       </div></div><p class="cap">새 모양</p></div>
     </div>
@@ -140,7 +152,7 @@ body{margin:0;background:#E6E4DE;color:var(--ink);font:15px/1.4 -apple-system,Bl
       <div><div class="phone"><div class="ios">
         <div class="hdr"><span class="circ"><svg class="ico s"><use href="#i-menu"/></svg></span><span class="dc">키핑</span><span class="sp"></span><span style="font-weight:700">10:00</span><span class="circ"><svg class="ico s"><use href="#i-search"/></svg></span></div>
         <div class="lt"><span class="circ" style="width:34px;height:34px"><svg class="ico s"><use href="#i-back"/></svg></span>청소 · 재실</div>
-        <div class="card"><div class="lnk" style="background:#FFF6DD;border-radius:12px"><svg class="ico" style="color:#8A5A00"><use href="#i-people"/></svg><b>오늘 배정</b><span class="v hot">담당 없음 43실</span><svg class="ico s chev"><use href="#i-chev"/></svg></div></div>
+        <div class="card"><div class="lnk hotln"><svg class="ico" style="color:#8A5A00"><use href="#i-people"/></svg><b>오늘 배정</b><span class="v hot">담당 없음 43실</span><svg class="ico s chev"><use href="#i-chev"/></svg></div></div>
         <div class="stats"><div><b style="color:#8A5A00">43</b><span>남은 퇴실 청소</span></div><div><b>0</b><span>요청 시간 지남</span></div><div><b>53</b><span>입실 예정</span></div></div>
         <div style="margin:0 16px 10px;display:flex;align-items:center;gap:8px"><b style="font-size:18px;flex:1">청소표</b><span class="seg"><span class="on">표</span><span>판</span></span></div>
         <div class="card tbl">
@@ -149,7 +161,7 @@ body{margin:0;background:#E6E4DE;color:var(--ink);font:15px/1.4 -apple-system,Bl
           <div class="tr"><b>204</b><span>B</span><span><span class="chip out">퇴실 청소</span></span><span>최두리</span><span class="st y">청소 중</span></div>
           <div class="tr"><b>206</b><span>A</span><span><span class="chip stay">재실청소</span></span><span>박하나</span><span class="st b">청소 완료</span></div>
           <div class="tr"><b>303</b><span>C</span><span><span class="chip out">퇴실 청소</span></span><span>최두리</span><span class="st g">입실 가능</span></div>
-          <div class="tr"><b>305</b><span>B</span><span><span class="chip out">퇴실 청소</span></span><span style="color:#8A5A00;font-weight:600">없음</span><span class="st r">점검 대기</span></div>
+          <div class="tr"><b>305</b><span>B</span><span><span class="chip out">퇴실 청소</span></span><span style="color:#8A5A00;font-weight:600">없음</span><span class="st r">인스펙 대기</span></div>
           <div class="tr"><b>306</b><span>A</span><span><span class="chip out">퇴실 청소</span></span><span>박하나</span><span class="st w">퇴실 전</span></div>
         </div>
       </div></div><p class="cap">새 모양</p></div>
@@ -161,7 +173,7 @@ body{margin:0;background:#E6E4DE;color:var(--ink);font:15px/1.4 -apple-system,Bl
         <div style="margin:10px 16px"><span class="seg" style="display:flex"><span class="on" style="flex:1;text-align:center">객실 판</span><span style="flex:1;text-align:center">운영 요약</span></span></div>
         <div class="lt">현황판</div>
         <div style="margin:0 16px 10px"><span class="seg" style="display:flex"><span class="on" style="flex:1;text-align:center">블록</span><span style="flex:1;text-align:center">층 배치도</span><span style="flex:1;text-align:center">건물 배치도</span></span></div>
-        <div class="chips"><span>퇴실 <b>43</b></span><span>입실 예정 <b>53</b></span><span>재실 <b>49</b></span><span style="color:var(--muted)">공실 0</span><span><i class="dot" style="background:#F2D36B"></i>청소 중 0</span><span><i class="dot" style="background:#F2B98A"></i>점검 대기 0</span><span><i class="dot" style="background:#9FE0AE"></i>입실 가능 0</span><span style="color:var(--muted)">시설 하자 0</span><span style="color:var(--muted)">어제 미완료 0</span><span style="color:var(--muted)">VIP 0</span></div>
+        <div class="chips"><span>퇴실 <b>43</b></span><span>입실 예정 <b>53</b></span><span>재실 <b>49</b></span><span style="color:var(--muted)">공실 0</span><span><i class="dot" style="background:#F2D36B"></i>청소 중 0</span><span><i class="dot" style="background:#F2B98A"></i>인스펙 대기 0</span><span><i class="dot" style="background:#9FE0AE"></i>입실 가능 0</span><span style="color:var(--muted)">시설 하자 0</span><span style="color:var(--muted)">어제 미완료 0</span><span style="color:var(--muted)">VIP 0</span></div>
         <div class="search"><svg class="ico s"><use href="#i-search"/></svg>호수 검색</div>
         <div class="chips"><span style="background:var(--soft)">12/02 오늘</span><span>12/03</span><span style="color:var(--accent);border-color:rgba(0,114,122,.4)">본관 근무</span><span>업무 있는 객실만</span></div>
         <div class="card"><div class="lnk"><b>본관 · 판매 102실</b><span class="v">비판매 2</span><svg class="ico s chev"><use href="#i-chev"/></svg></div><div class="lnk"><b>신관 · 판매 48실</b><span class="v">비판매 0</span><svg class="ico s chev"><use href="#i-chev"/></svg></div></div>
@@ -191,7 +203,7 @@ body{margin:0;background:#E6E4DE;color:var(--ink);font:15px/1.4 -apple-system,Bl
             <div class="r"><b>204</b><span>B</span><span><span class="chip out">퇴실 청소</span></span><span>최두리</span><span>—</span><span class="v">—</span><span class="st y">청소 중</span><button class="act m">청소 끝</button></div>
             <div class="r sel"><b>206</b><span>A</span><span><span class="chip stay">재실청소</span></span><span>박하나</span><span>11:00~13:00</span><span class="v">수건만</span><span class="st y">청소 중</span><button class="act g">청소 완료</button></div>
             <div class="r"><b>303</b><span>C</span><span><span class="chip out">퇴실 청소</span></span><span>최두리</span><span>—</span><span class="v">—</span><span class="st g">입실 가능</span><span class="v">—</span></div>
-            <div class="r"><b>305</b><span>B</span><span><span class="chip out">퇴실 청소</span></span><span style="color:#8A5A00;font-weight:600">없음</span><span>—</span><span class="v">—</span><span class="st r">점검 대기</span><button class="act m">입실 가능</button></div>
+            <div class="r"><b>305</b><span>B</span><span><span class="chip out">퇴실 청소</span></span><span style="color:#8A5A00;font-weight:600">없음</span><span>—</span><span class="v">—</span><span class="st r">인스펙 대기</span><button class="act m">입실 가능</button></div>
             <div class="r"><b>306</b><span>A</span><span><span class="chip out">퇴실 청소</span></span><span>박하나</span><span>—</span><span class="v">—</span><span class="st w">퇴실 전</span><button class="act">퇴실 확인·시작</button></div>
             <div class="r"><b>308</b><span>A</span><span><span class="chip stay">재실청소</span></span><span>최두리</span><span>14:00~15:00</span><span class="v">—</span><span class="st b">청소 완료</span><span class="v">—</span></div>
             <div class="r"><b>406</b><span>B</span><span><span class="chip out">퇴실 청소</span></span><span>박하나</span><span>—</span><span class="v">—</span><span class="st w">퇴실 전</span><button class="act">퇴실 확인·시작</button></div>
@@ -219,8 +231,8 @@ body{margin:0;background:#E6E4DE;color:var(--ink);font:15px/1.4 -apple-system,Bl
       <tr><th>항목</th><th>새 모양</th><th>docs/디자인-기준.md(12/6)와</th></tr>
       <tr><td>아이콘</td><td>이모지(37종 · 426곳, Ops 측정) → 얇은 단색 선 아이콘 한 세트(화면 안 SVG, 외부 서버 없음)</td><td><b>바꿈</b>: 2-2 "색만으로 구분하지 않고 기호(⛔·⚠·✔·⏳)를 같이" → 같은 뜻의 선 아이콘으로</td></tr>
       <tr><td>글꼴</td><td>기기 기본 글꼴(아이폰 · 맥 = SF, 갤럭시 = 시스템)</td><td><b>바꿈</b>: 3-1 숫자 글꼴 Barlow Semi Condensed(웹 글꼴) → 기기 글꼴</td></tr>
-      <tr><td>글자 크기</td><td>3~4단계</td><td>같음(4단계 28 · 18 · 15 · 13)</td></tr>
-      <tr><td>색</td><td><b>지금 그대로</b>(부서 4색 · 상태색 · 청소 종류 3색 · 검정 주 단추 · 새 내용 노랑 · 주색 청록)</td><td>같음(유지) — 대표 정정 "색상 구조는 유지"</td></tr>
+      <tr><td>글자 크기</td><td>위계 3단계(28 · 15~17 · 13) + 현장 큰 단추 글자</td><td><b>바꿈</b>: 3-1 4단계(28 · 18 · 15 · 13) → 3단계, 18은 제목에만</td></tr>
+      <tr><td>색</td><td><b>뜻은 지금 그대로</b>(부서 4색 · 상태색 · 청소 종류 3색 · 검정 주 단추 · 새 내용 노랑 · 주색 청록), <b>진하기만 낮춤</b>(넓은 바탕 → 띠 · 꼬리표)</td><td>뜻 같음(유지 — 14:13 정정) · 칠하는 넓이 바꿈(154 = 가) : 2-2 · 5-2 · 7-1</td></tr>
       <tr><td>모서리</td><td>카드 12 · 작은 부품 8~10</td><td>거의 같음(8 · 12 · 999)</td></tr>
       <tr><td>테두리 · 그림자</td><td>굵은 테두리 · 그림자 대신 얇은 구분선(0.5px)</td><td><b>바꿈</b>: 5-2 카드 선 1px → 얇은 선. 상태 왼쪽 띠 4px는 유지</td></tr>
       <tr><td>머리줄</td><td>반투명(뒤가 비침)</td><td><b>새로</b>: 기준에 없음</td></tr>
@@ -228,7 +240,25 @@ body{margin:0;background:#E6E4DE;color:var(--ink);font:15px/1.4 -apple-system,Bl
       <tr><td>PC 배치</td><td>왼쪽 메뉴 · 가운데 목록 · 오른쪽 상세(3단)</td><td>방향 같음(7-3 "왼쪽 메뉴 고정 + 가운데 + 필요하면 오른쪽 상세"). 지금 구현은 아직 1단</td></tr>
       <tr><td>단추 · 이름 · 크기</td><td>그대로(종류 · 누르는 횟수 · 명칭 · 44px 이상 · 현장 큰 단추 52~56)</td><td>같음</td></tr>
     </table>
-    <b>반대 관점</b><br>
+    <b>3판에서 바뀐 것(154 = 가 + Ops 설명 기준)</b>
+<table><tr><th>기준</th><th>3판</th></tr>
+<tr><td>색 진하기</td><td>꽉 찬 노란 카드 → 흰 카드 + 왼쪽 노란 띠 4px + "새" 꼬리표(뜻은 그대로). 퇴실 · 재실 칩은 같은 색 계열을 옅게, 글자는 진하게</td></tr>
+<tr><td>색은 행동 · 문제에만</td><td>바탕은 흰색 · 연회색. 색이 남는 곳 = 주 단추(검정) · 완료(초록) · 새 내용/급함(노랑 띠) · 문제 알리기(빨강 글자) · 부서 꼬리표</td></tr>
+<tr><td>글자 위계 3단계</td><td>호수 28 · 본문 15~17 · 보조 13(+ 단추 글자 21은 현장 큰 단추만)</td></tr>
+<tr><td>숫자 고정폭</td><td>화면 전체 숫자 폭을 같게(호수 · 시각 · 건수 세로 줄이 맞음)</td></tr>
+<tr><td>8px 격자</td><td>카드 사이 8, 카드 안 16, 덩어리 사이 16 · 24</td></tr>
+<tr><td>0.2초 움직임</td><td>누르면 살짝 작아짐 · 창 열림 0.2초(그림에는 안 보임, 실제 적용 때 확인)</td></tr>
+</table>
+<b>docs/디자인-기준.md 고칠 곳(실제 적용 PR에서 함께)</b>
+<table><tr><th>장</th><th>지금 글</th><th>고칠 내용</th></tr>
+<tr><td>2-2 상태색</td><td>색만으로 구분하지 않고 기호(⛔·⚠·✔·⏳)를 같이</td><td>기호 = 같은 뜻의 선 아이콘. 상태색은 넓은 바탕이 아니라 왼쪽 띠 · 꼬리표 · 글자에만(154)</td></tr>
+<tr><td>3-1 글자 크기</td><td>4단계 · 숫자 글꼴 Barlow Semi Condensed</td><td>기기 기본 글꼴 + 숫자 고정폭(tabular-nums). 위계 3단계(현장 큰 단추 글자는 예외로 적음)</td></tr>
+<tr><td>4-1 간격</td><td>4 · 8 · 12 · 16 · 24 · 32</td><td>8 격자를 기본으로(12는 지금 화면 보존용으로만 남김)</td></tr>
+<tr><td>5-2 카드</td><td>선 1px · 상태 알릴 때 왼쪽 띠 4px</td><td>선 0.5px(가는 선). 상태 카드는 바탕을 칠하지 않고 띠만</td></tr>
+<tr><td>5장 부품</td><td>—</td><td>붙은 단추(세그먼트) · 반투명 머리줄 추가</td></tr>
+<tr><td>7-1 반응</td><td>깜빡이는 새 줄 → 노랑 바탕 + "새" 꼬리표</td><td>노랑 <b>띠</b> + "새" 꼬리표(바탕은 흰색). 누름 0.2초 축소 추가</td></tr>
+</table>
+<b>반대 관점</b><br>· 연한 바탕은 햇빛 아래 · 화면 밝기를 낮춘 휴대폰에서 "새 내용" 방이 덜 눈에 띌 수 있다 — 왼쪽 띠 4px + "새" 꼬리표로 보완하고, 실기기에서 룸메이드 2~3명에게 먼저 확인.<br>
     · PC 3단은 화면 구조를 바꾸는 일이라 크다(메뉴 · 방 창 · 표가 함께 바뀜) — 휴대폰 디테일부터 하고 PC 3단은 따로 정하는 것이 안전.<br>
     · 휴대폰(1단)과 PC(3단) 두 벌을 유지해야 해 시험 · 고칠 곳이 는다.<br>
     · 기기 글꼴로 바꾸면 기기마다 글자 폭이 달라 줄바꿈이 바뀐다 — 화면 시험(run-all)과 실기기 확인 필요.<br>

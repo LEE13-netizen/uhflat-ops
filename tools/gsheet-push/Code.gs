@@ -483,10 +483,15 @@ return t.sort().join(" ");
 //   Luhn 검사에 맞거나 4자리로 시작해 3묶음 이상이면 지운 뒤 읽는다. 휴대폰(3-4-4, 11자리)은 그대로
 const CARD_RUN = /(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)/g;
 const luhnOk = d => { let t = 0; for (let i = d.length - 1, k = 0; i >= 0; i--, k++) { let n = +d[i]; if (k % 2) { n *= 2; if (n > 9) n -= 9; } t += n; } return t % 10 === 0; };
-const cardLike = v => { const d = String(v).replace(/\D/g, ""), g = String(v).trim().split(/[ -]+/); return d.length >= 13 && d.length <= 19 && (luhnOk(d) || (g.length >= 3 && g[0].length === 4)); };
+// 카드로 보는 것(플랫폼 모양에 안 맞을 때): 4자리로 시작한 3묶음 이상(카드 적는 꼴) · 또는 Luhn에 맞고 첫 자리가 카드사 번호대(3 · 4 · 5 · 6 · 9, 2221~2720)
+const cardLike = v => { const d = String(v).replace(/\D/g, ""), g = String(v).trim().split(/[ -]+/); return d.length >= 13 && d.length <= 19 && ((g.length >= 3 && g[0].length === 4) || (luhnOk(d) && (/^[34569]/.test(d) || (+d.slice(0, 4) >= 2221 && +d.slice(0, 4) <= 2720)))); };
 //   날짜로 시작하는 모양(야놀자 · 여기어때 · 트립토파즈)은 그 날짜가 올해 ±(3년 전 ~ 1년 뒤) · 맞는 월일일 때만 — 카드번호(3~6으로 시작 = 30~69년)는 여기에 들 수 없다.
 //   맞으면 예약번호로 확정(카드 거르기 예외). 코드에 모양이 없는 플랫폼은 카드 거르기 그대로.
-const RESNO_SHAPES = [ [ "야놀자", /^(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)\d{6}$/, 1 ], [ "여기어때", /^(\d\d)(\d\d)(\d\d)(\d\d)\d{2}/, 1 ], [ "트립토파즈", /^\d(\d\d)(\d\d)(\d\d)[A-Z]\d{4,}$/, 1 ], [ "FLAT 자체예약", /^\d{3,6}$/, 0 ] ];
+//   (2026-12-09 정산 대조 세션 회신, Ops 전달 — 값 없이 모양만) 네이버 · 트래블로카 · 야놀자 주문번호 = 20YYMMDD로 시작하는 14~16자리, 트립닷컴(추정) · 웹베즈 = "1"로 시작하는 16자리,
+//   디다트래블 DEB+15자리 · 에어비앤비 HM+영숫자 8 · 여기어때 영숫자 17 · 웹베즈 영문 6-숫자 9~10 · 아고다 9~10 · 부킹닷컴 · 네이버 10 · 스테이션 4~5(12자리 이하는 원래 카드 꼴이 아님). 익스피디아는 모양을 모름(카드 거르기 그대로)
+const RESNO_SHAPES = [ [ "야놀자", /^(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)\d{6}$/, 1 ], [ "여기어때", /^(\d\d)(\d\d)(\d\d)(\d\d)\d{2}/, 1 ], [ "트립토파즈", /^\d(\d\d)(\d\d)(\d\d)[A-Z]\d{4,}$/, 1 ], [ "FLAT 자체예약", /^\d{3,6}$/, 0 ],
+  [ "네이버 · 트래블로카 · 야놀자(주문번호)", /^20(\d\d)(\d\d)(\d\d)\d{6,8}$/, 1 ], [ "트립닷컴 · 웹베즈", /^1\d{15}$/, 0 ], [ "디다트래블", /^DEB\d{12,}$/, 0 ], [ "에어비앤비", /^HM[0-9A-Z]{8}$/, 0 ],
+  [ "아고다 · 부킹닷컴 · 네이버 · 디다트래블", /^\d{8,10}$/, 0 ], [ "여기어때", /^(?=.*[A-Z])[0-9A-Z]{17}$/, 0 ], [ "웹베즈", /^[A-Z]{6}\d{9,10}$/, 0 ] ];
 function resNoKnown(v, nowMs) {
 const s = String(v || "").toUpperCase().replace(/[^0-9A-Z]/g, "");
 if (!s || s.length > 30) return "";
@@ -827,6 +832,6 @@ hops++;
 }
 return cur.e;
 }
-return { readStays: readStays, guestOf: guestOf, resNoKnown: resNoKnown, stayStart: stayStart, stayEnd: stayEnd, addDays: addDays };
+return { readStays: readStays, guestOf: guestOf, resNoKnown: resNoKnown, cardLike: cardLike, stayStart: stayStart, stayEnd: stayEnd, addDays: addDays };
 })();
 // ==== 예약표 해석 사본 끝

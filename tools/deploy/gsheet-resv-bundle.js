@@ -10,7 +10,7 @@ function trimSeocho(src) {
   if (a !== 6 || b < a || L.findIndex(l => l.startsWith('function generate(')) > b) { console.error('멈춤: seocho-ct.js 모양이 예상과 다름 — 이 스크립트를 고친다'); process.exit(1); }
   return ['/* 서버 배포판(gsheet-resv): OPS.SeochoCT의 generate · stayStart · stayEnd · guestOf만. 원본 supabase/functions/_shared/seocho-ct.js(= js/seocho-ct.js) */',
     ...L.slice(0, 6), ...L.slice(a, b).filter(l => !l.trimStart().startsWith('// [web]')),
-    'return { stayStart: stayStart, stayEnd: stayEnd, readStays: readStays, generate: generate, guestOf: guestOf, resNoKnown: resNoKnown, BLDG: BLDG, addDays: addDays };', '}();', '})(typeof window !== "undefined" ? window : globalThis);', ''].join('\n');
+    'return { stayStart: stayStart, stayEnd: stayEnd, readStays: readStays, generate: generate, guestOf: guestOf, resNoKnown: resNoKnown, cardLike: cardLike, BLDG: BLDG, addDays: addDays };', '}();', '})(typeof window !== "undefined" ? window : globalThis);', ''].join('\n');
 }
 const names = ['gsheet-resv/index.ts', '_shared/common.ts', '_shared/seocho-ct.js', '_shared/rooms.js', '_shared/resv-sync-core.js'];
 const all = crypto.createHash('sha256');

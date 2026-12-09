@@ -151,9 +151,12 @@ const keptY = yan.filter(n => CT.guestOf('예약번호: ' + n).resNo === n), lY 
 const keptE = yeo.filter(n => CT.guestOf('예약번호: ' + n).resNo === n), lE = yeo.filter(luhn);
 ok(keptY.length === 1000 && lY.length > 50 && keptE.length === 1000 && lE.length > 50, `야놀자 꼴 1000개 중 Luhn 일치 ${lY.length}개 · 여기어때 꼴 1000개 중 ${lE.length}개 — 모두 예약번호로 남음(한계 없어짐)`);
 ok(['4111111111111111', '5500000000000004', '378282246310005', '6011111111111117', '4111 1111 1111 1111', '3530111333300000'].every(n => !CT.resNoKnown(n, NOWT) && CT.guestOf('예약번호: ' + n).resNo === ''), '카드번호(비자 · 마스터 · 아멕스 · 디스커버 · JCB 시험 번호)는 어떤 모양에도 안 맞고 버려짐');
-ok(CT.resNoKnown('2612091530123456', NOWT) === '야놀자' && CT.resNoKnown('1912091530123456', NOWT) === '' && CT.resNoKnown('2613091530123456', NOWT) === '' && CT.resNoKnown('7261209A12345', NOWT) === '트립토파즈' && CT.resNoKnown('12345', NOWT) === 'FLAT 자체예약', '모양 판정: 날짜는 올해 −3 ~ +1년 · 맞는 월일만(19년 · 13월 → 아님)');
-const unk = []; for (let i = 0; i < 2000 && unk.length < 3; i++) { const n = '99' + String(i).padStart(12, '0'); if (luhn(n)) unk.push(n); }
-ok(unk.every(n => CT.guestOf('예약번호: ' + n).resNo === ''), '모양을 모르는 14자리 숫자가 Luhn에 맞으면 여전히 버림(남은 한계 — 플랫폼 모양이 코드에 없는 경우)');
+ok(CT.resNoKnown('2612091530123456', NOWT) === '야놀자' && CT.resNoKnown('2912091530123456', NOWT) === '' && CT.resNoKnown('2613091530123456', NOWT) === '' && CT.resNoKnown('7261209A12345', NOWT) === '트립토파즈' && CT.resNoKnown('12345', NOWT) === 'FLAT 자체예약', '모양 판정: 날짜는 올해 −3 ~ +1년 · 맞는 월일만(29년 · 13월 → 아님)');
+const lu = (pre, len, k) => { const o = []; for (let i = 0; i < 20000 && o.length < k; i++) { const n = pre + String(i).padStart(len - pre.length, '0'); if (luhn(n)) o.push(n); } return o; };
+const keep16 = lu('1', 16, 50), keepD = lu('2025120', 14, 50).concat(lu('202612091', 16, 50)), keep7 = lu('7', 14, 20), drop9 = lu('99', 14, 20), drop2 = lu('2300', 16, 20);
+ok(keep16.every(n => CT.guestOf('예약번호: ' + n).resNo === n) && keepD.every(n => CT.guestOf('예약번호: ' + n).resNo === n), '"1" 시작 16자리(트립닷컴 · 웹베즈) · 20YYMMDD 시작 14~16자리(네이버 · 트래블로카 · 야놀자 주문번호)는 Luhn에 맞아도 남음');
+ok(keep7.every(n => CT.guestOf('예약번호: ' + n).resNo === n) && drop9.every(n => CT.guestOf('예약번호: ' + n).resNo === '') && drop2.every(n => CT.guestOf('예약번호: ' + n).resNo === ''), '모양 모름: 카드사 번호대(3 · 4 · 5 · 6 · 9 · 2221~2720)로 시작하고 Luhn이면 버림, 그 밖(예: 7 시작)은 남음 — 익스피디아 등 모양 모르는 플랫폼의 남은 한계');
+ok(CT.resNoKnown('DEB123456789012345') && CT.resNoKnown('HMABC12345') && CT.resNoKnown('ABCDEF123456789') && CT.resNoKnown('A1B2C3D4E5F6G7H8J'), '글자 섞인 모양(디다 DEB · 에어비앤비 HM · 웹베즈 · 여기어때 17자) 인정');
 const w6 = JSON.parse(JSON.stringify(wire)); w6.stays.main.rooms['201'].cells['2026-12-05'].g.resNo = lY[0];
 ok(CORE.clean(w6.stays).main.rooms['201'].cells['2026-12-05'].g.resNo === lY[0], '서버 검사도 같은 모양 판정(Luhn에 맞는 야놀자 번호를 버리지 않음)');
 // 정산 엔진(js/settle/recon.js resNoOrderKey)과 같은 식인지 — 정산 쪽 식이 바뀌면 여기서 알림

@@ -38,9 +38,9 @@
 
   // ---- 받은 결과 검사: 아는 칸만 · 길이 제한. 모르는 칸이나 긴 글이 있으면 거절(메모 원문이 섞였을 수 있음) ----
   const DATE = /^\d{4}-\d{2}-\d{2}$/, ID = /^[nqmpb][0-9a-z]{1,10}$/;
-  // 카드번호 꼴(13~19자리, Luhn 맞음 또는 4자리로 시작한 3묶음 이상)은 예약번호로 받지 않는다 — 스크립트(guestOf)가 이미 거르지만 서버에서도 한 번 더
-  const luhnOk = d => { let t = 0; for (let i = d.length - 1, k = 0; i >= 0; i--, k++) { let n = +d[i]; if (k % 2) { n *= 2; if (n > 9) n -= 9; } t += n; } return t % 10 === 0; };
-  const cardLike = v => { const d = String(v || "").replace(/\D/g, ""), g = String(v || "").trim().split(/[ -]+/); return d.length >= 13 && d.length <= 19 && (luhnOk(d) || (g.length >= 3 && g[0].length === 4)); };
+  // 카드번호 꼴 · 플랫폼 예약번호 모양 판정은 seocho-ct.js 한 곳(cardLike · resNoKnown)을 쓴다 — 스크립트(guestOf)가 이미 거르지만 서버에서도 한 번 더
+  const CTf = () => (G.OPS && G.OPS.SeochoCT) || {};
+  const cardLike = v => { const c = CTf(); if (!c.cardLike) throw new Error("seocho-ct.js가 먼저 불러와져야 합니다"); return !!c.cardLike(String(v || "")) && !(c.resNoKnown && c.resNoKnown(v)); };
   class Bad extends Error { constructor(m) { super(m); this.code = "shape"; } }
   const str = (v, n, re) => { if (v === undefined || v === null || v === "") return ""; v = String(v); if (v.length > n || (re && !re.test(v))) throw new Bad("칸 값 모양"); return v; };
   function cleanCell(x) {
@@ -58,8 +58,7 @@
       const g = x.g || {}; Object.keys(g).forEach(k => { if (!/^(name|resNo|phones)$/.test(k)) throw new Bad("예약자 정보 칸"); });
       if (!Array.isArray(g.phones || []) || (g.phones || []).length > 2) throw new Bad("연락처");
       o.g = { name: str(g.name, 60), resNo: str(g.resNo, 40, /^[A-Za-z0-9-]{5,40}$/), phones: (g.phones || []).map(v => str(v, 11, /^01[016789]\d{7,8}$/)) };
-      const known = G.OPS && G.OPS.SeochoCT && G.OPS.SeochoCT.resNoKnown;   // 플랫폼별 예약번호 모양(seocho-ct.js 한 곳)에 맞으면 카드 거르기 예외
-      if (cardLike(o.g.resNo) && !(known && known(o.g.resNo))) o.g.resNo = "";   // 카드번호 꼴 → 버림(결과 전체는 받음)
+      if (o.g.resNo && cardLike(o.g.resNo)) o.g.resNo = "";   // 카드번호 꼴(플랫폼 모양 아님) → 버림(결과 전체는 받음)
     }
     return o;
   }

@@ -95,5 +95,37 @@ ok(c30.bl === 'R' && c01.bf === 'r' && o2.stays.main.borders === true && o2.stay
 ok(JSON.stringify(o2.hid['2026(본관)']) === '{"rows":[10],"filter":false}' && o2.hid['2026(신관)'].filter === true, '숨긴 행: 1부터 센 줄 번호(파일 경로 hiddenSheets와 같음) · 필터 켜짐 표시');
 const o3 = GS.resvParse_(api(), T, 7, false);
 ok(o3.stays.main.borders === undefined && c30 && o3.stays.main.rooms['202'].cells['2026-11-25'].bl === undefined, '테두리를 받지 않은 실행은 bf/bl을 비워 둠(알 수 없음 = 파일 경로에서 못 읽은 것과 같음)');
+
+// ④ 서버 계산(resv-sync-core): 스크립트 결과 → JSON(보내기) → 검사 → 파일 올리기와 같은 계산
+const CORE = require(ROOT + '/supabase/functions/_shared/resv-sync-core.js'), RM = global.OPS.Rooms;
+const NOW = Date.parse(T + 'T03:00:00Z');   // 서울 12시
+const prop = { buildings: [{ id: 'main', name: '본관' }, { id: 'annex', name: '신관' }], rooms: { 'main-201': { b: 'main', no: '201' } } };
+const wire = JSON.parse(JSON.stringify(GS.resvParse_(api(), T, 7, false)));
+if (process.env.GSHEET_RESV_FIXTURE_OUT) fs.writeFileSync(process.env.GSHEET_RESV_FIXTURE_OUT, JSON.stringify({ T, wire }));   // 서버 함수 연습 실행(gsheet-resv-fn-smoke.ts)용 가짜 응답
+const cs = CORE.clean(wire.stays), ch = CORE.cleanHid(wire.hid);
+const res = CORE.compute({ stays: cs, hid: ch, nowMs: NOW, prop, days: {}, busy: [], file: { id: 'F', name: '01. 2026 가짜 예약표' }, ROOMS: RM, CT });
+const fb = CT.readStays(wb); RM.hiddenFrom(ch, fb);   // 파일 경로(예약표만 올린 경우)
+const bmF = RM.bmapOf(prop), lm0 = { main: {}, annex: {} };
+ok(JSON.stringify(res.apply.days[T]) === JSON.stringify(RM.dayFrom(fb, T, lm0, bmF, {}, {})) && JSON.stringify(res.apply.days[addD(T, 1)]) === JSON.stringify(RM.dayFrom(fb, addD(T, 1), lm0, bmF, {}, {})), '서버 계산: 오늘 · 내일 객실 상태 = 파일 올리기 dayFrom');
+ok(JSON.stringify(res.apply.stayIndex.rooms) === JSON.stringify(RM.spansFrom(fb, bmF, addD(T, -30), addD(T, 90))), '서버 계산: 투숙 기간 = 파일 올리기 spansFrom');
+ok(JSON.stringify(res.guests) === JSON.stringify(RM.guestRows(fb, bmF, T, addD(T, 7))) && res.guests.length === 4, '서버 계산: 예약자 정보 = 파일 올리기 guestRows(메모 원문 대신 스크립트 결과로)');
+ok(Object.keys(res.apply.property.rooms).length === 7 && res.added === 6 && res.apply.property.src.reservation.file === '구글 연동' && res.apply.hold === false, '객실 목록: 기존 + 예약표 호수(줄이지 않음) · 첫 반영은 대기 없음');
+const fk = CORE.fakeGuests(res.guests);
+ok(fk.every(r => !/가짜|Fake/.test(r.name || '') && (!r.resNo || /^TEST/.test(r.resNo)) && (r.phones || []).every(n => /^0100000/.test(n))), '시험 환경: 예약자 정보는 가짜 값으로만');
+// 큰 변화(ERR-029): 지금 재실 10실인데 새 결과에 없으면 대기
+const cur = {}; for (let i = 0; i < 10; i++) cur['main-9' + String(i).padStart(2, '0')] = { stay: '연박' };
+const r2 = CORE.compute({ stays: CORE.clean(wire.stays), hid: ch, nowMs: NOW, prop, days: { [T]: { rooms: cur } }, busy: [], file: {}, ROOMS: RM, CT });
+ok(r2.apply.hold === true && r2.apply.diff.before.stay === 10 && typeof r2.apply.diff.lost === 'number' && !JSON.stringify(r2.apply.diff).includes('main-'), '큰 변화: 대기(hold) · 숫자만(객실 id 없음)');
+// 검사: 메모가 섞일 수 있는 모양은 거절
+const bad = (f, m) => { let e = null; try { f(); } catch (x) { e = x; } ok(e && e.code === 'shape', m); };
+const w2 = JSON.parse(JSON.stringify(wire)); w2.stays.main.rooms['201'].cells['2026-12-05'].memo = '투숙객 이름: 김가짜';
+bad(() => CORE.clean(w2.stays), '검사: 모르는 칸(memo 등)이 있으면 거절');
+const w3 = JSON.parse(JSON.stringify(wire)); w3.stays.main.rooms['201'].cells['2026-12-05'].ch = 'x'.repeat(200);
+bad(() => CORE.clean(w3.stays), '검사: 긴 글(메모 원문일 수 있음)은 거절');
+const w4 = JSON.parse(JSON.stringify(wire)); w4.stays.main.rooms['201'].cells['2026-12-05'].g.phones = ['4111111111111111'];
+bad(() => CORE.clean(w4.stays), '검사: 연락처 모양이 아니면 거절(카드 번호 등)');
+// 파일 고르기
+const pf = CORE.pickFile([{ id: 'a', name: '01. 2026 [가짜] 예약표' }, { id: 'b', name: '01. 2026 [가짜] 예약표 사본' }, { id: 'c', name: '01. 2025 [가짜] 예약표' }], NOW);
+ok(pf.ok && pf.file.id === 'a' && CORE.pickFile([{ id: 'a', name: '01. 2026 가 예약표' }, { id: 'd', name: '02. 2026 나 예약표' }], NOW).code === 'dup' && CORE.pickFile([], NOW).code === 'nofile', '파일 고르기: 올해 · 사본 제외 · 둘이면 멈춤');
 console.log(fail ? '예약표 스크립트 해석 시험: 실패 ' + fail : '예약표 스크립트 해석 시험: 통과');
 process.exit(fail ? 1 : 0);

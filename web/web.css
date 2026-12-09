@@ -1935,6 +1935,7 @@ button:not(:disabled):active,[role=button]:not([aria-disabled=true]):active{filt
 .ctcard .rbar{margin-bottom:6px}
 .ctsync{margin:0 0 8px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;font-size:14px;color:var(--muted)}
 .ctsync b{color:var(--ink)}.ctsync.warn{background:var(--warn-bg);border-color:var(--warn);color:var(--ink)}.ctsync.warn b{color:var(--warn)}
+.ctsync.bad{background:var(--hot-bg,rgba(220,60,60,.08));border-color:var(--hot);border-left-width:5px;color:var(--ink)}.ctsync.bad b{color:var(--hot)}
 .ctchips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
 .ctc{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
 .ctc b{font-size:16px;margin-left:2px}.ctc[aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}

@@ -56,6 +56,12 @@ function batchGet(ranges) {
   }) };
 }
 
+// 서버 함수 연습 실행(tools/qa/gsheet-fn-smoke.ts)용: 같은 가짜 청소표의 Sheets 응답을 파일로 내보냄(GSHEET_FIXTURE_OUT가 있을 때만)
+if (process.env.GSHEET_FIXTURE_OUT) {
+  const all = {}; [AD.headerRanges(), AD.dataRanges(null, { memo: true })].forEach(rs => { all[rs.join('|')] = batchGet(rs); });
+  require('fs').writeFileSync(process.env.GSHEET_FIXTURE_OUT, JSON.stringify({ responses: all, secret: SECRET }));
+}
+
 // ---- 범위: 받으면 안 되는 열 · 줄이 없다 ----
 const rMemo = AD.dataRanges(null, { memo: true }), rNo = AD.dataRanges(null, { memo: false });
 console.log('범위(메모 받음):', rMemo.join(' '));
@@ -68,6 +74,7 @@ ok(rMemo.every(a => /^'청소표\((본관|신관)\)'!/.test(a)), '청소표 두 
 // ---- 머리글 확인 ----
 const head = AD.headRowsOf(batchGet(AD.headerRanges()));
 ok(AD.checkHeader(null, head).ok, '머리글 모양 = 설정과 같음');
+{ const nl = JSON.parse(JSON.stringify(head)); nl['청소표(본관)'][14] = '에어컨\n리모컨'; nl['청소표(본관)'][5] = ' 호수  '; ok(AD.checkHeader(null, nl).ok, '머리글 칸 안 줄바꿈 · 겹친 띄어쓰기는 같은 이름으로 봄(실제 청소표 O12 "에어컨⏎리모컨", 2026-12-09)'); const nb = JSON.parse(JSON.stringify(head)); nb['청소표(본관)'][14] = '에어컨리모컨'; ok(!AD.checkHeader(null, nb).ok, '띄어쓰기가 아예 빠진 이름은 여전히 다름'); }
 const moved = JSON.parse(JSON.stringify(head)); moved['청소표(본관)'].splice(8, 0, '새 칸');   // I열에 칸이 끼면 담당 자리에 다른 값이 옴
 const ck = AD.checkHeader(null, moved);
 ok(!ck.ok && ck.why.length > 0, '칸이 하나 끼면 멈춤: ' + (ck.why[0] || ''));
@@ -115,7 +122,7 @@ ok(JSON.stringify(AD.fakeAssign(aC.assign)) === JSON.stringify(fa), '시험 환�
 const PROD = 'https://vtlzettgvppkjrvipvyj.supabase.co', STG = 'https://vgdavojjtfchdlfzngtk.supabase.co';
 ok(!AD.fakeNamesOn({ SUPABASE_URL: PROD, OPS_FAKE_NAMES: '1' }) && !AD.fakeNamesOn({ SUPABASE_URL: PROD }), '운영 주소: 이름 바꾸기 꺼짐(비밀이 잘못 "1"이어도)');
 ok(!AD.fakeNamesOn({}) && !AD.fakeNamesOn({ SUPABASE_URL: 'https://example.supabase.co', OPS_FAKE_NAMES: '1' }) && !AD.fakeNamesOn({ SUPABASE_URL: 'https://vgdavojjtfchdlfzngtk.supabase.co.evil.test', OPS_FAKE_NAMES: '1' }), '주소 없음 · 다른 주소 · 비슷한 주소: 꺼짐');
-ok(!AD.fakeNamesOn({ SUPABASE_URL: STG }) && AD.fakeNamesOn({ SUPABASE_URL: STG, OPS_FAKE_NAMES: '1' }), '시험 주소 + 비밀 "1"일 때만 켜짐');
+ok(AD.fakeNamesOn({ SUPABASE_URL: STG }) && AD.fakeNamesOn({ SUPABASE_URL: STG, OPS_FAKE_NAMES: '1' }) && !AD.fakeNamesOn({ SUPABASE_URL: STG, OPS_FAKE_NAMES: '0' }), '시험 주소: 기본 켜짐(비밀 "0"이면 끔)');
 const cfg = require('fs').readFileSync(ROOT + '/web/config.js', 'utf8');
 ok(cfg.includes('vtlzettgvppkjrvipvyj') && cfg.includes('vgdavojjtfchdlfzngtk'), '어댑터의 운영 · 시험 주소 = web/config.js와 같음');
 

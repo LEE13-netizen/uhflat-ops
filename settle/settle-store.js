@@ -192,7 +192,9 @@
       S.me = { name: "공용", branch: null, owner, result: owner || ok, detail: owner || m.dept === "MG", manage: owner || m.dept === "MG", legacy: true };
     } else { S.mode = "nologin"; block("정산 화면을 쓸 수 있는 계정이 아닙니다"); return S; }
     if (!S.me.result && !(HK_OPEN && S.me.hkHead)) { S.mode = "nologin"; block("권한 없음 — 정산 화면은 프론트 · 관리자만 씁니다"); return S; }
-    S.api = serverApi(sb, S.me); S.mode = "server"; return S;
+    S.api = serverApi(sb, S.me); S.mode = "server";
+    G.OPS = G.OPS || {}; if (!G.OPS.SB) G.OPS.SB = sb;   // [web] 2026-12-09 정산 화면의 CSV · 인쇄도 감사 기록 한 줄(web/audit.js audit_note, 0039) — 같은 로그인 연결
+    return S;
   }
   // ---------- 메뉴별 볼 사람(2026-12-07 대표 결정) — 판정은 여기 한 곳. OPS 메뉴(js/app.js settleCan)와 같은 기준 ----------
   //   [2026-12-08 대표 결정 82 = 가, DB 규칙 0043] DB 명단 · 청소 정산 · 일일 정산 = 결과 등급(프론트 전원 · 관리 부서 · OWNER — 서버 settle_result_ok). 키핑 · 시설은 못 봄

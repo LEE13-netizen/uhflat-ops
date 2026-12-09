@@ -74,6 +74,7 @@ ok(rMemo.every(a => /^'청소표\((본관|신관)\)'!/.test(a)), '청소표 두 
 // ---- 머리글 확인 ----
 const head = AD.headRowsOf(batchGet(AD.headerRanges()));
 ok(AD.checkHeader(null, head).ok, '머리글 모양 = 설정과 같음');
+{ const nl = JSON.parse(JSON.stringify(head)); nl['청소표(본관)'][14] = '에어컨\n리모컨'; nl['청소표(본관)'][5] = ' 호수  '; ok(AD.checkHeader(null, nl).ok, '머리글 칸 안 줄바꿈 · 겹친 띄어쓰기는 같은 이름으로 봄(실제 청소표 O12 "에어컨⏎리모컨", 2026-12-09)'); const nb = JSON.parse(JSON.stringify(head)); nb['청소표(본관)'][14] = '에어컨리모컨'; ok(!AD.checkHeader(null, nb).ok, '띄어쓰기가 아예 빠진 이름은 여전히 다름'); }
 const moved = JSON.parse(JSON.stringify(head)); moved['청소표(본관)'].splice(8, 0, '새 칸');   // I열에 칸이 끼면 담당 자리에 다른 값이 옴
 const ck = AD.checkHeader(null, moved);
 ok(!ck.ok && ck.why.length > 0, '칸이 하나 끼면 멈춤: ' + (ck.why[0] || ''));

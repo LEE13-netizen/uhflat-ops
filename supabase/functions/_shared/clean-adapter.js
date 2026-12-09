@@ -84,10 +84,10 @@
       const row = headRows[n];
       if (!row) { why.push(n + " 탭을 찾지 못함"); return; }
       Object.entries(sh.head).forEach(([L, want]) => {
-        const got = String(row[colNum(L)] === undefined || row[colNum(L)] === null ? "" : row[colNum(L)]).trim();
+        const got = String(row[colNum(L)] === undefined || row[colNum(L)] === null ? "" : row[colNum(L)]).replace(/\s+/g, " ").trim();   // 칸 안 줄바꿈 · 겹친 띄어쓰기는 띄어쓰기 1칸으로(2026-12-09 실제 청소표 O12 "에어컨⏎리모컨")
         // 안내 글에는 머리글처럼 보이는 글자만 옮긴다(숫자 4자리 이상 · 20자 넘음 = 값일 수 있어 숨김 — 로그에 칸 값 금지)
         const show = got.length <= 20 && !/\d{4,}/.test(got.replace(/\D(?=\d)/g, "")) && !/\d[\d\- ]{3,}\d/.test(got) ? "\"" + got + "\"" : "(값 숨김)";
-        if (got !== want) why.push(n + " " + L + sh.hdr + ": 기대 \"" + want + "\" · 지금 " + show);
+        if (got !== String(want).replace(/\s+/g, " ").trim()) why.push(n + " " + L + sh.hdr + ": 기대 \"" + want + "\" · 지금 " + show);
       });
       // 마지막 열 뒤에 새 머리글이 생긴 것은 받지 않으므로 문제없다(읽는 범위 밖)
     });

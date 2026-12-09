@@ -2185,21 +2185,7 @@ table.ct tr.ctsub{display:none}.ctmo{display:none}.ctgoc{white-space:nowrap}
   --hair:light-dark(rgb(20 20 20/.12),rgb(255 255 255/.14));
   --radius:12px;
   --mac-font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Apple SD Gothic Neo",system-ui,"Noto Sans KR","Malgun Gothic",sans-serif}
-:root,:root[data-theme=light]{
-  /* 청소 단계 색(신호등 뜻 그대로) — 진하기만 낮춤. 글자는 진하게 두어 대비 유지 */
-  --cs-wait-b:#F9D7D8;--cs-wait-f:#8C1210;
-  --cs-ing-b:#FFEBA3;--cs-ing-f:#5C4700;--cs-ing-b2:#FFF6D1;
-  --cs-chk-b:#FFDDB8;--cs-chk-f:#7A3E00;
-  --cs-ok-b:#C9F0D5;--cs-ok-f:#0F5A2A;
-  --cs-sok-b:#D3E6FF;--cs-sok-f:#0F3F7A;
-  --cs-pre-b:#ECEBE7;--cs-pre-f:#3A3A37;
-  --cs-x-b:#ECEBE7;--cs-x-b2:#F7F7F4;--cs-x-f:#55554F}
-:root[data-theme=dark]{
-  --cs-wait-b:#5A2427;--cs-wait-f:#FFD9DA;--cs-ing-b:#5A4A12;--cs-ing-f:#FFF0B8;--cs-ing-b2:#3E340E;--cs-chk-b:#5A3712;--cs-chk-f:#FFE0BF;
-  --cs-ok-b:#1D4A2C;--cs-ok-f:#C9F0D5;--cs-sok-b:#1B3A5E;--cs-sok-f:#D3E6FF;--cs-pre-b:#33332F;--cs-pre-f:#E4E4DF;--cs-x-b:#33332F;--cs-x-b2:#2A2A27;--cs-x-f:#C8C8C2}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]){
-  --cs-wait-b:#5A2427;--cs-wait-f:#FFD9DA;--cs-ing-b:#5A4A12;--cs-ing-f:#FFF0B8;--cs-ing-b2:#3E340E;--cs-chk-b:#5A3712;--cs-chk-f:#FFE0BF;
-  --cs-ok-b:#1D4A2C;--cs-ok-f:#C9F0D5;--cs-sok-b:#1B3A5E;--cs-sok-f:#D3E6FF;--cs-pre-b:#33332F;--cs-pre-f:#E4E4DF;--cs-x-b:#33332F;--cs-x-b2:#2A2A27;--cs-x-f:#C8C8C2}}
+/* 청소 단계 신호등 색(--cs-*)은 바꾸지 않는다: 띠 · 칩(넓은 바탕 아님)이라 154 "띠는 뜻 색 그대로"에 해당, 구분 · 대비 유지(2026-12-09 #296 Actions 실패 4건 중 3건 원인) */
 /* 글꼴: 기기 기본 글꼴(아이폰 · 맥 = SF, 갤럭시 = 시스템) + 숫자 고정폭 */
 body,button,input,select,textarea{font-family:var(--mac-font)}
 body{font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;letter-spacing:-.003em}

@@ -66,9 +66,10 @@
     return false;
   }
   function swapText(t) {
-    let v = t.nodeValue; if (!v || !TEST.test(v) || skipped(t.parentElement)) return;
+    const par = t.parentElement; if (!par || !t.isConnected) return;   // 화면에서 이미 떨어져 나간 글자(다시 그려짐)는 건드리지 않는다
+    let v = t.nodeValue; if (!v || !TEST.test(v) || skipped(par)) return;
     // 영문 화면: 사전 낱말에 이모지가 붙어 있으므로("⚠ 문제 알리기") 쪼개기 전에 문장 전체를 먼저 번역한다
-    if (document.documentElement.lang === "en" && OPS.I18n && OPS.I18n.tr && !t.parentElement.closest("[data-noi18n]")) v = OPS.I18n.tr(v);
+    if (document.documentElement.lang === "en" && OPS.I18n && OPS.I18n.tr && !par.closest("[data-noi18n]")) v = OPS.I18n.tr(v);
     const html = esc(v).replace(RE, (m, k) => '<span class="ei">' + svg(MAP[k]) + '<span class="ei-t">' + m + "</span></span>");
     const tpl = document.createElement("template"); tpl.innerHTML = html;
     t.replaceWith(tpl.content);

@@ -47,8 +47,7 @@ const bg = (page, sel) => page.evaluate(s => { const e = document.querySelector(
     await stages(page);
     await page.evaluate(() => document.querySelector('[data-tab="board"]').click()); await page.waitForTimeout(400);
     const v = await page.evaluate(() => { const g = k => getComputedStyle(document.documentElement).getPropertyValue(k).trim(); const ing = document.querySelector('.cband.cs-ing'); return { wait: g('--cs-wait-b'), ing: g('--cs-ing-b'), ok: g('--cs-ok-b'), anim: ing ? getComputedStyle(ing).animationName : '' }; });
-    // 2026-12-09 대표 결정 154 = 가(색 뜻 그대로, 진하기만 낮춤 — 맥북 디자인): 빨강 · 노랑 · 초록 뜻은 그대로, 연한 값(web.css 맨 끝 묶음)
-    rec('신호등 값(청소 대기 빨강 · 청소 중 노랑 깜빡임 · 입실 가능 초록 — 154 진하기 낮춤)', v.wait.toUpperCase() === '#F9D7D8' && v.ing.toUpperCase() === '#FFEBA3' && v.ok.toUpperCase() === '#C9F0D5' && v.anim === 'opsCleanBlink', JSON.stringify(v));
+    rec('신호등 값(청소 대기 빨강 · 청소 중 노랑 깜빡임 · 입실 가능 형광 초록)', v.wait.toUpperCase() === '#E0262B' && v.ing.toUpperCase() === '#FFD60A' && v.ok.toUpperCase() === '#39FF6A' && v.anim === 'opsCleanBlink', JSON.stringify(v));
     await ctx.close();
   }
   await b.close();

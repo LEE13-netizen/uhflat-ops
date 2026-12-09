@@ -1,5 +1,6 @@
 /* [web] 2026-12-08 「감사 로그」 — 업무 감사 기록 보기 · 찾기 · 내려받기 · 되돌리기(DB 규칙 0039, 설계 docs/업무감사기록-0039-설계.md 5 · 6장)
-   - 보는 사람(결정 31 = 가): OWNER · 책임 매니저 = 이 지점 전체, 부서장 = 자기 부서 기록. 서버 함수 audit_list가 다시 막는다(일반 직원 · 공용 계정 거절)
+   - 보는 사람(2026-12-09 대표 지시 · DB 규칙 0048, 결정 31을 바꿈): OWNER · 책임 매니저 · 프론트 부서장 = 이 지점 전체, 키핑 · 시설 부서장 = 자기 부서 기록.
+     되돌리기 권한(결정 35)은 그대로 — 프론트 부서장도 다른 부서 사람 줄은 [되돌리기]가 없다. 서버 함수 audit_list가 다시 막는다(일반 직원 · 공용 계정 거절)
    - 서버에 audit_list가 없으면(0039 운영 적용 전) 메뉴 단추를 만들지 않는다(빈 단추 금지)
    - [되돌리기](결정 35 = 가): 누른 본인 · 그 줄을 누른 사람 부서의 부서장 · OWNER에게만 보인다. 미리 보기(방법 · 함께 저장한 기록 수) → 확인 → 되돌림.
      서버(audit_undo, 누른 사람 권한)가 권한 · 충돌("그 뒤에 ○○님이 바꿈")을 다시 판정하고, 못 하면 이유를 그대로 보여 준다
@@ -21,7 +22,9 @@
   const addDays = (s, n) => { const t = new Date(s + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
   const fmt = iso => { const t = new Date(new Date(iso).getTime() + 9 * 3600e3); return pad(t.getUTCMonth() + 1) + "-" + pad(t.getUTCDate()) + " " + pad(t.getUTCHours()) + ":" + pad(t.getUTCMinutes()); };
   const PERIODS = [["0", "오늘"], ["1", "어제"], ["7", "7일"], ["30", "30일"], ["x", "직접"]];
-  const st = { avail: null, open: false, rows: [], more: false, busy: false, msg: "", err: false, f: { per: "7", from: "", to: "", dept: "", col: "", room: "", q: "", uid: "" } };
+  // 전체 범위: 서버 답(st.all)이 먼저, 아직 없으면 화면 짐작(OWNER · 책임 매니저 · 프론트 부서장 — 0048)
+  const allOf = me => typeof st.all === "boolean" ? st.all : !!(me.owner || me.lead || (me.head && me.dept === "FO"));
+  const st = { all: null, avail: null, open: false, rows: [], more: false, busy: false, msg: "", err: false, f: { per: "7", from: "", to: "", dept: "", col: "", room: "", q: "", uid: "" } };
 
   const who = r => r.actor_name || (r.actor_kind === "legacy" ? "공용 계정(" + (DEPT[r.actor_dept] || r.actor_dept || "") + ")" : r.actor_kind === "system" ? "시스템" : "알 수 없음");
   const at = (o, p) => p.split(".").reduce((x, k) => (x && typeof x === "object" ? x[k] : undefined), o);
@@ -66,6 +69,7 @@
       const last = append && st.rows.length ? st.rows[st.rows.length - 1].id : null;
       const d = await rpc("audit_list", { p: params(last ? { before_id: last } : null) });
       const rows = (d && d.rows) || [];
+      if (d && typeof d.all === "boolean") st.all = d.all;   // 2026-12-09 DB 규칙 0048: 전체를 볼 수 있는지는 서버가 정한다(OWNER · 책임 매니저 · 프론트 부서장)
       st.rows = append ? st.rows.concat(rows) : rows; st.more = rows.length >= 100; st.msg = keep || ""; st.err = false;
     } catch (e) { st.msg = e.message; st.err = true; }
     st.busy = false; render();
@@ -105,14 +109,15 @@
     const box = document.getElementById("auditPanel"); if (!box || box.hidden) return;
     const f = st.f, me = A(), names = [...new Map(st.rows.filter(r => r.actor_uid).map(r => [r.actor_uid, who(r)])).entries()];
     if (f.uid && !names.some(n => n[0] === f.uid)) names.unshift([f.uid, "고른 사람"]);
-    const scope = me.owner || me.lead ? "이 지점 전체" : (DEPT[me.dept] || me.dept || "") + " 부서 기록(우리 부서 사람이 한 일 + 우리 부서 일을 다른 부서가 한 것)";
+    const all = allOf(me);
+    const scope = all ? "이 지점 전체" : (DEPT[me.dept] || me.dept || "") + " 부서 기록(우리 부서 사람이 한 일 + 우리 부서 일을 다른 부서가 한 것)";
     box.innerHTML = `<div class="sp-head"><b>감사 로그</b><button type="button" class="x2" data-al="close" aria-label="닫기">×</button></div>
       <section class="sp-card"><p class="sp-g"><b>① 찾기</b>(사람 · 날짜 · 객실) → <b>② 줄 확인</b>(누가 · 언제 · 무엇을 · 전 → 후) → <b>③ 필요하면 [되돌리기]</b>. 보는 범위: ${esc(scope)}.${me.owner ? " 로그인 · 직원 관리 기록은 「직원·권한 → 감사 로그」 탭." : ""}</p>
         <div class="sp-tabs" role="group" aria-label="기간">${PERIODS.map(([v, t]) => `<button type="button" data-alp="${v}" aria-pressed="${f.per === v}">${t}</button>`).join("")}</div>
         <form id="alF" class="sp-form" autocomplete="off">
           ${f.per === "x" ? `<label>시작 <input type="date" name="from" value="${esc(f.from || kday())}"></label><label>끝 <input type="date" name="to" value="${esc(f.to || kday())}"></label>` : ""}
           <label>사람 <select name="uid"><option value="">모두</option>${names.map(([u, n]) => `<option value="${esc(u)}" ${f.uid === u ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
-          ${me.owner || me.lead ? `<label>부서 <select name="dept"><option value="">모두</option>${Object.keys(DEPT).map(d => `<option value="${d}" ${f.dept === d ? "selected" : ""}>${DEPT[d]}</option>`).join("")}</select></label>` : ""}
+          ${all ? `<label>부서 <select name="dept"><option value="">모두</option>${Object.keys(DEPT).map(d => `<option value="${d}" ${f.dept === d ? "selected" : ""}>${DEPT[d]}</option>`).join("")}</select></label>` : ""}
           <label>동작 종류 <select name="col"><option value="">모두</option>${COLS.map(([c, n]) => `<option value="${c}" ${f.col === c ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
           <label>객실 <input name="room" value="${esc(f.room)}" maxlength="20" placeholder="예: main-1201"></label>
           <label>찾을 말 <input name="q" value="${esc(f.q)}" maxlength="40" placeholder="동작 · 객실 · 문서"></label>

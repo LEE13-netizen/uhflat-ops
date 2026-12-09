@@ -97,8 +97,11 @@
     },
     async readHidden(bytes, stays) {
       if (!stays) return null;
-      const sheets = await this.hiddenSheets(bytes);
-      if (!sheets) return null;
+      return this.hiddenFrom(await this.hiddenSheets(bytes), stays);
+    },
+    // [web] 2026-12-09 예약표 연동(0045): 숨긴 행 판정만 따로 — 파일 경로(hiddenSheets, 줄 번호 Set)와 연동 경로(스크립트가 보낸 줄 번호 배열)가 같은 판정을 쓴다
+    hiddenFrom(sheets, stays) {
+      if (!sheets || !stays) return null;
       const out = {};
       ["main", "annex"].forEach(src => {
         const S = stays[src]; if (!S) return;
@@ -106,7 +109,7 @@
         if (!names.length) return;
         const latest = names[names.length - 1], all = Object.entries(S.rooms);
         const pick = R => (R.rows && R.rows[latest] !== undefined) ? latest : names.slice().reverse().find(n => R.rows && R.rows[n] !== undefined);
-        const hidNos = all.filter(([, R]) => { const n = pick(R); return !!n && sheets[n].rows.has(R.rows[n] + 1); }).map(([no]) => no);
+        const hidNos = all.filter(([, R]) => { const n = pick(R); return !!n && (sheets[n].rows.has ? sheets[n].rows.has(R.rows[n] + 1) : (sheets[n].rows || []).indexOf(R.rows[n] + 1) >= 0); }).map(([no]) => no);
         const skip = names.some(n => sheets[n].filter) ? "filter" : hidNos.length > all.length * this.HID_MAX ? "many" : "";
         if (!skip) { S.hidRead = true; const hs = new Set(hidNos); all.forEach(([no, R]) => { R.hid = hs.has(no); }); }
         out[src] = { read: !skip, sheet: latest, nos: hidNos.sort((a, c) => +a - +c), skip };
@@ -236,10 +239,10 @@
       ["main", "annex"].forEach(src => {
         const S = stays && stays[src]; if (!S) return;
         Object.entries(S.rooms).forEach(([no, R]) => Object.values(R.cells || {}).forEach(c => {
-          if (c.txt || !c._cm) return;
+          if (c.txt || !(c._cm || c.g)) return;   // [web] 2026-12-09 0045: 연동 경로는 메모 원문 대신 스크립트가 꺼낸 결과(c.g)만 온다
           const ci = CT().stayStart(R, c), co = this.addDays(CT().stayEnd(R, c), 1);
           if (co < from || ci > to) return;
-          const g = CT().guestOf(c._cm); if (!g.name && !g.resNo && !g.phones.length) return;
+          const g = c.g || CT().guestOf(c._cm); if (!g.name && !g.resNo && !g.phones.length) return;
           const room = roomId(bm[src], no), k = room + "|" + ci;
           const o = by.get(k) || { room, ci, out: co, name: "", resNo: "", phones: [] };
           if (co > o.out) o.out = co;

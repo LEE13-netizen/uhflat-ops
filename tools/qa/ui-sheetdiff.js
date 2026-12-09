@@ -1,5 +1,5 @@
 // 청소표와 다름 · 다시 올리기 시험 (2026-12-08 대표 결정 28 · 33, 테스트 데이터 · 12/2) — docs/키핑-청소재실-구조-점검.md 3장
-//   ① 오늘 청소표를 아직 안 올렸으면 배정 단추 아래 "오늘 청소표 아직 안 올림"
+//   ① 오늘 청소표를 아직 안 올렸으면 "오늘 청소표 아직 안 올림"(2026-12-09부터 청소표 카드 연동 줄 한 곳 — 배정 단추 아래 줄과 겹쳐 두 번 뜨던 것을 하나로)
 //   ② 청소표를 다시 올리면: OPS에서 바꾼 담당 중 새 청소표와 다른 방은 청소표대로(담당 기록에 "담당 → 청소표대로"), 이미 시작한 방은 그대로,
 //      같은 이름인 방은 건드리지 않음 · 올리기 결과에 "되돌림 n실(이미 시작한 m실은 그대로)"
 //   ③ 그 뒤 "청소표와 다름 n실" 단추(= 그대로 둔 시작한 방) → 누르면 배정 화면이 열리고 목록이 펴져 있음 · 줄 "청소표 A → 지금 B"
@@ -27,7 +27,7 @@ function sheet(rows) {   // rows = [[호수, 청소, 담당]]
   await p.clock.install({ time: new Date(`${D}T09:10:00+09:00`) }); await p.goto(URL + '#mg'); await p.waitForTimeout(500);
   const k = p.locator('#lock button:visible', { hasText: '관리자' }).first(); if (await k.count()) await k.click(); await p.waitForTimeout(600);
   const tab = async t => { await p.evaluate(x => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); const e = document.querySelector('[data-tab="' + x + '"]'); if (e) e.click(); }, t); await p.waitForTimeout(600); };
-  const top = () => p.evaluate(() => ({ warn: [...document.querySelectorAll('#view .asge-w')].map(e => e.textContent.replace(/\s+/g, ' ').trim()).join(' '), diff: [...document.querySelectorAll('#view [data-asgopen="diff"]')].map(e => e.textContent.replace(/\s+/g, ' ').trim()).join(' ') }));
+  const top = () => p.evaluate(() => ({ warn: [...document.querySelectorAll('#view .asge-w, #view .ctsync.warn')].map(e => e.textContent.replace(/\s+/g, ' ').trim()).join(' '), warnN: (document.getElementById('view').innerText.match(/오늘 청소표 아직 안 올림/g) || []).length, diff: [...document.querySelectorAll('#view [data-asgopen="diff"]')].map(e => e.textContent.replace(/\s+/g, ' ').trim()).join(' ') }));
 
   // 오늘 청소할 방 3개(퇴실 — 배정 화면의 청소할 방 목록에 늘 들어감)를 고른다
   const ids = await p.evaluate(D => { const r = (JSON.parse(localStorage.getItem('opsFrame:v1:roomDays') || '{}')[D] || {}).rooms || {}; return Object.keys(r).filter(k => k.startsWith('main-') && /퇴실/.test(r[k].stay || '')).sort().slice(0, 3); }, D);
@@ -36,7 +36,7 @@ function sheet(rows) {   // rows = [[호수, 청소, 담당]]
   await p.evaluate(async D => { const g = window.__guardRole; window.__guardRole = 'FO'; const St = window.OPS.Store, d = (await St.get('roomDays', D)) || {}; const o = Object.assign({}, d); delete o.id; delete o.assign; if (o.src) { o.src = Object.assign({}, o.src); delete o.src.clean; } await St.set('roomDays', D, o); window.__guardRole = g; }, D);
   await p.reload(); await p.waitForTimeout(800); await tab('svc');
   const t0 = await top();
-  rec('① 오늘 청소표를 안 올렸으면 "오늘 청소표 아직 안 올림"', /오늘 청소표 아직 안 올림/.test(t0.warn), t0.warn || '(없음)');
+  rec('① 오늘 청소표를 안 올렸으면 "오늘 청소표 아직 안 올림"(한 화면에 한 번)', /오늘 청소표 아직 안 올림/.test(t0.warn) && t0.warnN === 1, (t0.warn || '(없음)') + ' · ' + t0.warnN + '번');
 
   // OPS에서 담당을 바꿔 둔다: A = 청소표와 다른 이름(시작 전) · B = 다른 이름 + 청소 시작 · C = 청소표와 같은 이름
   await p.evaluate(async ([D, ids]) => { const S = window.OPS.Svc, St = window.OPS.Store, w = { role: 'HK', name: '시험장', uid: 'u-t1' }, g = window.__guardRole; window.__guardRole = 'HK';

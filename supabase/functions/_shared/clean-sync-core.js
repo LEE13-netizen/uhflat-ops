@@ -48,24 +48,25 @@
   // 방 하나의 청소표 값과 그 지문(FNV-1a 32비트 — 바뀌었는지 보는 용도, 보안 용도 아님)
   const fnv = s => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, "0"); };
   const reqKey = r => r ? r.from + "~" + r.to : "";
-  function roomVals(patch, id) { return { k: patch.cleanSheet[id] || "", a: patch.assign[id] || "", r: reqKey(patch.requests[id]) }; }
-  const hashVals = v => ({ k: v.k ? fnv("k" + v.k) : "", a: v.a ? fnv("a" + v.a) : "", r: v.r ? fnv("r" + v.r) : "" });
+  function roomVals(patch, id) { return { k: patch.cleanSheet[id] || "", a: patch.assign[id] || "", r: reqKey(patch.requests[id]), t: (patch.cleanType || {})[id] || "" }; }
+  const hashVals = v => ({ k: v.k ? fnv("k" + v.k) : "", a: v.a ? fnv("a" + v.a) : "", r: v.r ? fnv("r" + v.r) : "", t: v.t ? fnv("t" + v.t) : "" });   // t = 객실구분(0051)
 
   // prev = 직전에 읽은 같은 날짜 청소표의 방별 지문 { id: {k,a,r} } 또는 null(그 날짜 첫 반영)
   // patch = clean-adapter patchOf 결과 { date, cleanSheet, assign, requests }
   // → { set:{cleanSheet,assign,requests}, del:{…:[ids]}, revert:[ids], seen:{id:{k,a,r}}, changes:[{room, fields}], changed:n }
   function diff(prev, patch) {
-    const F = [["cleanSheet", "k"], ["assign", "a"], ["requests", "r"]];
-    const ids = new Set([...Object.keys(patch.cleanSheet), ...Object.keys(patch.assign), ...Object.keys(patch.requests), ...Object.keys(prev || {})]);
-    const out = { set: { cleanSheet: {}, assign: {}, requests: {} }, del: { cleanSheet: [], assign: [], requests: [] }, revert: [], seen: {}, changes: [], changed: 0 };
+    const F = [["cleanSheet", "k"], ["assign", "a"], ["requests", "r"], ["cleanType", "t"]];
+    const ct = patch.cleanType || {};
+    const ids = new Set([...Object.keys(patch.cleanSheet), ...Object.keys(patch.assign), ...Object.keys(patch.requests), ...Object.keys(ct), ...Object.keys(prev || {})]);
+    const out = { set: { cleanSheet: {}, assign: {}, requests: {}, cleanType: {} }, del: { cleanSheet: [], assign: [], requests: [], cleanType: [] }, revert: [], seen: {}, changes: [], changed: 0 };
     [...ids].sort().forEach(id => {
-      const v = roomVals(patch, id), h = hashVals(v), p = (prev || {})[id] || { k: "", a: "", r: "" };
-      if (v.k || v.a || v.r) out.seen[id] = h;
+      const v = roomVals(patch, id), h = hashVals(v), p = (prev || {})[id] || { k: "", a: "", r: "", t: "" };
+      if (v.k || v.a || v.r || v.t) out.seen[id] = h;
       const fields = [];
       F.forEach(([col, s]) => {
         if (h[s] === (p[s] || "")) return;
         fields.push(col);
-        if (h[s]) out.set[col][id] = col === "cleanSheet" ? patch.cleanSheet[id] : col === "assign" ? patch.assign[id] : { from: patch.requests[id].from, to: patch.requests[id].to };
+        if (h[s]) out.set[col][id] = col === "cleanSheet" ? patch.cleanSheet[id] : col === "assign" ? patch.assign[id] : col === "cleanType" ? ct[id] : { from: patch.requests[id].from, to: patch.requests[id].to };
         else out.del[col].push(id);
       });
       if (!fields.length) return;

@@ -1451,7 +1451,7 @@
         if (!c.date) { msgs.push(`${c.fileName}: 청소표 날짜를 찾지 못했습니다.`); continue; }
         const prev = st.days[c.date] || {};
         const na = Object.keys(c.assign || {}).length, nq = Object.keys(c.requests || {}).length;
-        st.days[c.date] = await saveDay(c.date, prev, Object.assign({ date: c.date, cleanSheet: c.kinds, src: Object.assign({}, prev.src || {}, { clean: { file: c.fileName, at: now } }) }, na ? { assign: c.assign } : {}, { requests: c.requests || {} }));   // [web] 담당 · 재실 요청 시간(청소표)
+        st.days[c.date] = await saveDay(c.date, prev, Object.assign({ date: c.date, cleanSheet: c.kinds, src: Object.assign({}, prev.src || {}, { clean: { file: c.fileName, at: now } }) }, na ? { assign: c.assign } : {}, { requests: c.requests || {} }, Object.keys(c.types || {}).length ? { cleanType: c.types } : {}));   // [web] 담당 · 재실 요청 시간(청소표) · 객실구분(0051, 결정 115)
         let rsMsg = "";
         if (na) { const rs = await asgSheetReset(c.date, c.assign); if (rs.n || rs.keep.length) rsMsg = ` · OPS에서 바꾼 담당 ${rs.n}실을 청소표대로 되돌림${rs.keep.length ? `(이미 시작한 ${rs.keep.length}실은 그대로)` : ""}`; }
         msgs.push(`청소표 ${c.fileName}: ${c.date} ${Object.keys(c.kinds).length}실 청소 유형${na ? ` · 담당 ${na}실(${new Set(Object.values(c.assign).flatMap(splitNames)).size}명)` : " · 담당 칸 비어 있음"}${nq ? ` · 재실 요청 시간 ${nq}실` : ""}${rsMsg}`);
@@ -2471,7 +2471,7 @@
   const ctKind = k => KIND_CLS[k] ? `<span class="kd ${KIND_CLS[k][0]} ctk" title="${esc(kindLabel(k))}"><span class="ctkl">${esc(kindLabel(k))}</span><span class="ctks" aria-hidden="true">${k === "객실청소" ? "퇴실" : k === "전체재실" ? "전체" : "재실"}</span></span>` : esc(k || "");   // 휴대폰은 짧은 이름(퇴실 · 재실 · 전체 — 배정 화면 층별 보기와 같은 말)
   // 짧은 타입: 기준표 한 곳(linenCfg/main.short = { 타입: 짧은 이름 }) → 없으면 앞 4글자. 실제 타입 이름은 저장소에 넣지 않는다(화면에서 넣음)
   const ctTypeFull = x => asgTypeOf(x) || lnTypeOf(x.r);
-  const ctTypeShort = x => { const v = lnShortRaw(lnTypeOf(x.r)).trim() || lnShortRaw(asgTypeOf(x)).trim(); return v ? Array.from(v).slice(0, LN_SHORT_MAX).join("") : Array.from(ctTypeFull(x)).slice(0, 4).join(""); };
+  const ctTypeShort = x => { const sh = sheetTypeOf(x.id); if (sh) return sh; const v = lnShortRaw(lnTypeOf(x.r)).trim() || lnShortRaw(asgTypeOf(x)).trim(); return v ? Array.from(v).slice(0, LN_SHORT_MAX).join("") : Array.from(ctTypeFull(x)).slice(0, 4).join(""); };   // 청소표 객실구분이 있으면 줄이지 않고 그대로
   const ctMemoOf = x => { const m = x.s && x.s.memo; return m && m.text ? String(m.text) : ""; };
   const CT_MEMO_MAX = 300;   // OPS.Svc.setMemo의 clean(…, 300)과 같다
   function ctSort(L) {
@@ -3177,7 +3177,7 @@
 
   // [web] 2026-12-07 청소 정산 자동: 완료를 누르는 순간 화면에 보이는 청소 종류(kChip과 같은 값) · 객실 마스터의 객실구분.
   //   청소 대상 목록에 없는 방은 종류를 추측하지 않고 비운다. 업체는 지점에 한 곳이라 여기 남기지 않는다(정산 화면이 설정에서 읽음)
-  const doneSnapOf = (id, room) => { const x = svcRows().find(y => y.id === id); return { kind: x ? x.kind : "", rtype: (room && room.type) || "", ln: x ? lnPick(x) : null, rc: x && lnPick(x) ? rcPick(x) : null, dirty: !!(x && x.type !== "out" && (st.dirtyPick || {})[id]) }; };   // dirty = [더티룸](2026-12-08, 재실 방만)   // ln = 린넨 투입(기준표 기본값 또는 고친 값, 없으면 null)
+  const doneSnapOf = (id, room) => { const x = svcRows().find(y => y.id === id); return { kind: x ? x.kind : "", rtype: sheetTypeOf(id) || (room && room.type) || "", ln: x ? lnPick(x) : null, rc: x && lnPick(x) ? rcPick(x) : null, dirty: !!(x && x.type !== "out" && (st.dirtyPick || {})[id]) }; };   // dirty = [더티룸](2026-12-08, 재실 방만)   // ln = 린넨 투입(기준표 기본값 또는 고친 값, 없으면 null)
   async function svcAct(act, id, el) {
     const cur = st.svc[id] || null, a = actor(), T = st.rdate, S = OPS.Svc;
     const room = boardM().rooms[id];
@@ -3667,7 +3667,9 @@
   //   저장 형식은 그대로(asg name · to). 두 기기가 같은 방을 동시에 바꾸면 나중 것은 저장하지 않는다(ops_merge_if). 방금 한 것은 되돌릴 수 있다.
   const asgUi = () => (st.role === "HK" || OPS.isMgr(st.role)) && (OPS.Auth ? canAssign() : (OPS.isMgr(st.role) || asgBoss()));
   const ASG_KINDS = ["객실청소", "재실청소", "전체재실"];   // 청소표의 줄 순서
-  const asgTypeOf = x => String((x.r && x.r.type) || "").trim();
+  // [web] 2026-12-09 결정 115 = 가: 그날 청소표 객실구분(cleanType, 시트 글자 그대로)이 있으면 그것 — 없으면 객실 정보 타입
+  const sheetTypeOf = id => { const d = dayDoc(st.rdate); const v = d && d.cleanType && d.cleanType[id]; return v ? String(v).trim() : ""; };
+  const asgTypeOf = x => sheetTypeOf(x.id) || String((x.r && x.r.type) || "").trim();
   const asgTypeShort = t => { const m = String(t || "").match(/^[^\s(（]+/); return m ? m[0].slice(0, 6) : ""; };
   // 사람 칩: 키핑 계정 + 계정이 없는 이름(청소표에만 있는 이름 · 직접 적은 이름)
   const asgPeople = () => { const P = hkPeople().slice(), has = new Set(P.map(u => normName(u.name))); asgNames().forEach(n => { if (!has.has(normName(n))) { has.add(normName(n)); P.push({ uid: "", name: n }); } }); return P; };

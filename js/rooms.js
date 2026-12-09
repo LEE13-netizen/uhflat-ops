@@ -228,7 +228,10 @@
       // [web] 재실 요청 시간 — 청소표 메모/비고
       const requests = {};
       ["main", "annex"].forEach(src => Object.entries((learned.requests || {})[src] || {}).forEach(([no, q]) => { requests[roomId(bm[src], no)] = q; }));
-      return { date, kinds: out, assign, requests, master: learned.master };
+      // [web] 2026-12-09 대표 결정 115 = 가: 청소표 객실구분을 시트 글자 그대로(그날 문서 cleanType) — 표 타입 칸 · 완료 기록 · 청소 정산이 이 값을 먼저 쓴다
+      const types = {};
+      ["main", "annex"].forEach(src => Object.entries((learned.master || {})[src] || {}).forEach(([no, m]) => { if (m && m.label && learned.kinds[src] && learned.kinds[src][no]) types[roomId(bm[src], no)] = String(m.label).slice(0, 40); }));
+      return { date, kinds: out, assign, requests, types, master: learned.master };
     },
 
     // [web] 2026-12-08 0028 예약자 정보: 예약표 칸 메모 → 예약 한 건(객실 · 입실일 · 퇴실일)마다 {name, resNo, phones}.

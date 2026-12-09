@@ -1,6 +1,6 @@
 // 2026-12-04 ERR-067 (대표가 운영에서 발견) — 키핑이 재실 청소를 완료하면 "입실 가능으로 바꿨습니다. 프론트에 바로 알림이 갑니다"가 뜨던 것
 //   재실: "청소 완료"만(입실 가능 · 프론트 알림 문구 없음) · 현황판 칸 색은 파랑(sok)으로 입실 가능(초록 ok)과 구분
-//   퇴실: 지금 그대로(점검 완료 → 입실 가능 · 프론트 알림 · 초록)
+//   퇴실: 지금 그대로(인스펙 완료 → 입실 가능 · 프론트 알림 · 초록)
 const { open, chromium, go, setTime, openStayReq, ctRowsBy } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
 const DAY = '2026-12-02';
@@ -50,7 +50,7 @@ const cell = (page, id) => page.evaluate(k => {
   const btnX = one(await rowOf(p, X).locator('[data-svc="done"]').first().innerText().catch(() => ''));
   await finish(X);
   const dx = await svcDoc(p, X), barX = one(await p.locator('#undoBar').innerText().catch(() => '')), toastX = one(await p.locator('#opsToast').innerText().catch(() => ''));
-  rec('퇴실 흐름 그대로: 단추 "점검 완료 → 입실 가능" · 안내 "입실 가능으로 … 프론트에 바로 알림"', /점검 완료 → 입실 가능/.test(btnX) && !!(dx && dx.done) && /입실 가능으로 바꿨습니다/.test(barX) && /프론트에 바로 알림/.test(barX), `단추 "${btnX}" · "${barX}"`);
+  rec('퇴실 흐름 그대로: 단추 "인스펙 완료 → 입실 가능" · 안내 "입실 가능으로 … 프론트에 바로 알림"', /인스펙 완료 → 입실 가능/.test(btnX) && !!(dx && dx.done) && /입실 가능으로 바꿨습니다/.test(barX) && /프론트에 바로 알림/.test(barX), `단추 "${btnX}" · "${barX}"`);
   rec('퇴실 흐름 그대로: 저장 확인 글에 "프론트에 입실 가능으로 알렸습니다"', /프론트에 입실 가능으로 알렸습니다/.test(toastX), `"${toastX}"`);
   const cx = await chipOf(X);
   rec('퇴실 줄 상태 = "입실 가능" · 초록(ok)', !!cx && cx.t === '입실 가능' && cx.k === 'ok', JSON.stringify(cx));
@@ -97,7 +97,7 @@ const cell = (page, id) => page.evaluate(k => {
   const ctl = await mg.page.evaluate(([w, x]) => { const c = id => { const e = document.querySelector(`.cw[data-room="${id}"]`); return e ? { cls: e.className, say: e.getAttribute('aria-label') || '' } : null; };
     return { w: c(w), x: c(x), txt: (document.getElementById('view').innerText || '').replace(/\s+/g, ' ') }; }, [W, X]);
   rec('운영 상황판: 재실 완료 칸 = cw-sok("재실 청소 완료") · 퇴실 칸 = cw-ok("입실 가능")', !!ctl.w && /\bcw-sok\b/.test(ctl.w.cls) && /재실 청소 완료/.test(ctl.w.say) && !!ctl.x && /\bcw-ok\b/.test(ctl.x.cls) && /입실 가능/.test(ctl.x.say), JSON.stringify([ctl.w, ctl.x]));
-  rec('운영 상황판 범례: "입실 가능"과 "재실 청소 완료"가 따로', /재실 청소 완료/.test(ctl.txt) && !/입실 가능·청소 완료/.test(ctl.txt), ctl.txt.match(/점검 대기 입실 가능[^공]{0,30}/) ? ctl.txt.match(/점검 대기 입실 가능[^공]{0,30}/)[0] : '범례 글 못 찾음');
+  rec('운영 상황판 범례: "입실 가능"과 "재실 청소 완료"가 따로', /재실 청소 완료/.test(ctl.txt) && !/입실 가능·청소 완료/.test(ctl.txt), ctl.txt.match(/인스펙 대기 입실 가능[^공]{0,30}/) ? ctl.txt.match(/인스펙 대기 입실 가능[^공]{0,30}/)[0] : '범례 글 못 찾음');
   rec('화면 오류 없음(프론트 · 키핑 · 관리)', !foErr.length && !hkErr.length && !foErr2.length && !errs(mg.log).length, [...foErr, ...hkErr, ...foErr2, ...errs(mg.log)].slice(0, 3).join(' | ') || '없음');
   await ctx.close();
 

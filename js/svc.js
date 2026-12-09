@@ -41,7 +41,7 @@
     if (row.type === "out") {
       if (s.ext) return "연장·청소 없음";
       if (s.done) return "입실 가능";
-      if (s.cleaned) return "점검 대기";
+      if (s.cleaned) return "인스펙 대기";
       if (s.start) return "청소 중";
       if (s.co) return "퇴실 완료·청소 대기";
       if (foNeeds(row)) return "손님 아직 있음";
@@ -68,7 +68,7 @@
     return false;
   }
 
-  // [web] 프론트가 아직 안 읽은 "입실 가능"(키핑 점검 완료). 기능을 넣기 전(2026-11-26 15:00)에 끝난 객실은 읽은 것으로 본다
+  // [web] 프론트가 아직 안 읽은 "입실 가능"(키핑 인스펙 완료). 기능을 넣기 전(2026-11-26 15:00)에 끝난 객실은 읽은 것으로 본다
   const FOACK_FROM = 1795672800000;
   function foNeedsAck(row) {
     const s = row.s || {};
@@ -325,7 +325,7 @@
     prio: (date, id, cur, actor, time) => write(date, id, cur, { prio: time ? by(actor, { time }) : null }, actor, time ? "우선 준비 " + time : "우선 해제"),
     // 키핑: 퇴실 객실 진행 단계
     start: (date, id, cur, actor) => write(date, id, cur, { start: by(actor), hkAck: by(actor) }, actor, "청소 시작"),   // [web] 시작 = 새 내용도 본 것
-    cleaned: (date, id, cur, actor, snap) => write(date, id, cur, { cleaned: by(actor, Object.assign(doneSnap(snap), lnSnap(snap), rcSnap(snap), lncSnap(snap))) }, actor, "청소 끝·점검 대기" + lnLog(snap)),
+    cleaned: (date, id, cur, actor, snap) => write(date, id, cur, { cleaned: by(actor, Object.assign(doneSnap(snap), lnSnap(snap), rcSnap(snap), lncSnap(snap))) }, actor, "청소 끝·인스펙 대기" + lnLog(snap)),
     setPwGiven: (date, id, cur, actor, on) => write(date, id, cur, { pwGiven: !!on }, actor, on ? "비번 제공 표시" : "비번 제공 해제"),
     // [web] 담당 바꾸기(청소표 담당보다 우선). name "" = 담당 없음, null = 청소표 담당으로 되돌리기
     //   [web] 2026-12-06 to = 계정 목록에서 고른 담당의 계정 id(있을 때만). "내 방"을 이름 글자가 아니라 계정으로 가리는 데 쓴다

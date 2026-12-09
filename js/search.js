@@ -24,7 +24,7 @@
     { id: "roomhist", ko: "객실 이력", en: "Room history", to: { tab: "board" }, sub: ["객실 누르기 › 객실 이력", "Tap a room › Room history"], w: ["호수 히스토리", "히스토리", "객실 히스토리", "방 히스토리", "호수 이력", "방 이력", "객실 기록", "방 기록", "호수 기록", "room history", "room log", "room records"] },
     { id: "stay", ko: "재실(연박) 객실", en: "In-house rooms", to: { tab: "board", bf: "c-stay" }, sub: ["재실", "In-house"], w: ["재실", "연박", "투숙 중", "묵는 방", "in-house", "inhouse", "stay-over", "stayover"] },
     { id: "vip", ko: "VIP 객실", en: "VIP rooms", to: { tab: "board", bf: "c-vip" }, sub: ["VIP", "VIP"], w: ["vip", "브이아이피", "귀빈", "vip 인스펙"] },
-    { id: "ready", ko: "입실 가능 객실", en: "Ready rooms", to: { tab: "board", bf: "c-ready" }, sub: ["입실 가능", "Ready"], w: ["입실 가능", "준비된 방", "준비 끝난 방", "점검 끝난 방", "ready", "inspected rooms"] },
+    { id: "ready", ko: "입실 가능 객실", en: "Ready rooms", to: { tab: "board", bf: "c-ready" }, sub: ["입실 가능", "Ready"], w: ["입실 가능", "준비된 방", "준비 끝난 방", "점검 끝난 방", "인스펙 끝난 방", "ready", "inspected rooms"] },
     { id: "vacant", ko: "공실", en: "Vacant rooms", to: { tab: "board", bf: "c-free" }, sub: ["공실", "Vacant"], w: ["빈 방", "빈방", "빈 객실", "오늘 밤 공실", "남는 방", "vacant", "empty rooms", "free rooms"] },
     // ---- 청소·재실 ----
     { id: "svc", ko: "청소·재실", en: "Cleaning list", to: { tab: "svc" }, w: ["청소", "청소 목록", "오늘 청소", "내 방", "담당 객실", "재실 청소", "퇴실 청소", "청소 시작", "청소 완료", "청소 시간", "하우스키핑", "cleaning", "housekeeping", "my rooms", "clean"] },

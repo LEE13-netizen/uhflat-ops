@@ -52,7 +52,7 @@ async function step(id, fn) { if (process.env.ONLY && !new RegExp(process.env.ON
     rec('A2 키핑 화면에 새 퇴실이 보이는가', /본관 206|206/.test(t) ? 'PASS' : 'FAIL', '할 청소 목록에 206 ' + (/blinkrow|pend/.test(blink) ? '(깜빡임 = 새로 온 것)' : '(깜빡임 없음)'));
     await shot('A2-hk-svc');
   });
-  await step('A3 키핑 청소 시작~점검 완료(목록에서)', async () => {
+  await step('A3 키핑 청소 시작~인스펙 완료(목록에서)', async () => {
     const row = () => cur.locator('.srow', { hasText: '본관 206' }).first();
     let n0 = taps;
     if (await row().locator('[data-svc="ack"]').count()) await tap(row().locator('[data-svc="ack"]'));
@@ -61,7 +61,7 @@ async function step(id, fn) { if (process.env.ONLY && !new RegExp(process.env.ON
     if (await row().locator('[data-svc="cleaned"]').count()) await tap(row().locator('[data-svc="cleaned"]'));
     await tap(row().locator('[data-svc="done"]'));
     const d = await svcDoc('main-206');
-    rec('A3 키핑 청소 시작~점검 완료(목록에서)', d && d.done && d.start && d.cleaned ? 'PASS' : 'FAIL', `시작 ${!!(d && d.start)} · 청소 끝 ${!!(d && d.cleaned)} · 입실 가능 ${!!(d && d.done)}. "확인"을 먼저 눌러야 시작 버튼이 보임: ${needAck ? '예(+1탭)' : '아니오'}`);
+    rec('A3 키핑 청소 시작~인스펙 완료(목록에서)', d && d.done && d.start && d.cleaned ? 'PASS' : 'FAIL', `시작 ${!!(d && d.start)} · 청소 끝 ${!!(d && d.cleaned)} · 입실 가능 ${!!(d && d.done)}. "확인"을 먼저 눌러야 시작 버튼이 보임: ${needAck ? '예(+1탭)' : '아니오'}`);
   });
   await step('A4 프론트가 입실 가능을 알아차리는가', async () => {
     await as('fo', '2026-12-02T10:20:00+09:00');

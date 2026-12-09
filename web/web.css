@@ -887,7 +887,7 @@ body.ctltv .ctl-ov{display:none}   /* TV = 고정 4구역만(숫자 타일은 PC
 @media(max-width:600px){.hstrip{flex-wrap:wrap}.hs-t{flex-basis:calc(100% - 90px)}.hs-go{margin-left:auto}.nx-no{font-size:32px}.nx-a .btn.main{flex:1}}
 body.simple .nx-t p{font-size:21px}body.simple .nx-no{font-size:42px}
 /* ===== [web] 2026-11-29 상태 색 통일(어느 부서 화면이든 같은 상태 = 같은 색) =====
-   기준 = 현황판 청소 단계 색(--cs-*: 퇴실 전 · 청소 대기 · 청소 중 · 점검 대기 · 입실 가능 · 청소 X).
+   기준 = 현황판 청소 단계 색(--cs-*: 퇴실 전 · 청소 대기 · 청소 중 · 인스펙 대기 · 입실 가능 · 청소 X).
    숙박 종류(퇴실·입실·퇴·입·재실·공실)는 칸 왼쪽 띠 색(--outc · --ok · --accent)으로 따로. 두 묶음은 서로 다른 색을 쓴다 */
 .chip.cs{background:var(--csb);color:var(--csf);border:0;font-weight:700}
 .srow:has(.chip.cs-pre){border-left-color:var(--cs-pre-b)}.srow:has(.chip.cs-wait){border-left-color:var(--cs-wait-b)}
@@ -898,7 +898,7 @@ body.simple .nx-t p{font-size:21px}body.simple .nx-no{font-size:42px}
 ol.steps li.past i,ol.steps li.now i{background:var(--csb);border-color:var(--csf);color:var(--csf)}
 ol.steps li.now i{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--csf)}
 ol.steps li.past:not(:last-child)::after{background:var(--line)}
-/* 입실 준비 막대: 입실 가능 · 청소 중·점검 대기 · 청소 대기 · 퇴실 전 */
+/* 입실 준비 막대: 입실 가능 · 청소 중·인스펙 대기 · 청소 대기 · 퇴실 전 */
 .rs-ready{background:var(--cs-ok-b)}.rs-clean{background:var(--cs-ing-b)}.rs-wait{background:var(--cs-wait-b)}.rs-pre{background:var(--cs-pre-b)}
 /* 운영 상황판 객실 칸·단계(다크 판 위에서도 같은 색) */
 .cw-out{background:var(--cs-pre-b);color:var(--cs-pre-f);border-color:transparent}
@@ -919,7 +919,7 @@ ol.steps li.past:not(:last-child)::after{background:var(--line)}
 .ctl-pp.cw-stay{box-shadow:inset 4px 0 0 var(--accent)}
 /* ===== [web] 2026-11-29 상태 색 = 신호등 규칙(사용자 지시) =====
    누구나 일상에서 쓰는 규칙: 빨강 = 아직 안 됨(팔 수 없음) · 노랑 = 진행 중 · 초록 = 됨.
-   퇴실 후 청소 전(청소 대기) 빨강 · 청소 중 노랑(깜빡임) · 점검 대기 주황 · 입실 가능 형광 초록 · 퇴실 전(손님 있음) 회색 · 청소 X 회색 빗금.
+   퇴실 후 청소 전(청소 대기) 빨강 · 청소 중 노랑(깜빡임) · 인스펙 대기 주황 · 입실 가능 형광 초록 · 퇴실 전(손님 있음) 회색 · 청소 X 회색 빗금.
    주간·야간·운영 상황판 어디서나 같은 값(테마로 바뀌지 않음). 색만 쓰지 않고 기호(○●◐◎✓✕)·글자와 함께 */
 :root,:root[data-theme=dark],:root[data-theme=light]{
   --cs-pre-b:#D6D6D2;--cs-pre-f:#2B2B29;

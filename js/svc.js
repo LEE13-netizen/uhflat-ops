@@ -18,7 +18,8 @@
     const r = (day.rooms || {})[id] || null;
     const ck = (day.cleanSheet || {})[id];
     if (!r && !ck) return null;
-    return Object.assign({ stay: "", clean: "" }, r || {}, ck ? { clean: ck } : {});
+    // [web] 2026-12-09 대표 지시 "퇴실청소도 동일하게 넣어줘": 예약표 상태가 없는 방은 청소표 "객실청소"를 퇴실로 본다(청소표에 있는 방은 같은 줄로)
+    return Object.assign({ stay: !r && ck === "객실청소" ? "퇴실" : "", clean: "" }, r || {}, ck ? { clean: ck } : {});
   }
 
   // 재실 회신이 키핑 일감인지

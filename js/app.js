@@ -1144,7 +1144,9 @@
     const r = (d.rooms || {})[id] || null;
     const ck = (d.cleanSheet || {})[id];
     if (!r && !ck) return null;
-    return withFix(Object.assign({ stay: "", clean: "", flags: [] }, r || {}, ck ? { clean: ck, cleanFromSheet: true } : {}), d[fixKey(id)]);
+    // [web] 2026-12-09 대표 지시(Ops 전달) "퇴실청소도 동일하게 넣어줘": 예약표 상태가 없는 방(오늘 예약표 미반영)은 청소표 "객실청소"를 퇴실로 본다
+    //   → 청소표의 퇴실 방이 「청소 · 재실」 표 · 키핑 목록에서 빠지지 않는다. 예약표 상태가 있으면 지금처럼 예약표 기준(어긋날 때 어느 쪽인지는 대표 질문 116)
+    return withFix(Object.assign({ stay: !r && ck === "객실청소" ? "퇴실" : "", clean: "", flags: [] }, r || {}, ck ? { clean: ck, cleanFromSheet: true } : {}), d[fixKey(id)]);
   }
   // [web] 2026-12-04 성함이 다른 연박(앞뒤 예약이 다른데 예약표는 이어짐) = "확인 필요"(ask). 연박으로 확정하지 않는다.
   //   프론트·관리자가 "실제 퇴실 / 연박 맞음"을 누르면 그날 문서(roomDays)에 "fix:<객실>" 칸으로 남는다 { v: "out"|"stay", at, by, uid }

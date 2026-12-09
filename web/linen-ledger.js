@@ -1,0 +1,144 @@
+/* [web] 2026-12-09 린넨 폐기 장부 화면(설계 docs/키핑-린넨세탁-고도화-설계.md 2장 · DB 규칙 0042 linen_log — 운영 적용 2026-12-09)
+   - 키핑 직원(개인 계정): [폐기 적기] → 품목 1 → 수량(기본 1) → 사유 1 → [저장]. 글 입력 0칸.
+   - 확인하는 사람(키핑 부서장 · OWNER · 프론트 책임 매니저, 결정 54 · 57): "폐기 확인 대기 n건" → [모두 확인] 1번, 틀린 건만 [돌려보내기] + 사유.
+   - 되돌리기(결정 61 · 62): 기록은 지우지 않고 "취소" 줄을 더한다. 적은 본인은 확인 전까지, 부서장은 언제나. 취소의 취소는 서버가 막는다.
+   - 저장 창구: 로그인(OPS.SB)이 있으면 서버 표 linen_log(지점 · 작성자 · 시각은 서버가 채움, 서버 규칙이 마지막 관문).
+     로그인이 없는 시험판은 이 기기 저장(opsFrame:v1:linenLog) + 같은 규칙 흉내.
+   - 화면 코드(DOM · 이벤트)는 js/app.js의 연결 몇 줄만. 이 파일은 저장 · 상태 계산 · HTML 글자. 손님 정보 칸 없음(0028 조건 3) */
+(function (G) {
+  const OPS = G.OPS = G.OPS || {};
+  const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const ITEMS = [["large", "큰수건"], ["small", "작은수건"], ["cover_m", "매트리스 커버"], ["cover_d", "이불 커버"], ["cover_p", "베개 커버"]];
+  const WHYS = [["dirty", "오염"], ["torn", "찢어짐"], ["stain", "변색"], ["foreign", "남의 것"]];
+  const NAME = Object.fromEntries(ITEMS.concat(WHYS));
+  const LATE_H = 24;   // 확인 없이 24시간 넘으면 붉게(설계 2-3)
+  const K = "opsFrame:v1:linenLog";
+  const LONG = /(\+?\d[\d \-().]*\d)/g;
+  const longDigits = t => { if (!t) return false; const s = String(t).replace(/\d{4}-\d{2}-\d{2}/g, " "); let m; LONG.lastIndex = 0; while ((m = LONG.exec(s))) if (m[1].replace(/\D/g, "").length >= 9) return true; return false; };
+
+  // ---------- 상태 계산(서버 · 이 기기 같은 계산) ----------
+  // rows = 보이는 줄 전부. 폐기 기입마다 { row, st: wait|ok|back|void, by: 처리 줄, voidable } 을 만든다
+  function states(rows) {
+    const L = (rows || []).slice().sort((a, b) => (a.at < b.at ? -1 : 1)), refs = {};
+    L.forEach(r => { if (r.ref) (refs[r.ref] || (refs[r.ref] = [])).push(r); });
+    const voided = id => (refs[id] || []).some(x => x.kind === "void");
+    return L.filter(r => r.kind === "discard").map(r => {
+      if (voided(r.id)) return { row: r, st: "void" };
+      const live = (refs[r.id] || []).filter(x => (x.kind === "ok" || x.kind === "back") && !voided(x.id)).pop();
+      return { row: r, st: live ? live.kind : "wait", by: live || null };
+    });
+  }
+  const hoursSince = (at, now) => (now - new Date(at).getTime()) / 3600000;
+
+  // ---------- 저장 창구 ----------
+  function korErr(e) {
+    const m = String((e && e.message) || e || ""), code = e && e.code;
+    const msg = code === "42501" || /row-level security|permission denied|권한|개인 계정|부서장/.test(m) ? (/[가-힣]/.test(m) ? m : "이 일은 권한이 있는 직원만 할 수 있습니다.")
+      : code === "22023" || /긴 숫자|이미|취소/.test(m) ? m
+      : /Failed to fetch|NetworkError|network/i.test(m) ? "저장하지 못했습니다 — 인터넷 연결을 확인한 뒤 다시 눌러 주세요." : "저장하지 못했습니다 — " + m;
+    const x = new Error(msg); x.ko = true; x.code = code; return x;
+  }
+  // me = { uid, name, dept, owner, head, lead, personal } (화면이 넘김). 시험판의 규칙 흉내에만 쓴다 — 서버에서는 서버가 정한다
+  function api(me) {
+    const SB = OPS.SB;
+    if (SB && typeof SB.from === "function") return {
+      mode: "server",
+      async list(sinceIso) {
+        const { data, error } = await SB.from("linen_log").select("id, b, kind, ref, item, qty, why, room, note, by_uid, by_name, by_dept, at").gte("at", sinceIso).order("at").limit(2000);
+        if (error) throw korErr(error); return data || [];
+      },
+      async add(x) {
+        const { data, error } = await SB.from("linen_log").insert(x).select("id, b, kind, ref, item, qty, why, room, note, by_uid, by_name, by_dept, at").single();
+        if (error) throw korErr(error); return data;
+      }
+    };
+    const load = () => { try { return JSON.parse(localStorage.getItem(K) || "[]") || []; } catch (e) { return []; } };
+    const save = L => localStorage.setItem(K, JSON.stringify(L));
+    const deny = m => { const e = new Error(m); e.code = "42501"; throw korErr(e); };
+    const bad = m => { const e = new Error(m); e.code = "22023"; throw korErr(e); };
+    const reviewOk = () => !!(me.owner || (me.personal && me.dept === "HK" && me.head) || (me.personal && me.dept === "FO" && me.lead) || me.local);
+    const cfgOk = () => !!(me.owner || (me.dept === "HK" && me.head) || me.local);
+    const readAll = () => !!(me.owner || (me.personal && me.dept === "HK" && (me.head || me.lead)) || reviewOk());
+    return {
+      mode: "local",
+      async list(sinceIso) {
+        const L = load().filter(r => r.at >= sinceIso);
+        if (readAll()) return L;
+        const mine = new Set(L.filter(r => r.by_uid === me.uid).map(r => r.id));
+        return L.filter(r => r.by_uid === me.uid || (r.ref && mine.has(r.ref)));
+      },
+      async add(x) {
+        const L = load(), r = Object.assign({ id: "ll-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: new Date().toISOString(), by_uid: me.uid, by_name: me.name || "", by_dept: me.dept || "" }, x);
+        if (longDigits(r.note)) bad('"사유" 칸에 전화번호 · 예약번호 같은 긴 숫자를 적을 수 없습니다');
+        if (r.kind === "discard") { if (!((me.personal && me.dept === "HK") || me.owner || me.local)) deny("폐기는 키핑 개인 계정으로 적습니다"); }
+        else {
+          const t = L.find(y => y.id === r.ref); if (!t) bad("가리키는 폐기 기록이 없습니다");
+          r.b = t.b; const voided = id => L.some(v => v.ref === id && v.kind === "void");
+          if (r.kind === "ok" || r.kind === "back") {
+            if (t.kind !== "discard") bad("확인 · 돌려보내기는 폐기 기입에만 합니다");
+            if (!reviewOk()) deny("폐기 확인은 키핑 부서장 · 프론트 책임 매니저 · OWNER가 합니다");
+            if (voided(t.id)) bad("취소된 폐기 기록입니다");
+            const live = L.find(y => y.ref === t.id && (y.kind === "ok" || y.kind === "back") && !voided(y.id));
+            if (live) bad(`이미 ${live.kind === "ok" ? "확인" : "돌려보냄"} 처리된 기록입니다 — 먼저 그 처리를 취소하세요`);
+            if (r.kind === "back" && !r.note) bad("돌려보낼 때는 사유를 적습니다");
+          } else {
+            if (t.kind === "void") bad("취소를 다시 취소할 수 없습니다");
+            if (voided(t.id)) bad("이미 취소된 기록입니다");
+            const handled = L.some(y => y.ref === t.id && (y.kind === "ok" || y.kind === "back") && !voided(y.id));
+            if (!cfgOk() && !(t.by_uid === me.uid && (t.kind !== "discard" || !handled))) deny(t.kind === "discard" ? "확인된 폐기는 키핑 부서장이 취소합니다" : "이 처리는 처리한 사람이나 키핑 부서장이 취소합니다");
+          }
+        }
+        L.push(r); save(L); return r;
+      }
+    };
+  }
+
+  // ---------- 그리기(HTML 글자) ----------
+  const ago = (at, now) => { const h = hoursSince(at, now); return h < 1 ? Math.max(1, Math.round(h * 60)) + "분 전" : h < 48 ? Math.round(h) + "시간 전" : Math.round(h / 24) + "일 전"; };
+  const line = (r, roomNo) => `${r.room ? `<b data-noi18n>${esc(roomNo ? roomNo(r) : r.room)}</b> · ` : ""}<span>${esc(NAME[r.item] || r.item)}</span> <b data-noi18n>${r.qty}</b><span>장</span> · <span>${esc(NAME[r.why] || r.why)}</span>`;
+  // c = { rows, now, can: { write, review, cfg }, uid, roomNo, busy, msg }
+  function card(c) {
+    const S = states(c.rows), now = c.now, wait = S.filter(s => s.st === "wait"), mine = S.filter(s => s.row.by_uid === c.uid);
+    const ym = new Date(now).toISOString().slice(0, 7), month = {};
+    S.filter(s => s.st === "ok" && String(s.row.at).slice(0, 7) === ym).forEach(s => { month[s.row.item] = (month[s.row.item] || 0) + s.row.qty; });
+    const monthTxt = ITEMS.filter(([k]) => month[k]).map(([k, n]) => `${n} ${month[k]}`).join(" · ") || "없음";
+    const late = wait.filter(s => hoursSince(s.row.at, now) > LATE_H).length;
+    const row = (s, acts) => `<li class="lgrow${s.st === "wait" && hoursSince(s.row.at, now) > LATE_H ? " late" : ""}"><span>${line(s.row, c.roomNo)} <span class="sub">${esc(s.row.by_name || "")} · ${esc(ago(s.row.at, now))}</span>${s.st === "back" && s.by ? ` <span class="warnt">돌려보냄: ${esc(s.by.note || "")}</span>` : s.st === "ok" ? ` <span class="okt">확인됨</span>` : s.st === "void" ? ` <span class="sub">취소됨</span>` : ""}</span>${acts}</li>`;
+    const reviewBox = c.can.review ? (wait.length
+      ? `<div class="lgwait"><p class="lnwarn" role="status">폐기 확인 대기 <b>${wait.length}</b>건${late ? ` · <b>${late}</b>건은 ${LATE_H}시간 넘음` : ""} — 맞으면 [모두 확인], 틀린 건만 [돌려보내기].</p>
+        <ul class="lglist">${wait.map(s => row(s, `<button type="button" class="btn sm" data-lgback="${esc(s.row.id)}">돌려보내기</button>`)).join("")}</ul>
+        <div class="acts"><button type="button" class="btn main" data-lgall="1"${c.busy ? " disabled" : ""}>모두 확인 (${wait.length}건)</button></div></div>`
+      : `<p class="okline">확인할 폐기가 없습니다.</p>`) : "";
+    const canVoid = s => s.st !== "void" && (c.can.cfg || (s.row.by_uid === c.uid && s.st !== "ok"));
+    const recent = (c.can.review ? S.filter(s => s.st !== "wait") : mine).slice(-15).reverse();
+    return `<section class="card" id="lgCard"><h2>폐기 <small>(폐수건 · 찢어진 커버)</small></h2>
+      <p class="sub hint">버릴 린넨을 발견하면 [폐기 적기] → 품목 · 수량 · 사유를 누릅니다(글 입력 없음). 부서장이 확인하면 폐기 합계에 들어갑니다.</p>
+      ${c.msg ? `<p class="msg" role="status">${esc(c.msg)}</p>` : ""}
+      ${c.can.write ? `<div class="acts"><button type="button" class="btn main" data-lgnew="1">폐기 적기</button></div>` : ""}
+      ${reviewBox}
+      <p class="lgmon">이번 달 확인된 폐기: <b data-noi18n>${esc(monthTxt)}</b></p>
+      ${recent.length ? `<details class="hfold"><summary>${c.can.review ? "최근 처리" : "내가 적은 폐기"} ${recent.length}건</summary><ul class="lglist">${recent.map(s => row(s, canVoid(s) ? `<button type="button" class="btn sm" data-lgvoid="${esc(s.row.id)}">취소</button>` : "")).join("")}</ul></details>` : ""}
+    </section>`;
+  }
+  // 단순 화면(키핑 직원)용 "내 폐기" 한 묶음: 확인 대기 · 돌려보냄이 있을 때만(빈 묶음 금지). 돌려보냄 사유를 적은 사람에게 보인다(설계 2-3)
+  function mine(c) {
+    const S = states(c.rows).filter(s => s.row.by_uid === c.uid && (s.st === "wait" || s.st === "back")).slice(-8).reverse();
+    if (!S.length) return "";
+    const back = S.filter(s => s.st === "back").length, wait = S.length - back;
+    return `<details class="fsfold lgmine"${back ? " open" : ""}><summary><span>내가 적은 폐기</span>${wait ? ` <span>확인 대기</span> <b>${wait}</b>` : ""}${back ? ` <span class="warnt">돌려보냄 ${back}</span>` : ""}</summary><ul class="lglist">${S.map(s => `<li class="lgrow"><span>${line(s.row, c.roomNo)}${s.st === "back" && s.by ? ` <span class="warnt">돌려보냄: ${esc(s.by.note || "")}</span>` : ` <span class="sub">확인 대기</span>`}</span>${s.st === "wait" ? `<button type="button" class="btn sm" data-lgvoid="${esc(s.row.id)}">취소</button>` : ""}</li>`).join("")}</ul></details>`;
+  }
+  // 적기 창. d = { item, qty, why, room, roomTxt, last }
+  function dlg(d) {
+    const order = ITEMS.slice().sort((a, b) => (a[0] === d.last ? -1 : b[0] === d.last ? 1 : 0));
+    const chip = (attr, L, cur) => L.map(([k, n]) => `<button type="button" class="lgchip${cur === k ? " on" : ""}" ${attr}="${k}" aria-pressed="${cur === k}">${n}</button>`).join("");
+    const ok = d.item && d.why && d.qty >= 1;
+    return `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>폐기 적기</h3>
+      ${d.roomTxt ? `<p class="fsttl"><b data-noi18n>${esc(d.roomTxt)}</b></p>` : `<p class="sub">객실 밖(린넨실 등)에서 발견했으면 객실 없이 적습니다.</p>`}
+      <p class="fsttl">① 품목</p><div class="chips lgchips" role="group" aria-label="품목">${chip("data-lgi", order, d.item)}</div>
+      <p class="fsttl">② 수량</p><div class="lnr"><span></span><button type="button" class="btn lnpm" data-lgq="-1" aria-label="하나 줄이기">−</button><b data-noi18n>${d.qty}</b><button type="button" class="btn lnpm" data-lgq="1" aria-label="하나 늘리기">+</button></div>
+      <p class="fsttl">③ 사유</p><div class="chips lgchips" role="group" aria-label="사유">${chip("data-lgw", WHYS, d.why)}</div>
+      <div class="acts dacts"><button type="button" class="btn main" data-lgsave="1"${ok ? "" : " disabled"}>${ok ? "저장" : !d.item ? "품목을 고르세요" : "사유를 고르세요"}</button></div>`;
+  }
+  const savedTxt = d => `${NAME[d.item]} ${d.qty}장 폐기를 적었습니다. 부서장이 확인하면 반영됩니다.`;
+  OPS.LinenLedger = { ITEMS, WHYS, NAME, LATE_H, states, api, card, mine, dlg, savedTxt, longDigits, hoursSince };
+})(typeof window !== "undefined" ? window : globalThis);

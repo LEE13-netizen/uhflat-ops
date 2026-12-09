@@ -2184,6 +2184,10 @@
       const spk = OPS.HkLinen && (b === st.rb || b === "all") && hkUseCan() && (!OPS.Auth || OPS.Auth.owner || OPS.Auth.head || OPS.Auth.lead) ? OPS.HkLinen.spikeDays(st.snaps) : 0;
       if (spk) G.push({ k: "lnspk", label: "린넨 사용량이 튄 날", n: spk, agg: true, items: [{ no: spk + "일", t: `린넨 사용량이 튄 날 ${spk}일(최근 14일)`, why: "점유 객실당 수건이 평소(최근 28일 가운데 값)보다 1.3배 넘게 많거나 0.7배보다 적은 날입니다. 미입력 · 고침이 많았는지 먼저 봅니다.",
         btn: `<button type="button" class="btn main" data-tab="desk">린넨 사용량 보기</button>`, sub: "재고 화면 「린넨 사용량」", q: qBtn(`data-tab="desk"`, "보기") }] });
+      // [web] 2026-12-09 수건이 덜 돌아온 주(149 = 가 — 투입 − 회수가 앞 4주 평균보다 큼). 키핑 부서장 · 책임 · OWNER만, 없으면 묶음 없음
+      const gap = OPS.HkLinen && OPS.HkLinen.gapAlert && (b === st.rb || b === "all") && hkUseCan() && (!OPS.Auth || OPS.Auth.owner || OPS.Auth.head || OPS.Auth.lead) ? OPS.HkLinen.gapAlert(st.snaps, OPS.HkLinen.todayOf()) : null;
+      if (gap) G.push({ k: "lngap", label: "수건이 덜 돌아온 주", n: 1, agg: true, items: [{ no: gap.gap + "장", t: `수건이 덜 돌아온 주 ${gap.label} · 투입 − 회수 ${gap.gap}장(앞 ${gap.n}주 평균 ${gap.avg}장)`, why: "룸메이드가 센 투입과 회수의 차이입니다. 회수를 빠뜨렸는지 · 수건이 객실 밖으로 나갔는지 확인합니다(창고 실제 수량과는 대조하지 않음).",
+        btn: `<button type="button" class="btn main" data-tab="desk">주별 보기</button>`, sub: "재고 화면 「린넨 사용량」 [주]", q: qBtn(`data-tab="desk"`, "보기") }] });
       // [web] 2026-12-09 폐기 확인 대기(설계 2-3): 확인하는 사람에게만, 24시간 넘은 건이 있으면 그 수를 함께
       if (OPS.LinenLedger && (b === st.rb || b === "all") && lgCan().review) { lgLoad(); const W = lgWait(), late = W.filter(s => OPS.LinenLedger.hoursSince(s.row.at, Date.now()) > OPS.LinenLedger.LATE_H).length;
         if (W.length) G.push({ k: "lgwait", label: "폐기 확인 대기", n: W.length, agg: true, items: [{ no: W.length + "건", t: `폐기 확인 대기 ${W.length}건${late ? ` · ${late}건은 24시간 넘음` : ""}`, why: "직원이 적은 폐기입니다. 맞으면 [모두 확인], 틀린 건만 [돌려보내기]. 확인해야 폐기 합계에 들어갑니다.",

@@ -1,0 +1,105 @@
+// 2026-12-09 린넨 폐기 장부 화면(설계 docs/키핑-린넨세탁-고도화-설계.md 2장 · DB 규칙 0042 linen_log) — 시험판은 이 기기 저장 + 서버 규칙 흉내
+//   ① 키핑(시험판 = 부서장 권한): 재고 화면 「폐기」 · [폐기 적기] → 품목 · 수량 · 사유(글 입력 0) → 저장 = 자기 확인까지(합계에 바로)
+//   ② 키핑 일반 계정: 적기만 · 확인 단추 없음 · 내 기록만 보임 · 확인 전 [취소] 가능 · 단순 화면 아래 [🗑 폐기 적기]
+//   ③ 프론트 책임 계정: "폐기 확인 대기 n건" · [모두 확인] 1번 → 이번 달 합계 · [돌려보내기] + 사유 → 적은 직원에게 "돌려보냄: 사유"
+//   ④ 프론트 일반 계정: 카드 없음 · 서버 규칙 흉내가 확인을 거절
+//   ⑤ 24시간 넘은 대기 = 붉은 줄 · 키핑 부서장 "다음 할 일"에 "폐기 확인 대기"
+//   자료는 지어낸 값
+const { open, chromium, go } = require('./ui-common.js');
+const D = '2026-12-02';
+const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${String(note == null ? '' : note).replace(/\s+/g, ' ').slice(0, 300)}`); };
+const errs = log => log.filter(x => /pageerror|^error/.test(x));
+const closeDlg = page => page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });
+const toastT = p => p.locator('#opsToast.on').textContent().catch(() => '');
+const card = p => p.evaluate(() => { const c = document.getElementById('lgCard'); if (!c) return null; c.querySelectorAll('details').forEach(d => { d.open = true; });
+  return { t: c.textContent.replace(/\s+/g, ' ').trim(), newBtn: !!c.querySelector('[data-lgnew]'), all: (c.querySelector('[data-lgall]') || {}).textContent || '', backs: c.querySelectorAll('[data-lgback]').length, voids: c.querySelectorAll('[data-lgvoid]').length, late: c.querySelectorAll('.lgrow.late').length }; });
+const logRows = p => p.evaluate(() => JSON.parse(localStorage.getItem('opsFrame:v1:linenLog') || '[]'));
+// 시험에서는 로그인 대신 OPS.Auth를 바꿔 끼운다 → 실제 로그인처럼 화면을 다시 그리게 저장 하나를 흘린다(ui-linen-spike와 같은 방식)
+const auth = async (p, o) => { await p.evaluate(o => { window.OPS.Auth = Object.assign({ kind: 'personal', role: 'staff', owner: false, head: false, lead: false, admin: false, allowed: [o.dept], lock() {} }, o); }, o);
+  await p.evaluate(async () => { const g = window.__guardRole; window.__guardRole = 'MG'; await window.OPS.Store.set('ooo', 'zz-0', { on: false, roomId: 'zz-0', at: Date.now() }); window.__guardRole = g || ''; }); await p.waitForTimeout(400); await closeDlg(p); };
+const reload = async (p, tab) => { await p.reload(); await p.waitForTimeout(900); await closeDlg(p); if (tab) { await go(p, tab); await p.waitForTimeout(700); } };
+const mineT = p => p.evaluate(() => { const m = document.querySelector('.lgmine'); if (!m) return null; m.open = true; return { t: m.textContent.replace(/\s+/g, ' ').trim(), voids: m.querySelectorAll('[data-lgvoid]').length }; });
+async function write(p, item, qty, why) {
+  await closeDlg(p);
+  const nb = p.locator('#lgCard [data-lgnew], .fsbar [data-lgnew]').first(); await nb.waitFor({ timeout: 5000 }); await nb.click(); await p.waitForTimeout(300);
+  await p.locator(`#dlg [data-lgi="${item}"]`).click();
+  for (let i = 1; i < qty; i++) await p.locator('#dlg [data-lgq="1"]').click();
+  await p.locator(`#dlg [data-lgw="${why}"]`).click();
+  await p.locator('#dlg [data-lgsave]').click(); await p.waitForTimeout(500);
+}
+(async () => {
+  const b = await chromium.launch();
+  const { ctx, page, log } = await open(b, { role: 'hk', time: D + 'T13:00:00+09:00' });
+  await reload(page, 'desk');
+  let c = await card(page);
+  rec('①-1 재고 화면에 「폐기 (폐수건 · 찢어진 커버)」 카드 · [폐기 적기]', c && /폐기 \(폐수건 · 찢어진 커버\)/.test(c.t) && c.newBtn, c && c.t.slice(0, 120));
+  await page.locator('#lgCard [data-lgnew]').click(); await page.waitForTimeout(300);
+  const dg = await page.evaluate(() => { const d = document.getElementById('dlg'); return { open: d.open, inputs: d.querySelectorAll('input, textarea').length, save: (d.querySelector('[data-lgsave]') || {}).textContent, dis: (d.querySelector('[data-lgsave]') || {}).disabled, chipsH: [...d.querySelectorAll('.lgchip')].map(x => Math.round(x.getBoundingClientRect().height)) }; });
+  rec('①-2 적기 창: 글 입력 칸 0 · 품목 · 사유 단추 44px 이상 · 고르기 전 [저장] 막힘("품목을 고르세요")', dg.open && dg.inputs === 0 && dg.chipsH.every(h => h >= 44) && dg.dis && /품목을 고르세요/.test(dg.save), JSON.stringify(dg));
+  await closeDlg(page);
+  await write(page, 'large', 2, 'torn');
+  let L = await logRows(page), tt = await toastT(page); c = await card(page);
+  rec('①-3 시험판 키핑(부서장 권한): 저장 = 폐기 + 자기 확인 2줄 · 이번 달 합계 "큰수건 2"', L.length === 2 && L[0].kind === 'discard' && L[0].qty === 2 && L[0].why === 'torn' && L[1].kind === 'ok' && L[1].ref === L[0].id && /큰수건 2/.test(c.t) && /확인했습니다/.test(tt), `${L.map(r => r.kind).join(',')} · ${tt}`);
+
+  // ② 키핑 일반 계정(단순 화면이 열림)
+  await auth(page, { dept: 'HK', uid: 'u-hk1', name: '룸메이드1' }); await go(page, 'svc'); await page.waitForTimeout(600); await closeDlg(page);
+  await write(page, 'small', 1, 'stain'); await write(page, 'cover_d', 1, 'dirty');
+  L = await logRows(page); tt = await toastT(page);
+  rec('②-1 키핑 일반: 적기만(확인 줄 없음) · 누른 뒤 한 줄 "… 폐기를 적었습니다. 부서장이 확인하면 반영됩니다."', L.length === 4 && L.slice(2).every(r => r.kind === 'discard' && r.by_uid === 'u-hk1') && /부서장이 확인하면 반영됩니다/.test(tt), tt);
+  let m = await mineT(page);
+  rec('②-2 키핑 일반: 확인 단추 없음 · "내가 적은 폐기 확인 대기 2" · 확인 전 [취소] 2개(남의 기록 · 부서장 확인 줄은 안 보임)', m && /내가 적은 폐기 확인 대기 2/.test(m.t) && m.voids === 2 && !(await page.$('[data-lgall]')), m && m.t.slice(0, 200));
+  // 확인 창(confirm)은 ui-common이 받아들인다
+  await page.locator('.lgmine [data-lgvoid]').first().click(); await page.waitForTimeout(500);
+  L = await logRows(page);
+  rec('②-3 확인 전 내 기록 [취소] → 지우지 않고 "취소" 줄 추가', L.length === 5 && L[4].kind === 'void', L.map(r => r.kind).join(','));
+  const fake = await page.evaluate(async () => { const id = JSON.parse(localStorage.getItem('opsFrame:v1:linenLog'))[2].id; try { await window.OPS.LinenLedger.api({ uid: 'u-hk1', dept: 'HK', personal: true }).add({ b: 'main', kind: 'ok', ref: id }); return 'saved'; } catch (e) { return e.message; } });
+  rec('②-4 키핑 일반이 확인을 보내면 규칙 흉내가 거절', /부서장 · 프론트 책임 매니저 · OWNER/.test(fake), fake);
+  // 단순 화면 단추
+  const mb = await open(b, { role: 'hk', mobile: true, time: D + 'T14:00:00+09:00', keep: ctx });
+  await mb.page.evaluate(() => localStorage.setItem('opsFrameUi:fieldSimpleTest', '1')); await mb.page.reload(); await mb.page.waitForTimeout(900);
+  const pk = mb.page.locator('#lock button:visible', { hasText: '키핑' }).first(); if (await pk.count()) { await pk.click(); await mb.page.waitForTimeout(500); }
+  await closeDlg(mb.page);
+  const fsb = await mb.page.evaluate(() => { const x = document.querySelector('.fsbar [data-lgnew]'); return x ? { t: x.textContent.trim(), h: Math.round(x.getBoundingClientRect().height), over: document.documentElement.scrollWidth > innerWidth + 1 } : null; });
+  rec('②-5 단순 화면(휴대폰) 아래 [🗑 폐기 적기] · 44px 이상 · 가로 넘침 없음', fsb && /폐기 적기/.test(fsb.t) && fsb.h >= 44 && !fsb.over, JSON.stringify(fsb));
+
+  // ③ 프론트 책임 계정(프론트 창)
+  const fo = await open(b, { role: 'fo', time: D + 'T15:00:00+09:00', keep: ctx }); const fp = fo.page;
+  await closeDlg(fp); await auth(fp, { dept: 'FO', uid: 'u-fol', name: '프론트책임', lead: true, allowed: ['FO'] }); await go(fp, 'desk'); await fp.waitForTimeout(900);
+  c = await card(fp);
+  rec('③-1 프론트 책임: "폐기 확인 대기 1건" · [모두 확인 (1건)] · [돌려보내기] · [폐기 적기] 없음', c && /폐기 확인 대기 1건/.test(c.t) && /모두 확인 \(1건\)/.test(c.all) && c.backs === 1 && !c.newBtn, c && c.t.slice(0, 200));
+  await fp.evaluate(() => { window.prompt = () => '사진과 수량이 다름'; });
+  await closeDlg(fp); await fp.locator('#lgCard [data-lgback]').click(); await fp.waitForTimeout(600);
+  L = await logRows(fp);
+  rec('③-2 [돌려보내기] + 사유 → back 줄(사유 남음)', L[L.length - 1].kind === 'back' && L[L.length - 1].note === '사진과 수량이 다름', JSON.stringify(L[L.length - 1]));
+  await go(page, 'desk').catch(() => {}); await go(page, 'svc').catch(() => {}); await page.evaluate(() => { const g = window.OPS && 0; }); await page.reload(); await page.waitForTimeout(900); await closeDlg(page);
+  await page.bringToFront();   // 다른 창이 앞에 있으면 화면 다시 그리기(requestAnimationFrame)가 멈춘다
+  await auth(page, { dept: 'HK', uid: 'u-hk1', name: '룸메이드1' }); await go(page, 'svc'); await page.waitForTimeout(900); await closeDlg(page);
+  m = await mineT(page);
+  rec('③-3 적은 직원 단순 화면에 "돌려보냄: 사진과 수량이 다름"(펼쳐진 채)', m && /돌려보냄: 사진과 수량이 다름/.test(m.t), m && m.t.slice(0, 260));
+  await write(page, 'large', 3, 'foreign');
+  await fp.bringToFront(); await fp.reload(); await fp.waitForTimeout(900); await closeDlg(fp); await auth(fp, { dept: 'FO', uid: 'u-fol', name: '프론트책임', lead: true, allowed: ['FO'] }); await go(fp, 'desk'); await fp.waitForTimeout(900);
+  await closeDlg(fp); await fp.locator('#lgCard [data-lgall]').click(); await fp.waitForTimeout(700);
+  c = await card(fp); tt = await toastT(fp);
+  rec('③-4 [모두 확인] 1번 → 대기 0 · 이번 달 합계 큰수건 5(2 + 3)', c && /확인할 폐기가 없습니다/.test(c.t) && /큰수건 5/.test(c.t) && /폐기 1건을 확인했습니다/.test(tt), `${tt} / ${c && c.t.slice(0, 160)}`);
+
+  // ④ 프론트 일반
+  await auth(fp, { dept: 'FO', uid: 'u-fo', name: '프론트일반', allowed: ['FO'] }); await go(fp, 'board'); await go(fp, 'desk'); await fp.waitForTimeout(700);
+  c = await card(fp);
+  rec('④ 프론트 일반: 「폐기」 카드 없음', c === null, c ? c.t.slice(0, 80) : '없음');
+
+  // ⑤ 24시간 넘은 대기 · 부서장 다음 할 일
+  await page.bringToFront();
+  await page.evaluate(() => { const L = JSON.parse(localStorage.getItem('opsFrame:v1:linenLog')); L.push({ id: 'll-old', b: 'main', kind: 'discard', item: 'small', qty: 1, why: 'dirty', by_uid: 'u-hk2', by_name: '룸메이드2', by_dept: 'HK', at: new Date(Date.now() - 30 * 3600000).toISOString() }); localStorage.setItem('opsFrame:v1:linenLog', JSON.stringify(L)); localStorage.removeItem('opsFrameUi:fieldSimpleTest'); });   // ②-5에서 켠 단순 화면 시험 표시를 끈다(같은 기기 저장)
+  await reload(page);   // 계정 없는 시험판 키핑 = 부서장 권한(근무 동 고르기 없이 — 계정 있는 부서장의 동 고르기는 ui-bwork가 본다)
+  await go(page, 'desk'); await page.waitForTimeout(900);
+  c = await card(page);
+  rec('⑤-1 24시간 넘은 확인 대기 = 붉은 줄 · 안내에 "1건은 24시간 넘음"', c && c.late === 1 && /1건은 24시간 넘음/.test(c.t), c ? c.t.slice(0, 160) : await page.evaluate(() => document.getElementById('view').textContent.replace(/\s+/g, ' ').slice(0, 160)));
+  await go(page, 'svc'); await page.waitForTimeout(600);
+  const nx = await page.evaluate(() => { const n = document.querySelector('.nextc'); if (!n) return ''; n.querySelectorAll('details').forEach(d => { d.open = true; }); return n.textContent.replace(/\s+/g, ' '); });
+  rec('⑤-2 키핑(부서장 권한) "다음 할 일"에 "폐기 확인 대기 1건 · 1건은 24시간 넘음"', /폐기 확인 대기 1건 · 1건은 24시간 넘음/.test(nx), nx.slice(-200));
+  const E = errs(log).concat(errs(mb.log), errs(fo.log));
+  rec('화면 오류 없음', E.length === 0, E.slice(0, 3).join(' | '));
+  await b.close();
+  console.log(R.every(Boolean) ? '\nALL PASS' : '\n[FAIL] 일부');
+  process.exit(R.every(Boolean) ? 0 : 1);
+})().catch(e => { console.log('[FAIL] 시험 중단 — ' + (e && e.stack || e)); process.exit(1); });

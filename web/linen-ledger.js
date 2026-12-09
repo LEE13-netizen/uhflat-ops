@@ -139,6 +139,17 @@
       <p class="fsttl">③ 사유</p><div class="chips lgchips" role="group" aria-label="사유">${chip("data-lgw", WHYS, d.why)}</div>
       <div class="acts dacts"><button type="button" class="btn main" data-lgsave="1"${ok ? "" : " disabled"}>${ok ? "저장" : !d.item ? "품목을 고르세요" : "사유를 고르세요"}</button></div>`;
   }
+  // CSV(결정 85 · 86 · 설계 docs/자료-내보내기-CSV-설계.md): 폐기 기입 한 줄 = 한 건. 돌려보낸 사유 글은 내보내지 않는다(메모 본문, 0028 조건 3)
+  const ST_TXT = { wait: "확인 대기", ok: "확인", back: "돌려보냄", void: "취소" };
+  const CSV_COLS = [{ k: "date", h: "날짜" }, { k: "time", h: "시각" }, { k: "bld", h: "동" }, { k: "room", h: "객실" }, { k: "item", h: "품목" }, { k: "qty", h: "수량", num: true }, { k: "reason", h: "사유" },
+    { k: "state", h: "상태" }, { k: "writer", h: "적은 사람" }, { k: "checker", h: "처리한 사람" }, { k: "checkedAt", h: "처리 시각" }];
+  const loc = t => { const d = new Date(t); return { date: d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"), time: String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0") }; };
+  function csvRows(rows, from, to, bName) {
+    return states(rows).map(s => { const a = loc(s.row.at), c = s.by ? loc(s.by.at) : null;
+      return { date: a.date, time: a.time, bld: (bName && bName(s.row.b)) || s.row.b || "", room: s.row.room || "", item: NAME[s.row.item] || s.row.item, qty: s.row.qty, reason: NAME[s.row.why] || s.row.why,
+        state: ST_TXT[s.st] || s.st, writer: s.row.by_name || "", checker: s.by ? s.by.by_name || "" : "", checkedAt: c ? c.date + " " + c.time : "" }; })
+      .filter(r => r.date >= from && r.date <= to);
+  }
   const savedTxt = d => `${NAME[d.item]} ${d.qty}장 폐기를 적었습니다. 부서장이 확인하면 반영됩니다.`;
-  OPS.LinenLedger = { ITEMS, WHYS, NAME, LATE_H, states, api, card, mine, dlg, savedTxt, longDigits, hoursSince };
+  OPS.LinenLedger = { CSV_COLS, csvRows, ITEMS, WHYS, NAME, LATE_H, states, api, card, mine, dlg, savedTxt, longDigits, hoursSince };
 })(typeof window !== "undefined" ? window : globalThis);

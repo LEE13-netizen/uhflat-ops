@@ -49,6 +49,10 @@ const auth = async (p, o) => { await p.evaluate(o => { window.OPS.Auth = Object.
   // ④ 월 합계(지난달 11월: 30일 × 8,500 = 255,000)
   await page.fill('#lwm-amt', '250000'); await page.click('#lwCard [data-lwmon]'); await page.waitForTimeout(600); c = await card(page);
   rec('④ 지난달 월 합계: 우리 예상 255,000원 · 업체 250,000원 · 차이 −5,000원', /우리 예상 255,000원 · 업체 250,000원 · 차이\(업체 − 우리\) −5,000원/.test(c.t), (c.t.match(/지난달.{0,120}/) || [''])[0]);
+  // ④-2 CSV: 판마다 한 줄(고친 판 포함) · 달 판 · 메모 칸 없음
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }).catch(() => null), page.click('#lwCard [data-csvp="laundry|30"]').then(() => page.waitForTimeout(200)).then(() => page.click('#lwCard [data-csvgo="laundry"]'))]);
+  let csv = []; if (dl) csv = require('fs').readFileSync(await dl.path(), 'utf8').replace(/^\uFEFF/, '').split('\r\n').filter(Boolean);
+  rec('④-2 세탁 대조 CSV: 판 3줄(12-01 판 1 · 2, 11-30) + 지난달 달 판 · 머리줄에 차이 금액 · 메모 칸 없음', csv.length === 5 && /"차이 금액"/.test(csv[0]) && !/메모|note/.test(csv[0]) && csv.filter(l => l.startsWith('"2026-12-01"')).length === 2 && csv.some(l => l.startsWith('"2026-11",')), `${csv.length}줄 ${csv.slice(0, 3).join(' | ').slice(0, 200)}`);
   // ⑤ 권한
   const fo = await open(b, { role: 'fo', time: D + 'T13:30:00+09:00', keep: ctx }); const fp = fo.page;
   await closeDlg(fp); await auth(fp, { dept: 'FO', uid: 'u-fo', name: '프론트일반', allowed: ['FO'] }); await go(fp, 'desk'); await fp.waitForTimeout(800);

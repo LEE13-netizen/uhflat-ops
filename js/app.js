@@ -2934,7 +2934,10 @@
     clean: { title: "청소 완료", kind: "clean", load: async (from, to) => { const per = {}; for (const d of OPS.Csv.dates(from, to)) per[d] = await loadDayStrict(COL.roomSvc, d, `${d} 청소 기록`); return { cols: OPS.CsvSets.CLEAN_COLS, rows: OPS.CsvSets.cleanRows(per, csvRoomOf) }; } },
     deliv: { title: "불출", kind: "deliveries", load: async (from, to) => ({ cols: OPS.CsvSets.delivCols(), rows: OPS.CsvSets.delivRows(st.delivAll || [], from, to) }) },
     task: { title: "업무 이력", kind: "tasks", load: async (from, to) => ({ cols: OPS.CsvSets.TASK_COLS, rows: OPS.CsvSets.taskRows((st.tasks || []).filter(t => OPS.isMgr(st.role) || t.fromDept === st.role || t.toDept === st.role), from, to, bName) }) },
-    hv: { title: "인수인계", kind: "handovers", load: async (from, to) => ({ cols: OPS.CsvSets.HV_COLS, rows: OPS.CsvSets.hvRows(hvOf(st.role), from, to, hvRecv, bName, nameOf) }) }
+    hv: { title: "인수인계", kind: "handovers", load: async (from, to) => ({ cols: OPS.CsvSets.HV_COLS, rows: OPS.CsvSets.hvRows(hvOf(st.role), from, to, hvRecv, bName, nameOf) }) },
+    // [web] 2026-12-09 린넨 폐기 · 세탁 대조(보는 사람 = 그 카드를 보는 사람, 서버 규칙이 다시 막음). 기간만큼 서버에서 다시 받는다
+    disc: { title: "린넨 폐기", kind: "linen-discard", load: async (from, to) => ({ cols: OPS.LinenLedger.CSV_COLS, rows: OPS.LinenLedger.csvRows(await lgApi().list(new Date(from + "T00:00:00").toISOString()), from, to, bName) }) },
+    laundry: { title: "세탁 대조", kind: "laundry", load: async (from, to) => ({ cols: OPS.Laundry.CSV_COLS, rows: OPS.Laundry.csvRows(await OPS.Laundry.api(lwMe()).rows(from), from, to) }) }
   };
   document.addEventListener("click", async e => {
     const t = e.target.closest && e.target.closest("[data-csvp],[data-csvgo]"); if (!t || !csvOn()) return;
@@ -3221,7 +3224,8 @@
     if (!OPS.Laundry) return ""; const can = lwCan(); if (!can.see) return "";
     const g = st.lw || {}; if (!g.at || g.who !== lwMe().uid) { lwLoad(); return `<section class="card" id="lwCard"><h2>세탁 대조</h2><p class="sub">불러오는 중…</p></section>`; }
     if (Date.now() - g.at > 60000) lwLoad();
-    return OPS.Laundry.card({ snaps: st.snaps, rows: g.rows, hist: g.hist, today: OPS.ymd(Date.now()), can, draft: g.draft, priceOpen: !!g.priceOpen, msg: g.err ? "세탁 기록을 불러오지 못했습니다 — " + g.err : "" });
+    return OPS.Laundry.card({ snaps: st.snaps, rows: g.rows, hist: g.hist, today: OPS.ymd(Date.now()), can, draft: g.draft, priceOpen: !!g.priceOpen, msg: g.err ? "세탁 기록을 불러오지 못했습니다 — " + g.err : "" })
+      .replace(/<\/section>\s*$/, csvBox("laundry", "세탁 대조 기록") + "</section>");
   }
   document.addEventListener("input", e => { const id = e.target && e.target.id; if (st.lw && id && /^lw[vpm]-/.test(id)) st.lw.draft[id] = e.target.value; });
   async function lwDo(fn, okTxt) {
@@ -3287,8 +3291,8 @@
     const g = st.lg || {}; if (!g.at || g.who !== lgMe().uid) { lgLoad(); return `<section class="card" id="lgCard"><h2>폐기</h2><p class="sub">불러오는 중…</p></section>`; }
     if (Date.now() - g.at > 60000) lgLoad();
     const M = boardM();
-    return OPS.LinenLedger.card({ rows: g.rows || [], now: Date.now(), can: c, uid: lgMe().uid, busy: !!g.busy, msg: g.err ? "폐기 기록을 불러오지 못했습니다 — " + g.err : "",
-      roomNo: r => { const x = Object.values(M.rooms || {}).find(y => y.no === r.room && (!r.b || y.b === r.b)); return x ? rLabel(x) : r.room; } });
+    return lgWithCsv(OPS.LinenLedger.card({ rows: g.rows || [], now: Date.now(), can: c, uid: lgMe().uid, busy: !!g.busy, msg: g.err ? "폐기 기록을 불러오지 못했습니다 — " + g.err : "",
+      roomNo: r => { const x = Object.values(M.rooms || {}).find(y => y.no === r.room && (!r.b || y.b === r.b)); return x ? rLabel(x) : r.room; } }));
   }
   function lgMineFs() {
     if (!OPS.LinenLedger || !lgCan().write) return "";
@@ -3304,6 +3308,7 @@
     const W = lgWait().filter(s => OPS.LinenLedger.hoursSince(s.row.at, Date.now()) > LG_OWNER_H);
     return W.length ? `<p class="lnwarn lgowner" role="status">폐기 확인이 ${LG_OWNER_H}시간 넘게 밀린 건 <b>${W.length}</b>건 — 키핑 부서장에게 확인을 부탁하거나 직접 확인합니다. <button type="button" class="lnk" data-tab="desk">폐기 보기</button></p>` : "";
   }
+  const lgWithCsv = html => (lgCan().see ? html.replace(/<\/section>\s*$/, csvBox("disc", "폐기 기록") + "</section>") : html);
   const lgWait = () => (st.lg && st.lg.rows ? OPS.LinenLedger.states(st.lg.rows).filter(s => s.st === "wait") : []);
   function lgDraw() { if (st.lgD) $("dlgBody").innerHTML = OPS.LinenLedger.dlg(st.lgD); }
   async function lgAdd(rows) {

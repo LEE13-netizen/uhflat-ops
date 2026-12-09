@@ -41,6 +41,10 @@ async function write(p, item, qty, why) {
   let L = await logRows(page), tt = await toastT(page); c = await card(page);
   rec('①-3 시험판 키핑(부서장 권한): 저장 = 폐기 + 자기 확인 2줄 · 이번 달 합계 "큰수건 2"', L.length === 2 && L[0].kind === 'discard' && L[0].qty === 2 && L[0].why === 'torn' && L[1].kind === 'ok' && L[1].ref === L[0].id && /큰수건 2/.test(c.t) && /확인했습니다/.test(tt), `${L.map(r => r.kind).join(',')} · ${tt}`);
 
+  // ①-4 CSV(결정 85 · 86): 기간 칩 → [CSV 내려받기] · 사유 글(메모 본문) 칸 없음
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }).catch(() => null), page.click('#lgCard [data-csvgo="disc"]')]);
+  let csv = []; if (dl) csv = require('fs').readFileSync(await dl.path(), 'utf8').replace(/^\uFEFF/, '').split('\r\n').filter(Boolean);
+  rec('①-4 폐기 CSV: 머리줄 + 1줄(큰수건 · 2 · 찢어짐 · 확인) · 파일 이름 UHC_linen-discard · 메모 칸 없음', csv.length === 2 && /"품목"/.test(csv[0]) && !/메모|note/.test(csv[0]) && /"큰수건","2","찢어짐","확인"/.test(csv[1]) && /^UHC_linen-discard_/.test(dl ? dl.suggestedFilename() : ''), `${dl && dl.suggestedFilename()} · ${csv.join(' | ').slice(0, 220)}`);
   // ② 키핑 일반 계정(단순 화면이 열림)
   await auth(page, { dept: 'HK', uid: 'u-hk1', name: '룸메이드1' }); await go(page, 'svc'); await page.waitForTimeout(600); await closeDlg(page);
   await write(page, 'small', 1, 'stain'); await write(page, 'cover_d', 1, 'dirty');

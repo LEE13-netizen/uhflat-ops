@@ -223,3 +223,455 @@ function measureResv2() {
   console.log(out.join('\n'));
 }
 function colL_(n) { var s = ''; while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
+
+// ---- 예약표 해석(대표 결정 91 = 나: 메모는 여기서 해석, 원문은 OPS로 보내지 않음) ----
+// 구글 응답(spreadsheets.get, 값 · 메모 · 합친 칸 · 테두리 · 숨긴 행)을 파일 올리기 때와 같은 모양(SheetJS 칸)으로 바꿔
+// 아래 사본(CT_ = js/seocho-ct.js 글자 그대로)으로 읽는다. 결과의 칸 메모 원문(_cm)은 JSON에 들어가지 않는 속성이다.
+var XLSX = { utils: {
+  encode_col: function (c) { return colL_(c + 1); },
+  encode_cell: function (a) { return colL_(a.c + 1) + (a.r + 1); },
+  decode_range: function (ref) { var m = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(ref); return { s: { c: colN_(m[1]) - 1, r: +m[2] - 1 }, e: { c: colN_(m[3]) - 1, r: +m[4] - 1 } }; }
+} };
+function colN_(l) { var n = 0; for (var i = 0; i < l.length; i++) n = n * 26 + (l.charCodeAt(i) - 64); return n; }
+function redSide_(b) {   // 파일 올리기 readMonthBorders의 isRed와 같은 기준: 선이 있고 색이 빨강(FF0000)
+  if (!b || !b.style || b.style === 'NONE') return false;
+  var c = (b.colorStyle && b.colorStyle.rgbColor) || b.color || {};
+  return Math.round((c.red || 0) * 255) === 255 && Math.round((c.green || 0) * 255) === 0 && Math.round((c.blue || 0) * 255) === 0;
+}
+function resvWb_(api) {
+  var wb = { SheetNames: [], Sheets: {} }, hid = {}, brd = {};
+  (api.sheets || []).forEach(function (sh) {
+    var t = String((sh.properties || {}).title || '').trim();
+    if (!/^\d{4}\((본관|신관)\)$/.test(t)) return;
+    var ws = {}, mr = 0, mc = 0, rows = [], bm = {};
+    (sh.data || []).forEach(function (d) {
+      var r0 = d.startRow || 0, c0 = d.startColumn || 0;
+      (d.rowMetadata || []).forEach(function (m, i) { if (m.hiddenByUser && rows.indexOf(r0 + i + 1) < 0) rows.push(r0 + i + 1); });   // 범위를 여러 덩어리로 받으면 같은 줄이 겹쳐 옴
+      (d.rowData || []).forEach(function (rw, i) {
+        (rw.values || []).forEach(function (v, j) {
+          var r = r0 + i, c = c0 + j, ev = v.effectiveValue, x = null, f = v.userEnteredFormat && v.userEnteredFormat.borders;
+          if (ev) { if (typeof ev.numberValue === 'number') x = { t: 'n', v: ev.numberValue }; else if (ev.stringValue !== undefined) x = { t: 's', v: ev.stringValue }; else if (ev.boolValue !== undefined) x = { t: 'b', v: ev.boolValue }; }
+          if (v.note) { x = x || { t: 'z' }; x.c = [{ t: v.note }]; }
+          if (f) { var tp = redSide_(f.top), bo = redSide_(f.bottom); if (tp || bo) bm[r + '|' + c] = tp && bo ? 'R' : 'r'; }
+          if (!x) return;
+          ws[colL_(c + 1) + (r + 1)] = x; if (r > mr) mr = r; if (c > mc) mc = c;
+        });
+      });
+    });
+    ws['!ref'] = 'A1:' + colL_(mc + 1) + (mr + 1);
+    ws['!merges'] = (sh.merges || []).map(function (m) { return { s: { r: m.startRowIndex, c: m.startColumnIndex }, e: { r: m.endRowIndex - 1, c: m.endColumnIndex - 1 } }; });
+    var bf = sh.basicFilter || {};
+    wb.SheetNames.push(t); wb.Sheets[t] = ws;
+    hid[t] = { rows: rows.sort(function (a, b) { return a - b; }), filter: !!((bf.filterSpecs || []).length || Object.keys(bf.criteria || {}).length) };
+    brd[t] = bm;
+  });
+  return { wb: wb, hid: hid, brd: brd };
+}
+// T = 오늘(서울), gDays = 예약자 정보를 붙일 앞날 수(지금 묵는 손님 + gDays일 안에 올 손님 — 파일 올리기 guestRows와 같은 범위)
+// withBorders = 응답에 테두리(userEnteredFormat.borders)를 받았는지. 돌려주는 것: { stays, hid, borders } — 메모 원문 없음
+function resvParse_(api, T, gDays, withBorders) {
+  var x = resvWb_(api), stays = CT_.readStays(x.wb), to = CT_.addDays(T, gDays);
+  [['본관', 'main'], ['신관', 'annex']].forEach(function (p) {
+    var S = stays[p[1]]; if (!S) return;
+    if (withBorders) {   // readMonthBorders와 같은 규칙: 그 동의 첫 연도 탭 기준, 1일에 시작한 칸의 앞(bf) · 말일에 끝난 칸의 뒤(bl)
+      var tab = x.wb.SheetNames.filter(function (n) { return n.slice(-4) === '(' + p[0] + ')'; })[0], bm = x.brd[tab] || {}, any = false;
+      Object.keys(S.rooms).forEach(function (no) { var R = S.rooms[no]; Object.keys(R.cells).forEach(function (k) { var c = R.cells[k]; if (!c.rc) return;
+        if (/-01$/.test(c.s)) { c.bf = bm[c.rc[0] + '|' + c.rc[1]] || ''; any = true; }
+        if (CT_.addDays(c.e, 1).slice(8) === '01') { c.bl = bm[c.rc[0] + '|' + c.rc[2]] || ''; any = true; }
+      }); });
+      if (any) S.borders = true;
+    }
+    // 예약자 정보(0028): 기간이 [T, T+gDays]에 걸친 예약 칸에만 붙인다. 서버가 프론트 확정(실제 퇴실)을 반영해 다시 묶는다 —
+    // 확정은 숙박을 짧게만 끊으므로 여기 범위(확정 없이 이은 기간)가 서버가 쓸 칸을 모두 덮는다.
+    Object.keys(S.rooms).forEach(function (no) { var R = S.rooms[no]; Object.keys(R.cells).forEach(function (k) { var c = R.cells[k];
+      if (c.txt || !c._cm) return;
+      var ci = CT_.stayStart(R, c), co = CT_.addDays(CT_.stayEnd(R, c), 1);
+      if (co < T || ci > to) return;
+      var g = CT_.guestOf(c._cm);
+      if (g.name || g.resNo || g.phones.length) c.g = g;
+    }); });
+  });
+  return { stays: stays, hid: x.hid };
+}
+
+// ==== 예약표 해석 사본 시작 — 자동 생성(tools/deploy/gsheet-push-build.js), 손으로 고치지 않는다. 원본 js/seocho-ct.js
+var CT_ = (function () {
+const EPOCH = Date.UTC(1899, 11, 30);
+const isoOfSerial = n => new Date(EPOCH + Math.round(n) * 864e5).toISOString().slice(0, 10);
+const s = v => (v === null || v === undefined ? "" : String(v)).trim();
+const addDays = (iso, n) => {
+const d = new Date(iso + "T00:00:00Z");
+d.setUTCDate(d.getUTCDate() + n);
+return d.toISOString().slice(0, 10);
+};
+const diff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+const CH_RE = /(아고다|고다|트립|씨트립|익스|부킹|야놀자|여기어때|스테이션|디다|다트래블|웹베즈|현장결제|에어비앤비|비엔비|네이버|트래블로카|올마이투어|직접결제|B2B)/;
+const chOf = cm => {
+const m = s(cm).match(CH_RE);
+if (!m) return "";
+const k = m[1];
+return /고다/.test(k) ? "아고다" : /트립/.test(k) ? "트립" : /다트래블|디다/.test(k) ? "디다" : /비엔비|에어비앤비/.test(k) ? "에어비앤비" : k;
+};
+const OCC_TXT = /^(VIP|UHC|마케팅|본사|CELL|하자발생|무료숙박권|Miss)(?![A-Za-z0-9가-힣])/i;
+const txtKey = t => (String(t || "").match(OCC_TXT) || [ "" ])[0].toUpperCase();
+const BLDG = {
+main: "본관",
+annex: "신관"
+};
+const fnv = t => {
+let h = 2166136261;
+for (let i = 0; i < t.length; i++) {
+h ^= t.charCodeAt(i);
+h = Math.imul(h, 16777619) >>> 0;
+}
+return h.toString(36);
+};
+const kdate = t => {
+const m = String(t || "").match(/(20\d{2})\s*[년.\/-]\s*(\d{1,2})\s*[월.\/-]\s*(\d{1,2})/);
+return m ? `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}` : "";
+};
+const NAME_LB = /^(투숙객\s*이름|예약자\s*명|예약자\s*이름|예약자|투숙자\s*명|투숙자\s*이름|고객\s*명|고객\s*이름|이용자\s*성함|성함|이름|guest\s*name\(?s?\)?|guest\s*names|lead\s*guest|guest)$/i;
+const NM_STOP = /^(예약번호|예약자명|예약자|예약정보|예약상태|예약내역|예약일|체크인|체크아웃|투숙객|투숙기간|고객|고객명|이름|성함|국적|요청사항|결제|입금|현장|숙박|예약확정|미확인|인쇄|도보|차량|확정|예약|객실|연박|연장|성인|아동|대한민국|미국|일본|중국|대만|확정된예약|연락처정보|없음|정보|요청|문의|조식|주차|none|na|ok|confirmed|booking|number|status|hotel|name|names|guest|guests|room|adult|adults|children|child|type|date|dates|double|twin|suite|studio|deluxe|standard|family|main|building|new|wings|only|free|wifi|expedia|agoda|trip|collect|bed|city|seoul|korea|address|hotel)$/i;
+const MSG_LB = /^(왓츠앱|와츠앱|whats\s*app|카톡|카카오톡|카카오|위챗|wechat|라인|line)\s*[:：]?\s*(\S.{2,40})$/i;
+function nameKey(v) {
+v = String(v || "").trim();
+if (!v || /\*|\d|@/.test(v)) return "";
+v = v.split(/[,;]|\s+and\s+|&/i)[0].trim();
+if (/[가-힣]/.test(v)) {
+const n = v.replace(/[^가-힣]/g, "");
+return n.length >= 2 && n.length <= 5 && !NM_STOP.test(n) ? n : "";
+}
+const t = v.toLowerCase().split(/[^a-z]+/).filter(x => x && !/^(mr|mrs|ms|miss|dr|mstr)$/.test(x));
+if (t.length < 2 || t.length > 4 || t.some(x => NM_STOP.test(x)) || t.join("").length < 4) return "";
+return t.sort().join(" ");
+}
+//   결과는 서버 함수(guest_put_many)로만 보낸다. 객실 상태 · 기간 · 로그 · 이 기기 저장에는 넣지 않는다(지문 idKeys는 그대로)
+function guestOf(cm) {
+const out = { name: "", resNo: "", phones: [] };
+if (!cm) return out;
+const L = String(cm).split(/\r?\n/).map(x => x.trim());
+const next = i => { let j = i + 1; while (j < L.length && !L[j]) j++; return L[j] || ""; };
+const nm = v => { v = String(v || "").split(/[,;]/)[0].replace(/\s+/g, " ").trim(); return v && v.length <= 60 && !/\d{4}/.test(v) ? v : ""; };
+let first = "", last = "";
+L.forEach((l, i) => {
+if (!l) return;
+if (!out.name && NAME_LB.test(l.replace(/\s*[:：]$/, ""))) out.name = nm(next(i));
+const il = l.match(/^(투숙객\s*이름|예약자\s*명|예약자\s*이름|예약자|투숙자\s*명|고객\s*명|이용자\s*성함|성함|이름|guest\s*name\(?s?\)?)\s*[:：]\s*(.+)$/i);
+if (il && !out.name) out.name = nm(il[2]);
+const tb = l.split("\t").map(x => x.trim()).filter(Boolean);
+if (tb.length > 1) tb.forEach((t, j) => {
+if (j + 1 >= tb.length) return;
+if (!out.name && /^(guest\s*name\(?s?\)?|lead\s*guest|투숙객\s*이름|예약자\s*명)$/i.test(t)) out.name = nm(tb[j + 1]);
+if (/^customer\s*first\s*name$/i.test(t)) first = tb[j + 1];
+if (/^customer\s*last\s*name$/i.test(t)) last = tb[j + 1];
+if (!out.resNo && /^(예약\s*번호|booking\s*(number|no\.?|id)|reservation\s*(number|no\.?|id)|confirmation\s*(number|no\.?))$/i.test(t)) out.resNo = tb[j + 1].replace(/\s+/g, "").slice(0, 40);
+});
+if (!out.resNo && /^예약\s*번호\s*:?$/.test(l)) { const v = next(i).replace(/\s+/g, ""); if (/^[A-Za-z0-9-]{5,40}$/.test(v)) out.resNo = v; }
+const rn = l.match(/^(예약\s*번호|booking\s*(?:number|no\.?|id)|reservation\s*(?:number|no\.?|id))\s*[:：]\s*([A-Za-z0-9-]{5,40})$/i);
+if (rn && !out.resNo) out.resNo = rn[2];
+const p = l.match(/(?:^|[^\d])(01[016789])[\s-]?(\d{3,4})[\s-]?(\d{4})(?!\d)/);
+if (p && out.phones.length < 2) { const n = p[1] + p[2] + p[3]; if (out.phones.indexOf(n) < 0) out.phones.push(n); }
+});
+if (!out.name && (first || last)) out.name = nm((first + " " + last).trim());
+return out;
+}
+function idKeys(cm) {
+const out = {
+ids: [],
+ci: "",
+co: ""
+};
+if (!cm) return out;
+const L = String(cm).split(/\r?\n/).map(x => x.trim());
+const add = k => {
+if (out.ids.indexOf(k) < 0 && out.ids.length < 24) out.ids.push(k);
+};
+const next = i => {
+let j = i + 1;
+while (j < L.length && !L[j]) j++;
+return L[j] || "";
+};
+const addName = (v, strong) => {
+v = String(v || "");
+const parts = v.split(/[,;]/).slice(0, 3);
+parts.forEach(p => {
+const k = nameKey(p);
+if (k) add((strong ? "n" : "q") + fnv(k));
+});
+};
+let first = "", last = "";
+L.forEach((l, i) => {
+if (!l) return;
+if (NAME_LB.test(l.replace(/\s*[:：]$/, ""))) addName(next(i), true);
+const il = l.match(/^(투숙객\s*이름|예약자\s*명|예약자\s*이름|예약자|투숙자\s*명|고객\s*명|이용자\s*성함|성함|이름|guest\s*name\(?s?\)?)\s*[:：]\s*(.+)$/i);
+if (il) addName(il[2], true);
+const tb = l.split("\t").map(x => x.trim()).filter(Boolean);
+if (tb.length > 1) tb.forEach((t, j) => {
+if (j + 1 < tb.length && /^(guest\s*name\(?s?\)?|lead\s*guest|투숙객\s*이름|예약자\s*명)$/i.test(t)) addName(tb[j + 1], true);
+if (j + 1 < tb.length && /^customer\s*first\s*name$/i.test(t)) first = tb[j + 1];
+if (j + 1 < tb.length && /^customer\s*last\s*name$/i.test(t)) last = tb[j + 1];
+});
+const ms = l.match(MSG_LB);
+if (ms) {
+const id = ms[2].toLowerCase().replace(/\s+/g, "").replace(/^[:：]/, "");
+if (id.length >= 3) add("m" + fnv(id));
+}
+if (/^예약\s*번호\s*:?$/.test(l)) {
+const v = next(i).replace(/\D/g, "");
+if (v.length >= 5) add("b" + fnv(v));
+}
+if (l === "체크인" && !out.ci) out.ci = kdate(next(i));
+if (l === "체크아웃" && !out.co) out.co = kdate(next(i));
+const rg = l.match(/(20\d{2}[-\/.]\d{1,2}[-\/.]\d{1,2})\s*[-~∼]\s*(20\d{2}[-\/.]\d{1,2}[-\/.]\d{1,2})/);
+if (rg && !out.ci) {
+out.ci = kdate(rg[1]);
+out.co = kdate(rg[2]);
+}
+if (!out.ci && /\[(Main Building|New Wings|본관|신관)\]/i.test(l)) {
+const ds = l.match(/20\d{2}\s*년\s*\d{1,2}\s*월\s*\d{1,2}\s*일/g);
+if (ds && ds.length >= 2) {
+const x = kdate(ds[0]), y = kdate(ds[1]), n = Math.round((Date.parse(y) - Date.parse(x)) / 864e5);
+if (n >= 1 && n <= 90) {
+out.ci = x;
+out.co = y;
+}
+}
+}
+const p = l.match(/(?:^|[^\d])(01[016789])[\s-]?(\d{3,4})[\s-]?(\d{4})(?!\d)/);
+if (p) add("p" + fnv((p[2] + p[3]).slice(-8)));
+if (/^(?:\d{4}[ -]\d{4,6}[ -]\d{4,5}|\d{13,19})/.test(l)) return;
+if (/20\d{2}\s*[-\/.년]\s*\d{1,2}|\d{1,2}:\d{2}/.test(l)) return;
+(l.match(/(?<![\d-])\d{8,16}(?![\d-])/g) || []).forEach(x => {
+if (!/^01[016789]/.test(x) && !/^20\d{6}$/.test(x)) add("b" + fnv(x));
+});
+});
+if (first && last) addName(first + " " + last, true);
+const ci = L.findIndex(l => / - /.test(l) && CH_RE.test(l) && l.length <= 30);
+if (ci >= 0) {
+const nx = L.slice(ci + 1).filter(Boolean).slice(0, 2);
+for (const v of nx) {
+const k = nameKey(v.replace(/\t.*/, ""));
+if (k) {
+add("q" + fnv(k));
+break;
+}
+}
+}
+if (!out.ci) {
+const DO = /^(20\d{2})\s*[년.\/-]\s*(\d{1,2})\s*[월.\/-]\s*(\d{1,2})\s*일?$/;
+const D = L.filter(Boolean);
+for (let i = 0; i + 1 < D.length; i++) {
+if (!DO.test(D[i]) || !DO.test(D[i + 1])) continue;
+const a = kdate(D[i]), c = kdate(D[i + 1]);
+const n = Math.round((Date.parse(c) - Date.parse(a)) / 864e5);
+const nx = D.slice(i + 2, i + 5);
+const nl = nx.map(x => x.match(/^(\d{1,3})\s*박$/)).find(Boolean);
+const ok = nl ? +nl[1] === n : nx.some(x => /^\[(본관|신관)\]|^\d{1,2}\s*객실$/.test(x));
+if (n >= 1 && n <= 90 && ok) {
+out.ci = a;
+out.co = c;
+break;
+}
+}
+}
+return out;
+}
+const ID_KIND = {
+n: "이름",
+q: "이름",
+m: "메신저",
+p: "전화",
+b: "예약번호"
+};
+const pkey = x => (x[0] === "q" ? "n" : x[0]) + x.slice(1);
+function sameIds(a, b, only) {
+if (!a || !b || !a.ids || !b.ids) return [];
+const bs = b.ids.map(pkey), k = {};
+a.ids.forEach(x => {
+if (only && only.indexOf(x[0]) < 0) return;
+if (bs.indexOf(pkey(x)) >= 0) k[ID_KIND[x[0]]] = 1;
+});
+return Object.keys(k);
+}
+const samePerson = (a, b) => sameIds(a, b, "nqmp");
+const sameBooking = (a, b) => sameIds(a, b, "b").length > 0;
+function namesDiffer(a, b) {
+if (!a || !b || !a.ids || !b.ids) return false;
+const na = a.ids.filter(x => x[0] === "n" || x[0] === "q").map(pkey), nb = b.ids.filter(x => x[0] === "n" || x[0] === "q").map(pkey);
+return na.length > 0 && nb.length > 0 && !na.some(x => nb.indexOf(x) >= 0);
+}
+const md = iso => `${+iso.slice(5, 7)}/${+iso.slice(8, 10)}`;
+function readStays(wb) {
+const out = {
+main: null,
+annex: null
+};
+wb.SheetNames.forEach(n => {
+const m = String(n).trim().match(/^(\d{4})\((본관|신관)\)$/);
+if (!m || !wb.Sheets[n]) return;
+const b = m[2] === "본관" ? "main" : "annex";
+const r = readSheet(wb.Sheets[n]);
+if (!r) return;
+if (!out[b]) out[b] = {
+rooms: {}
+};
+Object.entries(r).forEach(([room, x]) => {
+const o = out[b].rooms[room] || (out[b].rooms[room] = {
+dong: x.dong,
+label: x.label,
+cells: {}
+});
+if (!o.dong) o.dong = x.dong;
+if (!o.label) o.label = x.label;
+(o.rows = o.rows || {})[String(n).trim()] = x.row;   // [web] 2026-12-04 이 호수가 있는 시트 줄(숨긴 행 판정용 · 0부터)
+Object.assign(o.cells, x.cells);
+});
+});
+const seen = {};
+[ "main", "annex" ].forEach(b => out[b] && Object.entries(out[b].rooms).forEach(([room, R]) => Object.values(R.cells).forEach(x => (x.ids || []).forEach(k => {
+const kk = pkey(k), mk = kk[0] === "b" ? kk : kk + "|" + x.s.slice(0, 7);
+(seen[mk] = seen[mk] || {})[b + room] = 1;
+}))));
+const common = {};
+Object.keys(seen).forEach(k => {
+if (Object.keys(seen[k]).length >= (k[0] === "b" ? 4 : 15)) common[k.split("|")[0]] = 1;
+});
+[ "main", "annex" ].forEach(b => out[b] && Object.values(out[b].rooms).forEach(R => Object.values(R.cells).forEach(x => {
+if (x.ids) x.ids = x.ids.filter(k => !common[pkey(k)]);
+})));
+return out;
+}
+function readSheet(ws) {
+const R = XLSX.utils.decode_range(ws["!ref"]);
+const g = (r, c) => ws[XLSX.utils.encode_cell({
+r: r,
+c: c
+})];
+let dateRow = -1, best = 0;
+for (let r = 0; r <= Math.min(R.e.r, 12); r++) {
+let n = 0;
+for (let c = 0; c <= R.e.c; c += 7) {
+const x = g(r, c);
+if (x && x.t === "n" && x.v > 4e4 && x.v < 6e4) n++;
+}
+if (n > best) {
+best = n;
+dateRow = r;
+}
+}
+if (dateRow < 0) return null;
+const dc = {};
+for (let c = 0; c <= R.e.c; c++) {
+const x = g(dateRow, c);
+if (x && x.t === "n" && x.v > 4e4 && x.v < 6e4) dc[c] = isoOfSerial(x.v);
+}
+let roomCol = -1, nameCol = -1, dongCol = -1;
+for (let r = Math.max(0, dateRow - 2); r <= dateRow + 1; r++) for (let c = 0; c < 20; c++) {
+const v = s((g(r, c) || {}).v);
+if (v === "호수") roomCol = c;
+if (v === "객실명") nameCol = c;
+if (v === "동") dongCol = c;
+}
+if (roomCol < 0) return null;
+const typeByRow = {};
+(ws["!merges"] || []).forEach(m => {
+if (nameCol >= 0 && m.s.c === nameCol && m.e.c === nameCol) {
+const v = (g(m.s.r, nameCol) || {}).v;
+for (let r = m.s.r; r <= m.e.r; r++) typeByRow[r] = v;
+}
+});
+const span = {};
+(ws["!merges"] || []).forEach(m => {
+if (m.s.r === m.e.r && dc[m.s.c] !== undefined) span[m.s.r + "|" + m.s.c] = m.e.c;
+});
+const covered = {};
+Object.keys(span).forEach(k => {
+const [r, c] = k.split("|").map(Number);
+for (let cc = c + 1; cc <= span[k]; cc++) covered[r + "|" + cc] = 1;
+});
+const out = {};
+for (let r = dateRow + 1; r <= R.e.r; r++) {
+const rv = s((g(r, roomCol) || {}).v);
+if (!/^\d{3,4}$/.test(rv)) continue;
+const cells = {};
+Object.keys(dc).forEach(cs => {
+const c = +cs;
+if (covered[r + "|" + c]) return;
+const x = g(r, c);
+if (!x) return;
+const end = span[r + "|" + c] !== undefined ? span[r + "|" + c] : c;
+const occ = x.t === "n" || OCC_TXT.test(s(x.v));
+if (!occ) return;
+const cm = (x.c || []).map(k => k.t || "").join("\n");
+let last = dc[c];
+for (let cc = c; cc <= end; cc++) if (dc[cc]) last = dc[cc];
+const ik = idKeys(cm);
+cells[dc[c]] = {
+s: dc[c],
+e: last,
+ch: chOf(cm),
+ext: /연장/.test(cm),
+txt: x.t === "n" ? "" : s(x.v),
+z: x.t === "n" && x.v === 0,
+a: x.t === "n" ? x.v : null,
+cci: ik.ci,
+cco: ik.co,
+ids: ik.ids,
+rc: [ r, c, end ]
+};
+Object.defineProperty(cells[dc[c]], "_cm", { value: cm, enumerable: false });   // [web] 0028: 메모 원문은 이 화면 메모리에만(저장 · JSON에 안 들어감)
+});
+out[String(+rv)] = {
+dong: dongCol >= 0 ? s((g(r, dongCol) || {}).v) : "",
+label: s(typeByRow[r] !== undefined ? typeByRow[r] : (g(r, nameCol) || {}).v),
+cells: cells,
+row: r
+};
+}
+return out;
+}
+function cellAt(room, d) {
+for (const k in room.cells) {
+const x = room.cells[k];
+if (x.s <= d && d <= x.e) return x;
+}
+return null;
+}
+function monthSplitApart(a, b) {
+if (sameIds(a, b).length) return false;
+if (a.cco && a.cco > b.s || b.cci && b.cci < b.s) return false;
+return a.cco === b.s && b.cci === b.s;
+}
+function isLinked(a, b) {
+if (b.brk) return false;   // [web] 2026-12-04 프론트가 "실제 퇴실"로 확정한 칸(성함이 다른 연박) — 앞 예약과 잇지 않는다 → 그날 퇴실·입실, 숙박 일수·청소 주기는 새 손님 입실일부터
+if (b.ext) return true;
+if (a.txt && b.txt && txtKey(a.txt) === txtKey(b.txt)) return true;
+return b.s.slice(8) === "01" && (!b.ch || !a.ch || b.ch === a.ch) && !monthSplitApart(a, b);
+}
+function stayStart(room, cell) {
+let cur = cell, hops = 0;
+while (cur && hops < 40) {
+const prev = cellAt(room, addDays(cur.s, -1));
+if (!prev) break;
+const linked = isLinked(prev, cur);
+if (!linked) break;
+cur = prev;
+hops++;
+}
+return cur.s;
+}
+function stayEnd(room, cell) {
+let cur = cell, hops = 0;
+while (cur && hops < 40) {
+const nx = cellAt(room, addDays(cur.e, 1));
+if (!nx) break;
+const linked = isLinked(cur, nx);
+if (!linked) break;
+cur = nx;
+hops++;
+}
+return cur.e;
+}
+return { readStays: readStays, guestOf: guestOf, stayStart: stayStart, stayEnd: stayEnd, addDays: addDays };
+})();
+// ==== 예약표 해석 사본 끝

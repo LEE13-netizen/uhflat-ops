@@ -133,3 +133,42 @@ function post_(url, secret, body) {
 function qs_(o) { return Object.keys(o).map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(o[k]); }).join('&'); }
 function makeSecret_() { return Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, ''); }
 function setTargets_(list) { P.setProperty('OPS_TARGETS', list.join(',')); console.log('보낼 곳: ' + list.join(', ')); }
+
+// ---- 예약표 연동 준비: 크기 · 시간 재기(2026-12-09, 예약표 설계 10-4) ----
+// 대표가 1번 실행 → 실행 기록에 숫자만 나옴(탭 · 줄 · 칸 수, 메모 수, 합친 칸 수, 받은 크기, 걸린 시간). 칸 값 · 메모 글은 기록하지 않는다.
+// OPS로 아무것도 보내지 않는다. 5분 실행(sync)과 따로 돈다.
+function measureResv() {
+  var t0 = Date.now(), out = [];
+  var q = "name contains '예약표' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false";
+  var files = gfetch_('https://www.googleapis.com/drive/v3/files?' + qs_({ q: q, fields: 'files(id,name,modifiedTime)', pageSize: '20', corpora: 'allDrives', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true', orderBy: 'modifiedTime desc' }), '예약표 찾기').files || [];
+  var f = files.filter(function (x) { return /^\d+\.\s*\d{4}\s.*예약표$/.test(x.name) && !/사본|복사본/.test(x.name); })[0];
+  if (!f) { console.log('예약표를 찾지 못함(후보 ' + files.length + '개)'); return; }
+  out.push('파일 찾기 ' + (Date.now() - t0) + 'ms');
+  var base = 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(f.id);
+  var meta = gfetch_(base + '?fields=' + encodeURIComponent('sheets.properties(title,hidden,gridProperties)'), '탭 보기');
+  var tabs = (meta.sheets || []).map(function (s) { return s.properties; }).filter(function (p) { return /^\d{4}\((본관|신관)\)$/.test(p.title) && !p.hidden; });
+  out.push('연도 탭 ' + tabs.map(function (p) { return p.title + ' ' + p.gridProperties.rowCount + '줄×' + p.gridProperties.columnCount + '칸'; }).join(' · '));
+  var T = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd'), serial = Math.round((Date.parse(T + 'T00:00:00Z') - Date.UTC(1899, 11, 30)) / 864e5);
+  tabs.forEach(function (p) {
+    var name = "'" + p.title.replace(/'/g, "''") + "'", cols = p.gridProperties.columnCount, rows = p.gridProperties.rowCount;
+    // ① 머리 줄(1~5행)에서 오늘 날짜 칸 찾기 — 숫자 위치만
+    var a = Date.now(), head = gfetch_(base + '/values:batchGet?' + qs_({ ranges: name + '!A1:' + colL_(cols) + '6', valueRenderOption: 'UNFORMATTED_VALUE' }), '머리 줄');
+    var hv = ((head.valueRanges || [])[0] || {}).values || [], tc = -1, dateCols = 0, dr = -1;
+    hv.forEach(function (row, r) { var n = row.filter(function (v) { return typeof v === 'number' && v > 4e4 && v < 6e4; }).length; if (n > dateCols) { dateCols = n; dr = r; } });
+    if (dr >= 0) hv[dr].forEach(function (v, c) { if (v === serial) tc = c; });
+    out.push(p.title + ': 머리 줄 ' + (Date.now() - a) + 'ms · 날짜 줄 ' + (dr + 1) + '행 · 날짜 칸 ' + dateCols + '개 · 오늘 칸 ' + (tc >= 0 ? colL_(tc + 1) : '못 찾음'));
+    // ② 전체 · 이번 달 범위(오늘 −45 ~ +60일 칸)를 값 + 메모 + 합친 칸으로 받기 — 크기 · 시간만
+    var spans = [['전체', 'A1:' + colL_(cols) + rows]];
+    if (tc >= 0) { var per = dateCols ? Math.max(1, Math.round((cols - 11) / dateCols)) : 1, c1 = Math.max(12, tc + 1 - 45 * per), c2 = Math.min(cols, tc + 1 + 60 * per); spans.push(['−45~+60일', 'A1:' + colL_(11) + rows], ['−45~+60일 날짜 칸', colL_(c1) + '1:' + colL_(c2) + rows]); }
+    spans.forEach(function (sp) {
+      var b = Date.now(), res = UrlFetchApp.fetch(base + '?' + qs_({ ranges: name + '!' + sp[1], fields: 'sheets(merges,data(rowData(values(effectiveValue,note))))' }), { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+      var ms = Date.now() - b, code = res.getResponseCode(), txt = code === 200 ? res.getContentText() : '';
+      var n = 0, notes = 0, merges = 0;
+      if (txt) { var j = JSON.parse(txt), sh = (j.sheets || [])[0] || {}; merges = (sh.merges || []).length; ((sh.data || [])[0] || {}).rowData && sh.data[0].rowData.forEach(function (r) { (r.values || []).forEach(function (v) { if (v.effectiveValue) n++; if (v.note) notes++; }); }); }
+      out.push('  ' + sp[0] + ' ' + sp[1] + ': 응답 ' + code + ' · ' + Math.round(txt.length / 1024) + 'KB · ' + ms + 'ms · 값 있는 칸 ' + n + ' · 메모 ' + notes + ' · 합친 칸 ' + merges);
+    });
+  });
+  out.push('전체 ' + (Date.now() - t0) + 'ms');
+  console.log(out.join('\n'));
+}
+function colL_(n) { var s = ''; while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }

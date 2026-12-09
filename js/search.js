@@ -60,6 +60,7 @@
     { id: "arch-lost", ko: "분실물 기록", en: "Lost item records", to: { tab: "rooms", ak: "lost" }, sub: ["분실물", "Lost items"], w: ["지난 분실물", "분실물 이력", "반환한 분실물", "lost item history", "returned items"] },
     { id: "arch-hand", ko: "인수인계·마감 기록", en: "Past handovers", to: { tab: "rooms", ak: "hand" }, sub: ["인수인계·마감", "Handovers"], w: ["지난 인수인계", "마감 기록", "인수인계 이력", "past handovers", "handover history"] },
     { id: "arch-ooo", ko: "판매 중지 기록", en: "Off-sale records", to: { tab: "rooms", ak: "ooo" }, sub: ["판매 중지", "Off sale"], w: ["판매 중지", "판매 불가", "막은 객실", "off sale", "out of order", "ooo", "blocked rooms"] },
+    { id: "arch-photo", ko: "사진 붙은 기록", en: "Records with photos", to: { tab: "rooms", ak: "photo" }, sub: ["📷 사진", "Photos"], w: ["사진", "사진 보기", "사진 찾기", "photo", "photos", "picture", "pictures"] },
     // ---- 통계 · 정산(관리자) ----
     { id: "dash", ko: "통계", en: "Stats", to: { tab: "dash" }, w: ["분석", "처리 시간", "부서별 열린 업무", "오래 열린 업무", "운영 기록", "업무 처리 분석", "stats", "statistics", "analytics", "kpi", "numbers"] },
     { id: "naudit", ko: "월정산·특이사항", en: "Monthly settlement", to: { tab: "naudit" }, w: ["월정산", "정산", "특이사항", "월 매출", "매출", "보고서", "엑셀 내려받기", "monthly settlement", "settlement", "revenue", "sales", "month-end", "report"] },

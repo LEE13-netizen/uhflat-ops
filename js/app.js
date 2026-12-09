@@ -47,7 +47,7 @@
     notes: {}, openRoomId: null, backRoom: null, noteEdit: null, prefill: null, bNeed: false, crules: null, cruleEdit: null, fmEdit: null, excl: null,
     rdate: OPS.ymd(Date.now()), rq: "", rb: "all", rOnly: true, rHide: true, rMsg: "",
     hf: "all", sendType: "", sendPicked: false, ns: new Map(), svcB: "", today: OPS.ymd(Date.now()), delivAll: [], stockAll: [], handoffs: [], handovers: [],          // [web] 작업대: 종류 거르기, 보내기 종류
-    ak: "issue", ap: "30", as: "all", ac: "", aq: "", ad: "", aMore: false   // [web] 보관함: 종류·기간·상태·분류·찾기 · ad = 하루만 보기(2026-12-08 검색 "호수 + 날짜 + 종류"가 넣는다. ld = 분실물 발견일)
+    ak: "issue", ap: "30", apd: "all", as: "all", ac: "", aq: "", ad: "", aMore: false   // [web] 보관함: 종류·기간·상태·분류·찾기 · ad = 하루만 보기(2026-12-08 검색 "호수 + 날짜 + 종류"가 넣는다. ld = 분실물 발견일)
   };
   // [web] 웹 로그인: 허용된 부서만(프로그램 관리자 = 모든 부서)
   const canRole = id => !OPS.Auth || OPS.Auth.allowed.includes(id);
@@ -1048,7 +1048,8 @@
   }
   // ---------- [web] 보관함: 끝난 카드가 종류별로 모이는 곳(보기·찾기 전용) ----------
   // 이슈 보관함이 중심. 같은 객실·같은 분류가 기간 안에 2번 넘게 나오면 "반복 객실"로 올린다.
-  const ARCH_KINDS = [["issue", "이슈"], ["request", "고객 요청"], ["repair", "수리"], ["etc", "기타 업무"], ["deliv", "불출"], ["lost", "분실물"], ["hand", "인수인계·마감"], ["ooo", "판매 중지"]];
+  const ARCH_KINDS = [["issue", "이슈"], ["request", "고객 요청"], ["repair", "수리"], ["etc", "기타 업무"], ["deliv", "불출"], ["lost", "분실물"], ["hand", "인수인계·마감"], ["ooo", "판매 중지"], ["photo", "📷 사진"]];
+  const ARCH_PH_DEPTS = [["all", "모든 부서"], ["FO", "프론트"], ["HK", "키핑"], ["FM", "시설"]];   // 「📷 사진」 종류에서만: 그 업무를 맡은 부서 · 분실물은 사진을 올린 사람의 부서
   const ARCH_PERIODS = [["7", "7일"], ["30", "30일"], ["90", "90일"], ["all", "전체"]];
   const durTxt = ms => { const m = Math.max(0, Math.round(ms / 60000)); if (m < 60) return m + "분"; const h = Math.floor(m / 60); if (h < 48) return h + "시간" + (m % 60 ? " " + (m % 60) + "분" : ""); return Math.round(h / 24) + "일"; };
   const roomTxt = t => (bTag(t) ? bTag(t) + " " : "") + (t.room || "위치 없음");
@@ -1089,18 +1090,33 @@
       Object.entries(st.ooo || {}).forEach(([id, d]) => (d.log || []).forEach(l => { if (l.at >= since && day(l.at)) L.push({ id, l, no: ((M.rooms || {})[id] || {}).no || id }); }));
       rows = L.filter(x => has(x.no, x.l.why)).sort((a, b) => b.l.at - a.l.at).map(x => row(x.l.at, x.no, esc(x.l.act || ""), `${esc(whoLine(x.l))}${x.l.why ? ` · 사유: ${esc(x.l.why)}` : ""}`, `data-room="${esc(x.id)}"`));
       note = "판매 중지 지정·해제 기록입니다. 줄을 누르면 그 객실이 열립니다.";
+    } else if (k === "photo") {
+      // [web] 2026-12-09 사진 보관함(대표 결정 107 — 따로 메뉴 없이 보관함의 종류 하나): 지금 볼 수 있는 사진(1년 안 · 지우지 않은 것)이 붙은 기록. 진행 중인 업무도 나온다
+      //   사진은 누를 때만 받아온다(작은 그림을 미리 깔지 않는다). 고장 신고 사진은 볼 권한이 없으면 "사진 있음"만(결정 113)
+      const P = [], tOf = {}, fmap = phMap(), dmap = phDoneMap(); st.tasks.forEach(t => { tOf[t.id] = t; });
+      Object.keys(fmap).forEach(id => { const e = fmap[id], t = tOf[id]; if (t && !e.del && !phOld(e)) P.push({ at: e.at, t, e, what: "고장 신고", key: id, can: phCan(e) }); });
+      Object.keys(dmap).forEach(id => { const t = tOf[id]; if (t) dmap[id].forEach(x => { if (!x.del && !phOld(x.e)) P.push({ at: x.e.at, t, e: x.e, what: "완료 사진", key: "t:" + id + "-" + x.n, can: true }); }); });
+      (st.lost || []).forEach(x => { if (x.photo && x.photoAt && !phOld({ at: x.photoAt })) P.push({ at: x.photoAt, l: x, e: { at: x.photoAt, by: x.photoBy, uid: x.photoUid, role: x.photoRole }, what: "분실물", key: "l:" + x.id, can: true }); });
+      const pd = ARCH_PH_DEPTS.some(x => x[0] === st.apd) ? st.apd : "all";
+      const L = P.filter(p => p.at >= since && day(p.at) && (pd === "all" || (p.t ? p.t.toDept : p.e.role) === pd) && (p.t ? has(p.t.room, p.t.title) : has(p.l.no, p.l.item))).sort((a, b) => b.at - a.at);
+      rows = L.map(p => row(p.at, p.t ? roomTxt(p.t) : (p.l.building ? p.l.building + " " : "") + p.l.no,
+        `<span class="chip k">${p.what}</span> <span data-noi18n>${esc(p.t ? p.t.title : p.l.item)}</span>`,
+        `${p.t ? `${esc(OPS.deptName(p.t.toDept))} · <span class="chip ${Core.isOpen(p.t) ? "" : p.t.status === "취소" ? "off" : "ok"}">${esc(p.t.status)}</span>` : `<span class="chip">${esc(p.l.status)}</span>`} · ${esc(whoLine(p.e, { noTime: true }))} ${p.can ? `<button type="button" class="lnk aph" data-phview="${esc(p.key)}">📷 사진 보기</button>` : `<span class="aph" title="사진은 올린 사람 · 시설 · 부서장급만 볼 수 있습니다">📷 사진 있음</span>`}`,
+        p.t ? `data-open="${esc(p.t.id)}"` : p.l.roomId ? `data-room="${esc(p.l.roomId)}"` : ""));
+      note = "줄을 누르면 그 업무(분실물은 그 객실)가 열립니다.";
     }
     const shownN = rows.length, more = !st.aMore && shownN > 100;
     // 호수 · 날짜로 거른 때: 아직 끝나지 않은 같은 종류 업무가 있으면 몇 건인지 알려 준다(보관함은 끝난 것만 — 못 찾았다고 오해하지 않게)
     const openN = (q || st.ad) && ["issue", "request", "repair", "etc"].includes(k) ? st.tasks.filter(t => hubKind(t) === k && Core.isOpen(t) && day(t.createdAt) && (!q || String(t.room || "").includes(q))).length : 0;
     return `<div class="abar">${chipRow(ARCH_KINDS, k, "data-ak")}</div>
       <section class="card"><h2>${esc(kn)} 보관함 <span class="c">${shownN}</span></h2>
-        <p class="sub hint">끝난 기록만 모입니다. <b>진행 중인 것은 <button type="button" class="lnk" data-tab="work">작업대</button></b>에 있습니다. ${esc(note)}${OPS.isMgr(st.role) ? ` 반복 객실·처리 시간 분석은 <button type="button" class="lnk" data-tab="dash">통계</button>.` : ""}</p>
+        <p class="sub hint">${k === "photo" ? "사진이 붙은 기록이 모입니다(진행 중인 업무 포함). 사진은 1년 뒤 자동으로 지워집니다." : `끝난 기록만 모입니다. <b>진행 중인 것은 <button type="button" class="lnk" data-tab="work">작업대</button></b>에 있습니다.`} ${esc(note)}${OPS.isMgr(st.role) ? ` 반복 객실·처리 시간 분석은 <button type="button" class="lnk" data-tab="dash">통계</button>.` : ""}</p>
         <div class="abar">${chipRow(ARCH_PERIODS, st.ap, "data-ap")}<input id="aq" type="search" placeholder="호수 또는 내용" value="${esc(st.aq)}" aria-label="호수 또는 내용 찾기"></div>
+        ${k === "photo" ? `<div class="abar" role="group" aria-label="부서로 거르기">${chipRow(ARCH_PH_DEPTS, ARCH_PH_DEPTS.some(x => x[0] === st.apd) ? st.apd : "all", "data-apd")}</div>` : ""}
         ${st.ac ? `<p class="sub">분류: <b>${esc(st.ac)}</b> <button type="button" class="lnk" data-ac="">분류 풀기</button></p>` : ""}
         ${st.ad ? `<p class="sub dayf">날짜: <b data-noi18n>${esc(mdTxt(st.ad))}</b> 하루만 보는 중 <button type="button" class="lnk" data-ad="">날짜 풀기</button></p>` : ""}
         ${openN ? `<p class="sub dayf">이 조건의 진행 중인 것 <b>${openN}</b>건은 <button type="button" class="lnk" data-tab="work">작업대</button>에 있습니다.</p>` : ""}
-        ${shownN ? `<div class="alist">${(more ? rows.slice(0, 100) : rows).join("")}</div>${more ? `<p><button type="button" class="lnk" data-amore="1">${shownN - 100}건 더 보기</button></p>` : ""}` : `<div class="empty">${q || st.ad ? "찾는 기록이 없습니다." : "이 기간에 끝난 기록이 없습니다."}</div>`}
+        ${shownN ? `<div class="alist">${(more ? rows.slice(0, 100) : rows).join("")}</div>${more ? `<p><button type="button" class="lnk" data-amore="1">${shownN - 100}건 더 보기</button></p>` : ""}` : `<div class="empty">${q || st.ad ? "찾는 기록이 없습니다." : k === "photo" ? "이 기간에 사진이 붙은 기록이 없습니다." : "이 기간에 끝난 기록이 없습니다."}</div>`}
       </section>`;
   }
   // [web] 2026-12-02 보관함에서 옮겨 온 분석: 종류별 처리 시간 · 이슈 분류(반복 객실은 통계의 "반복 발생" 카드)
@@ -4748,13 +4764,16 @@
   // 받아 온 것이 오면 이력 칸만 다시 그린다(객실 창 전체를 다시 그리면 적던 글 · 열어 본 사진이 사라진다)
   function rhPaint(id) { const el = $("rhBox"); if (el && el.dataset.id === id && $("dlg").open) el.outerHTML = roomHistory(id, { ro: el.dataset.ro === "1", op: el.dataset.op === "1" }); }
   function rhItems(id, withOpen) {
-    const M = boardM(), items = [], ph = phMap(), c = rhC.get(id);
+    const M = boardM(), items = [], ph = phMap(), dm = phDoneMap(), c = rhC.get(id);
+    // [web] 2026-12-09 사진 보관함(대표 결정 107): 완료 사진 · 분실물 사진(0049)도 그 줄에서 바로 본다. ph = 지금 볼 수 있는 사진이 붙은 줄(「📷 사진만」 칩)
+    const rhPhBtn = (key, name) => ` <button type="button" class="lnk rhph" data-phview="${key}">${name}</button><div class="phimg" id="phImg-${key}"></div>`;
     const all = st.tasks.filter(t => OPS.Rooms.resolve(t, M) === id), ids = new Set(all.map(t => t.id)), rep = {};
     st.events.forEach(e => { if (e.action === "완료 보고" && e.note && ids.has(e.taskId) && (!rep[e.taskId] || e.at > rep[e.taskId].at)) rep[e.taskId] = e; });
     all.filter(t => withOpen || !Core.isOpen(t)).forEach(t => {
       const fm = t.toDept === "FM", open = Core.isOpen(t), pe = ph[t.id], stTxt = fm ? fmPlanTxt(t) || t.status : t.status, rn = fm && rep[t.id] ? rep[t.id].note : "";
       const photo = !pe || pe.del ? "" : phOld(pe) || !phCan(pe) ? ` <span class="rhph" title="사진은 올린 사람 · 시설 · 부서장급만 볼 수 있습니다">📷 사진 있음</span>` : ` <button type="button" class="lnk rhph" data-phview="${esc(t.id)}">📷 사진 보기</button>`;
-      items.push({ k: fm ? "fm" : "task", at: t.doneAt || t.updatedAt || t.createdAt, open: t.id, tail: photo + (photo && !/사진 있음/.test(photo) ? `<div class="phimg" id="phImg-${esc(t.id)}"></div>` : ""),
+      const dn = (dm[t.id] || []).filter(x => !x.del && !phOld(x.e)).map(x => rhPhBtn(esc("t:" + t.id + "-" + x.n), "📷 완료 사진 보기")).join("");
+      items.push({ k: fm ? "fm" : "task", at: t.doneAt || t.updatedAt || t.createdAt, open: t.id, ph: !!((pe && !pe.del && !phOld(pe)) || dn), tail: photo + (photo && !/사진 있음/.test(photo) ? `<div class="phimg" id="phImg-${esc(t.id)}"></div>` : "") + dn,
         h: `<b>${fm ? "시설" : esc(OPS.kindName(t.kind))}</b> <span data-noi18n>${esc(t.title)}</span>${t.category ? ` <span class="chip k" data-noi18n>${esc(t.category)}</span>` : ""} <span class="w" style="display:inline">${open ? "열림 · " : ""}${esc(stTxt)}${rn ? ` · <span data-noi18n>${esc(rn)}</span>` : ""}${t.doneAt ? ` · <span data-noi18n>${esc(rhDur(t.doneAt - t.createdAt))}</span>` : ""}</span>` });
     });
     // 청소: 받아 온 지난 기록 + 지금 화면이 받고 있는 날(오늘 · 어제)의 최신 값. 시작 · 청소 끝 · 완료 도장이 있는 날만(안내 · 요청만 있는 날은 청소 기록이 아니다)
@@ -4764,7 +4783,8 @@
       const kind = (x.done && x.done.kind) || (x.cleaned && x.cleaned.kind) || "", who = nameOf(sp.uid, sp.by) || sp.by || "";
       items.push({ k: "clean", at: sp.at, h: `<b>청소</b> ${kind ? kindChip(kind) : ""} <span class="w" style="display:inline">${x.done ? "완료" : x.cleaned ? "청소 끝 · 점검 대기" : "청소 중"}${who ? ` · <span data-noi18n>${esc(who)}</span>` : ""}${x.done && x.done.dirty ? " · 더티룸" : ""}</span>` }); });
     (st.delivAll || []).filter(d => d.roomId === id).forEach(d => items.push({ k: "deliv", at: d.at, h: `<b>불출</b> <span data-noi18n>${esc(OPS.Desk.line(d, rhEn()))}</span> <span class="w" style="display:inline">${esc(OPS.Desk.status(d))}</span>` }));
-    st.lost.filter(x => x.roomId === id).forEach(x => items.push({ k: "lost", at: x.at, h: `<b>분실물</b> <span data-noi18n>${esc(x.item)}</span> <span class="w" style="display:inline">${esc(x.status)} · ${esc(x.place)}</span>` }));
+    st.lost.filter(x => x.roomId === id).forEach(x => { const live = !!(x.photo && x.photoAt && !phOld({ at: x.photoAt }));
+      items.push({ k: "lost", at: x.at, ph: live, tail: live ? rhPhBtn(esc("l:" + x.id), "📷 사진 보기") : "", h: `<b>분실물</b> <span data-noi18n>${esc(x.item)}</span> <span class="w" style="display:inline">${esc(x.status)} · ${esc(x.place)}</span>` }); });
     items.sort((a, b) => b.at - a.at);
     return { items, all };
   }
@@ -4775,10 +4795,12 @@
     rhLoad(id);
     const { items, all } = rhItems(id, op), c = rhC.get(id);
     const cnt = {}; items.forEach(x => { cnt[x.k] = (cnt[x.k] || 0) + 1; });
-    const f = st.rhF !== "all" && cnt[st.rhF] ? st.rhF : "all", L = f === "all" ? items : items.filter(x => x.k === f), n = Math.max(RH_PAGE, st.rhN || RH_PAGE);
+    const phN = items.filter(x => x.ph).length;
+    const f = st.rhF === "ph" ? (phN ? "ph" : "all") : st.rhF !== "all" && cnt[st.rhF] ? st.rhF : "all", L = f === "all" ? items : f === "ph" ? items.filter(x => x.ph) : items.filter(x => x.k === f), n = Math.max(RH_PAGE, st.rhN || RH_PAGE);
     const cats = {}; all.filter(t => t.category && (t.createdAt || 0) >= d30).forEach(t => { cats[t.category] = (cats[t.category] || 0) + 1; });
     const rep = Object.entries(cats).filter(([, k]) => k >= 2);
-    const chips = RH_F.filter(([k]) => k === "all" || cnt[k]).map(([k, name]) => `<button type="button" data-rhf="${k}" aria-pressed="${f === k}">${name} <b data-noi18n>${k === "all" ? items.length : cnt[k]}</b></button>`).join("");
+    const chips = RH_F.filter(([k]) => k === "all" || cnt[k]).map(([k, name]) => `<button type="button" data-rhf="${k}" aria-pressed="${f === k}">${name} <b data-noi18n>${k === "all" ? items.length : cnt[k]}</b></button>`).join("")
+      + (phN ? `<button type="button" data-rhf="ph" aria-pressed="${f === "ph"}">📷 사진만 <b data-noi18n>${phN}</b></button>` : "");
     const load = c && c.busy && !c.list ? `<p class="w rhload">지난 청소 기록 읽는 중…</p>` : c && c.err ? `<p class="w rhload">지난 청소 기록을 읽지 못했습니다 <button type="button" class="lnk" data-rhretry="1">다시 읽기</button></p>` : "";
     return `<div id="rhBox" data-id="${esc(id)}" data-ro="${ro ? 1 : 0}" data-op="${op ? 1 : 0}"><h4>객실 이력 <span class="sub" style="font-weight:400">업무 · 시설 · 청소 · 불출 · 분실물</span></h4>
       ${rep.length ? `<p class="rhwarn">반복: 최근 30일 <span data-noi18n>${rep.map(([k, m]) => esc(k) + (rhEn() ? " ×" + m : " " + m + "회")).join(", ")}</span>. 근본 원인 점검이 필요할 수 있습니다.</p>` : ""}
@@ -5918,7 +5940,7 @@
   const btnLabel = b => (b.textContent || b.value || "").trim().replace(/\s+/g, " ").slice(0, 26);
   // ERR-050 다시 보내기: 화면이 다시 그려져 단추가 바뀌어도 같은 단추를 찾을 수 있게, 누를 때 그 단추의 id · data-* 값을 적어 둔다
   const btnSel = b => { try { const a = Array.from(b.attributes).filter(x => x.name === "id" || x.name.indexOf("data-") === 0); if (a.length) return b.tagName.toLowerCase() + a.map(x => `[${x.name}="${CSS.escape(x.value)}"]`).join(""); const f = b.closest("form[id]"); return f ? "#" + CSS.escape(f.id) + " " + b.tagName.toLowerCase() : ""; /* id · data-*가 없는 보내기 단추는 그 입력 묶음(form) 안에서 같은 글자의 단추 */ } catch (e) { return ""; } };
-  const NAV_BTN = "[data-tab],[data-gotab],[data-rdate],[data-filter],[data-bf],[data-svcb],[data-rb],[data-ctlrb],[data-nqall],[data-laneall],[data-hf],[data-ak],[data-ap],[data-as],[data-ac],[data-ad],[data-ld],[data-amore],[data-bmode],[data-pb],[data-pf],[data-zoom],[data-ctl],[data-room],[data-open],[data-guide],[data-ibf],[data-ologn],[data-ologsel],[data-workb],[data-find],[data-findrec],#dropMsgX,.x,.x2,.wddb,#menuBtn,#whoBtn";
+  const NAV_BTN = "[data-tab],[data-gotab],[data-rdate],[data-filter],[data-bf],[data-svcb],[data-rb],[data-ctlrb],[data-nqall],[data-laneall],[data-hf],[data-ak],[data-ap],[data-apd],[data-as],[data-ac],[data-ad],[data-ld],[data-amore],[data-bmode],[data-pb],[data-pf],[data-zoom],[data-ctl],[data-room],[data-open],[data-guide],[data-ibf],[data-ologn],[data-ologsel],[data-workb],[data-find],[data-findrec],#dropMsgX,.x,.x2,.wddb,#menuBtn,#whoBtn";
   document.addEventListener("click", e => {
     const b = e.target.closest && e.target.closest("button, input[type=submit]");
     if (!b || b.disabled || b.closest("header, .side, #lock, .wpop, .opstoast") || b.matches(NAV_BTN)) return;
@@ -6802,7 +6824,7 @@
   const phUid = () => (st.me && st.me.id) || (OPS.Auth && OPS.Auth.uid) || "";
   const phCan = e => (OPS.Auth ? !!(OPS.Auth.owner || OPS.Auth.head || OPS.Auth.lead) || OPS.Auth.dept === "FM" || !!(e.uid && e.uid === phUid()) : true);   // 서버 규칙(0038)과 같은 범위: 올린 사람 · 시설 부서 · 부서장 · 책임 매니저 · SYSTEM OWNER
   // 업무 사진(0049)의 볼 사람 · 1년 전에 지울 사람. 서버 규칙이 막고, 여기는 단추를 보일지만 정한다.
-  //   [답 대기 — Ops 질문 111 · 112] 완료 사진 = 같은 지점 직원 모두 / 분실물 사진 = 프론트 · 관리 · 부서장급 · 올린 사람 / 지우기 = 올린 사람 24시간 안 + 부서장 · SYSTEM OWNER
+  //   (2026-12-09 대표 결정 111 · 112) 완료 사진 · 분실물 사진 = 같은 지점 직원 모두가 본다 / 1년 전에 지우기 = 올린 사람 24시간 안 + 부서장 · SYSTEM OWNER
   const phDelCanW = e => (OPS.Auth ? !!(OPS.Auth.owner || OPS.Auth.head) : true) || !!(e && e.uid && e.uid === phUid() && Date.now() - e.at < 864e5);
   // 사진을 긴 변 1280px JPEG로 줄인다. 1MB를 넘으면 화질을 더 낮춘다
   async function phShrink(file) {
@@ -7746,6 +7768,7 @@
     if (pf) { st.pFloor[st.pb] = pf.dataset.pf; render(); return; }
     const zb = e.target.closest("[data-zoom]");
     if (zb) { const pv = $("pv"); if (zb.dataset.zoom === "fit") { st.zoom = fitZoom(pv); applyZoom(); } else zoomAt(zb.dataset.zoom === "in" ? 1.3 : 1 / 1.3, pv.clientWidth / 2, pv.clientHeight / 2); return; }
+    if (e.target.closest(".arow [data-phview]")) return;   // 보관함 「📷 사진」 줄 안의 [사진 보기] = 사진만 연다(줄의 업무 · 객실 창은 열지 않는다 — 사진 창은 phView가 연다)
     const rm = e.target.closest("[data-room]");
     if (rm && rm.closest("#pv") && st.drag && st.drag.moved > 8) { st.drag = null; return; }
     if (rm) { st.backRoom = null; st.noteEdit = null; openRoom(rm.dataset.room); return; }
@@ -7784,6 +7807,7 @@
     const akb = e.target.closest("[data-ak]");
     if (akb && !akb.dataset.tab) { st.ak = akb.dataset.ak; st.ac = ""; st.aMore = false; render(); return; }
     const apb = e.target.closest("[data-ap]"); if (apb) { st.ap = apb.dataset.ap; st.ad = ""; st.aMore = false; render(); return; }   // 기간을 고르면 하루만 보기(검색이 넣은 날짜)는 푼다
+    const apdb = e.target.closest("[data-apd]"); if (apdb) { st.apd = apdb.dataset.apd; st.aMore = false; render(); return; }
     const adb = e.target.closest("[data-ad]"); if (adb) { st.ad = ""; st.aMore = false; render(); return; }
     const ldb = e.target.closest("[data-ld]"); if (ldb) { st.ld = ""; render(); return; }
     const asb = e.target.closest("[data-as]"); if (asb) { st.as = asb.dataset.as; render(); return; }

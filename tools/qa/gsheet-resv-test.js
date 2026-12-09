@@ -127,5 +127,19 @@ bad(() => CORE.clean(w4.stays), '검사: 연락처 모양이 아니면 거절(�
 // 파일 고르기
 const pf = CORE.pickFile([{ id: 'a', name: '01. 2026 [가짜] 예약표' }, { id: 'b', name: '01. 2026 [가짜] 예약표 사본' }, { id: 'c', name: '01. 2025 [가짜] 예약표' }], NOW);
 ok(pf.ok && pf.file.id === 'a' && CORE.pickFile([{ id: 'a', name: '01. 2026 가 예약표' }, { id: 'd', name: '02. 2026 나 예약표' }], NOW).code === 'dup' && CORE.pickFile([], NOW).code === 'nofile', '파일 고르기: 올해 · 사본 제외 · 둘이면 멈춤');
+
+// ⑤ 카드번호 꼴(대표 질문 "카드번호 안 가져오지?"): 메모에 카드번호 · 유효기간 · CVC가 섞여도 예약번호 · 연락처로 나오지 않음, 휴대폰은 그대로
+const cardMemos = ['예약번호: 4111-1111-1111-1111\n휴대폰 010-1234-5678\n유효기간 12/29 CVC 123', 'booking number\t4111111111111111\nCVC: 737', '예약번호\n5500 0000 0000 0004\n연락처 010 9876 5432', '카드 1234 010 1234 5678', 'Amex 3782 822463 10005\n예약번호: AG12345'];
+const cg = cardMemos.map(m => CT.guestOf(m));
+ok(cg.every(g => !/4111|5500|3782|737|12\/29/.test(JSON.stringify(g))) && cg[0].phones[0] === '01012345678' && cg[2].phones[0] === '01098765432' && cg[3].phones.length === 0 && cg[4].resNo === 'AG12345' && cg[0].resNo === '' && cg[1].resNo === '',
+  '카드번호 꼴 · 유효기간 · CVC는 예약번호 · 연락처에 안 나옴 · 휴대폰과 일반 예약번호는 그대로: ' + JSON.stringify(cg));
+ok(CT.guestOf('예약번호: 72012345678901\n010-1111-2222').resNo === '72012345678901', '13~14자리 일반 예약번호(Luhn 아님)는 그대로');
+const w5 = JSON.parse(JSON.stringify(wire)), c5 = w5.stays.main.rooms['201'].cells['2026-12-05']; c5.g.resNo = '4111111111111111';
+ok(CORE.clean(w5.stays).main.rooms['201'].cells['2026-12-05'].g.resNo === '' && CORE.cardLike('4111 1111 1111 1111') && !CORE.cardLike('01012345678'), '서버 검사: 예약번호가 카드번호 꼴이면 버림(결과 전체는 받음)');
+const cardWb = { SheetNames: ['2026(본관)'], Sheets: { '2026(본관)': build('2026(본관)', [{ dong: 'A', no: 301, stays: [{ s: '2026-12-08', n: 3, name: '김가짜', res: '4111-1111-1111-1111', ph: '010-2222-3333' }] }]) } };
+const wbSave = { SheetNames: wb.SheetNames, Sheets: wb.Sheets }; wb.SheetNames = cardWb.SheetNames; wb.Sheets = cardWb.Sheets;
+const o5 = JSON.stringify(GS.resvParse_(api(), T, 7, false));
+wb.SheetNames = wbSave.SheetNames; wb.Sheets = wbSave.Sheets;
+ok(!/4111/.test(o5) && /01022223333/.test(o5), '스크립트 결과(보내는 것)에 카드번호 없음 · 휴대폰은 있음');
 console.log(fail ? '예약표 스크립트 해석 시험: 실패 ' + fail : '예약표 스크립트 해석 시험: 통과');
 process.exit(fail ? 1 : 0);

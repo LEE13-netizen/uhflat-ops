@@ -480,10 +480,15 @@ if (t.length < 2 || t.length > 4 || t.some(x => NM_STOP.test(x)) || t.join("").l
 return t.sort().join(" ");
 }
 //   결과는 서버 함수(guest_put_many)로만 보낸다. 객실 상태 · 기간 · 로그 · 이 기기 저장에는 넣지 않는다(지문 idKeys는 그대로)
+//   Luhn 검사에 맞거나 4자리로 시작해 3묶음 이상이면 지운 뒤 읽는다. 휴대폰(3-4-4, 11자리)은 그대로
+const CARD_RUN = /(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)/g;
+const luhnOk = d => { let t = 0; for (let i = d.length - 1, k = 0; i >= 0; i--, k++) { let n = +d[i]; if (k % 2) { n *= 2; if (n > 9) n -= 9; } t += n; } return t % 10 === 0; };
+const cardLike = v => { const d = String(v).replace(/\D/g, ""), g = String(v).trim().split(/[ -]+/); return d.length >= 13 && d.length <= 19 && (luhnOk(d) || (g.length >= 3 && g[0].length === 4)); };
+const noCard = t => String(t).replace(CARD_RUN, m => cardLike(m) ? " " : m);
 function guestOf(cm) {
 const out = { name: "", resNo: "", phones: [] };
 if (!cm) return out;
-const L = String(cm).split(/\r?\n/).map(x => x.trim());
+const L = noCard(cm).split(/\r?\n/).map(x => x.trim());
 const next = i => { let j = i + 1; while (j < L.length && !L[j]) j++; return L[j] || ""; };
 const nm = v => { v = String(v || "").split(/[,;]/)[0].replace(/\s+/g, " ").trim(); return v && v.length <= 60 && !/\d{4}/.test(v) ? v : ""; };
 let first = "", last = "";

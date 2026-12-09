@@ -38,6 +38,9 @@
 
   // ---- 받은 결과 검사: 아는 칸만 · 길이 제한. 모르는 칸이나 긴 글이 있으면 거절(메모 원문이 섞였을 수 있음) ----
   const DATE = /^\d{4}-\d{2}-\d{2}$/, ID = /^[nqmpb][0-9a-z]{1,10}$/;
+  // 카드번호 꼴(13~19자리, Luhn 맞음 또는 4자리로 시작한 3묶음 이상)은 예약번호로 받지 않는다 — 스크립트(guestOf)가 이미 거르지만 서버에서도 한 번 더
+  const luhnOk = d => { let t = 0; for (let i = d.length - 1, k = 0; i >= 0; i--, k++) { let n = +d[i]; if (k % 2) { n *= 2; if (n > 9) n -= 9; } t += n; } return t % 10 === 0; };
+  const cardLike = v => { const d = String(v || "").replace(/\D/g, ""), g = String(v || "").trim().split(/[ -]+/); return d.length >= 13 && d.length <= 19 && (luhnOk(d) || (g.length >= 3 && g[0].length === 4)); };
   class Bad extends Error { constructor(m) { super(m); this.code = "shape"; } }
   const str = (v, n, re) => { if (v === undefined || v === null || v === "") return ""; v = String(v); if (v.length > n || (re && !re.test(v))) throw new Bad("칸 값 모양"); return v; };
   function cleanCell(x) {
@@ -55,6 +58,7 @@
       const g = x.g || {}; Object.keys(g).forEach(k => { if (!/^(name|resNo|phones)$/.test(k)) throw new Bad("예약자 정보 칸"); });
       if (!Array.isArray(g.phones || []) || (g.phones || []).length > 2) throw new Bad("연락처");
       o.g = { name: str(g.name, 60), resNo: str(g.resNo, 40, /^[A-Za-z0-9-]{5,40}$/), phones: (g.phones || []).map(v => str(v, 11, /^01[016789]\d{7,8}$/)) };
+      if (cardLike(o.g.resNo)) o.g.resNo = "";   // 카드번호 꼴 → 버림(결과 전체는 받음)
     }
     return o;
   }
@@ -129,6 +133,6 @@
   }
   const PUSH_FAIL = { gperm: "구글 권한이 없습니다(스크립트 계정이 예약표를 못 봄)", gapi: "구글 응답 오류", head: "예약표 머리 칸(동 · 호수 · 객실명 · 날짜 줄)이 바뀌어 읽지 못했습니다", nofile: "올해 예약표를 찾지 못했습니다", big: "예약표 결과가 너무 큽니다", script: "스크립트 오류" };
   G.OPS = G.OPS || {};
-  G.OPS.ResvSyncCore = { plan, pickFile, clean, cleanHid, compute, fakeGuests, fieldsMask, kstDate, addDays, PLAN, PUSH_FAIL, Bad };
+  G.OPS.ResvSyncCore = { plan, pickFile, clean, cleanHid, compute, fakeGuests, fieldsMask, kstDate, addDays, cardLike, PLAN, PUSH_FAIL, Bad };
   if (typeof module !== "undefined") module.exports = G.OPS.ResvSyncCore;
 })(typeof window !== "undefined" ? window : globalThis);

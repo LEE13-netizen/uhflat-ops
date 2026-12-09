@@ -1540,6 +1540,13 @@ body.ctltv .viewsw{display:none!important}
 .tpf{border:1px solid var(--line);border-radius:10px;padding:8px 12px 10px;margin:8px 0}
 .tpf legend{font-weight:700;padding:0 4px}
 .tpnote p{margin:6px 0 0}
+/* 템플릿 가져오기: 노션 zip 미리 보기(2026-12-09) */
+.nzl{display:grid;gap:6px;max-height:52vh;overflow:auto;margin:8px 0;min-width:0}
+.nzr{border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0;background:var(--card)}.nzr.off{opacity:.6}
+.nzh{display:flex;align-items:center;gap:8px;min-height:32px}.nzh b{overflow-wrap:anywhere;min-width:0}
+.nzm{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:4px;min-width:0}.nzm select{max-width:100%}.nzm small{color:var(--muted);overflow-wrap:anywhere;min-width:0}
+.nzf{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px;min-width:0}.nzb{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0}.nzb code{overflow-wrap:anywhere;font-size:13px}
+.nzack{display:flex;gap:8px;align-items:flex-start;margin:6px 0}
 .tpok{display:flex;align-items:center;gap:8px;min-height:40px;font-weight:600}
 .tpok input{width:22px;height:22px}
 .tppv{white-space:pre-wrap;line-height:1.6;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);max-height:42vh;overflow:auto;font-size:15px}

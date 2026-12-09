@@ -18,7 +18,8 @@
     const r = (day.rooms || {})[id] || null;
     const ck = (day.cleanSheet || {})[id];
     if (!r && !ck) return null;
-    return Object.assign({ stay: "", clean: "" }, r || {}, ck ? { clean: ck } : {});
+    // [web] 2026-12-09 대표 지시 "퇴실청소도 동일하게 넣어줘": 예약표 상태가 없는 방은 청소표 "객실청소"를 퇴실로 본다(청소표에 있는 방은 같은 줄로)
+    return Object.assign({ stay: !r && ck === "객실청소" ? "퇴실" : "", clean: "" }, r || {}, ck ? { clean: ck, cleanFromSheet: true, sheetOverRes: !!r } : {});
   }
 
   // 재실 회신이 키핑 일감인지
@@ -87,7 +88,7 @@
   function hkTodo(row) {
     const s = row.s || {};
     if (s.done) return false;
-    return row.type === "out" ? !!s.co && !s.ext : stayWork(s) || forceDue(row);
+    return row.type === "out" ? !!s.co && !s.ext : stayWork(s) || forceDue(row) || (!!row.mis && row.kind === "객실청소");   // [web] 2026-12-09 결정 116: 청소표가 객실청소인 방은 예약표가 달라도 키핑 일감
   }
   // [web] 장기 투숙 점검: 체크인 후 N일째마다(설정, 기본 7일) 요청이 없어도 전체 청소. 손님이 청소를 거절했으면 제외
   function forceDue(row) {
@@ -155,7 +156,11 @@
       const r = M.rooms[id];
       const s = (svcMap && svcMap[id]) || {};
       if (st.ask) return;   // [web] 2026-12-04 성함이 다른 연박 = 확인 필요: 프론트가 확정(실제 퇴실 / 연박 맞음)하기 전에는 정비 목록 · 키핑 할 일에 올리지 않는다
-      if (st.stay === "퇴실" || st.stay === "퇴실·입실") { const row = { id, r, type: "out", kind: "객실청소", sameDayIn: st.stay === "퇴실·입실", s }; const rl = date ? ruleFor(ruleMap, id, date) : null; if (rl) row.rule = rl; const fm = date ? memoFor(ruleMap, id, date) : ""; if (fm) row.fmemo = fm; out.push(row); }   // [web] 저장된 sameDayIn은 예전 오류값일 수 있어 숙박 상태로만 판단
+      // [web] 2026-12-09 대표 결정 116 = 가: 청소 화면 · 청소 정산은 청소표 종류 그대로, 프론트의 퇴실 · 재실 판단(줄의 흐름 type)은 예약표.
+      //   예약표와 청소표가 다르면 줄 흐름은 예약표대로 두고 종류(kind = 표시 · 완료 기록 · 정산)만 청소표로 + mis 표시("청소표와 예약표 다름")
+      const sk = st.sheetOverRes ? st.clean : "";
+      if (st.stay === "퇴실" || st.stay === "퇴실·입실") { const row = { id, r, type: "out", kind: STAY_KINDS.has(sk) ? sk : "객실청소", sameDayIn: st.stay === "퇴실·입실", s }; if (STAY_KINDS.has(sk)) row.mis = 1; const rl = date ? ruleFor(ruleMap, id, date) : null; if (rl) row.rule = rl; const fm = date ? memoFor(ruleMap, id, date) : ""; if (fm) row.fmemo = fm; out.push(row); }   // [web] 저장된 sameDayIn은 예전 오류값일 수 있어 숙박 상태로만 판단
+      else if (sk === "객실청소") { const row = { id, r, type: "stay", kind: "객실청소", base: "객실청소", day: st.day, force: false, s, mis: 1 }; const rule = date ? ruleFor(ruleMap, id, date) : null; if (rule) row.rule = rule; out.push(row); }   // 예약표는 퇴실이 아닌데 청소표는 객실청소
       else if (STAY_KINDS.has(st.clean) || st.stay === "연박") {
         // [web] 직접 바꾼 종류가 있으면 그것, 점검일이면 전체 청소
         const rule = date ? ruleFor(ruleMap, id, date) : null;   // [web] 2026-12-04 고정 청소 규칙(그날 적용되는 것만)

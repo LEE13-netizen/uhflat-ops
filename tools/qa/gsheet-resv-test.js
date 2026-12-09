@@ -141,5 +141,23 @@ const wbSave = { SheetNames: wb.SheetNames, Sheets: wb.Sheets }; wb.SheetNames =
 const o5 = JSON.stringify(GS.resvParse_(api(), T, 7, false));
 wb.SheetNames = wbSave.SheetNames; wb.Sheets = wbSave.Sheets;
 ok(!/4111/.test(o5) && /01022223333/.test(o5), '스크립트 결과(보내는 것)에 카드번호 없음 · 휴대폰은 있음');
+
+// ⑥ 플랫폼별 예약번호 모양(대표 지적 "플랫폼별 예약번호 구조가 있어"): 모양에 맞으면 카드 거르기 예외 → "Luhn 우연 일치로 빠짐" 한계가 그 플랫폼에서는 없어짐
+const luhn = d => { let t = 0; for (let i = d.length - 1, k = 0; i >= 0; i--, k++) { let n = +d[i]; if (k % 2) { n *= 2; if (n > 9) n -= 9; } t += n; } return t % 10 === 0; };
+const NOWT = Date.parse('2026-12-09T03:00:00Z');
+const yan = [], yeo = [];
+for (let i = 0; i < 1000; i++) { yan.push('2612091530' + String(i).padStart(6, '0')); yeo.push('26120915' + String(i).padStart(5, '0')); }
+const keptY = yan.filter(n => CT.guestOf('예약번호: ' + n).resNo === n), lY = yan.filter(luhn);
+const keptE = yeo.filter(n => CT.guestOf('예약번호: ' + n).resNo === n), lE = yeo.filter(luhn);
+ok(keptY.length === 1000 && lY.length > 50 && keptE.length === 1000 && lE.length > 50, `야놀자 꼴 1000개 중 Luhn 일치 ${lY.length}개 · 여기어때 꼴 1000개 중 ${lE.length}개 — 모두 예약번호로 남음(한계 없어짐)`);
+ok(['4111111111111111', '5500000000000004', '378282246310005', '6011111111111117', '4111 1111 1111 1111', '3530111333300000'].every(n => !CT.resNoKnown(n, NOWT) && CT.guestOf('예약번호: ' + n).resNo === ''), '카드번호(비자 · 마스터 · 아멕스 · 디스커버 · JCB 시험 번호)는 어떤 모양에도 안 맞고 버려짐');
+ok(CT.resNoKnown('2612091530123456', NOWT) === '야놀자' && CT.resNoKnown('1912091530123456', NOWT) === '' && CT.resNoKnown('2613091530123456', NOWT) === '' && CT.resNoKnown('7261209A12345', NOWT) === '트립토파즈' && CT.resNoKnown('12345', NOWT) === 'FLAT 자체예약', '모양 판정: 날짜는 올해 −3 ~ +1년 · 맞는 월일만(19년 · 13월 → 아님)');
+const unk = []; for (let i = 0; i < 2000 && unk.length < 3; i++) { const n = '99' + String(i).padStart(12, '0'); if (luhn(n)) unk.push(n); }
+ok(unk.every(n => CT.guestOf('예약번호: ' + n).resNo === ''), '모양을 모르는 14자리 숫자가 Luhn에 맞으면 여전히 버림(남은 한계 — 플랫폼 모양이 코드에 없는 경우)');
+const w6 = JSON.parse(JSON.stringify(wire)); w6.stays.main.rooms['201'].cells['2026-12-05'].g.resNo = lY[0];
+ok(CORE.clean(w6.stays).main.rooms['201'].cells['2026-12-05'].g.resNo === lY[0], '서버 검사도 같은 모양 판정(Luhn에 맞는 야놀자 번호를 버리지 않음)');
+// 정산 엔진(js/settle/recon.js resNoOrderKey)과 같은 식인지 — 정산 쪽 식이 바뀌면 여기서 알림
+const recon = fs.readFileSync(ROOT + '/js/settle/recon.js', 'utf8');
+ok(['/^(\\d\\d)(\\d\\d)(\\d\\d)(\\d\\d)(\\d\\d)\\d{6}$/', '/^(\\d\\d)(\\d\\d)(\\d\\d)(\\d\\d)\\d{2}/', '/^\\d(\\d\\d)(\\d\\d)(\\d\\d)[A-Z]\\d{4,}$/', '/^\\d{3,6}$/'].every(r => recon.includes(r)), '예약번호 모양 식 = 정산 엔진(recon.js resNoOrderKey)과 같은 글자');
 console.log(fail ? '예약표 스크립트 해석 시험: 실패 ' + fail : '예약표 스크립트 해석 시험: 통과');
 process.exit(fail ? 1 : 0);

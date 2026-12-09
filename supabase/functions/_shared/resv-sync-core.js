@@ -58,7 +58,8 @@
       const g = x.g || {}; Object.keys(g).forEach(k => { if (!/^(name|resNo|phones)$/.test(k)) throw new Bad("예약자 정보 칸"); });
       if (!Array.isArray(g.phones || []) || (g.phones || []).length > 2) throw new Bad("연락처");
       o.g = { name: str(g.name, 60), resNo: str(g.resNo, 40, /^[A-Za-z0-9-]{5,40}$/), phones: (g.phones || []).map(v => str(v, 11, /^01[016789]\d{7,8}$/)) };
-      if (cardLike(o.g.resNo)) o.g.resNo = "";   // 카드번호 꼴 → 버림(결과 전체는 받음)
+      const known = G.OPS && G.OPS.SeochoCT && G.OPS.SeochoCT.resNoKnown;   // 플랫폼별 예약번호 모양(seocho-ct.js 한 곳)에 맞으면 카드 거르기 예외
+      if (cardLike(o.g.resNo) && !(known && known(o.g.resNo))) o.g.resNo = "";   // 카드번호 꼴 → 버림(결과 전체는 받음)
     }
     return o;
   }

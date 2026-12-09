@@ -60,7 +60,24 @@ return t.sort().join(" ");
 const CARD_RUN = /(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)/g;
 const luhnOk = d => { let t = 0; for (let i = d.length - 1, k = 0; i >= 0; i--, k++) { let n = +d[i]; if (k % 2) { n *= 2; if (n > 9) n -= 9; } t += n; } return t % 10 === 0; };
 const cardLike = v => { const d = String(v).replace(/\D/g, ""), g = String(v).trim().split(/[ -]+/); return d.length >= 13 && d.length <= 19 && (luhnOk(d) || (g.length >= 3 && g[0].length === 4)); };
-const noCard = t => String(t).replace(CARD_RUN, m => cardLike(m) ? " " : m);
+// [web] 2026-12-09 플랫폼별 예약번호 모양(한 곳 — 대표 지적 "플랫폼별 예약번호 구조가 있어"). 식은 정산 엔진 js/settle/recon.js(resNoOrderKey)와 같은 글자(시험이 대조).
+//   날짜로 시작하는 모양(야놀자 · 여기어때 · 트립토파즈)은 그 날짜가 올해 ±(3년 전 ~ 1년 뒤) · 맞는 월일일 때만 — 카드번호(3~6으로 시작 = 30~69년)는 여기에 들 수 없다.
+//   맞으면 예약번호로 확정(카드 거르기 예외). 코드에 모양이 없는 플랫폼은 카드 거르기 그대로.
+const RESNO_SHAPES = [ [ "야놀자", /^(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)\d{6}$/, 1 ], [ "여기어때", /^(\d\d)(\d\d)(\d\d)(\d\d)\d{2}/, 1 ], [ "트립토파즈", /^\d(\d\d)(\d\d)(\d\d)[A-Z]\d{4,}$/, 1 ], [ "FLAT 자체예약", /^\d{3,6}$/, 0 ] ];
+function resNoKnown(v, nowMs) {
+const s = String(v || "").toUpperCase().replace(/[^0-9A-Z]/g, "");
+if (!s || s.length > 30) return "";
+const yNow = new Date(nowMs || Date.now()).getUTCFullYear() % 100;
+for (const [ch, re, dated] of RESNO_SHAPES) {
+const m = re.exec(s);
+if (!m) continue;
+if (!dated) return ch;
+const yy = +m[1], mm = +m[2], dd = +m[3];
+if (yy >= yNow - 3 && yy <= yNow + 1 && mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31) return ch;
+}
+return "";
+}
+const noCard = t => String(t).replace(CARD_RUN, m => cardLike(m) && !resNoKnown(m) ? " " : m);
 function guestOf(cm) {
 const out = { name: "", resNo: "", phones: [] };
 if (!cm) return out;
@@ -912,6 +929,7 @@ readStays: readStays,
 generate: generate,
 learnFromCleanSheet: learnFromCleanSheet,
 guestOf: guestOf,
+resNoKnown: resNoKnown,
 fixedSusp: fixedSusp,
 tsv: tsv,
 BLDG: BLDG,

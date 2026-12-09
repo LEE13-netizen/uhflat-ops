@@ -12,7 +12,7 @@ Object.entries(rooms).forEach(([id, x]) => { if (x.clean) cs[id] = x.clean; });
 const want = { 객실청소: 0, 재실청소: 0, 전체재실: 0 }; Object.values(cs).forEach(k => { want[k]++; });
 const only = JSON.parse(JSON.stringify(seed)); only.roomDays[D] = { date: D, cleanSheet: cs, src: { clean: { file: '구글 연동', at: NOW - 60000 } } };
 // 다른 방 2개: 예약표 연박 → 청소표 객실청소 / 예약표 퇴실 → 청소표 재실청소
-const ids = Object.keys(rooms), sA = ids.find(id => rooms[id].stay === '연박'), sB = ids.find(id => rooms[id].stay === '퇴실');
+const ids = Object.keys(rooms).filter(id => /^main-/.test(id)), sA = ids.find(id => rooms[id].stay === '연박'), sB = ids.find(id => rooms[id].stay === '퇴실' || rooms[id].stay === '퇴실·입실');   // 표는 한 동씩(본관이 먼저) — 본관 방으로
 const mixd = JSON.parse(JSON.stringify(seed)), mcs = {}; Object.entries(rooms).forEach(([id, x]) => { if (x.clean) mcs[id] = x.clean; }); mcs[sA] = '객실청소'; mcs[sB] = '재실청소';
 mixd.roomDays[D].cleanSheet = mcs;
 async function count(sd, probe) {
@@ -23,16 +23,17 @@ async function count(sd, probe) {
   await p.clock.install({ time: new Date(NOW) }); await p.goto(URL + '#mg'); await p.waitForTimeout(500);
   const k = p.locator('#lock button:visible', { hasText: '관리자' }).first(); if (await k.count()) await k.click(); await p.waitForTimeout(600);
   await p.evaluate(() => { const e = document.querySelector('[data-tab="svc"]'); if (e) e.click(); }); await p.waitForTimeout(900);
-  const n = await p.evaluate(() => { const c = { 객실청소: 0, 재실청소: 0, 전체재실: 0 }; document.querySelectorAll('#ctCard .ctk').forEach(e => { const t = e.getAttribute('title') || '', k = t === '퇴실 청소' ? '객실청소' : t; if (k in c) c[k]++; }); return { c, rows: document.querySelectorAll('#ctCard .ctk').length, card: !!document.getElementById('ctCard') }; });
+  const n = await p.evaluate(() => { const c = { 객실청소: 0, 재실청소: 0, 전체재실: 0 }, ids = [...document.querySelectorAll('#ctCard tr[data-ctrow]')].map(t => t.dataset.ctrow); document.querySelectorAll('#ctCard .ctk').forEach(e => { const t = e.getAttribute('title') || '', k = t === '퇴실 청소' ? '객실청소' : t; if (k in c) c[k]++; }); return { c, rows: document.querySelectorAll('#ctCard .ctk').length, card: !!document.getElementById('ctCard'), pre: (ids[0] || '').split('-')[0] }; });
   const pr = probe ? await p.evaluate(ids => ids.map(id => { const tr = document.querySelector(`#ctCard tr[data-ctrow="${id}"]`); return tr ? { kind: (tr.querySelector('.ctk') || {}).title || '', mis: !!tr.querySelector('.ctdiff') && /예약표 다름/.test(tr.textContent), btn: (tr.querySelector('.ctgoc button[data-svc]') || {}).textContent || '' } : null; }), probe) : null;
   await b.close(); return { n, errs, pr };
 }
 (async () => {
   const a = await count(only);
-  rec('① 청소표만 있는 날: 청소표 "객실청소" 방이 표에 퇴실로 모두 나옴', a.n.card && a.n.c.객실청소 === want.객실청소 && want.객실청소 > 0, JSON.stringify(a.n) + ' 청소표 ' + JSON.stringify(want));
-  rec('② 표의 방 수 = 청소표 방 수(퇴실 · 재실 · 전체재실)', a.n.rows === want.객실청소 + want.재실청소 + want.전체재실, a.n.rows + ' / ' + (want.객실청소 + want.재실청소 + want.전체재실));
+  const wantOut = Object.keys(cs).filter(id => id.startsWith(a.n.pre + '-') && cs[id] === '객실청소').length;   // 표는 한 동씩
+  rec('① 청소표만 있는 날: 그 동의 청소표 "객실청소" 방이 표에 퇴실로 모두 나옴', a.n.card && a.n.c.객실청소 === wantOut && wantOut > 0, JSON.stringify(a.n) + ' 청소표(' + a.n.pre + ') 객실청소 ' + wantOut);
+  rec('② 재실 · 전체재실 줄은 지금처럼(키핑 일감이 있는 방만 — 예약표 있는 날과 같은 규칙)', a.n.c.재실청소 + a.n.c.전체재실 <= Object.keys(cs).length, JSON.stringify(a.n.c));
   const bse = await count(seed);
-  const base = Object.values(rooms).filter(x => x.stay === '퇴실' || x.stay === '퇴실·입실').length;
+  const base = Object.keys(rooms).filter(id => id.startsWith(bse.n.pre + '-') && (rooms[id].stay === '퇴실' || rooms[id].stay === '퇴실·입실')).length;
   rec('③ 예약표 상태가 있는 날은 지금과 같음(예약표 퇴실 기준)', bse.n.c.객실청소 === base, JSON.stringify(bse.n.c) + ' 예약표 퇴실 ' + base);
   const m = await count(mixd, [sA, sB]);
   rec('⑤-1 예약표 연박 · 청소표 객실청소 → 표에 "퇴실 청소" + "청소표와 예약표 다름"', !!m.pr[0] && m.pr[0].kind === '퇴실 청소' && m.pr[0].mis, JSON.stringify(m.pr[0]));

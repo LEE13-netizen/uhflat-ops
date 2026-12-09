@@ -32,7 +32,7 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
   const h = L.find(x => x.btn);
   rec('② 큰 변화 대기 → 관리자: 숫자(재실 40→9 · 입실 10→3 · 진행 중 2실) + [확인하고 반영]', !!h && /자동 반영을 멈췄습니다/.test(h.t) && /재실 40→9/.test(h.t) && /입실 10→3/.test(h.t) && !/퇴실 12→12/.test(h.t) && /진행 중인 방 2실/.test(h.t) && h.role === 'alert', JSON.stringify(L));
   await p.click('[data-resvok]'); await p.waitForTimeout(400);
-  const calls = await p.evaluate(() => window.__rpc), msg = await p.evaluate(() => (document.getElementById('alert') || {}).textContent || '');
+  const calls = await p.evaluate(() => window.__rpc), msg = await p.evaluate(() => ((document.getElementById('opsToast') || {}).textContent || '') + ' ' + ((document.getElementById('alert') || {}).textContent || ''));   // 누른 직후 = 아래 알림(opsToast)
   rec('②-2 누르면 gsheet_resv_confirm 1번 · "반영했습니다 · 바뀐 방 12실 — 다음은 …" 한 줄', calls.join() === 'gsheet_resv_confirm' && /반영했습니다/.test(msg) && /12실/.test(msg) && /다음은/.test(msg), calls.join() + ' / ' + msg);
   // ③ 키핑 부서장 화면: 단추 없음
   await p.evaluate(() => { location.hash = '#hk'; }); await p.waitForTimeout(500);

@@ -2389,11 +2389,13 @@
   async function loadSync() {
     if (!OPS.SB || st.syncBusy) return;
     st.syncBusy = true;
+    const before = JSON.stringify((st.sync && st.sync.row) || null);
     try {
       const { data, error } = await OPS.SB.from("sync_state").select("last_ok_at, last_try_at, last_code, last_msg, fail_streak, rooms_changed, sheet_date").eq("source", "clean").maybeSingle();
       st.sync = error ? { none: true, at: Date.now() } : { row: data || null, at: Date.now() };
     } catch (e) { st.sync = { none: true, at: Date.now() }; }
-    st.syncBusy = false; soon();
+    st.syncBusy = false;
+    if (JSON.stringify(st.sync.row || null) !== before || (st.sync.row && st.tab === "svc")) soon();   // 바뀐 것이 없으면 다시 그리지 않음(0041 전 · 서버 없음) — 자동 반영 중이면 분 숫자 때문에 그림
     clearTimeout(st.syncTimer);   // 「청소 · 재실」을 펴 둔 동안은 1분마다 새로(분 숫자 · 멈춤 줄이 저절로 바뀌게)
     st.syncTimer = setTimeout(() => { if (st.tab === "svc" && !document.hidden) loadSync(); }, 60000);
   }

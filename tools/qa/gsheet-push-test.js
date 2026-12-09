@@ -39,7 +39,7 @@ function world(opt) {
         if (opt.resv) {
           if (/drive\/v3\/files\?/.test(url)) return res(200, { files: [{ id: 'RS', name: '01. 2026 [가짜] 예약표' }, { id: 'X', name: '01. 2026 [가짜] 예약표 사본' }] });
           if (/spreadsheets\/RS\?fields=/.test(url)) return res(200, { sheets: [{ properties: { title: '2026(본관)', gridProperties: { rowCount: 10, columnCount: 40 } } }, { properties: { title: '숨김', hidden: true, gridProperties: { rowCount: 1, columnCount: 1 } } }] });
-          if (/values:batchGet/.test(url)) return res(200, { valueRanges: [{ values: [[], [], [null, 46000, 46001, 46002]] }] });
+          if (/values:batchGet/.test(url)) return res(200, { valueRanges: [{ values: [[], [], [null, 46364, 46365, 46366]] }] });
           if (/spreadsheets\/RS\?/.test(url)) return res(200, { sheets: [{ merges: [{}], data: [{ rowData: [{ values: [{ effectiveValue: { stringValue: '김가짜' }, note: '010-1234-5678 예약번호 12345678' }] }] }] }] });
         }
         if (opt.g403 && /drive\/v3\/files\?/.test(url)) return res(403, { error: { message: '010-1234-5678', errors: [{ reason: 'accessNotConfigured', message: '010-1234-5678' }] } });
@@ -52,7 +52,7 @@ function world(opt) {
     },
   };
   const names = ['PropertiesService', 'CacheService', 'LockService', 'Utilities', 'ScriptApp', 'console', 'UrlFetchApp'];
-  const api = new Function(...names, src + '\nreturn { setup, sync, useProd, stagingOff, status, newSecret, measureResv };')(...names.map(n => W[n]));
+  const api = new Function(...names, src + '\nreturn { setup, sync, useProd, stagingOff, status, newSecret, measureResv, measureResv2 };')(...names.map(n => W[n]));
   return Object.assign(W, api);
 }
 
@@ -97,5 +97,8 @@ w.status(); ok(/평균 \d+ms/.test(w.log[w.log.length - 1]), 'status: 최근 실
 w = world({ resv: true }); w.measureResv();
 const ml = w.log.join('\n');
 ok(/2026\(본관\) 10줄×40칸/.test(ml) && /메모 1 · 합친 칸 1/.test(ml) && !/김가짜|010-1234|12345678/.test(ml) && w.ops.length === 0, 'measureResv: 탭 · 줄 · 칸 · 메모 수 · 합친 칸 수만 기록(이름 · 메모 글 · 번호 없음) · OPS로 보내지 않음 · 사본 파일 무시');
+w = world({ resv: true }); w.measureResv2();
+const m2 = w.log.join('\n'), m2u = w.google.map(g => decodeURIComponent(g.url));
+ok(/③ 두 탭 머리 줄 묶어 1번 \d+ms/.test(m2) && /⑥ 두 탭 −45~\+60일 묶어 1번 \(범위 2개\)/.test(m2) && /⑧/.test(m2) && !/김가짜|010-1234|12345678/.test(m2) && w.ops.length === 0 && m2u.some(u => (u.match(/ranges=/g) || []).length === 2 && /fields=sheets/.test(u)), 'measureResv2: 호출 시간 · 묶어 읽기(범위 여러 개를 1번에) · 다시 읽기 시간만 기록(값 · 메모 글 없음) · OPS로 보내지 않음');
 console.log(fail ? '보내기 스크립트 시험: 실패 ' + fail : '보내기 스크립트 시험: 통과');
 process.exit(fail ? 1 : 0);

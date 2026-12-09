@@ -171,4 +171,55 @@ function measureResv() {
   out.push('전체 ' + (Date.now() - t0) + 'ms');
   console.log(out.join('\n'));
 }
+// ---- 예약표 2차 재기(2026-12-09): 호출 1번에 드는 고정 시간 · 여러 범위 묶어 읽기 · 바로 다시 읽기 ----
+// measureResv에서 작은 범위도 13~18초 → "호출마다 고정 시간"인지 확인. 값 · 메모 글은 기록하지 않고 OPS로 보내지 않는다.
+function measureResv2() {
+  var t0 = Date.now(), out = [], tok = { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true };
+  var q = "name contains '예약표' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false";
+  var a = Date.now(), files = gfetch_('https://www.googleapis.com/drive/v3/files?' + qs_({ q: q, fields: 'files(id,name,modifiedTime)', pageSize: '20', corpora: 'allDrives', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true', orderBy: 'modifiedTime desc' }), '예약표 찾기').files || [];
+  var f = files.filter(function (x) { return /^\d+\.\s*\d{4}\s.*예약표$/.test(x.name) && !/사본|복사본/.test(x.name); })[0];
+  if (!f) { console.log('예약표를 찾지 못함(후보 ' + files.length + '개)'); return; }
+  out.push('① 파일 찾기 · 수정 시각 ' + (Date.now() - a) + 'ms');
+  var base = 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(f.id);
+  a = Date.now(); var meta = gfetch_(base + '?fields=' + encodeURIComponent('sheets.properties(title,hidden,gridProperties)'), '탭 보기');
+  var tabs = (meta.sheets || []).map(function (s) { return s.properties; }).filter(function (p) { return /^\d{4}\((본관|신관)\)$/.test(p.title) && !p.hidden; });
+  out.push('② 탭 목록만 ' + (Date.now() - a) + 'ms · 탭 ' + (meta.sheets || []).length + '개 · 연도 탭 ' + tabs.length + '개');
+  if (!tabs.length) { console.log(out.join('\n')); return; }
+  var nm = function (p) { return "'" + p.title.replace(/'/g, "''") + "'"; };
+  var T = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd'), serial = Math.round((Date.parse(T + 'T00:00:00Z') - Date.UTC(1899, 11, 30)) / 864e5);
+  var vget = function (ranges) { return base + '/values:batchGet?' + ranges.map(function (r) { return 'ranges=' + encodeURIComponent(r); }).join('&') + '&valueRenderOption=UNFORMATTED_VALUE'; };
+  // ③ · ④ 두 탭 머리 줄(1~6행)을 호출 1번에 — 연달아 2번(두 번째가 빠르면 구글 쪽 캐시가 있음)
+  var heads = tabs.map(function (p) { return nm(p) + '!A1:' + colL_(p.gridProperties.columnCount) + '6'; }), hv = null;
+  for (var k = 0; k < 2; k++) {
+    a = Date.now(); var r = UrlFetchApp.fetch(vget(heads), tok), ms = Date.now() - a;
+    out.push((k ? '④ 바로 다시 ' : '③ 두 탭 머리 줄 묶어 1번 ') + ms + 'ms · 응답 ' + r.getResponseCode());
+    if (r.getResponseCode() === 200 && !hv) hv = (JSON.parse(r.getContentText()).valueRanges || []).map(function (x) { return x.values || []; });
+  }
+  a = Date.now(); var r1 = UrlFetchApp.fetch(vget([nm(tabs[0]) + '!A1:A1']), tok);
+  out.push('⑤ 칸 1개만 ' + (Date.now() - a) + 'ms · 응답 ' + r1.getResponseCode());
+  if (!hv) { console.log(out.join('\n')); return; }
+  // 탭마다 오늘 칸 찾기(숫자 위치만)
+  var win = function (lo, hi) {
+    var rs = [];
+    tabs.forEach(function (p, i) {
+      var rows = hv[i] || [], dr = -1, best = 0, tc = -1, cols = p.gridProperties.columnCount;
+      rows.forEach(function (row, x) { var n = row.filter(function (v) { return typeof v === 'number' && v > 4e4 && v < 6e4; }).length; if (n > best) { best = n; dr = x; } });
+      if (dr >= 0) rows[dr].forEach(function (v, c) { if (v === serial) tc = c; });
+      if (tc < 0) return;
+      var per = best ? Math.max(1, Math.round((cols - 11) / best)) : 1;
+      rs.push(nm(p) + '!A1:K' + p.gridProperties.rowCount, nm(p) + '!' + colL_(Math.max(12, tc + 1 + lo * per)) + '1:' + colL_(Math.min(cols, tc + 1 + hi * per)) + p.gridProperties.rowCount);
+    });
+    return rs;
+  };
+  var fields = 'sheets(merges,data(rowData(values(effectiveValue,note))))';
+  [['⑥ 두 탭 −45~+60일 묶어 1번', win(-45, 60)], ['⑦ 두 탭 −1~+14일 묶어 1번', win(-1, 14)], ['⑧ 두 탭 −1~+14일 다시', win(-1, 14)]].forEach(function (sp) {
+    if (!sp[1].length) { out.push(sp[0] + ': 오늘 칸 못 찾음'); return; }
+    var b = Date.now(), res = UrlFetchApp.fetch(base + '?' + sp[1].map(function (x) { return 'ranges=' + encodeURIComponent(x); }).join('&') + '&fields=' + encodeURIComponent(fields), tok);
+    var ms = Date.now() - b, code = res.getResponseCode(), txt = code === 200 ? res.getContentText() : '', n = 0, notes = 0, merges = 0;
+    if (txt) (JSON.parse(txt).sheets || []).forEach(function (sh) { merges += (sh.merges || []).length; (sh.data || []).forEach(function (d) { (d.rowData || []).forEach(function (rw) { (rw.values || []).forEach(function (v) { if (v.effectiveValue) n++; if (v.note) notes++; }); }); }); });
+    out.push(sp[0] + ' (범위 ' + sp[1].length + '개): 응답 ' + code + ' · ' + Math.round(txt.length / 1024) + 'KB · ' + ms + 'ms · 값 있는 칸 ' + n + ' · 메모 ' + notes + ' · 합친 칸 ' + merges);
+  });
+  out.push('전체 ' + (Date.now() - t0) + 'ms');
+  console.log(out.join('\n'));
+}
 function colL_(n) { var s = ''; while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }

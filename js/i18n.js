@@ -102,6 +102,17 @@
     // 2026-12-09 인스펙 PR ②: [발견] 줄의 등록 칸(사진 · 보관 위치) · 프론트 「새 분실물」 줄 · [받았음]
     ["↓ [등록]을 누르면 사진과 함께 기록합니다", "↓ Tap [Register] to record it with the photo"], ["본관 프론트에 두세요", "leave it at the main front desk"], ["신관 프론트에 두세요", "leave it at the new-wing front desk"],
     ["객실 냉장고에 두세요", "leave it in the room fridge"], ["보관 위치: 기타", "stored at: other"],
+    /* 2026-12-09 인스펙 PR ③ — 부서장 「오늘 인스펙」 · 「인스펙 안 된 방」 · 인스펙만 · CSV */
+    ["아직 끝난 인스펙이 없습니다.", "No inspections finished yet."], [" — 항목을 읽지 않고 누른 것일 수 있습니다. [방별로 보기]에서 확인하세요.", " — items may have been tapped without reading. See [By room]."],
+    ["방별로 보기", "By room"], ["접기", "Hide"], ["오늘 인스펙", "Today's inspections"], ["인스펙만", "Inspection only"], ["너무 빠름", "Too fast"],
+    ["인스펙 안 된 방이 없습니다", "no rooms left to inspect"], ["남은 인스펙 안 된 방", "not inspected yet:"], ["인스펙 안 된 방 확인 중…", "Checking rooms not inspected…"], ["인스펙 안 된 방을 확인하지 못했습니다.", "Could not check rooms not inspected."],
+    ["인스펙 안 된 방", "Rooms not inspected"], ["다시 확인", "Check again"], ["방금 다시 확인하지 못해 조금 전 값입니다.", "Could not refresh — showing the last result."],
+    ["일 동안 인스펙 기록이 없는 방입니다.", " days: no inspection record."], ["일 안에 모든 방을 인스펙했습니다.", " days: every room inspected."],
+    ["「인스펙 안 된 방」은 인스펙을 켠 지 ", "[Rooms not inspected] starts "], ["일 뒤부터 알립니다(", " days after inspection is turned on ("], ["일 남음).", " days left)."],
+    [" 청소가 없는 방은 [인스펙 ▶]으로 인스펙만 합니다. 손님이 있는 방(재실)은 청소 때 함께 합니다.", " Use [Inspect ▶] for rooms with no cleaning. Occupied rooms are inspected when cleaned."],
+    ["청소 없이 인스펙만", "inspection only (no cleaning)"], ["누르던 답이 있습니다 · 이어 하기", "Saved answers · continue"], ["지금은 알릴 방이 없습니다.", "Nothing to show now."], ["확인 중…", "Checking…"], ["확인하지 못했습니다.", "Could not check."],
+    ["인스펙 기록은 키핑 부서장 · 책임 매니저가 내려받습니다.", "Inspection records are downloaded by the housekeeping lead."], ["인스펙 기록", "Inspection records"],
+    ["날짜가 바뀌었습니다 — 창을 닫고 「인스펙 안 된 방」을 다시 열어 주세요", "The date changed — close this and open [Rooms not inspected] again"],
     ["남은 새 분실물", "New lost items left:"], ["프론트 받기 전", "Front desk has not received it yet"], ["새 분실물", "New lost items"], ["받았음을 취소했습니다 — 다시 「새 분실물」로 보입니다", "Receipt undone — it shows as a new lost item again"],
     ["받았음 취소", "Undo received"], ["받았음", "Received"], ["분실물 받았습니다", "lost item received"], ["· 받음 ", "· received "], ["— [보기]에서 확인하세요", "— see [View]"], ["분실물 보관 위치:", "lost item stored at:"],
     ["✓ 확인했습니다", "✓ Got it"], ["확인했습니다", "Got it"], ["분실물 기록", "Lost item recorded"], ["린넨실 분실물 카트에 두세요", "put it on the lost-item cart in the linen room"], ["저장됨", "Saved"],
@@ -196,13 +207,15 @@
   ];
   const RULES = [
     [/남은 항목 (\d+)개/g, "$1 left"], [/문제 (\d+)건/g, "$1 problem(s)"],   // 2026-12-09 인스펙
+    [/^To (\d+)실 · /g, "$1 done · "], [/Rooms not inspected (\d+)실 보기/g, "Rooms not inspected: $1 · view"], [/최근 (\d+) days: /g, "Last $1 days: "],   // 2026-12-09 인스펙 PR ③(낱말 바꾸기가 먼저 돈 뒤의 모양)
     [/외 (\d+)건 — see \[View\]/g, "+$1 more — see [View]"],   // 「새 분실물」 줄(낱말 바꾸기가 먼저 돈 뒤의 모양)
     [/메모 (\d+)건/g, "memo $1"],
     [/남은 일 (\d+)건을 넘기는 이유\(필수\)/g, "Why $1 item(s) are left (required)"], [/Left (\d+)건을 넘기는 이유\(필수\)/g, "Why $1 item(s) are left (required)"], [/\((\d{1,2}:\d{2})부터\)/g, "(from $1)"], [/(\d{1,2}:\d{2})부터/g, "from $1"],
     [/(\d+)분 전/g, "$1 min ago"], [/(\d+)시간 전/g, "$1 h ago"], [/30일 (\d+)번째/g, "#$1 in 30 days"], [/(\d+)일째/g, "day $1"], [/(\d+)박째/g, "night $1"], [/(\d+)박 남음/g, "$1 left"], [/(\d+)박/g, "$1 nights"], [/(\d+)일 뒤/g, "in $1 days"],
     [/(\d+)장/g, "$1 pcs"], [/(\d+)실/g, "$1 rooms"], [/(\d+)건/g, "$1"], [/(\d{1,2}):(\d{2})까지/g, "by $1:$2"], [/(\d{3,4})호/g, "#$1"], [/(\d+)F\b/g, "$1F"],
     [/\((일|월|화|수|목|금|토)\)/g, (m, d) => "(" + { 일: "Sun", 월: "Mon", 화: "Tue", 수: "Wed", 목: "Thu", 금: "Fri", 토: "Sat" }[d] + ")"],
-    [/(\((?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)\)) 밤(?![가-힣])/g, "$1 night"]
+    [/(\((?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)\)) 밤(?![가-힣])/g, "$1 night"],
+    [/(\d+)분(?![가-힣])/g, "$1 min"], [/(\d+)초(?![가-힣])/g, "$1 s"]   // 2026-12-09 걸린 시간("4분" · "12초")
   ];
   // 글자 하나짜리 이름표처럼 다른 낱말 속에도 들어가는 것은 칸 전체가 그 글자일 때만 바꾼다
   const EXACT = { "없음": "None", "발견": "Found", "등록": "Register", "보기": "View", "기본": "default", "폐기": "Discard", "저장": "Save", "장": "pcs", "객실 이력": "Room history", "청소": "Cleaning", "더 보기": "Show more", "다시 읽기": "Retry", "기록": "Log", "기록이 없습니다.": "No records.", "예정": "Expected", "내일": "Tomorrow", "모레": "In 2 days", "모름": "Unknown", "동": "Building", "호수": "Room", "기타": "Other", "요청": "Request", "방법": "Method", "기한(선택)": "Deadline (optional)", "기타(선택)": "Other (optional)", "메모(선택)": "Memo (optional)", "입실일": "Check-in date", "박수": "Nights", "추가": "Add", "삭제": "Delete", "남기기": "Post", "메뉴": "Menu", "표시 설명": "Legend", "발송": "Sent", "작": "Small", "주간": "Day", "야간": "Night", "날짜": "Date", "유형": "Type", "플랫폼": "Platform", "내용": "Details", "상태": "Status", "증감": "Increase / decrease", "구분": "Category", "심각도": "Severity", "조치": "Action taken", "후속 조치": "Follow-up", "미해결": "Open", "해결": "Resolved", "보류": "On hold", "일반": "Normal", "주의": "Caution", "불필요": "Not needed", "처리 완료": "Done", "처리 중": "In progress", "보고 필요": "Report needed", "컴플레인": "Complaint", "고르기": "Select", "예약 오류": "Booking error", "시설·컴플레인": "Facility / Complaint", "객실 번호": "Room no.", "지금 근무": "Current shift", "야간 기록": "Night log", "소음": "Noise", "문자": "Text", "고치기": "Edit", "적기": "Enter", "연락처": "Phone", "직접": "Manual" };

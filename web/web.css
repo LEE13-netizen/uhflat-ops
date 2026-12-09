@@ -2175,3 +2175,9 @@ table.ct tr.ctsub{display:none}.ctmo{display:none}.ctgoc{white-space:nowrap}
 .lgmon{margin:8px 0;font-size:14px}
 .okt{color:var(--ok,#1a7f37);font-weight:600}
 #dlg .lgchip,.lgchips .lgchip{min-height:44px;height:auto}
+/* 2026-12-09 인스펙 PR ③: 부서장 「오늘 인스펙」 카드 · 「인스펙 안 된 방」 창 */
+.ipbc .okline,#dlg .okline{margin:6px 0;font-weight:700;color:var(--ok)}
+.ipbc .needbtn{margin-top:8px}
+.ipbl{margin-top:8px}
+.ipol{margin-top:8px;max-height:60vh;overflow:auto}
+.ipbc .btn,.ipbc .needbtn,#dlg .ipol .btn,#dlg [data-ipob],#dlg [data-ipbre]{min-height:44px}

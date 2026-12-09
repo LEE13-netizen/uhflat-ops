@@ -4599,7 +4599,7 @@
     Promise.resolve(p).then(L => fin(Array.isArray(L) ? L : []), () => fin(null, true));
   }
   // 받아 온 것이 오면 이력 칸만 다시 그린다(객실 창 전체를 다시 그리면 적던 글 · 열어 본 사진이 사라진다)
-  function rhPaint(id) { const el = $("rhBox"); if (el && el.dataset.id === id && $("dlg").open) el.outerHTML = roomHistory(id, { ro: el.dataset.ro === "1" }); }
+  function rhPaint(id) { const el = $("rhBox"); if (el && el.dataset.id === id && $("dlg").open) el.outerHTML = roomHistory(id, { ro: el.dataset.ro === "1", op: el.dataset.op === "1" }); }
   function rhItems(id, withOpen) {
     const M = boardM(), items = [], ph = phMap(), c = rhC.get(id);
     const all = st.tasks.filter(t => OPS.Rooms.resolve(t, M) === id), ids = new Set(all.map(t => t.id)), rep = {};
@@ -4623,17 +4623,17 @@
   }
   // opt.ro = 이력만 보는 창(키핑 · 시설 일반 직원 단순 화면): 줄을 눌러 업무 창을 열지 않고, 아직 안 끝난 업무도 한 줄기에 같이 보인다
   function roomHistory(id, opt) {
-    const ro = !!(opt && opt.ro), d30 = Date.now() - 30 * 864e5;
+    const ro = !!(opt && opt.ro), op = ro || !!(opt && opt.op), d30 = Date.now() - 30 * 864e5;   // op = 아직 안 끝난 업무도 한 줄기에(이력만 있는 창 — 객실 창에는 "열린 업무" 칸이 따로 있다)
     if (st.rhRoom !== id) { st.rhRoom = id; st.rhF = "all"; st.rhN = RH_PAGE; }
     rhLoad(id);
-    const { items, all } = rhItems(id, ro), c = rhC.get(id);
+    const { items, all } = rhItems(id, op), c = rhC.get(id);
     const cnt = {}; items.forEach(x => { cnt[x.k] = (cnt[x.k] || 0) + 1; });
     const f = st.rhF !== "all" && cnt[st.rhF] ? st.rhF : "all", L = f === "all" ? items : items.filter(x => x.k === f), n = Math.max(RH_PAGE, st.rhN || RH_PAGE);
     const cats = {}; all.filter(t => t.category && (t.createdAt || 0) >= d30).forEach(t => { cats[t.category] = (cats[t.category] || 0) + 1; });
     const rep = Object.entries(cats).filter(([, k]) => k >= 2);
     const chips = RH_F.filter(([k]) => k === "all" || cnt[k]).map(([k, name]) => `<button type="button" data-rhf="${k}" aria-pressed="${f === k}">${name} <b data-noi18n>${k === "all" ? items.length : cnt[k]}</b></button>`).join("");
     const load = c && c.busy && !c.list ? `<p class="w rhload">지난 청소 기록 읽는 중…</p>` : c && c.err ? `<p class="w rhload">지난 청소 기록을 읽지 못했습니다 <button type="button" class="lnk" data-rhretry="1">다시 읽기</button></p>` : "";
-    return `<div id="rhBox" data-id="${esc(id)}" data-ro="${ro ? 1 : 0}"><h4>객실 이력 <span class="sub" style="font-weight:400">업무 · 시설 · 청소 · 불출 · 분실물</span></h4>
+    return `<div id="rhBox" data-id="${esc(id)}" data-ro="${ro ? 1 : 0}" data-op="${op ? 1 : 0}"><h4>객실 이력 <span class="sub" style="font-weight:400">업무 · 시설 · 청소 · 불출 · 분실물</span></h4>
       ${rep.length ? `<p class="rhwarn">반복: 최근 30일 <span data-noi18n>${rep.map(([k, m]) => esc(k) + (rhEn() ? " ×" + m : " " + m + "회")).join(", ")}</span>. 근본 원인 점검이 필요할 수 있습니다.</p>` : ""}
       ${items.length > 1 ? `<div class="chips rhf" role="group" aria-label="객실 이력 거르기">${chips}</div>` : ""}
       ${L.length ? `<ol class="tl rhist">${L.slice(0, n).map(x => `<li data-rhk="${x.k}">${x.open && !ro ? `<span class="rhl" data-open="${esc(x.open)}" tabindex="0" role="button">${x.h}</span>` : x.h}${x.tail || ""}<br><span class="w" data-noi18n>${esc(rhAt(x.at))}</span></li>`).join("")}</ol>` : `<div class="w">기록이 없습니다.</div>`}
@@ -4642,11 +4642,12 @@
   // 단순 화면의 방 번호 = 그 방 객실 이력 열기(줄마다 단추를 새로 늘리지 않는다). 객실을 모르는 줄(위치 없음)은 글자 그대로
   const rhBtn = (rid, numHtml) => rid && boardM() && boardM().rooms[rid] ? `<button type="button" class="fsnb" data-rh="${esc(rid)}" aria-label="객실 이력">${numHtml}<i><span class="rhw">기록</span> ›</i></button>` : numHtml;   // 시설 줄은 글 칸이 좁아(390px에서 150px) "기록" 글자를 빼고 ›만 보인다(web.css) — 글자가 있으면 네 자리 호수에서 줄이 하나 더 꺾인다
   // 이력만 보는 창 — 키핑 · 시설 일반 직원 단순 화면에서 방 번호를 누르면 열린다. 보기 전용(손님 칸 · 프론트 단추 없음)
-  function rhDlg(id) {
+  //   opt.click = 업무 검색에서 연 창(전체 화면 직원): 줄을 누르면 그 업무 창이 열린다. 단순 화면은 보기 전용 그대로
+  function rhDlg(id, opt) {
     const M = boardM(), r = M && M.rooms[id]; if (!r) return;
     st.openId = null; st.openRoomId = null; if (!$("dlg").open) st.rhRoom = null;   // 창을 새로 열면 거르기 · 더 보기는 처음으로
     $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button>
-      <h3>${multiB() ? esc(r.building) + " " : ""}${esc(r.no)}호 <span class="meta" style="font-weight:400">${esc(r.type || "")}</span></h3>${roomHistory(id, { ro: true })}`;
+      <h3>${multiB() ? esc(r.building) + " " : ""}${esc(r.no)}호 <span class="meta" style="font-weight:400">${esc(r.type || "")}</span></h3>${roomHistory(id, opt && opt.click ? { op: true } : { ro: true })}`;
     if (!$("dlg").open) $("dlg").showModal();
   }
   document.addEventListener("click", e => {
@@ -7177,6 +7178,15 @@
   //   가는 곳: 분실물 = 재고·분실물의 분실물 목록(찾기 칸 + 발견일) · 시설 수리 = 보관함 수리(찾기 칸 + 하루만 보기) · 청소 = 청소·재실의 그날 화면(호수 검색).
   //   호수 · 날짜는 그 화면의 거르기 값으로만 쓴다(이 탭의 메모리). "최근에 찾은 것"에는 남기지 않는다(적은 글자를 남기지 않는 규칙 그대로). 서버 호출 없음.
   const findRecOk = e => { const t = TABS.find(x => x.id === e.to.tab); return !!t && !t.hidden && !t.later && tabOk(t); };
+  // 2026-12-09 호수 + 기록 · 이력 · 히스토리(또는 호수만) → 그 방의 「객실 이력」을 바로 연다(결정 38 · 83). 같은 호수가 두 동에 있으면 동마다 한 줄.
+  //   여는 것은 이력만 있는 창(rhDlg) — 객실 창을 열면 예약자 정보(0028)를 읽게 되어 조회 기록이 남는다. 이력만 볼 때는 읽지 않는다. 없는 호수는 줄을 내지 않는다.
+  const findHist = p => { if (!p.hist) return []; const M = boardM(), R = M && M !== DEMO ? M.rooms : {}; return Object.keys(R).filter(id => String(R[id].no) === p.room).slice(0, 4); };
+  const findHistRow = id => { const U = findU(), en = U === FS.UI.en, r = boardM().rooms[id], bd = multiB() && r.building ? (en ? OPS.I18n.tr(r.building) : r.building) + " " : "";
+    return `<button type="button" class="findi findrec" data-findroom="${esc(id)}" data-noi18n><b>${esc(bd + (en ? "Room " + r.no : r.no + "호") + " · " + U.hist)}</b><small>${esc(U.histSub)}</small></button>`; };
+  function findHistGo(id) {
+    const q = $("findQ"); if (!q || !findHist(findRecs(q.value).p).includes(id)) return;
+    st.rhRoom = null; rhDlg(id, { click: true });   // 찾기 창 자리에 그 방의 이력 창이 열린다(창 제목 = 동 · 호수 — 무엇이 열렸는지 그 자리에서 보인다)
+  }
   const findRecs = q => { const T = OPS.ymd(Date.now()), p = FS.parse(q, T); return { p, T, list: p.recs.map(FS.recById).filter(e => e && findRecOk(e)) }; };
   const findRecRow = (e, p, T) => { const en = findU() === FS.UI.en, t = TABS.find(x => x.id === e.to.tab); return `<button type="button" class="findi findrec" data-findrec="${esc(e.id)}" data-noi18n><b>${esc(FS.recTitle(e, p, en, T))}</b><small>${esc(FS.where(e, en, t ? t.name : ""))} · ${esc(findU().filt)}</small></button>`; };
   function findRecGo(id) {
@@ -7198,7 +7208,9 @@
     const U = findU(), head = t => `<p class="findh" data-noi18n>${esc(t)}</p>`;
     if (FS.norm(q.value)) {
       const rc = findRecs(q.value), R = FS.find(q.value, { ok: findOk, max: Math.max(3, 6 - rc.list.length) });   // 걸러서 여는 줄이 먼저(호수 · 날짜를 적었을 때만 생긴다)
-      box.innerHTML = rc.list.length || R.length ? rc.list.map(e => findRecRow(e, rc.p, rc.T)).join("") + R.map(findRow).join("") : `<p class="findnone" data-noi18n>${esc(U.none)}</p>`; return;
+      const H = findHist(rc.p).map(findHistRow).join(""), recs = rc.list.map(e => findRecRow(e, rc.p, rc.T)).join(""), rest = (H ? R.filter(e => e.id !== "roomhist") : R).map(findRow).join("");   // 그 방 이력 줄이 있으면 "현황판에서 객실 누르기" 안내 줄은 뺀다
+      const noRoom = rc.p.histTop && !H && boardM() !== DEMO ? `<p class="findh" data-noi18n>${esc((U === FS.UI.en ? "Room " + rc.p.room : rc.p.room + "호") + " · " + U.noRoom)}</p>` : "";   // "(호수) 기록"인데 그런 호수가 없으면 그렇다고 알린다(아래에는 기존 찾기 결과)
+      box.innerHTML = H || recs || rest ? noRoom + (rc.p.histTop ? H + recs : recs + H) + rest : noRoom || `<p class="findnone" data-noi18n>${esc(U.none)}</p>`; return;
     }
     const rec = findIds().map(FS.byId).filter(e => e && findOk(e)).slice(0, 5);   // 지금 부서가 볼 수 없게 된 것은 뺀다
     const com = (FS.COMMON[st.role] || FS.COMMON.FO).map(FS.byId).filter(e => e && findOk(e) && !rec.includes(e)).slice(0, 6);
@@ -7239,12 +7251,13 @@
   document.addEventListener("click", e => {
     if (e.target.closest("#findBtn")) { if (document.body.classList.contains("drawer")) drawer(false); findView(); return; }
     const f = e.target.closest("[data-find]"); if (f) { findGo(f.dataset.find); return; }
+    const fh = e.target.closest("[data-findroom]"); if (fh) { findHistGo(fh.dataset.findroom); return; }
     const fr = e.target.closest("[data-findrec]"); if (fr) findRecGo(fr.dataset.findrec);
   });
   document.addEventListener("input", e => { if (e.target.id === "findQ") findPaint(); });
   document.addEventListener("keydown", e => {   // Enter = 첫 결과 열기(한글 조합 중 Enter는 글자 확정이므로 건너뛴다)
     if (e.key !== "Enter" || e.target.id !== "findQ" || e.isComposing || e.keyCode === 229 || !FS.norm(e.target.value)) return;
-    e.preventDefault(); const b = document.querySelector("#findList [data-find], #findList [data-findrec]"); if (b) { if (b.dataset.findrec) findRecGo(b.dataset.findrec); else findGo(b.dataset.find); }
+    e.preventDefault(); const b = document.querySelector("#findList [data-find], #findList [data-findrec], #findList [data-findroom]"); if (b) { if (b.dataset.findroom) findHistGo(b.dataset.findroom); else if (b.dataset.findrec) findRecGo(b.dataset.findrec); else findGo(b.dataset.find); }
   });
 
   // ---------- 동작 ----------

@@ -11,8 +11,8 @@
   const FO = ["FO", "MG", "MN"];
   // 화면 글자(한국어 · 영어). 찾기 창은 이 글자를 그대로 쓴다(data-noi18n — 사전 번역을 한 번 더 거치지 않는다)
   const UI = {
-    ko: { btn: "무엇을 찾나요?", title: "무엇을 찾나요?", ph: "예: 분실물, 불출, 인수인계", recent: "최근에 찾은 것", common: "자주 찾는 것", none: "맞는 화면을 찾지 못했습니다. 메뉴에서 찾아 주세요.", menu: "메뉴", close: "닫기", note: "호수 · 날짜를 같이 적으면 그 조건으로 걸러서 엽니다(예: 10월 7일 518호 분실물). 적은 글자는 저장하지 않습니다.", filt: "걸러서 열기", filtOk: "조건으로 걸러서 열었습니다", noDay: "청소 기록이 OPS에 없습니다(예약표를 올리기 전 날짜)." },
-    en: { btn: "Find", title: "What are you looking for?", ph: "e.g. lost item, towels, handover", recent: "Recently opened", common: "Often used", none: "No matching screen. Please look in the menu.", menu: "Menu", close: "Close", note: "Add a room number or date to open a filtered list (e.g. 10/7 518 lost item). What you type is not saved.", filt: "open filtered", filtOk: "— filtered list opened", noDay: "has no cleaning record in OPS (before the reservation sheet was uploaded)." }
+    ko: { btn: "무엇을 찾나요?", title: "무엇을 찾나요?", ph: "예: 분실물, 불출, 인수인계", recent: "최근에 찾은 것", common: "자주 찾는 것", none: "맞는 화면을 찾지 못했습니다. 메뉴에서 찾아 주세요.", menu: "메뉴", close: "닫기", note: "호수 · 날짜를 같이 적으면 그 조건으로 걸러서 엽니다(예: 10월 7일 518호 분실물). 호수 뒤에 \"기록\"을 적으면 그 방의 객실 이력을 엽니다. 적은 글자는 저장하지 않습니다.", filt: "걸러서 열기", filtOk: "조건으로 걸러서 열었습니다", noDay: "청소 기록이 OPS에 없습니다(예약표를 올리기 전 날짜).", hist: "객실 이력", noRoom: "없는 호수입니다", histSub: "업무 · 시설 · 청소 · 불출 · 분실물 · 바로 열기" },
+    en: { btn: "Find", title: "What are you looking for?", ph: "e.g. lost item, towels, handover", recent: "Recently opened", common: "Often used", none: "No matching screen. Please look in the menu.", menu: "Menu", close: "Close", note: "Add a room number or date to open a filtered list (e.g. 10/7 518 lost item). Room number + \"history\" opens that room's history. What you type is not saved.", filt: "open filtered", filtOk: "— filtered list opened", noDay: "has no cleaning record in OPS (before the reservation sheet was uploaded).", hist: "Room history", noRoom: "no such room", histSub: "tasks · repairs · cleaning · supplies · lost items · open now" }
   };
   // 메뉴 이름의 영어(한국어 이름은 app.js TABS에서 읽는다 — 한 곳에서만 관리)
   const TAB_EN = { board: "Room board", svc: "Cleaning", work: "Workbench", tpl: "Templates", desk: "Stock & Lost items", shift: "Handover", nlog: "Night log", rooms: "Archive", dash: "Stats", naudit: "Monthly settlement", settings: "Settings" };
@@ -21,6 +21,7 @@
     { id: "board", ko: "현황판", en: "Room board", to: { tab: "board" }, w: ["객실 현황", "객실 상태", "객실판", "방 상태", "전체 객실", "배치도", "room status", "rooms", "floor plan"] },
     { id: "out", ko: "오늘 퇴실 객실", en: "Today's check-outs", to: { tab: "board", bf: "c-out" }, sub: ["오늘 퇴실", "Check-out"], w: ["퇴실", "체크아웃", "나가는 방", "퇴실 객실", "check-out", "checkout", "check out", "departures"] },
     { id: "in", ko: "입실 예정 객실", en: "Today's check-ins", to: { tab: "board", bf: "c-in" }, sub: ["입실 예정", "Check-in"], w: ["입실", "체크인", "도착", "들어오는 방", "입실 객실", "check-in", "checkin", "check in", "arrivals"] },
+    { id: "roomhist", ko: "객실 이력", en: "Room history", to: { tab: "board" }, sub: ["객실 누르기 › 객실 이력", "Tap a room › Room history"], w: ["호수 히스토리", "히스토리", "객실 히스토리", "방 히스토리", "호수 이력", "방 이력", "객실 기록", "방 기록", "호수 기록", "room history", "room log", "room records"] },
     { id: "stay", ko: "재실(연박) 객실", en: "In-house rooms", to: { tab: "board", bf: "c-stay" }, sub: ["재실", "In-house"], w: ["재실", "연박", "투숙 중", "묵는 방", "in-house", "inhouse", "stay-over", "stayover"] },
     { id: "vip", ko: "VIP 객실", en: "VIP rooms", to: { tab: "board", bf: "c-vip" }, sub: ["VIP", "VIP"], w: ["vip", "브이아이피", "귀빈", "vip 인스펙"] },
     { id: "ready", ko: "입실 가능 객실", en: "Ready rooms", to: { tab: "board", bf: "c-ready" }, sub: ["입실 가능", "Ready"], w: ["입실 가능", "준비된 방", "준비 끝난 방", "점검 끝난 방", "ready", "inspected rooms"] },
@@ -130,11 +131,14 @@
     { id: "rec-repair", ko: "시설 수리 기록", en: "Repair records", to: { tab: "rooms", ak: "repair" }, sub: ["수리", "Repairs"], w: ["시설", "수리", "고장", "고친", "repair", "repairs", "repaired", "facility", "facilities", "maintenance", "broken", "fault"] },
     { id: "rec-clean", ko: "청소 기록", en: "Cleaning record", to: { tab: "svc" }, w: ["청소", "정비", "키핑", "룸메이드", "cleaning", "cleaned", "clean", "housekeeping"] }
   ];
+  // 2026-12-09 호수 + "기록 · 이력 · 히스토리" → 그 방의 「객실 이력」을 바로 연다(결정 38 · 83). 호수만 적어도 낸다. 날짜를 같이 적으면 내지 않는다(객실 이력에는 날짜 거르기가 없다 — 그때는 위 3가지)
+  const HIST_W = ["기록", "이력", "히스토리", "내역", "history", "log", "logs", "record", "records"];
+  const histTok = t => HIST_W.some(w => ASCII.test(w) ? t === w : t.includes(w));
   const p2 = n => (n < 10 ? "0" : "") + n;
   const ymdOf = (y, m, d) => { const t = new Date(y, m - 1, d); return t.getFullYear() === y && t.getMonth() === m - 1 && t.getDate() === d ? y + "-" + p2(m) + "-" + p2(d) : ""; };
   const dayAdd = (ymd, n) => { const a = ymd.split("-").map(Number), t = new Date(a[0], a[1] - 1, a[2] + n); return t.getFullYear() + "-" + p2(t.getMonth() + 1) + "-" + p2(t.getDate()); };
   // parse(묻는 말, 오늘 "YYYY-MM-DD") → { room: 호수 숫자 | "", date: "YYYY-MM-DD" | "", recs: [기록 종류 id], rest: 호수 · 날짜를 뺀 나머지 }
-  //   호수도 날짜도 없으면 recs는 비어 있다(기존 찾기만). 호수 · 날짜만 적으면 3가지를 모두 낸다.
+  //   호수도 날짜도 없으면 recs는 비어 있다(기존 찾기만). 호수 · 날짜만 적으면 3가지를 모두 낸다. hist · histTop = 객실 이력 줄(아래)
   function parse(query, today) {
     const now = new Date(), T = /^\d{4}-\d{2}-\d{2}$/.test(today || "") ? today : now.getFullYear() + "-" + p2(now.getMonth() + 1) + "-" + p2(now.getDate());
     const ty = +T.slice(0, 4);
@@ -153,11 +157,16 @@
     const r = /([^\d])(\d{3,4})\s*호(?!\d)/.exec(s) || /(\b(?:room|rm)\s*#?\s*)(\d{3,4})(?!\d)/.exec(s) || /([^\d.])(\d{3,4})(?![\d.]|\s*[년월일원건개분시명장실층])/.exec(s);
     if (r) cut(r);
     const rest = norm(s.replace(/\b(?:room|rm)\b/g, " "));
-    if (!room && !date) return { room: "", date: "", recs: [], rest };
+    if (!room && !date) return { room: "", date: "", recs: [], rest, hist: false, histTop: false };
     const hit = REC.filter(x => x.w.some(w => inQuery(rest, norm(w)))).map(x => x.id);
     // 종류 낱말이 없을 때: 다른 뜻 있는 낱말이 있으면(호수 + "수건") 기록 줄을 내지 않고 기존 찾기에 맡긴다. 호수 · 날짜만 적었으면 3가지를 모두 낸다
-    const other = rest.split(" ").some(t => t.length >= 2 && !FILLER.has(t));
-    return { room, date, recs: hit.length ? hit : other ? [] : REC.map(x => x.id), rest };
+    //   "기록 · 이력" 같은 낱말은 다른 뜻으로 치지 않는다("(호수) 기록" · "10월 7일 (호수)호 기록" → 3가지 모두)
+    const toks = rest.split(" "), histWord = toks.some(histTok);
+    const other = toks.some(t => t.length >= 2 && !FILLER.has(t) && !histTok(t));
+    // hist = 객실 이력 줄을 낼지(호수가 있고 날짜가 없을 때: 호수만 · 기록 낱말). histTop = 맨 위에 둘지(기록 낱말을 적었고 종류 낱말이 없을 때 — 호수만 적었으면 전처럼 3가지가 먼저)
+    const hist = !!room && !date && (histWord || (!hit.length && !other));
+    //   "(호수) 기록"처럼 기록 낱말만 붙였으면 객실 이력 줄 하나만 낸다(3가지는 호수만 적었을 때)
+    return { room, date, recs: hit.length ? hit : other || (hist && histWord) ? [] : REC.map(x => x.id), rest, hist, histTop: hist && histWord && !hit.length };
   }
   const recById = id => REC.find(e => e.id === id) || null;
   // 결과 줄의 제목: "(호수)호 · 10월 7일 · 분실물" / "Room (호수) · 해-월-일 · Lost items". 올해가 아니면 해도 적는다

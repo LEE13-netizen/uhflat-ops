@@ -45,5 +45,27 @@
     try { if (OPS.Audit && OPS.Audit.note) OPS.Audit.note("export", { kind: o.kind, from: o.from || null, to: o.to || null, rows: n }); } catch (e) {}   // 0039 뒤 서버 감사 기록(자리)
     return { n, name };
   }
-  OPS.Csv = { build, download, cell, allowed, MAX_DAYS };
+  // 화면마다 같은 모양의 내려받기 칸(2026-12-08 2단계): 기간 칩 4개 + [CSV 내려받기] 하나. key = 자료 이름(화면이 정함)
+  const PERIODS = [["7", "7일"], ["30", "30일"], ["tm", "이번 달"], ["lm", "지난 달"]];
+  const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  function box(key, title, cur, busy) {
+    if (!allowed()) return "";
+    const p = cur || "7";
+    return `<section class="card csvbox" data-csvbox="${esc(key)}"><h2>${esc(title)} <small class="sub">CSV 내려받기 · 엑셀에서 바로 열림</small></h2>
+      <div class="chips" role="group" aria-label="기간">${PERIODS.map(([v, t]) => `<button type="button" data-csvp="${esc(key)}|${v}" aria-pressed="${v === p}">${t}</button>`).join("")}</div>
+      <div class="acts"><button type="button" class="btn main" data-csvgo="${esc(key)}"${busy ? " disabled" : ""}>${busy ? "불러오는 중…" : "CSV 내려받기"}</button></div>
+      <p class="sub hint">손님 정보 · 메모 · 요청 글은 들어가지 않습니다. 기간 안의 하루라도 기록을 받지 못하면 파일을 만들지 않습니다.</p></section>`;
+  }
+  const pad2 = x => String(x).padStart(2, "0"), ymdOf = d => d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+  const addDays = (d, n) => { const t = new Date(d + "T00:00:00"); t.setDate(t.getDate() + n); return ymdOf(t); };
+  // 기간 → [시작, 끝]
+  function range(p, today) {
+    if (p === "tm") return [today.slice(0, 8) + "01", today];
+    if (p === "lm") { const d = new Date(today.slice(0, 8) + "01T00:00:00"); d.setDate(0); const e = ymdOf(d); return [e.slice(0, 8) + "01", e]; }
+    const n = p === "30" ? 30 : 7; return [addDays(today, -(n - 1)), today];
+  }
+  function dates(from, to) { const L = []; for (let d = from; d <= to; d = addDays(d, 1)) L.push(d); return L; }
+  const periodName = p => (PERIODS.find(x => x[0] === p) || [])[1] || "";
+
+  OPS.Csv = { build, download, cell, allowed, MAX_DAYS, PERIODS, box, range, dates, periodName };
 })(typeof window !== "undefined" ? window : globalThis);

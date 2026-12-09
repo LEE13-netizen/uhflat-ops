@@ -5,6 +5,9 @@
    - 로그인이 없으면: 시험(로컬 주소)은 이 기기 저장(가짜 서버), 운영 주소는 막고 "OPS에서 다시 여세요".
    - 원본 파일은 저장하지 않는다. 지문(해시 · 이름 · 행 수 · 합계)과 결과 요약 · 특이사항만(대표 결정 ①). */
 (function (G) {
+  // 키핑 부서장에게 「청소 · 세탁 정산」 열기(0042 · 0046 서버 규칙 뒤 true, js/app.js HK_SETTLE_OPEN과 함께 — 설계 docs/키핑정산-더티룸-설계.md 2-4)
+  //   시험판(로컬 주소)에서만 ?hkopen=1 로 미리 열어 볼 수 있다(화면 시험용 — 운영 주소에서는 무시)
+  const HK_OPEN = false || (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && new URLSearchParams(location.search).get("hkopen") === "1");
   "use strict";
   const LIB = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js";
   const isLocalHost = () => /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
@@ -122,7 +125,7 @@
         const id = "r" + Date.now().toString(36); d.runs.push(Object.assign({ id, created_at: new Date().toISOString() }, run)); results.forEach(x => d.results.push(Object.assign({ run_id: id }, x))); save(d); return { id };
       },
       async putIssue(x) {
-        if (!me.result) deny("권한 없음");
+        if (!me.result && !(HK_OPEN && me.hkHead)) deny("권한 없음");
         ["cause", "action", "evidence_note", "room"].forEach(f => { const v = x[f]; if (v && (String(v).replace(/\d{4}-\d{2}-\d{2}/g, " ").match(LONG) || []).some(r => r.replace(/\D/g, "").length >= 9)) { const e = new Error("긴 숫자"); e.code = "22023"; throw korErr(e); } });
         if (x.res_last4 && !/^[A-Za-z0-9]{1,4}$/.test(x.res_last4)) { const e = new Error("긴 숫자"); e.code = "22023"; throw korErr(e); }
         const d = load(); const it = Object.assign({ id: "i" + Date.now().toString(36), version: 1, period: String(x.occurred_on).slice(0, 7), status: "미처리" }, x); d.issues.push(it); save(d); return { id: it.id, version: 1, period: it.period };
@@ -160,11 +163,11 @@
     if (raw && CFG && !G.supabase) await loadLib().catch(() => {});
     if (!raw || !G.supabase || !CFG) {
       if (isLocalHost()) {
-        // 시험판: 주소 ?grade=staff|detail|manage|legacy|none 로 등급을 흉내(기본 = 프론트 일반, legacy = 프론트 공용 PIN 계정)
+        // 시험판: 주소 ?grade=staff|detail|manage|legacy|hkhead|none 로 등급을 흉내(기본 = 프론트 일반, legacy = 프론트 공용 PIN 계정, hkhead = 키핑 부서장)
         const g = new URLSearchParams(location.search).get("grade") || "staff";
-        S.me = { name: "시험", branch: "SEOCHO", result: g !== "none", detail: g === "detail" || g === "manage", manage: g === "manage", legacy: g === "legacy", grade: g };
+        S.me = { name: "시험", branch: "SEOCHO", result: g !== "none" && g !== "hkhead", detail: g === "detail" || g === "manage", manage: g === "manage", legacy: g === "legacy", hkHead: g === "hkhead", grade: g };
         S.api = localApi(S.me);
-        if (!S.me.result) { S.mode = "nologin"; block("권한 없음 — 정산 화면은 프론트 · 관리자만 씁니다"); return S; }
+        if (!S.me.result && !(HK_OPEN && S.me.hkHead)) { S.mode = "nologin"; block("권한 없음 — 정산 화면은 프론트 · 관리자만 씁니다"); return S; }
         S.mode = "local"; return S;
       }
       S.mode = "nologin"; block("OPS 로그인이 확인되지 않습니다"); return S;
@@ -180,7 +183,7 @@
       const owner = p.role === "super_admin", code = p.departments && p.departments.code;
       const dept = ["FO", "HK", "FM"].includes(code) ? code : (code === "MG" && owner ? "MG" : "FO");
       const manage = owner || (code === "MG" && p.role !== "staff");
-      S.me = { name: p.name, branch: p.branch_id, owner, result: owner || dept === "FO", manage,
+      S.me = { name: p.name, branch: p.branch_id, owner, result: owner || dept === "FO", manage, hkHead: dept === "HK" && p.role === "dept_admin",
                detail: manage || (dept === "FO" && (p.role === "dept_admin" || (p.role === "staff" && p.lead === true))) };
     } else if (!p) {
       // 예전 공용 계정(프로필 없음): 로그인 정보의 부서 · 소유자 표시. 실제 허용은 서버가 정한다.
@@ -188,14 +191,17 @@
       const ok = ["FO", "MG"].includes(m.dept);
       S.me = { name: "공용", branch: null, owner, result: owner || ok, detail: owner || m.dept === "MG", manage: owner || m.dept === "MG", legacy: true };
     } else { S.mode = "nologin"; block("정산 화면을 쓸 수 있는 계정이 아닙니다"); return S; }
-    if (!S.me.result) { S.mode = "nologin"; block("권한 없음 — 정산 화면은 프론트 · 관리자만 씁니다"); return S; }
-    S.api = serverApi(sb, S.me); S.mode = "server"; return S;
+    if (!S.me.result && !(HK_OPEN && S.me.hkHead)) { S.mode = "nologin"; block("권한 없음 — 정산 화면은 프론트 · 관리자만 씁니다"); return S; }
+    S.api = serverApi(sb, S.me); S.mode = "server";
+    G.OPS = G.OPS || {}; if (!G.OPS.SB) G.OPS.SB = sb;   // [web] 2026-12-09 정산 화면의 CSV · 인쇄도 감사 기록 한 줄(web/audit.js audit_note, 0039) — 같은 로그인 연결
+    return S;
   }
   // ---------- 메뉴별 볼 사람(2026-12-07 대표 결정) — 판정은 여기 한 곳. OPS 메뉴(js/app.js settleCan)와 같은 기준 ----------
   //   [2026-12-08 대표 결정 82 = 가, DB 규칙 0043] DB 명단 · 청소 정산 · 일일 정산 = 결과 등급(프론트 전원 · 관리 부서 · OWNER — 서버 settle_result_ok). 키핑 · 시설은 못 봄
   //   월 정산 = 상세 등급(OWNER · 책임 매니저 · 프론트 · 관리 부서장 — 서버 na_err_ok). 청소 단가 · 업체 고치기도 상세 등급
   //   DB 명단은 예약자 성함 · 연락처를 다뤄 공용 PIN 계정은 뺀다(0028 결정 25와 같음, 서버 0043 settle_kind_ok('sdb'))
-  const CAN = { daily: m => !!m.result, db: m => !!m.result && !m.legacy, clean: m => !!m.result, month: m => !!m.detail };
+  //   청소 · 세탁 정산은 키핑 부서장도 보기 전용으로(대표 결정 44 · 64) — 서버 규칙 0042가 들어오면 HK_OPEN = true(js/app.js HK_SETTLE_OPEN과 함께)
+  const CAN = { daily: m => !!m.result, db: m => !!m.result && !m.legacy, clean: m => !!m.result || (HK_OPEN && !!m.hkHead), month: m => !!m.detail };
   const NAMES = { daily: "일일 정산", db: "DB 명단", clean: "청소 정산", month: "월 정산" };
   function gate() {
     const menu = G.SETTLE_MENU;
@@ -209,7 +215,7 @@
   }
   let initP = null;
   G.SettleStore = {
-    state: S, sha256, korErr, CAN,
+    state: S, sha256, korErr, CAN, HK_OPEN,
     // 다음 할 일 한 줄(UI 명확성 규칙 12-07, 원칙 6 "A를 하면 → 다음은 B"): list = 단계 글 3개, cur = 지금 단계(0~2), 다 끝나면 -1
     steps(el, list, cur) {
       if (!el) return;

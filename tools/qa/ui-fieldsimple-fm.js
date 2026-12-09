@@ -151,7 +151,7 @@ const clickRow = async (page, title, sel) => { const r = page.locator('.fsrow', 
     rec('"판매 중지 풀기" 1번 → 해제 기록(누가 · 왜)', !!oo && oo.on === false && oo.offBy === '최시설' && /에어컨 안 나옴/.test(oo.offWhy || ''), oo ? `${oo.on} · ${oo.offBy} · ${oo.offWhy}` : '기록 없음');
 
     // ----- 문제 알리기 -----
-    await page.locator('.fsrow', { hasText: '전등 나감' }).locator('.fsn').click(); await page.waitForTimeout(200);
+    await page.locator('.fsrow', { hasText: '전등 나감' }).locator('.fsk').click(); await page.waitForTimeout(200);
     await page.locator('[data-fsopen="rep"]').click(); await page.waitForTimeout(400);
     let pre = await page.evaluate(() => ({ no: document.getElementById('fsNo').value, b: [...document.querySelectorAll('#dlg [data-fsb]')].filter(x => x.getAttribute('aria-pressed') === 'true').map(x => x.dataset.fsb).join(',') }));
     rec('문제 알리기: 마지막으로 누른 업무의 호수 · 동이 미리 들어감', pre.no === no(A) && pre.b === bd(A), JSON.stringify(pre));
@@ -159,7 +159,7 @@ const clickRow = async (page, title, sel) => { const r = page.locator('.fsrow', 
     t = await task(page, `${no(A)} 물·배관`);
     rec('그림 1번 → 시설 수리 업무(분류 · 방 · 동 자동), 내 목록에 바로 보임', !!t && t.kind === 'repair' && t.toDept === 'FM' && t.fromDept === 'FM' && t.category === '수도/배관' && t.roomId === A && !!row(await view(page), `${no(A)} 물·배관`), t ? `${t.title} · ${t.category} · ${t.roomId} · ${await toastT(page)}` : '업무 없음');
     const dupNo = info.both[0];
-    await page.evaluate(() => { window.__fsClear = true; }); await page.locator('.fsrow', { hasText: '로비 문 삐걱' }).locator('.fsn').click(); await page.waitForTimeout(200);
+    await page.evaluate(() => { window.__fsClear = true; }); await page.locator('.fsrow', { hasText: '로비 문 삐걱' }).locator('.fsk').click(); await page.waitForTimeout(200);
     await page.locator('[data-fsopen="rep"]').click(); await page.waitForTimeout(400);
     pre = await page.evaluate(() => ({ no: document.getElementById('fsNo').value, b: [...document.querySelectorAll('#dlg [data-fsb]')].filter(x => x.getAttribute('aria-pressed') === 'true').length }));
     await page.locator('#fsNo').fill(dupNo); await page.locator('[data-fssend="elec"]').click(); await page.waitForTimeout(600);

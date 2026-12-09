@@ -1,0 +1,166 @@
+// 예약표 연동(0045) 스크립트 해석 시험 — 대표 결정 91 = 나(메모는 구글 안 스크립트가 해석, 원문은 OPS로 안 보냄)
+//   ① 파일 경로(SheetJS 통합 문서 → js/seocho-ct.js readStays)와 ② 연동 경로(Sheets API 응답 모양 → Code.gs resvParse_)가 같은 결과인가
+//   ② 보내는 결과(JSON)에 메모 원문(카드 · 이메일 · 생년월일 등)이 없는가 · 예약자 정보는 [오늘, 오늘+7일]에 걸친 칸에만 붙는가
+//   ③ 월 경계 빨간 테두리(bf/bl) · 숨긴 행 · 필터 표시를 파일 경로와 같은 뜻으로 읽는가
+// 가짜 자료만. 실행: node gsheet-resv-test.js <저장소 뿌리> (xlsx가 있는 폴더에서, run-all 4-00)
+const XLSX = require('xlsx'); global.XLSX = XLSX; global.window = global;
+const fs = require('fs'), ROOT = process.argv[2];
+require(ROOT + '/js/seocho-ct.js'); require(ROOT + '/js/rooms.js');
+const CT = global.OPS.SeochoCT;
+let fail = 0; const ok = (c, m) => { console.log((c ? '[PASS] ' : '[FAIL] ') + m); if (!c) fail++; };
+const serial = d => (Date.parse(d + 'T00:00:00Z') - Date.UTC(1899, 11, 30)) / 864e5;
+const addD = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+
+// ---- Code.gs 불러오기(구글 · OPS 없이 해석 함수만) ----
+const src = fs.readFileSync(ROOT + '/tools/gsheet-push/Code.gs', 'utf8');
+const stub = { getProperty: () => null, setProperty: () => {} };
+const GS = new Function('PropertiesService', 'CacheService', 'LockService', 'Utilities', 'ScriptApp', 'console', 'UrlFetchApp',
+  src.replace(/^var XLSX = /m, 'var XLSX_GS = ').replace(/XLSX\.utils/g, 'XLSX_GS.utils') + '\nreturn { resvParse_: resvParse_, resvWb_: resvWb_ };')(
+  { getScriptProperties: () => stub }, {}, {}, {}, {}, { log() {} }, {});
+
+// ---- 가짜 예약표: 4행 = 날짜, 3행 = 동 · 호수 · 객실명, A~K 머리 칸, L부터 날짜(11/1 ~ 12/31) ----
+const T = '2026-12-09', D0 = '2026-11-01', ND = 61, C0 = 11;
+const SECRET = ['4111 1111 1111 1111', 'fake.guest@example.com', '1990-01-02', '카드 만료 12/29'];
+const memo = (o) => [o.ch || '아고다', '투숙객 이름: ' + o.name, '예약번호: ' + o.res, '휴대폰 ' + o.ph, ...SECRET].join('\n');
+function build(title, rooms) {
+  const ws = {}, merges = [], put = (r, c, v, cm) => { const a = XLSX.utils.encode_cell({ r, c }); ws[a] = typeof v === 'number' ? { t: 'n', v } : { t: 's', v }; if (cm) ws[a].c = [{ a: 'x', t: cm }]; };
+  put(2, 0, '동'); put(2, 1, '호수'); put(2, 2, '객실명'); put(2, 3, '비밀번호');
+  for (let k = 0; k < ND; k++) put(3, C0 + k, serial(addD(D0, k)));
+  rooms.forEach((rm, i) => {
+    const r = 4 + i; put(r, 0, rm.dong); put(r, 1, String(rm.no)); put(r, 2, rm.type); put(r, 3, '7391#');
+    (rm.stays || []).forEach(s => {
+      const c = C0 + Math.round((Date.parse(s.s) - Date.parse(D0)) / 864e5), n = s.n;
+      put(r, c, s.txt || s.amt || 100000, s.txt ? undefined : memo(s));
+      if (n > 1) merges.push({ s: { r, c }, e: { r, c: c + n - 1 } });
+    });
+  });
+  merges.push({ s: { r: 4, c: 2 }, e: { r: 5, c: 2 } });   // 객실명 세로 합침(타입)
+  ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: 4 + rooms.length, c: C0 + ND - 1 } }); ws['!merges'] = merges;
+  return ws;
+}
+const main = [
+  { dong: 'A', no: 201, type: '1B', stays: [{ s: '2026-12-05', n: 7, name: '김가짜', res: 'AG1001', ph: '010-1111-2222' }] },               // 오늘 묵음
+  { dong: 'A', no: 202, stays: [{ s: '2026-11-25', n: 6, name: 'Fake Lee', res: 'BK2002', ph: '010-3333-4444', ch: '부킹' }, { s: '2026-12-01', n: 10, name: 'Fake Lee', res: 'BK2002', ph: '010-3333-4444', ch: '부킹' }] },   // 월 나뉜 연박
+  { dong: 'A', no: 203, stays: [{ s: '2026-12-14', n: 2, name: '박가짜', res: 'YN3003', ph: '010-5555-6666', ch: '야놀자' }] },              // 7일 안
+  { dong: 'B', no: 204, stays: [{ s: '2026-12-25', n: 2, name: '최가짜', res: 'TR4004', ph: '010-7777-8888', ch: '트립' }] },               // 7일 밖 → 예약자 정보 없음
+  { dong: 'B', no: 205, stays: [{ s: '2026-12-08', n: 3, txt: 'UHC' }] },
+  { dong: 'B', no: 206, stays: [{ s: '2026-11-03', n: 4, name: '정가짜', res: 'AG5005', ph: '010-9999-0000' }] }];
+const annex = [{ dong: '', no: 1002, type: 'Studio', stays: [{ s: '2026-12-09', n: 1, name: 'Fake Kim', res: 'AB6006', ph: '010-1212-3434', ch: '에어비앤비' }] }];
+const wb = { SheetNames: ['2026(본관)', '2026(신관)'], Sheets: { '2026(본관)': build('2026(본관)', main), '2026(신관)': build('2026(신관)', annex) } };
+
+// ---- SheetJS 칸 → Sheets API 응답 모양(머리 칸 A~K · 날짜 칸 두 덩어리로 나눔 = 실제로 범위 두 개를 묶어 받는 모양) ----
+function api(opt) {
+  opt = opt || {};
+  return { sheets: wb.SheetNames.map(t => {
+    const ws = wb.Sheets[t], R = XLSX.utils.decode_range(ws['!ref']);
+    const blk = (c1, c2) => {
+      const rowData = [];
+      for (let r = 0; r <= R.e.r; r++) {
+        const values = [];
+        for (let c = c1; c <= c2; c++) {
+          const x = ws[XLSX.utils.encode_cell({ r, c })], v = {};
+          if (x) { v.effectiveValue = x.t === 'n' ? { numberValue: x.v } : { stringValue: x.v }; if (x.c) v.note = x.c.map(k => k.t).join('\n'); }
+          const bd = (opt.borders || {})[t + '|' + r + '|' + c]; if (bd) v.userEnteredFormat = { borders: bd };
+          values.push(v);
+        }
+        rowData.push({ values });
+      }
+      return { startRow: 0, startColumn: c1, rowData, rowMetadata: rowData.map((_, r) => ((opt.hidden || {})[t] || []).includes(r) ? { hiddenByUser: true } : {}) };
+    };
+    return { properties: { title: t }, merges: ws['!merges'].map(m => ({ startRowIndex: m.s.r, endRowIndex: m.e.r + 1, startColumnIndex: m.s.c, endColumnIndex: m.e.c + 1 })),
+      basicFilter: (opt.filter || {})[t], data: [blk(0, 10), blk(11, R.e.c)] };
+  }) };
+}
+const strip = st => JSON.parse(JSON.stringify(st, (k, v) => (k === 'g' || k === 'bf' || k === 'bl' || k === 'borders') ? undefined : v));
+
+// ① 같은 결과
+const fileStays = CT.readStays(wb), out = GS.resvParse_(api(), T, 7, false);
+ok(JSON.stringify(strip(out.stays)) === JSON.stringify(strip(fileStays)), '같은 결과: 연동 경로(API 응답 → 스크립트 사본) = 파일 경로(readStays) — 객실 · 칸 · 채널 · 지문 · 날짜 · 줄 번호');
+ok(Object.keys(fileStays.main.rooms).length === 6 && fileStays.main.rooms['202'].cells['2026-12-01'].ch === '부킹', '가짜 예약표가 실제로 읽힘(객실 6 · 채널)');
+
+// ② 예약자 정보 범위 · 메모 원문 없음
+const gOf = (b, no) => Object.values(out.stays[b].rooms[no].cells).filter(c => c.g).map(c => c.g);
+const want = (b, no) => { const R = fileStays[b].rooms[no]; return Object.values(R.cells).filter(c => !c.txt && c._cm).filter(c => { const ci = CT.stayStart(R, c), co = addD(CT.stayEnd(R, c), 1); return !(co < T || ci > addD(T, 7)); }).map(c => CT.guestOf(c._cm)); };
+ok(['201', '202', '203', '204', '205', '206'].every(no => JSON.stringify(gOf('main', no)) === JSON.stringify(want('main', no))) && JSON.stringify(gOf('annex', '1002')) === JSON.stringify(want('annex', '1002')), '예약자 정보: 파일 올리기 guestOf와 같은 값 · 같은 칸');
+ok(gOf('main', '204').length === 0 && gOf('main', '206').length === 0 && gOf('main', '205').length === 0 && gOf('main', '201')[0].phones[0] === '01011112222' && gOf('main', '202').length === 2, '예약자 정보는 [오늘, +7일]에 걸친 예약 칸만(먼 예약 · 지난 예약 · 표기 칸 없음, 월 나뉜 연박은 두 칸 모두)');
+const sent = JSON.stringify(out);
+ok(SECRET.every(x => !sent.includes(x)) && !/투숙객 이름|예약번호:|휴대폰 /.test(sent) && !sent.includes('7391#'), '보내는 결과에 메모 원문 없음(카드 · 이메일 · 생년월일 · 메모 글) · 비밀번호 칸 값 없음');
+
+// ③ 월 경계 테두리 · 숨긴 행 · 필터
+const red = { style: 'SOLID', colorStyle: { rgbColor: { red: 1 } } }, blk = { style: 'SOLID', color: {} };
+const ci = C0 + 30, last = C0 + 29;   // 12/1 칸 · 11/30 칸
+const o2 = GS.resvParse_(api({ borders: { ['2026(본관)|5|' + last]: { top: red, bottom: red }, ['2026(본관)|5|' + ci]: { top: red, bottom: blk } }, hidden: { '2026(본관)': [9] }, filter: { '2026(신관)': { filterSpecs: [{ columnIndex: 2 }] } } }), T, 7, true);
+const c30 = o2.stays.main.rooms['202'].cells['2026-11-25'], c01 = o2.stays.main.rooms['202'].cells['2026-12-01'];
+ok(c30.bl === 'R' && c01.bf === 'r' && o2.stays.main.borders === true && o2.stays.annex.borders !== true, '월 경계 테두리: 말일 칸 뒤 = R(위아래 빨강) · 1일 칸 앞 = r(한쪽) — readMonthBorders와 같은 표시');
+ok(JSON.stringify(o2.hid['2026(본관)']) === '{"rows":[10],"filter":false}' && o2.hid['2026(신관)'].filter === true, '숨긴 행: 1부터 센 줄 번호(파일 경로 hiddenSheets와 같음) · 필터 켜짐 표시');
+const o3 = GS.resvParse_(api(), T, 7, false);
+ok(o3.stays.main.borders === undefined && c30 && o3.stays.main.rooms['202'].cells['2026-11-25'].bl === undefined, '테두리를 받지 않은 실행은 bf/bl을 비워 둠(알 수 없음 = 파일 경로에서 못 읽은 것과 같음)');
+
+// ④ 서버 계산(resv-sync-core): 스크립트 결과 → JSON(보내기) → 검사 → 파일 올리기와 같은 계산
+const CORE = require(ROOT + '/supabase/functions/_shared/resv-sync-core.js'), RM = global.OPS.Rooms;
+const NOW = Date.parse(T + 'T03:00:00Z');   // 서울 12시
+const prop = { buildings: [{ id: 'main', name: '본관' }, { id: 'annex', name: '신관' }], rooms: { 'main-201': { b: 'main', no: '201' } } };
+const wire = JSON.parse(JSON.stringify(GS.resvParse_(api(), T, 7, false)));
+if (process.env.GSHEET_RESV_FIXTURE_OUT) fs.writeFileSync(process.env.GSHEET_RESV_FIXTURE_OUT, JSON.stringify({ T, wire }));   // 서버 함수 연습 실행(gsheet-resv-fn-smoke.ts)용 가짜 응답
+const cs = CORE.clean(wire.stays), ch = CORE.cleanHid(wire.hid);
+const res = CORE.compute({ stays: cs, hid: ch, nowMs: NOW, prop, days: {}, busy: [], file: { id: 'F', name: '01. 2026 가짜 예약표' }, ROOMS: RM, CT });
+const fb = CT.readStays(wb); RM.hiddenFrom(ch, fb);   // 파일 경로(예약표만 올린 경우)
+const bmF = RM.bmapOf(prop), lm0 = { main: {}, annex: {} };
+ok(JSON.stringify(res.apply.days[T]) === JSON.stringify(RM.dayFrom(fb, T, lm0, bmF, {}, {})) && JSON.stringify(res.apply.days[addD(T, 1)]) === JSON.stringify(RM.dayFrom(fb, addD(T, 1), lm0, bmF, {}, {})), '서버 계산: 오늘 · 내일 객실 상태 = 파일 올리기 dayFrom');
+ok(JSON.stringify(res.apply.stayIndex.rooms) === JSON.stringify(RM.spansFrom(fb, bmF, addD(T, -30), addD(T, 90))), '서버 계산: 투숙 기간 = 파일 올리기 spansFrom');
+ok(JSON.stringify(res.guests) === JSON.stringify(RM.guestRows(fb, bmF, T, addD(T, 7))) && res.guests.length === 4, '서버 계산: 예약자 정보 = 파일 올리기 guestRows(메모 원문 대신 스크립트 결과로)');
+ok(Object.keys(res.apply.property.rooms).length === 7 && res.added === 6 && res.apply.property.src.reservation.file === '구글 연동' && res.apply.hold === false, '객실 목록: 기존 + 예약표 호수(줄이지 않음) · 첫 반영은 대기 없음');
+const fk = CORE.fakeGuests(res.guests);
+ok(fk.every(r => !/가짜|Fake/.test(r.name || '') && (!r.resNo || /^TEST/.test(r.resNo)) && (r.phones || []).every(n => /^0100000/.test(n))), '시험 환경: 예약자 정보는 가짜 값으로만');
+// 큰 변화(ERR-029): 지금 재실 10실인데 새 결과에 없으면 대기
+const cur = {}; for (let i = 0; i < 10; i++) cur['main-9' + String(i).padStart(2, '0')] = { stay: '연박' };
+const r2 = CORE.compute({ stays: CORE.clean(wire.stays), hid: ch, nowMs: NOW, prop, days: { [T]: { rooms: cur } }, busy: [], file: {}, ROOMS: RM, CT });
+ok(r2.apply.hold === true && r2.apply.diff.before.stay === 10 && typeof r2.apply.diff.lost === 'number' && !JSON.stringify(r2.apply.diff).includes('main-'), '큰 변화: 대기(hold) · 숫자만(객실 id 없음)');
+// 검사: 메모가 섞일 수 있는 모양은 거절
+const bad = (f, m) => { let e = null; try { f(); } catch (x) { e = x; } ok(e && e.code === 'shape', m); };
+const w2 = JSON.parse(JSON.stringify(wire)); w2.stays.main.rooms['201'].cells['2026-12-05'].memo = '투숙객 이름: 김가짜';
+bad(() => CORE.clean(w2.stays), '검사: 모르는 칸(memo 등)이 있으면 거절');
+const w3 = JSON.parse(JSON.stringify(wire)); w3.stays.main.rooms['201'].cells['2026-12-05'].ch = 'x'.repeat(200);
+bad(() => CORE.clean(w3.stays), '검사: 긴 글(메모 원문일 수 있음)은 거절');
+const w4 = JSON.parse(JSON.stringify(wire)); w4.stays.main.rooms['201'].cells['2026-12-05'].g.phones = ['4111111111111111'];
+bad(() => CORE.clean(w4.stays), '검사: 연락처 모양이 아니면 거절(카드 번호 등)');
+// 파일 고르기
+const pf = CORE.pickFile([{ id: 'a', name: '01. 2026 [가짜] 예약표' }, { id: 'b', name: '01. 2026 [가짜] 예약표 사본' }, { id: 'c', name: '01. 2025 [가짜] 예약표' }], NOW);
+ok(pf.ok && pf.file.id === 'a' && CORE.pickFile([{ id: 'a', name: '01. 2026 가 예약표' }, { id: 'd', name: '02. 2026 나 예약표' }], NOW).code === 'dup' && CORE.pickFile([], NOW).code === 'nofile', '파일 고르기: 올해 · 사본 제외 · 둘이면 멈춤');
+
+// ⑤ 카드번호 꼴(대표 질문 "카드번호 안 가져오지?"): 메모에 카드번호 · 유효기간 · CVC가 섞여도 예약번호 · 연락처로 나오지 않음, 휴대폰은 그대로
+const cardMemos = ['예약번호: 4111-1111-1111-1111\n휴대폰 010-1234-5678\n유효기간 12/29 CVC 123', 'booking number\t4111111111111111\nCVC: 737', '예약번호\n5500 0000 0000 0004\n연락처 010 9876 5432', '카드 1234 010 1234 5678', 'Amex 3782 822463 10005\n예약번호: AG12345'];
+const cg = cardMemos.map(m => CT.guestOf(m));
+ok(cg.every(g => !/4111|5500|3782|737|12\/29/.test(JSON.stringify(g))) && cg[0].phones[0] === '01012345678' && cg[2].phones[0] === '01098765432' && cg[3].phones.length === 0 && cg[4].resNo === 'AG12345' && cg[0].resNo === '' && cg[1].resNo === '',
+  '카드번호 꼴 · 유효기간 · CVC는 예약번호 · 연락처에 안 나옴 · 휴대폰과 일반 예약번호는 그대로: ' + JSON.stringify(cg));
+ok(CT.guestOf('예약번호: 72012345678901\n010-1111-2222').resNo === '72012345678901', '13~14자리 일반 예약번호(Luhn 아님)는 그대로');
+const w5 = JSON.parse(JSON.stringify(wire)), c5 = w5.stays.main.rooms['201'].cells['2026-12-05']; c5.g.resNo = '4111111111111111';
+ok(CORE.clean(w5.stays).main.rooms['201'].cells['2026-12-05'].g.resNo === '' && CORE.cardLike('4111 1111 1111 1111') && !CORE.cardLike('01012345678'), '서버 검사: 예약번호가 카드번호 꼴이면 버림(결과 전체는 받음)');
+const cardWb = { SheetNames: ['2026(본관)'], Sheets: { '2026(본관)': build('2026(본관)', [{ dong: 'A', no: 301, stays: [{ s: '2026-12-08', n: 3, name: '김가짜', res: '4111-1111-1111-1111', ph: '010-2222-3333' }] }]) } };
+const wbSave = { SheetNames: wb.SheetNames, Sheets: wb.Sheets }; wb.SheetNames = cardWb.SheetNames; wb.Sheets = cardWb.Sheets;
+const o5 = JSON.stringify(GS.resvParse_(api(), T, 7, false));
+wb.SheetNames = wbSave.SheetNames; wb.Sheets = wbSave.Sheets;
+ok(!/4111/.test(o5) && /01022223333/.test(o5), '스크립트 결과(보내는 것)에 카드번호 없음 · 휴대폰은 있음');
+
+// ⑥ 플랫폼별 예약번호 모양(대표 지적 "플랫폼별 예약번호 구조가 있어"): 모양에 맞으면 카드 거르기 예외 → "Luhn 우연 일치로 빠짐" 한계가 그 플랫폼에서는 없어짐
+const luhn = d => { let t = 0; for (let i = d.length - 1, k = 0; i >= 0; i--, k++) { let n = +d[i]; if (k % 2) { n *= 2; if (n > 9) n -= 9; } t += n; } return t % 10 === 0; };
+const NOWT = Date.parse('2026-12-09T03:00:00Z');
+const yan = [], yeo = [];
+for (let i = 0; i < 1000; i++) { yan.push('2612091530' + String(i).padStart(6, '0')); yeo.push('26120915' + String(i).padStart(5, '0')); }
+const keptY = yan.filter(n => CT.guestOf('예약번호: ' + n).resNo === n), lY = yan.filter(luhn);
+const keptE = yeo.filter(n => CT.guestOf('예약번호: ' + n).resNo === n), lE = yeo.filter(luhn);
+ok(keptY.length === 1000 && lY.length > 50 && keptE.length === 1000 && lE.length > 50, `야놀자 꼴 1000개 중 Luhn 일치 ${lY.length}개 · 여기어때 꼴 1000개 중 ${lE.length}개 — 모두 예약번호로 남음(한계 없어짐)`);
+ok(['4111111111111111', '5500000000000004', '378282246310005', '6011111111111117', '4111 1111 1111 1111', '3530111333300000'].every(n => !CT.resNoKnown(n, NOWT) && CT.guestOf('예약번호: ' + n).resNo === ''), '카드번호(비자 · 마스터 · 아멕스 · 디스커버 · JCB 시험 번호)는 어떤 모양에도 안 맞고 버려짐');
+ok(CT.resNoKnown('2612091530123456', NOWT) === '야놀자' && CT.resNoKnown('2912091530123456', NOWT) === '' && CT.resNoKnown('2613091530123456', NOWT) === '' && CT.resNoKnown('7261209A12345', NOWT) === '트립토파즈' && CT.resNoKnown('12345', NOWT) === 'FLAT 자체예약', '모양 판정: 날짜는 올해 −3 ~ +1년 · 맞는 월일만(29년 · 13월 → 아님)');
+const lu = (pre, len, k) => { const o = []; for (let i = 0; i < 20000 && o.length < k; i++) { const n = pre + String(i).padStart(len - pre.length, '0'); if (luhn(n)) o.push(n); } return o; };
+const keep16 = lu('1', 16, 50), keepD = lu('2025120', 14, 50).concat(lu('202612091', 16, 50)), keep7 = lu('7', 14, 20), drop9 = lu('99', 14, 20), drop2 = lu('2300', 16, 20);
+ok(keep16.every(n => CT.guestOf('예약번호: ' + n).resNo === n) && keepD.every(n => CT.guestOf('예약번호: ' + n).resNo === n), '"1" 시작 16자리(트립닷컴 · 웹베즈) · 20YYMMDD 시작 14~16자리(네이버 · 트래블로카 · 야놀자 주문번호)는 Luhn에 맞아도 남음');
+ok(keep7.every(n => CT.guestOf('예약번호: ' + n).resNo === n) && drop9.every(n => CT.guestOf('예약번호: ' + n).resNo === '') && drop2.every(n => CT.guestOf('예약번호: ' + n).resNo === ''), '모양 모름: 카드사 번호대(3 · 4 · 5 · 6 · 9 · 2221~2720)로 시작하고 Luhn이면 버림, 그 밖(예: 7 시작)은 남음 — 익스피디아 등 모양 모르는 플랫폼의 남은 한계');
+ok(CT.resNoKnown('DEB123456789012345') && CT.resNoKnown('HMABC12345') && CT.resNoKnown('ABCDEF123456789') && CT.resNoKnown('A1B2C3D4E5F6G7H8J'), '글자 섞인 모양(디다 DEB · 에어비앤비 HM · 웹베즈 · 여기어때 17자) 인정');
+const w6 = JSON.parse(JSON.stringify(wire)); w6.stays.main.rooms['201'].cells['2026-12-05'].g.resNo = lY[0];
+ok(CORE.clean(w6.stays).main.rooms['201'].cells['2026-12-05'].g.resNo === lY[0], '서버 검사도 같은 모양 판정(Luhn에 맞는 야놀자 번호를 버리지 않음)');
+// 정산 엔진(js/settle/recon.js resNoOrderKey)과 같은 식인지 — 정산 쪽 식이 바뀌면 여기서 알림
+const recon = fs.readFileSync(ROOT + '/js/settle/recon.js', 'utf8');
+ok(['/^(\\d\\d)(\\d\\d)(\\d\\d)(\\d\\d)(\\d\\d)\\d{6}$/', '/^(\\d\\d)(\\d\\d)(\\d\\d)(\\d\\d)\\d{2}/', '/^\\d(\\d\\d)(\\d\\d)(\\d\\d)[A-Z]\\d{4,}$/', '/^\\d{3,6}$/'].every(r => recon.includes(r)), '예약번호 모양 식 = 정산 엔진(recon.js resNoOrderKey)과 같은 글자');
+console.log(fail ? '예약표 스크립트 해석 시험: 실패 ' + fail : '예약표 스크립트 해석 시험: 통과');
+process.exit(fail ? 1 : 0);

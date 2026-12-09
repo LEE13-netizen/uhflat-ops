@@ -1,0 +1,161 @@
+// 0041 서버 함수(supabase/functions/gsheet-sync/index.ts) 연습 실행 — 보내기 방식(설계 14장).
+//   Apps Script(tools/gsheet-push/Code.gs)가 하는 일(plan → file → data)을 이 파일이 흉내 내 처음부터 끝까지 돌린다.
+//   진짜 Supabase에 연결하지 않는다(바깥 요청은 이 파일이 가로챔). 구글은 부르지 않는다(서버가 구글을 부르면 실패로 잡음).
+//   준비: node tools/qa/gsheet-adapter-test.js <저장소> 를 GSHEET_FIXTURE_OUT=<파일> 과 함께 돌려 가짜 청소표 응답 파일을 만든다.
+//   실행: GSHEET_FIXTURE=<그 파일> deno run --allow-env --allow-read --allow-net=registry.npmjs.org tools/qa/gsheet-fn-smoke.ts
+//   (run-all에는 넣지 않음 — Deno가 필요. PR · 서버 함수를 고칠 때 손으로 돌린다)
+const fx = JSON.parse(await Deno.readTextFile(Deno.env.get("GSHEET_FIXTURE")!));
+let fail = 0;
+const ok = (c: boolean, m: string) => { console.log((c ? "[PASS] " : "[FAIL] ") + m); if (!c) fail++; };
+
+const PROD = "https://vtlzettgvppkjrvipvyj.supabase.co", STG = "https://vgdavojjtfchdlfzngtk.supabase.co";
+const env: Record<string, string> = {
+  SUPABASE_URL: PROD, SUPABASE_SERVICE_ROLE_KEY: "test-service", SUPABASE_ANON_KEY: "test-anon",
+  GDRIVE_CLEAN_FOLDER: "ROOT", SYNC_CALL_SECRET: "push-secret", OPS_FAKE_NAMES: "1",
+};
+for (const [k, v] of Object.entries(env)) Deno.env.set(k, v);
+
+// ---- 바깥 요청 가로채기(Supabase만) ----
+const KST = (ms: number) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
+const today = KST(Date.now()), mmdd = today.slice(5, 7) + today.slice(8, 10);
+const state: any = { file_id: null, file_modified: null, layout: null };
+let seen: any = null, tryOk = true;
+const calls: { rpc: string; body: any }[] = [];
+let googleCalled = false;
+const J = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "Content-Type": "application/json" } });
+const realFetch = globalThis.fetch;
+globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const req = new Request(input, init), u = new URL(req.url);
+  if (u.hostname === "registry.npmjs.org") return realFetch(input, init);
+  if (/googleapis\.com$/.test(u.hostname)) { googleCalled = true; return J({ error: {} }, 500); }
+  if (u.hostname.endsWith(".supabase.co")) {
+    if (u.pathname === "/rest/v1/sync_state") return J(state);
+    if (u.pathname === "/rest/v1/ops_docs") return J({ data: { buildings: [] } });
+    const m = /^\/rest\/v1\/rpc\/(\w+)$/.exec(u.pathname);
+    if (m) {
+      const body = await req.json(); calls.push({ rpc: m[1], body });
+      if (m[1] === "gsheet_try_start") return J(tryOk);
+      if (m[1] === "gsheet_call_ok") return J(body.p_secret === "vault-secret-0123456789");   // Vault 비교 흉내(실제 비교는 0041 SQL 시험)
+      if (m[1] === "gsheet_seen_get") return J(seen);
+      if (m[1] === "gsheet_sync_mark") return J(null);
+      if (m[1] === "gsheet_apply_clean") { seen = body.p.seen; state.file_id = body.p.file.id; state.file_modified = body.p.file.modified; return J({ changed: body.p.changes.length, reverted: 0 }); }
+    }
+    return J({ message: "흉내 없음 " + u.pathname }, 404);
+  }
+  throw new Error("가로채지 않은 바깥 요청: " + u.hostname);
+}) as typeof fetch;
+
+let handler: (r: Request) => Promise<Response> = null as any;
+(Deno as any).serve = (h: any) => { handler = h; return { finished: Promise.resolve(), shutdown() {} }; };
+await import("../../supabase/functions/gsheet-sync/index.ts");
+const post = async (body: unknown, h: Record<string, string> = { "x-sync-secret": "push-secret" }) => {
+  const r = await handler(new Request("http://x/", { method: "POST", headers: h, body: typeof body === "string" ? body : JSON.stringify(body) }));
+  return Object.assign({ _status: r.status }, await r.json());
+};
+const last = (n: string) => calls.filter(c => c.rpc === n).pop();
+const count = (n: string) => calls.filter(c => c.rpc === n).length;
+
+// ---- 스크립트 흉내 ----
+let modified = "2026-12-08T01:00:00Z", headerBreak = false, sheetDate = today;
+let chain = ["M12", "Y2026", "ROOT"];
+const serial = (iso: string) => (Date.parse(iso + "T00:00:00Z") - Date.UTC(1899, 11, 30)) / 864e5;
+const files = () => [{ id: "FILE1", name: mmdd + " 청소표", createdTime: new Date(Date.now() - 3600e3).toISOString(), modifiedTime: modified, parents: [chain[0]] }];
+function valuesFor(ranges: { head: string[]; data: string[] }) {
+  const pick = (rs: string[]) => JSON.parse(JSON.stringify((fx.responses[rs.join("|")] || { valueRanges: [] }).valueRanges));
+  const vr = pick(ranges.head).concat(pick(ranges.data));
+  for (const v of vr) {
+    if (/!A1:F5$/.test(v.range) && v.values && v.values[1]) v.values[1][1] = serial(sheetDate);
+    if (headerBreak && /!A12:R12$/.test(v.range)) v.values[0].splice(8, 0, "새 칸");
+  }
+  return vr.map((v: any) => ({ values: v.values || [] }));   // 스크립트는 값만 보낸다(범위 글자는 서버 것)
+}
+async function script(tamper?: (vals: any[]) => any[]) {
+  const plan = await post({ step: "plan" });
+  const fl = files(), chains = { FILE1: chain };
+  const r = await post({ step: "file", files: fl, chains });
+  if (r.status !== "need") return { plan, file: r } as any;
+  let vals = valuesFor(r.ranges);
+  if (tamper) vals = tamper(vals);
+  const d = await post({ step: "data", files: fl, chains, values: vals });
+  return { plan, file: r, data: d } as any;
+}
+
+// 1) 처음 반영
+let s = await script();
+const ap = last("gsheet_apply_clean")?.body.p;
+ok(s.plan.status === "plan" && s.plan.q.includes(mmdd + " 청소표") && /parents/.test(s.plan.fields), "plan: 오늘 파일 검색식(이름) · 받을 칸(id · 이름 · 시각 · 상위 폴더)");
+const all = [...s.file.ranges.head, ...s.file.ranges.data];
+ok(s.file.status === "need" && all.every((a: string) => /^'청소표\((본관|신관)\)'!/.test(a)) && !all.some((a: string) => /!(P|Q|R)13|!E13|!M13|!N13|!O13|!A(6|7|8|9|10|11):/.test(a)), "file: 바뀐 파일 → 읽을 칸 = 두 탭 · 허용 열만(비번 · 연락처 · 6~11행 없음)");
+ok(s.data?.status === "ok" && !!ap && ap.date === today && ap.why === "push", "data: 해석 · 저장 1번(why = push) — " + JSON.stringify(s.data));
+ok(ap && ap.set.assign["main-208"] === "박가짜 / 최가짜" && ap.set.requests["main-208"].from === "11:00", "운영 주소: 실제 담당 이름 그대로(이름 바꾸기 꺼짐)");
+const pj = JSON.stringify(ap);
+ok(!Object.values(fx.secret).some((v: any) => pj.includes(String(v))) && !/정비 부탁|수건 4장|퇴실 완료|문자 주세요|\(연락처\)/.test(pj), "DB에 넘긴 값: 비번 · 연락처 · 메모 글 없음(시간대만)");
+ok(!googleCalled, "서버는 구글을 부르지 않음(보내기 방식)");
+
+// 2) 같은 수정 시각 → 시트 안 읽음
+let nApply = count("gsheet_apply_clean"); s = await script();
+ok(s.file.status === "nochange" && !s.data && count("gsheet_apply_clean") === nApply && last("gsheet_sync_mark")?.body.p.status === "nochange", "수정 시각 같음 → 읽을 칸을 주지 않고 \"변경 없음\"(성공으로 표시)");
+
+// 3) 부르는 사람 확인
+const heads: Record<string, string>[] = [{}, { "x-sync-secret": "wrong" }, { "x-sync-secret": "push-secre" }, { "x-sync-secret": "push-secret-x" }, { "x-sync-secret": "" }, { Authorization: "Bearer tok-fo" }];
+const bad = []; for (const h of heads) bad.push(await post({ step: "plan" }, h));
+ok(bad.every(x => x._status === 401), "비밀 없음 · 틀림 · 앞부분만 · 더 붙임 · 빈 값 · 로그인 토큰만 → 401([지금 반영] 경로 없음)");
+Deno.env.delete("SYNC_CALL_SECRET");
+const v1 = await post({ step: "plan" }, { "x-sync-secret": "vault-secret-0123456789" }), v2 = await post({ step: "plan" });
+ok(v1._status === 200 && v2._status === 401, "함수 비밀 없음: Vault 값과 같으면 통과, 다르면 401");
+Deno.env.set("SYNC_CALL_SECRET", "push-secret");
+
+// 4) 머리글 칸이 끼면 멈춤(값 숨김)
+modified = "2026-12-08T02:00:00Z"; headerBreak = true; s = await script(); headerBreak = false;
+const mk = last("gsheet_sync_mark")?.body.p;
+ok(s.data?.status === "fail" && s.data.code === "header" && mk?.code === "header" && !JSON.stringify(mk).includes(fx.secret.phone), "칸이 끼면 저장 없이 멈춤 · 실패 표시(값 없음): " + s.data?.msg);
+
+// 5) 날짜 칸 안 바꾼 파일
+sheetDate = KST(Date.now() - 864e5); s = await script(); sheetDate = today;
+ok(s.data?.status === "fail" && s.data.code === "datediff", "파일 이름 날짜 ≠ 시트 날짜 칸 → 저장 안 함");
+
+// 6) 스크립트가 허용 밖 값을 붙여 보내도 잘림
+nApply = count("gsheet_apply_clean"); modified = "2026-12-08T02:30:00Z";
+s = await script(vals => vals.map((v: any) => ({ range: "'청소표(본관)'!P13:R700", values: (v.values || []).map((r: any[]) => [...r, ...Array(20).fill(fx.secret.phone)]) })));
+const apT = last("gsheet_apply_clean")?.body.p;
+ok(/^(ok|nochange)$/.test(s.data?.status) && count("gsheet_apply_clean") === nApply + 1 && !JSON.stringify(apT).includes(fx.secret.phone), "허용 밖 칸 이름 · 넘치는 칸 값(연락처) → 범위는 서버 것, 값은 요청한 칸 수까지만 → 저장 값에 없음");
+modified = "2026-12-08T02:40:00Z";
+s = await script(vals => vals.slice(1));
+ok(s.data?.status === "fail" && s.data.code === "shape", "보낸 칸 수가 요청과 다르면 거절");
+
+// 7) 폴더 확인: 3단계 위까지(맨 위 폴더를 설정 값으로 써도 됨), 밖이면 거절
+modified = "2026-12-08T02:50:00Z"; chain = ["M12", "Y2026", "TOP"]; Deno.env.set("GDRIVE_CLEAN_FOLDER", "TOP"); s = await script();
+ok(/^(ok|nochange)$/.test(s.data?.status), "설정 값 = 맨 위 폴더(3단계 위) → 통과");
+modified = "2026-12-08T03:00:00Z"; chain = ["M12", "Y2026", "OTHER"]; s = await script();
+ok(s.file.status === "fail" && s.file.code === "folder", "다른 폴더의 같은 이름 파일 → 거절");
+chain = ["M12", "Y2026", "ROOT"]; Deno.env.set("GDRIVE_CLEAN_FOLDER", "ROOT");
+
+// 8) 시험 프로젝트 → 이름 바꾸기
+Deno.env.set("SUPABASE_URL", STG); modified = "2026-12-08T03:10:00Z"; seen = null; s = await script();
+const ap2 = last("gsheet_apply_clean")?.body.p;
+ok(s.data?.status === "ok" && ap2 && Object.values(ap2.set.assign).every((v: any) => /^직원\d+( \/ 직원\d+)*$/.test(v)) && !JSON.stringify(ap2).includes("가짜"), "시험 프로젝트: 담당 이름 → 직원n");
+Deno.env.set("SUPABASE_URL", PROD);
+
+// 9) 파일 없음 · 스크립트 쪽 구글 오류
+let r = await post({ step: "file", files: [], chains: {} });
+ok(r.status === "fail" && r.code === "nofile" && /스크립트 계정/.test(r.msg), "파일 0개 → \"파일 없음 — 스크립트 계정 권한도 확인\"");
+r = await post({ step: "fail", code: "gperm" });
+ok(r.code === "gperm" && /폴더 권한/.test(last("gsheet_sync_mark")?.body.p.msg), "스크립트 구글 403 → 정해 둔 안내 글로 실패 기록");
+r = await post({ step: "fail", code: "bad " + fx.secret.phone, msg: fx.secret.phone });
+ok(r.code === "script" && !JSON.stringify(last("gsheet_sync_mark")?.body).includes(fx.secret.phone), "목록 밖 종류 · 스크립트가 보낸 글은 쓰지 않음(값이 섞일 수 있음)");
+
+// 10) 1분 1번 · 이상한 요청
+tryOk = false; r = await post({ step: "file", files: files(), chains: { FILE1: chain } }); tryOk = true;
+ok(r.status === "skip", "1분 안에 다시 오면 건너뜀(DB가 판단)");
+r = await post("{not json"); const r2 = await post({ step: "x" }); const r3 = await post({ step: "data", values: "x".repeat(2_100_000) });
+ok(r._status === 400 && r2._status === 400 && r3._status === 413, "JSON 아님 · 모르는 단계 → 400, 2MB 넘음 → 413");
+
+const outs = calls.filter(c => c.rpc === "gsheet_sync_mark").map(c => JSON.stringify(c.body));
+ok(outs.every(o => !Object.values(fx.secret).some((v: any) => o.includes(String(v))) && !/정비 부탁|수건 4장|문자 주세요|박가짜|김가짜/.test(o)), "모든 실패 · 변경 없음 기록에 비번 · 연락처 · 메모 · 이름 0");
+
+// 11) 걸린 시간(변경 없음 경로, 서버 쪽만 — 실제 Supabase · 스크립트 왕복 시간은 빠짐)
+const t: number[] = []; for (let i = 0; i < 20; i++) { const a = performance.now(); await post({ step: "plan" }); await post({ step: "file", files: files(), chains: { FILE1: chain } }); t.push(performance.now() - a); }
+console.log("[참고] 변경 없음 경로(plan + file) 서버 처리 평균 " + (t.reduce((a, b) => a + b, 0) / t.length).toFixed(1) + "ms(흉내 DB)");
+
+console.log(fail ? "0041 서버 함수 연습 실행: 실패 " + fail : "0041 서버 함수 연습 실행: 통과");
+Deno.exit(fail ? 1 : 0);

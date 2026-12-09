@@ -58,7 +58,7 @@
     ["부서별 비고", "Notes by department"], ["이 객실로 업무 등록", "New task for this room"], ["이 객실 예약 추가", "Add booking"], ["청소·재실 탭에서 처리", "Open in Cleaning"], ["비어 있음", "Empty"],
     ["세 부서 모두 볼 수 있고, 각 부서는 자기 칸만 고칠 수 있습니다. 카드번호·비밀번호는 자동으로 가려집니다. 투숙객 이름·연락처는 적지 마십시오.", "All departments can read; each edits only its own note. Card numbers and passwords are hidden automatically. Do not write guest names or contacts."],
     ["완료 대기", "Awaiting confirmation"], ["확인 필요", "Needs check"], ["기한 초과", "Overdue"], ["열린 업무", "open tasks"], ["업무", "task"],
-    ["\"그 객실 청소 때 발견된 것 있나요?\"는 여기서 호수로 찾습니다. 고객 이름은 적지 않습니다. 사진은 아직 저장하지 않으니 사진이 있는지만 표시합니다.", "Search by room number or item. Do not write guest names. Photos are not stored yet; just mark if one was taken."],
+    ["\"그 객실 청소 때 발견된 것 있나요?\"는 여기서 호수로 찾습니다. 고객 이름은 적지 않습니다. 사진 1장을 붙일 수 있습니다(선택).", "Search by room number or item. Do not write guest names. You can attach 1 photo (optional)."],
     ["분실물을 등록했습니다.", "item registered."], ["요청을 보냈습니다.", "request sent."], ["재고를 저장했습니다.", "Stock saved."],
     ["객실 → 품목·수량 → 방법. 키핑 화면에 한/영으로 뜨고, 키핑이 그 요청에서 완료를 누르면 여기서 바로 보입니다.", "Room → items → method. Shows in Korean/English for housekeeping; when they press Done it shows here."],
     ["재실: 안내 발송 → 고객 회신(시간 / 청소 X / 무응답) → 키핑 확인 → 완료. 무응답은 청소하지 않습니다. 퇴실: 퇴실 완료 → 키핑 확인 → 완료. 비밀번호를 제공한 객실은 퇴실 완료 때 비번 변경 업무가 생깁니다.", "Stay-over: Front messages guest → guest replies (time / no cleaning / no reply) → HK OK → Done. No reply = no cleaning. Check-out: Front marks checked out → HK OK → Done."],
@@ -77,10 +77,20 @@
     ["⚠ 문제 알리기", "⚠ Problem"], ["🙋 도움", "🙋 Help"], ["방 고르기", "Room"], ["방 없음", "No room"], ["방을 골라 주세요", "Choose a room"],
     // 2026-12-07 고장 신고 사진 1장(0038)
     ["📷 사진 1장(선택)", "📷 1 photo (optional)"], ["손님 얼굴 · 문서 · 도어락 화면은 찍지 마세요. 사진은 1년 뒤 자동으로 지워집니다.", "Do not photograph guests' faces, documents or door-lock screens. Photos are deleted automatically after 1 year."],
-    ["고장을 알릴 때만 붙습니다.", "Attached only when you report a fault."], ["✓ 사진 1장", "✓ 1 photo"], ["↓ 고장 그림을 누르면 사진과 함께 보냅니다", "↓ Tap a fault picture to send it with the photo"], ["빼기", "Remove"],
+    ["✓ 사진 1장", "✓ 1 photo"], ["↓ 그림을 누르면 사진과 함께 보냅니다", "↓ Tap a picture to send it with the photo"], ["빼기", "Remove"],
     ["사진을 올리지 못했습니다. 업무는 보냈습니다.", "The photo was not uploaded. The report was sent."], ["다시 올리기", "Upload again"], ["사진 없이 두기", "Leave without photo"],
     ["📷 사진 보기", "📷 View photo"], ["📷 사진은 1년이 지나 지워졌습니다", "📷 Photo deleted after 1 year"], ["📷 사진 1장 · 올린 사람 · 시설 · 부서장급만 볼 수 있습니다", "📷 1 photo · only the sender, facilities and managers can view it"],
-    ["📷 사진", "📷 Photo"], [" · 사진 1장", " · 1 photo"], [" · 사진은 올리지 못했습니다", " · photo not uploaded"], ["사진은 고장을 알릴 때만 붙습니다", "photos attach only to fault reports"],
+    ["📷 사진", "📷 Photo"], [" · 사진 1장", " · 1 photo"], [" · 사진은 올리지 못했습니다", " · photo not uploaded"],
+    // 2026-12-09 업무 사진(결정 106 · 0049): 완료 사진 · 분실물 사진
+    ["↓ 그림을 누르면 사진과 함께 완료 보고합니다", "↓ Tap a picture to report done with the photo"], ["↓ 완료 단추를 누르면 사진과 함께 저장합니다", "↓ Tap the finish button to save it with the photo"],
+    ["↓ [프론트가 처리 완료]를 누르면 사진과 함께 저장합니다", "↓ Tap the front-desk finish button to save it with the photo"], ["↓ [분실물 등록]을 누르면 사진과 함께 저장합니다", "↓ Tap [Register item] to save it with the photo"],
+    [" · 사진 1장 붙임", " · 1 photo attached"], [" · 사진은 3장까지라 붙이지 않았습니다", " · photo not attached (3 at most)"],
+    ["사진을 올리지 못했습니다. 완료는 저장했습니다.", "The photo was not uploaded. The completion was saved."], ["사진을 올리지 못했습니다. 분실물은 등록했습니다.", "The photo was not uploaded. The lost item was recorded."],
+    ["📷 완료 사진 보기", "📷 View completion photo"], ["📷 사진만", "📷 Photos only"], ["📷 완료 사진은 지워졌습니다", "📷 Completion photo deleted"], ["📷 완료 사진은 1년이 지나 지워졌습니다", "📷 Completion photo deleted after 1 year"],
+    ["사진 있음(옛 기록 · 파일 없음)", "Photo noted (old record · no file)"], ["신분증 · 카드 앞면은 찍지 마세요.", "Do not photograph ID cards or the front of bank cards."], ["분실물은 신분증 · 카드 앞면을 찍지 마세요.", "For lost items, do not photograph ID cards or the front of bank cards."],
+    ["이 사진을 지울까요? 되돌릴 수 없습니다. 지운 것은 기록에 남습니다.", "Delete this photo? This cannot be undone. The deletion is kept on record."],
+    ["✓ 사진을 지웠습니다 · 기록에 남겼습니다", "✓ Photo deleted · recorded"], ["✓ 사진을 지웠습니다 · 기록은 다음 로그인 때 남깁니다", "✓ Photo deleted · the record will be saved at the next sign-in"],
+    ["이미 사진이 있습니다", "A photo is already attached"], ["분실물을 등록했습니다 ·", "item registered ·"],
     ["사진을 붙였습니다", "photo attached"], ["사진은 올리지 못했습니다", "photo not uploaded"], ["✓ 사진을 올렸습니다", "✓ Photo uploaded"], ["사진을 올리지 못했습니다. 잠시 뒤 다시 눌러 주세요", "Photo not uploaded. Please try again shortly"],
     ["사진 파일이 아닙니다", "Not a photo file"], ["사진을 읽지 못했습니다", "Could not read the photo"], ["사진이 너무 큽니다", "The photo is too large"], ["이 업무에는 이미 사진이 있습니다", "This task already has a photo"],
     ["사진을 불러오지 못했습니다(볼 수 없는 사진이거나 지워졌습니다)", "Could not load the photo (not viewable or deleted)"], ["사진이 없습니다", "No photo"],
@@ -158,6 +168,12 @@
     ["이 날짜 예약자 정보 없음", "No guest info for this date"], ["투숙 기간이 없어 적을 수 없습니다", "no stay period, so it cannot be entered"],
     ["예약자 정보를 저장했습니다.", "Guest info saved."], ["예약자 정보", "Guest info"], ["연락처(주)", "Phone (main)"], ["연락처(보조)", "Phone (2nd)"],
     ["예약자명", "Guest name"], ["예약번호", "Booking no."], ["예약자", "Guest"],
+    // 2026-12-09 객실 이력 세 부서 공유(결정 38). 한 낱말짜리(객실 이력 · 청소 · 더 보기 · 다시 읽기 · 기록 ›)는 아래 EXACT
+    ["업무 · 시설 · 청소 · 불출 · 분실물", "tasks · repairs · cleaning · supplies · lost items"], ["객실 이력 거르기", "Filter room history"],
+    ["반복: 최근 30일", "Repeated in the last 30 days:"], ["근본 원인 점검이 필요할 수 있습니다.", "The root cause may need a check."],
+    ["지난 청소 기록 읽는 중…", "Loading past cleaning records…"], ["지난 청소 기록을 읽지 못했습니다", "Could not load past cleaning records"],
+    ["청소 끝 · 점검 대기", "Cleaned · to inspect"], ["열림 · ", "Open · "], ["· 예정 ", "· expected "],
+    ["사진은 올린 사람 · 시설 · 부서장급만 볼 수 있습니다", "Only the sender, facilities and managers can view the photo"],
   ];
   const RULES = [
     [/메모 (\d+)건/g, "memo $1"],
@@ -168,7 +184,7 @@
     [/(\((?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)\)) 밤(?![가-힣])/g, "$1 night"]
   ];
   // 글자 하나짜리 이름표처럼 다른 낱말 속에도 들어가는 것은 칸 전체가 그 글자일 때만 바꾼다
-  const EXACT = { "예정": "Expected", "내일": "Tomorrow", "모레": "In 2 days", "모름": "Unknown", "동": "Building", "호수": "Room", "기타": "Other", "요청": "Request", "방법": "Method", "기한(선택)": "Deadline (optional)", "기타(선택)": "Other (optional)", "메모(선택)": "Memo (optional)", "입실일": "Check-in date", "박수": "Nights", "추가": "Add", "삭제": "Delete", "남기기": "Post", "메뉴": "Menu", "표시 설명": "Legend", "발송": "Sent", "작": "Small", "주간": "Day", "야간": "Night", "날짜": "Date", "유형": "Type", "플랫폼": "Platform", "내용": "Details", "상태": "Status", "증감": "Increase / decrease", "구분": "Category", "심각도": "Severity", "조치": "Action taken", "후속 조치": "Follow-up", "미해결": "Open", "해결": "Resolved", "보류": "On hold", "일반": "Normal", "주의": "Caution", "불필요": "Not needed", "처리 완료": "Done", "처리 중": "In progress", "보고 필요": "Report needed", "컴플레인": "Complaint", "고르기": "Select", "예약 오류": "Booking error", "시설·컴플레인": "Facility / Complaint", "객실 번호": "Room no.", "지금 근무": "Current shift", "야간 기록": "Night log", "소음": "Noise", "문자": "Text", "고치기": "Edit", "적기": "Enter", "연락처": "Phone", "직접": "Manual" };
+  const EXACT = { "객실 이력": "Room history", "청소": "Cleaning", "더 보기": "Show more", "다시 읽기": "Retry", "기록": "Log", "기록이 없습니다.": "No records.", "예정": "Expected", "내일": "Tomorrow", "모레": "In 2 days", "모름": "Unknown", "동": "Building", "호수": "Room", "기타": "Other", "요청": "Request", "방법": "Method", "기한(선택)": "Deadline (optional)", "기타(선택)": "Other (optional)", "메모(선택)": "Memo (optional)", "입실일": "Check-in date", "박수": "Nights", "추가": "Add", "삭제": "Delete", "남기기": "Post", "메뉴": "Menu", "표시 설명": "Legend", "발송": "Sent", "작": "Small", "주간": "Day", "야간": "Night", "날짜": "Date", "유형": "Type", "플랫폼": "Platform", "내용": "Details", "상태": "Status", "증감": "Increase / decrease", "구분": "Category", "심각도": "Severity", "조치": "Action taken", "후속 조치": "Follow-up", "미해결": "Open", "해결": "Resolved", "보류": "On hold", "일반": "Normal", "주의": "Caution", "불필요": "Not needed", "처리 완료": "Done", "처리 중": "In progress", "보고 필요": "Report needed", "컴플레인": "Complaint", "고르기": "Select", "예약 오류": "Booking error", "시설·컴플레인": "Facility / Complaint", "객실 번호": "Room no.", "지금 근무": "Current shift", "야간 기록": "Night log", "소음": "Noise", "문자": "Text", "고치기": "Edit", "적기": "Enter", "연락처": "Phone", "직접": "Manual" };
   const sorted = PHRASES.slice().sort((a, b) => b[0].length - a[0].length);
   const HAS_KO = /[가-힣]/;
   function tr(text) {

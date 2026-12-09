@@ -127,6 +127,13 @@
     return S().update(C().lostFound, d.id, { status: st, updatedAt: Date.now(), log: [by(actor, { to: st })].concat(d.log || []).slice(0, 8) });
   }
 
+  // [web] 2026-12-09 분실물 사진(대표 결정 106 · DB 규칙 0049): 파일은 저장 칸에, 문서에는 "사진 있음"과 누가 · 언제만. 지운 것도 남긴다(photoDel)
+  function lostPhoto(id, actor, on, why) {
+    const who = { at: Date.now(), by: actor.name || "", uid: actor.uid || "", role: actor.role };
+    return S().update(C().lostFound, id, on ? { photo: true, photoAt: who.at, photoBy: who.by, photoUid: who.uid, photoRole: who.role, photoDel: null }
+      : { photo: false, photoDel: Object.assign(who, { why: clean(why, 40) }) });   // updatedAt은 건드리지 않는다(보관함의 "끝난 날"이 바뀌지 않게)
+  }
+
   OPS.Desk = { ITEMS, TASKS, METHODS, PLACES, LOST_ST, itemName, methodName, line, status, isOpen, openFor, sortOpen,
-    request, go, done, fail, reopen, cancel, setStock, addLost, setLost };
+    request, go, done, fail, reopen, cancel, setStock, addLost, setLost, lostPhoto };
 })(typeof window !== "undefined" ? window : globalThis);

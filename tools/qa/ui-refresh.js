@@ -7,7 +7,7 @@ const rec = (name, ok, detail) => { console.log(`[${ok ? 'PASS' : 'FAIL'}] ${nam
 const look = page => page.evaluate(() => {
   let v = null; try { v = JSON.parse(sessionStorage.getItem('ops.view') || 'null'); } catch (e) {}
   const h = document.querySelector('.backbar h1'), d = document.querySelector('#view [data-rdate][aria-pressed="true"]'), b = document.querySelector('#view [data-rb][aria-pressed="true"], #view [data-svcb][aria-pressed="true"]'), lk = document.getElementById('lock');
-  return { v, title: h ? h.textContent.trim() : '', date: d ? d.dataset.rdate : '', rb: b ? (b.dataset.rb || b.dataset.svcb) : '', svc: !!document.getElementById('sv-stay'), locked: !!(lk && lk.offsetParent), hash: location.hash };
+  return { v, title: h ? h.textContent.trim() : '', date: d ? d.dataset.rdate : '', rb: b ? (b.dataset.rb || b.dataset.svcb) : '', svc: !!document.querySelector('#sv-stay, #ctCard, #sv-out'),   /* 2026-12-09 프론트 「재실 청소 요청」 목록 없앰 → 청소표 · 퇴실 단락으로 본다 */ locked: !!(lk && lk.offsetParent), hash: location.hash };
 });
 const reload = async page => { await page.reload(); await page.waitForTimeout(900); };
 const setView = (page, patch) => page.evaluate(p => { const v = Object.assign(JSON.parse(sessionStorage.getItem('ops.view') || '{}'), p); sessionStorage.setItem('ops.view', JSON.stringify(v)); }, patch);
@@ -88,12 +88,12 @@ const setView = (page, patch) => page.evaluate(p => { const v = Object.assign(JS
   await C.go(page, 'svc'); await page.locator('#svq').click(); await page.locator('#svq').pressSequentially('12', { delay: 10 }); await page.waitForTimeout(300);
   unload.length = 0; await reload(page);
   rec('3-4 호수 찾기 칸에 친 글은 묻지 않음(다시 치면 되는 값)', unload.filter(t => t === 'beforeunload').length === 0, `물음 ${unload.length}번`);
-  const A = await page.evaluate(() => { const r = [...document.querySelectorAll('#sv-stay .srow')].find(x => x.querySelector('[data-svc="edit"]')); return r ? r.querySelector('[data-svc="edit"]').dataset.id : ''; });
-  await page.evaluate(k => document.querySelector(`#sv-stay [data-svc="edit"][data-id="${k}"]`).click(), A); await page.waitForTimeout(300);
+  const A = ((await C.ctRowsBy(page, 'sNo'))[0] || {}).id || '';   // 재실 요청 칸 = 청소표 → 방 창
+  await C.openStayReq(page, A);
   await C.typeTime(page, 'rf-' + A, '1030');
   unload.length = 0; await reload(page);
   rec('3-5 시간만 고르던 중에는 묻지 않음', unload.filter(t => t === 'beforeunload').length === 0, `물음 ${unload.length}번`);
-  await page.evaluate(k => document.querySelector(`#sv-stay [data-svc="edit"][data-id="${k}"]`).click(), A); await page.waitForTimeout(300);
+  await C.openStayReq(page, A);
   await page.locator(`[id="rm-${A}"]`).click(); await page.locator(`[id="rm-${A}"]`).pressSequentially('생수 2', { delay: 10 });
   unload.length = 0; await reload(page);
   rec('3-6 재실 요청 메모를 적던 중에는 물음', unload.filter(t => t === 'beforeunload').length === 1, `물음 ${unload.filter(t => t === 'beforeunload').length}번`);

@@ -56,6 +56,12 @@ function batchGet(ranges) {
   }) };
 }
 
+// 서버 함수 연습 실행(tools/qa/gsheet-fn-smoke.ts)용: 같은 가짜 청소표의 Sheets 응답을 파일로 내보냄(GSHEET_FIXTURE_OUT가 있을 때만)
+if (process.env.GSHEET_FIXTURE_OUT) {
+  const all = {}; [AD.headerRanges(), AD.dataRanges(null, { memo: true })].forEach(rs => { all[rs.join('|')] = batchGet(rs); });
+  require('fs').writeFileSync(process.env.GSHEET_FIXTURE_OUT, JSON.stringify({ responses: all, secret: SECRET }));
+}
+
 // ---- 범위: 받으면 안 되는 열 · 줄이 없다 ----
 const rMemo = AD.dataRanges(null, { memo: true }), rNo = AD.dataRanges(null, { memo: false });
 console.log('범위(메모 받음):', rMemo.join(' '));
@@ -68,6 +74,7 @@ ok(rMemo.every(a => /^'청소표\((본관|신관)\)'!/.test(a)), '청소표 두 
 // ---- 머리글 확인 ----
 const head = AD.headRowsOf(batchGet(AD.headerRanges()));
 ok(AD.checkHeader(null, head).ok, '머리글 모양 = 설정과 같음');
+{ const nl = JSON.parse(JSON.stringify(head)); nl['청소표(본관)'][14] = '에어컨\n리모컨'; nl['청소표(본관)'][5] = ' 호수  '; ok(AD.checkHeader(null, nl).ok, '머리글 칸 안 줄바꿈 · 겹친 띄어쓰기는 같은 이름으로 봄(실제 청소표 O12 "에어컨⏎리모컨", 2026-12-09)'); const nb = JSON.parse(JSON.stringify(head)); nb['청소표(본관)'][14] = '에어컨리모컨'; ok(!AD.checkHeader(null, nb).ok, '띄어쓰기가 아예 빠진 이름은 여전히 다름'); }
 const moved = JSON.parse(JSON.stringify(head)); moved['청소표(본관)'].splice(8, 0, '새 칸');   // I열에 칸이 끼면 담당 자리에 다른 값이 옴
 const ck = AD.checkHeader(null, moved);
 ok(!ck.ok && ck.why.length > 0, '칸이 하나 끼면 멈춤: ' + (ck.why[0] || ''));
@@ -98,7 +105,8 @@ ok(aC.requests['main-216'] && aC.requests['main-216'].from === '15:00', '메모 
 ok(!JSON.stringify([wbM, adL]).includes(P.memoPhone) && JSON.stringify(wbM).includes('(연락처)'), '메모 속 전화번호는 판정 전에 "(연락처)"로 가려짐(해석 코드에도 안 들어감)');
 const patch = AD.patchOf(aC), pj = JSON.stringify(patch);
 const memoBits = ['정비 부탁', '수건 4장', '고정', '퇴실 완료', '※확인', '문자 주세요', '(연락처)', '손님폰', '전체 12/1'];
-ok(Object.keys(patch).sort().join() === 'assign,cleanSheet,date,requests' && !memoBits.some(b => pj.includes(b)), '저장할 값(cleanSheet · assign · requests)에 메모 글이 없음 — 시간대만');
+ok(Object.keys(patch).sort().join() === 'assign,cleanSheet,cleanType,date,requests' && !memoBits.some(b => pj.includes(b)), '저장할 값(cleanSheet · assign · requests · cleanType)에 메모 글이 없음 — 시간대만');
+ok(patch.cleanType['main-206'] === '1C' && patch.cleanType['main-208'] === '1B-1' && patch.cleanType['annex-1002'] === 'Studio Double' && Object.keys(patch.cleanType).length === Object.keys(patch.cleanSheet).length, '0051 객실구분 = 시트 글자 그대로(1C · 1B-1 · Studio Double), 청소 종류가 있는 방마다: ' + JSON.stringify(patch.cleanType).slice(0, 120));
 ok(Object.values(patch.requests).every(r => Object.keys(r).sort().join() === 'from,to'), '재실 요청은 from · to만 저장');
 // 로그 · 오류 글에 칸 값이 없음: 어댑터가 내는 오류 · 머리글 안내 글에는 칸 위치와 머리글만
 const msgs = []; try { AD.toWorkbook({ valueRanges: [{ range: '잘못된 범위', values: [[P.memoPhone]] }] }, XLSX); } catch (e) { msgs.push(e.message); }
@@ -115,7 +123,7 @@ ok(JSON.stringify(AD.fakeAssign(aC.assign)) === JSON.stringify(fa), '시험 환�
 const PROD = 'https://vtlzettgvppkjrvipvyj.supabase.co', STG = 'https://vgdavojjtfchdlfzngtk.supabase.co';
 ok(!AD.fakeNamesOn({ SUPABASE_URL: PROD, OPS_FAKE_NAMES: '1' }) && !AD.fakeNamesOn({ SUPABASE_URL: PROD }), '운영 주소: 이름 바꾸기 꺼짐(비밀이 잘못 "1"이어도)');
 ok(!AD.fakeNamesOn({}) && !AD.fakeNamesOn({ SUPABASE_URL: 'https://example.supabase.co', OPS_FAKE_NAMES: '1' }) && !AD.fakeNamesOn({ SUPABASE_URL: 'https://vgdavojjtfchdlfzngtk.supabase.co.evil.test', OPS_FAKE_NAMES: '1' }), '주소 없음 · 다른 주소 · 비슷한 주소: 꺼짐');
-ok(!AD.fakeNamesOn({ SUPABASE_URL: STG }) && AD.fakeNamesOn({ SUPABASE_URL: STG, OPS_FAKE_NAMES: '1' }), '시험 주소 + 비밀 "1"일 때만 켜짐');
+ok(AD.fakeNamesOn({ SUPABASE_URL: STG }) && AD.fakeNamesOn({ SUPABASE_URL: STG, OPS_FAKE_NAMES: '1' }) && !AD.fakeNamesOn({ SUPABASE_URL: STG, OPS_FAKE_NAMES: '0' }), '시험 주소: 기본 켜짐(비밀 "0"이면 끔)');
 const cfg = require('fs').readFileSync(ROOT + '/web/config.js', 'utf8');
 ok(cfg.includes('vtlzettgvppkjrvipvyj') && cfg.includes('vgdavojjtfchdlfzngtk'), '어댑터의 운영 · 시험 주소 = web/config.js와 같음');
 

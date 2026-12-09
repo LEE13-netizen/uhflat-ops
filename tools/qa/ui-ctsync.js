@@ -1,0 +1,40 @@
+// 0041 청소표 자동 반영 줄 시험(2026-12-09, 결정 39 "마지막 반영 n분 전 · 실패" 멈춤 경고) — js/app.js syncLine · ctSync
+//   서버 상태(sync_state)를 흉내 내 「청소 · 재실」 표 카드 맨 위 줄을 본다(로컬 판에는 서버가 없어 OPS.SB를 가짜로 끼움).
+//   ① 3분 전 성공 → "자동 반영 3분 전 · 바뀐 방 n" ② 20분 소식 없음 → 빨간 멈춤 줄(role=alert) + "청소표를 올려서 이어 가기"
+//   ③ 3번 연속 실패 → 서버가 만든 원인 글 그대로(1번 실패는 빨간 줄 없음) ④ 0041 전(표 없음 = 오류) · 한 번도 안 돎 → 예전 줄 ⑤ 화면 오류 0
+const { chromium } = require('playwright'); const fs = require('fs'); const S = process.env.S;
+const seed = JSON.parse(fs.readFileSync(S + '/data/seed.json', 'utf8'));
+const D = '2026-12-02', URL = 'http://127.0.0.1:8765/local.html', NOW = Date.parse(`${D}T10:10:00+09:00`);
+const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${String(note == null ? '' : note).replace(/\s+/g, ' ').slice(0, 300)}`); };
+(async () => {
+  const b = await chromium.launch(); const errs = [];
+  const ctx = await b.newContext({ viewport: { width: 360, height: 780 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
+  await ctx.addInitScript(s => { try { ['FO', 'HK', 'FM', 'MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); localStorage.setItem('opsFrameUi:theme', 'day'); localStorage.setItem('opsFrameUi:staffTestHead', '1'); } catch (e) {} if (!localStorage.getItem('opsFrame:v1:property')) for (const c in s) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(s[c])); }, seed);
+  const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
+  await p.clock.install({ time: new Date(NOW) }); await p.goto(URL + '#mg'); await p.waitForTimeout(500);
+  const k = p.locator('#lock button:visible', { hasText: '관리자' }).first(); if (await k.count()) await k.click(); await p.waitForTimeout(600);
+  const tab = async () => { await p.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); const e = document.querySelector('[data-tab="svc"]'); if (e) e.click(); }); await p.waitForTimeout(600); };
+  // 가짜 서버: row = sync_state 한 줄, err = 표 없음(0041 전)
+  const fake = async (row, err) => { await p.evaluate(([row, err]) => { window.OPS.SB = { from: t => ({ select: () => ({ eq: () => ({ maybeSingle: async () => t === 'sync_state' ? (err ? { data: null, error: { code: '42P01' } } : { data: row, error: null }) : { data: null, error: null } }) }) }) }; }, [row, err]); await p.clock.fastForward(61000); await tab(); await tab(); };
+  const line = () => p.evaluate(() => { const e = document.querySelector('#ctCard .ctsync'); return e ? { t: e.textContent.replace(/\s+/g, ' ').trim(), bad: e.classList.contains('bad'), role: e.getAttribute('role') } : null; });
+  await tab();
+  const base = await line();
+  rec('⓪ 서버 없음(로컬): 예전 줄', !!base && /청소표/.test(base.t) && !base.bad, base && base.t);
+  const iso = ms => new Date(ms).toISOString();
+  const t0 = () => NOW + 61000 * 1;   // fake 1번마다 61초씩 흐름 — 아래는 그 시각 기준으로 만든다
+  await fake({ last_ok_at: iso(NOW + 61000 - 3 * 60000), fail_streak: 0, rooms_changed: 7 }); let L = await line();
+  rec('① 3분 전 성공 → "자동 반영 3분 전 · 바뀐 방 7"', !!L && /자동 반영 3분 전/.test(L.t) && /바뀐 방 7/.test(L.t) && !L.bad, L && L.t);
+  await fake({ last_ok_at: iso(NOW + 2 * 61000 - 20 * 60000), fail_streak: 0, rooms_changed: 3 }); L = await line();
+  rec('② 20분 소식 없음 → 빨간 멈춤 줄(alert) · 이어 가기 안내', !!L && L.bad && L.role === 'alert' && /자동 반영 멈춤/.test(L.t) && /소식이 없습니다/.test(L.t) && /올려서 이어 가세요/.test(L.t), L && L.t);
+  await fake({ last_ok_at: iso(NOW + 3 * 61000 - 4 * 60000), fail_streak: 3, last_code: 'header', last_msg: '청소표 칸 위치가 바뀌었습니다: 청소표(본관) O12' }); L = await line();
+  rec('③ 3번 연속 실패(마지막 성공 4분 전이어도) → 멈춤 줄 + 서버 원인 글', !!L && L.bad && /칸 위치가 바뀌었습니다/.test(L.t), L && L.t);
+  await fake({ last_ok_at: iso(NOW + 4 * 61000 - 4 * 60000), fail_streak: 1, rooms_changed: 2 }); L = await line();
+  rec('③-2 1번 실패(구글 순간 오류)는 빨간 줄 없음', !!L && !L.bad && /자동 반영 4분 전/.test(L.t), L && L.t);
+  await fake(null, true); L = await line();
+  rec('④-1 0041 전(표 없음) → 예전 줄', !!L && !L.bad && !/자동 반영/.test(L.t), L && L.t);
+  await fake({ last_ok_at: null, fail_streak: 0 }); L = await line();
+  rec('④-2 한 번도 안 돎 → 예전 줄', !!L && !L.bad && !/자동 반영/.test(L.t), L && L.t);
+  rec('⑤ 화면 오류 없음', errs.length === 0, errs.join(' | '));
+  await b.close();
+  const n = R.filter(x => !x).length; console.log(n ? `결과: 실패 ${n}` : '결과: 통과'); process.exit(n ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

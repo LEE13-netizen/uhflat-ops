@@ -1,0 +1,99 @@
+-- 0051 되돌리기: 0041 판의 두 함수로. 서버 함수 gsheet-sync를 먼저 0041 판(cleanType 안 보냄)으로 되돌린 뒤 적용한다.
+-- roomDays의 cleanType 칸은 지우지 않는다(기록 보존 — 화면은 칸이 있으면 쓰고 없으면 예전처럼).
+create or replace function private.clean_sheet_keys_ok(p jsonb)
+returns boolean language plpgsql immutable set search_path = '' as $f$
+declare k text; v jsonb; c text;
+begin
+  if jsonb_typeof(p) <> 'object' then return false; end if;
+  if exists (select 1 from jsonb_object_keys(coalesce(p -> 'set', '{}'::jsonb)) x where x not in ('cleanSheet', 'assign', 'requests')) then return false; end if;
+  if exists (select 1 from jsonb_object_keys(coalesce(p -> 'del', '{}'::jsonb)) x where x not in ('cleanSheet', 'assign', 'requests')) then return false; end if;
+  foreach c in array array['cleanSheet', 'assign', 'requests'] loop
+    if p -> 'set' ? c then
+      if jsonb_typeof(p -> 'set' -> c) <> 'object' then return false; end if;
+      for k, v in select * from jsonb_each(p -> 'set' -> c) loop
+        if k !~ '^[A-Za-z0-9_]{1,30}-[0-9]{3,4}$' then return false; end if;
+        if c = 'cleanSheet' and not (jsonb_typeof(v) = 'string' and length(v #>> '{}') between 1 and 12) then return false; end if;
+        if c = 'assign' and not (jsonb_typeof(v) = 'string' and length(v #>> '{}') between 1 and 60) then return false; end if;
+        if c = 'requests' and not (jsonb_typeof(v) = 'object'
+             and (select array_agg(x order by x) from jsonb_object_keys(v) x) = array['from', 'to']
+             and v ->> 'from' ~ '^[0-2][0-9]:[0-5][0-9]$' and v ->> 'to' ~ '^[0-2][0-9]:[0-5][0-9]$') then return false; end if;
+      end loop;
+    end if;
+    if p -> 'del' ? c then
+      if jsonb_typeof(p -> 'del' -> c) <> 'array' then return false; end if;
+      if exists (select 1 from jsonb_array_elements(p -> 'del' -> c) e where jsonb_typeof(e) <> 'string' or e #>> '{}' !~ '^[A-Za-z0-9_]{1,30}-[0-9]{3,4}$') then return false; end if;
+    end if;
+  end loop;
+  return true;
+end $f$;
+revoke execute on function private.clean_sheet_keys_ok(jsonb) from public, anon;
+grant execute on function private.clean_sheet_keys_ok(jsonb) to authenticated, service_role;
+
+create or replace function public.gsheet_apply_clean(p jsonb)
+returns jsonb language plpgsql security definer set search_path = '' as $f$
+declare
+  d date := (p ->> 'date')::date;
+  today date := (now() at time zone 'Asia/Seoul')::date;
+  ms bigint := (extract(epoch from clock_timestamp()) * 1000)::bigint;
+  n integer := coalesce(jsonb_array_length(p -> 'changes'), 0);
+  nrev integer := 0;
+  rid text;
+  entry jsonb;
+  dels jsonb := coalesce(p -> 'del', '{}'::jsonb);
+begin
+  if d is null or d not in (today, today - 1) then
+    raise exception '청소표 날짜는 오늘 · 어제만 받습니다' using errcode = '22023';
+  end if;
+  if not private.clean_sheet_keys_ok(p) then
+    raise exception '청소표 반영 값의 모양이 올바르지 않습니다' using errcode = '22023';
+  end if;
+  if jsonb_typeof(coalesce(p -> 'revert', '[]'::jsonb)) <> 'array' or jsonb_typeof(coalesce(p -> 'seen', '{}'::jsonb)) <> 'object' then
+    raise exception '청소표 반영 값의 모양이 올바르지 않습니다' using errcode = '22023';
+  end if;
+  perform set_config('ops.system_actor', 'gsheet', true);   -- 0039 감사 기록: 동작자 "구글 연동"
+
+  if n > 0 then
+    insert into public.ops_docs (col, id, data) values ('roomDays', d::text, jsonb_build_object('date', d::text))
+      on conflict (col, id) do nothing;
+    update public.ops_docs o set data = o.data
+      || jsonb_build_object(
+           'cleanSheet', (coalesce(o.data -> 'cleanSheet', '{}'::jsonb) || coalesce(p -> 'set' -> 'cleanSheet', '{}'::jsonb))
+                         - coalesce(array(select jsonb_array_elements_text(dels -> 'cleanSheet')), '{}'::text[]),
+           'assign',     (coalesce(o.data -> 'assign', '{}'::jsonb) || coalesce(p -> 'set' -> 'assign', '{}'::jsonb))
+                         - coalesce(array(select jsonb_array_elements_text(dels -> 'assign')), '{}'::text[]),
+           'requests',   (coalesce(o.data -> 'requests', '{}'::jsonb) || coalesce(p -> 'set' -> 'requests', '{}'::jsonb))
+                         - coalesce(array(select jsonb_array_elements_text(dels -> 'requests')), '{}'::text[]),
+           'src', coalesce(o.data -> 'src', '{}'::jsonb) || jsonb_build_object('clean', jsonb_build_object('file', '구글 연동', 'at', ms)))
+     where o.col = 'roomDays' and o.id = d::text;
+
+    -- 결정 33 · Q2 = 가: 청소표 담당이 바뀐 방의 OPS 급한 수정(roomSvc.asg)을 지운다. 이미 시작 · 끝 · 완료한 방은 그대로
+    entry := jsonb_build_object('at', ms, 'by', '구글 연동', 'uid', 'system:gsheet', 'role', 'SYS', 'act', '담당 → 청소표대로(구글 연동)');
+    for rid in select jsonb_array_elements_text(coalesce(p -> 'revert', '[]'::jsonb)) loop
+      update public.ops_docs s set data = s.data || jsonb_build_object('asg', null, 'updatedAt', ms,
+               'log', (select coalesce(jsonb_agg(t.e order by t.o), '[]'::jsonb)
+                         from jsonb_array_elements(jsonb_build_array(entry) || coalesce(s.data -> 'log', '[]'::jsonb)) with ordinality as t(e, o)
+                        where t.o <= 20))
+       where s.col = 'roomSvc' and s.id = d::text || '__' || rid
+         and coalesce(s.data -> 'asg', 'null'::jsonb) <> 'null'::jsonb
+         and coalesce(s.data -> 'start', 'null'::jsonb) = 'null'::jsonb
+         and coalesce(s.data -> 'cleaned', 'null'::jsonb) = 'null'::jsonb
+         and coalesce(s.data -> 'done', 'null'::jsonb) = 'null'::jsonb;
+      if found then nrev := nrev + 1; end if;
+    end loop;
+
+    insert into public.sync_runs (status, why, sheet_date, file_name, rooms_changed, reverted, changes, ms)
+    values ('ok', coalesce(nullif(p ->> 'why', ''), ''), d, left(p -> 'file' ->> 'name', 60), n, nrev,
+            (select coalesce(jsonb_agg(jsonb_build_object('room', c ->> 'room', 'fields', c -> 'fields')), '[]'::jsonb) from jsonb_array_elements(p -> 'changes') c),
+            (p ->> 'ms')::integer);
+  end if;
+
+  insert into private.gsheet_seen (date, rooms, at) values (d, coalesce(p -> 'seen', '{}'::jsonb), now())
+    on conflict (date) do update set rooms = excluded.rooms, at = excluded.at;
+  update public.sync_state set last_ok_at = now(), last_change_at = case when n > 0 then now() else last_change_at end,
+         fail_streak = 0, last_code = null, last_msg = null,
+         file_id = left(p -> 'file' ->> 'id', 100), file_modified = left(p -> 'file' ->> 'modified', 40), file_name = left(p -> 'file' ->> 'name', 60),
+         sheet_date = d, rooms_changed = n, reverted = nrev
+   where source = 'clean';
+  return jsonb_build_object('changed', n, 'reverted', nrev);
+end $f$;
+

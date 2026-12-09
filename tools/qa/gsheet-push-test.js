@@ -1,0 +1,167 @@
+// 0041 보내기 스크립트(tools/gsheet-push/Code.gs) 시험 — 구글 · OPS를 흉내 내 Apps Script 없이 Node에서 돌린다.
+//   확인: 비밀 머리글 · 단계 순서(plan → file → data) · 서버가 준 칸만 읽음 · 구글 오류는 종류만 보냄 · 두 곳 보내기 때 시트 한 번 읽기 · 폴더 사슬 기억.
+//   사용: node tools/qa/gsheet-push-test.js <저장소>
+const fs = require('fs'), path = require('path');
+const ROOT = process.argv[2] || path.join(__dirname, '..', '..');
+const src = fs.readFileSync(path.join(ROOT, 'tools/gsheet-push/Code.gs'), 'utf8');
+const man = JSON.parse(fs.readFileSync(path.join(ROOT, 'tools/gsheet-push/appsscript.json'), 'utf8'));
+let fail = 0; const ok = (c, m) => { console.log((c ? '[PASS] ' : '[FAIL] ') + m); if (!c) fail++; };
+
+function world(opt) {
+  opt = opt || {};
+  const props = {}, cache = {}, log = [], triggers = [];
+  const W = {
+    props, cache, log, triggers, ops: [], google: [],
+    PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = String(v); } }) },
+    CacheService: { getScriptCache: () => ({ get: k => (k in cache ? cache[k] : null), put: (k, v) => { cache[k] = v; } }) },
+    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
+    Utilities: { getUuid: () => require('crypto').randomUUID(), formatDate: () => '2026-12-09' },
+    ScriptApp: {
+      getOAuthToken: () => 'gtok',
+      getProjectTriggers: () => triggers.slice(),
+      deleteTrigger: t => triggers.splice(triggers.indexOf(t), 1),
+      newTrigger: fn => ({ timeBased: () => ({ everyMinutes: n => ({ create: () => triggers.push({ fn, n, getHandlerFunction: () => fn }) }) }) }),
+    },
+    console: { log: m => log.push(String(m)), error: m => log.push('ERR ' + m) },
+    UrlFetchApp: {
+      fetch(url, o) {
+        o = o || {};
+        const res = (code, body) => ({ getResponseCode: () => code, getContentText: () => JSON.stringify(body) });
+        if (/supabase\.co/.test(url) && !/gsheet-resv/.test(url)) {
+          const b = JSON.parse(o.payload); W.ops.push({ url, b, secret: o.headers['x-sync-secret'], method: o.method });
+          if (opt.ops401) return res(401, { error: 'x' });
+          if (b.step === 'plan') return res(200, { status: 'plan', q: "name = '1209 청소표'", fields: 'files(id,name,createdTime,modifiedTime,parents)' });
+          if (b.step === 'file') return res(200, opt.nochange ? { status: 'nochange' } : { status: 'need', fileId: 'F1', ranges: { head: ["'청소표(본관)'!A12:R12"], data: ["'청소표(본관)'!A1:F5", "'청소표(본관)'!C13:L700"] } });
+          if (b.step === 'data') return res(200, { status: 'ok' });
+          if (b.step === 'fail') return res(200, { status: 'fail', code: b.code });
+        }
+        if (/gsheet-resv/.test(url)) {
+          const b = JSON.parse(o.payload); W.ops.push({ url, b, secret: o.headers['x-sync-secret'], method: o.method, raw: o.payload });
+          if (b.step === 'plan') return res(200, { status: 'plan', q: "name contains '예약표'", fields: 'files(id,name,modifiedTime)', head: ['동', '호수', '객실명'], win: [-45, 91], gDays: 7, borders: true, mask: 'sheets(x)', today: '2026-12-09' });
+          if (b.step === 'file') return res(200, opt.rvNochange ? { status: 'nochange' } : { status: 'need', file: { id: 'RS', name: '01. 2026 [가짜] 예약표', modifiedTime: 'm1' } });
+          if (b.step === 'data') return res(200, { status: 'ok', n: 1 });
+          if (b.step === 'fail') return res(200, { status: 'fail', code: b.code });
+        }
+        W.google.push({ url, auth: (o.headers || {}).Authorization });
+        if (opt.rv) {   // 가짜 예약표: 3행 = 동 · 호수 · 객실명 · 비밀번호, 4행 = 날짜(L열부터 2026-11-01 ~ 12-31), 5행 = 201호
+          const ser = d => Math.round((Date.parse(d) - Date.UTC(1899, 11, 30)) / 864e5), s0 = ser('2026-11-01T00:00:00Z');
+          const cell = (r, c) => { if (r === 2) return ['동', '호수', '객실명', '비밀번호'][c]; if (r === 3 && c >= 11 && c < 72) return s0 + c - 11; if (r === 4) { if (c < 4) return ['A', '201', '1B', '7391#'][c]; if (c === 11 + 37) return 100000; } return undefined; };
+          const grid = { rowCount: 6, columnCount: 72 + (opt.rvShift || 0) };
+          if (/drive\/v3\/files\?/.test(url)) return res(200, { files: [{ id: 'RS', name: '01. 2026 [가짜] 예약표', modifiedTime: 'm1' }] });
+          if (/spreadsheets\/RS\?fields=/.test(url)) return res(200, { sheets: [{ properties: { title: '2026(본관)', gridProperties: grid } }] });
+          const ab = a => { const m = /^([A-Z]+)(\d+)$/.exec(a); let n = 0; for (const ch of m[1]) n = n * 26 + ch.charCodeAt(0) - 64; return [n - 1, +m[2] - 1]; };
+          const rng = r => { const m = /!([A-Z]+\d+):([A-Z]+\d+)$/.exec(r); const [c1, r1] = ab(m[1]), [c2, r2] = ab(m[2]); return { c1, r1, c2, r2 }; };
+          const shift = c => c - (opt.rvMove || 0);
+          if (/values:batchGet/.test(url)) { const rs = decodeURIComponent(url).match(/ranges=[^&]+/g).map(x => x.slice(7)); return res(200, { valueRanges: rs.map(r => { const g = rng(r), values = []; for (let y = g.r1; y <= g.r2; y++) { const row = []; for (let x = g.c1; x <= g.c2; x++) { const v = cell(y, shift(x)); row.push(v === undefined ? '' : v); } values.push(row); } return { values }; }) }); }
+          if (/spreadsheets\/RS\?ranges=/.test(url)) {
+            const rs = decodeURIComponent(url).match(/ranges=[^&]+/g).map(x => x.slice(7));
+            return res(200, { sheets: [{ properties: { title: '2026(본관)' }, merges: [{ startRowIndex: 4, endRowIndex: 5, startColumnIndex: 48, endColumnIndex: 51 }], data: rs.map(r => { const g = rng(r), rowData = [];
+              for (let y = g.r1; y <= g.r2; y++) { const values = []; for (let x = g.c1; x <= g.c2; x++) { const v = cell(y, shift(x)), o = {}; if (v !== undefined) o.effectiveValue = typeof v === 'number' ? { numberValue: v } : { stringValue: v }; if (y === 4 && shift(x) === 48) o.note = '아고다\n투숙객 이름: 김가짜\n예약번호: AG10001\n휴대폰 010-1234-5678\n카드 4111 1111 1111 1111'; values.push(o); } rowData.push({ values, }); }
+              return { startRow: g.r1, startColumn: g.c1, rowData, rowMetadata: rowData.map(() => ({})) }; }) }] });
+          }
+        }
+        if (opt.resv) {
+          if (/drive\/v3\/files\?/.test(url)) return res(200, { files: [{ id: 'RS', name: '01. 2026 [가짜] 예약표' }, { id: 'X', name: '01. 2026 [가짜] 예약표 사본' }] });
+          if (/spreadsheets\/RS\?fields=/.test(url)) return res(200, { sheets: [{ properties: { title: '2026(본관)', gridProperties: { rowCount: 10, columnCount: 40 } } }, { properties: { title: '숨김', hidden: true, gridProperties: { rowCount: 1, columnCount: 1 } } }] });
+          if (/values:batchGet/.test(url)) return res(200, { valueRanges: [{ values: [[], [], [null, 46364, 46365, 46366]] }] });
+          if (/spreadsheets\/RS\?/.test(url)) return res(200, { sheets: [{ merges: [{}], data: [{ rowData: [{ values: [{ effectiveValue: { stringValue: '김가짜' }, note: '010-1234-5678 예약번호 12345678' }] }] }] }] });
+        }
+        if (opt.g403 && /drive\/v3\/files\?/.test(url)) return res(403, { error: { message: '010-1234-5678', errors: [{ reason: 'accessNotConfigured', message: '010-1234-5678' }] } });
+        if (/drive\/v3\/files\?/.test(url)) return res(200, { files: [{ id: 'F1', name: '1209 청소표', parents: ['M12'] }] });
+        const m = /drive\/v3\/files\/([^?]+)\?/.exec(url);
+        if (m) return res(200, { parents: { M12: ['Y26'], Y26: ['TOP'], TOP: ['DRV'] }[m[1]] || [] });
+        if (/sheets\.googleapis\.com/.test(url)) return res(200, { valueRanges: [{ range: 'x', values: [['머리']] }, { range: 'y', values: [[1]] }, { range: 'z' }] });
+        return res(404, {});
+      },
+    },
+  };
+  const names = ['PropertiesService', 'CacheService', 'LockService', 'Utilities', 'ScriptApp', 'console', 'UrlFetchApp'];
+  const api = new Function(...names, src + '\nreturn { setup, sync, useProd, stagingOff, status, newSecret, measureResv, measureResv2, resvOn, resvOff, syncResv, resvUseProd, resvStagingOff };')(...names.map(n => W[n]));
+  return Object.assign(W, api);
+}
+
+ok(JSON.stringify(man.oauthScopes.slice().sort()) === JSON.stringify(['https://www.googleapis.com/auth/drive.metadata.readonly', 'https://www.googleapis.com/auth/script.external_request', 'https://www.googleapis.com/auth/script.scriptapp', 'https://www.googleapis.com/auth/spreadsheets.readonly']), '구글 권한 4개만(드라이브 이름 · 시각, 시트 읽기, 보내기, 실행 예약) — 편집 권한 없음');
+ok(!/supabase\.co\/(rest|auth)|service_role|SYNC_SECRET\s*=\s*['"][0-9a-f]{16}/i.test(src), '스크립트에 비밀 · DB 직접 주소 없음(서버 함수 주소만)');
+
+let w = world();
+w.setup();
+ok(/^[0-9a-f]{64}$/.test(w.props.SYNC_SECRET) && w.props.OPS_TARGETS === 'staging' && w.triggers.length === 1 && w.triggers[0].n === 5 && w.log.includes(w.props.SYNC_SECRET), 'setup: 비밀 64자 생성 · 보낼 곳 = 시험 · 5분 트리거 1개 · 비밀을 실행 기록에 1번 보여 줌');
+const s0 = w.props.SYNC_SECRET; w.setup();
+ok(w.props.SYNC_SECRET === s0 && w.triggers.length === 1, 'setup 다시: 비밀 그대로 · 트리거 겹치지 않음');
+
+w.sync();
+const steps = w.ops.map(o => o.b.step).join(',');
+ok(steps === 'plan,file,data' && w.ops.every(o => o.secret === s0 && o.method === 'post' && /vgdavojjtfchdlfzngtk/.test(o.url)), '바뀐 파일: plan → file → data 순서 · 비밀 머리글 · 시험 주소로만');
+const sheet = w.google.find(g => /sheets/.test(g.url));
+const asked = sheet && decodeURIComponent(sheet.url).match(/ranges=[^&]+/g).map(x => x.slice(7));
+ok(asked && asked.join('|') === "'청소표(본관)'!A12:R12|'청소표(본관)'!A1:F5|'청소표(본관)'!C13:L700" && /UNFORMATTED_VALUE/.test(sheet.url), '시트는 서버가 준 칸만(머리글 + 자료 순서) 읽음');
+const dataB = w.ops.find(o => o.b.step === 'data').b;
+ok(dataB.values.length === 3 && dataB.values.every(v => !('range' in v)) && JSON.stringify(dataB.chains.F1) === '["M12","Y26","TOP","DRV"]', 'data: 값만 보냄(범위 글자는 서버 것) · 상위 폴더 사슬 3단계 + 그 위 1개');
+ok(w.google.every(g => g.auth === 'Bearer gtok'), '구글 호출은 스크립트 계정 토큰으로');
+const nFolder = w.google.filter(g => /files\/[^?]+\?/.test(g.url)).length; w.ops.length = 0; w.google.length = 0; w.sync();
+ok(nFolder === 3 && w.google.filter(g => /files\/[^?]+\?/.test(g.url)).length === 0, '폴더 사슬은 기억해 두고 다음 실행 때 다시 묻지 않음');
+
+w = world({ nochange: true }); w.setup(); w.sync();
+ok(w.ops.map(o => o.b.step).join(',') === 'plan,file' && !w.google.some(g => /sheets/.test(g.url)), '변경 없음: 시트를 읽지 않음(구글 1번 + OPS 2번)');
+
+w = world({ g403: true }); w.setup(); w.sync();
+const f = w.ops.find(o => o.b.step === 'fail');
+ok(f && f.b.code === 'gperm' && Object.keys(f.b).join(',') === 'step,code' && !JSON.stringify(w.ops).includes('010-1234'), '구글 403: 종류(gperm)만 보냄 — 구글 오류 글은 보내지 않음');
+ok(/파일 찾기 403 accessNotConfigured/.test(w.props.LAST) && !/010/.test(w.props.LAST + w.log.join(' ')), '구글 403: 스크립트 기록(status)에 단계 · 번호 · 이유 낱말만(구글 오류 글 · 값 없음)');
+
+w = world(); w.setup(); w.useProd(); w.sync();
+const urls = w.ops.filter(o => o.b.step === 'data').map(o => o.url);
+ok(urls.length === 2 && /vgdav/.test(urls[0]) && /vtlze/.test(urls[1]) && w.google.filter(g => /sheets/.test(g.url)).length === 1, 'useProd: 시험 + 운영 두 곳 · 시트는 한 번만 읽음');
+w.stagingOff(); ok(w.props.OPS_TARGETS === 'prod', 'stagingOff: 운영만');
+
+w = world({ ops401: true }); w.setup(); let thrown = false; try { w.sync(); } catch (e) { thrown = true; }
+ok(thrown && w.log.some(l => /SYNC_CALL_SECRET/.test(l)) && /오류/.test(w.props.LAST || '') && JSON.parse(w.props.RUN_MS).length === 1, 'OPS 401: 비밀 확인 안내 · 마지막 결과 · 실행 시간 기록 · 실행 실패로 끝남(구글 실패 메일 = 예비 알림)');
+w.status(); ok(/평균 \d+ms/.test(w.log[w.log.length - 1]), 'status: 최근 실행 평균 시간 보여 줌(트리거 한도 확인용)');
+
+w = world({ resv: true }); w.measureResv();
+const ml = w.log.join('\n');
+ok(/2026\(본관\) 10줄×40칸/.test(ml) && /메모 1 · 합친 칸 1/.test(ml) && !/김가짜|010-1234|12345678/.test(ml) && w.ops.length === 0, 'measureResv: 탭 · 줄 · 칸 · 메모 수 · 합친 칸 수만 기록(이름 · 메모 글 · 번호 없음) · OPS로 보내지 않음 · 사본 파일 무시');
+w = world({ resv: true }); w.measureResv2();
+const m2 = w.log.join('\n'), m2u = w.google.map(g => decodeURIComponent(g.url));
+ok(/③ 두 탭 머리 줄 묶어 1번 \d+ms/.test(m2) && /⑥ 두 탭 −45~\+60일 묶어 1번 \(범위 2개\)/.test(m2) && /⑧/.test(m2) && !/김가짜|010-1234|12345678/.test(m2) && w.ops.length === 0 && m2u.some(u => (u.match(/ranges=/g) || []).length === 2 && /fields=sheets/.test(u)), 'measureResv2: 호출 시간 · 묶어 읽기(범위 여러 개를 1번에) · 다시 읽기 시간만 기록(값 · 메모 글 없음) · OPS로 보내지 않음');
+
+// ---- 예약표 10분 실행(syncResv) ----
+w = world({ rv: true }); w.setup(); w.resvOn();
+ok(w.triggers.length === 2 && w.triggers.some(t => t.fn === 'syncResv' && t.n === 5) && w.triggers.some(t => t.fn === 'sync' && t.n === 5), 'resvOn: 예약표 5분 확인 트리거 추가(청소표 트리거와 따로) · 청소표 5분 트리거 그대로');
+w.syncResv();
+const rvSteps = w.ops.filter(o => /gsheet-resv/.test(o.url)).map(o => o.b.step).join(','), rvData = w.ops.find(o => o.b.step === 'data');
+const rvSheet = w.google.filter(g => /spreadsheets\/RS\?ranges=/.test(g.url)), rvRanges = rvSheet.length ? decodeURIComponent(rvSheet[0].url).match(/ranges=[^&]+/g).map(x => x.slice(7)) : [];
+ok(rvSteps === 'plan,file,data' && rvData && /vgdavojjtfchdlfzngtk.*gsheet-resv/.test(rvData.url) && rvData.secret === w.props.SYNC_SECRET, '예약표: plan → file → data · 예약표 함수(gsheet-resv)로 · 같은 비밀');
+ok(rvSheet.length === 1 && rvRanges.length === 4 && !rvRanges.some(r => /!D1:D/.test(r)) && rvRanges.some(r => /!A1:A6$/.test(r)) && rvRanges.some(r => /!B1:B6$/.test(r)), '예약표: 시트 읽기 1번(머리 칸 동 · 호수 · 객실명 + 날짜 칸) · 비밀번호 칸(D)은 읽지 않음');
+const rvB = JSON.parse(rvData.raw);
+ok(rvB.today === '2026-12-09' && rvB.stays.main.rooms['201'] && rvB.stays.main.rooms['201'].cells['2026-12-08'] && rvB.stays.main.rooms['201'].cells['2026-12-08'].g.phones[0] === '01012345678', '예약표: 해석 결과(칸 · 예약자 정보)를 보냄');
+ok(!/투숙객 이름|4111 1111|7391#|010-1234-5678|AG10001\\n/.test(rvData.raw) && !/note/.test(rvData.raw), '예약표: 메모 원문 · 카드 번호 · 비밀번호 칸 값은 보내지 않음');
+const nHead = w.google.filter(g => /values:batchGet/.test(g.url)).length; w.ops.length = 0; w.google.length = 0; w.syncResv();
+ok(!w.google.some(g => /sheets\.googleapis/.test(g.url)) && !w.ops.some(o => o.b.step === 'data') && /읽기 대기/.test(w.props.RESV_LAST), '읽은 지 10분 안에 또 바뀜: 시트를 열지 않고 다음 확인으로 미룸(대표 결정 07:30)');
+w.props.RESV_READ_AT = String(Date.now() - 11 * 60e3); w.ops.length = 0; w.google.length = 0; w.syncResv();
+ok(nHead === 1 && w.google.filter(g => /values:batchGet/.test(g.url)).length === 0 && w.google.filter(g => /spreadsheets\/RS\?ranges=/.test(g.url)).length === 1, '예약표: 머리 위치는 기억 — 두 번째 실행은 머리 줄을 다시 읽지 않음(시트 읽기 1번)');
+w.status(); ok(w.log.some(l => /예약표\(staging\): 최근 \d+번 평균/.test(l)), 'status: 예약표 실행 시간 따로 보여 줌');
+w = world({ rv: true, rvNochange: true }); w.setup(); w.syncResv();
+ok(!w.google.some(g => /sheets\.googleapis/.test(g.url)) && w.ops.map(o => o.b.step).join(',') === 'plan,file', '예약표 변경 없음: 시트를 열지 않음(드라이브 1번 + OPS 2번)');
+// 머리 위치가 바뀌면(칸이 하나 밀림) 기억을 지우고 멈춤 → 다음 실행이 다시 찾아 성공
+w = world({ rv: true }); w.setup(); w.syncResv(); w.ops.length = 0;
+const W2 = world({ rv: true, rvMove: 1 }); Object.assign(W2.props, w.props); W2.props.RESV_READ_AT = '0'; W2.syncResv();
+const f2 = W2.ops.find(o => o.b.step === 'fail');
+ok(f2 && f2.b.code === 'head' && W2.props.RESV_HEAD === 'null', '머리 위치가 바뀜: 보내지 않고 head 실패 · 기억 지움');
+W2.ops.length = 0; W2.props.RESV_READ_AT = '0'; W2.syncResv();
+ok(W2.ops.some(o => o.b.step === 'data'), '다음 실행: 머리를 다시 찾아 정상 반영');
+// 앞 실행이 도는 중이면 건너뜀(청소표 잠금과 따로)
+w = world({ rv: true }); w.setup(); w.props.RESV_RUN = String(Date.now()); w.syncResv();
+ok(w.ops.length === 0, '예약표 앞 실행이 도는 중이면 건너뜀(청소표 잠금은 쓰지 않음)');
+w = world({ rv: true }); w.setup(); w.useProd(); w.resvOn(); w.syncResv();
+ok(w.props.OPS_TARGETS === 'staging,prod' && w.ops.filter(o => /gsheet-resv/.test(o.url)).every(o => /vgdavojjtfchdlfzngtk/.test(o.url)), '청소표가 운영이어도 예약표는 시험 DB만(RESV_TARGETS 따로)');
+w.resvUseProd(); w.ops.length = 0; w.props.RESV_RUN = '0'; w.props.RESV_READ_AT = '0'; w.syncResv();
+ok(w.ops.filter(o => o.b.step === 'data').map(o => o.url).join() === 'https://vgdavojjtfchdlfzngtk.supabase.co/functions/v1/gsheet-resv,https://vtlzettgvppkjrvipvyj.supabase.co/functions/v1/gsheet-resv' && w.google.filter(g => /spreadsheets\/RS\?ranges=/.test(g.url)).length === 2, 'resvUseProd: 시험 + 운영 — 시트는 실행마다 1번만 읽음');
+// 하루 실행 시간: 청소표 · 예약표 따로 쌓고, 어림 합계가 75분 넘으면 예약표 간격 15분 · 85분 넘으면 20분
+w.status(); ok(w.log.some(l => /오늘\(서울\) 실행 시간: 청소표 \d+분 · 예약표 \d+분 · 합계 \d+분/.test(l)) && typeof JSON.parse(w.props.USE_DAY).resv === 'number', 'status: 오늘 실행 시간(청소표 · 예약표 따로) · 지금 간격');
+const kd = new Date(Date.now() + 9 * 3600e3), mins = Math.max(60, kd.getUTCHours() * 60 + kd.getUTCMinutes()), day = kd.toISOString().slice(0, 10);
+const gapAt = totalMin => { w.props.USE_DAY = JSON.stringify({ d: day, clean: totalMin * 6e4 * mins / 1440, resv: 0 }); w.log.length = 0; w.status(); const m = w.log.join('\n').match(/간격 지금 (\d+)분/); return m && +m[1]; };
+ok(gapAt(50) === 10 && gapAt(80) === 15 && gapAt(88) === 20, '하루 합계 어림 50분 → 10분 · 80분 → 15분 · 88분 → 20분(청소표는 그대로)');
+w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff: 예약표만 끔');
+console.log(fail ? '보내기 스크립트 시험: 실패 ' + fail : '보내기 스크립트 시험: 통과');
+process.exit(fail ? 1 : 0);

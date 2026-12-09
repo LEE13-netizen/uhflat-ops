@@ -23,7 +23,9 @@ const row = (L, title) => L.find(r => r.title.includes(title)) || { st: '없음'
     const { ctx, page, log } = await open(b, { role: 'fo', time: D + 'T10:00:00+09:00' });
     // 「청소 · 재실」 목록에 실제로 나오는 방만 고른다(시험 자료에는 목록에 안 나오는 방도 있다)
     await go(page, 'svc'); await page.waitForTimeout(600);
-    const shown = await page.evaluate(() => [...document.querySelectorAll('.sn')].map(e => (e.textContent.match(/\d{3,4}/) || [''])[0]));
+    // 2026-12-09 프론트 「재실 청소 요청」 목록을 없앰 → 재실 방은 요약 [재실]로 거른 청소표 줄에서
+    const shown = (await page.evaluate(() => [...document.querySelectorAll('.sn')].map(e => (e.textContent.match(/\d{3,4}/) || [''])[0]))).concat((await require('./ui-common.js').ctRowsBy(page, 'stay')).map(x => x.no));
+    await page.evaluate(() => { const c = document.querySelector('#ctCard [data-ctf][aria-pressed="true"]'); if (c) c.click(); }); await page.waitForTimeout(200);
     const info = await page.evaluate(([D, shown]) => { const r = (JSON.parse(localStorage.getItem('opsFrame:v1:roomDays') || '{}')[D] || {}).rooms || {}, ids = Object.keys(r).sort().filter(k => k.startsWith('main-') && shown.includes(k.split('-')[1])), inn = ids.filter(k => /입실/.test(r[k].stay)); return { in: inn.slice(0, 4), stay: ids.find(k => r[k].stay === '연박') }; }, [D, shown]);
     const [A, B, C2, E] = info.in;
     rec('시험 자료: 오늘 입실 방 4개 · 연박 방 1개(본관)', info.in.length === 4 && !!info.stay, info.in.join(' ') + ' · ' + info.stay);

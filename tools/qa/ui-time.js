@@ -4,7 +4,7 @@
 //   · 틀린 값(25:00 · 14:75 · 글자)은 칸 옆에 바로 알리고 저장을 막음(그 칸을 쓰는 단추만)
 //   · 저장 값 형식 "HH:MM" 그대로 · 이미 저장된 값은 그대로 보임 · "복귀 모름"(20:00) 유지 · 되돌리기
 //   · 재실 요청(외출 · 복귀) · 레이트 · 우선 준비 · 여러 실 한꺼번에 · 객실 상세 · 설정 · 불출 기한 등 시간 칸 전부 같은 방식
-const { open, chromium, go, setTime, typeTime } = require('./ui-common.js');
+const { open, chromium, go, setTime, typeTime, openStayReq, ctRowsBy } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${String(note == null ? '' : note).replace(/\s+/g, ' ').slice(0, 300)}`); };
 const DAY = '2026-12-02';
 const svcDoc = (page, id) => page.evaluate(k => (JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}'))[k] || null, DAY + '__' + id);
@@ -12,14 +12,14 @@ const toastOf = page => page.evaluate(() => { const t = document.getElementById(
 // 시간 칸 하나의 지금 모습: 숨긴 값 · 숫자 칸 글자 · 고르기 칸 · 틀림 표시 · 알림 글
 const look = (page, id) => page.evaluate(k => { const i = document.getElementById(k), w = i && i.nextElementSibling; if (!w || !w.classList.contains('tpkw')) return null; const e = w.querySelector('.tpke'), t = w.querySelector('.tpkt');
   return { v: i.value, type: i.type, t: t.value, h: w.querySelector('.tpkh').value, m: w.querySelector('.tpkm').value, mo: [...w.querySelector('.tpkm').options].map(o => o.value).join(','), bad: w.classList.contains('bad'), err: e.hidden ? '' : e.textContent, im: t.getAttribute('inputmode'), ph: t.placeholder, fs: parseFloat(getComputedStyle(t).fontSize), foc: document.activeElement === t }; }, id);
-const openEdit = async (page, id) => { if (!(await page.locator(`[id="rf-${id}"]`).count())) { await page.evaluate(k => document.querySelector(`#sv-stay [data-svc="edit"][data-id="${k}"]`).click(), id); await page.waitForTimeout(300); } };
+const openEdit = async (page, id) => { await openStayReq(page, id); };   // 2026-12-09 재실 요청 칸 = 청소표 호수 → 방 창(「재실 청소 요청」 목록 없앰)
 const save = async (page, id) => { await page.locator(`.sedit [data-svc="req"][data-id="${id}"]`).click(); await page.waitForTimeout(500); };
 
 (async () => {
   const b = await chromium.launch();
   const { ctx, page, log } = await open(b, { role: 'fo', time: DAY + 'T08:30:00+09:00' });
   await go(page, 'svc'); await page.waitForTimeout(500);
-  const [A, B] = await page.evaluate(() => [...document.querySelectorAll('#sv-stay .srow')].filter(r => { const e = r.querySelector('[data-svc="edit"]'); return e && /요청 입력/.test(e.textContent); }).slice(0, 2).map(r => r.querySelector('[data-svc="edit"]').dataset.id));
+  const [A, B] = (await ctRowsBy(page, 'sNo')).filter(x => !/ · /.test(x.lab)).slice(0, 2).map(x => x.id);
   await openEdit(page, A);
   const rf = 'rf-' + A, rt = 'rt-' + A;
 
@@ -111,6 +111,7 @@ const save = async (page, id) => { await page.locator(`.sedit [data-svc="req"][d
   rec('5-4 틀린 값 알림도 다시 그려진 뒤 그대로', !!k2 && k2.bad && k2.t === '2590' && /25시는 없습니다/.test(k2.err), JSON.stringify({ t: k2 && k2.t, err: k2 && k2.err }));
   await page.locator(`.sedit [data-svc="close"][data-id="${B}"]`).click(); await page.waitForTimeout(200);
 
+  await page.evaluate(() => { const d = document.getElementById('dlg'); if (d.open) d.close(); const c = document.querySelector('#ctCard [data-ctf][aria-pressed="true"]'); if (c) c.click(); }); await page.waitForTimeout(300);
   // ---------- 6. 다른 시간 칸도 같은 방식 ----------
   // 6-1 퇴실 줄: 레이트 · 우선 준비(입실)
   const O = await page.evaluate(() => { const r = [...document.querySelectorAll('#sv-out .srow')].find(x => x.querySelector('[data-svc="edit"]')); return r ? r.querySelector('[data-svc="edit"]').dataset.id : ''; });
@@ -130,7 +131,7 @@ const save = async (page, id) => { await page.locator(`.sedit [data-svc="req"][d
   // 6-4 여러 실 한꺼번에
   await page.evaluate(() => { const e = document.querySelector('[data-bulk="on"]'); if (e) e.click(); }); await page.waitForTimeout(300);
   const bk = await look(page, 'bkF'), bkPre = await page.evaluate(() => document.querySelectorAll('.bulkbar [data-tpre], .bulkbar .tpre').length);
-  await page.evaluate(() => { const c = document.querySelector("#sv-stay .srow input.bkc"); if (c) c.click(); }); await page.waitForTimeout(200);
+  await page.evaluate(() => { const c = document.querySelector("#ctCard input.bkc"); if (c) c.click(); }); await page.waitForTimeout(200);
   await typeTime(page, 'bkF', '2700'); await typeTime(page, 'bkT', '1500');
   const before = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}')).length);
   await page.evaluate(() => { const e = document.querySelector('.bulkbar [data-bulk="req"]'); if (e && !e.disabled) e.click(); }); await page.waitForTimeout(400);
@@ -142,14 +143,25 @@ const save = async (page, id) => { await page.locator(`.sedit [data-svc="req"][d
   const P = await page.evaluate(k => { const e = [...document.querySelectorAll('.bsec .rt')].find(t => t.querySelector('.kd.out') && t.dataset.room !== k && /퇴실 전/.test(t.textContent)); return e ? e.dataset.room : ''; }, O);
   await page.evaluate(k => document.querySelector('.rt[data-room="' + k + '"]').click(), P); await page.waitForTimeout(400);
   const dlgN = await page.evaluate(() => ({ lt: document.querySelectorAll('#dlg .lt .tpkw .tpkt').length, native: document.querySelectorAll('#dlg input[type=time]').length }));
-  const pr = page.locator('#dlg .lt').last();
-  await pr.locator('.tpkt').click(); await pr.locator('.tpkt').pressSequentially('2630'); await pr.locator('.tpkt').evaluate(e => e.blur()); await page.waitForTimeout(150);
+  const pr = page.locator('#dlg .lt').last(), pt = pr.locator('.tpkt');
+  const ptNow = () => page.evaluate(() => { const t = [...document.querySelectorAll('#dlg .lt .tpkt')].pop(); return t ? { t: t.value, foc: document.activeElement === t, bad: t.parentNode.classList.contains('bad') } : null; });
+  await pt.click(); await pt.pressSequentially('2630'); await pt.evaluate(e => e.blur()); await page.waitForTimeout(150);
   await pr.locator('button[data-svc="prio"]').click(); await page.waitForTimeout(400);
-  const dq1 = await svcDoc(page, P);
-  await pr.locator('.tpkt').fill(''); await pr.locator('.tpkt').pressSequentially('1410'); await pr.locator('.tpkt').evaluate(e => e.blur()); await page.waitForTimeout(150);
-  await pr.locator('button[data-svc="prio"]').click(); await page.waitForTimeout(500);
-  const dq2 = await svcDoc(page, P);
-  rec('6-5 객실 상세의 레이트 · 우선 준비 칸도 같은 방식: "2630"은 막히고 "1410"은 14:10으로 저장', dlgN.lt === 2 && dlgN.native === 0 && !(dq1 && dq1.prio) && !!(dq2 && dq2.prio) && dq2.prio.time === '14:10', `칸 ${dlgN.lt} · 틀린 값 저장 ${!!(dq1 && dq1.prio)} · ${dq2 && dq2.prio && dq2.prio.time}`);
+  const dq1 = await svcDoc(page, P), tq1 = await toastOf(page);
+  // 6-5b 2026-12-08: 틀린 시각 안내("시각을 다시 확인…")는 3.5초 뒤 사라지면서 화면 · 객실 창을 다시 그린다. 그때 고쳐 치던 시각이 지워지면 안 된다
+  //   (전에는 지워졌다 → 빈 칸으로 [우선 준비]를 누르게 되어 저장이 안 되거나 "우선 해제"가 저장됨. 기계가 느릴 때 6-5가 가끔 실패하던 원인)
+  await pt.fill(''); await pt.pressSequentially('14');   // 치는 중(커서가 칸에 있는 채로)
+  await page.clock.runFor(4000); await page.waitForTimeout(150);   // 안내가 사라지는 시각을 지나게 한다 → 다시 그림
+  const q1 = await ptNow();
+  await pt.pressSequentially('10'); await pt.evaluate(e => e.blur());
+  await page.waitForFunction(() => { const t = [...document.querySelectorAll('#dlg .lt .tpkt')].pop(); return !!t && t.value === '14:10'; }, null, { timeout: 5000 }).catch(() => {});
+  const q2 = await ptNow();
+  rec('6-5b 객실 상세: 시각을 치는 중에 창이 다시 그려져도(안내가 사라질 때) 친 글자 · 커서가 그대로 → 이어서 치면 14:10', !!q1 && q1.t === "14" && q1.foc && !!q2 && q2.t === "14:10" && !q2.bad, JSON.stringify({ 다시그린뒤: q1, 이어친뒤: q2 }));
+  await pr.locator('button[data-svc="prio"]').click();
+  await page.waitForFunction(k => { const d = (JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}'))[k]; return !!(d && d.prio); }, DAY + '__' + P, { timeout: 5000 }).catch(() => {});   // 고정 대기 대신 저장될 때까지(최대 5초)
+  const dq2 = await svcDoc(page, P), q3 = await ptNow();
+  rec('6-5 객실 상세의 레이트 · 우선 준비 칸도 같은 방식: "2630"은 막히고 "1410"은 14:10으로 저장', dlgN.lt === 2 && dlgN.native === 0 && !(dq1 && dq1.prio) && /시각을 다시 확인/.test(tq1.text) && !!(dq2 && dq2.prio) && dq2.prio.time === '14:10', `칸 ${dlgN.lt} · 틀린 값 저장 ${!!(dq1 && dq1.prio)} · "${tq1.text.slice(0, 14)}" · ${dq2 && dq2.prio && dq2.prio.time}`);
+  rec('6-5c 저장한 뒤 그 칸은 저장된 값(14:10)을 보여 줌 — 붙잡아 둔 글자가 새 값을 가리지 않음', !!q3 && q3.t === "14:10" && !q3.bad, JSON.stringify(q3));
   await page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });
 
   // 6-6 설정(관리자): 폼 안의 시간 칸 — 틀린 값이면 폼 저장이 막힘
@@ -168,8 +180,8 @@ const save = async (page, id) => { await page.locator(`.sedit [data-svc="req"][d
   // ---------- 7. 휴대폰 ----------
   const { ctx: mctx, page: m } = await open(b, { role: 'fo', time: DAY + 'T08:30:00+09:00', mobile: true });
   await go(m, 'svc'); await m.waitForTimeout(500);
-  const M = await m.evaluate(() => { const r = [...document.querySelectorAll('#sv-stay .srow')].find(x => { const e = x.querySelector('[data-svc="edit"]'); return e && /요청 입력/.test(e.textContent); }); return r.querySelector('[data-svc="edit"]').dataset.id; });
-  await m.evaluate(k => document.querySelector(`#sv-stay [data-svc="edit"][data-id="${k}"]`).click(), M); await m.waitForTimeout(300);
+  const M = ((await ctRowsBy(m, 'sNo')).find(x => !/ · /.test(x.lab)) || {}).id;
+  await openStayReq(m, M);
   await typeTime(m, 'rf-' + M, '2500');
   const mm = await m.evaluate(k => { const se = document.getElementById('rf-' + k).closest('.sedit'), w = document.getElementById('rf-' + k).nextElementSibling, t = w.querySelector('.tpkt'), r = t.getBoundingClientRect(), e = w.querySelector('.tpke').getBoundingClientRect();
     return { over: se.scrollWidth > se.clientWidth + 1, doc: document.documentElement.scrollWidth <= innerWidth + 1, h: Math.round(r.height), fs: parseFloat(getComputedStyle(t).fontSize), im: t.getAttribute('inputmode'), errIn: e.right <= innerWidth + 1 && e.width > 40 }; }, M);

@@ -84,10 +84,10 @@
       const row = headRows[n];
       if (!row) { why.push(n + " 탭을 찾지 못함"); return; }
       Object.entries(sh.head).forEach(([L, want]) => {
-        const got = String(row[colNum(L)] === undefined || row[colNum(L)] === null ? "" : row[colNum(L)]).trim();
+        const got = String(row[colNum(L)] === undefined || row[colNum(L)] === null ? "" : row[colNum(L)]).replace(/\s+/g, " ").trim();   // 칸 안 줄바꿈 · 겹친 띄어쓰기는 띄어쓰기 1칸으로(2026-12-09 실제 청소표 O12 "에어컨⏎리모컨")
         // 안내 글에는 머리글처럼 보이는 글자만 옮긴다(숫자 4자리 이상 · 20자 넘음 = 값일 수 있어 숨김 — 로그에 칸 값 금지)
         const show = got.length <= 20 && !/\d{4,}/.test(got.replace(/\D(?=\d)/g, "")) && !/\d[\d\- ]{3,}\d/.test(got) ? "\"" + got + "\"" : "(값 숨김)";
-        if (got !== want) why.push(n + " " + L + sh.hdr + ": 기대 \"" + want + "\" · 지금 " + show);
+        if (got !== String(want).replace(/\s+/g, " ").trim()) why.push(n + " " + L + sh.hdr + ": 기대 \"" + want + "\" · 지금 " + show);
       });
       // 마지막 열 뒤에 새 머리글이 생긴 것은 받지 않으므로 문제없다(읽는 범위 밖)
     });
@@ -135,7 +135,7 @@
   function patchOf(cf) {
     const req = {};
     Object.entries((cf && cf.requests) || {}).forEach(([k, r]) => { if (r && /^\d{2}:\d{2}$/.test(r.from) && /^\d{2}:\d{2}$/.test(r.to)) req[k] = { from: r.from, to: r.to }; });
-    return { date: cf.date, cleanSheet: Object.assign({}, cf.kinds), assign: Object.assign({}, cf.assign), requests: req };
+    return { date: cf.date, cleanSheet: Object.assign({}, cf.kinds), assign: Object.assign({}, cf.assign), requests: req, cleanType: Object.assign({}, cf.types) };   // cleanType = 0051(결정 115)
   }
 
   // 4) 시험 환경 전용: 담당 이름 → "직원n"(그날 안에서 같은 사람 = 같은 번호, 이름 순서로 번호를 정해 실행마다 같음).
@@ -149,15 +149,16 @@
     return out;
   }
 
-  // 시험 환경 이름 바꾸기를 켤지(설계 11장 Q5 = 다). 둘 다 맞아야 켠다: ① 서버 함수 비밀 OPS_FAKE_NAMES = "1"
-  //   ② Supabase 주소가 시험 프로젝트(web/config.js와 같은 공개 주소). 운영 주소면 비밀이 잘못 들어가도 끈다.
-  //   주소를 모르거나 다른 주소면 끈다(운영 담당 이름이 번호로 바뀌는 사고 막기). 서버 함수는 이 값으로만 fakeAssign을 부른다.
+  // 시험 환경 이름 바꾸기를 켤지(설계 11장 Q5 = 다 — 시험 환경에서는 늘 바꿈).
+  //   켜짐 = Supabase 주소가 정확히 시험 프로젝트(web/config.js와 같은 공개 주소)일 때. 함수 비밀 OPS_FAKE_NAMES = "0"이면 끌 수 있다(대조용).
+  //   운영 주소 · 모르는 주소 · 다른 주소면 어떤 설정이어도 끈다(운영 담당 이름이 번호로 바뀌는 사고 막기). 서버 함수는 이 값으로만 fakeAssign을 부른다.
+  //   (2026-12-08 시험 DB 적용 때 바꿈: 처음엔 비밀 "1"도 필요했으나, 함수 비밀은 대시보드에서 사람이 넣어야 해 시험 환경 기본값을 켜짐으로)
   const STAGING_REF = "vgdavojjtfchdlfzngtk", PROD_REF = "vtlzettgvppkjrvipvyj";
   function fakeNamesOn(env) {
     const url = String((env && env.SUPABASE_URL) || "");
     let host = ""; try { host = new URL(url).hostname; } catch (e) { return false; }
     if (host.split(".")[0] === PROD_REF) return false;
-    return host === STAGING_REF + ".supabase.co" && String(env.OPS_FAKE_NAMES || "") === "1";
+    return host === STAGING_REF + ".supabase.co" && String(env.OPS_FAKE_NAMES || "") !== "0";
   }
 
   const API = { LAYOUT, NEVER, headerRanges, dataRanges, checkHeader, headRowsOf, toWorkbook, parseRange, fakeAssign, fakeNamesOn, patchOf, maskPhone, colNum, colLet };

@@ -183,7 +183,7 @@ const rowOf = (page, id) => page.evaluate(id => { const b = document.querySelect
   await tap(mb.page, '[data-lnc="rc.large.4"]'); await tap(mb.page, '[data-lnc="rc.small.4"]'); await tap(mb.page, '[data-lnc="rc.bed.2"]'); await tap(mb.page, '[data-lncsame="1"]'); await tap(mb.page, '[data-lncok]'); await mb.page.waitForTimeout(800);
   d = await svcDoc(mb.page, S2); tt = await toastT(mb.page);
   rec('⑥-3 큰 단추 → 세기(4 · 4 · 2) → [회수와 같음] → 저장(std · 큰 4 · 작 4 · 침구 2 · 회수 같음)', d && d.done && d.done.ln === 'std' && d.done.large === 4 && d.done.small === 4 && d.done.bed === 2 && d.done.rc.bed === 2 && d.done.lnc.m === 'same', JSON.stringify(d && d.done));
-  rec('⑥-4 누른 뒤 한 줄에 무엇이 기록됐는지', /Done|완료/.test(tt) && /4/.test(tt), tt);
+  rec('⑥-4 누른 뒤 한 줄에 무엇이 기록됐는지(영문)', /Cleaned|Done/.test(tt) && /Linen Large towel 4 · Small towel 4 · Bedding 2/.test(tt), tt);
   const E = eHk.concat(errs(fo.log).filter(x => !/린넨 기준표 저장을 FO 부서/.test(x)), errs(mb.log));   // 프론트의 저장 시도는 일부러 낸 거절(⑦-3)
   rec('화면 오류 없음(키핑 · 프론트 · 단순 화면)', E.length === 0, E.slice(0, 3).join(' / ') || '0건');
   await b.close();

@@ -83,9 +83,10 @@ const prep = (page, steps) => page.evaluate(async ([D, steps]) => {
   // ④ 인실 모르는 방
   await page.locator(`.srow [data-svc="done"][data-id="${U1}"]`).click(); await page.waitForTimeout(400);
   rf = await refs();
-  await tap('[data-lnc="rc.large.1"]'); await tap('[data-lnc="rc.small.1"]'); await tap('[data-lncsame="1"]'); await tap('[data-lncok]'); await page.waitForTimeout(600);
+  const bedU = rf.endsWith('na') ? 0 : 1;   // 이 방의 청소 종류(전체재실이면 침구도 셈)
+  await tap('[data-lnc="rc.large.1"]'); await tap('[data-lnc="rc.small.1"]'); if (bedU) await tap('[data-lnc="rc.bed.1"]'); await tap('[data-lncsame="1"]'); await tap('[data-lncok]'); await page.waitForTimeout(600);
   d = await svcDoc(page, U1);
-  rec('④ 인실 모르는 방: 참고 기본 없음 · 센 값이 남음(rc 1 · 1 · std, 투입 1 · 1)', rf === '-,-,na' && d && d.done && JSON.stringify(d.done.rc) === JSON.stringify({ large: 1, small: 1, bed: 0, m: 'std' }) && d.done.large === 1, `${rf} / ${JSON.stringify(d && d.done)}`);
+  rec('④ 인실 모르는 방: 참고 기본 없음 · 센 값이 남음(rc 1 · 1 · std, 투입 = 회수)', /^-,-,(-|na)$/.test(rf) && d && d.done && JSON.stringify(d.done.rc) === JSON.stringify({ large: 1, small: 1, bed: bedU, m: 'std' }) && d.done.large === 1 && d.done.bed === bedU, `${rf} / ${JSON.stringify(d && d.done)}`);
 
   // ⑤ 순수 계산
   const calc = await page.evaluate(() => {

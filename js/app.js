@@ -2871,7 +2871,7 @@
         rows = H.rcRows(per, roomOf); cols = H.RC_COLS; title = "린넨투입걷음";
       }
       const r = OPS.Csv.download({ kind: "linen-" + c.k, title, from, to, cols, rows });
-      toast(`✓ ${(H.CSV_KINDS.find(x => x[0] === c.k) || [])[1] || ""} ${pt} · ${r.n}줄을 CSV로 저장했습니다(엑셀에서 열기).`, "ok");
+      toast(`✓ ${c.k === "use" ? "린넨 사용량" : (H.CSV_KINDS.find(x => x[0] === c.k) || [])[1] || ""} ${pt} · ${r.n}줄을 CSV로 저장했습니다(엑셀에서 열기).`, "ok");
     } catch (err) { flash((err && err.message) || String(err)); }
     finally { c.busy = false; render(); }
   });

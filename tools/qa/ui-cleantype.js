@@ -5,7 +5,7 @@ const { chromium } = require('playwright'); const fs = require('fs'); const S = 
 const seed = JSON.parse(fs.readFileSync(S + '/data/seed.json', 'utf8'));
 const D = '2026-12-02', URL = 'http://127.0.0.1:8765/local.html', NOW = Date.parse(`${D}T10:10:00+09:00`);
 const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${String(note == null ? '' : note).replace(/\s+/g, ' ').slice(0, 300)}`); };
-const rooms = seed.roomDays[D].rooms, out = Object.keys(rooms).filter(id => rooms[id].stay === '퇴실' || rooms[id].stay === '퇴실·입실');
+const rooms = seed.roomDays[D].rooms, out = Object.keys(rooms).filter(id => /^main-/.test(id) && (rooms[id].stay === '퇴실' || rooms[id].stay === '퇴실·입실'));   // 표는 한 동씩 — 본관 방으로
 const A = out[0], B = out[1];
 const sd = JSON.parse(JSON.stringify(seed));
 sd.property.main.rooms[A].type = '1C type. FLAT STUDIO+ (2인실)\n[Main Building] Standard Double'; sd.property.main.rooms[B].type = '1C type. FLAT STUDIO+ (2인실)\n[Main Building] Standard Double';

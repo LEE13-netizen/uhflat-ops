@@ -7,7 +7,7 @@
 //   5. 고정 메모: 여러 줄 · 200자 입력, 저장 형식은 문자열 그대로, 프론트 · 키핑 줄과 상자에서 잘리지 않고 전부 보임
 //   6. 휴대폰 폭(390): 칸 글자가 칸 밖으로 나가지 않음
 // 시험 자료의 이름 · 메모는 모두 지어낸 값이다.
-const { open, chromium, go, setTime } = require('./ui-common.js');
+const { open, chromium, go, setTime, openStayReq, ctRowsBy } = require('./ui-common.js');
 const DAY = '2026-12-02';
 const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${String(note == null ? '' : note).replace(/\s+/g, ' ').slice(0, 300)}`); };
 const BG = { out: 'rgb(207, 226, 243)', full: 'rgb(0, 255, 255)', lite: 'rgb(247, 202, 172)' };
@@ -43,21 +43,27 @@ const MEMO = '수건만 교체하고 침구는 주 1회(월요일)만 교체합�
 
   // ---------- 2. 프론트 청소 목록 ----------
   await go(fo, 'svc'); await fo.waitForTimeout(500);
-  const c2s = await chipsOf(fo, '#sv-stay .srow .sh'), c2o = await chipsOf(fo, '#sv-out .srow .sh');
-  const n2 = await fo.evaluate(() => ({ s: document.querySelectorAll('#sv-stay .srow').length, o: document.querySelectorAll('#sv-out .srow').length, old: /전체 청소|일반 청소/.test(document.querySelector('.scr, main, body').innerText) }));
-  rec('2-1 프론트 재실 줄마다 전체재실 · 재실청소 꼬리표(같은 색)', okChips(c2s) && c2s.length === n2.s && c2s.every(x => x.k !== 'out'), `${c2s.length}/${n2.s}줄 · ${sum(c2s)}`);
+  // 2026-12-09 프론트 재실 줄 = 요약 [재실]로 거른 청소표(「재실 청소 요청」 목록 없앰). 표의 꼬리표 글자는 긴 이름(.ctkl)
+  const sAll = await ctRowsBy(fo, 'stay');
+  const c2s = await fo.evaluate(() => [...document.querySelectorAll('#ctCard tr[data-ctrow] .kd.ctk')].filter(e => !e.classList.contains('past')).map(e => { const c = getComputedStyle(e); return { k: ['out', 'full', 'lite'].find(x => e.classList.contains(x)), t: (e.querySelector('.ctkl') || e).textContent.trim(), bg: c.backgroundColor, fg: c.color, w: +c.fontWeight }; }));
+  await fo.evaluate(() => { const c = document.querySelector('#ctCard [data-ctf][aria-pressed="true"]'); if (c) c.click(); }); await fo.waitForTimeout(200);
+  const c2o = await chipsOf(fo, '#sv-out .srow .sh');
+  const n2 = await fo.evaluate(() => ({ o: document.querySelectorAll('#sv-out .srow').length, old: /전체 청소|일반 청소/.test(document.querySelector('.scr, main, body').innerText) }));
+  rec('2-1 프론트 재실 줄(청소표)마다 전체재실 · 재실청소 꼬리표(같은 색)', okChips(c2s) && c2s.length === sAll.length && c2s.every(x => x.k !== 'out'), `${c2s.length}/${sAll.length}줄 · ${sum(c2s)}`);
   rec('2-2 프론트 퇴실 줄마다 퇴실 청소 꼬리표(같은 색)', okChips(c2o) && c2o.length === n2.o && c2o.every(x => x.k === 'out'), `${c2o.length}/${n2.o}줄 · ${sum(c2o)}`);
   rec('2-3 프론트 청소 화면 글에 "전체 청소" · "일반 청소"가 없음', !n2.old, n2.old ? '옛 단어가 남아 있음' : '없음');
   // 재실 요청 입력(A = 재실청소 방: 완료까지 / B = 다른 재실 방: 청소 X)
-  const [A, B] = await fo.evaluate(() => [...document.querySelectorAll('#sv-stay .srow')].filter(r => r.querySelector('.kd.lite') && r.querySelector('[data-svc="edit"]')).slice(0, 2).map(r => r.querySelector('[data-svc="edit"]').dataset.id));
-  await fo.locator(`#sv-stay [data-svc="edit"][data-id="${A}"]`).first().click(); await fo.waitForTimeout(300);
+  const [A, B] = sAll.filter(x => /\blite\b/.test(x.kd) && !/ · /.test(x.lab) && !/청소 완료/.test(x.t)).slice(0, 2).map(x => x.id);
+  await openStayReq(fo, A);
   const sw = await fo.evaluate(id => { const e = document.querySelector(`.sedit [data-svc="kindfull"][data-id="${id}"]`), w = e && e.closest('.kindsw'); return w ? { btn: e.textContent.trim(), kd: (w.querySelector('.kd') || {}).textContent || '' } : null; }, A);
   rec('2-4 요청 입력 칸의 "청소 종류": 꼬리표 재실청소 · 단추 "전체재실로 변경"', !!sw && sw.kd === '재실청소' && sw.btn === '전체재실로 변경', JSON.stringify(sw));
   await setTime(fo, 'rf-' + A, '11:00'); await setTime(fo, 'rt-' + A, '15:00');
   await fo.locator(`.sedit [data-svc="req"][data-id="${A}"]`).click(); await fo.waitForTimeout(500);
-  await fo.locator(`#sv-stay [data-svc="edit"][data-id="${B}"]`).first().click(); await fo.waitForTimeout(300);
+  await openStayReq(fo, B);
   await fo.locator(`.sedit [data-svc="refuse"][data-id="${B}"]`).click(); await fo.waitForTimeout(500);
-  const rB = await rowOf(fo, B);
+  await fo.evaluate(() => document.getElementById('dlg').close());
+  await ctRowsBy(fo, 'sX');
+  const rB = await fo.evaluate(i => { const r = document.querySelector(`#ctCard tr[data-ctrow="${i}"]`), k = r && r.querySelector('.kd.ctk'); return k ? { kd: (k.querySelector('.ctkl') || k).textContent.trim(), past: k.classList.contains('past'), bg: getComputedStyle(k).backgroundColor } : null; }, B);
   rec('2-5 청소 X로 한 방: 꼬리표가 색을 채우지 않은 테두리(오늘 청소 없음) · 단어는 그대로', !!rB && rB.past && rB.kd === '재실청소' && rB.bg !== BG.lite, rB ? `${rB.kd} past=${rB.past} bg=${rB.bg}` : '줄 없음');
 
   // ---------- 3. 키핑 목록 · 완료 ----------
@@ -95,10 +101,10 @@ const MEMO = '수건만 교체하고 침구는 주 1회(월요일)만 교체합�
   rec('5-3 상자의 고정 메모: 200자 전부 · 줄바꿈 그대로 · 말줄임 없음', box.memo === saved && box.ws === 'pre-wrap' && box.to !== 'ellipsis' && box.fit && box.lines >= 4, `길이 ${box.memo.length} · white-space ${box.ws} · 줄 ${box.lines}`);
   const flat = saved.replace(/\s+/g, ' ');
   await tab(fo, 'svc');
-  const rF = await rowOf(fo, ids.full);
-  rec('5-4 프론트 재실 줄: 고정 메모가 잘리지 않고 전부 보임', !!rF && rF.t.includes(flat) && rF.kd === '전체재실', rF ? `줄 글 ${rF.t.length}자 · 메모 끝 "${flat.slice(-12)}" 포함 ${rF.t.includes(flat.slice(-12))}` : '줄 없음');
+  const rF0 = (await ctRowsBy(fo, 'stay')).find(x => x.id === ids.full), rF = rF0 && Object.assign({}, rF0, { kd: /\bfull\b/.test(rF0.kd) ? '전체재실' : rF0.kd });   // 청소표 줄(데스크톱 = 요청 시간 칸 아래)
+  rec('5-4 프론트 재실 줄(청소표): 고정 메모가 잘리지 않고 전부 보임', !!rF && rF.t.includes(flat) && rF.kd === '전체재실', rF ? `줄 글 ${rF.t.length}자 · 메모 끝 "${flat.slice(-12)}" 포함 ${rF.t.includes(flat.slice(-12))}` : '줄 없음');
   // 키핑 화면: 요청을 넣어 할 청소로 올린 뒤 줄에서 메모 확인
-  await fo.locator(`#sv-stay [data-svc="edit"][data-id="${ids.full}"]`).first().click(); await fo.waitForTimeout(300);
+  await openStayReq(fo, ids.full);
   await setTime(fo, 'rf-' + ids.full, '12:00'); await setTime(fo, 'rt-' + ids.full, '16:00');
   await fo.locator(`.sedit [data-svc="req"][data-id="${ids.full}"]`).click(); await fo.waitForTimeout(500);
   await hk.reload(); await hk.waitForTimeout(700); await tab(hk, 'svc');

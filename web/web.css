@@ -403,6 +403,9 @@ ol.steps li.past:not(:last-child)::after{background:var(--ok)}
 .stepn{margin:4px 0}
 .stepnote{margin:6px 0 0;font-weight:600;color:var(--ink)}
 .steps2{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+/* 2026-12-09 방 창 재실 정보 · 요청 칸(전 「재실 청소 요청」 목록 줄) */
+.stayinfo{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center;min-width:0}.stayinfo .fmemo{overflow-wrap:anywhere}.stepw .sedit.req{margin-top:8px}
+
 .steps2 .lt{display:inline-flex;gap:6px;align-items:center}
 .steps2 .lt input{height:36px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);padding:0 8px}
 /* [web] 목록 줄의 작은 단계 바 */
@@ -1959,11 +1962,11 @@ table.ct .ctno{white-space:nowrap}.ctroom{min-height:44px;font-weight:800;font-s
 /* 2026-12-09 새 폼 2차: 타입(짧은 이름) · 요청 시간 · 메모 칸. 휴대폰은 방 줄 바로 아래 한 줄(ctsub) */
 .ctty{display:inline-block;padding:1px 6px;border-radius:6px;border:1px solid var(--line);font-size:12px;font-weight:700;white-space:nowrap;color:var(--ink)}
 .ctreq,.ctmemo{min-height:44px;padding:0 4px;text-decoration:none;color:var(--ink);font-size:13px;text-align:left}
-.ctreq{white-space:nowrap}.ctreq.none,.ctmemo.none{color:var(--muted)}
+.ctreq{white-space:nowrap}.ctreq.auto{text-decoration:underline dotted;text-underline-offset:3px}.ctreq.none,.ctmemo.none{color:var(--muted)}
 .ctmemo{display:inline-flex;align-items:center;gap:4px;max-width:14em;min-width:44px}
 .ctmemo .ctmt{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 table.ct tr.ctsub{display:none}.ctmo{display:none}.ctgoc{white-space:nowrap}
-.ctsubi{display:flex;align-items:center;gap:6px;min-width:0}.ctsubi .ctmemo{flex:1;max-width:none}
+.ctsubi{display:flex;align-items:center;gap:6px;min-width:0}.ctx{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:12px;min-width:0}.ctx .ctrt{overflow-wrap:anywhere;display:inline}td .ctx{margin-top:2px}.ctsubi{flex-wrap:wrap}.ctsubi .ctmemo{flex:1;max-width:none}
 .ctmedr td{background:var(--warn-bg)}
 .ctmed{display:grid;gap:6px;padding:4px 0}.ctmed label{font-size:13px;font-weight:700}
 .ctmed input{width:100%;box-sizing:border-box;min-height:44px;font-size:16px}

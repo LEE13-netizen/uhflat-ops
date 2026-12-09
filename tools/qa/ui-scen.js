@@ -216,12 +216,12 @@ async function step(id, fn) { if (process.env.ONLY && !new RegExp(process.env.ON
   });
   await step('X4 재실 요청 끝 시각이 시작보다 빠름', async () => {
     await menu('svc');
-    const row = cur.locator('.srow', { hasText: '본관 208' }).first();
-    await tap(row.locator('[data-svc="edit"]'));
+    await require('./ui-common.js').openStayReq(cur, 'main-208');   // 2026-12-09 재실 요청 칸 = 청소표 → 방 창(목록 없앰)
     await setTime(cur, 'rf-main-208', '14:00'); await setTime(cur, 'rt-main-208', '11:00');
-    await tap(row.locator('[data-svc="req"]'));
+    await tap(cur.locator('#dlg [data-svc="req"][data-id="main-208"]'));
     const d = await svcDoc('main-208'); const msg = await cur.evaluate(() => (document.querySelector('.flash, #flash, .toast') || {}).innerText || '');
     rec('X4 재실 요청 끝 시각이 시작보다 빠름', d && d.reply ? 'FAIL' : 'PASS', d && d.reply ? '저장됨' : `막힘 · 안내 "${msg.slice(0, 50)}"`);
+    await cur.evaluate(() => { const g = document.getElementById('dlg'); if (g && g.open) g.close(); });
   });
   await step('X5 퇴실 완료 두 번 빠르게(목록)', async () => {
     const row = cur.locator('.srow', { hasText: '본관 518' }).first();
@@ -240,8 +240,7 @@ async function step(id, fn) { if (process.env.ONLY && !new RegExp(process.env.ON
   });
   await step('X7 입력 중 새로고침', async () => {
     await tap(cur.locator('[data-rdate="2026-12-02"]').first());
-    const row = cur.locator('.srow', { hasText: '본관 209' }).first();
-    await tap(row.locator('[data-svc="edit"]')); await cur.fill('#rm-main-209', '생수 4병 요청');
+    await require('./ui-common.js').openStayReq(cur, 'main-209'); await cur.fill('#rm-main-209', '생수 4병 요청');
     await cur.reload(); await cur.waitForTimeout(600);
     const pick = cur.locator('#lock button:visible', { hasText: '프론트' }).first(); if (await pick.count()) await pick.click();
     const v = await cur.locator('#rm-main-209').inputValue().catch(() => null);

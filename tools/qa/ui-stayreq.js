@@ -2,7 +2,7 @@
 //   · 시간 칸 이름: 시작 → "외출 시각", 끝 → "복귀 예정 시각"
 //   · "복귀 모름"(20:00까지): 복귀 예정 시각을 20:00으로 채우고 표시(noRet)를 남김 → 프론트 · 키핑 줄에 "복귀 모름"
 //   · 요청 종류 "전체 정비": 그날 그 방의 청소 종류가 전체 청소가 됨(이미 전체 청소인 날에는 칸이 없음)
-const { open, chromium, go, setTime, typeTime } = require('./ui-common.js');
+const { open, chromium, go, setTime, typeTime, openStayReq, ctRowsBy } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
 const DAY = '2026-12-02';
 const svcDoc = (page, id) => page.evaluate(k => (JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}'))[k] || null, DAY + '__' + id);
@@ -12,16 +12,17 @@ const errs = log => log.filter(x => /^(error|pageerror)/.test(x));
 const one = s => String(s || '').replace(/\s+/g, ' ').trim();
 const kinds = (page, id) => page.evaluate(k => [...document.querySelectorAll(`input[name="rk-${k}"]`)].map(i => ({ v: i.value, on: i.checked, t: i.parentNode.textContent.trim() })), id);
 const pick = (page, id, v, on) => page.evaluate(([k, val, o]) => { const i = [...document.querySelectorAll(`input[name="rk-${k}"]`)].find(x => x.value === val); if (i && i.checked !== o) i.click(); }, [id, v, on]);
-const openEdit = async (page, id) => { if (!(await page.locator(`#rf-${id}`).count())) { await rowOf(page, id).locator('[data-svc="edit"]').click(); await page.waitForTimeout(300); } };
+// 2026-12-09 「재실 청소 요청」 목록을 없앰(대표 지시): 요청 칸 = 청소표 호수 → 방 창 · 프론트 재실 "줄" = 요약 [재실]로 거른 청소표 줄
+const openEdit = async (page, id) => { await openStayReq(page, id); };
+const frow = async (page, id) => { const r = (await ctRowsBy(page, 'stay')).find(x => x.id === id) || {}; await page.evaluate(() => { const c = document.querySelector('#ctCard [data-ctf][aria-pressed="true"]'); if (c) c.click(); }); await page.waitForTimeout(200); return { t: r.t || '', full: /\bfull\b/.test(r.kd || ''), lite: /\blite\b/.test(r.kd || '') }; };
 const save = async (page, id) => { await page.locator(`.sedit [data-svc="req"][data-id="${id}"]`).click(); await page.waitForTimeout(500); };
 (async () => {
   const b = await chromium.launch();
   const { ctx, page, log } = await open(b, { role: 'fo', time: DAY + 'T08:30:00+09:00' });
   await go(page, 'svc'); await page.waitForTimeout(500);
   // 일반 청소인 재실 객실 3개(A · B · C)와 이미 전체 청소인 재실 객실 1개(F)
-  const ids = await page.evaluate(() => { const rows = [...document.querySelectorAll('#sv-stay .srow')].filter(r => { const e = r.querySelector('[data-svc="edit"]'); return e && /요청 입력/.test(e.textContent); });
-    const id = r => r.querySelector('[data-svc="edit"]').dataset.id;
-    return { lite: rows.filter(r => r.querySelector('.kd.lite')).map(id).slice(0, 3), full: rows.filter(r => r.querySelector('.kd.full')).map(id).slice(0, 1) }; });
+  const sNo = (await ctRowsBy(page, 'sNo')).filter(x => !/ · /.test(x.lab));
+  const ids = { lite: sNo.filter(x => /\blite\b/.test(x.kd)).map(x => x.id).slice(0, 3), full: sNo.filter(x => /\bfull\b/.test(x.kd)).map(x => x.id).slice(0, 1) };
   const [A, B, C] = ids.lite, F = ids.full[0];
 
   // ---------- 1. 칸 이름 ----------
@@ -43,7 +44,7 @@ const save = async (page, id) => { await page.locator(`.sedit [data-svc="req"][d
   const keptA = await page.evaluate(k => ({ rn: (document.getElementById('rn-' + k) || {}).checked, rf: (document.getElementById('rf-' + k) || {}).value, rt: (document.getElementById('rt-' + k) || {}).value }), A);
   rec('2-2 적는 중 화면이 다시 그려져도 외출 시각 · 복귀 모름 유지', keptA.rn === true && keptA.rf === '10:00' && keptA.rt === '20:00', JSON.stringify(keptA));
   await save(page, A);
-  const dA = await svcDoc(page, A), rowA = one(await rowOf(page, A).innerText());
+  const dA = await svcDoc(page, A), rowA = one((await frow(page, A)).t);
   rec('2-3 저장: 10:00~20:00 · 복귀 모름 표시', !!(dA && dA.reply && dA.reply.from === '10:00' && dA.reply.to === '20:00' && dA.reply.noRet === true && dA.reply.window === '10:00~20:00'), JSON.stringify(dA && dA.reply && { w: dA.reply.window, noRet: dA.reply.noRet, kinds: dA.reply.kinds }));
   rec('2-4 프론트 줄에 "복귀 모름"이 보임', /10:00~20:00/.test(rowA) && /복귀 모름/.test(rowA), rowA.slice(0, 110));
   // 다시 열면 복귀 모름이 골라져 있고, 복귀 예정 시각을 직접 고르면 풀림
@@ -53,7 +54,7 @@ const save = async (page, id) => { await page.locator(`.sedit [data-svc="req"][d
   const offA = await page.isChecked('#rn-' + A);
   rec('2-5 다시 열면 "복귀 모름"이 골라져 있고 · 복귀 예정 시각을 직접 고르면 풀림', reA === true && offA === false, `다시 열었을 때 ${reA} · 15:00 고른 뒤 ${offA}`);
   await save(page, A);
-  const dA2 = await svcDoc(page, A), rowA2 = one(await rowOf(page, A).innerText());
+  const dA2 = await svcDoc(page, A), rowA2 = one((await frow(page, A)).t);
   rec('2-6 직접 고른 시각으로 저장하면 복귀 모름 표시가 없어짐', !!(dA2 && dA2.reply && dA2.reply.to === '15:00' && !dA2.reply.noRet) && !/복귀 모름/.test(rowA2), JSON.stringify(dA2 && dA2.reply && { w: dA2.reply.window, noRet: !!dA2.reply.noRet }));
   // 숫자로 직접 쳐도 풀림(2026-12-05 빠른 선택 단추는 없앰)
   await openEdit(page, A);
@@ -81,7 +82,7 @@ const save = async (page, id) => { await page.locator(`.sedit [data-svc="req"][d
   rec('4-1 "전체 정비"를 고르면 "정비"(일반)는 풀림(둘 중 하나만)', k4.find(x => x.v === '전체 정비').on && !k4.find(x => x.v === '정비').on, k4.map(x => (x.on ? '■' : '□') + x.t).join(' '));
   await pick(page, B, '수건 교체', true);
   await save(page, B);
-  const dB = await svcDoc(page, B), rowB = await rowOf(page, B).evaluate(r => ({ full: !!r.querySelector('.kd.full'), lite: !!r.querySelector('.kd.lite'), t: r.innerText.replace(/\s+/g, ' ') }));
+  const dB = await svcDoc(page, B), rowB = await frow(page, B);
   rec('4-2 저장: 요청 종류 = 전체 정비 + 수건 교체(정비는 따로 저장하지 않음)', !!(dB && dB.reply) && JSON.stringify(dB.reply.kinds) === JSON.stringify(['전체 정비', '수건 교체']), JSON.stringify(dB && dB.reply && dB.reply.kinds));
   rec('4-3 그 방의 청소 종류가 "전체재실"로 바뀌고 요청 글에 "전체 정비"', rowB.full && !rowB.lite && /전체 정비 \+ 수건 교체/.test(rowB.t), rowB.t.slice(0, 110));
   await openEdit(page, B);
@@ -109,10 +110,11 @@ const save = async (page, id) => { await page.locator(`.sedit [data-svc="req"][d
   await pick(page, B, '정비', true); await page.waitForTimeout(150);
   const k5 = await kinds(page, B);
   await save(page, B);
-  const dB2 = await svcDoc(page, B), rowB2 = await rowOf(page, B).evaluate(r => ({ full: !!r.querySelector('.kd.full'), lite: !!r.querySelector('.kd.lite') }));
+  const dB2 = await svcDoc(page, B), rowB2 = await frow(page, B);
   rec('4-7 "정비"(일반)로 바꿔 저장하면 "전체 정비"가 풀리고 일반 청소로 돌아옴', !k5.find(x => x.v === '전체 정비').on && !!(dB2 && dB2.reply) && !dB2.reply.kinds.includes('전체 정비') && dB2.reply.kinds.includes('정비') && rowB2.lite && !rowB2.full, JSON.stringify({ kinds: dB2 && dB2.reply && dB2.reply.kinds, row: rowB2 }));
 
   // ---------- 5. 여러 실 한꺼번에 입력 줄 이름 ----------
+  await page.evaluate(() => { const d = document.getElementById('dlg'); if (d.open) d.close(); });
   await page.locator('[data-bulk="on"]').first().click(); await page.waitForTimeout(300);
   const bk = await page.evaluate(() => { const lab = id => { const e = document.getElementById(id), l = e && e.closest('label'); return l ? [...l.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent.trim()).join('') : ''; }; return { f: lab('bkF'), t: lab('bkT') }; });
   rec('5-1 여러 실 한꺼번에 입력 줄도 "외출 시각" · "복귀 예정 시각"', bk.f === '외출 시각' && bk.t === '복귀 예정 시각', JSON.stringify(bk));

@@ -57,4 +57,23 @@ async function noteAllSent(page, D = '2026-12-02') {
   await page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });
   return n;
 }
-module.exports = { open, S, chromium, visibleControls, go, setTime, typeTime, localLibs, noteAllSent };
+// 2026-12-09 「재실 청소 요청」 목록을 없앤 뒤(대표 지시): 재실 요청 입력 칸은 방 창 안에 있다.
+//   사람처럼: 청소 · 재실 → (표에 그 방이 없으면 요약의 [재실] 숫자를 눌러 재실 방으로 거름) → 표의 호수 → 방 창의 [청소 요청 입력하기 / 요청 고치기]
+async function openStayReq(page, id) {
+  if (await page.locator(`#dlg[open] [id="rf-${id}"]`).count()) return true;
+  const W = () => page.waitForTimeout(300);
+  await page.evaluate(id => { const d = document.getElementById('dlg'); if (d && d.open && !d.querySelector(`[data-stepreq="${CSS.escape(id)}"]`)) d.close(); if (!document.getElementById('ctCard')) { const t = document.querySelector('[data-tab="svc"]'); if (t) t.click(); } }, id); await W();
+  await page.evaluate(id => { const c = document.querySelector(`[data-svcb="${CSS.escape(id.split('-')[0])}"]`); if (c && c.getAttribute('aria-pressed') !== 'true') c.click(); }, id); await W();
+  if (!(await page.evaluate(id => !!(document.getElementById('dlg').open || document.querySelector(`#ctCard tr[data-ctrow="${CSS.escape(id)}"]`)), id))) { await page.evaluate(() => { const g = document.querySelector('[data-svgo="stay"]'); if (g) g.click(); }); await W(); }
+  await page.evaluate(id => { const d = document.getElementById('dlg'); if (d.open) return; const r = document.querySelector(`#ctCard tr[data-ctrow="${CSS.escape(id)}"] .ctroom`); if (r) r.click(); }, id); await W();
+  await page.evaluate(id => { const b = document.querySelector(`#dlg[open] [data-stepreq="${CSS.escape(id)}"]`); if (b) b.click(); }, id); await page.waitForTimeout(400);
+  return !!(await page.locator(`#dlg[open] [id="rf-${id}"]`).count());
+}
+// 요약 숫자(data-svgo: stay · sNo · sReq · sX · sDone · sRule · force · ack)로 청소표를 거른 뒤 보이는 줄의 방 id · 줄 글자 (자동 요청이면 끝에 "자동: 출처") · lab(호수 읽기 이름 — 비판매 객실은 " · 사유"가 붙음)
+async function ctRowsBy(page, key) {
+  await page.evaluate(k => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); const g = document.querySelector(`[data-svgo="${k}"]`); if (g && !g.disabled) g.click(); }, key); await page.waitForTimeout(400);
+  return page.evaluate(k => { const on = (document.querySelector('#ctCard [data-ctf][aria-pressed="true"]') || {}).dataset; if (!on || on.ctf !== k) return [];
+    return [...document.querySelectorAll('#ctCard tr[data-ctrow]')].map(r => { const id = r.dataset.ctrow, sub = document.querySelector(`#ctCard tr[data-ctsub="${CSS.escape(id)}"]`);
+      const rb = r.querySelector('.ctroom'); return { id, lab: rb ? rb.getAttribute('aria-label') || '' : '', no: ((rb || {}).textContent || '').replace(/\D/g, ''), t: (r.textContent + ' ' + (sub ? sub.textContent : '') + ' ' + ((r.querySelector('.ctreq[data-auto]') || {}).title || '')).replace(/\s+/g, ' ').trim(), kd: [...r.querySelectorAll('.kd')].map(e => e.className).join(' ') }; }); }, key);
+}
+module.exports = { open, S, chromium, visibleControls, go, setTime, typeTime, localLibs, noteAllSent, openStayReq, ctRowsBy };

@@ -210,8 +210,9 @@
           : a.ref ? `<span class="ipt ok">✓ ${a.dup ? "이미 알렸습니다" : "시설에 알렸습니다"}</span>${a.dup ? "" : ` <button type="button" class="lnk" data-inspundo="${esc(x.id)}">취소</button>`}`
           : `<span class="ipt hot">알리지 못했습니다</span> <button type="button" class="btn sm" data-inspretry="${esc(x.id)}">다시 알리기</button>`;
         else if (x.to === "hk") tail = `<input class="ipn" data-inspnote="${esc(x.id)}" maxlength="${NOTE_MAX}" autocomplete="off" value="${esc(a.note || "")}" placeholder="메모(선택)" aria-label="메모(선택)">`;
-        else if (x.to === "lost") tail = a.ref ? `<span class="ipt ok">✓ 분실물 기록 · ${esc(a.place || "")}에 두세요</span>`
-          : `<input class="ipn" data-inspnote="${esc(x.id)}" maxlength="${NOTE_MAX}" autocomplete="off" value="${esc(a.note || "")}" placeholder="물건(선택)" aria-label="물건(선택)"> <button type="button" class="btn sm main" data-insplost="${esc(x.id)}"${a.busy ? " disabled" : ""}>등록</button>`;
+        else if (x.to === "lost") { const U = D.lostUi || {}, pl = U.places || [], cur = pl.indexOf(a.place) >= 0 ? a.place : U.def || pl[0] || "";   // [등록] 칸: 물건(선택) · 보관 위치(기본값) · 사진 1장(선택 — 아직 등록하지 않은 첫 줄에만)
+          tail = a.ref ? `<span class="ipt ok">✓ 분실물 기록 · 프론트에 알렸습니다 · ${!a.place || a.place === "기타" ? "보관 위치: 기타" : esc(a.place) + "에 두세요"}${a.ph === 1 ? " · 사진 1장 붙임" : a.ph === 0 ? " · 사진은 올리지 못했습니다" : ""}</span>`
+          : `<input class="ipn" data-inspnote="${esc(x.id)}" maxlength="${NOTE_MAX}" autocomplete="off" value="${esc(a.note || "")}" placeholder="물건(선택)" aria-label="물건(선택)">${pl.length ? `<label class="iplp">보관 위치 <select data-inspplace="${esc(x.id)}" aria-label="보관 위치"${a.busy ? " disabled" : ""}>${pl.map(p => `<option${p === cur ? " selected" : ""}>${esc(p)}</option>`).join("")}</select></label>` : ""}${U.id === x.id && !a.busy ? U.photo || "" : ""}<button type="button" class="btn sm main" data-insplost="${esc(x.id)}"${a.busy ? " disabled" : ""}>등록</button>`; }
         else tail = `<input class="ipn" data-inspnote="${esc(x.id)}" maxlength="${NOTE_MAX}" autocomplete="off" value="${esc(a.note || "")}" placeholder="특이 사항" aria-label="특이 사항">`;
       }
       const lock = a.a === "bad" && (a.busy || (a.ref && (x.to === "lost" || a.dup)));   // 이미 등록한 분실물 · 다른 사람이 알린 업무에 묶인 문제는 여기서 O로 바꾸지 않는다

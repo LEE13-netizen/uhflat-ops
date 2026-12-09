@@ -99,6 +99,11 @@
     ["전기·조명", "Light / power"], ["물·배관", "Water / plumbing"], ["냉난방", "Heating / cooling"], ["TV·기기", "TV / devices"], ["가구·파손", "Furniture / damage"], ["분실물 발견", "Lost item found"],
     ["도움 필요", "Need help"], ["린넨 부족", "Linen short"], ["비품 부족", "Supplies short"],
     ["손님 나감 · 청소 시작", "Guest left · cleaning started"], ["프론트에 알렸습니다", "Front desk notified"], ["시설에 알렸습니다", "Facilities notified"], ["부서장에게 알렸습니다", "Team lead notified"], ["이미 알렸습니다", "already reported"],
+    // 2026-12-09 인스펙 PR ②: [발견] 줄의 등록 칸(사진 · 보관 위치) · 프론트 「새 분실물」 줄 · [받았음]
+    ["↓ [등록]을 누르면 사진과 함께 기록합니다", "↓ Tap [Register] to record it with the photo"], ["본관 프론트에 두세요", "leave it at the main front desk"], ["신관 프론트에 두세요", "leave it at the new-wing front desk"],
+    ["객실 냉장고에 두세요", "leave it in the room fridge"], ["보관 위치: 기타", "stored at: other"],
+    ["남은 새 분실물", "New lost items left:"], ["프론트 받기 전", "Front desk has not received it yet"], ["새 분실물", "New lost items"], ["받았음을 취소했습니다 — 다시 「새 분실물」로 보입니다", "Receipt undone — it shows as a new lost item again"],
+    ["받았음 취소", "Undo received"], ["받았음", "Received"], ["분실물 받았습니다", "lost item received"], ["· 받음 ", "· received "], ["— [보기]에서 확인하세요", "— see [View]"], ["분실물 보관 위치:", "lost item stored at:"],
     ["✓ 확인했습니다", "✓ Got it"], ["확인했습니다", "Got it"], ["분실물 기록", "Lost item recorded"], ["린넨실 분실물 카트에 두세요", "put it on the lost-item cart in the linen room"], ["저장됨", "Saved"],
     ["되돌리기", "Undo"], ["퇴실 확인·청소 시작으로 바꿨습니다. 프론트에 알림이 갑니다", "Guest left · cleaning started. Front desk is notified"], ["청소 시작으로 바꿨습니다", "Cleaning started"], ["인스펙 대기로 바꿨습니다", "Cleaning finished"],
     ["입실 가능으로 바꿨습니다. 프론트에 바로 알림이 갑니다", "Room ready. Front desk is notified"], ["청소 완료로 바꿨습니다", "Cleaning done"], ["인스펙 완료 — VIP 객실이라 부서장·관리자 VIP 인스펙 후 입실 가능이 됩니다", "Finished — VIP room: ready after the team lead's VIP inspection"],
@@ -191,6 +196,7 @@
   ];
   const RULES = [
     [/남은 항목 (\d+)개/g, "$1 left"], [/문제 (\d+)건/g, "$1 problem(s)"],   // 2026-12-09 인스펙
+    [/외 (\d+)건 — see \[View\]/g, "+$1 more — see [View]"],   // 「새 분실물」 줄(낱말 바꾸기가 먼저 돈 뒤의 모양)
     [/메모 (\d+)건/g, "memo $1"],
     [/남은 일 (\d+)건을 넘기는 이유\(필수\)/g, "Why $1 item(s) are left (required)"], [/Left (\d+)건을 넘기는 이유\(필수\)/g, "Why $1 item(s) are left (required)"], [/\((\d{1,2}:\d{2})부터\)/g, "(from $1)"], [/(\d{1,2}:\d{2})부터/g, "from $1"],
     [/(\d+)분 전/g, "$1 min ago"], [/(\d+)시간 전/g, "$1 h ago"], [/30일 (\d+)번째/g, "#$1 in 30 days"], [/(\d+)일째/g, "day $1"], [/(\d+)박째/g, "night $1"], [/(\d+)박 남음/g, "$1 left"], [/(\d+)박/g, "$1 nights"], [/(\d+)일 뒤/g, "in $1 days"],

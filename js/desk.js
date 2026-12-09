@@ -134,6 +134,17 @@
       : { photo: false, photoDel: Object.assign(who, { why: clean(why, 40) }) });   // updatedAt은 건드리지 않는다(보관함의 "끝난 날"이 바뀌지 않게)
   }
 
+  // [web] 2026-12-09 새 분실물 · [받았음](대표 지시 "분실물 등록도 룸메이드가 바로바로 넘길 수 있게"): 다른 부서가 등록한 보관 중 분실물을 프론트가 아직 받지 않았으면 "새 분실물"
+  //   프론트가 직접 등록한 것은 이미 아는 것이라 뺀다. 받은 사람 · 시각만 문서에 남기고 상태(보관) · updatedAt(보관함의 "끝난 날")은 건드리지 않는다
+  const lostNew = x => !!x && x.status === "보관" && !x.seen && x.role !== "FO";
+  function seenLost(d, actor) { return d.seen ? Promise.resolve() : S().update(C().lostFound, d.id, { seen: by(actor) }); }
+  function unseenLost(d) { return d.seen ? S().update(C().lostFound, d.id, { seen: null }) : Promise.resolve(); }
+  function placeLost(d, place, actor) {
+    if (!PLACES.includes(place)) throw new Error("보관 위치가 올바르지 않습니다.");
+    if (place === d.place) return Promise.resolve();
+    return S().update(C().lostFound, d.id, { place, placeFix: by(actor, { from: d.place || "" }) });   // log(상태 이력 — 보관함이 마지막 줄을 "끝난 상태"로 읽는다)에는 넣지 않는다
+  }
+
   OPS.Desk = { ITEMS, TASKS, METHODS, PLACES, LOST_ST, itemName, methodName, line, status, isOpen, openFor, sortOpen,
-    request, go, done, fail, reopen, cancel, setStock, addLost, setLost, lostPhoto };
+    request, go, done, fail, reopen, cancel, setStock, addLost, setLost, lostPhoto, lostNew, seenLost, unseenLost, placeLost };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -771,7 +771,7 @@
   // 창을 닫으면 입력값을 지운다(화면에서도 없앰)
   // (닫힘 알림은 늦게 온다: 그사이 다시 열었으면 지우지 않음)
   $("dlg").addEventListener("close", () => { st.lnCnt = null; st.lgD = null; });   // [web] 2026-12-09 린넨 세기 창을 닫으면(×) 센 값은 버린다 — 청소 끝 · 완료도 저장되지 않음
-  $("dlg").addEventListener("close", () => { if (st.insp && !$("dlg").open) { st.insp = null; soon(); } });   // [web] 2026-12-09 인스펙 창: 닫아도 누른 답은 이 기기에 남는다("이어 하기")
+  $("dlg").addEventListener("close", () => { if (st.insp && !$("dlg").open) { st.insp = null; phClear("ip"); soon(); } });   // [web] 2026-12-09 인스펙 창: 닫아도 누른 답은 이 기기에 남는다("이어 하기")
   $("dlg").addEventListener("close", () => { if ($("dlg").open) return; if (st.tp.sheet || $("tpSheet") || $("tpEditF") || $("tpVarF") || $("tpImpF")) { st.tp.sheet = null; st.tp.nz = null; st.tp.imp = null; $("dlgBody").innerHTML = ""; } });
   document.addEventListener("input", e => {
     if (e.target.id === "tpq") { st.tp.q = e.target.value; render(); return; }
@@ -2989,7 +2989,9 @@
     Object.keys(D.ans).forEach(k => { const a = D.ans[k], x = c.items.find(y => y.id === k); if (!x || x.to !== "fm" || a.a !== "bad" || !a.ref) return; const t = st.tasks.find(y => y.id === a.ref); if (!t || Core.isOpen(t)) ids.add(a.ref); });
     return ids.size;
   }
-  function inspDraw() { const D = st.insp; if (!D) return; D.fmOpen = inspFmOpen(D); const b = $("dlgBody"), sc = b.scrollTop, ae = document.activeElement, nk = ae && ae.dataset ? ae.dataset.inspnote : ""; b.innerHTML = OPS.HkInsp.dlg(inspCfg(), D, rhEn()); b.scrollTop = sc; if (nk) { const el = b.querySelector(`[data-inspnote="${CSS.escape(nk)}"]`); if (el) { el.focus(); try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) {} } } }
+  // [web] 2026-12-09 인스펙 PR ②: [발견] 줄의 등록 칸 = 물건(선택) · 📷 사진 1장(선택, 0049) · 보관 위치(기본 = 린넨실 분실물 카트). 사진 칸은 아직 등록하지 않은 첫 [발견] 줄에만(한 번에 하나)
+  const inspLostPick = D => { const c = inspCfg(), x = OPS.HkInsp.itemsFor(c, D.kind, D.phase === "pre" ? "pre" : undefined).find(y => y.to === "lost" && (D.ans[y.id] || {}).a === "bad" && !D.ans[y.id].ref); return x ? x.id : ""; };
+  function inspDraw() { const D = st.insp; if (!D) return; D.fmOpen = inspFmOpen(D); const lp = inspLostPick(D); D.lostUi = { id: lp, places: OPS.Desk.PLACES, def: FS_LOST_PLACE, photo: lp ? phPickHtml("ip", "↓ [등록]을 누르면 사진과 함께 기록합니다", "form") : "" }; const b = $("dlgBody"), sc = b.scrollTop, ae = document.activeElement, nk = ae && ae.dataset ? ae.dataset.inspnote : ""; b.innerHTML = OPS.HkInsp.dlg(inspCfg(), D, rhEn()); b.scrollTop = sc; if (nk) { const el = b.querySelector(`[data-inspnote="${CSS.escape(nk)}"]`); if (el) { el.focus(); try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) {} } } if (st.ipPhoto) phPickShow("ip"); }
   function inspOpen(id, phase) {
     const x = svcRows().find(y => y.id === id); if (!x || !inspOn()) return false;
     if (ownStop(id)) return true;   // [web] 2026-12-09 결정 146: 남의 방은 인스펙도 [이 방 내가 할게요] 먼저(청소 단계 단추와 같은 안내)
@@ -2998,7 +3000,7 @@
     const d = inspDraft(id) || { v: c.v, t0: Date.now(), ans: {} };
     Object.keys(d.ans).forEach(k => { delete d.ans[k].busy; });
     st.insp = { id, date: st.rdate, title: rLabel(x.r), kind, phase: pre ? "pre" : "", v: c.v, t0: d.t0, ans: d.ans, open: "", fmOpen: 0, busy: false };
-    st.openId = null; st.openRoomId = null;
+    st.openId = null; st.openRoomId = null; phClear("ip");
     inspDraw();
     if (!$("dlg").open) $("dlg").showModal();
     return true;
@@ -3050,8 +3052,12 @@
   // 분실물 [등록]: 지금의 「👜 분실물 발견」과 같은 기록(객실 · 날짜 · 발견자 자동, 보관 위치 기본값)
   async function inspLost(itemId) {
     const D = st.insp, A = D && D.ans[itemId], r = D && boardM().rooms[D.id]; if (!A || A.a !== "bad" || A.ref || A.busy || !r) return;
+    const place = OPS.Desk.PLACES.includes(A.place) ? A.place : FS_LOST_PLACE, ph = inspLostPick(D) === itemId ? st.ipPhoto : null;
     A.busy = true; inspDraw();
-    try { const d = await OPS.Desk.addLost({ roomId: D.id, b: r.b, no: r.no, building: r.building || "", item: OPS.mask(String(A.note || "").trim()).slice(0, 80) || "분실물 발견(물건 확인 필요)", place: FS_LOST_PLACE }, actor()); A.ref = d.id; A.place = FS_LOST_PLACE; delete A.note; }
+    try {
+      const d = await OPS.Desk.addLost({ roomId: D.id, b: r.b, no: r.no, building: r.building || "", item: OPS.mask(String(A.note || "").trim()).slice(0, 80) || "분실물 발견(물건 확인 필요)", place }, actor()); A.ref = d.id; A.place = place; delete A.note;
+      if (ph) { const pr = await phAttachW("l", d.id, ph, r.no + " 분실물"); phClear("ip"); A.ph = pr === true ? 1 : 0; }   // 사진을 못 올려도 분실물 기록은 남는다(다시 올리기는 화면 위 줄)
+    }
     catch (e) { toast(e.message || String(e), "hot"); }
     delete A.busy; inspKeep(D); if (st.insp === D) inspDraw();
   }
@@ -3139,6 +3145,11 @@
     const t = e.target; if (!t || !t.dataset || !OPS.HkInsp || !t.closest || !t.closest("#inspCard") || !lnCan()) return;
     if (t.dataset.inspf) { const [f, k] = t.dataset.inspf.split("."); st.inspEd = OPS.HkInsp.setField(inspEdBase(), f, k, t.type === "checkbox" ? t.checked : t.value); render(); return; }
     if (t.dataset.inspzf && t.value) { st.inspEd = OPS.HkInsp.zoneFrom(inspEdBase(), t.dataset.inspzf, t.value); render(); }
+  });
+  document.addEventListener("change", e => {
+    const t = e.target; if (!t || !t.dataset) return;
+    if (t.dataset.inspplace && st.insp) { const D = st.insp, A = D.ans[t.dataset.inspplace]; if (A && A.a === "bad" && !A.ref && OPS.Desk.PLACES.includes(t.value)) { A.place = t.value; inspKeep(D); } return; }
+    if (t.dataset.lostplace) { const x = st.lost.find(y => y.id === t.dataset.lostplace); if (!x) return; const to = t.value; Promise.resolve().then(() => OPS.Desk.placeLost(x, to, actor())).then(() => toast(`✓ ${x.no || ""} 분실물 보관 위치: ${to}`, "ok")).catch(err => { flash(err.message || String(err)); render(); }); }
   });
   document.addEventListener("input", e => { const t = e.target, D = st.insp; if (!D || !t || !t.dataset || !t.dataset.inspnote) return; const A = D.ans[t.dataset.inspnote]; if (A && A.a === "bad") { A.note = String(t.value || "").slice(0, OPS.HkInsp.NOTE_MAX); inspKeep(D); const w = document.querySelector("#dlgBody .ipwhy"), b = document.querySelector("#dlgBody .ipend"), c = inspCfg(), why = OPS.HkInsp.blockWhy(c, OPS.HkInsp.itemsFor(c, D.kind, D.phase === "pre" ? "pre" : undefined), D.ans); if (b) b.disabled = !!why; if (w && why) w.textContent = why; else if (w) w.textContent = "모두 확인했습니다."; } });
 
@@ -3358,9 +3369,11 @@
     // 분실물
     const q = String(st.lq || "").trim();
     const lost = st.lost.filter(x => (!st.ld || x.date === st.ld) && (!q || String(x.no).startsWith(q) || String(x.item).includes(q))).sort((a, b) => b.at - a.at).slice(0, 40);   // ld = 발견일 하루만(검색 "10월 7일 518호 분실물"이 넣는다)
-    const lostRow = x => `<div class="srow"><div class="sh"><b class="sn">${esc(lbl(x))}</b><span>${esc(x.item)}</span><span class="chip ${x.status === "보관" ? "go" : "off"}">${esc(x.status)}</span></div>
-      <div class="sa"><span class="w">${esc(x.date.slice(5).replace("-", "/"))} 발견 · ${esc(x.place)} · 등록 ${esc(whoLine(x))}${x.log && x.log[0] ? ` · ${esc(x.log[0].to)} ${esc(whoLine(x.log[0]))}` : ""}</span>${fo && x.status === "보관" ? `<button type="button" class="btn sm" data-lost="고객 전달" data-id="${esc(x.id)}">고객 전달</button><button type="button" class="btn sm" data-lost="폐기" data-id="${esc(x.id)}">폐기</button>` : ""}${fo && x.status !== "보관" ? `<button type="button" class="lnk" data-lost="보관" data-id="${esc(x.id)}">보관으로 되돌리기</button>` : ""}</div>${phLostHtml(x)}</div>`;
-    const lostCard = `<section class="card"><h2>분실물 <span class="c">${st.lost.filter(x => x.status === "보관").length}</span></h2><p class="sub hint">"그 객실 청소 때 발견된 것 있나요?"는 여기서 호수로 찾습니다. 고객 이름은 적지 않습니다. 사진 1장을 붙일 수 있습니다(선택).</p>${phBar()}
+    const lostRow = x => { const nw = D.lostNew(x), keep = x.status === "보관";
+      return `<div class="srow${nw ? " lnew" : ""}"><div class="sh"><b class="sn">${esc(lbl(x))}</b><span>${esc(x.item)}</span>${nw ? `<span class="chip wait">${fo ? "새 분실물" : "프론트 받기 전"}</span>` : ""}<span class="chip ${keep ? "go" : "off"}">${esc(x.status)}</span></div>
+      <div class="sa"><span class="w">${esc(x.date.slice(5).replace("-", "/"))} 발견 · ${esc(x.place)} · 등록 ${esc(whoLine(x))}${x.seen ? ` · 받음 ${esc(whoLine(x.seen))}` : ""}${x.log && x.log[0] ? ` · ${esc(x.log[0].to)} ${esc(whoLine(x.log[0]))}` : ""}</span>${fo && nw ? `<button type="button" class="btn sm main" data-lostseen="${esc(x.id)}">받았음</button>` : ""}${fo && keep ? `<button type="button" class="btn sm" data-lost="고객 전달" data-id="${esc(x.id)}">고객 전달</button><button type="button" class="btn sm" data-lost="폐기" data-id="${esc(x.id)}">폐기</button>` : ""}${fo && x.status !== "보관" ? `<button type="button" class="lnk" data-lost="보관" data-id="${esc(x.id)}">보관으로 되돌리기</button>` : ""}</div>
+      ${fo && keep ? `<div class="sa lpl"><label class="tw">보관 위치 <select data-lostplace="${esc(x.id)}" aria-label="보관 위치">${(D.PLACES.includes(x.place) ? D.PLACES : [x.place].concat(D.PLACES)).map(p => `<option${p === x.place ? " selected" : ""}>${esc(p)}</option>`).join("")}</select></label>${x.seen ? `<button type="button" class="lnk" data-lostunseen="${esc(x.id)}">받았음 취소</button>` : ""}</div>` : ""}${phLostHtml(x)}</div>`; };
+    const lostCard = `<section class="card" id="lostCard"><h2>분실물 <span class="c">${st.lost.filter(x => x.status === "보관").length}</span></h2><p class="sub hint">"그 객실 청소 때 발견된 것 있나요?"는 여기서 호수로 찾습니다. 고객 이름은 적지 않습니다. 사진 1장을 붙일 수 있습니다(선택).</p>${phBar()}
       <form id="lForm" class="new" data-keep autocomplete="off"><div class="row2">${roomPick("lq", M, null, true)}<label class="f">발견일<input type="date" id="lDate" value="${esc(today)}"></label></div>
         <div class="row2"><label class="f">물건<input id="lItem" maxlength="80" placeholder="예: 검정 충전기, 은색 반지" required></label><label class="f">보관 위치<select id="lPlace">${D.PLACES.map(p => `<option>${esc(p)}</option>`).join("")}</select></label></div>
         ${phPickHtml("l", "↓ [분실물 등록]을 누르면 사진과 함께 저장합니다", "form")}
@@ -5690,7 +5703,7 @@
   }
   // [web] 2026-11-29 다른 부서에서 온 업무: 강한 표시(맨 위 빨간 줄 · 아래 알림 · 진동). 처음 불러온 것은 알리지 않고, 그 뒤 새로 온 것만.
   //   줄은 우리 부서가 확인(열기·확인·처리)할 때까지 남는다
-  const inSeen = { tasks: null, deliv: null };
+  const inSeen = { tasks: null, deliv: null, lost: null };
   // 우리 부서로 온 것(다른 부서가 보냄) + 우리가 보낸 것의 완료 보고(다른 부서가 끝냄)만. 남의 부서끼리 주고받은 것은 넣지 않는다
   const incomingFor = r => st.tasks.filter(t => t.fromDept && t.toDept && t.fromDept !== t.toDept && Core.needsAck(t, r) && ((t.toDept === r && t.status !== "완료 대기") || (t.fromDept === r && t.status === "완료 대기")));
   // ---------- [web] 2026-12-07 앱 안 알림 소리(3단계 · CLAUDE.md 2026-12-06 대표 결정) ----------
@@ -5741,6 +5754,31 @@
     if (!fresh.length || st.locked || st.role !== "HK") return;
     const d = fresh[0];
     toast(`새 불출${fresh.length > 1 ? " " + fresh.length + "건" : ""}: ${d.building || ""} ${d.no || ""} ${OPS.Desk.line(d)}`.replace(/\s+/g, " "), "hot"); buzz();
+  }
+  // [web] 2026-12-09 새 분실물(대표 지시 "분실물 등록도 룸메이드가 바로바로 넘길 수 있게"): 다른 부서가 등록한 분실물이 오면 프론트에 알림 · 소리 · 진동.
+  //   맨 위 「새 분실물」 줄은 프론트가 [받았음]을 누를 때까지 남는다(처음 불러온 것은 소리 없이 줄만)
+  const lostNewList = () => (st.lost || []).filter(x => OPS.Desk.lostNew(x) && (!bScoped() || inBD(x, scopeB()))).sort((a, b) => b.at - a.at);
+  function incomingLost(list) {
+    const ids = new Set(list.map(x => x.id));
+    if (!inSeen.lost) { inSeen.lost = ids; return; }
+    const fresh = list.filter(x => !inSeen.lost.has(x.id) && OPS.Desk.lostNew(x) && (!bScoped() || inBD(x, scopeB())));
+    inSeen.lost = ids;
+    if (!fresh.length || st.locked || st.role !== "FO") return;
+    const x = fresh[0];
+    toast(`새 분실물${fresh.length > 1 ? " " + fresh.length + "건" : ""}: ${multiB() ? (x.building || "") + " " : ""}${x.no || ""} ${x.item || ""} · ${x.place || ""}`.replace(/\s+/g, " "), "hot"); buzz();
+  }
+  function lostBar() {
+    if (st.locked || fieldSimple() || !st.store || st.role !== "FO") return "";
+    const L = lostNewList(); if (!L.length) return "";
+    const lb = x => (multiB() ? (x.building || "") + " " : "") + (x.no || "");
+    return `<div class="notebar lostbar" role="status"><div class="lbh"><b>👜 새 분실물 ${L.length}건</b><button type="button" class="btn sm" data-lostgo="1">보기</button></div>
+      ${L.slice(0, 3).map(x => `<div class="lbr"><span><b data-noi18n>${esc(lb(x))}</b> <span data-noi18n>${esc(x.item || "")}</span> · ${esc(x.place || "")}${x.photo && x.photoAt ? " · 📷" : ""} <span class="w" style="display:inline">${esc(whoLine(x, { short: true }))}</span></span><button type="button" class="btn sm main" data-lostseen="${esc(x.id)}">받았음</button></div>`).join("")}${L.length > 3 ? `<div class="lbr"><span class="w" style="display:inline">외 ${L.length - 3}건 — [보기]에서 확인하세요</span></div>` : ""}</div>`;
+  }
+  async function lostSeen(id, btn) {
+    const x = st.lost.find(y => y.id === id); if (!x || !OPS.Desk.lostNew(x)) return;
+    if (btn) btn.disabled = true;
+    try { await OPS.Desk.seenLost(x, actor()); const left = lostNewList().filter(y => y.id !== id).length; toast(`✓ ${x.no || ""} 분실물 받았습니다 · 보관 위치 ${x.place || ""}${left ? ` · 남은 새 분실물 ${left}건` : ""}`, "ok"); }
+    catch (e) { if (btn && btn.isConnected) btn.disabled = false; toast(e.message || String(e), "hot"); }
   }
   function incomingBar() {
     if (st.locked || st.rdate !== OPS.ymd(Date.now()) || fmBandOn()) return "";   // [web] 2026-12-07 ERR-078: 시설 부서장 작업대는 받은 업무 목록이 같은 내용
@@ -7354,7 +7392,7 @@
   }
   // [문제 알리기] 창의 사진 칸(고장 알릴 때만 붙는다)
   // 사진 고르기 칸. slot "fs" = 창 안(문제 알리기 · 시설 완료 보고 · 업무 창) · "l" = 분실물 등록 칸(창과 함께 떠 있을 수 있어 따로 둔다). go = 고른 뒤 다음에 누를 것 한 줄
-  const PH_SLOT = { fs: ["fsPhoto", "fsPhS"], l: ["lPhotoIn", "lPhS"] };
+  const PH_SLOT = { fs: ["fsPhoto", "fsPhS"], l: ["lPhotoIn", "lPhS"], ip: ["ipPhotoIn", "ipPhS"] };   // ip = 인스펙 [발견] 줄
   const PH_NOTE_L = { form: "신분증 · 카드 앞면은 찍지 마세요.", tile: "분실물은 신분증 · 카드 앞면을 찍지 마세요." };   // 분실물 사진 칸에만(2026-12-09 결정 111 — 분실물 사진은 분실물 기록을 보는 사람 모두가 본다)
   const phPickHtml = (slot, go, lost) => { slot = slot || "fs"; st[slot + "PhGo"] = go || "↓ 그림을 누르면 사진과 함께 보냅니다";
     return `<div class="fsphoto"><label class="fsphb"><input type="file" id="${PH_SLOT[slot][0]}" data-phslot="${slot}" accept="image/*" capture="environment" hidden><span>📷 사진 1장(선택)</span></label><span class="fsphs" id="${PH_SLOT[slot][1]}"></span>
@@ -7480,7 +7518,7 @@
   document.addEventListener("click", async e => {
     const t = e.target.closest && e.target.closest("[data-phdrop], [data-phview], [data-phretry], [data-phdel]"); if (!t) return;
     if (t.dataset.phdel) { phDelete(t.dataset.phdel, t); return; }
-    if (t.dataset.phdrop) { const sl = t.dataset.phdrop === "l" ? "l" : "fs"; phClear(sl); phPickShow(sl); return; }
+    if (t.dataset.phdrop) { const sl = PH_SLOT[t.dataset.phdrop] ? t.dataset.phdrop : "fs"; phClear(sl); phPickShow(sl); return; }
     if (t.dataset.phview) { phView(t.dataset.phview, t); return; }
     if (t.dataset.phretry === "0") { st.phRetry = null; render(); return; }
     const r = st.phRetry; if (!r) return; t.disabled = true;
@@ -7516,7 +7554,7 @@
       if (code === "lost") {
         const d = await OPS.Desk.addLost({ roomId: id, b: r.b, no: r.no, building: r.building || "", item: memo || "분실물 발견(물건 확인 필요)", place: FS_LOST_PLACE }, a);
         const ph = st.fsPhoto, pr = ph ? await phAttachW("l", d.id, ph, r.no + " 분실물") : null; phClear();   // [web] 2026-12-09 분실물에도 사진 1장(결정 106). 기록을 먼저 남기고 사진을 올린다
-        fin(`✓ ${r.no} 분실물 기록 · ${FS_LOST_PLACE}에 두세요${phSaid(pr)}`); return;
+        fin(`✓ ${r.no} 분실물 기록 · 프론트에 알렸습니다 · ${FS_LOST_PLACE}에 두세요${phSaid(pr)}`); return;   // 2026-12-09 프론트 화면 맨 위 「새 분실물」 줄에 바로 뜬다(인스펙 [발견] 줄과 같은 안내)
       }
       const title = (r ? r.no + " " : "") + it[2], rep = kind === "rep";
       const dup = st.tasks.find(t => Core.isOpen(t) && t.title === title && (t.roomId || "") === (r ? id : "") && (rep ? t.kind === "repair" && t.toDept === "FM" : t.toDept === st.role && t.fromDept === st.role));
@@ -7787,7 +7825,7 @@
     const back = st.tab === "board" || st.tab === "ctl" ? viewSw : `<div class="backbar"><button type="button" class="home" data-tab="board"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>현황판</button><h1>${esc(tabName)}</h1></div>`;
     const anc = anchorCapture();
     const bGate = !fsOn && bNeedPick() && st.tab !== "settings" && st.tab !== "shift";   // 2026-12-07 키핑: 근무 동 고르기 전에는 목록 대신 안내
-    $("view").innerHTML = fsOn ? fsView() : dropMsgHtml() + back + (bGate ? bGateView() : (st.tab === "svc" ? asgEntry() : "") + incomingBar() + (st.tab === "svc" && st.asgBoard && asgUi() ? "" : deptTop()) + dutyBar() + hvBar() + noteBar()) + (bGate ? "" : st.tab === "ctl" ? ctlView() : st.tab === "dash" ? dashView() : st.tab === "naudit" ? naView() : st.tab === "nlog" ? nlView() : st.tab === "board" ? boardView() : st.tab === "inbox" ? inboxView() : st.tab === "svc" ? svcView() : st.tab === "desk" ? deskView() : st.tab === "work" ? hubView() : st.tab === "tpl" ? tplView() : st.tab === "log" ? logView() : st.tab === "rooms" ? archView() : st.tab === "settings" ? settingsView() : st.tab === "shift" ? shiftView() : laterView(st.tab));
+    $("view").innerHTML = fsOn ? fsView() : dropMsgHtml() + back + (bGate ? bGateView() : (st.tab === "svc" ? asgEntry() : "") + incomingBar() + (st.tab === "svc" && st.asgBoard && asgUi() ? "" : deptTop()) + dutyBar() + hvBar() + noteBar() + lostBar()) + (bGate ? "" : st.tab === "ctl" ? ctlView() : st.tab === "dash" ? dashView() : st.tab === "naudit" ? naView() : st.tab === "nlog" ? nlView() : st.tab === "board" ? boardView() : st.tab === "inbox" ? inboxView() : st.tab === "svc" ? svcView() : st.tab === "desk" ? deskView() : st.tab === "work" ? hubView() : st.tab === "tpl" ? tplView() : st.tab === "log" ? logView() : st.tab === "rooms" ? archView() : st.tab === "settings" ? settingsView() : st.tab === "shift" ? shiftView() : laterView(st.tab));
     if (keep) restoreForm(keep);
     if (keepD) tpkEnhance();   // [web] 2026-12-05 시간 칸을 먼저 만들어 두어야 치던 숫자와 커서를 되살릴 수 있다
     restoreInputs(keepD); st.paintRb = st.rb;
@@ -8207,6 +8245,11 @@
     if (e.target.id === "roomAdd") { const r = boardM().rooms[st.openRoomId]; st.addPrefill = { b: r.b, no: r.no, start: st.rdate, n: 1 }; st.forceAdd = null; st.openRoomId = null; $("dlg").close(); st.tab = "svc"; render(); return; }
     const dk = e.target.closest("[data-desk]");
     if (dk) { deskAct(dk.dataset.desk, dk.dataset.id); return; }
+    const lsn = e.target.closest("[data-lostseen]");   // [web] 2026-12-09 새 분실물 [받았음] · [보기] · 받았음 취소
+    if (lsn) { lostSeen(lsn.dataset.lostseen, lsn); return; }
+    const lun = e.target.closest("[data-lostunseen]");
+    if (lun) { const x = st.lost.find(y => y.id === lun.dataset.lostunseen); if (x) OPS.Desk.unseenLost(x).then(() => toast("✓ 받았음을 취소했습니다 — 다시 「새 분실물」로 보입니다", "ok")).catch(err => flash(err.message)); return; }
+    if (e.target.closest("[data-lostgo]")) { st.tab = "desk"; st.lq = ""; st.ld = ""; render(); const el = document.querySelector("#lostCard .srow.lnew") || $("lostCard"); if (el && el.scrollIntoView) el.scrollIntoView({ block: "center" }); return; }   // 등록 칸이 아니라 새 분실물 첫 줄이 화면 가운데 오게(위쪽 고정 줄에 가리지 않게)
     const lf = e.target.closest("[data-lost]");
     if (lf) { const x = st.lost.find(y => y.id === lf.dataset.id); if (x) OPS.Desk.setLost(x, lf.dataset.lost, actor()).catch(err => flash(err.message)); return; }
     const sfx = e.target.closest("[data-stayfix]");   // [web] 2026-12-04 성함이 다른 연박 확정(실제 퇴실 / 연박 맞음)
@@ -8608,7 +8651,7 @@
       if (t !== st.today) { const old = st.today; st.today = t; if (st.rdate === old) st.rdate = t; dayFilter(); render(); }
       else if (st.tab === "work") soon();   // "넘어온 것"은 근무 시작 시각이 지나면 바뀐다
     }, 60000);
-    Store.watch(COL.lostFound, list => { st.lost = list; if (st.tab === "desk" || st.tab === "dash" || st.openRoomId) soon(); }, err);
+    Store.watch(COL.lostFound, list => { st.lost = list; try { incomingLost(list); } catch (e) {} if (st.tab === "desk" || st.tab === "dash" || st.openRoomId || st.role === "FO") soon(); }, err);
     Store.watch(COL.roomNotes, list => { const o = {}; list.forEach(x => { o[x.id] = x; }); st.notes = o; if (st.tab === "board" || st.openRoomId) soon(); }, err);
     Store.watch(COL.staff, list => { st.staff = list; soon(); }, err);
     Store.watch(COL.property, list => { const m = list.find(x => x.id === "main"); st.master = m && m.rooms ? m : null; st.mix = list.find(x => x.id === "mix") || null; st.crules = list.find(x => x.id === "cleanRules") || null; computeNS(); soon(); }, err);   // [web] mix = 룸 믹스(건물 전체 운영 현황)

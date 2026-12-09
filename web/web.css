@@ -2124,6 +2124,17 @@ table.ct tr.ctsub{display:none}.ctmo{display:none}.ctgoc{white-space:nowrap}
 .ipt.ok{color:var(--ok);font-weight:700}
 .ipt.hot{color:var(--hot);font-weight:700}
 .ipn{flex:1;min-width:120px;min-height:44px;box-sizing:border-box}
+/* 2026-12-09 인스펙 PR ②: [발견] 줄의 등록 칸(보관 위치 · 사진 1장) */
+.iplp{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+.iplp select{min-height:44px;max-width:100%}
+.ipl .fsphoto{flex-basis:100%;margin:2px 0}
+/* 프론트 맨 위 「새 분실물」 줄: 머리(건수 · [보기]) + 방마다 한 줄([받았음]) */
+.notebar.lostbar{display:block}
+.lostbar .lbh,.lostbar .lbr{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px}
+.lostbar .lbr{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-weight:500}
+.lostbar .lbr>span{flex:1;min-width:180px;overflow-wrap:anywhere}
+.srow .lpl{margin-top:6px}
+.srow .lpl select{min-height:40px;max-width:100%}
 .ipnx{align-self:flex-end;min-height:44px;margin:8px 10px}
 .ipwhy{min-height:1.4em}
 .fsip .lnl{font-weight:700}

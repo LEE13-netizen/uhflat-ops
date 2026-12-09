@@ -2073,3 +2073,17 @@ table.ct tr.ctsub{display:none}.ctmo{display:none}.ctgoc{white-space:nowrap}
 .fsnb i{font-style:normal;font-size:12px;font-weight:700;color:var(--muted);text-decoration:underline;white-space:nowrap}
 .fsrow.new .fsnb i,.fsrow.hot .fsnb i{color:#333}
 .fsrow.fm .fsnb .rhw{display:none}   /* 시설 업무 줄: 글 칸이 좁아 "기록" 글자 없이 ›만(줄이 더 꺾이지 않게) */
+/* [web] 2026-12-09 린넨 세기 창(직접 입력) — 숫자 0~10 한 번 누르기, 칸이 비면 [이대로 …] 막힘 */
+.lncrs{display:flex;flex-direction:column;gap:10px;margin:8px 0 12px}
+.lncr{display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid var(--line);border-radius:10px}
+.lncr.need{border-color:var(--warn)}
+.lncr.na{flex-direction:row;align-items:center;gap:10px;opacity:.85}
+.lncr.na .sub{flex:1}
+.lnci{font-weight:700}
+.lnref{margin-left:6px;font-weight:400;font-size:13px;color:var(--mute,#888)}
+.lnpads{display:grid;grid-template-columns:repeat(6,minmax(44px,1fr));gap:6px}
+.lnpad{min-height:44px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:18px;font-weight:700;cursor:pointer}
+.lnpad.on{border-width:3px;border-color:var(--accent);background:var(--accent-bg)}
+.lncsame{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px;border:1px dashed var(--line);border-radius:10px}
+.lncsame p{flex:1;margin:0}
+.lndev ul{margin:4px 0 8px;padding-left:18px;font-size:14px}

@@ -41,7 +41,7 @@
   //   o = { def, out, extra, edit, cleaned }
   function pick(o) {
     const d = rcDefault(o.def, o.out, o.extra), e = o.edit, c = o.out ? ofStamp(o.cleaned) : null;
-    if (e) return { large: N(e.large), small: N(e.small), bed: N(e.bed), mode: d && same(e, d) ? "std" : "edit" };
+    if (e) return { large: N(e.large), small: N(e.small), bed: N(e.bed), mode: !d || same(e, d) ? "std" : "edit" };   // 기본값 없는 방(인실 모름)은 비교할 것이 없어 std
     if (c) return c;
     return d ? Object.assign({ mode: "std" }, d) : null;
   }
@@ -131,6 +131,59 @@
   const dirtyBtn = (id, on, cls) => `<button type="button" class="${cls || "btn sm"} hkdirty${on ? " on" : ""}" data-hkdirty="${esc(id)}" aria-pressed="${on ? "true" : "false"}" title="아주 더러운 방(더티룸)일 때만 누릅니다. 다시 누르면 꺼집니다">${on ? "✓ 더티룸" : "더티룸"}</button>`;
   const isDirty = s => !!(s && s.done && s.done.dirty === true);
 
+  // ---------- ⑦ 린넨 직접 입력(2026-12-09 대표 지시 "청소 들어갈 때 린넨 투입량을 실제로 룸메이드가 직접 기입하는 걸로 전체 변경",
+  //   Ops 질문 122 = 나 · 123 = 가 · 124 = 가 — 설계 docs/키핑-린넨세탁-고도화-설계.md 3-5) ----------
+  //   모든 청소(퇴실 · 재실 · 전체재실)에서 [청소 끝](퇴실) · [완료](재실)를 누르면 입력 창: 회수(걷은 것) 3칸은 센 수를 직접(필수),
+  //   투입은 [회수와 같음] 1번(다를 때만 숫자). 이번 청소에 해당 없는 품목은 "해당 없음 · 0"으로 미리(123). 품목은 3개(124).
+  //   122 가/나는 여기 한 곳(IN_MODE): "same" = 나(투입 = [회수와 같음] 1번) · "each" = 가(투입 3칸도 직접)
+  const IN_MODE = "same", DEV = 2, PAD = 10;
+  // 기본값과 ±DEV 넘게 다른 칸(기본값 모르면 없음). v = { rc: {...}, ln: {...} } · def = 투입 기본값 · rcDef = 회수 기본값(불출 더함)
+  function devOf(v, def, rcDef) {
+    const o = [];
+    ["large", "small", "bed"].forEach(k => {
+      if (rcDef && Math.abs(N(v.rc[k]) - N(rcDef[k])) > DEV) o.push("rc." + k);
+      if (def && Math.abs(N(v.ln[k]) - N(def[k])) > DEV) o.push("ln." + k);
+    });
+    return o;
+  }
+  const IT = { large: "큰수건", small: "작은수건", bed: "침구 세트" };
+  const devTxt = (dev, v) => (dev || []).map(d => { const [w, k] = d.split("."); return `${w === "rc" ? "회수" : "투입"} ${IT[k] || k} ${N(((v || {})[w] || {})[k])}`; }).join(" · ");
+  // 오늘 "기본과 크게 다른 방"(부서장 화면 모음): 도장 안 lnc.dev가 있는 방
+  function devToday(svcObj, roomNo) {
+    const L = [];
+    Object.values(svcObj || {}).forEach(s => {
+      const st = s && (s.done || s.cleaned), c = st && st.lnc; if (!c || !(c.dev || []).length) return;
+      const id = s.roomId || String(s.id || "").split("__")[1] || "";
+      L.push({ id, no: (roomNo && roomNo(id)) || id, txt: devTxt(c.dev, { rc: st.rc || {}, ln: { large: st.large, small: st.small, bed: st.bed } }), by: st.by || "" });
+    });
+    return L.sort((a, b) => String(a.no).localeCompare(String(b.no), "ko", { numeric: true }));
+  }
+  // 입력 창 HTML. d = { id, title, want: {large, small, bed}(이번 청소에 들어가는 품목), def, rcDef, rc: {k: 숫자|null}, ln: {k: 숫자|null}, same: bool }
+  function countDlg(d) {
+    const pad = (w, k) => { const cur = d[w][k]; let h = ""; for (let i = 0; i <= PAD; i++) h += `<button type="button" class="lnpad${cur === i ? " on" : ""}" data-lnc="${w}.${k}.${i}" aria-pressed="${cur === i}">${i}</button>`; return h; };
+    const ref = (w, k) => { const b = w === "rc" ? d.rcDef : d.def; return b ? `<span class="lnref"><span>기본</span> <span data-noi18n>${N(b[k])}</span></span>` : ""; };
+    const row = (w, k) => !d.want[k]
+      ? `<div class="lncr na"><span class="lnci">${IT[k]}</span><span class="sub">이번 청소 해당 없음 · 0</span><button type="button" class="btn sm" data-lncna="${w}.${k}">넣었음</button></div>`
+      : `<div class="lncr${d[w][k] == null ? " need" : ""}"><span class="lnci">${IT[k]} ${ref(w, k)}</span><div class="lnpads" role="group" aria-label="${w === "rc" ? "회수" : "투입"} ${IT[k]}">${pad(w, k)}</div></div>`;
+    const K = ["large", "small", "bed"], rcDone = K.every(k => !d.want[k] || d.rc[k] != null);
+    const lnDone = d.same ? rcDone : K.every(k => !d.want[k] || d.ln[k] != null), ok = rcDone && lnDone;
+    const lnPart = IN_MODE === "same" && d.same
+      ? `<div class="lncsame"><p>투입 = 회수와 같음 <b data-noi18n>${esc(K.filter(k => d.want[k]).map(k => IT[k] + " " + N(d.rc[k])).join(" · "))}</b></p><button type="button" class="btn sm" data-lncsame="0">다르게 넣었음</button></div>`
+      : K.map(k => row("ln", k)).join("") + (IN_MODE === "same" ? `<button type="button" class="btn sm" data-lncsame="1"${rcDone ? "" : " disabled"}>회수와 같음</button>` : "");
+    return `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>린넨 세기 — 걷은 것 · 넣은 것</h3>
+      <p class="fsttl"><b data-noi18n>${esc(d.title)}</b></p>
+      <p class="sub">실제로 센 수를 누릅니다. 회색 "기본"은 참고입니다(기본과 2개 넘게 다르면 부서장 화면에 모입니다).</p>
+      <p class="fsttl">① 걷은 것(세탁으로 나감)</p><div class="lncrs">${K.map(k => row("rc", k)).join("")}</div>
+      <p class="fsttl">② 넣은 것</p><div class="lncrs">${lnPart}</div>
+      <div class="acts dacts"><button type="button" class="btn main" data-lncok="1"${ok ? "" : " disabled"}>${ok ? "이대로 " + esc(d.act) : !rcDone ? "걷은 수를 모두 누르세요" : "넣은 수를 모두 누르세요"}</button></div>`;
+  }
+  // 입력값 → 도장에 넘길 값. same이면 투입 = 회수(해당 없음 품목은 0)
+  function countVal(d) {
+    const K = ["large", "small", "bed"], rc = {}, ln = {};
+    K.forEach(k => { rc[k] = d.want[k] ? N(d.rc[k]) : 0; ln[k] = d.want[k] ? N(d.same ? d.rc[k] : d.ln[k]) : 0; });
+    return { rc, ln, m: d.same ? "same" : "each", dev: devOf({ rc, ln }, d.def, d.rcDef) };
+  }
+
   // ---------- ⑥ CSV 내려받기(2026-12-08, 설계 docs/자료-내보내기-CSV-설계.md 3장 1 · 2번) — 공통 함수 OPS.Csv(web/csv.js) ----------
   // 자료 2가지 × 기간. 다음 할 일 하나: 자료 고르기 → 기간 → [CSV 내려받기](단추 이름은 어디서나 하나)
   const CSV_KINDS = [["rc", "객실별 투입 · 걷음"], ["use", "날짜별 사용량"], ["wk", "주별 합계"], ["mo", "월별 합계"]];
@@ -212,5 +265,5 @@
   // 키핑 부서장 "다음 할 일" 맨 뒤 묶음: 사용량 카드(최근 14일)와 같은 숫자를 쓴다(한 곳에서 계산 — 원칙 4). 0일이면 null(줄 자체가 안 보임)
   function spikeDays(snaps) { return usage(snaps, 14).filter(r => r.spike).length; }
 
-  OPS.HkLinen = { VIEWS, period, PER_COLS, perRows, CSV_KINDS, CSV_P, csvRange, dates, RC_COLS, rcRows, USE_COLS, useRows, rcToday, rcTodayTxt, spikeDays, dirtyBtn, isDirty, towels, rcDefault, pick, ofStamp, txt, lineTxt, snapFields, usage, usageCard, N, SPIKE_HI, SPIKE_LO };
+  OPS.HkLinen = { IN_MODE, DEV, devOf, devTxt, devToday, countDlg, countVal, VIEWS, period, PER_COLS, perRows, CSV_KINDS, CSV_P, csvRange, dates, RC_COLS, rcRows, USE_COLS, useRows, rcToday, rcTodayTxt, spikeDays, dirtyBtn, isDirty, towels, rcDefault, pick, ofStamp, txt, lineTxt, snapFields, usage, usageCard, N, SPIKE_HI, SPIKE_LO };
 })(typeof window !== "undefined" ? window : globalThis);

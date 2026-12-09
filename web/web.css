@@ -282,6 +282,8 @@ dialog:has(.findq){margin-top:min(12vh,96px)}
 .arow .at{grid-area:t;font-weight:600;overflow-wrap:anywhere}
 .arow .am{grid-area:m;font-size:13px;color:var(--muted)}
 .arow .chip{font-size:12px}
+.arow .aph{white-space:nowrap;min-height:32px}
+@media(max-width:600px){.arow button.aph{min-height:44px;padding:0 4px}}
 @media(max-width:600px){.arow{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"r d" "t t" "m m"}.arow .ad{text-align:right}}
 .acat{display:grid;gap:6px;margin-top:6px}
 .acat .hb{grid-template-columns:7.5em minmax(0,1fr) 2.5em;cursor:pointer}

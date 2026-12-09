@@ -86,7 +86,7 @@
     ["↓ [프론트가 처리 완료]를 누르면 사진과 함께 저장합니다", "↓ Tap the front-desk finish button to save it with the photo"], ["↓ [분실물 등록]을 누르면 사진과 함께 저장합니다", "↓ Tap [Register item] to save it with the photo"],
     [" · 사진 1장 붙임", " · 1 photo attached"], [" · 사진은 3장까지라 붙이지 않았습니다", " · photo not attached (3 at most)"],
     ["사진을 올리지 못했습니다. 완료는 저장했습니다.", "The photo was not uploaded. The completion was saved."], ["사진을 올리지 못했습니다. 분실물은 등록했습니다.", "The photo was not uploaded. The lost item was recorded."],
-    ["📷 완료 사진 보기", "📷 View completion photo"], ["📷 완료 사진은 지워졌습니다", "📷 Completion photo deleted"], ["📷 완료 사진은 1년이 지나 지워졌습니다", "📷 Completion photo deleted after 1 year"],
+    ["📷 완료 사진 보기", "📷 View completion photo"], ["📷 사진만", "📷 Photos only"], ["📷 완료 사진은 지워졌습니다", "📷 Completion photo deleted"], ["📷 완료 사진은 1년이 지나 지워졌습니다", "📷 Completion photo deleted after 1 year"],
     ["사진 있음(옛 기록 · 파일 없음)", "Photo noted (old record · no file)"], ["신분증 · 카드 앞면은 찍지 마세요.", "Do not photograph ID cards or the front of bank cards."], ["분실물은 신분증 · 카드 앞면을 찍지 마세요.", "For lost items, do not photograph ID cards or the front of bank cards."],
     ["이 사진을 지울까요? 되돌릴 수 없습니다. 지운 것은 기록에 남습니다.", "Delete this photo? This cannot be undone. The deletion is kept on record."],
     ["✓ 사진을 지웠습니다 · 기록에 남겼습니다", "✓ Photo deleted · recorded"], ["✓ 사진을 지웠습니다 · 기록은 다음 로그인 때 남깁니다", "✓ Photo deleted · the record will be saved at the next sign-in"],

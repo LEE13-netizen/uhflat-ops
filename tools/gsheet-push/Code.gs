@@ -137,7 +137,7 @@ function syncResv() {
         last.push(k + ':' + d.status + (d.code ? '(' + d.code + ')' : '') + (d.n !== undefined ? ' 바뀐 방 ' + d.n : ''));
       } catch (e) { last.push(k + ':오류'); console.error('예약표 보내기 실패(' + k + '): ' + String(e && e.message || e).slice(0, 120)); }
     });
-    if (out) last.push('읽기 ' + got.ms + 'ms · ' + got.kb + 'KB · 보냄 ' + Math.round(body.length / 1024) + 'KB');
+    if (out) { last.push('읽기 ' + got.ms + 'ms · ' + got.kb + 'KB · 보냄 ' + Math.round(body.length / 1024) + 'KB'); if (out.cut) last.push('객실명 자름 ' + out.cut); var ov = resvOver_(out.stays); if (ov) last.push('서버 제한 넘는 칸: ' + ov); }
   } catch (e) {
     last.push('전체 오류: ' + String(e && e.message || e).slice(0, 120));
     console.error(last[last.length - 1]);
@@ -415,9 +415,14 @@ function resvWb_(api) {
 // T = 오늘(서울), gDays = 예약자 정보를 붙일 앞날 수(지금 묵는 손님 + gDays일 안에 올 손님 — 파일 올리기 guestRows와 같은 범위)
 // withBorders = 응답에 테두리(userEnteredFormat.borders)를 받았는지. 돌려주는 것: { stays, hid, borders } — 메모 원문 없음
 function resvParse_(api, T, gDays, withBorders) {
-  var x = resvWb_(api), stays = CT_.readStays(x.wb), to = CT_.addDays(T, gDays);
+  var x = resvWb_(api), stays = CT_.readStays(x.wb), to = CT_.addDays(T, gDays), cutAll = 0;
   [['본관', 'main'], ['신관', 'annex']].forEach(function (p) {
     var S = stays[p[1]]; if (!S) return;
+    // 객실명(label)은 서버가 40자까지만 받는다(그 이상이면 "칸 값 모양 label 길이"로 전체 거절, 2026-12-09 시험 DB).
+    // 서버도 객실 타입을 40자로 잘라 쓰므로 여기서 같게 자른다. 값은 남기지 않고 자른 줄 수만 로그에.
+    var cut = 0;
+    Object.keys(S.rooms).forEach(function (no) { var R = S.rooms[no]; if (R.label && String(R.label).length > 40) { R.label = String(R.label).slice(0, 40); cut++; } });
+    if (cut) console.log('예약표 ' + p[0] + ' 객실명 40자 넘어 자른 줄: ' + cut); cutAll += cut;
     if (withBorders) {   // readMonthBorders와 같은 규칙: 그 동의 첫 연도 탭 기준, 1일에 시작한 칸의 앞(bf) · 말일에 끝난 칸의 뒤(bl)
       var tab = x.wb.SheetNames.filter(function (n) { return n.slice(-4) === '(' + p[0] + ')'; })[0], bm = x.brd[tab] || {}, any = false;
       Object.keys(S.rooms).forEach(function (no) { var R = S.rooms[no]; Object.keys(R.cells).forEach(function (k) { var c = R.cells[k]; if (!c.rc) return;
@@ -436,7 +441,24 @@ function resvParse_(api, T, gDays, withBorders) {
       if (g.name || g.resNo || g.phones.length) c.g = g;
     }); });
   });
-  return { stays: stays, hid: x.hid };
+  return { stays: stays, hid: x.hid, cut: cutAll };
+}
+// 서버 검사(resv-sync-core.js clean)의 길이 · 모양 제한을 넘는 칸을 칸 이름별로 센다 — 값은 남기지 않음.
+// 서버는 첫 칸에서 멈추므로, 이 수를 RESV_LAST에 남겨 한 번 실행으로 원인 칸을 모두 본다(2026-12-09).
+function resvOver_(stays) {
+  var n = {}, add = function (f) { n[f] = (n[f] || 0) + 1; }, L = function (v, m) { return v !== undefined && v !== null && String(v).length > m; };
+  ['main', 'annex'].forEach(function (b) { var S = stays[b]; if (!S) return;
+    Object.keys(S.rooms).forEach(function (no) { var R = S.rooms[no];
+      if (!/^\d{3,4}$/.test(no)) add('호수');
+      if (L(R.dong, 10)) add('dong'); if (L(R.label, 40)) add('label');
+      Object.keys(R.cells || {}).forEach(function (d) { var c = R.cells[d];
+        if (L(c.ch, 20)) add('ch'); if (L(c.txt, 20)) add('txt'); if (c.ids && c.ids.length > 24) add('ids');
+        if (c.g) { if (L(c.g.name, 60)) add('g.name'); if (c.g.resNo && !/^[A-Za-z0-9-]{5,40}$/.test(c.g.resNo)) add('g.resNo');
+          (c.g.phones || []).forEach(function (v) { if (!/^01[016789]\d{7,8}$/.test(v)) add('g.phones'); }); }
+      });
+    });
+  });
+  return Object.keys(n).map(function (k) { return k + ' ' + n[k]; }).join(' · ');
 }
 
 // ==== 예약표 해석 사본 시작 — 자동 생성(tools/deploy/gsheet-push-build.js), 손으로 고치지 않는다. 원본 js/seocho-ct.js

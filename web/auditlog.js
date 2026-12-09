@@ -1,5 +1,6 @@
 /* [web] 2026-12-08 「감사 로그」 — 업무 감사 기록 보기 · 찾기 · 내려받기 · 되돌리기(DB 규칙 0039, 설계 docs/업무감사기록-0039-설계.md 5 · 6장)
-   - 보는 사람(2026-12-09 대표 지시 · DB 규칙 0048, 결정 31을 바꿈): OWNER · 책임 매니저 · 프론트 부서장 = 이 지점 전체, 키핑 · 시설 부서장 = 자기 부서 기록.
+   - 보는 사람(2026-12-09 대표 변경 · DB 규칙 0052, 0048을 바꿈): OWNER · 프론트 부서장 = 이 지점 전체, 키핑 · 시설 · 관리 부서장 = 자기 부서 기록.
+     책임 매니저는 뺐다(책임 매니저이면서 부서장이면 부서장 범위). 본인이 누른 것은 「내 최근 기록」(0047)에서 그대로 되돌린다.
      되돌리기 권한(결정 35)은 그대로 — 프론트 부서장도 다른 부서 사람 줄은 [되돌리기]가 없다. 서버 함수 audit_list가 다시 막는다(일반 직원 · 공용 계정 거절)
    - 서버에 audit_list가 없으면(0039 운영 적용 전) 메뉴 단추를 만들지 않는다(빈 단추 금지)
    - [되돌리기](결정 35 = 가): 누른 본인 · 그 줄을 누른 사람 부서의 부서장 · OWNER에게만 보인다. 미리 보기(방법 · 함께 저장한 기록 수) → 확인 → 되돌림.
@@ -24,8 +25,8 @@
   const addDays = (s, n) => { const t = new Date(s + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
   const fmt = iso => { const t = new Date(new Date(iso).getTime() + 9 * 3600e3); return pad(t.getUTCMonth() + 1) + "-" + pad(t.getUTCDate()) + " " + pad(t.getUTCHours()) + ":" + pad(t.getUTCMinutes()); };
   const PERIODS = [["0", "오늘"], ["1", "어제"], ["7", "7일"], ["30", "30일"], ["x", "직접"]];
-  // 전체 범위: 서버 답(st.all)이 먼저, 아직 없으면 화면 짐작(OWNER · 책임 매니저 · 프론트 부서장 — 0048)
-  const allOf = me => typeof st.all === "boolean" ? st.all : !!(me.owner || me.lead || (me.head && me.dept === "FO"));
+  // 전체 범위: 서버 답(st.all)이 먼저, 아직 없으면 화면 짐작(OWNER · 프론트 부서장 — 0052, 책임 매니저 제외)
+  const allOf = me => typeof st.all === "boolean" ? st.all : !!(me.owner || (me.head && me.dept === "FO"));
   const st = { all: null, avail: null, open: false, rows: [], more: false, busy: false, msg: "", err: false, f: { per: "7", from: "", to: "", dept: "", col: "", room: "", q: "", uid: "" } };
 
   const who = r => r.actor_name || (r.actor_kind === "legacy" ? "공용 계정(" + (DEPT[r.actor_dept] || r.actor_dept || "") + ")" : r.actor_kind === "system" ? "시스템" : "알 수 없음");
@@ -240,7 +241,7 @@
       const last = append && st.rows.length ? st.rows[st.rows.length - 1].id : null;
       const d = await rpc("audit_list", { p: params(last ? { before_id: last } : null) });
       const rows = (d && d.rows) || [];
-      if (d && typeof d.all === "boolean") st.all = d.all;   // 2026-12-09 DB 규칙 0048: 전체를 볼 수 있는지는 서버가 정한다(OWNER · 책임 매니저 · 프론트 부서장)
+      if (d && typeof d.all === "boolean") st.all = d.all;   // 전체를 볼 수 있는지는 서버가 정한다(0048 → 0052: OWNER · 프론트 부서장)
       st.rows = append ? st.rows.concat(rows) : rows; st.more = rows.length >= 100; st.msg = keep || ""; st.err = false;
     } catch (e) { st.msg = e.message; st.err = true; }
     st.busy = false; render();
@@ -327,7 +328,7 @@
     load(false);
   });
 
-  // 메뉴 단추: 개인 계정 · OWNER · 책임 매니저 · 부서장 + 서버에 audit_list가 있을 때만(0039 운영 적용 전에는 만들지 않음)
+  // 메뉴 단추: 개인 계정 · OWNER · 부서장 + 서버에 audit_list가 있을 때만(0039 운영 적용 전에는 만들지 않음). 책임 매니저만으로는 없음(0052)
   async function probe() {
     try { await rpc("audit_list", { p: { limit: 1 } }); return true; } catch (e) { return false; }
   }
@@ -335,7 +336,7 @@
     state: st, open, say, changes, roomName,
     async mount() {
       const me = A();
-      if (me.kind !== "personal" || !(me.owner || me.head || me.lead) || !sb()) return;
+      if (me.kind !== "personal" || !(me.owner || me.head) || !sb()) return;
       if (st.avail === null) st.avail = await probe();
       if (!st.avail || document.getElementById("auditBtn")) return;
       const place = () => {

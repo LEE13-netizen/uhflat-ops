@@ -76,7 +76,7 @@ function world(opt) {
     },
   };
   const names = ['PropertiesService', 'CacheService', 'LockService', 'Utilities', 'ScriptApp', 'console', 'UrlFetchApp'];
-  const api = new Function(...names, src + '\nreturn { setup, sync, useProd, stagingOff, status, newSecret, measureResv, measureResv2, resvOn, resvOff, syncResv };')(...names.map(n => W[n]));
+  const api = new Function(...names, src + '\nreturn { setup, sync, useProd, stagingOff, status, newSecret, measureResv, measureResv2, resvOn, resvOff, syncResv, resvUseProd, resvStagingOff };')(...names.map(n => W[n]));
   return Object.assign(W, api);
 }
 
@@ -138,7 +138,7 @@ ok(rvB.today === '2026-12-09' && rvB.stays.main.rooms['201'] && rvB.stays.main.r
 ok(!/투숙객 이름|4111 1111|7391#|010-1234-5678|AG10001\\n/.test(rvData.raw) && !/note/.test(rvData.raw), '예약표: 메모 원문 · 카드 번호 · 비밀번호 칸 값은 보내지 않음');
 const nHead = w.google.filter(g => /values:batchGet/.test(g.url)).length; w.ops.length = 0; w.google.length = 0; w.syncResv();
 ok(nHead === 1 && w.google.filter(g => /values:batchGet/.test(g.url)).length === 0 && w.google.filter(g => /spreadsheets\/RS\?ranges=/.test(g.url)).length === 1, '예약표: 머리 위치는 기억 — 두 번째 실행은 머리 줄을 다시 읽지 않음(시트 읽기 1번)');
-ok(/예약표: 최근 2번/.test((w.status(), w.log[w.log.length - 2] || '')) || w.log.some(l => /예약표: 최근 2번 평균/.test(l)), 'status: 예약표 실행 시간 따로 보여 줌');
+w.status(); ok(w.log.some(l => /예약표\(staging\): 최근 2번 평균/.test(l)), 'status: 예약표 실행 시간 따로 보여 줌');
 w = world({ rv: true, rvNochange: true }); w.setup(); w.syncResv();
 ok(!w.google.some(g => /sheets\.googleapis/.test(g.url)) && w.ops.map(o => o.b.step).join(',') === 'plan,file', '예약표 변경 없음: 시트를 열지 않음(드라이브 1번 + OPS 2번)');
 // 머리 위치가 바뀌면(칸이 하나 밀림) 기억을 지우고 멈춤 → 다음 실행이 다시 찾아 성공
@@ -151,6 +151,10 @@ ok(W2.ops.some(o => o.b.step === 'data'), '다음 실행: 머리를 다시 찾�
 // 앞 실행이 도는 중이면 건너뜀(청소표 잠금과 따로)
 w = world({ rv: true }); w.setup(); w.props.RESV_RUN = String(Date.now()); w.syncResv();
 ok(w.ops.length === 0, '예약표 앞 실행이 도는 중이면 건너뜀(청소표 잠금은 쓰지 않음)');
+w = world({ rv: true }); w.setup(); w.useProd(); w.resvOn(); w.syncResv();
+ok(w.props.OPS_TARGETS === 'staging,prod' && w.ops.filter(o => /gsheet-resv/.test(o.url)).every(o => /vgdavojjtfchdlfzngtk/.test(o.url)), '청소표가 운영이어도 예약표는 시험 DB만(RESV_TARGETS 따로)');
+w.resvUseProd(); w.ops.length = 0; w.props.RESV_RUN = '0'; w.syncResv();
+ok(w.ops.filter(o => o.b.step === 'data').map(o => o.url).join() === 'https://vgdavojjtfchdlfzngtk.supabase.co/functions/v1/gsheet-resv,https://vtlzettgvppkjrvipvyj.supabase.co/functions/v1/gsheet-resv' && w.google.filter(g => /spreadsheets\/RS\?ranges=/.test(g.url)).length === 2, 'resvUseProd: 시험 + 운영 — 시트는 실행마다 1번만 읽음');
 w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff: 예약표만 끔');
 console.log(fail ? '보내기 스크립트 시험: 실패 ' + fail : '보내기 스크립트 시험: 통과');
 process.exit(fail ? 1 : 0);

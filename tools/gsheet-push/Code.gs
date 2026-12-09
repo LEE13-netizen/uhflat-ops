@@ -5,7 +5,8 @@
  * 구글 권한: 드라이브 파일 이름 · 시각 보기, 시트 읽기(편집 없음), 바깥으로 보내기, 5분 실행 예약. (appsscript.json)
  * 비밀: 스크립트 속성 SYNC_SECRET에만 둔다. 채팅 · 메신저 · 저장소에 붙여 넣지 않는다.
  * 대표가 누르는 함수: setup(처음 1번) · useProd(운영 추가) · stagingOff(시험 빼기) · status(최근 실행 시간) · newSecret(비밀 바꾸기)
- * (2026-12-09 예약표 연동, DB 규칙 0045) resvOn(10분마다 예약표 보내기 켜기, 1번) · resvOff(끄기). 예약표는 청소표와 따로 돈다(syncResv).
+ * (2026-12-09 예약표 연동, DB 규칙 0045) resvOn(10분마다 예약표 보내기 켜기, 처음엔 시험 DB만) · resvUseProd(운영 추가, 운영 0045 적용 뒤) · resvStagingOff · resvOff(끄기).
+ *   예약표는 청소표와 따로 돈다(syncResv, 보낼 곳 RESV_TARGETS — 청소표 OPS_TARGETS와 별개).
  *   예약표 칸 메모는 이 스크립트 안에서만 해석하고(대표 결정 91 = 나) 결과(칸 구조 · 판정 값 · 예약자 정보)만 보낸다. 메모 원문 · 비밀번호 칸은 보내지 않는다.
  */
 var OPS_URLS = {
@@ -35,15 +36,18 @@ function resvOn() {
   if (!P.getProperty('SYNC_SECRET')) throw new Error('setup을 먼저 실행하세요');
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'syncResv') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('syncResv').timeBased().everyMinutes(10).create();
-  console.log('예약표 보내기 켬 — 10분마다(청소표 5분 실행과 따로). 보낼 곳: ' + P.getProperty('OPS_TARGETS'));
+  if (!P.getProperty('RESV_TARGETS')) P.setProperty('RESV_TARGETS', 'staging');
+  console.log('예약표 보내기 켬 — 10분마다(청소표 5분 실행과 따로). 보낼 곳: ' + P.getProperty('RESV_TARGETS'));
 }
+function resvUseProd() { P.setProperty('RESV_TARGETS', 'staging,prod'); console.log('예약표 보낼 곳: staging,prod'); }   // 운영 DB 0045 적용 뒤에만
+function resvStagingOff() { P.setProperty('RESV_TARGETS', 'prod'); console.log('예약표 보낼 곳: prod'); }
 function resvOff() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'syncResv') ScriptApp.deleteTrigger(t); });
   console.log('예약표 보내기 끔(청소표는 그대로)');
 }
 function status() {
   var rm = JSON.parse(P.getProperty('RESV_MS') || '[]');
-  if (rm.length) console.log('예약표: 최근 ' + rm.length + '번 평균 ' + Math.round(rm.reduce(function (a, b) { return a + b; }, 0) / rm.length) + 'ms · 최대 ' + Math.max.apply(null, rm) + 'ms · 마지막 ' + (P.getProperty('RESV_LAST') || '-'));
+  if (rm.length) console.log('예약표(' + (P.getProperty('RESV_TARGETS') || 'staging') + '): 최근 ' + rm.length + '번 평균 ' + Math.round(rm.reduce(function (a, b) { return a + b; }, 0) / rm.length) + 'ms · 최대 ' + Math.max.apply(null, rm) + 'ms · 마지막 ' + (P.getProperty('RESV_LAST') || '-'));
   var ms = JSON.parse(P.getProperty('RUN_MS') || '[]');
   var avg = ms.length ? Math.round(ms.reduce(function (a, b) { return a + b; }, 0) / ms.length) : 0;
   console.log('최근 ' + ms.length + '번 평균 ' + avg + 'ms · 최대 ' + (ms.length ? Math.max.apply(null, ms) : 0) + 'ms · 보낼 곳 ' + P.getProperty('OPS_TARGETS') + ' · 마지막 결과 ' + (P.getProperty('LAST') || '-'));
@@ -105,7 +109,7 @@ function syncResv() {
   try {
     var secret = P.getProperty('SYNC_SECRET');
     if (!secret) throw new Error('setup을 먼저 실행하세요');
-    var targets = (P.getProperty('OPS_TARGETS') || 'staging').split(',').filter(function (k) { return RESV_URLS[k]; });
+    var targets = (P.getProperty('RESV_TARGETS') || 'staging').split(',').filter(function (k) { return RESV_URLS[k]; });   // 청소표(OPS_TARGETS)와 따로 — 처음엔 시험 DB만
     if (!targets.length) return;
     var plan = post_(RESV_URLS[targets[0]], secret, { step: 'plan' });
     var found = google_(function () { return { files: (gfetch_('https://www.googleapis.com/drive/v3/files?' + qs_({ q: plan.q, fields: plan.fields, pageSize: '20', corpora: 'allDrives', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true' }), '예약표 찾기').files || []) }; });

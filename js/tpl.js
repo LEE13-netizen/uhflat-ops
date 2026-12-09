@@ -111,6 +111,154 @@
     return { key: cut(x.key, 30).trim(), label: cut(x.label || x.key, 40).trim(), value: v, confirmed: !!x.confirmed };
   }
   const addHist = (old, entry) => [entry].concat(Array.isArray(old) ? old : []).slice(0, HIST_MAX);
+  // ----- 노션 내보내기 zip(Markdown & CSV, 하위 페이지 포함) → 템플릿 후보(2026-12-09 대표 결정 114 = 가, docs/템플릿-노션zip-가져오기.md) -----
+  //   계산만: 파일 목록 [{ path, text }] → 후보 [{ id, title, cat, body, path, flags, ... }]. zip 풀기는 화면(app.js)이 JSZip으로
+  //   원문은 이 기기 안에서만 읽는다. 저장되는 것은 사람이 고른 템플릿 문서뿐
+  const NZ_ID = /[\s_-]*([0-9a-f]{32})$/i;
+  const nzBase = p => String(p || "").split("/").pop().replace(/\.(md|csv)$/i, "");
+  const nzStrip = s => String(s || "").normalize("NFC").replace(/_all$/i, "").replace(NZ_ID, "").trim();
+  const nzIdOf = s => ((String(s || "").replace(/_all$/i, "").match(NZ_ID) || [])[1] || "").toLowerCase();
+  const nzHash = s => { let h = 5381; for (const c of String(s)) h = ((h * 33) ^ c.codePointAt(0)) >>> 0; return h.toString(36); };
+  const nzUnent = s => String(s).replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, "&");
+  // 마크다운 → 글자만(토글·콜아웃·표·사진 등 노션 전용 모양은 버림)
+  function mdPlain(md) {
+    return nzUnent(String(md || "").replace(/\r\n?/g, "\n").split("\n").filter(l => !/^\s*(```|\$\$)/.test(l)).map(l => {
+      if (/^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(l)) return null;                 // 표 구분 줄
+      if (/^\s*\|.*\|\s*$/.test(l)) l = l.trim().replace(/^\||\|$/g, "").split("|").map(c => c.trim()).filter(Boolean).join(" · ");
+      return l.replace(/<\/?[a-z][^>]*>/gi, "")
+        .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+        .replace(/\[([^\]]*)\]\(([^)\s]*)\)/g, (m, t, u) => /^https?:/i.test(u) ? (t && t !== u ? `${t} (${u})` : u) : nzStrip(decodeURIComponent(t.replace(/%(?![0-9a-f]{2})/gi, "%25"))))
+        .replace(/^\s*#{1,6}\s+/, "").replace(/^\s*>\s?/, "")
+        .replace(/^(\s*)[-*+]\s+\[[ xX]\]\s+/, "$1- ").replace(/^(\s*)[*+]\s+/, "$1- ")
+        .replace(/\*\*(.+?)\*\*|__(.+?)__/g, (m, a, b) => a || b).replace(/(^|[^*\w])\*(?!\s)([^*\n]+?)\*(?!\w)/g, "$1$2").replace(/~~(.+?)~~/g, "$1").replace(/`([^`]*)`/g, "$1")
+        .replace(/[ \t]+$/, "");
+    }).filter(l => l != null).join("\n")).replace(/\n{3,}/g, "\n\n").trim();
+  }
+  // 언어 구분 제목: "## English" · "**[EN]**" · "🇯🇵 日本語:" 같은 한 줄
+  const NZ_LANG = [["ko", /^(한국어|한글|korean|kor|ko|kr|🇰🇷)$/i], ["en", /^(영어|영문|english|eng|en|🇺🇸|🇬🇧)$/i], ["ja", /^(일본어|일어|japanese|日本語|jp|ja|jpn|🇯🇵)$/i], ["zh", /^(중국어|중문|chinese|中文|简体中文|繁體中文|繁体中文|cn|zh|chn|🇨🇳|🇹🇼)$/i]];
+  const langHead = line => {
+    const s = String(line).replace(/^\s*#{1,6}\s+/, "").replace(/[*_`]/g, "").replace(/[\[\]()【】:：\-–—]/g, " ").trim();
+    const ws = s.split(/\s+/).filter(Boolean); if (!ws.length || ws.length > 3 || s.length > 24) return "";
+    for (const [k, re] of NZ_LANG) if (ws.some(w => re.test(w)) && ws.every(w => NZ_LANG.some(([, r]) => r.test(w)) || /^\p{Extended_Pictographic}|^[\u{1F1E6}-\u{1F1FF}]+$/u.test(w))) return k;
+    return "";
+  };
+  // 글자 종류로 언어 한 개 판별(번역은 하지 않음): 한글 → 한, 가나 → 일, 한자만 → 중, 로마자만 → 영
+  const scriptLang = s => /[가-힣]/.test(s) ? "ko" : /[぀-ヿ]/.test(s) ? "ja" : /[一-鿿]/.test(s) ? "zh" : /[a-z]/i.test(s) ? "en" : "ko";
+  function splitLangs(md) {
+    const lines = String(md || "").replace(/\r\n?/g, "\n").split("\n"), hits = [];
+    lines.forEach((l, i) => { const k = langHead(l); if (k) hits.push([i, k]); });
+    const ks = uniq(hits.map(h => h[1]));
+    if (ks.length >= 2) {
+      const out = {}; let pre = lines.slice(0, hits[0][0]).join("\n").trim();
+      hits.forEach(([i, k], j) => { const t = mdPlain(lines.slice(i + 1, j + 1 < hits.length ? hits[j + 1][0] : lines.length).join("\n")); if (t) out[k] = out[k] ? out[k] + "\n\n" + t : t; });
+      pre = mdPlain(pre);
+      if (pre) { const f = Object.keys(out)[0]; if (f) out[f] = pre + "\n\n" + out[f]; }
+      return { body: out, split: true, pre: !!pre };
+    }
+    const t = mdPlain(md); return { body: t ? { [scriptLang(t)]: t } : {}, split: false, pre: false };
+  }
+  // 분류 추측: 표의 분류 칸 → 제목·노션 경로 낱말 → 문의 답변
+  const NZ_CAT = [["예약 안내", /예약|booking|reservation|결제|취소|환불|입금/i], ["입실", /체크\s?인|입실|check.?in|도어락|door|얼리|레이트|체크\s?아웃|퇴실|check.?out/i], ["투어", /투어|tour|관광|여행/i], ["부가 서비스", /주차|택배|세탁|조식|짐|보관|parking|laundry|luggage|breakfast|부가|서비스|대여|렌탈/i]];
+  function catGuess(prop, title, path) {
+    const p = String(prop || "").trim();
+    if (p) { const c = CATS.find(c => p.includes(c) || c.includes(p)) || (NZ_CAT.find(([, re]) => re.test(p)) || [])[0]; if (c) return { cat: c, how: "표" }; }
+    const t = (NZ_CAT.find(([, re]) => re.test(title)) || NZ_CAT.find(([, re]) => re.test(path)) || [])[0];
+    return t ? { cat: t, how: "낱말" } : { cat: CATS[2], how: "기본" };
+  }
+  // 개인정보 점검: 카드·비밀번호 형태 = OPS.mask로 가림(자동) · 전화·이메일·계좌·이름 = "확인 필요"(자동으로 바꾸지 않음)
+  const NZ_STOP = /^(고객|손님|회원|여러분|예약자|투숙객|담당자|담당|직원|매니저|프런트|프론트|사장|대표|선생|기사|게스트|호스트|모두|관리자|고객센터|이용객|방문객|팀장|실장|부장|과장|주임|님)$/;
+  const NZ_REP = { phone: "{{대표 전화번호}}", email: "{{대표 이메일}}", acct: "{{입금 계좌}}", name: "{예약자명}" };
+  const NZ_FLAG = { phone: "전화번호", email: "이메일", acct: "계좌번호", name: "이름" };
+  function scanPrivate(text) {
+    const s = String(text || "").replace(VAR_RE, " ").replace(SLOT_RE, " "), F = [], add = (k, m) => { m = m.trim(); if (m && !F.some(f => f.k === k && f.m === m)) F.push({ k, m, label: NZ_FLAG[k], rep: NZ_REP[k] }); };
+    const ph = /(?<![\w+])(?:\+\d{1,3}[\s.-]?\(?0?\d{1,2}\)?|\(?0\d{1,2}\)?)[\s.-]?\d{3,4}[\s.-]?\d{4}(?!\d)|(?<!\d)1[5-9]\d{2}-\d{4}(?!\d)/g;
+    const phones = s.match(ph) || []; phones.forEach(m => add("phone", m));
+    const rest = phones.reduce((a, m) => a.split(m).join(" "), s);
+    (rest.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) || []).forEach(m => add("email", m));
+    (rest.match(/(?<![\d-])\d{2,6}-\d{2,6}-\d{2,8}(?:-\d{1,3})?(?![\d-])|(?<!\d)\d{10,16}(?!\d)/g) || []).filter(m => m.replace(/\D/g, "").length >= 10).forEach(m => add("acct", m));
+    let m; const kn = /([가-힣]{2,4})\s?(?:고객님|님|씨)(?![가-힣])/g;
+    while ((m = kn.exec(s))) if (!NZ_STOP.test(m[1]) && !/^(고객|손님|회원)/.test(m[1])) add("name", m[1]);
+    const lab = /(?:예약자\s?명?|성함|이름|투숙객|guest\s?name|name)\s*[:：]\s*([가-힣]{2,4}|[A-Z][a-z]+(?:\s[A-Z][a-z]+)?)/gi;
+    while ((m = lab.exec(s))) add("name", m[1]);
+    const en = /\b(?:Dear|Mr\.?|Mrs\.?|Ms\.?|Miss)\s+([A-Z][a-z]+(?:\s[A-Z][a-z]+)?)/g;
+    while ((m = en.exec(s))) if (!/^(Guest|Guests|Customer|Sir|Madam|Valued)\b/.test(m[1])) add("name", m[1]);
+    return F;
+  }
+  // 본문의 같은 글을 자리표시로 바꾸기(한 번 누름). 모든 언어 칸에서
+  function replaceIn(body, from, to) {
+    const o = {}; Object.entries(body || {}).forEach(([b, g]) => { o[b] = {}; Object.entries(g).forEach(([l, s]) => { o[b][l] = String(s).split(from).join(to); }); });
+    return o;
+  }
+  // CSV(노션 표): 따옴표·줄바꿈·BOM 처리
+  function csvRows(text) {
+    const s = String(text || "").replace(/^﻿/, ""), R = []; let row = [], cur = "", q = false;
+    for (let i = 0; i < s.length; i++) {
+      const c = s[i];
+      if (q) { if (c === '"') { if (s[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+      else if (c === '"') q = true; else if (c === ",") { row.push(cur); cur = ""; } else if (c === "\n" || c === "\r") { if (c === "\r" && s[i + 1] === "\n") i++; row.push(cur); R.push(row); row = []; cur = ""; } else cur += c;
+    }
+    if (cur || row.length) { row.push(cur); R.push(row); }
+    return R.filter(r => r.some(x => String(x).trim()));
+  }
+  const NZ_COL_CAT = /^(분류|카테고리|category|종류|구분|type|유형|tags?|태그)$/i, NZ_COL_TXT = /^(내용|본문|템플릿|문구|안내\s?문구|답변|text|content|message|body|template)$/i;
+  // files: [{ path, text }] (zip 안의 .md · .csv). have: 이미 있는 문서 id 목록
+  function fromNotion(files, have) {
+    const F = (files || []).map(f => ({ path: String(f.path || "").normalize("NFC").replace(/^\/+/, ""), text: String(f.text || "") })).filter(f => /\.(md|csv)$/i.test(f.path) && !/(^|\/)__MACOSX\//.test(f.path));
+    const dirKey = p => p.split("/").slice(0, -1).map(nzStrip).join("/");
+    const pageKey = p => dirKey(p) + "/" + nzStrip(nzBase(p));
+    // 표: 같은 이름의 _all.csv가 있으면 그것(보기 필터와 상관없이 모든 줄)
+    const csvs = F.filter(f => /\.csv$/i.test(f.path)), dbs = {};
+    csvs.forEach(f => { const k = pageKey(f.path), all = /_all\.csv$/i.test(f.path); if (!dbs[k] || all) dbs[k] = f; });
+    const used = new Set(), out = [], skipped = [];
+    const mdOf = {}; F.filter(f => /\.md$/i.test(f.path)).forEach(f => { mdOf[f.path] = f; });
+    const parseMd = (f, inDb) => {
+      let lines = f.text.replace(/\r\n?/g, "\n").split("\n"), title = nzStrip(nzBase(f.path));
+      while (lines.length && !lines[0].trim()) lines.shift();
+      if (/^#\s+/.test(lines[0] || "")) { title = nzUnent(lines.shift().replace(/^#\s+/, "").trim()) || title; }
+      const props = {};
+      if (inDb) { while (lines.length && !lines[0].trim()) lines.shift(); while (lines.length && /^[^:\n]{1,30}:\s/.test(lines[0]) && lines[0].length < 300) { const l = lines.shift(), i = l.indexOf(":"); props[l.slice(0, i).trim()] = l.slice(i + 1).trim(); } }
+      return { title, props, md: lines.join("\n") };
+    };
+    const push = (o) => {
+      // 하위 페이지 링크만 있는 묶음 페이지(노션 부모 페이지)는 템플릿이 아님 → 건너뜀
+      const ls = String(o.md || "").split("\n").filter(l => l.trim());
+      if (!o.split && ls.length && ls.every(l => /^\s*[-*]?\s*\[[^\]]*\]\([^)]*\.(md|csv)\)\s*$/i.test(l))) { skipped.push(o.title || o.path); return; }
+      const sp = o.split || splitLangs(o.md), raw = { all: sp.body };
+      const masked = { all: {} }; let maskHit = false;
+      Object.entries(raw.all).forEach(([l, t]) => { const m = OPS.mask ? OPS.mask(t) : t; if (m !== t) maskHit = true; masked.all[l] = m; });
+      const c = catGuess(o.catProp, o.title, o.path), text = Object.values(masked.all).join("\n");
+      if (!text.trim()) { skipped.push(o.title || o.path); return; }
+      const id = "nz_" + (o.nid || nzHash(o.path + "|" + o.title));
+      out.push({ id, title: cut(o.title, 60).trim() || "(제목 없음)", cat: c.cat, catHow: c.how, body: masked, path: o.path.split("/").slice(0, -1).map(x => nzStrip(x.replace(/\.(md|csv)$/i, ""))).filter(Boolean).join(" › "),
+        chars: [...text].length, langs: Object.keys(masked.all), split: sp.split, pre: sp.pre, masked: maskHit, long: Object.values(masked.all).some(t => t.length > 3000),
+        flags: scanPrivate(text), exists: (have || []).includes(id), on: !(have || []).includes(id) });
+    };
+    Object.entries(dbs).forEach(([k, f]) => {
+      const R = csvRows(f.text); if (R.length < 2) return;
+      const H = R[0].map(h => String(h).trim()), dbId = nzIdOf(nzBase(f.path)) || nzHash(f.path);
+      const ti = Math.max(0, H.findIndex(h => /^(name|title|이름|제목|상황|템플릿\s?이름)$/i.test(h))), ci = H.findIndex(h => NZ_COL_CAT.test(h));
+      const langCols = H.map((h, i) => [langHead(h), i]).filter(x => x[0]), txtCols = H.map((h, i) => NZ_COL_TXT.test(h) ? i : -1).filter(i => i >= 0);
+      const folder = k;   // 표의 줄 페이지는 "표 이름/" 폴더에
+      const rowMds = F.filter(x => /\.md$/i.test(x.path) && dirKey(x.path) === folder);
+      const seen = {};
+      R.slice(1).forEach(r => {
+        const title = String(r[ti] || "").trim(); if (!title) return;
+        const md = rowMds.find(x => !used.has(x.path) && parseMd(x, true).title === title);
+        const catProp = ci >= 0 ? r[ci] : "";
+        if (md) { used.add(md.path); const p = parseMd(md, true); push({ title, md: p.md, catProp: catProp || Object.entries(p.props).find(([h]) => NZ_COL_CAT.test(h))?.[1], path: md.path, nid: nzIdOf(nzBase(md.path)) }); return; }
+        let split = null;
+        if (langCols.length) { const b = {}; langCols.forEach(([l, i]) => { const t = mdPlain(r[i] || ""); if (t) b[l] = b[l] ? b[l] + "\n\n" + t : t; }); if (Object.keys(b).length) split = { body: b, split: langCols.length > 1, pre: false }; }
+        const md2 = txtCols.map(i => r[i] || "").filter(Boolean).join("\n\n");
+        push({ title, md: md2, split, catProp, path: f.path + "/" + title, nid: dbId.slice(0, 16) + "_" + nzHash(title + "#" + (seen[title] = (seen[title] || 0) + 1)) });
+      });
+    });
+    F.filter(f => /\.md$/i.test(f.path) && !used.has(f.path)).forEach(f => {
+      const inDb = !!dbs[dirKey(f.path)], p = parseMd(f, inDb);
+      push({ title: p.title, md: p.md, catProp: Object.entries(p.props).find(([h]) => NZ_COL_CAT.test(h))?.[1], path: f.path, nid: nzIdOf(nzBase(f.path)) });
+    });
+    return { items: out, skipped };
+  }
   OPS.Tpl = { COL, CATS, LANGS, BLDS, AUTO, MANUAL, LEGACY, SLOTS, DATE_SLOTS, PIN_MAX, HIST_MAX, KIND_NAME,
-    hasBld, bodyOf, langsOf, bldsOf, slotsIn, varsIn, fmtDate, fill, pickStay, match, pinned, lint, cleanTpl, cleanVar, addHist, varVal };
+    hasBld, bodyOf, langsOf, bldsOf, slotsIn, varsIn, fmtDate, fill, pickStay, match, pinned, lint, cleanTpl, cleanVar, addHist, varVal,
+    mdPlain, splitLangs, catGuess, scanPrivate, replaceIn, csvRows, fromNotion, nzStrip };
 })();

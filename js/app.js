@@ -2382,7 +2382,36 @@
     const ki = k => { const i = ASG_KINDS.indexOf(k); return i < 0 ? 9 : i; };
     return L.slice().sort((a, c) => ki(a.kind) - ki(c.kind) || (!asgTypeOf(a)) - (!asgTypeOf(c)) || asgTypeOf(a).localeCompare(asgTypeOf(c)) || a.r.no.localeCompare(c.r.no, "ko", { numeric: true }));
   }
-  function ctSync() {   // 0041 전: 올린 시각 · 아직 안 올림. 0041 뒤 같은 자리에 "반영 n분 전 · 바뀐 방 n" · 멈춤 띠(설계 0041 9장)
+  // [web] 2026-12-09 0041 청소표 자동 반영 줄(결정 39 "마지막 반영 n분 전 · 실패" 멈춤 경고 필수, 설계 0041 9장).
+  //   서버 상태(sync_state, 0041 — 직원도 읽기 가능 · 파일 id 칸은 권한 없음)를 1분에 한 번 읽는다. 0041 전(표 없음) · 읽기 실패면 예전 줄 그대로.
+  //   정상: "청소표 자동 반영 3분 전 · 바뀐 방 2". 마지막 성공 15분 넘음 · 3번 연속 실패: 빨간 줄 + 원인(서버가 만든 글 — 시트 값 없음) + "청소표 올리기로 이어 가기".
+  const SYNC_STALE = 15 * 60000;
+  async function loadSync() {
+    if (!OPS.SB || st.syncBusy) return;
+    st.syncBusy = true;
+    try {
+      const { data, error } = await OPS.SB.from("sync_state").select("last_ok_at, last_try_at, last_code, last_msg, fail_streak, rooms_changed, sheet_date").eq("source", "clean").maybeSingle();
+      st.sync = error ? { none: true, at: Date.now() } : { row: data || null, at: Date.now() };
+    } catch (e) { st.sync = { none: true, at: Date.now() }; }
+    st.syncBusy = false; soon();
+    clearTimeout(st.syncTimer);   // 「청소 · 재실」을 펴 둔 동안은 1분마다 새로(분 숫자 · 멈춤 줄이 저절로 바뀌게)
+    st.syncTimer = setTimeout(() => { if (st.tab === "svc" && !document.hidden) loadSync(); }, 60000);
+  }
+  function syncLine() {   // 자동 반영 상태 줄. 없으면 ""(예전 줄을 씀)
+    if (!st.sync || Date.now() - st.sync.at > 60000) loadSync();
+    const r = st.sync && st.sync.row;
+    if (!r || st.rdate !== OPS.ymd(Date.now())) return "";
+    const ok = r.last_ok_at ? Date.parse(r.last_ok_at) : 0, age = Date.now() - ok;
+    if (ok && age <= SYNC_STALE && (r.fail_streak || 0) < 3) {   // 한두 번 실패(구글 순간 오류)는 빨간 줄 없이 — 15분(3번) 넘으면 멈춤
+      const m = Math.max(0, Math.round(age / 60000));
+      return `<p class="ctsync" role="status">📄 청소표 자동 반영 <b>${m ? m + "분 전" : "방금"}</b>${r.rooms_changed ? ` · 마지막에 바뀐 방 ${r.rooms_changed}` : ""}</p>`;
+    }
+    if (!ok && !r.fail_streak) return "";   // 아직 한 번도 돌지 않음(연동 전) — 예전 줄
+    const why = r.fail_streak && r.last_msg ? esc(String(r.last_msg).slice(0, 140)) : "자동 반영 소식이 없습니다(청소표 스크립트 확인)";
+    return `<p class="ctsync bad" role="alert">⚠️ <b>청소표 자동 반영 멈춤</b> · 마지막 성공 ${ok ? esc(hm(ok)) : "없음"} · ${why} — 그동안은 청소표를 올려서 이어 가세요</p>`;
+  }
+  function ctSync() {   // 0041 전: 올린 시각 · 아직 안 올림. 0041 뒤 같은 자리에 "자동 반영 n분 전 · 바뀐 방 n" · 멈춤 줄(설계 0041 9장)
+    const sl = syncLine(); if (sl) return sl;
     const dd = dayDoc(st.rdate) || {}, c = (dd.src || {}).clean;
     if (sheetMissing()) return `<p class="ctsync warn" role="status">📄 <b>오늘 청소표 아직 안 올림</b> · 올리면 담당 · 청소 종류가 바로 표에 들어옵니다</p>`;
     return `<p class="ctsync" role="status">📄 ${c ? `청소표 올림 <b>${esc(hm(c.at).split(" ")[1] || hm(c.at))}</b>` : "청소표 없음 — 예약표 기준"}</p>`;

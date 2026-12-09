@@ -2,6 +2,7 @@
 //   ① 기준표가 없을 때: 재고 화면 "인스펙 항목 없음" · 룸메이드 화면은 예전 그대로(인스펙 창 안 뜸)
 //   ② 기준표(키핑 부서장): 붙여넣기 → 한 줄 = 한 항목 · "청소 전" = 「퇴실 · 청소 시작 때」 미리 고름 · 구역 · 가는 곳이 비면 저장 막힘 → 저장 → [인스펙 켜기]
 //   ③ 프론트는 고칠 수 없음(칸 없음 · 서버 규칙 흉내 0031이 거절)
+//   ⑧-A 남의 방(결정 146): [인스펙 ▶] 숨김 · 화면 밖에서 눌러도 창 안 열림 · [이 방 내가 할게요] 뒤에는 나옴
 //   ④ 재실 청소(룸메이드 단순 화면 · 휴대폰): [청소 완료] → 인스펙 창 → 다 누르기 전에는 맨 아래 단추 꺼짐 → [X] 시설 항목 = 바로 시설 수리 업무 → [취소] = 업무 취소 → 다시 [X] → [✔ 청소 완료] = 완료 + 점검이 한 번에 저장
 //   ⑤ 퇴실 청소: [▶ 시작] → 시작 전 확인(분실물 [발견] → [등록]) → [✔ 끝] → [인스펙 ▶] · "인스펙 n/m · 이어 하기"(새로 고쳐도 남음) → 키핑 메모 · 글 적기 → [✔ 입실 가능]
 //   ⑥ 퇴실 청소 + 시설 문제: 맨 아래 단추 = [✔ 인스펙 끝](인스펙만 저장) → 줄은 "수리 중 · 부서장 확인"
@@ -235,6 +236,41 @@ const PASTE = ['번호\t점검 내역\t점검(O)', '1\t가짜 현관 신발장 �
   const hist = await P.evaluate(() => { const li = [...document.querySelectorAll('#rhBox .rhist li')].find(x => /인스펙/.test(x.textContent)); return li ? li.textContent.replace(/\s+/g, ' ').trim() : ''; });
   rec('⑧-1 [객실 기록으로] → 청소 줄: "… 인스펙 문제 1건(키핑 1) 보기"', /청소/.test(hist) && /인스펙 문제 1건\(키핑 1\)/.test(hist) && /보기/.test(hist), hist.slice(0, 160));
   await closeDlg(P);
+
+  // ⑧-A 남의 방(대표 결정 146 — 룸메이드는 담당이 정해진 남의 방은 보기만): [인스펙 ▶]도 숨기고, 화면 밖에서 눌러도 창이 안 열린다. [이 방 내가 할게요] 뒤에는 나온다
+  const O3 = info.out.filter(x => x.startsWith('main-') && ![O1, O2].includes(x))[0] || '';
+  const ow = await open(b, { role: 'hk', mobile: true, time: D + 'T15:00:00+09:00' });
+  const dataP = await P.evaluate(() => { const o = {}; ['roomSvc', 'linenCfg', 'property', 'tasks'].forEach(c => { o['opsFrame:v1:' + c] = localStorage.getItem('opsFrame:v1:' + c) || '{}'; }); return o; });
+  await ow.page.evaluate(d => { for (const k in d) localStorage.setItem(k, d[k]); }, dataP); await ow.page.reload(); await ow.page.waitForTimeout(900); await closeDlg(ow.page);
+  await prep(ow.page, [['FO', 'checkout', O3], ['HK', 'setAsg', O3, '최두리', 'u-d'], ['HK', 'start', O3], ['HK', 'cleaned', O3]]);
+  await ow.page.evaluate(() => {   // 개인 계정 룸메이드(가짜 계정 · 가짜 이름) — ui-own-room과 같은 흉내
+    const roster = [['u-t1', '오본관', 'HK'], ['u-c', '박하나', 'HK'], ['u-d', '최두리', 'HK'], ['u-f', '이프론', 'FO']].map(([user_id, name, code]) => ({ user_id, name, active: true, departments: { code } }));
+    const q = { select() { return q; }, eq() { return Promise.resolve({ data: roster }); }, order() { return Promise.resolve({ data: [] }); }, in() { return Promise.resolve({ data: [] }); } };
+    window.OPS.SB = { from: () => q };
+    window.OPS.Auth = Object.assign({ kind: 'personal', dept: 'HK', role: 'staff', owner: false, head: false, lead: false, admin: false, allowed: ['HK'], lock() {} }, { uid: 'u-c', name: '박하나', title: '룸메이드' });
+    const n = document.getElementById('myName'); if (n) n.value = '박하나';
+  });
+  const repaint = async () => { await ow.page.evaluate(async () => { const g = window.__guardRole; window.__guardRole = 'MG'; await window.OPS.Store.set('ooo', 'zz-0', { on: false, roomId: 'zz-0', at: Date.now() }); window.__guardRole = g; }); await ow.page.waitForTimeout(600); await closeDlg(ow.page); };
+  await repaint();
+  await tap(ow.page, '#fsView .fsduty [data-duty="start"][data-dutyb="main"]'); await ow.page.waitForTimeout(800); await closeDlg(ow.page);   // 개인 계정은 근무 동(본관)을 골라야 방이 보인다
+  await repaint();   // 첫 그리기가 계정 목록을 불러오고, 그다음 그리기부터 남의 방 판정이 된다
+  const allO = ow.page.locator('[data-fsall="1"]'); if (await allO.count()) { await allO.first().click(); await ow.page.waitForTimeout(500); }
+  const rowO = () => ow.page.evaluate(id => { const r = document.querySelector(`[data-fsrow="${id}"]`); return r ? { cls: r.className, t: r.innerText.replace(/\s+/g, ' ').trim(), acts: [...r.querySelectorAll('[data-svc]')].map(x => x.dataset.svc), insp: r.querySelectorAll('[data-insp]').length } : null; }, O3);
+  let ro = await rowO();
+  rec('⑧-A1 남의 방(청소 끝 · 인스펙 대기): [인스펙 ▶] 없음 · [이 방 내가 할게요]만 · "최두리 담당"', !!O3 && ro && ro.insp === 0 && ro.acts.join() === 'takeover' && /최두리 담당/.test(ro.t), ro ? `${ro.acts} · 인스펙 단추 ${ro.insp} | ${ro.t.slice(0, 80)}` : `줄 없음(${O3})`);
+  await ow.page.evaluate(id => { const x = document.createElement('button'); x.type = 'button'; x.dataset.insp = id; x.id = 'qaInspX'; x.textContent = 'x'; document.getElementById('fsView').appendChild(x); x.click(); }, O3); await ow.page.waitForTimeout(400);
+  const blkO = { open: (await dlgOf(ow.page).catch(() => ({ open: false }))).open, toast: await toastT(ow.page) };
+  rec('⑧-A2 화면 밖에서 남의 방 인스펙을 눌러도 창이 안 열림 + 안내("…님 담당입니다. [이 방 내가 할게요]를 먼저…")', !blkO.open && /최두리님 담당입니다/.test(blkO.toast) && /이 방 내가 할게요/.test(blkO.toast), JSON.stringify(blkO));
+  await ow.page.evaluate(() => { const x = document.getElementById('qaInspX'); if (x) x.remove(); });
+  await tap(ow.page, `[data-fsrow="${O3}"] [data-svc="takeover"]`); await ow.page.waitForTimeout(800); await closeDlg(ow.page);
+  ro = await rowO(); const dO = await svcDoc(ow.page, O3);
+  rec('⑧-A3 [이 방 내가 할게요] 1번 → 담당 = 나 → [인스펙 ▶]이 나옴', dO && dO.asg && dO.asg.to === 'u-c' && ro && ro.insp === 1 && !ro.acts.includes('takeover'), ro ? `asg=${dO && dO.asg && dO.asg.to} · 인스펙 단추 ${ro.insp} · ${ro.acts}` : '줄 없음');
+  await tap(ow.page, `[data-fsrow="${O3}"] [data-insp]`); await ow.page.waitForTimeout(500);
+  const opO = await dlgOf(ow.page).catch(() => ({ open: false }));
+  rec('⑧-A4 내 방이 된 뒤 [인스펙 ▶] → 인스펙 창이 열림', opO.open && /인스펙/.test(opO.h) && opO.rows.length > 0, `${opO.h} · 항목 ${opO.rows ? opO.rows.length : 0}`);
+  await closeDlg(ow.page);
+  const violO = await ow.page.evaluate(() => (window.__guardViol || []).length);
+  rec('⑧-A5 남의 방 시험 중 서버 규칙 흉내가 거절한 것 0건 · 화면 오류 없음', violO === 0 && errs(ow.log).length === 0, `거절 ${violO}건 · 오류 ${errs(ow.log).slice(0, 2).join(' / ') || '0건'}`);
 
   // ⑨ 끄기 → 예전 그대로
   page.on('dialog', () => {});

@@ -2027,6 +2027,7 @@ table.ct tr.ctsub{display:none}.ctmo{display:none}.ctgoc{white-space:nowrap}
 .al li{padding:10px 0;border-bottom:1px solid var(--line);display:grid;gap:4px}
 .al .al-h{font-size:15px;line-height:1.5;overflow-wrap:anywhere}
 .al .al-c{font-size:13.5px;color:var(--muted);line-height:1.5;overflow-wrap:anywhere}
+.al .al-w{font-size:13.5px;color:var(--muted);line-height:1.5}
 .al .btn.sm{justify-self:start;min-height:44px}
 .al li.al-x{opacity:.65}.al li.al-u .al-h{color:var(--accent)}
 /* [web] 2026-12-08 최근 내 기록 [되돌리기](web/mine.js, 0039 · 0047) — 서버에 없으면 빈 자리(아무것도 안 그림) */

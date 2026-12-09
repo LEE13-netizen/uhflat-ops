@@ -39,12 +39,14 @@ begin
       ('hkh', '{"daily":false,"clean":false,"sdb":false,"month":false,"read":false,"write":false}'::jsonb)) t(a, b) loop
     case k when 'fo' then perform pg_temp.who(fo); when 'foh' then perform pg_temp.who(mn); when 'leg' then perform pg_temp.who(leg, '{"dept":"FO"}');
            when 'hk' then perform pg_temp.who(hk); else perform pg_temp.who(hkh); end case;
+    -- 0046(결정 66, 0042 범위)을 적용한 DB: 키핑 부서장은 청소 단가 · 업체 · 허용차를 읽기만 한다(고치기 · 정산 종류는 그대로)
+    if k = 'hkh' and exists (select 1 from pg_policy where polname = 'settle config read' and pg_get_expr(polqual, polrelid) like '%linen_cfg_ok%') then want := want || '{"read":true,"tol":true}'::jsonb; end if;
     ok := private.settle_kind_ok('daily') = (want ->> 'daily')::boolean and private.settle_kind_ok('clean') = (want ->> 'clean')::boolean
       and private.settle_kind_ok('sdb') = (want ->> 'sdb')::boolean and private.settle_kind_ok('month') = (want ->> 'month')::boolean;
     select count(*) into n from public.settle_config where key = 'clean_vendor';
     ok := ok and (n = 1) = (want ->> 'read')::boolean;
     select count(*) into n from public.settle_config where key = 'tolerance';                 -- 허용차 = 일일 정산이 읽음
-    ok := ok and (n = 1) = (want ->> 'daily')::boolean;
+    ok := ok and (n = 1) = coalesce((want ->> 'tol')::boolean, (want ->> 'daily')::boolean);
     select count(*) into n from public.settle_config where key = 'expedia_rate';              -- 월 정산 전용 키 = 상세 등급만
     ok := ok and (n = 1) = (want ->> 'month')::boolean;
     begin

@@ -4,6 +4,8 @@
    - 서버에 audit_list가 없으면(0039 운영 적용 전) 메뉴 단추를 만들지 않는다(빈 단추 금지)
    - [되돌리기](결정 35 = 가): 누른 본인 · 그 줄을 누른 사람 부서의 부서장 · OWNER에게만 보인다. 미리 보기(방법 · 함께 저장한 기록 수) → 확인 → 되돌림.
      서버(audit_undo, 누른 사람 권한)가 권한 · 충돌("그 뒤에 ○○님이 바꿈")을 다시 판정하고, 못 하면 이유를 그대로 보여 준다
+   - 줄 = 업무 문장(2026-12-09 대표 지적 "로그 기록이 현재 코드로 남아 업무 내용으로 남아야하는데"): "본관 1201호 청소 완료" + "칸 이름: 전 → 후"를 한국어로.
+     칸 이름 · 내부 값 → 한국어 사전은 이 파일 한 곳(F · SUB · CODE). 사전에 없는 칸은 "기타 변경(칸 이름)"으로 보인다. 서버 기록 · DB 규칙은 그대로(화면에서만 바꿔 읽음)
    - CSV: 공통 함수 web/csv.js(개인 계정만 · 최대 1년). 메모는 감사 기록에 남은 "가린 글" 그대로, 손님 정보 칸은 원래 값이 없다
    - 계정 동작(로그인 · 직원 관리, audit_logs)은 지금처럼 「직원·권한 → 감사 로그」 탭(OWNER) */
 (function (G) {
@@ -28,18 +30,179 @@
 
   const who = r => r.actor_name || (r.actor_kind === "legacy" ? "공용 계정(" + (DEPT[r.actor_dept] || r.actor_dept || "") + ")" : r.actor_kind === "system" ? "시스템" : "알 수 없음");
   const at = (o, p) => p.split(".").reduce((x, k) => (x && typeof x === "object" ? x[k] : undefined), o);
-  function show(v) {
-    if (v === undefined) return "(없음)";
-    if (v === null) return "(비움)";
-    if (v && typeof v === "object" && v._m) return v.t != null ? "“" + v.t + "”" : "바뀜(값 기록 안 함)";
-    if (typeof v === "object") { const s = JSON.stringify(v); return s.length > 60 ? s.slice(0, 57) + "…" : s; }
-    return String(v);
+  // ───────── 업무 문장(2026-12-09 대표 지적 "로그 기록이 현재 코드로 남아 업무 내용으로 남아야하는데") ─────────
+  //   줄 머리 = 업무 문장("본관 1201호 청소 완료"), 그 아래 = "칸 이름: 전 → 후"를 한국어로.
+  //   칸 이름 · 내부 값 → 한국어 이름은 아래 사전 한 곳(원칙 4). 새 칸이 생기면 여기에 한 줄 보탠다.
+  //   사전에 없는 칸은 숨기지 않고 "기타 변경(칸 이름)"으로 보인다(기록이 사라져 보이면 안 된다)
+  const RID = /^([a-z][a-z0-9]{0,11})-(\d{1,5})$/, BLD0 = { main: "본관", annex: "신관" };
+  const blds = () => { try { const X = G.OPS_ROOMS, L = X && X.blds && X.blds(); if (L && L.length) return L; } catch (e) {} return Object.keys(BLD0).map(id => ({ id, name: BLD0[id] })); };
+  function roomName(id) {
+    if (!id) return "";
+    try { const X = G.OPS_ROOMS, n = X && X.name && X.name(id); if (n) return n; } catch (e) {}
+    const m = RID.exec(String(id)); if (!m) return String(id);
+    return (BLD0[m[1]] ? BLD0[m[1]] + " " : "") + m[2] + "호";
   }
-  // 바뀐 칸 "전 → 후"(이력 배열 log · hist · edits는 "이력 한 줄"로만)
-  function changes(r) {
-    if (r.too_big) return [(r.paths || []).length + "칸 바뀜(큰 저장 — 값은 판으로 보관)"];
-    return (r.paths || []).slice(0, 6).map(p => /^(log|hist|edits)$/.test(p) ? "이력 한 줄 덧붙음" : p + ": " + show(at(r.before, p)) + " → " + show(at(r.after, p)))
-      .concat((r.paths || []).length > 6 ? ["… 외 " + ((r.paths || []).length - 6) + "칸"] : []);
+  // 시스템이 붙이는 칸(누가 · 언제는 줄 머리에 이미 있음) — 줄로 보이지 않는다
+  const HIDE = new Set(["id", "at", "by", "uid", "byUid", "role", "propertyId", "updatedAt", "createdAt", "createdBy", "createdUid", "createdRole", "date", "roomId", "room_id", "b", "building", "no",
+    "part", "log", "hist", "edits", "src", "personal", "parentId", "carryCount", "photoAt", "photoBy", "photoUid", "photoRole", "toBuilding", "toRoomId", "offAt", "offBy", "taskId", "shiftStart",
+    "version", "updated_at", "updated_by", "branch_id", "basis", "rule", "left", "other_left", "startedAt", "doneAt", "assignee", "fromDept"]);
+  const SUBHIDE = new Set(["at", "by", "uid", "role", "n", "h", "ln", "m", "from", "to", "len", "hist"]);
+  // 도장 · 묶음 안의 칸 이름("" = 이름 없이 값만)
+  const SUB = { name: "", text: "", time: "", window: "", kinds: "", via: "", kind: "", type: "", why: "사유", note: "메모", items: "메모", memo: "메모", small: "작은 수건", large: "큰 수건", bed: "침구",
+    dirty: "더티룸", rtype: "객실구분", rc: "걷음", partial: "일부만", tasks: "열려 있던 업무", noRet: "복귀 모름", file: "파일", off: "해제", days: "요일", big: "큰 수건", mode: "방식" };
+  // 칸 이름 → 한국어(모음마다, 없으면 공통 _)
+  const F = {
+    _: { status: "상태", memo: "메모", why: "사유", note: "메모", title: "제목", detail: "내용", name: "이름", dept: "부서", toDept: "받는 부서", items: "품목", photo: "사진", priority: "우선순위",
+      category: "분류", kind: "종류", room: "객실", start: "시작", nights: "박수", text: "글", due: "희망 시각", urgent: "급함", method: "전달 방법", type: "구분", ack: "확인", hkAck: "키핑 확인", foAck: "프론트 확인" },
+    roomSvc: { done: "청소 완료", start: "청소 시작", cleaned: "청소 끝(점검 대기)", co: "퇴실 완료", hkAck: "키핑 확인", foAck: "프론트 확인(입실 가능)", foCoAck: "프론트 확인(키핑 퇴실 확인)", sent: "재실 안내 보냄",
+      reply: "재실 요청 · 회신", memo: "추가 내용", asg: "담당", kindSet: "청소 종류", stillIn: "손님 아직 있음", late: "레이트 체크아웃", ext: "연장(오늘 청소 없음)", prio: "우선 준비", pwGiven: "비번 제공 표시",
+      pwTask: "비번 변경 업무 연결", vip: "VIP 지정", vipOk: "VIP 인스펙", defectOk: "하자 있는 채 입실 가능", reqTime: "청소 요청 시간" },
+    tasks: { title: "제목", detail: "내용", room: "객실", toDept: "담당 부서", priority: "우선순위", category: "분류", dueAt: "기한", status: "상태", kind: "업무 종류", ack: "확인", toRoom: "옮길 객실" },
+    taskEvents: { action: "동작", field: "고친 칸", note: "메모" },
+    deliveries: { items: "품목", tasks: "할 일", other: "기타 요청", method: "전달 방법", guestIn: "손님 재실", urgent: "급함", due: "희망 시각", go: "가는 중", done: "불출 완료", fail: "불출 불가", cancel: "취소", reopened: "다시 열기" },
+    stock: { big: "큰 수건", small: "작은 수건", dry: "건조 중 메모" },
+    lostFound: { item: "물건", place: "보관 위치", status: "상태", photo: "사진", photoDel: "사진 지움" },
+    ooo: { on: "판매 중지", why: "사유", offWhy: "해제 사유" },
+    roomNotes: { FO: "프론트 비고", HK: "키핑 비고", FM: "시설 비고" },
+    handovers: { memo: "메모", why: "이유", leftTotal: "남긴 일(건)", toAt: "받을 근무 시작", dept: "부서", other: "다른 몫" },
+    handoffs: { items: "넘겨받은 일", hv: "받은 인수인계", proxy: "다른 동 대신 받음", dept: "부서" },
+    duty: { type: "구분", name: "이름", dept: "부서" },
+    roomDays: { assign: "담당(청소표)", cleanSheet: "청소 종류(청소표)", requests: "청소 요청(청소표)", cleanType: "객실구분(청소표)", rooms: "객실 상태(예약표)" },
+    manualStays: { start: "입실일", nights: "박수", memo: "메모" },
+    linenCfg: { sets: "인실별 기본 수량", types: "타입별 인실", short: "타입 짧은 이름" },
+    settings: { propertyName: "지점 이름", dayStart: "주간 근무 시작", nightStart: "야간 근무 시작", pwDept: "비번 변경 담당 부서", stayCycle: "재실 전체 청소 주기(일)", forceDays: "장기 투숙 점검(일)", stayPolicy: "재실 청소 방식",
+      stayWin: "재실 청소 시간대", categories: "이슈 분류", excl: "운영 제외 객실", bothB: "두 동 함께 보기" },
+    "public.guest_info": { name: "예약자명", res_no: "예약번호", phone1: "연락처(주)", phone2: "연락처(보조)", phone1_src: "연락처(주) 출처", phone2_src: "연락처(보조) 출처", ci_date: "입실일", plan_out: "퇴실 예정일",
+      co_at: "퇴실 처리", noshow_at: "노쇼 처리" }
+  };
+  // 내부 값 → 한국어
+  const CODE = { stayPolicy: { default: "기본 정비(거절만 입력)", request: "요청한 방만" }, mode: { memo: "메모만", req: "요청 때만", days: "요일마다", daily: "매일", std: "기본값", edit: "고침" }, type: { start: "근무 시작", end: "근무 끝", time: "시간 지정", refuse: "청소 안 함", none: "무응답" }, phone1_src: { resv: "예약표", clean: "청소표", manual: "직접 입력" }, phone2_src: { resv: "예약표", clean: "청소표", manual: "직접 입력" } };
+  // 새 기록(추가)에서 보일 칸 — 나머지는 문장에 이미 들어 있거나 빈 기본값
+  const INS = { tasks: ["kind", "toDept", "priority", "category", "dueAt", "detail", "toRoom"], deliveries: ["items", "tasks", "other", "method", "due", "urgent", "guestIn"], lostFound: ["item", "place"], duty: [],
+    handovers: ["memo", "why", "leftTotal"], handoffs: ["items"], taskEvents: ["note"], manualStays: ["memo"], ooo: ["why"], stock: ["big", "small", "dry"] };
+  const NOVAL = "(값은 남기지 않음)";   // 손님 이름 · 예약번호 · 연락처 칸(0028 조건 3) — 바뀌었다는 것만 남는다
+  const sp = p => { const i = String(p).indexOf("."); return i < 0 ? [String(p), null] : [p.slice(0, i), p.slice(i + 1)]; };
+  const isTime = (k, v) => typeof v === "number" && (v > 1e12 || (v > 1e11 && /At$|^at$/.test(k || "")));
+  const cut = s => (s.length > 80 ? s.slice(0, 77) + "…" : s);
+  function val(v, k, col) {
+    if (v === undefined || v === null || v === "") return "";
+    if (typeof v === "object" && v._m) return v.t != null ? (v.t === "" ? "" : "“" + v.t + "”") : v.n === 0 ? "" : NOVAL;
+    if (typeof v === "boolean") return v ? "예" : "아니오";
+    if (typeof v === "number") return isTime(k, v) ? fmt(new Date(v).toISOString()) : String(v);
+    if (typeof v === "string") {
+      if (/^(dept|role)$|Dept$/.test(k || "") && DEPT[v]) return DEPT[v];
+      if (k === "kind" && col === "tasks" && OPS.kindName) return OPS.kindName(v);
+      if (k === "method" && OPS.Desk && OPS.Desk.methodName) return OPS.Desk.methodName(v) || v;
+      if (CODE[k] && CODE[k][v]) return CODE[k][v];
+      if (RID.test(v)) return roomName(v);
+      if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v)) return fmt(v);
+      return cut(v);
+    }
+    if (Array.isArray(v)) {
+      if (!v.length) return "";
+      if (k === "days" && v.every(x => typeof x === "number")) return v.map(x => "일월화수목금토"[x] || x).join(" · ");
+      return v.every(x => x === null || typeof x !== "object") ? v.slice(0, 6).map(x => val(x, k, col)).filter(Boolean).join(" · ") + (v.length > 6 ? " 외 " + (v.length - 6) : "") : v.length + "건";
+    }
+    const ks = Object.keys(v); if (!ks.length) return "";
+    if ((k === "items" || k === "tasks") && col === "deliveries" && OPS.Desk && OPS.Desk.itemName) return ks.filter(x => v[x]).map(x => OPS.Desk.itemName(x) + (v[x] === true ? "" : " " + v[x])).join(" · ");
+    if (ks.every(x => RID.test(x) || x.indexOf("fix:") === 0)) return ks.length + "실";   // 방마다 한 칸인 묶음(담당 · 청소 종류)은 방 수로
+    const parts = [];
+    ks.forEach(s => {
+      if (SUBHIDE.has(s)) return;
+      const n = SUB[s] != null ? SUB[s] : "기타(" + s + ")";
+      if (v[s] === true) { parts.push(n || "예"); return; }
+      if (v[s] === false) return;
+      const t = val(v[s], s, col); if (t) parts.push(n ? n + " " + t : t);
+    });
+    if ("at" in v && ("by" in v || "uid" in v)) return cut(parts.join(" · ")) || "기록함";   // 도장: 누가 · 언제는 줄 머리에 있다
+    return cut(parts.join(" · ")) || ks.length + "칸";
+  }
+  function fname(col, p) {
+    const [a, b] = sp(p), D = F[col] || {}, C = F._;
+    if (D[p] != null) return D[p];
+    if (a.indexOf("fix:") === 0) return roomName(a.slice(4)) + " 고정 청소 규칙";
+    if (RID.test(a)) return roomName(a) + (b != null && SUB[b] ? " " + SUB[b] : b != null && SUB[b] == null ? " 기타(" + b + ")" : "");
+    const top = D[a] != null ? D[a] : C[a];
+    if (b == null) return top != null ? top : "기타 변경(" + a + ")";
+    if (RID.test(b)) return roomName(b) + " " + (top != null ? top : "기타 변경(" + a + ")");   // 방마다 한 칸(담당 · 청소 종류)
+    if (a === "ack" && DEPT[b]) return DEPT[b] + " 확인";
+    if (top == null) return "기타 변경(" + p + ")";
+    return SUB[b] != null ? (SUB[b] ? top + " " + SUB[b] : top) : top + " 기타(" + b + ")";
+  }
+  // 바뀐 내용 "칸 이름: 전 → 후"(이력 배열 · 시스템 칸은 뺀다). skip = 문장에 이미 들어간 칸
+  function changes(r, skip, head) {
+    const P = r.paths || [], col = r.col || r.tbl || "";
+    if (r.too_big) return ["여러 칸이 한꺼번에 바뀜(" + P.length + "칸 — 값은 저장 판으로 보관)"];
+    const ins = r.op === "insert", only = ins && INS[r.col], out = [];
+    (only ? P.slice().sort((x, y) => only.indexOf(sp(x)[0]) - only.indexOf(sp(y)[0])) : P).forEach(p => {
+      const [a, b] = sp(p);
+      if (HIDE.has(a) || (b != null && SUBHIDE.has(b)) || (skip && skip.indexOf(a) >= 0) || (only && only.indexOf(a) < 0)) return;
+      const k = b != null ? b : a, nm = fname(col, p), bo = at(r.before, p), ao = at(r.after, p);
+      if (ins && ao === false) return;   // 새 기록의 "아니오"는 기본값
+      const bv = val(bo, k, col), av = val(ao, k, col);
+      if (!bv && !av) return;
+      if (!bv && av === "기록함" && head && head.indexOf(nm) >= 0) return;   // 문장이 이미 말한 도장("불출 완료" 아래 "불출 완료: 기록함")은 되풀이하지 않는다
+      if (bv === NOVAL || av === NOVAL) { out.push(nm + ": " + (bv && av ? "바뀜" : av ? "넣음" : "지움") + NOVAL); return; }
+      out.push(nm + ": " + (!bv ? av : !av ? bv + (r.op === "delete" ? "" : " → 지움") : bv + " → " + av));
+    });
+    return out.length > 6 ? out.slice(0, 6).concat("… 외 " + (out.length - 6) + "칸") : out;
+  }
+  // 줄 머리 문장. 돌려줌 { s: 문장, skip: 문장에 이미 들어가 아래 줄에서 뺄 칸 }
+  function say(r) {
+    const c = r.col, a = r.after || {}, b = r.before || {}, P = r.paths || [], tops = [...new Set(P.map(p => sp(p)[0]))].filter(k => !HIDE.has(k));
+    const has = k => P.some(p => p === k || p.indexOf(k + ".") === 0), on = k => has(k) && a[k] != null && a[k] !== false;
+    const rn = roomName(r.room), R = rn ? rn + " " : "", lab = String(r.label || "").replace(/^되돌리기: /, "");
+    let s = "", skip = [], m;
+    if (r.op === "note") s = lab;
+    else if (c === "roomSvc") s = R + lab;
+    else if (c === "tasks") {
+      if ((m = /^업무 만들기: ([\s\S]*)$/.exec(lab))) { s = R + "업무 등록: " + m[1]; skip = ["title", "status", "ack", "room"]; }
+      else if ((m = /^업무 상태: (.*?) → (.*?) \(([\s\S]*)\)$/.exec(lab))) { s = R + "업무 「" + m[3] + "」 " + m[1] + " → " + m[2]; skip = ["status", "ack"]; }
+      else { s = R + (r.op === "delete" ? "업무 지움" : tops.length === 1 && tops[0] === "ack" ? "업무 확인" : "업무 고침"); if (tops.length === 1 && tops[0] === "ack") skip = ["ack"]; }
+    } else if (c === "taskEvents" && r.op === "insert") {
+      const act = a.action || "기록", ft = [a.from, a.to].filter(x => x != null && x !== "").map(x => val(x, "", c));
+      s = "업무 이력 · " + act + (act === "수정" && a.field ? "(" + a.field + ")" : "") + (/사진/.test(act) || !ft.length ? "" : ": " + ft.join(" → "));
+    } else if (c === "deliveries") {
+      s = R + (r.op === "insert" ? "불출 요청" : r.op === "delete" ? "불출 요청 지움" : on("reopened") ? "불출 다시 열기" : on("cancel") ? "불출 취소" : on("fail") ? "불출 불가" : on("done") ? "불출 완료" : on("go") ? "불출 가는 중" : "불출 고침");
+      if (on("reopened")) skip = ["reopened", "done", "fail", "go"];
+    } else if (c === "duty" && r.op === "insert") s = (a.name ? a.name + " " : "") + (CODE.type[a.type] || "근무 기록") + (a.dept && DEPT[a.dept] ? "(" + DEPT[a.dept] + ")" : "");
+    else if (c === "handovers" && r.op === "insert") s = "인수인계 보냄" + (a.dept && DEPT[a.dept] ? "(" + DEPT[a.dept] + ")" : "");
+    else if (c === "handoffs" && r.op === "insert") s = "인수인계 받음 [확인했습니다]" + (a.dept && DEPT[a.dept] ? "(" + DEPT[a.dept] + ")" : "");
+    else if (c === "ooo" && has("on")) { s = R + (a.on ? "판매 중지 지정" : "판매 중지 해제"); skip = ["on"]; }
+    else if (c === "lostFound") {
+      if (r.op === "insert") s = R + "분실물 등록";
+      else if (r.op === "delete") s = R + "분실물 기록 지움";
+      else if (has("status")) { s = R + "분실물 상태: " + (val(b.status, "status", c) || "없음") + " → " + (val(a.status, "status", c) || "없음"); skip = ["status"]; }
+      else if (has("photo")) { s = R + (a.photo ? "분실물 사진 올림" : "분실물 사진 지움"); skip = ["photo"]; }
+      else s = R + "분실물 고침";
+    } else if (c === "roomNotes") { const d = tops.filter(k => DEPT[k]); s = R + (d.length ? d.map(k => DEPT[k]).join(" · ") + " " : "") + "객실 비고 " + (r.op === "delete" ? "지움" : "고침"); }
+    else if (c === "stock") s = "수건 재고 입력";
+    else if (c === "linenCfg") s = "린넨 기준표 고침" + (tops.length ? "(" + tops.map(k => F.linenCfg[k] || k).join(" · ") + ")" : "");
+    else if (c === "roomDays" && r.op === "update") {
+      const asg = P.filter(p => sp(p)[0] === "assign" && sp(p)[1]), rest = tops.filter(k => k !== "assign");
+      if (rest.some(k => k.indexOf("fix:") === 0)) s = roomName(rest.find(k => k.indexOf("fix:") === 0).slice(4)) + " 고정 청소 규칙 고침";
+      else if (rest.some(k => k === "cleanSheet" || k === "requests" || k === "cleanType")) s = "청소표 반영" + (asg.length ? "(담당 " + asg.length + "실 바뀜)" : "");
+      else if (rest.indexOf("rooms") >= 0) s = "예약표 반영";
+      else if (!rest.length && asg.length === 1) { const id = sp(asg[0])[1]; s = roomName(id) + " 담당 바뀜: " + (val(at(b, asg[0]), "name", c) || "없음") + " → " + (val(at(a, asg[0]), "name", c) || "없음"); skip = ["assign"]; }
+      else if (!rest.length && asg.length > 1) s = "청소 담당 " + asg.length + "실 바뀜";
+      else if (!rest.length && has("assign")) s = "청소 담당 반영(청소표)";
+      else s = lab;
+    } else if (c === "property") {
+      const rs = tops.filter(k => RID.test(k));
+      s = r.doc_id === "cleanRules" ? (rs.length === 1 ? roomName(rs[0]) + " " : rs.length > 1 ? rs.length + "실 " : "") + "고정 청소 규칙 " + (rs.length === 1 && at(a, rs[0] + ".off") === true ? "해제" : "고침")
+        : r.doc_id === "mix" ? "객실 구성(판매 · 비판매) 고침" : lab;
+    } else if (c === "manualStays") s = R + (r.op === "insert" ? "투숙 직접 추가" + (a.start ? "(" + a.start + (a.nights ? " · " + a.nights + "박" : "") + ")" : "") : r.op === "delete" ? "직접 넣은 투숙 지움" : "직접 넣은 투숙 고침");
+    else s = R + lab;
+    if (!s.trim()) s = lab || "저장";
+    return { s: (r.op === "undo" ? "되돌리기: " : "") + s, skip };
+  }
+  // "1201" · "본관 1201" · "main-1201" → 서버에 보낼 객실 조건(동을 알면 그 객실만, 모르면 호수로 찾기)
+  function roomArg(txt) {
+    const t = String(txt || "").trim(); if (!t) return {};
+    if (RID.test(t)) return { room: t };
+    const m = /^(\D*?)\s*(\d{1,5})\s*호?$/.exec(t); if (!m) return { q: t };
+    const w = m[1].trim(), B = blds(), hit = w ? B.find(x => x.name === w || x.id === w) : B.length === 1 ? B[0] : null;
+    return hit ? { room: hit.id + "-" + m[2] } : { q: "-" + m[2], no: m[2] };
   }
   function canUndo(r) {
     const me = A(); if (me.kind !== "personal") return false;
@@ -52,9 +215,17 @@
     if (f.per === "1") { const y = addDays(t, -1); return { from: y, to: y }; }
     return { from: addDays(t, -(+f.per > 0 ? +f.per - 1 : 0)), to: t };
   }
+  // 호수만 적어 찾은 경우(동을 모름): 서버가 호수로 넓게 찾아 주므로, 그 호수 방만 남기고 같이 적은 "찾을 말"은 문장에서 찾는다
+  function seen(rows) {
+    const ra = roomArg(st.f.room); if (!ra.no) return rows.slice();
+    const q = String(st.f.q || "").trim().toLowerCase();
+    return rows.filter(r => (!r.room || String(r.room).endsWith("-" + ra.no)) && (!q || (say(r).s + " " + changes(r).join(" ") + " " + (r.label || "")).toLowerCase().indexOf(q) >= 0));
+  }
   function params(extra) {
     const f = st.f, r = range(), p = { from: r.from, to: r.to, limit: 100 };
-    ["dept", "col", "room", "q", "uid"].forEach(k => { if (f[k]) p[k] = f[k]; });
+    ["dept", "col", "q", "uid"].forEach(k => { if (f[k]) p[k] = f[k]; });
+    const ra = roomArg(f.room);   // 호수만 적으면(동을 모름) 서버에는 호수로 찾게 하고, 같이 적은 "찾을 말"은 화면에서 거른다(keep)
+    if (ra.room) p.room = ra.room; else if (ra.q) p.q = ra.q;
     return Object.assign(p, extra || {});
   }
   async function rpc(fn, args) {
@@ -78,7 +249,7 @@
     const r = st.rows.find(x => String(x.id) === String(id)); if (!r) return;
     try {
       const pv = await rpc("audit_undo", { p_id: +id, p_confirm: false });
-      const lines = ["이 기록을 되돌립니다.", "", fmt(r.at) + " · " + who(r) + " · " + (r.label || ""), "방법: " + (METHOD[pv.method] || pv.method)];
+      const lines = ["이 기록을 되돌립니다.", "", say(r).s, fmt(r.at) + " · " + who(r), "방법: " + (METHOD[pv.method] || pv.method)];
       if (pv.siblings) lines.push("같은 때(±5초) 같은 사람이 함께 저장한 기록이 " + pv.siblings + "개 더 있습니다. 필요하면 차례로 되돌려 주십시오.");
       lines.push("", pv.note || "OPS 안의 기록만 되돌립니다.");
       if (!confirm(lines.join("\n"))) return;
@@ -96,9 +267,9 @@
         const got = (d && d.rows) || []; rows = rows.concat(got);
         if (got.length < 500) break; last = got[got.length - 1].id;
       }
-      const out = OPS.Csv.download({ kind: "audit", title: "감사 로그", from: r.from, to: r.to, rows: rows.slice().reverse(),
+      const out = OPS.Csv.download({ kind: "audit", title: "감사 로그", from: r.from, to: r.to, rows: seen(rows).reverse(),
         cols: [{ k: "at", h: "시각", v: x => fmt(x.at) }, { k: "who", h: "누가", v: who }, { k: "dept", h: "부서", v: x => DEPT[x.actor_dept] || x.actor_dept || "" },
-          { k: "action", h: "동작", v: x => x.label || "" }, { k: "room", h: "객실", v: x => x.room || "" }, { k: "change", h: "바뀐 칸 전 → 후", v: x => changes(x).join(" / ") },
+          { k: "say", h: "내용", v: x => say(x).s }, { k: "action", h: "동작", v: x => x.label || "" }, { k: "room", h: "객실", v: x => roomName(x.room) }, { k: "change", h: "바뀐 칸 전 → 후", v: x => ((S) => changes(x, S.skip, S.s))(say(x)).join(" / ") },
           { k: "undone", h: "되돌림", v: x => x.undone_by ? "되돌림됨(" + (x.undone_name || "") + " " + (x.undone_at ? fmt(x.undone_at) : "") + ")" : x.op === "undo" ? "되돌리기 기록" : "" }] });
       st.msg = "감사 로그 " + out.n + "줄을 CSV로 저장했습니다(엑셀에서 열기)."; st.err = false;
     } catch (e) { st.msg = e.message; st.err = true; }
@@ -109,28 +280,29 @@
     const box = document.getElementById("auditPanel"); if (!box || box.hidden) return;
     const f = st.f, me = A(), names = [...new Map(st.rows.filter(r => r.actor_uid).map(r => [r.actor_uid, who(r)])).entries()];
     if (f.uid && !names.some(n => n[0] === f.uid)) names.unshift([f.uid, "고른 사람"]);
-    const all = allOf(me);
+    const all = allOf(me), rows = seen(st.rows);
     const scope = all ? "이 지점 전체" : (DEPT[me.dept] || me.dept || "") + " 부서 기록(우리 부서 사람이 한 일 + 우리 부서 일을 다른 부서가 한 것)";
     box.innerHTML = `<div class="sp-head"><b>감사 로그</b><button type="button" class="x2" data-al="close" aria-label="닫기">×</button></div>
-      <section class="sp-card"><p class="sp-g"><b>① 찾기</b>(사람 · 날짜 · 객실) → <b>② 줄 확인</b>(누가 · 언제 · 무엇을 · 전 → 후) → <b>③ 필요하면 [되돌리기]</b>. 보는 범위: ${esc(scope)}.${me.owner ? " 로그인 · 직원 관리 기록은 「직원·권한 → 감사 로그」 탭." : ""}</p>
+      <section class="sp-card"><p class="sp-g"><b>① 찾기</b>(사람 · 날짜 · 객실) → <b>② 줄 확인</b>(무엇을 · 누가 · 언제 · 바뀐 내용) → <b>③ 필요하면 [되돌리기]</b>. 보는 범위: ${esc(scope)}.${me.owner ? " 로그인 · 직원 관리 기록은 「직원·권한 → 감사 로그」 탭." : ""}</p>
         <div class="sp-tabs" role="group" aria-label="기간">${PERIODS.map(([v, t]) => `<button type="button" data-alp="${v}" aria-pressed="${f.per === v}">${t}</button>`).join("")}</div>
         <form id="alF" class="sp-form" autocomplete="off">
           ${f.per === "x" ? `<label>시작 <input type="date" name="from" value="${esc(f.from || kday())}"></label><label>끝 <input type="date" name="to" value="${esc(f.to || kday())}"></label>` : ""}
           <label>사람 <select name="uid"><option value="">모두</option>${names.map(([u, n]) => `<option value="${esc(u)}" ${f.uid === u ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
           ${all ? `<label>부서 <select name="dept"><option value="">모두</option>${Object.keys(DEPT).map(d => `<option value="${d}" ${f.dept === d ? "selected" : ""}>${DEPT[d]}</option>`).join("")}</select></label>` : ""}
           <label>동작 종류 <select name="col"><option value="">모두</option>${COLS.map(([c, n]) => `<option value="${c}" ${f.col === c ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
-          <label>객실 <input name="room" value="${esc(f.room)}" maxlength="20" placeholder="예: main-1201"></label>
-          <label>찾을 말 <input name="q" value="${esc(f.q)}" maxlength="40" placeholder="동작 · 객실 · 문서"></label>
+          <label>객실 <input name="room" value="${esc(f.room)}" maxlength="20" placeholder="예: 1201 또는 본관 1201"></label>
+          <label>찾을 말 <input name="q" value="${esc(f.q)}" maxlength="40" placeholder="예: 청소 완료"></label>
           <button class="btn main" ${st.busy ? "disabled" : ""}>찾기</button>
           ${OPS.Csv && me.kind === "personal" ? `<button type="button" class="btn" data-al="csv" ${st.busy ? "disabled" : ""}>CSV 내려받기</button>` : ""}
         </form></section>
       ${st.msg ? `<p class="sp-msg ${st.err ? "err" : ""}">${esc(st.msg)}</p>` : ""}
-      <section class="sp-card">${st.busy && !st.rows.length ? `<p class="sp-g">불러오는 중…</p>` : !st.rows.length ? `<p class="sp-g">이 조건에 맞는 기록이 없습니다.</p>` :
-        `<ul class="al">${st.rows.map(r => `<li data-alid="${esc(r.id)}" class="${r.op === "undo" ? "al-u" : r.undone_by ? "al-x" : ""}">
-          <div class="al-h"><b>${esc(fmt(r.at))}</b> · ${esc(who(r))}${r.actor_dept ? ` <span class="sp-c">${esc(DEPT[r.actor_dept] || r.actor_dept)}</span>` : ""} · <b>${esc(r.label || "")}</b>${r.room ? ` · ${esc(r.room)}` : ""}</div>
-          <div class="al-c">${changes(r).map(c => `<div>${esc(c)}</div>`).join("")}</div>
+      <section class="sp-card">${st.busy && !st.rows.length ? `<p class="sp-g">불러오는 중…</p>` : !rows.length ? `<p class="sp-g">이 조건에 맞는 기록이 없습니다.</p>` :
+        `<ul class="al">${rows.map(r => { const S = say(r), C = changes(r, S.skip, S.s); return `<li data-alid="${esc(r.id)}" class="${r.op === "undo" ? "al-u" : r.undone_by ? "al-x" : ""}">
+          <div class="al-h"><b>${esc(S.s)}</b></div>
+          <div class="al-w">${esc(who(r))}${r.actor_dept ? ` <span class="sp-c">${esc(DEPT[r.actor_dept] || r.actor_dept)}</span>` : ""} · ${esc(fmt(r.at))}</div>
+          ${C.length ? `<div class="al-c">${C.map(c => `<div>${esc(c)}</div>`).join("")}</div>` : ""}
           ${r.undone_by ? `<div class="sx off">되돌림됨(${esc(r.undone_name || "")} · ${esc(r.undone_at ? fmt(r.undone_at) : "")})</div>` : ""}
-          ${canUndo(r) ? `<button type="button" class="btn sm" data-alundo="${esc(r.id)}">되돌리기</button>` : ""}</li>`).join("")}</ul>
+          ${canUndo(r) ? `<button type="button" class="btn sm" data-alundo="${esc(r.id)}">되돌리기</button>` : ""}</li>`; }).join("")}</ul>
         ${st.more ? `<button type="button" class="btn" data-al="more" ${st.busy ? "disabled" : ""}>더 보기</button>` : ""}`}</section>`;
   }
   function open() {
@@ -160,7 +332,7 @@
     try { await rpc("audit_list", { p: { limit: 1 } }); return true; } catch (e) { return false; }
   }
   G.OPS_AUDITLOG = {
-    state: st, open,
+    state: st, open, say, changes, roomName,
     async mount() {
       const me = A();
       if (me.kind !== "personal" || !(me.owner || me.head || me.lead) || !sb()) return;

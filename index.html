@@ -736,7 +736,9 @@ body.locked{overflow:hidden}
     <div class="top">
       <button type="button" class="menubtn" id="menuBtn" aria-controls="side" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>메뉴</span><span class="mbadge" id="menuBadge" hidden></span></button>
       <button type="button" class="whoami" id="whoBtn" aria-label="부서 바꾸기"></button>
-      <div class="mark"><span class="wm" title="UHC · Urban Host Company (임시 글자 워드마크)">UHC</span><span class="wmt">OPERATION<br>SYSTEM</span><small>통합 업무 시스템 · v0.23 · 1인 시험판</small></div>
+      <div class="mark"><span class="wm" title="UHC · Urban Host Company (임시 글자 워드마크)">UHC</span><span class="wmt">OPERATION<br>SYSTEM</span><small>통합 업무 시스템 · 1인 시험판</small></div>
+      <button type="button" class="verb" id="verBtn" data-noi18n hidden aria-label="버전"></button>
+      <span class="verl" id="verLbl" data-noi18n hidden></span>
       <div class="clock" id="clock" data-noi18n aria-live="off"><b id="clockT">--:--:--</b><span id="clockD"></span></div>
       <button type="button" class="adminbtn" id="adminBtn" hidden title="SYSTEM OWNER 전용"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21.5s8-3.8 8-10V5.2L12 2.5 4 5.2v6.3c0 6.2 8 10 8 10z"/><path d="m8.8 11.8 2.3 2.3 4.3-4.4"/></svg><span>SYSTEM OWNER</span></button>
       <div class="me">
@@ -773,6 +775,7 @@ body.locked{overflow:hidden}
     <label class="sideset"><span>쉬운 화면(큰 글자·꼭 필요한 것만)</span><input type="checkbox" id="simpleUi" aria-label="쉬운 화면" title="글자·버튼을 크게 하고 설명·통계를 숨깁니다. 기능과 기록은 같습니다(이 기기만)"></label>
     <label class="sideset"><span>안내 문구 숨기기</span><input type="checkbox" id="hideHint" aria-label="안내 문구 숨기기" title="화면마다 반복되는 설명 글을 이 기기에서 숨깁니다"></label>
     </div>
+    <button type="button" class="sidever" id="sideVer" data-ver="1" data-noi18n hidden></button>
     <div class="sidefoot"><span>&copy; 2026 UHC OPERATION SYSTEM</span><span>이준화 &middot; 010-3907-5918</span><span>h83500@gmail.com</span></div>
   </aside>
   <main>
@@ -786,7 +789,7 @@ body.locked{overflow:hidden}
 <div class="lock" id="lock" role="dialog" aria-modal="true" aria-label="잠금 화면" hidden></div>
 <dialog id="dlg"><div class="dlg" id="dlgBody"></div></dialog>
 <div id="gate" class="gate"><div class="gbox"><div class="glogo">UHC<small>OPERATION SYSTEM · HOTEL INTEGRATED MANAGEMENT</small></div><div class="gmsg">불러오는 중…</div></div></div>
-<script>window.OPS_APP_SCRIPTS=["js/model.js","js/store.js","web/store-supabase.js","js/core.js","js/seocho-ct.js","js/office-crypto.js","js/rooms.js","js/layout.js","js/stays.js","js/i18n.js","js/desk.js","js/svc.js","js/dash.js","js/naudit.js","js/sales.js","web/roommix.js","web/plan-seocho.js","js/tpl.js","web/csv.js","web/csv-sets.js","web/hk-linen.js","js/search.js","js/guest.js","web/audit.js","web/mine.js","js/app.js"];window.OPS_V="dev";   /* 배포 버전(휴대폰 캐시): 저장소에는 표식 "dev"만 둔다. main에 합쳐 배포할 때 GitHub Actions(.github/workflows/deploy.yml → tools/deploy/stamp.sh)가 배포 시각 + 커밋으로 바꾼다(2026-12-08 대표 결정 20 · 22). PR에서 숫자를 손으로 넣지 않는다. 검사: tools/qa/ops-v-check.sh */</script>
+<script>window.OPS_APP_SCRIPTS=["js/model.js","js/store.js","web/store-supabase.js","js/core.js","js/seocho-ct.js","js/office-crypto.js","js/rooms.js","js/layout.js","js/stays.js","js/i18n.js","js/desk.js","js/svc.js","js/dash.js","js/naudit.js","js/sales.js","web/roommix.js","web/plan-seocho.js","js/tpl.js","web/csv.js","web/csv-sets.js","web/hk-linen.js","js/search.js","js/guest.js","web/audit.js","web/mine.js","js/app.js"];window.OPS_V="dev";   /* 배포 버전(휴대폰 캐시): 저장소에는 표식 "dev"만 둔다. main에 합쳐 배포할 때 GitHub Actions(.github/workflows/deploy.yml → tools/deploy/stamp.sh)가 배포 시각 + 커밋으로 바꾼다(2026-12-08 대표 결정 20 · 22). PR에서 숫자를 손으로 넣지 않는다. 검사: tools/qa/ops-v-check.sh */window.OPS_REL="dev";   /* 화면 버전 번호(2026-12-09 대표 지시): 머리줄에 "v2.07"처럼 보인다. main에 합친 횟수 ÷ 100 — 배포 때 tools/deploy/rel.sh · stamp.sh가 찍는다. 손으로 넣지 않는다 */</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="web/config.js?v=dev"></script>
 <script src="web/staff.js?v=dev"></script>

@@ -4,7 +4,7 @@
 //   ③ [이 방 내가 할게요] 1번 → 담당이 나(계정 id) → 내 방 목록에 들어오고 단계 단추가 나옴 · 확인 문구
 //   ④ 화면 밖에서 남의 방 단계 단추를 눌러도(직접 만든 단추) 저장되지 않고 안내
 //   ⑤ 객실 카드(방 창)도 남의 방은 [이 방 내가 할게요]만 · ⑥ 부서장 「오늘 배정」에 "청소표 이름 중 계정 없는 이름 n개"
-//   ⑦ 하우스맨 · 부서장은 판정 대상 아님(지금대로). 가짜 이름 · 가짜 계정만 쓴다
+//   ⑦ 부서장 · ⑧ 하우스맨 · 공용 PIN 계정은 판정 대상 아님(지금대로). 가짜 이름 · 가짜 계정만 쓴다
 const { open, chromium } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
 const D = '2026-12-02';
@@ -84,6 +84,14 @@ const sheetAssign = (page, map) => page.evaluate(async ([D, map]) => {
   const gap = await p2.evaluate(() => { const e = document.querySelector('.asgap'); return e ? e.innerText.replace(/\s+/g, ' ').trim() : ''; });
   rec('⑥ 부서장 「오늘 배정」: "청소표 이름 중 계정 없는 이름 2개"(김없음 · 이름틀림)', /청소표 이름 중 계정 없는 이름 2개/.test(gap) && /김없음/.test(gap) && /이름틀림/.test(gap), gap.slice(0, 100) || '줄 없음');
   rec('⑦ 부서장은 판정 대상 아님(단순 화면 아님)', !(await p2.evaluate(() => document.body.classList.contains('fsimple'))), '');
+  // ⑧ 하우스맨 · 공용 PIN 계정: 판정 대상 아님(146 = 가 "지금대로") — 같은 남의 방 E의 객실 카드에 청소 단추가 그대로
+  const cardOf = async (pg, id) => { await noDlg(pg); await pg.evaluate(id => { document.getElementById('fakeRoom')?.remove(); const x = document.createElement('button'); x.dataset.room = id; x.id = 'fakeRoom'; document.body.appendChild(x); x.click(); }, id); await pg.waitForTimeout(700);
+    return pg.evaluate(() => { const w = document.querySelector('.stepw'); return w ? [...w.querySelectorAll('[data-svc]')].map(b => b.dataset.svc) : []; }); };
+  for (const [lab, o] of [['하우스맨', { uid: 'u-h', name: '정하우', title: '하우스맨' }], ['공용 PIN 계정', { kind: 'dept', uid: '', name: '키핑' }]]) {
+    await login(page, o); await noDlg(page);
+    const acts = await cardOf(page, E);
+    rec(`⑧ ${lab}: 남의 방(E) 객실 카드에 청소 단추 그대로 · [할게요] 없음`, !acts.includes('takeover') && acts.some(a => ['start', 'hkcostart', 'cleaned', 'done'].includes(a)), acts.join() || '단추 없음');
+  }
   // 360폭
   const m = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
   rec('휴대폰 폭: 가로로 밀리지 않음', m.sw <= m.cw, JSON.stringify(m));

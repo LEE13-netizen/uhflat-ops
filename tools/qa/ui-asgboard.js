@@ -247,7 +247,7 @@ const sayYes = page => page.evaluate(() => { const L = window.__no || []; if (wi
     rec('⑩-4 룸메이드 화면: 카드 "새로 배정됨 (받은 방) · 다른 담당으로 바뀜 (빠진 방)" · 받은 방 줄에 "새로 배정됨 · 받은 시각" · 알림 글 · 되돌린 방은 없음',
       new RegExp(`새로 배정됨 ${nos[nw]}(?!\\d)`).test(f1.card) && new RegExp(`다른 담당으로 바뀜 ${nos[mv]}(?!\\d)`).test(f1.card) && !f1.card.includes(nos[rt]) && f1.rows.length === 1 && f1.rows[0].id === nw && /새로 배정됨 · \d\d:\d\d/.test(f1.rows[0].t) && /배정이 바뀌었습니다/.test(t1) && f1.okH >= 44,
       `카드 "${f1.card}" · 줄 ${JSON.stringify(f1.rows)} · 알림 "${t1.slice(0, 40)}" · OK 높이 ${f1.okH}`);
-    await page.locator('.fsrow.asgnew .fsn').first().click(); await page.waitForTimeout(400);
+    await page.locator('.fsrow.asgnew .fsasg').first().click(); await page.waitForTimeout(400);
     const f2 = await fsq(page);
     rec('⑩-5 새로 배정된 방을 누르면 그 방의 표시가 사라짐(빠진 방 알림은 남음)', !f2.rows.length && !/새로 배정됨/.test(f2.card) && new RegExp(`다른 담당으로 바뀜 ${nos[mv]}(?!\\d)`).test(f2.card), `카드 "${f2.card}" · 표시 ${f2.rows.length}`);
     await page.locator('#fsAsgChg [data-fsasgok]').click(); await page.waitForTimeout(400);

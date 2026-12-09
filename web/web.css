@@ -2046,3 +2046,18 @@ table.ct tr.ctsub{display:none}.ctmo{display:none}.ctgoc{white-space:nowrap}
 /* 키핑 · 시설 단순 화면(머리줄 없음): 이름 옆에 작게 */
 .fsverl{position:absolute;right:0;top:0;color:var(--muted);font:600 10px/12px "Noto Sans KR",sans-serif;pointer-events:none}
 .fsvp{margin:0}
+
+/* 2026-12-09 객실 이력 세 부서 공유(결정 38): 거르기 칩 · 더 보기 · 사진 · 단순 화면의 방 번호 단추 */
+#rhBox>h4{flex-wrap:wrap;gap:2px 6px}
+.chips.rhf{margin:4px 0 8px}
+.chips.rhf button b{margin-left:2px;font-weight:700;color:var(--muted)}
+.chips.rhf button[aria-pressed=true] b{color:inherit}
+.rhist .rhph{font-size:13.5px;white-space:nowrap}
+.rhist li>.phimg:empty{display:none}
+.rhmore{margin:4px 0 0}
+.rhload{margin:8px 0 0}
+@media(max-width:600px){.chips.rhf button,.rhmore{min-height:44px}.rhist button.rhph,.rhload .lnk{min-height:44px;padding:0 4px}}
+.fsnb{display:inline-flex;align-items:baseline;gap:4px;box-sizing:border-box;min-height:44px;min-width:44px;margin:-7px 0;padding:7px 0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.fsnb i{font-style:normal;font-size:12px;font-weight:700;color:var(--muted);text-decoration:underline;white-space:nowrap}
+.fsrow.new .fsnb i,.fsrow.hot .fsnb i{color:#333}
+.fsrow.fm .fsnb .rhw{display:none}   /* 시설 업무 줄: 글 칸이 좁아 "기록" 글자 없이 ›만(줄이 더 꺾이지 않게) */

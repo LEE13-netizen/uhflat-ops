@@ -103,6 +103,16 @@
       async opsGet(col, id) {
         const { data, error } = await T("ops_docs").select("id, data").eq("col", col).eq("id", id).maybeSingle();
         if (error) throw korErr(error); return data ? Object.assign({ id: data.id }, data.data) : null;
+      },
+      // [web] 2026-12-09 0050 OPS 전체 고객 목록(대조 기준). 입실일 62일까지. 장부 볼 사람(프론트 · 관리 · OWNER, 서약 판 3) = 이름 포함, 정산만 = 뒤 4자리만
+      async guestRecon(from, to) {
+        const { data, error } = await sb.rpc("guest_recon", { p_from: from, p_to: to });
+        if (error) throw korErr(error); return data || { rows: [], full: false, n: 0 };
+      },
+      // 화면 동작 감사 기록(0039 audit_note, 값 없이)
+      async note(act, p) {
+        const { error } = await sb.rpc("audit_note", { p_act: act, p: p || {} });
+        if (error) throw korErr(error);
       }
     };
   }
@@ -141,7 +151,14 @@
       },
       // 시험판: 같은 기기의 OPS 시험 자료(js/store.js 이 기기 저장 opsFrame:v1:<묶음>)를 읽는다
       async opsRange(col, from, to) { let o = {}; try { o = JSON.parse(localStorage.getItem("opsFrame:v1:" + col) || "{}") || {}; } catch (e) {} return Object.keys(o).map(id => Object.assign({ id }, o[id])).filter(x => x.date >= from && x.date <= to); },
-      async opsGet(col, id) { let o = {}; try { o = JSON.parse(localStorage.getItem("opsFrame:v1:" + col) || "{}") || {}; } catch (e) {} return o[id] ? Object.assign({ id }, o[id]) : null; }
+      async opsGet(col, id) { let o = {}; try { o = JSON.parse(localStorage.getItem("opsFrame:v1:" + col) || "{}") || {}; } catch (e) {} return o[id] ? Object.assign({ id }, o[id]) : null; },
+      // 시험판: 가짜 고객 목록(시험이 opsSettleLocal:guestList에 넣음). 없으면 빈 목록
+      async guestRecon(from, to) {
+        let o = null; try { o = JSON.parse(localStorage.getItem("opsSettleLocal:guestList") || "null"); } catch (e) { o = null; }
+        const rows = ((o && o.rows) || []).filter(r => r.ci >= from && r.ci <= to);
+        return { rows, full: !o || o.full !== false, n: rows.length, lastSync: (o && o.lastSync) || null, stale: false };
+      },
+      async note(act, p) { const d = load(); (d.notes = d.notes || []).push({ act, p, at: new Date().toISOString() }); save(d); }
     };
   }
 

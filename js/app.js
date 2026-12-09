@@ -767,7 +767,7 @@
   }
   // 창을 닫으면 입력값을 지운다(화면에서도 없앰)
   // (닫힘 알림은 늦게 온다: 그사이 다시 열었으면 지우지 않음)
-  $("dlg").addEventListener("close", () => { if ($("dlg").open) return; if (st.tp.sheet || $("tpSheet") || $("tpEditF") || $("tpVarF") || $("tpImpF")) { st.tp.sheet = null; $("dlgBody").innerHTML = ""; } });
+  $("dlg").addEventListener("close", () => { if ($("dlg").open) return; if (st.tp.sheet || $("tpSheet") || $("tpEditF") || $("tpVarF") || $("tpImpF")) { st.tp.sheet = null; st.tp.nz = null; st.tp.imp = null; $("dlgBody").innerHTML = ""; } });
   document.addEventListener("input", e => {
     if (e.target.id === "tpq") { st.tp.q = e.target.value; render(); return; }
     if (e.target.id === "tpOk" && st.tp.sheet) { st.tp.sheet.okDates = e.target.checked; tpPaint(); return; }
@@ -894,16 +894,71 @@
       toast("공통 값 저장됨"); tpVarForm();
     } catch (err) { msg("저장하지 못했습니다: " + eWhy(err)); }
   }
-  // ----- 가져오기(SYSTEM OWNER 전용): 노션에서 바꾼 결과 파일(JSON) 1개 → 미리 보기 → 넣기. 같은 것을 두 번 넣어도 중복 안 됨 -----
+  // ----- 가져오기(SYSTEM OWNER 전용): 노션 내보내기 zip(2026-12-09 대표 결정 114 = 가) 또는 노션에서 바꾼 결과 파일(JSON) 1개 → 미리 보기 → 넣기. 같은 것을 두 번 넣어도 중복 안 됨 -----
+  //   zip은 이 기기 안에서만 푼다(원문은 서버·저장소로 가지 않음). 저장되는 것은 고른 템플릿 문서뿐(검토 전). 설계: docs/템플릿-노션zip-가져오기.md
   function tpImpForm() {
     if (!tpDel()) return;
-    st.tp.sheet = null; st.tp.imp = null;
+    st.tp.sheet = null; st.tp.imp = null; st.tp.nz = null;
     $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>템플릿 가져오기</h3>
-      <form id="tpImpF" onsubmit="return false"><p class="sub">노션 원문을 바꾼 결과 파일(JSON: { "tpl": [...], "tplVar": [...] })을 고릅니다. 넣은 템플릿은 "검토 전"으로 표시되고, 프론트 부서장이 보고 "검토됨"으로 바꿉니다. 원문·파일은 저장소에 올리지 마십시오.</p>
-      <label class="f">파일<input type="file" id="tpImpFile" accept=".json,application/json"></label><div id="tpImpOut"></div></form>`;
+      <form id="tpImpF" onsubmit="return false"><p class="sub">노션에서 내보낸 <b>zip</b>(형식 "Markdown & CSV", 하위 페이지 포함)을 그대로 고르면 됩니다. 이 기기 안에서만 풀고, 고른 페이지만 템플릿으로 넣습니다. 바꾼 결과 파일(JSON: { "tpl": [...], "tplVar": [...] })도 됩니다. 넣은 템플릿은 "검토 전"으로 표시되고, 프론트 부서장이 보고 "검토됨"으로 바꿉니다. 원문·파일은 저장소에 올리지 마십시오. 큰 zip은 PC에서 권장.</p>
+      <label class="f">파일<input type="file" id="tpImpFile" accept=".zip,.json,application/zip,application/x-zip-compressed,application/json"></label><div id="tpImpOut"></div></form>`;
     if (!$("dlg").open) $("dlg").showModal();
   }
+  // 노션 zip: JSZip(예약표 읽기와 같은 도구, OPS.Rooms.need)으로 .md · .csv만 읽음. 사진 등 다른 파일은 읽지 않고 개수만
+  async function tpNzRead(file) {
+    const msg = h => { if ($("tpImpOut")) $("tpImpOut").innerHTML = h; };
+    msg(`<p class="sub">zip을 이 기기 안에서 푸는 중…</p>`);
+    if (file.size > 300 * 1048576) { msg(`<p class="warnt">zip이 너무 큽니다(${Math.round(file.size / 1048576)}MB). 노션에서 템플릿 페이지만 골라 다시 내보내 주십시오.</p>`); return; }
+    try { await OPS.Rooms.need("jszip"); } catch (e) { msg(`<p class="warnt">zip 읽기 도구를 불러오지 못했습니다. 인터넷 연결을 확인해 주십시오.</p>`); return; }
+    const Z = window.JSZip, dec = b => new TextDecoder("utf-8").decode(b instanceof Uint8Array ? b : new Uint8Array(b));   // 파일 이름은 UTF-8(한글 이름)
+    const files = []; let other = 0;
+    const walk = async (zip, depth) => {
+      for (const f of Object.values(zip.files)) {
+        if (f.dir || /(^|\/)__MACOSX\//.test(f.name)) continue;
+        if (/\.zip$/i.test(f.name) && depth < 2) { await walk(await Z.loadAsync(await f.async("uint8array"), { decodeFileName: dec }), depth + 1); continue; }   // 노션은 큰 내보내기를 zip 안 zip으로 줌
+        if (/\.(md|csv)$/i.test(f.name) && files.length < 3000) files.push({ path: f.name, text: (await f.async("string")).slice(0, 200000) });
+        else other++;
+      }
+    };
+    try { await walk(await Z.loadAsync(await file.arrayBuffer(), { decodeFileName: dec }), 0); }
+    catch (e) { msg(`<p class="warnt">zip을 열지 못했습니다. 노션 내보내기(Markdown & CSV) zip인지 확인해 주십시오.</p>`); return; }
+    if (!$("tpImpF")) return;   // 그 사이 창을 닫음
+    if (!files.length) { msg(`<p class="warnt">zip 안에 노션 페이지(.md · .csv)가 없습니다. 내보내기 형식을 "Markdown & CSV"로 골라 주십시오.</p>`); return; }
+    const r = TP.fromNotion(files, st.tp.list.map(t => t.id));
+    st.tp.imp = null; st.tp.nz = Object.assign(r, { other, ack: false }); tpNzPaint();
+  }
+  const nzLang = x => x.langs.map(l => (TP.LANGS.find(z => z[0] === l) || [, l])[1]).join("·");
+  function tpNzPaint() {
+    const N = st.tp.nz, out = $("tpImpOut"); if (!N || !out) return;
+    const box = out.querySelector(".nzl"), top = box ? box.scrollTop : 0;
+    const L = N.items, sel = L.filter(x => x.on && !x.exists), fl = sel.filter(x => x.flags.length), nf = fl.reduce((a, x) => a + x.flags.length, 0);
+    const row = (x, i) => `<div class="nzr${x.on && !x.exists ? "" : " off"}"><label class="nzh"><input type="checkbox" data-nzon="${i}" ${x.on && !x.exists ? "checked" : ""} ${x.exists ? "disabled" : ""}><b>${esc(x.title)}</b></label>
+      <div class="nzm"><select data-nzcat="${i}" aria-label="분류" ${x.exists ? "disabled" : ""}>${TP.CATS.map(c => `<option${c === x.cat ? " selected" : ""}>${esc(c)}</option>`).join("")}</select><small>${x.chars.toLocaleString()}자 · ${esc(nzLang(x) || "-")}${x.split ? "(언어 구분 있음)" : ""}${x.catHow === "기본" ? " · 분류 추측 못 함" : ""}${x.path ? " · " + esc(x.path) : ""}</small>${x.exists ? ` <i class="tpb off">이미 있음(건너뜀)</i>` : ""}</div>
+      ${x.flags.length || x.masked || x.long || x.pre ? `<div class="nzf">${x.flags.map((f, k) => `<span class="nzb"><i class="tpb">확인 필요: ${esc(f.label)}</i> <code>${esc(f.m)}</code> <button type="button" class="btn sm" data-tpa="nzrep" data-i="${i}" data-k="${k}">${esc(f.rep)}로 바꾸기</button></span>`).join("")}${x.masked ? `<i class="tpb">카드번호·비밀번호 형태는 [가림]으로 바꿈</i>` : ""}${x.long ? `<i class="tpb">3000자 넘음 — 뒤는 잘림(매뉴얼일 수 있음)</i>` : ""}${x.pre ? `<i class="tpb">언어 제목 앞 글을 첫 언어에 붙임</i>` : ""}</div>` : ""}</div>`;
+    out.innerHTML = `<p><b>노션 페이지 ${L.length}개</b> · 넣을 것 <b id="nzSel">${sel.length}</b>개 · 이미 있음 ${L.filter(x => x.exists).length}개(건너뜀)${N.skipped.length ? ` · 하위 페이지 목록뿐인 페이지 ${N.skipped.length}개 뺌` : ""}${N.other ? ` · 사진 등 다른 파일 ${N.other}개 읽지 않음` : ""}</p>
+      <p class="sub">${nf ? `<b class="warnt">확인 필요 ${nf}건</b>(템플릿 ${fl.length}개) — 전화번호·이메일·계좌·이름처럼 보이는 글입니다. 손님·직원 개인 값이면 [바꾸기]로 자리표시를 넣거나 그 페이지를 빼 주십시오. ` : "확인 필요 없음. "}분류는 노션 표의 분류 칸 → 제목 낱말 순으로 추측했습니다. 틀리면 바꿔 주십시오.</p>
+      <div class="nzl">${L.map(row).join("")}</div>
+      ${nf ? `<label class="chk nzack"><input type="checkbox" id="nzAck" ${N.ack ? "checked" : ""}> 확인 필요 ${nf}건을 보았습니다. 넣은 뒤 "검토 전" 상태에서 고치겠습니다.</label>` : ""}
+      <div class="acts"><button type="button" class="btn main" data-tpa="nzput" ${sel.length && (!nf || N.ack) ? "" : "disabled"}>넣기 (${sel.length}개)</button></div><div class="msg" id="tpImpMsg"></div>`;
+    const nb = out.querySelector(".nzl"); if (nb) nb.scrollTop = top;
+  }
+  async function tpNzPut() {
+    const N = st.tp.nz; if (!N || !tpDel()) return;
+    const sel = N.items.filter(x => x.on && !x.exists), nf = sel.reduce((a, x) => a + x.flags.length, 0);
+    if (!sel.length || (nf && !N.ack)) return;
+    const who = tpWho(), now = Date.now(); let nt = 0, sk = 0;
+    try {
+      for (const x of sel) {
+        const d = TP.cleanTpl({ title: x.title, cat: x.cat, body: x.body });
+        if (!d.title || !Object.keys(d.body).length) { sk++; continue; }
+        if (await Store.addOnce(TP.COL.tpl, x.id, Object.assign(d, { reviewed: false, src: "notion-zip", edits: [], by: who.by, uid: who.uid, at: now, createdAt: now }))) nt++; else sk++;
+      }
+      st.tp.nz = null; $("tpImpOut").innerHTML = `<p class="okline">넣었습니다: 템플릿 ${nt}개 (이미 있던 것 ${sk}개 건너뜀) · 모두 "검토 전"${nf ? ` · 확인 필요가 남은 템플릿 ${sel.filter(x => x.flags.length).length}개는 목록에서 열어 고쳐 주십시오` : ""}</p>`; render();
+    } catch (err) { $("tpImpMsg").textContent = `중간에 멈췄습니다(템플릿 ${nt}개까지 넣음): ${eWhy(err)}. 다시 넣으면 넣은 것은 건너뜁니다.`; }
+  }
   function tpImpRead(file) {
+    if (/\.zip$/i.test(file.name || "") || /zip/.test(file.type || "")) { tpNzRead(file); return; }
+    st.tp.nz = null;
     const rd = new FileReader();
     rd.onload = () => {
       let J; try { J = JSON.parse(rd.result); } catch (e) { $("tpImpOut").innerHTML = `<p class="warnt">JSON 파일이 아닙니다.</p>`; return; }
@@ -951,11 +1006,16 @@
     if (a === "vsave") { tpVarSave(); return; }
     if (a === "vdel") { const k = $("tpVarF").dataset.key, v = (st.tp.vars || []).find(x => x.key === k); if (!v || !tpDel() || !confirm(`공통 값 {{${k}}}을 지울까요? 쓰고 있는 템플릿에서는 빈칸으로 남아 복사가 막힙니다.`)) return; try { await Store.remove(TP.COL.tplVar, v.id); tpVarForm(); } catch (err) { flash(err.message || String(err)); } return; }
     if (a === "iput") { tpImpPut(); return; }
+    if (a === "nzput") { tpNzPut(); return; }
+    if (a === "nzrep") { const N = st.tp.nz, x = N && N.items[+el.dataset.i], f = x && x.flags[+el.dataset.k]; if (!f) return; x.body = TP.replaceIn(x.body, f.m, f.rep); const t = Object.values(x.body.all || {}).join("\n"); x.flags = TP.scanPrivate(t); x.chars = [...t].length; tpNzPaint(); return; }
   }
   document.addEventListener("change", e => {
     if (e.target.id === "teSplit" && st.tp.draft) { const d = tpDraftRead(); d.split = e.target.checked; if (d.split && d.body.all) { d.body.main = d.body.all; } else if (!d.split && (d.body.main || d.body.annex)) { d.body.all = d.body.main || d.body.annex; } d.warnOk = false; tpEditForm(d.id, true); return; }
     if (e.target.id === "tvMulti") { const f = $("tpVarF"), cur = [...f.querySelectorAll("[data-tvl]")].reduce((o, i) => (o[i.dataset.tvl || "ko"] = i.value, o), {}); $("tvVals").innerHTML = tpVarInputs({ value: e.target.checked ? cur : cur.ko || "" }, e.target.checked); return; }
     if (e.target.id === "tpImpFile" && e.target.files.length) { tpImpRead(e.target.files[0]); e.target.value = ""; return; }
+    if (st.tp.nz && e.target.dataset && e.target.dataset.nzon != null) { const x = st.tp.nz.items[+e.target.dataset.nzon]; if (x) x.on = e.target.checked; tpNzPaint(); return; }
+    if (st.tp.nz && e.target.dataset && e.target.dataset.nzcat != null) { const x = st.tp.nz.items[+e.target.dataset.nzcat]; if (x) x.cat = e.target.value; return; }
+    if (st.tp.nz && e.target.id === "nzAck") { st.tp.nz.ack = e.target.checked; tpNzPaint(); return; }
   });
   document.addEventListener("input", e => { if (e.target.closest && e.target.closest("#tpEditF") && st.tp.draft) st.tp.draft.warnOk = false; });
   function mgrTable() {

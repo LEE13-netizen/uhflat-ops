@@ -40,16 +40,18 @@
 
   // 대표 결정 177 = 가(2026-12-10, 원문 "177 가"): 전날 전체재실이었는데 완료 확인이 없으면 다음 날도 전체재실로 넘긴다(지금 사람 방식).
   //   완료 판정 출처 순서: ① OPS 청소 완료 기록(roomSvc 전날 done.kind) — 전날 완료 기록이 하나라도 있으면 이것만 본다
-  //   ② 전날 완료 기록이 하나도 없으면(운영 시작 전) "전날 청소표 종류"를 대신 쓴다 → 전날 전체재실 = 완료 확인 안 됨 = 넘김.
+  //   ② 전날 완료 기록이 하나도 없으면(운영 시작 전) 전날 청소표 완료 칸을 대신 쓴다(대표 답 "다로진행") → 전날 전체재실인데 완료 칸이 비었으면 넘김.
+  //   고정 메모 방도 같은 규칙(3일에 한 번 전체재실 — 대표 답 "고정메모여도 3일에 한번 전체재실은 동일해").
   //   대상 = 오늘도 연박(재실청소 · 전체재실로 계산된 방). 퇴실 · 입실 방은 손대지 않는다.
   // rooms = 대상 날짜 roomDays.rooms · yKinds = 전날 청소표 종류 { id: "전체재실" … } · yDone = 전날 OPS 완료 종류 { id: "전체재실" … }(없으면 {})
+  //   yOk = 전날 청소표에서 전체재실 + 완료 칸이 찍힌 방 { id: 1 }(clean_room_ref.full_ok = 전날)
   //   → { rooms(고친 사본), carried: [id], src: "ops" | "sheet" }
-  function carryFull(rooms, yKinds, yDone) {
+  function carryFull(rooms, yKinds, yDone, yOk) {
     const out = {}, carried = [], ops = Object.keys(yDone || {}).length > 0;
     Object.keys(rooms || {}).forEach(id => {
       const x = rooms[id] || {}; out[id] = x;
       if (x.clean !== "재실청소" || (yKinds || {})[id] !== "전체재실") return;
-      const done = ops ? (yDone || {})[id] === "전체재실" : false;
+      const done = ops ? (yDone || {})[id] === "전체재실" : !!(yOk || {})[id];
       if (!done) { out[id] = Object.assign({}, x, { clean: "전체재실", carry: 1 }); carried.push(id); }
     });
     return { rooms: out, carried, src: ops ? "ops" : "sheet" };

@@ -129,13 +129,14 @@ async function runPull(admin: any, why: string) {
 
 // ======== 내일 청소표 자동 생성(DB 규칙 0056, 설계 docs/내일청소표-자동생성-설계.md) ========
 // 방별 청소기준 · UH기준(청소표 C · D열)을 저장 — 새 청소표 줄 순서 · 칸에 쓴다. 숫자만(손님 정보 없음). 실패해도 청소표 반영은 그대로
-async function refPut(admin: any, learned: any, prop: any) {
+async function refPut(admin: any, learned: any, prop: any, date: string) {
   try {
-    const bm = ROOMS.bmapOf(prop), rooms: Record<string, { c?: number; u?: number }> = {};
+    const bm = ROOMS.bmapOf(prop), rooms: Record<string, { c?: number; u?: number; ok?: boolean }> = {};
     ["main", "annex"].forEach(src => Object.entries((learned.master || {})[src] || {}).forEach(([no, m]: [string, any]) => {
-      if (m && (typeof m.c === "number" || typeof m.u === "number")) rooms[ROOMS.roomId(bm[src], no)] = { c: m.c, u: m.u };
+      const ok = (learned.kinds || {})[src]?.[no] === "전체재실" && !!(((learned.done || {})[src] || {}).ok || {})[no];   // 결정 177 = 다: 전체재실 + 완료 칸
+      if (m && (typeof m.c === "number" || typeof m.u === "number" || ok)) rooms[ROOMS.roomId(bm[src], no)] = Object.assign({ c: m.c, u: m.u }, ok ? { ok: true } : {});
     }));
-    if (Object.keys(rooms).length) await admin.rpc("gsheet_ref_put", { p: { rooms } });
+    if (Object.keys(rooms).length) await admin.rpc("gsheet_ref_put", { p: { date, rooms } });
   } catch (_e) { console.error("gsheet-sync: 청소표 기준 숫자 저장 실패"); }
 }
 // plan에 붙는 "만들 것": 버튼 요청(wait · retry) 또는 03~07시 자동. 파일이 이미 있는지는 스크립트가 이름으로 찾아 make 단계에서 보낸다
@@ -166,17 +167,19 @@ async function makeStep(admin: any, b: any, t0: number) {
     return { status: st, code: ck.code };
   }
   const { data: prop } = await admin.from("ops_docs").select("data").eq("col", "property").eq("id", "main").maybeSingle();
-  const { data: refs } = await admin.from("clean_room_ref").select("room_id, c, u, fixed_memo").eq("branch_id", "SEOCHO");
+  const { data: refs } = await admin.from("clean_room_ref").select("room_id, c, u, fixed_memo, full_ok").eq("branch_id", "SEOCHO");
   const P = JSON.parse(JSON.stringify((prop && prop.data) || {})), memos: Record<string, string> = {};
   P.rooms = P.rooms || {};
   (refs || []).forEach((r: any) => { if (P.rooms[r.room_id]) { P.rooms[r.room_id].c = r.c ?? undefined; P.rooms[r.room_id].u = r.u ?? undefined; } if (r.fixed_memo) memos[r.room_id] = r.fixed_memo; });
-  // 결정 177: 전날 전체재실 + 완료 확인 없음 → 넘김(출처: ① 전날 OPS 청소 완료 기록 ② 없으면 전날 청소표 종류)
+  // 결정 177 = 다: 전날 전체재실 + 완료 확인 없음 → 넘김(출처: ① 전날 OPS 청소 완료 기록 ② 없으면 전날 청소표 완료 칸)
   const y = MK.addDays(mk.date, -1);
   const { data: yd } = await admin.from("ops_docs").select("data").eq("col", "roomDays").eq("id", y).maybeSingle();
   const { data: ys } = await admin.from("ops_docs").select("id, data").eq("col", "roomSvc").like("id", y + "__%");
   const yDone: Record<string, string> = {};
   (ys || []).forEach((d: any) => { const k = d && d.data && d.data.done && d.data.done.kind; if (k) yDone[String(d.id).slice(y.length + 2)] = String(k); });
-  const cf = MK.carryFull(rooms, (yd && yd.data && yd.data.cleanSheet) || {}, yDone);
+  const yOk: Record<string, number> = {};
+  (refs || []).forEach((r: any) => { if (r.full_ok && String(r.full_ok).slice(0, 10) >= y) yOk[r.room_id] = 1; });
+  const cf = MK.carryFull(rooms, (yd && yd.data && yd.data.cleanSheet) || {}, yDone, yOk);
   const rows = MK.rowsOf(cf.rooms, P, { memos });
   const at = resv && resv.last_ok_at ? new Date(Date.parse(resv.last_ok_at) + 9 * 3600e3).toISOString().slice(5, 16).replace("-", "/").replace("T", " ") : "";
   return { status: "go", date: mk.date, auto, template: Deno.env.get("GDRIVE_CLEAN_TEMPLATE"), test: !!test, folder: test || "",
@@ -246,7 +249,7 @@ async function run(admin: any, b: any, t0: number) {
   const p = CORE.applyPayload(d, { date: pick.date, fileId: f.id, fileName: f.name, modified: f.modifiedTime, ms: Date.now() - t0, why: "push" });
   const { data: res, error } = await admin.rpc("gsheet_apply_clean", { p });
   if (error) throw new SyncError("db", "저장 실패(" + (error.code || "") + ")");
-  await refPut(admin, learned, prop && prop.data);
+  await refPut(admin, learned, prop && prop.data, pick.date);
   return Object.assign({ status: d.changed ? "ok" : "nochange" }, res || {});
 }
 

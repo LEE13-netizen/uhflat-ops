@@ -169,7 +169,7 @@ console.log("[참고] 변경 없음 경로(plan + file) 서버 처리 평균 " +
 
 // 12) 0056 내일 청소표 자동 생성(설계 docs/내일청소표-자동생성-설계.md)
 {
-  ok(!!last("gsheet_ref_put") && Object.values(last("gsheet_ref_put")!.body.p.rooms).some((v: any) => typeof v.u === "number") && !JSON.stringify(last("gsheet_ref_put")!.body).includes(fx.secret.phone), "청소표 반영 때 방별 청소기준 · UH기준 숫자만 저장(gsheet_ref_put, 값 없음)");
+  ok(!!last("gsheet_ref_put") && /^\d{4}-\d{2}-\d{2}$/.test(last("gsheet_ref_put")!.body.p.date) && Object.values(last("gsheet_ref_put")!.body.p.rooms).some((v: any) => typeof v.u === "number") && !JSON.stringify(last("gsheet_ref_put")!.body).includes(fx.secret.phone), "청소표 반영 때 방별 청소기준 · UH기준 숫자만 저장(gsheet_ref_put, 값 없음)");
   Deno.env.delete("GDRIVE_CLEAN_TEMPLATE"); MKS.row = { status: "wait", auto: false };
   let p = await post({ step: "plan" }); ok(p.make === null, "양식 파일 설정이 없으면 만들기 꺼짐(plan.make = null)");
   Deno.env.set("GDRIVE_CLEAN_TEMPLATE", "TPL");
@@ -193,6 +193,10 @@ console.log("[참고] 변경 없음 경로(plan + file) 서버 처리 평균 " +
   MKS.yDate = yD; MKS.ySheet = { "B1-1105": "전체재실" }; MKS.svc = [];
   r = await post({ step: "make", date: tgt, files: [], chains: {} });
   ok(r.status === "go" && r.carried === 1 && r.carrySrc === "sheet" && r.writes[0].values.some((v: any[]) => v[4] === 1105 && v[6] === "전체재실"), "177: 전날 청소표 전체재실 · OPS 완료 기록 없음 → 오늘 전체재실로 넘김(carried 1, 출처 sheet)");
+  MKS.refs = MKS.refs.map((x: any) => x.room_id === "B1-1105" ? Object.assign({}, x, { full_ok: yD }) : x);
+  r = await post({ step: "make", date: tgt, files: [], chains: {} });
+  ok(r.status === "go" && r.carried === 0, "177 = 다: 전날 청소표 전체재실이라도 완료 칸이 찍혔으면(full_ok = 전날) 넘기지 않음");
+  MKS.refs = MKS.refs.map((x: any) => Object.assign({}, x, { full_ok: null }));
   MKS.svc = [{ id: yD + "__B1-1105", data: { done: { kind: "전체재실" } } }];
   r = await post({ step: "make", date: tgt, files: [], chains: {} });
   ok(r.status === "go" && r.carried === 0 && r.carrySrc === "ops", "177: 전날 OPS 완료 기록(전체재실 완료) 있음 → 넘기지 않음(출처 ops)");

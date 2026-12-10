@@ -36,6 +36,7 @@ create table if not exists public.clean_room_ref (
   c          int check (c between -100000 and 100000),                         -- 청소표 C열 청소기준(본관)
   u          int check (u between -100000 and 100000),                         -- 청소표 UH기준
   ref_at     timestamptz,                                                      -- 청소표 연동이 마지막으로 읽은 시각
+  full_ok    date,                                                             -- 청소표에서 전체재실 + 완료 칸이 찍힌 마지막 날짜(결정 177 = 다: 전날 전체재실인데 이 날짜가 전날이 아니면 넘김)
   fixed_memo text check (length(fixed_memo) <= 300),                           -- 고정 메모(새 청소표 메모 칸에 이어 씀)
   memo_by    uuid,
   memo_at    timestamptz,
@@ -155,18 +156,21 @@ begin
   where public.clean_make.status <> 'made';                                                         -- 만든 뒤에는 바꾸지 않음(한 날짜 한 번)
 end $f$;
 
--- 서버 함수(gsheet-sync) 전용: 청소표 연동이 읽은 방별 청소기준 · UH기준. p = { rooms: { 객실 id: { c, u } } }
+-- 서버 함수(gsheet-sync) 전용: 청소표 연동이 읽은 방별 청소기준 · UH기준 · 전체재실 완료 날짜. p = { date, rooms: { 객실 id: { c, u, ok } } } — ok = 그 날짜 청소표에서 전체재실 + 완료
 create or replace function public.gsheet_ref_put(p jsonb)
 returns int language plpgsql security definer set search_path = '' as $f$
-declare k text; v jsonb; n int := 0;
+declare k text; v jsonb; n int := 0; d date := case when p ->> 'date' ~ '^\d{4}-\d{2}-\d{2}$' then (p ->> 'date')::date end;
 begin
   if jsonb_typeof(p -> 'rooms') <> 'object' then return 0; end if;
   for k, v in select * from jsonb_each(p -> 'rooms') loop
     if length(k) > 40 or k !~ '^[A-Za-z0-9_]+-[A-Za-z0-9]+$' then continue; end if;
-    insert into public.clean_room_ref (branch_id, room_id, c, u, ref_at)
-    values ('SEOCHO', k, case when v ->> 'c' ~ '^-?\d{1,6}$' then (v ->> 'c')::int end, case when v ->> 'u' ~ '^-?\d{1,6}$' then (v ->> 'u')::int end, now())
-    on conflict (branch_id, room_id) do update set c = excluded.c, u = excluded.u, ref_at = excluded.ref_at
-    where public.clean_room_ref.c is distinct from excluded.c or public.clean_room_ref.u is distinct from excluded.u;   -- 같은 값이면 쓰지 않음(감사 기록이 5분마다 쌓이지 않게)
+    insert into public.clean_room_ref (branch_id, room_id, c, u, ref_at, full_ok)
+    values ('SEOCHO', k, case when v ->> 'c' ~ '^-?\d{1,6}$' then (v ->> 'c')::int end, case when v ->> 'u' ~ '^-?\d{1,6}$' then (v ->> 'u')::int end, now(),
+            case when (v ->> 'ok') = 'true' then d end)
+    on conflict (branch_id, room_id) do update set c = excluded.c, u = excluded.u, ref_at = excluded.ref_at,
+      full_ok = greatest(public.clean_room_ref.full_ok, excluded.full_ok)
+    where public.clean_room_ref.c is distinct from excluded.c or public.clean_room_ref.u is distinct from excluded.u
+       or (excluded.full_ok is not null and public.clean_room_ref.full_ok is distinct from greatest(public.clean_room_ref.full_ok, excluded.full_ok));   -- 같은 값이면 쓰지 않음(감사 기록이 쌓이지 않게)   -- 같은 값이면 쓰지 않음(감사 기록이 5분마다 쌓이지 않게)
     n := n + 1;
   end loop;
   return n;

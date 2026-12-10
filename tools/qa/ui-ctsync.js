@@ -55,9 +55,13 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
   L = await night(`${D}T05:30:00+09:00`, { last_ok_at: `${D}T00:20:00+09:00`, fail_streak: 3, last_msg: '청소표 칸 위치가 바뀌었습니다', sheet_date: D });
   rec('⑥-2 새벽이어도 3번 연속 실패 → 멈춤 줄', !!L && L.bad, L && L.t);
   L = await night(`${D}T01:30:00+09:00`, { last_ok_at: `${D}T00:10:00+09:00`, fail_streak: 0, sheet_date: '2026-12-01' });
-  rec('⑥-3 새벽이어도 오늘 파일이 아닌(어제 파일) 반영 → 원래대로 멈춤 줄', !!L && L.bad, L && L.t);
-  L = await night(`${D}T07:30:00+09:00`, { last_ok_at: `${D}T00:20:00+09:00`, fail_streak: 0, sheet_date: D });
-  rec('⑥-4 07:00 지나도 소식 없음 → 멈춤 줄', !!L && L.bad && /자동 반영 멈춤/.test(L.t), L && L.t);
+  rec('⑥-3 새벽 · 새 청소표 전(어제 파일) → 빨간 줄 없이 "마지막 반영 · 밤에는 확인하지 않음"(대표 답 22시)', !!L && !L.bad && /밤\(22~07시\)에는 확인하지 않음/.test(L.t), L && L.t);
+  L = await night(`${D}T08:40:00+09:00`, { last_ok_at: `${D}T00:20:00+09:00`, fail_streak: 0, sheet_date: D });
+  rec('⑥-4 07:00 정시 확인도 없이 75분 넘음(08:40) → 멈춤 줄', !!L && L.bad && /자동 반영 멈춤/.test(L.t), L && L.t);
+  L = await night(`${D}T23:10:00+09:00`, { last_ok_at: `${D}T21:00:00+09:00`, fail_streak: 0, sheet_date: D });
+  rec('⑥-5 23:10 · 마지막 반영 21:00(22시 뒤 확인 안 함) → 빨간 줄 없음', !!L && !L.bad && /마지막 반영/.test(L.t), L && L.t);
+  L = await night(`${D}T23:10:00+09:00`, { last_ok_at: `${D}T21:00:00+09:00`, fail_streak: 3, last_msg: '청소표 칸 위치가 바뀌었습니다', sheet_date: D });
+  rec('⑥-6 밤이어도 3번 연속 실패 → 멈춤 줄', !!L && L.bad, L && L.t);
   rec('⑤ 화면 오류 없음', errs.length === 0, errs.join(' | '));
   await b.close();
   const n = R.filter(x => !x).length; console.log(n ? `결과: 실패 ${n}` : '결과: 통과'); process.exit(n ? 1 : 0);

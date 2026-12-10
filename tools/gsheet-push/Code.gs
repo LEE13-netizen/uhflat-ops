@@ -55,7 +55,7 @@ function status() {
   console.log('최근 ' + ms.length + '번 평균 ' + avg + 'ms · 최대 ' + (ms.length ? Math.max.apply(null, ms) : 0) + 'ms · 보낼 곳 ' + P.getProperty('OPS_TARGETS') + ' · 마지막 결과 ' + (P.getProperty('LAST') || '-'));
 }
 
-// ---- 5분마다 깨어남(청소표는 낮 정시마다 1번 · 새벽 새 파일 1번) ----
+// ---- 5분마다 깨어남(청소표는 07~22시 정시마다 1번 · 22~24시 쉼 · 새벽 새 파일 1번) ----
 function sync() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(1000)) return;   // 앞 실행이 아직 돌면 건너뜀
@@ -180,12 +180,14 @@ function kstHour_() { return new Date(Date.now() + 9 * 3600e3).getUTCHours(); }
 function cleanName_(iso) { return iso.slice(5, 7) + iso.slice(8, 10) + ' 청소표'; }   // 서버 fileNameOf와 같은 규칙
 function nightDone_() { return kstHour_() < NIGHT_END && P.getProperty('CLEAN_NIGHT') === kstDay_(); }
 // 대표 결정 175(2026-12-10, 원문 "청소표는 사람이 직접 반영하는게 빠르거든 그래서 첫제작 이후엔 크게 상관없어 1시간에 한번으로 줄여보고 , 예약표를 좀 더. 많이 업데이트 하게"):
-//   07:00부터 자정까지 청소표는 정시마다 1번만 본다(그 시간 첫 실행). 실패하면 15분 뒤 다시. 새벽(00~07시)은 172 그대로 — 새 파일이 보일 때까지 5분마다, 1번 반영하면 07:00까지 쉼.
-//   화면 멈춤 경고는 75분(1시간 + 여유, js/app.js SYNC_STALE)
-var RETRY_MS = 15 * 60e3;
+//   07:00~22:00에는 청소표를 정시마다 1번만 본다(그 시간 첫 실행). 실패하면 15분 뒤 다시. 22시 뒤 자정까지는 보지 않는다(대표 답 "22시").
+//   새벽(00~07시)은 172 그대로 — 새 파일이 보일 때까지 5분마다, 1번 반영하면 07:00까지 쉼.
+//   화면 멈춤 경고는 낮 75분(1시간 + 여유, js/app.js SYNC_STALE), 밤(22~07시)에는 연속 실패만 경고
+var RETRY_MS = 15 * 60e3, DAY_END = 22;
 function hourSlot_() { return kstDay_() + 'T' + kstHour_(); }
 function hourWait_() {
   if (kstHour_() < NIGHT_END) return '';
+  if (kstHour_() >= DAY_END) return '밤: 22시 뒤 확인 안 함 — 새 청소표가 생기면 1번';
   if (P.getProperty('CLEAN_SLOT') === hourSlot_()) return '이번 시간 확인함 — 다음 정시에';
   if (+(P.getProperty('CLEAN_RETRY') || 0) > Date.now()) return '실패 뒤 15분 기다림';
   return '';

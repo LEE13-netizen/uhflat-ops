@@ -184,6 +184,8 @@ w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff
   ok(steps(v) === 'file', '175: 11시 첫 실행 → 파일 그대로라도 서버에 1번 알림(마지막 성공 갱신 — 화면 멈춤 75분 안) · 검색식(plan)은 하루 1번만');
   clr(v); v.now = K('2026-12-09T11:20:00'); v.fileMod = 'm2'; v.sync(); ok(steps(v) === '', '175: 11:20에 시트를 고쳐도 다음 정시까지 기다림');
   clr(v); v.now = K('2026-12-09T12:00:10'); v.sync(); ok(steps(v) === 'file,data', '175: 12시 첫 실행에 고친 것을 반영');
+  clr(v); v.now = K('2026-12-09T22:10:00'); v.fileMod = 'm9'; v.sync(); ok(steps(v) === '' && v.google.length === 0 && /22시 뒤 확인 안 함/.test(v.props.LAST), '175(대표 답 "22시"): 22시 뒤에는 시트가 바뀌어도 구글 · 서버 모두 부르지 않음');
+  clr(v); v.now = K('2026-12-09T21:00:10'); v.sync(); ok(steps(v) === 'file,data', '175: 21시 정시 확인은 함(07~22시)');
   v.props.CLEAN_SLOT = ''; clr(v); v.now += 60e3; v.sync(); ok(steps(v) === '' && v.google.length === 1 && /서버 안 부름/.test(v.props.LAST), 'A: (같은 시간에 다시 돌아도) 파일 그대로 · 8분 안 → 드라이브 1번만, 서버 안 부름');
   clr(v); v.now = K('2026-12-10T10:00:00'); v.sync(); ok(steps(v).startsWith('plan,'), 'A: 서울 날짜가 바뀌면 검색식(plan)을 다시 물음');
   v = world(); v.setup(); v.now = K('2026-12-09T10:00:00'); v.useProd(); v.sync(); clr(v); v.now += 60e3; v.sync();

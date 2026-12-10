@@ -1,0 +1,84 @@
+/* 내일 청소표 자동 생성(DB 규칙 0056) — 서버 함수의 판단 부분(구글 · DB 호출 없음, Node 시험 가능). 설계: docs/내일청소표-자동생성-설계.md 3 · 4 · 13장.
+   1) 대상 날짜: (한국 시각 − 7시간)의 날짜 + 1일(주간 시작 07:00)
+   2) 줄 목록: 예약표 연동이 저장한 roomDays[대상].rooms의 청소 종류 + 객실 정보(동 · 호수 · 객실구분 · 청소기준 · UH기준)
+      → 야간 검수 「청소표 만들기」(js/seocho-ct.js generate)와 같은 순서(본관 재실청소 → 전체재실 → 객실청소, 신관 객실청소 → 재실청소 → 전체재실, 그 안에서 UH기준 · 호수)
+   3) 쓸 칸: na/가 붙여 넣던 자리 그대로(js/seocho-ct.js tsv) — 본관 B~I 한 덩어리, 신관 B~D · F~H 두 덩어리(E 비번 칸은 건드리지 않음)
+   4) 만들기 전 확인(4장): 예약표 연동이 30분 안에 성공 · 멈춤/큰 변화 보류 아님 · 그날 파일 없음 · 내일 객실 상태 있음
+   손님 이름 · 연락처 · 비번 · 예약번호는 쓰지 않는다. 메모 = 고정 메모(기준표) · 재실 요청 시간만. */
+(function (G) {
+  const KST = 9 * 3600e3, DAY_START = 7, AUTO_HOUR = 3, FRESH_MS = 30 * 60e3, FIRST_ROW = 13;
+  const kstDate = ms => new Date(ms + KST).toISOString().slice(0, 10);
+  const kstHour = ms => new Date(ms + KST).getUTCHours();
+  const addDays = (iso, n) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const fileNameOf = iso => iso.slice(5, 7) + iso.slice(8, 10) + " 청소표";   // clean-sync-core와 같은 규칙
+  const SHEET = { main: "청소표(본관)", annex: "청소표(신관)" };
+  const KINDS = ["객실청소", "재실청소", "전체재실"];
+  const ORDER = { main: { "재실청소": 0, "전체재실": 1, "객실청소": 2 }, annex: { "객실청소": 0, "재실청소": 1, "전체재실": 2 } };   // generate의 KO · KA
+
+  // 12/9 22:00 → 12/10 · 12/10 00:30 → 12/10 · 12/10 03:00 → 12/10 · 12/10 08:00 → 12/11
+  function targetDate(nowMs) { return addDays(kstDate(nowMs - DAY_START * 3600e3), 1); }
+
+  // rooms = roomDays[대상].rooms { 객실 id: { stay, clean } } · prop = 객실 정보 문서 { buildings, rooms: { id: { b, no, dong, type, c, u, hid } } }
+  // opt = { memos: { id: 고정 메모 }, req: { id: "11:00~13:00" } } → { main: [행], annex: [행] }
+  function rowsOf(rooms, prop, opt) {
+    opt = opt || {};
+    const P = (prop && prop.rooms) || {}, bm = { main: "main", annex: "annex" };
+    ((prop && prop.buildings) || []).forEach(x => { if (x.name === "본관") bm.main = x.id; if (x.name === "신관") bm.annex = x.id; });   // rooms.js bmapOf와 같음
+    const out = { main: [], annex: [] };
+    Object.keys(rooms || {}).forEach(id => {
+      const kind = String((rooms[id] || {}).clean || "");
+      if (KINDS.indexOf(kind) < 0) return;
+      const i = id.indexOf("-"), r = P[id] || { b: id.slice(0, i), no: id.slice(i + 1) };
+      const src = r.b === bm.main ? "main" : r.b === bm.annex ? "annex" : "";
+      if (!src || r.hid) return;
+      const memo = [(opt.memos || {})[id], (opt.req || {})[id]].filter(Boolean).join("\n").slice(0, 500);
+      out[src].push({ id, room: String(r.no), dong: r.dong || "", c: r.c, u: r.u, label: r.type || "", kind, today: kind === "객실청소" ? "당일" : "", memo });
+    });
+    ["main", "annex"].forEach(b => out[b].sort((p, q) => ORDER[b][p.kind] - ORDER[b][q.kind] || (p.u || 999) - (q.u || 999) || (+p.room - +q.room) || p.room.localeCompare(q.room)));
+    return out;
+  }
+
+  const num = v => (/^\d+$/.test(String(v)) ? +v : String(v));
+  const blank = v => (v === undefined || v === null ? "" : v);
+  // rows → 시트에 쓸 범위와 값(values API 한 번 · RAW). na/ tsv와 같은 칸 순서
+  function writePlan(rows) {
+    const out = [], q = n => "'" + n + "'!";
+    const last = n => FIRST_ROW + n - 1;
+    const m = rows.main || [], a = rows.annex || [];
+    if (m.length) out.push({ range: q(SHEET.main) + "B" + FIRST_ROW + ":I" + last(m.length), values: m.map(x => [x.today, blank(x.c), blank(x.u), x.dong, num(x.room), x.label, x.kind, x.memo]) });
+    if (a.length) {
+      out.push({ range: q(SHEET.annex) + "B" + FIRST_ROW + ":D" + last(a.length), values: a.map(x => [x.today, blank(x.u), num(x.room)]) });
+      out.push({ range: q(SHEET.annex) + "F" + FIRST_ROW + ":H" + last(a.length), values: a.map(x => [x.label, x.kind, x.memo]) });
+    }
+    return out;
+  }
+  // 날짜 칸에 쓸 값(시트 날짜 일련번호 — 1899-12-30 기준). 스크립트가 양식 1~5행에서 날짜 칸을 찾아 이 값으로 바꾼다
+  const serialOf = iso => Math.round((Date.parse(iso + "T00:00:00Z") - Date.UTC(1899, 11, 30)) / 864e5);
+
+  // 만들기 전 확인. s = { nowMs, resv: sync_state(resv) 줄, exists: 그날 파일 있음, rooms: 대상 roomDays.rooms }
+  //   → { ok:true } | { ok:false, code, msg }  (code: stale · hold · exists · norooms)
+  function check(s) {
+    const r = s.resv || {}, ok = r.last_ok_at ? Date.parse(r.last_ok_at) : 0;
+    if (s.exists) return { ok: false, code: "exists", msg: "그날 청소표가 이미 있습니다 — 덮어쓰지 않습니다" };
+    if (r.hold_at) return { ok: false, code: "hold", msg: "예약표가 크게 바뀌어 확인을 기다리는 중 — 프론트가 [확인하고 반영] 뒤 다시" };
+    if (!ok || s.nowMs - ok > FRESH_MS || (r.fail_streak || 0) > 0) return { ok: false, code: "stale", msg: "최신 예약표 반영이 확인되지 않았습니다(마지막 성공 30분 넘음 또는 실패)" };
+    const n = Object.values(s.rooms || {}).filter(x => x && KINDS.indexOf(String(x.clean || "")) >= 0).length;
+    if (!n) return { ok: false, code: "norooms", msg: "내일 청소할 방이 계산되지 않았습니다(예약표 연동 확인)" };
+    return { ok: true };
+  }
+  // 지금 만들 차례인가. req = 그 날짜의 요청 줄(없으면 null) · exists = 그날 파일 있음
+  //   요청 상태: wait(버튼 · 대기) · retry(예약표 확인 안 됨 · 구글 일시 오류 — 다음 실행에 다시) · made(만듦) · held(보류 — 사람 확인 뒤 다시 누름)
+  //   요청(버튼)이 wait · retry면 만들기. 요청 줄이 없어도 한국 03:00~07:00이고 오늘 파일이 없으면 자동(그날 한 번, held면 멈춤)
+  function due(nowMs, req, exists) {
+    const date = targetDate(nowMs);
+    if (exists) return null;
+    if (req && (req.status === "wait" || req.status === "retry")) return { date, why: req.auto ? "auto" : "req", id: req.id };
+    const h = kstHour(nowMs);
+    if (!req && h >= AUTO_HOUR && h < DAY_START && date === kstDate(nowMs)) return { date, why: "auto" };
+    return null;
+  }
+
+  const API = { kstDate, kstHour, addDays, fileNameOf, targetDate, rowsOf, writePlan, serialOf, check, due, SHEET, FIRST_ROW, AUTO_HOUR, DAY_START, FRESH_MS };
+  if (typeof module !== "undefined" && module.exports) module.exports = API;
+  G.OPS = G.OPS || {}; G.OPS.CleanMakeCore = API;
+})(typeof window !== "undefined" ? window : globalThis);

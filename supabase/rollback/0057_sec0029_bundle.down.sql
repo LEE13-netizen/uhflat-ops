@@ -1,4 +1,4 @@
--- DB 규칙 0029(파일 0056) 되돌리기: 트리거 · 새 함수를 지우고 audit_viewer는 0052 판, audit_get_for_undo는 0039 판으로. 표 · 데이터는 그대로(이미 'MG'가 더해진 감사 줄은 남음)
+-- DB 규칙 0029(파일 0057) 되돌리기: 트리거 · 새 함수를 지우고 audit_viewer는 0052 판, audit_get_for_undo는 0039 판으로. 표 · 데이터는 그대로(이미 'MG'가 더해진 감사 줄은 남음)
 drop trigger if exists aa_ops_docs_key_lock on public.ops_docs;
 drop trigger if exists ops_docs_col_guard on public.ops_docs;
 drop trigger if exists biz_audit_mg_tag on private.biz_audit;

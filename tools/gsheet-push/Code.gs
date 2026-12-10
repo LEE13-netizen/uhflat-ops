@@ -1,6 +1,6 @@
 /* UHC OPS — 구글 청소표 → OPS 보내기(DB 규칙 0041, 설계 docs/구글연동-0041-설계.md 14장)
  * 이 파일이 기준이다(저장소 tools/gsheet-push/Code.gs). 붙여 넣은 내용을 고치지 않는다 — 고칠 일이 있으면 저장소에서 고쳐 다시 붙여 넣는다.
- * 하는 일(5분마다): OPS에 오늘 파일 검색식을 물음 → 드라이브에서 오늘 "MMDD 청소표"를 찾음(이름 · 시각 · 상위 폴더만)
+ * 하는 일(5분마다 깨어나되, 낮에는 정시마다 1번 · 새벽은 새 파일 1번 — 대표 결정 172 · 175): OPS에 오늘 파일 검색식을 물음 → 드라이브에서 오늘 "MMDD 청소표"를 찾음(이름 · 시각 · 상위 폴더만)
  *   → OPS가 "바뀌었으니 이 칸을 읽어라"라고 하면 그 칸만 읽어 보냄. 읽을 칸은 OPS 서버가 정한다(비번 · 연락처 칸은 목록에 없음).
  * 구글 권한: 드라이브 파일 이름 · 시각 보기, 시트 읽기(편집 없음), 바깥으로 보내기, 5분 실행 예약. (appsscript.json)
  * 비밀: 스크립트 속성 SYNC_SECRET에만 둔다. 채팅 · 메신저 · 저장소에 붙여 넣지 않는다.
@@ -37,7 +37,7 @@ function resvOn() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'syncResv') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('syncResv').timeBased().everyMinutes(5).create();
   if (!P.getProperty('RESV_TARGETS')) P.setProperty('RESV_TARGETS', 'staging');
-  console.log('예약표 보내기 켬 — 5분마다 수정 시각만 확인, 바뀌면 읽기(읽기 사이 최소 10분, 청소표 5분 실행과 따로). 보낼 곳: ' + P.getProperty('RESV_TARGETS'));
+  console.log('예약표 보내기 켬 — 5분마다 수정 시각만 확인, 바뀌면 읽기(읽기 사이 최소 5분 — 하루 한도에 가까우면 10~20분, 청소표 실행과 따로). 보낼 곳: ' + P.getProperty('RESV_TARGETS'));
 }
 function resvUseProd() { P.setProperty('RESV_TARGETS', 'staging,prod'); console.log('예약표 보낼 곳: staging,prod'); }   // 운영 DB 0045 적용 뒤에만
 function resvStagingOff() { P.setProperty('RESV_TARGETS', 'prod'); console.log('예약표 보낼 곳: prod'); }
@@ -55,7 +55,7 @@ function status() {
   console.log('최근 ' + ms.length + '번 평균 ' + avg + 'ms · 최대 ' + (ms.length ? Math.max.apply(null, ms) : 0) + 'ms · 보낼 곳 ' + P.getProperty('OPS_TARGETS') + ' · 마지막 결과 ' + (P.getProperty('LAST') || '-'));
 }
 
-// ---- 5분마다 ----
+// ---- 5분마다 깨어남(청소표는 07~22시 정시마다 1번 · 22~24시 쉼 · 새벽 새 파일 1번) ----
 function sync() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(1000)) return;   // 앞 실행이 아직 돌면 건너뜀
@@ -65,7 +65,9 @@ function sync() {
     if (!secret) throw new Error('setup을 먼저 실행하세요');
     var targets = (P.getProperty('OPS_TARGETS') || 'staging').split(',').filter(function (k) { return OPS_URLS[k]; });
     if (!targets.length) return;
-    if (nightDone_()) { last.push('새벽: 오늘 청소표 반영함 — 07:00부터 다시 5분마다'); return; }   // 대표 결정 172(구글 · 서버 모두 부르지 않음)
+    if (nightDone_()) { last.push('새벽: 오늘 청소표 반영함 — 07:00부터 1시간마다'); return; }   // 대표 결정 172(구글 · 서버 모두 부르지 않음)
+    var wait = hourWait_();
+    if (wait) { last.push(wait); return; }   // 대표 결정 175: 낮에는 정시마다 1번(실패하면 15분 뒤 다시) — 구글 · 서버 모두 부르지 않음
     var plan = planOf_(OPS_URLS[targets[0]], secret, 'CLEAN_PLAN');
     var found = google_(function () { return driveList_(plan.q, plan.fields); });
     var shared = { files: found.files, chains: found.chains };
@@ -93,9 +95,11 @@ function sync() {
     var allOk = !!fp && good === targets.length;   // 모든 곳이 성공했을 때만 "그대로"를 기억 — 실패 · 건너뜀이면 다음 실행이 다시 부름
     quietSet_('CLEAN_QUIET', allOk ? fp : '');
     if (!allOk) P.setProperty('CLEAN_PLAN', 'null');
+    if (kstHour_() >= NIGHT_END) { if (allOk) P.setProperty('CLEAN_SLOT', hourSlot_()); else P.setProperty('CLEAN_RETRY', String(Date.now() + RETRY_MS)); }
     if (allOk && kstHour_() < NIGHT_END && found.files.some(function (f) { return String(f.name || '').trim() === cleanName_(kstDay_()); })) P.setProperty('CLEAN_NIGHT', kstDay_());
   } catch (e) {
     P.setProperty('CLEAN_PLAN', 'null');
+    if (kstHour_() >= NIGHT_END) P.setProperty('CLEAN_RETRY', String(Date.now() + RETRY_MS));   // 결정 175: 낮에는 실패해도 15분 뒤 다시
     // plan 단계 등 전체 실패: 기록을 남기고 다시 던진다 → 구글이 이 계정에 "실행 실패" 메일을 보냄(OPS 멈춤 경고와 별개의 예비 알림)
     last.push('전체 오류: ' + String(e && e.message || e).slice(0, 120));
     console.error(last[last.length - 1]);
@@ -108,7 +112,7 @@ function sync() {
   }
 }
 
-// ---- 예약표: 5분마다 수정 시각 확인(resvOn) · 바뀌면 읽기(읽기 사이 최소 10분, 하루 실행 시간이 한도에 가까우면 15~20분) ----
+// ---- 예약표: 5분마다 수정 시각 확인(resvOn) · 바뀌면 읽기(읽기 사이 최소 5분, 하루 실행 시간이 한도에 가까우면 10~20분) ----
 // 순서: OPS에 읽을 것을 물음(plan) → 드라이브에서 올해 예약표 이름 · 수정 시각만 → OPS가 "바뀜"이면
 //   두 탭의 머리 칸(동 · 호수 · 객실명) + 날짜 칸(오늘 −45 ~ +91일)을 호출 1번에 묶어 읽음(실측 약 18초) → 여기서 해석 → 결과만 보냄.
 //   날짜 줄 · 머리 칸 위치는 기억해 두고(RESV_HEAD) 다음 실행은 다시 읽지 않는다(실측 머리 줄 읽기만 약 17초). 어긋나면 지우고 다음에 다시 찾음.
@@ -166,7 +170,7 @@ function syncResv() {
 }
 // ---- 서버 덜 부르기(2026-12-10, 하루 실행 한도 90분 — Ops 지시 A · 대표 결정 172) ----
 //   A: 드라이브에서 본 파일(id · 수정 시각)이 지난번과 같고 마지막으로 서버에 알린 지 8분이 안 됐으면 OPS 서버를 부르지 않는다.
-//      5분 실행이므로 실제로는 약 10분마다 1번 부른다 → 서버의 "마지막 성공"이 화면 멈춤 경고(청소표 15분 · 예약표 30분) 안에 머문다.
+//      5분 실행이므로 실제로는 약 10분마다 1번 부른다 → 서버의 "마지막 성공"이 화면 멈춤 경고(청소표 75분 · 예약표 30분) 안에 머문다. 청소표는 175 뒤 정시마다 1번이라 그때마다 알림.
 //      서버가 정하는 검색식(plan)은 서울 날짜마다 같으므로 하루 1번만 묻는다(실패하면 다음 실행에 다시 물음).
 //   172: 서울 00:00~07:00에 오늘 이름의 청소표("MMDD 청소표")를 한 번 반영하면 07:00까지 아무것도 부르지 않는다(구글 · 서버 모두).
 //      그 사이 시트를 고친 것은 07:00 첫 실행에 들어간다. 화면은 이 시간대에 멈춤 경고 대신 "새벽 1번 반영"을 보인다(js/app.js syncLine).
@@ -175,6 +179,19 @@ var NIGHT_END = 7;
 function kstHour_() { return new Date(Date.now() + 9 * 3600e3).getUTCHours(); }
 function cleanName_(iso) { return iso.slice(5, 7) + iso.slice(8, 10) + ' 청소표'; }   // 서버 fileNameOf와 같은 규칙
 function nightDone_() { return kstHour_() < NIGHT_END && P.getProperty('CLEAN_NIGHT') === kstDay_(); }
+// 대표 결정 175(2026-12-10, 원문 "청소표는 사람이 직접 반영하는게 빠르거든 그래서 첫제작 이후엔 크게 상관없어 1시간에 한번으로 줄여보고 , 예약표를 좀 더. 많이 업데이트 하게"):
+//   07:00~22:00에는 청소표를 정시마다 1번만 본다(그 시간 첫 실행). 실패하면 15분 뒤 다시. 22시 뒤 자정까지는 보지 않는다(대표 답 "22시").
+//   새벽(00~07시)은 172 그대로 — 새 파일이 보일 때까지 5분마다, 1번 반영하면 07:00까지 쉼.
+//   화면 멈춤 경고는 낮 75분(1시간 + 여유, js/app.js SYNC_STALE), 밤(22~07시)에는 연속 실패만 경고
+var RETRY_MS = 15 * 60e3, DAY_END = 22;
+function hourSlot_() { return kstDay_() + 'T' + kstHour_(); }
+function hourWait_() {
+  if (kstHour_() < NIGHT_END) return '';
+  if (kstHour_() >= DAY_END) return '밤: 22시 뒤 확인 안 함 — 새 청소표가 생기면 1번';
+  if (P.getProperty('CLEAN_SLOT') === hourSlot_()) return '이번 시간 확인함 — 다음 정시에';
+  if (+(P.getProperty('CLEAN_RETRY') || 0) > Date.now()) return '실패 뒤 15분 기다림';
+  return '';
+}
 function planOf_(url, secret, key) {
   var c = JSON.parse(P.getProperty(key) || 'null');
   if (c && c.d === kstDay_() && c.url === url && c.plan) return c.plan;
@@ -189,11 +206,12 @@ function quietSet_(key, fp) { P.setProperty(key, fp ? JSON.stringify({ fp: fp, a
 function kstDay_() { return new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); }
 function useToday_() { var u = JSON.parse(P.getProperty('USE_DAY') || 'null'); return u && u.d === kstDay_() ? u : { d: kstDay_(), clean: 0, resv: 0 }; }
 function useAdd_(k, ms) { var u = useToday_(); u[k] = (u[k] || 0) + ms; P.setProperty('USE_DAY', JSON.stringify(u)); }
-// 예약표 읽기 간격: 기본 10분. 오늘 지금까지 쓴 시간으로 하루 합계를 어림해 75분을 넘을 것 같으면 15분, 85분이면 20분(청소표는 그대로)
+// 예약표 읽기 간격: 기본 5분(대표 결정 175 — 청소표를 1시간마다로 줄이고 남는 한도를 예약표에). 오늘 지금까지 쓴 시간으로 하루 합계를 어림해
+//   70분을 넘을 것 같으면 10분, 78분이면 15분, 85분이면 20분(청소표는 그대로)
 function resvGap_() {
   var u = useToday_(), now = new Date(Date.now() + 9 * 3600e3), mins = Math.max(60, now.getUTCHours() * 60 + now.getUTCMinutes());
   var proj = (u.clean + u.resv) / 6e4 * 1440 / mins;
-  return (proj > 85 ? 20 : proj > 75 ? 15 : 10) * 6e4;
+  return (proj > 85 ? 20 : proj > 78 ? 15 : proj > 70 ? 10 : 5) * 6e4;
 }
 // 머리(날짜 줄 · 머리 칸 위치) 찾기 — 두 탭 머리 6줄을 호출 1번에. 값은 숫자 위치 · 칸 이름만 기억한다
 function resvHead_(fileId, base, tabs, names) {

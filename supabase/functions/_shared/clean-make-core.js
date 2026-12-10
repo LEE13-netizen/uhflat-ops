@@ -38,6 +38,23 @@
     return out;
   }
 
+  // 대표 결정 177 = 가(2026-12-10, 원문 "177 가"): 전날 전체재실이었는데 완료 확인이 없으면 다음 날도 전체재실로 넘긴다(지금 사람 방식).
+  //   완료 판정 출처 순서: ① OPS 청소 완료 기록(roomSvc 전날 done.kind) — 전날 완료 기록이 하나라도 있으면 이것만 본다
+  //   ② 전날 완료 기록이 하나도 없으면(운영 시작 전) "전날 청소표 종류"를 대신 쓴다 → 전날 전체재실 = 완료 확인 안 됨 = 넘김.
+  //   대상 = 오늘도 연박(재실청소 · 전체재실로 계산된 방). 퇴실 · 입실 방은 손대지 않는다.
+  // rooms = 대상 날짜 roomDays.rooms · yKinds = 전날 청소표 종류 { id: "전체재실" … } · yDone = 전날 OPS 완료 종류 { id: "전체재실" … }(없으면 {})
+  //   → { rooms(고친 사본), carried: [id], src: "ops" | "sheet" }
+  function carryFull(rooms, yKinds, yDone) {
+    const out = {}, carried = [], ops = Object.keys(yDone || {}).length > 0;
+    Object.keys(rooms || {}).forEach(id => {
+      const x = rooms[id] || {}; out[id] = x;
+      if (x.clean !== "재실청소" || (yKinds || {})[id] !== "전체재실") return;
+      const done = ops ? (yDone || {})[id] === "전체재실" : false;
+      if (!done) { out[id] = Object.assign({}, x, { clean: "전체재실", carry: 1 }); carried.push(id); }
+    });
+    return { rooms: out, carried, src: ops ? "ops" : "sheet" };
+  }
+
   const num = v => (/^\d+$/.test(String(v)) ? +v : String(v));
   const blank = v => (v === undefined || v === null ? "" : v);
   // rows → 시트에 쓸 범위와 값(values API 한 번 · RAW). na/ tsv와 같은 칸 순서
@@ -78,7 +95,7 @@
     return null;
   }
 
-  const API = { kstDate, kstHour, addDays, fileNameOf, targetDate, rowsOf, writePlan, serialOf, check, due, SHEET, FIRST_ROW, AUTO_HOUR, DAY_START, FRESH_MS };
+  const API = { kstDate, kstHour, addDays, fileNameOf, targetDate, rowsOf, carryFull, writePlan, serialOf, check, due, SHEET, FIRST_ROW, AUTO_HOUR, DAY_START, FRESH_MS };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   G.OPS = G.OPS || {}; G.OPS.CleanMakeCore = API;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -170,11 +170,18 @@ async function makeStep(admin: any, b: any, t0: number) {
   const P = JSON.parse(JSON.stringify((prop && prop.data) || {})), memos: Record<string, string> = {};
   P.rooms = P.rooms || {};
   (refs || []).forEach((r: any) => { if (P.rooms[r.room_id]) { P.rooms[r.room_id].c = r.c ?? undefined; P.rooms[r.room_id].u = r.u ?? undefined; } if (r.fixed_memo) memos[r.room_id] = r.fixed_memo; });
-  const rows = MK.rowsOf(rooms, P, { memos });
+  // 결정 177: 전날 전체재실 + 완료 확인 없음 → 넘김(출처: ① 전날 OPS 청소 완료 기록 ② 없으면 전날 청소표 종류)
+  const y = MK.addDays(mk.date, -1);
+  const { data: yd } = await admin.from("ops_docs").select("data").eq("col", "roomDays").eq("id", y).maybeSingle();
+  const { data: ys } = await admin.from("ops_docs").select("id, data").eq("col", "roomSvc").like("id", y + "__%");
+  const yDone: Record<string, string> = {};
+  (ys || []).forEach((d: any) => { const k = d && d.data && d.data.done && d.data.done.kind; if (k) yDone[String(d.id).slice(y.length + 2)] = String(k); });
+  const cf = MK.carryFull(rooms, (yd && yd.data && yd.data.cleanSheet) || {}, yDone);
+  const rows = MK.rowsOf(cf.rooms, P, { memos });
   const at = resv && resv.last_ok_at ? new Date(Date.parse(resv.last_ok_at) + 9 * 3600e3).toISOString().slice(5, 16).replace("-", "/").replace("T", " ") : "";
   return { status: "go", date: mk.date, auto, template: Deno.env.get("GDRIVE_CLEAN_TEMPLATE"), test: !!test, folder: test || "",
     name: test ? "자동 생성 시험 " + mk.date : mk.name,   // 시험 폴더에서는 "MMDD 청소표" 꼴이 아니게(청소표 연동이 읽지 않게)
-    serial: MK.serialOf(mk.date), writes: MK.writePlan(rows), main: rows.main.length, annex: rows.annex.length, resv_at: resv && resv.last_ok_at,
+    serial: MK.serialOf(mk.date), writes: MK.writePlan(rows), main: rows.main.length, annex: rows.annex.length, carried: cf.carried.length, carrySrc: cf.src, resv_at: resv && resv.last_ok_at,
     note: "OPS 자동 생성 · 예약표 " + at + " 기준 · " + (auto ? "자동(새벽 3시)" : "요청") };
 }
 

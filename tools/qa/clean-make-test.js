@@ -59,6 +59,19 @@ ok(r2.main.some(x => x.room === '1201' && x.kind === '객실청소'), '예약표
 ok(M.rowsOf({ 'B1-1105': { clean: '재실청소' } }, prop, { req: { 'B1-1105': '11:00~13:00' } }).main[0].memo === '11:00~13:00', '재실 요청 시간은 메모 칸에');
 ok(M.serialOf('2026-12-10') === 46366, '날짜 칸 값 = 시트 날짜 일련번호');
 
+// ②-2 대표 결정 177 = 가: 전날 전체재실 + 완료 확인 없음 → 오늘도 전체재실(넘김)
+{
+  const R0 = { 'B1-1': { stay: '연박', clean: '재실청소' }, 'B1-2': { stay: '연박', clean: '재실청소' }, 'B1-3': { stay: '퇴실', clean: '객실청소' }, 'B1-4': { stay: '연박', clean: '전체재실' }, 'B1-5': { stay: '연박', clean: '재실청소' } };
+  const yK = { 'B1-1': '전체재실', 'B1-2': '재실청소', 'B1-3': '전체재실', 'B1-4': '전체재실', 'B1-5': '전체재실' };
+  let c = M.carryFull(R0, yK, {});
+  ok(c.src === 'sheet' && c.carried.join() === 'B1-1,B1-5' && c.rooms['B1-1'].clean === '전체재실' && c.rooms['B1-1'].carry === 1 && c.rooms['B1-2'].clean === '재실청소' && c.rooms['B1-3'].clean === '객실청소' && R0['B1-1'].clean === '재실청소',
+    '177: OPS 완료 기록이 없으면(운영 전) 전날 청소표 전체재실 → 오늘 재실청소 방을 전체재실로 넘김(퇴실 방 · 원본은 그대로)');
+  c = M.carryFull(R0, yK, { 'B1-1': '전체재실', 'B1-9': '재실청소' });
+  ok(c.src === 'ops' && c.carried.join() === 'B1-5' && c.rooms['B1-1'].clean === '재실청소', '177: OPS 완료 기록이 있으면 그것을 봄 — 전날 전체재실 완료된 방은 넘기지 않고, 완료 기록 없는 방만 넘김');
+  c = M.carryFull(R0, yK, { 'B1-5': '재실청소' });
+  ok(c.carried.join() === 'B1-1,B1-5', '177: 전날 완료 종류가 재실청소(전체재실을 안 함)면 넘김');
+}
+
 // ③ 만들기 전 확인
 const now = K('2026-12-10T00:20:00'), fresh = { last_ok_at: new Date(now - 10 * 60e3).toISOString(), fail_streak: 0 };
 ok(M.check({ nowMs: now, resv: fresh, rooms }).ok, '확인 통과: 예약표 10분 전 성공 · 방 있음 · 파일 없음');

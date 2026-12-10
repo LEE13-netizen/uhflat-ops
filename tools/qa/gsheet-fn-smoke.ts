@@ -32,7 +32,12 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (/googleapis\.com$/.test(u.hostname)) { googleCalled = true; return J({ error: {} }, 500); }
   if (u.hostname.endsWith(".supabase.co")) {
     if (u.pathname === "/rest/v1/sync_state") return J(u.searchParams.get("source") === "eq.resv" ? MKS.resv : state);
-    if (u.pathname === "/rest/v1/ops_docs") return J(u.searchParams.get("col") === "eq.roomDays" ? { data: { rooms: MKS.rooms } } : { data: MKS.prop || { buildings: [] } });
+    if (u.pathname === "/rest/v1/ops_docs") {
+      const col = u.searchParams.get("col");
+      if (col === "eq.roomSvc") return J(MKS.svc || []);
+      if (col === "eq.roomDays") return J(MKS.yDate && u.searchParams.get("id") === "eq." + MKS.yDate ? { data: { cleanSheet: MKS.ySheet || {} } } : { data: { rooms: MKS.rooms } });
+      return J({ data: MKS.prop || { buildings: [] } });
+    }
     if (u.pathname === "/rest/v1/clean_make") return J(MKS.row);
     if (u.pathname === "/rest/v1/clean_room_ref") return J(MKS.refs);
     const m = /^\/rest\/v1\/rpc\/(\w+)$/.exec(u.pathname);
@@ -183,6 +188,15 @@ console.log("[참고] 변경 없음 경로(plan + file) 서버 처리 평균 " +
   r = await post({ step: "make", date: tgt, files: [Object.assign({}, fileT, { id: "ELSE" })], chains: { ELSE: ["X", "Y", "OTHER"] } });
   ok(r.status === "go" && r.template === "TPL" && r.name === nm && r.main === 2 && r.annex === 1 && r.writes.length === 3 && r.writes[0].range === "'청소표(본관)'!B13:I14" && r.writes[0].values[0][6] === "재실청소" && r.writes[0].values[0][7] === "고정: 수건 2" && r.writes[0].values[1][0] === "당일", "다른 폴더의 같은 이름은 무시 · 확인 통과 → 양식 · 이름 · 쓸 칸(본관 2줄: 재실 → 객실청소, 고정 메모, 당일) · 신관 1줄");
   ok(!JSON.stringify(r).match(/비번|연락처|010-/) && /예약표 .* 기준/.test(r.note), "돌려준 것에 비번 · 연락처 없음 · 맨 위 안내(예약표 기준 시각)");
+  // 결정 177: 전날 청소표 전체재실 + OPS 완료 기록 없음 → 1105(재실청소)가 전체재실로 넘어감
+  const yD = new Date(Date.parse(tgt + "T00:00:00Z") - 864e5).toISOString().slice(0, 10);
+  MKS.yDate = yD; MKS.ySheet = { "B1-1105": "전체재실" }; MKS.svc = [];
+  r = await post({ step: "make", date: tgt, files: [], chains: {} });
+  ok(r.status === "go" && r.carried === 1 && r.carrySrc === "sheet" && r.writes[0].values.some((v: any[]) => v[4] === 1105 && v[6] === "전체재실"), "177: 전날 청소표 전체재실 · OPS 완료 기록 없음 → 오늘 전체재실로 넘김(carried 1, 출처 sheet)");
+  MKS.svc = [{ id: yD + "__B1-1105", data: { done: { kind: "전체재실" } } }];
+  r = await post({ step: "make", date: tgt, files: [], chains: {} });
+  ok(r.status === "go" && r.carried === 0 && r.carrySrc === "ops", "177: 전날 OPS 완료 기록(전체재실 완료) 있음 → 넘기지 않음(출처 ops)");
+  MKS.yDate = null; MKS.svc = [];
   Deno.env.set("GDRIVE_CLEAN_MAKE_FOLDER", "TESTF"); r = await post({ step: "make", date: tgt, files: [], chains: {} }); Deno.env.delete("GDRIVE_CLEAN_MAKE_FOLDER");
   ok(r.status === "go" && r.test === true && r.folder === "TESTF" && !/^\d{4} 청소표$/.test(r.name), "시험 폴더 설정 → 그 폴더 · \"MMDD 청소표\" 꼴이 아닌 이름(청소표 연동이 읽지 않게): " + r.name);
   MKS.resv = Object.assign({}, MKS.resv, { hold_at: new Date().toISOString() }); r = await post({ step: "make", date: tgt, files: [], chains: {} }); MKS.resv.hold_at = null;

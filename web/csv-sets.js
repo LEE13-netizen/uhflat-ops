@@ -79,5 +79,24 @@
     });
   }
 
-  OPS.CsvSets = { CLEAN_COLS, cleanRows, delivCols, delivRows, TASK_COLS, taskRows, HV_COLS, hvRows };
+  // ⑧ 인스펙(2026-12-09 인스펙 PR ③, 설계 docs/객실점검-인스펙션-설계메모.md 3-7) — perDate = { 날짜: [roomSvc 문서] } · itemOf(항목 id) = 항목 글(지운 항목은 "")
+  //   뺀 칸: 메모 · 특이 사항 글 · 분실물 물건 글(0028 조건 3 · 결정 85). 취소한 문제는 수만 센다. "문제 항목"은 기준표의 항목 글(직원이 적은 글이 아님)
+  const INSP_COLS = [
+    { k: "date", h: "날짜" }, { k: "bld", h: "동" }, { k: "no", h: "호수" }, { k: "kind", h: "종류" }, { k: "at", h: "끝낸 시각" }, { k: "by", h: "한 사람" },
+    { k: "n", h: "항목 수", num: true }, { k: "bad", h: "문제 수", num: true }, { k: "fm", h: "시설", num: true }, { k: "hk", h: "키핑", num: true }, { k: "lost", h: "분실물", num: true }, { k: "etc", h: "특이 사항", num: true },
+    { k: "what", h: "문제 항목" }, { k: "canc", h: "취소한 문제", num: true }, { k: "sec", h: "걸린 시간(초)", num: true }, { k: "fast", h: "너무 빠름" }];
+  const INSP_KIND = { out: "퇴실 청소", stay: "재실 청소", only: "인스펙만" };
+  function inspRows(perDate, roomOf, itemOf) {
+    const H = OPS.HkInsp, R = []; if (!H) return R;
+    Object.keys(perDate).sort().forEach(date => (perDate[date] || []).forEach(s => {
+      const i = H.ofStamp(s); if (!i) return;
+      const id = s.roomId || String(s.id || "").split("__")[1] || "", r = (roomOf && roomOf(id)) || {}, c = H.count(i), t = H.took(i);
+      const live = (i.bad || []).filter(b => b && !b.x);
+      R.push({ date, bld: r.bld || "", no: r.no || id, kind: INSP_KIND[i.kind] || "", at: hm(i.at), by: i.by || "", n: i.n || 0, bad: c.bad, fm: c.fm, hk: c.hk, lost: c.lost, etc: c.note,
+        what: live.map(b => (itemOf && itemOf(b.i)) || "(지운 항목)").join(" / "), canc: (i.bad || []).length - live.length, sec: t == null ? "" : Math.max(1, Math.round(t / 1000)), fast: H.fast(i) ? "예" : "" });
+    }));
+    return R.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.bld + a.no).localeCompare(b.bld + b.no, "ko", { numeric: true })));
+  }
+
+  OPS.CsvSets = { CLEAN_COLS, cleanRows, delivCols, delivRows, TASK_COLS, taskRows, HV_COLS, hvRows, INSP_COLS, inspRows };
 })(typeof window !== "undefined" ? window : globalThis);

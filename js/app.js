@@ -771,7 +771,7 @@
   // 창을 닫으면 입력값을 지운다(화면에서도 없앰)
   // (닫힘 알림은 늦게 온다: 그사이 다시 열었으면 지우지 않음)
   $("dlg").addEventListener("close", () => { st.lnCnt = null; st.lgD = null; });   // [web] 2026-12-09 린넨 세기 창을 닫으면(×) 센 값은 버린다 — 청소 끝 · 완료도 저장되지 않음
-  $("dlg").addEventListener("close", () => { if (st.insp && !$("dlg").open) { st.insp = null; phClear("ip"); soon(); } });   // [web] 2026-12-09 인스펙 창: 닫아도 누른 답은 이 기기에 남는다("이어 하기")
+  $("dlg").addEventListener("close", () => { if (!$("dlg").open) st.inspOv = null; if (st.insp && !$("dlg").open) { st.insp = null; phClear("ip"); soon(); } });   // [web] 2026-12-09 인스펙 창: 닫아도 누른 답은 이 기기에 남는다("이어 하기")
   $("dlg").addEventListener("close", () => { if ($("dlg").open) return; if (st.tp.sheet || $("tpSheet") || $("tpEditF") || $("tpVarF") || $("tpImpF")) { st.tp.sheet = null; st.tp.nz = null; st.tp.imp = null; $("dlgBody").innerHTML = ""; } });
   document.addEventListener("input", e => {
     if (e.target.id === "tpq") { st.tp.q = e.target.value; render(); return; }
@@ -2716,10 +2716,10 @@
       const hv = hkView(list, listAllB), mineNow = !st.asgWho && !!myName() && mem.get("hkMine", "1") === "1";
       // [web] "내 방"일 때 동 전체 숫자는 접어 둔다(내 목록이 첫 화면에 보이게)
       const h = mineNow ? `<details class="hfold"><summary>동 전체 현황 보기 (날짜·본관/신관·숫자)</summary>${head}</details>` : head;
-      return hv.bar + h + ctCard(list) + ctSum + asgCard(listAllB) + prevCard() + vipSection() + hv.body + csvBox("clean", "청소 완료 기록");   // [web] 2026-12-08 CSV
+      return hv.bar + h + inspBossCard() + ctCard(list) + ctSum + asgCard(listAllB) + prevCard() + vipSection() + hv.body + csvBox("clean", "청소 완료 기록") + inspCsvBox();   // [web] 2026-12-08 CSV
     }   // [web] 키핑은 "내 방" 줄을 맨 위에
     if (st.role === "FM") return head + `<section class="card"><p class="sub hint">시설 역할은 보기만 합니다. 청소 중 발견한 시설 이상은 키핑이 객실에서 업무로 등록합니다.</p>${foView(list, true)}</section>`;
-    return head + ctCard(list) + ctSum + noteCard() + asgCard(listAllB) + prevCard() + vipSection() + foView(list, false, ctOn) + tools + csvBox("clean", "청소 완료 기록");   // [web] 2026-12-08 CSV
+    return head + inspBossCard() + ctCard(list) + ctSum + noteCard() + asgCard(listAllB) + prevCard() + vipSection() + foView(list, false, ctOn) + tools + csvBox("clean", "청소 완료 기록") + inspCsvBox();   // [web] 2026-12-08 CSV
   }
 
   // ---------- [web] 2026-12-07 린넨 투입 자동 기록(2026-12-06 대표 결정 · docs/린넨-재고-설계.md 3-1 · 3-2 ① · 3-4) ----------
@@ -2933,11 +2933,13 @@
   //   화면마다 OPS.Csv.box(기간 칩 + [CSV 내려받기]). 보는 사람 = 그 화면을 볼 수 있는 사람(+ 개인 계정, 결정 86). 줄 만들기는 web/csv-sets.js
   const csvOn = () => !!(OPS.Csv && OPS.CsvSets && OPS.Csv.allowed());
   const csvBox = (key, title) => (csvOn() ? OPS.Csv.box(key, title, ((st.csvP || {})[key]) || "7", !!(st.csvBusy || {})[key]) : "");
+  const inspCsvBox = () => (OPS.HkInsp && inspBoss() && inspOn() ? csvBox("insp", "인스펙 기록") : "");
   const csvRoomOf = id => { const r = (boardM().rooms || {})[id]; return r ? { bld: r.building || bName(r.b) || "", no: r.no } : null; };
   const CSV_SETS = {
     clean: { title: "청소 완료", kind: "clean", load: async (from, to) => { const per = {}; for (const d of OPS.Csv.dates(from, to)) per[d] = await loadDayStrict(COL.roomSvc, d, `${d} 청소 기록`); return { cols: OPS.CsvSets.CLEAN_COLS, rows: OPS.CsvSets.cleanRows(per, csvRoomOf) }; } },
     deliv: { title: "불출", kind: "deliveries", load: async (from, to) => ({ cols: OPS.CsvSets.delivCols(), rows: OPS.CsvSets.delivRows(st.delivAll || [], from, to) }) },
     task: { title: "업무 이력", kind: "tasks", load: async (from, to) => ({ cols: OPS.CsvSets.TASK_COLS, rows: OPS.CsvSets.taskRows((st.tasks || []).filter(t => OPS.isMgr(st.role) || t.fromDept === st.role || t.toDept === st.role), from, to, bName) }) },
+    insp: { title: "인스펙", kind: "insp", load: async (from, to) => { if (!inspBoss()) throw new Error("인스펙 기록은 키핑 부서장 · 책임 매니저가 내려받습니다."); const per = {}; for (const d of OPS.Csv.dates(from, to)) per[d] = await loadDayStrict(COL.roomSvc, d, `${d} 청소 기록`); const T = new Map(inspCfg().items.map(x => [x.id, x.t])); return { cols: OPS.CsvSets.INSP_COLS, rows: OPS.CsvSets.inspRows(per, csvRoomOf, k => T.get(k) || "") }; } },   // [web] 2026-12-09 인스펙 PR ③
     hv: { title: "인수인계", kind: "handovers", load: async (from, to) => ({ cols: OPS.CsvSets.HV_COLS, rows: OPS.CsvSets.hvRows(hvOf(st.role), from, to, hvRecv, bName, nameOf) }) },
     // [web] 2026-12-09 린넨 폐기 · 세탁 대조(보는 사람 = 그 카드를 보는 사람, 서버 규칙이 다시 막음). 기간만큼 서버에서 다시 받는다
     disc: { title: "린넨 폐기", kind: "linen-discard", load: async (from, to) => ({ cols: OPS.LinenLedger.CSV_COLS, rows: OPS.LinenLedger.csvRows(await lgApi().list(new Date(from + "T00:00:00").toISOString()), from, to, bName) }) },
@@ -2987,7 +2989,7 @@
   // 누른 답은 이 기기에 둔다(화면이 꺼지거나 새로 고쳐도 이어짐). 서버에는 끝낼 때 1번 — 항목마다 저장하면 방 하나에 기록이 수십 줄 생긴다
   const inspKey = id => "insp:" + st.rdate + ":" + id;
   function inspDraft(id) { try { const d = JSON.parse(mem.get(inspKey(id), "") || "null"); return d && d.ans && d.v === inspCfg().v ? d : null; } catch (e) { return null; } }
-  const inspKeep = D => mem.set("insp:" + D.date + ":" + D.id, JSON.stringify({ v: D.v, t0: D.t0, ans: D.ans }));
+  const inspKeep = D => mem.set("insp:" + D.date + ":" + (D.dk || D.id), JSON.stringify({ v: D.v, t0: D.t0, ans: D.ans }));
   function inspDrop(id) { try { localStorage.removeItem("opsFrameUi:" + inspKey(id)); const keep = ":" + OPS.ymd(Date.now()) + ":", keep2 = ":" + OPS.ymd(Date.now() - 864e5) + ":"; Object.keys(localStorage).forEach(k => { if (k.indexOf("opsFrameUi:insp:") === 0 && k.indexOf(keep) < 0 && k.indexOf(keep2) < 0) localStorage.removeItem(k); }); } catch (e) {} }
   const inspRowTxt = x => { if (!inspNeed(x) || (x.type === "out" && !(x.s || {}).cleaned)) return ""; const d = inspDraft(x.id), t = d ? OPS.HkInsp.rowTxt(inspCfg(), inspKind(x), d.ans) : ""; return t ? `<div class="fsln fsip"><span class="lnl">${esc(t)}</span></div>` : ""; };   // 청소를 마친 뒤(퇴실 = 청소 끝 뒤)에만: "인스펙 12/33 · 이어 하기"
   // 끝나지 않은 시설 업무 수: 화면이 받은 목록 + 방금 이 창에서 만든 업무(목록에 아직 안 들어왔을 수 있다)
@@ -3074,13 +3076,17 @@
     if (D.phase === "pre") { if (H.blockWhy(c, H.itemsFor(c, D.kind, "pre"), D.ans)) return; inspKeep(D); st.insp = null; $("dlg").close(); render(); toast("✓ 확인했습니다 — 청소를 마치면 [인스펙 ▶]을 누르세요", "ok"); return; }
     const items = H.itemsFor(c, D.kind); if (H.blockWhy(c, items, D.ans)) return;
     const i = H.build(c, D.kind, items, D.ans, D.t0), id = D.id; if (!i) return;
-    if (D.kind === "out" && inspFmOpen(D)) {
+    const only = D.kind === "only";   // [web] 2026-12-09 PR ③ 청소 없이 인스펙만(「인스펙 안 된 방」): 오늘 청소 기록 문서에 insp 칸만 남긴다(완료 도장 없음)
+    if (only && D.date !== st.rdate) { toast("날짜가 바뀌었습니다 — 창을 닫고 「인스펙 안 된 방」을 다시 열어 주세요", "hot"); return; }
+    if (only || (D.kind === "out" && inspFmOpen(D))) {
       D.busy = true; inspDraw();
       try {
         const doc = await OPS.Svc.insp(D.date, id, st.svc[id] || null, actor(), i);
         if (D.date === st.rdate) st.svc[id] = Object.assign({ id: OPS.Svc.sid(D.date, id) }, doc);
-        inspDrop(id); st.insp = null; $("dlg").close(); render();
-        toast(`✓ ${D.title} 인스펙 끝 · ${H.sumTxt(i)} — 입실 가능은 부서장이 확인합니다`, "ok");
+        inspDrop(D.dk || id); phClear("ip"); st.insp = null;
+        if (only && st.inspOv) { render(); inspOverDraw(); const ov = inspOver(), left = ov && ov.list ? ov.list.length : 0; toast(`✓ ${D.title} 인스펙 끝 · ${H.sumTxt(i)} · ${left ? `남은 인스펙 안 된 방 ${left}실` : "인스펙 안 된 방이 없습니다"}`, "ok"); return; }
+        $("dlg").close(); render();
+        toast(only ? `✓ ${D.title} 인스펙 끝 · ${H.sumTxt(i)}` : `✓ ${D.title} 인스펙 끝 · ${H.sumTxt(i)} — 입실 가능은 부서장이 확인합니다`, "ok");
       } catch (e) { D.busy = false; inspDraw(); toast(e.message || String(e), "hot"); }
       return;
     }
@@ -3088,7 +3094,7 @@
     svcAct("done", id);
   }
   // 객실 기록의 청소 줄 꼬리: "점검 · 문제 2건(시설 1 · 키핑 1) [보기]"
-  const inspHist = (rid, doc) => { const i = OPS.HkInsp && OPS.HkInsp.ofStamp(doc); return i ? ` <span class="w rhip" style="display:inline">· 인스펙 ${esc(OPS.HkInsp.sumTxt(i))}</span>${i.bad.length ? ` <button type="button" class="lnk" data-inspview="${esc(rid)}|${esc(doc.date)}">보기</button>` : ""}` : ""; };
+  const inspHist = (rid, doc, bare) => { const i = OPS.HkInsp && OPS.HkInsp.ofStamp(doc); return i ? ` <span class="w rhip" style="display:inline">· ${bare ? "" : "인스펙 "}${esc(OPS.HkInsp.sumTxt(i))}</span>${i.bad.length ? ` <button type="button" class="lnk" data-inspview="${esc(rid)}|${esc(doc.date)}">보기</button>` : ""}` : ""; };
   function inspDoc(rid, date) { const c = rhC.get(rid), L = [(st.svc || {})[rid], (st.svcPrev || {})[rid]].concat((c && c.list) || []); return L.find(x => x && x.date === date && x.insp) || null; }
   // 문제 취소를 누를 수 있는 사람(144 · 결정 35 범위): 점검한 본인 · 키핑 부서장 · OWNER
   const inspCanUndo = i => (OPS.Auth ? !!(OPS.Auth.owner || OPS.headOf("HK") || (st.me && i.uid && i.uid === st.me.id)) : (st.role === "HK" || OPS.isMgr(st.role)));
@@ -3119,6 +3125,91 @@
     } catch (e) { if (el && el.isConnected) el.disabled = false; toast(e.message || String(e), "hot"); }
   }
   // 재고 화면의 「인스펙 항목」 카드(린넨 기준표 아래) — 고치는 사람 = 린넨 기준표와 같다(OWNER · 키핑 부서장)
+  // [web] 2026-12-09 인스펙 PR ③ — 부서장이 먼저 보는 것(설계 docs/객실점검-인스펙션-설계메모.md 3-6 · 3-7)
+  //   「오늘 인스펙」 한 줄(끝 n실 · 문제 n건) · 너무 빠른 인스펙 · 「인스펙 안 된 방 n실」(결정 142: 7일 · 키핑 부서장 · 책임 매니저 · OWNER) · 청소 없이 인스펙만 · CSV
+  //   DB 변경 없음: 최근 N일 청소 기록(roomSvc)을 날짜별로 한 번씩 읽어 화면에서 계산하고 10분 동안 다시 읽지 않는다(4-4)
+  const inspBoss = () => { if (fieldSimple()) return false; const A = OPS.Auth; return A ? !!(A.owner || ((A.head || A.lead) && A.dept === "HK")) : (OPS.isMgr(st.role) || st.role === "HK"); };
+  const INSP_WK_MS = 6e5;
+  function inspWkLoad() {
+    const c = inspCfg(), today = OPS.ymd(Date.now()), W = st.inspWk;
+    const e = st.inspWk = { at: Date.now(), today, days: c.days, docs: W && W.today === today && W.days === c.days ? W.docs : null, busy: true, err: "" };
+    Promise.all(OPS.HkInsp.daysBack(today, c.days).filter(d => d !== today).map(d => loadDayStrict(COL.roomSvc, d, `${d} 청소 기록`)))
+      .then(L => { e.docs = [].concat(...L); e.busy = false; }, er => { e.err = (er && er.message) || String(er); e.busy = false; })
+      .then(() => { if (st.inspWk === e) { if (st.tab === "svc") soon(); if (st.inspOv && !st.insp && $("dlg").open) inspOverDraw(); } });
+  }
+  // null = 알리지 않음(꺼짐 · 오늘이 아님 · 켠 지 N일 전) · { busy } 읽는 중 · { err } 못 읽음 · { list } 인스펙 안 된 방(판매하는 방 · 판매 중지 방은 표시만)
+  function inspOver() {
+    const H = OPS.HkInsp, c = inspCfg(), today = OPS.ymd(Date.now());
+    if (!inspOn() || st.rdate !== today || H.overdue(c, [], [], today) === null) return null;
+    const W0 = st.inspWk;
+    if (!W0 || W0.today !== today || W0.days !== c.days || (!W0.busy && Date.now() - W0.at > INSP_WK_MS)) inspWkLoad();
+    const W = st.inspWk; if (!W.docs) return W.err ? { err: W.err } : { busy: true };
+    const M = boardM(), rooms = Object.keys(M.rooms).filter(id => !nsOf(id)).map(id => ({ id }));
+    const L = H.overdue(c, rooms, W.docs.filter(d => d && d.date !== today).concat(Object.values(st.svc || {})), today) || [];
+    return { err: W.err || "", list: L.map(x => ({ id: x.id, r: M.rooms[x.id], ooo: !!oooOf(x.id) })).sort((a, b) => (a.r.b === b.r.b ? 0 : a.r.b < b.r.b ? -1 : 1) || String(a.r.no).localeCompare(String(b.r.no), "ko", { numeric: true })) };
+  }
+  const inspKindName = k => (k === "out" ? "퇴실 청소" : k === "stay" ? "재실 청소" : "인스펙만");
+  const inspSec = i => { const t = OPS.HkInsp.took(i); return t == null ? "" : t < 60000 ? Math.max(1, Math.round(t / 1000)) + "초" : Math.round(t / 60000) + "분"; };
+  function inspBossCard() {
+    if (!OPS.HkInsp || !inspBoss() || !inspOn()) return "";
+    const H = OPS.HkInsp, M = boardM(), c = inspCfg(), today = OPS.ymd(Date.now()), isT = st.rdate === today;
+    const L = Object.keys(st.svc || {}).map(id => ({ id, r: M.rooms[id], i: H.ofStamp(st.svc[id]) })).filter(x => x.r && x.i);
+    const tot = { bad: 0, fm: 0, hk: 0, lost: 0, note: 0 }; L.forEach(x => { const n = H.count(x.i); Object.keys(tot).forEach(k => { tot[k] += n[k]; }); });
+    const fastN = L.filter(x => H.fast(x.i)).length, open = !!st.ipbOpen && L.length > 0;
+    L.sort((a, b) => (H.fast(b.i) - H.fast(a.i)) || (H.count(b.i).bad - H.count(a.i).bad) || (b.i.at - a.i.at));
+    const parts = [["fm", "시설"], ["hk", "키핑"], ["lost", "분실물"], ["note", "글"]].filter(v => tot[v[0]]).map(v => `${v[1]} ${tot[v[0]]}`).join(" · ");
+    const sum = L.length ? `끝 ${L.length}실 · ${tot.bad ? `문제 ${tot.bad}건(${parts})` : "문제 없음"}` : "아직 끝난 인스펙이 없습니다.";
+    const rows = open ? L.map(x => `<div class="srow"><div class="sh"><b class="sn" data-noi18n>${esc(rLabel(x.r))}</b><span>${inspKindName(x.i.kind)}</span>${H.fast(x.i) ? `<span class="chip wait">너무 빠름</span>` : ""}</div>
+        <div class="sa"><span class="w">${esc(H.sumTxt(x.i))} · <span data-noi18n>${esc(whoLine(x.i, { short: true }))}</span>${inspSec(x.i) ? " · " + inspSec(x.i) : ""}</span><button type="button" class="btn sm" data-inspview="${esc(x.id)}|${esc(st.rdate)}">보기</button></div></div>`).join("") : "";
+    let ovH = "";
+    if (isT) {
+      const ov = inspOver();
+      if (!ov) { const left = c.since ? c.days - Math.round((new Date(today + "T00:00:00") - new Date(c.since + "T00:00:00")) / 864e5) : 0; ovH = left > 0 ? `<p class="sub hint">「인스펙 안 된 방」은 인스펙을 켠 지 ${c.days}일 뒤부터 알립니다(${left}일 남음).</p>` : ""; }
+      else if (ov.busy) ovH = `<p class="sub hint" role="status">인스펙 안 된 방 확인 중…</p>`;
+      else if (!ov.list) ovH = `<p class="lnwarn" role="status">인스펙 안 된 방을 확인하지 못했습니다. <button type="button" class="btn sm" data-ipbre="1">다시 확인</button></p>`;
+      else ovH = (ov.list.length ? `<button type="button" class="needbtn" data-ipbover="1">인스펙 안 된 방 ${ov.list.length}실 보기</button><p class="sub hint" style="margin:4px 0 0">최근 ${c.days}일 동안 인스펙 기록이 없는 방입니다.</p>` : `<p class="okline">최근 ${c.days}일 안에 모든 방을 인스펙했습니다.</p>`)
+        + (ov.err ? `<p class="sub hint">방금 다시 확인하지 못해 조금 전 값입니다. <button type="button" class="lnk" data-ipbre="1">다시 확인</button></p>` : "");
+    }
+    return `<section class="card ipbc" id="inspBoss"><div class="rbar"><h2 style="margin:0">${isT ? "오늘 인스펙" : `<span data-noi18n>${esc(st.rdate.slice(5).replace("-", "/"))}</span> 인스펙`} <span class="c" data-noi18n>${L.length}</span></h2>${L.length ? `<button type="button" class="btn sm" data-ipbopen="1" aria-expanded="${open}">${open ? "접기" : "방별로 보기"}</button>` : ""}</div>
+      <p class="sub ipbs" style="margin:4px 0 0">${sum}</p>
+      ${fastN ? `<p class="lnwarn" role="status">너무 빠른 인스펙 ${fastN}실 — 항목을 읽지 않고 누른 것일 수 있습니다. [방별로 보기]에서 확인하세요.</p>` : ""}
+      ${ovH}${open ? `<div class="ipbl">${rows}</div>` : ""}</section>`;
+  }
+  // 「인스펙 안 된 방」 목록 창: 방마다 [인스펙 ▶] = 청소 없이 인스펙만. 끝내면 이 목록으로 돌아온다
+  function inspOverDraw() {
+    const ov = inspOver(), c = inspCfg(), M = boardM(), V = st.inspOv || (st.inspOv = { b: "" });
+    let L = (ov && ov.list) || [];
+    const bs = multiB() ? M.buildings.filter(b => L.some(x => x.r.b === b.id)) : [];
+    if (bs.length > 1) { if (!bs.some(b => b.id === V.b)) V.b = (bs.find(b => b.id === asgMyB()) || bs.find(b => b.id === st.svcB) || bs[0]).id; } else V.b = "";
+    const all = L.length; if (V.b) L = L.filter(x => x.r.b === V.b);
+    const stOf = id => { const s = roomState(id, st.rdate); return s ? s.stay || "" : dayDoc(st.rdate) ? "공실" : ""; };   // 오늘 예약 · 청소가 없는 방 = 공실
+    const body = !ov ? `<p class="sub">지금은 알릴 방이 없습니다.</p>` : ov.busy ? `<p class="sub" role="status">확인 중…</p>` : !ov.list ? `<p class="lnwarn" role="status">확인하지 못했습니다. <button type="button" class="btn sm" data-ipbre="1">다시 확인</button></p>`
+      : !all ? `<p class="okline">최근 ${c.days}일 안에 모든 방을 인스펙했습니다.</p>`
+      : `${bs.length > 1 ? `<div class="seg2" role="group" aria-label="동">${bs.map(b => `<button type="button" data-ipob="${esc(b.id)}" aria-pressed="${b.id === V.b}"><span data-noi18n>${esc(b.name)}</span> <b data-noi18n>${ov.list.filter(x => x.r.b === b.id).length}</b></button>`).join("")}</div>` : ""}
+        <div class="ipol">${L.map(x => { const s = stOf(x.id); return `<div class="srow"><div class="sh"><b class="sn" data-noi18n>${esc(rLabel(x.r))}</b>${s ? `<span class="chip">${esc(s)}</span>` : ""}${x.ooo ? `<span class="chip off">판매 중지</span>` : ""}</div><div class="sa"><span class="w">${inspDraft(x.id + "~only") ? "누르던 답이 있습니다 · 이어 하기" : ""}</span><button type="button" class="btn sm main" data-insponly="${esc(x.id)}">인스펙 ▶</button></div></div>`; }).join("")}</div>`;
+    $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>인스펙 안 된 방 <span class="ipc" data-noi18n>${all}</span></h3>
+      <p class="sub">최근 ${c.days}일 동안 인스펙 기록이 없는 방입니다. 청소가 없는 방은 [인스펙 ▶]으로 인스펙만 합니다. 손님이 있는 방(재실)은 청소 때 함께 합니다.</p>${body}`;
+    if (!$("dlg").open) $("dlg").showModal();
+  }
+  function inspOpenOnly(id) {
+    const r = boardM().rooms[id], c = inspCfg(), today = OPS.ymd(Date.now());
+    if (!r || !inspOn() || !inspBoss() || st.rdate !== today || !OPS.HkInsp.itemsFor(c, "only").length) return false;
+    const dk = id + "~only", d = inspDraft(dk) || { v: c.v, t0: Date.now(), ans: {} };
+    Object.keys(d.ans).forEach(k => { delete d.ans[k].busy; });
+    st.insp = { id, dk, date: today, title: rLabel(r), kind: "only", phase: "", v: c.v, t0: d.t0, ans: d.ans, open: "", fmOpen: 0, busy: false };
+    st.openId = null; st.openRoomId = null; phClear("ip");
+    inspDraw();
+    if (!$("dlg").open) $("dlg").showModal();
+    return true;
+  }
+  document.addEventListener("click", e => {
+    const t = e.target.closest ? e.target : null; if (!t || !OPS.HkInsp) return;
+    if (t.closest("[data-ipbopen]")) { st.ipbOpen = !st.ipbOpen; render(); return; }
+    if (t.closest("[data-ipbre]")) { if (inspBoss()) { inspWkLoad(); render(); if (st.inspOv && $("dlg").open) inspOverDraw(); } return; }
+    if (t.closest("[data-ipbover]")) { if (inspBoss()) { st.openId = null; st.openRoomId = null; st.inspOv = { b: "" }; inspOverDraw(); } return; }
+    const ob = t.closest("[data-ipob]"); if (ob && st.inspOv) { st.inspOv.b = ob.dataset.ipob; inspOverDraw(); return; }
+    const on = t.closest("[data-insponly]"); if (on && st.inspOv) { inspOpenOnly(on.dataset.insponly); return; }
+  });
   const inspCard = () => (OPS.HkInsp ? OPS.HkInsp.cfgCard(st.inspCfg, st.inspEd, lnCan()) : "");
   const inspEdBase = () => OPS.HkInsp.norm(st.inspEd || st.inspCfg);
   async function inspSave(extra, okMsg) {
@@ -5294,7 +5385,8 @@
     // 청소: 받아 온 지난 기록 + 지금 화면이 받고 있는 날(오늘 · 어제)의 최신 값. 시작 · 청소 끝 · 완료 도장이 있는 날만(안내 · 요청만 있는 날은 청소 기록이 아니다)
     const days = new Map(); ((c && c.list) || []).forEach(x => { if (x && x.date) days.set(x.date, x); });
     [st.svcPrev && st.svcPrev[id], st.svc && st.svc[id]].forEach(x => { if (x && x.date) days.set(x.date, x); });
-    days.forEach(x => { const sp = x.done || x.cleaned || x.start; if (!sp || !sp.at) return;
+    days.forEach(x => { const sp = x.done || x.cleaned || x.start;
+      if (!sp || !sp.at) { const io = OPS.HkInsp && OPS.HkInsp.ofStamp(x); if (io && io.kind === "only") items.push({ k: "clean", at: io.at, h: `<b>인스펙</b> <span class="w" style="display:inline">청소 없이 인스펙만${io.by ? ` · <span data-noi18n>${esc(nameOf(io.uid, io.by) || io.by)}</span>` : ""}</span>${inspHist(id, x, true)}` }); return; }   // [web] 2026-12-09 PR ③
       const kind = (x.done && x.done.kind) || (x.cleaned && x.cleaned.kind) || "", who = nameOf(sp.uid, sp.by) || sp.by || "";
       items.push({ k: "clean", at: sp.at, h: `<b>청소</b> ${kind ? kindChip(kind) : ""} <span class="w" style="display:inline">${x.done ? "완료" : x.cleaned ? "청소 끝 · 인스펙 대기" : "청소 중"}${who ? ` · <span data-noi18n>${esc(who)}</span>` : ""}${x.done && x.done.dirty ? " · 더티룸" : ""}</span>${inspHist(id, x)}` }); });
     (st.delivAll || []).filter(d => d.roomId === id).forEach(d => items.push({ k: "deliv", at: d.at, h: `<b>불출</b> <span data-noi18n>${esc(OPS.Desk.line(d, rhEn()))}</span> <span class="w" style="display:inline">${esc(OPS.Desk.status(d))}</span>` }));

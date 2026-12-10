@@ -2175,6 +2175,12 @@ table.ct tr.ctsub{display:none}.ctmo{display:none}.ctgoc{white-space:nowrap}
 .lgmon{margin:8px 0;font-size:14px}
 .okt{color:var(--ok,#1a7f37);font-weight:600}
 #dlg .lgchip,.lgchips .lgchip{min-height:44px;height:auto}
+/* 2026-12-09 인스펙 PR ③: 부서장 「오늘 인스펙」 카드 · 「인스펙 안 된 방」 창 */
+.ipbc .okline,#dlg .okline{margin:6px 0;font-weight:700;color:var(--ok)}
+.ipbc .needbtn{margin-top:8px}
+.ipbl{margin-top:8px}
+.ipol{margin-top:8px;max-height:60vh;overflow:auto}
+.ipbc .btn,.ipbc .needbtn,#dlg .ipol .btn,#dlg [data-ipob],#dlg [data-ipbre]{min-height:44px}
 
 /* ===== 맥북 디자인(2026-12-09 대표 지시 14:37 UTC "메인화면에 그냥 맥북 디자인 변경 다 반영해버려", 3판 기준) =====
    근거: 대표 결정 154 = 가(색의 뜻은 그대로, 진하기만 낮춤 — 꽉 찬 진한 바탕 → 연한 바탕 + 왼쪽 띠) · 14:13 정정(색 구조 유지) ·
@@ -2226,3 +2232,8 @@ header{background:color-mix(in srgb,var(--card) 80%,transparent);-webkit-backdro
 .asge,.asgpp,.asgtile,.asgb-foot,.asgsel,.asgt,.asgsd,.fsasgc,.menubtn,.backbar .home,.findq,.lnpad,.ob,.fs2,.inb,.prevr,.kd.set,.kd.force,.sk.ours,.tpkw .tpkt,.tpkw select,.na-due,.reqk .tg,.adminbtn,.fb-kinds button,.rvd div{border-width:1px}
 .rt.hot,.rt.need,.rt.colate:not(.hot):not(.need){border-width:2px}
 .nextc,.stepw,.bulkbar,.openbar,.inbar,.askbox,.card.prevc,.card.vipsec{border-radius:12px}
+/* 맥북 디자인에 맞춤 — 인스펙 PR ③ 카드(2026-12-09): 경고 줄 = 연한 바탕 + 왼쪽 색 띠(154 = 가, 뜻 색 그대로) · 누름 0.2초. 동 고르기는 붙은 단추(.seg2) */
+.ipbc .lnwarn{background:light-dark(#FFFBEB,var(--card));border:.5px solid var(--hair,var(--line));box-shadow:inset 4px 0 0 #C99700}
+.ipbc .needbtn{transition:transform .2s ease,background-color .2s ease}
+.ipbc .needbtn:active{transform:scale(.97)}
+@media (prefers-reduced-motion:reduce){.ipbc .needbtn{transition:none}.ipbc .needbtn:active{transform:none}}

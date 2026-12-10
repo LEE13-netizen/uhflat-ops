@@ -208,10 +208,14 @@
     const w = m[1].trim(), B = blds(), hit = w ? B.find(x => x.name === w || x.id === w) : B.length === 1 ? B[0] : null;
     return hit ? { room: hit.id + "-" + m[2] } : { q: "-" + m[2], no: m[2] };
   }
+  // [web] 2026-12-10 DB 규칙 0029(ERR-104): 관리 직원(OWNER 아님)은 서버에서 부서 = 프론트로 기록되고, 0029부터 그 줄에 '관리'(MG)가 함께 붙는다.
+  //   그 줄의 실제 부서 = 관리. 화면의 관리 계정 부서 표시는 "MN"(web/auth.js)이라 맞춰 읽는다
+  const rowDept = r => r.actor_kind === "personal" && r.actor_dept === "FO" && (r.depts || []).indexOf("MG") >= 0 ? "MG" : r.actor_dept;
+  const meDept = me => me.dept === "MN" ? "MG" : me.dept;
   function canUndo(r) {
     const me = A(); if (me.kind !== "personal") return false;
     if (r.undone_by || r.op === "undo" || r.op === "note") return false;
-    return !!me.owner || (r.actor_uid === me.uid && r.actor_kind === "personal") || (!!me.head && r.actor_dept === me.dept);
+    return !!me.owner || (r.actor_uid === me.uid && r.actor_kind === "personal") || (!!me.head && rowDept(r) === meDept(me));   // 부서장 = 그 부서 직원이 한 일(결정 35 · 서버 0029와 같음)
   }
   function range() {
     const f = st.f, t = kday();
@@ -272,7 +276,7 @@
         if (got.length < 500) break; last = got[got.length - 1].id;
       }
       const out = OPS.Csv.download({ kind: "audit", title: "감사 로그", from: r.from, to: r.to, rows: seen(rows).reverse(),
-        cols: [{ k: "at", h: "시각", v: x => fmt(x.at) }, { k: "who", h: "누가", v: who }, { k: "dept", h: "부서", v: x => DEPT[x.actor_dept] || x.actor_dept || "" },
+        cols: [{ k: "at", h: "시각", v: x => fmt(x.at) }, { k: "who", h: "누가", v: who }, { k: "dept", h: "부서", v: x => DEPT[rowDept(x)] || x.actor_dept || "" },
           { k: "say", h: "내용", v: x => say(x).s }, { k: "action", h: "동작", v: x => x.label || "" }, { k: "room", h: "객실", v: x => roomName(x.room) }, { k: "change", h: "바뀐 칸 전 → 후", v: x => ((S) => changes(x, S.skip, S.s))(say(x)).join(" / ") },
           { k: "undone", h: "되돌림", v: x => x.undone_by ? "되돌림됨(" + (x.undone_name || "") + " " + (x.undone_at ? fmt(x.undone_at) : "") + ")" : x.op === "undo" ? "되돌리기 기록" : "" }] });
       st.msg = "감사 로그 " + out.n + "줄을 CSV로 저장했습니다(엑셀에서 열기)."; st.err = false;
@@ -285,7 +289,7 @@
     const f = st.f, me = A(), names = [...new Map(st.rows.filter(r => r.actor_uid).map(r => [r.actor_uid, who(r)])).entries()];
     if (f.uid && !names.some(n => n[0] === f.uid)) names.unshift([f.uid, "고른 사람"]);
     const all = allOf(me), rows = seen(st.rows);
-    const scope = all ? "이 지점 전체" : (DEPT[me.dept] || me.dept || "") + " 부서 기록(우리 부서 사람이 한 일 + 우리 부서 일을 다른 부서가 한 것)";
+    const scope = all ? "이 지점 전체" : (DEPT[meDept(me)] || me.dept || "") + " 부서 기록(우리 부서 사람이 한 일 + 우리 부서 일을 다른 부서가 한 것)";
     box.innerHTML = `<div class="sp-head"><b>감사 로그</b><button type="button" class="x2" data-al="close" aria-label="닫기">×</button></div>
       <section class="sp-card"><p class="sp-g"><b>① 찾기</b>(사람 · 날짜 · 객실) → <b>② 줄 확인</b>(무엇을 · 누가 · 언제 · 바뀐 내용) → <b>③ 필요하면 [되돌리기]</b>. 보는 범위: ${esc(scope)}.${me.owner ? " 로그인 · 직원 관리 기록은 「직원·권한 → 감사 로그」 탭." : ""}</p>
         <div class="sp-tabs" role="group" aria-label="기간">${PERIODS.map(([v, t]) => `<button type="button" data-alp="${v}" aria-pressed="${f.per === v}">${t}</button>`).join("")}</div>
@@ -303,7 +307,7 @@
       <section class="sp-card">${st.busy && !st.rows.length ? `<p class="sp-g">불러오는 중…</p>` : !rows.length ? `<p class="sp-g">이 조건에 맞는 기록이 없습니다.</p>` :
         `<ul class="al">${rows.map(r => { const S = say(r), C = changes(r, S.skip, S.s); return `<li data-alid="${esc(r.id)}" class="${r.op === "undo" ? "al-u" : r.undone_by ? "al-x" : ""}">
           <div class="al-h"><b>${esc(S.s)}</b></div>
-          <div class="al-w">${esc(who(r))}${r.actor_dept ? ` <span class="sp-c">${esc(DEPT[r.actor_dept] || r.actor_dept)}</span>` : ""} · ${esc(fmt(r.at))}</div>
+          <div class="al-w">${esc(who(r))}${r.actor_dept ? ` <span class="sp-c">${esc(DEPT[rowDept(r)] || r.actor_dept)}</span>` : ""} · ${esc(fmt(r.at))}</div>
           ${C.length ? `<div class="al-c">${C.map(c => `<div>${esc(c)}</div>`).join("")}</div>` : ""}
           ${r.undone_by ? `<div class="sx off">되돌림됨(${esc(r.undone_name || "")} · ${esc(r.undone_at ? fmt(r.undone_at) : "")})</div>` : ""}
           ${canUndo(r) ? `<button type="button" class="btn sm" data-alundo="${esc(r.id)}">되돌리기</button>` : ""}</li>`; }).join("")}</ul>

@@ -2237,3 +2237,22 @@ header{background:color-mix(in srgb,var(--card) 80%,transparent);-webkit-backdro
 .ipbc .needbtn{transition:transform .2s ease,background-color .2s ease}
 .ipbc .needbtn:active{transform:scale(.97)}
 @media (prefers-reduced-motion:reduce){.ipbc .needbtn{transition:none}.ipbc .needbtn:active{transform:none}}
+
+/* ===== 2026-12-10 현황판 객실 판 ①: 칸 = 손님 상태 셋(투숙 중 · 퇴실 · 공실) — docs/현황판-객실판-설계.md 3-2 · 6장 ③ =====
+   색의 뜻은 지금 재실 · 퇴실 색 그대로(결정 154 = 가: 흰 바탕 + 왼쪽 띠만). 청소 단계 색(cs-*)은 판에서 쓰지 않는다(「청소 · 재실」 표로만) */
+.rt.bs-in,.rt.bs-out,.rt.bs-free{background-color:var(--card);background-image:none;background-repeat:no-repeat;background-position:left top;background-size:4px 100%;padding-left:12px}
+.rt.bs-in{background-image:linear-gradient(var(--accent),var(--accent))}
+.rt.bs-out{background-image:linear-gradient(var(--outc),var(--outc))}
+.rt.bs-free{background-image:linear-gradient(var(--line),var(--line))}
+.rt.bs-free.bs-vac:not(.hot):not(.need){background-image:linear-gradient(var(--line),var(--line)),repeating-linear-gradient(-45deg,transparent 0 7px,var(--soft) 7px 9px);background-size:4px 100%,auto;background-repeat:no-repeat,repeat}   /* 들어올 예약 없이 비는 방(프론트 · 관리) */
+.rt .ts .bsw{font-weight:700}
+.rt.bs-in .ts .bsw{color:var(--accent)}.rt.bs-out .ts .bsw{color:var(--outc)}.rt.bs-free .ts .bsw{color:var(--muted)}
+.rt .ts .bst{display:inline-block;margin-left:.35em;padding:0 6px;border:1px solid var(--line);border-radius:999px;font-size:12px;font-weight:600;color:var(--ink);vertical-align:1px}
+.rt .ts .bst.ask{border-color:var(--warn);color:var(--warn)}
+.bsd{display:inline-block;width:9px;height:9px;margin-left:.4em;border-radius:50%;vertical-align:1px;background:var(--muted)}
+.bsd.ok{background:var(--ok)}
+.bsd.no{background:transparent;border:2px solid var(--muted);width:9px;height:9px;box-sizing:border-box}   /* 색만으로 가르지 않게: 꽉 찬 점 = 입실 가능, 빈 동그라미 = 아직 */
+.legend2 .lgty.bs-in{background:var(--accent)}.legend2 .lgty.bs-out{background:var(--outc)}.legend2 .lgty.bs-free{background:var(--line)}
+.pr.bs-in rect.bar{fill:var(--accent)}.pr.bs-out rect.bar{fill:var(--outc)}.pr.bs-free rect.bar{fill:var(--line)}.pr.bs-free.bsr rect.bar{fill:var(--ok)}
+.sk.ours.bs-in{box-shadow:inset 3px 0 0 var(--accent)}.sk.ours.bs-out{box-shadow:inset 3px 0 0 var(--outc)}.sk.ours.bs-free.bsr{box-shadow:inset 3px 0 0 var(--ok)}
+.rt.rt[class*=" bs-"]::after{display:none}   /* 예전 청소 단계 띠 자리(아래 회색 줄) — 판에서는 청소 표기를 뺐다 */

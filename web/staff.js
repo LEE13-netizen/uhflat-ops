@@ -168,8 +168,9 @@
             const editRow = st.edit === s.user_id && !isSup ? `<tr class="sp-editr"><td colspan="7"><form id="spEdit" class="sp-form" data-u="${s.user_id}"><label>이름<input name="name" required maxlength="20" value="${esc(s.name)}"></label>
               <label>직함 <span class="sp-c" id="spEGrade">${esc(editNote(s, s.title || ""))}</span>${titleSel(dc, s.title || "", 'name="title" id="spETitle"')}</label>
               <label>아이디 <span class="sp-c">보통 이름과 같게</span><input name="login_id" maxlength="20" value="${esc(s.login_id)}"></label>
+              ${dc === "HK" ? `<label>청소표 이름 <span class="sp-c">구글 청소표 담당 칸에 적히는 그대로 · 이름과 같으면 비움</span><input name="clean_name" maxlength="20" value="${esc(s.clean_name || "")}" placeholder="${esc(s.name)}"></label>` : ""}
               <button class="btn main">저장</button><button type="button" class="btn" data-sp="edit_close">취소</button></form></td></tr>` : "";
-            return `<tr class="${s.active ? "" : "sp-off"}"><td><b>${esc(s.name)}</b>${s.title ? ` <span class="sp-c">${esc(s.title)}</span>` : ""}${odd}${bothHas(s.user_id) ? ` <span class="sx ok sp-both" title="설정의 '프론트 야간 파트'에 켜져 있음">야간 파트</span>` : ""}</td><td>${esc(s.login_id)}</td><td>${esc(deptName(s.dept_id))}</td><td>${roleName(s)}</td><td>${status(s)}${s.guard && s.guard.failed_count ? ` <span class="sp-c">실패 ${s.guard.failed_count}</span>` : ""}</td><td>${fmt(s.guard && s.guard.last_login_at)}</td><td class="sp-a">${acts}</td></tr>${editRow}`;
+            return `<tr class="${s.active ? "" : "sp-off"}"><td><b>${esc(s.name)}</b>${s.title ? ` <span class="sp-c">${esc(s.title)}</span>` : ""}${s.clean_name && deptCode(s.dept_id) === "HK" ? ` <span class="sp-c sp-cn">청소표: ${esc(s.clean_name)}</span>` : ""}${odd}${bothHas(s.user_id) ? ` <span class="sx ok sp-both" title="설정의 '프론트 야간 파트'에 켜져 있음">야간 파트</span>` : ""}</td><td>${esc(s.login_id)}</td><td>${esc(deptName(s.dept_id))}</td><td>${roleName(s)}</td><td>${status(s)}${s.guard && s.guard.failed_count ? ` <span class="sp-c">실패 ${s.guard.failed_count}</span>` : ""}</td><td>${fmt(s.guard && s.guard.last_login_at)}</td><td class="sp-a">${acts}</td></tr>${editRow}`;
           }).join("")}</tbody></table></div>
           <p class="sp-g">비활성화해도 그 직원이 남긴 업무 기록은 지워지지 않습니다. 잠금: 누적 10회 실패 15분, 15회 30분, 그 이상은 여기서 잠금 해제.</p></section>`;
       } else if (st.tab === "settings") {
@@ -299,7 +300,8 @@
       if (differs && changed) { if (!confirm(`${s.name} 직함을 "${x.t}"(으)로 바꾸면 권한이 ${roleName(s)} → ${GRADE[g]}(으)로 바뀝니다.${downNote(gradeOf(s), g)}\n그 직원이 다시 로그인하면 적용됩니다. 바꿀까요?`)) return; move = true; }
       else if (differs) move = confirm(`${s.name}: 직함 "${x.t}"의 기준 권한은 ${GRADE[g]}인데 지금 권한은 ${roleName(s)}입니다.${downNote(gradeOf(s), g)}\n기준에 맞출까요?\n(취소 = 권한은 그대로 두고 나머지만 저장)`);
       const wasNight = !!(titleOf(dc, s.title) || {}).night;
-      const r = await act(async () => { const d = await call({ action: "update", user_id: u, name: v.name, title: v.title, login_id: v.login_id }); if (move) await applyGrade(u, dc, x, { role: s.role, lead: s.lead }); return d; },
+      // 0053 결정 147: 키핑 직원만 청소표 이름(clean_name)을 함께 보낸다. 빈칸 = 서버가 지움(계정 이름으로 맞춤)
+      const r = await act(async () => { const d = await call(Object.assign({ action: "update", user_id: u, name: v.name, title: v.title, login_id: v.login_id }, dc === "HK" ? { clean_name: v.clean_name || "" } : {})); if (move) await applyGrade(u, dc, x, { role: s.role, lead: s.lead }); return d; },
         "정보를 바꿨습니다." + (move ? " 권한: " + GRADE[g] + "." : ""));
       if (r) {
         st.edit = null;

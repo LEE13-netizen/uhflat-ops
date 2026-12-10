@@ -4210,21 +4210,28 @@
   const asgTo = id => { const sv = st.svc[id]; return (sv && sv.asg && sv.asg.to) || ""; };
   const isMine = (id, me) => { if (!me) return false; const to = asgTo(id), A = OPS.Auth;
     if (to && A && A.kind === "personal" && normName(me) === normName(A.name)) return to === A.uid;
-    return splitNames(asgOf(id)).some(n => sameName(n, me)); };
+    const al = nameAlias(me); return splitNames(asgOf(id)).some(n => al.some(m => sameName(n, m))); };
+  // [web] 2026-12-10 결정 147 = 가: 키핑 계정의 "청소표 이름"(직원 관리에서 부서장이 맞춤)도 그 사람 이름으로 본다
+  const nameAlias = me => { if (OPS.Auth && !st.rosterU) hkPeople();   // 계정 목록이 아직 없으면 불러오기를 건다(오면 다시 그림)
+    const u = (st.rosterU || []).find(x => x.dept === "HK" && normName(x.name) === normName(me)); return u && u.clean && normName(u.clean) !== normName(me) ? [me, u.clean] : [me]; };
   function myName() { return OPS.Auth && OPS.Auth.kind === "personal" ? (OPS.Auth.name || "") : mem.get("hkMe", ""); }
   // [web] 2026-12-09 대표 결정 146 · 148 = 가: 룸메이드(키핑 개인 계정 · 일반 직원 · 하우스맨 아님 = 단순 화면 대상)는 담당이 정해진 남의 방은 보기만.
   //   방 판정 4가지(설계 docs/남의방-청소단추-146-설계.md 4-1): mine 내 방 · none 배정 대기 · unknown 담당 확인 안 됨(담당 이름이 어느 활성 키핑 계정과도 안 맞음 — 148 = 가: 막지 않고 꼬리표만)
   //   · other 남의 방(담당 이름이 다른 키핑 계정과 맞거나, 계정으로 정한 담당) → [이 방 내가 할게요]. 하우스맨 · 부서장 · 책임자 · 공용 계정 · 프론트는 판정하지 않음(지금대로)
   const ownGate = () => st.role === "HK" && fieldSimple();
-  const hkAcctNames = () => { if (OPS.Auth && !st.rosterU) { hkPeople(); return null; }   // 계정 목록이 아직 안 왔으면 불러오기를 걸고 null(= 막지 않음)
-    const r = (st.roster || {}).HK; if (r) return [...r]; return OPS.Auth ? [] : (st.staff || []).filter(x => x.active !== false && x.dept === "HK").map(x => x.name); };
+  // 활성 키핑 계정 [{uid, name, clean}] — clean = 청소표 이름(0053, 결정 147). 계정 목록이 아직 안 왔으면 불러오기를 걸고 null(= 막지 않음)
+  const hkAccts = () => { if (OPS.Auth && !st.rosterU) { hkPeople(); return null; }
+    return OPS.Auth ? (st.rosterU || []).filter(u => u.dept === "HK").map(u => ({ uid: u.uid, name: u.name, clean: u.clean || "" }))
+      : (st.staff || []).filter(x => x.active !== false && x.dept === "HK").map(x => ({ uid: "", name: x.name, clean: "" })); };
+  const acctHas = (a, n) => sameName(a.name, n) || (!!a.clean && sameName(a.clean, n));
   function roomOwn(id) {
     const me = myName(), who = asgOf(id), A = OPS.Auth;
     if (me && isMine(id, me)) return { k: "mine", who };
     if (asgTo(id) && A && A.kind === "personal") return { k: "other", who };   // 계정으로 정한 담당(나 아님)
     const names = splitNames(who); if (!names.length) return { k: "none", who: "" };
-    const acc = hkAcctNames(), meN = normName(me); if (!acc) return { k: "unknown", who };
-    return names.some(n => acc.some(c => normName(c) !== meN && sameName(c, n))) ? { k: "other", who } : { k: "unknown", who };
+    const acc = hkAccts(), meN = normName(me); if (!acc) return { k: "unknown", who };
+    const notMe = a => A && A.kind === "personal" && a.uid ? a.uid !== A.uid : normName(a.name) !== meN;
+    return names.some(n => acc.some(a => notMe(a) && acctHas(a, n))) ? { k: "other", who } : { k: "unknown", who };
   }
   const ownOf = id => ownGate() ? roomOwn(id) : { k: "mine", who: asgOf(id) };   // 판정 대상이 아니면 지금대로(모두 누를 수 있음)
   const OWN_ACTS = new Set(["hkco", "hkcostart", "start", "cleaned", "done", "undone", "stillin", "ack"]);   // 남의 방에서 막는 청소 단계 단추(서버 0053과 같은 범위 + 확인)
@@ -4232,9 +4239,9 @@
   const takeBtn = (id, cls) => `<button type="button" class="${cls || "btn sm main"}" data-svc="takeover" data-id="${esc(id)}">이 방 내가 할게요</button>`;
   // 키핑 부서장 알림(148 = 가, 설계 4-4): 오늘 청소표 담당 이름 중 어느 활성 키핑 계정과도 안 맞는 이름 · 오늘 청소표에 없는 키핑 계정
   function asgNameGap() {
-    const acc = hkAcctNames(); if (!acc) return null;
+    const acc = hkAccts(); if (!acc) return null;
     const dd = dayDoc(st.rdate), sheet = new Set(); Object.values((dd && dd.assign) || {}).forEach(v => splitNames(v).forEach(n => sheet.add(n)));
-    const noAcc = [...sheet].filter(n => !acc.some(c => sameName(c, n))), noSheet = acc.filter(c => ![...sheet].some(n => sameName(c, n)));
+    const noAcc = [...sheet].filter(n => !acc.some(a => acctHas(a, n))), noSheet = acc.filter(a => ![...sheet].some(n => acctHas(a, n))).map(a => a.name);
     return { noAcc, noSheet, sheetN: sheet.size };
   }
   function asgNames() {
@@ -4254,7 +4261,7 @@
   // 키핑 계정 목록(개인 계정). 로그인 없는 시험 모드는 직원 목록 이름(계정 id 없음)
   const hkPeople = () => { if (OPS.Auth && !st.rosterU && !st.rosterBusy) { st.rosterBusy = true; loadRoster().finally(() => { st.rosterBusy = false; }); }   // 로그인이 늦었거나 처음 불러오기에 실패했으면 여기서 다시
     return hkPeopleL(); };
-  const hkPeopleL = () => (OPS.Auth ? (st.rosterU || []).filter(u => u.dept === "HK").map(u => ({ uid: u.uid, name: u.name })) : (st.staff || []).filter(x => x.active !== false && x.dept === "HK").map(x => ({ uid: "", name: x.name }))).sort((a, b) => a.name.localeCompare(b.name));
+  const hkPeopleL = () => (OPS.Auth ? (st.rosterU || []).filter(u => u.dept === "HK").map(u => ({ uid: u.uid, name: u.name, clean: u.clean || "" })) : (st.staff || []).filter(x => x.active !== false && x.dept === "HK").map(x => ({ uid: "", name: x.name }))).sort((a, b) => a.name.localeCompare(b.name));
   const pKey = u => u.uid ? "u:" + u.uid : u.name, pFind = k => hkPeople().find(u => pKey(u) === k) || null;
   // 오늘 청소할 방(퇴실 + 할 재실, 끝난 방 제외) — 배정 대상
   const asgWork = x => !(x.s && (x.s.done || x.s.ext)) && (x.type === "out" || OPS.Svc.hkTodo(x));
@@ -4326,7 +4333,7 @@
   // 사람 칩: 키핑 계정 + 계정이 없는 이름(청소표에만 있는 이름 · 직접 적은 이름)
   const asgPeople = () => { const P = hkPeople().slice(), has = new Set(P.map(u => normName(u.name))); asgNames().forEach(n => { if (!has.has(normName(n))) { has.add(normName(n)); P.push({ uid: "", name: n }); } }); return P; };
   const asgPerson = k => (k && asgPeople().find(u => pKey(u) === k)) || null;
-  const asgIs = (id, u) => { const to = asgTo(id); return u.uid && to ? to === u.uid : splitNames(asgOf(id)).some(n => normName(n) === normName(u.name)); };
+  const asgIs = (id, u) => { const to = asgTo(id); return u.uid && to ? to === u.uid : splitNames(asgOf(id)).some(n => normName(n) === normName(u.name) || (!!u.clean && normName(n) === normName(u.clean))); };
   // 배정 화면에 나오는 방: 지금 동의 오늘 청소할 방(끝난 방 · 연장 제외)
   const asgBoardRows = () => asgToolRows().slice().sort((a, c) => (+a.r.no - +c.r.no) || a.r.no.localeCompare(c.r.no));
   // 내가 담당을 정할 수 있는 모든 동의 청소할 방(들어가는 단추의 "담당 없음 n실" · 다른 동에 남은 방 알림)
@@ -4361,7 +4368,7 @@
     if (!asgBoss() || st.rdate !== OPS.ymd(Date.now())) return "";
     const g = asgNameGap(); if (!g || !g.noAcc.length) return "";
     const show = g.noAcc.slice(0, 5).map(esc).join(" · ") + (g.noAcc.length > 5 ? ` 외 ${g.noAcc.length - 5}` : "");
-    return `<p class="asgap" role="status"><b>청소표 이름 중 계정 없는 이름 ${g.noAcc.length}개</b>${g.noSheet.length ? ` · 오늘 청소표에 없는 키핑 계정 ${g.noSheet.length}개` : ""}<br><span data-noi18n>${show}</span> — 이 이름의 방은 룸메이드 화면에 "담당 확인 안 됨"으로 보이고 누구나 누를 수 있습니다</p>`;
+    return `<p class="asgap" role="status"><b>청소표 이름 중 계정 없는 이름 ${g.noAcc.length}개</b>${g.noSheet.length ? ` · 오늘 청소표에 없는 키핑 계정 ${g.noSheet.length}개` : ""}<br><span data-noi18n>${show}</span> — 이 이름의 방은 룸메이드 화면에 "담당 확인 안 됨"으로 보이고 누구나 누를 수 있습니다. 맞추기: 「직원 관리」 → 그 직원 [정보 수정] → <b>청소표 이름</b>에 위 이름 그대로 적기</p>`;
   }
   function asgBoardView() {
     const M = boardM(), b = multiB() ? st.svcB : "", bn = b ? bName(b) : "", ok = asgBOk(b);
@@ -5748,8 +5755,8 @@
   async function loadRoster() {
     if (!(OPS.SB && OPS.Auth)) return;
     try {
-      const { data } = await OPS.SB.from("profiles").select("user_id, name, active, departments(code)").eq("active", true);
-      const R = {}, U = []; (data || []).forEach(p => { const c = p.departments && p.departments.code; if (c && p.name) { (R[c] = R[c] || new Set()).add(p.name); if (p.user_id) U.push({ uid: p.user_id, name: p.name, dept: c }); } });
+      const { data } = await OPS.SB.from("profiles").select("user_id, name, clean_name, active, departments(code)").eq("active", true);   // clean_name = 청소표 이름(0053, 결정 147)
+      const R = {}, U = []; (data || []).forEach(p => { const c = p.departments && p.departments.code; if (c && p.name) { (R[c] = R[c] || new Set()).add(p.name); if (p.user_id) U.push({ uid: p.user_id, name: p.name, clean: p.clean_name || "", dept: c }); } });
       st.roster = R; st.rosterU = U; soon();
     } catch (e) {}
   }

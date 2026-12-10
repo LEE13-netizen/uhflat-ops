@@ -101,8 +101,8 @@ ok(asked && asked.join('|') === "'청소표(본관)'!A12:R12|'청소표(본관)'
 const dataB = w.ops.find(o => o.b.step === 'data').b;
 ok(dataB.values.length === 3 && dataB.values.every(v => !('range' in v)) && JSON.stringify(dataB.chains.F1) === '["M12","Y26","TOP","DRV"]', 'data: 값만 보냄(범위 글자는 서버 것) · 상위 폴더 사슬 3단계 + 그 위 1개');
 ok(w.google.every(g => g.auth === 'Bearer gtok'), '구글 호출은 스크립트 계정 토큰으로');
-const nFolder = w.google.filter(g => /files\/[^?]+\?/.test(g.url)).length; w.ops.length = 0; w.google.length = 0; w.sync();
-ok(nFolder === 3 && w.google.filter(g => /files\/[^?]+\?/.test(g.url)).length === 0, '폴더 사슬은 기억해 두고 다음 실행 때 다시 묻지 않음');
+const nFolder = w.google.filter(g => /files\/[^?]+\?/.test(g.url)).length; w.ops.length = 0; w.google.length = 0; w.props.CLEAN_SLOT = ''; w.props.CLEAN_QUIET = 'null'; w.sync();
+ok(nFolder === 3 && w.google.length > 0 && w.google.filter(g => /files\/[^?]+\?/.test(g.url)).length === 0, '폴더 사슬은 기억해 두고 다음 실행 때 다시 묻지 않음');
 
 w = world({ nochange: true }); w.setup(); w.sync();
 ok(w.ops.map(o => o.b.step).join(',') === 'plan,file' && !w.google.some(g => /sheets/.test(g.url)), '변경 없음: 시트를 읽지 않음(구글 1번 + OPS 2번)');
@@ -171,7 +171,7 @@ ok(spl.length === 2 && !/fields=sheets\(x\)/.test(spl.join(' ')), '예약표: �
 w.status(); ok(w.log.some(l => /오늘\(서울\) 실행 시간: 청소표 \d+분 · 예약표 \d+분 · 합계 \d+분/.test(l)) && typeof JSON.parse(w.props.USE_DAY).resv === 'number', 'status: 오늘 실행 시간(청소표 · 예약표 따로) · 지금 간격');
 const kd = new Date(Date.now() + 9 * 3600e3), mins = Math.max(60, kd.getUTCHours() * 60 + kd.getUTCMinutes()), day = kd.toISOString().slice(0, 10);
 const gapAt = totalMin => { w.props.USE_DAY = JSON.stringify({ d: day, clean: totalMin * 6e4 * mins / 1440, resv: 0 }); w.log.length = 0; w.status(); const m = w.log.join('\n').match(/간격 지금 (\d+)분/); return m && +m[1]; };
-ok(gapAt(50) === 10 && gapAt(80) === 15 && gapAt(88) === 20, '하루 합계 어림 50분 → 10분 · 80분 → 15분 · 88분 → 20분(청소표는 그대로)');
+ok(gapAt(50) === 5 && gapAt(74) === 10 && gapAt(80) === 15 && gapAt(88) === 20, '예약표 읽기 간격(결정 175): 하루 합계 어림 50분 → 5분 · 74분 → 10분 · 80분 → 15분 · 88분 → 20분');
 w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff: 예약표만 끔');
 // ---- 2026-12-10 서버 덜 부르기(A) · 새벽 1번(대표 결정 172) ----
 {
@@ -179,23 +179,27 @@ w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff
   let v = world({ seenMod: true }); v.setup(); v.stagingOff(); v.now = K('2026-12-09T10:00:00'); v.fileMod = 'm1';
   v.sync(); ok(steps(v) === 'plan,file,data', 'A: 처음 · 바뀐 파일 → 평소처럼 plan → file → data');
   clr(v); v.now += 5 * 60e3; v.sync();
-  ok(steps(v) === '' && v.google.length === 1 && /서버 안 부름/.test(v.props.LAST), 'A: 5분 뒤 파일 · 수정 시각 그대로 → 드라이브 1번만, OPS 서버는 부르지 않음');
-  clr(v); v.now += 5 * 60e3; v.sync();
-  ok(steps(v) === 'file', 'A: 10분째(8분 넘음) → 서버에 1번 알림(file → 변경 없음 · 마지막 성공 갱신) · 검색식(plan)은 하루 1번만');
-  clr(v); v.now += 5 * 60e3; v.sync(); ok(steps(v) === '', 'A: 그다음 5분은 다시 쉼(약 10분마다 1번 — 화면 멈춤 경고 15분 안)');
-  clr(v); v.now += 60e3; v.fileMod = 'm2'; v.sync(); ok(steps(v) === 'file,data', 'A: 시트를 고침(수정 시각 바뀜) → 바로 읽어 반영');
+  ok(steps(v) === '' && v.google.length === 0 && /이번 시간 확인함/.test(v.props.LAST), '175: 낮 같은 시간 안 두 번째 실행 → 구글 · 서버 모두 부르지 않음(정시마다 1번)');
+  clr(v); v.now = K('2026-12-09T11:00:30'); v.sync();
+  ok(steps(v) === 'file', '175: 11시 첫 실행 → 파일 그대로라도 서버에 1번 알림(마지막 성공 갱신 — 화면 멈춤 75분 안) · 검색식(plan)은 하루 1번만');
+  clr(v); v.now = K('2026-12-09T11:20:00'); v.fileMod = 'm2'; v.sync(); ok(steps(v) === '', '175: 11:20에 시트를 고쳐도 다음 정시까지 기다림');
+  clr(v); v.now = K('2026-12-09T12:00:10'); v.sync(); ok(steps(v) === 'file,data', '175: 12시 첫 실행에 고친 것을 반영');
+  v.props.CLEAN_SLOT = ''; clr(v); v.now += 60e3; v.sync(); ok(steps(v) === '' && v.google.length === 1 && /서버 안 부름/.test(v.props.LAST), 'A: (같은 시간에 다시 돌아도) 파일 그대로 · 8분 안 → 드라이브 1번만, 서버 안 부름');
   clr(v); v.now = K('2026-12-10T10:00:00'); v.sync(); ok(steps(v).startsWith('plan,'), 'A: 서울 날짜가 바뀌면 검색식(plan)을 다시 물음');
   v = world(); v.setup(); v.now = K('2026-12-09T10:00:00'); v.useProd(); v.sync(); clr(v); v.now += 60e3; v.sync();
   ok(steps(v) === '', 'A: 두 곳(시험 · 운영) 모두 성공했을 때만 쉼');
-  v = world({ ops401: true }); v.setup(); v.now = K('2026-12-09T10:00:00'); try { v.sync(); } catch (e) {} clr(v); v.now += 60e3; try { v.sync(); } catch (e) {}
-  ok(steps(v) === 'plan' && (v.props.CLEAN_QUIET || 'null') === 'null' && v.props.CLEAN_PLAN === 'null', 'A: 실패하면 기억하지 않음 — 다음 실행이 다시 부름(검색식도 다시)');
+  v = world({ ops401: true }); v.setup(); v.now = K('2026-12-09T10:00:00'); try { v.sync(); } catch (e) {} clr(v); v.now += 5 * 60e3; try { v.sync(); } catch (e) {}
+  ok(steps(v) === '' && /실패 뒤 15분/.test(v.props.LAST), '175: 낮에 실패하면 15분 기다렸다 다시(5분마다 실패를 되풀이하지 않음)');
+  clr(v); v.now += 11 * 60e3; try { v.sync(); } catch (e) {}
+  ok(steps(v) === 'plan' && (v.props.CLEAN_QUIET || 'null') === 'null' && v.props.CLEAN_PLAN === 'null', 'A: 실패하면 기억하지 않음 — 다시 돌 때 처음부터(검색식도 다시)');
   // 172: 새벽 오늘 파일 반영 1번 → 07:00까지 아무것도 부르지 않음
   v = world({ seenMod: true, fileName: '1210 청소표' }); v.setup(); v.stagingOff(); v.fileMod = 'n1'; v.now = K('2026-12-10T00:05:00');
   v.sync(); ok(steps(v) === 'plan,file,data' && v.props.CLEAN_NIGHT === '2026-12-10', '172: 00:05 오늘 청소표(1210) 처음 반영 → 새벽 반영 표시');
   clr(v); v.now = K('2026-12-10T03:00:00'); v.fileMod = 'n2'; v.sync();
   ok(steps(v) === '' && v.google.length === 0 && /07:00부터/.test(v.props.LAST), '172: 03:00 시트를 고쳐도 구글 · 서버 모두 부르지 않음');
   clr(v); v.now = K('2026-12-10T07:00:30'); v.sync(); ok(steps(v) === 'file,data', '172: 07:00 첫 실행에 새벽 사이 고친 것을 반영');
-  clr(v); v.now = K('2026-12-10T07:06:00'); v.fileMod = 'n3'; v.sync(); ok(steps(v) === 'file,data', '172: 07:00 뒤에는 다시 5분마다(바뀌면 바로)');
+  clr(v); v.now = K('2026-12-10T07:06:00'); v.fileMod = 'n3'; v.sync(); ok(steps(v) === '', '175: 07:06은 같은 시간 — 다음 정시까지');
+  clr(v); v.now = K('2026-12-10T08:00:20'); v.sync(); ok(steps(v) === 'file,data', '175: 08시 첫 실행에 반영(07:00 뒤 정시마다)');
   v = world({ seenMod: true, fileName: '1209 청소표' }); v.setup(); v.stagingOff(); v.fileMod = 'y1'; v.now = K('2026-12-10T00:30:00');
   v.sync(); clr(v); v.now = K('2026-12-10T00:50:00'); v.sync();
   ok(!v.props.CLEAN_NIGHT && steps(v) === 'file', '172: 새벽에 어제 파일(1209)만 있으면 새벽 1번 규칙 아님 — A대로(약 10분마다 알림)');

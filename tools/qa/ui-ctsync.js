@@ -1,4 +1,4 @@
-// 0041 청소표 자동 반영 줄 시험(2026-12-09, 결정 39 "마지막 반영 n분 전 · 실패" 멈춤 경고) — js/app.js syncLine · ctSync
+// 0041 청소표 자동 반영 줄 시험(2026-12-10 결정 175: 멈춤 기준 75분)(2026-12-09, 결정 39 "마지막 반영 n분 전 · 실패" 멈춤 경고) — js/app.js syncLine · ctSync
 //   서버 상태(sync_state)를 흉내 내 「청소 · 재실」 표 카드 맨 위 줄을 본다(로컬 판에는 서버가 없어 OPS.SB를 가짜로 끼움).
 //   ① 3분 전 성공 → "자동 반영 3분 전 · 바뀐 방 n" ② 20분 소식 없음 → 빨간 멈춤 줄(role=alert) + "청소표를 올려서 이어 가기"
 //   ③ 3번 연속 실패 → 서버가 만든 원인 글 그대로(1번 실패는 빨간 줄 없음) ④ 0041 전(표 없음 = 오류) · 한 번도 안 돎 → 예전 줄 ⑤ 화면 오류 0
@@ -25,11 +25,13 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
   const t0 = () => NOW + 61000 * 1;   // fake 1번마다 61초씩 흐름 — 아래는 그 시각 기준으로 만든다
   await fake({ last_ok_at: iso(NOW + 61000 - 3 * 60000), fail_streak: 0, rooms_changed: 7 }); let L = await line();
   rec('① 3분 전 성공 → "자동 반영 3분 전 · 바뀐 방 7"', !!L && /자동 반영 3분 전/.test(L.t) && /바뀐 방 7/.test(L.t) && !L.bad, L && L.t);
-  await fake({ last_ok_at: iso(NOW + 2 * 61000 - 20 * 60000), fail_streak: 0, rooms_changed: 3 }); L = await line();
-  rec('② 20분 소식 없음 → 빨간 멈춤 줄(alert) · 이어 가기 안내', !!L && L.bad && L.role === 'alert' && /자동 반영 멈춤/.test(L.t) && /소식이 없습니다/.test(L.t) && /올려서 이어 가세요/.test(L.t), L && L.t);
-  await fake({ last_ok_at: iso(NOW + 3 * 61000 - 4 * 60000), fail_streak: 3, last_code: 'header', last_msg: '청소표 칸 위치가 바뀌었습니다: 청소표(본관) O12' }); L = await line();
+  await fake({ last_ok_at: iso(NOW + 2 * 61000 - 80 * 60000), fail_streak: 0, rooms_changed: 3 }); L = await line();
+  rec('② 80분 소식 없음(정시마다 1번 + 여유 넘음, 결정 175) → 빨간 멈춤 줄(alert) · 이어 가기 안내', !!L && L.bad && L.role === 'alert' && /자동 반영 멈춤/.test(L.t) && /소식이 없습니다/.test(L.t) && /올려서 이어 가세요/.test(L.t), L && L.t);
+  await fake({ last_ok_at: iso(NOW + 3 * 61000 - 50 * 60000), fail_streak: 0, rooms_changed: 1 }); L = await line();
+  rec('②-2 50분 전 성공(정시마다 1번이라 정상) → 빨간 줄 없음', !!L && !L.bad && /자동 반영 50분 전/.test(L.t), L && L.t);
+  await fake({ last_ok_at: iso(NOW + 4 * 61000 - 4 * 60000), fail_streak: 3, last_code: 'header', last_msg: '청소표 칸 위치가 바뀌었습니다: 청소표(본관) O12' }); L = await line();
   rec('③ 3번 연속 실패(마지막 성공 4분 전이어도) → 멈춤 줄 + 서버 원인 글', !!L && L.bad && /칸 위치가 바뀌었습니다/.test(L.t), L && L.t);
-  await fake({ last_ok_at: iso(NOW + 4 * 61000 - 4 * 60000), fail_streak: 1, rooms_changed: 2 }); L = await line();
+  await fake({ last_ok_at: iso(NOW + 5 * 61000 - 4 * 60000), fail_streak: 1, rooms_changed: 2 }); L = await line();
   rec('③-2 1번 실패(구글 순간 오류)는 빨간 줄 없음', !!L && !L.bad && /자동 반영 4분 전/.test(L.t), L && L.t);
   await fake(null, true); L = await line();
   rec('④-1 0041 전(표 없음) → 예전 줄', !!L && !L.bad && !/자동 반영/.test(L.t), L && L.t);

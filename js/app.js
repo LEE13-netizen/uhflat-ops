@@ -2551,8 +2551,8 @@
   }
   // [web] 2026-12-09 0041 청소표 자동 반영 줄(결정 39 "마지막 반영 n분 전 · 실패" 멈춤 경고 필수, 설계 0041 9장).
   //   서버 상태(sync_state, 0041 — 직원도 읽기 가능 · 파일 id 칸은 권한 없음)를 1분에 한 번 읽는다. 0041 전(표 없음) · 읽기 실패면 예전 줄 그대로.
-  //   정상: "청소표 자동 반영 3분 전 · 바뀐 방 2". 마지막 성공 15분 넘음 · 3번 연속 실패: 빨간 줄 + 원인(서버가 만든 글 — 시트 값 없음) + "청소표 올리기로 이어 가기".
-  const SYNC_STALE = 15 * 60000;
+  //   정상: "청소표 자동 반영 3분 전 · 바뀐 방 2". 마지막 성공 75분 넘음(결정 175 정시마다 1번) · 3번 연속 실패: 빨간 줄 + 원인(서버가 만든 글 — 시트 값 없음) + "청소표 올리기로 이어 가기".
+  const SYNC_STALE = 75 * 60000;   // [web] 2026-12-10 대표 결정 175: 낮에는 청소표를 정시마다 1번 읽음 → 1시간 + 여유 15분(그 전 15분)
   async function loadSync() {
     if (!OPS.SB || st.syncBusy) return;
     st.syncBusy = true;
@@ -2578,8 +2578,8 @@
     //   그 시간대에 오늘 파일을 오늘 반영했으면 멈춤 경고 대신 반영 시각을 보인다. 07:00이 지나도 소식이 없으면 그때부터 원래 멈춤 경고.
     const kst = ms => new Date(ms + 9 * 3600e3).toISOString(), nowK = kst(Date.now());
     if (ok && age > SYNC_STALE && +nowK.slice(11, 13) < 7 && kst(ok).slice(0, 10) === nowK.slice(0, 10) && String(r.sheet_date || "").slice(0, 10) === nowK.slice(0, 10) && (r.fail_streak || 0) < 3)
-      return `<p class="ctsync" role="status">📄 청소표 새벽 반영 <b>${esc(hm(ok).split(" ")[1] || hm(ok))}</b> · 새벽에는 1번만 읽고 07:00부터 5분마다</p>`;
-    if (ok && age <= SYNC_STALE && (r.fail_streak || 0) < 3) {   // 한두 번 실패(구글 순간 오류)는 빨간 줄 없이 — 15분(3번) 넘으면 멈춤
+      return `<p class="ctsync" role="status">📄 청소표 새벽 반영 <b>${esc(hm(ok).split(" ")[1] || hm(ok))}</b> · 새벽에는 1번만 읽고 07:00부터 1시간마다</p>`;
+    if (ok && age <= SYNC_STALE && (r.fail_streak || 0) < 3) {   // 한두 번 실패(구글 순간 오류)는 빨간 줄 없이 — 75분 · 3번 연속 실패면 멈춤
       const m = Math.max(0, Math.round(age / 60000));
       return `<p class="ctsync" role="status">📄 청소표 자동 반영 <b>${m ? m + "분 전" : "방금"}</b>${r.rooms_changed ? ` · 마지막에 바뀐 방 ${r.rooms_changed}` : ""}</p>`;
     }

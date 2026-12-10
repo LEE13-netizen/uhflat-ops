@@ -23,6 +23,8 @@ function world(opt) {
       newTrigger: fn => ({ timeBased: () => ({ everyMinutes: n => ({ create: () => triggers.push({ fn, n, getHandlerFunction: () => fn }) }) }) }),
     },
     console: { log: m => log.push(String(m)), error: m => log.push('ERR ' + m) },
+    // 시각 흉내(2026-12-10 A · 172 시험): W.now를 넣으면 스크립트의 Date.now · new Date()가 그 시각
+    Date: (() => { class FD extends Date { constructor(...a) { super(...(a.length ? a : [W.now != null ? W.now : Date.now()])); } static now() { return W.now != null ? W.now : Date.now(); } } return FD; })(),
     UrlFetchApp: {
       fetchAll(reqs) { W.fetchAll = (W.fetchAll || 0) + 1; return reqs.map(r => W.UrlFetchApp.fetch(r.url, r)); },
       fetch(url, o) {
@@ -32,8 +34,8 @@ function world(opt) {
           const b = JSON.parse(o.payload); W.ops.push({ url, b, secret: o.headers['x-sync-secret'], method: o.method });
           if (opt.ops401) return res(401, { error: 'x' });
           if (b.step === 'plan') return res(200, { status: 'plan', q: "name = '1209 청소표'", fields: 'files(id,name,createdTime,modifiedTime,parents)' });
-          if (b.step === 'file') return res(200, opt.nochange ? { status: 'nochange' } : { status: 'need', fileId: 'F1', ranges: { head: ["'청소표(본관)'!A12:R12"], data: ["'청소표(본관)'!A1:F5", "'청소표(본관)'!C13:L700"] } });
-          if (b.step === 'data') return res(200, { status: 'ok' });
+          if (b.step === 'file') return res(200, opt.nochange || (opt.seenMod && W.seen === W.fileMod) ? { status: 'nochange' } : { status: 'need', fileId: 'F1', ranges: { head: ["'청소표(본관)'!A12:R12"], data: ["'청소표(본관)'!A1:F5", "'청소표(본관)'!C13:L700"] } });
+          if (b.step === 'data') { W.seen = W.fileMod; return res(200, { status: 'ok' }); }
           if (b.step === 'fail') return res(200, { status: 'fail', code: b.code });
         }
         if (/gsheet-resv/.test(url)) {
@@ -68,7 +70,7 @@ function world(opt) {
           if (/spreadsheets\/RS\?/.test(url)) return res(200, { sheets: [{ merges: [{}], data: [{ rowData: [{ values: [{ effectiveValue: { stringValue: '김가짜' }, note: '010-1234-5678 예약번호 12345678' }] }] }] }] });
         }
         if (opt.g403 && /drive\/v3\/files\?/.test(url)) return res(403, { error: { message: '010-1234-5678', errors: [{ reason: 'accessNotConfigured', message: '010-1234-5678' }] } });
-        if (/drive\/v3\/files\?/.test(url)) return res(200, { files: [{ id: 'F1', name: '1209 청소표', parents: ['M12'] }] });
+        if (/drive\/v3\/files\?/.test(url)) return res(200, { files: [{ id: 'F1', name: opt.fileName || '1209 청소표', modifiedTime: W.fileMod || 'm0', parents: ['M12'] }] });
         const m = /drive\/v3\/files\/([^?]+)\?/.exec(url);
         if (m) return res(200, { parents: { M12: ['Y26'], Y26: ['TOP'], TOP: ['DRV'] }[m[1]] || [] });
         if (/sheets\.googleapis\.com/.test(url)) return res(200, { valueRanges: [{ range: 'x', values: [['머리']] }, { range: 'y', values: [[1]] }, { range: 'z' }] });
@@ -76,7 +78,7 @@ function world(opt) {
       },
     },
   };
-  const names = ['PropertiesService', 'CacheService', 'LockService', 'Utilities', 'ScriptApp', 'console', 'UrlFetchApp'];
+  const names = ['PropertiesService', 'CacheService', 'LockService', 'Utilities', 'ScriptApp', 'console', 'UrlFetchApp', 'Date'];
   const api = new Function(...names, src + '\nreturn { setup, sync, useProd, stagingOff, status, newSecret, measureResv, measureResv2, resvOn, resvOff, syncResv, resvUseProd, resvStagingOff };')(...names.map(n => W[n]));
   return Object.assign(W, api);
 }
@@ -171,5 +173,38 @@ const kd = new Date(Date.now() + 9 * 3600e3), mins = Math.max(60, kd.getUTCHours
 const gapAt = totalMin => { w.props.USE_DAY = JSON.stringify({ d: day, clean: totalMin * 6e4 * mins / 1440, resv: 0 }); w.log.length = 0; w.status(); const m = w.log.join('\n').match(/간격 지금 (\d+)분/); return m && +m[1]; };
 ok(gapAt(50) === 10 && gapAt(80) === 15 && gapAt(88) === 20, '하루 합계 어림 50분 → 10분 · 80분 → 15분 · 88분 → 20분(청소표는 그대로)');
 w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff: 예약표만 끔');
+// ---- 2026-12-10 서버 덜 부르기(A) · 새벽 1번(대표 결정 172) ----
+{
+  const K = iso => Date.parse(iso + '+09:00'), steps = w => w.ops.map(o => o.b.step).join(','), clr = w => { w.ops.length = 0; w.google.length = 0; };
+  let v = world({ seenMod: true }); v.setup(); v.stagingOff(); v.now = K('2026-12-09T10:00:00'); v.fileMod = 'm1';
+  v.sync(); ok(steps(v) === 'plan,file,data', 'A: 처음 · 바뀐 파일 → 평소처럼 plan → file → data');
+  clr(v); v.now += 5 * 60e3; v.sync();
+  ok(steps(v) === '' && v.google.length === 1 && /서버 안 부름/.test(v.props.LAST), 'A: 5분 뒤 파일 · 수정 시각 그대로 → 드라이브 1번만, OPS 서버는 부르지 않음');
+  clr(v); v.now += 5 * 60e3; v.sync();
+  ok(steps(v) === 'file', 'A: 10분째(8분 넘음) → 서버에 1번 알림(file → 변경 없음 · 마지막 성공 갱신) · 검색식(plan)은 하루 1번만');
+  clr(v); v.now += 5 * 60e3; v.sync(); ok(steps(v) === '', 'A: 그다음 5분은 다시 쉼(약 10분마다 1번 — 화면 멈춤 경고 15분 안)');
+  clr(v); v.now += 60e3; v.fileMod = 'm2'; v.sync(); ok(steps(v) === 'file,data', 'A: 시트를 고침(수정 시각 바뀜) → 바로 읽어 반영');
+  clr(v); v.now = K('2026-12-10T10:00:00'); v.sync(); ok(steps(v).startsWith('plan,'), 'A: 서울 날짜가 바뀌면 검색식(plan)을 다시 물음');
+  v = world(); v.setup(); v.now = K('2026-12-09T10:00:00'); v.useProd(); v.sync(); clr(v); v.now += 60e3; v.sync();
+  ok(steps(v) === '', 'A: 두 곳(시험 · 운영) 모두 성공했을 때만 쉼');
+  v = world({ ops401: true }); v.setup(); v.now = K('2026-12-09T10:00:00'); try { v.sync(); } catch (e) {} clr(v); v.now += 60e3; try { v.sync(); } catch (e) {}
+  ok(steps(v) === 'plan' && (v.props.CLEAN_QUIET || 'null') === 'null' && v.props.CLEAN_PLAN === 'null', 'A: 실패하면 기억하지 않음 — 다음 실행이 다시 부름(검색식도 다시)');
+  // 172: 새벽 오늘 파일 반영 1번 → 07:00까지 아무것도 부르지 않음
+  v = world({ seenMod: true, fileName: '1210 청소표' }); v.setup(); v.stagingOff(); v.fileMod = 'n1'; v.now = K('2026-12-10T00:05:00');
+  v.sync(); ok(steps(v) === 'plan,file,data' && v.props.CLEAN_NIGHT === '2026-12-10', '172: 00:05 오늘 청소표(1210) 처음 반영 → 새벽 반영 표시');
+  clr(v); v.now = K('2026-12-10T03:00:00'); v.fileMod = 'n2'; v.sync();
+  ok(steps(v) === '' && v.google.length === 0 && /07:00부터/.test(v.props.LAST), '172: 03:00 시트를 고쳐도 구글 · 서버 모두 부르지 않음');
+  clr(v); v.now = K('2026-12-10T07:00:30'); v.sync(); ok(steps(v) === 'file,data', '172: 07:00 첫 실행에 새벽 사이 고친 것을 반영');
+  clr(v); v.now = K('2026-12-10T07:06:00'); v.fileMod = 'n3'; v.sync(); ok(steps(v) === 'file,data', '172: 07:00 뒤에는 다시 5분마다(바뀌면 바로)');
+  v = world({ seenMod: true, fileName: '1209 청소표' }); v.setup(); v.stagingOff(); v.fileMod = 'y1'; v.now = K('2026-12-10T00:30:00');
+  v.sync(); clr(v); v.now = K('2026-12-10T00:50:00'); v.sync();
+  ok(!v.props.CLEAN_NIGHT && steps(v) === 'file', '172: 새벽에 어제 파일(1209)만 있으면 새벽 1번 규칙 아님 — A대로(약 10분마다 알림)');
+  v = world({ seenMod: true, fileName: '1210 청소표' }); v.setup(); v.stagingOff(); v.fileMod = 'z1'; v.now = K('2026-12-10T08:00:00'); v.sync();
+  ok(!v.props.CLEAN_NIGHT, '172: 07:00 뒤 반영은 새벽 표시 안 함');
+  // 예약표 A
+  v = world({ rv: true, rvNochange: true }); v.setup(); v.now = K('2026-12-09T10:00:00'); v.syncResv(); clr(v); v.now += 5 * 60e3; v.syncResv();
+  ok(v.ops.length === 0 && v.google.length === 1 && /서버 안 부름/.test(v.props.RESV_LAST), '예약표 A: 변경 없음 다음 5분 → 드라이브 1번만, 서버 안 부름');
+  clr(v); v.now += 5 * 60e3; v.syncResv(); ok(v.ops.map(o => o.b.step).join(',') === 'file', '예약표 A: 약 10분마다 1번 알림 · 검색식은 하루 1번');
+}
 console.log(fail ? '보내기 스크립트 시험: 실패 ' + fail : '보내기 스크립트 시험: 통과');
 process.exit(fail ? 1 : 0);

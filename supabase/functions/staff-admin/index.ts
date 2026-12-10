@@ -5,8 +5,8 @@
 //   책임 매니저 지정·해제(set_lead) = 부서장(자기 부서 매니저) · SYSTEM OWNER(전체). 부서장 지정·부서 이동 때는 책임 매니저 표시를 끈다
 import { adminClient, audit, BRANCH, caller, cors, derivePassword, EMAIL_DOMAIN, ID_RE, json, normId, PEPPER_VERSION, randomPin } from "../_shared/common.ts";
 
-type Prof = { user_id: string; login_id: string; name: string; title: string; dept_id: string; role: string; active: boolean; pending: boolean; must_change_pin: boolean; branch_id: string; lead?: boolean; delete_at?: string | null };
-const PUBLIC = "user_id, login_id, name, title, dept_id, role, active, pending, must_change_pin, branch_id, created_at, deactivated_at, approved_at, lead, delete_at";   // delete_at: 0039 삭제 예정
+type Prof = { user_id: string; login_id: string; name: string; title: string; clean_name?: string | null; dept_id: string; role: string; active: boolean; pending: boolean; must_change_pin: boolean; branch_id: string; lead?: boolean; delete_at?: string | null };
+const PUBLIC = "user_id, login_id, name, title, clean_name, dept_id, role, active, pending, must_change_pin, branch_id, created_at, deactivated_at, approved_at, lead, delete_at";   // delete_at: 0039 삭제 예정
 const DELETE_DAYS = 30;   // [2026-12-08 대표 결정 67 = 가] 직원 삭제 = 비활성 + 30일 뒤 실제 삭제(DB 예약 작업 private.staff_purge). 그 사이 되돌리기
 const ID_MSG = "아이디는 이름(한글)·영문·숫자로 2~20자입니다. 같은 이름이 있으면 '홍길동2'처럼 붙여 주십시오.";
 const ID_DUP = "같은 아이디가 이미 있습니다. 같은 이름이면 아이디를 '홍길동2'처럼 따로 적어 주십시오.";
@@ -73,6 +73,8 @@ Deno.serve(async (req) => {
     const patch: Record<string, unknown> = {};
     if (b.name !== undefined) { const n = clean(b.name, 40); if (!n) return json(400, { error: "이름을 적어 주십시오." }); patch.name = n; }
     if (b.title !== undefined) patch.title = clean(b.title, 30);
+    // 0053 청소표 이름(대표 결정 147): 청소표에 적히는 이름, 20자. 빈칸 = 지움(계정 이름으로 맞춤)
+    if (b.clean_name !== undefined) patch.clean_name = clean(b.clean_name, 20) || null;
     if (b.login_id !== undefined) {
       const id = normId(b.login_id);
       if (id !== t.login_id) {
@@ -85,7 +87,7 @@ Deno.serve(async (req) => {
     if (!Object.keys(patch).length) return json(400, { error: "바꿀 내용이 없습니다." });
     patch.updated_at = new Date().toISOString();
     await admin.from("profiles").update(patch).eq("user_id", t.user_id);
-    await audit(admin, { actor_id: me.user_id, action: "staff_update", target_type: "profile", target_id: t.user_id, before: { name: t.name, title: t.title, login_id: t.login_id }, after: patch });
+    await audit(admin, { actor_id: me.user_id, action: "staff_update", target_type: "profile", target_id: t.user_id, before: { name: t.name, title: t.title, login_id: t.login_id, clean_name: t.clean_name ?? null }, after: patch });
     return json(200, { ok: true });
   }
 

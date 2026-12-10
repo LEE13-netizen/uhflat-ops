@@ -2574,6 +2574,11 @@
     const r = st.sync && st.sync.row;
     if (!r || st.rdate !== OPS.ymd(Date.now())) return "";
     const ok = r.last_ok_at ? Date.parse(r.last_ok_at) : 0, age = Date.now() - ok;
+    // [web] 2026-12-10 대표 결정 172: 서울 00:00~07:00에는 오늘 청소표를 한 번 반영하면 07:00까지 다시 읽지 않는다(스크립트 하루 실행 한도).
+    //   그 시간대에 오늘 파일을 오늘 반영했으면 멈춤 경고 대신 반영 시각을 보인다. 07:00이 지나도 소식이 없으면 그때부터 원래 멈춤 경고.
+    const kst = ms => new Date(ms + 9 * 3600e3).toISOString(), nowK = kst(Date.now());
+    if (ok && age > SYNC_STALE && +nowK.slice(11, 13) < 7 && kst(ok).slice(0, 10) === nowK.slice(0, 10) && String(r.sheet_date || "").slice(0, 10) === nowK.slice(0, 10) && (r.fail_streak || 0) < 3)
+      return `<p class="ctsync" role="status">📄 청소표 새벽 반영 <b>${esc(hm(ok).split(" ")[1] || hm(ok))}</b> · 새벽에는 1번만 읽고 07:00부터 5분마다</p>`;
     if (ok && age <= SYNC_STALE && (r.fail_streak || 0) < 3) {   // 한두 번 실패(구글 순간 오류)는 빨간 줄 없이 — 15분(3번) 넘으면 멈춤
       const m = Math.max(0, Math.round(age / 60000));
       return `<p class="ctsync" role="status">📄 청소표 자동 반영 <b>${m ? m + "분 전" : "방금"}</b>${r.rooms_changed ? ` · 마지막에 바뀐 방 ${r.rooms_changed}` : ""}</p>`;

@@ -24,12 +24,19 @@ declare
   own uuid := gen_random_uuid(); foh uuid := gen_random_uuid(); fol uuid := gen_random_uuid(); fo uuid := gen_random_uuid();
   hkh uuid := gen_random_uuid(); hk uuid := gen_random_uuid(); fmh uuid := gen_random_uuid(); fm uuid := gen_random_uuid();
   mgh uuid := gen_random_uuid(); mg uuid := gen_random_uuid(); leg uuid := gen_random_uuid();
-  xfo bigint; xmg bigint; xhk bigint;
+  xfo bigint; xmg bigint; xhk bigint; own0 uuid;
 begin
   perform pg_temp.who(null);
-  insert into auth.users (id) select unnest(array[own, foh, fol, fo, hkh, hk, fmh, fm, mgh, mg, leg]);
+  -- OWNER: 시험 DB는 지점마다 OWNER 1명(profiles_one_super)이라 이미 있으면 그 계정을 쓴다(값을 바꾸지 않음)
+  select user_id into own0 from public.profiles where branch_id = 'SEOCHO' and role = 'super_admin' and active limit 1;
+  if own0 is not null then own := own0;
+  else
+    insert into auth.users (id) values (own);
+    insert into public.profiles (user_id, login_id, auth_email, name, dept_id, role, lead, must_change_pin, active)
+      values (own, 't29.own', 't29.own@x', '시험오너', dMG, 'super_admin', false, false, true);
+  end if;
+  insert into auth.users (id) select unnest(array[foh, fol, fo, hkh, hk, fmh, fm, mgh, mg, leg]);
   insert into public.profiles (user_id, login_id, auth_email, name, dept_id, role, lead, must_change_pin, active) values
-    (own, 't29.own', 't29.own@x', '시험오너', dMG, 'super_admin', false, false, true),
     (foh, 't29.foh', 't29.foh@x', '프론트부서장', dFO, 'dept_admin', false, false, true),
     (fol, 't29.fol', 't29.fol@x', '프론트책임', dFO, 'staff', true, false, true),
     (fo, 't29.fo', 't29.fo@x', '프론트일반', dFO, 'staff', false, false, true),

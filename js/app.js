@@ -3387,9 +3387,16 @@
     if (g.who !== who) { g.who = who; g.at = 0; g.rows = []; force = true; }   // 계정이 바뀌면 그 계정이 볼 수 있는 줄로 다시
     if (g.loading || (!force && Date.now() - g.at < 60000)) return;
     g.loading = true;
-    try { g.rows = await lgApi().list(new Date(Date.now() - 45 * 864e5).toISOString()); g.at = Date.now(); g.err = ""; }
+    try { g.rows = await lgApi().list(new Date(Date.now() - 45 * 864e5).toISOString()); g.ph = await lgPhotos(); g.at = Date.now(); g.err = ""; }
     catch (e) { g.err = (e && e.message) || String(e); g.at = Date.now(); }
     finally { g.loading = false; soon(); }
+  }
+  // [web] 2026-12-10 폐기 사진(DB 규칙 0055 · 결정 41 · 51 · 84): 사진이 붙은 폐기 id 모음. 서버 규칙이 볼 수 있는 사진만 목록에 돌려준다.
+  //   목록을 못 받으면(규칙 적용 전 등) null — 그때는 "사진 없음"도 쓰지 않는다(틀린 말을 하지 않게)
+  async function lgPhotos() {
+    if (!phLive()) return new Set(Object.keys(phLocal).filter(k => /^d:/.test(k)).map(k => k.slice(2)));
+    try { const L = await phStoreW().list(phBranch() + "/d", { limit: 1000 }); if (L.error) return null; return new Set((L.data || []).map(o => String(o && o.name || "").replace(/\.jpg$/i, "")).filter(Boolean)); }
+    catch (e) { return null; }
   }
   function lgCard() {
     if (!OPS.LinenLedger) return "";
@@ -3397,13 +3404,13 @@
     const g = st.lg || {}; if (!g.at || g.who !== lgMe().uid) { lgLoad(); return `<section class="card" id="lgCard"><h2>폐기</h2><p class="sub">불러오는 중…</p></section>`; }
     if (Date.now() - g.at > 60000) lgLoad();
     const M = boardM();
-    return lgWithCsv(OPS.LinenLedger.card({ rows: g.rows || [], now: Date.now(), can: c, uid: lgMe().uid, busy: !!g.busy, msg: g.err ? "폐기 기록을 불러오지 못했습니다 — " + g.err : "",
+    return lgWithCsv(OPS.LinenLedger.card({ rows: g.rows || [], now: Date.now(), can: c, uid: lgMe().uid, busy: !!g.busy, ph: g.ph || null, msg: g.err ? "폐기 기록을 불러오지 못했습니다 — " + g.err : "",
       roomNo: r => { const x = Object.values(M.rooms || {}).find(y => y.no === r.room && (!r.b || y.b === r.b)); return x ? rLabel(x) : r.room; } }));
   }
   function lgMineFs() {
     if (!OPS.LinenLedger || !lgCan().write) return "";
     const g = st.lg || {}; if (!g.at || g.who !== lgMe().uid || Date.now() - g.at > 60000) lgLoad();
-    return g.rows && g.rows.length ? OPS.LinenLedger.mine({ rows: g.rows, uid: lgMe().uid }) : "";
+    return g.rows && g.rows.length ? OPS.LinenLedger.mine({ rows: g.rows, uid: lgMe().uid, ph: g.ph || null }) : "";
   }
   // [web] 2026-12-09 폐기 확인이 48시간 넘게 밀림 → SYSTEM OWNER 화면 맨 위 한 줄(설계 2-3). OWNER(시험판 = 관리자 역할)만 · 없으면 줄 없음
   const LG_OWNER_H = 48;
@@ -3429,7 +3436,7 @@
   }
   const lgWithCsv = html => (lgCan().see ? html.replace(/<\/section>\s*$/, csvBox("disc", "폐기 기록") + "</section>") : html);
   const lgWait = () => (st.lg && st.lg.rows ? OPS.LinenLedger.states(st.lg.rows).filter(s => s.st === "wait") : []);
-  function lgDraw() { if (st.lgD) $("dlgBody").innerHTML = OPS.LinenLedger.dlg(st.lgD); }
+  function lgDraw() { if (!st.lgD) return; st.lgD.photo = phPickHtml("lg", "↓ [저장]을 누르면 사진과 함께 저장합니다"); $("dlgBody").innerHTML = OPS.LinenLedger.dlg(st.lgD); if (st.lgPhoto) phPickShow("lg"); }   // 사진(0055)은 선택 — 칩을 눌러 다시 그려도 고른 사진은 그대로
   async function lgAdd(rows) {
     const g = st.lg || (st.lg = { rows: [], at: 0 }), out = [];
     for (const x of rows) { const r = await lgApi().add(x); out.push(r); g.rows = (g.rows || []).concat(r); }
@@ -3441,7 +3448,7 @@
     const LL = OPS.LinenLedger, can = lgCan();
     if (t.dataset.lgnew) {
       if (!can.write) return;
-      st.lgD = { item: mem.get("lgLast", "") || null, qty: 1, why: null, last: mem.get("lgLast", "") };
+      st.lgD = { item: mem.get("lgLast", "") || null, qty: 1, why: null, last: mem.get("lgLast", "") }; phClear("lg");
       // [web] 2026-12-09 린넨 세기 창에서 연 폐기(설계 2-2 "방 줄의 [폐기]"): 객실 · 동을 그 방으로 채우고, 저장하면 세기 창으로 돌아간다(센 값은 그대로)
       const C = t.dataset.lgroom && st.lnCnt && st.lnCnt.room;
       if (C) Object.assign(st.lgD, { room: /^[0-9A-Za-z\-]{1,10}$/.test(String(C.no || "")) ? String(C.no) : null, b: C.b, roomTxt: st.lnCnt.title, back: true });
@@ -3456,8 +3463,9 @@
         const [r] = await lgAdd([Object.assign({ b, kind: "discard", item: D.item, qty: D.qty, why: D.why }, D.room ? { room: D.room } : {})]);
         if (can.review) await lgAdd([{ b, kind: "ok", ref: r.id }]);   // 부서장이 자기가 적은 폐기는 바로 확인(설계 2-3)
         mem.set("lgLast", D.item); st.lgD = null;
+        const ph = st.lgPhoto, pr = ph ? await phAttachW("d", r.id, ph, (D.room ? D.room + " " : "") + LL.NAME[D.item] + " 폐기") : null; phClear("lg");   // 폐기를 먼저 저장하고 사진을 올린다(사진 때문에 막히지 않게)
         if (D.back && st.lnCnt) $("dlgBody").innerHTML = OPS.HkLinen.countDlg(st.lnCnt); else $("dlg").close();   // 세기 창에서 왔으면 세기 창으로(센 값 그대로)
-        toast("✓ " + (can.review ? `${LL.NAME[D.item]} ${D.qty}장 폐기를 적고 확인했습니다(폐기 합계에 들어감).` : LL.savedTxt(D)), "ok"); render(); return;
+        toast("✓ " + (can.review ? `${LL.NAME[D.item]} ${D.qty}장 폐기를 적고 확인했습니다(폐기 합계에 들어감).` : LL.savedTxt(D)) + phSaid(pr), pr === false ? "hot" : "ok"); render(); return;
       }
       if (t.dataset.lgall) {
         const W = lgWait(); if (!W.length) return;
@@ -7437,7 +7445,7 @@
   //   기록: 완료 사진 = 업무 이력 한 줄("완료 사진", 몇 번째) · 분실물 사진 = 분실물 문서의 photo 칸. 지운 것도 남는다. 고장 신고 사진(0038)의 규칙 · 파일은 그대로
   const PHW_BUCKET = "work-photos", PHW_MAX = 3;
   const phStoreW = () => (OPS.SB && OPS.SB.storage ? OPS.SB.storage.from(PHW_BUCKET) : null);
-  const phKey = k => { const m = /^([tl]):(.+)$/.exec(String(k || "")); return m ? { k: m[1], id: m[2] } : { k: "f", id: String(k || "") }; };
+  const phKey = k => { const m = /^([tld]):(.+)$/.exec(String(k || "")); return m ? { k: m[1], id: m[2] } : { k: "f", id: String(k || "") }; };
   const phLive = () => !!(OPS.SB && OPS.SB.storage);
   const phFile = k => { const x = phKey(k); return x.k === "f" ? { s: phStore(), p: phPath(x.id) } : { s: phStoreW(), p: phBranch() + "/" + x.k + "/" + x.id + ".jpg" }; };
   let phM = null, phMsrc = null, phD = null, phDsrc = null;
@@ -7507,7 +7515,8 @@
         for (; n <= PHW_MAX && !put; n++) { try { await phUploadW("t:" + id + "-" + n, blob); put = n; } catch (e) { if (!/이미/.test(e && e.message || "")) throw e; } }   // 파일만 올라가고 이력이 빠진 번호는 건너뛴다
         if (!put) { st.phRetry = null; return "max"; }
         await Core.donePhotoNote(id, actor(), put);
-      } else { await phUploadW("l:" + id, blob); await OPS.Desk.lostPhoto(id, actor(), true); }
+      } else if (kind === "d") { await phUploadW("d:" + id, blob); if (st.lg && st.lg.ph) st.lg.ph.add(String(id)); }   // [web] 2026-12-10 폐기 사진(0055): 따로 남길 기록 칸 없음 — 사진이 있는지는 저장 칸 목록으로 안다
+      else { await phUploadW("l:" + id, blob); await OPS.Desk.lostPhoto(id, actor(), true); }
       st.phRetry = null; return true;
     } catch (e) { st.phRetry = { kind, id, blob, label: label || "", err: e && e.message || String(e) }; return false; }
   }
@@ -7519,11 +7528,11 @@
   }
   function phBar() {
     const r = st.phRetry; if (!r) return "";
-    return `<div class="phbar" role="alert"><span>${r.label ? `<b data-noi18n>${esc(r.label)}</b> ` : ""}사진을 올리지 못했습니다. ${r.kind === "t" ? "완료는 저장했습니다." : r.kind === "l" ? "분실물은 등록했습니다." : "업무는 보냈습니다."}</span><button type="button" class="btn sm main" data-phretry="1">다시 올리기</button><button type="button" class="lnk" data-phretry="0">사진 없이 두기</button></div>`;
+    return `<div class="phbar" role="alert"><span>${r.label ? `<b data-noi18n>${esc(r.label)}</b> ` : ""}사진을 올리지 못했습니다. ${r.kind === "t" ? "완료는 저장했습니다." : r.kind === "l" ? "분실물은 등록했습니다." : r.kind === "d" ? "폐기는 적었습니다." : "업무는 보냈습니다."}</span><button type="button" class="btn sm main" data-phretry="1">다시 올리기</button><button type="button" class="lnk" data-phretry="0">사진 없이 두기</button></div>`;
   }
   // [문제 알리기] 창의 사진 칸(고장 알릴 때만 붙는다)
   // 사진 고르기 칸. slot "fs" = 창 안(문제 알리기 · 시설 완료 보고 · 업무 창) · "l" = 분실물 등록 칸(창과 함께 떠 있을 수 있어 따로 둔다). go = 고른 뒤 다음에 누를 것 한 줄
-  const PH_SLOT = { fs: ["fsPhoto", "fsPhS"], l: ["lPhotoIn", "lPhS"], ip: ["ipPhotoIn", "ipPhS"] };   // ip = 인스펙 [발견] 줄
+  const PH_SLOT = { fs: ["fsPhoto", "fsPhS"], l: ["lPhotoIn", "lPhS"], ip: ["ipPhotoIn", "ipPhS"], lg: ["lgPhotoIn", "lgPhS"] };   // ip = 인스펙 [발견] 줄 · lg = 폐기 적기 창(0055)
   const PH_NOTE_L = { form: "신분증 · 카드 앞면은 찍지 마세요.", tile: "분실물은 신분증 · 카드 앞면을 찍지 마세요." };   // 분실물 사진 칸에만(2026-12-09 결정 111 — 분실물 사진은 분실물 기록을 보는 사람 모두가 본다)
   const phPickHtml = (slot, go, lost) => { slot = slot || "fs"; st[slot + "PhGo"] = go || "↓ 그림을 누르면 사진과 함께 보냅니다";
     return `<div class="fsphoto"><label class="fsphb"><input type="file" id="${PH_SLOT[slot][0]}" data-phslot="${slot}" accept="image/*" capture="environment" hidden><span>📷 사진 1장(선택)</span></label><span class="fsphs" id="${PH_SLOT[slot][1]}"></span>
@@ -7568,8 +7577,9 @@
     try {
       const blob = await phGet(id), u = URL.createObjectURL(blob);
       if (box) { box.innerHTML = `<img src="${u}" alt="사진">`; }
-      else { const K = phKey(id), t = K.k === "l" ? null : K.k === "t" ? st.tasks.find(x => x.id === K.id.replace(/-\d$/, "")) : fmT(id), L = K.k === "l" ? st.lost.find(x => x.id === K.id) : null;
-        const ttl = t ? `<p class="fsttl">${t.room ? `<b data-noi18n>${esc(t.room)}</b> ` : ""}<span data-noi18n>${esc(t.title)}</span></p>` : L ? `<p class="fsttl"><b data-noi18n>${esc(L.no)}</b> <span>분실물</span> <span data-noi18n>${esc(L.item)}</span></p>` : "";
+      else { const K = phKey(id), t = K.k === "l" || K.k === "d" ? null : K.k === "t" ? st.tasks.find(x => x.id === K.id.replace(/-\d$/, "")) : fmT(id), L = K.k === "l" ? st.lost.find(x => x.id === K.id) : null;
+        const D = K.k === "d" && st.lg ? (st.lg.rows || []).find(x => String(x.id) === K.id) : null, LL = OPS.LinenLedger;
+        const ttl = D && LL ? `<p class="fsttl">${D.room ? `<b data-noi18n>${esc(D.room)}</b> ` : ""}<span>폐기</span> <span>${esc(LL.NAME[D.item] || D.item)}</span> <b data-noi18n>${D.qty}</b><span>장</span></p>` : t ? `<p class="fsttl">${t.room ? `<b data-noi18n>${esc(t.room)}</b> ` : ""}<span data-noi18n>${esc(t.title)}</span></p>` : L ? `<p class="fsttl"><b data-noi18n>${esc(L.no)}</b> <span>분실물</span> <span data-noi18n>${esc(L.item)}</span></p>` : "";
         $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>📷 사진</h3>${ttl}<div class="phimg"><img src="${u}" alt="사진"></div>`; st.openId = null; st.openRoomId = null; if (!$("dlg").open) $("dlg").showModal(); }
     } catch (e) { toast(e && e.message || String(e), "hot"); }
     finally { if (b && b.isConnected) b.disabled = false; }
@@ -7599,10 +7609,11 @@
       }
       // [web] 2026-12-09 업무 사진(0049)도 같은 방식. 저장 칸이 아직 없으면(규칙 적용 전) 조용히 넘어간다
       const sw = phStoreW();
-      for (const dir of sw ? ["t", "l"] : []) {
+      for (const dir of sw ? ["t", "l", "d"] : []) {   // d = 폐기 사진(0055) — 지운 기록을 남길 칸이 없어 파일만 지운다
         const base = phBranch() + "/" + dir, L = await sw.list(base, { limit: 1000, sortBy: { column: "created_at", order: "asc" } }); if (L.error) continue;
         const oldW = (L.data || []).filter(o => o && o.name && o.created_at && Date.now() - new Date(o.created_at).getTime() >= PH_DAYS * 864e5); if (!oldW.length) continue;
         const r = await sw.remove(oldW.map(o => base + "/" + o.name)); if (r && r.error) continue;
+        if (dir === "d") continue;
         const gone = Array.isArray(r && r.data) ? new Set(r.data.map(o => String(o && o.name || "").split("/").pop())) : null;
         await phDelFlush(oldW.filter(o => !gone || gone.has(o.name)).map(o => { const m = /^(.+?)(?:-(\d))?\.jpg$/i.exec(o.name) || [];
           return dir === "t" ? { id: m[1], why: "1년 지나 자동 삭제", k: new Date(o.created_at).getTime(), w: "완료 사진 " + (m[2] || 1) } : { l: m[1], why: "1년 지나 자동 삭제" }; }));

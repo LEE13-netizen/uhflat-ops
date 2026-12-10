@@ -2,6 +2,7 @@
 //   서버 상태(sync_state)를 흉내 내 「청소 · 재실」 표 카드 맨 위 줄을 본다(로컬 판에는 서버가 없어 OPS.SB를 가짜로 끼움).
 //   ① 3분 전 성공 → "자동 반영 3분 전 · 바뀐 방 n" ② 20분 소식 없음 → 빨간 멈춤 줄(role=alert) + "청소표를 올려서 이어 가기"
 //   ③ 3번 연속 실패 → 서버가 만든 원인 글 그대로(1번 실패는 빨간 줄 없음) ④ 0041 전(표 없음 = 오류) · 한 번도 안 돎 → 예전 줄 ⑤ 화면 오류 0
+//   ⑥ (2026-12-10 결정 172) 새벽 00~07시 오늘 청소표를 반영했으면 멈춤 대신 "새벽 반영 시각" · 07시 뒤 · 연속 실패 · 어제 파일이면 원래 멈춤
 const { chromium } = require('playwright'); const fs = require('fs'); const S = process.env.S;
 const seed = JSON.parse(fs.readFileSync(S + '/data/seed.json', 'utf8'));
 const D = '2026-12-02', URL = 'http://127.0.0.1:8765/local.html', NOW = Date.parse(`${D}T10:10:00+09:00`);
@@ -34,6 +35,27 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
   rec('④-1 0041 전(표 없음) → 예전 줄', !!L && !L.bad && !/자동 반영/.test(L.t), L && L.t);
   await fake({ last_ok_at: null, fail_streak: 0 }); L = await line();
   rec('④-2 한 번도 안 돎 → 예전 줄', !!L && !L.bad && !/자동 반영/.test(L.t), L && L.t);
+  // ⑥ 대표 결정 172(2026-12-10): 서울 00:00~07:00, 오늘 청소표를 오늘 반영했으면 07:00까지 다시 읽지 않음 → 멈춤 경고 대신 "새벽 반영 시각"
+  const night = async (at, row) => {
+    const c2 = await b.newContext({ viewport: { width: 360, height: 780 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
+    await c2.addInitScript(s => { try { ['FO', 'HK', 'FM', 'MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); localStorage.setItem('opsFrameUi:theme', 'day'); localStorage.setItem('opsFrameUi:staffTestHead', '1'); } catch (e) {} if (!localStorage.getItem('opsFrame:v1:property')) for (const c in s) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(s[c])); }, seed);
+    const q = await c2.newPage(); q.on('pageerror', e => errs.push(e.message)); q.on('dialog', d => d.accept());
+    const T = Date.parse(at); await q.clock.install({ time: new Date(T) }); await q.goto(URL + '#mg'); await q.waitForTimeout(500);
+    const kk = q.locator('#lock button:visible', { hasText: '관리자' }).first(); if (await kk.count()) await kk.click(); await q.waitForTimeout(600);
+    const tb = async () => { await q.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); const e = document.querySelector('[data-tab="svc"]'); if (e) e.click(); }); await q.waitForTimeout(600); };
+    await q.evaluate(row => { window.OPS.SB = { from: t => ({ select: () => ({ eq: () => ({ maybeSingle: async () => t === 'sync_state' ? { data: row, error: null } : { data: null, error: null } }) }) }) }; }, row);
+    await q.clock.fastForward(61000); await tb(); await tb();
+    const r = await q.evaluate(() => { const e = document.querySelector('#ctCard .ctsync'); return e ? { t: e.textContent.replace(/\s+/g, ' ').trim(), bad: e.classList.contains('bad') } : null; });
+    await c2.close(); return r;
+  };
+  L = await night(`${D}T05:30:00+09:00`, { last_ok_at: `${D}T00:20:00+09:00`, fail_streak: 0, rooms_changed: 40, sheet_date: D });
+  rec('⑥-1 새벽 05:30 · 오늘 청소표 00:20 반영 → "새벽 반영 00:20"(빨간 줄 아님)', !!L && !L.bad && /새벽 반영 00:20/.test(L.t) && /07:00부터/.test(L.t), L && L.t);
+  L = await night(`${D}T05:30:00+09:00`, { last_ok_at: `${D}T00:20:00+09:00`, fail_streak: 3, last_msg: '청소표 칸 위치가 바뀌었습니다', sheet_date: D });
+  rec('⑥-2 새벽이어도 3번 연속 실패 → 멈춤 줄', !!L && L.bad, L && L.t);
+  L = await night(`${D}T01:30:00+09:00`, { last_ok_at: `${D}T00:10:00+09:00`, fail_streak: 0, sheet_date: '2026-12-01' });
+  rec('⑥-3 새벽이어도 오늘 파일이 아닌(어제 파일) 반영 → 원래대로 멈춤 줄', !!L && L.bad, L && L.t);
+  L = await night(`${D}T07:30:00+09:00`, { last_ok_at: `${D}T00:20:00+09:00`, fail_streak: 0, sheet_date: D });
+  rec('⑥-4 07:00 지나도 소식 없음 → 멈춤 줄', !!L && L.bad && /자동 반영 멈춤/.test(L.t), L && L.t);
   rec('⑤ 화면 오류 없음', errs.length === 0, errs.join(' | '));
   await b.close();
   const n = R.filter(x => !x).length; console.log(n ? `결과: 실패 ${n}` : '결과: 통과'); process.exit(n ? 1 : 0);

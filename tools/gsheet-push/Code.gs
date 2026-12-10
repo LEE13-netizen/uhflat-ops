@@ -65,27 +65,37 @@ function sync() {
     if (!secret) throw new Error('setup을 먼저 실행하세요');
     var targets = (P.getProperty('OPS_TARGETS') || 'staging').split(',').filter(function (k) { return OPS_URLS[k]; });
     if (!targets.length) return;
-    var plan = post_(OPS_URLS[targets[0]], secret, { step: 'plan' });
+    if (nightDone_()) { last.push('새벽: 오늘 청소표 반영함 — 07:00부터 다시 5분마다'); return; }   // 대표 결정 172(구글 · 서버 모두 부르지 않음)
+    var plan = planOf_(OPS_URLS[targets[0]], secret, 'CLEAN_PLAN');
     var found = google_(function () { return driveList_(plan.q, plan.fields); });
     var shared = { files: found.files, chains: found.chains };
+    var fp = found.fail ? '' : [kstDay_(), kstHour_() < 2 ? 'early' : '', targets.join(','), filesKey_(found.files)].join('|');
+    if (fp && quiet_('CLEAN_QUIET', fp)) { last.push('변경 없음 — 서버 안 부름'); return; }   // A: 파일 · 수정 시각이 그대로면 약 10분에 1번만 알림
+    var good = 0;
     var cache = {};   // 두 곳이 같은 칸을 요청하면 시트를 한 번만 읽는다
     targets.forEach(function (k) {
       var url = OPS_URLS[k];
       try {
         if (found.fail) { post_(url, secret, { step: 'fail', code: found.fail }); last.push(k + ':구글 ' + found.fail + '(' + GERR + ')'); return; }
         var r = post_(url, secret, { step: 'file', files: shared.files, chains: shared.chains });
-        if (r.status !== 'need') { last.push(k + ':' + r.status + (r.code ? '(' + r.code + ')' : '')); return; }
+        if (r.status !== 'need') { if (r.status === 'nochange') good++; last.push(k + ':' + r.status + (r.code ? '(' + r.code + ')' : '')); return; }
         var ranges = r.ranges.head.concat(r.ranges.data), key = r.fileId + '|' + ranges.join('|');
         if (!cache[key]) cache[key] = google_(function () { return batchGet_(r.fileId, ranges); });
         if (cache[key].fail) { post_(url, secret, { step: 'fail', code: cache[key].fail }); last.push(k + ':구글 ' + cache[key].fail + '(' + GERR + ')'); return; }
         var d = post_(url, secret, { step: 'data', files: shared.files, chains: shared.chains, values: cache[key].values });
+        if (d.status === 'ok' || d.status === 'nochange') good++;
         last.push(k + ':' + d.status + (d.code ? '(' + d.code + ')' : ''));
       } catch (e) {
         last.push(k + ':오류');
         console.error('보내기 실패(' + k + '): ' + String(e && e.message || e).slice(0, 120));
       }
     });
+    var allOk = !!fp && good === targets.length;   // 모든 곳이 성공했을 때만 "그대로"를 기억 — 실패 · 건너뜀이면 다음 실행이 다시 부름
+    quietSet_('CLEAN_QUIET', allOk ? fp : '');
+    if (!allOk) P.setProperty('CLEAN_PLAN', 'null');
+    if (allOk && kstHour_() < NIGHT_END && found.files.some(function (f) { return String(f.name || '').trim() === cleanName_(kstDay_()); })) P.setProperty('CLEAN_NIGHT', kstDay_());
   } catch (e) {
+    P.setProperty('CLEAN_PLAN', 'null');
     // plan 단계 등 전체 실패: 기록을 남기고 다시 던진다 → 구글이 이 계정에 "실행 실패" 메일을 보냄(OPS 멈춤 경고와 별개의 예비 알림)
     last.push('전체 오류: ' + String(e && e.message || e).slice(0, 120));
     console.error(last[last.length - 1]);
@@ -113,16 +123,20 @@ function syncResv() {
     if (!secret) throw new Error('setup을 먼저 실행하세요');
     var targets = (P.getProperty('RESV_TARGETS') || 'staging').split(',').filter(function (k) { return RESV_URLS[k]; });   // 청소표(OPS_TARGETS)와 따로 — 처음엔 시험 DB만
     if (!targets.length) return;
-    var plan = post_(RESV_URLS[targets[0]], secret, { step: 'plan' });
+    var plan = planOf_(RESV_URLS[targets[0]], secret, 'RESV_PLAN');
     var found = google_(function () { return { files: (gfetch_('https://www.googleapis.com/drive/v3/files?' + qs_({ q: plan.q, fields: plan.fields, pageSize: '20', corpora: 'allDrives', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true' }), '예약표 찾기').files || []) }; });
-    var need = {}, file = null;
+    var fp = found.fail ? '' : [kstDay_(), targets.join(','), filesKey_(found.files)].join('|');
+    if (fp && quiet_('RESV_QUIET', fp)) { last.push('변경 없음 — 서버 안 부름'); return; }   // A: 예약표 파일 수정 시각이 그대로면 약 10분에 1번만 알림
+    var need = {}, file = null, same = 0;
     targets.forEach(function (k) {
       try {
         if (found.fail) { post_(RESV_URLS[k], secret, { step: 'fail', code: found.fail === 'gperm' ? 'gperm' : 'gapi' }); last.push(k + ':구글 ' + found.fail + '(' + GERR + ')'); return; }
         var r = post_(RESV_URLS[k], secret, { step: 'file', files: found.files });
-        if (r.status === 'need') { need[k] = 1; file = r.file; } else last.push(k + ':' + r.status + (r.code ? '(' + r.code + ')' : ''));
+        if (r.status === 'need') { need[k] = 1; file = r.file; } else { if (r.status === 'nochange') same++; last.push(k + ':' + r.status + (r.code ? '(' + r.code + ')' : '')); }
       } catch (e) { last.push(k + ':오류'); console.error('예약표 보내기 실패(' + k + '): ' + String(e && e.message || e).slice(0, 120)); }
     });
+    quietSet_('RESV_QUIET', fp && same === targets.length ? fp : '');   // 모든 곳이 "변경 없음"일 때만 기억(읽은 실행은 다음 확인에서 "변경 없음"을 받고 기억)
+    if (!fp || same + Object.keys(need).length < targets.length) P.setProperty('RESV_PLAN', 'null');
     if (!file) return;
     var lastRead = +(P.getProperty('RESV_READ_AT') || 0), gap = resvGap_();
     if (lastRead && Date.now() - lastRead < gap) { last.push('바뀜 · 읽기 대기(마지막 읽기 ' + Math.round((Date.now() - lastRead) / 6e4) + '분 전, 간격 ' + gap / 6e4 + '분)'); return; }
@@ -139,6 +153,7 @@ function syncResv() {
     });
     if (out) { last.push('읽기 ' + got.ms + 'ms · ' + got.kb + 'KB · 보냄 ' + Math.round(body.length / 1024) + 'KB'); if (out.cut) last.push('객실명 자름 ' + out.cut); var ov = resvOver_(out.stays); if (ov) last.push('서버 제한 넘는 칸: ' + ov); }
   } catch (e) {
+    P.setProperty('RESV_PLAN', 'null');
     last.push('전체 오류: ' + String(e && e.message || e).slice(0, 120));
     console.error(last[last.length - 1]);
     throw e;
@@ -149,6 +164,27 @@ function syncResv() {
     P.setProperty('RESV_RUN', '0');
   }
 }
+// ---- 서버 덜 부르기(2026-12-10, 하루 실행 한도 90분 — Ops 지시 A · 대표 결정 172) ----
+//   A: 드라이브에서 본 파일(id · 수정 시각)이 지난번과 같고 마지막으로 서버에 알린 지 8분이 안 됐으면 OPS 서버를 부르지 않는다.
+//      5분 실행이므로 실제로는 약 10분마다 1번 부른다 → 서버의 "마지막 성공"이 화면 멈춤 경고(청소표 15분 · 예약표 30분) 안에 머문다.
+//      서버가 정하는 검색식(plan)은 서울 날짜마다 같으므로 하루 1번만 묻는다(실패하면 다음 실행에 다시 물음).
+//   172: 서울 00:00~07:00에 오늘 이름의 청소표("MMDD 청소표")를 한 번 반영하면 07:00까지 아무것도 부르지 않는다(구글 · 서버 모두).
+//      그 사이 시트를 고친 것은 07:00 첫 실행에 들어간다. 화면은 이 시간대에 멈춤 경고 대신 "새벽 1번 반영"을 보인다(js/app.js syncLine).
+var BEAT_MS = 8 * 60e3;
+var NIGHT_END = 7;
+function kstHour_() { return new Date(Date.now() + 9 * 3600e3).getUTCHours(); }
+function cleanName_(iso) { return iso.slice(5, 7) + iso.slice(8, 10) + ' 청소표'; }   // 서버 fileNameOf와 같은 규칙
+function nightDone_() { return kstHour_() < NIGHT_END && P.getProperty('CLEAN_NIGHT') === kstDay_(); }
+function planOf_(url, secret, key) {
+  var c = JSON.parse(P.getProperty(key) || 'null');
+  if (c && c.d === kstDay_() && c.url === url && c.plan) return c.plan;
+  var plan = post_(url, secret, { step: 'plan' });
+  P.setProperty(key, JSON.stringify({ d: kstDay_(), url: url, plan: plan }));
+  return plan;
+}
+function filesKey_(files) { return (files || []).map(function (f) { return f.id + '@' + (f.modifiedTime || ''); }).sort().join(','); }
+function quiet_(key, fp) { var c = JSON.parse(P.getProperty(key) || 'null'); return !!c && c.fp === fp && Date.now() - c.at < BEAT_MS; }
+function quietSet_(key, fp) { P.setProperty(key, fp ? JSON.stringify({ fp: fp, at: Date.now() }) : 'null'); }
 // 하루 실행 시간(서울 날짜 기준, 청소표 · 예약표 따로) — 트리거 한도(일반 Gmail 하루 90분) 관리. 대표 결정(2026-12-09 07:30 "그렇게 진행하자")
 function kstDay_() { return new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); }
 function useToday_() { var u = JSON.parse(P.getProperty('USE_DAY') || 'null'); return u && u.d === kstDay_() ? u : { d: kstDay_(), clean: 0, resv: 0 }; }

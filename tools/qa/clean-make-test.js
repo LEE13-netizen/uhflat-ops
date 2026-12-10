@@ -55,7 +55,7 @@ ok(tab(plan[0].values) === CT.tsv(g.main, 'main', 0, memos.main), '본관 값 = 
 ok(tab(plan[1].values) === CT.tsv(g.annex, 'annex', 1, {}) && tab(plan[2].values) === CT.tsv(g.annex, 'annex', 2, {}), '신관 두 덩어리 = tsv 1 · 2부와 같음');
 ok(!JSON.stringify(plan).match(/비번|연락처|010-/), '쓰는 값에 비번 · 연락처 없음');
 const r2 = M.rowsOf(Object.assign({}, rooms, { 'B1-1201': { clean: '객실청소' } }), { buildings: prop.buildings, rooms: Object.assign({}, prop.rooms, { 'B1-1201': Object.assign({}, prop.rooms['B1-1201'], { hid: true }) }) });
-ok(!r2.main.some(x => x.room === '1201'), '숨긴 방(예약표에서 숨긴 행)은 쓰지 않음');
+ok(r2.main.some(x => x.room === '1201' && x.kind === '객실청소'), '예약표 숨긴 행이라도 청소할 방이면 넣음(직원 거주 방 — 매출 제외 · 청소 포함, 대표 답 176)');
 ok(M.rowsOf({ 'B1-1105': { clean: '재실청소' } }, prop, { req: { 'B1-1105': '11:00~13:00' } }).main[0].memo === '11:00~13:00', '재실 요청 시간은 메모 칸에');
 ok(M.serialOf('2026-12-10') === 46366, '날짜 칸 값 = 시트 날짜 일련번호');
 

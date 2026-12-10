@@ -30,7 +30,7 @@
       if (KINDS.indexOf(kind) < 0) return;
       const i = id.indexOf("-"), r = P[id] || { b: id.slice(0, i), no: id.slice(i + 1) };
       const src = r.b === bm.main ? "main" : r.b === bm.annex ? "annex" : "";
-      if (!src || r.hid) return;
+      if (!src) return;   // 예약표 숨긴 행(hid)도 청소할 방이면 넣는다 — 직원 거주 방(매출 제외 · 청소 포함, 대표 답 176 2026-12-10). 매출 · 정산 · 공실 계산은 이 모듈을 쓰지 않음
       const memo = [(opt.memos || {})[id], (opt.req || {})[id]].filter(Boolean).join("\n").slice(0, 500);
       out[src].push({ id, room: String(r.no), dong: r.dong || "", c: r.c, u: r.u, label: r.type || "", kind, today: kind === "객실청소" ? "당일" : "", memo });
     });

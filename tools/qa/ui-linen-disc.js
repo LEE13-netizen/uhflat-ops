@@ -4,6 +4,7 @@
 //   ③ 프론트 책임 계정: "폐기 확인 대기 n건" · [모두 확인] 1번 → 이번 달 합계 · [돌려보내기] + 사유 → 적은 직원에게 "돌려보냄: 사유"
 //   ④ 프론트 일반 계정: 카드 없음 · 서버 규칙 흉내가 확인을 거절
 //   ⑤ 24시간 넘은 대기 = 붉은 줄 · 키핑 부서장 "다음 할 일"에 "폐기 확인 대기"
+//   ⑦ 폐기 사진(DB 규칙 0055 · 결정 41 · 51 · 84): 적기 창 ④ 사진(선택) · 안내 문구 · 칩을 눌러도 고른 사진 유지 · 저장 → "사진 1장 붙임" · 줄에 [📷 사진 보기] / 사진 없이 적은 줄 = "사진 없음"
 //   자료는 지어낸 값
 const { open, chromium, go } = require('./ui-common.js');
 const D = '2026-12-02';
@@ -34,7 +35,7 @@ async function write(p, item, qty, why) {
   let c = await card(page);
   rec('①-1 재고 화면에 「폐기 (폐수건 · 찢어진 커버)」 카드 · [폐기 적기]', c && /폐기 \(폐수건 · 찢어진 커버\)/.test(c.t) && c.newBtn, c && c.t.slice(0, 120));
   await page.locator('#lgCard [data-lgnew]').click(); await page.waitForTimeout(300);
-  const dg = await page.evaluate(() => { const d = document.getElementById('dlg'); return { open: d.open, inputs: d.querySelectorAll('input, textarea').length, save: (d.querySelector('[data-lgsave]') || {}).textContent, dis: (d.querySelector('[data-lgsave]') || {}).disabled, chipsH: [...d.querySelectorAll('.lgchip')].map(x => Math.round(x.getBoundingClientRect().height)) }; });
+  const dg = await page.evaluate(() => { const d = document.getElementById('dlg'); return { open: d.open, inputs: d.querySelectorAll('input:not([type=file]), textarea').length, save: (d.querySelector('[data-lgsave]') || {}).textContent, dis: (d.querySelector('[data-lgsave]') || {}).disabled, chipsH: [...d.querySelectorAll('.lgchip')].map(x => Math.round(x.getBoundingClientRect().height)) }; });
   rec('①-2 적기 창: 글 입력 칸 0 · 품목 · 사유 단추 44px 이상 · 고르기 전 [저장] 막힘("품목을 고르세요")', dg.open && dg.inputs === 0 && dg.chipsH.every(h => h >= 44) && dg.dis && /품목을 고르세요/.test(dg.save), JSON.stringify(dg));
   await closeDlg(page);
   await write(page, 'large', 2, 'torn');
@@ -108,6 +109,27 @@ async function write(p, item, qty, why) {
   rec('⑥-1 관리자(OWNER): 맨 위 "폐기 확인이 48시간 넘게 밀린 건 1건" · [폐기 보기]', /폐기 확인이 48시간 넘게 밀린 건 1건/.test(ob) && /폐기 보기/.test(ob), ob);
   await page.bringToFront(); await page.reload(); await page.waitForTimeout(900); await closeDlg(page);
   rec('⑥-2 키핑: 그 줄 없음(키핑은 다음 할 일 「폐기 확인 대기」로 봄)', !(await page.$('.lgowner')), '');
+  // ⑦ 폐기 사진(0055): 시험판은 이 기기에 사진을 둔다(서버 규칙은 tools/qa/sql/0055-*.sql이 본다)
+  await go(page, 'desk'); await page.waitForTimeout(700);
+  const png = Buffer.from(await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 1600; c.height = 1200; const x = c.getContext('2d'); for (let i = 0; i < 120; i++) { x.fillStyle = `hsl(${i * 37 % 360} 70% 50%)`; x.fillRect((i * 97) % 1600, (i * 61) % 1200, 300, 200); } return c.toDataURL('image/png').split(',')[1]; }), 'base64');
+  await page.locator('#lgCard [data-lgnew]').click(); await page.waitForTimeout(300);
+  const pd = await page.evaluate(() => { const d = document.getElementById('dlg'); return { inp: !!d.querySelector('#lgPhotoIn[type=file]'), t: d.textContent.replace(/\s+/g, ' ') }; });
+  rec('⑦-1 적기 창: ④ 사진(선택 — 없어도 저장됩니다) · 안내 "손님 얼굴 · 문서 · 도어락 화면은 찍지 마세요"', pd.inp && /④ 사진/.test(pd.t) && /없어도 저장됩니다/.test(pd.t) && /손님 얼굴 · 문서 · 도어락 화면은 찍지 마세요/.test(pd.t), pd.t.slice(-160));
+  await page.setInputFiles('#lgPhotoIn', { name: 'photo.png', mimeType: 'image/png', buffer: png }); await page.waitForTimeout(900);
+  await page.locator('#dlg [data-lgi="cover_p"]').click(); await page.locator('#dlg [data-lgw="torn"]').click(); await page.waitForTimeout(200);
+  const kept = await page.evaluate(() => (document.getElementById('lgPhS') || {}).textContent || '');
+  rec('⑦-2 사진 고른 뒤 품목 · 사유를 눌러 창을 다시 그려도 "✓ 사진 1장" 그대로', /사진 1장/.test(kept), kept);
+  await page.locator('#dlg [data-lgsave]').click(); await page.waitForTimeout(800);
+  tt = await toastT(page);
+  const ph = await page.evaluate(() => Object.keys(window.__phLocal || {}).filter(k => /^d:/.test(k)));
+  c = await card(page);
+  const vb = await page.$$('#lgCard [data-phview^="d:"]');
+  rec('⑦-3 저장 → 폐기 먼저 저장 후 사진(d:<폐기 id>) · 알림 "사진 1장 붙임" · 그 줄에 [📷 사진 보기]', ph.length === 1 && /사진 1장 붙임/.test(tt) && vb.length === 1 && /사진 보기/.test(c.t), `${ph.join(',')} · ${tt}`);
+  await vb[0].click(); await page.waitForTimeout(700);
+  const img = await page.evaluate(() => { const i = document.querySelector('#lgCard .phimg img'); return i ? i.naturalWidth : 0; });
+  rec('⑦-4 [📷 사진 보기] → 그 자리에 사진(긴 변 1280px로 줄임)', img > 0 && img <= 1280, img);
+  await write(page, 'small', 1, 'dirty'); c = await card(page);
+  rec('⑦-5 사진 없이 적은 폐기 = "사진 없음"(결정 51) · 사진 단추는 여전히 1개', /사진 없음/.test(c.t) && (await page.$$('#lgCard [data-phview^="d:"]')).length === 1, c.t.slice(-200));
   const E = errs(log).concat(errs(mb.log), errs(fo.log), errs(mg.log));
   rec('화면 오류 없음', E.length === 0, E.slice(0, 3).join(' | '));
   await b.close();

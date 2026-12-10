@@ -96,14 +96,16 @@
   // ---------- 그리기(HTML 글자) ----------
   const ago = (at, now) => { const h = hoursSince(at, now); return h < 1 ? Math.max(1, Math.round(h * 60)) + "분 전" : h < 48 ? Math.round(h) + "시간 전" : Math.round(h / 24) + "일 전"; };
   const line = (r, roomNo) => `${r.room ? `<b data-noi18n>${esc(roomNo ? roomNo(r) : r.room)}</b> · ` : ""}<span>${esc(NAME[r.item] || r.item)}</span> <b data-noi18n>${r.qty}</b><span>장</span> · <span>${esc(NAME[r.why] || r.why)}</span>`;
-  // c = { rows, now, can: { write, review, cfg }, uid, roomNo, busy, msg }
+  // 폐기 사진(0055 · 결정 51): ph = 사진이 붙은 폐기 id 모음(못 받았으면 null → 아무것도 쓰지 않음). 있으면 [사진 보기], 없으면 "사진 없음"
+  const phTag = (r, ph) => (!ph || r.kind !== "discard" ? "" : ph.has(String(r.id)) ? ` <button type="button" class="lnk lgph" data-phview="d:${esc(r.id)}">📷 사진 보기</button><span class="phimg" id="phImg-d:${esc(r.id)}"></span>` : ` <span class="sub lgnoph">사진 없음</span>`);
+  // c = { rows, now, can: { write, review, cfg }, uid, roomNo, busy, msg, ph }
   function card(c) {
     const S = states(c.rows), now = c.now, wait = S.filter(s => s.st === "wait"), mine = S.filter(s => s.row.by_uid === c.uid);
     const ym = new Date(now).toISOString().slice(0, 7), month = {};
     S.filter(s => s.st === "ok" && String(s.row.at).slice(0, 7) === ym).forEach(s => { month[s.row.item] = (month[s.row.item] || 0) + s.row.qty; });
     const monthTxt = ITEMS.filter(([k]) => month[k]).map(([k, n]) => `${n} ${month[k]}`).join(" · ") || "없음";
     const late = wait.filter(s => hoursSince(s.row.at, now) > LATE_H).length;
-    const row = (s, acts) => `<li class="lgrow${s.st === "wait" && hoursSince(s.row.at, now) > LATE_H ? " late" : ""}"><span>${line(s.row, c.roomNo)} <span class="sub">${esc(s.row.by_name || "")} · ${esc(ago(s.row.at, now))}</span>${s.st === "back" && s.by ? ` <span class="warnt">돌려보냄: ${esc(s.by.note || "")}</span>` : s.st === "ok" ? ` <span class="okt">확인됨</span>` : s.st === "void" ? ` <span class="sub">취소됨</span>` : ""}</span>${acts}</li>`;
+    const row = (s, acts) => `<li class="lgrow${s.st === "wait" && hoursSince(s.row.at, now) > LATE_H ? " late" : ""}"><span>${line(s.row, c.roomNo)} <span class="sub">${esc(s.row.by_name || "")} · ${esc(ago(s.row.at, now))}</span>${phTag(s.row, c.ph)}${s.st === "back" && s.by ? ` <span class="warnt">돌려보냄: ${esc(s.by.note || "")}</span>` : s.st === "ok" ? ` <span class="okt">확인됨</span>` : s.st === "void" ? ` <span class="sub">취소됨</span>` : ""}</span>${acts}</li>`;
     const reviewBox = c.can.review ? (wait.length
       ? `<div class="lgwait"><p class="lnwarn" role="status">폐기 확인 대기 <b>${wait.length}</b>건${late ? ` · <b>${late}</b>건은 ${LATE_H}시간 넘음` : ""} — 맞으면 [모두 확인], 틀린 건만 [돌려보내기].</p>
         <ul class="lglist">${wait.map(s => row(s, `<button type="button" class="btn sm" data-lgback="${esc(s.row.id)}">돌려보내기</button>`)).join("")}</ul>
@@ -125,9 +127,9 @@
     const S = states(c.rows).filter(s => s.row.by_uid === c.uid && (s.st === "wait" || s.st === "back")).slice(-8).reverse();
     if (!S.length) return "";
     const back = S.filter(s => s.st === "back").length, wait = S.length - back;
-    return `<details class="fsfold lgmine"${back ? " open" : ""}><summary><span>내가 적은 폐기</span>${wait ? ` <span>확인 대기</span> <b>${wait}</b>` : ""}${back ? ` <span class="warnt">돌려보냄 ${back}</span>` : ""}</summary><ul class="lglist">${S.map(s => `<li class="lgrow"><span>${line(s.row, c.roomNo)}${s.st === "back" && s.by ? ` <span class="warnt">돌려보냄: ${esc(s.by.note || "")}</span>` : ` <span class="sub">확인 대기</span>`}</span>${s.st === "wait" ? `<button type="button" class="btn sm" data-lgvoid="${esc(s.row.id)}">취소</button>` : ""}</li>`).join("")}</ul></details>`;
+    return `<details class="fsfold lgmine"${back ? " open" : ""}><summary><span>내가 적은 폐기</span>${wait ? ` <span>확인 대기</span> <b>${wait}</b>` : ""}${back ? ` <span class="warnt">돌려보냄 ${back}</span>` : ""}</summary><ul class="lglist">${S.map(s => `<li class="lgrow"><span>${line(s.row, c.roomNo)}${phTag(s.row, c.ph)}${s.st === "back" && s.by ? ` <span class="warnt">돌려보냄: ${esc(s.by.note || "")}</span>` : ` <span class="sub">확인 대기</span>`}</span>${s.st === "wait" ? `<button type="button" class="btn sm" data-lgvoid="${esc(s.row.id)}">취소</button>` : ""}</li>`).join("")}</ul></details>`;
   }
-  // 적기 창. d = { item, qty, why, room, roomTxt, last }
+  // 적기 창. d = { item, qty, why, room, roomTxt, last, photo } — photo = 사진 고르기 칸 HTML(화면이 넘김, 0055 · 선택)
   function dlg(d) {
     const order = ITEMS.slice().sort((a, b) => (a[0] === d.last ? -1 : b[0] === d.last ? 1 : 0));
     const chip = (attr, L, cur) => L.map(([k, n]) => `<button type="button" class="lgchip${cur === k ? " on" : ""}" ${attr}="${k}" aria-pressed="${cur === k}">${n}</button>`).join("");
@@ -137,6 +139,7 @@
       <p class="fsttl">① 품목</p><div class="chips lgchips" role="group" aria-label="품목">${chip("data-lgi", order, d.item)}</div>
       <p class="fsttl">② 수량</p><div class="lnr"><span></span><button type="button" class="btn lnpm" data-lgq="-1" aria-label="하나 줄이기">−</button><b data-noi18n>${d.qty}</b><button type="button" class="btn lnpm" data-lgq="1" aria-label="하나 늘리기">+</button></div>
       <p class="fsttl">③ 사유</p><div class="chips lgchips" role="group" aria-label="사유">${chip("data-lgw", WHYS, d.why)}</div>
+      ${d.photo ? `<p class="fsttl">④ 사진 <small>(선택 — 없어도 저장됩니다)</small></p>${d.photo}` : ""}
       <div class="acts dacts"><button type="button" class="btn main" data-lgsave="1"${ok ? "" : " disabled"}>${ok ? "저장" : !d.item ? "품목을 고르세요" : "사유를 고르세요"}</button></div>`;
   }
   // CSV(결정 85 · 86 · 설계 docs/자료-내보내기-CSV-설계.md): 폐기 기입 한 줄 = 한 건. 돌려보낸 사유 글은 내보내지 않는다(메모 본문, 0028 조건 3)

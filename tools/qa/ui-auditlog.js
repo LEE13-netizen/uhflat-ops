@@ -155,6 +155,17 @@ async function boot(b, auth, mode, rows0) {
     const x = await page.evaluate(() => ({ dept: !!document.querySelector('#alF select[name=dept]'), scope: /이 지점 전체/.test(document.getElementById('auditPanel').textContent), undo: [...document.querySelectorAll('#auditPanel [data-alundo]')].map(e => +e.dataset.alundo) }));
     rec('프론트 부서장(0048): 이 지점 전체 · 부서 칸 있음 · [되돌리기]는 프론트 사람 줄(102)만', x.dept && x.scope && JSON.stringify(x.undo) === '[102]', JSON.stringify(x));
     await ctx.close(); }
+  // 2026-12-10 DB 규칙 0029(ERR-104): 관리 부서장(화면 부서 "MN") = 관리 범위 · [되돌리기]는 관리 직원 줄(서버가 MG를 붙인 줄)만, 프론트 직원 줄은 없음
+  { const MGROWS = [
+      base(302, { col: 'settings', label: '설정 고침', actor_uid: 'u-mg1', actor_name: '시험관리', actor_dept: 'FO', depts: ['FO', 'MG'] }),
+      base(301, { col: 'tasks', label: '업무 고침', actor_uid: 'u-fo1', actor_name: '시험프론트', actor_dept: 'FO', depts: ['FO'] })];
+    const { ctx, page } = await boot(b, { head: true, dept: 'MN', uid: 'u-mgh' }, '', MGROWS);
+    await page.evaluate(() => document.getElementById('auditBtn').click()); await page.waitForTimeout(500);
+    const x = await page.evaluate(() => ({ dept: !!document.querySelector('#alF select[name=dept]'), all: /이 지점 전체/.test(document.getElementById('auditPanel').textContent),
+      scope: /관리 부서 기록/.test(document.getElementById('auditPanel').textContent), mg: /시험관리\s*관리/.test(document.getElementById('auditPanel').textContent),
+      undo: [...document.querySelectorAll('#auditPanel [data-alundo]')].map(e => +e.dataset.alundo) }));
+    rec('관리 부서장(0029): 관리 부서 범위 · 부서 칸 없음 · 관리 직원 줄 부서 = 관리 · [되돌리기]는 관리 직원 줄(302)만', !x.dept && !x.all && x.scope && x.mg && JSON.stringify(x.undo) === '[302]', JSON.stringify(x));
+    await ctx.close(); }
   // OWNER: 되돌린 줄 · 되돌림 줄 · 시스템 줄 말고 전부
   { const { ctx, page } = await boot(b, { owner: true, dept: 'MG', uid: 'u-own' });
     await page.evaluate(() => document.getElementById('auditBtn').click()); await page.waitForTimeout(500);

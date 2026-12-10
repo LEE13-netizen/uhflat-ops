@@ -2796,7 +2796,7 @@
   function lnCountOpen(x, act) {
     const n = lnNeed(x, act); if (!n) return false;
     st.lnCnt = Object.assign({ id: x.id, act, title: rLabel(x.r), rc: { large: null, small: null, bed: null }, ln: { large: null, small: null, bed: null }, same: OPS.HkLinen.IN_MODE === "same" ? false : false }, n,
-      { act: act === "cleaned" ? "청소 끝" : "완료", svcAct: act });
+      { act: act === "cleaned" ? "청소 끝" : "완료", svcAct: act, room: x.r ? { no: x.r.no, b: x.r.b } : null, canDisc: !!(OPS.LinenLedger && lgCan().write) });
     $("dlgBody").innerHTML = OPS.HkLinen.countDlg(st.lnCnt);
     if (!$("dlg").open) $("dlg").showModal();
     return true;
@@ -2945,7 +2945,10 @@
     deliv: { title: "불출", kind: "deliveries", load: async (from, to) => ({ cols: OPS.CsvSets.delivCols(), rows: OPS.CsvSets.delivRows(st.delivAll || [], from, to) }) },
     task: { title: "업무 이력", kind: "tasks", load: async (from, to) => ({ cols: OPS.CsvSets.TASK_COLS, rows: OPS.CsvSets.taskRows((st.tasks || []).filter(t => OPS.isMgr(st.role) || t.fromDept === st.role || t.toDept === st.role), from, to, bName) }) },
     insp: { title: "인스펙", kind: "insp", load: async (from, to) => { if (!inspBoss()) throw new Error("인스펙 기록은 키핑 부서장 · 책임 매니저가 내려받습니다."); const per = {}; for (const d of OPS.Csv.dates(from, to)) per[d] = await loadDayStrict(COL.roomSvc, d, `${d} 청소 기록`); const T = new Map(inspCfg().items.map(x => [x.id, x.t])); return { cols: OPS.CsvSets.INSP_COLS, rows: OPS.CsvSets.inspRows(per, csvRoomOf, k => T.get(k) || "") }; } },   // [web] 2026-12-09 인스펙 PR ③
-    hv: { title: "인수인계", kind: "handovers", load: async (from, to) => ({ cols: OPS.CsvSets.HV_COLS, rows: OPS.CsvSets.hvRows(hvOf(st.role), from, to, hvRecv, bName, nameOf) }) }
+    hv: { title: "인수인계", kind: "handovers", load: async (from, to) => ({ cols: OPS.CsvSets.HV_COLS, rows: OPS.CsvSets.hvRows(hvOf(st.role), from, to, hvRecv, bName, nameOf) }) },
+    // [web] 2026-12-09 린넨 폐기 · 세탁 대조(보는 사람 = 그 카드를 보는 사람, 서버 규칙이 다시 막음). 기간만큼 서버에서 다시 받는다
+    disc: { title: "린넨 폐기", kind: "linen-discard", load: async (from, to) => ({ cols: OPS.LinenLedger.CSV_COLS, rows: OPS.LinenLedger.csvRows(await lgApi().list(new Date(from + "T00:00:00").toISOString()), from, to, bName) }) },
+    laundry: { title: "세탁 대조", kind: "laundry", load: async (from, to) => ({ cols: OPS.Laundry.CSV_COLS, rows: OPS.Laundry.csvRows(await OPS.Laundry.api(lwMe()).rows(from), from, to) }) }
   };
   document.addEventListener("click", async e => {
     const t = e.target.closest && e.target.closest("[data-csvp],[data-csvgo]"); if (!t || !csvOn()) return;
@@ -3332,7 +3335,8 @@
     if (!OPS.Laundry) return ""; const can = lwCan(); if (!can.see) return "";
     const g = st.lw || {}; if (!g.at || g.who !== lwMe().uid) { lwLoad(); return `<section class="card" id="lwCard"><h2>세탁 대조</h2><p class="sub">불러오는 중…</p></section>`; }
     if (Date.now() - g.at > 60000) lwLoad();
-    return OPS.Laundry.card({ snaps: st.snaps, rows: g.rows, hist: g.hist, today: OPS.ymd(Date.now()), can, draft: g.draft, priceOpen: !!g.priceOpen, msg: g.err ? "세탁 기록을 불러오지 못했습니다 — " + g.err : "" });
+    return OPS.Laundry.card({ snaps: st.snaps, rows: g.rows, hist: g.hist, today: OPS.ymd(Date.now()), can, draft: g.draft, priceOpen: !!g.priceOpen, msg: g.err ? "세탁 기록을 불러오지 못했습니다 — " + g.err : "" })
+      .replace(/<\/section>\s*$/, csvBox("laundry", "세탁 대조 기록") + "</section>");
   }
   document.addEventListener("input", e => { const id = e.target && e.target.id; if (st.lw && id && /^lw[vpm]-/.test(id)) st.lw.draft[id] = e.target.value; });
   async function lwDo(fn, okTxt) {
@@ -3398,14 +3402,37 @@
     const g = st.lg || {}; if (!g.at || g.who !== lgMe().uid) { lgLoad(); return `<section class="card" id="lgCard"><h2>폐기</h2><p class="sub">불러오는 중…</p></section>`; }
     if (Date.now() - g.at > 60000) lgLoad();
     const M = boardM();
-    return OPS.LinenLedger.card({ rows: g.rows || [], now: Date.now(), can: c, uid: lgMe().uid, busy: !!g.busy, msg: g.err ? "폐기 기록을 불러오지 못했습니다 — " + g.err : "",
-      roomNo: r => { const x = Object.values(M.rooms || {}).find(y => y.no === r.room && (!r.b || y.b === r.b)); return x ? rLabel(x) : r.room; } });
+    return lgWithCsv(OPS.LinenLedger.card({ rows: g.rows || [], now: Date.now(), can: c, uid: lgMe().uid, busy: !!g.busy, msg: g.err ? "폐기 기록을 불러오지 못했습니다 — " + g.err : "",
+      roomNo: r => { const x = Object.values(M.rooms || {}).find(y => y.no === r.room && (!r.b || y.b === r.b)); return x ? rLabel(x) : r.room; } }));
   }
   function lgMineFs() {
     if (!OPS.LinenLedger || !lgCan().write) return "";
     const g = st.lg || {}; if (!g.at || g.who !== lgMe().uid || Date.now() - g.at > 60000) lgLoad();
     return g.rows && g.rows.length ? OPS.LinenLedger.mine({ rows: g.rows, uid: lgMe().uid }) : "";
   }
+  // [web] 2026-12-09 폐기 확인이 48시간 넘게 밀림 → SYSTEM OWNER 화면 맨 위 한 줄(설계 2-3). OWNER(시험판 = 관리자 역할)만 · 없으면 줄 없음
+  const LG_OWNER_H = 48;
+  function lgOwnerBar() {
+    if (!OPS.LinenLedger || st.locked) return "";
+    const own = OPS.Auth ? !!OPS.Auth.owner : OPS.isMgr(st.role); if (!own) return "";
+    const g = st.lg || {}; if (!g.at || g.who !== lgMe().uid || Date.now() - g.at > 60000) lgLoad();
+    const W = lgWait().filter(s => OPS.LinenLedger.hoursSince(s.row.at, Date.now()) > LG_OWNER_H);
+    return W.length ? `<p class="lnwarn lgowner" role="status">폐기 확인이 ${LG_OWNER_H}시간 넘게 밀린 건 <b>${W.length}</b>건 — 키핑 부서장에게 확인을 부탁하거나 직접 확인합니다. <button type="button" class="lnk" data-tab="desk">폐기 보기</button></p>` : "";
+  }
+  // [web] 2026-12-09 주별 · 월별 보기의 폐기 · 세탁 비용 칸(설계 5-3-1): 그 카드를 볼 수 있는 사람에게만 · 불러온 것만(없으면 칸 없음)
+  function useExt() {
+    if (st.hkView !== "w" && st.hkView !== "m") return null;
+    const o = {}, ymd = t => OPS.ymd(new Date(t).getTime());
+    if (OPS.LinenLedger && lgCan().see && st.lg && st.lg.rows && st.lg.at) { o.disc = {}; OPS.LinenLedger.states(st.lg.rows).filter(x => x.st === "ok").forEach(x => { const d = ymd(x.row.at); o.disc[d] = (o.disc[d] || 0) + x.row.qty; }); }
+    else if (OPS.LinenLedger && lgCan().see) lgLoad();
+    if (OPS.Laundry && lwCan().see && st.lw && st.lw.at && !st.lw.err) {
+      const L = OPS.Laundry, last = L.latest((st.lw.rows || []).filter(r => r.period.length === 10)); o.cost = {};
+      (st.snaps || []).forEach(sn => { const d = sn && sn.date; if (!d) return; const op = L.opsOf(st.snaps, d), p = L.priceOn(st.lw.hist, d); if (!op && !last[d]) return;
+        o.cost[d] = { exp: op && p ? L.K3.reduce((a, k) => a + op[k] * (+p[k] || 0), 0) : null, diff: last[d] && last[d].diff_amt != null ? last[d].diff_amt : null }; });
+    } else if (OPS.Laundry && lwCan().see) lwLoad();
+    return o.disc || o.cost ? o : null;
+  }
+  const lgWithCsv = html => (lgCan().see ? html.replace(/<\/section>\s*$/, csvBox("disc", "폐기 기록") + "</section>") : html);
   const lgWait = () => (st.lg && st.lg.rows ? OPS.LinenLedger.states(st.lg.rows).filter(s => s.st === "wait") : []);
   function lgDraw() { if (st.lgD) $("dlgBody").innerHTML = OPS.LinenLedger.dlg(st.lgD); }
   async function lgAdd(rows) {
@@ -3417,16 +3444,24 @@
     const t = e.target.closest && e.target.closest("[data-lgnew],[data-lgi],[data-lgq],[data-lgw],[data-lgsave],[data-lgall],[data-lgback],[data-lgvoid]");
     if (!t || !OPS.LinenLedger) return;
     const LL = OPS.LinenLedger, can = lgCan();
-    if (t.dataset.lgnew) { if (!can.write) return; st.lgD = { item: mem.get("lgLast", "") || null, qty: 1, why: null, last: mem.get("lgLast", "") }; lgDraw(); if (!$("dlg").open) $("dlg").showModal(); return; }
+    if (t.dataset.lgnew) {
+      if (!can.write) return;
+      st.lgD = { item: mem.get("lgLast", "") || null, qty: 1, why: null, last: mem.get("lgLast", "") };
+      // [web] 2026-12-09 린넨 세기 창에서 연 폐기(설계 2-2 "방 줄의 [폐기]"): 객실 · 동을 그 방으로 채우고, 저장하면 세기 창으로 돌아간다(센 값은 그대로)
+      const C = t.dataset.lgroom && st.lnCnt && st.lnCnt.room;
+      if (C) Object.assign(st.lgD, { room: /^[0-9A-Za-z\-]{1,10}$/.test(String(C.no || "")) ? String(C.no) : null, b: C.b, roomTxt: st.lnCnt.title, back: true });
+      lgDraw(); if (!$("dlg").open) $("dlg").showModal(); return;
+    }
     if (t.dataset.lgi && st.lgD) { st.lgD.item = t.dataset.lgi; lgDraw(); return; }
     if (t.dataset.lgq && st.lgD) { st.lgD.qty = Math.max(1, Math.min(50, st.lgD.qty + (+t.dataset.lgq))); lgDraw(); return; }
     if (t.dataset.lgw && st.lgD) { st.lgD.why = t.dataset.lgw; lgDraw(); return; }
     try {
       if (t.dataset.lgsave && st.lgD) {
-        const D = st.lgD, b = st.rb && st.rb !== "all" ? st.rb : "main";
-        const [r] = await lgAdd([{ b, kind: "discard", item: D.item, qty: D.qty, why: D.why }]);
+        const D = st.lgD, b = D.b || (st.rb && st.rb !== "all" ? st.rb : "main");
+        const [r] = await lgAdd([Object.assign({ b, kind: "discard", item: D.item, qty: D.qty, why: D.why }, D.room ? { room: D.room } : {})]);
         if (can.review) await lgAdd([{ b, kind: "ok", ref: r.id }]);   // 부서장이 자기가 적은 폐기는 바로 확인(설계 2-3)
-        mem.set("lgLast", D.item); st.lgD = null; $("dlg").close();
+        mem.set("lgLast", D.item); st.lgD = null;
+        if (D.back && st.lnCnt) $("dlgBody").innerHTML = OPS.HkLinen.countDlg(st.lnCnt); else $("dlg").close();   // 세기 창에서 왔으면 세기 창으로(센 값 그대로)
         toast("✓ " + (can.review ? `${LL.NAME[D.item]} ${D.qty}장 폐기를 적고 확인했습니다(폐기 합계에 들어감).` : LL.savedTxt(D)), "ok"); render(); return;
       }
       if (t.dataset.lgall) {
@@ -3485,7 +3520,7 @@
     // [web] 불출 요청·처리는 작업대로 옮겼다. 여기는 재고와 분실물(보관 대장)만
     const dOpen = st.deliv.filter(D.isOpen).length;
     const toHub = `<p class="sub" style="margin:0 0 12px">불출 요청과 처리는 <button type="button" class="lnk" data-tab="work">작업대</button>에서 합니다${dOpen ? ` · 지금 진행 중 ${dOpen}건` : ""}. 끝난 불출은 <button type="button" class="lnk" data-tab="rooms" data-ak="deliv">보관함</button>에 모입니다.</p>`;
-    return toHub + stock + csvBox("deliv", "불출 기록") + lnCard(M) + inspCard() + (OPS.HkLinen && hkUseCan() ? OPS.HkLinen.usageCard(st.snaps, OPS.Csv && OPS.Csv.allowed() ? Object.assign({ k: "rc", p: "30" }, st.hkCsv) : null, st.hkView) : "") + lgCard() + lwCard() + lostCard;
+    return toHub + stock + csvBox("deliv", "불출 기록") + lnCard(M) + inspCard() + (OPS.HkLinen && hkUseCan() ? OPS.HkLinen.usageCard(st.snaps, OPS.Csv && OPS.Csv.allowed() ? Object.assign({ k: "rc", p: "30" }, st.hkCsv) : null, st.hkView, useExt()) : "") + lgCard() + lwCard() + lostCard;
   }
   async function deskSubmit(f) {
     const D = OPS.Desk, a = actor();
@@ -7926,7 +7961,7 @@
     const back = st.tab === "board" || st.tab === "ctl" ? viewSw : `<div class="backbar"><button type="button" class="home" data-tab="board"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>현황판</button><h1>${esc(tabName)}</h1></div>`;
     const anc = anchorCapture();
     const bGate = !fsOn && bNeedPick() && st.tab !== "settings" && st.tab !== "shift";   // 2026-12-07 키핑: 근무 동 고르기 전에는 목록 대신 안내
-    $("view").innerHTML = fsOn ? fsView() : dropMsgHtml() + back + (bGate ? bGateView() : (st.tab === "svc" ? asgEntry() : "") + incomingBar() + (st.tab === "svc" && st.asgBoard && asgUi() ? "" : deptTop()) + dutyBar() + hvBar() + noteBar() + lostBar()) + (bGate ? "" : st.tab === "ctl" ? ctlView() : st.tab === "dash" ? dashView() : st.tab === "naudit" ? naView() : st.tab === "nlog" ? nlView() : st.tab === "board" ? boardView() : st.tab === "inbox" ? inboxView() : st.tab === "svc" ? svcView() : st.tab === "desk" ? deskView() : st.tab === "work" ? hubView() : st.tab === "tpl" ? tplView() : st.tab === "log" ? logView() : st.tab === "rooms" ? archView() : st.tab === "settings" ? settingsView() : st.tab === "shift" ? shiftView() : laterView(st.tab));
+    $("view").innerHTML = fsOn ? fsView() : dropMsgHtml() + back + (bGate ? bGateView() : (st.tab === "svc" ? asgEntry() : "") + incomingBar() + (st.tab === "svc" && st.asgBoard && asgUi() ? "" : deptTop()) + dutyBar() + hvBar() + noteBar() + lostBar() + lgOwnerBar()) + (bGate ? "" : st.tab === "ctl" ? ctlView() : st.tab === "dash" ? dashView() : st.tab === "naudit" ? naView() : st.tab === "nlog" ? nlView() : st.tab === "board" ? boardView() : st.tab === "inbox" ? inboxView() : st.tab === "svc" ? svcView() : st.tab === "desk" ? deskView() : st.tab === "work" ? hubView() : st.tab === "tpl" ? tplView() : st.tab === "log" ? logView() : st.tab === "rooms" ? archView() : st.tab === "settings" ? settingsView() : st.tab === "shift" ? shiftView() : laterView(st.tab));
     if (keep) restoreForm(keep);
     if (keepD) tpkEnhance();   // [web] 2026-12-05 시간 칸을 먼저 만들어 두어야 치던 숫자와 커서를 되살릴 수 있다
     restoreInputs(keepD); st.paintRb = st.rb;

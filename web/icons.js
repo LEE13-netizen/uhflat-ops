@@ -27,6 +27,7 @@
     bed: '<path d="M3 18V7"/><path d="M3 14h18v4"/><path d="M21 14v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7" cy="11" r="1.6"/>',
     building: '<path d="M5 21V4h10v17M15 9h4v12M3 21h18M8 8h4M8 12h4M8 16h4"/>',
     bulb: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
+    trash: '<path d="M4 7h16M10 7V4.5h4V7"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v5.5M14 11v5.5"/>',
     shower: '<path d="M5 21V7a4 4 0 0 1 8 0"/><path d="M9.5 9h7M11 13v.1M14 13v.1M17 13v.1M12.5 16v.1M15.5 16v.1"/>',
     snow: '<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/><path d="m9.5 4.5 2.5 2 2.5-2M9.5 19.5l2.5-2 2.5 2"/>',
     tv: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 21h8M9 3l3 3 3-3"/>',
@@ -50,7 +51,7 @@
     "📅": "cal", "🔧": "wrench", "📄": "doc", "♿": "access", "⏸": "pause", "⏻": "power", "⏰": "alarm", "🔁": "repeat",
     "🔄": "repeat", "🧺": "basket", "🛏": "bed", "🏢": "building", "💡": "bulb", "🚿": "shower", "❄": "snow", "📺": "tv",
     "🧩": "puzzle", "👤": "person", "🚪": "door", "⭐": "star", "📌": "pin", "🪑": "chair", "👜": "bag", "🧴": "bottle",
-    "🔑": "key", "📋": "clip", "🔍": "search", "❔": "ask", "✔": "check"
+    "🔑": "key", "📋": "clip", "🔍": "search", "❔": "ask", "✔": "check", "🗑": "trash"
   };
   const KEYS = Object.keys(MAP);
   const RE = new RegExp("(" + KEYS.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")\\uFE0F?", "gu");

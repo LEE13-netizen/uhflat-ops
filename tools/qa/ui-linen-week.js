@@ -37,7 +37,7 @@ const card = page => page.evaluate(() => { const c = document.getElementById('hk
   const w1110 = c && c.rows.find(r => r[0] === '11-09~11-15');
   rec('② [주]: 월~일 묶음 · 점유 300 · 투입 640 · 점유 객실당 2.13', c && c.per && w1124 && w1124[1] === '300' && w1124[2] === '640' && /^2\.13/.test(w1124[3]), JSON.stringify(w1124));
   rec('② [주]: 자료 없는 날 표시("5일 · 자료 없음 1일") · 첫 줄 = 이번 주(11-30~12-06)', w1110 && /5일 · 자료 없음 1일/.test(w1110[w1110.length - 1]) && c.rows[0][0] === '11-30~12-06', JSON.stringify(w1110));
-  rec('② [주]: 안내 "최근 8주" · 폐기 · 세탁 비용은 0042 뒤', c && /최근 8주/.test(c.txt) && /0042/.test(c.txt), c && c.txt.slice(-160));
+  rec('② [주]: 안내 "최근 8주" · 폐기 · 세탁 비용 칸 안내(부서장 권한이면 칸 설명)', c && /최근 8주/.test(c.txt) && /폐기 = 부서장이 확인한 것만|폐기 · 세탁 비용 칸은 키핑 부서장 · 상세 등급에게만/.test(c.txt), c && c.txt.slice(-160));
   // ③ 월
   await page.click('#hkUse [data-hkview="m"]'); await page.waitForTimeout(300);
   c = await card(page);

@@ -130,5 +130,18 @@
         ${c.can.write ? `<div class="acts"><label class="tw">업체 청구 금액(원)<input type="number" inputmode="numeric" min="0" id="lwm-amt" value="${esc(val("lwm-amt", mr ? mr.vendor_amt : null))}"></label><button type="button" class="btn sm" data-lwmon="${esc(lm)}">월 합계 저장</button></div>` : ""}</div>
     </section>`;
   }
-  OPS.Laundry = { K3, NAME, compute, priceOn, opsOf, latest, sumDays, api, card, addDays };
+  // CSV(결정 85 · 86): 판 한 줄 = 한 판(고친 판도 모두 — 근거로 낼 수 있게). 메모 칸은 내보내지 않는다
+  const CSV_COLS = [{ k: "period", h: "날짜/달" }, { k: "rev", h: "판", num: true }, { k: "oL", h: "우리 큰수건", num: true }, { k: "oS", h: "우리 작은수건", num: true }, { k: "oB", h: "우리 침구 세트", num: true },
+    { k: "vL", h: "업체 큰수건", num: true }, { k: "vS", h: "업체 작은수건", num: true }, { k: "vB", h: "업체 침구 세트", num: true }, { k: "vAmt", h: "업체 청구 금액", num: true },
+    { k: "pL", h: "단가 큰수건", num: true }, { k: "pS", h: "단가 작은수건", num: true }, { k: "pB", h: "단가 침구 세트", num: true }, { k: "opsAmt", h: "우리 예상 금액", num: true }, { k: "diffAmt", h: "차이 금액", num: true },
+    { k: "dL", h: "차이 큰수건", num: true }, { k: "dS", h: "차이 작은수건", num: true }, { k: "dB", h: "차이 침구 세트", num: true }, { k: "writer", h: "적은 사람" }, { k: "at", h: "저장 시각" }];
+  function csvRows(rows, from, to) {
+    const v = x => (x == null ? "" : x), at = t => { const d = new Date(t); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0") + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+    return (rows || []).filter(r => (r.period.length === 7 ? r.period >= from.slice(0, 7) && r.period <= to.slice(0, 7) : r.period >= from && r.period <= to))
+      .sort((a, b) => (a.period < b.period ? -1 : a.period > b.period ? 1 : a.rev - b.rev))
+      .map(r => { const o = r.ops || {}, vd = r.vendor || {}, p = r.price || {}, d = r.diff_qty || {};
+        return { period: r.period, rev: r.rev, oL: v(o.large), oS: v(o.small), oB: v(o.bed), vL: v(vd.large), vS: v(vd.small), vB: v(vd.bed), vAmt: v(r.vendor_amt), pL: v(p.large), pS: v(p.small), pB: v(p.bed),
+          opsAmt: v(r.ops_amt), diffAmt: v(r.diff_amt), dL: v(d.large), dS: v(d.small), dB: v(d.bed), writer: r.by_name || "", at: r.at ? at(r.at) : "" }; });
+  }
+  OPS.Laundry = { CSV_COLS, csvRows, K3, NAME, compute, priceOn, opsOf, latest, sumDays, api, card, addDays };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -41,6 +41,10 @@ async function write(p, item, qty, why) {
   let L = await logRows(page), tt = await toastT(page); c = await card(page);
   rec('①-3 시험판 키핑(부서장 권한): 저장 = 폐기 + 자기 확인 2줄 · 이번 달 합계 "큰수건 2"', L.length === 2 && L[0].kind === 'discard' && L[0].qty === 2 && L[0].why === 'torn' && L[1].kind === 'ok' && L[1].ref === L[0].id && /큰수건 2/.test(c.t) && /확인했습니다/.test(tt), `${L.map(r => r.kind).join(',')} · ${tt}`);
 
+  // ①-4 CSV(결정 85 · 86): 기간 칩 → [CSV 내려받기] · 사유 글(메모 본문) 칸 없음
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }).catch(() => null), page.click('#lgCard [data-csvgo="disc"]')]);
+  let csv = []; if (dl) csv = require('fs').readFileSync(await dl.path(), 'utf8').replace(/^\uFEFF/, '').split('\r\n').filter(Boolean);
+  rec('①-4 폐기 CSV: 머리줄 + 1줄(큰수건 · 2 · 찢어짐 · 확인) · 파일 이름 UHC_linen-discard · 메모 칸 없음', csv.length === 2 && /"품목"/.test(csv[0]) && !/메모|note/.test(csv[0]) && /"큰수건","2","찢어짐","확인"/.test(csv[1]) && /^UHC_linen-discard_/.test(dl ? dl.suggestedFilename() : ''), `${dl && dl.suggestedFilename()} · ${csv.join(' | ').slice(0, 220)}`);
   // ② 키핑 일반 계정(단순 화면이 열림)
   await auth(page, { dept: 'HK', uid: 'u-hk1', name: '룸메이드1' }); await go(page, 'svc'); await page.waitForTimeout(600); await closeDlg(page);
   await write(page, 'small', 1, 'stain'); await write(page, 'cover_d', 1, 'dirty');
@@ -97,7 +101,14 @@ async function write(p, item, qty, why) {
   await go(page, 'svc'); await page.waitForTimeout(600);
   const nx = await page.evaluate(() => { const n = document.querySelector('.nextc'); if (!n) return ''; n.querySelectorAll('details').forEach(d => { d.open = true; }); return n.textContent.replace(/\s+/g, ' '); });
   rec('⑤-2 키핑(부서장 권한) "다음 할 일"에 "폐기 확인 대기 1건 · 1건은 24시간 넘음"', /폐기 확인 대기 1건 · 1건은 24시간 넘음/.test(nx), nx.slice(-200));
-  const E = errs(log).concat(errs(mb.log), errs(fo.log));
+  // ⑥ 48시간 넘게 밀린 확인 → SYSTEM OWNER(시험판 = 관리자 역할) 화면 맨 위 한 줄 · 키핑에게는 그 줄 없음
+  await page.evaluate(() => { const L = JSON.parse(localStorage.getItem('opsFrame:v1:linenLog')); L.push({ id: 'll-old2', b: 'main', kind: 'discard', item: 'large', qty: 1, why: 'torn', by_uid: 'u-hk2', by_name: '룸메이드2', by_dept: 'HK', at: new Date(Date.now() - 50 * 3600000).toISOString() }); localStorage.setItem('opsFrame:v1:linenLog', JSON.stringify(L)); });
+  const mg = await open(b, { role: 'mg', time: D + 'T16:00:00+09:00', keep: ctx }); await closeDlg(mg.page); await mg.page.waitForTimeout(900);
+  const ob = await mg.page.evaluate(() => { const e = document.querySelector('.lgowner'); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; });
+  rec('⑥-1 관리자(OWNER): 맨 위 "폐기 확인이 48시간 넘게 밀린 건 1건" · [폐기 보기]', /폐기 확인이 48시간 넘게 밀린 건 1건/.test(ob) && /폐기 보기/.test(ob), ob);
+  await page.bringToFront(); await page.reload(); await page.waitForTimeout(900); await closeDlg(page);
+  rec('⑥-2 키핑: 그 줄 없음(키핑은 다음 할 일 「폐기 확인 대기」로 봄)', !(await page.$('.lgowner')), '');
+  const E = errs(log).concat(errs(mb.log), errs(fo.log), errs(mg.log));
   rec('화면 오류 없음', E.length === 0, E.slice(0, 3).join(' | '));
   await b.close();
   console.log(R.every(Boolean) ? '\nALL PASS' : '\n[FAIL] 일부');

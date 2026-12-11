@@ -97,7 +97,17 @@
     return null;
   }
 
-  const API = { kstDate, kstHour, addDays, fileNameOf, targetDate, rowsOf, carryFull, writePlan, serialOf, check, due, SHEET, FIRST_ROW, AUTO_HOUR, DAY_START, FRESH_MS };
+  // 전날 전체재실을 실제로 끝냈나(넘김 판단, clean_room_ref.full_ok에 남김)
+  //   결정 177 = 다(2026-12-10): 청소표 완료 칸이 찍혀야 함.
+  //   결정 180 = 가(2026-12-11, 대표 원문 "180 원래 전체재실인데 다음날로 넘어갈시 전체재실로 ㄱ"): 메모가 '청소 안 함' 꼴이면 완료여도 못 끝낸 것.
+  //   '청소 안 함' 판정은 청소 정산과 같은 한 곳(settle/clean.js serviceJudge) — 청소표 해석(seocho-ct)이 done.rooms = 정산에서 전체재실로 인정한 방으로 넘겨 준다.
+  //   메모 원문은 여기 오지 않는다(참/거짓만).
+  function fullOk(learned, src, no) {
+    const L = learned || {}, dn = (L.done || {})[src] || {};
+    return ((L.kinds || {})[src] || {})[no] === "전체재실" && !!(dn.ok || {})[no] && (!dn.judged || !!(dn.rooms || {})[no]);   // 판정 모듈이 없으면(judged 없음) 177 = 다 그대로
+  }
+
+  const API = { fullOk, kstDate, kstHour, addDays, fileNameOf, targetDate, rowsOf, carryFull, writePlan, serialOf, check, due, SHEET, FIRST_ROW, AUTO_HOUR, DAY_START, FRESH_MS };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   G.OPS = G.OPS || {}; G.OPS.CleanMakeCore = API;
 })(typeof window !== "undefined" ? window : globalThis);

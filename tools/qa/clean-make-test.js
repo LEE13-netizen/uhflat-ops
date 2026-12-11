@@ -89,5 +89,16 @@ ok(M.due(K('2026-12-10T03:01:00'), null, true) === null, '파일이 이미 있�
 ok(M.due(K('2026-12-10T03:06:00'), { id: 8, status: 'held', auto: true }, false) === null, '보류(held) 뒤에는 다시 자동으로 만들지 않음(사람이 다시 누름)');
 ok(M.due(K('2026-12-10T03:06:00'), { id: 8, status: 'retry', auto: true }, false).why === 'auto', '예약표 확인 안 됨(retry) → 다음 실행에 다시');
 ok(M.due(K('2026-12-10T07:10:00'), null, false) === null, '07시 뒤에는 자동 안 함(다음 날 파일 대상)');
+
+// ⑤ 결정 180 = 가(2026-12-11): 전날 전체재실 · 완료라도 메모가 '청소 안 함' 꼴이면 넘김 — 판정은 청소 정산(serviceJudge)과 같은 한 곳
+require(ROOT + '/js/settle/clean.js');
+const SJ = global.OPS.Settle.clean.serviceJudge, cnt = m => SJ('전체', m).status === 'count';
+ok(!cnt('청소 X 수건 2장 문 앞') && !cnt('청소x/~11시까지, 큰수건 문고리') && !cnt('수건, 생수 교체만') && !cnt('고객이 요청할때만 청소') && !cnt('문고리에 수건 넉넉히') && cnt('11~18, 큰수건 2') && cnt('10:00~15:00') && cnt('12:30~17:00 휴지 요청'),
+  '180: 가짜 메모 — 청소 X · 문고리 · 교체만 · 요청할 때만 · 시간 없음 = 전체재실 인정 안 함, 시간 적힌 메모 = 인정(정산과 같은 판정)');
+const LD = { kinds: { main: { 1: '전체재실', 2: '전체재실', 3: '전체재실', 4: '재실청소' } }, done: { main: { judged: 1, ok: { 1: 1, 2: 1, 4: 1 }, rooms: { 1: 1, 3: 1 } } } };
+ok(M.fullOk(LD, 'main', '1') && !M.fullOk(LD, 'main', '2') && !M.fullOk(LD, 'main', '3') && !M.fullOk(LD, 'main', '4'),
+  '180: 끝낸 것으로 보는 방 = 전체재실 + 완료 칸 + 정산 인정 — 완료인데 메모가 청소 안 함(2) · 완료 칸 빔(3) · 재실청소(4)는 아님');
+const LD0 = { kinds: LD.kinds, done: { main: { ok: { 1: 1, 2: 1 }, rooms: {} } } };
+ok(M.fullOk(LD0, 'main', '1') && M.fullOk(LD0, 'main', '2'), '180: 판정 모듈이 없을 때(judged 없음)는 177 = 다 그대로(완료 칸만) — 모두 넘기는 사고 막음');
 console.log(fail ? '내일 청소표 판단 시험: 실패 ' + fail : '내일 청소표 판단 시험: 통과');
 process.exit(fail ? 1 : 0);

@@ -847,9 +847,8 @@ if (side.some(v => /전체/.test(v))) out.done[b].full[room] = 1;
 if (k === "전체재실") {
 const extra = side.some(v => /^추가(건|청소|정비|요청)?$/.test(v));
 let ok = extra;
-try {
-ok = ok || CL.serviceJudge("전체", memo).status === "count";
-} catch (e) {}
+const CLm = G.OPS && G.OPS.Settle && G.OPS.Settle.clean;   // 청소 정산 판정(js/settle/clean.js) — 있을 때만(2026-12-11 결정 180: 원본의 CL이 이 파일에 없어 판정이 돌지 않던 것을 고침)
+if (CLm) { out.done[b].judged = 1; try { ok = ok || CLm.serviceJudge("전체", memo).status === "count"; } catch (e) {} }
 if (ok) out.done[b].rooms[room] = 1;
 }
 }

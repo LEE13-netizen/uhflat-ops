@@ -34,6 +34,7 @@ const files = {
   '_shared/clean-adapter.js': rd(path.join(SH, 'clean-adapter.js')),
   '_shared/rooms.js': trimRooms(rd(path.join(SH, 'rooms.js'))),
   '_shared/seocho-ct.js': trimSeocho(rd(path.join(SH, 'seocho-ct.js'))),
+  '_shared/settle-clean.js': rd(path.join(ROOT, 'js/settle/clean.js')),   // 저장소 원본 그대로(_shared/settle-clean.js는 저장소 안 연결용 껍데기)
 };
 const all = crypto.createHash('sha256');
 Object.keys(files).sort().forEach(n => {

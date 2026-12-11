@@ -18,6 +18,7 @@ import * as XLSX from "npm:xlsx@0.18.5";
 import { adminClient, caller, json, cors } from "../_shared/common.ts";
 
 (globalThis as any).XLSX = XLSX;
+await import("../_shared/settle-clean.js");   // 청소 정산 판정(결정 180: 전날 전체재실을 실제로 했나 — 정산과 같은 한 곳)
 await import("../_shared/seocho-ct.js");
 await import("../_shared/rooms.js");
 await import("../_shared/clean-adapter.js");
@@ -133,7 +134,7 @@ async function refPut(admin: any, learned: any, prop: any, date: string) {
   try {
     const bm = ROOMS.bmapOf(prop), rooms: Record<string, { c?: number; u?: number; ok?: boolean }> = {};
     ["main", "annex"].forEach(src => Object.entries((learned.master || {})[src] || {}).forEach(([no, m]: [string, any]) => {
-      const ok = (learned.kinds || {})[src]?.[no] === "전체재실" && !!(((learned.done || {})[src] || {}).ok || {})[no];   // 결정 177 = 다: 전체재실 + 완료 칸
+      const ok = MK.fullOk(learned, src, no);   // 결정 177 = 다 · 180 = 가: 전체재실 + 완료 칸 + 정산에서 전체재실 인정(메모 '청소 안 함'이면 아님)
       if (m && (typeof m.c === "number" || typeof m.u === "number" || ok)) rooms[ROOMS.roomId(bm[src], no)] = Object.assign({ c: m.c, u: m.u }, ok ? { ok: true } : {});
     }));
     if (Object.keys(rooms).length) await admin.rpc("gsheet_ref_put", { p: { date, rooms } });

@@ -1,7 +1,7 @@
 // 성함이 다른 연박 = "확인 필요" · 현황판 칸 글자 정리 시험 (2026-12-04, 테스트 데이터 · 12/2)
 // 운영에서 본 상황(한 객실의 앞 예약과 뒤 예약이 "연장"으로 이어져 있는데 예약자 성함·예약번호가 다름)을 가짜 예약표로 다시 만든다.
 //   ① 확인 필요 → 정비 목록·키핑 할 일에 없음 → 프론트 "실제 퇴실 / 연박 맞음" 한 번 누름 → 예약표를 다시 올려도 유지 → 바꾸기 · 방치 알림(11시)
-//   ② 칸 글자: 상태 한 단어 + 시간(재실 · 재실 전체 · 재실 10:00~18:00 · 퇴실 · 오늘 입실 → 입실 대기 · 입실), 읽어 주는 글은 전체 문장, 360px · 좁은 칸 넘침
+//   ② 칸 글자(2026-12-10 객실 판 ①): 손님 상태(투숙 중 · 퇴실 · 공실) + 꼬리표(오늘 입실 · 확인 필요) + 입실 가능 점, 요청 시간 · 청소 유형은 판에 없음, 읽어 주는 글은 전체 문장, 360px · 좁은 칸 넘침
 // 시험 파일의 이름·예약번호는 모두 지어낸 값(KIM ALPHA … · 41000000NN)이다.
 const { chromium } = require('playwright'); const fs = require('fs'); const S = process.env.S;
 let XLSX; try { XLSX = require(S + '/node_modules/xlsx'); } catch (e) { console.log('[NOTE] 건너뜀 — 엑셀 도구(xlsx)를 설치하지 못해 가짜 예약표를 만들 수 없음'); process.exit(0); }
@@ -48,8 +48,9 @@ const until = async (page, read, ok, ms = 6000) => { const t0 = Date.now(); for 
   };
   const tab = async t => { await p.evaluate(x => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); const e = document.querySelector('[data-tab="' + x + '"]'); if (e) e.click(); }, t); await p.waitForTimeout(450); };
   const doc = (date = D) => p.evaluate(d => (JSON.parse(localStorage.getItem('opsFrame:v1:roomDays') || '{}'))[d] || {}, date);
-  const tile = no => p.evaluate(n => { const e = document.querySelector('.rt[data-room="main-' + n + '"]'); const ts = e && e.querySelector('.ts').cloneNode(true), kd = ts && ts.querySelector('.kd'); if (kd) kd.remove();   // t = 상태 글자(청소 유형 꼬리표는 k로 따로. 2026-12-05)
-    return e ? { t: ts.textContent.replace(/\s+/g, ' ').trim(), k: kd ? kd.textContent : '', a: e.getAttribute('aria-label'), c: e.className, mk: (e.querySelector('.smk') || {}).textContent || '' } : null; }, no);
+  // 2026-12-10 객실 판 ①: t = 손님 상태 글자 + 꼬리표("투숙 중" · "퇴실" · "공실 오늘 입실" · "투숙 중 확인 필요"), dot = 공실 칸 입실 가능 점, k = 청소 유형(판에서는 없어야 함)
+  const tile = no => p.evaluate(n => { const e = document.querySelector('.rt[data-room="main-' + n + '"]'); if (!e) return null; const ts = e.querySelector('.ts'), w = ts.querySelector('.bsw'), g = ts.querySelector('.bst'), d = ts.querySelector('.bsd'), kd = ts.querySelector('.kd');
+    return { t: [w ? w.textContent : '', g ? g.textContent : ''].filter(Boolean).join(' '), k: kd ? kd.textContent : '', dot: d ? (d.classList.contains('ok') ? 'ok' : 'no') : '', a: e.getAttribute('aria-label'), c: e.className, mk: (e.querySelector('.smk') || {}).textContent || '' }; }, no);
   const tileIs = (no, want) => until(p, () => tile(no), v => v && v.t === want, 4000);
   const has = id => p.evaluate(x => !!document.querySelector('#view [data-id="main-' + x + '"]'), id);
   const bar = () => p.evaluate(() => { const e = document.getElementById('openbar'); return e && e.offsetParent !== null ? e.innerText.replace(/\s+/g, ' ') : ''; });
@@ -62,10 +63,10 @@ const until = async (page, read, ok, ms = 6000) => { const t0 = Date.now(); for 
   rec('A1 성함·예약번호가 다른 연장 칸 = 확인 필요로 저장(연박 확정 아님)', d.rooms['main-1215'].ask === 1 && d.rooms['main-1216'].ask === 1 && d.rooms['main-1215'].stay === '연박' && !d.rooms['main-1217'].ask && !d.rooms['main-1220'].ask, ['1215', '1216', '1217', '1220'].map(n => n + ':' + d.rooms['main-' + n].stay + (d.rooms['main-' + n].ask ? '?' : '')).join(' '));
   await tab('board');
   let t15 = await tile('1215');
-  rec('A2 현황판 칸 "확인 필요" · 읽어 주는 글은 전체 문장', t15 && t15.t === '확인 필요' && /st-ask/.test(t15.c) && /연박인지 퇴실인지 확인 필요/.test(t15.a), JSON.stringify(t15));
+  rec('A2 현황판 칸 "확인 필요" · 읽어 주는 글은 전체 문장', t15 && t15.t === '투숙 중 확인 필요' && /st-ask/.test(t15.c) && /연박인지 퇴실인지 확인 필요/.test(t15.a), JSON.stringify(t15));
   const W = {}; for (const n of ['1217', '1218', '1219', '1220', '1221', '1222']) W[n] = await tile(n);
-  rec('B1 칸 글자 = 상태 한 단어(재실 · 오늘 입실 · 입실) · 나가고 들어올 예약 없는 방은 "퇴실 → 공실"(2026-12-04) · 청소가 남은 방에는 청소 유형이 함께(2026-12-05 · 2026-12-07 객실청소 → 화면 글자 "퇴실 청소")', W['1217'].t === '재실' && W['1218'].t === '재실' && W['1219'].t === '퇴실 → 공실' && W['1220'].t === '오늘 입실' && W['1221'].t === '입실' && W['1222'].t === '재실' && W['1218'].k === '재실청소' && W['1219'].k === '퇴실 청소' && W['1220'].k === '퇴실 청소' && W['1221'].k === '' && W['1222'].k === '전체재실', Object.keys(W).map(n => n + '[' + W[n].t + (W[n].k ? '|' + W[n].k : '') + ']').join(' '));
-  rec('B2 읽어 주는 글(aria-label)은 전체 문장 유지 · 당일 입실 기호 ⇄는 호수 옆 그대로', /재실 · 재실청소/.test(W['1218'].a) && /재실 · 전체재실/.test(W['1222'].a) && !/일반 청소|전체 청소/.test(W['1218'].a + W['1222'].a) && /퇴실→입실/.test(W['1220'].a) && W['1220'].mk === '⇄' && W['1219'].mk === '↑' && W['1221'].mk === '↓', W['1218'].a + ' / ' + W['1222'].a + ' / ' + W['1220'].a + ' ' + W['1220'].mk);
+  rec('B1 칸 글자 = 손님 상태(투숙 중 · 퇴실 · 공실) + 꼬리표 · 나가고 들어올 예약 없는 방은 빗금 · 청소 유형은 판에 없음(「청소 · 재실」 표로, 2026-12-10 객실 판 ①)', W['1217'].t === '투숙 중' && W['1218'].t === '투숙 중' && W['1219'].t === '퇴실' && /bs-vac/.test(W['1219'].c) && W['1220'].t === '퇴실' && !/bs-vac/.test(W['1220'].c) && W['1221'].t === '공실 오늘 입실' && W['1222'].t === '투숙 중' && Object.values(W).every(x => !x.k), Object.keys(W).map(n => n + '[' + W[n].t + (W[n].k ? '|' + W[n].k : '') + ']').join(' '));
+  rec('B2 읽어 주는 글(aria-label)은 손님 상태 문장 · 청소 유형 낱말 없음 · 당일 입실 기호 ⇄는 호수 옆 그대로', /투숙 중/.test(W['1218'].a) && /투숙 중/.test(W['1222'].a) && !/재실청소|전체재실|일반 청소|전체 청소/.test(W['1218'].a + W['1222'].a) && /퇴실/.test(W['1220'].a) && W['1220'].mk === '⇄' && W['1219'].mk === '↑' && W['1221'].mk === '↓', W['1218'].a + ' / ' + W['1222'].a + ' / ' + W['1220'].a + ' ' + W['1220'].mk);
   let nx = await next();
   rec('A3 프론트 다음 할 일 맨 위 = "본관 1215" + 실제 퇴실 / 연박 맞음', nx && /1215/.test(nx.no) && nx.btns[0] === '실제 퇴실' && nx.btns[1] === '연박 맞음' && nx.q.some(x => /^nq-chk:연박 확인 필요:.*1216/.test(x)), JSON.stringify(nx));
   rec('A4 프론트 미마감 띠 "연박 확인 필요 2"', /연박 확인 필요 2/.test(await bar()), await bar());
@@ -81,7 +82,7 @@ const until = async (page, read, ok, ms = 6000) => { const t0 = Date.now(); for 
   const hkBox = await p.evaluate(() => { const e = document.querySelector('#dlgBody .askbox'); return e ? { t: e.innerText.replace(/\s+/g, ' '), n: e.querySelectorAll('[data-stayfix]').length } : null; });
   rec('A7 키핑 객실 상세: "연박 확인 필요" 안내만(단추 없음 · 프론트가 확정)', hkBox && hkBox.n === 0 && /프론트가 확정/.test(hkBox.t), JSON.stringify(hkBox));
   await p.evaluate(() => { const x = document.createElement('button'); x.dataset.stayfix = 'out'; x.dataset.id = 'main-1215'; document.getElementById('view').appendChild(x); x.click(); }); await p.waitForTimeout(500);
-  rec('A8 키핑이 억지로 눌러도 저장 안 함', !(await doc())['fix:main-1215'] && (await tile('1215')).t === '확인 필요', JSON.stringify((await doc())['fix:main-1215'] || null));
+  rec('A8 키핑이 억지로 눌러도 저장 안 함', !(await doc())['fix:main-1215'] && (await tile('1215')).t === '투숙 중 확인 필요', JSON.stringify((await doc())['fix:main-1215'] || null));
   rec('C1 키핑 미마감 띠: 11시 전에는 알림 없음', !/연박 확인/.test(await bar()), await bar() || '(없음)');
   await open('mg', '09:00');
   const ctl9 = await p.evaluate(() => [...document.querySelectorAll('.ctl-is')].map(e => e.className.replace('ctl-is ', '') + ':' + e.innerText.replace(/\s+/g, ' ')).join(' | '));
@@ -104,21 +105,21 @@ const until = async (page, read, ok, ms = 6000) => { const t0 = Date.now(); for 
   // 누름 1번. 같은 자리에 다음 객실(1216)의 같은 단추가 올라온다 → 연달아 두 번 누르면(더블 탭) 다음 객실까지 확정될 수 있다 → 확정 직후 잠깐은 무시해야 한다
   const dbl = await p.evaluate(() => new Promise(res => { const top = () => document.querySelector('.nextc .nx-a [data-stayfix="out"]'); top().click(); const t0 = performance.now();
     const tick = () => { const e = top(); if (e && e.dataset.id === 'main-1216') { e.click(); res('hit'); } else if (performance.now() - t0 > 700) res('late'); else setTimeout(tick, 15); }; setTimeout(tick, 15); }));
-  t15 = await tileIs('1215', '오늘 입실'); d = await doc(); let f15 = d['fix:main-1215'];
-  rec('D1 "실제 퇴실" 한 번 = 그날 퇴실→입실(당일 입실) · 누가·언제 기록', t15.t === '오늘 입실' && t15.mk === '⇄' && /퇴실→입실/.test(t15.a) && f15 && f15.v === 'out' && f15.at > 0 && f15.role === 'FO' && d.rooms['main-1215'].stay === '연박', JSON.stringify(f15) + ' / 칸 ' + t15.t);
+  t15 = await tileIs('1215', '퇴실'); d = await doc(); let f15 = d['fix:main-1215'];
+  rec('D1 "실제 퇴실" 한 번 = 그날 퇴실→입실(칸 "퇴실" + 당일 입실 기호 ⇄) · 누가·언제 기록', t15.t === '퇴실' && t15.mk === '⇄' && /퇴실/.test(t15.a) && !/st-ask/.test(t15.c) && f15 && f15.v === 'out' && f15.at > 0 && f15.role === 'FO' && d.rooms['main-1215'].stay === '연박', JSON.stringify(f15) + ' / 칸 ' + t15.t);
   const toast = await p.evaluate(() => (document.getElementById('opsToast') || {}).textContent || '');
   rec('D2 확정 안내 문구(다음 행동: 퇴실 완료)', /1215호 실제 퇴실/.test(toast) && /퇴실 완료/.test(toast), toast);
   nx = await until(p, next, v => v && /1216/.test(v.no));
   rec('D3 확정하면 다음 객실(1216)이 맨 위로', /1216/.test(nx.no), nx.no);
-  if (dbl === 'hit') rec('D3-1 연달아 두 번 눌러도 다음 객실(1216)이 잘못 확정되지 않음', !(await doc())['fix:main-1216'] && (await tile('1216')).t === '확인 필요', JSON.stringify((await doc())['fix:main-1216'] || null) + ' · 칸 ' + (await tile('1216')).t);
+  if (dbl === 'hit') rec('D3-1 연달아 두 번 눌러도 다음 객실(1216)이 잘못 확정되지 않음', !(await doc())['fix:main-1216'] && (await tile('1216')).t === '투숙 중 확인 필요', JSON.stringify((await doc())['fix:main-1216'] || null) + ' · 칸 ' + (await tile('1216')).t);
   else console.log('[NOTE] D3-1 건너뜀 — 화면이 느려 두 번째 누름을 0.7초 안에 넣지 못함');
   await p.waitForTimeout(1000);
   await tab('svc'); rec('D4 확정 뒤 정비 요청 목록에 올라옴(퇴실 청소)', await has('1215') && !(await has('1216')), `1215 ${await has('1215')} · 1216 ${await has('1216')}`);
   await tab('board'); await p.locator('.rt[data-room="main-1216"]').click(); await p.waitForTimeout(400);
   const foBox = await p.evaluate(() => { const e = document.querySelector('#dlgBody .askbox'); return e ? [...e.querySelectorAll('[data-stayfix]')].map(x => x.textContent).join('/') : ''; });
   await p.locator('#dlgBody .askbox [data-stayfix="stay"]').click();   // 객실 상세에서도 확정할 수 있다
-  let t16 = await tileIs('1216', '재실'); d = await doc();
-  rec('D5 객실 상세의 "연박 맞음" = 재실로 확정', foBox === '실제 퇴실/연박 맞음' && t16.t === '재실' && !/st-ask/.test(t16.c) && d['fix:main-1216'].v === 'stay' && d['fix:main-1215'].v === 'out', foBox + ' → ' + t16.t + ' · 1215 확정 유지 ' + d['fix:main-1215'].v);
+  let t16 = await tileIs('1216', '투숙 중'); d = await doc();
+  rec('D5 객실 상세의 "연박 맞음" = 재실로 확정(칸 "투숙 중", 꼬리표 없음)', foBox === '실제 퇴실/연박 맞음' && t16.t === '투숙 중' && !/st-ask/.test(t16.c) && d['fix:main-1216'].v === 'stay' && d['fix:main-1215'].v === 'out', foBox + ' → ' + t16.t + ' · 1215 확정 유지 ' + d['fix:main-1215'].v);
   await tab('svc'); rec('D6 연박 맞음 뒤 재실 줄로 올라옴 · 띠에서 사라짐', await has('1216') && !/연박 확인/.test(await bar()), `1216 ${await has('1216')} · 띠 ${await bar() || '(없음)'}`);
   await open('hk', '11:10'); await tab('svc');
   rec('D7 확정 뒤 키핑 청소 목록에 1215(퇴실 청소)가 보임 · 1216은 다른 재실처럼 요청이 오면 보임', await has('1215') && (await has('1216')) === (await has('1217')), `1215 ${await has('1215')} · 1216 ${await has('1216')} · 1217(요청 없는 재실) ${await has('1217')}`);
@@ -126,7 +127,7 @@ const until = async (page, read, ok, ms = 6000) => { const t0 = Date.now(); for 
   // ---------- E. 예약표를 다시 올려도 유지 ----------
   await open('fo', '11:20'); await upload(); d = await doc(); const d1 = await doc(D1);
   await tab('board'); t15 = await tile('1215'); t16 = await tile('1216');
-  rec('E1 다시 올려도 확정 유지: 1215 오늘 입실 · 1216 재실 · 확정 기록 그대로', t15.t === '오늘 입실' && t16.t === '재실' && d['fix:main-1215'].v === 'out' && d['fix:main-1215'].at === f15.at && d['fix:main-1216'].v === 'stay', `${t15.t} / ${t16.t} / ${JSON.stringify(d['fix:main-1215'])}`);
+  rec('E1 다시 올려도 확정 유지: 1215 퇴실 · 1216 투숙 중 · 확정 기록 그대로', t15.t === '퇴실' && t16.t === '투숙 중' && d['fix:main-1215'].v === 'out' && d['fix:main-1215'].at === f15.at && d['fix:main-1216'].v === 'stay', `${t15.t} / ${t16.t} / ${JSON.stringify(d['fix:main-1215'])}`);
   rec('E2 다시 올리면 "실제 퇴실" 칸을 끊어 읽음: 그날 퇴실→입실 · 다음 날은 새 손님 1일째(전에는 앞 손님 기준 5일째)', d.rooms['main-1215'].stay === '퇴실·입실' && d.rooms['main-1215'].cut === 1 && d1.rooms['main-1215'].day === 1 && d.rooms['main-1216'].ask === 1, `오늘 ${d.rooms['main-1215'].stay} · 내일 ${d1.rooms['main-1215'].day}일째 · 1216 저장값 ask ${d.rooms['main-1216'].ask}`);
   nx = await next(); rec('E3 다시 올린 뒤에도 "연박 확인"이 다시 뜨지 않음(1215는 이제 퇴실 방이라 "퇴실 완료 전"으로 뜬다)', nx && !/확정/.test(nx.t) && /퇴실 완료 전/.test(nx.t) && /1215/.test(nx.no) && !nx.q.some(x => /nq-chk/.test(x)) && !/연박 확인/.test(await bar()), nx ? nx.no + ' · ' + nx.t + ' · ' + nx.q.join(' ') : '(없음)');
 
@@ -134,17 +135,17 @@ const until = async (page, read, ok, ms = 6000) => { const t0 = Date.now(); for 
   await p.locator('.rt[data-room="main-1215"]').click(); await p.waitForTimeout(400);
   const okBox = await p.evaluate(() => (document.querySelector('#dlgBody .askbox.ok') || {}).innerText || '');
   rec('F1 객실 상세에 누가·언제 확정했는지 + 바꾸기', /실제 퇴실로 확정/.test(okBox) && /\d{2}:\d{2}/.test(okBox) && /연박 맞음으로 바꾸기/.test(okBox), okBox);
-  await p.locator('#dlgBody .askbox [data-stayfix="stay"]').click(); t15 = await tileIs('1215', '재실');
-  rec('F2 "연박 맞음으로 바꾸기" → 재실', t15.t === '재실' && (await doc())['fix:main-1215'].v === 'stay', t15.t);
-  await p.locator('#dlgBody .askbox [data-stayfix="out"]').click(); t15 = await tileIs('1215', '오늘 입실');
-  rec('F3 "실제 퇴실로 바꾸기" → 오늘 입실', t15.t === '오늘 입실' && (await doc())['fix:main-1215'].v === 'out', t15.t);
+  await p.locator('#dlgBody .askbox [data-stayfix="stay"]').click(); t15 = await tileIs('1215', '투숙 중');
+  rec('F2 "연박 맞음으로 바꾸기" → 투숙 중', t15.t === '투숙 중' && (await doc())['fix:main-1215'].v === 'stay', t15.t);
+  await p.locator('#dlgBody .askbox [data-stayfix="out"]').click(); t15 = await tileIs('1215', '퇴실');
+  rec('F3 "실제 퇴실로 바꾸기" → 퇴실', t15.t === '퇴실' && (await doc())['fix:main-1215'].v === 'out', t15.t);
   await p.locator('#dlgBody [data-svc="co"][data-id="main-1215"]').first().click(); await p.waitForTimeout(600);
   const co = await p.evaluate(() => !!(JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}')['2026-12-02__main-1215'] || {}).co);
   await p.evaluate(() => { const e = document.querySelector('#dlgBody .askbox [data-stayfix="stay"]'); if (e) e.click(); }); await p.waitForTimeout(500);
   const al = await p.evaluate(() => (document.getElementById('alert') || {}).textContent || '');
   rec('F4 퇴실 완료를 누른 뒤에는 확정을 바꾸지 못함(이유 안내)', co && (await doc())['fix:main-1215'].v === 'out' && /바꿀 수 없습니다/.test(al), `퇴실 완료 ${co} · ${al.slice(0, 60)}`);
 
-  // ---------- B. 칸 글자: 요청 시간 · 입실 대기 ----------
+  // ---------- B. 칸 글자: 요청 시간은 판에 없음(「청소 · 재실」 표로) · 당일 입실 방 입실 가능 ----------
   await p.evaluate(([D]) => { const k = 'opsFrame:v1:roomSvc', o = JSON.parse(localStorage.getItem(k) || '{}'), at = Date.parse(D + 'T09:30:00+09:00'), by = r => ({ at, by: 'T', uid: 'u', role: r });
     o[D + '__main-1217'] = { date: D, roomId: 'main-1217', reply: Object.assign(by('FO'), { type: 'time', window: '10:00~18:00', from: '10:00', to: '18:00', kinds: ['정비'] }) };
     o[D + '__main-1222'] = { date: D, roomId: 'main-1222', reply: Object.assign(by('FO'), { type: 'time', window: '13:00~15:00', from: '13:00', to: '15:00', kinds: ['정비'] }) };
@@ -152,8 +153,8 @@ const until = async (page, read, ok, ms = 6000) => { const t0 = Date.now(); for 
     localStorage.setItem(k, JSON.stringify(o)); }, [D]);
   await open('fo', '11:30'); await tab('board');
   const w17 = await tile('1217'), w22 = await tile('1222'), w20 = await tile('1220');
-  rec('B3 요청 시간: "재실 10:00~18:00"(+ 재실청소) · 전체재실 + 시간: "재실 13:00~15:00"(+ 전체재실)', w17.t === '재실 10:00~18:00' && w17.k === '재실청소' && w22.t === '재실 13:00~15:00' && w22.k === '전체재실', w17.t + '|' + w17.k + ' / ' + w22.t + '|' + w22.k);
-  rec('B4 당일 입실 방: 입실 가능 뒤 "입실 대기"(청소 단계 띠는 그대로)', w20.t === '입실 대기' && /입실 가능\(입실 대기\)/.test(w20.a) && await p.evaluate(() => !!document.querySelector('.rt[data-room="main-1220"] .csb, .rt[data-room="main-1220"].hasc')), w20.t + ' / ' + w20.a);
+  rec('B3 요청 시간 · 청소 유형은 판에 없음: 시간 요청이 있는 재실 방도 칸 글자 "투숙 중"만', w17.t === '투숙 중' && !w17.k && w22.t === '투숙 중' && !w22.k && !/10:00|13:00/.test(w17.a + w22.a), w17.t + '|' + w17.k + ' / ' + w22.t + '|' + w22.k);
+  rec('B4 당일 입실 방: 퇴실 처리 · 청소 끝난 뒤 "공실 · 오늘 입실" + 초록 점(입실 가능) · 읽어 주는 글에 "입실 가능"', w20.t === '공실 오늘 입실' && w20.dot === 'ok' && /공실 · 오늘 입실 · 입실 가능/.test(w20.a), w20.t + ' / ' + w20.dot + ' / ' + w20.a);
 
   // ---------- 360px 휴대폰 · 좁은 칸 넘침(확정 전 자료로) ----------
   const m = await b.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, timezoneId: 'Asia/Seoul', locale: 'ko-KR' });
@@ -169,8 +170,8 @@ const until = async (page, read, ok, ms = 6000) => { const t0 = Date.now(); for 
   await p.locator('.nx-q summary').click(); await p.waitForTimeout(300);
   const two = await p.evaluate(() => { const e = document.querySelector('.nq-chk .nq-two'); if (!e) return null; const r = e.getBoundingClientRect(); return { in: r.right <= innerWidth + 1 && r.left >= 0, n: e.querySelectorAll('button').length, h: Math.round(e.querySelector('button').getBoundingClientRect().height) }; });
   rec('M3 360px: 이어서 할 일 줄의 "퇴실 · 연박" 두 단추가 화면 안', two && two.in && two.n === 2 && two.h >= 40, JSON.stringify(two));
-  await p.locator('.nextc .nx-a [data-stayfix="stay"]').click(); await tileIs('1215', '재실');
-  rec('M4 360px: 한 번 눌러 확정(연박 맞음) → 재실', (await tile('1215')).t === '재실' && (await doc())['fix:main-1215'].v === 'stay', (await tile('1215')).t);
+  await p.locator('.nextc .nx-a [data-stayfix="stay"]').click(); await tileIs('1215', '투숙 중');
+  rec('M4 360px: 한 번 눌러 확정(연박 맞음) → 투숙 중', (await tile('1215')).t === '투숙 중' && (await doc())['fix:main-1215'].v === 'stay', (await tile('1215')).t);
 
   // ---------- 객실 전체(시험 자료 230여 실)로: 블록 · 층 배치도 · 건물 배치도 칸 넘침(1366px · 360px) ----------
   const big = JSON.parse(JSON.stringify(seed)), day = big.roomDays[D].rooms;
@@ -201,7 +202,7 @@ const until = async (page, read, ok, ms = 6000) => { const t0 = Date.now(); for 
     await open('fo', '09:00', c2); await tab('board');
     const g = await sweep('grid'), pl = await sweep('plan'), sk = await sweep('stack');
     if (nm === '360px') await p.screenshot({ path: S + '/shots/stayfix-m-stack.png' });
-    rec(`N1 ${nm} 블록: 칸 글자 넘침 없음 · "확인 필요" ${askIds.length}칸`, g.n > 200 && !g.bad.length && g.ask.length === askIds.length && g.ask.every(x => x === '확인 필요') && (nm !== '360px' || g.page <= 1), `${g.n}칸 · 넘침 ${g.bad.length} ${g.bad.slice(0, 3).join(' ')} · 확인 필요 ${g.ask.length}`);
+    rec(`N1 ${nm} 블록: 칸 글자 넘침 없음 · "확인 필요" ${askIds.length}칸`, g.n > 200 && !g.bad.length && g.ask.length === askIds.length && g.ask.every(x => /확인 필요$/.test(x)) && (nm !== '360px' || g.page <= 1), `${g.n}칸 · 넘침 ${g.bad.length} ${g.bad.slice(0, 3).join(' ')} · 확인 필요 ${g.ask.length}`);
     rec(`N2 ${nm} 층 배치도 · 건물 배치도(좁은 칸): 넘침 없음 · 확정 전 객실은 "확인"`, pl.n > 200 && sk.n > 200 && !pl.bad.length && !sk.bad.length && pl.ask.length === askIds.length && sk.ask.length === askIds.length && pl.ask.concat(sk.ask).every(x => /확인$/.test(x)), `층 ${pl.n}칸 넘침 ${pl.bad.length} · 건물 ${sk.n}칸 넘침 ${sk.bad.length} · "확인" ${pl.ask.length}+${sk.ask.length}칸 ${pl.bad.concat(sk.bad).slice(0, 3).join(' ')}`);
     await p.close(); p = null; await c2.close();
   }

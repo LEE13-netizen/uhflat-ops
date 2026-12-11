@@ -140,7 +140,7 @@ const save = async (page, id) => { await page.locator(`.sedit [data-svc="req"][d
   await page.evaluate(() => { const e = document.querySelector('[data-bulk="off"]'); if (e) e.click(); }); await page.waitForTimeout(200);
   // 6-5 객실 상세(현황판 칸 → 우선 준비)
   await go(page, 'board'); await page.waitForTimeout(400);
-  const P = await page.evaluate(k => { const e = [...document.querySelectorAll('.bsec .rt')].find(t => t.querySelector('.kd.out') && t.dataset.room !== k && /퇴실 전/.test(t.textContent)); return e ? e.dataset.room : ''; }, O);
+  const P = await page.evaluate(k => { const e = [...document.querySelectorAll('.bsec .rt.bs-out')].find(t => t.dataset.room !== k);   /* 2026-12-10 객실 판 ①: 칸 글자 "퇴실"(퇴실 처리 전) = bs-out */ return e ? e.dataset.room : ''; }, O);
   await page.evaluate(k => document.querySelector('.rt[data-room="' + k + '"]').click(), P); await page.waitForTimeout(400);
   const dlgN = await page.evaluate(() => ({ lt: document.querySelectorAll('#dlg .lt .tpkw .tpkt').length, native: document.querySelectorAll('#dlg input[type=time]').length }));
   const pr = page.locator('#dlg .lt').last(), pt = pr.locator('.tpkt');

@@ -2557,7 +2557,11 @@
   const ctKind = (k, past) => KIND_CLS[k] ? `<span class="kd ${KIND_CLS[k][0]} ctk${past ? " past" : ""}" title="${esc(kindLabel(k))}"><span class="ctkl">${esc(kindLabel(k))}</span><span class="ctks" aria-hidden="true">${k === "객실청소" ? "퇴실" : k === "전체재실" ? "전체" : "재실"}</span></span>` : esc(k || "");   // 휴대폰은 짧은 이름(퇴실 · 재실 · 전체 — 배정 화면 층별 보기와 같은 말)
   // 짧은 타입: 기준표 한 곳(linenCfg/main.short = { 타입: 짧은 이름 }) → 없으면 앞 4글자. 실제 타입 이름은 저장소에 넣지 않는다(화면에서 넣음)
   const ctTypeFull = x => asgTypeOf(x) || lnTypeOf(x.r);
-  const ctTypeShort = x => { const sh = sheetTypeOf(x.id); if (sh) return sh; const v = lnShortRaw(lnTypeOf(x.r)).trim() || lnShortRaw(asgTypeOf(x)).trim(); return v ? Array.from(v).slice(0, LN_SHORT_MAX).join("") : Array.from(ctTypeFull(x)).slice(0, 4).join(""); };   // 청소표 객실구분이 있으면 줄이지 않고 그대로
+  // [web] 2026-12-11 대표 지적("청소표 1Ct정리 왜 안되었는지 ? 현재 청소표랑 맞춰서 타입 넣어야함"): 그날 청소표 객실구분이 없으면
+  //   ① 전날 청소표 객실구분 글자 ② 예약표 긴 이름을 청소표 꼴로 줄인 것("C(2인실)" · "SD 2인", OPS.SeochoCT.typeLabel — 내일 청소표 자동 생성과 같은 함수) ③ 그 밖은 전처럼
+  const prevSheetTypeOf = id => { const d = dayDoc(OPS.Rooms.addDays(st.rdate, -1)); const v = d && d.cleanType && d.cleanType[id]; return v ? String(v).trim() : ""; };
+  const ctTypeLabel = x => { const raw = String((x.r && x.r.type) || "").trim(), CT = OPS.SeochoCT; if (!raw || !CT || !CT.typeLabel) return ""; let v = CT.typeLabel(raw, "main"); if (v === raw) v = CT.typeLabel(raw, "annex"); return v && v !== raw ? v : ""; };   // 본관 꼴("1C type…")과 신관 꼴("[…] Studio Double 2인")은 겹치지 않아 둘 다 시도(동 id가 지점마다 다를 수 있음)
+  const ctTypeShort = x => { const sh = sheetTypeOf(x.id) || prevSheetTypeOf(x.id) || ctTypeLabel(x); if (sh) return sh; const v = lnShortRaw(lnTypeOf(x.r)).trim() || lnShortRaw(asgTypeOf(x)).trim(); return v ? Array.from(v).slice(0, LN_SHORT_MAX).join("") : Array.from(ctTypeFull(x)).slice(0, 4).join(""); };   // 청소표 객실구분이 있으면 줄이지 않고 그대로
   const ctMemoOf = x => { const m = x.s && x.s.memo; return m && m.text ? String(m.text) : ""; };
   const CT_MEMO_MAX = 300;   // OPS.Svc.setMemo의 clean(…, 300)과 같다
   function ctSort(L) {

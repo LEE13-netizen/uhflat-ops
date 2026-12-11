@@ -1,10 +1,9 @@
--- 0054 되돌리기: 판 성함 · 객실 변경 · 노쇼 함수를 지우고, roomSvc 프론트만 칸 · guest_row · 연동 함수를 0021 · 0050 판으로 되돌린다.
--- 데이터는 지우지 않는다: 옮긴 손님 줄은 새 방에 그대로 있고(moved_from · moved_at 칸도 남김), 노쇼 시각(noshow_at)도 그대로다.
--- 조회 기록의 board · move · noshow 줄도 남긴다(act 검사는 NOT VALID로 다시 걸어 새 줄만 막는다).
+-- 0054 되돌리기: 판 성함 · 객실 변경 함수를 지우고, roomSvc 프론트만 칸 · guest_row · 연동 함수를 0021 · 0050 판으로 되돌린다.
+-- 데이터는 지우지 않는다: 옮긴 손님 줄은 새 방에 그대로 있다(moved_from · moved_at 칸도 남김).
+-- 조회 기록의 board · move 줄도 남긴다(act 검사는 NOT VALID로 다시 걸어 새 줄만 막는다).
 -- 칸까지 지우려면 마지막 줄 주석을 푼다(옮긴 기록 — 예약표와 다름 표시 — 이 사라진다).
 drop function if exists public.guest_board(date);
 drop function if exists public.guest_move(text, date, text);
-drop function if exists public.guest_noshow(text, date, boolean);
 drop function if exists private.guest_ci_done(text, public.guest_info);
 
 alter table public.guest_view_log drop constraint if exists guest_view_log_act_check;

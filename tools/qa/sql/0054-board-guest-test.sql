@@ -1,4 +1,4 @@
--- 0054 판 성함 · [입실] · [노쇼] · 객실 변경 직급별 시험 — 시험 DB(uhc-ops-staging), 0028 · 0039 · 0045 · 0050 · 0054 적용 뒤. 끝에서 일부러 오류를 내어 모두 되돌린다
+-- 0054 판 성함 · [입실] · 객실 변경 직급별 시험 — 시험 DB(uhc-ops-staging), 0028 · 0039 · 0045 · 0050 · 0054 적용 뒤. 끝에서 일부러 오류를 내어 모두 되돌린다
 -- 계정: boss.test · fo01 · hk.admin (등급은 이 묶음 안에서만 바꿈). 손님 이름 · 번호는 지어낸 것, 객실은 시험용 T54-*
 create or replace function pg_temp.who(u uuid, meta jsonb default null) returns void language plpgsql as $w$
 begin
@@ -34,7 +34,7 @@ begin
   if exists (select 1 from public.guest_info where room_id like 'T54-%') then raise exception '시험 객실 T54-*에 이미 줄이 있음'; end if;
   B := format('select public.guest_board(%L::date)', t);
 
-  -- 1 연동(서버): 오늘 입실 101 · 투숙 중 102 · 오늘 퇴실 103 · 오늘 입실(노쇼 될) 104 · 미래 105 · 투숙 중 106
+  -- 1 연동(서버): 오늘 입실 101 · 투숙 중 102 · 오늘 퇴실 103 · 오늘 입실([입실] 안 함) 104 · 미래 105 · 투숙 중 106
   perform pg_temp.who(null);
   j := public.guest_put_sync(jsonb_build_array(
     jsonb_build_object('room', 'T54-101', 'ci', t,     'out', t + 2, 'name', '가짜하나', 'resNo', 'ZZ-5400001', 'phones', jsonb_build_array('01000005401')),
@@ -84,33 +84,25 @@ begin
   ok := j ->> '_err' = '22023';
   out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 6 판 성함 10일 전 거절 — ' || coalesce(j ->> 'msg', j::text) || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
 
-  -- 7 키핑 부서장: [입실] 저장 거절 · 판 성함 거절 · 노쇼 · 옮기기 거절
+  -- 7 키핑 부서장: [입실] 저장 거절 · 판 성함 거절 · 옮기기 거절
   perform pg_temp.who(hkh);
   j := pg_temp.svc(t, 'T54-104', ci);
   ok := j ->> '_err' = '42501' and j ->> 'msg' like '%입실%';
   j := pg_temp.tryj(B); ok := ok and j ->> '_err' = '42501';
-  j := pg_temp.tryj(format('select public.guest_noshow(%L, %L::date, true)', 'T54-104', t)); ok := ok and j ->> '_err' = '42501';
   j := pg_temp.tryj(format('select public.guest_move(%L, %L::date, %L)', 'T54-101', t, 'T54-201')); ok := ok and j ->> '_err' = '42501';
-  out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 7 키핑 부서장: [입실] 저장 · 판 성함 · 노쇼 · 옮기기 모두 거절 — ' || coalesce(j ->> 'msg', j::text) || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
-  j := pg_temp.svc(t, 'T54-104', jsonb_build_object('noshow', jsonb_build_object('at', 1)));
-  ok := j ->> '_err' = '42501' and j ->> 'msg' like '%노쇼%';
-  out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 8 키핑 부서장: roomSvc 노쇼 칸 저장 거절 — ' || coalesce(j ->> 'msg', j::text) || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
+  out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 7 키핑 부서장: [입실] 저장 · 판 성함 · 옮기기 모두 거절 — ' || coalesce(j ->> 'msg', j::text) || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
+  -- 8 노쇼는 0054에 없음(Ops 4기 범위 판단 — 6단계로 따로): 함수 없음
+  ok := not exists (select 1 from pg_proc where proname = 'guest_noshow');
+  out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 8 guest_noshow 함수 없음(0054 범위 밖)' || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
 
   -- 9 공용 PIN 계정(프론트) = 판 성함 거절
   perform pg_temp.who(gen_random_uuid(), '{"dept":"FO"}'::jsonb); j := pg_temp.tryj(B);
   ok := j ->> '_err' = '42501';
   out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 9 공용 PIN(프론트) 판 성함 거절 — ' || coalesce(j ->> 'msg', j::text) || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
 
-  -- 10 노쇼: 프론트 켬 → 줄 noshow · 미래 예약은 거절 · 끔(되돌리기)
-  perform pg_temp.who(fo);
-  j := pg_temp.tryj(format('select public.guest_noshow(%L, %L::date, true)', 'T54-104', t));
-  ok := (j -> 'row' ->> 'noshow')::boolean and j -> 'row' ->> 'state' = 'noshow';
-  j := pg_temp.tryj(format('select public.guest_noshow(%L, %L::date, true)', 'T54-105', t + 5)); ok := ok and j ->> '_err' = '22023';
-  j := pg_temp.tryj(format('select public.guest_noshow(%L, %L::date, false)', 'T54-104', t)); ok := ok and not (j -> 'row' ->> 'noshow')::boolean;
-  j := pg_temp.tryj(format('select public.guest_noshow(%L, %L::date, true)', 'T54-104', t)); ok := ok and (j -> 'row' ->> 'noshow')::boolean;
-  out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 10 노쇼 켬 · 미래 거절 · 끔(되돌리기) · 다시 켬 — ' || coalesce(j ->> 'msg', 'ok') || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
-
+  -- 10번(노쇼)은 0054 범위 밖이라 뺌
   -- 11 옮기기: 101 → 201(빈방) = 됨 · movedFrom 101 · 판 성함이 새 방으로(ci는 화면이 옮김 — 여기서는 새 방 문서에 ci를 넣음)
+  perform pg_temp.who(fo);
   j := pg_temp.tryj(format('select public.guest_move(%L, %L::date, %L)', 'T54-101', t, 'T54-201'));
   ok := j -> 'row' ->> 'room' = 'T54-201' and j -> 'row' ->> 'movedFrom' = 'T54-101';
   perform pg_temp.svc(t, 'T54-201', ci);
@@ -166,14 +158,14 @@ begin
   ok := j ->> '_ok' = 'true' and exists (select 1 from jsonb_array_elements(j -> 'rows') x where x ->> 'room' = 'T54-201');
   out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 16 OWNER 판 성함 — ' || coalesce(j ->> 'msg', 'ok') || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
 
-  -- 17 감사 기록(0039)에 이름 · 예약번호 · 연락처 값 없음, 옮긴 방 번호는 남음 · 조회 기록 move · noshow
+  -- 17 감사 기록(0039)에 이름 · 예약번호 · 연락처 값 없음, 옮긴 방 번호는 남음 · 조회 기록 move(노쇼 기록 없음)
   perform pg_temp.who(null);
   ok := not exists (select 1 from private.biz_audit a where a.tbl = 'public.guest_info' and a.room like 'T54-%'
                      and (coalesce(a.before::text, '') || coalesce(a.after::text, '')) ~ '(가짜|ZZ-5400|01000005401)')
         and exists (select 1 from private.biz_audit a where a.tbl = 'public.guest_info' and a.room like 'T54-%' and coalesce(a.after::text, '') like '%moved_from%')
         and (select count(*) from public.guest_view_log where uid = fo and act = 'move' and at > now() - interval '5 minutes') = 2
-        and (select count(*) from public.guest_view_log where uid = fo and act = 'noshow' and at > now() - interval '5 minutes') = 3;
-  out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 17 감사 기록 손님 값 없음 · 옮김 기록 · 조회 기록 move 2 · noshow 3' || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
+        and not exists (select 1 from public.guest_view_log where act = 'noshow');
+  out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 17 감사 기록 손님 값 없음 · 옮김 기록 · 조회 기록 move 2' || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
 
   raise exception E'%\n0054 결과: % 통과 / % 실패 (모두 되돌림)', out, npass, fails;
 end $t$;

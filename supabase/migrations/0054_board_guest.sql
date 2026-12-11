@@ -1,4 +1,4 @@
--- 0054 현황판 객실 판 ② 서버 — 판 성함 · [입실] · [노쇼] · 객실 변경 · 예약표 연동이 옮긴 손님을 되살리지 않기
+-- 0054 현황판 객실 판 ② 서버 — 판 성함 · [입실] · 객실 변경 · 예약표 연동이 옮긴 손님을 되살리지 않기
 --   근거: CLAUDE.md "현황판 객실 판" 묶음 — 대표 지시(2026-12-09 14:20 · 14:33 UTC) · 157(실제 [입실] 뒤에만 성함) ·
 --         158 = 가(OPS에서 옮긴 것 우선, 원문 14:36 UTC "158가 159 가") · 159 = 가(0054 범위 넓힘: 성함 읽기 + [입실] 칸 프론트만 +
 --         객실 변경 함수 + 158에 맞춘 연동 함수 고침 — 시험 DB 진행 · PR 합치기 승인, 운영 적용은 합친 뒤 백업 · 적용 직전 알림)
@@ -6,15 +6,15 @@
 --
 -- 바꾸는 것
 -- 1) guest_info 칸 2개: moved_from(OPS에서 옮기기 전 방 = 예약표가 아직 가리키는 방, 손님 정보 값 아님) · moved_at
---    조회 기록 act에 board · move · noshow
--- 2) roomSvc "프론트만 쓰는 칸"(0021)에 ci(입실) · noshow(노쇼)를 더함 — 키핑 · 시설은 [입실] · [노쇼]를 누를 수 없다
+--    조회 기록 act에 board · move
+-- 2) roomSvc "프론트만 쓰는 칸"(0021)에 ci(입실)를 더함 — 키핑 · 시설은 [입실]을 누를 수 없다
 -- 3) guest_board(날짜): 판에 쓰는 방 번호 → 성함만(예약번호 · 연락처 없음). [입실]된 손님(입실일의 roomSvc에 ci) 중
 --    그날 묵거나(투숙 중) 그날 나가는데 퇴실 처리 전(퇴실)인 줄. 노쇼 · 사라진 줄 제외. 날짜는 오늘 −7일 ~ +1일.
 --    막기는 0028 · 0050 그대로(개인 계정 · 프론트 · 관리 · OWNER · 서약 판). 조회 기록은 같은 계정 · 같은 날짜 30분 안이면 새 줄 없음
 --    (종류 board — guest_heavy 하루 100번 셈은 search · book만이라 여기 들어가지 않는다)
 -- 4) guest_move(방, 입실일, 새 방): 프론트 · 관리 · OWNER. 퇴실 처리 · 노쇼 · 취소 줄은 거절, 새 방에 겹치는 예약이 있으면 거절
 --    ("빈방으로만 옮길 수 있습니다"). 손님 줄의 방 번호만 바꾸고 moved_from에 예약표 쪽 방을 남긴다. roomSvc ci 옮기기는 화면이 한다
--- 5) guest_noshow(방, 입실일, 켬/끔): 프론트 · 관리 · OWNER. noshow_at을 채우거나 비움(되돌리기 — 결정 35). 입실일 전 · 퇴실 처리 뒤 거절
+-- 5) [노쇼]는 넣지 않는다(Ops 4기 범위 판단 2026-12-11: 159 = 가 문구에 없음 — 6단계 "체크인 완료 · 노쇼"로 따로 설계 · 승인). 판 성함은 노쇼 줄을 이미 뺀다(noshow_at 칸은 0028부터 있음)
 -- 6) 158 = 가: guest_upsert(연동 · 파일)가 옛 방 줄을 받으면 그 방에서 옮긴 줄(같은 입실일 · 예약번호가 다르지 않음)을 고치고 옛 방에
 --    새 줄을 만들지 않는다. 예약표가 옮긴 뒤 방을 가리키면 moved_from을 지운다("예약표와 다름" 풀림).
 --    guest_put_sync의 "사라진 미래 줄" 판정에서 옮긴 줄은 뺀다(예약표에는 옛 방으로 있으므로)
@@ -32,14 +32,14 @@ alter table public.guest_info add constraint guest_info_moved_from_len check (mo
 
 alter table public.guest_view_log drop constraint if exists guest_view_log_act_check;
 alter table public.guest_view_log add constraint guest_view_log_act_check
-  check (act in ('view','list','edit','import','search','book','recon','board','move','noshow'));
+  check (act in ('view','list','edit','import','search','book','recon','board','move'));
 
--- 2) roomSvc 프론트만 쓰는 칸(0021 + ci · noshow) -----------------------------------------
+-- 2) roomSvc 프론트만 쓰는 칸(0021 + ci) -----------------------------------------
 create or replace function private.ops_svc_fo_only()
 returns trigger language plpgsql security definer set search_path = '' as $f$
 declare
   a jsonb; k text; bad text[] := '{}';
-  names constant jsonb := '{"kindSet":"청소 종류","reply":"재실 요청","sent":"재실 안내 발송","vip":"VIP 지정","late":"레이트","ext":"연장","prio":"우선 준비","pwGiven":"비번 제공","foAck":"프론트 확인","foCoAck":"프론트 확인","ci":"입실","noshow":"노쇼"}';
+  names constant jsonb := '{"kindSet":"청소 종류","reply":"재실 요청","sent":"재실 안내 발송","vip":"VIP 지정","late":"레이트","ext":"연장","prio":"우선 준비","pwGiven":"비번 제공","foAck":"프론트 확인","foCoAck":"프론트 확인","ci":"입실"}';
 begin
   if auth.uid() is null then return new; end if;                 -- 서버 함수(초기화·되살리기)
   a := private.ops_actor();
@@ -66,7 +66,7 @@ returns jsonb language sql stable set search_path = '' as $f$
     'checkedOut', g.co_at is not null, 'version', g.version,
     'platform', g.platform, 'sheetPos', g.sheet_pos, 'state', private.guest_state(g), 'gone', g.gone_at is not null,
     'phoneGone', g.phone1 is null and private.guest_phone_due(g) <= now(),
-    'noshow', g.noshow_at is not null, 'movedFrom', g.moved_from)
+    'movedFrom', g.moved_from)
 $f$;
 revoke execute on function private.guest_row(public.guest_info) from public, anon, authenticated;
 
@@ -137,26 +137,8 @@ begin
   return jsonb_build_object('row', private.guest_row(g));
 end $f$;
 
--- 6) 노쇼 ------------------------------------------------------------------------------------
-create or replace function public.guest_noshow(p_room text, p_ci date, p_on boolean)
-returns jsonb language plpgsql security definer set search_path = '' as $f$
-declare a jsonb; b text; g public.guest_info; t date := (now() at time zone 'Asia/Seoul')::date;
-begin
-  a := private.guest_actor(); b := private.fb_branch();
-  select * into g from public.guest_info y where y.branch_id = b and y.room_id = p_room and y.ci_date = p_ci for update;
-  if not found then raise exception '그 방 · 입실일의 손님 기록이 없습니다.' using errcode = '22023'; end if;
-  if g.co_at is not null then raise exception '퇴실 처리한 예약은 노쇼로 바꾸지 않습니다.' using errcode = '22023'; end if;
-  if coalesce(p_on, false) and g.ci_date > t then raise exception '입실일 전에는 노쇼로 둘 수 없습니다.' using errcode = '22023'; end if;
-  if (g.noshow_at is not null) = coalesce(p_on, false) then return jsonb_build_object('row', private.guest_row(g)); end if;
-  update public.guest_info y
-     set noshow_at = case when p_on then now() end, updated_at = now(), updated_by = (a ->> 'uid')::uuid, version = y.version + 1
-   where y.id = g.id returning * into g;
-  perform private.guest_log(a, 'noshow', p_room, p_ci, 1, array[case when p_on then 'on' else 'off' end]);
-  return jsonb_build_object('row', private.guest_row(g));
-end $f$;
-
-revoke execute on function public.guest_board(date), public.guest_move(text, date, text), public.guest_noshow(text, date, boolean) from public, anon;
-grant execute on function public.guest_board(date), public.guest_move(text, date, text), public.guest_noshow(text, date, boolean) to authenticated;
+revoke execute on function public.guest_board(date), public.guest_move(text, date, text) from public, anon;
+grant execute on function public.guest_board(date), public.guest_move(text, date, text) to authenticated;
 
 -- 7) 연동이 옮긴 손님을 되살리지 않기(158 = 가) — 0050 판 바탕 -------------------------------------
 create or replace function private.guest_upsert(a jsonb, p jsonb, p_version int)

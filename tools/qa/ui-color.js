@@ -45,8 +45,12 @@ const bg = (page, sel) => page.evaluate(s => { const e = document.querySelector(
   { // 신호등 값 · 청소 중 깜빡임 · 주간/야간 같은 값
     const { ctx, page } = await open(b, { role: 'hk', time: '2026-12-02T12:00:00+09:00' });
     await stages(page);
+    // 2026-12-10 객실 판 ①: 현황판 칸에서 청소 단계 색(띠 · 칸 색)을 뺐다 — 청소 단계 색은 「청소 · 재실」에서 잰다
     await page.evaluate(() => document.querySelector('[data-tab="board"]').click()); await page.waitForTimeout(400);
-    const v = await page.evaluate(() => { const g = k => getComputedStyle(document.documentElement).getPropertyValue(k).trim(); const ing = document.querySelector('.cband.cs-ing'); return { wait: g('--cs-wait-b'), ing: g('--cs-ing-b'), ok: g('--cs-ok-b'), anim: ing ? getComputedStyle(ing).animationName : '' }; });
+    const bd = await page.evaluate(() => ({ band: document.querySelectorAll('.rt .cband').length, sg: document.querySelectorAll('.rt[class*=" sg-"]').length, tiles: document.querySelectorAll('.rt[data-room]').length }));
+    rec('현황판 칸에는 청소 단계 띠 · 단계 색이 없음(객실 판 ①)', bd.tiles > 0 && bd.band === 0 && bd.sg === 0, JSON.stringify(bd));
+    await page.evaluate(() => document.querySelector('[data-tab="svc"]').click()); await page.waitForTimeout(500);
+    const v = await page.evaluate(() => { const g = k => getComputedStyle(document.documentElement).getPropertyValue(k).trim(); let ing = document.querySelector('.chip.cs.cs-ing'); if (!ing) { ing = document.createElement('span'); ing.className = 'chip cs cs-ing'; document.body.appendChild(ing); }   /* 화면에 없으면 같은 규칙의 칩을 하나 만들어 잰다 */ return { wait: g('--cs-wait-b'), ing: g('--cs-ing-b'), ok: g('--cs-ok-b'), anim: ing ? getComputedStyle(ing).animationName : '' }; });
     rec('신호등 값(청소 대기 빨강 · 청소 중 노랑 깜빡임 · 입실 가능 형광 초록)', v.wait.toUpperCase() === '#E0262B' && v.ing.toUpperCase() === '#FFD60A' && v.ok.toUpperCase() === '#39FF6A' && v.anim === 'opsCleanBlink', JSON.stringify(v));
     await ctx.close();
   }

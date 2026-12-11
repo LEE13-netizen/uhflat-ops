@@ -8,11 +8,11 @@ const svcDoc = (page, id) => page.evaluate(k => (JSON.parse(localStorage.getItem
 const rowOf = (page, id) => page.locator('.srow', { has: page.locator(`[data-id="${id}"]`) }).first();
 const errs = log => log.filter(x => /^(error|pageerror)/.test(x));
 const one = s => String(s || '').replace(/\s+/g, ' ').trim();
-// 현황판 칸: 단계 색 이름(sg-*) · 아래 띠 글자 · 띠 바탕색
+// 현황판 칸(2026-12-10 객실 판 ①): 손님 상태(bs-in 투숙 중 · bs-out 퇴실 · bs-free 공실) · 공실의 입실 가능 점 · 청소 띠 없음
 const cell = (page, id) => page.evaluate(k => {
   const e = document.querySelector(`.rt[data-room="${k}"]`); if (!e) return null;
-  const b = e.querySelector('.cband');
-  return { sg: (e.className.match(/\bsg-([a-z]+)/) || [])[1] || '', band: b ? b.textContent.trim() : '', bg: b ? getComputedStyle(b).backgroundColor : '', say: e.getAttribute('aria-label') || e.title || '' };
+  const d = e.querySelector('.bsd');
+  return { bs: (e.className.match(/\bbs-(in|out|free)\b/) || [])[1] || '', w: (e.querySelector('.bsw') || {}).textContent || '', dot: d ? (d.classList.contains('ok') ? 'ok' : 'no') : '', band: !!e.querySelector('.cband'), say: e.getAttribute('aria-label') || e.title || '' };
 }, id);
 (async () => {
   const b = await chromium.launch();
@@ -58,11 +58,11 @@ const cell = (page, id) => page.evaluate(k => {
   // 현황판(키핑): 색 구분
   await go(p, 'board'); await p.waitForTimeout(600);
   const kw = await cell(p, W), kx = await cell(p, X);
-  rec('현황판(키핑): 재실 청소 완료 칸 = sok · 띠 "청소 완료"', !!kw && kw.sg === 'sok' && /청소 완료/.test(kw.band) && !/입실 가능/.test(kw.band + kw.say), JSON.stringify(kw));
-  rec('현황판(키핑): 퇴실 객실 칸 = ok · 띠 "입실 가능"', !!kx && kx.sg === 'ok' && /입실 가능/.test(kx.band), JSON.stringify(kx));
-  rec('현황판: 두 칸의 띠 색이 다름(재실 파랑 rgb(77, 163, 255) · 입실 가능 초록)', !!kw && !!kx && kw.bg !== kx.bg && kw.bg === 'rgb(77, 163, 255)' && kx.bg === 'rgb(57, 255, 106)', `재실 ${kw && kw.bg} · 퇴실 ${kx && kx.bg}`);
+  rec('현황판(키핑): 재실 청소 완료 칸 = "투숙 중"(청소 띠 · 입실 가능 표시 없음)', !!kw && kw.bs === 'in' && kw.w === '투숙 중' && !kw.band && !kw.dot && !/입실 가능/.test(kw.say), JSON.stringify(kw));
+  rec('현황판(키핑): 퇴실 처리 · 인스펙 끝난 객실 칸 = "공실" + 입실 가능 점(초록)', !!kx && kx.bs === 'free' && kx.dot === 'ok' && !kx.band && /입실 가능/.test(kx.say), JSON.stringify(kx));
+  rec('현황판: 두 칸이 다른 상태로 보임(투숙 중 · 공실) — 청소 단계는 「청소 · 재실」에서', !!kw && !!kx && kw.bs !== kx.bs, `재실 ${kw && kw.bs} · 퇴실 ${kx && kx.bs}`);
   const lg = await p.evaluate(() => { const d = document.querySelector('details.lgd'); if (d) d.open = true; return d ? d.innerText.replace(/\s+/g, ' ') : ''; });
-  rec('현황판 "상태·표시 설명"에 "재실 청소 완료" 색이 따로 있음', /재실 청소 완료/.test(lg) && /입실 가능/.test(lg), lg.slice(lg.indexOf('칸 색'), lg.indexOf('칸 색') + 90));
+  rec('현황판 "상태·표시 설명" = 손님 상태 셋 + 입실 가능 점 + 청소는 「청소 · 재실」에서', /투숙 중/.test(lg) && /공실/.test(lg) && /입실 가능/.test(lg) && /청소 · 재실/.test(lg), lg.slice(lg.indexOf('칸 ='), lg.indexOf('칸 =') + 90));
 
   // 재실 완료 취소 → 다시 할 일로
   // 메뉴는 화면이 밀리면 닫힌다 → 설명을 접고 칸을 먼저 보이게 한 뒤 연다
@@ -72,7 +72,7 @@ const cell = (page, id) => page.evaluate(k => {
   rec('재실 완료 칸의 단계 메뉴: 지금 "청소 완료" · "완료 취소"만("입실 가능" 없음)', /지금\s*✓?\s*청소 완료/.test(menu) && /완료 취소/.test(menu) && !/입실 가능/.test(menu), `"${menu}"`);
   await p.locator('.cmenu [data-cm="undone"]').click(); await p.waitForTimeout(600);
   const kw2 = await cell(p, W), dw2 = await svcDoc(p, W);
-  rec('완료 취소 → 칸이 청소 대기(빨강)로 돌아옴', !(dw2 && dw2.done) && !!kw2 && kw2.sg === 'wait', JSON.stringify(kw2));
+  rec('완료 취소 → 기록은 완료 아님으로 돌아오고 칸은 그대로 "투숙 중"', !(dw2 && dw2.done) && !!kw2 && kw2.bs === 'in', JSON.stringify(kw2));
   await openMenu(W);
   await p.locator('.cmenu [data-cm="done"]').click(); await p.waitForTimeout(600);
   const barW2 = one(await p.locator('#undoBar').innerText().catch(() => ''));
@@ -87,7 +87,7 @@ const cell = (page, id) => page.evaluate(k => {
   rec('프론트: "입실 가능 확인"은 퇴실 객실에만 · 재실 객실에는 없음', ackX > 0 && ackW === 0, `퇴실 ${ackX} · 재실 ${ackW}`);
   await go(fo.page, 'board'); await fo.page.waitForTimeout(600);
   const fw = await cell(fo.page, W), fx = await cell(fo.page, X);
-  rec('현황판(프론트)도 같은 색: 재실 sok · 퇴실 ok', !!fw && fw.sg === 'sok' && !!fx && fx.sg === 'ok', `재실 ${fw && fw.sg} · 퇴실 ${fx && fx.sg}`);
+  rec('현황판(프론트)도 같음: 재실 = 투숙 중 · 퇴실 = 공실 + 입실 가능 점', !!fw && fw.bs === 'in' && !!fx && fx.bs === 'free' && fx.dot === 'ok', `재실 ${fw && fw.bs} · 퇴실 ${fx && fx.bs}/${fx && fx.dot}`);
   const foErr2 = errs(fo.log);
   await fo.page.close();
 

@@ -34,8 +34,10 @@ const R = []; const rec = (id, ok, note) => { R.push({ id, ok }); console.log(`[
   await closeD();
   const toast = await p.locator('#undoBar').innerText().catch(() => '');
   rec('인스펙 완료 알림 문구(VIP)', /VIP 인스펙 후 입실 가능/.test(toast) && !/입실 가능으로 바꿨습니다/.test(toast), toast.replace(/\s+/g, ' ').slice(0, 80));
-  const tile = (await p.locator(`.rt[data-room="${turn}"]`).innerText()).replace(/\s+/g, ' ');
-  rec('인스펙이 끝나도 VIP는 입실 가능 아님', /VIP/.test(tile) && /VIP 인스펙/.test(tile) && !/입실 가능/.test(tile), `현황판 칸 "${tile.slice(0, 50)}"`);
+  // 2026-12-10 객실 판 ①: 칸은 손님 상태 + 공실의 입실 가능 점(꽉 찬 초록 = 입실 가능 · 빈 동그라미 = 아직)
+  const tileOf = id => p.evaluate(i => { const e = document.querySelector(`.rt[data-room="${i}"]`); if (!e) return null; const d = e.querySelector('.bsd'); return { t: e.innerText.replace(/\s+/g, ' '), dot: d ? (d.classList.contains('ok') ? 'ok' : 'no') : '', say: e.getAttribute('aria-label') || '' }; }, id);
+  const tile = await tileOf(turn);
+  rec('인스펙이 끝나도 VIP는 입실 가능 아님(공실 칸 점 = 아직)', !!tile && /VIP/.test(tile.t) && tile.dot === 'no' && !/입실 가능/.test(tile.say), `현황판 칸 "${tile && tile.t.slice(0, 50)}" 점 ${tile && tile.dot}`);
   const hbar = (await p.locator('#openbar').innerText()).replace(/\s+/g, ' ');
   rec('키핑 미마감에 VIP 인스펙 대기', /VIP 인스펙 대기 2/.test(hbar), hbar.slice(0, 90));
   await p.click('#menuBtn'); await p.waitForTimeout(350); await p.locator('[data-tab="svc"]').filter({ visible: true }).first().click(); await p.waitForTimeout(500);
@@ -45,13 +47,12 @@ const R = []; const rec = (id, ok, note) => { R.push({ id, ok }); console.log(`[
   // 3) 프론트 쪽 보이는 것
   await open('fo', '11:10');
   const fbar = (await p.locator('#openbar').innerText()).replace(/\s+/g, ' ');
-  const readyLab = (await p.locator('.cats [data-bf="c-ready"]').innerText()).replace(/\s+/g, ' ');
-  const inReady = await p.evaluate(id => { const b = document.querySelector('.cats [data-bf="c-ready"]'); if (b.disabled) return false; b.click(); return [...document.querySelectorAll('.rt[data-room]')].some(e => e.dataset.room === id); }, turn);
-  rec('프론트: VIP 준비 안 됨 · 입실 가능에서 빠짐', /VIP 준비 안 됨 2/.test(fbar) && /입실 가능 0/.test(readyLab) && !inReady, `알림 "${fbar.slice(0, 60)}" · 칩 "${readyLab}" · ${turn} 입실 가능 ${inReady ? '포함(오류)' : '아님'}`);
+  const ft = await tileOf(turn);
+  rec('프론트: VIP 준비 안 됨 · 현황판 칸도 입실 가능 아님', /VIP 준비 안 됨 2/.test(fbar) && !!ft && ft.dot === 'no' && !/입실 가능/.test(ft.say), `알림 "${fbar.slice(0, 60)}" · ${turn} 점 ${ft && ft.dot}`);
   // 4) 부서장 VIP 인스펙
   await open('hk', '11:20'); await room(turn); await tap('#dlg [data-svc="vipok"]'); await closeD();
-  const d2 = await doc(turn); const tile2 = (await p.locator(`.rt[data-room="${turn}"]`).innerText()).replace(/\s+/g, ' ');
-  rec('VIP 인스펙 완료 → 입실 가능', d2.vipOk && /입실 가능/.test(tile2), `칸 "${tile2.slice(0, 50)}" · 기록 ${d2.log[0].act}`);
+  const d2 = await doc(turn); const tile2 = await tileOf(turn);
+  rec('VIP 인스펙 완료 → 입실 가능(공실 칸 점 = 초록)', d2.vipOk && !!tile2 && tile2.dot === 'ok' && /입실 가능/.test(tile2.say), `칸 "${tile2 && tile2.t.slice(0, 50)}" 점 ${tile2 && tile2.dot} · 기록 ${d2.log[0].act}`);
   await open('fo', '11:25');
   const fbar2 = (await p.locator('#openbar').innerText().catch(() => '')).replace(/\s+/g, ' ');
   await p.click('#menuBtn'); await p.waitForTimeout(350); await p.locator('[data-tab="svc"]').filter({ visible: true }).first().click(); await p.waitForTimeout(500);

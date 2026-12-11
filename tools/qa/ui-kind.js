@@ -26,20 +26,17 @@ const MEMO = '수건만 교체하고 침구는 주 1회(월요일)만 교체합�
   const b = await chromium.launch();
   const { ctx, page: fo, log } = await open(b, { role: 'fo', time: DAY + 'T10:30:00+09:00' });
   // ---------- 1. 현황판 칸 ----------
+  // 2026-12-10 객실 판 ①(대표 지시 2026-12-09 14:20 UTC "입실 현황판에 청소 표기는 따로 없애버리고"): 칸에는 청소 유형 꼬리표를 붙이지 않는다 — 청소 유형 색 · 단어는 아래 2(청소 목록)에서 본다
   await go(fo, 'board'); await fo.waitForTimeout(500);
   const c1 = await chipsOf(fo, '.bsec .rt');
-  rec('1-1 현황판 칸: 청소 유형 꼬리표 = 청소표 단어 + 색(퇴실 청소 #CFE2F3 · 전체재실 #00FFFF · 재실청소 #F7CAAC), 검정 굵은 글자', okChips(c1) && ['out', 'full', 'lite'].every(k => c1.some(x => x.k === k)), sum(c1));
-  const ids = await fo.evaluate(() => { const pick = sel => { const e = [...document.querySelectorAll('.bsec .rt')].find(t => t.querySelector(sel)); return e ? e.dataset.room : ''; };
-    const inOnly = [...document.querySelectorAll('.bsec .rt.st-in')].find(t => !t.classList.contains('st-oi')); return { out: pick('.kd.out'), full: pick('.kd.full'), lite: pick('.kd.lite'), inOnly: inOnly ? inOnly.dataset.room : '' }; });
-  const tO = await tileOf(fo, ids.out), tF = await tileOf(fo, ids.full), tL = await tileOf(fo, ids.lite), tI = ids.inOnly ? await tileOf(fo, ids.inOnly) : null;
-  rec('1-2 칸 글자: 상태 단어 + 청소 유형 단어(색만으로 구분하지 않음) · 입실만 있는 방에는 꼬리표 없음', /퇴실 청소$/.test(tO.t) && /^재실 전체재실/.test(tF.t) && /^재실 재실청소/.test(tL.t) && (!tI || !tI.kd), [tO.t, tF.t, tL.t, tI ? tI.t : '(입실만 있는 방 없음)'].join(' / '));
-  rec('1-3 읽어 주는 글(aria-label)에도 같은 단어', /퇴실 청소/.test(tO.a) && !/객실청소/.test(tO.a) && /전체재실/.test(tF.a) && /재실청소/.test(tL.a), tF.a);
-  const bt = await fo.evaluate(() => { const d = document.querySelector('details.lgd'); if (d) d.open = true; return { tiles: [...document.querySelectorAll('.bsec .rt')].map(e => e.textContent + ' ' + e.getAttribute('aria-label')).join(' '), lg: d ? d.textContent : '', lgk: [...document.querySelectorAll('.lgkd .kd')].map(e => e.textContent).join(',') }; });
-  rec('1-4 옛 단어(전체 청소 · 일반 청소)와 "객실청소"가 칸에 없음 · 범례에 청소 유형 3가지(퇴실 청소 · 전체재실 · 재실청소) · 범례에 "청소표의 객실청소" 안내', !OLD.test(bt.tiles) && !/전체 청소|일반 청소/.test(bt.lg) && /청소표의 객실청소/.test(bt.lg) && bt.lgk === '퇴실 청소,전체재실,재실청소', '범례: ' + bt.lgk);
-  await fo.evaluate(() => { document.documentElement.dataset.theme = 'dark'; }); await fo.waitForTimeout(200);
-  const c1d = await chipsOf(fo, '.bsec .rt');
-  rec('1-5 어두운 화면에서도 같은 색 · 검정 글자', okChips(c1d) && c1d.length === c1.length, sum(c1d));
-  await fo.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+  const bt = await fo.evaluate(() => { const d = document.querySelector('details.lgd'); if (d) d.open = true; return { n: document.querySelectorAll('.bsec .rt[data-room]').length, tiles: [...document.querySelectorAll('.bsec .rt')].map(e => e.textContent + ' ' + e.getAttribute('aria-label')).join(' '), lg: d ? d.textContent : '' }; });
+  rec('1-1 현황판 칸: 청소 유형 꼬리표 없음(객실 판 ① — 청소 표기는 「청소 · 재실」로)', bt.n > 0 && c1.length === 0 && !/퇴실 청소|전체재실|재실청소/.test(bt.tiles), `칸 ${bt.n} · 꼬리표 ${c1.length}`);
+  rec('1-4 옛 단어(전체 청소 · 일반 청소 · 객실청소)가 칸 · 범례에 없음 · 범례가 청소 표기는 「청소 · 재실」에서 본다고 안내', !OLD.test(bt.tiles) && !/전체 청소|일반 청소/.test(bt.lg) && /청소 · 재실/.test(bt.lg), bt.lg.replace(/\s+/g, ' ').slice(0, 160));
+
+  // 뒤 시험(4 · 5)에 쓰는 전체재실 방 = 프론트 청소 목록에서 고름(전에는 현황판 칸의 꼬리표에서 골랐다)
+  await go(fo, 'svc'); await fo.waitForTimeout(500);
+  const ids = { full: ((await ctRowsBy(fo, 'stay')).find(x => /\bfull\b/.test(x.kd || '')) || {}).id || '' };
+  rec('1-6 (준비) 청소 목록에서 전체재실 방을 찾음', !!ids.full, ids.full);
 
   // ---------- 2. 프론트 청소 목록 ----------
   await go(fo, 'svc'); await fo.waitForTimeout(500);
@@ -79,7 +76,7 @@ const MEMO = '수건만 교체하고 침구는 주 1회(월요일)만 교체합�
   rec('3-3 재실 청소 완료 뒤: 단계 = 청소 완료(파랑) · 유형 꼬리표는 테두리만(파랑과 겹치지 않음)', !!rA2 && /cs-sok/.test(rA2.stage) && /rgb\(77, 163, 255\)/.test(rA2.stage) && rA2.past && rA2.bg !== BG.lite && rA2.kd === '재실청소', rA2 ? `${rA2.kd} past=${rA2.past} bg=${rA2.bg} · ${rA2.stage}` : '줄 없음');
   await go(hk, 'board'); await hk.waitForTimeout(500);
   const tA = await tileOf(hk, A), tB = await tileOf(hk, B);
-  rec('3-4 현황판 칸: 청소 완료한 재실(파랑) · 청소 X 방에는 유형 꼬리표가 없음', !!tA && !tA.kd && /sg-sok/.test(tA.cls) && /청소 완료/.test(tA.band) && !!tB && !tB.kd, `완료 방 "${tA && tA.t}" 띠 "${tA && tA.band}" · 청소 X 방 "${tB && tB.t}"`);
+  rec('3-4 현황판 칸: 청소 완료한 재실 · 청소 X 방 모두 "투숙 중"만(유형 꼬리표 · 청소 띠 없음)', !!tA && !tA.kd && /\bbs-in\b/.test(tA.cls) && !tA.band && !!tB && !tB.kd, `완료 방 "${tA && tA.t}" · 청소 X 방 "${tB && tB.t}"`);
   rec('3-5 단락 제목(퇴실 청소 · 재실 청소)은 그대로(유형 이름이 아니라 묶음 이름)', /퇴실 청소/.test(h2) && /재실 청소/.test(h2), h2);
 
   // ---------- 4. 객실 상세 · 고정 규칙 상자 ----------
@@ -114,8 +111,8 @@ const MEMO = '수건만 교체하고 침구는 주 1회(월요일)만 교체합�
   // ---------- 6. 휴대폰 폭 ----------
   const { ctx: mctx, page: m } = await open(b, { role: 'hk', time: DAY + 'T10:30:00+09:00', mobile: true });
   await go(m, 'board'); await m.waitForTimeout(500);
-  const fit = await m.evaluate(() => { const bad = []; let n = 0; document.querySelectorAll('.bsec .rt').forEach(e => { const k = e.querySelector('.ts .kd'); if (!k) return; n++; const a = k.getBoundingClientRect(), t = e.getBoundingClientRect(); if (a.right > t.right - 2 || a.width < 20) bad.push(e.dataset.room); }); return { n, bad, doc: document.documentElement.scrollWidth <= innerWidth + 1 }; });
-  rec('6-1 휴대폰 폭: 칸의 청소 유형 꼬리표가 칸 밖으로 나가지 않음 · 화면 가로 넘침 없음', fit.n > 0 && !fit.bad.length && fit.doc, `꼬리표 ${fit.n}개 · 넘친 칸 ${fit.bad.length} · 가로 넘침 없음 ${fit.doc}`);
+  const fit = await m.evaluate(() => { const bad = []; let n = 0; document.querySelectorAll('.bsec .rt').forEach(e => { const k = e.querySelector('.ts .bst') || e.querySelector('.ts .bsd') || e.querySelector('.ts .bsw'); if (!k) return; n++; const a = k.getBoundingClientRect(), t = e.getBoundingClientRect(); if (a.right > t.right - 2 || a.width < 8) bad.push(e.dataset.room); }); return { n, bad, doc: document.documentElement.scrollWidth <= innerWidth + 1 }; });
+  rec('6-1 휴대폰 폭: 칸의 상태 글자 · 꼬리표 · 입실 가능 점이 칸 밖으로 나가지 않음 · 화면 가로 넘침 없음(객실 판 ①)', fit.n > 0 && !fit.bad.length && fit.doc, `꼬리표 ${fit.n}개 · 넘친 칸 ${fit.bad.length} · 가로 넘침 없음 ${fit.doc}`);
   await go(m, 'svc'); await m.waitForTimeout(500);
   const c6 = await chipsOf(m, '.srow .sh');
   rec('6-2 휴대폰 키핑 청소 줄: 같은 꼬리표 · 같은 색', okChips(c6), sum(c6));

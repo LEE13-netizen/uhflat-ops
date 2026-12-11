@@ -33,9 +33,11 @@ const R = []; const rec = (id, ok, note) => { R.push({ id, ok }); console.log(`[
   const tiles = await p.locator('.rt[data-room]').evaluateAll(es => es.map(e => e.dataset.room));
   rec('알림 누르면 그 객실만', tiles.length === 1 && tiles[0] === defectRoom, `현황판 ${tiles.join(',')} / 정답 ${defectRoom}`);
   await p.screenshot({ path: S + '/shots/board-fo-alert.png' });
-  // 분류 칩
+  // 분류 칩 — 2026-12-10 객실 판 ①: 청소 단계 숫자(청소 중 · 인스펙 대기 · 입실 가능)는 판 위 분류 줄에서 뺐다(「청소 · 재실」에서 봄)
+  const cleanCats = await p.locator('.cats [data-bf="c-cleaning"], .cats [data-bf="c-insp"], .cats [data-bf="c-ready"]').count();
+  rec('분류 줄에 청소 단계 숫자 없음(청소 중 · 인스펙 대기 · 입실 가능)', cleanCats === 0, `${cleanCats}개`);
   await p.locator('.bfline [data-bf]').click().catch(() => {}); await p.waitForTimeout(300);
-  for (const [k, want, name] of [['c-free', frees.length, '밤 공실'], ['c-out', outs.length, '퇴실'], ['c-in', ins.length, '입실 예정'], ['c-stay', stays.length, '재실'], ['c-cleaning', 1, '청소 중'], ['c-insp', 1, '인스펙 대기'], ['c-ready', 5, '입실 가능'], ['c-defect', 1, '시설 하자'], ['c-prev', 0, '어제 미완료(오늘 객실판)']]) {
+  for (const [k, want, name] of [['c-free', frees.length, '밤 공실'], ['c-out', outs.length, '퇴실'], ['c-in', ins.length, '입실 예정'], ['c-stay', stays.length, '재실'], ['c-defect', 1, '시설 하자'], ['c-prev', 0, '어제 미완료(오늘 객실판)']]) {
     const btn = p.locator(`.cats [data-bf="${k}"]`); const lab = (await btn.innerText()).replace(/\s+/g, ' ');
     if (await btn.isDisabled()) { rec(`분류 ${name}`, want === 0 || k === 'c-prev', `${lab} (비활성)`); continue; }
     await btn.click(); await p.waitForTimeout(400);

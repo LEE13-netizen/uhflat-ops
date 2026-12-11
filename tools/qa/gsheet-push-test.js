@@ -7,11 +7,14 @@ const src = fs.readFileSync(path.join(ROOT, 'tools/gsheet-push/Code.gs'), 'utf8'
 const man = JSON.parse(fs.readFileSync(path.join(ROOT, 'tools/gsheet-push/appsscript.json'), 'utf8'));
 let fail = 0; const ok = (c, m) => { console.log((c ? '[PASS] ' : '[FAIL] ') + m); if (!c) fail++; };
 
+// 시각 고정(2026-12-11): 스크립트는 시각에 따라 동작이 바뀐다(175 — 22시 뒤 · 새벽 · 정시). 기본을 낮(서울 2026-12-09 10:00)으로 고정해
+//   run-all을 언제 돌려도 같은 결과가 나게 한다(전에는 실제 시각으로 돌아 22시 뒤 실패). 시각별 동작은 아래 시험이 w.now로 따로 본다.
+const NOW0 = Date.parse('2026-12-09T10:00:00+09:00');
 function world(opt) {
   opt = opt || {};
   const props = {}, cache = {}, log = [], triggers = [];
   const W = {
-    props, cache, log, triggers, ops: [], google: [],
+    props, cache, log, triggers, ops: [], google: [], now: NOW0,
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = String(v); } }) },
     CacheService: { getScriptCache: () => ({ get: k => (k in cache ? cache[k] : null), put: (k, v) => { cache[k] = v; } }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
@@ -149,7 +152,7 @@ ok(rvB.today === '2026-12-09' && rvB.stays.main.rooms['201'] && rvB.stays.main.r
 ok(!/투숙객 이름|4111 1111|7391#|010-1234-5678|AG10001\\n/.test(rvData.raw) && !/note/.test(rvData.raw), '예약표: 메모 원문 · 카드 번호 · 비밀번호 칸 값은 보내지 않음');
 const nHead = w.google.filter(g => /values:batchGet/.test(g.url)).length; w.ops.length = 0; w.google.length = 0; w.syncResv();
 ok(!w.google.some(g => /sheets\.googleapis/.test(g.url)) && !w.ops.some(o => o.b.step === 'data') && /읽기 대기/.test(w.props.RESV_LAST), '읽은 지 10분 안에 또 바뀜: 시트를 열지 않고 다음 확인으로 미룸(대표 결정 07:30)');
-w.props.RESV_READ_AT = String(Date.now() - 11 * 60e3); w.ops.length = 0; w.google.length = 0; w.syncResv();
+w.props.RESV_READ_AT = String(w.now - 11 * 60e3); w.ops.length = 0; w.google.length = 0; w.syncResv();
 ok(nHead === 1 && w.google.filter(g => /values:batchGet/.test(g.url)).length === 0 && w.google.filter(g => /spreadsheets\/RS\?ranges=/.test(g.url)).length === 1, '예약표: 머리 위치는 기억 — 두 번째 실행은 머리 줄을 다시 읽지 않음(시트 읽기 1번)');
 w.status(); ok(w.log.some(l => /예약표\(staging\): 최근 \d+번 평균/.test(l)), 'status: 예약표 실행 시간 따로 보여 줌');
 w = world({ rv: true, rvNochange: true }); w.setup(); w.syncResv();
@@ -162,7 +165,7 @@ ok(f2 && f2.b.code === 'head' && W2.props.RESV_HEAD === 'null', '머리 위치�
 W2.ops.length = 0; W2.props.RESV_READ_AT = '0'; W2.syncResv();
 ok(W2.ops.some(o => o.b.step === 'data'), '다음 실행: 머리를 다시 찾아 정상 반영');
 // 앞 실행이 도는 중이면 건너뜀(청소표 잠금과 따로)
-w = world({ rv: true }); w.setup(); w.props.RESV_RUN = String(Date.now()); w.syncResv();
+w = world({ rv: true }); w.setup(); w.props.RESV_RUN = String(w.now); w.syncResv();
 ok(w.ops.length === 0, '예약표 앞 실행이 도는 중이면 건너뜀(청소표 잠금은 쓰지 않음)');
 w = world({ rv: true }); w.setup(); w.useProd(); w.resvOn(); w.syncResv();
 ok(w.props.OPS_TARGETS === 'staging,prod' && w.ops.filter(o => /gsheet-resv/.test(o.url)).every(o => /vgdavojjtfchdlfzngtk/.test(o.url)), '청소표가 운영이어도 예약표는 시험 DB만(RESV_TARGETS 따로)');
@@ -177,7 +180,7 @@ ok(w.fetchAll === 1 && spl.length === 2 && /fields=sheets\(v\)/.test(spl[0]) && 
 ok(spl.length === 2 && !/fields=sheets\(x\)/.test(spl.join(' ')), '예약표: 새 서버면 테두리 포함 전체 필드(mask)는 쓰지 않음');
 // 하루 실행 시간: 청소표 · 예약표 따로 쌓고, 어림 합계가 75분 넘으면 예약표 간격 15분 · 85분 넘으면 20분
 w.status(); ok(w.log.some(l => /오늘\(서울\) 실행 시간: 청소표 \d+분 · 예약표 \d+분 · 합계 \d+분/.test(l)) && typeof JSON.parse(w.props.USE_DAY).resv === 'number', 'status: 오늘 실행 시간(청소표 · 예약표 따로) · 지금 간격');
-const kd = new Date(Date.now() + 9 * 3600e3), mins = Math.max(60, kd.getUTCHours() * 60 + kd.getUTCMinutes()), day = kd.toISOString().slice(0, 10);
+const kd = new Date(w.now + 9 * 3600e3), mins = Math.max(60, kd.getUTCHours() * 60 + kd.getUTCMinutes()), day = kd.toISOString().slice(0, 10);
 const gapAt = totalMin => { w.props.USE_DAY = JSON.stringify({ d: day, clean: totalMin * 6e4 * mins / 1440, resv: 0 }); w.log.length = 0; w.status(); const m = w.log.join('\n').match(/간격 지금 (\d+)분/); return m && +m[1]; };
 ok(gapAt(50) === 5 && gapAt(74) === 10 && gapAt(80) === 15 && gapAt(88) === 20, '예약표 읽기 간격(결정 175): 하루 합계 어림 50분 → 5분 · 74분 → 10분 · 80분 → 15분 · 88분 → 20분');
 w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff: 예약표만 끔');

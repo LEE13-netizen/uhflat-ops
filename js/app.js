@@ -4262,7 +4262,8 @@
   const ownOf = id => ownGate() ? roomOwn(id) : { k: "mine", who: asgOf(id) };   // 판정 대상이 아니면 지금대로(모두 누를 수 있음)
   const OWN_ACTS = new Set(["hkco", "hkcostart", "start", "cleaned", "done", "undone", "stillin", "ack"]);   // 남의 방에서 막는 청소 단계 단추(서버 0053과 같은 범위 + 확인)
   // [web] 2026-12-11 대표 결정 181 = 가: 담당 없는 방(배정 대기)도 룸메이드는 [이 방 내가 할게요]를 먼저(두 명이 같은 방에 들어가는 것 막음). 148(담당 확인 안 됨 = 꼬리표만)은 그대로
-  const ownTake = o => o.k === "other" || o.k === "none";
+  //   담당 없는 방은 개인 계정 룸메이드만(맡으면 담당이 그 계정으로 정해짐). 공용 PIN 계정 · 로그인 없는 1인 시험판은 "나"가 정해지지 않으므로 146처럼 지금대로 누른다
+  const ownTake = o => o.k === "other" || (o.k === "none" && !!(OPS.Auth && OPS.Auth.kind === "personal"));
   const ownStop = id => { const o = ownOf(id); if (!ownTake(o)) return false; const r0 = boardM().rooms[id];
     flash(o.k === "none" ? `${r0 ? rLabel(r0) + "호는 " : ""}배정 안 된 방입니다. [이 방 내가 할게요]를 먼저 눌러 주세요.` : `${r0 ? rLabel(r0) + "호는 " : ""}${o.who || "다른 직원"}님 담당입니다. [이 방 내가 할게요]를 먼저 눌러 주세요.`); return true; };   // 남의 방이면 안내하고 true(청소 단계 단추 · 인스펙 창이 같이 쓴다)
   const takeBtn = (id, cls) => `<button type="button" class="${cls || "btn sm main"}" data-svc="takeover" data-id="${esc(id)}">이 방 내가 할게요</button>`;

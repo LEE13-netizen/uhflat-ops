@@ -57,7 +57,7 @@ function world(opt) {
           if (b.step === 'data') return res(200, { status: 'ok', n: 1 });
           if (b.step === 'fail') return res(200, { status: 'fail', code: b.code });
         }
-        W.google.push({ url, auth: (o.headers || {}).Authorization });
+        W.google.push({ url, auth: (o.headers || {}).Authorization, method: o.method || 'get' });
         if (opt.tc) {   // 시험 파일(자동 생성 시험 …) — testContacts(결정 189 = 가)
           const du = decodeURIComponent(url);
           if (/drive\/v3\/files\?/.test(url) && du.includes('자동 생성 시험')) return res(200, { files: [{ id: 'T1', name: opt.tcName || '자동 생성 시험 2026-12-09 (색 포함)', modifiedTime: 'm' }] });
@@ -103,7 +103,18 @@ function world(opt) {
   return Object.assign(W, api);
 }
 
-ok(JSON.stringify(man.oauthScopes.slice().sort()) === JSON.stringify(['https://www.googleapis.com/auth/drive.file', 'https://www.googleapis.com/auth/drive.readonly', 'https://www.googleapis.com/auth/script.external_request', 'https://www.googleapis.com/auth/script.scriptapp', 'https://www.googleapis.com/auth/spreadsheets']) && !man.oauthScopes.includes('https://www.googleapis.com/auth/drive'), '구글 권한 5개만(드라이브 읽기 · 스크립트가 만든 파일만 쓰기(01:00 자동 생성, 설계 5-1), 시트 읽기 · 쓰기(결정 189 = 가), 보내기, 실행 예약) — 드라이브 전체 쓰기(drive) 없음');
+ok(JSON.stringify(man.oauthScopes.slice().sort()) === JSON.stringify(['https://www.googleapis.com/auth/drive', 'https://www.googleapis.com/auth/script.external_request', 'https://www.googleapis.com/auth/script.scriptapp', 'https://www.googleapis.com/auth/spreadsheets']), '구글 권한 4개만(드라이브 · 시트 읽기 · 쓰기(2026-12-11 대표 "그럼 더 큰 권한으로 가자" · 결정 189), 보내기, 실행 예약)');
+// 넓은 권한 대신 코드에서 막는다(2026-12-11 Ops 5기): 구글에 쓰는 호출(post · patch · put · delete)은 testContacts · testCopy 안에만 있어야 한다.
+//   그 밖의 post는 OPS 서버로 보내는 post_ 하나뿐. 새 쓰기 함수(01:00 만들기 단계 등)를 넣으면 이 목록을 함께 고치며 검토한다.
+{ const L = src.split('\n'), bad = [];
+  let fn = '';
+  L.forEach((l, i) => { const m = /^function ([A-Za-z0-9_]+)/.exec(l); if (m) fn = m[1];
+    if (/method:\s*'(post|patch|put|delete)'/.test(l) && !['testContacts', 'testCopy', 'post_', 'postRaw_'].includes(fn)) bad.push(fn + ':' + (i + 1)); });
+  ok(!bad.length, '구글 쓰기 호출은 testContacts · testCopy(+ OPS 서버 post_)에만: ' + (bad.join(', ') || '없음'));
+  const tc = src.slice(src.indexOf('function testContacts('), src.indexOf('function testCopy(')), cp = src.slice(src.indexOf('function testCopy('), src.indexOf('// ---- 서버 덜 부르기'));
+  ok(/indexOf\(MAKE_TEST_PREFIX\) === 0/.test(tc) && /\^\\d\{4\} 청소표\$/.test(tc) && /encodeURIComponent\(f\.id\)/.test(tc), 'testContacts: 쓰는 파일 = 이름이 "자동 생성 시험 "으로 시작 · "MMDD 청소표" 꼴 아님인 파일만');
+  const enc = (cp.match(/encodeURIComponent\(([^)]*)\)/g) || []).map(x => x.slice(19, -1)), srcUse = cp.match(/encodeURIComponent\(src\.id\)[^;]*/g) || [];
+  ok(enc.every(x => x === 'id' || x === 'src.id' || x === 'r') && srcUse.length === 1 && /\/copy\?/.test(srcUse[0]), 'testCopy: 원본(src)은 복사 원본으로만, 지우기 · 휴지통은 방금 만든 복사본(id)만: ' + enc.join(',')); }
 ok(!/supabase\.co\/(rest|auth)|service_role|SYNC_SECRET\s*=\s*['"][0-9a-f]{16}/i.test(src), '스크립트에 비밀 · DB 직접 주소 없음(서버 함수 주소만)');
 
 let w = world();
@@ -240,13 +251,17 @@ w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff
   const t2 = world({ rv: true, tc: true, tcName: '1209 청소표' }); t2.setup(); t2.testContacts();
   ok(/국내 1 · 해외 0/.test(t.log.slice(-1)[0]) && /없음 1/.test(t.log.slice(-1)[0]), '로그는 건수만(국내 · 해외 · 아이디 · 없음 · 수단): ' + t.log.slice(-1)[0]);
   ok(!t2.bu, '이름이 "자동 생성 시험 "으로 시작하지 않으면 쓰지 않음(실제 청소표 보호)'); }
-// ---- testCopy(2026-12-11 설계 5-1): 좁은 권한(drive.readonly + drive.file)으로 복사되는지 대표가 1번 확인 ----
+// 청소표 · 예약표 연동(5분 실행)은 구글에 읽기만 한다 — 넓은 drive 권한이어도 쓰기 호출 0
+{ const a = world(); a.setup(); a.useProd(); a.sync(); const b = world({ rv: true }); b.setup(); b.resvUseProd(); b.syncResv();
+  const w = a.google.concat(b.google).filter(g => g.method !== 'get');
+  ok(a.google.length > 0 && b.google.length > 0 && !w.length, '연동(sync · syncResv)은 구글 읽기만(쓰기 호출 ' + w.length + ')'); }
+// ---- testCopy(2026-12-11 설계 5-1): 실제 청소표 복사가 되는지 대표가 1번 확인(권한 = drive, 대표 결정 변경) ----
 { const t = world({ cp: 'ok' }); t.setup(); t.ops.length = 0; t.testCopy();
   const cpy = t.cp.find(x => /\/copy\?/.test(x.url)), body = cpy && JSON.parse(cpy.body);
   ok(cpy && /files\/R1\/copy/.test(cpy.url) && body.parents[0] === 'TF' && /^자동 생성 시험 복사 확인 /.test(body.name) && !/\d{4}-\d{2}-\d{2}/.test(body.name) && !/^\d{4} 청소표$/.test(body.name), '복사 시험: 실제 청소표(사본 아님) → 시험 폴더, 이름은 날짜 꼴 · "MMDD 청소표" 꼴 아님');
   ok(t.cp.some(x => /C1\/values:batchClear/.test(x.url) && /A13:Z300/.test(x.body) && /A11:Z11/.test(x.body)) && !t.cp.some(x => /R1/.test(x.url) && x.method !== 'get' && !/\/copy\?/.test(x.url)) && t.ops.length === 0, '복사 시험: 복사본만 13행 아래 · 11행 지움 · 원본은 고치지 않음 · OPS 서버 안 부름');
-  ok(/남은 칸 0 — 좁은 권한으로 01:00 자동 생성 가능/.test(t.log.slice(-1)[0]), '복사 시험: 성공 줄 ' + t.log.slice(-1)[0]);
-  const d = world({ cp: 'deny' }); d.setup(); d.testCopy(); ok(/복사 실패 404 notFound/.test(d.log.slice(-1)[0]), '복사 시험: 권한이 모자라면 응답 번호 · 이유만 남김');
+  ok(/남은 칸 0 — 01:00 자동 생성 가능/.test(t.log.slice(-1)[0]), '복사 시험: 성공 줄 ' + t.log.slice(-1)[0]);
+  const d = world({ cp: 'deny' }); d.setup(); d.testCopy(); ok(/복사 실패 404 notFound/.test(d.log.slice(-1)[0]), '복사 시험: 복사가 안 되면 응답 번호 · 이유만 남김');
   const l = world({ cp: 'left' }); l.setup(); l.testCopy(); ok(/남은 칸 1 → 복사본 휴지통 200/.test(l.log.slice(-1)[0]) && l.cp.some(x => x.method === 'patch' && /C1/.test(x.url)) && !l.log.join(' ').includes('010-0000'), '복사 시험: 지운 뒤 값이 남으면 복사본을 휴지통으로 · 로그에 값 없음'); }
 console.log(fail ? '보내기 스크립트 시험: 실패 ' + fail : '보내기 스크립트 시험: 통과');
 process.exit(fail ? 1 : 0);

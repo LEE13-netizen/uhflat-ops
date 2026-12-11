@@ -218,8 +218,10 @@ function testContacts() {
   var res = UrlFetchApp.fetch(base + '/values:batchUpdate', { method: 'post', contentType: 'application/json', payload: JSON.stringify({ valueInputOption: 'RAW', data: data }), headers: tok.headers, muteHttpExceptions: true });
   console.log('「' + f.name + '」 연락처 넣기: 응답 ' + res.getResponseCode() + ' · 방 ' + n.rooms + ' · 번호 넣음: 국내 ' + n.dom + ' · 해외 ' + n.intl + '(두 개 ' + n.two + ') · 아이디/이메일만 ' + n.idOnly + ' · 없음 ' + n.none + ' · 수단 ' + (Object.keys(n.via).map(function (v) { return v + ' ' + n.via[v]; }).join(', ') || '없음') + ' · ' + (Date.now() - t0) + 'ms');
 }
-// ---- 시험: 01:00 자동 생성의 "전날 청소표 복사"가 좁은 권한으로 되는지(2026-12-11, 설계 5-1 · Ops 5기) ----
-//   권한 = drive.readonly(원본 읽기) + drive.file(스크립트가 만든 파일만) — 넓은 drive 권한은 쓰지 않는다. 이 둘로 복사가 되는지는 구글 문서상 추론이라 실제로 1번 확인한다.
+// ---- 시험: 01:00 자동 생성의 "전날 청소표 복사"가 되는지(2026-12-11, 설계 5-1 · Ops 5기) ----
+//   권한(2026-12-11 대표 결정 변경, 원문 "그럼 더 큰 권한으로 가자" — Ops 5기 전달): 드라이브 전체(drive). 승인 1번으로 복사가 확실히 되게.
+//   대신 구글에 쓰는 곳은 코드에서 막는다: 쓰기는 testContacts(「자동 생성 시험 …」 파일) · testCopy(방금 만든 복사본)뿐, 실제 "MMDD 청소표" · 예약표는 쓰지 않는다,
+//   휴지통 보내기는 방금 만든 복사본만 — tools/qa/gsheet-push-test.js가 코드 전체를 훑어 확인한다(정해진 함수 밖에서 구글 쓰기가 생기면 실패).
 //   하는 일: 가장 최근 "MMDD 청소표"(실제 청소표, 읽기만) → 시험 폴더(가장 최근 「자동 생성 시험 …」 파일이 있는 폴더)로 복사
 //   → 바로 13행 아래 · 11행 값을 모두 지움(손님 연락처 · 비번 · 담당이 시험 파일에 남지 않게) → 지운 칸이 비었는지 확인. 로그는 응답 번호 · 건수만.
 //   복사본 이름 "자동 생성 시험 복사 확인 HHmm"(날짜 꼴 없음 → testContacts가 고르지 않음, "MMDD 청소표" 꼴 아님 → 청소표 연동이 읽지 않음).
@@ -235,7 +237,7 @@ function testCopy() {
   var cp = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(src.id) + '/copy?supportsAllDrives=true&fields=id', { method: 'post', contentType: 'application/json', payload: JSON.stringify({ name: nm, parents: [tf.parents[0]] }), headers: H, muteHttpExceptions: true });
   var c1 = cp.getResponseCode(), why = '';
   if (c1 !== 200) { try { var e = JSON.parse(cp.getContentText()).error || {}; why = String(((e.errors || [])[0] || {}).reason || e.status || '').replace(/[^A-Za-z_]/g, '').slice(0, 40); } catch (x) {}
-    console.log('복사 시험: 복사 실패 ' + c1 + (why ? ' ' + why : '') + ' — 지금 권한(drive.readonly + drive.file)으로는 복사가 안 됨. Ops에 이 줄을 보내 주세요'); return; }
+    console.log('복사 시험: 복사 실패 ' + c1 + (why ? ' ' + why : '') + ' — 복사가 안 됨(공유 드라이브 역할 확인 필요). Ops에 이 줄을 보내 주세요'); return; }
   var id = JSON.parse(cp.getContentText()).id, base = 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(id);
   var rg = ["'청소표(본관)'!A13:Z300", "'청소표(신관)'!A13:Z300", "'청소표(본관)'!A11:Z11", "'청소표(신관)'!A11:Z11"];
   var cl = UrlFetchApp.fetch(base + '/values:batchClear', { method: 'post', contentType: 'application/json', payload: JSON.stringify({ ranges: rg }), headers: H, muteHttpExceptions: true });
@@ -247,7 +249,7 @@ function testCopy() {
   if (left !== 0) {
     var tr = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id) + '?supportsAllDrives=true', { method: 'patch', contentType: 'application/json', payload: JSON.stringify({ trashed: true }), headers: H, muteHttpExceptions: true });
     console.log('복사 시험: 복사 200 · 지우기 ' + cl.getResponseCode() + ' · 남은 칸 ' + left + ' → 복사본 휴지통 ' + tr.getResponseCode() + ' — Ops에 이 줄을 보내 주세요'); return; }
-  console.log('복사 시험: 복사 200 · 지우기 200 · 남은 칸 0 — 좁은 권한으로 01:00 자동 생성 가능(「' + nm + '」, 시험 폴더) · ' + (Date.now() - t0) + 'ms');
+  console.log('복사 시험: 복사 200 · 지우기 200 · 남은 칸 0 — 01:00 자동 생성 가능(「' + nm + '」, 시험 폴더) · ' + (Date.now() - t0) + 'ms');
 }
 // ---- 서버 덜 부르기(2026-12-10, 하루 실행 한도 90분 — Ops 지시 A · 대표 결정 172) ----
 //   A: 드라이브에서 본 파일(id · 수정 시각)이 지난번과 같고 마지막으로 서버에 알린 지 8분이 안 됐으면 OPS 서버를 부르지 않는다.

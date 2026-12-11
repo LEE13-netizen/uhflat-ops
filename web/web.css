@@ -2268,3 +2268,15 @@ header{background:color-mix(in srgb,var(--card) 80%,transparent);-webkit-backdro
 .sk.ours.bs-in{box-shadow:inset 3px 0 0 var(--accent)}.sk.ours.bs-out{box-shadow:inset 3px 0 0 var(--outc)}.sk.ours.bs-free.bsr{box-shadow:inset 3px 0 0 var(--ok)}
 .rt.rt[class*=" bs-"]::after{display:none}
 .sk.ours.bs-vac{background-image:repeating-linear-gradient(-45deg,transparent 0 6px,var(--soft) 6px 8px)}.sk.ours.bs-vac small,.pr.bs-vac text.sy{font-weight:800}   /* 오늘 밤 비는 방(프론트 · 관리) — 좁은 칸도 같은 빗금 */   /* 예전 청소 단계 띠 자리(아래 회색 줄) — 판에서는 청소 표기를 뺐다 */
+/* [web] 2026-12-12 재실 안내를 청소 · 재실 표 안으로(대표 지시 12/11): 표 위 한 줄 + 줄마다 「안내」 칸 */
+.ctnote{margin:6px 0 4px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.ctnote.late{border-left:4px solid var(--warn)}
+.ctnote .ctnt{font-size:14px}.ctnote .sub{margin:4px 0}.ctnote .okline{margin:4px 0;font-weight:700;color:var(--ok)}
+.ctnote .notevia{margin:4px 0}
+table.ct td.ctnc{white-space:nowrap}
+table.ct .noteb1{min-height:44px;padding:0 12px}
+table.ct .notect{display:inline;margin-right:4px;font-size:12px}
+table.ct .notes1{display:inline;border:0;padding:0;font-size:12px;color:var(--ok);font-weight:700}
+table.ct .noteoff{font-size:12px;color:var(--muted);margin-right:2px}
+table.ct .notex,table.ct .ctnc .lnk,.ctnm .lnk{min-height:44px;padding:0 8px}
+.ctnm{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap}

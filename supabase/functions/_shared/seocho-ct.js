@@ -926,8 +926,25 @@ any = true;
 }
 return any;
 }
+// [web] 2026-12-11 청소표 객실구분 꼴로 줄이기(결정 115 · 대표 지적 "1Ct정리" — 청소표에 객실구분 글자가 없을 때만 쓴다).
+//   본관 "1C type. FLAT STUDIO+ (2인실)…" → "C(2인실)"(인실 글자가 없으면 타입 기본 인실), 신관 "[New Wings] Studio Double 2인" → "SD 2인". 모르면 원래 글자.
+//   화면(js/app.js 「청소 · 재실」 표 타입 칸)과 내일 청소표 자동 생성(서버 clean-make-core)이 같은 이 함수 하나를 쓴다(원칙 4)
+function typeLabel(type, b) {   // 혼자 쓰는 함수(모듈 위쪽 도우미 · 상수를 쓰지 않음 — 서버 묶음이 이 함수만 잘라 쓸 수 있게)
+const MAIN_CAP = { "A": 4, "B-1": 4, "B": 2, "C": 2, "D": 2 };
+const t = String(type == null ? "" : type).trim();
+if (!t) return "";
+if (b === "main") {
+const m = /^1\s*(A|B-1|B|C|D)\s*type/i.exec(t);
+if (!m) return t;
+const k = m[1].toUpperCase(), n = /\((\d)\s*인실\)/.exec(t);
+return k + "(" + (n ? n[1] : MAIN_CAP[k]) + "인실)";
+}
+const a = /\]\s*([A-Za-z]+)\s+([A-Za-z]+)\s+(\d)\s*인/.exec(t);
+return a ? a[1][0].toUpperCase() + a[2][0].toUpperCase() + " " + a[3] + "인" : t;
+}
 return {
 stayStart: stayStart,
+typeLabel: typeLabel,
 stayEnd: stayEnd,
 readMonthBorders: readMonthBorders,
 readStays: readStays,

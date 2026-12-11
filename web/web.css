@@ -1619,6 +1619,7 @@ body.fsimple .undobar{left:12px;right:12px;transform:none;max-width:none;justify
 .fsunk{font-size:13px;font-weight:700;color:var(--muted);border:1px dashed currentColor;border-radius:6px;padding:1px 6px}
 .asgap{margin:6px 0 12px;padding:8px 12px;border-radius:10px;background:var(--soft);color:var(--ink);font-size:14px}
 .asgap b{color:var(--warn)}
+.asgmatchs{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px}.asgmatch{display:inline-flex;align-items:center;gap:6px;font-weight:600}.asgmatch select{min-height:36px;max-width:200px}   /* 2026-12-11 청소표 이름 → 계정 [맞추기] */
 .fsi{min-width:0;display:grid;gap:4px}
 .fsl{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px}
 .fsn{font-size:28px;line-height:1.05;font-weight:700;letter-spacing:-.5px;white-space:nowrap}

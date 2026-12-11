@@ -4261,14 +4261,18 @@
   }
   const ownOf = id => ownGate() ? roomOwn(id) : { k: "mine", who: asgOf(id) };   // 판정 대상이 아니면 지금대로(모두 누를 수 있음)
   const OWN_ACTS = new Set(["hkco", "hkcostart", "start", "cleaned", "done", "undone", "stillin", "ack"]);   // 남의 방에서 막는 청소 단계 단추(서버 0053과 같은 범위 + 확인)
-  const ownStop = id => { const o = ownOf(id); if (o.k !== "other") return false; const r0 = boardM().rooms[id]; flash(`${r0 ? rLabel(r0) + "호는 " : ""}${o.who || "다른 직원"}님 담당입니다. [이 방 내가 할게요]를 먼저 눌러 주세요.`); return true; };   // 남의 방이면 안내하고 true(청소 단계 단추 · 인스펙 창이 같이 쓴다)
+  // [web] 2026-12-11 대표 결정 181 = 가: 담당 없는 방(배정 대기)도 룸메이드는 [이 방 내가 할게요]를 먼저(두 명이 같은 방에 들어가는 것 막음). 148(담당 확인 안 됨 = 꼬리표만)은 그대로
+  //   담당 없는 방은 개인 계정 룸메이드만(맡으면 담당이 그 계정으로 정해짐). 공용 PIN 계정 · 로그인 없는 1인 시험판은 "나"가 정해지지 않으므로 146처럼 지금대로 누른다
+  const ownTake = o => o.k === "other" || (o.k === "none" && !!(OPS.Auth && OPS.Auth.kind === "personal"));
+  const ownStop = id => { const o = ownOf(id); if (!ownTake(o)) return false; const r0 = boardM().rooms[id];
+    flash(o.k === "none" ? `${r0 ? rLabel(r0) + "호는 " : ""}배정 안 된 방입니다. [이 방 내가 할게요]를 먼저 눌러 주세요.` : `${r0 ? rLabel(r0) + "호는 " : ""}${o.who || "다른 직원"}님 담당입니다. [이 방 내가 할게요]를 먼저 눌러 주세요.`); return true; };   // 남의 방이면 안내하고 true(청소 단계 단추 · 인스펙 창이 같이 쓴다)
   const takeBtn = (id, cls) => `<button type="button" class="${cls || "btn sm main"}" data-svc="takeover" data-id="${esc(id)}">이 방 내가 할게요</button>`;
   // 키핑 부서장 알림(148 = 가, 설계 4-4): 오늘 청소표 담당 이름 중 어느 활성 키핑 계정과도 안 맞는 이름 · 오늘 청소표에 없는 키핑 계정
   function asgNameGap() {
     const acc = hkAccts(); if (!acc) return null;
     const dd = dayDoc(st.rdate), sheet = new Set(); Object.values((dd && dd.assign) || {}).forEach(v => splitNames(v).forEach(n => sheet.add(n)));
-    const noAcc = [...sheet].filter(n => !acc.some(a => acctHas(a, n))), noSheet = acc.filter(a => ![...sheet].some(n => acctHas(a, n))).map(a => a.name);
-    return { noAcc, noSheet, sheetN: sheet.size };
+    const noAcc = [...sheet].filter(n => !acc.some(a => acctHas(a, n))), noSheetA = acc.filter(a => ![...sheet].some(n => acctHas(a, n)));
+    return { noAcc, noSheet: noSheetA.map(a => a.name), noSheetA, sheetN: sheet.size };
   }
   function asgNames() {
     const set = new Set, dd = dayDoc(st.rdate);
@@ -4394,7 +4398,26 @@
     if (!asgBoss() || st.rdate !== OPS.ymd(Date.now())) return "";
     const g = asgNameGap(); if (!g || !g.noAcc.length) return "";
     const show = g.noAcc.slice(0, 5).map(esc).join(" · ") + (g.noAcc.length > 5 ? ` 외 ${g.noAcc.length - 5}` : "");
-    return `<p class="asgap" role="status"><b>청소표 이름 중 계정 없는 이름 ${g.noAcc.length}개</b>${g.noSheet.length ? ` · 오늘 청소표에 없는 키핑 계정 ${g.noSheet.length}개` : ""}<br><span data-noi18n>${show}</span> — 이 이름의 방은 룸메이드 화면에 "담당 확인 안 됨"으로 보이고 누구나 누를 수 있습니다. 맞추기: 「직원 관리」 → 그 직원 [정보 수정] → <b>청소표 이름</b>에 위 이름 그대로 적기</p>`;
+    const head = `<b>청소표 이름 중 계정 없는 이름 ${g.noAcc.length}개</b>${g.noSheet.length ? ` · 오늘 청소표에 없는 키핑 계정 ${g.noSheet.length}개` : ""}`;
+    // [web] 2026-12-11 대표 지시(09:15 UTC "룸메이드 배정 청소표 반영 시 그대로 아이디에 맞게 모두 배정 자동으로 되어야해"): 그 자리에서 [맞추기]
+    //   이름마다 계정을 1번 고르면 그 계정의 청소표 이름(0053 · 결정 147)에 저장 → 같은 이름의 방이 그 계정 담당으로 바로 보인다(다음 청소표부터도 자동).
+    //   저장은 기존 서버 함수 staff-admin(부서장 = 자기 부서 · OWNER만, 바꾼 기록 남음) — DB 변경 없음. 고를 계정 = 오늘 청소표에 이름이 없는 키핑 계정
+    if (asgMatchOk() && g.noSheetA.some(a => a.uid)) {
+      const opts = g.noSheetA.filter(a => a.uid).map(a => `<option value="${esc(a.uid)}">${esc(a.name)}${a.clean ? ` (지금 청소표 이름: ${esc(a.clean)})` : ""}</option>`).join("");
+      const rows = g.noAcc.map(n => `<label class="asgmatch"><span data-noi18n>${esc(n)}</span> → <select data-asgmatch="${esc(n)}"><option value="">계정 고르기</option>${opts}</select></label>`).join("");
+      return `<div class="asgap" role="status">${head}<br>아래에서 이름마다 그 사람의 계정을 고르면 바로 맞춰집니다(다음 청소표부터도 자동). 계정이 없는 사람은 「직원 관리」에서 계정을 만든 뒤 고릅니다.<div class="asgmatchs">${rows}</div></div>`;
+    }
+    return `<p class="asgap" role="status">${head}<br><span data-noi18n>${show}</span> — 이 이름의 방은 룸메이드 화면에 "담당 확인 안 됨"으로 보이고 누구나 누를 수 있습니다. 맞추기: 「직원 관리」 → 그 직원 [정보 수정] → <b>청소표 이름</b>에 위 이름 그대로 적기</p>`;
+  }
+  // [맞추기] 저장은 staff-admin을 부를 수 있는 사람만(OWNER · 키핑 부서장). 그 밖(관리자 등)은 지금처럼 안내 글
+  const asgMatchOk = () => !!(OPS.Auth && OPS.callFn && OPS.Auth.kind === "personal" && (OPS.Auth.owner || OPS.headOf("HK")));
+  async function asgMatch(name, uid) {
+    const a = (st.rosterU || []).find(u => u.uid === uid); if (!a || !name) return;
+    if (a.clean && !confirm(`${a.name} 계정의 청소표 이름이 지금 "${a.clean}"입니다. "${name}"(으)로 바꿀까요?`)) { render(); return; }
+    const r = await OPS.callFn("staff-admin", { action: "update", user_id: uid, clean_name: name });
+    if (!r || r.status !== 200) { flash("맞추지 못했습니다: " + ((r && r.data && r.data.error) || "다시 시도해 주십시오.")); render(); return; }
+    a.clean = name; flash(`✓ "${name}" = ${a.name} 계정으로 맞췄습니다 → 그 방들이 ${a.name} 담당으로 보입니다.`);
+    await loadRoster(); render();
   }
   function asgBoardView() {
     const M = boardM(), b = multiB() ? st.svcB : "", bn = b ? bName(b) : "", ok = asgBOk(b);
@@ -4574,6 +4597,7 @@
   document.addEventListener("change", e => {
     if (e.target.id === "hkMeSel") { mem.set("hkMe", e.target.value); mem.set("hkMine", "1"); if (multiB() && !mem.get("rb:HK", "")) { const b = mineB(); if (b) setRb(b, false); } render(); return; }
     const a = e.target.closest && e.target.closest("select[data-asg]"); if (a) asgSet(a.dataset.asg, a.value);
+    const m = e.target.closest && e.target.closest("select[data-asgmatch]"); if (m && m.value) asgMatch(m.dataset.asgmatch, m.value);
   });
   // [web] 누른 버튼 옆 입력칸 값(객실 상세와 목록에 같은 id가 동시에 있을 수 있어서 버튼 기준으로 찾는다)
   // ---------- [web] 시간 입력(한 곳에서 관리) ----------
@@ -5493,7 +5517,7 @@
   function roomStepper(x, r) {
     if (!x) return `<div class="stepw"><p class="sub" style="margin:0">${esc(st.rdate.slice(5).replace("-", "/"))} 이 객실은 청소 대상이 아닙니다(공실·입실만).</p></div>`;
     const s = x.s || {}, role = st.role, mg = OPS.isMgr(role), fo = role === "FO" || mg, id = x.id;
-    const own = ownOf(id), other = own.k === "other" && !s.done && !(x.type === "out" && s.ext), hk = (role === "HK" || mg) && !other;   // [web] 2026-12-09 결정 146: 남의 방은 단계 단추 대신 [이 방 내가 할게요]
+    const own = ownOf(id), other = ownTake(own) && !s.done && !(x.type === "out" && s.ext), hk = (role === "HK" || mg) && !other;   // [web] 2026-12-09 결정 146: 남의 방은 단계 단추 대신 [이 방 내가 할게요]
     const btn = (act, label, main, extra) => `<button type="button" class="btn ${main ? "main big" : "sm"}" data-svc="${act}" data-id="${esc(id)}"${extra || ""}>${esc(label)}</button>`;
     let steps, cur, next = "", side = [], note = "", rqEd = false;
     if (x.type === "out") {
@@ -5521,7 +5545,7 @@
       else if (cur === "todo") { note = s.reply && s.reply.window ? "요청 시간 " + s.reply.window : ""; if (hk) next = btn("done", kindName(x.kind) + " 끝 → 청소 완료", true); if (fo && !rqEd) side.unshift(`<button type="button" class="btn sm" data-stepreq="${esc(id)}">${s.reply ? "요청 고치기" : "청소 요청 입력"}</button>`); }
       else { if (hk) side.push(btn("undone", "청소 완료 취소")); if (fo && !rqEd) side.push(`<button type="button" class="btn sm" data-stepreq="${esc(id)}">요청 고치기</button>`); }
     }
-    if (other) { next = takeBtn(id, "btn main big"); note = `${own.who || "다른 직원"}님 담당 방입니다. 대신 하려면 [이 방 내가 할게요]를 누르세요 — 원래 담당과 부서장에게 보이고 기록이 남습니다.`; }
+    if (other) { next = takeBtn(id, "btn main big"); note = own.k === "none" ? "배정 안 된 방입니다. 청소하려면 [이 방 내가 할게요]를 누르세요 — 담당이 나로 정해지고 부서장에게 보이고 기록이 남습니다." : `${own.who || "다른 직원"}님 담당 방입니다. 대신 하려면 [이 방 내가 할게요]를 누르세요 — 원래 담당과 부서장에게 보이고 기록이 남습니다.`; }
     else if (own.k === "unknown" && ownGate()) note = (note ? note + " · " : "") + `담당 확인 안 됨(${own.who}) — 청소표 이름과 맞는 계정이 없습니다.`;
     // [web] 2026-12-03 키핑이 현장에서 손님 요청(청소 추가·종류 변경·VIP 등)을 들으면 프론트에 업무로 전달 → 프론트가 반영
     if (role === "HK") side.push(`<button type="button" class="btn sm" id="roomToFo" title="청소 종류·재실 요청·VIP는 프론트가 정합니다">손님 요청 → 프론트에 전달</button>`);
@@ -7409,7 +7433,7 @@
     const fresh = fsFresh.has(x.id), fat = fresh ? tAt(s.asg) : "";
     let btn, state = "", cls = need ? "new" : "";
     const own = ownOf(x.id);   // [web] 2026-12-09 결정 146 · 148
-    if (own.k === "other" && !s.done && !(x.type === "out" && s.ext)) { cls = "other"; state = `<b class="fsst">👤 <span data-noi18n>${esc(own.who)}</span> 담당</b>`; btn = takeBtn(x.id, "fsgo"); }
+    if (ownTake(own) && !s.done && !(x.type === "out" && s.ext)) { cls = "other"; state = own.k === "none" ? `<b class="fsst">👤 담당 없는 방</b>` : `<b class="fsst">👤 <span data-noi18n>${esc(own.who)}</span> 담당</b>`; btn = takeBtn(x.id, "fsgo"); }
     else if (blk) { cls = blk.k === "fix" ? "fix" : "no"; state = `<b class="fsst">${blk.k === "fix" ? "🔧" : "⛔"} ${esc(blk.t)}${blk.at ? ` · <span data-noi18n>${esc(blk.at)}</span> 이후 가능` : ""}</b>`; btn = blk.k === "no" && !blk.sent ? still : ""; }
     else if (x.type === "out" && !s.co) { cls = cls || "wait"; state = `<b class="fsst">⏳ 기다림</b>`; btn = B("hkcostart", "손님 나감 ▶ 시작", "wait") + still; }
     else if (x.type === "out") btn = !s.start ? B("start", "▶ 시작") : !s.cleaned ? B("cleaned", "✔ 끝")

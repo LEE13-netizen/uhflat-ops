@@ -65,10 +65,11 @@ async function step(id, fn) { if (process.env.ONLY && !new RegExp(process.env.ON
   });
   await step('A4 프론트가 입실 가능을 알아차리는가', async () => {
     await as('fo', '2026-12-02T10:20:00+09:00');
-    const tile = await cur.locator('[data-room="main-206"]').first().innerText();
+    // 2026-12-10 객실 판 ①: 입실 가능 = 공실 칸의 초록 점(.bsd.ok) + 읽어 주는 글 "입실 가능"(칸 글자에는 "공실"만)
+    const el = cur.locator('[data-room="main-206"]').first(), tile = (await el.innerText()) + ' ' + ((await el.getAttribute('aria-label')) || '') + (await el.locator('.bsd.ok').count() ? ' [초록 점]' : '');
     await menu('svc');
     const t = await viewText();
-    rec('A4 프론트가 입실 가능을 알아차리는가', /입실 가능/.test(tile) ? 'PASS' : 'FAIL', `현황판 칸: "${tile.replace(/\s+/g, ' ').slice(0, 40)}" · 청소·재실에 "입실 가능 확인" 버튼 ${/입실 가능 확인/.test(t) ? '있음' : '없음'}`);
+    rec('A4 프론트가 입실 가능을 알아차리는가', /입실 가능/.test(tile) && /\[초록 점\]/.test(tile) ? 'PASS' : 'FAIL', `현황판 칸: "${tile.replace(/\s+/g, ' ').slice(0, 90)}" · 청소·재실에 "입실 가능 확인" 버튼 ${/입실 가능 확인/.test(t) ? '있음' : '없음'}`);
   });
 
   // ===== B. 청소 중 시설 문제 → 시설 → 완료 → 객실 상태 =====

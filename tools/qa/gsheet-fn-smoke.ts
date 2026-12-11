@@ -203,6 +203,8 @@ console.log("[참고] 변경 없음 경로(plan + file) 서버 처리 평균 " +
   MKS.yDate = null; MKS.svc = [];
   Deno.env.set("GDRIVE_CLEAN_MAKE_FOLDER", "TESTF"); r = await post({ step: "make", date: tgt, files: [], chains: {} }); Deno.env.delete("GDRIVE_CLEAN_MAKE_FOLDER");
   ok(r.status === "go" && r.test === true && r.folder === "TESTF" && !/^\d{4} 청소표$/.test(r.name), "시험 폴더 설정 → 그 폴더 · \"MMDD 청소표\" 꼴이 아닌 이름(청소표 연동이 읽지 않게): " + r.name);
+  Deno.env.set("GDRIVE_CLEAN_MAKE_FOLDER", "TESTF"); r = await post({ step: "make", date: tgt, files: [fileT], chains: { NEW: chain } }); Deno.env.delete("GDRIVE_CLEAN_MAKE_FOLDER");
+  ok(r.status === "go" && r.test === true, "187: 시험 폴더(그림자 실행)는 손으로 만든 그날 파일이 있어도 만든다(실제 폴더는 held)");
   MKS.resv = Object.assign({}, MKS.resv, { hold_at: new Date().toISOString() }); r = await post({ step: "make", date: tgt, files: [], chains: {} }); MKS.resv.hold_at = null;
   ok(r.status === "held" && last("gsheet_make_mark")!.body.p.code === "hold", "예약표 큰 변화 확인 대기(결정 92) → held");
   r = await post({ step: "made", date: tgt, name: nm, main: 2, annex: 1 });

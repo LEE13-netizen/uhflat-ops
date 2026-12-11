@@ -6,7 +6,8 @@
    4) 만들기 전 확인(4장): 예약표 연동이 30분 안에 성공 · 멈춤/큰 변화 보류 아님 · 그날 파일 없음 · 내일 객실 상태 있음
    손님 이름 · 연락처 · 비번 · 예약번호는 쓰지 않는다. 메모 = 고정 메모(기준표) · 재실 요청 시간만. */
 (function (G) {
-  const KST = 9 * 3600e3, DAY_START = 7, AUTO_HOUR = 3, FRESH_MS = 30 * 60e3, FIRST_ROW = 13;
+  const KST = 9 * 3600e3, DAY_START = 7, AUTO_HOUR = 1,   // 결정 186 = 가(2026-12-11, 대표 원문 "자동생성은 새벽1 시로 고정하자"): 자동 생성 01:00 고정
+    FRESH_MS = 30 * 60e3, FIRST_ROW = 13;
   const kstDate = ms => new Date(ms + KST).toISOString().slice(0, 10);
   const kstHour = ms => new Date(ms + KST).getUTCHours();
   const addDays = (iso, n) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -104,7 +105,7 @@
   }
   // 지금 만들 차례인가. req = 그 날짜의 요청 줄(없으면 null) · exists = 그날 파일 있음
   //   요청 상태: wait(버튼 · 대기) · retry(예약표 확인 안 됨 · 구글 일시 오류 — 다음 실행에 다시) · made(만듦) · held(보류 — 사람 확인 뒤 다시 누름)
-  //   요청(버튼)이 wait · retry면 만들기. 요청 줄이 없어도 한국 03:00~07:00이고 오늘 파일이 없으면 자동(그날 한 번, held면 멈춤)
+  //   요청(버튼)이 wait · retry면 만들기. 요청 줄이 없어도 한국 01:00~07:00이고 오늘 파일이 없으면 자동(결정 186 = 가 · 187 = 가: 야간 프론트가 01:00 전에 손으로 만든 파일이 있으면 만들지 않음)(그날 한 번, held면 멈춤)
   function due(nowMs, req, exists) {
     const date = targetDate(nowMs);
     if (exists) return null;

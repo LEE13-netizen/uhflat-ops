@@ -1,6 +1,6 @@
 // 내일 청소표 자동 생성(0056) 서버 판단 부분 시험 — supabase/functions/_shared/clean-make-core.js
 //   ① 대상 날짜(한국 − 7시간 + 1일) ② 줄 순서 · 쓸 칸이 야간 검수 「청소표 만들기」(seocho-ct generate · tsv)와 같은가(가짜 예약표)
-//   ③ 만들기 전 확인(30분 · 실패 · 보류 · 이미 있음 · 방 없음) ④ 만들 차례(버튼 · 03시 자동 · 보류 뒤 멈춤)
+//   ③ 만들기 전 확인(30분 · 실패 · 보류 · 이미 있음 · 방 없음) ④ 만들 차례(버튼 · 01시 자동 · 보류 뒤 멈춤)
 // 가짜 자료만. 실행: node tools/qa/clean-make-test.js <저장소 뿌리>
 const path = require('path');
 const ROOT = path.resolve(process.argv[2] || path.join(__dirname, '..', '..'));
@@ -84,10 +84,10 @@ ok(M.check({ nowMs: now, resv: fresh, rooms: { 'B1-1': { clean: '' } } }).code =
 // ④ 만들 차례
 ok(JSON.stringify(M.due(K('2026-12-09T23:00:00'), { id: 7, status: 'wait' }, false)) === '{"date":"2026-12-10","why":"req","id":7}', '23시 버튼 요청 대기 → 12/10 만들기');
 ok(M.due(K('2026-12-09T23:00:00'), null, false) === null, '요청 없으면 23시엔 만들지 않음');
-ok(M.due(K('2026-12-10T02:59:00'), null, false) === null && JSON.stringify(M.due(K('2026-12-10T03:01:00'), null, false)) === '{"date":"2026-12-10","why":"auto"}', '03시 전엔 자동 안 함 · 03시 뒤 오늘 파일 없으면 자동');
-ok(M.due(K('2026-12-10T03:01:00'), null, true) === null, '파일이 이미 있으면 자동 안 함(손으로 만든 것 포함)');
-ok(M.due(K('2026-12-10T03:06:00'), { id: 8, status: 'held', auto: true }, false) === null, '보류(held) 뒤에는 다시 자동으로 만들지 않음(사람이 다시 누름)');
-ok(M.due(K('2026-12-10T03:06:00'), { id: 8, status: 'retry', auto: true }, false).why === 'auto', '예약표 확인 안 됨(retry) → 다음 실행에 다시');
+ok(M.due(K('2026-12-10T00:59:00'), null, false) === null && JSON.stringify(M.due(K('2026-12-10T01:01:00'), null, false)) === '{"date":"2026-12-10","why":"auto"}', '186: 01시 전엔 자동 안 함 · 01시 뒤 오늘 파일 없으면 자동');
+ok(M.due(K('2026-12-10T01:01:00'), null, true) === null, '187: 파일이 이미 있으면 자동 안 함(야간 프론트가 손으로 만든 것 포함)');
+ok(M.due(K('2026-12-10T01:06:00'), { id: 8, status: 'held', auto: true }, false) === null, '보류(held) 뒤에는 다시 자동으로 만들지 않음(사람이 다시 누름)');
+ok(M.due(K('2026-12-10T01:06:00'), { id: 8, status: 'retry', auto: true }, false).why === 'auto', '예약표 확인 안 됨(retry) → 다음 실행에 다시');
 ok(M.due(K('2026-12-10T07:10:00'), null, false) === null, '07시 뒤에는 자동 안 함(다음 날 파일 대상)');
 
 // ⑤ 결정 180 = 가(2026-12-11): 전날 전체재실 · 완료라도 메모가 '청소 안 함' 꼴이면 넘김 — 판정은 청소 정산(serviceJudge)과 같은 한 곳

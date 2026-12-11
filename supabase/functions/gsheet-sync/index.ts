@@ -161,7 +161,7 @@ async function makeStep(admin: any, b: any, t0: number) {
   const { data: resv } = await admin.from("sync_state").select("last_ok_at, fail_streak, hold_at").eq("source", "resv").maybeSingle();
   const { data: day } = await admin.from("ops_docs").select("data").eq("col", "roomDays").eq("id", mk.date).maybeSingle();
   const rooms = (day && day.data && day.data.rooms) || {};
-  const ck = MK.check({ nowMs: t0, resv: resv || {}, rooms, exists: inRoot.length > 0 });
+  const ck = MK.check({ nowMs: t0, resv: resv || {}, rooms, exists: !test && inRoot.length > 0 });   // 187 = 가: 손으로 만든 파일이 있으면 만들지 않음 — 시험 폴더(그림자 실행)는 예외로 늘 만든다
   if (!ck.ok) {
     const st = ck.code === "stale" ? "retry" : "held";
     await admin.rpc("gsheet_make_mark", { p: { date: mk.date, status: st, auto, code: ck.code, msg: ck.msg } });
@@ -189,7 +189,7 @@ async function makeStep(admin: any, b: any, t0: number) {
   return { status: "go", date: mk.date, auto, template: Deno.env.get("GDRIVE_CLEAN_TEMPLATE"), test: !!test, folder: test || "",
     name: test ? "자동 생성 시험 " + mk.date : mk.name,   // 시험 폴더에서는 "MMDD 청소표" 꼴이 아니게(청소표 연동이 읽지 않게)
     serial: MK.serialOf(mk.date), writes: MK.writePlan(rows), main: rows.main.length, annex: rows.annex.length, carried: cf.carried.length, carrySrc: cf.src, resv_at: resv && resv.last_ok_at,
-    note: "OPS 자동 생성 · 예약표 " + at + " 기준 · " + (auto ? "자동(새벽 3시)" : "요청") };
+    note: "OPS 자동 생성 · 예약표 " + at + " 기준 · " + (auto ? "자동(새벽 1시)" : "요청") };
 }
 
 // ======== 보내기(push, 기본) ========

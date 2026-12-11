@@ -44,14 +44,16 @@ const prop = { buildings: [{ id: 'B1', name: '본관' }, { id: 'B2', name: '신�
   g[b].forEach(r => { rooms[bid[b] + '-' + r.room] = { stay: r.state, clean: r.kind }; });
 });
 const memos = { main: { '1105': '고정: 수건 2' }, annex: {} };
+// 결정 188 = 가: 본관은 객실청소(당일) → 재실 → 전체 — generate 본관 줄을 그 종류 순서로만 다시 세운 것과 같아야 함(종류 안 순서는 generate 그대로)
+const K188 = { '객실청소': 0, '재실청소': 1, '전체재실': 2 }, gMain = g.main.map((x, i) => [x, i]).sort((a, b) => K188[a[0].kind] - K188[b[0].kind] || a[1] - b[1]).map(a => a[0]);
 const rows = M.rowsOf(rooms, prop, { memos: { 'B1-1105': '고정: 수건 2' } });
 ok(g.main.length === 5 && g.annex.length === 3, '가짜 예약표: generate 줄 수 본관 5 · 신관 3(내일 입실 공실은 줄 없음)');
-ok(rows.main.map(x => x.room).join() === g.main.map(x => x.room).join() && rows.annex.map(x => x.room).join() === g.annex.map(x => x.room).join(),
-  '줄 순서 = generate(본관 재실 → 전체 → 객실청소, 신관 객실청소 → 재실 → 전체, 그 안 UH기준 · 호수): ' + rows.main.map(x => x.room + x.kind[0]).join(' ') + ' / ' + rows.annex.map(x => x.room + x.kind[0]).join(' '));
+ok(rows.main.map(x => x.room).join() === gMain.map(x => x.room).join() && rows.annex.map(x => x.room).join() === g.annex.map(x => x.room).join(),
+  '줄 순서 = 본관 객실청소 → 재실 → 전체(188) · 신관 generate( 객실청소 → 재실 → 전체, 그 안 UH기준 · 호수): ' + rows.main.map(x => x.room + x.kind[0]).join(' ') + ' / ' + rows.annex.map(x => x.room + x.kind[0]).join(' '));
 const plan = M.writePlan(rows);
 const tab = v => v.map(r => r.map(c => (/[\t\n"]/.test(String(c)) ? '"' + String(c).replace(/"/g, '""') + '"' : String(c))).join('\t')).join('\n');
 ok(plan.length === 3 && plan[0].range === "'청소표(본관)'!B13:I17" && plan[1].range === "'청소표(신관)'!B13:D15" && plan[2].range === "'청소표(신관)'!F13:H15", '쓸 칸: 본관 B13:I · 신관 B13:D + F13:H(E 비번 칸 건드리지 않음)');
-ok(tab(plan[0].values) === CT.tsv(g.main, 'main', 0, memos.main), '본관 값 = 야간 검수 붙여 넣기 글(tsv)과 글자까지 같음(고정 메모 포함)');
+ok(tab(plan[0].values) === CT.tsv(gMain, 'main', 0, memos.main), '본관 값 = 야간 검수 붙여 넣기 글(tsv)과 글자까지 같음(고정 메모 포함)');
 ok(tab(plan[1].values) === CT.tsv(g.annex, 'annex', 1, {}) && tab(plan[2].values) === CT.tsv(g.annex, 'annex', 2, {}), '신관 두 덩어리 = tsv 1 · 2부와 같음');
 ok(!JSON.stringify(plan).match(/비번|연락처|010-/), '쓰는 값에 비번 · 연락처 없음');
 const r2 = M.rowsOf(Object.assign({}, rooms, { 'B1-1201': { clean: '객실청소' } }), { buildings: prop.buildings, rooms: Object.assign({}, prop.rooms, { 'B1-1201': Object.assign({}, prop.rooms['B1-1201'], { hid: true }) }) });

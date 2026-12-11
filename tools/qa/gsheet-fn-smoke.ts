@@ -186,7 +186,7 @@ console.log("[참고] 변경 없음 경로(plan + file) 서버 처리 평균 " +
   r = await post({ step: "make", date: tgt, files: [fileT], chains: { NEW: chain } });
   ok(r.status === "held" && last("gsheet_make_mark")!.body.p.code === "exists", "그날 파일이 이미 청소표 폴더에 있음 → 만들지 않음(held · 덮어쓰지 않음)");
   r = await post({ step: "make", date: tgt, files: [Object.assign({}, fileT, { id: "ELSE" })], chains: { ELSE: ["X", "Y", "OTHER"] } });
-  ok(r.status === "go" && r.template === "TPL" && r.name === nm && r.main === 2 && r.annex === 1 && r.writes.length === 3 && r.writes[0].range === "'청소표(본관)'!B13:I14" && r.writes[0].values[0][6] === "재실청소" && r.writes[0].values[0][7] === "고정: 수건 2" && r.writes[0].values[1][0] === "당일", "다른 폴더의 같은 이름은 무시 · 확인 통과 → 양식 · 이름 · 쓸 칸(본관 2줄: 재실 → 객실청소, 고정 메모, 당일) · 신관 1줄");
+  ok(r.status === "go" && r.template === "TPL" && r.name === nm && r.main === 2 && r.annex === 1 && r.writes.length === 3 && r.writes[0].range === "'청소표(본관)'!B13:I14" && r.writes[0].values[0][0] === "당일" && r.writes[0].values[0][6] === "객실청소" && r.writes[0].values[1][6] === "재실청소" && r.writes[0].values[1][7] === "고정: 수건 2", "다른 폴더의 같은 이름은 무시 · 확인 통과 → 양식 · 이름 · 쓸 칸(본관 2줄: 188 객실청소(당일) → 재실, 고정 메모) · 신관 1줄");
   ok(!JSON.stringify(r).match(/비번|연락처|010-/) && /예약표 .* 기준/.test(r.note), "돌려준 것에 비번 · 연락처 없음 · 맨 위 안내(예약표 기준 시각)");
   // 결정 177: 전날 청소표 전체재실 + OPS 완료 기록 없음 → 1105(재실청소)가 전체재실로 넘어감
   const yD = new Date(Date.parse(tgt + "T00:00:00Z") - 864e5).toISOString().slice(0, 10);

@@ -14,7 +14,9 @@
   const fileNameOf = iso => iso.slice(5, 7) + iso.slice(8, 10) + " 청소표";   // clean-sync-core와 같은 규칙
   const SHEET = { main: "청소표(본관)", annex: "청소표(신관)" };
   const KINDS = ["객실청소", "재실청소", "전체재실"];
-  const ORDER = { main: { "재실청소": 0, "전체재실": 1, "객실청소": 2 }, annex: { "객실청소": 0, "재실청소": 1, "전체재실": 2 } };   // generate의 KO · KA
+  // 줄 순서: 신관 = generate(KA) 그대로. 본관 = 결정 188 = 가(2026-12-11, 대표 원문 "188가 189 가"): 객실청소(당일) → 재실 → 전체(실제 1211 청소표 모양) —
+  //   야간 검수 generate(KO = 재실 → 전체 → 객실)와 다름. 종류 안의 순서(UH기준 · 호수)는 그대로
+  const ORDER = { main: { "객실청소": 0, "재실청소": 1, "전체재실": 2 }, annex: { "객실청소": 0, "재실청소": 1, "전체재실": 2 } };
 
   // 12/9 22:00 → 12/10 · 12/10 00:30 → 12/10 · 12/10 03:00 → 12/10 · 12/10 08:00 → 12/11
   function targetDate(nowMs) { return addDays(kstDate(nowMs - DAY_START * 3600e3), 1); }

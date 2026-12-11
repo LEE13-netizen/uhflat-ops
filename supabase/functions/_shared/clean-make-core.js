@@ -26,19 +26,8 @@
   // 청소표 객실구분 글자(결정 115 — 청소표와 똑같이): 1순위 = 가장 최근 청소표의 객실구분(roomDays.cleanType, opt.labels),
   //   없으면 객실 정보 타입(예약표의 긴 이름)을 청소표 꼴로 줄인다 — 본관 "1C type. FLAT STUDIO+ (2인실)…" → "C(2인실)",
   //   신관 "[New Wings] Studio Double⏎2인" → "SD 2인"(2026-12-09 · 12-10 실제 청소표 글자와 같음). 모르면 원래 글자.
-  const MAIN_CAP = { "A": 4, "B-1": 4, "B": 2, "C": 2, "D": 2 };
-  function sheetLabel(type, src) {
-    const t = String(type || "").trim();
-    if (!t) return "";
-    if (src === "main") {
-      const m = /^1\s*(A|B-1|B|C|D)\s*type/i.exec(t);
-      if (!m) return t;
-      const k = m[1].toUpperCase(), n = /\((\d)\s*인실\)/.exec(t);
-      return k + "(" + (n ? n[1] : MAIN_CAP[k]) + "인실)";
-    }
-    const a = /\]\s*([A-Za-z]+)\s+([A-Za-z]+)\s*[\r\n]+\s*(\d)\s*인/.exec(t);
-    return a ? a[1][0].toUpperCase() + a[2][0].toUpperCase() + " " + a[3] + "인" : t;
-  }
+  //   줄이는 규칙은 js/seocho-ct.js typeLabel 한 곳(화면 「청소 · 재실」 표와 같음, 원칙 4) — 서버 묶음에도 그 함수를 함께 넣는다(tools/deploy/gsheet-sync-bundle.js).
+  const sheetLabel = (type, src) => G.OPS.SeochoCT.typeLabel(type, src);
 
   function rowsOf(rooms, prop, opt) {
     opt = opt || {};

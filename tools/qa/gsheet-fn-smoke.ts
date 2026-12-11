@@ -188,6 +188,13 @@ console.log("[참고] 변경 없음 경로(plan + file) 서버 처리 평균 " +
   r = await post({ step: "make", date: tgt, files: [Object.assign({}, fileT, { id: "ELSE" })], chains: { ELSE: ["X", "Y", "OTHER"] } });
   ok(r.status === "go" && r.template === "TPL" && r.name === nm && r.main === 2 && r.annex === 1 && r.writes.length === 3 && r.writes[0].range === "'청소표(본관)'!B13:I14" && r.writes[0].values[0][0] === "당일" && r.writes[0].values[0][6] === "객실청소" && r.writes[0].values[1][6] === "재실청소" && r.writes[0].values[1][7] === "고정: 수건 2", "다른 폴더의 같은 이름은 무시 · 확인 통과 → 양식 · 이름 · 쓸 칸(본관 2줄: 188 객실청소(당일) → 재실, 고정 메모) · 신관 1줄");
   ok(!JSON.stringify(r).match(/비번|연락처|010-/) && /예약표 .* 기준/.test(r.note), "돌려준 것에 비번 · 연락처 없음 · 맨 위 안내(예약표 기준 시각)");
+  // 복사 원본 = 전날 실제 청소표(청소표 폴더 안, 이름 하나일 때만). 다른 폴더의 같은 이름 · 두 개면 양식 파일
+  { const yN = (() => { const d = new Date(Date.parse(tgt + "T00:00:00Z") - 864e5).toISOString().slice(0, 10); return d.slice(5, 7) + d.slice(8, 10) + " 청소표"; })();
+    const yF = { id: "YDAY", name: yN, createdTime: new Date().toISOString(), modifiedTime: new Date().toISOString(), parents: ["M12"] };
+    let q = await post({ step: "make", date: tgt, files: [], yfiles: [yF], chains: { YDAY: chain } });
+    ok(q.status === "go" && q.template === "YDAY" && q.fromYesterday === true, "복사 원본 = 청소표 폴더 안 전날 청소표(" + yN + ")");
+    q = await post({ step: "make", date: tgt, files: [], yfiles: [Object.assign({}, yF, { id: "OUT" })], chains: { OUT: ["X", "Y", "OTHER"] } });
+    ok(q.status === "go" && q.template === "TPL" && q.fromYesterday === false, "다른 폴더의 같은 이름은 원본으로 쓰지 않음 → 양식 파일"); }
   // 결정 177: 전날 청소표 전체재실 + OPS 완료 기록 없음 → 1105(재실청소)가 전체재실로 넘어감
   const yD = new Date(Date.parse(tgt + "T00:00:00Z") - 864e5).toISOString().slice(0, 10);
   MKS.yDate = yD; MKS.ySheet = { "B1-1105": "전체재실" }; MKS.svc = [];

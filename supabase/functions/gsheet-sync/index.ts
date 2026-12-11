@@ -158,6 +158,10 @@ async function makeStep(admin: any, b: any, t0: number) {
   const auto = mk.why === "auto";
   const files = cleanFiles(b.files).filter((f: any) => String(f.name || "").trim() === mk.name);
   const inRoot = files.filter((f: any) => CORE.rootOk(f, (b.chains && Array.isArray(b.chains[f.id]) ? b.chains[f.id] : []).map(String), root));
+  // 복사 원본 = 전날 실제 청소표(2026-12-11, 결정 188 배경 — 조건부 서식 · 머리 칸을 그대로 쓰기 위해). 청소표 폴더 안의 것만. 없으면 양식 파일
+  const yName = MK.fileNameOf(MK.addDays(mk.date, -1));
+  const yIn = cleanFiles(b.yfiles).filter((f: any) => String(f.name || "").trim() === yName && CORE.rootOk(f, (b.chains && Array.isArray(b.chains[f.id]) ? b.chains[f.id] : []).map(String), root));
+  const from = yIn.length === 1 ? yIn[0].id : Deno.env.get("GDRIVE_CLEAN_TEMPLATE");
   const { data: resv } = await admin.from("sync_state").select("last_ok_at, fail_streak, hold_at").eq("source", "resv").maybeSingle();
   const { data: day } = await admin.from("ops_docs").select("data").eq("col", "roomDays").eq("id", mk.date).maybeSingle();
   const rooms = (day && day.data && day.data.rooms) || {};
@@ -186,7 +190,7 @@ async function makeStep(admin: any, b: any, t0: number) {
   const labels = Object.assign({}, (y2 && y2.data && y2.data.cleanType) || {}, (yd && yd.data && yd.data.cleanType) || {});
   const rows = MK.rowsOf(cf.rooms, P, { memos, labels });
   const at = resv && resv.last_ok_at ? new Date(Date.parse(resv.last_ok_at) + 9 * 3600e3).toISOString().slice(5, 16).replace("-", "/").replace("T", " ") : "";
-  return { status: "go", date: mk.date, auto, template: Deno.env.get("GDRIVE_CLEAN_TEMPLATE"), test: !!test, folder: test || "",
+  return { status: "go", date: mk.date, auto, template: from, fromYesterday: yIn.length === 1, test: !!test, folder: test || "",
     name: test ? "자동 생성 시험 " + mk.date : mk.name,   // 시험 폴더에서는 "MMDD 청소표" 꼴이 아니게(청소표 연동이 읽지 않게)
     serial: MK.serialOf(mk.date), writes: MK.writePlan(rows), main: rows.main.length, annex: rows.annex.length, carried: cf.carried.length, carrySrc: cf.src, resv_at: resv && resv.last_ok_at,
     note: "OPS 자동 생성 · 예약표 " + at + " 기준 · " + (auto ? "자동(새벽 1시)" : "요청") };

@@ -181,7 +181,10 @@ async function makeStep(admin: any, b: any, t0: number) {
   const yOk: Record<string, number> = {};
   (refs || []).forEach((r: any) => { if (r.full_ok && String(r.full_ok).slice(0, 10) >= y) yOk[r.room_id] = 1; });
   const cf = MK.carryFull(rooms, (yd && yd.data && yd.data.cleanSheet) || {}, yDone, yOk);
-  const rows = MK.rowsOf(cf.rooms, P, { memos });
+  // 객실구분 = 가장 최근 청소표 글자(결정 115). 전날 문서에 없으면(연동 멈춤 등) 이틀 전까지 본다
+  const { data: y2 } = await admin.from("ops_docs").select("data").eq("col", "roomDays").eq("id", MK.addDays(mk.date, -2)).maybeSingle();
+  const labels = Object.assign({}, (y2 && y2.data && y2.data.cleanType) || {}, (yd && yd.data && yd.data.cleanType) || {});
+  const rows = MK.rowsOf(cf.rooms, P, { memos, labels });
   const at = resv && resv.last_ok_at ? new Date(Date.parse(resv.last_ok_at) + 9 * 3600e3).toISOString().slice(5, 16).replace("-", "/").replace("T", " ") : "";
   return { status: "go", date: mk.date, auto, template: Deno.env.get("GDRIVE_CLEAN_TEMPLATE"), test: !!test, folder: test || "",
     name: test ? "자동 생성 시험 " + mk.date : mk.name,   // 시험 폴더에서는 "MMDD 청소표" 꼴이 아니게(청소표 연동이 읽지 않게)

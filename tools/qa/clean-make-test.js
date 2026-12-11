@@ -100,5 +100,12 @@ ok(M.fullOk(LD, 'main', '1') && !M.fullOk(LD, 'main', '2') && !M.fullOk(LD, 'mai
   '180: 끝낸 것으로 보는 방 = 전체재실 + 완료 칸 + 정산 인정 — 완료인데 메모가 청소 안 함(2) · 완료 칸 빔(3) · 재실청소(4)는 아님');
 const LD0 = { kinds: LD.kinds, done: { main: { ok: { 1: 1, 2: 1 }, rooms: {} } } };
 ok(M.fullOk(LD0, 'main', '1') && M.fullOk(LD0, 'main', '2'), '180: 판정 모듈이 없을 때(judged 없음)는 177 = 다 그대로(완료 칸만) — 모두 넘기는 사고 막음');
+
+// ⑥ 객실구분 = 청소표 글자(결정 115): 전날 청소표 글자 우선, 없으면 예약표 긴 이름을 청소표 꼴로 줄임
+ok(M.sheetLabel('1C type. FLAT STUDIO+ (2인실)\n[Main Building] Standard Double', 'main') === 'C(2인실)' && M.sheetLabel('1B-1 type. FLAT TRIPLE+ (4인실)\n[Main Building] Family Twin', 'main') === 'B-1(4인실)' && M.sheetLabel('1D type. FLAT STUDIO(Barrier Free)\n[Main Building] Barrier Free Double', 'main') === 'D(2인실)' && M.sheetLabel('[New Wings] Studio Double\n2인', 'annex') === 'SD 2인' && M.sheetLabel('[New Wings] Family Twin\n4인', 'annex') === 'FT 4인' && M.sheetLabel('창고', 'main') === '창고',
+  '객실구분 줄임: 본관 "1C type…(2인실)" → C(2인실) · 인실 없는 장애인실 → D(2인실) · 신관 "[New Wings] Studio Double⏎2인" → SD 2인 · 모르면 그대로');
+{ const P = { rooms: { 'B1-9': { b: 'B1', no: '9', type: '1B type. FLAT STUDIO (2인실)' } }, buildings: [{ id: 'B1', name: '본관' }] };
+  const r = M.rowsOf({ 'B1-9': { clean: '재실청소' } }, P, { labels: { 'B1-9': 'B-1(4인실)' } }).main[0], r0 = M.rowsOf({ 'B1-9': { clean: '재실청소' } }, P, {}).main[0];
+  ok(r.label === 'B-1(4인실)' && r0.label === 'B(2인실)', '객실구분: 전날 청소표 글자가 있으면 그것(객실 정보와 달라도 청소표가 맞음) · 없으면 줄인 이름'); }
 console.log(fail ? '내일 청소표 판단 시험: 실패 ' + fail : '내일 청소표 판단 시험: 통과');
 process.exit(fail ? 1 : 0);

@@ -4,6 +4,7 @@
  *   → OPS가 "바뀌었으니 이 칸을 읽어라"라고 하면 그 칸만 읽어 보냄. 읽을 칸은 OPS 서버가 정한다(비번 · 연락처 칸은 목록에 없음).
  * 구글 권한: 드라이브 파일 이름 · 시각 보기, 시트 읽기(편집 없음), 바깥으로 보내기, 5분 실행 예약. (appsscript.json)
  * 비밀: 스크립트 속성 SYNC_SECRET에만 둔다. 채팅 · 메신저 · 저장소에 붙여 넣지 않는다.
+ * (2026-12-11 결정 189 = 가) testContacts: 시험 폴더의 최근 「자동 생성 시험 …」 파일에 예약표 메모의 연락처를 넣음(구글 안에서만, 시트 쓰기 권한 필요).
  * 대표가 누르는 함수: setup(처음 1번) · useProd(운영 추가) · stagingOff(시험 빼기) · status(최근 실행 시간) · newSecret(비밀 바꾸기)
  * (2026-12-09 예약표 연동, DB 규칙 0045) resvOn(10분마다 예약표 보내기 켜기, 처음엔 시험 DB만) · resvUseProd(운영 추가, 운영 0045 적용 뒤) · resvStagingOff · resvOff(끄기).
  *   예약표는 청소표와 따로 돈다(syncResv, 보낼 곳 RESV_TARGETS — 청소표 OPS_TARGETS와 별개).
@@ -167,6 +168,53 @@ function syncResv() {
     P.setProperty('RESV_LAST', new Date().toISOString() + ' ' + last.join(' '));
     P.setProperty('RESV_RUN', '0');
   }
+}
+// ---- 시험: 자동 생성 청소표에 연락처 넣기(2026-12-11 대표 결정 189 = 가) ----
+//   대표가 스크립트 화면에서 testContacts를 1번 실행한다. 시험 폴더의 가장 최근 「자동 생성 시험 YYYY-MM-DD …」 파일 하나에만 쓴다.
+//   예약표 메모 해석(guestOf, 91 = 나)은 이 스크립트 안에서만 하고, 연락처는 OPS 서버로 보내지 않는다(구글 → 구글).
+//   번호가 둘이면 주 / 보조(결정 26 — 예약표 메모의 앞 번호가 주). 국내 휴대폰(010 등)만 알아본다. 연락수단 칸은 메모에서 알 수 없어 비운다.
+//   어떤 방의 손님: 그 날 밤 묵는 손님(입실 · 연박). 없으면 그 날 나가는 손님(퇴실만).
+//   막는 장치: ① 파일 이름이 "자동 생성 시험 "으로 시작해야 함("MMDD 청소표" 꼴이면 멈춤) ② 12행 머리글의 연락처 · 연락수단 칸 위치 확인 ③ 쓰는 칸은 연락처 · 연락수단 두 열뿐. 로그에는 건수만(번호 없음).
+var MAKE_TEST_PREFIX = '자동 생성 시험 ';
+function testContacts() {
+  var t0 = Date.now(), tok = { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true };
+  var q = "name contains '" + MAKE_TEST_PREFIX.trim() + "' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false";
+  var files = gfetch_('https://www.googleapis.com/drive/v3/files?' + qs_({ q: q, fields: 'files(id,name,modifiedTime)', pageSize: '20', corpora: 'allDrives', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true', orderBy: 'modifiedTime desc' }), '시험 파일 찾기').files || [];
+  var f = files.filter(function (x) { return x.name.indexOf(MAKE_TEST_PREFIX) === 0 && /\d{4}-\d{2}-\d{2}/.test(x.name) && !/^\d{4} 청소표$/.test(x.name.trim()); })[0];
+  if (!f) { console.log('시험 파일(이름 "' + MAKE_TEST_PREFIX + 'YYYY-MM-DD …")을 찾지 못함'); return; }
+  var D = f.name.match(/\d{4}-\d{2}-\d{2}/)[0];
+  var secret = P.getProperty('SYNC_SECRET');
+  if (!secret) { console.log('setup을 먼저 실행하세요'); return; }
+  var plan = planOf_(RESV_URLS.prod, secret, 'RESV_PLAN_TEST');
+  var rq = "name contains '예약표' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false";
+  var rf = (gfetch_('https://www.googleapis.com/drive/v3/files?' + qs_({ q: rq, fields: 'files(id,name)', pageSize: '20', corpora: 'allDrives', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true', orderBy: 'modifiedTime desc' }), '예약표 찾기').files || [])
+    .filter(function (x) { return /^\d+\.\s*\d{4}\s.*예약표$/.test(x.name) && !/사본|복사본/.test(x.name); })[0];
+  if (!rf) { console.log('예약표를 찾지 못함'); return; }
+  var got = resvRead_(rf.id, plan), stays = resvParse_(got.api, D, 1, false).stays;
+  var fmt = function (n) { return n.slice(0, 3) + '-' + n.slice(3, n.length - 4) + '-' + n.slice(-4); };
+  var base = 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(f.id), data = [], n = { rooms: 0, filled: 0, two: 0, none: 0 };
+  [['청소표(본관)', 'main', 'F'], ['청소표(신관)', 'annex', 'D']].forEach(function (t) {
+    var nm = "'" + t[0] + "'", S = stays[t[1]] || { rooms: {} };
+    var head = (gfetch_(base + '/values/' + encodeURIComponent(nm + '!A12:T12'), '머리글').values || [[]])[0] || [];
+    var cc = head.map(function (v) { return String(v || '').trim(); }).indexOf('연락처'), mc = cc + 1;
+    if (cc < 0 || String(head[mc] || '').trim() !== '연락수단') { console.log(t[0] + ': 12행 머리글에서 연락처 · 연락수단 칸을 찾지 못해 건너뜀'); return; }
+    var nos = (gfetch_(base + '/values/' + encodeURIComponent(nm + '!' + t[2] + '13:' + t[2] + '300'), '호수').values || []);
+    var col = [];
+    nos.forEach(function (r) {
+      var no = String((r || [])[0] || '').trim(), R = S.rooms[no], g = null;
+      if (no) n.rooms++;
+      if (R) Object.keys(R.cells).forEach(function (k) { var c = R.cells[k]; if (!c.g) return;
+        var ci = CT_.stayStart(R, c), co = CT_.addDays(CT_.stayEnd(R, c), 1);
+        if (ci <= D && D < co) g = c.g; else if (co === D && !g) g = c.g; });
+      var ph = g && g.phones && g.phones.length ? g.phones.slice(0, 2) : [];
+      if (no && ph.length) { n.filled++; if (ph.length > 1) n.two++; } else if (no) n.none++;
+      col.push([ph.map(fmt).join(' / '), '']);
+    });
+    if (col.length) data.push({ range: nm + '!' + colL_(cc + 1) + '13:' + colL_(mc + 1) + (12 + col.length), values: col });
+  });
+  if (!data.length) { console.log('쓸 칸이 없음'); return; }
+  var res = UrlFetchApp.fetch(base + '/values:batchUpdate', { method: 'post', contentType: 'application/json', payload: JSON.stringify({ valueInputOption: 'RAW', data: data }), headers: tok.headers, muteHttpExceptions: true });
+  console.log('「' + f.name + '」 연락처 넣기: 응답 ' + res.getResponseCode() + ' · 방 ' + n.rooms + ' · 번호 넣음 ' + n.filled + '(두 개 ' + n.two + ') · 번호 없음 ' + n.none + ' · ' + (Date.now() - t0) + 'ms');
 }
 // ---- 서버 덜 부르기(2026-12-10, 하루 실행 한도 90분 — Ops 지시 A · 대표 결정 172) ----
 //   A: 드라이브에서 본 파일(id · 수정 시각)이 지난번과 같고 마지막으로 서버에 알린 지 8분이 안 됐으면 OPS 서버를 부르지 않는다.

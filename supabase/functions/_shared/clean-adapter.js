@@ -83,13 +83,19 @@
     Object.entries(layout.sheets).forEach(([n, sh]) => {
       const row = headRows[n];
       if (!row) { why.push(n + " 탭을 찾지 못함"); return; }
+      // (2026-12-11) 읽는 칸만 엄격히: 받는 열(take · memo) 중 가장 오른쪽 열까지만 머리글을 맞춘다.
+      //   그 오른쪽(의자 · 연락처 · 연락수단 · 발송확인 등 받지 않는 칸)은 빠지거나 당겨지거나 새로 생겨도 읽는 범위 밖이라 멈추지 않는다
+      //   (실제 1210 · 1211 신관: '의자' 열 삭제로 연락처가 L로 당겨져 하루 넘게 멈췄던 일).
+      //   읽는 칸 안쪽에 칸이 끼거나 빠지면(연락처가 담당 자리로 밀려 옴 등) 지금처럼 멈춘다. 메모 열 머리글은 원래 글자 또는 빈칸.
+      const maxRead = Math.max(...sh.take.concat(sh.memo ? [sh.memo] : []).map(colNum));
       Object.entries(sh.head).forEach(([L, want]) => {
+        if (colNum(L) > maxRead) return;
         const got = String(row[colNum(L)] === undefined || row[colNum(L)] === null ? "" : row[colNum(L)]).replace(/\s+/g, " ").trim();   // 칸 안 줄바꿈 · 겹친 띄어쓰기는 띄어쓰기 1칸으로(2026-12-09 실제 청소표 O12 "에어컨⏎리모컨")
         // 안내 글에는 머리글처럼 보이는 글자만 옮긴다(숫자 4자리 이상 · 20자 넘음 = 값일 수 있어 숨김 — 로그에 칸 값 금지)
         const show = got.length <= 20 && !/\d{4,}/.test(got.replace(/\D(?=\d)/g, "")) && !/\d[\d\- ]{3,}\d/.test(got) ? "\"" + got + "\"" : "(값 숨김)";
+        if (L === sh.memo && got === "") return;
         if (got !== String(want).replace(/\s+/g, " ").trim()) why.push(n + " " + L + sh.hdr + ": 기대 \"" + want + "\" · 지금 " + show);
       });
-      // 마지막 열 뒤에 새 머리글이 생긴 것은 받지 않으므로 문제없다(읽는 범위 밖)
     });
     return { ok: !why.length, why };
   }

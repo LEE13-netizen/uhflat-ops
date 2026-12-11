@@ -74,12 +74,21 @@ ok(rMemo.every(a => /^'청소표\((본관|신관)\)'!/.test(a)), '청소표 두 
 // ---- 머리글 확인 ----
 const head = AD.headRowsOf(batchGet(AD.headerRanges()));
 ok(AD.checkHeader(null, head).ok, '머리글 모양 = 설정과 같음');
-{ const nl = JSON.parse(JSON.stringify(head)); nl['청소표(본관)'][14] = '에어컨\n리모컨'; nl['청소표(본관)'][5] = ' 호수  '; ok(AD.checkHeader(null, nl).ok, '머리글 칸 안 줄바꿈 · 겹친 띄어쓰기는 같은 이름으로 봄(실제 청소표 O12 "에어컨⏎리모컨", 2026-12-09)'); const nb = JSON.parse(JSON.stringify(head)); nb['청소표(본관)'][14] = '에어컨리모컨'; ok(!AD.checkHeader(null, nb).ok, '띄어쓰기가 아예 빠진 이름은 여전히 다름'); }
+{ const nl = JSON.parse(JSON.stringify(head)); nl['청소표(본관)'][14] = '에어컨\n리모컨'; nl['청소표(본관)'][5] = ' 호수  '; ok(AD.checkHeader(null, nl).ok, '머리글 칸 안 줄바꿈 · 겹친 띄어쓰기는 같은 이름으로 봄(실제 청소표 O12 "에어컨⏎리모컨", 2026-12-09)'); const nb = JSON.parse(JSON.stringify(head)); nb['청소표(본관)'][2] = '청소 기준'; ok(!AD.checkHeader(null, nb).ok, '띄어쓰기가 달라진 이름(읽는 칸 C12)은 여전히 다름'); }
 const moved = JSON.parse(JSON.stringify(head)); moved['청소표(본관)'].splice(8, 0, '새 칸');   // I열에 칸이 끼면 담당 자리에 다른 값이 옴
 const ck = AD.checkHeader(null, moved);
 ok(!ck.ok && ck.why.length > 0, '칸이 하나 끼면 멈춤: ' + (ck.why[0] || ''));
 let threw = false; try { const L = JSON.parse(JSON.stringify(AD.LAYOUT)); L.sheets['청소표(본관)'].take.push('P'); AD.dataRanges(L, {}); } catch (e) { threw = /받으면 안 되는 칸/.test(e.message); }
 ok(threw, '설정에 연락처 열을 넣으면 범위 만들기가 거절');
+// (2026-12-11) 읽는 칸만 엄격히 — 실제 1210 · 1211 신관 모양: '의자' 열 삭제(연락처 L로 당겨짐) + '비고' 머리글 빈칸
+{ const sh = JSON.parse(JSON.stringify(head)); const a = sh['청소표(신관)']; a.splice(11, 1); a[7] = '';
+  ok(AD.checkHeader(null, sh).ok, '읽는 칸 오른쪽(의자 · 연락처 등) 열이 빠지거나 당겨져도, 메모(비고) 머리글이 빈칸이어도 계속 반영');
+  const sh2 = JSON.parse(JSON.stringify(head)); sh2['청소표(신관)'].splice(8, 0, '연락처');
+  ok(!AD.checkHeader(null, sh2).ok, '읽는 칸 안쪽(I)에 연락처 열이 끼면 여전히 멈춤(담당 자리에 연락처가 오는 일 막기)');
+  const sh3 = JSON.parse(JSON.stringify(head)); sh3['청소표(본관)'].splice(12, 0, '새 칸'); sh3['청소표(신관)'].push('새 칸');
+  ok(AD.checkHeader(null, sh3).ok, '읽는 칸 오른쪽에 새 열이 생겨도 반영(읽는 범위 밖)');
+  const sh4 = JSON.parse(JSON.stringify(head)); sh4['청소표(신관)'][4] = '';
+  ok(!AD.checkHeader(null, sh4).ok, '읽지 않지만 읽는 칸 사이에 있는 비번(E) 머리글이 바뀌면 멈춤'); }
 
 // ---- 같은 결과: 파일 경로 vs 연동 경로 ----
 const fileL = CT.learnFromCleanSheet(wb);
@@ -110,9 +119,9 @@ ok(patch.cleanType['main-206'] === '1C' && patch.cleanType['main-208'] === '1B-1
 ok(Object.values(patch.requests).every(r => Object.keys(r).sort().join() === 'from,to'), '재실 요청은 from · to만 저장');
 // 로그 · 오류 글에 칸 값이 없음: 어댑터가 내는 오류 · 머리글 안내 글에는 칸 위치와 머리글만
 const msgs = []; try { AD.toWorkbook({ valueRanges: [{ range: '잘못된 범위', values: [[P.memoPhone]] }] }, XLSX); } catch (e) { msgs.push(e.message); }
-const bad = JSON.parse(JSON.stringify(head)); bad['청소표(본관)'][15] = P.phone; msgs.push(AD.checkHeader(null, bad).why.join(' '));
+const bad = JSON.parse(JSON.stringify(head)); bad['청소표(본관)'][3] = P.phone; msgs.push(AD.checkHeader(null, bad).why.join(' '));
 ok(msgs.length === 2 && !msgs.some(m => m.includes(P.memoPhone)), '오류 글에 받은 칸 값이 없음(범위 오류)');
-ok(/P12/.test(msgs[1]) && /값 숨김/.test(msgs[1]) && !msgs[1].includes(P.phone), '머리글 다름 안내: 칸 위치는 알리되 값처럼 보이는 글자(전화번호)는 숨김');
+ok(/D12/.test(msgs[1]) && /값 숨김/.test(msgs[1]) && !msgs[1].includes(P.phone), '머리글 다름 안내: 칸 위치는 알리되 값처럼 보이는 글자(전화번호)는 숨김');
 
 // ---- 시험 환경 이름 바꾸기(Q5 = 다) ----
 const fa = AD.fakeAssign(aC.assign);

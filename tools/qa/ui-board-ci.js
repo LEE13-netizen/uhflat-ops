@@ -53,17 +53,17 @@ const svcDoc = (p, id) => p.evaluate(([D, id]) => (JSON.parse(localStorage.getIt
     let a = await tile(p, IN), s0 = await tile(p, ST), o0 = await tile(p, OUT);
     rec('③ 판 성함: 투숙 중 칸 = 들어온 손님 이름 · 퇴실 칸 = 나가는 손님(긴 영문은 성만) · [입실] 전 오늘 입실 방은 성함 없음', s0 && s0.w === '투숙 중' && s0.g === '가짜투숙' && o0 && o0.w === '퇴실' && o0.g === 'FAKELONGFAMILYNAME' && a && a.w === '공실' && a.tag === '오늘 입실' && !a.g, JSON.stringify({ s0, o0, a }));
     await openRoom(p, IN);
-    const box = await p.evaluate(() => { const e = document.querySelector('#dlgBody .cibox'); return e ? { t: e.innerText.replace(/\s+/g, ' '), b: [...e.querySelectorAll('[data-ci]')].map(x => x.dataset.ci + ':' + x.textContent) } : null; });
+    const box = await p.evaluate(() => { const e = document.querySelector('#dlgBody .cibox'); return e ? { t: e.innerText.replace(/\s+/g, ' '), b: [...e.querySelectorAll('[data-cido]')].map(x => x.dataset.cido + ':' + x.textContent) } : null; });
     rec('① 객실 창: 오늘 입실 방에 [입실] 1개 + "손님이 방에 들어가면" 안내', box && box.b.join() === '1:입실' && /들어가면/.test(box.t), JSON.stringify(box));
-    await p.locator('#dlgBody [data-ci="1"]').click(); await p.waitForTimeout(800);
+    await p.locator('#dlgBody [data-cido="1"]').click(); await p.waitForTimeout(800);
     const d1 = await svcDoc(p, IN); await closeDlg(p); await kick(p); a = await tile(p, IN);
     rec('① [입실] 1번 → 그날 roomSvc ci(누가 · 언제) · 판 "투숙 중" · 성함 보임', d1 && d1.ci && d1.ci.at > 0 && /이프론/.test(JSON.stringify(d1.ci)) && a.w === '투숙 중' && !a.tag && a.g === '가짜오늘', JSON.stringify({ ci: d1 && d1.ci && Object.keys(d1.ci), a }));
     await openRoom(p, IN);
     const box2 = await p.evaluate(() => { const e = document.querySelector('#dlgBody .cibox'); return e ? e.innerText.replace(/\s+/g, ' ') : ''; });
-    await p.locator('#dlgBody [data-ci="0"]').click(); await p.waitForTimeout(800);
+    await p.locator('#dlgBody [data-cido="0"]').click(); await p.waitForTimeout(800);
     const d2 = await svcDoc(p, IN); await closeDlg(p); await kick(p); a = await tile(p, IN);
     rec('① [입실 취소] → ci 지움 · 판 다시 "공실 · 오늘 입실"', /✓ 입실/.test(box2) && d2 && !d2.ci && a.w === '공실' && a.tag === '오늘 입실', box2.slice(0, 60) + ' | ' + JSON.stringify(a));
-    if (OI) { await openRoom(p, OI); const oi = await p.evaluate(() => { const e = document.querySelector('#dlgBody .cibox'); return e ? { t: e.innerText.replace(/\s+/g, ' '), n: e.querySelectorAll('[data-ci]').length } : null; }); await closeDlg(p);
+    if (OI) { await openRoom(p, OI); const oi = await p.evaluate(() => { const e = document.querySelector('#dlgBody .cibox'); return e ? { t: e.innerText.replace(/\s+/g, ' '), n: e.querySelectorAll('[data-cido]').length } : null; }); await closeDlg(p);
       rec('② 퇴실→입실 방: 퇴실 처리 전에는 [입실] 없음 · 안내 한 줄', oi && oi.n === 0 && /퇴실 처리가 끝나면/.test(oi.t), JSON.stringify(oi)); }
     // ⑥ 룸체인지: 투숙 중(ST, [입실] 기록 있음) → 빈방(FREE)
     await p.evaluate(async ([D, id]) => { const g = window.__guardRole; window.__guardRole = 'FO'; const cur = await window.OPS.Store.get('roomSvc', D + '__' + id); await window.OPS.Svc.checkin(D, id, cur, { role: 'FO', name: '이프론', uid: 'u-f' }); window.__guardRole = g; }, [D, ST]);
@@ -95,7 +95,7 @@ const svcDoc = (p, id) => p.evaluate(([D, id]) => (JSON.parse(localStorage.getIt
     await kick(p);
     await p.evaluate(() => { const t = document.querySelector('[data-tab="board"]'); if (t) t.click(); }); await p.waitForTimeout(600);
     const s0 = await tile(p, ST); await openRoom(p, IN);
-    const n = await p.evaluate(() => document.querySelectorAll('#dlgBody [data-ci]').length); await closeDlg(p);
+    const n = await p.evaluate(() => document.querySelectorAll('#dlgBody [data-cido]').length); await closeDlg(p);
     const calls = await p.evaluate(() => window.__g.calls.filter(f => f === 'guest_board').length);
     rec('⑤ 키핑: [입실] 단추 없음 · 판 성함 없음 · guest_board 부르지 않음', n === 0 && s0 && !s0.g && calls === 0, JSON.stringify({ n, s0, calls }));
     await ctx.close(); }

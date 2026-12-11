@@ -5306,10 +5306,10 @@
   function ciBox(id, s) {
     if (!ciCan() || !s || !s.stay || s.ask) return "";
     const ci = ciOf(id), arrive = s.stay === "입실" || s.stay === "퇴실·입실", co = !!((st.svc[id] || {}).co);
-    if (ci) return `<div class="cibox ok" role="status"><b>✓ 입실</b> <span data-noi18n>${esc(tAt(ci))}</span> · 판에 "투숙 중"으로 보입니다 <button type="button" class="btn sm" data-ci="0" data-id="${esc(id)}">입실 취소</button></div>`;
+    if (ci) return `<div class="cibox ok" role="status"><b>✓ 입실</b> <span data-noi18n>${esc(tAt(ci))}</span> · 판에 "투숙 중"으로 보입니다 <button type="button" class="btn sm" data-cido="0" data-id="${esc(id)}">입실 취소</button></div>`;
     if (!arrive) return "";
     if (s.stay === "퇴실·입실" && !co) return `<div class="cibox"><span>오늘 들어올 손님이 있습니다. 나가는 손님의 퇴실 처리가 끝나면 [입실]을 누를 수 있습니다.</span></div>`;
-    return `<div class="cibox"><button type="button" class="btn main" data-ci="1" data-id="${esc(id)}">입실</button><span>손님이 방에 들어가면 누르세요 → 판이 "투숙 중"이 됩니다.</span></div>`;
+    return `<div class="cibox"><button type="button" class="btn main" data-cido="1" data-id="${esc(id)}">입실</button><span>손님이 방에 들어가면 누르세요 → 판이 "투숙 중"이 됩니다.</span></div>`;
   }
   async function ciDo(id, on) {
     if (!ciCan()) return;
@@ -5323,7 +5323,7 @@
       render();
     } catch (e) { flash("입실을 저장하지 못했습니다: " + ((e && e.message) || e)); }
   }
-  document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-ci]"); if (!b) return; e.preventDefault(); ciDo(b.dataset.id, b.dataset.ci === "1"); });
+  document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("button[data-cido]"); if (!b) return; e.preventDefault(); ciDo(b.dataset.id, b.dataset.cido === "1"); });
   function guestBox(id) {
     if (!OPS.Guest || !OPS.Guest.can()) return "";
     const x = OPS.Guest.peek(id, st.rdate);

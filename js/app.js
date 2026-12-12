@@ -2592,7 +2592,9 @@
   //   휴대폰(600px 이하): 타입은 호수 옆 작게, 요청 시간 · 메모는 내용이 있을 때만 방 줄 바로 아래 한 줄(ctsub), 메모가 비면 방 줄 안 ✎ 하나(44px) — 한 화면에 방을 많이 보이게(Ops 검토 12/9)
   // [web] 2026-12-12 대표 지시(약 12:55 UTC "청소 재실 폼도 부서마다 다르게 나오는것같음 키핑 쪽 디자인으로 모두 고정해야함"): 청소표 표를 전체 화면을 쓰는 모든 부서가 본다
   //   (전: 프론트 · 관리 · 키핑 배정하는 사람만 — 하우스맨 · 시설 부서장은 표가 없었음). 단순 화면(룸메이드 · 시설 일반)은 그대로. 시설은 보기만(ctRo)
-  const ctShow = () => st.role === "FO" || OPS.isMgr(st.role) || ((st.role === "HK" || st.role === "FM") && !fieldSimple());
+  //   로그인 없는 시험판의 키핑 전체 화면(부서장 표시 없음 = 예전 룸메이드 전체 화면)은 예전처럼 표 없음 — 로그인한 키핑 일반 직원은 단순 화면이라 표가 없고, 하우스맨만 전체 화면
+  const ctShow = () => st.role === "FO" || OPS.isMgr(st.role) || (st.role === "FM" && !fieldSimple())
+    || (st.role === "HK" && !fieldSimple() && (OPS.Auth ? true : (asgUi() || OPS.headOf("HK"))));
   const ctRo = () => st.role === "FM";
   const ctMemoCan = () => st.role === "FO" || OPS.isMgr(st.role) || (st.role === "HK" && (asgUi() || OPS.headOf("HK")));   // 청소표 메모 적는 사람(전과 같음 — 표를 새로 보게 된 하우스맨 · 시설은 메모 보기만)
   const ctRows = list => list.filter(x => x.type === "out" || (x.s && x.s.done) || OPS.Svc.hkTodo(x));

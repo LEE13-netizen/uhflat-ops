@@ -2,6 +2,7 @@
 //  Z1 가짜 노션 zip(한글 파일 이름 · 32자리 노션 id · 하위 폴더 · 노션 표 CSV + 줄 페이지 · 언어 구분 페이지 · 전화번호 모양 · zip 안 zip) → 미리 보기
 //  Z2 확인 필요 표시(전화·계좌·이메일·이름) · 확인 전 [넣기] 꺼짐 · [바꾸기] 한 번으로 자리표시
 //  Z3 고르기 끄기 · 분류 바꾸기 → 넣기 → 제목(노션 id 뗌)·분류·언어 · "검토 전" · 전화번호가 표시 없이 저장되지 않음
+//  Z8 .md 하나에 굵은 글씨 제목 여러 개 → 제목마다 후보(2026-12-12)
 //  Z4 같은 zip 다시 넣기 → 새로 0개(중복 없음) · Z5 JSON 가져오기 그대로 · Z6 [가져오기]는 SYSTEM OWNER만 · Z7 360px 가로 넘침 없음
 // 모든 글·이름·번호는 가짜(공개 저장소). 이 기기 저장소(로컬 시험)만 쓴다
 const { open, chromium, go: go0, S } = require('./ui-common.js');
@@ -83,6 +84,20 @@ async function fakeZip() {
   await closeDlg(page);
   const leak = await page.evaluate(() => ({ st: document.getElementById('dlgBody').innerHTML.length, ls: Object.keys(localStorage).filter(k => /노션|zip/i.test(k)).length }));
   rec('Z5b 창을 닫으면 미리 보기(원문) 지움 · 원문을 이 기기 저장소에 남기지 않음', leak.st === 0 && leak.ls === 0 && !/QA 템플릿|<aside|\.md\b/.test(JSON.stringify(await page.evaluate(() => Object.assign({}, localStorage)))), JSON.stringify(leak));   // 묶음 페이지 제목·노션 모양·파일 경로가 어디에도 남지 않음
+  // ---------- Z8 .md 하나에 굵은 글씨 제목 여러 개(노션 블록 내보내기, 2026-12-12 대표 "템플릿도 완성시켜줘") → 제목마다 템플릿 하나 ----------
+  {
+    const one = await page.evaluate(() => {
+      const md = ['# 가짜 안내 모음', '', '가짜 머리말 한 줄', '', '**가짜 체크인 안내**', '**[KO]**', '- 가짜 체크인은 15시부터', '- 가짜 문의 010-0000-1234', '', '**[EN]**', '- Fake check-in from 3 pm', '', '---', '', '**가짜 주차 안내:**', '- 가짜 주차 1대', '', '- **가짜 와이파이**', '- 가짜 이름 FAKE-WIFI'].join('\n');
+      const r = window.OPS.Tpl.fromNotion([{ path: '가짜 안내 모음 ' + 'c'.repeat(32) + '.md', text: md }], []);
+      const two = window.OPS.Tpl.fromNotion([{ path: 'a/가짜1.md', text: '# 가짜1\n\n**가짜 굵은 1**\n- 하나\n\n**가짜 굵은 2**\n- 둘' }, { path: 'a/가짜2.md', text: '# 가짜2\n\n본문' }], []);
+      return { t: r.items.map(x => x.title), langs: r.items.map(x => x.langs.join('+')), body: r.items.map(x => Object.values(x.body.all).join(' / ')), flags: r.items.map(x => x.flags.length), ids: new Set(r.items.map(x => x.id)).size, n2: two.items.length };
+    });
+    rec('Z8-1 .md 1개 · 굵은 제목 3개 → 후보 = 머리말 1 + 제목 3(언어 제목 **[KO]** · **[EN]**은 제목이 아님)', JSON.stringify(one.t) === JSON.stringify(['가짜 안내 모음', '가짜 체크인 안내', '가짜 주차 안내', '가짜 와이파이']) && one.ids === 4, JSON.stringify(one.t));
+    rec('Z8-2 본문 = 제목 다음 줄부터 다음 제목 전까지 · 한/영 나눔 그대로 · --- 줄 없음', one.langs[1] === 'ko+en' && /15시/.test(one.body[1]) && /Fake check-in/.test(one.body[1]) && !/---|주차/.test(one.body[1]) && /주차 1대/.test(one.body[2]), JSON.stringify(one.body).slice(0, 200));
+    rec('Z8-3 전화번호 꼴은 그 템플릿에서 "확인 필요"', one.flags[1] >= 1 && one.flags[2] === 0, JSON.stringify(one.flags));
+    rec('Z8-4 .md가 여러 개인 zip은 지금처럼 파일 하나 = 후보 하나(굵은 줄로 나누지 않음)', one.n2 === 2, `후보 ${one.n2}개`);
+  }
+
   errs.push(...log.filter(x => /pageerror/.test(x)));
   await ctx.close();
 

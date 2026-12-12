@@ -66,6 +66,7 @@ function sync() {
     if (!secret) throw new Error('setup을 먼저 실행하세요');
     var targets = (P.getProperty('OPS_TARGETS') || 'staging').split(',').filter(function (k) { return OPS_URLS[k]; });
     if (!targets.length) return;
+    if (targets.indexOf('prod') >= 0) { try { var mk = makeTick_(secret); if (mk) last.push(mk); } catch (e) { last.push('만들기: 오류'); console.error('만들기 실패: ' + String(e && e.message || e).slice(0, 120)); } }   // 0056: 01:00 자동 생성(새벽 멈춤 · 정시 기다림보다 먼저)
     if (nightDone_()) { last.push('새벽: 오늘 청소표 반영함 — 07:00부터 1시간마다'); return; }   // 대표 결정 172(구글 · 서버 모두 부르지 않음)
     var wait = hourWait_();
     if (wait) { last.push(wait); return; }   // 대표 결정 175: 낮에는 정시마다 1번(실패하면 15분 뒤 다시) — 구글 · 서버 모두 부르지 않음
@@ -173,12 +174,12 @@ function syncResv() {
 //   대표가 스크립트 화면에서 testContacts를 1번 실행한다. 시험 폴더의 가장 최근 「자동 생성 시험 YYYY-MM-DD …」 파일 하나에만 쓴다.
 //   예약표 메모 해석(guestOf, 91 = 나)은 이 스크립트 안에서만 하고, 연락처는 OPS 서버로 보내지 않는다(구글 → 구글).
 //   번호가 둘이면 주 / 보조(결정 26 — 예약표 메모의 앞 번호가 주). 국내 휴대폰 · 해외 번호(+ · 00 · 연락처 이름표 줄)를 알아본다(CT_.contactOf).
-//   연락수단 칸 = 메모의 메신저 낱말(왓츠앱 · 라인 · 위챗 · 카톡 · 문자, 없으면 이메일), 없으면 비움. 메신저 아이디 · 이메일 주소는 세기만 하고 쓰지 않는다(대표 확인 전).
+//   연락처 칸(결정 191): 번호 · 메신저 아이디(번호 먼저, 최대 2개) → 없으면 이메일 → 없으면 "연락처 없음"(손님이 있는 방만, 공실 줄은 비움). 연락수단 칸 = 메신저 이름 · 이메일(CT_.contactOf cell · cellVia).
 //   어떤 방의 손님: 그 날 밤 묵는 손님(입실 · 연박). 없으면 그 날 나가는 손님(퇴실만).
 //   막는 장치: ① 파일 이름이 "자동 생성 시험 "으로 시작해야 함("MMDD 청소표" 꼴이면 멈춤) ② 12행 머리글의 연락처 · 연락수단 칸 위치 확인 ③ 쓰는 칸은 연락처 · 연락수단 두 열뿐. 로그에는 건수만(번호 없음).
 var MAKE_TEST_PREFIX = '자동 생성 시험 ';
 function testContacts() {
-  var t0 = Date.now(), tok = { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true };
+  var t0 = Date.now();
   var q = "name contains '" + MAKE_TEST_PREFIX.trim() + "' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false";
   var files = gfetch_('https://www.googleapis.com/drive/v3/files?' + qs_({ q: q, fields: 'files(id,name,modifiedTime)', pageSize: '20', corpora: 'allDrives', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true', orderBy: 'modifiedTime desc' }), '시험 파일 찾기').files || [];
   var f = files.filter(function (x) { return x.name.indexOf(MAKE_TEST_PREFIX) === 0 && /\d{4}-\d{2}-\d{2}/.test(x.name) && !/^\d{4} 청소표$/.test(x.name.trim()); })[0];
@@ -186,13 +187,98 @@ function testContacts() {
   var D = f.name.match(/\d{4}-\d{2}-\d{2}/)[0];
   var secret = P.getProperty('SYNC_SECRET');
   if (!secret) { console.log('setup을 먼저 실행하세요'); return; }
+  var c = fillContacts_(f.id, D, secret);
+  console.log('「' + f.name + '」 연락처 넣기: ' + c.line + ' · ' + (Date.now() - t0) + 'ms');
+}
+// ---- 시험: 연락처 대조(2026-12-12, Ops 5기) — 시험 파일 ↔ 같은 날짜 실제 "MMDD 청소표", 읽기만 · 건수만 ----
+//   호수로 맞춰 연락처 칸의 숫자만(번호 꼴) 비교한다. 로그 · 서버에 번호 · 이름은 남기지 않는다. 아무 파일도 고치지 않는다.
+function compareContacts() {
+  var list = function (q) { return gfetch_('https://www.googleapis.com/drive/v3/files?' + qs_({ q: q, fields: 'files(id,name,modifiedTime)', pageSize: '20', corpora: 'allDrives', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true', orderBy: 'modifiedTime desc' }), '찾기').files || []; };
+  var f = list("name contains '" + MAKE_TEST_PREFIX.trim() + "' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false").filter(function (x) { return x.name.indexOf(MAKE_TEST_PREFIX) === 0 && /\d{4}-\d{2}-\d{2}/.test(x.name); })[0];
+  if (!f) { console.log('대조: 시험 파일을 찾지 못함'); return; }
+  var D = f.name.match(/\d{4}-\d{2}-\d{2}/)[0];
+  var real = list("name = '" + cleanName_(D) + "' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false")[0];
+  if (!real) { console.log('대조: 실제 「' + cleanName_(D) + '」를 찾지 못함'); return; }
+  var read = function (id, tab, noCol) {
+    var base = 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(id), nm = "'" + tab + "'";
+    var head = (gfetch_(base + '/values/' + encodeURIComponent(nm + '!A12:T12'), '머리글').values || [[]])[0] || [];
+    var cc = head.map(function (v) { return String(v || '').trim(); }).indexOf('연락처');
+    if (cc < 0) return null;
+    var no = (gfetch_(base + '/values/' + encodeURIComponent(nm + '!' + noCol + '13:' + noCol + '300'), '호수').values || []);
+    var ct = (gfetch_(base + '/values/' + encodeURIComponent(nm + '!' + colL_(cc + 1) + '13:' + colL_(cc + 2) + '300'), '연락처').values || []);
+    var out = {};
+    no.forEach(function (r, i) { var k = String((r || [])[0] || '').trim(); if (!k) return; var c = ct[i] || [];
+      var digits = String(c[0] || '').split(/\s*\/\s*|\n/).map(function (x) { return x.replace(/\D/g, '').replace(/^82(?=10)/, '0'); }).filter(function (x) { return x.length >= 8; });
+      out[k] = { d: digits, via: String(c[1] || '').trim() }; });
+    return out;
+  };
+  var n = { rooms: 0, same: 0, partial: 0, diff: 0, realOnly: 0, testOnly: 0, both0: 0, viaSame: 0, viaBoth: 0 };
+  [['청소표(본관)', 'F'], ['청소표(신관)', 'D']].forEach(function (t) {
+    var a = read(f.id, t[0], t[1]), b = read(real.id, t[0], t[1]);
+    if (!a || !b) { console.log('대조: ' + t[0] + ' 연락처 칸을 찾지 못함'); return; }
+    Object.keys(b).forEach(function (k) { var x = a[k], y = b[k]; if (!x) return; n.rooms++;
+      if (!x.d.length && !y.d.length) n.both0++;
+      else if (!x.d.length) n.realOnly++;
+      else if (!y.d.length) n.testOnly++;
+      else if (x.d[0] === y.d[0]) n.same++;
+      else if (x.d.some(function (v) { return y.d.indexOf(v) >= 0; })) n.partial++;
+      else n.diff++;
+      if (x.via && y.via) { n.viaBoth++; if (x.via === y.via) n.viaSame++; } });
+  });
+  console.log('대조(' + D + '): 같은 방 ' + n.rooms + ' · 주 번호 같음 ' + n.same + ' · 순서만 다름(다른 칸에 있음) ' + n.partial + ' · 다름 ' + n.diff + ' · 실제에만 번호 ' + n.realOnly + ' · 시험에만 번호 ' + n.testOnly + ' · 둘 다 없음 ' + n.both0 + ' · 연락수단 둘 다 있음 ' + n.viaBoth + '(같음 ' + n.viaSame + ')');
+}
+// ---- 시험: 색 대조(2026-12-12, Ops 5기) — 시험 파일 ↔ 같은 날짜 실제 "MMDD 청소표", 보이는 색(조건부 서식 포함)을 호수가 같은 줄끼리 칸별로. 읽기만 · 건수만 ----
+function compareFormats() {
+  var list = function (q) { return gfetch_('https://www.googleapis.com/drive/v3/files?' + qs_({ q: q, fields: 'files(id,name,modifiedTime)', pageSize: '20', corpora: 'allDrives', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true', orderBy: 'modifiedTime desc' }), '찾기').files || []; };
+  var f = list("name contains '" + MAKE_TEST_PREFIX.trim() + "' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false").filter(function (x) { return x.name.indexOf(MAKE_TEST_PREFIX) === 0 && /\d{4}-\d{2}-\d{2}/.test(x.name); })[0];
+  if (!f) { console.log('색 대조: 시험 파일을 찾지 못함'); return; }
+  var D = f.name.match(/\d{4}-\d{2}-\d{2}/)[0];
+  var real = list("name = '" + cleanName_(D) + "' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false")[0];
+  if (!real) { console.log('색 대조: 실제 「' + cleanName_(D) + '」를 찾지 못함'); return; }
+  var hex = function (c) { c = c || {}; return [c.red || 0, c.green || 0, c.blue || 0].map(function (x) { return Math.round(x * 255); }).join(','); };
+  var read = function (id, tab, last, noIdx) {
+    var j = gfetch_('https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(id) + '?' + qs_({ ranges: "'" + tab + "'!B13:" + last + '300', fields: 'sheets.data.rowData.values(effectiveFormat.backgroundColor,formattedValue)' }), '색 읽기');
+    var rows = ((((j.sheets || [])[0] || {}).data || [])[0] || {}).rowData || [], out = {};
+    rows.forEach(function (r) { var v = r.values || [], no = String(((v[noIdx] || {}).formattedValue) || '').trim(); if (!/^\d{3,4}$/.test(no)) return;
+      out[no] = v.map(function (c) { return hex((c.effectiveFormat || {}).backgroundColor); }); });
+    return out;
+  };
+  var parts = [];
+  [['청소표(본관)', 'R', 4], ['청소표(신관)', 'O', 2]].forEach(function (t) {
+    var a = read(f.id, t[0], t[1], t[2]), b = read(real.id, t[0], t[1], t[2]), n = 0, bad = 0, byCol = {};
+    Object.keys(b).forEach(function (no) { var x = a[no], y = b[no]; if (!x) return; n++; var any = false;
+      y.forEach(function (cy, i) { if ((x[i] || '255,255,255') !== cy) { any = true; var L = colL_(i + 2); byCol[L] = (byCol[L] || 0) + 1; } });
+      if (any) bad++; });
+    parts.push(t[0] + ' 같은 호수 ' + n + ' · 색 다른 줄 ' + bad + (bad ? '(' + Object.keys(byCol).map(function (L) { return L + ' ' + byCol[L]; }).join(', ') + ')' : ''));
+  });
+  console.log('색 대조(' + D + '): ' + parts.join(' / '));
+}
+// 연락처 · 연락수단 넣기(결정 189 = 가, 구글 안에서만) — testContacts · 01:00 자동 생성(makeTick_)이 같이 쓴다.
+//   fileId = 「자동 생성 시험 …」 파일 또는 01:00에 스크립트가 방금 만든 파일. 연락처는 OPS 서버로 보내지 않고, 반환 · 로그는 건수만.
+// 그 날 방마다 손님 메모(묵는 손님, 없으면 그날 나가는 손님) — 연락처 · 연락수단 계산의 출처(값은 구글 안에서만)
+function guestCm_(S, no, D) {
+  var R = (S && S.rooms || {})[no], cm = '';
+  if (R) Object.keys(R.cells).forEach(function (k) { var c = R.cells[k]; if (c.txt || !c._cm) return;
+    var ci = CT_.stayStart(R, c), co = CT_.addDays(CT_.stayEnd(R, c), 1);
+    if (ci <= D && D < co) cm = c._cm; else if (co === D && !cm) cm = c._cm; });
+  return cm;
+}
+// 예약표를 읽어 그 날 방별 해석 결과(stays)를 돌려준다 — 01:00 만들기에서 정렬(192)과 연락처 넣기(189)가 한 번 읽은 것을 같이 쓴다
+function resvStays_(D, secret) {
   var plan = planOf_(RESV_URLS.prod, secret, 'RESV_PLAN_TEST');
   var rq = "name contains '예약표' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false";
   var rf = (gfetch_('https://www.googleapis.com/drive/v3/files?' + qs_({ q: rq, fields: 'files(id,name)', pageSize: '20', corpora: 'allDrives', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true', orderBy: 'modifiedTime desc' }), '예약표 찾기').files || [])
     .filter(function (x) { return /^\d+\.\s*\d{4}\s.*예약표$/.test(x.name) && !/사본|복사본/.test(x.name); })[0];
-  if (!rf) { console.log('예약표를 찾지 못함'); return; }
-  var got = resvRead_(rf.id, plan), stays = resvParse_(got.api, D, 1, false).stays;
-  var base = 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(f.id), data = [], n = { rooms: 0, dom: 0, intl: 0, two: 0, idOnly: 0, none: 0, via: {} };
+  if (!rf) return null;
+  var got = resvRead_(rf.id, plan);
+  return resvParse_(got.api, D, 1, false).stays;
+}
+function fillContacts_(fileId, D, secret, stays) {
+  var tok = { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true };
+  if (!stays) stays = resvStays_(D, secret);
+  if (!stays) return { code: 0, line: '예약표를 찾지 못함' };
+
+  var base = 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(fileId), data = [], vias = {}, n = { rooms: 0, phone: 0, dom: 0, intl: 0, two: 0, id: 0, mail: 0, none: 0, empty: 0, via: {} };
   [['청소표(본관)', 'main', 'F'], ['청소표(신관)', 'annex', 'D']].forEach(function (t) {
     var nm = "'" + t[0] + "'", S = stays[t[1]] || { rooms: {} };
     var head = (gfetch_(base + '/values/' + encodeURIComponent(nm + '!A12:T12'), '머리글').values || [[]])[0] || [];
@@ -201,22 +287,21 @@ function testContacts() {
     var nos = (gfetch_(base + '/values/' + encodeURIComponent(nm + '!' + t[2] + '13:' + t[2] + '300'), '호수').values || []);
     var col = [];
     nos.forEach(function (r) {
-      var no = String((r || [])[0] || '').trim(), R = S.rooms[no], cm = '';
-      if (R) Object.keys(R.cells).forEach(function (k) { var c = R.cells[k]; if (c.txt || !c._cm) return;
-        var ci = CT_.stayStart(R, c), co = CT_.addDays(CT_.stayEnd(R, c), 1);
-        if (ci <= D && D < co) cm = c._cm; else if (co === D && !cm) cm = c._cm; });
-      var k = CT_.contactOf(cm);
+      var no = String((r || [])[0] || '').trim(), cm = guestCm_(S, no, D);
+      var k = CT_.contactOf(cm), guest = !!cm;   // cm = 그날 묵거나 나가는 손님의 메모(없으면 손님 없음 = 공실 줄)
       if (no) { n.rooms++;
-        if (k.phones.length) { if (k.dom) n.dom++; if (k.intl) n.intl++; if (k.phones.length > 1) n.two++; }
-        else if (k.ids || k.emails) n.idOnly++; else n.none++;
-        if (k.via) n.via[k.via] = (n.via[k.via] || 0) + 1; }
-      col.push([k.phones.join(' / '), k.via]);
+        if (k.kind === 'phone') { n.phone++; if (k.dom) n.dom++; if (k.intl) n.intl++; if (k.phones.length > 1) n.two++; }
+        else if (k.kind === 'id') n.id++; else if (k.kind === 'mail') n.mail++; else if (guest) n.none++; else n.empty++;
+        if (k.cellVia) n.via[k.cellVia] = (n.via[k.cellVia] || 0) + 1; }
+      var via = k.kind === 'none' ? '' : (t[1] === 'annex' && k.cellVia && k.cellVia !== '이메일' ? k.cellVia + '2' : k.cellVia);   // 신관 연락수단 글자는 "카톡2"처럼 끝에 2(실제 청소표 그대로)
+      col.push(k.kind !== 'none' ? [k.cell, via] : [guest && no ? '연락처 없음' : '', '']);   // 결정 191
     });
     if (col.length) data.push({ range: nm + '!' + colL_(cc + 1) + '13:' + colL_(mc + 1) + (12 + col.length), values: col });
+    vias[t[1]] = { col: mc, vals: col.map(function (x) { return x[1]; }) };
   });
-  if (!data.length) { console.log('쓸 칸이 없음'); return; }
+  if (!data.length) return { code: 0, line: '쓸 칸이 없음', vias: vias };
   var res = UrlFetchApp.fetch(base + '/values:batchUpdate', { method: 'post', contentType: 'application/json', payload: JSON.stringify({ valueInputOption: 'RAW', data: data }), headers: tok.headers, muteHttpExceptions: true });
-  console.log('「' + f.name + '」 연락처 넣기: 응답 ' + res.getResponseCode() + ' · 방 ' + n.rooms + ' · 번호 넣음: 국내 ' + n.dom + ' · 해외 ' + n.intl + '(두 개 ' + n.two + ') · 아이디/이메일만 ' + n.idOnly + ' · 없음 ' + n.none + ' · 수단 ' + (Object.keys(n.via).map(function (v) { return v + ' ' + n.via[v]; }).join(', ') || '없음') + ' · ' + (Date.now() - t0) + 'ms');
+  return { code: res.getResponseCode(), n: n, vias: vias, line: '응답 ' + res.getResponseCode() + ' · 방 ' + n.rooms + ' · 번호 ' + n.phone + '(국내 ' + n.dom + ' · 해외 ' + n.intl + ' · 두 개 ' + n.two + ') · 아이디 ' + n.id + ' · 메일 ' + n.mail + ' · 연락처 없음 ' + n.none + ' · 공실 빈칸 ' + n.empty + ' · 수단 ' + (Object.keys(n.via).map(function (v) { return v + ' ' + n.via[v]; }).join(', ') || '없음') };
 }
 // ---- 시험: 01:00 자동 생성의 "전날 청소표 복사"가 되는지(2026-12-11, 설계 5-1 · Ops 5기) ----
 //   권한(2026-12-11 대표 결정 변경, 원문 "그럼 더 큰 권한으로 가자" — Ops 5기 전달): 드라이브 전체(drive). 승인 1번으로 복사가 확실히 되게.
@@ -234,10 +319,19 @@ function testCopy() {
   var src = list("name contains '청소표' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false").filter(function (x) { return /^\d{4} 청소표$/.test(x.name.trim()); })[0];
   if (!src) { console.log('실제 청소표("MMDD 청소표")를 찾지 못함'); return; }
   var nm = MAKE_TEST_PREFIX + '복사 확인 ' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'HHmm');
-  var cp = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(src.id) + '/copy?supportsAllDrives=true&fields=id', { method: 'post', contentType: 'application/json', payload: JSON.stringify({ name: nm, parents: [tf.parents[0]] }), headers: H, muteHttpExceptions: true });
+  var c = copyClear_(src.id, tf.parents[0], nm);
+  if (!c.id) { console.log('복사 시험: ' + c.line + ' — Ops에 이 줄을 보내 주세요'); return; }
+  console.log('복사 시험: ' + c.line + ' — 01:00 자동 생성 가능(「' + nm + '」, 시험 폴더) · ' + (Date.now() - t0) + 'ms');
+}
+// 실제 청소표를 복사해 13행 아래 · 11행 값을 모두 지우고 비었는지 확인(testCopy · 01:00 자동 생성 makeTick_ 공용).
+//   원본(srcId)은 복사할 때 읽기만 한다. 지우기 · 휴지통은 방금 만든 복사본에만. 지운 것이 확인되지 않으면 복사본을 휴지통으로(손님 연락처 · 비번 · 담당이 남지 않게).
+//   돌려줌: { id(성공 때만), line(응답 번호 · 건수만) }
+function copyClear_(srcId, folderId, name) {
+  var H = { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() };
+  var cp = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(srcId) + '/copy?supportsAllDrives=true&fields=id', { method: 'post', contentType: 'application/json', payload: JSON.stringify({ name: name, parents: [folderId] }), headers: H, muteHttpExceptions: true });
   var c1 = cp.getResponseCode(), why = '';
   if (c1 !== 200) { try { var e = JSON.parse(cp.getContentText()).error || {}; why = String(((e.errors || [])[0] || {}).reason || e.status || '').replace(/[^A-Za-z_]/g, '').slice(0, 40); } catch (x) {}
-    console.log('복사 시험: 복사 실패 ' + c1 + (why ? ' ' + why : '') + ' — 복사가 안 됨(공유 드라이브 역할 확인 필요). Ops에 이 줄을 보내 주세요'); return; }
+    return { code: c1, line: '복사 실패 ' + c1 + (why ? ' ' + why : '') + ' — 복사가 안 됨(공유 드라이브 역할 확인 필요)' }; }
   var id = JSON.parse(cp.getContentText()).id, base = 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(id);
   var rg = ["'청소표(본관)'!A13:Z300", "'청소표(신관)'!A13:Z300", "'청소표(본관)'!A11:Z11", "'청소표(신관)'!A11:Z11"];
   var cl = UrlFetchApp.fetch(base + '/values:batchClear', { method: 'post', contentType: 'application/json', payload: JSON.stringify({ ranges: rg }), headers: H, muteHttpExceptions: true });
@@ -248,8 +342,115 @@ function testCopy() {
     else (JSON.parse(got.getContentText()).valueRanges || []).forEach(function (v) { (v.values || []).forEach(function (row) { row.forEach(function (x) { if (String(x).trim() !== '') left++; }); }); }); }
   if (left !== 0) {
     var tr = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id) + '?supportsAllDrives=true', { method: 'patch', contentType: 'application/json', payload: JSON.stringify({ trashed: true }), headers: H, muteHttpExceptions: true });
-    console.log('복사 시험: 복사 200 · 지우기 ' + cl.getResponseCode() + ' · 남은 칸 ' + left + ' → 복사본 휴지통 ' + tr.getResponseCode() + ' — Ops에 이 줄을 보내 주세요'); return; }
-  console.log('복사 시험: 복사 200 · 지우기 200 · 남은 칸 0 — 01:00 자동 생성 가능(「' + nm + '」, 시험 폴더) · ' + (Date.now() - t0) + 'ms');
+    return { code: 0, line: '복사 200 · 지우기 ' + cl.getResponseCode() + ' · 남은 칸 ' + left + ' → 복사본 휴지통 ' + tr.getResponseCode() };
+  }
+  return { id: id, code: 200, line: '복사 200 · 지우기 200 · 남은 칸 0' };
+}
+// 본관 줄(B~I: 당일 · 청소기준 · UH기준 · 동 · 호수 · 객실구분 · 청소 · 메모)을 재실 · 전체 묶음 안에서 연락수단 순으로(결정 192). 다른 묶음 · 순서는 그대로(안정 정렬)
+var VIA_ORDER = ['라인', '문자', '왓츠앱', '위챗', '카톡', '이메일'];
+function sortByVia_(rows, S, D) {
+  var rank = function (v) { var k = CT_.contactOf(guestCm_(S, String(v[4]), D)); if (k.kind === 'none') return VIA_ORDER.length; var i = VIA_ORDER.indexOf(k.cellVia); return i < 0 ? 4.5 : i; };   // 수단 모름(번호 · 아이디만) = 카톡 다음 · 이메일 앞
+  var out = rows.slice(), i = 0;
+  while (i < out.length) {
+    var j = i, kind = out[i][6];
+    while (j < out.length && out[j][6] === kind) j++;
+    if (kind === '재실청소' || kind === '전체재실') {
+      var seg = out.slice(i, j).map(function (v, n) { return { v: v, n: n, r: rank(v) }; });
+      seg.sort(function (a, b) { return a.r - b.r || a.n - b.n; });
+      for (var t = 0; t < seg.length; t++) out[i + t] = seg[t].v;
+    }
+    i = j;
+  }
+  return out;
+}
+// ---- 줄 색 다시 칠하기(2026-12-12 대표 지적 "당일 청소인것이 객실청소 색상이 재실로 들어가는경우, 303호 재실청소 색상 전체로 … 카톡 어플색상 디테일도 그렇고 전체 잡아줘") ----
+//   실제 청소표의 색 = 조건부 서식(C:G — 당일 · 재실 · 전체 · 19CI) + 사람이 줄마다 칠한 색. 전날 파일을 복사하면 칠한 색이 전날 줄 자리에 남아 새 줄과 어긋난다.
+//   그래서 값을 쓴 뒤 13~300행의 칠한 색을 새 줄에 맞게 다시 칠한다(실제 1211 청소표에서 읽은 규칙, 값 없이 색만):
+//     청소 칸(본관 H · 신관 G) = 객실청소 연파랑 · 재실청소 주황 · 전체재실 하늘 / 연락수단 칸 = 메신저별 색 / 발송확인 칸 = 재실 · 전체만 주황
+//     C:G(신관 C:F) = 흰 바탕(조건부 서식이 위에 칠함 — 줄이 조건부 범위(본관 107 · 신관 149행)를 넘으면 그 줄은 직접 칠함) / 그 밖(완료 · 확인 · 메모 · 연락처) = 색 없음
+//   fileId = 방금 만든 복사본(makeTick_)만. kinds = { main: [청소 종류…], annex: […] }(13행부터), vias = fillContacts_가 돌려준 연락수단 글자 · 칸
+var PAINT = {
+  kind: { '객실청소': { red: 0.812, green: 0.886, blue: 0.953 }, '재실청소': { red: 0.969, green: 0.792, blue: 0.675 }, '전체재실': { red: 0, green: 1, blue: 1 } },
+  cond: { '당일': { red: 1, green: 1, blue: 0 }, '재실청소': { red: 0.969, green: 0.792, blue: 0.675 }, '전체재실': { red: 0, green: 1, blue: 1 } },
+  via: { '라인': { red: 0, green: 1, blue: 0 }, '문자': { red: 0.6, green: 0.6, blue: 0.6 }, '왓츠앱': { red: 0.576, green: 0.769, blue: 0.49 }, '위챗': { red: 0.635, green: 0.769, blue: 0.788 }, '카톡': { red: 1, green: 1, blue: 0 }, '아고다': { red: 0.918, green: 0.6, blue: 0.6 } },
+  sent: { red: 0.969, green: 0.792, blue: 0.675 }, white: { red: 1, green: 1, blue: 1 },
+  tabs: { main: { title: '청소표(본관)', kind: 'H', last: 'R', white: ['C', 'D', 'E', 'F', 'G', 'N'], sent: 'R', condEnd: 107, today: 0, kindIdx: 6 },
+          annex: { title: '청소표(신관)', kind: 'G', last: 'O', white: ['C', 'D', 'E', 'F'], sent: 'N', condEnd: 149 } }
+};
+function paintRows_(fileId, kinds, todays, vias) {
+  var H = { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, base = 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(fileId);
+  var meta = gfetch_(base + '?fields=' + encodeURIComponent('sheets.properties(sheetId,title)'), '탭');
+  var idOf = {}; (meta.sheets || []).forEach(function (x) { idOf[x.properties.title] = x.properties.sheetId; });
+  var colN = function (L) { var n = 0; for (var i = 0; i < L.length; i++) n = n * 26 + L.charCodeAt(i) - 64; return n - 1; };
+  var reqs = [];
+  ['main', 'annex'].forEach(function (b) {
+    var T = PAINT.tabs[b], sid = idOf[T.title], K = kinds[b] || [], V = (vias || {})[b] || null, end = colN(T.last) + 1;
+    if (sid === undefined) return;
+    reqs.push({ repeatCell: { range: { sheetId: sid, startRowIndex: 12, endRowIndex: 300, startColumnIndex: 1, endColumnIndex: end }, cell: { userEnteredFormat: { backgroundColor: null } }, fields: 'userEnteredFormat.backgroundColor' } });
+    var rows = K.map(function (kind, i) {
+      var cells = [];
+      for (var c = 1; c < end; c++) {
+        var L = colL_(c + 1), bg = null;
+        if (T.white.indexOf(L) >= 0) bg = PAINT.white;
+        if (L === T.kind) bg = PAINT.kind[kind] || null;
+        if (L === T.sent && (kind === '재실청소' || kind === '전체재실')) bg = PAINT.sent;
+        if (V && c === V.col) { var v = String(V.vals[i] || '').replace(/2$/, ''); bg = PAINT.via[v] || null; }
+        if (12 + i + 1 > T.condEnd && T.white.indexOf(L) >= 0 && ['C', 'D', 'E', 'F', 'G'].indexOf(L) >= 0) {   // 조건부 서식 범위 밖 줄은 직접
+          bg = (todays[b] || [])[i] === '당일' ? PAINT.cond['당일'] : PAINT.cond[kind] || PAINT.white; }
+        cells.push({ userEnteredFormat: { backgroundColor: bg } });
+      }
+      return { values: cells };
+    });
+    if (rows.length) reqs.push({ updateCells: { range: { sheetId: sid, startRowIndex: 12, endRowIndex: 12 + rows.length, startColumnIndex: 1, endColumnIndex: end }, rows: rows, fields: 'userEnteredFormat.backgroundColor' } });
+  });
+  var res = UrlFetchApp.fetch(base + ':batchUpdate', { method: 'post', contentType: 'application/json', payload: JSON.stringify({ requests: reqs }), headers: H, muteHttpExceptions: true });
+  return res.getResponseCode();
+}
+// ---- 01:00 내일 청소표 자동 생성(DB 규칙 0056 — 결정 185 · 186 · 187 · 188 · 189) ----
+//   지금은 그림자 실행만(185 = 가): 서버가 시험 폴더(Supabase 함수 비밀 GDRIVE_CLEAN_MAKE_FOLDER)를 알려 줄 때만 만든다.
+//   실제 청소표 폴더에 만드는 것은 이 코드에서 꺼 둔다(대조 뒤 Ops · 대표 확인하고 켬). 손으로 만든 "MMDD 청소표"는 서버가 보고 187대로 판단한다.
+//   차례(서울 01:00~07:00, 날짜마다 한 번): 서버 make(대상 날짜 · 그날 파일 · 전날 파일) → go면 전날 실제 청소표를 시험 폴더로 복사 · 13행 아래 지움(copyClear_)
+//   → 서버가 준 칸 · 날짜 쓰기 → 연락처(189, fillContacts_ — 구글 안에서만) → made(파일 이름 · 줄 수). 구글 오류는 makefail(종류만). 로그 · 서버에 손님 값 없음.
+function makeTick_(secret) {
+  var h = kstHour_();
+  if (h < 1 || h >= NIGHT_END) return '';
+  var date = new Date(Date.now() + 2 * 3600e3 + 864e5).toISOString().slice(0, 10);   // 서버 targetDate와 같음: (서울 − 7시간)의 날짜 + 1일
+  if (P.getProperty('MAKE_DONE') === date) return '';
+  var url = OPS_URLS.prod, y = new Date(Date.parse(date + 'T00:00:00Z') - 864e5).toISOString().slice(0, 10);
+  var found = google_(function () { return driveList_("(name = '" + cleanName_(date) + "' or name = '" + cleanName_(y) + "') and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false", 'files(id,name,createdTime,modifiedTime,parents)'); });
+  if (found.fail) return '만들기: 구글 ' + found.fail;
+  var by = function (iso) { return found.files.filter(function (f) { return String(f.name || '').trim() === cleanName_(iso); }); };
+  var r = post_(url, secret, { step: 'make', date: date, files: by(date), yfiles: by(y), chains: found.chains });
+  if (r.status === 'none') { P.setProperty('MAKE_DONE', date); return ''; }   // 만들 차례 아님(이미 만듦 · 기능 꺼짐 등) — 그 날짜는 다시 묻지 않음
+  if (r.status === 'retry') return '만들기: 다시(' + (r.code || '') + ')';
+  if (r.status !== 'go') { P.setProperty('MAKE_DONE', date); return '만들기: ' + r.status + (r.code ? '(' + r.code + ')' : ''); }
+  if (!r.test || !r.folder || r.date !== date || /^\d{4} 청소표$/.test(String(r.name || '').trim())) {   // 실제 폴더 만들기는 아직 꺼짐(185 = 가)
+    P.setProperty('MAKE_DONE', date); post_(url, secret, { step: 'makefail', date: date, code: 'script' }); return '만들기: 실제 폴더는 아직 꺼짐';
+  }
+  var c = copyClear_(r.template, r.folder, String(r.name).slice(0, 100));
+  if (!c.id) { post_(url, secret, { step: 'makefail', date: date, code: c.code === 403 || c.code === 404 ? 'gperm' : 'google' }); return '만들기: ' + c.line; }
+  // 결정 192 = 가(2026-12-12, 대표 원문 "192가"): 본관 재실 · 전체 묶음 안 = 연락수단 순(라인 → 문자 → 왓츠앱 → 위챗 → 카톡), 그다음 이메일 → 연락처 없음 · 빈 줄, 같으면 서버가 준 순서(UH기준).
+  //   객실청소(당일) 묶음 · 신관은 그대로. 연락수단은 서버로 보내지 않으므로 구글 안(여기)에서 정렬한다.
+  var stays = null;
+  try { stays = resvStays_(date, secret); } catch (e) { stays = null; }
+  if (stays) (r.writes || []).forEach(function (w) { if (/본관/.test(w.range)) w.values = sortByVia_(w.values, stays.main, date); });
+  var data = (r.writes || []).map(function (w) { return { range: w.range, values: w.values }; })
+    .concat([{ range: "'청소표(본관)'!C2", values: [[r.serial]] }, { range: "'청소표(신관)'!B2", values: [[r.serial]] }]);
+  var wr = UrlFetchApp.fetch('https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(c.id) + '/values:batchUpdate', { method: 'post', contentType: 'application/json', payload: JSON.stringify({ valueInputOption: 'RAW', data: data }), headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+  if (wr.getResponseCode() !== 200) { post_(url, secret, { step: 'makefail', date: date, code: 'google' }); return '만들기: 값 쓰기 ' + wr.getResponseCode(); }
+  var ct = '', fc = null, pc = 0;
+  try { fc = fillContacts_(c.id, date, secret, stays); ct = fc.line; } catch (e) { ct = '연락처 실패'; }
+  var kinds = { main: [], annex: [] }, todays = { main: [], annex: [] };   // 서버가 준 칸에서 줄별 청소 종류(본관 B13:I의 7번째 · 신관 F13:H의 2번째)
+  (r.writes || []).forEach(function (w) {
+    if (/본관/.test(w.range)) w.values.forEach(function (v) { kinds.main.push(v[6]); todays.main.push(v[0]); });
+    else if (/!F13:/.test(w.range)) w.values.forEach(function (v) { kinds.annex.push(v[1]); });
+    else if (/!B13:/.test(w.range)) w.values.forEach(function (v) { todays.annex.push(v[0]); });
+  });
+  try { pc = paintRows_(c.id, kinds, todays, fc && fc.vias); } catch (e) { pc = -1; }
+  post_(url, secret, { step: 'made', date: date, name: r.name, main: r.main, annex: r.annex, resv_at: r.resv_at });
+  P.setProperty('MAKE_DONE', date);
+  console.log('만들기: 「' + r.name + '」 본관 ' + r.main + ' · 신관 ' + r.annex + ' · 넘긴 전체재실 ' + r.carried + ' · 색 ' + pc + ' · 연락처 ' + ct);
+  return '만들기: 만듦(본관 ' + r.main + ' · 신관 ' + r.annex + ')';
 }
 // ---- 서버 덜 부르기(2026-12-10, 하루 실행 한도 90분 — Ops 지시 A · 대표 결정 172) ----
 //   A: 드라이브에서 본 파일(id · 수정 시각)이 지난번과 같고 마지막으로 서버에 알린 지 8분이 안 됐으면 OPS 서버를 부르지 않는다.
@@ -266,11 +467,18 @@ function nightDone_() { return kstHour_() < NIGHT_END && P.getProperty('CLEAN_NI
 //   07:00~22:00에는 청소표를 정시마다 1번만 본다(그 시간 첫 실행). 실패하면 15분 뒤 다시. 22시 뒤 자정까지는 보지 않는다(대표 답 "22시").
 //   새벽(00~07시)은 172 그대로 — 새 파일이 보일 때까지 5분마다, 1번 반영하면 07:00까지 쉼.
 //   화면 멈춤 경고는 낮 75분(1시간 + 여유, js/app.js SYNC_STALE), 밤(22~07시)에는 연속 실패만 경고
-var RETRY_MS = 15 * 60e3, DAY_END = 22;
+var RETRY_MS = 15 * 60e3, DAY_END = 22, FAST_START = 9, FAST_END = 11;   // 09~11시 5분마다(2026-12-12 대표 원문 "09:00~11시 사이로 해주고")
+// 지금 바로 청소표 반영(대표 · 부서장이 스크립트 화면에서 1번 실행) — 정시 · 새벽 · 변경 없음 기억을 지우고 sync를 돌린다. 시트 쓰기 없음
+function syncNow() {
+  ['CLEAN_SLOT', 'CLEAN_RETRY', 'CLEAN_QUIET', 'CLEAN_NIGHT'].forEach(function (k) { P.setProperty(k, k === 'CLEAN_QUIET' ? 'null' : ''); });
+  sync();
+  console.log('지금 반영: ' + (P.getProperty('LAST') || ''));
+}
 function hourSlot_() { return kstDay_() + 'T' + kstHour_(); }
 function hourWait_() {
   if (kstHour_() < NIGHT_END) return '';
   if (kstHour_() >= DAY_END) return '밤: 22시 뒤 확인 안 함 — 새 청소표가 생기면 1번';
+  if (kstHour_() >= FAST_START && kstHour_() < FAST_END) return '';   // 2026-12-12 대표 "09:00~11시 사이로": 오전 첫 배정 작성 동안은 5분마다(파일이 바뀌었을 때만 읽음 — A)
   if (P.getProperty('CLEAN_SLOT') === hourSlot_()) return '이번 시간 확인함 — 다음 정시에';
   if (+(P.getProperty('CLEAN_RETRY') || 0) > Date.now()) return '실패 뒤 15분 기다림';
   return '';
@@ -574,7 +782,10 @@ function resvParse_(api, T, gDays, withBorders) {
       if (c.txt || !c._cm) return;
       var ci = CT_.stayStart(R, c), co = CT_.addDays(CT_.stayEnd(R, c), 1);
       if (co < T || ci > to) return;
-      var g = CT_.guestOf(c._cm);
+      var g = CT_.guestOf(c._cm), k = CT_.contactOf(c._cm), ph = [];
+      // 연락처(2026-12-12 Ops 5기 · 결정 26 · 90): 국내 휴대폰 + "+국가번호" 해외 번호까지 서버로(아이디 · 이메일은 보내지 않음). 서버 검사와 같은 꼴만, 카드번호 꼴은 버림
+      k.phones.forEach(function (p) { var d = String(p).replace(/[^\d+]/g, ''); if ((/^01[016789]\d{7,8}$/.test(d) || (/^\+[1-9]\d{7,14}$/.test(d) && !CT_.cardLike(d.slice(1)))) && ph.indexOf(d) < 0) ph.push(d); });
+      g.phones = ph.slice(0, 2);
       if (g.name || g.resNo || g.phones.length) c.g = g;
     }); });
   });
@@ -591,7 +802,7 @@ function resvOver_(stays) {
       Object.keys(R.cells || {}).forEach(function (d) { var c = R.cells[d];
         if (L(c.ch, 20)) add('ch'); if (L(c.txt, 20)) add('txt'); if (c.ids && c.ids.length > 24) add('ids');
         if (c.g) { if (L(c.g.name, 60)) add('g.name'); if (c.g.resNo && !/^[A-Za-z0-9-]{5,40}$/.test(c.g.resNo)) add('g.resNo');
-          (c.g.phones || []).forEach(function (v) { if (!/^01[016789]\d{7,8}$/.test(v)) add('g.phones'); }); }
+          (c.g.phones || []).forEach(function (v) { if (!/^(01[016789]\d{7,8}|\+[1-9]\d{7,14})$/.test(v)) add('g.phones'); }); }
       });
     });
   });
@@ -708,13 +919,13 @@ return out;
 const VIA_WORDS = [ [ "왓츠앱", /왓츠앱|whats\s*app/i ], [ "라인", /(?<![가-힣])라인(?!업)|(?<![A-Za-z])(?:LINE|Line)(?![A-Za-z])/ ], [ "위챗", /위챗|we\s*chat|微信/i ], [ "카톡", /카톡|카카오\s*톡|kakao\s*talk/i ], [ "문자", /문자|(?<![A-Za-z])SMS(?![A-Za-z])/ ] ];
 const PH_LB = /(연락처|연락|전화|휴대폰|핸드폰|phone|(?<![a-z])tel(?![a-z])|mobile|(?<![a-z])cell(?![a-z])|contact|whats\s*app|왓츠앱|we\s*chat|위챗|카톡|kakao|(?<![A-Za-z])line(?![a-z]))/i;
 function contactOf(cm) {
-const out = { phones: [], via: "", dom: 0, intl: 0, ids: 0, emails: 0 };
+const out = { phones: [], via: "", dom: 0, intl: 0, ids: 0, emails: 0, idList: [], emailList: [], cell: "", cellVia: "", kind: "none" };
 if (!cm) return out;
 const t = String(cm).replace(CARD_RUN, (x, at, all) => cardLike(x) && !resNoKnown(x) && !/^0/.test(x) && all[at - 1] !== "+" ? " " : x), rn = guestOf(cm).resNo.replace(/\D/g, ""), seen = [];   // 카드 거르기 + 예외: 0 · "+"로 시작하는 국제 번호(카드번호는 0으로 시작하지 않음)
 const add = (d, show, k) => { if (seen.indexOf(d) >= 0 || out.phones.length >= 2) return; seen.push(d); out.phones.push(show); out[k]++; };
 t.split(/\r?\n/).forEach(l => {
 l = l.trim(); if (!l) return;
-const lb = PH_LB.test(l), re = /(?:(\+|(?<!\d)00(?=[1-9]))[\s(]*|(?<![\d+]))\d[\d\s().\/-]{7,22}\d/g;
+const lb = PH_LB.test(l), re = /(?:(\+|(?<!\d)00(?=[1-9]))[\s(]*|(?<![\d+]))\d[\d\s().-]{7,22}\d/g;   // "/"는 번호 사이 구분("010-… / 010-…")이라 한 번호로 묶지 않음
 let m;
 while ((m = re.exec(l))) {
 const raw = m[0], plus = !!m[1];
@@ -727,12 +938,18 @@ if (d.length < 10 || d.length > 15) continue;
 if (plus) { add(d, "+" + d, "intl"); continue; }
 if (lb && !/(예약|주문|booking|reservation|confirmation|order)/i.test(l) && !/^20\d\d[01]\d[0-3]\d/.test(d)) add(d, raw.trim(), /^0[1-9]/.test(d) && d.length <= 11 ? "dom" : "intl");
 }
-if (/(whats\s*app|왓츠앱|(?<![A-Za-z])line(?![a-z])|라인|we\s*chat|위챗|카톡|kakao(?:\s*talk)?)\s*(?:id|아이디)?\s*[:：]\s*[A-Za-z][\w.\-]{2,29}/i.test(l)) out.ids++;
+const im = /(whats\s*app|왓츠앱|(?<![A-Za-z])line(?![a-z])|라인|we\s*chat|위챗|카톡|카카오\s*톡|kakao(?:\s*talk)?)\s*(?:(?:id|아이디)\s*[:：]?|[:：])\s*([A-Za-z][\w.\-]{2,29})/i.exec(l);
+if (im && !/^id$/i.test(im[2])) { out.ids++; const w = im[1].toLowerCase().replace(/\s+/g, ""); out.idList.push({ v: im[2], via: /whats|왓츠/.test(w) ? "왓츠앱" : /line|라인/.test(w) ? "라인" : /wechat|위챗/.test(w) ? "위챗" : "카톡" }); }
 });
-out.emails = (t.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) || []).length;
+out.emailList = t.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) || [];
+out.emails = out.emailList.length;
 let best = -1;
 VIA_WORDS.forEach(([nm, re]) => { const i = t.search(re); if (i >= 0 && (best < 0 || i < best)) { best = i; out.via = nm; } });
 if (!out.via && /이메일|(?<![A-Za-z])e-?mail(?![a-z])/i.test(t)) out.via = "이메일";
+const items = out.phones.slice(0, 2);
+out.idList.forEach(x => { if (items.length < 2 && items.indexOf(x.v) < 0) items.push(x.v); });
+if (items.length) { out.cell = items.join(" / "); out.kind = out.phones.length ? "phone" : "id"; out.cellVia = out.via && out.via !== "이메일" ? out.via : (out.idList[0] || {}).via || ""; }
+else if (out.emailList.length) { out.cell = out.emailList[0]; out.kind = "mail"; out.cellVia = "이메일"; }
 return out;
 }
 function idKeys(cm) {

@@ -247,14 +247,15 @@
           if (co < from || ci > to) return;
           const g = c.g || CT().guestOf(c._cm); if (!g.name && !g.resNo && !g.phones.length) return;
           const room = roomId(bm[src], no), k = room + "|" + ci;
-          const o = by.get(k) || { room, ci, out: co, name: "", resNo: "", phones: [] };
+          const o = by.get(k) || { room, ci, out: co, name: "", resNo: "", phones: [], platform: "" };
           if (co > o.out) o.out = co;
           if (!o.name) o.name = g.name; if (!o.resNo) o.resNo = g.resNo;
+          if (!o.platform && c.ch) o.platform = String(c.ch).slice(0, 40);   // [web] 2026-12-12 플랫폼(예약표 채널 글자 — 0050 칸, 지금까지 보내지 않아 0건이었음)
           g.phones.forEach(n => { if (o.phones.length < 2 && o.phones.indexOf(n) < 0) o.phones.push(n); });
           by.set(k, o);
         }));
       });
-      return [...by.values()].map(o => { const r = { room: o.room, ci: o.ci, out: o.out, phones: o.phones }; if (o.name) r.name = o.name; if (o.resNo) r.resNo = o.resNo; return r; });
+      return [...by.values()].map(o => { const r = { room: o.room, ci: o.ci, out: o.out, phones: o.phones }; if (o.name) r.name = o.name; if (o.resNo) r.resNo = o.resNo; if (o.platform) r.platform = o.platform; return r; });
     },
     // 청소표 연락처 칸 → 그날 묵는 예약(spans = stayIndex.rooms 형식 { 객실: [[입실, 퇴실], ...] })에 붙인다. 번호 모양만(메신저 아이디는 버림)
     guestFromClean(learned, bm, spans) {

@@ -120,13 +120,13 @@ return out;
 const VIA_WORDS = [ [ "왓츠앱", /왓츠앱|whats\s*app/i ], [ "라인", /(?<![가-힣])라인(?!업)|(?<![A-Za-z])(?:LINE|Line)(?![A-Za-z])/ ], [ "위챗", /위챗|we\s*chat|微信/i ], [ "카톡", /카톡|카카오\s*톡|kakao\s*talk/i ], [ "문자", /문자|(?<![A-Za-z])SMS(?![A-Za-z])/ ] ];
 const PH_LB = /(연락처|연락|전화|휴대폰|핸드폰|phone|(?<![a-z])tel(?![a-z])|mobile|(?<![a-z])cell(?![a-z])|contact|whats\s*app|왓츠앱|we\s*chat|위챗|카톡|kakao|(?<![A-Za-z])line(?![a-z]))/i;
 function contactOf(cm) {
-const out = { phones: [], via: "", dom: 0, intl: 0, ids: 0, emails: 0 };
+const out = { phones: [], via: "", dom: 0, intl: 0, ids: 0, emails: 0, idList: [], emailList: [], cell: "", cellVia: "", kind: "none" };
 if (!cm) return out;
 const t = String(cm).replace(CARD_RUN, (x, at, all) => cardLike(x) && !resNoKnown(x) && !/^0/.test(x) && all[at - 1] !== "+" ? " " : x), rn = guestOf(cm).resNo.replace(/\D/g, ""), seen = [];   // 카드 거르기 + 예외: 0 · "+"로 시작하는 국제 번호(카드번호는 0으로 시작하지 않음)
 const add = (d, show, k) => { if (seen.indexOf(d) >= 0 || out.phones.length >= 2) return; seen.push(d); out.phones.push(show); out[k]++; };
 t.split(/\r?\n/).forEach(l => {
 l = l.trim(); if (!l) return;
-const lb = PH_LB.test(l), re = /(?:(\+|(?<!\d)00(?=[1-9]))[\s(]*|(?<![\d+]))\d[\d\s().\/-]{7,22}\d/g;
+const lb = PH_LB.test(l), re = /(?:(\+|(?<!\d)00(?=[1-9]))[\s(]*|(?<![\d+]))\d[\d\s().-]{7,22}\d/g;   // "/"는 번호 사이 구분("010-… / 010-…")이라 한 번호로 묶지 않음
 let m;
 while ((m = re.exec(l))) {
 const raw = m[0], plus = !!m[1];
@@ -139,12 +139,21 @@ if (d.length < 10 || d.length > 15) continue;
 if (plus) { add(d, "+" + d, "intl"); continue; }
 if (lb && !/(예약|주문|booking|reservation|confirmation|order)/i.test(l) && !/^20\d\d[01]\d[0-3]\d/.test(d)) add(d, raw.trim(), /^0[1-9]/.test(d) && d.length <= 11 ? "dom" : "intl");
 }
-if (/(whats\s*app|왓츠앱|(?<![A-Za-z])line(?![a-z])|라인|we\s*chat|위챗|카톡|kakao(?:\s*talk)?)\s*(?:id|아이디)?\s*[:：]\s*[A-Za-z][\w.\-]{2,29}/i.test(l)) out.ids++;
+const im = /(whats\s*app|왓츠앱|(?<![A-Za-z])line(?![a-z])|라인|we\s*chat|위챗|카톡|카카오\s*톡|kakao(?:\s*talk)?)\s*(?:(?:id|아이디)\s*[:：]?|[:：])\s*([A-Za-z][\w.\-]{2,29})/i.exec(l);
+if (im && !/^id$/i.test(im[2])) { out.ids++; const w = im[1].toLowerCase().replace(/\s+/g, ""); out.idList.push({ v: im[2], via: /whats|왓츠/.test(w) ? "왓츠앱" : /line|라인/.test(w) ? "라인" : /wechat|위챗/.test(w) ? "위챗" : "카톡" }); }
 });
-out.emails = (t.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) || []).length;
+out.emailList = t.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) || [];
+out.emails = out.emailList.length;
 let best = -1;
 VIA_WORDS.forEach(([nm, re]) => { const i = t.search(re); if (i >= 0 && (best < 0 || i < best)) { best = i; out.via = nm; } });
 if (!out.via && /이메일|(?<![A-Za-z])e-?mail(?![a-z])/i.test(t)) out.via = "이메일";
+// [web] 연락처 칸에 넣을 글(2026-12-12 대표 답 191, 원문 "메신저 아이디, 연락처 있을시 기입 , 아무것도 없을시 메일 기입, 이것조차 없을 시 연락처 없음으로 기입"):
+// [web]   ① 전화번호 · 메신저 아이디 — 번호 먼저, 합쳐 최대 2개(결정 26 주 · 보조), " / "로 나눔. 수단 = 메모의 메신저 낱말, 없고 아이디가 있으면 그 아이디의 메신저
+// [web]   ② 둘 다 없으면 이메일 1개, 수단 "이메일" ③ 그것도 없으면 kind "none" — "연락처 없음"은 손님이 있는 방에만 부르는 쪽이 쓴다(공실 줄은 비움)
+const items = out.phones.slice(0, 2);
+out.idList.forEach(x => { if (items.length < 2 && items.indexOf(x.v) < 0) items.push(x.v); });
+if (items.length) { out.cell = items.join(" / "); out.kind = out.phones.length ? "phone" : "id"; out.cellVia = out.via && out.via !== "이메일" ? out.via : (out.idList[0] || {}).via || ""; }
+else if (out.emailList.length) { out.cell = out.emailList[0]; out.kind = "mail"; out.cellVia = "이메일"; }
 return out;
 }
 function idKeys(cm) {
@@ -717,8 +726,8 @@ main: {},
 annex: {}
 },
 done: {
-main: { rooms: {}, low: false, full: {}, tag: {}, sig: {} },
-annex: { rooms: {}, low: false, full: {}, tag: {}, sig: {} }
+main: { rooms: {}, low: false, full: {}, tag: {}, sig: {}, ok: {} },
+annex: { rooms: {}, low: false, full: {}, tag: {}, sig: {}, ok: {} }
 },
 order: {
 main: [],
@@ -842,14 +851,13 @@ if (sm) out.done[b].sig[room] = sm[0].replace(/\s+/g, "");
 if (/^(객실청소|재실청소|전체재실)$/.test(k)) {
 nK++;
 const side = [ 1, 2, 3 ].map(o => s((g(r, memoC + o) || {}).v));
-if (/완료/.test(side[0])) nDone++;
+if (/완료/.test(side[0])) { nDone++; out.done[b].ok[room] = 1; }   // [web] 2026-12-10 결정 177 = 다: 방별 완료 칸(전날 전체재실 넘김 판단, 0056)
 if (side.some(v => /전체/.test(v))) out.done[b].full[room] = 1;
 if (k === "전체재실") {
 const extra = side.some(v => /^추가(건|청소|정비|요청)?$/.test(v));
 let ok = extra;
-try {
-ok = ok || CL.serviceJudge("전체", memo).status === "count";
-} catch (e) {}
+const CLm = G.OPS && G.OPS.Settle && G.OPS.Settle.clean;   // 청소 정산 판정(js/settle/clean.js) — 있을 때만(2026-12-11 결정 180: 원본의 CL이 이 파일에 없어 판정이 돌지 않던 것을 고침)
+if (CLm) { out.done[b].judged = 1; try { ok = ok || CLm.serviceJudge("전체", memo).status === "count"; } catch (e) {} }
 if (ok) out.done[b].rooms[room] = 1;
 }
 }

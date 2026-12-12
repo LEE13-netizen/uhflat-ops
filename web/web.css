@@ -113,8 +113,6 @@ body .task.need{border:2px solid var(--hot);animation:opsNeed 1s ease-in-out inf
 .dlg>.x{position:sticky;top:-10px;z-index:3;background:var(--card);border-radius:50%}
 .dlg h4{font-size:17px;margin:18px 0 8px;padding-top:14px;border-top:1px solid var(--line)}
 .dlg h4 .c{font-size:15px;color:var(--ink);background:var(--soft);padding:0 8px;border-radius:999px}
-.dlg .stayb h4{border-top:0;padding-top:0;margin-top:10px}
-.dlg .stayb.empty{border:0;background:none;padding:0;margin:0 0 10px;font-size:14px;color:var(--muted)}
 .dlg .tl li{font-size:15px;line-height:1.5}
 .dlg .tl .w{font-size:13.5px}
 .dlg .note .nt{font-size:16px;line-height:1.55}
@@ -127,7 +125,6 @@ body .task.need{border:2px solid var(--hot);animation:opsNeed 1s ease-in-out inf
 .dlg .list .task{grid-template-columns:minmax(0,1fr) auto}
 .dlg .list .task .t{grid-column:1}
 .dlg .list .task .meta{grid-column:1/-1}
-.dlg .stayb.empty p{text-align:left;margin:0}
 .dlg .svcl{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
 .task .meta .rdy-r{font-size:12.5px}
 .dlg .svcl{font-size:14.5px;color:var(--muted);margin:2px 0 4px;line-height:1.5}
@@ -1938,7 +1935,13 @@ body{word-break:keep-all;overflow-wrap:anywhere}
 button:not(:disabled):active,[role=button]:not([aria-disabled=true]):active{filter:brightness(.9)}
 /* [web] 2026-12-08 0028 예약자 정보(객실 창 · 재실 안내 번호) */
 .gsbox{margin:8px 0 10px;padding:8px 10px;border:1px solid var(--line);border-radius:10px}
-.gsbox h4{margin:0 0 6px}
+.gsbox h4,.dlg .gsbox h4{margin:0 0 6px;padding-top:0;border-top:0}
+.gsbox .sdt.mk b{text-decoration:underline dotted}
+.gsbox p.gsub{margin:-2px 0 6px;font-size:13px;color:var(--muted);line-height:1.45}
+.gsbox .gl{display:grid;grid-template-columns:4.6em minmax(0,1fr);gap:2px 8px;align-items:baseline;padding:3px 0}
+.gsbox .gv{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;min-width:0}
+.gsbox .gph{flex-wrap:wrap;margin-right:0}.gsbox .gtel,.gsbox .gph>.w{white-space:nowrap}
+.gsbox .gl>.btn,.gsbox>.btn{justify-self:start}
 .gl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-height:32px}
 .gk{min-width:4.5em;color:var(--muted);font-size:13px}
 .gph{display:inline-flex;gap:6px;align-items:center;margin-right:8px}
@@ -2049,7 +2052,7 @@ table.ct tr.ctsub{display:none}.ctmo{display:none}.ctgoc{white-space:nowrap}
 .mine-l{list-style:none;margin:0;padding:0}
 .mine-l li{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line);flex-wrap:wrap}
 .mine-l li:first-child{border-top:0}
-.mine-t{font-variant-numeric:tabular-nums;color:var(--sub,#666);min-width:3em}
+.mine-t{font-variant-numeric:tabular-nums;color:var(--muted);min-width:3em}
 .mine-w{flex:1 1 8em;overflow-wrap:anywhere}
 .mine-u{min-height:44px;min-width:44px}
 .mine-msg{margin:0 0 6px;font-size:14px}
@@ -2297,6 +2300,41 @@ table.ct td.ctmemoc .ctx{margin:0 0 2px}
 .wksec{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
 .wksec>h4{margin:0 0 6px;font-size:16px}
 .wksec .btn.sm{min-height:44px}   /* 작업 화면은 휴대폰 한 손 — [회수와 같음] · [넣었음] 같은 작은 단추도 44px */
+/* 2026-12-12 손님 장부 = WINGS 「전체 고객 목록」 모양 표(DB 규칙 0058: 1년 · 100줄씩). 표만 옆으로 밀리고 화면은 넘치지 않음 */
+.gbook .gdates{flex-wrap:wrap;align-items:center;gap:6px 10px}
+.gbook .gdates label{display:inline-flex;align-items:center;gap:4px}
+.gbook .gdates input,.gbook .gdates button{min-height:44px}
+.gbook .gcnt{margin:8px 0 4px;font-size:13px;color:var(--muted)}
+.gbook .gtw{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -2px;max-width:100%}
+.gbook table.gt{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
+.gbook table.gt th{position:sticky;top:0;text-align:left;font-weight:600;font-size:12px;color:var(--muted);background:var(--card,#fff);border-bottom:1px solid var(--line);padding:6px 8px;white-space:nowrap}
+.gbook table.gt td{padding:0 8px;height:44px;border-bottom:1px solid var(--line);white-space:nowrap;vertical-align:middle}
+.gbook table.gt tr.grow{cursor:pointer}
+.gbook table.gt tr.grow:hover td,.gbook table.gt tr.grow[aria-expanded="true"] td{background:var(--bg)}
+.gbook table.gt td.gnm{font-weight:600;max-width:14em;overflow:hidden;text-overflow:ellipsis}
+.gbook table.gt td.gty{max-width:9em;overflow:hidden;text-overflow:ellipsis}
+.gbook table.gt tr.gdr td{height:auto;padding:0;white-space:normal}
+.gbook table.gt tr.gdr .gdet{margin:0;border-left-width:3px}
+.gbook .gpager{display:flex;gap:8px;justify-content:center;margin:10px 0 2px}
+.gbook .gpager .btn{min-height:44px;min-width:8em}
+/* 휴대폰: 표 머리를 숨기고 줄마다 3줄 카드 — ① 이름 · 상태 ② 객실 · 타입 · 입실~퇴실 · 박 ③ 예약번호 뒤 4자리 · 플랫폼 (옆으로 밀지 않아도 다 보임) */
+@media(max-width:600px){
+  .gbook .gtw{overflow-x:visible;margin:0}
+  .gbook table.gt,.gbook table.gt tbody{display:block}
+  .gbook table.gt thead{display:none}
+  .gbook table.gt tr.grow{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;padding:8px 4px;min-height:44px;border-bottom:1px solid var(--line)}
+  .gbook table.gt tr.grow::after{content:"";order:2;flex-basis:100%;height:0}
+  .gbook table.gt tr.grow td{display:block;height:auto;padding:0;border:0;background:none}
+  .gbook table.gt td.gnm{order:0;flex:1 1 auto;min-width:0;max-width:none;font-size:15px}
+  .gbook table.gt td.gst{order:1}
+  .gbook table.gt td.gr,.gbook table.gt td.gty,.gbook table.gt td.gd,.gbook table.gt td.gn{order:3;color:var(--muted)}
+  .gbook table.gt td.gd2::before{content:"~ "}
+  .gbook table.gt td.gnil{display:none}
+  .gbook table.gt tr.grow::before{content:"";order:4;flex-basis:100%;height:0}
+  .gbook table.gt td.grs,.gbook table.gt td.gpf{order:5;color:var(--muted)}
+  .gbook table.gt tr.grow:hover,.gbook table.gt tr.grow[aria-expanded="true"]{background:var(--bg)}
+  .gbook table.gt tr.gdr{display:block}.gbook table.gt tr.gdr td{display:block}
+}
 /* [web] 2026-12-12 대표 지시(12/12 01:2x UTC "카드사이즈 조금 줄여서 카드내용 이탈하는거 잡아줘 1702호 처럼"): 객실 판 칸
    위 줄(호수 + 긴급 · 미확인 · 판매 중지 꼬리표)이 좁은 칸에서 호수를 두 줄로 쪼개고 꼬리표가 칸 밖으로 넘쳤다
    → 호수는 한 줄 고정, 꼬리표는 남은 폭만 쓰고 넘치면 말줄임(전체 글은 title · 읽어 주기에 그대로). 글자 · 여백을 조금 줄임. 색(154 = 가)은 그대로 */

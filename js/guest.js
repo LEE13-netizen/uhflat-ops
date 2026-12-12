@@ -92,10 +92,15 @@
     peekList(date) {
       return load(S.list, date, "guest_list", { p_date: date }, d => { const m = {}; ((d && d.rows) || []).forEach(r => { m[r.room] = r; }); return { map: m }; });
     },
-    // [web] 2026-12-09 손님 장부(DB 규칙 0050, 보관함 「손님」 — 대표 결정 127 = 가). 찾기어 q(이름 2글자 · 숫자 4자리 이상) 또는 없음(기간 목록),
-    //   기간 [from, to] 최대 31일, 최대 50줄(more). 서버가 조회 기록(search · book)을 남긴다 — 찾기어는 남기지 않는다. 화면 메모리에 1분만
-    find(q, from, to) {
-      return load(S.find, [q || "", from, to].join("|"), "guest_search", { p_q: q || null, p_from: from, p_to: to }, d => ({ rows: (d && d.rows) || [], more: !!(d && d.more) }));
+    // [web] 2026-12-09 손님 장부(DB 규칙 0050, 보관함 「손님」 — 대표 결정 127 = 가). 찾기어 q(이름 2글자 · 숫자 4자리 이상) 또는 없음(기간 목록).
+    //   2026-12-12 DB 규칙 0058(대표 결정 183 = 가): 기간 [from, to] 최대 1년, 100줄씩 쪽(off = 0 · 100 · 200 …) · total = 조건에 맞는 전체 건수.
+    //   room = 객실 id 하나(호수로 좁힐 때). 서버가 조회 기록(search · book)을 쪽마다 남긴다 — 찾기어는 남기지 않는다. 화면 메모리에 1분만
+    find(q, from, to, off, room) {
+      const a = { p_q: q || null, p_from: from, p_to: to };
+      if (off) a.p_offset = off;
+      if (room) a.p_room = room;
+      return load(S.find, [q || "", from, to, off || 0, room || ""].join("|"), "guest_search", a,
+        d => ({ rows: (d && d.rows) || [], more: !!(d && d.more), total: d && d.total != null ? +d.total : null, off: (d && +d.offset) || 0 }));
     },
     // 오늘 손님 찾기 · 목록이 100번 넘은 계정(OWNER만, 결정 135 = 가) → [{who, n}]
     heavy() { return load(S.heavy, "today", "guest_heavy", {}, d => ({ rows: Array.isArray(d) ? d : [] })); },

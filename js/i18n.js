@@ -51,7 +51,7 @@
     ["문고리+벨링", "Door handle + bell"], ["직접 전달(벨링)", "Ring bell, hand over"], ["부재중 입실", "Guest out, enter"], ["프론트로", "To front desk"], ["문고리", "Door handle"],
     ["큰", "Large"], ["작은", "Small"],
     // 객실 창
-    ["투숙 기간", "Stay period"], ["투숙 중", "in house"], ["다음 입실", "Next check-in"], ["오늘 밤이 마지막", "last night tonight"], ["전후 숙박 접기", "Hide other stays"], ["전후 숙박", "Other stays"],
+    ["투숙 날짜", "Stay dates"], ["룸타입", "Room type"], ["오늘 퇴실", "check-out today"], ["투숙 없음", "no stay"], ["정보 없음 · 예약표를 반영하면 입실일~퇴실일이 나옵니다", "No info · load the reservation sheet to see check-in~check-out"], ["성함 · 연락처는 프론트 · 관리만 봄", "name · contact: Front · Admin only"], ["투숙 기간", "Stay period"], ["투숙 중", "in house"], ["다음 입실", "Next check-in"], ["오늘 밤이 마지막", "last night tonight"], ["전후 숙박 접기", "Hide other stays"], ["전후 숙박", "Other stays"],
     ["직접 추가", "added manually"], ["예약표 표기 칸(UHC·Miss 등)", "sheet mark (UHC/Miss)"], ["기준 투숙·예정 없음 (예약표 반영 범위 안에서)", "no stay or booking (within sheet range)"],
     ["월 경계 표시를 읽지 못한 파일이라 월말·월초에 걸친 숙박은 둘로 나뉘어 보일 수 있습니다.", "Month-border marks were not read; stays across month end may appear split."],
     ["열린 이슈가 없습니다.", "No open issues."], ["열린 이슈", "Open issues"], ["인수인계 정리", "Handover notes"], ["최근 24시간 동안 이 객실의 처리 기록이 없습니다.", "No activity in the last 24 hours."], ["최근 24시간", "last 24 h"],
@@ -205,7 +205,7 @@
     ["예약자 정보 자동 삭제가 36시간 넘게 돌지 않았습니다. 화면에서는 지난 값을 지우고 있지만, SYSTEM OWNER에게 알려 주십시오.", "Guest info auto-delete has not run for over 36 hours. Old values are hidden here, but please tell the SYSTEM OWNER."],
     ["번호를 누르면 전화, [문자]는 안내 문구가 채워진 문자가 열립니다.", "Tap a number to call; [Text] opens a message with the notice filled in."],
     ["업무 · 인수인계 · 비고에는 옮겨 적지 않습니다.", "Do not copy it into tasks, handovers or notes."],
-    ["이 날짜 예약자 정보 없음", "No guest info for this date"], ["투숙 기간이 없어 적을 수 없습니다", "no stay period, so it cannot be entered"],
+    ["이 날짜 예약자 정보 없음", "No guest info for this date"], ["투숙 기간이 없어 적을 수 없습니다", "no stay period, so it cannot be entered"], ["투숙 날짜가 없어 적을 수 없습니다", "no stay dates, so it cannot be entered"],
     ["예약자 정보를 저장했습니다.", "Guest info saved."], ["예약자 정보", "Guest info"], ["연락처(주)", "Phone (main)"], ["연락처(보조)", "Phone (2nd)"],
     ["예약자명", "Guest name"], ["예약번호", "Booking no."], ["예약자", "Guest"],
     // 2026-12-09 객실 이력 세 부서 공유(결정 38). 한 낱말짜리(객실 이력 · 청소 · 더 보기 · 다시 읽기 · 기록 ›)는 아래 EXACT

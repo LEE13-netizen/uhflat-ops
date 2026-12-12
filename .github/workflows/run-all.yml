@@ -2,6 +2,10 @@
 #   PR마다 · main에 합칠 때마다 bash tools/qa/run-all.sh 를 자동으로 돌린다. 배포는 지금처럼 GitHub Pages(이 점검과 묶지 않음).
 #   Ops는 PR head가 최신 main을 포함하고 그 head에서 이 점검이 통과했을 때만 합친다. main 실행이 실패하면 알림으로 본다.
 # 비밀 키 없음: run-all은 가짜 자료 · 로컬 시험 서버(127.0.0.1:8765)만 쓴다. 기본 토큰도 읽기만.
+# 조각 나누기(2026-12-12 대표 지시 "빠른 반영 괜찮은건 진행", Ops 질문 213 방안 2):
+#   같은 run-all을 5조각(--shard K/5)으로 나눠 동시에 돌린다(조각마다 다른 컴퓨터 · 자기 시험 서버). 약 1시간 → 약 15~20분.
+#   마지막 "run-all" 단계가 ① 5조각이 모두 성공했는지 ② 조각들이 돈 항목을 합친 것이 전체 목록(run-all.sh --list)과
+#   하나도 빠짐 · 겹침 없이 같은지 보고, 하나라도 아니면 실패다. 합치기 판정이 보는 점검 이름 "run-all"은 이 단계다(그대로).
 name: run-all
 on:
   pull_request:
@@ -14,9 +18,14 @@ concurrency:
   group: run-all-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  run-all:
+  shard:
+    name: run-all 조각 ${{ matrix.shard }}/5
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false        # 한 조각이 실패해도 나머지를 끝까지 돌려 실패한 시험을 한 번에 다 보인다(판정은 아래 run-all이 실패로)
+      matrix:
+        shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,22 +43,62 @@ jobs:
           npm i -g playwright@1.63.0
           echo "NODE_PATH=$(npm root -g)" >> "$GITHUB_ENV"
           npx -y playwright@1.63.0 install --with-deps chromium
-      - name: run-all
+      - name: run-all 조각 ${{ matrix.shard }}/5
+        env:
+          QA_DONE: ${{ github.workspace }}/done-${{ matrix.shard }}.list
+          QA_TIMES: ${{ github.workspace }}/times-${{ matrix.shard }}.tsv
         run: |
           set -o pipefail
-          bash tools/qa/run-all.sh 2>&1 | tee run-all.log
+          : > "$QA_DONE"
+          bash tools/qa/run-all.sh --shard ${{ matrix.shard }}/5 2>&1 | tee run-all-${{ matrix.shard }}.log
       - name: 실패 줄을 점검 결과에 보이기
         if: failure()
         run: |
           # Actions 기록 화면을 못 여는 곳(작업 세션 · Ops)에서도 원인이 보이게, 실패 · 중단 줄을 점검 결과 표시(annotation)로 남긴다(최대 40줄)
-          grep -nE "\[(FAIL|ERROR)\]|^errors|시험 중단|예상 밖 실패|^ +실패:|결과: 실패|건너뜀|Error:|Timeout" run-all.log | head -40 | while IFS= read -r l; do
-            printf '::error title=run-all::%s\n' "$(printf '%s' "$l" | cut -c1-300 | sed 's/%/%25/g')"
+          L=run-all-${{ matrix.shard }}.log
+          grep -nE "\[(FAIL|ERROR)\]|^errors|시험 중단|예상 밖 실패|^ +실패:|결과: 실패|건너뜀|Error:|Timeout" "$L" | head -40 | while IFS= read -r l; do
+            printf '::error title=run-all 조각 ${{ matrix.shard }}/5::%s\n' "$(printf '%s' "$l" | cut -c1-300 | sed 's/%/%25/g')"
           done
-          tail -5 run-all.log | while IFS= read -r l; do printf '::notice title=run-all 끝::%s\n' "$(printf '%s' "$l" | cut -c1-300 | sed 's/%/%25/g')"; done
+          tail -5 "$L" | while IFS= read -r l; do printf '::notice title=run-all 조각 ${{ matrix.shard }}/5 끝::%s\n' "$(printf '%s' "$l" | cut -c1-300 | sed 's/%/%25/g')"; done
       - name: 기록 남기기
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: run-all-log
-          path: run-all.log
+          name: run-all-log-${{ matrix.shard }}
+          path: |
+            run-all-${{ matrix.shard }}.log
+            done-${{ matrix.shard }}.list
+            times-${{ matrix.shard }}.tsv
+          if-no-files-found: warn
+          retention-days: 14
+  run-all:
+    # 합치기 판정이 보는 점검 이름(check-runs name == "run-all") — 이름을 바꾸지 않는다
+    name: run-all
+    needs: shard
+    if: ${{ !cancelled() }}   # 조각이 실패해도 돌아서 실패로 판정한다. 새 커밋으로 취소된 실행만 건너뜀(그때 run-all = 성공 아님)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: run-all-log-*
+          path: shards
+          merge-multiple: true
+      - name: 조각 모으기(모두 성공 · 빠진 시험 0 · 겹친 시험 0)
+        env:
+          SHARDS_RESULT: ${{ needs.shard.result }}
+        run: |
+          # 다음 조각 나누기 시간표용(tools/qa/shard-weights.tsv를 갱신할 때 씀)
+          cat shards/times-*.tsv 2>/dev/null | LC_ALL=C sort > times.tsv || true
+          bash tools/qa/shard-collect.sh shards 5 "$SHARDS_RESULT"
+      - name: 시간표 남기기
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: run-all-times
+          path: times.tsv
+          if-no-files-found: ignore
           retention-days: 14

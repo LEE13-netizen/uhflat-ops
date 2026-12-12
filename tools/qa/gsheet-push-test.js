@@ -86,6 +86,7 @@ function world(opt) {
           if (/drive\/v3\/files\?/.test(url) && du.includes('자동 생성 시험')) return res(200, { files: [{ id: 'T1', name: opt.tcName || '자동 생성 시험 2026-12-09 (색 포함)', modifiedTime: 'm' }] });
           if (/spreadsheets\/T1\/values\//.test(url) && /A12:T12/.test(du)) return res(200, { values: [du.includes('본관') ? ['', '', '청소기준', 'UH기준', '동', '호수', '객실구분', '청소', '', '', '', '', '피난도', '안마의자커버', '에어컨 리모컨', '연락처', '연락수단', '발송확인'] : ['', '', 'UH기준', '호수', '비번', '객실구분', '청소', '', '', '', '', '연락처', '연락수단', '발송확인']] });
           if (/spreadsheets\/T1\/values\//.test(url) && /F13:F300/.test(du)) return res(200, { values: [['201'], ['999']] });
+          if (opt.tcKind && /spreadsheets\/T1\/values\//.test(url) && /!H13:H300/.test(du)) return res(200, { values: [[opt.tcKind], ['재실청소']] });
           if (/spreadsheets\/T1\/values\//.test(url)) return res(200, { values: [] });
           if (/spreadsheets\/T1\/values:batchUpdate/.test(url)) { W.bu = JSON.parse(o.payload); return res(200, {}); }
         }
@@ -278,6 +279,10 @@ w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff
   const w0 = t.bu && t.bu.data && t.bu.data[0];
   ok(!!w0 && w0.range === "'청소표(본관)'!P13:Q14" && w0.values[0][0] === '010-1234-5678' && w0.values[0][1] === '문자' && w0.values[1][0] === '', '시험 파일 본관: 그날 묵는 손님 번호를 연락처(P)에, 연락수단(Q)은 메신저 낱말이 없으면 문자(한국 휴대폰), 번호 없는 방은 빈칸: ' + JSON.stringify(t.bu && t.bu.data.map(d => d.range)));
   ok(!t.ops.some(x => /\d{3}-?\d{4}-?\d{4}/.test(x.raw || JSON.stringify(x.b))) && !t.log.join(' ').includes('1234-5678'), 'OPS 서버로 번호가 나가지 않음 · 로그에 번호 없음: ' + t.log.slice(-1)[0]);
+  // 2026-12-12 실제 청소표 대조: 당일(객실청소 · 준비완료) 줄은 연락처 · 연락수단 비움
+  for (const kd of ['객실청소', '준비완료']) { const t3 = world({ rv: true, tc: true, tcKind: kd }); t3.setup(); t3.testContacts();
+    const w3 = t3.bu && t3.bu.data && t3.bu.data[0];
+    ok(!!w3 && w3.values[0][0] === '' && w3.values[0][1] === '', '당일 ' + kd + ' 줄: 손님 번호가 있어도 연락처 · 연락수단 비움: ' + JSON.stringify(w3 && w3.values[0].map(v => v ? '값' : ''))); }
   const t2 = world({ rv: true, tc: true, tcName: '1209 청소표' }); t2.setup(); t2.testContacts();
   ok(/번호 1\(국내 1 · 해외 0 · 두 개 0\) · 아이디 0 · 메일 0 · 연락처 없음 0 · 공실 빈칸 1/.test(t.log.slice(-1)[0]), '로그는 건수만(번호 · 아이디 · 메일 · 연락처 없음 · 공실, 결정 191): ' + t.log.slice(-1)[0]);
   ok(!t2.bu, '이름이 "자동 생성 시험 "으로 시작하지 않으면 쓰지 않음(실제 청소표 보호)'); }

@@ -286,8 +286,11 @@ function fillContacts_(fileId, D, secret, stays) {
     if (cc < 0 || String(head[mc] || '').trim() !== '연락수단') { console.log(t[0] + ': 12행 머리글에서 연락처 · 연락수단 칸을 찾지 못해 건너뜀'); return; }
     var nos = (gfetch_(base + '/values/' + encodeURIComponent(nm + '!' + t[2] + '13:' + t[2] + '300'), '호수').values || []);
     var col = [];
-    nos.forEach(function (r) {
-      var no = String((r || [])[0] || '').trim(), cm = guestCm_(S, no, D);
+    // 2026-12-12 실제 1211 · 1212 청소표 대조: 당일(객실청소 · 준비완료) 줄은 연락처 · 연락수단을 비워 둔다(사람 방식 — 본관 24/24 · 27/27, 신관 140/141)
+    var kc = t[1] === 'main' ? 'H' : 'G', kv = (gfetch_(base + '/values/' + encodeURIComponent(nm + '!' + kc + '13:' + kc + '300'), '청소 종류').values || []);
+    nos.forEach(function (r, ri) {
+      var no = String((r || [])[0] || '').trim(), kd = String(((kv[ri] || [])[0]) || '').trim(), cm = /^(객실청소|준비완료)$/.test(kd) ? '' : guestCm_(S, no, D);
+      if (cm === '' && /^(객실청소|준비완료)$/.test(kd)) { if (no) { n.rooms++; n.empty++; } col.push(['', '']); return; }
       var k = CT_.contactOf(cm), guest = !!cm;   // cm = 그날 묵거나 나가는 손님의 메모(없으면 손님 없음 = 공실 줄)
       if (no) { n.rooms++;
         if (k.kind === 'phone') { n.phone++; if (k.dom) n.dom++; if (k.intl) n.intl++; if (k.phones.length > 1) n.two++; }

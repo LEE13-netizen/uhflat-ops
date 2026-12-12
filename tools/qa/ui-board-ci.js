@@ -72,7 +72,10 @@ const svcDoc = (p, id) => p.evaluate(([D, id]) => (JSON.parse(localStorage.getIt
     await p.evaluate(([a, c]) => { const f = document.querySelector('details[data-fold="tools"]'); if (f) f.open = true;
       const set = (id, v) => { const e = document.getElementById(id); if (e) { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); } };
       set('rcFromB', 'main'); set('rcFromNo', a); set('rcToB', 'main'); set('rcToNo', c); }, [ST.split('-')[1], FREE.split('-')[1]]);
-    await p.evaluate(() => { const x = document.querySelector('[data-rc="save"]'); if (x) x.click(); }); await p.waitForTimeout(1500);
+    await p.evaluate(() => { const x = document.querySelector('[data-rc="save"]'); if (x) x.click(); });
+    // 저장 · 손님 옮기기 · [입실] 옮기기가 다 끝나 결과 한 줄이 나올 때까지(시간 대신 조건으로 기다림)
+    await p.waitForFunction(() => /\[입실\]/.test((document.getElementById('rcMsg') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
+    await p.waitForTimeout(800);   // 결과 뒤 다시 그리기까지 — 다시 그려도 한 줄이 남는지 본다
     const mv = await p.evaluate(() => window.__g.move || null), body = await p.evaluate(() => document.body.innerText.replace(/\s+/g, ' '));
     const sF = await svcDoc(p, ST), sT = await svcDoc(p, FREE);
     rec('⑥ 룸체인지 등록 → guest_move(옛 방 · 입실일 · 새 방) 1번 · [입실] 기록 새 방으로(옛 방 지움) · 결과 한 줄', mv && mv.p_room === ST && mv.p_new_room === FREE && mv.p_ci === '2026-11-30' && sT && sT.ci && sF && !sF.ci && /손님 정보도 새 방으로/.test(body) && /\[입실\]도 새 방으로/.test(body), JSON.stringify({ mv, sTci: !!(sT && sT.ci), sFci: !!(sF && sF.ci) }) + ' ' + ((body.match(/손님 정보[^/]*/) || [''])[0]).slice(0, 60));

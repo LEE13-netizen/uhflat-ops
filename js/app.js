@@ -589,7 +589,7 @@
         <label class="f">메모(하자 내용 등)<input id="rcMemo" maxlength="80" placeholder="예: 에어컨 소음"></label>
         <label class="f">손님 호칭(복사할 때만, 저장 안 함)<input id="rcName" maxlength="20" autocomplete="off" placeholder="예: 고객님"></label>
         <div class="acts"><button type="button" class="btn main" data-rc="save">룸체인지 등록 + 요약 복사</button><button type="button" class="btn" data-rc="copyall">안내 문구 전체 복사</button></div>
-        <div class="msg" id="rcMsg"></div>
+        <div class="msg" id="rcMsg">${esc(st.rcMsg || "")}</div>
       </form>
       <div class="tpll">${tplList().map((x, i) => `<div class="tpli"><div class="sh"><b>${esc(x.t)}</b><button type="button" class="btn sm" data-tplcopy="${i}">복사</button></div><p class="tplx" data-tplx="${i}">${esc(x.x)}</p></div>`).join("")}</div>
       ${OPS.isMgr(st.role) || (OPS.headOf && OPS.headOf(st.role)) ? (edit ? `<label class="f">템플릿 고치기(한 줄에 하나: 제목 | 문구. 쓸 수 있는 칸: {호텔} {기존} {새} {시간} {사유} {이름})<textarea id="tplEditBox" style="height:180px">${esc(tplList().map(x => x.t + " | " + x.x).join("\n"))}</textarea></label><div class="acts"><button type="button" class="btn main" data-rc="tplsave">템플릿 저장</button><button type="button" class="btn" data-rc="tplcancel">취소</button><button type="button" class="lnk" data-rc="tpldef">기본 문구로</button></div>` : `<button type="button" class="lnk" data-rc="tpledit">템플릿 고치기(부서장·관리자)</button>`) : ""}
@@ -605,7 +605,7 @@
     const c = e.target.closest("[data-tplcopy]");
     if (c) { const x = tplList()[+c.dataset.tplcopy]; if (x && await copyText(tplFill(x.x, tplVals()))) toast(x.t + " 복사됨"); else flash("복사하지 못했습니다. 글자를 길게 눌러 복사해 주십시오."); return; }
     const b = e.target.closest("[data-rc]"); if (!b) return;
-    const a = b.dataset.rc, msg = t => { const m = $("rcMsg"); if (m) m.textContent = t; };
+    const a = b.dataset.rc, msg = t => { st.rcMsg = t; const m = $("rcMsg"); if (m) m.textContent = t; };   // [web] 2026-12-12 결과 한 줄을 상태에 둠 — [입실] 옮기기 저장 뒤 화면이 다시 그려져도 남게(#338 ⑥)
     if (a === "copyall") { const v = tplVals(), txt = tplList().map(x => "■ " + x.t + "\n" + tplFill(x.x, v)).join("\n\n"); if (await copyText(txt)) toast("안내 문구 " + tplList().length + "개 전체 복사됨"); else msg("복사하지 못했습니다."); return; }
     if (a === "tpledit") { st.tplEdit = true; render(); return; }
     if (a === "tplcancel") { st.tplEdit = false; render(); return; }

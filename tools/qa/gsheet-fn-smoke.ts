@@ -23,7 +23,15 @@ const state: any = { file_id: null, file_modified: null, layout: null };
 const MKS: any = { row: null, resv: {}, rooms: {}, prop: null, refs: [] };
 let seen: any = null, tryOk = true;
 const calls: { rpc: string; body: any }[] = [];
-let googleCalled = false;
+let googleCalled = false, opsDocsReads = 0, inputFail = false;
+const DAY = (d: string, n: number) => new Date(Date.parse(d + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+// 0064 gsheet_make_input 흉내(실제 SQL은 tools/qa/sql/0064-make-input-test.sql)
+function makeInput(date: string) {
+  const sheetOf = (d: string) => ({ cleanSheet: MKS.yDate === d ? (MKS.ySheet || {}) : {}, cleanType: {} });
+  const svc: Record<string, string> = {};
+  (MKS.svc || []).forEach((x: any) => { const k = x.data && x.data.done && x.data.done.kind; if (k && x.id >= DAY(date, -14) && x.id < date) svc[x.id] = k; });
+  return { date, rooms: MKS.rooms, y: sheetOf(DAY(date, -1)), y2: sheetOf(DAY(date, -2)), svc, prop: MKS.prop || { buildings: [], rooms: {} } };
+}
 const J = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "Content-Type": "application/json" } });
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -32,12 +40,8 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (/googleapis\.com$/.test(u.hostname)) { googleCalled = true; return J({ error: {} }, 500); }
   if (u.hostname.endsWith(".supabase.co")) {
     if (u.pathname === "/rest/v1/sync_state") return J(u.searchParams.get("source") === "eq.resv" ? MKS.resv : state);
-    if (u.pathname === "/rest/v1/ops_docs") {
-      const col = u.searchParams.get("col");
-      if (col === "eq.roomSvc") return J(MKS.svc || []);
-      if (col === "eq.roomDays") return J(MKS.yDate && u.searchParams.get("id") === "eq." + MKS.yDate ? { data: { cleanSheet: MKS.ySheet || {} } } : { data: { rooms: MKS.rooms } });
-      return J({ data: MKS.prop || { buildings: [] } });
-    }
+    // 운영과 같게: service_role은 ops_docs 표를 직접 읽지 못한다(0064 배경 — 12/13 01:00 norooms). 만들기 자료는 gsheet_make_input 함수로만
+    if (u.pathname === "/rest/v1/ops_docs") { opsDocsReads++; return J({ code: "42501", message: "permission denied for table ops_docs" }, 403); }
     if (u.pathname === "/rest/v1/clean_make") return J(MKS.row);
     if (u.pathname === "/rest/v1/clean_room_ref") return J(MKS.refs);
     const m = /^\/rest\/v1\/rpc\/(\w+)$/.exec(u.pathname);
@@ -46,6 +50,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       if (m[1] === "gsheet_try_start") return J(tryOk);
       if (m[1] === "gsheet_call_ok") return J(body.p_secret === "vault-secret-0123456789");   // Vault 비교 흉내(실제 비교는 0041 SQL 시험)
       if (m[1] === "gsheet_seen_get") return J(seen);
+      if (m[1] === "gsheet_make_input") return inputFail ? J({ code: "42501", message: "permission denied" }, 403) : J(makeInput(body.p_date));
       if (m[1] === "gsheet_sync_mark" || m[1] === "gsheet_make_mark") return J(null);
       if (m[1] === "gsheet_ref_put") return J(Object.keys(body.p.rooms || {}).length);
       if (m[1] === "gsheet_apply_clean") { seen = body.p.seen; state.file_id = body.p.file.id; state.file_modified = body.p.file.modified; return J({ changed: body.p.changes.length, reverted: 0 }); }
@@ -219,6 +224,12 @@ console.log("[참고] 변경 없음 경로(plan + file) 서버 처리 평균 " +
   r = await post({ step: "make", date: tgt, files: [], chains: {} });
   ok(r.status === "go" && r.carried === 0 && r.carrySrc === "ops", "177: 전날 OPS 완료 기록(전체재실 완료) 있음 → 넘기지 않음(출처 ops)");
   MKS.yDate = null; MKS.svc = [];
+  // 0064: 만들기 단계는 ops_docs 표를 직접 읽지 않고 gsheet_make_input 한 번만 부른다 · 그 함수가 실패하면 norooms가 아니라 retry(db)
+  { const before = opsDocsReads, nIn = count("gsheet_make_input");
+    r = await post({ step: "make", date: tgt, files: [], chains: {} });
+    ok(r.status === "go" && opsDocsReads === before && count("gsheet_make_input") === nIn + 1 && last("gsheet_make_input")!.body.p_date === tgt, "0064: 만들기 = gsheet_make_input 한 번 · ops_docs 직접 읽기 0(운영 403과 같은 흉내에서도 go)");
+    inputFail = true; r = await post({ step: "make", date: tgt, files: [], chains: {} }); inputFail = false;
+    ok(r.status === "retry" && last("gsheet_make_mark")!.body.p.code === "db" && last("gsheet_make_mark")!.body.p.status === "retry", "0064: 함수 실패 → retry(db), held · norooms로 멈추지 않음"); }
   Deno.env.set("GDRIVE_CLEAN_MAKE_FOLDER", "TESTF"); r = await post({ step: "make", date: tgt, files: [], chains: {} }); Deno.env.delete("GDRIVE_CLEAN_MAKE_FOLDER");
   ok(r.status === "go" && r.test === true && r.folder === "TESTF" && !/^\d{4} 청소표$/.test(r.name), "시험 폴더 설정 → 그 폴더 · \"MMDD 청소표\" 꼴이 아닌 이름(청소표 연동이 읽지 않게): " + r.name);
   Deno.env.set("GDRIVE_CLEAN_MAKE_FOLDER", "TESTF"); r = await post({ step: "make", date: tgt, files: [fileT], chains: { NEW: chain } }); Deno.env.delete("GDRIVE_CLEAN_MAKE_FOLDER");

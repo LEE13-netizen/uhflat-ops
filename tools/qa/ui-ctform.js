@@ -36,7 +36,7 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
   // ---------- 관리자(부서장 시험) 360px ----------
   const { p } = await open('#mg', '관리자');
   let c = await card(p);
-  rec('① 관리자 「청소 · 재실」에 표 카드(제목 · 연동 줄 · 칩 4(+ 청소표에 없는 재실이 있으면 「요청 없음」, 2026-12-09) · [표 | 판] 기본 = 표)', !!c && (c.chips.length === 4 || (c.chips.length === 5 && /^요청 없음/.test(c.chips[4]))) && /^남은/.test(c.chips[0]) && /입실 가능/.test(c.chips[1]) && /막힘/.test(c.chips[2]) && /청소표와 다름/.test(c.chips[3]) && c.view.join() === '표:true,판:false' && /청소표/.test(c.sync), c && JSON.stringify({ sync: c.sync, chips: c.chips, view: c.view }));
+  rec('① 관리자 「청소 · 재실」에 표 카드(제목 · 연동 줄 · 칩 4(+ 청소표에 없는 재실이 있으면 「요청 없음」, 2026-12-09) · [표 | 판] 기본 = 표)', !!c && (c.chips.length === 4 || (c.chips.length === 5 && /^요청 없음/.test(c.chips[4])) || (c.chips.length === 6 && /^요청 없음/.test(c.chips[4]) && /^안내 안 보냄/.test(c.chips[5])))   /* 2026-12-12 재실 안내 칩(프론트 · 관리 · 오늘) */ && /^남은/.test(c.chips[0]) && /입실 가능/.test(c.chips[1]) && /막힘/.test(c.chips[2]) && /청소표와 다름/.test(c.chips[3]) && c.view.join() === '표:true,판:false' && /청소표/.test(c.sync), c && JSON.stringify({ sync: c.sync, chips: c.chips, view: c.view }));
   const KO = ['객실청소', '재실청소', '전체재실'], ki = k => { const i = KO.findIndex(x => k.includes(x) || (x === '객실청소' && /퇴실|객실/.test(k))); return i < 0 ? 9 : i; };
   const ord = c ? c.rows.map(r => ki(r.kind)) : [];
   rec('① 줄 순서 = 청소표 순서(객실청소 → 재실청소 → 전체재실)', !!c && c.rows.length > 3 && ord.every((v, i) => i === 0 || ord[i - 1] <= v), c && `${c.rows.length}줄 · ${[...new Set(c.rows.map(r => r.kind))].join(' → ')}`);
@@ -94,7 +94,7 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
   { const { p: q } = await open('#mg', '관리자', { w: 1280, h: 860 });
     await q.evaluate(() => { const e = document.querySelector('#ctCard [data-ctv="table"]'); if (e) e.click(); }); await q.waitForTimeout(400);
     const c7 = await card(q);
-    rec('⑨ PC: 칸 순서 = 호수 · 타입 · 청소 종류 · 담당 · 요청 시간 · 메모 · 상태 · 단추 · 린넨 빈 자리(걷음) 칸 없음', !!c7 && c7.ths.filter(x => x.v).map(x => x.t).join('|') === '호수|타입|청소 종류|담당|요청 시간|메모|상태|' && !/걷음/.test(c7.text) && !(await q.locator('#ctCard .ctslot').count()), c7 && c7.ths.map(x => x.t + (x.v ? '' : '(숨김)')).join(' · '));
+    rec('⑨ PC: 칸 순서 = 호수 · 타입 · 청소 종류 · 담당 · 요청 시간 · 메모 · 상태 · 단추 · 린넨 빈 자리(걷음) 칸 없음', !!c7 && c7.ths.filter(x => x.v).map(x => x.t).join('|') === (c7.ths.some(x => x.t === '안내') ? '호수|타입|청소 종류|담당|요청 시간|메모|안내|상태|' : '호수|타입|청소 종류|담당|요청 시간|메모|상태|') && !/걷음/.test(c7.text) && !(await q.locator('#ctCard .ctslot').count()), c7 && c7.ths.map(x => x.t + (x.v ? '' : '(숨김)')).join(' · '));
     console.log(`[NOTE] PC 1280: 첫 화면에 보이는 줄 ${c7 && c7.first} / 전체 ${c7 && c7.rows.length}`);
     await q.context().close(); }
 

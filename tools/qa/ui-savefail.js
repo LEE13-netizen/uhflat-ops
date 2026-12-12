@@ -132,9 +132,9 @@ const logN = (d, act) => (d.log || []).filter(x => x.act === act).length;
     rec('⑤ 화면이 다시 그려진 뒤 [다시 보내기] → 퇴실 완료 1번만 기록', !!d.co && logN(d, '퇴실 완료') === 1, `퇴실 ${!!d.co} · 이력 "퇴실 완료" ${logN(d, '퇴실 완료')}줄`);
 
     // 재실 안내 [안내 보냄](2026-12-07에 생긴 단추도 같은 길): 실패 → 한국어 안내 → 다시 보내기 → 1번만 기록
-    const nid = await page.evaluate(() => { const e = [...document.querySelectorAll('#sv-note .noteb1[data-svc="send"]')].find(x => x.offsetParent); return e ? e.dataset.id : null; });
+    const nid = await page.evaluate(() => { const e = [...document.querySelectorAll('#ctCard .noteb1[data-svc="send"]')].find(x => x.offsetParent); return e ? e.dataset.id : null; });
     if (nid) {
-      await fail(page, 'net'); await page.locator(`#sv-note .noteb1[data-id="${nid}"]`).click(); await page.waitForTimeout(800);
+      await fail(page, 'net'); await page.evaluate(id => [...document.querySelectorAll(`#ctCard .noteb1[data-id="${id}"]`)].find(x => x.offsetParent).click(), nid); await page.waitForTimeout(800);
       t = await tst(page); d = await svcDoc(page, nid);
       rec('⑤ 재실 안내 [안내 보냄] 실패: 한국어 안내 · 영어 원문 없음 · 보냄 기록 안 생김 · [다시 보내기] 있음', t.stick && /인터넷이 끊겼습니다/.test(t.text) && t.raw === '' && !d.sent && !!t.retry, `"${t.text.slice(0, 50)}" · 보냄 ${!!d.sent}`);
       await fail(page, ''); await page.click('#toastRetry'); await page.waitForTimeout(900); d = await svcDoc(page, nid);

@@ -2268,3 +2268,9 @@ header{background:color-mix(in srgb,var(--card) 80%,transparent);-webkit-backdro
 .sk.ours.bs-in{box-shadow:inset 3px 0 0 var(--accent)}.sk.ours.bs-out{box-shadow:inset 3px 0 0 var(--outc)}.sk.ours.bs-free.bsr{box-shadow:inset 3px 0 0 var(--ok)}
 .rt.rt[class*=" bs-"]::after{display:none}
 .sk.ours.bs-vac{background-image:repeating-linear-gradient(-45deg,transparent 0 6px,var(--soft) 6px 8px)}.sk.ours.bs-vac small,.pr.bs-vac text.sy{font-weight:800}   /* 오늘 밤 비는 방(프론트 · 관리) — 좁은 칸도 같은 빗금 */   /* 예전 청소 단계 띠 자리(아래 회색 줄) — 판에서는 청소 표기를 뺐다 */
+/* 2026-12-11 현황판 객실 판 ②: 칸 성함(프론트 · 관리 · OWNER) · 객실 창 [입실] — docs/현황판-객실판-설계.md 3-3 · 3-5 · 6장 ① */
+.rt .ts .bsg{display:block;max-width:100%;margin-top:2px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:13px;font-weight:600;color:var(--ink)}
+.rt .ts .bsg.sm{font-size:11px}
+.cibox{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:8px 0;padding:8px 12px;border-radius:10px;background:var(--soft);font-size:14px}
+.cibox.ok{background:color-mix(in srgb,var(--accent) 10%,var(--card))}
+.cibox .btn.main{min-height:44px;min-width:96px}

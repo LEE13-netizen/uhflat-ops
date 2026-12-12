@@ -262,6 +262,9 @@
     // [web] 2026-12-07 재실 안내 발송 되살림(대표 결정 ⑮): 이력 글은 화면 단추 이름 그대로("안내 보냄")
     send: (date, id, cur, actor, via) => { const v = clean(via, 12); return write(date, id, cur, { sent: by(actor, { via: v }) }, actor, "안내 보냄" + (v ? "(" + v + ")" : "")); },
     unsend: (date, id, cur, actor) => write(date, id, cur, { sent: null }, actor, "안내 보냄 취소"),
+    // [web] 2026-12-11 [입실](현황판 객실 판 ② · 결정 157, 서버 규칙 0054: 프론트 · 관리 · OWNER만 — 0021 프론트만 칸 ci). 누가 · 언제만, 손님 정보 없음
+    checkin: (date, id, cur, actor) => write(date, id, cur, { ci: by(actor) }, actor, "입실"),
+    uncheckin: (date, id, cur, actor) => write(date, id, cur, { ci: null }, actor, "입실 취소"),
     replyTime: (date, id, cur, actor, window, items) => {
       const w = clean(window, 30);
       if (!w) throw new Error("청소 시간대를 적어 주십시오. 예: 11~13");

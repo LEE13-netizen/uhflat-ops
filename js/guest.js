@@ -6,7 +6,7 @@
 (function (G) {
   const OPS = G.OPS = G.OPS || {};
   const TTL = 60e3;
-  const S = { off: false, room: new Map(), list: new Map(), find: new Map(), heavy: new Map(), stale: false, coFail: 0, why: "" };
+  const S = { off: false, room: new Map(), list: new Map(), find: new Map(), heavy: new Map(), board: new Map(), boardOff: false, stale: false, coFail: 0, why: "" };
   const sb = () => (OPS.SB && typeof OPS.SB.rpc === "function" ? OPS.SB : null);
   const changed = () => { try { if (typeof Guest.onChange === "function") Guest.onChange(); } catch (e) {} };
 
@@ -48,12 +48,43 @@
       if (S.off || !sb() || !A || A.kind !== "personal") return false;
       return !!A.owner || A.dept === "FO" || A.dept === "MG";
     },
+    // [web] 2026-12-11 현황판 판 성함(DB 규칙 0054 guest_board, 결정 157: [입실]된 손님만) → { map: { room: {name, k: "in"|"out"} } }.
+    //   0054가 아직 없는 서버(운영 적용 전)에서는 이 기능만 조용히 꺼진다(boardOff) — 객실 창 · 장부 등 다른 손님 정보는 그대로
+    board(date) {
+      if (S.boardOff) return null;
+      const k = date, x = S.board.get(k);
+      if (!x || (!x.busy && Date.now() - x.at > TTL)) {
+        S.board.set(k, Object.assign({ at: 0 }, x || {}, { busy: true }));
+        const c = sb();
+        if (!c || S.off) { S.board.delete(k); return null; }
+        c.rpc("guest_board", { p_date: date }).then(({ data, error }) => {
+          if (error) { const w = why(error); if (w.off) { S.boardOff = true; S.board.delete(k); changed(); return; } S.board.set(k, { at: Date.now(), err: w.t }); changed(); return; }
+          const m = {}; ((data && data.rows) || []).forEach(r => { (m[r.room] = m[r.room] || {})[r.k] = r.name; });
+          S.board.set(k, { at: Date.now(), map: m }); changed();
+        }, () => { S.board.set(k, { at: Date.now(), err: "net" }); changed(); });
+      }
+      return x && x.at ? x : null;
+    },
+    boardOff() { return S.boardOff; },
+    // 그날 그 방 손님 한 줄을 바로(캐시 없이) — 객실 변경이 입실일을 알아야 할 때. 없는 서버 · 권한 없음이면 null
+    async rowNow(room, date) {
+      if (!Guest.can()) return null;
+      try { const d = await call("guest_get", { p_room: room, p_date: date }); return (d && d.row) || null; } catch (e) { return null; }
+    },
+    // [web] 2026-12-11 객실 변경(DB 규칙 0054 guest_move): 손님 줄의 방을 새 방으로(빈방만, 서버가 막음). 없는 서버면 { off: true }
+    async move(room, ci, newRoom) {
+      const c = sb(); if (!c || S.off) return { off: true };
+      const { data, error } = await c.rpc("guest_move", { p_room: room, p_ci: ci, p_new_room: newRoom });
+      if (error) { const w = why(error); if (w.off) return { off: true }; throw Object.assign(new Error(w.t), w); }
+      S.room.clear(); S.board.clear(); S.list.clear(); changed();
+      return data && data.row;
+    },
     // 자동 삭제가 36시간 넘게 멈춤(관리 · OWNER 화면 경고용)
     stale() { return S.stale; },
     // 최근 7일 퇴실 시각 옮겨 적기 실패 건수(서버가 시각만 남김)
     coFail() { return S.coFail; },
     off() { return S.off; },
-    clear() { S.room.clear(); S.list.clear(); S.find.clear(); S.heavy.clear(); },
+    clear() { S.room.clear(); S.list.clear(); S.find.clear(); S.heavy.clear(); S.board.clear(); },
 
     // 객실 창 1건. 캐시에 있으면 바로 돌려주고, 없거나 오래됐으면 불러온 뒤 onChange
     peek(room, date) { return load(S.room, room + "|" + date, "guest_get", { p_room: room, p_date: date }, d => ({ row: (d && d.row) || null })); },

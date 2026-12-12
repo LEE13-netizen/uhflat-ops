@@ -28,7 +28,7 @@ const closeDlg = page => page.evaluate(() => { const d = document.getElementById
     await fake(page); await page.waitForTimeout(800); await closeDlg(page);
     await go(page, 'svc'); await page.waitForTimeout(900); await closeDlg(page); await page.waitForTimeout(300);
     const c = await page.evaluate(() => {
-      const lines = e => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].map(x => Math.round(x.top))).size; };
+      const lines = e => { const r = document.createRange(); r.selectNodeContents(e); const tops = [...r.getClientRects()].filter(x => x.width > 0).map(x => (x.top + x.bottom) / 2).sort((a, b) => a - b), lh = parseFloat(getComputedStyle(e).fontSize) || 14; let n = 0, last = -1e9; tops.forEach(t => { if (t - last > lh * 0.6) { n++; last = t; } }); return n; };   // 줄 = 글자 가운데 높이가 글자 크기의 0.6배 넘게 다른 묶음(대체 글꼴 글자의 위아래 차이는 같은 줄로)
       const gph = [...document.querySelectorAll('table.ct td.ctnc .gph')];
       const bad = []; gph.forEach(g => { const t = g.querySelector('.gtel'), s = g.querySelector('.w'), a = g.querySelector('.btn.sm');
         if (t && lines(t) > 1) bad.push('번호 쪼개짐 ' + t.textContent); if (s && s.textContent && lines(s) > 1) bad.push('출처 쪼개짐 ' + s.textContent);

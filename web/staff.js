@@ -7,6 +7,9 @@
   const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   // 2026-12-12 0061 담당 동(결정 200): 건물 목록은 업무 화면이 읽은 객실 마스터에서(OPS.buildingList). 한 동뿐인 지점이면 칸을 보이지 않는다
   const hbList = () => (window.OPS && OPS.buildingList ? OPS.buildingList() : []), hbName = id => (hbList().find(b => b.id === id) || {}).name || id;
+  // 키핑 부서장은 동마다 한 명(대표 2026-12-12 "각각 신관 본관. 각동마다 상주"): 담당 동이 정해진 키핑 부서장은 자기 동으로만 정한다(서버 staff-admin도 같은 검사)
+  const hbMine = () => (window.OPS && OPS.Auth && OPS.Auth.head && OPS.Auth.dept === "HK" && OPS.Auth.homeB ? OPS.Auth.homeB : "");
+  const hbOpts = () => (hbMine() ? hbList().filter(b => b.id === hbMine()) : hbList());
   // [2026-12-03 0025] 권한 3등급(모두 자기 부서만) + 관리자. [2026-12-04 대표 결정] 화면 이름: 일반 · 책임자(staff + lead) · 부서장 · 관리자(OWNER). 저장 값은 그대로
   const ROLE = { super_admin: "관리자(OWNER)", dept_admin: "부서장", staff: "일반" };
   const roleName = s => s.role === "staff" && s.lead ? "책임자" : ROLE[s.role];   // [web] 부서장 = 자기 부서 직원·권한 관리 · 책임자 지정
@@ -171,7 +174,7 @@
               <label>직함 <span class="sp-c" id="spEGrade">${esc(editNote(s, s.title || ""))}</span>${titleSel(dc, s.title || "", 'name="title" id="spETitle"')}</label>
               <label>아이디 <span class="sp-c">보통 이름과 같게</span><input name="login_id" maxlength="20" value="${esc(s.login_id)}"></label>
               ${dc === "HK" ? `<label>청소표 이름 <span class="sp-c">구글 청소표 담당 칸에 적히는 그대로 · 이름과 같으면 비움</span><input name="clean_name" maxlength="20" value="${esc(s.clean_name || "")}" placeholder="${esc(s.name)}"></label>` : ""}
-              ${dc === "HK" && hbList().length > 1 ? `<label>담당 동 <span class="sp-c">이 동 방만 누를 수 있습니다</span><select name="home_b"><option value="">정하지 않음</option>${hbList().map(b => `<option value="${esc(b.id)}" ${s.home_b === b.id ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select></label>` : ""}
+              ${dc === "HK" && hbList().length > 1 ? `<label>담당 동 <span class="sp-c">이 동 방만 누를 수 있습니다</span><select name="home_b">${hbMine() ? "" : `<option value="">정하지 않음</option>`}${hbOpts().map(b => `<option value="${esc(b.id)}" ${s.home_b === b.id ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select></label>` : ""}
               <button class="btn main">저장</button><button type="button" class="btn" data-sp="edit_close">취소</button></form></td></tr>` : "";
             return `<tr class="${s.active ? "" : "sp-off"}"><td><b>${esc(s.name)}</b>${s.title ? ` <span class="sp-c">${esc(s.title)}</span>` : ""}${s.clean_name && deptCode(s.dept_id) === "HK" ? ` <span class="sp-c sp-cn">청소표: ${esc(s.clean_name)}</span>` : ""}${deptCode(s.dept_id) === "HK" && hbList().length > 1 && s.active ? (s.home_b ? ` <span class="sp-c sp-hb">${esc(hbName(s.home_b))}</span>` : ` <span class="sx wait sp-hb">담당 동 없음</span>`) : ""}${odd}${bothHas(s.user_id) ? ` <span class="sx ok sp-both" title="설정의 '프론트 야간 파트'에 켜져 있음">야간 파트</span>` : ""}</td><td>${esc(s.login_id)}</td><td>${esc(deptName(s.dept_id))}</td><td>${roleName(s)}</td><td>${status(s)}${s.guard && s.guard.failed_count ? ` <span class="sp-c">실패 ${s.guard.failed_count}</span>` : ""}</td><td>${fmt(s.guard && s.guard.last_login_at)}</td><td class="sp-a">${acts}</td></tr>${editRow}`;
           }).join("")}</tbody></table></div>
@@ -234,7 +237,7 @@
         const g = newGrade(fd, x);
         if (g === "dept_admin") body.role = "dept_admin";   // 부서장 지정은 서버가 관리자(OWNER)에게만 허용
         const r = await act(async () => { const d = await call(body); if (g === "lead") await applyGrade(u, fd, x, { role: "staff", lead: false }); return d; },
-          (s ? s.name : "") + " 승인했습니다(" + x.t + " · 권한 " + GRADE[g] + "). 이제 그 이름과 PIN으로 들어올 수 있습니다.");
+          (s ? s.name : "") + " 승인했습니다(" + x.t + " · 권한 " + GRADE[g] + (hbMine() && s && !s.home_b ? " · 담당 동 " + hbName(hbMine()) : "") + "). 이제 그 이름과 PIN으로 들어올 수 있습니다.");   // 0061: 서버가 승인한 부서장의 동으로 정함
         if (r && x.night) await setNight(u, fd);
         if (r && st.pv) delete st.pv[u];
       }

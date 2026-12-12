@@ -11,13 +11,14 @@
 -- 바꾸는 것
 -- 1) public.profiles.home_b text(비어 있을 수 있음) — 담당 동(건물 id, 예: 'main' · 'annex'). 쓰기는 서버 함수 signup · staff-admin만(지금 profiles 규칙 그대로).
 -- 2) private.ops_svc_own()(roomSvc 저장 전 검사, 0053 · 0059):
---    a) 동 검사(새): 키핑 개인 계정 · OWNER 아님 · 책임 매니저(lead) 아님 — 부서장 · 하우스맨 포함 — 이고 home_b가 있으면,
+--    a) 동 검사(새): 키핑 개인 계정 · OWNER 아님 — 부서장 · 책임자(lead) · 하우스맨 포함(키핑 전원 한 동, 200 뒤 줄 Ops 해석) — 이고 home_b가 있으면,
 --       담당(asg) 칸이나 청소 단계 칸(start · cleaned · done · stillIn · hkAck · co)을 바꿀 때 방의 동(기록 id의 방 id 앞부분)이 home_b와 다르면 거절.
 --       home_b가 비면 검사하지 않음(201 = 가).
 --    b) 담당 검사(0053 · 0059 그대로 + 148 바꿈): 대상은 그대로 키핑 개인 계정 · 일반 직원 · 하우스맨 아님.
 --       담당 이름이 어느 활성 키핑 계정과도 안 맞는 방("담당 확인 안 됨")도 거절 → [이 방 내가 할게요](asg.to = 나) 뒤에만 저장(200 ④).
 --    [이 방 내가 할게요]도 asg 칸을 바꾸므로 a)의 동 검사를 받는다(다른 동 방은 가져올 수 없음).
--- 그대로인 것: 0018 · 0020 · 0021 · 0054 검사 · 0039 감사 기록 · 공용 PIN · 프론트 · 관리 · 시설 · OWNER · 책임 매니저 · 서버 함수(연동)는 검사 안 함 · 읽기 규칙.
+-- 그대로인 것: 0018 · 0020 · 0021 · 0054 검사 · 0039 감사 기록 · 공용 PIN · 프론트 · 관리 · 시설 · OWNER · 서버 함수(연동)는 검사 안 함 · 읽기 규칙.
+-- 키핑 부서장은 동마다 한 명 상주(대표 2026-12-12 06:21 "각각 신관 본관. 각동마다 상주") — 부서장의 직원 관리 범위는 서버 함수 staff-admin이 담당 동으로 나눈다(이 파일 아님).
 -- 되돌리기: supabase/rollback/0061_home_building.down.sql(검사를 0059 판으로, home_b 칸은 남김). 여러 번 돌려도 같다.
 
 -- 1) 담당 동 칸 --------------------------------------------------------------------------
@@ -39,7 +40,7 @@ begin
   if tg_op = 'INSERT' and exists (select 1 from public.ops_docs o where o.col = new.col and o.id = new.id) then return new; end if;
   a := private.ops_actor();
   if a is null or a ->> 'kind' <> 'personal' or a ->> 'dept' <> 'HK'
-     or coalesce((a ->> 'owner')::boolean, false) or coalesce((a ->> 'lead')::boolean, false) then
+     or coalesce((a ->> 'owner')::boolean, false) then
     return new;                                                            -- 대상 아님(지금대로)
   end if;
   select pr.name, pr.clean_name, pr.title, pr.branch_id, pr.home_b into p from public.profiles pr where pr.user_id = me and pr.active;
@@ -59,8 +60,9 @@ begin
     raise exception '%호는 다른 동 방입니다. 담당 동 방만 누를 수 있습니다', split_part(rid, '-', 2) using errcode = '42501';
   end if;
 
-  -- b) 담당 검사: 일반 직원만(부서장 · 하우스맨은 동 안에서 지금대로)
-  if coalesce((a ->> 'head')::boolean, false) or btrim(coalesce(p.title, '')) = '하우스맨' then return new; end if;
+  -- b) 담당 검사: 일반 직원만(부서장 · 책임자 · 하우스맨은 동 안에서 지금대로 — 0053 · 0059와 같음)
+  if coalesce((a ->> 'head')::boolean, false) or coalesce((a ->> 'lead')::boolean, false)
+     or btrim(coalesce(p.title, '')) = '하우스맨' then return new; end if;
 
   -- ① 담당 칸: 나에게로만
   if asgch then

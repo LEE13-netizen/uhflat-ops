@@ -105,12 +105,13 @@ begin
   if ok then j := pg_temp.svc('main-9608', jsonb_build_object('asg', jsonb_build_object('to', hk2::text, 'name', nmHk2))); ok := j ->> '_ok' = 'true'; end if;
   out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 12 키핑 부서장(main) · 다른 동 시작 · 담당 바꾸기 거절, 같은 동 허용 — ' || coalesce(j::text, r, '') || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
 
-  -- 13 키핑 책임자(lead) · 다른 동 허용(대상 아님)
+  -- 13 키핑 책임자(lead, main) · 다른 동 거절 · 같은 동 담당 없는 방 허용(키핑 전원 한 동, 담당 검사는 0053 그대로 대상 아님)
   perform pg_temp.who(null); update public.profiles set lead = true where user_id = hk;
   perform pg_temp.who(hk);
-  j := pg_temp.svc('annex-9609', st); ok := j ->> '_ok' = 'true';
+  j := pg_temp.svc('annex-9609', st); ok := j ->> '_err' = '42501' and j ->> 'msg' like '%다른 동 방%';
+  if ok then j := pg_temp.svc('main-9609', st); ok := j ->> '_ok' = 'true'; end if;
   perform pg_temp.who(null); update public.profiles set lead = false where user_id = hk;
-  out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 13 키핑 책임자(lead) · 다른 동 허용(대상 아님) — ' || coalesce(j::text, r, '') || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
+  out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 13 키핑 책임자(lead, main) · 다른 동 거절 · 같은 동 담당 없는 방 허용 — ' || coalesce(j::text, r, '') || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
 
   -- 14 프론트 · 동 검사 대상 아님
   perform pg_temp.who(fo);

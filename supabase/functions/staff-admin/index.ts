@@ -50,18 +50,27 @@ Deno.serve(async (req) => {
     if (aal !== "aal2") return json(403, { error: "2단계 인증이 필요합니다." });
   }
 
+  // 0061 키핑 부서장은 동마다 한 명 상주(대표 2026-12-12 06:21 UTC "각각 신관 본관. 각동마다 상주", 결정 200 "부서장도 동일"):
+  //   담당 동이 정해진 키핑 부서장 = 자기 동 직원 + 담당 동 없는 직원만 관리하고, 담당 동은 자기 동으로만 정한다.
+  //   담당 동이 빈 키핑 부서장은 지금처럼 부서 전체(201 = 가와 같은 방식, 화면이 "OWNER에게 요청" 안내). 부서장 본인의 동은 OWNER만 정한다(target: 부서장은 staff만)
+  const myCode = isSuper ? "" : (await admin.from("departments").select("code").eq("id", me.dept_id).single()).data?.code || "";
+  const hkHeadB = isDeptAdmin && myCode === "HK" && me.home_b ? me.home_b : null;
+  const OTHER_B = "다른 동 직원입니다. 그 동 키핑 부서장이나 SYSTEM OWNER에게 요청해 주십시오.";
+
   // 대상 직원 + 범위 검사
   async function target(id: unknown): Promise<Prof | Response> {
     const { data: t } = await admin.from("profiles").select(PUBLIC).eq("user_id", String(id || "")).eq("branch_id", BRANCH).maybeSingle() as { data: Prof | null };
     if (!t) return json(404, { error: "직원을 찾지 못했습니다." });
     if (t.role === "super_admin" && t.user_id !== me!.user_id) return json(403, { error: "프로그램 관리자 계정은 바꿀 수 없습니다." });
     if (!isSuper && (t.dept_id !== me!.dept_id || t.role !== "staff")) return json(403, { error: "자기 부서의 일반 직원만 관리할 수 있습니다." });
+    if (hkHeadB && t.home_b && t.home_b !== hkHeadB) return json(403, { error: OTHER_B });   // 0061
     return t;
   }
 
   if (action === "list") {
     let q = admin.from("profiles").select(PUBLIC).eq("branch_id", BRANCH).order("created_at");
     if (!isSuper) q = q.eq("dept_id", me.dept_id);
+    if (hkHeadB) q = q.or(`home_b.eq.${hkHeadB},home_b.is.null,user_id.eq.${me.user_id}`);   // 0061: 자기 동 + 담당 동 없음 + 본인(home_b 형식은 DB 검사로 [a-z0-9_]만)
     const { data: list } = await q;
     const ids = (list || []).map((x: { user_id: string }) => x.user_id);
     const { data: guards } = ids.length ? await admin.from("auth_guard").select("user_id, failed_count, locked_until, admin_lock, last_login_at").in("user_id", ids) : { data: [] };
@@ -72,6 +81,10 @@ Deno.serve(async (req) => {
   if (action === "create") {
     const code = isSuper ? clean(b.dept_code, 8) : (await admin.from("departments").select("code").eq("id", me.dept_id).single()).data?.code;
     const role = isSuper && b.role === "dept_admin" ? "dept_admin" : "staff";
+    if (hkHeadB) {   // 0061: 키핑 부서장이 추가한 직원은 자기 동(다른 동을 보내면 거절)
+      if (String(b.home_b ?? "").trim() && String(b.home_b).trim() !== hkHeadB) return json(403, { error: OTHER_B });
+      b.home_b = hkHeadB;
+    }
     return await createStaff(b, String(code || ""), role, me.user_id);
   }
 
@@ -85,6 +98,7 @@ Deno.serve(async (req) => {
     // 0061 담당 동(결정 200): 키핑 직원만. 빈 값 = 지움(201 — 그동안 두 동 저장 가능, 화면이 안내)
     if (b.home_b !== undefined) {
       const hb = await homeB(admin, b.home_b); if (hb instanceof Error) return json(400, { error: hb.message });
+      if (hkHeadB && hb !== hkHeadB) return json(403, { error: "담당 동은 내 동으로만 정할 수 있습니다. 다른 동으로 옮기려면 SYSTEM OWNER에게 요청해 주십시오." });   // 0061
       patch.home_b = hb;
     }
     if (b.login_id !== undefined) {
@@ -130,6 +144,7 @@ Deno.serve(async (req) => {
     if (b.title !== undefined) patch.title = clean(b.title, 30);
     if (isSuper && b.dept_code) { const d = await dept(clean(b.dept_code, 8)); if (!d || d.code === "MG") return json(400, { error: "부서를 다시 골라 주십시오." }); patch.dept_id = d.id; }
     if (isSuper && b.role === "dept_admin") patch.role = "dept_admin";
+    if (hkHeadB && !t.home_b) patch.home_b = hkHeadB;   // 0061: 담당 동 없이 신청한 키핑 직원은 승인한 부서장의 동으로(누름 0, 원칙 1)
     const up = await admin.from("profiles").update(patch).eq("user_id", t.user_id).eq("pending", true);
     if (up.error) return json(500, { error: "승인하지 못했습니다." });
     await admin.from("auth_guard").upsert({ user_id: t.user_id, failed_count: 0, locked_until: null, admin_lock: false });

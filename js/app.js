@@ -293,9 +293,11 @@
   const bOk = id => !!(st.master && st.master.buildings && st.master.buildings.some(b => b.id === id));
   const bName = id => ((st.master && st.master.buildings || []).find(b => b.id === id) || {}).name || "";
   // [web] 2026-12-12 0061 담당 동(결정 200): 키핑 개인 계정에 담당 동이 정해져 있으면 그 동이 늘 근무 동(고르기 없음 · 부서장 · OWNER만 바꿈)
-  const homeB = () => (st.role === "HK" && OPS.Auth && OPS.Auth.kind === "personal" && !OPS.Auth.owner && !OPS.Auth.lead && bOk(OPS.Auth.homeB) ? OPS.Auth.homeB : "");
+  const homeB = () => (st.role === "HK" && OPS.Auth && OPS.Auth.kind === "personal" && !OPS.Auth.owner && bOk(OPS.Auth.homeB) ? OPS.Auth.homeB : "");
   // 담당 동이 빈 키핑 개인 계정(결정 201 = 가: 막지 않고 안내만). 0061 적용 전 DB(칸 없음 → homeB 빈 값)도 같은 안내가 나오지 않게 서버가 칸을 돌려준 때만
-  const hbAsk = () => st.role === "HK" && multiB() && OPS.Auth && OPS.Auth.kind === "personal" && !OPS.Auth.owner && !OPS.Auth.lead && OPS.Auth.homeB === "" && OPS.Auth.hbKnown === true;
+  const hbAsk = () => st.role === "HK" && multiB() && OPS.Auth && OPS.Auth.kind === "personal" && !OPS.Auth.owner && OPS.Auth.homeB === "" && OPS.Auth.hbKnown === true;
+  // 안내 문장: 부서장의 담당 동은 OWNER만 정한다(staff-admin — 부서장은 자기 계정을 못 고침), 그 밖은 그 동 키핑 부서장이 정한다
+  const hbAskMsg = () => `<p class="lnwarn fshb0" role="status">담당 동이 정해지지 않았습니다 — ${OPS.Auth && OPS.Auth.head ? "SYSTEM OWNER" : "키핑 부서장"}에게 담당 동을 정해 달라고 요청해 주세요.</p>`;
   OPS.buildingList = () => ((st.master && st.master.buildings) || []).map(b => ({ id: b.id, name: b.name }));   // 직원 창(web/staff.js) 담당 동 고르기용
   function workB() {   // 이 로그인의 근무 건물: 담당 동(키핑) → 이번에 고른 것 → 없으면 근무 시작 기록의 건물
     const h = homeB(); if (h) return h;
@@ -6069,6 +6071,7 @@
     const mine = myDuty();
     if (mine) {   // [web] 2026-12-03 이미 근무 중(퇴근 전): 근무 시작은 다시 묻지 않고, 다시 로그인했을 때 근무 건물만 고른다(이 로그인에서 한 번)
       if (fieldSimple() || allB()) return;   // [web] 2026-12-06 시설은 동을 묻지 않는다 · 단순 화면은 내 방을 두 동 모두 한 목록에 보이므로 근무 건물을 다시 묻지 않는다(근무 시작 때 고른 동을 그대로 씀)
+      if (homeB()) return;   // 0061 담당 동이 정해진 키핑 = 근무 동이 그 동으로 정해져 있어 묻지 않는다
       if (!multiB() || bOk(tabMem.get("workB:" + st.role)) || tabMem.get("bAsk:" + st.role)) return;
       tabMem.set("bAsk:" + st.role, "1");
       $("dlgBody").innerHTML = `<h3>근무 건물</h3>
@@ -6096,7 +6099,7 @@
   function bGateView() {
     const me = dutyMe();
     return `<section class="card bgate"><h2>근무 동을 골라 주세요</h2><p class="sub">키핑은 본관 · 신관 가운데 근무하는 동 하나를 골라야 그 동의 방과 업무가 보입니다. 바꾸려면 근무 끝 뒤 다시 근무 시작을 누릅니다.</p>
-      <div class="acts">${me || myDuty() ? bPickBtns() : `<button type="button" class="btn main" data-tab="shift">근무 시작(이름 고르기)</button>`}</div></section>`;
+      <div class="acts">${me || myDuty() ? bPickBtns() : `<button type="button" class="btn main" data-tab="shift">근무 시작(이름 고르기)</button>`}</div>${hbAsk() ? hbAskMsg() : ""}</section>`;
   }
   // 근무 시작 전 알림(이 근무에서 닫으면 다시 안 뜸)
   function dutyBar() {
@@ -7550,7 +7553,7 @@
     const head = `<div class="fsh"><b class="fsme" data-noi18n>${esc(me || "")}</b>${wb ? `<span class="fswb">${esc(wb)}</span>` : ""}${fsVer()}<span class="fssp"></span>
         ${Snd.can ? `<button type="button" class="fshb snd" data-fssnd="1" data-noi18n aria-pressed="${Snd.on()}" aria-label="${Snd.on() ? "알림 소리 켜짐. 누르면 끔" : "알림 소리 꺼짐. 누르면 켬"}">${Snd.on() ? "🔔" : "🔕"}</button>` : ""}
         <button type="button" class="fshb" data-fslang="1" data-noi18n aria-label="English / 한국어">${en ? "한국어" : "EN"}</button>${duty ? `<button type="button" class="fshb end" data-duty="end">⏻ 근무 끝</button>` : ""}</div>
-      ${(duty && !SC.pick) || !(dutyMe() || duty) ? "" : `<div class="fsduty">${bPickBtns()}</div>`}${hbAsk() ? `<p class="lnwarn fshb0" role="status">담당 동이 정해지지 않았습니다 — 키핑 부서장에게 담당 동을 정해 달라고 요청해 주세요.</p>` : ""}`;
+      ${(duty && !SC.pick) || !(dutyMe() || duty) ? "" : `<div class="fsduty">${bPickBtns()}</div>`}${hbAsk() ? hbAskMsg() : ""}`;
     const card = news.length ? `<div class="fsnews" role="alert"><span>🔔 새 내용 <b data-noi18n>${esc(news.map(x => x.r.no).join(" · "))}</b></span><button type="button" class="fsok" data-fsack="1">OK</button></div>` : "";
     const sum = `<div class="fssum"><span>남은 방</span> <b>${left}</b><span class="dot">·</span><span>끝난 방</span> <b>${P.done.length}</b></div>`;
     const allBar = SC.all && L.length ? `<div class="fsallbar"><span><b>배정 대기</b> · ${SC.wb ? esc(bName(SC.wb)) + " " : ""}전체 방입니다${OPS.Auth ? ` · <span>보기만</span>` : ""}</span><button type="button" data-fsall="0">← <span>뒤로</span></button></div>` : "";

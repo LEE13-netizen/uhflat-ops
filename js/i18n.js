@@ -167,7 +167,7 @@
     ["소리를 내지 못했습니다. 휴대폰 소리 크기와 무음 모드를 확인해 주세요.", "Could not play the sound. Check the phone volume and silent mode."],
     ["이 브라우저는 알림 소리를 낼 수 없습니다. 화면 알림만 옵니다.", "This browser cannot play alert sounds. On-screen alerts only."],
     ["✔ 판매 중지 풀기", "✔ Release"], ["판매 중지 풀기", "Release room"],
-    ["🚫 판매 중지 중", "🚫 Off sale"], ["판매 중지 풀림", "back on sale"], ["판매 중지", "Off sale"], ["↩ 반려", "↩ Sent back"], ["오늘 입실", "Check-in today"], ["비번 변경", "Door code change"], ["수리", "Repair"],
+    ["🚫 판매 중지 중", "🚫 Off sale"], ["판매 중지 풀림", "back on sale"], ["판매 중지", "Off sale"], ["↩ 반려", "↩ Sent back"], ["오늘 입실", "Check-in today"], ["입실 대기", "Awaiting check-in"], ["비번 변경", "Door code change"], ["수리", "Repair"],
     // 시설 조치 상태(2026-12-08, 설계 5-5) — 업무 줄 · 객실 꼬리표 · 입실 예정 객실 하자가 같은 네 이름을 쓴다
     ["시설 확인 전", "Not checked yet"], ["오늘 조치 가능", "Can fix today"], ["오늘 가능", "Can fix today"], ["조치 불가", "Cannot fix"], ["조치함", "Fixed"], ["오늘 가능 취소", "Undo \"today\""], ["오늘 조치 가능으로 알렸습니다", "marked as can fix today"], ["오늘 조치 가능을 취소했습니다", "\"can fix today\" undone"],
     ["'오늘 조치 가능' → 넘김", "\"can fix today\" → carried over"], ["어제 시작", "Started yesterday"], ["어제 '오늘 조치 가능' → 넘김", "Yesterday: \"can fix today\" → carried over"], ["오늘 못 하는 이유를 고르면 저장됩니다.", "Pick why it cannot be done today — it saves right away."],

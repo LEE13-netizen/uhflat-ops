@@ -65,7 +65,7 @@ const until = async (page, read, ok, ms = 6000) => { const t0 = Date.now(); for 
   let t15 = await tile('1215');
   rec('A2 현황판 칸 "확인 필요" · 읽어 주는 글은 전체 문장', t15 && t15.t === '투숙 중 확인 필요' && /st-ask/.test(t15.c) && /연박인지 퇴실인지 확인 필요/.test(t15.a), JSON.stringify(t15));
   const W = {}; for (const n of ['1217', '1218', '1219', '1220', '1221', '1222']) W[n] = await tile(n);
-  rec('B1 칸 글자 = 손님 상태(투숙 중 · 퇴실 · 공실) + 꼬리표 · 나가고 들어올 예약 없는 방은 빗금 · 청소 유형은 판에 없음(「청소 · 재실」 표로, 2026-12-10 객실 판 ①)', W['1217'].t === '투숙 중' && W['1218'].t === '투숙 중' && W['1219'].t === '퇴실' && /bs-vac/.test(W['1219'].c) && W['1220'].t === '퇴실' && !/bs-vac/.test(W['1220'].c) && W['1221'].t === '공실 오늘 입실' && W['1222'].t === '투숙 중' && Object.values(W).every(x => !x.k), Object.keys(W).map(n => n + '[' + W[n].t + (W[n].k ? '|' + W[n].k : '') + ']').join(' '));
+  rec('B1 칸 글자 = 손님 상태(투숙 중 · 퇴실 · 공실) + 꼬리표 · 나가고 들어올 예약 없는 방은 빗금 · 청소 유형은 판에 없음(「청소 · 재실」 표로, 2026-12-10 객실 판 ①)', W['1217'].t === '투숙 중' && W['1218'].t === '투숙 중' && W['1219'].t === '퇴실' && /bs-vac/.test(W['1219'].c) && W['1220'].t === '퇴실' && !/bs-vac/.test(W['1220'].c) && W['1221'].t === '공실 입실 대기' && W['1222'].t === '투숙 중' && Object.values(W).every(x => !x.k), Object.keys(W).map(n => n + '[' + W[n].t + (W[n].k ? '|' + W[n].k : '') + ']').join(' '));
   rec('B2 읽어 주는 글(aria-label)은 손님 상태 문장 · 청소 유형 낱말 없음 · 당일 입실 기호 ⇄는 호수 옆 그대로', /투숙 중/.test(W['1218'].a) && /투숙 중/.test(W['1222'].a) && !/재실청소|전체재실|일반 청소|전체 청소/.test(W['1218'].a + W['1222'].a) && /퇴실/.test(W['1220'].a) && W['1220'].mk === '⇄' && W['1219'].mk === '↑' && W['1221'].mk === '↓', W['1218'].a + ' / ' + W['1222'].a + ' / ' + W['1220'].a + ' ' + W['1220'].mk);
   let nx = await next();
   rec('A3 프론트 다음 할 일 맨 위 = "본관 1215" + 실제 퇴실 / 연박 맞음', nx && /1215/.test(nx.no) && nx.btns[0] === '실제 퇴실' && nx.btns[1] === '연박 맞음' && nx.q.some(x => /^nq-chk:연박 확인 필요:.*1216/.test(x)), JSON.stringify(nx));
@@ -154,7 +154,7 @@ const until = async (page, read, ok, ms = 6000) => { const t0 = Date.now(); for 
   await open('fo', '11:30'); await tab('board');
   const w17 = await tile('1217'), w22 = await tile('1222'), w20 = await tile('1220');
   rec('B3 요청 시간 · 청소 유형은 판에 없음: 시간 요청이 있는 재실 방도 칸 글자 "투숙 중"만', w17.t === '투숙 중' && !w17.k && w22.t === '투숙 중' && !w22.k && !/10:00|13:00/.test(w17.a + w22.a), w17.t + '|' + w17.k + ' / ' + w22.t + '|' + w22.k);
-  rec('B4 당일 입실 방: 퇴실 처리 · 청소 끝난 뒤 "공실 · 오늘 입실" + 초록 점(입실 가능) · 읽어 주는 글에 "입실 가능"', w20.t === '공실 오늘 입실' && w20.dot === 'ok' && /공실 · 오늘 입실 · 입실 가능/.test(w20.a), w20.t + ' / ' + w20.dot + ' / ' + w20.a);
+  rec('B4 당일 입실 방: 퇴실 처리 · 청소 끝난 뒤 "공실 · 입실 대기"(2026-12-12 검수 ⑧ 이름) + 초록 점(입실 가능) · 읽어 주는 글에 "입실 가능"', w20.t === '공실 입실 대기' && w20.dot === 'ok' && /공실 · 입실 대기 · 입실 가능/.test(w20.a), w20.t + ' / ' + w20.dot + ' / ' + w20.a);
 
   // ---------- 360px 휴대폰 · 좁은 칸 넘침(확정 전 자료로) ----------
   const m = await b.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, timezoneId: 'Asia/Seoul', locale: 'ko-KR' });

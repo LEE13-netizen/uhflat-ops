@@ -1698,7 +1698,7 @@
   const stayFull = (s, ov) => !s || !s.stay ? "" : s.ask ? "연박인지 퇴실인지 확인 필요" : ov ? "퇴실 · " + nightLbl() + "(들어올 예약 없음)" : stayName(s.stay);   // 설명 글·읽어 주는 글
   // [web] 2026-12-10 현황판 객실 판 ①(대표 지시 2026-12-09 14:20 · 14:33 UTC, 설계 docs/현황판-객실판-설계.md 3-1 · 3-2 · 6장 ③):
   //   판의 칸 = 손님 상태 셋만(투숙 중 · 퇴실 · 공실) + 꼬리표(오늘 입실 · 확인 필요). 청소 표기(청소 유형 · 요청 시간 · 단계 띠)는 「청소 · 재실」 표로만.
-  //   기준 = 실제 행동: 퇴실 처리(co) 전 = 퇴실, 뒤 = 공실. [입실](0054)이 생기기 전까지 오늘 들어올 방은 "공실 · 오늘 입실"(성함 없음 — 결정 157).
+  //   기준 = 실제 행동: 퇴실 처리(co) 전 = 퇴실, 뒤 = 공실. [입실](0054)을 누르기 전까지 오늘 들어올 방은 "공실 · 입실 대기"(성함 없음 — 결정 157).
   //   공실 칸에는 점 하나: 초록 = 입실 가능(청소 · VIP 인스펙 끝남), 회색 = 아직
   function boardSt(id, s, x) {
     if (!s || !s.stay) return null;
@@ -1709,8 +1709,8 @@
     const ci = !!ciOf(id);   // [web] 2026-12-11 [입실](결정 157): 프론트가 누른 뒤에만 "투숙 중"
     if (s.stay === "연박" || ext) k = "in";
     else if (s.stay === "퇴실") k = co ? "free" : "out";
-    else if (s.stay === "퇴실·입실") { k = co ? (ci ? "in" : "free") : "out"; if (co && !ci) tag = "오늘 입실"; }
-    else if (s.stay === "입실") { if (ci) k = "in"; else tag = "오늘 입실"; }
+    else if (s.stay === "퇴실·입실") { k = co ? (ci ? "in" : "free") : "out"; if (co && !ci) tag = "입실 대기"; }
+    else if (s.stay === "입실") { if (ci) k = "in"; else tag = "입실 대기"; }   // 2026-12-12 검수 ⑧(Ops 5기): "오늘 입실" → "입실 대기" — 손님이 오면 [입실]을 누를 차례라는 뜻(원칙 6)
     if (s.ask) { k = "in"; tag = "확인 필요"; }
     return { k, w: BS_WORD[k], tag, ready: k === "free" ? ready : null };
   }
@@ -5560,7 +5560,7 @@
     if (ci) return `<div class="cibox ok" role="status"><b>✓ 입실</b> <span data-noi18n>${esc(tAt(ci))}</span> · 판에 "투숙 중"으로 보입니다 <button type="button" class="btn sm" data-cido="0" data-id="${esc(id)}">입실 취소</button></div>`;
     if (!arrive) return "";
     if (s.stay === "퇴실·입실" && !co) return `<div class="cibox"><span>오늘 들어올 손님이 있습니다. 나가는 손님의 퇴실 처리가 끝나면 [입실]을 누를 수 있습니다.</span></div>`;
-    return `<div class="cibox"><button type="button" class="btn main" data-cido="1" data-id="${esc(id)}">입실</button><span>손님이 방에 들어가면 누르세요 → 판이 "투숙 중"이 됩니다.</span></div>`;
+    return `<div class="cibox"><button type="button" class="btn main" data-cido="1" data-id="${esc(id)}">입실</button><span>입실 대기 — 손님이 오면 [입실]을 누르세요 → 판에 "투숙 중" · 성함이 보입니다.</span></div>`;
   }
   async function ciDo(id, on) {
     if (!ciCan()) return;
@@ -5568,7 +5568,7 @@
     try {
       const doc = on ? await S.checkin(T, id, cur, a) : await S.uncheckin(T, id, cur, a);
       if (doc) st.svc[id] = doc;
-      flash(on ? `✓ ${r ? rLabel(r) + "호 " : ""}입실 — 판에 투숙 중으로 바뀌었습니다.` : `${r ? rLabel(r) + "호 " : ""}입실을 취소했습니다 — 판에 다시 "공실 · 오늘 입실"로 보입니다.`);
+      flash(on ? `✓ ${r ? rLabel(r) + "호 " : ""}입실 — 판에 투숙 중으로 바뀌었습니다.` : `${r ? rLabel(r) + "호 " : ""}입실을 취소했습니다 — 판에 다시 "공실 · 입실 대기"로 보입니다.`);
       if (OPS.Guest && OPS.Guest.clear) OPS.Guest.clear();
       if ($("dlg").open && st.openRoomId === id) openRoom(id, true);
       render();
@@ -8644,9 +8644,12 @@
   const HIST = { on: (() => { try { return typeof history.pushState === "function" && typeof history.replaceState === "function"; } catch (e) { return false; } })(),
     ready: false, boot: false, n: 0, last: null, baseT: "", pop: false, skip: 0, dirty: false, fwd: false, exitT: 0, skipT: 0 };
   // 2026-12-12 대표 지시(Ops 5기 02:4x UTC "모든 페이지에 뒤로가기 반영되어야해 …"): 단순 화면의 [전체 방 보기](fa)도 한 칸 — 뒤로가기 = 내 방 목록으로
-  const histNow = () => ({ t: st.tab, dlg: !!($("dlg") && $("dlg").open), dr: document.body.classList.contains("drawer"), fa: !!(fieldSimple() && fsAllOn()) });
-  const histKey = v => v ? v.t + (v.dlg ? "|d" : "") + (v.dr ? "|m" : "") + (v.fa ? "|a" : "") : "";
-  const histOv = v => !!(v && (v.dlg || v.dr));
+  // 2026-12-12 대표 검수 ⑦(Ops 5기 진행 지시): 「감사 로그」 · 「직원·권한」 패널(web/auditlog.js · web/staff.js의 .sp)도 창처럼 한 칸 — 뒤로가기 = 패널 닫기
+  const spOpen = () => document.querySelector("body > .sp:not([hidden])");
+  const histNow = () => ({ t: st.tab, dlg: !!($("dlg") && $("dlg").open), dr: document.body.classList.contains("drawer"), fa: !!(fieldSimple() && fsAllOn()), sp: !!spOpen() });
+  const histKey = v => v ? v.t + (v.dlg ? "|d" : "") + (v.dr ? "|m" : "") + (v.fa ? "|a" : "") + (v.sp ? "|p" : "") : "";
+  const histOv = v => !!(v && (v.dlg || v.dr || v.sp));
+  function spClose() { const p = spOpen(); if (!p) return false; const x = p.querySelector('[data-sp="close"], [data-al="close"]'); if (x) x.click(); else p.hidden = true; return true; }
   const histAct = () => { try { return !navigator.userActivation || navigator.userActivation.isActive; } catch (e) { return true; } };
   const histMine = s => !!(s && s.ops === 1);
   function histPut(push, v, i, ov) { const s = Object.assign({ ops: 1, i, ov: !!ov }, v); try { if (push) history.pushState(s, ""); else history.replaceState(s, ""); } catch (e) {} HIST.n = i; if (i === 1 && v.t) HIST.baseT = v.t; }
@@ -8700,11 +8703,11 @@
     if (s.guard) {
       HIST.n = 0; clearTimeout(HIST.exitT);
       // 브라우저가 가운데 칸을 건너뛰어(크롬: 누름 없이 쌓인 칸) 창이 열린 채 · 다른 메뉴인 채 맨 아래까지 온 경우: 나가기 안내가 아니라 첫 화면으로 되돌린다
-      const d0 = $("dlg"), ov0 = !!(d0 && d0.open) || document.body.classList.contains("drawer"), base = HIST.baseT;
+      const d0 = $("dlg"), ov0 = !!(d0 && d0.open) || document.body.classList.contains("drawer") || !!spOpen(), base = HIST.baseT;
       const tabOff = !!base && base !== st.tab && TABS.some(t => t.id === base && tabOk(t));
       if (ov0 || tabOff) {
         HIST.pop = true;
-        try { if (d0 && d0.open) d0.close(); if (document.body.classList.contains("drawer")) drawer(false); if (tabOff) { st.tab = base; st.bf = ""; render(); toTop(); } } finally { HIST.pop = false; }
+        try { if (d0 && d0.open) d0.close(); spClose(); if (document.body.classList.contains("drawer")) drawer(false); if (tabOff) { st.tab = base; st.bf = ""; render(); toTop(); } } finally { HIST.pop = false; }
         HIST.last = histNow(); HIST.fwd = true; try { history.forward(); } catch (x) { HIST.fwd = false; }
         return;
       }
@@ -8718,6 +8721,7 @@
     try {
       const d = $("dlg");
       if (d && d.open && !s.dlg) { d.close(); changed = true; }
+      if (!s.sp && spClose()) changed = true;   // 패널(감사 로그 · 직원·권한) 닫기
       if (document.body.classList.contains("drawer") && !s.dr) { drawer(false); changed = true; }
       if (s.t !== st.tab && TABS.some(t => t.id === s.t && tabOk(t))) { st.tab = s.t; st.bf = ""; changed = true; render(); toTop(); }   // 볼 수 없는 메뉴가 적힌 칸은 건너뛴다
       if (fieldSimple() && !!s.fa !== fsAllOn()) { tabMem.set("fsAll", s.fa ? OPS.ymd(Date.now()) : ""); changed = true; render(); toTop(); }   // [전체 방 보기] 열기 · 닫기
@@ -8726,6 +8730,11 @@
     if (!changed && !fwd) { try { history.go(dir); } catch (x) {} }   // 바뀔 것이 없는 낡은 칸(다시 열 수 없는 창 등)은 한 칸 더
   });
   try { if ($("dlg")) new MutationObserver(() => histSync()).observe($("dlg"), { attributes: true, attributeFilter: ["open"] }); } catch (e) {}
+  try {   // 패널이 열리고 닫힐 때(⑦): 패널은 body 바로 아래에 붙고(childList) hidden으로 열고 닫는다
+    const isSp = n => !!(n && n.classList && n.classList.contains("sp"));
+    new MutationObserver(ms => { if (ms.some(m => [...m.addedNodes].some(isSp))) histSync(); }).observe(document.body, { childList: true });
+    new MutationObserver(ms => { if (ms.some(m => isSp(m.target))) histSync(); }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["hidden"] });
+  } catch (e) {}
 
   function flash(text, keep) {
     const a = $("alert");

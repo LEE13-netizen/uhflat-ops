@@ -194,7 +194,15 @@ console.log("[참고] 변경 없음 경로(plan + file) 서버 처리 평균 " +
     let q = await post({ step: "make", date: tgt, files: [], yfiles: [yF], chains: { YDAY: chain } });
     ok(q.status === "go" && q.template === "YDAY" && q.fromYesterday === true, "복사 원본 = 청소표 폴더 안 전날 청소표(" + yN + ")");
     q = await post({ step: "make", date: tgt, files: [], yfiles: [Object.assign({}, yF, { id: "OUT" })], chains: { OUT: ["X", "Y", "OTHER"] } });
-    ok(q.status === "go" && q.template === "TPL" && q.fromYesterday === false, "다른 폴더의 같은 이름은 원본으로 쓰지 않음 → 양식 파일"); }
+    ok(q.status === "go" && q.template === "TPL" && q.fromYesterday === false, "다른 폴더의 같은 이름은 원본으로 쓰지 않음 → 양식 파일");
+    // 2026-12-12 대표 결정: 시험 설정이 켜져 있으면 전날 실제 청소표가 있는 폴더에 「01:00 기준 청소표 자동제작 test.ver」, 못 찾으면 시험 폴더
+    Deno.env.set("GDRIVE_CLEAN_MAKE_FOLDER", "TESTF");
+    q = await post({ step: "make", date: tgt, files: [fileT], yfiles: [yF], chains: { YDAY: chain, NEW: chain } });
+    ok(q.status === "go" && q.test === true && q.folder === "M12" && q.name === "01:00 기준 청소표 자동제작 test.ver" && !/^\d{4} 청소표$/.test(q.name) && q.template === "YDAY",
+      "실제 폴더(전날 청소표 폴더)에 test.ver 이름으로 — 그날 손으로 만든 파일이 있어도 만듦(187 예외), 실제 이름 꼴 아님: " + q.folder + " · " + q.name);
+    q = await post({ step: "make", date: tgt, files: [], yfiles: [Object.assign({}, yF, { id: "OUT" })], chains: { OUT: ["X", "Y", "OTHER"] } });
+    ok(q.status === "go" && q.folder === "TESTF" && /^자동 생성 시험 /.test(q.name), "전날 실제 청소표를 못 찾으면 지금처럼 시험 폴더 · 시험 이름");
+    Deno.env.delete("GDRIVE_CLEAN_MAKE_FOLDER"); }
   // 결정 177: 전날 청소표 전체재실 + OPS 완료 기록 없음 → 1105(재실청소)가 전체재실로 넘어감
   const yD = new Date(Date.parse(tgt + "T00:00:00Z") - 864e5).toISOString().slice(0, 10);
   MKS.yDate = yD; MKS.ySheet = { "B1-1105": "전체재실" }; MKS.svc = [];

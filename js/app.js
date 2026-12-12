@@ -2590,7 +2590,11 @@
   //   타입 = 기준표(linenCfg/main)의 짧은 이름(short) 한 곳, 없으면 앞 4글자(전체 이름은 title). 요청 시간 = 따로 한 칸, 누르면 방 창(요청 입력은 거기 그대로).
   //   메모 = 기존 roomSvc 메모 칸(s.memo, OPS.Svc.setMemo) — 새 저장 칸 없음 · 표를 보는 사람이 그대로 적음(서버 규칙 0021 프론트 전용 칸 아님). 린넨 "걷음" 빈 자리 칸은 뺐다(채우는 코드가 없었음).
   //   휴대폰(600px 이하): 타입은 호수 옆 작게, 요청 시간 · 메모는 내용이 있을 때만 방 줄 바로 아래 한 줄(ctsub), 메모가 비면 방 줄 안 ✎ 하나(44px) — 한 화면에 방을 많이 보이게(Ops 검토 12/9)
-  const ctShow = () => st.role === "FO" || OPS.isMgr(st.role) || (st.role === "HK" && (asgUi() || OPS.headOf("HK")));
+  // [web] 2026-12-12 대표 지시(약 12:55 UTC "청소 재실 폼도 부서마다 다르게 나오는것같음 키핑 쪽 디자인으로 모두 고정해야함"): 청소표 표를 전체 화면을 쓰는 모든 부서가 본다
+  //   (전: 프론트 · 관리 · 키핑 배정하는 사람만 — 하우스맨 · 시설 부서장은 표가 없었음). 단순 화면(룸메이드 · 시설 일반)은 그대로. 시설은 보기만(ctRo)
+  const ctShow = () => st.role === "FO" || OPS.isMgr(st.role) || ((st.role === "HK" || st.role === "FM") && !fieldSimple());
+  const ctRo = () => st.role === "FM";
+  const ctMemoCan = () => st.role === "FO" || OPS.isMgr(st.role) || (st.role === "HK" && (asgUi() || OPS.headOf("HK")));   // 청소표 메모 적는 사람(전과 같음 — 표를 새로 보게 된 하우스맨 · 시설은 메모 보기만)
   const ctRows = list => list.filter(x => x.type === "out" || (x.s && x.s.done) || OPS.Svc.hkTodo(x));
   const ctBlock = x => x.type === "out" && !(x.s && (x.s.co || x.s.done || x.s.ext)) && (OPS.Svc.foNeeds(x) || !!(x.s && x.s.stillIn));
   const ctLeft = x => !(x.s && (x.s.done || x.s.ext));
@@ -2700,7 +2704,7 @@
     const chip = (k, t, c) => `<button type="button" class="ctc ${k === "blk" && c ? "hot" : k === "diff" && c ? "warn" : ""}" data-ctf="${k}" aria-pressed="${f === k}" ${c || f === k ? "" : "disabled"}>${t} <b>${c}</b></button>`;
     const st0 = x => { const c0 = cleanStage(x), c = c0 && x.type === "stay" && !x.s.reply && !x.s.done && canRule() && OPS.Svc.ruleSkip(x) ? { k: "pre", t: OPS.Svc.status(x) } : c0; return c ? `<span class="ctst cs-${c.k}"><b aria-hidden="true">${CS[c.k][0]}</b>${esc(c.t)}</span>` : ""; };
     const who = x => { const a = asgOf(x.id), d = sheetDiff(x.id); return `${a ? esc(a) : `<span class="ctnone">없음</span>`}${d ? ` <span class="ctdiff" title="청소표: ${esc(d.from || "담당 없음")}">청소표와 다름</span>` : ""}`; };
-    const pl = pastLock();   // [web] 2026-12-09 결정 96: 이틀 전 날짜 = 단계 단추 · 메모 단추 없음(메모 글은 그대로 보임)
+    const pl = pastLock() || ctRo();   // [web] 2026-12-12 시설 = 보기만(단계 · 메모 단추 없음) · [web] 2026-12-09 결정 96: 이틀 전 날짜 = 단계 단추 · 메모 단추 없음(메모 글은 그대로 보임)
     const btn = x => { if (!pl && x.type === "stay" && !(x.s && x.s.done) && !OPS.Svc.hkTodo(x)) return fo ? `<button type="button" class="btn ctgo" data-stepreq="${esc(x.id)}" aria-label="${esc(rLabel(x.r))}호 청소 요청 입력">요청 입력</button>` : "";   // 요청 전 · 청소 X 재실: 다음 할 일 = 요청 받기(방 창에서 입력)
       const a = pl ? null : ctNext(x); return a ? `<button type="button" class="btn ctgo" data-svc="${a[1]}" data-id="${esc(x.id)}">${esc(a[0])}</button>` : ""; };
     // 재실 줄 덧붙임(전 목록에 있던 것): 고정 규칙 꼬리표 · 요청 글(종류 · 메모 · 고정 메모). 데스크톱 = 메모 칸 안 맨 앞(2026-12-12 결정 193 = 가: 요청 시간 칸은 시각만 좁게 · 메모 칸 넓게), 휴대폰 = 방 줄 아래 한 줄
@@ -2709,8 +2713,8 @@
     const tyC = x => { const t = ctTypeFull(x), sh = ctTypeShort(x); return sh ? `<span class="ctty" title="${esc(t)}" data-noi18n>${esc(sh)}</span>` : ""; };
     const AUTO_T = { sheet: "청소표 메모의 시간", rule: "고정 청소 규칙", default: "재실 기본 정비" };   // 자동으로 들어온 요청(손님에게 직접 받은 것이 아님) — 글자 대신 밑줄 점선 · 읽어 주기(방 창에는 꼬리표)
     const reqB = (x, sub) => { const q = ctReq(x), au = x.type === "stay" && x.s.reply && x.s.reply.auto ? String(x.s.reply.auto) : ""; if (!q && sub) return ""; return `<button type="button" class="lnk ctreq${q ? "" : " none"}${au ? " auto" : ""}" data-room="${esc(x.id)}"${au ? ` data-auto="${esc(au)}" title="자동: ${esc(AUTO_T[au] || au)}"` : ""} aria-label="${esc(rLabel(x.r))}호 요청 시간 ${q ? esc(q) : "없음"}${au ? " (자동: " + esc(AUTO_T[au] || au) + ")" : ""} — 방 창에서 고침">${q ? `<span aria-hidden="true">⏰</span> ${esc(q)}` : "—"}</button>`; };
-    const memoB = x => { const t = ctMemoOf(x), on = st.ctMemo === x.id; if (pl) return t ? `<span class="ctmemo ro" title="${esc(t)}"><span class="ctmt" data-noi18n>${esc(t)}</span></span>` : ""; return `<button type="button" class="lnk ctmemo${t ? "" : " none"}" data-ctmemo="${esc(x.id)}" aria-expanded="${on}" aria-label="${esc(rLabel(x.r))}호 청소 요청 메모 ${t ? "고치기: " + esc(t) : "적기"}"${t ? ` title="${esc(t)}"` : ""}>${t ? `<span class="ctmt" data-noi18n>${esc(t)}</span>` : `<span aria-hidden="true">✎</span><span class="ctmw"> 메모</span>`}</button>`; };
-    const memoEd = x => pl || st.ctMemo !== x.id || st.ctMemoD !== st.rdate ? "" : `<tr class="ctmedr"><td colspan="${NC}"><form class="ctmed" id="ctmf" data-keep data-ctmemoform="${esc(x.id)}" autocomplete="off">
+    const memoB = x => { const t = ctMemoOf(x), on = st.ctMemo === x.id; if (pl || !ctMemoCan()) return t ? `<span class="ctmemo ro" title="${esc(t)}"><span class="ctmt" data-noi18n>${esc(t)}</span></span>` : ""; return `<button type="button" class="lnk ctmemo${t ? "" : " none"}" data-ctmemo="${esc(x.id)}" aria-expanded="${on}" aria-label="${esc(rLabel(x.r))}호 청소 요청 메모 ${t ? "고치기: " + esc(t) : "적기"}"${t ? ` title="${esc(t)}"` : ""}>${t ? `<span class="ctmt" data-noi18n>${esc(t)}</span>` : `<span aria-hidden="true">✎</span><span class="ctmw"> 메모</span>`}</button>`; };
+    const memoEd = x => pl || !ctMemoCan() || st.ctMemo !== x.id || st.ctMemoD !== st.rdate ? "" : `<tr class="ctmedr"><td colspan="${NC}"><form class="ctmed" id="ctmf" data-keep data-ctmemoform="${esc(x.id)}" autocomplete="off">
         <label for="ctmi">${esc(rLabel(x.r))}호 청소 요청 메모</label><input id="ctmi" type="text" maxlength="${CT_MEMO_MAX}" enterkeyhint="done" value="${esc(ctMemoOf(x))}" placeholder="비우고 저장하면 메모가 지워집니다">
         <p class="ctmwarn">손님 이름 · 연락처 · 비번은 적지 마세요</p>
         <div class="ctmacts"><button type="submit" class="btn main">저장</button><button type="button" class="btn" data-ctmemox="1">취소</button></div></form></td></tr>`;
@@ -2741,7 +2745,7 @@
   async function ctMemoSave(f) {
     const id = f.dataset.ctmemoform, T = st.rdate, cur = st.svc[id] || null, room = boardM().rooms[id];
     const text = OPS.mask(String(($("ctmi") || {}).value || "").replace(/\s+/g, " ").trim()).slice(0, CT_MEMO_MAX), old = (cur && cur.memo && cur.memo.text) || "";
-    if (!ctShow()) { flash("청소표 메모는 프론트 · 관리자 · 키핑 부서장이 적습니다."); return; }
+    if (!ctMemoCan()) { flash("청소표 메모는 프론트 · 관리자 · 키핑 부서장이 적습니다."); return; }
     if (pastBlock()) { st.ctMemo = null; render(); return; }   // [web] 2026-12-09 결정 96: 열어 둔 칸에서 엔터로 저장해도 막는다
     if (text === old) { ctMemoOpen(null); return; }   // 바뀐 것 없음 = 저장하지 않고 닫기
     const b = f.querySelector('button[type="submit"]'); if (b) { b.disabled = true; b.textContent = "저장 중…"; }
@@ -2812,7 +2816,8 @@
       const h = mineNow ? `<details class="hfold"><summary>동 전체 현황 보기 (날짜·본관/신관·숫자)</summary>${head}</details>` : head;
       return hv.bar + h + inspBossCard() + ctCard(list) + ctSum + asgCard(listAllB) + prevCard() + vipSection() + hv.body + csvBox("clean", "청소 완료 기록") + inspCsvBox();   // [web] 2026-12-08 CSV
     }   // [web] 키핑은 "내 방" 줄을 맨 위에
-    if (st.role === "FM") return head + `<section class="card"><p class="sub hint">시설 역할은 보기만 합니다. 청소 중 발견한 시설 이상은 키핑이 객실에서 업무로 등록합니다.</p>${foView(list, true)}</section>`;
+    // [web] 2026-12-12 대표 지시(청소 · 재실 폼 통일): 시설 부서장도 같은 청소표 표(보기만). 예전 「재실 청소 요청」 긴 목록은 없앰(12/9 대표 지시와 같은 방향)
+    if (st.role === "FM") return head + `<p class="sub hint">시설은 보기만 합니다. 청소 중 발견한 시설 이상은 키핑이 객실에서 업무로 등록합니다.</p>` + ctCard(list) + ctSum;
     return head + inspBossCard() + ctCard(list) + ctSum + asgCard(listAllB) + prevCard() + vipSection() + foView(list, false, ctOn) + tools + csvBox("clean", "청소 완료 기록") + inspCsvBox();   // [web] 2026-12-08 CSV
   }
 

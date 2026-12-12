@@ -726,8 +726,8 @@ main: {},
 annex: {}
 },
 done: {
-main: { rooms: {}, low: false, full: {}, tag: {}, sig: {} },
-annex: { rooms: {}, low: false, full: {}, tag: {}, sig: {} }
+main: { rooms: {}, low: false, full: {}, tag: {}, sig: {}, ok: {} },
+annex: { rooms: {}, low: false, full: {}, tag: {}, sig: {}, ok: {} }
 },
 order: {
 main: [],
@@ -851,14 +851,13 @@ if (sm) out.done[b].sig[room] = sm[0].replace(/\s+/g, "");
 if (/^(객실청소|재실청소|전체재실)$/.test(k)) {
 nK++;
 const side = [ 1, 2, 3 ].map(o => s((g(r, memoC + o) || {}).v));
-if (/완료/.test(side[0])) nDone++;
+if (/완료/.test(side[0])) { nDone++; out.done[b].ok[room] = 1; }   // [web] 2026-12-10 결정 177 = 다: 방별 완료 칸(전날 전체재실 넘김 판단, 0056)
 if (side.some(v => /전체/.test(v))) out.done[b].full[room] = 1;
 if (k === "전체재실") {
 const extra = side.some(v => /^추가(건|청소|정비|요청)?$/.test(v));
 let ok = extra;
-try {
-ok = ok || CL.serviceJudge("전체", memo).status === "count";
-} catch (e) {}
+const CLm = G.OPS && G.OPS.Settle && G.OPS.Settle.clean;   // 청소 정산 판정(js/settle/clean.js) — 있을 때만(2026-12-11 결정 180: 원본의 CL이 이 파일에 없어 판정이 돌지 않던 것을 고침)
+if (CLm) { out.done[b].judged = 1; try { ok = ok || CLm.serviceJudge("전체", memo).status === "count"; } catch (e) {} }
 if (ok) out.done[b].rooms[room] = 1;
 }
 }

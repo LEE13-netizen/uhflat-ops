@@ -59,12 +59,41 @@
     const out = {}, carried = [], ops = Object.keys(yDone || {}).length > 0;
     Object.keys(rooms || {}).forEach(id => {
       const x = rooms[id] || {}; out[id] = x;
-      if (x.clean !== "재실청소" || (yKinds || {})[id] !== "전체재실") return;
+      if (x.clean !== "재실청소" || x.anchor || (yKinds || {})[id] !== "전체재실") return;
       const done = ops ? (yDone || {})[id] === "전체재실" : !!(yOk || {})[id];
       if (!done) { out[id] = Object.assign({}, x, { clean: "전체재실", carry: 1 }); carried.push(id); }
     });
     return { rooms: out, carried, src: ops ? "ops" : "sheet" };
   }
+
+  // 대표 결정 199 = 나(2026-12-12, 원문 "마지막 전체재실 기준으로 3일 싸이클이 맞긴해"): 연박 방의 전체재실 = "마지막으로 실제 전체재실을 한 날 + 3일".
+  //   lastFull = { id: "YYYY-MM-DD" } 마지막 실제 전체재실 날짜 — 출처 순서: ① OPS 청소 완료 기록(roomSvc done.kind = 전체재실, 최근 14일)
+  //   ② 청소표 완료 칸(clean_room_ref.full_ok — 결정 177 = 다 · 180 = 가: 완료 칸 + '청소 안 함' 메모 아님). 둘 다 있으면 늦은 날짜.
+  //   그 날짜가 이번 투숙(입실일 = 대상 날짜 − day) 안이면: 대상 날짜 − 마지막 ≥ 3일 → 전체재실, 아니면 재실청소.
+  //   → 3일이 지났는데 못 한 방은 저절로 전체재실로 남음(177 넘김과 같은 결과). 마지막 날짜를 모르는 방(입실 뒤 전체재실 기록 없음)은
+  //   지금 계산(입실일 기준 3일 + carryFull 넘김) 그대로.
+  //   매일 전체재실 방(UHC 등): 오늘 계산이 전체재실이고 어제 · 그제 청소표가 모두 전체재실이면 그대로 둔다(매일 하는 방을 재실로 내리지 않게).
+  //   → { rooms(사본), anchored: [id], changed: [id] }
+  const CYCLE = 3;
+  function anchorFull(rooms, date, lastFull, yKinds, y2Kinds) {
+    const out = {}, anchored = [], changed = [];
+    Object.keys(rooms || {}).forEach(id => {
+      const x = rooms[id] || {}; out[id] = x;
+      if (x.clean !== "재실청소" && x.clean !== "전체재실") return;
+      const lf = (lastFull || {})[id];
+      if (!lf || typeof x.day !== "number") return;
+      const ci = addDays(date, -x.day);
+      if (lf < ci || lf >= date) return;
+      if (x.clean === "전체재실" && (yKinds || {})[id] === "전체재실" && (y2Kinds || {})[id] === "전체재실") return;
+      const gap = Math.round((Date.parse(date + "T00:00:00Z") - Date.parse(lf + "T00:00:00Z")) / 864e5);
+      const k = gap >= CYCLE ? "전체재실" : "재실청소";
+      anchored.push(id);
+      if (k !== x.clean) { changed.push(id); out[id] = Object.assign({}, x, { clean: k, anchor: lf }); }
+      else out[id] = Object.assign({}, x, { anchor: lf });
+    });
+    return { rooms: out, anchored, changed };
+  }
+  // carryFull는 anchorFull이 정한 방(anchor 있음)은 건드리지 않는다 — 마지막 실제 날짜를 알면 그쪽이 맞음(결정 199)
 
   const num = v => (/^\d+$/.test(String(v)) ? +v : String(v));
   const blank = v => (v === undefined || v === null ? "" : v);
@@ -116,7 +145,7 @@
     return ((L.kinds || {})[src] || {})[no] === "전체재실" && !!(dn.ok || {})[no] && (!dn.judged || !!(dn.rooms || {})[no]);   // 판정 모듈이 없으면(judged 없음) 177 = 다 그대로
   }
 
-  const API = { fullOk, sheetLabel, kstDate, kstHour, addDays, fileNameOf, targetDate, rowsOf, carryFull, writePlan, serialOf, check, due, SHEET, FIRST_ROW, AUTO_HOUR, DAY_START, FRESH_MS };
+  const API = { fullOk, anchorFull, sheetLabel, kstDate, kstHour, addDays, fileNameOf, targetDate, rowsOf, carryFull, writePlan, serialOf, check, due, SHEET, FIRST_ROW, AUTO_HOUR, DAY_START, FRESH_MS };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   G.OPS = G.OPS || {}; G.OPS.CleanMakeCore = API;
 })(typeof window !== "undefined" ? window : globalThis);

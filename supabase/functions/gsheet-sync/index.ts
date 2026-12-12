@@ -184,15 +184,22 @@ async function makeStep(admin: any, b: any, t0: number) {
   (ys || []).forEach((d: any) => { const k = d && d.data && d.data.done && d.data.done.kind; if (k) yDone[String(d.id).slice(y.length + 2)] = String(k); });
   const yOk: Record<string, number> = {};
   (refs || []).forEach((r: any) => { if (r.full_ok && String(r.full_ok).slice(0, 10) >= y) yOk[r.room_id] = 1; });
-  const cf = MK.carryFull(rooms, (yd && yd.data && yd.data.cleanSheet) || {}, yDone, yOk);
+  // 결정 199 = 나: 마지막 실제 전체재실 날짜(① OPS 완료 기록 최근 14일 ② 청소표 완료 칸 full_ok — 늦은 쪽)
+  const lastFull: Record<string, string> = {};
+  const keep = (id: string, d: string) => { if (d && (!lastFull[id] || d > lastFull[id])) lastFull[id] = d; };
+  (refs || []).forEach((r: any) => { if (r.full_ok) keep(r.room_id, String(r.full_ok).slice(0, 10)); });
+  const { data: hs } = await admin.from("ops_docs").select("id, data").eq("col", "roomSvc").gte("id", MK.addDays(mk.date, -14)).lt("id", mk.date);
+  (hs || []).forEach((d: any) => { const k = d && d.data && d.data.done && d.data.done.kind; const i = String(d.id).indexOf("__"); if (k === "전체재실" && i > 0) keep(String(d.id).slice(i + 2), String(d.id).slice(0, i)); });
   // 객실구분 = 가장 최근 청소표 글자(결정 115). 전날 문서에 없으면(연동 멈춤 등) 이틀 전까지 본다
   const { data: y2 } = await admin.from("ops_docs").select("data").eq("col", "roomDays").eq("id", MK.addDays(mk.date, -2)).maybeSingle();
+  const af = MK.anchorFull(rooms, mk.date, lastFull, (yd && yd.data && yd.data.cleanSheet) || {}, (y2 && y2.data && y2.data.cleanSheet) || {});
+  const cf = MK.carryFull(af.rooms, (yd && yd.data && yd.data.cleanSheet) || {}, yDone, yOk);
   const labels = Object.assign({}, (y2 && y2.data && y2.data.cleanType) || {}, (yd && yd.data && yd.data.cleanType) || {});
   const rows = MK.rowsOf(cf.rooms, P, { memos, labels });
   const at = resv && resv.last_ok_at ? new Date(Date.parse(resv.last_ok_at) + 9 * 3600e3).toISOString().slice(5, 16).replace("-", "/").replace("T", " ") : "";
   return { status: "go", date: mk.date, auto, template: from, fromYesterday: yIn.length === 1, test: !!test, folder: test || "",
     name: test ? "자동 생성 시험 " + mk.date : mk.name,   // 시험 폴더에서는 "MMDD 청소표" 꼴이 아니게(청소표 연동이 읽지 않게)
-    serial: MK.serialOf(mk.date), writes: MK.writePlan(rows), main: rows.main.length, annex: rows.annex.length, carried: cf.carried.length, carrySrc: cf.src, resv_at: resv && resv.last_ok_at,
+    serial: MK.serialOf(mk.date), writes: MK.writePlan(rows), main: rows.main.length, annex: rows.annex.length, carried: cf.carried.length, carrySrc: cf.src, anchored: af.anchored.length, cycled: af.changed.length, resv_at: resv && resv.last_ok_at,
     note: "OPS 자동 생성 · 예약표 " + at + " 기준 · " + (auto ? "자동(새벽 1시)" : "요청") };
 }
 

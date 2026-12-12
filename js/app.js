@@ -790,7 +790,7 @@
   }
   // 창을 닫으면 입력값을 지운다(화면에서도 없앰)
   // (닫힘 알림은 늦게 온다: 그사이 다시 열었으면 지우지 않음)
-  $("dlg").addEventListener("close", () => { workKeep(); st.lnCnt = null; st.lgD = null; });   // [web] 2026-12-09 린넨 세기 창을 닫으면(×) 센 값은 버린다 — 청소 끝 · 완료도 저장되지 않음
+  $("dlg").addEventListener("close", () => { if (st.work && $("dlg").open) return; workKeep(); st.lnCnt = null; st.lgD = null; });   // [web] 2026-12-12 청소 기록 창이 닫힌 뒤 바로 다시 열렸으면(청소 완료 → 인스펙 단계) 늦게 온 닫힘 신호로 지우지 않는다   // [web] 2026-12-09 린넨 세기 창을 닫으면(×) 센 값은 버린다 — 청소 끝 · 완료도 저장되지 않음
   $("dlg").addEventListener("close", () => { if (!$("dlg").open) st.inspOv = null; if (st.insp && !$("dlg").open) { st.insp = null; phClear("ip"); soon(); } });   // [web] 2026-12-09 인스펙 창: 닫아도 누른 답은 이 기기에 남는다("이어 하기")
   $("dlg").addEventListener("close", () => { if ($("dlg").open) return; if (st.tp.sheet || $("tpSheet") || $("tpEditF") || $("tpVarF") || $("tpImpF")) { st.tp.sheet = null; st.tp.nz = null; st.tp.imp = null; $("dlgBody").innerHTML = ""; } });
   document.addEventListener("input", e => {
@@ -3167,49 +3167,57 @@
   }
   // 객실 기록의 청소 줄 꼬리: "점검 · 문제 2건(시설 1 · 키핑 1) [보기]"
   // ---------- [web] 2026-12-12 청소 작업 화면(대표 지시 02:40:56 UTC "룸메이드가 자기 담당 객실 청소 시작을 누르면 체크리스트와, 수건 비치 현황을 기록 할 수 있게") ----------
-  //   룸메이드 단순 화면: [▶ 시작](퇴실 · 재실 모두) → 이 화면이 바로 열림 = ① 인스펙 항목 ② 수건 · 린넨(걷은 것 · 넣은 것) ③ [청소 완료] 하나.
-  //   ①②를 다 채워야 [청소 완료]가 켜진다. 창을 닫아도 누른 답은 이 기기에 남아 [기록하기 ▶]로 이어 한다(인스펙 = 기존 기기 저장, 린넨 = 이 화면 기억).
-  //   기준표(인스펙 항목 · 린넨 기준표)가 아직 없으면 그 칸 대신 안내 한 줄, 완료는 막지 않는다(질문 Q-b 답 전까지 — 지금 화면과 같은 동작).
-  //   퇴실 방의 [청소 완료] = 청소 끝 + 인스펙 + 입실 가능 한 번에(WORK_OUT_DONE = true, 질문 Q-a 가). 시설 업무가 열리면 지금처럼 입실 가능은 부서장.
+  //   룸메이드 단순 화면: [▶ 시작](퇴실 · 재실 모두) → 이 화면이 바로 열림 = ① 인스펙 항목 ② 수건 · 린넨(걷은 것 · 넣은 것) + 맨 아래 단추.
+  //   창을 닫아도 누른 답은 이 기기에 남아 줄 단추로 이어 한다(인스펙 = 기존 기기 저장, 린넨 = 이 화면 기억).
+  //   대표 결정 204(12/12 06:18 UTC "204 청소 끝까지만 각각 완료 처리 할 수있게 분리"): 퇴실 방은 단계마다 따로 완료 —
+  //     ① [✔ 청소 완료] = 청소 끝만(수건 · 린넨을 다 세야 켜짐) → 같은 창에서 ② [✔ 인스펙 완료] = 인스펙만(항목을 다 눌러야 켜짐) → 줄에서 ③ [✔ 입실 가능].
+  //     재실 방은 입실 가능 단계가 없어 [✔ 청소 완료] 1번 = 완료 + 린넨 + 인스펙(지금 재실 인스펙 창과 같은 규칙).
+  //   결정 205 = 가: 기준표(인스펙 항목 · 린넨 기준표)가 아직 없으면 그 칸 대신 안내 한 줄, 완료는 막지 않는다.
   //   서버 · DB 변경 없음: 저장은 지금과 같은 청소 끝 · 완료 · 인스펙 도장(0020 · 0053 · 0059 검사 그대로).
-  const WORK_OUT_DONE = true;
   //   인스펙 항목 · 린넨 기준표가 둘 다 없으면 작업 화면을 쓰지 않는다(기록할 것이 없음 — 지금 화면 그대로: 시작 · 끝 · 완료)
   const workOn = () => st.role === "HK" && fieldSimple() && !pastLock() && (inspOn() || !!(OPS.HkLinen && st.lnCfg && lnHasSets()));
   function workOpen(id) {
     const x = svcRows().find(y => y.id === id); if (!x || !workOn()) return false;
     if (ownStop(id)) return true;
-    const s = x.s || {}; if (!s.start || s.done || (x.type === "out" && s.cleaned)) return false;   // 시작한 방 · 아직 안 끝난 방만
-    const act = x.type === "out" ? "cleaned" : "done";
+    const s = x.s || {}; if (!s.start || s.done) return false;   // 시작한 방 · 아직 안 끝난 방만
+    const out = x.type === "out", insp = inspNeed(x) ? inspMake(x) : null;
+    if (out && s.cleaned && !insp) return false;   // 청소 끝 · 인스펙도 끝(또는 인스펙 없음) → 줄의 [✔ 입실 가능]
+    const act = out ? "cleaned" : "done", phase = out && s.cleaned ? "insp" : "clean";
     const keep = (st.workLn || {})[id];
-    st.work = { id, act, title: rLabel(x.r), type: x.type, busy: false };
-    st.lnCnt = keep && keep.id === id ? keep : lnMake(x, act);
-    st.insp = inspNeed(x) ? inspMake(x) : null;
+    st.work = { id, act, title: rLabel(x.r), type: x.type, phase, busy: false };
+    st.lnCnt = phase === "insp" ? null : keep && keep.id === id ? keep : lnMake(x, act);
+    st.insp = insp;
     st.openId = null; st.openRoomId = null; phClear("ip");
     workDraw();
     if (!$("dlg").open) $("dlg").showModal();
     return true;
   }
+  // 맨 아래 단추를 막는 이유(없으면 ""): 퇴실 청소 단계 = 수건만, 인스펙 단계 = 인스펙만, 재실 = 둘 다
   function workWhy() {
     const W = st.work; if (!W) return "";
-    const c = inspCfg(), D = st.insp;
-    if (D) { const w = OPS.HkInsp.blockWhy(c, OPS.HkInsp.itemsFor(c, D.kind), D.ans); if (w) return w; }
-    if (st.lnCnt) { const w = OPS.HkLinen.countWhy(st.lnCnt); if (w) return w; }
-    return "";
+    const c = inspCfg(), D = st.insp, out = W.type === "out";
+    const iw = D ? OPS.HkInsp.blockWhy(c, OPS.HkInsp.itemsFor(c, D.kind), D.ans) : "", lw = st.lnCnt ? OPS.HkLinen.countWhy(st.lnCnt) : "";
+    if (out) return W.phase === "insp" ? iw : lw;
+    return iw || lw;
   }
   function workDraw() {
     const W = st.work; if (!W) return;
     const b = $("dlgBody"), sc = b.scrollTop, ae = document.activeElement, nk = ae && ae.dataset ? ae.dataset.inspnote : "";
-    const D = st.insp, c = OPS.HkInsp ? inspCfg() : null;
+    const D = st.insp, c = OPS.HkInsp ? inspCfg() : null, out = W.type === "out", ip = out && W.phase === "insp";
     if (D) { D.fmOpen = inspFmOpen(D); const lp = inspLostPick(D); D.lostUi = { id: lp, places: OPS.Desk.PLACES, def: FS_LOST_PLACE, photo: lp ? phPickHtml("ip", "↓ [등록]을 누르면 사진과 함께 기록합니다", "form") : "" }; }
     const P = D ? OPS.HkInsp.progress(c, OPS.HkInsp.itemsFor(c, D.kind), D.ans) : null;
-    const why = workWhy(), out = W.type === "out", whyZ = D && why && P && !P.done ? P.zones.find(v => v.n < v.total) : null;   // 인스펙이 남았으면 그 구역 이름도(인스펙 창과 같게)
-    const end = W.busy ? "저장 중…" : out ? (WORK_OUT_DONE && !(D && D.fmOpen) ? "✔ 청소 완료 → 입실 가능" : "✔ 청소 완료") : "✔ 청소 완료";
+    const why = workWhy(), whyZ = D && why && P && !P.done && (!out || ip) ? P.zones.find(v => v.n < v.total) : null;   // 인스펙이 남았으면 그 구역 이름도(인스펙 창과 같게)
+    const end = W.busy ? "저장 중…" : ip ? "✔ 인스펙 완료" : "✔ 청소 완료";
     const none = t => `<p class="lnwarn" role="status">${t}</p>`;
+    const lead = ip ? "청소 끝을 저장했습니다. 이제 ① 인스펙을 모두 누르고 [✔ 인스펙 완료] → 그다음 [✔ 입실 가능]."
+      : out ? "② 수건 · 린넨을 세고 [✔ 청소 완료] → ① 인스펙을 마치고 [✔ 인스펙 완료] → [✔ 입실 가능]. 창을 닫아도 누른 것은 남습니다."
+      : "① 인스펙 → ② 수건 · 린넨 → [✔ 청소 완료]. 창을 닫아도 누른 것은 남습니다.";
+    const lnSec = ip ? `<p class="okline">✓ 청소 끝 · 수건 · 린넨 기록함</p>` : st.lnCnt ? OPS.HkLinen.countDlg(st.lnCnt, true) : none("이 방은 린넨 기본 수량이 없어 세지 않습니다. 키핑 부서장이 「재고」 화면 린넨 기준표에서 넣습니다.");
     b.innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>청소 기록 <span class="ipc" data-noi18n>${esc(W.title)}</span></h3>
-      <p class="sub">① 인스펙 → ② 수건 · 린넨 → [청소 완료]. 창을 닫아도 누른 것은 남습니다.</p>
+      <p class="sub">${lead}</p>
       <section class="wksec"><h4>① 인스펙${P ? ` <span class="ipc" data-noi18n>${P.n} / ${P.total}</span>` : ""}</h4>${D ? OPS.HkInsp.dlg(c, D, rhEn(), true) : none("인스펙 항목이 아직 없습니다. 키핑 부서장이 「재고」 화면에서 넣으면 여기에 나옵니다.")}</section>
-      <section class="wksec"><h4>② 수건 · 린넨</h4>${st.lnCnt ? OPS.HkLinen.countDlg(st.lnCnt, true) : none("이 방은 린넨 기본 수량이 없어 세지 않습니다. 키핑 부서장이 「재고」 화면 린넨 기준표에서 넣습니다.")}</section>
-      ${D && D.fmOpen && out ? `<p class="sub hint">끝나지 않은 시설 업무 <b data-noi18n>${D.fmOpen}</b>건 — 청소 끝 · 인스펙만 저장됩니다. 입실 가능은 부서장이 확인합니다.</p>` : ""}
+      <section class="wksec"><h4>② 수건 · 린넨</h4>${lnSec}</section>
+      ${D && D.fmOpen && out ? `<p class="sub hint">끝나지 않은 시설 업무 <b data-noi18n>${D.fmOpen}</b>건 — 입실 가능은 부서장이 확인합니다.</p>` : ""}
       <div class="acts dacts"><button type="button" class="btn main wkend" data-workend="1"${why || W.busy ? " disabled" : ""}>${end}</button></div>
       <p class="sub hint wkwhy" role="status">${why ? esc(why) + (whyZ ? ` — <span data-noi18n>${esc(whyZ.name)}</span>` : "") : "모두 기록했습니다."}</p>`;
     b.scrollTop = sc;
@@ -3223,21 +3231,36 @@
   async function workEnd() {
     const W = st.work; if (!W || W.busy || workWhy()) return;
     const id = W.id, x = svcRows().find(y => y.id === id); if (!x) return;
-    const c = inspCfg(), H = OPS.HkInsp, D = st.insp;
-    const i = D ? H.build(c, D.kind, H.itemsFor(c, D.kind), D.ans, D.t0) : null; if (D && !i) return;
-    if (st.lnCnt) (st.lnIn || (st.lnIn = {}))[id] = OPS.HkLinen.countVal(st.lnCnt);
-    const fmOpen = D ? inspFmOpen(D) : openFm(id).length, out = W.type === "out";
-    if (st.workLn) delete st.workLn[id];
-    st.work = null; st.lnCnt = null; st.insp = null; $("dlg").close();
-    if (!out) { if (i) (st.inspIn || (st.inspIn = {}))[id] = i; await svcAct("done", id); if (i && st.svc[id] && st.svc[id].done) inspDrop(id); return; }
-    await svcAct("cleaned", id);
-    const s1 = st.svc[id] || {}; if (!s1.cleaned) return;   // 저장 실패(안내는 svcAct가 띄움) — 인스펙 답은 기기에 남아 [인스펙 ▶]로 이어 함
-    if (fmOpen || !WORK_OUT_DONE) {   // 시설 업무가 열렸으면 청소 끝 + 인스펙만 저장(입실 가능은 부서장) — 지금 인스펙 창 · 단순 화면과 같은 규칙
-      if (!i) return;
-      try { const doc = await OPS.Svc.insp(st.rdate, id, st.svc[id] || null, actor(), i); st.svc[id] = Object.assign({ id: OPS.Svc.sid(st.rdate, id) }, doc); inspDrop(id); render(); toast(`✓ ${W.title} 청소 끝 · 인스펙 ${H.sumTxt(i)}${fmOpen ? " — 입실 가능은 부서장이 확인합니다" : ""}`, "ok"); }
-      catch (e) { toast(e.message || String(e), "hot"); }
+    const c = inspCfg(), H = OPS.HkInsp, D = st.insp, out = W.type === "out";
+    // 퇴실 · 청소 단계: 청소 끝만(린넨 센 값과 함께). 인스펙 답은 기기에 남겨 같은 창의 인스펙 단계로 이어 간다
+    if (out && W.phase === "clean") {
+      if (st.lnCnt) (st.lnIn || (st.lnIn = {}))[id] = OPS.HkLinen.countVal(st.lnCnt);
+      if (D) inspKeep(D);
+      if (st.workLn) delete st.workLn[id];
+      st.work = null; st.lnCnt = null; st.insp = null; $("dlg").close();
+      await svcAct("cleaned", id);
+      if (!(st.svc[id] || {}).cleaned) return;   // 저장 실패(안내는 svcAct가 띄움)
+      if (inspNeed(svcRows().find(y => y.id === id))) workOpen(id);   // 같은 창에서 인스펙 단계로
       return;
     }
+    const i = D ? H.build(c, D.kind, H.itemsFor(c, D.kind), D.ans, D.t0) : null; if (D && !i) return;
+    // 퇴실 · 인스펙 단계: 인스펙만 저장(입실 가능은 줄의 [✔ 입실 가능] — 결정 204)
+    if (out) {
+      if (!i) return;
+      const fmOpen = inspFmOpen(D);
+      W.busy = true; workDraw();
+      try {
+        const doc = await OPS.Svc.insp(st.rdate, id, st.svc[id] || null, actor(), i);
+        st.svc[id] = Object.assign({ id: OPS.Svc.sid(st.rdate, id) }, doc); inspDrop(id); phClear("ip");
+        st.work = null; st.insp = null; $("dlg").close(); render();
+        toast(`✓ ${W.title} 인스펙 완료 · ${H.sumTxt(i)} → ${fmOpen ? "입실 가능은 부서장이 확인합니다" : "다음: [✔ 입실 가능]"}`, "ok");
+      } catch (e) { W.busy = false; workDraw(); toast(e.message || String(e), "hot"); }
+      return;
+    }
+    // 재실: [✔ 청소 완료] 1번 = 완료 + 린넨 + 인스펙
+    if (st.lnCnt) (st.lnIn || (st.lnIn = {}))[id] = OPS.HkLinen.countVal(st.lnCnt);
+    if (st.workLn) delete st.workLn[id];
+    st.work = null; st.lnCnt = null; st.insp = null; $("dlg").close();
     if (i) (st.inspIn || (st.inspIn = {}))[id] = i;
     await svcAct("done", id);
     if (i && st.svc[id] && st.svc[id].done) inspDrop(id);
@@ -7606,7 +7629,7 @@
     else if (blk) { cls = blk.k === "fix" ? "fix" : "no"; state = `<b class="fsst">${blk.k === "fix" ? "🔧" : "⛔"} ${esc(blk.t)}${blk.at ? ` · <span data-noi18n>${esc(blk.at)}</span> 이후 가능` : ""}</b>`; btn = blk.k === "no" && !blk.sent ? still : ""; }
     else if (x.type === "out" && !s.co) { cls = cls || "wait"; state = `<b class="fsst">⏳ 기다림</b>`; btn = B("hkcostart", "손님 나감 ▶ 시작", "wait") + still; }
     else if (x.type === "out") btn = !s.start ? B("start", "▶ 시작") : !s.cleaned ? (workOn() ? WB() : B("cleaned", "✔ 끝"))   // [web] 2026-12-12 시작한 방 = 청소 작업 화면(인스펙 · 수건 · 완료)
-      : inspNeed(x) ? `<button type="button" class="fsgo ok" data-insp="${id}">인스펙 ▶</button>`   // [web] 2026-12-09 인스펙: 청소 끝 → 점검(항목 하나씩) → 창 맨 아래 [입실 가능]
+      : inspNeed(x) ? (workOn() ? `<button type="button" class="fsgo ok" data-work="${id}">인스펙 ▶</button>` : `<button type="button" class="fsgo ok" data-insp="${id}">인스펙 ▶</button>`)   // [web] 2026-12-12 결정 204: 청소 끝 뒤 = 청소 기록 창의 인스펙 단계   // [web] 2026-12-09 인스펙: 청소 끝 → 점검(항목 하나씩) → 창 맨 아래 [입실 가능]
       : fm ? `<b class="fsst">🔧 수리 중 · 부서장 확인</b>` : B("done", "✔ 입실 가능", "ok");   // 끝나지 않은 시설 업무가 있으면 입실 가능은 사유가 필요 → 부서장이 전체 화면에서
     else btn = (OPS.HkLinen ? OPS.HkLinen.dirtyBtn(x.id, !!(st.dirtyPick || {})[x.id], "fs2") : "") + (!workOn() ? B("done", "✔ 청소 완료", "ok") : !s.start ? B("start", "▶ 시작") : WB());   // [web] 2026-12-12 재실 방도 [▶ 시작] → 작업 화면   // [web] 2026-12-08 [더티룸](재실 방, 더티룸일 때만 누름)
     return `<div class="fsrow ${cls} ${x.type === "out" && s.start && !s.cleaned ? "ing" : ""} ${fresh ? "asgnew" : ""}" data-fsrow="${id}">

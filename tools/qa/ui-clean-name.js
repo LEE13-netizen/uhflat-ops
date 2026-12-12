@@ -65,7 +65,7 @@ const P = (id, name, dept, o) => Object.assign({ user_id: id, login_id: name, na
   await page.locator('#fsView .fswait [data-fsall="1"]').click(); await page.waitForTimeout(500);
   let v = await rows(page); const row = id => v.find(r => r.id === id) || { t: '', acts: [] };
   rec('② 청소표 담당 = 다른 키핑 계정의 청소표 이름 → 남의 방([이 방 내가 할게요])', row(B).acts.join() === 'takeover', `${row(B).acts} | ${row(B).t}`);
-  rec('③ 어느 계정과도 안 맞는 이름 → "담당 확인 안 됨" 꼬리표 + 단추 그대로', /담당 확인 안 됨 · 김없음/.test(row(C).t) && row(C).acts.includes('start'), `${row(C).acts} | ${row(C).t}`);
+  rec('③ 어느 계정과도 안 맞는 이름 → "담당 확인 안 됨" 꼬리표 + [할게요]만(결정 200 = 가)', /담당 확인 안 됨 · 김없음/.test(row(C).t) && !row(C).acts.includes('start') && row(C).acts.includes('takeover'), `${row(C).acts} | ${row(C).t}`);
   // 그다음 A = 내 청소표 이름
   await sheetAssign(page, { [A]: '하나B' }); await paint(page); await noDlg(page);
   v = await rows(page);

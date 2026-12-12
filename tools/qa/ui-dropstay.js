@@ -27,10 +27,10 @@ const T = '2026-12-02T10:00:00+09:00', D = '2026-12-02';
   // ---------- ① 누가 무엇을 보나 ----------
   const fo = await mk('fo'); fo.page.on('pageerror', e => errs.push(e.message));
   const f0 = await look(fo.page);
-  rec('① 프론트: 「재실 청소 요청」 목록 없음 · 청소표 카드 · 퇴실 단락 있음', f0.stay === 0 && f0.ct === 1 && f0.out === 1 && !f0.h2.length, JSON.stringify(f0));
+  rec('① 프론트: 「재실 청소 요청」 목록 없음 · 청소표 카드 · 퇴실 목록도 없음(2026-12-12 통일 2단계 — 퇴실 단추는 표 줄)', f0.stay === 0 && f0.ct === 1 && f0.out === 0 && !f0.h2.length, JSON.stringify(f0));
   const mg = await mk('mg'); mg.page.on('pageerror', e => errs.push(e.message));
   const m0 = await look(mg.page);
-  rec('① 관리자: 「재실 청소 요청」 목록 없음 · 청소표 카드 · 퇴실 단락 있음', m0.stay === 0 && m0.ct === 1 && m0.out === 1 && !m0.h2.length, JSON.stringify(m0));
+  rec('① 관리자: 「재실 청소 요청」 목록 없음 · 청소표 카드 · 퇴실 목록도 없음(통일 2단계)', m0.stay === 0 && m0.ct === 1 && m0.out === 0 && !m0.h2.length, JSON.stringify(m0));
   const hk = await mk('hk', 360, 780, true); hk.page.on('pageerror', e => errs.push(e.message));
   await hk.page.evaluate(() => sessionStorage.setItem('ops.workB:HK', 'main')); await hk.page.reload(); await hk.page.waitForTimeout(800);   // 근무 동 = 본관
   await hk.page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); const e = document.querySelector('[data-tab="svc"]'); if (e) e.click(); }); await hk.page.waitForTimeout(700);
@@ -50,13 +50,13 @@ const T = '2026-12-02T10:00:00+09:00', D = '2026-12-02';
     if (k.dis) continue;
     await p.evaluate(x => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); document.querySelector(`#view [data-svgo="${x}"]`).click(); }, k.k); await p.waitForTimeout(500);
     const r = await p.evaluate(x => { const on = document.querySelector('#ctCard [data-ctf][aria-pressed="true"]'); return { f: on ? on.dataset.ctf : '', rows: document.querySelectorAll('#ctCard tr[data-ctrow]').length, jump: !!document.querySelector('.jump') }; }, k.k);
-    const stayKey = /^(stay|sNo|sReq|sX|sDone|sRule|force|ack)$/.test(k.k);
+    const stayKey = /^(stay|sNo|sReq|sX|sDone|sRule|force|ack|out|oPre|oIng|oRdy|oExt)$/.test(k.k);   // 2026-12-12 통일 2단계: 퇴실 숫자도 표를 거름
     const ok = stayKey ? r.f === k.k && r.rows === k.n : r.jump;
     if (!ok) dead.push(`${k.k}(${k.n}): ${JSON.stringify(r)}`);
     if (stayKey) await p.evaluate(x => { const c = document.querySelector(`#ctCard [data-ctf="${x}"][aria-pressed="true"]`); if (c) c.click(); }, k.k);
     await p.waitForTimeout(300);
   }
-  rec('③ 요약 숫자 단추가 모두 동작(재실 = 표가 그 방으로 걸러지고 줄 수 = 숫자 · 퇴실 = 퇴실 단락으로 이동)', keys.filter(k => !k.dis).length >= 4 && !dead.length, `눌러 본 단추 ${keys.filter(k => !k.dis).map(k => k.k + k.n).join(',')} · 문제 ${dead.join(' | ')}`);
+  rec('③ 요약 숫자 단추가 모두 동작(재실 · 퇴실 모두 표가 그 방으로 걸러지고 줄 수 = 숫자)', keys.filter(k => !k.dis).length >= 4 && !dead.length, `눌러 본 단추 ${keys.filter(k => !k.dis).map(k => k.k + k.n).join(',')} · 문제 ${dead.join(' | ')}`);
 
   // ---------- ② 「요청 없음」 칩 → [요청 입력] → 방 창 입력 칸 ----------
   const nreq = await p.evaluate(() => { const c = document.querySelector('#ctCard [data-ctf="nreq"]'); return c ? +c.querySelector('b').textContent : -1; });

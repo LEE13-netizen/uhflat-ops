@@ -5,7 +5,7 @@ const { open, chromium, go, setTime, openStayReq, ctRowsBy } = require('./ui-com
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
 const DAY = '2026-12-02';
 const svcDoc = (page, id) => page.evaluate(k => (JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}'))[k] || null, DAY + '__' + id);
-const rowOf = (page, id) => page.locator('.srow', { has: page.locator(`[data-id="${id}"]`) }).first();
+const rowOf = (page, id) => page.locator('.srow, #ctCard tbody[data-ctroom]', { has: page.locator(`[data-id="${id}"]`) }).first();
 const errs = log => log.filter(x => /^(error|pageerror)/.test(x));
 const one = s => String(s || '').replace(/\s+/g, ' ').trim();
 // 현황판 칸(2026-12-10 객실 판 ①): 손님 상태(bs-in 투숙 중 · bs-out 퇴실 · bs-free 공실) · 공실의 입실 가능 점 · 청소 띠 없음
@@ -20,7 +20,7 @@ const cell = (page, id) => page.evaluate(k => {
   // ---------- 프론트: 퇴실 객실 1개 퇴실 완료 + 재실 객실 1개 청소 요청 ----------
   const { ctx, page, log } = await open(b, { role: 'fo', time: DAY + 'T08:30:00+09:00' });
   await go(page, 'svc'); await page.waitForTimeout(500);
-  const X = await page.evaluate(() => (document.querySelector('.srow [data-svc="co"]') || { dataset: {} }).dataset.id || '');
+  const X = await page.evaluate(() => (document.querySelector('.srow [data-svc="co"], #ctCard [data-svc="co"]') || { dataset: {} }).dataset.id || '');
   await rowOf(page, X).locator('[data-svc="co"]').click(); await page.waitForTimeout(500);
   const W = ((await ctRowsBy(page, 'sNo')).find(x => !/ · /.test(x.lab)) || {}).id || '';   // 비판매(운영 제외 · 창고) 객실은 빼고   // 2026-12-09 요청 입력 전 재실 = 요약 [요청 없음] 숫자로 거른 청소표 줄
   await openStayReq(page, W);

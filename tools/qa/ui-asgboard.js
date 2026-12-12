@@ -292,7 +292,7 @@ const sayYes = page => page.evaluate(() => { const L = window.__no || []; if (wi
     const { ctx, page, log } = await open(b, { role: 'fo', time: D + 'T09:00:00+09:00' });
     await login(page, 'u-f', '이프론', '프론트 매니저', false, 'FO'); await noDlg(page);
     await go(page, 'svc'); await page.waitForTimeout(400);
-    const n = await page.evaluate(() => ({ entry: document.querySelectorAll('.asge, [data-asgopen]').length, rows: document.querySelectorAll('#view .srow').length }));
+    const n = await page.evaluate(() => ({ entry: document.querySelectorAll('.asge, [data-asgopen]').length, rows: document.querySelectorAll('#view .srow, #ctCard tr[data-ctrow]').length }));   // 2026-12-12 통일 2단계: 프론트 줄 = 청소표 표 줄
     await page.evaluate(() => { const x = document.createElement('button'); x.dataset.asgopen = '1'; document.body.appendChild(x); x.click(); x.remove(); }); await page.waitForTimeout(400);
     const forced = await page.locator('#asgBoard').count();
     rec('⑧-1 프론트: "오늘 배정" 단추 없음 · (화면을 고쳐) 눌러도 배정 화면이 열리지 않음', n.entry === 0 && n.rows > 0 && forced === 0, JSON.stringify(n) + ` · 강제 ${forced}`);

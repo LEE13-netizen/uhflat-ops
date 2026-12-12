@@ -243,14 +243,20 @@
   }
 
   // ---------- 기준표 카드(재고 화면 — 린넨 기준표 아래) ----------
-  //   E = 고치는 중인 사본(없으면 저장된 값). can = OWNER · 키핑 부서장
+  //   E = 고치는 중인 사본(없으면 저장된 값). can = SYSTEM OWNER만(결정 216 = 가 — 키핑 부서장은 보기만)
   function cfgCard(saved, E, can) {
     const S0 = norm(saved), c = E ? norm(E) : S0, ck = check(c), dirty = !!E;
     const nOut = itemsFor(c, "out").length, nStay = itemsFor(c, "stay").length;
-    const state = !S0.items.length ? `<p class="lnwarn" role="status">인스펙 항목 없음 — 룸메이드 화면은 지금과 같습니다.${can ? " 아래에 체크리스트를 붙여 넣어 주십시오." : " 키핑 부서장이 넣습니다."}</p>`
+    const state = !S0.items.length ? `<p class="lnwarn" role="status">인스펙 항목 없음 — 룸메이드 화면은 지금과 같습니다.${can ? " 아래에 체크리스트를 붙여 넣어 주십시오." : " SYSTEM OWNER가 넣습니다."}</p>`
       : S0.on && check(S0).ok ? `<p class="okline">인스펙 켜짐 — 퇴실 청소 <b data-noi18n>${itemsFor(S0, "out").length}</b>항목 · 재실 청소 <b data-noi18n>${itemsFor(S0, "stay").length}</b>항목${S0.since ? ` · <span data-noi18n>${esc(S0.since.slice(5).replace("-", "/"))}</span>부터` : ""}</p>`
       : `<p class="lnwarn" role="status">인스펙 꺼짐 — 룸메이드 화면은 지금과 같습니다.${can ? " 항목을 확인한 뒤 [인스펙 켜기]를 누릅니다." : ""}</p>`;
-    if (!can) return `<section class="card ipcard" id="inspCard"><h2>인스펙 항목</h2>${state}</section>`;
+    // 2026-12-12 결정 216 = 가: 고치는 사람이 아니면(키핑 부서장 등) 항목 목록을 보기만 — 구역 · 항목 · 문제일 때 가는 곳 · 언제
+    if (!can) { let lz = null;
+      const ro = c.items.filter(x => !x.off).map(x => { const z = c.zones.find(v => v.id === x.z), hd = x.z !== lz; lz = x.z;
+        return `${hd ? `<tr class="ipzr"><th colspan="3" data-noi18n>${z ? esc(z.name) : "구역 없음"}</th></tr>` : ""}<tr><td><span data-noi18n>${esc(x.t)}</span>${x.sub ? `<small data-noi18n>${esc(x.sub)}</small>` : ""}</td><td>${esc(TO_NAME[x.to] || "")}</td><td>${esc(WHEN_NAME[x.when] || "")}</td></tr>`; }).join("");
+      return `<section class="card ipcard" id="inspCard"><h2>인스펙 항목</h2>${state}
+        <p class="sub hint">항목은 고정입니다. 바꿀 것이 있으면 SYSTEM OWNER에게 요청해 주세요.</p>
+        ${ro ? `<div class="lntw"><table class="lnt ipt"><thead><tr><th scope="col">항목</th><th scope="col">문제일 때 가는 곳</th><th scope="col">언제</th></tr></thead><tbody>${ro}</tbody></table></div>` : ""}</section>`; }
     const zOpt = cur => `<option value="">${cur ? "여기부터 다른 구역…" : "구역 고르기"}</option>` + ZONES.concat(c.zones.map(z => z.name).filter(n => !ZONES.includes(n))).map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
     let lastZ = null;
     const rows = c.items.map(x => { const z = c.zones.find(v => v.id === x.z), head = x.z !== lastZ; lastZ = x.z;
@@ -261,7 +267,7 @@
         <td><label class="ipck"><input type="checkbox" data-inspf="off.${esc(x.id)}"${x.off ? " checked" : ""}> 안 씀</label></td></tr>`; }).join("");
     const table = c.items.length ? `<div class="lntw"><table class="lnt ipt"><thead><tr><th scope="col">항목 · 여기부터 구역</th><th scope="col">문제일 때 가는 곳</th><th scope="col">언제</th><th scope="col"></th></tr></thead><tbody>${rows}</tbody></table></div>` : "";
     return `<section class="card ipcard" id="inspCard"><h2>인스펙 항목</h2>
-      <p class="sub hint">룸메이드가 청소를 마칠 때 이 항목을 하나씩 O · X로 확인합니다. X를 누른 시설 항목은 바로 시설 업무가 됩니다. 고치는 사람: 키핑 부서장 · SYSTEM OWNER.</p>
+      <p class="sub hint">룸메이드가 청소를 마칠 때 이 항목을 하나씩 O · X로 확인합니다. X를 누른 시설 항목은 바로 시설 업무가 됩니다. 고치는 사람: SYSTEM OWNER(항목 고정, 결정 216).</p>
       ${state}${dirty ? `<p class="lnwarn" role="status">검토 전 — [항목 저장]을 눌러야 적용됩니다.${ck.ok ? "" : " " + esc(ck.why) + "."}</p>` : ""}
       ${table}
       <label class="f"><span>체크리스트 붙여 넣기(한 줄 = 한 항목)</span><textarea id="inspPaste" rows="3" autocomplete="off" placeholder="엑셀의 점검 내역 칸을 복사해 붙여 넣습니다"></textarea></label>

@@ -187,6 +187,17 @@ ok(['/^(\\d\\d)(\\d\\d)(\\d\\d)(\\d\\d)(\\d\\d)\\d{6}$/', '/^(\\d\\d)(\\d\\d)(\\
   ok(r.phones.length === 0 && r.ids === 1 && r.emails === 1 && r.via === '위챗', 'contactOf: 메신저 아이디 · 이메일은 세기만(칸에 안 씀): ' + JSON.stringify(r));
   r = C('주문번호 2026120912345678\n전화 2026120912345');
   ok(r.phones.length === 0, 'contactOf: 이름표 줄이라도 20YYMMDD 꼴(주문번호)은 번호 아님: ' + JSON.stringify(r));
-  ok(CT.guestOf('Phone: +44 20 7946 0958').phones.length === 0, 'guestOf(서버로 가는 값)는 그대로 국내 휴대폰만'); }
+  ok(CT.guestOf('Phone: +44 20 7946 0958').phones.length === 0, 'guestOf(서버로 가는 값)는 그대로 국내 휴대폰만');
+  // 결정 191(2026-12-12): 연락처 칸 = 번호 · 메신저 아이디(번호 먼저, 최대 2) → 없으면 이메일 → 없으면 kind none(부르는 쪽이 손님 있는 방만 "연락처 없음")
+  r = C('휴대폰 010-1234-5678\nLINE ID: fake_line01');
+  ok(r.cell === '010-1234-5678 / fake_line01' && r.cellVia === '라인' && r.kind === 'phone', '191: 번호 + 메신저 아이디 둘 다(번호 먼저) · 수단 = 라인: ' + JSON.stringify([r.cell, r.cellVia]));
+  r = C('010-1234-5678 / 010-9999-0000\nWeChat: fake_wx');
+  ok(r.cell === '010-1234-5678 / 010-9999-0000' && r.cellVia === '위챗', '191: 번호가 둘이면 2칸이 차서 아이디는 넣지 않음(최대 2)');
+  r = C('WhatsApp ID fake_wa_01\nEmail: fake@example.com');
+  ok(r.cell === 'fake_wa_01' && r.kind === 'id' && r.cellVia === '왓츠앱', '191: 번호 없으면 메신저 아이디 · 이메일보다 먼저: ' + JSON.stringify([r.cell, r.cellVia]));
+  r = C('Booking.com\nEmail: fake@example.com');
+  ok(r.cell === 'fake@example.com' && r.kind === 'mail' && r.cellVia === '이메일', '191: 번호 · 아이디 없으면 이메일 1개, 수단 = 이메일');
+  r = C('아고다\n요청 없음'); ok(r.cell === '' && r.kind === 'none', '191: 아무것도 없으면 kind none(연락처 없음은 부르는 쪽이)');
+  ok(C('라인으로 연락 부탁').idList.length === 0 && C('LINE ID: ID').idList.length === 0, '191: "라인으로" · 아이디 자리에 ID 글자만 있는 것은 아이디로 보지 않음'); }
 console.log(fail ? '예약표 스크립트 해석 시험: 실패 ' + fail : '예약표 스크립트 해석 시험: 통과');
 process.exit(fail ? 1 : 0);

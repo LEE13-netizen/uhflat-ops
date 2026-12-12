@@ -47,7 +47,7 @@
     notes: {}, openRoomId: null, backRoom: null, noteEdit: null, prefill: null, bNeed: false, crules: null, cruleEdit: null, fmEdit: null, excl: null,
     rdate: OPS.ymd(Date.now()), rq: "", rb: "all", rOnly: true, rHide: true, rMsg: "",
     hf: "all", sendType: "", sendPicked: false, ns: new Map(), svcB: "", today: OPS.ymd(Date.now()), delivAll: [], stockAll: [], handoffs: [], handovers: [],          // [web] 작업대: 종류 거르기, 보내기 종류
-    ak: "issue", ap: "30", apd: "all", as: "all", ac: "", aq: "", ad: "", aMore: false, agp: "future", gq: "", gx: ""   // [web] 보관함: 종류·기간·상태·분류·찾기 · ad = 하루만 보기(2026-12-08 검색 "호수 + 날짜 + 종류"가 넣는다. ld = 분실물 발견일)
+    ak: "issue", ap: "30", apd: "all", as: "all", ac: "", aq: "", ad: "", aMore: false, agp: "future", gq: "", gx: "", gpg: 0, gf: "", gt: "", gMsg: ""   // [web] 보관함: 종류·기간·상태·분류·찾기 · ad = 하루만 보기(2026-12-08 검색 "호수 + 날짜 + 종류"가 넣는다. ld = 분실물 발견일)
   };
   // [web] 웹 로그인: 허용된 부서만(프로그램 관리자 = 모든 부서)
   const canRole = id => !OPS.Auth || OPS.Auth.allowed.includes(id);
@@ -1075,15 +1075,28 @@
   const ARCH_PERIODS = [["7", "7일"], ["30", "30일"], ["90", "90일"], ["all", "전체"]];
   // [web] 2026-12-09 손님 장부(DB 규칙 0050, 대표 결정 127 = 가: 보관함 안 "손님", 새 메뉴 없음). 프론트 · 관리 · OWNER 개인 계정에만 종류 단추가 보인다(서버도 막음)
   const archKinds = () => OPS.Guest && OPS.Guest.can() ? ARCH_KINDS.concat([["guest", "👤 손님"]]) : ARCH_KINDS;
-  const G_PERIODS = [["future", "앞으로 31일"], ["now", "오늘"], ["past", "지난 31일"]];
+  // 2026-12-12 DB 규칙 0058(대표 결정 183 = 가): 기간 최대 1년 · 100줄씩 쪽 넘기기. 대표 지시(12/11 09:14 UTC) "윙스 전체 고객목록 참고해서 … 우리형식에 맞게" → 표 모양
+  const G_PERIODS = [["now", "오늘"], ["future", "앞으로 31일"], ["past", "지난 31일"], ["fyear", "앞으로 1년"], ["year", "지난 1년"]];
   const G_STATE = { future: ["예정", ""], stay: ["투숙 중", "ok"], out: ["퇴실", ""], noshow: ["노쇼", "off"], gone: ["취소 — 확인 필요", "off"] };
+  const G_PAGE = 100;
   const dAdd = (ymd, n) => { const d = new Date(ymd + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-  const gRoomTxt = id => { const r = ((boardM() || {}).rooms || {})[id] || ((st.master || {}).rooms || {})[id]; return r ? (multiB() && r.b ? bName(r.b) + " " : "") + r.no + "호" : id; };
+  const dDiff = (a, b) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 864e5);
+  const gRoom = id => ((boardM() || {}).rooms || {})[id] || ((st.master || {}).rooms || {})[id];
+  const gRoomTxt = id => { const r = gRoom(id); return r ? (multiB() && r.b ? bName(r.b) + " " : "") + r.no + "호" : id; };
+  const gType = id => { const r = gRoom(id), raw = String((r && r.type) || "").trim(); if (!raw) return ""; const v = ctTypeLabel({ r }); return v || (raw.length > 12 ? raw.slice(0, 12) + "…" : raw); };   // 객실 타입 짧게(청소 표와 같은 함수)
+  // 기간: 칩 5개 + 직접 고른 날짜(st.gf · st.gt, 1년까지)
+  const gRange = today => {
+    if (st.agp === "custom" && /^\d{4}-\d{2}-\d{2}$/.test(st.gf || "") && /^\d{4}-\d{2}-\d{2}$/.test(st.gt || "")) return [st.gf, st.gt];
+    const per = G_PERIODS.some(x => x[0] === st.agp) ? st.agp : "future";
+    return per === "now" ? [today, today] : per === "past" ? [dAdd(today, -31), today] : per === "fyear" ? [today, dAdd(today, 365)] : per === "year" ? [dAdd(today, -365), today] : [today, dAdd(today, 31)];
+  };
   function guestArch(chipRow) {
-    const G = OPS.Guest, today = OPS.ymd(Date.now()), per = G_PERIODS.some(x => x[0] === st.agp) ? st.agp : "future";
-    const [from, to] = per === "future" ? [today, dAdd(today, 31)] : per === "now" ? [today, today] : [dAdd(today, -31), today];
-    const q = String(st.gq || "").trim(), roomQ = /^\d{1,3}$/.test(q) ? q : "";   // 숫자 1~3자리 = 호수(받은 목록 안에서 거름), 그 밖 = 이름 · 예약번호 · 연락처 찾기(서버)
-    const R = G.find(roomQ ? "" : q, from, to);
+    const G = OPS.Guest, today = OPS.ymd(Date.now()), per = st.agp === "custom" ? "custom" : G_PERIODS.some(x => x[0] === st.agp) ? st.agp : "future";
+    const [from, to] = gRange(today), off = Math.max(0, +st.gpg || 0);
+    const q = String(st.gq || "").trim(), roomQ = /^\d{1,3}$/.test(q) ? q : "";   // 숫자 1~3자리 = 호수, 그 밖 = 이름 · 예약번호 · 연락처 찾기(서버)
+    // 호수가 객실 하나와 딱 맞으면 서버에 그 객실만 묻는다(쪽이 넘어가도 빠짐 없음). 여러 동에 같은 호수면 받은 목록 안에서 거름
+    const RM = (boardM() || {}).rooms || (st.master || {}).rooms || {}, hit = roomQ ? Object.keys(RM).filter(id => String(RM[id].no) === roomQ) : [];
+    const R = G.find(roomQ ? "" : q, from, to, off, hit.length === 1 ? hit[0] : "");
     const own = OPS.Auth && OPS.Auth.owner, H = own ? G.heavy() : null;
     const heavyLine = H && H.rows && H.rows.length ? `<p class="rhwarn" role="status">오늘 손님 찾기가 100번을 넘은 계정: ${H.rows.map(h => `<b data-noi18n>${esc(h.who || "이름 없음")}</b> ${h.n}번`).join(" · ")} — 업무 밖 조회인지 확인해 주십시오.</p>` : "";
     let body;
@@ -1091,27 +1104,36 @@
     else if (R.err) body = `<p class="rhwarn" role="alert">${esc(R.err)}</p>`;
     else {
       const L = R.rows.filter(x => !roomQ || gRoomTxt(x.room).replace(/호$/, "").endsWith(roomQ));
-      body = L.length ? `<div class="alist">${L.map(x => {
+      const rowsH = L.map(x => {
         const k = x.room + "|" + x.ci, open = st.gx === k, s = G_STATE[x.state] || [x.state, ""];
         let det = "";
         if (open) {
           const D = G.peek(x.room, x.ci), g = D && D.row;
-          det = `<div class="gdet">${!D ? `<p class="sub">불러오는 중…</p>` : D.err ? `<p class="rhwarn">${esc(D.err)}</p>` : !g ? `<p class="sub">이 예약의 정보가 지워졌거나 바뀌었습니다.</p>` : `
+          det = `<tr class="gdr"><td colspan="9"><div class="gdet">${!D ? `<p class="sub">불러오는 중…</p>` : D.err ? `<p class="rhwarn">${esc(D.err)}</p>` : !g ? `<p class="sub">이 예약의 정보가 지워졌거나 바뀌었습니다.</p>` : `
             <p>예약번호 <b data-noi18n>${esc(g.resNo || "-")}</b></p>
             <p>연락처 ${g.phone1 ? [g.phone1, g.phone2].filter(Boolean).map(n => `<a href="${esc(G.tel(n))}" data-noi18n>${esc(G.show(n))}</a>`).join(" · ") : g.phoneGone ? "연락처 지움(퇴실 3개월)" : "없음"}</p>
             <p class="sub">출처: ${x.sheetPos ? `예약표 · <span data-noi18n>${esc(x.sheetPos)}</span>` : "예약표 또는 직접 입력"}${x.state === "gone" ? " · 예약표에서 사라진 예약입니다. 취소인지 예약표 · 플랫폼에서 확인해 주십시오." : ""}</p>
-            <p><button type="button" class="lnk" data-room="${esc(x.room)}">객실 열기</button></p>`}</div>`;
+            <p><button type="button" class="lnk" data-room="${esc(x.room)}">객실 열기</button></p>`}</div></td></tr>`;
         }
-        return `<div class="arow grow" tabindex="0" data-gx="${esc(k)}" aria-expanded="${open}"><span class="ad">${esc(mdTxt(x.ci))}~${esc(mdTxt(x.out))}</span><span class="ar">${esc(gRoomTxt(x.room))}</span><span class="at"><span data-noi18n>${esc(x.name || "이름 없음")}</span>${x.platform ? ` · <span data-noi18n>${esc(x.platform)}</span>` : ""}${x.resLast4 ? ` · …<span data-noi18n>${esc(x.resLast4)}</span>` : ""}</span><span class="am">${x.nights}박 · <span class="chip ${s[1]}">${esc(s[0])}</span></span></div>${det}`;
-      }).join("")}</div>${R.more ? `<p class="sub">50줄까지만 보입니다. 이름 · 번호로 좁혀 주십시오.</p>` : ""}` : `<div class="empty">${q ? "찾는 손님이 없습니다." : "이 기간에 예약이 없습니다."}</div>`;
+        const ty = gType(x.room);
+        return `<tr class="grow" tabindex="0" data-gx="${esc(k)}" aria-expanded="${open}"><td class="gd">${esc(mdTxt(x.ci))}</td><td class="gd gd2">${esc(mdTxt(x.out))}</td><td class="gn">${x.nights}박</td><td class="gr">${esc(gRoomTxt(x.room))}</td><td class="gty${ty ? "" : " gnil"}">${ty ? `<span data-noi18n>${esc(ty)}</span>` : "—"}</td><td class="gnm"><span data-noi18n>${esc(x.name || "이름 없음")}</span></td><td class="grs">${x.resLast4 ? `…<span data-noi18n>${esc(x.resLast4)}</span>` : "—"}</td><td class="gpf">${x.platform ? `<span data-noi18n>${esc(x.platform)}</span>` : "—"}</td><td class="gst"><span class="chip ${s[1]}">${esc(s[0])}</span></td></tr>${det}`;
+      }).join("");
+      const tot = R.total != null ? R.total : null, a1 = L.length ? off + 1 : 0, a2 = off + R.rows.length;
+      const pager = (off > 0 || R.more) ? `<div class="gpager" role="group" aria-label="쪽 넘기기"><button type="button" class="btn sm" data-gpg="${Math.max(0, off - G_PAGE)}" ${off > 0 ? "" : "disabled"}>‹ 앞 ${G_PAGE}건</button><button type="button" class="btn sm" data-gpg="${off + G_PAGE}" ${R.more ? "" : "disabled"}>다음 ${G_PAGE}건 ›</button></div>` : "";
+      const cnt = `<p class="gcnt" role="status">${tot != null ? `전체 <b>${tot}</b>건` : ""}${R.rows.length ? `${tot != null ? " · " : ""}${a1}~${a2}번째` : ""}${roomQ && hit.length !== 1 ? ` · 이 쪽에서 ${esc(roomQ)}호만` : ""}</p>`;
+      body = L.length ? `${cnt}<div class="gtw"><table class="gt"><thead><tr><th>입실</th><th>퇴실</th><th>박</th><th>객실</th><th>타입</th><th>이름</th><th>예약번호</th><th>플랫폼</th><th>상태</th></tr></thead><tbody>${rowsH}</tbody></table></div>${pager}`
+        : `${off > 0 ? cnt + pager : ""}<div class="empty">${q ? "찾는 손님이 없습니다." : "이 기간에 예약이 없습니다."}</div>`;
     }
+    const days = dDiff(from, to);
     return `<div class="abar">${chipRow(archKinds(), "guest", "data-ak")}</div>
       <section class="card gbook"><h2>손님 장부</h2>
-        <p class="sub hint">지난 투숙 · 투숙 중 · 앞으로 올 예약을 찾습니다. 줄을 누르면 예약번호 · 연락처가 보입니다. 이 화면을 연 기록이 남고, 내려받기는 없습니다.</p>
+        <p class="sub hint">지난 투숙 · 투숙 중 · 앞으로 올 예약을 1년까지 찾습니다. 줄을 누르면 예약번호 전체 · 연락처가 보입니다. 이 화면을 연 기록이 남고, 내려받기는 없습니다.</p>
         ${heavyLine}
         <div class="abar">${chipRow(G_PERIODS, per, "data-agp")}</div>
+        <form class="abar gdates" id="gDates"><label>시작 <input id="gf" type="date" value="${esc(from)}"></label><label>끝 <input id="gt" type="date" value="${esc(to)}"></label><button type="submit">이 기간</button><span class="sub">${esc(mdTxt(from))} ~ ${esc(mdTxt(to))} · ${days + 1}일</span></form>
         <form class="abar" id="gFind"><input id="gq" type="search" placeholder="이름 · 예약번호 · 전화 · 호수" value="${esc(st.gq)}" aria-label="이름 · 예약번호 · 전화 · 호수 찾기" autocomplete="off"><button type="submit">찾기</button>${q ? `<button type="button" class="lnk" data-gq="">찾기 풀기</button>` : ""}</form>
-        <p class="sub">이름은 2글자, 번호는 4자리부터 찾습니다. 호수는 3자리까지 넣으면 이 기간 목록에서 거릅니다. 이름 · 예약번호는 퇴실 1년, 연락처는 퇴실 3개월 뒤 자동으로 지워집니다.</p>
+        <p class="sub">이름은 2글자, 번호는 4자리부터 찾습니다. 호수는 3자리까지 넣습니다. 예약번호는 뒤 4자리만 보이고, 줄을 누르면 전체가 보입니다. 이름 · 예약번호는 퇴실 1년, 연락처는 퇴실 3개월 뒤 자동으로 지워집니다.</p>
+        <div id="gMsg" class="msg" role="status">${esc(st.gMsg || "")}</div>
         ${body}
       </section>`;
   }
@@ -2733,7 +2755,14 @@
   }
   document.addEventListener("submit", e => { const f = e.target; if (f && f.id === "ctmf") { e.preventDefault(); ctMemoSave(f); } });
   // [web] 2026-12-09 손님 장부 찾기: 글자마다 서버에 묻지 않고 [찾기] · Enter 때만(조회 기록 · 하루 100번 알림이 글자 수만큼 늘지 않게)
-  document.addEventListener("submit", e => { const f = e.target; if (f && f.id === "gFind") { e.preventDefault(); st.gq = String(($("gq") || {}).value || "").trim(); st.gx = ""; render(); } });
+  document.addEventListener("submit", e => { const f = e.target; if (f && f.id === "gFind") { e.preventDefault(); st.gq = String(($("gq") || {}).value || "").trim(); st.gx = ""; st.gpg = 0; render(); } });
+  // 손님 장부 기간 직접(0058: 1년까지). 날짜가 거꾸로이거나 1년을 넘으면 서버에 묻지 않고 한 줄로 알림
+  document.addEventListener("submit", e => { const f = e.target; if (!f || f.id !== "gDates") return; e.preventDefault();
+    const a = String(($("gf") || {}).value || ""), b = String(($("gt") || {}).value || "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(a) || !/^\d{4}-\d{2}-\d{2}$/.test(b)) { st.gMsg = "시작 · 끝 날짜를 모두 골라 주십시오."; render(); return; }
+    if (b < a) { st.gMsg = "끝 날짜가 시작보다 앞입니다."; render(); return; }
+    if (dDiff(a, b) > 366) { st.gMsg = "기간은 1년까지 볼 수 있습니다."; render(); return; }
+    st.agp = "custom"; st.gf = a; st.gt = b; st.gx = ""; st.gpg = 0; st.gMsg = ""; render(); });
 
   function svcView() {
     const M = boardM();
@@ -6717,7 +6746,7 @@
   const btnLabel = b => (b.textContent || b.value || "").trim().replace(/\s+/g, " ").slice(0, 26);
   // ERR-050 다시 보내기: 화면이 다시 그려져 단추가 바뀌어도 같은 단추를 찾을 수 있게, 누를 때 그 단추의 id · data-* 값을 적어 둔다
   const btnSel = b => { try { const a = Array.from(b.attributes).filter(x => x.name === "id" || x.name.indexOf("data-") === 0); if (a.length) return b.tagName.toLowerCase() + a.map(x => `[${x.name}="${CSS.escape(x.value)}"]`).join(""); const f = b.closest("form[id]"); return f ? "#" + CSS.escape(f.id) + " " + b.tagName.toLowerCase() : ""; /* id · data-*가 없는 보내기 단추는 그 입력 묶음(form) 안에서 같은 글자의 단추 */ } catch (e) { return ""; } };
-  const NAV_BTN = "[data-tab],[data-gotab],[data-rdate],[data-filter],[data-bf],[data-svcb],[data-rb],[data-ctlrb],[data-nqall],[data-laneall],[data-hf],[data-ak],[data-ap],[data-apd],[data-as],[data-ac],[data-ad],[data-ld],[data-amore],[data-agp],[data-gq],[data-bmode],[data-pb],[data-pf],[data-zoom],[data-ctl],[data-room],[data-open],[data-guide],[data-ibf],[data-ologn],[data-ologsel],[data-workb],[data-find],[data-findrec],#dropMsgX,.x,.x2,.wddb,#menuBtn,#whoBtn";
+  const NAV_BTN = "[data-tab],[data-gotab],[data-rdate],[data-filter],[data-bf],[data-svcb],[data-rb],[data-ctlrb],[data-nqall],[data-laneall],[data-hf],[data-ak],[data-ap],[data-apd],[data-as],[data-ac],[data-ad],[data-ld],[data-amore],[data-agp],[data-gpg],[data-gq],[data-bmode],[data-pb],[data-pf],[data-zoom],[data-ctl],[data-room],[data-open],[data-guide],[data-ibf],[data-ologn],[data-ologsel],[data-workb],[data-find],[data-findrec],#dropMsgX,.x,.x2,.wddb,#menuBtn,#whoBtn";
   document.addEventListener("click", e => {
     const b = e.target.closest && e.target.closest("button, input[type=submit]");
     if (!b || b.disabled || b.closest("header, .side, #lock, .wpop, .opstoast") || b.matches(NAV_BTN)) return;
@@ -8605,8 +8634,9 @@
     if (akb && !akb.dataset.tab) { st.ak = akb.dataset.ak; st.ac = ""; st.aMore = false; render(); return; }
     const apb = e.target.closest("[data-ap]"); if (apb) { st.ap = apb.dataset.ap; st.ad = ""; st.aMore = false; render(); return; }   // 기간을 고르면 하루만 보기(검색이 넣은 날짜)는 푼다
     const apdb = e.target.closest("[data-apd]"); if (apdb) { st.apd = apdb.dataset.apd; st.aMore = false; render(); return; }
-    const agpb = e.target.closest("[data-agp]"); if (agpb) { st.agp = agpb.dataset.agp; st.gx = ""; render(); return; }   // 손님 장부 기간
-    const gqb = e.target.closest("[data-gq]"); if (gqb) { st.gq = ""; st.gx = ""; render(); return; }
+    const agpb = e.target.closest("[data-agp]"); if (agpb) { st.agp = agpb.dataset.agp; st.gx = ""; st.gpg = 0; st.gMsg = ""; render(); return; }   // 손님 장부 기간
+    const gpgb = e.target.closest("[data-gpg]"); if (gpgb) { st.gpg = Math.max(0, +gpgb.dataset.gpg || 0); st.gx = ""; render(); const t = document.querySelector("#view .gbook h2"); if (t && t.scrollIntoView) t.scrollIntoView({ block: "start" }); return; }   // 손님 장부 쪽 넘기기(100줄씩)
+    const gqb = e.target.closest("[data-gq]"); if (gqb) { st.gq = ""; st.gx = ""; st.gpg = 0; render(); return; }
     const gxb = e.target.closest("[data-gx]"); if (gxb && !e.target.closest("a, button")) { st.gx = st.gx === gxb.dataset.gx ? "" : gxb.dataset.gx; render(); return; }   // 줄 펼치기 = 그때 guest_get(조회 기록)
     const adb = e.target.closest("[data-ad]"); if (adb) { st.ad = ""; st.aMore = false; render(); return; }
     const ldb = e.target.closest("[data-ld]"); if (ldb) { st.ld = ""; render(); return; }

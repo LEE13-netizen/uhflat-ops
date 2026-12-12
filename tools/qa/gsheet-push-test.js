@@ -33,6 +33,16 @@ function world(opt) {
       fetch(url, o) {
         o = o || {};
         const res = (code, body) => ({ getResponseCode: () => code, getContentText: () => JSON.stringify(body) });
+        if (opt.cc) {   // compareContacts: 시험 파일 T1(본관만 자료) · 실제 R1
+          const du = decodeURIComponent(url);
+          if (/drive\/v3\/files\?/.test(url) && du.includes('자동 생성 시험')) return res(200, { files: [{ id: 'T1', name: '자동 생성 시험 2026-12-12 (연락처 시험)' }] });
+          if (/drive\/v3\/files\?/.test(url)) return res(200, { files: [{ id: 'R1', name: '1212 청소표' }] });
+          const id = (/spreadsheets\/([^/]+)\//.exec(url) || [])[1], sh = opt.cc[id], main = du.includes('본관');
+          if (/A12:T12/.test(du)) return res(200, { values: [opt.ccHead] });
+          if (/!F13:F300/.test(du)) return res(200, { values: main ? sh.no : [] });
+          if (/!D13:D300/.test(du)) return res(200, { values: [] });
+          if (/!P13:Q300/.test(du)) return res(200, { values: main ? sh.ct : [] });
+        }
         if (opt.cp) {   // testCopy(2026-12-11 설계 5-1): 실제 청소표 → 시험 폴더 복사 → 13행 아래 지우기
           const du = decodeURIComponent(url); (W.cp = W.cp || []).push({ url: du, method: o.method || 'get', body: o.payload });
           if (/drive\/v3\/files\?/.test(url) && du.includes('자동 생성 시험')) return res(200, { files: [{ id: 'T1', name: '자동 생성 시험 2026-12-09 (색 포함)', parents: ['TF'] }] });
@@ -103,7 +113,7 @@ function world(opt) {
     },
   };
   const names = ['PropertiesService', 'CacheService', 'LockService', 'Utilities', 'ScriptApp', 'console', 'UrlFetchApp', 'Date'];
-  const api = new Function(...names, src + '\nreturn { setup, sync, useProd, stagingOff, status, newSecret, measureResv, measureResv2, resvOn, resvOff, syncResv, resvUseProd, resvStagingOff, testContacts, testCopy };')(...names.map(n => W[n]));
+  const api = new Function(...names, src + '\nreturn { setup, sync, useProd, stagingOff, status, newSecret, measureResv, measureResv2, resvOn, resvOff, syncResv, resvUseProd, resvStagingOff, testContacts, testCopy, compareContacts };')(...names.map(n => W[n]));
   return Object.assign(W, api);
 }
 
@@ -290,5 +300,11 @@ w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff
   ok(r2.ops.some(o => o.b.step === 'makefail' && o.b.code === 'gperm') && !r2.ops.some(o => o.b.step === 'made') && r2.props.MAKE_DONE !== '2026-12-12', '복사 권한 오류 → makefail(gperm) · 다음 실행에 다시');
   const r3 = world({ cp: 'ok', mk: go }); r3.setup(); r3.stagingOff(); r3.now = K('2026-12-12T00:40:00'); r3.sync(); ok(!r3.ops.some(o => o.b.step === 'make'), '01:00 전에는 만들기 확인 안 함');
   const r4 = world({ cp: 'ok', mk: go }); r4.setup(); r4.now = K('2026-12-12T01:02:00'); r4.sync(); ok(!r4.ops.some(o => o.b.step === 'make'), '운영으로 보내지 않는 판(시험 DB만)은 만들기 안 함'); }
+// ---- compareContacts(2026-12-12): 시험 파일 ↔ 실제 청소표 연락처 — 읽기만 · 건수만 ----
+{ const H = ['', '', '청소기준', 'UH기준', '동', '호수', '객실구분', '청소', '', '', '', '', '피난도', '안마의자커버', '에어컨 리모컨', '연락처', '연락수단', '발송확인'];
+  const w = world({ cc: { T1: { no: [['201'], ['202'], ['203'], ['204']], ct: [['010-1234-5678', '왓츠앱'], ['+44 20 7946 0958', ''], [''], ['010-1111-2222']] },
+                          R1: { no: [['201'], ['202'], ['203'], ['204']], ct: [['010-1234-5678 / 010-9999-0000', '왓츠앱'], ['', ''], ['010-3333-4444'], ['010-5555-6666']] } }, ccHead: H });
+  w.setup(); w.compareContacts(); const L = w.log.slice(-1)[0] || '';
+  ok(/같은 방 4 · 주 번호 같음 1 · 순서만 다름\(다른 칸에 있음\) 0 · 다름 1 · 실제에만 번호 1 · 시험에만 번호 1 · 둘 다 없음 0 · 연락수단 둘 다 있음 1\(같음 1\)/.test(L) && !/1234|7946|3333/.test(w.log.join(' ')) && !w.google.some(g => g.method !== 'get'), 'compareContacts: 호수로 맞춰 건수만(번호 없음) · 구글에 쓰기 없음: ' + L); }
 console.log(fail ? '보내기 스크립트 시험: 실패 ' + fail : '보내기 스크립트 시험: 통과');
 process.exit(fail ? 1 : 0);

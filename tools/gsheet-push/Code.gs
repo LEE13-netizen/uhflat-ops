@@ -190,6 +190,43 @@ function testContacts() {
   var c = fillContacts_(f.id, D, secret);
   console.log('「' + f.name + '」 연락처 넣기: ' + c.line + ' · ' + (Date.now() - t0) + 'ms');
 }
+// ---- 시험: 연락처 대조(2026-12-12, Ops 5기) — 시험 파일 ↔ 같은 날짜 실제 "MMDD 청소표", 읽기만 · 건수만 ----
+//   호수로 맞춰 연락처 칸의 숫자만(번호 꼴) 비교한다. 로그 · 서버에 번호 · 이름은 남기지 않는다. 아무 파일도 고치지 않는다.
+function compareContacts() {
+  var list = function (q) { return gfetch_('https://www.googleapis.com/drive/v3/files?' + qs_({ q: q, fields: 'files(id,name,modifiedTime)', pageSize: '20', corpora: 'allDrives', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true', orderBy: 'modifiedTime desc' }), '찾기').files || []; };
+  var f = list("name contains '" + MAKE_TEST_PREFIX.trim() + "' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false").filter(function (x) { return x.name.indexOf(MAKE_TEST_PREFIX) === 0 && /\d{4}-\d{2}-\d{2}/.test(x.name); })[0];
+  if (!f) { console.log('대조: 시험 파일을 찾지 못함'); return; }
+  var D = f.name.match(/\d{4}-\d{2}-\d{2}/)[0];
+  var real = list("name = '" + cleanName_(D) + "' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false")[0];
+  if (!real) { console.log('대조: 실제 「' + cleanName_(D) + '」를 찾지 못함'); return; }
+  var read = function (id, tab, noCol) {
+    var base = 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(id), nm = "'" + tab + "'";
+    var head = (gfetch_(base + '/values/' + encodeURIComponent(nm + '!A12:T12'), '머리글').values || [[]])[0] || [];
+    var cc = head.map(function (v) { return String(v || '').trim(); }).indexOf('연락처');
+    if (cc < 0) return null;
+    var no = (gfetch_(base + '/values/' + encodeURIComponent(nm + '!' + noCol + '13:' + noCol + '300'), '호수').values || []);
+    var ct = (gfetch_(base + '/values/' + encodeURIComponent(nm + '!' + colL_(cc + 1) + '13:' + colL_(cc + 2) + '300'), '연락처').values || []);
+    var out = {};
+    no.forEach(function (r, i) { var k = String((r || [])[0] || '').trim(); if (!k) return; var c = ct[i] || [];
+      var digits = String(c[0] || '').split(/\s*\/\s*|\n/).map(function (x) { return x.replace(/\D/g, '').replace(/^82(?=10)/, '0'); }).filter(function (x) { return x.length >= 8; });
+      out[k] = { d: digits, via: String(c[1] || '').trim() }; });
+    return out;
+  };
+  var n = { rooms: 0, same: 0, partial: 0, diff: 0, realOnly: 0, testOnly: 0, both0: 0, viaSame: 0, viaBoth: 0 };
+  [['청소표(본관)', 'F'], ['청소표(신관)', 'D']].forEach(function (t) {
+    var a = read(f.id, t[0], t[1]), b = read(real.id, t[0], t[1]);
+    if (!a || !b) { console.log('대조: ' + t[0] + ' 연락처 칸을 찾지 못함'); return; }
+    Object.keys(b).forEach(function (k) { var x = a[k], y = b[k]; if (!x) return; n.rooms++;
+      if (!x.d.length && !y.d.length) n.both0++;
+      else if (!x.d.length) n.realOnly++;
+      else if (!y.d.length) n.testOnly++;
+      else if (x.d[0] === y.d[0]) n.same++;
+      else if (x.d.some(function (v) { return y.d.indexOf(v) >= 0; })) n.partial++;
+      else n.diff++;
+      if (x.via && y.via) { n.viaBoth++; if (x.via === y.via) n.viaSame++; } });
+  });
+  console.log('대조(' + D + '): 같은 방 ' + n.rooms + ' · 주 번호 같음 ' + n.same + ' · 순서만 다름(다른 칸에 있음) ' + n.partial + ' · 다름 ' + n.diff + ' · 실제에만 번호 ' + n.realOnly + ' · 시험에만 번호 ' + n.testOnly + ' · 둘 다 없음 ' + n.both0 + ' · 연락수단 둘 다 있음 ' + n.viaBoth + '(같음 ' + n.viaSame + ')');
+}
 // 연락처 · 연락수단 넣기(결정 189 = 가, 구글 안에서만) — testContacts · 01:00 자동 생성(makeTick_)이 같이 쓴다.
 //   fileId = 「자동 생성 시험 …」 파일 또는 01:00에 스크립트가 방금 만든 파일. 연락처는 OPS 서버로 보내지 않고, 반환 · 로그는 건수만.
 function fillContacts_(fileId, D, secret) {

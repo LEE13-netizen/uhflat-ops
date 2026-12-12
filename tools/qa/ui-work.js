@@ -13,6 +13,7 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
 const T = s => String(s || '').replace(/\s+/g, ' ').trim();
 const errs = log => log.filter(x => /pageerror|^error/.test(x));
 const closeDlg = page => page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });
+const snap = async (page, name) => { if (!process.env.SHOT) return; await page.screenshot({ path: `${process.env.SHOT}/${name}.png` }); };   // 전후 그림(PR용)
 let taps = 0;
 const tap = async (page, sel) => { await page.locator(sel).first().click(); taps++; await page.waitForTimeout(250); };
 const svcDoc = (page, id) => page.evaluate(([D, id]) => (JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}'))[D + '__' + id] || null, [D, id]);
@@ -63,6 +64,7 @@ const PASTE = ['가짜 현관 확인', '가짜 이전 손님 물건 유무 (청�
   await tap(P, `[data-fsrow="${S1}"] .fsgo[data-svc="start"]`); await P.waitForTimeout(400);
   let g = await dlg(P), d0 = await svcDoc(P, S1);
   rec('①-1 [▶ 시작] 1번 → 시작 저장 + 「청소 기록」 창이 바로(① 인스펙 · ② 수건 · 린넨 · 맨 아래 단추 하나)', d0 && d0.start && !d0.done && g.open && /청소 기록/.test(g.h) && g.secs.length === 2 && /인스펙/.test(g.secs[0]) && /수건/.test(g.secs[1]) && g.ip > 0 && g.ln > 0 && g.oldEnd === 0, JSON.stringify(g));
+  await snap(P, 'work-stay-open');
   rec('①-2 아무것도 안 누르면 [✔ 청소 완료] 꺼짐 · 남은 것을 한 줄로', g.dis === true && /청소 완료/.test(g.end) && /남은 항목/.test(g.why), `${g.end} · ${g.why}`);
   await ans('ok', '가짜 현관 확인'); await ans('ok', '가짜 수건 채움');
   g = await dlg(P);
@@ -81,6 +83,7 @@ const PASTE = ['가짜 현관 확인', '가짜 이전 손님 물건 유무 (청�
   await tap(P, '[data-lncsame="1"]');
   g = await dlg(P);
   rec('②-3 다 채우면 [✔ 청소 완료] 켜짐 · "모두 기록했습니다"', g.dis === false && /모두 기록했습니다/.test(g.why), `${g.end} · ${g.why}`);
+  await snap(P, 'work-stay-full');
   await tap(P, '[data-workend]'); await P.waitForTimeout(800);
   d0 = await svcDoc(P, S1);
   rec('③ [청소 완료] 1번 = 완료 + 린넨(센 값 · 회수와 같음) + 인스펙이 한 기록에', d0 && d0.done && d0.done.lnc && d0.done.lnc.m === 'same' && d0.done.large === 2 && d0.insp && d0.insp.kind === 'stay' && d0.insp.n === 2, JSON.stringify(d0 && { done: !!d0.done, lnc: d0.done && d0.done.lnc, insp: d0.insp && d0.insp.n }));
@@ -98,6 +101,7 @@ const PASTE = ['가짜 현관 확인', '가짜 이전 손님 물건 유무 (청�
   await tap(P, '[data-workend]'); await P.waitForTimeout(900);
   d0 = await svcDoc(P, O1); g = await dlg(P);
   rec('④-2 [✔ 청소 완료] = 청소 끝 + 린넨(청소 끝 도장)만 · 같은 창이 인스펙 단계([✔ 인스펙 완료], 2 / 3 — 누른 답 그대로)', d0 && d0.cleaned && d0.cleaned.lnc && !d0.done && !d0.insp && g.open && /인스펙 완료/.test(g.end) && /2 \/ 3/.test(g.secs[0]) && g.ln === 0, JSON.stringify(g).slice(0, 200));
+  await snap(P, 'work-out-insp');
   await ans('ok', '가짜 수건 채움');
   await tap(P, '[data-workend]'); await P.waitForTimeout(900);
   d0 = await svcDoc(P, O1);

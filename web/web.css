@@ -2280,3 +2280,4 @@ table.ct .notes1{display:inline;border:0;padding:0;font-size:12px;color:var(--ok
 table.ct .noteoff{font-size:12px;color:var(--muted);margin-right:2px}
 table.ct .notex,table.ct .ctnc .lnk,.ctnm .lnk{min-height:44px;padding:0 8px}
 .ctnm{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap}
+.ctnote [data-svcb]{min-height:44px}

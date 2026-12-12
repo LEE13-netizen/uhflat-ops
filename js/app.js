@@ -2642,7 +2642,7 @@
     const pl0 = pastLock(), fo = (st.role === "FO" || OPS.isMgr(st.role)) && !pl0, stays = list.filter(x => x.type === "stay");
     const bulk = fo && v === "table" && !!st.bulk, bsel = st.bulkSel || (st.bulkSel = new Set());
     if (fo) st.bulkIds = { no: stays.filter(x => !x.s.done && (!x.s.reply || x.s.reply.auto) && !x.rule).map(x => x.id) };   // 고정 규칙 객실은 "전부 고르기"에 넣지 않는다(전 목록과 같음)
-    const L = bulk ? ctSort(stays.filter(x => !x.s.done)) : XF[f] ? ctSort(list.filter(XF[f][1])) : pick ? all.filter(pick) : all;
+    const L = bulk ? ctSort(stays.filter(x => !x.s.done)) : XF[f] ? ctSort(list.filter(XF[f][1])) : pick ? (f === "note" ? all : base).filter(pick) : all;   // 남은 · 입실 가능 · 막힘 · 다름 = 원래 줄 기준
     const chip = (k, t, c) => `<button type="button" class="ctc ${k === "blk" && c ? "hot" : k === "diff" && c ? "warn" : ""}" data-ctf="${k}" aria-pressed="${f === k}" ${c || f === k ? "" : "disabled"}>${t} <b>${c}</b></button>`;
     const st0 = x => { const c0 = cleanStage(x), c = c0 && x.type === "stay" && !x.s.reply && !x.s.done && canRule() && OPS.Svc.ruleSkip(x) ? { k: "pre", t: OPS.Svc.status(x) } : c0; return c ? `<span class="ctst cs-${c.k}"><b aria-hidden="true">${CS[c.k][0]}</b>${esc(c.t)}</span>` : ""; };
     const who = x => { const a = asgOf(x.id), d = sheetDiff(x.id); return `${a ? esc(a) : `<span class="ctnone">없음</span>`}${d ? ` <span class="ctdiff" title="청소표: ${esc(d.from || "담당 없음")}">청소표와 다름</span>` : ""}`; };

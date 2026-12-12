@@ -99,9 +99,10 @@ const FAKE = (o) => {
     await p.fill('#gP1', '12'); await p.evaluate(() => document.querySelector('#gForm button[type=submit]').click()); await p.waitForTimeout(500);
     const n2 = await p.evaluate(() => window.__g.calls.filter(c => c.fn === 'guest_put').length);
     rec('③ 번호 형식이 틀리면 보내지 않음', n2 === 1, `guest_put ${n2}번`);
-    // ④ 재실 안내 카드(1215는 오늘 연박)
+    // ④ 재실 안내(1215는 오늘 연박)
     await tab(p, 'svc'); await p.waitForTimeout(800); await tab(p, 'svc');
-    const nt = await p.evaluate(x => { const r = [...document.querySelectorAll('#sv-note .noter')].find(e => e.textContent.includes(x)); return r ? r.innerHTML : null; }, id.split('-')[1]);
+    // 2026-12-12 재실 안내는 청소 · 재실 표의 「안내」 칸(대표 지시 12/11) — 그 방 줄에서 번호를 본다
+    const nt = await p.evaluate(x => { const r = [...document.querySelectorAll(`#ctCard tr[data-ctrow="${x}"] .ctnc, #ctCard tr[data-ctsub="${x}"] .ctnm`)].find(e => e.querySelector('.noteb1')); return r ? r.innerHTML : null; }, id);
     rec('④ 재실 안내 안 보낸 방 줄에 번호(전화 링크)', !!nt && nt.includes('tel:'), nt ? 'tel 있음' : '줄 없음(연박 아님?)');
     const lk2 = await leak(p);
     rec('② 고친 뒤에도 이 기기 저장에 이름 · 번호 없음', lk2.length === 0, lk2.length + '개');

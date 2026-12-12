@@ -112,6 +112,41 @@ if (p && out.phones.length < 2) { const n = p[1] + p[2] + p[3]; if (out.phones.i
 if (!out.name && (first || last)) out.name = nm((first + " " + last).trim());
 return out;
 }
+// [web] 2026-12-11 결정 189 = 가 · Ops 지시(손님 대부분 해외): 청소표 연락처 칸용 — 구글 안(testContacts)에서만 쓴다.
+// [web]   서버로 보내는 guestOf.phones는 그대로 국내 휴대폰만(서버 검사 ^01…와 맞춤). 이 함수 결과는 OPS 서버로 보내지 않는다.
+// [web]   번호: 국내 휴대폰 · "+" 또는 "00"으로 시작하는 해외 번호(10~15자리, +82 10…은 010…으로) · 연락처 이름표가 붙은 줄의 10~15자리.
+// [web]   카드 꼴(0 · + 로 시작하는 국제 번호는 예외) · 예약번호(guestOf.resNo · 예약 · 주문 이름표 줄) · 20YYMMDD 날짜 꼴은 뺀다. 아이디(메신저 이름표 뒤 영문)와 이메일은 세기만 한다(칸에 쓸지는 대표 확인 전).
+// [web]   수단: 메모에 먼저 나온 메신저 낱말(왓츠앱 · 라인 · 위챗 · 카톡 · 문자). 이메일은 플랫폼 양식에 늘 있어 다른 낱말이 없을 때만.
+const VIA_WORDS = [ [ "왓츠앱", /왓츠앱|whats\s*app/i ], [ "라인", /(?<![가-힣])라인(?!업)|(?<![A-Za-z])(?:LINE|Line)(?![A-Za-z])/ ], [ "위챗", /위챗|we\s*chat|微信/i ], [ "카톡", /카톡|카카오\s*톡|kakao\s*talk/i ], [ "문자", /문자|(?<![A-Za-z])SMS(?![A-Za-z])/ ] ];
+const PH_LB = /(연락처|연락|전화|휴대폰|핸드폰|phone|(?<![a-z])tel(?![a-z])|mobile|(?<![a-z])cell(?![a-z])|contact|whats\s*app|왓츠앱|we\s*chat|위챗|카톡|kakao|(?<![A-Za-z])line(?![a-z]))/i;
+function contactOf(cm) {
+const out = { phones: [], via: "", dom: 0, intl: 0, ids: 0, emails: 0 };
+if (!cm) return out;
+const t = String(cm).replace(CARD_RUN, (x, at, all) => cardLike(x) && !resNoKnown(x) && !/^0/.test(x) && all[at - 1] !== "+" ? " " : x), rn = guestOf(cm).resNo.replace(/\D/g, ""), seen = [];   // 카드 거르기 + 예외: 0 · "+"로 시작하는 국제 번호(카드번호는 0으로 시작하지 않음)
+const add = (d, show, k) => { if (seen.indexOf(d) >= 0 || out.phones.length >= 2) return; seen.push(d); out.phones.push(show); out[k]++; };
+t.split(/\r?\n/).forEach(l => {
+l = l.trim(); if (!l) return;
+const lb = PH_LB.test(l), re = /(?:(\+|(?<!\d)00(?=[1-9]))[\s(]*|(?<![\d+]))\d[\d\s().\/-]{7,22}\d/g;
+let m;
+while ((m = re.exec(l))) {
+const raw = m[0], plus = !!m[1];
+let d = raw.replace(/\D/g, "");
+if (plus && m[1] === "00") d = d.slice(2);
+if (rn && d === rn) continue;
+if (plus && /^8210\d{7,8}$/.test(d)) d = "0" + d.slice(2);
+if (/^01[016789]\d{7,8}$/.test(d)) { add(d, d.slice(0, 3) + "-" + d.slice(3, d.length - 4) + "-" + d.slice(-4), "dom"); continue; }
+if (d.length < 10 || d.length > 15) continue;
+if (plus) { add(d, "+" + d, "intl"); continue; }
+if (lb && !/(예약|주문|booking|reservation|confirmation|order)/i.test(l) && !/^20\d\d[01]\d[0-3]\d/.test(d)) add(d, raw.trim(), /^0[1-9]/.test(d) && d.length <= 11 ? "dom" : "intl");
+}
+if (/(whats\s*app|왓츠앱|(?<![A-Za-z])line(?![a-z])|라인|we\s*chat|위챗|카톡|kakao(?:\s*talk)?)\s*(?:id|아이디)?\s*[:：]\s*[A-Za-z][\w.\-]{2,29}/i.test(l)) out.ids++;
+});
+out.emails = (t.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) || []).length;
+let best = -1;
+VIA_WORDS.forEach(([nm, re]) => { const i = t.search(re); if (i >= 0 && (best < 0 || i < best)) { best = i; out.via = nm; } });
+if (!out.via && /이메일|(?<![A-Za-z])e-?mail(?![a-z])/i.test(t)) out.via = "이메일";
+return out;
+}
 function idKeys(cm) {
 const out = {
 ids: [],
@@ -951,6 +986,7 @@ readStays: readStays,
 generate: generate,
 learnFromCleanSheet: learnFromCleanSheet,
 guestOf: guestOf,
+contactOf: contactOf,
 resNoKnown: resNoKnown,
 cardLike: cardLike,
 fixedSusp: fixedSusp,

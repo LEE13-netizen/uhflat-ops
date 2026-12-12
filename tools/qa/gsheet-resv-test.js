@@ -171,5 +171,22 @@ ok(['/^(\\d\\d)(\\d\\d)(\\d\\d)(\\d\\d)(\\d\\d)\\d{6}$/', '/^(\\d\\d)(\\d\\d)(\\
   ok(GS.resvOver_(lw.stays) === '', '서버 제한 넘는 칸 세기: 정상 결과는 빈 글');
   lw.stays.main.rooms['201'].dong = 'x'.repeat(11); lw.stays.main.rooms['205'].cells['2026-12-08'].txt = 'y'.repeat(21);
   const ov = GS.resvOver_(lw.stays); ok(ov === 'dong 1 · txt 1' && !/xx|yy/.test(ov), '서버 제한 넘는 칸 세기: 칸 이름 · 개수만(값 없음) — ' + ov); }
+// ---- contactOf(2026-12-11 결정 189 · Ops): 청소표 연락처 칸용 — 해외 번호 · 수단 낱말, 카드 · 예약번호 · 날짜는 번호로 보지 않음(가짜 값) ----
+{ const C = CT.contactOf;
+  let r = C('아고다\n예약번호: 1234567890\n휴대폰 010-1234-5678\n카드 4111 1111 1111 1111');
+  ok(r.phones.join('|') === '010-1234-5678' && r.dom === 1 && r.intl === 0 && r.via === '', 'contactOf: 국내 번호 · 예약번호(10자리)와 카드는 번호 아님 · 수단 낱말 없으면 비움: ' + JSON.stringify(r));
+  r = C('Booking.com\nPhone: +44 20 7946 0958\nWhatsApp +86 138 0013 8000\nEmail: guest@example.com');
+  ok(r.phones.join('|') === '+442079460958|+8613800138000' && r.intl === 2 && r.via === '왓츠앱' && r.emails === 1, 'contactOf: + 해외 번호 두 개(주 · 보조) · 수단 = 왓츠앱(이메일보다 먼저): ' + JSON.stringify(r));
+  r = C('연락처 0081 90 1234 5678\n라인으로 연락 부탁');
+  ok(r.phones.join('|') === '+819012345678' && r.via === '라인', 'contactOf: 00 국제 번호 → + · 라인: ' + JSON.stringify(r));
+  r = C('Tel +82 10 9876 5432');
+  ok(r.phones.join('|') === '010-9876-5432' && r.dom === 1, 'contactOf: +82 10… → 국내 010: ' + JSON.stringify(r));
+  r = C('Contact number 6591234567\n온라인 결제 완료\n2026121112345678');
+  ok(r.phones.join('|') === '6591234567' && r.via === '', 'contactOf: 이름표 줄의 숫자만 · "온라인"은 라인 아님 · 날짜로 시작하는 긴 숫자는 번호 아님: ' + JSON.stringify(r));
+  r = C('WeChat ID: fake_guest01\nemail: a@b.co');
+  ok(r.phones.length === 0 && r.ids === 1 && r.emails === 1 && r.via === '위챗', 'contactOf: 메신저 아이디 · 이메일은 세기만(칸에 안 씀): ' + JSON.stringify(r));
+  r = C('주문번호 2026120912345678\n전화 2026120912345');
+  ok(r.phones.length === 0, 'contactOf: 이름표 줄이라도 20YYMMDD 꼴(주문번호)은 번호 아님: ' + JSON.stringify(r));
+  ok(CT.guestOf('Phone: +44 20 7946 0958').phones.length === 0, 'guestOf(서버로 가는 값)는 그대로 국내 휴대폰만'); }
 console.log(fail ? '예약표 스크립트 해석 시험: 실패 ' + fail : '예약표 스크립트 해석 시험: 통과');
 process.exit(fail ? 1 : 0);

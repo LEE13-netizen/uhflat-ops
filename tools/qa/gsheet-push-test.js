@@ -18,7 +18,7 @@ function world(opt) {
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = String(v); } }) },
     CacheService: { getScriptCache: () => ({ get: k => (k in cache ? cache[k] : null), put: (k, v) => { cache[k] = v; } }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
-    Utilities: { getUuid: () => require('crypto').randomUUID(), formatDate: () => '2026-12-09' },
+    Utilities: { getUuid: () => require('crypto').randomUUID(), formatDate: (d, tz, f) => (f === 'HHmm' ? '0130' : '2026-12-09') },
     ScriptApp: {
       getOAuthToken: () => 'gtok',
       getProjectTriggers: () => triggers.slice(),
@@ -33,6 +33,15 @@ function world(opt) {
       fetch(url, o) {
         o = o || {};
         const res = (code, body) => ({ getResponseCode: () => code, getContentText: () => JSON.stringify(body) });
+        if (opt.cp) {   // testCopy(2026-12-11 설계 5-1): 실제 청소표 → 시험 폴더 복사 → 13행 아래 지우기
+          const du = decodeURIComponent(url); (W.cp = W.cp || []).push({ url: du, method: o.method || 'get', body: o.payload });
+          if (/drive\/v3\/files\?/.test(url) && du.includes('자동 생성 시험')) return res(200, { files: [{ id: 'T1', name: '자동 생성 시험 2026-12-09 (색 포함)', parents: ['TF'] }] });
+          if (/drive\/v3\/files\?/.test(url)) return res(200, { files: [{ id: 'X0', name: '1209 청소표 사본', parents: ['P'] }, { id: 'R1', name: '1209 청소표', parents: ['P'] }] });
+          if (/\/copy\?/.test(url)) return opt.cp === 'deny' ? res(404, { error: { errors: [{ reason: 'notFound' }] } }) : res(200, { id: 'C1' });
+          if (/values:batchClear/.test(url)) return res(200, {});
+          if (/values:batchGet/.test(url)) return res(200, { valueRanges: [{ values: opt.cp === 'left' ? [['010-0000-0000']] : [] }] });
+          if (o.method === 'patch') return res(200, {});
+        }
         if (/supabase\.co/.test(url) && !/gsheet-resv/.test(url)) {
           const b = JSON.parse(o.payload); W.ops.push({ url, b, secret: o.headers['x-sync-secret'], method: o.method });
           if (opt.ops401) return res(401, { error: 'x' });
@@ -48,7 +57,15 @@ function world(opt) {
           if (b.step === 'data') return res(200, { status: 'ok', n: 1 });
           if (b.step === 'fail') return res(200, { status: 'fail', code: b.code });
         }
-        W.google.push({ url, auth: (o.headers || {}).Authorization });
+        W.google.push({ url, auth: (o.headers || {}).Authorization, method: o.method || 'get' });
+        if (opt.tc) {   // 시험 파일(자동 생성 시험 …) — testContacts(결정 189 = 가)
+          const du = decodeURIComponent(url);
+          if (/drive\/v3\/files\?/.test(url) && du.includes('자동 생성 시험')) return res(200, { files: [{ id: 'T1', name: opt.tcName || '자동 생성 시험 2026-12-09 (색 포함)', modifiedTime: 'm' }] });
+          if (/spreadsheets\/T1\/values\//.test(url) && /A12:T12/.test(du)) return res(200, { values: [du.includes('본관') ? ['', '', '청소기준', 'UH기준', '동', '호수', '객실구분', '청소', '', '', '', '', '피난도', '안마의자커버', '에어컨 리모컨', '연락처', '연락수단', '발송확인'] : ['', '', 'UH기준', '호수', '비번', '객실구분', '청소', '', '', '', '', '연락처', '연락수단', '발송확인']] });
+          if (/spreadsheets\/T1\/values\//.test(url) && /F13:F300/.test(du)) return res(200, { values: [['201'], ['999']] });
+          if (/spreadsheets\/T1\/values\//.test(url)) return res(200, { values: [] });
+          if (/spreadsheets\/T1\/values:batchUpdate/.test(url)) { W.bu = JSON.parse(o.payload); return res(200, {}); }
+        }
         if (opt.rv) {   // 가짜 예약표: 3행 = 동 · 호수 · 객실명 · 비밀번호, 4행 = 날짜(L열부터 2026-11-01 ~ 12-31), 5행 = 201호
           const ser = d => Math.round((Date.parse(d) - Date.UTC(1899, 11, 30)) / 864e5), s0 = ser('2026-11-01T00:00:00Z');
           const cell = (r, c) => { if (r === 2) return ['동', '호수', '객실명', '비밀번호'][c]; if (r === 3 && c >= 11 && c < 72) return s0 + c - 11; if (r === 4) { if (c < 4) return ['A', '201', '1B', '7391#'][c]; if (c === 11 + 37) return 100000; } return undefined; };
@@ -82,11 +99,22 @@ function world(opt) {
     },
   };
   const names = ['PropertiesService', 'CacheService', 'LockService', 'Utilities', 'ScriptApp', 'console', 'UrlFetchApp', 'Date'];
-  const api = new Function(...names, src + '\nreturn { setup, sync, useProd, stagingOff, status, newSecret, measureResv, measureResv2, resvOn, resvOff, syncResv, resvUseProd, resvStagingOff };')(...names.map(n => W[n]));
+  const api = new Function(...names, src + '\nreturn { setup, sync, useProd, stagingOff, status, newSecret, measureResv, measureResv2, resvOn, resvOff, syncResv, resvUseProd, resvStagingOff, testContacts, testCopy };')(...names.map(n => W[n]));
   return Object.assign(W, api);
 }
 
-ok(JSON.stringify(man.oauthScopes.slice().sort()) === JSON.stringify(['https://www.googleapis.com/auth/drive.metadata.readonly', 'https://www.googleapis.com/auth/script.external_request', 'https://www.googleapis.com/auth/script.scriptapp', 'https://www.googleapis.com/auth/spreadsheets.readonly']), '구글 권한 4개만(드라이브 이름 · 시각, 시트 읽기, 보내기, 실행 예약) — 편집 권한 없음');
+ok(JSON.stringify(man.oauthScopes.slice().sort()) === JSON.stringify(['https://www.googleapis.com/auth/drive', 'https://www.googleapis.com/auth/script.external_request', 'https://www.googleapis.com/auth/script.scriptapp', 'https://www.googleapis.com/auth/spreadsheets']), '구글 권한 4개만(드라이브 · 시트 읽기 · 쓰기(2026-12-11 대표 "그럼 더 큰 권한으로 가자" · 결정 189), 보내기, 실행 예약)');
+// 넓은 권한 대신 코드에서 막는다(2026-12-11 Ops 5기): 구글에 쓰는 호출(post · patch · put · delete)은 testContacts · testCopy 안에만 있어야 한다.
+//   그 밖의 post는 OPS 서버로 보내는 post_ 하나뿐. 새 쓰기 함수(01:00 만들기 단계 등)를 넣으면 이 목록을 함께 고치며 검토한다.
+{ const L = src.split('\n'), bad = [];
+  let fn = '';
+  L.forEach((l, i) => { const m = /^function ([A-Za-z0-9_]+)/.exec(l); if (m) fn = m[1];
+    if (/method:\s*'(post|patch|put|delete)'/.test(l) && !['testContacts', 'testCopy', 'post_', 'postRaw_'].includes(fn)) bad.push(fn + ':' + (i + 1)); });
+  ok(!bad.length, '구글 쓰기 호출은 testContacts · testCopy(+ OPS 서버 post_)에만: ' + (bad.join(', ') || '없음'));
+  const tc = src.slice(src.indexOf('function testContacts('), src.indexOf('function testCopy(')), cp = src.slice(src.indexOf('function testCopy('), src.indexOf('// ---- 서버 덜 부르기'));
+  ok(/indexOf\(MAKE_TEST_PREFIX\) === 0/.test(tc) && /\^\\d\{4\} 청소표\$/.test(tc) && /encodeURIComponent\(f\.id\)/.test(tc), 'testContacts: 쓰는 파일 = 이름이 "자동 생성 시험 "으로 시작 · "MMDD 청소표" 꼴 아님인 파일만');
+  const enc = (cp.match(/encodeURIComponent\(([^)]*)\)/g) || []).map(x => x.slice(19, -1)), srcUse = cp.match(/encodeURIComponent\(src\.id\)[^;]*/g) || [];
+  ok(enc.every(x => x === 'id' || x === 'src.id' || x === 'r') && srcUse.length === 1 && /\/copy\?/.test(srcUse[0]), 'testCopy: 원본(src)은 복사 원본으로만, 지우기 · 휴지통은 방금 만든 복사본(id)만: ' + enc.join(',')); }
 ok(!/supabase\.co\/(rest|auth)|service_role|SYNC_SECRET\s*=\s*['"][0-9a-f]{16}/i.test(src), '스크립트에 비밀 · DB 직접 주소 없음(서버 함수 주소만)');
 
 let w = world();
@@ -215,5 +243,25 @@ w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff
   ok(v.ops.length === 0 && v.google.length === 1 && /서버 안 부름/.test(v.props.RESV_LAST), '예약표 A: 변경 없음 다음 5분 → 드라이브 1번만, 서버 안 부름');
   clr(v); v.now += 5 * 60e3; v.syncResv(); ok(v.ops.map(o => o.b.step).join(',') === 'file', '예약표 A: 약 10분마다 1번 알림 · 검색식은 하루 1번');
 }
+// ---- testContacts(2026-12-11 결정 189 = 가): 예약표 메모의 연락처를 시험 청소표에만, 구글 안에서 ----
+{ const t = world({ rv: true, tc: true }); t.setup(); t.ops.length = 0; t.testContacts();
+  const w0 = t.bu && t.bu.data && t.bu.data[0];
+  ok(!!w0 && w0.range === "'청소표(본관)'!P13:Q14" && w0.values[0][0] === '010-1234-5678' && w0.values[0][1] === '' && w0.values[1][0] === '', '시험 파일 본관: 그날 묵는 손님 번호를 연락처(P)에, 연락수단(Q)은 비움, 번호 없는 방은 빈칸: ' + JSON.stringify(t.bu && t.bu.data.map(d => d.range)));
+  ok(!t.ops.some(x => /\d{3}-?\d{4}-?\d{4}/.test(x.raw || JSON.stringify(x.b))) && !t.log.join(' ').includes('1234-5678'), 'OPS 서버로 번호가 나가지 않음 · 로그에 번호 없음: ' + t.log.slice(-1)[0]);
+  const t2 = world({ rv: true, tc: true, tcName: '1209 청소표' }); t2.setup(); t2.testContacts();
+  ok(/국내 1 · 해외 0/.test(t.log.slice(-1)[0]) && /없음 1/.test(t.log.slice(-1)[0]), '로그는 건수만(국내 · 해외 · 아이디 · 없음 · 수단): ' + t.log.slice(-1)[0]);
+  ok(!t2.bu, '이름이 "자동 생성 시험 "으로 시작하지 않으면 쓰지 않음(실제 청소표 보호)'); }
+// 청소표 · 예약표 연동(5분 실행)은 구글에 읽기만 한다 — 넓은 drive 권한이어도 쓰기 호출 0
+{ const a = world(); a.setup(); a.useProd(); a.sync(); const b = world({ rv: true }); b.setup(); b.resvUseProd(); b.syncResv();
+  const w = a.google.concat(b.google).filter(g => g.method !== 'get');
+  ok(a.google.length > 0 && b.google.length > 0 && !w.length, '연동(sync · syncResv)은 구글 읽기만(쓰기 호출 ' + w.length + ')'); }
+// ---- testCopy(2026-12-11 설계 5-1): 실제 청소표 복사가 되는지 대표가 1번 확인(권한 = drive, 대표 결정 변경) ----
+{ const t = world({ cp: 'ok' }); t.setup(); t.ops.length = 0; t.testCopy();
+  const cpy = t.cp.find(x => /\/copy\?/.test(x.url)), body = cpy && JSON.parse(cpy.body);
+  ok(cpy && /files\/R1\/copy/.test(cpy.url) && body.parents[0] === 'TF' && /^자동 생성 시험 복사 확인 /.test(body.name) && !/\d{4}-\d{2}-\d{2}/.test(body.name) && !/^\d{4} 청소표$/.test(body.name), '복사 시험: 실제 청소표(사본 아님) → 시험 폴더, 이름은 날짜 꼴 · "MMDD 청소표" 꼴 아님');
+  ok(t.cp.some(x => /C1\/values:batchClear/.test(x.url) && /A13:Z300/.test(x.body) && /A11:Z11/.test(x.body)) && !t.cp.some(x => /R1/.test(x.url) && x.method !== 'get' && !/\/copy\?/.test(x.url)) && t.ops.length === 0, '복사 시험: 복사본만 13행 아래 · 11행 지움 · 원본은 고치지 않음 · OPS 서버 안 부름');
+  ok(/남은 칸 0 — 01:00 자동 생성 가능/.test(t.log.slice(-1)[0]), '복사 시험: 성공 줄 ' + t.log.slice(-1)[0]);
+  const d = world({ cp: 'deny' }); d.setup(); d.testCopy(); ok(/복사 실패 404 notFound/.test(d.log.slice(-1)[0]), '복사 시험: 복사가 안 되면 응답 번호 · 이유만 남김');
+  const l = world({ cp: 'left' }); l.setup(); l.testCopy(); ok(/남은 칸 1 → 복사본 휴지통 200/.test(l.log.slice(-1)[0]) && l.cp.some(x => x.method === 'patch' && /C1/.test(x.url)) && !l.log.join(' ').includes('010-0000'), '복사 시험: 지운 뒤 값이 남으면 복사본을 휴지통으로 · 로그에 값 없음'); }
 console.log(fail ? '보내기 스크립트 시험: 실패 ' + fail : '보내기 스크립트 시험: 통과');
 process.exit(fail ? 1 : 0);

@@ -1,7 +1,7 @@
 // 2026-12-03 근무 건물 고정: 근무 시작 때 본관/신관을 고르고, 부서장급이 아니면 그 건물 화면만(바꾸는 단추 없음).
 // 2026-12-07 대표 결정(Ops 전달): ① 프론트는 근무 동을 나누지 않는다 — 직급과 상관없이 근무 시작 때 동을 묻지 않고, 두 동 전체("전체")로 시작한다.
 //            ② 키핑은 본관 · 신관 가운데 하나를 골라야만 목록이 나온다(룸메이드 · 책임 매니저 · 부서장). 고르기 전에는 "근무 동을 골라 주세요"만.
-//            ③ 하우스맨(직함)만 두 동 전체. ④ 설정의 지정 목록(bothB)은 "프론트 야간 파트" 표시로만 쓴다(키핑을 넣어도 한 동만).
+//            ③ 하우스맨(직함)도 한 동(2026-12-12 결정 200 = 가 — 예전 "두 동 전체" 예외 없앰). ④ 설정의 지정 목록(bothB)은 "프론트 야간 파트" 표시로만 쓴다(키핑을 넣어도 한 동만).
 //            시험: 로그인 없는 시험 모드는 모두 부서장처럼 보이므로 staffTest=1 로 일반 직원을, staffTestHead=1 로 키핑 부서장을, staffTestTitle 로 직함을 흉내 낸다
 const { open, go, chromium } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
@@ -152,16 +152,14 @@ const alertOf = page => page.evaluate(() => { const a = document.getElementById(
     rec('콘솔 오류 없음(키핑 부서장)', !log.filter(x => /error/.test(x)).length, log.filter(x => /error/.test(x)).slice(0, 3).join(' | ') || '없음');
     await ctx.close();
   }
-  { // 하우스맨(직함): 동을 묻지 않고 두 동 전체
+  { // 하우스맨(직함): 2026-12-12 대표 결정 200 = 가("키핑관련부서느 전체 한동만 관리") — 다른 키핑처럼 동을 고르고 그 동만(두 동 예외 없앰)
     const { ctx, page, log } = await setup(b, true, 'hk', '하우스맨');
     const d0 = await dlg(page);
-    await page.locator('#dlg [data-duty="start"]').click(); await page.waitForTimeout(700);
+    await page.locator('#dlg [data-duty="start"][data-dutyb="main"]').click(); await page.waitForTimeout(700);
     await go(page, 'board'); const u0 = await ui(page);
-    // 시험 준비 때(직함을 넣기 전) 한 동 화면이 이 탭에 기억돼 있을 수 있어 "전체"를 직접 누른다
     const hasAll = await page.locator('[data-rb="all"]').filter({ visible: true }).count();
-    if (hasAll) { await page.locator('[data-rb="all"]').filter({ visible: true }).first().click(); await page.waitForTimeout(400); }
     const u1 = await ui(page);
-    rec('하우스맨: 근무 시작 단추 하나(동 단추 없음) · 안내 카드 없음 · "전체" 단추가 있고 현황판에 본관 · 신관 객실이 함께 · 근무 기록에 동 없음', d0 && d0.one === 1 && !d0.start.length && !u0.gate && hasAll > 0 && u1.rt === 'annex,main' && u1.rb === 'all' && !u1.bw.length && (await duty(page)).join(',') === 'start:', `창 ${d0 ? d0.one + '/' + d0.start.length : '-'} · 안내 ${u0.gate} · 전체 단추 ${hasAll} · 객실 동 ${u1.rt} · 보는 동 ${u1.rb}`);
+    rec('하우스맨(결정 200): 근무 시작 = 본관 · 신관 두 단추 · 본관 고르면 현황판에 본관 객실만 · "전체" 단추 없음 · 근무 기록에 동 main', d0 && d0.start.length === 2 && hasAll === 0 && u1.rt === 'main' && (await duty(page)).join(',') === 'start:main', `창 ${d0 ? d0.one + '/' + d0.start.length : '-'} · 전체 단추 ${hasAll} · 객실 동 ${u1.rt} · 보는 동 ${u1.rb} · 근무 ${(await duty(page)).join(',')}`);
     rec('콘솔 오류 없음(하우스맨)', !log.filter(x => /error/.test(x)).length, log.filter(x => /error/.test(x)).slice(0, 3).join(' | ') || '없음');
     await ctx.close();
   }

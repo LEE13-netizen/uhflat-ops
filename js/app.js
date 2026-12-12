@@ -276,8 +276,9 @@
   // [web] 2026-12-07 대표 결정(Ops 전달): 프론트도 근무 동을 나누지 않는다("우린 둘 다 왔다갔다") — 직급과 상관없이 근무 시작 때 동을 묻지 않고 두 동 전체를 본다.
   //       키핑은 반대로 본관 · 신관 가운데 하나를 골라야만 목록이 나온다(룸메이드 · 책임 매니저 · 부서장 모두). 하우스맨(직함)만 두 동 전체.
   //       allB = 근무 동을 나누지 않는 사람(시설 · 프론트 · 키핑 하우스맨). inBoth = 설정의 지정 목록(bothB) — 이제 프론트 야간 파트 표시(nlTeam)로만 쓴다
-  const FS_FULL_TITLES = ["하우스맨"];
-  const hkAll = () => st.role === "HK" && (OPS.Auth ? FS_FULL_TITLES.includes(String(OPS.Auth.title || "").trim()) : mem.get("staffTestTitle", "") === "하우스맨");
+  const FS_FULL_TITLES = ["하우스맨"];   // 하우스맨 = 단순 화면이 아니라 전체 화면(남의 방 판정 없음 — 서버 0053 · 0059와 같음)
+  // [web] 2026-12-12 대표 결정 200 = 가(02:32:53 UTC "200 가  키핑관련부서느 전체 한동만 관리"): 하우스맨의 "두 동 전체" 예외를 없앤다 — 키핑은 모두 한 동(근무 동)만
+  const hkAll = () => false;
   const allB = () => st.role === "FM" || st.role === "FO" || hkAll();
   const inBoth = () => { const k = bothKey(), L = (st.settings && st.settings.bothB) || []; return !!k && L.includes(k); };
   const bothOk = () => allB();
@@ -3888,6 +3889,7 @@
       let doc = null;
       if (act === "takeover") {   // [web] 2026-12-09 결정 146: [이 방 내가 할게요] = 담당을 나(계정)로(기존 setAsg — 감사 기록 0039 자동, 원래 담당에게는 「배정 변경 표시」, 부서장에게는 "청소표와 다름")
         if (!ownGate()) return;
+        if (hkAway(id)) { ownStop(id); return; }   // 2026-12-12 결정 200 = 가: 다른 동 방은 맡을 수도 없다
         if (T !== OPS.ymd(Date.now())) { flash("오늘 화면에서만 맡을 수 있습니다."); return; }
         const A = OPS.Auth; doc = await S.setAsg(T, id, cur, a, myName(), A && A.kind === "personal" ? A.uid : "");
       }
@@ -4298,12 +4300,17 @@
     const notMe = a => A && A.kind === "personal" && a.uid ? a.uid !== A.uid : normName(a.name) !== meN;
     return names.some(n => acc.some(a => notMe(a) && acctHas(a, n))) ? { k: "other", who } : { k: "unknown", who };
   }
-  const ownOf = id => ownGate() ? roomOwn(id) : { k: "mine", who: asgOf(id) };   // 판정 대상이 아니면 지금대로(모두 누를 수 있음)
+  // [web] 2026-12-12 결정 200 = 가: 키핑은 일반 직원 · 부서장 모두 근무 동(담당 동) 방만 다룬다. 다른 동 방 = 보기만(단추 0개) — 근무 동이 정해진 뒤에만(고르기 전에는 목록 자체가 안 나옴)
+  const hkAway = id => { if (st.role !== "HK" || !multiB() || !bLocked()) return false; const w = workB(), r = ((boardM() || {}).rooms || {})[id]; return !!(w && r && r.b && r.b !== w); };
+  const ownOf = id => hkAway(id) ? { k: "away", who: asgOf(id) } : ownGate() ? roomOwn(id) : { k: "mine", who: asgOf(id) };   // 판정 대상이 아니면 지금대로(모두 누를 수 있음)
   const OWN_ACTS = new Set(["hkco", "hkcostart", "start", "cleaned", "done", "undone", "stillin", "ack"]);   // 남의 방에서 막는 청소 단계 단추(서버 0053과 같은 범위 + 확인)
   // [web] 2026-12-11 대표 결정 181 = 가: 담당 없는 방(배정 대기)도 룸메이드는 [이 방 내가 할게요]를 먼저(두 명이 같은 방에 들어가는 것 막음). 148(담당 확인 안 됨 = 꼬리표만)은 그대로
   //   담당 없는 방은 개인 계정 룸메이드만(맡으면 담당이 그 계정으로 정해짐). 공용 PIN 계정 · 로그인 없는 1인 시험판은 "나"가 정해지지 않으므로 146처럼 지금대로 누른다
-  const ownTake = o => o.k === "other" || (o.k === "none" && !!(OPS.Auth && OPS.Auth.kind === "personal"));
-  const ownStop = id => { const o = ownOf(id); if (!ownTake(o)) return false; const r0 = boardM().rooms[id];
+  // [web] 2026-12-12 결정 200 = 가 ④: 청소표 담당 이름이 어느 계정과도 안 맞는 방(unknown)도 개인 계정 룸메이드는 [이 방 내가 할게요] 먼저(148 "막지 않음"을 바꿈)
+  const ownTake = o => o.k === "other" || ((o.k === "none" || o.k === "unknown") && !!(OPS.Auth && OPS.Auth.kind === "personal"));
+  const ownStop = id => { const o = ownOf(id), r0 = boardM().rooms[id];
+    if (o.k === "away") { flash(`${r0 ? rLabel(r0) + "호는 " : ""}다른 동 방입니다. 근무 동(${bName(workB())}) 방만 누를 수 있습니다.`); return true; }
+    if (!ownTake(o)) return false;
     flash(o.k === "none" ? `${r0 ? rLabel(r0) + "호는 " : ""}배정 안 된 방입니다. [이 방 내가 할게요]를 먼저 눌러 주세요.` : `${r0 ? rLabel(r0) + "호는 " : ""}${o.who || "다른 직원"}님 담당입니다. [이 방 내가 할게요]를 먼저 눌러 주세요.`); return true; };   // 남의 방이면 안내하고 true(청소 단계 단추 · 인스펙 창이 같이 쓴다)
   const takeBtn = (id, cls) => `<button type="button" class="${cls || "btn sm main"}" data-svc="takeover" data-id="${esc(id)}">이 방 내가 할게요</button>`;
   // 키핑 부서장 알림(148 = 가, 설계 4-4): 오늘 청소표 담당 이름 중 어느 활성 키핑 계정과도 안 맞는 이름 · 오늘 청소표에 없는 키핑 계정
@@ -5583,7 +5590,7 @@
   function roomStepper(x, r) {
     if (!x) return `<div class="stepw"><p class="sub" style="margin:0">${esc(st.rdate.slice(5).replace("-", "/"))} 이 객실은 청소 대상이 아닙니다(공실·입실만).</p></div>`;
     const s = x.s || {}, role = st.role, mg = OPS.isMgr(role), fo = role === "FO" || mg, id = x.id;
-    const own = ownOf(id), other = ownTake(own) && !s.done && !(x.type === "out" && s.ext), hk = (role === "HK" || mg) && !other;   // [web] 2026-12-09 결정 146: 남의 방은 단계 단추 대신 [이 방 내가 할게요]
+    const own = ownOf(id), away = own.k === "away", other = !away && ownTake(own) && !s.done && !(x.type === "out" && s.ext), hk = (role === "HK" || mg) && !other && !away;   // [web] 2026-12-09 결정 146: 남의 방은 단계 단추 대신 [이 방 내가 할게요]
     const btn = (act, label, main, extra) => `<button type="button" class="btn ${main ? "main big" : "sm"}" data-svc="${act}" data-id="${esc(id)}"${extra || ""}>${esc(label)}</button>`;
     let steps, cur, next = "", side = [], note = "", rqEd = false;
     if (x.type === "out") {
@@ -5611,7 +5618,8 @@
       else if (cur === "todo") { note = s.reply && s.reply.window ? "요청 시간 " + s.reply.window : ""; if (hk) next = btn("done", kindName(x.kind) + " 끝 → 청소 완료", true); if (fo && !rqEd) side.unshift(`<button type="button" class="btn sm" data-stepreq="${esc(id)}">${s.reply ? "요청 고치기" : "청소 요청 입력"}</button>`); }
       else { if (hk) side.push(btn("undone", "청소 완료 취소")); if (fo && !rqEd) side.push(`<button type="button" class="btn sm" data-stepreq="${esc(id)}">요청 고치기</button>`); }
     }
-    if (other) { next = takeBtn(id, "btn main big"); note = own.k === "none" ? "배정 안 된 방입니다. 청소하려면 [이 방 내가 할게요]를 누르세요 — 담당이 나로 정해지고 부서장에게 보이고 기록이 남습니다." : `${own.who || "다른 직원"}님 담당 방입니다. 대신 하려면 [이 방 내가 할게요]를 누르세요 — 원래 담당과 부서장에게 보이고 기록이 남습니다.`; }
+    if (away) { next = ""; note = `다른 동 방입니다 — 보기만 합니다. 근무 동(${bName(workB())}) 방만 누를 수 있습니다.`; }
+    else if (other) { next = takeBtn(id, "btn main big"); note = own.k === "none" ? "배정 안 된 방입니다. 청소하려면 [이 방 내가 할게요]를 누르세요 — 담당이 나로 정해지고 부서장에게 보이고 기록이 남습니다." : `${own.who || "다른 직원"}님 담당 방입니다. 대신 하려면 [이 방 내가 할게요]를 누르세요 — 원래 담당과 부서장에게 보이고 기록이 남습니다.`; }
     else if (own.k === "unknown" && ownGate()) note = (note ? note + " · " : "") + `담당 확인 안 됨(${own.who}) — 청소표 이름과 맞는 계정이 없습니다.`;
     // [web] 2026-12-03 키핑이 현장에서 손님 요청(청소 추가·종류 변경·VIP 등)을 들으면 프론트에 업무로 전달 → 프론트가 반영
     if (role === "HK") side.push(`<button type="button" class="btn sm" id="roomToFo" title="청소 종류·재실 요청·VIP는 프론트가 정합니다">손님 요청 → 프론트에 전달</button>`);
@@ -7486,7 +7494,7 @@
     };
   }
   const FS_WORK = new Set(["정비", "전체 정비"]);
-  function fsRow(x, twoB) {
+  function fsRow(x, twoB, view) {   // view = [전체 방 보기](배정 대기)를 로그인 계정이 볼 때: 보기만 — [이 방 내가 할게요] 말고는 단추 없음(결정 200 = 가). 로그인 없는 1인 시험판은 지금대로
     const s = x.s || {}, r = s.reply, id = esc(x.id), blk = fsBlock(x), need = OPS.Svc.hkNeedsAck(x), fm = openFm(x.id).length;
     const kinds = r && r.type === "time" ? (r.kinds || []) : [], only = kinds.length && !kinds.some(k => FS_WORK.has(k));   // 수건만 · 쓰레기만: 청소 종류 꼬리표 대신 요청 종류
     const kind = x.type === "out" ? `<span class="fsk">🚪 ${kChip(x)}</span>`
@@ -7505,6 +7513,7 @@
     let btn, state = "", cls = need ? "new" : "";
     const own = ownOf(x.id);   // [web] 2026-12-09 결정 146 · 148
     if (ownTake(own) && !s.done && !(x.type === "out" && s.ext)) { cls = "other"; state = own.k === "none" ? `<b class="fsst">👤 담당 없는 방</b>` : `<b class="fsst">👤 <span data-noi18n>${esc(own.who)}</span> 담당</b>`; btn = takeBtn(x.id, "fsgo"); }
+    else if (view || own.k === "away") { cls = "other"; state = `<b class="fsst">👀 <span>보기만</span></b>`; btn = ""; }
     else if (blk) { cls = blk.k === "fix" ? "fix" : "no"; state = `<b class="fsst">${blk.k === "fix" ? "🔧" : "⛔"} ${esc(blk.t)}${blk.at ? ` · <span data-noi18n>${esc(blk.at)}</span> 이후 가능` : ""}</b>`; btn = blk.k === "no" && !blk.sent ? still : ""; }
     else if (x.type === "out" && !s.co) { cls = cls || "wait"; state = `<b class="fsst">⏳ 기다림</b>`; btn = B("hkcostart", "손님 나감 ▶ 시작", "wait") + still; }
     else if (x.type === "out") btn = !s.start ? B("start", "▶ 시작") : !s.cleaned ? B("cleaned", "✔ 끝")
@@ -7536,11 +7545,11 @@
       ${(duty && !SC.pick) || !(dutyMe() || duty) ? "" : `<div class="fsduty">${bPickBtns()}</div>`}`;
     const card = news.length ? `<div class="fsnews" role="alert"><span>🔔 새 내용 <b data-noi18n>${esc(news.map(x => x.r.no).join(" · "))}</b></span><button type="button" class="fsok" data-fsack="1">OK</button></div>` : "";
     const sum = `<div class="fssum"><span>남은 방</span> <b>${left}</b><span class="dot">·</span><span>끝난 방</span> <b>${P.done.length}</b></div>`;
-    const allBar = SC.all && L.length ? `<div class="fsallbar"><span><b>배정 대기</b> · ${SC.wb ? esc(bName(SC.wb)) + " " : ""}전체 방입니다</span><button type="button" data-fsall="0">닫기</button></div>` : "";
+    const allBar = SC.all && L.length ? `<div class="fsallbar"><span><b>배정 대기</b> · ${SC.wb ? esc(bName(SC.wb)) + " " : ""}전체 방입니다${OPS.Auth ? ` · <span>보기만</span>` : ""}</span><button type="button" data-fsall="0">← <span>뒤로</span></button></div>` : "";
     const awayNote = SC.away ? `<p class="fsaway" role="status">⚠ <span>다른 동에 내 담당 방이 있습니다</span> <b>${SC.away}</b> · <span>부서장에게 확인해 주세요</span></p>` : "";
     const body = SC.pick ? `<div class="fswait"><i>🏢</i><b>근무 동을 골라 주세요</b><span>고른 동의 방만 보입니다</span></div>`
       : !L.length ? `${awayNote}<div class="fswait"><i>⏳</i><b>배정 대기</b><span>부서장 배정 전입니다</span>${SC.any && !SC.all ? `<button type="button" class="fswall" data-fsall="1">전체 방 보기</button>` : ""}</div>`
-      : `${awayNote}${allBar}${P.todo.map(x => fsRow(x, twoB)).join("")}${P.wait.map(x => fsRow(x, twoB)).join("")}
+      : `${awayNote}${allBar}${P.todo.map(x => fsRow(x, twoB, SC.all && !!OPS.Auth)).join("")}${P.wait.map(x => fsRow(x, twoB, SC.all && !!OPS.Auth)).join("")}
         ${!left && P.done.length ? `<p class="fsall">✔ 모두 끝났습니다</p>` : ""}
         ${P.off.length + P.done.length ? `<details class="fsfold"><summary><span>청소 X</span> <b>${P.off.length}</b><span class="dot">·</span><span>끝난 방</span> <b>${P.done.length}</b></summary><div class="fsms">${P.off.concat(P.done).map(x => fsMini(x, twoB)).join("")}</div></details>` : ""}`;
     return `<div class="fs" id="fsView">${head}${phBar()}${asgCardHtml(AD)}${card}${sum}<div class="fslist">${body}</div>
@@ -8350,8 +8359,9 @@
   //   · 창을 화면에서 닫으면(닫기 단추 · Esc · 바깥 누름) 그 창의 칸을 스스로 한 칸 물린다.
   const HIST = { on: (() => { try { return typeof history.pushState === "function" && typeof history.replaceState === "function"; } catch (e) { return false; } })(),
     ready: false, boot: false, n: 0, last: null, baseT: "", pop: false, skip: 0, dirty: false, fwd: false, exitT: 0, skipT: 0 };
-  const histNow = () => ({ t: st.tab, dlg: !!($("dlg") && $("dlg").open), dr: document.body.classList.contains("drawer") });
-  const histKey = v => v ? v.t + (v.dlg ? "|d" : "") + (v.dr ? "|m" : "") : "";
+  // 2026-12-12 대표 지시(Ops 5기 02:4x UTC "모든 페이지에 뒤로가기 반영되어야해 …"): 단순 화면의 [전체 방 보기](fa)도 한 칸 — 뒤로가기 = 내 방 목록으로
+  const histNow = () => ({ t: st.tab, dlg: !!($("dlg") && $("dlg").open), dr: document.body.classList.contains("drawer"), fa: !!(fieldSimple() && fsAllOn()) });
+  const histKey = v => v ? v.t + (v.dlg ? "|d" : "") + (v.dr ? "|m" : "") + (v.fa ? "|a" : "") : "";
   const histOv = v => !!(v && (v.dlg || v.dr));
   const histAct = () => { try { return !navigator.userActivation || navigator.userActivation.isActive; } catch (e) { return true; } };
   const histMine = s => !!(s && s.ops === 1);
@@ -8426,6 +8436,7 @@
       if (d && d.open && !s.dlg) { d.close(); changed = true; }
       if (document.body.classList.contains("drawer") && !s.dr) { drawer(false); changed = true; }
       if (s.t !== st.tab && TABS.some(t => t.id === s.t && tabOk(t))) { st.tab = s.t; st.bf = ""; changed = true; render(); toTop(); }   // 볼 수 없는 메뉴가 적힌 칸은 건너뛴다
+      if (fieldSimple() && !!s.fa !== fsAllOn()) { tabMem.set("fsAll", s.fa ? OPS.ymd(Date.now()) : ""); changed = true; render(); toTop(); }   // [전체 방 보기] 열기 · 닫기
     } finally { HIST.pop = false; }
     HIST.last = histNow(); histPut(false, HIST.last, s.i, s.ov && histOv(HIST.last));
     if (!changed && !fwd) { try { history.go(dir); } catch (x) {} }   // 바뀔 것이 없는 낡은 칸(다시 열 수 없는 창 등)은 한 칸 더

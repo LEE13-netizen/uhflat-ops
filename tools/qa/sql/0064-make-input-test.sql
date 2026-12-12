@@ -61,10 +61,16 @@ begin
   ok := e = '42501';
   out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 8 anon 실행 거절 — ' || e || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
 
-  -- 9 ops_docs 표 권한은 넓히지 않음
+  -- 9 운영과 같은 권한에서도 동작: 운영 service_role에는 ops_docs 표 SELECT가 없다(12/13 사고 원인). 시험 DB는 있어서(2026-12-13 확인) 이 묶음 안에서만 빼고 본다(끝에서 되돌림)
   execute 'reset role';
-  ok := not has_table_privilege('service_role', 'public.ops_docs', 'select');
-  out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 9 service_role의 ops_docs 표 SELECT 권한 없음 그대로' || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
+  out := out || '(참고) 이 DB의 service_role ops_docs 표 SELECT = ' || has_table_privilege('service_role', 'public.ops_docs', 'select')::text || E'\n';
+  revoke select, insert, update, delete on table public.ops_docs from service_role;
+  execute 'set local role service_role';
+  begin perform 1 from public.ops_docs limit 1; e := 'ok'; exception when others then e := sqlstate; end;
+  j := public.gsheet_make_input('2030-02-10');
+  ok := e = '42501' and j -> 'rooms' ? 'T64-1' and j -> 'svc' ? '2030-02-09__T64-2';
+  out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 9 운영과 같은 권한(표 직접 읽기 ' || e || ')에서도 함수는 읽음' || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
+  execute 'reset role';
 
   raise exception E'\n%0064 시험: 통과 % · 실패 %  (시험 자료는 되돌림)', out, npass, fails;
 end $t$;

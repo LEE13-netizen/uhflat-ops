@@ -1,4 +1,4 @@
--- 0064 내일 청소표 자동 생성 — 서버 함수(gsheet-sync) 만들기 단계가 읽을 자료를 함수 하나로(DB 규칙, 대표 승인 질문 225 — 승인 전 초안)
+-- 0064 내일 청소표 자동 생성 — 서버 함수(gsheet-sync) 만들기 단계가 읽을 자료를 함수 하나로(DB 규칙, 2026-12-12 대표 결정 질문 225 = 가 — 시험 DB 진행 · PR 합치기 승인, 운영 적용은 합친 뒤 백업 · 적용 직전 대표 알림)
 --   배경(사실): 12/13 01:00 자동 생성이 held · norooms로 멈춤. 서버 함수 makeStep이 ops_docs 표를 직접 읽는데
 --   service_role에는 ops_docs SELECT 권한이 없다(설계상 RPC로만) → 403 → 방 0 → norooms.
 --   고침: security definer 함수 하나(service_role만 실행)가 필요한 칸만 골라 돌려준다. ops_docs 표 권한은 넓히지 않는다.

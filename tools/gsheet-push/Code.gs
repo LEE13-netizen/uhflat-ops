@@ -66,6 +66,7 @@ function sync() {
     if (!secret) throw new Error('setup을 먼저 실행하세요');
     var targets = (P.getProperty('OPS_TARGETS') || 'staging').split(',').filter(function (k) { return OPS_URLS[k]; });
     if (!targets.length) return;
+    if (targets.indexOf('prod') >= 0) { try { var mk = makeTick_(secret); if (mk) last.push(mk); } catch (e) { last.push('만들기: 오류'); console.error('만들기 실패: ' + String(e && e.message || e).slice(0, 120)); } }   // 0056: 01:00 자동 생성(새벽 멈춤 · 정시 기다림보다 먼저)
     if (nightDone_()) { last.push('새벽: 오늘 청소표 반영함 — 07:00부터 1시간마다'); return; }   // 대표 결정 172(구글 · 서버 모두 부르지 않음)
     var wait = hourWait_();
     if (wait) { last.push(wait); return; }   // 대표 결정 175: 낮에는 정시마다 1번(실패하면 15분 뒤 다시) — 구글 · 서버 모두 부르지 않음
@@ -178,7 +179,7 @@ function syncResv() {
 //   막는 장치: ① 파일 이름이 "자동 생성 시험 "으로 시작해야 함("MMDD 청소표" 꼴이면 멈춤) ② 12행 머리글의 연락처 · 연락수단 칸 위치 확인 ③ 쓰는 칸은 연락처 · 연락수단 두 열뿐. 로그에는 건수만(번호 없음).
 var MAKE_TEST_PREFIX = '자동 생성 시험 ';
 function testContacts() {
-  var t0 = Date.now(), tok = { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true };
+  var t0 = Date.now();
   var q = "name contains '" + MAKE_TEST_PREFIX.trim() + "' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false";
   var files = gfetch_('https://www.googleapis.com/drive/v3/files?' + qs_({ q: q, fields: 'files(id,name,modifiedTime)', pageSize: '20', corpora: 'allDrives', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true', orderBy: 'modifiedTime desc' }), '시험 파일 찾기').files || [];
   var f = files.filter(function (x) { return x.name.indexOf(MAKE_TEST_PREFIX) === 0 && /\d{4}-\d{2}-\d{2}/.test(x.name) && !/^\d{4} 청소표$/.test(x.name.trim()); })[0];
@@ -186,13 +187,20 @@ function testContacts() {
   var D = f.name.match(/\d{4}-\d{2}-\d{2}/)[0];
   var secret = P.getProperty('SYNC_SECRET');
   if (!secret) { console.log('setup을 먼저 실행하세요'); return; }
+  var c = fillContacts_(f.id, D, secret);
+  console.log('「' + f.name + '」 연락처 넣기: ' + c.line + ' · ' + (Date.now() - t0) + 'ms');
+}
+// 연락처 · 연락수단 넣기(결정 189 = 가, 구글 안에서만) — testContacts · 01:00 자동 생성(makeTick_)이 같이 쓴다.
+//   fileId = 「자동 생성 시험 …」 파일 또는 01:00에 스크립트가 방금 만든 파일. 연락처는 OPS 서버로 보내지 않고, 반환 · 로그는 건수만.
+function fillContacts_(fileId, D, secret) {
+  var tok = { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true };
   var plan = planOf_(RESV_URLS.prod, secret, 'RESV_PLAN_TEST');
   var rq = "name contains '예약표' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false";
   var rf = (gfetch_('https://www.googleapis.com/drive/v3/files?' + qs_({ q: rq, fields: 'files(id,name)', pageSize: '20', corpora: 'allDrives', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true', orderBy: 'modifiedTime desc' }), '예약표 찾기').files || [])
     .filter(function (x) { return /^\d+\.\s*\d{4}\s.*예약표$/.test(x.name) && !/사본|복사본/.test(x.name); })[0];
-  if (!rf) { console.log('예약표를 찾지 못함'); return; }
+  if (!rf) return { code: 0, line: '예약표를 찾지 못함' };
   var got = resvRead_(rf.id, plan), stays = resvParse_(got.api, D, 1, false).stays;
-  var base = 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(f.id), data = [], n = { rooms: 0, dom: 0, intl: 0, two: 0, idOnly: 0, none: 0, via: {} };
+  var base = 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(fileId), data = [], n = { rooms: 0, dom: 0, intl: 0, two: 0, idOnly: 0, none: 0, via: {} };
   [['청소표(본관)', 'main', 'F'], ['청소표(신관)', 'annex', 'D']].forEach(function (t) {
     var nm = "'" + t[0] + "'", S = stays[t[1]] || { rooms: {} };
     var head = (gfetch_(base + '/values/' + encodeURIComponent(nm + '!A12:T12'), '머리글').values || [[]])[0] || [];
@@ -214,9 +222,9 @@ function testContacts() {
     });
     if (col.length) data.push({ range: nm + '!' + colL_(cc + 1) + '13:' + colL_(mc + 1) + (12 + col.length), values: col });
   });
-  if (!data.length) { console.log('쓸 칸이 없음'); return; }
+  if (!data.length) return { code: 0, line: '쓸 칸이 없음' };
   var res = UrlFetchApp.fetch(base + '/values:batchUpdate', { method: 'post', contentType: 'application/json', payload: JSON.stringify({ valueInputOption: 'RAW', data: data }), headers: tok.headers, muteHttpExceptions: true });
-  console.log('「' + f.name + '」 연락처 넣기: 응답 ' + res.getResponseCode() + ' · 방 ' + n.rooms + ' · 번호 넣음: 국내 ' + n.dom + ' · 해외 ' + n.intl + '(두 개 ' + n.two + ') · 아이디/이메일만 ' + n.idOnly + ' · 없음 ' + n.none + ' · 수단 ' + (Object.keys(n.via).map(function (v) { return v + ' ' + n.via[v]; }).join(', ') || '없음') + ' · ' + (Date.now() - t0) + 'ms');
+  return { code: res.getResponseCode(), n: n, line: '응답 ' + res.getResponseCode() + ' · 방 ' + n.rooms + ' · 번호 넣음: 국내 ' + n.dom + ' · 해외 ' + n.intl + '(두 개 ' + n.two + ') · 아이디/이메일만 ' + n.idOnly + ' · 없음 ' + n.none + ' · 수단 ' + (Object.keys(n.via).map(function (v) { return v + ' ' + n.via[v]; }).join(', ') || '없음') };
 }
 // ---- 시험: 01:00 자동 생성의 "전날 청소표 복사"가 되는지(2026-12-11, 설계 5-1 · Ops 5기) ----
 //   권한(2026-12-11 대표 결정 변경, 원문 "그럼 더 큰 권한으로 가자" — Ops 5기 전달): 드라이브 전체(drive). 승인 1번으로 복사가 확실히 되게.
@@ -234,10 +242,19 @@ function testCopy() {
   var src = list("name contains '청소표' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false").filter(function (x) { return /^\d{4} 청소표$/.test(x.name.trim()); })[0];
   if (!src) { console.log('실제 청소표("MMDD 청소표")를 찾지 못함'); return; }
   var nm = MAKE_TEST_PREFIX + '복사 확인 ' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'HHmm');
-  var cp = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(src.id) + '/copy?supportsAllDrives=true&fields=id', { method: 'post', contentType: 'application/json', payload: JSON.stringify({ name: nm, parents: [tf.parents[0]] }), headers: H, muteHttpExceptions: true });
+  var c = copyClear_(src.id, tf.parents[0], nm);
+  if (!c.id) { console.log('복사 시험: ' + c.line + ' — Ops에 이 줄을 보내 주세요'); return; }
+  console.log('복사 시험: ' + c.line + ' — 01:00 자동 생성 가능(「' + nm + '」, 시험 폴더) · ' + (Date.now() - t0) + 'ms');
+}
+// 실제 청소표를 복사해 13행 아래 · 11행 값을 모두 지우고 비었는지 확인(testCopy · 01:00 자동 생성 makeTick_ 공용).
+//   원본(srcId)은 복사할 때 읽기만 한다. 지우기 · 휴지통은 방금 만든 복사본에만. 지운 것이 확인되지 않으면 복사본을 휴지통으로(손님 연락처 · 비번 · 담당이 남지 않게).
+//   돌려줌: { id(성공 때만), line(응답 번호 · 건수만) }
+function copyClear_(srcId, folderId, name) {
+  var H = { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() };
+  var cp = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(srcId) + '/copy?supportsAllDrives=true&fields=id', { method: 'post', contentType: 'application/json', payload: JSON.stringify({ name: name, parents: [folderId] }), headers: H, muteHttpExceptions: true });
   var c1 = cp.getResponseCode(), why = '';
   if (c1 !== 200) { try { var e = JSON.parse(cp.getContentText()).error || {}; why = String(((e.errors || [])[0] || {}).reason || e.status || '').replace(/[^A-Za-z_]/g, '').slice(0, 40); } catch (x) {}
-    console.log('복사 시험: 복사 실패 ' + c1 + (why ? ' ' + why : '') + ' — 복사가 안 됨(공유 드라이브 역할 확인 필요). Ops에 이 줄을 보내 주세요'); return; }
+    return { code: c1, line: '복사 실패 ' + c1 + (why ? ' ' + why : '') + ' — 복사가 안 됨(공유 드라이브 역할 확인 필요)' }; }
   var id = JSON.parse(cp.getContentText()).id, base = 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(id);
   var rg = ["'청소표(본관)'!A13:Z300", "'청소표(신관)'!A13:Z300", "'청소표(본관)'!A11:Z11", "'청소표(신관)'!A11:Z11"];
   var cl = UrlFetchApp.fetch(base + '/values:batchClear', { method: 'post', contentType: 'application/json', payload: JSON.stringify({ ranges: rg }), headers: H, muteHttpExceptions: true });
@@ -248,8 +265,43 @@ function testCopy() {
     else (JSON.parse(got.getContentText()).valueRanges || []).forEach(function (v) { (v.values || []).forEach(function (row) { row.forEach(function (x) { if (String(x).trim() !== '') left++; }); }); }); }
   if (left !== 0) {
     var tr = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id) + '?supportsAllDrives=true', { method: 'patch', contentType: 'application/json', payload: JSON.stringify({ trashed: true }), headers: H, muteHttpExceptions: true });
-    console.log('복사 시험: 복사 200 · 지우기 ' + cl.getResponseCode() + ' · 남은 칸 ' + left + ' → 복사본 휴지통 ' + tr.getResponseCode() + ' — Ops에 이 줄을 보내 주세요'); return; }
-  console.log('복사 시험: 복사 200 · 지우기 200 · 남은 칸 0 — 01:00 자동 생성 가능(「' + nm + '」, 시험 폴더) · ' + (Date.now() - t0) + 'ms');
+    return { code: 0, line: '복사 200 · 지우기 ' + cl.getResponseCode() + ' · 남은 칸 ' + left + ' → 복사본 휴지통 ' + tr.getResponseCode() };
+  }
+  return { id: id, code: 200, line: '복사 200 · 지우기 200 · 남은 칸 0' };
+}
+// ---- 01:00 내일 청소표 자동 생성(DB 규칙 0056 — 결정 185 · 186 · 187 · 188 · 189) ----
+//   지금은 그림자 실행만(185 = 가): 서버가 시험 폴더(Supabase 함수 비밀 GDRIVE_CLEAN_MAKE_FOLDER)를 알려 줄 때만 만든다.
+//   실제 청소표 폴더에 만드는 것은 이 코드에서 꺼 둔다(대조 뒤 Ops · 대표 확인하고 켬). 손으로 만든 "MMDD 청소표"는 서버가 보고 187대로 판단한다.
+//   차례(서울 01:00~07:00, 날짜마다 한 번): 서버 make(대상 날짜 · 그날 파일 · 전날 파일) → go면 전날 실제 청소표를 시험 폴더로 복사 · 13행 아래 지움(copyClear_)
+//   → 서버가 준 칸 · 날짜 쓰기 → 연락처(189, fillContacts_ — 구글 안에서만) → made(파일 이름 · 줄 수). 구글 오류는 makefail(종류만). 로그 · 서버에 손님 값 없음.
+function makeTick_(secret) {
+  var h = kstHour_();
+  if (h < 1 || h >= NIGHT_END) return '';
+  var date = new Date(Date.now() + 2 * 3600e3 + 864e5).toISOString().slice(0, 10);   // 서버 targetDate와 같음: (서울 − 7시간)의 날짜 + 1일
+  if (P.getProperty('MAKE_DONE') === date) return '';
+  var url = OPS_URLS.prod, y = new Date(Date.parse(date + 'T00:00:00Z') - 864e5).toISOString().slice(0, 10);
+  var found = google_(function () { return driveList_("(name = '" + cleanName_(date) + "' or name = '" + cleanName_(y) + "') and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false", 'files(id,name,createdTime,modifiedTime,parents)'); });
+  if (found.fail) return '만들기: 구글 ' + found.fail;
+  var by = function (iso) { return found.files.filter(function (f) { return String(f.name || '').trim() === cleanName_(iso); }); };
+  var r = post_(url, secret, { step: 'make', date: date, files: by(date), yfiles: by(y), chains: found.chains });
+  if (r.status === 'none') { P.setProperty('MAKE_DONE', date); return ''; }   // 만들 차례 아님(이미 만듦 · 기능 꺼짐 등) — 그 날짜는 다시 묻지 않음
+  if (r.status === 'retry') return '만들기: 다시(' + (r.code || '') + ')';
+  if (r.status !== 'go') { P.setProperty('MAKE_DONE', date); return '만들기: ' + r.status + (r.code ? '(' + r.code + ')' : ''); }
+  if (!r.test || !r.folder || r.date !== date || /^\d{4} 청소표$/.test(String(r.name || '').trim())) {   // 실제 폴더 만들기는 아직 꺼짐(185 = 가)
+    P.setProperty('MAKE_DONE', date); post_(url, secret, { step: 'makefail', date: date, code: 'script' }); return '만들기: 실제 폴더는 아직 꺼짐';
+  }
+  var c = copyClear_(r.template, r.folder, String(r.name).slice(0, 100));
+  if (!c.id) { post_(url, secret, { step: 'makefail', date: date, code: c.code === 403 || c.code === 404 ? 'gperm' : 'google' }); return '만들기: ' + c.line; }
+  var data = (r.writes || []).map(function (w) { return { range: w.range, values: w.values }; })
+    .concat([{ range: "'청소표(본관)'!C2", values: [[r.serial]] }, { range: "'청소표(신관)'!B2", values: [[r.serial]] }]);
+  var wr = UrlFetchApp.fetch('https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(c.id) + '/values:batchUpdate', { method: 'post', contentType: 'application/json', payload: JSON.stringify({ valueInputOption: 'RAW', data: data }), headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+  if (wr.getResponseCode() !== 200) { post_(url, secret, { step: 'makefail', date: date, code: 'google' }); return '만들기: 값 쓰기 ' + wr.getResponseCode(); }
+  var ct = '';
+  try { ct = fillContacts_(c.id, date, secret).line; } catch (e) { ct = '연락처 실패'; }
+  post_(url, secret, { step: 'made', date: date, name: r.name, main: r.main, annex: r.annex, resv_at: r.resv_at });
+  P.setProperty('MAKE_DONE', date);
+  console.log('만들기: 「' + r.name + '」 본관 ' + r.main + ' · 신관 ' + r.annex + ' · 넘긴 전체재실 ' + r.carried + ' · 연락처 ' + ct);
+  return '만들기: 만듦(본관 ' + r.main + ' · 신관 ' + r.annex + ')';
 }
 // ---- 서버 덜 부르기(2026-12-10, 하루 실행 한도 90분 — Ops 지시 A · 대표 결정 172) ----
 //   A: 드라이브에서 본 파일(id · 수정 시각)이 지난번과 같고 마지막으로 서버에 알린 지 8분이 안 됐으면 OPS 서버를 부르지 않는다.

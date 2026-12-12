@@ -2810,10 +2810,10 @@
       const hv = hkView(list, listAllB), mineNow = !st.asgWho && !!myName() && mem.get("hkMine", "1") === "1";
       // [web] "내 방"일 때 동 전체 숫자는 접어 둔다(내 목록이 첫 화면에 보이게)
       const h = mineNow ? `<details class="hfold"><summary>동 전체 현황 보기 (날짜·본관/신관·숫자)</summary>${head}</details>` : head;
-      return hv.bar + h + inspBossCard() + ctCard(list) + ctSum + asgCard(listAllB) + prevCard() + vipSection() + hv.body + csvBox("clean", "청소 완료 기록") + inspCsvBox();   // [web] 2026-12-08 CSV
+      return hv.bar + h + inspWaitCard() + inspBossCard() + ctCard(list) + ctSum + asgCard(listAllB) + prevCard() + vipSection() + hv.body + csvBox("clean", "청소 완료 기록") + inspCsvBox();   // [web] 2026-12-08 CSV
     }   // [web] 키핑은 "내 방" 줄을 맨 위에
     if (st.role === "FM") return head + `<section class="card"><p class="sub hint">시설 역할은 보기만 합니다. 청소 중 발견한 시설 이상은 키핑이 객실에서 업무로 등록합니다.</p>${foView(list, true)}</section>`;
-    return head + inspBossCard() + ctCard(list) + ctSum + asgCard(listAllB) + prevCard() + vipSection() + foView(list, false, ctOn) + tools + csvBox("clean", "청소 완료 기록") + inspCsvBox();   // [web] 2026-12-08 CSV
+    return head + inspWaitCard() + inspBossCard() + ctCard(list) + ctSum + asgCard(listAllB) + prevCard() + vipSection() + foView(list, false, ctOn) + tools + csvBox("clean", "청소 완료 기록") + inspCsvBox();   // [web] 2026-12-08 CSV
   }
 
   // ---------- [web] 2026-12-07 린넨 투입 자동 기록(2026-12-06 대표 결정 · docs/린넨-재고-설계.md 3-1 · 3-2 ① · 3-4) ----------
@@ -3082,7 +3082,12 @@
   const inspOn = () => !!(OPS.HkInsp && st.inspCfg && OPS.HkInsp.ready(inspCfg()));
   const inspKind = x => (x.type === "out" ? "out" : "stay");
   // 룸메이드 단순 화면에서만 묻는다(부서장 · 프론트 전체 화면의 완료는 예전 그대로). 이번 청소의 점검 도장이 이미 있으면 다시 묻지 않는다
-  const inspNeed = x => !!(x && st.role === "HK" && fieldSimple() && inspOn() && !pastLock() && !OPS.HkInsp.doneFor(x.s || {}) && OPS.HkInsp.itemsFor(inspCfg(), inspKind(x)).length);
+  // [web] 2026-12-12 대표 결정 217(원문 "부서장 하우스맨이 누를 수 있게"): 퇴실 방 최종 [인스펙 완료] = 키핑 부서장 · 하우스맨(Ops 해석: + 키핑 책임자 · OWNER).
+  //   룸메이드는 청소하며 체크 → [✔ 체크 끝 · 인스펙 대기](inspM 저장) → 부서장 · 하우스맨이 「인스펙 대기」에서 그 목록을 보고 [✔ 인스펙 완료](insp). 재실 방은 그대로(룸메이드 [청소 완료] 1번)
+  const inspFinal = () => { const A = OPS.Auth; return A ? !!(A.owner || (A.dept === "HK" && (A.head || A.lead || btrimT(A.title) === "하우스맨"))) : (OPS.isMgr(st.role) || (st.role === "HK" && !fieldSimple())); };
+  const btrimT = t => String(t || "").trim();
+  const inspWait = x => !!(x && x.type === "out" && OPS.HkInsp && OPS.HkInsp.waitFor(x.s || {}));
+  const inspNeed = x => !!(x && st.role === "HK" && fieldSimple() && inspOn() && !pastLock() && !OPS.HkInsp.doneFor(x.s || {}) && !inspWait(x) && OPS.HkInsp.itemsFor(inspCfg(), inspKind(x)).length);
   const inspPre = id => { const x = svcRows().find(y => y.id === id); return !!(x && x.type === "out" && inspNeed(x) && OPS.HkInsp.itemsFor(inspCfg(), "out", "pre").length); };
   // 누른 답은 이 기기에 둔다(화면이 꺼지거나 새로 고쳐도 이어짐). 서버에는 끝낼 때 1번 — 항목마다 저장하면 방 하나에 기록이 수십 줄 생긴다
   const inspKey = id => "insp:" + st.rdate + ":" + id;
@@ -3181,6 +3186,16 @@
     const i = H.build(c, D.kind, items, D.ans, D.t0), id = D.id; if (!i) return;
     const only = D.kind === "only";   // [web] 2026-12-09 PR ③ 청소 없이 인스펙만(「인스펙 안 된 방」): 오늘 청소 기록 문서에 insp 칸만 남긴다(완료 도장 없음)
     if (only && D.date !== st.rdate) { toast("날짜가 바뀌었습니다 — 창을 닫고 「인스펙 안 된 방」을 다시 열어 주세요", "hot"); return; }
+    if (D.kind === "out" && !inspFinal()) {   // 결정 217: 룸메이드 = 체크만 저장 → 인스펙 대기(입실 가능은 최종 인스펙 뒤)
+      D.busy = true; inspDraw();
+      try {
+        const doc = await OPS.Svc.inspM(D.date, id, st.svc[id] || null, actor(), i);
+        if (D.date === st.rdate) st.svc[id] = Object.assign({ id: OPS.Svc.sid(D.date, id) }, doc);
+        inspDrop(D.dk || id); phClear("ip"); st.insp = null; $("dlg").close(); render();
+        toast(`✓ ${D.title} 체크 저장 · ${H.sumTxt(i)} → 인스펙 대기(부서장 · 하우스맨이 확인)`, "ok");
+      } catch (e) { D.busy = false; inspDraw(); toast(e.message || String(e), "hot"); }
+      return;
+    }
     if (only || (D.kind === "out" && inspFmOpen(D))) {
       D.busy = true; inspDraw();
       try {
@@ -3238,10 +3253,10 @@
     if (D) { D.fmOpen = inspFmOpen(D); const lp = inspLostPick(D); D.lostUi = { id: lp, places: OPS.Desk.PLACES, def: FS_LOST_PLACE, photo: lp ? phPickHtml("ip", "↓ [등록]을 누르면 사진과 함께 기록합니다", "form") : "" }; }
     const P = D ? OPS.HkInsp.progress(c, OPS.HkInsp.itemsFor(c, D.kind), D.ans) : null;
     const why = workWhy(), whyZ = D && why && P && !P.done && (!out || ip) ? P.zones.find(v => v.n < v.total) : null;   // 인스펙이 남았으면 그 구역 이름도(인스펙 창과 같게)
-    const end = W.busy ? "저장 중…" : ip ? "✔ 인스펙 완료" : "✔ 청소 완료";
+    const fin = inspFinal(), end = W.busy ? "저장 중…" : ip ? (fin ? "✔ 인스펙 완료" : "✔ 체크 끝 · 인스펙 대기") : "✔ 청소 완료";
     const none = t => `<p class="lnwarn" role="status">${t}</p>`;
-    const lead = ip ? "청소 끝을 저장했습니다. 이제 ① 인스펙을 모두 누르고 [✔ 인스펙 완료] → 그다음 [✔ 입실 가능]."
-      : out ? "② 수건 · 린넨을 세고 [✔ 청소 완료] → ① 인스펙을 마치고 [✔ 인스펙 완료] → [✔ 입실 가능]. 창을 닫아도 누른 것은 남습니다."
+    const lead = ip ? (fin ? "청소 끝을 저장했습니다. 이제 ① 인스펙을 모두 누르고 [✔ 인스펙 완료] → 그다음 [✔ 입실 가능]." : "청소 끝을 저장했습니다. 이제 ① 인스펙 항목을 모두 체크하고 [✔ 체크 끝 · 인스펙 대기] → 부서장 · 하우스맨이 확인합니다.")
+      : out ? (fin ? "② 수건 · 린넨을 세고 [✔ 청소 완료] → ① 인스펙을 마치고 [✔ 인스펙 완료] → [✔ 입실 가능]. 창을 닫아도 누른 것은 남습니다." : "② 수건 · 린넨을 세고 [✔ 청소 완료] → ① 인스펙 체크 → [✔ 체크 끝 · 인스펙 대기]. 창을 닫아도 누른 것은 남습니다.")
       : "① 인스펙 → ② 수건 · 린넨 → [✔ 청소 완료]. 창을 닫아도 누른 것은 남습니다.";
     const lnSec = ip ? `<p class="okline">✓ 청소 끝 · 수건 · 린넨 기록함</p>` : st.lnCnt ? OPS.HkLinen.countDlg(st.lnCnt, true) : none("이 방은 린넨 기본 수량이 없어 세지 않습니다. 키핑 부서장이 「재고」 화면 린넨 기준표에서 넣습니다.");
     b.innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>청소 기록 <span class="ipc" data-noi18n>${esc(W.title)}</span></h3>
@@ -3280,6 +3295,15 @@
       if (!i) return;
       const fmOpen = inspFmOpen(D);
       W.busy = true; workDraw();
+      if (!inspFinal()) {   // 결정 217: 룸메이드 = 체크만 저장 → 인스펙 대기
+        try {
+          const doc = await OPS.Svc.inspM(st.rdate, id, st.svc[id] || null, actor(), i);
+          st.svc[id] = Object.assign({ id: OPS.Svc.sid(st.rdate, id) }, doc); inspDrop(id); phClear("ip");
+          st.work = null; st.insp = null; $("dlg").close(); render();
+          toast(`✓ ${W.title} 체크 저장 · ${H.sumTxt(i)} → 인스펙 대기(부서장 · 하우스맨이 확인)`, "ok");
+        } catch (e) { W.busy = false; workDraw(); toast(e.message || String(e), "hot"); }
+        return;
+      }
       try {
         const doc = await OPS.Svc.insp(st.rdate, id, st.svc[id] || null, actor(), i);
         st.svc[id] = Object.assign({ id: OPS.Svc.sid(st.rdate, id) }, doc); inspDrop(id); phClear("ip");
@@ -3352,6 +3376,38 @@
   }
   const inspKindName = k => (k === "out" ? "퇴실 청소" : k === "stay" ? "재실 청소" : "인스펙만");
   const inspSec = i => { const t = OPS.HkInsp.took(i); return t == null ? "" : t < 60000 ? Math.max(1, Math.round(t / 1000)) + "초" : Math.round(t / 60000) + "분"; };
+  // [web] 2026-12-12 결정 217 · ②(b): 「인스펙 대기」 — 룸메이드가 청소하며 체크한 퇴실 방. 키핑 부서장 · 하우스맨(+ 책임자 · OWNER)이 체크 목록을 보고 [✔ 인스펙 완료]
+  function inspWaitCard() {
+    if (!OPS.HkInsp || !inspOn() || !inspFinal() || pastLock() || !(st.role === "HK" || OPS.isMgr(st.role))) return "";
+    const M = boardM(), H = OPS.HkInsp;
+    const L = svcRows().filter(x => (!multiB() || !st.svcB || x.r.b === st.svcB || st.role !== "HK") && inspWait(x)).map(x => ({ x, m: H.waitFor(x.s) }))
+      .sort((a, b) => (H.count(b.m).bad - H.count(a.m).bad) || (a.m.at - b.m.at));
+    if (!L.length) return "";
+    return `<section class="card ipwait" id="inspWait"><h2>인스펙 대기 <b data-noi18n>${L.length}</b>실</h2>
+      <p class="sub hint">룸메이드가 청소하며 체크한 퇴실 방입니다. 줄을 눌러 체크 목록을 보고 [✔ 인스펙 완료] → 그다음 [✔ 입실 가능].</p>
+      ${L.map(({ x, m }) => `<div class="srow"><div class="sh"><b class="sn" data-noi18n>${esc(rLabel(x.r))}</b><span>${esc(H.sumTxt(m))}</span>${H.fast(m) ? `<span class="chip wait">너무 빠름</span>` : ""}</div>
+        <div class="sa"><span class="w"><span data-noi18n>${esc(whoLine(m, { short: true }))}</span></span><button type="button" class="btn sm main" data-inspfin="${esc(x.id)}">체크 보기 · 인스펙 ▶</button></div></div>`).join("")}</section>`;
+  }
+  function inspFinOpen(id) {
+    const x = svcRows().find(y => y.id === id), m = x && OPS.HkInsp.waitFor(x.s || {}); if (!x || !m) { toast("인스펙 대기 방이 아닙니다(이미 끝났거나 다시 청소 중)", "hot"); render(); return; }
+    st.inspFin = { id, date: st.rdate, busy: false };
+    $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>인스펙 — 룸메이드 체크</h3><p class="fsttl"><b data-noi18n>${esc(rLabel(x.r))} · ${esc(st.rdate.slice(5).replace("-", "/"))}</b></p>
+      ${OPS.HkInsp.resultHtml(inspCfg(), m, false, nameOf(m.uid, m.by))}
+      <p class="sub hint">방을 확인한 뒤 [✔ 인스펙 완료]를 누르면 체크 목록이 그대로 인스펙 결과가 되고, 누른 사람이 기록됩니다. 다시 청소가 필요하면 담당에게 알려 주세요.</p>
+      <div class="acts dacts"><button type="button" class="btn main" data-inspfinok="1">✔ 인스펙 완료</button><button type="button" class="btn" data-rh="${esc(id)}">객실 기록으로</button></div>`;
+    if (!$("dlg").open) $("dlg").showModal();
+  }
+  async function inspFinSave(el) {
+    const F = st.inspFin; if (!F || F.busy) return;
+    const x = svcRows().find(y => y.id === F.id), m = x && OPS.HkInsp.waitFor(x.s || {}); if (!x || !m || F.date !== st.rdate) { toast("인스펙 대기 방이 아닙니다 — 창을 닫고 다시 열어 주세요", "hot"); return; }
+    F.busy = true; if (el) el.disabled = true;
+    try {
+      const i = { v: m.v, kind: m.kind, t0: m.t0, n: m.n, ok: m.ok, bad: m.bad };
+      const doc = await OPS.Svc.insp(st.rdate, F.id, st.svc[F.id] || null, actor(), i, "인스펙 완료(룸메이드 체크 확인)");
+      st.svc[F.id] = Object.assign({ id: OPS.Svc.sid(st.rdate, F.id) }, doc); st.inspFin = null; $("dlg").close(); render();
+      toast(`✓ ${rLabel(x.r)} 인스펙 완료 · ${OPS.HkInsp.sumTxt(i)} → 다음: [✔ 입실 가능]`, "ok");
+    } catch (e) { F.busy = false; if (el) el.disabled = false; toast(e.message || String(e), "hot"); }
+  }
   function inspBossCard() {
     if (!OPS.HkInsp || !inspBoss() || !inspOn()) return "";
     const H = OPS.HkInsp, M = boardM(), c = inspCfg(), today = OPS.ymd(Date.now()), isT = st.rdate === today;
@@ -3426,6 +3482,8 @@
     const op = t.closest("[data-insp]"); if (op) { e.stopPropagation(); inspOpen(op.dataset.insp); return; }
     const wk = t.closest("[data-work]"); if (wk) { e.stopPropagation(); workOpen(wk.dataset.work); return; }   // 2026-12-12 청소 작업 화면 다시 열기
     if (st.work && t.closest("[data-workend]")) { workEnd(); return; }
+    const fo0 = t.closest("[data-inspfin]"); if (fo0) { inspFinOpen(fo0.dataset.inspfin); return; }
+    if (t.closest("[data-inspfinok]")) { inspFinSave(t.closest("[data-inspfinok]")); return; }
     const vw = t.closest("[data-inspview]"); if (vw) { const [rid, date] = vw.dataset.inspview.split("|"); inspView(rid, date); return; }
     const cn = t.closest("[data-inspcancel]"); if (cn && st.inspV) { inspCancel(cn.dataset.inspcancel, cn); return; }
     if (st.insp && t.closest("#dlg")) {
@@ -7665,6 +7723,7 @@
     else if (blk) { cls = blk.k === "fix" ? "fix" : "no"; state = `<b class="fsst">${blk.k === "fix" ? "🔧" : "⛔"} ${esc(blk.t)}${blk.at ? ` · <span data-noi18n>${esc(blk.at)}</span> 이후 가능` : ""}</b>`; btn = blk.k === "no" && !blk.sent ? still : ""; }
     else if (x.type === "out" && !s.co) { cls = cls || "wait"; state = `<b class="fsst">⏳ 기다림</b>`; btn = B("hkcostart", "손님 나감 ▶ 시작", "wait") + still; }
     else if (x.type === "out") btn = !s.start ? B("start", "▶ 시작") : !s.cleaned ? (workOn() ? WB() : B("cleaned", "✔ 끝"))   // [web] 2026-12-12 시작한 방 = 청소 작업 화면(인스펙 · 수건 · 완료)
+      : inspWait(x) && !inspFinal() ? (state = `<b class="fsst">🔎 <span>인스펙 대기 — 부서장 · 하우스맨 확인</span></b>`, "")   // 결정 217
       : inspNeed(x) ? (workOn() ? `<button type="button" class="fsgo ok" data-work="${id}">인스펙 ▶</button>` : `<button type="button" class="fsgo ok" data-insp="${id}">인스펙 ▶</button>`)   // [web] 2026-12-12 결정 204: 청소 끝 뒤 = 청소 기록 창의 인스펙 단계   // [web] 2026-12-09 인스펙: 청소 끝 → 점검(항목 하나씩) → 창 맨 아래 [입실 가능]
       : fm ? `<b class="fsst">🔧 수리 중 · 부서장 확인</b>` : B("done", "✔ 입실 가능", "ok");   // 끝나지 않은 시설 업무가 있으면 입실 가능은 사유가 필요 → 부서장이 전체 화면에서
     else btn = (OPS.HkLinen ? OPS.HkLinen.dirtyBtn(x.id, !!(st.dirtyPick || {})[x.id], "fs2") : "") + (!workOn() ? B("done", "✔ 청소 완료", "ok") : !s.start ? B("start", "▶ 시작") : WB());   // [web] 2026-12-12 재실 방도 [▶ 시작] → 작업 화면   // [web] 2026-12-08 [더티룸](재실 방, 더티룸일 때만 누름)

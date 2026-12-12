@@ -147,6 +147,9 @@
     if (!i || !KINDS.includes(i.kind) || !Array.isArray(i.ok) || !Array.isArray(i.bad) || !(i.at > 0)) return null;
     return i;
   }
+  // 2026-12-12 결정 217: 룸메이드 체크(inspM) — 모양은 insp와 같음. 인스펙 대기 = 이번 청소 뒤 체크가 있고 최종 인스펙(insp)은 아직
+  function ofMaid(s) { return ofStamp(s ? { insp: s.inspM } : null); }
+  function waitFor(s) { const m = ofMaid(s); if (!m || doneFor(s)) return null; const base = Math.max((s.start && s.start.at) || 0, (s.cleaned && s.cleaned.at) || 0); return m.at >= base ? m : null; }
   const liveBad = i => (i.bad || []).filter(b => b && !b.x);
   // 문제 세기(취소한 것 제외)
   function count(i) { const o = { bad: 0, fm: 0, hk: 0, lost: 0, note: 0 }; liveBad(i).forEach(b => { o.bad++; if (o[b.to] != null && b.to !== "bad") o[b.to]++; }); return o; }
@@ -239,7 +242,9 @@
     const T = new Map(cfg.items.map(x => [x.id, x])), t = took(i);
     const rows = (i.bad || []).map(b => { const x = T.get(b.i);
       return `<li class="${b.x ? "ipcan" : ""}"><b>${esc(TO_NAME[b.to] || "")}</b> <span data-noi18n>${esc(x ? x.t : "(지운 항목)")}</span>${b.note ? ` — <span data-noi18n>${esc(b.note)}</span>` : ""}${b.x ? ` <span class="w" style="display:inline">취소 · <span data-noi18n>${esc(b.x.by || "")}</span></span>` : canUndo && b.to !== "lost" ? ` <button type="button" class="lnk" data-inspcancel="${esc(b.i)}">문제 취소</button>` : ""}</li>`; }).join("");
-    return `<p class="sub"><span data-noi18n>${esc(who || "")}</span> · 항목 <span data-noi18n>${i.n}</span>개 · ${esc(sumTxt(i))}${t != null ? ` · <span data-noi18n>${Math.max(1, Math.round(t / 1000))}</span>초` : ""}${fast(i) ? ` · <span class="warnt">너무 빠른 인스펙</span>` : ""}</p>${rows ? `<ol class="iprs">${rows}</ol>` : ""}`;
+    // 2026-12-12 ②(c): 이상 없음(✓) 항목도 하나씩 — 접어 둠(문제 항목이 먼저 보이게)
+    const okL = (i.ok || []).map(id => T.get(id)).filter(Boolean), okH = okL.length ? `<details class="ipok"><summary>✓ 이상 없음 <span data-noi18n>${okL.length}</span>개 보기</summary><ul>${okL.map(x => `<li>✓ <span data-noi18n>${esc(x.t)}</span></li>`).join("")}</ul></details>` : "";
+    return `<p class="sub"><span data-noi18n>${esc(who || "")}</span> · 항목 <span data-noi18n>${i.n}</span>개 · ${esc(sumTxt(i))}${t != null ? ` · <span data-noi18n>${Math.max(1, Math.round(t / 1000))}</span>초` : ""}${fast(i) ? ` · <span class="warnt">너무 빠른 인스펙</span>` : ""}</p>${rows ? `<ol class="iprs">${rows}</ol>` : ""}${okH}`;
   }
 
   // ---------- 기준표 카드(재고 화면 — 린넨 기준표 아래) ----------
@@ -299,5 +304,5 @@
 
   OPS.HkInsp = { DOC, DAYS, TO, TO_NAME, WHEN, WHEN_NAME, CATS, ZONES, KINDS, MAX_ITEMS, NOTE_MAX,
     norm, check, ready, guess, parsePaste, addItems, zoneFrom, itemsFor, progress, build, ofStamp, count, sumTxt, took, fast, cancelBad, overdue, daysBack, esc,
-    doneFor, btnTxt, blockWhy, dlg, rowTxt, resultHtml, cfgCard, setField, forSave };
+    doneFor, ofMaid, waitFor, btnTxt, blockWhy, dlg, rowTxt, resultHtml, cfgCard, setField, forSave };
 })(typeof window !== "undefined" ? window : globalThis);

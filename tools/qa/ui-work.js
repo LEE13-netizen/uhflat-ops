@@ -3,8 +3,9 @@
 //   ① 재실 방: [▶ 시작] 1번 → 「청소 기록」 창이 바로: ① 인스펙 ② 수건 · 린넨 · [청소 완료](다 채워야 켜짐 · 무엇이 남았는지 한 줄)
 //   ② 창을 닫아도 센 수건 · 누른 답이 남음 → [기록 이어 하기 ▶]
 //   ③ [청소 완료] 1번 = 완료 + 린넨(센 값) + 인스펙이 한 기록에
-//   ④ 퇴실 방(결정 204): [▶ 시작] → 같은 창 → [✔ 청소 완료](청소 끝 + 린넨) → 같은 창 [✔ 인스펙 완료] → 줄 [✔ 입실 가능]
-//   ⑤ 누르는 횟수(퇴실 방, 항목 n개): 시작 1 + 항목 n + 수건 4 + 청소 완료 1 + 인스펙 완료 1 + 입실 가능 1 — 전에는 시작 · 끝 · [이대로 청소 끝] · [인스펙 ▶] · 입실 가능 등 창 3개
+//   ④ 퇴실 방(결정 204 · 217): [▶ 시작] → 같은 창 → [✔ 청소 완료](청소 끝 + 린넨) → 같은 창 [✔ 체크 끝 · 인스펙 대기](룸메이드 체크 inspM)
+//      → 부서장 · 하우스맨 「인스펙 대기」 [체크 보기 · 인스펙 ▶] → [✔ 인스펙 완료](insp) → 룸메이드 줄 [✔ 입실 가능]
+//   ⑤ 누르는 횟수(퇴실 방, 항목 n개, 룸메이드): 시작 1 + 항목 n + 수건 4 + 청소 완료 1 + 체크 끝 1 + 입실 가능 1(부서장 · 하우스맨 2번은 따로) — 전에는 시작 · 끝 · [이대로 청소 끝] · [인스펙 ▶] · 입실 가능 등 창 3개
 //   ⑥ 휴대폰: 가로 넘침 0 · 단추 높이 44px 이상 · 화면 오류 0
 //   시험 자료 · 항목은 지어낸 값("가짜 …"). 로컬 저장 + 서버 규칙 흉내(guard-shim) — 실제 서버 · 실제 계정은 보지 않는다
 const { open, chromium } = require('./ui-common.js');
@@ -100,16 +101,33 @@ const PASTE = ['가짜 현관 확인', '가짜 이전 손님 물건 유무 (청�
   rec('⑥-1 휴대폰: 단추 높이 44px 이상 · 가로 넘침 없음', Math.min(...hts) >= 44 && !(await P.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), `가장 낮은 단추 ${Math.min(...hts)}px`);
   await tap(P, '[data-workend]'); await P.waitForTimeout(900);
   d0 = await svcDoc(P, O1); g = await dlg(P);
-  rec('④-2 [✔ 청소 완료] = 청소 끝 + 린넨(청소 끝 도장)만 · 같은 창이 인스펙 단계([✔ 인스펙 완료], 2 / 3 — 누른 답 그대로)', d0 && d0.cleaned && d0.cleaned.lnc && !d0.done && !d0.insp && g.open && /인스펙 완료/.test(g.end) && /2 \/ 3/.test(g.secs[0]) && g.ln === 0, JSON.stringify(g).slice(0, 200));
+  rec('④-2 [✔ 청소 완료] = 청소 끝 + 린넨(청소 끝 도장)만 · 같은 창이 인스펙 단계([✔ 체크 끝 · 인스펙 대기], 2 / 3 — 누른 답 그대로)', d0 && d0.cleaned && d0.cleaned.lnc && !d0.done && !d0.insp && g.open && /체크 끝 · 인스펙 대기/.test(g.end) && /2 \/ 3/.test(g.secs[0]) && g.ln === 0, JSON.stringify(g).slice(0, 200));
   await snap(P, 'work-out-insp');
   await ans('ok', '가짜 수건 채움');
   await tap(P, '[data-workend]'); await P.waitForTimeout(900);
   d0 = await svcDoc(P, O1);
-  rec('④-3 [✔ 인스펙 완료] = 인스펙(out · 3항목)만 · 입실 가능은 아직', d0 && d0.insp && d0.insp.kind === 'out' && d0.insp.n === 3 && !d0.done, JSON.stringify(d0 && { insp: d0.insp && d0.insp.n, done: !!d0.done }));
+  const rowT = await P.evaluate(id => { const r = document.querySelector(`[data-fsrow="${id}"]`); return r ? r.innerText.replace(/\s+/g, ' ') : ''; }, O1);
+  rec('④-3 [✔ 체크 끝 · 인스펙 대기] = 룸메이드 체크(inspM · out · 3항목 · ✓ 3)만 · 최종 인스펙 · 입실 가능은 아직 · 줄 "인스펙 대기 — 부서장 · 하우스맨 확인"(단추 없음)', d0 && d0.inspM && d0.inspM.kind === 'out' && d0.inspM.n === 3 && d0.inspM.ok.length === 3 && !d0.insp && !d0.done && /인스펙 대기 — 부서장 · 하우스맨 확인/.test(rowT) && !(await P.locator(`[data-fsrow="${O1}"] .fsgo`).count()), JSON.stringify(d0 && { inspM: d0.inspM && d0.inspM.n, insp: !!d0.insp, done: !!d0.done }) + ' · ' + rowT.slice(0, 80));
+  // 부서장 · 하우스맨(전체 화면 = 단순 화면 시험 표시를 끈 같은 기기): 「인스펙 대기」 → 체크 보기 → [✔ 인스펙 완료]
+  const hv = async on => { await P.evaluate(on => { if (on) localStorage.setItem('opsFrameUi:fieldSimpleTest', '1'); else localStorage.removeItem('opsFrameUi:fieldSimpleTest'); }, on); await P.reload(); await P.waitForTimeout(900);
+    const k = P.locator('#lock button:visible', { hasText: '키핑' }).first(); if (await k.count()) { await k.click(); await P.waitForTimeout(500); } await closeDlg(P); };
+  await hv(false);
+  await P.evaluate(() => { const x = document.querySelector('[data-workb="main"], [data-duty="start"][data-dutyb="main"]'); if (x) x.click(); }); await P.waitForTimeout(600); await closeDlg(P);
+  await P.evaluate(() => { const t = document.querySelector('[data-tab="svc"]'); if (t) t.click(); }); await P.waitForTimeout(700);
+  const wc = await P.evaluate(() => { const c = document.getElementById('inspWait'); return c ? c.innerText.replace(/\s+/g, ' ') : ''; });
+  rec('④-4 부서장 · 하우스맨 화면 「인스펙 대기 1실」 · 그 방 줄 · 문제 없음', /인스펙 대기 1 ?실/.test(wc) && /문제 없음/.test(wc), wc.slice(0, 160));
+  await P.locator(`[data-inspfin="${O1}"]`).click(); await P.waitForTimeout(400);
+  const fd = await P.evaluate(() => { const d = document.getElementById('dlg'); return { open: d.open, t: d.innerText.replace(/\s+/g, ' '), ok: d.querySelectorAll('.ipok li').length }; });
+  rec('④-5 체크 보기 창: 룸메이드 체크 목록(항목 3개 · ✓ 3개 펼쳐 볼 수 있음) + [✔ 인스펙 완료]', fd.open && /항목 3개/.test(fd.t) && fd.ok === 3 && /인스펙 완료/.test(fd.t), fd.t.slice(0, 160));
+  await P.locator('[data-inspfinok]').click(); await P.waitForTimeout(900);
+  d0 = await svcDoc(P, O1);
+  rec('④-6 [✔ 인스펙 완료] = 최종 인스펙(insp · 3항목 · 룸메이드 체크 그대로) · 입실 가능은 아직 · 대기 카드 사라짐', d0 && d0.insp && d0.insp.kind === 'out' && d0.insp.n === 3 && d0.inspM && !d0.done && !(await P.locator('#inspWait').count()), JSON.stringify(d0 && { insp: d0.insp && d0.insp.n, done: !!d0.done }));
+  await hv(true);
+  const all2 = P.locator('[data-fsall="1"]'); if (await all2.count() && !(await P.locator(`[data-fsrow="${O1}"]`).count())) { await all2.first().click(); await P.waitForTimeout(500); }
   await tap(P, `[data-fsrow="${O1}"] .fsgo[data-svc="done"]`); await P.waitForTimeout(800);
   d0 = await svcDoc(P, O1);
-  rec('④-4 줄의 [✔ 입실 가능] 1번 → 완료', d0 && d0.done && !(await dlg(P)).open, d0 && d0.log[0].act);
-  rec('⑤ 누른 횟수(퇴실 방, 3항목): 시작 1 + 항목 3 + 수건 4 + 청소 완료 1 + 인스펙 완료 1 + 입실 가능 1 = 11번(창 하나 + 줄 단추)', taps === 11, `${taps}번`);
+  rec('④-7 룸메이드 줄의 [✔ 입실 가능] 1번 → 완료', d0 && d0.done && !(await dlg(P)).open, d0 && d0.log[0].act);
+  rec('⑤ 룸메이드 누른 횟수(퇴실 방, 3항목): 시작 1 + 항목 3 + 수건 4 + 청소 완료 1 + 체크 끝 1 + 입실 가능 1 = 11번(창 하나 + 줄 단추, 부서장 2번은 따로)', taps === 11, `${taps}번`);
   rec('⑥-2 화면 오류 없음 · 서버 규칙 흉내 거절 0건', errs(mb.log).length === 0 && errs(log).length === 0 && (await P.evaluate(() => (window.__guardViol || []).length)) === 0, errs(mb.log).concat(errs(log)).slice(0, 2).join(' | '));
   await b.close();
   const fail = R.filter(x => !x).length;

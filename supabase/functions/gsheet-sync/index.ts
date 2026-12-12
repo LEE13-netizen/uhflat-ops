@@ -194,12 +194,14 @@ async function makeStep(admin: any, b: any, t0: number) {
   const { data: y2 } = await admin.from("ops_docs").select("data").eq("col", "roomDays").eq("id", MK.addDays(mk.date, -2)).maybeSingle();
   const af = MK.anchorFull(rooms, mk.date, lastFull, (yd && yd.data && yd.data.cleanSheet) || {}, (y2 && y2.data && y2.data.cleanSheet) || {});
   const cf = MK.carryFull(af.rooms, (yd && yd.data && yd.data.cleanSheet) || {}, yDone, yOk);
+  // 결정 198 = 가: 오늘 입실만 · 어제 객실청소 마친 방 = 준비완료
+  const rr = MK.readyRooms(cf.rooms, (yd && yd.data && yd.data.cleanSheet) || {}, yDone);
   const labels = Object.assign({}, (y2 && y2.data && y2.data.cleanType) || {}, (yd && yd.data && yd.data.cleanType) || {});
-  const rows = MK.rowsOf(cf.rooms, P, { memos, labels });
+  const rows = MK.rowsOf(rr.rooms, P, { memos, labels });
   const at = resv && resv.last_ok_at ? new Date(Date.parse(resv.last_ok_at) + 9 * 3600e3).toISOString().slice(5, 16).replace("-", "/").replace("T", " ") : "";
   return { status: "go", date: mk.date, auto, template: from, fromYesterday: yIn.length === 1, test: !!test, folder: test || "",
     name: test ? "자동 생성 시험 " + mk.date : mk.name,   // 시험 폴더에서는 "MMDD 청소표" 꼴이 아니게(청소표 연동이 읽지 않게)
-    serial: MK.serialOf(mk.date), writes: MK.writePlan(rows), main: rows.main.length, annex: rows.annex.length, carried: cf.carried.length, carrySrc: cf.src, anchored: af.anchored.length, cycled: af.changed.length, resv_at: resv && resv.last_ok_at,
+    serial: MK.serialOf(mk.date), writes: MK.writePlan(rows), main: rows.main.length, annex: rows.annex.length, carried: cf.carried.length, carrySrc: cf.src, anchored: af.anchored.length, cycled: af.changed.length, ready: rr.ready.length, resv_at: resv && resv.last_ok_at,
     note: "OPS 자동 생성 · 예약표 " + at + " 기준 · " + (auto ? "자동(새벽 1시)" : "요청") };
 }
 

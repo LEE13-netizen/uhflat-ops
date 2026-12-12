@@ -96,6 +96,18 @@ ok(M.serialOf('2026-12-10') === 46366, '날짜 칸 값 = 시트 날짜 일련번
   ok(c.rooms['B1-1'].clean === '재실청소' && c.rooms['B1-5'].clean === '전체재실', '199 뒤 177: 마지막 날짜를 아는 방은 넘기지 않음(그쪽이 맞음), 모르는 방만 넘김');
 }
 
+// ②-4 대표 결정 198 = 가: 오늘 입실만 · 어제 객실청소 마친 방 = 준비완료
+{
+  const R2 = { 'B1-1': { stay: '입실', clean: '' }, 'B1-2': { stay: '입실', clean: '' }, 'B1-3': { stay: '입실', clean: '' }, 'B1-4': { stay: '퇴실·입실', clean: '객실청소' }, 'B1-5': { stay: '공실', clean: '' } };
+  const yK = { 'B1-1': '객실청소', 'B1-2': '객실청소', 'B1-4': '객실청소', 'B1-5': '객실청소' };
+  let r = M.readyRooms(R2, yK, {});
+  ok(r.rooms['B1-1'].clean === '준비완료' && r.rooms['B1-2'].clean === '준비완료' && r.rooms['B1-3'] === R2['B1-3'] && r.rooms['B1-4'].clean === '객실청소' && r.rooms['B1-5'] === R2['B1-5'], '198: 운영 전(어제 OPS 완료 기록 없음) — 입실만 · 어제 청소표 객실청소 → 준비완료, 퇴실 · 입실 방은 객실청소 그대로, 공실 · 어제 다른 방은 넣지 않음');
+  r = M.readyRooms(R2, yK, { 'B1-1': '객실청소' });
+  ok(r.ready.join() === 'B1-1' && r.redo.join() === 'B1-2' && r.rooms['B1-2'].clean === '객실청소', '198: 어제 OPS 완료 기록이 있으면 그것만 — 마친 방은 준비완료, 못 마친 방은 객실청소(빠지지 않게)');
+  const rows = M.rowsOf({ 'B1-1101': { stay: '입실', clean: '준비완료' }, 'B1-1102': { clean: '재실청소' }, 'B1-1103': { clean: '객실청소' } }, prop);
+  ok(rows.main.map(x => x.kind).join() === '객실청소,준비완료,재실청소' && rows.main[1].today === '', '198: 준비완료 줄은 객실청소 다음 · 재실 앞, 당일 칸 비움');
+}
+
 // ③ 만들기 전 확인
 const now = K('2026-12-10T00:20:00'), fresh = { last_ok_at: new Date(now - 10 * 60e3).toISOString(), fail_streak: 0 };
 ok(M.check({ nowMs: now, resv: fresh, rooms }).ok, '확인 통과: 예약표 10분 전 성공 · 방 있음 · 파일 없음');

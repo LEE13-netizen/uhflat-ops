@@ -13,10 +13,10 @@
   const addDays = (iso, n) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
   const fileNameOf = iso => iso.slice(5, 7) + iso.slice(8, 10) + " 청소표";   // clean-sync-core와 같은 규칙
   const SHEET = { main: "청소표(본관)", annex: "청소표(신관)" };
-  const KINDS = ["객실청소", "재실청소", "전체재실"];
+  const KINDS = ["객실청소", "준비완료", "재실청소", "전체재실"];   // 준비완료 = 결정 198 = 가(readyRooms)
   // 줄 순서: 신관 = generate(KA) 그대로. 본관 = 결정 188 = 가(2026-12-11, 대표 원문 "188가 189 가"): 객실청소(당일) → 재실 → 전체(실제 1211 청소표 모양) —
   //   야간 검수 generate(KO = 재실 → 전체 → 객실)와 다름. 종류 안의 순서(UH기준 · 호수)는 그대로
-  const ORDER = { main: { "객실청소": 0, "재실청소": 1, "전체재실": 2 }, annex: { "객실청소": 0, "재실청소": 1, "전체재실": 2 } };
+  const ORDER = { main: { "객실청소": 0, "준비완료": 0.5, "재실청소": 1, "전체재실": 2 }, annex: { "객실청소": 0, "준비완료": 0.5, "재실청소": 1, "전체재실": 2 } };
 
   // 12/9 22:00 → 12/10 · 12/10 00:30 → 12/10 · 12/10 03:00 → 12/10 · 12/10 08:00 → 12/11
   function targetDate(nowMs) { return addDays(kstDate(nowMs - DAY_START * 3600e3), 1); }
@@ -93,6 +93,24 @@
     });
     return { rooms: out, anchored, changed };
   }
+  // 대표 결정 198 = 가(2026-12-12, 원문 "198 가"): 오늘 입실만 있고(전날 밤 빈방) 어제 객실청소를 마친 방 = 「준비완료」 줄.
+  //   같은 날 퇴실 · 입실 방은 객실청소 그대로(키핑 부서장이 낮에 바꿈).
+  //   "어제 마침" 출처: ① 어제 OPS 청소 완료 기록(roomSvc done.kind = 객실청소) — 어제 완료 기록이 하나라도 있으면 이것만 본다
+  //   ② 어제 완료 기록이 하나도 없으면(운영 시작 전) 어제 청소표에 객실청소로 적힌 방을 마친 것으로 본다(청소표 객실청소 완료 칸은 서버에 남기지 않음 — 한계, 아침 부서장 확인).
+  //   어제 객실청소였는데 완료 기록이 없는 입실 방(①일 때) = 오늘 객실청소(빠지지 않게). 그 밖의 입실 방(오래 빈방)은 지금처럼 넣지 않는다.
+  //   → { rooms(사본), ready: [id], redo: [id] }
+  function readyRooms(rooms, yKinds, yDone) {
+    const out = {}, ready = [], redo = [], ops = Object.keys(yDone || {}).length > 0;
+    Object.keys(rooms || {}).forEach(id => {
+      const x = rooms[id] || {}; out[id] = x;
+      if (x.stay !== "입실" || x.clean || (yKinds || {})[id] !== "객실청소") return;
+      const done = ops ? (yDone || {})[id] === "객실청소" : true;
+      out[id] = Object.assign({}, x, { clean: done ? "준비완료" : "객실청소" });
+      (done ? ready : redo).push(id);
+    });
+    return { rooms: out, ready, redo };
+  }
+
   // carryFull는 anchorFull이 정한 방(anchor 있음)은 건드리지 않는다 — 마지막 실제 날짜를 알면 그쪽이 맞음(결정 199)
 
   const num = v => (/^\d+$/.test(String(v)) ? +v : String(v));
@@ -145,7 +163,7 @@
     return ((L.kinds || {})[src] || {})[no] === "전체재실" && !!(dn.ok || {})[no] && (!dn.judged || !!(dn.rooms || {})[no]);   // 판정 모듈이 없으면(judged 없음) 177 = 다 그대로
   }
 
-  const API = { fullOk, anchorFull, sheetLabel, kstDate, kstHour, addDays, fileNameOf, targetDate, rowsOf, carryFull, writePlan, serialOf, check, due, SHEET, FIRST_ROW, AUTO_HOUR, DAY_START, FRESH_MS };
+  const API = { fullOk, anchorFull, readyRooms, sheetLabel, kstDate, kstHour, addDays, fileNameOf, targetDate, rowsOf, carryFull, writePlan, serialOf, check, due, SHEET, FIRST_ROW, AUTO_HOUR, DAY_START, FRESH_MS };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   G.OPS = G.OPS || {}; G.OPS.CleanMakeCore = API;
 })(typeof window !== "undefined" ? window : globalThis);

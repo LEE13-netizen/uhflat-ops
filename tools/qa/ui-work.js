@@ -1,0 +1,107 @@
+// 2026-12-12 청소 작업 화면 — 대표 지시(Ops 5기 02:40:56 UTC) "룸메이드가 자기 담당 객실 청소 시작을 누르면 체크리스트와, 수건 비치 현황을 기록 할 수 있게"
+//   인스펙 항목과 린넨 기준표가 둘 다 있을 때(ui-insp = 인스펙만 · ui-linen = 린넨만 · ui-fieldsimple = 둘 다 없음은 각 시험)
+//   ① 재실 방: [▶ 시작] 1번 → 「청소 기록」 창이 바로: ① 인스펙 ② 수건 · 린넨 · [청소 완료](다 채워야 켜짐 · 무엇이 남았는지 한 줄)
+//   ② 창을 닫아도 센 수건 · 누른 답이 남음 → [기록 이어 하기 ▶]
+//   ③ [청소 완료] 1번 = 완료 + 린넨(센 값) + 인스펙이 한 기록에
+//   ④ 퇴실 방: [▶ 시작] → 같은 창 → [✔ 청소 완료 → 입실 가능] 1번 = 청소 끝 + 입실 가능 + 린넨 + 인스펙
+//   ⑤ 누르는 횟수(퇴실 방, 항목 n개): 시작 1 + 항목 n + 수건 4 + 완료 1 — 전에는 시작 · 끝 · [이대로 청소 끝] · [인스펙 ▶] · 입실 가능 등 창 3개
+//   ⑥ 휴대폰: 가로 넘침 0 · 단추 높이 44px 이상 · 화면 오류 0
+//   시험 자료 · 항목은 지어낸 값("가짜 …"). 로컬 저장 + 서버 규칙 흉내(guard-shim) — 실제 서버 · 실제 계정은 보지 않는다
+const { open, chromium } = require('./ui-common.js');
+const D = '2026-12-02';
+const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${String(note == null ? '' : note).replace(/\s+/g, ' ').slice(0, 320)}`); };
+const T = s => String(s || '').replace(/\s+/g, ' ').trim();
+const errs = log => log.filter(x => /pageerror|^error/.test(x));
+const closeDlg = page => page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });
+let taps = 0;
+const tap = async (page, sel) => { await page.locator(sel).first().click(); taps++; await page.waitForTimeout(250); };
+const svcDoc = (page, id) => page.evaluate(([D, id]) => (JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}'))[D + '__' + id] || null, [D, id]);
+const prep = (page, steps) => page.evaluate(async ([D, steps]) => {
+  const S = window.OPS.Svc, who = { FO: { role: 'FO', name: '이프론', uid: 'u-f' } };
+  const room = id => ({ no: id.split('-')[1], b: id.split('-')[0] });
+  for (const [dept, fn, id, ...a] of steps) {
+    window.__guardRole = dept;
+    const cur = (await window.OPS.Store.get('roomSvc', D + '__' + id)) || null, w = who[dept];
+    if (fn === 'checkout') await S.checkout(D, id, cur, w, room(id)); else await S.request(D, id, cur, w, a[0]);
+  }
+  window.__guardRole = '';
+}, [D, steps]);
+const dlg = page => page.evaluate(() => { const d = document.getElementById('dlg'), b = d.querySelector('.wkend');
+  return { open: d.open, h: T0((d.querySelector('h3') || {}).textContent), secs: [...d.querySelectorAll('.wksec h4')].map(x => T0(x.textContent)), end: b ? T0(b.textContent) : '', dis: b ? b.disabled : null, why: T0((d.querySelector('.wkwhy') || {}).textContent),
+    ip: d.querySelectorAll('[data-inspa]').length, ln: d.querySelectorAll('[data-lnc]').length, oldEnd: d.querySelectorAll('[data-inspend], [data-lncok]').length };
+  function T0(s) { return String(s || '').replace(/\s+/g, ' ').trim(); } });
+const PASTE = ['가짜 현관 확인', '가짜 이전 손님 물건 유무 (청소 전일 때만 확인)', '가짜 수건 채움'].join('\n');
+
+(async () => {
+  const b = await chromium.launch();
+  const { page, log } = await open(b, { role: 'hk', time: D + 'T13:00:00+09:00' });
+  const info = await page.evaluate(D => { const r = (JSON.parse(localStorage.getItem('opsFrame:v1:roomDays') || '{}')[D] || {}).rooms || {}; return { out: Object.keys(r).filter(k => /퇴실/.test(r[k].stay || '')), stay: Object.keys(r).filter(k => r[k].stay && !/퇴실/.test(r[k].stay)) }; }, D);
+  const ms = info.stay.filter(x => x.startsWith('main-')), [O1] = info.out.filter(x => x.startsWith('main-'));
+  await prep(page, [...ms.slice(0, 6).map(id => ['FO', 'request', id, { from: '11:00', to: '13:00', kinds: ['정비'], memo: '' }]), ['FO', 'checkout', O1]]);
+  const cfg = await page.evaluate(async ([paste, D]) => { const H = window.OPS.HkInsp; let c = H.addItems({}, H.parsePaste(paste)).cfg; c = H.zoneFrom(c, c.items[0].id, '현관'); c.items.forEach(x => { if (!x.to) x.to = 'hk'; }); const doc = H.forSave(c, null, { on: true }, D), ck = H.check(doc);
+    await window.OPS.Store.set('linenCfg', H.DOC, doc);
+    await window.OPS.Store.set('linenCfg', 'main', { sets: { 1: { large: 1, small: 1, bed: 1 }, 2: { large: 2, small: 2, bed: 1 }, 3: { large: 3, small: 3, bed: 2 }, 4: { large: 4, small: 4, bed: 2 } }, types: {}, short: {} });
+    return { ok: ck.ok, why: ck.why || '', items: doc.items.map(x => ({ id: x.id, t: x.t, to: x.to, when: x.when })) }; }, [PASTE, D]);
+  const iid = {}; cfg.items.forEach(x => { iid[x.t] = x.id; });
+  rec('⓪ 시험 자료: 인스펙 3항목(1개는 청소 시작 때) + 린넨 기준표 · 본관 재실 · 퇴실 방', cfg.ok && cfg.items.length === 3 && ms.length >= 2 && !!O1, JSON.stringify(cfg).slice(0, 200));
+  const data0 = await page.evaluate(() => { const o = {}; ['roomSvc', 'linenCfg', 'property', 'tasks'].forEach(c => { o['opsFrame:v1:' + c] = localStorage.getItem('opsFrame:v1:' + c) || '{}'; }); return o; });
+
+  const mb = await open(b, { role: 'hk', mobile: true, time: D + 'T14:00:00+09:00' });
+  const P = mb.page;
+  await P.evaluate(d => { for (const k in d) localStorage.setItem(k, d[k]); localStorage.setItem('opsFrameUi:fieldSimpleTest', '1'); }, data0);
+  await P.reload(); await P.waitForTimeout(900);
+  const pk = P.locator('#lock button:visible', { hasText: '키핑' }).first(); if (await pk.count()) { await pk.click(); await P.waitForTimeout(500); }
+  await closeDlg(P);
+  const all = P.locator('[data-fsall="1"]'); if (await all.count()) { await all.first().click(); await P.waitForTimeout(500); }
+  const [S1] = await P.evaluate(ids => ids.filter(id => document.querySelector(`[data-fsrow="${id}"] .fsgo[data-svc="start"]`)), ms.slice(0, 6));
+  const A = (k, t) => `[data-inspa="${k}.${iid[t]}"]`;
+  const openZones = () => P.evaluate(() => { const z = [...document.querySelectorAll('#dlg .ipzh')].find(h => h.getAttribute('aria-expanded') !== 'true' && !/✔/.test(h.textContent)); if (z) z.click(); });
+  const ans = async (k, t) => { if (!(await P.locator(A(k, t)).count())) { await openZones(); await P.waitForTimeout(200); } await tap(P, A(k, t)); };
+
+  // ① 재실 방
+  taps = 0;
+  await tap(P, `[data-fsrow="${S1}"] .fsgo[data-svc="start"]`); await P.waitForTimeout(400);
+  let g = await dlg(P), d0 = await svcDoc(P, S1);
+  rec('①-1 [▶ 시작] 1번 → 시작 저장 + 「청소 기록」 창이 바로(① 인스펙 · ② 수건 · 린넨 · 맨 아래 단추 하나)', d0 && d0.start && !d0.done && g.open && /청소 기록/.test(g.h) && g.secs.length === 2 && /인스펙/.test(g.secs[0]) && /수건/.test(g.secs[1]) && g.ip > 0 && g.ln > 0 && g.oldEnd === 0, JSON.stringify(g));
+  rec('①-2 아무것도 안 누르면 [✔ 청소 완료] 꺼짐 · 남은 것을 한 줄로', g.dis === true && /청소 완료/.test(g.end) && /남은 항목/.test(g.why), `${g.end} · ${g.why}`);
+  await ans('ok', '가짜 현관 확인'); await ans('ok', '가짜 수건 채움');
+  g = await dlg(P);
+  rec('①-3 인스펙을 다 눌러도 수건을 안 세면 꺼짐("걷은 … 모두 누르세요")', g.dis === true && /걷은/.test(g.why), g.why);
+  await tap(P, '[data-lnc="rc.large.2"]'); await tap(P, '[data-lnc="rc.small.2"]');
+  // ② 닫았다 다시 열기
+  await closeDlg(P); await P.waitForTimeout(300);
+  const rowBtn = T(await P.evaluate(id => (document.querySelector(`[data-fsrow="${id}"] .fsgo`) || {}).textContent, S1));
+  rec('②-1 창을 닫으면 완료 저장 없음 · 줄의 단추 = [기록 이어 하기 ▶]', !((await svcDoc(P, S1)) || {}).done && /이어 하기/.test(rowBtn), rowBtn);
+  await tap(P, `[data-work="${S1}"]`);
+  const kept = await P.evaluate(() => [...document.querySelectorAll('#dlg [data-lnc].on')].map(x => x.dataset.lnc));
+  g = await dlg(P);
+  rec('②-2 다시 열면 센 수건(큰 2 · 작은 2)과 누른 인스펙 답이 그대로', kept.includes('rc.large.2') && kept.includes('rc.small.2') && /2 \/ 2/.test(g.secs[0]), `${kept.join(',')} · ${g.secs[0]}`);
+  const bedNa = await P.locator('[data-lncna="rc.bed"]').count();
+  if (!bedNa) await tap(P, '[data-lnc="rc.bed.0"]');
+  await tap(P, '[data-lncsame="1"]');
+  g = await dlg(P);
+  rec('②-3 다 채우면 [✔ 청소 완료] 켜짐 · "모두 기록했습니다"', g.dis === false && /모두 기록했습니다/.test(g.why), `${g.end} · ${g.why}`);
+  await tap(P, '[data-workend]'); await P.waitForTimeout(800);
+  d0 = await svcDoc(P, S1);
+  rec('③ [청소 완료] 1번 = 완료 + 린넨(센 값 · 회수와 같음) + 인스펙이 한 기록에', d0 && d0.done && d0.done.lnc && d0.done.lnc.m === 'same' && d0.done.large === 2 && d0.insp && d0.insp.kind === 'stay' && d0.insp.n === 2, JSON.stringify(d0 && { done: !!d0.done, lnc: d0.done && d0.done.lnc, insp: d0.insp && d0.insp.n }));
+
+  // ④ 퇴실 방
+  taps = 0;
+  await tap(P, `[data-fsrow="${O1}"] .fsgo`); await P.waitForTimeout(500);
+  g = await dlg(P);
+  rec('④-1 퇴실 방 [▶ 시작] → 같은 창 · 청소 시작 때 항목 포함 3항목 · 단추 [✔ 청소 완료 → 입실 가능]', g.open && /0 \/ 3/.test(g.secs[0]) && /입실 가능/.test(g.end) && g.dis === true, `${g.secs.join(' | ')} · ${g.end}`);
+  await ans('ok', '가짜 현관 확인'); await ans('ok', '가짜 이전 손님 물건 유무'); await ans('ok', '가짜 수건 채움');
+  for (const k of ['large', 'small', 'bed']) { if (await P.locator(`[data-lnc="rc.${k}.2"]`).count()) await tap(P, `[data-lnc="rc.${k}.2"]`); }
+  await tap(P, '[data-lncsame="1"]');
+  const hts = await P.evaluate(() => [...document.querySelectorAll('#dlg .ipb button, #dlg .wkend, #dlg [data-lncsame]')].map(x => Math.round(x.getBoundingClientRect().height)));
+  rec('⑥-1 휴대폰: 단추 높이 44px 이상 · 가로 넘침 없음', Math.min(...hts) >= 44 && !(await P.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), `가장 낮은 단추 ${Math.min(...hts)}px`);
+  await tap(P, '[data-workend]'); await P.waitForTimeout(1200);
+  d0 = await svcDoc(P, O1);
+  rec('④-2 [✔ 청소 완료 → 입실 가능] 1번 = 청소 끝 + 입실 가능 + 린넨(청소 끝 도장) + 인스펙(out · 3항목)', d0 && d0.start && d0.cleaned && d0.done && d0.cleaned.lnc && d0.insp && d0.insp.kind === 'out' && d0.insp.n === 3, JSON.stringify(d0 && { cleaned: !!d0.cleaned, done: !!d0.done, lnc: d0.cleaned && d0.cleaned.lnc, insp: d0.insp && d0.insp.n }));
+  rec('⑤ 누른 횟수(퇴실 방, 3항목): 시작 1 + 항목 3 + 수건 4 + 완료 1 = 9번(창 하나)', taps === 9, `${taps}번`);
+  rec('⑥-2 화면 오류 없음 · 서버 규칙 흉내 거절 0건', errs(mb.log).length === 0 && errs(log).length === 0 && (await P.evaluate(() => (window.__guardViol || []).length)) === 0, errs(mb.log).concat(errs(log)).slice(0, 2).join(' | '));
+  await b.close();
+  const fail = R.filter(x => !x).length;
+  console.log(`\n청소 작업 화면 시험: ${R.length}항목 중 통과 ${R.length - fail} · 실패 ${fail}`);
+  process.exit(fail ? 1 : 0);
+})().catch(e => { console.log('[FAIL] 시험 중단 — ' + (e && e.stack || e)); process.exit(1); });

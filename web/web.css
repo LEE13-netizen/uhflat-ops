@@ -2296,3 +2296,4 @@ table.ct td.ctmemoc .ctx{margin:0 0 2px}
 /* 2026-12-12 청소 작업 화면(인스펙 · 수건 · 완료 한 화면) */
 .wksec{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
 .wksec>h4{margin:0 0 6px;font-size:16px}
+.wksec .btn.sm{min-height:44px}   /* 작업 화면은 휴대폰 한 손 — [회수와 같음] · [넣었음] 같은 작은 단추도 44px */

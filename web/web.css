@@ -2281,3 +2281,9 @@ table.ct .noteoff{font-size:12px;color:var(--muted);margin-right:2px}
 table.ct .notex,table.ct .ctnc .lnk,.ctnm .lnk{min-height:44px;padding:0 8px}
 .ctnm{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap}
 .ctnote [data-svcb]{min-height:44px}
+/* [web] 2026-12-12 결정 193 = 가: 요청 시간 칸은 시각만 좁게, 요청 글 · 고정 메모 · 청소 요청 메모는 넓은 메모 칸 하나에 */
+table.ct th.ctreqc,table.ct td.ctreqc{width:1%;white-space:nowrap}
+table.ct th.ctmemoc{min-width:16em}
+table.ct td.ctmemoc{min-width:16em}
+table.ct td.ctmemoc .ctmemo{max-width:28em}
+table.ct td.ctmemoc .ctx{margin:0 0 2px}

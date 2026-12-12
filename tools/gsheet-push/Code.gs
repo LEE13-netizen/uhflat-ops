@@ -455,6 +455,30 @@ function makeTick_(secret) {
   console.log('만들기: 「' + r.name + '」 본관 ' + r.main + ' · 신관 ' + r.annex + ' · 넘긴 전체재실 ' + r.carried + ' · 색 ' + pc + ' · 연락처 ' + ct);
   return '만들기: 만듦(본관 ' + r.main + ' · 신관 ' + r.annex + ')';
 }
+// ---- 시험 DB에서 만들기 한 번(DB 규칙 0064 실경로 확인 — 2026-12-13 Ops 5기 요청) ----
+//   대표가 편집기에서 1번 실행. 보낼 곳 = 시험 DB(staging) 고정 — 운영(prod)을 부르지 않는다. 시간 제한 없음. MAKE_DONE · 01:00 makeTick_에 영향 없음.
+//   쓰는 곳 = 서버가 준 시험 폴더의 「자동 생성 시험 날짜」 새 복사본만. 실제 청소표 폴더 · 「MMDD 청소표」 · test.ver 이름에는 쓰지 않는다
+//   (그날 · 전날 파일 목록을 보내지 않아 서버가 실제 폴더를 고를 수 없음 + 받은 이름 확인).
+//   연락처 넣기(189) · 연락수단 정렬(192)은 하지 않는다(예약표 해석이 운영 서버에 묻기 때문). 확인할 것 = 서버 make 단계가 OPS 자료(0064 함수)를 읽는지 · made 기록.
+//   서버가 만들 차례로 보려면 시험 DB의 clean_make에 그 날짜 요청 줄(wait 또는 retry)이 있어야 한다(Ops가 준비).
+function makeNowStaging() {
+  var secret = P.getProperty('SYNC_SECRET');
+  if (!secret) throw new Error('setup을 먼저 실행하세요');
+  var url = OPS_URLS.staging, date = new Date(Date.now() + 2 * 3600e3 + 864e5).toISOString().slice(0, 10);   // 서버 targetDate와 같음
+  var r = post_(url, secret, { step: 'make', date: date, files: [], yfiles: [], chains: {} });
+  if (!r || r.status !== 'go') { console.log('시험 DB 만들기(' + date + '): ' + (r && r.status) + (r && r.code ? '(' + r.code + ')' : '') + ' — Ops에 이 줄을 보내 주세요'); return; }
+  var name = String(r.name || '').trim();
+  if (!r.test || !r.folder || r.date !== date || name.indexOf(MAKE_TEST_PREFIX) !== 0 || /^\d{4} 청소표$/.test(name)) {
+    post_(url, secret, { step: 'makefail', date: date, code: 'script' }); console.log('시험 DB 만들기: 서버가 시험 폴더 · 시험 이름을 주지 않아 만들지 않음'); return; }
+  var c = copyClear_(r.template, r.folder, name.slice(0, 100));
+  if (!c.id) { post_(url, secret, { step: 'makefail', date: date, code: c.code === 403 || c.code === 404 ? 'gperm' : 'google' }); console.log('시험 DB 만들기: ' + c.line); return; }
+  var data = (r.writes || []).map(function (w) { return { range: w.range, values: w.values }; })
+    .concat([{ range: "'청소표(본관)'!C2", values: [[r.serial]] }, { range: "'청소표(신관)'!B2", values: [[r.serial]] }]);
+  var wr = UrlFetchApp.fetch('https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(c.id) + '/values:batchUpdate', { method: 'post', contentType: 'application/json', payload: JSON.stringify({ valueInputOption: 'RAW', data: data }), headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+  if (wr.getResponseCode() !== 200) { post_(url, secret, { step: 'makefail', date: date, code: 'google' }); console.log('시험 DB 만들기: 값 쓰기 ' + wr.getResponseCode()); return; }
+  post_(url, secret, { step: 'made', date: date, name: name, main: r.main, annex: r.annex, resv_at: r.resv_at });
+  console.log('시험 DB 만들기: 「' + name + '」 본관 ' + r.main + ' · 신관 ' + r.annex + ' · 넘긴 전체재실 ' + r.carried + ' · 준비완료 ' + r.ready + ' — Ops에 이 줄을 보내 주세요');
+}
 // ---- 서버 덜 부르기(2026-12-10, 하루 실행 한도 90분 — Ops 지시 A · 대표 결정 172) ----
 //   A: 드라이브에서 본 파일(id · 수정 시각)이 지난번과 같고 마지막으로 서버에 알린 지 8분이 안 됐으면 OPS 서버를 부르지 않는다.
 //      5분 실행이므로 실제로는 약 10분마다 1번 부른다 → 서버의 "마지막 성공"이 화면 멈춤 경고(청소표 75분 · 예약표 30분) 안에 머문다. 청소표는 175 뒤 정시마다 1번이라 그때마다 알림.

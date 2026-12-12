@@ -123,7 +123,7 @@ function world(opt) {
     },
   };
   const names = ['PropertiesService', 'CacheService', 'LockService', 'Utilities', 'ScriptApp', 'console', 'UrlFetchApp', 'Date'];
-  const api = new Function(...names, src + '\nreturn { setup, sync, useProd, stagingOff, status, newSecret, measureResv, measureResv2, resvOn, resvOff, syncResv, resvUseProd, resvStagingOff, testContacts, testCopy, compareContacts, compareFormats, sortByVia_, syncNow };')(...names.map(n => W[n]));
+  const api = new Function(...names, src + '\nreturn { setup, sync, useProd, stagingOff, status, newSecret, measureResv, measureResv2, resvOn, resvOff, syncResv, resvUseProd, resvStagingOff, testContacts, testCopy, compareContacts, compareFormats, sortByVia_, syncNow, makeNowStaging };')(...names.map(n => W[n]));
   return Object.assign(W, api);
 }
 
@@ -132,17 +132,18 @@ ok(JSON.stringify(man.oauthScopes.slice().sort()) === JSON.stringify(['https://w
 //   그 밖의 post는 OPS 서버로 보내는 post_ 하나뿐. 새 쓰기 함수(01:00 만들기 단계 등)를 넣으면 이 목록을 함께 고치며 검토한다.
 { const L = src.split('\n'), bad = [];
   let fn = '';
-  const WR = ['fillContacts_', 'copyClear_', 'paintRows_', 'makeTick_', 'post_', 'postRaw_'];   // 구글 쓰기가 허락된 함수(2026-12-12: 01:00 만들기 단계 makeTick_ · 공용 copyClear_ · fillContacts_)
+  const WR = ['fillContacts_', 'copyClear_', 'paintRows_', 'makeTick_', 'makeNowStaging', 'post_', 'postRaw_'];   // 구글 쓰기가 허락된 함수(2026-12-12: 01:00 만들기 단계 makeTick_ · 공용 copyClear_ · fillContacts_)
   L.forEach((l, i) => { const m = /^function ([A-Za-z0-9_]+)/.exec(l); if (m) fn = m[1];
     if (/method:\s*'(post|patch|put|delete)'/.test(l) && !WR.includes(fn)) bad.push(fn + ':' + (i + 1)); });
   ok(!bad.length, '구글 쓰기 호출은 ' + WR.join(' · ') + '에만: ' + (bad.join(', ') || '없음'));
   const part = (a, b) => src.slice(src.indexOf('function ' + a + '('), src.indexOf(b));
-  const tc = part('testContacts', 'function fillContacts_('), fc = part('fillContacts_', '// ---- 시험: 01:00'), cc = part('copyClear_', '// ---- 줄 색 다시 칠하기'), pr = part('paintRows_', '// ---- 01:00 내일 청소표'), mk = part('makeTick_', '// ---- 서버 덜 부르기');
+  const tc = part('testContacts', 'function fillContacts_('), fc = part('fillContacts_', '// ---- 시험: 01:00'), cc = part('copyClear_', '// ---- 줄 색 다시 칠하기'), pr = part('paintRows_', '// ---- 01:00 내일 청소표'), mk = part('makeTick_', '// ---- 시험 DB에서 만들기 한 번'), ms = part('makeNowStaging', '// ---- 서버 덜 부르기');
   ok(/indexOf\(MAKE_TEST_PREFIX\) === 0/.test(tc) && /\^\\d\{4\} 청소표\$/.test(tc) && /fillContacts_\(f\.id, /.test(tc) && /encodeURIComponent\(fileId\)/.test(fc) && !/encodeURIComponent\((?!fileId|r\))[^)]*\)\s*\+\s*'\/values:batchUpdate/.test(fc), 'testContacts: 쓰는 파일 = 이름이 "자동 생성 시험 "으로 시작 · "MMDD 청소표" 꼴 아님인 파일만(fillContacts_는 받은 파일에만)');
   const enc = (cc.match(/encodeURIComponent\(([^)]*)\)/g) || []).map(x => x.slice(19, -1)), srcUse = cc.match(/encodeURIComponent\(srcId\)[^;]*/g) || [];
   ok(enc.every(x => x === 'id' || x === 'srcId' || x === 'r') && srcUse.length === 1 && /\/copy\?/.test(srcUse[0]), 'copyClear_: 원본(srcId)은 복사 원본으로만, 지우기 · 휴지통은 방금 만든 복사본(id)만: ' + enc.join(','));
   ok((pr.match(/encodeURIComponent\(([^)]*)\)/g) || []).every(x => x === 'encodeURIComponent(fileId)' || /sheetId,title/.test(x)) && /paintRows_\(c\.id, /.test(mk), 'paintRows_: 받은 파일(makeTick_이 방금 만든 복사본 c.id)에만 색을 칠함');
-  ok(/if \(!r\.test \|\| !r\.folder/.test(mk) && /copyClear_\(r\.template, r\.folder,/.test(mk) && (mk.match(/encodeURIComponent\(([^)]*)\)/g) || []).every(x => x === 'encodeURIComponent(c.id)') && /fillContacts_\(c\.id, /.test(mk), 'makeTick_: 시험 폴더(서버가 준 것)에만 만들고, 값 · 연락처는 방금 만든 복사본(c.id)에만 — 실제 폴더 만들기는 꺼 둠(결정 185)'); }
+  ok(/if \(!r\.test \|\| !r\.folder/.test(mk) && /copyClear_\(r\.template, r\.folder,/.test(mk) && (mk.match(/encodeURIComponent\(([^)]*)\)/g) || []).every(x => x === 'encodeURIComponent(c.id)') && /fillContacts_\(c\.id, /.test(mk), 'makeTick_: 시험 폴더(서버가 준 것)에만 만들고, 값 · 연락처는 방금 만든 복사본(c.id)에만 — 실제 폴더 만들기는 꺼 둠(결정 185)');
+  ok(!/OPS_URLS\.prod|RESV_URLS|resvStays_|fillContacts_|MAKE_DONE|targets/.test(ms) && /OPS_URLS\.staging/.test(ms) && /yfiles: \[\]/.test(ms) && (ms.match(/encodeURIComponent\(([^)]*)\)/g) || []).every(x => x === 'encodeURIComponent(c.id)'), 'makeNowStaging(0064 시험): 코드에 운영 주소 · 예약표 서버 · MAKE_DONE 없음, 전날 파일 목록 안 보냄, 값은 방금 만든 복사본에만'); }
 ok(!/supabase\.co\/(rest|auth)|service_role|SYNC_SECRET\s*=\s*['"][0-9a-f]{16}/i.test(src), '스크립트에 비밀 · DB 직접 주소 없음(서버 함수 주소만)');
 
 let w = world();
@@ -320,6 +321,20 @@ w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff
   ok(r2.ops.some(o => o.b.step === 'makefail' && o.b.code === 'gperm') && !r2.ops.some(o => o.b.step === 'made') && r2.props.MAKE_DONE !== '2026-12-12', '복사 권한 오류 → makefail(gperm) · 다음 실행에 다시');
   const r3 = world({ cp: 'ok', mk: go }); r3.setup(); r3.stagingOff(); r3.now = K('2026-12-12T00:40:00'); r3.sync(); ok(!r3.ops.some(o => o.b.step === 'make'), '01:00 전에는 만들기 확인 안 함');
   const r4 = world({ cp: 'ok', mk: go }); r4.setup(); r4.now = K('2026-12-12T01:02:00'); r4.sync(); ok(!r4.ops.some(o => o.b.step === 'make'), '운영으로 보내지 않는 판(시험 DB만)은 만들기 안 함'); }
+// ---- makeNowStaging(DB 규칙 0064 시험 DB 실경로 확인, 2026-12-13 Ops 5기): staging만 · 시험 폴더만 · MAKE_DONE 영향 0 · 시간 제한 없음 ----
+{ const K = s => Date.parse(s + '+09:00'), PROD = /vtlzettgvppkjrvipvyj/;
+  const go = b => ({ status: 'go', date: b.date, test: true, folder: 'TF', template: 'TPL', name: '자동 생성 시험 ' + b.date, serial: 46369, main: 2, annex: 1, carried: 0, ready: 0,
+    writes: [{ range: "'청소표(본관)'!B13:I13", values: [['당일', 1, 2, 'A', 208, 'B(2인실)', '객실청소', '']] }] });
+  const s = world({ cp: 'ok', mk: go }); s.setup(); s.useProd(); s.props.MAKE_DONE = '2026-12-01'; s.now = K('2026-12-13T14:10:00'); s.makeNowStaging();
+  const mk = s.ops.find(o => o.b.step === 'make'), made = s.ops.find(o => o.b.step === 'made'), cpy = (s.cp || []).find(x => /\/copy\?/.test(x.url)), cb = cpy && JSON.parse(cpy.body);
+  ok(mk && mk.b.date === '2026-12-14' && mk.b.files.length === 0 && mk.b.yfiles.length === 0 && s.ops.length && s.ops.every(o => /vgdavojjtfchdlfzngtk/.test(o.url) && !PROD.test(o.url) && !/gsheet-resv/.test(o.url)), '0064 시험: 낮 14시에도 실행(시간 제한 없음) · 서버는 시험 DB만(운영 · 예약표 서버 안 부름) · 그날 · 전날 파일 목록 안 보냄');
+  ok(cpy && /files\/TPL\/copy/.test(cpy.url) && cb.parents[0] === 'TF' && cb.name === '자동 생성 시험 2026-12-14' && made && made.b.main === 2 && s.props.MAKE_DONE === '2026-12-01' && /시험 DB 만들기: 「자동 생성 시험 2026-12-14」/.test(s.log.slice(-1)[0]), '0064 시험: 시험 폴더에 「자동 생성 시험 날짜」만 → made 보냄 · MAKE_DONE 그대로(01:00 makeTick_ 영향 0)');
+  ok(!s.cp.some(x => x.method !== 'get' && !/supabase\.co/.test(x.url) && !/(\/copy\?|C1\/values)/.test(x.url)) && !s.google.some(g => /RS|예약표/.test(decodeURIComponent(g.url))), '0064 시험: 구글에 쓰는 곳 = 복사 요청 · 방금 만든 복사본(C1)뿐 · 예약표 안 읽음(연락처 넣기 없음)');
+  [b => Object.assign(go(b), { test: false, folder: '', name: '1214 청소표' }), b => Object.assign(go(b), { folder: 'M12', name: '01:00 기준 청소표 자동제작 test.ver' }), b => Object.assign(go(b), { name: '1214 청소표' })].forEach((f, i) => {
+    const x = world({ cp: 'ok', mk: f }); x.setup(); x.now = K('2026-12-13T14:10:00'); x.makeNowStaging();
+    ok(!(x.cp || []).some(q => /\/copy\?/.test(q.url)) && x.ops.some(o => o.b.step === 'makefail') && !x.ops.some(o => PROD.test(o.url)), '0064 시험: 서버가 실제 폴더 · 「MMDD 청소표」 · test.ver 이름을 주면 만들지 않음(' + (i + 1) + ')'); });
+  const n = world({ cp: 'ok', mk: () => ({ status: 'retry', code: 'stale' }) }); n.setup(); n.now = K('2026-12-13T14:10:00'); n.makeNowStaging();
+  ok(!(n.cp || []).some(q => /\/copy\?/.test(q.url)) && /retry\(stale\)/.test(n.log.slice(-1)[0]), '0064 시험: 서버가 만들 차례 아님(retry 등) → 아무것도 안 만들고 이유 한 줄'); }
 // ---- compareContacts(2026-12-12): 시험 파일 ↔ 실제 청소표 연락처 — 읽기만 · 건수만 ----
 { const H = ['', '', '청소기준', 'UH기준', '동', '호수', '객실구분', '청소', '', '', '', '', '피난도', '안마의자커버', '에어컨 리모컨', '연락처', '연락수단', '발송확인'];
   const w = world({ cc: { T1: { no: [['201'], ['202'], ['203'], ['204']], ct: [['010-1234-5678', '왓츠앱'], ['+44 20 7946 0958', ''], [''], ['010-1111-2222']] },

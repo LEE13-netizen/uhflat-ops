@@ -33,10 +33,31 @@ function world(opt) {
       fetch(url, o) {
         o = o || {};
         const res = (code, body) => ({ getResponseCode: () => code, getContentText: () => JSON.stringify(body) });
+        if (opt.cf) {   // compareFormats: 시험 파일 T1 · 실제 R1(본관만 자료)
+          const du = decodeURIComponent(url);
+          if (/drive\/v3\/files\?/.test(url) && du.includes('자동 생성 시험')) return res(200, { files: [{ id: 'T1', name: '자동 생성 시험 2026-12-12 (색)' }] });
+          if (/drive\/v3\/files\?/.test(url)) return res(200, { files: [{ id: 'R1', name: '1212 청소표' }] });
+          const id = (/spreadsheets\/([^/?]+)\?/.exec(url) || [])[1];
+          return res(200, { sheets: [{ data: [{ rowData: du.includes('본관') ? opt.cf[id] : [] }] }] });
+        }
+        if (opt.cc) {   // compareContacts: 시험 파일 T1(본관만 자료) · 실제 R1
+          const du = decodeURIComponent(url);
+          if (/drive\/v3\/files\?/.test(url) && du.includes('자동 생성 시험')) return res(200, { files: [{ id: 'T1', name: '자동 생성 시험 2026-12-12 (연락처 시험)' }] });
+          if (/drive\/v3\/files\?/.test(url)) return res(200, { files: [{ id: 'R1', name: '1212 청소표' }] });
+          const id = (/spreadsheets\/([^/]+)\//.exec(url) || [])[1], sh = opt.cc[id], main = du.includes('본관');
+          if (/A12:T12/.test(du)) return res(200, { values: [opt.ccHead] });
+          if (/!F13:F300/.test(du)) return res(200, { values: main ? sh.no : [] });
+          if (/!D13:D300/.test(du)) return res(200, { values: [] });
+          if (/!P13:Q300/.test(du)) return res(200, { values: main ? sh.ct : [] });
+        }
         if (opt.cp) {   // testCopy(2026-12-11 설계 5-1): 실제 청소표 → 시험 폴더 복사 → 13행 아래 지우기
           const du = decodeURIComponent(url); (W.cp = W.cp || []).push({ url: du, method: o.method || 'get', body: o.payload });
           if (/drive\/v3\/files\?/.test(url) && du.includes('자동 생성 시험')) return res(200, { files: [{ id: 'T1', name: '자동 생성 시험 2026-12-09 (색 포함)', parents: ['TF'] }] });
           if (/drive\/v3\/files\?/.test(url)) return res(200, { files: [{ id: 'X0', name: '1209 청소표 사본', parents: ['P'] }, { id: 'R1', name: '1209 청소표', parents: ['P'] }] });
+          if (/drive\/v3\/files\/[^/?]+\?fields=parents/.test(url)) return res(200, { parents: ['TOP'] });
+          if (/values:batchUpdate/.test(url)) { W.bu = JSON.parse(o.payload); return res(200, {}); }
+          if (/spreadsheets\/C1\?fields=/.test(url)) return res(200, { sheets: [{ properties: { sheetId: 11, title: '청소표(본관)' } }, { properties: { sheetId: 22, title: '청소표(신관)' } }] });
+          if (/spreadsheets\/C1:batchUpdate/.test(url)) { W.paint = JSON.parse(o.payload); return res(200, {}); }
           if (/\/copy\?/.test(url)) return opt.cp === 'deny' ? res(404, { error: { errors: [{ reason: 'notFound' }] } }) : res(200, { id: 'C1' });
           if (/values:batchClear/.test(url)) return res(200, {});
           if (/values:batchGet/.test(url)) return res(200, { valueRanges: [{ values: opt.cp === 'left' ? [['010-0000-0000']] : [] }] });
@@ -49,6 +70,8 @@ function world(opt) {
           if (b.step === 'file') return res(200, opt.nochange || (opt.seenMod && W.seen === W.fileMod) ? { status: 'nochange' } : { status: 'need', fileId: 'F1', ranges: { head: ["'청소표(본관)'!A12:R12"], data: ["'청소표(본관)'!A1:F5", "'청소표(본관)'!C13:L700"] } });
           if (b.step === 'data') { W.seen = W.fileMod; return res(200, { status: 'ok' }); }
           if (b.step === 'fail') return res(200, { status: 'fail', code: b.code });
+          if (b.step === 'make') return res(200, opt.mk ? opt.mk(b) : { status: 'none' });
+          if (b.step === 'made' || b.step === 'makefail') return res(200, { status: 'ok' });
         }
         if (/gsheet-resv/.test(url)) {
           const b = JSON.parse(o.payload); W.ops.push({ url, b, secret: o.headers['x-sync-secret'], method: o.method, raw: o.payload });
@@ -99,7 +122,7 @@ function world(opt) {
     },
   };
   const names = ['PropertiesService', 'CacheService', 'LockService', 'Utilities', 'ScriptApp', 'console', 'UrlFetchApp', 'Date'];
-  const api = new Function(...names, src + '\nreturn { setup, sync, useProd, stagingOff, status, newSecret, measureResv, measureResv2, resvOn, resvOff, syncResv, resvUseProd, resvStagingOff, testContacts, testCopy };')(...names.map(n => W[n]));
+  const api = new Function(...names, src + '\nreturn { setup, sync, useProd, stagingOff, status, newSecret, measureResv, measureResv2, resvOn, resvOff, syncResv, resvUseProd, resvStagingOff, testContacts, testCopy, compareContacts, compareFormats, sortByVia_, syncNow };')(...names.map(n => W[n]));
   return Object.assign(W, api);
 }
 
@@ -108,13 +131,17 @@ ok(JSON.stringify(man.oauthScopes.slice().sort()) === JSON.stringify(['https://w
 //   그 밖의 post는 OPS 서버로 보내는 post_ 하나뿐. 새 쓰기 함수(01:00 만들기 단계 등)를 넣으면 이 목록을 함께 고치며 검토한다.
 { const L = src.split('\n'), bad = [];
   let fn = '';
+  const WR = ['fillContacts_', 'copyClear_', 'paintRows_', 'makeTick_', 'post_', 'postRaw_'];   // 구글 쓰기가 허락된 함수(2026-12-12: 01:00 만들기 단계 makeTick_ · 공용 copyClear_ · fillContacts_)
   L.forEach((l, i) => { const m = /^function ([A-Za-z0-9_]+)/.exec(l); if (m) fn = m[1];
-    if (/method:\s*'(post|patch|put|delete)'/.test(l) && !['testContacts', 'testCopy', 'post_', 'postRaw_'].includes(fn)) bad.push(fn + ':' + (i + 1)); });
-  ok(!bad.length, '구글 쓰기 호출은 testContacts · testCopy(+ OPS 서버 post_)에만: ' + (bad.join(', ') || '없음'));
-  const tc = src.slice(src.indexOf('function testContacts('), src.indexOf('function testCopy(')), cp = src.slice(src.indexOf('function testCopy('), src.indexOf('// ---- 서버 덜 부르기'));
-  ok(/indexOf\(MAKE_TEST_PREFIX\) === 0/.test(tc) && /\^\\d\{4\} 청소표\$/.test(tc) && /encodeURIComponent\(f\.id\)/.test(tc), 'testContacts: 쓰는 파일 = 이름이 "자동 생성 시험 "으로 시작 · "MMDD 청소표" 꼴 아님인 파일만');
-  const enc = (cp.match(/encodeURIComponent\(([^)]*)\)/g) || []).map(x => x.slice(19, -1)), srcUse = cp.match(/encodeURIComponent\(src\.id\)[^;]*/g) || [];
-  ok(enc.every(x => x === 'id' || x === 'src.id' || x === 'r') && srcUse.length === 1 && /\/copy\?/.test(srcUse[0]), 'testCopy: 원본(src)은 복사 원본으로만, 지우기 · 휴지통은 방금 만든 복사본(id)만: ' + enc.join(',')); }
+    if (/method:\s*'(post|patch|put|delete)'/.test(l) && !WR.includes(fn)) bad.push(fn + ':' + (i + 1)); });
+  ok(!bad.length, '구글 쓰기 호출은 ' + WR.join(' · ') + '에만: ' + (bad.join(', ') || '없음'));
+  const part = (a, b) => src.slice(src.indexOf('function ' + a + '('), src.indexOf(b));
+  const tc = part('testContacts', 'function fillContacts_('), fc = part('fillContacts_', '// ---- 시험: 01:00'), cc = part('copyClear_', '// ---- 줄 색 다시 칠하기'), pr = part('paintRows_', '// ---- 01:00 내일 청소표'), mk = part('makeTick_', '// ---- 서버 덜 부르기');
+  ok(/indexOf\(MAKE_TEST_PREFIX\) === 0/.test(tc) && /\^\\d\{4\} 청소표\$/.test(tc) && /fillContacts_\(f\.id, /.test(tc) && /encodeURIComponent\(fileId\)/.test(fc) && !/encodeURIComponent\((?!fileId|r\))[^)]*\)\s*\+\s*'\/values:batchUpdate/.test(fc), 'testContacts: 쓰는 파일 = 이름이 "자동 생성 시험 "으로 시작 · "MMDD 청소표" 꼴 아님인 파일만(fillContacts_는 받은 파일에만)');
+  const enc = (cc.match(/encodeURIComponent\(([^)]*)\)/g) || []).map(x => x.slice(19, -1)), srcUse = cc.match(/encodeURIComponent\(srcId\)[^;]*/g) || [];
+  ok(enc.every(x => x === 'id' || x === 'srcId' || x === 'r') && srcUse.length === 1 && /\/copy\?/.test(srcUse[0]), 'copyClear_: 원본(srcId)은 복사 원본으로만, 지우기 · 휴지통은 방금 만든 복사본(id)만: ' + enc.join(','));
+  ok((pr.match(/encodeURIComponent\(([^)]*)\)/g) || []).every(x => x === 'encodeURIComponent(fileId)' || /sheetId,title/.test(x)) && /paintRows_\(c\.id, /.test(mk), 'paintRows_: 받은 파일(makeTick_이 방금 만든 복사본 c.id)에만 색을 칠함');
+  ok(/if \(!r\.test \|\| !r\.folder/.test(mk) && /copyClear_\(r\.template, r\.folder,/.test(mk) && (mk.match(/encodeURIComponent\(([^)]*)\)/g) || []).every(x => x === 'encodeURIComponent(c.id)') && /fillContacts_\(c\.id, /.test(mk), 'makeTick_: 시험 폴더(서버가 준 것)에만 만들고, 값 · 연락처는 방금 만든 복사본(c.id)에만 — 실제 폴더 만들기는 꺼 둠(결정 185)'); }
 ok(!/supabase\.co\/(rest|auth)|service_role|SYNC_SECRET\s*=\s*['"][0-9a-f]{16}/i.test(src), '스크립트에 비밀 · DB 직접 주소 없음(서버 함수 주소만)');
 
 let w = world();
@@ -207,7 +234,7 @@ w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff
 // ---- 2026-12-10 서버 덜 부르기(A) · 새벽 1번(대표 결정 172) ----
 {
   const K = iso => Date.parse(iso + '+09:00'), steps = w => w.ops.map(o => o.b.step).join(','), clr = w => { w.ops.length = 0; w.google.length = 0; };
-  let v = world({ seenMod: true }); v.setup(); v.stagingOff(); v.now = K('2026-12-09T10:00:00'); v.fileMod = 'm1';
+  let v = world({ seenMod: true }); v.setup(); v.stagingOff(); v.now = K('2026-12-09T08:00:00'); v.fileMod = 'm1';
   v.sync(); ok(steps(v) === 'plan,file,data', 'A: 처음 · 바뀐 파일 → 평소처럼 plan → file → data');
   clr(v); v.now += 5 * 60e3; v.sync();
   ok(steps(v) === '' && v.google.length === 0 && /이번 시간 확인함/.test(v.props.LAST), '175: 낮 같은 시간 안 두 번째 실행 → 구글 · 서버 모두 부르지 않음(정시마다 1번)');
@@ -219,9 +246,9 @@ w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff
   clr(v); v.now = K('2026-12-09T21:00:10'); v.sync(); ok(steps(v) === 'file,data', '175: 21시 정시 확인은 함(07~22시)');
   v.props.CLEAN_SLOT = ''; clr(v); v.now += 60e3; v.sync(); ok(steps(v) === '' && v.google.length === 1 && /서버 안 부름/.test(v.props.LAST), 'A: (같은 시간에 다시 돌아도) 파일 그대로 · 8분 안 → 드라이브 1번만, 서버 안 부름');
   clr(v); v.now = K('2026-12-10T10:00:00'); v.sync(); ok(steps(v).startsWith('plan,'), 'A: 서울 날짜가 바뀌면 검색식(plan)을 다시 물음');
-  v = world(); v.setup(); v.now = K('2026-12-09T10:00:00'); v.useProd(); v.sync(); clr(v); v.now += 60e3; v.sync();
+  v = world(); v.setup(); v.now = K('2026-12-09T08:00:00'); v.useProd(); v.sync(); clr(v); v.now += 60e3; v.sync();
   ok(steps(v) === '', 'A: 두 곳(시험 · 운영) 모두 성공했을 때만 쉼');
-  v = world({ ops401: true }); v.setup(); v.now = K('2026-12-09T10:00:00'); try { v.sync(); } catch (e) {} clr(v); v.now += 5 * 60e3; try { v.sync(); } catch (e) {}
+  v = world({ ops401: true }); v.setup(); v.now = K('2026-12-09T08:00:00'); try { v.sync(); } catch (e) {} clr(v); v.now += 5 * 60e3; try { v.sync(); } catch (e) {}
   ok(steps(v) === '' && /실패 뒤 15분/.test(v.props.LAST), '175: 낮에 실패하면 15분 기다렸다 다시(5분마다 실패를 되풀이하지 않음)');
   clr(v); v.now += 11 * 60e3; try { v.sync(); } catch (e) {}
   ok(steps(v) === 'plan' && (v.props.CLEAN_QUIET || 'null') === 'null' && v.props.CLEAN_PLAN === 'null', 'A: 실패하면 기억하지 않음 — 다시 돌 때 처음부터(검색식도 다시)');
@@ -229,7 +256,9 @@ w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff
   v = world({ seenMod: true, fileName: '1210 청소표' }); v.setup(); v.stagingOff(); v.fileMod = 'n1'; v.now = K('2026-12-10T00:05:00');
   v.sync(); ok(steps(v) === 'plan,file,data' && v.props.CLEAN_NIGHT === '2026-12-10', '172: 00:05 오늘 청소표(1210) 처음 반영 → 새벽 반영 표시');
   clr(v); v.now = K('2026-12-10T03:00:00'); v.fileMod = 'n2'; v.sync();
-  ok(steps(v) === '' && v.google.length === 0 && /07:00부터/.test(v.props.LAST), '172: 03:00 시트를 고쳐도 구글 · 서버 모두 부르지 않음');
+  ok(steps(v) === 'make' && v.google.length === 1 && v.props.MAKE_DONE === '2026-12-10' && /07:00부터/.test(v.props.LAST), '172 · 0056: 03:00 청소표는 부르지 않음 — 01:00 만들기 확인만 그 날짜 1번(드라이브 1 · 서버 make 1, 차례 아님 → 다시 묻지 않음)');
+  clr(v); v.now = K('2026-12-10T03:05:00'); v.sync();
+  ok(steps(v) === '' && v.google.length === 0, '172: 그다음 실행은 구글 · 서버 모두 부르지 않음');
   clr(v); v.now = K('2026-12-10T07:00:30'); v.sync(); ok(steps(v) === 'file,data', '172: 07:00 첫 실행에 새벽 사이 고친 것을 반영');
   clr(v); v.now = K('2026-12-10T07:06:00'); v.fileMod = 'n3'; v.sync(); ok(steps(v) === '', '175: 07:06은 같은 시간 — 다음 정시까지');
   clr(v); v.now = K('2026-12-10T08:00:20'); v.sync(); ok(steps(v) === 'file,data', '175: 08시 첫 실행에 반영(07:00 뒤 정시마다)');
@@ -249,7 +278,7 @@ w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff
   ok(!!w0 && w0.range === "'청소표(본관)'!P13:Q14" && w0.values[0][0] === '010-1234-5678' && w0.values[0][1] === '' && w0.values[1][0] === '', '시험 파일 본관: 그날 묵는 손님 번호를 연락처(P)에, 연락수단(Q)은 비움, 번호 없는 방은 빈칸: ' + JSON.stringify(t.bu && t.bu.data.map(d => d.range)));
   ok(!t.ops.some(x => /\d{3}-?\d{4}-?\d{4}/.test(x.raw || JSON.stringify(x.b))) && !t.log.join(' ').includes('1234-5678'), 'OPS 서버로 번호가 나가지 않음 · 로그에 번호 없음: ' + t.log.slice(-1)[0]);
   const t2 = world({ rv: true, tc: true, tcName: '1209 청소표' }); t2.setup(); t2.testContacts();
-  ok(/국내 1 · 해외 0/.test(t.log.slice(-1)[0]) && /없음 1/.test(t.log.slice(-1)[0]), '로그는 건수만(국내 · 해외 · 아이디 · 없음 · 수단): ' + t.log.slice(-1)[0]);
+  ok(/번호 1\(국내 1 · 해외 0 · 두 개 0\) · 아이디 0 · 메일 0 · 연락처 없음 0 · 공실 빈칸 1/.test(t.log.slice(-1)[0]), '로그는 건수만(번호 · 아이디 · 메일 · 연락처 없음 · 공실, 결정 191): ' + t.log.slice(-1)[0]);
   ok(!t2.bu, '이름이 "자동 생성 시험 "으로 시작하지 않으면 쓰지 않음(실제 청소표 보호)'); }
 // 청소표 · 예약표 연동(5분 실행)은 구글에 읽기만 한다 — 넓은 drive 권한이어도 쓰기 호출 0
 { const a = world(); a.setup(); a.useProd(); a.sync(); const b = world({ rv: true }); b.setup(); b.resvUseProd(); b.syncResv();
@@ -263,5 +292,55 @@ w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff
   ok(/남은 칸 0 — 01:00 자동 생성 가능/.test(t.log.slice(-1)[0]), '복사 시험: 성공 줄 ' + t.log.slice(-1)[0]);
   const d = world({ cp: 'deny' }); d.setup(); d.testCopy(); ok(/복사 실패 404 notFound/.test(d.log.slice(-1)[0]), '복사 시험: 복사가 안 되면 응답 번호 · 이유만 남김');
   const l = world({ cp: 'left' }); l.setup(); l.testCopy(); ok(/남은 칸 1 → 복사본 휴지통 200/.test(l.log.slice(-1)[0]) && l.cp.some(x => x.method === 'patch' && /C1/.test(x.url)) && !l.log.join(' ').includes('010-0000'), '복사 시험: 지운 뒤 값이 남으면 복사본을 휴지통으로 · 로그에 값 없음'); }
+// ---- 01:00 내일 청소표 자동 생성(0056 makeTick_, 결정 185 그림자 · 186 · 187 · 189) ----
+{ const K = s => Date.parse(s + '+09:00'), go = b => ({ status: 'go', date: b.date, test: true, folder: 'TF', template: 'Y1', name: '자동 생성 시험 ' + b.date, serial: 46368, main: 2, annex: 1, carried: 1,
+    writes: [{ range: "'청소표(본관)'!B13:I14", values: [['당일', 1, 2, 'A', 208, 'B(2인실)', '객실청소', ''], ['', 3, 4, 'A', 209, 'B(2인실)', '재실청소', '']] }, { range: "'청소표(신관)'!B13:D13", values: [['당일', 1, 307]] }, { range: "'청소표(신관)'!F13:H13", values: [['FS 4인', '객실청소', '']] }] });
+  let m = world({ cp: 'ok', mk: go }); m.setup(); m.stagingOff(); m.now = K('2026-12-12T01:02:00'); m.sync();
+  const mkB = m.ops.find(o => o.b.step === 'make'), made = m.ops.find(o => o.b.step === 'made');
+  const cpy = (m.cp || []).find(x => /\/copy\?/.test(x.url)), cb = cpy && JSON.parse(cpy.body);
+  ok(mkB && mkB.b.date === '2026-12-12' && /files\/Y1\/copy/.test(cpy.url) && cb.parents[0] === 'TF' && cb.name === '자동 생성 시험 2026-12-12', '01:02 만들기: 서버 make(대상 12/12) → 서버가 준 원본(전날 청소표)을 시험 폴더로 복사, 이름 "자동 생성 시험 날짜"');
+  const bu = m.bu && m.bu.data.map(d => d.range).join(' ');
+  ok(m.cp.some(x => /C1\/values:batchClear/.test(x.url)) && /'청소표\(본관\)'!B13:I14/.test(bu) && /'청소표\(본관\)'!C2/.test(bu) && /'청소표\(신관\)'!B2/.test(bu) && m.bu.data[3].values[0][0] === 46368, '복사본 13행 아래 지움 → 서버가 준 칸 · 날짜(본관 C2 · 신관 B2) 쓰기: ' + bu);
+  ok(made && made.b.main === 2 && made.b.annex === 1 && m.props.MAKE_DONE === '2026-12-12' && /만들기: 만듦/.test(m.props.LAST) && !JSON.stringify(m.ops).match(/010-|연락처 /), 'made(줄 수) 보냄 · 그 날짜 끝 표시 · 서버로 연락처 없음');
+  ok(!m.cp.some(x => x.method !== 'get' && !/supabase\.co/.test(x.url) && !/(\/copy\?|C1\/values|C1:batchUpdate|files\/C1\?)/.test(x.url)), '구글에 쓰는 곳 = 복사 요청 · 방금 만든 복사본(C1)뿐: ' + m.cp.filter(x => x.method !== 'get').map(x => x.url.replace(/https:\/\/[^/]+/, '').slice(0, 60)).join(' | '));
+  { const P = m.paint && m.paint.requests, uc = P && P.filter(q => q.updateCells), bg = (q, r, L) => q.updateCells.rows[r].values[L.charCodeAt(0) - 66].userEnteredFormat.backgroundColor;
+    const mainU = uc && uc.find(q => q.updateCells.range.sheetId === 11), annU = uc && uc.find(q => q.updateCells.range.sheetId === 22);
+    ok(P && P[0].repeatCell && P[0].repeatCell.range.endRowIndex === 300 && mainU && bg(mainU, 0, 'H').red === 0.812 && bg(mainU, 0, 'R') === null && bg(mainU, 1, 'H').red === 0.969 && bg(mainU, 1, 'R').red === 0.969 && bg(mainU, 0, 'C').red === 1 && bg(mainU, 0, 'J') === null && annU && bg(annU, 0, 'G').red === 0.812,
+      '줄 색 다시 칠하기: 13~300행 색 지움 → 청소 칸 종류별(객실 연파랑 · 재실 주황) · 발송확인 재실 · 전체만 주황 · C:G 흰 · 완료 칸 색 없음(전날 줄 색이 남지 않음)'); }
+  const n0 = m.ops.length; m.now = K('2026-12-12T01:07:00'); m.sync(); ok(!m.ops.slice(n0).some(o => o.b.step === 'make'), '같은 날짜는 다시 만들지 않음');
+  const r1 = world({ cp: 'ok', mk: b => Object.assign(go(b), { test: false, folder: '', name: '1212 청소표' }) }); r1.setup(); r1.stagingOff(); r1.now = K('2026-12-12T01:02:00'); r1.sync();
+  ok(!(r1.cp || []).some(x => /\/copy\?/.test(x.url)) && r1.ops.some(o => o.b.step === 'makefail') && /실제 폴더는 아직 꺼짐/.test(r1.props.LAST), '서버가 실제 폴더로 만들라고 해도 이 판에서는 만들지 않음(185 = 가 그림자만)');
+  const r2 = world({ cp: 'deny', mk: go }); r2.setup(); r2.stagingOff(); r2.now = K('2026-12-12T01:02:00'); r2.sync();
+  ok(r2.ops.some(o => o.b.step === 'makefail' && o.b.code === 'gperm') && !r2.ops.some(o => o.b.step === 'made') && r2.props.MAKE_DONE !== '2026-12-12', '복사 권한 오류 → makefail(gperm) · 다음 실행에 다시');
+  const r3 = world({ cp: 'ok', mk: go }); r3.setup(); r3.stagingOff(); r3.now = K('2026-12-12T00:40:00'); r3.sync(); ok(!r3.ops.some(o => o.b.step === 'make'), '01:00 전에는 만들기 확인 안 함');
+  const r4 = world({ cp: 'ok', mk: go }); r4.setup(); r4.now = K('2026-12-12T01:02:00'); r4.sync(); ok(!r4.ops.some(o => o.b.step === 'make'), '운영으로 보내지 않는 판(시험 DB만)은 만들기 안 함'); }
+// ---- compareContacts(2026-12-12): 시험 파일 ↔ 실제 청소표 연락처 — 읽기만 · 건수만 ----
+{ const H = ['', '', '청소기준', 'UH기준', '동', '호수', '객실구분', '청소', '', '', '', '', '피난도', '안마의자커버', '에어컨 리모컨', '연락처', '연락수단', '발송확인'];
+  const w = world({ cc: { T1: { no: [['201'], ['202'], ['203'], ['204']], ct: [['010-1234-5678', '왓츠앱'], ['+44 20 7946 0958', ''], [''], ['010-1111-2222']] },
+                          R1: { no: [['201'], ['202'], ['203'], ['204']], ct: [['010-1234-5678 / 010-9999-0000', '왓츠앱'], ['', ''], ['010-3333-4444'], ['010-5555-6666']] } }, ccHead: H });
+  w.setup(); w.compareContacts(); const L = w.log.slice(-1)[0] || '';
+  ok(/같은 방 4 · 주 번호 같음 1 · 순서만 다름\(다른 칸에 있음\) 0 · 다름 1 · 실제에만 번호 1 · 시험에만 번호 1 · 둘 다 없음 0 · 연락수단 둘 다 있음 1\(같음 1\)/.test(L) && !/1234|7946|3333/.test(w.log.join(' ')) && !w.google.some(g => g.method !== 'get'), 'compareContacts: 호수로 맞춰 건수만(번호 없음) · 구글에 쓰기 없음: ' + L); }
+// ---- compareFormats(2026-12-12): 보이는 색을 호수가 같은 줄끼리 칸별로 — 읽기만 · 건수만 ----
+{ const Y = { red: 1, green: 1 }, O = { red: 0.969, green: 0.792, blue: 0.675 }, row = (no, h) => ({ values: [{}, {}, {}, {}, { formattedValue: no }, {}, { effectiveFormat: { backgroundColor: h } }] });
+  const w = world({ cf: { T1: [row('201', Y), row('202', O)], R1: [row('201', Y), row('202', Y), row('203', O)] } }); w.setup(); w.compareFormats(); const L = w.log.slice(-1)[0] || '';
+  ok(/청소표\(본관\) 같은 호수 2 · 색 다른 줄 1\(H 1\)/.test(L) && !w.google.some(g => g.method !== 'get'), 'compareFormats: 같은 호수끼리 칸별 색 다른 줄 수만 · 구글 쓰기 없음: ' + L); }
+// ---- 결정 192 = 가(2026-12-12): 본관 재실 · 전체 묶음 안 = 연락수단 순(라인 → 문자 → 왓츠앱 → 위챗 → 카톡 → 이메일 → 없음), 같으면 원래 순서 ----
+{ const w = world(); const cell = cm => ({ '2026-12-11': { s: '2026-12-11', e: '2026-12-12', _cm: cm } });
+  const S = { rooms: { '701': { cells: cell('카톡: fakekk') }, '702': { cells: cell('LINE ID: fakeline') }, '703': { cells: cell('') }, '704': { cells: cell('휴대폰 010-1234-5678\n문자 주세요') }, '705': { cells: cell('WhatsApp +44 20 7946 0958') }, '706': { cells: cell('email: f@example.com') }, '801': { cells: cell('LINE ID: fakeline2') }, '901': { cells: cell('카톡: x1') }, '902': { cells: cell('LINE ID: fakel3') } } };
+  const R = (no, kind) => ['', 1, 2, 'A', no, 'B(2인실)', kind, ''];
+  const rows = [R(801, '객실청소'), R(701, '재실청소'), R(703, '재실청소'), R(706, '재실청소'), R(705, '재실청소'), R(704, '재실청소'), R(702, '재실청소'), R(901, '전체재실'), R(902, '전체재실')];
+  const out = w.sortByVia_(rows, S, '2026-12-12').map(v => v[4] + ':' + v[6].slice(0, 2)).join(' ');
+  ok(out === '801:객실 702:재실 704:재실 705:재실 701:재실 706:재실 703:재실 902:전체 901:전체', '192: 본관 재실 · 전체 묶음 안만 연락수단 순(라인 · 문자 · 왓츠앱 · 카톡 · 이메일 · 없음), 객실청소 묶음 그대로: ' + out); }
+// ---- 2026-12-12 대표 "09:00~11시 사이로": 09~11시는 5분마다(바뀐 것만 읽음), 그 밖 낮은 정시마다(175), 22시 뒤 쉼 · syncNow ----
+{ const K = s => Date.parse(s + '+09:00'), st = w => w.ops.map(o => o.b.step).join(','), clr = w => { w.ops.length = 0; w.google.length = 0; };
+  const v = world({ seenMod: true, fileName: '1212 청소표' }); v.setup(); v.stagingOff(); v.props.MAKE_DONE = '2026-12-12'; v.fileMod = 'a1'; v.now = K('2026-12-12T08:01:00'); v.sync();
+  clr(v); v.now = K('2026-12-12T08:59:00'); v.fileMod = 'a2'; v.sync(); ok(st(v) === '', '08:59: 08시에 이미 확인 → 다음 정시까지(구글 · 서버 안 부름)');
+  clr(v); v.now = K('2026-12-12T09:05:00'); v.sync(); ok(st(v) === 'file,data', '09:05: 5분 구간 — 바뀐 배정 바로 반영');
+  clr(v); v.now = K('2026-12-12T09:10:00'); v.sync(); ok(!/data/.test(st(v)), '09:10: 파일 그대로면 시트를 읽지 않음(A)');
+  clr(v); v.now = K('2026-12-12T10:55:00'); v.fileMod = 'a3'; v.sync(); ok(st(v) === 'file,data', '10:55: 5분 구간 — 반영');
+  clr(v); v.now = K('2026-12-12T11:01:00'); v.fileMod = 'a4'; v.sync(); ok(st(v) === 'file,data', '11:01: 정시 첫 확인');
+  clr(v); v.now = K('2026-12-12T11:05:00'); v.fileMod = 'a5'; v.sync(); ok(st(v) === '', '11:05: 5분 구간 끝 — 다음 정시까지');
+  clr(v); v.now = K('2026-12-12T11:06:00'); v.syncNow(); ok(st(v) === 'file,data' && /지금 반영/.test(v.log.join(' ')), 'syncNow: 정시 기다림 · 변경 없음 기억을 지우고 바로 반영');
+  clr(v); v.now = K('2026-12-12T22:05:00'); v.fileMod = 'a6'; v.sync(); ok(st(v) === '' && v.google.length === 0, '22:05: 쉼(175)'); }
 console.log(fail ? '보내기 스크립트 시험: 실패 ' + fail : '보내기 스크립트 시험: 통과');
 process.exit(fail ? 1 : 0);

@@ -2328,3 +2328,12 @@ table.ct td.ctmemoc .ctx{margin:0 0 2px}
   .gbook table.gt tr.grow:hover,.gbook table.gt tr.grow[aria-expanded="true"]{background:var(--bg)}
   .gbook table.gt tr.gdr{display:block}.gbook table.gt tr.gdr td{display:block}
 }
+/* [web] 2026-12-12 대표 지시(12/12 01:2x UTC "카드사이즈 조금 줄여서 카드내용 이탈하는거 잡아줘 1702호 처럼"): 객실 판 칸
+   위 줄(호수 + 긴급 · 미확인 · 판매 중지 꼬리표)이 좁은 칸에서 호수를 두 줄로 쪼개고 꼬리표가 칸 밖으로 넘쳤다
+   → 호수는 한 줄 고정, 꼬리표는 남은 폭만 쓰고 넘치면 말줄임(전체 글은 title · 읽어 주기에 그대로). 글자 · 여백을 조금 줄임. 색(154 = 가)은 그대로 */
+.rt.rt .rtop{flex-wrap:wrap;min-width:0;gap:2px 4px}
+.rt.rt .rtop .tn{flex:0 0 auto;white-space:nowrap;font-size:30px}
+.rt.rt .rtop .tf{display:block;flex:0 1 auto;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;padding:2px 8px}
+.rt.rt .ts{min-width:0;overflow:hidden}
+.rt.rt .ts .bst{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
+@media(max-width:600px){.rt.rt .rtop .tn{font-size:23px}.rt.rt .rtop .tf{font-size:11.5px;padding:1px 6px}.rt.rt{padding:7px 7px 12px}}

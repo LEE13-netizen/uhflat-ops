@@ -1,11 +1,13 @@
 // 2026-12-09 대표 결정 146 · 148 = 가: 룸메이드는 담당이 정해진 남의 방은 보기만 + [이 방 내가 할게요](설계 docs/남의방-청소단추-146-설계.md)
 //   ① 단순 화면 [전체 방 보기]: 남의 방(다른 키핑 계정 담당) = 단계 단추 없음 · [이 방 내가 할게요] · "○○ 담당"
-//   ② 담당 확인 안 됨(어느 키핑 계정과도 이름이 안 맞음, 148 = 가) = 꼬리표만 · 단추는 그대로
+//   ② 담당 확인 안 됨(어느 키핑 계정과도 이름이 안 맞음) = 꼬리표 + [이 방 내가 할게요] 먼저(2026-12-12 결정 200 = 가 ④가 148 "막지 않음"을 바꿈)
 //      담당 없는 방 = 2026-12-11 대표 결정 181 = 가: 남의 방처럼 [이 방 내가 할게요] 먼저("담당 없는 방") · 억지로 눌러도 저장 안 됨
 //   ③ [이 방 내가 할게요] 1번 → 담당이 나(계정 id) → 내 방 목록에 들어오고 단계 단추가 나옴 · 확인 문구
 //   ④ 화면 밖에서 남의 방 단계 단추를 눌러도(직접 만든 단추) 저장되지 않고 안내
 //   ⑤ 객실 카드(방 창)도 남의 방은 [이 방 내가 할게요]만 · ⑥ 부서장 「오늘 배정」에 "청소표 이름 중 계정 없는 이름 n개" + [맞추기](이름마다 계정 1번 고르기 = 청소표 이름 저장)
 //   ⑦ 부서장 · ⑧ 하우스맨 · 공용 PIN 계정은 판정 대상 아님(지금대로). 가짜 이름 · 가짜 계정만 쓴다
+//   ⑨ (2026-12-12 결정 200 = 가) 근무 동(본관)이 정해진 키핑은 다른 동(신관) 방 = 보기만: 객실 카드 단추 0개 + 억지로 눌러도 저장 안 됨
+//      · [전체 방 보기]의 줄은 [이 방 내가 할게요] 말고 단추 없음
 const { open, chromium } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
 const D = '2026-12-02';
@@ -43,7 +45,7 @@ const sheetAssign = (page, map) => page.evaluate(async ([D, map]) => {
 (async () => {
   const b = await chromium.launch();
   const { page, log } = await open(b, { role: 'hk', mobile: true, time: D + 'T10:00:00+09:00' });
-  const info = await page.evaluate(D => { const r = (JSON.parse(localStorage.getItem('opsFrame:v1:roomDays') || '{}')[D] || {}).rooms || {}; return { out: Object.keys(r).filter(k => /퇴실/.test(r[k].stay)).sort() }; }, D);
+  const info = await page.evaluate(D => { const r = (JSON.parse(localStorage.getItem('opsFrame:v1:roomDays') || '{}')[D] || {}).rooms || {}; return { out: Object.keys(r).filter(k => /퇴실/.test(r[k].stay)).sort(), outA: Object.keys(r).filter(k => /퇴실/.test(r[k].stay) && k.startsWith('annex-')).sort() }; }, D);
   const mo = info.out.filter(x => x.startsWith('main-')), [A, B, C, E] = mo, no = id => id.split('-')[1];
   await login(page, { uid: 'u-c', name: '박하나', title: '룸메이드' }); await noDlg(page);
   await page.locator('#fsView .fsduty [data-duty="start"][data-dutyb="main"]').click(); await page.waitForTimeout(800); await noDlg(page);
@@ -55,8 +57,9 @@ const sheetAssign = (page, map) => page.evaluate(async ([D, map]) => {
   let v = await rows(page); const row = id => v.find(r => r.id === id) || { cls: '', t: '', acts: [] };
   rec('① 남의 방(계정 담당): 단계 단추 없음 · [이 방 내가 할게요] · "최두리 담당"', row(A).acts.join() === 'takeover' && /이 방 내가 할게요/.test(row(A).t) && /최두리 담당/.test(row(A).t) && /\bother\b/.test(row(A).cls), `${row(A).acts} | ${row(A).t}`);
   rec('① 남의 방(청소표 이름이 다른 키핑 계정과 맞음): 같은 모양', row(E).acts.join() === 'takeover' && /최두리 담당/.test(row(E).t), `${row(E).acts} | ${row(E).t}`);
-  rec('② 담당 확인 안 됨(계정 없는 이름): 꼬리표 + 단계 단추 그대로', /담당 확인 안 됨 · 김없음/.test(row(B).t) && row(B).acts.includes('start') && !row(B).acts.includes('takeover'), `${row(B).acts} | ${row(B).t}`);
+  rec('② 담당 확인 안 됨(계정 없는 이름): 꼬리표 + [할게요]만(단계 단추 없음, 결정 200 = 가)', /담당 확인 안 됨 · 김없음/.test(row(B).t) && !row(B).acts.includes('start') && row(B).acts.includes('takeover'), `${row(B).acts} | ${row(B).t}`);
   rec('② 담당 없는 방(181 = 가): 단계 단추 없음 · [이 방 내가 할게요] · "담당 없는 방" · 꼬리표 없음', row(C).acts.join() === 'takeover' && /담당 없는 방/.test(row(C).t) && !/담당 확인 안 됨/.test(row(C).t), `${row(C).acts} | ${row(C).t}`);
+  rec('⑨-3 [전체 방 보기]: 어느 줄에도 [이 방 내가 할게요] 말고 단추 없음(결정 200 = 가)', v.length > 0 && v.every(r => r.acts.every(x => x === 'takeover')), v.map(r => no(r.id) + ':' + r.acts.join('+')).slice(0, 8).join(' '));
   // ④ 화면 밖에서 남의 방 단계 단추(직접 만든 단추)
   const t0 = await svcDoc(page, A);
   await page.evaluate(id => { const x = document.createElement('button'); x.dataset.svc = 'start'; x.dataset.id = id; x.id = 'fakeStart'; document.body.appendChild(x); }, A);
@@ -81,6 +84,21 @@ const sheetAssign = (page, map) => page.evaluate(async ([D, map]) => {
   await page.waitForTimeout(700);
   const card = await page.evaluate(() => { const w = document.querySelector('.stepw'); return w ? { t: w.innerText.replace(/\s+/g, ' ').trim(), acts: [...w.querySelectorAll('[data-svc]')].map(b => b.dataset.svc) } : null; });
   rec('⑤ 객실 카드: 남의 방은 [이 방 내가 할게요]만(시작 · 손님 나감 단추 없음) + 안내 문구', !!opened && card && card.acts.includes('takeover') && !card.acts.some(a => ['start', 'hkcostart', 'cleaned', 'done', 'stillin'].includes(a)) && /최두리님 담당 방입니다/.test(card.t), card ? card.acts.join() + ' | ' + card.t.slice(0, 80) : '창 없음');
+  // ⑨ 다른 동(신관) 방: 근무 동 = 본관
+  const AX = (info.outA || [])[0];
+  if (AX) {
+    await prep(page, [['FO', 'checkout', AX]]); await paint(page); await noDlg(page);
+    await page.evaluate(id => { document.getElementById('fakeRoom')?.remove(); const x = document.createElement('button'); x.dataset.room = id; x.id = 'fakeRoom'; document.body.appendChild(x); x.click(); }, AX); await page.waitForTimeout(700);
+    const ac = await page.evaluate(() => { const w = document.querySelector('.stepw'); return w ? { t: w.innerText.replace(/\s+/g, ' ').trim(), acts: [...w.querySelectorAll('[data-svc]')].map(b => b.dataset.svc) } : null; });
+    rec('⑨-1 다른 동(신관) 객실 카드: 청소 단추 · [할게요] 0개 + "다른 동 방입니다 — 보기만"', !!ac && !ac.acts.some(a => ['takeover', 'start', 'hkcostart', 'cleaned', 'done', 'stillin'].includes(a)) && /다른 동 방입니다/.test(ac.t), ac ? ac.acts.join() + ' | ' + ac.t.slice(0, 90) : '창 없음');
+    await noDlg(page);
+    const x0 = await svcDoc(page, AX);
+    for (const act of ['start', 'takeover']) {
+      await page.evaluate(([id, act]) => { document.getElementById('fakeAway')?.remove(); const x = document.createElement('button'); x.dataset.svc = act; x.dataset.id = id; x.id = 'fakeAway'; document.body.appendChild(x); x.click(); }, [AX, act]); await page.waitForTimeout(600);
+    }
+    const x1 = await svcDoc(page, AX), fla = await page.evaluate(() => [...document.querySelectorAll('#flash, .flash, #opsToast')].map(e => e.textContent).join(' '));
+    rec('⑨-2 다른 동 방 [시작] · [할게요]를 억지로 눌러도 저장 안 됨 + "다른 동 방입니다" 안내', !(x1 && x1.start) && JSON.stringify(x0 && x0.asg) === JSON.stringify(x1 && x1.asg) && /다른 동 방입니다/.test(fla), fla.replace(/\s+/g, ' ').slice(0, 90));
+  } else rec('⑨ 다른 동 퇴실 방 없음(시험 자료)', false, '');
   // ⑥ 부서장: 판정 대상 아님 + 「오늘 배정」 줄
   const { page: p2 } = await open(b, { role: 'hk', time: D + 'T10:00:00+09:00' });
   await p2.evaluate(D => { localStorage.setItem('opsFrame:v1:roomSvc', localStorage.getItem('opsFrame:v1:roomSvc') || '{}'); }, D);

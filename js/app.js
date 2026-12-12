@@ -2135,12 +2135,14 @@
     if (isToday) pts += ` ${X(hhOf(now)).toFixed(1)},${Y(n).toFixed(1)}`; else if (rts.length) pts += ` ${X(22)},${Y(n).toFixed(1)}`;
     const coH = {}; D.outRows.forEach(x => { const c = x.s && x.s.co; if (c && OPS.ymd(c.at) === st.rdate) { const h = new Date(c.at).getHours(); coH[h] = (coH[h] || 0) + 1; } });
     const coMax = Math.max(1, ...Object.values(coH));
+    // [web] 2026-12-12 대표 지적("15시 입실 이랑 지금 2실 단어 겹쳐서"): 지금이 15시 바로 뒤(1시간 반 안)면 "15:00 입실"은 15시 선 왼쪽, "지금 n실"은 지금 선 오른쪽 — 글자끼리 · 글자와 선이 겹치지 않게
+    const nearNow = isToday && X(hhOf(now)) > X(15) && X(hhOf(now)) - X(15) < 230;
     const svg = `<svg class="ctl-svg" viewBox="0 0 1000 178" role="img" aria-label="입실 가능 누적 ${n}실 / 퇴실 ${D.outRows.length}실">
       <line class="g" x1="44" y1="${Y(tot)}" x2="984" y2="${Y(tot)}"/><text class="tx" x="38" y="${Y(tot) + 4}" text-anchor="end">${D.outRows.length}</text><line class="ax" x1="44" y1="150" x2="984" y2="150"/>
       ${Object.keys(coH).map(h => `<rect class="co" x="${(X(+h) + 2).toFixed(1)}" y="${(150 - coH[h] / coMax * 40).toFixed(1)}" width="${(940 / 15 - 4).toFixed(1)}" height="${(coH[h] / coMax * 40).toFixed(1)}"><title>${h}시 퇴실 처리 ${coH[h]}실</title></rect>`).join("")}
       <polyline class="cv" points="${pts}"/>
-      <line class="dl" x1="${X(15)}" y1="10" x2="${X(15)}" y2="150"/><text class="tx dlt" x="${X(15) + 6}" y="22">15:00 입실</text>
-      ${isToday ? `<line class="nw" x1="${X(hhOf(now)).toFixed(1)}" y1="6" x2="${X(hhOf(now)).toFixed(1)}" y2="150"/><text class="tx nwt" x="${(X(hhOf(now)) - 6).toFixed(1)}" y="18" text-anchor="end">지금 ${n}실</text>` : ""}
+      <line class="dl" x1="${X(15)}" y1="10" x2="${X(15)}" y2="150"/><text class="tx dlt" x="${nearNow ? X(15) - 6 : X(15) + 6}" y="22"${nearNow ? ` text-anchor="end"` : ""}>15:00 입실</text>
+      ${isToday ? `<line class="nw" x1="${X(hhOf(now)).toFixed(1)}" y1="6" x2="${X(hhOf(now)).toFixed(1)}" y2="150"/><text class="tx nwt" x="${(X(hhOf(now)) + (nearNow ? 6 : -6)).toFixed(1)}" y="${nearNow ? 22 : 18}" text-anchor="${nearNow ? "start" : "end"}">지금 ${n}실</text>` : ""}
       ${[7, 9, 11, 13, 15, 17, 19, 21].map(h => `<text class="tx" x="${X(h)}" y="172" text-anchor="middle">${String(h).padStart(2, "0")}</text>`).join("")}</svg>`;
     const deptLine = ["FO", "HK", "FM"].map(d => `<span><b class="dc-t-${d}">${esc(OPS.deptName(d))}</b> 근무 ${C[d] ? C[d].on.length : 0}명 · 열린 업무 ${(Lo[d] || {}).open || 0}</span>`).join("");
     const timeZ = `<section class="ctl-z ctl-time" aria-label="시간축"><h2>오늘 정비 진행 <small>07–22시 · 실제 기록(예측 없음) · 선 = 입실 가능 누적, 막대 = 시간당 퇴실 처리</small></h2>${K.hasDay ? svg : `<p class="ctl-empty">예약표가 없어 그릴 수 없습니다.</p>`}<div class="ctl-dl">${deptLine}</div></section>`;

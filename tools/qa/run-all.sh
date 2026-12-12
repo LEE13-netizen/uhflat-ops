@@ -88,6 +88,9 @@ say "5. 화면 시나리오"
 if node -e "require('playwright')" 2>/dev/null; then
   if [ -f "$QA/data/stayIndex.json" ]; then cp "$QA/data/stayIndex.json" "$W/data/"; echo "실제 예약 패턴 사용"; else python3 "$QA/gen-stays.py" "$W/data/stayIndex.json"; fi
   python3 "$QA/seed.py" "$W" >/dev/null
+  # 화면 시험 몇 개(엑셀 · zip 읽기: ui-settle-* · ui-stayfix · ui-tplzip 등)가 4단계에서 받은 xlsx · jszip을 쓴다.
+  # 조각으로 돌아 4단계(base)가 이 조각에 없으면 여기서 같은 판을 받는다(전체로 돌 때는 이미 있어 건너뜀)
+  [ -d "$W/node_modules/xlsx" ] && [ -d "$W/node_modules/jszip" ] || (cd "$W" && npm i xlsx@0.18.5 jszip@3.10.1 --silent >/dev/null 2>&1) || echo "   알림: xlsx · jszip 설치 실패 — 엑셀을 읽는 화면 시험이 실패로 나온다"
   ln -s "$ROOT/js" "$W/site/js"; ln -s "$ROOT/web" "$W/site/web"; ln -s "$ROOT/na" "$W/site/na"; ln -s "$ROOT/settle" "$W/site/settle"   # 야간 검수(2026-12-06 OPS 안으로)
   python3 - "$ROOT/index.html" "$W/site/local.html" <<'PY'
 import sys

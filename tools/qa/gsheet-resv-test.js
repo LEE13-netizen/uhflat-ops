@@ -207,6 +207,13 @@ ok(['/^(\\d\\d)(\\d\\d)(\\d\\d)(\\d\\d)(\\d\\d)\\d{6}$/', '/^(\\d\\d)(\\d\\d)(\\
   r = C('Booking.com\nEmail: fake@example.com');
   ok(r.cell === 'fake@example.com' && r.kind === 'mail' && r.cellVia === '이메일', '191: 번호 · 아이디 없으면 이메일 1개, 수단 = 이메일');
   r = C('아고다\n요청 없음'); ok(r.cell === '' && r.kind === 'none', '191: 아무것도 없으면 kind none(연락처 없음은 부르는 쪽이)');
+  // 결정 210(2026-12-12): 한국 휴대폰이 있으면 먼저, 없으면(해외 번호 · 아이디만) 메신저 아이디 먼저
+  r = C('WhatsApp: +44 20 7946 0958\nWhatsApp ID: fake_wa_02');
+  ok(r.cell === 'fake_wa_02 / +442079460958' && r.kind === 'phone' && r.cellVia === '왓츠앱', '210: 한국 휴대폰 없음 → 메신저 아이디 먼저, 해외 번호 둘째: ' + JSON.stringify([r.cell, r.cellVia]));
+  r = C('+44 20 7946 0958\n휴대폰 010-1234-5678\nLINE ID: fake_line02');
+  ok(r.cell === '010-1234-5678 / fake_line02', '210: 한국 휴대폰이 있으면 그 번호 먼저(메모 순서와 상관없이), 다음 아이디: ' + JSON.stringify(r.cell));
+  r = C('+44 20 7946 0958\n+86 138 0013 8000');
+  ok(r.cell === '+442079460958 / +8613800138000', '210: 아이디 없으면 해외 번호 그대로(최대 2)');
   ok(C('라인으로 연락 부탁').idList.length === 0 && C('LINE ID: ID').idList.length === 0, '191: "라인으로" · 아이디 자리에 ID 글자만 있는 것은 아이디로 보지 않음'); }
 console.log(fail ? '예약표 스크립트 해석 시험: 실패 ' + fail : '예약표 스크립트 해석 시험: 통과');
 process.exit(fail ? 1 : 0);

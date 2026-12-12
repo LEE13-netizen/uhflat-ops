@@ -168,7 +168,8 @@ ok(w.ops.map(o => o.b.step).join(',') === 'plan,file' && !w.google.some(g => /sh
 w = world({ g403: true }); w.setup(); w.sync();
 const f = w.ops.find(o => o.b.step === 'fail');
 ok(f && f.b.code === 'gperm' && Object.keys(f.b).join(',') === 'step,code' && !JSON.stringify(w.ops).includes('010-1234'), '구글 403: 종류(gperm)만 보냄 — 구글 오류 글은 보내지 않음');
-ok(/파일 찾기 403 accessNotConfigured/.test(w.props.LAST) && !/010/.test(w.props.LAST + w.log.join(' ')), '구글 403: 스크립트 기록(status)에 단계 · 번호 · 이유 낱말만(구글 오류 글 · 값 없음)');
+// setup이 로그에 찍는 무작위 비밀(64자리 16진수)에 '010'이 섞이는 때가 있어 빼고 본다 — 2026-12-12 가끔 실패(약 40번에 1번) 원인
+ok(/파일 찾기 403 accessNotConfigured/.test(w.props.LAST) && !/010/.test((w.props.LAST + ' ' + w.log.join(' ')).replace(/\b[0-9a-f]{64}\b/g, '')), '구글 403: 스크립트 기록(status)에 단계 · 번호 · 이유 낱말만(구글 오류 글 · 값 없음)');
 
 w = world(); w.setup(); w.useProd(); w.sync();
 const urls = w.ops.filter(o => o.b.step === 'data').map(o => o.url);

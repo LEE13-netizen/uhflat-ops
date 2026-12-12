@@ -5,7 +5,7 @@
 //   ③ 재실 청소 줄: "린넨: [완료]를 누르면 … 셉니다 (기본 …)" → [완료] = 세기 창(회수 3칸 직접 · 해당 없는 품목은 "해당 없음 · 0" · [회수와 같음]) → [이대로 완료]
 //   ④ 투입을 다르게 · 기본과 2개 넘게 다르면 부서장 화면 모음 · 창을 닫으면 저장 안 됨 · 인실 모르는 방도 센 값이 남음
 //   ⑤ 퇴실 방: [청소 끝]에서 세고 → [입실 가능] 때 그 값이 그대로 따라감(다시 세지 않음)
-//   ⑥ 룸메이드 단순 화면(휴대폰 · 영문): 큰 단추 → 세기 창 → 저장 · 누른 뒤 한 줄 · 가로 넘침 없음
+//   ⑥ 룸메이드 단순 화면(휴대폰 · 영문): [▶ 시작] → 「청소 기록」 창(2026-12-12 — 인스펙 · 수건 한 화면) → 세기 → [청소 완료] · 누른 뒤 한 줄 · 가로 넘침 없음
 //   ⑦ 재고 화면 "오늘 객실 투입" 합계 · 미입력 수 · 프론트는 기준표를 고칠 수 없음
 //   시험 자료 · 수량은 지어낸 값. 로컬 저장 + 서버 규칙 흉내(guard-shim) — 실제 서버 · 실제 계정은 보지 않는다
 const { open, chromium, go } = require('./ui-common.js');
@@ -183,13 +183,13 @@ const rowOf = (page, id) => page.evaluate(id => { const b = document.querySelect
   await mb.page.locator('[data-fslang]').click(); await mb.page.waitForTimeout(900);
   let cd = await cardOf(S2);
   const enL = await mb.page.evaluate(id => { const l = document.querySelector(`[data-fsrow="${id}"] .fsln`); if (!l) return null; const k = l.cloneNode(true); k.querySelectorAll('[data-noi18n]').forEach(x => x.remove()); return { t: l.textContent.replace(/\s+/g, ' ').trim(), ko: (k.textContent.match(/[가-힣][가-힣 ·]*/g) || []).join(' | ') }; }, S2);
-  rec('⑥-1 단순 화면 카드(전체 청소 · 4인실, 영문): 린넨 한 줄 "Linen: tap [Done] …" · 한글 없음 · 가로 넘침 없음', cd && cd.simple && enL && /Linen: tap \[Done\]/.test(enL.t) && enL.ko === '' && cd.act === 'done' && !cd.over, enL ? `${enL.t} · 남은 한글: ${enL.ko || '없음'}` : JSON.stringify(cd));
-  await mb.page.locator(`[data-fsrow="${S2}"] .fsgo[data-svc="done"]`).click(); await mb.page.waitForTimeout(500);
+  rec('⑥-1 단순 화면 카드(전체 청소 · 4인실, 영문): 린넨 한 줄 "Linen: tap [▶ Start] …" · 한글 없음 · 가로 넘침 없음', cd && cd.simple && enL && /Linen: tap \[▶ Start\]/.test(enL.t) && enL.ko === '' && cd.act === 'start' && !cd.over, enL ? `${enL.t} · 남은 한글: ${enL.ko || '없음'}` : JSON.stringify(cd));
+  await mb.page.locator(`[data-fsrow="${S2}"] .fsgo[data-svc="start"]`).click(); await mb.page.waitForTimeout(700);
   const enD = await mb.page.evaluate(() => { const d = document.getElementById('dlg'); const k = d.cloneNode(true); k.querySelectorAll('[data-noi18n]').forEach(x => x.remove());   /* 열린 창 층에 붙는 공통 저장 알림도 함께 본다(영문 번역 확인) */ return { open: d.open, ko: (k.textContent.match(/[가-힣][가-힣 ·]*/g) || []).join(' | '), over: document.documentElement.scrollWidth > innerWidth + 1, w: Math.round(d.getBoundingClientRect().width) }; });
-  rec('⑥-2 세기 창(휴대폰 · 영문): 한글이 남지 않음 · 가로 넘침 없음', enD.open && enD.ko === '' && !enD.over, `남은 한글: ${enD.ko || '없음'} · 폭 ${enD.w}`);
-  await tap(mb.page, '[data-lnc="rc.large.4"]'); await tap(mb.page, '[data-lnc="rc.small.4"]'); await tap(mb.page, '[data-lnc="rc.bed.2"]'); await tap(mb.page, '[data-lncsame="1"]'); await tap(mb.page, '[data-lncok]'); await mb.page.waitForTimeout(800);
+  rec('⑥-2 「청소 기록」 창(휴대폰 · 영문, 인스펙 항목 없음 안내 + 수건 칸): 한글이 남지 않음 · 가로 넘침 없음', enD.open && enD.ko === '' && !enD.over, `남은 한글: ${enD.ko || '없음'} · 폭 ${enD.w}`);
+  await tap(mb.page, '[data-lnc="rc.large.4"]'); await tap(mb.page, '[data-lnc="rc.small.4"]'); await tap(mb.page, '[data-lnc="rc.bed.2"]'); await tap(mb.page, '[data-lncsame="1"]'); await tap(mb.page, '[data-workend]'); await mb.page.waitForTimeout(800);
   d = await svcDoc(mb.page, S2); tt = await toastT(mb.page);
-  rec('⑥-3 큰 단추 → 세기(4 · 4 · 2) → [회수와 같음] → 저장(std · 큰 4 · 작 4 · 침구 2 · 회수 같음)', d && d.done && d.done.ln === 'std' && d.done.large === 4 && d.done.small === 4 && d.done.bed === 2 && d.done.rc.bed === 2 && d.done.lnc.m === 'same', JSON.stringify(d && d.done));
+  rec('⑥-3 [▶ 시작] → 세기(4 · 4 · 2) → [회수와 같음] → [청소 완료] 저장(std · 큰 4 · 작 4 · 침구 2 · 회수 같음)', d && d.done && d.done.ln === 'std' && d.done.large === 4 && d.done.small === 4 && d.done.bed === 2 && d.done.rc.bed === 2 && d.done.lnc.m === 'same', JSON.stringify(d && d.done));
   rec('⑥-4 누른 뒤 한 줄에 무엇이 기록됐는지(영문)', /Cleaned|Done/.test(tt) && /Linen Large towel 4 · Small towel 4 · Bedding 2/.test(tt), tt);
   const E = eHk.concat(errs(fo.log).filter(x => !/린넨 기준표 저장을 FO 부서/.test(x)), errs(mb.log));   // 프론트의 저장 시도는 일부러 낸 거절(⑦-3)
   rec('화면 오류 없음(키핑 · 프론트 · 단순 화면)', E.length === 0, E.slice(0, 3).join(' / ') || '0건');

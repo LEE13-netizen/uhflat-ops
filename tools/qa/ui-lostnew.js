@@ -1,4 +1,5 @@
 // 2026-12-09 인스펙 PR ② — 분실물 사진 · 보관 위치 + 프론트 「새 분실물」 · [받았음] (대표 지시 "분실물 등록도 룸메이드가 바로바로 넘길 수 있게", docs/객실점검-인스펙션-설계메모.md 3-4 · 4-3)
+//   (2026-12-12 — 룸메이드는 [▶ 시작] → 「청소 기록」 창 안의 인스펙에서 [발견])
 //   ① 룸메이드 인스펙 [발견] 줄: 물건(선택) · 보관 위치(기본 = 린넨실 분실물 카트) · 📷 사진 1장(선택) · "신분증 · 카드 앞면은 찍지 마세요" · [등록]
 //   ② 사진을 고른 뒤 다른 항목을 눌러도 고른 사진이 남음 → [등록] = 분실물 기록 + 사진 1장(업무 사진 저장 칸 l/<분실물 id>.jpg) · "프론트에 알렸습니다 · ○○에 두세요"
 //   ③ 사진 없이 [등록](기본 보관 위치) · 사진을 못 올려도 분실물 기록은 남음
@@ -67,9 +68,9 @@ const PASTE = ['가짜 이전 손님 물건 유무 (청소 전일 때만 확인)
   await closeDlg(P);
   const all = P.locator('[data-fsall="1"]'); if (await all.count()) { await all.first().click(); await P.waitForTimeout(500); }
   await fakeSt(P);
-  const [S1, S2] = await P.evaluate(ids => ids.filter(id => document.querySelector(`[data-fsrow="${id}"] .fsgo[data-svc="done"]`)), ms.slice(0, 6));
+  const [S1, S2] = await P.evaluate(ids => ids.filter(id => document.querySelector(`[data-fsrow="${id}"] .fsgo[data-svc="start"]`)), ms.slice(0, 6));   // 2026-12-12 재실 방도 [▶ 시작] → 「청소 기록」(인스펙 · 수건 한 화면)
   const A = (k, t) => `[data-inspa="${k}.${iid[t]}"]`, L2 = '가짜 두고 간 물건 확인', L3 = '가짜 손님 물건 서랍 확인';
-  await tap(P, `[data-fsrow="${S1}"] .fsgo[data-svc="done"]`); await P.waitForTimeout(400);
+  await tap(P, `[data-fsrow="${S1}"] .fsgo[data-svc="start"]`); await P.waitForTimeout(600);
   await tap(P, A('bad', L2));
   let r = await dlgRow(P, iid[L2]);
   rec('①-1 [발견] → 등록 칸: 물건(선택) · 보관 위치(기본 = 린넨실 분실물 카트, 5곳) · 📷 사진 1장(선택) · [등록]', r && r.note && r.place === '린넨실 분실물 카트' && r.places.length === 5 && r.photo && r.reg, JSON.stringify(r).slice(0, 220));
@@ -99,8 +100,8 @@ const PASTE = ['가짜 이전 손님 물건 유무 (청소 전일 때만 확인)
   await tap(P, `[data-insplost="${iid[L3]}"]`); await P.waitForTimeout(500);
   lost = await lostOf(P); const x2 = lost.find(x => x.roomId === S1 && x.id !== x1.id); r = await dlgRow(P, iid[L3]);
   rec('③-1 사진 · 물건 없이 [등록] 1번 → 기록(물건 = "분실물 발견(물건 확인 필요)" · 린넨실 분실물 카트 · 사진 없음) · 안내에 사진 글 없음', !!x2 && /물건 확인 필요/.test(x2.item) && x2.place === '린넨실 분실물 카트' && x2.photo === false && /린넨실 분실물 카트에 두세요/.test(r.tail) && !/사진/.test(r.tail) && (await files(P)).length === 1, JSON.stringify(x2 || {}).slice(0, 160) + ' · ' + (r && r.tail));
-  await tap(P, '[data-inspend]'); await P.waitForTimeout(600); await closeDlg(P);
-  await tap(P, `[data-fsrow="${S2}"] .fsgo[data-svc="done"]`); await P.waitForTimeout(400);
+  await tap(P, '[data-workend]'); await P.waitForTimeout(600); await closeDlg(P);
+  await tap(P, `[data-fsrow="${S2}"] .fsgo[data-svc="start"]`); await P.waitForTimeout(600);
   await tap(P, A('bad', L2)); await P.fill(`[data-inspnote="${iid[L2]}"]`, '가짜 충전기');
   await P.setInputFiles('#ipPhotoIn', { name: 'photo.png', mimeType: 'image/png', buffer: png }); await P.waitForSelector('#dlg .fsphs img', { state: 'attached', timeout: 8000 }).catch(() => {}); await P.waitForTimeout(300);
   await P.evaluate(() => { window.__fakeSt.fail = true; });
@@ -113,7 +114,7 @@ const PASTE = ['가짜 이전 손님 물건 유무 (청소 전일 때만 확인)
   // 영문 화면: 등록 칸에 한글이 남지 않는다(항목 글 제외)
   await P.evaluate(() => localStorage.setItem('opsFrameUi:lang', 'en')); await P.reload(); await P.waitForTimeout(900); await closeDlg(P);
   const all2 = P.locator('[data-fsall="1"]'); if (await all2.count()) { await all2.first().click(); await P.waitForTimeout(500); }
-  await tap(P, `[data-fsrow="${S2}"] .fsgo[data-svc="done"]`); await P.waitForTimeout(500);
+  await tap(P, `[data-work="${S2}"]`); await P.waitForTimeout(500);
   if (!(await P.evaluate(id => !!document.querySelector(`#dlg [data-iprow="${id}"]`), iid[L3]))) { const z = P.locator('#dlg [data-inspz]').first(); if (await z.count()) { await z.click(); await P.waitForTimeout(300); } }
   await tap(P, A('bad', L3)); await P.waitForTimeout(300);
   const hg = await hangul(P, '#dlg .ipzb');

@@ -3,7 +3,8 @@
 //   ② 기준표(키핑 부서장): 붙여넣기 → 한 줄 = 한 항목 · "청소 전" = 「퇴실 · 청소 시작 때」 미리 고름 · 구역 · 가는 곳이 비면 저장 막힘 → 저장 → [인스펙 켜기]
 //   ③ 프론트는 고칠 수 없음(칸 없음 · 서버 규칙 흉내 0031이 거절)
 //   ⑧-A 남의 방(결정 146): [인스펙 ▶] 숨김 · 화면 밖에서 눌러도 창 안 열림 · [이 방 내가 할게요] 뒤에는 나옴
-//   ④ 재실 청소(룸메이드 단순 화면 · 휴대폰): [청소 완료] → 인스펙 창 → 다 누르기 전에는 맨 아래 단추 꺼짐 → [X] 시설 항목 = 바로 시설 수리 업무 → [취소] = 업무 취소 → 다시 [X] → [✔ 청소 완료] = 완료 + 점검이 한 번에 저장
+//   (2026-12-12 대표 지시 02:40:56 UTC — 청소 시작을 누르면 체크리스트 · 수건을 그 자리에서: ④⑤⑥은 「청소 기록」 작업 화면 기준. [▶ 시작] → 작업 화면 → [청소 완료])
+//   ④ 재실 청소(룸메이드 단순 화면 · 휴대폰): [▶ 시작] → 「청소 기록」 창 → 다 누르기 전에는 맨 아래 단추 꺼짐 → [X] 시설 항목 = 바로 시설 수리 업무 → [취소] = 업무 취소 → 다시 [X] → [✔ 청소 완료] = 완료 + 점검이 한 번에 저장
 //   ⑤ 퇴실 청소: [▶ 시작] → 시작 전 확인(분실물 [발견] → [등록]) → [✔ 끝] → [인스펙 ▶] · "인스펙 n/m · 이어 하기"(새로 고쳐도 남음) → 키핑 메모 · 글 적기 → [✔ 입실 가능]
 //   ⑥ 퇴실 청소 + 시설 문제: 맨 아래 단추 = [✔ 인스펙 끝](인스펙만 저장) → 줄은 "수리 중 · 부서장 확인"
 //   ⑦ 영문 화면: 인스펙 창에 한글이 남지 않음(항목 글 · 구역 이름 제외) · 가로 넘침 없음 · 단추 높이 44px 이상
@@ -32,8 +33,8 @@ const prep = (page, steps) => page.evaluate(async ([D, steps]) => {
   window.__guardRole = '';
 }, [D, steps]);
 // 인스펙 창 읽기
-const dlgOf = page => page.evaluate(() => { const d = document.getElementById('dlg'), b = d.querySelector('.ipend');
-  return { open: d.open, h: (d.querySelector('h3') || {}).textContent || '', cnt: (d.querySelector('.ipc') || {}).textContent || '', end: b ? b.textContent.trim() : '', dis: b ? b.disabled : null, why: (d.querySelector('.ipwhy') || {}).textContent || '',
+const dlgOf = page => page.evaluate(() => { const d = document.getElementById('dlg'), b = d.querySelector('.ipend, .wkend');
+  return { open: d.open, h: (d.querySelector('h3') || {}).textContent || '', cnt: (d.querySelector('.wksec h4 .ipc') || d.querySelector('.ipc') || {}).textContent || '', end: b ? b.textContent.trim() : '', dis: b ? b.disabled : null, why: (d.querySelector('.ipwhy, .wkwhy') || {}).textContent || '',
     zones: [...d.querySelectorAll('.ipz')].map(z => ({ name: z.querySelector('.ipzh b').textContent, n: z.querySelector('.ipzh span').textContent.trim(), open: z.classList.contains('open') })),
     rows: [...d.querySelectorAll('.ipr')].map(r => ({ id: r.dataset.iprow, t: r.querySelector('.ipq').textContent, btn: [...r.querySelectorAll('.ipb button')].map(x => x.textContent.trim()).join('/'), st: r.classList.contains('ok') ? 'ok' : r.classList.contains('bad') ? 'bad' : '', tail: ((r.querySelector('.ipl') || {}).textContent || '').replace(/\s+/g, ' ').trim() })) }; });
 // 항목 글로 id 찾기(기준표에서)
@@ -105,19 +106,19 @@ const PASTE = ['번호\t점검 내역\t점검(O)', '1\t가짜 현관 신발장 �
   await closeDlg(mb.page);
   const all = mb.page.locator('[data-fsall="1"]'); if (await all.count()) { await all.first().click(); await mb.page.waitForTimeout(500); }
   const P = mb.page;
-  [S1, S2, S3] = await P.evaluate(ids => ids.filter(id => document.querySelector(`[data-fsrow="${id}"] .fsgo[data-svc="done"]`)), ms.slice(0, 6));
+  [S1, S2, S3] = await P.evaluate(ids => ids.filter(id => document.querySelector(`[data-fsrow="${id}"] .fsgo[data-svc="start"]`)), ms.slice(0, 6));
   rec('⓪-2 단순 화면에 보이는 본관 재실 방 3개를 고름', !!(S1 && S2 && S3), [S1, S2, S3].join(','));
-  const rowOf = id => P.evaluate(id => { const r = document.querySelector(`[data-fsrow="${id}"]`); if (!r) return null; const g = r.querySelector('.fsgo'); return { simple: document.body.classList.contains('fsimple'), btn: g ? g.textContent.trim() : '', act: g ? (g.dataset.svc || (g.dataset.insp ? 'insp' : '')) : '', st: (r.querySelector('.fsst') || {}).textContent || '', ip: (r.querySelector('.fsip') || {}).textContent || '' }; }, id);
+  const rowOf = id => P.evaluate(id => { const r = document.querySelector(`[data-fsrow="${id}"]`); if (!r) return null; const g = r.querySelector('.fsgo'); return { simple: document.body.classList.contains('fsimple'), btn: g ? g.textContent.trim() : '', act: g ? (g.dataset.svc || (g.dataset.insp ? 'insp' : g.dataset.work ? 'work' : '')) : '', st: (r.querySelector('.fsst') || {}).textContent || '', ip: (r.querySelector('.fsip') || {}).textContent || '' }; }, id);
   const iid = {}; for (const t of ['가짜 현관 신발장 확인', '가짜 이전 손님 물건 유무', '가짜 전등 켜짐', '가짜 수건 채움', '가짜 침대 밑 확인', '가짜 기타 특이 사항']) iid[t] = await idOf(P, t);
   const A = (k, t) => `[data-inspa="${k}.${iid[t]}"]`;
   let r1 = await rowOf(S1);
-  rec('④-1 단순 화면 재실 줄: 큰 단추는 그대로 [✔ 청소 완료] 1개', r1 && r1.simple && r1.act === 'done' && /청소 완료/.test(r1.btn), JSON.stringify(r1));
-  await tap(P, `[data-fsrow="${S1}"] .fsgo[data-svc="done"]`); await P.waitForTimeout(400);
+  rec('④-1 단순 화면 재실 줄: 큰 단추 [▶ 시작] 1개(2026-12-12 재실 방에도 시작)', r1 && r1.simple && r1.act === 'start' && /시작/.test(r1.btn), JSON.stringify(r1));
+  await tap(P, `[data-fsrow="${S1}"] .fsgo[data-svc="start"]`); await P.waitForTimeout(500);
   let d0 = await svcDoc(P, S1), g = await dlgOf(P);
-  rec('④-2 [청소 완료] → 인스펙 창이 먼저(아직 완료 저장 안 됨) · "인스펙 0 / 4" · 안내 한 줄 · 재실은 4항목(청소 시작 때 · 퇴실만 항목 빠짐)', g.open && /인스펙/.test(g.h) && T(g.cnt) === '0 / 4' && !(d0 && d0.done) && g.zones.map(z => z.name + z.n).join(',') === '현관0/2,화장실0/2', `${T(g.h)} · ${g.zones.map(z => z.name + z.n).join(',')}`);
-  rec('④-2b 꺼진 맨 아래 단추는 흐리게 보임(켜진 것처럼 보이지 않음)', (await P.evaluate(() => +getComputedStyle(document.querySelector('#dlg [data-inspend]')).opacity)) <= 0.5, '');
+  rec('④-2 [▶ 시작] → 시작 저장 + 「청소 기록」 창이 바로(아직 완료 저장 안 됨) · "① 인스펙 0 / 4" · 재실은 4항목(청소 시작 때 · 퇴실만 항목 빠짐)', g.open && /청소 기록/.test(g.h) && T(g.cnt) === '0 / 4' && d0 && d0.start && !d0.done && g.zones.map(z => z.name + z.n).join(',') === '현관0/2,화장실0/2', `${T(g.h)} · ${g.zones.map(z => z.name + z.n).join(',')}`);
+  rec('④-2b 꺼진 맨 아래 단추는 흐리게 보임(켜진 것처럼 보이지 않음)', (await P.evaluate(() => +getComputedStyle(document.querySelector('#dlg [data-workend]')).opacity)) <= 0.5, '');
   rec('④-3 다 누르기 전: 맨 아래 [✔ 청소 완료] 꺼짐 · "남은 항목 4개 — 현관" · 미리 눌린 답 없음', g.dis === true && /청소 완료/.test(g.end) && /남은 항목 4개 — 현관/.test(T(g.why)) && g.rows.every(x => !x.st) && g.rows.length === 2, `${g.end} · ${T(g.why)}`);
-  const hts = await P.evaluate(() => [...document.querySelectorAll('#dlg .ipb button, #dlg .ipzh, #dlg .ipend')].map(x => Math.round(x.getBoundingClientRect().height)));
+  const hts = await P.evaluate(() => [...document.querySelectorAll('#dlg .ipb button, #dlg .ipzh, #dlg .wkend')].map(x => Math.round(x.getBoundingClientRect().height)));
   rec('④-4 휴대폰: 단추 높이 44px 이상 · 가로 넘침 없음', Math.min(...hts) >= 44 && !(await P.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), `가장 낮은 단추 ${Math.min(...hts)}px`);
   await tap(P, A('ok', '가짜 현관 신발장 확인'));
   await tap(P, A('bad', '가짜 전등 켜짐')); await P.waitForTimeout(500);
@@ -139,8 +140,8 @@ const PASTE = ['번호\t점검 내역\t점검(O)', '1\t가짜 현관 신발장 �
   rec('④-9 키핑 항목 [X] → 업무는 만들지 않고 메모 칸(선택) · 구역이 열려 있음', (await tasks(P)).length === 2 && g.zones[1].open && g.rows.some(x => x.st === 'bad'), g.zones.map(z => z.name + z.n).join(','));
   await tap(P, A('ok', '가짜 기타 특이 사항'));
   g = await dlgOf(P);
-  rec('④-10 다 누르면 맨 아래 [✔ 청소 완료] 켜짐 · "모두 확인했습니다" · "4 / 4"', g.dis === false && T(g.cnt) === '4 / 4' && /모두 확인했습니다/.test(g.why), `${T(g.cnt)} · ${T(g.why)}`);
-  await tap(P, '[data-inspend]'); await P.waitForTimeout(700);
+  rec('④-10 다 누르면 맨 아래 [✔ 청소 완료] 켜짐 · "모두 기록했습니다" · "4 / 4"(린넨 기준표 없음 = 수건 칸은 안내 한 줄)', g.dis === false && T(g.cnt) === '4 / 4' && /모두 기록했습니다/.test(g.why), `${T(g.cnt)} · ${T(g.why)}`);
+  await tap(P, '[data-workend]'); await P.waitForTimeout(700);
   d0 = await svcDoc(P, S1); tt = await toastT(P);
   const i1 = d0 && d0.insp;
   rec('④-11 [✔ 청소 완료] → 완료 도장 + 점검 결과가 한 번에 저장(kind stay · 4항목 · 이상 없음 2 · 문제 2 = 시설(업무 묶임) + 키핑(메모))', d0 && d0.done && i1 && i1.kind === 'stay' && i1.n === 4 && i1.ok.length === 2 && i1.bad.length === 2 && i1.bad.find(x => x.to === 'fm').ref === tk.find(x => x.status === '접수').id && /수건 1장 부족/.test(i1.bad.find(x => x.to === 'hk').note) && i1.at === d0.done.at ? true : (d0 && d0.done && i1 && Math.abs(i1.at - d0.done.at) < 50), JSON.stringify(i1).slice(0, 260));
@@ -148,71 +149,69 @@ const PASTE = ['번호\t점검 내역\t점검(O)', '1\t가짜 현관 신발장 �
   rec('④-13 누른 뒤 한 줄: "✓ … 청소 완료 · 인스펙 문제 2건(시설 1 · 키핑 1)"', /청소 완료/.test(tt) && /인스펙 문제 2건\(시설 1 · 키핑 1\)/.test(tt), tt);
   rec('④-14 걸린 시간 자동(t0 → at) · 이 기기의 임시 답은 지움', i1 && i1.t0 > 0 && i1.at >= i1.t0 && (await P.evaluate(([D, id]) => localStorage.getItem('opsFrameUi:insp:' + D + ':' + id), [D, S1])) === null, `t0→at ${i1 && i1.at - i1.t0}ms`);
 
-  // ⑤ 퇴실 청소
+  // ⑤ 퇴실 청소 — [▶ 시작] → 「청소 기록」(청소 시작 때 항목 포함 6항목) → 닫아도 이어 하기 → [✔ 청소 완료 → 입실 가능] = 청소 끝 + 인스펙 + 입실 가능 한 번에
   r1 = await rowOf(O1);
   await tap(P, `[data-fsrow="${O1}"] .fsgo`); await P.waitForTimeout(600);
   g = await dlgOf(P); d0 = await svcDoc(P, O1);
-  rec('⑤-1 [▶ 시작] → 시작은 바로 저장되고 「청소 시작 전 확인」 창(청소 시작 때 항목 1개 · [없음][발견])', d0 && d0.start && g.open && /청소 시작 전 확인/.test(g.h) && T(g.cnt) === '0 / 1' && g.rows.length === 1 && g.rows[0].btn === '없음/발견', `${r1 && r1.btn} → ${T(g.h)} · ${g.rows.map(x => x.btn).join()}`);
+  rec('⑤-1 [▶ 시작] → 시작은 바로 저장되고 「청소 기록」 창(6항목 — 청소 시작 때 항목 포함) · 맨 아래 [✔ 청소 완료 → 입실 가능] 꺼짐', d0 && d0.start && g.open && /청소 기록/.test(g.h) && T(g.cnt) === '0 / 6' && /입실 가능/.test(g.end) && g.dis === true, `${r1 && r1.btn} → ${T(g.h)} · ${T(g.cnt)} · ${g.end}`);
+  await P.evaluate(id => { const z = [...document.querySelectorAll('#dlg .ipzh')].find(x => /현관/.test(x.textContent)); if (z && z.getAttribute('aria-expanded') !== 'true') z.click(); }); await P.waitForTimeout(250);
   await tap(P, A('bad', '가짜 이전 손님 물건 유무'));
   g = await dlgOf(P);
-  rec('⑤-2 [발견] → 물건 칸(선택) + [등록] · 등록 전에는 맨 아래 단추 꺼짐("분실물 [등록]을 눌러 주세요")', g.dis === true && /분실물 \[등록\]을 눌러 주세요/.test(g.why) && /등록/.test(g.rows[0].tail), `${T(g.why)}`);
+  rec('⑤-2 [발견] → 물건 칸(선택) + [등록] · 맨 아래 단추 꺼짐(남은 항목 · 분실물 [등록] 전)', g.dis === true && g.rows.some(x => /등록/.test(x.tail)), `${T(g.why)}`);
   await P.fill(`[data-inspnote="${iid['가짜 이전 손님 물건 유무']}"]`, '가짜 우산'); await tap(P, `[data-insplost="${iid['가짜 이전 손님 물건 유무']}"]`); await P.waitForTimeout(500);
   const lost = await P.evaluate(id => Object.entries(JSON.parse(localStorage.getItem('opsFrame:v1:lostFound') || '{}')).filter(([k, x]) => x.roomId === id).map(([k, x]) => Object.assign({ id: k }, x)), O1);
   g = await dlgOf(P);
-  rec('⑤-3 [등록] → 분실물 1건(객실 · 물건 · 보관 위치 기본값 · 상태 보관) · "✓ 분실물 기록 · …에 두세요"', lost.length === 1 && lost[0].item === '가짜 우산' && lost[0].status === '보관' && !!lost[0].place && /분실물 기록/.test(g.rows[0].tail) && g.dis === false, JSON.stringify(lost[0] || {}).slice(0, 160));
-  await tap(P, '[data-inspend]'); await P.waitForTimeout(400);
-  tt = await toastT(P); r1 = await rowOf(O1);
-  rec('⑤-4 [확인 · 청소 계속] → 창 닫힘 · 줄은 [✔ 끝] · 다음 할 일 한 줄', !(await dlgOf(P)).open && r1.act === 'cleaned' && /청소를 마치면 \[인스펙 ▶\]/.test(tt), `${r1.btn} · ${tt}`);
-  await tap(P, `[data-fsrow="${O1}"] .fsgo[data-svc="cleaned"]`); await P.waitForTimeout(600);
+  rec('⑤-3 [등록] → 분실물 1건(객실 · 물건 · 보관 위치 기본값 · 상태 보관) · "✓ 분실물 기록 · …에 두세요"', lost.length === 1 && lost[0].item === '가짜 우산' && lost[0].status === '보관' && !!lost[0].place && g.rows.some(x => /분실물 기록/.test(x.tail)), JSON.stringify(lost[0] || {}));
+  await closeDlg(P); await P.waitForTimeout(300);
   r1 = await rowOf(O1);
-  rec('⑤-5 [✔ 끝] → 줄의 큰 단추가 [인스펙 ▶] · "인스펙 1/6 · 이어 하기"', r1.act === 'insp' && /인스펙 ▶/.test(r1.btn) && /인스펙 1\/6 · 이어 하기/.test(r1.ip), JSON.stringify(r1));
+  rec('⑤-4 창을 닫으면 줄의 큰 단추 = [기록 이어 하기 ▶](청소 끝은 아직 저장 안 됨)', r1 && r1.act === 'work' && /이어 하기/.test(r1.btn) && !((await svcDoc(P, O1)) || {}).cleaned, JSON.stringify(r1));
   await P.reload(); await P.waitForTimeout(900); await closeDlg(P);
   const all2 = P.locator('[data-fsall="1"]'); if (await all2.count()) { await all2.first().click(); await P.waitForTimeout(500); }
   r1 = await rowOf(O1);
-  rec('⑤-6 화면을 새로 고쳐도 누른 답이 남음("인스펙 1/6 · 이어 하기")', r1 && r1.act === 'insp' && /인스펙 1\/6/.test(r1.ip), JSON.stringify(r1));
-  await tap(P, `[data-insp="${O1}"]`); await P.waitForTimeout(300);
+  rec('⑤-5 화면을 새로 고쳐도 누른 답이 남음([기록 이어 하기 ▶])', r1 && r1.act === 'work' && /이어 하기/.test(r1.btn), JSON.stringify(r1));
+  await tap(P, `[data-work="${O1}"]`); await P.waitForTimeout(300);
   g = await dlgOf(P);
-  rec('⑤-7 [인스펙 ▶] → "인스펙 1 / 6" · 맨 아래 단추 = [✔ 입실 가능](꺼짐)', g.open && T(g.cnt) === '1 / 6' && /입실 가능/.test(g.end) && g.dis === true, `${T(g.cnt)} · ${g.end}`);
-  await tap(P, A('ok', '가짜 현관 신발장 확인')); await tap(P, A('ok', '가짜 전등 켜짐')); await tap(P, A('ok', '가짜 수건 채움')); await tap(P, A('ok', '가짜 침대 밑 확인'));
+  rec('⑤-6 [기록 이어 하기 ▶] → "1 / 6" · 맨 아래 단추 = [✔ 청소 완료 → 입실 가능](꺼짐)', g.open && T(g.cnt) === '1 / 6' && /입실 가능/.test(g.end) && g.dis === true, `${T(g.cnt)} · ${g.end}`);
+  for (const t of ['가짜 현관 신발장 확인', '가짜 전등 켜짐', '가짜 수건 채움', '가짜 침대 밑 확인']) { await P.evaluate(sel => { const x = document.querySelector(sel); if (!x) { const z = [...document.querySelectorAll('#dlg .ipzh')].find(h => h.getAttribute('aria-expanded') !== 'true' && !/✔/.test(h.textContent)); if (z) z.click(); } }, A('ok', t)); await P.waitForTimeout(200); await tap(P, A('ok', t)); }
+  await P.evaluate(sel => { if (!document.querySelector(sel)) { const z = [...document.querySelectorAll('#dlg .ipzh')].find(h => !/✔/.test(h.textContent)); if (z) z.click(); } }, A('bad', '가짜 기타 특이 사항')); await P.waitForTimeout(200);
   await tap(P, A('bad', '가짜 기타 특이 사항'));
   g = await dlgOf(P);
-  rec('⑤-8 글 적기 항목 [적기] → 글이 비면 맨 아래 단추 꺼짐("특이 사항 글을 적어 주세요")', g.dis === true && /특이 사항 글을 적어 주세요/.test(g.why), T(g.why));
+  rec('⑤-7 글 적기 항목 [적기] → 글이 비면 맨 아래 단추 꺼짐("특이 사항 글을 적어 주세요")', g.dis === true && /특이 사항 글을 적어 주세요/.test(g.why), T(g.why));
   await P.fill(`[data-inspnote="${iid['가짜 기타 특이 사항']}"]`, '가짜 특이 사항 010-0000-0000'); await P.waitForTimeout(200);
   g = await dlgOf(P);
-  rec('⑤-9 글을 적으면 켜짐', g.dis === false, T(g.why));
-  await tap(P, '[data-inspend]'); await P.waitForTimeout(800);
+  rec('⑤-8 글을 적으면 켜짐', g.dis === false, T(g.why));
+  await tap(P, '[data-workend]'); await P.waitForTimeout(1200);
   d0 = await svcDoc(P, O1); tt = await toastT(P);
   const i2 = d0 && d0.insp;
-  rec('⑤-10 [✔ 입실 가능] → 완료 + 점검(kind out · 6항목 · 문제 2 = 분실물(등록한 기록 묶임) + 글) 한 번에', d0 && d0.done && i2 && i2.kind === 'out' && i2.n === 6 && i2.bad.length === 2 && i2.bad.find(x => x.to === 'lost').ref === lost[0].id && !!i2.bad.find(x => x.to === 'note').note, JSON.stringify(i2).slice(0, 260));
-  rec('⑤-11 글에 적은 전화번호 꼴 숫자는 가려서 저장', i2 && !/0000-0000/.test(JSON.stringify(i2)), i2 && i2.bad.find(x => x.to === 'note').note);
-  rec('⑤-12 누른 뒤 한 줄: "✓ … 입실 가능 · 인스펙 문제 2건(분실물 1 · 글 1)"', /입실 가능/.test(tt) && /인스펙 문제 2건\(분실물 1 · 글 1\)/.test(tt), tt);
+  rec('⑤-9 [✔ 청소 완료 → 입실 가능] → 청소 끝 + 완료 + 점검(kind out · 6항목 · 문제 2 = 분실물(등록한 기록 묶임) + 글)', d0 && d0.cleaned && d0.done && i2 && i2.kind === 'out' && i2.n === 6 && i2.bad.length === 2 && i2.bad.find(x => x.to === 'lost').ref === lost[0].id && !!i2.bad.find(x => x.to === 'note').note, JSON.stringify(i2 && { n: i2.n, bad: i2.bad.length }));
+  rec('⑤-10 글에 적은 전화번호 꼴 숫자는 가려서 저장', i2 && !/0000-0000/.test(JSON.stringify(i2)), i2 && i2.bad.find(x => x.to === 'note').note);
+  rec('⑤-11 누른 뒤 한 줄: "✓ … 입실 가능 · 인스펙 문제 2건(분실물 1 · 글 1)"', /입실 가능/.test(tt) && /인스펙 문제 2건\(분실물 1 · 글 1\)/.test(tt), tt);
+  rec('⑤-12 이 기기의 임시 답은 지움', (await P.evaluate(([D, id]) => localStorage.getItem('opsFrameUi:insp:' + D + ':' + id), [D, O1])) === null, '');
 
-  // ⑥ 퇴실 + 시설 문제 → 인스펙만 저장
+  // ⑥ 퇴실 + 시설 문제 → 청소 끝 + 인스펙만 저장(입실 가능은 부서장)
   await tap(P, `[data-fsrow="${O2}"] .fsgo`); await P.waitForTimeout(600);
-  await tap(P, A('ok', '가짜 이전 손님 물건 유무')); await tap(P, '[data-inspend]'); await P.waitForTimeout(400);
-  await tap(P, `[data-fsrow="${O2}"] .fsgo[data-svc="cleaned"]`); await P.waitForTimeout(600);
-  await tap(P, `[data-insp="${O2}"]`); await P.waitForTimeout(300);
-  await tap(P, A('ok', '가짜 현관 신발장 확인')); await tap(P, A('bad', '가짜 전등 켜짐')); await P.waitForTimeout(500);
-  await tap(P, A('ok', '가짜 수건 채움')); await tap(P, A('ok', '가짜 침대 밑 확인')); await tap(P, A('ok', '가짜 기타 특이 사항'));
+  const okAll = async (list, bad) => { for (const [t, k] of list) { await P.evaluate(sel => { if (!document.querySelector(sel)) { const z = [...document.querySelectorAll('#dlg .ipzh')].find(h => !/✔/.test(h.textContent)); if (z) z.click(); } }, A(k, t)); await P.waitForTimeout(200); await tap(P, A(k, t)); } };
+  await okAll([['가짜 현관 신발장 확인', 'ok'], ['가짜 이전 손님 물건 유무', 'ok'], ['가짜 전등 켜짐', 'bad']]); await P.waitForTimeout(500);
+  await okAll([['가짜 수건 채움', 'ok'], ['가짜 침대 밑 확인', 'ok'], ['가짜 기타 특이 사항', 'ok']]);
   g = await dlgOf(P);
   const hint = await P.evaluate(() => [...document.querySelectorAll('#dlg p.hint')].map(x => x.textContent).join(' | '));
-  rec('⑥-1 시설 문제가 열려 있으면 맨 아래 단추 = [✔ 인스펙 끝] · "인스펙만 저장됩니다. 입실 가능은 부서장이 확인합니다"', g.dis === false && /인스펙 끝/.test(g.end) && /인스펙만 저장됩니다/.test(hint), `${g.end} · ${T(hint).slice(0, 80)}`);
-  await tap(P, '[data-inspend]'); await P.waitForTimeout(800);
+  rec('⑥-1 시설 문제가 열려 있으면 맨 아래 단추 = [✔ 청소 완료](입실 가능 아님) · "청소 끝 · 인스펙만 저장됩니다. 입실 가능은 부서장이 확인합니다"', g.dis === false && /청소 완료/.test(g.end) && !/입실 가능/.test(g.end) && /인스펙만 저장됩니다/.test(hint), `${g.end} · ${T(hint).slice(0, 80)}`);
+  await tap(P, '[data-workend]'); await P.waitForTimeout(1200);
   d0 = await svcDoc(P, O2); r1 = await rowOf(O2); tt = await toastT(P);
-  rec('⑥-2 [✔ 인스펙 끝] → 인스펙만 저장(완료 도장 없음) · 줄은 "수리 중 · 부서장 확인" · 한 줄 안내', d0 && d0.insp && !d0.done && /인스펙 끝/.test(d0.log[0].act) && /수리 중/.test(r1.st + r1.btn + JSON.stringify(r1)) && /입실 가능은 부서장이 확인합니다/.test(tt), `${d0 && d0.log[0].act} · ${tt}`);
+  rec('⑥-2 [✔ 청소 완료] → 청소 끝 + 인스펙만 저장(완료 도장 없음) · 줄은 "수리 중 · 부서장 확인" · 한 줄 안내', d0 && d0.cleaned && d0.insp && !d0.done && /인스펙 끝/.test(d0.log[0].act) && /수리 중/.test(r1.st + r1.btn + JSON.stringify(r1)) && /입실 가능은 부서장이 확인합니다/.test(tt), `${d0 && d0.log[0].act} · ${tt}`);
   const rowTxt = await P.evaluate(id => (document.querySelector(`[data-fsrow="${id}"]`) || {}).textContent || '', O2);
-  rec('⑥-3 그 줄에 [인스펙 ▶]이 다시 뜨지 않음(이번 청소의 점검은 끝)', !/인스펙 ▶/.test(rowTxt) && /수리 중/.test(rowTxt), T(rowTxt).slice(0, 120));
+  rec('⑥-3 그 줄에 [인스펙 ▶] · [청소 기록 ▶]이 다시 뜨지 않음(이번 청소의 점검은 끝)', !/인스펙 ▶/.test(rowTxt) && !/청소 기록/.test(rowTxt) && /수리 중/.test(rowTxt), T(rowTxt).slice(0, 120));
 
   // ⑦ 영문
   await tap(P, '[data-fslang]'); await P.waitForTimeout(900);
-  await tap(P, `[data-fsrow="${S2}"] .fsgo[data-svc="done"]`); await P.waitForTimeout(500);
+  await tap(P, `[data-fsrow="${S2}"] .fsgo[data-svc="start"]`); await P.waitForTimeout(500);
   await P.locator('#dlg .ipzh').nth(1).click(); await P.waitForTimeout(250);   // 수건 항목은 둘째 구역
   await tap(P, A('bad', '가짜 수건 채움'));
-  const en = await P.evaluate(() => { const d = document.getElementById('dlg'); const k = d.cloneNode(true); k.querySelectorAll('[data-noi18n]').forEach(x => x.remove()); return { open: d.open, h: d.querySelector('h3').textContent, ko: (k.textContent.match(/[가-힣][가-힣 ·]*/g) || []).join(' | '), ph: [...d.querySelectorAll('input[placeholder]')].map(x => x.placeholder).join('|'), over: document.documentElement.scrollWidth > innerWidth + 1, btn: [...d.querySelectorAll('.ipb button')].map(x => x.textContent.trim()).slice(0, 2).join('/'), end: d.querySelector('.ipend').textContent.trim(), why: d.querySelector('.ipwhy').textContent }; });
-  rec('⑦-1 인스펙 창(영문): 한글이 남지 않음(항목 글 · 구역 이름 제외) · 가로 넘침 없음', en.open && en.ko === '' && !en.over && /Inspection/.test(en.h), `남은 한글: ${en.ko || '없음'} · ${T(en.h)} · ${en.end} · ${T(en.why)} · 칸: ${en.ph}`);
+  const en = await P.evaluate(() => { const d = document.getElementById('dlg'); const k = d.cloneNode(true); k.querySelectorAll('[data-noi18n]').forEach(x => x.remove()); return { open: d.open, h: d.querySelector('h3').textContent, ko: (k.textContent.match(/[가-힣][가-힣 ·]*/g) || []).join(' | '), ph: [...d.querySelectorAll('input[placeholder]')].map(x => x.placeholder).join('|'), over: document.documentElement.scrollWidth > innerWidth + 1, btn: [...d.querySelectorAll('.ipb button')].map(x => x.textContent.trim()).slice(0, 2).join('/'), end: d.querySelector('.ipend, .wkend').textContent.trim(), why: d.querySelector('.ipwhy, .wkwhy').textContent }; });
+  rec('⑦-1 청소 기록 창(영문): 한글이 남지 않음(항목 글 · 구역 이름 제외) · 가로 넘침 없음', en.open && en.ko === '' && !en.over && /Cleaning record/.test(en.h), `남은 한글: ${en.ko || '없음'} · ${T(en.h)} · ${en.end} · ${T(en.why)} · 칸: ${en.ph}`);
   await closeDlg(P); await P.waitForTimeout(300);
-  const enRow = await P.evaluate(id => { const r = document.querySelector(`[data-fsrow="${id}"] .fsip`); return r ? r.textContent : ''; }, S2);
-  rec('⑦-2 창을 닫으면 완료는 저장되지 않고 줄에 "Inspection 1/4 · continue"', !((await svcDoc(P, S2)) || {}).done && /Inspection 1\/4 · continue/.test(enRow), enRow);
+  const enRow = await P.evaluate(id => { const r = document.querySelector(`[data-fsrow="${id}"] .fsgo`); return r ? r.textContent : ''; }, S2);
+  rec('⑦-2 창을 닫으면 완료는 저장되지 않고 줄의 단추가 "Continue record ▶"', !((await svcDoc(P, S2)) || {}).done && /Continue record/.test(enRow), enRow);
   await tap(P, '[data-fslang]'); await P.waitForTimeout(900);
 
   // ⑧ 끝난 방 칩 "문제 n건 ›" → 「인스펙 결과」 → [문제 취소] → [객실 기록으로] (점검한 본인 — 로그인 없는 시험판은 키핑 부서)

@@ -43,7 +43,7 @@
     // ---- 템플릿 ----
     { id: "tpl", ko: "고객 응대 템플릿", en: "Guest message templates", to: { tab: "tpl" }, w: ["템플릿", "고객 응대", "안내 문구", "안내 문자", "문자", "메시지", "응대 문구", "답장", "template", "templates", "guest message", "canned reply", "reply text", "script"] },
     // ---- 재고·분실물 ----
-    { id: "lost", ko: "분실물", en: "Lost & found", to: { tab: "desk" }, sub: ["분실물", "Lost items"], w: ["분실", "유실물", "습득물", "잃어버린", "두고 간", "놓고 간", "발견된 것", "lost", "found", "lost item", "left behind", "forgotten"] },
+    { id: "lost", ko: "분실물", en: "Lost & found", to: { tab: "desk", at: "lostCard" }, sub: ["분실물", "Lost items"], w: ["분실", "유실물", "습득물", "잃어버린", "두고 간", "놓고 간", "발견된 것", "lost", "found", "lost item", "left behind", "forgotten"] },
     { id: "stock", ko: "수건 재고", en: "Towel stock", to: { tab: "desk" }, sub: ["수건 재고", "Towel stock"], w: ["재고", "린넨", "린넨실", "수건 수량", "재고 수량", "towel stock", "linen", "stock", "inventory"] },
     // ---- 교대·인수인계 ----
     { id: "handover", ko: "인수인계", en: "Shift handover", to: { tab: "shift" }, sub: ["인수인계 기록", "Handover records"], w: ["교대", "인계", "인수", "인수인계 기록", "인수인계 받기", "다음 근무자", "전달 사항", "넘겨받은 일", "handover", "hand over", "shift notes", "next shift"] },
@@ -128,7 +128,7 @@
   //   해가 없으면 올해, 그 날이 아직 오지 않았으면 지난해로 본다(기록은 지난 일). "오늘"은 날짜로 치지 않는다(오늘 화면이 기본 — "오늘 퇴실" 같은 기존 찾기를 바꾸지 않으려고).
   //   한계: OPS를 쓰기 전 날짜의 기록은 없다. 호수가 없는 건물 · 다섯 자리 호수는 알아듣지 못한다.
   const REC = [
-    { id: "rec-lost", ko: "분실물", en: "Lost items", to: { tab: "desk" }, sub: ["분실물", "Lost items"], w: ["분실", "유실물", "습득", "두고 간", "놓고 간", "잃어버린", "lost", "found", "left behind", "forgot", "forgotten"] },
+    { id: "rec-lost", ko: "분실물", en: "Lost items", to: { tab: "desk", at: "lostCard" }, sub: ["분실물", "Lost items"], w: ["분실", "유실물", "습득", "두고 간", "놓고 간", "잃어버린", "lost", "found", "left behind", "forgot", "forgotten"] },
     { id: "rec-repair", ko: "시설 수리 기록", en: "Repair records", to: { tab: "rooms", ak: "repair" }, sub: ["수리", "Repairs"], w: ["시설", "수리", "고장", "고친", "repair", "repairs", "repaired", "facility", "facilities", "maintenance", "broken", "fault"] },
     { id: "rec-clean", ko: "청소 기록", en: "Cleaning record", to: { tab: "svc" }, w: ["청소", "정비", "키핑", "룸메이드", "cleaning", "cleaned", "clean", "housekeeping"] }
   ];

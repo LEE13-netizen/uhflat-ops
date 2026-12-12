@@ -27,7 +27,7 @@ const WRITE_SEL = '[data-svc],[data-ctmemo],[data-ctmemoform],[data-asgopen],[da
     const vis = e => !!e && getComputedStyle(e).display !== 'none' && e.getClientRects().length > 0;
     const v = document.getElementById('view');
     return { go: [...v.querySelectorAll('#ctCard .ctgo')].filter(vis).length, memo: [...v.querySelectorAll('#ctCard [data-ctmemo]')].length, svc: [...v.querySelectorAll('[data-svc]')].length,
-      write: [...v.querySelectorAll(sel)].map(e => e.dataset.svc || Object.keys(e.dataset)[0] || e.id).slice(0, 400), rows: v.querySelectorAll('#ctCard tr[data-ctrow]').length,
+      write: [...v.querySelectorAll(sel)].map(e => e.dataset.svc || Object.keys(e.dataset)[0] || e.id).slice(0, 3000), rows:   /* 2026-12-12 표에 재실 안내 칸이 생겨 단추가 400개를 넘음 */ v.querySelectorAll('#ctCard tr[data-ctrow]').length,
       lock: [...v.querySelectorAll('.plock')].map(e => e.textContent.trim()), over: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       pressed: (v.querySelector('[data-rdate][aria-pressed="true"]') || {}).textContent || '' }; }, [sel]);
   const svcStore = p => p.evaluate(() => localStorage.getItem('opsFrame:v1:roomSvc') || '');

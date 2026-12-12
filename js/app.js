@@ -41,7 +41,7 @@
     openId: null,
     master: null, days: {}, settings: null, staff: [], setMsg: "",
     svc: {}, svcDate: null, svcUnsub: null, svcEdit: null,
-    stayIdx: null, stayAll: false, lgOpen: false, gEdit: null,
+    stayIdx: null, lgOpen: false, gEdit: null,
     deliv: [], stock: {}, lost: [], dMsg: "", dForce: null, lMsg: "", sMsg: "", lq: "", ld: "", dDone: false, keep: null, manual: [], forceAdd: null, addPrefill: null, addMsg: "",
     bMode: "grid", pb: null, pFloor: {}, zoom: null, drag: null,
     notes: {}, openRoomId: null, backRoom: null, noteEdit: null, prefill: null, bNeed: false, crules: null, cruleEdit: null, fmEdit: null, excl: null,
@@ -5312,25 +5312,29 @@
     });
     return list.sort((a, b) => a.start.localeCompare(b.start));
   }
-  function staySection(id, date) {
-    const L = roomSpans(id), idx = st.stayIdx;
-    const nights = x => OPS.Stays.dayN(x.co) - OPS.Stays.dayN(x.start);
-    const line = (x, extra) => `<div class="span ${x.mark ? "mk" : ""}"><b>${esc(dLabel(x.start))}</b> 입실 → <b>${esc(dLabel(x.co))}</b> 퇴실 <span class="w" style="display:inline">${nights(x)}박${extra ? " · " + esc(extra) : ""}${x.src === "manual" ? " · 직접 추가" : ""}${x.mark ? " · 예약표 표기 칸(UHC·Miss 등)" : ""}${x.memo ? " · " + esc(x.memo) : ""}</span></div>`;
-    if (!idx && !L.length) return `<p class="w stay0">투숙 기간 정보 없음 · 예약표를 반영하면 입실일~퇴실일이 나옵니다.</p>`;
-    const t = OPS.Stays.dayN(date);
-    const cur = L.find(x => OPS.Stays.dayN(x.start) <= t && t < OPS.Stays.dayN(x.co));
-    const leaving = L.find(x => OPS.Stays.dayN(x.co) === t);
-    const next = L.find(x => OPS.Stays.dayN(x.start) > t && x !== cur);
-    const rows = [];
-    if (leaving) rows.push(`<p class="sl">${esc(dLabel(date))} 퇴실</p>` + line(leaving));
-    if (cur) { const k = t - OPS.Stays.dayN(cur.start) + 1, n = nights(cur); rows.push(`<p class="sl">${esc(dLabel(date))} 투숙 중</p>` + line(cur, `${k}박째` + (n - k ? `, ${n - k}박 남음` : ", 오늘 밤이 마지막"))); }
-    if (next) rows.push(`<p class="sl">다음 입실</p>` + line(next, `${OPS.Stays.dayN(next.start) - t}일 뒤`));
-    if (!rows.length) rows.push(`<p class="w">${esc(dLabel(date))} 기준 투숙·예정 없음 (예약표 반영 범위 안에서)</p>`);
-    const rest = L.filter(x => x !== cur && x !== leaving && x !== next);
-    return `<h4>투숙 기간 <span class="sub" style="font-weight:400">${idx ? `예약표 ${esc(hm(idx.at))} 기준` : "직접 추가 예약만"}</span></h4>
-      ${rows.join("")}
-      ${rest.length ? `<button type="button" class="lnk" style="margin:2px 0 4px" id="stayAll">${st.stayAll ? "전후 숙박 접기" : `전후 숙박 ${rest.length}건 보기`}</button>${st.stayAll ? `<div class="spans">${rest.map(x => line(x)).join("")}</div>` : ""}` : ""}
-      ${idx && !idx.borders ? `<p class="w">월 경계 표시를 읽지 못한 파일이라 월말·월초에 걸친 숙박은 둘로 나뉘어 보일 수 있습니다.</p>` : ""}`;
+  // [web] 2026-12-12 객실 창 「투숙 기간」을 「예약자 정보」 한 칸으로 합침(대표 2026-12-12 "투숙기간 정보 는 예약자 정보랑 통일시켜서 한 곳으로 … 다음 입실은 뺴버리자아예").
+  //   보이는 것 = 성함 · 예약번호 · 연락처(프론트 · 관리 · OWNER 개인 계정만, 0028/0050 그대로) + 룸타입 · 투숙 날짜(모두). 다음 입실 · 전후 숙박 목록은 없앰.
+  //   투숙 날짜 = 그날 묵는 숙박(없으면 그날 나가는 숙박). 예약자 정보 줄이 있으면 그 줄의 입실 · 퇴실.
+  function staySpan(id, date) {
+    const L = roomSpans(id), t = OPS.Stays.dayN(date);
+    return L.find(x => OPS.Stays.dayN(x.start) <= t && t < OPS.Stays.dayN(x.co)) || L.find(x => OPS.Stays.dayN(x.co) === t) || null;
+  }
+  function stayRows(id, date, sp) {
+    const idx = st.stayIdx, M = boardM(), r = M && M.rooms[id], t = OPS.Stays.dayN(date);
+    const tp = `<div class="gl"><span class="gk">룸타입</span><span>${esc((r && r.type) || "—")}</span></div>`;
+    let d;
+    if (!sp) d = `<span class="w" style="display:inline">${!idx && !roomSpans(id).length ? "정보 없음 · 예약표를 반영하면 입실일~퇴실일이 나옵니다" : `${esc(dLabel(date))} 투숙 없음`}</span>`;
+    else {
+      const s0 = OPS.Stays.dayN(sp.start), c0 = OPS.Stays.dayN(sp.co), n = c0 - s0, k = t - s0 + 1;
+      const now = c0 === t ? "오늘 퇴실" : s0 <= t && t < c0 ? `${k}박째` + (n - k ? ` · ${n - k}박 남음` : " · 오늘 밤이 마지막") : "";
+      d = `<span class="sdt${sp.mark ? " mk" : ""}"><b>${esc(dLabel(sp.start))}</b> 입실 → <b>${esc(dLabel(sp.co))}</b> 퇴실 <span class="w" style="display:inline">${n}박${now ? " · " + now : ""}${sp.src === "manual" ? " · 직접 추가" : ""}${sp.mark ? " · 예약표 표기 칸(UHC·Miss 등)" : ""}${sp.memo ? " · " + esc(sp.memo) : ""}</span></span>`;
+    }
+    return tp + `<div class="gl"><span class="gk">투숙 날짜</span><span class="gv">${d}</span></div>` + (idx && !idx.borders ? `<p class="w">월 경계 표시를 읽지 못한 파일이라 월말·월초에 걸친 숙박은 둘로 나뉘어 보일 수 있습니다.</p>` : "");
+  }
+  const stayWhen = () => st.stayIdx ? `예약표 ${esc(hm(st.stayIdx.at))} 기준` : "직접 추가 예약만";
+  // 예약자 정보를 볼 수 없는 계정(키핑 · 시설 · 공용 PIN 등) = 같은 칸에 룸타입 · 투숙 날짜만
+  function stayOnlyBox(id) {
+    return `<div class="gsbox" id="gStay"><h4>예약자 정보</h4><p class="sub gsub">${stayWhen()}</p>${stayRows(id, st.rdate, staySpan(id, st.rdate))}</div>`;
   }
 
   // [web] 2026-12-08 0028 예약자 정보(객실 창, 프론트 · 관리 · OWNER 개인 계정만). 값은 서버 함수로 받아 이 화면 메모리에만 잠깐 둔다
@@ -5369,13 +5373,14 @@
   }
   document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("button[data-cido]"); if (!b) return; e.preventDefault(); ciDo(b.dataset.id, b.dataset.cido === "1"); });
   function guestBox(id) {
-    if (!OPS.Guest || !OPS.Guest.can()) return "";
+    if (!OPS.Guest || !OPS.Guest.can()) return stayOnlyBox(id);
     const x = OPS.Guest.peek(id, st.rdate);
-    const head = `<h4>예약자 정보 <span class="sub" style="font-weight:400">프론트 · 관리만 봄 · 퇴실 1년(연락처 3개월) 뒤 자동 삭제</span></h4>`;
-    if (!x) return `<div class="gsbox" id="gBox">${head}<p class="w">불러오는 중…</p></div>`;
-    if (x.err) return `<div class="gsbox" id="gBox">${head}<p class="w">${esc(x.err)}</p></div>`;
-    const r = x.row, L = roomSpans(id), t = OPS.Stays.dayN(st.rdate);
-    const sp = r ? { start: r.ci, co: r.out } : L.find(z => OPS.Stays.dayN(z.start) <= t && t < OPS.Stays.dayN(z.co)) || L.find(z => OPS.Stays.dayN(z.co) === t);
+    const head = `<h4>예약자 정보</h4><p class="sub gsub">${stayWhen()} · 성함 · 연락처는 프론트 · 관리만 봄 · 퇴실 1년(연락처 3개월) 뒤 자동 삭제</p>`;
+    if (!x) return `<div class="gsbox" id="gBox">${head}<p class="w">불러오는 중…</p>${stayRows(id, st.rdate, staySpan(id, st.rdate))}</div>`;
+    if (x.err) return `<div class="gsbox" id="gBox">${head}<p class="w">${esc(x.err)}</p>${stayRows(id, st.rdate, staySpan(id, st.rdate))}</div>`;
+    const r = x.row, sp0 = staySpan(id, st.rdate);
+    const sp = r ? Object.assign({}, sp0 && sp0.start === r.ci ? sp0 : {}, { start: r.ci, co: r.out }) : sp0;
+    const sr = stayRows(id, st.rdate, sp);
     if (st.gEdit === id && sp) {
       const ph = r ? [r.phone1, r.phone2] : [];
       return `<div class="gsbox" id="gBox">${head}<form id="gForm" data-id="${esc(id)}" data-ci="${esc(sp.start)}" data-out="${esc(sp.co)}" data-ver="${r ? esc(String(r.version)) : ""}">
@@ -5386,13 +5391,14 @@
         <p class="sub">${esc(dLabel(sp.start))} 입실 → ${esc(dLabel(sp.co))} 퇴실 예약에 저장합니다. 업무 · 인수인계 · 비고에는 옮겨 적지 않습니다.</p>
         <div class="acts"><button class="btn main" type="submit">저장</button><button type="button" class="btn" data-gcancel="1">취소</button></div></form></div>`;
     }
-    if (!r) return `<div class="gsbox" id="gBox">${head}${gStaleLine()}<p class="w">이 날짜 예약자 정보 없음${sp ? "" : " · 투숙 기간이 없어 적을 수 없습니다"}</p>${sp ? `<button type="button" class="btn sm" data-gedit="${esc(id)}">적기</button>` : ""}</div>`;
+    if (!r) return `<div class="gsbox" id="gBox">${head}${gStaleLine()}<p class="w">이 날짜 예약자 정보 없음${sp ? "" : " · 투숙 날짜가 없어 적을 수 없습니다"}</p>${sr}${sp ? `<button type="button" class="btn sm" data-gedit="${esc(id)}">적기</button>` : ""}</div>`;
     const ph = [[r.phone1, r.phone1Src], [r.phone2, r.phone2Src]].filter(z => z[0]);
     const mvLine = r.movedFrom ? `<p class="rhwarn" role="status">예약표와 다름 — OPS에서 ${esc(r.movedFrom.split("-").pop())}호에서 옮긴 손님입니다. 예약표도 이 방으로 고쳐 주세요(고치면 이 줄이 사라집니다).</p>` : "";   // [web] 2026-12-11 결정 158 = 가
     return `<div class="gsbox" id="gBox">${head}${gStaleLine()}${mvLine}
       <div class="gl"><span class="gk">예약자</span><b data-noi18n>${esc(r.name || "—")}</b></div>
       <div class="gl"><span class="gk">예약번호</span><span data-noi18n>${esc(r.resNo || "—")}</span></div>
-      <div class="gl"><span class="gk">연락처</span>${ph.length ? ph.map(z => gPhone(z[0], z[1])).join("") : `<span class="w" style="display:inline">${r.checkedOut ? "퇴실 처리 뒤 기한이 지나 지웠거나 " : ""}없음</span>`}</div>
+      <div class="gl"><span class="gk">연락처</span><span class="gv">${ph.length ? ph.map(z => gPhone(z[0], z[1])).join("") : `<span class="w" style="display:inline">${r.checkedOut ? "퇴실 처리 뒤 기한이 지나 지웠거나 " : ""}없음</span>`}</span></div>
+      ${sr}
       <button type="button" class="btn sm" data-gedit="${esc(id)}">고치기</button></div>`;
   }
   // [web] 2026-12-08 「최근 내 기록 [되돌리기]」 자리(web/mine.js가 채움). 서버 함수(0047)가 없거나 공용 계정이면 빈 글자
@@ -5433,7 +5439,6 @@
       <div class="rs">${s && s.stay ? (s.ask ? `<span class="chip warn">확인 필요</span>` : `<span class="chip ${STAY_CLS[s.stay] || ""}">${esc(stayName(s.stay))}</span>${!demo && outVac(id, s) ? `<span class="chip free">${esc(nightLbl())} · 들어올 예약 없음</span>` : ""}`) : ""}${s && s.clean && !svx && !s.ask ? `${kindChip(s.clean)}${s.cleanFromSheet || !KIND_CLS[s.clean] ? "" : `<span class="w" style="display:inline">예상</span>`}` : ""}${s && s.flags && s.flags.length ? s.flags.map(f => `<span class="chip warn">${esc(f)}</span>`).join("") : ""}</div>
       ${pl ? pastNote() : demo ? "" : stayFixBox(id, s)}
       ${pl || demo ? "" : ciBox(id, s)}
-      ${demo ? "" : (() => { const h = staySection(id, st.rdate); return `<div class="stayb ${h.includes("stay0") ? "empty" : ""}">${h}</div>`; })()}
       ${demo ? "" : guestBox(id)}
       <div class="acts">
         ${!demo ? `<button type="button" class="btn" id="roomNew">이 객실로 보내기</button>` : ""}
@@ -8515,7 +8520,6 @@
     if (e.target.closest("#sizeBtn")) { mem.set("size", mem.get("size", "") === "lg" ? "" : "lg"); applyTheme(); fitHead(); return; }
     const ds = e.target.closest("[data-delstay]");
     if (ds) { Store.remove(COL.manualStays, ds.dataset.delstay).catch(err => flash(err.message)); st.addMsg = "삭제했습니다."; return; }
-    if (e.target.id === "stayAll") { st.stayAll = !st.stayAll; openRoom(st.openRoomId, true); return; }
     const ge = e.target.closest("[data-gedit]");
     if (ge) { st.gEdit = ge.dataset.gedit; openRoom(st.openRoomId, true); if ($("gName")) $("gName").focus(); return; }
     if (e.target.closest("[data-gcancel]")) { st.gEdit = null; openRoom(st.openRoomId, true); return; }

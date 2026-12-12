@@ -37,8 +37,10 @@ const T = '2026-12-02T10:00:00+09:00', D = '2026-12-02';
   const h0 = await hk.page.evaluate(() => ({ ct: document.querySelectorAll('#ctCard').length, stay: (document.querySelector('#sv-stay h2') || {}).textContent || '', ack: document.querySelectorAll('#sv-stay [data-svc="done"], #sv-stay [data-svc="ack"]').length }));
   rec('① 키핑 부서장: 청소표 카드 + 키핑 일 목록 「재실 청소」(확인 · 완료 · 린넨 수량)는 그대로 — 프론트 요청 목록이 아님', h0.ct === 1 && /^재실 청소/.test(h0.stay.trim()) && !/요청/.test(h0.stay.split('완료')[0]), JSON.stringify(h0));
   const fm = await mk('fm'); fm.page.on('pageerror', e => errs.push(e.message));
-  const s0 = await fm.page.evaluate(() => document.querySelectorAll('#sv-stay .srow').length);
-  rec('① 시설(보기만): 표 카드가 없어 보기 전용 재실 목록은 그대로', s0 > 0, `시설 재실 줄 ${s0}`);
+  // 2026-12-12 대표 지시(청소 · 재실 폼 통일 · #379): 시설도 같은 청소표 표를 보기만 — 예전 재실 목록 없음 · 표 안 기록 단추(단계 · 메모 · 요청) 0
+  const s0 = await fm.page.evaluate(() => { const c = document.getElementById('ctCard'); return { ct: c ? 1 : 0, rows: c ? c.querySelectorAll('tbody tr').length : 0, stay: document.querySelectorAll('#sv-stay .srow').length,
+    btn: c ? c.querySelectorAll('[data-svc], [data-stepreq], [data-ctmemo], [data-bulk]').length : -1 }; });
+  rec('① 시설(보기만): 같은 청소표 표(줄 있음) · 예전 재실 목록 없음 · 기록 단추 0', s0.ct === 1 && s0.rows > 0 && s0.stay === 0 && s0.btn === 0, JSON.stringify(s0));
 
   const p = fo.page;
   // ---------- ③ 요약 숫자 단추 ----------

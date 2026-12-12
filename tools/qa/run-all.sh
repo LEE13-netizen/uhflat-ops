@@ -2,13 +2,47 @@
 # 전체 점검 한 번에: 문법 → 동시 사용 시뮬레이션(기록 손실 0) → 불러오기 시험 → 화면 시나리오(로컬 1인 모드)
 # 사용: bash tools/qa/run-all.sh   (실제 예약 패턴을 쓰려면 tools/qa/data/stayIndex.json 을 두면 됨 — 저장소에 올리지 않음)
 # 끝에 "결과: 통과"면 배포해도 된다. (교대·인수인계·근무 마감 D2·D3·E1도 이제 통과해야 한다)
+# 조각 나누기(2026-12-12, Ops 질문 213 방안 2 — GitHub 자동 점검을 동시에 여러 조각으로):
+#   bash tools/qa/run-all.sh --shard 2/5   → 2번 조각만(항목 나누기 = tools/qa/shard.py + shard-weights.tsv). 인자 없으면 지금처럼 전부.
+#   bash tools/qa/run-all.sh --list        → 전체 항목 이름(GitHub의 "run-all" 모음 단계가 조각들이 빠짐없이 돌았는지 맞춰 봄)
+#   bash tools/qa/run-all.sh ui-asg ui-dirty → 이름을 준 화면 시험만(작업 세션용 "관련 시험만" — DEVELOPMENT.md). 이것은 "결과: 통과" 판정이 아니다.
+#   QA_PORT=8766 → 시험 서버 포트(기본 8765, 한 컴퓨터에서 조각 여러 개를 동시에 돌릴 때). QA_DONE=파일 → 돈 항목 이름을 그 파일에 적음.
 set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"; QA="$ROOT/tools/qa"
-W="$(mktemp -d)"; mkdir -p "$W/data" "$W/site" "$W/shots"; FAIL=0
+PORT="${QA_PORT:-8765}"; SHARD=""; LIST=0; PICK=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --shard) SHARD="$2"; shift 2;;
+    --shard=*) SHARD="${1#--shard=}"; shift;;
+    --list) LIST=1; shift;;
+    -h|--help) sed -n '2,10p' "$0"; exit 0;;
+    *) PICK="$PICK ${1%.js}"; shift;;
+  esac
+done
+# 화면 시험 목록 = tools/qa/ui-*.js 전부(이름순). 시험이 아닌 파일 · 따로 돌리는 파일은 그 파일 첫 줄에 "qa:skip 이유"를 적는다
+# (2026-12-08 대표 결정 질문 20 · 화면 PR 대기 줄 개선 ②: 공용 목록 줄을 PR마다 고치다 충돌하던 것을 없앰)
+UI_TESTS=$(cd "$QA" && for f in ui-*.js; do head -1 "$f" | grep -q 'qa:skip' || echo "${f%.js}"; done | LC_ALL=C sort)
+# 전체 항목: base(화면 시험 밖 1~4 · 6~9단계) + 화면 시험 + 로그인 화면 시험 2개(ui-auth-tab · ui-pledge, 진짜 supabase-js로 따로 돈다)
+ALL_ITEMS=$(printf '%s\n' base $UI_TESTS ui-auth-tab ui-pledge | grep . | LC_ALL=C sort)
+[ $LIST = 1 ] && { printf '%s\n' "$ALL_ITEMS"; exit 0; }
+if [ -n "$SHARD" ]; then
+  case "$SHARD" in [0-9]*/[0-9]*) ;; *) echo "잘못된 --shard 값: $SHARD (예: 2/5)"; exit 2;; esac
+  MINE=$(printf '%s\n' "$ALL_ITEMS" | python3 "$QA/shard.py" "$QA/shard-weights.tsv" "${SHARD#*/}" "${SHARD%/*}") || exit 2
+elif [ -n "$PICK" ]; then
+  for t in $PICK; do printf '%s\n' "$ALL_ITEMS" | grep -qx "$t" || { echo "없는 시험 이름: $t (목록: bash tools/qa/run-all.sh --list)"; exit 2; }; done
+  MINE=$(printf '%s\n' $PICK)
+else MINE="$ALL_ITEMS"; fi
+mine(){ printf '%s\n' "$MINE" | grep -qx "$1"; }
+done_(){ [ -n "${QA_DONE:-}" ] && echo "$1" >> "$QA_DONE"; true; }
+W="$(mktemp -d)"; mkdir -p "$W/data" "$W/site" "$W/shots"; FAIL=0; T_ALL=$SECONDS
 # 점검이 중간에 끊겨도(Ctrl+C · 시간 초과로 종료) 화면 시험 서버를 끈다 — 남은 서버가 8765 포트를 잡고 있으면 다음 점검이 그 서버의 화면 파일로 돈다
 trap 'kill "$(cat "$W/srv.pid" 2>/dev/null)" 2>/dev/null' EXIT
 trap 'exit 130' INT TERM HUP
 say(){ printf '\n== %s\n' "$1"; }
+[ -n "$SHARD" ] && echo "조각 $SHARD: 항목 $(printf '%s\n' "$MINE" | grep -c .)개 / 전체 $(printf '%s\n' "$ALL_ITEMS" | grep -c .)개"
+[ -n "$PICK" ] && echo "고른 시험만: $PICK  (전체 점검이 아님 — 배포 판정은 GitHub run-all)"
+if mine base; then
+T_BASE=$SECONDS
 say "1. 문법"
 for f in "$ROOT"/js/*.js "$ROOT"/web/*.js; do node --check "$f" || { echo "문법 오류: $f"; FAIL=1; }; done
 say "2. 동시 사용 시뮬레이션(34대, 하루)"
@@ -46,6 +80,10 @@ say "4-2. 성함이 다른 연박 = 확인 필요(예약표 → 확정 → 다�
 node "$QA/stayfix-test.js" "$ROOT" || FAIL=1
 say "4-3. WINGS 명단 ↔ OPS 전체 고객 목록 대조 계산(0050 · 대표 결정 138 = 가)"
 node "$QA/settle-db-recon-test.js" "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
+T_BASE=$((SECONDS-T_BASE))
+fi
+UI_MINE=$(printf '%s\n' "$MINE" | grep -x 'ui-.*')
+if [ -n "$UI_MINE" ]; then
 say "5. 화면 시나리오"
 if node -e "require('playwright')" 2>/dev/null; then
   if [ -f "$QA/data/stayIndex.json" ]; then cp "$QA/data/stayIndex.json" "$W/data/"; echo "실제 예약 패턴 사용"; else python3 "$QA/gen-stays.py" "$W/data/stayIndex.json"; fi
@@ -65,7 +103,8 @@ PY
   python3 "$QA/sales-fixture.py" "$W/sales" >/dev/null   # 월 매출 시험 예약표(가짜 자료, openpyxl)
   cp "$ROOT/index.html" "$W/site/gate.html"   # 로그인 첫 화면 시험용(ui-brand: Supabase 라이브러리·서버 응답은 시험 안에서 대신 준다)
   # 엑셀 도구(cdnjs)를 못 받는 환경(사내망·클라우드 작업 환경)이면 4단계에서 받은 같은 판(xlsx 0.18.5)을 미리 넣는다. 안내를 남긴다
-  if ! curl -s -o /dev/null -m 5 -I https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js 2>/dev/null && [ -f "$W/node_modules/xlsx/dist/xlsx.full.min.js" ]; then
+  # (조각으로 돌면 4단계가 다른 조각에 있을 수 있어 xlsx도 여기서 받는다)
+  if ! curl -s -o /dev/null -m 5 -I https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js 2>/dev/null && { [ -f "$W/node_modules/xlsx/dist/xlsx.full.min.js" ] || (cd "$W" && npm i xlsx@0.18.5 --silent >/dev/null 2>&1); }; then
     (cd "$W" && npm i jszip@3.10.1 node-forge@1.3.1 --silent >/dev/null 2>&1)
     for f in node_modules/xlsx/dist/xlsx.full.min.js node_modules/jszip/dist/jszip.min.js node_modules/node-forge/dist/forge.min.js; do [ -f "$W/$f" ] && cp "$W/$f" "$W/site/"; done
     python3 - "$W/site/local.html" <<'PY2'
@@ -83,50 +122,64 @@ PY2
   sed -i '/fonts\.googleapis\.com/d' "$W/site/local.html"
   echo "알림: 시험 페이지에서 글꼴 링크를 빼고 시험함(기기 기본 글꼴 기준 — 치수 검사의 한계)"
   # exec: 저장한 번호가 서버 자체여야 끝에 확실히 끈다(전에는 감싼 셸 번호라 서버가 남아, 다음 회차가 이전 화면 파일로 시험됐다)
-  (cd "$W/site" && exec python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>"$W/srv.log") & echo $! > "$W/srv.pid"
+  (cd "$W/site" && exec python3 -m http.server "$PORT" --bind 127.0.0.1 >/dev/null 2>"$W/srv.log") & echo $! > "$W/srv.pid"
   # 8765 포트에서 답하는 서버가 "이번 점검이 띄운 서버"인지 표식 파일로 확인한다. 다른 서버(끊긴 이전 점검이 남긴 것 · 손으로 띄운 시험 서버)가 포트를 잡고 있으면
   # 새 서버는 조용히 못 뜨고 시험이 남의 화면 파일로 돈다 → 첫 화면 시험(ui-brand · ui-signup · ui-ia · ui-auth-tab)만 엉뚱하게 실패하거나, 예전 파일로 통과해 버린다
   echo "$W" > "$W/site/__qa-run.txt"; SRV_OK=0
   for _ in 1 2 3 4 5 6 7 8 9 10; do
-    [ "$(python3 -c "import sys,urllib.request as u; print(u.build_opener(u.ProxyHandler({})).open('http://127.0.0.1:8765/__qa-run.txt',timeout=2).read().decode().strip())" 2>/dev/null)" = "$W" ] && { SRV_OK=1; break; }
+    [ "$(python3 -c "import sys,urllib.request as u; print(u.build_opener(u.ProxyHandler({})).open('http://127.0.0.1:$PORT/__qa-run.txt',timeout=2).read().decode().strip())" 2>/dev/null)" = "$W" ] && { SRV_OK=1; break; }
     kill -0 "$(cat "$W/srv.pid")" 2>/dev/null || break; sleep 0.5
   done
   if [ $SRV_OK != 1 ]; then
-    echo "실패: 8765 포트에서 이번 점검의 시험 서버가 답하지 않음 — 화면 시험을 돌리지 않음"
+    echo "실패: $PORT 포트에서 이번 점검의 시험 서버가 답하지 않음 — 화면 시험을 돌리지 않음"
     if grep -q "Address already in use" "$W/srv.log" 2>/dev/null; then
-      echo "   원인: 다른 프로그램이 8765 포트를 이미 쓰고 있음(끊긴 이전 점검이 남긴 서버 · 손으로 띄운 시험 서버)"
-      (ss -ltnp 2>/dev/null | grep ':8765 ' || pgrep -af 'http.server 8765' 2>/dev/null) | sed 's/^/     /'
-      echo "   해결: 그 서버를 끈 뒤 다시 돌린다 →  pkill -f 'http.server 8765'"
+      echo "   원인: 다른 프로그램이 $PORT 포트를 이미 쓰고 있음(끊긴 이전 점검이 남긴 서버 · 손으로 띄운 시험 서버)"
+      (ss -ltnp 2>/dev/null | grep ":$PORT " || pgrep -af "http.server $PORT" 2>/dev/null) | sed 's/^/     /'
+      echo "   해결: 그 서버를 끈 뒤 다시 돌린다 →  pkill -f 'http.server $PORT'"
     else echo "   서버 기록:"; tail -3 "$W/srv.log" 2>/dev/null | sed 's/^/     /'; fi
     say "결과: 실패  (기록: $W)"; exit 1
   fi
   cp "$QA"/ui-*.js "$W/"; mkdir -p "$W/scripts"; cp "$QA"/ui-*.js "$W/scripts/"
-  # 시험 목록 = tools/qa/ui-*.js 전부(이름순). 시험이 아닌 파일 · 따로 돌리는 파일은 그 파일 첫 줄에 "qa:skip 이유"를 적는다
-  # (2026-12-08 대표 결정 질문 20 · 화면 PR 대기 줄 개선 ②: 공용 목록 줄을 PR마다 고치다 충돌하던 것을 없앰)
-  UI_TESTS=$(cd "$QA" && for f in ui-*.js; do head -1 "$f" | grep -q 'qa:skip' || echo "${f%.js}"; done | LC_ALL=C sort)
+  # 포트를 바꿔 돌릴 때(QA_PORT)는 복사본의 시험 주소만 바꾼다(원본 시험 파일은 8765 그대로)
+  [ "$PORT" != 8765 ] && sed -i "s#127\.0\.0\.1:8765#127.0.0.1:$PORT#g" "$W"/ui-*.js "$W"/scripts/ui-*.js
   echo "   시험 $(printf '%s\n' "$UI_TESTS" | grep -c .)개(tools/qa/ui-*.js 자동, 첫 줄 qa:skip 제외: $(cd "$QA" && for f in ui-*.js; do head -1 "$f" | grep -q 'qa:skip' && printf '%s ' "${f%.js}"; done))"
+  [ "$MINE" != "$ALL_ITEMS" ] && echo "   이번에 도는 화면 시험: $(printf '%s\n' "$UI_MINE" | grep -c .)개"
   for t in $UI_TESTS; do
-    echo "-- $t"; S="$W" timeout 600 node "$W/$t.js" > "$W/$t.log" 2>&1; RC=$?
+    mine "$t" || continue
+    echo "-- $t"; T0=$SECONDS; S="$W" timeout 600 node "$W/$t.js" > "$W/$t.log" 2>&1; RC=$?; done_ "$t"
+    printf '%s\t%s\n' "$t" $((SECONDS-T0)) >> "$W/times.tsv"; echo "   ($((SECONDS-T0))초)"
     # 시험 스크립트가 중간에 죽으면(예외·시간 초과) FAIL 줄이 없어도 실패로 친다
     [ $RC -ne 0 ] && { echo "   시험 중단(종료 코드 $RC):"; grep -E "Error|Timeout|at " "$W/$t.log" | head -3 | sed 's/^/     /'; FAIL=1; }
     grep -E "^\[(PASS|FAIL|ERROR|NOTE)\]" "$W/$t.log" | sed 's/ — .*//' | sort | uniq -c | sed 's/^/   /' | head -40
     BAD=$(grep -E "^\[(FAIL|ERROR)\]|^errors" "$W/$t.log" | head -5)
     [ -n "$BAD" ] && { echo "   예상 밖 실패:"; echo "$BAD" | sed 's/^/     /'; FAIL=1; }
   done
-  echo "-- ui-auth-tab(로그인은 이 창에만)"
+  export GATE_URL="http://127.0.0.1:$PORT/gate.html"
+  if mine ui-auth-tab || mine ui-pledge; then
   if (cd "$W" && npm i @supabase/supabase-js@2.45.4 --silent >/dev/null 2>&1); then
+    if mine ui-auth-tab; then
+    echo "-- ui-auth-tab(로그인은 이 창에만)"; T0=$SECONDS
     timeout 300 node "$QA/ui-auth-tab.js" "$W/node_modules/@supabase/supabase-js/dist/umd/supabase.js" > "$W/ui-auth-tab.log" 2>&1 || { FAIL=1; grep -q "^\[FAIL\]" "$W/ui-auth-tab.log" || { echo "   시험 중단:"; grep -E "Error|Timeout|at " "$W/ui-auth-tab.log" | head -3 | sed 's/^/     /'; }; }
     grep -E "^\[(PASS|FAIL)\]" "$W/ui-auth-tab.log" | sed 's/ — .*//' | sed 's/^/   /'
-    echo "-- ui-pledge(직원 보호 서약: 로그인 직후 동의)"
+    done_ ui-auth-tab; printf '%s\t%s\n' ui-auth-tab $((SECONDS-T0)) >> "$W/times.tsv"; echo "   ($((SECONDS-T0))초)"
+    fi
+    if mine ui-pledge; then
+    echo "-- ui-pledge(직원 보호 서약: 로그인 직후 동의)"; T0=$SECONDS
     timeout 300 node "$QA/ui-pledge.js" "$W/node_modules/@supabase/supabase-js/dist/umd/supabase.js" > "$W/ui-pledge.log" 2>&1 || { FAIL=1; grep -q "^\[FAIL\]" "$W/ui-pledge.log" || { echo "   시험 중단:"; grep -E "Error|Timeout|at " "$W/ui-pledge.log" | head -3 | sed 's/^/     /'; }; }
     grep -E "^\[(PASS|FAIL)\]" "$W/ui-pledge.log" | sed 's/ — .*//' | sort | uniq -c | sed 's/^/   /'
     grep -E "^\[FAIL\]" "$W/ui-pledge.log" | head -5 | sed 's/^/     /'
+    done_ ui-pledge; printf '%s\t%s\n' ui-pledge $((SECONDS-T0)) >> "$W/times.tsv"; echo "   ($((SECONDS-T0))초)"
+    fi
   else echo "   건너뜀: supabase-js 설치 불가"; fi
+  fi
   kill "$(cat "$W/srv.pid")" 2>/dev/null
   say "5-1. 서버 쓰기 규칙(0018·0020·0021)에 걸린 화면 저장"
   GV=$(grep -c "__guard" "$W/srv.log" 2>/dev/null); GV=${GV:-0}
   if [ "$GV" -gt 0 ]; then echo "   $GV 건 — 화면 동작이 서버에서 거절됨:"; grep -o "__guard?[^ ]*" "$W/srv.log" | python3 -c "import sys,urllib.parse; [print('     '+urllib.parse.unquote(l.strip()[8:])) for l in sys.stdin]" | sort | uniq -c | head -20; FAIL=1; else echo "   0건"; fi
 else echo "건너뜀: playwright 없음"; fi
+fi
+if mine base; then
+T_B2=$SECONDS
 say "6. 배포 버전(휴대폰 캐시)"
 bash "$QA/ops-v-check.sh" || FAIL=1
 say "7. 야간 검수 저장 연결(나이트 오딧 2차, DB 규칙 0030 — 서버 모음 · 판 확인 · 로그인 없음 막기)"
@@ -136,5 +189,10 @@ say "8. 정산 엔진 분리(청소 · DB 변환 · 예약표·플랫폼·월 �
 ACORN_DIR="$W/node_modules" node "$QA/settle-parity.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|^\[SKIP\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
 say "9. 감사 기록 빠뜨림 막기(DB 규칙 0039 — 화면이 저장하는 모음이 모두 감사 등록에 있는지)"
 python3 "$QA/audit-col-check.py" || FAIL=1
+T_BASE=$((T_BASE+SECONDS-T_B2)); done_ base; printf 'base\t%s\n' $T_BASE >> "$W/times.tsv"; echo "   (화면 시험 밖 단계 합계 ${T_BASE}초)"
+fi
+[ -n "${QA_TIMES:-}" ] && cp "$W/times.tsv" "$QA_TIMES" 2>/dev/null
+echo "걸린 시간: $((SECONDS-T_ALL))초"
+[ -n "$PICK" ] && { say "고른 시험 결과: $([ $FAIL = 0 ] && echo 통과 || echo 실패) — 전체 점검이 아님(배포 판정은 GitHub run-all)  (기록: $W)"; exit $FAIL; }
 say "결과: $([ $FAIL = 0 ] && echo 통과 || echo 실패)  (기록: $W)"
 exit $FAIL

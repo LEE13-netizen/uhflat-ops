@@ -1,0 +1,2 @@
+# 화면 시험 · base가 GitHub에서 걸린 초(조각 나누기용, tools/qa/shard.py). 형식: 이름<TAB>초. 없는 시험은 가운데 값으로 침.
+# 갱신: GitHub 점검 기록 run-all-times(times.tsv)를 그대로 옮기면 된다.

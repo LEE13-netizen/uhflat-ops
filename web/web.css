@@ -113,8 +113,6 @@ body .task.need{border:2px solid var(--hot);animation:opsNeed 1s ease-in-out inf
 .dlg>.x{position:sticky;top:-10px;z-index:3;background:var(--card);border-radius:50%}
 .dlg h4{font-size:17px;margin:18px 0 8px;padding-top:14px;border-top:1px solid var(--line)}
 .dlg h4 .c{font-size:15px;color:var(--ink);background:var(--soft);padding:0 8px;border-radius:999px}
-.dlg .stayb h4{border-top:0;padding-top:0;margin-top:10px}
-.dlg .stayb.empty{border:0;background:none;padding:0;margin:0 0 10px;font-size:14px;color:var(--muted)}
 .dlg .tl li{font-size:15px;line-height:1.5}
 .dlg .tl .w{font-size:13.5px}
 .dlg .note .nt{font-size:16px;line-height:1.55}
@@ -127,7 +125,6 @@ body .task.need{border:2px solid var(--hot);animation:opsNeed 1s ease-in-out inf
 .dlg .list .task{grid-template-columns:minmax(0,1fr) auto}
 .dlg .list .task .t{grid-column:1}
 .dlg .list .task .meta{grid-column:1/-1}
-.dlg .stayb.empty p{text-align:left;margin:0}
 .dlg .svcl{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
 .task .meta .rdy-r{font-size:12.5px}
 .dlg .svcl{font-size:14.5px;color:var(--muted);margin:2px 0 4px;line-height:1.5}
@@ -1938,7 +1935,13 @@ body{word-break:keep-all;overflow-wrap:anywhere}
 button:not(:disabled):active,[role=button]:not([aria-disabled=true]):active{filter:brightness(.9)}
 /* [web] 2026-12-08 0028 예약자 정보(객실 창 · 재실 안내 번호) */
 .gsbox{margin:8px 0 10px;padding:8px 10px;border:1px solid var(--line);border-radius:10px}
-.gsbox h4{margin:0 0 6px}
+.gsbox h4,.dlg .gsbox h4{margin:0 0 6px;padding-top:0;border-top:0}
+.gsbox .sdt.mk b{text-decoration:underline dotted}
+.gsbox p.gsub{margin:-2px 0 6px;font-size:13px;color:var(--muted);line-height:1.45}
+.gsbox .gl{display:grid;grid-template-columns:4.6em minmax(0,1fr);gap:2px 8px;align-items:baseline;padding:3px 0}
+.gsbox .gv{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;min-width:0}
+.gsbox .gph{flex-wrap:wrap;margin-right:0}.gsbox .gtel,.gsbox .gph>.w{white-space:nowrap}
+.gsbox .gl>.btn,.gsbox>.btn{justify-self:start}
 .gl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-height:32px}
 .gk{min-width:4.5em;color:var(--muted);font-size:13px}
 .gph{display:inline-flex;gap:6px;align-items:center;margin-right:8px}

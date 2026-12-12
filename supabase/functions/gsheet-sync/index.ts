@@ -18,12 +18,14 @@ import * as XLSX from "npm:xlsx@0.18.5";
 import { adminClient, caller, json, cors } from "../_shared/common.ts";
 
 (globalThis as any).XLSX = XLSX;
+await import("../_shared/settle-clean.js");   // 청소 정산 판정(결정 180: 전날 전체재실을 실제로 했나 — 정산과 같은 한 곳)
 await import("../_shared/seocho-ct.js");
 await import("../_shared/rooms.js");
 await import("../_shared/clean-adapter.js");
 await import("../_shared/clean-sync-core.js");
+await import("../_shared/clean-make-core.js");
 const OPS = (globalThis as any).OPS;
-const AD = OPS.CleanAdapter, CORE = OPS.CleanSyncCore, CT = OPS.SeochoCT, ROOMS = OPS.Rooms;
+const AD = OPS.CleanAdapter, CORE = OPS.CleanSyncCore, CT = OPS.SeochoCT, ROOMS = OPS.Rooms, MK = OPS.CleanMakeCore;
 
 const SCOPE = "https://www.googleapis.com/auth/spreadsheets.readonly https://www.googleapis.com/auth/drive.metadata.readonly";
 
@@ -126,6 +128,83 @@ async function runPull(admin: any, why: string) {
   return Object.assign({ status: d.changed ? "ok" : "nochange", why }, res || {});
 }
 
+// ======== 내일 청소표 자동 생성(DB 규칙 0056, 설계 docs/내일청소표-자동생성-설계.md) ========
+// 방별 청소기준 · UH기준(청소표 C · D열)을 저장 — 새 청소표 줄 순서 · 칸에 쓴다. 숫자만(손님 정보 없음). 실패해도 청소표 반영은 그대로
+async function refPut(admin: any, learned: any, prop: any, date: string) {
+  try {
+    const bm = ROOMS.bmapOf(prop), rooms: Record<string, { c?: number; u?: number; ok?: boolean }> = {};
+    ["main", "annex"].forEach(src => Object.entries((learned.master || {})[src] || {}).forEach(([no, m]: [string, any]) => {
+      const ok = MK.fullOk(learned, src, no);   // 결정 177 = 다 · 180 = 가: 전체재실 + 완료 칸 + 정산에서 전체재실 인정(메모 '청소 안 함'이면 아님)
+      if (m && (typeof m.c === "number" || typeof m.u === "number" || ok)) rooms[ROOMS.roomId(bm[src], no)] = Object.assign({ c: m.c, u: m.u }, ok ? { ok: true } : {});
+    }));
+    if (Object.keys(rooms).length) await admin.rpc("gsheet_ref_put", { p: { date, rooms } });
+  } catch (_e) { console.error("gsheet-sync: 청소표 기준 숫자 저장 실패"); }
+}
+// plan에 붙는 "만들 것": 버튼 요청(wait · retry) 또는 03~07시 자동. 파일이 이미 있는지는 스크립트가 이름으로 찾아 make 단계에서 보낸다
+async function makePlan(admin: any, t0: number) {
+  if (!Deno.env.get("GDRIVE_CLEAN_TEMPLATE")) return null;   // 양식 파일이 설정되지 않았으면 이 기능은 꺼짐
+  const date = MK.targetDate(t0);
+  const { data: req } = await admin.from("clean_make").select("status, auto").eq("branch_id", "SEOCHO").eq("date", date).maybeSingle();
+  const due = MK.due(t0, req || null, false);
+  if (!due) return null;
+  return { date, name: MK.fileNameOf(date), why: due.why,
+    q: "name = '" + MK.fileNameOf(date) + "' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false" };
+}
+// make: 만들기 전 확인 → 통과하면 양식 · 쓸 칸. 못 하면 상태 기록(retry = 다음 실행에 다시 · held = 사람 확인)
+async function makeStep(admin: any, b: any, t0: number) {
+  const mk = await makePlan(admin, t0);
+  if (!mk || b.date !== mk.date) return { status: "none" };
+  const root = Deno.env.get("GDRIVE_CLEAN_FOLDER") || "", test = Deno.env.get("GDRIVE_CLEAN_MAKE_FOLDER") || "";
+  const auto = mk.why === "auto";
+  const files = cleanFiles(b.files).filter((f: any) => String(f.name || "").trim() === mk.name);
+  const inRoot = files.filter((f: any) => CORE.rootOk(f, (b.chains && Array.isArray(b.chains[f.id]) ? b.chains[f.id] : []).map(String), root));
+  // 복사 원본 = 전날 실제 청소표(2026-12-11, 결정 188 배경 — 조건부 서식 · 머리 칸을 그대로 쓰기 위해). 청소표 폴더 안의 것만. 없으면 양식 파일
+  const yName = MK.fileNameOf(MK.addDays(mk.date, -1));
+  const yIn = cleanFiles(b.yfiles).filter((f: any) => String(f.name || "").trim() === yName && CORE.rootOk(f, (b.chains && Array.isArray(b.chains[f.id]) ? b.chains[f.id] : []).map(String), root));
+  const from = yIn.length === 1 ? yIn[0].id : Deno.env.get("GDRIVE_CLEAN_TEMPLATE");
+  const { data: resv } = await admin.from("sync_state").select("last_ok_at, fail_streak, hold_at").eq("source", "resv").maybeSingle();
+  const { data: day } = await admin.from("ops_docs").select("data").eq("col", "roomDays").eq("id", mk.date).maybeSingle();
+  const rooms = (day && day.data && day.data.rooms) || {};
+  const ck = MK.check({ nowMs: t0, resv: resv || {}, rooms, exists: !test && inRoot.length > 0 });   // 187 = 가: 손으로 만든 파일이 있으면 만들지 않음 — 시험 폴더(그림자 실행)는 예외로 늘 만든다
+  if (!ck.ok) {
+    const st = ck.code === "stale" ? "retry" : "held";
+    await admin.rpc("gsheet_make_mark", { p: { date: mk.date, status: st, auto, code: ck.code, msg: ck.msg } });
+    return { status: st, code: ck.code };
+  }
+  const { data: prop } = await admin.from("ops_docs").select("data").eq("col", "property").eq("id", "main").maybeSingle();
+  const { data: refs } = await admin.from("clean_room_ref").select("room_id, c, u, fixed_memo, full_ok").eq("branch_id", "SEOCHO");
+  const P = JSON.parse(JSON.stringify((prop && prop.data) || {})), memos: Record<string, string> = {};
+  P.rooms = P.rooms || {};
+  (refs || []).forEach((r: any) => { if (P.rooms[r.room_id]) { P.rooms[r.room_id].c = r.c ?? undefined; P.rooms[r.room_id].u = r.u ?? undefined; } if (r.fixed_memo) memos[r.room_id] = r.fixed_memo; });
+  // 결정 177 = 다: 전날 전체재실 + 완료 확인 없음 → 넘김(출처: ① 전날 OPS 청소 완료 기록 ② 없으면 전날 청소표 완료 칸)
+  const y = MK.addDays(mk.date, -1);
+  const { data: yd } = await admin.from("ops_docs").select("data").eq("col", "roomDays").eq("id", y).maybeSingle();
+  const { data: ys } = await admin.from("ops_docs").select("id, data").eq("col", "roomSvc").like("id", y + "__%");
+  const yDone: Record<string, string> = {};
+  (ys || []).forEach((d: any) => { const k = d && d.data && d.data.done && d.data.done.kind; if (k) yDone[String(d.id).slice(y.length + 2)] = String(k); });
+  const yOk: Record<string, number> = {};
+  (refs || []).forEach((r: any) => { if (r.full_ok && String(r.full_ok).slice(0, 10) >= y) yOk[r.room_id] = 1; });
+  // 결정 199 = 나: 마지막 실제 전체재실 날짜(① OPS 완료 기록 최근 14일 ② 청소표 완료 칸 full_ok — 늦은 쪽)
+  const lastFull: Record<string, string> = {};
+  const keep = (id: string, d: string) => { if (d && (!lastFull[id] || d > lastFull[id])) lastFull[id] = d; };
+  (refs || []).forEach((r: any) => { if (r.full_ok) keep(r.room_id, String(r.full_ok).slice(0, 10)); });
+  const { data: hs } = await admin.from("ops_docs").select("id, data").eq("col", "roomSvc").gte("id", MK.addDays(mk.date, -14)).lt("id", mk.date);
+  (hs || []).forEach((d: any) => { const k = d && d.data && d.data.done && d.data.done.kind; const i = String(d.id).indexOf("__"); if (k === "전체재실" && i > 0) keep(String(d.id).slice(i + 2), String(d.id).slice(0, i)); });
+  // 객실구분 = 가장 최근 청소표 글자(결정 115). 전날 문서에 없으면(연동 멈춤 등) 이틀 전까지 본다
+  const { data: y2 } = await admin.from("ops_docs").select("data").eq("col", "roomDays").eq("id", MK.addDays(mk.date, -2)).maybeSingle();
+  const af = MK.anchorFull(rooms, mk.date, lastFull, (yd && yd.data && yd.data.cleanSheet) || {}, (y2 && y2.data && y2.data.cleanSheet) || {});
+  const cf = MK.carryFull(af.rooms, (yd && yd.data && yd.data.cleanSheet) || {}, yDone, yOk);
+  // 결정 198 = 가: 오늘 입실만 · 어제 객실청소 마친 방 = 준비완료
+  const rr = MK.readyRooms(cf.rooms, (yd && yd.data && yd.data.cleanSheet) || {}, yDone);
+  const labels = Object.assign({}, (y2 && y2.data && y2.data.cleanType) || {}, (yd && yd.data && yd.data.cleanType) || {});
+  const rows = MK.rowsOf(rr.rooms, P, { memos, labels });
+  const at = resv && resv.last_ok_at ? new Date(Date.parse(resv.last_ok_at) + 9 * 3600e3).toISOString().slice(5, 16).replace("-", "/").replace("T", " ") : "";
+  return { status: "go", date: mk.date, auto, template: from, fromYesterday: yIn.length === 1, test: !!test, folder: test || "",
+    name: test ? "자동 생성 시험 " + mk.date : mk.name,   // 시험 폴더에서는 "MMDD 청소표" 꼴이 아니게(청소표 연동이 읽지 않게)
+    serial: MK.serialOf(mk.date), writes: MK.writePlan(rows), main: rows.main.length, annex: rows.annex.length, carried: cf.carried.length, carrySrc: cf.src, anchored: af.anchored.length, cycled: af.changed.length, ready: rr.ready.length, resv_at: resv && resv.last_ok_at,
+    note: "OPS 자동 생성 · 예약표 " + at + " 기준 · " + (auto ? "자동(새벽 1시)" : "요청") };
+}
+
 // ======== 보내기(push, 기본) ========
 const MAX_BODY = 2_000_000;   // 청소표 허용 칸은 수십 KB — 넘으면 거절
 const FIELDS = "files(id,name,createdTime,modifiedTime,parents)";
@@ -187,6 +266,7 @@ async function run(admin: any, b: any, t0: number) {
   const p = CORE.applyPayload(d, { date: pick.date, fileId: f.id, fileName: f.name, modified: f.modifiedTime, ms: Date.now() - t0, why: "push" });
   const { data: res, error } = await admin.rpc("gsheet_apply_clean", { p });
   if (error) throw new SyncError("db", "저장 실패(" + (error.code || "") + ")");
+  await refPut(admin, learned, prop && prop.data, pick.date);
   return Object.assign({ status: d.changed ? "ok" : "nochange" }, res || {});
 }
 
@@ -204,13 +284,23 @@ Deno.serve(async (req) => {
   let b: any;
   try { b = JSON.parse(raw || "{}"); } catch { return json(400, { error: "JSON이 아닙니다" }); }
   const t0 = Date.now();
-  if (b.step === "plan") return json(200, { status: "plan", q: CORE.driveQuery(t0), fields: FIELDS });
+  if (b.step === "plan") return json(200, { status: "plan", q: CORE.driveQuery(t0), fields: FIELDS, make: await makePlan(admin, t0).catch(() => null) });
+  if (b.step === "make") { try { return json(200, await makeStep(admin, b, t0)); } catch (_e) { console.error("gsheet-sync: 만들기 확인 실패"); return json(200, { status: "fail" }); } }
+  if (b.step === "made" || b.step === "makefail") {   // 스크립트가 만든 결과 · 구글 오류 종류만(고정 목록)
+    const d = String(b.date || "");
+    if (d !== MK.targetDate(t0) && d !== MK.targetDate(t0 - 15 * 60e3)) return json(400, { error: "날짜가 다릅니다" });   // 07:00 직전에 만들고 직후에 알린 경우까지
+    const p = b.step === "made"
+      ? { date: d, status: "made", file: String(b.name || "").slice(0, 100), main: +b.main || 0, annex: +b.annex || 0, resv_at: b.resv_at || null }
+      : { date: d, status: "retry", code: Object.prototype.hasOwnProperty.call(CORE.PUSH_FAIL, b.code) ? b.code : "script", msg: "청소표 만들기 중 구글 오류 — 다음 실행에 다시" };
+    await admin.rpc("gsheet_make_mark", { p });
+    return json(200, { status: "ok" });
+  }
   if (b.step === "fail") {   // 스크립트 쪽 구글 오류: 고정 목록의 종류만 받는다(스크립트가 보낸 글은 쓰지 않음)
     const code = Object.prototype.hasOwnProperty.call(CORE.PUSH_FAIL, b.code) ? b.code : "script";
     await admin.rpc("gsheet_sync_mark", { p: { status: "fail", code, msg: CORE.PUSH_FAIL[code], why: "push" } });
     return json(200, { status: "fail", code });
   }
-  if (b.step !== "file" && b.step !== "data") return json(400, { error: "step = plan · file · data · fail" });
+  if (b.step !== "file" && b.step !== "data") return json(400, { error: "step = plan · file · data · fail · make · made · makefail" });
   if (b.step === "file") {   // 1분에 1번만 — DB가 판단(트리거가 겹쳐 돌아도)
     const { data: go } = await admin.rpc("gsheet_try_start", { p_why: "push" });
     if (!go) return json(200, { status: "skip" });

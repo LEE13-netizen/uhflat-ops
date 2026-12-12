@@ -122,7 +122,7 @@ function world(opt) {
     },
   };
   const names = ['PropertiesService', 'CacheService', 'LockService', 'Utilities', 'ScriptApp', 'console', 'UrlFetchApp', 'Date'];
-  const api = new Function(...names, src + '\nreturn { setup, sync, useProd, stagingOff, status, newSecret, measureResv, measureResv2, resvOn, resvOff, syncResv, resvUseProd, resvStagingOff, testContacts, testCopy, compareContacts, compareFormats };')(...names.map(n => W[n]));
+  const api = new Function(...names, src + '\nreturn { setup, sync, useProd, stagingOff, status, newSecret, measureResv, measureResv2, resvOn, resvOff, syncResv, resvUseProd, resvStagingOff, testContacts, testCopy, compareContacts, compareFormats, sortByVia_ };')(...names.map(n => W[n]));
   return Object.assign(W, api);
 }
 
@@ -324,5 +324,12 @@ w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff
 { const Y = { red: 1, green: 1 }, O = { red: 0.969, green: 0.792, blue: 0.675 }, row = (no, h) => ({ values: [{}, {}, {}, {}, { formattedValue: no }, {}, { effectiveFormat: { backgroundColor: h } }] });
   const w = world({ cf: { T1: [row('201', Y), row('202', O)], R1: [row('201', Y), row('202', Y), row('203', O)] } }); w.setup(); w.compareFormats(); const L = w.log.slice(-1)[0] || '';
   ok(/청소표\(본관\) 같은 호수 2 · 색 다른 줄 1\(H 1\)/.test(L) && !w.google.some(g => g.method !== 'get'), 'compareFormats: 같은 호수끼리 칸별 색 다른 줄 수만 · 구글 쓰기 없음: ' + L); }
+// ---- 결정 192 = 가(2026-12-12): 본관 재실 · 전체 묶음 안 = 연락수단 순(라인 → 문자 → 왓츠앱 → 위챗 → 카톡 → 이메일 → 없음), 같으면 원래 순서 ----
+{ const w = world(); const cell = cm => ({ '2026-12-11': { s: '2026-12-11', e: '2026-12-12', _cm: cm } });
+  const S = { rooms: { '701': { cells: cell('카톡: fakekk') }, '702': { cells: cell('LINE ID: fakeline') }, '703': { cells: cell('') }, '704': { cells: cell('휴대폰 010-1234-5678\n문자 주세요') }, '705': { cells: cell('WhatsApp +44 20 7946 0958') }, '706': { cells: cell('email: f@example.com') }, '801': { cells: cell('LINE ID: fakeline2') }, '901': { cells: cell('카톡: x1') }, '902': { cells: cell('LINE ID: fakel3') } } };
+  const R = (no, kind) => ['', 1, 2, 'A', no, 'B(2인실)', kind, ''];
+  const rows = [R(801, '객실청소'), R(701, '재실청소'), R(703, '재실청소'), R(706, '재실청소'), R(705, '재실청소'), R(704, '재실청소'), R(702, '재실청소'), R(901, '전체재실'), R(902, '전체재실')];
+  const out = w.sortByVia_(rows, S, '2026-12-12').map(v => v[4] + ':' + v[6].slice(0, 2)).join(' ');
+  ok(out === '801:객실 702:재실 704:재실 705:재실 701:재실 706:재실 703:재실 902:전체 901:전체', '192: 본관 재실 · 전체 묶음 안만 연락수단 순(라인 · 문자 · 왓츠앱 · 카톡 · 이메일 · 없음), 객실청소 묶음 그대로: ' + out); }
 console.log(fail ? '보내기 스크립트 시험: 실패 ' + fail : '보내기 스크립트 시험: 통과');
 process.exit(fail ? 1 : 0);

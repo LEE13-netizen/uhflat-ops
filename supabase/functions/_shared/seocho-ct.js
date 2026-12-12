@@ -155,7 +155,8 @@ const kr = out.phones.filter(x => /^01[016789]\d{7,8}$/.test(x.replace(/\D/g, ""
 const items = kr.slice(0, 2);
 out.idList.forEach(x => { if (items.length < 2 && items.indexOf(x.v) < 0) items.push(x.v); });
 other.forEach(x => { if (items.length < 2) items.push(x); });
-if (items.length) { out.cell = items.join(" / "); out.kind = out.phones.length ? "phone" : "id"; out.cellVia = out.via && out.via !== "이메일" ? out.via : (out.idList[0] || {}).via || ""; }
+// [web] 2026-12-12 실제 1212 청소표 대조(연락수단 칸이 연박 줄마다 다 차 있음): 메모에 메신저 낱말 · 아이디가 없으면 한국 휴대폰 = 문자, 해외 번호 = 왓츠앱(사람이 적는 방식)
+if (items.length) { out.cell = items.join(" / "); out.kind = out.phones.length ? "phone" : "id"; out.cellVia = out.via && out.via !== "이메일" ? out.via : (out.idList[0] || {}).via || (kr.length ? "문자" : other.length ? "왓츠앱" : ""); }
 else if (out.emailList.length) { out.cell = out.emailList[0]; out.kind = "mail"; out.cellVia = "이메일"; }
 return out;
 }

@@ -38,11 +38,14 @@ jobs:
         with:
           python-version: '3.12'
       - name: 시험 도구(판 고정)
+        # 내려받기가 잠깐 끊겨 조각 하나가 시험 전에 실패하는 일이 있어(12/12 #362 조각 3/5, 실패한 조각만 다시 돌리니 통과) 3번까지 다시 시도한다.
+        # 판은 그대로 고정 · 시험 항목은 바꾸지 않음. 3번 모두 실패하면 이 단계가 실패한다(→ run-all 실패).
         run: |
-          pip install openpyxl==3.1.5
-          npm i -g playwright@1.63.0
+          retry(){ for i in 1 2 3; do "$@" && return 0; echo "::warning title=시험 도구::실패($i/3): $* — $((i*20))초 뒤 다시"; [ $i -lt 3 ] && sleep $((i*20)); done; echo "::error title=시험 도구::3번 모두 실패: $*"; return 1; }
+          retry pip install openpyxl==3.1.5
+          retry npm i -g playwright@1.63.0
           echo "NODE_PATH=$(npm root -g)" >> "$GITHUB_ENV"
-          npx -y playwright@1.63.0 install --with-deps chromium
+          retry npx -y playwright@1.63.0 install --with-deps chromium
       - name: run-all 조각 ${{ matrix.shard }}/5
         env:
           QA_DONE: ${{ github.workspace }}/done-${{ matrix.shard }}.list

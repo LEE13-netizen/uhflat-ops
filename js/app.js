@@ -7816,7 +7816,7 @@
   const PH_SLOT = { fs: ["fsPhoto", "fsPhS"], l: ["lPhotoIn", "lPhS"], ip: ["ipPhotoIn", "ipPhS"], lg: ["lgPhotoIn", "lgPhS"] };   // ip = 인스펙 [발견] 줄 · lg = 폐기 적기 창(0055)
   const PH_NOTE_L = { form: "신분증 · 카드 앞면은 찍지 마세요.", tile: "분실물은 신분증 · 카드 앞면을 찍지 마세요." };   // 분실물 사진 칸에만(2026-12-09 결정 111 — 분실물 사진은 분실물 기록을 보는 사람 모두가 본다)
   const phPickHtml = (slot, go, lost) => { slot = slot || "fs"; st[slot + "PhGo"] = go || "↓ 그림을 누르면 사진과 함께 보냅니다";
-    return `<div class="fsphoto"><label class="fsphb"><input type="file" id="${PH_SLOT[slot][0]}" data-phslot="${slot}" accept="image/*" capture="environment" hidden><span>📷 사진 1장(선택)</span></label><span class="fsphs" id="${PH_SLOT[slot][1]}"></span>
+    return `<div class="fsphoto"><label class="fsphb"><input type="file" id="${PH_SLOT[slot][0]}" data-phslot="${slot}" accept="image/*"${phNoCap() ? "" : ' capture="environment"'} hidden><span>📷 사진 1장(선택)</span></label><span class="fsphs" id="${PH_SLOT[slot][1]}"></span>
       <p class="sub fsphn">${PH_NOTE}${lost ? ` <b>${PH_NOTE_L[lost] || ""}</b>` : ""}</p></div>`; };
   function phPickShow(slot) {
     slot = slot || "fs"; const el = $(PH_SLOT[slot][1]); if (!el) return; const b = st[slot + "Photo"], uk = slot + "PhotoUrl";
@@ -7935,9 +7935,75 @@
   window.__phPurge = phPurge;   // 점검(tools/qa/ui-faultphoto.js)에서 부른다. 서버 규칙이 지울 수 있는 파일을 정한다
   document.addEventListener("change", async e => {
     const t = e.target, slot = t && t.dataset && t.dataset.phslot; if (!slot || !PH_SLOT[slot]) return; const f = t.files && t.files[0]; if (!f) return;
+    phDraftDrop();   // 사진이 왔다 = 화면이 다시 열리지 않았다
     try { st[slot + "Photo"] = await phShrink(f); } catch (err) { st[slot + "Photo"] = null; toast(err && err.message || String(err), "hot"); }
     t.value = ""; phPickShow(slot);
   });
+  // ---------- [web] 2026-12-12 대표 검수 ① "휴대폰에서 분실물을 사진찍으니 메인화면으로 이동" ----------
+  //   안드로이드는 카메라 앱으로 넘어갈 때 메모리가 모자라면 브라우저 탭을 내렸다가, 돌아오면 페이지를 처음부터 다시 연다.
+  //   그때 열려 있던 창(문제 알리기 · 청소 기록 · 인스펙 · 업무 · 시설 완료 보고 · 폐기 적기)과 적던 칸이 사라져 첫 화면으로 보였다.
+  //   → 📷을 누르는 순간 "어느 창 · 적던 칸"을 이 창(sessionStorage)에 적어 두고, 다시 열리면 15분 안이면 그 창을 다시 열고 칸을 채운다.
+  //   찍은 사진 자체는 되살릴 수 없다(새로 열린 페이지에는 오지 않음) → 한 줄로 "사진을 한 번 더" 알리고,
+  //   그 뒤로는 이 창에서 카메라 바로 열기(capture)를 빼서 휴대폰 카메라로 먼저 찍은 사진을 고를 수도 있게 한다.
+  //   인스펙 답은 원래 이 기기에 남는다(inspKeep) · 린넨 센 값은 여기에 함께 적는다. 잠그면 지운다(web/auth.js lock).
+  const PHD_KEY = "ops.phDraft", PHD_MS = 15 * 60e3, PHD_NOCAP = "ops.phNoCap";
+  function phNoCap() { try { return sessionStorage.getItem("ops.phNoCap") === "1"; } catch (e) { return false; } }   // 함수 선언(그리기가 이 줄보다 먼저 돌 수 있음)
+  function phDraftDrop() { try { sessionStorage.removeItem("ops.phDraft"); } catch (e) {} }
+  function phDraftSave(slot) {
+    try {
+      const dlg = $("dlg"), inDlg = !!(dlg && dlg.open), body = $("dlgBody"), root = inDlg ? body : slot === "l" ? $("lForm") : null;
+      let ctx = "";
+      if (inDlg) {
+        const fs = body && body.querySelector("[data-fssend]"), fm = body && body.querySelector("[data-fmpick]");
+        if (fs) ctx = "fs:" + (fs.dataset.fskind || "rep");
+        else if (fm && st.fmCtx) ctx = "fm:" + st.fmCtx;
+        else if (st.work) { if (st.insp) inspKeep(st.insp); ctx = "work:" + st.work.id; }
+        else if (st.insp) { inspKeep(st.insp); ctx = "insp:" + (st.insp.id || "") + ":" + (st.insp.phase || ""); }
+        else if (st.lgD) ctx = "lg";
+        else if (st.openId) ctx = "task:" + st.openId;
+      } else if (slot === "l") ctx = "page";
+      if (!ctx) return;
+      const f = {};
+      if (root) root.querySelectorAll("input[id], select[id], textarea[id]").forEach(e => { if (e.type !== "file" && e.type !== "hidden") f[e.id] = e.type === "checkbox" ? !!e.checked : e.value; });
+      const W = st.work, ln = W && st.lnCnt && st.lnCnt.id === W.id ? st.lnCnt : null;
+      sessionStorage.setItem(PHD_KEY, JSON.stringify({ r: st.role, at: Date.now(), slot, ctx, f, fsB: st.fsB || "", ln, lg: ctx === "lg" ? st.lgD : null }));
+    } catch (e) {}
+  }
+  document.addEventListener("click", e => { const t = e.target; if (t && t.matches && t.matches("input[type=file][data-phslot]") && PH_SLOT[t.dataset.phslot]) phDraftSave(t.dataset.phslot); }, true);
+  $("dlg").addEventListener("close", () => { if (!$("dlg").open) phDraftDrop(); });   // 창을 닫음(보냄 · ×) = 되살릴 것 없음
+  document.addEventListener("submit", e => { if (e.target && e.target.id === "lForm") phDraftDrop(); }, true);
+  function phDraftOpen(d, late) {   // 창을 다시 연다. 열 수 없으면 false(자료가 아직 안 왔을 수 있어 잠시 뒤 다시). late = 10초 넘게 기다림(고른 방이 없어도 연다)
+    const c = String(d.ctx || ""), p = c.split(":");
+    if (p[0] === "fs") { if (!Object.keys(boardM().rooms || {}).length) return false;
+      const fr = d.f && d.f.fsRoom; if (fr && st.role !== "FM" && !late && !fsRows().some(x => x.id === fr)) return false;   // 고른 방이 목록에 올라온 뒤에 연다
+      fsSheet(p[1] || "rep"); if (d.fsB) { st.fsB = d.fsB; document.querySelectorAll("#dlgBody [data-fsb]").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.fsb === d.fsB))); } return true; }
+    if (p[0] === "fm") { if (!fmT(p[2])) return false; fmOpen(p[1], p[2]); return true; }
+    if (p[0] === "work") { const id = c.slice(5); if (!svcRows().some(y => y.id === id)) return false; if (d.ln && d.ln.id === id) (st.workLn || (st.workLn = {}))[id] = d.ln; return workOpen(id); }
+    if (p[0] === "insp") { const id = p[1]; if (!svcRows().some(y => y.id === id)) return false; return inspOpen(id, p[2] || undefined); }
+    if (p[0] === "lg") { if (!d.lg) return true; st.lgD = d.lg; lgDraw(); if (!$("dlg").open) $("dlg").showModal(); return true; }
+    if (p[0] === "task") { const id = c.slice(5); if (!st.tasks.some(t => t.id === id)) return false; openTask(id); return true; }
+    if (p[0] === "page") return !!$("lForm");
+    return true;
+  }
+  (function phDraftBack() {
+    let d = null; try { d = JSON.parse(sessionStorage.getItem(PHD_KEY) || "null"); } catch (e) {}
+    if (!d) return;
+    if (!d.at || Date.now() - d.at > PHD_MS) { phDraftDrop(); return; }
+    let n = 0;
+    const tryIt = () => {
+      if (++n > 60) { phDraftDrop(); return; }   // 30초 안에 열 수 없으면 그만둔다(방이 사라짐 등)
+      if (st.locked || d.r !== st.role || ($("dlg") && $("dlg").open)) { if (!st.locked && d.r !== st.role) { phDraftDrop(); return; } setTimeout(tryIt, 500); return; }
+      let ok = false; try { ok = phDraftOpen(d, n > 20); } catch (e) { ok = false; }
+      if (!ok) { setTimeout(tryIt, 500); return; }
+      const root = String(d.ctx).indexOf("page") === 0 ? $("lForm") : $("dlgBody");
+      if (root) Object.keys(d.f || {}).forEach(id => { const e = root.querySelector("#" + CSS.escape(id)); if (!e || e.type === "file") return; if (e.type === "checkbox") e.checked = !!d.f[id]; else e.value = d.f[id]; });
+      if (String(d.ctx).indexOf("page") === 0 && root) { try { root.scrollIntoView({ block: "center" }); } catch (e) {} }
+      phDraftDrop(); try { sessionStorage.setItem(PHD_NOCAP, "1"); } catch (e) {}
+      document.querySelectorAll("input[type=file][data-phslot]").forEach(x => x.removeAttribute("capture"));
+      toast("사진을 찍는 동안 휴대폰이 화면을 다시 열었습니다. 적던 내용은 그대로입니다 — 📷 사진을 한 번 더 골라 주세요(휴대폰 카메라로 먼저 찍은 사진도 고를 수 있습니다)", "", true);
+    };
+    setTimeout(tryIt, 300);
+  })();
   document.addEventListener("click", async e => {
     const t = e.target.closest && e.target.closest("[data-phdrop], [data-phview], [data-phretry], [data-phdel]"); if (!t) return;
     if (t.dataset.phdel) { phDelete(t.dataset.phdel, t); return; }
@@ -8129,7 +8195,7 @@
       catch (e) { render(); toast(e && e.message || String(e), "hot"); } finally { if (el && el.isConnected) el.disabled = false; } } }
   // 조치 · 이유 · 판매 중지 고르기 창. 그림 1번이면 저장
   function fmOpen(kind, id) {
-    const t = fmT(id); if (!t) return; const rid = fmRid(t), r = rid ? boardM().rooms[rid] : null, ooo = rid && oooOf(rid), tid = esc(id);
+    const t = fmT(id); if (!t) return; st.fmCtx = kind + ":" + id; const rid = fmRid(t), r = rid ? boardM().rooms[rid] : null, ooo = rid && oooOf(rid), tid = esc(id);   // fmCtx: 사진 찍다 화면이 다시 열리면 이 창을 다시 연다(phDraft)
     const grid = (L, k) => `<div class="fsgrid ${L.length === 4 ? "two" : ""}">${L.map(v => `<button type="button" data-fmpick="${k}" data-code="${v[0]}" data-id="${tid}"><i>${v[1]}</i><span>${esc(v[2])}</span></button>`).join("")}</div>`;
     const X = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button>`, memo = `<label class="f fsmemo"><span>메모(선택)</span><input id="fsMemo" maxlength="80" autocomplete="off"></label>`;
     const ttl = `<p class="fsttl">${fmBd(t)}${t.room ? `<b data-noi18n>${esc(t.room)}</b> ` : ""}<span data-noi18n>${esc(t.title)}</span></p>`;

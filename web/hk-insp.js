@@ -199,7 +199,8 @@
   }
   // 인스펙 창. D = { title(방 이름), kind, phase("pre" = 청소 시작 때 묻는 것만), ans, open(펼친 구역), fmOpen(끝나지 않은 시설 업무 수), busy }
   //   en = 영어 화면이면 항목의 영어 글(있을 때만)
-  function dlg(cfg, D, en) {
+  // embed = 청소 작업 화면 안(2026-12-12): 제목 · 닫기 · 맨 아래 단추 없이 구역 칸만(끝내기는 작업 화면의 [청소 완료] 하나)
+  function dlg(cfg, D, en, embed) {
     const pre = D.phase === "pre", items = itemsFor(cfg, D.kind, pre ? "pre" : undefined), A = D.ans || {}, P = progress(cfg, items, A);
     const openZ = D.open && P.zones.some(z => z.id === D.open) ? D.open : P.next || (P.zones[0] || {}).id || "";
     const row = x => {
@@ -224,6 +225,7 @@
     const why = blockWhy(cfg, items, A), whyZ = !P.done && P.zones.find(v => v.n < v.total);
     const end = pre ? "확인 · 청소 계속" : D.kind === "only" ? "✔ 인스펙 끝" : D.kind === "stay" ? "✔ 청소 완료" : D.fmOpen ? "✔ 인스펙 끝" : "✔ 입실 가능";
     const note = pre ? "" : D.kind === "out" && D.fmOpen ? `<p class="sub hint">끝나지 않은 시설 업무 <b data-noi18n>${D.fmOpen}</b>건 — 인스펙만 저장됩니다. 입실 가능은 부서장이 확인합니다.</p>` : "";
+    if (embed) return `${cfg.guide ? `<p class="sub" data-noi18n>${esc(cfg.guide)}</p>` : ""}<div class="ipzs">${zones}</div>`;
     return `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>${pre ? "청소 시작 전 확인" : "인스펙"} <span class="ipc" data-noi18n>${P.n} / ${P.total}</span></h3>
       <p class="fsttl"><b data-noi18n>${esc(D.title)}</b></p>${cfg.guide && !pre ? `<p class="sub" data-noi18n>${esc(cfg.guide)}</p>` : ""}
       <div class="ipzs">${zones}</div>${note}

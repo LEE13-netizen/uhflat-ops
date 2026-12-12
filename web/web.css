@@ -2293,3 +2293,6 @@ table.ct td.ctmemoc .ctx{margin:0 0 2px}
 .cibox{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:8px 0;padding:8px 12px;border-radius:10px;background:var(--soft);font-size:14px}
 .cibox.ok{background:color-mix(in srgb,var(--accent) 10%,var(--card))}
 .cibox .btn.main{min-height:44px;min-width:96px}
+/* 2026-12-12 청소 작업 화면(인스펙 · 수건 · 완료 한 화면) */
+.wksec{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
+.wksec>h4{margin:0 0 6px;font-size:16px}

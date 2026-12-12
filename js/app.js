@@ -2731,7 +2731,8 @@
     const foO = x => fo && x.type === "out";
     const foNeed = x => foO(x) && OPS.Svc.foNeeds(x), foA = x => foO(x) && st.role === "FO" && OPS.Svc.foNeedsAck(x), foC = x => foO(x) && st.role === "FO" && OPS.Svc.foCoNeedsAck(x);
     const foAct = x => { if (!foO(x)) return ""; const s = x.s || {}, hkCo = s.co && s.co.role && s.co.role !== "FO", coDept = hkCo ? OPS.deptName(s.co.role) : "", need = foNeed(x);
-      return `${foC(x) ? `<button type="button" class="btn sm main" data-svc="foco" data-id="${esc(x.id)}">${esc(coDept)} 퇴실 확인 읽음</button>` : ""}${foA(x) ? `<button type="button" class="btn sm main" data-svc="foack" data-id="${esc(x.id)}">입실 가능 확인</button>` : ""}`
+      // 전 퇴실 목록의 꼬리표(VIP · 당일 입실 · 시설 수리 중)도 이 줄에 — 줄의 단추 앞
+      return `${vipChip(x.id)}${x.sameDayIn ? `<span class="chip in">당일 입실</span>` : ""}${fmChip(x.id)}${foC(x) ? `<button type="button" class="btn sm main" data-svc="foco" data-id="${esc(x.id)}">${esc(coDept)} 퇴실 확인 읽음</button>` : ""}${foA(x) ? `<button type="button" class="btn sm main" data-svc="foack" data-id="${esc(x.id)}">입실 가능 확인</button>` : ""}`
         + `${s.co ? `<button type="button" class="btn sm" data-svc="unco" data-id="${esc(x.id)}" title="누르면 퇴실 완료 취소">${hkCo ? esc(coDept) + " 퇴실 확인" : "퇴실 완료"} ${esc(tAt(s.co))}</button>` : s.ext ? `<button type="button" class="btn sm" data-svc="unext" data-id="${esc(x.id)}">연장 취소</button>` : ""}`
         + `${(x.rule || x.fmemo) && canRule() ? `<button type="button" class="chip warn chipb" data-room="${esc(x.id)}" title="이 객실에 고정 청소 규칙(${esc(x.rule ? OPS.Svc.ruleLabel(x.rule) : "메모만")})이 있습니다. 손님이 바뀌면 객실 상세에서 해제하십시오" aria-label="고정 규칙 있음 — 객실 상세 열기">고정 규칙 있음 ›</button>` : ""}`
         + `${need || s.done ? "" : `<button type="button" class="btn sm" data-svc="edit" data-id="${esc(x.id)}">레이트·연장·우선</button>`}<label class="tg"><input type="checkbox" data-svc="pw" data-id="${esc(x.id)}" ${s.pwGiven ? "checked" : ""}> 비번 제공</label>${stageMenuBtn(x, false)}`; };

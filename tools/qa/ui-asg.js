@@ -53,8 +53,9 @@ const R = []; const rec = (id, ok, note) => { R.push({ id, ok, note }); console.
   await p.screenshot({ path: S + '/shots/asg-hk-edit.png' });
   // 프론트: 담당 칩
   await open('fo'); await go('svc');
-  const chips = await p.locator('#view .chip.asg').count();
-  rec('프론트 목록에 담당 이름', chips > 0, `담당 칩 ${chips}개`);
+  // 2026-12-12 통일 2단계: 프론트 목록 = 청소표 표 — 담당 이름은 「담당」 칸(.ctwho)
+  const chips = await p.locator('#view .chip.asg').count() + await p.evaluate(() => [...document.querySelectorAll('#ctCard td.ctwho')].filter(e => !e.querySelector('.ctnone') && e.textContent.trim()).length);
+  rec('프론트 목록에 담당 이름', chips > 0, `담당 칩 · 표 담당 칸 ${chips}개`);
   await p.locator('[data-room]').first().count();
   console.log('page errors', errs.slice(0, 3));
   await b.close();

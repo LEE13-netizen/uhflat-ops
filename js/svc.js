@@ -350,6 +350,8 @@
       return write(date, id, cur, { done: d }, actor, on ? "더티룸 표시" : "더티룸 표시 취소");
     },
     // [web] 2026-12-09 인스펙만 남기기(완료 도장 없이): 시설 문제가 열려 있어 입실 가능을 못 누르는 퇴실 방 · 문제 하나 취소(144)
+    // [web] 2026-12-12 대표 결정 217(퇴실 [인스펙 완료] = 키핑 부서장 · 하우스맨): 룸메이드가 청소하며 체크한 결과는 inspM 칸(인스펙 대기). 최종 인스펙(insp)은 부서장 · 하우스맨이 이 목록을 보고 남긴다. DB 변경 없음(0021 · 0053 막지 않는 칸)
+    inspM: (date, id, cur, actor, i) => { const c = inspClean(i); if (!c) throw new Error("인스펙 체크가 비어 있습니다."); const n = c.bad.filter(b => !b.x).length; return write(date, id, cur, { inspM: by(actor, c) }, actor, "청소 중 인스펙 체크" + (n ? `(문제 ${n}건)` : "") + " → 인스펙 대기"); },
     insp: (date, id, cur, actor, i, act) => { const s = inspSnap({ insp: i }, actor); if (!s.insp) throw new Error("인스펙 결과가 비어 있습니다."); if (act && cur && cur.insp && cur.insp.at) { s.insp.at = cur.insp.at; s.insp.by = cur.insp.by || ""; s.insp.uid = cur.insp.uid || ""; s.insp.role = cur.insp.role || s.insp.role; } return write(date, id, cur, s, actor, act || ("인스펙 끝" + inspLog({ insp: i }).replace(" · 인스펙", ""))); },
     undoDone: (date, id, cur, actor) => write(date, id, cur, { done: null, vipOk: null }, actor, "완료 취소"),
     // [web] VIP 객실 지정(인스펙 필요) / 해제, VIP 인스펙 완료 / 취소. 메모에 투숙객 이름·연락처는 적지 않는다

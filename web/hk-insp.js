@@ -147,6 +147,9 @@
     if (!i || !KINDS.includes(i.kind) || !Array.isArray(i.ok) || !Array.isArray(i.bad) || !(i.at > 0)) return null;
     return i;
   }
+  // 2026-12-12 결정 217: 룸메이드 체크(inspM) — 모양은 insp와 같음. 인스펙 대기 = 이번 청소 뒤 체크가 있고 최종 인스펙(insp)은 아직
+  function ofMaid(s) { return ofStamp(s ? { insp: s.inspM } : null); }
+  function waitFor(s) { const m = ofMaid(s); if (!m || doneFor(s)) return null; const base = Math.max((s.start && s.start.at) || 0, (s.cleaned && s.cleaned.at) || 0); return m.at >= base ? m : null; }
   const liveBad = i => (i.bad || []).filter(b => b && !b.x);
   // 문제 세기(취소한 것 제외)
   function count(i) { const o = { bad: 0, fm: 0, hk: 0, lost: 0, note: 0 }; liveBad(i).forEach(b => { o.bad++; if (o[b.to] != null && b.to !== "bad") o[b.to]++; }); return o; }
@@ -239,18 +242,26 @@
     const T = new Map(cfg.items.map(x => [x.id, x])), t = took(i);
     const rows = (i.bad || []).map(b => { const x = T.get(b.i);
       return `<li class="${b.x ? "ipcan" : ""}"><b>${esc(TO_NAME[b.to] || "")}</b> <span data-noi18n>${esc(x ? x.t : "(지운 항목)")}</span>${b.note ? ` — <span data-noi18n>${esc(b.note)}</span>` : ""}${b.x ? ` <span class="w" style="display:inline">취소 · <span data-noi18n>${esc(b.x.by || "")}</span></span>` : canUndo && b.to !== "lost" ? ` <button type="button" class="lnk" data-inspcancel="${esc(b.i)}">문제 취소</button>` : ""}</li>`; }).join("");
-    return `<p class="sub"><span data-noi18n>${esc(who || "")}</span> · 항목 <span data-noi18n>${i.n}</span>개 · ${esc(sumTxt(i))}${t != null ? ` · <span data-noi18n>${Math.max(1, Math.round(t / 1000))}</span>초` : ""}${fast(i) ? ` · <span class="warnt">너무 빠른 인스펙</span>` : ""}</p>${rows ? `<ol class="iprs">${rows}</ol>` : ""}`;
+    // 2026-12-12 ②(c): 이상 없음(✓) 항목도 하나씩 — 접어 둠(문제 항목이 먼저 보이게)
+    const okL = (i.ok || []).map(id => T.get(id)).filter(Boolean), okH = okL.length ? `<details class="ipok"><summary>✓ 이상 없음 <span data-noi18n>${okL.length}</span>개 보기</summary><ul>${okL.map(x => `<li>✓ <span data-noi18n>${esc(x.t)}</span></li>`).join("")}</ul></details>` : "";
+    return `<p class="sub"><span data-noi18n>${esc(who || "")}</span> · 항목 <span data-noi18n>${i.n}</span>개 · ${esc(sumTxt(i))}${t != null ? ` · <span data-noi18n>${Math.max(1, Math.round(t / 1000))}</span>초` : ""}${fast(i) ? ` · <span class="warnt">너무 빠른 인스펙</span>` : ""}</p>${rows ? `<ol class="iprs">${rows}</ol>` : ""}${okH}`;
   }
 
   // ---------- 기준표 카드(재고 화면 — 린넨 기준표 아래) ----------
-  //   E = 고치는 중인 사본(없으면 저장된 값). can = OWNER · 키핑 부서장
+  //   E = 고치는 중인 사본(없으면 저장된 값). can = SYSTEM OWNER만(결정 216 = 가 — 키핑 부서장은 보기만)
   function cfgCard(saved, E, can) {
     const S0 = norm(saved), c = E ? norm(E) : S0, ck = check(c), dirty = !!E;
     const nOut = itemsFor(c, "out").length, nStay = itemsFor(c, "stay").length;
-    const state = !S0.items.length ? `<p class="lnwarn" role="status">인스펙 항목 없음 — 룸메이드 화면은 지금과 같습니다.${can ? " 아래에 체크리스트를 붙여 넣어 주십시오." : " 키핑 부서장이 넣습니다."}</p>`
+    const state = !S0.items.length ? `<p class="lnwarn" role="status">인스펙 항목 없음 — 룸메이드 화면은 지금과 같습니다.${can ? " 아래에 체크리스트를 붙여 넣어 주십시오." : " SYSTEM OWNER가 넣습니다."}</p>`
       : S0.on && check(S0).ok ? `<p class="okline">인스펙 켜짐 — 퇴실 청소 <b data-noi18n>${itemsFor(S0, "out").length}</b>항목 · 재실 청소 <b data-noi18n>${itemsFor(S0, "stay").length}</b>항목${S0.since ? ` · <span data-noi18n>${esc(S0.since.slice(5).replace("-", "/"))}</span>부터` : ""}</p>`
       : `<p class="lnwarn" role="status">인스펙 꺼짐 — 룸메이드 화면은 지금과 같습니다.${can ? " 항목을 확인한 뒤 [인스펙 켜기]를 누릅니다." : ""}</p>`;
-    if (!can) return `<section class="card ipcard" id="inspCard"><h2>인스펙 항목</h2>${state}</section>`;
+    // 2026-12-12 결정 216 = 가: 고치는 사람이 아니면(키핑 부서장 등) 항목 목록을 보기만 — 구역 · 항목 · 문제일 때 가는 곳 · 언제
+    if (!can) { let lz = null;
+      const ro = c.items.filter(x => !x.off).map(x => { const z = c.zones.find(v => v.id === x.z), hd = x.z !== lz; lz = x.z;
+        return `${hd ? `<tr class="ipzr"><th colspan="3" data-noi18n>${z ? esc(z.name) : "구역 없음"}</th></tr>` : ""}<tr><td><span data-noi18n>${esc(x.t)}</span>${x.sub ? `<small data-noi18n>${esc(x.sub)}</small>` : ""}</td><td>${esc(TO_NAME[x.to] || "")}</td><td>${esc(WHEN_NAME[x.when] || "")}</td></tr>`; }).join("");
+      return `<section class="card ipcard" id="inspCard"><h2>인스펙 항목</h2>${state}
+        <p class="sub hint">항목은 고정입니다. 바꿀 것이 있으면 SYSTEM OWNER에게 요청해 주세요.</p>
+        ${ro ? `<div class="lntw"><table class="lnt ipt"><thead><tr><th scope="col">항목</th><th scope="col">문제일 때 가는 곳</th><th scope="col">언제</th></tr></thead><tbody>${ro}</tbody></table></div>` : ""}</section>`; }
     const zOpt = cur => `<option value="">${cur ? "여기부터 다른 구역…" : "구역 고르기"}</option>` + ZONES.concat(c.zones.map(z => z.name).filter(n => !ZONES.includes(n))).map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
     let lastZ = null;
     const rows = c.items.map(x => { const z = c.zones.find(v => v.id === x.z), head = x.z !== lastZ; lastZ = x.z;
@@ -261,7 +272,7 @@
         <td><label class="ipck"><input type="checkbox" data-inspf="off.${esc(x.id)}"${x.off ? " checked" : ""}> 안 씀</label></td></tr>`; }).join("");
     const table = c.items.length ? `<div class="lntw"><table class="lnt ipt"><thead><tr><th scope="col">항목 · 여기부터 구역</th><th scope="col">문제일 때 가는 곳</th><th scope="col">언제</th><th scope="col"></th></tr></thead><tbody>${rows}</tbody></table></div>` : "";
     return `<section class="card ipcard" id="inspCard"><h2>인스펙 항목</h2>
-      <p class="sub hint">룸메이드가 청소를 마칠 때 이 항목을 하나씩 O · X로 확인합니다. X를 누른 시설 항목은 바로 시설 업무가 됩니다. 고치는 사람: 키핑 부서장 · SYSTEM OWNER.</p>
+      <p class="sub hint">룸메이드가 청소를 마칠 때 이 항목을 하나씩 O · X로 확인합니다. X를 누른 시설 항목은 바로 시설 업무가 됩니다. 고치는 사람: SYSTEM OWNER(항목 고정, 결정 216).</p>
       ${state}${dirty ? `<p class="lnwarn" role="status">검토 전 — [항목 저장]을 눌러야 적용됩니다.${ck.ok ? "" : " " + esc(ck.why) + "."}</p>` : ""}
       ${table}
       <label class="f"><span>체크리스트 붙여 넣기(한 줄 = 한 항목)</span><textarea id="inspPaste" rows="3" autocomplete="off" placeholder="엑셀의 점검 내역 칸을 복사해 붙여 넣습니다"></textarea></label>
@@ -293,5 +304,5 @@
 
   OPS.HkInsp = { DOC, DAYS, TO, TO_NAME, WHEN, WHEN_NAME, CATS, ZONES, KINDS, MAX_ITEMS, NOTE_MAX,
     norm, check, ready, guess, parsePaste, addItems, zoneFrom, itemsFor, progress, build, ofStamp, count, sumTxt, took, fast, cancelBad, overdue, daysBack, esc,
-    doneFor, btnTxt, blockWhy, dlg, rowTxt, resultHtml, cfgCard, setField, forSave };
+    doneFor, ofMaid, waitFor, btnTxt, blockWhy, dlg, rowTxt, resultHtml, cfgCard, setField, forSave };
 })(typeof window !== "undefined" ? window : globalThis);

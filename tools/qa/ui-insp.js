@@ -97,6 +97,22 @@ const PASTE = ['번호\t점검 내역\t점검(O)', '1\t가짜 현관 신발장 �
   rec('③-2 프론트가 저장을 시도하면 서버 규칙 흉내(0031)가 거절 · 기준표 그대로', (!!fc.thrown || fc.viol > 0) && fc.same, `거절 글: ${fc.thrown || '(기록 ' + fc.viol + '건)'}`);
   await fo.page.waitForTimeout(300);
   rec('③-3 일부러 낸 거절은 점검 기록(/__guard)으로 나가지 않음 — run-all 5-1이 실패로 세지 않게', F404.filter(u => u.startsWith('/__guard')).length === 0, `${F404.filter(u => u.startsWith('/__guard')).length}건`);
+  // ③-4 결정 216 = 가(2026-12-12): 인스펙 항목은 고정 — 로그인한 키핑 부서장은 보기만(항목 목록 · 입력 칸 0), SYSTEM OWNER만 고치는 칸
+  const asWho = async a => { await page.evaluate(a => { const q = { select() { return q; }, eq() { return Promise.resolve({ data: [] }); }, order() { return Promise.resolve({ data: [] }); }, in() { return Promise.resolve({ data: [] }); } };
+      if (a) { window.__sbKeep = window.__sbKeep || window.OPS.SB || null; window.OPS.SB = { from: () => q }; window.OPS.Auth = Object.assign({ kind: 'personal', owner: false, head: false, lead: false, admin: false, lock() {} }, a); }
+      else { delete window.OPS.Auth; window.OPS.SB = window.__sbKeep || undefined; } }, a);
+    await page.evaluate(async () => { const g = window.__guardRole; window.__guardRole = 'MG'; await window.OPS.Store.set('ooo', 'zz-0', { on: false, roomId: 'zz-0', at: Date.now() }); window.__guardRole = g; });
+    await page.waitForTimeout(600); await closeDlg(page); await go(page, 'desk'); await page.waitForTimeout(500);
+    // 키핑 부서장은 근무 동을 먼저 고른다(동 고르기 화면이면 본관)
+    if (await page.evaluate(() => { const x = document.querySelector('#view [data-dutyb="main"], #view [data-workb="main"]'); if (x) x.click(); return !!x; })) { await page.waitForTimeout(700); await closeDlg(page); await go(page, 'desk'); await page.waitForTimeout(500); } };
+  const cardOf = () => page.evaluate(() => { const c = document.getElementById('inspCard'); return c ? { inputs: c.querySelectorAll('input,select,textarea,button').length, rows: c.querySelectorAll('.ipt tbody tr:not(.ipzr)').length, txt: c.innerText.replace(/\s+/g, ' ') } : null; });
+  await asWho({ dept: 'HK', role: 'dept_admin', head: true, admin: true, name: '가짜팀장', uid: 'u-hh', allowed: ['HK'] });
+  const hc = await cardOf();
+  rec('③-4 키핑 부서장(로그인): 인스펙 항목 보기만 — 목록은 보이고 입력 칸 · 단추 0 · "SYSTEM OWNER에게 요청"', !!hc && hc.inputs === 0 && hc.rows > 0 && /SYSTEM OWNER에게 요청/.test(hc.txt), hc ? JSON.stringify({ inputs: hc.inputs, rows: hc.rows }) : await page.evaluate(() => (document.getElementById('view') || document.body).innerText.replace(/\s+/g, ' ').slice(0, 200)));
+  await asWho({ dept: 'MG', role: 'super_admin', owner: true, admin: true, name: '관리자', uid: 'u-ow', allowed: ['FO', 'HK', 'FM', 'MG'] });
+  const oc = await page.evaluate(() => { const c = document.getElementById('inspCard'); return c ? { save: !!c.querySelector('[data-inspsave]'), paste: !!c.querySelector('#inspPaste') } : null; });
+  rec('③-5 SYSTEM OWNER(로그인): 고치는 칸 그대로([항목 저장] · 붙여 넣기)', !!oc && oc.save && oc.paste, JSON.stringify(oc));
+  await asWho(null);
 
   // ④ 룸메이드 단순 화면(휴대폰) — 재실 청소
   const mb = await open(b, { role: 'hk', mobile: true, time: D + 'T14:00:00+09:00' });

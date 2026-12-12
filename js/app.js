@@ -3412,10 +3412,13 @@
     const ob = t.closest("[data-ipob]"); if (ob && st.inspOv) { st.inspOv.b = ob.dataset.ipob; inspOverDraw(); return; }
     const on = t.closest("[data-insponly]"); if (on && st.inspOv) { inspOpenOnly(on.dataset.insponly); return; }
   });
-  const inspCard = () => (OPS.HkInsp ? OPS.HkInsp.cfgCard(st.inspCfg, st.inspEd, lnCan()) : "");
+  // [web] 2026-12-12 대표 결정 216 = 가(원문 "가", Ops 해석): 인스펙 항목은 고정 — 고치는 사람 = SYSTEM OWNER만. 키핑 부서장은 보기만(린넨 기준표는 그대로 부서장이 고침).
+  //   서버(0031 linenCfg)는 아직 부서장 저장도 받는다 — 서버까지 막는 것은 새 DB 규칙(대표 승인 뒤)
+  const inspCan = () => (OPS.Auth ? !!OPS.Auth.owner : lnCan());   // 로그인 없는 시험 모드는 예전과 같게(lnCan)
+  const inspCard = () => (OPS.HkInsp ? OPS.HkInsp.cfgCard(st.inspCfg, st.inspEd, inspCan()) : "");
   const inspEdBase = () => OPS.HkInsp.norm(st.inspEd || st.inspCfg);
   async function inspSave(extra, okMsg) {
-    if (!lnCan()) return;
+    if (!inspCan()) return;
     const H = OPS.HkInsp, doc = H.forSave(st.inspEd || st.inspCfg, st.inspCfg, extra, OPS.ymd(Date.now())), ck = H.check(doc);
     if (!ck.ok) { flash(ck.why + " — 모든 항목에 구역과 「문제일 때 가는 곳」을 정해야 저장됩니다."); toast(ck.why, "hot"); return; }
     try { await Store.set(COL.linenCfg, H.DOC, doc); st.inspCfg = Object.assign({ id: H.DOC }, doc); st.inspEd = null; render(); toast(okMsg(doc), "ok"); }
@@ -3436,7 +3439,7 @@
       const lo = t.closest("[data-insplost]"); if (lo) { inspLost(lo.dataset.insplost); return; }
       if (t.closest("[data-inspend]")) { inspEnd(); return; }
     }
-    if (!t.closest("#inspCard") || !lnCan()) return;
+    if (!t.closest("#inspCard") || !inspCan()) return;
     const H = OPS.HkInsp;
     if (t.closest("[data-inspadd]")) { const r = H.addItems(inspEdBase(), H.parsePaste(($("inspPaste") || {}).value || "")); if (!r.added) { toast("새로 넣을 항목이 없습니다(같은 글은 건너뜁니다)", "hot"); return; } st.inspEd = r.cfg; const el = $("inspPaste"); if (el) el.value = ""; render(); toast(`항목 ${r.added}개를 넣었습니다 — 구역과 가는 곳을 확인하고 [항목 저장]을 누르세요`, "ok"); return; }
     if (t.closest("[data-insprevert]")) { st.inspEd = null; render(); return; }
@@ -3444,7 +3447,7 @@
     const on = t.closest("[data-inspon]"); if (on) { const v = on.dataset.inspon === "1"; if (!v && !confirm("인스펙을 끌까요? 룸메이드 화면에서 인스펙 창이 나오지 않습니다.")) return; inspSave({ on: v }, () => (v ? "✓ 인스펙을 켰습니다 — 지금부터 룸메이드가 청소를 마칠 때 인스펙 창이 나옵니다" : "인스펙을 껐습니다")); return; }
   });
   document.addEventListener("change", e => {
-    const t = e.target; if (!t || !t.dataset || !OPS.HkInsp || !t.closest || !t.closest("#inspCard") || !lnCan()) return;
+    const t = e.target; if (!t || !t.dataset || !OPS.HkInsp || !t.closest || !t.closest("#inspCard") || !inspCan()) return;
     if (t.dataset.inspf) { const [f, k] = t.dataset.inspf.split("."); st.inspEd = OPS.HkInsp.setField(inspEdBase(), f, k, t.type === "checkbox" ? t.checked : t.value); render(); return; }
     if (t.dataset.inspzf && t.value) { st.inspEd = OPS.HkInsp.zoneFrom(inspEdBase(), t.dataset.inspzf, t.value); render(); }
   });

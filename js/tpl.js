@@ -201,6 +201,14 @@
     return R.filter(r => r.some(x => String(x).trim()));
   }
   const NZ_COL_CAT = /^(분류|카테고리|category|종류|구분|type|유형|tags?|태그)$/i, NZ_COL_TXT = /^(내용|본문|템플릿|문구|안내\s?문구|답변|text|content|message|body|template)$/i;
+  // 굵은 글씨만 있는 줄("**체크인 안내**" · "__Wi-Fi__:" · "- **주차**") = 템플릿 제목. 2개 미만이면 null(나누지 않음)
+  const NZ_BOLD = /^\s*(?:[-*+]\s+)?(?:\*\*|__)\s*([^*_\n][^*\n]*?)\s*(?:\*\*|__)\s*[:：]?\s*$/;
+  function boldSecs(md) {
+    const lines = String(md || "").replace(/\r\n?/g, "\n").split("\n"), heads = [];
+    lines.forEach((l, i) => { const m = l.match(NZ_BOLD); if (m && !langHead(l) && m[1].length <= 60) heads.push([i, nzUnent(m[1]).replace(/[:：]\s*$/, "").trim()]); });
+    if (heads.length < 2) return null;
+    return { pre: lines.slice(0, heads[0][0]).join("\n"), list: heads.map(([i, t], j) => ({ title: t, md: lines.slice(i + 1, j + 1 < heads.length ? heads[j + 1][0] : lines.length).join("\n") })) };
+  }
   // files: [{ path, text }] (zip 안의 .md · .csv). have: 이미 있는 문서 id 목록
   function fromNotion(files, have) {
     const F = (files || []).map(f => ({ path: String(f.path || "").normalize("NFC").replace(/^\/+/, ""), text: String(f.text || "") })).filter(f => /\.(md|csv)$/i.test(f.path) && !/(^|\/)__MACOSX\//.test(f.path));
@@ -252,13 +260,24 @@
         push({ title, md: md2, split, catProp, path: f.path + "/" + title, nid: dbId.slice(0, 16) + "_" + nzHash(title + "#" + (seen[title] = (seen[title] || 0) + 1)) });
       });
     });
-    F.filter(f => /\.md$/i.test(f.path) && !used.has(f.path)).forEach(f => {
-      const inDb = !!dbs[dirKey(f.path)], p = parseMd(f, inDb);
-      push({ title: p.title, md: p.md, catProp: Object.entries(p.props).find(([h]) => NZ_COL_CAT.test(h))?.[1], path: f.path, nid: nzIdOf(nzBase(f.path)) });
+    const loose = F.filter(f => /\.md$/i.test(f.path) && !used.has(f.path));
+    const oneMd = F.filter(f => /\.md$/i.test(f.path)).length === 1;
+    loose.forEach(f => {
+      const inDb = !!dbs[dirKey(f.path)], p = parseMd(f, inDb), nid = nzIdOf(nzBase(f.path));
+      // [2026-12-12 대표 "템플릿도 완성시켜줘"] 노션 "블록 내보내기"처럼 .md 하나에 템플릿 여러 개가 굵은 글씨 제목 줄로 나뉜 파일:
+      //   zip 안 .md가 1개이고 굵은 글씨만 있는 줄이 2개 넘으면 그 줄마다 템플릿 하나(제목 = 굵은 글씨, 본문 = 다음 제목 전까지).
+      //   언어 제목 줄(**[EN]** 등)은 제목이 아니라 본문 안 언어 나눔(splitLangs). 첫 제목 앞 글이 있으면 페이지 제목으로 한 개 더
+      const sec = !inDb && oneMd ? boldSecs(p.md) : null;
+      if (sec) {
+        if (sec.pre.trim()) push({ title: p.title, md: sec.pre, catProp: "", path: f.path, nid: (nid || nzHash(f.path)) + "_0" });
+        sec.list.forEach((x, i) => push({ title: x.title, md: x.md, catProp: "", path: f.path, nid: (nid || nzHash(f.path)) + "_" + nzHash(x.title + "#" + (i + 1)) }));
+        return;
+      }
+      push({ title: p.title, md: p.md, catProp: Object.entries(p.props).find(([h]) => NZ_COL_CAT.test(h))?.[1], path: f.path, nid });
     });
     return { items: out, skipped };
   }
   OPS.Tpl = { COL, CATS, LANGS, BLDS, AUTO, MANUAL, LEGACY, SLOTS, DATE_SLOTS, PIN_MAX, HIST_MAX, KIND_NAME,
     hasBld, bodyOf, langsOf, bldsOf, slotsIn, varsIn, fmtDate, fill, pickStay, match, pinned, lint, cleanTpl, cleanVar, addHist, varVal,
-    mdPlain, splitLangs, catGuess, scanPrivate, replaceIn, csvRows, fromNotion, nzStrip };
+    mdPlain, splitLangs, catGuess, scanPrivate, replaceIn, csvRows, fromNotion, nzStrip, boldSecs };
 })();

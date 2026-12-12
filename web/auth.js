@@ -102,7 +102,9 @@
   async function personalProfile(user) {
     const F = "user_id, login_id, name, title, role, active, must_change_pin, dept_id, departments(code, name)";
     // 2026-12-03 0025 책임 매니저(lead). DB 규칙 0025 적용 전 DB(칸 없음)에서도 로그인은 되게 한 번 더 읽는다
-    let { data, error } = await sb.from("profiles").select(F + ", lead").eq("user_id", user.id).maybeSingle();
+    // 2026-12-12 0061 담당 동(home_b, 결정 200). 0061 적용 전 DB(칸 없음)에서도 로그인은 되게 한 칸씩 빼고 다시 읽는다
+    let { data, error } = await sb.from("profiles").select(F + ", lead, home_b").eq("user_id", user.id).maybeSingle();
+    if (error) ({ data, error } = await sb.from("profiles").select(F + ", lead").eq("user_id", user.id).maybeSingle());
     if (error) ({ data } = await sb.from("profiles").select(F).eq("user_id", user.id).maybeSingle());
     return data && data.active ? data : null;
   }
@@ -114,7 +116,7 @@
       if (dept === "MG" && !owner) dept = "MN";              // 관리자(MG) 화면은 프로그램 관리자만
       if (!DEPTS.includes(dept)) dept = "FO";   // 예전 매니지먼트(MN) 계정은 프론트로
       // [web] 부서장(dept_admin) = 자기 부서 직원·권한 관리. 다른 부서 화면은 SYSTEM OWNER만
-      OPS.Auth = { kind: "personal", uid: user.id, login_id: prof.login_id, name: prof.name, title: prof.title, role: prof.role, dept, deptName: prof.departments ? prof.departments.name : dept, owner, head: !owner && prof.role === "dept_admin", lead: !owner && prof.role === "staff" && prof.lead === true, admin: owner || prof.role === "dept_admin", allowed: owner ? DEPTS.slice() : [dept], mustChangePin: prof.must_change_pin, lock };
+      OPS.Auth = { kind: "personal", uid: user.id, login_id: prof.login_id, name: prof.name, title: prof.title, role: prof.role, dept, deptName: prof.departments ? prof.departments.name : dept, owner, head: !owner && prof.role === "dept_admin", lead: !owner && prof.role === "staff" && prof.lead === true, admin: owner || prof.role === "dept_admin", allowed: owner ? DEPTS.slice() : [dept], mustChangePin: prof.must_change_pin, homeB: prof.home_b || "", hbKnown: "home_b" in prof, lock };   // homeB = 0061 담당 동(키핑)
       installUserApi(prof);
     } else {
       const m = user.app_metadata || {};
@@ -432,6 +434,7 @@
           <div class="gsuh">${esc(tr("가입 신청"))} <span>${u.step + 1} / 3</span></div>
           <form class="gform" id="gSuForm" autocomplete="off">
             <label class="gid"><span>${esc(tr("이름"))}</span><input id="gSuName" value="${esc(u.name)}" ${u.step ? "readonly" : ""} autocapitalize="none" spellcheck="false" maxlength="20" placeholder="${esc(tr("실명 예: 홍길동"))}" aria-label="${esc(tr("이름(실명)"))}"></label>
+            ${suBld() ? `<div class="gid gsub" role="group" aria-label="${esc(tr("담당 동"))}"><span>${esc(tr("담당 동"))}</span><div class="gsubs">${suBld().map(b => `<button type="button" class="gsubb" data-subld="${esc(b.id)}" aria-pressed="${u.b === b.id}" ${u.step ? "disabled" : ""}>${esc(tr(b.name))}</button>`).join("")}</div></div>` : ""}
             ${u.step === 0 ? `<button type="submit" class="gnext">${esc(tr("다음"))}</button>` : ""}
           </form>
           ${u.step ? dots() + msg(lab) + pad() : msg(lab + ". 이 이름이 로그인 이름이 되고 업무 기록에 남습니다. 같은 이름이 있으면 '홍길동2'처럼")}`;
@@ -450,11 +453,14 @@
   }
 
   // ---------- 가입 신청 ----------
+  // 2026-12-12 0061 담당 동(결정 200 ①: 키핑은 가입 때 동을 고름). 로그인 전이라 객실 마스터를 못 읽어 건물 이름은 설정(web/config.js buildings)에서
+  const suBld = () => (S.dept === "HK" && Array.isArray(CFG.buildings) && CFG.buildings.length > 1 ? CFG.buildings : null);
   function suName() {
     setTimeout(() => {
       const el = $("gSuName"); if (!el) return;
       const nm = el.value.normalize("NFC").trim().replace(/\s+/g, " ");
       S.su.name = nm;
+      if (suBld() && !S.su.b) { S.msg = "담당 동을 골라 주십시오(이 동 방만 누를 수 있습니다)"; S.err = true; renderGate(); return; }   // 0061 결정 200 ①
       if (!/^[가-힣a-z0-9._-]{2,20}$/.test(nm.replace(/\s+/g, "").toLowerCase())) { S.msg = "이름은 한글·영문 2~20자로 적어 주십시오(특수문자 없이)"; S.err = true; renderGate(); return; }
       S.su.step = 1; S.pin = ""; S.msg = ""; S.err = false; renderGate();
     }, 0);
@@ -468,7 +474,7 @@
     }
     if (S.pin !== u.pin1) { u.step = 1; u.pin1 = ""; S.pin = ""; S.msg = "두 번 누른 PIN이 다릅니다. 처음부터 다시 눌러 주십시오"; S.err = true; renderGate(); return; }
     S.busy = true; S.msg = "신청 보내는 중…"; S.err = false; renderGate();
-    const r = await callFn("signup", { dept_code: S.dept, name: u.name, pin: S.pin });
+    const r = await callFn("signup", Object.assign({ dept_code: S.dept, name: u.name, pin: S.pin }, suBld() && u.b ? { home_b: u.b } : {}));
     S.busy = false; S.pin = "";
     if (r.status !== 200) {
       const nameProblem = r.status === 409 || (r.data && /이름/.test(r.data.error || ""));
@@ -580,6 +586,7 @@
     const gd = e.target.closest("[data-gdept]");
     if (gd) { S.dept = gd.dataset.gdept; S.mode = "personal"; S.pick = null; S.pin = ""; S.msg = ""; S.err = false; renderGate(); return; }
     if (e.target.closest("#gSignup")) { if ($("gId")) S.id = $("gId").value; S.mode = "signup"; S.su = { step: 0, name: S.id || "", pin1: "", done: false }; S.pin = ""; S.msg = ""; S.err = false; renderGate(); return; }
+    const sb0 = e.target.closest("[data-subld]"); if (sb0 && S.su && !S.su.step) { if ($("gSuName")) S.su.name = $("gSuName").value; S.su.b = sb0.dataset.subld; S.msg = ""; S.err = false; renderGate(); return; }
     if (e.target.closest("#gSuBack") || e.target.closest("#gSuDone")) { S.mode = "personal"; S.su = null; S.pin = ""; S.msg = e.target.closest("#gSuDone") ? "승인되면 이름과 PIN으로 들어오십시오" : ""; S.err = false; renderGate(); return; }
     if (e.target.closest("#gLegacy")) { S.mode = "legacy"; S.pick = CFG.accounts.find(x => x.id === LEGACY_ACC[S.dept]) || null; S.pin = ""; S.msg = ""; S.err = false; renderGate(); return; }
     if (e.target.closest("#gPersonal")) { S.mode = "personal"; S.pick = null; S.pin = ""; S.msg = ""; S.err = false; renderGate(); return; }

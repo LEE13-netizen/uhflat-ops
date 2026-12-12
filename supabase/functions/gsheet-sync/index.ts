@@ -164,35 +164,37 @@ async function makeStep(admin: any, b: any, t0: number) {
   const yIn = cleanFiles(b.yfiles).filter((f: any) => String(f.name || "").trim() === yName && Date.parse(f.createdTime || "") >= t0 - 4 * 864e5 && CORE.rootOk(f, (b.chains && Array.isArray(b.chains[f.id]) ? b.chains[f.id] : []).map(String), root));
   const from = yIn.length === 1 ? yIn[0].id : Deno.env.get("GDRIVE_CLEAN_TEMPLATE");
   const { data: resv } = await admin.from("sync_state").select("last_ok_at, fail_streak, hold_at").eq("source", "resv").maybeSingle();
-  const { data: day } = await admin.from("ops_docs").select("data").eq("col", "roomDays").eq("id", mk.date).maybeSingle();
-  const rooms = (day && day.data && day.data.rooms) || {};
+  // ops_docs는 service_role이 직접 읽지 못한다(설계상 함수로만) — 만들기에 필요한 칸만 DB 규칙 0064 함수 한 번으로(12/13 01:00 norooms 원인)
+  const { data: inp, error: inErr } = await admin.rpc("gsheet_make_input", { p_date: mk.date });
+  if (inErr || !inp) {
+    await admin.rpc("gsheet_make_mark", { p: { date: mk.date, status: "retry", auto, code: "db", msg: "OPS 자료 읽기 실패 — 다음 실행에 다시" } });
+    return { status: "retry", code: "db" };
+  }
+  const rooms = inp.rooms || {};
   const ck = MK.check({ nowMs: t0, resv: resv || {}, rooms, exists: !test && inRoot.length > 0 });   // 187 = 가: 손으로 만든 파일이 있으면 만들지 않음 — 시험 폴더(그림자 실행)는 예외로 늘 만든다
   if (!ck.ok) {
     const st = ck.code === "stale" ? "retry" : "held";
     await admin.rpc("gsheet_make_mark", { p: { date: mk.date, status: st, auto, code: ck.code, msg: ck.msg } });
     return { status: st, code: ck.code };
   }
-  const { data: prop } = await admin.from("ops_docs").select("data").eq("col", "property").eq("id", "main").maybeSingle();
   const { data: refs } = await admin.from("clean_room_ref").select("room_id, c, u, fixed_memo, full_ok").eq("branch_id", "SEOCHO");
-  const P = JSON.parse(JSON.stringify((prop && prop.data) || {})), memos: Record<string, string> = {};
+  const P = JSON.parse(JSON.stringify(inp.prop || {})), memos: Record<string, string> = {};
   P.rooms = P.rooms || {};
   (refs || []).forEach((r: any) => { if (P.rooms[r.room_id]) { P.rooms[r.room_id].c = r.c ?? undefined; P.rooms[r.room_id].u = r.u ?? undefined; } if (r.fixed_memo) memos[r.room_id] = r.fixed_memo; });
   // 결정 177 = 다: 전날 전체재실 + 완료 확인 없음 → 넘김(출처: ① 전날 OPS 청소 완료 기록 ② 없으면 전날 청소표 완료 칸)
   const y = MK.addDays(mk.date, -1);
-  const { data: yd } = await admin.from("ops_docs").select("data").eq("col", "roomDays").eq("id", y).maybeSingle();
-  const { data: ys } = await admin.from("ops_docs").select("id, data").eq("col", "roomSvc").like("id", y + "__%");
+  const yd = { data: inp.y || {} }, svc: Record<string, string> = inp.svc || {};
   const yDone: Record<string, string> = {};
-  (ys || []).forEach((d: any) => { const k = d && d.data && d.data.done && d.data.done.kind; if (k) yDone[String(d.id).slice(y.length + 2)] = String(k); });
+  Object.entries(svc).forEach(([id, k]) => { if (k && id.startsWith(y + "__")) yDone[id.slice(y.length + 2)] = String(k); });
   const yOk: Record<string, number> = {};
   (refs || []).forEach((r: any) => { if (r.full_ok && String(r.full_ok).slice(0, 10) >= y) yOk[r.room_id] = 1; });
   // 결정 199 = 나: 마지막 실제 전체재실 날짜(① OPS 완료 기록 최근 14일 ② 청소표 완료 칸 full_ok — 늦은 쪽)
   const lastFull: Record<string, string> = {};
   const keep = (id: string, d: string) => { if (d && (!lastFull[id] || d > lastFull[id])) lastFull[id] = d; };
   (refs || []).forEach((r: any) => { if (r.full_ok) keep(r.room_id, String(r.full_ok).slice(0, 10)); });
-  const { data: hs } = await admin.from("ops_docs").select("id, data").eq("col", "roomSvc").gte("id", MK.addDays(mk.date, -14)).lt("id", mk.date);
-  (hs || []).forEach((d: any) => { const k = d && d.data && d.data.done && d.data.done.kind; const i = String(d.id).indexOf("__"); if (k === "전체재실" && i > 0) keep(String(d.id).slice(i + 2), String(d.id).slice(0, i)); });
+  Object.entries(svc).forEach(([id, k]) => { const i = id.indexOf("__"); if (k === "전체재실" && i > 0) keep(id.slice(i + 2), id.slice(0, i)); });
   // 객실구분 = 가장 최근 청소표 글자(결정 115). 전날 문서에 없으면(연동 멈춤 등) 이틀 전까지 본다
-  const { data: y2 } = await admin.from("ops_docs").select("data").eq("col", "roomDays").eq("id", MK.addDays(mk.date, -2)).maybeSingle();
+  const y2 = { data: inp.y2 || {} };
   const af = MK.anchorFull(rooms, mk.date, lastFull, (yd && yd.data && yd.data.cleanSheet) || {}, (y2 && y2.data && y2.data.cleanSheet) || {});
   const cf = MK.carryFull(af.rooms, (yd && yd.data && yd.data.cleanSheet) || {}, yDone, yOk);
   // 결정 198 = 가: 오늘 입실만 · 어제 객실청소 마친 방 = 준비완료

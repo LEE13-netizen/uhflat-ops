@@ -160,7 +160,8 @@ async function makeStep(admin: any, b: any, t0: number) {
   const inRoot = files.filter((f: any) => CORE.rootOk(f, (b.chains && Array.isArray(b.chains[f.id]) ? b.chains[f.id] : []).map(String), root));
   // 복사 원본 = 전날 실제 청소표(2026-12-11, 결정 188 배경 — 조건부 서식 · 머리 칸을 그대로 쓰기 위해). 청소표 폴더 안의 것만. 없으면 양식 파일
   const yName = MK.fileNameOf(MK.addDays(mk.date, -1));
-  const yIn = cleanFiles(b.yfiles).filter((f: any) => String(f.name || "").trim() === yName && CORE.rootOk(f, (b.chains && Array.isArray(b.chains[f.id]) ? b.chains[f.id] : []).map(String), root));
+  // 지난해 같은 날짜의 「MMDD 청소표」(같은 맨 위 폴더 아래 연도 폴더)는 빼고 최근 4일 안에 만든 것만(청소표 연동 pickFile의 MAX_AGE와 같은 뜻, 2026-12-12 — 2025년 「1212 청소표」가 함께 잡혀 두 개로 보이던 것)
+  const yIn = cleanFiles(b.yfiles).filter((f: any) => String(f.name || "").trim() === yName && Date.parse(f.createdTime || "") >= t0 - 4 * 864e5 && CORE.rootOk(f, (b.chains && Array.isArray(b.chains[f.id]) ? b.chains[f.id] : []).map(String), root));
   const from = yIn.length === 1 ? yIn[0].id : Deno.env.get("GDRIVE_CLEAN_TEMPLATE");
   const { data: resv } = await admin.from("sync_state").select("last_ok_at, fail_streak, hold_at").eq("source", "resv").maybeSingle();
   const { data: day } = await admin.from("ops_docs").select("data").eq("col", "roomDays").eq("id", mk.date).maybeSingle();

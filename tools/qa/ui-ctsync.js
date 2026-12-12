@@ -2,10 +2,11 @@
 //   서버 상태(sync_state)를 흉내 내 「청소 · 재실」 표 카드 맨 위 줄을 본다(로컬 판에는 서버가 없어 OPS.SB를 가짜로 끼움).
 //   ① 3분 전 성공 → "자동 반영 3분 전 · 바뀐 방 n" ② 20분 소식 없음 → 빨간 멈춤 줄(role=alert) + "청소표를 올려서 이어 가기"
 //   ③ 3번 연속 실패 → 서버가 만든 원인 글 그대로(1번 실패는 빨간 줄 없음) ④ 0041 전(표 없음 = 오류) · 한 번도 안 돎 → 예전 줄 ⑤ 화면 오류 0
+//   ⑦ (2026-12-12 대표 정정 09~11시 5분마다) 09:20~11:00에는 멈춤 기준 20분 · 09:00~09:20은 75분(바로 전 정시 반영) · 11시 뒤 75분
 //   ⑥ (2026-12-10 결정 172) 새벽 00~07시 오늘 청소표를 반영했으면 멈춤 대신 "새벽 반영 시각" · 07시 뒤 · 연속 실패 · 어제 파일이면 원래 멈춤
 const { chromium } = require('playwright'); const fs = require('fs'); const S = process.env.S;
 const seed = JSON.parse(fs.readFileSync(S + '/data/seed.json', 'utf8'));
-const D = '2026-12-02', URL = 'http://127.0.0.1:8765/local.html', NOW = Date.parse(`${D}T10:10:00+09:00`);
+const D = '2026-12-02', URL = 'http://127.0.0.1:8765/local.html', NOW = Date.parse(`${D}T12:10:00+09:00`);   // ①~④는 75분 기준 시간대(12시). 09~11시 20분 기준은 ⑦
 const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${String(note == null ? '' : note).replace(/\s+/g, ' ').slice(0, 300)}`); };
 (async () => {
   const b = await chromium.launch(); const errs = [];
@@ -62,6 +63,14 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
   rec('⑥-5 23:10 · 마지막 반영 21:00(22시 뒤 확인 안 함) → 빨간 줄 없음', !!L && !L.bad && /마지막 반영/.test(L.t), L && L.t);
   L = await night(`${D}T23:10:00+09:00`, { last_ok_at: `${D}T21:00:00+09:00`, fail_streak: 3, last_msg: '청소표 칸 위치가 바뀌었습니다', sheet_date: D });
   rec('⑥-6 밤이어도 3번 연속 실패 → 멈춤 줄', !!L && L.bad, L && L.t);
+  L = await night(`${D}T10:00:00+09:00`, { last_ok_at: `${D}T09:35:00+09:00`, fail_streak: 0, sheet_date: D });
+  rec('⑦-1 10:00 · 마지막 성공 09:35(25분, 5분마다 확인하는 시간) → 멈춤 줄', !!L && L.bad && /자동 반영 멈춤/.test(L.t), L && L.t);
+  L = await night(`${D}T10:00:00+09:00`, { last_ok_at: `${D}T09:45:00+09:00`, fail_streak: 0, rooms_changed: 2, sheet_date: D });
+  rec('⑦-2 10:00 · 마지막 성공 09:45(15분) → 빨간 줄 없음', !!L && !L.bad && /자동 반영 1[56]분 전/.test(L.t), L && L.t);
+  L = await night(`${D}T09:10:00+09:00`, { last_ok_at: `${D}T08:00:00+09:00`, fail_streak: 0, sheet_date: D });
+  rec('⑦-3 09:10 · 마지막 성공 08:00(정시) → 빨간 줄 없음(09:20 전은 75분)', !!L && !L.bad, L && L.t);
+  L = await night(`${D}T11:30:00+09:00`, { last_ok_at: `${D}T10:55:00+09:00`, fail_streak: 0, sheet_date: D });
+  rec('⑦-4 11:30 · 마지막 성공 10:55(35분) → 빨간 줄 없음(11시 뒤 다시 75분)', !!L && !L.bad, L && L.t);
   rec('⑤ 화면 오류 없음', errs.length === 0, errs.join(' | '));
   await b.close();
   const n = R.filter(x => !x).length; console.log(n ? `결과: 실패 ${n}` : '결과: 통과'); process.exit(n ? 1 : 0);

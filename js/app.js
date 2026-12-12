@@ -2598,6 +2598,9 @@
   //   서버 상태(sync_state, 0041 — 직원도 읽기 가능 · 파일 id 칸은 권한 없음)를 1분에 한 번 읽는다. 0041 전(표 없음) · 읽기 실패면 예전 줄 그대로.
   //   정상: "청소표 자동 반영 3분 전 · 바뀐 방 2". 마지막 성공 75분 넘음(결정 175 정시마다 1번) · 3번 연속 실패: 빨간 줄 + 원인(서버가 만든 글 — 시트 값 없음) + "청소표 올리기로 이어 가기".
   const SYNC_STALE = 75 * 60000;   // [web] 2026-12-10 대표 결정 175: 07~22시에는 청소표를 정시마다 1번 읽음 → 1시간 + 여유 15분(그 전 15분). 22~07시는 아래 밤 줄
+  // [web] 2026-12-12 대표 정정(00:50 UTC "09:00~11시 사이로"): 09~11시(한국)에는 청소표를 5분마다 확인 → 멈춤 기준 20분(5분 × 4).
+  //   09:00~09:20은 바로 전 정시(08시) 반영이 20분을 넘어도 정상이라 75분 그대로 — 09:20부터 20분. 11시 뒤는 다시 75분
+  const syncStale = mK => mK >= 9 * 60 + 20 && mK < 11 * 60 ? 20 * 60000 : SYNC_STALE;
   async function loadSync() {
     if (!OPS.SB || st.syncBusy) return;
     st.syncBusy = true;
@@ -2621,13 +2624,13 @@
     const ok = r.last_ok_at ? Date.parse(r.last_ok_at) : 0, age = Date.now() - ok;
     // [web] 2026-12-10 대표 결정 172: 서울 00:00~07:00에는 오늘 청소표를 한 번 반영하면 07:00까지 다시 읽지 않는다(스크립트 하루 실행 한도).
     //   그 시간대에 오늘 파일을 오늘 반영했으면 멈춤 경고 대신 반영 시각을 보인다. 07:00이 지나도 소식이 없으면 그때부터 원래 멈춤 경고.
-    const kst = ms => new Date(ms + 9 * 3600e3).toISOString(), nowK = kst(Date.now()), hK = +nowK.slice(11, 13);
+    const kst = ms => new Date(ms + 9 * 3600e3).toISOString(), nowK = kst(Date.now()), hK = +nowK.slice(11, 13), lim = syncStale(hK * 60 + +nowK.slice(14, 16));
     if (ok && age > SYNC_STALE && hK < 7 && kst(ok).slice(0, 10) === nowK.slice(0, 10) && String(r.sheet_date || "").slice(0, 10) === nowK.slice(0, 10) && (r.fail_streak || 0) < 3)
-      return `<p class="ctsync" role="status">📄 청소표 새벽 반영 <b>${esc(hm(ok).split(" ")[1] || hm(ok))}</b> · 새벽에는 1번만 읽고 07:00부터 1시간마다</p>`;
+      return `<p class="ctsync" role="status">📄 청소표 새벽 반영 <b>${esc(hm(ok).split(" ")[1] || hm(ok))}</b> · 새벽에는 1번만 읽고 07:00부터 1시간마다(09~11시는 5분마다)</p>`;
     // [web] 2026-12-10 대표 답 "22시"(결정 175): 22시 뒤 ~ 새 청소표 전에는 확인하지 않는다 → 오래돼도 빨간 줄 없이 마지막 반영만(3번 연속 실패는 그대로 경고)
     if (ok && age > SYNC_STALE && (hK >= 22 || hK < 7) && (r.fail_streak || 0) < 3)
-      return `<p class="ctsync" role="status">📄 청소표 마지막 반영 <b>${esc(hm(ok))}</b> · 밤(22~07시)에는 확인하지 않음 — 새 청소표가 생기면 1번, 07:00부터 1시간마다</p>`;
-    if (ok && age <= SYNC_STALE && (r.fail_streak || 0) < 3) {   // 한두 번 실패(구글 순간 오류)는 빨간 줄 없이 — 75분 · 3번 연속 실패면 멈춤
+      return `<p class="ctsync" role="status">📄 청소표 마지막 반영 <b>${esc(hm(ok))}</b> · 밤(22~07시)에는 확인하지 않음 — 새 청소표가 생기면 1번, 07:00부터 1시간마다(09~11시는 5분마다)</p>`;
+    if (ok && age <= lim && (r.fail_streak || 0) < 3) {   // 한두 번 실패(구글 순간 오류)는 빨간 줄 없이 — 75분(09:20~11시 20분) · 3번 연속 실패면 멈춤
       const m = Math.max(0, Math.round(age / 60000));
       return `<p class="ctsync" role="status">📄 청소표 자동 반영 <b>${m ? m + "분 전" : "방금"}</b>${r.rooms_changed ? ` · 마지막에 바뀐 방 ${r.rooms_changed}` : ""}</p>`;
     }

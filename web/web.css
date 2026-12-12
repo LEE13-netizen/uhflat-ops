@@ -2356,3 +2356,9 @@ table.ct td.ctmemoc .ctx{margin:0 0 2px}
 .rt.rt .ts{min-width:0;overflow:hidden}
 .rt.rt .ts .bst{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
 @media(max-width:600px){.rt.rt .rtop .tn{font-size:23px}.rt.rt .rtop .tf{font-size:11.5px;padding:1px 6px}.rt.rt{padding:7px 7px 12px}}
+/* 2026-12-12 청소 · 재실 통일 2단계: 프론트 퇴실 단추 줄(읽음 · 퇴실 완료 취소 · 레이트·연장·우선 · 비번 제공 · 청소 단계) — PC · 휴대폰 모두 보이고 줄바꿈(화면 옆으로 넘치지 않게) */
+table.ct tr.ctsub.ctfoa{display:table-row}
+table.ct tr.ctfoa td{padding:0 6px 6px;border-bottom:1px solid var(--line)}
+table.ct tr.ctfoa .ctfob{flex-wrap:wrap;gap:6px}
+table.ct tr.ctfoa .ctfob .btn.sm{min-height:44px}
+table.ct tr.ctfoa .ctfob .tg{min-height:44px;display:inline-flex;align-items:center;gap:4px}

@@ -97,7 +97,8 @@ const sumN = (p, key) => p.evaluate(k => { const e = document.querySelector('.sv
     const outId = Object.keys(base.roomDays[D].rooms).filter(k => /^퇴실/.test(base.roomDays[D].rooms[k].stay) && k.startsWith('main')).sort()[0];
     await setRule(fo, outId, { mode: 'daily' });
     const s4 = await secs(fo), o1 = rowOf(s4, outId);
-    rec('A14 퇴실하는 객실에 규칙이 남아 있으면 프론트 퇴실 줄에 "고정 규칙 있음"', o1 && /^fo-o-/.test(o1.sec) && /고정 규칙 있음/.test(o1.t), o1 && o1.sec + ' · ' + o1.t.slice(0, 70));
+    const o1t = await fo.evaluate(id => ((document.querySelector(`#ctCard tbody[data-ctroom="${id}"]`) || {}).innerText || '').replace(/\s+/g, ' '), outId);   // 2026-12-12 통일 2단계: 프론트 퇴실 줄 = 청소표 표 줄
+    rec('A14 퇴실하는 객실에 규칙이 남아 있으면 프론트 퇴실 줄에 "고정 규칙 있음"', (o1 && /^fo-o-/.test(o1.sec) && /고정 규칙 있음/.test(o1.t)) || /고정 규칙 있음/.test(o1t), o1 ? o1.sec + ' · ' + o1.t.slice(0, 70) : o1t.slice(0, 70));
     await ctx.close(); await hctx.close();
   }
   // ================= B. 요청한 방만 정비하는 지점 =================

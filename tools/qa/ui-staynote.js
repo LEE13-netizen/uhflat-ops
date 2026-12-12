@@ -11,11 +11,18 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
 const T = s => String(s || '').replace(/\s+/g, ' ').trim();
 const col = (page, c) => page.evaluate(c => Object.entries(JSON.parse(localStorage.getItem('opsFrame:v1:' + c) || '{}')).map(([k, v]) => Object.assign({ id: k }, v)).sort((a, b) => (a.at || 0) - (b.at || 0)), c);
 const doc = (p, id) => p.evaluate(([D, id]) => (JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}'))[D + '__' + id] || null, [D, id]);
-const card = p => p.evaluate(() => { const c = document.getElementById('sv-note'), T = e => e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; if (!c) return null;
-  const hs = [...c.querySelectorAll('.noteb1, [data-notevia]')].map(e => e.getBoundingClientRect().height);
-  return { n: +(T(c.querySelector('h2 .c')) || 0), sub: T(c.querySelector('p.sub')), ok: T(c.querySelector('.okline')), via: [...c.querySelectorAll('[data-notevia]')].map(b => T(b) + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')),
-    need: [...c.querySelectorAll('.noteb1')].map(b => b.dataset.id), btn: T(c.querySelector('.noteb1')), sent: [...c.querySelectorAll('[data-fold="noteSent"] .notes1')].map(T), off: [...c.querySelectorAll('[data-fold="noteOff"] .notes1')].map(T),
-    others: [...c.querySelectorAll('[data-svcb]')].map(T), late: c.classList.contains('late'), over: c.scrollWidth - c.clientWidth, minH: hs.length ? Math.round(Math.min(...hs)) : 0, top: Math.round(c.getBoundingClientRect().top), text: T(c) }; });
+// 2026-12-12 「재실 안내」 = 청소 · 재실 표 위 한 줄(#sv-note) + 줄마다 「안내」 칸(대표 지시 12/11). 휴대폰은 같은 단추가 줄 아래에 있어 보이는 것만 센다
+const card = p => p.evaluate(() => { const c = document.getElementById('sv-note'), K = document.getElementById('ctCard'), T = e => e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; if (!c || !K) return null;
+  const vis = e => !!(e.offsetParent || e.getClientRects().length), V = sel => [...K.querySelectorAll(sel)].filter(vis);
+  const nb = V('.noteb1'), hs = [...nb, ...c.querySelectorAll('[data-notevia]')].map(e => e.getBoundingClientRect().height);
+  const rowOf = e => { const r = e.closest('tr'); const id = r && (r.dataset.ctrow || r.dataset.ctsub); const no = id ? id.split('-').pop() : ''; return no; };
+  const cellT = e => no => no + ' ' + T(e.closest('.ctnc, .ctnm'));
+  const uniq = a => [...new Set(a)];
+  return { n: +(T(c.querySelector('.c')) || 0), sub: T(c.querySelector('.ctnt')) + ' ' + T(c.querySelector('p.sub')), ok: T(c.querySelector('.okline')), via: [...c.querySelectorAll('[data-notevia]')].map(b => T(b) + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')),
+    need: uniq(nb.map(b => b.dataset.id)), btn: nb[0] ? nb[0].getAttribute('aria-label') : '', btnT: T(nb[0]), sentN: +(T(c.querySelector('.ntsent b')) || 0), sent: uniq(V('.notes1').map(e => cellT(e)(rowOf(e)))), off: uniq(V('.noteoff').map(e => cellT(e)(rowOf(e)))),
+    others: [...c.querySelectorAll('[data-svcb]')].map(T), late: c.classList.contains('late'), over: K.scrollWidth - K.clientWidth, minH: hs.length ? Math.round(Math.min(...hs)) : 0, top: Math.round(c.getBoundingClientRect().top), text: T(c) }; });
+// 보이는 것 하나를 누름(데스크톱 칸 · 휴대폰 줄 아래 중 보이는 쪽)
+const clickV = (p, sel) => p.evaluate(sel => { const e = [...document.querySelectorAll(sel)].find(x => x.offsetParent || x.getClientRects().length); if (e) e.click(); return !!e; }, sel);
 const bar = p => p.evaluate(() => { const b = document.querySelector('.notebar'), T = e => e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; const k = b && b.querySelector('button');
   return b ? { t: T(b), late: b.classList.contains('late'), role: b.getAttribute('role'), btn: T(k), btnH: k ? Math.round(k.getBoundingClientRect().height) : 0, n: +(T(b.querySelector('b')) || 0) } : null; });
 const dlg = page => page.evaluate(() => { const d = document.getElementById('dlg'), T = e => e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; if (!d.open) return null; return { h3: T(d.querySelector('h3')), left: [...d.querySelectorAll('.hvul li')].map(T), text: T(d) }; });
@@ -40,7 +47,7 @@ const seedCtx = async (b, mobile) => { const r = await open(b, { role: 'fo', tim
 async function sendAll(p) {
   let n = 0;
   for (let g = 0; g < 4; g++) {
-    while (await p.locator('#sv-note .noteb1').count()) { await p.locator('#sv-note .noteb1').first().click(); await p.waitForTimeout(350); n++; if (n > 200) return n; }
+    while (await clickV(p, '#ctCard .noteb1')) { await p.waitForTimeout(350); n++; if (n > 200) return n; }
     const o = p.locator('#sv-note [data-svcb]').first(); if (!(await o.count())) break;
     await o.click(); await p.waitForTimeout(400);
   }
@@ -61,16 +68,16 @@ async function sendAll(p) {
     await p.locator('.notebar [data-notego]').click(); await p.waitForTimeout(500);
     const c0 = await card(p), tabNow = await p.evaluate(() => (document.querySelector('#tabs [aria-selected=true]') || {}).dataset.tab);
     const othersN = c0 ? c0.others.reduce((a, t) => a + (+(/(\d+)실/.exec(t) || [0, 0])[1]), 0) : 0;
-    rec('①-2 [보내기] → 청소·재실의 「재실 안내」 카드로(화면 안에 보임) · 줄의 숫자 = 카드 + 다른 동', c0 && tabNow === 'svc' && c0.top >= -5 && c0.top < 700 && c0.n === c0.need.length && c0.n + othersN === b0.n, c0 ? `카드 ${c0.n} + 다른 동 ${othersN} = 줄 ${b0.n} · 위치 ${c0.top}px` : '카드 없음');
-    rec('①-3 카드: 수단 5개(문자가 기본) · 방 단추 이름 "안내 보냄" · "번호는 청소표에서" 안내 · 옛 이름(발송) 없음', c0 && c0.via.join(',') === '문자*,왓츠앱,라인,위챗,전화' && /안내 보냄$/.test(c0.btn) && /번호는 청소표에서/.test(c0.sub) && !/발송/.test(c0.text), c0 ? `${c0.via.join(' ')} · 단추 "${c0.btn}"` : '');
-    rec('①-4 청소·재실 화면에서는 위 줄을 겹쳐 띄우지 않음(카드가 있음)', !(await bar(p)), '');
+    rec('①-2 [보내기] → 청소·재실 표(안 보낸 방만 걸러 보임) · 화면 안에 보임 · 줄의 숫자 = 표 + 다른 동', c0 && tabNow === 'svc' && c0.top >= -5 && c0.top < 700 && c0.n === c0.need.length && c0.n + othersN === b0.n, c0 ? `카드 ${c0.n} + 다른 동 ${othersN} = 줄 ${b0.n} · 위치 ${c0.top}px` : '카드 없음');
+    rec('①-3 표 위 줄: 수단 5개(문자가 기본) · 줄마다 [보냄](읽어 주기 "○○호 안내 보냄") · "번호는 청소표에서" 안내 · 옛 이름(발송) 없음', c0 && c0.via.join(',') === '문자*,왓츠앱,라인,위챗,전화' && /안내 보냄$/.test(c0.btn) && c0.btnT === '보냄' && /번호는 청소표에서/.test(c0.sub) && !/발송/.test(c0.text), c0 ? `${c0.via.join(' ')} · 단추 "${c0.btnT}" (${c0.btn})` : '');
+    rec('①-4 청소·재실 화면에서는 위 줄을 겹쳐 띄우지 않음(표에 있음)', !(await bar(p)), '');
     const [A, B2, C3] = c0.need, d0 = p.__log.filter(x => /^dialog/.test(x)).length;
-    await p.locator(`#sv-note .noteb1[data-id="${A}"]`).click(); await p.waitForTimeout(600);
+    await clickV(p, `#ctCard .noteb1[data-id="${A}"]`); await p.waitForTimeout(600);
     const dA = await doc(p, A), t1 = await toastT(p), c1 = await card(p);
     rec('①-5 방을 1번 누름 → 누가 · 언제 · 수단(문자)이 남음 · 묻는 창 없음 · 이력 글 "안내 보냄(문자)"', dA && dA.sent && dA.sent.via === '문자' && !!dA.sent.at && 'by' in dA.sent && dA.sent.role === 'FO' && (dA.log[0] || {}).act === '안내 보냄(문자)' && p.__log.filter(x => /^dialog/.test(x)).length === d0, dA && dA.sent ? `${dA.sent.via} · ${dA.sent.by || '(이름)'} · 이력 "${(dA.log[0] || {}).act}"` : '기록 없음');
-    rec('①-6 누른 뒤 한 줄: 무엇이 됐고 몇 실 남았는지 · 카드 숫자 −1 · "보낸 방 1실"', new RegExp(`안내 보냄\\(문자\\).*안 보낸 방 ${b0.n - 1}실 남음`).test(t1) && c1.n === c0.n - 1 && c1.sent.length === 1, `"${t1}" · 카드 ${c1.n} · 보낸 방 ${c1.sent.length}`);
+    rec('①-6 누른 뒤 한 줄: 무엇이 됐고 몇 실 남았는지 · 표 위 숫자 −1 · "보낸 방 1실"', new RegExp(`안내 보냄\\(문자\\).*안 보낸 방 ${b0.n - 1}실 남음`).test(t1) && c1.n === c0.n - 1 && c1.sentN === 1, `"${t1}" · 표 ${c1.n} · 보낸 방 ${c1.sentN}`);
     await p.locator('#sv-note [data-notevia="왓츠앱"]').click(); await p.waitForTimeout(300);
-    await p.locator(`#sv-note .noteb1[data-id="${B2}"]`).click(); await p.waitForTimeout(600);
+    await clickV(p, `#ctCard .noteb1[data-id="${B2}"]`); await p.waitForTimeout(600);
     const dB = await doc(p, B2), viaMem = await p.evaluate(() => localStorage.getItem('opsFrameUi:noteVia'));
     rec('①-7 수단을 바꾸면(왓츠앱) 그 수단으로 남고, 다음에도 그것이 기본(이 기기에 기억)', dB && dB.sent && dB.sent.via === '왓츠앱' && viaMem === '왓츠앱' && (await card(p)).via.includes('왓츠앱*'), `${dB && dB.sent && dB.sent.via} · 기억 ${viaMem}`);
     // 2026-12-09 「재실 청소 요청」 목록을 없앰 → 그 방 창(청소표 호수)에 표시
@@ -79,8 +86,9 @@ async function sendAll(p) {
     const chipT = T(await p.locator('#dlg .stayinfo .notechip').first().textContent().catch(() => ''));
     await p.evaluate(() => { document.getElementById('dlg').close(); const c = document.querySelector('#ctCard [data-ctf][aria-pressed="true"]'); if (c) c.click(); }); await p.waitForTimeout(300);
     rec('①-8 그 방 창(청소표 호수)에도 "안내 보냄 03:00 · 문자" 표시', /^안내 보냄 03:0\d · 문자$/.test(chipT), chipT || '표시 없음');
-    await p.locator('#sv-note [data-fold="noteSent"] summary').click(); await p.waitForTimeout(250);
-    await p.locator(`#sv-note [data-svc="unsend"][data-id="${A}"]`).click(); await p.waitForTimeout(600);
+    const sA = await card(p);
+    rec('①-8b 걸러 보기를 풀면 보낸 방 줄의 「안내」 칸에 "✓ 수단 시각" + [취소]', sA.sent.some(t => t.startsWith(A.split('-').pop() + ' ') && /✓ 문자 03:0\d ?취소$/.test(t)), sA.sent.join(' | '));
+    await clickV(p, `#ctCard [data-svc="unsend"][data-id="${A}"]`); await p.waitForTimeout(600);
     const dA2 = await doc(p, A), c2 = await card(p);
     rec('①-9 잘못 눌렀으면 [취소] 1번 → 다시 안 보낸 방으로 · 취소도 이력에 남음(앞 기록은 그대로)', dA2 && !dA2.sent && dA2.log[0].act === '안내 보냄 취소' && dA2.log.some(l => l.act === '안내 보냄(문자)') && c2.need.includes(A) && c2.n === c0.n - 1, dA2 ? dA2.log.slice(0, 2).map(l => l.act).join(' ← ') : '');
     // 손님 요청을 사람이 이미 적은 방은 세지 않는다
@@ -88,7 +96,7 @@ async function sendAll(p) {
     await setTime(p, 'rf-' + C3, '11:00'); await setTime(p, 'rt-' + C3, '14:00'); await p.locator(`.sedit [data-svc="req"][data-id="${C3}"]`).click(); await p.waitForTimeout(600);
     await p.evaluate(() => { document.getElementById('dlg').close(); const c = document.querySelector('#ctCard [data-ctf][aria-pressed="true"]'); if (c) c.click(); }); await p.waitForTimeout(300);
     const c3 = await card(p);
-    rec('①-10 손님 요청을 이미 적은 방은 숫자에서 빠지고 "보내지 않아도 되는 방"에(이유: 요청 받음 · 눌러서 남길 수는 있음)', c3.n === c2.n - 1 && !c3.need.includes(C3) && c3.off.some(t => /요청 받음/.test(t) && /안내 보냄$/.test(t)), `카드 ${c2.n} → ${c3.n} · ${c3.off.slice(0, 2).join(' | ')}`);
+    rec('①-10 손님 요청을 이미 적은 방은 숫자에서 빠지고 "보내지 않아도 되는 방"에(이유: 요청 받음 · 눌러서 남길 수는 있음)', c3.n === c2.n - 1 && !c3.need.includes(C3) && c3.off.some(t => /요청 받음/.test(t) && /보냄$/.test(t)), `카드 ${c2.n} → ${c3.n} · ${c3.off.slice(0, 2).join(' | ')}`);
     const viol1 = await p.evaluate(() => (window.__guardViol || []).length);
     rec('①-11 서버 규칙 흉내(0018 · 0020 · 0021)에 걸린 저장 0 · 콘솔 오류 없음', viol1 === 0 && !errs(p).length, `걸림 ${viol1} · ${errs(p).slice(0, 2).join(' | ') || '오류 없음'}`);
     await go(p, 'work'); await p.waitForTimeout(300);
@@ -121,7 +129,7 @@ async function sendAll(p) {
     rec('③-4 카드도 마감 지남 표시 · 수단 기본값은 앞사람이 마지막에 고른 것(같은 기기)', c4 && c4.late && /마감 .* 지남/.test(c4.sub) && c4.via.includes('왓츠앱*'), c4 ? c4.sub.slice(0, 60) : '');
     const pressed = await sendAll(m), t9 = await toastT(m), c5 = await card(m);
     rec('③-5 남은 방을 방마다 1번씩 누르면 끝(누른 횟수 = 남은 방 수) · 마지막 한 줄 "모두 보냈습니다"', pressed === leftN && /모두 보냈습니다/.test(t9), `누름 ${pressed} / 남은 방 ${leftN} · "${t9}"`);
-    rec('③-6 카드에 "✓ 모두 보냈습니다." · 숫자 0', c5 && c5.n === 0 && c5.ok === '✓ 모두 보냈습니다.' && !c5.late, c5 ? `${c5.ok} · 보낸 방 ${c5.sent.length}` : '');
+    rec('③-6 카드에 "✓ 모두 보냈습니다." · 숫자 0', c5 && c5.n === 0 && c5.ok === '✓ 모두 보냈습니다.' && !c5.late, c5 ? `${c5.ok} · 보낸 방 ${c5.sentN}` : '');
     await go(m, 'work'); await m.waitForTimeout(300);
     rec('③-7 다 보내면 첫 화면 줄이 사라짐', !(await bar(m)), '');
     const viol3 = await m.evaluate(() => (window.__guardViol || []).length);
@@ -156,9 +164,9 @@ async function sendAll(p) {
     await p.locator('.notebar [data-notego]').click(); await p.waitForTimeout(500);
     const c0 = await card(p), pageOver = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     rec('⑥-1 휴대폰: 줄의 [보내기] 44px 이상 · 카드 가로 넘침 0 · 방 단추 · 수단 단추 44px 이상', b0 && b0.btnH >= 44 && c0 && c0.over <= 0 && pageOver <= 0 && c0.minH >= 44, b0 && c0 ? `보내기 ${b0.btnH}px · 넘침 ${c0.over}/${pageOver} · 가장 작은 단추 ${c0.minH}px` : '없음');
-    await p.locator('#sv-note .noteb1').first().click(); await p.waitForTimeout(600);
+    await clickV(p, '#ctCard .noteb1'); await p.waitForTimeout(600);
     const c1 = await card(p);
-    rec('⑥-2 휴대폰: [보내기] → 방 1번 = 누름 2번으로 첫 방 기록', c1 && c1.n === c0.n - 1 && c1.sent.length === 1, c1 ? `카드 ${c0.n} → ${c1.n}` : '');
+    rec('⑥-2 휴대폰: [보내기] → 방 1번 = 누름 2번으로 첫 방 기록', c1 && c1.n === c0.n - 1 && c1.sentN === 1, c1 ? `표 ${c0.n} → ${c1.n}` : '');
     rec('⑥-3 콘솔 오류 없음', !errs(p).length, errs(p).slice(0, 2).join(' | ') || '없음');
     await ctx.close();
   }

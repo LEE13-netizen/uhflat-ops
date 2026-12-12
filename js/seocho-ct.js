@@ -150,8 +150,11 @@ if (!out.via && /이메일|(?<![A-Za-z])e-?mail(?![a-z])/i.test(t)) out.via = "�
 // [web] 연락처 칸에 넣을 글(2026-12-12 대표 답 191, 원문 "메신저 아이디, 연락처 있을시 기입 , 아무것도 없을시 메일 기입, 이것조차 없을 시 연락처 없음으로 기입"):
 // [web]   ① 전화번호 · 메신저 아이디 — 번호 먼저, 합쳐 최대 2개(결정 26 주 · 보조), " / "로 나눔. 수단 = 메모의 메신저 낱말, 없고 아이디가 있으면 그 아이디의 메신저
 // [web]   ② 둘 다 없으면 이메일 1개, 수단 "이메일" ③ 그것도 없으면 kind "none" — "연락처 없음"은 손님이 있는 방에만 부르는 쪽이 쓴다(공실 줄은 비움)
-const items = out.phones.slice(0, 2);
+// [web] 2026-12-12 대표 답 210(원문 "한국 핸드폰 번호가 기입되어있는경우, 먼저 기입해주고"): 순서 = 한국 휴대폰(01x) → 메신저 아이디 → 그 밖 번호(해외 · 유선). 최대 2개 그대로
+const kr = out.phones.filter(x => /^01[016789]\d{7,8}$/.test(x.replace(/\D/g, ""))), other = out.phones.filter(x => kr.indexOf(x) < 0);
+const items = kr.slice(0, 2);
 out.idList.forEach(x => { if (items.length < 2 && items.indexOf(x.v) < 0) items.push(x.v); });
+other.forEach(x => { if (items.length < 2) items.push(x); });
 if (items.length) { out.cell = items.join(" / "); out.kind = out.phones.length ? "phone" : "id"; out.cellVia = out.via && out.via !== "이메일" ? out.via : (out.idList[0] || {}).via || ""; }
 else if (out.emailList.length) { out.cell = out.emailList[0]; out.kind = "mail"; out.cellVia = "이메일"; }
 return out;

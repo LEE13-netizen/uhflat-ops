@@ -122,7 +122,7 @@ function world(opt) {
     },
   };
   const names = ['PropertiesService', 'CacheService', 'LockService', 'Utilities', 'ScriptApp', 'console', 'UrlFetchApp', 'Date'];
-  const api = new Function(...names, src + '\nreturn { setup, sync, useProd, stagingOff, status, newSecret, measureResv, measureResv2, resvOn, resvOff, syncResv, resvUseProd, resvStagingOff, testContacts, testCopy, compareContacts, compareFormats, sortByVia_ };')(...names.map(n => W[n]));
+  const api = new Function(...names, src + '\nreturn { setup, sync, useProd, stagingOff, status, newSecret, measureResv, measureResv2, resvOn, resvOff, syncResv, resvUseProd, resvStagingOff, testContacts, testCopy, compareContacts, compareFormats, sortByVia_, syncNow };')(...names.map(n => W[n]));
   return Object.assign(W, api);
 }
 
@@ -234,7 +234,7 @@ w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff
 // ---- 2026-12-10 서버 덜 부르기(A) · 새벽 1번(대표 결정 172) ----
 {
   const K = iso => Date.parse(iso + '+09:00'), steps = w => w.ops.map(o => o.b.step).join(','), clr = w => { w.ops.length = 0; w.google.length = 0; };
-  let v = world({ seenMod: true }); v.setup(); v.stagingOff(); v.now = K('2026-12-09T10:00:00'); v.fileMod = 'm1';
+  let v = world({ seenMod: true }); v.setup(); v.stagingOff(); v.now = K('2026-12-09T08:00:00'); v.fileMod = 'm1';
   v.sync(); ok(steps(v) === 'plan,file,data', 'A: 처음 · 바뀐 파일 → 평소처럼 plan → file → data');
   clr(v); v.now += 5 * 60e3; v.sync();
   ok(steps(v) === '' && v.google.length === 0 && /이번 시간 확인함/.test(v.props.LAST), '175: 낮 같은 시간 안 두 번째 실행 → 구글 · 서버 모두 부르지 않음(정시마다 1번)');
@@ -246,9 +246,9 @@ w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff
   clr(v); v.now = K('2026-12-09T21:00:10'); v.sync(); ok(steps(v) === 'file,data', '175: 21시 정시 확인은 함(07~22시)');
   v.props.CLEAN_SLOT = ''; clr(v); v.now += 60e3; v.sync(); ok(steps(v) === '' && v.google.length === 1 && /서버 안 부름/.test(v.props.LAST), 'A: (같은 시간에 다시 돌아도) 파일 그대로 · 8분 안 → 드라이브 1번만, 서버 안 부름');
   clr(v); v.now = K('2026-12-10T10:00:00'); v.sync(); ok(steps(v).startsWith('plan,'), 'A: 서울 날짜가 바뀌면 검색식(plan)을 다시 물음');
-  v = world(); v.setup(); v.now = K('2026-12-09T10:00:00'); v.useProd(); v.sync(); clr(v); v.now += 60e3; v.sync();
+  v = world(); v.setup(); v.now = K('2026-12-09T08:00:00'); v.useProd(); v.sync(); clr(v); v.now += 60e3; v.sync();
   ok(steps(v) === '', 'A: 두 곳(시험 · 운영) 모두 성공했을 때만 쉼');
-  v = world({ ops401: true }); v.setup(); v.now = K('2026-12-09T10:00:00'); try { v.sync(); } catch (e) {} clr(v); v.now += 5 * 60e3; try { v.sync(); } catch (e) {}
+  v = world({ ops401: true }); v.setup(); v.now = K('2026-12-09T08:00:00'); try { v.sync(); } catch (e) {} clr(v); v.now += 5 * 60e3; try { v.sync(); } catch (e) {}
   ok(steps(v) === '' && /실패 뒤 15분/.test(v.props.LAST), '175: 낮에 실패하면 15분 기다렸다 다시(5분마다 실패를 되풀이하지 않음)');
   clr(v); v.now += 11 * 60e3; try { v.sync(); } catch (e) {}
   ok(steps(v) === 'plan' && (v.props.CLEAN_QUIET || 'null') === 'null' && v.props.CLEAN_PLAN === 'null', 'A: 실패하면 기억하지 않음 — 다시 돌 때 처음부터(검색식도 다시)');
@@ -331,5 +331,16 @@ w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff
   const rows = [R(801, '객실청소'), R(701, '재실청소'), R(703, '재실청소'), R(706, '재실청소'), R(705, '재실청소'), R(704, '재실청소'), R(702, '재실청소'), R(901, '전체재실'), R(902, '전체재실')];
   const out = w.sortByVia_(rows, S, '2026-12-12').map(v => v[4] + ':' + v[6].slice(0, 2)).join(' ');
   ok(out === '801:객실 702:재실 704:재실 705:재실 701:재실 706:재실 703:재실 902:전체 901:전체', '192: 본관 재실 · 전체 묶음 안만 연락수단 순(라인 · 문자 · 왓츠앱 · 카톡 · 이메일 · 없음), 객실청소 묶음 그대로: ' + out); }
+// ---- 2026-12-12 대표 "09:00~11시 사이로": 09~11시는 5분마다(바뀐 것만 읽음), 그 밖 낮은 정시마다(175), 22시 뒤 쉼 · syncNow ----
+{ const K = s => Date.parse(s + '+09:00'), st = w => w.ops.map(o => o.b.step).join(','), clr = w => { w.ops.length = 0; w.google.length = 0; };
+  const v = world({ seenMod: true, fileName: '1212 청소표' }); v.setup(); v.stagingOff(); v.props.MAKE_DONE = '2026-12-12'; v.fileMod = 'a1'; v.now = K('2026-12-12T08:01:00'); v.sync();
+  clr(v); v.now = K('2026-12-12T08:59:00'); v.fileMod = 'a2'; v.sync(); ok(st(v) === '', '08:59: 08시에 이미 확인 → 다음 정시까지(구글 · 서버 안 부름)');
+  clr(v); v.now = K('2026-12-12T09:05:00'); v.sync(); ok(st(v) === 'file,data', '09:05: 5분 구간 — 바뀐 배정 바로 반영');
+  clr(v); v.now = K('2026-12-12T09:10:00'); v.sync(); ok(!/data/.test(st(v)), '09:10: 파일 그대로면 시트를 읽지 않음(A)');
+  clr(v); v.now = K('2026-12-12T10:55:00'); v.fileMod = 'a3'; v.sync(); ok(st(v) === 'file,data', '10:55: 5분 구간 — 반영');
+  clr(v); v.now = K('2026-12-12T11:01:00'); v.fileMod = 'a4'; v.sync(); ok(st(v) === 'file,data', '11:01: 정시 첫 확인');
+  clr(v); v.now = K('2026-12-12T11:05:00'); v.fileMod = 'a5'; v.sync(); ok(st(v) === '', '11:05: 5분 구간 끝 — 다음 정시까지');
+  clr(v); v.now = K('2026-12-12T11:06:00'); v.syncNow(); ok(st(v) === 'file,data' && /지금 반영/.test(v.log.join(' ')), 'syncNow: 정시 기다림 · 변경 없음 기억을 지우고 바로 반영');
+  clr(v); v.now = K('2026-12-12T22:05:00'); v.fileMod = 'a6'; v.sync(); ok(st(v) === '' && v.google.length === 0, '22:05: 쉼(175)'); }
 console.log(fail ? '보내기 스크립트 시험: 실패 ' + fail : '보내기 스크립트 시험: 통과');
 process.exit(fail ? 1 : 0);

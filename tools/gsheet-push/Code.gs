@@ -467,11 +467,18 @@ function nightDone_() { return kstHour_() < NIGHT_END && P.getProperty('CLEAN_NI
 //   07:00~22:00에는 청소표를 정시마다 1번만 본다(그 시간 첫 실행). 실패하면 15분 뒤 다시. 22시 뒤 자정까지는 보지 않는다(대표 답 "22시").
 //   새벽(00~07시)은 172 그대로 — 새 파일이 보일 때까지 5분마다, 1번 반영하면 07:00까지 쉼.
 //   화면 멈춤 경고는 낮 75분(1시간 + 여유, js/app.js SYNC_STALE), 밤(22~07시)에는 연속 실패만 경고
-var RETRY_MS = 15 * 60e3, DAY_END = 22;
+var RETRY_MS = 15 * 60e3, DAY_END = 22, FAST_START = 9, FAST_END = 11;   // 09~11시 5분마다(2026-12-12 대표 원문 "09:00~11시 사이로 해주고")
+// 지금 바로 청소표 반영(대표 · 부서장이 스크립트 화면에서 1번 실행) — 정시 · 새벽 · 변경 없음 기억을 지우고 sync를 돌린다. 시트 쓰기 없음
+function syncNow() {
+  ['CLEAN_SLOT', 'CLEAN_RETRY', 'CLEAN_QUIET', 'CLEAN_NIGHT'].forEach(function (k) { P.setProperty(k, k === 'CLEAN_QUIET' ? 'null' : ''); });
+  sync();
+  console.log('지금 반영: ' + (P.getProperty('LAST') || ''));
+}
 function hourSlot_() { return kstDay_() + 'T' + kstHour_(); }
 function hourWait_() {
   if (kstHour_() < NIGHT_END) return '';
   if (kstHour_() >= DAY_END) return '밤: 22시 뒤 확인 안 함 — 새 청소표가 생기면 1번';
+  if (kstHour_() >= FAST_START && kstHour_() < FAST_END) return '';   // 2026-12-12 대표 "09:00~11시 사이로": 오전 첫 배정 작성 동안은 5분마다(파일이 바뀌었을 때만 읽음 — A)
   if (P.getProperty('CLEAN_SLOT') === hourSlot_()) return '이번 시간 확인함 — 다음 정시에';
   if (+(P.getProperty('CLEAN_RETRY') || 0) > Date.now()) return '실패 뒤 15분 기다림';
   return '';
@@ -775,7 +782,10 @@ function resvParse_(api, T, gDays, withBorders) {
       if (c.txt || !c._cm) return;
       var ci = CT_.stayStart(R, c), co = CT_.addDays(CT_.stayEnd(R, c), 1);
       if (co < T || ci > to) return;
-      var g = CT_.guestOf(c._cm);
+      var g = CT_.guestOf(c._cm), k = CT_.contactOf(c._cm), ph = [];
+      // 연락처(2026-12-12 Ops 5기 · 결정 26 · 90): 국내 휴대폰 + "+국가번호" 해외 번호까지 서버로(아이디 · 이메일은 보내지 않음). 서버 검사와 같은 꼴만, 카드번호 꼴은 버림
+      k.phones.forEach(function (p) { var d = String(p).replace(/[^\d+]/g, ''); if ((/^01[016789]\d{7,8}$/.test(d) || (/^\+[1-9]\d{7,14}$/.test(d) && !CT_.cardLike(d.slice(1)))) && ph.indexOf(d) < 0) ph.push(d); });
+      g.phones = ph.slice(0, 2);
       if (g.name || g.resNo || g.phones.length) c.g = g;
     }); });
   });
@@ -792,7 +802,7 @@ function resvOver_(stays) {
       Object.keys(R.cells || {}).forEach(function (d) { var c = R.cells[d];
         if (L(c.ch, 20)) add('ch'); if (L(c.txt, 20)) add('txt'); if (c.ids && c.ids.length > 24) add('ids');
         if (c.g) { if (L(c.g.name, 60)) add('g.name'); if (c.g.resNo && !/^[A-Za-z0-9-]{5,40}$/.test(c.g.resNo)) add('g.resNo');
-          (c.g.phones || []).forEach(function (v) { if (!/^01[016789]\d{7,8}$/.test(v)) add('g.phones'); }); }
+          (c.g.phones || []).forEach(function (v) { if (!/^(01[016789]\d{7,8}|\+[1-9]\d{7,14})$/.test(v)) add('g.phones'); }); }
       });
     });
   });

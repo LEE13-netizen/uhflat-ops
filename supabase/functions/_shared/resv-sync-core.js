@@ -61,7 +61,8 @@
     if (x.g !== undefined) {
       const g = x.g || {}; Object.keys(g).forEach(k => { if (!/^(name|resNo|phones)$/.test(k)) throw new Bad("예약자 정보 칸"); });
       if (!Array.isArray(g.phones || []) || (g.phones || []).length > 2) throw new Bad("연락처");
-      o.g = { name: str(g.name, 60, null, "g.name"), resNo: str(g.resNo, 40, /^[A-Za-z0-9-]{5,40}$/, "g.resNo"), phones: (g.phones || []).map(v => str(v, 11, /^01[016789]\d{7,8}$/, "g.phones")) };
+      o.g = { name: str(g.name, 60, null, "g.name"), resNo: str(g.resNo, 40, /^[A-Za-z0-9-]{5,40}$/, "g.resNo"), phones: (g.phones || []).map(v => str(v, 16, /^(01[016789]\d{7,8}|\+[1-9]\d{7,14})$/, "g.phones")) };   // 국내 휴대폰 또는 "+국가번호…" 해외 번호(2026-12-12, DB 칸 0028 check 안)
+      if (o.g.phones.some(v => v[0] === "+" && cardLike(v.slice(1)))) throw new Bad("연락처");   // 카드번호 꼴은 + 가 붙어도 거절
       if (o.g.resNo && cardLike(o.g.resNo)) o.g.resNo = "";   // 카드번호 꼴(플랫폼 모양 아님) → 버림(결과 전체는 받음)
     }
     return o;

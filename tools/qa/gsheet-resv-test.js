@@ -109,6 +109,9 @@ const bmF = RM.bmapOf(prop), lm0 = { main: {}, annex: {} };
 ok(JSON.stringify(res.apply.days[T]) === JSON.stringify(RM.dayFrom(fb, T, lm0, bmF, {}, {})) && JSON.stringify(res.apply.days[addD(T, 1)]) === JSON.stringify(RM.dayFrom(fb, addD(T, 1), lm0, bmF, {}, {})), '서버 계산: 오늘 · 내일 객실 상태 = 파일 올리기 dayFrom');
 ok(JSON.stringify(res.apply.stayIndex.rooms) === JSON.stringify(RM.spansFrom(fb, bmF, addD(T, -30), addD(T, 90))), '서버 계산: 투숙 기간 = 파일 올리기 spansFrom');
 ok(JSON.stringify(res.guests) === JSON.stringify(RM.guestRows(fb, bmF, T, addD(T, 7))) && res.guests.length === 4, '서버 계산: 예약자 정보 = 파일 올리기 guestRows(메모 원문 대신 스크립트 결과로)');
+{ const S = { main: { rooms: { '701': { cells: { '2026-12-12': { s: '2026-12-12', e: '2026-12-12', ch: '아고다', g: { name: '가짜', resNo: 'AG10001', phones: ['+442079460958'] } } } } } } };
+  const gr = RM.guestRows(S, null, '2026-12-11', '2026-12-14');
+  ok(gr.length === 1 && gr[0].platform === '아고다' && gr[0].phones[0] === '+442079460958', '손님 줄에 플랫폼(예약표 채널) · 해외 번호가 들어감(2026-12-12, 0050 칸): ' + JSON.stringify(gr.map(x => x.platform))); }
 ok(Object.keys(res.apply.property.rooms).length === 7 && res.added === 6 && res.apply.property.src.reservation.file === '구글 연동' && res.apply.hold === false, '객실 목록: 기존 + 예약표 호수(줄이지 않음) · 첫 반영은 대기 없음');
 const fk = CORE.fakeGuests(res.guests);
 ok(fk.every(r => !/가짜|Fake/.test(r.name || '') && (!r.resNo || /^TEST/.test(r.resNo)) && (r.phones || []).every(n => /^0100000/.test(n))), '시험 환경: 예약자 정보는 가짜 값으로만');
@@ -125,6 +128,12 @@ bad(() => CORE.clean(w3.stays), '검사: 긴 글(메모 원문일 수 있음)은
 { let e3 = null; try { CORE.clean(w3.stays); } catch (x) { e3 = x; } ok(e3 && /칸 값 모양 ch 길이$/.test(e3.message) && !/xxx/.test(e3.message), '거절 글: 어느 칸(ch) · 길이/형식만 — 값은 넣지 않음'); }
 const w4 = JSON.parse(JSON.stringify(wire)); w4.stays.main.rooms['201'].cells['2026-12-05'].g.phones = ['4111111111111111'];
 bad(() => CORE.clean(w4.stays), '검사: 연락처 모양이 아니면 거절(카드 번호 등)');
+{ const w5 = JSON.parse(JSON.stringify(wire)); w5.stays.main.rooms['201'].cells['2026-12-05'].g.phones = ['01012345678', '+442079460958'];
+  ok(CORE.clean(w5.stays).main.rooms['201'].cells['2026-12-05'].g.phones.join('|') === '01012345678|+442079460958', '검사(2026-12-12): 국내 휴대폰 + "+국가번호" 해외 번호는 받음(DB 칸 0028과 같은 꼴)');
+  const w6 = JSON.parse(JSON.stringify(wire)); w6.stays.main.rooms['201'].cells['2026-12-05'].g.phones = ['+4111111111111111'];
+  bad(() => CORE.clean(w6.stays), '검사: + 를 붙인 카드번호 꼴 · 15자리 넘음은 거절');
+  const w7 = JSON.parse(JSON.stringify(wire)); w7.stays.main.rooms['201'].cells['2026-12-05'].g.phones = ['442079460958'];
+  bad(() => CORE.clean(w7.stays), '검사: + 없는 해외 숫자는 거절(스크립트가 + 를 붙여 보냄)'); }
 // 파일 고르기
 const pf = CORE.pickFile([{ id: 'a', name: '01. 2026 [가짜] 예약표' }, { id: 'b', name: '01. 2026 [가짜] 예약표 사본' }, { id: 'c', name: '01. 2025 [가짜] 예약표' }], NOW);
 ok(pf.ok && pf.file.id === 'a' && CORE.pickFile([{ id: 'a', name: '01. 2026 가 예약표' }, { id: 'd', name: '02. 2026 나 예약표' }], NOW).code === 'dup' && CORE.pickFile([], NOW).code === 'nofile', '파일 고르기: 올해 · 사본 제외 · 둘이면 멈춤');

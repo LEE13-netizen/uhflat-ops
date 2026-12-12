@@ -179,7 +179,8 @@
     return L.sort((a, b) => String(a.no).localeCompare(String(b.no), "ko", { numeric: true }));
   }
   // 입력 창 HTML. d = { id, title, want: {large, small, bed}(이번 청소에 들어가는 품목), def, rcDef, rc: {k: 숫자|null}, ln: {k: 숫자|null}, same: bool }
-  function countDlg(d) {
+  // embed = 청소 작업 화면(2026-12-12 대표 지시 "청소 시작을 누르면 체크리스트와 수건 비치 현황") 안에 넣을 때: 제목 · 닫기 · [이대로 …] 단추 없이 칸만
+  function countDlg(d, embed) {
     const pad = (w, k) => { const cur = d[w][k]; let h = ""; for (let i = 0; i <= PAD; i++) h += `<button type="button" class="lnpad${cur === i ? " on" : ""}" data-lnc="${w}.${k}.${i}" aria-pressed="${cur === i}">${i}</button>`; return h; };
     const ref = (w, k) => { const b = w === "rc" ? d.rcDef : d.def; return b ? `<span class="lnref"><span>기본</span> <span data-noi18n>${N(b[k])}</span></span>` : ""; };
     const row = (w, k) => !d.want[k]
@@ -190,6 +191,10 @@
     const lnPart = IN_MODE === "same" && d.same
       ? `<div class="lncsame"><p>투입 = 회수와 같음 <b data-noi18n>${esc(K.filter(k => d.want[k]).map(k => IT[k] + " " + N(d.rc[k])).join(" · "))}</b></p><button type="button" class="btn sm" data-lncsame="0">다르게 넣었음</button></div>`
       : K.map(k => row("ln", k)).join("") + (IN_MODE === "same" ? `<button type="button" class="btn sm" data-lncsame="1"${rcDone ? "" : " disabled"}>회수와 같음</button>` : "");
+    const disc = d.canDisc ? `<p class="sub lncdisc">찢어지거나 못 쓰는 린넨이 있으면 <button type="button" class="lnk" data-lgnew="1" data-lgroom="1">🗑 폐기 적기</button>(이 방으로 적히고, 저장하면 여기로 돌아옵니다)</p>` : "";
+    if (embed) return `<p class="sub">실제로 센 수를 누릅니다. 회색 "기본"은 참고입니다.</p>
+      <p class="fsttl">걷은 것(세탁으로 나감)</p><div class="lncrs">${K.map(k => row("rc", k)).join("")}</div>
+      <p class="fsttl">넣은 것</p><div class="lncrs">${lnPart}</div>${disc}`;
     return `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>린넨 세기 — 걷은 것 · 넣은 것</h3>
       <p class="fsttl"><b data-noi18n>${esc(d.title)}</b></p>
       <p class="sub">실제로 센 수를 누릅니다. 회색 "기본"은 참고입니다(기본과 2개 넘게 다르면 부서장 화면에 모입니다).</p>
@@ -197,6 +202,11 @@
       <p class="fsttl">② 넣은 것</p><div class="lncrs">${lnPart}</div>
       <div class="acts dacts"><button type="button" class="btn main" data-lncok="1"${ok ? "" : " disabled"}>${ok ? "이대로 " + esc(d.act) : !rcDone ? "걷은 수를 모두 누르세요" : "넣은 수를 모두 누르세요"}</button></div>
       ${d.canDisc ? `<p class="sub lncdisc">찢어지거나 못 쓰는 린넨이 있으면 <button type="button" class="lnk" data-lgnew="1" data-lgroom="1">🗑 폐기 적기</button>(이 방으로 적히고, 저장하면 여기로 돌아옵니다)</p>` : ""}`;
+  }
+  // 다 눌렀는가(작업 화면의 [청소 완료]를 켜는 조건): "" = 다 됨, 아니면 안내 한 줄
+  function countWhy(d) {
+    const K = ["large", "small", "bed"], rcDone = K.every(k => !d.want[k] || d.rc[k] != null), lnDone = d.same ? rcDone : K.every(k => !d.want[k] || d.ln[k] != null);
+    return !rcDone ? "걷은 수건 · 린넨 수를 모두 누르세요" : !lnDone ? "넣은 수를 모두 누르세요(같으면 [회수와 같음])" : "";
   }
   // 입력값 → 도장에 넘길 값. same이면 투입 = 회수(해당 없음 품목은 0)
   function countVal(d) {
@@ -286,5 +296,5 @@
   // 키핑 부서장 "다음 할 일" 맨 뒤 묶음: 사용량 카드(최근 14일)와 같은 숫자를 쓴다(한 곳에서 계산 — 원칙 4). 0일이면 null(줄 자체가 안 보임)
   function spikeDays(snaps) { return usage(snaps, 14).filter(r => r.spike).length; }
 
-  OPS.HkLinen = { gapAlert, todayOf, IN_MODE, DEV, devOf, devTxt, devToday, countDlg, countVal, VIEWS, period, PER_COLS, perRows, CSV_KINDS, CSV_P, csvRange, dates, RC_COLS, rcRows, USE_COLS, useRows, rcToday, rcTodayTxt, spikeDays, dirtyBtn, isDirty, towels, rcDefault, pick, ofStamp, txt, lineTxt, snapFields, usage, usageCard, N, SPIKE_HI, SPIKE_LO };
+  OPS.HkLinen = { gapAlert, todayOf, IN_MODE, DEV, devOf, devTxt, devToday, countDlg, countVal, countWhy, VIEWS, period, PER_COLS, perRows, CSV_KINDS, CSV_P, csvRange, dates, RC_COLS, rcRows, USE_COLS, useRows, rcToday, rcTodayTxt, spikeDays, dirtyBtn, isDirty, towels, rcDefault, pick, ofStamp, txt, lineTxt, snapFields, usage, usageCard, N, SPIKE_HI, SPIKE_LO };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -2157,7 +2157,7 @@ table.ct tr.ctsub{display:none}.ctmo{display:none}.ctgoc{white-space:nowrap}
 .ipcard tr.ipoff td>span,.ipcard tr.ipoff td>small{text-decoration:line-through;color:var(--muted)}
 .ipcard .ipck{display:inline-flex;align-items:center;gap:4px;min-height:40px;white-space:nowrap}
 .ipcard textarea{width:100%;box-sizing:border-box}
-.ipend:disabled{opacity:.4;cursor:not-allowed}   /* 꺼진 단추가 켜진 것처럼 진하게 보이지 않게(남은 항목이 있을 때) */
+.ipend:disabled,.wkend:disabled{opacity:.4;cursor:not-allowed}   /* 꺼진 단추가 켜진 것처럼 진하게 보이지 않게(남은 항목이 있을 때) */
 .fsm.ipm{border:0;font:inherit;font-size:15px;min-height:44px;cursor:pointer;color:#0B4F27}
 .fsm.ipm span:last-of-type{font-weight:700;color:#8A4B00}
 /* [web] 2026-12-09 세탁 대조 */
@@ -2296,6 +2296,10 @@ table.ct td.ctmemoc .ctx{margin:0 0 2px}
 .cibox{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:8px 0;padding:8px 12px;border-radius:10px;background:var(--soft);font-size:14px}
 .cibox.ok{background:color-mix(in srgb,var(--accent) 10%,var(--card))}
 .cibox .btn.main{min-height:44px;min-width:96px}
+/* 2026-12-12 청소 작업 화면(인스펙 · 수건 · 완료 한 화면) */
+.wksec{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
+.wksec>h4{margin:0 0 6px;font-size:16px}
+.wksec .btn.sm{min-height:44px}   /* 작업 화면은 휴대폰 한 손 — [회수와 같음] · [넣었음] 같은 작은 단추도 44px */
 /* 2026-12-12 손님 장부 = WINGS 「전체 고객 목록」 모양 표(DB 규칙 0058: 1년 · 100줄씩). 표만 옆으로 밀리고 화면은 넘치지 않음 */
 .gbook .gdates{flex-wrap:wrap;align-items:center;gap:6px 10px}
 .gbook .gdates label{display:inline-flex;align-items:center;gap:4px}

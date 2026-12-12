@@ -292,7 +292,13 @@
   const tabMem = { get(k) { try { return sessionStorage.getItem("ops." + k) || ""; } catch (e) { return ""; } }, set(k, v) { try { v ? sessionStorage.setItem("ops." + k, v) : sessionStorage.removeItem("ops." + k); } catch (e) {} } };
   const bOk = id => !!(st.master && st.master.buildings && st.master.buildings.some(b => b.id === id));
   const bName = id => ((st.master && st.master.buildings || []).find(b => b.id === id) || {}).name || "";
-  function workB() {   // 이 로그인의 근무 건물: 이번에 고른 것 → 없으면 근무 시작 기록의 건물
+  // [web] 2026-12-12 0061 담당 동(결정 200): 키핑 개인 계정에 담당 동이 정해져 있으면 그 동이 늘 근무 동(고르기 없음 · 부서장 · OWNER만 바꿈)
+  const homeB = () => (st.role === "HK" && OPS.Auth && OPS.Auth.kind === "personal" && !OPS.Auth.owner && !OPS.Auth.lead && bOk(OPS.Auth.homeB) ? OPS.Auth.homeB : "");
+  // 담당 동이 빈 키핑 개인 계정(결정 201 = 가: 막지 않고 안내만). 0061 적용 전 DB(칸 없음 → homeB 빈 값)도 같은 안내가 나오지 않게 서버가 칸을 돌려준 때만
+  const hbAsk = () => st.role === "HK" && multiB() && OPS.Auth && OPS.Auth.kind === "personal" && !OPS.Auth.owner && !OPS.Auth.lead && OPS.Auth.homeB === "" && OPS.Auth.hbKnown === true;
+  OPS.buildingList = () => ((st.master && st.master.buildings) || []).map(b => ({ id: b.id, name: b.name }));   // 직원 창(web/staff.js) 담당 동 고르기용
+  function workB() {   // 이 로그인의 근무 건물: 담당 동(키핑) → 이번에 고른 것 → 없으면 근무 시작 기록의 건물
+    const h = homeB(); if (h) return h;
     const s = tabMem.get("workB:" + st.role); if (bOk(s)) return s;
     const d = myDuty(); return d && bOk(d.b) ? d.b : "";
   }
@@ -5916,7 +5922,7 @@
   // [web] 2026-12-03 근무 시작 버튼: 두 동이면 "본관 근무 시작" · "신관 근무 시작" 중 하나를 누른다(근무 건물이 함께 기록됨)
   //       2026-12-04 ERR-044: 키핑은 청소표의 내 담당 방이 있는(많은) 동을 미리 골라 둔다 — 그 동 단추만 진하게 + "내 담당 방", 다른 동도 누를 수는 있다
   const dutyRecB = () => { const t = asgMyB(); if (bOk(t)) return t; const b = mineB(); return bOk(b) ? b : ""; };   // 2026-12-07 직함에 동이 있는 팀장은 그 동을 먼저 권한다
-  const dutyStartBtns = cls => { const rec = multiB() ? dutyRecB() : ""; return multiB() && !allB() ? st.master.buildings.map(b => `<button type="button" class="btn ${cls || ""} ${!rec || b.id === rec ? "main" : ""}" data-duty="start" data-dutyb="${esc(b.id)}">${esc(b.name)} 근무 시작${b.id === rec ? " <small>(내 담당 방)</small>" : ""}</button>`).join("")
+  const dutyStartBtns = cls => { const rec = multiB() ? dutyRecB() : ""; return multiB() && !allB() ? st.master.buildings.filter(b => !homeB() || b.id === homeB()).map(b => `<button type="button" class="btn ${cls || ""} ${!rec || b.id === rec ? "main" : ""}" data-duty="start" data-dutyb="${esc(b.id)}">${esc(b.name)} 근무 시작${b.id === rec ? " <small>(내 담당 방)</small>" : ""}</button>`).join("")
     : `<button type="button" class="btn ${cls || ""} main" data-duty="start">근무 시작</button>`; };
   // [web] 2026-12-02 비밀번호 제공 객실이 퇴실 완료됐는데 비번 변경 업무가 없으면(만들다 끊김 등) 1분마다 다시 만든다(ERR-010).
   //       퇴실 완료 뒤 1분이 지난 것만(누른 기기가 만드는 중일 수 있어서). 여러 기기가 해도 업무는 하나(정해진 id)
@@ -6075,7 +6081,7 @@
   document.addEventListener("click", e => { if (e.target.closest("[data-dutyask]")) { $("dlg").close(); render(); } });
   // [web] 2026-12-07 키핑: 근무 동을 고르기 전에는 목록 대신 이 안내만(하우스맨 · 관리 · OWNER 제외)
   //       근무 전 = "본관 근무 시작 · 신관 근무 시작"(근무 기록에 동이 남는다) · 근무 중인데 동 기록이 없음(예전 기록 · 대신 시작) = 동만 고른다(근무 기록은 그대로)
-  const bPickBtns = cls => myDuty() ? st.master.buildings.map(b => `<button type="button" class="btn ${cls || ""} main" data-workb="${esc(b.id)}">${esc(b.name)} 근무</button>`).join("") : dutyStartBtns(cls);
+  const bPickBtns = cls => myDuty() ? st.master.buildings.filter(x => !homeB() || x.id === homeB()).map(b => `<button type="button" class="btn ${cls || ""} main" data-workb="${esc(b.id)}">${esc(b.name)} 근무</button>`).join("") : dutyStartBtns(cls);
   function bGateView() {
     const me = dutyMe();
     return `<section class="card bgate"><h2>근무 동을 골라 주세요</h2><p class="sub">키핑은 본관 · 신관 가운데 근무하는 동 하나를 골라야 그 동의 방과 업무가 보입니다. 바꾸려면 근무 끝 뒤 다시 근무 시작을 누릅니다.</p>
@@ -7528,7 +7534,7 @@
     const head = `<div class="fsh"><b class="fsme" data-noi18n>${esc(me || "")}</b>${wb ? `<span class="fswb">${esc(wb)}</span>` : ""}${fsVer()}<span class="fssp"></span>
         ${Snd.can ? `<button type="button" class="fshb snd" data-fssnd="1" data-noi18n aria-pressed="${Snd.on()}" aria-label="${Snd.on() ? "알림 소리 켜짐. 누르면 끔" : "알림 소리 꺼짐. 누르면 켬"}">${Snd.on() ? "🔔" : "🔕"}</button>` : ""}
         <button type="button" class="fshb" data-fslang="1" data-noi18n aria-label="English / 한국어">${en ? "한국어" : "EN"}</button>${duty ? `<button type="button" class="fshb end" data-duty="end">⏻ 근무 끝</button>` : ""}</div>
-      ${(duty && !SC.pick) || !(dutyMe() || duty) ? "" : `<div class="fsduty">${bPickBtns()}</div>`}`;
+      ${(duty && !SC.pick) || !(dutyMe() || duty) ? "" : `<div class="fsduty">${bPickBtns()}</div>`}${hbAsk() ? `<p class="lnwarn fshb0" role="status">담당 동이 정해지지 않았습니다 — 키핑 부서장에게 담당 동을 정해 달라고 요청해 주세요.</p>` : ""}`;
     const card = news.length ? `<div class="fsnews" role="alert"><span>🔔 새 내용 <b data-noi18n>${esc(news.map(x => x.r.no).join(" · "))}</b></span><button type="button" class="fsok" data-fsack="1">OK</button></div>` : "";
     const sum = `<div class="fssum"><span>남은 방</span> <b>${left}</b><span class="dot">·</span><span>끝난 방</span> <b>${P.done.length}</b></div>`;
     const allBar = SC.all && L.length ? `<div class="fsallbar"><span><b>배정 대기</b> · ${SC.wb ? esc(bName(SC.wb)) + " " : ""}전체 방입니다${OPS.Auth ? ` · <span>보기만</span>` : ""}</span><button type="button" data-fsall="0">← <span>뒤로</span></button></div>` : "";

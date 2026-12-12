@@ -54,6 +54,9 @@ body.has-envstrip .gate{top:32px}
 .gid{display:grid;gap:4px;text-align:left;font-size:14px;font-weight:600;color:var(--muted)}
 .gid input{height:52px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-size:20px;padding:0 14px;text-align:center;letter-spacing:.04em}
 .gid input:focus{outline:3px solid var(--accent);outline-offset:1px}
+.gsubs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.gsubb{min-height:48px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-size:17px;font-weight:700}
+.gsubb[aria-pressed="true"]{border-color:var(--accent);background:var(--accent);color:#fff}
 #gate.over{background:rgb(0 0 0/.45);z-index:120}
 #gate.over .gbox{background:var(--bg);border-radius:18px;padding:22px}
 

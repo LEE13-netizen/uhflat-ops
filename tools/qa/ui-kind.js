@@ -44,8 +44,8 @@ const MEMO = '수건만 교체하고 침구는 주 1회(월요일)만 교체합�
   const sAll = await ctRowsBy(fo, 'stay');
   const c2s = await fo.evaluate(() => [...document.querySelectorAll('#ctCard tr[data-ctrow] .kd.ctk')].filter(e => !e.classList.contains('past')).map(e => { const c = getComputedStyle(e); return { k: ['out', 'full', 'lite'].find(x => e.classList.contains(x)), t: (e.querySelector('.ctkl') || e).textContent.trim(), bg: c.backgroundColor, fg: c.color, w: +c.fontWeight }; }));
   await fo.evaluate(() => { const c = document.querySelector('#ctCard [data-ctf][aria-pressed="true"]'); if (c) c.click(); }); await fo.waitForTimeout(200);
-  const c2o = await chipsOf(fo, '#sv-out .srow .sh');
-  const n2 = await fo.evaluate(() => ({ o: document.querySelectorAll('#sv-out .srow').length, old: /전체 청소|일반 청소/.test(document.querySelector('.scr, main, body').innerText) }));
+  const c2o = await fo.evaluate(() => [...document.querySelectorAll('#ctCard tr[data-ctrow].ty-out .kd.ctk')].filter(e => !e.classList.contains('past')).map(e => { const c = getComputedStyle(e); return { k: ['out', 'full', 'lite'].find(x => e.classList.contains(x)), t: (e.querySelector('.ctkl') || e).textContent.trim(), bg: c.backgroundColor, fg: c.color, w: +c.fontWeight }; }));   // 2026-12-12 통일 2단계: 프론트 퇴실 줄 = 청소표 표의 퇴실 줄(꼬리표 긴 이름 .ctkl — 2-1과 같게)
+  const n2 = await fo.evaluate(() => ({ o: document.querySelectorAll('#ctCard tr[data-ctrow].ty-out').length, old: /전체 청소|일반 청소/.test(document.querySelector('.scr, main, body').innerText) }));
   rec('2-1 프론트 재실 줄(청소표)마다 전체재실 · 재실청소 꼬리표(같은 색)', okChips(c2s) && c2s.length === sAll.length && c2s.every(x => x.k !== 'out'), `${c2s.length}/${sAll.length}줄 · ${sum(c2s)}`);
   rec('2-2 프론트 퇴실 줄마다 퇴실 청소 꼬리표(같은 색)', okChips(c2o) && c2o.length === n2.o && c2o.every(x => x.k === 'out'), `${c2o.length}/${n2.o}줄 · ${sum(c2o)}`);
   rec('2-3 프론트 청소 화면 글에 "전체 청소" · "일반 청소"가 없음', !n2.old, n2.old ? '옛 단어가 남아 있음' : '없음');

@@ -43,7 +43,7 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
   rec('② 360px: 타입 · 요청 시간 · 메모 칸 숨김(방 줄 아래 한 줄로) · 호수 · 청소 · 담당 · 상태는 보임', !!c && c.ths.filter(x => x.v).map(x => x.t).join('|') === '호수|청소|담당|상태|' , c && c.ths.map(x => x.t + (x.v ? '' : '(숨김)')).join(' · '));
   rec('② 360px: 가로 넘침 0 · 카드 안 누르는 곳 44px 이상', !!c && c.over <= 0 && !c.small.length, c && `넘침 ${c.over}px · 작은 단추 ${c.small.length} ${c.small.slice(0, 4).join(',')}`);
   console.log(`[NOTE] 360px 측정: 표 카드 시작 ${c && c.top}px · 첫 화면에 보이는 줄 ${c && c.first} / 전체 ${c && c.rows.length}`);
-  rec('⑧ 표에 연락처 · 도어락 번호 꼴 글자 없음', !!c && !/\d{2,3}-\d{3,4}-\d{4}|\+82|비번|도어락/.test(c.text), '');
+  rec('⑧ 표에 연락처 · 도어락 번호 꼴 글자 없음(프론트 [비번 제공] 체크 이름은 번호가 아님 — 2026-12-12 통일 2단계)', !!c && !/\d{2,3}-\d{3,4}-\d{4}|\+82|비번|도어락/.test(c.text.replace(/비번 제공/g, '')), '');
   { const w = await p.evaluate(() => ({ n: (document.getElementById('view').innerText.match(/오늘 청소표 아직 안 올림/g) || []).length, asg: !!document.querySelector('#view [data-asgopen]'), sync: (document.querySelector('#ctCard .ctsync') || {}).textContent || '' }));
     rec('⑬ 청소표를 안 올린 날 "오늘 청소표 아직 안 올림"이 한 화면에 한 번만(배정 단추 아래 줄 없음 · 표 카드 연동 줄에 있음)', w.n === 1 && w.asg && /오늘 청소표 아직 안 올림/.test(w.sync), JSON.stringify(w)); }
 

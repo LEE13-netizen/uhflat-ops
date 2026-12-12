@@ -36,7 +36,7 @@ const quiet = c => c.more <= 0 && c.dialogs === 0 && !c.dlg;
   await fo.evaluate(() => { const c = document.querySelector('#ctCard [data-ctf][aria-pressed="true"]'); if (c) c.click(); }); await fo.waitForTimeout(200);
   const pick = await fo.evaluate(sNo => {
     const stay = cls => sNo.filter(x => new RegExp('\\b' + cls + '\\b').test(x.kd)).map(x => x.id);
-    const out = [...document.querySelectorAll('#sv-out .srow')].filter(r => r.querySelector('[data-svc="co"]')).map(r => r.querySelector('[data-svc="co"]').dataset.id);
+    const out = [...document.querySelectorAll('#sv-out .srow, #ctCard tbody[data-ctroom]')].filter(r => r.querySelector('[data-svc="co"]')).map(r => r.querySelector('[data-svc="co"]').dataset.id);
     return { lite: stay('lite'), full: stay('full'), out };
   }, sNo);
   const [L1, L2] = pick.lite, F = pick.full[0], [O1, O2] = pick.out;
@@ -54,7 +54,7 @@ const quiet = c => c.more <= 0 && c.dialogs === 0 && !c.dlg;
   await fo.locator(`.sedit [data-svc="kindfull"][data-id="${L2}"]`).click(); await fo.waitForTimeout(500);
   await req(L2, '12:00', '16:00');
   await fo.evaluate(() => document.getElementById('dlg').close());
-  for (const id of [O1, O2]) { await fo.locator(`#sv-out [data-svc="co"][data-id="${id}"]`).first().click(); await fo.waitForTimeout(500); }
+  for (const id of [O1, O2]) { await fo.locator(`#sv-out [data-svc="co"][data-id="${id}"], #ctCard [data-svc="co"][data-id="${id}"]`).first().click(); await fo.waitForTimeout(500); }
   const pre = { L1: await doc(fo, L1), L2: await doc(fo, L2), O1: await doc(fo, O1) };
   rec('0-2 준비: 요청 · 직접 바꿈 · 퇴실 완료가 저장됨(아직 완료 도장 없음)', !!(pre.L1 && pre.L1.reply && !pre.L1.done && pre.L2.kindSet && pre.L2.kindSet.kind === '전체재실' && pre.O1.co && !pre.O1.cleaned), `L2 직접 바꿈 ${pre.L2 && pre.L2.kindSet && pre.L2.kindSet.kind}`);
 

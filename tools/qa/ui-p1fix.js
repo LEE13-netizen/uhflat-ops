@@ -10,7 +10,7 @@ const DAY = '2026-12-02';
 const svcDoc = (page, id) => page.evaluate(k => (JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}'))[k] || null, DAY + '__' + id);
 const col = (page, c) => page.evaluate(k => Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:' + k) || '{}')), c);
 const pickRole = async (page, name) => { const p = page.locator('#lock button:visible', { hasText: name }).first(); if (await p.count()) { await p.click(); await page.waitForTimeout(500); } };
-const rowOf = (page, id) => page.locator('.srow', { has: page.locator(`[data-id="${id}"]`) }).first();
+const rowOf = (page, id) => page.locator('.srow, #ctCard tbody[data-ctroom]', { has: page.locator(`[data-id="${id}"]`) }).first();
 const errs = log => log.filter(x => /^(error|pageerror)/.test(x));
 (async () => {
   const b = await chromium.launch();
@@ -19,7 +19,7 @@ const errs = log => log.filter(x => /^(error|pageerror)/.test(x));
   {
     const { ctx, page, log } = await open(b, { role: 'fo', time: DAY + 'T08:30:00+09:00' });
     await go(page, 'svc'); await page.waitForTimeout(500);
-    const outs = await page.evaluate(() => [...new Set([...document.querySelectorAll('.srow [data-svc="co"]')].map(e => e.dataset.id))].slice(0, 4));
+    const outs = await page.evaluate(() => [...new Set([...document.querySelectorAll('.srow [data-svc="co"], #ctCard [data-svc="co"]')].map(e => e.dataset.id))].slice(0, 4));
     const [X, Y, Z] = outs;
     // --- ERR-027: 목록의 "레이트·연장·우선" 묶음(레이트 칸과 입실 칸이 같이 있음)
     await rowOf(page, X).locator('[data-svc="edit"]').click(); await page.waitForTimeout(300);

@@ -13,24 +13,23 @@ for (const [k, v] of Object.entries(env)) Deno.env.set(k, v);
 
 const state: any = { file_id: null, file_modified: null, hold_at: null };
 const calls: { rpc: string; body: any; url: string }[] = [], reads: string[] = [];
-let tryOk = true, curRooms: any = null, other = false;
+let tryOk = true, curRooms: any = null, other = false, inputFail = false;
 const J = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "Content-Type": "application/json" } });
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const req = new Request(input, init), u = new URL(req.url);
   if (!u.hostname.endsWith(".supabase.co")) { other = true; throw new Error("바깥 요청: " + u.hostname); }
   if (u.pathname === "/rest/v1/sync_state") return J(state);
-  if (u.pathname === "/rest/v1/ops_docs") {
-    const col = u.searchParams.get("col") || ""; reads.push(col + " " + (u.searchParams.get("select") || ""));
-    if (col === "eq.property") return J({ data: { buildings: [{ id: "main", name: "본관" }, { id: "annex", name: "신관" }], rooms: { "main-201": { b: "main", no: "201" } } } });
-    if (col === "eq.roomDays") return J(curRooms ? [{ id: fx.T, data: { rooms: curRooms } }] : []);
-    if (col === "eq.settings") return J({ data: { stayCycle: 3 } });
-    if (col === "eq.roomSvc") return J([]);
-    return J([]);
-  }
+  // 운영과 같게: service_role은 ops_docs 표를 직접 읽지 못한다(0065 배경 — 운영 403). 계산 자료는 gsheet_resv_input 함수로만
+  if (u.pathname === "/rest/v1/ops_docs") { reads.push(u.searchParams.get("col") || ""); return J({ code: "42501", message: "permission denied for table ops_docs" }, 403); }
   const m = /^\/rest\/v1\/rpc\/(\w+)$/.exec(u.pathname);
   if (m) {
     const body = await req.json(); calls.push({ rpc: m[1], body, url: u.origin });
     if (m[1] === "gsheet_resv_try_start") return J(tryOk);
+    if (m[1] === "gsheet_resv_input") {   // 0065 흉내(실제 SQL은 tools/qa/sql/0065-resv-input-test.sql)
+      if (inputFail) return J({ code: "42501", message: "permission denied" }, 403);
+      return J({ today: body.p_today, prop: { buildings: [{ id: "main", name: "본관" }, { id: "annex", name: "신관" }], rooms: { "main-201": { b: "main", no: "201" }, "main-999": { b: "main", no: "999", keep: 1 } }, extra: "그대로" },
+        days: curRooms ? { [fx.T]: { rooms: curRooms } } : {}, settings: { stayCycle: 3 }, busy: [] });
+    }
     if (m[1] === "gsheet_resv_mark") return J(null);
     if (m[1] === "gsheet_apply_resv") { state.file_id = body.p.file.id; state.file_modified = body.p.file.modified; return J(body.p.hold ? { hold: true } : { n: body.p.n, propSkip: false }); }
     if (m[1] === "guest_put_sync") return J({ ok: body.p_rows.length, changed: body.p_rows.length, skipped: 0 });
@@ -60,6 +59,7 @@ ok(gs.p_branch === "SEOCHO" && gs.p_rows.length === 4 && gs.p_rows.every((r: any
 const sent = JSON.stringify(calls);
 ok(!/가짜|Fake|01011112222|AG1001|4111 1111/.test(sent.replace(/\[가짜\] 예약표/g, "")), "DB로 보내는 것에 실제(가짜 자료의) 이름 · 번호 · 예약번호 · 메모 글 없음(시험 DB)");
 ok(!other, "구글 · 다른 곳은 부르지 않음");
+ok(reads.length === 0 && last("gsheet_resv_input")!.body.p_today === fx.T && ap.property.extra === "그대로" && ap.property.rooms["main-999"] && ap.property.rooms["main-999"].keep === 1, "0065: ops_docs 직접 읽기 0(운영 403 흉내에서도 ok) · 자료는 gsheet_resv_input 한 번 · 객실 정보의 다른 칸 · 예약표에 없는 방을 잃지 않음");
 state.hold_at = null;
 ok((await post({ step: "file", files })).status === "nochange" && last("gsheet_resv_mark")!.body.p.status === "nochange", "같은 수정 시각: 변경 없음(성공으로 표시)");
 tryOk = false; ok((await post({ step: "file", files })).status === "skip", "겹친 실행: 건너뜀"); tryOk = true;
@@ -68,6 +68,10 @@ curRooms = {}; for (let i = 0; i < 10; i++) curRooms["main-9" + String(i).padSta
 const d2 = await post({ step: "data", files, file: f1.file, today: fx.T, stays: fx.wire.stays, hid: fx.wire.hid });
 ok(d2.status === "hold" && last("gsheet_apply_resv")!.body.p.hold === true && last("gsheet_apply_resv")!.body.p.diff.before.stay === 10, "오늘 재실이 크게 줄면: 대기(hold) — 프론트 [확인하고 반영]");
 curRooms = null;
+// 0065: 자료 읽기 실패 → 빈 값으로 계산 · 저장하지 않고 실패
+{ const n0 = calls.filter(c => c.rpc === "gsheet_apply_resv").length; inputFail = true;
+  const d5 = await post({ step: "data", files, file: f1.file, today: fx.T, stays: fx.wire.stays, hid: fx.wire.hid }); inputFail = false;
+  ok(d5.status === "fail" && d5.code === "db" && calls.filter(c => c.rpc === "gsheet_apply_resv").length === n0 && last("gsheet_resv_mark")!.body.p.code === "db", "0065: OPS 자료를 못 읽으면 저장하지 않고 실패(db) — 빈 값 계산으로 멈춤 장치 · 객실 정보가 꺼지지 않게"); }
 // 모양 검사 · 날짜 · 파일
 const bad = JSON.parse(JSON.stringify(fx.wire.stays)); bad.main.rooms["201"].cells[Object.keys(bad.main.rooms["201"].cells)[0]].memo = "투숙객 이름: 김가짜";
 const d3 = await post({ step: "data", files, file: f1.file, today: fx.T, stays: bad, hid: fx.wire.hid });

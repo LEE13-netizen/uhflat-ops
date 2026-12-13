@@ -63,10 +63,28 @@
   // 붙여넣기 → 항목 후보. 한 줄 = 한 항목. 엑셀 표를 통째로 붙여도 되게: 번호 · 빈 칸 · O/X 표시 · 머리 줄 · 오른쪽에 한 번 더 있는 같은 표를 걸러 낸다
   //   글 끝 괄호는 작은 글(sub)로 나누고, 괄호 안에 "청소 전"이 있으면 「퇴실 · 청소 시작 때」로 미리 고른다
   const HEAD = /^(번호|no\.?|점검\s*내역|점검\s*\(?o\)?|점검|특이\s*사항|확인\s*날짜|호수|점검자|청소\s*전\s*[·/,]?\s*후?)$/i;
+  // 엑셀 · 구글 시트에서 복사한 글(TSV): 줄바꿈이 든 칸은 "…"로 감싸 여러 줄에 걸친다 → 그 칸은 한 칸으로 읽는다(2026-12-13: 실제 인스펙션 리스트 33항목이 46개로 쪼개지던 것)
+  function tsvRows(text) {
+    const s = String(text || "").replace(/\r\n?/g, "\n"), rows = [];
+    let row = [], cell = "", q = false;
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if (q) { if (ch === '"') { if (s[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; continue; }
+      if (ch === '"' && cell === "") { q = true; continue; }
+      if (ch === "\t") { row.push(cell); cell = ""; continue; }
+      if (ch === "\n") { row.push(cell); rows.push(row); row = []; cell = ""; continue; }
+      cell += ch;
+    }
+    row.push(cell); rows.push(row);
+    return rows;
+  }
   function parsePaste(text) {
-    const out = [], seen = new Set();
-    String(text || "").split(/\r?\n/).forEach(line => {
-      const cell = line.split("\t").map(c => c.replace(/\s+/g, " ").trim()).find(c => c && !/^[\d.)\s]+$/.test(c) && !/^[oOxX○×✓✔]$/.test(c) && !HEAD.test(c));
+    const out = [], seen = new Set(), rows = tsvRows(text);
+    // 번호 붙은 표(인쇄용 점검표)를 통째로 붙인 경우: 번호 칸이 있는 줄만 항목으로 본다(맨 위 안내 문장 · "확인날짜 / 몇호 / 점검자" 양식 줄은 빼기)
+    const numbered = r => { const i = r.findIndex(c => String(c).trim()); return i >= 0 && /^\d{1,2}[.)]?$/.test(String(r[i]).trim()) && r.slice(i + 1).some(c => String(c).trim() && !/^[\d.)\s]+$/.test(String(c).trim())); };
+    const onlyNum = rows.filter(numbered).length >= 3;
+    rows.filter(r => !onlyNum || numbered(r)).forEach(cells => {
+      const cell = cells.map(c => c.replace(/\s+/g, " ").trim()).find(c => c && !/^[\d.)\s]+$/.test(c) && !/^[oOxX○×✓✔]$/.test(c) && !HEAD.test(c));
       if (!cell || out.length >= MAX_ITEMS) return;
       let t = cell.replace(/^\s*(?:\d{1,2}\s*[.)]|[①-⑳])\s*/, ""), sub = "";
       const m = t.match(/^(.*?)\s*[(（]([^()（）]*)[)）]\s*$/);

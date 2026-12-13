@@ -67,6 +67,17 @@ const PASTE = ['가짜 현관 확인', '가짜 이전 손님 물건 유무 (청�
   rec('①-1 [▶ 시작] 1번 → 시작 저장 + 「청소 기록」 창이 바로(① 인스펙 · ② 수건 · 린넨 · 맨 아래 단추 하나)', d0 && d0.start && !d0.done && g.open && /청소 기록/.test(g.h) && g.secs.length === 2 && /인스펙/.test(g.secs[0]) && /수건/.test(g.secs[1]) && g.ip > 0 && g.ln > 0 && g.oldEnd === 0, JSON.stringify(g));
   await snap(P, 'work-stay-open');
   rec('①-2 아무것도 안 누르면 [✔ 청소 완료] 꺼짐 · 남은 것을 한 줄로', g.dis === true && /청소 완료/.test(g.end) && /남은 항목/.test(g.why), `${g.end} · ${g.why}`);
+  // ①-2b (2026-12-13 대표 지적 "인스펙 체크리스트 · 린넨 가독성 · 분리 안 됨") 두 단계 = 색 띠 카드 두 개 · 수건 숫자 = 한 줄(0~6 + 7+) · 넣은 수 숫자 칸은 접힘
+  const lay = () => P.evaluate(() => { const d = document.getElementById('dlg'), q = s => [...d.querySelectorAll(s)];
+    const tops = k => [...new Set(q(`[data-lnc^="rc.${k}."]`).map(x => Math.round(x.getBoundingClientRect().top)))].length;
+    const bl = s => { const e = d.querySelector(s); return e ? getComputedStyle(e).borderLeftColor : ''; };
+    return { cards: q('.wksec.wkin').length + ':' + q('.wksec.wkln').length, band: bl('.wksec.wkin') !== bl('.wksec.wkln'), rcLarge: q('[data-lnc^="rc.large."]').map(x => x.textContent.trim()).join(','), rows: tops('large'), ln: q('[data-lnc^="ln."]').length, diff: q('[data-lncdiff]').length, over: d.scrollWidth > d.clientWidth + 1 }; });
+  let ly = await lay();
+  rec('①-2b 인스펙 · 수건 · 린넨이 색 띠가 다른 카드 두 개 · 큰수건 숫자 = 한 줄 0~6 + 7+ · 넣은 수 숫자 칸 접힘([다르게 넣었음 ▸]) · 가로 넘침 없음', ly.cards === '1:1' && ly.band && ly.rcLarge === '0,1,2,3,4,5,6,7+' && ly.rows === 1 && ly.ln === 0 && ly.diff === 1 && !ly.over, JSON.stringify(ly));
+  await tap(P, '[data-lnc="rc.large.7"]'); ly = await lay();
+  rec('①-2c [7+] → 7로 기록 + 7~10 칸이 열림', /7,8,9,10$/.test(ly.rcLarge) && (await P.evaluate(() => (document.querySelector('#dlg [data-lnc="rc.large.7"]') || {}).className || '')).includes('on'), ly.rcLarge);
+  await tap(P, '[data-lnc="rc.large.2"]'); await tap(P, '[data-lncdiff]'); ly = await lay();
+  rec('①-2d 다른 수로 고치면 다시 한 줄 · [다르게 넣었음 ▸] → 넣은 수 숫자 칸이 펼쳐짐', ly.rcLarge === '0,1,2,3,4,5,6,7+' && ly.ln > 0 && ly.diff === 0, JSON.stringify(ly));
   await ans('ok', '가짜 현관 확인'); await ans('ok', '가짜 수건 채움');
   g = await dlg(P);
   rec('①-3 인스펙을 다 눌러도 수건을 안 세면 꺼짐("걷은 … 모두 누르세요")', g.dis === true && /걷은/.test(g.why), g.why);

@@ -5,7 +5,7 @@
 //   ③ [청소 완료] 1번 = 완료 + 린넨(센 값) + 인스펙이 한 기록에
 //   ④ 퇴실 방(결정 204 · 217): [▶ 시작] → 같은 창 → [✔ 청소 완료](청소 끝 + 린넨) → 같은 창 [✔ 체크 끝 · 인스펙 대기](룸메이드 체크 inspM)
 //      → 부서장 · 하우스맨 「인스펙 대기」 [체크 보기 · 인스펙 ▶] → [✔ 인스펙 완료](insp) → 룸메이드 줄 [✔ 입실 가능]
-//   ⑤ 누르는 횟수(퇴실 방, 항목 n개, 룸메이드): 시작 1 + 항목 n + 수건 4 + 청소 완료 1 + 체크 끝 1 + 입실 가능 1(부서장 · 하우스맨 2번은 따로) — 전에는 시작 · 끝 · [이대로 청소 끝] · [인스펙 ▶] · 입실 가능 등 창 3개
+//   ⑤ 누르는 횟수(퇴실 방, 항목 n개, 룸메이드): 시작 1 + 항목 n + 린넨 9(2026-12-13 8품목 · 타입별 표 없는 방) + 청소 완료 1 + 체크 끝 1 + 입실 가능 1(부서장 · 하우스맨 2번은 따로) — 전에는 시작 · 끝 · [이대로 청소 끝] · [인스펙 ▶] · 입실 가능 등 창 3개
 //   ⑥ 휴대폰: 가로 넘침 0 · 단추 높이 44px 이상 · 화면 오류 0
 //   시험 자료 · 항목은 지어낸 값("가짜 …"). 로컬 저장 + 서버 규칙 흉내(guard-shim) — 실제 서버 · 실제 계정은 보지 않는다
 const { open, chromium } = require('./ui-common.js');
@@ -90,8 +90,8 @@ const PASTE = ['가짜 현관 확인', '가짜 이전 손님 물건 유무 (청�
   const kept = await P.evaluate(() => [...document.querySelectorAll('#dlg [data-lnc].on')].map(x => x.dataset.lnc));
   g = await dlg(P);
   rec('②-2 다시 열면 센 수건(큰 2 · 작은 2)과 누른 인스펙 답이 그대로', kept.includes('rc.large.2') && kept.includes('rc.small.2') && /2 \/ 2/.test(g.secs[0]), `${kept.join(',')} · ${g.secs[0]}`);
-  const bedNa = await P.locator('[data-lncna="rc.bed"]').count();
-  if (!bedNa) await tap(P, '[data-lnc="rc.bed.0"]');
+  // 2026-12-13 8품목: 침구는 6품목(타입별 표가 없는 방 = 침구가 들어가는 청소면 6줄 모두 셈)
+  for (const k of ['mq', 'tq', 'ms', 'ts', 'pc', 'dc']) if (!(await P.locator(`[data-lncna="rc.${k}"]`).count())) await tap(P, `[data-lnc="rc.${k}.0"]`);
   await tap(P, '[data-lncsame="1"]');
   g = await dlg(P);
   rec('②-3 다 채우면 [✔ 청소 완료] 켜짐 · "모두 기록했습니다"', g.dis === false && /모두 기록했습니다/.test(g.why), `${g.end} · ${g.why}`);
@@ -106,7 +106,7 @@ const PASTE = ['가짜 현관 확인', '가짜 이전 손님 물건 유무 (청�
   g = await dlg(P);
   rec('④-1 퇴실 방 [▶ 시작] → 같은 창 · 청소 시작 때 항목 포함 3항목 · 단추 [✔ 청소 완료](수건을 세기 전 꺼짐 — 인스펙은 막지 않음)', g.open && /0 \/ 3/.test(g.secs[0]) && /청소 완료/.test(g.end) && !/입실 가능/.test(g.end) && g.dis === true && /걷은/.test(g.why), `${g.secs.join(' | ')} · ${g.end} · ${g.why}`);
   await ans('ok', '가짜 현관 확인'); await ans('ok', '가짜 이전 손님 물건 유무');
-  for (const k of ['large', 'small', 'bed']) { if (await P.locator(`[data-lnc="rc.${k}.2"]`).count()) await tap(P, `[data-lnc="rc.${k}.2"]`); }
+  for (const k of ['large', 'small', 'mq', 'tq', 'ms', 'ts', 'pc', 'dc']) { if (await P.locator(`[data-lnc="rc.${k}.2"]`).count()) await tap(P, `[data-lnc="rc.${k}.2"]`); }
   await tap(P, '[data-lncsame="1"]');
   const hts = await P.evaluate(() => [...document.querySelectorAll('#dlg .ipb button, #dlg .wkend, #dlg [data-lncsame]')].map(x => Math.round(x.getBoundingClientRect().height)));
   rec('⑥-1 휴대폰: 단추 높이 44px 이상 · 가로 넘침 없음', Math.min(...hts) >= 44 && !(await P.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), `가장 낮은 단추 ${Math.min(...hts)}px`);
@@ -138,7 +138,8 @@ const PASTE = ['가짜 현관 확인', '가짜 이전 손님 물건 유무 (청�
   await tap(P, `[data-fsrow="${O1}"] .fsgo[data-svc="done"]`); await P.waitForTimeout(800);
   d0 = await svcDoc(P, O1);
   rec('④-7 룸메이드 줄의 [✔ 입실 가능] 1번 → 완료', d0 && d0.done && !(await dlg(P)).open, d0 && d0.log[0].act);
-  rec('⑤ 룸메이드 누른 횟수(퇴실 방, 3항목): 시작 1 + 항목 3 + 수건 4 + 청소 완료 1 + 체크 끝 1 + 입실 가능 1 = 11번(창 하나 + 줄 단추, 부서장 2번은 따로)', taps === 11, `${taps}번`);
+  // 2026-12-13 8품목: 이 시험 방은 타입별 기본 수량 표가 없는 방 → 침구 6품목을 모두 셈(수건 2 + 침구 6 + 회수와 같음 1 = 9). 표가 있으면 그 방에 없는 품목은 "해당 없음"이라 줄어든다(ui-linen ⑤-2)
+  rec('⑤ 룸메이드 누른 횟수(퇴실 방, 3항목, 타입별 표 없는 방): 시작 1 + 항목 3 + 린넨 9(수건 2 + 침구 6 + 회수와 같음 1) + 청소 완료 1 + 체크 끝 1 + 입실 가능 1 = 16번(창 하나 + 줄 단추, 부서장 2번은 따로)', taps === 16, `${taps}번`);
   rec('⑥-2 화면 오류 없음 · 서버 규칙 흉내 거절 0건', errs(mb.log).length === 0 && errs(log).length === 0 && (await P.evaluate(() => (window.__guardViol || []).length)) === 0, errs(mb.log).concat(errs(log)).slice(0, 2).join(' | '));
   await b.close();
   const fail = R.filter(x => !x).length;

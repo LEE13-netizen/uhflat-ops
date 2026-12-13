@@ -46,7 +46,11 @@
     ["찾기 (호수 또는 물건)", "Search (room or item)"], ["찾는 분실물이 없습니다.", "Nothing found."], ["발견일:", "Found on:"], ["하루만 보는 중", "— this day only"], ["날짜 풀기", "Clear date"], ["등록된 분실물이 없습니다.", "No items registered."], ["보관으로 되돌리기", "Back to stored"],
     ["고객 전달", "Returned to guest"], ["폐기", "Discarded"], ["보관", "Stored"], ["발견", "found"],
     ["린넨실 분실물 카트", "Linen-room lost cart"], ["본관 프론트", "Main front desk"], ["신관 프론트", "New-wing front desk"], ["객실 냉장고", "Room fridge"],
-    ["큰수건", "Large towel"], ["작은수건", "Small towel"], ["생수", "Water"], ["롤휴지", "Toilet paper"], ["각티슈", "Tissue box"], ["베개", "Pillow"], ["이불", "Duvet"], ["토퍼", "Topper"],
+    ["큰수건", "Large towel"], ["작은수건", "Small towel"],
+    // [web] 2026-12-13 린넨 8품목(web/hk-linen.js ITEMS)
+    ["바스 타월", "Bath towel"], ["페이스 타월", "Face towel"], ["매트리스 커버 퀸(침대)", "Mattress cover Queen (bed)"], ["매트리스 커버 퀸(토퍼)", "Mattress cover Queen (topper)"],
+    ["매트리스 커버 싱글(침대)", "Mattress cover Single (bed)"], ["매트리스 커버 싱글(토퍼)", "Mattress cover Single (topper)"], ["베개 커버", "Pillowcase"], ["이불 커버", "Duvet cover"],
+    ["퀸 토퍼 커버", "Queen topper cover"], ["싱글 토퍼 커버", "Single topper cover"], ["퀸 커버", "Queen cover"], ["싱글 커버", "Single cover"], ["침구 세트(예전)", "Bedding set (old)"], ["페이스북", "Facebook"], ["바스", "Bath"], ["페이스", "Face"], ["생수", "Water"], ["롤휴지", "Toilet paper"], ["각티슈", "Tissue box"], ["베개", "Pillow"], ["이불", "Duvet"], ["토퍼", "Topper"],
     ["세제", "Detergent"], ["쓰레기봉투", "Trash bag"], ["옷걸이", "Hanger"], ["스팀다리미", "Steam iron"], ["사용 수건 수거", "Collect used towels"],
     ["문고리+벨링", "Door handle + bell"], ["직접 전달(벨링)", "Ring bell, hand over"], ["부재중 입실", "Guest out, enter"], ["프론트로", "To front desk"], ["문고리", "Door handle"],
     ["큰", "Large"], ["작은", "Small"],

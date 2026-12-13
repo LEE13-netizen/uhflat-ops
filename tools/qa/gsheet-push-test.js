@@ -42,8 +42,8 @@ function world(opt) {
         }
         if (opt.cc) {   // compareContacts: 시험 파일 T1(본관만 자료) · 실제 R1
           const du = decodeURIComponent(url);
-          if (/drive\/v3\/files\?/.test(url) && du.includes('자동 생성 시험')) return res(200, { files: [{ id: 'T1', name: '자동 생성 시험 2026-12-12 (연락처 시험)' }] });
-          if (/drive\/v3\/files\?/.test(url)) return res(200, { files: [{ id: 'R1', name: '1212 청소표' }] });
+          if (/drive\/v3\/files\?/.test(url) && du.includes('자동 생성 시험')) { (W.q = W.q || []).push(du); return res(200, { files: opt.ccFiles || [{ id: 'T1', name: '자동 생성 시험 2026-12-12 (연락처 시험)' }] }); }
+          if (/drive\/v3\/files\?/.test(url)) { (W.q = W.q || []).push(du); return res(200, { files: opt.ccReal || [{ id: 'R1', name: '1212 청소표' }] }); }
           const id = (/spreadsheets\/([^/]+)\//.exec(url) || [])[1], sh = opt.cc[id], main = du.includes('본관');
           if (/A12:T12/.test(du)) return res(200, { values: [opt.ccHead] });
           if (/!F13:F300/.test(du)) return res(200, { values: main ? sh.no : [] });
@@ -341,6 +341,14 @@ w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff
                           R1: { no: [['201'], ['202'], ['203'], ['204']], ct: [['010-1234-5678 / 010-9999-0000', '왓츠앱'], ['', ''], ['010-3333-4444'], ['010-5555-6666']] } }, ccHead: H });
   w.setup(); w.compareContacts(); const L = w.log.slice(-1)[0] || '';
   ok(/같은 방 4 · 주 번호 같음 1 · 순서만 다름\(다른 칸에 있음\) 0 · 다름 1 · 실제에만 번호 1 · 시험에만 번호 1 · 둘 다 없음 0 · 연락수단 둘 다 있음 1\(같음 1\)/.test(L) && !/1234|7946|3333/.test(w.log.join(' ')) && !w.google.some(g => g.method !== 'get'), 'compareContacts: 호수로 맞춰 건수만(번호 없음) · 구글에 쓰기 없음: ' + L); }
+// ---- 대조 함수가 「01:00 기준 청소표 자동제작 test.ver」(결정 220)도 찾음 — 날짜는 만든 시각에서(01:02 KST 만든 파일 = 그날 청소표), 지난해 같은 이름 실제 파일은 뺌 ----
+{ const H = ['', '', '청소기준', 'UH기준', '동', '호수', '객실구분', '청소', '', '', '', '', '피난도', '안마의자커버', '에어컨 리모컨', '연락처', '연락수단', '발송확인'];
+  const w = world({ cc: { T1: { no: [['201']], ct: [['010-1234-5678', '왓츠앱']] }, R1: { no: [['201']], ct: [['010-1234-5678', '왓츠앱']] } }, ccHead: H,
+    ccFiles: [{ id: 'OLD', name: '자동 생성 시험 2026-12-12', createdTime: '2026-12-11T16:01:00Z' }, { id: 'T1', name: '01:00 기준 청소표 자동제작 test.ver', createdTime: '2026-12-13T16:02:00Z' }],
+    ccReal: [{ id: 'R0', name: '1214 청소표', createdTime: '2025-12-13T15:00:00Z' }, { id: 'R1', name: '1214 청소표', createdTime: '2026-12-13T15:30:00Z' }] });
+  w.setup(); w.compareContacts(); const L = w.log.slice(-1)[0] || '';
+  ok(/^대조\(2026-12-14\): 같은 방 1 · 주 번호 같음 1/.test(L) && w.q.some(q => q.includes("name = '01:00 기준 청소표 자동제작 test.ver'")) && w.q.some(q => q.includes("name = '1214 청소표'")) && !w.google.some(g => g.method !== 'get'),
+    'compareContacts: 가장 최근 test.ver(만든 시각 12/14 01:02 KST) ↔ 실제 「1214 청소표」(지난해 같은 이름 뺌) · 읽기만: ' + L); }
 // ---- compareFormats(2026-12-12): 보이는 색을 호수가 같은 줄끼리 칸별로 — 읽기만 · 건수만 ----
 { const Y = { red: 1, green: 1 }, O = { red: 0.969, green: 0.792, blue: 0.675 }, row = (no, h) => ({ values: [{}, {}, {}, {}, { formattedValue: no }, {}, { effectiveFormat: { backgroundColor: h } }] });
   const w = world({ cf: { T1: [row('201', Y), row('202', O)], R1: [row('201', Y), row('202', Y), row('203', O)] } }); w.setup(); w.compareFormats(); const L = w.log.slice(-1)[0] || '';

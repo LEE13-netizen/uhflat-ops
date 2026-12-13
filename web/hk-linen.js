@@ -181,20 +181,27 @@
   // 입력 창 HTML. d = { id, title, want: {large, small, bed}(이번 청소에 들어가는 품목), def, rcDef, rc: {k: 숫자|null}, ln: {k: 숫자|null}, same: bool }
   // embed = 청소 작업 화면(2026-12-12 대표 지시 "청소 시작을 누르면 체크리스트와 수건 비치 현황") 안에 넣을 때: 제목 · 닫기 · [이대로 …] 단추 없이 칸만
   function countDlg(d, embed) {
-    const pad = (w, k) => { const cur = d[w][k]; let h = ""; for (let i = 0; i <= PAD; i++) h += `<button type="button" class="lnpad${cur === i ? " on" : ""}" data-lnc="${w}.${k}.${i}" aria-pressed="${cur === i}">${i}</button>`; return h; };
+    // embed(청소 기록 화면, 2026-12-13 대표 지적 "린넨 재고 가독성") = 0~6 한 줄 + [7+](누르면 7이 되고 7~10 줄이 열림) — 품목 하나가 한 줄
+    const pad = (w, k) => { const cur = d[w][k], top = embed && !(cur > 6) ? 6 : PAD; let h = ""; for (let i = 0; i <= top; i++) h += `<button type="button" class="lnpad${cur === i ? " on" : ""}" data-lnc="${w}.${k}.${i}" aria-pressed="${cur === i}">${i}</button>`; if (top < PAD) h += `<button type="button" class="lnpad more" data-lnc="${w}.${k}.7" aria-label="7 이상">7+</button>`; return h; };
     const ref = (w, k) => { const b = w === "rc" ? d.rcDef : d.def; return b ? `<span class="lnref"><span>기본</span> <span data-noi18n>${N(b[k])}</span></span>` : ""; };
     const row = (w, k) => !d.want[k]
       ? `<div class="lncr na"><span class="lnci">${IT[k]}</span><span class="sub">이번 청소 해당 없음 · 0</span><button type="button" class="btn sm" data-lncna="${w}.${k}">넣었음</button></div>`
-      : `<div class="lncr${d[w][k] == null ? " need" : ""}"><span class="lnci">${IT[k]} ${ref(w, k)}</span><div class="lnpads" role="group" aria-label="${w === "rc" ? "회수" : "투입"} ${IT[k]}">${pad(w, k)}</div></div>`;
+      : `<div class="lncr${d[w][k] == null ? " need" : ""}"><span class="lnci">${IT[k]} ${ref(w, k)}</span><div class="lnpads${embed ? " one" : ""}" role="group" aria-label="${w === "rc" ? "회수" : "투입"} ${IT[k]}">${pad(w, k)}</div></div>`;
     const K = ["large", "small", "bed"], rcDone = K.every(k => !d.want[k] || d.rc[k] != null);
     const lnDone = d.same ? rcDone : K.every(k => !d.want[k] || d.ln[k] != null), ok = rcDone && lnDone;
     const lnPart = IN_MODE === "same" && d.same
       ? `<div class="lncsame"><p>투입 = 회수와 같음 <b data-noi18n>${esc(K.filter(k => d.want[k]).map(k => IT[k] + " " + N(d.rc[k])).join(" · "))}</b></p><button type="button" class="btn sm" data-lncsame="0">다르게 넣었음</button></div>`
       : K.map(k => row("ln", k)).join("") + (IN_MODE === "same" ? `<button type="button" class="btn sm" data-lncsame="1"${rcDone ? "" : " disabled"}>회수와 같음</button>` : "");
+    // embed: 흔한 길([회수와 같음] 1번)을 먼저, 다를 때만 아래 숫자(2026-12-13 가독성)
+    //   넣은 수 숫자 칸은 [다르게 넣었음]을 누르거나 이미 넣은 수가 있을 때만 펼친다(한 화면에 숫자 칸이 66개 → 33개)
+    const lnOpen = d.diff || K.some(k => d.want[k] && d.ln[k] != null);
+    const lnPartE = IN_MODE === "same" && !d.same ? `<button type="button" class="btn sm lncsame1" data-lncsame="1"${rcDone ? "" : " disabled"}>회수와 같음</button>`
+      + (lnOpen ? `<p class="sub">다르게 넣었으면 아래에서 누릅니다.</p>` + K.map(k => row("ln", k)).join("")
+        : `<p class="sub">${rcDone ? "같으면 위 단추 1번." : "걷은 것을 다 누르면 [회수와 같음]이 켜집니다."} <button type="button" class="lnk" data-lncdiff="1">다르게 넣었음 ▸</button></p>`) : lnPart;
     const disc = d.canDisc ? `<p class="sub lncdisc">찢어지거나 못 쓰는 린넨이 있으면 <button type="button" class="lnk" data-lgnew="1" data-lgroom="1">🗑 폐기 적기</button>(이 방으로 적히고, 저장하면 여기로 돌아옵니다)</p>` : "";
     if (embed) return `<p class="sub">실제로 센 수를 누릅니다. 회색 "기본"은 참고입니다.</p>
-      <p class="fsttl">걷은 것(세탁으로 나감)</p><div class="lncrs">${K.map(k => row("rc", k)).join("")}</div>
-      <p class="fsttl">넣은 것</p><div class="lncrs">${lnPart}</div>${disc}`;
+      <div class="lnblk"><p class="lnbh">걷은 것(세탁으로 나감)</p><div class="lncrs">${K.map(k => row("rc", k)).join("")}</div></div>
+      <div class="lnblk"><p class="lnbh">넣은 것</p><div class="lncrs">${lnPartE}</div></div>${disc}`;
     return `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>린넨 세기 — 걷은 것 · 넣은 것</h3>
       <p class="fsttl"><b data-noi18n>${esc(d.title)}</b></p>
       <p class="sub">실제로 센 수를 누릅니다. 회색 "기본"은 참고입니다(기본과 2개 넘게 다르면 부서장 화면에 모입니다).</p>

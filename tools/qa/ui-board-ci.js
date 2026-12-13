@@ -52,6 +52,9 @@ const svcDoc = (p, id) => p.evaluate(([D, id]) => (JSON.parse(localStorage.getIt
     await kick(p);
     let a = await tile(p, IN), s0 = await tile(p, ST), o0 = await tile(p, OUT);
     rec('③ 판 성함: 투숙 중 칸 = 들어온 손님 이름 · 퇴실 칸 = 나가는 손님(긴 영문은 성만) · [입실] 전 오늘 입실 방은 성함 없음', s0 && s0.w === '투숙 중' && s0.g === '가짜투숙' && o0 && o0.w === '퇴실' && o0.g === 'FAKELONGFAMILYNAME' && a && a.w === '공실' && a.tag === '입실 대기' && !a.g, JSON.stringify({ s0, o0, a }));
+    { const col = await p.evaluate(id => { const e = document.querySelector(`.rt[data-room="${id}"]`), w = e && e.querySelector('.bsw'), h = document.createElement('i'); h.style.color = 'var(--hot)'; document.body.appendChild(h); const hot = getComputedStyle(h).color; h.remove();
+        return e ? { fix: e.classList.contains('bs-fix'), word: getComputedStyle(w).color, hot, dot: !!e.querySelector('.bsd.no'), shadow: getComputedStyle(e).boxShadow !== 'none' } : null; }, OUT);
+      rec('2026-12-13 가: 퇴실 처리 전 · 정비 전 퇴실 칸도 빨강(정비 필요) · 빈 동그라미 · 글자 "퇴실" 그대로 · 카드 그림자(입체)', o0 && o0.w === '퇴실' && col && col.fix && col.word === col.hot && col.dot && col.shadow, JSON.stringify(col)); }
     await openRoom(p, IN);
     const box = await p.evaluate(() => { const e = document.querySelector('#dlgBody .cibox'); return e ? { t: e.innerText.replace(/\s+/g, ' '), b: [...e.querySelectorAll('[data-cido]')].map(x => x.dataset.cido + ':' + x.textContent) } : null; });
     rec('① 객실 창: 오늘 입실 방에 [입실] 1개 + "입실 대기 — 손님이 오면 [입실]" 안내', box && box.b.join() === '1:입실' && /손님이 오면 \[입실\]/.test(box.t), JSON.stringify(box));

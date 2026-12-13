@@ -192,13 +192,27 @@ function testContacts() {
 }
 // ---- 시험: 연락처 대조(2026-12-12, Ops 5기) — 시험 파일 ↔ 같은 날짜 실제 "MMDD 청소표", 읽기만 · 건수만 ----
 //   호수로 맞춰 연락처 칸의 숫자만(번호 꼴) 비교한다. 로그 · 서버에 번호 · 이름은 남기지 않는다. 아무 파일도 고치지 않는다.
+// 대조할 두 파일(읽기만): 가장 최근 자동 생성 파일 ↔ 같은 날짜 실제 「MMDD 청소표」.
+//   자동 생성 파일 = 「자동 생성 시험 YYYY-MM-DD」(날짜는 이름에서) 또는 「01:00 기준 청소표 자동제작 test.ver」(2026-12-12 대표 결정 220 — 날짜는 만든 시각에서,
+//   makeTick_과 같은 식: 만든 시각 + 2시간 + 1일의 날짜). 실제 파일은 그 날짜 이름 중 자동 생성 파일보다 이틀 넘게 앞서 만든 것(지난해 같은 날짜)은 뺀다.
+var TESTVER_NAME = '01:00 기준 청소표 자동제작 test.ver';
+function comparePair_(tag) {
+  var list = function (q) { return gfetch_('https://www.googleapis.com/drive/v3/files?' + qs_({ q: q, fields: 'files(id,name,createdTime,modifiedTime)', pageSize: '20', corpora: 'allDrives', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true', orderBy: 'createdTime desc' }), '찾기').files || []; };
+  var cand = list("(name contains '" + MAKE_TEST_PREFIX.trim() + "' or name = '" + TESTVER_NAME + "') and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false")
+    .filter(function (x) { var n = String(x.name || '').trim(); return (n.indexOf(MAKE_TEST_PREFIX.trim()) === 0 && /\d{4}-\d{2}-\d{2}/.test(n)) || n === TESTVER_NAME; })
+    .sort(function (a, b) { return Date.parse(b.createdTime || 0) - Date.parse(a.createdTime || 0); });
+  var f = cand[0];
+  if (!f) { console.log(tag + ': 시험 파일을 찾지 못함'); return null; }
+  var n = String(f.name).trim(), at = Date.parse(f.createdTime || 0);
+  var D = n === TESTVER_NAME ? new Date(at + 2 * 3600e3 + 864e5).toISOString().slice(0, 10) : n.match(/\d{4}-\d{2}-\d{2}/)[0];
+  var real = list("name = '" + cleanName_(D) + "' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false")
+    .filter(function (x) { return !at || Date.parse(x.createdTime || 0) >= at - 2 * 864e5; })[0];
+  if (!real) { console.log(tag + ': 실제 「' + cleanName_(D) + '」를 찾지 못함(' + (n === TESTVER_NAME ? 'test.ver' : '시험') + ' 파일 날짜 ' + D + ')'); return null; }
+  return { f: f, D: D, real: real };
+}
 function compareContacts() {
-  var list = function (q) { return gfetch_('https://www.googleapis.com/drive/v3/files?' + qs_({ q: q, fields: 'files(id,name,modifiedTime)', pageSize: '20', corpora: 'allDrives', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true', orderBy: 'modifiedTime desc' }), '찾기').files || []; };
-  var f = list("name contains '" + MAKE_TEST_PREFIX.trim() + "' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false").filter(function (x) { return x.name.indexOf(MAKE_TEST_PREFIX) === 0 && /\d{4}-\d{2}-\d{2}/.test(x.name); })[0];
-  if (!f) { console.log('대조: 시험 파일을 찾지 못함'); return; }
-  var D = f.name.match(/\d{4}-\d{2}-\d{2}/)[0];
-  var real = list("name = '" + cleanName_(D) + "' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false")[0];
-  if (!real) { console.log('대조: 실제 「' + cleanName_(D) + '」를 찾지 못함'); return; }
+  var pr = comparePair_('대조'); if (!pr) return;
+  var f = pr.f, D = pr.D, real = pr.real;
   var read = function (id, tab, noCol) {
     var base = 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(id), nm = "'" + tab + "'";
     var head = (gfetch_(base + '/values/' + encodeURIComponent(nm + '!A12:T12'), '머리글').values || [[]])[0] || [];
@@ -229,12 +243,8 @@ function compareContacts() {
 }
 // ---- 시험: 색 대조(2026-12-12, Ops 5기) — 시험 파일 ↔ 같은 날짜 실제 "MMDD 청소표", 보이는 색(조건부 서식 포함)을 호수가 같은 줄끼리 칸별로. 읽기만 · 건수만 ----
 function compareFormats() {
-  var list = function (q) { return gfetch_('https://www.googleapis.com/drive/v3/files?' + qs_({ q: q, fields: 'files(id,name,modifiedTime)', pageSize: '20', corpora: 'allDrives', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true', orderBy: 'modifiedTime desc' }), '찾기').files || []; };
-  var f = list("name contains '" + MAKE_TEST_PREFIX.trim() + "' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false").filter(function (x) { return x.name.indexOf(MAKE_TEST_PREFIX) === 0 && /\d{4}-\d{2}-\d{2}/.test(x.name); })[0];
-  if (!f) { console.log('색 대조: 시험 파일을 찾지 못함'); return; }
-  var D = f.name.match(/\d{4}-\d{2}-\d{2}/)[0];
-  var real = list("name = '" + cleanName_(D) + "' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false")[0];
-  if (!real) { console.log('색 대조: 실제 「' + cleanName_(D) + '」를 찾지 못함'); return; }
+  var pr = comparePair_('색 대조'); if (!pr) return;
+  var f = pr.f, D = pr.D, real = pr.real;
   var hex = function (c) { c = c || {}; return [c.red || 0, c.green || 0, c.blue || 0].map(function (x) { return Math.round(x * 255); }).join(','); };
   var read = function (id, tab, last, noIdx) {
     var j = gfetch_('https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(id) + '?' + qs_({ ranges: "'" + tab + "'!B13:" + last + '300', fields: 'sheets.data.rowData.values(effectiveFormat.backgroundColor,formattedValue)' }), '색 읽기');

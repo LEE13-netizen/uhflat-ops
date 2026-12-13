@@ -47,14 +47,14 @@ begin
   ok := (j ->> 'ok')::int = 7;
   out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 1 연동 7건 — ' || j::text || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
 
-  -- 2 [입실] 전: 판 성함 0줄(157: 실제 입실 뒤에만)
+  -- 2 [입실] 전: 오늘 입실 방(101 · 104)은 판 성함 없음(157). 0066(2026-12-13)부터 입실일이 지난 102 · 103 · 106은 [입실] 없이도 보이므로 그 방은 여기서 보지 않는다
   perform pg_temp.who(fo);
   if not exists (select 1 from public.staff_pledges where user_id = fo and version >= 3) then
     insert into public.staff_pledges (branch_id, user_id, version, lang) values ('SEOCHO', fo, 3, 'ko');
   end if;
   j := pg_temp.tryj(B);
-  ok := j ->> '_ok' = 'true' and not exists (select 1 from jsonb_array_elements(j -> 'rows') x where x ->> 'room' like 'T54-%');
-  out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 2 [입실] 전 판 성함 없음 — ' || coalesce(j ->> 'msg', (j -> 'rows')::text) || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
+  ok := j ->> '_ok' = 'true' and not exists (select 1 from jsonb_array_elements(j -> 'rows') x where x ->> 'room' in ('T54-101', 'T54-104', 'T54-105', 'T54-107'));
+  out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 2 [입실] 전 오늘 입실 방 판 성함 없음 — ' || coalesce(j ->> 'msg', (j -> 'rows')::text) || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
 
   -- 3 프론트가 [입실](roomSvc ci) 저장: 101(오늘) · 102(입실일 t-2) · 103(입실일 t-3) · 106(입실일 t-1)
   j := pg_temp.svc(t, 'T54-101', ci); ok := j ->> '_ok' = 'true';

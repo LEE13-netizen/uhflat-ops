@@ -2382,3 +2382,22 @@ table.ct tr.ctfoa td{padding:0 6px 6px;border-bottom:1px solid var(--line)}
 table.ct tr.ctfoa .ctfob{flex-wrap:wrap;gap:6px}
 table.ct tr.ctfoa .ctfob .btn.sm{min-height:44px}
 table.ct tr.ctfoa .ctfob .tg{min-height:44px;display:inline-flex;align-items:center;gap:4px}
+/* [web] 2026-12-13 대표 지시(Ops 6기 전달, 원문 "카드사이 간격이랑 글씨체 컴팩트하게 조금 변경 좀"): 객실 판(.bsec) 칸 사이 · 글자를 조금 촘촘하게.
+   글자 위계 3단계(호수 > 상태 > 성함) · 8px 격자 · 색 뜻(결정 154) 그대로. 칸 높이는 휴대폰에서도 44px보다 훨씬 큼(누르기 쉬움) · 성함 한 줄 자리 남김 */
+.bsec .tiles{grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px}
+.bsec .rt.rt{min-height:96px;padding:8px 10px 10px 14px;gap:4px}
+.bsec .rt.rt.hot,.bsec .rt.rt.need{padding:6.5px 8.5px 8.5px 12.5px}
+.bsec .rt.rt .rtop .tn{font-size:24px;letter-spacing:0}
+.bsec .rt.rt .ts{font-size:14px;line-height:1.25}
+.bsec .rt.rt .ts .bsg{font-size:12.5px;margin-top:1px}
+.bsec .rt.rt .rtop .tf{font-size:12px;padding:1px 6px}
+.bsec .rt .dct{font-size:12.5px;padding:1px 6px}
+@media(max-width:600px){
+  .bsec .tiles{grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px}
+  .bsec .rt.rt{min-height:84px;padding:6px 7px 8px 12px;gap:3px}
+  .bsec .rt.rt.hot,.bsec .rt.rt.need{padding:4.5px 5.5px 6.5px 10.5px}
+  .bsec .rt.rt .rtop .tn{font-size:20px}
+  .bsec .rt.rt .ts{font-size:13px}
+  .bsec .rt.rt .ts .bsg{font-size:12px}
+  .bsec .rt.rt .rtop .tf{font-size:11px;padding:0 5px}
+}

@@ -37,3 +37,43 @@
 .mine[data-mine] .mine-l li{display:grid;grid-template-columns:3.2em minmax(0,1fr) auto;gap:8px;align-items:center}
 .mine[data-mine] .mine-t{min-width:0;font-size:var(--t-cap)}
 .mine[data-mine] .mine-w{overflow-wrap:anywhere}
+
+/* ===== 2026-12-14 UHC 디자인 기준 v1 — 적용 5번: 룸메이드 · 시설 단순 화면(「UI 적용 B」, docs/UHC-디자인기준-v1.md 6-3 · 8장 5)
+   모양만. 단추 크기(56 · 48 · 44) · 글자 크기(18 · 15) · 이름 · 누름 수 · 순서 · 영어 화면 · 색 뜻은 그대로. 화면 고유 선택자(.fs*)만 — 토큰 · 공통 부품은 그대로 씀.
+   ① 줄 카드: 선 1px · 모서리 12 · 상태 띠 4px(기준 2-3), 색 뜻 그대로 — 노랑 = 새 내용(--warn-*), 빨강 = 긴급 · 들어가지 마세요(--hot-*), 점선 = 기다림 · 보기만, 주황 = 새로 배정
+      직접 적힌 색(#FFF3C4 · #FBE3E4 · #C99700 · #C0262D · #8C1210 · #333 · #DDF3E4 · #0B4F27 · #FFD3A8 · #8A4B00)을 토큰으로
+   ② 주 단추(▶ 시작 · 손님 나감 ▶ 시작 · 끝 · OK) = 브랜드 바탕 + 흰 글자(기준 3장 · 시안 6-3 #8), 완료 계열(✔ 청소 완료 · 입실 가능) = 초록(--ok, 흰 글자 대비 4.5 이상)
+   ③ 꼬리표 캡슐(999px) → 모서리 6(기준 2-3 "캡슐 새로 만들지 않음") · 테두리 1px */
+.fs .fsrow{border:1px solid var(--line);border-left:4px solid var(--line);border-radius:var(--r-card)}
+.fs .fsrow.ing{border-left-color:var(--outc)}
+.fs .fsrow.new{background:var(--warn-bg);border-color:var(--line);border-left-color:var(--warn-line);color:var(--ink)}
+.fs .fsrow.no,.fs .fsrow.hot{background:var(--hot-bg);border-color:var(--line);border-left-color:var(--hot-line);color:var(--ink)}
+.fs .fsrow.fix,.fs .fsrow.wait,.fs .fsrow.other{border-style:dashed;border-left-style:solid}
+.fs .fsrow.asgnew{border-left-color:#E8730C}
+.fs .fsrow.new .fst.pri,.fs .fsrow.no .fst.pri,.fs .fsrow.hot .fst.pri,.fs .fsrow.no .fsst,.fs .fsrow.hot .fsst,.fs .fsrow.new .fsst.back,.fs .fsrow.new .fsrp,.fs .fsrow.hot .fsrp{color:var(--hot)}
+.fs .fsrow.new .fsfm,.fs .fsrow.no .fsfm,.fs .fsrow.hot .fsfm,.fs .fsrow.new .fsmeta,.fs .fsrow.hot .fsmeta,.fs .fsrow.new .fsnb i,.fs .fsrow.hot .fsnb i{color:var(--ink)}
+.fs .fsgo{background:var(--brand);color:var(--on-brand)}
+.fs .fsgo.wait{background:var(--brand);color:var(--on-brand);border:0}
+.fs .fsgo.ok{background:var(--ok);color:#fff}
+.fs .fsok{background:var(--brand);color:var(--on-brand)}
+.fs .fs2{border:1px solid var(--hot-line);color:var(--hot)}
+.fs .fs2.plain{border-color:var(--line);color:var(--ink)}
+.fs .fs2.hkdirty{border-color:var(--warn-line);color:var(--warn)}
+.fs .fs2.hkdirty.on{background:var(--warn);color:#fff}
+.fs .fshb{border:1px solid var(--line)}
+.fs .fsnews{background:var(--warn-bg);border:1px solid var(--line);box-shadow:inset 4px 0 0 var(--warn-line);color:var(--ink)}
+.fs .fsasgc{background:light-dark(#FFF1E5,var(--card));border:1px solid var(--line);box-shadow:inset 4px 0 0 #E8730C;color:var(--ink)}
+.fs .fsasg{background:light-dark(#FFF1E5,var(--soft));color:var(--ink);border-radius:var(--r-tag)}
+.fs .fsall{background:var(--ok-bg);color:var(--ok)}
+.fs .fsm.ok,.fs .fsm.ipm{background:var(--ok-bg);color:var(--ok)}
+.fs .fsm.ipm span:last-of-type{color:var(--warn)}
+.fs .fspr{background:var(--hot-line);border-radius:var(--r-tag)}
+.fs .fswb,.fs .fsbd,.fs .fsm{border-radius:var(--r-tag)}
+.fs .fsbd{border-width:1px}
+.fs .fsfold{border:1px solid var(--line);border-radius:var(--r-card)}
+.fs .fswait,.fs .fsallbar{border-radius:var(--r-card)}
+.fs .fsallbar button,.fs .fswall{border:1px solid var(--line);border-radius:var(--r-ctl)}
+.fs .fsaway{background:var(--warn-bg);border:1px solid var(--line);box-shadow:inset 4px 0 0 var(--warn-line);border-radius:var(--r-ctl)}
+.fs .fsbar button{border-radius:var(--r-ctl)}
+.fs .fsrep{border:1px solid var(--hot-line);color:var(--hot)}
+.fs .fshelp{border:1px solid var(--line)}

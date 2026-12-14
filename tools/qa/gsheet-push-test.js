@@ -347,8 +347,16 @@ w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff
     ccFiles: [{ id: 'OLD', name: '자동 생성 시험 2026-12-12', createdTime: '2026-12-11T16:01:00Z' }, { id: 'T1', name: '01:00 기준 청소표 자동제작 test.ver', createdTime: '2026-12-13T16:02:00Z' }],
     ccReal: [{ id: 'R0', name: '1214 청소표', createdTime: '2025-12-13T15:00:00Z' }, { id: 'R1', name: '1214 청소표', createdTime: '2026-12-13T15:30:00Z' }] });
   w.setup(); w.compareContacts(); const L = w.log.slice(-1)[0] || '';
-  ok(/^대조\(2026-12-14\): 같은 방 1 · 주 번호 같음 1/.test(L) && w.q.some(q => q.includes("name = '01:00 기준 청소표 자동제작 test.ver'")) && w.q.some(q => q.includes("name = '1214 청소표'")) && !w.google.some(g => g.method !== 'get'),
+  ok(/^대조\(2026-12-14\): 같은 방 1 · 주 번호 같음 1/.test(L) && w.q.some(q => q.includes("name contains 'test.ver'")) && w.q.some(q => q.includes("name = '1214 청소표'")) && !w.google.some(g => g.method !== 'get'),
     'compareContacts: 가장 최근 test.ver(만든 시각 12/14 01:02 KST) ↔ 실제 「1214 청소표」(지난해 같은 이름 뺌) · 읽기만: ' + L); }
+// ---- 2026-12-14: 사람이 이름을 바꾼 test.ver(「01:00 기준 청소표 test.ver」)도 찾음 — 그날 대조가 이름이 바뀐 test.ver 대신 더 오래된 시험 DB 파일(연락처 없음)을 읽었다 ----
+{ const H = ['', '', '청소기준', 'UH기준', '동', '호수', '객실구분', '청소', '', '', '', '', '피난도', '안마의자커버', '에어컨 리모컨', '연락처', '연락수단', '발송확인'];
+  const w = world({ cc: { T1: { no: [['201']], ct: [['010-1234-5678', '왓츠앱']] }, R1: { no: [['201']], ct: [['010-1234-5678', '왓츠앱']] } }, ccHead: H,
+    ccFiles: [{ id: 'OLD', name: '자동 생성 시험 2026-12-14', createdTime: '2026-12-13T00:10:00Z' }, { id: 'T1', name: '01:00 기준 청소표 test.ver', createdTime: '2026-12-13T16:00:57Z' }],
+    ccReal: [{ id: 'R1', name: '1214 청소표', createdTime: '2026-12-13T15:30:00Z' }] });
+  w.setup(); w.compareContacts(); const L = w.log.slice(-1)[0] || '', pick = w.log.find(x => /자동 생성 파일 =/.test(x)) || '';
+  ok(/^대조\(2026-12-14\): 같은 방 1 · 주 번호 같음 1/.test(L) && /「01:00 기준 청소표 test\.ver」/.test(pick) && !w.google.some(g => g.method !== 'get'),
+    'compareContacts: 이름이 바뀐 「01:00 기준 청소표 test.ver」를 고르고(시험 DB 파일 아님) 어느 파일인지 한 줄로: ' + pick + ' / ' + L); }
 // ---- compareFormats(2026-12-12): 보이는 색을 호수가 같은 줄끼리 칸별로 — 읽기만 · 건수만 ----
 { const Y = { red: 1, green: 1 }, O = { red: 0.969, green: 0.792, blue: 0.675 }, row = (no, h) => ({ values: [{}, {}, {}, {}, { formattedValue: no }, {}, { effectiveFormat: { backgroundColor: h } }] });
   const w = world({ cf: { T1: [row('201', Y), row('202', O)], R1: [row('201', Y), row('202', Y), row('203', O)] } }); w.setup(); w.compareFormats(); const L = w.log.slice(-1)[0] || '';

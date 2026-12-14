@@ -2,3 +2,38 @@
    담당: 「UI 적용 B」 — 작업대 · 룸메이드 · 시설 단순 화면 · 청소 · 재실 표
    - 이 파일은 담당 세션만 고친다. 토큰 · 공통 부품은 web/tokens.css · web/web.css(「UI 디자인 다듬기 v3.76」만) — docs/UHC-디자인기준-v1.md 9장.
    - 불러오는 순서(index.html): web.css → tokens.css → ui-a.css → ui-b.css → ui-c.css. 자기 화면 선택자만 쓴다. */
+
+/* ===== 2026-12-14 UHC 디자인 기준 v1 — 적용 4번: 업무관리 작업대(「UI 적용 B」, 결정 245 = 가 · 247 = 가, docs/UHC-디자인기준-v1.md 8장 4)
+   화면 고유 선택자만(.lane · .lanes · .lanebar · .carryc · .hol · .card.send · .mine[data-mine]). 공통 부품 · 토큰은 그대로 씀. 기능 · 문구 · 단추 · 순서 · 권한 그대로.
+   ① 세 줄(새로 옴 · 진행 중 · 완료 확인 대기): 빈 줄(.is-empty, js/app.js hubView가 붙임)은 가로 요약 카드(이름 · 숫자 · 빈 글 한 줄)로 나란히,
+      일이 있는 줄은 전체 폭 목록(순서 새로 옴 → 진행 중 → 완료 확인 대기 그대로 — 나란한 빈 카드는 남은 폭을 나눠 씀). 빈 카드에서만 설명(.sub.hint)을 숨김 — 일이 생기면 다시 보임(Ops 7기 판단 Q1 = 가, 대표 지시 6 "업무가 없을 때 높이 줄임")
+   ② 상태 띠 5px → 4px · 띠 색 = --*-line(기준 2-3 "상태는 왼쪽 띠 4px")
+   ③ 등록 폼: 정보 띠(청록 6px)를 빼고 보통 카드 · 필수(객실 · 부서 · 내용)와 선택(우선순위 · 분류 · 상세) 사이 구분선
+   ④ 최근 내 기록: 「시각 | 내용 | 되돌리기」 3칸 고정(좁은 폭에서 [되돌리기]가 다음 줄로 떨어지던 것) */
+.lanes{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.lanes>.lane{margin:0;flex:1 1 100%;min-width:0}
+.lane.l-new{border-left:4px solid var(--hot-line)}
+.lane.l-run{border-left:4px solid var(--warn-line)}
+.lane.l-conf{border-left:4px solid var(--ok-line)}
+.lane>h2{font-size:var(--t-sec)}
+.lane h2 .c{font-size:var(--t-sec)}
+.lanes>.lane.is-empty{flex:1 1 0;min-width:min(100%,150px);padding:10px 12px;display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:0}
+.lanes>.lane.is-empty>h2{margin:0;font-size:var(--t-body);display:flex;align-items:baseline;justify-content:space-between;gap:6px}
+.lanes>.lane.is-empty>h2 .c{font-size:20px;font-variant-numeric:tabular-nums}
+.lanes>.lane.is-empty>.sub.hint{display:none}
+.lanes>.lane.is-empty>.empty{padding:0;font-size:var(--t-cap);text-align:left}
+@media(max-width:600px){.lanes{gap:6px}.lanes>.lane.is-empty{min-width:96px;padding:8px 10px}}
+.lanebar{gap:8px;margin:0 0 12px}
+.card.carryc{border-left:4px solid var(--warn-line)}
+.hol{color:var(--ok)}
+.card.send{border-left:1px solid var(--line)}
+.card.send>h2{font-size:var(--t-sec)}
+.card.send>.sub.hint,.card.send>p.sub{font-size:var(--t-cap)}
+.card.send form.new{gap:12px}
+.card.send form.new>#fPri,.card.send #dForm>.qgrid{margin-top:4px;padding-top:12px;border-top:1px solid var(--line)}
+.mine[data-mine]{border-radius:var(--r-card)}
+.mine[data-mine] .mine-h{font-size:var(--t-body)}
+.mine[data-mine] .mine-h .sub{font-size:var(--t-cap)}
+.mine[data-mine] .mine-l li{display:grid;grid-template-columns:3.2em minmax(0,1fr) auto;gap:8px;align-items:center}
+.mine[data-mine] .mine-t{min-width:0;font-size:var(--t-cap)}
+.mine[data-mine] .mine-w{overflow-wrap:anywhere}

@@ -189,6 +189,17 @@ ok(outs.every(o => !Object.values(fx.secret).some((v: any) => o.includes(String(
 const t: number[] = []; for (let i = 0; i < 20; i++) { const a = performance.now(); await post({ step: "plan" }); await post({ step: "file", files: files(), chains: { FILE1: chain } }); t.push(performance.now() - a); }
 console.log("[참고] 변경 없음 경로(plan + file) 서버 처리 평균 " + (t.reduce((a, b) => a + b, 0) / t.length).toFixed(1) + "ms(흉내 DB)");
 
+// 11-1) 청소표 반영 경로의 객실 정보(동 id)도 gsheet_make_input(0064)로 — ops_docs 직접 읽기 0(2026-12-14 숨은 403)
+{
+  ok(opsDocsReads === 0, "청소표 반영(file · data) 경로: ops_docs 직접 읽기 0(운영 403과 같은 흉내) — " + opsDocsReads);
+  const keepProp = MKS.prop; MKS.prop = { buildings: [{ id: "B1", name: "본관" }, { id: "B2", name: "신관" }], rooms: {} };
+  seen = null; modified = "2026-12-08T04:10:00Z"; const nIn = count("gsheet_make_input"); s = await script();
+  const apB = last("gsheet_apply_clean")?.body.p, ids = Object.keys((apB && apB.set.cleanSheet) || {});
+  ok(/^(ok|nochange)$/.test(s.data?.status) && ids.length > 0 && ids.every((id: string) => /^B[12]-/.test(id)) && count("gsheet_make_input") === nIn + 1 && opsDocsReads === 0,
+    "객실 정보의 동 id(B1 · B2)를 gsheet_make_input에서 받아 방 id를 만듦 · 한 번만 부름 · ops_docs 0");
+  MKS.prop = keepProp; seen = null;
+}
+
 // 12) 0056 내일 청소표 자동 생성(설계 docs/내일청소표-자동생성-설계.md)
 {
   ok(!!last("gsheet_ref_put") && /^\d{4}-\d{2}-\d{2}$/.test(last("gsheet_ref_put")!.body.p.date) && Object.values(last("gsheet_ref_put")!.body.p.rooms).some((v: any) => typeof v.u === "number") && !JSON.stringify(last("gsheet_ref_put")!.body).includes(fx.secret.phone), "청소표 반영 때 방별 청소기준 · UH기준 숫자만 저장(gsheet_ref_put, 값 없음)");

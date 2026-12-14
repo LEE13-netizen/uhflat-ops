@@ -2486,3 +2486,5 @@ html.hd-tall body.has-envstrip .openbar{top:32px}
 .mark .site[hidden]{display:none}
 @media(max-width:1099px){.mark .site{display:none}}
 .menubtn{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
+/* 고른 칩(공통 부품, 기준 3장 "고른 것 = 브랜드 바탕 + 흰 글자") */
+.chips button[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}

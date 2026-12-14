@@ -332,6 +332,15 @@
     // 키핑: 퇴실 객실 진행 단계
     start: (date, id, cur, actor) => write(date, id, cur, { start: by(actor), hkAck: by(actor) }, actor, "청소 시작"),   // [web] 시작 = 새 내용도 본 것
     cleaned: (date, id, cur, actor, snap) => write(date, id, cur, { cleaned: by(actor, Object.assign(doneSnap(snap), lnSnap(snap), rcSnap(snap), lncSnap(snap))) }, actor, "청소 끝·인스펙 대기" + lnLog(snap)),
+    // [web] 2026-12-14 대표 결정 234 = 가 [린넨 추가 기입]: 정비 중 린넨을 더 갈았을 때 키핑 전원(메이드 · 하우스맨 · 부서장)이 그 방에 더 적는다.
+    //   한 줄 = 교체한 수(걷은 수 = 넣은 수) 8품목. 앞에 덧붙이기만(최근 20줄), 누가 · 언제 남음. 청소 단계 칸이 아니라 0053 · 0059 담당 검사 밖 — DB 변경 없음
+    lnAdd: (date, id, cur, actor, v) => {
+      const x = lnVals(v || {}); delete x.bed;
+      const n = LN_K.reduce((a, k) => a + x[k], 0);
+      if (!n) throw new Error("더 갈은 린넨 수를 하나 이상 눌러 주십시오.");
+      const L = [by(actor, x)].concat(Array.isArray(cur && cur.lnAdd) ? cur.lnAdd : []).slice(0, 20);
+      return write(date, id, cur, { lnAdd: L }, actor, "린넨 추가 기입 (" + LN_K.filter(k => x[k]).map(k => LN_SH[k] + x[k]).join(" ") + ")");
+    },
     setPwGiven: (date, id, cur, actor, on) => write(date, id, cur, { pwGiven: !!on }, actor, on ? "비번 제공 표시" : "비번 제공 해제"),
     // [web] 담당 바꾸기(청소표 담당보다 우선). name "" = 담당 없음, null = 청소표 담당으로 되돌리기
     //   [web] 2026-12-06 to = 계정 목록에서 고른 담당의 계정 id(있을 때만). "내 방"을 이름 글자가 아니라 계정으로 가리는 데 쓴다

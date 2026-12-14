@@ -168,6 +168,9 @@
     renderNames();
     const mk = document.querySelector(".mark small");
     if (mk) mk.textContent = (OPS.CTX.propertyName ? OPS.CTX.propertyName + " · " : "") + "통합 업무 시스템" + (OPS.Auth ? " · 웹" : " · 1인 시험판");
+    // [web] 2026-12-14 UHC 디자인 기준 v1(결정 244~246) 1번: 로고 짝 옆에 지점 이름(다지점 — 값은 객실 설정의 지점 이름 · 없으면 OPS_CONFIG.branch 한 곳에서, 화면에 박지 않음)
+    const site = OPS.CTX.propertyName || (window.OPS_CONFIG && window.OPS_CONFIG.branch) || "", mkb = document.querySelector(".top .mark");
+    if (mkb) { let t = mkb.querySelector(".site"); if (!t && site) { t = document.createElement("span"); t.className = "site"; mkb.appendChild(t); } if (t) { t.textContent = site; t.hidden = !site; } }
     // 2026-12-09 대표 지시: 화면 위쪽에 버전 번호(main에 합친 횟수 ÷ 100, 예: v2.07). 모든 직원에게 작게. 누르면 언제 배포한 판인지 한 줄.
     //   PC = 머리줄 로고 옆 단추(#verBtn). 휴대폰 = 머리줄 오른쪽 위 구석에 글자만(#verLbl — 머리줄이 꽉 차 44px 단추 자리가 없다), 누르는 곳은 메뉴 맨 아래(#sideVer, 44px).
     const vb = $("verBtn"); if (vb) { vb.textContent = OPS.VERSION; vb.setAttribute("aria-label", "버전 " + OPS.VERSION); vb.hidden = false; }

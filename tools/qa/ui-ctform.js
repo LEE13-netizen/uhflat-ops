@@ -172,7 +172,7 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
     await q.evaluate(TB => { const i = document.querySelector(`#lnTypeForm input[data-lnsh="${CSS.escape(TB)}"]`); i.value = ' B트윈1234 '; }, TB);
     await q.click('#lnTypeForm button[type=submit]'); await q.waitForTimeout(500);
     const cf1 = await q.evaluate(() => JSON.parse(localStorage.getItem('opsFrame:v1:linenCfg') || '{}').main || {});
-    await q.fill('#lns-3-large', '3'); await q.fill('#lns-3-small', '3'); await q.fill('#lns-3-bed', '1'); await q.click('#lnSetForm button[type=submit]'); await q.waitForTimeout(500);
+    await q.fill('#lns-3-large', '3'); await q.fill('#lns-3-small', '3'); await q.click('#lnSetForm button[type=submit]'); await q.waitForTimeout(500);
     const cf2 = await q.evaluate(() => JSON.parse(localStorage.getItem('opsFrame:v1:linenCfg') || '{}').main || {});
     rec('⑪ [타입별 인실 저장] → 짧은 이름 저장(6자까지 · 앞뒤 빈칸 뺌) · 그 뒤 [기본 수량 저장]이 짧은 이름을 지우지 않음', JSON.stringify(cf1.short) === JSON.stringify({ [TA]: 'A더블', [TB]: 'B트윈123' }) && JSON.stringify(cf2.short) === JSON.stringify(cf1.short) && !!(cf2.sets && cf2.sets[3]), JSON.stringify({ s1: cf1.short, s2: cf2.short }));
     await q.evaluate(() => { const e = document.querySelector('[data-tab="svc"]'); if (e) e.click(); }); await q.waitForTimeout(700);

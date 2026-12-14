@@ -84,7 +84,7 @@ const PASTE = ['가짜 현관 확인', '가짜 이전 손님 물건 유무 (청�
   // 2026-12-14 대표 지적 "인스펙 이후 청소완료가 아예 안 눌림": 꺼진 [청소 완료]를 누르면 빠진 첫 줄로 옮기고 노랗게 표시(전에는 무반응)
   await P.evaluate(() => { const d = document.getElementById('dlg'); d.scrollTop = 0; });
   await P.locator('#dlg .wkacts').click({ position: { x: 20, y: 10 } }); await P.waitForTimeout(700);
-  const fl = await P.evaluate(() => { const e = document.querySelector('#dlg .wkflash'), r = e && e.getBoundingClientRect(); return e ? { need: e.matches('.lncr.need, [data-lncsame]'), vis: r.top >= 0 && r.bottom <= innerHeight } : null; });
+  const fl = await P.evaluate(() => { const e = document.querySelector('#dlg .lncr.wkflash, #dlg [data-lncsame].wkflash'), r = e && e.getBoundingClientRect(); return e ? { need: e.matches('.lncr.need, [data-lncsame]'), vis: r.top >= 0 && r.bottom <= innerHeight } : null; });
   rec('①-3b 꺼진 [✔ 청소 완료]를 누르면 → 빠진 린넨 줄로 옮겨 노랗게 표시(저장은 안 됨)', !!fl && fl.need && fl.vis && !((await svcDoc(P, S1)) || {}).done, JSON.stringify(fl));
   await tap(P, '[data-lnc="rc.large.2"]'); await tap(P, '[data-lnc="rc.small.2"]');
   // ② 닫았다 다시 열기

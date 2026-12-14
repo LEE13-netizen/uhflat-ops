@@ -223,7 +223,7 @@
   // embed = 청소 작업 화면 안(2026-12-12): 제목 · 닫기 · 맨 아래 단추 없이 구역 칸만(끝내기는 작업 화면의 [청소 완료] 하나)
   function dlg(cfg, D, en, embed) {
     const pre = D.phase === "pre", items = itemsFor(cfg, D.kind, pre ? "pre" : undefined), A = D.ans || {}, P = progress(cfg, items, A);
-    const openZ = D.open && P.zones.some(z => z.id === D.open) ? D.open : P.next || (embed && P.done ? "" : (P.zones[0] || {}).id || "");   // 청소 기록 화면: 다 끝나면 구역을 모두 접어 ② 수건 · 린넨이 바로 보이게(2026-12-14)
+    const openZ = D.open && P.zones.some(z => z.id === D.open) ? D.open : P.next || (embed && P.done && !blockWhy(cfg, items, A) ? "" : (P.zones[0] || {}).id || "");   // 청소 기록 화면: 할 일이 남지 않으면(분실물 등록 · 글 적기 등 없음) 구역을 모두 접어 ② 수건 · 린넨이 바로 보이게(2026-12-14)
     const row = x => {
       const a = A[x.id] || {}, L = btnTxt(x), t = en && x.en ? x.en : x.t;
       let tail = "";

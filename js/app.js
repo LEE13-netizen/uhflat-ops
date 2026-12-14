@@ -3338,7 +3338,7 @@
   }
   // [web] 2026-12-14 대표 지적 "인스펙 이후 청소완료가 아예 안 눌림": 꺼진 [청소 완료]를 누르면 아무 반응이 없었고, 누를 줄(수건)이 화면 밖이었다
   //   → 빠진 첫 곳(안 누른 인스펙 항목 · 할 일이 남은 문제 항목 · 안 누른 린넨 줄 · [회수와 같음])으로 옮기고 노랗게 잠깐 표시
-  function workFlash(el) { if (!el) return; el.scrollIntoView({ block: "center", behavior: "smooth" }); el.classList.remove("wkflash"); void el.offsetWidth; el.classList.add("wkflash"); }
+  function workFlash(el) { if (!el) return; el.scrollIntoView({ block: "center", behavior: "smooth" }); el.classList.remove("wkflash"); void el.offsetWidth; el.classList.add("wkflash"); setTimeout(() => el.classList.remove("wkflash"), 1600); }
   function workGo() {
     const W = st.work; if (!W || W.busy || !workWhy()) return;
     const c = inspCfg(), D = st.insp, out = W.type === "out", H = OPS.HkInsp;

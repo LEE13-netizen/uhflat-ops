@@ -224,15 +224,15 @@
       : K.map(k => row("ln", k)).join("") + (IN_MODE === "same" ? `<button type="button" class="btn sm" data-lncsame="1"${rcDone ? "" : " disabled"}>회수와 같음</button>` : "");
     // embed: 흔한 길([회수와 같음] 1번)을 먼저, 다를 때만 아래 숫자(2026-12-13 가독성)
     //   넣은 수 숫자 칸은 [다르게 넣었음]을 누르거나 이미 넣은 수가 있을 때만 펼친다(한 화면에 숫자 칸이 66개 → 33개)
+    // embed(2026-12-14): 이번 청소 해당 없는 품목(재실 일반 청소의 침구 6품목 등)은 한 줄로 접는다 — 누를 줄만 위에, [펼치기]를 누르면 품목별 [넣었음]
+    const naK = K.filter(k => !d.want[k]);
+    const rowsE = w => K.filter(k => d.want[k]).map(k => row(w, k)).join("") + (!naK.length ? "" : d.naOpen ? naK.map(k => row(w, k)).join("")
+      : `<div class="lncr na lncnas"><span class="lnci">이번 청소 해당 없음 · 0</span><span class="sub" data-noi18n>${esc(naK.map(k => SH[k] || IT[k]).join(" · "))}</span><button type="button" class="btn sm" data-lncnaopen="1">바꿨으면 펼치기</button></div>`);
     const lnOpen = d.diff || K.some(k => d.want[k] && d.ln[k] != null);
     const lnPartE = IN_MODE === "same" && !d.same ? `<button type="button" class="btn sm lncsame1" data-lncsame="1"${rcDone ? "" : " disabled"}>회수와 같음</button>`
       + (lnOpen ? `<p class="sub">다르게 넣었으면 아래에서 누릅니다.</p>` + rowsE("ln")
         : `<p class="sub">${rcDone ? "같으면 위 단추 1번." : "걷은 것을 다 누르면 [회수와 같음]이 켜집니다."} <button type="button" class="lnk" data-lncdiff="1">다르게 넣었음 ▸</button></p>`) : lnPart;
     const disc = d.canDisc ? `<p class="sub lncdisc">찢어지거나 못 쓰는 린넨이 있으면 <button type="button" class="lnk" data-lgnew="1" data-lgroom="1">🗑 폐기 적기</button>(이 방으로 적히고, 저장하면 여기로 돌아옵니다)</p>` : "";
-    // embed(2026-12-14): 이번 청소 해당 없는 품목(재실 일반 청소의 침구 6품목 등)은 한 줄로 접는다 — 누를 줄만 위에, [펼치기]를 누르면 품목별 [넣었음]
-    const naK = K.filter(k => !d.want[k]);
-    const rowsE = w => K.filter(k => d.want[k]).map(k => row(w, k)).join("") + (!naK.length ? "" : d.naOpen ? naK.map(k => row(w, k)).join("")
-      : `<div class="lncr na lncnas"><span class="lnci">이번 청소 해당 없음 · 0</span><span class="sub" data-noi18n>${esc(naK.map(k => SH[k] || IT[k]).join(" · "))}</span><button type="button" class="btn sm" data-lncnaopen="1">바꿨으면 펼치기</button></div>`);
     if (embed) return `<p class="sub">실제로 센 수를 누릅니다. 회색 "기본"은 참고입니다.</p>
       <div class="lnblk"><p class="lnbh">걷은 것(세탁으로 나감)</p><div class="lncrs">${rowsE("rc")}</div></div>
       <div class="lnblk"><p class="lnbh">넣은 것</p><div class="lncrs">${lnPartE}</div></div>${disc}`;

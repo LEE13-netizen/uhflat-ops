@@ -312,7 +312,7 @@ w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff
   ok(!m.cp.some(x => x.method !== 'get' && !/supabase\.co/.test(x.url) && !/(\/copy\?|C1\/values|C1:batchUpdate|files\/C1\?)/.test(x.url)), '구글에 쓰는 곳 = 복사 요청 · 방금 만든 복사본(C1)뿐: ' + m.cp.filter(x => x.method !== 'get').map(x => x.url.replace(/https:\/\/[^/]+/, '').slice(0, 60)).join(' | '));
   { const P = m.paint && m.paint.requests, uc = P && P.filter(q => q.updateCells), bg = (q, r, L) => q.updateCells.rows[r].values[L.charCodeAt(0) - 66].userEnteredFormat.backgroundColor;
     const mainU = uc && uc.find(q => q.updateCells.range.sheetId === 11), annU = uc && uc.find(q => q.updateCells.range.sheetId === 22);
-    ok(P && P[0].repeatCell && P[0].repeatCell.range.endRowIndex === 300 && mainU && bg(mainU, 0, 'H').red === 0.812 && bg(mainU, 0, 'R') === null && bg(mainU, 1, 'H').red === 0.969 && bg(mainU, 1, 'R').red === 0.969 && bg(mainU, 0, 'C').red === 1 && bg(mainU, 0, 'J') === null && annU && bg(annU, 0, 'G').red === 0.812,
+    ok(P && P[0].repeatCell && P[0].repeatCell.range.endRowIndex === 300 && mainU && bg(mainU, 0, 'H').red === 207 / 255 && bg(mainU, 0, 'H').green === 226 / 255 && bg(mainU, 0, 'R') === null && bg(mainU, 1, 'H').red === 247 / 255 && bg(mainU, 1, 'H').green === 202 / 255 && bg(mainU, 1, 'R').red === 247 / 255 && bg(mainU, 0, 'C').red === 1 && bg(mainU, 0, 'J') === null && annU && bg(annU, 0, 'G').red === 207 / 255,
       '줄 색 다시 칠하기: 13~300행 색 지움 → 청소 칸 종류별(객실 연파랑 · 재실 주황) · 발송확인 재실 · 전체만 주황 · C:G 흰 · 완료 칸 색 없음(전날 줄 색이 남지 않음)'); }
   const n0 = m.ops.length; m.now = K('2026-12-12T01:07:00'); m.sync(); ok(!m.ops.slice(n0).some(o => o.b.step === 'make'), '같은 날짜는 다시 만들지 않음');
   const r1 = world({ cp: 'ok', mk: b => Object.assign(go(b), { test: false, folder: '', name: '1212 청소표' }) }); r1.setup(); r1.stagingOff(); r1.now = K('2026-12-12T01:02:00'); r1.sync();
@@ -379,5 +379,11 @@ w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff
   clr(v); v.now = K('2026-12-12T11:05:00'); v.fileMod = 'a5'; v.sync(); ok(st(v) === '', '11:05: 5분 구간 끝 — 다음 정시까지');
   clr(v); v.now = K('2026-12-12T11:06:00'); v.syncNow(); ok(st(v) === 'file,data' && /지금 반영/.test(v.log.join(' ')), 'syncNow: 정시 기다림 · 변경 없음 기억을 지우고 바로 반영');
   clr(v); v.now = K('2026-12-12T22:05:00'); v.fileMod = 'a6'; v.sync(); ok(st(v) === '' && v.google.length === 0, '22:05: 쉼(175)'); }
+// ---- 2026-12-14: 칠하는 색은 모두 0~255 정수 /255 — 소수로 적으면 시트가 버림해 실제 청소표 색과 1 차이 남(12/14 색 대조 대부분의 원인) ----
+{ const m = src.match(/var rgb_ = [^\n]+\n(var PAINT = \{[\s\S]*?\n\};)/), P = m ? new Function('var rgb_ = function (r, g, b) { return { red: r / 255, green: g / 255, blue: b / 255 }; };\n' + m[1] + '\nreturn PAINT;')() : null;
+  const cols = P ? [].concat(...['kind', 'cond', 'via'].map(k => Object.values(P[k])), [P.sent, P.white]) : [];
+  const exact = c => ['red', 'green', 'blue'].every(k => { const v = Math.round((c[k] || 0) * 255); return Math.abs((c[k] || 0) * 255 - v) < 1e-9; });
+  ok(P && cols.length >= 13 && cols.every(exact) && Math.round(P.kind['객실청소'].green * 255) === 226 && Math.round(P.sent.green * 255) === 202 && Math.round(P.via['왓츠앱'].red * 255) === 147,
+    '칠하는 색 ' + cols.length + '개 모두 0~255 정수 값(객실청소 초록 226 · 발송확인 초록 202 · 왓츠앱 빨강 147 — 실제 청소표와 같음)'); }
 console.log(fail ? '보내기 스크립트 시험: 실패 ' + fail : '보내기 스크립트 시험: 통과');
 process.exit(fail ? 1 : 0);

@@ -1,0 +1,4 @@
+/* UHC 디자인 기준 v1 적용 — 세션별 화면 스타일 파일(2026-12-14, Ops 7기 요청: web.css 끝에 함께 붙여 PR끼리 충돌하던 것을 나눔)
+   담당: 「UI 디자인 다듬기 v3.76」 — 현황판 첫 화면 · 객실 판 · 객실 창 · 확인 창(묶음 A)
+   - 이 파일은 담당 세션만 고친다. 토큰 · 공통 부품은 web/tokens.css · web/web.css(「UI 디자인 다듬기 v3.76」만) — docs/UHC-디자인기준-v1.md 9장.
+   - 불러오는 순서(index.html): web.css → tokens.css → ui-a.css → ui-b.css → ui-c.css. 자기 화면 선택자만 쓴다. */

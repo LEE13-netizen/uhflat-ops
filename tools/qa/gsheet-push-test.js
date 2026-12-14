@@ -103,7 +103,7 @@ function world(opt) {
           if (/spreadsheets\/RS\?ranges=/.test(url)) {
             const rs = decodeURIComponent(url).match(/ranges=[^&]+/g).map(x => x.slice(7));
             return res(200, { sheets: [{ properties: { title: '2026(본관)' }, merges: [{ startRowIndex: 4, endRowIndex: 5, startColumnIndex: 48, endColumnIndex: 51 }], data: rs.map(r => { const g = rng(r), rowData = [];
-              for (let y = g.r1; y <= g.r2; y++) { const values = []; for (let x = g.c1; x <= g.c2; x++) { const v = cell(y, shift(x)), o = {}; if (v !== undefined) o.effectiveValue = typeof v === 'number' ? { numberValue: v } : { stringValue: v }; if (y === 4 && shift(x) === 48) o.note = '아고다\n투숙객 이름: 김가짜\n예약번호: AG10001\n휴대폰 010-1234-5678\n카드 4111 1111 1111 1111'; values.push(o); } rowData.push({ values, }); }
+              for (let y = g.r1; y <= g.r2; y++) { const values = []; for (let x = g.c1; x <= g.c2; x++) { const v = cell(y, shift(x)), o = {}; if (v !== undefined) o.effectiveValue = typeof v === 'number' ? { numberValue: v } : { stringValue: v }; if (y === 4 && shift(x) === 48) o.note = opt.rvNote || '아고다\n투숙객 이름: 김가짜\n예약번호: AG10001\n휴대폰 010-1234-5678\n카드 4111 1111 1111 1111'; values.push(o); } rowData.push({ values, }); }
               return { startRow: g.r1, startColumn: g.c1, rowData, rowMetadata: rowData.map(() => ({})) }; }) }] });
           }
         }
@@ -123,7 +123,7 @@ function world(opt) {
     },
   };
   const names = ['PropertiesService', 'CacheService', 'LockService', 'Utilities', 'ScriptApp', 'console', 'UrlFetchApp', 'Date'];
-  const api = new Function(...names, src + '\nreturn { setup, sync, useProd, stagingOff, status, newSecret, measureResv, measureResv2, resvOn, resvOff, syncResv, resvUseProd, resvStagingOff, testContacts, testCopy, compareContacts, compareFormats, sortByVia_, syncNow, makeNowStaging };')(...names.map(n => W[n]));
+  const api = new Function(...names, src + '\nreturn { setup, sync, useProd, stagingOff, status, newSecret, measureResv, measureResv2, resvOn, resvOff, syncResv, resvUseProd, resvStagingOff, testContacts, testCopy, compareContacts, compareFormats, sortByVia_, syncNow, makeNowStaging, diagMemos, memoShape_, memoKeep_, memoMask_ };')(...names.map(n => W[n]));
   return Object.assign(W, api);
 }
 
@@ -385,5 +385,22 @@ w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff
   const exact = c => ['red', 'green', 'blue'].every(k => { const v = Math.round((c[k] || 0) * 255); return Math.abs((c[k] || 0) * 255 - v) < 1e-9; });
   ok(P && cols.length >= 13 && cols.every(exact) && Math.round(P.kind['객실청소'].green * 255) === 226 && Math.round(P.sent.green * 255) === 202 && Math.round(P.via['왓츠앱'].red * 255) === 147,
     '칠하는 색 ' + cols.length + '개 모두 0~255 정수 값(객실청소 초록 226 · 발송확인 초록 202 · 왓츠앱 빨강 147 — 실제 청소표와 같음)'); }
+// ---- 메모 모양 진단(2026-12-14 Ops 6기 (다)): 읽기만 · 구글 쓰기 0 · 값은 가림 ----
+{ const t = world({}); const FAKE = ['김가짜', '홍길동', 'Gildong', 'HONG', '010', '1234', '5678', 'AG10001', '4111', 'x@y.com'];
+  ok(t.memoMask_('김가짜 Hong 010-1234-5678') === '가3 a4 #3-#4-#4', '값 가리기: 한글 → 가 · 영문 → a · 숫자 → #, 길이만 남김');
+  const memos = [];
+  for (let i = 0; i < 6; i++) memos.push({ cm: '익스피디아\n성명 : 홍길동' + i + '\nItinerary : ' + (7000 + i) + '\n전화 010-1234-567' + i, room: '본관' + (500 + i) });
+  memos.push({ cm: '김가짜\nx@y.com', room: '본관999' });
+  const keep = t.memoKeep_(memos);
+  ok(keep['성명'] === 6 && keep['익스피디아'] === 6 && keep['itinerary'] === 6 && !keep['김가짜'] && !Object.keys(keep).some(k => /\d|@/.test(k)), '되풀이 머리글(5개 이상 메모 · 3개 이상 방)만 남기고, 한 번 나온 낱말 · 숫자 · @ 든 것은 뺌');
+  const sh = memos.map(m => t.memoShape_(m.cm, keep)).join(' | ');
+  ok(/「성명」: 가3#/.test(sh) && /「익스피디아」/.test(sh) && /「itinerary」: #4/.test(sh) && FAKE.every(f => !sh.includes(f)), '모양: 남긴 머리글 + 가린 값만, 가짜 이름 · 번호 · 이메일 원문 없음: ' + sh.slice(0, 80));
+  const ln = t.memoShape_('a\nb\nc\nd\ne\nf\ng\nh\ni\nj', {}); ok(/…\+2$/.test(ln), '모양은 최대 8줄(나머지는 …+n)'); }
+{ const t = world({ rv: true, rvNote: '익스피디아\n성명 : 홍길동\n휴대폰 010-1234-5678\n카드 4111 1111 1111 1111' }); t.setup(); t.props.SYNC_SECRET = t.props.SYNC_SECRET || 'x'; t.now = Date.parse('2026-12-09T03:00:00Z');
+  const g0 = t.google.length; t.diagMemos('2026-12-09');
+  const lg = t.log.join('\n'), wr = t.google.slice(g0).filter(g => g.method !== 'get');
+  ok(/메모 진단 2026-12-09: 묵는 칸 1 · 이름 찾음 0 · 못 찾음 1/.test(lg) && /못 찾음 모양 1\) 1건 · 플랫폼 .* · 번호 찾음 1 — /.test(lg), '진단: 그 날 묵는 칸을 세고 이름 못 찾은 메모를 모양으로 묶음');
+  ok(['홍길동', '010', '1234', '5678', '4111'].every(f => !lg.includes(f)) && !wr.length && !(t.cp || []).some(x => x.method !== 'get'), '진단: 로그에 값 없음 · 구글 쓰기 0');
+  const t2 = world({ rv: true }); t2.setup(); t2.diagMemos('2026-12-09'); ok(/이름 찾음 1 · 못 찾음 0/.test(t2.log.join('\n')) && !t2.log.join('\n').includes('김가짜'), '진단: 이름 찾은 메모는 모양을 남기지 않음'); }
 console.log(fail ? '보내기 스크립트 시험: 실패 ' + fail : '보내기 스크립트 시험: 통과');
 process.exit(fail ? 1 : 0);

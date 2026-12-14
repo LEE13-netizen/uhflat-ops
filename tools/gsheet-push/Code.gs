@@ -666,6 +666,73 @@ function qs_(o) { return Object.keys(o).map(function (k) { return encodeURICompo
 function makeSecret_() { return Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, ''); }
 function setTargets_(list) { P.setProperty('OPS_TARGETS', list.join(',')); console.log('보낼 곳: ' + list.join(', ')); }
 
+// ---- 진단: 예약표 메모 모양(2026-12-14 Ops 6기 — 객실 판 성함 안 뜸 (다)) — 읽기만 · 구글 쓰기 0 · 값은 모두 가림 ----
+//   그 날(D, 기본 오늘) 묵는 손님 칸의 메모를 guestOf로 읽어 이름을 못 찾은 메모만 "모양"으로 묶어 센다.
+//   남기는 것: 여러 메모에 되풀이되는 머리글 낱말(5개 이상 메모 · 3개 이상 방, 숫자 · @ 없는 것)과 줄 모양.
+//   값은 글자 종류로만 바꾼다(한글 → 가, 영문 → a, 숫자 → #, 길이는 뒤 숫자로 — 예: 가3 = 한글 3자, #4 = 숫자 4자). 이름 · 번호 · 연락처 원문은 로그에 남지 않는다.
+var MEMO_KEEP = { memos: 5, rooms: 3 };
+function memoMask_(v) {
+  var out = '', prev = '', n = 0;
+  var cls = function (ch) { if (/[가-힣ㄱ-ㅎㅏ-ㅣ]/.test(ch)) return '가'; if (/[A-Za-z]/.test(ch)) return 'a'; if (/\d/.test(ch)) return '#'; if (/\s/.test(ch)) return ' '; if (/[-:：\/()+.,#@_]/.test(ch)) return ch; return '?'; };
+  var flush = function () { if (!prev) return; out += prev === ' ' ? ' ' : (/^[가a#?]$/.test(prev) && n > 1 ? prev + n : prev); };
+  String(v).split('').forEach(function (ch) { var c = cls(ch); if (c === prev && (c === ' ' || /^[가a#?]$/.test(c))) { n++; return; } flush(); prev = c; n = 1; });
+  flush();
+  return out.trim();
+}
+function memoKey_(t) { return String(t).replace(/\s+/g, ' ').trim().toLowerCase(); }
+// 메모 한 줄 → 칸(탭) 조각 → [머리글 후보, 값]. 머리글 후보는 "낱말:" 앞이나 조각 전체
+function memoParts_(cm) {
+  var parts = [];
+  String(cm || '').split(/\r?\n/).forEach(function (l) { l = l.trim(); if (!l) { parts.push(null); return; }
+    l.split('\t').map(function (x) { return x.trim(); }).filter(Boolean).forEach(function (t, j, all) {
+      var m = t.match(/^([^:：]{1,24}?)\s*[:：]\s*(.*)$/);
+      parts.push({ lb: m ? m[1] : t, val: m ? m[2] : null, colon: !!m, tab: all.length > 1 && j > 0 }); });
+    parts.push(null); });
+  return parts;
+}
+// 메모 하나 → 모양 한 줄(줄은 " / ", 탭 칸은 " ⇥ "). keep = memoKeep_이 고른 머리글만 「낱말」로 남기고 나머지는 가림
+function memoShape_(cm, keep) {
+  var lines = [], cur = '';
+  memoParts_(cm).forEach(function (p) {
+    if (!p) { if (cur) lines.push(cur); cur = ''; return; }
+    var k = memoKey_(p.lb), ok = keep[k] && !/\d|@/.test(k);
+    var s = (ok ? '「' + k + '」' : memoMask_(p.lb)) + (p.colon ? ': ' + memoMask_(p.val) : '');
+    cur = cur ? cur + ' ⇥ ' + s : s; });
+  if (cur) lines.push(cur);
+  return lines.slice(0, 8).join(' / ') + (lines.length > 8 ? ' / …+' + (lines.length - 8) : '');
+}
+function memoKeep_(memos) {
+  var cnt = {};
+  memos.forEach(function (m) { var seen = {};
+    memoParts_(m.cm).forEach(function (p) { if (!p) return; var k = memoKey_(p.lb); if (!k || k.length > 24 || /\d|@/.test(k) || seen[k]) return; seen[k] = 1;
+      var c = cnt[k] = cnt[k] || { n: 0, rooms: {} }; c.n++; c.rooms[m.room] = 1; }); });
+  var keep = {};
+  Object.keys(cnt).forEach(function (k) { if (cnt[k].n >= MEMO_KEEP.memos && Object.keys(cnt[k].rooms).length >= MEMO_KEEP.rooms) keep[k] = cnt[k].n; });
+  return keep;
+}
+// 대표가 누르는 함수: diagMemos() = 오늘, diagMemos('2026-12-14') = 그 날
+function diagMemos(D) {
+  D = /^\d{4}-\d{2}-\d{2}$/.test(String(D || '')) ? String(D) : kstDay_();
+  var secret = P.getProperty('SYNC_SECRET');
+  if (!secret) throw new Error('setup을 먼저 실행하세요');
+  var stays = resvStays_(D, secret);
+  if (!stays) { console.log('메모 진단: 예약표 파일을 찾지 못함'); return; }
+  var all = [], no = [];
+  [['본관', 'main'], ['신관', 'annex']].forEach(function (p) { var S = stays[p[1]]; if (!S) return;
+    Object.keys(S.rooms).forEach(function (r) { var R = S.rooms[r];
+      Object.keys(R.cells).forEach(function (k) { var c = R.cells[k]; if (c.txt || !c._cm) return;
+        var ci = CT_.stayStart(R, c), co = CT_.addDays(CT_.stayEnd(R, c), 1);
+        if (!(ci <= D && D < co)) return;
+        var g = CT_.guestOf(c._cm), m = { cm: c._cm, room: p[0] + r, ch: String(c.ch || '없음').slice(0, 12), res: !!g.resNo, ph: CT_.contactOf(c._cm).phones.length > 0 };
+        all.push(m); if (!g.name) no.push(m); }); }); });
+  var keep = memoKeep_(all), grp = {};
+  no.forEach(function (m) { var s = memoShape_(m.cm, keep), x = grp[s] = grp[s] || { n: 0, ch: {}, res: 0, ph: 0 };
+    x.n++; x.ch[m.ch] = (x.ch[m.ch] || 0) + 1; if (m.res) x.res++; if (m.ph) x.ph++; });
+  console.log('메모 진단 ' + D + ': 묵는 칸 ' + all.length + ' · 이름 찾음 ' + (all.length - no.length) + ' · 못 찾음 ' + no.length);
+  console.log('되풀이 머리글 낱말(메모 수): ' + Object.keys(keep).sort(function (a, b) { return keep[b] - keep[a]; }).slice(0, 40).map(function (k) { return k + ' ' + keep[k]; }).join(' · '));
+  Object.keys(grp).sort(function (a, b) { return grp[b].n - grp[a].n; }).slice(0, 20).forEach(function (s, i) { var x = grp[s];
+    console.log('못 찾음 모양 ' + (i + 1) + ') ' + x.n + '건 · 플랫폼 ' + Object.keys(x.ch).map(function (c) { return c + ' ' + x.ch[c]; }).join(', ') + ' · 예약번호 찾음 ' + x.res + ' · 번호 찾음 ' + x.ph + ' — ' + s); });
+}
 // ---- 예약표 연동 준비: 크기 · 시간 재기(2026-12-09, 예약표 설계 10-4) ----
 // 대표가 1번 실행 → 실행 기록에 숫자만 나옴(탭 · 줄 · 칸 수, 메모 수, 합친 칸 수, 받은 크기, 걸린 시간). 칸 값 · 메모 글은 기록하지 않는다.
 // OPS로 아무것도 보내지 않는다. 5분 실행(sync)과 따로 돈다.

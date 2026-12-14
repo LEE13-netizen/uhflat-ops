@@ -385,11 +385,13 @@ function sortByVia_(rows, S, D) {
 //     청소 칸(본관 H · 신관 G) = 객실청소 연파랑 · 재실청소 주황 · 전체재실 하늘 / 연락수단 칸 = 메신저별 색 / 발송확인 칸 = 재실 · 전체만 주황
 //     C:G(신관 C:F) = 흰 바탕(조건부 서식이 위에 칠함 — 줄이 조건부 범위(본관 107 · 신관 149행)를 넘으면 그 줄은 직접 칠함) / 그 밖(완료 · 확인 · 메모 · 연락처) = 색 없음
 //   fileId = 방금 만든 복사본(makeTick_)만. kinds = { main: [청소 종류…], annex: […] }(13행부터), vias = fillContacts_가 돌려준 연락수단 글자 · 칸
+// 2026-12-14: 색은 0~255 정수로 적고 /255 — 소수 셋째 자리(0.886 등)로 적으면 시트가 버림해 실제 청소표 색과 1 차이(226 → 225)가 났다(12/14 색 대조 본관 H · R · Q, 신관 G · N · M 대부분의 원인)
+var rgb_ = function (r, g, b) { return { red: r / 255, green: g / 255, blue: b / 255 }; };
 var PAINT = {
-  kind: { '객실청소': { red: 0.812, green: 0.886, blue: 0.953 }, '재실청소': { red: 0.969, green: 0.792, blue: 0.675 }, '전체재실': { red: 0, green: 1, blue: 1 } },
-  cond: { '당일': { red: 1, green: 1, blue: 0 }, '재실청소': { red: 0.969, green: 0.792, blue: 0.675 }, '전체재실': { red: 0, green: 1, blue: 1 } },
-  via: { '라인': { red: 0, green: 1, blue: 0 }, '문자': { red: 0.6, green: 0.6, blue: 0.6 }, '왓츠앱': { red: 0.576, green: 0.769, blue: 0.49 }, '위챗': { red: 0.635, green: 0.769, blue: 0.788 }, '카톡': { red: 1, green: 1, blue: 0 }, '아고다': { red: 0.918, green: 0.6, blue: 0.6 } },
-  sent: { red: 0.969, green: 0.792, blue: 0.675 }, white: { red: 1, green: 1, blue: 1 },
+  kind: { '객실청소': rgb_(207, 226, 243), '재실청소': rgb_(247, 202, 172), '전체재실': rgb_(0, 255, 255) },
+  cond: { '당일': rgb_(255, 255, 0), '재실청소': rgb_(247, 202, 172), '전체재실': rgb_(0, 255, 255) },
+  via: { '라인': rgb_(0, 255, 0), '문자': rgb_(153, 153, 153), '왓츠앱': rgb_(147, 196, 125), '위챗': rgb_(162, 196, 201), '카톡': rgb_(255, 255, 0), '아고다': rgb_(234, 153, 153) },
+  sent: rgb_(247, 202, 172), white: rgb_(255, 255, 255),
   tabs: { main: { title: '청소표(본관)', kind: 'H', last: 'R', white: ['C', 'D', 'E', 'F', 'G', 'N'], sent: 'R', condEnd: 107, today: 0, kindIdx: 6 },
           annex: { title: '청소표(신관)', kind: 'G', last: 'O', white: ['C', 'D', 'E', 'F'], sent: 'N', condEnd: 149 } }
 };

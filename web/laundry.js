@@ -9,7 +9,9 @@
 (function (G) {
   const OPS = G.OPS = G.OPS || {};
   const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const K3 = ["large", "small", "bed"], NAME = { large: "큰수건", small: "작은수건", bed: "침구 세트" };
+  // 2026-12-14 대표 결정 235 = 나(세탁 대조 8품목, DB 규칙 0067): 품목은 린넨 기준과 같은 8개(web/hk-linen.js ITEMS 한 곳). 이름 K3는 예전 이름 그대로 둠(app.js가 씀)
+  const H = OPS.HkLinen, K3 = H ? H.KEYS.slice() : ["large", "small", "mq", "tq", "ms", "ts", "pc", "dc"];
+  const NAME = H ? Object.assign({}, H.SH) : { large: "바스", small: "페이스", mq: "퀸 커버", tq: "퀸 토퍼 커버", ms: "싱글 커버", ts: "싱글 토퍼 커버", pc: "베개 커버", dc: "이불 커버" };
   const N = v => { const n = parseInt(v, 10); return Number.isFinite(n) && n >= 0 ? n : 0; };
   const won = n => (n == null ? "—" : (n < 0 ? "−" : "") + Math.abs(n).toLocaleString("ko-KR") + "원");
   const sgn = n => (n > 0 ? "+" + n : n < 0 ? "−" + Math.abs(n) : "0");
@@ -39,7 +41,11 @@
   // 하루 마감 기록 → 그날 OPS 걷음(직접 센 값). 칸이 없으면 null(자료 없음)
   function opsOf(snaps, d) {
     const s = (snaps || []).find(x => x && x.date === d && x.kind !== "manual" && x.hk && x.hk.rc);
-    return s ? { large: N(s.hk.rc.large), small: N(s.hk.rc.small), bed: N(s.hk.rc.bed), rooms: N(s.hk.rc.rooms) } : null;
+    if (!s) return null;
+    // 품목별 칸(it, 2026-12-13~)이 있으면 그것 · 없는 예전 마감 기록 = 수건 2품목만(예전 침구 세트는 품목을 몰라 대조에서 뺌)
+    const rc = s.hk.rc, it = rc.it || {}, o = { rooms: N(rc.rooms), old: !rc.it };
+    K3.forEach(k => { o[k] = rc.it ? N(it[k]) : k === "large" || k === "small" ? N(rc[k]) : 0; });
+    return o;
   }
   // 판마다 마지막 판 + 고친 횟수
   function latest(rows) {
@@ -50,7 +56,7 @@
   }
   // 최근 n일(어제부터) 누적: 업체를 적은 날의 품목 차이 합 · 차이 금액 합 · 안 적은 날 수
   function sumDays(L, days, today) {
-    const o = { dq: { large: 0, small: 0, bed: 0 }, amt: 0, amtN: 0, filled: 0, missing: [] };
+    const o = { dq: Object.fromEntries(K3.map(k => [k, 0])), amt: 0, amtN: 0, filled: 0, missing: [] };
     for (let i = 1; i <= days; i++) {
       const d = addDays(today, -i), r = L[d];
       if (r && r.diff_qty) { o.filled++; K3.forEach(k => { if (r.diff_qty[k] != null) o.dq[k] += r.diff_qty[k]; }); if (r.diff_amt != null) { o.amt += r.diff_amt; o.amtN++; } }
@@ -84,7 +90,7 @@
       async prices() { if (!me.ok) deny(); return load(LS_PRICE, []); },
       async savePrices(hist) {
         if (!me.ok) deny();
-        (hist || []).forEach(h => { if (!/^\d{4}-\d{2}-\d{2}$/.test(h.from || "") || !h.prices || Object.keys(h.prices).some(k => !K3.includes(k) || !(h.prices[k] >= 0))) throw korErr(new Error("단가 판")); });
+        (hist || []).forEach(h => { if (!/^\d{4}-\d{2}-\d{2}$/.test(h.from || "") || !h.prices || Object.keys(h.prices).some(k => !(K3.includes(k) || k === "bed") || !(h.prices[k] >= 0))) throw korErr(new Error("단가 판")); });
         localStorage.setItem(LS_PRICE, JSON.stringify(hist));
       },
       async add(x) {
@@ -125,23 +131,25 @@
       <p class="lwsum"><b>7일 누적 차이</b>(업체 − 우리): <span data-noi18n>${esc(sumTxt)}</span></p>
       ${c.can.write && S7.missing.length ? `<p class="lnwarn" role="status">업체 숫자를 안 적은 날 <b>${S7.missing.length}</b>일(최근 7일) — 명세를 보고 아래 칸에 적습니다.</p>` : ""}
       <p class="lwp">세탁 단가: ${priceTxt}${c.can.price && !c.priceOpen ? ` <button type="button" class="lnk" data-lwprice="1">단가 고치기</button>` : ""}</p>${pf}
-      <div class="lntw"><table class="lnt lwt"><thead><tr><th scope="col">날짜</th><th scope="col">우리(큰/작/침구)</th>${c.can.write ? K3.map(k => `<th scope="col">업체 ${NAME[k]}</th>`).join("") : `<th scope="col">업체</th>`}<th scope="col">예상 금액</th><th scope="col">결과</th>${c.can.write ? `<th scope="col"></th>` : ""}</tr></thead><tbody>${days.map(row).join("")}</tbody></table></div>
+      <div class="lntw"><table class="lnt lwt"><thead><tr><th scope="col">날짜</th><th scope="col">우리(${K3.map(k => esc(NAME[k])).join(" / ")})</th>${c.can.write ? K3.map(k => `<th scope="col">업체 ${NAME[k]}</th>`).join("") : `<th scope="col">업체</th>`}<th scope="col">예상 금액</th><th scope="col">결과</th>${c.can.write ? `<th scope="col"></th>` : ""}</tr></thead><tbody>${days.map(row).join("")}</tbody></table></div>
       <div class="lwmon"><p><b>지난달(${esc(lm)}) 월 합계</b> — 업체가 월 합계 금액만 줄 때: 우리 예상 <b data-noi18n>${won(mOps)}</b>${mr ? ` · 업체 <b data-noi18n>${won(mr.vendor_amt)}</b> · 차이(업체 − 우리) <b data-noi18n>${won(mOps == null ? null : mr.vendor_amt - mOps)}</b>${mr.edits ? ` <span class="sub">고침 ${mr.edits}회</span>` : ""}` : ""}</p>
         ${c.can.write ? `<div class="acts"><label class="tw">업체 청구 금액(원)<input type="number" inputmode="numeric" min="0" id="lwm-amt" value="${esc(val("lwm-amt", mr ? mr.vendor_amt : null))}"></label><button type="button" class="btn sm" data-lwmon="${esc(lm)}">월 합계 저장</button></div>` : ""}</div>
     </section>`;
   }
   // CSV(결정 85 · 86): 판 한 줄 = 한 판(고친 판도 모두 — 근거로 낼 수 있게). 메모 칸은 내보내지 않는다
-  const CSV_COLS = [{ k: "period", h: "날짜/달" }, { k: "rev", h: "판", num: true }, { k: "oL", h: "우리 큰수건", num: true }, { k: "oS", h: "우리 작은수건", num: true }, { k: "oB", h: "우리 침구 세트", num: true },
-    { k: "vL", h: "업체 큰수건", num: true }, { k: "vS", h: "업체 작은수건", num: true }, { k: "vB", h: "업체 침구 세트", num: true }, { k: "vAmt", h: "업체 청구 금액", num: true },
-    { k: "pL", h: "단가 큰수건", num: true }, { k: "pS", h: "단가 작은수건", num: true }, { k: "pB", h: "단가 침구 세트", num: true }, { k: "opsAmt", h: "우리 예상 금액", num: true }, { k: "diffAmt", h: "차이 금액", num: true },
-    { k: "dL", h: "차이 큰수건", num: true }, { k: "dS", h: "차이 작은수건", num: true }, { k: "dB", h: "차이 침구 세트", num: true }, { k: "writer", h: "적은 사람" }, { k: "at", h: "저장 시각" }];
+  //   2026-12-14 8품목: 품목마다 우리 · 업체 · 단가 · 차이 칸. 예전 판의 침구 세트(bed)는 "예전 침구 세트" 칸에
+  const CSV_COLS = [{ k: "period", h: "날짜/달" }, { k: "rev", h: "판", num: true }]
+    .concat(K3.map(k => ({ k: "o_" + k, h: "우리 " + NAME[k], num: true })), [{ k: "o_bed", h: "우리 예전 침구 세트", num: true }])
+    .concat(K3.map(k => ({ k: "v_" + k, h: "업체 " + NAME[k], num: true })), [{ k: "vAmt", h: "업체 청구 금액", num: true }])
+    .concat(K3.map(k => ({ k: "p_" + k, h: "단가 " + NAME[k], num: true })), [{ k: "opsAmt", h: "우리 예상 금액", num: true }, { k: "diffAmt", h: "차이 금액", num: true }])
+    .concat(K3.map(k => ({ k: "d_" + k, h: "차이 " + NAME[k], num: true })), [{ k: "writer", h: "적은 사람" }, { k: "at", h: "저장 시각" }]);
   function csvRows(rows, from, to) {
     const v = x => (x == null ? "" : x), at = t => { const d = new Date(t); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0") + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
     return (rows || []).filter(r => (r.period.length === 7 ? r.period >= from.slice(0, 7) && r.period <= to.slice(0, 7) : r.period >= from && r.period <= to))
       .sort((a, b) => (a.period < b.period ? -1 : a.period > b.period ? 1 : a.rev - b.rev))
-      .map(r => { const o = r.ops || {}, vd = r.vendor || {}, p = r.price || {}, d = r.diff_qty || {};
-        return { period: r.period, rev: r.rev, oL: v(o.large), oS: v(o.small), oB: v(o.bed), vL: v(vd.large), vS: v(vd.small), vB: v(vd.bed), vAmt: v(r.vendor_amt), pL: v(p.large), pS: v(p.small), pB: v(p.bed),
-          opsAmt: v(r.ops_amt), diffAmt: v(r.diff_amt), dL: v(d.large), dS: v(d.small), dB: v(d.bed), writer: r.by_name || "", at: r.at ? at(r.at) : "" }; });
+      .map(r => { const o = r.ops || {}, vd = r.vendor || {}, p = r.price || {}, d = r.diff_qty || {}, x = { period: r.period, rev: r.rev, o_bed: v(o.bed), vAmt: v(r.vendor_amt), opsAmt: v(r.ops_amt), diffAmt: v(r.diff_amt), writer: r.by_name || "", at: r.at ? at(r.at) : "" };
+        K3.forEach(k => { x["o_" + k] = v(o[k]); x["v_" + k] = v(vd[k]); x["p_" + k] = v(p[k]); x["d_" + k] = v(d[k]); });
+        return x; });
   }
   OPS.Laundry = { CSV_COLS, csvRows, K3, NAME, compute, priceOn, opsOf, latest, sumDays, api, card, addDays };
 })(typeof window !== "undefined" ? window : globalThis);

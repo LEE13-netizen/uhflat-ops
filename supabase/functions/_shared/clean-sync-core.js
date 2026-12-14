@@ -45,6 +45,35 @@
     return { ok: true };
   }
 
+  // 대표 결정 236 = 다(2026-12-14): 날짜 칸이 파일 이름과 다를 때(datediff) 제목만 보지 않고 내용으로 확인한다.
+  //   청소표 방별 종류 vs 같은 날 예약표 연동 값(roomDays.rooms[방].clean, gsheet_make_input)을 두 묶음(퇴실 · 입실 = 객실청소 · 준비완료 / 연박 = 재실청소 · 전체재실)으로 비교.
+  //   재실 ↔ 전체는 같은 묶음(177 · 180 · 199 넘김은 사람이 바꾸는 부분). 준비완료(198)는 예약표 쪽에서 객실청소로 나오므로 같은 묶음
+  //   (12/14 실제 청소표: 준비완료 35실이 모두 예약표 객실청소 — 빼면 84%로 맞는 청소표를 멈춤, 같은 묶음이면 99%).
+  //   분모 = 어느 한쪽이라도 "오늘 청소할 방"이라고 한 방(합집합), 분자 = 양쪽에 있고 묶음이 같은 방.
+  //   운영 실측(12/10~12/14, 방 번호 · 종류만): 같은 날 청소표 99.1~99.6%(12/14 실제 파일 99%), 어제 복사본 68.5~74.1% → 시작값 85%(며칠 보며 맞춤, 설계 메모 docs/청소표-날짜칸-내용확인-236-메모.md)
+  const CONTENT_MIN = 0.85;
+  const RESV_FRESH_MS = 2 * 3600e3;     // 예약표 마지막 성공이 이보다 오래면 비교 기준을 믿지 않는다(결정 92와 같은 방향)
+  const grpOf = k => (k === "객실청소" || k === "준비완료") ? "o" : (k === "재실청소" || k === "전체재실") ? "s" : "";
+  // sheetKinds = { 방 id: 청소 종류 }(rooms.js cleanFrom kinds) · resvRooms = { 방 id: { clean } }(gsheet_make_input rooms)
+  function contentMatch(sheetKinds, resvRooms) {
+    const a = {}, b = {};
+    Object.keys(sheetKinds || {}).forEach(id => { const g = grpOf(String(sheetKinds[id] || "")); if (g) a[id] = g; });
+    Object.keys(resvRooms || {}).forEach(id => { const g = grpOf(String(((resvRooms || {})[id] || {}).clean || "")); if (g) b[id] = g; });
+    const all = new Set(Object.keys(a).concat(Object.keys(b)));
+    let same = 0; all.forEach(id => { if (a[id] && a[id] === b[id]) same++; });
+    return { n: all.size, same, sheet: Object.keys(a).length, resv: Object.keys(b).length, rate: all.size ? same / all.size : 0 };
+  }
+  // dc = checkDate 결과(code datediff) · m = contentMatch 결과(없으면 null) · resvState = sync_state resv 줄 { last_ok_at, hold_at }
+  //   → { ok:true, warn:"datewarn", pct, msg } | { ok:false, code, msg }
+  function judgeDateDiff(dc, m, resvState, nowMs) {
+    const rs = resvState || {}, at = rs.last_ok_at ? Date.parse(rs.last_ok_at) : 0;
+    if (rs.hold_at || !at || nowMs - at > RESV_FRESH_MS || !m || !m.resv || !m.sheet)
+      return { ok: false, code: "datediff", msg: dc.msg + " — 예약표 반영이 멈춰 내용을 확인하지 못했습니다" };
+    const pct = Math.round(m.rate * 100);
+    if (m.rate >= CONTENT_MIN) return { ok: true, warn: "datewarn", pct, msg: dc.msg + " — 내용이 오늘 예약과 맞아(" + pct + "%) 반영했습니다. 날짜 칸을 고쳐 주세요" };
+    return { ok: false, code: "copied", msg: "청소표 내용이 오늘 예약과 다릅니다(일치 " + pct + "%) — 어제 청소표를 복사한 채인지 확인하세요" };
+  }
+
   // 방 하나의 청소표 값과 그 지문(FNV-1a 32비트 — 바뀌었는지 보는 용도, 보안 용도 아님)
   const fnv = s => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, "0"); };
   const reqKey = r => r ? r.from + "~" + r.to : "";
@@ -122,7 +151,7 @@
              file: { id: meta.fileId, name: meta.fileName, modified: meta.modified }, ms: meta.ms || 0, why: meta.why || "" };
   }
 
-  const API = { kstDate, kstHour, addDays, fileNameOf, driveQuery, pickFile, checkDate, diff, applyPayload, fnv, EARLY_HOUR, rootOk, boundsOf, fitRanges, PUSH_FAIL };
+  const API = { kstDate, kstHour, addDays, fileNameOf, driveQuery, pickFile, checkDate, contentMatch, judgeDateDiff, CONTENT_MIN, diff, applyPayload, fnv, EARLY_HOUR, rootOk, boundsOf, fitRanges, PUSH_FAIL };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   G.OPS = G.OPS || {}; G.OPS.CleanSyncCore = API;
 })(typeof window !== "undefined" ? window : globalThis);

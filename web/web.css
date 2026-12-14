@@ -2160,6 +2160,10 @@ table.ct tr.ctsub{display:none}.ctmo{display:none}.ctgoc{white-space:nowrap}
 .ipcard .ipck{display:inline-flex;align-items:center;gap:4px;min-height:40px;white-space:nowrap}
 .ipcard textarea{width:100%;box-sizing:border-box}
 .ipend:disabled,.wkend:disabled{opacity:.4;cursor:not-allowed}   /* 꺼진 단추가 켜진 것처럼 진하게 보이지 않게(남은 항목이 있을 때) */
+.wkend:disabled{pointer-events:none}   /* 2026-12-14 꺼진 [청소 완료]를 누르면 감싼 칸(.wkacts)이 받아 빠진 곳으로 옮긴다 */
+.wkacts,.wkwhy{cursor:pointer}
+.wkflash{animation:wkflash 1.4s ease-out 1}
+@keyframes wkflash{0%,40%{box-shadow:0 0 0 3px var(--warn,#e0a800);background-color:var(--warn-bg)}100%{box-shadow:0 0 0 0 transparent}}
 .fsm.ipm{border:0;font:inherit;font-size:15px;min-height:44px;cursor:pointer;color:#0B4F27}
 .fsm.ipm span:last-of-type{font-weight:700;color:#8A4B00}
 /* [web] 2026-12-09 세탁 대조 */

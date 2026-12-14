@@ -331,7 +331,7 @@
     prio: (date, id, cur, actor, time) => write(date, id, cur, { prio: time ? by(actor, { time }) : null }, actor, time ? "우선 준비 " + time : "우선 해제"),
     // 키핑: 퇴실 객실 진행 단계
     start: (date, id, cur, actor) => write(date, id, cur, { start: by(actor), hkAck: by(actor) }, actor, "청소 시작"),   // [web] 시작 = 새 내용도 본 것
-    cleaned: (date, id, cur, actor, snap) => write(date, id, cur, { cleaned: by(actor, Object.assign(doneSnap(snap), lnSnap(snap), rcSnap(snap), lncSnap(snap))) }, actor, "청소 끝·인스펙 대기" + lnLog(snap)),
+    cleaned: (date, id, cur, actor, snap) => write(date, id, cur, { cleaned: by(actor, Object.assign(doneSnap(snap), lnSnap(snap), rcSnap(snap), lncSnap(snap), dirtySnap(snap))) }, actor, "청소 끝·인스펙 대기" + (dirtySnap(snap).dirty ? " · 더티룸" : "") + lnLog(snap)),   // [web] 2026-12-14 결정 231: 퇴실 더티룸 = 청소 끝 도장
     // [web] 2026-12-14 대표 결정 234 = 가 [린넨 추가 기입]: 정비 중 린넨을 더 갈았을 때 키핑 전원(메이드 · 하우스맨 · 부서장)이 그 방에 더 적는다.
     //   한 줄 = 교체한 수(걷은 수 = 넣은 수) 8품목. 앞에 덧붙이기만(최근 20줄), 누가 · 언제 남음. 청소 단계 칸이 아니라 0053 · 0059 담당 검사 밖 — DB 변경 없음
     lnAdd: (date, id, cur, actor, v) => {
@@ -356,10 +356,13 @@
     // [web] 2026-11-30 시설 업무가 열린 채 입실 가능으로 바꾼 사유(객실 기록에 남김). tasks = 그때 열려 있던 시설 업무 id
     defectOk: (date, id, cur, actor, why, tasks) => write(date, id, cur, { defectOk: by(actor, { why: clean(why, 120), tasks: (tasks || []).slice(0, 10) }) }, actor, "하자 있는 채 입실 가능 — 사유: " + clean(why, 120)),
     // [web] 2026-12-08 완료 뒤에 더티룸 표시를 고침(빠뜨림 · 잘못 누름). 완료 도장은 그대로 두고 dirty 칸만 켜고 끈다. 이력 한 줄
+    //   [web] 2026-12-14 결정 231: 퇴실 방은 청소 끝 도장(cleaned)에 남긴다 — 청소 끝이 있으면 그 도장, 없으면 완료 도장. 끌 때는 두 도장 모두에서 지운다(예전 재실 기록 포함)
     setDirty: (date, id, cur, actor, on) => {
-      if (!cur || !cur.done) throw new Error("청소 완료 뒤에만 더티룸 표시를 고칠 수 있습니다.");
-      const d = Object.assign({}, cur.done); if (on) d.dirty = true; else delete d.dirty;
-      return write(date, id, cur, { done: d }, actor, on ? "더티룸 표시" : "더티룸 표시 취소");
+      if (!cur || !(cur.done || cur.cleaned)) throw new Error("청소 완료 뒤에만 더티룸 표시를 고칠 수 있습니다.");
+      const p = {};
+      ["cleaned", "done"].forEach(k => { if (!cur[k]) return; const d = Object.assign({}, cur[k]); delete d.dirty; p[k] = d; });
+      if (on) p[cur.cleaned ? "cleaned" : "done"].dirty = true;
+      return write(date, id, cur, p, actor, on ? "더티룸 표시" : "더티룸 표시 취소");
     },
     // [web] 2026-12-09 인스펙만 남기기(완료 도장 없이): 시설 문제가 열려 있어 입실 가능을 못 누르는 퇴실 방 · 문제 하나 취소(144)
     // [web] 2026-12-12 대표 결정 217(퇴실 [인스펙 완료] = 키핑 부서장 · 하우스맨): 룸메이드가 청소하며 체크한 결과는 inspM 칸(인스펙 대기). 최종 인스펙(insp)은 부서장 · 하우스맨이 이 목록을 보고 남긴다. DB 변경 없음(0021 · 0053 막지 않는 칸)

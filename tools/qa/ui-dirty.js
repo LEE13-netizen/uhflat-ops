@@ -1,11 +1,11 @@
 // 2026-12-08 [더티룸] 표시(대표 결정 43 · 49 = 가 + "신관도 더티룸" → 본관 · 신관, docs/키핑정산-더티룸-설계.md 1-3) — DB 변경 없음
-//   저장 = 완료 도장 done.dirty === true(정산 #167이 이 키를 읽음). 재실 방만. 더티룸일 때만 1번 더 누름, 다시 누르면 꺼짐
-//   ① 전체 화면: 재실 줄에 [더티룸] · 퇴실 줄에는 없음
-//   ② [더티룸] → 켜짐(aria-pressed) · 아직 저장 안 함 → [청소 완료] → done.dirty = true · 이력 "청소 완료 · 더티룸"
-//   ③ 켰다가 다시 누르면 꺼짐 → 완료해도 dirty 칸 없음
-//   ④ 완료된 줄에서 고치기(키핑 시험판 = 고칠 수 있음): 켜기 → done.dirty = true, 끄기 → 칸 없어짐, 완료 시각 · 린넨 도장은 그대로 · 이력 두 줄
-//   ⑤ 룸메이드 단순 화면(휴대폰): 재실 카드에 [더티룸](44px 이상) → 켜고 [청소 완료] → dirty 저장 · 일반 직원은 완료된 방 표시를 못 고침(서버 아닌 화면 규칙)
-//   ⑥ 신관 재실 방에도 [더티룸]
+// 2026-12-14 대표 결정 231(①가 · ②가 · ③가): 재실(연박) [더티룸]은 없애고, 퇴실 정비에서 메이드가 [청소 완료](청소 끝) 때 체크한다
+//   저장 = 청소 끝 도장 cleaned.dirty === true(정산 settle/clean-calc.js가 done.dirty · cleaned.dirty 둘 다 읽음). 더티룸일 때만 1번 더 누름, 다시 누르면 꺼짐
+//   ① 전체 화면: 청소 중인 퇴실 줄에 [더티룸] · 재실 줄 · 아직 시작 안 한 퇴실 줄에는 없음
+//   ② [더티룸] → 켜짐(aria-pressed) · 아직 저장 안 함 → [청소 끝 → 인스펙 대기] → cleaned.dirty = true · 이력 "청소 끝·인스펙 대기 · 더티룸"
+//   ③ 켰다가 다시 누르면 꺼짐 → 청소 끝 해도 dirty 칸 없음
+//   ④ 청소 끝 뒤에 고치기(키핑 시험판 = 고칠 수 있음): 켜기 → cleaned.dirty = true, 끄기 → 칸 없어짐, 청소 끝 시각 그대로 · 이력 두 줄
+//   ⑤ 룸메이드 단순 화면(휴대폰): 청소 중 퇴실 카드에 [더티룸](44px 이상) → 켜고 [✔ 끝] → cleaned.dirty 저장 · 일반 직원은 끝낸 방 표시를 못 고침 · 재실 카드에는 없음
 //   시험 자료는 지어낸 값
 const { open, chromium, go } = require('./ui-common.js');
 const D = '2026-12-02';
@@ -23,57 +23,52 @@ const prep = (page, steps) => page.evaluate(async ([D, steps]) => {
   window.__guardRole = '';
 }, [D, steps]);
 const btnOf = (page, id) => page.evaluate(id => { const b = document.querySelector(`[data-hkdirty="${id}"]`); return b ? { on: b.getAttribute('aria-pressed'), t: b.textContent.trim(), h: Math.round(b.getBoundingClientRect().height) } : null; }, id);
+const logOf = d => (d && d.log || []).map(x => x.what || x.t || x.text || JSON.stringify(x)).join(' | ');
 const REQ = { from: '11:00', to: '13:00', kinds: ['정비'], memo: '' };
 (async () => {
   const b = await chromium.launch();
   const { page, log } = await open(b, { role: 'hk', time: D + 'T13:00:00+09:00' });
   const info = await page.evaluate(D => { const r = (JSON.parse(localStorage.getItem('opsFrame:v1:roomDays') || '{}')[D] || {}).rooms || {}; return { out: Object.keys(r).filter(k => /퇴실/.test(r[k].stay)).sort(), stay: Object.keys(r).filter(k => r[k].stay === '연박').sort() }; }, D);
-  const ms = info.stay.filter(x => x.startsWith('main-')), [S1, S2, S3, S4] = ms, O1 = info.out.find(x => x.startsWith('main-')), A1 = info.stay.find(x => x.startsWith('annex-'));
-  rec('⓪ 시험 자료: 본관 재실 4 · 본관 퇴실 1 · 신관 재실 1', !!(S1 && S2 && S3 && S4 && O1 && A1), [S1, S2, S3, S4, O1, A1].join(','));
-  await prep(page, [['FO', 'request', S1, REQ], ['FO', 'request', S2, REQ], ['FO', 'request', S3, REQ], ['FO', 'request', S4, REQ], ['FO', 'request', A1, REQ], ['FO', 'checkout', O1], ['HK', 'start', O1]]);
+  const mo = info.out.filter(x => x.startsWith('main-')), [O1, O2, O3, O4] = mo.concat(info.out.filter(x => !x.startsWith('main-'))), S1 = info.stay.find(x => x.startsWith('main-'));
+  rec('⓪ 시험 자료: 퇴실 4 · 재실 1', !!(O1 && O2 && O3 && O4 && S1), [O1, O2, O3, O4, S1].join(','));
+  await prep(page, [['FO', 'request', S1, REQ], ['FO', 'checkout', O1], ['HK', 'start', O1], ['FO', 'checkout', O2], ['HK', 'start', O2], ['FO', 'checkout', O3], ['HK', 'start', O3], ['FO', 'checkout', O4]]);
   await page.reload(); await page.waitForTimeout(900); await closeDlg(page);
   await go(page, 'svc'); await page.waitForTimeout(700);
 
   // ①
-  const b1 = await btnOf(page, S1), bo = await btnOf(page, O1);
-  rec('① 재실 줄에 [더티룸](꺼짐) · 퇴실 줄에는 없음', b1 && b1.on === 'false' && b1.t === '더티룸' && !bo, JSON.stringify({ b1, bo }));
+  const b1 = await btnOf(page, O1), bs = await btnOf(page, S1), b4 = await btnOf(page, O4);
+  rec('① 청소 중인 퇴실 줄에 [더티룸](꺼짐) · 재실 줄 · 시작 전 퇴실 줄에는 없음(결정 231 ①)', b1 && b1.on === 'false' && b1.t === '더티룸' && !bs && !b4, JSON.stringify({ b1, bs, b4 }));
 
   // ②
-  await page.locator(`[data-hkdirty="${S1}"]`).click(); await page.waitForTimeout(400);
-  const b2 = await btnOf(page, S1); let d = await svcDoc(page, S1);
-  rec('②-1 [더티룸] 1번 → 켜짐("✓ 더티룸") · 아직 저장 안 함(완료와 함께 저장)', b2 && b2.on === 'true' && /✓ 더티룸/.test(b2.t) && !(d && d.done), JSON.stringify(b2));
-  await page.locator(`.srow [data-svc="done"][data-id="${S1}"]`).click(); await page.waitForTimeout(600);
-  d = await svcDoc(page, S1);
-  const lg = (d && d.log || []).map(x => x.what || x.t || x.text || JSON.stringify(x)).join(' | ');
-  rec('②-2 [청소 완료] → done.dirty === true · 이력에 "청소 완료 · 더티룸"', d && d.done && d.done.dirty === true && /청소 완료 · 더티룸/.test(lg), `${JSON.stringify(d && d.done)} / ${lg.slice(0, 120)}`);
+  await page.locator(`[data-hkdirty="${O1}"]`).click(); await page.waitForTimeout(400);
+  const b2 = await btnOf(page, O1); let d = await svcDoc(page, O1);
+  rec('②-1 [더티룸] 1번 → 켜짐("✓ 더티룸") · 아직 저장 안 함(청소 끝과 함께 저장)', b2 && b2.on === 'true' && /✓ 더티룸/.test(b2.t) && !(d && d.cleaned), JSON.stringify(b2));
+  await page.locator(`.srow [data-svc="cleaned"][data-id="${O1}"]`).click(); await page.waitForTimeout(600); await closeDlg(page);
+  d = await svcDoc(page, O1);
+  rec('②-2 [청소 끝 → 인스펙 대기] → cleaned.dirty === true · 이력 "청소 끝·인스펙 대기 · 더티룸" · 완료 도장은 아직 없음', d && d.cleaned && d.cleaned.dirty === true && !d.done && /청소 끝·인스펙 대기 · 더티룸/.test(logOf(d)), `${JSON.stringify(d && d.cleaned)} / ${logOf(d).slice(0, 120)}`);
 
   // ③
-  await page.locator(`[data-hkdirty="${S2}"]`).click(); await page.waitForTimeout(300);
-  await page.locator(`[data-hkdirty="${S2}"]`).click(); await page.waitForTimeout(300);
-  const b3 = await btnOf(page, S2);
-  await page.locator(`.srow [data-svc="done"][data-id="${S2}"]`).click(); await page.waitForTimeout(600);
-  d = await svcDoc(page, S2);
-  rec('③ 켰다가 다시 누르면 꺼짐 → 완료해도 dirty 칸 없음', b3 && b3.on === 'false' && d && d.done && !('dirty' in d.done), JSON.stringify(d && d.done).slice(0, 160));
+  await page.locator(`[data-hkdirty="${O2}"]`).click(); await page.waitForTimeout(300);
+  await page.locator(`[data-hkdirty="${O2}"]`).click(); await page.waitForTimeout(300);
+  const b3 = await btnOf(page, O2);
+  await page.locator(`.srow [data-svc="cleaned"][data-id="${O2}"]`).click(); await page.waitForTimeout(600); await closeDlg(page);
+  d = await svcDoc(page, O2);
+  rec('③ 켰다가 다시 누르면 꺼짐 → 청소 끝 해도 dirty 칸 없음', b3 && b3.on === 'false' && d && d.cleaned && !('dirty' in d.cleaned), JSON.stringify(d && d.cleaned).slice(0, 160));
 
-  // ④ 완료된 줄에서 고치기
-  const before = await svcDoc(page, S3);
-  await page.locator(`.srow [data-svc="done"][data-id="${S3}"]`).click(); await page.waitForTimeout(600);
-  const d0 = await svcDoc(page, S3);
-  const openDone = () => page.evaluate(id => { const b = document.querySelector(`.donerow [data-hkdirty="${id}"]`); let e = b; while (e) { if (e.tagName === 'DETAILS') e.open = true; e = e.parentElement; } }, S3);   // 완료 목록은 접혀 있다
-  await openDone(); await page.waitForTimeout(200);
-  const fix = page.locator(`.donerow [data-hkdirty="${S3}"]`);
+  // ④ 청소 끝 뒤에 고치기
+  await page.locator(`.srow [data-svc="cleaned"][data-id="${O3}"]`).click(); await page.waitForTimeout(600); await closeDlg(page);
+  const d0 = await svcDoc(page, O3);
+  const fix = page.locator(`.srow [data-hkdirty="${O3}"]`);
   const hasFix = await fix.count();
-  if (hasFix) { await fix.click(); await page.waitForTimeout(600); }
-  const d1 = await svcDoc(page, S3);
-  rec('④-1 완료된 줄의 [더티룸] → done.dirty = true · 완료 시각 · 나머지 도장 칸 그대로', !before || !before.done ? (hasFix && d1.done.dirty === true && d1.done.at === d0.done.at && d1.done.kind === d0.done.kind) : false, `${hasFix} ${JSON.stringify(d1 && d1.done).slice(0, 160)}`);
-  if (hasFix) { await openDone(); await page.waitForTimeout(200); await page.locator(`.donerow [data-hkdirty="${S3}"]`).click(); await page.waitForTimeout(600); }
-  const d2 = await svcDoc(page, S3), lg2 = (d2 && d2.log || []).map(x => x.what || x.t || x.text || JSON.stringify(x)).join(' | ');
-  rec('④-2 다시 누르면 취소 → dirty 칸 없어짐 · 이력 "더티룸 표시" · "더티룸 표시 취소"', d2 && d2.done && !('dirty' in d2.done) && /더티룸 표시 취소/.test(lg2) && /더티룸 표시(?! 취소)/.test(lg2), lg2.slice(0, 200));
-
-  // ⑥ 신관
-  const pa = await page.evaluate(() => { const s = document.getElementById('svcB') || document.querySelector('[data-svcb="annex"],[data-rb="annex"]'); return !!s; });
-  const a1 = await page.evaluate(id => { window.__ob = window.OPS.HkLinen.dirtyBtn(id, false); return /data-hkdirty/.test(window.__ob); }, A1);
-  rec('⑥ 신관 재실 방에도 같은 단추(동 구분 없음 — 재실이면 보임)', a1, `${pa}`);
+  if (hasFix) { await fix.first().click(); await page.waitForTimeout(600); }
+  const d1 = await svcDoc(page, O3);
+  rec('④-1 청소 끝 뒤 줄의 [더티룸] → cleaned.dirty = true · 청소 끝 시각 · 나머지 칸 그대로', hasFix && d1.cleaned.dirty === true && d1.cleaned.at === d0.cleaned.at && d1.cleaned.kind === d0.cleaned.kind, `${hasFix} ${JSON.stringify(d1 && d1.cleaned).slice(0, 160)}`);
+  if (hasFix) { await page.locator(`.srow [data-hkdirty="${O3}"]`).first().click(); await page.waitForTimeout(600); }
+  const d2 = await svcDoc(page, O3), lg2 = logOf(d2);
+  rec('④-2 다시 누르면 취소 → dirty 칸 없어짐 · 이력 "더티룸 표시" · "더티룸 표시 취소"', d2 && d2.cleaned && !('dirty' in d2.cleaned) && /더티룸 표시 취소/.test(lg2) && /더티룸 표시(?! 취소)/.test(lg2), lg2.slice(0, 200));
+  // ④-3 순수 계산: 예전 재실 기록(done.dirty)도 더티룸으로 읽음
+  const legacy = await page.evaluate(() => { const H = window.OPS.HkLinen; return H.isDirty({ done: { dirty: true } }) && H.isDirty({ cleaned: { dirty: true } }) && !H.isDirty({ cleaned: {} }); });
+  rec('④-3 더티룸 판정 = 완료 도장(예전 재실 기록) 또는 청소 끝 도장', legacy, '');
 
   // ⑤ 룸메이드 단순 화면
   const m = await open(b, { role: 'hk', mobile: true, time: D + 'T13:00:00+09:00' });
@@ -86,25 +81,25 @@ const REQ = { from: '11:00', to: '13:00', kinds: ['정비'], memo: '' };
     window.OPS.Auth = { kind: 'personal', dept: 'HK', role: 'staff', owner: false, head: false, lead: false, admin: false, allowed: ['HK'], uid: 'u-c', name: '박하나', title: '룸메이드', lock() {} };
     const n = document.getElementById('myName'); if (n) n.value = '박하나';
   });
-  await prep(p2, [['FO', 'request', S4, REQ], ['HK', 'setAsg', S4, '박하나', 'u-c']]);   // 휴대폰은 새 브라우저 환경이라 요청부터 다시
+  await prep(p2, [['FO', 'request', S1, REQ], ['HK', 'setAsg', S1, '박하나', 'u-c'], ['FO', 'checkout', O4], ['HK', 'setAsg', O4, '박하나', 'u-c'], ['HK', 'start', O4]]);   // 휴대폰은 새 브라우저 환경이라 처음부터
   await p2.evaluate(async () => { const g = window.__guardRole; window.__guardRole = 'MG'; await window.OPS.Store.set('ooo', 'zz-0', { on: false, roomId: 'zz-0', at: Date.now() }); window.__guardRole = g || ''; });
   await p2.waitForTimeout(600); await closeDlg(p2);
-  const st0 = p2.locator('#fsView .fsduty [data-duty="start"][data-dutyb="main"]');
-  if (await st0.count()) { await st0.click(); await p2.waitForTimeout(800); await closeDlg(p2); }
-  const fb = await p2.evaluate(id => { const r = document.querySelector(`[data-fsrow="${id}"]`), b = r && r.querySelector('[data-hkdirty]'); return { fs: document.body.classList.contains('fsimple'), row: !!r, b: b ? Math.round(b.getBoundingClientRect().height) : 0, over: document.documentElement.scrollWidth - innerWidth }; }, S4);
-  rec('⑤-1 단순 화면(휴대폰): 내 재실 카드에 [더티룸](44px 이상) · 가로 넘침 없음', fb.fs && fb.row && fb.b >= 44 && fb.over <= 1, JSON.stringify(fb));
+  const st0 = p2.locator('#fsView .fsduty [data-duty="start"]');
+  if (await st0.count()) { await st0.first().click(); await p2.waitForTimeout(800); await closeDlg(p2); }
+  const fb = await p2.evaluate(([o, s]) => { const r = document.querySelector(`[data-fsrow="${o}"]`), b = r && r.querySelector('[data-hkdirty]'), rs = document.querySelector(`[data-fsrow="${s}"]`); return { fs: document.body.classList.contains('fsimple'), row: !!r, b: b ? Math.round(b.getBoundingClientRect().height) : 0, stay: !!rs, stayBtn: !!(rs && rs.querySelector('[data-hkdirty]')), over: document.documentElement.scrollWidth - innerWidth }; }, [O4, S1]);
+  rec('⑤-1 단순 화면(휴대폰): 청소 중 퇴실 카드에 [더티룸](44px 이상) · 재실 카드에는 없음 · 가로 넘침 없음', fb.fs && fb.row && fb.b >= 44 && !fb.stayBtn && fb.over <= 1, JSON.stringify(fb));
   if (fb.row) {
-    await p2.locator(`[data-fsrow="${S4}"] [data-hkdirty]`).click(); await p2.waitForTimeout(400);
-    await p2.locator(`[data-fsrow="${S4}"] [data-svc="done"]`).click(); await p2.waitForTimeout(900); await closeDlg(p2);
+    await p2.locator(`[data-fsrow="${O4}"] [data-hkdirty]`).click(); await p2.waitForTimeout(400);
+    await p2.locator(`[data-fsrow="${O4}"] [data-svc="cleaned"]`).click(); await p2.waitForTimeout(900); await closeDlg(p2);
   }
-  d = await svcDoc(p2, S4);
-  rec('⑤-2 [더티룸] → [청소 완료] → done.dirty === true(누름 +1은 더티룸일 때만)', d && d.done && d.done.dirty === true, JSON.stringify(d && d.done).slice(0, 160));
-  await p2.evaluate(id => { const b = document.createElement('button'); b.dataset.hkdirty = id; document.body.appendChild(b); b.click(); }, S4); await p2.waitForTimeout(500);
-  d = await svcDoc(p2, S4);
-  rec('⑤-3 일반 직원은 완료한 방의 더티룸 표시를 못 고침(그대로 true)', d && d.done && d.done.dirty === true, JSON.stringify(d && d.done && d.done.dirty));
+  d = await svcDoc(p2, O4);
+  rec('⑤-2 [더티룸] → [✔ 끝] → cleaned.dirty === true(누름 +1은 더티룸일 때만)', d && d.cleaned && d.cleaned.dirty === true, JSON.stringify(d && d.cleaned).slice(0, 160));
+  await p2.evaluate(id => { const b = document.createElement('button'); b.dataset.hkdirty = id; document.body.appendChild(b); b.click(); }, O4); await p2.waitForTimeout(500);
+  d = await svcDoc(p2, O4);
+  rec('⑤-3 일반 직원은 청소 끝낸 방의 더티룸 표시를 못 고침(그대로 true)', d && d.cleaned && d.cleaned.dirty === true, JSON.stringify(d && d.cleaned && d.cleaned.dirty));
 
   const E = errs(log).concat(errs(m.log));
-  rec('⑦ 화면 오류 없음', !E.length, E.join(' | '));
+  rec('⑥ 화면 오류 없음', !E.length, E.join(' | '));
   await b.close();
   console.log(R.every(Boolean) ? 'ALL PASS' : 'SOME FAIL');
   process.exit(R.every(Boolean) ? 0 : 1);

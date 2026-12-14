@@ -2992,6 +2992,7 @@
       const C = st.lnCnt, H = OPS.HkLinen, redraw = () => { if (st.work) workDraw(); else $("dlgBody").innerHTML = H.countDlg(C); };
       const pc = t.closest("[data-lnc]"); if (pc) { const [w, k, v] = pc.dataset.lnc.split("."); C[w][k] = +v; redraw(); return; }
       const na = t.closest("[data-lncna]"); if (na) { const k = na.dataset.lncna.split(".")[1]; C.want[k] = true; redraw(); return; }
+      if (t.closest("[data-lncnaopen]")) { C.naOpen = true; redraw(); return; }   // 2026-12-14 접은 "해당 없음" 품목 펼치기
       const sm = t.closest("[data-lncsame]"); if (sm) { C.same = sm.dataset.lncsame === "1"; if (!C.same) C.diff = true; redraw(); return; }
       if (t.closest("[data-lncdiff]")) { C.diff = true; redraw(); return; }   // 2026-12-13 청소 기록 화면: 넣은 수 숫자 칸 펼치기
       if (t.closest("[data-lncok]")) { const v = H.countVal(C); (st.lnIn || (st.lnIn = {}))[C.id] = v; const id = C.id, act = C.svcAct; st.lnCnt = null; $("dlg").close(); svcAct(act, id); return; }
@@ -3239,6 +3240,9 @@
   }
   async function inspAns(itemId, a) {
     const D = st.insp, c = inspCfg(), x = c.items.find(y => y.id === itemId); if (!D || !x || D.busy) return;
+    const allDone = () => OPS.HkInsp.progress(c, OPS.HkInsp.itemsFor(c, D.kind), D.ans).done, was = allDone();
+    // 2026-12-14 청소 기록 화면(재실 · 퇴실 청소 단계): 인스펙 마지막 항목을 누르면 ② 수건 · 린넨으로 옮긴다
+    const toLinen = () => { if (st.work && st.insp === D && !was && allDone() && st.lnCnt && OPS.HkLinen.countWhy(st.lnCnt)) workFlash(document.querySelector("#dlgBody .wkln")); };
     const cur = D.ans[itemId] || {}; if (cur.busy) return;
     const zoneDone = () => { const z = OPS.HkInsp.progress(c, OPS.HkInsp.itemsFor(c, D.kind, D.phase === "pre" ? "pre" : undefined), D.ans).zones.find(v => v.id === x.z); return !!z && z.n === z.total; };
     if (a === "ok") {
@@ -3248,9 +3252,9 @@
     } else {
       if (cur.a === "bad") return;
       D.ans[itemId] = { a: "bad" }; D.open = x.z;
-      if (x.to === "fm") { await inspFm(itemId); if (st.insp === D && zoneDone()) { D.open = ""; inspDraw(); } return; }
+      if (x.to === "fm") { await inspFm(itemId); if (st.insp === D && zoneDone()) { D.open = ""; inspDraw(); } toLinen(); return; }
     }
-    inspKeep(D); inspDraw();
+    inspKeep(D); inspDraw(); toLinen();
   }
   // 분실물 [등록]: 지금의 「👜 분실물 발견」과 같은 기록(객실 · 날짜 · 발견자 자동, 보관 위치 기본값)
   async function inspLost(itemId) {
@@ -3332,6 +3336,22 @@
     if (out) return W.phase === "insp" ? iw : lw;
     return iw || lw;
   }
+  // [web] 2026-12-14 대표 지적 "인스펙 이후 청소완료가 아예 안 눌림": 꺼진 [청소 완료]를 누르면 아무 반응이 없었고, 누를 줄(수건)이 화면 밖이었다
+  //   → 빠진 첫 곳(안 누른 인스펙 항목 · 할 일이 남은 문제 항목 · 안 누른 린넨 줄 · [회수와 같음])으로 옮기고 노랗게 잠깐 표시
+  function workFlash(el) { if (!el) return; el.scrollIntoView({ block: "center", behavior: "smooth" }); el.classList.remove("wkflash"); void el.offsetWidth; el.classList.add("wkflash"); setTimeout(() => el.classList.remove("wkflash"), 1600); }
+  function workGo() {
+    const W = st.work; if (!W || W.busy || !workWhy()) return;
+    const c = inspCfg(), D = st.insp, out = W.type === "out", H = OPS.HkInsp;
+    const iw = D && (!out || W.phase === "insp") ? H.blockWhy(c, H.itemsFor(c, D.kind), D.ans) : "";
+    if (iw) {
+      const P = H.progress(c, H.itemsFor(c, D.kind), D.ans);
+      if (!P.done && P.next) { D.open = P.next; workDraw(); workFlash([...document.querySelectorAll("#dlgBody .ipz.open .ipr")].find(r => !r.classList.contains("ok") && !r.classList.contains("bad"))); return; }
+      const bad = H.itemsFor(c, D.kind).find(x => D.ans[x.id] && D.ans[x.id].a === "bad" && !D.ans[x.id].ref && x.to !== "hk" && !(x.to === "note" && D.ans[x.id].note));
+      if (bad) { D.open = bad.z; workDraw(); workFlash(document.querySelector(`#dlgBody [data-iprow="${CSS.escape(bad.id)}"]`)); }
+      return;
+    }
+    workFlash(document.querySelector("#dlgBody .wkln .lncr.need") || document.querySelector("#dlgBody .wkln [data-lncsame=\"1\"]") || document.querySelector("#dlgBody .wkln"));
+  }
   function workDraw() {
     const W = st.work; if (!W) return;
     const b = $("dlgBody"), sc = b.scrollTop, ae = document.activeElement, nk = ae && ae.dataset ? ae.dataset.inspnote : "";
@@ -3352,7 +3372,7 @@
       <section class="wksec wkln${ip || (st.lnCnt && !lw0) ? " fin" : ""}"><h4>② 수건 · 린넨${!ip && st.lnCnt ? ` <span class="ipc">${lw0 ? "세는 중" : "✔ 다 셈"}</span>` : ""}</h4>${lnSec}</section>
       ${D && D.fmOpen && out ? `<p class="sub hint">끝나지 않은 시설 업무 <b data-noi18n>${D.fmOpen}</b>건 — 입실 가능은 부서장이 확인합니다.</p>` : ""}
       ${out && !ip && OPS.HkLinen ? `<p class="sub wkdirty">${OPS.HkLinen.dirtyBtn(W.id, !!(st.dirtyPick || {})[W.id])} <span>아주 더러운 방(더티룸)일 때만 · 청소 정산에 배달 1이 더해집니다</span></p>` : ""}
-      <div class="acts dacts"><button type="button" class="btn main wkend" data-workend="1"${why || W.busy ? " disabled" : ""}>${end}</button></div>
+      <div class="acts dacts wkacts"><button type="button" class="btn main wkend" data-workend="1"${why || W.busy ? " disabled" : ""}>${end}</button></div>
       <p class="sub hint wkwhy" role="status">${why ? esc(why) + (whyZ ? ` — <span data-noi18n>${esc(whyZ.name)}</span>` : "") : "모두 기록했습니다."}</p>`;
     b.scrollTop = sc;
     if (nk) { const el = b.querySelector(`[data-inspnote="${CSS.escape(nk)}"]`); if (el) { el.focus(); try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) {} } }
@@ -3573,6 +3593,7 @@
     const op = t.closest("[data-insp]"); if (op) { e.stopPropagation(); inspOpen(op.dataset.insp); return; }
     const wk = t.closest("[data-work]"); if (wk) { e.stopPropagation(); workOpen(wk.dataset.work); return; }   // 2026-12-12 청소 작업 화면 다시 열기
     if (st.work && t.closest("[data-workend]")) { workEnd(); return; }
+    if (st.work && t.closest(".wkacts, .wkwhy")) { workGo(); return; }   // 2026-12-14 꺼진 [청소 완료](누름이 통과함) · 안내 줄을 누르면 빠진 곳으로
     const fo0 = t.closest("[data-inspfin]"); if (fo0) { inspFinOpen(fo0.dataset.inspfin); return; }
     if (t.closest("[data-inspfinok]")) { inspFinSave(t.closest("[data-inspfinok]")); return; }
     const vw = t.closest("[data-inspview]"); if (vw) { const [rid, date] = vw.dataset.inspview.split("|"); inspView(rid, date); return; }

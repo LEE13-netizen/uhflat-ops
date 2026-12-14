@@ -80,7 +80,12 @@ const PASTE = ['가짜 현관 확인', '가짜 이전 손님 물건 유무 (청�
   rec('①-2d 다른 수로 고치면 다시 한 줄 · [다르게 넣었음 ▸] → 넣은 수 숫자 칸이 펼쳐짐', ly.rcLarge === '0,1,2,3,4,5,6,7+' && ly.ln > 0 && ly.diff === 0, JSON.stringify(ly));
   await ans('ok', '가짜 현관 확인'); await ans('ok', '가짜 수건 채움');
   g = await dlg(P);
-  rec('①-3 인스펙을 다 눌러도 수건을 안 세면 꺼짐("걷은 … 모두 누르세요")', g.dis === true && /걷은/.test(g.why), g.why);
+  rec('①-3 인스펙을 다 눌러도 수건을 안 세면 꺼짐("걷은 수를 누르세요: 품목 이름")', g.dis === true && /걷은 수를 누르세요: .*타월/.test(g.why), g.why);
+  // 2026-12-14 대표 지적 "인스펙 이후 청소완료가 아예 안 눌림": 꺼진 [청소 완료]를 누르면 빠진 첫 줄로 옮기고 노랗게 표시(전에는 무반응)
+  await P.evaluate(() => { const d = document.getElementById('dlg'); d.scrollTop = 0; });
+  await P.locator('#dlg .wkacts').click({ position: { x: 20, y: 10 } }); await P.waitForTimeout(700);
+  const fl = await P.evaluate(() => { const e = document.querySelector('#dlg .lncr.wkflash, #dlg [data-lncsame].wkflash'), r = e && e.getBoundingClientRect(); return e ? { need: e.matches('.lncr.need, [data-lncsame]'), vis: r.top >= 0 && r.bottom <= innerHeight } : null; });
+  rec('①-3b 꺼진 [✔ 청소 완료]를 누르면 → 빠진 린넨 줄로 옮겨 노랗게 표시(저장은 안 됨)', !!fl && fl.need && fl.vis && !((await svcDoc(P, S1)) || {}).done, JSON.stringify(fl));
   await tap(P, '[data-lnc="rc.large.2"]'); await tap(P, '[data-lnc="rc.small.2"]');
   // ② 닫았다 다시 열기
   await closeDlg(P); await P.waitForTimeout(300);
@@ -91,7 +96,7 @@ const PASTE = ['가짜 현관 확인', '가짜 이전 손님 물건 유무 (청�
   g = await dlg(P);
   rec('②-2 다시 열면 센 수건(큰 2 · 작은 2)과 누른 인스펙 답이 그대로', kept.includes('rc.large.2') && kept.includes('rc.small.2') && /2 \/ 2/.test(g.secs[0]), `${kept.join(',')} · ${g.secs[0]}`);
   // 2026-12-13 8품목: 침구는 6품목(타입별 표가 없는 방 = 침구가 들어가는 청소면 6줄 모두 셈)
-  for (const k of ['mq', 'tq', 'ms', 'ts', 'pc', 'dc']) if (!(await P.locator(`[data-lncna="rc.${k}"]`).count())) await tap(P, `[data-lnc="rc.${k}.0"]`);
+  for (const k of ['mq', 'tq', 'ms', 'ts', 'pc', 'dc']) if (await P.locator(`[data-lnc="rc.${k}.0"]`).count()) await tap(P, `[data-lnc="rc.${k}.0"]`);   // 해당 없는 품목은 한 줄로 접힘(2026-12-14)
   await tap(P, '[data-lncsame="1"]');
   g = await dlg(P);
   rec('②-3 다 채우면 [✔ 청소 완료] 켜짐 · "모두 기록했습니다"', g.dis === false && /모두 기록했습니다/.test(g.why), `${g.end} · ${g.why}`);

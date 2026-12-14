@@ -196,18 +196,21 @@ function testContacts() {
 //   자동 생성 파일 = 「자동 생성 시험 YYYY-MM-DD」(날짜는 이름에서) 또는 「01:00 기준 청소표 자동제작 test.ver」(2026-12-12 대표 결정 220 — 날짜는 만든 시각에서,
 //   makeTick_과 같은 식: 만든 시각 + 2시간 + 1일의 날짜). 실제 파일은 그 날짜 이름 중 자동 생성 파일보다 이틀 넘게 앞서 만든 것(지난해 같은 날짜)은 뺀다.
 var TESTVER_NAME = '01:00 기준 청소표 자동제작 test.ver';
+// 2026-12-14: 사람이 이름을 바꾼 test.ver(예: 「01:00 기준 청소표 test.ver」)도 찾는다 — 12/14 대조가 이름이 바뀐 test.ver 대신 시험 DB 파일(「자동 생성 시험 2026-12-14」, 연락처 없음)을 읽었다
+var isTestVer_ = function (n) { n = String(n || '').trim(); return n === TESTVER_NAME || (n.indexOf('01:00') === 0 && /test\.ver$/i.test(n)); };
 function comparePair_(tag) {
   var list = function (q) { return gfetch_('https://www.googleapis.com/drive/v3/files?' + qs_({ q: q, fields: 'files(id,name,createdTime,modifiedTime)', pageSize: '20', corpora: 'allDrives', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true', orderBy: 'createdTime desc' }), '찾기').files || []; };
-  var cand = list("(name contains '" + MAKE_TEST_PREFIX.trim() + "' or name = '" + TESTVER_NAME + "') and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false")
-    .filter(function (x) { var n = String(x.name || '').trim(); return (n.indexOf(MAKE_TEST_PREFIX.trim()) === 0 && /\d{4}-\d{2}-\d{2}/.test(n)) || n === TESTVER_NAME; })
+  var cand = list("(name contains '" + MAKE_TEST_PREFIX.trim() + "' or name contains 'test.ver') and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false")
+    .filter(function (x) { var n = String(x.name || '').trim(); return (n.indexOf(MAKE_TEST_PREFIX.trim()) === 0 && /\d{4}-\d{2}-\d{2}/.test(n)) || isTestVer_(n); })
     .sort(function (a, b) { return Date.parse(b.createdTime || 0) - Date.parse(a.createdTime || 0); });
   var f = cand[0];
   if (!f) { console.log(tag + ': 시험 파일을 찾지 못함'); return null; }
+  console.log(tag + ': 자동 생성 파일 = 「' + String(f.name).trim() + '」(만든 시각 ' + f.createdTime + ')');   // 어느 파일과 비교했는지 한 줄로
   var n = String(f.name).trim(), at = Date.parse(f.createdTime || 0);
-  var D = n === TESTVER_NAME ? new Date(at + 2 * 3600e3 + 864e5).toISOString().slice(0, 10) : n.match(/\d{4}-\d{2}-\d{2}/)[0];
+  var D = isTestVer_(n) ? new Date(at + 2 * 3600e3 + 864e5).toISOString().slice(0, 10) : n.match(/\d{4}-\d{2}-\d{2}/)[0];
   var real = list("name = '" + cleanName_(D) + "' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false")
     .filter(function (x) { return !at || Date.parse(x.createdTime || 0) >= at - 2 * 864e5; })[0];
-  if (!real) { console.log(tag + ': 실제 「' + cleanName_(D) + '」를 찾지 못함(' + (n === TESTVER_NAME ? 'test.ver' : '시험') + ' 파일 날짜 ' + D + ')'); return null; }
+  if (!real) { console.log(tag + ': 실제 「' + cleanName_(D) + '」를 찾지 못함(' + (isTestVer_(n) ? 'test.ver' : '시험') + ' 파일 날짜 ' + D + ')'); return null; }
   return { f: f, D: D, real: real };
 }
 function compareContacts() {

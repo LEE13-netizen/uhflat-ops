@@ -77,3 +77,25 @@
 .fs .fsbar button{border-radius:var(--r-ctl)}
 .fs .fsrep{border:1px solid var(--hot-line);color:var(--hot)}
 .fs .fshelp{border:1px solid var(--line)}
+
+/* ===== 2026-12-14 UHC 디자인 기준 v1 — 적용 6번: 청소 · 재실 표(「UI 적용 B」, docs/UHC-디자인기준-v1.md 8장 6)
+   모양만. 칸 · 순서 · 단추 · 권한(연락처 칸 = 프론트 · 관리 · OWNER) · 휴대폰에서 숨기는 칸(.ctm) · 이틀 전 보기만(결정 96) 그대로. 화면 고유 선택자만.
+   ① 걸러 보기 칩(.ctc) · 요약 숫자(.svn · .svh): 캡슐 → 모서리 8, 고른 것 = 브랜드 바탕 + 흰 글자(기준 3장 "고른 것")
+   ② 청소 단계 꼬리표(.ctst) 캡슐 → 모서리 6(색 = 청소 단계 색 그대로)
+   ③ 표 머리 글자가 좁은 폭에서 한 글자씩 꺾이던 것(휴대폰 「담/당」) → 꺾지 않음 · 호수 숫자 고정폭
+   ④ 연동 줄 · 안내 카드 · 판 칸 모서리 8, 상태 띠 4px = --*-line */
+.ctc,.svn{border-radius:var(--r-ctl)}
+.svh,.svqrow input{border-radius:var(--r-ctl)}
+.ctc[aria-pressed=true]{background:var(--brand);color:var(--on-brand);border-color:var(--brand)}
+.ctc.hot{border-color:var(--hot-line)}.ctc.warn{border-color:var(--warn-line)}
+.ctst{border-radius:var(--r-tag)}
+.ctcard>.rbar h2{font-size:var(--t-sec)}
+table.ct th{white-space:nowrap;font-size:var(--t-cap)}
+table.ct .ctroom{font-variant-numeric:tabular-nums}
+.ctsync{border-radius:var(--r-ctl)}
+.ctsync.warn{border-color:var(--warn-line)}
+.ctsync.bad{border-color:var(--hot-line);border-left-width:4px}
+.ctnote{border-radius:var(--r-ctl)}
+.ctnote.late{border-left-color:var(--warn-line)}
+.ctcell{border-radius:var(--r-ctl)}
+.ctcell.d{border-color:var(--warn-line)}

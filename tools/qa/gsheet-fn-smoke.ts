@@ -128,6 +128,23 @@ ok(s.data?.status === "fail" && s.data.code === "header" && mk?.code === "header
 // 5) 날짜 칸 안 바꾼 파일
 sheetDate = KST(Date.now() - 864e5); s = await script(); sheetDate = today;
 ok(s.data?.status === "fail" && s.data.code === "datediff", "파일 이름 날짜 ≠ 시트 날짜 칸 → 저장 안 함");
+// 5-1) 결정 236 = 다: 날짜 칸만 틀리고 내용이 오늘 예약표와 맞으면 반영(경고는 함수 기록), 많이 다르면 멈춤 "copied"
+{
+  const kinds = (ap && ap.set.cleanSheet) || {};
+  const okRooms: any = {}, badRooms: any = {};
+  Object.entries(kinds).forEach(([id, k]: [string, any]) => { okRooms[id] = { clean: k }; badRooms[id] = { clean: k === "객실청소" ? "재실청소" : "객실청소" }; });
+  const keep = { rooms: MKS.rooms, resv: MKS.resv };
+  MKS.resv = { last_ok_at: new Date(Date.now() - 300e3).toISOString(), hold_at: null };
+  MKS.rooms = okRooms; nApply = count("gsheet_apply_clean"); modified = "2026-12-08T01:10:00Z"; sheetDate = KST(Date.now() - 864e5); s = await script();
+  ok(Object.keys(okRooms).length > 0 && /^(ok|nochange)$/.test(s.data?.status) && count("gsheet_apply_clean") === nApply + 1, "날짜 칸만 틀림 + 내용이 오늘 예약표와 맞음 → 반영(" + s.data?.status + ")");
+  MKS.rooms = badRooms; modified = "2026-12-08T01:20:00Z"; s = await script();
+  ok(s.data?.status === "fail" && s.data.code === "copied" && /오늘 예약과 다릅니다/.test(s.data.msg) && count("gsheet_apply_clean") === nApply + 1, "날짜 칸 틀림 + 내용이 많이 다름 → 멈춤: " + s.data?.msg);
+  MKS.rooms = okRooms; MKS.resv = { last_ok_at: new Date(Date.now() - 300e3).toISOString(), hold_at: new Date().toISOString() }; modified = "2026-12-08T01:30:00Z"; s = await script();
+  ok(s.data?.status === "fail" && s.data.code === "datediff", "예약표 보류 중(결정 92) → 내용 확인 없이 지금처럼 멈춤");
+  inputFail = true; MKS.resv = { last_ok_at: new Date().toISOString(), hold_at: null }; modified = "2026-12-08T01:40:00Z"; s = await script(); inputFail = false;
+  ok(s.data?.status === "fail" && s.data.code === "datediff", "예약표 자료 읽기 실패 → 멈춤");
+  sheetDate = today; MKS.rooms = keep.rooms; MKS.resv = keep.resv;
+}
 
 // 6) 스크립트가 허용 밖 값을 붙여 보내도 잘림
 nApply = count("gsheet_apply_clean"); modified = "2026-12-08T02:30:00Z";

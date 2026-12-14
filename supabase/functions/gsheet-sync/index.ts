@@ -112,11 +112,10 @@ async function runPull(admin: any, why: string) {
   if (!hc.ok) throw new SyncError("header", "청소표 칸 위치가 바뀌었습니다: " + hc.why.slice(0, 3).join(" / "));
   const wb = AD.toWorkbook(await batchGet(tok, f.id, AD.dataRanges(layout, { memo: true })), XLSX, layout);
   const learned = CT.learnFromCleanSheet(wb);
-  const dc = CORE.checkDate(learned, pick.date);
-  if (!dc.ok) throw new SyncError(dc.code, dc.msg);
   // 4) 객실 id(동 이름 → 지점 객실 정보의 동 id) — 파일 올리기와 같은 bmapOf
   const { data: prop } = await admin.from("ops_docs").select("data").eq("col", "property").eq("id", "main").maybeSingle();
   const cf = ROOMS.cleanFrom(learned, ROOMS.bmapOf(prop && prop.data));
+  await dateGuard(admin, learned, cf, pick.date);
   const patch = AD.patchOf(cf);
   if (AD.fakeNamesOn({ SUPABASE_URL: Deno.env.get("SUPABASE_URL"), OPS_FAKE_NAMES: Deno.env.get("OPS_FAKE_NAMES") })) patch.assign = AD.fakeAssign(patch.assign);
   // 5) 직전 청소표와 비교 → DB 함수 한 번
@@ -238,6 +237,24 @@ function chooseFile(b: any, root: string, t0: number) {
   return pick;
 }
 
+// 대표 결정 236 = 다(2026-12-14): 날짜 칸 ≠ 파일 이름 날짜일 때 내용(오늘 예약표 퇴실 · 재실 방)으로 확인 — 판단은 clean-sync-core judgeDateDiff.
+//   맞으면 반영(경고는 함수 기록에만 — 화면 노란 줄은 DB 규칙 뒤), 많이 다르면 멈춤 "청소표 내용이 오늘 예약과 다릅니다". 값(방 이름 · 손님)은 기록하지 않고 숫자만.
+async function dateGuard(admin: any, learned: any, cf: any, date: string) {
+  const dc = CORE.checkDate(learned, date);
+  if (dc.ok) return;
+  if (dc.code !== "datediff") throw new SyncError(dc.code, dc.msg);
+  let m = null, rs = null;
+  try {
+    const { data: inp, error } = await admin.rpc("gsheet_make_input", { p_date: date });
+    if (!error && inp) m = CORE.contentMatch(cf.kinds, inp.rooms);
+    const { data: r } = await admin.from("sync_state").select("last_ok_at, hold_at").eq("source", "resv").maybeSingle();
+    rs = r || null;
+  } catch (_e) { m = null; }
+  const j = CORE.judgeDateDiff(dc, m, rs, Date.now());
+  console.log(JSON.stringify({ guard: "datediff", ok: j.ok, code: j.ok ? j.warn : j.code, n: m && m.n, same: m && m.same, sheet: m && m.sheet, resv: m && m.resv }));
+  if (!j.ok) throw new SyncError(j.code, j.msg);
+}
+
 async function run(admin: any, b: any, t0: number) {
   const root = Deno.env.get("GDRIVE_CLEAN_FOLDER") || "";
   if (!root) throw new SyncError("nofolder", "청소표 폴더가 설정되지 않았습니다");
@@ -260,11 +277,10 @@ async function run(admin: any, b: any, t0: number) {
   if (!hc.ok) throw new SyncError("header", "청소표 칸 위치가 바뀌었습니다: " + hc.why.slice(0, 3).join(" / "));
   const wb = AD.toWorkbook({ valueRanges: vr.slice(head.length) }, XLSX, layout);
   const learned = CT.learnFromCleanSheet(wb);
-  const dc = CORE.checkDate(learned, pick.date);
-  if (!dc.ok) throw new SyncError(dc.code, dc.msg);
   // 4) 객실 id(동 이름 → 지점 객실 정보의 동 id) — 파일 올리기와 같은 bmapOf
   const { data: prop } = await admin.from("ops_docs").select("data").eq("col", "property").eq("id", "main").maybeSingle();
   const cf = ROOMS.cleanFrom(learned, ROOMS.bmapOf(prop && prop.data));
+  await dateGuard(admin, learned, cf, pick.date);
   const patch = AD.patchOf(cf);
   if (AD.fakeNamesOn({ SUPABASE_URL: Deno.env.get("SUPABASE_URL"), OPS_FAKE_NAMES: Deno.env.get("OPS_FAKE_NAMES") })) patch.assign = AD.fakeAssign(patch.assign);
   // 5) 직전 청소표와 비교 → DB 함수 한 번

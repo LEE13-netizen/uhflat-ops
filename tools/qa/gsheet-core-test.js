@@ -37,6 +37,31 @@ r = C.checkDate({ date: { main: '2026-12-08', annex: '2026-12-07' } }, '2026-12-
 ok(!r.ok && r.code === 'datediff', '신관 날짜 칸을 안 바꿈 → 저장 안 함');
 ok(C.checkDate({ date: {} }, '2026-12-08').code === 'nodate', '날짜 칸 없음 → 저장 안 함');
 
+// 결정 236 = 다: 날짜 칸이 다를 때 내용으로 확인(가짜 방 20개)
+{
+  const ids = Array.from({ length: 20 }, (_, i) => 'main-' + (101 + i));
+  const resv = {}, sheet = {}, copy = {};
+  ids.forEach((id, i) => { resv[id] = { clean: i < 8 ? '객실청소' : i < 16 ? '재실청소' : '전체재실' }; sheet[id] = i < 8 ? '객실청소' : '재실청소'; copy[id] = i < 12 ? '재실청소' : '객실청소'; });
+  sheet[ids[0]] = '준비완료';   // 198: 예약표 객실청소와 같은 묶음(12/14 실제 청소표 35실)
+  let m = C.contentMatch(sheet, resv);
+  ok(m.n === 20 && m.same === 20 && m.rate === 1, '내용 비교: 재실 ↔ 전체 · 준비완료 ↔ 객실청소는 같은 묶음 → 20/20');
+  const dc = C.checkDate({ date: { main: '2026-12-08', annex: '2026-12-07' } }, '2026-12-08');
+  const fresh = { last_ok_at: new Date(now - 600e3).toISOString(), hold_at: null };
+  let j = C.judgeDateDiff(dc, m, fresh, now);
+  ok(j.ok && j.warn === 'datewarn' && /날짜 칸을 고쳐/.test(j.msg), '날짜 칸만 틀리고 내용이 오늘 예약과 맞음 → 반영 + 경고');
+  m = C.contentMatch(copy, resv);
+  j = C.judgeDateDiff(dc, m, fresh, now);
+  ok(!j.ok && j.code === 'copied' && /오늘 예약과 다릅니다/.test(j.msg), '내용이 많이 다름(어제 복사본) → 멈춤 "청소표 내용이 오늘 예약과 다릅니다": ' + Math.round(m.rate * 100) + '%');
+  const s17 = Object.assign({}, sheet); ids.slice(0, 3).forEach(id => { s17[id] = '재실청소'; });   // 3/20 다름 = 85%
+  ok(C.judgeDateDiff(dc, C.contentMatch(s17, resv), fresh, now).ok, '기준 85% 딱 → 반영');
+  const s16 = Object.assign({}, sheet); ids.slice(0, 4).forEach(id => { s16[id] = '재실청소'; });   // 80%
+  ok(!C.judgeDateDiff(dc, C.contentMatch(s16, resv), fresh, now).ok, '80% → 멈춤');
+  ok(C.judgeDateDiff(dc, C.contentMatch(sheet, resv), { last_ok_at: fresh.last_ok_at, hold_at: new Date(now).toISOString() }, now).code === 'datediff', '예약표 보류 중(결정 92) → 내용 확인 안 하고 지금처럼 멈춤');
+  ok(C.judgeDateDiff(dc, C.contentMatch(sheet, resv), { last_ok_at: new Date(now - 3 * 3600e3).toISOString() }, now).code === 'datediff', '예약표 마지막 성공 3시간 전 → 멈춤');
+  ok(C.judgeDateDiff(dc, C.contentMatch(sheet, {}), fresh, now).code === 'datediff', '그날 예약표 방 자료 없음 → 멈춤');
+  ok(C.judgeDateDiff(dc, null, fresh, now).code === 'datediff', '자료 읽기 실패 → 멈춤');
+}
+
 // 방별 비교
 const P = (cs, as, rq) => ({ date: '2026-12-08', cleanSheet: cs, assign: as, requests: rq });
 const p1 = P({ 'main-206': '객실청소', 'main-208': '재실청소' }, { 'main-206': '김가짜', 'main-208': '박가짜' }, { 'main-208': { from: '11:00', to: '13:00' } });

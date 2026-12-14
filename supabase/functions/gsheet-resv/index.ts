@@ -63,9 +63,12 @@ async function dataStep(admin: any, b: any, now: number) {
   const { data: ar, error } = await admin.rpc("gsheet_apply_resv", { p });
   if (error) throw new SyncError("db", "저장 실패(" + (error.code || "") + ")");
   let g: any = null;
-  if (res.guests.length) {   // 예약자 정보(0028): 대기와 상관없이 넣는다(덮어쓰기 없이 합치기만 — 0028 guest_upsert)
+  // 238(DB 규칙 0068): 읽은 숙박 목록(p_seen)도 보내 예약표에서 사라진 줄을 '사라짐' 표시. 예약표가 크게 줄어 멈춘 때(결정 92 · ERR-029)는
+  //   읽기가 잘못됐을 수 있으므로 보내지 않는다(넣기 · 합치기만).
+  const seen = ar && ar.hold ? null : res.seen;
+  if (res.guests.length || seen) {   // 예약자 정보(0028): 대기와 상관없이 넣는다(덮어쓰기 없이 합치기만 — 0028 guest_upsert)
     const rows = isProd() ? res.guests : CORE.fakeGuests(res.guests);
-    const { data: gr, error: ge } = await admin.rpc("guest_put_sync", { p_rows: rows, p_branch: BRANCH });
+    const { data: gr, error: ge } = await admin.rpc("guest_put_sync", { p_rows: rows, p_branch: BRANCH, p_seen: seen });
     g = ge ? { error: ge.code || "db" } : gr;
   }
   return { status: ar && ar.hold ? "hold" : "ok", n: res.apply.n, hold: !!(ar && ar.hold), propSkip: !!(ar && ar.propSkip), added: res.added, guests: g };

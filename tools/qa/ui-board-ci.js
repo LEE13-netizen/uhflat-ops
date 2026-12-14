@@ -98,6 +98,13 @@ const svcDoc = (p, id) => p.evaluate(([D, id]) => (JSON.parse(localStorage.getIt
     const gb = await p.evaluate(() => { const e = document.getElementById('gBox'); return e ? e.innerText.replace(/\s+/g, ' ') : ''; }); await closeDlg(p);
     rec('⑦ 겹친 방 객실 창: "예약자 줄이 여러 건 … 예약표에서 확인" 경고 한 줄', /예약자 줄이 여러 건/.test(gb), gb.slice(0, 90));
     await ctx.close(); }
+  // ⑦-2 0068: 서버가 방마다 한 줄만 주고 dup: true를 붙이면 같은 "예약표 확인"
+  { const SROWS = ROWS.map(r => r.room === ST ? Object.assign({}, r, { dup: true }) : r);
+    const { ctx, p } = await start('fo', 'ok', SROWS, FO);
+    await kick(p);
+    const s0 = await tile(p, ST);
+    rec('⑦-2 0068 서버 dup(한 방 한 줄): 이름 대신 "예약표 확인"', s0 && s0.g === '예약표 확인', JSON.stringify(s0));
+    await ctx.close(); }
   // ④ 0054 없는 서버
   { const { ctx, p } = await start('fo', 'nofn', ROWS, FO);
     await kick(p); await kick(p);

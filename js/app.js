@@ -8475,6 +8475,9 @@
     const anc = anchorCapture();
     const bGate = !fsOn && bNeedPick() && st.tab !== "settings" && st.tab !== "shift";   // 2026-12-07 키핑: 근무 동 고르기 전에는 목록 대신 안내
     $("view").innerHTML = fsOn ? fsView() : dropMsgHtml() + back + (bGate ? bGateView() : (st.tab === "svc" ? asgEntry() : "") + incomingBar() + (st.tab === "svc" && st.asgBoard && asgUi() ? "" : deptTop()) + dutyBar() + hvBar() + noteBar() + lostBar() + lgOwnerBar()) + (bGate ? "" : st.tab === "ctl" ? ctlView() : st.tab === "dash" ? dashView() : st.tab === "naudit" ? naView() : st.tab === "nlog" ? nlView() : st.tab === "board" ? boardView() : st.tab === "inbox" ? inboxView() : st.tab === "svc" ? svcView() : st.tab === "desk" ? deskView() : st.tab === "work" ? hubView() : st.tab === "tpl" ? tplView() : st.tab === "log" ? logView() : st.tab === "rooms" ? archView() : st.tab === "settings" ? settingsView() : st.tab === "shift" ? shiftView() : laterView(st.tab));
+    // [web] 2026-12-14 UHC 디자인 기준 v1 적용 2번(결정 246 = 가 "분류 칩 → 맨 위 요약 카드"): 현황판의 분류(.cats)를 화면 맨 위(보기 전환 바로 아래)로 옮겨 요약 카드로 보인다.
+    //   같은 단추(data-bf)를 그대로 옮기므로 누르면 지금처럼 그 객실만 보인다(동작 · 숫자 · 시험 선택자 그대로). 판 안에는 남기지 않는다(같은 숫자 두 번 안 보임)
+    if (st.tab === "board") { const cats = $("view").querySelector(".card .cats"), sw = $("view").querySelector(".viewsw"); if (cats) { cats.classList.add("sumcards"); if (sw) sw.after(cats); else $("view").prepend(cats); } }
     if (keep) restoreForm(keep);
     if (keepD) tpkEnhance();   // [web] 2026-12-05 시간 칸을 먼저 만들어 두어야 치던 숫자와 커서를 되살릴 수 있다
     restoreInputs(keepD); st.paintRb = st.rb;

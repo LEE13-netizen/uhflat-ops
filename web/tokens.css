@@ -1,0 +1,25 @@
+/* UHC 디자인 기준 v1 — 토큰 한 곳(docs/UHC-디자인기준-v1.md 2 · 9장, 결정 241 = 가 · 244 = 나)
+   - 이 파일만 고친다(「UI 디자인 다듬기 v3.76」 세션). 화면마다 :root를 따로 두지 않는다(원칙 4).
+   - 옛 이름(--bg · --card · --ink · --muted · --line · --hair · --soft · --hot · --warn · --ok · --brand · --on-brand · --brand-soft · --gold)은 계속 쓸 수 있다 — 값만 새 기준.
+   - 불러오는 순서: 다른 스타일 뒤에 둔다(index.html은 web/web.css 다음, settle/ 화면은 자기 <style> 다음).
+   - 밝기: data-theme(밝게 · 어둡게 고정)이 없으면 기기 설정을 따름(light-dark). */
+:root{color-scheme:light dark}
+:root[data-theme=dark]{color-scheme:dark}:root[data-theme=light]{color-scheme:light}
+:root{
+  --bg:light-dark(#F5F5F3,hsl(220 3% 12%));
+  --card:light-dark(#FFFFFF,hsl(220 3% 15.5%));
+  --ink:light-dark(#202124,hsl(220 3% 93%));
+  --muted:light-dark(#6F6F6F,hsl(220 3% 66%));
+  --line:light-dark(#E8E8E5,hsl(220 3% 24%));
+  --hair:light-dark(#E8E8E5,rgb(255 255 255/.14));
+  --soft:light-dark(#EFEFEC,hsl(220 3% 19%));
+  --hot:light-dark(#C1363E,hsl(6 62% 64%));--hot-bg:light-dark(#FBEDEE,hsl(6 22% 18%));--hot-line:light-dark(#C83B43,hsl(6 62% 64%));
+  --warn:light-dark(#8E662A,hsl(28 46% 60%));--warn-bg:light-dark(#FBF4E8,hsl(28 14% 17%));--warn-line:light-dark(#B98536,hsl(28 46% 60%));
+  --ok:light-dark(#247953,hsl(145 24% 62%));--ok-bg:light-dark(#EAF4EE,hsl(145 10% 17%));--ok-line:light-dark(#27845A,hsl(145 24% 62%));
+  --brand:light-dark(#4A3826,#D9C3A5);--on-brand:light-dark(#FFFFFF,#1A140E);
+  --brand-soft:light-dark(#EFE8DF,#3A2F24);
+  --gold:light-dark(#B08A5B,#C9A57A);
+  /* 글자 6단계 · 모서리 3 · 간격 8 */
+  --t-page:24px;--t-sec:18px;--t-num:28px;--t-room:24px;--t-body:14px;--t-cap:12px;
+  --r-card:12px;--r-ctl:8px;--r-tag:6px;
+}

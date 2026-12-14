@@ -2848,7 +2848,9 @@
   // 청소 끝 · 완료를 누르면 그 객실 인실(n인실)의 기본 수량이 도장 안에 같이 남는다(추가 누름 0). 다를 때만 [수량 고치기].
   // 기준표 한 곳(linenCfg/main): sets = 인실별 기본 수량 · types = 객실 타입 → 인실(0 = 해당 없음: 창고 등 — 2026-12-08 대표 결정: 타입 기준). 고치는 사람 = SYSTEM OWNER · 키핑 부서장(서버 규칙 0031).
   // 실제 수량 · 인실 값은 화면에서 넣는다(저장소에 넣지 않음). 기준표가 없거나 인실이 없는 방은 자동 기록하지 않고 그렇게 보여 준다(원칙 8).
-  const LN_DOC = "main", LN_SHORT_MAX = 6, LN_CAPS = [1, 2, 3, 4, 5, 6], LN_ITEMS = [["large", "큰수건"], ["small", "작은수건"], ["bed", "침구 세트"]];
+  const LN_DOC = "main", LN_SHORT_MAX = 6, LN_CAPS = [1, 2, 3, 4, 5, 6];
+  // [web] 2026-12-13 린넨 8품목(대표 지시 — 품목 목록은 web/hk-linen.js ITEMS 한 곳). 인실별 기본 수량(예전 표)은 수건 2품목만 — 침구는 타입마다 침대 · 토퍼가 달라 타입별 표(tsets)에서
+  const LNH = OPS.HkLinen, LN_ITEMS = LNH.ITEMS.map(([k, n]) => [k, n]), LN_KEYS = LNH.KEYS, LN_TW = LNH.TW, LN_CAP_ITEMS = LN_ITEMS.filter(([k]) => LN_TW.includes(k));
   const lnNum = v => OPS.Svc.lnN(v);
   const lnCan = () => (OPS.Auth ? !!(OPS.Auth.owner || (OPS.headOf("HK") && OPS.Auth.kind === "personal")) : (OPS.isMgr(st.role) || st.role === "HK"));
   // (2026-12-08 대표 결정) 인실은 객실마다 따로 정하지 않고 객실 타입(예약표 시트의 타입)으로 안다: 기준표의 "타입 → 인실" 연결표.
@@ -2858,8 +2860,10 @@
   const lnTypeRaw = t => { const c = st.lnCfg, n = t && c && c.types && Object.prototype.hasOwnProperty.call(c.types, t) ? c.types[t] : undefined; return n === 0 || LN_CAPS.includes(n) ? n : null; };   // null = 아직 안 정함
   const lnShortRaw = t => { const sh = st.lnCfg && st.lnCfg.short; return t && sh && Object.prototype.hasOwnProperty.call(sh, t) ? String(sh[t] || "") : ""; };   // [web] 2026-12-09 짧은 이름(없으면 "")
   const lnCapRaw = id => lnTypeRaw(lnTypeOf((boardM().rooms || {})[id]));
-  const lnSetOf = n => { const c = st.lnCfg, s = c && c.sets && c.sets[n]; return s && typeof s === "object" ? { large: lnNum(s.large), small: lnNum(s.small), bed: lnNum(s.bed) } : null; };
-  const lnHasSets = () => LN_CAPS.some(n => !!lnSetOf(n));
+  const lnSetOf = n => { const c = st.lnCfg, s = c && c.sets && c.sets[n]; return s && typeof s === "object" ? { large: lnNum(s.large), small: lnNum(s.small) } : null; };
+  // [web] 2026-12-13 타입별 기본 수량(8품목): linenCfg/main의 tsets = { 타입: { large, small, mq, tq, ms, ts, pc, dc } }. 있으면 인실별 표보다 먼저 쓴다
+  const lnTSetOf = t => { const c = st.lnCfg, s = t && c && c.tsets && Object.prototype.hasOwnProperty.call(c.tsets, t) ? c.tsets[t] : null; if (!s || typeof s !== "object") return null; const v = {}; LN_KEYS.forEach(k => { v[k] = lnNum(s[k]); }); return v; };
+  const lnHasSets = () => LN_CAPS.some(n => !!lnSetOf(n)) || !!(st.lnCfg && st.lnCfg.tsets && Object.keys(st.lnCfg.tsets).length);
   // 이 청소에 무엇을 넣는가(설계 3-4): 퇴실 · 전체 청소 = 수건 + 침구 / 일반 청소 = 수건만 / 요청만 = 고른 것(수건 교체 · 침구 교체)만
   function lnWant(x) {
     if (x.type === "out") return { tw: true, bed: true };
@@ -2868,15 +2872,20 @@
     return { tw: true, bed: full || ks.includes("침구 교체") };
   }
   // 이 방 · 이 청소의 기본 투입. v가 없으면 why: "cfg"(기준표 없음) · "cap"(인실 모르는 방) · "na"(해당 없음으로 정한 방) · "set"(그 인실의 기본 수량 없음)
+  //   [web] 2026-12-13 8품목: 타입별 표(tsets)가 있는 타입 = 8품목 기본값(이번 청소에 넣지 않는 품목은 0) · ts = 그 타입 표(침구 품목 해당 여부)
+  //   없으면 예전 인실별 표 = 수건 2품목만 기본값, 침구 품목은 기본값 없음(룸메이드가 센 수만)
   function lnDef(x) {
     if (!st.lnCfg || !lnHasSets()) return { why: "cfg" };
-    const n = lnCapRaw(x.id); if (n == null) return { why: "cap" }; if (n === 0) return { why: "na" };
+    const n = lnCapRaw(x.id); if (n === 0) return { why: "na" };
+    const w = lnWant(x), on = k => (LN_TW.includes(k) ? w.tw : w.bed), ts = lnTSetOf(lnTypeOf((boardM().rooms || {})[x.id]));
+    if (ts) { const v = {}; LN_KEYS.forEach(k => { v[k] = on(k) ? ts[k] : 0; }); return { cap: n, v, ts }; }
+    if (n == null) return { why: "cap" };
     const s = lnSetOf(n); if (!s) return { why: "set", cap: n };
-    const w = lnWant(x); return { cap: n, v: { large: w.tw ? s.large : 0, small: w.tw ? s.small : 0, bed: w.bed ? s.bed : 0 } };
+    return { cap: n, v: { large: w.tw ? s.large : 0, small: w.tw ? s.small : 0 } };
   }
-  const lnSame = (a, b) => !!a && !!b && a.large === b.large && a.small === b.small && a.bed === b.bed;
-  const lnTxt = v => `큰수건 ${v.large} · 작은수건 ${v.small} · 침구 ${v.bed}`;
-  const lnOfStamp = s => (s && (s.ln === "std" || s.ln === "edit") ? { large: lnNum(s.large), small: lnNum(s.small), bed: lnNum(s.bed), mode: s.ln } : null);
+  const lnSame = (a, b) => !!a && !!b && LNH.ALL.every(k => lnNum(a[k]) === lnNum(b[k]));
+  const lnTxt = v => LNH.txt(v);
+  const lnOfStamp = s => (s && (s.ln === "std" || s.ln === "edit") ? Object.assign(LNH.vec(s), { mode: s.ln }) : null);
   // 지금 누르면 남을 값: 고친 값 > (퇴실 방) 청소 끝 때 남긴 값 > 기준표 기본값. 없으면 null(자동 기록 안 함)
   //   (2026-12-09 대표 지시 "린넨 투입량을 실제로 룸메이드가 직접 기입하는 걸로 전체 변경") 기준표 기본값을 자동으로 남기지 않는다 — 센 값(st.lnIn)만.
   //   std = 센 값이 기본값과 같음 · edit = 다름. 센 값이 없으면 null(미입력, 예: 프론트 · 관리자가 대신 누른 완료)
@@ -2908,11 +2917,14 @@
     const d = lnDef(x); if (d.why === "na" || d.why === "cfg") return null;   // 기준표가 아직 없으면 린넨 기능 자체가 꺼진 상태(예전 화면 그대로) — 부서장이 기준표를 넣으면 시작
     const w = lnWant(x); if (!w.tw && !w.bed) return null;
     const def = d.v || null, rcDef = def ? OPS.HkLinen.rcDefault(def, x.type === "out", rcExtra(x)) : null;
-    return { want: { large: w.tw, small: w.tw, bed: w.bed }, def, rcDef };
+    // 품목마다 이번 청소에 들어가는가: 수건 = 수건 교체 · 침구 = 침구 교체, 타입별 표가 있으면 그 표에서 0인 침구 품목(그 방에 없는 침대 · 토퍼)은 "해당 없음 · 0"(결정 123)
+    const want = {}; LN_KEYS.forEach(k => { want[k] = LN_TW.includes(k) ? w.tw : (w.bed && (!d.ts || d.ts[k] > 0)); });
+    return { want, def, rcDef };
   }
   function lnMake(x, act) {
     const n = lnNeed(x, act); if (!n) return null;
-    return Object.assign({ id: x.id, act, title: rLabel(x.r), rc: { large: null, small: null, bed: null }, ln: { large: null, small: null, bed: null }, same: OPS.HkLinen.IN_MODE === "same" ? false : false }, n,
+    const nul = () => Object.fromEntries(LN_KEYS.map(k => [k, null]));
+    return Object.assign({ id: x.id, act, title: rLabel(x.r), rc: nul(), ln: nul(), same: OPS.HkLinen.IN_MODE === "same" ? false : false }, n,
       { act: act === "cleaned" ? "청소 끝" : "완료", svcAct: act, room: x.r ? { no: x.r.no, b: x.r.b } : null, canDisc: !!(OPS.LinenLedger && lgCan().write) });
   }
   function lnCountOpen(x, act) {
@@ -2935,9 +2947,9 @@
   // [수량 고치기] 창: 품목마다 − 숫자 +. [이대로]를 눌러도 아직 저장되지 않는다 — 청소 끝 · 완료를 누를 때 도장과 함께 남는다
   function lnOpen(id) {
     const x = svcRows().find(y => y.id === id); if (!x) return;
-    const d = lnDef(x), p = lnPick(x) || { large: 0, small: 0, bed: 0 };
-    st.lnDraft = { id, large: p.large, small: p.small, bed: p.bed };
-    const rp = rcHas() ? rcPick(x) : null; if (rcHas()) Object.assign(st.lnDraft, { rlarge: rp ? rp.large : 0, rsmall: rp ? rp.small : 0, rbed: rp ? rp.bed : 0 });   // [web] 2026-12-08 걷음 줄(web/hk-linen.js)
+    const d = lnDef(x), p = lnPick(x) || {};
+    st.lnDraft = { id }; LN_KEYS.forEach(k => { st.lnDraft[k] = lnNum(p[k]); });
+    const rp = rcHas() ? rcPick(x) : null; if (rcHas()) LN_KEYS.forEach(k => { st.lnDraft["r" + k] = rp ? lnNum(rp[k]) : 0; });   // [web] 2026-12-08 걷음 줄(web/hk-linen.js)
     const row = ([k, name]) => `<div class="lnr"><span>${name}</span><button type="button" class="btn lnpm" data-lnpm="${k}" data-d="-1" aria-label="${name} 하나 줄이기">−</button><b id="lnv-${k}" data-noi18n>${st.lnDraft[k]}</b><button type="button" class="btn lnpm" data-lnpm="${k}" data-d="1" aria-label="${name} 하나 늘리기">+</button></div>`;
     $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>린넨 수량 고치기</h3>
       <p class="fsttl"><b data-noi18n>${esc(rLabel(x.r))}</b></p>
@@ -2960,15 +2972,15 @@
       if (t.closest("[data-lncok]")) { const v = H.countVal(C); (st.lnIn || (st.lnIn = {}))[C.id] = v; const id = C.id, act = C.svcAct; st.lnCnt = null; $("dlg").close(); svcAct(act, id); return; }
     }
     const pm = t.closest("[data-lnpm]"); if (pm && st.lnDraft) { const k = pm.dataset.lnpm; st.lnDraft[k] = lnNum(st.lnDraft[k] + (+pm.dataset.d)); const b = $("lnv-" + k); if (b) b.textContent = st.lnDraft[k]; return; }
-    if (t.closest("[data-lnok]") && st.lnDraft) { const D = st.lnDraft; (st.lnEdit || (st.lnEdit = {}))[D.id] = { large: D.large, small: D.small, bed: D.bed }; if (D.rlarge != null) (st.rcEdit || (st.rcEdit = {}))[D.id] = { large: D.rlarge, small: D.rsmall, bed: D.rbed }; st.lnDraft = null; $("dlg").close(); render(); toast("수량을 고쳤습니다. 청소 끝 · 완료를 누르면 함께 기록됩니다.", "ok"); return; }
+    if (t.closest("[data-lnok]") && st.lnDraft) { const D = st.lnDraft; (st.lnEdit || (st.lnEdit = {}))[D.id] = Object.fromEntries(LN_KEYS.map(k => [k, D[k]])); if (D.rlarge != null) (st.rcEdit || (st.rcEdit = {}))[D.id] = Object.fromEntries(LN_KEYS.map(k => [k, D["r" + k]])); st.lnDraft = null; $("dlg").close(); render(); toast("수량을 고쳤습니다. 청소 끝 · 완료를 누르면 함께 기록됩니다.", "ok"); return; }
     if (t.closest("[data-lnreset]") && st.lnDraft) { if (st.lnEdit) delete st.lnEdit[st.lnDraft.id]; if (st.rcEdit) delete st.rcEdit[st.lnDraft.id]; st.lnDraft = null; $("dlg").close(); render(); toast("기본값으로 되돌렸습니다.", "ok"); return; }
   });
-  document.addEventListener("submit", e => { const id = e.target && e.target.id; if (id === "lnSetForm") { e.preventDefault(); lnSetSave(); } else if (id === "lnTypeForm") { e.preventDefault(); lnTypeSave(); } });
+  document.addEventListener("submit", e => { const id = e.target && e.target.id; if (id === "lnSetForm") { e.preventDefault(); lnSetSave(); } else if (id === "lnTSetForm") { e.preventDefault(); lnTSetSave(); } else if (id === "lnTypeForm") { e.preventDefault(); lnTypeSave(); } });
   // 오늘 객실 투입(읽을 때 계산 — 설계 3-2 ①): 청소 완료 도장(없으면 청소 끝 도장)의 린넨 합. 도장은 있는데 린넨 표시가 없는 방 = 미입력
   function lnToday() {
-    const o = { large: 0, small: 0, bed: 0, rooms: 0, edit: 0, none: 0 };
+    const o = Object.assign(LNH.vec(null), { rooms: 0, edit: 0, none: 0 });
     if (st.svcDate !== OPS.ymd(Date.now())) return null;
-    Object.values(st.svc || {}).forEach(s => { const stamp = s.done || s.cleaned; if (!stamp) return; const l = lnOfStamp(s.done) || lnOfStamp(s.cleaned); if (!l) { o.none++; return; } o.large += l.large; o.small += l.small; o.bed += l.bed; o.rooms++; if (l.mode === "edit") o.edit++; });
+    Object.values(st.svc || {}).forEach(s => { const stamp = s.done || s.cleaned; if (!stamp) return; const l = lnOfStamp(s.done) || lnOfStamp(s.cleaned); if (!l) { o.none++; return; } LNH.ALL.forEach(k => { o[k] += l[k]; }); o.rooms++; if (l.mode === "edit") o.edit++; });
     return o;
   }
   // [web] 2026-12-09 기본과 2개 넘게 다르게 센 방(설계 3-5 — 부서장 화면 모음). 직원이 센 값을 고치지 않고 부서장이 확인할 곳만 보인다
@@ -2991,7 +3003,7 @@
     const tot = T ? `<p class="lntot">오늘 객실 투입(청소 기록 합계): <b data-noi18n>${esc(lnTxt(T))}</b> · ${T.rooms}실${T.edit ? ` (고침 ${T.edit}실)` : ""}${T.none ? ` · <span class="warnt">미입력 ${T.none}실</span>` : ""}${OPS.HkLinen ? `<span class="lnrc">${esc(OPS.HkLinen.rcTodayTxt(OPS.HkLinen.rcToday(st.svc)))}</span>` : ""}</p>${lnDevCard()}` : "";   // [web] 2026-12-08 걷음 합계(web/hk-linen.js)
     const warn = !has ? `<p class="lnwarn" role="status">린넨 기준표 없음 — 청소 완료 때 린넨이 자동으로 기록되지 않습니다.${can ? " 아래 인실별 기본 수량을 넣어 주십시오." : " 키핑 부서장이 넣습니다."}</p>`
       : miss.length ? `<p class="lnwarn" role="status">인실 모르는 방 <b>${miss.length}</b>실 — 이 방들은 린넨을 자동으로 기록하지 않습니다.${noMap ? ` 인실을 정하지 않은 타입 ${noMap}실은 아래 표에서 정합니다.` : ""}${noType.length ? ` 타입이 빈 방 ${noType.length}실은 예약표에 타입을 적어 다시 올리면 채워집니다 <span class="hvnos" data-noi18n>(${esc(lnRoomNos(noType))})</span>.` : ""}</p>` : `<p class="okline">모든 객실의 인실을 압니다.</p>`;
-    const setRows = LN_CAPS.map(n => { const s = lnSetOf(n) || {}; return `<tr><th scope="row">${n}인실</th>${LN_ITEMS.map(([k, name]) => `<td>${can ? `<input type="number" inputmode="numeric" min="0" max="20" id="lns-${n}-${k}" value="${s[k] == null ? "" : s[k]}" aria-label="${n}인실 ${name}">` : `<span data-noi18n>${s[k] == null ? "—" : s[k]}</span>`}</td>`).join("")}</tr>`; }).join("");
+    const setRows = LN_CAPS.map(n => { const s = lnSetOf(n) || {}; return `<tr><th scope="row">${n}인실</th>${LN_CAP_ITEMS.map(([k, name]) => `<td>${can ? `<input type="number" inputmode="numeric" min="0" max="20" id="lns-${n}-${k}" value="${s[k] == null ? "" : s[k]}" aria-label="${n}인실 ${name}">` : `<span data-noi18n>${s[k] == null ? "—" : s[k]}</span>`}</td>`).join("")}</tr>`; }).join("");
     const cnt = {}; TY.forEach(y => { if (y.cur != null) cnt[y.cur] = (cnt[y.cur] || 0) + y.n; });
     const capSum = LN_CAPS.filter(n => cnt[n]).map(n => `${n}인실 ${cnt[n]}실`).concat(cnt[0] ? [`해당 없음 ${cnt[0]}실`] : []).join(" · ") || "아직 인실을 정한 타입이 없습니다";
     const capName = n => (n === 0 ? "해당 없음" : n + "인실");
@@ -3001,15 +3013,24 @@
         : `<span>${y.cur == null ? "정하지 않음" : capName(y.cur)}</span>`}</td><td>${can
         ? `<input type="text" class="lnsh" id="lnsh-${i}" data-lnsh="${esc(y.t)}" maxlength="${LN_SHORT_MAX}" value="${esc(y.sh)}" placeholder="${esc(Array.from(y.t).slice(0, 4).join(""))}" aria-label="${esc(y.t)} 짧은 이름(청소표 타입 칸, ${LN_SHORT_MAX}자까지)">`
         : `<span data-noi18n>${y.sh ? esc(y.sh) : "—"}</span>`}</td></tr>`; }).join("");
+    // [web] 2026-12-13 타입별 기본 수량(8품목) — 해당 없음(0인실)으로 정한 타입은 뺀다. 줄을 모두 비우면 그 타입 표를 지움(인실별 표로 돌아감)
+    const TS = TY.filter(y => y.cur !== 0), tsOf = t => lnTSetOf(t);
+    const tsRows = TS.map((y, i) => { const v = tsOf(y.t) || {}; return `<tr${tsOf(y.t) ? "" : ` class="lnty-no"`}><th scope="row" data-noi18n>${esc(y.t)}</th>${LN_ITEMS.map(([k, name]) => `<td>${can ? `<input type="number" inputmode="numeric" min="0" max="20" id="lnts-${i}-${k}" data-lnts="${esc(y.t)}" data-k="${k}" value="${v[k] == null ? "" : v[k]}" aria-label="${esc(y.t)} ${name}">` : `<span data-noi18n>${v[k] == null ? "—" : v[k]}</span>`}</td>`).join("")}</tr>`; }).join("");
+    const tsLeft = TS.filter(y => !tsOf(y.t)).reduce((a, y) => a + y.n, 0);
+    const tsBox = !TS.length ? `<p class="sub">객실 타입이 아직 없습니다. 예약표를 올리면 타입이 채워집니다.</p>`
+      : `<form id="lnTSetForm" data-keep autocomplete="off"><div class="lntw"><table class="lnt lnts"><thead><tr><th scope="col">객실 타입</th>${LN_ITEMS.map(([, name]) => `<th scope="col">${esc(name)}</th>`).join("")}</tr></thead><tbody>${tsRows}</tbody></table></div>
+        ${tsLeft ? `<p class="lnwarn" role="status">8품목 기본 수량을 정하지 않은 타입의 방 <b>${tsLeft}</b>실 — 이 방들은 수건만 기본값이 있고, 침구는 룸메이드가 센 수만 남습니다.</p>` : ""}
+        ${can ? `<div class="acts"><button type="submit" class="btn main">타입별 기본 수량 저장</button></div><p class="sub hint">그 타입 방 하나에 넣는 수입니다. 그 방에 없는 침대 · 토퍼는 0 — 청소 때 "해당 없음 · 0"으로 미리 채워집니다. 줄을 모두 비우면 그 타입은 아래 인실별 표(수건만)를 씁니다.</p>` : ""}</form>`;
     const tyBox = !TY.length ? `<p class="sub">객실 타입이 아직 없습니다. 예약표를 올리면 타입이 채워집니다.</p>`
       : `<form id="lnTypeForm" data-keep autocomplete="off"><div class="lntw"><table class="lnt lnty"><thead><tr><th scope="col">객실 타입</th><th scope="col">방 수</th><th scope="col">인실</th><th scope="col">짧은 이름</th></tr></thead><tbody>${tyRows}</tbody></table></div>
         ${can ? `<div class="acts"><button type="submit" class="btn main">타입별 인실 저장</button></div><p class="sub hint">예약표에 적힌 객실 타입마다 한 번만 정합니다. 타입 이름에 "2인"처럼 숫자가 있으면 미리 채워 두었습니다 — 확인하고 저장해야 적용됩니다. 짧은 이름(${LN_SHORT_MAX}자까지)은 청소표의 타입 칸에 보이고, 비워 두면 앞 4글자가 보입니다.</p>` : ""}</form>`;
     return `<section class="card lncard" id="lnCard"><h2>린넨 기준표</h2>
-      <p class="sub hint">청소 끝 · 완료를 누르면 그 객실 인실의 기본 수량이 자동으로 기록됩니다. 다를 때만 그 자리에서 고칩니다. 고치는 사람: 키핑 부서장 · SYSTEM OWNER.</p>
+      <p class="sub hint">룸메이드가 청소 때 센 수를 기록합니다. 여기 기본 수량은 참고 · 차이 표시용입니다(바스 · 페이스 타월, 매트리스 커버 퀸 · 싱글 × 침대 · 토퍼, 베개 커버, 이불 커버). 고치는 사람: 키핑 부서장 · SYSTEM OWNER.</p>
       ${tot}${warn}
-      <h3 class="hvoh">인실별 기본 수량</h3>
-      <form id="lnSetForm" data-keep autocomplete="off"><div class="lntw"><table class="lnt"><thead><tr><th></th>${LN_ITEMS.map(([, name]) => `<th scope="col">${name}</th>`).join("")}</tr></thead><tbody>${setRows}</tbody></table></div>
-        ${can ? `<div class="acts"><button type="submit" class="btn main">기본 수량 저장</button></div><p class="sub hint">쓰지 않는 인실은 비워 둡니다. 퇴실 · 전체 청소는 수건 + 침구, 일반 청소는 수건만 기록합니다.</p>` : ""}</form>
+      <h3 class="hvoh">객실 타입별 기본 수량 <small>8품목</small></h3>${tsBox}
+      <h3 class="hvoh">인실별 기본 수량 <small>수건만 · 타입별 표가 없는 타입에 씀</small></h3>
+      <form id="lnSetForm" data-keep autocomplete="off"><div class="lntw"><table class="lnt"><thead><tr><th></th>${LN_CAP_ITEMS.map(([, name]) => `<th scope="col">${name}</th>`).join("")}</tr></thead><tbody>${setRows}</tbody></table></div>
+        ${can ? `<div class="acts"><button type="submit" class="btn main">기본 수량 저장</button></div><p class="sub hint">쓰지 않는 인실은 비워 둡니다. 퇴실 · 전체 청소는 수건 + 침구, 일반 청소는 수건만 셉니다.</p>` : ""}</form>
       <h3 class="hvoh">객실 타입별 인실</h3><p class="sub" data-noi18n>${esc(capSum)}</p>${tyBox}
       <div class="msg" id="lnMsg" aria-live="polite">${esc(st.lnMsg || "")}</div></section>`;
   }
@@ -3084,13 +3105,22 @@
     finally { busy[k] = false; render(); }
   });
   const lnShortOf = v => Array.from(OPS.mask(String(v || "").replace(/\s+/g, " ").trim())).slice(0, LN_SHORT_MAX).join("");
-  const lnBase = () => { const c = st.lnCfg || {}, a = actor(); return { propertyId: OPS.CTX.propertyId, sets: Object.assign({}, c.sets || {}), types: Object.assign({}, c.types || {}), short: Object.assign({}, c.short || {}), at: Date.now(), by: a.name || "", uid: a.uid || "" }; };
+  const lnBase = () => { const c = st.lnCfg || {}, a = actor(); return { propertyId: OPS.CTX.propertyId, sets: Object.assign({}, c.sets || {}), tsets: Object.assign({}, c.tsets || {}), types: Object.assign({}, c.types || {}), short: Object.assign({}, c.short || {}), at: Date.now(), by: a.name || "", uid: a.uid || "" }; };
   async function lnSetSave() {
     if (!lnCan()) return;
     const doc = lnBase(), sets = {};
-    LN_CAPS.forEach(n => { const v = LN_ITEMS.map(([k]) => ($(`lns-${n}-${k}`) || {}).value); if (v.every(x => x == null || String(x).trim() === "")) return; sets[n] = {}; LN_ITEMS.forEach(([k], i) => { sets[n][k] = lnNum(v[i]); }); });
+    LN_CAPS.forEach(n => { const v = LN_CAP_ITEMS.map(([k]) => ($(`lns-${n}-${k}`) || {}).value); if (v.every(x => x == null || String(x).trim() === "")) return; sets[n] = Object.assign({}, (doc.sets || {})[n] || {}); LN_CAP_ITEMS.forEach(([k], i) => { sets[n][k] = lnNum(v[i]); }); });   // 예전 칸(침구 세트)은 지우지 않고 둔다
     doc.sets = sets;
     try { await Store.set(COL.linenCfg, LN_DOC, doc); st.lnCfg = Object.assign({ id: LN_DOC }, doc); st.lnMsg = ""; render(); toast(Object.keys(sets).length ? `✓ 인실별 기본 수량을 저장했습니다(${Object.keys(sets).map(n => n + "인실").join(" · ")}). 지금부터 청소 완료에 자동으로 기록됩니다.` : "기본 수량을 모두 비웠습니다. 린넨이 자동으로 기록되지 않습니다.", "ok"); }
+    catch (e) { flash(e.message || String(e)); }
+  }
+  // [web] 2026-12-13 타입별 기본 수량(8품목) 저장: 표에 보이는 타입만 바꾼다(줄을 모두 비움 = 지움). 지금 객실에 없는 타입의 예전 값은 그대로
+  async function lnTSetSave() {
+    if (!lnCan()) return;
+    const doc = lnBase(), rows = {}; let set = 0;
+    document.querySelectorAll("#lnTSetForm input[data-lnts]").forEach(el => { const t = el.dataset.lnts; (rows[t] || (rows[t] = {}))[el.dataset.k] = el.value; });
+    Object.keys(rows).forEach(t => { const r = rows[t]; if (LN_KEYS.every(k => r[k] == null || String(r[k]).trim() === "")) { delete doc.tsets[t]; return; } doc.tsets[t] = Object.fromEntries(LN_KEYS.map(k => [k, lnNum(r[k])])); set++; });
+    try { await Store.set(COL.linenCfg, LN_DOC, doc); st.lnCfg = Object.assign({ id: LN_DOC }, doc); st.lnMsg = ""; render(); toast(`✓ 타입별 기본 수량을 저장했습니다(타입 ${set}개). 다음 청소부터 참고 수량으로 보입니다.`, "ok"); }
     catch (e) { flash(e.message || String(e)); }
   }
   // 타입별 인실 저장: 표에 보이는 타입만 바꾼다("정하지 않음" = 지움). 지금 객실에 없는 타입의 예전 값은 그대로 둔다(예약표를 다시 올리면 돌아올 수 있음)

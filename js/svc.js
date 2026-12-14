@@ -228,8 +228,11 @@
   //   ln = "std"(기준표 기본값 그대로) · "edit"(그 자리에서 고침). ln이 없는 도장 = 미입력(기준표 없음 · 인실 없는 방 · 예전 기록) → 집계에서 뺀다(0장 사용과 구분, 설계 3-4)
   //   새 칸은 도장 안의 bed · ln 둘(small · large는 예전부터 있던 칸). 서버 규칙(0020 · 0021)이 막지 않는 칸이다 — DB 변경 없음
   const lnN = v => Math.max(0, Math.min(20, parseInt(v, 10) || 0));
-  const lnSnap = o => { const l = o && o.ln; return l && (l.mode === "std" || l.mode === "edit") ? { small: lnN(l.small), large: lnN(l.large), bed: lnN(l.bed), ln: l.mode } : {}; };
-  const lnLog = o => { const l = lnSnap(o); return l.ln ? ` (린넨 큰${l.large} 작${l.small} 침구${l.bed}${l.ln === "edit" ? " 고침" : ""})` : ""; };
+  // 2026-12-13 린넨 8품목(대표 지시 — web/hk-linen.js ITEMS와 같은 키): 바스 large · 페이스 small(예전 키) + 침구 6품목. bed(침구 세트)는 예전 화면이 보낸 값만 받는다(새 화면은 보내지 않음)
+  const LN_K = ["large", "small", "mq", "tq", "ms", "ts", "pc", "dc"], LN_SH = { large: "바스", small: "페이스", mq: "퀸커버", tq: "퀸토퍼", ms: "싱글커버", ts: "싱글토퍼", pc: "베개", dc: "이불", bed: "침구" };
+  const lnVals = l => { const v = {}; LN_K.forEach(k => { v[k] = lnN(l[k]); }); if (lnN(l.bed)) v.bed = lnN(l.bed); return v; };   // 예전 침구 세트(bed): 값이 있을 때만(새 화면은 보내지 않음)
+  const lnSnap = o => { const l = o && o.ln; return l && (l.mode === "std" || l.mode === "edit") ? Object.assign(lnVals(l), { ln: l.mode }) : {}; };
+  const lnLog = o => { const l = lnSnap(o); return l.ln ? ` (린넨 ${LN_K.concat("bed").filter(k => k === "large" || k === "small" || l[k]).map(k => LN_SH[k] + l[k]).join(" ")}${l.ln === "edit" ? " 고침" : ""})` : ""; };
   // [web] 2026-12-08 걷음(회수) — 그 청소에서 걷어 낸 수건 · 침구(설계 docs/키핑-린넨세탁-고도화-설계.md 3장). 계산은 web/hk-linen.js, 여기는 도장에 남기기만.
   //   rc = { large, small, bed, m }(m = "std" 기본값 · "edit" 고침). rc가 없는 도장 = 미입력. DB 변경 없음(도장 안 칸)
   // [web] 2026-12-08 더티룸 표시: 완료 도장 done.dirty === true(정산 #167이 읽는 키). 없으면 칸을 만들지 않는다
@@ -253,9 +256,9 @@
   };
   const inspSnap = (o, actor) => { const i = inspClean(o && o.insp); return i ? { insp: by(actor, i) } : {}; };
   const inspLog = o => { const i = inspClean(o && o.insp); if (!i) return ""; const n = i.bad.filter(b => !b.x).length; return " · 인스펙" + (n ? `(문제 ${n}건)` : ""); };
-  const rcSnap = o => { const r = o && o.rc; return r && (r.mode === "std" || r.mode === "edit") ? { rc: { large: lnN(r.large), small: lnN(r.small), bed: lnN(r.bed), m: r.mode } } : {}; };
+  const rcSnap = o => { const r = o && o.rc; return r && (r.mode === "std" || r.mode === "edit") ? { rc: Object.assign(lnVals(r), { m: r.mode }) } : {}; };
   // [web] 2026-12-09 린넨 직접 입력(대표 지시): 룸메이드가 센 값이면 lnc = { m: "same"(투입 = 회수와 같음) | "each", dev: [기본과 ±2 넘게 다른 칸] }
-  const lncSnap = o => { const c = o && o.lnc; return c && (c.m === "same" || c.m === "each") ? { lnc: { m: c.m, dev: (Array.isArray(c.dev) ? c.dev : []).filter(x => /^(rc|ln)\.(large|small|bed)$/.test(x)).slice(0, 6) } } : {}; };
+  const lncSnap = o => { const c = o && o.lnc; return c && (c.m === "same" || c.m === "each") ? { lnc: { m: c.m, dev: (Array.isArray(c.dev) ? c.dev : []).filter(x => /^(rc|ln)\.(large|small|mq|tq|ms|ts|pc|dc|bed)$/.test(x)).slice(0, 18) } } : {}; };
 
   OPS.Svc = {
     sid, rows, status, DONE_KINDS, doneSnap, lnN, vipWait, isReady, REQ_KINDS, NORET_TO, reqFull, reqText, RULE_MODES, WD, ruleOn, ruleDue, ruleFor, memoFor, ruleLabel, ruleSkip, hhmm, foNeeds, hkNeedsAck, foNeedsAck, foCoNeedsAck, hkTodo, forceDue, hkSort, summary, windowStart, stayWork,

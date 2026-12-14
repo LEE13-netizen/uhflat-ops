@@ -32,10 +32,12 @@ const prep = (page, steps) => page.evaluate(async ([D, steps]) => {
     return { out: Object.keys(r).filter(k => /퇴실/.test(r[k].stay) && y[k] && /입실/.test(y[k].stay)).sort(), stay: Object.keys(r).filter(k => r[k].stay === '연박').sort() }; }, D);
   const ms = info.stay.filter(x => x.startsWith('main-')), [S1, S2, U1] = ms, O1 = info.out.find(x => x.startsWith('main-'));
   rec('⓪ 시험 자료: 본관 재실 3(한 방은 타입 빈 방) · 어제 입실한 본관 퇴실 1', !!(S1 && S2 && O1 && U1), [S1, S2, O1, U1].join(','));
-  // 기준표: 본관 = "시험 더블 (2인실)" → 2인실(큰 2 · 작 2 · 침구 1). U1 = 타입 빈 방(인실 모르는 방)
+  // 8품목 키로 비교(2026-12-13 대표 지시 — 바스 large · 페이스 small · 침구 6품목)
+  const R8 = (o, m) => JSON.stringify(Object.assign({ large: 0, small: 0, mq: 0, tq: 0, ms: 0, ts: 0, pc: 0, dc: 0 }, o, { m }));
+  // 기준표: 본관 = "시험 더블 (2인실)" → 타입별 8품목(바스 2 · 페이스 2 · 퀸 커버 1, 나머지 0). U1 = 타입 빈 방(인실 모르는 방)
   await page.evaluate(U1 => { const k = 'opsFrame:v1:property', P = JSON.parse(localStorage.getItem(k)), R = P.main.rooms;
     Object.keys(R).forEach(id => { if (!R[id].type) R[id].sheetType = id === U1 ? '' : R[id].b === 'main' ? '시험 더블 (2인실)' : '시험 신관 타입'; }); localStorage.setItem(k, JSON.stringify(P));
-    localStorage.setItem('opsFrame:v1:linenCfg', JSON.stringify({ main: { id: 'main', sets: { 2: { large: 2, small: 2, bed: 1 } }, types: { '시험 더블 (2인실)': 2 } } })); }, U1);
+    localStorage.setItem('opsFrame:v1:linenCfg', JSON.stringify({ main: { id: 'main', sets: { 2: { large: 2, small: 2 } }, tsets: { '시험 더블 (2인실)': { large: 2, small: 2, mq: 1, tq: 0, ms: 0, ts: 0, pc: 0, dc: 0 } }, types: { '시험 더블 (2인실)': 2 } } })); }, U1);
   // 불출: O1에 어제 밤 큰1 작1(포함) · 그제(숙박 전) 큰5(제외) · 오늘 취소 큰7(제외)
   const at = s => new Date(s).getTime();
   await page.evaluate(([O1, a1, a0, a2]) => { const k = 'opsFrame:v1:deliveries', L = JSON.parse(localStorage.getItem(k) || '{}');
@@ -57,36 +59,38 @@ const prep = (page, steps) => page.evaluate(async ([D, steps]) => {
   let rf = await refs();
   await tap('[data-lnc="rc.large.2"]'); await tap('[data-lnc="rc.small.2"]'); await tap('[data-lncsame="1"]'); await tap('[data-lncok]'); await page.waitForTimeout(600);
   let d = await svcDoc(page, S1);
-  rec('①-2 세기 창 참고 기본 2,2,해당 없음 → 센 값 2 · 2 → rc = 큰2 작2 침구0 · std · 투입 ln std', rf === '2,2,na' && d && d.done && JSON.stringify(d.done.rc) === JSON.stringify({ large: 2, small: 2, bed: 0, m: 'std' }) && d.done.ln === 'std', `${rf} / ${JSON.stringify(d && d.done)}`);
+  rec('①-2 세기 창 참고 기본 2,2,해당 없음 → 센 값 2 · 2 → rc = 큰2 작2 침구0 · std · 투입 ln std', rf === '2,2,na' && d && d.done && JSON.stringify(d.done.rc) === R8({ large: 2, small: 2 }, 'std') && d.done.ln === 'std', `${rf} / ${JSON.stringify(d && d.done)}`);
 
   // ② 퇴실 청소 + 불출
   l = await lnOf(page, O1);
-  rec('②-1 퇴실 줄: "린넨: [청소 끝]을 누르면 …" · 참고 투입 기본(큰2 작2 침구1)', l && /린넨: \[청소 끝\]을 누르면/.test(l) && /기본 큰수건 2 · 작은수건 2 · 침구 1/.test(l), l);
+  rec('②-1 퇴실 줄: "린넨: [청소 끝]을 누르면 …" · 참고 투입 기본(큰2 작2 침구1)', l && /린넨: \[청소 끝\]을 누르면/.test(l) && /기본 바스 2 · 페이스 2 · 퀸 커버 1/.test(l), l);
   await page.locator(`.srow [data-svc="cleaned"][data-id="${O1}"]`).click(); await page.waitForTimeout(400);
   rf = await refs();
   rec('②-2 세기 창 걷음 참고 기본 = 인실 기본 + 이번 숙박 불출(큰1 작1) = 3,3,1(숙박 전 · 취소 불출은 빠짐)', rf === '3,3,1', rf);
-  await tap('[data-lnc="rc.large.3"]'); await tap('[data-lnc="rc.small.3"]'); await tap('[data-lnc="rc.bed.1"]');
-  await tap('[data-lnc="ln.large.2"]'); await tap('[data-lnc="ln.small.2"]'); await tap('[data-lnc="ln.bed.1"]'); await tap('[data-lncok]'); await page.waitForTimeout(600);
+  await tap('[data-lnc="rc.large.3"]'); await tap('[data-lnc="rc.small.3"]'); await tap('[data-lnc="rc.mq.1"]');
+  await tap('[data-lnc="ln.large.2"]'); await tap('[data-lnc="ln.small.2"]'); await tap('[data-lnc="ln.mq.1"]'); await tap('[data-lncok]'); await page.waitForTimeout(600);
   d = await svcDoc(page, O1);
-  rec('②-3 청소 끝 → rc 큰3 작3 침구1 · std(참고 기본과 같음) · 투입 2 · 2 · 1 std · lnc each', d && d.cleaned && JSON.stringify(d.cleaned.rc) === JSON.stringify({ large: 3, small: 3, bed: 1, m: 'std' }) && d.cleaned.ln === 'std' && d.cleaned.lnc.m === 'each', JSON.stringify(d && d.cleaned));
+  rec('②-3 청소 끝 → rc 큰3 작3 침구1 · std(참고 기본과 같음) · 투입 2 · 2 · 1 std · lnc each', d && d.cleaned && JSON.stringify(d.cleaned.rc) === R8({ large: 3, small: 3, mq: 1 }, 'std') && d.cleaned.ln === 'std' && d.cleaned.lnc.m === 'each', JSON.stringify(d && d.cleaned));
   const rd = page.locator(`.srow [data-svc="done"][data-id="${O1}"]`);
   if (await rd.count()) { await rd.click(); await page.waitForTimeout(600); }
   d = await svcDoc(page, O1);
-  rec('②-4 입실 가능 → 완료 도장에 같은 걷음이 따라감(다시 세지 않음)', d && d.done && JSON.stringify(d.done.rc) === JSON.stringify({ large: 3, small: 3, bed: 1, m: 'std' }), JSON.stringify(d && d.done && d.done.rc));
+  rec('②-4 입실 가능 → 완료 도장에 같은 걷음이 따라감(다시 세지 않음)', d && d.done && JSON.stringify(d.done.rc) === R8({ large: 3, small: 3, mq: 1 }, 'std'), JSON.stringify(d && d.done && d.done.rc));
 
   // ③ 걷음을 기본과 다르게
   await page.locator(`.srow [data-svc="done"][data-id="${S2}"]`).click(); await page.waitForTimeout(400);
   await tap('[data-lnc="rc.large.1"]'); await tap('[data-lnc="rc.small.2"]'); await tap('[data-lncsame="1"]'); await tap('[data-lncok]'); await page.waitForTimeout(600);
   d = await svcDoc(page, S2); l = await page.evaluate(id => { const x = [...document.querySelectorAll('.srow')].find(r => r.querySelector(`[data-id="${id}"]`)); return x ? x.textContent.replace(/\s+/g, ' ') : ''; }, S2);
-  rec('③ 걷음 큰수건 1(기본 2) → rc = 큰1 · edit · 투입 = 회수와 같음(1 · 2) edit · 1개 차이는 "크게 다름" 아님', d && d.done && JSON.stringify(d.done.rc) === JSON.stringify({ large: 1, small: 2, bed: 0, m: 'edit' }) && d.done.ln === 'edit' && d.done.large === 1 && d.done.lnc.dev.length === 0, `${JSON.stringify(d && d.done)}`);
+  rec('③ 걷음 큰수건 1(기본 2) → rc = 큰1 · edit · 투입 = 회수와 같음(1 · 2) edit · 1개 차이는 "크게 다름" 아님', d && d.done && JSON.stringify(d.done.rc) === R8({ large: 1, small: 2 }, 'edit') && d.done.ln === 'edit' && d.done.large === 1 && d.done.lnc.dev.length === 0, `${JSON.stringify(d && d.done)}`);
 
   // ④ 인실 모르는 방
   await page.locator(`.srow [data-svc="done"][data-id="${U1}"]`).click(); await page.waitForTimeout(400);
   rf = await refs();
-  const bedU = rf.endsWith('na') ? 0 : 1;   // 이 방의 청소 종류(전체재실이면 침구도 셈)
-  await tap('[data-lnc="rc.large.1"]'); await tap('[data-lnc="rc.small.1"]'); if (bedU) await tap('[data-lnc="rc.bed.1"]'); await tap('[data-lncsame="1"]'); await tap('[data-lncok]'); await page.waitForTimeout(600);
+  const bedU = rf.endsWith('na') ? 0 : 1;   // 이 방의 청소 종류(전체재실이면 침구도 셈) — 기본 없는 방 = 침구 6품목을 모두 셈
+  await tap('[data-lnc="rc.large.1"]'); await tap('[data-lnc="rc.small.1"]'); if (bedU) for (const k of ['mq.1', 'tq.0', 'ms.0', 'ts.0', 'pc.0', 'dc.0']) await tap(`[data-lnc="rc.${k}"]`); await tap('[data-lncsame="1"]'); await tap('[data-lncok]'); await page.waitForTimeout(600);
+  const okU = await page.evaluate(() => { const b = document.querySelector('#dlg [data-lncok]'); return b ? b.textContent.trim() + (b.disabled ? '(막힘)' : '') : '창 없음'; });
+  if (await page.evaluate(() => document.getElementById('dlg').open)) { const b = page.locator('#dlg [data-lncok]'); if (await b.count() && await b.isEnabled()) { await b.click(); await page.waitForTimeout(600); } }
   d = await svcDoc(page, U1);
-  rec('④ 인실 모르는 방: 참고 기본 없음 · 센 값이 남음(rc 1 · 1 · std, 투입 = 회수)', /^-,-,(-|na)$/.test(rf) && d && d.done && JSON.stringify(d.done.rc) === JSON.stringify({ large: 1, small: 1, bed: bedU, m: 'std' }) && d.done.large === 1 && d.done.bed === bedU, `${rf} / ${JSON.stringify(d && d.done)}`);
+  rec('④ 인실 모르는 방: 참고 기본 없음 · 센 값이 남음(rc 1 · 1 · std, 투입 = 회수)', /^-,-,(-|na)$/.test(rf) && d && d.done && JSON.stringify(d.done.rc) === R8({ large: 1, small: 1, mq: bedU }, 'std') && d.done.large === 1 && d.done.mq === bedU, `${rf} / ${okU} / ${JSON.stringify(d && d.done)}`);
 
   // ⑤ 순수 계산
   const calc = await page.evaluate(() => {
@@ -98,7 +102,7 @@ const prep = (page, steps) => page.evaluate(async ([D, steps]) => {
     const U = H.usage(snaps, 30), card = H.usageCard(snaps);
     return { f, top: U[0], few: U.filter(r => r.few).length, none: U.filter(r => r.none).length, manual: U.some(r => r.date === day(14)), n: U.length, card: /튀는 날 <b>1<\/b>일/.test(card) && /자료 없음/.test(card) };
   });
-  rec('⑤-1 하루 마감 칸: 투입 합 · 걷음 합 · 미입력(린넨 표시 없는 도장) · 점유/판매', JSON.stringify(calc.f.ln) === JSON.stringify({ large: 4, small: 4, bed: 1, rooms: 2, edit: 0 }) && calc.f.rc.large === 3 && calc.f.rc.rooms === 1 && calc.f.rc.edit === 1 && calc.f.none === 1 && calc.f.occ === 40 && calc.f.sale === 50, JSON.stringify(calc.f));
+  rec('⑤-1 하루 마감 칸: 투입 합 · 걷음 합 · 미입력(린넨 표시 없는 도장) · 점유/판매', JSON.stringify(calc.f.ln, ['large', 'small', 'bed', 'rooms', 'edit']) === JSON.stringify({ large: 4, small: 4, bed: 1, rooms: 2, edit: 0 }) && calc.f.rc.large === 3 && calc.f.rc.rooms === 1 && calc.f.rc.edit === 1 && calc.f.none === 1 && calc.f.occ === 40 && calc.f.sale === 50, JSON.stringify(calc.f));
   rec('⑤-2 사용량: 점유 객실당 4(=160÷40) · 보통 2 → "많음" · 앞쪽 7일 미만은 "비교할 날 부족" · 예전 기록 = 자료 없음 · 수동 기록은 안 셈', calc.top.perOcc === 4 && calc.top.spike === 'hi' && calc.top.base === 2 && calc.few === 7 && calc.none === 1 && !calc.manual && calc.n === 14 && calc.card, JSON.stringify(calc).slice(0, 300));
 
   // ⑥ 사용량 카드 보는 사람

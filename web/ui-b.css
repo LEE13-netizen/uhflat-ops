@@ -99,3 +99,19 @@ table.ct .ctroom{font-variant-numeric:tabular-nums}
 .ctnote.late{border-left-color:var(--warn-line)}
 .ctcell{border-radius:var(--r-ctl)}
 .ctcell.d{border-color:var(--warn-line)}
+/* ⑤ 휴대폰(≤600px): 표가 화면보다 넓어 줄 끝 다음 단계 단추 · 「비번 제공」을 옆으로 밀어야 보이던 것 → 한 방 = 두 줄
+   첫 줄 「호수 | 청소 | 담당 | 상태」, 둘째 줄 오른쪽 끝 = 메모 · 다음 단계 단추(Ops 7기 판단 가, 원칙 7 "휴대폰 한 손"). 아래 줄(요청 · 안내 · 프론트 단추)은 폭 안에서 줄바꿈.
+   단추 · 이름 · 순서 · 권한(연락처 칸 = 프론트 · 관리 · OWNER) 그대로 — 배치만. PC · 태블릿(601px~)은 지금 표 그대로 */
+@media(max-width:600px){
+  table.ct,table.ct thead,table.ct tbody{display:block;width:100%}
+  table.ct thead tr,table.ct tr[data-ctrow]{display:grid;grid-template-columns:4.6em 4.4em minmax(0,1fr) auto;align-items:center;column-gap:4px}
+  table.ct thead th:last-child{display:none}
+  table.ct tr[data-ctrow] td.ctgoc{grid-column:1/-1;display:flex;justify-content:flex-end;align-items:center;gap:6px;padding-top:0}
+  table.ct tr[data-ctrow] td.ctgoc:empty{display:none}
+  table.ct tr.ctsub,table.ct tr.ctmedr{display:block}
+  table.ct tr.ctsub>td,table.ct tr.ctmedr>td{display:block}
+  table.ct tr[data-ctrow]:not(:has(+ tr.ctsub)){border-bottom:1px solid var(--line)}
+  table.ct tr[data-ctrow]:not(:has(+ tr.ctsub)) td{border-bottom:0}
+  table.ct tr.ctsub:last-child{border-bottom:1px solid var(--line)}
+  table.ct tr.ctsub:last-child>td{border-bottom:0}
+}

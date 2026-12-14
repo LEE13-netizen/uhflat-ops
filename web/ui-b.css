@@ -63,7 +63,7 @@
 .fs .fshb{border:1px solid var(--line)}
 .fs .fsnews{background:var(--warn-bg);border:1px solid var(--line);box-shadow:inset 4px 0 0 var(--warn-line);color:var(--ink)}
 .fs .fsasgc{background:var(--asgnew-bg);border:1px solid var(--line);box-shadow:inset 4px 0 0 var(--asgnew-line);color:var(--ink)}
-.fs .fsasg{background:var(--asgnew-bg);color:var(--ink);border-radius:var(--r-tag)}
+.fs .fsasg{background:var(--asgnew-bg);color:var(--ink);border-radius:var(--r-tag);white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}   /* 글자로 뜻을 전하는 꼬리표 — 좁은 칸에서 「새로 배정…」으로 잘리지 않게 줄바꿈 */
 .fs .fsall{background:var(--ok-bg);color:var(--ok)}
 .fs .fsm.ok,.fs .fsm.ipm{background:var(--ok-bg);color:var(--ok)}
 .fs .fsm.ipm span:last-of-type{color:var(--warn)}

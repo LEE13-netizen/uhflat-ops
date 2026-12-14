@@ -376,11 +376,12 @@
   }
   // 첫 화면이 떠 있는 동안만 30초마다 다시 확인(들어간 뒤에는 앱의 연결 표시가 맡는다)
   setInterval(() => { const g = $("gate"); if (g && !g.hidden && !g.classList.contains("over")) checkSys(); }, 30000);
+  // 2026-12-14 디자인 기준 v1 1장(적용 10번, Ops 7기): 로고 짝(UHC | OPERATION SYSTEM) 크게 → 아래 HOTEL INTEGRATED MANAGEMENT · 회사 이름. 글자는 그대로, 배치만
   function brandPanel() {
     return `<aside class="gbrand" aria-label="UHC OPERATION SYSTEM">
-      <div class="gb-id"><span class="gb-wm" title="임시 글자 워드마크 — 공식 로고 파일로 바꿀 자리">UHC</span><span class="gb-co">URBAN HOST COMPANY</span></div>
+      <div class="gb-id"><span class="gb-wm" title="임시 글자 워드마크 — 공식 로고 파일로 바꿀 자리">UHC</span><b class="gb-os"><span>OPERATION</span> <span>SYSTEM</span></b></div>
+      <div class="gb-tt"><span>HOTEL INTEGRATED MANAGEMENT</span><span class="gb-co">URBAN HOST COMPANY</span></div>
       <div class="gb-fac" aria-hidden="true"><i></i></div>
-      <div class="gb-tt"><b>OPERATION SYSTEM</b><span>HOTEL INTEGRATED MANAGEMENT</span></div>
       <dl class="gb-sys">
         <div><dt>BRANCH</dt><dd>${esc(CFG.branch || "SEOCHO")}</dd></div>
         <div><dt>SYSTEM STATUS</dt><dd class="gsys" data-gsys data-st="${SYS.st}">${sysHtml()}</dd></div>

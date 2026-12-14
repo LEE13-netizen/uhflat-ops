@@ -1717,7 +1717,10 @@
   }
   const ciOf = id => { const d = st.svc[id]; return d && d.ci && (d.date || st.rdate) === st.rdate ? d.ci : null; };   // 그날 [입실] 기록(roomSvc ci)
   // 판 성함(0054 guest_board): 프론트 · 관리 · OWNER 개인 계정만(키핑 · 시설 · 공용 PIN은 부르지도 않음), 투숙 중 = 들어온 손님 · 퇴실 = 나가는 손님. 0054가 없는 서버면 성함 자리만 없음
-  const bsName = (id, bs) => { if (!bs || bs.k === "free" || !OPS.Guest || !OPS.Guest.can()) return ""; const B = OPS.Guest.board(st.rdate), m = B && B.map && B.map[id]; return (m && m[bs.k]) || ""; };
+  //   2026-12-14: 한 방 · 같은 날 서로 다른 손님 줄이 둘 이상이면(예약표에서 바뀐 옛 줄이 남음) 이름 대신 "예약표 확인" — 틀린 이름을 보이지 않는다
+  const bsName = (id, bs) => { if (!bs || bs.k === "free" || !OPS.Guest || !OPS.Guest.can()) return ""; const B = OPS.Guest.board(st.rdate), m = B && B.map && B.map[id]; return m && m.dup && m.dup[bs.k] ? GUEST_DUP : (m && m[bs.k]) || ""; };
+  const GUEST_DUP = "예약표 확인";
+  const guestDup = id => { if (!OPS.Guest || !OPS.Guest.can() || !OPS.Guest.board) return false; const B = OPS.Guest.board(st.rdate), m = B && B.map && B.map[id]; return !!(m && m.dup); };
   // 칸에 넣는 이름(6장 ①, 대표 정정 14:34 UTC "한국이름은 다보이게 영문이 길면 뭐 성만따서"): 한국 이름 전부 · 긴 영문은 성(쉼표 앞, 없으면 마지막 낱말) · 그래도 길면 CSS가 … 로 자름
   const bsNameFit = n => { n = String(n || "").trim(); if (!n || /[가-힣]/.test(n) || n.length <= 12) return n; const c = n.indexOf(","); return c > 0 ? n.slice(0, c).trim() : n.split(/\s+/).pop(); };
   const BS_WORD = { in: "투숙 중", out: "퇴실", free: "공실" }, BS_TINY = { in: "투숙", out: "퇴실", free: "공실" };
@@ -1849,7 +1852,7 @@
       // [web] 2026-12-10 객실 판 ①: 칸 글자 = 손님 상태 셋(투숙 중 · 퇴실 · 공실) + 꼬리표, 공실은 입실 가능 점. 청소 표기는 「청소 · 재실」 표로만
       const bs = boardSt(id, s, x), ov = nightVac(id, s);   // 프론트 · 관리: 빗금 무늬만, 글자는 상태 그대로
       const gnm = bsName(id, bs), gfit = bsNameFit(gnm);
-      const stHtml = bs ? `<b class="bsw">${esc(bs.w)}</b>${bs.tag ? `<span class="bst${bs.tag === "확인 필요" ? " ask" : ""}">${esc(bs.tag)}</span>` : ""}${bsDot(bs)}${gfit ? `<span class="bsg${gfit.length > 6 ? " sm" : ""}" data-noi18n title="${esc(gnm)}">${esc(gfit)}</span>` : ""}` : "";
+      const stHtml = bs ? `<b class="bsw">${esc(bs.w)}</b>${bs.tag ? `<span class="bst${bs.tag === "확인 필요" ? " ask" : ""}">${esc(bs.tag)}</span>` : ""}${bsDot(bs)}${gfit ? `<span class="bsg${gfit.length > 6 ? " sm" : ""}${gnm === GUEST_DUP ? " dup" : ""}" data-noi18n title="${esc(gnm === GUEST_DUP ? "이 방에 이 날짜 예약자 줄이 여러 건 — 예약표에서 확인" : gnm)}">${esc(gfit)}</span>` : ""}` : "";
       const stSay = bs ? [bs.w, bs.tag === "확인 필요" ? stayFull(s) : bs.tag, bs.ready == null ? "" : bs.ready ? "입실 가능" : "정비 필요(청소 · 인스펙 전)", ov ? nightLbl() + "(들어올 예약 없음)" : ""].filter(Boolean).join(" · ") : "";   // 읽어 주는 글은 전체 문장
       const nsr = nsOf(id);
       const cls = ["rt", bs ? "bs-" + bs.k : "", s && s.ask ? "st-ask" : "", ov && bs && bs.k !== "in" ? "bs-vac" : "", bs && bs.ready === false ? "bs-fix" : "", hot ? "hot" : "", meHK && isMine(id, meHK) ? "mine" : "", need ? "need" : "", nsr && !softNs(id) ? "ns" : "", vipDoc(id) ? (st.svc[id].vipOk ? "vip vipok" : "vip vipw") : ""].join(" ");
@@ -5686,8 +5689,9 @@
     }
     if (!r) return `<div class="gsbox" id="gBox">${head}${gStaleLine()}<p class="w">이 날짜 예약자 정보 없음${sp ? "" : " · 투숙 날짜가 없어 적을 수 없습니다"}</p>${sr}${sp ? `<button type="button" class="btn sm" data-gedit="${esc(id)}">적기</button>` : ""}</div>`;
     const ph = [[r.phone1, r.phone1Src], [r.phone2, r.phone2Src]].filter(z => z[0]);
+    const dupLine = guestDup(id) ? `<p class="rhwarn" role="alert">이 방에 이 날짜 예약자 줄이 여러 건 있어 아래 이름 · 번호가 틀릴 수 있습니다 — 예약표에서 확인해 주세요.</p>` : "";   // [web] 2026-12-14 Ops 6기 대표 지적(예약자 이름이 다른 방)
     const mvLine = r.movedFrom ? `<p class="rhwarn" role="status">예약표와 다름 — OPS에서 ${esc(r.movedFrom.split("-").pop())}호에서 옮긴 손님입니다. 예약표도 이 방으로 고쳐 주세요(고치면 이 줄이 사라집니다).</p>` : "";   // [web] 2026-12-11 결정 158 = 가
-    return `<div class="gsbox" id="gBox">${head}${gStaleLine()}${mvLine}
+    return `<div class="gsbox" id="gBox">${head}${gStaleLine()}${dupLine}${mvLine}
       <div class="gl"><span class="gk">예약자</span><b data-noi18n>${esc(r.name || "—")}</b></div>
       <div class="gl"><span class="gk">예약번호</span><span data-noi18n>${esc(r.resNo || "—")}</span></div>
       <div class="gl"><span class="gk">연락처</span><span class="gv">${ph.length ? ph.map(z => gPhone(z[0], z[1])).join("") : `<span class="w" style="display:inline">${r.checkedOut ? "퇴실 처리 뒤 기한이 지나 지웠거나 " : ""}없음</span>`}</span></div>

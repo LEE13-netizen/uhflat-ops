@@ -87,6 +87,17 @@ const svcDoc = (p, id) => p.evaluate(([D, id]) => (JSON.parse(localStorage.getIt
     const gb = await p.evaluate(() => { const e = document.getElementById('gBox'); return e ? e.innerText.replace(/\s+/g, ' ') : ''; }); await closeDlg(p);
     rec('⑥ 새 방 객실 창: "예약표와 다름 — OPS에서 ○호에서 옮긴 손님" 한 줄', /예약표와 다름/.test(gb) && gb.includes(ST.split('-')[1]), gb.slice(0, 90));
     await ctx.close(); }
+  // ⑦ 2026-12-14(Ops 6기 대표 지적 "본관 예약자 이름 호수 위치 가 달라"): 한 방 · 같은 날 서로 다른 손님 줄이 둘 이상이면 이름 대신 "예약표 확인"
+  { const DUPROWS = ROWS.concat([{ room: ST, name: '가짜옛손님', k: 'in' }, { room: OUT, name: 'FAKELONGFAMILYNAME, ALEXANDRA MARIA', k: 'out' }]);
+    const { ctx, p } = await start('fo', 'ok', DUPROWS, FO);
+    await kick(p);
+    const s0 = await tile(p, ST), o0 = await tile(p, OUT);
+    const cls = await p.evaluate(id => { const g = document.querySelector(`.rt[data-room="${id}"] .bsg`); return g ? g.className : ''; }, ST);
+    rec('⑦ 겹친 줄: 이름이 서로 다른 방은 이름 대신 "예약표 확인"(흐린 글자) · 같은 이름이 두 줄인 방은 이름 그대로', s0 && s0.g === '예약표 확인' && /\bdup\b/.test(cls) && o0 && o0.g === 'FAKELONGFAMILYNAME', JSON.stringify({ s0, o0, cls }));
+    await openRoom(p, ST); await p.waitForTimeout(600);
+    const gb = await p.evaluate(() => { const e = document.getElementById('gBox'); return e ? e.innerText.replace(/\s+/g, ' ') : ''; }); await closeDlg(p);
+    rec('⑦ 겹친 방 객실 창: "예약자 줄이 여러 건 … 예약표에서 확인" 경고 한 줄', /예약자 줄이 여러 건/.test(gb), gb.slice(0, 90));
+    await ctx.close(); }
   // ④ 0054 없는 서버
   { const { ctx, p } = await start('fo', 'nofn', ROWS, FO);
     await kick(p); await kick(p);

@@ -519,7 +519,7 @@
     return `${headOk ? mgrTable() : ""}<div class="cols hub"><div>
       ${carryCard}${mgr ? "" : foCard(r)}${longCard}
       <div class="lanebar"><div><b>${esc(todoTitle)}</b> <span class="sub" style="margin:0">${esc(todoSub)} 긴급 먼저, 오래된 것 먼저.</span>${hoLine}</div>${bChips}${chips}${stChips2}</div>
-      ${lanes}
+      <div class="lanes">${lanes}</div>
       ${mineHtml(st.hf === "deliv" ? { col: "deliveries" } : {}, st.hf === "deliv" ? "불출 — 최근 내 기록" : "최근 내 기록")}
     </div><div>
       ${sendCard()}

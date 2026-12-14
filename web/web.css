@@ -2439,3 +2439,14 @@ html.hd-tall .openbar,html.hd-tall:root[data-size=lg] .openbar{top:0}
 body.has-envstrip header{top:32px}
 body.has-envstrip .openbar{top:calc(var(--hh,0px) + 32px)}
 html.hd-tall body.has-envstrip .openbar{top:32px}
+
+/* ===== 2026-12-14 UI 다듬기 v3.76 ③ 업무관리(작업대, 대표 지시 6) — 배치만, 세 줄 이름 · 순서 · 단추 · 목록 그대로
+   비어 있는 줄(새로 옴 · 진행 중 · 완료 확인 대기)은 가로 요약 카드(상태 · 개수 · 빈 글 한 줄)로 나란히, 일이 있는 줄은 전체 폭 목록.
+   빈 줄이 큰 카드 세 개로 세로 공간을 차지하던 것 → 한 줄 */
+.lanes{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));grid-auto-flow:row dense;gap:8px;margin-bottom:12px}
+.lanes>.lane{margin:0;grid-column:1/-1}
+.lanes>.lane:has(>.empty){grid-column:auto;padding:10px 12px;display:flex;flex-direction:column;justify-content:center;gap:2px}
+.lanes>.lane:has(>.empty) h2{font-size:15px;margin:0;display:flex;align-items:baseline;justify-content:space-between;gap:6px}
+.lanes>.lane:has(>.empty) h2 .c{font-size:20px}
+.lanes>.lane:has(>.empty)>.sub.hint{display:none}
+.lanes>.lane:has(>.empty)>.empty{padding:0;margin:0;font-size:12.5px;color:var(--muted);text-align:left;border:0;background:none;min-height:0}

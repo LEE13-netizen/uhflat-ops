@@ -205,7 +205,7 @@ const rowOf = (page, id) => page.evaluate(id => { const b = document.querySelect
   for (const sel of ['rc.large.4', 'rc.small.4', 'rc.ms.2', 'rc.ts.2', 'rc.pc.2', 'rc.dc.2']) await tap(mb.page, `[data-lnc="${sel}"]`); await tap(mb.page, '[data-lncsame="1"]'); await tap(mb.page, '[data-workend]'); await mb.page.waitForTimeout(800);
   d = await svcDoc(mb.page, S2); tt = await toastT(mb.page);
   rec('⑥-3 [▶ 시작] → 세기(바스 4 · 페이스 4 · 싱글 커버 2 · 싱글 토퍼 2 · 베개 2 · 이불 2) → [회수와 같음] → [청소 완료] 저장(std · 회수 같음)', d && d.done && d.done.ln === 'std' && d.done.large === 4 && d.done.small === 4 && d.done.ms === 2 && d.done.ts === 2 && d.done.mq === 0 && d.done.rc.dc === 2 && d.done.lnc.m === 'same', JSON.stringify(d && d.done));
-  rec('⑥-4 누른 뒤 한 줄에 무엇이 기록됐는지(영문)', /Cleaned|Done/.test(tt) && /Linen Bath 4 · Face 4 · Single cover 2 · Single topper cover 2 · Pillowcase 2 · Duvet cover 2/.test(tt), tt);
+  rec('⑥-4 누른 뒤 한 줄에 무엇이 기록됐는지(영문)', /Cleaned|Done/.test(tt) && /Linen Bath 4 · Face 4 · Single cover 2 · Single topper cover 2 · Pillow cover 2 · Duvet cover 2/.test(tt), tt);
   const E = eHk.concat(errs(fo.log).filter(x => !/린넨 기준표 저장을 FO 부서/.test(x)), errs(mb.log));   // 프론트의 저장 시도는 일부러 낸 거절(⑦-3)
   rec('화면 오류 없음(키핑 · 프론트 · 단순 화면)', E.length === 0, E.slice(0, 3).join(' / ') || '0건');
   await b.close();

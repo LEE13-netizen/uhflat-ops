@@ -113,9 +113,12 @@ async function runPull(admin: any, why: string) {
   const wb = AD.toWorkbook(await batchGet(tok, f.id, AD.dataRanges(layout, { memo: true })), XLSX, layout);
   const learned = CT.learnFromCleanSheet(wb);
   // 4) 객실 id(동 이름 → 지점 객실 정보의 동 id) — 파일 올리기와 같은 bmapOf
-  const { data: prop } = await admin.from("ops_docs").select("data").eq("col", "property").eq("id", "main").maybeSingle();
-  const cf = ROOMS.cleanFrom(learned, ROOMS.bmapOf(prop && prop.data));
-  await dateGuard(admin, learned, cf, pick.date);
+  //   ops_docs 표는 service_role이 직접 읽지 못한다(운영 403) — 객실 정보(동 id)는 DB 규칙 0064 함수의 prop.buildings로(2026-12-14, 236 배포 뒤 확인한 숨은 403).
+  //   읽기 실패면 지금처럼 기본 동 id(main · annex)로 간다(bmapOf(null)).
+  const inp = await opsInput(admin, pick.date);
+  const prop = { data: inp && inp.prop ? inp.prop : null };
+  const cf = ROOMS.cleanFrom(learned, ROOMS.bmapOf(prop.data));
+  await dateGuard(admin, learned, cf, pick.date, inp);
   const patch = AD.patchOf(cf);
   if (AD.fakeNamesOn({ SUPABASE_URL: Deno.env.get("SUPABASE_URL"), OPS_FAKE_NAMES: Deno.env.get("OPS_FAKE_NAMES") })) patch.assign = AD.fakeAssign(patch.assign);
   // 5) 직전 청소표와 비교 → DB 함수 한 번
@@ -239,14 +242,20 @@ function chooseFile(b: any, root: string, t0: number) {
 
 // 대표 결정 236 = 다(2026-12-14): 날짜 칸 ≠ 파일 이름 날짜일 때 내용(오늘 예약표 퇴실 · 재실 방)으로 확인 — 판단은 clean-sync-core judgeDateDiff.
 //   맞으면 반영(경고는 함수 기록에만 — 화면 노란 줄은 DB 규칙 뒤), 많이 다르면 멈춤 "청소표 내용이 오늘 예약과 다릅니다". 값(방 이름 · 손님)은 기록하지 않고 숫자만.
-async function dateGuard(admin: any, learned: any, cf: any, date: string) {
+// 만들기 · 반영 경로가 함께 쓰는 OPS 자료(DB 규칙 0064 gsheet_make_input) — 실패하면 null
+async function opsInput(admin: any, date: string) {
+  try {
+    const { data, error } = await admin.rpc("gsheet_make_input", { p_date: date });
+    return error ? null : (data || null);
+  } catch (_e) { return null; }
+}
+async function dateGuard(admin: any, learned: any, cf: any, date: string, inp: any) {
   const dc = CORE.checkDate(learned, date);
   if (dc.ok) return;
   if (dc.code !== "datediff") throw new SyncError(dc.code, dc.msg);
   let m = null, rs = null;
   try {
-    const { data: inp, error } = await admin.rpc("gsheet_make_input", { p_date: date });
-    if (!error && inp) m = CORE.contentMatch(cf.kinds, inp.rooms);
+    if (inp) m = CORE.contentMatch(cf.kinds, inp.rooms);
     const { data: r } = await admin.from("sync_state").select("last_ok_at, hold_at").eq("source", "resv").maybeSingle();
     rs = r || null;
   } catch (_e) { m = null; }
@@ -278,9 +287,12 @@ async function run(admin: any, b: any, t0: number) {
   const wb = AD.toWorkbook({ valueRanges: vr.slice(head.length) }, XLSX, layout);
   const learned = CT.learnFromCleanSheet(wb);
   // 4) 객실 id(동 이름 → 지점 객실 정보의 동 id) — 파일 올리기와 같은 bmapOf
-  const { data: prop } = await admin.from("ops_docs").select("data").eq("col", "property").eq("id", "main").maybeSingle();
-  const cf = ROOMS.cleanFrom(learned, ROOMS.bmapOf(prop && prop.data));
-  await dateGuard(admin, learned, cf, pick.date);
+  //   ops_docs 표는 service_role이 직접 읽지 못한다(운영 403) — 객실 정보(동 id)는 DB 규칙 0064 함수의 prop.buildings로(2026-12-14, 236 배포 뒤 확인한 숨은 403).
+  //   읽기 실패면 지금처럼 기본 동 id(main · annex)로 간다(bmapOf(null)).
+  const inp = await opsInput(admin, pick.date);
+  const prop = { data: inp && inp.prop ? inp.prop : null };
+  const cf = ROOMS.cleanFrom(learned, ROOMS.bmapOf(prop.data));
+  await dateGuard(admin, learned, cf, pick.date, inp);
   const patch = AD.patchOf(cf);
   if (AD.fakeNamesOn({ SUPABASE_URL: Deno.env.get("SUPABASE_URL"), OPS_FAKE_NAMES: Deno.env.get("OPS_FAKE_NAMES") })) patch.assign = AD.fakeAssign(patch.assign);
   // 5) 직전 청소표와 비교 → DB 함수 한 번

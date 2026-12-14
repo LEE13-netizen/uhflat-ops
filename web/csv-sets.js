@@ -26,7 +26,7 @@
         co: hm(at("co")), start: hm(at("start")), cleaned: hm(at("cleaned")), done: hm(at("done")),
         asg: (s.asg && s.asg.name) || "", doneBy: (s.done && s.done.by) || "",
         waitMin: mins(at("co"), at("start")), cleanMin: mins(at("start"), at("cleaned")), inspMin: mins(at("cleaned"), at("done")),
-        dirty: s.done && s.done.dirty === true ? "더티룸" : "", vip: s.vip ? "VIP" : "" });
+        dirty: (s.done && s.done.dirty === true) || (s.cleaned && s.cleaned.dirty === true) ? "더티룸" : "", vip: s.vip ? "VIP" : "" });
     }));
     return R.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.bld + a.no).localeCompare(b.bld + b.no, "ko", { numeric: true })));
   }

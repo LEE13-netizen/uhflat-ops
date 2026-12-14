@@ -166,7 +166,8 @@
   // ---------- ④ [더티룸] 표시(2026-12-08 대표 결정 43 · 49 = 가 + "신관도 더티룸" → 본관 · 신관, docs/키핑정산-더티룸-설계.md 1-3) ----------
   //   저장 = 완료 도장 done.dirty === true(정산 #167이 읽음). 재실 방만(설계 "더티룸 1실 = 재실 청소 1 + 배달 1"). 더티룸일 때만 1번 더 누름, 다시 누르면 끔
   const dirtyBtn = (id, on, cls) => `<button type="button" class="${cls || "btn sm"} hkdirty${on ? " on" : ""}" data-hkdirty="${esc(id)}" aria-pressed="${on ? "true" : "false"}" title="아주 더러운 방(더티룸)일 때만 누릅니다. 다시 누르면 꺼집니다">${on ? "✓ 더티룸" : "더티룸"}</button>`;
-  const isDirty = s => !!(s && s.done && s.done.dirty === true);
+  //   2026-12-14 결정 231: 퇴실 정비의 청소 끝 도장(cleaned.dirty)도 더티룸(예전 재실 기록 = done.dirty)
+  const isDirty = s => !!(s && ((s.done && s.done.dirty === true) || (s.cleaned && s.cleaned.dirty === true)));
 
   // ---------- ⑦ 린넨 직접 입력(2026-12-09 대표 지시 "청소 들어갈 때 린넨 투입량을 실제로 룸메이드가 직접 기입하는 걸로 전체 변경",
   //   Ops 질문 122 = 나 · 123 = 가 · 124 = 가 — 설계 docs/키핑-린넨세탁-고도화-설계.md 3-5) ----------
@@ -278,7 +279,7 @@
         inL: l ? l.large : "", inS: l ? l.small : "", inB: l ? bedSum(l) : "", inEdit: l && l.mode === "edit" ? "고침" : "",
         rcL: c ? c.large : "", rcS: c ? c.small : "", rcB: c ? bedSum(c) : "", rcEdit: c && c.mode === "edit" ? "고침" : "",
         ...Object.assign({}, ...BEDK.map(k => ({ ["in_" + k]: l ? l[k] : "", ["rc_" + k]: c ? c[k] : "" }))),
-        dirty: s.done && s.done.dirty === true ? "더티룸" : "", at: hm((s.done || s.cleaned).at), by: (s.done || s.cleaned).by || "" });
+        dirty: isDirty(s) ? "더티룸" : "", at: hm((s.done || s.cleaned).at), by: (s.done || s.cleaned).by || "" });
     }));
     return R.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.bld + a.no).localeCompare(b.bld + b.no, "ko", { numeric: true })));
   }

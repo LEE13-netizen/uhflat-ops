@@ -56,6 +56,9 @@ const d1 = await post({ step: "data", files, file: f1.file, today: fx.T, stays: 
 const ap = last("gsheet_apply_resv")!.body.p, gs = last("guest_put_sync")!.body;
 ok(d1.status === "ok" && Object.keys(ap.days).join() === [fx.T, new Date(NOW + 9 * 3600e3 + 864e5).toISOString().slice(0, 10)].join() && ap.stayIndex.rooms["main-201"] && ap.property.rooms["main-205"], "data: 오늘 · 내일 객실 상태 · 투숙 기간 · 객실 목록을 DB 함수 한 번으로");
 ok(gs.p_branch === "SEOCHO" && gs.p_rows.length === 4 && gs.p_rows.every((r: any) => (!r.name || /^손님\d+$/.test(r.name)) && (r.phones || []).every((n: string) => /^0100000/.test(n))), "시험 DB: 예약자 정보는 가짜 값으로만(손님n · 0100000…)");
+{ const sn = gs.p_seen, rows = gs.p_rows, has = (r: any) => sn.keys.some((k: any) => k[0] === r.room && k[1] === r.ci);
+  ok(sn && sn.from === fx.T && sn.to > fx.T && Array.isArray(sn.keys) && sn.keys.length >= rows.length && rows.every(has) && sn.keys.every((k: any) => k.length === 2 && /^\d{4}-\d{2}-\d{2}$/.test(k[1])),
+    "238(0068): 읽은 숙박 전부(손님 정보 없는 칸 포함)를 p_seen { from · to · [방, 입실일] }로 보냄 — 값 없음: 숙박 " + sn.keys.length + " · 손님 줄 " + rows.length); }
 const sent = JSON.stringify(calls);
 ok(!/가짜|Fake|01011112222|AG1001|4111 1111/.test(sent.replace(/\[가짜\] 예약표/g, "")), "DB로 보내는 것에 실제(가짜 자료의) 이름 · 번호 · 예약번호 · 메모 글 없음(시험 DB)");
 ok(!other, "구글 · 다른 곳은 부르지 않음");
@@ -67,6 +70,7 @@ tryOk = false; ok((await post({ step: "file", files })).status === "skip", "겹�
 curRooms = {}; for (let i = 0; i < 10; i++) curRooms["main-9" + String(i).padStart(2, "0")] = { stay: "연박" };
 const d2 = await post({ step: "data", files, file: f1.file, today: fx.T, stays: fx.wire.stays, hid: fx.wire.hid });
 ok(d2.status === "hold" && last("gsheet_apply_resv")!.body.p.hold === true && last("gsheet_apply_resv")!.body.p.diff.before.stay === 10, "오늘 재실이 크게 줄면: 대기(hold) — 프론트 [확인하고 반영]");
+ok(last("guest_put_sync")!.body.p_seen === null, "238: 대기(결정 92)일 때는 p_seen을 보내지 않음(사라짐 표시 안 함 · 넣기만)");
 curRooms = null;
 // 0065: 자료 읽기 실패 → 빈 값으로 계산 · 저장하지 않고 실패
 { const n0 = calls.filter(c => c.rpc === "gsheet_apply_resv").length; inputFail = true;

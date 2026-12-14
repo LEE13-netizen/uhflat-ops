@@ -257,6 +257,22 @@
       });
       return [...by.values()].map(o => { const r = { room: o.room, ci: o.ci, out: o.out, phones: o.phones }; if (o.name) r.name = o.name; if (o.resNo) r.resNo = o.resNo; if (o.platform) r.platform = o.platform; return r; });
     },
+    // 2026-12-14 결정 238: 예약표에서 읽은 모든 숙박의 (방, 입실일) — 손님 정보가 없는 칸도 넣는다(guestRows와 같은 범위 · 같은 방 번호).
+    //   서버(guest_put_sync p_seen)가 이 목록에 없는 줄을 '사라짐'으로 표시한다. 값(이름 · 번호)은 없음.
+    stayKeys(stays, bm, from, to) {
+      bm = bm || { main: "main", annex: "annex" };
+      const seen = new Set();
+      ["main", "annex"].forEach(src => {
+        const S = stays && stays[src]; if (!S) return;
+        Object.entries(S.rooms).forEach(([no, R]) => Object.values(R.cells || {}).forEach(c => {
+          if (c.txt) return;
+          const ci = CT().stayStart(R, c), co = this.addDays(CT().stayEnd(R, c), 1);
+          if (co < from || ci > to) return;
+          seen.add(roomId(bm[src], no) + "|" + ci);
+        }));
+      });
+      return [...seen].map(k => { const i = k.lastIndexOf("|"); return [k.slice(0, i), k.slice(i + 1)]; });
+    },
     // 청소표 연락처 칸 → 그날 묵는 예약(spans = stayIndex.rooms 형식 { 객실: [[입실, 퇴실], ...] })에 붙인다. 번호 모양만(메신저 아이디는 버림)
     guestFromClean(learned, bm, spans) {
       bm = bm || { main: "main", annex: "annex" };

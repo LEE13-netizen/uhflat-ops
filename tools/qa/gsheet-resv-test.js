@@ -112,6 +112,13 @@ ok(JSON.stringify(res.guests) === JSON.stringify(RM.guestRows(fb, bmF, T, addD(T
 { const S = { main: { rooms: { '701': { cells: { '2026-12-12': { s: '2026-12-12', e: '2026-12-12', ch: '아고다', g: { name: '가짜', resNo: 'AG10001', phones: ['+442079460958'] } } } } } } };
   const gr = RM.guestRows(S, null, '2026-12-11', '2026-12-14');
   ok(gr.length === 1 && gr[0].platform === '아고다' && gr[0].phones[0] === '+442079460958', '손님 줄에 플랫폼(예약표 채널) · 해외 번호가 들어감(2026-12-12, 0050 칸): ' + JSON.stringify(gr.map(x => x.platform))); }
+{ const S = { main: { rooms: { '701': { cells: { '2026-12-12': { s: '2026-12-12', e: '2026-12-13', ch: '아고다', g: { name: '가짜', resNo: 'AG10001', phones: [] } } } },
+    '702': { cells: { '2026-12-12': { s: '2026-12-12', e: '2026-12-12', ch: '부킹' } } }, '703': { cells: { '2026-12-12': { s: '2026-12-12', e: '2026-12-12', txt: '공사' } } },
+    '704': { cells: { '2026-12-01': { s: '2026-12-01', e: '2026-12-05', ch: '부킹' } } } } } };
+  const sk = RM.stayKeys(S, null, '2026-12-11', '2026-12-14').map(k => k.join('|')).sort();
+  ok(JSON.stringify(sk) === JSON.stringify(['main-701|2026-12-12', 'main-702|2026-12-12']), '238 stayKeys: 손님 정보 없는 숙박 칸도 넣고(702), 글 칸(공사) · 범위 밖은 뺌 — ' + sk.join(','));
+  ok(JSON.stringify(res.seen.keys.map(k => k.join('|')).sort()) === JSON.stringify(RM.stayKeys(fb, bmF, T, addD(T, 7)).map(k => k.join('|')).sort()) && res.seen.from === T && res.seen.to === addD(T, 7)
+     && res.guests.every(g => res.seen.keys.some(k => k[0] === g.room && k[1] === g.ci)), '238 서버 계산: p_seen = 파일 경로 stayKeys(같은 방 번호 · 범위), 손님 줄 전부 포함'); }
 ok(Object.keys(res.apply.property.rooms).length === 7 && res.added === 6 && res.apply.property.src.reservation.file === '구글 연동' && res.apply.hold === false, '객실 목록: 기존 + 예약표 호수(줄이지 않음) · 첫 반영은 대기 없음');
 const fk = CORE.fakeGuests(res.guests);
 ok(fk.every(r => !/가짜|Fake/.test(r.name || '') && (!r.resNo || /^TEST/.test(r.resNo)) && (r.phones || []).every(n => /^0100000/.test(n))), '시험 환경: 예약자 정보는 가짜 값으로만');

@@ -2474,3 +2474,20 @@ html.hd-tall body.has-envstrip .openbar{top:32px}
 .menubtn{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
 /* 고른 칩(공통 부품, 기준 3장 "고른 것 = 브랜드 바탕 + 흰 글자") */
 .chips button[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
+
+/* ===== 2026-12-14 UHC 디자인 기준 v1 — 적용 2번: 현황판 첫 화면(결정 246 = 가)
+   ① 분류 7개(.cats → .sumcards, js/app.js dashView가 맨 위로 옮김): 이름(12) 위 · 큰 숫자(28) 아래, 상태는 왼쪽 띠, 0이면 흐리게(누를 수 없음 — 지금과 같음)
+   ② 운영 띠(.hstrip) 안 [운영 요약]은 맨 위 보기 전환 [객실 판 | 운영 요약]과 같은 곳으로 가는 단추 → 보기 전환이 있는 화면에서는 숨김(원칙 6)
+   ③ 첫 화면 띠(운영 띠 · 근무 시작 · 재실 안내)는 카드 규칙(흰 면 · 선 1 · 왼쪽 띠 4) */
+.cats.sumcards{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin:0 0 12px}
+.cats.sumcards .cat{display:grid;justify-items:start;align-content:start;gap:2px;min-height:76px;padding:10px 12px 10px 14px;border:1px solid var(--line);border-left:4px solid var(--line);border-radius:var(--r-card);background:var(--card);color:var(--ink);font-size:var(--t-cap);font-weight:700;text-align:left;white-space:nowrap}
+.cats.sumcards .cat b{font-size:var(--t-num);line-height:1.1;font-weight:700;color:var(--ink)}
+.cats.sumcards .cat.t-hot{border-left-color:var(--hot-line);background:var(--card);color:var(--hot)}
+.cats.sumcards .cat.t-warn{border-left-color:var(--warn-line);background:var(--card);color:var(--warn)}
+.cats.sumcards .cat.t-acc{border-left-color:var(--vip);background:var(--card);color:var(--vip)}
+.cats.sumcards .cat[disabled]{opacity:.55;cursor:default}
+.cats.sumcards .cat[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
+.cats.sumcards .cat[aria-pressed=true] b{color:var(--on-brand)}
+@media(max-width:900px){.cats.sumcards{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:600px){.cats.sumcards{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.cats.sumcards .cat{min-height:62px;padding:8px 8px 8px 10px}.cats.sumcards .cat b{font-size:22px}}
+body:has(.viewsw) .hstrip .hs-go{display:none}

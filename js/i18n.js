@@ -50,7 +50,8 @@
     // [web] 2026-12-13 린넨 8품목(web/hk-linen.js ITEMS)
     ["바스 타월", "Bath towel"], ["페이스 타월", "Face towel"], ["매트리스 커버 퀸(침대)", "Mattress cover Queen (bed)"], ["매트리스 커버 퀸(토퍼)", "Mattress cover Queen (topper)"],
     ["매트리스 커버 싱글(침대)", "Mattress cover Single (bed)"], ["매트리스 커버 싱글(토퍼)", "Mattress cover Single (topper)"],
-    ["퀸 토퍼 커버", "Queen topper cover"], ["싱글 토퍼 커버", "Single topper cover"], ["퀸 커버", "Queen cover"], ["싱글 커버", "Single cover"], ["침구 세트(예전)", "Bedding set (old)"], ["페이스북", "Facebook"], ["바스", "Bath"], ["페이스", "Face"], ["생수", "Water"], ["롤휴지", "Toilet paper"], ["각티슈", "Tissue box"], ["베개", "Pillow"], ["이불", "Duvet"], ["토퍼", "Topper"],
+    ["퀸 토퍼 커버", "Queen topper cover"], ["싱글 토퍼 커버", "Single topper cover"], ["퀸 커버", "Queen cover"], ["싱글 커버", "Single cover"], ["침구 세트(예전)", "Bedding set (old)"], ["페이스북", "Facebook"], ["＋ 린넨", "+ Linen"], ["린넨 추가 기입", "Extra linen"], ["정비 중 더 갈은 수만 누릅니다(걷은 수 = 넣은 수). 청소 때 센 수에 더해집니다.", "Tap only the extra pieces you changed (taken out = put in). Added to the count from cleaning."],
+    ["더 갈은 수를 누르세요", "Tap the extra pieces"], ["이 방 오늘 추가 기입", "Extra linen today in this room"], ["정비 중 린넨을 더 갈았을 때", "When you changed extra linen during cleaning"], ["바스", "Bath"], ["페이스", "Face"], ["생수", "Water"], ["롤휴지", "Toilet paper"], ["각티슈", "Tissue box"], ["베개", "Pillow"], ["이불", "Duvet"], ["토퍼", "Topper"],
     ["세제", "Detergent"], ["쓰레기봉투", "Trash bag"], ["옷걸이", "Hanger"], ["스팀다리미", "Steam iron"], ["사용 수건 수거", "Collect used towels"],
     ["문고리+벨링", "Door handle + bell"], ["직접 전달(벨링)", "Ring bell, hand over"], ["부재중 입실", "Guest out, enter"], ["프론트로", "To front desk"], ["문고리", "Door handle"],
     ["큰", "Large"], ["작은", "Small"],

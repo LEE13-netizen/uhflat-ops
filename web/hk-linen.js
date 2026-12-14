@@ -75,7 +75,9 @@
     const z = () => Object.assign({ large: 0, small: 0, bed: 0, rooms: 0, edit: 0 }, { it: vec(null) }), ln = z(), rc = z();
     const add = (o, v) => { o.large += v.large; o.small += v.small; o.bed += bedSum(v); KEYS.forEach(k => { o.it[k] += v[k]; }); o.rooms++; if (v.mode === "edit") o.edit++; };
     let none = 0;
+    const plus = (o, v) => { o.large += v.large; o.small += v.small; o.bed += bedSum(v); KEYS.forEach(k => { o.it[k] += v[k]; }); };   // 추가 기입: 방 수 · 고침 수는 세지 않음
     (svc || []).forEach(s => {
+      const a = addSum(s); if (a) { plus(ln, a); plus(rc, a); ln.add = (ln.add || 0) + 1; }   // 추가 기입 = 걷고 넣음(교체) — 투입 · 걷음 둘 다
       const st = s && (s.done || s.cleaned); if (!st) return;
       const l = lnStamp(s.done) || lnStamp(s.cleaned), r = ofStamp(s.done) || ofStamp(s.cleaned);
       if (!l) none++;
@@ -85,6 +87,17 @@
     return { hk: { v: 1, occ: oc ? oc.occ : null, sale: oc ? oc.sale : null, ln, rc, none } };
   }
   const lnStamp = s => (s && (s.ln === "std" || s.ln === "edit") ? Object.assign(vec(s), { mode: s.ln }) : null);
+  // [린넨 추가 기입](결정 234) 합: 그 방 문서의 lnAdd 줄들 — 없으면 null
+  function addSum(s) { const L = s && Array.isArray(s.lnAdd) ? s.lnAdd : []; if (!L.length) return null; const v = vec(null); L.forEach(x => KEYS.forEach(k => { v[k] += N(x && x[k]); })); v.n = L.length; return v; }
+  // 추가 기입 창: 품목마다 0~10 한 줄, 하나라도 누르면 [저장]. d = { id, title, v: { 품목: 수 } }
+  function addDlg(d) {
+    const pad = k => { let h = ""; for (let i = 0; i <= PAD; i++) h += `<button type="button" class="lnpad${N(d.v[k]) === i ? " on" : ""}" data-lnadd-n="${k}.${i}" aria-pressed="${N(d.v[k]) === i}">${i}</button>`; return h; };
+    const n = KEYS.reduce((a, k) => a + N(d.v[k]), 0), prev = d.prev ? `<p class="sub">이 방 오늘 추가 기입 <b data-noi18n>${d.prev.n}</b>번 — <span data-noi18n>${esc(txt(d.prev))}</span></p>` : "";
+    return `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>린넨 추가 기입 <span class="ipc" data-noi18n>${esc(d.title)}</span></h3>
+      <p class="sub">정비 중 더 갈은 수만 누릅니다(걷은 수 = 넣은 수). 청소 때 센 수에 더해집니다.</p>${prev}
+      <div class="lncrs">${KEYS.map(k => `<div class="lncr${N(d.v[k]) ? "" : " na0"}"><span class="lnci">${IT[k]}</span><div class="lnpads" role="group" aria-label="${IT[k]}">${pad(k)}</div></div>`).join("")}</div>
+      <div class="acts dacts"><button type="button" class="btn main" data-lnadd-ok="1"${n ? "" : " disabled"}>${n ? `저장 (${n}장)` : "더 갈은 수를 누르세요"}</button></div>`;
+  }
 
   // ---------- ③ 사용량 ÷ 점유 객실 ----------
   const median = a => { if (!a.length) return null; const b = a.slice().sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
@@ -310,6 +323,7 @@
   function rcToday(svcObj) {
     const o = Object.assign(vec(null), { rooms: 0, edit: 0, none: 0 });
     Object.values(svcObj || {}).forEach(s => {
+      const a = addSum(s); if (a) KEYS.forEach(k => { o[k] += a[k]; });   // 추가 기입도 걷음
       if (!s || !(s.done || s.cleaned)) return;
       if (!(lnStamp(s.done) || lnStamp(s.cleaned))) return;
       const r = ofStamp(s.done) || ofStamp(s.cleaned);
@@ -322,5 +336,5 @@
   // 키핑 부서장 "다음 할 일" 맨 뒤 묶음: 사용량 카드(최근 14일)와 같은 숫자를 쓴다(한 곳에서 계산 — 원칙 4). 0일이면 null(줄 자체가 안 보임)
   function spikeDays(snaps) { return usage(snaps, 14).filter(r => r.spike).length; }
 
-  OPS.HkLinen = { ITEMS, KEYS, TW, BEDK, ALL, IT, SH, vec, bedSum, gapAlert, todayOf, IN_MODE, DEV, devOf, devTxt, devToday, countDlg, countVal, countWhy, VIEWS, period, PER_COLS, perRows, CSV_KINDS, CSV_P, csvRange, dates, RC_COLS, rcRows, USE_COLS, useRows, rcToday, rcTodayTxt, spikeDays, dirtyBtn, isDirty, towels, rcDefault, pick, ofStamp, txt, lineTxt, snapFields, usage, usageCard, N, SPIKE_HI, SPIKE_LO };
+  OPS.HkLinen = { addSum, addDlg, ITEMS, KEYS, TW, BEDK, ALL, IT, SH, vec, bedSum, gapAlert, todayOf, IN_MODE, DEV, devOf, devTxt, devToday, countDlg, countVal, countWhy, VIEWS, period, PER_COLS, perRows, CSV_KINDS, CSV_P, csvRange, dates, RC_COLS, rcRows, USE_COLS, useRows, rcToday, rcTodayTxt, spikeDays, dirtyBtn, isDirty, towels, rcDefault, pick, ofStamp, txt, lineTxt, snapFields, usage, usageCard, N, SPIKE_HI, SPIKE_LO };
 })(typeof window !== "undefined" ? window : globalThis);

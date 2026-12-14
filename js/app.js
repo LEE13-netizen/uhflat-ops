@@ -3681,7 +3681,7 @@
       const v = {}; let any = false;
       for (const k of LW.K3) { const x = ($(`lwv-${d}-${k}`) || {}).value; if (x === "" || x == null) { v[k] = null; continue; } if (!(+x >= 0) || +x > 9999) { flash("업체 수량은 0~9999 숫자로 적습니다."); return; } v[k] = Math.round(+x); any = true; }
       if (!any) { flash("업체 명세의 수량을 한 칸 이상 적어 주십시오(모르는 품목은 비워 둡니다)."); return; }
-      lwDo(async () => { const r = await LW.api(lwMe()).add({ period: d, b: "all", ops: { large: o.large, small: o.small, bed: o.bed }, vendor: v }); g.rows = (g.rows || []).concat(r); LW.K3.forEach(k => delete g.draft[`lwv-${d}-${k}`]);
+      lwDo(async () => { const r = await LW.api(lwMe()).add({ period: d, b: "all", ops: Object.fromEntries(LW.K3.map(k => [k, o[k]])), vendor: v }); g.rows = (g.rows || []).concat(r); LW.K3.forEach(k => delete g.draft[`lwv-${d}-${k}`]);
         g.last = r; }, () => `${d.slice(5)} 세탁 대조를 저장했습니다 → ${g.last && g.last.diff_qty && LW.K3.some(k => g.last.diff_qty[k]) ? "차이가 있습니다(표의 결과 칸)." : "일치합니다."}`);
       return;
     }

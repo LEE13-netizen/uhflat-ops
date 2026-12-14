@@ -5,6 +5,7 @@
 //   ④ 지난달 월 합계 금액 저장 · 차이
 //   ⑤ 프론트 일반 계정 · 키핑 일반 계정: 카드 없음 / 프론트 부서장(상세 등급): 보임
 //   ⑥ 「청소 · 세탁 정산」(settle/clean.html, 상세 등급): 같은 계산 · 같은 숫자를 읽기만(입력 칸 · 저장 단추 0)
+//   (2026-12-14 결정 235 = 나 · DB 규칙 0067) 품목 8개(바스 · 페이스 · 매트리스 커버 4종 · 베개 · 이불 커버) — 하루 마감 기록의 품목별 칸(hk.rc.it)
 //   단가 · 수량은 지어낸 값
 const { open, chromium, go } = require('./ui-common.js');
 const BASE = 'http://127.0.0.1:8765/';
@@ -14,7 +15,7 @@ const errs = log => log.filter(x => /pageerror|^error/.test(x));
 const closeDlg = page => page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });
 const toastT = p => p.locator('#opsToast.on').textContent().catch(() => '');
 const day = i => { const t = new Date(Date.UTC(2026, 10, 1 + i)); return t.toISOString().slice(0, 10); };   // 11-01 ~ 12-01
-const snaps = () => { const o = {}; for (let i = 0; i < 31; i++) { const d = day(i); o['snap__' + d] = { id: 'snap__' + d, v: 1, kind: 'auto', date: d, at: Date.UTC(2026, 10, 2 + i), hk: { v: 1, occ: 40, sale: 50, ln: { large: 40, small: 40, bed: 10, rooms: 40, edit: 0 }, rc: { large: 40, small: 30, bed: 10, rooms: 40, edit: 0 }, none: 0 } }; } return o; };
+const snaps = () => { const o = {}; for (let i = 0; i < 31; i++) { const d = day(i); o['snap__' + d] = { id: 'snap__' + d, v: 1, kind: 'auto', date: d, at: Date.UTC(2026, 10, 2 + i), hk: { v: 1, occ: 40, sale: 50, ln: { large: 40, small: 40, bed: 10, rooms: 40, edit: 0 }, rc: { large: 40, small: 30, bed: 10, rooms: 40, edit: 0, it: { large: 40, small: 30, mq: 4, tq: 0, ms: 2, ts: 2, pc: 2, dc: 0 } }, none: 0 } }; } return o; };
 const card = p => p.evaluate(() => { const c = document.getElementById('lwCard'); if (!c) return null; const tr = d => { const r = c.querySelector(`tr[data-lwday="${d}"]`); return r ? { t: r.textContent.replace(/\s+/g, ' ').trim(), inputs: [...r.querySelectorAll('input')].map(i => i.value) } : null; };
   return { t: c.textContent.replace(/\s+/g, ' ').trim(), r1201: tr('2026-12-01'), r1130: tr('2026-11-30'), priceBtn: !!c.querySelector('[data-lwprice="1"]'), rows: c.querySelectorAll('tr[data-lwday]').length }; });
 const auth = async (p, o) => { await p.evaluate(o => { window.OPS.Auth = Object.assign({ kind: 'personal', role: 'staff', owner: false, head: false, lead: false, admin: false, allowed: [o.dept], lock() {} }, o); }, o);
@@ -26,26 +27,26 @@ const auth = async (p, o) => { await p.evaluate(o => { window.OPS.Auth = Object.
   await page.reload(); await page.waitForTimeout(900); await closeDlg(page); await go(page, 'desk'); await page.waitForTimeout(900);
   let c = await card(page);
   rec('①-1 재고 화면 「세탁 대조」 · 단가 없음 경고 · 최근 14일 줄 · [단가 고치기]', c && /단가 없음 — 금액 계산이 안 됩니다/.test(c.t) && c.rows === 14 && c.priceBtn, c && c.t.slice(0, 200));
-  rec('②-1 날짜 줄: 우리 수 40 / 30 / 10 · 업체 칸 3개는 비어 있음(미리 채우지 않음)', c && c.r1201 && /40 \/ 30 \/ 10/.test(c.r1201.t) && c.r1201.inputs.join(',') === ',,', c && JSON.stringify(c.r1201));
+  rec('②-1 날짜 줄: 우리 수 40 / 30 / 4 / 0 / 2 / 2 / 2 / 0(8품목) · 업체 칸 8개는 비어 있음(미리 채우지 않음)', c && c.r1201 && /40 \/ 30 \/ 4 \/ 0 \/ 2 \/ 2 \/ 2 \/ 0/.test(c.r1201.t) && c.r1201.inputs.join(',') === ',,,,,,,', c && JSON.stringify(c.r1201));
   await page.click('#lwCard [data-lwprice="1"]'); await page.waitForTimeout(300);
-  await page.fill('#lwp-from', '2026-11-01'); await page.fill('#lwp-large', '100'); await page.fill('#lwp-small', '50'); await page.fill('#lwp-bed', '300');
+  await page.fill('#lwp-from', '2026-11-01'); for (const [k, v] of [['large', 100], ['small', 50], ['mq', 300], ['tq', 300], ['ms', 300], ['ts', 300], ['pc', 300], ['dc', 300]]) await page.fill('#lwp-' + k, String(v));
   await page.click('#lwCard form[data-lwpricef] button[type=submit]'); await page.waitForTimeout(600);
   const hist = await page.evaluate(() => JSON.parse(localStorage.getItem('opsFrame:v1:laundryPrices') || '[]'));
   c = await card(page);
-  rec('①-2 [단가 저장] → 판 1개(11-01부터) · 단가 줄 · 예상 금액 = 40×100 + 30×50 + 10×300 = 8,500원', hist.length === 1 && hist[0].from === '2026-11-01' && hist[0].prices.large === 100 && /8,500원/.test(c.r1201.t), `${JSON.stringify(hist)} / ${c.r1201.t}`);
+  rec('①-2 [단가 저장] → 판 1개(11-01부터) · 단가 줄 · 예상 금액 = 40×100 + 30×50 + 침구 10장(퀸 4 · 싱글 2 · 싱글 토퍼 2 · 베개 2)×300 = 8,500원', hist.length === 1 && hist[0].from === '2026-11-01' && hist[0].prices.large === 100 && /8,500원/.test(c.r1201.t), `${JSON.stringify(hist)} / ${c.r1201.t}`);
   // ② 업체 수: 큰 38 · 작 30 · 침구 비움
   await page.fill('#lwv-2026-12-01-large', '38'); await page.fill('#lwv-2026-12-01-small', '30');
   await page.click('#lwCard [data-lwsave="2026-12-01"]'); await page.waitForTimeout(600);
   let rows = await page.evaluate(() => JSON.parse(localStorage.getItem('opsFrame:v1:laundry') || '[]'));
   c = await card(page); let tt = await toastT(page);
   const r0 = rows[0] || {};
-  rec('②-2 [저장] → 판 1 · 업체 비운 침구는 비교 안 함 · 차이 큰수건 −2 · 금액 −200원 · 누른 뒤 한 줄', rows.length === 1 && r0.rev === 1 && JSON.stringify(r0.diff_qty) === '{"large":-2,"small":0}' && r0.diff_amt === -200 && r0.ops_amt === 8500 && /차이 큰수건 −2/.test(c.r1201.t) && /−200원/.test(c.r1201.t) && /차이가 있습니다/.test(tt), `${JSON.stringify(r0).slice(0, 200)} / ${tt}`);
+  rec('②-2 [저장] → 판 1 · 업체 비운 침구는 비교 안 함 · 차이 바스 −2 · 금액 −200원 · 누른 뒤 한 줄', rows.length === 1 && r0.rev === 1 && JSON.stringify(r0.diff_qty) === '{"large":-2,"small":0}' && r0.diff_amt === -200 && r0.ops_amt === 8500 && /차이 바스 −2/.test(c.r1201.t) && /−200원/.test(c.r1201.t) && /차이가 있습니다/.test(tt), `${JSON.stringify(r0).slice(0, 200)} / ${tt}`);
   // ③ 다시 저장 → 새 판
   await page.fill('#lwv-2026-12-01-large', '40'); await page.click('#lwCard [data-lwsave="2026-12-01"]'); await page.waitForTimeout(600);
   rows = await page.evaluate(() => JSON.parse(localStorage.getItem('opsFrame:v1:laundry') || '[]')); c = await card(page);
   rec('③-1 같은 날 다시 저장 = 새 판(rev 2, 앞 판 남음) · "일치" · "고침 1회"', rows.length === 2 && rows[1].rev === 2 && /일치/.test(c.r1201.t) && /고침 1회/.test(c.r1201.t), c.r1201.t);
   await page.fill('#lwv-2026-11-30-large', '43'); await page.click('#lwCard [data-lwsave="2026-11-30"]'); await page.waitForTimeout(600); c = await card(page);
-  rec('③-2 7일 누적 차이 = 큰수건 +3장 · +300원 · "업체 숫자를 안 적은 날 5일"', /7일 누적 차이\(업체 − 우리\): 큰수건 \+3장 · 작은수건 0장 · 침구 세트 0장 · 300원/.test(c.t) && /업체 숫자를 안 적은 날 5일/.test(c.t), c.t.slice(0, 260));
+  rec('③-2 7일 누적 차이 = 큰수건 +3장 · +300원 · "업체 숫자를 안 적은 날 5일"', /7일 누적 차이\(업체 − 우리\): 바스 \+3장 · 페이스 0장 · 퀸 커버 0장 · 퀸 토퍼 커버 0장 · 싱글 커버 0장 · 싱글 토퍼 커버 0장 · 베개 커버 0장 · 이불 커버 0장 · 300원/.test(c.t) && /업체 숫자를 안 적은 날 5일/.test(c.t), c.t.slice(0, 260));
   // ④ 월 합계(지난달 11월: 30일 × 8,500 = 255,000)
   await page.fill('#lwm-amt', '250000'); await page.click('#lwCard [data-lwmon]'); await page.waitForTimeout(600); c = await card(page);
   rec('④ 지난달 월 합계: 우리 예상 255,000원 · 업체 250,000원 · 차이 −5,000원', /우리 예상 255,000원 · 업체 250,000원 · 차이\(업체 − 우리\) −5,000원/.test(c.t), (c.t.match(/지난달.{0,120}/) || [''])[0]);
@@ -64,7 +65,7 @@ const auth = async (p, o) => { await p.evaluate(o => { window.OPS.Auth = Object.
   rec('⑤-1 프론트 일반: 「세탁 대조」 없음', (await card(fp)) === null, '');
   await auth(fp, { dept: 'FO', uid: 'u-foh', name: '프론트부서장', head: true, role: 'dept_admin', allowed: ['FO'] }); await go(fp, 'board'); await go(fp, 'desk'); await fp.waitForTimeout(900);
   c = await card(fp);
-  rec('⑤-2 프론트 부서장(상세 등급): 보임 · 저장된 단가 · 판이 그대로', c && /큰수건 100원/.test(c.t) && /일치/.test(c.r1201 ? c.r1201.t : ''), c ? c.t.slice(0, 160) : '없음');
+  rec('⑤-2 프론트 부서장(상세 등급): 보임 · 저장된 단가 · 판이 그대로', c && /바스 100원/.test(c.t) && /일치/.test(c.r1201 ? c.r1201.t : ''), c ? c.t.slice(0, 160) : '없음');
   await page.bringToFront(); await auth(page, { dept: 'HK', uid: 'u-hk1', name: '룸메이드1' });
   const hkStaff = await page.evaluate(() => !!document.getElementById('lwCard'));
   rec('⑤-3 키핑 일반 계정: 「세탁 대조」 없음', !hkStaff, '');
@@ -72,7 +73,7 @@ const auth = async (p, o) => { await p.evaluate(o => { window.OPS.Auth = Object.
   const sp = await ctx.newPage(); const sErr = []; sp.on('pageerror', e => sErr.push(String(e)));
   await sp.goto(BASE + 'settle/clean.html?grade=detail'); await sp.waitForTimeout(1500);
   const sv = await sp.evaluate(() => { const b = document.getElementById('lauBody'), c = document.getElementById('lauCard'); return b ? { hidden: c.hidden, t: b.textContent.replace(/\s+/g, ' ').trim(), inputs: b.querySelectorAll('input, button').length, r: (b.querySelector('tr[data-lwday="2026-12-01"]') || {}).textContent || '' } : null; });
-  rec('⑥ 「청소 · 세탁 정산」 세탁 비용 대조: 같은 숫자(7일 누적 +3장 · 12-01 일치 · 고침 1회) · 입력 칸 · 단추 0 · 오류 없음', sv && !sv.hidden && /큰수건 \+3장/.test(sv.t) && /일치/.test(sv.r) && /고침 1회/.test(sv.r) && sv.inputs === 0 && !sErr.length, sv ? `${sv.t.slice(0, 140)} · 입력 ${sv.inputs} · 오류 ${sErr.join('|')}` : '없음');
+  rec('⑥ 「청소 · 세탁 정산」 세탁 비용 대조: 같은 숫자(7일 누적 +3장 · 12-01 일치 · 고침 1회) · 입력 칸 · 단추 0 · 오류 없음', sv && !sv.hidden && /바스 \+3장/.test(sv.t) && /일치/.test(sv.r) && /고침 1회/.test(sv.r) && sv.inputs === 0 && !sErr.length, sv ? `${sv.t.slice(0, 140)} · 입력 ${sv.inputs} · 오류 ${sErr.join('|')}` : '없음');
   const E = errs(log).concat(errs(fo.log));
   rec('화면 오류 없음', E.length === 0, E.slice(0, 3).join(' | '));
   await b.close();

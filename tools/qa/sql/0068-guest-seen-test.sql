@@ -21,8 +21,8 @@ begin
     jsonb_build_object('room','Z4','ci',t-3,'out',t+1,'name','가짜E','phones','[]'::jsonb),
     jsonb_build_object('room','Z5','ci',t+3,'out',t+5,'name','가짜F','phones','[]'::jsonb),
     jsonb_build_object('room','Z6','ci',t-1,'out',t+2,'name','가짜G','phones','[]'::jsonb)), br, null);
-  update public.guest_info set src = 'manual' where branch_id = br and room_id = 'Z2';                        -- 직접 넣은 줄(결정 94)
-  update public.guest_info set moved_from = 'Z9', moved_at = now() where branch_id = br and room_id = 'Z3';    -- OPS에서 옮긴 줄(결정 158)
+  update public.guest_info set src = 'manual' where branch_id = br and room_id = 'Z2';                        -- 직접 넣은 줄(결정 94 — 239 = 나로 예외 없음)
+  update public.guest_info set moved_from = 'Z9', moved_at = now() where branch_id = br and room_id = 'Z3';    -- OPS에서 옮긴 줄(결정 158 — 239 = 나로 예외 없음)
   update public.guest_info set co_at = now() where branch_id = br and room_id = 'Z4';                         -- 퇴실 처리한 줄
   -- ② 연동: 읽은 숙박 = Z1(t-2, 퇴실일 t+1로 짧아짐) · Z6
   r := public.guest_put_sync(jsonb_build_array(jsonb_build_object('room','Z1','ci',t-2,'out',t+1,'name','가짜A','phones','[]'::jsonb),
@@ -30,17 +30,17 @@ begin
          jsonb_build_object('from', t, 'to', t+7, 'keys', jsonb_build_array(jsonb_build_array('Z1', t-2), jsonb_build_array('Z6', t-1))));
   select string_agg(room_id || '@' || (ci_date - t) || '~' || (plan_out - t) || case when gone_at is null then '' else ':gone' end, ' ' order by room_id, ci_date)
     into out from public.guest_info where branch_id = br;
-  if out = 'Z1@-2~1 Z1@-1~3:gone Z2@-1~1 Z3@-1~2 Z4@-3~1 Z5@3~5:gone Z6@-1~2' and (r ->> 'goneCur')::int = 1 and (r ->> 'gone')::int = 1
+  if out = 'Z1@-2~1 Z1@-1~3:gone Z2@-1~1:gone Z3@-1~2:gone Z4@-3~1 Z5@3~5:gone Z6@-1~2' and (r ->> 'goneCur')::int = 3 and (r ->> 'gone')::int = 1
   then npass := npass + 1; else fails := fails + 1; fm := fm || ' ②' || out || r::text; end if;
   -- ③ 다시 나타나면 사라짐이 풀림
   r := public.guest_put_sync(jsonb_build_array(jsonb_build_object('room','Z1','ci',t-1,'out',t+3,'name','가짜B','phones','[]'::jsonb)), br, null);
   if (select gone_at is null from public.guest_info where branch_id = br and room_id = 'Z1' and ci_date = t-1) then npass := npass + 1; else fails := fails + 1; fm := fm || ' ③'; end if;
-  -- ④ 사람이 고친 퇴실일은 잠기고 연동이 덮지 않음
+  -- ④ 239 = 나: 사람이 고친 퇴실일도 다음 연동에서 예약표 값으로(잠금 없음)
   perform set_config('ops.sync_branch', br, true);
   select version into i from public.guest_info where branch_id = br and room_id = 'Z6';
   r := private.guest_upsert(jsonb_build_object('uid', null), jsonb_build_object('room','Z6','ci',t-1,'out',t+4,'src','manual','name','가짜G'), i);
   r := public.guest_put_sync(jsonb_build_array(jsonb_build_object('room','Z6','ci',t-1,'out',t+2,'name','가짜G','phones','[]'::jsonb)), br, null);
-  if (select plan_out = t+4 and 'plan_out' = any(locked) from public.guest_info where branch_id = br and room_id = 'Z6') then npass := npass + 1; else fails := fails + 1; fm := fm || ' ④'; end if;
+  if (select plan_out = t+2 and not 'plan_out' = any(locked) from public.guest_info where branch_id = br and room_id = 'Z6') then npass := npass + 1; else fails := fails + 1; fm := fm || ' ④'; end if;
   -- ⑤ 멈춤: 투숙 중 줄 대부분이 안 보이면 적지 않음 · ⑥ 1회 정리 표시가 있으면 한 번만 적고 표시를 지움
   for i in 1..12 loop
     r := public.guest_put_sync(jsonb_build_array(jsonb_build_object('room','Y'||i,'ci',t-1,'out',t+2,'name','가짜','phones','[]'::jsonb)), br, null);
@@ -50,8 +50,7 @@ begin
   insert into private.guest_sweep_once(branch_id, until) values (br, now() + interval '1 hour');
   r := public.guest_put_sync('[]'::jsonb, br, jsonb_build_object('from', t, 'to', t+7, 'keys', '[]'::jsonb));
   if (r ->> 'forced')::boolean and (r ->> 'goneCur')::int > 10 and not exists (select 1 from private.guest_sweep_once where branch_id = br)
-     and exists (select 1 from public.guest_info where branch_id = br and room_id = 'Z2' and gone_at is null)
-     and exists (select 1 from public.guest_info where branch_id = br and room_id = 'Z3' and gone_at is null)
+     and exists (select 1 from public.guest_info where branch_id = br and room_id = 'Z4' and gone_at is null)
   then npass := npass + 1; else fails := fails + 1; fm := fm || ' ⑥' || r::text; end if;
   -- ⑦ 판(fo01): 방 · 구분마다 한 줄, 같은 구분에 이름이 다르면 dup, 같은 날 나감 + 묵음은 두 줄(겹침 아님)
   select user_id into fo from public.profiles where login_id = 'fo01';

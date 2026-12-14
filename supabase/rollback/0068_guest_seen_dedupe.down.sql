@@ -1,11 +1,5 @@
 -- 0068 되돌리기: 0054 guest_upsert · guest_put_sync, 0066 guest_board, 0028 guest_get · guest_list로. gone 표시는 그대로 둔다(필요하면 백업 표와 비교해 gone_at 비움).
 
-update public.guest_info set locked = array_remove(locked, 'plan_out') where 'plan_out' = any(locked);
-
-alter table public.guest_info drop constraint if exists guest_info_locked_ok;
-
-alter table public.guest_info add constraint guest_info_locked_ok check (locked <@ array['name','res_no']::text[]);
-
 drop table if exists private.guest_sweep_once;
 
 create or replace function private.guest_upsert(a jsonb, p jsonb, p_version int)

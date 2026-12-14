@@ -8,14 +8,15 @@
 --   판(guest_board)은 한 방에 여러 줄을 돌려줘 화면이 마지막 줄 이름을 보였다(오늘 205방 중 78방).
 --
 -- 바꾸는 것
+-- 근거 추가: 대표 결정 239 = 나(Ops 6기 채팅 원문 2026-12-14 약 05:5x UTC "나로 진행") — 예외 없이 최신 예약표만.
 -- 1) guest_put_sync(p_seen): "사라짐"(gone_at) 판정을 투숙 중 줄까지 넓힌다.
 --    - 미래 줄(입실일 > 오늘): 지금(0054)과 같다 — 결정 125(지우지 않고 '취소 — 확인 필요').
 --    - 투숙 중 줄(입실일 ≤ 오늘 ≤ 퇴실 예정일): 이번에 읽은 숙박 목록에 (방, 입실일)이 없으면 gone_at 표시. 지우지 않는다.
---    - 빼는 줄: 직접 넣은 줄(src = manual, 결정 94) · OPS에서 옮긴 줄(moved_from, 결정 158) · 퇴실 처리(co_at) · 노쇼 · 이미 gone.
+--    - 빼는 줄: 퇴실 처리(co_at) · 노쇼 · 이미 gone. (2026-12-14 대표 결정 239 = 나 "최신 예약표만": OPS에서 직접 넣은 줄(94) · 옮긴 줄(158)도 예외 없이 표시)
 --    - 멈춤 장치: 미래 · 투숙 중 각각 "사라질 줄 > 5 이고 그 묶음의 30% 넘음"이면 적지 않고 숫자만 돌려준다(goneHold).
 --      예외: private.guest_sweep_once에 그 지점 줄이 있고 기한 안이면 1번만 멈춤 장치 없이 적고 그 줄을 지운다(③ 1회 정리용).
 -- 2) guest_upsert: 예약표(연동 · 파일, from = resv)에서 온 퇴실 예정일은 그대로 쓴다(늘기만 하지 않음).
---    사람이 객실 창에서 고친 퇴실 예정일은 잠금(locked plan_out) — 연동이 덮지 않음. 청소표(from = clean)는 지금처럼 늘기만.
+--    잠금 없음(239 = 나: 예약표가 기준). 청소표(from = clean)는 지금처럼 늘기만. 0054의 "옮긴 손님을 옛 방에 되살리지 않기"(158)는 없앤다.
 --    실제 퇴실 처리(co_at)한 줄의 퇴실 예정일은 바꾸지 않는다.
 -- 3) guest_board: 방 · 구분(out = 그날 나감 / in = 묵음)마다 한 줄(입실일이 가장 늦은 줄 — 객실 창 guest_get과 같은 기준). 0066 조건 그대로 담음.
 --    같은 방 · 같은 구분에 이름이 다른 줄이 더 있으면 dup: true(화면 「예약표 확인」). 같은 날 나감 + 들어옴(두 손님)은 겹침이 아니다.
@@ -27,9 +28,6 @@
 -- 여러 번 돌려도 같다.
 
 -- 0) 칸 · 1회 정리 표 --------------------------------------------------------------------
-alter table public.guest_info drop constraint if exists guest_info_locked_ok;
-alter table public.guest_info add constraint guest_info_locked_ok check (locked <@ array['name','res_no','plan_out']::text[]);
-
 create table if not exists private.guest_sweep_once (
   branch_id text primary key,
   until     timestamptz not null,
@@ -48,14 +46,7 @@ declare b text := coalesce(private.fb_branch(), case when auth.uid() is null the
 begin
   if v_room is null or v_ci is null or v_out is null then raise exception '객실 · 입실일 · 퇴실일이 필요합니다.' using errcode = '22023'; end if;
   manual := v_src = 'manual';
-  -- 0054(158 = 가): OPS에서 옮긴 손님이 예약표(청소표)에는 아직 옛 방이면, 옛 방에 줄을 되살리지 않고 옮긴 줄을 고친다
-  if not manual and not exists (select 1 from public.guest_info x where x.branch_id = b and x.room_id = v_room and x.ci_date = v_ci) then
-    select * into mv from public.guest_info x
-     where x.branch_id = b and x.moved_from = v_room and x.ci_date = v_ci
-       and (private.guest_reskey(x.res_no) is null or private.guest_reskey(p ->> 'resNo') is null or private.guest_reskey(x.res_no) = private.guest_reskey(p ->> 'resNo'))
-     order by x.moved_at desc nulls last limit 1;
-    if found then v_room := mv.room_id; redir := true; end if;
-  end if;
+  -- 0068(239 = 나): 0054의 "옮긴 손님을 옛 방에 되살리지 않기"(158)를 없앤다 — 예약표가 가리키는 방이 기준
   select * into g from public.guest_info x where x.branch_id = b and x.room_id = v_room and x.ci_date = v_ci for update;
   if found then
     old := g;
@@ -63,13 +54,11 @@ begin
       raise exception '다른 기기에서 먼저 고쳤습니다. 다시 열어 확인해 주십시오.' using errcode = '40001';
     end if;
     if manual then
-      if g.plan_out is distinct from v_out and not 'plan_out' = any(g.locked) then g.locked := g.locked || 'plan_out'::text; end if;   -- 0068: 사람이 고친 퇴실일은 잠금
       g.plan_out := v_out;
-    elsif fromclean or g.co_at is not null or 'plan_out' = any(g.locked) then
-      g.plan_out := greatest(g.plan_out, v_out);                    -- 청소표 · 퇴실 처리한 줄 · 잠긴 줄: 지금처럼 늘기만
-      if g.co_at is not null or 'plan_out' = any(g.locked) then g.plan_out := old.plan_out; end if;
-    else
-      g.plan_out := v_out;                                          -- 0068(238): 예약표 값 그대로(짧아진 숙박도 반영)
+    elsif fromclean then
+      g.plan_out := greatest(g.plan_out, v_out);                    -- 청소표: 지금처럼 늘기만
+    elsif g.co_at is null then
+      g.plan_out := v_out;                                          -- 0068(238 · 239): 예약표 값 그대로(짧아진 숙박도 반영, 잠금 없음)
     end if;
   else
     g.branch_id := b; g.room_id := v_room; g.ci_date := v_ci; g.plan_out := v_out; g.src := v_src; g.version := 0; g.locked := '{}';
@@ -177,17 +166,15 @@ begin
 
     -- 미래 줄(0054와 같음)
     select count(*) into nfut from public.guest_info g
-     where g.branch_id = p_branch and g.ci_date > t and g.ci_date between s_from and s_to and g.src <> 'manual' and g.gone_at is null and g.moved_from is null;
+     where g.branch_id = p_branch and g.ci_date > t and g.ci_date between s_from and s_to and g.gone_at is null;
     select count(*) into ncand from public.guest_info g
-     where g.branch_id = p_branch and g.ci_date > t and g.ci_date between s_from and s_to and g.src <> 'manual' and g.gone_at is null and g.moved_from is null
+     where g.branch_id = p_branch and g.ci_date > t and g.ci_date between s_from and s_to and g.gone_at is null
        and not exists (select 1 from guest_seen_tmp s where s.room = g.room_id and s.ci = g.ci_date);
     -- 투숙 중 줄(0068): 읽은 범위 시작일(s_from ≤ 오늘)에 걸친 줄
     select count(*) into ncur from public.guest_info g
-     where g.branch_id = p_branch and s_from <= t and g.ci_date <= t and g.plan_out >= s_from and g.src <> 'manual'
-       and g.gone_at is null and g.moved_from is null and g.co_at is null and g.noshow_at is null;
+     where g.branch_id = p_branch and s_from <= t and g.ci_date <= t and g.plan_out >= s_from and g.gone_at is null and g.co_at is null and g.noshow_at is null;
     select count(*) into ccand from public.guest_info g
-     where g.branch_id = p_branch and s_from <= t and g.ci_date <= t and g.plan_out >= s_from and g.src <> 'manual'
-       and g.gone_at is null and g.moved_from is null and g.co_at is null and g.noshow_at is null
+     where g.branch_id = p_branch and s_from <= t and g.ci_date <= t and g.plan_out >= s_from and g.gone_at is null and g.co_at is null and g.noshow_at is null
        and not exists (select 1 from guest_seen_tmp s where s.room = g.room_id and s.ci = g.ci_date);
     hold := not force and ncand > 5 and ncand * 10 > nfut * 3;   -- 한꺼번에 많이 사라짐 = 읽기 잘못일 가능성 → 적지 않음
     chold := not force and ccand > 5 and ccand * 10 > ncur * 3;
@@ -195,7 +182,7 @@ begin
     if not hold and ncand > 0 then
       -- 옮김: 같은 예약번호가 살아 있는 다른 줄에 있으면 지움(0054 그대로, 미래 줄만)
       delete from public.guest_info g
-       where g.branch_id = p_branch and g.ci_date > t and g.ci_date between s_from and s_to and g.src <> 'manual' and g.gone_at is null and g.moved_from is null
+       where g.branch_id = p_branch and g.ci_date > t and g.ci_date between s_from and s_to and g.gone_at is null and g.src <> 'manual'   -- 직접 넣은 줄은 지우지 않고 아래에서 표시만
          and not exists (select 1 from guest_seen_tmp s where s.room = g.room_id and s.ci = g.ci_date)
          and private.guest_reskey(g.res_no) is not null
          and exists (select 1 from public.guest_info y where y.branch_id = p_branch and y.id <> g.id and y.gone_at is null
@@ -203,15 +190,14 @@ begin
                         and exists (select 1 from guest_seen_tmp s2 where s2.room = y.room_id and s2.ci = y.ci_date));
       get diagnostics nmoved = row_count;
       update public.guest_info g set gone_at = now(), updated_at = now(), updated_by = null, version = g.version + 1
-       where g.branch_id = p_branch and g.ci_date > t and g.ci_date between s_from and s_to and g.src <> 'manual' and g.gone_at is null and g.moved_from is null
+       where g.branch_id = p_branch and g.ci_date > t and g.ci_date between s_from and s_to and g.gone_at is null
          and not exists (select 1 from guest_seen_tmp s where s.room = g.room_id and s.ci = g.ci_date);
       get diagnostics ngone = row_count;
     end if;
     if not chold and ccand > 0 then
       -- 투숙 중 줄은 지우지 않고 표시만(기록 보존 · 되돌리기 = gone_at 비움)
       update public.guest_info g set gone_at = now(), updated_at = now(), updated_by = null, version = g.version + 1
-       where g.branch_id = p_branch and s_from <= t and g.ci_date <= t and g.plan_out >= s_from and g.src <> 'manual'
-         and g.gone_at is null and g.moved_from is null and g.co_at is null and g.noshow_at is null
+       where g.branch_id = p_branch and s_from <= t and g.ci_date <= t and g.plan_out >= s_from and g.gone_at is null and g.co_at is null and g.noshow_at is null
          and not exists (select 1 from guest_seen_tmp s where s.room = g.room_id and s.ci = g.ci_date);
       get diagnostics ncgone = row_count;
     end if;

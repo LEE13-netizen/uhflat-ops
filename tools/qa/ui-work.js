@@ -96,6 +96,7 @@ const PASTE = ['가짜 현관 확인', '가짜 이전 손님 물건 유무 (청�
   g = await dlg(P);
   rec('②-3 다 채우면 [✔ 청소 완료] 켜짐 · "모두 기록했습니다"', g.dis === false && /모두 기록했습니다/.test(g.why), `${g.end} · ${g.why}`);
   await snap(P, 'work-stay-full');
+  const stayDirty = await P.locator('#dlg [data-hkdirty]').count();   // 2026-12-14 결정 231 ①: 재실 청소에는 [더티룸] 없음
   await tap(P, '[data-workend]'); await P.waitForTimeout(800);
   d0 = await svcDoc(P, S1);
   rec('③ [청소 완료] 1번 = 완료 + 린넨(센 값 · 회수와 같음) + 인스펙이 한 기록에', d0 && d0.done && d0.done.lnc && d0.done.lnc.m === 'same' && d0.done.large === 2 && d0.insp && d0.insp.kind === 'stay' && d0.insp.n === 2, JSON.stringify(d0 && { done: !!d0.done, lnc: d0.done && d0.done.lnc, insp: d0.insp && d0.insp.n }));
@@ -110,8 +111,12 @@ const PASTE = ['가짜 현관 확인', '가짜 이전 손님 물건 유무 (청�
   await tap(P, '[data-lncsame="1"]');
   const hts = await P.evaluate(() => [...document.querySelectorAll('#dlg .ipb button, #dlg .wkend, #dlg [data-lncsame]')].map(x => Math.round(x.getBoundingClientRect().height)));
   rec('⑥-1 휴대폰: 단추 높이 44px 이상 · 가로 넘침 없음', Math.min(...hts) >= 44 && !(await P.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), `가장 낮은 단추 ${Math.min(...hts)}px`);
+  // 2026-12-14 결정 231 ③: 퇴실 청소 단계 창에 [더티룸] — 켜고 [✔ 청소 완료] → 청소 끝 도장 cleaned.dirty(누름 수는 더티룸일 때만 +1이라 아래 ⑤ 셈에서 뺌)
+  const wd = await P.locator('#dlg [data-hkdirty]').count(); if (wd) { await P.locator('#dlg [data-hkdirty]').first().click(); await P.waitForTimeout(300); }
+  const wdOn = await P.evaluate(() => { const x = document.querySelector('#dlg [data-hkdirty]'); return x ? x.getAttribute('aria-pressed') : ''; });
   await tap(P, '[data-workend]'); await P.waitForTimeout(900);
   d0 = await svcDoc(P, O1); g = await dlg(P);
+  rec('④-2b 청소 기록 창(퇴실 · 청소 단계)에 [더티룸] 1개 · 켜고 [✔ 청소 완료] → cleaned.dirty · 재실 청소 창에는 없음', wd === 1 && wdOn === 'true' && d0 && d0.cleaned && d0.cleaned.dirty === true && stayDirty === 0, `퇴실 ${wd} · ${wdOn} · 재실 ${stayDirty} · ${JSON.stringify(d0 && d0.cleaned && d0.cleaned.dirty)}`);
   rec('④-2 [✔ 청소 완료] = 청소 끝 + 린넨(청소 끝 도장)만 · 같은 창이 인스펙 단계([✔ 체크 끝 · 인스펙 대기], 2 / 3 — 누른 답 그대로)', d0 && d0.cleaned && d0.cleaned.lnc && !d0.done && !d0.insp && g.open && /체크 끝 · 인스펙 대기/.test(g.end) && /2 \/ 3/.test(g.secs[0]) && g.ln === 0, JSON.stringify(g).slice(0, 200));
   await snap(P, 'work-out-insp');
   await ans('ok', '가짜 수건 채움');

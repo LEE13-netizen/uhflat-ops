@@ -212,7 +212,8 @@
         if (!type) { issue("notype", `객실구분 "${sv(st.rtype || rt) || "(빈칸)"}"을 정산 줄에 맞추지 못함 — 객실 마스터 확인`); return; }
         // 더티룸(2026-12-08 대표 결정 43 · 49 = 가, 같은 날 대표 지시 "신관도 더티룸 추가 기능 필요"): 청소 완료 때 [더티룸] 표시(done.dirty) = 재실 청소 1 + 배달 1
         //   본관: 배달 1 → D 재실에 더함(= D 재실 단가 ×2) / 신관: 배달 1 → 신관 배달 단가(신관 배달 정산이 켜져 있을 때)
-        const dirty = !!(d.done && d.done.dirty === true);
+        //   2026-12-14 결정 231(②가 · ③가): 퇴실 정비에서 메이드가 [청소 완료](청소 끝) 때 체크 → 청소 끝 도장 cleaned.dirty도 읽는다. 금액 = 그 방 청소 1(자기 종류 · 객실구분 단가) + 배달 1 — 계산식 그대로
+        const dirty = !!((d.done && d.done.dirty === true) || (d.cleaned && d.cleaned.dirty === true));
         if (dirty) R.dirty++;
         R.list.push({ room, row: "", type, kind, status: "count", reason: "OPS 완료 기록" + (dirty ? " · 더티룸" : ""), review: false, opt: "", done: true, memo: false, deliv: dirty ? 1 : 0 });
         return;

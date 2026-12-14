@@ -48,6 +48,26 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
   rec('④-2 3번 연속 실패 → 서버 원인 글', L.some(x => /멈춤/.test(x.t) && /머리 칸/.test(x.t)), JSON.stringify(L));
   await fake(null, true); L = await stale();
   rec('⑤ 0045 전(권한 오류) → 예약표 자동 반영 줄 없음(예전 경고 규칙)', !L.some(x => /자동 반영/.test(x.t)), JSON.stringify(L));
+  // ⑦~⑩ 2026-12-14 대표 결정 239(최신 예약표만): 판 위 "마지막 반영 n분 전" · 멈춤 경고 맨 위(프론트 · 관리 · OWNER) · 객실 변경 · 예약 추가 = 예약표 안내
+  const go = async t => { await p.evaluate(t => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); const e = document.querySelector(`[data-tab="${t}"]`); if (e) e.click(); }, t); await p.waitForTimeout(600); };
+  await fake({ last_ok_at: iso(await now() - 7 * 60000), fail_streak: 0, rooms_changed: 2 }); await go('board');
+  const age = await p.evaluate(() => { const e = document.querySelector('#view .resvage'); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; });
+  rec('⑦ 정상 · 판: "예약표 마지막 반영 n분 전(시각)" 한 줄', /예약표 마지막 반영 \d+분 전/.test(age) && /10분 안에 반영/.test(age), age);
+  await fake({ last_ok_at: iso(await now() - 40 * 60000), fail_streak: 0 }); await go('work');
+  const top = await p.evaluate(() => { const v = document.getElementById('view'), t = v.querySelector('.resvtop'); return { t: t ? t.textContent.replace(/\s+/g, ' ').trim() : '', first: !!t && v.firstElementChild === t, fs: t ? parseFloat(getComputedStyle(t.querySelector('.stale')).fontSize) : 0 }; });
+  rec('⑧ 멈춤 · 관리자 · 다른 메뉴(작업대): 화면 맨 위 큰 경고(16px 이상)', /예약표 자동 반영 멈춤/.test(top.t) && top.first && top.fs >= 16, JSON.stringify(top));
+  await go('board');
+  const dupN = await p.evaluate(() => [...document.querySelectorAll('#view .stale')].filter(e => /자동 반영 멈춤/.test(e.textContent)).length);
+  const noAge = await p.evaluate(() => !document.querySelector('#view .resvage'));
+  rec('⑧-2 판에서는 멈춤 경고 한 번만(맨 위) · "n분 전" 줄 없음', dupN === 1 && noAge, `멈춤 줄 ${dupN} · n분 전 없음 ${noAge}`);
+  await go('work');
+  await p.evaluate(() => { document.querySelectorAll('details[data-fold]').forEach(d => d.open = true); }); await p.waitForTimeout(300);
+  const fo = await p.evaluate(() => ({ add: !!document.getElementById('addStay'), note: [...document.querySelectorAll('#view .resvonly')].map(e => e.textContent.trim()), rc: !!document.querySelector('[data-rc="save"]') }));
+  rec('⑨ 프론트 도구: 예약 추가 칸 없음 · "새 예약 · 워크인 · 연장은 예약표에" 안내 · 룸체인지 칸에 "객실 변경은 예약표에서" 안내(룸체인지 업무 등록 단추는 그대로)', !fo.add && fo.note.some(t => /예약표에 적으면/.test(t)) && fo.note.some(t => /객실 변경은 예약표에서/.test(t)) && fo.rc, JSON.stringify(fo));
+  await go('board');
+  await p.evaluate(() => { const e = document.querySelector('.rt[data-room]'); if (e) e.click(); }); await p.waitForTimeout(600);
+  const dlg = await p.evaluate(() => { const B = document.getElementById('dlgBody'); return { add: !!B.querySelector('#roomAdd'), note: !!B.querySelector('.resvonly') }; }); await p.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });
+  rec('⑩ 객실 창: [이 객실 예약 추가] 없음 · 예약표 안내 한 줄', !dlg.add && dlg.note, JSON.stringify(dlg));
   rec('⑥ 화면 오류 없음', errs.length === 0, errs.join(' | '));
   await b.close();
   const n = R.filter(x => !x).length; console.log(n ? `결과: 실패 ${n}` : '결과: 통과'); process.exit(n ? 1 : 0);

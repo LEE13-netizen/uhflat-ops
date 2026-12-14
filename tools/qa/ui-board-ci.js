@@ -5,7 +5,7 @@
 //   ③ 프론트 개인 계정: guest_board 성함이 투숙 중 · 퇴실 칸에만 · 공실 칸에는 없음 · 긴 영문 이름은 성만
 //   ④ 서버에 guest_board가 없으면(0054 운영 적용 전): 성함 자리만 없음 · 객실 창 손님 정보(guest_get)는 그대로 · 화면 오류 없음
 //   ⑤ 키핑 화면: [입실] 단추 없음 · guest_board를 부르지 않음
-//   ⑥ 룸체인지 등록(작업대 · 프론트 도구): 손님 정보 guest_move(그날 입실일 · 새 방) 1번 + [입실] 기록도 새 방으로 · 결과 한 줄 / 객실 창에 "예약표와 다름"
+//   ⑥ 룸체인지 등록(작업대 · 프론트 도구): 2026-12-14 대표 결정 239 — 손님 정보는 옮기지 않음(guest_move 0번, "객실 변경은 예약표에서" 한 줄) · [입실] 기록은 새 방으로
 // 시험 이름은 모두 지어낸 값이다.
 const { chromium } = require('playwright'); const fs = require('fs'); const S = process.env.S;
 const seed = JSON.parse(fs.readFileSync(S + '/data/seed.json', 'utf8'));
@@ -81,11 +81,7 @@ const svcDoc = (p, id) => p.evaluate(([D, id]) => (JSON.parse(localStorage.getIt
     await p.waitForTimeout(800);   // 결과 뒤 다시 그리기까지 — 다시 그려도 한 줄이 남는지 본다
     const mv = await p.evaluate(() => window.__g.move || null), body = await p.evaluate(() => document.body.innerText.replace(/\s+/g, ' '));
     const sF = await svcDoc(p, ST), sT = await svcDoc(p, FREE);
-    rec('⑥ 룸체인지 등록 → guest_move(옛 방 · 입실일 · 새 방) 1번 · [입실] 기록 새 방으로(옛 방 지움) · 결과 한 줄', mv && mv.p_room === ST && mv.p_new_room === FREE && mv.p_ci === '2026-11-30' && sT && sT.ci && sF && !sF.ci && /손님 정보도 새 방으로/.test(body) && /\[입실\]도 새 방으로/.test(body), JSON.stringify({ mv, sTci: !!(sT && sT.ci), sFci: !!(sF && sF.ci) }) + ' ' + ((body.match(/손님 정보[^/]*/) || [''])[0]).slice(0, 60));
-    await p.evaluate(() => { const t = document.querySelector('[data-tab="board"]'); if (t) t.click(); }); await p.waitForTimeout(600);
-    await openRoom(p, FREE); await p.waitForTimeout(600);
-    const gb = await p.evaluate(() => { const e = document.getElementById('gBox'); return e ? e.innerText.replace(/\s+/g, ' ') : ''; }); await closeDlg(p);
-    rec('⑥ 새 방 객실 창: "예약표와 다름 — OPS에서 ○호에서 옮긴 손님" 한 줄', /예약표와 다름/.test(gb) && gb.includes(ST.split('-')[1]), gb.slice(0, 90));
+    rec('⑥ 룸체인지 등록(결정 239) → guest_move 부르지 않음 · [입실] 기록 새 방으로(옛 방 지움) · 결과 한 줄에 "객실 변경은 예약표에서"', !mv && sT && sT.ci && sF && !sF.ci && /객실 변경은 예약표에서/.test(body) && /\[입실\]도 새 방으로/.test(body), JSON.stringify({ mv, sTci: !!(sT && sT.ci), sFci: !!(sF && sF.ci) }));
     await ctx.close(); }
   // ⑦ 2026-12-14(Ops 6기 대표 지적 "본관 예약자 이름 호수 위치 가 달라"): 한 방 · 같은 날 서로 다른 손님 줄이 둘 이상이면 이름 대신 "예약표 확인"
   { const DUPROWS = ROWS.concat([{ room: ST, name: '가짜옛손님', k: 'in' }, { room: OUT, name: 'FAKELONGFAMILYNAME, ALEXANDRA MARIA', k: 'out' }]);

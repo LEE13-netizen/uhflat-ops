@@ -2402,3 +2402,10 @@ table.ct tr.ctfoa .ctfob .tg{min-height:44px;display:inline-flex;align-items:cen
   .bsec .rt.rt .ts .bsg{font-size:12px}
   .bsec .rt.rt .rtop .tf{font-size:11px;padding:0 5px}
 }
+/* [web] 2026-12-14 대표 결정 239: 예약표가 원본 — 멈춤 경고는 프론트 · 관리 · OWNER 화면 맨 위에 크게, 정상일 때는 판 위 "마지막 반영 n분 전" 한 줄 */
+.resvtop{margin:0 0 10px}
+.resvtop .stale{font-size:16px;padding:12px 14px;border:2px solid var(--warn);line-height:1.5}
+.resvtop .stale b{font-size:17px}
+.resvage{margin:2px 0 8px;font-size:13px}
+.resvage b{font-variant-numeric:tabular-nums}
+.resvonly{margin:6px 0 10px;padding:8px 12px;border-radius:8px;border-left:4px solid var(--accent);background:var(--accent-bg);font-weight:600;font-size:14px}

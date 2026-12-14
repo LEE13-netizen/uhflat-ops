@@ -2,3 +2,15 @@
    담당: 「UI 디자인 다듬기 v3.76」 — 현황판 첫 화면 · 객실 판 · 객실 창 · 확인 창(묶음 A)
    - 이 파일은 담당 세션만 고친다. 토큰 · 공통 부품은 web/tokens.css · web/web.css(「UI 디자인 다듬기 v3.76」만) — docs/UHC-디자인기준-v1.md 9장.
    - 불러오는 순서(index.html): web.css → tokens.css → ui-a.css → ui-b.css → ui-c.css. 자기 화면 선택자만 쓴다. */
+
+/* ===== 2026-12-14 UHC 디자인 기준 v1 — 적용 7번: 객실 창 · 확인 창(#dlg) — 모양만, 칸 · 단추 · 순서 · 동작 그대로
+   모서리 12(카드 규칙) · 안 칸 선은 한 가지(1px 실선, 점선 없앰) · 본문 14 · 보조 13 · 떠 있는 창만 그림자(단추 높이는 기본 44 · 창마다 정한 큰 단추 그대로 — 덮지 않음) */
+dialog{border-radius:var(--r-card);box-shadow:0 18px 48px rgb(0 0 0/.22)}
+#dlg .dlg{font-size:var(--t-body)}
+#dlg .dlg h3{font-size:22px}
+#dlg .dlg h4{font-size:var(--t-sec)}
+#dlg .dlg .sub{font-size:13px;line-height:1.5;color:var(--muted)}
+#dlg .vipbox,#dlg .askbox.ok{border:1px solid var(--line);border-radius:var(--r-card)}
+/* 7번: 휴대폰 객실 창 [레이트 체크아웃] · [우선 준비(이른 입실)] 글자가 단추 밖으로 넘치던 것(전부터 있던 문제, 390px) — 시간 칸 줄을 접게 하고 단추는 글자 폭만큼 */
+.steps2 .lt{flex-wrap:wrap;max-width:100%}
+.steps2 .lt .btn{flex:none;width:auto;max-width:100%;white-space:normal;line-height:1.2}

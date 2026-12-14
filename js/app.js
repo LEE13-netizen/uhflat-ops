@@ -4556,6 +4556,7 @@
     if (!baseTitle) baseTitle = document.title;
     document.title = (tot ? `(${tot}) ` : "") + baseTitle;
     st.openSummary = { hot, tot, text: L.slice(0, 3).map(x => x.label + " " + x.n).join(" · ") };
+    if (typeof fitHead === "function") fitHead();   // [web] 2026-12-14 v3.76: 띠가 생기고 없어질 때 붙은 높이(--stk) 다시
   }
   setInterval(() => { const o = st.openSummary; if (o && o.hot && !st.locked && !document.hidden) flash(`${OPS.deptName(st.role)} 미마감 ${o.tot}건 — ${o.text}`); }, 30 * 60000);
   // ---------- [web] 담당(룸메이드): 청소표 담당 칸 + 부서장이 바꾼 것(앱이 우선) ----------
@@ -8846,9 +8847,19 @@
     const v = $("view"); if (v) v.scrollTop = 0;
   }
   // 사이드바가 머리 바로 아래 붙도록 머리 높이를 잰다(글자 크게·줄바꿈에 따라 바뀜)
-  function fitHead() { const hd = document.querySelector("header"); if (hd) document.documentElement.style.setProperty("--hh", hd.getBoundingClientRect().height + "px"); }
+  // [web] 2026-12-14 UI 다듬기 v3.76 ①: 머리줄이 두 줄 이상(좁은 창 · Safari 확대 · 가+ · English)이면 따라오지 않게(html.hd-tall, web/web.css) — 붙은 머리줄 + 미마감 띠가 화면을 20~30% 덮던 것.
+  //   --stk = 지금 화면 위에 붙어 있는 높이(머리줄 · 미마감 띠) → html scroll-padding-top(화면 안 이동이 그 밑으로 숨지 않게)
+  function fitHead() {
+    const hd = document.querySelector("header"), R = document.documentElement; if (!hd) return;
+    const top = hd.querySelector(".top"), h = hd.getBoundingClientRect().height;
+    const tall = innerWidth > 600 && !!top && (() => { const T = top.getBoundingClientRect().top; return [...top.children].some(c => { const r = c.getBoundingClientRect(); return r.height > 0 && r.top - T > 30; }); })();
+    R.classList.toggle("hd-tall", tall);
+    R.style.setProperty("--hh", h + "px");
+    const ob = $("openbar"), obh = ob && !ob.hidden ? ob.getBoundingClientRect().height + 8 : 0;
+    R.style.setProperty("--stk", Math.round((getComputedStyle(hd).position === "sticky" ? h : 0) + obh) + "px");
+  }
   window.addEventListener("resize", fitHead);
-  try { new ResizeObserver(fitHead).observe(document.querySelector("header")); } catch (e) {}
+  try { const ro = new ResizeObserver(fitHead); ro.observe(document.querySelector("header")); const ob = $("openbar"); if (ob) ro.observe(ob); } catch (e) {}
   // [web] 2026-12-07 업무 검색 단추가 머리 줄에 들어오면서: 휴대폰 폭에서 워드마크(UHC)가 제 칸에 다 안 들어가면 숨긴다(시계 위로 겹쳐 그려지지 않게). 자리가 나면 다시 보인다
   // 버전 번호를 누르면: 지금 보는 판이 언제 배포된 것인지 한 줄(문의 · 오류 신고 때 "몇 버전"인지 바로 말할 수 있게). 배포 시각 · 커밋은 OPS_V(배포 때 찍힘)에서 읽는다
   const verLine = () => { const en = mem.get("lang", "ko") === "en", m = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})-([0-9a-f]{7})$/.exec(window.OPS_V || "");

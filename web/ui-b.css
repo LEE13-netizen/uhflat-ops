@@ -106,6 +106,8 @@ table.ct .ctroom{font-variant-numeric:tabular-nums}
   table.ct,table.ct thead,table.ct tbody{display:block;width:100%}
   table.ct thead tr,table.ct tr[data-ctrow]{display:grid;grid-template-columns:4.6em 4.4em minmax(0,1fr) auto;align-items:center;column-gap:4px}
   table.ct thead th:last-child{display:none}
+  table.ct thead tr{border-bottom:1px solid var(--line)}
+  table.ct thead th{border-bottom:0}
   table.ct tr[data-ctrow] td.ctgoc{grid-column:1/-1;display:flex;justify-content:flex-end;align-items:center;gap:6px;padding-top:0}
   table.ct tr[data-ctrow] td.ctgoc:empty{display:none}
   table.ct tr.ctsub,table.ct tr.ctmedr{display:block}

@@ -152,6 +152,7 @@
     const mode = mem.get("theme", "auto");
     const dark = mode === "night" || (mode === "auto" && OPS.guessPart() === "night");
     document.documentElement.dataset.theme = dark ? "dark" : "light";
+    mem.set("themeNow", dark ? "dark" : "light");   // [web] 2026-12-14 정산 화면(settle/theme.js)이 같은 밝기를 따르게 — 자동일 때 지금 정해진 값
     const b = $("themeBtn");
     if (b) {
       b.innerHTML = (dark ? MOON : SUN) + `<span>${OPS.Auth ? (mode === "auto" ? "자동(" + (dark ? "어둡게" : "밝게") + ")" : dark ? "어둡게" : "밝게") : mode === "auto" ? (dark ? "야간 자동" : "주간 자동") : dark ? "야간" : "주간"}</span>`;

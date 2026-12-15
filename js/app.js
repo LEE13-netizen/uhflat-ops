@@ -5715,7 +5715,7 @@
         <p class="sub">${esc(dLabel(sp.start))} 입실 → ${esc(dLabel(sp.co))} 퇴실 예약에 저장합니다. 업무 · 인수인계 · 비고에는 옮겨 적지 않습니다.</p>
         <div class="acts"><button class="btn main" type="submit">저장</button><button type="button" class="btn" data-gcancel="1">취소</button></div></form></div>`;
     }
-    if (!r) return `<div class="gsbox" id="gBox">${head}${gStaleLine()}<p class="w">이 날짜 예약자 정보 없음${sp ? "" : " · 투숙 날짜가 없어 적을 수 없습니다"}</p>${sr}${sp ? `<button type="button" class="btn sm" data-gedit="${esc(id)}">적기</button>` : ""}</div>`;
+    if (!r) return `<div class="gsbox" id="gBox">${head}${gStaleLine()}<p class="w">이 날짜 예약자 정보 없음${sp ? "" : " · 투숙 날짜가 없어 적을 수 없습니다"}</p>${sr}${sp ? `<button type="button" class="btn sm" data-gedit="${esc(id)}">적기</button>${invBtn(id, sp)}` : ""}</div>`;
     const ph = [[r.phone1, r.phone1Src], [r.phone2, r.phone2Src]].filter(z => z[0]);
     const dupLine = guestDup(id) ? `<p class="rhwarn" role="alert">이 방에 이 날짜 예약자 줄이 여러 건 있어 아래 이름 · 번호가 틀릴 수 있습니다 — 예약표에서 확인해 주세요.</p>` : "";   // [web] 2026-12-14 Ops 6기 대표 지적(예약자 이름이 다른 방)
     const mvLine = r.movedFrom ? `<p class="rhwarn" role="status">예약표와 다름 — OPS에서 ${esc(r.movedFrom.split("-").pop())}호에서 옮긴 손님입니다. 예약표도 이 방으로 고쳐 주세요(고치면 이 줄이 사라집니다).</p>` : "";   // [web] 2026-12-11 결정 158 = 가
@@ -5724,7 +5724,12 @@
       <div class="gl"><span class="gk">예약번호</span><span data-noi18n>${esc(r.resNo || "—")}</span></div>
       <div class="gl"><span class="gk">연락처</span><span class="gv">${ph.length ? ph.map(z => gPhone(z[0], z[1])).join("") : `<span class="w" style="display:inline">${r.checkedOut ? "퇴실 처리 뒤 기한이 지나 지웠거나 " : ""}없음</span>`}</span></div>
       ${sr}
-      <button type="button" class="btn sm" data-gedit="${esc(id)}">고치기</button></div>`;
+      <button type="button" class="btn sm" data-gedit="${esc(id)}">고치기</button>${invBtn(id, sp)}</div>`;
+  }
+  // [web] 2026-12-15 [인보이스](결정 251~256, web/invoice.js): 이 방 · 이 날짜 예약자 정보로 채운 인보이스 창. 프론트 · 관리 · OWNER 개인 계정만(254)
+  function invBtn(id, sp) {
+    const X = window.OPS_INV, M = boardM(), rm = M && M.rooms[id];
+    return X && X.btn ? X.btn(id, sp, { no: rm ? rm.no : "", type: (rm && rm.type) || "", date: st.rdate }) : "";
   }
   // [web] 2026-12-08 「최근 내 기록 [되돌리기]」 자리(web/mine.js가 채움). 서버 함수(0047)가 없거나 공용 계정이면 빈 글자
   const mineRoom = rid => { const M = boardM(), r = M && M.rooms[rid]; return r ? (multiB() && r.building ? r.building + " " : "") + r.no + "호" : ""; };
@@ -6161,6 +6166,8 @@
     OPS.CTX.stayWin = /^\d{2}:\d{2}~\d{2}:\d{2}$/.test(S.stayWin || "") ? S.stayWin : "10:00~16:00";
     OPS.CATEGORIES = S.categories && S.categories.length ? S.categories.slice() : OPS.DEFAULT_CATEGORIES.slice();
   }
+  // [web] 2026-12-15 인보이스 발행처 정보(settings/main.invoice, 원칙 4 한 곳 · 서버 규칙 0032로 OWNER만 저장) — web/invoice.js가 읽고 OWNER가 저장
+  window.OPS_SET = { get: () => st.settings || {}, save: p => saveSettings(p) };
   async function saveSettings(patch) {
     const cur = Object.assign({}, st.settings || {});
     delete cur.id;

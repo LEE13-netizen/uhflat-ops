@@ -65,5 +65,35 @@
     const E = D(), iso = n => n === "" || n === null || n === undefined ? "" : E.isoOfSerial(n);
     return out.r.res[b].map(x => x.row.map((v, i) => i === 0 || i === 1 || i === 6 ? iso(v) : String(v === null || v === undefined ? "" : v).replace(/[\t\r\n]+/g, " ")).join("\t")).join("\n");
   }
-  G.SettleDb = { kindOf, readSheet, convert, view, xlsx, tsv, last4, maskLong, ENGINE_VER };
+  // [2026-12-15 대표 지시 · 결정 248~250] 날짜별 명단: 체크인 날짜(248 = 가)마다 본관 · 신관 줄 + 어긋남(249 = 가: 대조 + 16열 확인 필요).
+  //   입력은 이미 화면에 있는 값뿐(윙스 줄 · 변환 결과 · 대조 결과) — 저장 · 서버 호출 없음. 이름 · 연락처 번호는 넣지 않는다(연락처는 있음/없음만).
+  //   wings = readWings rows, out = convert 결과(없으면 null), probs = 대조 probs([확인함] 뺀 것, 없으면 []), split = 목록 객실 id → { dong, no }
+  function byDate(wings, out, probs, split) {
+    const W = wings || [], days = new Map(), idx = new Map();
+    W.forEach((w, i) => idx.set(w, i));
+    const day = ci => { if (!days.has(ci)) days.set(ci, { ci, main: [], annex: [], other: [], bad: 0, warn: 0 }); return days.get(ci); };
+    const lines = W.map((w, i) => ({ wi: i, dong: w.dong, room: w.wingsRoom || w.room, no: String(+w.room || w.room), ci: w.ci, co: w.co, partner: w.partner || "", status: w.status || "", nat: "", tel: null, marks: [] }));
+    if (out) ["main", "annex"].forEach(b => out.r.res[b].forEach(x => { const i = idx.get(x.w); if (i == null) return; const L = lines[i];
+      L.nat = String(x.row[11] == null ? "" : x.row[11]); L.tel = String(x.row[14] == null ? "" : x.row[14]).trim() !== ""; L.row16 = true; }));
+    if (out) out.r.issues.forEach(it => { const i = idx.get(it.w); if (i == null) return; lines[i].marks.push({ t: "warn", text: maskLong(it.text), fix: "예약표 메모 · 윙스 확인" }); });
+    const extra = [];
+    (probs || []).forEach(p => {
+      const m = { t: "bad", text: p.lines.map(l => l.f ? `${l.f}: 예약표 ${l.s} ↔ WINGS ${l.w}` : `${l.s} · ${l.w}`).join(" · "), fix: p.fix, id: p.id };
+      if (p.wi >= 0 && lines[p.wi]) lines[p.wi].marks.push(m);
+      else { const r = split ? split(p.roomId) : { dong: "", no: "" }; extra.push({ wi: -1, dong: r.dong, room: p.room, no: r.no, ci: p.ci, co: "", partner: "", status: "예약표에만", nat: "", tel: null, marks: [m] }); }
+    });
+    lines.concat(extra).forEach(L => { if (!L.ci) return; const d = day(L.ci); (L.dong === "main" ? d.main : L.dong === "annex" ? d.annex : d.other).push(L);
+      if (L.marks.some(m => m.t === "bad")) d.bad++; else if (L.marks.length) d.warn++; });
+    const byRoom = (a, b) => (+a.no || 0) - (+b.no || 0) || String(a.no).localeCompare(String(b.no));
+    const list = [...days.values()].sort((a, b) => a.ci < b.ci ? -1 : a.ci > b.ci ? 1 : 0);
+    list.forEach(d => { d.main.sort(byRoom); d.annex.sort(byRoom); d.other.sort(byRoom); });
+    const first = list.find(d => d.bad + d.warn > 0) || list[0] || null;   // 250 = 가: 어긋남이 있는 첫 날짜
+    return { days: list, first: first ? first.ci : "" };
+  }
+  // 이 날짜(체크인)만 행 복사 — tsv와 같은 모양
+  function tsvDate(out, b, ci) {
+    const E = D(), iso = n => n === "" || n === null || n === undefined ? "" : E.isoOfSerial(n);
+    return out.r.res[b].filter(x => x.w && x.w.ci === ci).map(x => x.row.map((v, i) => i === 0 || i === 1 || i === 6 ? iso(v) : String(v === null || v === undefined ? "" : v).replace(/[\t\r\n]+/g, " ")).join("\t")).join("\n");
+  }
+  G.SettleDb = { kindOf, readSheet, convert, view, xlsx, tsv, tsvDate, byDate, last4, maskLong, ENGINE_VER };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -108,6 +108,19 @@ details.opt{margin-top:var(--sp-3)}
 .rca .btn{margin-left:auto}
 .rcd{margin-top:var(--sp-2);padding:var(--sp-2) var(--sp-3);background:var(--bg);border-radius:var(--r-s);font-size:var(--fs-sub);display:grid;gap:var(--sp-1)}
 .rcd b{font-weight:700}
+/* [2026-12-15 결정 248~250] 날짜별 명단 */
+.dts{display:flex;gap:var(--sp-2);overflow-x:auto;padding:2px 2px var(--sp-2);margin:var(--sp-2) 0 0;-webkit-overflow-scrolling:touch}
+.dt{flex:none;min-width:96px;min-height:var(--h-tap);text-align:left;padding:var(--sp-2) var(--sp-3);border:1px solid var(--line);border-radius:var(--r-s);background:var(--card);color:var(--ink);cursor:pointer;font-size:var(--fs-sub);line-height:1.4}
+.dt b{display:block;font-size:var(--fs-body)}.dt .x{color:var(--c-danger);font-weight:700}.dt .y{color:var(--c-warn);font-weight:700}.dt .o{color:var(--muted)}
+.dt[aria-pressed="true"]{background:var(--c-btn);border-color:var(--c-btn);color:var(--c-on-btn)}.dt[aria-pressed="true"] .x,.dt[aria-pressed="true"] .y,.dt[aria-pressed="true"] .o{color:var(--c-on-btn)}
+.dt:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.dseg{display:inline-flex;flex-wrap:wrap;margin:var(--sp-3) 0 var(--sp-2)}.dseg .btn{border-radius:0;min-height:var(--h-tap);font-size:var(--fs-sub)}.dseg .btn:first-child{border-radius:var(--r-s) 0 0 var(--r-s)}.dseg .btn:last-child{border-radius:0 var(--r-s) var(--r-s) 0}
+.dseg .btn[aria-pressed="true"]{background:var(--c-btn);border-color:var(--c-btn);color:var(--c-on-btn)}
+.dtab td,.dtab th{text-align:left}.dtab td:first-child{white-space:nowrap}
+.dsw{position:sticky;left:var(--sp-2);max-width:calc(100vw - 80px)}   /* 표가 옆으로 길어도(휴대폰) 어긋남 줄은 보이는 폭 안에 */.dtab tr.dbad td{background:var(--c-danger-bg)}.dtab tr.dwarn td{background:var(--c-warn-bg)}
+.dtab tr.dsub td{padding-top:0;white-space:normal;font-size:var(--fs-sub)}.dtab tr.dsub button{all:unset;cursor:pointer;display:block;padding:2px 0}
+.dtab .mk{font-weight:700}.dtab .mk.bad{color:var(--c-danger)}.dtab .mk.warn{color:var(--c-warn)}.dtab .fx{color:var(--ink);font-weight:500}
+.rcl>li.flash{outline:2px solid var(--accent);outline-offset:2px}
 </style>
 <link rel="stylesheet" href="../web/tokens.css?v=dev"><!-- 디자인 기준 v1 토큰(자기 <style> 다음에 둬서 덮음) -->
 <script src="theme.js?v=dev"></script><!-- OPS 밝기 단추를 따름 -->
@@ -144,6 +157,17 @@ details.opt{margin-top:var(--sp-3)}
       <label class="sel">에어비앤비 표기 <select id="optAirbnb"><option value="비엔비">비엔비</option><option value="에어비앤비">에어비앤비</option></select></label></div>
       <p class="sub">지역은 모든 행 서울입니다(na/와 같음). 표기를 바꾸면 바로 다시 변환합니다.</p>
     </details>
+  </section>
+
+  <!-- [2026-12-15 대표 지시 · 결정 248~250] 날짜별 명단: 체크인 날짜마다 본관 · 신관 + 어긋남(대조 + 16열 확인 필요). 저장 · 서버 호출 없음 -->
+  <section class="card" id="dateCard" hidden>
+    <h2>날짜별 명단</h2>
+    <p class="sub" id="dateSub" style="margin:0"></p>
+    <div class="dts" id="dts" role="group" aria-label="체크인 날짜"></div>
+    <div class="dseg" id="dseg" role="group" aria-label="동"></div>
+    <div id="dVerdict"></div>
+    <div id="dBody"></div>
+    <div class="act" id="dAct"></div>
   </section>
 
   <section class="card" id="rcCard" hidden>
@@ -199,7 +223,7 @@ details.opt{margin-top:var(--sp-3)}
     if (!list.length) return;
     const S = await SettleStore.ready(); if (S.mode === "nologin") return;
     keep = !!(keep && st.wings);   // 예약표만 더 올림: 윙스 · 대조 결과는 그대로
-    $("errs").innerHTML = ""; $("pw").innerHTML = ""; $("resCard").hidden = true; $("needCard").hidden = true; if (!keep) { $("rcCard").hidden = true; st.rc = null; } $("files").innerHTML = '<li><span class="k">파일 읽는 중… (큰 예약표는 수십 초 걸릴 수 있습니다)</span></li>';
+    $("errs").innerHTML = ""; $("pw").innerHTML = ""; $("resCard").hidden = true; $("needCard").hidden = true; $("dateCard").hidden = true; st.dsel = st.dfil = ""; if (!keep) { $("rcCard").hidden = true; st.rc = null; } $("files").innerHTML = '<li><span class="k">파일 읽는 중… (큰 예약표는 수십 초 걸릴 수 있습니다)</span></li>';
     if (keep) { st.files = st.files.filter(f => f.kind === "sdb"); st.lines = st.lines.filter(l => l.wings); st.mats = st.out = null; }
     else { st.files = []; st.lines = []; st.wings = st.mats = st.out = null; }
     const rows = [];
@@ -274,7 +298,8 @@ details.opt{margin-top:var(--sp-3)}
     st.rc = { res: R().compare(W, list, { full }), list, full, lastSync, from, to, name: (st.files.find(f => f.kind === "sdb") || {}).name || "" };
     drawRc();
   }
-  function drawRc() {
+  function drawRc() { drawRc0(); drawDate(); }
+  function drawRc0() {
     const C = st.rc, r = C.res, ack = ackGet(), probs = r.probs.filter(p => !ack[p.id]);
     const m1 = +C.from.slice(5, 7), m2 = +C.to.slice(5, 7);
     $("rcTitle").textContent = `DB 명단 · ${m1 === m2 ? m1 : m1 + "~" + m2}월 대조`;
@@ -330,6 +355,50 @@ details.opt{margin-top:var(--sp-3)}
     } catch (x) { b.disabled = false; b.textContent = "확인함"; const s = document.createElement("span"); s.className = "failed"; s.textContent = "! 기록하지 못했습니다 — " + x.message; b.after(s); setTimeout(() => s.remove(), 6000); }
   });
 
+  // ---------- 날짜별 명단(결정 248 체크인 기준 · 249 대조 + 16열 확인 필요 · 250 어긋난 첫 날) ----------
+  const WD = ["일", "월", "화", "수", "목", "금", "토"];
+  const dlab = ci => { const d = new Date(ci + "T00:00:00"); return isNaN(d) ? ci : `${d.getMonth() + 1}/${d.getDate()} (${WD[d.getDay()]})`; };
+  function drawDate() {
+    if (!st.wings) return;
+    const ack = ackGet(), probs = st.rc ? st.rc.res.probs.filter(p => !ack[p.id]) : [];
+    const D = SettleDb.byDate(st.wings.rows, st.out, probs, id => R().splitRoom(id));
+    st.dd = D;
+    if (!D.days.length) { $("dateCard").hidden = true; return; }
+    if (!st.dsel || !D.days.some(d => d.ci === st.dsel)) st.dsel = D.first;
+    if (!st.dfil) st.dfil = "all";
+    $("dateCard").hidden = false;
+    $("dateSub").textContent = `체크인 날짜별 · 본관 · 신관 · 어긋남(빨강 = 예약표 · 윙스 대조, 노랑 = 16열 확인 필요)${st.out ? "" : " — 국적 · 연락처는 예약표 파일을 더 올리면 채워집니다"}`;
+    $("dts").innerHTML = D.days.map(d => { const n = d.main.length + d.annex.length + d.other.length;
+      const tag = d.bad ? `<span class="x">⚠ ${d.bad + d.warn}건</span>` : d.warn ? `<span class="y">확인 ${d.warn}건</span>` : `<span class="o">✓ 맞음</span>`;
+      return `<button type="button" class="dt" data-dt="${esc(d.ci)}" aria-pressed="${d.ci === st.dsel}" aria-label="${esc(dlab(d.ci))} 체크인 ${n}건"><b>${esc(dlab(d.ci))}</b>본관 ${d.main.length} · 신관 ${d.annex.length}<br>${tag}</button>`; }).join("");
+    const day = D.days.find(d => d.ci === st.dsel), all = day.main.concat(day.annex, day.other), bad = all.filter(L => L.marks.length);
+    $("dseg").innerHTML = [["all", `전체 ${all.length}`], ["main", `본관 ${day.main.length}`], ["annex", `신관 ${day.annex.length}`], ["bad", `⚠만 ${bad.length}`]]
+      .map(([k, t]) => `<button type="button" class="btn" data-dfil="${k}" aria-pressed="${st.dfil === k}">${esc(t)}</button>`).join("");
+    const kinds = {}; bad.forEach(L => L.marks.forEach(m => { const k = m.t === "bad" ? (m.text.split(":")[0].split(" · ")[0] || "대조") : "16열 확인"; kinds[k] = (kinds[k] || 0) + 1; }));
+    $("dVerdict").innerHTML = bad.length ? `<div class="verdict bad">⚠ ${esc(dlab(day.ci))} 체크인 — 어긋남 ${bad.length}건<small>${esc(Object.entries(kinds).map(([k, n]) => k + " " + n).join(" · "))}</small></div>`
+      : `<div class="verdict ok">✓ ${esc(dlab(day.ci))} 체크인 ${all.length}건 — 어긋남 없음</div>`;
+    const table = (title, rows) => { if (!rows.length) return "";
+      const head = `<tr><th>객실</th><th>체크인~아웃</th><th>박</th><th>플랫폼</th><th>상태</th><th>예약번호</th><th>국적</th><th>연락처</th></tr>`;
+      const body = rows.map(L => { const w = L.wi >= 0 ? st.wings.rows[L.wi] : null, n = L.co ? Math.round((Date.parse(L.co) - Date.parse(L.ci)) / 864e5) : "";
+        const cls = L.marks.some(m => m.t === "bad") ? "dbad" : L.marks.length ? "dwarn" : "";
+        const room = L.wi >= 0 ? R().roomTxt(L.dong, L.no) : L.room;
+        const tr = `<tr class="${cls}"><td><b>${esc(room)}</b></td><td>${esc(R().md(L.ci))}${L.co ? "~" + esc(R().md(L.co)) : ""}</td><td>${esc(String(n))}</td><td>${esc(L.partner)}</td><td>${esc(L.status)}</td><td>${esc(w ? SettleDb.last4(w.resNo) : "")}</td><td>${esc(L.nat || (st.out ? "" : "—"))}</td><td>${L.tel === null ? "—" : L.tel ? "있음" : "없음"}</td></tr>`;
+        const sub = L.marks.length ? `<tr class="dsub ${cls}"><td colspan="8"><div class="dsw">${L.marks.map(m => `<${m.id ? `button type="button" data-goto="${esc(m.id)}"` : "span"} class="mk ${m.t}">${m.t === "bad" ? "⚠" : "!"} ${esc(m.text)} <span class="fx">→ 고칠 곳: ${esc(m.fix)}</span></${m.id ? "button" : "span"}>`).join("")}</div></td></tr>` : "";
+        return tr + sub; }).join("");
+      return `<h3>${esc(title)} ${rows.length}</h3><div class="scroll"><table class="dtab">${head}${body}</table></div>`; };
+    const pick = rows => st.dfil === "bad" ? rows.filter(L => L.marks.length) : rows;
+    $("dBody").innerHTML = (st.dfil !== "annex" ? table("본관", pick(day.main)) : "") + (st.dfil !== "main" ? table("신관", pick(day.annex)) : "") + (st.dfil === "all" || st.dfil === "bad" ? table("동 모름", pick(day.other)) : "")
+      || '<p class="sub">이 조건에 맞는 줄이 없습니다.</p>';
+    $("dAct").innerHTML = st.out ? `<button type="button" class="btn" data-dcopy="main">이 날짜 본관 행 복사</button><button type="button" class="btn" data-dcopy="annex">이 날짜 신관 행 복사</button>` : "";
+  }
+  $("dateCard").addEventListener("click", e => {
+    const d = e.target.closest("[data-dt]"); if (d) { st.dsel = d.dataset.dt; drawDate(); return; }
+    const f = e.target.closest("[data-dfil]"); if (f) { st.dfil = f.dataset.dfil; drawDate(); return; }
+    const g = e.target.closest("[data-goto]"); if (g) { const li = document.querySelector(`#rcList [data-rc="${CSS.escape(g.dataset.goto)}"]`); if (li) { li.scrollIntoView({ block: "center", behavior: "smooth" }); li.classList.add("flash"); setTimeout(() => li.classList.remove("flash"), 1600); } return; }
+    const c = e.target.closest("[data-dcopy]"); if (c && st.out) { const text = SettleDb.tsvDate(st.out, c.dataset.dcopy, st.dsel), o = c.textContent;
+      const done = () => { c.textContent = text ? "복사됨" : "이 날짜 줄 없음"; setTimeout(() => { c.textContent = o; }, 1800); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, done); else done(); }
+  });
   async function run() {
     try { st.out = SettleDb.convert(st.wings, st.mats, { tripLabel: $("optTrip").value, airbnbLabel: $("optAirbnb").value, seoulDefault: true }); }
     catch (e) { console.error("[DB 변환] 변환 오류"); showErr(["변환 중 오류가 났습니다 — 같은 파일을 na/ 야간 검수의 DB 변환으로 확인해 주세요."]); return; }
@@ -338,7 +407,7 @@ details.opt{margin-top:var(--sp-3)}
   }
   ["optTrip", "optAirbnb"].forEach(id => $(id).addEventListener("change", () => { if (st.wings && st.mats) run(); }));
   function draw(v) {
-    $("resCard").hidden = false;
+    $("resCard").hidden = false; setTimeout(drawDate, 0);
     const okAll = v.tiles.every(t => t.rows === t.wings);
     if (!okAll) steps(1, "파일 올림", "윙스 건수와 행 수가 다른 이유 확인");
     else if (v.issues.length) steps(1, "파일 올림", `확인 필요 ${v.issues.length}건 보기`);
@@ -384,6 +453,7 @@ details.opt{margin-top:var(--sp-3)}
   });
   window.__settleDbTake = take;
   window.__settleDbOut = () => st.out;
+  window.__settleDbDays = () => st.dd && { first: st.dd.first, sel: st.dsel, days: st.dd.days.map(d => ({ ci: d.ci, main: d.main.length, annex: d.annex.length, other: d.other.length, bad: d.bad, warn: d.warn })) };
   window.__settleDbRc = () => st.rc && { left: st.rc.left, full: st.rc.full, counts: st.rc.res.counts, n: st.rc.res.probs.length };
 })();
 </script>

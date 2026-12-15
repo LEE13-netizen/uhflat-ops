@@ -144,6 +144,13 @@
     ["린넨: [▶ 시작]을 누르면 걷은 것 · 넣은 것을 셉니다", "Linen: tap [▶ Start] to count taken out · put in"], ["린넨: 「청소 기록」에서 걷은 것 · 넣은 것을 셉니다", "Linen: count taken out · put in in Cleaning record"],
     ["✔ 청소 완료 → 입실 가능", "✔ Done → room ready"],
     ["청소 끝을 저장했습니다. 이제 ① 인스펙을 모두 누르고 [✔ 인스펙 완료] → 그다음 [✔ 입실 가능].", "Cleaning finished is saved. Now tap all of ① Inspection and [✔ Inspection done] → then [✔ Room ready]."],
+    // 2026-12-15 결정 223: [인스펙 완료]가 입실 가능까지 함께
+    ["청소 끝을 저장했습니다. 이제 ① 인스펙을 모두 누르고 [✔ 인스펙 완료 · 입실 가능] 1번이면 끝.", "Cleaning finished is saved. Now tap all of ① Inspection, then [✔ Inspected · ready] once and you are done."],
+    ["청소 끝을 저장했습니다. 이제 ① 인스펙을 모두 누르고 [✔ 인스펙 완료] → 시설 업무가 끝나면 부서장이 입실 가능", "Cleaning finished is saved. Now tap all of ① Inspection and [✔ Inspection done] → the team lead releases the room after the repair"],
+    ["② 수건 · 린넨을 세고 [✔ 청소 완료] → ① 인스펙을 마치고 [✔ 인스펙 완료 · 입실 가능]. 창을 닫아도 누른 것은 남습니다.", "Count ② Towels · linen and [✔ Done] → finish ① Inspection and [✔ Inspected · ready]. What you tapped stays even if you close this."],
+    ["② 수건 · 린넨을 세고 [✔ 청소 완료] → ① 인스펙을 마치고 [✔ 인스펙 완료]. 창을 닫아도 누른 것은 남습니다.", "Count ② Towels · linen and [✔ Done] → finish ① Inspection and [✔ Inspection done]. What you tapped stays even if you close this."],
+    ["줄을 눌러 체크 목록을 보고 [✔ 인스펙 완료 · 입실 가능] 1번(끝나지 않은 시설 업무가 있으면 입실 가능은 따로).", "Tap a row, check the list and tap [✔ Inspected · ready] once (if a repair is still open, the room is released separately)."],
+    ["✔ 인스펙 완료 · 입실 가능", "✔ Inspected · ready"],
     ["② 수건 · 린넨을 세고 [✔ 청소 완료] → ① 인스펙을 마치고 [✔ 인스펙 완료] → [✔ 입실 가능]. 창을 닫아도 누른 것은 남습니다.", "Count ② Towels · linen and [✔ Done] → finish ① Inspection and [✔ Inspection done] → [✔ Room ready]. What you tapped stays even if you close this."],
     ["① 인스펙 → ② 수건 · 린넨 → [✔ 청소 완료]. 창을 닫아도 누른 것은 남습니다.", "① Inspection → ② Towels · linen → [✔ Done]. What you tapped stays even if you close this."],
     ["✓ 청소 끝 · 수건 · 린넨 기록함", "✓ Cleaning finished · towels · linen recorded"], ["✔ 인스펙 완료", "✔ Inspection done"], ["건 — 입실 가능은 부서장이 확인합니다.", " — the team lead releases the room."], ["청소 기록 ▶", "Record cleaning ▶"], ["기록 이어 하기 ▶", "Continue record ▶"], ["모두 기록했습니다.", "All recorded."], ["② 수건 · 린넨", "② Towels · linen"], ["세는 중", "Counting"], ["같으면 위 단추 1번.", "If the same, tap the button above once."], ["다르게 넣었음 ▸", "Put in a different number ▸"], ["다르게 넣었으면 아래에서 누릅니다.", "If you put in a different number, tap below."], ["걷은 것을 다 누르면 [회수와 같음]이 켜집니다.", "[Same as taken out] turns on after all taken-out numbers."], ["✔ 다 셈", "✔ Counted"], ["7 이상", "7 or more"], ["① 인스펙", "① Inspection"], ["청소 기록", "Cleaning record"],

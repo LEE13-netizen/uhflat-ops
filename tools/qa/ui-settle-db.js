@@ -77,6 +77,16 @@ const NAME = ['HongSecretGuest', 'KimSecretGuest'], PHONE = ['010-2345-6789', '0
   const myCopy = {};
   for (const bb of ['main', 'annex']) { await pg.click(`[data-copy="${bb}"]`); await pg.waitForTimeout(300); myCopy[bb] = await pg.evaluate(() => navigator.clipboard.readText()); }
   rec('행 복사(본관 · 신관 16열)가 원본과 글자까지 같음', myCopy.main === naCopy.main && myCopy.annex === naCopy.annex && myCopy.main.split('\t').length >= 16, `본관 ${myCopy.main.length}자 · 신관 ${myCopy.annex.length}자`);
+  // 2026-12-15 대표 지적 "DB 명단 정리 프로그램이 사라졌네?" — 윙스만 올리면 「16열 DB 명단 만들기」 카드가 보이고, 그 카드로 예약표만 더 올리면(윙스 다시 안 고름) 한 번에 올린 것과 같은 16열이 나온다
+  { const p2 = await c2.newPage(); await p2.goto(BASE + 'settle/db.html?grade=detail'); await p2.waitForTimeout(1000);
+    const take = (one, keep) => p2.evaluate(async ([f, k]) => { await window.__settleDbTake([new File([new Uint8Array(f[1])], f[0])], k); }, [one, keep]);
+    await take(files[0], false); await p2.waitForTimeout(800);
+    const a1 = await p2.evaluate(() => ({ need: !document.getElementById('needCard').hidden, res: !document.getElementById('resCard').hidden, btn: (document.querySelector('#needCard label.btn') || {}).textContent || '' }));
+    await take(files[1], true); await p2.waitForSelector('#resCard:not([hidden])', { timeout: 15000 }).catch(() => {});
+    const a2 = await p2.evaluate(() => ({ need: !document.getElementById('needCard').hidden, res: !document.getElementById('resCard').hidden, files: [...document.querySelectorAll('#files li')].length }));
+    let c3 = ''; if (a2.res) { await p2.click('[data-copy="main"]'); await p2.waitForTimeout(300); c3 = await p2.evaluate(() => navigator.clipboard.readText()); }
+    rec('윙스만 → 「16열 DB 명단 만들기」 카드([예약표 파일 더 올리기]) → 예약표만 더 올리면 16열이 한 번에 올린 것과 같음(윙스 다시 안 고름)', a1.need && !a1.res && /예약표 파일 더 올리기/.test(a1.btn) && a2.res && !a2.need && a2.files >= 2 && c3 === myCopy.main, JSON.stringify({ a1, a2, same: c3 === myCopy.main }));
+    await p2.close(); }
   const [dl] = await Promise.all([pg.waitForEvent('download'), pg.click('#dl')]);
   const dlPath = path.join(W, 'shots', 'db-out.xlsx'); await dl.saveAs(dlPath);
   const dlText = await pg.evaluate(bytes => { const wb = XLSX.read(new Uint8Array(bytes), { type: 'array' }); return wb.SheetNames.map(n => XLSX.utils.sheet_to_csv(wb.Sheets[n])).join('\n'); }, Array.from(fs.readFileSync(dlPath)));

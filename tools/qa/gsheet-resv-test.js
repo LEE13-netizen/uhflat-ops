@@ -112,6 +112,13 @@ ok(JSON.stringify(res.guests) === JSON.stringify(RM.guestRows(fb, bmF, T, addD(T
 { const S = { main: { rooms: { '701': { cells: { '2026-12-12': { s: '2026-12-12', e: '2026-12-12', ch: '아고다', g: { name: '가짜', resNo: 'AG10001', phones: ['+442079460958'] } } } } } } };
   const gr = RM.guestRows(S, null, '2026-12-11', '2026-12-14');
   ok(gr.length === 1 && gr[0].platform === '아고다' && gr[0].phones[0] === '+442079460958', '손님 줄에 플랫폼(예약표 채널) · 해외 번호가 들어감(2026-12-12, 0050 칸): ' + JSON.stringify(gr.map(x => x.platform))); }
+{ const S = { main: { rooms: { '701': { cells: { '2026-12-12': { s: '2026-12-12', e: '2026-12-13', ch: '아고다', g: { name: '가짜', resNo: 'AG10001', phones: [] } } } },
+    '702': { cells: { '2026-12-12': { s: '2026-12-12', e: '2026-12-12', ch: '부킹' } } }, '703': { cells: { '2026-12-12': { s: '2026-12-12', e: '2026-12-12', txt: '공사' } } },
+    '704': { cells: { '2026-12-01': { s: '2026-12-01', e: '2026-12-05', ch: '부킹' } } } } } };
+  const sk = RM.stayKeys(S, null, '2026-12-11', '2026-12-14').map(k => k.join('|')).sort();
+  ok(JSON.stringify(sk) === JSON.stringify(['main-701|2026-12-12', 'main-702|2026-12-12']), '238 stayKeys: 손님 정보 없는 숙박 칸도 넣고(702), 글 칸(공사) · 범위 밖은 뺌 — ' + sk.join(','));
+  ok(JSON.stringify(res.seen.keys.map(k => k.join('|')).sort()) === JSON.stringify(RM.stayKeys(fb, bmF, T, addD(T, 7)).map(k => k.join('|')).sort()) && res.seen.from === T && res.seen.to === addD(T, 7)
+     && res.guests.every(g => res.seen.keys.some(k => k[0] === g.room && k[1] === g.ci)), '238 서버 계산: p_seen = 파일 경로 stayKeys(같은 방 번호 · 범위), 손님 줄 전부 포함'); }
 ok(Object.keys(res.apply.property.rooms).length === 7 && res.added === 6 && res.apply.property.src.reservation.file === '구글 연동' && res.apply.hold === false, '객실 목록: 기존 + 예약표 호수(줄이지 않음) · 첫 반영은 대기 없음');
 const fk = CORE.fakeGuests(res.guests);
 ok(fk.every(r => !/가짜|Fake/.test(r.name || '') && (!r.resNo || /^TEST/.test(r.resNo)) && (r.phones || []).every(n => /^0100000/.test(n))), '시험 환경: 예약자 정보는 가짜 값으로만');
@@ -207,6 +214,18 @@ ok(['/^(\\d\\d)(\\d\\d)(\\d\\d)(\\d\\d)(\\d\\d)\\d{6}$/', '/^(\\d\\d)(\\d\\d)(\\
   r = C('Booking.com\nEmail: fake@example.com');
   ok(r.cell === 'fake@example.com' && r.kind === 'mail' && r.cellVia === '이메일', '191: 번호 · 아이디 없으면 이메일 1개, 수단 = 이메일');
   r = C('아고다\n요청 없음'); ok(r.cell === '' && r.kind === 'none', '191: 아무것도 없으면 kind none(연락처 없음은 부르는 쪽이)');
+  // 결정 210(2026-12-12): 한국 휴대폰이 있으면 먼저, 없으면(해외 번호 · 아이디만) 메신저 아이디 먼저
+  r = C('WhatsApp: +44 20 7946 0958\nWhatsApp ID: fake_wa_02');
+  ok(r.cell === 'fake_wa_02 / +442079460958' && r.kind === 'phone' && r.cellVia === '왓츠앱', '210: 한국 휴대폰 없음 → 메신저 아이디 먼저, 해외 번호 둘째: ' + JSON.stringify([r.cell, r.cellVia]));
+  r = C('+44 20 7946 0958\n휴대폰 010-1234-5678\nLINE ID: fake_line02');
+  ok(r.cell === '010-1234-5678 / fake_line02', '210: 한국 휴대폰이 있으면 그 번호 먼저(메모 순서와 상관없이), 다음 아이디: ' + JSON.stringify(r.cell));
+  r = C('+44 20 7946 0958\n+86 138 0013 8000');
+  ok(r.cell === '+442079460958 / +8613800138000', '210: 아이디 없으면 해외 번호 그대로(최대 2)');
+  // 2026-12-12 실제 청소표 대조: 메신저 낱말 · 아이디가 없으면 한국 휴대폰 = 문자, 해외 번호 = 왓츠앱
+  r = C('휴대폰 010-1234-5678'); ok(r.cellVia === '문자', '수단 낱말 없음 + 한국 휴대폰 → 문자: ' + r.cellVia);
+  r = C('+44 20 7946 0958'); ok(r.cellVia === '왓츠앱', '수단 낱말 없음 + 해외 번호 → 왓츠앱: ' + r.cellVia);
+  r = C('카톡 010-1234-5678'); ok(r.cellVia === '카톡', '메모에 메신저 낱말이 있으면 그것(카톡) 그대로: ' + r.cellVia);
+  r = C('Email: fake@example.com'); ok(r.cellVia === '이메일', '이메일만 → 이메일 그대로');
   ok(C('라인으로 연락 부탁').idList.length === 0 && C('LINE ID: ID').idList.length === 0, '191: "라인으로" · 아이디 자리에 ID 글자만 있는 것은 아이디로 보지 않음'); }
 console.log(fail ? '예약표 스크립트 해석 시험: 실패 ' + fail : '예약표 스크립트 해석 시험: 통과');
 process.exit(fail ? 1 : 0);

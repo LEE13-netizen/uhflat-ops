@@ -42,8 +42,8 @@ function world(opt) {
         }
         if (opt.cc) {   // compareContacts: 시험 파일 T1(본관만 자료) · 실제 R1
           const du = decodeURIComponent(url);
-          if (/drive\/v3\/files\?/.test(url) && du.includes('자동 생성 시험')) return res(200, { files: [{ id: 'T1', name: '자동 생성 시험 2026-12-12 (연락처 시험)' }] });
-          if (/drive\/v3\/files\?/.test(url)) return res(200, { files: [{ id: 'R1', name: '1212 청소표' }] });
+          if (/drive\/v3\/files\?/.test(url) && du.includes('자동 생성 시험')) { (W.q = W.q || []).push(du); return res(200, { files: opt.ccFiles || [{ id: 'T1', name: '자동 생성 시험 2026-12-12 (연락처 시험)' }] }); }
+          if (/drive\/v3\/files\?/.test(url)) { (W.q = W.q || []).push(du); return res(200, { files: opt.ccReal || [{ id: 'R1', name: '1212 청소표' }] }); }
           const id = (/spreadsheets\/([^/]+)\//.exec(url) || [])[1], sh = opt.cc[id], main = du.includes('본관');
           if (/A12:T12/.test(du)) return res(200, { values: [opt.ccHead] });
           if (/!F13:F300/.test(du)) return res(200, { values: main ? sh.no : [] });
@@ -86,6 +86,7 @@ function world(opt) {
           if (/drive\/v3\/files\?/.test(url) && du.includes('자동 생성 시험')) return res(200, { files: [{ id: 'T1', name: opt.tcName || '자동 생성 시험 2026-12-09 (색 포함)', modifiedTime: 'm' }] });
           if (/spreadsheets\/T1\/values\//.test(url) && /A12:T12/.test(du)) return res(200, { values: [du.includes('본관') ? ['', '', '청소기준', 'UH기준', '동', '호수', '객실구분', '청소', '', '', '', '', '피난도', '안마의자커버', '에어컨 리모컨', '연락처', '연락수단', '발송확인'] : ['', '', 'UH기준', '호수', '비번', '객실구분', '청소', '', '', '', '', '연락처', '연락수단', '발송확인']] });
           if (/spreadsheets\/T1\/values\//.test(url) && /F13:F300/.test(du)) return res(200, { values: [['201'], ['999']] });
+          if (opt.tcKind && /spreadsheets\/T1\/values\//.test(url) && /!H13:H300/.test(du)) return res(200, { values: [[opt.tcKind], ['재실청소']] });
           if (/spreadsheets\/T1\/values\//.test(url)) return res(200, { values: [] });
           if (/spreadsheets\/T1\/values:batchUpdate/.test(url)) { W.bu = JSON.parse(o.payload); return res(200, {}); }
         }
@@ -102,7 +103,7 @@ function world(opt) {
           if (/spreadsheets\/RS\?ranges=/.test(url)) {
             const rs = decodeURIComponent(url).match(/ranges=[^&]+/g).map(x => x.slice(7));
             return res(200, { sheets: [{ properties: { title: '2026(본관)' }, merges: [{ startRowIndex: 4, endRowIndex: 5, startColumnIndex: 48, endColumnIndex: 51 }], data: rs.map(r => { const g = rng(r), rowData = [];
-              for (let y = g.r1; y <= g.r2; y++) { const values = []; for (let x = g.c1; x <= g.c2; x++) { const v = cell(y, shift(x)), o = {}; if (v !== undefined) o.effectiveValue = typeof v === 'number' ? { numberValue: v } : { stringValue: v }; if (y === 4 && shift(x) === 48) o.note = '아고다\n투숙객 이름: 김가짜\n예약번호: AG10001\n휴대폰 010-1234-5678\n카드 4111 1111 1111 1111'; values.push(o); } rowData.push({ values, }); }
+              for (let y = g.r1; y <= g.r2; y++) { const values = []; for (let x = g.c1; x <= g.c2; x++) { const v = cell(y, shift(x)), o = {}; if (v !== undefined) o.effectiveValue = typeof v === 'number' ? { numberValue: v } : { stringValue: v }; if (y === 4 && shift(x) === 48) o.note = opt.rvNote || '아고다\n투숙객 이름: 김가짜\n예약번호: AG10001\n휴대폰 010-1234-5678\n카드 4111 1111 1111 1111'; values.push(o); } rowData.push({ values, }); }
               return { startRow: g.r1, startColumn: g.c1, rowData, rowMetadata: rowData.map(() => ({})) }; }) }] });
           }
         }
@@ -122,7 +123,7 @@ function world(opt) {
     },
   };
   const names = ['PropertiesService', 'CacheService', 'LockService', 'Utilities', 'ScriptApp', 'console', 'UrlFetchApp', 'Date'];
-  const api = new Function(...names, src + '\nreturn { setup, sync, useProd, stagingOff, status, newSecret, measureResv, measureResv2, resvOn, resvOff, syncResv, resvUseProd, resvStagingOff, testContacts, testCopy, compareContacts, compareFormats, sortByVia_, syncNow };')(...names.map(n => W[n]));
+  const api = new Function(...names, src + '\nreturn { setup, sync, useProd, stagingOff, status, newSecret, measureResv, measureResv2, resvOn, resvOff, syncResv, resvUseProd, resvStagingOff, testContacts, testCopy, compareContacts, compareFormats, sortByVia_, syncNow, makeNowStaging, diagMemos, memoShape_, memoKeep_, memoMask_ };')(...names.map(n => W[n]));
   return Object.assign(W, api);
 }
 
@@ -131,17 +132,18 @@ ok(JSON.stringify(man.oauthScopes.slice().sort()) === JSON.stringify(['https://w
 //   그 밖의 post는 OPS 서버로 보내는 post_ 하나뿐. 새 쓰기 함수(01:00 만들기 단계 등)를 넣으면 이 목록을 함께 고치며 검토한다.
 { const L = src.split('\n'), bad = [];
   let fn = '';
-  const WR = ['fillContacts_', 'copyClear_', 'paintRows_', 'makeTick_', 'post_', 'postRaw_'];   // 구글 쓰기가 허락된 함수(2026-12-12: 01:00 만들기 단계 makeTick_ · 공용 copyClear_ · fillContacts_)
+  const WR = ['fillContacts_', 'copyClear_', 'paintRows_', 'makeTick_', 'makeNowStaging', 'post_', 'postRaw_'];   // 구글 쓰기가 허락된 함수(2026-12-12: 01:00 만들기 단계 makeTick_ · 공용 copyClear_ · fillContacts_)
   L.forEach((l, i) => { const m = /^function ([A-Za-z0-9_]+)/.exec(l); if (m) fn = m[1];
     if (/method:\s*'(post|patch|put|delete)'/.test(l) && !WR.includes(fn)) bad.push(fn + ':' + (i + 1)); });
   ok(!bad.length, '구글 쓰기 호출은 ' + WR.join(' · ') + '에만: ' + (bad.join(', ') || '없음'));
   const part = (a, b) => src.slice(src.indexOf('function ' + a + '('), src.indexOf(b));
-  const tc = part('testContacts', 'function fillContacts_('), fc = part('fillContacts_', '// ---- 시험: 01:00'), cc = part('copyClear_', '// ---- 줄 색 다시 칠하기'), pr = part('paintRows_', '// ---- 01:00 내일 청소표'), mk = part('makeTick_', '// ---- 서버 덜 부르기');
+  const tc = part('testContacts', 'function fillContacts_('), fc = part('fillContacts_', '// ---- 시험: 01:00'), cc = part('copyClear_', '// ---- 줄 색 다시 칠하기'), pr = part('paintRows_', '// ---- 01:00 내일 청소표'), mk = part('makeTick_', '// ---- 시험 DB에서 만들기 한 번'), ms = part('makeNowStaging', '// ---- 서버 덜 부르기');
   ok(/indexOf\(MAKE_TEST_PREFIX\) === 0/.test(tc) && /\^\\d\{4\} 청소표\$/.test(tc) && /fillContacts_\(f\.id, /.test(tc) && /encodeURIComponent\(fileId\)/.test(fc) && !/encodeURIComponent\((?!fileId|r\))[^)]*\)\s*\+\s*'\/values:batchUpdate/.test(fc), 'testContacts: 쓰는 파일 = 이름이 "자동 생성 시험 "으로 시작 · "MMDD 청소표" 꼴 아님인 파일만(fillContacts_는 받은 파일에만)');
   const enc = (cc.match(/encodeURIComponent\(([^)]*)\)/g) || []).map(x => x.slice(19, -1)), srcUse = cc.match(/encodeURIComponent\(srcId\)[^;]*/g) || [];
   ok(enc.every(x => x === 'id' || x === 'srcId' || x === 'r') && srcUse.length === 1 && /\/copy\?/.test(srcUse[0]), 'copyClear_: 원본(srcId)은 복사 원본으로만, 지우기 · 휴지통은 방금 만든 복사본(id)만: ' + enc.join(','));
   ok((pr.match(/encodeURIComponent\(([^)]*)\)/g) || []).every(x => x === 'encodeURIComponent(fileId)' || /sheetId,title/.test(x)) && /paintRows_\(c\.id, /.test(mk), 'paintRows_: 받은 파일(makeTick_이 방금 만든 복사본 c.id)에만 색을 칠함');
-  ok(/if \(!r\.test \|\| !r\.folder/.test(mk) && /copyClear_\(r\.template, r\.folder,/.test(mk) && (mk.match(/encodeURIComponent\(([^)]*)\)/g) || []).every(x => x === 'encodeURIComponent(c.id)') && /fillContacts_\(c\.id, /.test(mk), 'makeTick_: 시험 폴더(서버가 준 것)에만 만들고, 값 · 연락처는 방금 만든 복사본(c.id)에만 — 실제 폴더 만들기는 꺼 둠(결정 185)'); }
+  ok(/if \(!r\.test \|\| !r\.folder/.test(mk) && /copyClear_\(r\.template, r\.folder,/.test(mk) && (mk.match(/encodeURIComponent\(([^)]*)\)/g) || []).every(x => x === 'encodeURIComponent(c.id)') && /fillContacts_\(c\.id, /.test(mk), 'makeTick_: 시험 폴더(서버가 준 것)에만 만들고, 값 · 연락처는 방금 만든 복사본(c.id)에만 — 실제 폴더 만들기는 꺼 둠(결정 185)');
+  ok(!/OPS_URLS\.prod|RESV_URLS|resvStays_|fillContacts_|MAKE_DONE|targets/.test(ms) && /OPS_URLS\.staging/.test(ms) && /yfiles: \[\]/.test(ms) && (ms.match(/encodeURIComponent\(([^)]*)\)/g) || []).every(x => x === 'encodeURIComponent(c.id)'), 'makeNowStaging(0064 시험): 코드에 운영 주소 · 예약표 서버 · MAKE_DONE 없음, 전날 파일 목록 안 보냄, 값은 방금 만든 복사본에만'); }
 ok(!/supabase\.co\/(rest|auth)|service_role|SYNC_SECRET\s*=\s*['"][0-9a-f]{16}/i.test(src), '스크립트에 비밀 · DB 직접 주소 없음(서버 함수 주소만)');
 
 let w = world();
@@ -168,7 +170,8 @@ ok(w.ops.map(o => o.b.step).join(',') === 'plan,file' && !w.google.some(g => /sh
 w = world({ g403: true }); w.setup(); w.sync();
 const f = w.ops.find(o => o.b.step === 'fail');
 ok(f && f.b.code === 'gperm' && Object.keys(f.b).join(',') === 'step,code' && !JSON.stringify(w.ops).includes('010-1234'), '구글 403: 종류(gperm)만 보냄 — 구글 오류 글은 보내지 않음');
-ok(/파일 찾기 403 accessNotConfigured/.test(w.props.LAST) && !/010/.test(w.props.LAST + w.log.join(' ')), '구글 403: 스크립트 기록(status)에 단계 · 번호 · 이유 낱말만(구글 오류 글 · 값 없음)');
+// setup이 로그에 찍는 무작위 비밀(64자리 16진수)에 '010'이 섞이는 때가 있어 빼고 본다 — 2026-12-12 가끔 실패(약 40번에 1번) 원인
+ok(/파일 찾기 403 accessNotConfigured/.test(w.props.LAST) && !/010/.test((w.props.LAST + ' ' + w.log.join(' ')).replace(/\b[0-9a-f]{64}\b/g, '')), '구글 403: 스크립트 기록(status)에 단계 · 번호 · 이유 낱말만(구글 오류 글 · 값 없음)');
 
 w = world(); w.setup(); w.useProd(); w.sync();
 const urls = w.ops.filter(o => o.b.step === 'data').map(o => o.url);
@@ -275,8 +278,12 @@ w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff
 // ---- testContacts(2026-12-11 결정 189 = 가): 예약표 메모의 연락처를 시험 청소표에만, 구글 안에서 ----
 { const t = world({ rv: true, tc: true }); t.setup(); t.ops.length = 0; t.testContacts();
   const w0 = t.bu && t.bu.data && t.bu.data[0];
-  ok(!!w0 && w0.range === "'청소표(본관)'!P13:Q14" && w0.values[0][0] === '010-1234-5678' && w0.values[0][1] === '' && w0.values[1][0] === '', '시험 파일 본관: 그날 묵는 손님 번호를 연락처(P)에, 연락수단(Q)은 비움, 번호 없는 방은 빈칸: ' + JSON.stringify(t.bu && t.bu.data.map(d => d.range)));
+  ok(!!w0 && w0.range === "'청소표(본관)'!P13:Q14" && w0.values[0][0] === '010-1234-5678' && w0.values[0][1] === '문자' && w0.values[1][0] === '', '시험 파일 본관: 그날 묵는 손님 번호를 연락처(P)에, 연락수단(Q)은 메신저 낱말이 없으면 문자(한국 휴대폰), 번호 없는 방은 빈칸: ' + JSON.stringify(t.bu && t.bu.data.map(d => d.range)));
   ok(!t.ops.some(x => /\d{3}-?\d{4}-?\d{4}/.test(x.raw || JSON.stringify(x.b))) && !t.log.join(' ').includes('1234-5678'), 'OPS 서버로 번호가 나가지 않음 · 로그에 번호 없음: ' + t.log.slice(-1)[0]);
+  // 2026-12-12 실제 청소표 대조: 당일(객실청소 · 준비완료) 줄은 연락처 · 연락수단 비움
+  for (const kd of ['객실청소', '준비완료']) { const t3 = world({ rv: true, tc: true, tcKind: kd }); t3.setup(); t3.testContacts();
+    const w3 = t3.bu && t3.bu.data && t3.bu.data[0];
+    ok(!!w3 && w3.values[0][0] === '' && w3.values[0][1] === '', '당일 ' + kd + ' 줄: 손님 번호가 있어도 연락처 · 연락수단 비움: ' + JSON.stringify(w3 && w3.values[0].map(v => v ? '값' : ''))); }
   const t2 = world({ rv: true, tc: true, tcName: '1209 청소표' }); t2.setup(); t2.testContacts();
   ok(/번호 1\(국내 1 · 해외 0 · 두 개 0\) · 아이디 0 · 메일 0 · 연락처 없음 0 · 공실 빈칸 1/.test(t.log.slice(-1)[0]), '로그는 건수만(번호 · 아이디 · 메일 · 연락처 없음 · 공실, 결정 191): ' + t.log.slice(-1)[0]);
   ok(!t2.bu, '이름이 "자동 생성 시험 "으로 시작하지 않으면 쓰지 않음(실제 청소표 보호)'); }
@@ -305,7 +312,7 @@ w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff
   ok(!m.cp.some(x => x.method !== 'get' && !/supabase\.co/.test(x.url) && !/(\/copy\?|C1\/values|C1:batchUpdate|files\/C1\?)/.test(x.url)), '구글에 쓰는 곳 = 복사 요청 · 방금 만든 복사본(C1)뿐: ' + m.cp.filter(x => x.method !== 'get').map(x => x.url.replace(/https:\/\/[^/]+/, '').slice(0, 60)).join(' | '));
   { const P = m.paint && m.paint.requests, uc = P && P.filter(q => q.updateCells), bg = (q, r, L) => q.updateCells.rows[r].values[L.charCodeAt(0) - 66].userEnteredFormat.backgroundColor;
     const mainU = uc && uc.find(q => q.updateCells.range.sheetId === 11), annU = uc && uc.find(q => q.updateCells.range.sheetId === 22);
-    ok(P && P[0].repeatCell && P[0].repeatCell.range.endRowIndex === 300 && mainU && bg(mainU, 0, 'H').red === 0.812 && bg(mainU, 0, 'R') === null && bg(mainU, 1, 'H').red === 0.969 && bg(mainU, 1, 'R').red === 0.969 && bg(mainU, 0, 'C').red === 1 && bg(mainU, 0, 'J') === null && annU && bg(annU, 0, 'G').red === 0.812,
+    ok(P && P[0].repeatCell && P[0].repeatCell.range.endRowIndex === 300 && mainU && bg(mainU, 0, 'H').red === 207 / 255 && bg(mainU, 0, 'H').green === 226 / 255 && bg(mainU, 0, 'R') === null && bg(mainU, 1, 'H').red === 247 / 255 && bg(mainU, 1, 'H').green === 202 / 255 && bg(mainU, 1, 'R').red === 247 / 255 && bg(mainU, 0, 'C').red === 1 && bg(mainU, 0, 'J') === null && annU && bg(annU, 0, 'G').red === 207 / 255,
       '줄 색 다시 칠하기: 13~300행 색 지움 → 청소 칸 종류별(객실 연파랑 · 재실 주황) · 발송확인 재실 · 전체만 주황 · C:G 흰 · 완료 칸 색 없음(전날 줄 색이 남지 않음)'); }
   const n0 = m.ops.length; m.now = K('2026-12-12T01:07:00'); m.sync(); ok(!m.ops.slice(n0).some(o => o.b.step === 'make'), '같은 날짜는 다시 만들지 않음');
   const r1 = world({ cp: 'ok', mk: b => Object.assign(go(b), { test: false, folder: '', name: '1212 청소표' }) }); r1.setup(); r1.stagingOff(); r1.now = K('2026-12-12T01:02:00'); r1.sync();
@@ -314,12 +321,42 @@ w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff
   ok(r2.ops.some(o => o.b.step === 'makefail' && o.b.code === 'gperm') && !r2.ops.some(o => o.b.step === 'made') && r2.props.MAKE_DONE !== '2026-12-12', '복사 권한 오류 → makefail(gperm) · 다음 실행에 다시');
   const r3 = world({ cp: 'ok', mk: go }); r3.setup(); r3.stagingOff(); r3.now = K('2026-12-12T00:40:00'); r3.sync(); ok(!r3.ops.some(o => o.b.step === 'make'), '01:00 전에는 만들기 확인 안 함');
   const r4 = world({ cp: 'ok', mk: go }); r4.setup(); r4.now = K('2026-12-12T01:02:00'); r4.sync(); ok(!r4.ops.some(o => o.b.step === 'make'), '운영으로 보내지 않는 판(시험 DB만)은 만들기 안 함'); }
+// ---- makeNowStaging(DB 규칙 0064 시험 DB 실경로 확인, 2026-12-13 Ops 5기): staging만 · 시험 폴더만 · MAKE_DONE 영향 0 · 시간 제한 없음 ----
+{ const K = s => Date.parse(s + '+09:00'), PROD = /vtlzettgvppkjrvipvyj/;
+  const go = b => ({ status: 'go', date: b.date, test: true, folder: 'TF', template: 'TPL', name: '자동 생성 시험 ' + b.date, serial: 46369, main: 2, annex: 1, carried: 0, ready: 0,
+    writes: [{ range: "'청소표(본관)'!B13:I13", values: [['당일', 1, 2, 'A', 208, 'B(2인실)', '객실청소', '']] }] });
+  const s = world({ cp: 'ok', mk: go }); s.setup(); s.useProd(); s.props.MAKE_DONE = '2026-12-01'; s.now = K('2026-12-13T14:10:00'); s.makeNowStaging();
+  const mk = s.ops.find(o => o.b.step === 'make'), made = s.ops.find(o => o.b.step === 'made'), cpy = (s.cp || []).find(x => /\/copy\?/.test(x.url)), cb = cpy && JSON.parse(cpy.body);
+  ok(mk && mk.b.date === '2026-12-14' && mk.b.files.length === 0 && mk.b.yfiles.length === 0 && s.ops.length && s.ops.every(o => /vgdavojjtfchdlfzngtk/.test(o.url) && !PROD.test(o.url) && !/gsheet-resv/.test(o.url)), '0064 시험: 낮 14시에도 실행(시간 제한 없음) · 서버는 시험 DB만(운영 · 예약표 서버 안 부름) · 그날 · 전날 파일 목록 안 보냄');
+  ok(cpy && /files\/TPL\/copy/.test(cpy.url) && cb.parents[0] === 'TF' && cb.name === '자동 생성 시험 2026-12-14' && made && made.b.main === 2 && s.props.MAKE_DONE === '2026-12-01' && /시험 DB 만들기: 「자동 생성 시험 2026-12-14」/.test(s.log.slice(-1)[0]), '0064 시험: 시험 폴더에 「자동 생성 시험 날짜」만 → made 보냄 · MAKE_DONE 그대로(01:00 makeTick_ 영향 0)');
+  ok(!s.cp.some(x => x.method !== 'get' && !/supabase\.co/.test(x.url) && !/(\/copy\?|C1\/values)/.test(x.url)) && !s.google.some(g => /RS|예약표/.test(decodeURIComponent(g.url))), '0064 시험: 구글에 쓰는 곳 = 복사 요청 · 방금 만든 복사본(C1)뿐 · 예약표 안 읽음(연락처 넣기 없음)');
+  [b => Object.assign(go(b), { test: false, folder: '', name: '1214 청소표' }), b => Object.assign(go(b), { folder: 'M12', name: '01:00 기준 청소표 자동제작 test.ver' }), b => Object.assign(go(b), { name: '1214 청소표' })].forEach((f, i) => {
+    const x = world({ cp: 'ok', mk: f }); x.setup(); x.now = K('2026-12-13T14:10:00'); x.makeNowStaging();
+    ok(!(x.cp || []).some(q => /\/copy\?/.test(q.url)) && x.ops.some(o => o.b.step === 'makefail') && !x.ops.some(o => PROD.test(o.url)), '0064 시험: 서버가 실제 폴더 · 「MMDD 청소표」 · test.ver 이름을 주면 만들지 않음(' + (i + 1) + ')'); });
+  const n = world({ cp: 'ok', mk: () => ({ status: 'retry', code: 'stale' }) }); n.setup(); n.now = K('2026-12-13T14:10:00'); n.makeNowStaging();
+  ok(!(n.cp || []).some(q => /\/copy\?/.test(q.url)) && /retry\(stale\)/.test(n.log.slice(-1)[0]), '0064 시험: 서버가 만들 차례 아님(retry 등) → 아무것도 안 만들고 이유 한 줄'); }
 // ---- compareContacts(2026-12-12): 시험 파일 ↔ 실제 청소표 연락처 — 읽기만 · 건수만 ----
 { const H = ['', '', '청소기준', 'UH기준', '동', '호수', '객실구분', '청소', '', '', '', '', '피난도', '안마의자커버', '에어컨 리모컨', '연락처', '연락수단', '발송확인'];
   const w = world({ cc: { T1: { no: [['201'], ['202'], ['203'], ['204']], ct: [['010-1234-5678', '왓츠앱'], ['+44 20 7946 0958', ''], [''], ['010-1111-2222']] },
                           R1: { no: [['201'], ['202'], ['203'], ['204']], ct: [['010-1234-5678 / 010-9999-0000', '왓츠앱'], ['', ''], ['010-3333-4444'], ['010-5555-6666']] } }, ccHead: H });
   w.setup(); w.compareContacts(); const L = w.log.slice(-1)[0] || '';
   ok(/같은 방 4 · 주 번호 같음 1 · 순서만 다름\(다른 칸에 있음\) 0 · 다름 1 · 실제에만 번호 1 · 시험에만 번호 1 · 둘 다 없음 0 · 연락수단 둘 다 있음 1\(같음 1\)/.test(L) && !/1234|7946|3333/.test(w.log.join(' ')) && !w.google.some(g => g.method !== 'get'), 'compareContacts: 호수로 맞춰 건수만(번호 없음) · 구글에 쓰기 없음: ' + L); }
+// ---- 대조 함수가 「01:00 기준 청소표 자동제작 test.ver」(결정 220)도 찾음 — 날짜는 만든 시각에서(01:02 KST 만든 파일 = 그날 청소표), 지난해 같은 이름 실제 파일은 뺌 ----
+{ const H = ['', '', '청소기준', 'UH기준', '동', '호수', '객실구분', '청소', '', '', '', '', '피난도', '안마의자커버', '에어컨 리모컨', '연락처', '연락수단', '발송확인'];
+  const w = world({ cc: { T1: { no: [['201']], ct: [['010-1234-5678', '왓츠앱']] }, R1: { no: [['201']], ct: [['010-1234-5678', '왓츠앱']] } }, ccHead: H,
+    ccFiles: [{ id: 'OLD', name: '자동 생성 시험 2026-12-12', createdTime: '2026-12-11T16:01:00Z' }, { id: 'T1', name: '01:00 기준 청소표 자동제작 test.ver', createdTime: '2026-12-13T16:02:00Z' }],
+    ccReal: [{ id: 'R0', name: '1214 청소표', createdTime: '2025-12-13T15:00:00Z' }, { id: 'R1', name: '1214 청소표', createdTime: '2026-12-13T15:30:00Z' }] });
+  w.setup(); w.compareContacts(); const L = w.log.slice(-1)[0] || '';
+  ok(/^대조\(2026-12-14\): 같은 방 1 · 주 번호 같음 1/.test(L) && w.q.some(q => q.includes("name contains 'test.ver'")) && w.q.some(q => q.includes("name = '1214 청소표'")) && !w.google.some(g => g.method !== 'get'),
+    'compareContacts: 가장 최근 test.ver(만든 시각 12/14 01:02 KST) ↔ 실제 「1214 청소표」(지난해 같은 이름 뺌) · 읽기만: ' + L); }
+// ---- 2026-12-14: 사람이 이름을 바꾼 test.ver(「01:00 기준 청소표 test.ver」)도 찾음 — 그날 대조가 이름이 바뀐 test.ver 대신 더 오래된 시험 DB 파일(연락처 없음)을 읽었다 ----
+{ const H = ['', '', '청소기준', 'UH기준', '동', '호수', '객실구분', '청소', '', '', '', '', '피난도', '안마의자커버', '에어컨 리모컨', '연락처', '연락수단', '발송확인'];
+  const w = world({ cc: { T1: { no: [['201']], ct: [['010-1234-5678', '왓츠앱']] }, R1: { no: [['201']], ct: [['010-1234-5678', '왓츠앱']] } }, ccHead: H,
+    ccFiles: [{ id: 'OLD', name: '자동 생성 시험 2026-12-14', createdTime: '2026-12-13T00:10:00Z' }, { id: 'T1', name: '01:00 기준 청소표 test.ver', createdTime: '2026-12-13T16:00:57Z' }],
+    ccReal: [{ id: 'R1', name: '1214 청소표', createdTime: '2026-12-13T15:30:00Z' }] });
+  w.setup(); w.compareContacts(); const L = w.log.slice(-1)[0] || '', pick = w.log.find(x => /자동 생성 파일 =/.test(x)) || '';
+  ok(/^대조\(2026-12-14\): 같은 방 1 · 주 번호 같음 1/.test(L) && /「01:00 기준 청소표 test\.ver」/.test(pick) && !w.google.some(g => g.method !== 'get'),
+    'compareContacts: 이름이 바뀐 「01:00 기준 청소표 test.ver」를 고르고(시험 DB 파일 아님) 어느 파일인지 한 줄로: ' + pick + ' / ' + L); }
 // ---- compareFormats(2026-12-12): 보이는 색을 호수가 같은 줄끼리 칸별로 — 읽기만 · 건수만 ----
 { const Y = { red: 1, green: 1 }, O = { red: 0.969, green: 0.792, blue: 0.675 }, row = (no, h) => ({ values: [{}, {}, {}, {}, { formattedValue: no }, {}, { effectiveFormat: { backgroundColor: h } }] });
   const w = world({ cf: { T1: [row('201', Y), row('202', O)], R1: [row('201', Y), row('202', Y), row('203', O)] } }); w.setup(); w.compareFormats(); const L = w.log.slice(-1)[0] || '';
@@ -342,5 +379,28 @@ w.resvOff(); ok(w.triggers.length === 1 && w.triggers[0].fn === 'sync', 'resvOff
   clr(v); v.now = K('2026-12-12T11:05:00'); v.fileMod = 'a5'; v.sync(); ok(st(v) === '', '11:05: 5분 구간 끝 — 다음 정시까지');
   clr(v); v.now = K('2026-12-12T11:06:00'); v.syncNow(); ok(st(v) === 'file,data' && /지금 반영/.test(v.log.join(' ')), 'syncNow: 정시 기다림 · 변경 없음 기억을 지우고 바로 반영');
   clr(v); v.now = K('2026-12-12T22:05:00'); v.fileMod = 'a6'; v.sync(); ok(st(v) === '' && v.google.length === 0, '22:05: 쉼(175)'); }
+// ---- 2026-12-14: 칠하는 색은 모두 0~255 정수 /255 — 소수로 적으면 시트가 버림해 실제 청소표 색과 1 차이 남(12/14 색 대조 대부분의 원인) ----
+{ const m = src.match(/var rgb_ = [^\n]+\n(var PAINT = \{[\s\S]*?\n\};)/), P = m ? new Function('var rgb_ = function (r, g, b) { return { red: r / 255, green: g / 255, blue: b / 255 }; };\n' + m[1] + '\nreturn PAINT;')() : null;
+  const cols = P ? [].concat(...['kind', 'cond', 'via'].map(k => Object.values(P[k])), [P.sent, P.white]) : [];
+  const exact = c => ['red', 'green', 'blue'].every(k => { const v = Math.round((c[k] || 0) * 255); return Math.abs((c[k] || 0) * 255 - v) < 1e-9; });
+  ok(P && cols.length >= 13 && cols.every(exact) && Math.round(P.kind['객실청소'].green * 255) === 226 && Math.round(P.sent.green * 255) === 202 && Math.round(P.via['왓츠앱'].red * 255) === 147,
+    '칠하는 색 ' + cols.length + '개 모두 0~255 정수 값(객실청소 초록 226 · 발송확인 초록 202 · 왓츠앱 빨강 147 — 실제 청소표와 같음)'); }
+// ---- 메모 모양 진단(2026-12-14 Ops 6기 (다)): 읽기만 · 구글 쓰기 0 · 값은 가림 ----
+{ const t = world({}); const FAKE = ['김가짜', '홍길동', 'Gildong', 'HONG', '010', '1234', '5678', 'AG10001', '4111', 'x@y.com'];
+  ok(t.memoMask_('김가짜 Hong 010-1234-5678') === '가3 a4 #3-#4-#4', '값 가리기: 한글 → 가 · 영문 → a · 숫자 → #, 길이만 남김');
+  const memos = [];
+  for (let i = 0; i < 6; i++) memos.push({ cm: '익스피디아\n성명 : 홍길동' + i + '\nItinerary : ' + (7000 + i) + '\n전화 010-1234-567' + i, room: '본관' + (500 + i) });
+  memos.push({ cm: '김가짜\nx@y.com', room: '본관999' });
+  const keep = t.memoKeep_(memos);
+  ok(keep['성명'] === 6 && keep['익스피디아'] === 6 && keep['itinerary'] === 6 && !keep['김가짜'] && !Object.keys(keep).some(k => /\d|@/.test(k)), '되풀이 머리글(5개 이상 메모 · 3개 이상 방)만 남기고, 한 번 나온 낱말 · 숫자 · @ 든 것은 뺌');
+  const sh = memos.map(m => t.memoShape_(m.cm, keep)).join(' | ');
+  ok(/「성명」: 가3#/.test(sh) && /「익스피디아」/.test(sh) && /「itinerary」: #4/.test(sh) && FAKE.every(f => !sh.includes(f)), '모양: 남긴 머리글 + 가린 값만, 가짜 이름 · 번호 · 이메일 원문 없음: ' + sh.slice(0, 80));
+  const ln = t.memoShape_('a\nb\nc\nd\ne\nf\ng\nh\ni\nj', {}); ok(/…\+2$/.test(ln), '모양은 최대 8줄(나머지는 …+n)'); }
+{ const t = world({ rv: true, rvNote: '익스피디아\n성명 : 홍길동\n휴대폰 010-1234-5678\n카드 4111 1111 1111 1111' }); t.setup(); t.props.SYNC_SECRET = t.props.SYNC_SECRET || 'x'; t.now = Date.parse('2026-12-09T03:00:00Z');
+  const g0 = t.google.length; t.diagMemos('2026-12-09');
+  const lg = t.log.join('\n'), wr = t.google.slice(g0).filter(g => g.method !== 'get');
+  ok(/메모 진단 2026-12-09: 묵는 칸 1 · 이름 찾음 0 · 못 찾음 1/.test(lg) && /못 찾음 모양 1\) 1건 · 플랫폼 .* · 번호 찾음 1 — /.test(lg), '진단: 그 날 묵는 칸을 세고 이름 못 찾은 메모를 모양으로 묶음');
+  ok(['홍길동', '010', '1234', '5678', '4111'].every(f => !lg.includes(f)) && !wr.length && !(t.cp || []).some(x => x.method !== 'get'), '진단: 로그에 값 없음 · 구글 쓰기 0');
+  const t2 = world({ rv: true }); t2.setup(); t2.diagMemos('2026-12-09'); ok(/이름 찾음 1 · 못 찾음 0/.test(t2.log.join('\n')) && !t2.log.join('\n').includes('김가짜'), '진단: 이름 찾은 메모는 모양을 남기지 않음'); }
 console.log(fail ? '보내기 스크립트 시험: 실패 ' + fail : '보내기 스크립트 시험: 통과');
 process.exit(fail ? 1 : 0);

@@ -114,8 +114,8 @@ const save = async (page, id) => { await page.locator(`.sedit [data-svc="req"][d
   await page.evaluate(() => { const d = document.getElementById('dlg'); if (d.open) d.close(); const c = document.querySelector('#ctCard [data-ctf][aria-pressed="true"]'); if (c) c.click(); }); await page.waitForTimeout(300);
   // ---------- 6. 다른 시간 칸도 같은 방식 ----------
   // 6-1 퇴실 줄: 레이트 · 우선 준비(입실)
-  const O = await page.evaluate(() => { const r = [...document.querySelectorAll('#sv-out .srow')].find(x => x.querySelector('[data-svc="edit"]')); return r ? r.querySelector('[data-svc="edit"]').dataset.id : ''; });
-  await page.evaluate(k => document.querySelector(`#sv-out [data-svc="edit"][data-id="${k}"]`).click(), O); await page.waitForTimeout(300);
+  const O = await page.evaluate(() => { const r = [...document.querySelectorAll('#sv-out .srow, #ctCard tbody[data-ctroom]')].find(x => x.querySelector('[data-svc="edit"]')); return r ? r.querySelector('[data-svc="edit"]').dataset.id : ''; });
+  await page.evaluate(k => document.querySelector(`#sv-out [data-svc="edit"][data-id="${k}"], #ctCard [data-svc="edit"][data-id="${k}"]`).click(), O); await page.waitForTimeout(300);
   const o0 = await look(page, 'lt-' + O), p0 = await look(page, 'pt-' + O);
   await typeTime(page, 'lt-' + O, '2460'); await typeTime(page, 'pt-' + O, '1345');
   await page.locator(`.sedit [data-svc="late"][data-id="${O}"]`).click(); await page.waitForTimeout(400);
@@ -124,7 +124,7 @@ const save = async (page, id) => { await page.locator(`.sedit [data-svc="req"][d
   await page.locator(`.sedit [data-svc="prio"][data-id="${O}"]`).click(); await page.waitForTimeout(500);
   const dp = await svcDoc(page, O);
   rec('6-2 레이트 칸이 틀려도 다른 칸을 쓰는 "우선 준비"는 저장됨(13:45) — 그 칸을 쓰는 단추만 막음', !!(dp && dp.prio) && dp.prio.time === '13:45' && !dp.late, JSON.stringify(dp && dp.prio && { time: dp.prio.time }));
-  if (!(await page.locator(`[id="lt-${O}"]`).count())) { await page.evaluate(k => document.querySelector(`#sv-out [data-svc="edit"][data-id="${k}"]`).click(), O); await page.waitForTimeout(300); }
+  if (!(await page.locator(`[id="lt-${O}"]`).count())) { await page.evaluate(k => document.querySelector(`#sv-out [data-svc="edit"][data-id="${k}"], #ctCard [data-svc="edit"][data-id="${k}"]`).click(), O); await page.waitForTimeout(300); }
   await typeTime(page, 'lt-' + O, '1320'); await page.locator(`.sedit [data-svc="late"][data-id="${O}"]`).click(); await page.waitForTimeout(500);
   const dl2 = await svcDoc(page, O);
   rec('6-3 레이트를 "1320"으로 치면 13:20으로 저장', !!(dl2 && dl2.late) && dl2.late.time === '13:20', JSON.stringify(dl2 && dl2.late && { time: dl2.late.time }));

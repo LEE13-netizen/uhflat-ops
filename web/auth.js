@@ -304,7 +304,7 @@
     if (locking) return; locking = true;
     try { await Promise.race([sb.auth.signOut({ scope: "local" }), new Promise(r => setTimeout(r, 1500))]); } catch (e) {}
     try { TAB.removeItem(AUTH_KEY); TAB.removeItem(LAST_KEY); localStorage.removeItem(AUTH_KEY); localStorage.removeItem("opsFrameUi:role"); localStorage.removeItem("opsNA:v1"); } catch (e) {}   // 2026-12-06 야간 검수(na/) 출입 표도 지운다
-    try { sessionStorage.removeItem("ops.view"); } catch (e) {}   // ERR-068: 잠그면 "보던 자리"도 지운다(다음 사람은 자기 부서 첫 화면부터)
+    try { sessionStorage.removeItem("ops.view"); sessionStorage.removeItem("ops.phDraft"); sessionStorage.removeItem("ops.phNoCap"); } catch (e) {}   // ERR-068: 잠그면 "보던 자리"도 지운다(다음 사람은 자기 부서 첫 화면부터)
     try { Object.keys(sessionStorage).filter(k => k.indexOf("ops.find:") === 0).forEach(k => sessionStorage.removeItem(k)); } catch (e) {}   // 2026-12-07 업무 검색 "최근에 찾은 것"도 지운다(js/app.js findForget과 같은 칸)
     window.OPS_LEAVING = true;   // 잠금으로 나가는 중에는 "적던 글" 경고를 띄우지 않는다(로그인 정보를 이미 지웠다)
     location.replace(location.pathname + location.search);
@@ -378,11 +378,12 @@
   }
   // 첫 화면이 떠 있는 동안만 30초마다 다시 확인(들어간 뒤에는 앱의 연결 표시가 맡는다)
   setInterval(() => { const g = $("gate"); if (g && !g.hidden && !g.classList.contains("over")) checkSys(); }, 30000);
+  // 2026-12-14 디자인 기준 v1 1장(적용 10번, Ops 7기): 로고 짝(UHC | OPERATION SYSTEM) 크게 → 아래 HOTEL INTEGRATED MANAGEMENT · 회사 이름. 글자는 그대로, 배치만
   function brandPanel() {
     return `<aside class="gbrand" aria-label="UHC OPERATION SYSTEM">
-      <div class="gb-id"><span class="gb-wm" title="임시 글자 워드마크 — 공식 로고 파일로 바꿀 자리">UHC</span><span class="gb-co">URBAN HOST COMPANY</span></div>
+      <div class="gb-id"><span class="gb-wm" title="임시 글자 워드마크 — 공식 로고 파일로 바꿀 자리">UHC</span><b class="gb-os"><span>OPERATION</span> <span>SYSTEM</span></b></div>
+      <div class="gb-tt"><span>HOTEL INTEGRATED MANAGEMENT</span><span class="gb-co">URBAN HOST COMPANY</span></div>
       <div class="gb-fac" aria-hidden="true"><i></i></div>
-      <div class="gb-tt"><b>OPERATION SYSTEM</b><span>HOTEL INTEGRATED MANAGEMENT</span></div>
       <dl class="gb-sys">
         <div><dt>BRANCH</dt><dd>${esc(CFG.branch || "SEOCHO")}</dd></div>
         <div><dt>SYSTEM STATUS</dt><dd class="gsys" data-gsys data-st="${SYS.st}">${sysHtml()}</dd></div>

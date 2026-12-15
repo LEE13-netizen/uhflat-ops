@@ -50,25 +50,25 @@ async function dataStep(admin: any, b: any, now: number) {
   catch (e) { throw new SyncError("shape", "보낸 예약표 결과의 모양이 올바르지 않습니다(" + String((e as Error).message).slice(0, 30) + ")"); }
   if (!stays.main && !stays.annex) throw new SyncError("head", "예약표에서 객실 줄을 찾지 못했습니다");
   // 같은 계산에 필요한 것: 객실 정보 · 지난 62일 ~ 내일 객실 상태(청소 기록 · 프론트 확정) · 설정(전체재실 주기) · 오늘 진행 기록
-  const from = CORE.addDays(T0, -62), T1 = CORE.addDays(T0, 1);
-  const [{ data: prop }, { data: dd }, { data: set }, { data: svc }] = await Promise.all([
-    admin.from("ops_docs").select("data").eq("col", "property").eq("id", "main").maybeSingle(),
-    admin.from("ops_docs").select("id, data").eq("col", "roomDays").gte("id", from).lte("id", T1),
-    admin.from("ops_docs").select("data").eq("col", "settings").eq("id", "main").maybeSingle(),
-    admin.from("ops_docs").select("id, co:data->co, start:data->start, cleaned:data->cleaned, done:data->done").eq("col", "roomSvc").like("id", T0 + "\\_\\_%"),
-  ]);
-  const S = (set && set.data) || {};
+  // ops_docs는 service_role이 직접 읽지 못한다(설계상 함수로만 — 운영에서 403이라 빈 값으로 계산하던 것, 2026-12-13 확인) →
+  //   계산에 필요한 칸만 DB 규칙 0065 함수 한 번으로. 못 읽으면 빈 값으로 계산하지 않고 실패로 멈춘다(멈춤 장치 · 객실 정보를 지키기 위해)
+  const { data: inp, error: inErr } = await admin.rpc("gsheet_resv_input", { p_today: T0 });
+  if (inErr || !inp) throw new SyncError("db", "OPS 자료 읽기 실패(" + ((inErr && inErr.code) || "") + ")");
+  const S = inp.settings || {};
   OPS.CTX = Object.assign(OPS.CTX || {}, { stayCycle: +S.stayCycle || 3, forceDays: +S.forceDays || 7 });   // 화면 app.js와 같은 설정값
-  const days: any = {}; (dd || []).forEach((r: any) => { days[r.id] = r.data || {}; });
-  const busy = (svc || []).filter((r: any) => r.co || r.start || r.cleaned || r.done).map((r: any) => String(r.id).slice(T0.length + 2));
-  const res = CORE.compute({ stays, hid, nowMs: now, prop: prop && prop.data, days, busy, file: { id: pick.file.id, name: pick.file.name, modified: pick.file.modifiedTime }, ROOMS, CT });
+  const days = CORE.daysFromInput(inp.days);
+  const busy = Array.isArray(inp.busy) ? inp.busy.map(String) : [];
+  const res = CORE.compute({ stays, hid, nowMs: now, prop: inp.prop || null, days, busy, file: { id: pick.file.id, name: pick.file.name, modified: pick.file.modifiedTime }, ROOMS, CT });
   const p = Object.assign({}, res.apply, { ms: Date.now() - now, why: "push" });
   const { data: ar, error } = await admin.rpc("gsheet_apply_resv", { p });
   if (error) throw new SyncError("db", "저장 실패(" + (error.code || "") + ")");
   let g: any = null;
-  if (res.guests.length) {   // 예약자 정보(0028): 대기와 상관없이 넣는다(덮어쓰기 없이 합치기만 — 0028 guest_upsert)
+  // 238(DB 규칙 0068): 읽은 숙박 목록(p_seen)도 보내 예약표에서 사라진 줄을 '사라짐' 표시. 예약표가 크게 줄어 멈춘 때(결정 92 · ERR-029)는
+  //   읽기가 잘못됐을 수 있으므로 보내지 않는다(넣기 · 합치기만).
+  const seen = ar && ar.hold ? null : res.seen;
+  if (res.guests.length || seen) {   // 예약자 정보(0028): 대기와 상관없이 넣는다(덮어쓰기 없이 합치기만 — 0028 guest_upsert)
     const rows = isProd() ? res.guests : CORE.fakeGuests(res.guests);
-    const { data: gr, error: ge } = await admin.rpc("guest_put_sync", { p_rows: rows, p_branch: BRANCH });
+    const { data: gr, error: ge } = await admin.rpc("guest_put_sync", { p_rows: rows, p_branch: BRANCH, p_seen: seen });
     g = ge ? { error: ge.code || "db" } : gr;
   }
   return { status: ar && ar.hold ? "hold" : "ok", n: res.apply.n, hold: !!(ar && ar.hold), propSkip: !!(ar && ar.propSkip), added: res.added, guests: g };

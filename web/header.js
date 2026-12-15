@@ -55,7 +55,7 @@
     setInterval(paintConn, 15000);
 
     // "관리자" → "관리자 화면"
-    if (ab) { const s = ab.querySelector("span"); if (s) s.textContent = "SYSTEM OWNER"; ab.title = "SYSTEM OWNER 화면(설정·통계 등)"; }
+    if (ab) { const s = ab.querySelector("span"); if (s) s.textContent = "SYSTEM OWNER"; ab.title = "SYSTEM OWNER 화면(설정·통계 등)"; ab.setAttribute("aria-label", "SYSTEM OWNER 화면"); }   // 2026-12-14 v3.76: 좁은 PC에서는 아이콘만 보여서 이름은 aria-label로
 
     // 화면 설정
     const set = dd("setDD", ICON.sliders + "<span>화면 설정</span>", "화면 설정");

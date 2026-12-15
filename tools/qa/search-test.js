@@ -57,7 +57,8 @@ rec('④ 영어는 낱말 단위로("fixture"는 fix가 아님 · "ost"는 lost�
     if (t.send && (t.tab !== 'work' || !SEND.includes(t.send))) return true;
     if (t.bf && (t.tab !== 'board' || !BF.includes(t.bf))) return true;
     if (t.nl && (t.tab !== 'nlog' || !['re', 'cp'].includes(t.nl))) return true;
-    return Object.keys(t).some(k => !['tab', 'ext', 'guide', 'ak', 'send', 'bf', 'nl'].includes(k));
+    if (t.at && (!t.tab || !app.includes('id="' + t.at + '"'))) return true;   // 2026-12-12 검수 ⑥ 옮긴 뒤 내려 갈 칸 id(app.js에 그 칸이 있어야 함)
+    return Object.keys(t).some(k => !['tab', 'ext', 'guide', 'ak', 'send', 'bf', 'nl', 'at'].includes(k));
   }).map(e => e.id);
   rec('⑥ 모든 항목의 가는 곳이 실제 화면(메뉴 id · 보관함 종류 · 보내기 종류 · 현황판 거르기 · 야간 기록 종류 · 안내 창 · 정산 링크)', dest.length === 0, dest.join(',') || '모두 맞음');
   const en = Object.keys(S.TAB_EN).filter(k => !TABS.includes(k)), noEn = TABS.filter(k => !S.TAB_EN[k]);

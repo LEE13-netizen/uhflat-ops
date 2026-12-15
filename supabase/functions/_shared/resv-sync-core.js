@@ -124,12 +124,26 @@
       if (f.length) changes.push({ room: id, fields: f });
     });
     const guests = R.guestRows(stays, bm, T0, addDays(T0, PLAN.gDays));
+    const gTo = addDays(T0, PLAN.gDays), seen = { from: T0, to: gTo, keys: R.stayKeys(stays, bm, T0, gTo) };   // 238: 읽은 숙박 전부(사라진 줄 표시용)
     const added = Object.keys(prop.rooms || {}).filter(id => !before.has(id)).length;
     return {
       apply: { days: { [T0]: next0, [T1]: next1 }, stayIndex, property: prop, file: ctx.file, n: changes.length, changes: changes.slice(0, 300), at: ctx.nowMs,
         hold, diff: diff ? { before: diff.before, after: diff.after, lost: diff.lost.length } : null },
-      guests, added,
+      guests, seen, added,
     };
+  }
+  // DB 규칙 0065(gsheet_resv_input)가 돌려준 days를 compute가 읽는 roomDays 문서 모양으로: { 날짜: { cleanSheet, rooms(오늘만), "fix:<방>": { v } } }
+  function daysFromInput(days) {
+    const out = {};
+    Object.entries(days || {}).forEach(([d, x]) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !x || typeof x !== "object") return;
+      const doc = {};
+      if (x.cleanSheet && typeof x.cleanSheet === "object") doc.cleanSheet = x.cleanSheet;
+      if (x.rooms && typeof x.rooms === "object") doc.rooms = x.rooms;
+      Object.entries(x.fix || {}).forEach(([id, v]) => { if (v === "out" || v === "stay") doc["fix:" + id] = { v }; });
+      out[d] = doc;
+    });
+    return out;
   }
   // 시험 환경: 예약자 정보를 가짜 값으로(실제 손님 이름 · 번호를 시험 DB에 넣지 않음)
   function fakeGuests(rows) {
@@ -138,6 +152,6 @@
   }
   const PUSH_FAIL = { gperm: "구글 권한이 없습니다(스크립트 계정이 예약표를 못 봄)", gapi: "구글 응답 오류", head: "예약표 머리 칸(동 · 호수 · 객실명 · 날짜 줄)이 바뀌어 읽지 못했습니다", nofile: "올해 예약표를 찾지 못했습니다", big: "예약표 결과가 너무 큽니다", script: "스크립트 오류" };
   G.OPS = G.OPS || {};
-  G.OPS.ResvSyncCore = { plan, pickFile, clean, cleanHid, compute, fakeGuests, fieldsMask, kstDate, addDays, cardLike, PLAN, PUSH_FAIL, Bad };
+  G.OPS.ResvSyncCore = { plan, pickFile, clean, cleanHid, compute, daysFromInput, fakeGuests, fieldsMask, kstDate, addDays, cardLike, PLAN, PUSH_FAIL, Bad };
   if (typeof module !== "undefined") module.exports = G.OPS.ResvSyncCore;
 })(typeof window !== "undefined" ? window : globalThis);

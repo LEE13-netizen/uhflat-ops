@@ -55,6 +55,20 @@ const LIST = { full: true, lastSync: '2026-12-09T05:20:00Z', rows: [
   rec('박수 줄: 예약표 3박 ← WINGS 2박 · 고칠 곳 예약표 본관 412행', /박수: 예약표 3박 ← WINGS 2박/.test(v1.lines[1]) && /고칠 곳: 예약표 본관 412행/.test(v1.lines[1]), v1.lines[1]);
   rec('객실 · 상태 줄', /호수: 예약표 신관 306호 ← WINGS 신관 305호/.test(v1.lines[2]) && /상태: 예약표 투숙 ← WINGS 취소/.test(v1.lines[3]), v1.lines[2] + ' | ' + v1.lines[3]);
   rec('다음 할 일: 불일치 4건 — 예약표 고치고 [확인함] → (필요하면) 예약표 파일', /불일치 4건 — 예약표 고치고 \[확인함\]/.test(v1.steps) && /예약표 파일도 함께 올리기/.test(v1.steps), v1.steps.slice(0, 120));
+  // [2026-12-15 결정 248~250] 날짜별 명단: 체크인 날짜마다 본관 · 신관 · 어긋남, 처음 고른 날 = 어긋남 있는 첫 날(12/1), 이름 없음(예약번호 뒤 4자리만)
+  { const d = await pg.evaluate(() => window.__settleDbDays && window.__settleDbDays());
+    const ui = await pg.evaluate(() => ({ shown: !document.getElementById('dateCard').hidden, chips: [...document.querySelectorAll('#dts .dt')].map(b => b.innerText.replace(/\s+/g, ' ').trim()), sel: (document.querySelector('#dts .dt[aria-pressed="true"]') || {}).dataset?.dt,
+      verdict: document.getElementById('dVerdict').innerText.replace(/\s+/g, ' ').trim(), sub: [...document.querySelectorAll('#dBody tr.dsub')].map(t => t.innerText.replace(/\s+/g, ' ').trim()) }));
+    const day = ci => (d && d.days.find(x => x.ci === ci)) || {};
+    rec('날짜별 명단: 체크인 날짜 6개(12/1 · 12/5 · 12/11 · 12/15 · 12/16 · 12/20) · 처음 고른 날 = 어긋남 있는 첫 날 12/1(250)', ui.shown && d && d.days.length === 6 && d.first === '2026-12-01' && ui.sel === '2026-12-01', JSON.stringify({ first: d && d.first, sel: ui.sel, n: d && d.days.length }));
+    rec('날짜별 동 구분 · 어긋남 수: 12/1 본관 1 ⚠1 · 12/5 신관 1 ⚠1 · 12/15 본관 1 맞음 · 12/16 윙스 취소 = 알림 없음', day('2026-12-01').main === 1 && day('2026-12-01').bad === 1 && day('2026-12-05').annex === 1 && day('2026-12-05').bad === 1 && day('2026-12-15').bad === 0 && day('2026-12-15').main === 1 && day('2026-12-16').bad === 0, JSON.stringify(d && d.days));
+    rec('그날 판정 한 줄 + 줄 아래 어긋남 · 고칠 곳(박수 · 예약표 본관 412행)', /12\/1 \(.\) 체크인 — 어긋남 1건/.test(ui.verdict) && ui.sub.some(t => /박수: 예약표 3박 ↔ WINGS 2박/.test(t) && /고칠 곳: 예약표 본관 412행/.test(t)), ui.verdict + ' | ' + ui.sub.join(' / '));
+    await pg.click('#dts [data-dt="2026-12-05"]'); await pg.click('#dseg [data-dfil="main"]');
+    const u2 = await pg.evaluate(() => ({ sel: (document.querySelector('#dts .dt[aria-pressed="true"]') || {}).dataset?.dt, body: document.getElementById('dBody').innerText.replace(/\s+/g, ' ').trim() }));
+    await pg.click('#dseg [data-dfil="annex"]');
+    const u3 = await pg.evaluate(() => document.getElementById('dBody').innerText.replace(/\s+/g, ' ').trim());
+    rec('날짜 · 동 고르기: 12/5 본관 = 줄 없음, 신관 = 신관 305호 · 객실 어긋남', u2.sel === '2026-12-05' && /줄이 없습니다/.test(u2.body) && /신관 305호/.test(u3) && /호수/.test(u3), u2.body.slice(0, 60) + ' | ' + u3.slice(0, 120));
+    await pg.click('#dseg [data-dfil="all"]'); await pg.click('#dts [data-dt="2026-12-01"]'); }
   const secret = () => pg.evaluate(S => { const all = Object.keys(localStorage).filter(k => k !== 'opsSettleLocal:guestList').map(k => localStorage.getItem(k)).join('\n') + '\n' + document.body.innerHTML; return S.filter(x => all.includes(x)); }, NAME.concat(RES, ['AGD70000001']));
   const leak0 = await secret();
   rec('펼치기 전: 이름 · 전체 예약번호가 화면 · 이 기기 저장에 없음(뒤 4자리만)', leak0.length === 0, leak0.join(',') || '없음');

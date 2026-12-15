@@ -112,11 +112,13 @@ async function runPull(admin: any, why: string) {
   if (!hc.ok) throw new SyncError("header", "청소표 칸 위치가 바뀌었습니다: " + hc.why.slice(0, 3).join(" / "));
   const wb = AD.toWorkbook(await batchGet(tok, f.id, AD.dataRanges(layout, { memo: true })), XLSX, layout);
   const learned = CT.learnFromCleanSheet(wb);
-  const dc = CORE.checkDate(learned, pick.date);
-  if (!dc.ok) throw new SyncError(dc.code, dc.msg);
   // 4) 객실 id(동 이름 → 지점 객실 정보의 동 id) — 파일 올리기와 같은 bmapOf
-  const { data: prop } = await admin.from("ops_docs").select("data").eq("col", "property").eq("id", "main").maybeSingle();
-  const cf = ROOMS.cleanFrom(learned, ROOMS.bmapOf(prop && prop.data));
+  //   ops_docs 표는 service_role이 직접 읽지 못한다(운영 403) — 객실 정보(동 id)는 DB 규칙 0064 함수의 prop.buildings로(2026-12-14, 236 배포 뒤 확인한 숨은 403).
+  //   읽기 실패면 지금처럼 기본 동 id(main · annex)로 간다(bmapOf(null)).
+  const inp = await opsInput(admin, pick.date);
+  const prop = { data: inp && inp.prop ? inp.prop : null };
+  const cf = ROOMS.cleanFrom(learned, ROOMS.bmapOf(prop.data));
+  await dateGuard(admin, learned, cf, pick.date, inp);
   const patch = AD.patchOf(cf);
   if (AD.fakeNamesOn({ SUPABASE_URL: Deno.env.get("SUPABASE_URL"), OPS_FAKE_NAMES: Deno.env.get("OPS_FAKE_NAMES") })) patch.assign = AD.fakeAssign(patch.assign);
   // 5) 직전 청소표와 비교 → DB 함수 한 번
@@ -160,38 +162,41 @@ async function makeStep(admin: any, b: any, t0: number) {
   const inRoot = files.filter((f: any) => CORE.rootOk(f, (b.chains && Array.isArray(b.chains[f.id]) ? b.chains[f.id] : []).map(String), root));
   // 복사 원본 = 전날 실제 청소표(2026-12-11, 결정 188 배경 — 조건부 서식 · 머리 칸을 그대로 쓰기 위해). 청소표 폴더 안의 것만. 없으면 양식 파일
   const yName = MK.fileNameOf(MK.addDays(mk.date, -1));
-  const yIn = cleanFiles(b.yfiles).filter((f: any) => String(f.name || "").trim() === yName && CORE.rootOk(f, (b.chains && Array.isArray(b.chains[f.id]) ? b.chains[f.id] : []).map(String), root));
+  // 지난해 같은 날짜의 「MMDD 청소표」(같은 맨 위 폴더 아래 연도 폴더)는 빼고 최근 4일 안에 만든 것만(청소표 연동 pickFile의 MAX_AGE와 같은 뜻, 2026-12-12 — 2025년 「1212 청소표」가 함께 잡혀 두 개로 보이던 것)
+  const yIn = cleanFiles(b.yfiles).filter((f: any) => String(f.name || "").trim() === yName && Date.parse(f.createdTime || "") >= t0 - 4 * 864e5 && CORE.rootOk(f, (b.chains && Array.isArray(b.chains[f.id]) ? b.chains[f.id] : []).map(String), root));
   const from = yIn.length === 1 ? yIn[0].id : Deno.env.get("GDRIVE_CLEAN_TEMPLATE");
   const { data: resv } = await admin.from("sync_state").select("last_ok_at, fail_streak, hold_at").eq("source", "resv").maybeSingle();
-  const { data: day } = await admin.from("ops_docs").select("data").eq("col", "roomDays").eq("id", mk.date).maybeSingle();
-  const rooms = (day && day.data && day.data.rooms) || {};
+  // ops_docs는 service_role이 직접 읽지 못한다(설계상 함수로만) — 만들기에 필요한 칸만 DB 규칙 0064 함수 한 번으로(12/13 01:00 norooms 원인)
+  const { data: inp, error: inErr } = await admin.rpc("gsheet_make_input", { p_date: mk.date });
+  if (inErr || !inp) {
+    await admin.rpc("gsheet_make_mark", { p: { date: mk.date, status: "retry", auto, code: "db", msg: "OPS 자료 읽기 실패 — 다음 실행에 다시" } });
+    return { status: "retry", code: "db" };
+  }
+  const rooms = inp.rooms || {};
   const ck = MK.check({ nowMs: t0, resv: resv || {}, rooms, exists: !test && inRoot.length > 0 });   // 187 = 가: 손으로 만든 파일이 있으면 만들지 않음 — 시험 폴더(그림자 실행)는 예외로 늘 만든다
   if (!ck.ok) {
     const st = ck.code === "stale" ? "retry" : "held";
     await admin.rpc("gsheet_make_mark", { p: { date: mk.date, status: st, auto, code: ck.code, msg: ck.msg } });
     return { status: st, code: ck.code };
   }
-  const { data: prop } = await admin.from("ops_docs").select("data").eq("col", "property").eq("id", "main").maybeSingle();
   const { data: refs } = await admin.from("clean_room_ref").select("room_id, c, u, fixed_memo, full_ok").eq("branch_id", "SEOCHO");
-  const P = JSON.parse(JSON.stringify((prop && prop.data) || {})), memos: Record<string, string> = {};
+  const P = JSON.parse(JSON.stringify(inp.prop || {})), memos: Record<string, string> = {};
   P.rooms = P.rooms || {};
   (refs || []).forEach((r: any) => { if (P.rooms[r.room_id]) { P.rooms[r.room_id].c = r.c ?? undefined; P.rooms[r.room_id].u = r.u ?? undefined; } if (r.fixed_memo) memos[r.room_id] = r.fixed_memo; });
   // 결정 177 = 다: 전날 전체재실 + 완료 확인 없음 → 넘김(출처: ① 전날 OPS 청소 완료 기록 ② 없으면 전날 청소표 완료 칸)
   const y = MK.addDays(mk.date, -1);
-  const { data: yd } = await admin.from("ops_docs").select("data").eq("col", "roomDays").eq("id", y).maybeSingle();
-  const { data: ys } = await admin.from("ops_docs").select("id, data").eq("col", "roomSvc").like("id", y + "__%");
+  const yd = { data: inp.y || {} }, svc: Record<string, string> = inp.svc || {};
   const yDone: Record<string, string> = {};
-  (ys || []).forEach((d: any) => { const k = d && d.data && d.data.done && d.data.done.kind; if (k) yDone[String(d.id).slice(y.length + 2)] = String(k); });
+  Object.entries(svc).forEach(([id, k]) => { if (k && id.startsWith(y + "__")) yDone[id.slice(y.length + 2)] = String(k); });
   const yOk: Record<string, number> = {};
   (refs || []).forEach((r: any) => { if (r.full_ok && String(r.full_ok).slice(0, 10) >= y) yOk[r.room_id] = 1; });
   // 결정 199 = 나: 마지막 실제 전체재실 날짜(① OPS 완료 기록 최근 14일 ② 청소표 완료 칸 full_ok — 늦은 쪽)
   const lastFull: Record<string, string> = {};
   const keep = (id: string, d: string) => { if (d && (!lastFull[id] || d > lastFull[id])) lastFull[id] = d; };
   (refs || []).forEach((r: any) => { if (r.full_ok) keep(r.room_id, String(r.full_ok).slice(0, 10)); });
-  const { data: hs } = await admin.from("ops_docs").select("id, data").eq("col", "roomSvc").gte("id", MK.addDays(mk.date, -14)).lt("id", mk.date);
-  (hs || []).forEach((d: any) => { const k = d && d.data && d.data.done && d.data.done.kind; const i = String(d.id).indexOf("__"); if (k === "전체재실" && i > 0) keep(String(d.id).slice(i + 2), String(d.id).slice(0, i)); });
+  Object.entries(svc).forEach(([id, k]) => { const i = id.indexOf("__"); if (k === "전체재실" && i > 0) keep(id.slice(i + 2), id.slice(0, i)); });
   // 객실구분 = 가장 최근 청소표 글자(결정 115). 전날 문서에 없으면(연동 멈춤 등) 이틀 전까지 본다
-  const { data: y2 } = await admin.from("ops_docs").select("data").eq("col", "roomDays").eq("id", MK.addDays(mk.date, -2)).maybeSingle();
+  const y2 = { data: inp.y2 || {} };
   const af = MK.anchorFull(rooms, mk.date, lastFull, (yd && yd.data && yd.data.cleanSheet) || {}, (y2 && y2.data && y2.data.cleanSheet) || {});
   const cf = MK.carryFull(af.rooms, (yd && yd.data && yd.data.cleanSheet) || {}, yDone, yOk);
   // 결정 198 = 가: 오늘 입실만 · 어제 객실청소 마친 방 = 준비완료
@@ -199,8 +204,12 @@ async function makeStep(admin: any, b: any, t0: number) {
   const labels = Object.assign({}, (y2 && y2.data && y2.data.cleanType) || {}, (yd && yd.data && yd.data.cleanType) || {});
   const rows = MK.rowsOf(rr.rooms, P, { memos, labels });
   const at = resv && resv.last_ok_at ? new Date(Date.parse(resv.last_ok_at) + 9 * 3600e3).toISOString().slice(5, 16).replace("-", "/").replace("T", " ") : "";
-  return { status: "go", date: mk.date, auto, template: from, fromYesterday: yIn.length === 1, test: !!test, folder: test || "",
-    name: test ? "자동 생성 시험 " + mk.date : mk.name,   // 시험 폴더에서는 "MMDD 청소표" 꼴이 아니게(청소표 연동이 읽지 않게)
+  // 대표 결정 2026-12-12(원문 "실제 폴더안에 구현해주는데 01:00 기준 청소표 자동제작 test.ver  라고 만들어줘", 질문 220 자리):
+  //   만드는 곳 = 전날 실제 청소표가 있는 폴더(실제 청소표 폴더 안), 이름 = 「01:00 기준 청소표 자동제작 test.ver」(「MMDD 청소표」 꼴이 아니라 연동이 읽지 않음 · 실제 파일과 따로).
+  //   전날 실제 파일을 못 찾으면 지금처럼 시험 폴더. 실제 「MMDD 청소표」는 만들지도 덮어쓰지도 않는다(스크립트도 그 이름이면 쓰지 않음).
+  const realDir = yIn.length === 1 && Array.isArray(yIn[0].parents) && yIn[0].parents.length ? String(yIn[0].parents[0]) : "";
+  return { status: "go", date: mk.date, auto, template: from, fromYesterday: yIn.length === 1, test: !!test, folder: test ? (realDir || test) : "",
+    name: test ? (realDir ? "01:00 기준 청소표 자동제작 test.ver" : "자동 생성 시험 " + mk.date) : mk.name,   // 「MMDD 청소표」 꼴이 아니게(청소표 연동이 읽지 않게)
     serial: MK.serialOf(mk.date), writes: MK.writePlan(rows), main: rows.main.length, annex: rows.annex.length, carried: cf.carried.length, carrySrc: cf.src, anchored: af.anchored.length, cycled: af.changed.length, ready: rr.ready.length, resv_at: resv && resv.last_ok_at,
     note: "OPS 자동 생성 · 예약표 " + at + " 기준 · " + (auto ? "자동(새벽 1시)" : "요청") };
 }
@@ -231,6 +240,30 @@ function chooseFile(b: any, root: string, t0: number) {
   return pick;
 }
 
+// 대표 결정 236 = 다(2026-12-14): 날짜 칸 ≠ 파일 이름 날짜일 때 내용(오늘 예약표 퇴실 · 재실 방)으로 확인 — 판단은 clean-sync-core judgeDateDiff.
+//   맞으면 반영(경고는 함수 기록에만 — 화면 노란 줄은 DB 규칙 뒤), 많이 다르면 멈춤 "청소표 내용이 오늘 예약과 다릅니다". 값(방 이름 · 손님)은 기록하지 않고 숫자만.
+// 만들기 · 반영 경로가 함께 쓰는 OPS 자료(DB 규칙 0064 gsheet_make_input) — 실패하면 null
+async function opsInput(admin: any, date: string) {
+  try {
+    const { data, error } = await admin.rpc("gsheet_make_input", { p_date: date });
+    return error ? null : (data || null);
+  } catch (_e) { return null; }
+}
+async function dateGuard(admin: any, learned: any, cf: any, date: string, inp: any) {
+  const dc = CORE.checkDate(learned, date);
+  if (dc.ok) return;
+  if (dc.code !== "datediff") throw new SyncError(dc.code, dc.msg);
+  let m = null, rs = null;
+  try {
+    if (inp) m = CORE.contentMatch(cf.kinds, inp.rooms);
+    const { data: r } = await admin.from("sync_state").select("last_ok_at, hold_at").eq("source", "resv").maybeSingle();
+    rs = r || null;
+  } catch (_e) { m = null; }
+  const j = CORE.judgeDateDiff(dc, m, rs, Date.now());
+  console.log(JSON.stringify({ guard: "datediff", ok: j.ok, code: j.ok ? j.warn : j.code, n: m && m.n, same: m && m.same, sheet: m && m.sheet, resv: m && m.resv }));
+  if (!j.ok) throw new SyncError(j.code, j.msg);
+}
+
 async function run(admin: any, b: any, t0: number) {
   const root = Deno.env.get("GDRIVE_CLEAN_FOLDER") || "";
   if (!root) throw new SyncError("nofolder", "청소표 폴더가 설정되지 않았습니다");
@@ -253,11 +286,13 @@ async function run(admin: any, b: any, t0: number) {
   if (!hc.ok) throw new SyncError("header", "청소표 칸 위치가 바뀌었습니다: " + hc.why.slice(0, 3).join(" / "));
   const wb = AD.toWorkbook({ valueRanges: vr.slice(head.length) }, XLSX, layout);
   const learned = CT.learnFromCleanSheet(wb);
-  const dc = CORE.checkDate(learned, pick.date);
-  if (!dc.ok) throw new SyncError(dc.code, dc.msg);
   // 4) 객실 id(동 이름 → 지점 객실 정보의 동 id) — 파일 올리기와 같은 bmapOf
-  const { data: prop } = await admin.from("ops_docs").select("data").eq("col", "property").eq("id", "main").maybeSingle();
-  const cf = ROOMS.cleanFrom(learned, ROOMS.bmapOf(prop && prop.data));
+  //   ops_docs 표는 service_role이 직접 읽지 못한다(운영 403) — 객실 정보(동 id)는 DB 규칙 0064 함수의 prop.buildings로(2026-12-14, 236 배포 뒤 확인한 숨은 403).
+  //   읽기 실패면 지금처럼 기본 동 id(main · annex)로 간다(bmapOf(null)).
+  const inp = await opsInput(admin, pick.date);
+  const prop = { data: inp && inp.prop ? inp.prop : null };
+  const cf = ROOMS.cleanFrom(learned, ROOMS.bmapOf(prop.data));
+  await dateGuard(admin, learned, cf, pick.date, inp);
   const patch = AD.patchOf(cf);
   if (AD.fakeNamesOn({ SUPABASE_URL: Deno.env.get("SUPABASE_URL"), OPS_FAKE_NAMES: Deno.env.get("OPS_FAKE_NAMES") })) patch.assign = AD.fakeAssign(patch.assign);
   // 5) 직전 청소표와 비교 → DB 함수 한 번

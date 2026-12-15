@@ -51,10 +51,13 @@ const svcDoc = (p, id) => p.evaluate(([D, id]) => (JSON.parse(localStorage.getIt
   { const { ctx, p } = await start('fo', 'ok', ROWS, FO);
     await kick(p);
     let a = await tile(p, IN), s0 = await tile(p, ST), o0 = await tile(p, OUT);
-    rec('③ 판 성함: 투숙 중 칸 = 들어온 손님 이름 · 퇴실 칸 = 나가는 손님(긴 영문은 성만) · [입실] 전 오늘 입실 방은 성함 없음', s0 && s0.w === '투숙 중' && s0.g === '가짜투숙' && o0 && o0.w === '퇴실' && o0.g === 'FAKELONGFAMILYNAME' && a && a.w === '공실' && a.tag === '오늘 입실' && !a.g, JSON.stringify({ s0, o0, a }));
+    rec('③ 판 성함: 투숙 중 칸 = 들어온 손님 이름 · 퇴실 칸 = 나가는 손님(긴 영문은 성만) · [입실] 전 오늘 입실 방은 성함 없음', s0 && s0.w === '투숙 중' && s0.g === '가짜투숙' && o0 && o0.w === '퇴실' && o0.g === 'FAKELONGFAMILYNAME' && a && a.w === '공실' && a.tag === '입실 대기' && !a.g, JSON.stringify({ s0, o0, a }));
+    { const col = await p.evaluate(id => { const e = document.querySelector(`.rt[data-room="${id}"]`), w = e && e.querySelector('.bsw'), h = document.createElement('i'); h.style.color = 'var(--hot)'; document.body.appendChild(h); const hot = getComputedStyle(h).color; h.remove();
+        return e ? { fix: e.classList.contains('bs-fix'), word: getComputedStyle(w).color, hot, dot: !!e.querySelector('.bsd'), shadow: getComputedStyle(e).boxShadow !== 'none' } : null; }, OUT);
+      rec('2026-12-13 가: 퇴실 처리 전 · 정비 전 퇴실 칸도 빨강(정비 필요) · 동그라미 없음(대표 "퇴실 o 은 진짜 아닌거같아") · 글자 "퇴실" 그대로 · 카드 그림자(입체)', o0 && o0.w === '퇴실' && col && col.fix && col.word === col.hot && !col.dot && col.shadow, JSON.stringify(col)); }
     await openRoom(p, IN);
     const box = await p.evaluate(() => { const e = document.querySelector('#dlgBody .cibox'); return e ? { t: e.innerText.replace(/\s+/g, ' '), b: [...e.querySelectorAll('[data-cido]')].map(x => x.dataset.cido + ':' + x.textContent) } : null; });
-    rec('① 객실 창: 오늘 입실 방에 [입실] 1개 + "손님이 방에 들어가면" 안내', box && box.b.join() === '1:입실' && /들어가면/.test(box.t), JSON.stringify(box));
+    rec('① 객실 창: 오늘 입실 방에 [입실] 1개 + "입실 대기 — 손님이 오면 [입실]" 안내', box && box.b.join() === '1:입실' && /손님이 오면 \[입실\]/.test(box.t), JSON.stringify(box));
     await p.locator('#dlgBody [data-cido="1"]').click(); await p.waitForTimeout(800);
     const d1 = await svcDoc(p, IN); await closeDlg(p); await kick(p); a = await tile(p, IN);
     rec('① [입실] 1번 → 그날 roomSvc ci(누가 · 언제) · 판 "투숙 중" · 성함 보임', d1 && d1.ci && d1.ci.at > 0 && /이프론/.test(JSON.stringify(d1.ci)) && a.w === '투숙 중' && !a.tag && a.g === '가짜오늘', JSON.stringify({ ci: d1 && d1.ci && Object.keys(d1.ci), a }));
@@ -62,7 +65,7 @@ const svcDoc = (p, id) => p.evaluate(([D, id]) => (JSON.parse(localStorage.getIt
     const box2 = await p.evaluate(() => { const e = document.querySelector('#dlgBody .cibox'); return e ? e.innerText.replace(/\s+/g, ' ') : ''; });
     await p.locator('#dlgBody [data-cido="0"]').click(); await p.waitForTimeout(800);
     const d2 = await svcDoc(p, IN); await closeDlg(p); await kick(p); a = await tile(p, IN);
-    rec('① [입실 취소] → ci 지움 · 판 다시 "공실 · 오늘 입실"', /✓ 입실/.test(box2) && d2 && !d2.ci && a.w === '공실' && a.tag === '오늘 입실', box2.slice(0, 60) + ' | ' + JSON.stringify(a));
+    rec('① [입실 취소] → ci 지움 · 판 다시 "공실 · 입실 대기"(2026-12-12 검수 ⑧ 이름)', /✓ 입실/.test(box2) && d2 && !d2.ci && a.w === '공실' && a.tag === '입실 대기', box2.slice(0, 60) + ' | ' + JSON.stringify(a));
     if (OI) { await openRoom(p, OI); const oi = await p.evaluate(() => { const e = document.querySelector('#dlgBody .cibox'); return e ? { t: e.innerText.replace(/\s+/g, ' '), n: e.querySelectorAll('[data-cido]').length } : null; }); await closeDlg(p);
       rec('② 퇴실→입실 방: 퇴실 처리 전에는 [입실] 없음 · 안내 한 줄', oi && oi.n === 0 && /퇴실 처리가 끝나면/.test(oi.t), JSON.stringify(oi)); }
     // ⑥ 룸체인지: 투숙 중(ST, [입실] 기록 있음) → 빈방(FREE)
@@ -83,6 +86,24 @@ const svcDoc = (p, id) => p.evaluate(([D, id]) => (JSON.parse(localStorage.getIt
     await openRoom(p, FREE); await p.waitForTimeout(600);
     const gb = await p.evaluate(() => { const e = document.getElementById('gBox'); return e ? e.innerText.replace(/\s+/g, ' ') : ''; }); await closeDlg(p);
     rec('⑥ 새 방 객실 창: "예약표와 다름 — OPS에서 ○호에서 옮긴 손님" 한 줄', /예약표와 다름/.test(gb) && gb.includes(ST.split('-')[1]), gb.slice(0, 90));
+    await ctx.close(); }
+  // ⑦ 2026-12-14(Ops 6기 대표 지적 "본관 예약자 이름 호수 위치 가 달라"): 한 방 · 같은 날 서로 다른 손님 줄이 둘 이상이면 이름 대신 "예약표 확인"
+  { const DUPROWS = ROWS.concat([{ room: ST, name: '가짜옛손님', k: 'in' }, { room: OUT, name: 'FAKELONGFAMILYNAME, ALEXANDRA MARIA', k: 'out' }]);
+    const { ctx, p } = await start('fo', 'ok', DUPROWS, FO);
+    await kick(p);
+    const s0 = await tile(p, ST), o0 = await tile(p, OUT);
+    const cls = await p.evaluate(id => { const g = document.querySelector(`.rt[data-room="${id}"] .bsg`); return g ? g.className : ''; }, ST);
+    rec('⑦ 겹친 줄: 이름이 서로 다른 방은 이름 대신 "예약표 확인"(흐린 글자) · 같은 이름이 두 줄인 방은 이름 그대로', s0 && s0.g === '예약표 확인' && /\bdup\b/.test(cls) && o0 && o0.g === 'FAKELONGFAMILYNAME', JSON.stringify({ s0, o0, cls }));
+    await openRoom(p, ST); await p.waitForTimeout(600);
+    const gb = await p.evaluate(() => { const e = document.getElementById('gBox'); return e ? e.innerText.replace(/\s+/g, ' ') : ''; }); await closeDlg(p);
+    rec('⑦ 겹친 방 객실 창: "예약자 줄이 여러 건 … 예약표에서 확인" 경고 한 줄', /예약자 줄이 여러 건/.test(gb), gb.slice(0, 90));
+    await ctx.close(); }
+  // ⑦-2 0068: 서버가 방마다 한 줄만 주고 dup: true를 붙이면 같은 "예약표 확인"
+  { const SROWS = ROWS.map(r => r.room === ST ? Object.assign({}, r, { dup: true }) : r);
+    const { ctx, p } = await start('fo', 'ok', SROWS, FO);
+    await kick(p);
+    const s0 = await tile(p, ST);
+    rec('⑦-2 0068 서버 dup(한 방 한 줄): 이름 대신 "예약표 확인"', s0 && s0.g === '예약표 확인', JSON.stringify(s0));
     await ctx.close(); }
   // ④ 0054 없는 서버
   { const { ctx, p } = await start('fo', 'nofn', ROWS, FO);

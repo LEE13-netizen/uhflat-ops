@@ -225,8 +225,7 @@ async function step(id, fn) { if (process.env.ONLY && !new RegExp(process.env.ON
     await cur.evaluate(() => { const g = document.getElementById('dlg'); if (g && g.open) g.close(); });
   });
   await step('X5 퇴실 완료 두 번 빠르게(목록)', async () => {
-    const row = cur.locator('.srow', { hasText: '본관 518' }).first();
-    const sum = cur.locator('details.secd[data-sec="fo-o-pre"] > summary'); if (!(await row.isVisible().catch(() => false)) && await sum.count()) await tap(sum);
+    const row = cur.locator('#ctCard tbody[data-ctroom="main-518"]').first();   // 2026-12-12 통일 2단계: 프론트 퇴실 줄 = 청소표 표 줄
     await row.locator('[data-svc="co"]').dblclick(); await cur.waitForTimeout(700);
     const d = await svcDoc('main-518');
     rec('X5 퇴실 완료 두 번 빠르게(목록)', d && d.co ? 'PASS' : 'FAIL', d && d.co ? '퇴실 완료 유지' : '두 번째 누름이 "퇴실 완료 취소"가 되어 기록이 지워짐(같은 자리에 취소 버튼이 생김)');

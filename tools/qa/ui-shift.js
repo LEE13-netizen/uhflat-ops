@@ -15,7 +15,7 @@ const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? '
   const go = async tab => { await p.click('#menuBtn'); await p.waitForTimeout(400); await p.locator(`[data-tab="${tab}"]`).filter({ visible: true }).first().click(); await p.waitForTimeout(500); };
   // 키핑 주간 17:50: 몇 방 퇴실 처리(프론트) 후 마감
   await open('fo', '11:00'); await go('svc');
-  for (let i = 0; i < 3; i++) { const btn = p.locator('#sv-out [data-svc="co"]').first(); if (await btn.count()) { await btn.click(); await p.waitForTimeout(300); } }
+  for (let i = 0; i < 3; i++) { const btn = p.locator('#sv-out [data-svc="co"], #ctCard [data-svc="co"]').first(); if (await btn.count()) { await btn.click(); await p.waitForTimeout(300); } }
   await open('hk', '17:50'); await go('shift');
   const items = (await p.locator('.hvi').allInnerTexts()).map(t => t.replace(/\s+/g, ' '));
   rec('남은 것 자동 수집(키핑: 객실 상태 포함)', items.some(t => /입실 가능 아님/.test(t)), items.join(' | '));

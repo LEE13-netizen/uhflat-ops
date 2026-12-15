@@ -23,12 +23,14 @@ const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? '
   rec('관리자 청소·재실에 담당별 진행 카드', card === 1 && people.length >= 4, `${people.length}칸: ${people.map(t => t.replace(/\s+/g, ' ').slice(0, 34)).join(' | ')}`);
   rec('일이 몰린 사람 "밀림" 표시', late.includes('김민지') && late.length === 1, `밀림: ${late.join(',') || '없음'}`);
   await p.locator('.asgp', { hasText: '박서연' }).first().click(); await p.waitForTimeout(400);
-  const shown = await p.evaluate(() => [...document.querySelectorAll('#sv-stay .srow .sn, #sv-out .srow .sn')].map(e => e.textContent.trim()));
-  const okW = shown.length > 0 && shown.every(t => { const [bn, no] = t.split(' '); return (day.assign[(bn === '본관' ? 'main-' : 'annex-') + no] || '') === '박서연'; });
+  // 2026-12-12 통일 2단계: 프론트 · 관리 = 청소표 표 줄(data-ctrow = 방 id). 예전 목록(.srow .sn "본관 1001")도 받음
+  const shown = await p.evaluate(() => [...document.querySelectorAll('#sv-stay .srow .sn, #sv-out .srow .sn')].map(e => { const [bn, no] = e.textContent.trim().split(' '); return (bn === '본관' ? 'main-' : 'annex-') + no; })
+    .concat([...document.querySelectorAll('#ctCard tr[data-ctrow]')].map(e => e.dataset.ctrow)));
+  const okW = shown.length > 0 && shown.every(k => (day.assign[k] || '') === '박서연');
   rec('이름 누르면 그 사람 방만(본관·신관 모두)', okW, `${shown.length}줄`);
   // 2) 관리자 담당 바꾸기
   await p.click('[data-asgedit]'); await p.waitForTimeout(400);
-  const sel = p.locator('#sv-out select[data-asg], #sv-stay select[data-asg]').first(); const sid = await sel.getAttribute('data-asg');
+  const sel = p.locator('#sv-out select[data-asg], #sv-stay select[data-asg], #ctCard select[data-asg]').first(); const sid = await sel.getAttribute('data-asg');
   await sel.selectOption('이하늘'); await p.waitForTimeout(600);
   const saved = await p.evaluate(k => { const d = JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}'); const v = d[k] || (d.docs || {})[k]; return v && v.asg ? v.asg.name : null; }, D + '__' + sid);
   rec('관리자 화면에서 담당 바꾸기 저장', saved === '이하늘', `${sid} → ${saved}`);

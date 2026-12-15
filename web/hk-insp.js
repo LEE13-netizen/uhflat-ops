@@ -63,10 +63,28 @@
   // 붙여넣기 → 항목 후보. 한 줄 = 한 항목. 엑셀 표를 통째로 붙여도 되게: 번호 · 빈 칸 · O/X 표시 · 머리 줄 · 오른쪽에 한 번 더 있는 같은 표를 걸러 낸다
   //   글 끝 괄호는 작은 글(sub)로 나누고, 괄호 안에 "청소 전"이 있으면 「퇴실 · 청소 시작 때」로 미리 고른다
   const HEAD = /^(번호|no\.?|점검\s*내역|점검\s*\(?o\)?|점검|특이\s*사항|확인\s*날짜|호수|점검자|청소\s*전\s*[·/,]?\s*후?)$/i;
+  // 엑셀 · 구글 시트에서 복사한 글(TSV): 줄바꿈이 든 칸은 "…"로 감싸 여러 줄에 걸친다 → 그 칸은 한 칸으로 읽는다(2026-12-13: 실제 인스펙션 리스트 33항목이 46개로 쪼개지던 것)
+  function tsvRows(text) {
+    const s = String(text || "").replace(/\r\n?/g, "\n"), rows = [];
+    let row = [], cell = "", q = false;
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if (q) { if (ch === '"') { if (s[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; continue; }
+      if (ch === '"' && cell === "") { q = true; continue; }
+      if (ch === "\t") { row.push(cell); cell = ""; continue; }
+      if (ch === "\n") { row.push(cell); rows.push(row); row = []; cell = ""; continue; }
+      cell += ch;
+    }
+    row.push(cell); rows.push(row);
+    return rows;
+  }
   function parsePaste(text) {
-    const out = [], seen = new Set();
-    String(text || "").split(/\r?\n/).forEach(line => {
-      const cell = line.split("\t").map(c => c.replace(/\s+/g, " ").trim()).find(c => c && !/^[\d.)\s]+$/.test(c) && !/^[oOxX○×✓✔]$/.test(c) && !HEAD.test(c));
+    const out = [], seen = new Set(), rows = tsvRows(text);
+    // 번호 붙은 표(인쇄용 점검표)를 통째로 붙인 경우: 번호 칸이 있는 줄만 항목으로 본다(맨 위 안내 문장 · "확인날짜 / 몇호 / 점검자" 양식 줄은 빼기)
+    const numbered = r => { const i = r.findIndex(c => String(c).trim()); return i >= 0 && /^\d{1,2}[.)]?$/.test(String(r[i]).trim()) && r.slice(i + 1).some(c => String(c).trim() && !/^[\d.)\s]+$/.test(String(c).trim())); };
+    const onlyNum = rows.filter(numbered).length >= 3;
+    rows.filter(r => !onlyNum || numbered(r)).forEach(cells => {
+      const cell = cells.map(c => c.replace(/\s+/g, " ").trim()).find(c => c && !/^[\d.)\s]+$/.test(c) && !/^[oOxX○×✓✔]$/.test(c) && !HEAD.test(c));
       if (!cell || out.length >= MAX_ITEMS) return;
       let t = cell.replace(/^\s*(?:\d{1,2}\s*[.)]|[①-⑳])\s*/, ""), sub = "";
       const m = t.match(/^(.*?)\s*[(（]([^()（）]*)[)）]\s*$/);
@@ -147,6 +165,9 @@
     if (!i || !KINDS.includes(i.kind) || !Array.isArray(i.ok) || !Array.isArray(i.bad) || !(i.at > 0)) return null;
     return i;
   }
+  // 2026-12-12 결정 217: 룸메이드 체크(inspM) — 모양은 insp와 같음. 인스펙 대기 = 이번 청소 뒤 체크가 있고 최종 인스펙(insp)은 아직
+  function ofMaid(s) { return ofStamp(s ? { insp: s.inspM } : null); }
+  function waitFor(s) { const m = ofMaid(s); if (!m || doneFor(s)) return null; const base = Math.max((s.start && s.start.at) || 0, (s.cleaned && s.cleaned.at) || 0); return m.at >= base ? m : null; }
   const liveBad = i => (i.bad || []).filter(b => b && !b.x);
   // 문제 세기(취소한 것 제외)
   function count(i) { const o = { bad: 0, fm: 0, hk: 0, lost: 0, note: 0 }; liveBad(i).forEach(b => { o.bad++; if (o[b.to] != null && b.to !== "bad") o[b.to]++; }); return o; }
@@ -199,7 +220,8 @@
   }
   // 인스펙 창. D = { title(방 이름), kind, phase("pre" = 청소 시작 때 묻는 것만), ans, open(펼친 구역), fmOpen(끝나지 않은 시설 업무 수), busy }
   //   en = 영어 화면이면 항목의 영어 글(있을 때만)
-  function dlg(cfg, D, en) {
+  // embed = 청소 작업 화면 안(2026-12-12): 제목 · 닫기 · 맨 아래 단추 없이 구역 칸만(끝내기는 작업 화면의 [청소 완료] 하나)
+  function dlg(cfg, D, en, embed) {
     const pre = D.phase === "pre", items = itemsFor(cfg, D.kind, pre ? "pre" : undefined), A = D.ans || {}, P = progress(cfg, items, A);
     const openZ = D.open && P.zones.some(z => z.id === D.open) ? D.open : P.next || (P.zones[0] || {}).id || "";
     const row = x => {
@@ -224,6 +246,7 @@
     const why = blockWhy(cfg, items, A), whyZ = !P.done && P.zones.find(v => v.n < v.total);
     const end = pre ? "확인 · 청소 계속" : D.kind === "only" ? "✔ 인스펙 끝" : D.kind === "stay" ? "✔ 청소 완료" : D.fmOpen ? "✔ 인스펙 끝" : "✔ 입실 가능";
     const note = pre ? "" : D.kind === "out" && D.fmOpen ? `<p class="sub hint">끝나지 않은 시설 업무 <b data-noi18n>${D.fmOpen}</b>건 — 인스펙만 저장됩니다. 입실 가능은 부서장이 확인합니다.</p>` : "";
+    if (embed) return `${cfg.guide ? `<p class="sub" data-noi18n>${esc(cfg.guide)}</p>` : ""}<div class="ipzs">${zones}</div>`;
     return `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>${pre ? "청소 시작 전 확인" : "인스펙"} <span class="ipc" data-noi18n>${P.n} / ${P.total}</span></h3>
       <p class="fsttl"><b data-noi18n>${esc(D.title)}</b></p>${cfg.guide && !pre ? `<p class="sub" data-noi18n>${esc(cfg.guide)}</p>` : ""}
       <div class="ipzs">${zones}</div>${note}
@@ -237,18 +260,26 @@
     const T = new Map(cfg.items.map(x => [x.id, x])), t = took(i);
     const rows = (i.bad || []).map(b => { const x = T.get(b.i);
       return `<li class="${b.x ? "ipcan" : ""}"><b>${esc(TO_NAME[b.to] || "")}</b> <span data-noi18n>${esc(x ? x.t : "(지운 항목)")}</span>${b.note ? ` — <span data-noi18n>${esc(b.note)}</span>` : ""}${b.x ? ` <span class="w" style="display:inline">취소 · <span data-noi18n>${esc(b.x.by || "")}</span></span>` : canUndo && b.to !== "lost" ? ` <button type="button" class="lnk" data-inspcancel="${esc(b.i)}">문제 취소</button>` : ""}</li>`; }).join("");
-    return `<p class="sub"><span data-noi18n>${esc(who || "")}</span> · 항목 <span data-noi18n>${i.n}</span>개 · ${esc(sumTxt(i))}${t != null ? ` · <span data-noi18n>${Math.max(1, Math.round(t / 1000))}</span>초` : ""}${fast(i) ? ` · <span class="warnt">너무 빠른 인스펙</span>` : ""}</p>${rows ? `<ol class="iprs">${rows}</ol>` : ""}`;
+    // 2026-12-12 ②(c): 이상 없음(✓) 항목도 하나씩 — 접어 둠(문제 항목이 먼저 보이게)
+    const okL = (i.ok || []).map(id => T.get(id)).filter(Boolean), okH = okL.length ? `<details class="ipok"><summary>✓ 이상 없음 <span data-noi18n>${okL.length}</span>개 보기</summary><ul>${okL.map(x => `<li>✓ <span data-noi18n>${esc(x.t)}</span></li>`).join("")}</ul></details>` : "";
+    return `<p class="sub"><span data-noi18n>${esc(who || "")}</span> · 항목 <span data-noi18n>${i.n}</span>개 · ${esc(sumTxt(i))}${t != null ? ` · <span data-noi18n>${Math.max(1, Math.round(t / 1000))}</span>초` : ""}${fast(i) ? ` · <span class="warnt">너무 빠른 인스펙</span>` : ""}</p>${rows ? `<ol class="iprs">${rows}</ol>` : ""}${okH}`;
   }
 
   // ---------- 기준표 카드(재고 화면 — 린넨 기준표 아래) ----------
-  //   E = 고치는 중인 사본(없으면 저장된 값). can = OWNER · 키핑 부서장
+  //   E = 고치는 중인 사본(없으면 저장된 값). can = SYSTEM OWNER만(결정 216 = 가 — 키핑 부서장은 보기만)
   function cfgCard(saved, E, can) {
     const S0 = norm(saved), c = E ? norm(E) : S0, ck = check(c), dirty = !!E;
     const nOut = itemsFor(c, "out").length, nStay = itemsFor(c, "stay").length;
-    const state = !S0.items.length ? `<p class="lnwarn" role="status">인스펙 항목 없음 — 룸메이드 화면은 지금과 같습니다.${can ? " 아래에 체크리스트를 붙여 넣어 주십시오." : " 키핑 부서장이 넣습니다."}</p>`
+    const state = !S0.items.length ? `<p class="lnwarn" role="status">인스펙 항목 없음 — 룸메이드 화면은 지금과 같습니다.${can ? " 아래에 체크리스트를 붙여 넣어 주십시오." : " SYSTEM OWNER가 넣습니다."}</p>`
       : S0.on && check(S0).ok ? `<p class="okline">인스펙 켜짐 — 퇴실 청소 <b data-noi18n>${itemsFor(S0, "out").length}</b>항목 · 재실 청소 <b data-noi18n>${itemsFor(S0, "stay").length}</b>항목${S0.since ? ` · <span data-noi18n>${esc(S0.since.slice(5).replace("-", "/"))}</span>부터` : ""}</p>`
       : `<p class="lnwarn" role="status">인스펙 꺼짐 — 룸메이드 화면은 지금과 같습니다.${can ? " 항목을 확인한 뒤 [인스펙 켜기]를 누릅니다." : ""}</p>`;
-    if (!can) return `<section class="card ipcard" id="inspCard"><h2>인스펙 항목</h2>${state}</section>`;
+    // 2026-12-12 결정 216 = 가: 고치는 사람이 아니면(키핑 부서장 등) 항목 목록을 보기만 — 구역 · 항목 · 문제일 때 가는 곳 · 언제
+    if (!can) { let lz = null;
+      const ro = c.items.filter(x => !x.off).map(x => { const z = c.zones.find(v => v.id === x.z), hd = x.z !== lz; lz = x.z;
+        return `${hd ? `<tr class="ipzr"><th colspan="3" data-noi18n>${z ? esc(z.name) : "구역 없음"}</th></tr>` : ""}<tr><td><span data-noi18n>${esc(x.t)}</span>${x.sub ? `<small data-noi18n>${esc(x.sub)}</small>` : ""}</td><td>${esc(TO_NAME[x.to] || "")}</td><td>${esc(WHEN_NAME[x.when] || "")}</td></tr>`; }).join("");
+      return `<section class="card ipcard" id="inspCard"><h2>인스펙 항목</h2>${state}
+        <p class="sub hint">항목은 고정입니다. 바꿀 것이 있으면 SYSTEM OWNER에게 요청해 주세요.</p>
+        ${ro ? `<div class="lntw"><table class="lnt ipt"><thead><tr><th scope="col">항목</th><th scope="col">문제일 때 가는 곳</th><th scope="col">언제</th></tr></thead><tbody>${ro}</tbody></table></div>` : ""}</section>`; }
     const zOpt = cur => `<option value="">${cur ? "여기부터 다른 구역…" : "구역 고르기"}</option>` + ZONES.concat(c.zones.map(z => z.name).filter(n => !ZONES.includes(n))).map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
     let lastZ = null;
     const rows = c.items.map(x => { const z = c.zones.find(v => v.id === x.z), head = x.z !== lastZ; lastZ = x.z;
@@ -259,7 +290,7 @@
         <td><label class="ipck"><input type="checkbox" data-inspf="off.${esc(x.id)}"${x.off ? " checked" : ""}> 안 씀</label></td></tr>`; }).join("");
     const table = c.items.length ? `<div class="lntw"><table class="lnt ipt"><thead><tr><th scope="col">항목 · 여기부터 구역</th><th scope="col">문제일 때 가는 곳</th><th scope="col">언제</th><th scope="col"></th></tr></thead><tbody>${rows}</tbody></table></div>` : "";
     return `<section class="card ipcard" id="inspCard"><h2>인스펙 항목</h2>
-      <p class="sub hint">룸메이드가 청소를 마칠 때 이 항목을 하나씩 O · X로 확인합니다. X를 누른 시설 항목은 바로 시설 업무가 됩니다. 고치는 사람: 키핑 부서장 · SYSTEM OWNER.</p>
+      <p class="sub hint">룸메이드가 청소를 마칠 때 이 항목을 하나씩 O · X로 확인합니다. X를 누른 시설 항목은 바로 시설 업무가 됩니다. 고치는 사람: SYSTEM OWNER(항목 고정, 결정 216).</p>
       ${state}${dirty ? `<p class="lnwarn" role="status">검토 전 — [항목 저장]을 눌러야 적용됩니다.${ck.ok ? "" : " " + esc(ck.why) + "."}</p>` : ""}
       ${table}
       <label class="f"><span>체크리스트 붙여 넣기(한 줄 = 한 항목)</span><textarea id="inspPaste" rows="3" autocomplete="off" placeholder="엑셀의 점검 내역 칸을 복사해 붙여 넣습니다"></textarea></label>
@@ -291,5 +322,5 @@
 
   OPS.HkInsp = { DOC, DAYS, TO, TO_NAME, WHEN, WHEN_NAME, CATS, ZONES, KINDS, MAX_ITEMS, NOTE_MAX,
     norm, check, ready, guess, parsePaste, addItems, zoneFrom, itemsFor, progress, build, ofStamp, count, sumTxt, took, fast, cancelBad, overdue, daysBack, esc,
-    doneFor, btnTxt, blockWhy, dlg, rowTxt, resultHtml, cfgCard, setField, forSave };
+    doneFor, ofMaid, waitFor, btnTxt, blockWhy, dlg, rowTxt, resultHtml, cfgCard, setField, forSave };
 })(typeof window !== "undefined" ? window : globalThis);

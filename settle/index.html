@@ -7,17 +7,13 @@
 <title>정산 · UHC OPS</title>
 <!-- 정산 재설계 ⑤ 일일 정산(docs/정산엔진-재설계.md 4-4, 디자인 기준 docs/디자인-기준.md). OPS 로그인을 그대로 쓰고, 저장은 settle-store.js(DB 규칙 0033)만 -->
 <style>
-:root{color-scheme:light dark;
---bg:light-dark(#EDF1F4,hsl(220 3% 12%));--card:light-dark(#FFFFFF,hsl(220 3% 15.5%));--ink:light-dark(#16212C,hsl(220 3% 93%));
---muted:light-dark(#4D5B69,hsl(220 3% 64%));--line:light-dark(#C5D0DA,hsl(220 3% 24%));--soft:light-dark(#E1E7EC,hsl(220 3% 19%));
+:root{
+/* 2026-12-14 디자인 기준 v1 적용 8번(「UI 적용 C」): 색 · 글자 · 모서리 값은 web/tokens.css 한 곳(아래 <link>)에서 받는다(원칙 4).
+   여기에는 정산 화면에만 있는 이름만 남기고 새 토큰을 가리키게 한다. --accent(청록 #00727A = 링크 · 정보 표시)는 tokens.css에 없어 그대로 둔다. */
 --accent:light-dark(#00727A,hsl(28 26% 58%));
---hot:light-dark(#C0262D,hsl(6 62% 64%));--hot-bg:light-dark(#FCE8E8,hsl(6 22% 18%));
---warn:light-dark(#8A5A00,hsl(28 46% 60%));--warn-bg:light-dark(#FFF1D6,hsl(28 14% 17%));
---ok:light-dark(#1E7A43,hsl(145 24% 62%));--ok-bg:light-dark(#DFF3E6,hsl(145 10% 17%));
---brand:light-dark(#1A1A1A,#ECEAE6);--on-brand:light-dark(#FFFFFF,#141414);
 --c-btn:var(--brand);--c-on-btn:var(--on-brand);--c-danger:var(--hot);--c-danger-bg:var(--hot-bg);--c-warn:var(--warn);--c-warn-bg:var(--warn-bg);--c-ok:var(--ok);--c-ok-bg:var(--ok-bg);
---fs-num:28px;--fs-title:18px;--fs-body:15px;--fs-sub:13px;--fs-input:16px;
---sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:24px;--sp-6:32px;--r-s:8px;--r-m:12px;--h-tap:44px;--h-btn:48px}
+--fs-num:var(--t-num);--fs-title:var(--t-sec);--fs-body:var(--t-body);--fs-sub:var(--t-cap);--fs-input:16px;
+--sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:24px;--sp-6:32px;--r-s:var(--r-ctl);--r-m:var(--r-card);--h-tap:44px;--h-btn:48px}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:var(--fs-body)/1.55 "Noto Sans KR",-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;-webkit-text-size-adjust:100%}
@@ -29,7 +25,7 @@ header{background:var(--card);border-bottom:1px solid var(--line)}
 .top h1{font-size:var(--fs-title);margin:0}
 .top .who{margin-left:auto;color:var(--muted);font-size:var(--fs-sub)}
 main{padding:var(--sp-4) 0 var(--sp-6)}
-.card{background:var(--card);border:1px solid var(--soft);border-radius:var(--r-m);padding:var(--sp-4);margin-bottom:var(--sp-4)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-m);padding:var(--sp-4);margin-bottom:var(--sp-4)}
 .card h2{font-size:var(--fs-title);margin:0 0 var(--sp-1)}
 .sub{color:var(--muted);font-size:var(--fs-sub);margin:0 0 var(--sp-3)}
 .drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp-2);min-height:140px;border:2px dashed var(--line);border-radius:var(--r-m);padding:var(--sp-4);text-align:center;cursor:pointer}
@@ -52,13 +48,13 @@ main{padding:var(--sp-4) 0 var(--sp-6)}
 @media (max-width:560px){.big{grid-template-columns:1fr}.big b{font-size:24px}}
 .steps{margin:0 0 var(--sp-3);font-size:var(--fs-sub);line-height:1.7}.steps span{white-space:normal}.steps .now{font-weight:700;text-decoration:underline;text-underline-offset:3px}.steps .done{color:var(--muted)}
 .verdict{display:flex;gap:var(--sp-2);align-items:center;padding:var(--sp-3);border-radius:var(--r-s);font-weight:700;font-size:var(--fs-title)}
-.verdict.ok{background:var(--c-ok-bg);color:var(--c-ok)}
-.verdict.bad{background:var(--c-danger-bg);color:var(--c-danger)}
-.verdict.wait{background:var(--c-warn-bg);color:var(--c-warn)}
-.note{padding:var(--sp-2) var(--sp-3);border-radius:var(--r-s);background:var(--c-warn-bg);color:var(--c-warn);font-size:var(--fs-sub);margin-top:var(--sp-2)}
-.err{padding:var(--sp-3);border-radius:var(--r-s);background:var(--c-danger-bg);color:var(--c-danger);margin-top:var(--sp-3)}
+.verdict.ok{background:var(--c-ok-bg);color:var(--c-ok);box-shadow:inset 4px 0 0 var(--ok-line)}
+.verdict.bad{background:var(--c-danger-bg);color:var(--c-danger);box-shadow:inset 4px 0 0 var(--hot-line)}
+.verdict.wait{background:var(--c-warn-bg);color:var(--c-warn);box-shadow:inset 4px 0 0 var(--warn-line)}
+.note{padding:var(--sp-2) var(--sp-3);border-radius:var(--r-s);background:var(--c-warn-bg);color:var(--c-warn);box-shadow:inset 4px 0 0 var(--warn-line);font-size:var(--fs-sub);margin-top:var(--sp-2)}
+.err{padding:var(--sp-3);border-radius:var(--r-s);background:var(--c-danger-bg);color:var(--c-danger);box-shadow:inset 4px 0 0 var(--hot-line);margin-top:var(--sp-3)}
 .probs{list-style:none;margin:var(--sp-3) 0 0;padding:0;display:grid;gap:var(--sp-2)}
-.probs li{border:1px solid var(--line);border-left:4px solid var(--c-danger);border-radius:var(--r-s);padding:var(--sp-3)}
+.probs li{border:1px solid var(--line);border-left:4px solid var(--hot-line);border-radius:var(--r-s);padding:var(--sp-3)}
 .probs .t{font-weight:700}
 .probs .a{font-variant-numeric:tabular-nums;margin-top:var(--sp-1)}
 .probs .a .x{color:var(--c-danger);font-weight:700}
@@ -82,6 +78,8 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
 [hidden]{display:none!important}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 </style>
+<link rel="stylesheet" href="../web/tokens.css?v=dev"><!-- 디자인 기준 v1 토큰(자기 <style> 다음에 둬서 덮음) -->
+<script src="theme.js?v=dev"></script><!-- OPS 밝기 단추를 따름 -->
 <script src="../web/config.js?v=dev"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="../js/settle/recon.js?v=dev"></script>

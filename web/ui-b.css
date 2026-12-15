@@ -1,0 +1,119 @@
+/* UHC 디자인 기준 v1 적용 — 세션별 화면 스타일 파일(2026-12-14, Ops 7기 요청: web.css 끝에 함께 붙여 PR끼리 충돌하던 것을 나눔)
+   담당: 「UI 적용 B」 — 작업대 · 룸메이드 · 시설 단순 화면 · 청소 · 재실 표
+   - 이 파일은 담당 세션만 고친다. 토큰 · 공통 부품은 web/tokens.css · web/web.css(「UI 디자인 다듬기 v3.76」만) — docs/UHC-디자인기준-v1.md 9장.
+   - 불러오는 순서(index.html): web.css → tokens.css → ui-a.css → ui-b.css → ui-c.css. 자기 화면 선택자만 쓴다. */
+
+/* ===== 2026-12-14 UHC 디자인 기준 v1 — 적용 4번: 업무관리 작업대(「UI 적용 B」, 결정 245 = 가 · 247 = 가, docs/UHC-디자인기준-v1.md 8장 4)
+   화면 고유 선택자만(.lane · .lanes · .lanebar · .carryc · .hol · .card.send · .mine[data-mine]). 공통 부품 · 토큰은 그대로 씀. 기능 · 문구 · 단추 · 순서 · 권한 그대로.
+   ① 세 줄(새로 옴 · 진행 중 · 완료 확인 대기): 빈 줄(.is-empty, js/app.js hubView가 붙임)은 가로 요약 카드(이름 · 숫자 · 빈 글 한 줄)로 나란히,
+      일이 있는 줄은 전체 폭 목록(순서 새로 옴 → 진행 중 → 완료 확인 대기 그대로 — 나란한 빈 카드는 남은 폭을 나눠 씀). 빈 카드에서만 설명(.sub.hint)을 숨김 — 일이 생기면 다시 보임(Ops 7기 판단 Q1 = 가, 대표 지시 6 "업무가 없을 때 높이 줄임")
+   ② 상태 띠 5px → 4px · 띠 색 = --*-line(기준 2-3 "상태는 왼쪽 띠 4px")
+   ③ 등록 폼: 정보 띠(청록 6px)를 빼고 보통 카드 · 필수(객실 · 부서 · 내용)와 선택(우선순위 · 분류 · 상세) 사이 구분선
+   ④ 최근 내 기록: 「시각 | 내용 | 되돌리기」 3칸 고정(좁은 폭에서 [되돌리기]가 다음 줄로 떨어지던 것) */
+.lanes{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.lanes>.lane{margin:0;flex:1 1 100%;min-width:0}
+.lane.l-new{border-left:4px solid var(--hot-line)}
+.lane.l-run{border-left:4px solid var(--warn-line)}
+.lane.l-conf{border-left:4px solid var(--ok-line)}
+.lane>h2{font-size:var(--t-sec)}
+.lane h2 .c{font-size:var(--t-sec)}
+.lanes>.lane.is-empty{flex:1 1 0;min-width:min(100%,150px);padding:10px 12px;display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:0}
+.lanes>.lane.is-empty>h2{margin:0;font-size:var(--t-body);display:flex;align-items:baseline;justify-content:space-between;gap:6px}
+.lanes>.lane.is-empty>h2 .c{font-size:20px;font-variant-numeric:tabular-nums}
+.lanes>.lane.is-empty>.sub.hint{display:none}
+.lanes>.lane.is-empty>.empty{padding:0;font-size:var(--t-cap);text-align:left}
+@media(max-width:600px){.lanes{gap:6px}.lanes>.lane.is-empty{min-width:96px;padding:8px 10px}}
+.lanebar{gap:8px;margin:0 0 12px}
+.card.carryc{border-left:4px solid var(--warn-line)}
+.hol{color:var(--ok)}
+.card.send{border-left:1px solid var(--line)}
+.card.send>h2{font-size:var(--t-sec)}
+.card.send>.sub.hint,.card.send>p.sub{font-size:var(--t-cap)}
+.card.send form.new{gap:12px}
+.card.send form.new>#fPri,.card.send #dForm>.qgrid{margin-top:4px;padding-top:12px;border-top:1px solid var(--line)}
+.mine[data-mine]{border-radius:var(--r-card)}
+.mine[data-mine] .mine-h{font-size:var(--t-body)}
+.mine[data-mine] .mine-h .sub{font-size:var(--t-cap)}
+.mine[data-mine] .mine-l li{display:grid;grid-template-columns:3.2em minmax(0,1fr) auto;gap:8px;align-items:center}
+.mine[data-mine] .mine-t{min-width:0;font-size:var(--t-cap)}
+.mine[data-mine] .mine-w{overflow-wrap:anywhere}
+
+/* ===== 2026-12-14 UHC 디자인 기준 v1 — 적용 5번: 룸메이드 · 시설 단순 화면(「UI 적용 B」, docs/UHC-디자인기준-v1.md 6-3 · 8장 5)
+   모양만. 단추 크기(56 · 48 · 44) · 글자 크기(18 · 15) · 이름 · 누름 수 · 순서 · 영어 화면 · 색 뜻은 그대로. 화면 고유 선택자(.fs*)만 — 토큰 · 공통 부품은 그대로 씀.
+   ① 줄 카드: 선 1px · 모서리 12 · 상태 띠 4px(기준 2-3), 색 뜻 그대로 — 노랑 = 새 내용(--warn-*), 주황 = 새로 배정(--asgnew-*, #431 — 띠 · 바탕만, 글자는 --ink, 「🆕 새로 배정됨」 글자 꼬리표 그대로), 빨강 = 긴급 · 들어가지 마세요(--hot-*), 점선 = 기다림 · 보기만
+      직접 적힌 색(#FFF3C4 · #FBE3E4 · #C99700 · #C0262D · #8C1210 · #333 · #DDF3E4 · #0B4F27 · #FFD3A8 · #E8730C · #8A4B00)을 토큰으로
+   ② 주 단추(▶ 시작 · 손님 나감 ▶ 시작 · 끝 · OK) = 브랜드 바탕 + 흰 글자(기준 3장 · 시안 6-3 #8), 완료 계열(✔ 청소 완료 · 입실 가능) = 초록(--ok, 흰 글자 대비 4.5 이상)
+   ③ 꼬리표 캡슐(999px) → 모서리 6(기준 2-3 "캡슐 새로 만들지 않음") · 테두리 1px */
+.fs .fsrow{border:1px solid var(--line);border-left:4px solid var(--line);border-radius:var(--r-card)}
+.fs .fsrow.ing{border-left-color:var(--outc)}
+.fs .fsrow.new{background:var(--warn-bg);border-color:var(--line);border-left-color:var(--warn-line);color:var(--ink)}
+.fs .fsrow.no,.fs .fsrow.hot{background:var(--hot-bg);border-color:var(--line);border-left-color:var(--hot-line);color:var(--ink)}
+.fs .fsrow.fix,.fs .fsrow.wait,.fs .fsrow.other{border-style:dashed;border-left-style:solid}
+.fs .fsrow.asgnew{border-left-color:var(--asgnew-line)}
+.fs .fsrow.new .fst.pri,.fs .fsrow.no .fst.pri,.fs .fsrow.hot .fst.pri,.fs .fsrow.no .fsst,.fs .fsrow.hot .fsst,.fs .fsrow.new .fsst.back,.fs .fsrow.new .fsrp,.fs .fsrow.hot .fsrp{color:var(--hot)}
+.fs .fsrow.new .fsfm,.fs .fsrow.no .fsfm,.fs .fsrow.hot .fsfm,.fs .fsrow.new .fsmeta,.fs .fsrow.hot .fsmeta,.fs .fsrow.new .fsnb i,.fs .fsrow.hot .fsnb i{color:var(--ink)}
+.fs .fsgo{background:var(--brand);color:var(--on-brand)}
+.fs .fsgo.wait{background:var(--brand);color:var(--on-brand);border:0}
+.fs .fsgo.ok{background:var(--ok);color:#fff}
+.fs .fsok{background:var(--brand);color:var(--on-brand)}
+.fs .fs2{border:1px solid var(--hot-line);color:var(--hot)}
+.fs .fs2.plain{border-color:var(--line);color:var(--ink)}
+.fs .fs2.hkdirty{border-color:var(--warn-line);color:var(--warn)}
+.fs .fs2.hkdirty.on{background:var(--warn);color:#fff}
+.fs .fshb{border:1px solid var(--line)}
+.fs .fsnews{background:var(--warn-bg);border:1px solid var(--line);box-shadow:inset 4px 0 0 var(--warn-line);color:var(--ink)}
+.fs .fsasgc{background:var(--asgnew-bg);border:1px solid var(--line);box-shadow:inset 4px 0 0 var(--asgnew-line);color:var(--ink)}
+.fs .fsasg{background:var(--asgnew-bg);color:var(--ink);border-radius:var(--r-tag);white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}   /* 글자로 뜻을 전하는 꼬리표 — 좁은 칸에서 「새로 배정…」으로 잘리지 않게 줄바꿈 */
+.fs .fsall{background:var(--ok-bg);color:var(--ok)}
+.fs .fsm.ok,.fs .fsm.ipm{background:var(--ok-bg);color:var(--ok)}
+.fs .fsm.ipm span:last-of-type{color:var(--warn)}
+.fs .fspr{background:var(--hot-line);border-radius:var(--r-tag)}
+.fs .fswb,.fs .fsbd,.fs .fsm{border-radius:var(--r-tag)}
+.fs .fsbd{border-width:1px}
+.fs .fsfold{border:1px solid var(--line);border-radius:var(--r-card)}
+.fs .fswait,.fs .fsallbar{border-radius:var(--r-card)}
+.fs .fsallbar button,.fs .fswall{border:1px solid var(--line);border-radius:var(--r-ctl)}
+.fs .fsaway{background:var(--warn-bg);border:1px solid var(--line);box-shadow:inset 4px 0 0 var(--warn-line);border-radius:var(--r-ctl)}
+.fs .fsbar button{border-radius:var(--r-ctl)}
+.fs .fsrep{border:1px solid var(--hot-line);color:var(--hot)}
+.fs .fshelp{border:1px solid var(--line)}
+
+/* ===== 2026-12-14 UHC 디자인 기준 v1 — 적용 6번: 청소 · 재실 표(「UI 적용 B」, docs/UHC-디자인기준-v1.md 8장 6)
+   모양만. 칸 · 순서 · 단추 · 권한(연락처 칸 = 프론트 · 관리 · OWNER) · 휴대폰에서 숨기는 칸(.ctm) · 이틀 전 보기만(결정 96) 그대로. 화면 고유 선택자만.
+   ① 걸러 보기 칩(.ctc) · 요약 숫자(.svn · .svh): 캡슐 → 모서리 8, 고른 것 = 브랜드 바탕 + 흰 글자(기준 3장 "고른 것")
+   ② 청소 단계 꼬리표(.ctst) 캡슐 → 모서리 6(색 = 청소 단계 색 그대로)
+   ③ 표 머리 글자가 좁은 폭에서 한 글자씩 꺾이던 것(휴대폰 「담/당」) → 꺾지 않음 · 호수 숫자 고정폭
+   ④ 연동 줄 · 안내 카드 · 판 칸 모서리 8, 상태 띠 4px = --*-line */
+.ctc,.svn{border-radius:var(--r-ctl)}
+.svh,.svqrow input{border-radius:var(--r-ctl)}
+.ctc[aria-pressed=true]{background:var(--brand);color:var(--on-brand);border-color:var(--brand)}
+.ctc.hot{border-color:var(--hot-line)}.ctc.warn{border-color:var(--warn-line)}
+.ctst{border-radius:var(--r-tag)}
+.ctcard>.rbar h2{font-size:var(--t-sec)}
+table.ct th{white-space:nowrap;font-size:var(--t-cap)}
+table.ct .ctroom{font-variant-numeric:tabular-nums}
+.ctsync{border-radius:var(--r-ctl)}
+.ctsync.warn{border-color:var(--warn-line)}
+.ctsync.bad{border-color:var(--hot-line);border-left-width:4px}
+.ctnote{border-radius:var(--r-ctl)}
+.ctnote.late{border-left-color:var(--warn-line)}
+.ctcell{border-radius:var(--r-ctl)}
+.ctcell.d{border-color:var(--warn-line)}
+/* ⑤ 휴대폰(≤600px): 표가 화면보다 넓어 줄 끝 다음 단계 단추 · 「비번 제공」을 옆으로 밀어야 보이던 것 → 한 방 = 두 줄
+   첫 줄 「호수 | 청소 | 담당 | 상태」, 둘째 줄 오른쪽 끝 = 메모 · 다음 단계 단추(Ops 7기 판단 가, 원칙 7 "휴대폰 한 손"). 아래 줄(요청 · 안내 · 프론트 단추)은 폭 안에서 줄바꿈.
+   단추 · 이름 · 순서 · 권한(연락처 칸 = 프론트 · 관리 · OWNER) 그대로 — 배치만. PC · 태블릿(601px~)은 지금 표 그대로 */
+@media(max-width:600px){
+  table.ct,table.ct thead,table.ct tbody{display:block;width:100%}
+  table.ct thead tr,table.ct tr[data-ctrow]{display:grid;grid-template-columns:4.6em 4.4em minmax(0,1fr) auto;align-items:center;column-gap:4px}
+  table.ct thead th:last-child{display:none}
+  table.ct thead tr{border-bottom:1px solid var(--line)}
+  table.ct thead th{border-bottom:0}
+  table.ct tr[data-ctrow] td.ctgoc{grid-column:1/-1;display:flex;justify-content:flex-end;align-items:center;gap:6px;padding-top:0}
+  table.ct tr[data-ctrow] td.ctgoc:empty{display:none}
+  table.ct tr.ctsub,table.ct tr.ctmedr{display:block}
+  table.ct tr.ctsub>td,table.ct tr.ctmedr>td{display:block}
+  table.ct tr[data-ctrow]:not(:has(+ tr.ctsub)){border-bottom:1px solid var(--line)}
+  table.ct tr[data-ctrow]:not(:has(+ tr.ctsub)) td{border-bottom:0}
+  table.ct tr.ctsub:last-child{border-bottom:1px solid var(--line)}
+  table.ct tr.ctsub:last-child>td{border-bottom:0}
+}

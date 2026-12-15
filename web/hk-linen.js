@@ -12,6 +12,18 @@
   const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const MODES = ["std", "edit"];
   const SPIKE_HI = 1.3, SPIKE_LO = 0.7, SPIKE_DAYS = 28, SPIKE_MIN = 7;
+  // ---------- 품목(2026-12-13 대표 지시 "린넨 / 수건(바스 페이스) 매트리스 커버 퀸침대 싱글침대(침대, 토퍼) 베개 커버 이불커버 이렇게 기본적으로 들어감 이거 기준으로") ----------
+  //   결정 124 = 가(3품목)를 바꿈 — Ops 해석: 매트리스 커버 = 퀸 · 싱글 × 침대 · 토퍼 = 4품목, 모두 8품목(대표 확인 중, 질문 232)
+  //   키: 바스 = large · 페이스 = small(예전 큰수건 · 작은수건 키 그대로 — 지난 기록 · 불출 · 세탁 대조가 이어짐). bed(침구 세트)는 예전 기록 읽기만
+  const ITEMS = [["large", "바스 타월", "바스"], ["small", "페이스 타월", "페이스"], ["mq", "매트리스 커버 퀸(침대)", "퀸 커버"], ["tq", "매트리스 커버 퀸(토퍼)", "퀸 토퍼 커버"],
+    ["ms", "매트리스 커버 싱글(침대)", "싱글 커버"], ["ts", "매트리스 커버 싱글(토퍼)", "싱글 토퍼 커버"], ["pc", "베개 커버", "베개 커버"], ["dc", "이불 커버", "이불 커버"]];
+  const KEYS = ITEMS.map(i => i[0]), TW = ["large", "small"], BEDK = KEYS.slice(2), ALL = KEYS.concat("bed");
+  const IT = Object.assign({ bed: "침구 세트(예전)" }, ...ITEMS.map(([k, n]) => ({ [k]: n })));
+  const SH = Object.assign({ bed: "침구 세트(예전)" }, ...ITEMS.map(([k, , n]) => ({ [k]: n })));
+  // 모든 품목 칸을 숫자로(없는 칸 = 0)
+  const vec = o => { const v = {}; ALL.forEach(k => { v[k] = N(o && o[k]); }); return v; };
+  // 침구류 합(장) = 예전 침구 세트 + 새 침구 6품목 — 세탁 대조(서버 0042 = 큰 · 작은 · 침구 3칸)와 하루 마감 bed 칸에 쓴다
+  const bedSum = o => ["bed"].concat(BEDK).reduce((a, k) => a + N(o && o[k]), 0);
 
   // ---------- ① 걷음 ----------
   // 이번 숙박 중 완료된 불출의 수건 수(취소 · 못 함 제외). since = 숙박 시작 시각(ms). 모르면(null) 더하지 않는다
@@ -29,23 +41,26 @@
   function rcDefault(def, out, extra) {
     if (!def) return null;
     const x = out && extra ? extra : { large: 0, small: 0 };
-    return { large: N(def.large) + N(x.large), small: N(def.small) + N(x.small), bed: N(def.bed) };
+    const v = {}; ALL.forEach(k => { if (def[k] != null) v[k] = N(def[k]); });   // 기본값을 모르는 품목은 칸을 만들지 않는다(참고 표시 없음)
+    v.large = N(def.large) + N(x.large); v.small = N(def.small) + N(x.small);
+    return v;
   }
-  const same = (a, b) => !!a && !!b && N(a.large) === N(b.large) && N(a.small) === N(b.small) && N(a.bed) === N(b.bed);
+  const same = (a, b) => !!a && !!b && ALL.every(k => N(a[k]) === N(b[k]));
   // 도장 안의 걷음(rc). m이 없거나 모르는 값이면 미입력(null)
   function ofStamp(s) {
     const r = s && s.rc;
-    return r && MODES.includes(r.m) ? { large: N(r.large), small: N(r.small), bed: N(r.bed), mode: r.m } : null;
+    return r && MODES.includes(r.m) ? Object.assign(vec(r), { mode: r.m }) : null;
   }
   // 지금 누르면 남을 걷음: 그 자리에서 고친 값 > (퇴실 방) 청소 끝 때 남긴 값 > 기본값. 없으면 null(기록 안 함)
   //   o = { def, out, extra, edit, cleaned }
   function pick(o) {
     const d = rcDefault(o.def, o.out, o.extra), e = o.edit, c = o.out ? ofStamp(o.cleaned) : null;
-    if (e) return { large: N(e.large), small: N(e.small), bed: N(e.bed), mode: !d || same(e, d) ? "std" : "edit" };   // 기본값 없는 방(인실 모름)은 비교할 것이 없어 std
+    if (e) return Object.assign(vec(e), { mode: !d || same(e, d) ? "std" : "edit" });   // 기본값 없는 방(인실 모름)은 비교할 것이 없어 std
     if (c) return c;
     return d ? Object.assign({ mode: "std" }, d) : null;
   }
-  const txt = v => `큰수건 ${N(v.large)} · 작은수건 ${N(v.small)} · 침구 ${N(v.bed)}`;
+  // 한 줄 글: 수건 2품목은 늘 · 침구류는 0이 아닌 것만(8품목이 다 나오면 줄이 너무 길다)
+  const txt = v => TW.concat(BEDK.filter(k => N(v && v[k])), N(v && v.bed) ? ["bed"] : []).map(k => `${SH[k]} ${N(v && v[k])}`).join(" · ");
   // 청소 줄 · 누른 뒤 한 줄에 붙일 글(앞에 " · " 포함). 불출 더한 것이 있으면 밝힌다(자동값이 어디서 왔는지 — 원칙 8)
   function lineTxt(v, extra) {
     if (!v) return "";
@@ -56,18 +71,33 @@
   // ---------- ② 하루 마감 칸 ----------
   // svc = 그날 roomSvc 문서들 · oc = { occ, sale } 또는 null(예약표 없음)
   function snapFields(svc, oc) {
-    const ln = { large: 0, small: 0, bed: 0, rooms: 0, edit: 0 }, rc = { large: 0, small: 0, bed: 0, rooms: 0, edit: 0 };
+    // bed = 침구류 합(장, bedSum) — 세탁 대조 · 예전 마감 기록과 같은 3칸. 품목별 합은 it 칸(새 칸, 읽는 곳이 없어도 남김)
+    const z = () => Object.assign({ large: 0, small: 0, bed: 0, rooms: 0, edit: 0 }, { it: vec(null) }), ln = z(), rc = z();
+    const add = (o, v) => { o.large += v.large; o.small += v.small; o.bed += bedSum(v); KEYS.forEach(k => { o.it[k] += v[k]; }); o.rooms++; if (v.mode === "edit") o.edit++; };
     let none = 0;
+    const plus = (o, v) => { o.large += v.large; o.small += v.small; o.bed += bedSum(v); KEYS.forEach(k => { o.it[k] += v[k]; }); };   // 추가 기입: 방 수 · 고침 수는 세지 않음
     (svc || []).forEach(s => {
+      const a = addSum(s); if (a) { plus(ln, a); plus(rc, a); ln.add = (ln.add || 0) + 1; }   // 추가 기입 = 걷고 넣음(교체) — 투입 · 걷음 둘 다
       const st = s && (s.done || s.cleaned); if (!st) return;
       const l = lnStamp(s.done) || lnStamp(s.cleaned), r = ofStamp(s.done) || ofStamp(s.cleaned);
       if (!l) none++;
-      else { ln.large += l.large; ln.small += l.small; ln.bed += l.bed; ln.rooms++; if (l.mode === "edit") ln.edit++; }
-      if (r) { rc.large += r.large; rc.small += r.small; rc.bed += r.bed; rc.rooms++; if (r.mode === "edit") rc.edit++; }
+      else add(ln, l);
+      if (r) add(rc, r);
     });
     return { hk: { v: 1, occ: oc ? oc.occ : null, sale: oc ? oc.sale : null, ln, rc, none } };
   }
-  const lnStamp = s => (s && (s.ln === "std" || s.ln === "edit") ? { large: N(s.large), small: N(s.small), bed: N(s.bed), mode: s.ln } : null);
+  const lnStamp = s => (s && (s.ln === "std" || s.ln === "edit") ? Object.assign(vec(s), { mode: s.ln }) : null);
+  // [린넨 추가 기입](결정 234) 합: 그 방 문서의 lnAdd 줄들 — 없으면 null
+  function addSum(s) { const L = s && Array.isArray(s.lnAdd) ? s.lnAdd : []; if (!L.length) return null; const v = vec(null); L.forEach(x => KEYS.forEach(k => { v[k] += N(x && x[k]); })); v.n = L.length; return v; }
+  // 추가 기입 창: 품목마다 0~10 한 줄, 하나라도 누르면 [저장]. d = { id, title, v: { 품목: 수 } }
+  function addDlg(d) {
+    const pad = k => { let h = ""; for (let i = 0; i <= PAD; i++) h += `<button type="button" class="lnpad${N(d.v[k]) === i ? " on" : ""}" data-lnadd-n="${k}.${i}" aria-pressed="${N(d.v[k]) === i}">${i}</button>`; return h; };
+    const n = KEYS.reduce((a, k) => a + N(d.v[k]), 0), prev = d.prev ? `<p class="sub">이 방 오늘 추가 기입 <b data-noi18n>${d.prev.n}</b>번 — <span data-noi18n>${esc(txt(d.prev))}</span></p>` : "";
+    return `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>린넨 추가 기입 <span class="ipc" data-noi18n>${esc(d.title)}</span></h3>
+      <p class="sub">정비 중 더 갈은 수만 누릅니다(걷은 수 = 넣은 수). 청소 때 센 수에 더해집니다.</p>${prev}
+      <div class="lncrs">${KEYS.map(k => `<div class="lncr${N(d.v[k]) ? "" : " na0"}"><span class="lnci">${IT[k]}</span><div class="lnpads" role="group" aria-label="${IT[k]}">${pad(k)}</div></div>`).join("")}</div>
+      <div class="acts dacts"><button type="button" class="btn main" data-lnadd-ok="1"${n ? "" : " disabled"}>${n ? `저장 (${n}장)` : "더 갈은 수를 누르세요"}</button></div>`;
+  }
 
   // ---------- ③ 사용량 ÷ 점유 객실 ----------
   const median = a => { if (!a.length) return null; const b = a.slice().sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
@@ -149,7 +179,8 @@
   // ---------- ④ [더티룸] 표시(2026-12-08 대표 결정 43 · 49 = 가 + "신관도 더티룸" → 본관 · 신관, docs/키핑정산-더티룸-설계.md 1-3) ----------
   //   저장 = 완료 도장 done.dirty === true(정산 #167이 읽음). 재실 방만(설계 "더티룸 1실 = 재실 청소 1 + 배달 1"). 더티룸일 때만 1번 더 누름, 다시 누르면 끔
   const dirtyBtn = (id, on, cls) => `<button type="button" class="${cls || "btn sm"} hkdirty${on ? " on" : ""}" data-hkdirty="${esc(id)}" aria-pressed="${on ? "true" : "false"}" title="아주 더러운 방(더티룸)일 때만 누릅니다. 다시 누르면 꺼집니다">${on ? "✓ 더티룸" : "더티룸"}</button>`;
-  const isDirty = s => !!(s && s.done && s.done.dirty === true);
+  //   2026-12-14 결정 231: 퇴실 정비의 청소 끝 도장(cleaned.dirty)도 더티룸(예전 재실 기록 = done.dirty)
+  const isDirty = s => !!(s && ((s.done && s.done.dirty === true) || (s.cleaned && s.cleaned.dirty === true)));
 
   // ---------- ⑦ 린넨 직접 입력(2026-12-09 대표 지시 "청소 들어갈 때 린넨 투입량을 실제로 룸메이드가 직접 기입하는 걸로 전체 변경",
   //   Ops 질문 122 = 나 · 123 = 가 · 124 = 가 — 설계 docs/키핑-린넨세탁-고도화-설계.md 3-5) ----------
@@ -160,13 +191,12 @@
   // 기본값과 ±DEV 넘게 다른 칸(기본값 모르면 없음). v = { rc: {...}, ln: {...} } · def = 투입 기본값 · rcDef = 회수 기본값(불출 더함)
   function devOf(v, def, rcDef) {
     const o = [];
-    ["large", "small", "bed"].forEach(k => {
-      if (rcDef && Math.abs(N(v.rc[k]) - N(rcDef[k])) > DEV) o.push("rc." + k);
-      if (def && Math.abs(N(v.ln[k]) - N(def[k])) > DEV) o.push("ln." + k);
+    ALL.forEach(k => {
+      if (rcDef && rcDef[k] != null && Math.abs(N(v.rc[k]) - N(rcDef[k])) > DEV) o.push("rc." + k);
+      if (def && def[k] != null && Math.abs(N(v.ln[k]) - N(def[k])) > DEV) o.push("ln." + k);
     });
     return o;
   }
-  const IT = { large: "큰수건", small: "작은수건", bed: "침구 세트" };
   const devTxt = (dev, v) => (dev || []).map(d => { const [w, k] = d.split("."); return `${w === "rc" ? "회수" : "투입"} ${IT[k] || k} ${N(((v || {})[w] || {})[k])}`; }).join(" · ");
   // 오늘 "기본과 크게 다른 방"(부서장 화면 모음): 도장 안 lnc.dev가 있는 방
   function devToday(svcObj, roomNo) {
@@ -174,22 +204,38 @@
     Object.values(svcObj || {}).forEach(s => {
       const st = s && (s.done || s.cleaned), c = st && st.lnc; if (!c || !(c.dev || []).length) return;
       const id = s.roomId || String(s.id || "").split("__")[1] || "";
-      L.push({ id, no: (roomNo && roomNo(id)) || id, txt: devTxt(c.dev, { rc: st.rc || {}, ln: { large: st.large, small: st.small, bed: st.bed } }), by: st.by || "" });
+      L.push({ id, no: (roomNo && roomNo(id)) || id, txt: devTxt(c.dev, { rc: st.rc || {}, ln: vec(st) }), by: st.by || "" });
     });
     return L.sort((a, b) => String(a.no).localeCompare(String(b.no), "ko", { numeric: true }));
   }
   // 입력 창 HTML. d = { id, title, want: {large, small, bed}(이번 청소에 들어가는 품목), def, rcDef, rc: {k: 숫자|null}, ln: {k: 숫자|null}, same: bool }
-  function countDlg(d) {
-    const pad = (w, k) => { const cur = d[w][k]; let h = ""; for (let i = 0; i <= PAD; i++) h += `<button type="button" class="lnpad${cur === i ? " on" : ""}" data-lnc="${w}.${k}.${i}" aria-pressed="${cur === i}">${i}</button>`; return h; };
-    const ref = (w, k) => { const b = w === "rc" ? d.rcDef : d.def; return b ? `<span class="lnref"><span>기본</span> <span data-noi18n>${N(b[k])}</span></span>` : ""; };
+  // embed = 청소 작업 화면(2026-12-12 대표 지시 "청소 시작을 누르면 체크리스트와 수건 비치 현황") 안에 넣을 때: 제목 · 닫기 · [이대로 …] 단추 없이 칸만
+  function countDlg(d, embed) {
+    // embed(청소 기록 화면, 2026-12-13 대표 지적 "린넨 재고 가독성") = 0~6 한 줄 + [7+](누르면 7이 되고 7~10 줄이 열림) — 품목 하나가 한 줄
+    const pad = (w, k) => { const cur = d[w][k], top = embed && !(cur > 6) ? 6 : PAD; let h = ""; for (let i = 0; i <= top; i++) h += `<button type="button" class="lnpad${cur === i ? " on" : ""}" data-lnc="${w}.${k}.${i}" aria-pressed="${cur === i}">${i}</button>`; if (top < PAD) h += `<button type="button" class="lnpad more" data-lnc="${w}.${k}.7" aria-label="7 이상">7+</button>`; return h; };
+    const ref = (w, k) => { const b = w === "rc" ? d.rcDef : d.def; return b && b[k] != null ? `<span class="lnref"><span>기본</span> <span data-noi18n>${N(b[k])}</span></span>` : ""; };
     const row = (w, k) => !d.want[k]
       ? `<div class="lncr na"><span class="lnci">${IT[k]}</span><span class="sub">이번 청소 해당 없음 · 0</span><button type="button" class="btn sm" data-lncna="${w}.${k}">넣었음</button></div>`
-      : `<div class="lncr${d[w][k] == null ? " need" : ""}"><span class="lnci">${IT[k]} ${ref(w, k)}</span><div class="lnpads" role="group" aria-label="${w === "rc" ? "회수" : "투입"} ${IT[k]}">${pad(w, k)}</div></div>`;
-    const K = ["large", "small", "bed"], rcDone = K.every(k => !d.want[k] || d.rc[k] != null);
+      : `<div class="lncr${d[w][k] == null ? " need" : ""}"><span class="lnci">${IT[k]} ${ref(w, k)}</span><div class="lnpads${embed ? " one" : ""}" role="group" aria-label="${w === "rc" ? "회수" : "투입"} ${IT[k]}">${pad(w, k)}</div></div>`;
+    const K = KEYS.filter(k => d.want[k] != null), rcDone = K.every(k => !d.want[k] || d.rc[k] != null);
     const lnDone = d.same ? rcDone : K.every(k => !d.want[k] || d.ln[k] != null), ok = rcDone && lnDone;
     const lnPart = IN_MODE === "same" && d.same
       ? `<div class="lncsame"><p>투입 = 회수와 같음 <b data-noi18n>${esc(K.filter(k => d.want[k]).map(k => IT[k] + " " + N(d.rc[k])).join(" · "))}</b></p><button type="button" class="btn sm" data-lncsame="0">다르게 넣었음</button></div>`
       : K.map(k => row("ln", k)).join("") + (IN_MODE === "same" ? `<button type="button" class="btn sm" data-lncsame="1"${rcDone ? "" : " disabled"}>회수와 같음</button>` : "");
+    // embed: 흔한 길([회수와 같음] 1번)을 먼저, 다를 때만 아래 숫자(2026-12-13 가독성)
+    //   넣은 수 숫자 칸은 [다르게 넣었음]을 누르거나 이미 넣은 수가 있을 때만 펼친다(한 화면에 숫자 칸이 66개 → 33개)
+    // embed(2026-12-14): 이번 청소 해당 없는 품목(재실 일반 청소의 침구 6품목 등)은 한 줄로 접는다 — 누를 줄만 위에, [펼치기]를 누르면 품목별 [넣었음]
+    const naK = K.filter(k => !d.want[k]);
+    const rowsE = w => K.filter(k => d.want[k]).map(k => row(w, k)).join("") + (!naK.length ? "" : d.naOpen ? naK.map(k => row(w, k)).join("")
+      : `<div class="lncr na lncnas"><span class="lnci">이번 청소 해당 없음 · 0</span><span class="sub" data-noi18n>${esc(naK.map(k => SH[k] || IT[k]).join(" · "))}</span><button type="button" class="btn sm" data-lncnaopen="1">바꿨으면 펼치기</button></div>`);
+    const lnOpen = d.diff || K.some(k => d.want[k] && d.ln[k] != null);
+    const lnPartE = IN_MODE === "same" && !d.same ? `<button type="button" class="btn sm lncsame1" data-lncsame="1"${rcDone ? "" : " disabled"}>회수와 같음</button>`
+      + (lnOpen ? `<p class="sub">다르게 넣었으면 아래에서 누릅니다.</p>` + rowsE("ln")
+        : `<p class="sub">${rcDone ? "같으면 위 단추 1번." : "걷은 것을 다 누르면 [회수와 같음]이 켜집니다."} <button type="button" class="lnk" data-lncdiff="1">다르게 넣었음 ▸</button></p>`) : lnPart;
+    const disc = d.canDisc ? `<p class="sub lncdisc">찢어지거나 못 쓰는 린넨이 있으면 <button type="button" class="lnk" data-lgnew="1" data-lgroom="1">🗑 폐기 적기</button>(이 방으로 적히고, 저장하면 여기로 돌아옵니다)</p>` : "";
+    if (embed) return `<p class="sub">실제로 센 수를 누릅니다. 회색 "기본"은 참고입니다.</p>
+      <div class="lnblk"><p class="lnbh">걷은 것(세탁으로 나감)</p><div class="lncrs">${rowsE("rc")}</div></div>
+      <div class="lnblk"><p class="lnbh">넣은 것</p><div class="lncrs">${lnPartE}</div></div>${disc}`;
     return `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>린넨 세기 — 걷은 것 · 넣은 것</h3>
       <p class="fsttl"><b data-noi18n>${esc(d.title)}</b></p>
       <p class="sub">실제로 센 수를 누릅니다. 회색 "기본"은 참고입니다(기본과 2개 넘게 다르면 부서장 화면에 모입니다).</p>
@@ -198,9 +244,16 @@
       <div class="acts dacts"><button type="button" class="btn main" data-lncok="1"${ok ? "" : " disabled"}>${ok ? "이대로 " + esc(d.act) : !rcDone ? "걷은 수를 모두 누르세요" : "넣은 수를 모두 누르세요"}</button></div>
       ${d.canDisc ? `<p class="sub lncdisc">찢어지거나 못 쓰는 린넨이 있으면 <button type="button" class="lnk" data-lgnew="1" data-lgroom="1">🗑 폐기 적기</button>(이 방으로 적히고, 저장하면 여기로 돌아옵니다)</p>` : ""}`;
   }
+  // 다 눌렀는가(작업 화면의 [청소 완료]를 켜는 조건): "" = 다 됨, 아니면 안내 한 줄
+  function countWhy(d) {
+    // 2026-12-14 대표 지적 "인스펙 이후 청소완료가 아예 안 눌림": 빠진 품목 이름까지 보인다(해당 없음 줄만 보이고 누를 줄이 화면 밖이던 문제)
+    const K = KEYS.filter(k => d.want[k] != null), miss = w => K.filter(k => d.want[k] && d[w][k] == null).map(k => IT[k]).join(" · ");
+    const r = miss("rc"); if (r) return "걷은 수를 누르세요: " + r;
+    const l = d.same ? "" : miss("ln"); return l ? "넣은 수를 누르세요(같으면 [회수와 같음]): " + l : "";
+  }
   // 입력값 → 도장에 넘길 값. same이면 투입 = 회수(해당 없음 품목은 0)
   function countVal(d) {
-    const K = ["large", "small", "bed"], rc = {}, ln = {};
+    const K = KEYS, rc = {}, ln = {};
     K.forEach(k => { rc[k] = d.want[k] ? N(d.rc[k]) : 0; ln[k] = d.want[k] ? N(d.same ? d.rc[k] : d.ln[k]) : 0; });
     return { rc, ln, m: d.same ? "same" : "each", dev: devOf({ rc, ln }, d.def, d.rcDef) };
   }
@@ -230,8 +283,9 @@
   const RC_COLS = [
     { k: "date", h: "날짜" }, { k: "bld", h: "동" }, { k: "no", h: "호수" }, { k: "kind", h: "청소 종류" }, { k: "rtype", h: "객실구분" },
     { k: "lnState", h: "린넨 기록" },
-    { k: "inL", h: "투입 큰수건", num: true }, { k: "inS", h: "투입 작은수건", num: true }, { k: "inB", h: "투입 침구 세트", num: true }, { k: "inEdit", h: "투입 고침" },
-    { k: "rcL", h: "걷음 큰수건", num: true }, { k: "rcS", h: "걷음 작은수건", num: true }, { k: "rcB", h: "걷음 침구 세트", num: true }, { k: "rcEdit", h: "걷음 고침" },
+    // 2026-12-13 8품목: 키 inL · inS · inB(= 침구류 합 장) · rcL · rcS · rcB는 예전 그대로 두고 품목별 칸을 더한다(예전 파일과 칸 이름이 이어짐)
+    { k: "inL", h: "투입 바스 타월", num: true }, { k: "inS", h: "투입 페이스 타월", num: true }, ...BEDK.map(k => ({ k: "in_" + k, h: "투입 " + IT[k], num: true })), { k: "inB", h: "투입 침구류 합(장)", num: true }, { k: "inEdit", h: "투입 고침" },
+    { k: "rcL", h: "걷음 바스 타월", num: true }, { k: "rcS", h: "걷음 페이스 타월", num: true }, ...BEDK.map(k => ({ k: "rc_" + k, h: "걷음 " + IT[k], num: true })), { k: "rcB", h: "걷음 침구류 합(장)", num: true }, { k: "rcEdit", h: "걷음 고침" },
     { k: "dirty", h: "더티룸" }, { k: "at", h: "완료 시각" }, { k: "by", h: "누른 사람" }];
   // perDate = { 날짜: [roomSvc 문서…] } · roomOf = 객실 id → { bld, no }
   function rcRows(perDate, roomOf) {
@@ -241,9 +295,10 @@
       const id = s.roomId || String(s.id || "").split("__")[1] || "", r = (roomOf && roomOf(id)) || {};
       const l = lnStamp(s.done) || lnStamp(s.cleaned), c = ofStamp(s.done) || ofStamp(s.cleaned);
       R.push({ date, bld: r.bld || "", no: r.no || id, kind: st.kind || "", rtype: st.rtype || "", lnState: l ? (c ? "기록" : "걷음 미입력") : "미입력",
-        inL: l ? l.large : "", inS: l ? l.small : "", inB: l ? l.bed : "", inEdit: l && l.mode === "edit" ? "고침" : "",
-        rcL: c ? c.large : "", rcS: c ? c.small : "", rcB: c ? c.bed : "", rcEdit: c && c.mode === "edit" ? "고침" : "",
-        dirty: s.done && s.done.dirty === true ? "더티룸" : "", at: hm((s.done || s.cleaned).at), by: (s.done || s.cleaned).by || "" });
+        inL: l ? l.large : "", inS: l ? l.small : "", inB: l ? bedSum(l) : "", inEdit: l && l.mode === "edit" ? "고침" : "",
+        rcL: c ? c.large : "", rcS: c ? c.small : "", rcB: c ? bedSum(c) : "", rcEdit: c && c.mode === "edit" ? "고침" : "",
+        ...Object.assign({}, ...BEDK.map(k => ({ ["in_" + k]: l ? l[k] : "", ["rc_" + k]: c ? c[k] : "" }))),
+        dirty: isDirty(s) ? "더티룸" : "", at: hm((s.done || s.cleaned).at), by: (s.done || s.cleaned).by || "" });
     }));
     return R.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.bld + a.no).localeCompare(b.bld + b.no, "ko", { numeric: true })));
   }
@@ -272,13 +327,14 @@
   // ---------- ⑤ 오늘 걷음 합계 · 튄 날 수(2026-12-08, 설계 5-3 · 6-2 — DB 변경 없음) ----------
   // svcObj = 오늘 청소 기록(객실 id → 문서). 린넨(투입) 표시가 있는 도장만 센다. 투입은 있는데 걷음이 없으면 "걷음 미입력"(A단계 전 기록 등)
   function rcToday(svcObj) {
-    const o = { large: 0, small: 0, bed: 0, rooms: 0, edit: 0, none: 0 };
+    const o = Object.assign(vec(null), { rooms: 0, edit: 0, none: 0 });
     Object.values(svcObj || {}).forEach(s => {
+      const a = addSum(s); if (a) KEYS.forEach(k => { o[k] += a[k]; });   // 추가 기입도 걷음
       if (!s || !(s.done || s.cleaned)) return;
       if (!(lnStamp(s.done) || lnStamp(s.cleaned))) return;
       const r = ofStamp(s.done) || ofStamp(s.cleaned);
       if (!r) { o.none++; return; }
-      o.large += r.large; o.small += r.small; o.bed += r.bed; o.rooms++; if (r.mode === "edit") o.edit++;
+      ALL.forEach(k => { o[k] += r[k]; }); o.rooms++; if (r.mode === "edit") o.edit++;
     });
     return o;
   }
@@ -286,5 +342,5 @@
   // 키핑 부서장 "다음 할 일" 맨 뒤 묶음: 사용량 카드(최근 14일)와 같은 숫자를 쓴다(한 곳에서 계산 — 원칙 4). 0일이면 null(줄 자체가 안 보임)
   function spikeDays(snaps) { return usage(snaps, 14).filter(r => r.spike).length; }
 
-  OPS.HkLinen = { gapAlert, todayOf, IN_MODE, DEV, devOf, devTxt, devToday, countDlg, countVal, VIEWS, period, PER_COLS, perRows, CSV_KINDS, CSV_P, csvRange, dates, RC_COLS, rcRows, USE_COLS, useRows, rcToday, rcTodayTxt, spikeDays, dirtyBtn, isDirty, towels, rcDefault, pick, ofStamp, txt, lineTxt, snapFields, usage, usageCard, N, SPIKE_HI, SPIKE_LO };
+  OPS.HkLinen = { addSum, addDlg, ITEMS, KEYS, TW, BEDK, ALL, IT, SH, vec, bedSum, gapAlert, todayOf, IN_MODE, DEV, devOf, devTxt, devToday, countDlg, countVal, countWhy, VIEWS, period, PER_COLS, perRows, CSV_KINDS, CSV_P, csvRange, dates, RC_COLS, rcRows, USE_COLS, useRows, rcToday, rcTodayTxt, spikeDays, dirtyBtn, isDirty, towels, rcDefault, pick, ofStamp, txt, lineTxt, snapFields, usage, usageCard, N, SPIKE_HI, SPIKE_LO };
 })(typeof window !== "undefined" ? window : globalThis);

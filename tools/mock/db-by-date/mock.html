@@ -1,0 +1,48 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DB 명단 날짜별 시안</title>
+<!-- 설계 메모 docs/DB명단-날짜별-설계메모.md 시안(가짜 자료 · 정적 그림, 실제 화면 코드 아님). 색 · 모양은 web/tokens.css 값 -->
+<style>
+:root{--bg:#F5F5F3;--card:#fff;--ink:#202124;--muted:#6F6F6F;--line:#E8E8E5;--hot:#C1363E;--hot-bg:#FBEDEE;--hot-line:#C83B43;--warn:#8E662A;--warn-bg:#FBF4E8;--warn-line:#B98536;--ok:#247953;--ok-bg:#EAF4EE;--brand:#4A3826;--accent:#00727A}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+.wrap{max-width:960px;margin:0 auto;padding:16px}.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+h1{font-size:18px;margin:0 0 12px}h2{font-size:18px;margin:0 0 4px}.sub{color:var(--muted);font-size:12px;margin:0 0 12px}
+.dates{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}.d{flex:none;min-width:84px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--card);text-align:left}
+.d b{display:block;font-size:14px}.d small{display:block;font-size:12px;color:var(--muted)}.d .x{color:var(--hot);font-weight:700}.d[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:#fff}.d[aria-pressed=true] small,.d[aria-pressed=true] .x{color:#fff}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin:12px 0}.seg span{padding:6px 14px}.seg .on{background:var(--brand);color:#fff}
+.verdict{padding:10px 12px;border-radius:8px;font-weight:700;margin:8px 0;box-shadow:inset 4px 0 0 var(--hot-line);background:var(--hot-bg);color:var(--hot)}
+.verdict.ok{box-shadow:inset 4px 0 0 #27845A;background:var(--ok-bg);color:var(--ok)}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}th{font-size:12px;color:var(--muted);font-weight:600}
+tr.bad td{background:var(--hot-bg)}tr.warn td{background:var(--warn-bg)}.tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 6px;border-radius:6px}.tag.h{background:var(--hot-bg);color:var(--hot)}.tag.w{background:var(--warn-bg);color:var(--warn)}
+.fix{font-size:12px;color:var(--muted)}.scroll{overflow-x:auto}.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.btn{border:1px solid var(--line);border-radius:8px;padding:10px 14px;background:#fff;font-weight:600}.btn.main{background:var(--brand);border-color:var(--brand);color:#fff}
+h3{font-size:14px;margin:16px 0 6px}
+@media(max-width:600px){.hide-m{display:none}}
+</style></head><body><div class="wrap">
+<h1>DB 명단 · 12월 <span class="sub">시안(가짜 자료)</span></h1>
+<section class="card">
+  <h2>날짜별 명단</h2>
+  <p class="sub">윙스 12/1~12/7 · 예약표 반영 12/15 08:50 · 날짜를 누르면 그날 체크인 명단(본관 · 신관)과 어긋난 곳</p>
+  <div class="dates">
+    <button class="d"><b>12/1 (월)</b><small>본관 12 · 신관 9</small><small>✓ 맞음</small></button>
+    <button class="d" aria-pressed="true"><b>12/2 (화)</b><small>본관 14 · 신관 11</small><small class="x">⚠ 3건</small></button>
+    <button class="d"><b>12/3 (수)</b><small>본관 10 · 신관 8</small><small class="x">⚠ 1건</small></button>
+    <button class="d"><b>12/4 (목)</b><small>본관 9 · 신관 12</small><small>✓ 맞음</small></button>
+    <button class="d"><b>12/5 (금)</b><small>본관 15 · 신관 13</small><small class="x">⚠ 2건</small></button>
+  </div>
+  <div class="seg"><span class="on">전체 25</span><span>본관 14</span><span>신관 11</span><span>⚠만 3</span></div>
+  <div class="verdict">⚠ 12/2 체크인 — 어긋남 3건 <span style="font-weight:500">(예약표에 없음 1 · 박수 1 · 국적 확인 1)</span></div>
+  <h3>본관 14</h3>
+  <div class="scroll"><table>
+    <tr><th>객실</th><th>체크인~아웃</th><th>박</th><th>플랫폼</th><th class="hide-m">예약자</th><th>국적 · 연락처</th><th>어긋남 · 고칠 곳</th></tr>
+    <tr class="bad"><td>518호</td><td>12/2~12/3</td><td>1</td><td>아고다</td><td class="hide-m">가짜손님가</td><td>KOR · 휴대폰</td><td><span class="tag h">예약표에 없음</span> <span class="fix">→ 예약표</span></td></tr>
+    <tr class="bad"><td>1203호</td><td>12/2~12/4</td><td>2</td><td>부킹</td><td class="hide-m">가짜손님나</td><td>JPN · 메신저</td><td><span class="tag h">박수 2 ↔ 예약표 3</span> <span class="fix">→ 예약표</span></td></tr>
+    <tr><td>1204호</td><td>12/2~12/3</td><td>1</td><td>네이버</td><td class="hide-m">가짜손님다</td><td>KOR · 휴대폰</td><td>✓</td></tr>
+    <tr><td>1301호</td><td>12/2~12/5</td><td>3</td><td>야놀자</td><td class="hide-m">가짜손님라</td><td>KOR · 휴대폰</td><td>✓</td></tr>
+  </table></div>
+  <h3>신관 11</h3>
+  <div class="scroll"><table>
+    <tr><th>객실</th><th>체크인~아웃</th><th>박</th><th>플랫폼</th><th class="hide-m">예약자</th><th>국적 · 연락처</th><th>어긋남 · 고칠 곳</th></tr>
+    <tr class="warn"><td>신관 305호</td><td>12/2~12/3</td><td>1</td><td>아고다</td><td class="hide-m">GUEST FAKE</td><td>KOR(기본값) · 객실번호</td><td><span class="tag w">국적 확인</span> <span class="fix">→ 윙스 외국 · 예약표 메모</span></td></tr>
+    <tr><td>신관 306호</td><td>12/2~12/4</td><td>2</td><td>트립</td><td class="hide-m">가짜손님마</td><td>CHN · 메신저</td><td>✓</td></tr>
+  </table></div>
+  <div class="btns"><button class="btn main">이 날짜 본관 행 복사</button><button class="btn">이 날짜 신관 행 복사</button><button class="btn">엑셀 내려받기(전체)</button></div>
+</section></div></body></html>

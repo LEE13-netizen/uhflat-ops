@@ -5,12 +5,19 @@
 //   책임 매니저 지정·해제(set_lead) = 부서장(자기 부서 매니저) · SYSTEM OWNER(전체). 부서장 지정·부서 이동 때는 책임 매니저 표시를 끈다
 import { adminClient, audit, BRANCH, caller, cors, derivePassword, EMAIL_DOMAIN, ID_RE, json, normId, PEPPER_VERSION, randomPin } from "../_shared/common.ts";
 
-type Prof = { user_id: string; login_id: string; name: string; title: string; clean_name?: string | null; dept_id: string; role: string; active: boolean; pending: boolean; must_change_pin: boolean; branch_id: string; lead?: boolean; delete_at?: string | null };
-const PUBLIC = "user_id, login_id, name, title, clean_name, dept_id, role, active, pending, must_change_pin, branch_id, created_at, deactivated_at, approved_at, lead, delete_at";   // delete_at: 0039 삭제 예정
+type Prof = { user_id: string; login_id: string; name: string; title: string; clean_name?: string | null; home_b?: string | null; dept_id: string; role: string; active: boolean; pending: boolean; must_change_pin: boolean; branch_id: string; lead?: boolean; delete_at?: string | null };
+const PUBLIC = "user_id, login_id, name, title, clean_name, home_b, dept_id, role, active, pending, must_change_pin, branch_id, created_at, deactivated_at, approved_at, lead, delete_at";   // delete_at: 0039 삭제 예정
 const DELETE_DAYS = 30;   // [2026-12-08 대표 결정 67 = 가] 직원 삭제 = 비활성 + 30일 뒤 실제 삭제(DB 예약 작업 private.staff_purge). 그 사이 되돌리기
 const ID_MSG = "아이디는 이름(한글)·영문·숫자로 2~20자입니다. 같은 이름이 있으면 '홍길동2'처럼 붙여 주십시오.";
 const ID_DUP = "같은 아이디가 이미 있습니다. 같은 이름이면 아이디를 '홍길동2'처럼 따로 적어 주십시오.";
 const clean = (v: unknown, n: number) => String(v ?? "").trim().slice(0, n);
+// 0061 담당 동(대표 결정 200): 건물 id(객실 마스터 property/main의 buildings) 하나 또는 빈 값(= 지움, 201). 그 밖 = 오류
+async function homeB(admin: ReturnType<typeof adminClient>, v: unknown): Promise<string | null | Error> {
+  const s = String(v ?? "").trim(); if (!s) return null;
+  const { data } = await admin.from("ops_docs").select("data").eq("col", "property").eq("id", "main").maybeSingle();
+  const ids = ((data?.data?.buildings || []) as { id?: string }[]).map(x => String(x.id || ""));
+  return ids.includes(s) ? s : new Error("담당 동을 다시 골라 주십시오.");
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -43,18 +50,27 @@ Deno.serve(async (req) => {
     if (aal !== "aal2") return json(403, { error: "2단계 인증이 필요합니다." });
   }
 
+  // 0061 키핑 부서장은 동마다 한 명 상주(대표 2026-12-12 06:21 UTC "각각 신관 본관. 각동마다 상주", 결정 200 "부서장도 동일"):
+  //   담당 동이 정해진 키핑 부서장 = 자기 동 직원 + 담당 동 없는 직원만 관리하고, 담당 동은 자기 동으로만 정한다.
+  //   담당 동이 빈 키핑 부서장은 지금처럼 부서 전체(201 = 가와 같은 방식, 화면이 "OWNER에게 요청" 안내). 부서장 본인의 동은 OWNER만 정한다(target: 부서장은 staff만)
+  const myCode = isSuper ? "" : (await admin.from("departments").select("code").eq("id", me.dept_id).single()).data?.code || "";
+  const hkHeadB = isDeptAdmin && myCode === "HK" && me.home_b ? me.home_b : null;
+  const OTHER_B = "다른 동 직원입니다. 그 동 키핑 부서장이나 SYSTEM OWNER에게 요청해 주십시오.";
+
   // 대상 직원 + 범위 검사
   async function target(id: unknown): Promise<Prof | Response> {
     const { data: t } = await admin.from("profiles").select(PUBLIC).eq("user_id", String(id || "")).eq("branch_id", BRANCH).maybeSingle() as { data: Prof | null };
     if (!t) return json(404, { error: "직원을 찾지 못했습니다." });
     if (t.role === "super_admin" && t.user_id !== me!.user_id) return json(403, { error: "프로그램 관리자 계정은 바꿀 수 없습니다." });
     if (!isSuper && (t.dept_id !== me!.dept_id || t.role !== "staff")) return json(403, { error: "자기 부서의 일반 직원만 관리할 수 있습니다." });
+    if (hkHeadB && t.home_b && t.home_b !== hkHeadB) return json(403, { error: OTHER_B });   // 0061
     return t;
   }
 
   if (action === "list") {
     let q = admin.from("profiles").select(PUBLIC).eq("branch_id", BRANCH).order("created_at");
     if (!isSuper) q = q.eq("dept_id", me.dept_id);
+    if (hkHeadB) q = q.or(`home_b.eq.${hkHeadB},home_b.is.null,user_id.eq.${me.user_id}`);   // 0061: 자기 동 + 담당 동 없음 + 본인(home_b 형식은 DB 검사로 [a-z0-9_]만)
     const { data: list } = await q;
     const ids = (list || []).map((x: { user_id: string }) => x.user_id);
     const { data: guards } = ids.length ? await admin.from("auth_guard").select("user_id, failed_count, locked_until, admin_lock, last_login_at").in("user_id", ids) : { data: [] };
@@ -65,6 +81,10 @@ Deno.serve(async (req) => {
   if (action === "create") {
     const code = isSuper ? clean(b.dept_code, 8) : (await admin.from("departments").select("code").eq("id", me.dept_id).single()).data?.code;
     const role = isSuper && b.role === "dept_admin" ? "dept_admin" : "staff";
+    if (hkHeadB) {   // 0061: 키핑 부서장이 추가한 직원은 자기 동(다른 동을 보내면 거절)
+      if (String(b.home_b ?? "").trim() && String(b.home_b).trim() !== hkHeadB) return json(403, { error: OTHER_B });
+      b.home_b = hkHeadB;
+    }
     return await createStaff(b, String(code || ""), role, me.user_id);
   }
 
@@ -75,6 +95,12 @@ Deno.serve(async (req) => {
     if (b.title !== undefined) patch.title = clean(b.title, 30);
     // 0053 청소표 이름(대표 결정 147): 청소표에 적히는 이름, 20자. 빈칸 = 지움(계정 이름으로 맞춤)
     if (b.clean_name !== undefined) patch.clean_name = clean(b.clean_name, 20) || null;
+    // 0061 담당 동(결정 200): 키핑 직원만. 빈 값 = 지움(201 — 그동안 두 동 저장 가능, 화면이 안내)
+    if (b.home_b !== undefined) {
+      const hb = await homeB(admin, b.home_b); if (hb instanceof Error) return json(400, { error: hb.message });
+      if (hkHeadB && hb !== hkHeadB) return json(403, { error: "담당 동은 내 동으로만 정할 수 있습니다. 다른 동으로 옮기려면 SYSTEM OWNER에게 요청해 주십시오." });   // 0061
+      patch.home_b = hb;
+    }
     if (b.login_id !== undefined) {
       const id = normId(b.login_id);
       if (id !== t.login_id) {
@@ -87,7 +113,7 @@ Deno.serve(async (req) => {
     if (!Object.keys(patch).length) return json(400, { error: "바꿀 내용이 없습니다." });
     patch.updated_at = new Date().toISOString();
     await admin.from("profiles").update(patch).eq("user_id", t.user_id);
-    await audit(admin, { actor_id: me.user_id, action: "staff_update", target_type: "profile", target_id: t.user_id, before: { name: t.name, title: t.title, login_id: t.login_id, clean_name: t.clean_name ?? null }, after: patch });
+    await audit(admin, { actor_id: me.user_id, action: "staff_update", target_type: "profile", target_id: t.user_id, before: { name: t.name, title: t.title, login_id: t.login_id, clean_name: t.clean_name ?? null, home_b: t.home_b ?? null }, after: patch });
     return json(200, { ok: true });
   }
 
@@ -118,6 +144,7 @@ Deno.serve(async (req) => {
     if (b.title !== undefined) patch.title = clean(b.title, 30);
     if (isSuper && b.dept_code) { const d = await dept(clean(b.dept_code, 8)); if (!d || d.code === "MG") return json(400, { error: "부서를 다시 골라 주십시오." }); patch.dept_id = d.id; }
     if (isSuper && b.role === "dept_admin") patch.role = "dept_admin";
+    if (hkHeadB && !t.home_b) patch.home_b = hkHeadB;   // 0061: 담당 동 없이 신청한 키핑 직원은 승인한 부서장의 동으로(누름 0, 원칙 1)
     const up = await admin.from("profiles").update(patch).eq("user_id", t.user_id).eq("pending", true);
     if (up.error) return json(500, { error: "승인하지 못했습니다." });
     await admin.from("auth_guard").upsert({ user_id: t.user_id, failed_count: 0, locked_until: null, admin_lock: false });
@@ -224,6 +251,7 @@ Deno.serve(async (req) => {
     if (!name) return json(400, { error: "이름을 적어 주십시오." });
     if (!title) return json(400, { error: "직급을 골라 주십시오." });
     if (!ID_RE.test(loginId)) return json(400, { error: ID_MSG });
+    const hb = deptCode === "HK" ? await homeB(admin, b.home_b) : null; if (hb instanceof Error) return json(400, { error: hb.message });   // 0061
     const d = await dept(deptCode); if (!d) return json(400, { error: "부서를 찾지 못했습니다." });
     const { count } = await admin.from("profiles").select("user_id", { count: "exact", head: true }).eq("branch_id", BRANCH).eq("login_id", loginId);
     if (count) return json(409, { error: ID_DUP });
@@ -232,10 +260,10 @@ Deno.serve(async (req) => {
     if (ce || !cu.user) return json(500, { error: "계정을 만들지 못했습니다." });
     const uid = cu.user.id, pin = randomPin();
     const up = await admin.auth.admin.updateUserById(uid, { password: await derivePassword(admin, uid, pin, PEPPER_VERSION) });
-    const ins = up.error ? up : await admin.from("profiles").insert({ user_id: uid, branch_id: BRANCH, login_id: loginId, auth_email: email, name, title, dept_id: d.id, role, must_change_pin: true, pepper_version: PEPPER_VERSION, created_by: actorId });
+    const ins = up.error ? up : await admin.from("profiles").insert({ user_id: uid, branch_id: BRANCH, login_id: loginId, auth_email: email, name, title, dept_id: d.id, role, home_b: hb, must_change_pin: true, pepper_version: PEPPER_VERSION, created_by: actorId });
     if (ins.error) { await admin.auth.admin.deleteUser(uid).catch(() => {}); return json(500, { error: "직원 정보를 저장하지 못했습니다." }); }
     await admin.from("auth_guard").insert({ user_id: uid });
-    await audit(admin, { actor_id: actorId, action: role === "super_admin" ? "bootstrap_super_admin" : "staff_create", target_type: "profile", target_id: uid, after: { login_id: loginId, name, title, dept: d.code, role } });
+    await audit(admin, { actor_id: actorId, action: role === "super_admin" ? "bootstrap_super_admin" : "staff_create", target_type: "profile", target_id: uid, after: { login_id: loginId, name, title, dept: d.code, role, home_b: hb } });
     return json(200, { ok: true, user_id: uid, login_id: loginId, temp_pin: pin });
   }
 });

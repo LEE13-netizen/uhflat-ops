@@ -9,7 +9,7 @@ const MAX_PENDING = 30, MAX_RECENT = 6, RECENT_MIN = 10;
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json(405, { error: "POST만 허용" });
-  let b: { dept_code?: string; name?: string; pin?: string };
+  let b: { dept_code?: string; name?: string; pin?: string; home_b?: string };
   try { b = await req.json(); } catch { return json(400, { error: "잘못된 요청" }); }
   const code = String(b.dept_code || "").toUpperCase();
   const name = String(b.name ?? "").normalize("NFC").trim().replace(/\s+/g, " ").slice(0, 20);
@@ -19,6 +19,13 @@ Deno.serve(async (req) => {
   const bad = pinProblem(pin); if (bad) return json(400, { error: bad });
 
   const admin = adminClient();
+  // 0061 담당 동(대표 결정 200 ①: 가입 때 고름): 키핑만. 객실 마스터의 건물 id 중 하나(비면 null — 승인 때 부서장이 정함, 201)
+  let homeB: string | null = null;
+  if (code === "HK" && String(b.home_b ?? "").trim()) {
+    const { data: pm } = await admin.from("ops_docs").select("data").eq("col", "property").eq("id", "main").maybeSingle();
+    const ids = ((pm?.data?.buildings || []) as { id?: string }[]).map(x => String(x.id || ""));
+    homeB = String(b.home_b).trim(); if (!ids.includes(homeB)) return json(400, { error: "담당 동을 다시 골라 주십시오." });
+  }
   // 남용 방지: 승인 대기 전체 30건, 최근 10분 6건까지
   const { count: pend } = await admin.from("profiles").select("user_id", { count: "exact", head: true }).eq("branch_id", BRANCH).eq("pending", true);
   if ((pend || 0) >= MAX_PENDING) return json(429, { error: "승인 대기 중인 신청이 너무 많습니다. 관리자에게 먼저 승인을 요청해 주십시오." });
@@ -37,7 +44,7 @@ Deno.serve(async (req) => {
   if (ce || !cu.user) return json(500, { error: "신청을 저장하지 못했습니다. 잠시 뒤 다시 시도해 주십시오." });
   const uid = cu.user.id;
   const up = await admin.auth.admin.updateUserById(uid, { password: await derivePassword(admin, uid, pin, PEPPER_VERSION) });
-  const ins = up.error ? up : await admin.from("profiles").insert({ user_id: uid, branch_id: BRANCH, login_id: loginId, auth_email: email, name, title: "", dept_id: d.id, role: "staff", active: false, pending: true, must_change_pin: false, pepper_version: PEPPER_VERSION, created_by: uid });
+  const ins = up.error ? up : await admin.from("profiles").insert({ user_id: uid, branch_id: BRANCH, login_id: loginId, auth_email: email, name, title: "", dept_id: d.id, role: "staff", home_b: homeB, active: false, pending: true, must_change_pin: false, pepper_version: PEPPER_VERSION, created_by: uid });
   if (ins.error) {
     await admin.auth.admin.deleteUser(uid).catch(() => {});
     // 거의 동시에 같은 이름으로 신청한 경우(고유 색인)
@@ -45,6 +52,6 @@ Deno.serve(async (req) => {
     return json(500, { error: "신청을 저장하지 못했습니다. 잠시 뒤 다시 시도해 주십시오." });
   }
   await admin.from("auth_guard").insert({ user_id: uid });
-  await audit(admin, { actor_id: uid, action: "signup_request", target_type: "profile", target_id: uid, after: { login_id: loginId, name, dept: d.code } });
+  await audit(admin, { actor_id: uid, action: "signup_request", target_type: "profile", target_id: uid, after: { login_id: loginId, name, dept: d.code, home_b: homeB } });
   return json(200, { ok: true, login_id: loginId, dept: d.name });
 });

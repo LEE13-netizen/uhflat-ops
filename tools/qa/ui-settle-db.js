@@ -86,6 +86,11 @@ const NAME = ['HongSecretGuest', 'KimSecretGuest'], PHONE = ['010-2345-6789', '0
     const a2 = await p2.evaluate(() => ({ need: !document.getElementById('needCard').hidden, res: !document.getElementById('resCard').hidden, files: [...document.querySelectorAll('#files li')].length }));
     let c3 = ''; if (a2.res) { await p2.click('[data-copy="main"]'); await p2.waitForTimeout(300); c3 = await p2.evaluate(() => navigator.clipboard.readText()); }
     rec('윙스만 → 「16열 DB 명단 만들기」 카드([예약표 파일 더 올리기]) → 예약표만 더 올리면 16열이 한 번에 올린 것과 같음(윙스 다시 안 고름)', a1.need && !a1.res && /예약표 파일 더 올리기/.test(a1.btn) && a2.res && !a2.need && a2.files >= 2 && c3 === myCopy.main, JSON.stringify({ a1, a2, same: c3 === myCopy.main }));
+    // [2026-12-15 결정 248] 이 날짜(체크인)만 행 복사 = 전체 본관 복사에서 그 체크인 날짜 줄만 고른 것과 같음
+    const dsel = await p2.evaluate(() => window.__settleDbDays && window.__settleDbDays().sel);
+    let dc = ''; if (dsel && await p2.locator('[data-dcopy="main"]').count()) { await p2.click('[data-dcopy="main"]'); await p2.waitForTimeout(300); dc = await p2.evaluate(() => navigator.clipboard.readText()); }
+    const want = myCopy.main.split('\n').filter(l => l.startsWith(dsel + '\t')).join('\n');
+    rec('날짜별 명단: [이 날짜 본관 행 복사] = 전체 복사 중 그 체크인 날짜 줄만(16열 그대로)', !!dsel && dc === want, JSON.stringify({ dsel, got: dc.split('\n').filter(Boolean).length, want: want.split('\n').filter(Boolean).length }));
     await p2.close(); }
   const [dl] = await Promise.all([pg.waitForEvent('download'), pg.click('#dl')]);
   const dlPath = path.join(W, 'shots', 'db-out.xlsx'); await dl.saveAs(dlPath);

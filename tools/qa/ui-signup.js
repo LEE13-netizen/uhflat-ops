@@ -43,7 +43,12 @@ const gmsg = page => page.evaluate(() => [...document.querySelectorAll('#gate .g
     await page.click('[data-gdept="HK"]'); await page.waitForTimeout(250);
     await page.click('#gSignup'); await page.waitForTimeout(250);
     const f0 = await page.evaluate(() => ({ focus: document.activeElement && document.activeElement.id, pad: document.querySelectorAll('.gpad').length }));
+    // 2026-12-12 0061(결정 200 ① · 2026-12-15 대표 지시): 키핑은 가입 때 담당 동을 고른다 — 안 고르면 다음으로 못 감
     await page.fill('#gSuName', '홍 길동'); await page.click('.gnext'); await page.waitForTimeout(250);
+    const hb0 = { m: await gmsg(page), pad: await page.locator('.gpad').count(), b: await page.locator('[data-subld]').count() };
+    rec('가입(키핑): 담당 동(본관 · 신관)을 안 고르면 "담당 동을 골라 주십시오" · 키패드 없음', hb0.b === 2 && /담당 동을 골라/.test(hb0.m) && hb0.pad === 0, JSON.stringify(hb0));
+    await page.click('[data-subld="main"]'); await page.waitForTimeout(200);
+    await page.click('.gnext'); await page.waitForTimeout(250);
     const s1 = await page.locator('.gsuh').innerText();
     await keys(page, '123456'); const m1 = await gmsg(page);
     rec('가입: 이름 먼저(키패드 없음) → 2/3 PIN · 연속 숫자 막음', f0.focus === 'gSuName' && f0.pad === 0 && /2 \/ 3/.test(s1) && /연속/.test(m1), `${JSON.stringify(f0)} · ${s1.replace(/\s+/g, ' ')} · ${m1.slice(0, 40)}`);
@@ -52,7 +57,7 @@ const gmsg = page => page.evaluate(() => [...document.querySelectorAll('#gate .g
     rec('가입: 두 번 다르면 처음 PIN부터 다시', /3 \/ 3/.test(s2) && /다릅니다/.test(m2) && /2 \/ 3/.test(s3) && !sent.length, `${s2.replace(/\s+/g, ' ')} → ${m2.slice(0, 30)} → ${s3.replace(/\s+/g, ' ')}`);
     await keys(page, '135790'); await keys(page, '135790'); await page.waitForTimeout(300);
     const done = await page.evaluate(() => (document.querySelector('.gdone') || {}).innerText || '');
-    rec('가입: 보낸 값(부서·이름·PIN) · 승인 대기 안내', sent.length === 1 && sent[0].dept_code === 'HK' && sent[0].name === '홍 길동' && sent[0].pin === '135790' && /가입 신청을 보냈습니다/.test(done) && /승인하면/.test(done), `${JSON.stringify(sent[0] || {}).replace(/"pin":"\d+"/, '"pin":"******"')} · ${done.replace(/\s+/g, ' ').slice(0, 60)}`);
+    rec('가입: 보낸 값(부서·담당 동·이름·PIN) · 승인 대기 안내', sent.length === 1 && sent[0].dept_code === 'HK' && sent[0].home_b === 'main' && sent[0].name === '홍 길동' && sent[0].pin === '135790' && /가입 신청을 보냈습니다/.test(done) && /승인하면/.test(done), `${JSON.stringify(sent[0] || {}).replace(/"pin":"\d+"/, '"pin":"******"')} · ${done.replace(/\s+/g, ' ').slice(0, 60)}`);
     await page.click('#gSuDone'); await page.waitForTimeout(250);
     const back = await page.evaluate(() => ({ id: (document.getElementById('gId') || {}).value, m: document.querySelector('#gate .gmsg').textContent }));
     // 승인 전 로그인 → 서버가 거절(승인 대기) → 그대로 안내

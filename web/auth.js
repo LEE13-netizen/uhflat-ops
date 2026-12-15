@@ -41,6 +41,7 @@
     "공용 기기는 사용 후 잠금을 눌러 주십시오.": "On a shared device, press Lock when you finish.",
     "← 부서 다시 고르기": "← Choose department again", "이름": "Name", "예: 홍길동": "e.g. your name", "이름(아이디)": "Name (login ID)", "이름(실명)": "Name (real name)", "실명 예: 홍길동": "Your real name",
     "이름을 적고 PIN 6자리를 누르십시오": "Type your name, then enter your 6-digit PIN", "PIN 6자리를 누르십시오": "Enter your 6-digit PIN", "이름을 적어 주십시오": "Please type your name",
+    "담당 동": "Your building", "본관": "Main", "신관": "New wing", "담당 동을 골라 주십시오(이 동 방만 누를 수 있습니다)": "Choose your building (you can only work on rooms in it)",   // 2026-12-12 0061 가입 때 담당 동
     "처음이신가요?": "First time here?", "가입 신청": "Sign up", "부서 공용 PIN으로 들어가기": "Use the department shared PIN", "SYSTEM OWNER 공용 PIN으로 들어가기": "Use the SYSTEM OWNER shared PIN", "(병행 기간)": "(transition period)",
     "가입 신청을 보냈습니다": "Sign-up request sent", "로그인 화면으로": "Back to login", "← 로그인으로": "← Back to login", "다음": "Next",
     "이름을 적고 다음을 누르십시오": "Type your name and press Next", "사용할 PIN 6자리를 누르십시오": "Choose a 6-digit PIN", "같은 PIN을 한 번 더 누르십시오": "Enter the same PIN again",

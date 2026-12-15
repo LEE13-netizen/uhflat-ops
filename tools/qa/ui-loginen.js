@@ -69,6 +69,7 @@ const lang = page => page.evaluate(() => localStorage.getItem('opsFrameUi:lang')
     await page.click('#gSignup'); await page.waitForTimeout(250);
     const s0 = await page.evaluate(() => ({ h: document.querySelector('.gsuh').textContent.replace(/\s+/g, ' ').trim(), m: document.querySelector('#gate .gmsg').textContent, next: document.querySelector('.gnext').textContent, back: document.getElementById('gSuBack').textContent.trim() }));
     const hs0 = await hangul(page);
+    if (await page.locator('[data-subld]').count()) { await page.click('[data-subld]'); await page.waitForTimeout(200); }   // 2026-12-12 0061: 키핑은 가입 때 담당 동을 고름
     await page.fill('#gSuName', '마리아'); await page.click('.gnext'); await page.waitForTimeout(250);
     await keys(page, '123456'); const sm1 = await gmsg(page);
     await keys(page, '135790'); await keys(page, '135791'); const sm2 = await gmsg(page);

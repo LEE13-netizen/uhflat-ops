@@ -96,6 +96,7 @@ details.opt{margin-top:var(--sp-3)}
 /* WINGS 대조(시안 tools/mock/대조결과-시안.png, 대표 결정 138 = 가) */
 .rcbase{color:var(--muted);font-size:var(--fs-sub);margin:0 0 var(--sp-2)}
 .verdict small{display:block;font-size:var(--fs-sub);font-weight:600;margin-top:2px}
+.verdict:has(small){flex-wrap:wrap}.verdict small{flex-basis:100%}   /* 2026-12-15: 휴대폰에서 제목 · 설명이 옆으로 끼던 것 → 설명은 아래 줄 */
 .rcg{font-size:var(--fs-sub);color:var(--muted);margin:var(--sp-4) 0 var(--sp-2);font-weight:700;display:flex;align-items:center;gap:var(--sp-2)}
 .rcg::after{content:"";flex:1;border-top:1px solid var(--line)}
 .rcl{list-style:none;margin:0;padding:0;display:grid;gap:var(--sp-2)}
@@ -153,6 +154,15 @@ details.opt{margin-top:var(--sp-3)}
     <p class="sub" id="rcHelp" style="margin-top:var(--sp-3)"></p>
   </section>
 
+  <!-- 2026-12-15 대표 지적 "DB 명단 정리하는 프로그램이 사라졌네?": 윙스만 올리면 대조만 보이고 16열 명단(날짜별 투숙객 명단)은 예약표를 함께 올려야 만들어진다(결정 132).
+       그 다음 할 일을 카드로 보이고, 예약표를 나중에 더 올려도 윙스를 다시 고르지 않게 한다(기능 · 계산 그대로, 화면만) -->
+  <section class="card" id="needCard" hidden>
+    <h2>16열 DB 명단 만들기</h2>
+    <p class="sub" style="margin:0 0 var(--sp-3)">날짜별 투숙객 명단(서초 DB 16열 · 본관 · 신관)은 <b>예약표 파일</b>(본관 · 신관 연도 시트)이 더 있어야 만듭니다 — 국적 · 연락처를 예약표 메모에서 가져오기 때문입니다. 올린 윙스 파일은 그대로 둡니다.</p>
+    <label class="btn main" for="pick2">예약표 파일 더 올리기</label>
+    <input type="file" id="pick2" class="sr" multiple accept=".xlsx,.xls">
+  </section>
+
   <section class="card" id="resCard" hidden>
     <h2>변환 결과</h2>
     <div id="verdict"></div>
@@ -185,11 +195,13 @@ details.opt{margin-top:var(--sp-3)}
   drop.addEventListener("drop", e => take(Array.from((e.dataTransfer && e.dataTransfer.files) || [])));
   const showErr = list => { $("errs").innerHTML = list.map(m => `<div class="err">! ${esc(m)}</div>`).join(""); steps(0, "파일 다시 올리기(위 빨간 줄 확인)"); };
 
-  async function take(list) {
+  async function take(list, keep) {
     if (!list.length) return;
     const S = await SettleStore.ready(); if (S.mode === "nologin") return;
-    $("errs").innerHTML = ""; $("pw").innerHTML = ""; $("resCard").hidden = true; $("rcCard").hidden = true; st.rc = null; $("files").innerHTML = '<li><span class="k">파일 읽는 중… (큰 예약표는 수십 초 걸릴 수 있습니다)</span></li>';
-    st.files = []; st.lines = []; st.wings = st.mats = st.out = null;
+    keep = !!(keep && st.wings);   // 예약표만 더 올림: 윙스 · 대조 결과는 그대로
+    $("errs").innerHTML = ""; $("pw").innerHTML = ""; $("resCard").hidden = true; $("needCard").hidden = true; if (!keep) { $("rcCard").hidden = true; st.rc = null; } $("files").innerHTML = '<li><span class="k">파일 읽는 중… (큰 예약표는 수십 초 걸릴 수 있습니다)</span></li>';
+    if (keep) { st.files = st.files.filter(f => f.kind === "sdb"); st.lines = st.lines.filter(l => l.wings); st.mats = st.out = null; }
+    else { st.files = []; st.lines = []; st.wings = st.mats = st.out = null; }
     const rows = [];
     for (const f of list) {
       try {
@@ -200,15 +212,15 @@ details.opt{margin-top:var(--sp-3)}
         rows.push(Object.assign({ f, sha, bytes }, SettleDb.kindOf(bytes)));
       } catch (e) { rows.push({ f, kind: "bad", msg: "읽지 못했습니다" }); }
     }
-    await place(rows);
+    await place(rows, keep);
   }
-  async function place(rows) {
+  async function place(rows, keep) {
     const out = st.lines;
     for (const x of rows) {
       if (x.done) continue;
       if (x.enc) { if (!x.asked) { x.asked = true; askPw(x, rows); } continue; }
       x.done = true;
-      if (x.kind === "wings") { st.wings = x.w; st.files.push({ kind: "sdb", name: x.f.name, sha256: x.sha, rows: x.w.rows.length }); out.push({ name: x.f.name, txt: `윙스 ${x.w.rows.length}건${x.w.isSeocho ? "" : " — 서초 프로퍼티가 아닌 것으로 보입니다(속초 파일 등). 확인해 주세요"}`, bad: !x.w.isSeocho }); }
+      if (x.kind === "wings") { st.wings = x.w; st.files.push({ kind: "sdb", name: x.f.name, sha256: x.sha, rows: x.w.rows.length }); out.push({ wings: true, name: x.f.name, txt: `윙스 ${x.w.rows.length}건${x.w.isSeocho ? "" : " — 서초 프로퍼티가 아닌 것으로 보입니다(속초 파일 등). 확인해 주세요"}`, bad: !x.w.isSeocho }); }
       else if (x.kind === "sheet") { const r = SettleDb.readSheet(x.bytes, x); if (r.error) out.push({ name: x.f.name, txt: r.error, bad: true }); else { st.mats = r.mats; st.files.push({ kind: "sheet", name: x.f.name, sha256: x.sha, rows: 0 }); out.push({ name: x.f.name, txt: "예약표 " + r.label }); } }
       else out.push({ name: x.f.name, txt: SettleDb.maskLong(x.msg) || "윙스 전체 고객 목록이나 예약표가 아닙니다", bad: true });
       x.bytes = null;   // 원본 바이트는 바로 놓아 준다
@@ -218,10 +230,11 @@ details.opt{margin-top:var(--sp-3)}
     if (rows.some(x => x.enc)) return;
     if (!st.wings) { showErr(["윙스 전체 고객 목록 파일이 필요합니다 — 예약표만으로는 대조 · 변환을 할 수 없습니다."]); return; }
     $("errs").innerHTML = "";
-    await recon();                // 대조는 윙스만으로(132 = 가 · 목록 기준 자동 검수)
+    if (!(keep && st.rc)) await recon();   // 대조는 윙스만으로(132 = 가 · 목록 기준 자동 검수). 예약표만 더 올렸으면 대조는 다시 하지 않음
     if (st.mats) await run();     // 16열 변환은 예약표 파일이 있을 때만(국적 · 연락처가 예약표 메모에서 옴)
-    else steps(1, "윙스 올림", st.rc && st.rc.left ? `불일치 ${st.rc.left}건 — 예약표 고치고 [확인함]` : "✓ 대조 끝", "(16열 파일이 필요하면) 예약표 파일도 함께 올리기");
+    else { $("needCard").hidden = false; steps(1, "윙스 올림", st.rc && st.rc.left ? `불일치 ${st.rc.left}건 — 예약표 고치고 [확인함]` : "✓ 대조 끝", "(16열 파일이 필요하면) 예약표 파일도 함께 올리기"); }
   }
+  $("pick2").addEventListener("change", e => { take(Array.from(e.target.files || []), true); e.target.value = ""; });
   // 비밀번호: 입력 칸에서만 쓰고 저장 · 기록하지 않는다(브라우저가 기억하지 않게 autocomplete off)
   function askPw(x, rows) {
     const box = document.createElement("div"); box.className = "pwbox";

@@ -151,6 +151,11 @@ const cg = cardMemos.map(m => CT.guestOf(m));
 ok(cg.every(g => !/4111|5500|3782|737|12\/29/.test(JSON.stringify(g))) && cg[0].phones[0] === '01012345678' && cg[2].phones[0] === '01098765432' && cg[3].phones.length === 0 && cg[4].resNo === 'AG12345' && cg[0].resNo === '' && cg[1].resNo === '',
   '카드번호 꼴 · 유효기간 · CVC는 예약번호 · 연락처에 안 나옴 · 휴대폰과 일반 예약번호는 그대로: ' + JSON.stringify(cg));
 ok(CT.guestOf('예약번호: 72012345678901\n010-1111-2222').resNo === '72012345678901', '13~14자리 일반 예약번호(Luhn 아님)는 그대로');
+// 2026-12-16(diagMemos "#4 #4 #4 #4" 꼴): 4자리씩 띄어 쓴 카드번호 꼴이 예약번호 모양(여기어때 · 야놀자 날짜형)과 겹쳐도 연락처 · 청소표 연락처 칸에 안 나옴. 가짜 숫자
+{ const fakes = ['2612 152345 67890', '2612 1534 5678 9012', '2612-1534-5678-9012'];
+  const cs = fakes.map(f => CT.contactOf('연락처: ' + f)), gs = fakes.map(f => CT.guestOf('연락처: ' + f + '\n예약 번호\n123456789'));
+  ok(cs.every(c => !c.phones.length && !c.cell) && gs.every(g => !g.phones.length && g.resNo === '123456789'), '4자리씩 띄어 쓴 카드번호 꼴은 예약번호 모양과 겹쳐도 연락처 · 청소표 연락처 칸에 안 나옴: ' + JSON.stringify(cs.map(c => c.cell)));
+  ok(CT.contactOf('예약번호: 2612152345678901 연락처 010-1234-5678').phones[0] === '010-1234-5678', '띄어 쓰지 않은 날짜형 예약번호 옆 휴대폰은 그대로'); }
 const w5 = JSON.parse(JSON.stringify(wire)), c5 = w5.stays.main.rooms['201'].cells['2026-12-05']; c5.g.resNo = '4111111111111111';
 ok(CORE.clean(w5.stays).main.rooms['201'].cells['2026-12-05'].g.resNo === '' && CORE.cardLike('4111 1111 1111 1111') && !CORE.cardLike('01012345678'), '서버 검사: 예약번호가 카드번호 꼴이면 버림(결과 전체는 받음)');
 const cardWb = { SheetNames: ['2026(본관)'], Sheets: { '2026(본관)': build('2026(본관)', [{ dong: 'A', no: 301, stays: [{ s: '2026-12-08', n: 3, name: '김가짜', res: '4111-1111-1111-1111', ph: '010-2222-3333' }] }]) } };

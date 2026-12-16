@@ -995,7 +995,10 @@ if (yy >= yNow - 3 && yy <= yNow + 1 && mm >= 1 && mm <= 12 && dd >= 1 && dd <= 
 }
 return "";
 }
-const noCard = t => String(t).replace(CARD_RUN, m => cardLike(m) && !resNoKnown(m) ? " " : m);
+// 2026-12-16(diagMemos: 메모에 "#4 #4 #4 #4" 꼴 줄): 4자리씩 띄어 쓴 13~19자리는 예약번호 모양과 겹쳐도 카드로 본다(플랫폼 예약번호는 이렇게 쓰지 않음 —
+//   여기어때 모양은 끝 고정이 없어 23~27로 시작하는 카드번호를 예약번호로 볼 수 있었음)
+const cardGrouped = v => { const g = String(v).trim().split(/[ -]+/), d = String(v).replace(/\D/g, ""); return g.length >= 3 && g[0].length === 4 && d.length >= 13 && d.length <= 19; };
+const noCard = t => String(t).replace(CARD_RUN, m => cardLike(m) && (cardGrouped(m) || !resNoKnown(m)) ? " " : m);
 function guestOf(cm) {
 const out = { name: "", resNo: "", phones: [] };
 if (!cm) return out;
@@ -1030,7 +1033,7 @@ const PH_LB = /(연락처|연락|전화|휴대폰|핸드폰|phone|(?<![a-z])tel(
 function contactOf(cm) {
 const out = { phones: [], via: "", dom: 0, intl: 0, ids: 0, emails: 0, idList: [], emailList: [], cell: "", cellVia: "", kind: "none" };
 if (!cm) return out;
-const t = String(cm).replace(CARD_RUN, (x, at, all) => cardLike(x) && !resNoKnown(x) && !/^0/.test(x) && all[at - 1] !== "+" ? " " : x), rn = guestOf(cm).resNo.replace(/\D/g, ""), seen = [];   // 카드 거르기 + 예외: 0 · "+"로 시작하는 국제 번호(카드번호는 0으로 시작하지 않음)
+const t = String(cm).replace(CARD_RUN, (x, at, all) => cardLike(x) && (cardGrouped(x) || !resNoKnown(x)) && !/^0/.test(x) && all[at - 1] !== "+" ? " " : x), rn = guestOf(cm).resNo.replace(/\D/g, ""), seen = [];   // 카드 거르기 + 예외: 0 · "+"로 시작하는 국제 번호(카드번호는 0으로 시작하지 않음)
 const add = (d, show, k) => { if (seen.indexOf(d) >= 0 || out.phones.length >= 2) return; seen.push(d); out.phones.push(show); out[k]++; };
 t.split(/\r?\n/).forEach(l => {
 l = l.trim(); if (!l) return;

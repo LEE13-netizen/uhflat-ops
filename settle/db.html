@@ -234,7 +234,7 @@ details.opt{margin-top:var(--sp-3)}
     if (!list.length) return;
     const S = await SettleStore.ready(); if (S.mode === "nologin") return;
     keep = !!(keep && st.wings);   // 예약표만 더 올림: 윙스 · 대조 결과는 그대로
-    $("errs").innerHTML = ""; $("pw").innerHTML = ""; $("resCard").hidden = true; $("needCard").hidden = true; $("dateCard").hidden = true; st.dsel = st.dfil = ""; st.issOpen = false; st.master = undefined; if (!keep) st.rcOpen = false; if (!keep) { $("rcCard").hidden = true; st.rc = null; } $("files").innerHTML = '<li><span class="k">파일 읽는 중… (큰 예약표는 수십 초 걸릴 수 있습니다)</span></li>';
+    $("errs").innerHTML = ""; $("pw").innerHTML = ""; $("resCard").hidden = true; $("needCard").hidden = true; $("dateCard").hidden = true; st.dsel = st.dfil = ""; st.issOpen = false; st.master = undefined; st.contacts = undefined; if (!keep) st.rcOpen = false; if (!keep) { $("rcCard").hidden = true; st.rc = null; } $("files").innerHTML = '<li><span class="k">파일 읽는 중… (큰 예약표는 수십 초 걸릴 수 있습니다)</span></li>';
     if (keep) { st.files = st.files.filter(f => f.kind === "sdb"); st.lines = st.lines.filter(l => l.wings); st.mats = st.out = null; }
     else { st.files = []; st.lines = []; st.wings = st.mats = st.out = null; }
     const rows = [];
@@ -433,17 +433,28 @@ details.opt{margin-top:var(--sp-3)}
   async function run() {
     const opts = { tripLabel: $("optTrip").value, airbnbLabel: $("optAirbnb").value, seoulDefault: true };
     if (!st.mats && st.master === undefined) { const S = await SettleStore.ready(); st.master = await S.api.opsGet("property", "main").catch(() => null); }   // OPS 객실 정보(예약표 연동이 저장) — 객실타입 · 인원
-    try { st.out = st.mats ? SettleDb.convert(st.wings, st.mats, opts) : SettleDb.convertNoSheet(st.wings, st.master, opts); }
+    if (!st.mats && st.contacts === undefined) st.contacts = await loadContacts();   // 윙스 한 번 올리면 한 번만 부름(조회 기록 1줄 — 결정 258)
+    try { st.out = st.mats ? SettleDb.convert(st.wings, st.mats, opts) : SettleDb.convertNoSheet(st.wings, st.master, opts, st.contacts); }
     catch (e) { console.error("[DB 변환] 변환 오류"); showErr(["변환 중 오류가 났습니다 — 같은 파일을 na/ 야간 검수의 DB 변환으로 확인해 주세요."]); return; }
     draw(SettleDb.view(st.out));
     await save(await SettleStore.ready());
+  }
+  // [결정 258 · DB 규칙 0071] 윙스 입실일 범위의 OPS 손님 연락처를 한 번에 읽음. 볼 권한이 없거나(공용 PIN · 서약 전 등) 함수가 아직 없으면 객실번호 그대로 + 이유 한 줄
+  async function loadContacts() {
+    const cis = st.wings.rows.map(w => w.ci).filter(Boolean).sort(); if (!cis.length) return { err: "입실일 없음" };
+    const from = cis[0], to = cis[cis.length - 1];
+    if ((Date.parse(to) - Date.parse(from)) / 864e5 > 366) return { err: "입실일이 1년 넘게 퍼져 있음" };
+    try { const S = await SettleStore.ready(); if (S.mode === "nologin") return { err: "로그인 필요" }; return await S.api.guestContacts(from, to); }
+    catch (e) { return { err: String((e && e.message) || "읽기 실패").slice(0, 80) }; }
   }
   ["optTrip", "optAirbnb"].forEach(id => $(id).addEventListener("change", () => { if (st.wings) run(); }));
   function draw(v) {
     $("resCard").hidden = false; setTimeout(drawDate, 0);
     $("needCard").hidden = !v.noSheet;
     const fn = $("fillNote"); fn.hidden = !v.noSheet;
-    if (v.noSheet) fn.textContent = `빈 칸: 연락처(객실번호로 채움) · 국적(윙스 국적, 없으면 KOR)${v.masterRooms ? "" : " · 객실타입 · 인원(OPS 객실 정보 없음)"} — 시트에서 직접 고치거나 아래 [예약표 파일 더 올리기]`;
+    if (v.noSheet) { const c = v.contacts || {}, got = c.filled || 0;
+      const ct = got ? `연락처: OPS 손님 목록 ${got}건, 나머지는 객실번호로 채움` : `빈 칸: 연락처(객실번호로 채움${c.err ? " — " + c.err : ""})`;
+      fn.textContent = `${ct} · 국적(윙스 국적, 없으면 KOR)${v.masterRooms ? "" : " · 객실타입 · 인원(OPS 객실 정보 없음)"} — 시트에서 직접 고치거나 아래 [예약표 파일 더 올리기]`; }
     const okAll = v.tiles.every(t => t.rows === t.wings);
     st.okAll = okAll; st.issN = v.issues.length; stepsNow();
     $("verdict").innerHTML = !v.issues.length && okAll ? '<div class="verdict ok">✓ 변환 완료 — 확인 필요 없음</div>' : `<div class="verdict ${okAll ? "wait" : "bad"}">! ${okAll ? "변환 완료 — 확인 필요 " + v.issues.length + "건" : "윙스 건수와 행 수가 다릅니다"}</div>`;

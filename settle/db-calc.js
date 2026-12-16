@@ -49,7 +49,21 @@
       if (!b || !r.no) return; const tl = String(r.sheetType || r.type || "").trim(); out[b].rooms[String(+r.no || r.no)] = { typeLabel: tl, cap: D().capOf(tl) }; n++; });
     return { mats: out, n };
   }
-  function convertNoSheet(wings, master, opts) {
+  // [2026-12-17 결정 258 · DB 규칙 0071] OPS 손님 목록 연락처(guest_contacts 결과)로 16열 연락처 칸을 채운다 — 같은 동 · 호수 · 입실일, 예약번호가 양쪽에 있으면 같아야 함.
+  //   못 찾은 줄은 지금처럼 객실번호. 번호는 화면 글자에는 넣지 않는다(내려받기 · 행 복사에만, 정산 재설계 결정 ④ 그대로)
+  const fmtPhone = p => { const s = String(p || ""); if (/^01\d{9}$/.test(s)) return `${s.slice(0, 3)}-${s.slice(3, 7)}-${s.slice(7)}`; if (/^0\d{9}$/.test(s)) return `${s.slice(0, 3)}-${s.slice(3, 6)}-${s.slice(6)}`; return s; };
+  const keyOf = t => String(t || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+  function fillContacts(out, list) {
+    const map = new Map(); let n = 0;
+    (list || []).forEach(g => { const s = String(g.room || ""), i = s.lastIndexOf("-"), b = s.slice(0, i), no = s.slice(i + 1); if (i < 0 || !g.phone1) return; map.set(b + "|" + String(+no || no) + "|" + g.ci, g); });
+    ["main", "annex"].forEach(b => { const S = out.r.stats[b];
+      out.r.res[b].forEach(x => { const w = x.w || {}, g = map.get(b + "|" + String(+w.room || w.room) + "|" + w.ci); if (!g) return;
+        const wk = keyOf(w.resNo); if (g.resKey && wk && g.resKey !== wk) return;
+        const old = x.src.contact; x.row[14] = fmtPhone(g.phone1); x.src.contact = "휴대폰"; n++;
+        S["연락처:" + old] = Math.max(0, (S["연락처:" + old] || 0) - 1); S["연락처:휴대폰"] = (S["연락처:휴대폰"] || 0) + 1; }); });
+    return n;
+  }
+  function convertNoSheet(wings, master, opts, contacts) {
     const m = matsFromMaster(master), out = convert(wings, m.mats, opts), r = out.r;
     const NO_ROOM = "예약표에 이 호수가 없음", NO_CM = "코멘트 없음";
     r.issues = r.issues.filter(i => !String(i.text).includes(NO_CM)).map(i => String(i.text).startsWith(NO_ROOM) ? Object.assign({}, i, { text: m.n ? "OPS 객실 정보에 이 호수가 없음 — 객실타입 · 인원 비움(예약표 연동 확인)" : "OPS 객실 정보를 읽지 못함 — 객실타입 · 인원 비움" }) : i);
@@ -63,6 +77,7 @@
       });
     });
     out.noSheet = true; out.masterRooms = m.n;
+    out.contacts = contacts && contacts.rows ? { filled: fillContacts(out, contacts.rows) } : { err: (contacts && contacts.err) || "" };
     return out;
   }
   // 화면에 보일 것(이름 · 연락처 없음)
@@ -72,7 +87,7 @@
       phone: g(b, "연락처:휴대폰"), msg: g(b, "연락처:메신저"), room: g(b, "연락처:객실번호") + g(b, "연락처:객실번호(종류 불명 번호 있음)"),
       natSheet: g(b, "국적:예약표"), natWings: g(b, "국적:윙스"), natDef: g(b, "국적:KOR 기본값"), natWarn: g(b, "국적:KOR 기본값인데 윙스는 외국"), cardLines: g(b, "카드번호 줄 제외") }));
     const issues = out.r.issues.map(i => ({ b: BN[i.b] || "", room: (i.w && i.w.wingsRoom) || "", ci: (i.w && i.w.ci) || "", res: last4(i.w && i.w.resNo), text: maskLong(i.text) }));
-    return { tiles, issues, cardFix: out.cardFix, noSheet: !!out.noSheet, masterRooms: out.masterRooms || 0 };
+    return { tiles, issues, cardFix: out.cardFix, noSheet: !!out.noSheet, masterRooms: out.masterRooms || 0, contacts: out.contacts || null };
   }
   // 내려받기 파일(na/ sdbXlsx와 같은 모양: 본관 · 신관 DB 시트 + 확인 필요)
   function xlsx(out) {

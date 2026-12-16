@@ -102,6 +102,23 @@ const NAME = ['HongSecretGuest', 'KimSecretGuest'], PHONE = ['010-2345-6789', '0
     const want = myCopy.main.split('\n').filter(l => l.startsWith(dsel + '\t')).join('\n');
     rec('날짜별 명단: [이 날짜 본관 행 복사] = 전체 복사 중 그 체크인 날짜 줄만(16열 그대로)', !!dsel && dc === want, JSON.stringify({ dsel, got: dc.split('\n').filter(Boolean).length, want: want.split('\n').filter(Boolean).length }));
     await p2.close(); }
+  // [2026-12-17 결정 258 · DB 규칙 0071] 윙스만 올려도 연락처 칸 = OPS 손님 목록 연락처(같은 동 · 호수 · 입실일 · 예약번호). 따로 창(c3)에서 — 가짜 연락처를 이 기기 저장에 넣으므로 아래 개인정보 시험과 섞지 않음
+  { const c3 = await b.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
+    await libs(c3); await c3.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net/, r => r.abort());
+    await c3.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://127.0.0.1:8765' });
+    const p3 = await c3.newPage(); const l3 = []; p3.on('console', m => l3.push(m.text()));
+    await p3.goto(BASE + 'settle/db.html?grade=detail'); await p3.waitForTimeout(800);
+    await p3.evaluate(P => localStorage.setItem('opsSettleLocal:guestContacts', JSON.stringify({ rows: [
+      { room: 'main-1201', ci: '2026-12-01', resKey: 'R12345678', phone1: P }, { room: 'annex-101', ci: '2026-12-02', resKey: 'X99999999', phone1: '01099998888' }] })), PHONE[1]);
+    await p3.evaluate(async f => { await window.__settleDbTake([new File([new Uint8Array(f[1])], f[0])]); }, files[0]); await p3.waitForTimeout(1200);
+    const cp = {}; for (const bb of ['main', 'annex']) { await p3.click(`[data-copy="${bb}"]`); await p3.waitForTimeout(300); cp[bb] = await p3.evaluate(() => navigator.clipboard.readText()); }
+    const v3 = await p3.evaluate(() => ({ note: document.getElementById('fillNote').textContent, body: document.body.innerText, tile: [...document.querySelectorAll('#grid > div > b')].map(x => x.textContent.trim()) }));
+    const row1201 = cp.main.split('\n').find(l => l.includes(NAME[0])) || '', rowAn = cp.annex.split('\n')[0] || '';
+    rec('(결정 258) 윙스만: 연락처 칸 = OPS 손님 목록 번호(본관 1201 → 010-2345-6789), 예약번호가 다른 줄은 채우지 않고 객실번호, 안내 "OPS 손님 목록 1건"',
+      row1201.split('\t')[14] === PHONE[0] && rowAn.split('\t')[14] !== '010-9999-8888' && /OPS 손님 목록 1건/.test(v3.note) && v3.tile[1] === '1 / 0 / 1',
+      JSON.stringify({ c: row1201.split('\t')[14], an: rowAn.split('\t')[14] === '010-9999-8888', note: v3.note.slice(0, 40), tile: v3.tile[1] }));
+    rec('(결정 258) 연락처 번호는 화면 글자 · console에 없음(행 복사 · 내려받기에만)', !PHONE.some(x => v3.body.includes(x)) && !l3.join('\n').includes(PHONE[1]) && !v3.body.includes('01099998888'), '없음');
+    await c3.close(); }
   const [dl] = await Promise.all([pg.waitForEvent('download'), pg.click('#dl')]);
   const dlPath = path.join(W, 'shots', 'db-out.xlsx'); await dl.saveAs(dlPath);
   const dlText = await pg.evaluate(bytes => { const wb = XLSX.read(new Uint8Array(bytes), { type: 'array' }); return wb.SheetNames.map(n => XLSX.utils.sheet_to_csv(wb.Sheets[n])).join('\n'); }, Array.from(fs.readFileSync(dlPath)));

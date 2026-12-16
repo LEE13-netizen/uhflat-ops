@@ -62,7 +62,10 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
   rec('⑧-2 판에서는 멈춤 경고 한 번만(맨 위) · "n분 전" 줄 없음', dupN === 1 && noAge, `멈춤 줄 ${dupN} · n분 전 없음 ${noAge}`);
   await go('work');
   await p.evaluate(() => { document.querySelectorAll('details[data-fold]').forEach(d => d.open = true); }); await p.waitForTimeout(300);
-  const fo = await p.evaluate(() => ({ add: !!document.getElementById('addStay'), note: [...document.querySelectorAll('#view .resvonly')].map(e => e.textContent.trim()), rc: !!document.querySelector('[data-rc="save"]') }));
+  const fo = await p.evaluate(() => ({ note: [...document.querySelectorAll('#view .resvonly')].map(e => e.textContent.trim()), rc: !!document.querySelector('[data-rc="save"]') }));
+  await go('svc');   // 예약 추가 칸(frontTools)은 「청소 · 재실」 화면에 있다
+  Object.assign(fo, await p.evaluate(() => ({ add: !!document.getElementById('addStay'), note2: [...document.querySelectorAll('#view .resvonly')].map(e => e.textContent.trim()) })));
+  fo.note = fo.note.concat(fo.note2);
   rec('⑨ 프론트 도구: 예약 추가 칸 없음 · "새 예약 · 워크인 · 연장은 예약표에" 안내 · 룸체인지 칸에 "객실 변경은 예약표에서" 안내(룸체인지 업무 등록 단추는 그대로)', !fo.add && fo.note.some(t => /예약표에 적으면/.test(t)) && fo.note.some(t => /객실 변경은 예약표에서/.test(t)) && fo.rc, JSON.stringify(fo));
   await go('board');
   await p.evaluate(() => { const e = document.querySelector('.rt[data-room]'); if (e) e.click(); }); await p.waitForTimeout(600);

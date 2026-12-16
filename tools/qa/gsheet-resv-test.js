@@ -151,6 +151,11 @@ const cg = cardMemos.map(m => CT.guestOf(m));
 ok(cg.every(g => !/4111|5500|3782|737|12\/29/.test(JSON.stringify(g))) && cg[0].phones[0] === '01012345678' && cg[2].phones[0] === '01098765432' && cg[3].phones.length === 0 && cg[4].resNo === 'AG12345' && cg[0].resNo === '' && cg[1].resNo === '',
   '카드번호 꼴 · 유효기간 · CVC는 예약번호 · 연락처에 안 나옴 · 휴대폰과 일반 예약번호는 그대로: ' + JSON.stringify(cg));
 ok(CT.guestOf('예약번호: 72012345678901\n010-1111-2222').resNo === '72012345678901', '13~14자리 일반 예약번호(Luhn 아님)는 그대로');
+// 2026-12-16(diagMemos "#4 #4 #4 #4" 꼴): 4자리씩 띄어 쓴 카드번호 꼴이 예약번호 모양(여기어때 · 야놀자 날짜형)과 겹쳐도 연락처 · 청소표 연락처 칸에 안 나옴. 가짜 숫자
+{ const fakes = ['2612 152345 67890', '2612 1534 5678 9012', '2612-1534-5678-9012'];
+  const cs = fakes.map(f => CT.contactOf('연락처: ' + f)), gs = fakes.map(f => CT.guestOf('연락처: ' + f + '\n예약 번호\n123456789'));
+  ok(cs.every(c => !c.phones.length && !c.cell) && gs.every(g => !g.phones.length && g.resNo === '123456789'), '4자리씩 띄어 쓴 카드번호 꼴은 예약번호 모양과 겹쳐도 연락처 · 청소표 연락처 칸에 안 나옴: ' + JSON.stringify(cs.map(c => c.cell)));
+  ok(CT.contactOf('예약번호: 2612152345678901 연락처 010-1234-5678').phones[0] === '010-1234-5678', '띄어 쓰지 않은 날짜형 예약번호 옆 휴대폰은 그대로'); }
 const w5 = JSON.parse(JSON.stringify(wire)), c5 = w5.stays.main.rooms['201'].cells['2026-12-05']; c5.g.resNo = '4111111111111111';
 ok(CORE.clean(w5.stays).main.rooms['201'].cells['2026-12-05'].g.resNo === '' && CORE.cardLike('4111 1111 1111 1111') && !CORE.cardLike('01012345678'), '서버 검사: 예약번호가 카드번호 꼴이면 버림(결과 전체는 받음)');
 const cardWb = { SheetNames: ['2026(본관)'], Sheets: { '2026(본관)': build('2026(본관)', [{ dong: 'A', no: 301, stays: [{ s: '2026-12-08', n: 3, name: '김가짜', res: '4111-1111-1111-1111', ph: '010-2222-3333' }] }]) } };
@@ -227,5 +232,19 @@ ok(['/^(\\d\\d)(\\d\\d)(\\d\\d)(\\d\\d)(\\d\\d)\\d{6}$/', '/^(\\d\\d)(\\d\\d)(\\
   r = C('카톡 010-1234-5678'); ok(r.cellVia === '카톡', '메모에 메신저 낱말이 있으면 그것(카톡) 그대로: ' + r.cellVia);
   r = C('Email: fake@example.com'); ok(r.cellVia === '이메일', '이메일만 → 이메일 그대로');
   ok(C('라인으로 연락 부탁').idList.length === 0 && C('LINE ID: ID').idList.length === 0, '191: "라인으로" · 아이디 자리에 ID 글자만 있는 것은 아이디로 보지 않음'); }
+// 2026-12-16 diagMemos 못 찾음 81건(직원이 손으로 적은 메모): 「플랫폼 - 직원」 줄 뒤 이름 · 플랫폼 모양 예약번호. 이름 · 숫자는 가짜, 모양만 로그를 따름
+{ const G = m => CT.guestOf(m);
+  const cases = [
+    ['12/16 체크인함\n카톡: 가나다\n2026 123456 123456\n익스피디아 - 직원갑\nFAKEFIRST FAKELAST\nmore', 'FAKEFIRST FAKELAST', ''],
+    ['12/16 체크인함\n1234-123456-12345\n010-1234-5678\n트립 - 직원갑\nDOE/JOHN, DOE/JANE MARY\nabc1234567.89', 'DOE/JOHN', ''],
+    ['트립 - 직원갑\n1234567890123456\n12/16\n추가 1박2\n위챗: abcdef(123\n요청 사항\nLI/WEI', 'LI/WEI', '1234567890123456'],
+    ['연박1\n01012345678\n4111 1111 1111 1111\n12/16\n야놀자 - 직원갑\n2612161234567890\n홍길동', '홍길동', '2612161234567890'],
+    ['트래블로카 - 직원갑\n1234567890123456\n12/16\n숙박 예약\nAB CDEF GHI JKLMNO (12345678)', 'AB CDEF GHI JKLMNO', '1234567890123456'],
+    ['익스피디아 - 직원갑\n수건 추가\n조식 포함', '', ''],
+    ['익스피디아 - 직원갑\nCity: Seoul\nRoom type: Deluxe', '', ''],
+  ];
+  const got = cases.map(c => { const g = G(c[0]); return [g.name, g.resNo]; });
+  ok(cases.every((c, i) => got[i][0] === c[1] && got[i][1] === c[2]), '손 메모: 「플랫폼 - 직원」 뒤 이름(영문 · 트립 성/이름 · 한글 이름) · 플랫폼 모양 예약번호만, 일반 낱말 · 이름표 줄은 이름 아님: ' + JSON.stringify(got));
+  ok(!/4111/.test(JSON.stringify(cases.map(c => G(c[0])))), '손 메모 안 카드번호 꼴은 어디에도 안 나옴'); }
 console.log(fail ? '예약표 스크립트 해석 시험: 실패 ' + fail : '예약표 스크립트 해석 시험: 통과');
 process.exit(fail ? 1 : 0);

@@ -118,7 +118,7 @@ async function runPull(admin: any, why: string) {
   const inp = await opsInput(admin, pick.date);
   const prop = { data: inp && inp.prop ? inp.prop : null };
   const cf = ROOMS.cleanFrom(learned, ROOMS.bmapOf(prop.data));
-  await dateGuard(admin, learned, cf, pick.date, inp);
+  const dw = await dateGuard(admin, learned, cf, pick.date, inp);
   const patch = AD.patchOf(cf);
   if (AD.fakeNamesOn({ SUPABASE_URL: Deno.env.get("SUPABASE_URL"), OPS_FAKE_NAMES: Deno.env.get("OPS_FAKE_NAMES") })) patch.assign = AD.fakeAssign(patch.assign);
   // 5) 직전 청소표와 비교 → DB 함수 한 번
@@ -127,7 +127,7 @@ async function runPull(admin: any, why: string) {
   const p = CORE.applyPayload(d, { date: pick.date, fileId: f.id, fileName: f.name, modified: f.modifiedTime, ms: Date.now() - t0, why });
   const { data: res, error } = await admin.rpc("gsheet_apply_clean", { p });
   if (error) throw new SyncError("db", "저장 실패(" + (error.code || "") + ")");
-  return Object.assign({ status: d.changed ? "ok" : "nochange", why }, res || {});
+  return Object.assign({ status: d.changed ? "ok" : "nochange", why }, res || {}, await markWarn(admin, dw, why));
 }
 
 // ======== 내일 청소표 자동 생성(DB 규칙 0056, 설계 docs/내일청소표-자동생성-설계.md) ========
@@ -251,7 +251,7 @@ async function opsInput(admin: any, date: string) {
 }
 async function dateGuard(admin: any, learned: any, cf: any, date: string, inp: any) {
   const dc = CORE.checkDate(learned, date);
-  if (dc.ok) return;
+  if (dc.ok) return null;
   if (dc.code !== "datediff") throw new SyncError(dc.code, dc.msg);
   let m = null, rs = null;
   try {
@@ -262,6 +262,14 @@ async function dateGuard(admin: any, learned: any, cf: any, date: string, inp: a
   const j = CORE.judgeDateDiff(dc, m, rs, Date.now());
   console.log(JSON.stringify({ guard: "datediff", ok: j.ok, code: j.ok ? j.warn : j.code, n: m && m.n, same: m && m.same, sheet: m && m.sheet, resv: m && m.resv }));
   if (!j.ok) throw new SyncError(j.code, j.msg);
+  return j;   // { ok, warn: "datewarn", pct, msg } — 반영 뒤 화면 노란 줄(DB 규칙 0069)
+}
+// 결정 237 = 가(DB 규칙 0069): 반영 성공(gsheet_apply_clean)은 경고 칸을 비우므로, 날짜 칸이 틀린 채 반영했으면 그 뒤에 경고를 다시 남긴다.
+//   0069가 없는 DB(운영 적용 전)는 'warn'을 거절한다 → 무시하고 지금처럼(서버 기록에만) 간다.
+async function markWarn(admin: any, dw: any, why: string) {
+  if (!dw || !dw.warn) return {};
+  try { await admin.rpc("gsheet_sync_mark", { p: { status: "warn", code: dw.warn, msg: String(dw.msg || "").slice(0, 300), why } }); } catch (_e) { /* 0069 전 */ }
+  return { warn: dw.warn };
 }
 
 async function run(admin: any, b: any, t0: number) {
@@ -292,7 +300,7 @@ async function run(admin: any, b: any, t0: number) {
   const inp = await opsInput(admin, pick.date);
   const prop = { data: inp && inp.prop ? inp.prop : null };
   const cf = ROOMS.cleanFrom(learned, ROOMS.bmapOf(prop.data));
-  await dateGuard(admin, learned, cf, pick.date, inp);
+  const dw = await dateGuard(admin, learned, cf, pick.date, inp);
   const patch = AD.patchOf(cf);
   if (AD.fakeNamesOn({ SUPABASE_URL: Deno.env.get("SUPABASE_URL"), OPS_FAKE_NAMES: Deno.env.get("OPS_FAKE_NAMES") })) patch.assign = AD.fakeAssign(patch.assign);
   // 5) 직전 청소표와 비교 → DB 함수 한 번
@@ -302,7 +310,7 @@ async function run(admin: any, b: any, t0: number) {
   const { data: res, error } = await admin.rpc("gsheet_apply_clean", { p });
   if (error) throw new SyncError("db", "저장 실패(" + (error.code || "") + ")");
   await refPut(admin, learned, prop && prop.data, pick.date);
-  return Object.assign({ status: d.changed ? "ok" : "nochange" }, res || {});
+  return Object.assign({ status: d.changed ? "ok" : "nochange" }, res || {}, await markWarn(admin, dw, "push"));
 }
 
 Deno.serve(async (req) => {

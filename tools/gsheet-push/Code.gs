@@ -995,7 +995,10 @@ if (yy >= yNow - 3 && yy <= yNow + 1 && mm >= 1 && mm <= 12 && dd >= 1 && dd <= 
 }
 return "";
 }
-const noCard = t => String(t).replace(CARD_RUN, m => cardLike(m) && !resNoKnown(m) ? " " : m);
+// 2026-12-16(diagMemos: 메모에 "#4 #4 #4 #4" 꼴 줄): 4자리씩 띄어 쓴 13~19자리는 예약번호 모양과 겹쳐도 카드로 본다(플랫폼 예약번호는 이렇게 쓰지 않음 —
+//   여기어때 모양은 끝 고정이 없어 23~27로 시작하는 카드번호를 예약번호로 볼 수 있었음)
+const cardGrouped = v => { const g = String(v).trim().split(/[ -]+/), d = String(v).replace(/\D/g, ""); return g.length >= 3 && g[0].length === 4 && d.length >= 13 && d.length <= 19; };
+const noCard = t => String(t).replace(CARD_RUN, m => cardLike(m) && (cardGrouped(m) || !resNoKnown(m)) ? " " : m);
 function guestOf(cm) {
 const out = { name: "", resNo: "", phones: [] };
 if (!cm) return out;
@@ -1023,6 +1026,19 @@ const p = l.match(/(?:^|[^\d])(01[016789])[\s-]?(\d{3,4})[\s-]?(\d{4})(?!\d)/);
 if (p && out.phones.length < 2) { const n = p[1] + p[2] + p[3]; if (out.phones.indexOf(n) < 0) out.phones.push(n); }
 });
 if (!out.name && (first || last)) out.name = nm((first + " " + last).trim());
+// 2026-12-16(diagMemos 못 찾음 81건 — 직원이 손으로 적은 메모): 「플랫폼 - 직원」 줄(idKeys와 같은 판단) 뒤 6줄 안에서
+//   이름 = 숫자 · 쌍점 · @ 없는 줄 중 영문 2~4낱말(트립 "성/이름" 포함) 또는 띄어쓰기 없는 한글 2~4자. 예약번호 = 플랫폼 모양에 맞는 줄만(resNoKnown)
+if (!out.name || !out.resNo) {
+const ci = L.findIndex(l => / - /.test(l) && CH_RE.test(l) && l.length <= 30);
+if (ci >= 0) L.slice(ci + 1).filter(Boolean).slice(0, 6).forEach(v0 => {
+const v = v0.replace(/\s*\(\d{4,12}\)\s*$/, "");   // 이름 뒤 "(숫자)" 꼬리는 떼고 본다(트래블로카)
+if (!out.resNo && /^[A-Za-z0-9-]{6,30}$/.test(v0) && /\d/.test(v0) && resNoKnown(v0)) out.resNo = v0;
+if (out.name || /\d|[:：@]/.test(v)) return;
+const w = nm(v.replace(/\t.*/, ""));
+if (!w || !nameKey(w)) return;
+if (/[가-힣]/.test(w) ? /^[가-힣]{2,4}$/.test(w) : /^[A-Za-z][A-Za-z' .\/-]{2,58}$/.test(w)) out.name = w;
+});
+}
 return out;
 }
 const VIA_WORDS = [ [ "왓츠앱", /왓츠앱|whats\s*app/i ], [ "라인", /(?<![가-힣])라인(?!업)|(?<![A-Za-z])(?:LINE|Line)(?![A-Za-z])/ ], [ "위챗", /위챗|we\s*chat|微信/i ], [ "카톡", /카톡|카카오\s*톡|kakao\s*talk/i ], [ "문자", /문자|(?<![A-Za-z])SMS(?![A-Za-z])/ ] ];
@@ -1030,7 +1046,7 @@ const PH_LB = /(연락처|연락|전화|휴대폰|핸드폰|phone|(?<![a-z])tel(
 function contactOf(cm) {
 const out = { phones: [], via: "", dom: 0, intl: 0, ids: 0, emails: 0, idList: [], emailList: [], cell: "", cellVia: "", kind: "none" };
 if (!cm) return out;
-const t = String(cm).replace(CARD_RUN, (x, at, all) => cardLike(x) && !resNoKnown(x) && !/^0/.test(x) && all[at - 1] !== "+" ? " " : x), rn = guestOf(cm).resNo.replace(/\D/g, ""), seen = [];   // 카드 거르기 + 예외: 0 · "+"로 시작하는 국제 번호(카드번호는 0으로 시작하지 않음)
+const t = String(cm).replace(CARD_RUN, (x, at, all) => cardLike(x) && (cardGrouped(x) || !resNoKnown(x)) && !/^0/.test(x) && all[at - 1] !== "+" ? " " : x), rn = guestOf(cm).resNo.replace(/\D/g, ""), seen = [];   // 카드 거르기 + 예외: 0 · "+"로 시작하는 국제 번호(카드번호는 0으로 시작하지 않음)
 const add = (d, show, k) => { if (seen.indexOf(d) >= 0 || out.phones.length >= 2) return; seen.push(d); out.phones.push(show); out[k]++; };
 t.split(/\r?\n/).forEach(l => {
 l = l.trim(); if (!l) return;

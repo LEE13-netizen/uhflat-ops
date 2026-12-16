@@ -137,11 +137,11 @@ const P = (id, name, dept, o) => Object.assign({ user_id: id, login_id: name, na
     const n8 = await page.locator('#spEGrade').textContent();
     await page.locator('#spEdit button.main').click(); await page.waitForTimeout(900);
     const c8 = await calls(page), dl8 = log.filter(x => /^dialog/.test(x)).length, m8 = await mark('u-hko'), r8 = await rowTxt(page, '오옛팀');
-    rec('예전 팀장 → "본관 하우스키핑 팀장": 권한은 같은 부서장이라 묻지 않고 직함만 저장 · 표시 사라짐', n8 === '권한: 부서장' && c8 === 'update:u-hko:본관 하우스키핑 팀장' && dl8 === 0 && m8 === null && /본관 하우스키핑 팀장 \| 부서장$/.test(r8), `"${n8}" · ${c8} · 창 ${dl8} · ${r8}`);
+    rec('예전 팀장 → "본관 하우스키핑 팀장": 권한은 같은 부서장이라 묻지 않고 직함만 저장 · 표시 사라짐', n8 === '권한: 부서장' && c8 === 'update:u-hko:본관 하우스키핑 팀장' && dl8 === 0 && m8 === null && /본관 하우스키핑 팀장( 담당 동 없음 )?\| 부서장$/.test(r8), `"${n8}" · ${c8} · 창 ${dl8} · ${r8}`);
     log.length = 0;
     await tfix('u-hkm'); await page.selectOption('#spETitle', '신관 하우스키핑 팀장'); await page.locator('#spEdit button.main').click(); await page.waitForTimeout(900);
     const c9 = await calls(page), dl9 = log.filter(x => /^dialog/.test(x)).length, m9 = await mark('u-hkm'), r9 = await rowTxt(page, '육하맨');
-    rec('하우스맨인데 부서장 → "신관 하우스키핑 팀장": 직함만 저장(권한 요청 · 확인 창 없음) · 표시 사라짐', c9 === 'update:u-hkm:신관 하우스키핑 팀장' && dl9 === 0 && m9 === null && /신관 하우스키핑 팀장 \| 부서장$/.test(r9), `${c9} · 창 ${dl9} · ${r9}`);
+    rec('하우스맨인데 부서장 → "신관 하우스키핑 팀장": 직함만 저장(권한 요청 · 확인 창 없음) · 표시 사라짐', c9 === 'update:u-hkm:신관 하우스키핑 팀장' && dl9 === 0 && m9 === null && /신관 하우스키핑 팀장( 담당 동 없음 )?\| 부서장$/.test(r9), `${c9} · 창 ${dl9} · ${r9}`);
     log.length = 0;
     await tfix('u-head'); await page.selectOption('#spETitle', '매니저'); await page.waitForTimeout(200);
     await page.locator('#spEdit button.main').click(); await page.waitForTimeout(900);

@@ -69,10 +69,10 @@
 .gpl-v{font-size:var(--t-cap)}
 .genv{border-radius:var(--r-tag);font-size:var(--t-cap)}
 .gid input{border-width:1px}
-/* 로그인 왼쪽 브랜드 판(적용 10번, Ops 7기 "바꿈" — 기준 1장 "로그인 = 로고 짝 크게 + 아래 HOTEL INTEGRATED MANAGEMENT" · 판 바탕 브랜드 B)
-   - 판 바탕은 밝은 · 어두운 화면 모두 브랜드 B 한 값(#4A3826, --brand의 밝은 화면 값과 같음 — 어두운 화면의 --brand는 밝은 베이지라 판에는 못 씀)
-   - 판 위 글자 대비(#4A3826 바탕): 흰 #F3F2EE 9.95 · 보조 #C9C5BC 6.47 · 작은 이름표 #BBB4A7 5.41(옛 #A9A49A 4.49 미달 → 바꿈) · 끊김 #FF8A8A 4.91 */
-.gbrand{--gb-bg:#4A3826;background:var(--gb-bg)}
+/* 로그인 왼쪽 브랜드 판(적용 10번, Ops 7기 "바꿈" — 기준 1장 "로그인 = 로고 짝 크게 + 아래 HOTEL INTEGRATED MANAGEMENT")
+   - 2026-12-15 대표 지시(브라운 → 검정 원복): 판 바탕은 밝은 · 어두운 화면 모두 검정 한 값 #161616(예전 판 바탕과 같음)
+   - 판 위 글자 대비(#161616 바탕): 흰 #F3F2EE 16.15 · 보조 #C9C5BC 10.51 · 작은 이름표 #BBB4A7 8.79 · 끊김 #FF8A8A 7.97 */
+.gbrand{--gb-bg:#161616;background:var(--gb-bg)}
 .gb-id{display:flex;align-items:center;gap:16px}
 .gb-os{display:grid;gap:4px;padding-left:16px;border-left:1px solid var(--gold);font:700 15px/1.1 var(--font-brand);letter-spacing:.24em;color:#F3F2EE}
 .gb-tt{padding-top:0;gap:8px}

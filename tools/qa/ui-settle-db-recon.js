@@ -42,8 +42,15 @@ const LIST = { full: true, lastSync: '2026-12-09T05:20:00Z', rows: [
     ['RS', RES[4], '801', NAME[0], '2026-12-15', '2026-12-16', 1, 'A', 90000, '2026-11-20', '(서초) 아고다', 'KOR'],                    // 맞음
     ['취소', 'AGD70000001', '902', NAME[0], '2026-12-16', '2026-12-17', 1, 'A', 0, '2026-11-20', '(서초) 아고다', 'KOR']];               // 윙스 취소 · 목록 없음 = 알리지 않음
   const wings = await mk(WROWS);
-  const put = (bytes, name) => pg.evaluate(async ([b2, n]) => { await window.__settleDbTake([new File([new Uint8Array(b2)], n)]); }, [bytes, name || 'wings-dec.xlsx']);
-  await put(wings); await pg.waitForSelector('#rcCard:not([hidden]) .rcl, #rcCard:not([hidden]) .verdict.ok', { timeout: 15000 }).catch(() => {});
+  // 2026-12-16 전체 불일치 목록은 기본 접힘 — 사람처럼 [펼치기]를 누른 뒤 본다(fold = false면 접힌 채로 둠)
+  const openRc = () => pg.evaluate(() => { const b = document.getElementById('rcMore'); if (b && !b.hidden && b.getAttribute('aria-expanded') !== 'true') b.click(); });
+  const put = async (bytes, name, fold) => { await pg.evaluate(async ([b2, n]) => { await window.__settleDbTake([new File([new Uint8Array(b2)], n)]); }, [bytes, name || 'wings-dec.xlsx']); if (!fold) { await pg.waitForTimeout(300); await openRc(); } };
+  await put(wings, null, true); await pg.waitForSelector('#rcCard:not([hidden]) .verdict', { timeout: 15000 }).catch(() => {});
+  { const f = await pg.evaluate(() => ({ btn: !document.getElementById('rcMore').hidden, txt: document.getElementById('rcMore').textContent, fold: document.getElementById('rcFold').hidden, verdict: !!document.querySelector('#rcVerdict .verdict'), h: document.documentElement.scrollHeight }));
+    rec('(12/16 대표 지적) 전체 불일치 목록은 기본 접힘 — 판정 한 줄은 보이고 [전체 불일치 목록 펼치기 (4건 · 날짜별은 위에서)]', f.btn && f.fold && f.verdict && /펼치기 \(4건/.test(f.txt), JSON.stringify(f));
+    await openRc(); await pg.waitForTimeout(200);
+    const f2 = await pg.evaluate(() => ({ fold: document.getElementById('rcFold').hidden, txt: document.getElementById('rcMore').textContent, h: document.documentElement.scrollHeight }));
+    rec('[펼치기] → 지금처럼 전체 목록 · 단추는 [접기]', !f2.fold && /접기/.test(f2.txt) && f2.h > f.h, JSON.stringify({ before: f.h, after: f2.h, txt: f2.txt })); }
   const v1 = await pg.evaluate(() => ({ verdict: document.getElementById('rcVerdict').innerText.replace(/\s+/g, ' ').trim(), title: document.getElementById('rcTitle').textContent,
     base: document.getElementById('rcBase').textContent, groups: [...document.querySelectorAll('.rcg')].map(x => x.textContent), lines: [...document.querySelectorAll('.rcl > li')].map(x => x.innerText.replace(/\s+/g, ' ').trim()),
     res: !document.getElementById('resCard').hidden, steps: document.getElementById('steps').textContent.replace(/\s+/g, ' ') }));

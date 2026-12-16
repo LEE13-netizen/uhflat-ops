@@ -115,6 +115,12 @@
         const { data, error } = await sb.rpc("guest_recon", { p_from: from, p_to: to });
         if (error) throw korErr(error); return data || { rows: [], full: false, n: 0 };
       },
+      // [web] 2026-12-17 결정 258 · DB 규칙 0071: DB 명단 16열 연락처 칸용 — 입실일 기간(최대 1년)의 방 · 입실일 · 예약번호 키 · 연락처 1 · 2.
+      //   볼 사람 = 0028 그대로(프론트 · 관리 · OWNER 개인 계정, 서약 판 3, 공용 PIN 거절), 부를 때마다 조회 기록 1줄(값 없음). 이름은 돌려주지 않는다
+      async guestContacts(from, to) {
+        const { data, error } = await sb.rpc("guest_contacts", { p_from: from, p_to: to });
+        if (error) throw korErr(error); return data || { rows: [], n: 0 };
+      },
       // 화면 동작 감사 기록(0039 audit_note, 값 없이)
       async note(act, p) {
         const { error } = await sb.rpc("audit_note", { p_act: act, p: p || {} });
@@ -169,6 +175,11 @@
         let o = null; try { o = JSON.parse(localStorage.getItem("opsSettleLocal:guestList") || "null"); } catch (e) { o = null; }
         const rows = ((o && o.rows) || []).filter(r => r.ci >= from && r.ci <= to);
         return { rows, full: !o || o.full !== false, n: rows.length, lastSync: (o && o.lastSync) || null, stale: false };
+      },
+      // 시험판: 가짜 연락처(시험이 opsSettleLocal:guestContacts에 넣음). 없으면 빈 목록
+      async guestContacts(from, to) {
+        let o = null; try { o = JSON.parse(localStorage.getItem("opsSettleLocal:guestContacts") || "null"); } catch (e) { o = null; }
+        const rows = ((o && o.rows) || []).filter(r => r.ci >= from && r.ci <= to); return { rows, n: rows.length };
       },
       async note(act, p) { const d = load(); (d.notes = d.notes || []).push({ act, p, at: new Date().toISOString() }); save(d); }
     };

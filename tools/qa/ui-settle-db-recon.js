@@ -54,14 +54,14 @@ const LIST = { full: true, lastSync: '2026-12-09T05:20:00Z', rows: [
   const v1 = await pg.evaluate(() => ({ verdict: document.getElementById('rcVerdict').innerText.replace(/\s+/g, ' ').trim(), title: document.getElementById('rcTitle').textContent,
     base: document.getElementById('rcBase').textContent, groups: [...document.querySelectorAll('.rcg')].map(x => x.textContent), lines: [...document.querySelectorAll('.rcl > li')].map(x => x.innerText.replace(/\s+/g, ' ').trim()),
     res: !document.getElementById('resCard').hidden, steps: document.getElementById('steps').textContent.replace(/\s+/g, ' ') }));
-  rec('윙스만 올려도 대조(예약표 파일 없이): 변환 카드는 숨김', !v1.res && v1.lines.length > 0, `변환 카드 ${v1.res ? '보임' : '숨김'} · 줄 ${v1.lines.length}`);
+  rec('윙스만 올려도 대조 + 16열 변환 카드가 바로 나옴(예약표 파일 없이, 2026-12-17 대표 지시)', v1.res && v1.lines.length > 0, `변환 카드 ${v1.res ? '보임' : '숨김'} · 줄 ${v1.lines.length}`);
   rec('맨 위 한 줄 = 불일치 4건 + 종류별 수', /불일치 4건/.test(v1.verdict) && /누락 1 · 날짜 · 박수 1 · 객실 1 · 상태 1/.test(v1.verdict), v1.verdict);
   rec('제목 · 기준 줄(목록 반영 시각 · 입실 범위 · 윙스 파일)', /12월 대조/.test(v1.title) && /OPS 전체 고객 목록\(예약표 .*반영/.test(v1.base) && /wings-dec\.xlsx/.test(v1.base), v1.title + ' | ' + v1.base);
   rec('묶음 순서 = 누락 → 날짜 · 박수 → 객실 → 상태', v1.groups.join(',') === '누락,날짜 · 박수,객실,상태', v1.groups.join(','));
   rec('줄 모양: 518호 · 12/20 …1234 / 예약표에 없음 ← WINGS 있음', /518호 · 12\/20 …1234/.test(v1.lines[0]) && /예약표에 없음 ← WINGS 있음/.test(v1.lines[0]), v1.lines[0]);
   rec('박수 줄: 예약표 3박 ← WINGS 2박 · 고칠 곳 예약표 본관 412행', /박수: 예약표 3박 ← WINGS 2박/.test(v1.lines[1]) && /고칠 곳: 예약표 본관 412행/.test(v1.lines[1]), v1.lines[1]);
   rec('객실 · 상태 줄', /호수: 예약표 신관 306호 ← WINGS 신관 305호/.test(v1.lines[2]) && /상태: 예약표 투숙 ← WINGS 취소/.test(v1.lines[3]), v1.lines[2] + ' | ' + v1.lines[3]);
-  rec('다음 할 일: 불일치 4건 — 예약표 고치고 [확인함] → (필요하면) 예약표 파일', /불일치 4건 — 예약표 고치고 \[확인함\]/.test(v1.steps) && /예약표 파일도 함께 올리기/.test(v1.steps), v1.steps.slice(0, 120));
+  rec('다음 할 일: 불일치 4건 — 예약표 고치고 [확인함](예약표 파일 다시 올리기 안내 없음)', /불일치 4건 — 예약표 고치고 \[확인함\]/.test(v1.steps) && !/예약표 파일도 함께 올리기/.test(v1.steps), v1.steps.slice(0, 120));
   // [2026-12-15 결정 248~250] 날짜별 명단: 체크인 날짜마다 본관 · 신관 · 어긋남, 처음 고른 날 = 어긋남 있는 첫 날(12/1), 이름 없음(예약번호 뒤 4자리만)
   { const d = await pg.evaluate(() => window.__settleDbDays && window.__settleDbDays());
     const ui = await pg.evaluate(() => ({ shown: !document.getElementById('dateCard').hidden, chips: [...document.querySelectorAll('#dts .dt')].map(b => b.innerText.replace(/\s+/g, ' ').trim()), sel: (document.querySelector('#dts .dt[aria-pressed="true"]') || {}).dataset?.dt,

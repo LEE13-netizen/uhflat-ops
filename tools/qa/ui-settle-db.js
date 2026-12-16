@@ -85,10 +85,17 @@ const NAME = ['HongSecretGuest', 'KimSecretGuest'], PHONE = ['010-2345-6789', '0
     const take = (one, keep) => p2.evaluate(async ([f, k]) => { await window.__settleDbTake([new File([new Uint8Array(f[1])], f[0])], k); }, [one, keep]);
     await take(files[0], false); await p2.waitForTimeout(800);
     const a1 = await p2.evaluate(() => ({ need: !document.getElementById('needCard').hidden, res: !document.getElementById('resCard').hidden, btn: (document.querySelector('#needCard label.btn') || {}).textContent || '' }));
+    // [2026-12-17 대표 지시 "윙스 자료 넣으면 바로 출력"] 윙스만으로 만든 16열: 행 수 = 한 번에 올린 것, 윙스에서 오는 칸(체크인 · 체크아웃 · 성함 · 예약날짜 · 리드타임 · 숙박일 · 숙박비 · ADR)은 같음, 연락처 = 객실번호 · 빈 칸 안내 한 줄
+    { await p2.click('[data-copy="main"]'); await p2.waitForTimeout(300); const w1 = await p2.evaluate(() => navigator.clipboard.readText());
+      const note = await p2.evaluate(() => { const n = document.getElementById('fillNote'); return n && !n.hidden ? n.textContent : ''; });
+      const pick = (t, cols) => t.split('\n').filter(Boolean).map(l => { const c = l.split('\t'); return cols.map(i => c[i]).join('|'); }).sort().join('\n');
+      const C = [0, 1, 4, 6, 7, 8, 9, 10];
+      const sameRows = w1.split('\n').filter(Boolean).length === myCopy.main.split('\n').filter(Boolean).length, sameCols = pick(w1, C) === pick(myCopy.main, C);
+      rec('윙스만 16열: 행 수 · 윙스 칸(체크인 · 체크아웃 · 성함 · 예약날짜 · 리드타임 · 숙박일 · 숙박비 · ADR)이 예약표를 함께 올린 결과와 같음 + 빈 칸 안내(연락처 · 국적)', sameRows && sameCols && /빈 칸: 연락처\(객실번호로 채움\)/.test(note), JSON.stringify({ sameRows, sameCols, note: note.slice(0, 60) })); }
     await take(files[1], true); await p2.waitForSelector('#resCard:not([hidden])', { timeout: 15000 }).catch(() => {});
     const a2 = await p2.evaluate(() => ({ need: !document.getElementById('needCard').hidden, res: !document.getElementById('resCard').hidden, files: [...document.querySelectorAll('#files li')].length }));
     let c3 = ''; if (a2.res) { await p2.click('[data-copy="main"]'); await p2.waitForTimeout(300); c3 = await p2.evaluate(() => navigator.clipboard.readText()); }
-    rec('윙스만 → 「16열 DB 명단 만들기」 카드([예약표 파일 더 올리기]) → 예약표만 더 올리면 16열이 한 번에 올린 것과 같음(윙스 다시 안 고름)', a1.need && !a1.res && /예약표 파일 더 올리기/.test(a1.btn) && a2.res && !a2.need && a2.files >= 2 && c3 === myCopy.main, JSON.stringify({ a1, a2, same: c3 === myCopy.main }));
+    rec('윙스만 → 16열 변환 카드가 바로 + 「빈 칸 채우기(선택)」 [예약표 파일 더 올리기] → 예약표만 더 올리면 한 번에 올린 것과 같음(윙스 다시 안 고름)', a1.need && a1.res && /예약표 파일 더 올리기/.test(a1.btn) && a2.res && !a2.need && a2.files >= 2 && c3 === myCopy.main, JSON.stringify({ a1, a2, same: c3 === myCopy.main }));
     // [2026-12-15 결정 248] 이 날짜(체크인)만 행 복사 = 전체 본관 복사에서 그 체크인 날짜 줄만 고른 것과 같음
     const dsel = await p2.evaluate(() => window.__settleDbDays && window.__settleDbDays().sel);
     let dc = ''; if (dsel && await p2.locator('[data-dcopy="main"]').count()) { await p2.click('[data-dcopy="main"]'); await p2.waitForTimeout(300); dc = await p2.evaluate(() => navigator.clipboard.readText()); }
@@ -106,9 +113,10 @@ const NAME = ['HongSecretGuest', 'KimSecretGuest'], PHONE = ['010-2345-6789', '0
   rec('개인정보: 성함 · 전화 · 메신저 · 카드번호 · 예약번호 전체가 화면 글자 · 이 기기 저장 · 서버 기록에 없음', leak.length === 0, leak.join(',') || '없음');
   const conLeak = NAME.concat(PHONE, CARD, ['secretkakao']).filter(x => log.join('\n').includes(x));
   rec('개인정보: console에도 없음', conLeak.length === 0, conLeak.join(',') || '없음');
+  const runs0 = await pg.evaluate(() => (JSON.parse(localStorage.getItem('opsSettleLocal:v1') || '{}').runs || []).filter(r => r.kind === 'sdb').length);
   await put(); await pg.waitForTimeout(600);
   const again = await pg.evaluate(() => ({ save: document.getElementById('save').textContent, runs: (JSON.parse(localStorage.getItem('opsSettleLocal:v1') || '{}').runs || []).filter(r => r.kind === 'sdb').length }));
-  rec('같은 파일 다시 올리기: 새 기록을 만들지 않음(멱등)', /이미 기록된/.test(again.save) && again.runs === 1, JSON.stringify(again));
+  rec('같은 파일 다시 올리기: 새 기록을 만들지 않음(멱등)', /이미 기록된/.test(again.save) && again.runs === runs0, JSON.stringify({ ...again, before: runs0 }));
   // 휴대폰 폭
   await pg.setViewportSize({ width: 375, height: 800 }); await pg.waitForTimeout(300);
   const m = await pg.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, tap: Math.min(...[...document.querySelectorAll('.btn, select')].filter(e => e.offsetParent).map(e => e.getBoundingClientRect().height)) }));

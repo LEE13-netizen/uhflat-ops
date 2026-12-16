@@ -37,14 +37,42 @@
     }));
     return { r, cardFix };
   }
+  // [2026-12-17 대표 지시 "윙스 자료 넣으면 바로 출력" · "필요한건 고객 성함 체크인아웃 날짜 리드타임 뭐 금액 투숙객단위 … 해봐야 연락처정도"]
+  //   예약표 파일 없이 윙스 + OPS 객실 정보(예약표 연동이 저장한 ops_docs property main의 호수별 예약표 타입 이름)로 16열을 만든다. 엔진(sdb.js)은 그대로 쓰고 결과만 고친다.
+  //   칸별 출처: 체크인 · 체크아웃 · 성함 · 플랫폼 · 예약날짜 · 리드타임 · 숙박일 · 숙박비 · ADR = 윙스 / 객실타입 · 투숙 인원 = OPS 객실 정보 /
+  //             국적 = 윙스 국적 칸(없거나 OTH면 KOR) / 연락처 = 객실번호(예약표 메모가 없으므로 — 예약표 파일을 더 올리면 메모에서 채움) / 지역 · 투숙/취소 · 구성 = 고정값(엔진 그대로)
+  //   저장 · 새 DB 규칙 없음(국적도 저장하지 않음 — 결정 184 그대로).
+  function matsFromMaster(M) {
+    const rooms = (M && M.rooms) || {}, out = { main: { rooms: {}, commentAt: () => null }, annex: { rooms: {}, commentAt: () => null } };
+    let n = 0;
+    Object.keys(rooms).forEach(id => { const r = rooms[id] || {}, b = r.b === "annex" || r.building === "신관" || /^annex-/.test(id) ? "annex" : r.b === "main" || r.building === "본관" || /^main-/.test(id) ? "main" : "";
+      if (!b || !r.no) return; const tl = String(r.sheetType || r.type || "").trim(); out[b].rooms[String(+r.no || r.no)] = { typeLabel: tl, cap: D().capOf(tl) }; n++; });
+    return { mats: out, n };
+  }
+  function convertNoSheet(wings, master, opts) {
+    const m = matsFromMaster(master), out = convert(wings, m.mats, opts), r = out.r;
+    const NO_ROOM = "예약표에 이 호수가 없음", NO_CM = "코멘트 없음";
+    r.issues = r.issues.filter(i => !String(i.text).includes(NO_CM)).map(i => String(i.text).startsWith(NO_ROOM) ? Object.assign({}, i, { text: m.n ? "OPS 객실 정보에 이 호수가 없음 — 객실타입 · 인원 비움(예약표 연동 확인)" : "OPS 객실 정보를 읽지 못함 — 객실타입 · 인원 비움" }) : i);
+    ["main", "annex"].forEach(b => {
+      const S = r.stats[b]; ["코멘트 없음", "국적:예약표", "국적:KOR 기본값", "국적:KOR 기본값인데 윙스는 외국"].forEach(k => delete S[k]);
+      r.res[b].forEach(x => {
+        const nat = String((x.w && x.w.nation) || "").trim().toUpperCase();
+        if (/^[A-Z]{3}$/.test(nat) && nat !== "OTH") { x.row[11] = nat; S["국적:윙스"] = (S["국적:윙스"] || 0) + 1; x.src.nation = "윙스"; }
+        else { x.row[11] = "KOR"; S["국적:KOR 기본값"] = (S["국적:KOR 기본값"] || 0) + 1; }
+        if (/유에이치플랫/.test(String(x.row[5]))) r.issues.push({ b, w: x.w, text: "직접결제 · 스테이션 구분은 예약표 메모에 있음 — 시트에서 플랫폼 확인" });
+      });
+    });
+    out.noSheet = true; out.masterRooms = m.n;
+    return out;
+  }
   // 화면에 보일 것(이름 · 연락처 없음)
   function view(out) {
     const S = out.r.stats, g = (b, k) => S[b][k] || 0;
     const tiles = ["main", "annex"].map(b => ({ b, name: BN[b], rows: out.r.res[b].length, wings: g(b, "윙스"),
       phone: g(b, "연락처:휴대폰"), msg: g(b, "연락처:메신저"), room: g(b, "연락처:객실번호") + g(b, "연락처:객실번호(종류 불명 번호 있음)"),
-      natSheet: g(b, "국적:예약표"), natDef: g(b, "국적:KOR 기본값"), natWarn: g(b, "국적:KOR 기본값인데 윙스는 외국"), cardLines: g(b, "카드번호 줄 제외") }));
+      natSheet: g(b, "국적:예약표"), natWings: g(b, "국적:윙스"), natDef: g(b, "국적:KOR 기본값"), natWarn: g(b, "국적:KOR 기본값인데 윙스는 외국"), cardLines: g(b, "카드번호 줄 제외") }));
     const issues = out.r.issues.map(i => ({ b: BN[i.b] || "", room: (i.w && i.w.wingsRoom) || "", ci: (i.w && i.w.ci) || "", res: last4(i.w && i.w.resNo), text: maskLong(i.text) }));
-    return { tiles, issues, cardFix: out.cardFix };
+    return { tiles, issues, cardFix: out.cardFix, noSheet: !!out.noSheet, masterRooms: out.masterRooms || 0 };
   }
   // 내려받기 파일(na/ sdbXlsx와 같은 모양: 본관 · 신관 DB 시트 + 확인 필요)
   function xlsx(out) {
@@ -95,5 +123,5 @@
     const E = D(), iso = n => n === "" || n === null || n === undefined ? "" : E.isoOfSerial(n);
     return out.r.res[b].filter(x => x.w && x.w.ci === ci).map(x => x.row.map((v, i) => i === 0 || i === 1 || i === 6 ? iso(v) : String(v === null || v === undefined ? "" : v).replace(/[\t\r\n]+/g, " ")).join("\t")).join("\n");
   }
-  G.SettleDb = { kindOf, readSheet, convert, view, xlsx, tsv, tsvDate, byDate, last4, maskLong, ENGINE_VER };
+  G.SettleDb = { kindOf, readSheet, convert, convertNoSheet, matsFromMaster, view, xlsx, tsv, tsvDate, byDate, last4, maskLong, ENGINE_VER };
 })(typeof window !== "undefined" ? window : globalThis);

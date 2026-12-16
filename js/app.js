@@ -2667,7 +2667,15 @@
     clearTimeout(st.syncTimer);   // 「청소 · 재실」을 펴 둔 동안은 1분마다 새로(분 숫자 · 멈춤 줄이 저절로 바뀌게)
     st.syncTimer = setTimeout(() => { if (st.tab === "svc" && !document.hidden) loadSync(); }, 60000);
   }
-  function syncLine() {   // 자동 반영 상태 줄. 없으면 ""(예전 줄을 씀)
+  // [web] 2026-12-16 결정 237 = 가(DB 규칙 0069): 청소표 날짜 칸이 파일 이름과 달랐지만 내용이 오늘 예약과 맞아 반영한 경우 → 노란 줄 하나 더.
+  //   멈춤(빨간 줄)일 때는 멈춤 줄만. last_msg = 서버 함수가 만든 글(날짜 · 일치율 숫자만, 시트 값 없음)
+  function syncLine() {
+    const base = syncLine0(), r = st.sync && st.sync.row;
+    if (!base || !r || r.last_code !== "datewarn" || /ctsync bad/.test(base)) return base;
+    const m = r.last_msg ? esc(String(r.last_msg).slice(0, 160)) : "청소표 날짜 칸이 파일 이름과 다릅니다 — 내용이 오늘 예약과 맞아 반영했습니다";
+    return base + `<p class="ctsync warn" role="status">⚠️ <b>청소표 날짜 칸 확인</b> · ${m}</p>`;
+  }
+  function syncLine0() {   // 자동 반영 상태 줄. 없으면 ""(예전 줄을 씀)
     if (!st.sync || Date.now() - st.sync.at > 60000) loadSync();
     const r = st.sync && st.sync.row;
     if (!r || st.rdate !== OPS.ymd(Date.now())) return "";

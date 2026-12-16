@@ -216,13 +216,12 @@ const PASTE = ['번호\t점검 내역\t점검(O)', '1\t가짜 현관 신발장 �
   rec('⑤-11b 부서장 · 하우스맨: 「인스펙 대기 1실」 → 체크 보기 창(문제 2건 줄 + ✓ 4개) · [✔ 인스펙 완료]', /인스펙 대기 1 ?실/.test(wcard) && fdl.open && fdl.bad === 2 && fdl.ok === 4 && /인스펙 완료/.test(fdl.t), `${wcard.slice(0, 60)} · 문제 ${fdl.bad} · ✓ ${fdl.ok}`);
   await P.locator('[data-inspfinok]').click(); await P.waitForTimeout(900);
   d0 = await svcDoc(P, O1);
-  rec('⑤-11c [✔ 인스펙 완료] → 최종 인스펙(insp) = 룸메이드 체크 그대로(6항목 · 문제 2) · 입실 가능은 아직', d0 && d0.insp && d0.insp.n === 6 && d0.insp.bad.length === 2 && !d0.done && /인스펙 완료\(룸메이드 체크 확인\)/.test(d0.log[0].act), d0 && d0.log[0].act);
+  // 2026-12-15 결정 223 = 가: [인스펙 완료]가 입실 가능까지(시설 업무 없음 — 문제 2 = 분실물 + 글)
+  rec('⑤-11c [✔ 인스펙 완료 · 입실 가능] 1번 → 최종 인스펙(insp) = 룸메이드 체크 그대로(6항목 · 문제 2) + 입실 가능', /인스펙 완료 · 입실 가능/.test(fdl.t) && d0 && d0.insp && d0.insp.n === 6 && d0.insp.bad.length === 2 && d0.done && d0.log.some(l => /인스펙 완료\(룸메이드 체크 확인\)/.test(l.act)), d0 && d0.log.slice(0, 2).map(l => l.act).join(' / '));
   await asBoss(false);
   r1 = await rowOf(O1);
-  rec('⑤-11d 룸메이드 줄의 큰 단추 = [✔ 입실 가능]', r1 && r1.act === 'done' && /입실 가능/.test(r1.btn), r1 && r1.btn);
-  await tap(P, `[data-fsrow="${O1}"] .fsgo[data-svc="done"]`); await P.waitForTimeout(800);
-  d0 = await svcDoc(P, O1);
-  rec('⑤-12 [✔ 입실 가능] 1번 → 완료(인스펙 창이 다시 뜨지 않음) · 이 기기의 임시 답은 지움', d0 && d0.done && !(await dlgOf(P)).open && (await P.evaluate(([D, id]) => localStorage.getItem('opsFrameUi:insp:' + D + ':' + id), [D, O1])) === null, d0 && d0.log[0].act);
+  rec('⑤-11d 룸메이드 줄에 [✔ 입실 가능]이 남지 않음(이미 완료) · 인스펙 창도 다시 뜨지 않음', !(r1 && r1.act === 'done') && !(await dlgOf(P)).open, r1 && r1.btn);
+  rec('⑤-12 이 기기의 임시 답은 지움', (await P.evaluate(([D, id]) => localStorage.getItem('opsFrameUi:insp:' + D + ':' + id), [D, O1])) === null, '');
 
   // ⑥ 퇴실 + 시설 문제 → 인스펙 완료 뒤 줄은 "수리 중 · 부서장 확인"(입실 가능은 부서장)
   await tap(P, `[data-fsrow="${O2}"] .fsgo`); await P.waitForTimeout(600);
@@ -238,6 +237,14 @@ const PASTE = ['번호\t점검 내역\t점검(O)', '1\t가짜 현관 신발장 �
   rec('⑥-2 [✔ 체크 끝 · 인스펙 대기] → 룸메이드 체크만 저장(완료 도장 · 최종 인스펙 없음) · 한 줄 안내 "인스펙 대기"', d0 && d0.cleaned && d0.inspM && !d0.insp && !d0.done && /청소 중 인스펙 체크/.test(d0.log[0].act) && /인스펙 대기/.test(tt), `${d0 && d0.log[0].act} · ${tt}`);
   const rowTxt = await P.evaluate(id => (document.querySelector(`[data-fsrow="${id}"]`) || {}).textContent || '', O2);
   rec('⑥-3 그 줄에 [인스펙 ▶] · [청소 기록 ▶]이 다시 뜨지 않음 · "인스펙 대기"(최종 인스펙 · 입실 가능은 부서장)', !/인스펙 ▶/.test(rowTxt) && !/청소 기록/.test(rowTxt) && /인스펙 대기/.test(rowTxt), T(rowTxt).slice(0, 120));
+  // 2026-12-15 결정 223: 시설 업무가 남은 방은 부서장 [✔ 인스펙 완료]가 입실 가능까지 하지 않는다(단추 이름도 "인스펙 완료"만)
+  await asBoss(true);
+  await P.locator(`[data-inspfin="${O2}"]`).click(); await P.waitForTimeout(400);
+  const fd2 = await P.evaluate(() => ((document.querySelector('#dlg [data-inspfinok]') || {}).textContent || '').trim());
+  await P.locator('[data-inspfinok]').click(); await P.waitForTimeout(900);
+  const d6 = await svcDoc(P, O2);
+  rec('⑥-4 시설 업무가 남은 방: 부서장 단추 = [✔ 인스펙 완료](입실 가능 없음) → 인스펙만 저장 · 입실 가능 안 됨', fd2 === '✔ 인스펙 완료' && d6 && d6.insp && !d6.done, `${fd2} · done=${!!(d6 && d6.done)}`);
+  await asBoss(false);
 
   // ⑦ 영문
   await tap(P, '[data-fslang]'); await P.waitForTimeout(900);

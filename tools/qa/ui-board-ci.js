@@ -23,6 +23,7 @@ const FAKE = ([mode, rows]) => {
     if (fn === 'guest_board' && G.mode === 'nofn') return { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.guest_board' } };
     if (fn === 'guest_board') return { data: { rows, stale: false }, error: null };
     if (fn === 'guest_move') { G.move = a; return { data: { row: { room: a.p_new_room, ci: a.p_ci, out: '2026-12-04', name: '가짜손님', movedFrom: a.p_room, version: 2, state: 'stay' } }, error: null }; }
+    if (fn === 'guest_list') return { data: { rows: rows.filter(x => x.k === 'in').map(x => ({ room: x.room, name: x.name, phone1: '01000000000', phone1Src: 'resv' })) }, error: null };   // 재실 안내 목록(가짜 번호)
     if (fn === 'guest_get') return { data: { row: { room: a.p_room, ci: '2026-11-30', out: '2026-12-04', name: '가짜손님', resNo: 'ZZ0001', version: 1, state: 'stay', movedFrom: G.move && G.move.p_new_room === a.p_room ? G.move.p_room : null }, stale: false, coFail: 0 }, error: null };
     return { data: { rows: [] }, error: null };
   } };
@@ -93,6 +94,17 @@ const svcDoc = (p, id) => p.evaluate(([D, id]) => (JSON.parse(localStorage.getIt
     await openRoom(p, ST); await p.waitForTimeout(600);
     const gb = await p.evaluate(() => { const e = document.getElementById('gBox'); return e ? e.innerText.replace(/\s+/g, ' ') : ''; }); await closeDlg(p);
     rec('⑦ 겹친 방 객실 창: "예약자 줄이 여러 건 … 예약표에서 확인" 경고 한 줄', /예약자 줄이 여러 건/.test(gb), gb.slice(0, 90));
+    rec('⑦-3 (2026-12-16 Ops 9기) 겹친 방 객실 창: 이름 · 예약번호 · 연락처 대신 "예약표 확인"', /예약표 확인/.test(gb) && !/가짜손님|ZZ0001/.test(gb), gb.slice(0, 160));
+    await p.evaluate(() => { const e = document.querySelector('[data-tab="svc"]'); if (e) e.click(); }); await p.waitForTimeout(900);
+    const nc = await p.evaluate(id => { const b = document.querySelector(`[data-svc="send"][data-id="${id}"]`), c = b && (b.closest('td') || b.parentElement); return c ? c.innerText.replace(/\s+/g, ' ') : null; }, ST);
+    rec('⑦-4 (2026-12-16) 겹친 방 재실 안내 칸: 번호 대신 "예약표 확인" · [보냄]은 그대로', nc != null && /예약표 확인/.test(nc) && !/010/.test(nc) && /보냄/.test(nc), String(nc));
+    await ctx.close(); }
+  // ⑦-2 0068: 서버가 방마다 한 줄만 주고 dup: true를 붙이면 같은 "예약표 확인"
+  { const SROWS = ROWS.map(r => r.room === ST ? Object.assign({}, r, { dup: true }) : r);
+    const { ctx, p } = await start('fo', 'ok', SROWS, FO);
+    await kick(p);
+    const s0 = await tile(p, ST);
+    rec('⑦-2 0068 서버 dup(한 방 한 줄): 이름 대신 "예약표 확인"', s0 && s0.g === '예약표 확인', JSON.stringify(s0));
     await ctx.close(); }
   // ④ 0054 없는 서버
   { const { ctx, p } = await start('fo', 'nofn', ROWS, FO);

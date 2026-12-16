@@ -124,11 +124,12 @@
       if (f.length) changes.push({ room: id, fields: f });
     });
     const guests = R.guestRows(stays, bm, T0, addDays(T0, PLAN.gDays));
+    const gTo = addDays(T0, PLAN.gDays), seen = { from: T0, to: gTo, keys: R.stayKeys(stays, bm, T0, gTo) };   // 238: 읽은 숙박 전부(사라진 줄 표시용)
     const added = Object.keys(prop.rooms || {}).filter(id => !before.has(id)).length;
     return {
       apply: { days: { [T0]: next0, [T1]: next1 }, stayIndex, property: prop, file: ctx.file, n: changes.length, changes: changes.slice(0, 300), at: ctx.nowMs,
         hold, diff: diff ? { before: diff.before, after: diff.after, lost: diff.lost.length } : null },
-      guests, added,
+      guests, seen, added,
     };
   }
   // DB 규칙 0065(gsheet_resv_input)가 돌려준 days를 compute가 읽는 roomDays 문서 모양으로: { 날짜: { cleanSheet, rooms(오늘만), "fix:<방>": { v } } }

@@ -61,7 +61,7 @@
           if (error) { const w = why(error); if (w.off) { S.boardOff = true; S.board.delete(k); changed(); return; } S.board.set(k, { at: Date.now(), err: w.t }); changed(); return; }
           // [web] 2026-12-14 Ops 6기(대표 지적 "본관 예약자 이름 호수 위치 가 달라"): 한 방 · 같은 날에 서로 다른 손님 줄이 둘 이상이면
           //   어느 이름이 맞는지 모르므로 이름 대신 dup 표시(화면이 "예약표 확인"). 원인 = 예약표에서 바뀐 옛 줄이 지워지지 않음(서버 고침은 질문 238 뒤)
-          const m = {}; ((data && data.rows) || []).forEach(r => { const o = m[r.room] = m[r.room] || {}; if (o[r.k] != null && o[r.k] !== r.name) (o.dup = o.dup || {})[r.k] = true; o[r.k] = r.name; });
+          const m = {}; ((data && data.rows) || []).forEach(r => { const o = m[r.room] = m[r.room] || {}; if (r.dup || (o[r.k] != null && o[r.k] !== r.name)) (o.dup = o.dup || {})[r.k] = true; o[r.k] = r.name; });   // 0068: 서버가 방마다 한 줄 + dup
           S.board.set(k, { at: Date.now(), map: m }); changed();
         }, () => { S.board.set(k, { at: Date.now(), err: "net" }); changed(); });
       }

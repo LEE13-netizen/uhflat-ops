@@ -18,6 +18,10 @@ const nextTxt = page => page.evaluate(() => { const c = document.querySelector('
   const b = await chromium.launch();
   // ① 키핑(시험판, 계정 없음 = 부서장 권한) + 튄 날 1일
   const { page, log } = await open(b, { role: 'hk', time: D + 'T13:00:00+09:00' });
+  // 첫 화면에서 앱이 "어제(12-01) 마감 기록"을 저절로 저장한다(snapTick). 휴대폰 저장 방식은 저장 때 앱 메모리의 모음 전체를 다시 쓰므로,
+  //   그 저장이 아래 시험 기록 넣기보다 늦게 끝나면 넣은 22일치가 지워진다(바쁜 전체 실행에서만 실패하던 원인). 자동 저장이 끝난 뒤에 넣는다
+  await page.waitForFunction(() => !!JSON.parse(localStorage.getItem('opsFrame:v1:daySnap') || '{}')['snap__2026-12-01'], null, { timeout: 10000 }).catch(() => {});
+  await page.waitForTimeout(200);
   await seedSnaps(page, true); await page.reload(); await page.waitForTimeout(900); await closeDlg(page);
   // 청소 할 일 하나(재실 요청) — "튄 날"이 그 뒤에 오는지 보려고
   const S1 = await page.evaluate(D => { const r = (JSON.parse(localStorage.getItem('opsFrame:v1:roomDays') || '{}')[D] || {}).rooms || {}; return Object.keys(r).filter(k => k.startsWith('main-') && r[k].stay === '연박').sort()[0]; }, D);

@@ -232,5 +232,19 @@ ok(['/^(\\d\\d)(\\d\\d)(\\d\\d)(\\d\\d)(\\d\\d)\\d{6}$/', '/^(\\d\\d)(\\d\\d)(\\
   r = C('카톡 010-1234-5678'); ok(r.cellVia === '카톡', '메모에 메신저 낱말이 있으면 그것(카톡) 그대로: ' + r.cellVia);
   r = C('Email: fake@example.com'); ok(r.cellVia === '이메일', '이메일만 → 이메일 그대로');
   ok(C('라인으로 연락 부탁').idList.length === 0 && C('LINE ID: ID').idList.length === 0, '191: "라인으로" · 아이디 자리에 ID 글자만 있는 것은 아이디로 보지 않음'); }
+// 2026-12-16 diagMemos 못 찾음 81건(직원이 손으로 적은 메모): 「플랫폼 - 직원」 줄 뒤 이름 · 플랫폼 모양 예약번호. 이름 · 숫자는 가짜, 모양만 로그를 따름
+{ const G = m => CT.guestOf(m);
+  const cases = [
+    ['12/16 체크인함\n카톡: 가나다\n2026 123456 123456\n익스피디아 - 직원갑\nFAKEFIRST FAKELAST\nmore', 'FAKEFIRST FAKELAST', ''],
+    ['12/16 체크인함\n1234-123456-12345\n010-1234-5678\n트립 - 직원갑\nDOE/JOHN, DOE/JANE MARY\nabc1234567.89', 'DOE/JOHN', ''],
+    ['트립 - 직원갑\n1234567890123456\n12/16\n추가 1박2\n위챗: abcdef(123\n요청 사항\nLI/WEI', 'LI/WEI', '1234567890123456'],
+    ['연박1\n01012345678\n4111 1111 1111 1111\n12/16\n야놀자 - 직원갑\n2612161234567890\n홍길동', '홍길동', '2612161234567890'],
+    ['트래블로카 - 직원갑\n1234567890123456\n12/16\n숙박 예약\nAB CDEF GHI JKLMNO (12345678)', 'AB CDEF GHI JKLMNO', '1234567890123456'],
+    ['익스피디아 - 직원갑\n수건 추가\n조식 포함', '', ''],
+    ['익스피디아 - 직원갑\nCity: Seoul\nRoom type: Deluxe', '', ''],
+  ];
+  const got = cases.map(c => { const g = G(c[0]); return [g.name, g.resNo]; });
+  ok(cases.every((c, i) => got[i][0] === c[1] && got[i][1] === c[2]), '손 메모: 「플랫폼 - 직원」 뒤 이름(영문 · 트립 성/이름 · 한글 이름) · 플랫폼 모양 예약번호만, 일반 낱말 · 이름표 줄은 이름 아님: ' + JSON.stringify(got));
+  ok(!/4111/.test(JSON.stringify(cases.map(c => G(c[0])))), '손 메모 안 카드번호 꼴은 어디에도 안 나옴'); }
 console.log(fail ? '예약표 스크립트 해석 시험: 실패 ' + fail : '예약표 스크립트 해석 시험: 통과');
 process.exit(fail ? 1 : 0);

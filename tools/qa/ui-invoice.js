@@ -93,6 +93,7 @@ const FAKE = (o) => {
       const mk = URL.createObjectURL.bind(URL); URL.createObjectURL = b => { window.__blob = b; return mk(b); };
       HTMLAnchorElement.prototype.click = function () { if (this.download) window.__out.push({ k: 'word', n: this.download, inDlg: !!this.closest('#invDlg'), sync: !!window.__inClick }); };
     });
+    await p.evaluate(() => { const t = document.querySelector('#invDlg [data-ik="type"]'); t.value = 'Deluxe Double Room with City View [Main Building]'; t.dispatchEvent(new Event('input', { bubbles: true })); });   // 긴 타입도 잘리지 않는지(대표 출력 "[Main Buildin]" 잘림)
     await p.evaluate(() => document.querySelector('[data-invgo="pdf"]').click()); await p.waitForTimeout(200);
     const b0 = await inv(p), o0 = await p.evaluate(() => window.__out.length);
     rec('② 발행처 · 금액이 비면 발행 안 됨 + 이유 한 줄', o0 === 0 && /먼저 채워 주세요: 발행처 정보 · 금액/.test(b0.txt) && /SYSTEM OWNER에게 설정을 요청/.test(b0.txt), (b0.txt.match(/먼저 채워.{0,30}/) || [''])[0]);
@@ -115,7 +116,7 @@ const FAKE = (o) => {
     const out = await p.evaluate(() => window.__out.slice()), notes = await p.evaluate(() => (window.__g.notes || []).slice());
     const h = out[0] && out[0].h || '';
     rec('② 발행처 템플릿 칸: 둘째 줄 · 부가세 안내 줄이 문서 머리에, Account · Company 기본값이 입력 칸에 미리 채워짐', h.includes('FAKE HOTEL SUBLINE') && h.includes('*FAKE VAT NOTE LINE') && (await p.evaluate(() => [document.querySelector('[data-ik="account"]').value, document.querySelector('[data-ik="company"]').value].join('|'))) === 'FAKE ACCOUNT DEFAULT|FAKE CO' && /FAKE ACCOUNT DEFAULT/.test(h), '');
-    rec('④ 인쇄 문서(Word 양식 모양): 발행처 · 손님 칸 두 열 · 날짜 YYYY/MM/DD · Reference 세 줄 · Total USD 1,234.50 · 책임 문구 · Guest Signature', out.length === 1 && out[0].k === 'pdf' && !/INVOICE/.test(h) && h.includes('FAKE HOTEL TEST') && h.includes(NM[0]) && h.includes(RN[0]) && /Arrival<\/td><td class="v">: 2026\/11\/29/.test(h) && /Guest Name : FAKEGUEST ALPHA<br>Room Type : 1 × .*<br>Room No\. : 1215/.test(h) && /Total Amount<\/td><td class="r" colspan="2">USD 1,234.50/.test(h) && /Guest Signature/.test(h), out.length);
+    rec('④ 인쇄 문서(Word 양식 모양): 발행처 · 손님 칸 두 열 · 날짜 YYYY/MM/DD · Reference 세 줄 · Total USD 1,234.50 · 책임 문구 · Guest Signature', out.length === 1 && out[0].k === 'pdf' && !/INVOICE/.test(h) && h.includes('FAKE HOTEL TEST') && h.includes(NM[0]) && h.includes(RN[0]) && /Arrival<\/td><td colspan="2">: 2026\/11\/29/.test(h) && /Guest Name : FAKEGUEST ALPHA<br>Room Type : 1 × .*<br>Room No\. : 1215/.test(h) && /Total Amount<\/td><td colspan="2" class="r">USD 1,234.50/.test(h) && /Guest Signature/.test(h), out.length);
     rec('④ Safari 대비: 인쇄는 누른 그 클릭 처리 안에서 바로(타이머 · 숨긴 iframe 없음)', out[0] && out[0].sync === true && (await p.evaluate(() => document.querySelectorAll('iframe.invprint').length)) === 0, out[0] && out[0].sync);
     rec('④ 인쇄 중 문서 제목 = Invoice_1215_20261129(「PDF로 저장」 파일 이름) · 손님 이름 없음', (await p.evaluate(() => document.title)) === 'Invoice_1215_20261129', await p.evaluate(() => document.title));
     await p.evaluate(() => window.dispatchEvent(new Event('afterprint')));
@@ -123,6 +124,12 @@ const FAKE = (o) => {
     await p.emulateMedia({ media: 'print' });
     const pv = await p.evaluate(() => { const b = document.getElementById('invPrint'), d = document.getElementById('invDlg'), r = b && b.getBoundingClientRect(); return { box: !!b && getComputedStyle(b).display !== 'none' && r.height > 300, dlg: d ? getComputedStyle(d).display : 'none', other: [...document.body.children].filter(e => e.id !== 'invPrint' && getComputedStyle(e).display !== 'none').map(e => e.id || e.tagName) }; });
     if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT + '/invoice-print.png', fullPage: true });
+    const wd = await p.evaluate(() => { const t = document.querySelector('#invPrint table.wd'); if (!t) return null; const tds = [...t.querySelectorAll('td')];
+      const noLine = tds.filter(c => { const cs = getComputedStyle(c); return ['Top', 'Right', 'Bottom', 'Left'].some(k => cs['border' + k + 'Style'] !== 'solid'); }).length;
+      const gh = [...t.querySelectorAll('tr.gh td')].map(c => getComputedStyle(c).backgroundColor), amt = [...t.querySelectorAll('tr.gh td')].find(c => c.textContent === 'Amount');
+      const big = t.querySelector('td.big'), ref = t.querySelector('.ref'), rb = ref && ref.getBoundingClientRect(), bb = big && big.getBoundingClientRect();
+      return { cols: t.querySelectorAll('col').length, tds: tds.length, noLine, gh: [...new Set(gh)], amtC: amt && getComputedStyle(amt).textAlign, bigH: bb && bb.height, refIn: rb && bb && rb.right <= bb.right + 0.5 && rb.left >= bb.left - 0.5, refClip: ref && ref.scrollWidth > ref.clientWidth + 1, w: t.getBoundingClientRect().width }; });
+    rec('④ Word 구조: 표 1개 · 10칸 격자 · 모든 칸 바깥 · 안쪽 선 · 내역 머리 회색 #D9D9D9 · Amount 가운데 · 내역 큰 칸(≈83mm) · Reference 잘림 없음', wd && wd.cols === 10 && wd.noLine === 0 && wd.gh.length === 1 && wd.gh[0] === 'rgb(217, 217, 217)' && wd.amtC === 'center' && wd.bigH > 300 && wd.refIn && !wd.refClip, JSON.stringify(wd));
     await p.emulateMedia({ media: 'screen' });
     const sv2 = await p.evaluate(() => { const b = document.getElementById('invPrint'); return b ? getComputedStyle(b).display : 'none'; });
     rec('④ 인쇄할 때: 인보이스 문서만 보임(열린 창 · 나머지 화면 숨김) · 화면에서는 문서 칸 안 보임', pv.box && pv.dlg === 'none' && pv.other.length === 0 && sv2 === 'none', JSON.stringify(pv) + ' · 화면 ' + sv2);
@@ -173,7 +180,7 @@ const FAKE = (o) => {
     await p.waitForTimeout(500);
     const r = await p.evaluate(() => ({ cap: window.__cap, dl: window.__dl, opt: window.__pdfOpt, img: window.__img, printed: !!window.__printed, left: !!document.getElementById('invPdf'), msg: (document.querySelector('#invDlg .invmsg') || {}).textContent || '', notes: (window.__g.notes || []).slice() }));
     const c0 = (r.cap[0] && r.cap[0].html) || '';
-    rec('⑧ PDF: A4 세로 · 왼쪽 10mm · 위 12.7mm에 그림 1장 · 그릴 때만 화면 밖 칸에 두고 지움', r.opt && r.opt.format === 'a4' && r.opt.orientation === 'portrait' && r.img && r.img[1] === 10 && r.img[2] === 12.7 && r.cap.length === 1 && r.cap[0].inDoc && !r.left, JSON.stringify({ opt: r.opt, img: r.img && r.img.slice(1, 3), left: r.left }));
+    rec('⑧ PDF: A4 세로 · 왼쪽 10.8mm(여백 10 + Word 표 들여쓰기) · 위 12.7mm에 그림 1장 · 그릴 때만 화면 밖 칸에 두고 지움', r.opt && r.opt.format === 'a4' && r.opt.orientation === 'portrait' && r.img && r.img[1] === 10.8 && r.img[2] === 12.7 && r.cap.length === 1 && r.cap[0].inDoc && !r.left, JSON.stringify({ opt: r.opt, img: r.img && r.img.slice(1, 3), left: r.left }));
     rec('⑧ PDF 내용 = 로고 · 발행처 · 손님 · KRW 150,000', /<img src="data:image\/png/.test(c0) && c0.includes('FAKE HOTEL PDF') && c0.includes(NM[0]) && c0.includes('KRW 150,000'), '');
     rec('⑧ 파일 1개 내려받기 = Invoice_1215_20261129.pdf(손님 이름 없음) · 열린 창 안 링크 · 인쇄 창 안 열림', r.dl.length === 1 && r.dl[0].n === 'Invoice_1215_20261129.pdf' && r.dl[0].inDlg && !r.printed, JSON.stringify(r.dl));
     rec('⑧ 다음 할 일 한 줄 + 감사 기록 pdf 1줄(손님 값 없음)', /PDF 파일을 받았습니다\(Invoice_1215_20261129\.pdf\)/.test(r.msg) && r.notes.filter(n => n.p.fmt === 'pdf').length === 1 && !JSON.stringify(r.notes).includes(NM[0]), r.msg);

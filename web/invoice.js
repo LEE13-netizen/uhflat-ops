@@ -155,43 +155,64 @@
   //   A4 세로 · 여백 위/아래/오른쪽 12.7mm · 왼쪽 10mm · 숙소 이름 Georgia · 나머지 맑은 고딕 계열 7~10.5pt
   //   맨 위 왼쪽 로고(설정 invoice.logo) · 오른쪽 숙소 이름 두 줄 → 주소 → 이메일 → Tel./Fax.(한 줄 양쪽) → 대표자/사업자번호(한 줄 양쪽) → 부가세 안내(오른쪽 작게)
   //   손님 칸 두 열("항목 : 값") → 내역 표 Date | Description | Amount | Reference → Total Amount → 책임 문구 + Guest Signature
-  const PAGE_W = 187.3;   // mm = 210 − 10(왼쪽) − 12.7(오른쪽)
+  // (2026-12-17 Ops 9기 전달 — 대표 "인보이스 양식대로 출력이 안되고 다르던데 ?") Word document.xml 그대로:
+  //   문서 전체가 표 1개(10칸 격자, twips 1080·525·3030·450·660·360·855·1830·1455·660 = 192.6mm) · 바깥 + 안쪽 선 모두 0.5pt 검정
+  //   머리 = 왼쪽 3칸 세로 합침(로고) + 오른쪽 7칸 · 손님 칸 = 항목 2칸 · 값 3칸 · 빈 2칸 · 오른쪽 항목 1칸 · 값 2칸
+  //   내역 머리 회색 #D9D9D9(Amount 가운데) · 내역 본문 큰 칸(≈83mm) 가운데 6칸에 Reference 묶음(굵게) · Total · 책임 문구 + Guest Signature
+  const TW = [1080, 525, 3030, 450, 660, 360, 855, 1830, 1455, 660], mm = tw => (tw * 25.4 / 1440).toFixed(2) + "mm";
+  const PAGE_W = +(TW.reduce((a, b) => a + b, 0) * 25.4 / 1440).toFixed(2);   // 192.6mm (Word처럼 오른쪽 여백 쪽으로 조금 나감)
+  const PDF_X = 10.8;   // 왼쪽 여백 10mm + 표 들여쓰기(45 twips)
   function docCss(R) {
-    return `${R}{font-family:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo",Arial,sans-serif;color:#000;font-size:9pt;line-height:1.35;margin:0;background:#fff}
-      ${R} .pg{width:${PAGE_W}mm;box-sizing:border-box;border:1px solid #000;background:#fff}
-      ${R} .hd{display:flex;align-items:center;gap:6mm;padding:5mm 5mm 3mm;border-bottom:1px solid #000}
-      ${R} .logo{width:34mm;flex:0 0 34mm;display:flex;justify-content:center}${R} .logo img{max-width:30mm;max-height:26mm}
-      ${R} .iss{flex:1;font-size:8pt}${R} .nm{font-family:Georgia,"Times New Roman",serif;font-size:10.5pt;font-weight:700}${R} .nm2{font-size:7pt;margin-bottom:2.5mm}
-      ${R} .two{display:flex;justify-content:space-between;max-width:92mm}${R} .vat{text-align:right;font-size:7pt;margin-top:1mm}
-      ${R} table{width:100%;border-collapse:collapse}${R} td,${R} th{padding:1.2mm 2.5mm;vertical-align:top;text-align:left;font-weight:400;color:#000}
-      ${R} .info{border-bottom:1px solid #000}${R} .info td.k{width:27mm;white-space:nowrap}${R} .info td.v{width:63mm}${R} .info tr:first-child td{padding-top:3mm;padding-bottom:3mm}
-      ${R} .items th{border-bottom:1px solid #000;font-size:8.5pt}${R} .items td{height:6mm}${R} .r{text-align:right;white-space:nowrap}
-      ${R} .items .ref{width:62mm;font-weight:700;line-height:1.6}${R} .items .fill td{height:40mm}
-      ${R} .tot td{border-top:1px solid #000;font-weight:700;font-size:10pt;padding-top:2.5mm;padding-bottom:2.5mm}
-      ${R} .ft{display:flex;border-top:1px solid #000}${R} .ft .lb{flex:1;font-size:7.5pt;padding:3mm 2.5mm}${R} .ft .sg{width:45mm;border-left:1px solid #000;padding:2mm 2.5mm;font-size:8pt;min-height:16mm}`;
+    return `${R}{font-family:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo","Noto Sans KR",Arial,sans-serif;color:#000;font-size:10pt;line-height:1.25;margin:0;background:#fff}
+      ${R} .pg{width:${PAGE_W}mm;background:#fff}
+      ${R} table.wd{width:${PAGE_W}mm;border-collapse:collapse;table-layout:fixed}
+      ${R} table.wd td{border:1px solid #000;padding:0 1.9mm;vertical-align:top;text-align:left;color:#000;overflow-wrap:anywhere;word-break:break-word}
+      ${R} .logo{vertical-align:middle;text-align:center}${R} .logo img{max-width:30mm;max-height:30mm}
+      ${R} .nm{font-family:Georgia,"Times New Roman",serif;font-size:10pt;font-weight:700}${R} .nm2{font-size:7pt}
+      ${R} .s8{font-size:8pt}${R} .s7{font-size:7pt}${R} table.wd td.vat{text-align:right}
+      ${R} .gh td{background:#D9D9D9;font-size:9pt}${R} table.wd td.c{text-align:center}${R} .r,${R} table.wd td.r{text-align:right;white-space:nowrap}
+      ${R} .bd td{font-size:9pt}${R} table.wd td.dt{font-size:7.5pt;padding:1.5mm 0.8mm 0;white-space:nowrap}${R} .big{padding-top:3mm!important}
+      ${R} .ln{display:flex;justify-content:space-between;gap:4mm;margin-bottom:1mm}
+      ${R} .ref{margin:14mm auto 0;display:table;max-width:100%;font-weight:700;font-size:10.5pt;line-height:1.6}
+      ${R} .tot td{font-size:8pt;font-weight:700;vertical-align:middle}
+      ${R} .note{font-size:7.5pt;padding-top:2mm!important;padding-bottom:2mm!important}${R} .sg{font-size:9pt}`;
   }
   const ymdS = iso => (/^\d{4}-\d{2}-\d{2}$/.test(iso || "") ? iso.replace(/-/g, "/") : String(iso || ""));
   const roomList = () => String((S.d && (S.d.rooms || S.d.no)) || "").split(/[,\s]+/).map(x => x.trim()).filter(Boolean);
   function docBody() {
     const D = S.d, I = issuer(), T = total(), rl = roomList();
-    const kv = (k, v) => k ? `<td class="k">${k}</td><td class="v">: ${esc(v)}</td>` : `<td class="k"></td><td class="v"></td>`;
-    const ref = `Guest Name : ${esc(D.name)}<br>Room Type : ${rl.length || 1} × ${esc(D.type ? "[" + D.type + "]" : "")}<br>Room No. : ${esc(rl.join(", "))}`;
+    const td = (n, h, cls) => `<td${n > 1 ? ` colspan="${n}"` : ""}${cls ? ` class="${cls}"` : ""}>${h || ""}</td>`;
+    const tr = (twH, cells, cls) => `<tr${cls ? ` class="${cls}"` : ""}${twH ? ` style="height:${mm(twH)}"` : ""}>${cells}</tr>`;
+    // 손님 칸 한 줄: 항목 2 · 값 3 · 빈 1 · 빈 1 · 오른쪽 항목 1 · 값 2
+    const gl = (twH, k1, v1, k2, v2) => tr(twH, td(2, k1) + td(3, k1 ? ": " + esc(v1) : "") + td(1) + td(1) + td(1, k2) + td(2, k2 ? ": " + esc(v2) : ""));
+    const amt = l => (isFinite(num(l.amt, D.cur)) && String(l.amt).trim() ? esc(D.cur + " " + fmt(round(num(l.amt, D.cur), D.cur), D.cur)) : "");
     const L = D.lines.filter(l => l.date || l.desc || l.amt);
-    const lines = L.map((l, i) => `<tr><td>${esc(l.date)}</td><td>${esc(l.desc)}</td><td class="r">${isFinite(num(l.amt, D.cur)) ? esc(D.cur + " " + fmt(round(num(l.amt, D.cur), D.cur), D.cur)) : ""}</td>${i === 0 ? `<td class="ref" rowspan="${L.length + 1}">${ref}</td>` : ""}</tr>`).join("");
-    return `<div class="pg">
-      <div class="hd"><div class="logo">${I.logo ? `<img src="${esc(I.logo)}" alt="">` : ""}</div>
-        <div class="iss"><div class="nm">${esc(I.name)}</div>${I.name2 ? `<div class="nm2">${esc(I.name2)}</div>` : ""}<div>${esc(I.addr)}</div>${I.email ? `<div>${esc(I.email)}</div>` : ""}
-          <div class="two"><span>${I.tel ? "Tel. " + esc(I.tel) : ""}</span><span>${I.fax ? "Fax. " + esc(I.fax) : ""}</span></div>
-          <div class="two"><span>${esc(I.ceo)}</span><span>${esc(I.bizNo)}</span></div>
-          ${I.vat ? `<div class="vat">${esc(I.vat)}</div>` : ""}</div></div>
-      <table class="info"><tr>${kv("Guest Name", D.name)}${kv("Booking No.", D.resNo)}</tr><tr>${kv("Account", D.account)}${kv("Arrival", ymdS(D.ci))}</tr>
-        <tr>${kv("Company", D.company)}${kv("Departure", ymdS(D.co))}</tr><tr>${kv("Address", D.addr)}${kv("Contact No.", D.phone)}</tr><tr>${kv("E-Mail Address", D.email)}${kv("", "")}</tr></table>
-      <table class="items"><tr><th style="width:36mm">Date</th><th>Description</th><th style="width:32mm" class="r">Amount</th><th class="ref">Reference</th></tr>${lines}<tr class="fill"><td></td><td></td><td></td></tr>
-        <tr class="tot"><td colspan="2">Total Amount</td><td class="r" colspan="2">${esc(D.cur + " " + fmt(T, D.cur))}</td></tr></table>
-      <div class="ft"><div class="lb">${esc(I.note || "")}</div><div class="sg">Guest Signature</div></div></div>`;
+    const ref = `Guest Name : ${esc(D.name)}<br>Room Type : ${rl.length || 1} × ${esc(D.type ? "[" + D.type + "]" : "")}<br>Room No. : ${esc(rl.join(", "))}`;
+    const big = L.map(l => `<div class="ln"><span>${esc(l.desc)}</span><span class="r">${amt(l)}</span></div>`).join("") + `<div class="ref">${ref}</div>`;
+    const logo = `<td colspan="3" rowspan="7" class="logo">${I.logo ? `<img src="${esc(I.logo)}" alt="">` : ""}</td>`;
+    return `<div class="pg"><table class="wd"><colgroup>${TW.map(w => `<col style="width:${mm(w)}">`).join("")}</colgroup>
+      ${tr(1020, logo + td(7, `<div class="nm">${esc(I.name)}</div>${I.name2 ? `<div class="nm2">${esc(I.name2)}</div>` : ""}`))}
+      ${tr(0, td(7))}
+      ${tr(0, td(7, esc(I.addr), "s8"))}
+      ${tr(0, td(4, esc(I.email || ""), "s8") + td(1) + td(1) + td(1))}
+      ${tr(0, td(4, I.tel ? "Tel. " + esc(I.tel) : "", "s8") + td(3, I.fax ? "Fax. " + esc(I.fax) : "", "s8"))}
+      ${tr(0, td(4, esc(I.ceo), "s8") + td(3, esc(I.bizNo), "s8"))}
+      ${tr(255, td(1) + td(6, esc(I.vat || ""), "s7 vat"))}
+      ${gl(802, "Guest Name", D.name, "Booking No.", D.resNo)}
+      ${gl(375, "Account", D.account, "Arrival", ymdS(D.ci))}
+      ${gl(496, "Company", D.company, "Departure", ymdS(D.co))}
+      ${gl(497, "Address", D.addr, "Contact No.", D.phone)}
+      ${gl(824, "E-Mail Address", D.email, "", "")}
+      ${tr(191, td(1, "Date") + td(2, "Description") + td(1) + td(1) + td(1) + td(2, "Amount", "c") + td(1, "Reference") + td(1), "gh")}
+      ${tr(296, td(1) + td(1) + td(3) + td(1) + td(1) + td(1) + td(1) + td(1), "bd")}
+      ${tr(4783, td(1, L.map(l => esc(l.date).replace(/\s*~\s*/, "<br>~ ")).filter(Boolean).join("<br><br>"), "dt") + td(1) + td(6, big, "big") + td(1) + td(1), "bd")}
+      ${tr(620, td(6, "Total Amount") + td(2, esc(D.cur + " " + fmt(T, D.cur)), "r") + td(2), "tot")}
+      <tr><td colspan="8" rowspan="2" class="note">${esc(I.note || "")}</td>${td(2, "Guest Signature", "sg")}</tr>
+      ${tr(930, td(2))}
+    </table></div>`;
   }
   function docHtml(word) {
-    const css = docCss("body") + "@page{size:A4;margin:12.7mm 12.7mm 12.7mm 10mm}", body = docBody();
+    const css = docCss("body") + "@page{size:A4;margin:12.7mm 6mm 12.7mm 10.8mm}", body = docBody();
     return word
       ? `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>Invoice</title><style>${css}</style></head><body>${body}</body></html>`
       : `<!doctype html><html><head><meta charset="utf-8"><title>Invoice</title><style>${css}</style></head><body>${body}</body></html>`;
@@ -207,7 +228,7 @@
   //   Word 받기: 내려받기 링크를 열린 창(<dialog>) 안에 붙여 누름(모달 창 밖 요소는 Safari에서 눌리지 않는 inert) · 파일 주소는 60초 뒤 지움(바로 지우면 Safari 내려받기 실패)
   const PRINT_CSS = `@media screen{#invPrint{display:none!important}}
     @media print{html,body{background:#fff!important;margin:0!important;padding:0!important;min-height:0!important;height:auto!important;overflow:visible!important}
-      body>*:not(#invPrint){display:none!important}#invPrint{display:block!important}@page{size:A4;margin:12.7mm 12.7mm 12.7mm 10mm}}`;
+      body>*:not(#invPrint){display:none!important}#invPrint{display:block!important}@page{size:A4;margin:12.7mm 6mm 12.7mm 10.8mm}}`;
   // [web] 2026-12-17 [PDF 저장] = 이 기기 안에서 양식을 그림으로 그려 PDF 파일 1개로 내려받음(인쇄 창 없이 1번). 서버 · 외부로 손님 값을 보내지 않음.
   //   도구 = html2canvas 1.4.1 · jsPDF 2.5.1(cdnjs, 판 고정 — 엑셀 도구와 같은 방식). 못 불러오면 [인쇄]로 대신(인쇄 창 → PDF로 저장).
   const PDF_LIB = [["html2canvas", "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"], ["jspdf", "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"]];
@@ -237,7 +258,7 @@
         const doc = new G.jspdf.jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
         let w = PAGE_W, h = cv.height * w / cv.width;
         const maxH = 297 - 12.7 * 2; if (h > maxH) { w = w * maxH / h; h = maxH; }   // 한 장에 맞춤
-        doc.addImage(cv.toDataURL("image/jpeg", 0.95), "JPEG", 10, 12.7, w, h);
+        doc.addImage(cv.toDataURL("image/jpeg", 0.95), "JPEG", PDF_X, 12.7, w, h);
         IO.saveBlob(doc.output("blob"), name);
       } finally { box.remove(); }
     },

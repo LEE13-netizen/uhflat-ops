@@ -115,6 +115,35 @@ body.tech .leg span{color:var(--muted)}body.tech .leg i{border:0;border-radius:5
 .rm.chg{animation:chg 1.6s ease-in-out 3}
 @keyframes chg{50%{box-shadow:0 0 0 2px var(--sc)}}
 @media (prefers-reduced-motion:reduce){.live i,.rm.chg{animation:none}}
+
+/* ===== v3 보강: 아이폰 쪽(손에 닿는 것 — 머리줄 · 선택 단추 · 시트 · 움직임). 바탕 · 숫자 · 선은 차 화면 쪽 그대로 ===== */
+body.tech{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Noto Sans KR",system-ui,sans-serif}
+body.tech .rm,body.tech .fl,body.tech .band button{border-radius:10px}
+body.tech .plan,body.tech .ruler{border-radius:14px}
+body.tech .seg{display:inline-flex;gap:2px;padding:2px;border:0;border-radius:9px;background:var(--soft)}
+body.tech .seg button{min-height:40px;border-radius:7px;background:transparent;color:var(--ink);transition:background .25s cubic-bezier(.3,1.3,.5,1),box-shadow .25s}
+body.tech .seg button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0/.12),0 0 0 .5px rgb(0 0 0/.04)}
+body.tech.dark .seg button[aria-pressed=true]{background:#3A3A3E;color:#F2F2F3}
+body.tech .phone .seg button{min-height:44px}
+body.tech button,body.tech .rm:not(.other){transition:transform .22s cubic-bezier(.3,1.4,.5,1)}
+body.tech button:active,body.tech .rm:not(.other):active{transform:scale(.97)}
+/* 큰 제목 → 스크롤하면 작은 머리줄(반투명 흐림) */
+.lt{position:sticky;top:0;z-index:5;margin:0 -16px;padding:10px 16px 8px;transition:background .25s,backdrop-filter .25s}
+.lt h1{transition:font-size .25s cubic-bezier(.3,1.2,.5,1)}
+.lt.small{background:color-mix(in srgb,var(--bg) 72%,transparent);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-bottom:.5px solid var(--line)}
+.lt.small h1{font-size:17px!important}
+.pf{position:relative;overflow:hidden;height:var(--ph,auto)}.pf .pscroll{height:100%;overflow:auto}.pf .lt{margin:0;padding:10px 16px 8px}
+/* 아래에서 올라오는 카드(시트) */
+.scrim{position:absolute;inset:0;background:rgb(0 0 0/.25);opacity:0;pointer-events:none;transition:opacity .25s}
+.sh{position:absolute;left:8px;right:8px;bottom:8px;padding:10px 18px 22px;border-radius:22px;background:color-mix(in srgb,var(--card) 82%,transparent);-webkit-backdrop-filter:saturate(180%) blur(24px);backdrop-filter:saturate(180%) blur(24px);box-shadow:0 10px 40px rgb(0 0 0/.25);transform:translateY(110%);transition:transform .32s cubic-bezier(.25,1.2,.4,1)}
+.sh .grab{width:36px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 12px}
+.sh .no{font:300 34px/1 ui-monospace,"SF Mono",Menlo,monospace}
+.sh .row{display:flex;justify-content:space-between;padding:10px 0;border-top:.5px solid var(--line);font-size:15px}
+.sh .row span:first-child{color:var(--muted)}
+.sh .acts{display:flex;gap:8px;margin-top:14px}.sh .acts button{flex:1;min-height:50px;border:0;border-radius:12px;font:600 16px inherit;background:var(--soft);color:var(--ink)}.sh .acts button.p{background:var(--brand);color:var(--on-brand)}
+.phone.open .scrim{opacity:1;pointer-events:auto}.phone.open .sh{transform:none}
+.mnote{font-size:12px;color:var(--muted);margin:10px 0}
+@media (prefers-reduced-motion:reduce){body.tech *{transition:none!important}}
 </style></head><body>
 <div class="wrap" id="app"></div>
 <script>
@@ -156,8 +185,9 @@ function pcView(fM,fN){return`<div class="ph" style="align-items:center"><h1>현
  <section class="plan"><div class="ph"><h2>본관</h2><span class="num">${fM}F</span><span class="cap">A동 01~14 · B동 15~18 — 두 건물</span></div>
   <div class="bldrow"><div><div class="cap" style="margin-bottom:6px">B동</div>${grid("main",fM,"B",{names:true,cw:84})}</div><div><div class="cap" style="margin-bottom:6px">A동</div>${grid("main",fM,"A",{names:true,cw:84})}</div></div></section>
  <section class="plan"><div class="ph"><h2>신관</h2><span class="num">${fN}F</span><span class="cap">01~24 · 가운데 복도</span></div>${grid("annex",fN,"N",{names:true,cw:34})}</section>${legend}</div></div>`}
-function phoneA(b,open){const fs=Object.keys(OURS[b]).map(Number).sort((x,y)=>y-x);return`<div class="phone"><div class="top"><div class="ph" style="align-items:center;justify-content:space-between"><h1 style="font-size:20px">현황판</h1>${vt}</div>${band(count(k=>k.startsWith(b)))}<div class="seg"><button aria-pressed="${b==="main"}">본관</button><button aria-pressed="${b==="annex"}">신관</button></div></div>
-<div class="flist">${fs.slice(0,7).map(f=>{const ids=OURS[b][f].split(" ");return`<div class="fl"><button aria-expanded="${f===open}"><span class="num" style="font-weight:700">${f}F</span><span class="dots">${ids.map(s=>`<i class="s-${DATA[b+"-"+f+s].st}"></i>`).join("")}</span><span class="cap num">${ids.length}실 ${f===open?"▴":"▾"}</span></button>${f===open?`<div class="x">${tapCard(b,f)}${b==="main"?`<div class="cap" style="margin:0 0 4px">A동 — 복도를 세로로(실제 배치를 90° 돌림)</div>${grid(b,f,"A",{rot:1})}<div class="cap" style="margin:10px 0 4px">B동 — 실제로는 A동과 직각, 같이 돌려 두 줄로 접음</div>${grid(b,f,"B",{rot:1})}`:grid(b,f,"N",{rot:1})}</div>`:""}</div>`}).join("")}</div></div>`}
+const sheetHtml=(b)=>{const id=Object.keys(DATA).find(k=>k.startsWith(b+"-16")&&DATA[k].nm)||Object.keys(DATA).find(k=>k.startsWith(b)&&DATA[k].nm);const d=DATA[id];return`<div class="scrim" data-x></div><div class="sh" role="dialog" aria-label="방 정보"><div class="grab"></div><div style="display:flex;align-items:center;gap:10px"><span class="no">${id.split("-")[1]}</span><span class="s-${d.st}" style="display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--muted)"><i style="width:8px;height:8px;border-radius:50%;background:var(--sc);box-shadow:0 0 calc(var(--glow)*8px) var(--sc)"></i>${LBL[d.st]}</span></div><div class="row" style="margin-top:12px"><span>성함</span><b>${d.nm}</b></div><div class="row"><span>타입</span><span>${d.t}</span></div><div class="row"><span>투숙</span><span class="num">12/15 → 12/18 · 3박</span></div><div class="acts"><button data-x>닫기</button><button class="p">객실 창 열기</button></div></div>`};
+function phoneA(b,open){const fs=Object.keys(OURS[b]).map(Number).sort((x,y)=>y-x);return`<div class="phone pf"><div class="pscroll"><div class="ph lt" style="align-items:center;justify-content:space-between"><h1 style="font-size:32px;margin:0">현황판</h1>${vt}</div><div class="top">${band(count(k=>k.startsWith(b)))}<div class="seg"><button aria-pressed="${b==="main"}">본관</button><button aria-pressed="${b==="annex"}">신관</button></div></div>
+<p class="mnote" style="padding:0 16px">움직임(실제 화면에서): 위로 밀면 큰 제목이 작은 흐림 머리줄로 줄고, 방을 누르면 아래에서 카드가 올라옵니다. 기기 "움직임 줄이기"면 모두 멈춤.</p><div class="flist">${fs.slice(0,7).map(f=>{const ids=OURS[b][f].split(" ");return`<div class="fl"><button aria-expanded="${f===open}"><span class="num" style="font-weight:700">${f}F</span><span class="dots">${ids.map(s=>`<i class="s-${DATA[b+"-"+f+s].st}"></i>`).join("")}</span><span class="cap num">${ids.length}실 ${f===open?"▴":"▾"}</span></button>${f===open?`<div class="x">${b==="main"?`<div class="cap" style="margin:0 0 4px">A동 — 복도를 세로로(실제 배치를 90° 돌림)</div>${grid(b,f,"A",{rot:1})}<div class="cap" style="margin:10px 0 4px">B동 — 실제로는 A동과 직각, 같이 돌려 두 줄로 접음</div>${grid(b,f,"B",{rot:1})}`:grid(b,f,"N",{rot:1})}</div>`:""}</div>`}).join("")}</div></div>${sheetHtml(b)}</div>`}
 function phoneB(b,f){return`<div class="phone"><div class="top"><h1 style="font-size:20px">현황판</h1>${band(count(k=>k.startsWith(b)))}<div class="seg"><button aria-pressed="${b==="main"}">본관</button><button aria-pressed="${b==="annex"}">신관</button></div></div>
 <div class="zoom"><div class="zbar"><button aria-label="아래층">▼</button><span class="flb num">${f}F</span><button aria-label="위층">▲</button><button aria-label="크게">＋</button></div>
 <div class="plan" style="padding:10px;overflow-x:auto">${b==="main"?`<div class="bldrow" style="gap:12px;flex-wrap:nowrap;width:max-content"><div><div class="cap">B동</div>${grid(b,f,"B",{cw:92,compact:1})}</div><div><div class="cap">A동</div>${grid(b,f,"A",{cw:92,compact:1})}</div></div>`:`<div style="width:max-content">${grid(b,f,"N",{cw:46,compact:1})}</div>`}</div>
@@ -165,5 +195,6 @@ function phoneB(b,f){return`<div class="phone"><div class="top"><h1 style="font-
 <div class="sheet"><div class="cap">방을 누르면</div><b class="num" style="font-size:18px">${f}03</b> · 퇴실 · 정비 전 · DLX<br><span class="cap">성함은 이 칸에서만(휴대폰) — 결정 229</span></div></div></div>`}
 const Q=new URLSearchParams(location.search);document.body.classList.add("tech");if(Q.get("t")==="dark")document.body.classList.add("dark");const v=Q.get("v")||"pc";FIL=Q.get("f");
 document.getElementById("app").innerHTML=v==="pc"?pcView(+(Q.get("fm")||7),+(Q.get("fn")||13)):v==="pa"?phoneA(Q.get("b")||"main",+(Q.get("fl")||16)):phoneB(Q.get("b")||"main",+(Q.get("fl")||7));
+const ph=document.querySelector(".phone");if(ph){const lt=ph.querySelector(".lt"),sc=ph.querySelector(".pscroll")||ph;sc.addEventListener("scroll",()=>lt&&lt.classList.toggle("small",sc.scrollTop>24));ph.querySelectorAll(".rm:not(.other)").forEach(r=>r.addEventListener("click",()=>ph.classList.add("open")));ph.querySelectorAll("[data-x]").forEach(x=>x.addEventListener("click",()=>ph.classList.remove("open")));if(Q.get("sheet"))ph.classList.add("open");if(Q.get("ph"))ph.style.setProperty("--ph",Q.get("ph")+"px");if(Q.get("scroll"))setTimeout(()=>{sc.scrollTop=+Q.get("scroll")},50)}
 document.querySelectorAll(".band [data-f]").forEach(x=>x.onclick=()=>{const u=new URL(location);u.searchParams.set("f",FIL===x.dataset.f?"":x.dataset.f);location=u});
 </script></body></html>

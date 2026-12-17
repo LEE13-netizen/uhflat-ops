@@ -95,7 +95,7 @@
    - 기능 · 칸 · 순서 · 검사 · 문구 · 권한 그대로, DB 변경 없음. 자기 화면 선택자만(.gsp · .gbrand …) — 공통 토큰(web/tokens.css)은 손대지 않음.
    - 토큰 v2가 나오면 아래 --lg-* 값을 토큰 이름으로 바꾼다(지금은 시안 v3.1 값).
    - 움직임: 화면이 바뀔 때 0.32초 떠오름 · 누름 0.22초 살짝 눌림 · 상태 점 숨쉬기 — 기기 "움직임 줄이기"면 모두 끔. */
-.gate.gsp{
+.gate.gsp,.gate.gv3{
   --lg-font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue","Noto Sans KR",system-ui,sans-serif;
   --lg-num:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue","Noto Sans KR",system-ui,sans-serif;
   --lg-bg:#F2F2F0;--lg-grid:rgb(0 0 0/.045);--lg-ink:#1D1D1F;--lg-muted:#62626A;
@@ -104,7 +104,7 @@
   --lg-shadow:0 1px 2px rgb(0 0 0/.04),0 24px 56px -20px rgb(0 0 0/.20);
   --lg-ok:#1E9E5A;--lg-live:#3DDC84;
   font-family:var(--lg-font);color:var(--lg-ink);background:var(--lg-bg)}
-:root[data-theme=dark] .gate.gsp{
+:root[data-theme=dark] .gate.gsp,:root[data-theme=dark] .gate.gv3{
   --lg-bg:#0A0A0B;--lg-grid:rgb(255 255 255/.04);--lg-ink:#F2F2F3;--lg-muted:#A0A0A8;
   --lg-glass:rgb(28 28 31/.62);--lg-glass-edge:rgb(255 255 255/.08);--lg-hair:rgb(255 255 255/.08);
   --lg-key:rgb(255 255 255/.08);--lg-key-on:rgb(255 255 255/.18);--lg-fill:rgb(255 255 255/.06);
@@ -233,4 +233,50 @@
   .gsp .lkd button{border-radius:18px}
 }
 @media(max-width:380px){.gsp .gpad{grid-template-columns:repeat(3,68px);gap:10px 18px}.gsp .gpad button{height:68px}}
+
+/* --- 서약 · PIN 바꾸기(gv3) — 로그인과 같은 바탕 · 유리 카드 · 키 · 점. 문구 · 판 번호 · 단추 · 순서 그대로 --- */
+.gate.gv3:not(.over){font-family:var(--lg-font);color:var(--lg-ink);
+  background:radial-gradient(70% 55% at 50% 0%,rgb(255 255 255/.9),transparent 70%),linear-gradient(var(--lg-grid) 1px,transparent 1px) 0 0/32px 32px,linear-gradient(90deg,var(--lg-grid) 1px,transparent 1px) 0 0/32px 32px,var(--lg-bg)}
+:root[data-theme=dark] .gate.gv3:not(.over){background:radial-gradient(70% 55% at 50% 0%,rgb(255 255 255/.05),transparent 70%),linear-gradient(var(--lg-grid) 1px,transparent 1px) 0 0/32px 32px,linear-gradient(90deg,var(--lg-grid) 1px,transparent 1px) 0 0/32px 32px,var(--lg-bg)}
+.gate.gv3.over{font-family:var(--lg-font);background:rgb(0 0 0/.38);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.gv3 .gbox{gap:12px;padding:24px 28px 20px;border-radius:24px;background:var(--lg-glass);border:1px solid var(--lg-glass-edge);box-shadow:var(--lg-shadow);color:var(--lg-ink);
+  -webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%)}
+#gate.gv3.over .gbox{background:var(--lg-glass);border-radius:24px;padding:24px 28px 20px}
+.gv3 .glogo{font:700 30px/1 "Bodoni Moda",Georgia,"Times New Roman",serif;letter-spacing:.04em;color:var(--lg-ink)}
+.gv3 .glogo small{margin-top:8px;font:500 10.5px/1.4 var(--lg-font);letter-spacing:.2em;color:var(--lg-muted)}
+.gv3 .genv{border-radius:999px;padding:4px 12px;font:600 12px var(--lg-font)}
+.gv3 .glang{min-height:44px;min-width:56px;border:0;border-radius:999px;background:var(--lg-fill);color:var(--lg-ink);font:600 14px var(--lg-font)}
+.gv3 .gdept{font:600 20px/1.3 var(--lg-font);letter-spacing:-.02em}
+.gv3 .gmsg{font:500 14px/1.45 var(--lg-font);color:var(--lg-muted)}.gv3 .gmsg.err{color:var(--hot)}
+.gv3 .gback{min-height:44px;color:var(--lg-muted);font:500 14px var(--lg-font)}
+.gv3 .gdots{gap:18px;height:14px;padding:10px 16px}
+.gv3 .gdots i{width:13px;height:13px;border:1.5px solid var(--lg-ink)}.gv3 .gdots i.on{background:var(--lg-ink)}
+.gv3 .gpad{grid-template-columns:repeat(3,72px);gap:12px 22px}
+.gv3 .gpad button{height:72px;border:0;background:var(--lg-key);color:var(--lg-ink);font:300 32px/1 var(--lg-num);font-variant-numeric:tabular-nums;transition:transform .22s cubic-bezier(.2,.8,.2,1),background .12s}
+.gv3 .gpad button:active{background:var(--lg-key-on);transform:scale(.94)}
+.gv3 .gpad button.sm{background:transparent;border:0;font:500 15px var(--lg-font);color:var(--lg-muted)}
+/* 서약: 경고 문장 = 연한 빨강 면 + 빛나는 빨간 점(왼쪽 띠 대신) · 번호는 고정폭 · 항목 사이 얇은 선 · 동의 줄 = 아이폰 설정 줄 */
+.gv3 .gbox.gpl{max-width:680px;padding:28px 32px 22px}
+.gv3 .gpl-t{font:700 24px/1.3 var(--lg-font);letter-spacing:-.025em}
+.gv3 .gpl-top{position:relative;border:0;border-radius:14px;padding:14px 16px 14px 34px;background:var(--hot-bg);color:var(--lg-ink);font:700 15px/1.55 var(--lg-font)}
+.gv3 .gpl-top::before{content:"";position:absolute;left:15px;top:22px;width:8px;height:8px;border-radius:50%;background:var(--hot-line);box-shadow:0 0 0 3px rgb(200 59 67/.15),0 0 10px rgb(200 59 67/.55)}
+.gv3 .gpl-l{gap:0;padding-left:0;list-style:none;counter-reset:pl;font:400 15px/1.6 var(--lg-font)}
+.gv3 .gpl-l li{counter-increment:pl;display:grid;grid-template-columns:28px 1fr;gap:4px;padding:10px 0;border-top:1px solid var(--lg-hair)}
+.gv3 .gpl-l li:first-child{border-top:0}
+.gv3 .gpl-l li::before{content:counter(pl,decimal-leading-zero);font:500 12px/2.1 ui-monospace,"SF Mono",Menlo,Consolas,monospace;color:var(--lg-muted)}
+.gv3 .gpl-n{font:400 13px/1.55 var(--lg-font);color:var(--lg-muted)}
+.gv3 .gpl-c{min-height:52px;align-items:center;border:1px solid transparent;border-radius:14px;background:var(--lg-fill);font:600 15px/1.45 var(--lg-font);transition:background .2s,border-color .2s}
+.gv3 .gpl-c input{width:24px;height:24px;accent-color:var(--lg-ink)}
+.gv3 .gpl-c:has(input:checked){border-color:var(--lg-ink);background:var(--card);box-shadow:0 0 0 4px var(--lg-fill)}
+.gv3 .gpl-go{min-height:52px;border-radius:14px;background:var(--brand);color:var(--on-brand);font:600 17px var(--lg-font);transition:transform .22s cubic-bezier(.2,.8,.2,1),opacity .2s}
+.gv3 .gpl-go:active:not(:disabled){transform:scale(.97)}
+.gv3 .gpl-go:disabled{opacity:.32}
+.gv3 .gpl-v{font:500 12px var(--lg-num);font-variant-numeric:tabular-nums;color:var(--lg-muted)}
+@media(prefers-reduced-motion:no-preference){.gv3 .gbox{animation:gin .32s cubic-bezier(.2,.8,.2,1) both}}
+@media(max-width:860px){
+  .gate.gv3:not(.over){padding:16px;place-items:start center}
+  .gv3 .gbox,.gv3 .gbox.gpl{padding:18px 16px 16px;border-radius:22px}
+  .gv3 .gpl-t{font-size:21px}
+}
+@media(max-width:380px){.gv3 .gpad{grid-template-columns:repeat(3,68px);gap:10px 18px}.gv3 .gpad button{height:68px}}
 /* ===== 구역 11번 — 끝 ===== */

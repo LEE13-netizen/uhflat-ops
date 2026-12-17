@@ -214,7 +214,7 @@
   function renderPledge() {
     const P = window.OPS_PLEDGE, T = PL.nf || !P ? (gEn() ? PL_NF.en : PL_NF.ko) : (gEn() ? P.en : P.ko), A = OPS.Auth || {};
     const who = A.kind === "personal" ? (A.name || "") + (A.title ? " " + A.title : "") : (A.label || "");
-    $("gate").classList.remove("gsp");
+    $("gate").classList.remove("gsp"); $("gate").classList.add("gv3");   // 2026-12-17 v3 모양(서약 · PIN 바꾸기 공통, 구역 11번)
     if (PL.chk) {   // 동의 기록을 확인하지 못함: 서약도 업무 화면도 보여 주지 않고 다시 확인만
       $("gate").innerHTML = `<div class="gbox gpl" id="gPledge">${langBtn()}
         <h1 class="gpl-t">${esc(T.title)}</h1>
@@ -422,7 +422,7 @@
     const g = $("gate");
     const foot = gEn() ? `<p class="gfoot">On a shared device, press <b>Lock</b> when you finish.</p>` : `<p class="gfoot">공용 기기는 사용 후 <b>잠금</b>을 눌러 주십시오.</p>`;
     if (S.mode === "pick") {
-      g.classList.add("gsp");
+      g.classList.add("gsp"); g.classList.remove("gv3");
       g.innerHTML = shell(`<p class="lkq">${esc(tr("부서를 선택해 주십시오"))}</p>${S.msg ? msg("") : ""}
         <div class="lkd">${GATE_DEPTS.map(d => `<button type="button" data-gdept="${d.id}" class="lk-${d.id}"><span class="ic">${gIcon(d.id, 48)}</span><b>${esc(dBig(d))}</b><small>${esc(dSmall(d))}</small></button>`).join("")}</div>
         ${foot}<button type="button" class="gowner" id="gOwner" data-gdept="MG">${gIcon("MG", 14)}${esc(tr("SYSTEM OWNER 로그인"))}</button>`, true);
@@ -459,7 +459,7 @@
       body = `<button type="button" class="gback" id="gPersonal">${esc(tr("← 개인 계정(이름 + PIN)으로"))}</button>${deptHead(S.dept)}
         ${dots()}${msg((S.dept === "MG" ? "SYSTEM OWNER" : "부서") + " 공용 PIN 4자리를 누르십시오")}${pad()}`;
     }
-    g.classList.add("gsp");
+    g.classList.add("gsp"); g.classList.remove("gv3");
     g.innerHTML = shell(body + foot);
     if (!SYS.at) checkSys();
     // 이름이 비어 있으면 이름 칸, 아니면 PIN 칸(키보드 숫자 입력)에 커서
@@ -546,7 +546,7 @@
   function renderChange() {
     const labels = [C.forced ? "받은 임시 PIN 6자리" : "지금 PIN 6자리", "새 PIN 6자리", "새 PIN 한 번 더"];
     const v = [C.cur, C.a, C.b][C.step];
-    $("gate").classList.remove("gsp");   // PIN 변경은 짧은 확인 창이므로 브랜드 화면 없이
+    $("gate").classList.remove("gsp"); $("gate").classList.add("gv3");   // PIN 변경은 짧은 확인 창이므로 브랜드 화면 없이 · v3 모양
     $("gate").innerHTML = `<div class="gbox">${logo()}${langBtn()}
       <div class="gdept">${esc(tr(C.forced ? "처음 로그인 — PIN을 바꿔 주십시오" : "PIN 변경"))}</div>
       <div class="gmsg">${esc(tr(labels[C.step]))}</div>

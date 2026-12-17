@@ -46,9 +46,9 @@ const V = page => page.evaluate(() => {
   await page.click('#view [data-tab="rooms"][data-ak="lost"]'); await page.waitForTimeout(800);
   let a = await page.evaluate(() => { const v = document.getElementById('view'), c = v.querySelector('#lostCard'), cards = [...v.querySelectorAll('section.card')]; return { c: !!c, form: !!v.querySelector('#lForm'), firstCard: cards[0] ? cards[0].id : '', t: v.innerText, ak: (v.querySelector('[data-ak][aria-pressed="true"]') || {}).dataset ? v.querySelector('[data-ak][aria-pressed="true"]').dataset.ak : '' }; });
   rec('⑤-2 링크 → 보관함 「분실물」: 맨 위 분실물 카드(등록 칸) · 아래 「끝난 분실물」', a.ak === 'lost' && a.c && a.form && a.firstCard === 'lostCard' && /끝난 분실물/.test(a.t), JSON.stringify({ ak: a.ak, first: a.firstCard }));
-  const no = await page.evaluate(() => { const o = document.querySelector('#lForm select, #lForm input[list]'); return o ? (o.tagName === 'SELECT' ? [...o.options].map(x => x.value).find(x => x) : '') : ''; });
-  const roomIn = page.locator('#lForm input').first();
-  if (await page.locator('#lForm select').count()) { await page.locator('#lForm select').first().selectOption({ index: 1 }).catch(() => {}); } else { await roomIn.fill('201'); }
+  if (await page.locator('select#lqB').count()) await page.selectOption('#lqB', 'main');
+  const no = await page.evaluate(() => { const o = document.querySelector('#lqList option'); return o ? o.value : ''; });
+  await page.fill('#lqNo', no);
   await page.fill('#lItem', '시험 우산'); await page.click('#lForm button[type=submit]'); await page.waitForTimeout(800);
   a = await page.evaluate(() => { const c = document.getElementById('lostCard'); return { t: c ? c.innerText : '', still: !!document.querySelector('#view [data-ak="lost"][aria-pressed="true"]') }; });
   rec('⑤-3 보관함에서 분실물 등록 → 같은 자리 목록에 "시험 우산" · 보관함 「분실물」 그대로', /시험 우산/.test(a.t) && a.still, String(no) + ' ' + a.t.slice(0, 120));

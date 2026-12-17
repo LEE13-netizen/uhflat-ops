@@ -1180,7 +1180,7 @@
     } else if (k === "lost") {
       const L = (st.lost || []).filter(x => x.status !== "보관" && (x.updatedAt || x.at) >= since && (!st.ad || x.date === st.ad || day(x.updatedAt, x.at)) && has(x.no, x.item, x.place)).sort((a, b) => (b.updatedAt || b.at) - (a.updatedAt || a.at));
       rows = L.map(x => { const l = (x.log || [])[0]; return row(x.updatedAt || x.at, (x.building ? x.building + " " : "") + x.no, esc(x.item), `${esc(x.date ? x.date.slice(5).replace("-", "/") : "")} 발견 · ${esc(x.place)} · <span class="chip ${x.status === "폐기" ? "off" : "ok"}">${esc(x.status)}</span>${l ? ` · ${esc(whoLine(l))}` : ""}`); });
-      note = "보관 중인 분실물은 바로 위 「분실물」 칸에 있습니다.";
+      note = "";   // 안내는 카드 위 한 줄(보관 중인 것은 바로 위 「분실물」 칸)
     } else if (k === "hand") {
       const hv = (st.handovers || []).filter(h => h.at >= since && day(h.at) && (OPS.isMgr(st.role) || h.dept === st.role) && has(h.memo, h.why, h.by)).map(h => ({ at: h.at, h: row(h.at, OPS.deptName(h.dept), `인수인계 보냄${h.leftTotal ? ` · 남긴 일 ${h.leftTotal}건` : ""}`, `${esc(whoLine(h))}${h.memo ? ` · 메모: <span data-noi18n>${esc(h.memo)}</span>` : ""}${h.why ? ` · 이유: ${esc(h.why)}` : ""}`) }));
       const ho = (st.handoffs || []).filter(h => h.at >= since && day(h.at) && (OPS.isMgr(st.role) || h.dept === st.role) && has(h.by)).map(h => ({ at: h.at, h: row(h.at, OPS.deptName(h.dept), `${multiB() ? esc(hoBName(h.b)) + " " : ""}인수인계 받음${h.proxy ? " (대신 확인)" : ""}${Array.isArray(h.hv) && h.hv.length ? ` · 메모 ${h.hv.length}건` : ""} · 넘겨받은 일 ${(h.items || []).length}건`, esc(whoLine(h))) }));
@@ -1212,7 +1212,7 @@
     const lostTop = k === "lost" && boardM() !== DEMO ? lostCardHtml(boardM()) : "";
     return `<div class="abar">${chipRow(archKinds(), k, "data-ak")}</div>${lostTop}
       <section class="card"><h2>${k === "lost" ? "끝난 분실물" : esc(kn) + " 보관함"} <span class="c">${shownN}</span></h2>
-        <p class="sub hint">${k === "photo" ? "사진이 붙은 기록이 모입니다(진행 중인 업무 포함). 사진은 1년 뒤 자동으로 지워집니다." : `끝난 기록만 모입니다. <b>진행 중인 것은 <button type="button" class="lnk" data-tab="work">작업대</button></b>에 있습니다.`} ${esc(note)}${OPS.isMgr(st.role) ? ` 반복 객실·처리 시간 분석은 <button type="button" class="lnk" data-tab="dash">통계</button>.` : ""}</p>
+        <p class="sub hint">${k === "photo" ? "사진이 붙은 기록이 모입니다(진행 중인 업무 포함). 사진은 1년 뒤 자동으로 지워집니다." : k === "lost" ? "고객 전달 · 폐기로 끝난 분실물입니다. 보관 중인 것은 바로 위 「분실물」 칸에 있습니다." : `끝난 기록만 모입니다. <b>진행 중인 것은 <button type="button" class="lnk" data-tab="work">작업대</button></b>에 있습니다.`} ${esc(note)}${OPS.isMgr(st.role) ? ` 반복 객실·처리 시간 분석은 <button type="button" class="lnk" data-tab="dash">통계</button>.` : ""}</p>
         <div class="abar">${chipRow(ARCH_PERIODS, st.ap, "data-ap")}<input id="aq" type="search" placeholder="호수 또는 내용" value="${esc(st.aq)}" aria-label="호수 또는 내용 찾기"></div>
         ${k === "photo" ? `<div class="abar" role="group" aria-label="부서로 거르기">${chipRow(ARCH_PH_DEPTS, ARCH_PH_DEPTS.some(x => x[0] === st.apd) ? st.apd : "all", "data-apd")}</div>` : ""}
         ${st.ac ? `<p class="sub">분류: <b>${esc(st.ac)}</b> <button type="button" class="lnk" data-ac="">분류 풀기</button></p>` : ""}
@@ -3959,7 +3959,7 @@
     const lw = lwCard(), lg = lgCard();
     const noCount = (M.buildings || []).filter(b => !st.stock[b.id]).length;
     const lgWait = OPS.LinenLedger && st.lg && st.lg.rows && lgCan().review ? OPS.LinenLedger.states(st.lg.rows).filter(x => x.st === "wait").length : 0;
-    const steps = [hk ? ["stockCard", "① 수 적기", noCount ? `${noCount}동 남음` : "끝"] : null, lw ? ["lwCard", "② 세탁 대조", "업체 명세 올 때"] : null, lg ? ["lgCard", "③ 폐기 확인", lgWait ? `${lgWait}건 대기` : "없음"] : null].filter(Boolean);
+    const steps = [hk ? ["stockCard", "① 수 적기", noCount ? `${noCount}동 남음` : "끝"] : null, lw ? ["lwCard", "② 세탁 대조", "명세 올 때"] : null, lg ? ["lgCard", "③ 폐기 확인", lgWait ? `${lgWait}건 대기` : "없음"] : null].filter(Boolean);
     const now = hk && noCount ? ["stockCard", `① 린넨실 수 적기 (${noCount}동)`, "② 세탁 대조"] : lgWait ? ["lgCard", `③ 폐기 확인 ${lgWait}건`, "끝 — 내일 아침 ① 수 적기"] : lw ? ["lwCard", "② 세탁 대조 (업체 명세가 왔으면)", "③ 폐기 확인"] : null;
     const bar = steps.length > 1 && now ? `<section class="card deskflow" aria-label="이 화면 순서"><p class="sub"><b>이 화면: 린넨 · 세탁</b> — 린넨실 수를 세고, 세탁 업체 수와 맞추고, 폐기를 확인하는 곳</p>
       <div class="chips">${steps.map(([id, n, v]) => `<button type="button" data-deskgo="${id}">${esc(n)} <small>${esc(v)}</small></button>`).join("")}</div>

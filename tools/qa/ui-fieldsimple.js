@@ -86,7 +86,8 @@ const prep = (page, steps) => page.evaluate(async ([D, steps]) => {
     rec('배정 전에 열어 둔 화면: 배정이 나오면 "새로 배정됨 9실" 카드(근무 동의 내 방만 셈) + 보이는 줄마다 표시 → OK 1번이면 모두 사라짐', /새로 배정됨 9실/.test(ac0.t) && ac0.n === ac0.rows && ac0.rows === 8 && !ac1.c && ac1.n === 0, `"${ac0.t}" · 표시 ${ac0.n}/${ac0.rows}줄 → OK 뒤 카드 ${ac1.c} · 표시 ${ac1.n}`);
     v = await view(page);
     const ids = v.rows.map(r => r.id), row = id => v.rows.find(r => r.id === id) || { cls: '', t: '', go: '', act: '' };
-    rec('전체 보기를 켠 채 배정을 받으면 저절로 내 방만(안내 줄 · 전체 단추 없음)', !(await page.locator('#fsView .fsallbar, #fsView [data-fsall]').count()) && ids.length === 8, `${ids.length}줄`);
+    // 2026-12-17: 내 방 아래 [전체 방 보기](data-fsall="2", 담당 없는 방 맡기 — 결정 181 · 200)는 남는다. 배정 전 전체 보기(안내 줄 · data-fsall="1")만 사라짐
+    rec('전체 보기를 켠 채 배정을 받으면 저절로 내 방만(안내 줄 · 배정 전 전체 단추 없음)', !(await page.locator('#fsView .fsallbar, #fsView [data-fsall="1"], #fsView [data-fsall="0"]').count()) && ids.length === 8, `${ids.length}줄`);
     rec('내 담당 방만 보임(다른 사람 방 없음) · 근무 동(본관)만 — 신관에 배정된 방은 줄에 없고 "다른 동에 내 담당 방이 있습니다 1" 알림', ids.includes(A) && ids.includes(G) && !ids.includes(OTHER) && !ids.includes(AN) && ids.every(x => x.startsWith('main-')) && ids.length === 8 && /다른 동에 내 담당 방이 있습니다 1/.test(v.txt), `${ids.length}줄 ${ids.map(no).join(',')}`);
     rec('순서: 우선(14:00) → 당일 입실 퇴실 → 재실 시간순(09시 → 11시) → 기다림', ids.indexOf(B) === 0 && ids.indexOf(A) === 1 && ids.indexOf(S2) < ids.indexOf(S1) && ids.indexOf(S1) < ids.indexOf(E) && ids.indexOf(S1) < ids.indexOf(C), ids.map(no).join(' → '));
     rec('줄 = 큰 호수 + 청소 종류 꼬리표 + 시각 하나 + 큰 단추 1개', /퇴실 청소/.test(row(B).t) && /14:00 입실 우선/.test(row(B).t) && /시작/.test(row(B).go) && /재실청소/.test(row(S1).t) && /11:00~13:00/.test(row(S1).t) && /청소 완료/.test(row(S1).go), `${row(B).t} / ${row(S1).t}`);

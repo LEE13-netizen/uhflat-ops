@@ -4244,6 +4244,7 @@
         if (hkAway(id)) { ownStop(id); return; }   // 2026-12-12 결정 200 = 가: 다른 동 방은 맡을 수도 없다
         if (T !== OPS.ymd(Date.now())) { flash("오늘 화면에서만 맡을 수 있습니다."); return; }
         const A = OPS.Auth; doc = await S.setAsg(T, id, cur, a, myName(), A && A.kind === "personal" ? A.uid : "");
+        tabMem.set("fsAllM", "");   // 2026-12-17 맡은 뒤에는 내 방 목록으로 돌아간다
       }
       else if (act === "send") doc = await S.send(T, id, cur, a, noteVia());   // [web] 2026-12-07 재실 안내 발송: 수단 = 마지막에 고른 것
       else if (act === "unsend") doc = await S.unsend(T, id, cur, a);
@@ -7797,13 +7798,14 @@
   //   "배정 대기" 안내 + [전체 방 보기]. 누르면 근무 동(근무 시작 전이면 두 동)의 오늘 방을 모두 보여 준다.
   //   내 담당 방이 1개라도 생기면 저절로 내 방만으로 돌아간다(전체 보기는 배정이 없을 때만). 이번 접속 · 오늘만 기억한다
   const fsAllOn = () => tabMem.get("fsAll") === OPS.ymd(Date.now());
+  const fsAllMOn = () => tabMem.get("fsAllM") === OPS.ymd(Date.now());   // 2026-12-17 내 방이 있을 때 [전체 방 보기](따로 기억 — 배정 전 전체 보기가 배정 뒤까지 남지 않게)
   const fsScope = () => {
     if (bNeedPick()) return { L: [], all: false, any: false, pick: true };   // 2026-12-07 근무 동을 고르기 전에는 방을 보이지 않는다
     const wb = multiB() ? workB() : "", inWb = x => !wb || x.r.b === wb;
     const all0 = svcRows(), all = all0.filter(inWb), me = myName(), mine0 = me ? all0.filter(x => isMine(x.id, me)) : [], mine = mine0.filter(inWb);
     const away = mine0.length - mine.length;   // 다른 동에 배정된 내 방(잘못 배정 · 동을 잘못 고름) — 줄은 보이지 않고 건수만 알린다
     // 2026-12-17 전체 점검: 내 방이 있어도 [전체 방 보기]로 담당 없는 방을 맡을 수 있게(결정 181 · 200 [이 방 내가 할게요]) — 전에는 내 방이 하나라도 있으면 그 길이 없었다
-    if (mine.length && fsAllOn()) return { L: all, all: true, any: true, wb, away, mineN: mine.length };
+    if (mine.length && fsAllMOn()) return { L: all, all: true, any: true, wb, away, mineN: mine.length };
     if (mine.length) return { L: mine, all: false, any: true, wb, away };
     if (!fsAllOn()) return { L: [], all: false, any: all.length > 0, wb, away };
     return { L: all, all: true, any: all.length > 0, wb, away };
@@ -7924,7 +7926,7 @@
       : !L.length ? `${awayNote}<div class="fswait"><i>⏳</i><b>배정 대기</b><span>부서장 배정 전입니다</span>${SC.any && !SC.all ? `<button type="button" class="fswall" data-fsall="1">전체 방 보기</button>` : ""}</div>`
       : `${awayNote}${allBar}${P.todo.map(x => fsRow(x, twoB, SC.all && !!OPS.Auth)).join("")}${P.wait.map(x => fsRow(x, twoB, SC.all && !!OPS.Auth)).join("")}
         ${!left && P.done.length ? `<p class="fsall">✔ 모두 끝났습니다</p>` : ""}
-        ${!SC.all && P.wait.length + P.todo.length + P.done.length && svcRows().some(x => x.r.b === (SC.wb || x.r.b) && !isMine(x.id, me)) ? `<p class="fsall"><button type="button" class="fswall" data-fsall="1">전체 방 보기</button> <span class="sub">담당 없는 방 맡기</span></p>` : ""}
+        ${!SC.all && P.wait.length + P.todo.length + P.done.length && svcRows().some(x => x.r.b === (SC.wb || x.r.b) && !isMine(x.id, me)) ? `<p class="fsall"><button type="button" class="fswall" data-fsall="2">전체 방 보기</button> <span class="sub">담당 없는 방 맡기</span></p>` : ""}
         ${P.off.length + P.done.length ? `<details class="fsfold"><summary><span>청소 X</span> <b>${P.off.length}</b><span class="dot">·</span><span>끝난 방</span> <b>${P.done.length}</b></summary><div class="fsms">${P.off.concat(P.done).map(x => fsMini(x, twoB)).join("")}</div></details>` : ""}`;
     return `<div class="fs" id="fsView">${head}${phBar()}${asgCardHtml(AD)}${card}${sum}<div class="fslist">${body}</div>
       ${mineHtml({}, "최근 내 기록")}
@@ -8497,7 +8499,7 @@
   document.addEventListener("change", e => { const t = e.target; if (t && t.id === "fsEta" && /^\d{4}-\d{2}-\d{2}$/.test(t.value || "")) fmPick("eta", t.value, t.dataset.id, null); });   // [web] 2026-12-07 예정일 날짜 고르기
   document.addEventListener("click", e => {
     const t = e.target.closest && e.target.closest("[data-fssnd], [data-fslang], [data-fsopen], [data-fssend], [data-fsack], [data-fslogout], [data-fsall], [data-fmact], [data-fmopen], [data-fmpick], [data-fsb]"); if (!t) return;
-    if (t.dataset.fsall) { tabMem.set("fsAll", t.dataset.fsall === "1" ? OPS.ymd(Date.now()) : ""); render(); window.scrollTo(0, 0); return; }   // 배정이 없는 날 전체 방 보기 · 닫기
+    if (t.dataset.fsall) { const v = t.dataset.fsall; tabMem.set(v === "2" ? "fsAllM" : "fsAll", v !== "0" ? OPS.ymd(Date.now()) : ""); if (v === "0") tabMem.set("fsAllM", ""); render(); window.scrollTo(0, 0); return; }   // 배정이 없는 날 전체 방 보기 · 닫기
     if (t.dataset.fmact) { fmAct(t.dataset.fmact, t.dataset.id, t); return; }
     if (t.dataset.fmopen) { fmOpen(t.dataset.fmopen, t.dataset.id); return; }
     if (t.dataset.fmpick) { fmPick(t.dataset.fmpick, t.dataset.code, t.dataset.id, t); return; }
@@ -8813,7 +8815,7 @@
   // 2026-12-12 대표 지시(Ops 5기 02:4x UTC "모든 페이지에 뒤로가기 반영되어야해 …"): 단순 화면의 [전체 방 보기](fa)도 한 칸 — 뒤로가기 = 내 방 목록으로
   // 2026-12-12 대표 검수 ⑦(Ops 5기 진행 지시): 「감사 로그」 · 「직원·권한」 패널(web/auditlog.js · web/staff.js의 .sp)도 창처럼 한 칸 — 뒤로가기 = 패널 닫기
   const spOpen = () => document.querySelector("body > .sp:not([hidden])");
-  const histNow = () => ({ t: st.tab, dlg: !!($("dlg") && $("dlg").open), dr: document.body.classList.contains("drawer"), fa: !!(fieldSimple() && fsAllOn()), sp: !!spOpen() });
+  const histNow = () => ({ t: st.tab, dlg: !!($("dlg") && $("dlg").open), dr: document.body.classList.contains("drawer"), fa: !!(fieldSimple() && (fsAllOn() || fsAllMOn())), sp: !!spOpen() });
   const histKey = v => v ? v.t + (v.dlg ? "|d" : "") + (v.dr ? "|m" : "") + (v.fa ? "|a" : "") + (v.sp ? "|p" : "") : "";
   const histOv = v => !!(v && (v.dlg || v.dr || v.sp));
   function spClose() { const p = spOpen(); if (!p) return false; const x = p.querySelector('[data-sp="close"], [data-al="close"]'); if (x) x.click(); else p.hidden = true; return true; }
@@ -8891,7 +8893,7 @@
       if (!s.sp && spClose()) changed = true;   // 패널(감사 로그 · 직원·권한) 닫기
       if (document.body.classList.contains("drawer") && !s.dr) { drawer(false); changed = true; }
       if (s.t !== st.tab && TABS.some(t => t.id === s.t && tabOk(t))) { st.tab = s.t; st.bf = ""; changed = true; render(); toTop(); }   // 볼 수 없는 메뉴가 적힌 칸은 건너뛴다
-      if (fieldSimple() && !!s.fa !== fsAllOn()) { tabMem.set("fsAll", s.fa ? OPS.ymd(Date.now()) : ""); changed = true; render(); toTop(); }   // [전체 방 보기] 열기 · 닫기
+      if (fieldSimple() && !!s.fa !== (fsAllOn() || fsAllMOn())) { if (s.fa) tabMem.set(fsScope().L.length && !fsAllOn() ? "fsAllM" : "fsAll", OPS.ymd(Date.now())); else { tabMem.set("fsAll", ""); tabMem.set("fsAllM", ""); } changed = true; render(); toTop(); }   // [전체 방 보기] 열기 · 닫기
     } finally { HIST.pop = false; }
     HIST.last = histNow(); histPut(false, HIST.last, s.i, s.ov && histOv(HIST.last));
     if (!changed && !fwd) { try { history.go(dir); } catch (x) {} }   // 바뀔 것이 없는 낡은 칸(다시 열 수 없는 창 등)은 한 칸 더

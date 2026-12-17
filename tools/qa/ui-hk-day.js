@@ -75,7 +75,7 @@ const vp = process.env.VP || 'ip', B = process.env.BLD === 'annex' ? 'annex' : '
   rec('② [근무 시작] 1번 → 내 방 목록: 내 퇴실 2 · 재실 1에 단계 단추 · 다른 동 방 없음', dsn === 1 && row(O1).acts.length && row(O2).acts.length && row(S1).acts.length && !v.some(r => r.id.startsWith(OB + '-')), v.map(r => no(r.id) + ':' + r.acts.join('+')).join(' '));
   rec('② 휴대폰 가로 넘침 없음', !(await wide(P)), vp);
   // ③ 담당 없는 방 = [이 방 내가 할게요] 먼저(181) → 누르면 내 방
-  const all = P.locator('#fsView [data-fsall="1"]'); const alln = await all.count(); if (alln) { await all.first().click(); await P.waitForTimeout(500); }
+  const all = P.locator('#fsView [data-fsall="2"]'); const alln = await all.count(); if (alln) { await all.first().click(); await P.waitForTimeout(500); }
   v = await rows(P);
   rec('③ 내 방이 있어도 [전체 방 보기] → 담당 없는 방 = [이 방 내가 할게요]만 · 다른 동 방은 안 보임', alln === 1 && row(O3).acts.join() === 'takeover' && !v.some(r => r.id.startsWith(OB + '-')), `${no(O3)}:${row(O3).acts} · 줄 ${v.length}`);
   await P.locator(`[data-fsrow="${O3}"] [data-svc="takeover"]`).click(); await P.waitForTimeout(800); await noDlg(P);
@@ -87,8 +87,9 @@ const vp = process.env.VP || 'ip', B = process.env.BLD === 'annex' ? 'annex' : '
   const x1 = await svcDoc(P, X1);
   rec('④ 다른 동 방 [시작]을 억지로 눌러도 저장 안 됨', !(x1 && x1.start) && JSON.stringify(x0 && x0.asg) === JSON.stringify(x1 && x1.asg), '');
   await P.evaluate(() => { const x = document.getElementById('fakeX'); if (x) x.remove(); });
-  const back = P.locator('#fsView [data-fsall="0"], #fsView [data-fsmine]'); if (await back.count()) { await back.first().click(); await P.waitForTimeout(400); }
-  else { await P.goBack().catch(() => {}); await P.waitForTimeout(500); }
+  const back = P.locator('#fsView [data-fsall="0"]'); const inAll = await back.count();
+  rec('③ 맡은 뒤에는 저절로 내 방 목록(전체 보기 안내 줄 없음)', !inAll, inAll ? '아직 전체 보기' : '');
+  if (inAll) { await back.first().click(); await P.waitForTimeout(400); }
   await noDlg(P);
 
   // ⑤ 퇴실 방 O1: 시작 → 청소 기록 창

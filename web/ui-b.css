@@ -1,6 +1,6 @@
 /* UHC 디자인 기준 v1 적용 — 세션별 화면 스타일 파일(2026-12-14, Ops 7기 요청: web.css 끝에 함께 붙여 PR끼리 충돌하던 것을 나눔)
-   담당: 「UI 적용 B」 — 작업대 · 룸메이드 · 시설 단순 화면 · 청소 · 재실 표
-   - 이 파일은 담당 세션만 고친다. 토큰 · 공통 부품은 web/tokens.css · web/web.css(「UI 디자인 다듬기 v3.76」만) — docs/UHC-디자인기준-v1.md 9장.
+   담당: 「UI 적용 B」 → 2026-12-17부터 「UI 적용 C」(Ops 9기, 결정 247의 B 묶음) — 작업대 · 룸메이드 · 시설 단순 화면 · 청소 · 재실 표
+   - 이 파일은 담당 세션만 고친다. 토큰 · 공통 부품은 web/tokens.css · web/ui-v2.css — docs/UHC-디자인기준-v2.md 5장.
    - 불러오는 순서(index.html): web.css → tokens.css → ui-a.css → ui-b.css → ui-c.css. 자기 화면 선택자만 쓴다. */
 
 /* ===== 2026-12-14 UHC 디자인 기준 v1 — 적용 4번: 업무관리 작업대(「UI 적용 B」, 결정 245 = 가 · 247 = 가, docs/UHC-디자인기준-v1.md 8장 4)
@@ -117,3 +117,51 @@ table.ct .ctroom{font-variant-numeric:tabular-nums}
   table.ct tr.ctsub:last-child{border-bottom:1px solid var(--line)}
   table.ct tr.ctsub:last-child>td{border-bottom:0}
 }
+
+/* ===== 2026-12-17 v3(테크 + 아이폰, docs/UHC-디자인기준-v2.md) — 작업대 · 룸메이드 · 시설 단순 화면 · 청소 · 재실 표 — 시작 =====
+   대표 결정(앱 전체 v3, 기준 "딱 보면 오우"). 값은 토큰 v2만. 위 v1 규칙을 덮는다.
+   룸메이드 · 시설: 누르는 횟수 · 단추 이름 · 순서 · 영어 · 단추 크기(56 · 48 · 44) 그대로, 밝은 곳 읽기 — 상태 표시는 굵은 띠 대신
+   카드 안쪽의 둥근 "상태등"(4px · 같은 색 뜻)으로 남겨 한눈에 보이게 한다(점 하나로 줄이면 밝은 곳 · 한 손에서 덜 보임 — 판단 기록).
+   청소 · 재실 표: 칸 순서 · 담당 · 요청 시간 · 메모 · 청소표와 다름 표시 그대로. */
+/* --- 작업대: 세 줄 = 면 카드 + 이름 앞 상태 점, 숫자는 고정폭 얇게 --- */
+.lanes>.lane{border:1px solid var(--hair);border-radius:16px;box-shadow:var(--shadow-1);--lane-c:var(--line)}
+.lane.l-new,.lane.l-run,.lane.l-conf,.card.carryc{border-left:1px solid var(--hair)}
+.lane.l-new{--lane-c:var(--hot-line)}.lane.l-run{--lane-c:var(--warn-line)}.lane.l-conf{--lane-c:var(--ok-line)}.card.carryc{--lane-c:var(--warn-line)}
+.lane>h2::before,.card.carryc>h2::before{content:"";display:inline-block;flex:none;width:8px;height:8px;margin-right:8px;border-radius:50%;vertical-align:.12em;background:var(--lane-c);box-shadow:0 0 0 3px color-mix(in srgb,var(--lane-c) 18%,transparent)}
+.lanes>.lane.is-empty>h2{justify-content:flex-start}
+.lanes>.lane.is-empty>h2 .c{margin-left:auto}
+.lane h2 .c,.lanes>.lane.is-empty>h2 .c{font-family:var(--font-num);font-weight:300;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.lanes>.lane.is-empty>h2 .c{font-size:26px}
+.card.send{border-radius:16px;box-shadow:var(--shadow-1)}
+.card.send>h2{font-weight:700;letter-spacing:-.02em}
+.mine[data-mine]{border-radius:16px}
+/* --- 룸메이드 · 시설 단순 화면 --- */
+.fs .fsrow{position:relative;--fsc:var(--line);border:1px solid var(--hair);border-left:1px solid var(--hair);border-radius:16px;padding-left:22px;box-shadow:var(--shadow-1)}
+.fs .fsrow::before{content:"";position:absolute;left:8px;top:12px;bottom:12px;width:4px;border-radius:2px;background:var(--fsc)}
+.fs .fsrow.ing{--fsc:var(--outc)}
+.fs .fsrow.new{--fsc:var(--warn-line);border-color:color-mix(in srgb,var(--warn-line) 45%,var(--hair))}
+.fs .fsrow.no,.fs .fsrow.hot{--fsc:var(--hot-line);border-color:color-mix(in srgb,var(--hot-line) 45%,var(--hair))}
+.fs .fsrow.asgnew{--fsc:var(--asgnew-line)}
+.fs .fsrow.fix,.fs .fsrow.wait,.fs .fsrow.other{border-style:dashed;border-left-style:dashed}
+:root[data-theme=dark] .fs .fsrow::before{box-shadow:0 0 8px var(--fsc)}
+.fs .fsgo,.fs .fsok,.fs .fs2{border-radius:14px;transition:transform var(--dur-press) var(--ease-out)}
+.fs .fsgo:active,.fs .fsok:active,.fs .fs2:active,.fsbar button:active{transform:scale(.97)}
+.fssum{font-family:var(--font-ui)}
+.fssum b{font-family:var(--font-num);font-weight:300;font-size:34px;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.fs .fswait{border:1px dashed var(--line);background:var(--fill);border-radius:20px}
+.fs .fsallbar,.fs .fsfold{border-radius:16px}
+.fsbar button{border-radius:16px;transition:transform var(--dur-press) var(--ease-out)}
+/* --- 청소 · 재실 표: 표 = 얇은 선 · 호수 고정폭 · 연동 줄 상태 점 --- */
+table.ct th{font-weight:600;letter-spacing:.02em;color:var(--muted)}
+table.ct td,table.ct th{border-bottom-color:var(--hair)}
+table.ct .ctroom{font-family:var(--font-num);font-weight:600;letter-spacing:-.02em}
+.svn b,.svh b{font-family:var(--font-num);font-variant-numeric:tabular-nums}
+.ctsync{position:relative;padding-left:26px}
+.ctsync::before{content:"";position:absolute;left:11px;top:50%;width:8px;height:8px;margin-top:-4px;border-radius:50%;background:var(--live);box-shadow:0 0 8px var(--live)}
+.ctsync.warn::before{background:var(--warn-line);box-shadow:none}
+.ctsync.bad{border-left-width:1px}
+.ctsync.bad::before{background:var(--hot-line);box-shadow:none}
+@media(prefers-reduced-motion:no-preference){.ctsync:not(.warn):not(.bad)::before{animation:ctlive 2.4s ease-in-out infinite}}
+@keyframes ctlive{50%{opacity:.35}}
+@media(prefers-reduced-motion:reduce){.fs .fsgo,.fs .fsok,.fs .fs2,.fsbar button{transition:none}.fs .fsgo:active,.fs .fsok:active,.fs .fs2:active,.fsbar button:active{transform:none}}
+/* ===== v3 — 끝 ===== */

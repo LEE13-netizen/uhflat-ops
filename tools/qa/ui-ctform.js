@@ -167,6 +167,7 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
     rec('⑩ PC: 메모 칸 = 긴 글은 말줄임(…) · 전체 글은 title(300자까지) · 가로 넘침 0', !!el && el.ell === 'ellipsis' && el.cut && el.title === Math.min(300, LONG.replace(/\s+/g, ' ').trim().length) && el.over <= 0, JSON.stringify(el));
     // 기준표 화면(재고)에서 짧은 이름 저장
     await q.evaluate(() => { const e = document.querySelector('[data-tab="desk"]'); if (e) e.click(); }); await q.waitForTimeout(700);
+    await q.evaluate(() => { const d = document.querySelector('details[data-fold="lnset"]'); if (d) d.open = true; }); await q.waitForTimeout(400);   // 2026-12-17 「린넨 · 세탁」: 기준표는 「기준 설정」 접기 안
     const tf = await q.evaluate(() => { const f = document.getElementById('lnTypeForm'); return f ? { th: [...f.querySelectorAll('thead th')].map(x => x.textContent.trim()), inputs: [...f.querySelectorAll('input[data-lnsh]')].map(i => ({ k: i.dataset.lnsh, v: i.value, max: i.maxLength, h: Math.round(i.getBoundingClientRect().height) })) } : null; });
     rec('⑪ 기준표 「객실 타입별 인실」에 짧은 이름 칸(6자 · 44px) · 저장된 값이 들어 있음', !!tf && tf.th.join('|') === '객실 타입|방 수|인실|짧은 이름' && tf.inputs.some(x => x.k === TA && x.v === 'A더블') && tf.inputs.some(x => x.k === TB && x.v === '') && tf.inputs.every(x => x.max === 6 && x.h >= 44), JSON.stringify(tf).slice(0, 300));
     await q.evaluate(TB => { const i = document.querySelector(`#lnTypeForm input[data-lnsh="${CSS.escape(TB)}"]`); i.value = ' B트윈1234 '; }, TB);

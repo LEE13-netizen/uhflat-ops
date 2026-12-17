@@ -164,4 +164,45 @@ table.ct .ctroom{font-family:var(--font-num);font-weight:600;letter-spacing:-.02
 @media(prefers-reduced-motion:no-preference){.ctsync:not(.warn):not(.bad)::before{animation:ctlive 2.4s ease-in-out infinite}}
 @keyframes ctlive{50%{opacity:.35}}
 @media(prefers-reduced-motion:reduce){.fs .fsgo,.fs .fsok,.fs .fs2,.fsbar button{transition:none}.fs .fsgo:active,.fs .fsok:active,.fs .fs2:active,.fsbar button:active{transform:none}}
+/* --- 키핑 묶음 v3(2026-12-17 대표 "키핑 쪽도 동일하게"): 누르는 횟수 · 이름 · 순서 · 영어 · 단추 크기 그대로, 모양만 --- */
+/* 청소 · 재실 요약 숫자 칸: 색은 청소표와 같아야 함(ui-color 「단계 색이 모든 화면에서 같음」) → 바탕색은 그대로, 얇은 선만 */
+.svn.cs{border:1px solid color-mix(in srgb,var(--ink) 8%,transparent)}
+.svh{border:1px solid var(--hair)}
+/* 린넨 기준표 · 세기 표 숫자 칸 = 흰 면 + 얇은 선, 숫자 고정폭 */
+.lnt input{border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-family:var(--font-num);font-variant-numeric:tabular-nums}
+.lnt th{font-weight:600;color:var(--muted)}
+.lnt td,.lnt th{border-bottom:1px solid var(--hair)}
+/* 노란 안내 칸 = 테두리 대신 왼쪽 띠 */
+.lnwarn{border:0;background:var(--warn-bg);box-shadow:inset 3px 0 0 var(--warn-line)}
+/* 인스펙(청소 기록 창): 구역 = 흰 카드 · 얇은 선, 열린 구역은 살짝 뜸 · [O] [X] = 고르면 채움 */
+.ipz{border-color:var(--hair);border-radius:14px;background:var(--card)}
+.ipz.open{border-color:var(--line);box-shadow:var(--shadow-1)}
+.ipzh{background:var(--card);font-weight:600}
+.ipz.open .ipzh{border-bottom:1px solid var(--hair)}
+.ipr{border-top-color:var(--hair)}
+.ipr.ok{background:color-mix(in srgb,var(--ok-line) 8%,var(--card))}
+.ipr.bad{background:color-mix(in srgb,var(--hot-line) 8%,var(--card))}
+.ipo,.ipxb{border:1px solid var(--line);border-radius:12px;font-family:var(--font-num);transition:background var(--dur-seg) var(--ease-out),transform var(--dur-press) var(--ease-out)}
+.ipo[aria-pressed=true]{border-width:1px;border-color:var(--ok);background:var(--ok);color:var(--on-brand)}
+.ipxb[aria-pressed=true]{border-width:1px;border-color:var(--hot);background:var(--hot);color:var(--on-brand)}
+.ipo:active:not(:disabled),.ipxb:active:not(:disabled){transform:scale(.95)}
+@media(prefers-reduced-motion:reduce){.ipo,.ipxb{transition:none}.ipo:active,.ipxb:active{transform:none}}
+/* --- 키핑 묶음 v3 2차: 오늘 배정(들어가는 줄 · 사람 줄 · 방 칸 · 아래 줄) · 예전 배정 도구 — 누름 · 이름 · 순서 · 크기 그대로 --- */
+.asge{border:1px solid var(--hair);border-radius:16px;box-shadow:var(--shadow-1)}
+.asge.need{border-color:var(--hair);background:var(--warn-bg);box-shadow:inset 4px 0 0 var(--warn-line),var(--shadow-1)}
+.asge>b{letter-spacing:-.01em}.asge .n{font-family:var(--font-num);font-variant-numeric:tabular-nums}
+.asgb-p{border-bottom-color:var(--hair);background:color-mix(in srgb,var(--card) 88%,transparent);-webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%)}
+.asgpp{border:1px solid var(--hair);border-radius:12px;background:var(--fill)}
+.asgpp[aria-pressed=true]{border-color:var(--brand)}
+.asgg{border:0;border-radius:10px;background:var(--fill)}
+.asgsub>.asgg{border:1px dashed var(--line);background:none}
+.asgtile{border:1px solid var(--hair);border-radius:12px;box-shadow:var(--shadow-1)}
+.asgtile b{font-family:var(--font-num);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.asgtile.none{border:1px dashed var(--warn-line);box-shadow:none}
+.asgtile.mine{border-color:var(--brand);box-shadow:none}
+.asgb-foot{border:1px solid var(--hair);border-radius:18px;background:color-mix(in srgb,var(--card) 90%,transparent);-webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%);box-shadow:var(--shadow-float)}
+.asgt{border:1px solid var(--hair);border-radius:14px;background:var(--card)}
+.asgsel{border:1px solid var(--line);border-radius:10px}
+.asgp{border-color:var(--hair);border-radius:12px}
+.asgap{background:var(--fill);border-radius:12px}
 /* ===== v3 — 끝 ===== */

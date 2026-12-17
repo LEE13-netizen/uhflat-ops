@@ -21,7 +21,7 @@ const AK = [...block('ARCH_KINDS').matchAll(/\["([a-z]+)",/g)].map(m => m[1]);
 const SEND = [...block('SEND_TYPES').matchAll(/id: "([a-z]+)"/g)].map(m => m[1]);
 const BF = [...app.matchAll(/add\("(c-[a-z]+)"/g)].map(m => m[1]);
 
-rec('① "분실물 어디서 봐?" → 첫 결과 = 분실물(재고·분실물 메뉴)', ids('분실물 어디서 봐?')[0] === 'lost' && S.byId('lost').to.tab === 'desk', ids('분실물 어디서 봐?').join(','));
+rec('① "분실물 어디서 봐?" → 첫 결과 = 분실물(보관함 「분실물」 — 2026-12-17 한 곳)', ids('분실물 어디서 봐?')[0] === 'lost' && S.byId('lost').to.tab === 'rooms' && S.byId('lost').to.ak === 'lost', ids('분실물 어디서 봐?').join(','));
 rec('① 영어 "lost" · "Lost & found" · "where is lost and found" → 같은 곳', ['lost', 'Lost & found', 'where is lost and found'].every(q => ids(q)[0] === 'lost'), ['lost', 'Lost & found', 'where is lost and found'].map(q => ids(q)[0]).join(','));
 rec('① 붙여 쓴 조사("분실물은 어디에 있나요") · 다른 말(두고 간 물건 · 유실물)도 분실물', ['분실물은 어디에 있나요', '손님이 두고 간 물건', '유실물'].every(q => ids(q)[0] === 'lost'), ['분실물은 어디에 있나요', '손님이 두고 간 물건', '유실물'].map(q => ids(q)[0]).join(','));
 rec('② "불출" · "수건" · "towel" → 불출(작업대)', ['불출', '수건', 'towel'].every(q => ids(q)[0] === 'deliv') && S.byId('deliv').to.tab === 'work', ['불출', '수건', 'towel'].map(q => ids(q)[0]).join(','));
@@ -73,8 +73,8 @@ rec('④ 영어는 낱말 단위로("fixture"는 fix가 아님 · "ost"는 lost�
   const leak = (src.match(/\d{3,}|[\w.]+@[\w.]+\.\w+|원\b|₩/g) || []);
   rec('⑥ 사전 파일에 전화번호 · 메일 · 긴 숫자(객실 번호 · 금액) 없음', leak.length === 0, leak.slice(0, 5).join(',') || '없음');
   // where: 위치 한 줄(한국어 = 메뉴 이름을 받아서, 영어 = 사전의 영어 이름)
-  const w1 = S.where(S.byId('lost'), false, '재고·분실물'), w2 = S.where(S.byId('lost'), true, '재고·분실물'), w3 = S.where(S.byId('settle-daily'), false, ''), w4 = S.where(S.byId('terms'), true, '');
-  rec('⑥ 위치 한 줄: "메뉴 › 재고·분실물 › 분실물" · 영어는 한글 없이', w1 === '메뉴 › 재고·분실물 › 분실물' && w2 === 'Menu › Stock & Lost items › Lost items' && w3 === '메뉴 › 정산' && !/[가-힣]/.test(w4), `${w1} | ${w2} | ${w3} | ${w4}`);
+  const w1 = S.where(S.byId('lost'), false, '보관함'), w2 = S.where(S.byId('lost'), true, '보관함'), w3 = S.where(S.byId('settle-daily'), false, ''), w4 = S.where(S.byId('terms'), true, '');
+  rec('⑥ 위치 한 줄: "메뉴 › 보관함 › 분실물" · 영어는 한글 없이', w1 === '메뉴 › 보관함 › 분실물' && w2 === 'Menu › Archive › Lost items' && w3 === '메뉴 › 정산' && !/[가-힣]/.test(w4), `${w1} | ${w2} | ${w3} | ${w4}`);
   const uk = Object.keys(S.UI.ko), ue = Object.keys(S.UI.en);
   rec('⑥ 화면 글자: 한국어 · 영어 같은 칸 · 영어에 한글 없음 · 못 찾았을 때는 "메뉴에서 찾아 주세요"만', uk.join() === ue.join() && ue.every(k => !/[가-힣]/.test(S.UI.en[k])) && /메뉴에서 찾아 주세요/.test(S.UI.ko.none) && S.UI.ko.title === '무엇을 찾나요?', uk.join(','));
 }
@@ -108,7 +108,7 @@ rec('④ 영어는 낱말 단위로("fixture"는 fix가 아님 · "ost"는 lost�
   rec('⑧ 호수 · 날짜가 없는 말은 그대로(걸러서 여는 줄 없음): "오늘 퇴실" · "30일" · "3층 청소" · 다섯 자리 숫자 · 빈 칸', leak.length === 0, leak.join(',') || `${none.length}가지 모두 없음`);
   rec('⑧ 기존 찾기 결과는 그대로("분실물 어디서 봐?" 첫 결과 = 분실물 · "오늘 퇴실" 첫 결과 = 오늘 퇴실 객실)', ids('분실물 어디서 봐?')[0] === 'lost' && ids('오늘 퇴실')[0] === 'out', ids('오늘 퇴실').join(','));
   const R3 = S.REC, tabsOk = R3.every(e => TABS.includes(e.to.tab) && (!e.to.ak || AK.includes(e.to.ak)));
-  rec('⑧ 기록 종류 3가지: 가는 곳이 실제 메뉴 · 보관함 종류 · 한국어/영어 제목 · id가 사전과 겹치지 않음', R3.length === 3 && tabsOk && R3.every(e => e.ko && e.en && !/[가-힣]/.test(e.en) && !S.byId(e.id)) && R3.map(e => e.to.tab).join() === 'desk,rooms,svc', R3.map(e => e.id + '→' + e.to.tab + (e.to.ak ? '/' + e.to.ak : '')).join(' · '));
+  rec('⑧ 기록 종류 3가지: 가는 곳이 실제 메뉴 · 보관함 종류 · 한국어/영어 제목 · id가 사전과 겹치지 않음', R3.length === 3 && tabsOk && R3.every(e => e.ko && e.en && !/[가-힣]/.test(e.en) && !S.byId(e.id)) && R3.map(e => e.to.tab).join() === 'rooms,rooms,svc', R3.map(e => e.id + '→' + e.to.tab + (e.to.ak ? '/' + e.to.ak : '')).join(' · '));
   const p = P(`10월 7일 ${NO}호 분실물`), q = P(`12월 30일 ${NO}호 청소`);
   rec('⑧ 결과 줄 제목: "○○○호 · 10월 7일 · 분실물" · 영어 "Room ○○○ · 해-월-일 · Lost items" · 올해가 아니면 해를 적음', S.recTitle(S.recById('rec-lost'), p, false, TODAY) === `${NO}호 · 10월 7일 · 분실물` && S.recTitle(S.recById('rec-lost'), p, true, TODAY) === `Room ${NO} · 2026-10-07 · Lost items` && S.recTitle(S.recById('rec-clean'), q, false, TODAY) === `${NO}호 · 2025년 12월 30일 · 청소 기록`, S.recTitle(S.recById('rec-clean'), q, false, TODAY));
   // ---- ⑨ 2026-12-09 호수 + 기록 · 이력 · 히스토리 → 객실 이력 줄(결정 38 · 83)

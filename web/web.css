@@ -370,7 +370,7 @@ table.stack tr.fac td{font-size:12.5px;color:var(--muted);background:var(--bg);b
    객실청소 #CFE2F3 · 전체재실 #00FFFF · 재실청소 #F7CAAC, 글자 검정 굵게. 어두운 화면에서도 같은 색(light-dark를 쓰지 않는다).
    청소 단계 색(.cs-* 신호등 · 재실 청소 완료 파랑)과 헷갈리지 않게: 단계 = 둥근 알약 + 기호, 유형 = 각진 꼬리표 + 검정 테두리.
    .past = 오늘 청소가 끝났거나 없는 방(완료 · 연장 · 청소 X): 색을 채우지 않고 왼쪽 띠만 */
-.kd.out,.kd.full,.kd.lite{--kdc:#CFE2F3;background:var(--kdc);color:#000;font-weight:800;border:1px solid rgb(0 0 0/.55);border-radius:4px;padding:1px 7px}
+.kd.out,.kd.full,.kd.lite{--kdc:#CFE2F3;background:var(--kdc);color:#000;font-weight:800;border:1px solid rgb(0 0 0/.55);border-radius:var(--r-tag,6px);padding:1px 7px}
 .kd.full{--kdc:#00FFFF}.kd.lite{--kdc:#F7CAAC}
 .kd.past{background:none;color:var(--ink);font-weight:700;border-color:var(--line);border-left:6px solid var(--kdc)}
 .kd.set{border:1.5px solid var(--accent);color:var(--accent);background:none}
@@ -2529,3 +2529,20 @@ body:has(.viewsw) .hstrip .hs-go{display:none}
 .deskset>summary small{font-weight:400}
 .deskset>.card{margin:8px}
 .card.flashed{outline:2px solid var(--accent);outline-offset:2px}
+/* 2026-12-17 v3 빠짐 고침(docs/v3-적용빠짐-20261217.md ④ · v2 4장 "왼쪽 굵은 띠 → 연한 면 + 앞 점") — 청소 · 재실 퇴실/재실 목록 · 린넨 · 세탁 · 분실물 줄만.
+   상태 색 뜻은 그대로(:has 규칙과 같은 짝), 칠하는 곳만 왼쪽 띠 → 줄 바탕을 연하게. 퇴실 · 재실 구분 막대는 앞 점으로. 글자(상태 꼬리표)는 그대로라 색만으로 구분하지 않음 */
+:is(#sv-out,#sv-stay,#stockCard,#lostCard) .srow{--rowc:transparent;border-left:1px solid var(--hair,var(--line));background:color-mix(in srgb,var(--rowc) 14%,var(--card))}
+:is(#sv-out,#sv-stay,#stockCard,#lostCard) .srow:has(.chip.ok){--rowc:var(--ok)}
+:is(#sv-out,#sv-stay,#stockCard,#lostCard) .srow:has(.chip.go){--rowc:var(--accent)}
+:is(#sv-out,#sv-stay,#stockCard,#lostCard) .srow:has(.chip.wait){--rowc:var(--warn)}
+:is(#sv-out,#sv-stay,#stockCard,#lostCard) .srow:has(.chip.warn){--rowc:var(--hot)}
+:is(#sv-out,#sv-stay) .srow:has(.chip.cs-pre){--rowc:var(--cs-pre-b)}:is(#sv-out,#sv-stay) .srow:has(.chip.cs-wait){--rowc:var(--cs-wait-b)}
+:is(#sv-out,#sv-stay) .srow:has(.chip.cs-ing){--rowc:var(--cs-ing-b)}:is(#sv-out,#sv-stay) .srow:has(.chip.cs-chk){--rowc:var(--cs-chk-b)}
+:is(#sv-out,#sv-stay) .srow:has(.chip.cs-ok){--rowc:var(--cs-ok-b)}:is(#sv-out,#sv-stay) .srow:has(.chip.cs-sok){--rowc:var(--cs-sok-b)}:is(#sv-out,#sv-stay) .srow:has(.chip.cs-x){--rowc:var(--cs-x-b)}
+:is(#sv-out,#sv-stay,#stockCard,#lostCard) .srow.blinkrow{--rowc:var(--hot)}
+:is(#sv-out,#sv-stay) .srow.donerow{--rowc:var(--ok)}
+:is(#sv-out,#sv-stay) .srow.ty-out .sn::before,:is(#sv-out,#sv-stay) .srow.ty-stay .sn::before{width:8px;height:8px;border-radius:50%}
+/* 2026-12-17 「세탁 대조」 표 머리 휴대폰 세로 꺾임(머리 줄 높이 949px · "우리" 칸 30px) — 낱말 단위로만 줄바꿈 · 칸 최소 폭. 표는 .lntw 안에서 옆으로 밀어 봄(그대로) */
+.lwt th,.lwt td{word-break:keep-all;overflow-wrap:normal}
+.lwt thead th{min-width:4.5em;vertical-align:bottom}
+.lwt :is(th,td):nth-child(2){min-width:9em}

@@ -143,6 +143,31 @@ const FAKE = (o) => {
     rec('⑥ 창을 닫으면 인쇄 칸(손님 값)도 지워짐', await p.evaluate(() => !document.getElementById('invPrint')), '');
     const lk = await leak(p); rec('⑥ 이 기기 저장(localStorage)에 손님 이름 · 번호 · 예약번호 없음', lk.length === 0, lk.join(','));
     await ctx.close(); }
+  // ⑦ 원본 양식 경로(결정 260 = 가): 서버 함수 invoice-make가 있으면 [원본 양식 PDF 받기] · [원본 양식 Word 받기]가 주 단추
+  { const { ctx, p } = await open('fo', {});
+    await upload(p); const id = await id15of(p);
+    await p.evaluate(() => { window.__fn = []; window.__fnMode = 'ok';
+      window.OPS.SB.functions = { invoke: async (n, o) => { window.__fn.push({ n, body: JSON.parse(JSON.stringify(o.body)) });
+        if (window.__fnMode === 'off') return { data: null, error: { message: 'Edge Function returned a non-2xx status code', context: { json: async () => ({ error: '원본 양식 연결이 아직 설정되지 않았습니다.', code: 'off' }) } } };
+        return { data: { fileId: 'FILEID000001', name: 'Invoice_X.' + o.body.fmt, mime: 'application/pdf', b64: btoa('%PDF-fake') } }; } };
+      HTMLAnchorElement.prototype.click = function () { if (this.download) (window.__dl = window.__dl || []).push(this.download); }; });
+    await roomWin(p, id); await p.waitForTimeout(300); await clickInv(p, id);
+    const btn = await p.evaluate(() => [...document.querySelectorAll('#invDlg [data-invgo]')].map(b => b.dataset.invgo + ':' + b.textContent.trim()));
+    rec('⑦ 주 단추 = 원본 양식 PDF · Word(화면 인쇄 예비 단추는 안 보임 · 발행처 설정 칸 없음)', btn.join('|') === 'gpdf:원본 양식 PDF 받기|gdocx:원본 양식 Word 받기' && !(await p.evaluate(() => !!document.getElementById('invSetForm'))), btn.join('|'));
+    await p.evaluate(() => { const e = document.querySelector('[data-lk="amt"]'); e.value = '5236000'; e.dispatchEvent(new Event('input', { bubbles: true })); const r = document.querySelector('[data-ik="rooms"]'); r.value = '1215, 1216,1219'; r.dispatchEvent(new Event('input', { bubbles: true })); });
+    await p.evaluate(() => document.querySelector('[data-invgo="gpdf"]').click()); await p.waitForTimeout(400);
+    const f1 = await p.evaluate(() => window.__fn.slice()), v = f1[0] && f1[0].body.v;
+    rec('⑦ 서버 함수에 보낸 값: 이름 · 예약번호 · 월/일 · 여러 객실(3 ROOM · 목록) · Total KRW 5,236,000 · 객실 · 날짜 · pdf', !!v && f1[0].n === 'invoice-make' && f1[0].body.room === id && f1[0].body.date === '2026-12-02' && f1[0].body.fmt === 'pdf' && v.GUEST === NM[0] && v.BOOKING === RN[0] && v.ARRIVAL === '11/29' && v.DEPARTURE === '12/05' && v.ROOMNO === '3 ROOM' && v.ROOMS === '1215,1216,1219' && v.TOTAL === 'KRW 5,236,000' && v.RES_NAME === NM[0], f1[0] && JSON.stringify(Object.assign({}, f1[0].body, { v: v && { ROOMNO: v.ROOMNO, ROOMS: v.ROOMS, TOTAL: v.TOTAL, ARRIVAL: v.ARRIVAL } })));
+    const g1 = await p.evaluate(() => ({ dl: (window.__dl || []).slice(), again: !!document.querySelector('#invDlg .invdl a[download]'), msg: (document.querySelector('#invDlg .invmsg') || {}).textContent || '', notes: (window.__g.notes || []).slice() }));
+    rec('⑦ 받은 PDF 내려받기 + [다시 받기] 링크 + 다음 할 일 한 줄 + 감사 기록(객실 · 통화 · 금액 · pdf, 손님 값 없음)', g1.dl[0] === 'Invoice_X.pdf' && g1.again && /원본 양식 PDF를 받았습니다/.test(g1.msg) && g1.notes.length === 1 && g1.notes[0].p.fmt === 'pdf' && g1.notes[0].p.n === 5236000 && !JSON.stringify(g1.notes).includes(NM[0]), JSON.stringify(g1.dl) + ' ' + g1.msg);
+    await p.evaluate(() => document.querySelector('[data-invgo="gdocx"]').click()); await p.waitForTimeout(400);
+    const f2 = await p.evaluate(() => window.__fn[1] && window.__fn[1].body);
+    rec('⑦ 같은 값으로 Word = 만든 파일 번호만 보냄(값 다시 안 보냄 · 새 복사 없음)', f2 && f2.fileId === 'FILEID000001' && !f2.v && f2.fmt === 'docx', JSON.stringify(f2));
+    await p.evaluate(() => { const e = document.querySelector('[data-lk="amt"]'); e.value = '100'; e.dispatchEvent(new Event('input', { bubbles: true })); window.__fnMode = 'off'; document.querySelector('[data-invgo="gpdf"]').click(); });
+    await p.waitForTimeout(400);
+    const f3 = await p.evaluate(() => ({ b: window.__fn[2] && window.__fn[2].body, btn: [...document.querySelectorAll('#invDlg [data-invgo]')].map(b => b.dataset.invgo), msg: (document.querySelector('#invDlg .invmsg') || {}).textContent || '' }));
+    rec('⑦ 값을 고치면 새로 만듦(값 보냄) · 연결 꺼짐(off)이면 예비 [화면 인쇄] 단추로 바뀌고 이유 한 줄', f3.b && f3.b.v && !f3.b.fileId && f3.btn.join(',') === 'pdf,word' && /원본 양식 연결이 아직 준비되지 않았습니다/.test(f3.msg), JSON.stringify(f3.btn) + ' ' + f3.msg);
+    await ctx.close(); }
   for (const [tag, auth] of [['pin', { kind: 'legacy' }], ['hk', { dept: 'HK', allowed: ['HK'], uid: 'u-hk', name: '시험키' }]]) {
     const { ctx, p } = await open('fo', {}); await upload(p); await p.evaluate(a => { window.OPS.Auth = Object.assign({}, window.OPS.Auth, a); if (window.OPS.Guest.clear) window.OPS.Guest.clear(); }, auth);
     const id = await id15of(p); await roomWin(p, id); await p.waitForTimeout(300);

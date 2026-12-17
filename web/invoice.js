@@ -95,12 +95,12 @@
     const x = OPS.Guest.peek(id, date), r = (x && x.row) || {};
     const ci = r.ci || b.dataset.ci || "", co = r.out || b.dataset.out || "", n = nights(ci, co);
     S.d = {
-      room: id, no: b.dataset.no || "", type: b.dataset.type || "",
+      room: id, date: date || "", no: b.dataset.no || "", type: b.dataset.type || "", rooms: b.dataset.no || "",
       name: r.name || "", resNo: r.resNo || "", phone: (r.phone1 && OPS.Guest.show(r.phone1)) || "", ci, co,
       company: issuer().dCompany || "", account: issuer().dAcct || "", addr: issuer().dAddr || "", email: issuer().dEmail || "", cur: "KRW", paste: "",
       lines: [{ date: ci && co ? `${ci} ~ ${co}` : "", desc: n ? `Accommodation (${n} night${n > 1 ? "s" : ""})` : "Accommodation", amt: "" }]
     };
-    S.msg = ""; S.info = ""; S.setOpen = owner() && !NEED.every(k => issuer()[k]);
+    S.msg = ""; S.info = ""; S.dl = null; S.busy = false; S.gOff = !gCan(); S.setOpen = owner() && !NEED.every(k => issuer()[k]);
     draw(); const d = dlg(); if (!d.open) { if (d.showModal) d.showModal(); else d.setAttribute("open", ""); }
     const f = d.querySelector("#invPaste"); if (f) f.focus();
   }
@@ -110,10 +110,10 @@
     const d = dlg(), D = S.d; if (!D) return;
     const I = issuer(), miss = NEED.filter(k => !I[k]);
     const inp = (k, label, extra) => `<label>${label}<input data-ik="${k}" value="${esc(D[k])}" autocomplete="off" data-noi18n${extra || ""}></label>`;
-    const iss = miss.length
+    const iss = !S.gOff ? `<p class="sub">원본 양식(구글 「인보이스 템플릿」) 그대로 만듭니다 — 발행처 · 로고 · 서명란은 원본 그대로.</p>` : miss.length
       ? `<p class="rhwarn" role="alert">발행처 정보가 비어 있습니다(${miss.map(k => ISSUER.find(z => z[0] === k)[1]).join(" · ")}). ${owner() ? "아래 「발행처 정보」를 채워 저장하세요." : "SYSTEM OWNER에게 설정을 요청하세요 — 채워지기 전에는 발행할 수 없습니다."}</p>`
       : `<p class="sub">발행처: <b data-noi18n>${esc(I.name)}</b>${owner() ? "" : " · 고치기는 SYSTEM OWNER"}</p>`;
-    const setBox = owner() ? `<details class="invset"${S.setOpen ? " open" : ""}><summary>발행처 정보(SYSTEM OWNER · 모든 인보이스에 같이 쓰임)</summary>
+    const setBox = owner() && S.gOff ? `<details class="invset"${S.setOpen ? " open" : ""}><summary>발행처 정보(SYSTEM OWNER · 모든 인보이스에 같이 쓰임)</summary>
         <form id="invSetForm">${ISSUER.map(([k, l]) => k === "note" ? `<label>${l}<textarea data-sk="${k}" rows="2" maxlength="400" data-noi18n>${esc(I[k] || "")}</textarea></label>` : `<label>${l}<input data-sk="${k}" maxlength="120" value="${esc(I[k] || "")}" autocomplete="off" data-noi18n></label>`).join("")}
         <div class="acts"><button class="btn" type="submit">발행처 정보 저장</button></div></form></details>` : "";
     const rows = D.lines.map((l, i) => `<div class="invline" data-li="${i}">
@@ -131,7 +131,7 @@
         ${inp("name", "Guest Name(손님 이름)")}${inp("resNo", "Booking No.(예약번호)")}
         ${inp("ci", "Arrival(입실)", ' placeholder="YYYY-MM-DD"')}${inp("co", "Departure(퇴실)", ' placeholder="YYYY-MM-DD"')}
         ${inp("no", "Room No.(호수)")}${inp("type", "Room Type(타입)")}
-        ${inp("phone", "Contact No.(연락처)")}
+        ${inp("phone", "Contact No.(연락처)")}${inp("rooms", "객실 목록(여러 객실이면 쉼표 — 예: 1203,1204)")}
       </div>
       <details class="invopt"><summary>추가 칸(선택): Company · Account · Address · E-Mail</summary><div class="invgrid">
         ${inp("company", "Company")}${inp("account", "Account")}${inp("addr", "Address")}${inp("email", "E-Mail")}</div></details>
@@ -140,7 +140,9 @@
       <div class="invlines">${rows}${D.lines.length < MAXL ? `<button type="button" class="btn sm" data-invadd="1">+ 줄 추가</button>` : ""}</div>
       <p class="invtotal">Total Amount <b id="invTotal" data-noi18n>${esc(D.cur)} ${esc(fmt(total(), D.cur))}</b></p>
       ${S.msg ? `<p class="invmsg" role="status">${esc(S.msg)}</p>` : ""}
-      <div class="acts"><button type="button" class="btn main" data-invgo="pdf">PDF 저장 · 인쇄</button><button type="button" class="btn" data-invgo="word">Word 받기</button></div>
+      ${S.dl ? `<p class="invdl"><a class="btn" href="${esc(S.dl.url)}" download="${esc(S.dl.name)}" data-noi18n>${esc(S.dl.name)} 다시 받기</a></p>` : ""}
+      ${S.gOff ? `<div class="acts"><button type="button" class="btn main" data-invgo="pdf">화면 인쇄(예비) · PDF 저장</button><button type="button" class="btn" data-invgo="word">Word 받기(예비)</button></div>`
+        : `<div class="acts"><button type="button" class="btn main" data-invgo="gpdf"${S.busy ? " disabled" : ""}>원본 양식 PDF 받기</button><button type="button" class="btn" data-invgo="gdocx"${S.busy ? " disabled" : ""}>원본 양식 Word 받기</button></div>`}
       <p class="sub">손님 이름 · 예약번호 · 파일은 OPS에 저장하지 않습니다. 발행했다는 사실(객실 · 통화 · 금액)만 감사 기록에 남습니다.</p>
     </div>`;
   }
@@ -218,6 +220,55 @@
     if (kind === "word") IO.save(docHtml(true), fileName("doc")); else IO.print();
   }
 
+  // ── 원본 양식(구글 문서) 경로 — 대표 결정 260 = 가(2026-12-17 "기존 폼 그대로 사용해야하는데 그냥 그대로 입력값만 넣고 저장하거나 출력가능하게") ──
+  //   서버 함수 invoice-make → 회사 계정 스크립트(Invoice.gs)가 「인보이스 템플릿」 사본에 값을 채워 PDF · Word로 돌려줌. 이 화면은 파일만 받는다.
+  //   서버 함수가 없거나(배포 전) 연결이 꺼져 있으면(503 off) 예비 = 화면 인쇄(위 IO.print) · Word(.doc)
+  const gCan = () => !!(OPS.SB && OPS.SB.functions && typeof OPS.SB.functions.invoke === "function");
+  const md = iso => (/^\d{4}-(\d{2})-(\d{2})$/.test(iso || "") ? iso.slice(5, 7) + "/" + iso.slice(8, 10) : String(iso || ""));
+  function gValues() {
+    const D = S.d, list = String(D.rooms || D.no || "").split(/[,\s]+/).map(x => x.trim()).filter(Boolean);
+    return { GUEST: D.name, BOOKING: D.resNo, ACCOUNT: D.account, COMPANY: D.company, ADDRESS: D.addr, EMAIL: D.email,
+      ROOMNO: list.length > 1 ? list.length + " ROOM" : (list[0] || D.no), ARRIVAL: md(D.ci), DEPARTURE: md(D.co), CONTACT: D.phone,
+      RES_NAME: D.name, ROOM_TYPE: D.type, ROOMS: list.join(","), TOTAL: D.cur + " " + fmt(total(), D.cur) };
+  }
+  async function gError(error) {
+    let o = null;
+    try { const res = error && error.context; if (res && typeof res.json === "function") o = await res.json(); } catch (e) {}
+    return { t: (o && o.error) || "원본 양식으로 만들지 못했습니다. 잠시 뒤 다시 눌러 주세요.", off: !!(o && o.code === "off") || /Failed to send|not found|404/i.test(String(error && error.message || "")) };
+  }
+  async function gGo(f) {
+    const D = S.d; if (!D || S.busy) return;
+    const T = total(), why = [];
+    if (!String(D.name).trim()) why.push("손님 이름");
+    if (!(T > 0)) why.push("금액");
+    if (D.lines.some(l => String(l.amt).trim() && !isFinite(num(l.amt, D.cur)))) why.push("금액 모양(숫자만)");
+    if (why.length) { S.msg = `먼저 채워 주세요: ${why.join(" · ")}`; draw(); return; }
+    const v = gValues(), key = JSON.stringify(v);
+    const body = { room: D.room, date: D.date, fmt: f };
+    if (D.made && D.made.key === key) body.fileId = D.made.fileId; else body.v = v;   // 같은 값이면 만든 파일을 다른 형식으로만(새로 복사 안 함)
+    S.busy = true; S.msg = "원본 양식으로 만드는 중… (10~30초)"; draw();
+    let data = null, err = null;
+    try { const r = await OPS.SB.functions.invoke("invoice-make", { body }); data = r.data; err = r.error; } catch (e) { err = e; }
+    S.busy = false;
+    if (!S.d) return;   // 그 사이 창을 닫음
+    if (err || !data || !data.b64) {
+      const w = err ? await gError(err) : { t: "원본 양식으로 만들지 못했습니다. 잠시 뒤 다시 눌러 주세요.", off: false };
+      if (w.off) { S.gOff = true; S.msg = "원본 양식 연결이 아직 준비되지 않았습니다 — 아래 [화면 인쇄(예비)]로 만들 수 있습니다."; }
+      else S.msg = w.t;
+      draw(); return;
+    }
+    D.made = { key, fileId: data.fileId };
+    const bin = atob(data.b64), u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    if (S.dl) { try { URL.revokeObjectURL(S.dl.url); } catch (e) {} }
+    S.dl = { url: URL.createObjectURL(new Blob([u8], { type: data.mime || "application/octet-stream" })), name: String(data.name || ("Invoice." + f)).replace(/[\\/:*?"<>|]/g, " ") };
+    try { if (OPS.Audit) OPS.Audit.note("invoice", { kind: "invoice", room: D.room, target: D.cur, n: T, fmt: f }); } catch (e) {}
+    S.msg = f === "pdf" ? "✓ 원본 양식 PDF를 받았습니다 — 열어서 인쇄하거나 손님에게 보내세요. 파일은 구글 「인보이스」 폴더에도 남습니다." : "✓ 원본 양식 Word를 받았습니다 — 구글 「인보이스」 폴더에도 남습니다.";
+    draw();
+    const a = document.createElement("a"); a.href = S.dl.url; a.download = S.dl.name; a.style.display = "none";
+    (document.getElementById("invDlg") || document.body).appendChild(a); a.click(); setTimeout(() => a.remove(), 1000);   // 안 받아지면 위 [다시 받기]
+  }
+
   async function saveIssuer(form) {
     if (!owner() || !G.OPS_SET || !G.OPS_SET.save) return;
     const v = {}; form.querySelectorAll("[data-sk]").forEach(e => { const t = String(e.value || "").trim(); if (t) v[e.dataset.sk] = t.slice(0, e.dataset.sk === "note" ? 400 : 120); });
@@ -233,9 +284,10 @@
       if (t.dataset.inv) { e.preventDefault(); open(t); return; }
       if (!S.d) return;
       e.preventDefault();
-      if (t.dataset.invclose) { const d = dlg(); if (d.open) d.close(); S.d = null; const pb = document.getElementById("invPrint"); if (pb) pb.remove(); return; }   // 인쇄 칸의 손님 값도 함께 지움
+      if (t.dataset.invclose) { const d = dlg(); if (d.open) d.close(); S.d = null; if (S.dl) { try { URL.revokeObjectURL(S.dl.url); } catch (x) {} S.dl = null; } const pb = document.getElementById("invPrint"); if (pb) pb.remove(); return; }   // 인쇄 칸의 손님 값도 함께 지움
       if (t.dataset.invadd) { if (S.d.lines.length < MAXL) S.d.lines.push({ date: "", desc: "", amt: "" }); draw(); return; }
       if (t.dataset.invdel != null) { S.d.lines.splice(+t.dataset.invdel, 1); draw(); return; }
+      if (t.dataset.invgo === "gpdf" || t.dataset.invgo === "gdocx") { gGo(t.dataset.invgo === "gpdf" ? "pdf" : "docx"); return; }
       if (t.dataset.invgo) go(t.dataset.invgo);
     });
     document.addEventListener("input", e => {

@@ -306,9 +306,10 @@ async function sweepRole(browser, role) {
   return { role: role.key, name: role.name, browser: BROWSER, seconds: Math.round((Date.now() - t0) / 1000), screens, findings: Object.values(uniq), v3 };
 }
 
-// v3 빠짐: 직급 밖 화면(로그인 · 정산 4화면)도 한 번씩 본다 — 정산은 상세 등급(?grade=detail, 가짜 자료)
+// v3 빠짐: 직급 밖 화면(로그인 · 잠금 · 정산 4화면)도 한 번씩 본다 — 정산은 상세 등급(?grade=detail, 가짜 자료).
+//   gate.html(회원가입 · 서버 로그인)은 바깥 주소(Supabase)를 막은 시험 서버에서 '불러오는 중'에 멈춰 빼고, 서약 · 회원가입은 ui-pledge 등 화면 시험 몫
 async function v3Extra(browser, all) {
-  const pages = [['로그인 · 회원가입(gate)', 'gate.html'], ['잠금 화면(부서 고르기)', 'local.html#fo'], ['정산 · DB 명단', 'settle/db.html?grade=detail'], ['정산 · 청소', 'settle/clean.html?grade=detail'], ['정산 · 일일', 'settle/index.html?grade=detail'], ['정산 · 월', 'settle/month.html?grade=detail']];
+  const pages = [['로그인 · 잠금 화면(부서 고르기 · PIN)', 'local.html#fo'], ['정산 · DB 명단', 'settle/db.html?grade=detail'], ['정산 · 청소', 'settle/clean.html?grade=detail'], ['정산 · 일일', 'settle/index.html?grade=detail'], ['정산 · 월', 'settle/month.html?grade=detail']];
   const res = { role: 'pages', name: '직급 밖 화면', screens: [], findings: [], v3: [] };
   for (const [nm, u, kind] of pages) {
     for (const mobile of [false, true]) {

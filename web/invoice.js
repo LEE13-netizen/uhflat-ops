@@ -15,7 +15,7 @@
   // [web] 2026-12-17 대표 "발행처 정보 자동으로 준 양식으로 반영해줘": 지금 쓰는 인보이스 템플릿(구글 문서)의 칸을 그대로 —
   //   머리 두 줄(상호 · 영문/한글 이름) · 부가세 안내 줄 · Account/Company/Address/E-Mail 기본값을 더함. 값은 설정(settings/main.invoice)에만
   const ISSUER = [["name", "숙소 이름(상호)"], ["name2", "둘째 줄(영문 · 한글 이름)"], ["addr", "주소"], ["email", "이메일"], ["tel", "전화"], ["fax", "팩스"], ["ceo", "대표자"], ["bizNo", "사업자등록번호"],
-    ["vat", "부가세 안내 줄(머리 아래)"], ["dAcct", "Account 기본값"], ["dCompany", "Company 기본값"], ["dAddr", "Address 기본값"], ["dEmail", "E-Mail 기본값"], ["note", "책임 문구(아래쪽)"]];
+    ["vat", "부가세 안내 줄(머리 아래)"], ["dAcct", "Account 기본값"], ["dCompany", "Company 기본값"], ["dAddr", "Address 기본값"], ["dEmail", "E-Mail 기본값"], ["dContact", "Contact No. 기본값"], ["note", "책임 문구(아래쪽)"]];
   const NEED = ["name", "addr", "ceo", "bizNo"];
   const MAXL = 6;
 
@@ -96,11 +96,11 @@
     const ci = r.ci || b.dataset.ci || "", co = r.out || b.dataset.out || "", n = nights(ci, co);
     S.d = {
       room: id, date: date || "", no: b.dataset.no || "", type: b.dataset.type || "", rooms: b.dataset.no || "",
-      name: r.name || "", resNo: r.resNo || "", phone: (r.phone1 && OPS.Guest.show(r.phone1)) || "", ci, co,
+      name: r.name || "", resNo: r.resNo || "", phone: issuer().dContact || "", ci, co,   // [web] 2026-12-17 Word 양식: Contact No. = 숙소 쪽 값(설정)
       company: issuer().dCompany || "", account: issuer().dAcct || "", addr: issuer().dAddr || "", email: issuer().dEmail || "", cur: "KRW", paste: "",
-      lines: [{ date: ci && co ? `${ci} ~ ${co}` : "", desc: n ? `Accommodation (${n} night${n > 1 ? "s" : ""})` : "Accommodation", amt: "" }]
+      lines: [{ date: ci && co ? `${ymdS(ci)} ~ ${ymdS(co)}` : "", desc: n ? `Accommodation (${n} night${n > 1 ? "s" : ""})` : "Accommodation", amt: "" }]
     };
-    S.msg = ""; S.info = ""; S.dl = null; S.busy = false; S.gOff = !gCan(); S.setOpen = owner() && !NEED.every(k => issuer()[k]);
+    S.msg = ""; S.info = ""; S.dl = null; S.busy = false; S.gOff = !(gCan() && issuer().gdoc); S.setOpen = owner() && !NEED.every(k => issuer()[k]);
     draw(); const d = dlg(); if (!d.open) { if (d.showModal) d.showModal(); else d.setAttribute("open", ""); }
     const f = d.querySelector("#invPaste"); if (f) f.focus();
   }
@@ -115,7 +115,9 @@
       : `<p class="sub">발행처: <b data-noi18n>${esc(I.name)}</b>${owner() ? "" : " · 고치기는 SYSTEM OWNER"}</p>`;
     const setBox = owner() && S.gOff ? `<details class="invset"${S.setOpen ? " open" : ""}><summary>발행처 정보(SYSTEM OWNER · 모든 인보이스에 같이 쓰임)</summary>
         <form id="invSetForm">${ISSUER.map(([k, l]) => k === "note" ? `<label>${l}<textarea data-sk="${k}" rows="2" maxlength="400" data-noi18n>${esc(I[k] || "")}</textarea></label>` : `<label>${l}<input data-sk="${k}" maxlength="120" value="${esc(I[k] || "")}" autocomplete="off" data-noi18n></label>`).join("")}
-        <div class="acts"><button class="btn" type="submit">발행처 정보 저장</button></div></form></details>` : "";
+        <div class="acts"><button class="btn" type="submit">발행처 정보 저장</button></div></form>
+        <div class="invlogo"><span class="sub">로고(왼쪽 위, 그림 1장)</span>${I.logo ? `<img src="${esc(I.logo)}" alt="로고">` : `<span class="sub">없음 — 로고 자리를 비워 둡니다</span>`}
+          <label class="btn sm">로고 그림 올리기<input type="file" id="invLogo" accept="image/png,image/jpeg,image/webp" hidden></label></div></details>` : "";
     const rows = D.lines.map((l, i) => `<div class="invline" data-li="${i}">
         <label>날짜<input data-lk="date" value="${esc(l.date)}" maxlength="40" data-noi18n></label>
         <label>내용(Description)<input data-lk="desc" value="${esc(l.desc)}" maxlength="80" data-noi18n></label>
@@ -123,25 +125,24 @@
         ${D.lines.length > 1 ? `<button type="button" class="btn sm" data-invdel="${i}" aria-label="이 줄 빼기">빼기</button>` : ""}</div>`).join("");
     d.innerHTML = `<div class="invbox">
       <div class="invhead"><h3>인보이스 만들기</h3><button type="button" class="btn sm" data-invclose="1">닫기</button></div>
-      <p class="sub">손님 · 예약 · 객실은 예약자 정보에서 채웠습니다. <b>금액과 통화만</b> 넣고 → [PDF 저장 · 인쇄] 또는 [Word 받기].</p>
+      <p class="sub">손님 · 예약 · 객실은 예약자 정보에서 채웠습니다. <b>금액과 통화만</b> 넣고 → [PDF 저장](파일) 또는 [인쇄].</p>
       ${iss}${setBox}
       <div class="invpaste"><label>결제 문구 붙여 넣기(선택)<textarea id="invPaste" rows="3" maxlength="4000" placeholder="예: Total paid USD 1,234.50 — 붙여 넣으면 금액 · 통화를 찾아 아래에 넣습니다" data-noi18n>${esc(D.paste)}</textarea></label>
         ${S.info ? `<p class="invinfo" role="status">${esc(S.info)}</p>` : ""}</div>
       <div class="invgrid">
         ${inp("name", "Guest Name(손님 이름)")}${inp("resNo", "Booking No.(예약번호)")}
         ${inp("ci", "Arrival(입실)", ' placeholder="YYYY-MM-DD"')}${inp("co", "Departure(퇴실)", ' placeholder="YYYY-MM-DD"')}
-        ${inp("no", "Room No.(호수)")}${inp("type", "Room Type(타입)")}
-        ${inp("phone", "Contact No.(연락처)")}${inp("rooms", "객실 목록(여러 객실이면 쉼표 — 예: 1203,1204)")}
+        ${inp("rooms", "Room No.(여러 객실이면 쉼표 — 예: 1203,1204)")}${inp("type", "Room Type(타입)")}
       </div>
-      <details class="invopt"><summary>추가 칸(선택): Company · Account · Address · E-Mail</summary><div class="invgrid">
-        ${inp("company", "Company")}${inp("account", "Account")}${inp("addr", "Address")}${inp("email", "E-Mail")}</div></details>
+      <details class="invopt"><summary>숙소 쪽 칸(설정 값으로 채움): Account · Company · Address · E-Mail · Contact No.</summary><div class="invgrid">
+        ${inp("account", "Account")}${inp("company", "Company")}${inp("addr", "Address")}${inp("email", "E-Mail Address")}${inp("phone", "Contact No.")}</div></details>
       <div class="invcur"><label>통화<select id="invCur">${CUR.map(c => `<option value="${c[0]}"${c[0] === D.cur ? " selected" : ""}>${esc(c[1])}</option>`).join("")}</select></label>
         <span class="sub">${dec(D.cur) ? "소수 둘째 자리까지" : "소수 없음"} · 환산하지 않습니다</span></div>
       <div class="invlines">${rows}${D.lines.length < MAXL ? `<button type="button" class="btn sm" data-invadd="1">+ 줄 추가</button>` : ""}</div>
       <p class="invtotal">Total Amount <b id="invTotal" data-noi18n>${esc(D.cur)} ${esc(fmt(total(), D.cur))}</b></p>
       ${S.msg ? `<p class="invmsg" role="status">${esc(S.msg)}</p>` : ""}
       ${S.dl ? `<p class="invdl"><a class="btn" href="${esc(S.dl.url)}" download="${esc(S.dl.name)}" data-noi18n>${esc(S.dl.name)} 다시 받기</a></p>` : ""}
-      ${S.gOff ? `<div class="acts"><button type="button" class="btn main" data-invgo="pdf">화면 인쇄(예비) · PDF 저장</button><button type="button" class="btn" data-invgo="word">Word 받기(예비)</button></div>`
+      ${S.gOff ? `<div class="acts"><button type="button" class="btn main" data-invgo="pdf"${S.busy ? " disabled" : ""}>PDF 저장</button><button type="button" class="btn" data-invgo="print">인쇄</button><button type="button" class="btn sm" data-invgo="word">Word 받기</button></div>`
         : `<div class="acts"><button type="button" class="btn main" data-invgo="gpdf"${S.busy ? " disabled" : ""}>원본 양식 PDF 받기</button><button type="button" class="btn" data-invgo="gdocx"${S.busy ? " disabled" : ""}>원본 양식 Word 받기</button></div>`}
       <p class="sub">손님 이름 · 예약번호 · 파일은 OPS에 저장하지 않습니다. 발행했다는 사실(객실 · 통화 · 금액)만 감사 기록에 남습니다.</p>
     </div>`;
@@ -150,36 +151,53 @@
 
   // ── 문서(A4 한 장) ───────────────────────────────────────
   // R = 문서 뿌리 선택자: Word 파일은 body, 화면 인쇄는 #invPrint(이 페이지 안 인쇄 전용 칸)
+  // [web] 2026-12-17 대표 "인보이스 양식도 줬으니 이걸로 바로 기입만하면 pdf 출력 및 저장 가능하게"(Word 「Invoice_-1.docx」, Ops 9기 전달 구조):
+  //   A4 세로 · 여백 위/아래/오른쪽 12.7mm · 왼쪽 10mm · 숙소 이름 Georgia · 나머지 맑은 고딕 계열 7~10.5pt
+  //   맨 위 왼쪽 로고(설정 invoice.logo) · 오른쪽 숙소 이름 두 줄 → 주소 → 이메일 → Tel./Fax.(한 줄 양쪽) → 대표자/사업자번호(한 줄 양쪽) → 부가세 안내(오른쪽 작게)
+  //   손님 칸 두 열("항목 : 값") → 내역 표 Date | Description | Amount | Reference → Total Amount → 책임 문구 + Guest Signature
+  const PAGE_W = 187.3;   // mm = 210 − 10(왼쪽) − 12.7(오른쪽)
   function docCss(R) {
-    return `${R}{font-family:"Malgun Gothic","Apple SD Gothic Neo",Arial,sans-serif;color:#111;font-size:10.5pt;margin:0;background:#fff}
-      ${R} .pg{width:180mm;margin:0 auto;padding:12mm 0}${R} h1{font-size:22pt;letter-spacing:.12em;text-align:center;margin:0 0 6mm;color:#111}
-      ${R} .iss{text-align:center;font-size:9.5pt;line-height:1.5;margin-bottom:6mm}${R} .iss b{font-size:12pt}
-      ${R} table{width:100%;border-collapse:collapse;margin-bottom:5mm}${R} th,${R} td{border:1px solid #444;padding:2mm 2.5mm;vertical-align:top;text-align:left;color:#111}
-      ${R} .info th{width:32mm;background:#f2f2f2;font-weight:600}${R} .items th{background:#f2f2f2}${R} .r{text-align:right;white-space:nowrap}
-      ${R} .tot td{font-weight:700;font-size:12pt}${R} .sig{margin-top:12mm;display:flex;justify-content:space-between;gap:10mm}
-      ${R} .sig div{flex:1;border-top:1px solid #444;padding-top:2mm;text-align:center;font-size:9pt}${R} .note{font-size:8.5pt;color:#333;margin-top:6mm;white-space:pre-wrap}`;
+    return `${R}{font-family:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo",Arial,sans-serif;color:#000;font-size:9pt;line-height:1.35;margin:0;background:#fff}
+      ${R} .pg{width:${PAGE_W}mm;box-sizing:border-box;border:1px solid #000;background:#fff}
+      ${R} .hd{display:flex;align-items:center;gap:6mm;padding:5mm 5mm 3mm;border-bottom:1px solid #000}
+      ${R} .logo{width:34mm;flex:0 0 34mm;display:flex;justify-content:center}${R} .logo img{max-width:30mm;max-height:26mm}
+      ${R} .iss{flex:1;font-size:8pt}${R} .nm{font-family:Georgia,"Times New Roman",serif;font-size:10.5pt;font-weight:700}${R} .nm2{font-size:7pt;margin-bottom:2.5mm}
+      ${R} .two{display:flex;justify-content:space-between;max-width:92mm}${R} .vat{text-align:right;font-size:7pt;margin-top:1mm}
+      ${R} table{width:100%;border-collapse:collapse}${R} td,${R} th{padding:1.2mm 2.5mm;vertical-align:top;text-align:left;font-weight:400;color:#000}
+      ${R} .info{border-bottom:1px solid #000}${R} .info td.k{width:27mm;white-space:nowrap}${R} .info td.v{width:63mm}${R} .info tr:first-child td{padding-top:3mm;padding-bottom:3mm}
+      ${R} .items th{border-bottom:1px solid #000;font-size:8.5pt}${R} .items td{height:6mm}${R} .r{text-align:right;white-space:nowrap}
+      ${R} .items .ref{width:62mm;font-weight:700;line-height:1.6}${R} .items .fill td{height:40mm}
+      ${R} .tot td{border-top:1px solid #000;font-weight:700;font-size:10pt;padding-top:2.5mm;padding-bottom:2.5mm}
+      ${R} .ft{display:flex;border-top:1px solid #000}${R} .ft .lb{flex:1;font-size:7.5pt;padding:3mm 2.5mm}${R} .ft .sg{width:45mm;border-left:1px solid #000;padding:2mm 2.5mm;font-size:8pt;min-height:16mm}`;
   }
+  const ymdS = iso => (/^\d{4}-\d{2}-\d{2}$/.test(iso || "") ? iso.replace(/-/g, "/") : String(iso || ""));
+  const roomList = () => String((S.d && (S.d.rooms || S.d.no)) || "").split(/[,\s]+/).map(x => x.trim()).filter(Boolean);
   function docBody() {
-    const D = S.d, I = issuer(), T = total();
-    const row = (k, v) => `<tr><th>${k}</th><td>${esc(v) || "&nbsp;"}</td></tr>`;
-    const ref = [D.name, D.type, D.no].filter(Boolean).map(esc).join("<br>");
-    const lines = D.lines.filter(l => l.date || l.desc || l.amt).map(l => `<tr><td>${esc(l.date)}</td><td>${esc(l.desc)}</td><td class="r">${isFinite(num(l.amt, D.cur)) ? esc(D.cur + " " + fmt(round(num(l.amt, D.cur), D.cur), D.cur)) : ""}</td><td>${ref}</td></tr>`).join("");
-    const half = (a) => `<table class="info">${a.join("")}</table>`;
-    return `<div class="pg"><h1>INVOICE</h1>
-      <div class="iss"><b>${esc(I.name)}</b>${I.name2 ? `<br>${esc(I.name2)}` : ""}<br>${esc(I.addr)}${I.email ? `<br>${esc(I.email)}` : ""}<br>${[I.tel && "Tel. " + I.tel, I.fax && "Fax. " + I.fax].filter(Boolean).map(esc).join(" · ")}<br>${[I.ceo && "CEO " + I.ceo, I.bizNo && "Business Reg. No. " + I.bizNo].filter(Boolean).map(esc).join(" · ")}${I.vat ? `<br><i>${esc(I.vat)}</i>` : ""}</div>
-      ${half([row("Guest Name", D.name), row("Booking No.", D.resNo), row("Account", D.account), row("Company", D.company), row("Arrival", D.ci), row("Departure", D.co), row("Address", D.addr), row("E-Mail", D.email), row("Contact No.", D.phone), row("Date of Issue", ymd())])}
-      <table class="items"><tr><th style="width:34mm">Date</th><th>Description</th><th style="width:36mm">Amount</th><th style="width:42mm">Reference</th></tr>${lines}
-      <tr class="tot"><td colspan="2" class="r">Total Amount</td><td class="r">${esc(D.cur + " " + fmt(T, D.cur))}</td><td></td></tr></table>
-      <div class="sig"><div>Guest Signature</div><div>Authorized Signature<br>${esc(I.name)}</div></div>
-      ${I.note ? `<p class="note">${esc(I.note)}</p>` : ""}</div>`;
+    const D = S.d, I = issuer(), T = total(), rl = roomList();
+    const kv = (k, v) => k ? `<td class="k">${k}</td><td class="v">: ${esc(v)}</td>` : `<td class="k"></td><td class="v"></td>`;
+    const ref = `Guest Name : ${esc(D.name)}<br>Room Type : ${rl.length || 1} × ${esc(D.type ? "[" + D.type + "]" : "")}<br>Room No. : ${esc(rl.join(", "))}`;
+    const L = D.lines.filter(l => l.date || l.desc || l.amt);
+    const lines = L.map((l, i) => `<tr><td>${esc(l.date)}</td><td>${esc(l.desc)}</td><td class="r">${isFinite(num(l.amt, D.cur)) ? esc(D.cur + " " + fmt(round(num(l.amt, D.cur), D.cur), D.cur)) : ""}</td>${i === 0 ? `<td class="ref" rowspan="${L.length + 1}">${ref}</td>` : ""}</tr>`).join("");
+    return `<div class="pg">
+      <div class="hd"><div class="logo">${I.logo ? `<img src="${esc(I.logo)}" alt="">` : ""}</div>
+        <div class="iss"><div class="nm">${esc(I.name)}</div>${I.name2 ? `<div class="nm2">${esc(I.name2)}</div>` : ""}<div>${esc(I.addr)}</div>${I.email ? `<div>${esc(I.email)}</div>` : ""}
+          <div class="two"><span>${I.tel ? "Tel. " + esc(I.tel) : ""}</span><span>${I.fax ? "Fax. " + esc(I.fax) : ""}</span></div>
+          <div class="two"><span>${esc(I.ceo)}</span><span>${esc(I.bizNo)}</span></div>
+          ${I.vat ? `<div class="vat">${esc(I.vat)}</div>` : ""}</div></div>
+      <table class="info"><tr>${kv("Guest Name", D.name)}${kv("Booking No.", D.resNo)}</tr><tr>${kv("Account", D.account)}${kv("Arrival", ymdS(D.ci))}</tr>
+        <tr>${kv("Company", D.company)}${kv("Departure", ymdS(D.co))}</tr><tr>${kv("Address", D.addr)}${kv("Contact No.", D.phone)}</tr><tr>${kv("E-Mail Address", D.email)}${kv("", "")}</tr></table>
+      <table class="items"><tr><th style="width:36mm">Date</th><th>Description</th><th style="width:32mm" class="r">Amount</th><th class="ref">Reference</th></tr>${lines}<tr class="fill"><td></td><td></td><td></td></tr>
+        <tr class="tot"><td colspan="2">Total Amount</td><td class="r" colspan="2">${esc(D.cur + " " + fmt(T, D.cur))}</td></tr></table>
+      <div class="ft"><div class="lb">${esc(I.note || "")}</div><div class="sg">Guest Signature</div></div></div>`;
   }
   function docHtml(word) {
-    const css = docCss("body") + "@page{size:A4;margin:10mm}", body = docBody();
+    const css = docCss("body") + "@page{size:A4;margin:12.7mm 12.7mm 12.7mm 10mm}", body = docBody();
     return word
       ? `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>Invoice</title><style>${css}</style></head><body>${body}</body></html>`
       : `<!doctype html><html><head><meta charset="utf-8"><title>Invoice</title><style>${css}</style></head><body>${body}</body></html>`;
   }
-  const fileName = ext => `Invoice_${(S.d.no || "room").replace(/[^0-9A-Za-z가-힣-]/g, "")}_${ymd().replace(/-/g, "")}.${ext}`;
+  // 파일 이름 = Invoice_객실_입실일 (손님 이름은 넣지 않음)
+  const fileName = ext => `Invoice_${(roomList()[0] || S.d.no || "room").replace(/[^0-9A-Za-z가-힣-]/g, "")}_${String(S.d.ci || ymd()).replace(/-/g, "")}.${ext}`;
 
   // 내보내기 창구(시험이 바꿔 끼울 수 있음)
   // [web] 2026-12-17 Safari "pdf 저장 및 다운 인쇄가 먹통"(대표 지적, Ops 9기 전달) 고침:
@@ -189,13 +207,44 @@
   //   Word 받기: 내려받기 링크를 열린 창(<dialog>) 안에 붙여 누름(모달 창 밖 요소는 Safari에서 눌리지 않는 inert) · 파일 주소는 60초 뒤 지움(바로 지우면 Safari 내려받기 실패)
   const PRINT_CSS = `@media screen{#invPrint{display:none!important}}
     @media print{html,body{background:#fff!important;margin:0!important;padding:0!important;min-height:0!important;height:auto!important;overflow:visible!important}
-      body>*:not(#invPrint){display:none!important}#invPrint{display:block!important}@page{size:A4;margin:10mm}}`;
+      body>*:not(#invPrint){display:none!important}#invPrint{display:block!important}@page{size:A4;margin:12.7mm 12.7mm 12.7mm 10mm}}`;
+  // [web] 2026-12-17 [PDF 저장] = 이 기기 안에서 양식을 그림으로 그려 PDF 파일 1개로 내려받음(인쇄 창 없이 1번). 서버 · 외부로 손님 값을 보내지 않음.
+  //   도구 = html2canvas 1.4.1 · jsPDF 2.5.1(cdnjs, 판 고정 — 엑셀 도구와 같은 방식). 못 불러오면 [인쇄]로 대신(인쇄 창 → PDF로 저장).
+  const PDF_LIB = [["html2canvas", "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"], ["jspdf", "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"]];
+  function libs() {
+    return Promise.all(PDF_LIB.map(([g, u]) => G[g] ? null : new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = u; sc.onload = ok; sc.onerror = () => no(new Error("lib")); document.head.appendChild(sc); })));
+  }
   const IO = {
     print() {
       let box = document.getElementById("invPrint");
       if (!box) { box = document.createElement("div"); box.id = "invPrint"; box.setAttribute("aria-hidden", "true"); document.body.appendChild(box); }
       box.innerHTML = `<style>${PRINT_CSS}${docCss("#invPrint")}</style>${docBody()}`;
-      G.print();
+      // 인쇄 창에서 「PDF로 저장」을 고를 때 파일 이름 = 문서 제목(크롬 · 사파리) → 잠깐 Invoice_객실_입실일로 바꿨다가 되돌림
+      const t0 = document.title, nm = fileName("pdf").replace(/\.pdf$/, "");
+      document.title = nm;
+      const back = () => { if (document.title === nm) document.title = t0; G.removeEventListener && G.removeEventListener("afterprint", back); };
+      if (G.addEventListener) G.addEventListener("afterprint", back);
+      try { G.print(); } finally { setTimeout(back, 60e3); }
+    },
+    async pdf(name) {
+      await libs();
+      const box = document.createElement("div"); box.id = "invPdf"; box.setAttribute("aria-hidden", "true");
+      box.style.cssText = "position:fixed;left:-10000px;top:0;width:" + PAGE_W + "mm;background:#fff";
+      box.innerHTML = `<style>${docCss("#invPdf")}</style>${docBody()}`;
+      document.body.appendChild(box);
+      try {
+        const cv = await G.html2canvas(box.querySelector(".pg"), { scale: 2, backgroundColor: "#ffffff", logging: false, useCORS: false });
+        const doc = new G.jspdf.jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
+        let w = PAGE_W, h = cv.height * w / cv.width;
+        const maxH = 297 - 12.7 * 2; if (h > maxH) { w = w * maxH / h; h = maxH; }   // 한 장에 맞춤
+        doc.addImage(cv.toDataURL("image/jpeg", 0.95), "JPEG", 10, 12.7, w, h);
+        IO.saveBlob(doc.output("blob"), name);
+      } finally { box.remove(); }
+    },
+    saveBlob(blob, name) {
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.rel = "noopener"; a.style.display = "none";
+      (document.getElementById("invDlg") || document.body).appendChild(a); a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 60e3);
     },
     save(html, name) {
       const blob = new Blob(["\ufeff", html], { type: "application/msword" });
@@ -214,10 +263,23 @@
     if (D.lines.some(l => String(l.amt).trim() && !isFinite(num(l.amt, D.cur)))) why.push("금액 모양(숫자만)");
     if (why.length) { S.msg = `먼저 채워 주세요: ${why.join(" · ")}`; draw(); return; }
     // 기록 · 안내 줄을 먼저 그린 뒤, 같은 클릭 처리 안에서 바로 내보낸다(Safari: 누른 직후여야 인쇄 · 내려받기 허용)
+    if (kind === "pdf") { pdfGo(T); return; }
     try { if (OPS.Audit) OPS.Audit.note("invoice", { kind: "invoice", room: D.room, target: D.cur, n: T, fmt: kind }); } catch (e) {}
-    S.msg = kind === "word" ? `✓ Word 파일을 받았습니다(${fileName("doc")}) — 메일 · 메신저로 손님에게 보내세요.` : "✓ 인쇄 창을 열었습니다 — 「PDF로 저장」(맥: 왼쪽 아래 PDF ▾)을 고르면 파일이 됩니다.";
+    S.msg = kind === "word" ? `✓ Word 파일을 받았습니다(${fileName("doc")}) — 메일 · 메신저로 손님에게 보내세요.` : "✓ 인쇄 창을 열었습니다 — 프린터로 인쇄하거나 「PDF로 저장」을 고르세요.";
     draw();
     if (kind === "word") IO.save(docHtml(true), fileName("doc")); else IO.print();
+  }
+  async function pdfGo(T) {
+    const D = S.d; if (S.busy) return;
+    S.busy = true; S.msg = "PDF 만드는 중…"; draw();
+    let ok = true;
+    try { await IO.pdf(fileName("pdf")); } catch (e) { ok = false; }
+    S.busy = false; if (!S.d) return;
+    if (ok) {
+      try { if (OPS.Audit) OPS.Audit.note("invoice", { kind: "invoice", room: D.room, target: D.cur, n: T, fmt: "pdf" }); } catch (e) {}
+      S.msg = `✓ PDF 파일을 받았습니다(${fileName("pdf")}) — 손님에게 보내거나 열어서 인쇄하세요. (아이폰: 공유 → 파일에 저장)`;
+    } else S.msg = "PDF 도구를 불러오지 못했습니다(인터넷 확인) — [인쇄]를 누르고 「PDF로 저장」을 고르면 같은 파일이 됩니다.";
+    draw();
   }
 
   // ── 원본 양식(구글 문서) 경로 — 대표 결정 260 = 가(2026-12-17 "기존 폼 그대로 사용해야하는데 그냥 그대로 입력값만 넣고 저장하거나 출력가능하게") ──
@@ -269,9 +331,31 @@
     (document.getElementById("invDlg") || document.body).appendChild(a); a.click(); setTimeout(() => a.remove(), 1000);   // 안 받아지면 위 [다시 받기]
   }
 
+  // 로고: SYSTEM OWNER가 그림 1장을 올리면 가로 · 세로 최대 360px PNG로 줄여 설정(settings/main.invoice.logo) 한 곳에 둔다. 저장소에는 넣지 않음
+  function saveLogo(file) {
+    if (!owner() || !G.OPS_SET || !G.OPS_SET.save) return;
+    const fr = new FileReader();
+    fr.onload = () => {
+      const im = new Image();
+      im.onload = async () => {
+        const k = Math.min(1, 360 / Math.max(im.width, im.height)), c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k));
+        c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+        let url = c.toDataURL("image/png"); if (url.length > 200e3) url = c.toDataURL("image/jpeg", 0.9);
+        try { await G.OPS_SET.save({ invoice: Object.assign({}, issuer(), { logo: url }) }); S.msg = "✓ 로고를 저장했습니다 — 모든 인보이스 왼쪽 위에 들어갑니다."; }
+        catch (e) { S.msg = "로고를 저장하지 못했습니다: " + ((e && e.message) || e); }
+        draw();
+      };
+      im.onerror = () => { S.msg = "그림 파일을 읽지 못했습니다(PNG · JPG)."; draw(); };
+      im.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  }
+
   async function saveIssuer(form) {
     if (!owner() || !G.OPS_SET || !G.OPS_SET.save) return;
-    const v = {}; form.querySelectorAll("[data-sk]").forEach(e => { const t = String(e.value || "").trim(); if (t) v[e.dataset.sk] = t.slice(0, e.dataset.sk === "note" ? 400 : 120); });
+    const I0 = issuer(), v = {}; if (I0.logo) v.logo = I0.logo; if (I0.gdoc) v.gdoc = I0.gdoc;   // 로고 · 연결 스위치는 이 칸들과 따로
+    form.querySelectorAll("[data-sk]").forEach(e => { const t = String(e.value || "").trim(); if (t) v[e.dataset.sk] = t.slice(0, e.dataset.sk === "note" ? 400 : 120); });
     try { await G.OPS_SET.save({ invoice: v }); S.msg = "✓ 발행처 정보를 저장했습니다 — 모든 인보이스에 같이 쓰입니다."; S.setOpen = false; }
     catch (e) { S.msg = "발행처 정보를 저장하지 못했습니다: " + ((e && e.message) || e); }
     draw();
@@ -301,6 +385,7 @@
       if (!S.d || !e.target.closest || !e.target.closest("#invDlg")) return;
       if (e.target.id === "invCur") { S.d.cur = e.target.value; draw(); return; }
       if (e.target.id === "invPaste") readPaste(e.target.value);
+      if (e.target.id === "invLogo" && e.target.files && e.target.files[0]) saveLogo(e.target.files[0]);
     });
     // 붙여 넣는 순간 바로 읽기(누름 0) — 값은 다음 틱에 들어온다
     document.addEventListener("paste", e => { if (S.d && e.target && e.target.id === "invPaste") setTimeout(() => readPaste(e.target.value), 0); });

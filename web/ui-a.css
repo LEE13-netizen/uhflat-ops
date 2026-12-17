@@ -299,3 +299,38 @@ span.room.none.none{font-family:var(--font-ui,inherit)}
 #dlg .fsroom select,#dlg .fsmemo input,#fsRoom,#fsMemo{border-radius:var(--r-ctl,10px)}
 /* 분류 칩 · 받은 것 목록의 숫자 · 시각 · 호수 = 고정폭(예전 좁은 글꼴 → 토큰) */
 button.cat b,.ib .ibt,.ib .ibroom{font-family:var(--font-num,inherit);font-variant-numeric:tabular-nums}
+
+/* ===== 2026-12-17 v3 화면 묶음 5 — 운영 요약(현황판 [운영 요약]) · 통계(모양만, 숫자 · 이름 · 순서 · 누름 · 권한 · 객실 칸 신호등 색 그대로) ===== */
+/* 운영 요약 판 = 카드 14, 상태 한 줄은 왼쪽 굵은 띠 → 연한 면 + 얇은 선(알약 · 색 뜻 그대로) */
+.ctl.ctl{border-radius:var(--r-card,14px)}
+.ctl-st.ctl-st{box-shadow:inset 0 0 0 1px var(--hair,var(--line));border-radius:var(--r-card,14px)}
+.ctl-st.t-g.t-g{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ok) 40%,var(--hair,var(--line)))}
+.ctl-st.t-a.t-a{box-shadow:inset 0 0 0 1px color-mix(in srgb,#D9961F 55%,var(--hair,var(--line)))}
+.ctl-st.t-r.t-r{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--hot) 55%,var(--hair,var(--line)))}
+/* 큰 숫자 칸: 왼쪽 색 띠 → 오른쪽 위 점(종류 색), 모서리 14, 숫자 고정폭 */
+.ctl-kpi.ctl-kpi{position:relative;border-color:var(--hair,var(--line));border-radius:var(--r-card,14px);box-shadow:var(--shadow-1,none);padding-left:12px}
+.ctl-kpi.ctl-kpi::before{content:"";position:absolute;top:12px;right:12px;width:8px;height:8px;border-radius:50%;background:var(--kc,var(--muted))}
+/* 구역 제목: 왼쪽 금색 띠 → 앞 점 */
+.ctl-z.ctl-z{border-color:var(--hair,var(--line));border-radius:var(--r-card,14px)}
+.ctl-z>h2.ctl-z>h2,.ctl-z>h2{border-left:0;padding-left:0}
+.ctl-z>h2::before{content:"";flex:none;align-self:center;width:7px;height:7px;border-radius:50%;background:var(--gold,var(--muted))}
+/* 숫자 · 층 · 객실 칸 글자 = 고정폭, 객실 칸 모서리 6(칸 크기 · 색 그대로), "데이터 부족" · 칸 설명 = 기기 글꼴 */
+.ctl.ctl b:not(.na),.ctl-fn.ctl-fn,.cw.cw{font-family:var(--font-num,inherit);font-variant-numeric:tabular-nums}
+.ctl.ctl b.na,.ctl-lg span{font-family:var(--font-ui,inherit)}
+.cw.cw{border-radius:var(--r-tag,6px)}
+.ctl-is.ctl-is,.ctl-li.ctl-li,.ctl-m.ctl-m{border-color:var(--hair,var(--line));border-radius:var(--r-ctl,10px)}
+/* 통계: 숫자 칸 · 할 일 줄의 왼쪽 굵은 띠 → 얇은 선 + 연한 면 + 앞 점(색 뜻 그대로), 숫자 고정폭 */
+.kpi.kpi,.dline.dline{position:relative;border:1px solid var(--hair,var(--line));border-left-width:1px;border-radius:var(--r-card,14px);box-shadow:var(--shadow-1,none);--cd:var(--muted)}
+.kpi.kpi{padding-left:12px}.dline.dline{padding-left:26px}
+.kpi.kpi::before{content:"";position:absolute;top:12px;right:12px;width:8px;height:8px;border-radius:50%;background:var(--cd)}
+.dline.dline::before{content:"";position:absolute;left:10px;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;background:var(--cd)}
+.kpi.t-hot,.dline.t-hot{--cd:var(--hot)}.kpi.t-warn,.dline.t-warn{--cd:var(--warn)}.kpi.t-acc,.dline.t-acc{--cd:var(--accent)}.kpi.t-ok{--cd:var(--ok)}
+.kpi[data-bf=pre]{--cd:var(--cs-pre-b)}.kpi[data-bf=ing]{--cd:var(--cs-wait-b)}.kpi[data-bf=ready]{--cd:var(--cs-ok-b)}
+.kpi b,.dline b,.rdyn,.rl-i b{font-family:var(--font-num,inherit);font-variant-numeric:tabular-nums}
+.rl-i i{border-radius:50%}
+.olg .k.bar{border-radius:var(--r-tag,6px)}
+/* 운영 요약 진행 칸(.ctl-pp) · 영문 부제 · 마감 작은 글 = 기기 글꼴, 작은 막대 = 모서리 0(막대) */
+.ctl-pp.ctl-pp,.ctl-pp span,.ctl-pp small,.ctl.ctl small{font-family:var(--font-ui,inherit)}
+.ctl-pp.ctl-pp b{font-family:var(--font-num,inherit);font-variant-numeric:tabular-nums}
+.ctl-en.ctl-en{font-family:var(--font-ui,inherit)}
+.snapsp i{border-radius:0}

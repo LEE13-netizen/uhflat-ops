@@ -200,3 +200,9 @@ dialog#dlg[open]{animation:dlgIn var(--dur-in,.32s) var(--ease-out,ease)}
 .fpgeo .fpc.nar{padding:5px 3px}.fpgeo .fpc.nar .fpt{white-space:nowrap;font-size:10.5px;gap:2px;letter-spacing:-.02em}
 .fpgeo .fpc.nar .fpnm{overflow-wrap:normal;word-break:keep-all}
 .fpgeo .fpc{padding:6px 6px}.fpgeo .fpc .fpn{font-size:19px}.fpgeo .fpc .fpt{font-size:12px;gap:4px}.fpgeo .fpc .fpnm{font-size:14px}
+
+/* [타입 보기](결정 277 = 가): 상태등 줄 오른쪽 작은 바꿔 보기 단추 — 켜면 성함 자리에 객실 타입 */
+.fpline{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.fpline .fplamp{margin-right:auto}
+.fptype{min-height:32px;padding:0 14px;border:1px solid var(--line);border-radius:999px;font:inherit;font-size:13px;font-weight:600;color:var(--ink);background:var(--card);cursor:pointer}
+.fptype[aria-pressed="true"]{color:var(--card);background:var(--ink);border-color:var(--ink)}
+.fpc .fptyv{font-weight:500;color:var(--ink)}

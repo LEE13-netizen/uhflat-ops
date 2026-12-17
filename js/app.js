@@ -5550,8 +5550,11 @@
     const meHK = st.role === "HK" ? myName() : "";
     const sOf = new Map();
     const stOf = id => { if (!sOf.has(id)) sOf.set(id, fpSt(id, svcBy.get(id))); return sOf.get(id); };
-    return { M, by, needIds, hotIds, q, stOf, meHK, svcBy, phone: fpPhone() };
+    return { M, by, needIds, hotIds, q, stOf, meHK, svcBy, phone: fpPhone(), typ: !fpPhone() && fpTypeOn() };
   }
+  // [타입 보기](2026-12-17 대표 결정 277 = 가): 판 위 바꿔 보기 — 누르면 모든 칸의 성함 자리에 객실 타입. 프론트 · 관리 · OWNER 화면만(키핑 · 시설은 그대로), 고른 값은 그 기기에만
+  const fpTypeOk = () => ["FO", "MG", "MN"].includes(st.role) || !!(OPS.Auth && OPS.Auth.owner);
+  const fpTypeOn = () => fpTypeOk() && mem.get("fptype", "") === "1";
   // 칸 안 성함(결정 263): 한국 이름은 전부, 영문은 성 + 첫 글자("SMITH, JOHN" → "SMITH J."), 판 성함 규칙(볼 사람 · 예약표 확인)은 bsName 그대로
   const fpName = n => { n = String(n || "").trim(); if (!n || n === GUEST_DUP || /[가-힣]/.test(n)) return n; const c = n.indexOf(","); const [sur, giv] = c > 0 ? [n.slice(0, c), n.slice(c + 1)] : [n.split(/\s+/).pop(), n.split(/\s+/).slice(0, -1).join(" ")]; const g = giv.trim(); return sur.trim() + (g ? " " + g[0] + "." : ""); };
   const fpPos = (c, r, w, h, rot) => rot ? `grid-row:${c}/span ${w};grid-column:${r}/span ${h || 1}` : `grid-column:${c}/span ${w};grid-row:${r}/span ${h || 1}`;
@@ -5563,7 +5566,7 @@
     const prevK = fpSeen.get(id); fpSeen.set(id, S.k);
     const cls = ["fpc", "s-" + S.k, prevK && prevK !== S.k && fpSeenDate === st.rdate ? "chg" : "", st.fpK && st.fpK !== S.k ? "dim" : "", hot ? "hot" : "", need ? "need" : "", C.meHK && isMine(id, C.meHK) ? "mine" : "", C.q && no.startsWith(C.q) ? "hit" : ""].filter(Boolean).join(" ");
     const say = [no + "호", S.w, r.type, flag, ts.length ? "열린 업무 " + ts.length + "건" : ""].filter(Boolean).join(", ");
-    return `<button type="button" class="${cls}" style="${pos}" ${C.phone ? `data-fps="${esc(id)}" aria-haspopup="dialog"` : `data-room="${esc(id)}"`} aria-label="${esc(say)}"><span class="fpn">${esc(no)}</span>${ts.length ? `<b class="fpbdg num" aria-hidden="true">${ts.length}</b>` : ""}<span class="fpt"><i class="fpd" aria-hidden="true"></i><span>${esc(S.w || "—")}</span></span>${nm ? `<span class="fpnm" data-noi18n>${esc(nm)}</span>` : ""}${flag ? `<span class="fpf"><b class="${hot ? "hot" : need ? "need" : ""}">${esc(flag)}</b></span>` : ""}</button>`;
+    return `<button type="button" class="${cls}" style="${pos}" ${C.phone ? `data-fps="${esc(id)}" aria-haspopup="dialog"` : `data-room="${esc(id)}"`} aria-label="${esc(say)}"><span class="fpn">${esc(no)}</span>${ts.length ? `<b class="fpbdg num" aria-hidden="true">${ts.length}</b>` : ""}<span class="fpt"><i class="fpd" aria-hidden="true"></i><span>${esc(S.w || "—")}</span></span>${C.typ ? (r.type ? `<span class="fpnm fptyv">${esc(r.type)}</span>` : "") : nm ? `<span class="fpnm" data-noi18n>${esc(nm)}</span>` : ""}${flag ? `<span class="fpf"><b class="${hot ? "hot" : need ? "need" : ""}">${esc(flag)}</b></span>` : ""}</button>`;
   }
   function fpGrid(b, f, wg, C, rot) {
     const used = r => Object.values(wg.rooms).some(p => p[1] === r);
@@ -5656,7 +5659,7 @@
     if (phone && (!st.pb || !blds.some(x => x.id === st.pb))) st.pb = (blds[0] || {}).id;
     const cnt = {}; blds.filter(b => !phone || b.id === st.pb).forEach(b => Object.values(M.rooms).filter(r => r.b === b.id).forEach(r => { const k = C.stOf(OPS.Rooms.roomId(b.id, r.no)).k; cnt[k] = (cnt[k] || 0) + 1; }));
     // 상태 숫자 = 누르면 그 상태 방만 진하게(다시 누르면 전체) — 시안 v3.1 요약 띠
-    const legend = `<div class="fpsum" role="group" aria-label="상태 — 누르면 그 상태 방만 진하게">${FP_KEYS.map(k => `<button type="button" class="s-${k}" data-fpk="${k}" aria-pressed="${st.fpK === k}" aria-label="${FP_LBL[k]} ${cnt[k] || 0}실"><span class="fpsl"><i></i><span class="fpll">${FP_LBL[k]}</span><span class="fpls">${FP_SHORT[k]}</span></span><b class="num">${cnt[k] || 0}</b></button>`).join("")}</div>${fpLamp()}`;
+    const legend = `<div class="fpsum" role="group" aria-label="상태 — 누르면 그 상태 방만 진하게">${FP_KEYS.map(k => `<button type="button" class="s-${k}" data-fpk="${k}" aria-pressed="${st.fpK === k}" aria-label="${FP_LBL[k]} ${cnt[k] || 0}실"><span class="fpsl"><i></i><span class="fpll">${FP_LBL[k]}</span><span class="fpls">${FP_SHORT[k]}</span></span><b class="num">${cnt[k] || 0}</b></button>`).join("")}</div><div class="fpline">${fpLamp()}${fpTypeOk() && !phone ? `<button type="button" class="fptype" data-fptype aria-pressed="${fpTypeOn()}">타입 보기</button>` : ""}</div>`;
     if (phone) {
       const b = st.pb, { floors, f: open } = fpFloor(M, b, C, st.fpOpen);
       const seg = blds.length > 1 ? `<div class="seg2 fpbs" role="group" aria-label="건물">${blds.map(x => `<button type="button" data-pb="${esc(x.id)}" aria-pressed="${x.id === b}">${esc(x.name)}</button>`).join("")}</div>` : "";
@@ -9190,6 +9193,7 @@
     if (fps) { fpSheetOpen(fps.dataset.fps, fps); return; }
     const fpk = e.target.closest("[data-fpk]");
     if (fpk) { st.fpK = st.fpK === fpk.dataset.fpk ? "" : fpk.dataset.fpk; render(); return; }
+    if (e.target.closest("[data-fptype]")) { mem.set("fptype", fpTypeOn() ? "" : "1"); render(); return; }
     const fpf = e.target.closest("[data-fpf]");
     if (fpf) { const [b, f] = fpf.dataset.fpf.split("|"); st.pFloor[b] = f; render(); return; }
     const fpo = e.target.closest("[data-fpo]");

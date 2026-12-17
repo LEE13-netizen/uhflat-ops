@@ -51,6 +51,17 @@ const theme = (page, t) => page.evaluate(t => { localStorage.setItem('opsFrameUi
       rec(tag + ' 칸 위계: 상태 = 점 + 글자 · 타입 없음 · 업무 = 배지', k.n > 0 && k.type === 0 && k.pair === 0 && k.badge === 0, JSON.stringify(k));
       rec(tag + ' 칸 안 글자 잘림 0', k.cut === 0, '잘림 ' + k.cut);
     }
+    if (!mobile) {   // [타입 보기](결정 277 = 가): 켜면 성함 자리에 타입, 다시 열어도 기억, 끄면 성함으로
+      const btn = page.locator('[data-fptype]'); const has = await btn.count();
+      let ty = {};
+      if (has) { await page.evaluate(() => { const P = JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}'), R = (P.main || {}).rooms || {}; Object.values(R).forEach((r, i) => { r.type = ['D 더블', 'T 트윈', 'F 패밀리 4인'][i % 3]; }); localStorage.setItem('opsFrame:v1:property', JSON.stringify(P)); });   // 시드에 타입이 비어 있어 가짜 타입을 넣음
+        await btn.click(); await page.waitForTimeout(300); await page.reload(); await page.waitForTimeout(700); const pk = page.locator('#lock button:visible', { hasText: '프론트' }).first(); if (await pk.count()) { await pk.click(); await page.waitForTimeout(400); } await go(page, 'board'); await page.waitForTimeout(400);
+        ty = await page.evaluate(() => ({ on: (document.querySelector('[data-fptype]') || {}).ariaPressed, typ: document.querySelectorAll('.fpw .fpc .fptyv').length, nm: document.querySelectorAll('.fpw .fpnm:not(.fptyv)').length,
+          cut: [...document.querySelectorAll('.fpw .fptyv')].filter(e => e.scrollWidth > e.clientWidth + 1).length }));
+        await page.locator('[data-fptype]').click(); await page.waitForTimeout(300);
+        ty.off = await page.evaluate(() => document.querySelectorAll('.fpw .fptyv').length); }
+      rec(tag + ' [타입 보기]: 성함 자리에 타입 · 기억 · 끄면 원래대로', has === 1 && ty.on === 'true' && ty.typ > 0 && ty.nm === 0 && ty.cut === 0 && ty.off === 0, JSON.stringify(ty));
+    }
     rec(tag + ' 밝기 설정 따름', m.theme === (t === 'day' ? 'light' : 'dark'), m.theme);
     if (mobile) {
       rec(tag + ' 누르는 칸 44 이상 · 칸 안 성함 없음(263)', m.small === 0 && m.names === 0, `작은 칸 ${m.small} · 성함 ${m.names}`);
@@ -93,6 +104,8 @@ const theme = (page, t) => page.evaluate(t => { localStorage.setItem('opsFrameUi
     rec(tag + ' 오류 없음', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).join(' | '));
     await ctx.close();
   }
+  { const { ctx, page } = await open(b, { role: 'hk', bmode: '' }); await go(page, 'board'); await page.waitForTimeout(400);
+    rec('키핑 PC: [타입 보기] 없음(프론트 · 관리 · OWNER만)', await page.evaluate(() => !!document.querySelector('.fpw') && !document.querySelector('[data-fptype]'))); await ctx.close(); }
   await b.close();
   const pass = R.every(Boolean); console.log(pass ? '결과: 통과' : '결과: 실패'); process.exit(pass ? 0 : 1);
 })().catch(e => { console.error(e); process.exit(1); });

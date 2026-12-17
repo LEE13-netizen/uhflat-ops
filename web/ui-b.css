@@ -124,7 +124,7 @@ table.ct .ctroom{font-variant-numeric:tabular-nums}
    카드 안쪽의 둥근 "상태등"(4px · 같은 색 뜻)으로 남겨 한눈에 보이게 한다(점 하나로 줄이면 밝은 곳 · 한 손에서 덜 보임 — 판단 기록).
    청소 · 재실 표: 칸 순서 · 담당 · 요청 시간 · 메모 · 청소표와 다름 표시 그대로. */
 /* --- 작업대: 세 줄 = 면 카드 + 이름 앞 상태 점, 숫자는 고정폭 얇게 --- */
-.lanes>.lane{border:1px solid var(--hair);border-radius:16px;box-shadow:var(--shadow-1);--lane-c:var(--line)}
+.lanes>.lane{border:1px solid var(--hair);border-radius:var(--r-card);box-shadow:var(--shadow-1);--lane-c:var(--line)}
 .lane.l-new,.lane.l-run,.lane.l-conf,.card.carryc{border-left:1px solid var(--hair)}
 .lane.l-new{--lane-c:var(--hot-line)}.lane.l-run{--lane-c:var(--warn-line)}.lane.l-conf{--lane-c:var(--ok-line)}.card.carryc{--lane-c:var(--warn-line)}
 .lane>h2::before,.card.carryc>h2::before{content:"";display:inline-block;flex:none;width:8px;height:8px;margin-right:8px;border-radius:50%;vertical-align:.12em;background:var(--lane-c);box-shadow:0 0 0 3px color-mix(in srgb,var(--lane-c) 18%,transparent)}
@@ -132,11 +132,11 @@ table.ct .ctroom{font-variant-numeric:tabular-nums}
 .lanes>.lane.is-empty>h2 .c{margin-left:auto}
 .lane h2 .c,.lanes>.lane.is-empty>h2 .c{font-family:var(--font-num);font-weight:300;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .lanes>.lane.is-empty>h2 .c{font-size:26px}
-.card.send{border-radius:16px;box-shadow:var(--shadow-1)}
+.card.send{border-radius:var(--r-card);box-shadow:var(--shadow-1)}
 .card.send>h2{font-weight:700;letter-spacing:-.02em}
-.mine[data-mine]{border-radius:16px}
+.mine[data-mine]{border-radius:var(--r-card)}
 /* --- 룸메이드 · 시설 단순 화면 --- */
-.fs .fsrow{position:relative;--fsc:var(--line);border:1px solid var(--hair);border-left:1px solid var(--hair);border-radius:16px;padding-left:15px;box-shadow:var(--shadow-1)}   /* 1 + 15 = 예전 v1(띠 4 + 12)과 같은 글 폭 — 줄이 더 꺾여 높아지지 않게(ui-fmplan 190px) */
+.fs .fsrow{position:relative;--fsc:var(--line);border:1px solid var(--hair);border-left:1px solid var(--hair);border-radius:var(--r-card);padding-left:15px;box-shadow:var(--shadow-1)}   /* 1 + 15 = 예전 v1(띠 4 + 12)과 같은 글 폭 — 줄이 더 꺾여 높아지지 않게(ui-fmplan 190px) */
 .fs .fsrow::before{content:"";position:absolute;left:5px;top:12px;bottom:12px;width:4px;border-radius:2px;background:var(--fsc)}
 .fs .fsrow.ing{--fsc:var(--outc)}
 .fs .fsrow.new{--fsc:var(--warn-line);border-color:color-mix(in srgb,var(--warn-line) 45%,var(--hair))}
@@ -148,9 +148,9 @@ table.ct .ctroom{font-variant-numeric:tabular-nums}
 .fs .fsgo:active,.fs .fsok:active,.fs .fs2:active,.fsbar button:active{transform:scale(.97)}
 .fssum{font-family:var(--font-ui)}
 .fssum b{font-family:var(--font-num);font-weight:300;font-size:34px;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
-.fs .fswait{border:1px dashed var(--line);background:var(--fill);border-radius:20px}
-.fs .fsallbar,.fs .fsfold{border-radius:16px}
-.fsbar button{border-radius:16px;transition:transform var(--dur-press) var(--ease-out)}
+.fs .fswait{border:1px dashed var(--line);background:var(--fill);border-radius:var(--r-sheet)}
+.fs .fsallbar,.fs .fsfold{border-radius:var(--r-card)}
+.fsbar button{border-radius:var(--r-card);transition:transform var(--dur-press) var(--ease-out)}
 /* --- 청소 · 재실 표: 표 = 얇은 선 · 호수 고정폭 · 연동 줄 상태 점 --- */
 table.ct th{font-weight:600;letter-spacing:.02em;color:var(--muted)}
 table.ct td,table.ct th{border-bottom-color:var(--hair)}
@@ -169,7 +169,7 @@ table.ct .ctroom{font-family:var(--font-num);font-weight:600;letter-spacing:-.02
 .svn.cs{border:1px solid color-mix(in srgb,var(--ink) 8%,transparent)}
 .svh{border:1px solid var(--hair)}
 /* 린넨 기준표 · 세기 표 숫자 칸 = 흰 면 + 얇은 선, 숫자 고정폭 */
-.lnt input{border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-family:var(--font-num);font-variant-numeric:tabular-nums}
+.lnt input{border:1px solid var(--line);border-radius:var(--r-ctl);background:var(--card);color:var(--ink);font-family:var(--font-num);font-variant-numeric:tabular-nums}
 .lnt th{font-weight:600;color:var(--muted)}
 .lnt td,.lnt th{border-bottom:1px solid var(--hair)}
 /* 노란 안내 칸 = 테두리 대신 왼쪽 띠 */
@@ -182,27 +182,27 @@ table.ct .ctroom{font-family:var(--font-num);font-weight:600;letter-spacing:-.02
 .ipr{border-top-color:var(--hair)}
 .ipr.ok{background:color-mix(in srgb,var(--ok-line) 8%,var(--card))}
 .ipr.bad{background:color-mix(in srgb,var(--hot-line) 8%,var(--card))}
-.ipo,.ipxb{border:1px solid var(--line);border-radius:12px;font-family:var(--font-num);transition:background var(--dur-seg) var(--ease-out),transform var(--dur-press) var(--ease-out)}
+.ipo,.ipxb{border:1px solid var(--line);border-radius:var(--r-card);font-family:var(--font-num);transition:background var(--dur-seg) var(--ease-out),transform var(--dur-press) var(--ease-out)}
 .ipo[aria-pressed=true]{border-width:1px;border-color:var(--ok);background:var(--ok);color:var(--on-brand)}
 .ipxb[aria-pressed=true]{border-width:1px;border-color:var(--hot);background:var(--hot);color:var(--on-brand)}
 .ipo:active:not(:disabled),.ipxb:active:not(:disabled){transform:scale(.95)}
 @media(prefers-reduced-motion:reduce){.ipo,.ipxb{transition:none}.ipo:active,.ipxb:active{transform:none}}
 /* --- 키핑 묶음 v3 2차: 오늘 배정(들어가는 줄 · 사람 줄 · 방 칸 · 아래 줄) · 예전 배정 도구 — 누름 · 이름 · 순서 · 크기 그대로 --- */
-.asge{border:1px solid var(--hair);border-radius:16px;box-shadow:var(--shadow-1)}
+.asge{border:1px solid var(--hair);border-radius:var(--r-card);box-shadow:var(--shadow-1)}
 .asge.need{border-color:var(--hair);background:var(--warn-bg);box-shadow:inset 4px 0 0 var(--warn-line),var(--shadow-1)}
 .asge>b{letter-spacing:-.01em}.asge .n{font-family:var(--font-num);font-variant-numeric:tabular-nums}
 .asgb-p{border-bottom-color:var(--hair);background:color-mix(in srgb,var(--card) 88%,transparent);-webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%)}
-.asgpp{border:1px solid var(--hair);border-radius:12px;background:var(--fill)}
+.asgpp{border:1px solid var(--hair);border-radius:var(--r-card);background:var(--fill)}
 .asgpp[aria-pressed=true]{border-color:var(--brand)}
 .asgg{border:0;border-radius:10px;background:var(--fill)}
 .asgsub>.asgg{border:1px dashed var(--line);background:none}
-.asgtile{border:1px solid var(--hair);border-radius:12px;box-shadow:var(--shadow-1)}
+.asgtile{border:1px solid var(--hair);border-radius:var(--r-card);box-shadow:var(--shadow-1)}
 .asgtile b{font-family:var(--font-num);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .asgtile.none{border:1px dashed var(--warn-line);box-shadow:none}
 .asgtile.mine{border-color:var(--brand);box-shadow:none}
-.asgb-foot{border:1px solid var(--hair);border-radius:18px;background:color-mix(in srgb,var(--card) 90%,transparent);-webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%);box-shadow:var(--shadow-float)}
+.asgb-foot{border:1px solid var(--hair);border-radius:var(--r-sheet);background:color-mix(in srgb,var(--card) 90%,transparent);-webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%);box-shadow:var(--shadow-float)}
 .asgt{border:1px solid var(--hair);border-radius:14px;background:var(--card)}
 .asgsel{border:1px solid var(--line);border-radius:10px}
-.asgp{border-color:var(--hair);border-radius:12px}
-.asgap{background:var(--fill);border-radius:12px}
+.asgp{border-color:var(--hair);border-radius:var(--r-card)}
+.asgap{background:var(--fill);border-radius:var(--r-card)}
 /* ===== v3 — 끝 ===== */

@@ -11,6 +11,9 @@ const errs = log => log.filter(x => /pageerror|^error/.test(x));
 const closeDlg = page => page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });
 const day = i => { const t = new Date(Date.UTC(2026, 10, 10 + i)); return t.toISOString().slice(0, 10); };   // 11-10(화) ~ 12-01(화)
 // 22일: 11-10 ~ 12-01. 11-12는 자료 없음(hk 칸 없음). 평일 점유 40 · 투입 큰 40 작 40, 주말(토 · 일) 점유 50 · 투입 큰 60 작 60
+// 2026-12-17 가짜 하루 마감 기록은 다시 열 때 앱보다 먼저 넣는다(addInitScript, 부를 때마다 한 번만). 떠 있는 화면에 직접 넣으면 그 화면의
+//   "어제 마감 기록 자동 저장"(js/app.js snapTick)이 늦게 돌 때 이 기기 저장소의 메모리 사본(js/store.js cache)을 통째로 다시 써 넣은 자료를 지움(#514와 같은 원인)
+const seedInit = (p, k, v) => { const t = 's' + Math.random().toString(36).slice(2); return p.addInitScript(([k, v, t]) => { if (sessionStorage.getItem('__seed_' + t)) return; sessionStorage.setItem('__seed_' + t, '1'); localStorage.setItem(k, v); }, [k, JSON.stringify(v), t]); };
 const snaps = () => { const o = {};
   for (let i = 0; i < 22; i++) { const d = day(i), wd = new Date(d + 'T00:00:00Z').getUTCDay(), we = wd === 0 || wd === 6, occ = we ? 50 : 40, ln = we ? 60 : 40;
     o['snap__' + d] = i === 2 ? { id: 'snap__' + d, v: 1, kind: 'auto', date: d, at: Date.UTC(2026, 10, 11 + i) }
@@ -23,7 +26,7 @@ const card = page => page.evaluate(() => { const c = document.getElementById('hk
 (async () => {
   const b = await chromium.launch();
   const { page, log } = await open(b, { role: 'hk', time: D + 'T13:00:00+09:00' });
-  await page.evaluate(s => localStorage.setItem('opsFrame:v1:daySnap', JSON.stringify(s)), snaps());
+  await seedInit(page, 'opsFrame:v1:daySnap', snaps());
   await page.reload(); await page.waitForTimeout(900); await closeDlg(page);
   await go(page, 'desk'); await page.waitForTimeout(600);
   let c = await card(page);

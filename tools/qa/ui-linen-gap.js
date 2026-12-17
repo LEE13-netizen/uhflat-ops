@@ -13,7 +13,10 @@ const day = i => { const t = new Date(Date.UTC(2026, 9, 26 + i)); return t.toISO
 // 평소: 하루 투입 큰 40 작 40, 회수 큰 39 작 39 → 하루 2장 · 주 14장. big=true면 11-23~11-29 주만 회수 큰 35 작 35 → 하루 10장 · 주 70장
 const snaps = big => { const o = {}; for (let i = 0; i < 37; i++) { const d = day(i), wk = d >= '2026-11-23' && d <= '2026-11-29', rc = big && wk ? 35 : 39;
   o['snap__' + d] = { id: 'snap__' + d, v: 1, kind: 'auto', date: d, at: Date.UTC(2026, 9, 27 + i), hk: { v: 1, occ: 40, sale: 50, ln: { large: 40, small: 40, bed: 10, rooms: 40, edit: 0 }, rc: { large: rc, small: rc, bed: 10, rooms: 40, edit: 0 }, none: 0 } }; } return o; };
-const seed = (p, big) => p.evaluate(s => localStorage.setItem('opsFrame:v1:daySnap', JSON.stringify(s)), snaps(big));
+// 2026-12-17 가짜 하루 마감 기록은 다시 열 때 앱보다 먼저 넣는다(addInitScript, 부를 때마다 한 번만). 떠 있는 화면에 직접 넣으면 그 화면의
+//   "어제 마감 기록 자동 저장"(js/app.js snapTick)이 늦게 돌 때 이 기기 저장소의 메모리 사본(js/store.js cache)을 통째로 다시 써 넣은 자료를 지움(#514와 같은 원인)
+const seedInit = (p, k, v) => { const t = 's' + Math.random().toString(36).slice(2); return p.addInitScript(([k, v, t]) => { if (sessionStorage.getItem('__seed_' + t)) return; sessionStorage.setItem('__seed_' + t, '1'); localStorage.setItem(k, v); }, [k, JSON.stringify(v), t]); };
+const seed = (p, big) => seedInit(p, 'opsFrame:v1:daySnap', snaps(big));   // 부른 뒤 곧바로 reload
 const card = p => p.evaluate(() => { const c = document.getElementById('hkUse'); if (!c) return null; return { t: c.textContent.replace(/\s+/g, ' ').trim(), warn: [...c.querySelectorAll('.lnwarn')].map(x => x.textContent.replace(/\s+/g, ' ').trim()).join(' | '),
   rows: [...c.querySelectorAll('table tbody tr')].map(tr => [...tr.children].map(td => td.textContent.trim())), head: [...c.querySelectorAll('table thead th')].map(x => x.textContent.trim()) }; });
 const nextTxt = p => p.evaluate(() => { const c = document.querySelector('.nextc'); if (!c) return ''; c.querySelectorAll('details').forEach(d => { d.open = true; }); return c.innerText.replace(/\s+/g, ' ').trim(); });

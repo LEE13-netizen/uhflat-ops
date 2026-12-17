@@ -1,13 +1,11 @@
 /* 정산 4화면(DB 명단 · 청소 · 일일 · 월) v3 — 테크 + 아이폰(2026-12-17 대표 결정, Ops 9기 전달 · 「UI 적용 C」)
    - 네 화면이 같은 이름(.top · .card · .btn · .big · .verdict · .note · table)을 써서 한 파일로 맞춘다(원칙 4). 각 화면 <style> · tokens.css 다음에 불러 덮는다.
    - 모양만: 기능 · 칸 · 순서 · 문구 · 권한 그대로, DB 변경 없음. 상태 색 뜻 그대로(왼쪽 띠 → 면 색 + 점).
-   - 토큰 v2(web/tokens.css)가 나오면 --sv-* 값을 토큰 이름으로 바꾼다. */
-:root{--sv-font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue","Noto Sans KR",system-ui,sans-serif;
-  --sv-num:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue","Noto Sans KR",system-ui,sans-serif;
-  --sv-bg:#F2F2F0;--sv-grid:rgb(0 0 0/.035);--sv-fill:rgb(0 0 0/.045);--sv-hair:rgb(0 0 0/.07);--sv-head:rgb(255 255 255/.72);
-  --sv-shadow:0 1px 2px rgb(0 0 0/.04),0 12px 32px -18px rgb(0 0 0/.18)}
-:root[data-theme=dark]{--sv-bg:#0A0A0B;--sv-grid:rgb(255 255 255/.035);--sv-fill:rgb(255 255 255/.06);--sv-hair:rgb(255 255 255/.08);--sv-head:rgb(18 18 20/.72);
-  --sv-shadow:0 1px 0 rgb(255 255 255/.04) inset,0 16px 40px -20px rgb(0 0 0/.8);--card:#141416}
+   - 값은 토큰 v2(web/tokens.css) 한 곳 — 아래 --sv-* 는 토큰을 가리키기만 한다. */
+:root{   /* 2026-12-17 토큰 v2(web/tokens.css)로 올림 — 여기 이름은 토큰을 가리키기만 한다 */
+  --sv-font:var(--font-ui);--sv-num:var(--font-num);--sv-bg:var(--bg);--sv-grid:var(--grid-line);--sv-fill:var(--fill);--sv-hair:var(--hair);--sv-head:var(--head-glass);
+  --sv-shadow:var(--shadow-1),0 12px 32px -18px rgb(0 0 0/.18)}
+:root[data-theme=dark]{--sv-shadow:var(--shadow-1),0 16px 40px -20px rgb(0 0 0/.8)}
 body{font-family:var(--sv-font);letter-spacing:-.005em;
   background:linear-gradient(var(--sv-grid) 1px,transparent 1px) 0 0/32px 32px,linear-gradient(90deg,var(--sv-grid) 1px,transparent 1px) 0 0/32px 32px,var(--sv-bg) fixed}
 /* 머리줄: 반투명 흐림 + 얇은 선, 위에 붙음(아이폰) */

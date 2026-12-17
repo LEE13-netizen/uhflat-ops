@@ -93,22 +93,15 @@
    2026-12-17 대표 결정(Ops 9기 전달): 배치도 시안 v3.1(docs/현황판-배치도-시안-v3.md) 느낌 = 테크(차 화면) + 아이폰을 앱 전체에, "로그인 창부터 · 회원가입 전부".
    대표 기준 "딱 보면 바로 오우 장난아닌데? — 자동화에 걸맞는 비쥬얼". 섞는 규칙(시안 보강): 바탕 · 숫자 · 선 = 차 화면 / 손에 닿는 것(단추 · 카드 · 움직임) = 아이폰.
    - 기능 · 칸 · 순서 · 검사 · 문구 · 권한 그대로, DB 변경 없음. 자기 화면 선택자만(.gsp · .gbrand …) — 공통 토큰(web/tokens.css)은 손대지 않음.
-   - 토큰 v2가 나오면 아래 --lg-* 값을 토큰 이름으로 바꾼다(지금은 시안 v3.1 값).
+   - 값은 토큰 v2(web/tokens.css) 한 곳 — 아래 --lg-* 는 토큰을 가리키기만 한다.
    - 움직임: 화면이 바뀔 때 0.32초 떠오름 · 누름 0.22초 살짝 눌림 · 상태 점 숨쉬기 — 기기 "움직임 줄이기"면 모두 끔. */
-.gate.gsp,.gate.gv3{
-  --lg-font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue","Noto Sans KR",system-ui,sans-serif;
-  --lg-num:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue","Noto Sans KR",system-ui,sans-serif;
-  --lg-bg:#F2F2F0;--lg-grid:rgb(0 0 0/.045);--lg-ink:#1D1D1F;--lg-muted:#62626A;
-  --lg-glass:rgb(255 255 255/.68);--lg-glass-edge:rgb(255 255 255/.85);--lg-hair:rgb(0 0 0/.07);
-  --lg-key:rgb(0 0 0/.055);--lg-key-on:rgb(0 0 0/.13);--lg-fill:rgb(0 0 0/.045);
-  --lg-shadow:0 1px 2px rgb(0 0 0/.04),0 24px 56px -20px rgb(0 0 0/.20);
-  --lg-ok:#1E9E5A;--lg-live:#3DDC84;
+.gate.gsp,.gate.gv3{   /* 2026-12-17 토큰 v2(web/tokens.css)로 올림 — 여기 이름은 토큰을 가리키기만 한다(원칙 4) */
+  --lg-font:var(--font-ui);--lg-num:var(--font-num);
+  --lg-bg:var(--bg);--lg-grid:var(--grid-line);--lg-ink:var(--ink);--lg-muted:var(--muted);
+  --lg-glass:var(--glass);--lg-glass-edge:var(--glass-edge);--lg-hair:var(--hair);
+  --lg-key:var(--key);--lg-key-on:var(--key-on);--lg-fill:var(--fill);
+  --lg-shadow:var(--shadow-float);--lg-ok:light-dark(#1E9E5A,#3DDC84);--lg-live:var(--live);
   font-family:var(--lg-font);color:var(--lg-ink);background:var(--lg-bg)}
-:root[data-theme=dark] .gate.gsp,:root[data-theme=dark] .gate.gv3{
-  --lg-bg:#0A0A0B;--lg-grid:rgb(255 255 255/.04);--lg-ink:#F2F2F3;--lg-muted:#A0A0A8;
-  --lg-glass:rgb(28 28 31/.62);--lg-glass-edge:rgb(255 255 255/.08);--lg-hair:rgb(255 255 255/.08);
-  --lg-key:rgb(255 255 255/.08);--lg-key-on:rgb(255 255 255/.18);--lg-fill:rgb(255 255 255/.06);
-  --lg-shadow:0 1px 0 rgb(255 255 255/.04) inset,0 28px 60px -24px rgb(0 0 0/.8);--lg-ok:#3DDC84}
 
 /* --- 왼쪽: 차 화면(거의 검정 · 도면 격자 · 살아 있는 상태 점) --- */
 .gsp .gbrand{--gb-bg:#0A0A0B;background:radial-gradient(120% 70% at 0% 100%,rgb(61 220 132/.07),transparent 60%),var(--gb-bg)}

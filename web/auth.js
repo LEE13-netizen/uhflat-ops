@@ -16,8 +16,8 @@
     const m = {}; return { getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: k => { delete m[k]; } }; })();   // 저장 불가 브라우저는 메모리(새로고침하면 다시 로그인)
   const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: AUTH_KEY, storage: TAB } });
   OPS.SB = sb;
-  // 첫 화면(로그인)은 기기 설정과 상관없이 늘 밝은(주간) 화면. 들어간 뒤에는 앱의 밝기 설정을 따른다
-  document.documentElement.dataset.theme = "light";
+  // 로그인 화면도 이 기기에서 고른 모드를 따른다(2026-12-17 대표 결정 — [주간 모드 | 다크 모드], 기본 주간, 기기 설정 자동 아님)
+  document.documentElement.dataset.theme = (() => { try { return localStorage.getItem("opsFrameUi:theme") === "night" ? "dark" : "light"; } catch (e) { return "light"; } })();
   const FN = CFG.supabaseUrl + "/functions/v1/";
   const APP_SCRIPTS = window.OPS_APP_SCRIPTS || [];
   // 앱 부서: 프론트·키핑·시설 + SYSTEM OWNER(MG = 프로그램 관리자 전용). 각 부서의 부서장 = 부서 관리자(dept_admin)

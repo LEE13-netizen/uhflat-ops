@@ -140,7 +140,9 @@
     dl.innerHTML = st.staff.filter(x => x.active && x.dept === st.role).map(x => `<option value="${esc(x.name)}">`).join("");
   }
   // 야간 모드: 자동이면 야간 파트 시간(설정의 야간 시작~주간 시작)에 어둡게. 주간/야간으로 고정할 수도 있다.
-  const THEME_NEXT = { auto: "day", day: "night", night: "auto" };
+  // 2026-12-17 대표 결정(원문 "자동변경말고 다크모드로 주간모드 이렇게 두자"): 시간 · 기기 설정으로 자동 바꾸지 않음. [주간 모드] ↔ [다크 모드] 둘만, 기본 주간.
+  //   이 기기에만 저장(opsFrameUi:theme = day | night). 예전에 저장된 auto는 주간으로 본다
+  const THEME_NEXT = { auto: "night", day: "night", night: "day" };
   const SUN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>`;
   const MOON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>`;
   function applyLang() {
@@ -149,15 +151,15 @@
     placeFind();   // 2026-12-07 업무 검색: 머리 단추 글자도 언어에 맞춘다
   }
   function applyTheme() {
-    const mode = mem.get("theme", "auto");
-    const dark = mode === "night" || (mode === "auto" && OPS.guessPart() === "night");
+    const mode = mem.get("theme", "day") === "night" ? "night" : "day";
+    const dark = mode === "night";
     document.documentElement.dataset.theme = dark ? "dark" : "light";
     mem.set("themeNow", dark ? "dark" : "light");   // [web] 2026-12-14 정산 화면(settle/theme.js)이 같은 밝기를 따르게 — 자동일 때 지금 정해진 값
     const b = $("themeBtn");
     if (b) {
-      b.innerHTML = (dark ? MOON : SUN) + `<span>${OPS.Auth ? (mode === "auto" ? "자동(" + (dark ? "어둡게" : "밝게") + ")" : dark ? "어둡게" : "밝게") : mode === "auto" ? (dark ? "야간 자동" : "주간 자동") : dark ? "야간" : "주간"}</span>`;
-      b.setAttribute("aria-pressed", String(mode !== "auto"));
-      b.setAttribute("aria-label", "화면 밝기, 지금 " + (mode === "auto" ? "자동" : dark ? (OPS.Auth ? "어둡게 고정" : "야간 고정") : (OPS.Auth ? "밝게 고정" : "주간 고정")) + ". 누르면 바뀜");
+      b.innerHTML = (dark ? MOON : SUN) + `<span>${dark ? "다크 모드" : "주간 모드"}</span>`;
+      b.setAttribute("aria-pressed", String(dark));
+      b.setAttribute("aria-label", "화면 모드, 지금 " + (dark ? "다크 모드" : "주간 모드") + ". 누르면 " + (dark ? "주간 모드" : "다크 모드") + "로 바뀜");
     }
     const big = mem.get("size", "") === "lg";
     document.documentElement.dataset.size = big ? "lg" : "";
@@ -8967,7 +8969,7 @@
     if (gt) { st.tab = gt.dataset.gotab; st.bf = gt.dataset.bfset || ""; render(); toTop(); return; }
     const bfb = e.target.closest("[data-bf]");
     if (bfb) { if (bfb.disabled) return; const k = bfb.dataset.bf; st.bf = st.bf === k ? "" : k; render(); return; }
-    if (e.target.closest("#themeBtn")) { mem.set("theme", THEME_NEXT[mem.get("theme", "auto")] || "auto"); applyTheme(); return; }
+    if (e.target.closest("#themeBtn")) { mem.set("theme", THEME_NEXT[mem.get("theme", "day")] || "day"); applyTheme(); return; }
     if (e.target.closest("#langBtn")) {
       // 영문 화면: 기기마다 저장. 한국어로 돌아갈 때는 새로 그려야 원래 글자가 돌아오므로 다시 불러온다
       const en = mem.get("lang", "ko") !== "en";

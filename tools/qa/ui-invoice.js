@@ -79,7 +79,7 @@ const FAKE = (o) => {
   const id15of = p => p.evaluate(() => { const e = [...document.querySelectorAll('[data-room]')].find(x => /1215$/.test(x.dataset.room)); return e ? e.dataset.room : 'main-1215'; });
   const inv = p => p.evaluate(() => { const d = document.getElementById('invDlg'); if (!d || !d.open) return null; const v = k => { const e = d.querySelector(`[data-ik="${k}"]`); return e ? e.value : null; };
     const W = d.getBoundingClientRect(); const over = [...d.querySelectorAll('*')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > W.right + 1 || r.left < W.left - 1); }).length;
-    return { name: v('name'), resNo: v('resNo'), ci: v('ci'), co: v('co'), no: v('no'), phone: v('phone'), desc: (d.querySelector('[data-lk="desc"]') || {}).value, amt: (d.querySelector('[data-lk="amt"]') || {}).value, cur: (d.querySelector('#invCur') || {}).value, total: (d.querySelector('#invTotal') || {}).textContent, txt: d.innerText, over }; });
+    return { name: v('name'), resNo: v('resNo'), ci: v('ci'), co: v('co'), no: v('rooms'), phone: v('phone'), desc: (d.querySelector('[data-lk="desc"]') || {}).value, amt: (d.querySelector('[data-lk="amt"]') || {}).value, cur: (d.querySelector('#invCur') || {}).value, total: (d.querySelector('#invTotal') || {}).textContent, txt: d.innerText, over }; });
   const clickInv = async (p, id) => { await p.evaluate(x => { const b = document.querySelector(`#dlg [data-inv="${x}"]`); if (b) b.click(); }, id); await p.waitForTimeout(300); };
   { const { ctx, p } = await open('fo', {});
     await upload(p); const id = await id15of(p);
@@ -87,7 +87,7 @@ const FAKE = (o) => {
     const hasBtn = await p.evaluate(x => !!document.querySelector(`#dlg [data-inv="${x}"]`), id);
     rec('① 프론트 객실 창에 [인보이스]', hasBtn, '');
     await clickInv(p, id); const a = await inv(p);
-    rec('① 손님 이름 · 예약번호 · 입퇴실 · 호수 · 연락처 · 6박 자동', !!a && a.name === NM[0] && a.resNo === RN[0] && a.ci === '2026-11-29' && a.co === '2026-12-05' && a.no === '1215' && a.phone === '010-0000-1111' && /6 nights/.test(a.desc), a && JSON.stringify({ n: a.name, r: a.resNo, ci: a.ci, co: a.co, no: a.no, d: a.desc }));
+    rec('① 손님 이름 · 예약번호 · 입퇴실 · 호수 · 6박 자동 · Contact No.는 숙소 값(손님 번호 안 넣음)', !!a && a.name === NM[0] && a.resNo === RN[0] && a.ci === '2026-11-29' && a.co === '2026-12-05' && a.no === '1215' && a.phone === '' && /6 nights/.test(a.desc), a && JSON.stringify({ n: a.name, r: a.resNo, ci: a.ci, co: a.co, no: a.no, d: a.desc }));
     await p.evaluate(() => { window.__out = []; window.print = () => { const b = document.getElementById('invPrint'); window.__out.push({ k: 'pdf', h: b ? b.innerHTML : '', sync: !!window.__inClick }); };   // 실제 IO.print 경로(인쇄 칸 + window.print)를 그대로 돈다
       // 실제 IO.save 경로: 파일 주소를 만들 때 Blob을 잡고, 링크 누름은 내려받기 대신 기록만
       const mk = URL.createObjectURL.bind(URL); URL.createObjectURL = b => { window.__blob = b; return mk(b); };
@@ -111,12 +111,15 @@ const FAKE = (o) => {
     await p.evaluate(() => { const t = document.getElementById('invPaste'); t.value = 'Booking 5551234567\nCheck-in 2026-11-29\nTotal paid USD 1,234.50'; t.dispatchEvent(new Event('paste', { bubbles: true })); });
     await p.waitForTimeout(300); const c = await inv(p);
     rec('③ 붙여 넣기 → 통화 USD · 금액 1234.5 · 합계 USD 1,234.50 · 확인 안내', c.cur === 'USD' && c.amt === '1234.5' && c.total === 'USD 1,234.50' && /찾은 값: USD 1,234.50 .*확인하세요/.test(c.txt), `${c.cur} ${c.amt} ${c.total}`);
-    await p.evaluate(() => { window.__inClick = true; document.querySelector('[data-invgo="pdf"]').click(); window.__inClick = false; }); await p.waitForTimeout(300);
+    await p.evaluate(() => { window.__inClick = true; document.querySelector('[data-invgo="print"]').click(); window.__inClick = false; }); await p.waitForTimeout(300);
     const out = await p.evaluate(() => window.__out.slice()), notes = await p.evaluate(() => (window.__g.notes || []).slice());
     const h = out[0] && out[0].h || '';
     rec('② 발행처 템플릿 칸: 둘째 줄 · 부가세 안내 줄이 문서 머리에, Account · Company 기본값이 입력 칸에 미리 채워짐', h.includes('FAKE HOTEL SUBLINE') && h.includes('*FAKE VAT NOTE LINE') && (await p.evaluate(() => [document.querySelector('[data-ik="account"]').value, document.querySelector('[data-ik="company"]').value].join('|'))) === 'FAKE ACCOUNT DEFAULT|FAKE CO' && /FAKE ACCOUNT DEFAULT/.test(h), '');
-    rec('④ PDF 문서: INVOICE · 발행처 · 손님 이름 · 예약번호 · 호수 · Total USD 1,234.50', out.length === 1 && out[0].k === 'pdf' && /INVOICE/.test(h) && h.includes('FAKE HOTEL TEST') && h.includes(NM[0]) && h.includes(RN[0]) && h.includes('1215') && /Total Amount<\/td><td class="r">USD 1,234.50/.test(h), out.length);
+    rec('④ 인쇄 문서(Word 양식 모양): 발행처 · 손님 칸 두 열 · 날짜 YYYY/MM/DD · Reference 세 줄 · Total USD 1,234.50 · 책임 문구 · Guest Signature', out.length === 1 && out[0].k === 'pdf' && !/INVOICE/.test(h) && h.includes('FAKE HOTEL TEST') && h.includes(NM[0]) && h.includes(RN[0]) && /Arrival<\/td><td class="v">: 2026\/11\/29/.test(h) && /Guest Name : FAKEGUEST ALPHA<br>Room Type : 1 × .*<br>Room No\. : 1215/.test(h) && /Total Amount<\/td><td class="r" colspan="2">USD 1,234.50/.test(h) && /Guest Signature/.test(h), out.length);
     rec('④ Safari 대비: 인쇄는 누른 그 클릭 처리 안에서 바로(타이머 · 숨긴 iframe 없음)', out[0] && out[0].sync === true && (await p.evaluate(() => document.querySelectorAll('iframe.invprint').length)) === 0, out[0] && out[0].sync);
+    rec('④ 인쇄 중 문서 제목 = Invoice_1215_20261129(「PDF로 저장」 파일 이름) · 손님 이름 없음', (await p.evaluate(() => document.title)) === 'Invoice_1215_20261129', await p.evaluate(() => document.title));
+    await p.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+    rec('④ 인쇄가 끝나면 문서 제목 되돌림', (await p.evaluate(() => document.title)) !== 'Invoice_1215_20261129', '');
     await p.emulateMedia({ media: 'print' });
     const pv = await p.evaluate(() => { const b = document.getElementById('invPrint'), d = document.getElementById('invDlg'), r = b && b.getBoundingClientRect(); return { box: !!b && getComputedStyle(b).display !== 'none' && r.height > 300, dlg: d ? getComputedStyle(d).display : 'none', other: [...document.body.children].filter(e => e.id !== 'invPrint' && getComputedStyle(e).display !== 'none').map(e => e.id || e.tagName) }; });
     if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT + '/invoice-print.png', fullPage: true });
@@ -124,8 +127,8 @@ const FAKE = (o) => {
     const sv2 = await p.evaluate(() => { const b = document.getElementById('invPrint'); return b ? getComputedStyle(b).display : 'none'; });
     rec('④ 인쇄할 때: 인보이스 문서만 보임(열린 창 · 나머지 화면 숨김) · 화면에서는 문서 칸 안 보임', pv.box && pv.dlg === 'none' && pv.other.length === 0 && sv2 === 'none', JSON.stringify(pv) + ' · 화면 ' + sv2);
     const n0 = notes[0] || {};
-    rec('④ 감사 기록 1줄 = invoice · 객실 · USD · 1234.5 · pdf(손님 이름 · 예약번호 없음)', notes.length === 1 && n0.act === 'invoice' && n0.p.room === id && n0.p.target === 'USD' && n0.p.n === 1234.5 && n0.p.fmt === 'pdf' && !JSON.stringify(n0).includes(NM[0]) && !JSON.stringify(n0).includes(RN[0]), JSON.stringify(notes));
-    const m1 = await inv(p); rec('④ 발행 뒤 다음 할 일 한 줄', /인쇄 창을 열었습니다 — 「PDF로 저장」/.test(m1.txt), '');
+    rec('④ 감사 기록 1줄 = invoice · 객실 · USD · 1234.5 · print(손님 이름 · 예약번호 없음)', notes.length === 1 && n0.act === 'invoice' && n0.p.room === id && n0.p.target === 'USD' && n0.p.n === 1234.5 && n0.p.fmt === 'print' && !JSON.stringify(n0).includes(NM[0]) && !JSON.stringify(n0).includes(RN[0]), JSON.stringify(notes));
+    const m1 = await inv(p); rec('④ 발행 뒤 다음 할 일 한 줄', /인쇄 창을 열었습니다 — 프린터로 인쇄하거나 「PDF로 저장」/.test(m1.txt), '');
     // KRW: 소수 없음
     await p.evaluate(() => { const s = document.getElementById('invCur'); s.value = 'KRW'; s.dispatchEvent(new Event('change', { bubbles: true })); });
     await p.waitForTimeout(150);
@@ -143,9 +146,48 @@ const FAKE = (o) => {
     rec('⑥ 창을 닫으면 인쇄 칸(손님 값)도 지워짐', await p.evaluate(() => !document.getElementById('invPrint')), '');
     const lk = await leak(p); rec('⑥ 이 기기 저장(localStorage)에 손님 이름 · 번호 · 예약번호 없음', lk.length === 0, lk.join(','));
     await ctx.close(); }
+  // ⑧ [PDF 저장] = 이 기기 안에서 PDF 파일 1개 내려받기(html2canvas · jsPDF — 시험은 흉내 도구), 인쇄 창 없음
+  { const { ctx, p } = await open('fo', {});
+    await upload(p); const id = await id15of(p);
+    await p.evaluate(() => { window.__g.mode = 'ok'; window.__cap = []; window.__dl = [];
+      window.html2canvas = async el => { window.__cap.push({ html: el.outerHTML, inDoc: document.body.contains(el) }); return { width: 700, height: 900, toDataURL: () => 'data:image/jpeg;base64,AA' }; };
+      window.jspdf = { jsPDF: function (o) { window.__pdfOpt = o; this.addImage = (...a) => { window.__img = a.slice(1); }; this.output = () => new Blob(['%PDF-1.3 fake'], { type: 'application/pdf' }); } };
+      window.print = () => { window.__printed = true; };
+      HTMLAnchorElement.prototype.click = function () { if (this.download) window.__dl.push({ n: this.download, inDlg: !!this.closest('#invDlg') }); }; });
+    await p.evaluate(() => { window.__guardRole = 'MG'; window.OPS.Auth = Object.assign({}, window.OPS.Auth, { owner: true }); });
+    await p.evaluate(() => window.OPS_SET.save({ invoice: { name: 'FAKE HOTEL PDF', addr: 'FAKE ADDR', ceo: 'FAKE CEO', bizNo: '000-00-00000', dContact: '000-0000-0000' } }));
+    // 로고 올리기(OWNER): 그림 1장 → 설정 invoice.logo(작게 줄인 그림) · 다른 발행처 칸은 그대로
+    await roomWin(p, id); await p.waitForTimeout(300); await clickInv(p, id);
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR4nGNgYGD4z8DAwMDAwAAADgYBAVd2Ae0AAAAASUVORK5CYII=', 'base64');
+    await p.setInputFiles('#invLogo', { name: 'logo.png', mimeType: 'image/png', buffer: png }); await p.waitForTimeout(600);
+    const lg = await p.evaluate(() => { const i = window.OPS_SET.get().invoice || {}; return { logo: String(i.logo || '').slice(0, 22), name: i.name, img: !!document.querySelector('#invDlg .invlogo img') }; });
+    rec('⑧ 로고 올리기(OWNER) → 설정에 그림 저장 · 발행처 칸 그대로 · 창에 미리 보임', lg.logo === 'data:image/png;base64,' && lg.name === 'FAKE HOTEL PDF' && lg.img, JSON.stringify(lg));
+    await p.evaluate(() => document.querySelector('[data-invclose]').click());
+    await p.evaluate(() => { window.__guardRole = ''; window.OPS.Auth = Object.assign({}, window.OPS.Auth, { owner: false }); });
+    await roomWin(p, id); await p.waitForTimeout(300); await clickInv(p, id);
+    const btn = await p.evaluate(() => [...document.querySelectorAll('#invDlg [data-invgo]')].map(b => b.dataset.invgo + ':' + b.textContent.trim()).join('|'));
+    rec('⑧ 단추 = [PDF 저장] · [인쇄] · [Word 받기](원본 양식 연결은 기본 꺼짐)', btn === 'pdf:PDF 저장|print:인쇄|word:Word 받기', btn);
+    const ph = await p.evaluate(() => document.querySelector('[data-ik="phone"]').value);
+    rec('⑧ Contact No. = 숙소 설정 값(000-0000-0000)', ph === '000-0000-0000', ph);
+    await p.evaluate(() => { const e = document.querySelector('[data-lk="amt"]'); e.value = '150000'; e.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('[data-invgo="pdf"]').click(); });
+    await p.waitForTimeout(500);
+    const r = await p.evaluate(() => ({ cap: window.__cap, dl: window.__dl, opt: window.__pdfOpt, img: window.__img, printed: !!window.__printed, left: !!document.getElementById('invPdf'), msg: (document.querySelector('#invDlg .invmsg') || {}).textContent || '', notes: (window.__g.notes || []).slice() }));
+    const c0 = (r.cap[0] && r.cap[0].html) || '';
+    rec('⑧ PDF: A4 세로 · 왼쪽 10mm · 위 12.7mm에 그림 1장 · 그릴 때만 화면 밖 칸에 두고 지움', r.opt && r.opt.format === 'a4' && r.opt.orientation === 'portrait' && r.img && r.img[1] === 10 && r.img[2] === 12.7 && r.cap.length === 1 && r.cap[0].inDoc && !r.left, JSON.stringify({ opt: r.opt, img: r.img && r.img.slice(1, 3), left: r.left }));
+    rec('⑧ PDF 내용 = 로고 · 발행처 · 손님 · KRW 150,000', /<img src="data:image\/png/.test(c0) && c0.includes('FAKE HOTEL PDF') && c0.includes(NM[0]) && c0.includes('KRW 150,000'), '');
+    rec('⑧ 파일 1개 내려받기 = Invoice_1215_20261129.pdf(손님 이름 없음) · 열린 창 안 링크 · 인쇄 창 안 열림', r.dl.length === 1 && r.dl[0].n === 'Invoice_1215_20261129.pdf' && r.dl[0].inDlg && !r.printed, JSON.stringify(r.dl));
+    rec('⑧ 다음 할 일 한 줄 + 감사 기록 pdf 1줄(손님 값 없음)', /PDF 파일을 받았습니다\(Invoice_1215_20261129\.pdf\)/.test(r.msg) && r.notes.filter(n => n.p.fmt === 'pdf').length === 1 && !JSON.stringify(r.notes).includes(NM[0]), r.msg);
+    // 도구를 못 불러오면 [인쇄]로 안내
+    await p.evaluate(() => { delete window.html2canvas; window.__cap = []; });
+    await p.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/(html2canvas|jspdf)\//, r => r.abort());
+    await p.evaluate(() => document.querySelector('[data-invgo="pdf"]').click()); await p.waitForTimeout(800);
+    const m2 = await p.evaluate(() => (document.querySelector('#invDlg .invmsg') || {}).textContent || '');
+    rec('⑧ PDF 도구를 못 불러오면 이유 + [인쇄]로 안내(멈추지 않음)', /PDF 도구를 불러오지 못했습니다.*\[인쇄\]/.test(m2) && !(await p.evaluate(() => document.getElementById('invPdf'))), m2);
+    await ctx.close(); }
   // ⑦ 원본 양식 경로(결정 260 = 가): 서버 함수 invoice-make가 있으면 [원본 양식 PDF 받기] · [원본 양식 Word 받기]가 주 단추
   { const { ctx, p } = await open('fo', {});
     await upload(p); const id = await id15of(p);
+    await p.evaluate(() => { const g0 = window.OPS_SET.get; window.OPS_SET.get = () => Object.assign({}, g0(), { invoice: Object.assign({}, (g0().invoice || {}), { gdoc: true }) }); });   // 원본 양식 연결은 설정 gdoc을 켰을 때만(2026-12-17 Word 양식 지시로 기본 꺼짐)
     await p.evaluate(() => { window.__fn = []; window.__fnMode = 'ok';
       window.OPS.SB.functions = { invoke: async (n, o) => { window.__fn.push({ n, body: JSON.parse(JSON.stringify(o.body)) });
         if (window.__fnMode === 'off') return { data: null, error: { message: 'Edge Function returned a non-2xx status code', context: { json: async () => ({ error: '원본 양식 연결이 아직 설정되지 않았습니다.', code: 'off' }) } } };
@@ -166,7 +208,7 @@ const FAKE = (o) => {
     await p.evaluate(() => { const e = document.querySelector('[data-lk="amt"]'); e.value = '100'; e.dispatchEvent(new Event('input', { bubbles: true })); window.__fnMode = 'off'; document.querySelector('[data-invgo="gpdf"]').click(); });
     await p.waitForTimeout(400);
     const f3 = await p.evaluate(() => ({ b: window.__fn[2] && window.__fn[2].body, btn: [...document.querySelectorAll('#invDlg [data-invgo]')].map(b => b.dataset.invgo), msg: (document.querySelector('#invDlg .invmsg') || {}).textContent || '' }));
-    rec('⑦ 값을 고치면 새로 만듦(값 보냄) · 연결 꺼짐(off)이면 예비 [화면 인쇄] 단추로 바뀌고 이유 한 줄', f3.b && f3.b.v && !f3.b.fileId && f3.btn.join(',') === 'pdf,word' && /원본 양식 연결이 아직 준비되지 않았습니다/.test(f3.msg), JSON.stringify(f3.btn) + ' ' + f3.msg);
+    rec('⑦ 값을 고치면 새로 만듦(값 보냄) · 연결 꺼짐(off)이면 예비 [화면 인쇄] 단추로 바뀌고 이유 한 줄', f3.b && f3.b.v && !f3.b.fileId && f3.btn.join(',') === 'pdf,print,word' && /원본 양식 연결이 아직 준비되지 않았습니다/.test(f3.msg), JSON.stringify(f3.btn) + ' ' + f3.msg);
     await ctx.close(); }
   for (const [tag, auth] of [['pin', { kind: 'legacy' }], ['hk', { dept: 'HK', allowed: ['HK'], uid: 'u-hk', name: '시험키' }]]) {
     const { ctx, p } = await open('fo', {}); await upload(p); await p.evaluate(a => { window.OPS.Auth = Object.assign({}, window.OPS.Auth, a); if (window.OPS.Guest.clear) window.OPS.Guest.clear(); }, auth);

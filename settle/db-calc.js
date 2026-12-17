@@ -93,7 +93,7 @@
   function xlsx(out) {
     const X = G.XLSX, E = D(), wb = X.utils.book_new();
     ["main", "annex"].forEach(b => {
-      const aoa = [E.HEAD].concat(out.r.res[b].map(x => x.row)), ws = X.utils.aoa_to_sheet(aoa);
+      const aoa = [E.HEAD].concat(out.r.res[b].map(sheetRow)), ws = X.utils.aoa_to_sheet(aoa);
       for (let r = 1; r < aoa.length; r++) for (const c of [0, 1, 6]) { const a = X.utils.encode_cell({ r, c }); if (ws[a] && ws[a].t === "n") ws[a].z = "yyyy-mm-dd"; }
       ws["!cols"] = [12, 12, 8, 8, 22, 12, 12, 8, 6, 12, 12, 7, 7, 9, 26, 10].map(w => ({ wch: w }));
       X.utils.book_append_sheet(wb, ws, `서초(${BN[b]}) DB`);
@@ -103,11 +103,16 @@
     const first = out.r.res.main[0] || out.r.res.annex[0];
     return { bytes: X.write(wb, { type: "array", bookType: "xlsx" }), name: `서초_DB변환_${first ? E.isoOfSerial(first.row[0]) : ""}.xlsx` };
   }
-  // 행 복사(na/ tsv와 같음: 머리글 없이 16열 탭 구분)
-  function tsv(out, b) {
-    const E = D(), iso = n => n === "" || n === null || n === undefined ? "" : E.isoOfSerial(n);
-    return out.r.res[b].map(x => x.row.map((v, i) => i === 0 || i === 1 || i === 6 ? iso(v) : String(v === null || v === undefined ? "" : v).replace(/[\t\r\n]+/g, " ")).join("\t")).join("\n");
+  // [2026-12-17 대표 결정 271 = 가 "모두 권장안"] 못 구한 칸은 내보낼 때 빈칸: 연락처를 못 찾아 객실번호로 채운 칸 · 국적을 못 찾아 KOR로 채운 칸.
+  //   엔진(js/settle/sdb.js, na/ 그대로)의 기본값 채우기는 건드리지 않고, 시트로 나가는 모든 길(행 복사 · 날짜 복사 · 엑셀)이 이 함수 하나를 거친다. 화면 노란 "16열 확인"은 그대로
+  function sheetRow(x) {
+    const r = x.row.slice(), s = x.src || {};
+    if (/^객실번호/.test(String(s.contact || ""))) r[14] = "";
+    if (s.nation === "기본값") r[11] = "";
+    return r;
   }
+  // 행 복사(머리글 없이 16열 탭 구분) — 날짜 복사와 같은 함수(rowsDate)
+  function tsv(out, b) { return rowsDate(out, b, null).map(r => r.join("\t")).join("\n"); }
   // [2026-12-15 대표 지시 · 결정 248~250] 날짜별 명단: 체크인 날짜(248 = 가)마다 본관 · 신관 줄 + 어긋남(249 = 가: 대조 + 16열 확인 필요).
   //   입력은 이미 화면에 있는 값뿐(윙스 줄 · 변환 결과 · 대조 결과) — 저장 · 서버 호출 없음. 이름 · 연락처 번호는 넣지 않는다(연락처는 있음/없음만).
   //   wings = readWings rows, out = convert 결과(없으면 null), probs = 대조 probs([확인함] 뺀 것, 없으면 []), split = 목록 객실 id → { dong, no }
@@ -133,10 +138,16 @@
     const first = list.find(d => d.bad + d.warn > 0) || list[0] || null;   // 250 = 가: 어긋남이 있는 첫 날짜
     return { days: list, first: first ? first.ci : "" };
   }
-  // 이 날짜(체크인)만 행 복사 — tsv와 같은 모양
-  function tsvDate(out, b, ci) {
+  // [2026-12-17 대표 결정 269 = 나 "일단 나로 쓰다가 가로 바꿔보자"] 서초 DB 시트에 넣을 16칸 줄을 만드는 곳은 여기 한 곳.
+  //   지금(나) = 화면 [서초(본관) 복사] · [서초(신관) 복사]가 탭 구분 글로 복사. 나중(가) = 구글 스크립트가 시트 탭에 직접 쓸 때도 이 함수의 줄을 그대로 쓴다.
+  //   칸 순서 = 시트 머리(2행)와 같은 HEAD 16칸: 체크인 · 체크아웃 · 객실타입 · 투숙 인원 · 예약자 성함 · 플랫폼 · 예약날짜 · 리드타임 · 숙박일 · 숙박비 · ADR · 국적 · 지역 · 투숙/취소 · 연락처 · 투숙인 구성.
+  //   날짜 = yyyy-mm-dd, 숫자 = 쉼표 없는 숫자 글자(na/ tsv와 같음). 머리 줄은 넣지 않는다.
+  function rowsDate(out, b, ci) {
     const E = D(), iso = n => n === "" || n === null || n === undefined ? "" : E.isoOfSerial(n);
-    return out.r.res[b].filter(x => x.w && x.w.ci === ci).map(x => x.row.map((v, i) => i === 0 || i === 1 || i === 6 ? iso(v) : String(v === null || v === undefined ? "" : v).replace(/[\t\r\n]+/g, " ")).join("\t")).join("\n");
+    return out.r.res[b].filter(x => ci == null || (x.w && x.w.ci === ci)).map(x => sheetRow(x).map((v, i) => i === 0 || i === 1 || i === 6 ? iso(v) : String(v === null || v === undefined ? "" : v).replace(/[\t\r\n]+/g, " ")));
   }
-  G.SettleDb = { kindOf, readSheet, convert, convertNoSheet, matsFromMaster, view, xlsx, tsv, tsvDate, byDate, last4, maskLong, ENGINE_VER };
+  // 이 날짜(체크인)만 행 복사 — tsv와 같은 모양
+  function tsvDate(out, b, ci) { return rowsDate(out, b, ci).map(r => r.join("\t")).join("\n"); }
+  const HEAD16 = () => D().HEAD.slice();
+  G.SettleDb = { kindOf, readSheet, convert, convertNoSheet, matsFromMaster, view, xlsx, tsv, tsvDate, rowsDate, sheetRow, HEAD16, byDate, last4, maskLong, ENGINE_VER };
 })(typeof window !== "undefined" ? window : globalThis);

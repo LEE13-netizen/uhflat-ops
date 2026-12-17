@@ -151,3 +151,52 @@ dialog#dlg[open]{animation:dlgIn var(--dur-in,.32s) var(--ease-out,ease)}
   #dlg .vipbox input,#dlg .vipbox select{min-height:44px}
 }
 @media (prefers-reduced-motion:reduce){dialog#dlg[open],dialog#dlg[open]:not(:has(.findq)){animation:none}}
+
+/* ===== 2026-12-17 배치도 = 실제 도면(대표 지시 "너무 흐려서 뚜렷하되 미니멀 하이테크 · 실제 배치도와 동일하게") =====
+   PC는 plan-seocho.js 좌표 그대로(fpGeoPlan). 색 · 장식은 늘리지 않고 선 굵기 · 명암으로만: 벽 = 진한 실선, 복도 = 옅은 면, 코어 = 빗금 + 실선, 격자 바탕은 더 옅게 */
+.fpw{--fpwall:light-dark(rgb(29 29 31/.62),rgb(236 234 230/.55));--fpg:light-dark(rgb(0 0 0/.022),rgb(255 255 255/.025))}
+.fpgeo{position:relative;width:100%}
+.fpwall{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.fpwall rect{vector-effect:non-scaling-stroke}
+.fpwall .rm{fill:none;stroke:var(--fpwall);stroke-width:1.5}
+.fpwall .cor{fill:var(--fill,light-dark(#F2F2F0,#1F1F22));stroke:var(--fpwall);stroke-width:1}
+.fpwall .core{fill:var(--fill,light-dark(#F2F2F0,#1F1F22));stroke:var(--fpwall);stroke-width:1.5}
+.fpgl{display:flex;align-items:center;justify-content:center;pointer-events:none;font-size:11px;font-weight:600;letter-spacing:.06em;color:var(--muted)}
+.fpgl.core{background:repeating-linear-gradient(135deg,transparent 0 6px,color-mix(in srgb,var(--fpwall) 30%,transparent) 6px 7px)}
+.fpgl.corridor{letter-spacing:.5em;font-weight:500}
+.fpgl.label{justify-content:flex-start;font-size:12px;color:var(--ink)}
+.fpgeo .fpc{min-height:0;padding:6px 8px;border:3px solid transparent;background-clip:padding-box;border-radius:calc(var(--r-ctl,10px) + 3px);overflow:hidden}
+.fpgeo .fpc .fpn{font-size:18px}.fpgeo .fpc .fpd{top:9px;right:9px}
+.fpgeo .fpc:not(.other){box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--sc) 55%,transparent)}
+.fpgeo .fpc.hot{box-shadow:inset 0 0 0 2px var(--hot-line)}.fpgeo .fpc.need:not(.hot){box-shadow:inset 0 0 0 2px var(--warn-line)}.fpgeo .fpc.hit{box-shadow:inset 0 0 0 2px var(--ink)}
+.fpgeo .fpc.other{border:3px solid transparent;background:none;box-shadow:inset 0 0 0 1px var(--line)}
+.fpgeo .fpc.other::after{content:"";position:absolute;inset:0;border:1px dashed color-mix(in srgb,var(--fpwall) 45%,transparent);border-radius:inherit;pointer-events:none}
+/* 타 운영사 호수: 읽힐 만큼(대비 3:1 이상 — 흰 바탕 3.43 · 다크 바탕 약 4.3), 우리 방과는 면 색 · 점 · 굵기로 분명히 다르게(결정 264) */
+.fpw .fpc.other .fpn{color:light-dark(#8A8A90,#7A7A80)}
+.fpgeon{margin:6px 2px 0;font-size:11px;color:var(--muted)}
+.fpgeo .fpc .fpn{white-space:nowrap}
+.fpgeo .fpc.nar{padding:6px 4px 6px 6px}.fpgeo .fpc.nar .fpn{font-size:15px;letter-spacing:0}
+.fpgeo .fpc.nar .fpd{top:auto;bottom:8px;right:7px;width:7px;height:7px}
+.fpgeo .fpc.nar .fpt,.fpgeo .fpc.nar .fpnm{font-size:11px}
+
+/* ===== 2026-12-17 배치도 칸 위계(대표 피드백 "Less Interface. More Operation."): ①호수 ②상태(점 + 짧은 글자, 늘 같이) ③성함 ④업무 숫자 배지 =====
+   객실 타입은 칸에서 뺌 → 누르면 나오는 상세(휴대폰 아래 카드 · 객실 창). 글자는 자르지 않는다(잘림 0 — 좁은 칸은 줄바꿈) */
+.fpc .fpt{position:static;display:flex;align-items:center;gap:5px;font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap}
+.fpc .fpt .fpd{position:static;flex:none;width:8px;height:8px;margin:0}
+.fpc .fpn{font-size:22px;font-weight:500}
+.fpc .fpnm{font-size:15px;font-weight:600;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.2}
+.fpc .fpf{font-size:11px}
+.fpc .fpbdg{position:absolute;top:7px;right:7px;min-width:20px;height:20px;padding:0 6px;border-radius:10px;font-size:12px;font-weight:700;line-height:20px;text-align:center;color:var(--card);background:var(--ink)}
+.fpc.hot .fpbdg{background:var(--hot-line)}
+.fpgeo .fpc .fpn{font-size:21px}
+.fpgeo .fpc.nar{padding:6px 5px}.fpgeo .fpc.nar .fpn{font-size:16px}
+.fpgeo .fpc.nar .fpt{font-size:11px;gap:3px;white-space:normal}.fpgeo .fpc.nar .fpt .fpd{width:6px;height:6px}
+.fpgeo .fpc.nar .fpnm{font-size:12px}
+.fpgeo .fpc.nar .fpbdg{top:auto;bottom:5px;right:5px;min-width:16px;height:16px;line-height:16px;padding:0 4px;font-size:10px}
+.fpg.rot .fpc .fpt,.fpg.wide .fpc .fpt{font-size:11px}.fpg.rot .fpc .fpn{font-size:17px}.fpg.wide .fpc .fpn{font-size:16px}
+.fpg.rot .fpc .fpbdg,.fpg.wide .fpc .fpbdg{top:4px;right:4px;min-width:16px;height:16px;line-height:16px;font-size:10px;padding:0 4px}
+/* 공간: 층 영역 사이 여백을 줄이고 그만큼 칸 글자로 */
+.fpw .fpb{padding:8px 0;gap:10px}.fpw .fpscroll{padding:6px}.fpplan h3{margin-bottom:4px}
+.fpgeo .fpc.nar{padding:5px 3px}.fpgeo .fpc.nar .fpt{white-space:nowrap;font-size:10.5px;gap:2px;letter-spacing:-.02em}
+.fpgeo .fpc.nar .fpnm{overflow-wrap:normal;word-break:keep-all}
+.fpgeo .fpc{padding:6px 6px}.fpgeo .fpc .fpn{font-size:19px}.fpgeo .fpc .fpt{font-size:12px;gap:4px}.fpgeo .fpc .fpnm{font-size:14px}

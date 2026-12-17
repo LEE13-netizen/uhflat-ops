@@ -40,12 +40,12 @@ async function write(p, item, qty, why) {
   await closeDlg(page);
   await write(page, 'large', 2, 'torn');
   let L = await logRows(page), tt = await toastT(page); c = await card(page);
-  rec('①-3 시험판 키핑(부서장 권한): 저장 = 폐기 + 자기 확인 2줄 · 이번 달 합계 "큰수건 2"', L.length === 2 && L[0].kind === 'discard' && L[0].qty === 2 && L[0].why === 'torn' && L[1].kind === 'ok' && L[1].ref === L[0].id && /큰수건 2/.test(c.t) && /확인했습니다/.test(tt), `${L.map(r => r.kind).join(',')} · ${tt}`);
+  rec('①-3 시험판 키핑(부서장 권한): 저장 = 폐기 + 자기 확인 2줄 · 이번 달 합계 "바스 타월 2"', L.length === 2 && L[0].kind === 'discard' && L[0].qty === 2 && L[0].why === 'torn' && L[1].kind === 'ok' && L[1].ref === L[0].id && /바스 타월 2/.test(c.t) && /확인했습니다/.test(tt), `${L.map(r => r.kind).join(',')} · ${tt}`);
 
   // ①-4 CSV(결정 85 · 86): 기간 칩 → [CSV 내려받기] · 사유 글(메모 본문) 칸 없음
   const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }).catch(() => null), page.click('#lgCard [data-csvgo="disc"]')]);
   let csv = []; if (dl) csv = require('fs').readFileSync(await dl.path(), 'utf8').replace(/^\uFEFF/, '').split('\r\n').filter(Boolean);
-  rec('①-4 폐기 CSV: 머리줄 + 1줄(큰수건 · 2 · 찢어짐 · 확인) · 파일 이름 UHC_linen-discard · 메모 칸 없음', csv.length === 2 && /"품목"/.test(csv[0]) && !/메모|note/.test(csv[0]) && /"큰수건","2","찢어짐","확인"/.test(csv[1]) && /^UHC_linen-discard_/.test(dl ? dl.suggestedFilename() : ''), `${dl && dl.suggestedFilename()} · ${csv.join(' | ').slice(0, 220)}`);
+  rec('①-4 폐기 CSV: 머리줄 + 1줄(바스 타월 · 2 · 찢어짐 · 확인) · 파일 이름 UHC_linen-discard · 메모 칸 없음', csv.length === 2 && /"품목"/.test(csv[0]) && !/메모|note/.test(csv[0]) && /"바스 타월","2","찢어짐","확인"/.test(csv[1]) && /^UHC_linen-discard_/.test(dl ? dl.suggestedFilename() : ''), `${dl && dl.suggestedFilename()} · ${csv.join(' | ').slice(0, 220)}`);
   // ② 키핑 일반 계정(단순 화면이 열림)
   await auth(page, { dept: 'HK', uid: 'u-hk1', name: '룸메이드1' }); await go(page, 'svc'); await page.waitForTimeout(600); await closeDlg(page);
   await write(page, 'small', 1, 'stain'); await write(page, 'cover_d', 1, 'dirty');
@@ -85,7 +85,7 @@ async function write(p, item, qty, why) {
   await fp.bringToFront(); await fp.reload(); await fp.waitForTimeout(900); await closeDlg(fp); await auth(fp, { dept: 'FO', uid: 'u-fol', name: '프론트책임', lead: true, allowed: ['FO'] }); await go(fp, 'desk'); await fp.waitForTimeout(900);
   await closeDlg(fp); await fp.locator('#lgCard [data-lgall]').click(); await fp.waitForTimeout(700);
   c = await card(fp); tt = await toastT(fp);
-  rec('③-4 [모두 확인] 1번 → 대기 0 · 이번 달 합계 큰수건 5(2 + 3)', c && /확인할 폐기가 없습니다/.test(c.t) && /큰수건 5/.test(c.t) && /폐기 1건을 확인했습니다/.test(tt), `${tt} / ${c && c.t.slice(0, 160)}`);
+  rec('③-4 [모두 확인] 1번 → 대기 0 · 이번 달 합계 바스 타월 5(2 + 3)', c && /확인할 폐기가 없습니다/.test(c.t) && /바스 타월 5/.test(c.t) && /폐기 1건을 확인했습니다/.test(tt), `${tt} / ${c && c.t.slice(0, 160)}`);
 
   // ④ 프론트 일반
   await auth(fp, { dept: 'FO', uid: 'u-fo', name: '프론트일반', allowed: ['FO'] }); await go(fp, 'board'); await go(fp, 'desk'); await fp.waitForTimeout(700);

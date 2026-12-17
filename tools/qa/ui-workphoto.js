@@ -146,7 +146,7 @@ const seedTasks = (page, titles, rid) => page.evaluate(async ([titles, rid]) => 
     await noDlg(page);
 
     // ---- ⑥ 분실물 등록
-    await go(page, 'desk'); await page.waitForTimeout(500);
+    await go(page, 'rooms'); await page.click('#view [data-ak="lost"]'); await page.waitForTimeout(500);   // 2026-12-17 분실물은 보관함 「분실물」 한 곳
     const no = rid.split('-')[1];
     const form = await page.evaluate(() => ({ chk: !!document.getElementById('lPhoto'), inp: !!document.getElementById('lPhotoIn'), hint: (document.querySelector('#lForm') || {}).parentElement ? document.querySelector('#lForm').parentElement.querySelector('.hint').textContent : '' }));
     const lNote = await page.evaluate(() => { const e = document.querySelector('#lForm .fsphn'); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; });
@@ -200,7 +200,7 @@ const seedTasks = (page, titles, rid) => page.evaluate(async ([titles, rid]) => 
     rec('⑧ 1년 지난 완료 사진: 로그인 때 그 파일만 지우고 이력에 "사진 삭제 · 완료 사진 1"(1년이 안 된 분실물 사진은 그대로)', rm.length === 1 && rm[0].paths.length === 1 && rm[0].paths[0] === `SEOCHO/t/${tid}-1.jpg` && f.wfiles.includes('SEOCHO/l/lnew000001.jpg') && ev.length === 1 && ev[0].to === '완료 사진 1' && /1년/.test(ev[0].note || ''), `지움 ${rm.map(c => c.paths.length).join(',') || 0} · 이력 ${ev.length}줄 ${ev[0] ? ev[0].to + ' · ' + ev[0].note : ''}`);
     // 결정 111: 분실물 사진은 분실물 기록을 볼 수 있는 사람 모두가 본다 — 다른 부서(키핑) 사람에게도 [📷 사진 보기]
     //   (키핑 · 시설 일반 직원의 단순 화면에는 분실물 목록이 없다 — 그쪽은 객실 이력에서 보게 되며 사진 보관함 PR ③에서 확인한다)
-    await go(page, 'desk'); await page.waitForTimeout(500);
+    await go(page, 'rooms'); await page.click('#view [data-ak="lost"]').catch(() => {}); await page.waitForTimeout(500);
     await page.locator('[data-duty="start"][data-dutyb="main"]').first().click().catch(() => {}); await page.waitForTimeout(900); await noDlg(page);   // 키핑은 근무 동을 골라야 화면이 열린다
     const hkRow = await page.evaluate(() => { const r = [...document.querySelectorAll('.srow')].find(x => x.textContent.includes('시험 지갑')); return r ? { view: !!r.querySelector('[data-phview]'), del: !!r.querySelector('[data-phdel]'), t: r.innerText.replace(/\s+/g, ' ').trim() } : null; });
     rec('⑦-3 다른 부서(키핑 부서장)도 분실물 사진을 봄(결정 111) · 부서장이라 [사진 지우기]도 있음(결정 112)', !!hkRow && hkRow.view && hkRow.del, hkRow ? hkRow.t.slice(0, 100) : '줄 없음');

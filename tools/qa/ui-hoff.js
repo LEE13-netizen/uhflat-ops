@@ -85,6 +85,7 @@ const closeDlg = p => p.evaluate(() => { const d = document.getElementById('dlg'
   { // ④ 동이 고정되지 않은 계정(시험 기본 = SYSTEM OWNER급이 키핑 화면을 봄) — 고른 동을 대신 확인 · ⑤ 예전 기록(동 없음) = 부서 전체
     const { ctx, page } = await setup(b, 'HK'); await page.close();
     const p = await night(ctx, { staff: false, role: 'hk' }); await closeDlg(p); await go(p, 'work');
+    await p.evaluate(() => document.querySelectorAll('details.hubmore').forEach(d => { d.open = true; }));   // 2026-12-17 흐름 명확화 9: 동 칩은 [더 거르기] 안
     await p.locator('[data-rb="annex"]').first().click(); await p.waitForTimeout(500);
     const c = await card(p);
     rec('동이 고정되지 않은 계정: 신관을 고르면 신관 업무 + 공통 · "넘겨받은 일 2" · 신관 몫 · 대신 확인 안내', c && c.annex && c.common && !c.main && /넘겨받은 일 2/.test(c.n) && c.where === '신관' && await p.locator('.carryc', { hasText: '대신 확인' }).count() > 0, JSON.stringify(c));

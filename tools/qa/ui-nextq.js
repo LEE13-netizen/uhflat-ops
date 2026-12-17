@@ -66,6 +66,7 @@ async function seed(page, rA, rB, ackR) {
     const wk = async () => page.evaluate(() => ({ titles: [...document.querySelectorAll('.lane .task .t')].map(e => e.textContent), chips: [...document.querySelectorAll('.hubb [data-rb]')].map(e => e.dataset.rb + (e.getAttribute('aria-pressed') === 'true' ? '*' : '')),
       route: (() => { const r = document.querySelector('.lane .task .route'); return r ? { tags: [...r.querySelectorAll('.dct')].map(e => [...e.classList].find(x => /^dc-/.test(x))), svg: r.querySelectorAll('svg').length, bg: getComputedStyle(r.querySelector('.dct')).backgroundColor, txt: r.textContent } : null; })() }));
     const wA = await wk();
+    await page.evaluate(() => document.querySelectorAll('details.hubmore').forEach(d => { d.open = true; }));   // 2026-12-17 흐름 명확화 9: 동 칩은 [더 거르기] 안
     await page.locator('.hubb [data-rb="main"]').click(); await page.waitForTimeout(300); const wM = await wk();
     const has = (w, x) => w.titles.some(y => y.includes(x));
     rec('청소·재실·작업대도 같은 동: 신관이면 신관 업무만(위치 없는 업무는 양쪽) · 프론트는 전체 단추도 있음', svcSel.join() === '신관' && wA.chips.join() === 'all,main,annex*' && has(wA, '택시') && !has(wA, '소음') && has(wA, '우산') && has(wM, '소음') && !has(wM, '택시') && has(wM, '우산'),

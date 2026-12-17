@@ -99,7 +99,15 @@ async function login(page, role) {
       window.OPS.SB = { from: () => q, rpc: async () => ({ data: null, error: { message: '점검: 서버 없음' } }) };
     }
     const n = document.getElementById('myName'); if (n && !n.value) n.value = a.name || '';
+    // 2026-12-17 local.html에는 로그인 화면(web/auth.js)이 없다 — auth.js가 개인 계정에 만드는 머리줄 [PIN 변경]을 대역으로 두고(누르면 "불렸음"만 셈),
+    //   직원 창 서버 함수(OPS.callFn)는 빈 답. 설정 [내 PIN 바꾸기] · [가입 승인] · [직원 목록]이 "반응 없음"으로 잘못 잡히지 않게(실제 동작은 가짜 로그인 서버로 확인함)
+    if (!window.OPS.callFn) window.OPS.callFn = async () => ({ status: 200, data: { me: { user_id: a.uid, role: a.owner ? 'super_admin' : a.head ? 'dept_admin' : 'staff', dept_id: null, name: a.name }, staff: [], items: [], counts: {}, batches: [] } });
+    if (a.kind === 'personal' && ![...document.querySelectorAll('button')].some(x => x.textContent.trim() === 'PIN 변경')) {
+      const pb = document.createElement('button'); pb.type = 'button'; pb.textContent = 'PIN 변경'; pb.hidden = true; pb.dataset.sweepStub = '1';
+      pb.addEventListener('click', () => (window.__ext || []).push('pin-dialog')); document.body.appendChild(pb);
+    }
   });
+  await page.addScriptTag({ url: BASE.replace(/local\.html$/, '') + 'web/staff.js' }).catch(() => {});   // 직원 창([data-staffopen]) — 업무 화면이 실제로 싣는 파일 그대로
   // 다시 그리기(로그인 정보가 들어간 뒤 화면을 새로 그림)
   await page.evaluate(async () => { const g = window.__guardRole; window.__guardRole = 'MG'; await window.OPS.Store.set('ooo', 'zz-0', { on: false, roomId: 'zz-0', at: Date.now() }); window.__guardRole = g || ''; }).catch(() => {});
   await page.waitForTimeout(500);
@@ -124,6 +132,7 @@ async function login(page, role) {
 const closeAll = page => page.evaluate(() => {
   document.querySelectorAll('dialog[open]').forEach(d => { try { d.close(); } catch (e) {} });
   document.querySelectorAll('.sp-panel.open, #auditPanel.open').forEach(p => p.classList.remove('open'));
+  const sp = document.getElementById('staffPanel'); if (sp && !sp.hidden) { const x = sp.querySelector('[data-sp="close"]'); if (x) x.click(); else sp.hidden = true; }   // 직원 창(web/staff.js)은 dialog가 아님
   const side = document.querySelector('#side.open, aside.open'); if (side) side.classList.remove('open');
 }).catch(() => {});
 

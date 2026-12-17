@@ -54,7 +54,7 @@ const isToggle = c => TOGGLE_IDS.has(c.id) || /data-fslang|data-fssnd/.test(c.se
 async function newPage(browser, role) {
   const ctx = await browser.newContext(role.mobile ? { ...pw.devices['iPhone 13'], locale: 'ko-KR', timezoneId: 'Asia/Seoul' } : { viewport: { width: 1366, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul', acceptDownloads: true });
   await ctx.addInitScript(([s, auth]) => {
-    try { ['FO', 'HK', 'FM', 'MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); } catch (e) {}
+    try { ['FO', 'HK', 'FM', 'MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); localStorage.getItem('opsFrameUi:bmode') || localStorage.setItem('opsFrameUi:bmode', 'grid'); } catch (e) {}
     try { if (!localStorage.getItem('opsFrame:v1:property')) for (const c in s) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(s[c])); } catch (e) {}
     // 밖으로 나가는 것 가로채기(불렸는지만 셈)
     window.__ext = [];

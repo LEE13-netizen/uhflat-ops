@@ -17,7 +17,7 @@ const toDash = async page => { await page.evaluate(() => { const t = document.qu
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1366, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
   const seed = JSON.parse(require('fs').readFileSync(process.env.S + '/data/seed.json', 'utf8'));
-  await ctx.addInitScript(s => { ['FO','HK','FM','MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); if (!localStorage.getItem('opsFrame:v1:property')) for (const c in s) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(s[c])); }, seed);
+  await ctx.addInitScript(s => { ['FO','HK','FM','MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); localStorage.getItem('opsFrameUi:bmode') || localStorage.setItem('opsFrameUi:bmode', 'grid'); if (!localStorage.getItem('opsFrame:v1:property')) for (const c in s) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(s[c])); }, seed);
   // 청소 기록(roomSvc) 불러오기 실패 흉내: error = 바로 오류, hang = 응답 없음. 구독(watchWhere)·한 번 받기(listWhere) 둘 다
   await ctx.addInitScript(() => {
     const mode = () => { try { return localStorage.getItem('qaSnapFail') || ''; } catch (e) { return ''; } };

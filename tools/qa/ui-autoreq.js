@@ -7,7 +7,7 @@ async function run(policy) {
   seed.roomDays[D].requests = { [stays[0]]: { from: '11:00', to: '13:00' }, [stays[1]]: { from: '14:00', to: '16:00' } };
   seed.settings = { main: { stayPolicy: policy, stayWin: '10:00~16:00' } };
   const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 1366, height: 900 }, timezoneId: 'Asia/Seoul' });
-  await ctx.addInitScript(s => { localStorage.clear(); try { ['FO','HK','FM','MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); } catch (e) {} for (const c in s) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(s[c])); }, seed);
+  await ctx.addInitScript(s => { localStorage.clear(); try { ['FO','HK','FM','MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); localStorage.getItem('opsFrameUi:bmode') || localStorage.setItem('opsFrameUi:bmode', 'grid'); } catch (e) {} for (const c in s) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(s[c])); }, seed);
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); await p.clock.install({ time: new Date(`${D}T12:00:00+09:00`) });
   const open = async role => { await p.goto('http://127.0.0.1:8765/local.html#' + role); await p.waitForTimeout(500); const k = p.locator('#lock button:visible', { hasText: role === 'fo' ? '프론트' : '키핑' }).first(); if (await k.count()) await k.click(); await p.waitForTimeout(400); await p.click('#menuBtn'); await p.waitForTimeout(350); await p.locator('[data-tab="svc"]').filter({ visible: true }).first().click(); await p.waitForTimeout(500); };
   await open('fo');

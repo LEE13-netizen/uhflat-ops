@@ -142,7 +142,7 @@ const ls = (page, c) => page.evaluate(c => JSON.parse(localStorage.getItem('opsF
   for (const who of [{ dept: 'MG', owner: true, want: true, label: 'SYSTEM OWNER(프론트 화면)' }, { dept: 'FO', owner: false, want: false, label: '프론트 계정' }]) {
     const c3 = await b.newContext({ viewport: { width: 1366, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
     await require('./ui-common.js').localLibs(c3);
-    await c3.addInitScript(([s, w]) => { try { ['FO','HK','FM','MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); for (const c in s) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(s[c])); } catch (e) {}
+    await c3.addInitScript(([s, w]) => { try { ['FO','HK','FM','MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); localStorage.getItem('opsFrameUi:bmode') || localStorage.setItem('opsFrameUi:bmode', 'grid'); for (const c in s) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(s[c])); } catch (e) {}
       window.OPS = { Auth: { kind: 'personal', uid: 'u1', name: '시험', dept: w.dept, owner: w.owner, admin: w.owner, allowed: w.owner ? ['FO', 'HK', 'FM', 'MG'] : [w.dept], lock() {} } }; }, [seed, who]);
     const p3 = await c3.newPage(); const e3 = []; p3.on('pageerror', e => e3.push(e.message));
     await p3.goto('http://127.0.0.1:8765/local.html#fo'); await p3.waitForTimeout(1200);

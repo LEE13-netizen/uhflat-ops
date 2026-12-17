@@ -33,7 +33,7 @@ const colorLib = () => { window.__c = { rgb(s) { let m = /rgba?\(([^)]+)\)/.exec
   bgOf(e) { for (let n = e; n; n = n.parentElement) { const c = this.rgb(getComputedStyle(n).backgroundColor); if (c) return c; } return [255, 255, 255]; } }; };
 (async () => {
   const b = await chromium.launch(); const errs = [];
-  const init = ([s, th]) => { try { ['FO', 'HK', 'FM', 'MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); if (th) localStorage.setItem('opsFrameUi:theme', th); } catch (e) {} if (!localStorage.getItem('opsFrame:v1:property')) for (const c in s) localStorage.setItem('opsFrame:v1:' + c, typeof s[c] === 'string' ? s[c] : JSON.stringify(s[c])); };
+  const init = ([s, th]) => { try { ['FO', 'HK', 'FM', 'MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); localStorage.getItem('opsFrameUi:bmode') || localStorage.setItem('opsFrameUi:bmode', 'grid'); if (th) localStorage.setItem('opsFrameUi:theme', th); } catch (e) {} if (!localStorage.getItem('opsFrame:v1:property')) for (const c in s) localStorage.setItem('opsFrame:v1:' + c, typeof s[c] === 'string' ? s[c] : JSON.stringify(s[c])); };
   const open = async (ctx, role, hhmm) => { const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
     await p.clock.install({ time: new Date(`${D}T${hhmm}:00+09:00`) }); await p.goto(URL + '#' + role); await p.waitForTimeout(500);
     const nm = { fo: '프론트', hk: '키핑', fm: '시설', mg: '관리자' }[role]; const k = p.locator('#lock button:visible', { hasText: nm }).first(); if (await k.count()) await k.click(); await p.waitForTimeout(600);

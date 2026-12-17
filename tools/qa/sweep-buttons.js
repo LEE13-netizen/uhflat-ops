@@ -45,7 +45,10 @@ const RULES = [
 ];
 // 누르지 않는 것: 화면을 잠그거나(로그인 끊김) 언어 · 글자 크기처럼 이후 모든 화면을 바꾸는 것은 따로 한 번만 누르고 되돌린다
 const SKIP_IDS = new Set(['lockBtn', 'menuBtn', 'sideX', 'dlgX']);
-const SKIP_TEXT = /로그아웃|잠그기|화면 잠금|계정 바꾸기/;
+const SKIP_TEXT = /로그아웃|Log ?out|잠그기|화면 잠금|계정 바꾸기/;
+// 한 번 누르면 이후 모든 화면이 바뀌는 단추(언어 · 밝기 · 글자 크기): 누른 뒤 한 번 더 눌러 되돌린다(안 하면 다음 화면이 영어로 점검됨)
+const TOGGLE_IDS = new Set(['langBtn', 'themeBtn', 'sizeBtn']);
+const isToggle = c => TOGGLE_IDS.has(c.id) || /data-fslang|data-fssnd/.test(c.sel || '');
 
 
 async function newPage(browser, role) {
@@ -67,15 +70,18 @@ async function newPage(browser, role) {
   const page = await ctx.newPage();
   await page.clock.install({ time: new Date(TIME) });
   const ev = { errs: [], http: [], req: 0, ext: [] };
-  page.on('console', m => { if (m.type() === 'error') ev.errs.push({ k: 'console', t: m.text().slice(0, 220) }); });
+  page.on('console', m => { if (m.type() !== 'error') return; let t = m.text().slice(0, 220); if (/Failed to load resource/.test(t)) { const u = (m.location() || {}).url || ev.lastFail || ''; t += ' — ' + u.slice(0, 100); if (u && !u.startsWith('http://127.0.0.1')) t += ' (바깥 주소: 점검이 막은 것 — 실제 화면 문제인지 따로 확인)'; } ev.errs.push({ k: 'console', t }); });
   page.on('pageerror', e => ev.errs.push({ k: 'pageerror', t: (e.message || String(e)).slice(0, 220) }));
   page.on('dialog', d => { ev.ext.push('dialog:' + d.type()); d.accept().catch(() => {}); });
   page.on('download', d => { ev.ext.push('download:' + d.suggestedFilename()); d.cancel().catch(() => {}); });
   page.on('request', () => { ev.req++; });
-  page.on('requestfailed', r => { const u = r.url(); if (u.startsWith('http://127.0.0.1')) ev.http.push({ u: u.replace(/^https?:\/\/[^/]+/, '').slice(0, 120), s: 'failed ' + ((r.failure() || {}).errorText || '') }); });
+  page.on('requestfailed', r => { ev.lastFail = r.url().slice(0, 100); const u = r.url(); if (u.startsWith('http://127.0.0.1')) ev.http.push({ u: u.replace(/^https?:\/\/[^/]+/, '').slice(0, 120), s: 'failed ' + ((r.failure() || {}).errorText || '') }); });
   page.on('response', r => { const u = r.url(); if (r.status() >= 400 && u.startsWith('http://127.0.0.1')) ev.http.push({ u: u.replace(/^https?:\/\/[^/]+/, '').slice(0, 120), s: r.status() }); });
   // 바깥 주소(구글 · 글꼴 · CDN 등)는 나가지 않고 기록만
-  await page.route(u => !String(u).startsWith('http://127.0.0.1'), route => { ev.ext.push('net:' + route.request().url().replace(/^https?:\/\//, '').slice(0, 60)); return route.abort(); });
+  await page.route(u => !String(u).startsWith('http://127.0.0.1'), route => {
+    // 엑셀 도구(xlsx · jszip)는 ui-common의 localLibs가 점검 폴더 사본으로 준다 — 그쪽으로 넘김
+    if (/cdnjs\.cloudflare\.com\/ajax\/libs\/(xlsx|jszip)\//.test(route.request().url())) return route.fallback();
+    ev.ext.push('net:' + route.request().url().replace(/^https?:\/\//, '').slice(0, 60)); return route.abort(); });
   return { ctx, page, ev };
 }
 
@@ -97,6 +103,21 @@ async function login(page, role) {
   // 다시 그리기(로그인 정보가 들어간 뒤 화면을 새로 그림)
   await page.evaluate(async () => { const g = window.__guardRole; window.__guardRole = 'MG'; await window.OPS.Store.set('ooo', 'zz-0', { on: false, roomId: 'zz-0', at: Date.now() }); window.__guardRole = g || ''; }).catch(() => {});
   await page.waitForTimeout(500);
+  // 메이드: 가짜 자료에 담당 방이 없으면 화면에 누를 것이 거의 없다 → 본관 퇴실 4 · 연박 2방을 이 점검 계정에 배정(키핑 부서장 이름으로, 가짜 자료)
+  if (role.key === 'hk_maid') await page.evaluate(async D => {
+    const r = (JSON.parse(localStorage.getItem('opsFrame:v1:roomDays') || '{}')[D] || {}).rooms || {};
+    const ids = Object.keys(r).filter(k => k.startsWith('main-')).sort(), out = ids.filter(k => /퇴실/.test(r[k].stay)).slice(0, 4), st = ids.filter(k => r[k].stay === '연박').slice(0, 2);
+    const g = window.__guardRole; window.__guardRole = 'HK';
+    for (const id of out.concat(st)) { const cur = (await window.OPS.Store.get('roomSvc', D + '__' + id)) || null; await window.OPS.Svc.setAsg(D, id, cur, { role: 'HK', name: '점검부서장', uid: 'u-hkh' }, '점검계정', 'u-sweep').catch(() => {}); }
+    window.__guardRole = g || '';
+  }, TIME.slice(0, 10)).catch(() => {});
+  // 휴대폰 단순 화면(메이드 · 시설): 근무 시작(담당 동)을 먼저 눌러야 방 목록 · 단계 단추가 나온다 — 받기 창이 뜨면 [확인했습니다]
+  if (role.mobile) {
+    await page.evaluate(b => { const x = document.querySelector('[data-duty="start"][data-dutyb="' + b + '"]') || document.querySelector('[data-duty="start"]'); if (x) x.click(); }, role.auth.homeB || 'main').catch(() => {});
+    await page.waitForTimeout(500);
+    await page.evaluate(() => { const d = document.querySelector('dialog[open]'); if (!d) return; const ok = [...d.querySelectorAll('button')].find(b => /확인했습니다|Got it|시작|Start/.test(b.innerText)); if (ok) ok.click(); }).catch(() => {});
+    await page.waitForTimeout(400);
+  }
   await closeAll(page);
 }
 
@@ -111,7 +132,7 @@ const sig = page => page.evaluate(() => {
   let ls = ''; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/^opsFrame:v1:/.test(k)) ls += k + (localStorage.getItem(k) || '').length; } } catch (e) {}
   const chk = [...document.querySelectorAll('input, select, textarea')].map(e => (e.type === 'checkbox' || e.type === 'radio') ? (e.checked ? 1 : 0) : (e.value || '').length + ':' + (e.value || '').slice(0, 20)).join('|');
   const body = document.body.innerText || ''; let h = 0; for (let i = 0; i < body.length; i++) h = (h * 31 + body.charCodeAt(i)) | 0;
-  const open = [...document.querySelectorAll('dialog[open], .open, [aria-expanded="true"], [aria-pressed="true"], [aria-selected="true"], [aria-current]')].map(e => e.tagName + (e.id || '') + [...e.attributes].filter(a => a.name.startsWith('data-')).map(a => a.name + a.value).join('') + (e.innerText || '').slice(0, 12)).join('|');
+  const open = [...document.querySelectorAll('dialog[open], .open, .on, .active, .sel, .cur, .is-on, [aria-checked="true"], [aria-expanded="true"], [aria-pressed="true"], [aria-selected="true"], [aria-current]')].map(e => e.tagName + (e.id || '') + [...e.attributes].filter(a => a.name.startsWith('data-')).map(a => a.name + a.value).join('') + (e.innerText || '').slice(0, 12)).join('|');
   return { t: body.length + ':' + h, ls, chk, open, h: location.href, ext: (window.__ext || []).length };
 }).catch(() => null);
 const same = (a, b) => a && b && a.t === b.t && a.ls === b.ls && a.chk === b.chk && a.open === b.open && a.h === b.h && a.ext === b.ext;
@@ -218,6 +239,7 @@ async function sweepRole(browser, role) {
       clicked++;
       await page.waitForTimeout(r === 'ext' ? 50 : 330);
       const after = await sig(page), d = drain();
+      if (isToggle(c)) { await clickCtl(page, c, ''); await page.waitForTimeout(250); drain(); }
       if (process.env.SWEEP_DEBUG && c.txt.includes(process.env.SWEEP_DEBUG)) console.log('DEBUG', c, r, JSON.stringify(before).slice(0, 300), JSON.stringify(after).slice(0, 300));
       const ctlName = (c.id ? '#' + c.id + ' ' : '') + (c.txt || c.sel || c.tag);
       d.e.forEach(x => add(x.k, scName, ctlName, x.t));

@@ -175,7 +175,10 @@
     })(0);
   }
   // ---------- [web] 2026-12-07 직원 보호 서약(대표 결정 12-07 · DB 규칙 0034) ----------
-  //   로그인 직후: 현재 판(web/pledge.js ver)에 동의한 기록이 서버에 있는 계정만 업무 화면으로 간다. 처음 한 번 + 판이 오르면 다시.
+  //   (2026-12-17 대표 지시, Ops 9기 채팅 원문 "로그인할떄마다 뜨게 해달란거야 경각심 가지라고") 로그인할 때마다(공용 PIN 계정 포함) 서약을 다시 받는다.
+  //     12/7 결정("계정당 1회 + 판이 바뀔 때만")을 바꿈. "로그인" = 로그인 화면을 지나 들어올 때(로그아웃 · 잠금 · 세션 만료 뒤 포함).
+  //     같은 로그인 안의 새로고침(이 창 sessionStorage에 "이 로그인에서 동의함"이 있음)에서는 다시 묻지 않는다.
+  //     서버 기록(staff_pledges)은 판마다 첫 1번만(unique 그대로) — 이미 있으면 "이미 있음"을 저장된 것으로 본다. 그래서 서버에 동의 여부를 묻지 않는다.
   //   기록은 서버 표 staff_pledges에 추가만 된다(계정 · 시각 · 지점은 서버가 채움). 저장에 실패하면 넘어가지 않고 [다시 보내기].
   //   건너뛰는 길은 없다(2026-12-08): 0034가 운영 DB에 들어간 뒤 "표 없음이면 건너뜀"을 지웠고, 서약 문구 파일(web/pledge.js)이 없을 때도 막는다(원칙 5 — 실수는 구조로 막는다).
   //     · 동의 기록을 확인하지 못함(표 없음 포함 · 연결 끊김 · 401 · 403 · 5xx · 시간 초과) → [다시 확인]
@@ -197,13 +200,10 @@
   });
   async function pledgeState() {   // "ok" 동의함 · "need" 동의 필요 · "fail" 확인하지 못함 · "nofile" 서약 문구 파일이 없음. 건너뜀("off")은 없다
     const P = window.OPS_PLEDGE; if (!P || !P.ver || !P.ko || !P.en) return "nofile"; if (!OPS.Auth || !OPS.Auth.uid) return "fail";
-    try { if (TAB.getItem(plKey()) === String(P.ver)) return "ok"; } catch (e) {}
-    try {
-      const r = await Promise.race([sb.from("staff_pledges").select("version").eq("user_id", OPS.Auth.uid).gte("version", P.ver).limit(1), new Promise(ok => setTimeout(() => ok({ error: { code: "timeout" } }), PL_WAIT))]);
-      if (r.error) return "fail";
-      return Array.isArray(r.data) ? (r.data.length ? "ok" : "need") : "fail";
-    } catch (e) { return "fail"; }
+    try { if (TAB.getItem(plKey()) === String(P.ver)) return "ok"; } catch (e) {}   // 이 로그인에서 이미 동의함(새로고침)
+    return "need";   // 2026-12-17: 로그인마다 다시 받는다 — 서버의 예전 동의 기록으로 건너뛰지 않는다
   }
+  const plForget = () => { try { TAB.removeItem(plKey()); } catch (e) {} try { Object.keys(TAB).filter(k => k.indexOf("ops.pledge:") === 0).forEach(k => TAB.removeItem(k)); } catch (e) {} };   // 새 로그인 · 잠금 때 "이 로그인에서 동의함"을 지운다
   const plDone = () => { try { TAB.setItem(plKey(), String(window.OPS_PLEDGE.ver)); } catch (e) {} PL.on = false; startApp(); };
   async function enter(again) {   // 업무 화면으로 가는 길은 "ok" 하나뿐
     if (again) await plLoad();     // [다시 확인]: 서약 문구 파일이 없었으면 그것부터 다시 받는다
@@ -304,6 +304,7 @@
   async function lock() {
     if (locking) return; locking = true;
     try { await Promise.race([sb.auth.signOut({ scope: "local" }), new Promise(r => setTimeout(r, 1500))]); } catch (e) {}
+    plForget();   // 2026-12-17 다음 로그인에서 서약을 다시 받는다
     try { TAB.removeItem(AUTH_KEY); TAB.removeItem(LAST_KEY); localStorage.removeItem(AUTH_KEY); localStorage.removeItem("opsFrameUi:role"); localStorage.removeItem("opsNA:v1"); } catch (e) {}   // 2026-12-06 야간 검수(na/) 출입 표도 지운다
     try { sessionStorage.removeItem("ops.view"); sessionStorage.removeItem("ops.phDraft"); sessionStorage.removeItem("ops.phNoCap"); } catch (e) {}   // ERR-068: 잠그면 "보던 자리"도 지운다(다음 사람은 자기 부서 첫 화면부터)
     try { Object.keys(sessionStorage).filter(k => k.indexOf("ops.find:") === 0).forEach(k => sessionStorage.removeItem(k)); } catch (e) {}   // 2026-12-07 업무 검색 "최근에 찾은 것"도 지운다(js/app.js findForget과 같은 칸)
@@ -498,6 +499,7 @@
       const { data, error } = await sb.auth.setSession({ access_token: r.data.access_token, refresh_token: r.data.refresh_token });
       if (error || !data.user) { S.msg = "세션을 시작하지 못했습니다"; S.err = true; renderGate(); return; }
       if (!(await setSession(data.user))) { await sb.auth.signOut(); S.msg = "사용할 수 없는 계정입니다"; S.err = true; renderGate(); return; }
+      plForget();   // 2026-12-17 로그인 화면을 지나 들어옴 = 새 로그인 → 서약을 다시 받는다
       // 고른 부서와 계정 소속이 다르면 들어가지 않는다(프로그램 관리자는 어느 부서로든 들어간다)
       const A = OPS.Auth;
       if (!A.owner && S.dept !== A.dept) {
@@ -515,6 +517,7 @@
       S.busy = false; S.pin = "";
       if (error || !data.user) { S.msg = error && /fetch|network/i.test(error.message) ? "인터넷 연결을 확인해 주십시오" : "PIN이 맞지 않습니다"; S.err = true; renderGate(); return; }
       if (!(await setSession(data.user))) { await sb.auth.signOut(); S.msg = "사용할 수 없는 계정입니다"; S.err = true; renderGate(); return; }
+      plForget();   // 2026-12-17 로그인 화면을 지나 들어옴 = 새 로그인 → 서약을 다시 받는다
       enter();
     }
   }

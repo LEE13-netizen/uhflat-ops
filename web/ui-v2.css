@@ -103,3 +103,17 @@ details>summary::-webkit-details-marker{color:var(--muted)}
 /* 상태 꼬리표(.chip · .sum) = 단추와 구분되는 작은 네모 꼬리표, 숫자는 고정폭 */
 .sum,.chip{border-radius:var(--r-tag);font-variant-numeric:tabular-nums;letter-spacing:-.005em}
 @media(prefers-reduced-motion:reduce){.chips button,.seg2 button,.seg button,input,select,textarea{transition:none}}
+
+/* ================= 알림 · 요약 줄 긴급도 v3 (2026-12-17 대표 피드백 B — 기준은 js/app.js OB_URGENCY 한 곳)
+   긴급 = 빨강 · 맨 앞 · "긴급" 글자(색만으로 구분하지 않음) / 중립(단순 확인) = 회색 · 작게. 누르는 곳 · 숫자 · 크기는 그대로 */
+.openbar{border:1px solid var(--hair);background:var(--card);box-shadow:var(--shadow-1)}
+.openbar.hot{border-color:color-mix(in srgb,var(--hot-line) 45%,var(--hair))}
+.openbar .obh,.openbar.hot .obh{color:var(--muted);font-weight:600;font-size:12.5px;animation:none}
+.obk{flex:none;font-size:11.5px;font-weight:800;letter-spacing:.06em;color:var(--hot)}
+.ob.hot{border:1px solid var(--hot-line);background:var(--hot-bg);color:var(--hot);font-weight:700}
+.ob.n{border:1px solid transparent;background:var(--fill);color:var(--muted);font-weight:500;font-size:12.5px}
+.ob.n b{color:var(--ink);font-weight:600}
+.obsep{flex:none;width:1px;align-self:stretch;margin:4px 2px;background:var(--line)}
+/* 근무 시작 전 · 재실 안내(마감 전) = 단순 안내 → 중립. 재실 안내 마감 지남 = 긴급(빨강) */
+.dutybar,.notebar{border-color:var(--hair);background:var(--card);box-shadow:var(--shadow-1)}
+.notebar.late{border-color:var(--hot-line);background:var(--hot-bg);color:var(--hot)}

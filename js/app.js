@@ -4579,6 +4579,24 @@
     if (st.role === "FO") svcRows().forEach(x => { if (foSvcNeed(x)) needIds.add(x.id); });
     return kpiSets(M, by, needIds, hotIds);
   }
+  // [web] 2026-12-17 대표 피드백 B(Ops 9기 전달, 원문 "긴급도와 업무 성격이 다른 항목들이 동일한 형태로 배열"): 미마감 줄을 긴급 / 중립 둘로.
+  //   긴급 = 빨강 · 맨 앞, 중립(단순 확인) = 회색 · 작게. 누르면 그 업무 목록(기존 그대로), 숫자 = 실제 미처리 건수(기존 그대로).
+  //   기준은 이 표 한 곳 — 바꿀 때는 여기만 고친다(Ops 제안 기준을 대표가 "그대로 진행"):
+  //   · always    = 마감이 지난 일 · 긴급 시설 업무 → 언제나 긴급
+  //   · atCheckin = 입실 정비 관련 → 입실 시각(checkinMin) leadMin분 전부터 긴급
+  //   · byTone    = 항목이 이미 가진 시간 규칙(입실 준비 속도 · 연박 확인 11시)이 빨강이 되면 긴급
+  //   · 표에 없는 항목 = 중립
+  const OB_URGENCY = { checkinMin: 15 * 60, leadMin: 120,
+    always: ["hot", "late", "c-prev", "pre", "o-staylate", "hvlate"],
+    atCheckin: ["o-indefect", "o-vipwait", "asgwait"],
+    byTone: ["o-arrnot", "o-chk"] };
+  function obUrgent(x, nowMin) {
+    const id = x.k || x.id || "", U = OB_URGENCY;
+    if (U.always.includes(id)) return true;
+    if (U.atCheckin.includes(id)) return nowMin >= U.checkinMin - U.leadMin;
+    if (U.byTone.includes(id)) return x.tone === "hot";
+    return false;
+  }
   function openItems() {
     if (st.rdate !== OPS.ymd(Date.now())) return [];
     const K = boardSets(); if (!K) return [];
@@ -4599,23 +4617,24 @@
     else if (r === "HK") {
       const me = myName(), mineLeft = me ? svcRows().filter(x => inRbId(x.id) && isMine(x.id, me) && !(x.s && (x.s.done || x.s.ext)) && (x.type === "out" || OPS.Svc.hkTodo(x))).length : 0;
       const myB = asgMyB(), waitN = asgBoss() ? svcRows().filter(x => inRbId(x.id) && (!myB || x.r.b === myB) && asgWait(x)).length : 0;
-      L = [waitN ? { k: "", label: "배정 안 된 방", tone: "hot", n: waitN, tab: "svc", asg: 1, title: "퇴실이 확인됐거나 재실 청소를 할 방인데 담당이 없습니다. 누르면 담당 없는 방만 모아 배정합니다." } : null,
+      L = [waitN ? { k: "", id: "asgwait", label: "배정 안 된 방", tone: "hot", n: waitN, tab: "svc", asg: 1, title: "퇴실이 확인됐거나 재실 청소를 할 방인데 담당이 없습니다. 누르면 담당 없는 방만 모아 배정합니다." } : null,
         me ? { k: "", label: "내 방 남음", tone: "acc", n: mineLeft, tab: "svc" } : null, it("o-vipwait", "VIP 인스펙 대기", "hot"), it("c-prev", "어제 미완료", "hot"), it("o-staylate", "요청 시간 지난 재실", "hot"), arrIt(),
         nowMin >= 11 * 60 ? it("o-chk", "연박 확인 대기(프론트)", "warn", "board", "프론트가 실제 퇴실인지 연박인지 확정하기 전이라 정비 목록에 없는 객실입니다.") : null,
         it("need", "새로 온 것", "acc"), it("todo", "할 청소", "acc", "svc"), it("c-insp", "인스펙 대기", "warn"), it("deliv", "불출 대기", "warn")];
     } else if (r === "FM") L = [it("o-indefect", "오늘 입실 객실 하자", "hot"), it("hot", "긴급", "hot"), it("late", "기한 초과", "hot"), { k: "", label: "열린 시설 업무", tone: "acc", n: fmOpen, tab: "work" }, it("need", "확인 필요", "acc")];
     else L = [chkIt(), it("o-vipwait", "VIP 인스펙 대기", "hot"), it("c-prev", "어제 미완료", "hot"), it("o-indefect", "입실 예정 객실 하자", "hot"), arrIt(), it("o-staylate", "요청 시간 지난 재실", "warn"), nowMin >= 11 * 60 ? it("pre", "퇴실 시간 지남", "warn") : null, { k: "", label: "열린 시설 업무", tone: "acc", n: fmOpen, tab: "work" }];
-    if (hvBoss(r)) { const lateN = hvLate(r).length; if (lateN) L.push({ k: "", label: "받지 않은 인수인계", tone: "warn", n: lateN, tab: "shift", title: "다음 근무가 시작되고 1시간이 지났는데 아무도 받지 않은 인수인계입니다. 누르면 인수인계 기록으로 갑니다." }); }   // [web] 2026-12-07 인수인계 정리
-    return L.filter(x => x && x.n > 0);
+    if (hvBoss(r)) { const lateN = hvLate(r).length; if (lateN) L.push({ k: "", id: "hvlate", label: "받지 않은 인수인계", tone: "warn", n: lateN, tab: "shift", title: "다음 근무가 시작되고 1시간이 지났는데 아무도 받지 않은 인수인계입니다. 누르면 인수인계 기록으로 갑니다." }); }   // [web] 2026-12-07 인수인계 정리
+    L = L.filter(x => x && x.n > 0).map(x => Object.assign(x, { urg: obUrgent(x, nowMin) }));
+    return L.filter(x => x.urg).concat(L.filter(x => !x.urg));   // 긴급 먼저(같은 묶음 안 순서는 그대로)
   }
   let baseTitle = "";
   function paintOpenBar() {
     let bar = $("openbar");
     if (!bar) { const a = $("alert"); if (!a || !a.parentNode) return; bar = document.createElement("div"); bar.id = "openbar"; bar.className = "openbar"; bar.setAttribute("role", "status"); a.parentNode.insertBefore(bar, a.nextSibling); }
-    const L = st.locked || fieldSimple() || fmBandOn() ? [] : openItems(), hot = L.filter(x => x.tone === "hot").reduce((a, x) => a + x.n, 0), tot = L.reduce((a, x) => a + x.n, 0);
+    const L = st.locked || fieldSimple() || fmBandOn() ? [] : openItems(), hot = L.filter(x => x.urg).reduce((a, x) => a + x.n, 0), tot = L.reduce((a, x) => a + x.n, 0);
     bar.hidden = !L.length;
     bar.className = "openbar" + (hot ? " hot" : "");
-    bar.innerHTML = L.length ? `<b class="obh">${esc(OPS.deptName(st.role))} 미마감</b>${L.map(x => `<button type="button" class="ob ${x.tone}" data-gotab="${x.tab}" ${x.k ? `data-bfset="${x.k}"` : ""} ${x.asg ? `data-asgnone="1"` : ""} ${x.title ? `title="${esc(x.title)}"` : ""}>${esc(x.label)} <b>${x.n}</b></button>`).join("")}` : "";
+    bar.innerHTML = L.length ? `<b class="obh">${esc(OPS.deptName(st.role))} 미마감</b>${L[0].urg ? `<span class="obk">긴급</span>` : ""}${L.map((x, i) => `${i && x.urg !== L[i - 1].urg ? `<span class="obsep" aria-hidden="true"></span>` : ""}<button type="button" class="ob ${x.urg ? "hot" : "n"}" data-gotab="${x.tab}" ${x.k ? `data-bfset="${x.k}"` : ""} ${x.asg ? `data-asgnone="1"` : ""} ${x.title ? `title="${esc(x.title)}"` : ""}>${esc(x.label)} <b>${x.n}</b></button>`).join("")}` : "";
     if (!baseTitle) baseTitle = document.title;
     document.title = (tot ? `(${tot}) ` : "") + baseTitle;
     st.openSummary = { hot, tot, text: L.slice(0, 3).map(x => x.label + " " + x.n).join(" · ") };

@@ -141,6 +141,9 @@ jobs:
           QA_BROWSER: ${{ matrix.browser }}
           SWEEP_ROLES: ${{ matrix.group }}
           SWEEP_OUT: ${{ github.workspace }}/sweep-out
+          # 2026-12-17 대표 원문(Ops 9기 전달) "모든 카드 업무 메뉴 모든 한개도 빠짐없이 변해야함": v3 디자인 빠짐 표도(tools/qa/v3-rules.js) — 판정 아님
+          SWEEP_V3: '1'
+          SWEEP_V3_PAGES: ${{ startsWith(matrix.group, 'fo_') && '1' || '0' }}
         run: bash tools/qa/run-all.sh --sweep 2>&1 | tee sweep.log
       - name: Safari 엔진으로 화면 시험 몇 개(인보이스 · 서약 · DB 명단)
         if: matrix.browser == 'webkit' && startsWith(matrix.group, 'fo_')
@@ -151,6 +154,7 @@ jobs:
         if: always()
         run: |
           { [ -f sweep-out/sweep-summary.md ] && cat sweep-out/sweep-summary.md; [ -f sweep-out/sweep-summary-webkit.md ] && cat sweep-out/sweep-summary-webkit.md
+            for f in sweep-out/v3-summary*.md; do [ -f "$f" ] && sed -n '1,/## 요소 목록/p' "$f" | head -80; done
             if [ -f webkit-ui.log ]; then echo; echo "## Safari 엔진 화면 시험"; echo '```'; grep -E "^\[(PASS|FAIL|ERROR)\]|^-- |결과" webkit-ui.log | sed 's/ — .*//' | head -80; echo '```'; fi; } >> "$GITHUB_STEP_SUMMARY" || true
           grep -E "^\[SWEEP\]" sweep.log | while IFS= read -r l; do printf '::notice title=전체 자동 점검 ${{ matrix.browser }}::%s\n' "$(printf '%s' "$l" | cut -c1-300)"; done || true
           # 내려받기를 못 여는 곳(작업 세션 · Ops)에서도 보이게: 먼저 볼 줄 · Safari 엔진 화면 시험 결과를 점검 결과 표시로(최대 25 · 20줄)

@@ -6,15 +6,18 @@
 #   bash tools/qa/run-all.sh --shard 2/5   → 2번 조각만(항목 나누기 = tools/qa/shard.py + shard-weights.tsv). 인자 없으면 지금처럼 전부.
 #   bash tools/qa/run-all.sh --list        → 전체 항목 이름(GitHub의 "run-all" 모음 단계가 조각들이 빠짐없이 돌았는지 맞춰 봄)
 #   bash tools/qa/run-all.sh ui-asg ui-dirty → 이름을 준 화면 시험만(작업 세션용 "관련 시험만" — DEVELOPMENT.md). 이것은 "결과: 통과" 판정이 아니다.
+#   bash tools/qa/run-all.sh --sweep        → 전체 자동 점검만(tools/qa/sweep-buttons.js — 직급별 모든 버튼 누르기, 판정이 아니라 표: tools/qa/out/). 시험 이름과 같이 주면 그 시험도
+#   QA_BROWSER=webkit → 화면 시험 · 점검을 Safari 엔진으로(tools/qa/browser-pick.js — 시험 파일은 그대로). 기본 chromium
 #   QA_PORT=8766 → 시험 서버 포트(기본 8765, 한 컴퓨터에서 조각 여러 개를 동시에 돌릴 때). QA_DONE=파일 → 돈 항목 이름을 그 파일에 적음.
 set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"; QA="$ROOT/tools/qa"
-PORT="${QA_PORT:-8765}"; SHARD=""; LIST=0; PICK=""
+PORT="${QA_PORT:-8765}"; SHARD=""; LIST=0; PICK=""; SWEEP=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --shard) SHARD="$2"; shift 2;;
     --shard=*) SHARD="${1#--shard=}"; shift;;
     --list) LIST=1; shift;;
+    --sweep) SWEEP=1; shift;;
     -h|--help) sed -n '2,10p' "$0"; exit 0;;
     *) PICK="$PICK ${1%.js}"; shift;;
   esac
@@ -31,7 +34,10 @@ if [ -n "$SHARD" ]; then
 elif [ -n "$PICK" ]; then
   for t in $PICK; do printf '%s\n' "$ALL_ITEMS" | grep -qx "$t" || { echo "없는 시험 이름: $t (목록: bash tools/qa/run-all.sh --list)"; exit 2; }; done
   MINE=$(printf '%s\n' $PICK)
+elif [ $SWEEP = 1 ]; then MINE=""
 else MINE="$ALL_ITEMS"; fi
+# Safari 엔진(2026-12-17): 시험 파일이 부르는 playwright.chromium을 webkit으로 바꾸는 미리 싣기
+[ "${QA_BROWSER:-chromium}" = webkit ] && export NODE_OPTIONS="${NODE_OPTIONS:-} --require $QA/browser-pick.js" && echo "브라우저: webkit(Safari 엔진)"
 mine(){ printf '%s\n' "$MINE" | grep -qx "$1"; }
 done_(){ [ -n "${QA_DONE:-}" ] && echo "$1" >> "$QA_DONE"; true; }
 W="$(mktemp -d)"; mkdir -p "$W/data" "$W/site" "$W/shots"; FAIL=0; T_ALL=$SECONDS
@@ -83,7 +89,7 @@ node "$QA/settle-db-recon-test.js" "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FA
 T_BASE=$((SECONDS-T_BASE))
 fi
 UI_MINE=$(printf '%s\n' "$MINE" | grep -x 'ui-.*')
-if [ -n "$UI_MINE" ]; then
+if [ -n "$UI_MINE" ] || [ $SWEEP = 1 ]; then
 say "5. 화면 시나리오"
 if node -e "require('playwright')" 2>/dev/null; then
   if [ -f "$QA/data/stayIndex.json" ]; then cp "$QA/data/stayIndex.json" "$W/data/"; echo "실제 예약 패턴 사용"; else python3 "$QA/gen-stays.py" "$W/data/stayIndex.json"; fi
@@ -157,6 +163,11 @@ PY2
     BAD=$(grep -E "^\[(FAIL|ERROR)\]|^errors" "$W/$t.log" | head -5)
     [ -n "$BAD" ] && { echo "   예상 밖 실패:"; echo "$BAD" | sed 's/^/     /'; FAIL=1; }
   done
+  if [ $SWEEP = 1 ]; then
+    say "5-0. 전체 자동 점검(직급별 모든 버튼 누르기 — 판정이 아니라 표)"
+    S="$W" QA_PORT=$PORT SWEEP_OUT="${SWEEP_OUT:-$QA/out}" timeout "${SWEEP_TIMEOUT:-3600}" node "$QA/sweep-buttons.js" 2>&1 | tee "$W/sweep.log" | grep -E "^\[SWEEP\]"
+    SRC=${PIPESTATUS[0]}; [ "$SRC" != 0 ] && { echo "   점검 도구 종료 코드 $SRC"; [ "${SWEEP_STRICT:-0}" = 1 ] && FAIL=1; }
+  fi
   export GATE_URL="http://127.0.0.1:$PORT/gate.html"
   if mine ui-auth-tab || mine ui-pledge; then
   if (cd "$W" && npm i @supabase/supabase-js@2.45.4 --silent >/dev/null 2>&1); then
@@ -178,7 +189,10 @@ PY2
   kill "$(cat "$W/srv.pid")" 2>/dev/null
   say "5-1. 서버 쓰기 규칙(0018·0020·0021)에 걸린 화면 저장"
   GV=$(grep -c "__guard" "$W/srv.log" 2>/dev/null); GV=${GV:-0}
-  if [ "$GV" -gt 0 ]; then echo "   $GV 건 — 화면 동작이 서버에서 거절됨:"; grep -o "__guard?[^ ]*" "$W/srv.log" | python3 -c "import sys,urllib.parse; [print('     '+urllib.parse.unquote(l.strip()[8:])) for l in sys.stdin]" | sort | uniq -c | head -20; FAIL=1; else echo "   0건"; fi
+  if [ "$GV" -gt 0 ]; then echo "   $GV 건 — 화면 동작이 서버에서 거절됨:"; grep -o "__guard?[^ ]*" "$W/srv.log" | python3 -c "import sys,urllib.parse; [print('     '+urllib.parse.unquote(l.strip()[8:])) for l in sys.stdin]" | sort | uniq -c | head -20
+    # 전체 자동 점검만 돌린 때는 표에 남기고 실패로 세지 않는다(모든 버튼을 누르므로 권한 밖 저장 시도도 찾은 것으로 본다)
+    if [ $SWEEP = 1 ] && [ -z "$UI_MINE" ]; then grep -o "__guard?[^ ]*" "$W/srv.log" | python3 -c "import sys,urllib.parse; [print(urllib.parse.unquote(l.strip()[8:])) for l in sys.stdin]" | sort | uniq -c > "${SWEEP_OUT:-$QA/out}/sweep-guard${QA_BROWSER:+-$QA_BROWSER}.txt"; else FAIL=1; fi
+  else echo "   0건"; fi
 else echo "건너뜀: playwright 없음"; fi
 fi
 if mine base; then
@@ -196,6 +210,7 @@ T_BASE=$((T_BASE+SECONDS-T_B2)); done_ base; printf 'base\t%s\n' $T_BASE >> "$W/
 fi
 [ -n "${QA_TIMES:-}" ] && cp "$W/times.tsv" "$QA_TIMES" 2>/dev/null
 echo "걸린 시간: $((SECONDS-T_ALL))초"
+[ $SWEEP = 1 ] && [ -z "$PICK" ] && [ -z "$SHARD" ] && { say "전체 자동 점검 끝 — 판정이 아니라 표: ${SWEEP_OUT:-$QA/out}/sweep-summary*.md  (기록: $W)"; exit $FAIL; }
 [ -n "$PICK" ] && { say "고른 시험 결과: $([ $FAIL = 0 ] && echo 통과 || echo 실패) — 전체 점검이 아님(배포 판정은 GitHub run-all)  (기록: $W)"; exit $FAIL; }
 say "결과: $([ $FAIL = 0 ] && echo 통과 || echo 실패)  (기록: $W)"
 exit $FAIL

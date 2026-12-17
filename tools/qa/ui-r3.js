@@ -9,8 +9,9 @@ const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? '
     const m = await page.evaluate(() => { const h = document.querySelector('header').getBoundingClientRect(), o = document.getElementById('openbar'); const r = o && !o.hidden ? o.getBoundingClientRect() : null; return { hb: Math.round(h.bottom), ot: r ? Math.round(r.top) : null }; });
     rec('PC 알림 줄이 머리 아래(겹침 없음)', m.ot !== null && m.ot >= m.hb - 1, `머리 아래 ${m.hb}px · 알림 줄 위 ${m.ot}px`);
     // 2026-12-10 객실 판 ①(대표 지시 2026-12-09 14:20 UTC): 칸 왼쪽 띠 = 손님 상태 색(투숙 중 · 퇴실 · 공실). 청소 단계 띠 · 단계 색은 판에서 뺐다
-    const sg = await page.evaluate(() => { const c = k => { const t = document.querySelector('.rt.bs-' + k); return t ? getComputedStyle(t).backgroundImage : ''; }; return { in: c('in'), out: c('out'), free: c('free'), band: document.querySelectorAll('.rt .cband').length }; });
-    rec('현황판 칸 띠 = 손님 상태 색(투숙 중 · 퇴실 · 공실이 서로 다름) · 청소 단계 띠 없음', !!sg.in && !!sg.out && sg.in !== sg.out && sg.out !== sg.free && sg.band === 0, `투숙 ${sg.in.slice(0, 40)} · 퇴실 ${sg.out.slice(0, 40)} · 띠 ${sg.band}`);
+    // 2026-12-17 [블록] v3(#488, Ops 9기 지시): 왼쪽 띠 대신 칸 면 색 + 오른쪽 위 상태 점 — 띠 · 면 · 점 중 어디로든 세 상태가 서로 달라야 함
+    const sg = await page.evaluate(() => { const c = k => { const t = document.querySelector('.rt.bs-' + k); if (!t) return ''; const c = getComputedStyle(t), d = getComputedStyle(t, '::before'); return [c.backgroundImage, c.backgroundColor, d.content !== 'none' ? d.backgroundColor : ''].join('|'); }; return { in: c('in'), out: c('out'), free: c('free'), band: document.querySelectorAll('.rt .cband').length }; });
+    rec('현황판 칸 띠 = 손님 상태 색(투숙 중 · 퇴실 · 공실이 서로 다름) · 청소 단계 띠 없음', !!sg.in && !!sg.out && sg.in !== sg.out && sg.out !== sg.free && sg.band === 0, `투숙 ${sg.in.slice(-60)} · 퇴실 ${sg.out.slice(-60)} · 띠 ${sg.band}`);
     await ctx.close();
   }
   {

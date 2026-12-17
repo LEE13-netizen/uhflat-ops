@@ -120,7 +120,9 @@ dialog{border-radius:var(--r-card);box-shadow:0 18px 48px rgb(0 0 0/.22)}
 .bsecs .rt.rt.bs-in{--sc:var(--fp-stay)}.bsecs .rt.rt.bs-out,.bsecs .rt.rt.bs-fix{--sc:var(--fp-out)}.bsecs .rt.rt.bs-free:not(.bs-fix){--sc:var(--fp-vac)}
 .bsecs .rt.rt.bs-in:not(.hot):not(.need),.bsecs .rt.rt.bs-out:not(.hot):not(.need),.bsecs .rt.rt.bs-fix:not(.hot):not(.need){background-color:color-mix(in srgb,var(--sc) 12%,var(--card))}
 .bsecs .rt.rt.bs-free:not(.bs-fix):not(.hot):not(.need){background-color:var(--card);border-color:var(--hair,var(--line))}
-.bsecs .rt.rt.bs-vac:not(.hot):not(.need){background-image:repeating-linear-gradient(-45deg,transparent 0 7px,var(--fill,var(--soft)) 7px 9px);background-size:auto;background-repeat:repeat}
+.bsecs .rt.rt.bs-vac{background-image:repeating-linear-gradient(-45deg,transparent 0 7px,var(--fill,var(--soft)) 7px 9px);background-size:auto;background-repeat:repeat}
+/* 오늘 밤 비는 방 빗금은 확인 필요 · 긴급 칸에도 그대로(예전 규칙), 비판매 방(.ns)은 점선 테두리 + 흐림 그대로 */
+.bsecs .rt.rt.ns{border:1px dashed var(--line)}
 .bsecs .rt.rt.bs-in::before,.bsecs .rt.rt.bs-out::before,.bsecs .rt.rt.bs-fix::before{content:"";position:absolute;top:12px;right:12px;width:8px;height:8px;border-radius:50%;background:var(--sc)}
 :root[data-theme=dark] .bsecs .rt.rt.bs-in::before,:root[data-theme=dark] .bsecs .rt.rt.bs-out::before,:root[data-theme=dark] .bsecs .rt.rt.bs-fix::before{box-shadow:0 0 8px var(--sc)}
 .bsecs .rt.rt:active{transform:scale(.97)}

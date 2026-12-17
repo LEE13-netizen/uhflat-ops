@@ -201,6 +201,12 @@ dialog#dlg[open]{animation:dlgIn var(--dur-in,.32s) var(--ease-out,ease)}
 .fpgeo .fpc.nar .fpnm{overflow-wrap:normal;word-break:keep-all}
 .fpgeo .fpc{padding:6px 6px}.fpgeo .fpc .fpn{font-size:19px}.fpgeo .fpc .fpt{font-size:12px;gap:4px}.fpgeo .fpc .fpnm{font-size:14px}
 
+/* [타입 보기](결정 277 = 가): 상태등 줄 오른쪽 작은 바꿔 보기 단추 — 켜면 성함 자리에 객실 타입 */
+.fpline{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.fpline .fplamp{margin-right:auto}
+.fptype{min-height:32px;padding:0 14px;border:1px solid var(--line);border-radius:999px;font:inherit;font-size:13px;font-weight:600;color:var(--ink);background:var(--card);cursor:pointer}
+.fptype[aria-pressed="true"]{color:var(--card);background:var(--ink);border-color:var(--ink)}
+.fpc .fptyv{font-weight:500;color:var(--ink)}
+
 /* ===== 2026-12-17 v3 화면 묶음 1 — 현황판 요약 칸 · 다음 할 일 · 보기 바꾸기 · 템플릿(대표 "모든 부서 모든 메뉴 버튼하나하나 전부 테슬라+ 애플 바이브", Ops 9기 전달) =====
    모양만: 이름 · 순서 · 누르는 칸 · 권한 · 동작 그대로. 공통 부품(ui-v2.css) 위에 이 화면 선택자만. 색 뜻(154)은 그대로, 색만으로 구분하지 않고 글자 함께 */
 /* 현황판 분류 요약 칸(.cats.sumcards): 왼쪽 굵은 띠 → 연한 면 + 오른쪽 위 점(v2 4장 · 배치도 칸과 같은 자리), 숫자 = 고정폭 얇게 */

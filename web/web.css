@@ -1039,6 +1039,8 @@ nav.tabs button[aria-selected=true],.side nav.tabs button[aria-selected=true]{ba
 .backbar .home{border:1.5px solid var(--brand);background:var(--card);color:var(--ink);border-radius:8px}
 .menubtn{border-radius:8px;border-color:var(--brand);background:var(--brand);color:var(--on-brand)}
 .lnk,.gback{color:var(--ink);text-decoration:underline;text-decoration-color:var(--gold);text-decoration-thickness:1.5px;text-underline-offset:4px}
+/* 2026-12-17 전체 점검 B: 문장 안 글자 단추([작업대] · [통계] · [보관함] 등)도 휴대폰에서 누르는 칸 44px — 위아래 바깥 여백을 같은 만큼 줄여 문장 줄 간격은 그대로 */
+@media (max-width:760px),(pointer:coarse){body p.sub .lnk,body p.sub.dayf .lnk,body p.lnwarn .lnk{display:inline-flex;align-items:center;min-height:44px;margin-top:-7px;margin-bottom:-7px;vertical-align:middle}}
 .card{border-radius:var(--radius);box-shadow:none}
 .card h2{letter-spacing:-.005em}
 .card h2 .c{color:var(--ink)}

@@ -279,4 +279,22 @@
   .gv3 .gpl-t{font-size:21px}
 }
 @media(max-width:380px){.gv3 .gpad{grid-template-columns:repeat(3,68px);gap:10px 18px}.gv3 .gpad button{height:68px}}
+/* --- 부서 단추 다듬기(2026-12-17 대표 확인 "단추 더 다듬기", Ops 9기 전달): 색 네모 아이콘 → 단색 얇은 선 아이콘(부서 색 = 선 색) + 이름 옆 작은 부서 색 점.
+   카드는 유리 면 하나 · 테두리 · 그림자 최소, 이름 크고 얇게 + 영문 작게. 같은 선 아이콘 사전(auth.js GICON) 그대로 --- */
+.gsp{--dp-FO:#00727A;--dp-HK:#7A4FB5;--dp-FM:#B0600E;--dp-MG:var(--lg-ink)}
+:root[data-theme=dark] .gsp{--dp-FO:#5CC8C2;--dp-HK:#B89AF0;--dp-FM:#F2A65A}
+.gsp .lk-FO{--dp:var(--dp-FO)}.gsp .lk-HK{--dp:var(--dp-HK)}.gsp .lk-FM{--dp:var(--dp-FM)}.gsp .lk-MG{--dp:var(--dp-MG)}
+.gsp .lkd .ic,.gsp .gdh .ic,:root[data-theme] .gsp .lkd .ic,:root[data-theme] .gsp .gdh .ic,.gsp .gdh.lk-MG .ic{background:none!important;box-shadow:none;color:var(--dp)!important;border-radius:0}
+.gsp .lkd .ic .di,.gsp .gdh .ic .di{stroke-width:1.4}
+.gsp .lkd button{border:1px solid var(--lg-hair);box-shadow:0 1px 2px rgb(0 0 0/.04);gap:10px}
+.gsp .lkd button:hover,.gsp .lkd button:focus-visible{box-shadow:0 0 0 2px var(--lg-ink);transform:none}
+.gsp .lkd button:active{transform:scale(.96);transition-timing-function:cubic-bezier(.34,1.56,.64,1)}
+.gsp .lkd button b{display:inline-flex;align-items:center;gap:10px;font:400 26px/1.15 var(--lg-font);letter-spacing:-.03em}
+.gsp .lkd button b::after,.gsp .gdh b::after{content:"";width:7px;height:7px;border-radius:50%;background:var(--dp);box-shadow:0 0 8px var(--dp)}
+.gsp .gdh b{display:inline-flex;align-items:center;gap:8px;font-weight:400;font-size:24px}
+.gsp .gdh .ic{width:36px;height:36px}
+.gsp .gowner .di{stroke-width:1.6}
+@media(min-width:861px){.gsp .lkd button{min-height:176px}.gsp .lkd .ic{width:64px;height:64px}.gsp .lkd .ic .di{width:46px;height:46px}}
+@media(max-width:860px){.gsp .lkd .ic{width:48px;height:48px}.gsp .lkd .ic .di{width:34px;height:34px}.gsp .lkd button b{font-size:23px}}
+@media(prefers-reduced-motion:reduce){.gsp .lkd button,.gsp .lkd button:active{transition:none;transform:none}}
 /* ===== 구역 11번 — 끝 ===== */

@@ -100,7 +100,7 @@ const FAKE = (o) => {
     await p.evaluate(() => { window.OPS.Auth = Object.assign({}, window.OPS.Auth, { owner: true }); window.__guardRole = 'MG'; document.querySelector('[data-invclose]').click(); });
     await clickInv(p, id);
     const setOpen = await p.evaluate(() => { const s = document.querySelector('#invDlg details.invset'); return !!(s && s.open); });
-    await p.evaluate(() => { const f = (k, v) => { document.querySelector(`#invSetForm [data-sk="${k}"]`).value = v; }; f('name', 'FAKE HOTEL TEST'); f('addr', 'FAKE ADDRESS 1'); f('ceo', 'FAKE CEO'); f('bizNo', '000-00-00000'); f('email', 'fake@example.invalid'); document.querySelector('#invSetForm button[type=submit]').click(); });
+    await p.evaluate(() => { const f = (k, v) => { document.querySelector(`#invSetForm [data-sk="${k}"]`).value = v; }; f('name', 'FAKE HOTEL TEST'); f('addr', 'FAKE ADDRESS 1'); f('ceo', 'FAKE CEO'); f('bizNo', '000-00-00000'); f('email', 'fake@example.invalid'); f('name2', 'FAKE HOTEL SUBLINE'); f('vat', '*FAKE VAT NOTE LINE'); f('dAcct', 'FAKE ACCOUNT DEFAULT'); f('dCompany', 'FAKE CO'); document.querySelector('#invSetForm button[type=submit]').click(); });
     await p.waitForTimeout(500);
     const sv = await p.evaluate(() => (window.OPS_SET.get().invoice || {}).name);
     const svMsg = await p.evaluate(() => { const m = document.querySelector('#invDlg .invmsg'); return m ? m.textContent : ''; });
@@ -114,6 +114,7 @@ const FAKE = (o) => {
     await p.evaluate(() => { window.__inClick = true; document.querySelector('[data-invgo="pdf"]').click(); window.__inClick = false; }); await p.waitForTimeout(300);
     const out = await p.evaluate(() => window.__out.slice()), notes = await p.evaluate(() => (window.__g.notes || []).slice());
     const h = out[0] && out[0].h || '';
+    rec('② 발행처 템플릿 칸: 둘째 줄 · 부가세 안내 줄이 문서 머리에, Account · Company 기본값이 입력 칸에 미리 채워짐', h.includes('FAKE HOTEL SUBLINE') && h.includes('*FAKE VAT NOTE LINE') && (await p.evaluate(() => [document.querySelector('[data-ik="account"]').value, document.querySelector('[data-ik="company"]').value].join('|'))) === 'FAKE ACCOUNT DEFAULT|FAKE CO' && /FAKE ACCOUNT DEFAULT/.test(h), '');
     rec('④ PDF 문서: INVOICE · 발행처 · 손님 이름 · 예약번호 · 호수 · Total USD 1,234.50', out.length === 1 && out[0].k === 'pdf' && /INVOICE/.test(h) && h.includes('FAKE HOTEL TEST') && h.includes(NM[0]) && h.includes(RN[0]) && h.includes('1215') && /Total Amount<\/td><td class="r">USD 1,234.50/.test(h), out.length);
     rec('④ Safari 대비: 인쇄는 누른 그 클릭 처리 안에서 바로(타이머 · 숨긴 iframe 없음)', out[0] && out[0].sync === true && (await p.evaluate(() => document.querySelectorAll('iframe.invprint').length)) === 0, out[0] && out[0].sync);
     await p.emulateMedia({ media: 'print' });

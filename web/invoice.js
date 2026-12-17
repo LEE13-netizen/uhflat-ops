@@ -12,7 +12,10 @@
   const CUR = [["KRW", "원 KRW", 0], ["USD", "달러 USD", 2], ["EUR", "유로 EUR", 2], ["JPY", "엔 JPY", 0], ["CNY", "위안 CNY", 2], ["GBP", "파운드 GBP", 2], ["HKD", "홍콩달러 HKD", 2],
     ["TWD", "대만달러 TWD", 2], ["SGD", "싱가포르달러 SGD", 2], ["AUD", "호주달러 AUD", 2], ["CAD", "캐나다달러 CAD", 2], ["THB", "바트 THB", 2], ["VND", "동 VND", 0]];
   const DEC = Object.fromEntries(CUR.map(c => [c[0], c[2]]));
-  const ISSUER = [["name", "숙소 이름(상호)"], ["addr", "주소"], ["email", "이메일"], ["tel", "전화"], ["fax", "팩스"], ["ceo", "대표자"], ["bizNo", "사업자등록번호"], ["note", "책임 문구(아래쪽)"]];
+  // [web] 2026-12-17 대표 "발행처 정보 자동으로 준 양식으로 반영해줘": 지금 쓰는 인보이스 템플릿(구글 문서)의 칸을 그대로 —
+  //   머리 두 줄(상호 · 영문/한글 이름) · 부가세 안내 줄 · Account/Company/Address/E-Mail 기본값을 더함. 값은 설정(settings/main.invoice)에만
+  const ISSUER = [["name", "숙소 이름(상호)"], ["name2", "둘째 줄(영문 · 한글 이름)"], ["addr", "주소"], ["email", "이메일"], ["tel", "전화"], ["fax", "팩스"], ["ceo", "대표자"], ["bizNo", "사업자등록번호"],
+    ["vat", "부가세 안내 줄(머리 아래)"], ["dAcct", "Account 기본값"], ["dCompany", "Company 기본값"], ["dAddr", "Address 기본값"], ["dEmail", "E-Mail 기본값"], ["note", "책임 문구(아래쪽)"]];
   const NEED = ["name", "addr", "ceo", "bizNo"];
   const MAXL = 6;
 
@@ -94,7 +97,7 @@
     S.d = {
       room: id, no: b.dataset.no || "", type: b.dataset.type || "",
       name: r.name || "", resNo: r.resNo || "", phone: (r.phone1 && OPS.Guest.show(r.phone1)) || "", ci, co,
-      company: "", account: "", addr: "", email: "", cur: "KRW", paste: "",
+      company: issuer().dCompany || "", account: issuer().dAcct || "", addr: issuer().dAddr || "", email: issuer().dEmail || "", cur: "KRW", paste: "",
       lines: [{ date: ci && co ? `${ci} ~ ${co}` : "", desc: n ? `Accommodation (${n} night${n > 1 ? "s" : ""})` : "Accommodation", amt: "" }]
     };
     S.msg = ""; S.info = ""; S.setOpen = owner() && !NEED.every(k => issuer()[k]);
@@ -161,7 +164,7 @@
     const lines = D.lines.filter(l => l.date || l.desc || l.amt).map(l => `<tr><td>${esc(l.date)}</td><td>${esc(l.desc)}</td><td class="r">${isFinite(num(l.amt, D.cur)) ? esc(D.cur + " " + fmt(round(num(l.amt, D.cur), D.cur), D.cur)) : ""}</td><td>${ref}</td></tr>`).join("");
     const half = (a) => `<table class="info">${a.join("")}</table>`;
     return `<div class="pg"><h1>INVOICE</h1>
-      <div class="iss"><b>${esc(I.name)}</b><br>${esc(I.addr)}<br>${[I.tel && "Tel " + I.tel, I.fax && "Fax " + I.fax, I.email && "E-mail " + I.email].filter(Boolean).map(esc).join(" · ")}<br>${[I.ceo && "CEO " + I.ceo, I.bizNo && "Business Reg. No. " + I.bizNo].filter(Boolean).map(esc).join(" · ")}</div>
+      <div class="iss"><b>${esc(I.name)}</b>${I.name2 ? `<br>${esc(I.name2)}` : ""}<br>${esc(I.addr)}${I.email ? `<br>${esc(I.email)}` : ""}<br>${[I.tel && "Tel. " + I.tel, I.fax && "Fax. " + I.fax].filter(Boolean).map(esc).join(" · ")}<br>${[I.ceo && "CEO " + I.ceo, I.bizNo && "Business Reg. No. " + I.bizNo].filter(Boolean).map(esc).join(" · ")}${I.vat ? `<br><i>${esc(I.vat)}</i>` : ""}</div>
       ${half([row("Guest Name", D.name), row("Booking No.", D.resNo), row("Account", D.account), row("Company", D.company), row("Arrival", D.ci), row("Departure", D.co), row("Address", D.addr), row("E-Mail", D.email), row("Contact No.", D.phone), row("Date of Issue", ymd())])}
       <table class="items"><tr><th style="width:34mm">Date</th><th>Description</th><th style="width:36mm">Amount</th><th style="width:42mm">Reference</th></tr>${lines}
       <tr class="tot"><td colspan="2" class="r">Total Amount</td><td class="r">${esc(D.cur + " " + fmt(T, D.cur))}</td><td></td></tr></table>

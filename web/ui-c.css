@@ -291,3 +291,42 @@
 @media(max-width:860px){.gsp .lkd .ic{width:48px;height:48px}.gsp .lkd .ic .di{width:34px;height:34px}.gsp .lkd button b{font-size:23px}}
 @media(prefers-reduced-motion:reduce){.gsp .lkd button,.gsp .lkd button:active{transition:none;transform:none}}
 /* ===== 구역 11번 — 끝 ===== */
+
+/* ===== 구역 12번: 보관함 · 감사 로그 · 설정 · 직원 창 v3 — 시작 =====
+   2026-12-17 대표 결정(앱 전체 테크 + 아이폰, docs/UHC-디자인기준-v2.md). 값은 토큰 v2만. 기능 · 칸 · 순서 · 문구 · 권한 그대로, DB 변경 없음.
+   상태 = 왼쪽 띠 → 연한 면 + 앞 점(색 뜻 그대로). 붙은 단추 = 회색 틀 안 흰 알약. 위 구역 9번 규칙을 덮는다. */
+/* 패널(.sp — 직원·권한 · 감사 로그 · 의견 보내기): 격자 바탕 · 위에 붙는 흐림 머리줄 */
+.sp{background:var(--bg-grid),var(--bg);font-family:var(--font-ui)}
+.sp-head{position:sticky;top:-16px;z-index:2;margin:-16px auto 16px;padding:16px 0 12px;background:linear-gradient(var(--bg) 40%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.sp-head b{font-size:28px;font-weight:700;letter-spacing:-.03em}
+.sp-head [data-sp=close],.sp-head [data-al=close],.sp-head button:last-child{border-radius:999px}
+.sp-tabs{display:flex;width:max-content;max-width:100%;margin-left:max(0px,calc((100% - 1200px) / 2));gap:2px;padding:3px;border-radius:12px;background:var(--fill)}
+.sp-tabs button{min-height:44px;border:0;border-radius:9px;background:transparent;color:var(--ink);transition:background var(--dur-seg) var(--ease-out),box-shadow var(--dur-seg)}
+.sp-tabs button[aria-pressed=true]{background:var(--card);color:var(--ink);border:0;box-shadow:0 1px 3px rgb(0 0 0/.12),0 0 0 .5px rgb(0 0 0/.04)}
+:root[data-theme=dark] .sp-tabs button[aria-pressed=true]{background:#3A3A3E}
+.sp-card{border:1px solid var(--hair);border-radius:16px;box-shadow:var(--shadow-1);padding:20px}
+.sp-card h3{display:flex;align-items:center;gap:8px;font-weight:700;letter-spacing:-.02em}
+/* 상태 띠 → 점 */
+.sp-pend,.sp-card.sp-reset,.sp-pin{box-shadow:var(--shadow-1)!important;border:1px solid var(--hair)}
+.sp-pend h3::before,.sp-card.sp-reset h3::before,.sp-pin>:first-child::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--warn-line);box-shadow:0 0 0 3px color-mix(in srgb,var(--warn-line) 20%,transparent)}
+.sp-card.sp-reset h3::before{background:var(--hot-line);box-shadow:0 0 0 3px color-mix(in srgb,var(--hot-line) 20%,transparent)}
+.sp-pin>:first-child::before{display:inline-block;margin-right:8px;vertical-align:middle;background:var(--accent)}
+.sp .sx{border-radius:999px;padding:2px 10px}
+.sp-t th{font-weight:600;letter-spacing:.02em}
+.sp-t td,.sp-t th{border-bottom-color:var(--hair)}
+.sp-t td:first-child b,.sp-t td:first-child{font-weight:600}
+/* 감사 로그 줄: 얇은 선 · 시각 고정폭 */
+.al li{border-bottom:1px solid var(--hair)}
+.al .al-h{font-weight:600;letter-spacing:-.01em}
+.al .al-w{font-variant-numeric:tabular-nums}
+/* 보관함: 줄 = 면 + 얇은 선, 왼쪽 띠 → 앞 점(끝남 = 초록 · 열린 것 = 청록) */
+.arow{position:relative;border:1px solid var(--hair);border-left:1px solid var(--hair);border-radius:12px;padding:10px 12px 10px 26px;background:var(--card);box-shadow:var(--shadow-1)}
+.arow::before{content:"";position:absolute;left:11px;top:16px;width:7px;height:7px;border-radius:50%;background:var(--ok-line)}
+.arow.open::before{background:var(--accent)}
+.arow[data-open]:hover{border-color:var(--line)}
+.arow .ar{font-family:var(--font-num);font-variant-numeric:tabular-nums;font-weight:600;letter-spacing:-.02em}
+.arow .ad{font-family:var(--font-num)}
+/* 설정: 아이폰 설정처럼 묶음 머리(작고 흐린 글자) + 카드 */
+.setsec{font-size:13px;font-weight:600;letter-spacing:.02em;color:var(--muted);margin:28px 4px 8px}
+@media(prefers-reduced-motion:reduce){.sp-tabs button{transition:none}}
+/* ===== 구역 12번 — 끝 ===== */

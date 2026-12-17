@@ -5577,6 +5577,25 @@
       : `grid-template-columns:repeat(${wg.cols},${wide ? "32px" : "88px"});grid-template-rows:${Array.from({ length: wg.rows }, (_, i) => used(i + 1) ? "auto" : (wg.cor && wg.cor[1] === i + 1 ? "16px" : "20px")).join(" ")}`;
     return `<div class="fpg${rot ? " rot" : ""}${wide ? " wide" : ""}" style="${tpl}">${Object.keys(wg.rooms).map(s => { const [c, r, w] = wg.rooms[s]; return fpCell(b, f, s, fpPos(c, r, w || 1, 1, rot), C); }).join("")}${wg.core.map(([c, r, w, h, t]) => `<div class="fpcore" style="${fpPos(c, r, w, h, rot)}">${esc(t)}</div>`).join("")}${wg.cor ? `<div class="fpcor${rot ? " v" : ""}" style="${fpPos(wg.cor[0], wg.cor[1], wg.cor[2], 1, rot)}">복도</div>` : ""}</div>`;
   }
+  // PC 배치도 = 실제 도면 좌표(web/plan-seocho.js PlanGeo) 그대로(2026-12-17 대표 지시 "실제 배치도와 동일하게"): 방 크기 · 위치 · 코어 · 복도를 도면대로.
+  //   벽 · 복도 · 코어 = 진한 실선(SVG), 칸 = 그 자리에 놓은 같은 단추(fpCell). 이 층에 없는 라인(예: 2층 B동)은 PlanGrid 층 범위로 뺀다. 도면이 없는 동은 격자(fpGrid)로.
+  function fpGeoPlan(b, f, wings, C) {
+    const bn = (C.M.buildings.find(x => x.id === b) || {}).name || "", G = OPS.PlanGeo && OPS.PlanGeo[bn];
+    if (!G || !G.rooms) return "";
+    const on = k => !wings.length || wings.some(w => w.rooms[k] || (+k >= w.from && +k <= w.to));
+    const keys = Object.keys(G.rooms).filter(on); if (!keys.length) return "";
+    const pc = (v, t) => (v / t * 100).toFixed(3) + "%";
+    const pos = g => `position:absolute;left:${pc(g.x, G.w)};top:${pc(g.y, G.h)};width:${pc(g.w, G.w)};height:${pc(g.h, G.h)}`;
+    const feats = (G.features || []).filter(x => x.type !== "label" || !/동$/.test(x.label) || wings.some(w => w.name === x.label));
+    const svg = `<svg class="fpwall" viewBox="0 0 ${G.w} ${G.h}" preserveAspectRatio="none" aria-hidden="true">
+      ${feats.filter(x => x.type === "corridor").map(x => `<rect class="cor" x="${x.x}" y="${x.y}" width="${x.w}" height="${x.h}"/>`).join("")}
+      ${keys.map(k => { const g = G.rooms[k]; return `<rect class="rm" x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}"/>`; }).join("")}
+      ${feats.filter(x => x.type === "core").map(x => `<rect class="core" x="${x.x}" y="${x.y}" width="${x.w}" height="${x.h}"/>`).join("")}</svg>`;
+    const lab = feats.filter(x => x.label).map(x => `<span class="fpgl ${esc(x.type)}" style="${pos(x)}">${esc(x.label === "" ? "" : x.label)}</span>`).join("");
+    const cor = feats.filter(x => x.type === "corridor").map(x => `<span class="fpgl corridor" style="${pos(x)}">복도</span>`).join("");
+    const minW = Math.round(G.w * 0.88);
+    return `<div class="fpgeo" style="aspect-ratio:${G.w}/${G.h};min-width:${minW}px">${svg}${cor}${lab}${keys.map(k => { const h = fpCell(b, f, k, pos(G.rooms[k]), C); return G.rooms[k].w < 80 ? h.replace('class="fpc', 'class="fpc nar') : h; }).join("")}</div><p class="fpgeon">도면 = 대표 층 모양(층마다 다른 곳은 대표 층 자료가 오면 맞춤)</p>`;
+  }
   // 층 고르기: 고른 층이 없으면 확인 필요 · 긴급 · 빨강(퇴실 · 정비 전)이 많은 층
   function fpFloor(M, b, C, store) {
     const floors = OPS.Layout.floors(M, b);
@@ -5649,7 +5668,7 @@
     return `<section class="card fpw">${legend}${blds.map(bd => {
       const b = bd.id, { floors, f } = fpFloor(M, b, C, st.pFloor), wings = fpWings(M, b, f);
       return `<section class="fpb"><nav class="fprule" aria-label="${esc(bd.name)} 층">${floors.map(x => `<button type="button" data-fpf="${esc(b + "|" + x)}" aria-pressed="${x === f}"><span class="num">${esc(x)}F</span><span class="fpbar" aria-hidden="true">${fpBar(M, b, x, C)}</span></button>`).join("")}</nav>
-        <div class="fpplan"><h3>${esc(bd.name)} <span class="num">${esc(f)}F</span></h3><div class="fpscroll"><div class="fpwings">${wings.map(w => `<div>${w.name ? `<p class="fpcap">${esc(w.name)}</p>` : ""}${fpGrid(b, f, w, C, false)}</div>`).join("")}</div></div>${fpStray(M, b, f, wings, C)}</div></section>`;
+        <div class="fpplan"><h3>${esc(bd.name)} <span class="num">${esc(f)}F</span></h3><div class="fpscroll">${fpGeoPlan(b, f, wings, C) || `<div class="fpwings">${wings.map(w => `<div>${w.name ? `<p class="fpcap">${esc(w.name)}</p>` : ""}${fpGrid(b, f, w, C, false)}</div>`).join("")}</div>`}</div>${fpStray(M, b, f, wings, C)}</div></section>`;
     }).join("")}</section>`;
   }
   // ---------- 배치도 ----------

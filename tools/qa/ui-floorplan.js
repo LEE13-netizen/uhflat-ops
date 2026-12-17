@@ -32,6 +32,17 @@ const theme = (page, t) => page.evaluate(t => { localStorage.setItem('opsFrameUi
     if (!mobile) rec(tag + ' PC 칸 안 성함(263)', m.names > 0, '성함 ' + m.names);
     rec(tag + ' 큰 숫자 요약 5칸 · 상태등 줄', await page.evaluate(() => document.querySelectorAll('.fpsum [data-fpk]').length === 5 && /예약표 반영/.test((document.querySelector('.fplamp') || {}).textContent || '')));
     rec(tag + ' 맨 위 옛 줄 정리(설명 접기 없음 · 한 줄)', await page.evaluate(() => !document.querySelector('.lgd') && !!document.querySelector('.bfil.fpone')));
+    if (!mobile) {   // 2026-12-17 대표 지시 "실제 배치도와 동일하게 · 뚜렷하게": PC = 도면 좌표(plan-seocho.js PlanGeo) 그대로 + 벽 실선, 타 운영사 호수 대비 3:1 이상
+      const g = await page.evaluate(() => { const lum = c => { const v = (c.match(/[\d.]+/g) || []).slice(0, 3).map(x => { x /= 255; return x <= .03928 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4); }); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
+        const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+        const card = getComputedStyle(document.querySelector('.fpscroll')).backgroundColor;
+        const geo = [...document.querySelectorAll('.fpgeo')], o = [...document.querySelectorAll('.fpgeo .fpc.other .fpn')];
+        return { geo: geo.length, abs: document.querySelectorAll('.fpgeo .fpc[style*="left:"]').length, wall: document.querySelectorAll('.fpgeo svg.fpwall rect.rm').length,
+          stroke: (() => { const r = document.querySelector('.fpgeo svg.fpwall rect.rm'); return r ? getComputedStyle(r).strokeWidth : ''; })(),
+          oc: o.length ? Math.min(...o.map(e => cr(getComputedStyle(e).color, card))) : 0 }; });
+      rec(tag + ' 실제 도면 좌표대로(두 동) · 벽 실선', g.geo === 2 && g.abs > 20 && g.wall > 20 && parseFloat(g.stroke) >= 1.5, JSON.stringify(g));
+      rec(tag + ' 타 운영사 호수 대비 3:1 이상', g.oc >= 3, g.oc.toFixed(2));
+    }
     rec(tag + ' 밝기 설정 따름', m.theme === (t === 'day' ? 'light' : 'dark'), m.theme);
     if (mobile) {
       rec(tag + ' 누르는 칸 44 이상 · 칸 안 성함 없음(263)', m.small === 0 && m.names === 0, `작은 칸 ${m.small} · 성함 ${m.names}`);

@@ -199,3 +199,4 @@ dialog#dlg[open]{animation:dlgIn var(--dur-in,.32s) var(--ease-out,ease)}
 .fpw .fpb{padding:8px 0;gap:10px}.fpw .fpscroll{padding:6px}.fpplan h3{margin-bottom:4px}
 .fpgeo .fpc.nar{padding:5px 3px}.fpgeo .fpc.nar .fpt{white-space:nowrap;font-size:10.5px;gap:2px;letter-spacing:-.02em}
 .fpgeo .fpc.nar .fpnm{overflow-wrap:normal;word-break:keep-all}
+.fpgeo .fpc{padding:6px 6px}.fpgeo .fpc .fpn{font-size:19px}.fpgeo .fpc .fpt{font-size:12px;gap:4px}.fpgeo .fpc .fpnm{font-size:14px}

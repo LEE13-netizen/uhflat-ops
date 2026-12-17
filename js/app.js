@@ -5591,10 +5591,10 @@
       ${feats.filter(x => x.type === "corridor").map(x => `<rect class="cor" x="${x.x}" y="${x.y}" width="${x.w}" height="${x.h}"/>`).join("")}
       ${keys.map(k => { const g = G.rooms[k]; return `<rect class="rm" x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}"/>`; }).join("")}
       ${feats.filter(x => x.type === "core").map(x => `<rect class="core" x="${x.x}" y="${x.y}" width="${x.w}" height="${x.h}"/>`).join("")}</svg>`;
-    const lab = feats.filter(x => x.label).map(x => `<span class="fpgl ${esc(x.type)}" style="${pos(x)}">${esc(x.label === "" ? "" : x.label)}</span>`).join("");
-    const cor = feats.filter(x => x.type === "corridor").map(x => `<span class="fpgl corridor" style="${pos(x)}">복도</span>`).join("");
-    const minW = Math.round(G.w * 0.88);
-    return `<div class="fpgeo" style="aspect-ratio:${G.w}/${G.h};min-width:${minW}px">${svg}${cor}${lab}${keys.map(k => { const h = fpCell(b, f, k, pos(G.rooms[k]), C); return G.rooms[k].w < 80 ? h.replace('class="fpc', 'class="fpc nar') : h; }).join("")}</div><p class="fpgeon">도면 = 대표 층 모양(층마다 다른 곳은 대표 층 자료가 오면 맞춤)</p>`;
+    const lab = feats.filter(x => x.label).map(x => `<span class="fpgl ${esc(x.type)}" style="${pos(x)}">${esc(x.label)}</span>`).join("");
+    const cor = feats.filter(x => x.type === "corridor" && x.w > x.h).map(x => `<span class="fpgl corridor" style="${pos(x)}">복도</span>`).join("");
+    const minW = 760;   // PC 판 너비(약 1100)에 맞춰 줄여 그림 — 옆으로 밀지 않게. 아주 좁은 창에서만 옆으로 밂
+    return `<div class="fpgeo" style="aspect-ratio:${G.w}/${G.h};min-width:${minW}px">${svg}${cor}${lab}${keys.map(k => { const h = fpCell(b, f, k, pos(G.rooms[k]), C); return G.rooms[k].w * 1100 / G.w < 64 ? h.replace('class="fpc', 'class="fpc nar') : h; }).join("")}</div><p class="fpgeon">도면 = 대표 층 모양(층마다 다른 곳은 대표 층 자료가 오면 맞춤)</p>`;
   }
   // 층 고르기: 고른 층이 없으면 확인 필요 · 긴급 · 빨강(퇴실 · 정비 전)이 많은 층
   function fpFloor(M, b, C, store) {

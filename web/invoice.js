@@ -156,58 +156,57 @@
   //   맨 위 왼쪽 로고(설정 invoice.logo) · 오른쪽 숙소 이름 두 줄 → 주소 → 이메일 → Tel./Fax.(한 줄 양쪽) → 대표자/사업자번호(한 줄 양쪽) → 부가세 안내(오른쪽 작게)
   //   손님 칸 두 열("항목 : 값") → 내역 표 Date | Description | Amount | Reference → Total Amount → 책임 문구 + Guest Signature
   // (2026-12-17 Ops 9기 전달 — 대표 "인보이스 양식대로 출력이 안되고 다르던데 ?") Word document.xml 그대로:
-  //   문서 전체가 표 1개(10칸 격자, twips 1080·525·3030·450·660·360·855·1830·1455·660 = 192.6mm). 표 기본 선은 전부지만 칸마다 선을 끈 설정(tcBorders nil)이 있어
-  //   실제로 보이는 선 = 바깥 틀 · 로고 상자 · 손님 칸 위 · 내역 본문 아래(Total 위) · 서명 구역 위 · Guest Signature 상자 왼쪽 (구글 「인보이스 템플릿」 XML 칸별 선 기준)
+  //   문서 전체가 표 1개(10칸 격자, twips 1080·525·3030·450·660·360·855·1830·1455·660 = 192.6mm). 선 = tblBorders 바깥 + 안쪽 전부 0.5pt, 칸별 덮어쓰기는 로고 칸(1.5pt) 하나뿐
+  //   (Ops 9기가 Word document.xml에서 값 없이 뽑은 줄 · 칸 지도 그대로 — 구글 「인보이스 템플릿」은 기준 아님). Total Amount는 따로 줄이 아니라 큰 칸 안 10번째 단락.
   //   머리 = 왼쪽 3칸 세로 합침(로고) + 오른쪽 7칸 · 손님 칸 = 항목 2칸 · 값 3칸 · 빈 2칸 · 오른쪽 항목 1칸 · 값 2칸
-  //   내역 머리 회색 #D9D9D9(Amount 가운데) · 내역 본문 큰 칸(≈83mm) 가운데 6칸에 Reference 묶음(굵게) · Total · 책임 문구 + Guest Signature
+  //   내역 머리 회색 #D9D9D9(Amount 가운데) · 내역 큰 칸(≈84mm, 가운데 6칸) 안 단락 11개 = Guest Name · Room Type · Room No. · Total Amount(굵게 10pt) · 책임 문구 + Guest Signature
   const TW = [1080, 525, 3030, 450, 660, 360, 855, 1830, 1455, 660], mm = tw => (tw * 25.4 / 1440).toFixed(2) + "mm";
   const PAGE_W = +(TW.reduce((a, b) => a + b, 0) * 25.4 / 1440).toFixed(2);   // 192.6mm (Word처럼 오른쪽 여백 쪽으로 조금 나감)
   const PDF_X = 10.8;   // 왼쪽 여백 10mm + 표 들여쓰기(45 twips)
   function docCss(R) {
     return `${R}{font-family:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo","Noto Sans KR",Arial,sans-serif;color:#000;font-size:10pt;line-height:1.25;margin:0;background:#fff}
       ${R} .pg{width:${PAGE_W}mm;padding:1px;box-sizing:content-box;background:#fff}
-      ${R} table.wd{width:${PAGE_W}mm;border-collapse:collapse;table-layout:fixed;border:1px solid #000}
-      ${R} table.wd td{border:0;padding:0 1.9mm;vertical-align:top;text-align:left;color:#000;overflow-wrap:anywhere;word-break:break-word}
-      ${R} table.wd td.logo{border:1px solid #000;vertical-align:middle;text-align:center}${R} table.wd tr.tl>td{border-top:1px solid #000}${R} table.wd td.bl{border-left:1px solid #000}${R} .logo img{max-width:30mm;max-height:30mm}
+      ${R} table.wd{width:${PAGE_W}mm;border-collapse:collapse;table-layout:fixed}
+      ${R} table.wd td{border:1px solid #000;padding:0 1.9mm;vertical-align:top;text-align:left;color:#000;overflow-wrap:anywhere;word-break:break-word}
+      ${R} table.wd td.logo{border:2px solid #000;vertical-align:middle;text-align:center}${R} .logo img{max-width:30mm;max-height:30mm}
+      ${R} table.wd td.mid{vertical-align:middle}${R} table.wd td.bot{vertical-align:bottom}
       ${R} .nm{font-family:Georgia,"Times New Roman",serif;font-size:10pt;font-weight:700}${R} .nm2{font-size:7pt}
-      ${R} .s8{font-size:8pt}${R} .s7{font-size:7pt}${R} table.wd td.vat{text-align:right}
-      ${R} .gh td{background:#D9D9D9;font-size:9pt}${R} table.wd td.c{text-align:center}${R} .r,${R} table.wd td.r{text-align:right;white-space:nowrap}
-      ${R} .bd td{font-size:9pt}${R} table.wd td.dt{font-size:7.5pt;padding:1.5mm 0.8mm 0;white-space:nowrap}${R} .big{padding-top:3mm!important}
-      ${R} .ln{display:flex;justify-content:space-between;gap:4mm;margin-bottom:1mm}
-      ${R} .ref{margin:14mm auto 0;display:table;max-width:100%;font-weight:700;font-size:10.5pt;line-height:1.6}
-      ${R} .tot td{font-size:8pt;font-weight:700;vertical-align:middle}
-      ${R} .note{font-size:7.5pt;padding-top:2mm!important;padding-bottom:2mm!important}${R} .sg{font-size:9pt}`;
+      ${R} .s8{font-size:8pt}${R} .s7{font-size:7pt}${R} .s9{font-size:9pt}${R} .s105{font-size:10.5pt}${R} .b{font-weight:700}
+      ${R} .gh td{background:#D9D9D9;font-size:9pt}${R} table.wd td.c{text-align:center}
+      ${R} .big{font-weight:700;font-size:10pt}${R} .big p{margin:0;min-height:1.25em}
+      ${R} .note{font-size:8pt}`;
   }
   const ymdS = iso => (/^\d{4}-\d{2}-\d{2}$/.test(iso || "") ? iso.replace(/-/g, "/") : String(iso || ""));
   const roomList = () => String((S.d && (S.d.rooms || S.d.no)) || "").split(/[,\s]+/).map(x => x.trim()).filter(Boolean);
   function docBody() {
     const D = S.d, I = issuer(), T = total(), rl = roomList();
-    const td = (n, h, cls) => `<td${n > 1 ? ` colspan="${n}"` : ""}${cls ? ` class="${cls}"` : ""}>${h || ""}</td>`;
-    const tr = (twH, cells, cls) => `<tr${cls ? ` class="${cls}"` : ""}${twH ? ` style="height:${mm(twH)}"` : ""}>${cells}</tr>`;
-    // 손님 칸 한 줄: 항목 2 · 값 3 · 빈 1 · 빈 1 · 오른쪽 항목 1 · 값 2
-    const gl = (twH, k1, v1, k2, v2, cls) => tr(twH, td(2, k1) + td(3, k1 ? ": " + esc(v1) : "") + td(1) + td(1) + td(1, k2) + td(2, k2 ? ": " + esc(v2) : ""), cls);
-    const ref = `Guest Name : ${esc(D.name)}<br>Room Type : ${rl.length || 1} × ${esc(D.type ? "[" + D.type + "]" : "")}<br>Room No. : ${esc(rl.join(", "))}`;
-    const big = `<div class="ref">${ref}</div>`;   // 원본처럼 큰 칸에는 Reference 묶음만(내용 · 금액 글은 원본에 없음)
-    const logo = `<td colspan="3" rowspan="7" class="logo">${I.logo ? `<img src="${esc(I.logo)}" alt="">` : ""}</td>`;
+    const td = (n, h, cls, rs) => `<td${n > 1 ? ` colspan="${n}"` : ""}${rs ? ` rowspan="${rs}"` : ""}${cls ? ` class="${cls}"` : ""}>${h || ""}</td>`;
+    const tr = (twH, cells) => `<tr${twH ? ` style="height:${mm(twH)}"` : ""}>${cells}</tr>`;
+    const ones = n => td(1).repeat(n), cv = v => ": " + esc(v);
+    // 내역 큰 칸(6칸 폭) 안 단락 11개 — Word 순서 그대로(빈 단락 포함), 모두 굵게 10pt
+    const P = ["", `Guest Name : ${esc(D.name)}`, "", `Room Type : ${rl.length || 1} × ${esc(D.type ? "[" + D.type + "]" : "")}`, `Room No. : ${esc(rl.join(", "))}`, "", "", "", "",
+      `Total Amount : ${esc(D.cur + " " + fmt(T, D.cur))}`, ""].map(t => `<p>${t}</p>`).join("");
     return `<div class="pg"><table class="wd"><colgroup>${TW.map(w => `<col style="width:${mm(w)}">`).join("")}</colgroup>
-      ${tr(1020, logo + td(7, `<div class="nm">${esc(I.name)}</div>${I.name2 ? `<div class="nm2">${esc(I.name2)}</div>` : ""}`))}
-      ${tr(0, td(7))}
+      ${tr(1020, td(3, I.logo ? `<img src="${esc(I.logo)}" alt="">` : "", "logo", 7) + td(7, `<div class="nm">${esc(I.name)}</div>${I.name2 ? `<div class="nm2">${esc(I.name2)}</div>` : ""}`, "mid"))}
+      ${tr(176, td(7, "", "s9"))}
       ${tr(0, td(7, esc(I.addr), "s8"))}
-      ${tr(0, td(4, esc(I.email || ""), "s8") + td(1) + td(1) + td(1))}
+      ${tr(0, td(4, esc(I.email || ""), "s8") + ones(3))}
       ${tr(0, td(4, I.tel ? "Tel. " + esc(I.tel) : "", "s8") + td(3, I.fax ? "Fax. " + esc(I.fax) : "", "s8"))}
       ${tr(0, td(4, esc(I.ceo), "s8") + td(3, esc(I.bizNo), "s8"))}
-      ${tr(255, td(1) + td(6, esc(I.vat || ""), "s7 vat"))}
-      ${gl(802, "Guest Name", D.name, "Booking No.", D.resNo, "tl")}
-      ${gl(375, "Account", D.account, "Arrival", ymdS(D.ci))}
-      ${gl(496, "Company", D.company, "Departure", ymdS(D.co))}
-      ${gl(497, "Address", D.addr, "Contact No.", D.phone)}
-      ${gl(824, "E-Mail Address", D.email, "", "")}
-      ${tr(191, td(1, "Date") + td(2, "Description") + td(1) + td(1) + td(1) + td(2, "Amount", "c") + td(1, "Reference") + td(1), "gh")}
-      ${tr(296, td(1) + td(1) + td(3) + td(1) + td(1) + td(1) + td(1) + td(1), "bd")}
-      ${tr(4783, td(1) + td(1) + td(6, big, "big") + td(1) + td(1), "bd")}
-      ${tr(620, td(6, "Total Amount") + td(2, esc(D.cur + " " + fmt(T, D.cur)), "r") + td(2), "tot tl")}
-      <tr class="tl"><td colspan="8" rowspan="2" class="note">${esc(I.note || "")}</td>${td(2, "Guest Signature", "sg bl")}</tr>
-      ${tr(930, td(2, "", "bl"))}
+      ${tr(137, td(1, "", "s7") + td(6, esc(I.vat || ""), "s7"))}
+      ${tr(802, td(2, "Guest Name", "mid") + td(3, cv(D.name), "mid s105") + td(1, "", "mid") + td(1, "", "mid") + td(1, "Booking No.", "mid") + td(2, cv(D.resNo), "mid s9"))}
+      ${tr(375, td(2, "Account") + td(4, cv(D.account)) + ones(2) + td(2))}
+      ${tr(496, td(2, "Company") + td(4, cv(D.company)) + td(1) + td(1, "Arrival") + td(2, cv(ymdS(D.ci))))}
+      ${tr(497, td(2, "Address") + td(3, cv(D.addr), "s9") + ones(2) + td(1, "Departure") + td(2, cv(ymdS(D.co))))}
+      ${tr(824, td(2, "E-Mail Address") + td(4, cv(D.email)) + td(1) + td(1, "Contact No.") + td(2, cv(D.phone), "b"))}
+      <tr class="gh" style="height:${mm(191)}">${td(1, "Date") + td(2, "Description") + ones(3) + td(2, "Amount", "c") + td(1, "Reference") + td(1)}</tr>
+      ${tr(296, ones(2) + td(3) + ones(5))}
+      ${tr(4783, ones(2) + td(6, P, "big") + ones(2))}
+      ${tr(620, td(1, "", "s9 b") + td(1, "", "s9 b") + td(1, "", "s9 b") + td(1, "", "s8 b") + td(1, "", "s8 b") + td(1, "", "s8 b") + td(2, "", "s8 b") + td(1, "", "s8") + td(1, "", "s9"))}
+      ${tr(0, ones(8) + td(2, "Guest Signature", "bot s9"))}
+      ${tr(0, td(8, esc(I.note || ""), "note", 3) + ones(2))}
+      ${tr(0, ones(2))}
+      ${tr(930, td(2, "", "mid"))}
     </table></div>`;
   }
   function docHtml(word) {

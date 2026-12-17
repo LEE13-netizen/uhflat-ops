@@ -119,9 +119,9 @@
         <div class="invlogo"><span class="sub">로고(왼쪽 위, 그림 1장)</span>${I.logo ? `<img src="${esc(I.logo)}" alt="로고">` : `<span class="sub">없음 — 로고 자리를 비워 둡니다</span>`}
           <label class="btn sm">로고 그림 올리기<input type="file" id="invLogo" accept="image/png,image/jpeg,image/webp" hidden></label></div></details>` : "";
     const rows = D.lines.map((l, i) => `<div class="invline" data-li="${i}">
-        <label>날짜<input data-lk="date" value="${esc(l.date)}" maxlength="40" data-noi18n></label>
-        <label>내용(Description)<input data-lk="desc" value="${esc(l.desc)}" maxlength="80" data-noi18n></label>
-        <label>금액<input data-lk="amt" value="${esc(l.amt)}" inputmode="decimal" maxlength="20" data-noi18n></label>
+        <label${S.gOff ? " hidden" : ""}>날짜<input data-lk="date" value="${esc(l.date)}" maxlength="40" data-noi18n></label>
+        <label${S.gOff ? " hidden" : ""}>내용(Description)<input data-lk="desc" value="${esc(l.desc)}" maxlength="80" data-noi18n></label>
+        <label>금액${S.gOff && D.lines.length > 1 ? " " + (i + 1) : ""}<input data-lk="amt" value="${esc(l.amt)}" inputmode="decimal" maxlength="20" data-noi18n></label>
         ${D.lines.length > 1 ? `<button type="button" class="btn sm" data-invdel="${i}" aria-label="이 줄 빼기">빼기</button>` : ""}</div>`).join("");
     d.innerHTML = `<div class="invbox">
       <div class="invhead"><h3>인보이스 만들기</h3><button type="button" class="btn sm" data-invclose="1">닫기</button></div>
@@ -185,10 +185,8 @@
     const tr = (twH, cells, cls) => `<tr${cls ? ` class="${cls}"` : ""}${twH ? ` style="height:${mm(twH)}"` : ""}>${cells}</tr>`;
     // 손님 칸 한 줄: 항목 2 · 값 3 · 빈 1 · 빈 1 · 오른쪽 항목 1 · 값 2
     const gl = (twH, k1, v1, k2, v2) => tr(twH, td(2, k1) + td(3, k1 ? ": " + esc(v1) : "") + td(1) + td(1) + td(1, k2) + td(2, k2 ? ": " + esc(v2) : ""));
-    const amt = l => (isFinite(num(l.amt, D.cur)) && String(l.amt).trim() ? esc(D.cur + " " + fmt(round(num(l.amt, D.cur), D.cur), D.cur)) : "");
-    const L = D.lines.filter(l => l.date || l.desc || l.amt);
     const ref = `Guest Name : ${esc(D.name)}<br>Room Type : ${rl.length || 1} × ${esc(D.type ? "[" + D.type + "]" : "")}<br>Room No. : ${esc(rl.join(", "))}`;
-    const big = L.map(l => `<div class="ln"><span>${esc(l.desc)}</span><span class="r">${amt(l)}</span></div>`).join("") + `<div class="ref">${ref}</div>`;
+    const big = `<div class="ref">${ref}</div>`;   // 원본처럼 큰 칸에는 Reference 묶음만(내용 · 금액 글은 원본에 없음)
     const logo = `<td colspan="3" rowspan="7" class="logo">${I.logo ? `<img src="${esc(I.logo)}" alt="">` : ""}</td>`;
     return `<div class="pg"><table class="wd"><colgroup>${TW.map(w => `<col style="width:${mm(w)}">`).join("")}</colgroup>
       ${tr(1020, logo + td(7, `<div class="nm">${esc(I.name)}</div>${I.name2 ? `<div class="nm2">${esc(I.name2)}</div>` : ""}`))}
@@ -205,7 +203,7 @@
       ${gl(824, "E-Mail Address", D.email, "", "")}
       ${tr(191, td(1, "Date") + td(2, "Description") + td(1) + td(1) + td(1) + td(2, "Amount", "c") + td(1, "Reference") + td(1), "gh")}
       ${tr(296, td(1) + td(1) + td(3) + td(1) + td(1) + td(1) + td(1) + td(1), "bd")}
-      ${tr(4783, td(1, L.map(l => esc(l.date).replace(/\s*~\s*/, "<br>~ ")).filter(Boolean).join("<br><br>"), "dt") + td(1) + td(6, big, "big") + td(1) + td(1), "bd")}
+      ${tr(4783, td(1) + td(1) + td(6, big, "big") + td(1) + td(1), "bd")}
       ${tr(620, td(6, "Total Amount") + td(2, esc(D.cur + " " + fmt(T, D.cur)), "r") + td(2), "tot")}
       <tr><td colspan="8" rowspan="2" class="note">${esc(I.note || "")}</td>${td(2, "Guest Signature", "sg")}</tr>
       ${tr(930, td(2))}

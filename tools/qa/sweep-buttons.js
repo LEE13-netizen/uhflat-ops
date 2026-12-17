@@ -133,9 +133,10 @@ const sig = page => page.evaluate(() => {
   const chk = [...document.querySelectorAll('input, select, textarea')].map(e => (e.type === 'checkbox' || e.type === 'radio') ? (e.checked ? 1 : 0) : (e.value || '').length + ':' + (e.value || '').slice(0, 20)).join('|');
   const body = document.body.innerText || ''; let h = 0; for (let i = 0; i < body.length; i++) h = (h * 31 + body.charCodeAt(i)) | 0;
   const open = [...document.querySelectorAll('dialog[open], .open, .on, .active, .sel, .cur, .is-on, [aria-checked="true"], [aria-expanded="true"], [aria-pressed="true"], [aria-selected="true"], [aria-current]')].map(e => e.tagName + (e.id || '') + [...e.attributes].filter(a => a.name.startsWith('data-')).map(a => a.name + a.value).join('') + (e.innerText || '').slice(0, 12)).join('|');
-  return { t: body.length + ':' + h, ls, chk, open, h: location.href, ext: (window.__ext || []).length };
+  const sc = Math.round(window.scrollY) + ',' + [...document.querySelectorAll('#view, main, .scroll, dialog[open] .dlg')].map(e => Math.round(e.scrollTop)).join(',');
+  return { t: body.length + ':' + h, sc, ls, chk, open, h: location.href, ext: (window.__ext || []).length };
 }).catch(() => null);
-const same = (a, b) => a && b && a.t === b.t && a.ls === b.ls && a.chk === b.chk && a.open === b.open && a.h === b.h && a.ext === b.ext;
+const same = (a, b) => a && b && a.t === b.t && a.sc === b.sc && a.ls === b.ls && a.chk === b.chk && a.open === b.open && a.h === b.h && a.ext === b.ext;
 
 // 지금 보이는 누를 것 목록(같은 모양은 PER_SIG개까지만 — 객실 판 같은 수백 칸을 줄임)
 const listControls = (page, scope) => page.evaluate(([scope, PER_SIG]) => {
@@ -166,7 +167,11 @@ async function clickCtl(page, c, scope) {
     if (!e) e = [...root.querySelectorAll(c.tag)].find(x => (x.innerText || x.getAttribute('aria-label') || x.title || x.value || '').trim().replace(/\s+/g, ' ').slice(0, 40) === c.txt);
     if (!e) return false;
     if (e.tagName === 'A' && e.target === '_blank') { (window.__ext || []).push('newtab:' + (e.getAttribute('href') || '').slice(0, 60)); return 'ext'; }
-    e.scrollIntoView({ block: 'center' }); e.click(); return true;
+    const tt = document.getElementById('opsToast'); if (tt) { tt.textContent = ''; tt.className = 'opstoast'; }
+    // 브라우저 기본 확인(필수 칸 비움): 말풍선은 화면 글이 아니라 지문에 안 잡힘 → '반응 있음(필수 칸 안내)'으로 셈
+    const f = e.form || e.closest('form');
+    if (f && (e.type === 'submit' || (e.tagName === 'BUTTON' && !e.getAttribute('type'))) && !f.noValidate && !f.checkValidity()) { (window.__ext || []).push('validation'); e.click(); return 'ext'; }
+    e.click(); return true;   // 화면 이동(scrollIntoView)은 하지 않음 — 스크롤도 '반응'으로 세기 때문
   }, [c, scope || '']).catch(() => false);
 }
 

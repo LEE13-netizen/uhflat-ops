@@ -13,6 +13,7 @@ const errs = log => log.filter(x => /pageerror|^error/.test(x) && !noise(x));
 const ROSTER = [['u-m', '가메이드', 'HK'], ['u-h', '다팀장', 'HK'], ['u-hm', '라하우스', 'HK'], ['u-f', '마프론', 'FO'], ['u-f2', '바프론', 'FO'], ['u-fm', '사시설', 'FM']];
 const svcDoc = (page, id) => page.evaluate(([D, id]) => (JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}'))[D + '__' + id] || null, [D, id]);
 const col = (page, c) => page.evaluate(c => Object.entries(JSON.parse(localStorage.getItem('opsFrame:v1:' + c) || '{}')).map(([id, v]) => Object.assign({ id }, v)), c);
+const pickLock = async (p, name) => { const k = p.locator('#lock button:visible', { hasText: name }).first(); if (await k.count()) { await k.click(); await p.waitForTimeout(500); } };
 const noDlg = async page => { await page.waitForTimeout(400); await page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); }); await page.waitForTimeout(150); };
 const paint = async page => { await page.evaluate(async () => { const g = window.__guardRole; window.__guardRole = 'MG'; await window.OPS.Store.set('ooo', 'zz-0', { on: false, roomId: 'zz-0', at: Date.now() }); window.__guardRole = g; }); await page.waitForTimeout(500); };
 const login = async (page, o) => { await page.evaluate(([o, ROSTER]) => {
@@ -34,27 +35,30 @@ const body = page => page.evaluate(() => document.body.innerText.replace(/\s+/g,
   const watch = (p, who) => p.on('console', m => { if (/서버 규칙/.test(m.text())) vio.push(who + ': ' + m.text().slice(0, 160)); });
   watch(F, '프론트');
   const info = await F.evaluate(D => { const r = (JSON.parse(localStorage.getItem('opsFrame:v1:roomDays') || '{}')[D] || {}).rooms || {}; const k = Object.keys(r).filter(x => x.startsWith('main-')).sort();
-    return { out: k.filter(x => r[x].stay === '퇴실'), inn: k.filter(x => r[x].stay === '입실'), all: Object.keys(r).length }; }, D);
+    return { out: k.filter(x => /퇴실/.test(r[x].stay || '')), inn: k.filter(x => r[x].stay === '입실'), all: Object.keys(r).length }; }, D);
   const [O1, O2] = info.out, [I1] = info.inn, no = id => id.split('-')[1];
   // ⓪ 시험 자료: 가짜 인스펙 6항목(시설 1) + 린넨 기준표(8품목) — 운영 기준표와 같은 모양, 항목 글은 지어낸 값
+  await F.evaluate(ids => { window.__chainRooms = ids; }, [O1, O2]);
   const cfg = await F.evaluate(async D => {
     const H = window.OPS.HkInsp, lines = Array.from({ length: 6 }, (_, i) => `가짜 항목 ${i + 1}`);
     let c = H.addItems({}, H.parsePaste(lines.join('\n'))).cfg;
+    [[0, '가짜 현관'], [3, '가짜 욕실']].forEach(([i, z]) => { c = H.zoneFrom(c, c.items[i].id, z); });
     c.items.forEach((x, i) => { x.to = i === 2 ? 'fm' : 'hk'; x.when = 'all'; });
     const doc = H.forSave(c, null, { on: true }, D);
     window.__guardRole = 'MG';
     await window.OPS.Store.set('linenCfg', H.DOC, doc);
+    const P = JSON.parse(localStorage.getItem('opsFrame:v1:property')).main; window.__chainRooms.forEach(id => { P.rooms[id] = Object.assign({}, P.rooms[id], { type: 'A' }); }); await window.OPS.Store.set('property', 'main', P);
     const types = {}; Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:property')).main.rooms).forEach(r => { const t = (r.sheetType || r.type || '').replace(/\s+/g, ' ').trim(); if (t) types[t] = 2; });
     await window.OPS.Store.set('linenCfg', 'main', { sets: { 2: { large: 2, small: 2, bed: 1 } }, types, short: {} });
     window.__guardRole = '';
-    return { n: doc.items.length, fm: doc.items.filter(x => x.to === 'fm').map(x => x.id) };
+    return { ok: H.check(doc).ok, n: doc.items.length, fm: doc.items.filter(x => x.to === 'fm').map(x => x.id) };
   }, D);
-  rec('⓪ 시험 자료: 본관 퇴실 2 · 입실 1 · 인스펙 6항목(시설 1)', O1 && O2 && I1 && cfg.n === 6 && cfg.fm.length === 1, `${O1} ${O2} ${I1} · ${cfg.n}`);
+  rec('⓪ 시험 자료: 본관 퇴실 2 · 입실 1 · 인스펙 6항목(시설 1)', O1 && O2 && I1 && cfg.ok && cfg.n === 6 && cfg.fm.length === 1, `${O1} ${O2} ${I1} · ${cfg.n} · ok=${cfg.ok}`);
 
   // ① 예약표 반영 → 프론트 판: 오늘 퇴실 · 입실 방이 판 칸에 보임
   await login(F, { uid: 'u-f', name: '마프론', dept: 'FO', title: '매니저' }); await noDlg(F);
   await F.evaluate(() => document.querySelector('[data-tab="board"]').click()); await F.waitForTimeout(700);
-  const cell = id => F.evaluate(id => { const e = document.querySelector(`[data-room="${CSS.escape(id)}"]`); return e ? e.innerText.replace(/\s+/g, ' ').trim() : null; }, id);
+  const cell = id => F.evaluate(id => { const e = document.querySelector(`.rt[data-room="${CSS.escape(id)}"]`); return e ? e.innerText.replace(/\s+/g, ' ').trim() : null; }, id);
   const c1 = await cell(O1), c2 = await cell(I1);
   rec('① 예약표 반영된 판: 퇴실 방 · 입실 방 칸이 보임', c1 !== null && c2 !== null, `${no(O1)}="${c1}" · ${no(I1)}="${c2}"`);
   const room = async id => { await F.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); document.querySelector('[data-tab="board"]').click(); }); await F.waitForTimeout(500); await F.evaluate(id => document.querySelector(`[data-room="${CSS.escape(id)}"]`).click(), id); await F.waitForTimeout(600); };
@@ -66,13 +70,13 @@ const body = page => page.evaluate(() => document.body.innerText.replace(/\s+/g,
   await room(O1); const p3 = await press(F, '손님 퇴실'); const t3 = await toast(F);
   await room(O2); await press(F, '손님 퇴실'); await noDlg(F);
   const so1 = await svcDoc(F, O1), so2 = await svcDoc(F, O2);
-  rec('③ 프론트 [손님 퇴실] → 퇴실 확정 저장(키핑에 청소할 객실로)', !!p3 && so1 && so1.out && so2 && so2.out, `${p3} · ${t3}`);
+  rec('③ 프론트 [손님 퇴실] → 퇴실 확정 저장(키핑에 청소할 객실로)', !!p3 && so1 && so1.co && so2 && so2.co, `${p3} · ${t3}`);
 
   // ④ 키핑 부서장: 퇴실 방이 키핑 화면에 보이고 담당을 줌(배정 화면 대신 Svc — 배정 화면은 ui-asg 시험)
   const K = await ctx.newPage(); watch(K, '키핑'); const klog = []; K.on('pageerror', e => klog.push('pageerror: ' + e.message));
   await K.clock.install({ time: new Date(D + 'T10:20:00+09:00') });
   await K.setViewportSize({ width: 390, height: 844 });
-  await K.goto(BASE + 'local.html#hk'); await K.waitForTimeout(700);
+  await K.goto(BASE + 'local.html#hk'); await K.waitForTimeout(700); await pickLock(K, '키핑');
   await login(K, { uid: 'u-h', name: '다팀장', dept: 'HK', title: '본관 하우스키핑 팀장', head: true, role: 'dept_admin', admin: true, homeB: 'main' }); await noDlg(K);
   await K.evaluate(() => { const t = document.querySelector('[data-tab="svc"]'); if (t) t.click(); }); await K.waitForTimeout(800);
   const kb = await body(K);
@@ -92,6 +96,7 @@ const body = page => page.evaluate(() => document.body.innerText.replace(/\s+/g,
     const same = K.locator('#dlg [data-lncsame="1"]'); if (await same.count()) { await same.first().click(); await K.waitForTimeout(200); }
     const g0 = await dlgEnd();
     await K.locator('#dlg .wkend').click(); await K.waitForTimeout(1000);
+    if (process.env.CHAIN_DEBUG) console.log('DBG', JSON.stringify(g0), await K.evaluate(() => { const d = document.getElementById('dlg'); return d.open + ' ' + d.innerText.replace(/\s+/g, ' ').slice(0, 400) + ' | ' + [...d.querySelectorAll('[data-inspa]')].slice(0, 4).map(x => x.dataset.inspa).join(','); }));
     for (const iid of bad) { for (let i = 0; i < 8 && !(await K.locator(`#dlg [data-inspa="bad.${iid}"]`).count()); i++) { await K.evaluate(i => { const h = document.querySelectorAll('#dlg .ipzh')[i]; if (h && h.getAttribute('aria-expanded') !== 'true') h.click(); }, i); await K.waitForTimeout(150); }
       await K.locator(`#dlg [data-inspa="bad.${iid}"]`).click(); await K.waitForTimeout(1200); }
     for (let i = 0; i < 40; i++) { const n = await K.evaluate(() => { const b = [...document.querySelectorAll('#dlg [data-inspa^="ok."][aria-pressed="false"]:not([disabled])')].find(x => !x.closest('.ipr').classList.contains('bad')); if (b) { b.click(); return 1; } const z = [...document.querySelectorAll('#dlg .ipzh')].find(h => !/✔/.test(h.textContent) && h.getAttribute('aria-expanded') !== 'true'); if (z) { z.click(); return 1; } return 0; }); if (!n) break; await K.waitForTimeout(80); }
@@ -114,17 +119,19 @@ const body = page => page.evaluate(() => document.body.innerText.replace(/\s+/g,
   rec('⑦ 하우스맨: 시설 업무 남은 방은 [인스펙 완료]만 — 입실 가능 안 됨', e1 && !/입실 가능/.test(e1) && f1 && f1.insp && !f1.done, e1 || '단추 없음');
 
   // ⑧ 프론트 판: O2 = 입실 가능(정비 끝), O1 = 아직 정비 중
-  await paint(F); await F.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); document.querySelector('[data-tab="board"]').click(); }); await F.waitForTimeout(700);
+  // 로컬 시험판은 탭 사이 실시간 반영이 없다(운영은 서버 실시간) → 프론트 화면을 새로 열어 확인
+  await F.reload(); await F.waitForTimeout(800); await pickLock(F, '프론트'); await login(F, { uid: 'u-f', name: '마프론', dept: 'FO', title: '매니저' }); await noDlg(F);
+  await F.evaluate(() => document.querySelector('[data-tab="board"]').click()); await F.waitForTimeout(700);
   const cO2 = await cell(O2), cO1 = await cell(O1);
-  const cls = id => F.evaluate(id => { const e = document.querySelector(`[data-room="${CSS.escape(id)}"]`); return e ? e.className : ''; }, id);
+  const cls = id => F.evaluate(id => { const e = document.querySelector(`.rt[data-room="${CSS.escape(id)}"]`); return e ? e.className : ''; }, id);
   const k2 = await cls(O2), k1 = await cls(O1);
-  rec('⑧ 프론트 판: 입실 가능이 된 방과 시설 문제가 남은 방이 다르게 보임', k2 !== k1 || cO2 !== cO1, `${no(O2)}="${cO2}"(${k2}) · ${no(O1)}="${cO1}"(${k1})`);
+  rec('⑧ 프론트 판(새로 열어서): 입실 가능이 된 방 = 준비 끝 표시 · 시설 문제가 남은 방 = 아직(bs-fix)', !/bs-fix/.test(k2) && /bs-fix/.test(k1), `${no(O2)}="${cO2}"(${T(k2)}) · ${no(O1)}="${cO1}"(${T(k1)})`);
 
   // ⑨ 시설: 새 업무가 시설 화면에 → ▶ 시작 → ✔ 완료 보고(조치 그림) → 완료 대기
   const M = await ctx.newPage(); watch(M, '시설');
   await M.clock.install({ time: new Date(D + 'T11:30:00+09:00') });
   await M.setViewportSize({ width: 390, height: 844 });
-  await M.goto(BASE + 'local.html#fm'); await M.waitForTimeout(700);
+  await M.goto(BASE + 'local.html#fm'); await M.waitForTimeout(700); await pickLock(M, '시설');
   await login(M, { uid: 'u-fm', name: '사시설', dept: 'FM', title: '시설' }); await noDlg(M);
   const md = M.locator('.fsduty [data-duty="start"]'); if (await md.count()) { await md.first().click(); await M.waitForTimeout(700); await noDlg(M); }
   const ft = fmT[0] || {}; const fmRow = M.locator('.fsrow', { hasText: ft.title || '#없음#' });
@@ -152,15 +159,15 @@ const body = page => page.evaluate(() => document.body.innerText.replace(/\s+/g,
   const memo = F.locator('#dlg textarea').first(); if (await memo.count()) await memo.fill('가짜 인수인계 메모');
   const send = F.locator('#dlg button').filter({ hasText: /근무 끝/ }).last(); if (await send.count()) { await send.click(); await F.waitForTimeout(900); }
   await noDlg(F);
-  const hos = await col(F, 'handoffs');
+  const hos = await col(F, 'handovers');
   rec('⑪ 프론트 [근무 끝] → 인수인계 창 → 보냄(인수인계 기록 1건)', ended && /인수인계/.test(hd) && hos.length >= 1, hd.slice(0, 120));
   await login(F, { uid: 'u-f2', name: '바프론', dept: 'FO', title: '매니저' }); await noDlg(F);
   await F.clock.setFixedTime(new Date(D + 'T15:00:00+09:00')).catch(() => {});
   await startF();
   const rd = await F.evaluate(() => { const d = document.getElementById('dlg'); return d && d.open ? d.innerText.replace(/\s+/g, ' ').slice(0, 300) : ''; });
-  const ok = F.locator('#dlg button').filter({ hasText: /확인했습니다/ }); if (await ok.count()) { await ok.first().click(); await F.waitForTimeout(900); }
-  const ho2 = (await col(F, 'handoffs')).find(h => h.id === (hos[0] || {}).id) || {};
-  rec('⑪ 다음 프론트 [근무 시작] → 인수인계 받기 창 → [확인했습니다] → 받은 기록', /인수인계/.test(rd) && !!(ho2.hv || ho2.rcv || ho2.by), rd.slice(0, 120));
+  const ok = F.locator('#dlg [data-handoff]'); if (await ok.count()) { await ok.first().click(); await F.waitForTimeout(900); }
+  const hvIds = (await col(F, 'handoffs')).flatMap(x => x.hv || []);
+  rec('⑪ 다음 프론트 [근무 시작] → 인수인계 받기 창 → [확인했습니다] → 받은 기록', /인수인계/.test(rd) && hvIds.includes((hos[0] || {}).id), `받은 기록 ${hvIds.length} · ` + rd.slice(0, 100));
   await noDlg(F);
 
   // ⑫ 정산: 일일 정산(프론트 전원) 열림 · 청소 정산이 오늘 OPS 청소 완료를 셈
@@ -169,6 +176,7 @@ const body = page => page.evaluate(() => document.body.innerText.replace(/\s+/g,
   await C.goto(BASE + 'settle/clean.html?grade=detail'); await C.waitForTimeout(1500);
   const cb = await body(C);
   const m = cb.match(/OPS 기록 (\d+)실 · 완료 (\d+)/);
+  if (process.env.CHAIN_DEBUG) console.log('DBG2', JSON.stringify((await svcDoc(F, O2) || {}).done), JSON.stringify((await svcDoc(F, O1) || {}).cleaned), (cb.match(/.{0,80}(객실구분|종류가 없음|맞추지 못함).{0,80}/g) || []).slice(0, 3).join(' || '));
   rec('⑫ 청소 정산(OPS 기록): 오늘 청소 완료 2건 이상을 셈', !!m && +m[2] >= 2, m ? m[0] : cb.slice(0, 160));
   await F.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });
   const dl = F.locator('#settleLink'); const hasDaily = await dl.count();

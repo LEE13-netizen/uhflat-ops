@@ -20,6 +20,7 @@ const noDlg = async page => { await page.waitForTimeout(450); await page.evaluat
 const paint = async page => { await page.evaluate(async () => { const g = window.__guardRole; window.__guardRole = 'MG'; await window.OPS.Store.set('ooo', 'zz-0', { on: false, roomId: 'zz-0', at: Date.now() }); window.__guardRole = g || ''; }); await page.waitForTimeout(500); };
 const col = (page, c) => page.evaluate(c => Object.entries(JSON.parse(localStorage.getItem('opsFrame:v1:' + c) || '{}')).map(([id, v]) => Object.assign({ id }, v)), c);
 const task = async (page, title) => (await col(page, 'tasks')).find(t => t.title === title) || null;
+const needT = page => page.evaluate(() => { const m = document.getElementById('fsNeed'); return m && document.getElementById('dlg').open ? m.textContent : ''; });   // 2026-12-17: 창이 떠 있을 때는 알림 줄 대신 창 안 한 줄
 const toastT = page => page.evaluate(() => { const a = document.getElementById('opsToast'); return a && /\bon\b/.test(a.className) ? a.textContent.replace(/\s+/g, ' ').trim() : ''; });
 const view = page => page.evaluate(() => {
   const v = document.getElementById('fsView');
@@ -163,14 +164,17 @@ const clickRow = async (page, title, sel) => { const r = page.locator('.fsrow', 
     await page.locator('[data-fsopen="rep"]').click(); await page.waitForTimeout(400);
     pre = await page.evaluate(() => ({ no: document.getElementById('fsNo').value, b: [...document.querySelectorAll('#dlg [data-fsb]')].filter(x => x.getAttribute('aria-pressed') === 'true').length }));
     await page.locator('#fsNo').fill(dupNo); await page.locator('[data-fssend="elec"]').click(); await page.waitForTimeout(600);
-    let n1 = (await col(page, 'tasks')).filter(x => x.title === `${dupNo} 전기·조명`).length, to1 = await toastT(page);
+    let n1 = (await col(page, 'tasks')).filter(x => x.title === `${dupNo} 전기·조명`).length, to1 = await needT(page);
     rec('두 동에 다 있는 호수는 동을 고르기 전에는 저장 안 됨(ERR-070)', pre.no === '' && pre.b === 0 && n1 === 0 && /동을 골라 주세요/.test(to1), `미리 채움="${pre.no}" · 업무 ${n1} · ${to1}`);
     await page.locator('#dlg [data-fsb="annex"]').click(); await page.locator('[data-fssend="elec"]').click(); await page.waitForTimeout(800);
     t = await task(page, `${dupNo} 전기·조명`);
     rec('동을 고르면 그 동 객실로 저장', !!t && t.roomId === 'annex-' + dupNo && t.building === 'annex', t ? t.roomId : '업무 없음');
     await page.locator('[data-fsopen="rep"]').click(); await page.waitForTimeout(400);
     await page.locator('#fsNo').fill('99999'); await page.locator('[data-fssend="elec"]').click(); await page.waitForTimeout(500);
-    rec('없는 호수는 저장 안 됨', /없는 호수입니다/.test(await toastT(page)) && !(await task(page, '99999 전기·조명')), await toastT(page));
+    rec('없는 호수는 저장 안 됨', /없는 호수입니다/.test(await needT(page)) && !(await task(page, '99999 전기·조명')), await needT(page));
+    await page.locator('#fsNo').fill(''); await page.locator('[data-fssend="tv"]').click(); await page.waitForTimeout(500);
+    { const nd = await page.evaluate(() => ({ t: (document.getElementById('fsNeed') || {}).textContent || '', f: document.activeElement && document.activeElement.id, open: document.getElementById('dlg').open })); const n0 = (await col(page, 'tasks')).filter(x => /TV/.test(x.title) && !x.roomId).length;
+      rec('호수 없이 종류 단추 → 창 안에 "호수를 먼저 적어 주세요" · 호수 칸으로 이동 · 저장 안 됨(#466, 알림 줄이 창 뒤에 가려 반응 없음으로 보이던 것)', nd.open && /호수를 먼저 적어 주세요/.test(nd.t) && nd.f === 'fsNo' && n0 === 0, JSON.stringify(nd) + ' 업무 ' + n0); }
     await page.locator('#fsNo').fill(no(U)); await page.locator('#dlg [data-fsb="annex"]').click(); await page.locator('#fsMemo').fill('검은 우산'); await page.locator('[data-fssend="lost"]').click(); await page.waitForTimeout(800);
     const lost = (await col(page, 'lostFound')).find(x => x.roomId === U);
     rec('분실물 발견 → 분실물 기록(객실 · 발견자 자동, 메모 = 물건)', !!lost && lost.item === '검은 우산' && /최시설/.test(JSON.stringify(lost)), lost ? `${lost.item} · ${lost.place}` : '기록 없음');

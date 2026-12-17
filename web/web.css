@@ -2520,3 +2520,5 @@ body:has(.viewsw) .hstrip .hs-go{display:none}
   :where(#view,#dlg) :where(button,select,input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=range])){min-height:44px}
   .tg{min-height:44px}   /* 체크 칸(18~22px)은 이름표 전체가 누르는 칸 */
 }
+/* 문제 알리기 · 도움 창: 호수 없이 종류를 눌렀을 때 창 안 한 줄(2026-12-17 #466 — 알림 줄이 창 뒤에 가리던 것) */
+.fsneed{margin:6px 0 0;color:var(--hot);font-size:15px;font-weight:700}

@@ -72,7 +72,7 @@ const NAME = ['HongSecretGuest', 'KimSecretGuest'], PHONE = ['010-2345-6789', '0
   rec('새 화면: 건수 타일(행 · 연락처 출처 · 국적)이 원본과 같음', JSON.stringify(mine.grid) === JSON.stringify(naV.grid), `원본 ${naV.grid.join(' | ')} / 새 ${mine.grid.join(' | ')}`);
   { const s1 = await pg.evaluate(() => { const e = document.getElementById('steps'); return { t: e.textContent.replace(/\s+/g, ' ').trim(), now: (e.querySelector('.now') || {}).textContent || '' }; });
     const n = Number(mine.iss.replace(/\D/g, '')) || 0;
-    rec('다음 할 일 줄(DB 명단): 결과 뒤 확인 필요가 있으면 ② 확인 필요 N건 보기(지금) → ③ [엑셀 내려받기] · [행 복사]', (n ? new RegExp('확인 필요 ' + n + '건 보기').test(s1.now) : /\[엑셀 내려받기\]/.test(s1.now)) && /③ \[엑셀 내려받기\] 또는 \[본관 행 복사\] · \[신관 행 복사\]/.test(s1.t), `${s1.t.slice(0, 110)} | now: ${s1.now}`); }
+    rec('다음 할 일 줄(DB 명단): 결과 뒤 확인 필요가 있으면 ② 확인 필요 N건 보기(지금) → ③ 날짜 골라 16칸 복사(또는 엑셀)', (n ? new RegExp('확인 필요 ' + n + '건 보기').test(s1.now) : /16칸 복사/.test(s1.now)) && /③ 날짜 골라 16칸 복사\(또는 엑셀\)/.test(s1.t), `${s1.t.slice(0, 110)} | now: ${s1.now}`); }
   { const f = await pg.evaluate(() => ({ btn: !document.getElementById('issMore').hidden, txt: document.getElementById('issMore').textContent, fold: document.getElementById('issFold').hidden, copy: !!document.querySelector('[data-copy="main"]:not([hidden])') }));
     const n = Number(mine.iss.replace(/\D/g, '')) || 0;
     rec('(12/16 대표 지적) 확인 필요 목록은 기본 접힘 · 복사 단추는 그대로 보임', n ? f.btn && f.fold && new RegExp('펼치기 \\(' + n + '건').test(f.txt) && f.copy : !f.btn && f.copy, JSON.stringify(Object.assign({ n }, f))); }

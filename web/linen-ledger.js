@@ -8,7 +8,7 @@
 (function (G) {
   const OPS = G.OPS = G.OPS || {};
   const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const ITEMS = [["large", "큰수건"], ["small", "작은수건"], ["cover_m", "매트리스 커버"], ["cover_d", "이불 커버"], ["cover_p", "베개 커버"]];
+  const ITEMS = [["large", "바스 타월"], ["small", "페이스 타월"], ["cover_m", "매트리스 커버"], ["cover_d", "이불 커버"], ["cover_p", "베개 커버"]];
   const WHYS = [["dirty", "오염"], ["torn", "찢어짐"], ["stain", "변색"], ["foreign", "남의 것"]];
   const NAME = Object.fromEntries(ITEMS.concat(WHYS));
   const LATE_H = 24;   // 확인 없이 24시간 넘으면 붉게(설계 2-3)

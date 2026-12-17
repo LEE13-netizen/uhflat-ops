@@ -357,7 +357,9 @@
   const eul = w => { const c = (w || "").charCodeAt(w.length - 1); return c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 ? w + "을" : w + "를"; };
   const WD = ["일", "월", "화", "수", "목", "금", "토"], WD_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], MON_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const clockTxt = () => { const d = new Date(), p = n => String(n).padStart(2, "0"); return gEn() ? `${p(d.getHours())}:${p(d.getMinutes())} · ${WD_EN[d.getDay()]}, ${MON_EN[d.getMonth()]} ${d.getDate()}` : `${p(d.getHours())}:${p(d.getMinutes())} · ${d.getMonth() + 1}월 ${d.getDate()}일 (${WD[d.getDay()]})`; };
-  setInterval(() => { const c = $("gClock"); if (c) c.textContent = clockTxt(); }, 15000);
+  // 2026-12-17 로그인 v3(테크 + 아이폰): 시각만 크게 · 날짜는 작게 — 글자(textContent)는 그대로 "10:46 · 12월 17일 (목)"
+  const clockHtml = () => { const t = clockTxt(), i = t.indexOf(" · "); return `<b>${esc(t.slice(0, i))}</b><i class="gsep"> · </i><span>${esc(t.slice(i + 3))}</span>`; };
+  setInterval(() => { const c = $("gClock"); if (c) c.innerHTML = clockHtml(); }, 15000);
   const canPin = () => S.mode === "personal" || (S.mode === "legacy" && !!S.pick) || (S.mode === "signup" && S.su && S.su.step > 0 && !S.su.done);
   const PIN_LEN = () => (S.mode === "legacy" ? 4 : 6);
 
@@ -381,11 +383,20 @@
   // 첫 화면이 떠 있는 동안만 30초마다 다시 확인(들어간 뒤에는 앱의 연결 표시가 맡는다)
   setInterval(() => { const g = $("gate"); if (g && !g.hidden && !g.classList.contains("over")) checkSys(); }, 30000);
   // 2026-12-14 디자인 기준 v1 1장(적용 10번, Ops 7기): 로고 짝(UHC | OPERATION SYSTEM) 크게 → 아래 HOTEL INTEGRATED MANAGEMENT · 회사 이름. 글자는 그대로, 배치만
+  // 2026-12-17 로그인 v3: 왼쪽 판에 층 3개짜리 도면 그림(장식 · 가짜 점, 실제 객실 · 손님 값 아님) — 현황판 배치도 시안 v3.1과 같은 모양 말
+  function planArt() {
+    const C = ["#3DDC84", "#38D4DC", "#38D4DC", "#FF6B6B", "#F0B44C", "#38D4DC", "#3DDC84", "#8E8E96"];
+    const floor = f => { let r = "";
+      for (let i = 0; i < 9; i++) for (const y of [0, 112]) { const x = i * 40, k = (i * 7 + f * 3 + (y ? 5 : 0)) % C.length;
+        r += `<rect x="${x + 2}" y="${y + 2}" width="36" height="84" rx="3"/>` + (i === 4 ? "" : `<circle class="${(i + f + (y ? 1 : 0)) % 4 ? "" : "bl"}" style="--d:${((i * 3 + f * 5 + (y ? 2 : 0)) % 9) * .45}s" cx="${x + 31}" cy="${y + 10}" r="3.6" fill="${C[k]}"/>`); }
+      return `<svg class="gpl-f gpl-f${f}" viewBox="-6 -6 372 210"><path class="gpl-o" d="M0 0H360V198H0Z"/><path class="gpl-c" d="M0 92H360M0 108H360"/><rect class="gpl-k" x="162" y="2" width="36" height="84" rx="3"/>${r}</svg>`; };
+    return `<div class="gplan">${[0, 1, 2].map(floor).join("")}</div>`;
+  }
   function brandPanel() {
     return `<aside class="gbrand" aria-label="UHC OPERATION SYSTEM">
       <div class="gb-id"><span class="gb-wm" title="임시 글자 워드마크 — 공식 로고 파일로 바꿀 자리">UHC</span><b class="gb-os"><span>OPERATION</span> <span>SYSTEM</span></b></div>
       <div class="gb-tt"><span>HOTEL INTEGRATED MANAGEMENT</span><span class="gb-co">URBAN HOST COMPANY</span></div>
-      <div class="gb-fac" aria-hidden="true"><i></i></div>
+      <div class="gb-fac" aria-hidden="true">${planArt()}<i></i></div>
       <dl class="gb-sys">
         <div><dt>BRANCH</dt><dd>${esc(CFG.branch || "SEOCHO")}</dd></div>
         <div><dt>SYSTEM STATUS</dt><dd class="gsys" data-gsys data-st="${SYS.st}">${sysHtml()}</dd></div>
@@ -396,8 +407,10 @@
   }
   // 왼쪽 브랜드 · 오른쪽 로그인(휴대폰은 위아래). 업무 화면에는 브랜드 그림을 쓰지 않는다
   function shell(inner, wide) {
-    return `<div class="gsplit ${wide ? "" : "gs-pin"}">${brandPanel()}<div class="gmain"><div class="gbox ${wide ? "gwide" : ""}">
-      <div class="ghead"><span class="gclock" id="gClock">${esc(clockTxt())}</span>${CFG.env !== "prod" ? `<span class="genv">${esc(CFG.name)} ${esc(tr("환경"))}</span>` : ""}${langBtn()}</div>${inner}</div></div></div>`;
+    // 화면이 바뀔 때만 등장 움직임(gin) — 키패드를 누를 때마다 다시 그리므로 같은 화면에서는 움직이지 않는다
+    const scr = [S.mode, S.dept, S.su && S.su.step, S.su && S.su.done].join("|"), gin = scr !== shell.last ? " gin" : ""; shell.last = scr;
+    return `<div class="gsplit ${wide ? "" : "gs-pin"}">${brandPanel()}<div class="gmain"><div class="gbox ${wide ? "gwide" : ""}${gin}">
+      <div class="ghead"><span class="gclock" id="gClock">${clockHtml()}</span>${CFG.env !== "prod" ? `<span class="genv">${esc(CFG.name)} ${esc(tr("환경"))}</span>` : ""}${langBtn()}</div>${inner}</div></div></div>`;
   }
 
   const dBig = d => gEn() && d.id !== "MG" && d.en ? d.en : d.name, dSmall = d => gEn() ? (d.id === "MG" ? tr(d.en) : d.name) : d.en;

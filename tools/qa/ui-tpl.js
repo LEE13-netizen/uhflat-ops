@@ -66,7 +66,7 @@ const closeDlg = async page => { await page.evaluate(() => { const d = document.
   // ---------- B. 관리자 화면(로컬 = SYSTEM OWNER)에서 템플릿·공통 값 만들기 ----------
   const ctx = await b.newContext({ viewport: { width: 1366, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
   await clipInit(ctx);
-  await ctx.addInitScript(s => { try { ['FO','HK','FM','MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); if (!localStorage.getItem('opsFrame:v1:property')) for (const c in s) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(s[c])); } catch (e) {} }, JSON.parse(require('fs').readFileSync(S + '/data/seed.json', 'utf8')));
+  await ctx.addInitScript(s => { try { ['FO','HK','FM','MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); localStorage.getItem('opsFrameUi:bmode') || localStorage.setItem('opsFrameUi:bmode', 'grid'); if (!localStorage.getItem('opsFrame:v1:property')) for (const c in s) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(s[c])); } catch (e) {} }, JSON.parse(require('fs').readFileSync(S + '/data/seed.json', 'utf8')));
   let { page, log } = await open(b, { role: 'mg', time: '2026-12-02T10:00:00+09:00', keep: ctx });
   await page.waitForTimeout(600);
   await page.route('**/__guard*', r => r.fulfill({ status: 204, body: '' }));   // 일부러 막히는 저장(아래 B5)이 전체 점검의 "서버 규칙에 걸린 저장" 집계에 들어가지 않게
@@ -240,7 +240,7 @@ const closeDlg = async page => { await page.evaluate(() => { const d = document.
     const mctx = await b.newContext({ ...devices['iPhone 13'], locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
     await clipInit(mctx);
     const seed = JSON.parse(require('fs').readFileSync(S + '/data/seed.json', 'utf8'));
-    await mctx.addInitScript(x => { try { ['FO','HK','FM','MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); } catch (e) {} for (const c in x) if (!localStorage.getItem('opsFrame:v1:' + c)) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(x[c])); }, Object.assign({}, seed, { tpl: T3, tplVar: V }));
+    await mctx.addInitScript(x => { try { ['FO','HK','FM','MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); localStorage.getItem('opsFrameUi:bmode') || localStorage.setItem('opsFrameUi:bmode', 'grid'); } catch (e) {} for (const c in x) if (!localStorage.getItem('opsFrame:v1:' + c)) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(x[c])); }, Object.assign({}, seed, { tpl: T3, tplVar: V }));
     const m = await open(b, { role: 'fo', mobile: true, time: '2026-12-02T10:00:00+09:00', keep: mctx });
     await m.page.waitForTimeout(600);
     await go(m.page, 'tpl');

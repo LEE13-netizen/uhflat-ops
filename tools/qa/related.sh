@@ -40,8 +40,8 @@ for f in $FILES; do
     web/audit.js|web/auditlog.js) addglob 'ui-audit.*';;
     web/mine.js) add ui-mine ui-hvmine;;
     web/staff.js) add ui-grade ui-mgr ui-auditlog;;
-    web/icons.js|web/web.css|web/tokens.css|web/ui-v2.css|web/ui-a.css|web/ui-b.css|web/ui-c.css|web/header.js) add ui-color ui-d-contrast ui-roomdlg-v3 ui-title ui-ver ui-board-fit ui-brand;;
-    web/roommix.js|web/plan-seocho.js) addglob 'ui-board.*';;
+    web/icons.js|web/web.css|web/tokens.css|web/ui-v2.css|web/ui-a.css|web/ui-b.css|web/ui-c.css|web/header.js) add ui-color ui-d-contrast ui-floorplan ui-roomdlg-v3 ui-title ui-ver ui-board-fit ui-brand;;
+    web/roommix.js|web/plan-seocho.js) addglob 'ui-board.*' ui-floorplan;;
     js/app.js|js/core.js|js/svc.js|js/desk.js|js/store.js|js/model.js|js/dash.js|js/layout.js|js/i18n.js|web/store-supabase.js|web/presence.js)
       NOTE="$NOTE\n  · $f = 여러 화면이 함께 쓰는 파일 → 고친 화면의 시험 이름을 직접 더한다(예: bash tools/qa/run-all.sh ui-asg ui-dirty). 고르기 어려우면 맛보기만 돌리고 GitHub 전체 점검에 맡김";;
     docs/*|*.md) ;;   # 문서만: 화면 시험 없음

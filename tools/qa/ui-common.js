@@ -7,9 +7,9 @@ const localLibs = ctx => ctx.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/(xlsx|js
   const f = /\/xlsx\//.test(route.request().url()) ? S + '/node_modules/xlsx/dist/xlsx.full.min.js' : S + '/node_modules/jszip/dist/jszip.min.js';
   return fs.existsSync(f) ? route.fulfill({ path: f, contentType: 'application/javascript' }) : route.continue();
 });
-async function open(browser, { role = 'fo', mobile = false, time = '2026-12-02T08:00:00+09:00', keep } = {}) {
+async function open(browser, { role = 'fo', mobile = false, time = '2026-12-02T08:00:00+09:00', keep, bmode = 'grid' } = {}) {   // bmode: 2026-12-17 현황판 기본이 배치도로 바뀜 — 예전 시험들은 [블록] 보기로 고정, 배치도 시험은 bmode: '' (기본 그대로)
   const ctx = keep || await browser.newContext(mobile ? { ...devices['iPhone 13'], locale: 'ko-KR', timezoneId: 'Asia/Seoul' } : { viewport: { width: 1366, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
-  if (!keep) await ctx.addInitScript(s => { try { ['FO','HK','FM','MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); } catch (e) {} try { if (!localStorage.getItem('opsFrame:v1:property')) for (const c in s) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(s[c])); } catch (e) {} }, seed);
+  if (!keep) await ctx.addInitScript(([s, bm]) => { try { ['FO','HK','FM','MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); if (bm && !localStorage.getItem('opsFrameUi:bmode')) localStorage.setItem('opsFrameUi:bmode', bm); } catch (e) {} try { if (!localStorage.getItem('opsFrame:v1:property')) for (const c in s) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(s[c])); } catch (e) {} }, [seed, bmode]);
   // 엑셀 읽기 도구(xlsx·jszip)는 점검 폴더에 내려받아 둔 파일로 대신 준다 → 외부 주소(cdnjs)가 막힌 환경에서도 월 매출·엑셀 시험이 돈다. 운영 코드는 그대로
   if (!keep) await localLibs(ctx);
   const page = await ctx.newPage();

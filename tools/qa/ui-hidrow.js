@@ -46,7 +46,7 @@ const HID = ['1216', '1217', '1218', '1219', '1220'];   // 36실 중 5실(14%)
   const nh = (sx.match(/<row\b[^>]*\shidden="1"/g) || []).length;
   rec('P 시험 파일에 숨긴 행이 실제로 들어 있음', nh === HID.length, `숨긴 행 ${nh}`);
   const b = await chromium.launch(); const errs = [];
-  const init = s => { try { ['FO', 'HK', 'FM', 'MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); localStorage.setItem('opsFrameUi:theme', 'day'); } catch (e) {} if (!localStorage.getItem('opsFrame:v1:property')) for (const c in s) localStorage.setItem('opsFrame:v1:' + c, typeof s[c] === 'string' ? s[c] : JSON.stringify(s[c])); };
+  const init = s => { try { ['FO', 'HK', 'FM', 'MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); localStorage.getItem('opsFrameUi:bmode') || localStorage.setItem('opsFrameUi:bmode', 'grid'); localStorage.setItem('opsFrameUi:theme', 'day'); } catch (e) {} if (!localStorage.getItem('opsFrame:v1:property')) for (const c in s) localStorage.setItem('opsFrame:v1:' + c, typeof s[c] === 'string' ? s[c] : JSON.stringify(s[c])); };
   const NM = { fo: '프론트', hk: '키핑', mg: '관리자' };
   const open = async (ctx, role, hhmm) => { const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
     await p.clock.install({ time: new Date(`${D}T${hhmm || '09:10'}:00+09:00`) }); await p.goto(URL + '#' + role); await p.waitForTimeout(500);

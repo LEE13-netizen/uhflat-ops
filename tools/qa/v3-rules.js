@@ -5,7 +5,7 @@
 //   emoji   : 글에 그림 문자(이모지) 아이콘 — v2는 한 가족 선 아이콘(📄 ⚠ 🔔 🗑 🙋 등). ▶ ✔ ↔ 같은 글자 기호는 제외
 //   font    : 글자 글꼴이 기기 기본(--font-ui, -apple-system …)이 아님(고정폭 · 아이콘 글꼴 제외).
 //             예외: 머리줄 글자 로고(.mark 안 "UHC" · "OPERATION SYSTEM") — 브랜드 글꼴(2026-12-17 Ops 9기 판단 "로고 글자는 브랜드라 예외")
-//   radius  : 모서리가 토큰(카드 14 · 창 22 · 단추/입력 10 · 꼬리표 6 · 알약 = 높이 절반 이상) 밖
+//   radius  : 모서리가 토큰(카드 14 · 창 22 · 단추/입력 10 · 꼬리표 6 · 알약 = 높이 절반 이상) 밖(바탕 없이 한 면 선뿐인 구분선 줄은 제외)
 //   shadow  : 그림자가 --shadow-1 · --shadow-float 밖(포커스 테두리 제외)
 //   stripe  : 왼쪽 굵은 띠(왼쪽 선 3px 이상, 다른 쪽보다 굵음) — v2 4장 "왼쪽 굵은 띠 → 연한 면 + 앞 점"
 //   fill    : 꽉 찬 진한 바탕 칸(단추 아님, 120×40 이상, 채도 35% 이상 · 밝기 55% 이하) — 결정 154 "진하기 낮춤"
@@ -42,7 +42,9 @@ function auditInPage(scopeSel) {
     const why = [];
     if (own && EMO.test(own.replace(OKSYM, ''))) why.push(['emoji', '이모지 아이콘 "' + (own.match(/\p{Extended_Pictographic}/u) || [''])[0] + '"']);
     if (own && !e.closest('.mark') && !/apple-system|BlinkMacSystemFont|SF Pro/i.test(cs.fontFamily) && !/mono|courier|icon/i.test(cs.fontFamily)) why.push(['font', '기기 기본 글꼴 아님(' + cs.fontFamily.split(',')[0].replace(/"/g, '') + ')']);
-    if (hasBg || hasBd) {
+    // 바탕 없이 한 면에만 선이 있는 요소(목록 줄 구분선 · 밑줄)는 상자가 아니라 모서리를 보지 않는다 — 2026-12-17 설정 label.setrow(위쪽 구분선) 오탐
+    const oneLine = !hasBg && bw.filter(x => x > 0).length === 1;
+    if ((hasBg || hasBd) && !oneLine) {
       const rad = parseFloat(cs.borderTopLeftRadius) || 0, pill = rad >= r.height / 2 - 1 || rad >= 99;
       const card = /\bcard\b|\bsheet\b/.test(e.className || '') || e.tagName === 'DIALOG' || e.tagName === 'SECTION';
       const ctl = isCtl(e);

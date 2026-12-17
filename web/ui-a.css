@@ -272,3 +272,30 @@ dialog#dlg[open]{animation:dlgIn var(--dur-in,.32s) var(--ease-out,ease)}
 select[id^="nl"],textarea[id^="nl"],input[id^="nl"]:not([type=checkbox]):not([type=radio]):not([type=file]),label.f select[id^="nl"],label.f textarea[id^="nl"],label.f input[id^="nl"]{border-radius:var(--r-ctl,10px)}
 .nl-editing{border-radius:var(--r-ctl,10px)}
 .nl-shift{font-family:var(--font-num,inherit);font-weight:600;letter-spacing:-.02em}
+
+/* ===== 2026-12-17 v3 화면 묶음 4 — 작업대 세부 · 시설 단순 화면 · 문제 알리기 · 도움 · 조치 불가 창(모양만, 이름 · 순서 · 누름 · 동작 · 권한 그대로) ===== */
+/* 작업대 묶음 카드 · 보내기 칸 · 내 몫 칸 = 카드 모서리 14(ui-b 16 → 토큰) */
+.lanes>.lane.lane,.card.send.send,.mine[data-mine].mine{border-radius:var(--r-card,14px)}
+/* 보내기 폼 · 객실 변경 칸 입력 = 모서리 10 */
+.card.send select,.card.send textarea,.card.send input:not([type=checkbox]):not([type=radio]):not([type=file]),select[id^="rc"],input[id^="rc"]:not([type=checkbox]):not([type=radio]),label.f select[id^="rc"],label.f input[id^="rc"]{border-radius:var(--r-ctl,10px)}
+/* 손님 정보 안내 줄(.resvonly): 왼쪽 굵은 띠 → 얇은 선 · 연한 면 · 앞 점 */
+.resvonly.resvonly{position:relative;border:1px solid var(--hair,var(--line));border-left-width:1px;border-radius:var(--r-ctl,10px);padding-left:26px;background:color-mix(in srgb,var(--accent) 6%,var(--card))}
+.resvonly.resvonly::before{content:"";position:absolute;left:11px;top:15px;width:7px;height:7px;border-radius:50%;background:var(--accent)}
+/* 숫자 칸(.bb-n — 입실 예정 객실 하자 · 판매 중지 등): 모서리 10, 숫자 고정폭 */
+.bb-n.bb-n{border-radius:var(--r-ctl,10px)}
+.bb-n b{font-family:var(--font-num,inherit);font-variant-numeric:tabular-nums}
+/* 업무 줄: 부서 꼬리표 = 기기 글꼴, 호수 = 고정폭, "위치 없음" = 기기 글꼴, 긴급 꼬리표 모서리 6 */
+.dct.rtd.rtd{font-family:var(--font-ui,inherit)}
+span.room.room{font-family:var(--font-num,inherit);font-variant-numeric:tabular-nums}
+span.room.none.none{font-family:var(--font-ui,inherit)}
+.pri.pri{border-radius:var(--r-tag,6px)}
+/* 시설 · 키핑 단순 화면(.fs): 업무 줄 · 접는 칸 = 카드 14, 머리 작은 단추 = 10, 새 업무 띠 = 14, 아래 [문제 알리기] · [도움] = 14 */
+.fs .fsrow.fsrow,.fs .fsallbar.fsallbar,.fs .fsfold.fsfold,.fs .fsnews.fsnews{border-radius:var(--r-card,14px)}
+.fshb.fshb{border-radius:var(--r-ctl,10px)}
+.fsbar button[type]{border-radius:var(--r-card,14px)}
+.fsverl{font-family:var(--font-num,inherit)}
+/* 문제 알리기 · 도움 · 조치 불가 · 예정일 창의 큰 그림 단추 = 카드 14 · 얇은 선 · 누를 때 살짝 */
+.fsgrid button[type]{border:1px solid var(--hair,var(--line));border-radius:var(--r-card,14px);box-shadow:var(--shadow-1,none)}
+#dlg .fsroom select,#dlg .fsmemo input,#fsRoom,#fsMemo{border-radius:var(--r-ctl,10px)}
+/* 분류 칩 · 받은 것 목록의 숫자 · 시각 · 호수 = 고정폭(예전 좁은 글꼴 → 토큰) */
+button.cat b,.ib .ibt,.ib .ibroom{font-family:var(--font-num,inherit);font-variant-numeric:tabular-nums}

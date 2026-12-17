@@ -44,6 +44,11 @@
   --shadow-1:0 1px 2px rgb(0 0 0/.04);                                   /* 그림자는 light-dark()에 못 넣어 다크는 아래 [data-theme=dark]에서 */
   --shadow-float:0 1px 2px rgb(0 0 0/.04),0 24px 56px -20px rgb(0 0 0/.20);
   --live:#3DDC84;   /* 살아 있는 상태 점(연결됨) — 점 · 빛에만, 글자 아님 */
+  /* 객실 상태 색(2026-12-17 「UI 디자인 다듬기」 요청 — 배치도 · 아래 카드 · 숫자 칸). 점 · 면 · 띠용, 글자 색 아님(--st-other만 자리 표시 글자). 뜻 = 결정 154 */
+  --st-out:var(--hot-line);--st-ing:var(--warn-line);--st-rdy:var(--ok-line);   /* 퇴실 · 정비 전 / 정비 중 / 입실 대기 */
+  --st-stay:light-dark(#00727A,hsl(184 42% 52%));   /* 투숙 중(청록 — 다크의 --accent가 황갈색이라 따로) */
+  --st-vac:light-dark(#9A9A9E,#7A7A80);--st-other:light-dark(#B4B4B8,#5A5A60);   /* 공실 / 타 운영사 흐린 호수(결정 264, 대비 시험 제외) */
+  --scrim:rgb(0 0 0/.32);   /* 아래 카드 · 창 뒤 어둡게 */
   --dur-press:.22s;--dur-in:.32s;--dur-seg:.25s;--ease-out:cubic-bezier(.2,.8,.2,1);--ease-spring:cubic-bezier(.34,1.56,.64,1);   /* 기기 "움직임 줄이기"면 움직임을 끈다 */
 }
 

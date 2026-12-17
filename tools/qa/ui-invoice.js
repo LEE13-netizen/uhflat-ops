@@ -88,7 +88,11 @@ const FAKE = (o) => {
     rec('① 프론트 객실 창에 [인보이스]', hasBtn, '');
     await clickInv(p, id); const a = await inv(p);
     rec('① 손님 이름 · 예약번호 · 입퇴실 · 호수 · 연락처 · 6박 자동', !!a && a.name === NM[0] && a.resNo === RN[0] && a.ci === '2026-11-29' && a.co === '2026-12-05' && a.no === '1215' && a.phone === '010-0000-1111' && /6 nights/.test(a.desc), a && JSON.stringify({ n: a.name, r: a.resNo, ci: a.ci, co: a.co, no: a.no, d: a.desc }));
-    await p.evaluate(() => { window.__out = []; window.OPS_INV.IO.print = h => window.__out.push({ k: 'pdf', h }); window.OPS_INV.IO.save = (h, n) => window.__out.push({ k: 'word', h, n }); });
+    await p.evaluate(() => { window.__out = []; window.print = () => { const b = document.getElementById('invPrint'); window.__out.push({ k: 'pdf', h: b ? b.innerHTML : '', sync: !!window.__inClick }); };   // 실제 IO.print 경로(인쇄 칸 + window.print)를 그대로 돈다
+      // 실제 IO.save 경로: 파일 주소를 만들 때 Blob을 잡고, 링크 누름은 내려받기 대신 기록만
+      const mk = URL.createObjectURL.bind(URL); URL.createObjectURL = b => { window.__blob = b; return mk(b); };
+      HTMLAnchorElement.prototype.click = function () { if (this.download) window.__out.push({ k: 'word', n: this.download, inDlg: !!this.closest('#invDlg'), sync: !!window.__inClick }); };
+    });
     await p.evaluate(() => document.querySelector('[data-invgo="pdf"]').click()); await p.waitForTimeout(200);
     const b0 = await inv(p), o0 = await p.evaluate(() => window.__out.length);
     rec('② 발행처 · 금액이 비면 발행 안 됨 + 이유 한 줄', o0 === 0 && /먼저 채워 주세요: 발행처 정보 · 금액/.test(b0.txt) && /SYSTEM OWNER에게 설정을 요청/.test(b0.txt), (b0.txt.match(/먼저 채워.{0,30}/) || [''])[0]);
@@ -107,25 +111,35 @@ const FAKE = (o) => {
     await p.evaluate(() => { const t = document.getElementById('invPaste'); t.value = 'Booking 5551234567\nCheck-in 2026-11-29\nTotal paid USD 1,234.50'; t.dispatchEvent(new Event('paste', { bubbles: true })); });
     await p.waitForTimeout(300); const c = await inv(p);
     rec('③ 붙여 넣기 → 통화 USD · 금액 1234.5 · 합계 USD 1,234.50 · 확인 안내', c.cur === 'USD' && c.amt === '1234.5' && c.total === 'USD 1,234.50' && /찾은 값: USD 1,234.50 .*확인하세요/.test(c.txt), `${c.cur} ${c.amt} ${c.total}`);
-    await p.evaluate(() => document.querySelector('[data-invgo="pdf"]').click()); await p.waitForTimeout(300);
+    await p.evaluate(() => { window.__inClick = true; document.querySelector('[data-invgo="pdf"]').click(); window.__inClick = false; }); await p.waitForTimeout(300);
     const out = await p.evaluate(() => window.__out.slice()), notes = await p.evaluate(() => (window.__g.notes || []).slice());
     const h = out[0] && out[0].h || '';
     rec('④ PDF 문서: INVOICE · 발행처 · 손님 이름 · 예약번호 · 호수 · Total USD 1,234.50', out.length === 1 && out[0].k === 'pdf' && /INVOICE/.test(h) && h.includes('FAKE HOTEL TEST') && h.includes(NM[0]) && h.includes(RN[0]) && h.includes('1215') && /Total Amount<\/td><td class="r">USD 1,234.50/.test(h), out.length);
+    rec('④ Safari 대비: 인쇄는 누른 그 클릭 처리 안에서 바로(타이머 · 숨긴 iframe 없음)', out[0] && out[0].sync === true && (await p.evaluate(() => document.querySelectorAll('iframe.invprint').length)) === 0, out[0] && out[0].sync);
+    await p.emulateMedia({ media: 'print' });
+    const pv = await p.evaluate(() => { const b = document.getElementById('invPrint'), d = document.getElementById('invDlg'), r = b && b.getBoundingClientRect(); return { box: !!b && getComputedStyle(b).display !== 'none' && r.height > 300, dlg: d ? getComputedStyle(d).display : 'none', other: [...document.body.children].filter(e => e.id !== 'invPrint' && getComputedStyle(e).display !== 'none').map(e => e.id || e.tagName) }; });
+    if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT + '/invoice-print.png', fullPage: true });
+    await p.emulateMedia({ media: 'screen' });
+    const sv2 = await p.evaluate(() => { const b = document.getElementById('invPrint'); return b ? getComputedStyle(b).display : 'none'; });
+    rec('④ 인쇄할 때: 인보이스 문서만 보임(열린 창 · 나머지 화면 숨김) · 화면에서는 문서 칸 안 보임', pv.box && pv.dlg === 'none' && pv.other.length === 0 && sv2 === 'none', JSON.stringify(pv) + ' · 화면 ' + sv2);
     const n0 = notes[0] || {};
     rec('④ 감사 기록 1줄 = invoice · 객실 · USD · 1234.5 · pdf(손님 이름 · 예약번호 없음)', notes.length === 1 && n0.act === 'invoice' && n0.p.room === id && n0.p.target === 'USD' && n0.p.n === 1234.5 && n0.p.fmt === 'pdf' && !JSON.stringify(n0).includes(NM[0]) && !JSON.stringify(n0).includes(RN[0]), JSON.stringify(notes));
-    const m1 = await inv(p); rec('④ 발행 뒤 다음 할 일 한 줄', /인쇄 창을 열었습니다 — 프린터에서 「PDF로 저장」/.test(m1.txt), '');
+    const m1 = await inv(p); rec('④ 발행 뒤 다음 할 일 한 줄', /인쇄 창을 열었습니다 — 「PDF로 저장」/.test(m1.txt), '');
     // KRW: 소수 없음
     await p.evaluate(() => { const s = document.getElementById('invCur'); s.value = 'KRW'; s.dispatchEvent(new Event('change', { bubbles: true })); });
     await p.waitForTimeout(150);
     await p.evaluate(() => { const e = document.querySelector('[data-lk="amt"]'); e.value = '150000'; e.dispatchEvent(new Event('input', { bubbles: true })); });
     const k = await inv(p);
     rec('③ 원(KRW)은 소수 없음: KRW 150,000', k.total === 'KRW 150,000', k.total);
-    await p.evaluate(() => document.querySelector('[data-invgo="word"]').click()); await p.waitForTimeout(300);
-    const w = await p.evaluate(() => window.__out[window.__out.length - 1]);
+    await p.evaluate(() => { window.__inClick = true; document.querySelector('[data-invgo="word"]').click(); window.__inClick = false; }); await p.waitForTimeout(300);
+    const w = await p.evaluate(async () => { const o = Object.assign({}, window.__out[window.__out.length - 1]); o.h = window.__blob ? await window.__blob.text() : ''; return o; });
+    rec('④ Safari 대비: Word 내려받기 링크를 열린 창 안에서 · 누른 그 클릭 처리 안에서 누름', w && w.inDlg === true && w.sync === true, w && JSON.stringify({ inDlg: w.inDlg, sync: w.sync }));
     rec('④ Word: .doc · 파일 이름 = Invoice_1215_발행일 · 손님 이름 없음 · 문서에 KRW 150,000', w && w.k === 'word' && /^Invoice_1215_\d{8}\.doc$/.test(w.n) && !w.n.includes('FAKE') && /urn:schemas-microsoft-com:office:word/.test(w.h) && w.h.includes('KRW 150,000'), w && w.n);
     await p.setViewportSize({ width: 360, height: 780 }); await p.waitForTimeout(200);
     const s3 = await inv(p); rec('⑥ 360: 인보이스 창 안 글이 넘치지 않음', s3.over === 0, s3.over);
     if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT + '/invoice-360.png', fullPage: false });
+    await p.evaluate(() => document.querySelector('[data-invclose]').click());
+    rec('⑥ 창을 닫으면 인쇄 칸(손님 값)도 지워짐', await p.evaluate(() => !document.getElementById('invPrint')), '');
     const lk = await leak(p); rec('⑥ 이 기기 저장(localStorage)에 손님 이름 · 번호 · 예약번호 없음', lk.length === 0, lk.join(','));
     await ctx.close(); }
   for (const [tag, auth] of [['pin', { kind: 'legacy' }], ['hk', { dept: 'HK', allowed: ['HK'], uid: 'u-hk', name: '시험키' }]]) {

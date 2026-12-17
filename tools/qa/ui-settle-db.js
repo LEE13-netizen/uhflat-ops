@@ -79,7 +79,13 @@ const NAME = ['HongSecretGuest', 'KimSecretGuest'], PHONE = ['010-2345-6789', '0
   rec('새 화면: 확인 필요 수가 원본과 같음', naV.iss.replace(/\D/g, '') === mine.iss.replace(/\D/g, ''), `${naV.iss} / ${mine.iss}`);
   const myCopy = {};
   for (const bb of ['main', 'annex']) { await pg.click(`[data-copy="${bb}"]`); await pg.waitForTimeout(300); myCopy[bb] = await pg.evaluate(() => navigator.clipboard.readText()); }
-  rec('행 복사(본관 · 신관 16열)가 원본과 글자까지 같음', myCopy.main === naCopy.main && myCopy.annex === naCopy.annex && myCopy.main.split('\t').length >= 16, `본관 ${myCopy.main.length}자 · 신관 ${myCopy.annex.length}자`);
+  // [2026-12-17 결정 271 = 가] 못 구한 연락처(객실번호로 채운 칸) · 국적(KOR 기본값)은 빈칸으로 복사 — 나머지 14칸은 원본(na/)과 글자까지 같음
+  { const cmp = (mine, na) => { const A = mine.split('\n'), B = na.split('\n'); if (A.length !== B.length) return { ok: false, why: 'rows' };
+      let blank = 0; for (let i = 0; i < A.length; i++) { const a = A[i].split('\t'), b = B[i].split('\t'); if (a.length !== 16 || b.length !== 16) return { ok: false, why: 'cols' };
+        for (let c = 0; c < 16; c++) { if (a[c] === b[c]) continue; if ((c === 14 || c === 11) && a[c] === '') { blank++; continue; } return { ok: false, why: `줄 ${i} 칸 ${c}` }; } }
+      return { ok: true, blank }; };
+    const m = cmp(myCopy.main, naCopy.main), a = cmp(myCopy.annex, naCopy.annex);
+    rec('행 복사(본관 · 신관 16열): 못 구한 연락처 · 국적만 빈칸(271), 나머지 칸은 원본과 글자까지 같음', m.ok && a.ok && m.blank + a.blank > 0, JSON.stringify({ m, a })); }
   // 2026-12-15 대표 지적 "DB 명단 정리 프로그램이 사라졌네?" — 윙스만 올리면 「16열 DB 명단 만들기」 카드가 보이고, 그 카드로 예약표만 더 올리면(윙스 다시 안 고름) 한 번에 올린 것과 같은 16열이 나온다
   { const p2 = await c2.newPage(); await p2.goto(BASE + 'settle/db.html?grade=detail'); await p2.waitForTimeout(1000);
     const take = (one, keep) => p2.evaluate(async ([f, k]) => { await window.__settleDbTake([new File([new Uint8Array(f[1])], f[0])], k); }, [one, keep]);
@@ -91,7 +97,7 @@ const NAME = ['HongSecretGuest', 'KimSecretGuest'], PHONE = ['010-2345-6789', '0
       const pick = (t, cols) => t.split('\n').filter(Boolean).map(l => { const c = l.split('\t'); return cols.map(i => c[i]).join('|'); }).sort().join('\n');
       const C = [0, 1, 4, 6, 7, 8, 9, 10];
       const sameRows = w1.split('\n').filter(Boolean).length === myCopy.main.split('\n').filter(Boolean).length, sameCols = pick(w1, C) === pick(myCopy.main, C);
-      rec('윙스만 16열: 행 수 · 윙스 칸(체크인 · 체크아웃 · 성함 · 예약날짜 · 리드타임 · 숙박일 · 숙박비 · ADR)이 예약표를 함께 올린 결과와 같음 + 빈 칸 안내(연락처 · 국적)', sameRows && sameCols && /빈 칸: 연락처\(객실번호로 채움\)/.test(note), JSON.stringify({ sameRows, sameCols, note: note.slice(0, 60) })); }
+      rec('윙스만 16열: 행 수 · 윙스 칸(체크인 · 체크아웃 · 성함 · 예약날짜 · 리드타임 · 숙박일 · 숙박비 · ADR)이 예약표를 함께 올린 결과와 같음 + 빈 칸 안내(연락처 · 국적)', sameRows && sameCols && /빈 칸: 연락처\(못 찾음 — 빈칸으로 복사/.test(note), JSON.stringify({ sameRows, sameCols, note: note.slice(0, 60) })); }
     await take(files[1], true); await p2.waitForSelector('#resCard:not([hidden])', { timeout: 15000 }).catch(() => {});
     const a2 = await p2.evaluate(() => ({ need: !document.getElementById('needCard').hidden, res: !document.getElementById('resCard').hidden, files: [...document.querySelectorAll('#files li')].length }));
     let c3 = ''; if (a2.res) { await p2.click('[data-copy="main"]'); await p2.waitForTimeout(300); c3 = await p2.evaluate(() => navigator.clipboard.readText()); }
@@ -126,8 +132,8 @@ const NAME = ['HongSecretGuest', 'KimSecretGuest'], PHONE = ['010-2345-6789', '0
     const cp = {}; for (const bb of ['main', 'annex']) { await p3.click(`[data-copy="${bb}"]`); await p3.waitForTimeout(300); cp[bb] = await p3.evaluate(() => navigator.clipboard.readText()); }
     const v3 = await p3.evaluate(() => ({ note: document.getElementById('fillNote').textContent, body: document.body.innerText, tile: [...document.querySelectorAll('#grid > div > b')].map(x => x.textContent.trim()) }));
     const row1201 = cp.main.split('\n').find(l => l.includes(NAME[0])) || '', rowAn = cp.annex.split('\n')[0] || '';
-    rec('(결정 258) 윙스만: 연락처 칸 = OPS 손님 목록 번호(본관 1201 → 010-2345-6789), 예약번호가 다른 줄은 채우지 않고 객실번호, 안내 "OPS 손님 목록 1건"',
-      row1201.split('\t')[14] === PHONE[0] && rowAn.split('\t')[14] !== '010-9999-8888' && /OPS 손님 목록 1건/.test(v3.note) && v3.tile[1] === '1 / 0 / 1',
+    rec('(결정 258) 윙스만: 연락처 칸 = OPS 손님 목록 번호(본관 1201 → 010-2345-6789), 예약번호가 다른 줄은 채우지 않고 빈칸(271), 안내 "OPS 손님 목록 1건"',
+      row1201.split('\t')[14] === PHONE[0] && rowAn.split('\t')[14] === '' && /OPS 손님 목록 1건/.test(v3.note) && v3.tile[1] === '1 / 0 / 1',
       JSON.stringify({ c: row1201.split('\t')[14], an: rowAn.split('\t')[14] === '010-9999-8888', note: v3.note.slice(0, 40), tile: v3.tile[1] }));
     rec('(결정 258) 연락처 번호는 화면 글자 · console에 없음(행 복사 · 내려받기에만)', !PHONE.some(x => v3.body.includes(x)) && !l3.join('\n').includes(PHONE[1]) && !v3.body.includes('01099998888'), '없음');
     await c3.close(); }

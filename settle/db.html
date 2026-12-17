@@ -209,7 +209,7 @@ details.opt{margin-top:var(--sp-3)}
   <section class="card" id="needCard" hidden>
     <!-- 2026-12-17 대표 지시 "윙스 자료 넣으면 바로 출력": 16열은 윙스만으로 바로 나오고, 이 카드는 빈 칸을 메모로 채우는 선택 경로(예비)로 남긴다 -->
     <h2>빈 칸 채우기(선택)</h2>
-    <p class="sub" style="margin:0 0 var(--sp-3)" id="needTxt">16열은 윙스 + OPS 객실 정보로 만들었습니다. <b>연락처</b>는 객실번호로, <b>국적</b>은 윙스 국적(없으면 KOR)으로 채웠습니다 — 시트에서 직접 고치거나, <b>예약표 파일</b>을 더 올리면 예약표 메모에서 연락처 · 국적 · 직접결제 구분을 채웁니다. 올린 윙스 파일은 그대로 둡니다.</p>
+    <p class="sub" style="margin:0 0 var(--sp-3)" id="needTxt">16열은 윙스 + OPS 객실 정보로 만들었습니다. <b>연락처</b>는 OPS 손님 목록에서, <b>국적</b>은 윙스 국적에서 채웠고 못 찾은 칸은 <b>빈칸</b>으로 복사됩니다 — 시트에서 직접 채우거나, <b>예약표 파일</b>을 더 올리면 예약표 메모에서 연락처 · 국적 · 직접결제 구분을 채웁니다. 올린 윙스 파일은 그대로 둡니다.</p>
     <label class="btn main" for="pick2">예약표 파일 더 올리기</label>
     <input type="file" id="pick2" class="sr" multiple accept=".xlsx,.xls">
   </section>
@@ -471,15 +471,15 @@ details.opt{margin-top:var(--sp-3)}
     $("needCard").hidden = !v.noSheet;
     const fn = $("fillNote"); fn.hidden = !v.noSheet;
     if (v.noSheet) { const c = v.contacts || {}, got = c.filled || 0;
-      const ct = got ? `연락처: OPS 손님 목록 ${got}건, 나머지는 객실번호로 채움` : `빈 칸: 연락처(객실번호로 채움${c.err ? " — " + c.err : ""})`;
-      fn.textContent = `${ct} · 국적(윙스 국적, 없으면 KOR)${v.masterRooms ? "" : " · 객실타입 · 인원(OPS 객실 정보 없음)"} — 시트에서 직접 고치거나 아래 [예약표 파일 더 올리기]`; }
+      const ct = got ? `연락처: OPS 손님 목록 ${got}건, 나머지는 빈칸` : `빈 칸: 연락처(못 찾음 — 빈칸으로 복사${c.err ? " · " + c.err : ""})`;
+      fn.textContent = `${ct} · 국적(윙스 국적, 없으면 빈칸)${v.masterRooms ? "" : " · 객실타입 · 인원(OPS 객실 정보 없음)"} — 시트에서 직접 고치거나 아래 [예약표 파일 더 올리기]`; }
     const okAll = v.tiles.every(t => t.rows === t.wings);
     st.okAll = okAll; st.issN = v.issues.length; stepsNow();
     $("verdict").innerHTML = !v.issues.length && okAll ? '<div class="verdict ok">✓ 변환 완료 — 확인 필요 없음</div>' : `<div class="verdict ${okAll ? "wait" : "bad"}">! ${okAll ? "변환 완료 — 확인 필요 " + v.issues.length + "건" : "윙스 건수와 행 수가 다릅니다"}</div>`;
     const tile = (n, l, tone) => `<div class="${tone || ""}"><b>${n}</b><small>${l}</small></div>`;
     $("grid").innerHTML = v.tiles.map(t => tile(t.rows + "행", `${t.name} — 윙스 ${t.wings}건과 ${t.rows === t.wings ? "같음" : "다름"}`, t.rows === t.wings ? "" : "bad")
-      + tile(`${t.phone} / ${t.msg} / ${t.room}`, `${t.name} 연락처 휴대폰 / 메신저 / 객실번호`)
-      + tile(`${v.noSheet ? t.natWings : t.natSheet} / ${t.natDef}`, `${t.name} 국적 ${v.noSheet ? "윙스" : "예약표"} / KOR 기본값${t.natWarn ? ` (그중 윙스 외국 ${t.natWarn})` : ""}`, t.natWarn ? "warn" : "")).join("")
+      + tile(`${t.phone} / ${t.msg} / ${t.room}`, `${t.name} 연락처 휴대폰 / 메신저 / 못 찾음(빈칸)`)
+      + tile(`${v.noSheet ? t.natWings : t.natSheet} / ${t.natDef}`, `${t.name} 국적 ${v.noSheet ? "윙스" : "예약표"} / 못 찾음(빈칸)${t.natWarn ? ` (그중 윙스 외국 ${t.natWarn})` : ""}`, t.natWarn ? "warn" : "")).join("")
       + tile(v.issues.length + "건", "확인 필요", v.issues.length ? "warn" : "")
       + (v.cardFix ? tile(v.cardFix + "건", "연락처 칸 카드번호 모양 → 비움", "warn") : "");
     $("issN").textContent = v.issues.length + "건"; st.issN = v.issues.length; foldIss(v.issues.length);

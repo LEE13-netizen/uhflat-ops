@@ -95,7 +95,8 @@ function world(opt) {
           const cell = (r, c) => { if (r === 2) return ['동', '호수', '객실명', '비밀번호'][c]; if (r === 3 && c >= 11 && c < 72) return s0 + c - 11; if (r === 4) { if (c < 4) return ['A', '201', '1B', '7391#'][c]; if (c === 11 + 37) return 100000; } return undefined; };
           const grid = { rowCount: 6, columnCount: 72 + (opt.rvShift || 0) };
           if (/drive\/v3\/files\?/.test(url)) return res(200, { files: [{ id: 'RS', name: '01. 2026 [가짜] 예약표', modifiedTime: 'm1' }] });
-          if (/spreadsheets\/RS\?fields=/.test(url)) return res(200, { sheets: [{ properties: { title: '2026(본관)', gridProperties: grid } }] });
+          if (/spreadsheets\/RS\?fields=/.test(url)) return res(200, { sheets: [{ properties: { title: '2026(본관)', gridProperties: grid } }].concat(opt.rvLegend ? [{ properties: { title: '플랫폼 색상', gridProperties: { rowCount: 5, columnCount: 3 } } }] : []) });
+          if (opt.rvLegend && /spreadsheets\/RS\?ranges=/.test(url) && decodeURIComponent(url).includes('플랫폼 색상')) return res(200, { sheets: [{ data: [{ rowData: [{ values: [{ effectiveValue: { stringValue: '아고다' }, userEnteredFormat: { backgroundColor: { red: 1, green: 0.6, blue: 0 } } }, { effectiveValue: { stringValue: '흰 칸' } }] }] }] }] });
           const ab = a => { const m = /^([A-Z]+)(\d+)$/.exec(a); let n = 0; for (const ch of m[1]) n = n * 26 + ch.charCodeAt(0) - 64; return [n - 1, +m[2] - 1]; };
           const rng = r => { const m = /!([A-Z]+\d+):([A-Z]+\d+)$/.exec(r); const [c1, r1] = ab(m[1]), [c2, r2] = ab(m[2]); return { c1, r1, c2, r2 }; };
           const shift = c => c - (opt.rvMove || 0);
@@ -103,7 +104,7 @@ function world(opt) {
           if (/spreadsheets\/RS\?ranges=/.test(url)) {
             const rs = decodeURIComponent(url).match(/ranges=[^&]+/g).map(x => x.slice(7));
             return res(200, { sheets: [{ properties: { title: '2026(본관)' }, merges: [{ startRowIndex: 4, endRowIndex: 5, startColumnIndex: 48, endColumnIndex: 51 }], data: rs.map(r => { const g = rng(r), rowData = [];
-              for (let y = g.r1; y <= g.r2; y++) { const values = []; for (let x = g.c1; x <= g.c2; x++) { const v = cell(y, shift(x)), o = {}; if (v !== undefined) o.effectiveValue = typeof v === 'number' ? { numberValue: v } : { stringValue: v }; if (y === 4 && shift(x) === 48) o.note = opt.rvNote || '아고다\n투숙객 이름: 김가짜\n예약번호: AG10001\n휴대폰 010-1234-5678\n카드 4111 1111 1111 1111'; values.push(o); } rowData.push({ values, }); }
+              for (let y = g.r1; y <= g.r2; y++) { const values = []; for (let x = g.c1; x <= g.c2; x++) { const v = cell(y, shift(x)), o = {}; if (v !== undefined) o.effectiveValue = typeof v === 'number' ? { numberValue: v } : { stringValue: v }; if (y === 4 && shift(x) === 48 && /backgroundColor/.test(decodeURIComponent(url))) { o.userEnteredFormat = { backgroundColor: { red: 1, green: 0.6, blue: 0 } }; o.effectiveFormat = { backgroundColor: { red: 1, green: 0.6, blue: 0 } }; } if (y === 4 && shift(x) === 48) o.note = opt.rvNote || '아고다\n투숙객 이름: 김가짜\n예약번호: AG10001\n휴대폰 010-1234-5678\n카드 4111 1111 1111 1111'; values.push(o); } rowData.push({ values, }); }
               return { startRow: g.r1, startColumn: g.c1, rowData, rowMetadata: rowData.map(() => ({})) }; }) }] });
           }
         }
@@ -123,7 +124,7 @@ function world(opt) {
     },
   };
   const names = ['PropertiesService', 'CacheService', 'LockService', 'Utilities', 'ScriptApp', 'console', 'UrlFetchApp', 'Date'];
-  const api = new Function(...names, src + '\nreturn { setup, sync, useProd, stagingOff, status, newSecret, measureResv, measureResv2, resvOn, resvOff, syncResv, resvUseProd, resvStagingOff, testContacts, testCopy, compareContacts, compareFormats, sortByVia_, syncNow, makeNowStaging, diagMemos, memoShape_, memoKeep_, memoMask_ };')(...names.map(n => W[n]));
+  const api = new Function(...names, src + '\nreturn { setup, sync, useProd, stagingOff, status, newSecret, measureResv, measureResv2, measureSettle, resvOn, resvOff, syncResv, resvUseProd, resvStagingOff, testContacts, testCopy, compareContacts, compareFormats, sortByVia_, syncNow, makeNowStaging, diagMemos, memoShape_, memoKeep_, memoMask_ };')(...names.map(n => W[n]));
   return Object.assign(W, api);
 }
 
@@ -186,6 +187,9 @@ w.status(); ok(/평균 \d+ms/.test(w.log[w.log.length - 1]), 'status: 최근 실
 w = world({ resv: true }); w.measureResv();
 const ml = w.log.join('\n');
 ok(/2026\(본관\) 10줄×40칸/.test(ml) && /메모 1 · 합친 칸 1/.test(ml) && !/김가짜|010-1234|12345678/.test(ml) && w.ops.length === 0, 'measureResv: 탭 · 줄 · 칸 · 메모 수 · 합친 칸 수만 기록(이름 · 메모 글 · 번호 없음) · OPS로 보내지 않음 · 사본 파일 무시');
+{ const w3 = world({ rv: true, rvLegend: true }), u0 = w3.google.length; w3.measureSettle('2026-12-09'); const ml3 = w3.log.join('\n'), u3 = w3.google.slice(u0).map(g => decodeURIComponent(g.url));
+  ok(/플랫폼 색상 탭 있음/.test(ml3) && /색 1개/.test(ml3) && /숫자 칸 1 · 메모 1 · 합친 칸 1 · 색 있는 숫자 칸 1\(색표에 있음 1 · 없음 0/.test(ml3) && /입력 색 ≠ 보이는 색 0/.test(ml3) && !/김가짜|010-1234|AG10001|4111|아고다|100000|FF9900/.test(ml3) && w3.ops.length === 0 && u3.some(u => /backgroundColor/.test(u) && /2026\(본관\)'!L1:/.test(u)), 'measureSettle: 지난달~다음 달 날짜 칸을 값 · 메모 · 칸 색으로 받아 수만 기록(값 · 메모 글 · 이름 · 색표 이름 · 색 값 없음) · OPS로 보내지 않음'); }
+{ const w4 = world({ rv: true }); w4.measureSettle('2026-12-09'); const ml4 = w4.log.join('\n'); ok(/플랫폼 색상 탭 없음/.test(ml4) && /색표에 있음 0 · 없음 1, 색표에 없는 색 1종/.test(ml4), 'measureSettle: 색 탭이 없으면 색 있는 칸은 모두 "색표에 없음"으로 셈'); }
 w = world({ resv: true }); w.measureResv2();
 const m2 = w.log.join('\n'), m2u = w.google.map(g => decodeURIComponent(g.url));
 ok(/③ 두 탭 머리 줄 묶어 1번 \d+ms/.test(m2) && /⑥ 두 탭 −45~\+60일 묶어 1번 \(범위 2개\)/.test(m2) && /⑧/.test(m2) && !/김가짜|010-1234|12345678/.test(m2) && w.ops.length === 0 && m2u.some(u => (u.match(/ranges=/g) || []).length === 2 && /fields=sheets/.test(u)), 'measureResv2: 호출 시간 · 묶어 읽기(범위 여러 개를 1번에) · 다시 읽기 시간만 기록(값 · 메모 글 없음) · OPS로 보내지 않음');

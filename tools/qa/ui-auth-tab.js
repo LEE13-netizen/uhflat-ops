@@ -23,7 +23,7 @@ async function ctxNew(b) {
     if (/auth\/v1\/health/.test(u)) return j({ name: 'GoTrue' });
     if (/rest\/v1\/rpc\/ops_login_cfg/.test(u)) return j({ legacy: false, signup: true });
     if (/rest\/v1\/profiles/.test(u)) return j(/user_id=eq/.test(u) ? [PROF] : []);
-    if (/rest\/v1\/staff_pledges/.test(u)) return j([{ version: 999 }]);   // 보호 서약은 이미 동의한 계정(서약 화면은 ui-pledge가 본다)
+    if (/rest\/v1\/staff_pledges/.test(u)) return r.request().method() === 'POST' ? r.fulfill({ status: 201, headers: { 'access-control-allow-origin': '*' }, body: '' }) : j([{ version: 999 }]);   // 보호 서약 기록 저장(서약 화면 자체는 ui-pledge가 본다)
     if (/rest\/v1\//.test(u)) return j([]);
     return r.abort(); });
   return ctx;
@@ -35,6 +35,8 @@ async function login(page) {
   await page.fill('#gId', 'qa'); for (const d of '123456') await page.click(`.gpad button:has-text("${d}")`);
   await page.waitForTimeout(400); const go = page.locator('#gGo, .gpad button:has-text("확인"), button:has-text("들어가기")').first(); if (await go.count() && await go.isEnabled()) await go.click().catch(() => {});
   await page.waitForTimeout(2500);
+  // 2026-12-17 서약은 로그인마다 뜬다(대표 지시) — 체크 + [동의하고 시작] 1번 뒤 업무 화면
+  if (await page.locator('#gPlChk').count()) { await page.click('.gpl-c'); await page.click('#gPlGo'); await page.waitForTimeout(2500); }
 }
 (async () => {
   const b = await chromium.launch();

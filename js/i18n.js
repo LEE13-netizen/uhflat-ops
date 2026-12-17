@@ -47,6 +47,14 @@
     ["고객 전달", "Returned to guest"], ["폐기", "Discarded"], ["보관", "Stored"], ["발견", "found"],
     ["린넨실 분실물 카트", "Linen-room lost cart"], ["본관 프론트", "Main front desk"], ["신관 프론트", "New-wing front desk"], ["객실 냉장고", "Room fridge"],
     ["큰수건", "Large towel"], ["작은수건", "Small towel"],
+    // [web] 2026-12-17 「린넨 · 세탁」 화면(업무 흐름 명확화 3 · 4 · 5번)
+    ["린넨 · 세탁", "Linen & Laundry"], ["① 린넨실 수 적기", "① Linen room count"], ["린넨실 선반에 지금 있는 수", "On the linen room shelf now"], ["직접 센 값 · 장", "counted by hand · pcs"],
+    ["청소 기록 자동 합계", "Auto total from cleaning records"], ["장 · 오늘 객실에 넣은 수 · 따로 적지 않음", "pcs · put in rooms today · nothing to enter"], ["오늘 아직 청소 기록이 없습니다.", "No cleaning records yet today."],
+    ["키핑이 린넨실 선반을 세어 적으면 모두에게 보입니다. 3시간 넘게 갱신이 없으면 시간이 붉게 보입니다.", "Housekeeping counts the linen room shelf; everyone sees it. Time turns red after 3 hours without update."],
+    ["오늘 아직 안 셈", "Not counted today"], ["바스(장)", "Bath (pcs)"], ["페이스(장)", "Face (pcs)"], ["세탁·건조 중 (예: 203호 바스 10)", "Washing/drying (e.g. rm 203 bath 10)"],
+    ["이 화면: 린넨 · 세탁", "This screen: Linen & Laundry"], ["— 린넨실 수를 세고, 세탁 업체 수와 맞추고, 폐기를 확인하는 곳", "— count the linen room, match the laundry company's numbers, confirm discards"],
+    ["지금 할 일 ▶", "Do now ▶"], ["→ 다음:", "→ Next:"], ["① 수 적기", "① Count"], ["② 세탁 대조", "② Laundry check"], ["③ 폐기 확인", "③ Discard check"], ["업체 명세 올 때", "when the invoice comes"],
+    ["기준 설정", "Standards"], ["기본 수량 · 인실 · 인스펙 항목 — 가끔 · 부서장", "default counts · occupancy · inspection items — occasional · head"], ["끝난 분실물", "Finished lost items"],
     // [web] 2026-12-13 린넨 8품목(web/hk-linen.js ITEMS)
     ["바스 타월", "Bath towel"], ["페이스 타월", "Face towel"], ["매트리스 커버 퀸(침대)", "Mattress cover Queen (bed)"], ["매트리스 커버 퀸(토퍼)", "Mattress cover Queen (topper)"],
     ["매트리스 커버 싱글(침대)", "Mattress cover Single (bed)"], ["매트리스 커버 싱글(토퍼)", "Mattress cover Single (topper)"],

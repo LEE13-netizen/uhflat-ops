@@ -2520,3 +2520,10 @@ body:has(.viewsw) .hstrip .hs-go{display:none}
   :where(#view,#dlg) :where(button,select,input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=range])){min-height:44px}
   .tg{min-height:44px}   /* 체크 칸(18~22px)은 이름표 전체가 누르는 칸 */
 }
+/* 2026-12-17 「린넨 · 세탁」 화면(업무 흐름 명확화 3 · 5번): 순서 줄 · 자동 합계 칸 · 기준 설정 접기 */
+.deskflow .chips small{font-weight:400;color:var(--muted);margin-left:4px}
+.deskflow .dfnow{margin:8px 0 0;display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-weight:700}
+.lnauto{margin-top:12px;padding-top:8px;border-top:1px solid var(--line)}
+.deskset>summary small{font-weight:400}
+.deskset>.card{margin:8px}
+.card.flashed{outline:2px solid var(--accent);outline-offset:2px}

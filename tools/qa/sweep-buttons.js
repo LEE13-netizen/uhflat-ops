@@ -11,6 +11,8 @@
 const pw = require('playwright');
 const fs = require('fs'), path = require('path');
 const { localLibs } = require('./ui-common.js');
+// SWEEP_V3=1 이면 화면 · 창마다 v3(디자인 기준 v2) 빠짐도 본다(tools/qa/v3-rules.js) → out/v3-summary*.md
+const V3 = process.env.SWEEP_V3 === '1' ? require('./v3-rules.js') : null;
 const S = process.env.S, PORT = process.env.QA_PORT || '8765', BASE = `http://127.0.0.1:${PORT}/local.html`;
 const BROWSER = (process.env.QA_BROWSER || 'chromium').toLowerCase();
 // SWEEP_THEME = day(기본) | night — 머리줄 [주간 모드 | 다크 모드] 중 고른 상태로 돈다(opsFrameUi:theme, 이 기기 저장)
@@ -214,7 +216,7 @@ const overflow = page => page.evaluate(() => {
 }).catch(() => []);
 
 async function sweepRole(browser, role) {
-  const t0 = Date.now(), find = [], screens = [];
+  const t0 = Date.now(), find = [], screens = [], v3 = [];
   const add = (type, screen, control, detail) => find.push({ type, screen, control, detail });
   const { ctx, page, ev } = await newPage(browser, role);
   await login(page, role);
@@ -253,6 +255,7 @@ async function sweepRole(browser, role) {
     if (!(await goTab(tab))) { add('noop', scName, 'tab:' + tab, '메뉴 항목을 찾지 못함'); continue; }
     drain();
     for (const o of await overflow(page)) add('overflow', scName, '', o);
+    if (V3) v3.push(Object.assign({ screen: scName }, await V3.audit(page, null)));
     const ctls = (await listControls(page)).filter(c => !SKIP_IDS.has(c.id) && !SKIP_TEXT.test(c.txt) && !(c.sel || '').includes('data-tab'));
     let clicked = 0;
     screens.push({ screen: scName, controls: ctls.length });
@@ -278,6 +281,7 @@ async function sweepRole(browser, role) {
         dialogsDone.add(dlg);
         const dn = scName + ' › ' + dlg;
         for (const o of await overflow(page)) add('overflow', dn, '', o);
+        if (V3) v3.push(Object.assign({ screen: dn }, await V3.audit(page, 'dialog[open]')));
         const inner = (await listControls(page, 'dialog[open]')).filter(x => !SKIP_IDS.has(x.id) && !SKIP_TEXT.test(x.txt));
         const dsc = { screen: dn, controls: inner.length, clicked: 0 }; screens.push(dsc);   // 창 안에서 실제로 누른 수도 셈(표의 '누른 것'에 들어감)
         for (const ic of inner.slice(0, PER_DIALOG)) {
@@ -299,7 +303,43 @@ async function sweepRole(browser, role) {
   await ctx.close();
   // 같은 것 묶기(같은 종류 · 화면 · 버튼 · 내용)
   const uniq = {}; find.forEach(f => { const k = [f.type, f.screen, f.control, f.detail].join('|'); uniq[k] = uniq[k] ? (uniq[k].n++, uniq[k]) : Object.assign({ n: 1 }, f); });
-  return { role: role.key, name: role.name, browser: BROWSER, seconds: Math.round((Date.now() - t0) / 1000), screens, findings: Object.values(uniq) };
+  return { role: role.key, name: role.name, browser: BROWSER, seconds: Math.round((Date.now() - t0) / 1000), screens, findings: Object.values(uniq), v3 };
+}
+
+// v3 빠짐: 직급 밖 화면(로그인 · 정산 4화면)도 한 번씩 본다 — 정산은 상세 등급(?grade=detail, 가짜 자료)
+async function v3Extra(browser, all) {
+  const pages = [['로그인 · 회원가입(gate)', 'gate.html'], ['잠금 화면(부서 고르기)', 'local.html#fo'], ['정산 · DB 명단', 'settle/db.html?grade=detail'], ['정산 · 청소', 'settle/clean.html?grade=detail'], ['정산 · 일일', 'settle/index.html?grade=detail'], ['정산 · 월', 'settle/month.html?grade=detail']];
+  const res = { role: 'pages', name: '직급 밖 화면', screens: [], findings: [], v3: [] };
+  for (const [nm, u, kind] of pages) {
+    for (const mobile of [false, true]) {
+      const ctx = await browser.newContext(mobile ? { ...pw.devices['iPhone 13'], locale: 'ko-KR' } : { viewport: { width: 1366, height: 900 }, locale: 'ko-KR' });
+      await ctx.addInitScript(t => { try { localStorage.setItem('opsFrameUi:theme', t); } catch (e) {} }, THEME);
+      await localLibs(ctx);
+      const page = await ctx.newPage();
+      await page.route(x => !String(x).startsWith('http://127.0.0.1'), r => /cdnjs\.cloudflare\.com\/ajax\/libs\/(xlsx|jszip)\//.test(r.request().url()) ? r.fallback() : r.abort());
+      await page.goto(BASE.replace('local.html', '') + u).catch(() => {}); await page.waitForTimeout(1200);
+      res.v3.push(Object.assign({ screen: nm + (mobile ? ' (휴대폰)' : ' (PC)') }, await V3.audit(page, null)));
+      await ctx.close();
+    }
+  }
+  all.push(res);
+}
+function v3Summary(all) {
+  const cell = s => String(s || '').replace(/\|/g, '/').replace(/\n/g, ' ').slice(0, 80);
+  const rows = []; all.forEach(r => (r.v3 || []).forEach(x => rows.push(Object.assign({ who: r.name }, x))));
+  const pct = x => x.cand ? Math.round(100 * (x.cand - x.bad) / x.cand) : 100;
+  const tot = rows.reduce((a, x) => [a[0] + x.cand, a[1] + x.bad], [0, 0]);
+  const byK = {}; rows.forEach(x => x.items.forEach(i => { byK[i.k] = (byK[i.k] || 0) + 1; }));
+  let md = `# v3 적용 빠짐 표 (${BROWSER} · ${THEME === 'night' ? '다크 모드' : '주간 모드'})\n\n가짜 자료 · 로컬 시험 서버. 도구: tools/qa/sweep-buttons.js + tools/qa/v3-rules.js(규칙 설명은 그 파일 머리). 판정이 아니라 표.\n`;
+  md += `적용률 = 규칙에 걸리지 않은 요소 ÷ 본 요소(글이 있거나 바탕 · 테두리 · 그림자가 있는 보이는 요소).\n\n**전체 ${tot[0] ? Math.round(100 * (tot[0] - tot[1]) / tot[0]) : 100}%** (본 요소 ${tot[0]} · 걸린 요소 ${tot[1]}) · 이유별 ${Object.keys(V3.KO).filter(k => byK[k]).map(k => V3.KO[k] + ' ' + byK[k]).join(' · ')}\n\n`;
+  md += `## 화면별 적용률(낮은 순)\n\n| 직급 | 화면 · 창 | 적용률 | 본 요소 | 걸린 요소 | 많은 이유 |\n|---|---|---|---|---|---|\n`;
+  rows.slice().sort((a, b) => pct(a) - pct(b)).forEach(x => { const c = {}; x.items.forEach(i => { c[i.k] = (c[i.k] || 0) + 1; }); md += `| ${cell(x.who)} | ${cell(x.screen)} | ${pct(x)}% | ${x.cand} | ${x.bad} | ${Object.keys(c).sort((a, b) => c[b] - c[a]).slice(0, 3).map(k => V3.KO[k] + ' ' + c[k]).join(' · ')} |\n`; });
+  md += `\n## 요소 목록(화면 · 이유 · 요소 모양별로 묶음, 많은 순 300줄)\n\n| 직급 | 화면 · 창 | 이유 | 요소 | 예시 글 | 개수 |\n|---|---|---|---|---|---|\n`;
+  const list = []; rows.forEach(x => V3.group(x.items).forEach(g => list.push(Object.assign({ who: x.who, screen: x.screen }, g))));
+  list.sort((a, b) => b.n - a.n).slice(0, 300).forEach(g => { md += `| ${cell(g.who)} | ${cell(g.screen)} | ${V3.KO[g.k]} — ${cell(g.d)} | \`${cell(g.el)}\` | ${cell(g.txt)} | ${g.n} |\n`; });
+  fs.writeFileSync(path.join(OUT, `v3-summary${SFX}.md`), md);
+  fs.writeFileSync(path.join(OUT, `v3${SFX}.json`), JSON.stringify(rows, null, 1));
+  console.log(`[SWEEP] v3 표: ${path.join(OUT, `v3-summary${SFX}.md`)} — 전체 ${tot[0] ? Math.round(100 * (tot[0] - tot[1]) / tot[0]) : 100}%`);
 }
 
 const RANK = { pageerror: 0, http: 1, perm: 2, console: 3, noop: 4, overflow: 5, note: 6 };
@@ -320,7 +360,9 @@ const TYPE_KO = { pageerror: '처리 안 된 예외', console: '콘솔 오류', 
     console.log(`[SWEEP] ${role.key} (${role.name}) — 화면 ${res.screens.length} · 누른 것 ${res.screens.reduce((s, x) => s + (x.clicked || 0), 0)} · ${res.seconds}s · ` + Object.keys(RANK).filter(k => c[k]).map(k => `${TYPE_KO[k]} ${c[k]}`).join(' · '));
     all.push(res);
   }
+  if (V3 && process.env.SWEEP_V3_PAGES !== '0') await v3Extra(browser, all);   // CI는 직급 묶음이 셋이라 첫 묶음에서만
   await browser.close();
+  if (V3) v3Summary(all);
   // 사람이 읽는 표
   const types = Object.keys(RANK).filter(k => k !== 'note');
   let md = `# 전체 자동 점검 결과 (${BROWSER} · ${THEME === 'night' ? '다크 모드' : '주간 모드'})\n\n가짜 자료 · 로컬 시험 서버. 시각 ${TIME}. 도구: tools/qa/sweep-buttons.js\n\n`;

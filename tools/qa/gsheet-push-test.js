@@ -127,7 +127,8 @@ function world(opt) {
   return Object.assign(W, api);
 }
 
-ok(JSON.stringify(man.oauthScopes.slice().sort()) === JSON.stringify(['https://www.googleapis.com/auth/drive', 'https://www.googleapis.com/auth/script.external_request', 'https://www.googleapis.com/auth/script.scriptapp', 'https://www.googleapis.com/auth/spreadsheets']), '구글 권한 4개만(드라이브 · 시트 읽기 · 쓰기(2026-12-11 대표 "그럼 더 큰 권한으로 가자" · 결정 189), 보내기, 실행 예약)');
+ok(JSON.stringify(man.oauthScopes.slice().sort()) === JSON.stringify(['https://www.googleapis.com/auth/documents', 'https://www.googleapis.com/auth/drive', 'https://www.googleapis.com/auth/script.external_request', 'https://www.googleapis.com/auth/script.scriptapp', 'https://www.googleapis.com/auth/spreadsheets']), '구글 권한 5개만(드라이브 · 시트 읽기 · 쓰기(2026-12-11 대표 "그럼 더 큰 권한으로 가자" · 결정 189), 문서 채우기(인보이스, 2026-12-17 결정 260 = 가), 보내기, 실행 예약)');
+ok(man.webapp && man.webapp.executeAs === 'USER_DEPLOYING' && man.webapp.access === 'ANYONE_ANONYMOUS', '웹 앱(인보이스): 회사 계정으로 실행 · 로그인 없이 부름(본문 비밀로 막음 — Invoice.gs doPost)');
 // 넓은 권한 대신 코드에서 막는다(2026-12-11 Ops 5기): 구글에 쓰는 호출(post · patch · put · delete)은 testContacts · testCopy 안에만 있어야 한다.
 //   그 밖의 post는 OPS 서버로 보내는 post_ 하나뿐. 새 쓰기 함수(01:00 만들기 단계 등)를 넣으면 이 목록을 함께 고치며 검토한다.
 { const L = src.split('\n'), bad = [];

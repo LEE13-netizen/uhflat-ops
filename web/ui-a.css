@@ -220,7 +220,7 @@ dialog#dlg[open]{animation:dlgIn var(--dur-in,.32s) var(--ease-out,ease)}
 .dct{font-family:var(--font-ui,inherit)}.dct b,.dct .num{font-family:var(--font-num,inherit)}
 /* [객실 판 | 운영 요약] = 붙은 단추(ui-v2 .seg2와 같은 말) */
 .viewsw{border:0;border-radius:var(--r-ctl,10px);background:var(--fill);padding:2px;gap:2px}
-.viewsw button{border-radius:8px;color:var(--muted);transition:background var(--dur-seg,.25s) var(--ease-out,ease),box-shadow var(--dur-seg,.25s)}
+.viewsw button{border-radius:var(--r-tag,6px);color:var(--muted);transition:background var(--dur-seg,.25s) var(--ease-out,ease),box-shadow var(--dur-seg,.25s)}
 .viewsw button+button{border-left:0}
 .viewsw button[aria-pressed=true]{background:var(--seg-on,var(--card));color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0/.12),0 0 0 .5px rgb(0 0 0/.04)}
 /* 블록 칸 안 ⇄ · ↓ 기호: 기기 기본 글꼴 */
@@ -257,3 +257,18 @@ dialog#dlg[open]{animation:dlgIn var(--dur-in,.32s) var(--ease-out,ease)}
 .dc{font-family:var(--font-ui,inherit)}
 @media (prefers-reduced-motion:reduce){.hvi{transition:none}.hvi:active{transform:none}}
 .hvul li::before{top:15px;margin-top:0}
+
+/* ===== 2026-12-17 v3 화면 묶음 3 — 보관함 · 분실물 · 야간 기록(모양만, 이름 · 순서 · 동작 · 권한 그대로) ===== */
+/* 보관함 줄(.arow — 앞 점 · 고정폭은 이미 v3): 모서리만 카드 14로 */
+.arow.arow{border-radius:var(--r-card,14px)}
+/* 분실물 칸(#lostCard — 자리는 그대로): 줄 왼쪽 굵은 띠 → 얇은 선 · 흰 면 · 앞 점(보관 = 초록, 전달 · 폐기 = 회색, 새 분실물 = 주황), 호수 고정폭 */
+#lostCard .srow{position:relative;border:1px solid var(--hair,var(--line));border-left-width:1px;border-radius:var(--r-card,14px);background:var(--card);box-shadow:var(--shadow-1,none);padding-left:26px;--cd:var(--muted)}
+#lostCard .srow::before{content:"";position:absolute;left:11px;top:18px;width:7px;height:7px;border-radius:50%;background:var(--cd)}
+#lostCard .srow:has(.chip.go){--cd:var(--st-rdy,var(--ok-line))}
+#lostCard .srow.lnew{--cd:var(--st-ing,var(--warn-line));background:color-mix(in srgb,var(--cd) 7%,var(--card))}
+#lostCard .srow .sn{font-family:var(--font-num,inherit);font-variant-numeric:tabular-nums;font-weight:600;letter-spacing:-.01em}
+#lostCard select,#lostCard input:not([type=checkbox]):not([type=radio]):not([type=file]),#lostCard textarea{border-radius:var(--r-ctl,10px)}
+/* 야간 기록: 입력 칸 모서리 10 · 고친 중 띠 = 카드 모서리 · 큰 날짜 = 고정폭 */
+select[id^="nl"],textarea[id^="nl"],input[id^="nl"]:not([type=checkbox]):not([type=radio]):not([type=file]),label.f select[id^="nl"],label.f textarea[id^="nl"],label.f input[id^="nl"]{border-radius:var(--r-ctl,10px)}
+.nl-editing{border-radius:var(--r-ctl,10px)}
+.nl-shift{font-family:var(--font-num,inherit);font-weight:600;letter-spacing:-.02em}

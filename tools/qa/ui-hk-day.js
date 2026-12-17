@@ -145,6 +145,13 @@ const vp = process.env.VP || 'ip', B = process.env.BLD === 'annex' ? 'annex' : '
   await P.locator('#dlg .wkend').click(); await P.waitForTimeout(1000); await noDlg(P);
   const ds1 = await svcDoc(P, S1);
   rec('⑫ 재실 [✔ 청소 완료] 1번 = 완료 + 린넨(수건) + 인스펙(27)', ds1 && ds1.done && ds1.insp && ds1.insp.n === 27 && ds1.done.lnc, JSON.stringify(ds1 && { done: !!ds1.done, insp: ds1.insp && ds1.insp.n }));
+  // ⑫-2 (2026-12-17 Ops 9기 #466) 「청소 X · 끝난 방」 접기: 열면 새 자료로 화면이 다시 그려져도 열린 채
+  const fold = P.locator('#fsView details.fsfold summary');
+  if (await fold.count()) {
+    await fold.first().click(); await P.waitForTimeout(250); await paint(P);
+    rec('⑫-2 「청소 X · 끝난 방」을 열면 화면이 다시 그려져도 열린 채', await P.evaluate(() => !!(document.querySelector('#fsView details.fsfold') || {}).open), '');
+    await P.locator('#fsView details.fsfold summary').first().click(); await P.waitForTimeout(200);
+  } else rec('⑫-2 「청소 X · 끝난 방」 접기 있음', false, '없음');
   rec('⑫ 메이드 화면 오류 없음 · 가로 넘침 없음', errs(log).length === 0 && !(await wide(P)), errs(log).slice(0, 2).join(' | '));
 
   // ⑬ 하우스맨 · 키핑 부서장: 「인스펙 대기」 → O1(시설 업무 남음) = [✔ 인스펙 완료]만 / O2 = [✔ 인스펙 완료 · 입실 가능]
@@ -165,6 +172,12 @@ const vp = process.env.VP || 'ip', B = process.env.BLD === 'annex' ? 'annex' : '
     if (who === '하우스맨') rec(`⑬ 하우스맨: 문제 없는 방 [${g.end}] 1번 → 인스펙 + 입실 가능(결정 223)`, /인스펙 완료 · 입실 가능/.test(g.end) && dd && dd.insp && dd.done, `${g.end} · done=${!!(dd && dd.done)}`);
     else rec(`⑬ 키핑 부서장: 시설 업무 남은 방 [${g.end}] → 인스펙만 · 입실 가능 안 됨`, g.end === '✔ 인스펙 완료' && dd && dd.insp && !dd.done, `${g.end} · done=${!!(dd && dd.done)}`);
   }
+  // ⑬-2 (2026-12-17 Ops 9기 #466) 키핑 부서장 「청소 · 재실」 요약 숫자 [퇴실] → 위 표가 그 방들로 걸러짐(아래 옛 목록으로 멀리 내려가지 않음)
+  { const el = P.locator('[data-svgo="out"]').first();
+    if (await el.count()) { const r0 = await P.evaluate(() => document.querySelectorAll('#ctCard tbody tr, #ctCard .ctr').length); await P.evaluate(() => window.scrollTo(0, 0)); await el.click(); await P.waitForTimeout(1600);
+      const r1 = await P.evaluate(() => document.querySelectorAll('#ctCard tbody tr, #ctCard .ctr').length), top = await P.evaluate(() => { const c = document.getElementById('ctCard'); return c ? Math.round(c.getBoundingClientRect().top) : 9999; });
+      rec('⑬-2 키핑 부서장 요약 [퇴실 n] → 위 표가 퇴실 방만 · 표가 화면 위에 보임', r1 > 0 && r1 < r0 && top > -40 && top < 200, `줄 ${r0}→${r1} · 표 위치 ${top}`); }
+    else rec('⑬-2 키핑 부서장 요약 [퇴실 n] 있음', false, '없음'); }
   rec('⑬ 부서장 · 하우스맨 화면 오류 없음 · 가로 넘침 없음', errs(log).length === 0 && !(await wide(P)), errs(log).slice(0, 2).join(' | '));
 
   // ⑭ 룸메이드 [근무 끝] = 1번에 끝(단순 화면 설계 승인안: 일반 직원에게는 인수인계 창 없음 — 부서장 · 책임 매니저 몫, 부서장 인수인계는 ui-handover)

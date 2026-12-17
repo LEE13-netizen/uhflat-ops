@@ -173,7 +173,7 @@
       ${R} .nm{font-family:Georgia,"Times New Roman",serif;font-size:10pt;font-weight:700}${R} .nm2{font-size:7pt}
       ${R} .s8{font-size:8pt}${R} .s7{font-size:7pt}${R} .s9{font-size:9pt}${R} .s105{font-size:10.5pt}${R} .b{font-weight:700}
       ${R} .gh td{background:#D9D9D9;font-size:9pt}${R} table.wd td.c{text-align:center}
-      ${R} .big{font-weight:700;font-size:10pt}${R} .big p{margin:0;min-height:1.25em}
+      ${R} .big{font-weight:700;font-size:10pt}${R} .big p{margin:0;min-height:1.25em}${R} .big p.tp{display:flex;align-items:baseline}${R} .tp .tc{margin-left:auto}${R} .tp .ta{margin-left:12mm;margin-right:4mm;white-space:nowrap}
       ${R} .note{font-size:8pt}`;
   }
   const ymdS = iso => (/^\d{4}-\d{2}-\d{2}$/.test(iso || "") ? iso.replace(/-/g, "/") : String(iso || ""));
@@ -184,8 +184,8 @@
     const tr = (twH, cells) => `<tr${twH ? ` style="height:${mm(twH)}"` : ""}>${cells}</tr>`;
     const ones = n => td(1).repeat(n), cv = v => ": " + esc(v);
     // 내역 큰 칸(6칸 폭) 안 단락 11개 — Word 순서 그대로(빈 단락 포함), 모두 굵게 10pt
-    const P = ["", `Guest Name : ${esc(D.name)}`, "", `Room Type : ${rl.length || 1} × ${esc(D.type ? "[" + D.type + "]" : "")}`, `Room No. : ${esc(rl.join(", "))}`, "", "", "", "",
-      `Total Amount : ${esc(D.cur + " " + fmt(T, D.cur))}`, ""].map(t => `<p>${t}</p>`).join("");
+    const P = ["", `Guest Name : ${esc(D.name)}`, "", `Room Type : ${rl.length || 1} × ${esc(D.type ? "[" + D.type + "]" : "")}`, `Room No. ${esc(rl.join(", "))}`, "", "", "", "",
+      `<span>Total Amount:</span><span class="tc">${esc(D.cur)}</span><span class="ta">${esc(fmt(T, D.cur))}</span>`, ""].map((t, i) => `<p${i === 9 ? ' class="tp"' : ""}>${t}</p>`).join("");
     return `<div class="pg"><table class="wd"><colgroup>${TW.map(w => `<col style="width:${mm(w)}">`).join("")}</colgroup>
       ${tr(1020, td(3, I.logo ? `<img src="${esc(I.logo)}" alt="">` : "", "logo", 7) + td(7, `<div class="nm">${esc(I.name)}</div>${I.name2 ? `<div class="nm2">${esc(I.name2)}</div>` : ""}`, "mid"))}
       ${tr(176, td(7, "", "s9"))}

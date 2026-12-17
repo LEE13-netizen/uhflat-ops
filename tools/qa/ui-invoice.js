@@ -116,7 +116,7 @@ const FAKE = (o) => {
     const out = await p.evaluate(() => window.__out.slice()), notes = await p.evaluate(() => (window.__g.notes || []).slice());
     const h = out[0] && out[0].h || '';
     rec('② 발행처 템플릿 칸: 둘째 줄 · 부가세 안내 줄이 문서 머리에, Account · Company 기본값이 입력 칸에 미리 채워짐', h.includes('FAKE HOTEL SUBLINE') && h.includes('*FAKE VAT NOTE LINE') && (await p.evaluate(() => [document.querySelector('[data-ik="account"]').value, document.querySelector('[data-ik="company"]').value].join('|'))) === 'FAKE ACCOUNT DEFAULT|FAKE CO' && /FAKE ACCOUNT DEFAULT/.test(h), '');
-    rec('④ 인쇄 문서(Word 양식 모양): 발행처 · 손님 칸 두 열 · 날짜 YYYY/MM/DD · Reference 세 줄 · Total USD 1,234.50 · 책임 문구 · Guest Signature', out.length === 1 && out[0].k === 'pdf' && !/INVOICE/.test(h) && h.includes('FAKE HOTEL TEST') && h.includes(NM[0]) && h.includes(RN[0]) && /Arrival<\/td><td colspan="2">: 2026\/11\/29/.test(h) && /Booking No\./.test(h) && /<p>Guest Name : FAKEGUEST ALPHA<\/p><p><\/p><p>Room Type : 1 × .*<\/p><p>Room No\. : 1215<\/p>/.test(h) && /<p>Total Amount : USD 1,234.50<\/p>/.test(h) && /Guest Signature/.test(h), out.length);
+    rec('④ 인쇄 문서(Word 양식 모양): 발행처 · 손님 칸 두 열 · 날짜 YYYY/MM/DD · Reference 세 줄 · Total USD 1,234.50 · 책임 문구 · Guest Signature', out.length === 1 && out[0].k === 'pdf' && !/INVOICE/.test(h) && h.includes('FAKE HOTEL TEST') && h.includes(NM[0]) && h.includes(RN[0]) && /Arrival<\/td><td colspan="2">: 2026\/11\/29/.test(h) && /Booking No\./.test(h) && /<p>Guest Name : FAKEGUEST ALPHA<\/p><p><\/p><p>Room Type : 1 × .*<\/p><p>Room No\. 1215<\/p>/.test(h) && /<p class="tp"><span>Total Amount:<\/span><span class="tc">USD<\/span><span class="ta">1,234.50<\/span><\/p>/.test(h) && /Guest Signature/.test(h), out.length);
     rec('④ Safari 대비: 인쇄는 누른 그 클릭 처리 안에서 바로(타이머 · 숨긴 iframe 없음)', out[0] && out[0].sync === true && (await p.evaluate(() => document.querySelectorAll('iframe.invprint').length)) === 0, out[0] && out[0].sync);
     rec('④ 인쇄 중 문서 제목 = Invoice_1215_20261129(「PDF로 저장」 파일 이름) · 손님 이름 없음', (await p.evaluate(() => document.title)) === 'Invoice_1215_20261129', await p.evaluate(() => document.title));
     await p.evaluate(() => window.dispatchEvent(new Event('afterprint')));
@@ -147,7 +147,7 @@ const FAKE = (o) => {
     await p.evaluate(() => { window.__inClick = true; document.querySelector('[data-invgo="word"]').click(); window.__inClick = false; }); await p.waitForTimeout(300);
     const w = await p.evaluate(async () => { const o = Object.assign({}, window.__out[window.__out.length - 1]); o.h = window.__blob ? await window.__blob.text() : ''; return o; });
     rec('④ Safari 대비: Word 내려받기 링크를 열린 창 안에서 · 누른 그 클릭 처리 안에서 누름', w && w.inDlg === true && w.sync === true, w && JSON.stringify({ inDlg: w.inDlg, sync: w.sync }));
-    rec('④ Word: .doc · 파일 이름 = Invoice_1215_발행일 · 손님 이름 없음 · 문서에 KRW 150,000', w && w.k === 'word' && /^Invoice_1215_\d{8}\.doc$/.test(w.n) && !w.n.includes('FAKE') && /urn:schemas-microsoft-com:office:word/.test(w.h) && w.h.includes('KRW 150,000'), w && w.n);
+    rec('④ Word: .doc · 파일 이름 = Invoice_1215_발행일 · 손님 이름 없음 · 문서에 KRW 150,000', w && w.k === 'word' && /^Invoice_1215_\d{8}\.doc$/.test(w.n) && !w.n.includes('FAKE') && /urn:schemas-microsoft-com:office:word/.test(w.h) && w.h.includes('<span class="tc">KRW</span><span class="ta">150,000</span>'), w && w.n);
     await p.setViewportSize({ width: 360, height: 780 }); await p.waitForTimeout(200);
     const s3 = await inv(p); rec('⑥ 360: 인보이스 창 안 글이 넘치지 않음', s3.over === 0, s3.over);
     if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT + '/invoice-360.png', fullPage: false });
@@ -183,7 +183,7 @@ const FAKE = (o) => {
     const r = await p.evaluate(() => ({ cap: window.__cap, dl: window.__dl, opt: window.__pdfOpt, img: window.__img, printed: !!window.__printed, left: !!document.getElementById('invPdf'), msg: (document.querySelector('#invDlg .invmsg') || {}).textContent || '', notes: (window.__g.notes || []).slice() }));
     const c0 = (r.cap[0] && r.cap[0].html) || '';
     rec('⑧ PDF: A4 세로 · 왼쪽 10.8mm(여백 10 + Word 표 들여쓰기) · 위 12.7mm에 그림 1장 · 그릴 때만 화면 밖 칸에 두고 지움', r.opt && r.opt.format === 'a4' && r.opt.orientation === 'portrait' && r.img && r.img[1] === 10.8 && r.img[2] === 12.7 && r.cap.length === 1 && r.cap[0].inDoc && !r.left, JSON.stringify({ opt: r.opt, img: r.img && r.img.slice(1, 3), left: r.left }));
-    rec('⑧ PDF 내용 = 로고 · 발행처 · 손님 · KRW 150,000', /<img src="data:image\/png/.test(c0) && c0.includes('FAKE HOTEL PDF') && c0.includes(NM[0]) && c0.includes('KRW 150,000'), '');
+    rec('⑧ PDF 내용 = 로고 · 발행처 · 손님 · KRW 150,000', /<img src="data:image\/png/.test(c0) && c0.includes('FAKE HOTEL PDF') && c0.includes(NM[0]) && c0.includes('<span class="tc">KRW</span><span class="ta">150,000</span>'), '');
     rec('⑧ 파일 1개 내려받기 = Invoice_1215_20261129.pdf(손님 이름 없음) · 열린 창 안 링크 · 인쇄 창 안 열림', r.dl.length === 1 && r.dl[0].n === 'Invoice_1215_20261129.pdf' && r.dl[0].inDlg && !r.printed, JSON.stringify(r.dl));
     rec('⑧ 다음 할 일 한 줄 + 감사 기록 pdf 1줄(손님 값 없음)', /PDF 파일을 받았습니다\(Invoice_1215_20261129\.pdf\)/.test(r.msg) && r.notes.filter(n => n.p.fmt === 'pdf').length === 1 && !JSON.stringify(r.notes).includes(NM[0]), r.msg);
     // 도구를 못 불러오면 [인쇄]로 안내

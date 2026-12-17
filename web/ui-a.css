@@ -111,3 +111,43 @@ dialog{border-radius:var(--r-card);box-shadow:0 18px 48px rgb(0 0 0/.22)}
 .fpsum .fpls{display:none}
 @media (max-width:600px){.fptop .fpsum,.fpsum{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;overflow:visible}.fpsum button{min-width:0;min-height:58px;padding:8px 6px;border-radius:12px;align-items:center}.fpsum .fpll{display:none}.fpsum .fpls{display:inline}.fpsum .fpsl{font-size:11px;gap:4px;white-space:nowrap}.fpsum .fpsl i{width:6px;height:6px}.fpsum b{font-size:24px}}
 @media (prefers-reduced-motion:reduce){.fplamp i,.fpc.chg{animation:none}}
+
+/* ===== 2026-12-17 객실 창 · 확인 창 · 현황판 [블록] v3(테크 + 아이폰, 공통 기준 v2 토큰 위 — Ops 9기 지시, 대표 기준 "딱 보면 바로 오우") =====
+   모양만: 기능 · 칸 · 순서 · 권한 · 성함 규칙 그대로. 색 뜻(154) 그대로 — 퇴실 · 정비 전 빨강 / 투숙 중 청록 / 공실 회색, 글자 함께. 상태 색은 배치도와 같은 --st-*(뒤 값) */
+.bsecs{--fp-out:var(--st-out,var(--hot-line));--fp-stay:var(--st-stay,light-dark(#00727A,hsl(184 42% 52%)));--fp-vac:var(--st-vac,light-dark(#9A9A9E,#7A7A80));--fp-stay-ink:light-dark(#00686F,hsl(184 45% 68%))}
+/* 칸: 왼쪽 띠 · 테두리 대신 면 색 하나 + 오른쪽 위 상태 점 + 고정폭 얇은 숫자(배치도와 같은 말) */
+.bsecs .rt.rt.bs-in,.bsecs .rt.rt.bs-out,.bsecs .rt.rt.bs-free{background-image:none;padding-left:12px;border:1px solid transparent;border-radius:var(--r-ctl,10px);box-shadow:var(--shadow-1,none);transition:transform var(--dur-press,.22s) var(--ease-spring,ease)}
+.bsecs .rt.rt.bs-in{--sc:var(--fp-stay)}.bsecs .rt.rt.bs-out,.bsecs .rt.rt.bs-fix{--sc:var(--fp-out)}.bsecs .rt.rt.bs-free:not(.bs-fix){--sc:var(--fp-vac)}
+.bsecs .rt.rt.bs-in:not(.hot):not(.need),.bsecs .rt.rt.bs-out:not(.hot):not(.need),.bsecs .rt.rt.bs-fix:not(.hot):not(.need){background-color:color-mix(in srgb,var(--sc) 12%,var(--card))}
+.bsecs .rt.rt.bs-free:not(.bs-fix):not(.hot):not(.need){background-color:var(--card);border-color:var(--hair,var(--line))}
+.bsecs .rt.rt.bs-vac{background-image:repeating-linear-gradient(-45deg,transparent 0 7px,var(--fill,var(--soft)) 7px 9px);background-size:auto;background-repeat:repeat}
+/* 오늘 밤 비는 방 빗금은 확인 필요 · 긴급 칸에도 그대로(예전 규칙), 비판매 방(.ns)은 점선 테두리 + 흐림 그대로 */
+.bsecs .rt.rt.ns{border:1px dashed var(--line)}
+.bsecs .rt.rt.bs-in::before,.bsecs .rt.rt.bs-out::before,.bsecs .rt.rt.bs-fix::before{content:"";position:absolute;top:12px;right:12px;width:8px;height:8px;border-radius:50%;background:var(--sc)}
+:root[data-theme=dark] .bsecs .rt.rt.bs-in::before,:root[data-theme=dark] .bsecs .rt.rt.bs-out::before,:root[data-theme=dark] .bsecs .rt.rt.bs-fix::before{box-shadow:0 0 8px var(--sc)}
+.bsecs .rt.rt:active{transform:scale(.97)}
+.bsecs .rt .tn{font-family:var(--font-num,inherit);font-weight:400;font-variant-numeric:tabular-nums;letter-spacing:.01em}
+.bsecs .rt.rt.bs-in .ts .bsw{color:var(--fp-stay-ink)}.bsecs .rt.rt.bs-out .ts .bsw,.bsecs .rt.rt.bs-fix .ts .bsw{color:var(--hot)}
+.bsecs .floor .fl{font-family:var(--font-num,inherit);font-variant-numeric:tabular-nums;font-weight:500;color:var(--muted)}
+.bsec h2{font-weight:700}.bsec h2 .c{font-family:var(--font-num,inherit);font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){.bsecs .rt.rt{transition:none}.bsecs .rt.rt:active{transform:none}}
+
+/* 창(객실 창 · 확인 창 — 모두 #dlg): 둥근 22 · 얇은 유리 테두리 · 떠 있는 그림자 · 뒤는 어둡게 + 살짝 흐림, 제목 줄 = 흐림 머리줄, 칸 제목 = 작은 보조 글자 */
+dialog#dlg{border-radius:var(--r-sheet,22px);background:var(--card);border:1px solid var(--glass-edge,transparent);box-shadow:var(--shadow-float,0 18px 48px rgb(0 0 0/.22))}
+dialog#dlg::backdrop{background:var(--scrim,rgb(0 0 0/.32));-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+#dlg .dlg h3{background:var(--head-glass,var(--card));-webkit-backdrop-filter:saturate(180%) blur(24px);backdrop-filter:saturate(180%) blur(24px);border-bottom:1px solid var(--hair,var(--line));font-weight:700;letter-spacing:-.01em}
+#dlg .dlg>.x{background:var(--fill,var(--soft));color:var(--ink);border-radius:50%}
+#dlg .dlg h4{font-size:13px;font-weight:600;letter-spacing:.02em;color:var(--muted);border-top:1px solid var(--hair,var(--line))}
+#dlg .dlg .card>h4:first-child{border-top:0;padding-top:0;margin-top:0}
+#dlg .dlg h4 .c{font-family:var(--font-num,inherit);font-variant-numeric:tabular-nums}
+#dlg .dlg .card,#dlg .dlg .vipbox,#dlg .dlg .askbox{border:1px solid var(--hair,var(--line));border-radius:var(--r-card,14px);box-shadow:none}
+@keyframes dlgIn{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:none}}
+dialog#dlg[open]{animation:dlgIn var(--dur-in,.32s) var(--ease-out,ease)}
+/* 휴대폰: 아래에서 올라오는 창(찾기 창은 위에 그대로) — 바닥에 붙음 · 위 모서리만 둥글게 */
+@keyframes dlgUp{from{transform:translateY(100%)}to{transform:none}}
+@media (max-width:600px){
+  dialog#dlg:not(:has(.findq)){margin:auto 0 0;width:100vw;max-width:100vw;max-height:92dvh;border-radius:var(--r-sheet,22px) var(--r-sheet,22px) 0 0;border-bottom:0;padding-bottom:env(safe-area-inset-bottom)}
+  dialog#dlg[open]:not(:has(.findq)){animation:dlgUp var(--dur-in,.32s) var(--ease-spring,ease)}
+  #dlg .vipbox input,#dlg .vipbox select{min-height:44px}
+}
+@media (prefers-reduced-motion:reduce){dialog#dlg[open],dialog#dlg[open]:not(:has(.findq)){animation:none}}

@@ -5563,7 +5563,7 @@
     const prevK = fpSeen.get(id); fpSeen.set(id, S.k);
     const cls = ["fpc", "s-" + S.k, prevK && prevK !== S.k && fpSeenDate === st.rdate ? "chg" : "", st.fpK && st.fpK !== S.k ? "dim" : "", hot ? "hot" : "", need ? "need" : "", C.meHK && isMine(id, C.meHK) ? "mine" : "", C.q && no.startsWith(C.q) ? "hit" : ""].filter(Boolean).join(" ");
     const say = [no + "호", S.w, r.type, flag, ts.length ? "열린 업무 " + ts.length + "건" : ""].filter(Boolean).join(", ");
-    return `<button type="button" class="${cls}" style="${pos}" ${C.phone ? `data-fps="${esc(id)}" aria-haspopup="dialog"` : `data-room="${esc(id)}"`} aria-label="${esc(say)}"><span class="fpn">${esc(no)}</span><i class="fpd" aria-hidden="true"></i><span class="fpt"><span>${esc(S.w || "—")}</span>${r.type ? `<span class="fpty">· ${esc(r.type)}</span>` : ""}</span>${nm ? `<span class="fpnm" data-noi18n>${esc(nm)}</span>` : ""}${flag || ts.length ? `<span class="fpf">${flag ? `<b class="${hot ? "hot" : need ? "need" : ""}">${esc(flag)}</b>` : ""}${ts.length ? `<span>업무 ${ts.length}</span>` : ""}</span>` : ""}</button>`;
+    return `<button type="button" class="${cls}" style="${pos}" ${C.phone ? `data-fps="${esc(id)}" aria-haspopup="dialog"` : `data-room="${esc(id)}"`} aria-label="${esc(say)}"><span class="fpn">${esc(no)}</span>${ts.length ? `<b class="fpbdg num" aria-hidden="true">${ts.length}</b>` : ""}<span class="fpt"><i class="fpd" aria-hidden="true"></i><span>${esc(S.w || "—")}</span></span>${nm ? `<span class="fpnm" data-noi18n>${esc(nm)}</span>` : ""}${flag ? `<span class="fpf"><b class="${hot ? "hot" : need ? "need" : ""}">${esc(flag)}</b></span>` : ""}</button>`;
   }
   function fpGrid(b, f, wg, C, rot) {
     const used = r => Object.values(wg.rooms).some(p => p[1] === r);

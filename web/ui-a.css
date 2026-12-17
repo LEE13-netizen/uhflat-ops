@@ -178,3 +178,24 @@ dialog#dlg[open]{animation:dlgIn var(--dur-in,.32s) var(--ease-out,ease)}
 .fpgeo .fpc.nar{padding:6px 4px 6px 6px}.fpgeo .fpc.nar .fpn{font-size:15px;letter-spacing:0}
 .fpgeo .fpc.nar .fpd{top:auto;bottom:8px;right:7px;width:7px;height:7px}
 .fpgeo .fpc.nar .fpt,.fpgeo .fpc.nar .fpnm{font-size:11px}
+
+/* ===== 2026-12-17 배치도 칸 위계(대표 피드백 "Less Interface. More Operation."): ①호수 ②상태(점 + 짧은 글자, 늘 같이) ③성함 ④업무 숫자 배지 =====
+   객실 타입은 칸에서 뺌 → 누르면 나오는 상세(휴대폰 아래 카드 · 객실 창). 글자는 자르지 않는다(잘림 0 — 좁은 칸은 줄바꿈) */
+.fpc .fpt{position:static;display:flex;align-items:center;gap:5px;font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap}
+.fpc .fpt .fpd{position:static;flex:none;width:8px;height:8px;margin:0}
+.fpc .fpn{font-size:22px;font-weight:500}
+.fpc .fpnm{font-size:15px;font-weight:600;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.2}
+.fpc .fpf{font-size:11px}
+.fpc .fpbdg{position:absolute;top:7px;right:7px;min-width:20px;height:20px;padding:0 6px;border-radius:10px;font-size:12px;font-weight:700;line-height:20px;text-align:center;color:var(--card);background:var(--ink)}
+.fpc.hot .fpbdg{background:var(--hot-line)}
+.fpgeo .fpc .fpn{font-size:21px}
+.fpgeo .fpc.nar{padding:6px 5px}.fpgeo .fpc.nar .fpn{font-size:16px}
+.fpgeo .fpc.nar .fpt{font-size:11px;gap:3px;white-space:normal}.fpgeo .fpc.nar .fpt .fpd{width:6px;height:6px}
+.fpgeo .fpc.nar .fpnm{font-size:12px}
+.fpgeo .fpc.nar .fpbdg{top:auto;bottom:5px;right:5px;min-width:16px;height:16px;line-height:16px;padding:0 4px;font-size:10px}
+.fpg.rot .fpc .fpt,.fpg.wide .fpc .fpt{font-size:11px}.fpg.rot .fpc .fpn{font-size:17px}.fpg.wide .fpc .fpn{font-size:16px}
+.fpg.rot .fpc .fpbdg,.fpg.wide .fpc .fpbdg{top:4px;right:4px;min-width:16px;height:16px;line-height:16px;font-size:10px;padding:0 4px}
+/* 공간: 층 영역 사이 여백을 줄이고 그만큼 칸 글자로 */
+.fpw .fpb{padding:8px 0;gap:10px}.fpw .fpscroll{padding:6px}.fpplan h3{margin-bottom:4px}
+.fpgeo .fpc.nar{padding:5px 3px}.fpgeo .fpc.nar .fpt{white-space:nowrap;font-size:10.5px;gap:2px;letter-spacing:-.02em}
+.fpgeo .fpc.nar .fpnm{overflow-wrap:normal;word-break:keep-all}

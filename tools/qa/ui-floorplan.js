@@ -43,6 +43,14 @@ const theme = (page, t) => page.evaluate(t => { localStorage.setItem('opsFrameUi
       rec(tag + ' 실제 도면 좌표대로(두 동) · 벽 실선', g.geo === 2 && g.abs > 20 && g.wall > 20 && parseFloat(g.stroke) >= 1.5, JSON.stringify(g));
       rec(tag + ' 타 운영사 호수 대비 3:1 이상', g.oc >= 3, g.oc.toFixed(2));
     }
+    {   // 2026-12-17 칸 위계(대표 피드백): 호수 · 상태(점 + 글자 늘 같이) · 성함 · 업무 배지, 타입은 칸에서 뺌, 잘림 0
+      const k = await page.evaluate(() => { const C = [...document.querySelectorAll('.fpw .fpc[data-room], .fpw .fpc[data-fps]')].filter(e => e.getBoundingClientRect().width > 0);
+        const cut = C.flatMap(c => [...c.querySelectorAll('.fpn, .fpt, .fpt > span, .fpnm, .fpf')]).filter(e => e.getBoundingClientRect().width > 0 && (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1 || getComputedStyle(e).textOverflow === 'ellipsis')).length;
+        return { n: C.length, cut, type: C.filter(c => c.querySelector('.fpty')).length, pair: C.filter(c => !(c.querySelector('.fpt .fpd') && (c.querySelector('.fpt > span') || {}).textContent)).length,
+          badge: C.filter(c => /열린 업무/.test(c.getAttribute('aria-label') || '') !== !!c.querySelector('.fpbdg')).length }; });
+      rec(tag + ' 칸 위계: 상태 = 점 + 글자 · 타입 없음 · 업무 = 배지', k.n > 0 && k.type === 0 && k.pair === 0 && k.badge === 0, JSON.stringify(k));
+      rec(tag + ' 칸 안 글자 잘림 0', k.cut === 0, '잘림 ' + k.cut);
+    }
     rec(tag + ' 밝기 설정 따름', m.theme === (t === 'day' ? 'light' : 'dark'), m.theme);
     if (mobile) {
       rec(tag + ' 누르는 칸 44 이상 · 칸 안 성함 없음(263)', m.small === 0 && m.names === 0, `작은 칸 ${m.small} · 성함 ${m.names}`);

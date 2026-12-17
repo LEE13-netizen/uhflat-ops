@@ -239,3 +239,21 @@ dialog#dlg[open]{animation:dlgIn var(--dur-in,.32s) var(--ease-out,ease)}
 #dlg .tpsheet select,#dlg .tpsheet input:not([type=checkbox]):not([type=radio]),#tpEditF textarea,#tpEditF select,#tpEditF input:not([type=checkbox]):not([type=radio]),#tpVarF input,#tpVarF textarea,#tpVarF select,#tpImpF select,#tpImpF input:not([type=checkbox]):not([type=radio]){border-radius:var(--r-ctl,10px)}
 .nzr{border-color:var(--hair,var(--line));border-radius:var(--r-card,14px)}
 @media (prefers-reduced-motion:reduce){.tpi,.viewsw button{transition:none}.tpi:active{transform:none}}
+
+/* ===== 2026-12-17 v3 화면 묶음 2 — 인수인계(「인수인계 기록」 · [근무 끝] 창 · 받기 창) — 모양만, 이름 · 순서 · 동작 그대로 ===== */
+/* 남은 일 줄(.hvi · 창 안 .hvul li): 왼쪽 굵은 띠 → 연한 면 + 앞 점(주의 = 경고 색, 다른 부서 · 참고 = 회색), 숫자 고정폭 */
+.hvi,.hvul li{position:relative;border:1px solid var(--hair,var(--line));border-left-width:1px;border-radius:var(--r-ctl,10px);--cd:var(--warn-line,var(--warn));background:color-mix(in srgb,var(--cd) 7%,var(--card));padding-left:26px}
+.hvi::before,.hvul li::before{content:"";position:absolute;left:11px;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;background:var(--cd)}
+.hvi.oth,.hvul li.w{--cd:var(--muted);background:var(--fill);border-color:var(--hair,var(--line))}
+.hvi .c,.hvul li .c,.hvh4 .c{font-family:var(--font-num,inherit);font-variant-numeric:tabular-nums}
+.hvi{transition:transform var(--dur-press,.22s) var(--ease-spring,ease)}.hvi:active{transform:scale(.98)}
+/* 받는 사람 · 받은 인수인계 칸 = 카드 모서리 14, 얇은 선 */
+.hvto{border-radius:var(--r-card,14px);background:var(--fill)}
+.hvin{border-color:var(--hair,var(--line));border-radius:var(--r-card,14px);box-shadow:var(--shadow-1,none)}
+.hvr{border-bottom-color:var(--hair,var(--line))}
+/* 창 안 입력 칸 · 근무 시작 이름 고르기 = 모서리 10 */
+.hvf textarea,.hvf input:not([type=checkbox]):not([type=radio]),.hvf select,#dlg .hvf #hvWhy,#dlg #hvMemo,#hvMemo,#dutyName{border-radius:var(--r-ctl,10px)}
+/* 부서 꼬리표(.dc · .dct): 기기 기본 글꼴(색 · 모양은 그대로) */
+.dc{font-family:var(--font-ui,inherit)}
+@media (prefers-reduced-motion:reduce){.hvi{transition:none}.hvi:active{transform:none}}
+.hvul li::before{top:15px;margin-top:0}

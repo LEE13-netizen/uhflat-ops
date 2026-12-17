@@ -44,7 +44,7 @@ const walk = async (page, dark) => {
 (async () => {
   const b = await chromium.launch();
   for (const [tag, mobile] of [['PC', false], ['휴대폰', true]]) for (const dark of [false, true]) {
-    const { ctx, page, errs } = await gate(b, { mobile });
+    const { ctx, page, errs } = await gate(b, { mobile, motion: 'reduce' });   // 치수는 움직임이 끝난 모양으로 잰다(떠오름 중에는 0.985배라 44가 43.x로 잡힘)
     const o = await walk(page, dark), all = Object.entries(o);
     const bad = all.filter(([, v]) => v.over || v.small.length || v.low.length).map(([k, v]) => `${k} ${v.over ? '넘침 ' : ''}${v.small.join(',')} ${v.low.join(',')}`);
     rec(`${tag} ${dark ? '어둡게' : '밝게'}: 부서 → PIN → 가입 1 · 2단계 — 넘침 0 · 누르는 칸 44 이상 · 글자 대비 4.5 이상`, !bad.length, bad.join(' | ') || '모두 맞음');

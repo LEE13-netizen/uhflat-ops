@@ -99,7 +99,15 @@ async function login(page, role) {
       window.OPS.SB = { from: () => q, rpc: async () => ({ data: null, error: { message: '점검: 서버 없음' } }) };
     }
     const n = document.getElementById('myName'); if (n && !n.value) n.value = a.name || '';
+    // 2026-12-17 local.html에는 로그인 화면(web/auth.js)이 없다 — auth.js가 개인 계정에 만드는 머리줄 [PIN 변경]을 대역으로 두고(누르면 "불렸음"만 셈),
+    //   직원 창 서버 함수(OPS.callFn)는 빈 답. 설정 [내 PIN 바꾸기] · [가입 승인] · [직원 목록]이 "반응 없음"으로 잘못 잡히지 않게(실제 동작은 가짜 로그인 서버로 확인함)
+    if (!window.OPS.callFn) window.OPS.callFn = async () => ({ status: 200, data: { me: { user_id: a.uid, role: a.owner ? 'super_admin' : a.head ? 'dept_admin' : 'staff', dept_id: null, name: a.name }, staff: [], items: [], counts: {}, batches: [] } });
+    if (a.kind === 'personal' && ![...document.querySelectorAll('button')].some(x => x.textContent.trim() === 'PIN 변경')) {
+      const pb = document.createElement('button'); pb.type = 'button'; pb.textContent = 'PIN 변경'; pb.hidden = true; pb.dataset.sweepStub = '1';
+      pb.addEventListener('click', () => (window.__ext || []).push('pin-dialog')); document.body.appendChild(pb);
+    }
   });
+  await page.addScriptTag({ url: BASE.replace(/local\.html$/, '') + 'web/staff.js' }).catch(() => {});   // 직원 창([data-staffopen]) — 업무 화면이 실제로 싣는 파일 그대로
   // 다시 그리기(로그인 정보가 들어간 뒤 화면을 새로 그림)
   await page.evaluate(async () => { const g = window.__guardRole; window.__guardRole = 'MG'; await window.OPS.Store.set('ooo', 'zz-0', { on: false, roomId: 'zz-0', at: Date.now() }); window.__guardRole = g || ''; }).catch(() => {});
   await page.waitForTimeout(500);
@@ -124,6 +132,7 @@ async function login(page, role) {
 const closeAll = page => page.evaluate(() => {
   document.querySelectorAll('dialog[open]').forEach(d => { try { d.close(); } catch (e) {} });
   document.querySelectorAll('.sp-panel.open, #auditPanel.open').forEach(p => p.classList.remove('open'));
+  const sp = document.getElementById('staffPanel'); if (sp && !sp.hidden) { const x = sp.querySelector('[data-sp="close"]'); if (x) x.click(); else sp.hidden = true; }   // 직원 창(web/staff.js)은 dialog가 아님
   const side = document.querySelector('#side.open, aside.open'); if (side) side.classList.remove('open');
 }).catch(() => {});
 
@@ -133,9 +142,10 @@ const sig = page => page.evaluate(() => {
   const chk = [...document.querySelectorAll('input, select, textarea')].map(e => (e.type === 'checkbox' || e.type === 'radio') ? (e.checked ? 1 : 0) : (e.value || '').length + ':' + (e.value || '').slice(0, 20)).join('|');
   const body = document.body.innerText || ''; let h = 0; for (let i = 0; i < body.length; i++) h = (h * 31 + body.charCodeAt(i)) | 0;
   const open = [...document.querySelectorAll('dialog[open], .open, .on, .active, .sel, .cur, .is-on, [aria-checked="true"], [aria-expanded="true"], [aria-pressed="true"], [aria-selected="true"], [aria-current]')].map(e => e.tagName + (e.id || '') + [...e.attributes].filter(a => a.name.startsWith('data-')).map(a => a.name + a.value).join('') + (e.innerText || '').slice(0, 12)).join('|');
-  return { t: body.length + ':' + h, ls, chk, open, h: location.href, ext: (window.__ext || []).length };
+  const sc = Math.round(window.scrollY) + ',' + [...document.querySelectorAll('#view, main, .scroll, dialog[open] .dlg')].map(e => Math.round(e.scrollTop)).join(',');
+  return { t: body.length + ':' + h, sc, ls, chk, open, h: location.href, ext: (window.__ext || []).length };
 }).catch(() => null);
-const same = (a, b) => a && b && a.t === b.t && a.ls === b.ls && a.chk === b.chk && a.open === b.open && a.h === b.h && a.ext === b.ext;
+const same = (a, b) => a && b && a.t === b.t && a.sc === b.sc && a.ls === b.ls && a.chk === b.chk && a.open === b.open && a.h === b.h && a.ext === b.ext;
 
 // 지금 보이는 누를 것 목록(같은 모양은 PER_SIG개까지만 — 객실 판 같은 수백 칸을 줄임)
 const listControls = (page, scope) => page.evaluate(([scope, PER_SIG]) => {
@@ -166,7 +176,11 @@ async function clickCtl(page, c, scope) {
     if (!e) e = [...root.querySelectorAll(c.tag)].find(x => (x.innerText || x.getAttribute('aria-label') || x.title || x.value || '').trim().replace(/\s+/g, ' ').slice(0, 40) === c.txt);
     if (!e) return false;
     if (e.tagName === 'A' && e.target === '_blank') { (window.__ext || []).push('newtab:' + (e.getAttribute('href') || '').slice(0, 60)); return 'ext'; }
-    e.scrollIntoView({ block: 'center' }); e.click(); return true;
+    const tt = document.getElementById('opsToast'); if (tt) { tt.textContent = ''; tt.className = 'opstoast'; }
+    // 브라우저 기본 확인(필수 칸 비움): 말풍선은 화면 글이 아니라 지문에 안 잡힘 → '반응 있음(필수 칸 안내)'으로 셈
+    const f = e.form || e.closest('form');
+    if (f && (e.type === 'submit' || (e.tagName === 'BUTTON' && !e.getAttribute('type'))) && !f.noValidate && !f.checkValidity()) { (window.__ext || []).push('validation'); e.click(); return 'ext'; }
+    e.click(); return true;   // 화면 이동(scrollIntoView)은 하지 않음 — 스크롤도 '반응'으로 세기 때문
   }, [c, scope || '']).catch(() => false);
 }
 

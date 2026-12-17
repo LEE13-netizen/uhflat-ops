@@ -18,7 +18,7 @@ const NAME = ['HongSecretGuest', 'KimSecretGuest'], PHONE = ['010-2345-6789', '0
   const b = await chromium.launch();
   const { ctx, page, log: naLog } = await open(b, { role: 'mg' });
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
-  await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://127.0.0.1:8765' });
+  await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://127.0.0.1:8765' }).catch(() => {});   // WebKit(사파리 엔진)은 이 권한 이름을 모름 — 없어도 시험은 계속
   await page.evaluate(() => localStorage.setItem('opsNA:v1', JSON.stringify({ edition: 'full', name: '시험', exp: Date.now() + 6 * 3600e3 })));
   await page.goto(BASE + 'na/'); await page.waitForTimeout(2500);
   // 가짜 파일 만들기(na/ 화면의 XLSX)

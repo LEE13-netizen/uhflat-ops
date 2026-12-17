@@ -15,11 +15,11 @@ const theme = (page, t) => page.evaluate(t => { localStorage.setItem('opsFrameUi
     await go(page, 'board'); await page.waitForTimeout(500);
     const m = await page.evaluate(() => ({
       fp: !!document.querySelector('.fpw'), pressed: (document.querySelector('[data-bmode="fp"]') || {}).ariaPressed,
-      ours: document.querySelectorAll('.fpw .fpc[data-room]').length, other: document.querySelectorAll('.fpw .fpc.other').length,
+      ours: document.querySelectorAll('.fpw .fpc[data-room], .fpw .fpc[data-fps]').length, other: document.querySelectorAll('.fpw .fpc.other').length,
       ov: document.documentElement.scrollWidth - innerWidth, theme: document.documentElement.dataset.theme,
       names: [...document.querySelectorAll('.fpw .fpnm')].filter(e => e.getBoundingClientRect().width > 0).length,
-      small: [...document.querySelectorAll('.fpw .fpc[data-room], .fpw .fph, .fprule button')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && innerWidth <= 600 && (r.height < 43.5 || r.width < 43.5); }).length,
-      spill: [...document.querySelectorAll('.fpw .fpc[data-room] > *')].filter(e => { const p = e.parentElement.getBoundingClientRect(), r = e.getBoundingClientRect(); return r.width > 0 && (r.right > p.right + 1 || r.bottom > p.bottom + 1); }).length
+      small: [...document.querySelectorAll('.fpw .fpc[data-room], .fpw .fpc[data-fps], .fpw .fph, .fprule button, .fpleg button')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && innerWidth <= 600 && (r.height < 43.5 || r.width < 43.5); }).length,
+      spill: [...document.querySelectorAll('.fpw .fpc:not(.other) > *')].filter(e => { const p = e.parentElement.getBoundingClientRect(), r = e.getBoundingClientRect(); return r.width > 0 && (r.right > p.right + 1 || r.bottom > p.bottom + 1); }).length
     }));
     if (SHOT && mobile) await page.evaluate(() => { const e = document.querySelector('.fpw'); if (e) window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 8); });
     if (SHOT) await page.screenshot({ path: `${SHOT}/fp-${mobile ? 'phone' : 'pc'}-${t}.png`, fullPage: !mobile });
@@ -38,9 +38,28 @@ const theme = (page, t) => page.evaluate(t => { localStorage.setItem('opsFrameUi
       await page.locator(`[data-fpf="${fl}"]`).click(); await page.waitForTimeout(300);
       rec(tag + ' 층 막대로 층 바꿈', await page.locator(`[data-fpf="${fl}"][aria-pressed="true"]`).count() === 1, fl);
     }
-    await page.locator('.fpw .fpc[data-room]').first().click(); await page.waitForTimeout(500);
-    rec(tag + ' 방을 누르면 객실 창', await page.evaluate(() => !!(document.getElementById('dlg') || {}).open));
+    if (mobile) {   // (나) 아래에서 올라오는 카드 → [객실 창 열기]
+      await page.locator('.fpw .fpc[data-fps]').first().click(); await page.waitForTimeout(500);
+      const sh = await page.evaluate(() => { const w = document.getElementById('fpSheet'); if (!w) return null; const r = w.querySelector('.fpsh').getBoundingClientRect(); return { on: w.classList.contains('on'), bottom: Math.round(r.bottom - innerHeight), btns: [...w.querySelectorAll('.fpsha .btn')].map(b => Math.round(b.getBoundingClientRect().height)), focus: document.activeElement && document.activeElement.hasAttribute('data-fpgo') }; });
+      rec(tag + ' 방을 누르면 아래 카드(단추 44 이상 · 포커스 이동)', sh && sh.on && Math.abs(sh.bottom) <= 1 && sh.btns.every(h => h >= 44) && sh.focus, JSON.stringify(sh));
+      if (SHOT) await page.screenshot({ path: `${SHOT}/fp-phone-sheet-${t}.png` });
+      await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+      await page.evaluate(() => window.scrollBy(0, 900)); await page.waitForTimeout(400);
+      const sm = await page.evaluate(() => { const e = document.getElementById('fpTop'); return e && e.classList.contains('small') && Math.abs(e.getBoundingClientRect().top) <= 1; });
+      rec(tag + ' 위로 밀면 머리줄이 작아지고 위에 붙음', sm);
+      if (SHOT) await page.screenshot({ path: `${SHOT}/fp-phone-scrolled-${t}.png` });
+      await page.locator('.fpw .fpc[data-fps]').first().scrollIntoViewIfNeeded(); await page.locator('.fpw .fpc[data-fps]').first().click(); await page.waitForTimeout(500);
+      await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+      rec(tag + ' Esc로 카드 닫힘', await page.evaluate(() => !document.getElementById('fpSheet')));
+      await page.locator('.fpw .fpc[data-fps]').first().click(); await page.waitForTimeout(400);
+      await page.locator('#fpSheet [data-fpgo]').click(); await page.waitForTimeout(500);
+    } else { await page.locator('.fpw .fpc[data-room]').first().click(); await page.waitForTimeout(500); }
+    rec(tag + ' 방을 누르면 객실 창', await page.evaluate(() => !!(document.getElementById('dlg') || {}).open && !document.getElementById('fpSheet')));
     await page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });
+    { const k = await page.locator('.fpleg [data-fpk]').first().getAttribute('data-fpk'); await page.locator(`.fpleg [data-fpk="${k}"]`).click(); await page.waitForTimeout(300);
+      const f = await page.evaluate(k => ({ dim: [...document.querySelectorAll('.fpw .fpc.dim')].every(e => !e.classList.contains('s-' + k)), keep: [...document.querySelectorAll('.fpw .fpc.s-' + k)].every(e => !e.classList.contains('dim')), pressed: document.querySelector(`.fpleg [data-fpk="${k}"]`).getAttribute('aria-pressed') }), k);
+      rec(tag + ' 상태 숫자 누르면 그 상태만 진하게', f.dim && f.keep && f.pressed === 'true', JSON.stringify(f));
+      await page.locator(`.fpleg [data-fpk="${k}"]`).click(); await page.waitForTimeout(300); }
     await page.locator('[data-bmode="grid"]').click(); await page.waitForTimeout(400);
     const g = await page.evaluate(() => ({ rt: document.querySelectorAll('.rt[data-room]').length, fp: !!document.querySelector('.fpw'), mem: localStorage.getItem('opsFrameUi:bmode') }));
     if (SHOT && t === 'day') { if (mobile) await page.evaluate(() => { const e = document.querySelector('.bsecs'); if (e) window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 8); }); await page.screenshot({ path: `${SHOT}/before-${mobile ? 'phone' : 'pc'}-block.png`, fullPage: !mobile }); }

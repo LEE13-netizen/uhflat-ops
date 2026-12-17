@@ -15,7 +15,7 @@ const enter = async page => { const k = page.locator('#lock button:visible').fir
   }
   const ctx = await b.newContext({ viewport: { width: 1366, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
   const seed = JSON.parse(require('fs').readFileSync(process.env.S + '/data/seed.json', 'utf8'));
-  await ctx.addInitScript(s => { ['FO','HK','FM','MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); if (!localStorage.getItem('opsFrame:v1:property')) for (const c in s) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(s[c])); }, seed);
+  await ctx.addInitScript(s => { ['FO','HK','FM','MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); localStorage.getItem('opsFrameUi:bmode') || localStorage.setItem('opsFrameUi:bmode', 'grid'); if (!localStorage.getItem('opsFrame:v1:property')) for (const c in s) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(s[c])); }, seed);
   const page = await ctx.newPage(); await page.clock.install({ time: new Date('2026-12-02T08:00:00+09:00') });
   const errs = []; page.on('pageerror', e => errs.push(e.message)); page.on('dialog', d => d.accept());
   // 12/1에 일을 조금 해 둔다(퇴실 → 청소 → 점검)

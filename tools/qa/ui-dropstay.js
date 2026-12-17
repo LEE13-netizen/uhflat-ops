@@ -15,7 +15,7 @@ const T = '2026-12-02T10:00:00+09:00', D = '2026-12-02';
     const ctx = await b.newContext({ viewport: { width: w, height: h }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
     if (head) await ctx.addInitScript(() => { try { localStorage.setItem('opsFrameUi:staffTestHead', '1'); } catch (e) {} });
     // C.open은 keep 문맥을 받으면 초기화를 하지 않는다 → 폭을 정하려고 같은 초기화를 여기서 한다
-    await ctx.addInitScript(s => { try { ['FO', 'HK', 'FM', 'MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); localStorage.setItem('opsFrameUi:theme', 'day'); } catch (e) {} if (!localStorage.getItem('opsFrame:v1:property')) for (const c in s) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(s[c])); }, JSON.parse(require('fs').readFileSync(C.S + '/data/seed.json', 'utf8')));
+    await ctx.addInitScript(s => { try { ['FO', 'HK', 'FM', 'MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); localStorage.getItem('opsFrameUi:bmode') || localStorage.setItem('opsFrameUi:bmode', 'grid'); localStorage.setItem('opsFrameUi:theme', 'day'); } catch (e) {} if (!localStorage.getItem('opsFrame:v1:property')) for (const c in s) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(s[c])); }, JSON.parse(require('fs').readFileSync(C.S + '/data/seed.json', 'utf8')));
     const r = await C.open(b, { role, time: T, keep: ctx });
     await r.page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); const e = document.querySelector('[data-tab="svc"]'); if (e) e.click(); }); await r.page.waitForTimeout(700);
     return r;

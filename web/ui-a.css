@@ -14,3 +14,58 @@ dialog{border-radius:var(--r-card);box-shadow:0 18px 48px rgb(0 0 0/.22)}
 /* 7번: 휴대폰 객실 창 [레이트 체크아웃] · [우선 준비(이른 입실)] 글자가 단추 밖으로 넘치던 것(전부터 있던 문제, 390px) — 시간 칸 줄을 접게 하고 단추는 글자 폭만큼 */
 .steps2 .lt{flex-wrap:wrap;max-width:100%}
 .steps2 .lt .btn{flex:none;width:auto;max-width:100%;white-space:normal;line-height:1.2}
+
+/* ===== 2026-12-17 현황판 배치도(시안 v3.1 — 대표 결정 262~267 · "v3.1로 진행"): 이 판에만(267 = 가). 밝기는 앱 밝기 설정을 따름(266 = 다 — light-dark 토큰)
+   면 색 칸(테두리 · 띠 없음) · 오른쪽 위 상태 점 · 고정폭 숫자 · 옅은 격자 판 · 점선 복도 · 빗금 코어. 색 뜻(154) 그대로, 글자 함께 */
+.fpw{--fpg:light-dark(rgb(0 0 0/.035),rgb(255 255 255/.04))}
+.fpw .s-out{--sc:var(--hot-line)}.fpw .s-ing{--sc:var(--warn-line)}.fpw .s-rdy{--sc:var(--ok-line)}.fpw .s-stay{--sc:light-dark(#00727A,hsl(184 42% 52%))}.fpw .s-vac,.fpw .s-none{--sc:light-dark(#9A9A9E,#7A7A80)}
+.fpw .num,.fpc .fpn{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+.fpleg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--muted);margin:0 0 10px}
+.fpleg span{display:inline-flex;align-items:center;gap:6px}.fpleg b{color:var(--ink);font-weight:600}
+.fpleg i{width:8px;height:8px;border-radius:50%;background:var(--sc)}.fpleg .oth i{background:none;border:1px dashed var(--muted)}
+.fpb{display:flex;gap:14px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--line)}
+.fpb:first-of-type{border-top:0}
+.fprule{display:flex;flex-direction:column;gap:2px;flex:none;width:112px;max-height:640px;overflow-y:auto}
+.fprule button{display:flex;align-items:center;gap:8px;min-height:32px;padding:0 10px;border:0;border-radius:8px;background:none;color:var(--ink);font:inherit;font-size:13px;cursor:pointer}
+.fprule button[aria-pressed=true]{background:var(--brand);color:var(--on-brand)}
+.fpbar{display:flex;flex:1;height:4px;border-radius:2px;overflow:hidden;background:var(--line)}
+.fpbar span,.fpdots i{background:var(--sc)}
+.fpplan{flex:1;min-width:0}
+.fpplan h3{margin:0 0 8px;font-size:var(--t-sec,18px)}.fpplan h3 .num{color:var(--muted);font-weight:500;margin-left:6px}
+.fpscroll{overflow-x:auto;padding:10px;border-radius:14px;background-color:var(--card);background-image:linear-gradient(var(--fpg) 1px,transparent 1px),linear-gradient(90deg,var(--fpg) 1px,transparent 1px);background-size:24px 24px;border:1px solid var(--line)}
+.fpwings{display:flex;gap:20px;align-items:flex-end;width:max-content}
+.fpcap{margin:0 0 6px;font-size:12px;color:var(--muted)}
+.fpg{display:grid;gap:6px}
+.fpc{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;min-height:68px;padding:8px 10px;border:0;border-radius:10px;text-align:left;font:inherit;color:var(--ink);background:color-mix(in srgb,var(--sc) 12%,var(--card));cursor:pointer;transition:transform .22s cubic-bezier(.3,1.4,.5,1)}
+.fpc:active{transform:scale(.97)}
+.fpc .fpn{font-size:20px;font-weight:400;line-height:1.1;letter-spacing:.01em}
+.fpc .fpd{position:absolute;top:10px;right:10px;width:8px;height:8px;border-radius:50%;background:var(--sc)}
+:root[data-theme=dark] .fpc .fpd{box-shadow:0 0 8px var(--sc)}
+.fpc .fpt{display:flex;gap:4px;max-width:100%;font-size:12px;color:var(--muted);white-space:nowrap}
+.fpc .fpt>span:first-child{flex:none}.fpc .fpty{overflow:hidden;text-overflow:ellipsis}
+.fpc .fpnm{max-width:100%;font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fpc .fpf{display:flex;gap:6px;font-size:11px;color:var(--muted)}.fpc .fpf b{font-weight:700;color:var(--ink)}.fpc .fpf b.hot{color:var(--hot)}.fpc .fpf b.need{color:var(--warn)}
+.fpc.hot{box-shadow:inset 0 0 0 2px var(--hot-line)}.fpc.need:not(.hot){box-shadow:inset 0 0 0 2px var(--warn-line)}
+.fpc.hit{box-shadow:inset 0 0 0 2px var(--ink)}.fpc.mine{outline:2px solid var(--accent);outline-offset:1px}
+.fpc.other{cursor:default;background:none;border:1px dashed var(--line);box-shadow:none}
+.fpc.other .fpn{color:light-dark(#B4B4B8,#5A5A60)}   /* 타 운영사 자리 표시(264) — 누를 수 없는 칸이라 대비 기준 밖 */
+.fpcore{display:flex;align-items:center;justify-content:center;border-radius:8px;font-size:11px;color:var(--muted);background:repeating-linear-gradient(135deg,transparent 0 6px,var(--line) 6px 7px);border:1px solid var(--line)}
+.fpcor{display:flex;align-items:center;justify-content:center;font-size:11px;letter-spacing:.3em;color:var(--muted);border-top:1px dashed var(--line);border-bottom:1px dashed var(--line)}
+.fpcor.v{writing-mode:vertical-rl;border:0;border-left:1px dashed var(--line);border-right:1px dashed var(--line)}
+.fpstray{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px}.fpstray .fpc{width:96px}
+.fpold{margin-left:auto;font-size:12px}.fpold .lnk{font-size:12px}
+.fpw .fpbs{margin-bottom:10px}
+/* 휴대폰(262 = 가): 층 목록 → 누른 층만 펼침, 복도를 세로로 돌린 두 줄, 성함은 방을 누르면(263) */
+.fplist{display:flex;flex-direction:column;gap:6px}
+.fpfl{border-radius:12px;background:var(--card);border:1px solid var(--line);overflow:hidden}
+.fph{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:0 14px;border:0;background:none;color:var(--ink);font:inherit;cursor:pointer}
+.fpdots{display:flex;flex-wrap:wrap;gap:3px;flex:1;min-width:0}.fpdots i{width:7px;height:7px;border-radius:50%}
+.fpx{padding:4px 10px 12px}
+.fpg.rot .fpc{min-height:0;padding:5px 8px;justify-content:center}
+.fpg.rot .fpc .fpn{font-size:17px}.fpg.rot .fpc .fpd{top:8px;right:8px}
+.fpnote{margin:10px 0 0}
+.fpn2{flex:none;font-size:13px;color:var(--muted)}
+.fpg.wide .fpc{padding:7px 8px}.fpg.wide .fpc .fpn{font-size:16px}.fpg.wide .fpc .fpd{top:7px;right:7px;width:7px;height:7px}
+.fpg:not(.rot).wide .fpc .fpn{padding-right:6px}
+@media (max-width:600px){.fpc .fpnm{display:none}.fpc{min-height:44px}.fpold{width:100%;margin-left:0}}
+@media (prefers-reduced-motion:reduce){.fpc{transition:none}.fpc:active{transform:none}}

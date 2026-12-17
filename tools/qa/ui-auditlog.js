@@ -80,7 +80,7 @@ async function boot(b, auth, mode, rows0) {
   await page.evaluate(() => document.getElementById('auditBtn').click()); await page.waitForTimeout(500);
   const v = await page.evaluate(() => ({ n: document.querySelectorAll('#auditPanel .al li').length, txt: document.getElementById('auditPanel').textContent,
     undo: [...document.querySelectorAll('#auditPanel [data-alundo]')].map(x => +x.dataset.alundo) }));
-  rec('② 목록 5줄 · 누가 · 업무 문장(객실 이름 + 동작) · 바뀐 내용', v.n === 5 && /시험룸메이드/.test(v.txt) && /본관 1201호 청소 완료/.test(v.txt) && /청소 완료: 작은 수건 2 · 큰 수건 2 · 침구 1 · 객실청소/.test(v.txt) && /본관 1203호 업무 「수건」 진행 중 → 완료/.test(v.txt), `줄 ${v.n}`);
+  rec('② 목록 5줄 · 누가 · 업무 문장(객실 이름 + 동작) · 바뀐 내용', v.n === 5 && /시험룸메이드/.test(v.txt) && /본관 1201호 청소 완료/.test(v.txt) && /청소 완료: 페이스 타월 2 · 바스 타월 2 · 침구 1 · 객실청소/.test(v.txt) && /본관 1203호 업무 「수건」 진행 중 → 완료/.test(v.txt), `줄 ${v.n}`);
   rec('② 메모는 가린 글(결정 88) · 손님 칸은 "값은 남기지 않음"', /키핑 비고: “가짜비고A” → “가짜비고B \[번호\]”/.test(v.txt) && /예약자명: 바뀜\(값은 남기지 않음\)/.test(v.txt) && /연락처\(주\): 넣음\(값은 남기지 않음\)/.test(v.txt) && !/010-/.test(v.txt), '');
   const raw = v.txt.replace(/예: 1201 또는 본관 1201/, '');
   rec('⑦ 화면에 내부 칸 이름 · JSON 꼴 · 객실 코드가 없음', !/main-\d|annex-\d|\{"|\(없음\)|hkAck|phone1|\bdone\b|\bstatus\b|HK\.text/.test(raw), (raw.match(/main-\d+|annex-\d+|\{"[^ ]*|hkAck|phone1|\bdone\b|\bstatus\b/) || [''])[0]);
@@ -106,7 +106,7 @@ async function boot(b, auth, mode, rows0) {
   let csv = ''; if (dl) { const p = await dl.path(); csv = require('fs').readFileSync(p, 'utf8'); }
   const lines = csv.split('\r\n');
   rec('⑥ CSV: 머리줄(시각 · 누가 · 부서 · 내용 · 동작 · 객실 · 바뀐 칸 전 → 후 · 되돌림) · 5줄 · 손님 값 없음', /시각","누가","부서","내용","동작","객실","바뀐 칸 전 → 후","되돌림"/.test(lines[0] || '') && lines.length === 6 && !/010-|dddd|eeee/.test(csv), `${lines.length - 1}줄 ${dl ? dl.suggestedFilename() : '내려받기 없음'}`);
-  rec('⑦ CSV도 업무 문장 · 한국어 칸 이름 · 객실 이름(내부 코드 없음)', /"본관 1201호 청소 완료 \(린넨 큰2 작2 침구1\)"/.test(csv) && /"본관 1201호"/.test(csv) && /청소 완료: 작은 수건 2/.test(csv) && !/main-\d|\{""|hkAck|phone1/.test(csv), (csv.match(/main-\d+|hkAck|phone1/) || [''])[0]);
+  rec('⑦ CSV도 업무 문장 · 한국어 칸 이름 · 객실 이름(내부 코드 없음)', /"본관 1201호 청소 완료 \(린넨 큰2 작2 침구1\)"/.test(csv) && /"본관 1201호"/.test(csv) && /청소 완료: 페이스 타월 2/.test(csv) && !/main-\d|\{""|hkAck|phone1/.test(csv), (csv.match(/main-\d+|hkAck|phone1/) || [''])[0]);
   // ⑦ 객실 찾기: 호수만 · "본관 1201" · 예전 꼴
   const ask = async (room, q) => { await page.fill('#alF input[name=room]', room); await page.fill('#alF input[name=q]', q || ''); await page.click('#alF button.main'); await page.waitForTimeout(350);
     return page.evaluate(() => ({ p: window.__calls.filter(c => c[0] === 'audit_list').pop()[1].p, n: document.querySelectorAll('#auditPanel .al li').length })); };

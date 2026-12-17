@@ -54,7 +54,7 @@ const logOf = d => (d && d.log || []).map(x => x.what || x.t || x.text || JSON.s
   rec('③ 두 번째 기입: 창에 "이 방 오늘 추가 기입 1번" · 앞에 덧붙음(앞 줄 그대로)', /이 방 오늘 추가 기입 1번/.test(g.t) && d.lnAdd.length === 2 && d.lnAdd[0].pc === 1 && d.lnAdd[1].pc === 2, `${g.t.slice(0, 80)} · ${d.lnAdd.length}`);
 
   await go(page, 'desk'); await page.waitForTimeout(500);
-  const tot = await page.evaluate(() => (document.querySelector('#lnCard .lntot') || {}).textContent || '');
+  const tot = await page.evaluate(() => (document.querySelector('#stockCard .lntot') || {}).textContent || '');
   rec('④ 재고 화면 오늘 객실 투입: 추가 기입 합(퀸 커버 2 · 베개 커버 3) · "추가 기입 2번"', /퀸 커버 2 · 베개 커버 3/.test(tot) && /추가 기입 2번/.test(tot), tot);
 
   const f = await page.evaluate(doc => window.OPS.HkLinen.snapFields([doc], { occ: 1, sale: 1 }).hk, d);

@@ -88,3 +88,149 @@
 }
 
 /* ===== 구역 10번 — 끝 ===== */
+
+/* ===== 구역 11번: 로그인 · 가입 v3 — 시작 =====
+   2026-12-17 대표 결정(Ops 9기 전달): 배치도 시안 v3.1(docs/현황판-배치도-시안-v3.md) 느낌 = 테크(차 화면) + 아이폰을 앱 전체에, "로그인 창부터 · 회원가입 전부".
+   대표 기준 "딱 보면 바로 오우 장난아닌데? — 자동화에 걸맞는 비쥬얼". 섞는 규칙(시안 보강): 바탕 · 숫자 · 선 = 차 화면 / 손에 닿는 것(단추 · 카드 · 움직임) = 아이폰.
+   - 기능 · 칸 · 순서 · 검사 · 문구 · 권한 그대로, DB 변경 없음. 자기 화면 선택자만(.gsp · .gbrand …) — 공통 토큰(web/tokens.css)은 손대지 않음.
+   - 토큰 v2가 나오면 아래 --lg-* 값을 토큰 이름으로 바꾼다(지금은 시안 v3.1 값).
+   - 움직임: 화면이 바뀔 때 0.32초 떠오름 · 누름 0.22초 살짝 눌림 · 상태 점 숨쉬기 — 기기 "움직임 줄이기"면 모두 끔. */
+.gate.gsp{
+  --lg-font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue","Noto Sans KR",system-ui,sans-serif;
+  --lg-num:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue","Noto Sans KR",system-ui,sans-serif;
+  --lg-bg:#F2F2F0;--lg-grid:rgb(0 0 0/.045);--lg-ink:#1D1D1F;--lg-muted:#62626A;
+  --lg-glass:rgb(255 255 255/.68);--lg-glass-edge:rgb(255 255 255/.85);--lg-hair:rgb(0 0 0/.07);
+  --lg-key:rgb(0 0 0/.055);--lg-key-on:rgb(0 0 0/.13);--lg-fill:rgb(0 0 0/.045);
+  --lg-shadow:0 1px 2px rgb(0 0 0/.04),0 24px 56px -20px rgb(0 0 0/.20);
+  --lg-ok:#1E9E5A;--lg-live:#3DDC84;
+  font-family:var(--lg-font);color:var(--lg-ink);background:var(--lg-bg)}
+:root[data-theme=dark] .gate.gsp{
+  --lg-bg:#0A0A0B;--lg-grid:rgb(255 255 255/.04);--lg-ink:#F2F2F3;--lg-muted:#A0A0A8;
+  --lg-glass:rgb(28 28 31/.62);--lg-glass-edge:rgb(255 255 255/.08);--lg-hair:rgb(255 255 255/.08);
+  --lg-key:rgb(255 255 255/.08);--lg-key-on:rgb(255 255 255/.18);--lg-fill:rgb(255 255 255/.06);
+  --lg-shadow:0 1px 0 rgb(255 255 255/.04) inset,0 28px 60px -24px rgb(0 0 0/.8);--lg-ok:#3DDC84}
+
+/* --- 왼쪽: 차 화면(거의 검정 · 도면 격자 · 살아 있는 상태 점) --- */
+.gsp .gbrand{--gb-bg:#0A0A0B;background:radial-gradient(120% 70% at 0% 100%,rgb(61 220 132/.07),transparent 60%),var(--gb-bg)}
+.gsp .gb-fac{border-top:1px solid rgb(255 255 255/.12);border-radius:0;
+  background:linear-gradient(rgb(255 255 255/.055) 1px,transparent 1px) 0 0/32px 32px,linear-gradient(90deg,rgb(255 255 255/.055) 1px,transparent 1px) 0 0/32px 32px,
+    radial-gradient(60% 80% at 50% 110%,rgb(255 255 255/.08),transparent 70%);overflow:hidden}
+.gsp .gb-fac i{height:45%;background:linear-gradient(180deg,transparent,var(--gb-bg))}
+/* 층 3개 도면(장식): 기울여 쌓은 판 · 방 선 · 상태 점이 천천히 깜빡 — 현황판 배치도와 같은 말 */
+.gsp .gplan{position:absolute;inset:0;perspective:1100px;pointer-events:none}
+.gsp .gpl-f{position:absolute;left:50%;top:50%;width:min(88%,420px);overflow:visible;transform-origin:50% 50%;
+  transform:translate(-50%,-50%) translateY(var(--fy)) rotateX(58deg) rotateZ(-32deg);fill:none;stroke:rgb(255 255 255/.26);stroke-width:1}
+.gsp .gpl-f0{--fy:44%;opacity:.4}.gsp .gpl-f1{--fy:8%;opacity:.68}.gsp .gpl-f2{--fy:-28%}
+.gsp .gpl-o{stroke:rgb(255 255 255/.45);fill:rgb(255 255 255/.025)}
+.gsp .gpl-c{stroke-dasharray:4 5;stroke:rgb(255 255 255/.30)}
+.gsp .gpl-k{fill:url(#none);stroke:rgb(255 255 255/.18);stroke-dasharray:2 3}
+.gsp .gpl-f circle{stroke:none;filter:drop-shadow(0 0 4px currentColor)}
+@media(prefers-reduced-motion:no-preference){.gsp .gpl-f circle.bl{animation:gdot 3.6s ease-in-out var(--d) infinite}}
+@keyframes gdot{0%,100%{opacity:1}50%{opacity:.15}}
+/* 지나가는 빛줄(살아 있는 느낌) — 장식, 읽을 글자 없음 */
+.gsp .gb-fac::after{content:"";position:absolute;left:0;right:0;top:-30%;height:30%;background:linear-gradient(180deg,transparent,rgb(61 220 132/.07) 70%,rgb(61 220 132/.18) 99%,transparent);opacity:0}
+@media(prefers-reduced-motion:no-preference){.gsp .gb-fac::after{animation:gscan 7s cubic-bezier(.4,0,.2,1) 1s infinite}}
+@keyframes gscan{0%{top:-30%;opacity:0}12%{opacity:1}80%{opacity:1}100%{top:100%;opacity:0}}
+.gsp .gb-sys{border-top-color:rgb(255 255 255/.10)}
+.gsp .gb-sys dd{font-family:var(--lg-num);font-variant-numeric:tabular-nums;letter-spacing:.04em}
+/* 연결됨 = 초록 점이 은은히 빛나며 숨쉼(시안 v3 "● 예약표 반영 3분 전 · 연동 정상"과 같은 표시, 로그인 전이라 서버 상태만) */
+.gsp .gsys[data-st=ok] .gsys-d{background:#3DDC84;border-color:#3DDC84;box-shadow:0 0 0 3px rgb(61 220 132/.18),0 0 12px rgb(61 220 132/.7)}
+.gsp .gsys[data-st=ok] b{color:#E9FBEF}
+@media(prefers-reduced-motion:no-preference){.gsp .gsys[data-st=ok] .gsys-d{animation:glive 2.4s ease-in-out infinite}}
+@keyframes glive{50%{box-shadow:0 0 0 6px rgb(61 220 132/0),0 0 4px rgb(61 220 132/.4)}}
+
+/* --- 오른쪽: 넓은 여백 · 옅은 격자 위에 흐림 유리 카드 --- */
+.gsp .gmain{position:relative;background:radial-gradient(70% 55% at 50% 0%,rgb(255 255 255/.9),transparent 70%),linear-gradient(var(--lg-grid) 1px,transparent 1px) 0 0/32px 32px,linear-gradient(90deg,var(--lg-grid) 1px,transparent 1px) 0 0/32px 32px,var(--lg-bg)}
+:root[data-theme=dark] .gsp .gmain{background:radial-gradient(70% 55% at 50% 0%,rgb(255 255 255/.05),transparent 70%),linear-gradient(var(--lg-grid) 1px,transparent 1px) 0 0/32px 32px,linear-gradient(90deg,var(--lg-grid) 1px,transparent 1px) 0 0/32px 32px,var(--lg-bg)}
+.gsp .gbox{gap:16px;color:var(--lg-ink)}
+.gsp .gmain{padding:24px}
+.gsp .gbox:not(.gwide){gap:10px;padding:22px 28px 18px;border-radius:24px;background:var(--lg-glass);border:1px solid var(--lg-glass-edge);box-shadow:var(--lg-shadow);
+  -webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%)}
+/* 큰 얇은 시각 하나 + 작은 날짜 */
+.gsp .ghead{gap:10px 12px}
+.gsp .ghead .gclock{flex-basis:100%;display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--lg-ink)}
+.gsp .gclock b{font:200 76px/.95 var(--lg-num);letter-spacing:-.045em;font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+.gsp .gclock span{font:500 14px/1.2 var(--lg-font);color:var(--lg-muted);letter-spacing:.01em}
+.gsp .gclock .gsep{display:none}   /* " · "는 글자로만 남김(읽기 프로그램 · 시험은 "10:46 · 12월 17일 (목)" 그대로) */
+.gsp .gbox:not(.gwide) .ghead{justify-content:space-between;width:100%}
+.gsp .gbox:not(.gwide) .ghead .gclock{flex:1 1 auto;flex-direction:row;align-items:baseline;justify-content:flex-start;gap:10px}
+.gsp .gform{display:grid;gap:12px}
+.gsp .gbox:not(.gwide) .gclock b{font-size:34px}
+.gsp .genv{border-radius:999px;padding:4px 12px;font:600 12px var(--lg-font)}
+.gsp .glang{min-height:44px;min-width:56px;border:0;border-radius:999px;background:var(--lg-fill);color:var(--lg-ink);font:600 14px var(--lg-font);transition:transform .22s cubic-bezier(.2,.8,.2,1),background .2s}
+.gsp .glang:active{transform:scale(.95);background:var(--lg-key-on)}
+.gsp .lkq{font:600 20px/1.3 var(--lg-font);letter-spacing:-.02em;color:var(--lg-ink)}
+
+/* 부서 4칸 = 유리 판(아이콘 색은 부서 색 그대로 — 뜻 유지) */
+.gsp .lkd{gap:12px}
+.gsp .lkd button{border:1px solid var(--lg-glass-edge);border-radius:20px;background:var(--lg-glass);box-shadow:var(--lg-shadow);color:var(--lg-ink);
+  -webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);
+  transition:transform .22s cubic-bezier(.2,.8,.2,1),box-shadow .22s,border-color .22s}
+.gsp .lkd button:hover,.gsp .lkd button:focus-visible{border-color:var(--lg-hair);box-shadow:0 0 0 2px var(--lg-ink),var(--lg-shadow);transform:translateY(-2px)}
+.gsp .lkd button:active{transform:scale(.97)}
+.gsp .lkd .ic,.gsp .gdh .ic{border-radius:16px;box-shadow:inset 0 0 0 1px rgb(255 255 255/.16),0 6px 16px -6px rgb(0 0 0/.35)}
+.gsp .lkd button b{font:600 22px/1.2 var(--lg-font);letter-spacing:-.02em}
+.gsp .lkd button small{font:500 12px/1.3 var(--lg-font);letter-spacing:.12em;text-transform:uppercase;color:var(--lg-muted)}
+.gsp .gfoot{font-size:13px;color:var(--lg-muted)}
+.gsp .gowner{min-height:44px;padding:0 14px;border-radius:999px;background:var(--lg-fill);color:var(--lg-muted);opacity:1;text-decoration:none;font:500 12.5px var(--lg-font);letter-spacing:.06em}
+.gsp .gowner:hover,.gsp .gowner:focus-visible{color:var(--lg-ink);text-decoration:none;background:var(--lg-key-on)}
+
+/* 부서 머리 · 되돌아가기 · 이름 칸 */
+.gsp .gdh b{font:600 22px var(--lg-font);letter-spacing:-.02em}
+.gsp .gdh small{font:500 12px var(--lg-font);letter-spacing:.12em;text-transform:uppercase;color:var(--lg-muted)}
+.gsp .gdh .ic{width:44px;height:44px;border-radius:13px}
+.gsp .gback{min-height:44px;color:var(--lg-muted);font:500 14px var(--lg-font);text-decoration:none}
+.gsp .gback:hover,.gsp .gback:focus-visible{color:var(--lg-ink)}
+.gsp .gid{color:var(--lg-muted);font:500 12px var(--lg-font);letter-spacing:.02em}
+.gsp .gid input{height:52px;border:1px solid transparent;border-radius:14px;background:var(--lg-fill);color:var(--lg-ink);font:500 19px var(--lg-font);letter-spacing:0;transition:box-shadow .2s,background .2s}
+.gsp .gid input::placeholder{color:var(--lg-muted);opacity:.8}
+.gsp .gid input:focus{outline:0;background:var(--card);border-color:var(--lg-ink);box-shadow:0 0 0 4px var(--lg-fill)}
+.gsp .gmsg{font:500 14px/1.45 var(--lg-font);color:var(--lg-muted)}
+.gsp .gmsg.err{color:var(--hot)}
+
+/* PIN: 작은 점 · 아이폰 잠금 화면 같은 둥근 숫자 키(테두리 없음, 얇은 숫자) */
+.gsp .gdots{gap:18px;height:14px;padding:10px 16px}
+.gsp .gdots i{width:13px;height:13px;border:1.5px solid var(--lg-ink);transition:background .15s,transform .15s}
+.gsp .gdots i.on{background:var(--lg-ink);transform:scale(1.08)}
+.gsp .gpad{grid-template-columns:repeat(3,72px);gap:12px 22px}
+.gsp .gpad button{height:72px;border:0;background:var(--lg-key);color:var(--lg-ink);font:300 32px/1 var(--lg-num);font-variant-numeric:tabular-nums;
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);transition:transform .22s cubic-bezier(.2,.8,.2,1),background .12s}
+.gsp .gpad button:active{background:var(--lg-key-on);transform:scale(.94)}
+.gsp .gpad button.sm{background:transparent;border:0;-webkit-backdrop-filter:none;backdrop-filter:none;font:500 15px var(--lg-font);color:var(--lg-muted)}
+.gsp .gpad button.sm:active{background:var(--lg-fill)}
+
+/* 가입: 단계 표시 · 붙은 선택 단추(본관 | 신관) · 주 단추 하나 */
+.gsp .gsuh{font:600 18px var(--lg-font);letter-spacing:-.01em}
+.gsp .gsuh span{font:500 13px var(--lg-num);font-variant-numeric:tabular-nums;color:var(--lg-muted);padding:3px 10px;border-radius:999px;background:var(--lg-fill)}
+.gsp .gsubs{gap:0;padding:3px;border-radius:12px;background:var(--lg-fill)}
+.gsp .gsubb{min-height:44px;border:0;border-radius:9px;background:transparent;color:var(--lg-ink);font:600 15px var(--lg-font);transition:background .25s,box-shadow .25s}
+.gsp .gsubb[aria-pressed=true]{background:var(--card);color:var(--lg-ink);box-shadow:0 1px 3px rgb(0 0 0/.12),0 0 0 .5px rgb(0 0 0/.04)}
+:root[data-theme=dark] .gsp .gsubb[aria-pressed=true]{background:#3A3A3E;color:#F2F2F3}
+.gsp .gnext{height:52px;border-radius:14px;background:var(--brand);color:var(--on-brand);font:600 17px var(--lg-font);transition:transform .22s cubic-bezier(.2,.8,.2,1)}
+.gsp .gnext:active{transform:scale(.97)}
+.gsp .gsignup{min-height:48px;border:1px solid var(--lg-hair);border-style:solid;border-radius:14px;background:transparent;color:var(--lg-ink);font:500 15px var(--lg-font)}
+.gsp .gsignup b{color:var(--lg-ink);font-weight:700}
+.gsp .gsignup:hover{border-color:var(--lg-ink)}
+.gsp .gdone{border-left:0;border-radius:16px;background:var(--ok-bg);box-shadow:inset 0 0 0 1px rgb(36 121 83/.18)}
+.gsp .gdone b{display:flex;align-items:center;gap:8px}
+.gsp .gdone b::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--lg-ok);box-shadow:0 0 10px var(--lg-ok)}
+
+/* 화면이 바뀔 때만: 0.32초 아래에서 떠오름(아이폰 시트처럼) */
+@media(prefers-reduced-motion:no-preference){
+  .gsp .gbox.gin{animation:gin .32s cubic-bezier(.2,.8,.2,1) both}
+  .gsp .gbox.gwide.gin .lkd button{animation:gin .32s cubic-bezier(.2,.8,.2,1) both}
+  .gsp .gbox.gwide.gin .lkd button:nth-child(2){animation-delay:.04s}.gsp .gbox.gwide.gin .lkd button:nth-child(3){animation-delay:.08s}.gsp .gbox.gwide.gin .lkd button:nth-child(4){animation-delay:.12s}
+}
+@keyframes gin{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:none}}
+
+/* 휴대폰: 위 검정 띠는 짧게, 시각은 띠 아래 크게 → 카드는 화면 폭(여백 16) */
+@media(max-width:860px){
+  .gsp .gmain{padding:16px 16px 28px}
+  .gsp .gbox:not(.gwide){padding:18px 16px 16px;border-radius:22px;gap:12px}
+  .gsp .gclock b{font-size:56px}
+  .gsp .gbox:not(.gwide) .ghead .gclock{display:none}   /* PIN 화면은 키패드가 첫 화면 안에 들어오게 시각을 뺌(위 띠에 상태가 있음) */
+  .gsp .gbox:not(.gwide) .ghead{justify-content:flex-end}
+  .gsp .lkd button{border-radius:18px}
+}
+@media(max-width:380px){.gsp .gpad{grid-template-columns:repeat(3,68px);gap:10px 18px}.gsp .gpad button{height:68px}}
+/* ===== 구역 11번 — 끝 ===== */

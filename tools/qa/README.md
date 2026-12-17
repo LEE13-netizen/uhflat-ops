@@ -85,3 +85,10 @@
 3. `$S/site/local.html` — `index.html`에서 `web/auth.js`·Supabase를 빼고 `js/*.js`를 직접 불러온 페이지(로컬 1인 모드). `body`의 `gated` 클래스를 빼고 `#gate`를 숨긴다. `js`, `web`은 저장소로 심볼릭 링크
 4. `$S/site`에서 `python3 -m http.server 8765 --bind 127.0.0.1` — 다 쓰면 반드시 끈다. 남겨 두면 `run-all.sh`가 "실패: 8765 포트 …"로 멈춘다(끄기: `pkill -f 'http.server 8765'`)
 5. `S=$S node ui-scen.js` (일부만: `ONLY='^(A|B)'`)
+
+## 전체 자동 점검(2026-12-17 대표 지시)
+- `bash tools/qa/run-all.sh --sweep` — 직급 9개(프론트 직원 · 프론트 부서장 · 책임 매니저 · 키핑 메이드 · 하우스맨 · 키핑 부서장 · 시설 · OWNER · 공용 PIN)로 가짜 로그인해 메뉴 화면과 처음 여는 창의 버튼을 모두 눌러 본다(`tools/qa/sweep-buttons.js`).
+- 결과는 판정이 아니라 표: `tools/qa/out/sweep-<직급>.json` · `tools/qa/out/sweep-summary.md`(종류별 수 + 먼저 볼 20개) · 서버 규칙에 걸린 저장 `sweep-guard*.txt`.
+- 잡는 것: 처리 안 된 예외 · 콘솔 오류 · 실패한 요청 · 눌러도 반응 없음 · 넘침 · 직급별 기대표(`RULES`)와 다른 버튼. 바깥(구글 · 인쇄 · 내려받기 · 새 창 · 복사 · 푸시)은 가로채 "불렸는지"만 센다.
+- 고르기: `SWEEP_ROLES=fo_staff,owner` · `SWEEP_TABS=work` · `SWEEP_BUDGET=240`(직급당 초). Safari 엔진: `QA_BROWSER=webkit`(화면 시험도 같은 방법 — `tools/qa/browser-pick.js`).
+- GitHub: run-all 작업의 「전체 자동 점검」 줄(chromium · webkit × 직급 3묶음). 합치기 판정에는 들어가지 않는다.

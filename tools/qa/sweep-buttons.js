@@ -1,0 +1,289 @@
+// qa:skip 전체 자동 점검 도구(시험 판정이 아님 — 찾은 것을 표로 남김). 사용: bash tools/qa/run-all.sh --sweep
+// 2026-12-17 대표 지시(Ops 9기 전달, 원문 "진행해줘"): 사람이 버튼을 하나씩 눌러 보지 않아도 되게, 직급마다 갈 수 있는 화면을 열고
+//   보이는 버튼 · 링크를 차례로 모두 눌러 본다. 가짜 자료(로컬 시험 서버 · seed)만 쓴다 — 운영 DB · 실제 손님 값 없음, DB 변경 없음.
+// 잡는 것(종류 = type):
+//   pageerror(처리 안 된 예외) · console(콘솔 오류) · http(실패한 요청 4xx/5xx · 끊김) · noop(눌러도 화면 · 창 · 저장 · 요청 변화 0)
+//   overflow(칸 밖으로 넘친 글 · 화면 밖으로 나간 요소 · 가로 스크롤) · perm(직급별 기대표와 다르게 보이는 버튼)
+// 밖으로 나가는 것(구글 · 인쇄 · 내려받기 · 새 창 · 복사 · 푸시 권한)은 가로채서 "불렸는지"만 센다(ext). 실제로 나가지 않는다.
+// 환경 변수: S = run-all 작업 폴더(seed.json) · QA_PORT(기본 8765) · QA_BROWSER = chromium | webkit
+//   SWEEP_ROLES = 쉼표로 고른 직급 key(기본 전부) · SWEEP_BUDGET = 직급당 초(기본 240) · SWEEP_OUT = 결과 폴더(기본 tools/qa/out)
+//   SWEEP_STRICT=1 이면 찾은 것(perm · pageerror · http)이 있을 때 종료 코드 1(기본은 늘 0 — 첫 단계는 표만 만든다)
+const pw = require('playwright');
+const fs = require('fs'), path = require('path');
+const { localLibs } = require('./ui-common.js');
+const S = process.env.S, PORT = process.env.QA_PORT || '8765', BASE = `http://127.0.0.1:${PORT}/local.html`;
+const BROWSER = (process.env.QA_BROWSER || 'chromium').toLowerCase();
+const BUDGET = Number(process.env.SWEEP_BUDGET || 240) * 1000;
+const OUT = process.env.SWEEP_OUT || path.join(__dirname, 'out');
+const seed = JSON.parse(fs.readFileSync(S + '/data/seed.json', 'utf8'));
+const TIME = '2026-12-02T10:00:00+09:00';
+const PER_SIG = 3, PER_SCREEN = 45, PER_DIALOG = 14, MAX_DIALOGS = 20;
+
+// ---------- 직급(가짜 계정) ----------
+// 관리 부서: 지금 코드(web/auth.js)는 OWNER가 아닌 관리(MG) 계정을 프론트로 바꿔 넣는다 → 프론트 부서장과 같은 화면이라 따로 돌리지 않음(표에 적음)
+const ROLES = [
+  { key: 'fo_staff', name: '프론트 직원', hash: 'fo', auth: { dept: 'FO', role: 'staff' } },
+  { key: 'fo_head', name: '프론트 부서장', hash: 'fo', auth: { dept: 'FO', role: 'dept_admin', head: true, admin: true } },
+  { key: 'fo_lead', name: '책임 매니저(프론트)', hash: 'fo', auth: { dept: 'FO', role: 'staff', lead: true } },
+  { key: 'hk_maid', name: '키핑 메이드', hash: 'hk', mobile: true, auth: { dept: 'HK', role: 'staff', title: '룸메이드', homeB: 'main', hbKnown: true } },
+  { key: 'hk_houseman', name: '하우스맨', hash: 'hk', mobile: true, auth: { dept: 'HK', role: 'staff', title: '하우스맨', homeB: 'main', hbKnown: true } },
+  { key: 'hk_head', name: '키핑 부서장', hash: 'hk', auth: { dept: 'HK', role: 'dept_admin', head: true, admin: true, homeB: 'main', hbKnown: true } },
+  { key: 'fm', name: '시설 직원', hash: 'fm', mobile: true, auth: { dept: 'FM', role: 'staff' } },
+  { key: 'owner', name: 'SYSTEM OWNER', hash: 'mg', auth: { dept: 'MG', role: 'super_admin', owner: true, admin: true, allowed: ['FO', 'HK', 'FM', 'MG'] } },
+  { key: 'shared_fo', name: '공용 PIN(프론트)', hash: 'fo', auth: { kind: 'legacy', dept: 'FO', label: '프론트 공용' } }
+];
+// ---------- 직급별 기대표(대표 결정 근거가 CLAUDE.md에 있는 것만) ----------
+//   see = 이 직급에게 보여야 하는지(true/false). 보이는데 false면 "권한 밖 노출", 안 보이는데 true면 "있어야 할 버튼 없음"
+const HEADS = ['fo_head', 'hk_head', 'owner'];
+const RULES = [
+  { id: '#settleMonthLink', what: '월 정산(결정 76 · 82: OWNER · 책임 매니저 · 프론트/관리 부서장만)', see: r => ['owner', 'fo_head', 'fo_lead'].includes(r) },
+  { id: '#settleDbLink', what: 'DB 명단(결정 76 · 82: 프론트 직원 개인 계정 · 키핑/시설 제외)', see: r => /^fo_|^owner$/.test(r), only: 'hide' },
+  { id: '#settleLink', what: '일일 정산(결정 76 · 82: 키핑 · 시설 제외)', see: r => !/^hk_|^fm$/.test(r), only: 'hide' },
+  { id: '#settleCleanLink', what: '청소 정산(결정 76 · 82: 키핑 · 시설 제외 — 키핑 부서장은 「청소 · 세탁 정산」 따로)', see: r => !/^hk_maid$|^hk_houseman$|^fm$/.test(r), only: 'hide' },
+  { id: '#auditBtn', what: '감사 로그(결정 139: OWNER · 부서장만, 책임 매니저 · 일반 직원 · 공용 PIN 못 봄)', see: r => HEADS.includes(r), only: 'hide' },
+  { tab: 'naudit', what: '월정산 · 특이사항 메뉴(결정 76: 월 정산 범위)', see: r => ['owner', 'fo_head', 'fo_lead'].includes(r), only: 'hide' }
+];
+// 누르지 않는 것: 화면을 잠그거나(로그인 끊김) 언어 · 글자 크기처럼 이후 모든 화면을 바꾸는 것은 따로 한 번만 누르고 되돌린다
+const SKIP_IDS = new Set(['lockBtn', 'menuBtn', 'sideX', 'dlgX']);
+const SKIP_TEXT = /로그아웃|잠그기|화면 잠금|계정 바꾸기/;
+
+
+async function newPage(browser, role) {
+  const ctx = await browser.newContext(role.mobile ? { ...pw.devices['iPhone 13'], locale: 'ko-KR', timezoneId: 'Asia/Seoul' } : { viewport: { width: 1366, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul', acceptDownloads: true });
+  await ctx.addInitScript(([s, auth]) => {
+    try { ['FO', 'HK', 'FM', 'MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); } catch (e) {}
+    try { if (!localStorage.getItem('opsFrame:v1:property')) for (const c in s) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(s[c])); } catch (e) {}
+    // 밖으로 나가는 것 가로채기(불렸는지만 셈)
+    window.__ext = [];
+    const ext = (k, v) => window.__ext.push(k + (v ? ':' + String(v).slice(0, 60) : ''));
+    window.open = (u) => { ext('open', u); return null; };
+    window.print = () => ext('print');
+    try { Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => ext('clipboard', (t || '').length), readText: async () => '' }, configurable: true }); } catch (e) {}
+    try { document.execCommand = (c) => { ext('execCommand', c); return true; }; } catch (e) {}
+    try { if (window.Notification) window.Notification.requestPermission = async () => { ext('push'); return 'denied'; }; } catch (e) {}
+    window.__sweepAuth = auth;
+  }, [seed, Object.assign({ kind: 'personal', uid: 'u-sweep', name: '점검계정', owner: false, head: false, lead: false, admin: false, lock() { window.__locked = 1; } }, role.auth, { allowed: role.auth.allowed || [role.auth.dept] })]);
+  await localLibs(ctx);
+  const page = await ctx.newPage();
+  await page.clock.install({ time: new Date(TIME) });
+  const ev = { errs: [], http: [], req: 0, ext: [] };
+  page.on('console', m => { if (m.type() === 'error') ev.errs.push({ k: 'console', t: m.text().slice(0, 220) }); });
+  page.on('pageerror', e => ev.errs.push({ k: 'pageerror', t: (e.message || String(e)).slice(0, 220) }));
+  page.on('dialog', d => { ev.ext.push('dialog:' + d.type()); d.accept().catch(() => {}); });
+  page.on('download', d => { ev.ext.push('download:' + d.suggestedFilename()); d.cancel().catch(() => {}); });
+  page.on('request', () => { ev.req++; });
+  page.on('requestfailed', r => { const u = r.url(); if (u.startsWith('http://127.0.0.1')) ev.http.push({ u: u.replace(/^https?:\/\/[^/]+/, '').slice(0, 120), s: 'failed ' + ((r.failure() || {}).errorText || '') }); });
+  page.on('response', r => { const u = r.url(); if (r.status() >= 400 && u.startsWith('http://127.0.0.1')) ev.http.push({ u: u.replace(/^https?:\/\/[^/]+/, '').slice(0, 120), s: r.status() }); });
+  // 바깥 주소(구글 · 글꼴 · CDN 등)는 나가지 않고 기록만
+  await page.route(u => !String(u).startsWith('http://127.0.0.1'), route => { ev.ext.push('net:' + route.request().url().replace(/^https?:\/\//, '').slice(0, 60)); return route.abort(); });
+  return { ctx, page, ev };
+}
+
+async function login(page, role) {
+  await page.goto(BASE + '#' + role.hash); await page.waitForTimeout(500);
+  const NAME = { fo: '프론트', hk: '키핑', fm: '시설', mg: '관리자' }[role.hash];
+  const pick = page.locator('#lock button:visible', { hasText: NAME }).first();
+  if (await pick.count()) { await pick.click().catch(() => {}); await page.waitForTimeout(300); }
+  await page.evaluate(() => {
+    const a = Object.assign({}, window.__sweepAuth); a.lock = () => { window.__locked = 1; };
+    window.OPS.Auth = a;
+    if (!window.OPS.SB) {
+      const q = { select() { return q; }, eq() { return q; }, in() { return q; }, order() { return q; }, gte() { return q; }, lte() { return q; }, limit() { return q; },
+        maybeSingle() { return Promise.resolve({ data: null, error: null }); }, single() { return Promise.resolve({ data: null, error: null }); }, then(f) { return Promise.resolve({ data: [], error: null }).then(f); } };
+      window.OPS.SB = { from: () => q, rpc: async () => ({ data: null, error: { message: '점검: 서버 없음' } }) };
+    }
+    const n = document.getElementById('myName'); if (n && !n.value) n.value = a.name || '';
+  });
+  // 다시 그리기(로그인 정보가 들어간 뒤 화면을 새로 그림)
+  await page.evaluate(async () => { const g = window.__guardRole; window.__guardRole = 'MG'; await window.OPS.Store.set('ooo', 'zz-0', { on: false, roomId: 'zz-0', at: Date.now() }); window.__guardRole = g || ''; }).catch(() => {});
+  await page.waitForTimeout(500);
+  await closeAll(page);
+}
+
+const closeAll = page => page.evaluate(() => {
+  document.querySelectorAll('dialog[open]').forEach(d => { try { d.close(); } catch (e) {} });
+  document.querySelectorAll('.sp-panel.open, #auditPanel.open').forEach(p => p.classList.remove('open'));
+  const side = document.querySelector('#side.open, aside.open'); if (side) side.classList.remove('open');
+}).catch(() => {});
+
+// 화면 상태 지문: 글 · 열린 창 · 저장소 · 주소 · 체크 상태
+const sig = page => page.evaluate(() => {
+  let ls = ''; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/^opsFrame:v1:/.test(k)) ls += k + (localStorage.getItem(k) || '').length; } } catch (e) {}
+  const chk = [...document.querySelectorAll('input, select, textarea')].map(e => (e.type === 'checkbox' || e.type === 'radio') ? (e.checked ? 1 : 0) : (e.value || '').length + ':' + (e.value || '').slice(0, 20)).join('|');
+  const body = document.body.innerText || ''; let h = 0; for (let i = 0; i < body.length; i++) h = (h * 31 + body.charCodeAt(i)) | 0;
+  const open = [...document.querySelectorAll('dialog[open], .open, [aria-expanded="true"], [aria-pressed="true"], [aria-selected="true"], [aria-current]')].map(e => e.tagName + (e.id || '') + [...e.attributes].filter(a => a.name.startsWith('data-')).map(a => a.name + a.value).join('') + (e.innerText || '').slice(0, 12)).join('|');
+  return { t: body.length + ':' + h, ls, chk, open, h: location.href, ext: (window.__ext || []).length };
+}).catch(() => null);
+const same = (a, b) => a && b && a.t === b.t && a.ls === b.ls && a.chk === b.chk && a.open === b.open && a.h === b.h && a.ext === b.ext;
+
+// 지금 보이는 누를 것 목록(같은 모양은 PER_SIG개까지만 — 객실 판 같은 수백 칸을 줄임)
+const listControls = (page, scope) => page.evaluate(([scope, PER_SIG]) => {
+  const root = scope ? document.querySelector(scope) : document;
+  if (!root) return [];
+  const vis = e => { const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false; const s = getComputedStyle(e); return s.visibility !== 'hidden' && s.display !== 'none' && !e.closest('[hidden],[inert]'); };
+  const els = [...root.querySelectorAll('button, a[href], [role=button], [role=tab], summary, input[type=checkbox], input[type=radio]')]
+    .filter(e => vis(e) && !e.disabled && e.getAttribute('aria-disabled') !== 'true');
+  const seen = {}, out = [];
+  els.forEach((e, i) => {
+    const txt = (e.innerText || e.getAttribute('aria-label') || e.title || e.value || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+    const dk = [...e.attributes].filter(a => a.name.startsWith('data-')).map(a => a.name).sort().join(',');
+    const shape = e.tagName + '|' + (e.className || '').toString().split(/\s+/).filter(c => !/on|act|sel|cur/.test(c)).sort().join('.') + '|' + dk + '|' + (/\d{3,}/.test(txt) ? '#' : txt);
+    seen[shape] = (seen[shape] || 0) + 1; if (seen[shape] > PER_SIG) return;
+    const attrs = [...e.attributes].filter(a => a.name.startsWith('data-') || a.name === 'id' || a.name === 'name').map(a => `[${a.name}="${CSS.escape(a.value)}"]`).join('');
+    const on = e.getAttribute('aria-pressed') === 'true' || e.getAttribute('aria-selected') === 'true' || e.getAttribute('aria-current') || /(^|\s)(on|active|sel|cur|is-on)(\s|$)/.test((e.className || '').toString());
+    out.push({ on, i, tag: e.tagName.toLowerCase(), id: e.id || '', txt, sel: attrs ? e.tagName.toLowerCase() + attrs : '', shape, ext: e.tagName === 'A' && /^https?:/.test(e.getAttribute('href') || '') && !(e.getAttribute('href') || '').includes('127.0.0.1') });
+  });
+  return out;
+}, [scope || '', PER_SIG]).catch(() => []);
+
+// 찾아서 누르기: 고유 선택자가 있으면 그것, 없으면 같은 글 · 같은 순서
+async function clickCtl(page, c, scope) {
+  return page.evaluate(([c, scope]) => {
+    const root = scope ? document.querySelector(scope) : document; if (!root) return false;
+    let e = null;
+    if (c.sel) { const all = [...root.querySelectorAll(c.sel)]; e = all.find(x => (x.innerText || x.getAttribute('aria-label') || x.title || x.value || '').trim().replace(/\s+/g, ' ').slice(0, 40) === c.txt) || all[0]; }
+    if (!e) e = [...root.querySelectorAll(c.tag)].find(x => (x.innerText || x.getAttribute('aria-label') || x.title || x.value || '').trim().replace(/\s+/g, ' ').slice(0, 40) === c.txt);
+    if (!e) return false;
+    if (e.tagName === 'A' && e.target === '_blank') { (window.__ext || []).push('newtab:' + (e.getAttribute('href') || '').slice(0, 60)); return 'ext'; }
+    e.scrollIntoView({ block: 'center' }); e.click(); return true;
+  }, [c, scope || '']).catch(() => false);
+}
+
+// 넘침 검사: 가로 스크롤 · 칸 밖 글 · 화면 밖 요소
+const overflow = page => page.evaluate(() => {
+  const out = [], W = innerWidth;
+  if (document.documentElement.scrollWidth > W + 1) out.push('가로 스크롤 ' + document.documentElement.scrollWidth + 'px > ' + W + 'px');
+  const scroller = e => { for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) { const s = getComputedStyle(p); if (/(auto|scroll)/.test(s.overflowX)) return true; } return false; };
+  const lab = e => (e.id ? '#' + e.id + ' ' : '') + (e.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 30);
+  let n = 0;
+  for (const e of document.querySelectorAll('button, .chip, .tag, .badge, td, th, label, .kd, .pill, h1, h2, h3, h4, .rm, .room, li > b, .meta')) {
+    if (n >= 8) break;
+    const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1 || r.bottom < 0) continue;
+    const s = getComputedStyle(e); if (s.visibility === 'hidden') continue;
+    if (e.scrollWidth > e.clientWidth + 2 && e.clientWidth > 0 && s.textOverflow !== 'ellipsis' && /(hidden|clip)/.test(s.overflowX) && !scroller(e)) { out.push('칸 밖 글: ' + lab(e)); n++; continue; }
+    if (r.right > W + 2 && !scroller(e) && !e.closest('#side, aside, [aria-hidden="true"]')) { out.push('화면 밖: ' + lab(e) + ' (right ' + Math.round(r.right) + ')'); n++; }
+  }
+  return out;
+}).catch(() => []);
+
+async function sweepRole(browser, role) {
+  const t0 = Date.now(), find = [], screens = [];
+  const add = (type, screen, control, detail) => find.push({ type, screen, control, detail });
+  const { ctx, page, ev } = await newPage(browser, role);
+  await login(page, role);
+  const left = () => BUDGET - (Date.now() - t0);
+  const drain = () => { const e = ev.errs.splice(0), h = ev.http.splice(0), x = ev.ext.splice(0); return { e, h, x }; };
+  const ensure = async () => {
+    const ok = await page.evaluate(() => location.pathname.endsWith('/local.html') && !!(window.OPS && window.OPS.Auth) && !window.__locked).catch(() => false);
+    if (!ok) { await login(page, role); return false; } return true;
+  };
+  // 갈 수 있는 화면 = 메뉴(data-tab). 단순 화면(룸메이드 · 시설 휴대폰 등)은 메뉴가 없어 첫 화면 하나
+  const tabs = await page.evaluate(() => { const m = document.getElementById('menuBtn'); if (m && m.offsetParent) m.click(); return [...new Set([...document.querySelectorAll('#side [data-tab], aside [data-tab], nav [data-tab]')].filter(e => e.getBoundingClientRect().width > 0).map(e => e.dataset.tab))]; }).catch(() => []);
+  await closeAll(page);
+  const visibleNow = async () => page.evaluate(() => {
+    const m = document.getElementById('menuBtn'); if (m && m.offsetParent) m.click();
+    const ids = [...document.querySelectorAll('[id]')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; }).map(e => '#' + e.id);
+    const acct = document.getElementById('whoBtn'); if (acct) acct.click();
+    const ids2 = [...document.querySelectorAll('#acctDD [id], .acct [id]')].filter(e => e.getBoundingClientRect().width > 0).map(e => '#' + e.id);
+    const tb = [...document.querySelectorAll('[data-tab]')].filter(e => e.getBoundingClientRect().width > 0).map(e => 'tab:' + e.dataset.tab);
+    return [...new Set(ids.concat(ids2, tb))];
+  }).catch(() => []);
+  // ① 권한: 첫 화면 + 메뉴 + 계정 창에서 보이는 것을 기대표와 비교
+  const seen = new Set(await visibleNow()); await closeAll(page);
+  for (const r of RULES) {
+    const has = r.id ? seen.has(r.id) : seen.has('tab:' + r.tab), want = r.see(role.key);
+    if (has && !want) add('perm', '메뉴 · 계정 창', r.id || 'tab:' + r.tab, '권한 밖인데 보임 — ' + r.what);
+    if (!has && want && r.only !== 'hide') add('perm', '메뉴 · 계정 창', r.id || 'tab:' + r.tab, '보여야 하는데 없음 — ' + r.what);
+  }
+  drain();
+  const goTab = async tab => { await ensure(); await closeAll(page); if (!tab) return true; return page.evaluate(t => { const e = [...document.querySelectorAll('[data-tab="' + t + '"]')].find(x => x.closest('#side, aside, nav')) || document.querySelector('[data-tab="' + t + '"]'); if (!e) return false; e.click(); return true; }, tab).then(async ok => { await page.waitForTimeout(350); await closeAll(page); return ok; }).catch(() => false); };
+  const dialogsDone = new Set();
+  const onlyTabs = (process.env.SWEEP_TABS || '').split(',').filter(Boolean);
+  const screenList = (tabs.length ? tabs : ['']).filter(t => !onlyTabs.length || onlyTabs.includes(t));
+  for (const tab of screenList) {
+    if (left() < 5000) { add('note', tab || '첫 화면', '', '시간 한도로 이 화면부터 건너뜀'); break; }
+    const scName = tab || '첫 화면';
+    if (!(await goTab(tab))) { add('noop', scName, 'tab:' + tab, '메뉴 항목을 찾지 못함'); continue; }
+    drain();
+    for (const o of await overflow(page)) add('overflow', scName, '', o);
+    const ctls = (await listControls(page)).filter(c => !SKIP_IDS.has(c.id) && !SKIP_TEXT.test(c.txt) && !(c.sel || '').includes('data-tab'));
+    let clicked = 0;
+    screens.push({ screen: scName, controls: ctls.length });
+    for (const c of ctls.slice(0, PER_SCREEN)) {
+      if (left() < 4000) break;
+      await goTab(tab); drain();
+      const before = await sig(page);
+      const r = await clickCtl(page, c, '');
+      if (!r) continue;
+      clicked++;
+      await page.waitForTimeout(r === 'ext' ? 50 : 330);
+      const after = await sig(page), d = drain();
+      if (process.env.SWEEP_DEBUG && c.txt.includes(process.env.SWEEP_DEBUG)) console.log('DEBUG', c, r, JSON.stringify(before).slice(0, 300), JSON.stringify(after).slice(0, 300));
+      const ctlName = (c.id ? '#' + c.id + ' ' : '') + (c.txt || c.sel || c.tag);
+      d.e.forEach(x => add(x.k, scName, ctlName, x.t));
+      d.h.forEach(x => add('http', scName, ctlName, x.s + ' ' + x.u));
+      const extN = d.x.filter(x => !/^net:/.test(x)).length;
+      if (r !== 'ext' && !extN && !d.e.length && same(before, after) && c.tag !== 'input' && !c.on) add('noop', scName, ctlName, '눌러도 화면 · 창 · 저장 · 주소 변화 없음');
+      // 창이 열렸으면: 처음 보는 창이면 넘침 검사 + 창 안 버튼을 한 번씩(다시 열어 가며)
+      const dlg = await page.evaluate(() => { const d = document.querySelector('dialog[open]'); if (!d) return null; const h = d.querySelector('h2,h3,.dh,header'); return (h ? h.innerText : d.innerText).trim().replace(/\s+/g, ' ').slice(0, 40); }).catch(() => null);
+      if (dlg && !dialogsDone.has(dlg) && dialogsDone.size < MAX_DIALOGS && left() > 15000) {
+        dialogsDone.add(dlg);
+        const dn = scName + ' › ' + dlg;
+        for (const o of await overflow(page)) add('overflow', dn, '', o);
+        const inner = (await listControls(page, 'dialog[open]')).filter(x => !SKIP_IDS.has(x.id) && !SKIP_TEXT.test(x.txt));
+        screens.push({ screen: dn, controls: inner.length });
+        for (const ic of inner.slice(0, PER_DIALOG)) {
+          if (left() < 8000) break;
+          await goTab(tab); await clickCtl(page, c, ''); await page.waitForTimeout(300); drain();
+          if (!(await page.evaluate(() => !!document.querySelector('dialog[open]')).catch(() => false))) break;
+          const b2 = await sig(page), r2 = await clickCtl(page, ic, 'dialog[open]');
+          if (!r2) continue;
+          await page.waitForTimeout(330);
+          const a2 = await sig(page), d2 = drain(), nm = (ic.id ? '#' + ic.id + ' ' : '') + (ic.txt || ic.sel || ic.tag);
+          d2.e.forEach(x => add(x.k, dn, nm, x.t)); d2.h.forEach(x => add('http', dn, nm, x.s + ' ' + x.u));
+          if (r2 !== 'ext' && !d2.x.filter(x => !/^net:/.test(x)).length && !d2.e.length && same(b2, a2) && ic.tag !== 'input' && !ic.on) add('noop', dn, nm, '눌러도 화면 · 창 · 저장 · 주소 변화 없음');
+        }
+      }
+    }
+    const sc = screens.find(s => s.screen === scName); if (sc) sc.clicked = clicked;
+  }
+  await ctx.close();
+  // 같은 것 묶기(같은 종류 · 화면 · 버튼 · 내용)
+  const uniq = {}; find.forEach(f => { const k = [f.type, f.screen, f.control, f.detail].join('|'); uniq[k] = uniq[k] ? (uniq[k].n++, uniq[k]) : Object.assign({ n: 1 }, f); });
+  return { role: role.key, name: role.name, browser: BROWSER, seconds: Math.round((Date.now() - t0) / 1000), screens, findings: Object.values(uniq) };
+}
+
+const RANK = { pageerror: 0, http: 1, perm: 2, console: 3, noop: 4, overflow: 5, note: 6 };
+const TYPE_KO = { pageerror: '처리 안 된 예외', console: '콘솔 오류', http: '실패한 요청', noop: '눌러도 반응 없음', overflow: '넘침', perm: '권한 기대와 다름', note: '알림' };
+
+(async () => {
+  fs.mkdirSync(OUT, { recursive: true });
+  const pick = (process.env.SWEEP_ROLES || '').split(',').map(s => s.trim()).filter(Boolean);
+  const roles = pick.length ? ROLES.filter(r => pick.includes(r.key)) : ROLES;
+  const browser = await pw[BROWSER].launch();
+  const all = [];
+  for (const role of roles) {
+    let res;
+    try { res = await sweepRole(browser, role); }
+    catch (e) { res = { role: role.key, name: role.name, browser: BROWSER, screens: [], findings: [{ type: 'pageerror', screen: '(점검 도구)', control: '', detail: '점검 중단: ' + String(e && e.message || e).slice(0, 200), n: 1 }] }; }
+    fs.writeFileSync(path.join(OUT, `sweep-${role.key}${BROWSER === 'chromium' ? '' : '-' + BROWSER}.json`), JSON.stringify(res, null, 1));
+    const c = {}; res.findings.forEach(f => { c[f.type] = (c[f.type] || 0) + 1; });
+    console.log(`[SWEEP] ${role.key} (${role.name}) — 화면 ${res.screens.length} · 누른 것 ${res.screens.reduce((s, x) => s + (x.clicked || 0), 0)} · ${res.seconds}s · ` + Object.keys(RANK).filter(k => c[k]).map(k => `${TYPE_KO[k]} ${c[k]}`).join(' · '));
+    all.push(res);
+  }
+  await browser.close();
+  // 사람이 읽는 표
+  const types = Object.keys(RANK).filter(k => k !== 'note');
+  let md = `# 전체 자동 점검 결과 (${BROWSER})\n\n가짜 자료 · 로컬 시험 서버. 시각 ${TIME}. 도구: tools/qa/sweep-buttons.js\n\n`;
+  md += `| 직급 | 화면 | 누른 것 | ${types.map(t => TYPE_KO[t]).join(' | ')} |\n|${'---|'.repeat(types.length + 3)}\n`;
+  for (const r of all) { const c = {}; r.findings.forEach(f => { c[f.type] = (c[f.type] || 0) + 1; }); md += `| ${r.name} | ${r.screens.length} | ${r.screens.reduce((s, x) => s + (x.clicked || 0), 0)} | ${types.map(t => c[t] || 0).join(' | ')} |\n`; }
+  const top = [].concat(...all.map(r => r.findings.map(f => Object.assign({ who: r.name }, f)))).filter(f => f.type !== 'note').sort((a, b) => (RANK[a.type] - RANK[b.type]) || (b.n - a.n)).slice(0, 20);
+  md += `\n## 먼저 볼 20개\n\n| # | 종류 | 직급 | 화면 | 버튼 | 내용 |\n|---|---|---|---|---|---|\n`;
+  const cell = s => String(s || '').replace(/\|/g, '/').replace(/\n/g, ' ').slice(0, 120);
+  top.forEach((f, i) => { md += `| ${i + 1} | ${TYPE_KO[f.type]} | ${cell(f.who)} | ${cell(f.screen)} | ${cell(f.control)} | ${cell(f.detail)}${f.n > 1 ? ` (×${f.n})` : ''} |\n`; });
+  md += `\n관리 부서: 지금 코드는 OWNER가 아닌 관리 계정을 프론트로 바꿔 넣어(web/auth.js) 프론트 부서장과 같은 화면이라 따로 돌리지 않음.\n`;
+  fs.writeFileSync(path.join(OUT, `sweep-summary${BROWSER === 'chromium' ? '' : '-' + BROWSER}.md`), md);
+  console.log(`[SWEEP] 표: ${path.join(OUT, `sweep-summary${BROWSER === 'chromium' ? '' : '-' + BROWSER}.md`)}`);
+  const hard = all.some(r => r.findings.some(f => ['perm', 'pageerror', 'http'].includes(f.type)));
+  process.exit(process.env.SWEEP_STRICT === '1' && hard ? 1 : 0);
+})();

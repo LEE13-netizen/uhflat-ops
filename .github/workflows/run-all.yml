@@ -105,3 +105,62 @@ jobs:
           path: times.tsv
           if-no-files-found: ignore
           retention-days: 14
+  sweep:
+    # 2026-12-17 대표 지시(Ops 9기 전달 "진행해줘"): 전체 자동 점검 — 직급별 모든 버튼 누르기(tools/qa/sweep-buttons.js) + Safari 엔진(webkit) 점검.
+    #   판정이 아니라 표다: 이 단계는 합치기 판정(run-all)에 들어가지 않고, 찾은 것은 결과 요약(Summary)과 내려받기(sweep-*)에 남는다.
+    #   webkit 줄은 화면 시험 몇 개(인보이스 · 서약 · DB 명단)도 Safari 엔진으로 돌린다 — 실패해도 표로만(오픈 전 첫 단계).
+    name: 전체 자동 점검 ${{ matrix.browser }} ${{ matrix.group }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+        group: ['fo_staff,fo_head,fo_lead', 'hk_maid,hk_houseman,hk_head', 'fm,owner,shared_fo']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 시험 도구(판 고정, ${{ matrix.browser }})
+        run: |
+          retry(){ for i in 1 2 3; do "$@" && return 0; echo "::warning title=시험 도구::실패($i/3): $* — $((i*20))초 뒤 다시"; [ $i -lt 3 ] && sleep $((i*20)); done; echo "::error title=시험 도구::3번 모두 실패: $*"; return 1; }
+          retry pip install openpyxl==3.1.5
+          retry npm i -g playwright@1.63.0
+          echo "NODE_PATH=$(npm root -g)" >> "$GITHUB_ENV"
+          retry npx -y playwright@1.63.0 install --with-deps ${{ matrix.browser }}
+      - name: 전체 자동 점검(버튼 누르기)
+        env:
+          QA_BROWSER: ${{ matrix.browser }}
+          SWEEP_ROLES: ${{ matrix.group }}
+          SWEEP_OUT: ${{ github.workspace }}/sweep-out
+        run: bash tools/qa/run-all.sh --sweep 2>&1 | tee sweep.log
+      - name: Safari 엔진으로 화면 시험 몇 개(인보이스 · 서약 · DB 명단)
+        if: matrix.browser == 'webkit' && startsWith(matrix.group, 'fo_')
+        env:
+          QA_BROWSER: webkit
+        run: bash tools/qa/run-all.sh ui-invoice ui-pledge ui-settle-db ui-settle-db-recon 2>&1 | tee webkit-ui.log
+      - name: 결과 요약
+        if: always()
+        run: |
+          { [ -f sweep-out/sweep-summary.md ] && cat sweep-out/sweep-summary.md; [ -f sweep-out/sweep-summary-webkit.md ] && cat sweep-out/sweep-summary-webkit.md
+            if [ -f webkit-ui.log ]; then echo; echo "## Safari 엔진 화면 시험"; echo '```'; grep -E "^\[(PASS|FAIL|ERROR)\]|^-- |결과" webkit-ui.log | sed 's/ — .*//' | head -80; echo '```'; fi; } >> "$GITHUB_STEP_SUMMARY" || true
+          grep -E "^\[SWEEP\]" sweep.log | while IFS= read -r l; do printf '::notice title=전체 자동 점검 ${{ matrix.browser }}::%s\n' "$(printf '%s' "$l" | cut -c1-300)"; done || true
+      - name: 결과 남기기
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sweep-${{ matrix.browser }}-${{ strategy.job-index }}
+          path: |
+            sweep-out/
+            sweep.log
+            webkit-ui.log
+          if-no-files-found: warn
+          retention-days: 14

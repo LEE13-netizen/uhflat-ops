@@ -86,6 +86,9 @@ say "4-2. 성함이 다른 연박 = 확인 필요(예약표 → 확정 → 다�
 node "$QA/stayfix-test.js" "$ROOT" || FAIL=1
 say "4-3. WINGS 명단 ↔ OPS 전체 고객 목록 대조 계산(0050 · 대표 결정 138 = 가)"
 node "$QA/settle-db-recon-test.js" "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
+say "4-4. 정산 연동(결정 270): 구글 안 경로(Settle.gs) = 파일 올리기(엔진 입력 8가지 · 같은 가짜 예약표)"
+python3 "$QA/sales-fixture.py" "$W/stfx" >/dev/null 2>&1 || { echo "[FAIL] 가짜 예약표를 만들지 못함"; FAIL=1; }
+node "$QA/gsheet-settle-test.js" "$ROOT" "$W/node_modules/xlsx" "$W/stfx/예약표_시험.xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
 T_BASE=$((SECONDS-T_BASE))
 fi
 UI_MINE=$(printf '%s\n' "$MINE" | grep -x 'ui-.*')

@@ -144,27 +144,32 @@
   function refreshTotal() { const t = document.getElementById("invTotal"); if (t && S.d) t.textContent = S.d.cur + " " + fmt(total(), S.d.cur); }
 
   // ── 문서(A4 한 장) ───────────────────────────────────────
-  function docHtml(word) {
+  // R = 문서 뿌리 선택자: Word 파일은 body, 화면 인쇄는 #invPrint(이 페이지 안 인쇄 전용 칸)
+  function docCss(R) {
+    return `${R}{font-family:"Malgun Gothic","Apple SD Gothic Neo",Arial,sans-serif;color:#111;font-size:10.5pt;margin:0;background:#fff}
+      ${R} .pg{width:180mm;margin:0 auto;padding:12mm 0}${R} h1{font-size:22pt;letter-spacing:.12em;text-align:center;margin:0 0 6mm;color:#111}
+      ${R} .iss{text-align:center;font-size:9.5pt;line-height:1.5;margin-bottom:6mm}${R} .iss b{font-size:12pt}
+      ${R} table{width:100%;border-collapse:collapse;margin-bottom:5mm}${R} th,${R} td{border:1px solid #444;padding:2mm 2.5mm;vertical-align:top;text-align:left;color:#111}
+      ${R} .info th{width:32mm;background:#f2f2f2;font-weight:600}${R} .items th{background:#f2f2f2}${R} .r{text-align:right;white-space:nowrap}
+      ${R} .tot td{font-weight:700;font-size:12pt}${R} .sig{margin-top:12mm;display:flex;justify-content:space-between;gap:10mm}
+      ${R} .sig div{flex:1;border-top:1px solid #444;padding-top:2mm;text-align:center;font-size:9pt}${R} .note{font-size:8.5pt;color:#333;margin-top:6mm;white-space:pre-wrap}`;
+  }
+  function docBody() {
     const D = S.d, I = issuer(), T = total();
     const row = (k, v) => `<tr><th>${k}</th><td>${esc(v) || "&nbsp;"}</td></tr>`;
     const ref = [D.name, D.type, D.no].filter(Boolean).map(esc).join("<br>");
     const lines = D.lines.filter(l => l.date || l.desc || l.amt).map(l => `<tr><td>${esc(l.date)}</td><td>${esc(l.desc)}</td><td class="r">${isFinite(num(l.amt, D.cur)) ? esc(D.cur + " " + fmt(round(num(l.amt, D.cur), D.cur), D.cur)) : ""}</td><td>${ref}</td></tr>`).join("");
-    const css = `body{font-family:"Malgun Gothic","Apple SD Gothic Neo",Arial,sans-serif;color:#111;font-size:10.5pt;margin:0}
-      .pg{width:180mm;margin:0 auto;padding:12mm 0}h1{font-size:22pt;letter-spacing:.12em;text-align:center;margin:0 0 6mm}
-      .iss{text-align:center;font-size:9.5pt;line-height:1.5;margin-bottom:6mm}.iss b{font-size:12pt}
-      table{width:100%;border-collapse:collapse;margin-bottom:5mm}th,td{border:1px solid #444;padding:2mm 2.5mm;vertical-align:top;text-align:left}
-      .info th{width:32mm;background:#f2f2f2;font-weight:600}.items th{background:#f2f2f2}.r{text-align:right;white-space:nowrap}
-      .tot td{font-weight:700;font-size:12pt}.sig{margin-top:12mm;display:flex;justify-content:space-between;gap:10mm}
-      .sig div{flex:1;border-top:1px solid #444;padding-top:2mm;text-align:center;font-size:9pt}.note{font-size:8.5pt;color:#333;margin-top:6mm;white-space:pre-wrap}
-      @page{size:A4;margin:10mm}`;
     const half = (a) => `<table class="info">${a.join("")}</table>`;
-    const body = `<div class="pg"><h1>INVOICE</h1>
+    return `<div class="pg"><h1>INVOICE</h1>
       <div class="iss"><b>${esc(I.name)}</b><br>${esc(I.addr)}<br>${[I.tel && "Tel " + I.tel, I.fax && "Fax " + I.fax, I.email && "E-mail " + I.email].filter(Boolean).map(esc).join(" · ")}<br>${[I.ceo && "CEO " + I.ceo, I.bizNo && "Business Reg. No. " + I.bizNo].filter(Boolean).map(esc).join(" · ")}</div>
       ${half([row("Guest Name", D.name), row("Booking No.", D.resNo), row("Account", D.account), row("Company", D.company), row("Arrival", D.ci), row("Departure", D.co), row("Address", D.addr), row("E-Mail", D.email), row("Contact No.", D.phone), row("Date of Issue", ymd())])}
       <table class="items"><tr><th style="width:34mm">Date</th><th>Description</th><th style="width:36mm">Amount</th><th style="width:42mm">Reference</th></tr>${lines}
       <tr class="tot"><td colspan="2" class="r">Total Amount</td><td class="r">${esc(D.cur + " " + fmt(T, D.cur))}</td><td></td></tr></table>
       <div class="sig"><div>Guest Signature</div><div>Authorized Signature<br>${esc(I.name)}</div></div>
       ${I.note ? `<p class="note">${esc(I.note)}</p>` : ""}</div>`;
+  }
+  function docHtml(word) {
+    const css = docCss("body") + "@page{size:A4;margin:10mm}", body = docBody();
     return word
       ? `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>Invoice</title><style>${css}</style></head><body>${body}</body></html>`
       : `<!doctype html><html><head><meta charset="utf-8"><title>Invoice</title><style>${css}</style></head><body>${body}</body></html>`;
@@ -172,17 +177,26 @@
   const fileName = ext => `Invoice_${(S.d.no || "room").replace(/[^0-9A-Za-z가-힣-]/g, "")}_${ymd().replace(/-/g, "")}.${ext}`;
 
   // 내보내기 창구(시험이 바꿔 끼울 수 있음)
+  // [web] 2026-12-17 Safari "pdf 저장 및 다운 인쇄가 먹통"(대표 지적, Ops 9기 전달) 고침:
+  //   전에는 0×0 숨긴 iframe에 그리고 250ms 뒤(타이머) iframe.print() → Safari는 누른 직후가 아닌 인쇄를 막거나 빈 쪽을 냄.
+  //   이제 이 페이지 안 인쇄 전용 칸(#invPrint)에 그리고, 누른 그 자리에서(같은 클릭 처리 안) window.print() 1번.
+  //   인쇄할 때는 #invPrint만 보이고 나머지(열린 창 포함)는 숨김(@media print). 화면에서는 #invPrint가 안 보인다.
+  //   Word 받기: 내려받기 링크를 열린 창(<dialog>) 안에 붙여 누름(모달 창 밖 요소는 Safari에서 눌리지 않는 inert) · 파일 주소는 60초 뒤 지움(바로 지우면 Safari 내려받기 실패)
+  const PRINT_CSS = `@media screen{#invPrint{display:none!important}}
+    @media print{html,body{background:#fff!important;margin:0!important;padding:0!important;min-height:0!important;height:auto!important;overflow:visible!important}
+      body>*:not(#invPrint){display:none!important}#invPrint{display:block!important}@page{size:A4;margin:10mm}}`;
   const IO = {
-    print(html) {
-      const f = document.createElement("iframe"); f.className = "invprint"; f.setAttribute("aria-hidden", "true"); f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
-      document.body.appendChild(f);
-      const w = f.contentWindow; w.document.open(); w.document.write(html); w.document.close();
-      setTimeout(() => { try { w.focus(); w.print(); } catch (e) {} setTimeout(() => f.remove(), 60e3); }, 250);
+    print() {
+      let box = document.getElementById("invPrint");
+      if (!box) { box = document.createElement("div"); box.id = "invPrint"; box.setAttribute("aria-hidden", "true"); document.body.appendChild(box); }
+      box.innerHTML = `<style>${PRINT_CSS}${docCss("#invPrint")}</style>${docBody()}`;
+      G.print();
     },
     save(html, name) {
-      const blob = new Blob(["﻿", html], { type: "application/msword" });
-      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
-      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+      const blob = new Blob(["\ufeff", html], { type: "application/msword" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.rel = "noopener"; a.style.display = "none";
+      (document.getElementById("invDlg") || document.body).appendChild(a); a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 60e3);
     }
   };
 
@@ -194,11 +208,11 @@
     if (!(T > 0)) why.push("금액");
     if (D.lines.some(l => String(l.amt).trim() && !isFinite(num(l.amt, D.cur)))) why.push("금액 모양(숫자만)");
     if (why.length) { S.msg = `먼저 채워 주세요: ${why.join(" · ")}`; draw(); return; }
-    const html = docHtml(kind === "word");
-    if (kind === "word") IO.save(html, fileName("doc")); else IO.print(html);
+    // 기록 · 안내 줄을 먼저 그린 뒤, 같은 클릭 처리 안에서 바로 내보낸다(Safari: 누른 직후여야 인쇄 · 내려받기 허용)
     try { if (OPS.Audit) OPS.Audit.note("invoice", { kind: "invoice", room: D.room, target: D.cur, n: T, fmt: kind }); } catch (e) {}
-    S.msg = kind === "word" ? `✓ Word 파일을 받았습니다(${fileName("doc")}) — 메일 · 메신저로 손님에게 보내세요.` : "✓ 인쇄 창을 열었습니다 — 프린터에서 「PDF로 저장」을 고르면 파일이 됩니다.";
+    S.msg = kind === "word" ? `✓ Word 파일을 받았습니다(${fileName("doc")}) — 메일 · 메신저로 손님에게 보내세요.` : "✓ 인쇄 창을 열었습니다 — 「PDF로 저장」(맥: 왼쪽 아래 PDF ▾)을 고르면 파일이 됩니다.";
     draw();
+    if (kind === "word") IO.save(docHtml(true), fileName("doc")); else IO.print();
   }
 
   async function saveIssuer(form) {
@@ -216,7 +230,7 @@
       if (t.dataset.inv) { e.preventDefault(); open(t); return; }
       if (!S.d) return;
       e.preventDefault();
-      if (t.dataset.invclose) { const d = dlg(); if (d.open) d.close(); S.d = null; return; }
+      if (t.dataset.invclose) { const d = dlg(); if (d.open) d.close(); S.d = null; const pb = document.getElementById("invPrint"); if (pb) pb.remove(); return; }   // 인쇄 칸의 손님 값도 함께 지움
       if (t.dataset.invadd) { if (S.d.lines.length < MAXL) S.d.lines.push({ date: "", desc: "", amt: "" }); draw(); return; }
       if (t.dataset.invdel != null) { S.d.lines.splice(+t.dataset.invdel, 1); draw(); return; }
       if (t.dataset.invgo) go(t.dataset.invgo);

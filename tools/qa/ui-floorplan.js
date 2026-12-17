@@ -13,12 +13,15 @@ const theme = (page, t) => page.evaluate(t => { localStorage.setItem('opsFrameUi
     await theme(page, t); await page.reload(); await page.waitForTimeout(700);
     const pick = page.locator('#lock button:visible', { hasText: '프론트' }).first(); if (await pick.count()) { await pick.click(); await page.waitForTimeout(500); }
     await go(page, 'board'); await page.waitForTimeout(500);
+    // 판 성함(결정 263): 서버 대신 가짜 손님 이름(지어낸 값) — 프론트 개인 계정이 볼 수 있다고 두고 다시 그림
+    await page.evaluate(() => { const N = ['김하늘', '이도윤', 'SMITH, JOHN', '박서연', 'TANAKA YUKI']; const rd = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays') || '{}'), day = Object.keys(rd).sort().find(d => d >= '2026-12-02'), map = {}; Object.keys((rd[day] || {}).rooms || {}).forEach((id, i) => { map[id] = { in: N[i % 5], out: N[(i + 2) % 5] }; }); window.OPS.Guest.can = () => true; window.OPS.Guest.board = () => ({ map }); });
+    await page.locator('[data-bmode="grid"]').click(); await page.waitForTimeout(200); await page.locator('[data-bmode="fp"]').click(); await page.waitForTimeout(400);
     const m = await page.evaluate(() => ({
       fp: !!document.querySelector('.fpw'), pressed: (document.querySelector('[data-bmode="fp"]') || {}).ariaPressed,
       ours: document.querySelectorAll('.fpw .fpc[data-room], .fpw .fpc[data-fps]').length, other: document.querySelectorAll('.fpw .fpc.other').length,
       ov: document.documentElement.scrollWidth - innerWidth, theme: document.documentElement.dataset.theme,
       names: [...document.querySelectorAll('.fpw .fpnm')].filter(e => e.getBoundingClientRect().width > 0).length,
-      small: [...document.querySelectorAll('.fpw .fpc[data-room], .fpw .fpc[data-fps], .fpw .fph, .fprule button, .fpleg button')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && innerWidth <= 600 && (r.height < 43.5 || r.width < 43.5); }).length,
+      small: [...document.querySelectorAll('.fpw .fpc[data-room], .fpw .fpc[data-fps], .fpw .fph, .fprule button, .fpsum button')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && innerWidth <= 600 && (r.height < 43.5 || r.width < 43.5); }).length,
       spill: [...document.querySelectorAll('.fpw .fpc:not(.other) > *')].filter(e => { const p = e.parentElement.getBoundingClientRect(), r = e.getBoundingClientRect(); return r.width > 0 && (r.right > p.right + 1 || r.bottom > p.bottom + 1); }).length
     }));
     if (SHOT && mobile) await page.evaluate(() => { const e = document.querySelector('.fpw'); if (e) window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 8); });
@@ -26,6 +29,9 @@ const theme = (page, t) => page.evaluate(t => { localStorage.setItem('opsFrameUi
     rec(tag + ' 기본 = 배치도', m.fp && m.pressed === 'true', JSON.stringify(m));
     rec(tag + ' 칸(우리 객실 · 타 운영사 자리)', m.ours > 0 && (mobile || m.other > 0), `우리 ${m.ours} · 자리 ${m.other}`);
     rec(tag + ' 화면 옆 넘침 0 · 칸 밖 글 0', m.ov <= 0 && m.spill === 0, `넘침 ${m.ov} · 칸 밖 ${m.spill}`);
+    if (!mobile) rec(tag + ' PC 칸 안 성함(263)', m.names > 0, '성함 ' + m.names);
+    rec(tag + ' 큰 숫자 요약 5칸 · 상태등 줄', await page.evaluate(() => document.querySelectorAll('.fpsum [data-fpk]').length === 5 && /예약표 반영/.test((document.querySelector('.fplamp') || {}).textContent || '')));
+    rec(tag + ' 맨 위 옛 줄 정리(설명 접기 없음 · 한 줄)', await page.evaluate(() => !document.querySelector('.lgd') && !!document.querySelector('.bfil.fpone')));
     rec(tag + ' 밝기 설정 따름', m.theme === (t === 'day' ? 'light' : 'dark'), m.theme);
     if (mobile) {
       rec(tag + ' 누르는 칸 44 이상 · 칸 안 성함 없음(263)', m.small === 0 && m.names === 0, `작은 칸 ${m.small} · 성함 ${m.names}`);
@@ -56,10 +62,10 @@ const theme = (page, t) => page.evaluate(t => { localStorage.setItem('opsFrameUi
     } else { await page.locator('.fpw .fpc[data-room]').first().click(); await page.waitForTimeout(500); }
     rec(tag + ' 방을 누르면 객실 창', await page.evaluate(() => !!(document.getElementById('dlg') || {}).open && !document.getElementById('fpSheet')));
     await page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });
-    { const k = await page.locator('.fpleg [data-fpk]').first().getAttribute('data-fpk'); await page.locator(`.fpleg [data-fpk="${k}"]`).click(); await page.waitForTimeout(300);
-      const f = await page.evaluate(k => ({ dim: [...document.querySelectorAll('.fpw .fpc.dim')].every(e => !e.classList.contains('s-' + k)), keep: [...document.querySelectorAll('.fpw .fpc.s-' + k)].every(e => !e.classList.contains('dim')), pressed: document.querySelector(`.fpleg [data-fpk="${k}"]`).getAttribute('aria-pressed') }), k);
+    { const k = await page.locator('.fpsum [data-fpk]').first().getAttribute('data-fpk'); await page.locator(`.fpsum [data-fpk="${k}"]`).click(); await page.waitForTimeout(300);
+      const f = await page.evaluate(k => ({ dim: [...document.querySelectorAll('.fpw .fpc.dim')].every(e => !e.classList.contains('s-' + k)), keep: [...document.querySelectorAll('.fpw .fpc.s-' + k)].every(e => !e.classList.contains('dim')), pressed: document.querySelector(`.fpsum [data-fpk="${k}"]`).getAttribute('aria-pressed') }), k);
       rec(tag + ' 상태 숫자 누르면 그 상태만 진하게', f.dim && f.keep && f.pressed === 'true', JSON.stringify(f));
-      await page.locator(`.fpleg [data-fpk="${k}"]`).click(); await page.waitForTimeout(300); }
+      await page.locator(`.fpsum [data-fpk="${k}"]`).click(); await page.waitForTimeout(300); }
     await page.locator('[data-bmode="grid"]').click(); await page.waitForTimeout(400);
     const g = await page.evaluate(() => ({ rt: document.querySelectorAll('.rt[data-room]').length, fp: !!document.querySelector('.fpw'), mem: localStorage.getItem('opsFrameUi:bmode') }));
     if (SHOT && t === 'day') { if (mobile) await page.evaluate(() => { const e = document.querySelector('.bsecs'); if (e) window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 8); }); await page.screenshot({ path: `${SHOT}/before-${mobile ? 'phone' : 'pc'}-block.png`, fullPage: !mobile }); }

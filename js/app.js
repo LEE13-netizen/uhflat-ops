@@ -1905,15 +1905,15 @@
       ${!demo ? catStrip(K) : ""}
       ${fset ? `<p class="bfline">「${esc(K.label[st.bf] || "")}」 객실 ${countIn(fset)}실만 보는 중 <button type="button" class="lnk" data-bf="${esc(st.bf)}">전체 보기</button></p>` : ""}
       ${bAway ? `<p class="bfline bawayl">찾는 객실은 ${esc(bAway)}에 있습니다. ${esc(bName(st.rb))} 근무 화면에서는 ${esc(bName(st.rb))}만 보입니다.</p>` : ""}
-      <div class="rbar bfil">
+      <div class="rbar bfil${mode === "fp" ? " fpone" : ""}">
         <input id="rq" type="search" inputmode="numeric" placeholder="호수 검색" value="${esc(st.rq)}" aria-label="호수 검색">
         <div class="chips dates">${dateChips.map(x => `<button type="button" data-rdate="${esc(x)}" aria-pressed="${x === st.rdate}">${esc(x.slice(5).replace("-", "/"))}${x === today ? " 오늘" : ""}</button>`).join("")}</div>
         ${mode === "grid" || (mode === "fp" && !fpPhone()) ? bPick(() => `<div class="chips">${rbList(M).map(b => `<button type="button" data-rb="${esc(b.id)}" aria-pressed="${b.id === st.rb}">${esc(b.name)}</button>`).join("")}</div>`) : ""}
         ${mode === "grid" && !fset ? `<button type="button" class="chip tgc" id="bNeedBtn" aria-pressed="${!!st.bNeed}">업무 있는 객실만</button>` : ""}
       </div>
       ${demo ? `<p class="demo">예시 객실입니다. 관리자 역할의 설정 탭에서 객실을 등록하거나 예약표를 한 번 올리면 실제 객실로 바뀝니다.</p>` : ""}
-      ${!demo ? boardStatus() : ""}
-      <details class="lgd" ${st.lgOpen ? "open" : ""}><summary>상태·표시 설명</summary>${!demo && dayDoc(st.rdate) ? `<div class="lgst">${dayNote(true)}${liveLine()}</div>` : ""}<p class="sub" style="margin:4px 0">객실을 누르면 객실 창이 열립니다(퇴실 처리 · 업무 · 기록).</p><div class="legend2"><span><span class="tf hot">긴급</span> 긴급 업무</span><span><span class="tf need">미확인</span> ${esc(OPS.deptName(st.role))} 화면에서 아직 안 본 것</span><span><span class="dct dc-FO">${icon("FO", 14)}1</span><span class="dct dc-HK">${icon("HK", 14)}1</span><span class="dct dc-FM">${icon("FM", 14)}1</span> 부서별 열린 업무(프론트·키핑·시설)</span><span><span class="dct dv">불출 1</span> 진행 중 불출</span></div><div class="legend2"><b>칸 = 손님 상태</b><span><i class="lgty bs-in"></i>투숙 중</span><span><i class="lgty bs-out"></i>퇴실(퇴실 처리 전)</span><span><i class="lgty bs-free"></i>공실 · <i class="bsd ok"></i>입실 가능</span><span><i class="lgty bs-fix"></i>정비 필요(오늘 퇴실 방 · 청소 · 인스펙 전 — 글자 "퇴실" = 퇴실 처리 전, "공실" = 처리 뒤 · 공실 칸은 빈 동그라미 <i class="bsd no"></i>)</span><span>"오늘 입실" = 오늘 들어올 손님(아직 입실 전) · "확인 필요" = 성함이 다른 연박(프론트가 확정하기 전)</span><span>청소 단계 · 청소 종류는 「청소 · 재실」 표에서 봅니다</span><span>기호: ⇄ 퇴실→입실(당일 재판매) · ↓ 입실 · ↑ 퇴실 · 재실은 기호 없음</span></div>${canStage() ? `<div class="legend2"><span>${st.role === "HK" ? "키핑" : "관리자"}: 칸을 우클릭(휴대폰은 길게 누르기)하면 청소 단계를 바로 바꿀 수 있습니다</span></div>` : ""}</details>
+      ${!demo ? (mode === "fp" ? fpWarn() : boardStatus()) : ""}
+      ${mode === "fp" ? "" : `<details class="lgd" ${st.lgOpen ? "open" : ""}><summary>상태·표시 설명</summary>${!demo && dayDoc(st.rdate) ? `<div class="lgst">${dayNote(true)}${liveLine()}</div>` : ""}<p class="sub" style="margin:4px 0">객실을 누르면 객실 창이 열립니다(퇴실 처리 · 업무 · 기록).</p><div class="legend2"><span><span class="tf hot">긴급</span> 긴급 업무</span><span><span class="tf need">미확인</span> ${esc(OPS.deptName(st.role))} 화면에서 아직 안 본 것</span><span><span class="dct dc-FO">${icon("FO", 14)}1</span><span class="dct dc-HK">${icon("HK", 14)}1</span><span class="dct dc-FM">${icon("FM", 14)}1</span> 부서별 열린 업무(프론트·키핑·시설)</span><span><span class="dct dv">불출 1</span> 진행 중 불출</span></div><div class="legend2"><b>칸 = 손님 상태</b><span><i class="lgty bs-in"></i>투숙 중</span><span><i class="lgty bs-out"></i>퇴실(퇴실 처리 전)</span><span><i class="lgty bs-free"></i>공실 · <i class="bsd ok"></i>입실 가능</span><span><i class="lgty bs-fix"></i>정비 필요(오늘 퇴실 방 · 청소 · 인스펙 전 — 글자 "퇴실" = 퇴실 처리 전, "공실" = 처리 뒤 · 공실 칸은 빈 동그라미 <i class="bsd no"></i>)</span><span>"오늘 입실" = 오늘 들어올 손님(아직 입실 전) · "확인 필요" = 성함이 다른 연박(프론트가 확정하기 전)</span><span>청소 단계 · 청소 종류는 「청소 · 재실」 표에서 봅니다</span><span>기호: ⇄ 퇴실→입실(당일 재판매) · ↓ 입실 · ↑ 퇴실 · 재실은 기호 없음</span></div>${canStage() ? `<div class="legend2"><span>${st.role === "HK" ? "키핑" : "관리자"}: 칸을 우클릭(휴대폰은 길게 누르기)하면 청소 단계를 바로 바꿀 수 있습니다</span></div>` : ""}</details>`}
     </section>
     ${mode === "fp" ? fpView(M, by, needIds, hotIds, q, blds) : mode === "plan" ? planView(M, by, needIds, hotIds, q) : mode === "stack" ? stackView(M, by, needIds, hotIds, q) : (sections ? `<div class="bsecs${blds.length > 1 ? " two" : ""}">${sections}</div>` : `<div class="empty">해당하는 객실이 없습니다.</div>`)}`;
   }
@@ -2478,6 +2478,8 @@
   }
   // 객실 목록은 그대로 두고, 그날 상태(퇴실·입실·연박)만 예약표·청소표로 덧입힌다
   // [web] 현황판: 경고(어제 예약표·저장 실패·보기 전용·이 기기 전용·상태 없음)만 밖에 두고, 평상시 상태 줄은 "상태·표시 설명" 안으로
+  // 배치도 보기: 경고(어제 예약표 · 예약표 멈춤 · 상태 없음)만 밖에, 평상시 반영 시각 · 연결은 배치도 상태등 줄(fpLamp) 하나로
+  function fpWarn() { const d = dayDoc(st.rdate); return staleLine() + (!(d && (d.rooms || d.cleanSheet)) ? dayNote(true) : ""); }
   function boardStatus() {
     const d = dayDoc(st.rdate), db = Store.backend && st.store === "db";
     const warn = st.saveErr || st.readOnly || !db;
@@ -5523,7 +5525,7 @@
   //   PC: 왼쪽 층 막대 + 동마다 실제 배치, 성함은 칸 안 짧게(263 · 규칙은 bsName 그대로). 휴대폰: 층 목록 → 누른 층만 펼침, 복도를 세로로(262), 성함은 방을 누르면.
   //   타 운영사(우리 객실 목록에 없는 칸) = 점선 자리 · 흐린 호수(264). 배치 자료가 없는 동(다른 지점)은 끝자리 순서 두 줄로 그린다.
   const FP_STARTED = new Set(["청소 중", "인스펙 대기", "VIP 인스펙 대기"]);
-  const FP_KEYS = ["out", "ing", "rdy", "stay", "vac"], FP_LBL = { out: "퇴실 · 정비 전", ing: "정비 중", rdy: "입실 대기", stay: "투숙 중", vac: "공실" };
+  const FP_KEYS = ["out", "ing", "rdy", "stay", "vac"], FP_LBL = { out: "퇴실 · 정비 전", ing: "정비 중", rdy: "입실 대기", stay: "투숙 중", vac: "공실" }, FP_SHORT = { out: "퇴실", ing: "정비", rdy: "입실대기", stay: "투숙", vac: "공실" };
   const fpPhone = () => !!(window.matchMedia && matchMedia("(max-width:600px)").matches);
   function fpSt(id, x) {
     const bs = boardSt(id, roomState(id, st.rdate), x);
@@ -5548,13 +5550,16 @@
     const stOf = id => { if (!sOf.has(id)) sOf.set(id, fpSt(id, svcBy.get(id))); return sOf.get(id); };
     return { M, by, needIds, hotIds, q, stOf, meHK, svcBy, phone: fpPhone() };
   }
+  // 칸 안 성함(결정 263): 한국 이름은 전부, 영문은 성 + 첫 글자("SMITH, JOHN" → "SMITH J."), 판 성함 규칙(볼 사람 · 예약표 확인)은 bsName 그대로
+  const fpName = n => { n = String(n || "").trim(); if (!n || n === GUEST_DUP || /[가-힣]/.test(n)) return n; const c = n.indexOf(","); const [sur, giv] = c > 0 ? [n.slice(0, c), n.slice(c + 1)] : [n.split(/\s+/).pop(), n.split(/\s+/).slice(0, -1).join(" ")]; const g = giv.trim(); return sur.trim() + (g ? " " + g[0] + "." : ""); };
   const fpPos = (c, r, w, h, rot) => rot ? `grid-row:${c}/span ${w};grid-column:${r}/span ${h || 1}` : `grid-column:${c}/span ${w};grid-row:${r}/span ${h || 1}`;
   function fpCell(b, f, sfx, pos, C) {
     const no = f + sfx, id = OPS.Rooms.roomId(b, no), r = C.M.rooms[id];
     if (!r) return `<div class="fpc other" style="${pos}" aria-hidden="true"><span class="fpn">${esc(no)}</span></div>`;
     const S = C.stOf(id), ts = C.by.get(id) || [], hot = C.hotIds.has(id), need = C.needIds.has(id);
-    const nm = bsNameFit(bsName(id, S.bs)), flag = hot ? "긴급" : need ? "미확인" : oooOf(id) ? "판매 중지" : nsOf(id) ? "비판매" : "";
-    const cls = ["fpc", "s-" + S.k, st.fpK && st.fpK !== S.k ? "dim" : "", hot ? "hot" : "", need ? "need" : "", C.meHK && isMine(id, C.meHK) ? "mine" : "", C.q && no.startsWith(C.q) ? "hit" : ""].filter(Boolean).join(" ");
+    const nm = fpName(bsName(id, S.bs)), flag = hot ? "긴급" : need ? "미확인" : oooOf(id) ? "판매 중지" : nsOf(id) ? "비판매" : "";
+    const prevK = fpSeen.get(id); fpSeen.set(id, S.k);
+    const cls = ["fpc", "s-" + S.k, prevK && prevK !== S.k && fpSeenDate === st.rdate ? "chg" : "", st.fpK && st.fpK !== S.k ? "dim" : "", hot ? "hot" : "", need ? "need" : "", C.meHK && isMine(id, C.meHK) ? "mine" : "", C.q && no.startsWith(C.q) ? "hit" : ""].filter(Boolean).join(" ");
     const say = [no + "호", S.w, r.type, flag, ts.length ? "열린 업무 " + ts.length + "건" : ""].filter(Boolean).join(", ");
     return `<button type="button" class="${cls}" style="${pos}" ${C.phone ? `data-fps="${esc(id)}" aria-haspopup="dialog"` : `data-room="${esc(id)}"`} aria-label="${esc(say)}"><span class="fpn">${esc(no)}</span><i class="fpd" aria-hidden="true"></i><span class="fpt"><span>${esc(S.w || "—")}</span>${r.type ? `<span class="fpty">· ${esc(r.type)}</span>` : ""}</span>${nm ? `<span class="fpnm" data-noi18n>${esc(nm)}</span>` : ""}${flag || ts.length ? `<span class="fpf">${flag ? `<b class="${hot ? "hot" : need ? "need" : ""}">${esc(flag)}</b>` : ""}${ts.length ? `<span>업무 ${ts.length}</span>` : ""}</span>` : ""}</button>`;
   }
@@ -5587,6 +5592,16 @@
     const n = {}; fpRoomsOn(M, b, f).forEach(r => { const k = C.stOf(OPS.Rooms.roomId(b, r.no)).k; n[k] = (n[k] || 0) + 1; });
     return FP_KEYS.filter(k => n[k]).map(k => `<span class="s-${k}" style="flex:${n[k]}"></span>`).join("");
   }
+  // 살아 있는 상태등 줄(시안 v3.1): "● 예약표 반영 n분 전 · 연동 정상" — 값은 기존 반영 시각(예약표 연동 last_ok_at → 없으면 올린 예약표 시각) · 연결 상태 그대로
+  const fpSeen = new Map(); let fpSeenDate = "";   // 방금 상태가 바뀐 방 = 테두리가 3번 은은히 깜빡(같은 날짜를 보는 동안만)
+  function fpLamp() {
+    const r = st.resvSync, d = dayDoc(st.rdate), at = r && r.last_ok_at ? Date.parse(r.last_ok_at) : d && d.src && d.src.reservation && d.src.reservation.at;
+    const m = at ? Math.max(0, Math.floor((Date.now() - at) / 60000)) : null;
+    const db = Store.backend && st.store === "db", hold = !!(r && r.hold_at);
+    const [k, link] = hold ? ["bad", "예약표 반영 멈춤 — 확인 필요"] : st.saveErr ? ["bad", "저장 실패 — 다시 연결"] : !db ? ["warn", "이 기기에만 저장"] : st.readOnly ? ["warn", "보기 전용"] : ["ok", "연동 정상"];
+    const age = m == null ? "예약표 반영 기록 없음" : "예약표 반영 " + (m < 1 ? "방금" : m < 120 ? m + "분 전" : Math.floor(m / 60) + "시간 전");
+    return `<p class="fplamp ${k}" role="status"><i aria-hidden="true"></i>${esc(age)} · ${esc(link)}</p>`;
+  }
   // 휴대폰: 방을 누르면 아래에서 올라오는 카드(시안 v3.1 아이폰 쪽) — 호수 · 상태 · 성함(판 성함 규칙 그대로) · 타입 · 꼬리표 + [객실 창 열기]
   let fpBack = null;
   function fpSheetClose() { const w = document.getElementById("fpSheet"); if (!w) return; w.remove(); document.removeEventListener("keydown", fpSheetKey, true); if (fpBack && document.contains(fpBack)) fpBack.focus(); fpBack = null; }
@@ -5613,12 +5628,14 @@
     removeEventListener("scroll", fpTopWatch._h || on); fpTopWatch._h = on; addEventListener("scroll", on, { passive: true }); on();
   }
   function fpView(M, by, needIds, hotIds, q, blds) {
+    if (fpSeenDate !== st.rdate) { fpSeen.clear(); }
     const C = fpCtx(M, by, needIds, hotIds, q), phone = fpPhone();
+    setTimeout(() => { fpSeenDate = st.rdate; }, 0);
     st.fpOpen = st.fpOpen || {};
     if (phone && (!st.pb || !blds.some(x => x.id === st.pb))) st.pb = (blds[0] || {}).id;
     const cnt = {}; blds.filter(b => !phone || b.id === st.pb).forEach(b => Object.values(M.rooms).filter(r => r.b === b.id).forEach(r => { const k = C.stOf(OPS.Rooms.roomId(b.id, r.no)).k; cnt[k] = (cnt[k] || 0) + 1; }));
     // 상태 숫자 = 누르면 그 상태 방만 진하게(다시 누르면 전체) — 시안 v3.1 요약 띠
-    const legend = `<div class="fpleg" role="group" aria-label="상태 — 누르면 그 상태 방만 진하게">${FP_KEYS.map(k => `<button type="button" class="s-${k}" data-fpk="${k}" aria-pressed="${st.fpK === k}"><i></i>${FP_LBL[k]} <b class="num">${cnt[k] || 0}</b></button>`).join("")}<span class="oth"><i></i>타 운영사</span></div>`;
+    const legend = `<div class="fpsum" role="group" aria-label="상태 — 누르면 그 상태 방만 진하게">${FP_KEYS.map(k => `<button type="button" class="s-${k}" data-fpk="${k}" aria-pressed="${st.fpK === k}" aria-label="${FP_LBL[k]} ${cnt[k] || 0}실"><span class="fpsl"><i></i><span class="fpll">${FP_LBL[k]}</span><span class="fpls">${FP_SHORT[k]}</span></span><b class="num">${cnt[k] || 0}</b></button>`).join("")}</div>${fpLamp()}`;
     if (phone) {
       const b = st.pb, { floors, f: open } = fpFloor(M, b, C, st.fpOpen);
       const seg = blds.length > 1 ? `<div class="seg2 fpbs" role="group" aria-label="건물">${blds.map(x => `<button type="button" data-pb="${esc(x.id)}" aria-pressed="${x.id === b}">${esc(x.name)}</button>`).join("")}</div>` : "";

@@ -7802,6 +7802,8 @@
     const wb = multiB() ? workB() : "", inWb = x => !wb || x.r.b === wb;
     const all0 = svcRows(), all = all0.filter(inWb), me = myName(), mine0 = me ? all0.filter(x => isMine(x.id, me)) : [], mine = mine0.filter(inWb);
     const away = mine0.length - mine.length;   // 다른 동에 배정된 내 방(잘못 배정 · 동을 잘못 고름) — 줄은 보이지 않고 건수만 알린다
+    // 2026-12-17 전체 점검: 내 방이 있어도 [전체 방 보기]로 담당 없는 방을 맡을 수 있게(결정 181 · 200 [이 방 내가 할게요]) — 전에는 내 방이 하나라도 있으면 그 길이 없었다
+    if (mine.length && fsAllOn()) return { L: all, all: true, any: true, wb, away, mineN: mine.length };
     if (mine.length) return { L: mine, all: false, any: true, wb, away };
     if (!fsAllOn()) return { L: [], all: false, any: all.length > 0, wb, away };
     return { L: all, all: true, any: all.length > 0, wb, away };
@@ -7916,12 +7918,13 @@
       ${(duty && !SC.pick) || !(dutyMe() || duty) ? "" : `<div class="fsduty">${bPickBtns()}</div>`}${hbAsk() ? hbAskMsg() : ""}`;
     const card = news.length ? `<div class="fsnews" role="alert"><span>🔔 새 내용 <b data-noi18n>${esc(news.map(x => x.r.no).join(" · "))}</b></span><button type="button" class="fsok" data-fsack="1">OK</button></div>` : "";
     const sum = `<div class="fssum"><span>남은 방</span> <b>${left}</b><span class="dot">·</span><span>끝난 방</span> <b>${P.done.length}</b></div>`;
-    const allBar = SC.all && L.length ? `<div class="fsallbar"><span><b>배정 대기</b> · ${SC.wb ? esc(bName(SC.wb)) + " " : ""}전체 방입니다${OPS.Auth ? ` · <span>보기만</span>` : ""}</span><button type="button" data-fsall="0">← <span>뒤로</span></button></div>` : "";
+    const allBar = SC.all && L.length ? `<div class="fsallbar"><span><b>${SC.mineN ? "전체 방" : "배정 대기"}</b> · ${SC.wb ? esc(bName(SC.wb)) + " " : ""}전체 방입니다${OPS.Auth ? ` · <span>보기만</span>` : ""}</span><button type="button" data-fsall="0">← <span>뒤로</span></button></div>` : "";
     const awayNote = SC.away ? `<p class="fsaway" role="status">⚠ <span>다른 동에 내 담당 방이 있습니다</span> <b>${SC.away}</b> · <span>부서장에게 확인해 주세요</span></p>` : "";
     const body = SC.pick ? `<div class="fswait"><i>🏢</i><b>근무 동을 골라 주세요</b><span>고른 동의 방만 보입니다</span></div>`
       : !L.length ? `${awayNote}<div class="fswait"><i>⏳</i><b>배정 대기</b><span>부서장 배정 전입니다</span>${SC.any && !SC.all ? `<button type="button" class="fswall" data-fsall="1">전체 방 보기</button>` : ""}</div>`
       : `${awayNote}${allBar}${P.todo.map(x => fsRow(x, twoB, SC.all && !!OPS.Auth)).join("")}${P.wait.map(x => fsRow(x, twoB, SC.all && !!OPS.Auth)).join("")}
         ${!left && P.done.length ? `<p class="fsall">✔ 모두 끝났습니다</p>` : ""}
+        ${!SC.all && P.wait.length + P.todo.length + P.done.length && svcRows().some(x => x.r.b === (SC.wb || x.r.b) && !isMine(x.id, me)) ? `<p class="fsall"><button type="button" class="fswall" data-fsall="1">전체 방 보기</button> <span class="sub">담당 없는 방 맡기</span></p>` : ""}
         ${P.off.length + P.done.length ? `<details class="fsfold"><summary><span>청소 X</span> <b>${P.off.length}</b><span class="dot">·</span><span>끝난 방</span> <b>${P.done.length}</b></summary><div class="fsms">${P.off.concat(P.done).map(x => fsMini(x, twoB)).join("")}</div></details>` : ""}`;
     return `<div class="fs" id="fsView">${head}${phBar()}${asgCardHtml(AD)}${card}${sum}<div class="fslist">${body}</div>
       ${mineHtml({}, "최근 내 기록")}

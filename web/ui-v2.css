@@ -1,0 +1,23 @@
+/* UHC 디자인 기준 v2 — 공통 부품(2026-12-17 대표 결정: 배치도 시안 v3.1 테크 + 아이폰 느낌을 앱 전체에, docs/UHC-디자인기준-v2.md 8장)
+   - 이 파일은 공통 부품만(머리줄 · 바탕 · 카드 · 단추 · 입력 · 탭 · 움직임). 값은 web/tokens.css 토큰만 쓴다(원칙 4). 화면별 모양은 ui-a/b/c.css.
+   - 불러오는 순서: web.css → tokens.css → ui-v2.css → ui-a/b/c.css(화면 파일이 덮을 수 있게).
+   - 모양만: 기능 · 칸 · 순서 · 문구 · 권한 그대로. 색 뜻(결정 154) · 검정 브랜드 · 대비 4.5 · 누르는 칸 44 · 넘침 0. 기기 "움직임 줄이기"면 움직임 끔.
+   - 2026-12-17 「UI 적용 C」(Ops 9기 지시로 공통 기준 v2를 맡음). */
+/* 글꼴: 기기 기본(아이폰 · 맥 = SF), 숫자는 고정폭 */
+body{font-family:var(--font-ui);background:var(--bg-grid),var(--bg);background-attachment:fixed}
+/* 머리줄: 반투명 흐림 + 얇은 선(아이폰) — 이미 있는 흐림을 토큰으로 */
+header{background:var(--head-glass);border-bottom:1px solid var(--hair)}
+/* 카드: 테두리 대신 면 하나 + 얇은 선 + 옅은 그림자, 모서리 14 */
+.card{border:1px solid var(--hair);border-radius:var(--r-card);box-shadow:var(--shadow-1)}
+/* 단추: 둥근 10, 누르면 살짝 눌림 */
+.btn,.tgl{border-radius:var(--r-ctl);transition:transform var(--dur-press) var(--ease-out),background .15s,border-color .15s}
+.btn:active:not(:disabled),.tgl:active:not(:disabled){transform:scale(.97)}
+/* 입력: 면 색 + 얇은 선, 고르면 검정 테두리 + 옅은 띠 */
+input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]),select,textarea{border-radius:var(--r-ctl)}
+/* 큰 숫자: 고정폭 · 얇게(차 화면) */
+.num,.kpi b,.bbn b{font-family:var(--font-num);font-variant-numeric:tabular-nums}
+/* 머리줄 [주간 모드 | 다크 모드] 단추 — 지금 모드가 글자로 보임(색만으로 구분 안 함) */
+#themeBtn{border-radius:999px}
+#themeBtn[aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
+/* 움직임 줄이기 */
+@media(prefers-reduced-motion:reduce){.btn,.tgl{transition:none}.btn:active,.tgl:active{transform:none}}

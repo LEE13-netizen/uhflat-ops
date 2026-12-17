@@ -15,7 +15,8 @@
    TYPE 본문 Noto Sans KR(작은 화면 가독), 객실 번호·숫자는 Barlow Semi Condensed(도로 안내 표지 계열, 숫자가 크고 또렷함)
    SIZE 본문 16px, 누르는 곳 44px 이상, "글자 크게"를 누르면 화면 전체 1.15배
    ONE BOLD THING 객실 번호를 표지판처럼 크게. 나머지는 조용하게 */
-:root{color-scheme:light dark;
+:root{color-scheme:light;   /* 2026-12-17 대표 결정: 기기 설정으로 자동 어둡게 하지 않음 — 직원이 [주간 모드 | 다크 모드]를 고름(기본 주간, data-theme=dark일 때만 어둡게) */
+
 /* [web] 어두운 모드 = 서초 야간 검수 프로그램 톤(무채색 짙은 회색 + 청동색 강조). 긴급은 구분되게 붉은 기를 남김 */
 --bg:light-dark(#EDF1F4,hsl(220 3% 12%));
 --card:light-dark(#FFFFFF,hsl(220 3% 15.5%));
@@ -730,6 +731,7 @@ body.locked{overflow:hidden}
 </style>
 <link rel="stylesheet" href="web/web.css?v=dev">
 <link rel="stylesheet" href="web/tokens.css?v=dev">
+<link rel="stylesheet" href="web/ui-v2.css?v=dev">
 <link rel="stylesheet" href="web/ui-a.css?v=dev">
 <link rel="stylesheet" href="web/ui-b.css?v=dev">
 <link rel="stylesheet" href="web/ui-c.css?v=dev">
@@ -751,7 +753,7 @@ body.locked{overflow:hidden}
         <input id="myName" placeholder="작성자 이름" autocomplete="off" aria-label="작성자 이름" list="nameList"><datalist id="nameList"></datalist>
         <select id="myPart" aria-label="근무 파트" hidden></select>
         <button type="button" class="tgl findbtn" id="findBtn" aria-label="무엇을 찾나요?" aria-haspopup="dialog" data-noi18n><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><span>무엇을 찾나요?</span></button>
-        <button type="button" class="tgl" id="themeBtn" aria-pressed="false" title="화면 밝기: 자동(야간 파트 시간에 어둡게) / 주간 / 야간"></button>
+        <button type="button" class="tgl" id="themeBtn" aria-pressed="false" title="화면 모드: 주간 모드 ↔ 다크 모드"></button>
         <button type="button" class="tgl" id="langBtn" title="English screen for international staff / 한국어 화면" data-noi18n>EN</button>
         <button type="button" class="tgl" id="sizeBtn" aria-pressed="false" title="글자 크게">가+</button>
         <button type="button" class="tgl lockbtn" id="lockBtn" title="화면 잠금(부서를 골라 다시 엽니다)"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>잠금</button>

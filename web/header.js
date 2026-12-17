@@ -61,7 +61,7 @@
     const set = dd("setDD", ICON.sliders + "<span>화면 설정</span>", "화면 설정");
     const sp = set.querySelector(".wpop"); sp.querySelector(".wph").textContent = "이 기기 화면";
     ["themeBtn", "sizeBtn", "langBtn"].forEach(id => { const b = $(id); if (b) sp.appendChild(b); });
-    if ($("themeBtn")) $("themeBtn").title = "화면 밝기: 자동(시간에 따라) → 밝게 → 어둡게";
+    if ($("themeBtn")) $("themeBtn").title = "화면 모드: 주간 모드 ↔ 다크 모드(이 기기에만 저장)";
 
     // 내 계정
     const name = A.kind === "personal" ? A.name : (A.label || "부서") + " 공용";

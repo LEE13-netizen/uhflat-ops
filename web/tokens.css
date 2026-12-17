@@ -1,18 +1,20 @@
-/* UHC 디자인 기준 v1 — 토큰 한 곳(docs/UHC-디자인기준-v1.md 2 · 9장, 결정 241 = 가 · 244 = 나)
-   - 이 파일만 고친다(「UI 디자인 다듬기 v3.76」 세션). 화면마다 :root를 따로 두지 않는다(원칙 4).
+/* UHC 디자인 기준 v2 — 토큰 한 곳(docs/UHC-디자인기준-v2.md, 2026-12-17 대표 결정: 배치도 시안 v3.1 테크 + 아이폰 느낌을 앱 전체에 · [주간 모드 | 다크 모드])
+   - v1(docs/UHC-디자인기준-v1.md, 결정 241 = 가 · 244 = 나)을 이어받는다. 이 파일만 고친다(2026-12-17부터 「UI 적용 C」 세션, Ops 9기 지시). 화면마다 :root를 따로 두지 않는다(원칙 4).
    - 옛 이름(--bg · --card · --ink · --muted · --line · --hair · --soft · --hot · --warn · --ok · --brand · --on-brand · --brand-soft · --gold)은 계속 쓸 수 있다 — 값만 새 기준.
    - 불러오는 순서: 다른 스타일 뒤에 둔다(index.html은 web/web.css 다음, settle/ 화면은 자기 <style> 다음).
-   - 밝기: data-theme(밝게 · 어둡게 고정)이 없으면 기기 설정을 따름(light-dark). */
-:root{color-scheme:light dark}
+   - 모드: 기본 주간. 직원이 고른 [다크 모드]일 때만 data-theme=dark → light-dark()의 뒤 값(기기 설정 자동 아님, 2026-12-17 대표 결정). */
+:root{color-scheme:light}   /* 2026-12-17 대표 결정 "자동변경말고 다크모드로 주간모드 이렇게": 기본 주간, 어둡게는 직원이 고른 [다크 모드](data-theme=dark)일 때만 */
 :root[data-theme=dark]{color-scheme:dark}:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{--shadow-1:0 1px 0 rgb(255 255 255/.04) inset;--shadow-float:0 1px 0 rgb(255 255 255/.04) inset,0 28px 60px -24px rgb(0 0 0/.8)}
 :root{
-  --bg:light-dark(#F5F5F3,hsl(220 3% 12%));
-  --card:light-dark(#FFFFFF,hsl(220 3% 15.5%));
-  --ink:light-dark(#202124,hsl(220 3% 93%));
-  --muted:light-dark(#686868,hsl(220 3% 66%));   /* 2026-12-17 D 점검: #6F6F6F는 옅은 칩 바탕(#EFEFEC 4.36) · 긴급 카드(#FBEDEE 4.41)에서 4.5 미달 → #686868(모든 밝은 바탕 4.71 이상, 241 규칙 그대로) */
-  --line:light-dark(#E8E8E5,hsl(220 3% 24%));
-  --hair:light-dark(#E8E8E5,rgb(255 255 255/.14));
-  --soft:light-dark(#EFEFEC,hsl(220 3% 19%));
+  /* v2(2026-12-17): 바탕 · 면 · 글자를 배치도 시안 v3.1 값으로 — 주간 = 연회색 바탕 · 흰 면, 다크 = 거의 검정(차 화면). 대비: 보조 글자 #62626A는 밝은 바탕 모두 5.1 이상, 다크 #A0A0A8은 6.3 이상 */
+  --bg:light-dark(#F2F2F0,#0A0A0B);
+  --card:light-dark(#FFFFFF,#141416);
+  --ink:light-dark(#1D1D1F,#F2F2F3);
+  --muted:light-dark(#62626A,#A0A0A8);   /* 2026-12-17 D 점검: #6F6F6F는 옅은 칩 바탕(#EFEFEC 4.36) · 긴급 카드(#FBEDEE 4.41)에서 4.5 미달 → #686868(모든 밝은 바탕 4.71 이상, 241 규칙 그대로) */
+  --line:light-dark(#E3E3DF,#2C2C31);
+  --hair:light-dark(#E8E8E5,rgb(255 255 255/.10));
+  --soft:light-dark(#EDEDEA,#1F1F22);
   --hot:light-dark(#C1363E,hsl(6 62% 67%));--hot-bg:light-dark(#FBEDEE,hsl(6 22% 18%));--hot-line:light-dark(#C83B43,hsl(6 62% 67%));
   --warn:light-dark(#86602A,hsl(28 46% 60%));--warn-bg:light-dark(#FBF4E8,hsl(28 14% 17%));--warn-line:light-dark(#B98536,hsl(28 46% 60%));
   --ok:light-dark(#247953,hsl(145 24% 62%));--ok-bg:light-dark(#EAF4EE,hsl(145 10% 17%));--ok-line:light-dark(#27845A,hsl(145 24% 62%));
@@ -28,7 +30,21 @@
   --on-ok:light-dark(#FFFFFF,#141414);--on-warn:light-dark(#FFFFFF,#141414);
   /* 글자 6단계 · 모서리 3 · 간격 8 */
   --t-page:24px;--t-sec:18px;--t-num:28px;--t-room:24px;--t-body:14px;--t-cap:12px;
-  --r-card:12px;--r-ctl:8px;--r-tag:6px;
+  --r-card:14px;--r-ctl:10px;--r-tag:6px;--r-sheet:22px;   /* v2: 카드 12 → 14 · 단추 · 입력 8 → 10(아이폰 쪽), 아래에서 올라오는 창 22 */
+  /* ---- v2 새 토큰(테크 + 아이폰). 섞는 규칙: 바탕 · 숫자 · 선 = 차 화면 / 손에 닿는 것(단추 · 카드 · 창 · 움직임) = 아이폰 ---- */
+  --font-ui:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue","Noto Sans KR",system-ui,sans-serif;
+  --font-num:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue","Noto Sans KR",system-ui,sans-serif;   /* 숫자는 font-variant-numeric:tabular-nums와 함께, 큰 숫자는 굵기 200~300 */
+  --grid-line:light-dark(rgb(0 0 0/.04),rgb(255 255 255/.04));   /* 도면 격자(32px) — 바탕에만 */
+  --bg-grid:linear-gradient(var(--grid-line) 1px,transparent 1px) 0 0/32px 32px,linear-gradient(90deg,var(--grid-line) 1px,transparent 1px) 0 0/32px 32px;
+  --glass:light-dark(rgb(255 255 255/.68),rgb(28 28 31/.62));          /* 흐림 유리 면(backdrop-filter:blur(24px) saturate(180%)와 함께) */
+  --glass-edge:light-dark(rgb(255 255 255/.85),rgb(255 255 255/.08));
+  --head-glass:light-dark(rgb(255 255 255/.72),rgb(18 18 20/.72));     /* 위에 붙는 반투명 머리줄 */
+  --fill:light-dark(rgb(0 0 0/.045),rgb(255 255 255/.06));            /* 입력칸 · 알약 · 붙은 단추 틀 */
+  --key:light-dark(rgb(0 0 0/.055),rgb(255 255 255/.08));--key-on:light-dark(rgb(0 0 0/.13),rgb(255 255 255/.18));   /* 숫자 키 · 누른 순간 */
+  --shadow-1:0 1px 2px rgb(0 0 0/.04);                                   /* 그림자는 light-dark()에 못 넣어 다크는 아래 [data-theme=dark]에서 */
+  --shadow-float:0 1px 2px rgb(0 0 0/.04),0 24px 56px -20px rgb(0 0 0/.20);
+  --live:#3DDC84;   /* 살아 있는 상태 점(연결됨) — 점 · 빛에만, 글자 아님 */
+  --dur-press:.22s;--dur-in:.32s;--dur-seg:.25s;--ease-out:cubic-bezier(.2,.8,.2,1);--ease-spring:cubic-bezier(.34,1.56,.64,1);   /* 기기 "움직임 줄이기"면 움직임을 끈다 */
 }
 
 /* 시설 부서 꼬리표(흰 글자): #C46A12는 흰 글자 3.88 → 꼬리표 바탕만 조금 진하게 #B0600E(4.64). 띠 · 점 · 글자 색(.dc-t-FM)은 그대로. 2026-12-17 D 점검 */

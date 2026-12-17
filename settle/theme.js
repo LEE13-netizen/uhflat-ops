@@ -5,8 +5,7 @@
 (function () {
   try {
     const g = k => localStorage.getItem("opsFrameUi:" + k);
-    const m = g("theme") || "auto", now = g("themeNow");
-    const t = m === "night" ? "dark" : m === "day" ? "light" : now === "dark" || now === "light" ? now : "";
-    if (t) document.documentElement.dataset.theme = t;
+    // 2026-12-17 대표 결정: [주간 모드 | 다크 모드] 둘만(자동 없음, 기본 주간) — night만 어둡게
+    document.documentElement.dataset.theme = g("theme") === "night" ? "dark" : "light";
   } catch (e) {}
 })();

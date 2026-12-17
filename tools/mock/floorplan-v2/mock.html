@@ -1,0 +1,120 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>현황판 배치도 시안 v2</title>
+<!-- 시안(가짜 자료) — 코드 아님. 2026-12-17 대표 지시 "현황판을 실제 건물 배치도 모양으로 — 시안 먼저". 칸 배치만 옮겨 그림(대피도 원본은 넣지 않음) -->
+<link rel="stylesheet" href="../../../web/tokens.css">
+<style>
+:root{color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 14px/1.4 -apple-system,BlinkMacSystemFont,"Noto Sans KR",system-ui,sans-serif}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum";font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;letter-spacing:-.02em}
+.wrap{padding:16px;max-width:1440px;margin:0 auto}
+h1{font-size:22px;margin:0}
+.cap{font-size:12px;color:var(--muted)}
+/* 상태: 색 뜻은 지금 판과 같음, 연한 바탕 + 왼쪽 띠(결정 154) */
+.s-out{--sc:var(--hot-line);--sb:var(--hot-bg)}      /* 퇴실 · 정비 전 */
+.s-ing{--sc:var(--warn-line);--sb:var(--warn-bg)}    /* 정비 중 */
+.s-rdy{--sc:var(--ok-line);--sb:var(--ok-bg)}        /* 입실 대기(정비 끝) */
+.s-stay{--sc:#00727A;--sb:#E6F2F2}                   /* 투숙 중(청록 = 정보 표시) */
+.s-vac{--sc:var(--line);--sb:var(--card)}            /* 공실 */
+/* 요약 띠 */
+.band{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
+.band button{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);font:600 14px inherit;cursor:pointer}
+.band button i{width:8px;height:8px;border-radius:50%;background:var(--sc)}
+.band button b{font-size:18px}
+.band button[aria-pressed=true]{background:var(--brand);color:var(--on-brand);border-color:var(--brand)}
+.band .cap{margin-left:auto}
+/* 판 */
+.plan{position:relative;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px 16px;
+  background-image:radial-gradient(circle,var(--line) 1px,transparent 1.2px);background-size:16px 16px;background-position:8px 8px}
+.ph{display:flex;align-items:baseline;gap:10px;margin:0 0 10px}
+.ph h2{font-size:16px;margin:0}.ph .num{font-size:13px;color:var(--muted)}
+.g{display:grid;gap:4px;position:relative}
+.rm{position:relative;min-height:52px;border:1px solid var(--line);border-radius:6px;background:var(--sb);padding:5px 6px 4px 9px;overflow:hidden;cursor:pointer}
+.rm::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--sc)}
+.rm .n{font-size:15px;font-weight:700;line-height:1.1}
+.rm .t{font-size:11px;color:var(--muted);font-weight:600}
+.rm .nm{font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.rm.other{background:transparent;border-style:dashed;cursor:default}.rm.other::before{display:none}
+.rm.other .n{color:var(--line);font-weight:500}
+.rm.dim{opacity:.18}
+.rm.cp{min-height:0;display:flex;align-items:center;gap:8px;padding:0 8px 0 10px}.rm.cp .n{font-size:15px}.rm.cp .t{font-size:12px;white-space:nowrap}
+.g.rot .rm.cp{min-height:44px}
+.cor.v{border:0;border-left:1px dashed var(--line);border-right:1px dashed var(--line);writing-mode:vertical-rl;letter-spacing:.3em}
+.core,.cor{border-radius:6px;display:flex;align-items:center;justify-content:center;font:600 10px/1 ui-monospace,Menlo,monospace;letter-spacing:.08em;color:var(--muted)}
+.core{border:1px solid var(--line);background:repeating-linear-gradient(135deg,transparent 0 5px,var(--soft) 5px 6px)}
+.cor{min-height:14px;border-top:1px dashed var(--line);border-bottom:1px dashed var(--line);border-radius:0}
+.bldrow{display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap}
+/* PC: 왼쪽 층 자 */
+.pc{display:grid;grid-template-columns:132px 1fr;gap:16px}
+.ruler{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px;align-self:start}
+.ruler button{display:grid;grid-template-columns:34px 1fr;align-items:center;gap:8px;width:100%;min-height:30px;border:0;background:none;border-radius:6px;padding:0 6px;cursor:pointer;color:var(--ink)}
+.ruler button[aria-current=true]{background:var(--brand);color:var(--on-brand)}
+.ruler .bar{display:flex;height:6px;border-radius:3px;overflow:hidden;background:var(--soft)}
+.ruler .bar span{background:var(--sc)}
+.leg{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px}.leg span{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}.leg i{width:10px;height:10px;border-radius:2px;background:var(--sb);border-left:3px solid var(--sc)}
+/* 휴대폰 */
+.phone{width:390px;border:1px solid var(--line);border-radius:28px;background:var(--bg);overflow:hidden}
+.phone .top{padding:12px 16px 0}
+.flist{display:flex;flex-direction:column;gap:6px;padding:8px 12px 16px}
+.fl{background:var(--card);border:1px solid var(--line);border-radius:10px}
+.fl>button{display:grid;grid-template-columns:40px 1fr auto;gap:8px;align-items:center;width:100%;min-height:48px;padding:0 12px;border:0;background:none;cursor:pointer;color:var(--ink);text-align:left}
+.dots{display:flex;flex-wrap:wrap;gap:3px}.dots i{width:10px;height:10px;border-radius:2px;background:var(--sb);border-left:3px solid var(--sc)}
+.fl .x{padding:0 10px 12px}
+.zoom{padding:8px 12px 16px}.zoom .rm.cp{min-height:44px}
+.zbar{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.zbar button{min-height:44px;min-width:44px;border:1px solid var(--line);border-radius:8px;background:var(--card);font:600 15px inherit;color:var(--ink)}
+.zbar .flb{flex:1;text-align:center;font-weight:700}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.seg button{min-height:44px;padding:0 14px;border:0;background:var(--card);font:600 14px inherit;color:var(--ink)}.seg button[aria-pressed=true]{background:var(--brand);color:var(--on-brand)}
+.sheet{margin:8px 12px 16px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+</style></head><body>
+<div class="wrap" id="app"></div>
+<script>
+// ===== 가짜 자료 =====
+// 우리 객실(시험 DB 객실표 기준 끝 두 자리 · 층). 나머지는 타 운영사(점선 칸)
+const OURS={main:{2:"03 06 08 09 11 13 14",3:"02 03 05 07 13 15 16",4:"10 11 12 13 16 17 18",5:"02 04 08 09 13 18",6:"06 10 13",7:"04 07 09 10 13 14 16 18",8:"04 07 08 13 15 16",9:"02 04 05 16 17",10:"07 10 13 14 15 16 17 18",11:"01 03 07 09 10 11 16",12:"02 03 08 09 13 15 16",13:"03 10 11 13 16 17",14:"01 06 14",15:"06 07 10 11",16:"07 08 09 11 12 16 17",17:"02 05 07 10 11 17 18"},
+annex:{2:"03 04 05 08 13 14 15",3:"06 07 08 14 20",4:"01 03 12 13 16 19 22",5:"01 03 06 07 08 09 10 13 15",6:"05 07 13 22",7:"01 03 05 12 17 19 21 22",8:"01 04 05 08 16 24",9:"02 03 06 11 14 15 16 17 23",10:"02 04 07 09 13 14 15 18 19",11:"03 05 10 16 20 22",12:"02 04 05 06 08 09 11",13:"02 04 05 06 07 09 10 11 15 17 18",14:"01 07 11 12 13 14 17 20",15:"04 10 11 12 13 14 15 18 20 21 23",16:"03 06 07 08 09 13 16 18",17:"04 06 08 09 10 11 14 19 20 21 22 24",18:"01 02 03 04 09 10 14 17 23 24"}};
+const NAMES=["김하늘","이도윤","박서연","Smith J.","Tanaka Y.","최민준","Wang L.","정유나","Garcia M.","한지민","Müller K.","오세훈","Nguyen T.","윤가은","Lee S.","강다온"];
+const TYPES={main:["STD","DLX","STD","TWN"],annex:["1R","1R","2R","1R"]};
+let seed=7;const rnd=()=>(seed=(seed*9301+49297)%233280)/233280;
+const ST=["out","ing","rdy","stay","stay","stay","vac"];
+const DATA={};for(const b in OURS)for(const f in OURS[b])for(const s of OURS[b][f].split(" ")){const st=ST[Math.floor(rnd()*ST.length)];DATA[b+"-"+f+s]={st,t:TYPES[b][Math.floor(rnd()*4)],nm:st==="stay"||st==="out"?NAMES[Math.floor(rnd()*NAMES.length)]:""};}
+const LBL={out:"퇴실",ing:"정비 중",rdy:"입실 대기",stay:"투숙 중",vac:"공실"};
+// ===== 칸 배치(대피도에서 칸 자리만 옮김) — 키 = 끝 두 자리, [열, 행, 열 폭] =====
+const L={
+ A:{cols:8,rows:3,rooms:{"01":[1,1],"02":[2,1],"03":[3,1],"04":[4,1],"05":[6,1],"06":[7,1],"07":[8,1],"14":[1,3],"13":[2,3],"12":[3,3],"11":[4,3],"10":[5,3],"09":[6,3],"08":[7,3]},core:[[5,1,1,1,"EV"]],cor:[1,2,8]},
+ B:{cols:1,rows:6,rooms:{"18":[1,1],"17":[1,2],"16":[1,4],"15":[1,5]},core:[[1,3,1,1,"EV·계단"]],cor:null},
+ N:{cols:29,rows:3,rooms:{"01":[1,1,2],"02":[3,1,2],"03":[5,1,2],"04":[7,1,2],"05":[9,1,2],"06":[11,1,2],"07":[13,1,3],"08":[19,1,3],"09":[22,1,2],"10":[24,1,2],"11":[26,1,2],"24":[1,3,2],"23":[3,3,2],"22":[5,3,2],"21":[7,3,2],"20":[9,3,2],"19":[11,3,2],"18":[13,3,3],"17":[16,3,3],"16":[19,3,3],"15":[22,3,2],"14":[24,3,2],"13":[26,3,2],"12":[28,3,2]},core:[[16,1,3,1,"EV 4 · 계단 2"]],cor:[1,2,29]}};
+let FIL=null;
+const tapCard=(b,f)=>{const id=Object.keys(DATA).find(k=>k.startsWith(b+"-"+f)&&k.length===b.length+1+String(f).length+2&&DATA[k].nm);if(!id)return"";const d=DATA[id];return`<div class="sheet" style="margin:0 0 10px"><div class="cap">방을 누르면(휴대폰 — 결정 263)</div><b class="num" style="font-size:18px">${id.split("-")[1]}</b> · ${LBL[d.st]} · ${d.t} · <b>${d.nm}</b></div>`};
+const pos=(c,r,w,h,opt)=>opt.rot?`grid-row:${c}/span ${w};grid-column:${r}/span ${h||1}`:`grid-column:${c}/span ${w};grid-row:${r}/span ${h||1}`;
+const cell=(b,f,s,lay,opt)=>{const[c,r,w=1]=lay.rooms[s];const id=b+"-"+f+s,d=DATA[id];const cp=opt.rot||opt.compact?" cp":"";
+  if(!d)return`<div class="rm other${cp}" style="${pos(c,r,w,1,opt)}" aria-hidden="true"><div class="n num">${f}${s}</div></div>`;
+  const dim=FIL&&FIL!==d.st?" dim":"";
+  return`<div class="rm s-${d.st}${dim}${cp}" style="${pos(c,r,w,1,opt)}" title="${f}${s}호 · ${LBL[d.st]}"><div class="n num">${f}${s}</div><div class="t">${LBL[d.st]}${cp?"":" · "+d.t}</div>${opt.names&&d.nm?`<div class="nm">${d.nm}</div>`:""}</div>`};
+const gridB2=(b,f,opt)=>{const lay=L.B,o={...opt,rot:0,compact:1};const c=(s,col,row)=>cell(b,f,s,{rooms:{[s]:[col,row]}},o);
+  return`<div class="g" style="grid-template-columns:1fr 1fr;grid-template-rows:44px 20px 44px">${c("18",1,1)}${c("17",2,1)}<div class="core" style="grid-column:1/span 2;grid-row:2">EV · 계단</div>${c("16",1,3)}${c("15",2,3)}</div>`};
+const grid=(b,f,key,opt)=>{if(key==="B"&&opt.rot)return gridB2(b,f,opt);const lay=L[key];const cw=opt.cw||(key==="N"?26:58);
+  const tpl=opt.rot?`grid-template-columns:${key==="B"?"1fr":"1fr 18px 1fr"};grid-template-rows:repeat(${key==="B"?6:lay.cols},${key==="N"?"22px":"44px"})`
+    :`grid-template-columns:repeat(${lay.cols},${cw}px);grid-template-rows:${key==="B"?"repeat(6,auto)":"auto 16px auto"}`;
+  return`<div class="g${opt.rot?" rot":""}" style="${tpl}">${Object.keys(lay.rooms).map(s=>cell(b,f,s,lay,opt)).join("")}${lay.core.map(([c,r,w,h,t])=>`<div class="core" style="${pos(c,r,w,h,opt)}">${t}</div>`).join("")}${lay.cor?`<div class="cor${opt.rot?" v":""}" style="${pos(lay.cor[0],lay.cor[1],lay.cor[2],1,opt)}">복도</div>`:""}</div>`};
+const count=(pred)=>{const c={out:0,ing:0,rdy:0,stay:0,vac:0};for(const k in DATA)if(pred(k))c[DATA[k].st]++;return c};
+const band=c=>`<div class="band" role="group" aria-label="상태 요약 — 누르면 그 방만 진하게">${["out","ing","rdy","stay","vac"].map(k=>`<button class="s-${k}" data-f="${k}" aria-pressed="${FIL===k}"><i></i>${LBL[k]} <b class="num">${c[k]}</b></button>`).join("")}<span class="cap">예약표 반영 10:38 · 가짜 자료</span></div>`;
+const legend=`<div class="leg">${["out","ing","rdy","stay","vac"].map(k=>`<span class="s-${k}"><i></i>${LBL[k]}</span>`).join("")}<span><i style="background:none;border:1px dashed var(--line)"></i>타 운영사</span></div>`;
+const ruler=(b,cur)=>{const fs=Object.keys(OURS[b]).map(Number).sort((x,y)=>y-x);return`<nav class="ruler" aria-label="층">${fs.map(f=>{const c=count(k=>k.startsWith(b+"-"+f)&&k.length===b.length+1+String(f).length+2);const n=Object.values(c).reduce((a,x)=>a+x,0);return`<button aria-current="${f===cur}"><span class="num">${f}F</span><span class="bar">${["out","ing","rdy","stay","vac"].map(k=>c[k]?`<span class="s-${k}" style="flex:${c[k]}"></span>`:"").join("")}</span></button>`}).join("")}</nav>`};
+const vt=`<div class="seg" role="group" aria-label="보기"><button aria-pressed="true">배치도</button><button aria-pressed="false">블록</button></div>`;
+function pcView(fM,fN){return`<div class="ph" style="align-items:center"><h1>현황판</h1>${vt}<span class="cap">시안 v2 — 결정 262~265 반영 · 가짜 자료</span></div>${band(count(()=>true))}
+<div class="pc">${ruler("main",fM)}<div style="display:flex;flex-direction:column;gap:16px">
+ <section class="plan"><div class="ph"><h2>본관</h2><span class="num">${fM}F</span><span class="cap">A동 01~14 · B동 15~18 — 두 건물</span></div>
+  <div class="bldrow"><div><div class="cap" style="margin-bottom:6px">B동</div>${grid("main",fM,"B",{names:true,cw:92})}</div><div><div class="cap" style="margin-bottom:6px">A동</div>${grid("main",fM,"A",{names:true,cw:92})}</div></div></section>
+ <section class="plan"><div class="ph"><h2>신관</h2><span class="num">${fN}F</span><span class="cap">01~24 · 가운데 복도</span></div>${grid("annex",fN,"N",{names:true,cw:38})}</section>${legend}</div></div>`}
+function phoneA(b,open){const fs=Object.keys(OURS[b]).map(Number).sort((x,y)=>y-x);return`<div class="phone"><div class="top"><div class="ph" style="align-items:center;justify-content:space-between"><h1 style="font-size:20px">현황판</h1>${vt}</div>${band(count(k=>k.startsWith(b)))}<div class="seg"><button aria-pressed="${b==="main"}">본관</button><button aria-pressed="${b==="annex"}">신관</button></div></div>
+<div class="flist">${fs.slice(0,7).map(f=>{const ids=OURS[b][f].split(" ");return`<div class="fl"><button aria-expanded="${f===open}"><span class="num" style="font-weight:700">${f}F</span><span class="dots">${ids.map(s=>`<i class="s-${DATA[b+"-"+f+s].st}"></i>`).join("")}</span><span class="cap num">${ids.length}실 ${f===open?"▴":"▾"}</span></button>${f===open?`<div class="x">${tapCard(b,f)}${b==="main"?`<div class="cap" style="margin:0 0 4px">A동 — 복도를 세로로(실제 배치를 90° 돌림)</div>${grid(b,f,"A",{rot:1})}<div class="cap" style="margin:10px 0 4px">B동 — 실제로는 A동과 직각, 같이 돌려 두 줄로 접음</div>${grid(b,f,"B",{rot:1})}`:grid(b,f,"N",{rot:1})}</div>`:""}</div>`}).join("")}</div></div>`}
+function phoneB(b,f){return`<div class="phone"><div class="top"><h1 style="font-size:20px">현황판</h1>${band(count(k=>k.startsWith(b)))}<div class="seg"><button aria-pressed="${b==="main"}">본관</button><button aria-pressed="${b==="annex"}">신관</button></div></div>
+<div class="zoom"><div class="zbar"><button aria-label="아래층">▼</button><span class="flb num">${f}F</span><button aria-label="위층">▲</button><button aria-label="크게">＋</button></div>
+<div class="plan" style="padding:10px;overflow-x:auto">${b==="main"?`<div class="bldrow" style="gap:12px;flex-wrap:nowrap;width:max-content"><div><div class="cap">B동</div>${grid(b,f,"B",{cw:92,compact:1})}</div><div><div class="cap">A동</div>${grid(b,f,"A",{cw:92,compact:1})}</div></div>`:`<div style="width:max-content">${grid(b,f,"N",{cw:46,compact:1})}</div>`}</div>
+<div class="cap" style="text-align:center;margin-top:6px">← 옆으로 밀어서 보기 · 두 손가락으로 크게 →</div>
+<div class="sheet"><div class="cap">방을 누르면</div><b class="num" style="font-size:18px">${f}03</b> · 퇴실 · 정비 전 · DLX<br><span class="cap">성함은 이 칸에서만(휴대폰) — 결정 229</span></div></div></div>`}
+const Q=new URLSearchParams(location.search);const v=Q.get("v")||"pc";FIL=Q.get("f");
+document.getElementById("app").innerHTML=v==="pc"?pcView(+(Q.get("fm")||7),+(Q.get("fn")||13)):v==="pa"?phoneA(Q.get("b")||"main",+(Q.get("fl")||16)):phoneB(Q.get("b")||"main",+(Q.get("fl")||7));
+document.querySelectorAll(".band [data-f]").forEach(x=>x.onclick=()=>{const u=new URL(location);u.searchParams.set("f",FIL===x.dataset.f?"":x.dataset.f);location=u});
+</script></body></html>

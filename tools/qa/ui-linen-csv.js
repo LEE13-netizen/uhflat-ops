@@ -17,7 +17,10 @@ const dl = async (page, click) => { const [d] = await Promise.all([page.waitForE
 (async () => {
   const b = await chromium.launch();
   const { page, log } = await open(b, { role: 'hk', time: D + 'T13:00:00+09:00' });
-  await page.evaluate(([s, D]) => {
+  // 2026-12-17 가짜 자료는 다시 열 때 앱보다 먼저 넣는다(addInitScript, 한 번만). 이미 떠 있던 화면에 넣으면 그 화면의 "어제 마감 기록 자동 저장"
+  //   (js/app.js snapTick)이 부하로 늦게 돌 때 이 기기 저장소의 메모리 사본(js/store.js cache)을 통째로 다시 써 넣은 자료를 지운다 — 시험의 넣는 방식 문제, 서버(addOnce)와 무관
+  await page.addInitScript(([s, D]) => {
+    if (sessionStorage.getItem('__lcsvSeed')) return; sessionStorage.setItem('__lcsvSeed', '1');
     localStorage.setItem('opsFrame:v1:daySnap', JSON.stringify(s));
     const k = 'opsFrame:v1:roomSvc', L = JSON.parse(localStorage.getItem(k) || '{}');
     L[D + '__main-1002'] = { id: D + '__main-1002', date: D, roomId: 'main-1002', memo: { text: '손님 홍길동 010-1111-2222' }, reply: { type: 'time', window: '11~13', items: '침대 옆 =SUM(A1)' },
@@ -25,7 +28,7 @@ const dl = async (page, click) => { const [d] = await Promise.all([page.waitForE
     L['2026-12-01__main-1004'] = { id: '2026-12-01__main-1004', date: '2026-12-01', roomId: 'main-1004',
       done: { at: Date.UTC(2026, 10, 30, 6, 0), by: '박하나', role: 'HK', kind: '객실청소', rtype: 'F', large: 4, small: 4, bed: 2, ln: 'edit' } };
     localStorage.setItem(k, JSON.stringify(L)); }, [snaps(), D]);
-  await page.reload(); await page.waitForTimeout(900); await closeDlg(page);
+  await page.reload(); await page.waitForFunction(() => !!(window.OPS && window.OPS.Csv && window.OPS.Store), null, { timeout: 10000 }).catch(() => {}); await page.waitForTimeout(900); await closeDlg(page);
 
   // ① 공통 함수
   const f = await page.evaluate(() => { const C = window.OPS.Csv; let ban = '';
@@ -38,7 +41,8 @@ const dl = async (page, click) => { const [d] = await Promise.all([page.waitForE
   rec('①-4 손님 정보 칸 이름(phone1)은 함수가 거절', /내보낼 수 없습니다/.test(f.ban), f.ban);
 
   // ② 사용량 CSV
-  await go(page, 'desk'); await page.waitForTimeout(600);
+  // 2026-12-17 고정 쉼 → 조건 기다리기(한도 10초, Ops 9기): 부하로 화면이 늦어도 같은 것을 본다(기준은 그대로 — 기다린 뒤 아래 판정이 같은 조건을 다시 봄)
+  await go(page, 'desk'); await page.waitForFunction(() => !!document.querySelector('#hkUse .hkcsv [data-hkcsv="go"]'), null, { timeout: 10000 }).catch(() => {});
   const box = await page.evaluate(() => { const c = document.querySelector('#hkUse .hkcsv'); return c ? [...c.querySelectorAll('button')].map(x => x.textContent.trim()) : null; });
   rec('② 「린넨 사용량」 카드에 자료 2 · 기간 4 · [CSV 내려받기] 하나', box && box.filter(t => t === 'CSV 내려받기').length === 1 && box.includes('날짜별 사용량') && box.includes('객실별 투입 · 걷음') && box.includes('지난 달'), JSON.stringify(box));
   await page.click('[data-hkcsvk="use"]'); await page.waitForTimeout(200); await page.click('[data-hkcsvp="30"]'); await page.waitForTimeout(200);
@@ -60,14 +64,16 @@ const dl = async (page, click) => { const [d] = await Promise.all([page.waitForE
   const inj = await page.evaluate(() => { const B = window.OPS.Store.backend, l = B && B.listWhere;   // OPS.Store.listWhere는 읽기 전용(getter) — 그 아래 저장소를 흉내
     if (!l) return false; B.listWhere = (c, k, v) => (c === 'roomSvc' && v === '2026-11-30' ? Promise.reject(new Error('연결 끊김(시험)')) : l.call(B, c, k, v)); return true; });
   let got = false; page.once('download', () => { got = true; });
-  await page.click('[data-hkcsv="go"]'); await page.waitForTimeout(1500);
+  await page.click('[data-hkcsv="go"]');
+  // 앱은 기간의 날짜를 하루씩 불러온 뒤 알림을 띄움(js/app.js loadDayStrict) → 알림에 날짜가 나오거나 파일이 생길 때까지(한도 10초)
+  await page.waitForFunction(() => /11-30/.test([document.querySelector('#opsToast'), document.querySelector('#flash, .flash')].map(e => e ? e.textContent : '').join(' ')), null, { timeout: 10000 }).catch(() => {});
   const fl = await page.evaluate(() => [document.querySelector('#opsToast'), document.querySelector('#flash, .flash')].map(e => e ? e.textContent : '').join(' '));
   rec('④ 11/30 청소 기록을 못 받음 → 파일 안 만듦 · 그 날짜를 알림', inj && !got && /11-30|2026-11-30/.test(fl), fl.slice(0, 160));
 
   // ⑤ 공용 계정
   await page.evaluate(() => { window.OPS.Auth = { kind: 'legacy', dept: 'HK', role: 'staff', owner: false, head: false, lead: false, admin: false, allowed: ['HK'], uid: 'u-p', name: '', lock() {} }; });
   await page.evaluate(async () => { const g = window.__guardRole; window.__guardRole = 'MG'; await window.OPS.Store.set('ooo', 'zz-0', { on: false, roomId: 'zz-0', at: Date.now() }); window.__guardRole = g || ''; });
-  await page.waitForTimeout(600);
+  await page.waitForFunction(() => !document.querySelector('#hkUse .hkcsv'), null, { timeout: 10000 }).catch(() => {});   // 다시 그린 화면에서 CSV 칸이 사라질 때까지(한도 10초)
   const pin = await page.evaluate(() => { let m = ''; try { window.OPS.Csv.download({ kind: 'x', cols: [], rows: [] }); } catch (e) { m = e.message; } return { box: !!document.querySelector('#hkUse .hkcsv'), m }; });
   rec('⑤ 공용 PIN 계정: CSV 칸 없음 · 함수도 거절', !pin.box && /공용 계정/.test(pin.m), JSON.stringify(pin));
 

@@ -156,7 +156,8 @@
   //   맨 위 왼쪽 로고(설정 invoice.logo) · 오른쪽 숙소 이름 두 줄 → 주소 → 이메일 → Tel./Fax.(한 줄 양쪽) → 대표자/사업자번호(한 줄 양쪽) → 부가세 안내(오른쪽 작게)
   //   손님 칸 두 열("항목 : 값") → 내역 표 Date | Description | Amount | Reference → Total Amount → 책임 문구 + Guest Signature
   // (2026-12-17 Ops 9기 전달 — 대표 "인보이스 양식대로 출력이 안되고 다르던데 ?") Word document.xml 그대로:
-  //   문서 전체가 표 1개(10칸 격자, twips 1080·525·3030·450·660·360·855·1830·1455·660 = 192.6mm) · 바깥 + 안쪽 선 모두 0.5pt 검정
+  //   문서 전체가 표 1개(10칸 격자, twips 1080·525·3030·450·660·360·855·1830·1455·660 = 192.6mm). 표 기본 선은 전부지만 칸마다 선을 끈 설정(tcBorders nil)이 있어
+  //   실제로 보이는 선 = 바깥 틀 · 로고 상자 · 손님 칸 위 · 내역 본문 아래(Total 위) · 서명 구역 위 · Guest Signature 상자 왼쪽 (구글 「인보이스 템플릿」 XML 칸별 선 기준)
   //   머리 = 왼쪽 3칸 세로 합침(로고) + 오른쪽 7칸 · 손님 칸 = 항목 2칸 · 값 3칸 · 빈 2칸 · 오른쪽 항목 1칸 · 값 2칸
   //   내역 머리 회색 #D9D9D9(Amount 가운데) · 내역 본문 큰 칸(≈83mm) 가운데 6칸에 Reference 묶음(굵게) · Total · 책임 문구 + Guest Signature
   const TW = [1080, 525, 3030, 450, 660, 360, 855, 1830, 1455, 660], mm = tw => (tw * 25.4 / 1440).toFixed(2) + "mm";
@@ -164,10 +165,10 @@
   const PDF_X = 10.8;   // 왼쪽 여백 10mm + 표 들여쓰기(45 twips)
   function docCss(R) {
     return `${R}{font-family:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo","Noto Sans KR",Arial,sans-serif;color:#000;font-size:10pt;line-height:1.25;margin:0;background:#fff}
-      ${R} .pg{width:${PAGE_W}mm;background:#fff}
-      ${R} table.wd{width:${PAGE_W}mm;border-collapse:collapse;table-layout:fixed}
-      ${R} table.wd td{border:1px solid #000;padding:0 1.9mm;vertical-align:top;text-align:left;color:#000;overflow-wrap:anywhere;word-break:break-word}
-      ${R} .logo{vertical-align:middle;text-align:center}${R} .logo img{max-width:30mm;max-height:30mm}
+      ${R} .pg{width:${PAGE_W}mm;padding:1px;box-sizing:content-box;background:#fff}
+      ${R} table.wd{width:${PAGE_W}mm;border-collapse:collapse;table-layout:fixed;border:1px solid #000}
+      ${R} table.wd td{border:0;padding:0 1.9mm;vertical-align:top;text-align:left;color:#000;overflow-wrap:anywhere;word-break:break-word}
+      ${R} table.wd td.logo{border:1px solid #000;vertical-align:middle;text-align:center}${R} table.wd tr.tl>td{border-top:1px solid #000}${R} table.wd td.bl{border-left:1px solid #000}${R} .logo img{max-width:30mm;max-height:30mm}
       ${R} .nm{font-family:Georgia,"Times New Roman",serif;font-size:10pt;font-weight:700}${R} .nm2{font-size:7pt}
       ${R} .s8{font-size:8pt}${R} .s7{font-size:7pt}${R} table.wd td.vat{text-align:right}
       ${R} .gh td{background:#D9D9D9;font-size:9pt}${R} table.wd td.c{text-align:center}${R} .r,${R} table.wd td.r{text-align:right;white-space:nowrap}
@@ -184,7 +185,7 @@
     const td = (n, h, cls) => `<td${n > 1 ? ` colspan="${n}"` : ""}${cls ? ` class="${cls}"` : ""}>${h || ""}</td>`;
     const tr = (twH, cells, cls) => `<tr${cls ? ` class="${cls}"` : ""}${twH ? ` style="height:${mm(twH)}"` : ""}>${cells}</tr>`;
     // 손님 칸 한 줄: 항목 2 · 값 3 · 빈 1 · 빈 1 · 오른쪽 항목 1 · 값 2
-    const gl = (twH, k1, v1, k2, v2) => tr(twH, td(2, k1) + td(3, k1 ? ": " + esc(v1) : "") + td(1) + td(1) + td(1, k2) + td(2, k2 ? ": " + esc(v2) : ""));
+    const gl = (twH, k1, v1, k2, v2, cls) => tr(twH, td(2, k1) + td(3, k1 ? ": " + esc(v1) : "") + td(1) + td(1) + td(1, k2) + td(2, k2 ? ": " + esc(v2) : ""), cls);
     const ref = `Guest Name : ${esc(D.name)}<br>Room Type : ${rl.length || 1} × ${esc(D.type ? "[" + D.type + "]" : "")}<br>Room No. : ${esc(rl.join(", "))}`;
     const big = `<div class="ref">${ref}</div>`;   // 원본처럼 큰 칸에는 Reference 묶음만(내용 · 금액 글은 원본에 없음)
     const logo = `<td colspan="3" rowspan="7" class="logo">${I.logo ? `<img src="${esc(I.logo)}" alt="">` : ""}</td>`;
@@ -196,7 +197,7 @@
       ${tr(0, td(4, I.tel ? "Tel. " + esc(I.tel) : "", "s8") + td(3, I.fax ? "Fax. " + esc(I.fax) : "", "s8"))}
       ${tr(0, td(4, esc(I.ceo), "s8") + td(3, esc(I.bizNo), "s8"))}
       ${tr(255, td(1) + td(6, esc(I.vat || ""), "s7 vat"))}
-      ${gl(802, "Guest Name", D.name, "Booking No.", D.resNo)}
+      ${gl(802, "Guest Name", D.name, "Booking No.", D.resNo, "tl")}
       ${gl(375, "Account", D.account, "Arrival", ymdS(D.ci))}
       ${gl(496, "Company", D.company, "Departure", ymdS(D.co))}
       ${gl(497, "Address", D.addr, "Contact No.", D.phone)}
@@ -204,9 +205,9 @@
       ${tr(191, td(1, "Date") + td(2, "Description") + td(1) + td(1) + td(1) + td(2, "Amount", "c") + td(1, "Reference") + td(1), "gh")}
       ${tr(296, td(1) + td(1) + td(3) + td(1) + td(1) + td(1) + td(1) + td(1), "bd")}
       ${tr(4783, td(1) + td(1) + td(6, big, "big") + td(1) + td(1), "bd")}
-      ${tr(620, td(6, "Total Amount") + td(2, esc(D.cur + " " + fmt(T, D.cur)), "r") + td(2), "tot")}
-      <tr><td colspan="8" rowspan="2" class="note">${esc(I.note || "")}</td>${td(2, "Guest Signature", "sg")}</tr>
-      ${tr(930, td(2))}
+      ${tr(620, td(6, "Total Amount") + td(2, esc(D.cur + " " + fmt(T, D.cur)), "r") + td(2), "tot tl")}
+      <tr class="tl"><td colspan="8" rowspan="2" class="note">${esc(I.note || "")}</td>${td(2, "Guest Signature", "sg bl")}</tr>
+      ${tr(930, td(2, "", "bl"))}
     </table></div>`;
   }
   function docHtml(word) {
@@ -248,7 +249,7 @@
     async pdf(name) {
       await libs();
       const box = document.createElement("div"); box.id = "invPdf"; box.setAttribute("aria-hidden", "true");
-      box.style.cssText = "position:fixed;left:-10000px;top:0;width:" + PAGE_W + "mm;background:#fff";
+      box.style.cssText = "position:fixed;left:-10000px;top:0;width:" + (PAGE_W + 2) + "mm;background:#fff";
       box.innerHTML = `<style>${docCss("#invPdf")}</style>${docBody()}`;
       document.body.appendChild(box);
       try {

@@ -153,6 +153,9 @@ jobs:
           { [ -f sweep-out/sweep-summary.md ] && cat sweep-out/sweep-summary.md; [ -f sweep-out/sweep-summary-webkit.md ] && cat sweep-out/sweep-summary-webkit.md
             if [ -f webkit-ui.log ]; then echo; echo "## Safari 엔진 화면 시험"; echo '```'; grep -E "^\[(PASS|FAIL|ERROR)\]|^-- |결과" webkit-ui.log | sed 's/ — .*//' | head -80; echo '```'; fi; } >> "$GITHUB_STEP_SUMMARY" || true
           grep -E "^\[SWEEP\]" sweep.log | while IFS= read -r l; do printf '::notice title=전체 자동 점검 ${{ matrix.browser }}::%s\n' "$(printf '%s' "$l" | cut -c1-300)"; done || true
+          # 내려받기를 못 여는 곳(작업 세션 · Ops)에서도 보이게: 먼저 볼 줄 · Safari 엔진 화면 시험 결과를 점검 결과 표시로(최대 25 · 20줄)
+          for f in sweep-out/sweep-summary*.md; do [ -f "$f" ] && sed -n '/먼저 볼/,$p' "$f" | grep -E '^\| [0-9]+ \|' | head -25 | while IFS= read -r l; do printf '::notice title=점검 먼저 볼 것 ${{ matrix.browser }}::%s\n' "$(printf '%s' "$l" | cut -c1-300 | sed 's/%/%25/g')"; done; done || true
+          [ -f webkit-ui.log ] && { grep -E "^-- |결과:|^ +[0-9]+ \[(PASS|FAIL|ERROR)\]|예상 밖 실패|시험 중단" webkit-ui.log | head -20 | while IFS= read -r l; do printf '::warning title=Safari 엔진 화면 시험::%s\n' "$(printf '%s' "$l" | cut -c1-300 | sed 's/%/%25/g')"; done; } || true
       - name: 결과 남기기
         if: always()
         uses: actions/upload-artifact@v4

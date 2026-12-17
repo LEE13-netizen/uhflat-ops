@@ -1,5 +1,5 @@
 <!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>현황판 배치도 시안 v3</title>
+<title>현황판 배치도 시안 v3.1</title>
 <!-- 시안(가짜 자료) — 코드 아님. 2026-12-17 대표 지시 "현황판을 실제 건물 배치도 모양으로 — 시안 먼저". 칸 배치만 옮겨 그림(대피도 원본은 넣지 않음) -->
 <link rel="stylesheet" href="../../../web/tokens.css">
 <style>
@@ -144,6 +144,10 @@ body.tech button:active,body.tech .rm:not(.other):active{transform:scale(.97)}
 .phone.open .scrim{opacity:1;pointer-events:auto}.phone.open .sh{transform:none}
 .mnote{font-size:12px;color:var(--muted);margin:10px 0}
 @media (prefers-reduced-motion:reduce){body.tech *{transition:none!important}}
+/* v3.1: PC 칸 상태 · 타입 한 줄(타입은 작게 · 넘치면 말줄임) — 칸 높이 고르게 */
+body.tech .rm .t{display:flex;gap:4px;white-space:nowrap;overflow:hidden}
+body.tech .rm .t .ty{font-size:10px;opacity:.85;overflow:hidden;text-overflow:ellipsis;min-width:0}
+body.tech .rm:not(.cp){min-height:68px}
 </style></head><body>
 <div class="wrap" id="app"></div>
 <script>
@@ -168,7 +172,7 @@ const pos=(c,r,w,h,opt)=>opt.rot?`grid-row:${c}/span ${w};grid-column:${r}/span 
 const cell=(b,f,s,lay,opt)=>{const[c,r,w=1]=lay.rooms[s];const id=b+"-"+f+s,d=DATA[id];const cp=opt.rot||opt.compact?" cp":"";
   if(!d)return`<div class="rm other${cp}" style="${pos(c,r,w,1,opt)}" aria-hidden="true"><div class="n num">${f}${s}</div></div>`;
   const dim=FIL&&FIL!==d.st?" dim":"";
-  const chg=(FIRSTCHG===null&&d.st==="rdy")?(FIRSTCHG=id," chg"):"";return`<div class="rm s-${d.st}${dim}${cp}${chg}" style="${pos(c,r,w,1,opt)}" title="${f}${s}호 · ${LBL[d.st]}"><div class="n num">${f}${s}</div><div class="t">${LBL[d.st]}${cp?"":" · "+d.t}</div>${opt.names&&d.nm?`<div class="nm">${d.nm}</div>`:""}</div>`};
+  const chg=(FIRSTCHG===null&&d.st==="rdy")?(FIRSTCHG=id," chg"):"";return`<div class="rm s-${d.st}${dim}${cp}${chg}" style="${pos(c,r,w,1,opt)}" title="${f}${s}호 · ${LBL[d.st]}"><div class="n num">${f}${s}</div><div class="t"><span>${LBL[d.st]}</span>${cp?"":`<span class="ty">· ${d.t}</span>`}</div>${opt.names&&d.nm?`<div class="nm">${d.nm}</div>`:""}</div>`};
 const gridB2=(b,f,opt)=>{const lay=L.B,o={...opt,rot:0,compact:1};const c=(s,col,row)=>cell(b,f,s,{rooms:{[s]:[col,row]}},o);
   return`<div class="g" style="grid-template-columns:1fr 1fr;grid-template-rows:44px 20px 44px">${c("18",1,1)}${c("17",2,1)}<div class="core" style="grid-column:1/span 2;grid-row:2">EV · 계단</div>${c("16",1,3)}${c("15",2,3)}</div>`};
 const grid=(b,f,key,opt)=>{if(key==="B"&&opt.rot)return gridB2(b,f,opt);const lay=L[key];const cw=opt.cw||(key==="N"?26:58);
@@ -180,7 +184,7 @@ const band=c=>`<div class="band" role="group" aria-label="상태 요약 — 누�
 const legend=`<div class="leg">${["out","ing","rdy","stay","vac"].map(k=>`<span class="s-${k}"><i></i>${LBL[k]}</span>`).join("")}<span><i style="background:none;border:1px dashed var(--line)"></i>타 운영사</span></div>`;
 const ruler=(b,cur)=>{const fs=Object.keys(OURS[b]).map(Number).sort((x,y)=>y-x);return`<nav class="ruler" aria-label="층">${fs.map(f=>{const c=count(k=>k.startsWith(b+"-"+f)&&k.length===b.length+1+String(f).length+2);const n=Object.values(c).reduce((a,x)=>a+x,0);return`<button aria-current="${f===cur}"><span class="num">${f}F</span><span class="bar">${["out","ing","rdy","stay","vac"].map(k=>c[k]?`<span class="s-${k}" style="flex:${c[k]}"></span>`:"").join("")}</span></button>`}).join("")}</nav>`};
 const vt=`<div class="seg" role="group" aria-label="보기"><button aria-pressed="true">배치도</button><button aria-pressed="false">블록</button></div>`;
-function pcView(fM,fN){return`<div class="ph" style="align-items:center"><h1>현황판</h1>${vt}<span class="cap">시안 v3 — 테크 느낌 · 가짜 자료</span></div>${band(count(()=>true))}
+function pcView(fM,fN){return`<div class="ph" style="align-items:center"><h1>현황판</h1>${vt}<span class="cap">시안 v3.1 — 테크 + 아이폰 · 가짜 자료</span></div>${band(count(()=>true))}
 <div class="pc">${ruler("main",fM)}<div style="display:flex;flex-direction:column;gap:16px">
  <section class="plan"><div class="ph"><h2>본관</h2><span class="num">${fM}F</span><span class="cap">A동 01~14 · B동 15~18 — 두 건물</span></div>
   <div class="bldrow"><div><div class="cap" style="margin-bottom:6px">B동</div>${grid("main",fM,"B",{names:true,cw:84})}</div><div><div class="cap" style="margin-bottom:6px">A동</div>${grid("main",fM,"A",{names:true,cw:84})}</div></div></section>

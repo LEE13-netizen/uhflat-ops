@@ -13,6 +13,9 @@ const fs = require('fs'), path = require('path');
 const { localLibs } = require('./ui-common.js');
 const S = process.env.S, PORT = process.env.QA_PORT || '8765', BASE = `http://127.0.0.1:${PORT}/local.html`;
 const BROWSER = (process.env.QA_BROWSER || 'chromium').toLowerCase();
+// SWEEP_THEME = day(기본) | night — 머리줄 [주간 모드 | 다크 모드] 중 고른 상태로 돈다(opsFrameUi:theme, 이 기기 저장)
+const THEME = process.env.SWEEP_THEME === 'night' ? 'night' : 'day';
+const SFX = (BROWSER === 'chromium' ? '' : '-' + BROWSER) + (THEME === 'night' ? '-dark' : '');
 const BUDGET = Number(process.env.SWEEP_BUDGET || 240) * 1000;
 const OUT = process.env.SWEEP_OUT || path.join(__dirname, 'out');
 const seed = JSON.parse(fs.readFileSync(S + '/data/seed.json', 'utf8'));
@@ -53,6 +56,7 @@ const isToggle = c => TOGGLE_IDS.has(c.id) || /data-fslang|data-fssnd/.test(c.se
 
 async function newPage(browser, role) {
   const ctx = await browser.newContext(role.mobile ? { ...pw.devices['iPhone 13'], locale: 'ko-KR', timezoneId: 'Asia/Seoul' } : { viewport: { width: 1366, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul', acceptDownloads: true });
+  await ctx.addInitScript(t => { try { localStorage.setItem('opsFrameUi:theme', t); } catch (e) {} }, THEME);
   await ctx.addInitScript(([s, auth]) => {
     try { ['FO', 'HK', 'FM', 'MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); localStorage.getItem('opsFrameUi:bmode') || localStorage.setItem('opsFrameUi:bmode', 'grid'); } catch (e) {}
     try { if (!localStorage.getItem('opsFrame:v1:property')) for (const c in s) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(s[c])); } catch (e) {}
@@ -311,7 +315,7 @@ const TYPE_KO = { pageerror: '처리 안 된 예외', console: '콘솔 오류', 
     let res;
     try { res = await sweepRole(browser, role); }
     catch (e) { res = { role: role.key, name: role.name, browser: BROWSER, screens: [], findings: [{ type: 'pageerror', screen: '(점검 도구)', control: '', detail: '점검 중단: ' + String(e && e.message || e).slice(0, 200), n: 1 }] }; }
-    fs.writeFileSync(path.join(OUT, `sweep-${role.key}${BROWSER === 'chromium' ? '' : '-' + BROWSER}.json`), JSON.stringify(res, null, 1));
+    fs.writeFileSync(path.join(OUT, `sweep-${role.key}${SFX}.json`), JSON.stringify(res, null, 1));
     const c = {}; res.findings.forEach(f => { c[f.type] = (c[f.type] || 0) + 1; });
     console.log(`[SWEEP] ${role.key} (${role.name}) — 화면 ${res.screens.length} · 누른 것 ${res.screens.reduce((s, x) => s + (x.clicked || 0), 0)} · ${res.seconds}s · ` + Object.keys(RANK).filter(k => c[k]).map(k => `${TYPE_KO[k]} ${c[k]}`).join(' · '));
     all.push(res);
@@ -319,7 +323,7 @@ const TYPE_KO = { pageerror: '처리 안 된 예외', console: '콘솔 오류', 
   await browser.close();
   // 사람이 읽는 표
   const types = Object.keys(RANK).filter(k => k !== 'note');
-  let md = `# 전체 자동 점검 결과 (${BROWSER})\n\n가짜 자료 · 로컬 시험 서버. 시각 ${TIME}. 도구: tools/qa/sweep-buttons.js\n\n`;
+  let md = `# 전체 자동 점검 결과 (${BROWSER} · ${THEME === 'night' ? '다크 모드' : '주간 모드'})\n\n가짜 자료 · 로컬 시험 서버. 시각 ${TIME}. 도구: tools/qa/sweep-buttons.js\n\n`;
   md += `| 직급 | 화면 | 누른 것 | ${types.map(t => TYPE_KO[t]).join(' | ')} |\n|${'---|'.repeat(types.length + 3)}\n`;
   for (const r of all) { const c = {}; r.findings.forEach(f => { c[f.type] = (c[f.type] || 0) + 1; }); md += `| ${r.name} | ${r.screens.length} | ${r.screens.reduce((s, x) => s + (x.clicked || 0), 0)} | ${types.map(t => c[t] || 0).join(' | ')} |\n`; }
   const top = [].concat(...all.map(r => r.findings.map(f => Object.assign({ who: r.name }, f)))).filter(f => f.type !== 'note').sort((a, b) => (RANK[a.type] - RANK[b.type]) || (b.n - a.n)).slice(0, 20);
@@ -327,8 +331,8 @@ const TYPE_KO = { pageerror: '처리 안 된 예외', console: '콘솔 오류', 
   const cell = s => String(s || '').replace(/\|/g, '/').replace(/\n/g, ' ').slice(0, 120);
   top.forEach((f, i) => { md += `| ${i + 1} | ${TYPE_KO[f.type]} | ${cell(f.who)} | ${cell(f.screen)} | ${cell(f.control)} | ${cell(f.detail)}${f.n > 1 ? ` (×${f.n})` : ''} |\n`; });
   md += `\n관리 부서: 지금 코드는 OWNER가 아닌 관리 계정을 프론트로 바꿔 넣어(web/auth.js) 프론트 부서장과 같은 화면이라 따로 돌리지 않음.\n`;
-  fs.writeFileSync(path.join(OUT, `sweep-summary${BROWSER === 'chromium' ? '' : '-' + BROWSER}.md`), md);
-  console.log(`[SWEEP] 표: ${path.join(OUT, `sweep-summary${BROWSER === 'chromium' ? '' : '-' + BROWSER}.md`)}`);
+  fs.writeFileSync(path.join(OUT, `sweep-summary${SFX}.md`), md);
+  console.log(`[SWEEP] 표: ${path.join(OUT, `sweep-summary${SFX}.md`)}`);
   const hard = all.some(r => r.findings.some(f => ['perm', 'pageerror', 'http'].includes(f.type)));
   process.exit(process.env.SWEEP_STRICT === '1' && hard ? 1 : 0);
 })();

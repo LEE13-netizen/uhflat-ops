@@ -9157,6 +9157,31 @@
   document.addEventListener("input", e => { if (e.target.id === "fTitle" && st.tab === "work") sendHint(e.target.value); if (e.target.id === "aq") { st.aq = e.target.value; render(); } if (e.target.id === "rq") { st.rq = e.target.value; render(); } if (e.target.id === "lSearch") { st.lq = e.target.value; render(); } if (e.target.id === "ibQ") { st.ibQ = e.target.value; render(); } });
   $("dlg").addEventListener("close", () => { st.openId = null; st.openRoomId = null; st.backRoom = null; st.noteEdit = null; if (st.rqRoom && st.svcEdit === st.rqRoom) st.svcEdit = null; st.rqRoom = null; if (st.fmEdit && !$("sv-stay")) st.fmEdit = null; });
   // [web] 2026-12-02 양식 제출: 같은 양식이 저장 중이면 다시 보내지 않고, 그동안 보내기 버튼을 잠근다(ERR-005)
+  // [web] 2026-12-17 전체 점검(원칙 6 "누른 뒤 무엇이 됐는지 한 줄" · 원칙 5): 꼭 적어야 하는 칸(required)을 비운 채 누르면
+  //   브라우저 말풍선(기기 · 언어마다 다르고 안 보일 때도 있음) 대신 그 양식 안에 한국어 한 줄 "「○○」을 먼저 적어 주세요" + 그 칸으로 옮김.
+  //   한 번 누름에 첫 빈 칸 하나만 말함. 저장 · 서버 규칙은 그대로(빈 채로는 원래도 저장되지 않음) — 모든 양식에 한 곳에서 적용(원칙 4)
+  const josa = (w, a, b) => { const c = String(w || "").trim().slice(-1).charCodeAt(0); return c >= 0xac00 && c <= 0xd7a3 ? ((c - 0xac00) % 28 ? a : b) : a + "(" + b + ")"; };
+  const fieldName = el => {
+    const al = el.getAttribute("aria-label"); if (al) return al.trim();
+    const lb = el.closest("label") || (el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`));
+    if (lb) { const c = lb.cloneNode(true); c.querySelectorAll("input,select,textarea,datalist,button,.bfix,.sp-c").forEach(x => x.remove()); const t = c.textContent.replace(/\s+/g, " ").replace(/\(선택\)/g, "").trim(); if (t) return t; }
+    return (el.getAttribute("placeholder") || "이 칸").replace(/^예\)?:?\s*/, "").slice(0, 20);
+  };
+  let invAt = 0;
+  document.addEventListener("invalid", e => {
+    const el = e.target, f = el && el.form; if (!f) return;
+    e.preventDefault();   // 기기마다 다른 말풍선 대신 아래 한 줄
+    const now = Date.now(); if (now - invAt < 400) return; invAt = now;   // 한 번 누름에 첫 칸만
+    const v = el.validity || {}, nm = fieldName(el), pick = el.tagName === "SELECT" || /date|time/.test(el.type || "");
+    const say = v.valueMissing ? `「${nm}」${josa(nm, "을", "를")} 먼저 ${pick ? "골라" : "적어"} 주세요`
+      : v.tooShort ? `「${nm}」${josa(nm, "을", "를")} ${el.minLength}글자 넘게 적어 주세요`
+      : `「${nm}」 값을 확인해 주세요`;
+    let box = f.querySelector(".msg[aria-live], .msg, [role=status]");
+    if (!box) { box = document.createElement("p"); box.className = "msg err invmsg"; box.setAttribute("role", "alert"); const b = f.querySelector("button[type=submit], button:not([type])"); if (b) b.insertAdjacentElement("afterend", box); else f.appendChild(box); }
+    box.textContent = say; box.classList.add("err");
+    el.setAttribute("aria-invalid", "true"); el.addEventListener("input", () => el.removeAttribute("aria-invalid"), { once: true });
+    try { el.focus({ preventScroll: true }); el.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (x) { el.focus(); }
+  }, true);
   document.addEventListener("submit", e => {
     e.preventDefault();
     const f = e.target, key = "submit:" + (f.id || (f.dataset && f.dataset.stock ? "stock:" + f.dataset.stock : "form"));

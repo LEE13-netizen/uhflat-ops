@@ -8256,14 +8256,10 @@
   }
   async function fsSend(kind, code, el) {
     const fm = st.role === "FM", pick = fm ? fmPickRoom() : { id: ($("fsRoom") || {}).value || "" };
-    // [web] 2026-12-17 전체 점검 D(#466): 창이 떠 있으면 아래 알림 줄이 창 뒤에 가려 "눌러도 반응 없음"으로 보였다 → 창 안 호수 칸 아래에 한 줄 + 호수 칸으로 이동
-    const fsNeed = msg => { const box = $("dlg").open && ($("fsNo") || $("fsRoom")); if (!box) { toast(msg, "hot"); return; }
-      const lab = box.closest("label") || box; let m = $("fsNeed"); if (!m) { m = document.createElement("p"); m.id = "fsNeed"; m.className = "fsneed"; m.setAttribute("role", "alert"); lab.after(m); }
-      m.textContent = msg; box.focus(); if (box.scrollIntoView) box.scrollIntoView({ block: "center" }); };
-    if (pick.err) { fsNeed(pick.err); return; }
+    if (pick.err) { toast(pick.err, "hot"); return; }
     const a = actor(), id = pick.id, r = boardM().rooms[id] || null, memo = OPS.mask(String(($("fsMemo") || {}).value || "").trim()).slice(0, 80);
     const it = (kind === "rep" ? FS_REP : st.role === "FM" ? FM_HELP : FS_HELP).find(v => v[0] === code); if (!it) return;
-    if (kind === "rep" && !r) { fsNeed(fm ? "호수를 먼저 적어 주세요" : "방을 골라 주세요"); return; }
+    if (kind === "rep" && !r) { toast("방을 골라 주세요", "hot"); return; }
     const fin = msg => { if ($("dlg").open) $("dlg").close(); render(); toast(msg, "ok"); };
     if (el) el.disabled = true;
     try {

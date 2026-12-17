@@ -136,8 +136,8 @@ table.ct .ctroom{font-variant-numeric:tabular-nums}
 .card.send>h2{font-weight:700;letter-spacing:-.02em}
 .mine[data-mine]{border-radius:16px}
 /* --- 룸메이드 · 시설 단순 화면 --- */
-.fs .fsrow{position:relative;--fsc:var(--line);border:1px solid var(--hair);border-left:1px solid var(--hair);border-radius:16px;padding-left:22px;box-shadow:var(--shadow-1)}
-.fs .fsrow::before{content:"";position:absolute;left:8px;top:12px;bottom:12px;width:4px;border-radius:2px;background:var(--fsc)}
+.fs .fsrow{position:relative;--fsc:var(--line);border:1px solid var(--hair);border-left:1px solid var(--hair);border-radius:16px;padding-left:15px;box-shadow:var(--shadow-1)}   /* 1 + 15 = 예전 v1(띠 4 + 12)과 같은 글 폭 — 줄이 더 꺾여 높아지지 않게(ui-fmplan 190px) */
+.fs .fsrow::before{content:"";position:absolute;left:5px;top:12px;bottom:12px;width:4px;border-radius:2px;background:var(--fsc)}
 .fs .fsrow.ing{--fsc:var(--outc)}
 .fs .fsrow.new{--fsc:var(--warn-line);border-color:color-mix(in srgb,var(--warn-line) 45%,var(--hair))}
 .fs .fsrow.no,.fs .fsrow.hot{--fsc:var(--hot-line);border-color:color-mix(in srgb,var(--hot-line) 45%,var(--hair))}

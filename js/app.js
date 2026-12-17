@@ -9173,7 +9173,9 @@
     e.preventDefault();   // 기기마다 다른 말풍선 대신 아래 한 줄
     const now = Date.now(); if (now - invAt < 400) return; invAt = now;   // 한 번 누름에 첫 칸만
     const v = el.validity || {}, nm = fieldName(el), pick = el.tagName === "SELECT" || /date|time/.test(el.type || "");
-    const say = v.valueMissing ? `「${nm}」${josa(nm, "을", "를")} 먼저 ${pick ? "골라" : "적어"} 주세요`
+    const en = document.documentElement.lang === "en", ne = en && OPS.I18n ? OPS.I18n.tr(nm) : nm;   // 영문 화면은 영어 한 줄(칸 이름은 사전으로)
+    const say = en ? (v.valueMissing ? `Please ${pick ? "choose" : "fill in"} "${ne}" first` : v.tooShort ? `Please write more than ${el.minLength} characters in "${ne}"` : `Please check "${ne}"`)
+      : v.valueMissing ? `「${nm}」${josa(nm, "을", "를")} 먼저 ${pick ? "골라" : "적어"} 주세요`
       : v.tooShort ? `「${nm}」${josa(nm, "을", "를")} ${el.minLength}글자 넘게 적어 주세요`
       : `「${nm}」 값을 확인해 주세요`;
     let box = f.querySelector(".msg[aria-live], .msg, [role=status]");

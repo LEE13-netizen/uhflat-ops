@@ -119,6 +119,14 @@ async function login(page, role) {
     for (const id of out.concat(st)) { const cur = (await window.OPS.Store.get('roomSvc', D + '__' + id)) || null; await window.OPS.Svc.setAsg(D, id, cur, { role: 'HK', name: '점검부서장', uid: 'u-hkh' }, '점검계정', 'u-sweep').catch(() => {}); }
     window.__guardRole = g || '';
   }, TIME.slice(0, 10)).catch(() => {});
+  // 시설: 가짜 자료에 시설 업무가 없으면 첫 화면에 누를 것이 거의 없다 → 본관 수리 3건(일반 · 긴급 · 다른 동)을 프론트 이름으로 만든다(가짜 자료)
+  if (role.key === 'fm') await page.evaluate(async () => {
+    const g = window.__guardRole; window.__guardRole = 'FO';
+    const by = { role: 'FO', name: '점검프론트', uid: 'u-fo' };
+    for (const [no, b, pr] of [['1203', 'main', '일반'], ['1507', 'main', '긴급'], ['803', 'annex', '일반']])
+      await window.OPS.Core.createTask({ kind: 'repair', toDept: 'FM', title: no + ' 점검 수리(가짜)', room: no, building: b, roomId: b + '-' + no, priority: pr }, by).catch(() => {});
+    window.__guardRole = g || '';
+  }).catch(() => {});
   // 휴대폰 단순 화면(메이드 · 시설): 근무 시작(담당 동)을 먼저 눌러야 방 목록 · 단계 단추가 나온다 — 받기 창이 뜨면 [확인했습니다]
   if (role.mobile) {
     await page.evaluate(b => { const x = document.querySelector('[data-duty="start"][data-dutyb="' + b + '"]') || document.querySelector('[data-duty="start"]'); if (x) x.click(); }, role.auth.homeB || 'main').catch(() => {});
@@ -267,13 +275,14 @@ async function sweepRole(browser, role) {
         const dn = scName + ' › ' + dlg;
         for (const o of await overflow(page)) add('overflow', dn, '', o);
         const inner = (await listControls(page, 'dialog[open]')).filter(x => !SKIP_IDS.has(x.id) && !SKIP_TEXT.test(x.txt));
-        screens.push({ screen: dn, controls: inner.length });
+        const dsc = { screen: dn, controls: inner.length, clicked: 0 }; screens.push(dsc);   // 창 안에서 실제로 누른 수도 셈(표의 '누른 것'에 들어감)
         for (const ic of inner.slice(0, PER_DIALOG)) {
           if (left() < 8000) break;
           await goTab(tab); await clickCtl(page, c, ''); await page.waitForTimeout(300); drain();
           if (!(await page.evaluate(() => !!document.querySelector('dialog[open]')).catch(() => false))) break;
           const b2 = await sig(page), r2 = await clickCtl(page, ic, 'dialog[open]');
           if (!r2) continue;
+          dsc.clicked++;
           await page.waitForTimeout(330);
           const a2 = await sig(page), d2 = drain(), nm = (ic.id ? '#' + ic.id + ' ' : '') + (ic.txt || ic.sel || ic.tag);
           d2.e.forEach(x => add(x.k, dn, nm, x.t)); d2.h.forEach(x => add('http', dn, nm, x.s + ' ' + x.u));

@@ -39,7 +39,7 @@ const nextTxt = page => page.evaluate(() => { const c = document.querySelector('
     localStorage.setItem(k, JSON.stringify(L)); }, D);
   await page.reload(); await page.waitForTimeout(900); await closeDlg(page);
   await go(page, 'desk'); await page.waitForTimeout(600);
-  const tot = await page.evaluate(() => { const e = document.querySelector('#lnCard .lntot'); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; });
+  const tot = await page.evaluate(() => { const e = document.querySelector('#stockCard .lntot'); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; });
   rec('④ 재고 화면 오늘 칸(예전 3품목 도장): 투입 옆에 "걷음 바스 3 · 페이스 2 · 1실 (고침 1실) · 걷음 미입력 1실" · 예전 침구 세트는 따로 이름', /걷음 바스 3 · 페이스 2 · 1실 \(고침 1실\) · 걷음 미입력 1실/.test(tot) && /침구 세트\(예전\) 1/.test(tot), tot);
   // ② 튄 날 0일 → 줄 없음
   await seedSnaps(page, false); await page.reload(); await page.waitForTimeout(900); await closeDlg(page);

@@ -113,7 +113,7 @@ const errs = log => log.filter(x => /^(error|pageerror)/.test(x));
       const t = (await col(page, 'tasks')).find(x => x.title === '에어컨 소음');
       const after = await page.evaluate(() => (document.getElementById('fBld') || {}).value);
       rec('ERR-028 두 동에 다 있는 호수로 업무 보내기 → 신관 객실로 저장 · 보낸 뒤에도 신관 유지', !!t && t.roomId === 'annex-' + no && after === 'annex', `저장 ${t ? t.roomId : '없음'} · 보낸 뒤 동 ${after}`);
-      await go(page, 'desk'); await page.waitForTimeout(500);
+      await go(page, 'rooms'); await page.click('#view [data-ak="lost"]'); await page.waitForTimeout(500);   // 2026-12-17 분실물은 보관함 「분실물」
       const l1 = await page.evaluate(() => { const e = document.getElementById('lqB'); return e ? { type: e.type, v: e.value } : null; });
       await page.fill('#lqNo', no); await page.fill('#lItem', '검정 충전기'); await page.locator('#lForm button[type=submit]').click(); await page.waitForTimeout(700);
       const lf = (await col(page, 'lostFound')).find(x => x.item === '검정 충전기');

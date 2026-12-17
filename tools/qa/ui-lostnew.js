@@ -182,7 +182,7 @@ const PASTE = ['가짜 이전 손님 물건 유무 (청소 전일 때만 확인)
   // ⑥ 키핑 전체 화면: 줄 없음 · 카드에 꼬리표는 보이되 [받았음] · 보관 위치 고르기 없음 / 프론트 휴대폰: 가로 넘침 없음
   const lf2 = await F.evaluate(() => localStorage.getItem('opsFrame:v1:lostFound'));
   await page.evaluate(lf => localStorage.setItem('opsFrame:v1:lostFound', lf), lf2); await page.reload(); await page.waitForTimeout(900); await closeDlg(page);
-  await go(page, 'desk'); await page.waitForTimeout(500);
+  await go(page, 'rooms'); await page.click('#view [data-ak="lost"]'); await page.waitForTimeout(500);   // 2026-12-17 분실물은 보관함 「분실물」
   const hkv = await page.evaluate(() => { const c = document.getElementById('lostCard'); return { bar: !!document.querySelector('.lostbar'), chip: c ? [...c.querySelectorAll('.chip.wait')].map(x => x.textContent.trim()) : null, seen: c ? c.querySelectorAll('[data-lostseen], [data-lostplace], [data-lostunseen]').length : -1, got: c ? (c.textContent.match(/받음 /g) || []).length : -1 }; });
   rec('⑥-1 키핑 화면: 맨 위 줄 없음 · 분실물 카드에 꼬리표 「프론트 받기 전」 1개 · 받은 것은 "받음 ○○"(보낸 쪽이 받았는지 봄) · [받았음] · 보관 위치 고르기 없음', !hkv.bar && hkv.chip && hkv.chip.join() === '프론트 받기 전' && hkv.seen === 0 && hkv.got === 3, JSON.stringify(hkv));
   const fm = await open(b, { role: 'fo', mobile: true, time: D + 'T15:00:00+09:00' });

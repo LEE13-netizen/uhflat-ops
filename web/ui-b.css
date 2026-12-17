@@ -54,12 +54,12 @@
 .fs .fsrow.new .fsfm,.fs .fsrow.no .fsfm,.fs .fsrow.hot .fsfm,.fs .fsrow.new .fsmeta,.fs .fsrow.hot .fsmeta,.fs .fsrow.new .fsnb i,.fs .fsrow.hot .fsnb i{color:var(--ink)}
 .fs .fsgo{background:var(--brand);color:var(--on-brand)}
 .fs .fsgo.wait{background:var(--brand);color:var(--on-brand);border:0}
-.fs .fsgo.ok{background:var(--ok);color:#fff}
+.fs .fsgo.ok{background:var(--ok);color:var(--on-ok)}
 .fs .fsok{background:var(--brand);color:var(--on-brand)}
 .fs .fs2{border:1px solid var(--hot-line);color:var(--hot)}
 .fs .fs2.plain{border-color:var(--line);color:var(--ink)}
 .fs .fs2.hkdirty{border-color:var(--warn-line);color:var(--warn)}
-.fs .fs2.hkdirty.on{background:var(--warn);color:#fff}
+.fs .fs2.hkdirty.on{background:var(--warn);color:var(--on-warn)}
 .fs .fshb{border:1px solid var(--line)}
 .fs .fsnews{background:var(--warn-bg);border:1px solid var(--line);box-shadow:inset 4px 0 0 var(--warn-line);color:var(--ink)}
 .fs .fsasgc{background:var(--asgnew-bg);border:1px solid var(--line);box-shadow:inset 4px 0 0 var(--asgnew-line);color:var(--ink)}
@@ -67,7 +67,7 @@
 .fs .fsall{background:var(--ok-bg);color:var(--ok)}
 .fs .fsm.ok,.fs .fsm.ipm{background:var(--ok-bg);color:var(--ok)}
 .fs .fsm.ipm span:last-of-type{color:var(--warn)}
-.fs .fspr{background:var(--hot-line);border-radius:var(--r-tag)}
+.fs .fspr{background:var(--hot-line);color:var(--on-hot);border-radius:var(--r-tag)}
 .fs .fswb,.fs .fsbd,.fs .fsm{border-radius:var(--r-tag)}
 .fs .fsbd{border-width:1px}
 .fs .fsfold{border:1px solid var(--line);border-radius:var(--r-card)}

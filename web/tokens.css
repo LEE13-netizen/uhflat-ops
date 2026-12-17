@@ -9,12 +9,12 @@
   --bg:light-dark(#F5F5F3,hsl(220 3% 12%));
   --card:light-dark(#FFFFFF,hsl(220 3% 15.5%));
   --ink:light-dark(#202124,hsl(220 3% 93%));
-  --muted:light-dark(#6F6F6F,hsl(220 3% 66%));
+  --muted:light-dark(#686868,hsl(220 3% 66%));   /* 2026-12-17 D 점검: #6F6F6F는 옅은 칩 바탕(#EFEFEC 4.36) · 긴급 카드(#FBEDEE 4.41)에서 4.5 미달 → #686868(모든 밝은 바탕 4.71 이상, 241 규칙 그대로) */
   --line:light-dark(#E8E8E5,hsl(220 3% 24%));
   --hair:light-dark(#E8E8E5,rgb(255 255 255/.14));
   --soft:light-dark(#EFEFEC,hsl(220 3% 19%));
-  --hot:light-dark(#C1363E,hsl(6 62% 64%));--hot-bg:light-dark(#FBEDEE,hsl(6 22% 18%));--hot-line:light-dark(#C83B43,hsl(6 62% 64%));
-  --warn:light-dark(#8E662A,hsl(28 46% 60%));--warn-bg:light-dark(#FBF4E8,hsl(28 14% 17%));--warn-line:light-dark(#B98536,hsl(28 46% 60%));
+  --hot:light-dark(#C1363E,hsl(6 62% 67%));--hot-bg:light-dark(#FBEDEE,hsl(6 22% 18%));--hot-line:light-dark(#C83B43,hsl(6 62% 67%));
+  --warn:light-dark(#86602A,hsl(28 46% 60%));--warn-bg:light-dark(#FBF4E8,hsl(28 14% 17%));--warn-line:light-dark(#B98536,hsl(28 46% 60%));
   --ok:light-dark(#247953,hsl(145 24% 62%));--ok-bg:light-dark(#EAF4EE,hsl(145 10% 17%));--ok-line:light-dark(#27845A,hsl(145 24% 62%));
   /* 브랜드 = 검정 계열(2026-12-15 대표 지시 "칸을 브라운으로 바꾼건 진짜 별로이듯 검정색으로 다시 원복" — 결정 244 = 나(딥 브론즈)를 바꿈).
      흰 글자 대비 16.83 · 어두운 화면은 밝은 회백(#ECEAE6, 검정 글자 15.33). 장식 선도 브라운 대신 중립 회색 */
@@ -24,7 +24,12 @@
   /* 「새로 배정됨」(배정 변경) — 키핑 현장이 "주황"으로 알아보는 표시(12/7 단톡 "주황색 표시" 요청 38회). 노랑(--warn = 새 내용)과 다른 뜻이라 따로 둔다.
      띠 · 테두리 · 연한 바탕 전용(글자는 --ink). 시설 부서 색 #C46A12와 가까우므로 점 · 부서 표시에는 쓰지 않는다. 2026-12-14 「UI 적용 B」 요청 */
   --asgnew-line:light-dark(#E8730C,#F29A4A);--asgnew-bg:light-dark(#FFF1E5,hsl(28 30% 17%));
+  /* 상태 색을 꽉 채운 바탕 위 글자(2026-12-17 D 점검): 어두운 화면은 상태 색이 밝아져 흰 글자가 2.3~3.1 → 어두운 글자. --on-hot은 index.html에 이미 있음 */
+  --on-ok:light-dark(#FFFFFF,#141414);--on-warn:light-dark(#FFFFFF,#141414);
   /* 글자 6단계 · 모서리 3 · 간격 8 */
   --t-page:24px;--t-sec:18px;--t-num:28px;--t-room:24px;--t-body:14px;--t-cap:12px;
   --r-card:12px;--r-ctl:8px;--r-tag:6px;
 }
+
+/* 시설 부서 꼬리표(흰 글자): #C46A12는 흰 글자 3.88 → 꼬리표 바탕만 조금 진하게 #B0600E(4.64). 띠 · 점 · 글자 색(.dc-t-FM)은 그대로. 2026-12-17 D 점검 */
+:root[data-theme=light] .dc-FM,:root[data-theme=light] .dct.dc-FM{background:#B0600E}

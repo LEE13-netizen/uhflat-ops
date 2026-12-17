@@ -487,7 +487,7 @@ ol.steps.mini{max-width:560px}
 .prevl{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .prevr{display:inline-flex;flex-direction:column;align-items:flex-start;min-width:74px;min-height:44px;padding:4px 10px;border:1.5px solid var(--hot);border-radius:10px;background:var(--card);color:var(--ink);cursor:pointer}
 .prevr b{font:700 16px "Barlow Semi Condensed","Noto Sans KR",sans-serif}.prevr span{font-size:12px;color:var(--muted)}
-.tf.prev{background:var(--warn);color:#fff}
+.tf.prev{background:var(--warn);color:var(--on-warn)}
 .card.prevn{border:1.5px dashed var(--line)}
 .prevnone{margin:6px 0}
 /* [web] 담당(룸메이드) · 내 방 */
@@ -1410,7 +1410,7 @@ body.ctltv .viewsw{display:none!important}
 .ctl-st.t-a{background:color-mix(in srgb,#F2B33D 16%,var(--card));box-shadow:inset 0 0 0 2px #D9961F,inset 8px 0 0 #D9961F}
 .ctl-st.t-r{background:color-mix(in srgb,var(--hot) 12%,var(--card));box-shadow:inset 0 0 0 2px var(--hot),inset 8px 0 0 var(--hot)}
 .ctl-st .ctl-pill{background:var(--soft);color:var(--ink)}
-.ctl-st.t-g .ctl-pill{background:var(--ok);color:#fff}.ctl-st.t-a .ctl-pill{background:#F2B33D;color:#2A1A00}.ctl-st.t-r .ctl-pill{background:var(--hot);color:var(--on-hot)}
+.ctl-st.t-g .ctl-pill{background:var(--ok);color:var(--on-ok)}.ctl-st.t-a .ctl-pill{background:#F2B33D;color:#2A1A00}.ctl-st.t-r .ctl-pill{background:var(--hot);color:var(--on-hot)}
 .ctl-sub{color:var(--ink)}
 .ctl .c-ok,.ctl-kpi.ok b{color:var(--ok)}
 /* 숫자 칸: 종류마다 왼쪽 색 띠 + 숫자 색 */
@@ -1449,7 +1449,7 @@ body.ctltv .viewsw{display:none!important}
 .hstrip.t-g{background:color-mix(in srgb,var(--ok) 10%,var(--card));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ok) 45%,var(--card)),inset 6px 0 0 var(--ok)}
 .hstrip.t-a{background:color-mix(in srgb,#F2B33D 16%,var(--card));box-shadow:inset 0 0 0 1px #D9961F,inset 6px 0 0 #D9961F}
 .hstrip.t-r{background:color-mix(in srgb,var(--hot) 12%,var(--card));box-shadow:inset 0 0 0 1px var(--hot),inset 6px 0 0 var(--hot)}
-.hstrip.t-g .ctl-pill{background:var(--ok);color:#fff}.hstrip.t-a .ctl-pill{background:#F2B33D;color:#2A1A00}.hstrip.t-r .ctl-pill{background:var(--hot);color:var(--on-hot)}.hstrip.t-none .ctl-pill{background:var(--soft);color:var(--ink)}
+.hstrip.t-g .ctl-pill{background:var(--ok);color:var(--on-ok)}.hstrip.t-a .ctl-pill{background:#F2B33D;color:#2A1A00}.hstrip.t-r .ctl-pill{background:var(--hot);color:var(--on-hot)}.hstrip.t-none .ctl-pill{background:var(--soft);color:var(--ink)}
 .hstrip .c-r{color:var(--hot)}.hstrip .c-a{color:var(--warn)}
 .hs-go{border-color:var(--brand);background:var(--card);color:var(--ink)}
 
@@ -1758,7 +1758,7 @@ body.fsimple .undobar{left:12px;right:12px;transform:none;max-width:none;justify
 /* ---------- 2026-12-07 배정 변경 표시: 부서장 배정 화면 "변경" · 룸메이드 "새로 배정됨"(청소표의 주황색 표시를 대신) ---------- */
 .asgtile{position:relative}
 .asgtile.chg{box-shadow:inset 0 0 0 2px var(--warn)}
-.asgtile .asgc{position:absolute;top:2px;right:2px;padding:0 5px;border-radius:999px;background:var(--warn);color:#fff;font:700 11px/16px inherit;font-style:normal}
+.asgtile .asgc{position:absolute;top:2px;right:2px;padding:0 5px;border-radius:999px;background:var(--warn);color:var(--on-warn);font:700 11px/16px inherit;font-style:normal}
 .asgchg{margin:10px 0 0;padding:8px 12px;border-radius:10px;background:var(--warn-bg);color:var(--ink)}
 .asgchg summary{min-height:44px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;cursor:pointer;font-weight:700;color:var(--warn)}
 .asgchg summary small{font-weight:500;color:var(--ink);opacity:.75}
@@ -2025,8 +2025,8 @@ table.ct tr.ctsub{display:none}.ctmo{display:none}.ctgoc{white-space:nowrap}
 .phbar .btn,.phbar .lnk{min-height:44px}
 /* [web] 2026-12-08 [더티룸] 표시(web/hk-linen.js dirtyBtn): 꺼짐 = 테두리만, 켜짐 = 채움 · 단순 화면에서는 fs2(붉은 테두리) 대신 주의 색 */
 .hkdirty{border-color:var(--warn);color:var(--warn)}
-.hkdirty.on{background:var(--warn);border-color:var(--warn);color:#fff}
-.fs2.hkdirty{border-color:var(--warn);color:var(--warn)}.fs2.hkdirty.on{background:var(--warn);color:#fff}
+.hkdirty.on{background:var(--warn);border-color:var(--warn);color:var(--on-warn)}
+.fs2.hkdirty{border-color:var(--warn);color:var(--warn)}.fs2.hkdirty.on{background:var(--warn);color:var(--on-warn)}
 /* [web] 2026-12-08 프론트 전원 운영 요약(대표 지시): 휴대폰(360px)에서 「부서별 업무」 표가 35px 넘쳐 화면이 옆으로 밀리던 것(관리자도 같았음) — 칸을 좁히고, 그래도 넓으면 표 안에서만 옆으로 넘김 */
 @media(max-width:600px){.ctl-t{display:block;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;font-size:13px}.ctl-t th,.ctl-t td{padding:5px 4px}.ctl-t .dc{padding:2px 6px}}
 

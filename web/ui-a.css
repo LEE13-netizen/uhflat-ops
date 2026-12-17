@@ -200,3 +200,42 @@ dialog#dlg[open]{animation:dlgIn var(--dur-in,.32s) var(--ease-out,ease)}
 .fpgeo .fpc.nar{padding:5px 3px}.fpgeo .fpc.nar .fpt{white-space:nowrap;font-size:10.5px;gap:2px;letter-spacing:-.02em}
 .fpgeo .fpc.nar .fpnm{overflow-wrap:normal;word-break:keep-all}
 .fpgeo .fpc{padding:6px 6px}.fpgeo .fpc .fpn{font-size:19px}.fpgeo .fpc .fpt{font-size:12px;gap:4px}.fpgeo .fpc .fpnm{font-size:14px}
+
+/* ===== 2026-12-17 v3 화면 묶음 1 — 현황판 요약 칸 · 다음 할 일 · 보기 바꾸기 · 템플릿(대표 "모든 부서 모든 메뉴 버튼하나하나 전부 테슬라+ 애플 바이브", Ops 9기 전달) =====
+   모양만: 이름 · 순서 · 누르는 칸 · 권한 · 동작 그대로. 공통 부품(ui-v2.css) 위에 이 화면 선택자만. 색 뜻(154)은 그대로, 색만으로 구분하지 않고 글자 함께 */
+/* 현황판 분류 요약 칸(.cats.sumcards): 왼쪽 굵은 띠 → 연한 면 + 오른쪽 위 점(v2 4장 · 배치도 칸과 같은 자리), 숫자 = 고정폭 얇게 */
+.cats.sumcards .cat{border:1px solid var(--hair,var(--line));border-left-width:1px;border-radius:var(--r-card,14px);box-shadow:var(--shadow-1,none);font-family:var(--font-ui,inherit);--cd:var(--muted)}
+.cats.sumcards .cat{position:relative}
+.cats.sumcards .cat::before{content:"";position:absolute;top:12px;right:12px;width:8px;height:8px;margin:0;border-radius:50%;background:var(--cd)}
+.cats.sumcards .cat b{font-family:var(--font-num,inherit);font-variant-numeric:tabular-nums;font-weight:400;letter-spacing:-.01em}
+.cats.sumcards .cat.t-hot{--cd:var(--st-out,var(--hot-line))}.cats.sumcards .cat.t-warn{--cd:var(--st-ing,var(--warn-line))}.cats.sumcards .cat.t-acc{--cd:var(--vip)}
+.cats.sumcards .cat.t-hot:not([aria-pressed=true]),.cats.sumcards .cat.t-warn:not([aria-pressed=true]),.cats.sumcards .cat.t-acc:not([aria-pressed=true]){background:color-mix(in srgb,var(--cd) 8%,var(--card));border-color:color-mix(in srgb,var(--cd) 30%,var(--hair,var(--line)))}
+.cats.sumcards .cat[data-bf=c-cleaning]::before{width:8px;height:8px;border-radius:50%;margin:0;background:var(--cs-ing-b)}.cats.sumcards .cat[data-bf=c-insp]::before{width:8px;height:8px;border-radius:50%;margin:0;background:var(--cs-chk-b)}.cats.sumcards .cat[data-bf=c-ready]::before{width:8px;height:8px;border-radius:50%;margin:0;background:var(--cs-ok-b)}
+.cats.sumcards .cat[aria-pressed=true]{--cd:var(--on-brand)}
+/* 다음 할 일 카드 · 근무 띠 · 안내 띠: 모서리 = 카드 14, 숫자 = 고정폭 */
+.nextc.nextc{border-radius:var(--r-card,14px)}
+.nx-no{font-family:var(--font-num,inherit);font-weight:500;letter-spacing:-.02em}
+.dutybar.dutybar,.notebar.notebar{border-radius:var(--r-card,14px)}
+.backbar .home{border-radius:var(--r-ctl,10px)}
+.dct{font-family:var(--font-ui,inherit)}.dct b,.dct .num{font-family:var(--font-num,inherit)}
+/* [객실 판 | 운영 요약] = 붙은 단추(ui-v2 .seg2와 같은 말) */
+.viewsw{border:0;border-radius:var(--r-ctl,10px);background:var(--fill);padding:2px;gap:2px}
+.viewsw button{border-radius:8px;color:var(--muted);transition:background var(--dur-seg,.25s) var(--ease-out,ease),box-shadow var(--dur-seg,.25s)}
+.viewsw button+button{border-left:0}
+.viewsw button[aria-pressed=true]{background:var(--seg-on,var(--card));color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0/.12),0 0 0 .5px rgb(0 0 0/.04)}
+/* 블록 칸 안 ⇄ · ↓ 기호: 기기 기본 글꼴 */
+.smk{font-family:var(--font-ui,inherit)}
+/* 템플릿 목록: 흰 면 + 얇은 선 + 옅은 그림자, 자주 쓰는 것 = 연한 채움 + 이름 앞 점(색 뜻 대신 "자주 쓰는" 제목 그대로) */
+.tpi{border:1px solid var(--hair,var(--line));border-radius:var(--r-card,14px);box-shadow:var(--shadow-1,none);font-family:var(--font-ui,inherit);transition:transform var(--dur-press,.22s) var(--ease-spring,ease),border-color .15s}
+.tpi:hover{border-color:color-mix(in srgb,var(--ink) 25%,var(--line))}.tpi:active{transform:scale(.98)}
+.tpi b{font-weight:600;letter-spacing:-.01em}
+.tpl-list.pins .tpi{border-color:var(--hair,var(--line));background:var(--fill)}
+.tpl-list.pins .tpi b::before{content:"";display:inline-block;width:6px;height:6px;margin:0 6px 2px 0;border-radius:50%;background:var(--brand);vertical-align:middle}
+.tph{font-size:13px;font-weight:600;letter-spacing:.02em;color:var(--muted)}
+.tproom{border-radius:var(--r-ctl,10px)}
+.tpm{border-radius:var(--r-tag,6px)}
+.tppv,.tpf{border-color:var(--hair,var(--line));border-radius:var(--r-card,14px)}
+/* 템플릿 창(보내기 · 새 템플릿 · 공통 값 · 가져오기)의 입력 칸 = 단추와 같은 모서리 10 */
+#dlg .tpsheet select,#dlg .tpsheet input:not([type=checkbox]):not([type=radio]),#tpEditF textarea,#tpEditF select,#tpEditF input:not([type=checkbox]):not([type=radio]),#tpVarF input,#tpVarF textarea,#tpVarF select,#tpImpF select,#tpImpF input:not([type=checkbox]):not([type=radio]){border-radius:var(--r-ctl,10px)}
+.nzr{border-color:var(--hair,var(--line));border-radius:var(--r-card,14px)}
+@media (prefers-reduced-motion:reduce){.tpi,.viewsw button{transition:none}.tpi:active{transform:none}}

@@ -170,6 +170,7 @@ details.opt{margin-top:var(--sp-3)}
     <div id="dVerdict"></div>
     <div id="dBody"></div>
     <div class="act" id="dAct"></div>
+    <p class="sub" id="dMsg" role="status" aria-live="polite" style="margin:0"></p>
   </section>
 
   <section class="card" id="rcCard" hidden>
@@ -421,15 +422,31 @@ details.opt{margin-top:var(--sp-3)}
     const pick = rows => st.dfil === "bad" ? rows.filter(L => L.marks.length) : rows;
     $("dBody").innerHTML = (st.dfil !== "annex" ? table("본관", pick(day.main)) : "") + (st.dfil !== "main" ? table("신관", pick(day.annex)) : "") + (st.dfil === "all" || st.dfil === "bad" ? table("동 모름", pick(day.other)) : "")
       || '<p class="sub">이 조건에 맞는 줄이 없습니다.</p>';
-    $("dAct").innerHTML = st.out ? `<button type="button" class="btn" data-dcopy="main">이 날짜 본관 행 복사</button><button type="button" class="btn" data-dcopy="annex">이 날짜 신관 행 복사</button>` : "";
+    // [2026-12-17 대표 결정 269 = 나] 이 날짜(체크인) 서초 DB 시트 줄 복사 — 동마다 1번. 같은 날짜를 또 복사하면 "이미 복사함(시각)"(이 기기 기록, 중복 붙여 넣기 막기)
+    const cp = copiedGet(), btn = b => { const n = SettleDb.rowsDate(st.out, b, st.dsel).length, at = cp[st.dsel + "|" + b];
+      return `<button type="button" class="btn${at ? "" : " main"}" data-dcopy="${b}" ${n ? "" : "disabled"}>서초(${b === "main" ? "본관" : "신관"}) 복사 · ${n}줄${at ? ` <small>· 이미 복사함 ${hhmm(at)}</small>` : ""}</button>`; };
+    $("dAct").innerHTML = st.out ? btn("main") + btn("annex") : "";
+    if (!st.out) $("dMsg").textContent = "";
   }
+  // 서초 DB 복사 기록(이 기기만, 날짜 · 동 · 시각뿐 — 손님 값 없음, 60일 지나면 지움)
+  const CPK = "ops.sdbCopied";
+  const copiedGet = () => { let o = {}; try { o = JSON.parse(localStorage.getItem(CPK) || "{}") || {}; } catch (e) { o = {}; } const lim = Date.now() - 60 * 864e5; Object.keys(o).forEach(k => { if (!(o[k] > lim)) delete o[k]; }); return o; };
+  const copiedPut = (k, t) => { const o = copiedGet(); o[k] = t; try { localStorage.setItem(CPK, JSON.stringify(o)); } catch (e) {} };
+  const hhmm = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
   $("dateCard").addEventListener("click", e => {
-    const d = e.target.closest("[data-dt]"); if (d) { st.dsel = d.dataset.dt; drawDate(); return; }
+    const d = e.target.closest("[data-dt]"); if (d) { st.dsel = d.dataset.dt; $("dMsg").textContent = ""; drawDate(); return; }
     const f = e.target.closest("[data-dfil]"); if (f) { st.dfil = f.dataset.dfil; drawDate(); return; }
     const g = e.target.closest("[data-goto]"); if (g) { if (!st.rcOpen) { st.rcOpen = true; foldRc(); } const li = document.querySelector(`#rcList [data-rc="${CSS.escape(g.dataset.goto)}"]`); if (li) { li.scrollIntoView({ block: "center", behavior: "smooth" }); li.classList.add("flash"); setTimeout(() => li.classList.remove("flash"), 1600); } return; }
-    const c = e.target.closest("[data-dcopy]"); if (c && st.out) { const text = SettleDb.tsvDate(st.out, c.dataset.dcopy, st.dsel), o = c.textContent;
-      const done = () => { c.textContent = text ? "복사됨" : "이 날짜 줄 없음"; setTimeout(() => { c.textContent = o; }, 1800); };
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, done); else done(); }
+    const c = e.target.closest("[data-dcopy]"); if (c && st.out && !c.disabled) {
+      const b = c.dataset.dcopy, ci = st.dsel, rows = SettleDb.rowsDate(st.out, b, ci), text = rows.map(r => r.join("\t")).join("\n"), bn = b === "main" ? "본관" : "신관";
+      const key = ci + "|" + b, before = copiedGet()[key], md = `${+ci.slice(5, 7)}/${+ci.slice(8, 10)}`, tab = `「${ci.slice(0, 4)}년 서초(${bn}) DB」`;
+      const ok = () => { copiedPut(key, Date.now()); drawDate();
+        $("dMsg").textContent = `✓ 서초(${bn}) ${md} ${rows.length}줄 복사 — DB 시트 ${tab} 탭 맨 아래에 붙여 넣으세요.` + (before ? ` (이 날짜는 ${hhmm(before)}에 이미 복사했습니다 — 시트에 두 번 붙이지 않았는지 확인)` : "");
+        SettleStore.ready().then(S => S.api.note("export", { kind: "sdb-day", target: b, from: ci, rows: rows.length, fmt: "copy" })).catch(() => {}); };
+      const fail = () => { $("dMsg").textContent = "복사하지 못했습니다 — 브라우저가 복사를 막았습니다. 다시 눌러 주세요."; };
+      if (!rows.length) { $("dMsg").textContent = `서초(${bn}) ${md} 체크인 줄이 없습니다.`; return; }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, fail);
+      else { const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.appendChild(ta); ta.select(); let r = false; try { r = document.execCommand("copy"); } catch (x) {} ta.remove(); r ? ok() : fail(); } }
   });
   async function run() {
     const opts = { tripLabel: $("optTrip").value, airbnbLabel: $("optAirbnb").value, seoulDefault: true };

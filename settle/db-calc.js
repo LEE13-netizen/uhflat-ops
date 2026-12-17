@@ -133,10 +133,16 @@
     const first = list.find(d => d.bad + d.warn > 0) || list[0] || null;   // 250 = 가: 어긋남이 있는 첫 날짜
     return { days: list, first: first ? first.ci : "" };
   }
-  // 이 날짜(체크인)만 행 복사 — tsv와 같은 모양
-  function tsvDate(out, b, ci) {
+  // [2026-12-17 대표 결정 269 = 나 "일단 나로 쓰다가 가로 바꿔보자"] 서초 DB 시트에 넣을 16칸 줄을 만드는 곳은 여기 한 곳.
+  //   지금(나) = 화면 [서초(본관) 복사] · [서초(신관) 복사]가 탭 구분 글로 복사. 나중(가) = 구글 스크립트가 시트 탭에 직접 쓸 때도 이 함수의 줄을 그대로 쓴다.
+  //   칸 순서 = 시트 머리(2행)와 같은 HEAD 16칸: 체크인 · 체크아웃 · 객실타입 · 투숙 인원 · 예약자 성함 · 플랫폼 · 예약날짜 · 리드타임 · 숙박일 · 숙박비 · ADR · 국적 · 지역 · 투숙/취소 · 연락처 · 투숙인 구성.
+  //   날짜 = yyyy-mm-dd, 숫자 = 쉼표 없는 숫자 글자(na/ tsv와 같음). 머리 줄은 넣지 않는다.
+  function rowsDate(out, b, ci) {
     const E = D(), iso = n => n === "" || n === null || n === undefined ? "" : E.isoOfSerial(n);
-    return out.r.res[b].filter(x => x.w && x.w.ci === ci).map(x => x.row.map((v, i) => i === 0 || i === 1 || i === 6 ? iso(v) : String(v === null || v === undefined ? "" : v).replace(/[\t\r\n]+/g, " ")).join("\t")).join("\n");
+    return out.r.res[b].filter(x => x.w && (ci == null || x.w.ci === ci)).map(x => x.row.map((v, i) => i === 0 || i === 1 || i === 6 ? iso(v) : String(v === null || v === undefined ? "" : v).replace(/[\t\r\n]+/g, " ")));
   }
-  G.SettleDb = { kindOf, readSheet, convert, convertNoSheet, matsFromMaster, view, xlsx, tsv, tsvDate, byDate, last4, maskLong, ENGINE_VER };
+  // 이 날짜(체크인)만 행 복사 — tsv와 같은 모양
+  function tsvDate(out, b, ci) { return rowsDate(out, b, ci).map(r => r.join("\t")).join("\n"); }
+  const HEAD16 = () => D().HEAD.slice();
+  G.SettleDb = { kindOf, readSheet, convert, convertNoSheet, matsFromMaster, view, xlsx, tsv, tsvDate, rowsDate, HEAD16, byDate, last4, maskLong, ENGINE_VER };
 })(typeof window !== "undefined" ? window : globalThis);

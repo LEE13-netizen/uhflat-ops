@@ -100,7 +100,19 @@ const NAME = ['HongSecretGuest', 'KimSecretGuest'], PHONE = ['010-2345-6789', '0
     const dsel = await p2.evaluate(() => window.__settleDbDays && window.__settleDbDays().sel);
     let dc = ''; if (dsel && await p2.locator('[data-dcopy="main"]').count()) { await p2.click('[data-dcopy="main"]'); await p2.waitForTimeout(300); dc = await p2.evaluate(() => navigator.clipboard.readText()); }
     const want = myCopy.main.split('\n').filter(l => l.startsWith(dsel + '\t')).join('\n');
-    rec('날짜별 명단: [이 날짜 본관 행 복사] = 전체 복사 중 그 체크인 날짜 줄만(16열 그대로)', !!dsel && dc === want, JSON.stringify({ dsel, got: dc.split('\n').filter(Boolean).length, want: want.split('\n').filter(Boolean).length }));
+    rec('날짜별 명단: [서초(본관) 복사] = 전체 복사 중 그 체크인 날짜 줄만(16열 그대로)', !!dsel && dc === want, JSON.stringify({ dsel, got: dc.split('\n').filter(Boolean).length, want: want.split('\n').filter(Boolean).length }));
+    // [2026-12-17 결정 269 = 나] 단추 이름 · 줄 수 · 복사 뒤 한 줄(붙일 탭 이름) · 같은 날짜 두 번째 = "이미 복사함" · 감사 기록 한 줄(이름 · 번호 없이)
+    { const nWant = want.split('\n').filter(Boolean).length;
+      const r1 = await p2.evaluate(() => ({ btn: (document.querySelector('[data-dcopy="main"]') || {}).textContent || '', btn2: (document.querySelector('[data-dcopy="annex"]') || {}).textContent || '', msg: document.getElementById('dMsg').textContent }));
+      const md = dsel ? `${+dsel.slice(5, 7)}/${+dsel.slice(8, 10)}` : '';
+      rec('(269) 단추 = [서초(본관) 복사 · n줄] · [서초(신관) 복사 · n줄], 복사 뒤 "✓ 서초(본관) M/D n줄 복사 — DB 시트 「YYYY년 서초(본관) DB」 탭 맨 아래에 붙여 넣으세요"',
+        /^서초\(본관\) 복사 · \d+줄/.test(r1.btn) && /^서초\(신관\) 복사 · \d+줄/.test(r1.btn2) && r1.msg.startsWith(`✓ 서초(본관) ${md} ${nWant}줄 복사 — DB 시트 「${(dsel || '').slice(0, 4)}년 서초(본관) DB」 탭 맨 아래에 붙여 넣으세요.`) && /이미 복사함/.test(r1.btn), JSON.stringify(r1));
+      await p2.click('[data-dcopy="main"]'); await p2.waitForTimeout(300);
+      const r2 = await p2.evaluate(() => ({ msg: document.getElementById('dMsg').textContent, rec: localStorage.getItem('ops.sdbCopied') || '' }));
+      rec('(269) 같은 날짜를 또 복사하면 "이미 복사했습니다 — 시트에 두 번 붙이지 않았는지 확인" · 기기 기록은 날짜 · 동 · 시각뿐', /이미 복사했습니다/.test(r2.msg) && /^\{"\d{4}-\d{2}-\d{2}\|main":\d+\}$/.test(r2.rec), r2.msg.slice(-50) + ' | ' + r2.rec);
+      const notes = await p2.evaluate(() => { const k = Object.keys(localStorage).find(x => /settle/i.test(x) && !/:cfg$/.test(x) && (localStorage.getItem(x) || '').includes('"notes"')); try { return k ? JSON.parse(localStorage.getItem(k)).notes || [] : []; } catch (e) { return []; } });
+      const nn = notes.filter(n => n.act === 'export' && n.p && n.p.kind === 'sdb-day');
+      rec('(269) 감사 기록 = export · sdb-day · 동 · 날짜 · 줄 수 · copy(이름 · 연락처 없음)', nn.length === 2 && nn.every(n => Object.keys(n.p).sort().join() === 'fmt,from,kind,rows,target' && n.p.target === 'main' && n.p.from === dsel && n.p.rows === nWant), JSON.stringify(nn.map(n => n.p))); }
     await p2.close(); }
   // [2026-12-17 결정 258 · DB 규칙 0071] 윙스만 올려도 연락처 칸 = OPS 손님 목록 연락처(같은 동 · 호수 · 입실일 · 예약번호). 따로 창(c3)에서 — 가짜 연락처를 이 기기 저장에 넣으므로 아래 개인정보 시험과 섞지 않음
   { const c3 = await b.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });

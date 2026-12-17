@@ -41,6 +41,7 @@
   --head-glass:light-dark(rgb(255 255 255/.72),rgb(18 18 20/.72));     /* 위에 붙는 반투명 머리줄 */
   --fill:light-dark(rgb(0 0 0/.045),rgb(255 255 255/.06));            /* 입력칸 · 알약 · 붙은 단추 틀 */
   --key:light-dark(rgb(0 0 0/.055),rgb(255 255 255/.08));--key-on:light-dark(rgb(0 0 0/.13),rgb(255 255 255/.18));   /* 숫자 키 · 누른 순간 */
+  --seg-on:light-dark(#FFFFFF,#3A3A3E);   /* 붙은 단추(알약 선택)에서 고른 칸 — 연한 틀 위에 떠 있는 칸(아이폰 쪽) */
   --shadow-1:0 1px 2px rgb(0 0 0/.04);                                   /* 그림자는 light-dark()에 못 넣어 다크는 아래 [data-theme=dark]에서 */
   --shadow-float:0 1px 2px rgb(0 0 0/.04),0 24px 56px -20px rgb(0 0 0/.20);
   --live:#3DDC84;   /* 살아 있는 상태 점(연결됨) — 점 · 빛에만, 글자 아님 */

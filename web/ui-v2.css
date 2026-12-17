@@ -69,3 +69,37 @@ header .top>.verb{border:0;background:var(--fill)}
 footer{border-top:1px solid var(--hair);color:var(--muted)}
 @media(prefers-reduced-motion:reduce){header .tgl,header .menubtn{transition:none}}
 /* ===== 머리줄 · 메뉴 서랍 · 아래 줄 v3 — 끝 ===== */
+
+/* ================= 공통 단추 부품 v3 (2026-12-17 대표 "모든 부서 모든 메뉴 버튼 하나하나 전부 테슬라 + 애플 바이브")
+   원칙 "Less Interface. More Operation." — 흰 바탕 · 얇은 선 하나 · 포인트 색은 고른 것 · 위험에만.
+   모양만 바꾼다: 크기(높이 · 누르는 칸) · 이름 · 순서 · 동작은 그대로. 화면별 규칙(두 단계 이상 선택자)은 이 아래 규칙보다 우선. */
+/* 주 단추 = 브랜드 색(주간 검정 / 다크 회백), 누를 때 살짝 작아짐(위 .btn 규칙) */
+.btn.main{box-shadow:none;letter-spacing:-.01em}
+.btn.main:hover:not(:disabled){filter:none;box-shadow:none;background:color-mix(in srgb,var(--brand) 88%,var(--card));border-color:transparent}
+/* 보조 단추 = 흰 면 + 얇은 선 하나 */
+.btn{background:var(--card);border-color:var(--line);color:var(--ink);font-weight:600}
+.btn:not(.main):hover:not(:disabled){background:var(--soft)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+/* 거르기 칩(여럿 중 고름) = 둥근 알약, 테두리 없이 연한 채움 → 고른 것 = 브랜드 색 */
+.chips button{border-radius:999px;border-color:transparent;background:var(--fill);color:var(--ink);font-weight:500;transition:background var(--dur-seg) var(--ease-out),color .15s}
+.chips button:hover:not([aria-pressed=true]):not(:disabled){background:var(--key)}
+.chips button[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:var(--on-brand);font-weight:600}
+/* 붙은 단추(둘 중 하나 · 보기 바꾸기) = 연한 틀 + 고른 칸이 떠 있음 */
+.seg2{border:0;border-radius:var(--r-ctl);background:var(--fill);padding:2px;gap:2px;overflow:visible}
+.seg2 button{border-radius:8px;background:transparent;color:var(--muted);transition:background var(--dur-seg) var(--ease-out),box-shadow var(--dur-seg)}
+.seg2 button[aria-pressed=true]{background:var(--seg-on);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0/.12),0 0 0 .5px rgb(0 0 0/.04)}
+/* 칸 나눠 고르기(업무 긴급도 등) — 고른 칸만 브랜드 색. 긴급 칸의 빨강(두 단계 선택자)은 그대로 */
+.seg button{border-color:transparent;background:var(--fill);border-radius:var(--r-ctl);font-weight:500;transition:background var(--dur-seg) var(--ease-out)}
+.seg button[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:var(--on-brand);font-weight:600}
+/* 입력 칸: 화면마다 정한 바탕 · 선은 그대로, 누르면 브랜드 색 테두리 + 옅은 고리(:where = 화면별 규칙이 이김) */
+:where(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]),select,textarea){transition:border-color .15s,box-shadow .15s}
+:where(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]),select,textarea):focus-visible{outline:0;border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 16%,transparent)}
+::placeholder{color:var(--muted);opacity:1}
+/* 체크 · 동그라미 고르기 = 브랜드 색 */
+input[type=checkbox],input[type=radio]{accent-color:var(--brand)}
+/* 접기 머리(details) = 오른쪽 › 가 돌아감 */
+details>summary{transition:background .15s}
+details>summary::-webkit-details-marker{color:var(--muted)}
+/* 상태 꼬리표(.chip · .sum) = 단추와 구분되는 작은 네모 꼬리표, 숫자는 고정폭 */
+.sum,.chip{border-radius:var(--r-tag);font-variant-numeric:tabular-nums;letter-spacing:-.005em}
+@media(prefers-reduced-motion:reduce){.chips button,.seg2 button,.seg button,input,select,textarea{transition:none}}

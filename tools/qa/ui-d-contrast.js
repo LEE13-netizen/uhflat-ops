@@ -1,4 +1,4 @@
-// 2026-12-17 전체 점검 D(시설 · 공통 · 디자인 마무리): 글자 대비 4.5 이상 · 화면 옆 넘침 0 — 밝은 · 어두운 화면, 휴대폰 · 맥 크기
+// 2026-12-17 전체 점검 D(시설 · 공통 · 디자인 마무리): 글자 대비 4.5 이상 · 화면 옆 넘침 0 · 휴대폰 누르는 칸 44px 이상(결정 261 = 가) — 밝은 · 어두운 화면, 휴대폰 · 맥 크기
 //   대상: 프론트 · 키핑 · 관리자 주요 화면(메뉴 탭 전부) + 시설 일반 직원 단순 화면(시작 뒤 · 조치 불가 · 방 못 씀 · 문제 알리기 창)
 //   재는 것: 보이는 글자마다 실제 바탕(반투명은 섞어서)과의 대비, 문서 전체 옆 넘침. 비활성 단추 · 그림 바탕은 뺀다
 //   이 시험이 잡은 것(고침 PR): 어두운 화면 꽉 찬 초록 · 빨강 바탕 위 흰 글자 2.3 · 3.1, 옅은 칩 위 보조 글자 4.36, 시설 꼬리표 흰 글자 3.88. 가짜 자료
@@ -14,7 +14,7 @@ const measure = (page, scope) => page.evaluate(scope => {
   const bgOf = e => { let c = { r: 255, g: 255, b: 255 }, stack = []; for (let x = e; x; x = x.parentElement) { const s = getComputedStyle(x); if (s.backgroundImage !== 'none') return null; const b = rgb(s.backgroundColor); if (b && b.a > 0) { stack.push(b); if (b.a >= 1) break; } } let base = stack.length && stack[stack.length - 1].a >= 1 ? stack.pop() : rgb(getComputedStyle(document.body).backgroundColor); for (let i = stack.length - 1; i >= 0; i--) { const b = stack[i]; base = { r: b.r * b.a + base.r * (1 - b.a), g: b.g * b.a + base.g * (1 - b.a), b: b.b * b.a + base.b * (1 - b.a) }; } return base; };
   const name = e => (e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/)[0] : '') + ' «' + (e.innerText || e.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 24) + '»');
   const phone = innerWidth <= 600;
-  root.querySelectorAll('button, a[href], [role=tab], summary, select, input:not([type=hidden])').forEach(e => { if (!vis(e)) return; const r = e.getBoundingClientRect(); if (phone && r.height < 43.5 && !e.closest('.verb,.ver,[data-ver]')) out.small.push(name(e) + ' ' + Math.round(r.height)); });
+  root.querySelectorAll('button, a[href], [role=tab], summary, select, input:not([type=hidden])').forEach(e => { if (!vis(e)) return; const lab = /^(checkbox|radio)$/.test(e.type) && e.closest('label'); const r = (lab || e).getBoundingClientRect(); if (phone && r.height < 43.5 && !e.closest('.verb,.ver,[data-ver]')) out.small.push(name(e) + ' ' + Math.round(r.height)); });
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); const seen = new Set();
   while (walker.nextNode()) { const t = walker.currentNode; if (!t.textContent.trim()) continue; const e = t.parentElement; if (!e || seen.has(e) || !vis(e)) continue; seen.add(e); const s = getComputedStyle(e); const fg = rgb(s.color); const bg = bgOf(e); if (!fg || !bg) continue;
     const col = { r: fg.r * fg.a + bg.r * (1 - fg.a), g: fg.g * fg.a + bg.g * (1 - fg.a), b: fg.b * fg.a + bg.b * (1 - fg.a) }; const L1 = lum(col), L2 = lum(bg); const cr = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05);
@@ -45,8 +45,8 @@ const closeDlg = page => page.evaluate(() => { const d = document.getElementById
     await page.goto('http://127.0.0.1:8765/local.html#' + role); await page.waitForTimeout(600);
     const pick = page.locator('#lock [data-unlock=' + role.toUpperCase() + ']:visible').first(); if (await pick.count()) { await pick.click(); await page.waitForTimeout(600); }
     await seedTasks(page); await closeDlg(page);
-    const tag = `${dev} · ${theme === 'dark' ? '어두운' : '밝은'} · ${role}`; const bad = [], ov = [];
-    const take = async (where, scope) => { await page.waitForTimeout(250); const m = await measure(page, scope); m.low.forEach(x => bad.push(where + ' ' + x)); if (m.ov > 0) ov.push(where + ' +' + m.ov + 'px'); };
+    const tag = `${dev} · ${theme === 'dark' ? '어두운' : '밝은'} · ${role}`; const bad = [], ov = [], small = [];
+    const take = async (where, scope) => { await page.waitForTimeout(250); const m = await measure(page, scope); m.low.forEach(x => bad.push(where + ' ' + x)); m.small.forEach(x => small.push(where + ' ' + x)); if (m.ov > 0) ov.push(where + ' +' + m.ov + 'px'); };
     if (role === 'fm') {
       await page.evaluate(() => { const q = { select() { return q; }, eq() { return Promise.resolve({ data: [] }); }, order() { return Promise.resolve({ data: [] }); }, in() { return Promise.resolve({ data: [] }); } }; window.OPS.SB = { from: () => q }; window.OPS.Auth = { kind: 'personal', dept: 'FM', role: 'staff', owner: false, head: false, lead: false, admin: false, allowed: ['FM'], uid: 'u-m', name: '최시설', title: '시설 기사', lock() {} }; const n = document.getElementById('myName'); if (n) n.value = '최시설'; });
       await page.evaluate(async () => { const g = window.__guardRole; window.__guardRole = 'MG'; await window.OPS.Store.set('ooo', 'zz-0', { on: false, roomId: 'zz-0', at: Date.now() }); window.__guardRole = g || ''; }); await page.waitForTimeout(600); await closeDlg(page);
@@ -64,6 +64,7 @@ const closeDlg = page => page.evaluate(() => { const d = document.getElementById
     }
     rec(`${tag}: 글자 대비 4.5 미만 0곳`, bad.length === 0, bad.length ? [...new Set(bad)].slice(0, 4).join(' / ') : '0');
     rec(`${tag}: 화면 옆 넘침 0`, ov.length === 0, ov.join(', ') || '0');
+    if (dev === 'phone') rec(`${tag}: 휴대폰 누르는 칸 44px 미만 0(결정 261 = 가, 체크 칸은 이름표 높이)`, small.length === 0, small.length ? small.length + '곳: ' + [...new Set(small)].slice(0, 4).join(' / ') : '0');
     await ctx.close();
   }
   rec('화면 오류 없음', errs.length === 0, errs.slice(0, 3).join(' | ') || '0');

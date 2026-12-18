@@ -1,0 +1,99 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>로그인 시안 A · B (가짜 자료)</title>
+<style>
+:root{--mono:ui-monospace,"SF Mono",Menlo,Consolas,"Noto Sans Mono CJK KR",monospace;--ui:-apple-system,BlinkMacSystemFont,"Pretendard","Noto Sans KR",system-ui,sans-serif}
+.day{--bg:#F5F5F3;--panel:#FFFFFF;--ink:#1D1D1F;--muted:#6F6F6F;--hair:#E8E8E5;--ok:#257C55;--okd:#27845A;--warn:#90672A;--brand:#1D1D1F;--onb:#FFFFFF;--key:#F0F0EE;--grid:rgb(0 0 0/.045)}
+.dark{--bg:#0A0A0B;--panel:#141416;--ink:#ECEAE6;--muted:#9C9C9C;--hair:#2A2A2E;--ok:#3DDC84;--okd:#3DDC84;--warn:#E8B45A;--brand:#ECEAE6;--onb:#0A0A0B;--key:#1E1E21;--grid:rgb(255 255 255/.05)}
+*{box-sizing:border-box;margin:0}
+body{font-family:var(--ui);background:var(--bg);color:var(--ink);min-height:100vh}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.k{font:600 11px/1 var(--mono);letter-spacing:.14em;color:var(--muted);text-transform:uppercase}
+/* 공통 로그인 칸 */
+.form{display:grid;gap:14px}
+.dh{display:flex;align-items:center;gap:10px}.dh i{width:8px;height:8px;border-radius:50%;background:#00727A}.dark .dh i{background:#5CC8C2}
+.dh b{font-size:20px;font-weight:600;letter-spacing:-.02em}.dh small{color:var(--muted);font-size:13px}
+.fld{display:grid;gap:6px}.fld span{font-size:12px;color:var(--muted)}
+.fld .in{height:48px;border:1px solid var(--hair);border-radius:10px;background:var(--panel);display:flex;align-items:center;padding:0 14px;font-size:17px}
+.dots{display:flex;gap:12px;justify-content:center;padding:6px 0}.dots i{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--muted)}.dots i.on{background:var(--ink);border-color:var(--ink)}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.pad b{height:52px;border-radius:12px;background:var(--key);display:grid;place-items:center;font:500 22px/1 var(--ui)}
+.pad b.s{background:transparent;font-size:14px;color:var(--muted)}
+.hint{font-size:13px;color:var(--muted);text-align:center}
+/* ── A 운영 콘솔 ── */
+.A{display:grid;grid-template-columns:1.15fr 1fr;min-height:100vh}
+.A .con{padding:56px 56px 40px;display:flex;flex-direction:column;gap:28px;border-right:1px solid var(--hair);background:
+  repeating-linear-gradient(0deg,var(--grid) 0 1px,transparent 1px 28px),var(--bg)}
+.A .brand{font:700 28px/1 var(--ui);letter-spacing:-.03em}.A .brand em{font-style:normal;color:var(--muted);font-weight:500}
+.A .steps{display:flex;gap:0;border:1px solid var(--hair);border-radius:10px;overflow:hidden;width:max-content}
+.A .steps span{font:600 12px/1 var(--mono);padding:10px 14px;color:var(--muted);border-right:1px solid var(--hair);display:flex;gap:8px;align-items:center}
+.A .steps span:last-child{border-right:0}.A .steps .done{color:var(--ok)}.A .steps .now{color:var(--ink);background:var(--panel)}
+.A .log{font:500 14px/1.9 var(--mono);display:grid;gap:0}
+.A .log div{display:grid;grid-template-columns:76px 56px 1fr auto;gap:10px;white-space:nowrap}
+.A .log .t{color:var(--muted)}.A .log .c{color:var(--muted);font-weight:700}.A .log .ok{color:var(--ok);font-weight:700}.A .log .wa{color:var(--ink);font-weight:700}.A .log .pe{color:var(--muted)}
+.A .cur{display:inline-block;width:8px;height:16px;background:var(--ink);vertical-align:-3px;margin-left:4px}
+.A .foot{margin-top:auto;font:500 12px/1.6 var(--mono);color:var(--muted);display:flex;gap:18px}
+.A .side{display:grid;place-items:center;padding:40px}
+.A .box{width:360px;display:grid;gap:18px}
+/* ── B 관제실 ── */
+.B{min-height:100vh;display:flex;flex-direction:column}
+.B .bar{display:flex;align-items:center;gap:22px;padding:14px 28px;border-bottom:1px solid var(--hair);background:var(--panel);font:500 13px/1 var(--mono)}
+.B .bar .lg{font:700 15px/1 var(--ui);letter-spacing:-.02em;margin-right:8px}
+.B .st{display:flex;align-items:center;gap:8px;color:var(--muted)}.B .st i{width:8px;height:8px;border-radius:50%;background:var(--okd);box-shadow:0 0 0 3px color-mix(in srgb,var(--okd) 20%,transparent)}
+.B .st b{color:var(--ink);font-weight:600}.B .sp{margin-left:auto}
+.B .mid{flex:1;display:grid;grid-template-columns:1fr 400px 1fr;align-items:center;gap:32px;padding:40px 28px;background:
+  radial-gradient(circle at 50% 50%,transparent 0 220px,var(--grid) 220px 221px,transparent 221px 320px,var(--grid) 320px 321px,transparent 321px),var(--bg)}
+.B .tiles{display:grid;gap:12px;justify-self:end;width:260px}
+.B .tile{border:1px solid var(--hair);border-radius:14px;background:var(--panel);padding:14px 16px;display:grid;gap:8px}
+.B .tile .r{display:flex;justify-content:space-between;align-items:center}.B .tile b{font:600 15px/1 var(--ui)}
+.B .tile .v{font:600 13px/1 var(--mono);color:var(--ok)}
+.B .tile .s{font:500 12px/1.4 var(--mono);color:var(--muted)}
+.B .panel{border:1px solid var(--hair);border-radius:22px;background:var(--panel);padding:28px;display:grid;gap:16px;box-shadow:0 20px 50px -30px rgb(0 0 0/.35)}
+.B .ph{display:flex;justify-content:space-between;align-items:center}
+.B .rt{justify-self:start;width:260px;display:grid;gap:10px;font:500 13px/1.7 var(--mono);color:var(--muted)}
+.B .rt .row{display:flex;justify-content:space-between;border-bottom:1px dashed var(--hair);padding-bottom:6px}.B .rt .row b{color:var(--ink);font-weight:600}
+.B .bot{padding:12px 28px;border-top:1px solid var(--hair);font:500 12px/1 var(--mono);color:var(--muted);display:flex;gap:16px}
+/* 휴대폰 */
+.ph-w .A{grid-template-columns:1fr;min-height:auto}
+.ph-w .A .con{padding:22px 18px 16px;gap:14px;border-right:0;border-bottom:1px solid var(--hair)}
+.ph-w .A .brand{font-size:22px}.ph-w .A .log{font-size:12px;line-height:1.8}.ph-w .A .log div{grid-template-columns:62px 44px 1fr auto;gap:6px}
+.ph-w .A .steps span{padding:8px 10px;font-size:11px}.ph-w .A .foot{display:none}
+.ph-w .A .side{padding:18px}.ph-w .A .box{width:100%}
+.ph-w .B .bar{flex-wrap:wrap;gap:10px 14px;padding:12px 16px}.ph-w .B .sp{margin-left:0}
+.ph-w .B .mid{grid-template-columns:1fr;padding:16px;gap:14px;background:var(--bg)}
+.ph-w .B .tiles{grid-template-columns:1fr 1fr;width:auto;justify-self:stretch}.ph-w .B .tile{padding:10px 12px}
+.ph-w .B .rt{display:none}.ph-w .B .panel{padding:18px;border-radius:18px}.ph-w .B .bot{display:none}
+.ph-w .pad b{height:48px}
+.mock{position:fixed;right:10px;top:6px;font:500 10px/1 var(--mono);color:var(--muted);opacity:.7}
+</style></head><body>
+<div id="root"></div>
+<script>
+const q=new URLSearchParams(location.search),V=q.get('v')||'A',T=q.get('t')||'day',P=q.get('p')==='1';
+document.body.className=T==='dark'?'dark':'day'; if(P)document.body.classList.add('ph-w');
+const form=`<div class="form">
+ <div class="dh"><i></i><b>프론트</b><small>Front Office</small></div>
+ <label class="fld"><span>이름</span><div class="in">홍길동</div></label>
+ <div class="dots" aria-label="PIN 4/6">${[1,1,1,1,0,0].map(x=>`<i class="${x?'on':''}"></i>`).join('')}</div>
+ <div class="pad">${['1','2','3','4','5','6','7','8','9','','0','지움'].map(k=>`<b class="${k.length!==1?'s':''}">${k}</b>`).join('')}</div>
+ <p class="hint">PIN 6자리를 누르면 바로 접속합니다</p></div>`;
+const A=`<div class="A"><section class="con">
+ <div class="brand">UHC OPS <em>· 서초</em></div>
+ <div class="steps"><span class="done">✓ 01 연결</span><span class="now">02 인증</span><span>03 업무 불러오기</span></div>
+ <div class="log">
+  <div><span class="t">08:59:41</span><span class="c">SYS</span><span>서버 연결 · 응답 42ms</span><span class="ok">OK</span></div>
+  <div><span class="t">08:59:41</span><span class="c">NODE</span><span>서초 · 본관 · 신관</span><span class="ok">OK</span></div>
+  <div><span class="t">08:59:52</span><span class="c">AUTH</span><span>프론트 · 홍길동 · PIN 4/6</span><span class="wa">대기<span class="cur"></span></span></div>
+  <div><span class="t">--:--:--</span><span class="c">LOAD</span><span>오늘 업무 · 객실</span><span class="pe">—</span></div>
+  <div><span class="t">--:--:--</span><span class="c">SYNC</span><span>예약표 · 청소표 연동 상태</span><span class="pe">—</span></div>
+ </div>
+ <div class="foot"><span>v4.12</span><span>기기 시각 08:59:52</span><span>운영</span></div>
+</section><section class="side"><div class="box">${form}</div></section></div>`;
+const B=`<div class="B"><div class="bar"><span class="lg">UHC OPS</span>
+ <span class="st"><i></i>서버 <b>정상 · 42ms</b></span><span class="st"><i></i>지점 <b>서초 · 운영</b></span>
+ <span class="st sp mono">08:59:52 · v4.12</span></div>
+ <div class="mid"><div class="tiles">
+  <div class="tile"><div class="r"><b>본관</b><span class="s">03 단계</span></div><span class="s">접속하면 오늘 객실 · 업무를 불러옵니다</span></div>
+  <div class="tile"><div class="r"><b>신관</b><span class="s">03 단계</span></div><span class="s">접속하면 오늘 객실 · 업무를 불러옵니다</span></div></div>
+ <div class="panel"><div class="ph"><span class="k">접속 · Access</span><span class="k">02 / 03 인증</span></div>${form}</div>
+ <div class="rt"><div class="row"><span>지점</span><b>서초</b></div><div class="row"><span>환경</span><b>운영</b></div><div class="row"><span>버전</span><b>v4.12</b></div><div class="row"><span>연동 상태</span><b>접속 뒤 표시</b></div></div></div>
+ <div class="bot"><span>01 연결 ✓</span><span>02 인증 …</span><span>03 업무 불러오기</span></div></div>`;
+document.getElementById('root').innerHTML=(V==='A'?A:B)+'<span class="mock">시안 '+V+' · 가짜 자료</span>';
+</script></body></html>

@@ -260,9 +260,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 .pcb.b .center .row,.pcb.b .colh{grid-template-columns:38px 50px 40px minmax(0,1fr) 108px}
 .pcb.b .center .row .d,.pcb.b .colh .dd{display:none}.pcb.b .center .row.greet{grid-template-columns:38px minmax(0,1fr)}
 .pcb.b .plan{order:1}
-.pcb .plan{flex:0 0 560px}
-.pcb.b .plan{flex:1}
-.pcb.full .plan{flex:1}
+.pcb .plan{flex:0 0 560px;min-width:0;max-width:560px}
+.pcb.b .plan{flex:1;max-width:none}
+.pcb.full .plan{flex:1;max-width:none}
 .drawer{position:absolute;top:56px;right:0;bottom:0;width:420px;z-index:21;background:var(--bg);border-left:1px solid var(--line);box-shadow:var(--shadow-float);overflow-y:auto;animation:sl var(--dur-in) var(--ease-out)}
 .drawer .x{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;padding:10px 12px 0 16px;background:var(--bg)}
 .drawer .x button{width:36px;height:36px;border-radius:50%;border:0;background:var(--fill)}
@@ -279,11 +279,11 @@ button{font:inherit;color:inherit;cursor:pointer}
 .ev .fn{font:600 10px var(--font-num);color:var(--muted);display:flex;align-items:center}
 .ec{position:relative;min-width:0;height:32px;border:0;border-radius:4px;padding:0;background:var(--card);font:600 10px var(--font-num);font-variant-numeric:tabular-nums;color:var(--ink);display:flex;align-items:center;justify-content:center;overflow:visible;letter-spacing:-.02em}
 .ec::before{content:"";position:absolute;inset:0;border-radius:4px;background:var(--c);opacity:.28}
-.ec span{position:relative}
+.ec>span:first-child{position:relative}
 .ec.gap{background:none}.ec.gap::before{display:none}
 .ec.dim{opacity:.38}
 .ec .bg{position:absolute;top:-5px;right:-5px;min-width:15px;height:15px;border-radius:8px;background:var(--hot-line);color:#fff;font:700 9px var(--font-num);display:grid;place-items:center;padding:0 3px;z-index:2;box-shadow:0 0 0 2px var(--bg)}
-.ec.live{box-shadow:0 0 0 1.5px var(--ink)}
+.ec.hasjob{box-shadow:0 0 0 1.5px var(--ink)}
 .ec.flash{box-shadow:0 0 0 2px var(--warn-line);animation:blink .5s 3 alternate}
 .opsl{display:flex;gap:18px;align-items:baseline;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--card);font-size:13px;color:var(--muted)}
 .opsl b{font:300 22px var(--font-num);font-variant-numeric:tabular-nums;color:var(--ink);margin:0 3px}
@@ -348,18 +348,18 @@ function init(){
     pins:[{room:'1512',text:'1512 VIP 14:00 입실 — 먼저 준비',by:'키핑 부서장'}],
     assign:[{no:'N1818',type:'퇴실',st:'out'},{no:'N1819',type:'퇴실',st:'out'},{no:'N1820',type:'퇴실',st:'done'},{no:'N1821',type:'재실',st:'out'}]},keep);
   auto(T(9,30),'✓','퇴실 확인',['1302','1307','1310'],'이프론트');
-  human({at:T(9,40),u:{name:'김메이드',dept:'키핑'},text:'1405 욕실 전구 나갔어요',en:'1405 bathroom bulb is out'});
+  human({at:T(9,40),u:{name:'김메이드',dept:'키핑',bld:'본관'},text:'1405 욕실 전구 나갔어요',en:'1405 bathroom bulb is out'});
   auto(T(9,42),'▶','청소 시작',['1303'],'김메이드');auto(T(9,44),'▶','청소 시작',['1311'],'김메이드');
   const m=human({at:T(9,48),u:USERS.fo,text:'1512 수건 2장 부탁드려요',en:'1512 bath towels ×2, please'});
-  human({at:T(9,52),u:{name:'최메이드',dept:'키핑'},text:'1405 세면대 물이 안 내려가요',pics:2,en:'1405 sink is not draining'});
+  human({at:T(9,52),u:{name:'최메이드',dept:'키핑',bld:'본관'},text:'1405 세면대 물이 안 내려가요',pics:2,en:'1405 sink is not draining'});
   const t=task(m.taskId);t.status='go';t.goBy='박하우스맨';t.goAt=T(9,55);auto(T(9,55),'▶','불출 출발',['1512'],'박하우스맨',null,t.id);
-  human({at:T(9,58),u:{name:'김메이드',dept:'키핑'},text:'1405 샤워기 수압 약해요',en:'1405 shower pressure is weak'});
+  human({at:T(9,58),u:{name:'김메이드',dept:'키핑',bld:'본관'},text:'1405 샤워기 수압 약해요',en:'1405 shower pressure is weak'});
   auto(T(10,3),'✓','인스펙 완료 · 입실 가능',['1303','1311'],'박하우스맨');
-  human({at:T(10,5),u:{name:'이야간',dept:'프론트'},text:'다음 근무 1610 연장 문의 전화 오면 받아 주세요',en:'Next shift: please take the 1610 extension call'});
+  human({at:T(10,5),u:{name:'이야간',dept:'프론트',bld:'본관'},text:'다음 근무 1610 연장 문의 전화 오면 받아 주세요',en:'Next shift: please take the 1610 extension call'});
   human({at:T(10,8),u:USERS.hk,text:'넵'});
   human({at:T(10,10),u:USERS.fo,text:'1610 물 좀 더 갖다 주세요',en:'1610 more water please'});
   auto(T(10,11),'✓','청소 완료',['1306'],'김메이드');auto(T(10,12),'✓','청소 완료',['1308'],'김메이드');
-  human({at:T(10,14),u:{name:'최메이드',dept:'키핑'},text:'수건 좀 빨리요',en:'Towels quickly, please'});
+  human({at:T(10,14),u:{name:'최메이드',dept:'키핑',bld:'본관'},text:'수건 좀 빨리요',en:'Towels quickly, please'});
   const a=auto(T(10,15),'◆','분실물 발견',['1409'],'김메이드');
   const lt={id:'t'+(seq++),type:'lost',room:'1409',label:'우산',status:'open',by:'키핑',byKey:'btn',msgId:a.id,at:T(10,15),src:'btn'};S.tasks.push(lt);a.taskId=lt.id;
   human({at:T(10,16),u:USERS.fm,text:'감사합니다'});
@@ -607,7 +607,7 @@ function elevHTML(alive,ph){ // 건물 전체: 모든 층을 위아래로 쭉 ·
       if(ph){g+=`<span class="fn">${f}F</span>`;}else g+=`<span class="fn">${f}F</span>`;
       L.forEach(k=>{if(k===null){if(!ph)g+='<span class="ec gap"></span>';return;}const key=KEY(b,String(f*100+ +k)),r=ROOMS[key];if(!r){g+='<span class="ec gap"></span>';return;}
         const n=S.tasks.filter(t=>t.room===key&&t.status!=='done').length;
-        g+=`<button class="ec${alive&&!n?' dim':''}${alive&&n?' live':''}${S.flash[key]?' flash':''}" id="ec${key}" data-a="room" data-room="${key}" style="--c:var(${ST[r.st][1]})" aria-label="${r.no} ${ST[r.st][0]}${n?' 열린 일 '+n:''}"><span>${ph?k:r.no}</span>${alive&&n?`<span class="bg">${n}</span>`:''}</button>`;});
+        g+=`<button class="ec${alive&&!n?' dim':''}${alive&&n?' hasjob':''}${S.flash[key]?' flash':''}" id="ec${key}" data-a="room" data-room="${key}" style="--c:var(${ST[r.st][1]})" aria-label="${r.no} ${ST[r.st][0]}${n?' 열린 일 '+n:''}"><span>${ph?k:r.no}</span>${alive&&n?`<span class="bg">${n}</span>`:''}</button>`;});
     });
     const cols=ph?'repeat(7,minmax(0,1fr))':'26px '+L.map(k=>k===null?'6px':'minmax(0,1fr)').join(' ');
     return `<div class="elb" style="--n:${L.length}"><h3>${b}<small>남은 방 ${rem}</small></h3><div class="ev" style="grid-template-columns:${cols}">${g}</div></div>`;}).join('');

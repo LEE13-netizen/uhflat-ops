@@ -92,12 +92,20 @@ export async function audit(admin: SupabaseClient, e: { actor_id?: string | null
   await admin.from("audit_logs").insert({ branch_id: BRANCH, actor_id: e.actor_id ?? null, action: e.action, target_type: e.target_type ?? null, target_id: e.target_id ?? null, before: e.before ?? null, after: e.after ?? null });
 }
 
-// 잠금 단계: 누적 10회 → 15분, 15회 → 30분, 16회 이상 → 관리자 해제
+// 잠금 단계(대표 결정 302 = 가, 2026-12-18 — 전에는 16회째 "관리자 해제" 잠금): 누적 10회째에 LOCK_MIN분, 그 뒤 5회마다 다시 LOCK_MIN분.
+//   자동 관리자 잠금은 없앰(이름만 알면 남이 16번 틀려 그 직원을 업무 못 하게 만들 수 있었음 — 보안 점검 E1). 부서장 · OWNER의 [잠금 해제]는 그대로(빠른 해제).
+//   이미 관리자 잠금(admin_lock)이 걸린 계정은 그대로 두고 부서장이 풀어 준다. 실패 수는 성공 · 잠금 해제 전까지 줄지 않으므로 6자리 PIN 대입은
+//   30분에 5번 꼴(하루 240번)로 묶인다 + 같은 곳(IP) 시도 막기(LOGIN_IP_*, DB 규칙 0080).
+export const LOCK_MIN = 30;
+export const LOGIN_IP_MIN = 15, LOGIN_IP_MAX = 20;   // 같은 곳(IP 표식)에서 15분에 실패 20번이면 15분 막음(여러 계정 돌려 시도 막기). 호텔 와이파이 · 공유 IP의 정상 실수로는 닿기 어려운 값(Ops 정리 값)
 export function lockFor(failed: number): { until: Date | null; admin: boolean } {
-  if (failed >= 16) return { until: null, admin: true };
-  if (failed === 15) return { until: new Date(Date.now() + 30 * 60000), admin: false };
-  if (failed === 10) return { until: new Date(Date.now() + 15 * 60000), admin: false };
+  if (failed >= 10 && (failed - 10) % 5 === 0) return { until: new Date(Date.now() + LOCK_MIN * 60000), admin: false };
   return { until: null, admin: false };
+}
+// 다음 잠금까지 남은 횟수(화면에 3회 이하일 때만 보임)
+export function triesLeft(failed: number): number {
+  const next = failed < 10 ? 10 : 10 + Math.ceil((failed - 9) / 5) * 5;
+  return next - failed;
 }
 
 // 0061 담당 동(대표 결정 200 · 259): 고를 수 있는 건물 id 목록.

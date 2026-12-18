@@ -76,6 +76,7 @@
     "오늘 업무 · 객실 · 연동 상태": "Today's tasks · rooms · sync status", "기기 시각": "Device time" });   // 2026-12-18 결정 280 접속 기록 글자
   const GT_RX = [   // 숫자 · 이름이 들어가는 문장
     [/^계정이 잠겼습니다\. (\d+)분 뒤 다시 시도하거나 부서 관리자에게 요청하십시오\.$/, (m, n) => `Your account is locked. Try again in ${n} min, or ask your department manager.`],
+    [/^같은 곳에서 로그인 실패가 많습니다\. (\d+)분 뒤 다시 하십시오\. 급하면 부서장에게 요청하십시오\.$/, (m, n) => `Too many failed logins from this network. Try again in ${n} min. If urgent, ask your department head.`],   // 2026-12-18 결정 302(DB 규칙 0080)
     [/^(.+) 소속 계정입니다\. .+ 눌러 다시 로그인해 주십시오$/, (m, d) => `This account belongs to ${gDeptEn(d)}. Choose ${gDeptEn(d)} and log in again`],
     [/^SYSTEM OWNER 또는 (.+) 부서장이 승인하면 이 화면에서 이름과 방금 정한 PIN으로 들어오십시오\. 승인 전에는 로그인되지 않습니다\.$/, (m, d) => `After the SYSTEM OWNER or the ${gDeptEn(d)} head approves, log in here with your name and the PIN you just chose. You cannot log in before approval.`]
   ];

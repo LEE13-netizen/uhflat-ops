@@ -18,6 +18,10 @@ var RESV_URLS = {
   staging: 'https://vgdavojjtfchdlfzngtk.supabase.co/functions/v1/gsheet-resv',
   prod: 'https://vtlzettgvppkjrvipvyj.supabase.co/functions/v1/gsheet-resv'
 };
+var SETTLE_URLS = {   // 정산 연동(결정 270, DB 규칙 0072) — 예약표 정산 값을 1시간마다(07~23시, 바뀌었을 때만)
+  staging: 'https://vgdavojjtfchdlfzngtk.supabase.co/functions/v1/gsheet-settle',
+  prod: 'https://vtlzettgvppkjrvipvyj.supabase.co/functions/v1/gsheet-settle'
+};
 var P = PropertiesService.getScriptProperties();
 
 // ---- 대표가 누르는 함수 ----
@@ -46,9 +50,116 @@ function resvOff() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'syncResv') ScriptApp.deleteTrigger(t); });
   console.log('예약표 보내기 끔(청소표는 그대로)');
 }
+// 정산 연동(결정 270 · 274 = 가): 07~23시 1시간마다, 예약표 수정 시각이 바뀌었을 때만 지난달 · 이번 달 · 다음 달 정산 값을 보낸다.
+//   예약표 메모는 이 스크립트 안(Settle 파일의 정산 엔진 사본)에서만 읽고, OPS로는 정산 값 · 가짜 예약번호 · 뒤섞은 낱말만 보낸다(결정 91 · 272 = 가).
+//   처음에는 시험 DB만(SETTLE_TARGETS = staging). 운영은 운영 DB 0072 적용 뒤 settleUseProd.
+function settleOn() {
+  if (!P.getProperty('SYNC_SECRET')) throw new Error('setup을 먼저 실행하세요');
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'syncSettle') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('syncSettle').timeBased().everyHours(1).create();
+  if (!P.getProperty('SETTLE_TARGETS')) P.setProperty('SETTLE_TARGETS', 'staging');
+  console.log('정산 연동 켬 — 07~23시 1시간마다, 예약표가 바뀌었을 때만. 보낼 곳: ' + P.getProperty('SETTLE_TARGETS'));
+}
+function settleOff() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'syncSettle') ScriptApp.deleteTrigger(t); });
+  console.log('정산 연동 끔(청소표 · 예약표 연동은 그대로)');
+}
+function settleUseProd() { P.setProperty('SETTLE_TARGETS', 'staging,prod'); P.setProperty('SETTLE_DONE', ''); console.log('정산 보낼 곳: staging,prod'); }   // 운영 DB 0072 적용 뒤에만
+function settleStagingOff() { P.setProperty('SETTLE_TARGETS', 'prod'); console.log('정산 보낼 곳: prod'); }
+function syncSettleNow() { syncSettle_(true); }   // 대표가 지금 한 번(시간 · 바뀜 여부와 상관없이)
+function syncSettle() { syncSettle_(false); }
+// 보내지 않고 재기만: 읽기 · 계산 · 묶음 크기 · 걸린 시간(값 · 메모 글은 기록하지 않음). 열쇠는 이 실행 안에서 만든 임시 값(OPS 열쇠 아님)
+function settleDry() {
+  var t0 = Date.now(), r = settleRead_();
+  if (r.fail) { console.log('읽기 실패: ' + r.fail + ' ' + (r.why || GERR)); return; }
+  var t1 = Date.now(), E = ST_(stWb_(r.api)), ls = E.loadSheet(null, '예약표'), t2 = Date.now();
+  var out = stPayload_(E, { mac: stMac_(Utilities.getUuid()), months: r.months }), t3 = Date.now();
+  console.log('읽기 ' + (t1 - t0) + 'ms · 응답 ' + r.kb + 'KB · 엔진 ' + (t2 - t1) + 'ms(칸 ' + ls.cells + ' · 대조 대상 ' + ls.rows + ') · 묶음 ' + (t3 - t2) + 'ms');
+  out.parts.forEach(function (p) { console.log('  ' + p.ym + ' ' + p.bld + ': 칸 ' + p.cells + ' · 밤 ' + p.nights + ' · 메모 ' + Object.keys(p.payload.memo).length + ' · 장부 ' + p.payload.ledger.length + ' · 점검 ' + p.payload.checks.length + ' · ' + Math.round(JSON.stringify(p.payload).length / 1024) + 'KB'); });
+  console.log('전체 ' + (Date.now() - t0) + 'ms');
+}
+function syncSettle_(force) {
+  var h = new Date(Date.now() + 9 * 3600e3).getUTCHours();
+  if (!force && (h < 7 || h > 23)) return;
+  var run = +(P.getProperty('SETTLE_RUN') || 0);
+  if (run && Date.now() - run < 20 * 60e3) return;   // 앞 실행이 아직 도는 중
+  P.setProperty('SETTLE_RUN', String(Date.now()));
+  var t0 = Date.now(), last = [];
+  try {
+    var secret = P.getProperty('SYNC_SECRET'); if (!secret) throw new Error('setup을 먼저 실행하세요');
+    var targets = (P.getProperty('SETTLE_TARGETS') || 'staging').split(',').filter(function (k) { return SETTLE_URLS[k]; });
+    if (!targets.length) return;
+    var r = settleRead_();
+    if (r.fail) { targets.forEach(function (k) { try { post_(SETTLE_URLS[k], secret, { step: 'fail', code: r.fail }); } catch (e) {} }); last.push('읽기 실패 ' + r.fail + ' ' + (r.why || GERR)); return; }
+    var key = targets.join(',') + '|' + r.file.id + '|' + r.file.modifiedTime + '|' + r.months.join(',');
+    if (!force && P.getProperty('SETTLE_DONE') === key) { last.push('변경 없음 — 서버 안 부름'); return; }
+    var E = ST_(stWb_(r.api)), ls = E.loadSheet(null, '예약표');
+    if (!ls.cells) { targets.forEach(function (k) { try { post_(SETTLE_URLS[k], secret, { step: 'fail', code: 'head' }); } catch (e) {} }); last.push('예약표 칸 없음'); return; }
+    var okAll = true;
+    targets.forEach(function (k) {
+      try {
+        var salt = post_(SETTLE_URLS[k], secret, { step: 'salt' }).salt;
+        if (!salt) throw new Error('열쇠 없음');
+        var out = stPayload_(E, { mac: stMac_(salt), months: r.months }), got = [];
+        out.parts.forEach(function (p) {
+          var d = post_(SETTLE_URLS[k], secret, { step: 'put', src_modified: r.file.modifiedTime, part: p });
+          got.push(p.ym.slice(5) + p.bld.charAt(0) + ':' + d.status);
+          if (d.status === 'fail') okAll = false;
+        });
+        last.push(k + ' ' + got.join(' '));
+      } catch (e) { okAll = false; last.push(k + ':오류'); console.error('정산 보내기 실패(' + k + '): ' + String(e && e.message || e).slice(0, 120)); }
+    });
+    P.setProperty('SETTLE_DONE', okAll ? key : '');
+    last.push('읽기 ' + r.ms + 'ms · ' + r.kb + 'KB');
+  } catch (e) {
+    last.push('전체 오류: ' + String(e && e.message || e).slice(0, 120));
+    console.error(last[last.length - 1]);
+    throw e;
+  } finally {
+    var ms = Date.now() - t0; useAdd_('settle', ms);
+    P.setProperty('SETTLE_LAST', new Date().toISOString() + ' ' + Math.round(ms / 1000) + '초 ' + last.join(' '));
+    P.setProperty('SETTLE_RUN', '0');
+  }
+}
+// 예약표 읽기(정산용): 연도 탭(본관 · 신관)의 A~K + (지난달 1일 − 15일 ~ 다음 달 말일) 날짜 칸을 값 · 수식 · 메모 · 칸 색 · 숫자 서식 · 합친 칸으로,
+//   「플랫폼 색상」 탭은 A1:T200. 앞 15일은 지난달 1일에 걸친 숙박(합친 칸)을 온전히 읽기 위해서 — 보내는 달은 지난달 · 이번 달 · 다음 달만.
+function settleRead_(D) {
+  var t0 = Date.now(), tok = { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true };
+  var q = "name contains '예약표' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false";
+  var found = google_(function () { return { files: gfetch_('https://www.googleapis.com/drive/v3/files?' + qs_({ q: q, fields: 'files(id,name,modifiedTime)', pageSize: '20', corpora: 'allDrives', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true', orderBy: 'modifiedTime desc' }), '예약표 찾기').files || [] }; });
+  if (found.fail) return { fail: found.fail === 'gperm' ? 'gperm' : 'gapi' };
+  var f = found.files.filter(function (x) { return /^\d+\.\s*\d{4}\s.*예약표$/.test(x.name) && !/사본|복사본/.test(x.name); })[0];
+  if (!f) return { fail: 'nofile', why: '후보 ' + found.files.length + '개' };
+  var base = 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(f.id), nm = function (t) { return "'" + t.replace(/'/g, "''") + "'"; };
+  var meta = google_(function () { return gfetch_(base + '?fields=' + encodeURIComponent('sheets.properties(title,hidden,gridProperties)'), '탭 보기'); });
+  if (meta.fail) return { fail: meta.fail === 'gperm' ? 'gperm' : 'gapi' };
+  var all = (meta.sheets || []).map(function (x) { return x.properties; });
+  var tabs = all.filter(function (p) { return /^\d{4}\((본관|신관)\)$/.test(p.title) && !p.hidden; }), legendTab = all.filter(function (p) { return /플랫폼\s*색상/.test(p.title); })[0];
+  if (!tabs.length) return { fail: 'head', why: '연도 탭 없음' };
+  var T = D || kstDay_(), y = +T.slice(0, 4), m = +T.slice(5, 7), ser = function (yy, mm, dd) { return Math.round((Date.UTC(yy, mm - 1, dd) - Date.UTC(1899, 11, 30)) / 864e5); };
+  var lo = ser(y, m - 1, 1) - 15, hi = ser(y, m + 2, 0), ym = function (k) { return new Date(Date.UTC(y, m - 1 + k, 1)).toISOString().slice(0, 7); };
+  var heads = UrlFetchApp.fetch(base + '/values:batchGet?' + tabs.map(function (p) { return 'ranges=' + encodeURIComponent(nm(p.title) + '!A1:' + colL_(p.gridProperties.columnCount) + '6'); }).join('&') + '&valueRenderOption=UNFORMATTED_VALUE', tok);
+  if (heads.getResponseCode() !== 200) return { fail: heads.getResponseCode() === 403 ? 'gperm' : 'gapi', why: '머리 줄 ' + heads.getResponseCode() };
+  var hv = (JSON.parse(heads.getContentText()).valueRanges || []).map(function (x) { return x.values || []; }), ranges = [];
+  tabs.forEach(function (p, i) {
+    var rows = hv[i] || [], dr = -1, best = 0, c1 = -1, c2 = -1;
+    rows.forEach(function (row, r) { var n = row.filter(function (v) { return typeof v === 'number' && v > 4e4 && v < 6e4; }).length; if (n > best) { best = n; dr = r; } });
+    if (dr >= 0) (rows[dr] || []).forEach(function (v, c) { if (typeof v === 'number' && v >= lo && v <= hi) { if (c1 < 0) c1 = c; c2 = c; } });
+    if (c1 < 0) return;
+    ranges.push(nm(p.title) + '!A1:K' + p.gridProperties.rowCount, nm(p.title) + '!' + colL_(c1 + 1) + '1:' + colL_(c2 + 1) + p.gridProperties.rowCount);
+  });
+  if (!ranges.length) return { fail: 'head', why: '날짜 칸 없음' };
+  if (legendTab) ranges.push(nm(legendTab.title) + '!A1:T200');
+  var fields = 'sheets(properties(title),merges,data(startRow,startColumn,rowData(values(effectiveValue,userEnteredValue.formulaValue,note,userEnteredFormat(backgroundColor,numberFormat)))))';
+  var res = UrlFetchApp.fetch(base + '?' + ranges.map(function (x) { return 'ranges=' + encodeURIComponent(x); }).join('&') + '&fields=' + encodeURIComponent(fields), tok);
+  if (res.getResponseCode() !== 200) return { fail: res.getResponseCode() === 403 ? 'gperm' : 'gapi', why: '읽기 ' + res.getResponseCode() };
+  var txt = res.getContentText();
+  return { file: f, api: JSON.parse(txt), months: [ym(-1), ym(0), ym(1)], ms: Date.now() - t0, kb: Math.round(txt.length / 1024) };
+}
 function status() {
   var u = useToday_();
-  console.log('오늘(서울) 실행 시간: 청소표 ' + Math.round(u.clean / 6e4) + '분 · 예약표 ' + Math.round(u.resv / 6e4) + '분 · 합계 ' + Math.round((u.clean + u.resv) / 6e4) + '분(하루 한도 90분, 목표 75분 이하) · 예약표 읽기 간격 지금 ' + resvGap_() / 6e4 + '분');
+  console.log('오늘(서울) 실행 시간: 청소표 ' + Math.round(u.clean / 6e4) + '분 · 예약표 ' + Math.round(u.resv / 6e4) + '분 · 정산 ' + Math.round((u.settle || 0) / 6e4) + '분 · 합계 ' + Math.round((u.clean + u.resv + (u.settle || 0)) / 6e4) + '분(하루 한도 90분, 목표 75분 이하) · 예약표 읽기 간격 지금 ' + resvGap_() / 6e4 + '분');
+  if (P.getProperty('SETTLE_LAST')) console.log('정산(' + (P.getProperty('SETTLE_TARGETS') || 'staging') + '): ' + P.getProperty('SETTLE_LAST'));
   var rm = JSON.parse(P.getProperty('RESV_MS') || '[]');
   if (rm.length) console.log('예약표(' + (P.getProperty('RESV_TARGETS') || 'staging') + '): 최근 ' + rm.length + '번 평균 ' + Math.round(rm.reduce(function (a, b) { return a + b; }, 0) / rm.length) + 'ms · 최대 ' + Math.max.apply(null, rm) + 'ms · 마지막 ' + (P.getProperty('RESV_LAST') || '-'));
   var ms = JSON.parse(P.getProperty('RUN_MS') || '[]');
@@ -543,7 +654,7 @@ function useAdd_(k, ms) { var u = useToday_(); u[k] = (u[k] || 0) + ms; P.setPro
 //   70분을 넘을 것 같으면 10분, 78분이면 15분, 85분이면 20분(청소표는 그대로)
 function resvGap_() {
   var u = useToday_(), now = new Date(Date.now() + 9 * 3600e3), mins = Math.max(60, now.getUTCHours() * 60 + now.getUTCMinutes());
-  var proj = (u.clean + u.resv) / 6e4 * 1440 / mins;
+  var proj = (u.clean + u.resv + (u.settle || 0)) / 6e4 * 1440 / mins;
   return (proj > 85 ? 20 : proj > 78 ? 15 : proj > 70 ? 10 : 5) * 6e4;
 }
 // 머리(날짜 줄 · 머리 칸 위치) 찾기 — 두 탭 머리 6줄을 호출 1번에. 값은 숫자 위치 · 칸 이름만 기억한다

@@ -22,6 +22,8 @@ const cg = vm.createContext({ console }); vm.runInContext(SGS, cg);
 const rateSrc = (REC.match(/const MM_RATE_LINE = (\/.*\/gm);/) || [])[1];
 ok(rateSrc && String(cg.ST_RATE_LINE) === rateSrc, 'Settle.gs 요금 줄 규칙 = 엔진 MM_RATE_LINE');
 ok(probe.every(p => cg.stTk_(mac, 'K', p) === S0.tk(S0.hmacFn(SALT), 'K', p)), '구글 쪽 뒤섞은 값 = 화면 쪽 뒤섞은 값');
+const gmac = cg.stMac_(SALT);
+ok(probe.concat(['', 'a'.repeat(55), 'b'.repeat(56), 'c'.repeat(64), '가'.repeat(40)]).every(p => JSON.stringify(gmac(p)) === JSON.stringify(mac(p))), '구글 쪽 HMAC(stMac_, 열쇠 블록 미리 계산 · 캐시) = Node crypto(경계 길이 55 · 56 · 64바이트 포함)');
 
 // A) 파일
 const ca = vm.createContext({ XLSX: X, console, window: {} }); ca.globalThis = ca; vm.runInContext(REC, ca);
@@ -42,7 +44,7 @@ const api = { sheets: wb.SheetNames.map(n => { const ws = wb.Sheets[n], g = X.ut
     values.push(o); } rowData.push({ values }); }
   return { properties: { title: n }, merges: (ws['!merges'] || []).map(m => ({ startRowIndex: m.s.r, endRowIndex: m.e.r + 1, startColumnIndex: m.s.c, endColumnIndex: m.e.c + 1 })), data: [{ startRow: 0, startColumn: 0, rowData }] }; }) };
 const EB = cg.ST_(cg.stWb_(api)); EB.loadSheet(null, '예약표');
-const out = cg.stPayload_(EB, { mac, months: MONTHS });
+const t0 = Date.now(), out = cg.stPayload_(EB, { mac: cg.stMac_(SALT), months: MONTHS }); console.log('       묶음 만들기 ' + (Date.now() - t0) + 'ms(구글 쪽 HMAC)');
 const parts = JSON.parse(JSON.stringify(out.parts));
 const txt = JSON.stringify(parts);
 ok(parts.length >= 4 && parts.every(p => p.payload.v === 1), '묶음 ' + parts.length + '개(달 × 동) · 칸 ' + parts.reduce((s, p) => s + p.cells, 0) + ' · 밤 ' + parts.reduce((s, p) => s + p.nights, 0) + ' · 크기 ' + Math.round(txt.length / 1024) + 'KB');
@@ -80,4 +82,23 @@ MONTHS.slice(1).forEach((M, i) => {
   const a = mp(monA[i], l4), c = mp(monC[i], disp), dm = a.map((x, j) => x === c[j] ? null : '  A ' + x + '\n  C ' + c[j]).filter(Boolean);
   ok(a.length > 2 && a.length === c.length && !dm.length, '월 대조 ' + M + ': 판정 · 합계 · 줄 ' + (a.length - 2) + '개가 같음' + (dm.length ? ' — 다른 줄\n' + dm.join('\n') : ''));
 });
+// 서버 검사(supabase/functions/_shared/settle-sync-core.js): 구글이 만든 묶음은 통과, 글자 칸에 전화 · 긴 번호 · 모르는 칸이 끼면 거절
+const cs = vm.createContext({ console }); vm.runInContext(fs.readFileSync(path.join(ROOT, 'supabase/functions/_shared/settle-sync-core.js'), 'utf8'), cs);
+const CORE = cs.OPS.SettleSyncCore, NOW = Date.UTC(2026, 11, 17, 3);
+let pass = 0; parts.forEach(p => { try { CORE.checkPart(JSON.parse(JSON.stringify(p)), NOW); pass++; } catch (e) { console.log('       거절: ' + p.ym + ' ' + p.bld + ' ' + e.message); } });
+ok(pass === parts.length, '서버 검사: 구글이 만든 묶음 ' + parts.length + '개 모두 통과');
+const pm = parts.find(p => Object.keys(p.payload.memo).length), bad = [];
+const tryBad = (why, f) => { const q = JSON.parse(JSON.stringify(pm)); f(q.payload); try { CORE.checkPart(q, NOW); } catch (e) { return; } bad.push(why); };
+tryBad('메모에 원문 칸', P => { P.memo[Object.keys(P.memo)[0]].raw = '홍길동'; });
+tryBad('결제 줄에 글', P => { P.memo[Object.keys(P.memo)[0]].pay = '홍길동 010-1234-5678'; });
+tryBad('채널에 전화', P => { P.cells[0][3] = '아고다 010-1234-5678'; });
+tryBad('낱말이 원문', P => { P.memo[Object.keys(P.memo)[0]].t = 'N홍길동홍길동홍길'; });
+tryBad('모르는 칸', P => { P.guests = []; });
+tryBad('범위 밖 달', P => {}); const far = JSON.parse(JSON.stringify(pm)); far.ym = '2025-01'; try { CORE.checkPart(far, NOW); bad.push('범위 밖 달(실제)'); } catch (e) {}
+bad.splice(bad.indexOf('범위 밖 달'), 1);
+ok(!bad.length, '서버 검사: 원문 칸 · 결제 줄 글 · 채널 전화 · 원문 낱말 · 모르는 칸 · 범위 밖 달 모두 거절' + (bad.length ? ' — 통과해 버림: ' + bad.join(', ') : ''));
+const L0 = [{ id: 'A', r4: '0001', rooms: [501], in: '2026-11-01', last: '2026-11-01', n: 1, amt: 1, ch: 'x', k: 'sold' }, { id: 'B', r4: '0002', rooms: [502], in: '2026-11-02', last: '2026-11-02', n: 1, amt: 2, ch: 'x', k: 'sold' }];
+const s1 = CORE.stampLedger(L0, null, 'T1'), s2 = CORE.stampLedger([L0[0], Object.assign({}, L0[1], { amt: 3 })].concat([{ id: 'C', r4: '', rooms: [503], in: '2026-11-03', last: '2026-11-03', n: 1, amt: 4, ch: 'x', k: 'sold' }]), s1, 'T2');
+const s3 = CORE.stampLedger([L0[0]], s2, 'T3');
+ok(s1.every(l => l.t === 'T1') && s2.find(l => l.id === 'A').t === 'T1' && s2.find(l => l.id === 'B').t === 'T2' && s2.find(l => l.id === 'C').t === 'T2' && s3.find(l => l.id === 'B').gone && s3.find(l => l.id === 'B').t === 'T3' && CORE.stampLedger([L0[0]], s3, 'T4').find(l => l.id === 'B').t === 'T3', '장부 바뀐 시각: 같은 줄 = 이전 시각 · 바뀐 줄 · 새 줄 = 지금 · 사라진 줄 = gone(처음 사라진 시각 유지)');
 console.log(fail ? 'SOME FAIL' : 'ALL PASS'); process.exit(fail ? 1 : 0);

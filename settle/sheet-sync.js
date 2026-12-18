@@ -88,19 +88,22 @@
     const resOf = t => !t ? null : real[t] || fake[t] || t;
     // 2) 메모 묶음 → 대신 메모(엔진이 메모에서 찾는 값 중 이 메모에 실제로 있던 것만)
     const memo = {}; parts.forEach(p => Object.assign(memo, p.payload.memo || {}));
+    // 플랫폼 값 → 뒤섞은 값 사전(값 하나에 대신 메모에 넣을 줄). 메모마다 자기 낱말만 사전에서 찾는다(메모 수 × 플랫폼 값 수를 돌지 않음)
+    const dict = new Map, put = (t, v, line) => { const k = h(t, v); const a = dict.get(k); if (a) a.push(line); else dict.set(k, [line]); };
+    V.res.forEach(r => put("K", normKey(r), r));
+    V.ids.forEach(id => { if (id.length < 6) return; put("K", id, id); if (/^\d+$/.test(id)) put("D", id, "Q" + id); });
+    V.short.forEach(r => put("L", r, r));
+    V.ph8.forEach(p => put("P", p, p));
+    V.phPre.forEach(p => put("Q", p, p.padEnd(11, "0")));
+    V.names.forEach(n => put("N", n, n));
+    const byFirst = new Map; V.toks.forEach(tt => { const k = h("W", tt[0]); const a = byFirst.get(k); if (a) a.push(tt); else byFirst.set(k, [tt]); });
     const pseudo = {};
     const textOf = gid => {
       if (pseudo[gid] !== undefined) return pseudo[gid];
       const M = memo[gid]; if (!M) return (pseudo[gid] = null);
-      const T = new Set; for (let i = 0; i + 9 <= M.t.length; i += 9) T.add(M.t.slice(i, i + 9));
-      const add = new Set;
-      V.res.forEach(r => { if (T.has(h("K", normKey(r)))) add.add(r); });
-      V.ids.forEach(id => { if (id.length < 6) return; if (T.has(h("K", id))) add.add(id); else if (/^\d+$/.test(id) && T.has(h("D", id))) add.add("Q" + id); });
-      V.short.forEach(r => { if (T.has(h("L", r))) add.add(r); });
-      V.ph8.forEach(p => { if (T.has(h("P", p))) add.add(p); });
-      V.phPre.forEach(p => { if (T.has(h("Q", p))) add.add(p.padEnd(11, "0")); });
-      V.names.forEach(n => { if (T.has(h("N", n))) add.add(n); });
-      V.toks.forEach(tt => { if (tt.every(t => T.has(h("W", t)))) add.add(tt.join(" ")); });
+      const add = new Set, T = new Set;
+      for (let i = 0; i + 9 <= M.t.length; i += 9) { const t = M.t.slice(i, i + 9); T.add(t); const a = dict.get(t); if (a) a.forEach(x => add.add(x)); }
+      T.forEach(t => { if (t[0] !== "W") return; const a = byFirst.get(t); if (a) a.forEach(tt => { if (tt.every(w => T.has(h("W", w)))) add.add(tt.join(" ")); }); });
       const lines = [sym(M.h, 80) + (M.o ? " 소유주" : ""), sym(M.b, 16)];
       if (M.pay) lines.push(M.pay); if (M.rate) lines.push(M.rate);
       return (pseudo[gid] = lines.concat([...add].sort()).join("\n"));

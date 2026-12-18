@@ -4662,11 +4662,42 @@ G.OPS = G.OPS || {}; G.OPS.Settle = G.OPS.Settle || {}; G.OPS.Settle.recon = { e
 // 화면(settle/sheet-sync.js)이 같은 열쇠(salt)로 플랫폼 파일 값을 뒤섞어 같은지 본다. 열쇠는 OPS 서버에서 받아 실행 중에만 쓴다(저장 안 함).
 // 뒤섞은 값 = HMAC-SHA256(열쇠, 종류 + '|' + 값) 앞 6바이트(48비트)를 base64url 8글자로. 종류 글자:
 //   R 예약번호(normKey) · K 메모의 영숫자 덩어리(3자 이상, normKey) · D 메모의 숫자 덩어리(6자 이상) · L 메모의 한 줄(#·공백 뺀, 20자 이하)
-//   P 메모 숫자를 모두 이은 것의 8자리 창(전화 끝 8자리 대조) · Q 전화 모양의 앞 7 · 8자리 · W 메모 낱말(소문자, 2자 이상) · N 이름 낱말(글자만, 이어 붙임 · 앞뒤 자름)
+//   P 메모 숫자를 모두 이은 것의 8자리 창(전화 끝 8자리 대조) · Q 전화 모양의 앞 7 · 8자리 · W 메모 낱말(소문자, 2자 이상)
+//   N 이름 낱말(글자만 — 이어진 1~3개를 붙인 것, 한글 3~6자는 끝 한 글자 뺀 것도)
 //   H 메모 앞 80자 · B 메모 전체(빈칸 하나로) — 같은 메모 묶기에만 씀
 var ST_B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 var ST_RATE_LINE = /^[ \t]*(\d{4})[ \t]*[-./년][ \t]*(\d{1,2})[ \t]*[-./월][ \t]*(\d{1,2})[ \t]*일?\.?[ \t]*(?:\([^)\n]*\))?[ \t]*\t[ \t]*([0-9]{1,3}(?:,[0-9]{3})+|[0-9]{4,})(?:\.\d+)?(?=[ \t]|$)/gm;   // = recon.js MM_RATE_LINE(시험이 대조)
 var ST_KEEP = { '야놀자': 10, '여기어때': 8, '트립토파즈': 7, 'FLAT 자체예약': 99 };   // 예약번호 앞부분(예약 시각 · 순번) — 엔진 resNoOrderKey가 읽는 만큼만 그대로 둔다
+// HMAC-SHA256(순수 JS, 열쇠 블록을 미리 계산) — 메모 낱말이 수십만 개라 Utilities.computeHmacSha256Signature(호출마다 느림) 대신 쓴다.
+// 결과는 표준 HMAC과 같다(시험: tools/qa/settle-sync-test.js가 Node crypto와 대조). 같은 값은 한 번만 계산(캐시).
+var ST_K = [0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2];
+function stUtf8_(s) { var o = []; for (var i = 0; i < s.length; i++) { var c = s.charCodeAt(i); if (c >= 0xd800 && c < 0xdc00 && i + 1 < s.length) { var d = s.charCodeAt(i + 1); if (d >= 0xdc00 && d < 0xe000) { c = 0x10000 + ((c - 0xd800) << 10) + (d - 0xdc00); i++; } } if (c < 0x80) o.push(c); else if (c < 0x800) o.push(0xc0 | c >> 6, 0x80 | c & 63); else if (c < 0x10000) o.push(0xe0 | c >> 12, 0x80 | c >> 6 & 63, 0x80 | c & 63); else o.push(0xf0 | c >> 18, 0x80 | c >> 12 & 63, 0x80 | c >> 6 & 63, 0x80 | c & 63); } return o; }
+function stBlk_(H, m, i, w) {
+  for (var t = 0; t < 16; t++) w[t] = m[i + 4 * t] << 24 | m[i + 4 * t + 1] << 16 | m[i + 4 * t + 2] << 8 | m[i + 4 * t + 3];
+  for (t = 16; t < 64; t++) { var x = w[t - 15], y = w[t - 2]; w[t] = w[t - 16] + ((x >>> 7 | x << 25) ^ (x >>> 18 | x << 14) ^ x >>> 3) + w[t - 7] + ((y >>> 17 | y << 15) ^ (y >>> 19 | y << 13) ^ y >>> 10) | 0; }
+  var a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+  for (t = 0; t < 64; t++) {
+    var t1 = h + ((e >>> 6 | e << 26) ^ (e >>> 11 | e << 21) ^ (e >>> 25 | e << 7)) + (e & f ^ ~e & g) + ST_K[t] + w[t] | 0;
+    var t2 = ((a >>> 2 | a << 30) ^ (a >>> 13 | a << 19) ^ (a >>> 22 | a << 10)) + (a & b ^ a & c ^ b & c) | 0;
+    h = g; g = f; f = e; e = d + t1 | 0; d = c; c = b; b = a; a = t1 + t2 | 0;
+  }
+  H[0] = H[0] + a | 0; H[1] = H[1] + b | 0; H[2] = H[2] + c | 0; H[3] = H[3] + d | 0; H[4] = H[4] + e | 0; H[5] = H[5] + f | 0; H[6] = H[6] + g | 0; H[7] = H[7] + h | 0;
+}
+function stShaFrom_(H0, msg, pre) {   // H0 = 앞 블록(pre바이트)까지 계산한 상태
+  var H = H0.slice(), m = msg.slice(), l = pre + msg.length, w = new Array(64);
+  m.push(0x80); while (m.length % 64 !== 56) m.push(0);
+  var bl = l * 8; m.push(0, 0, 0, Math.floor(bl / 0x100000000) & 255, bl >>> 24 & 255, bl >>> 16 & 255, bl >>> 8 & 255, bl & 255);
+  for (var i = 0; i < m.length; i += 64) stBlk_(H, m, i, w);
+  var o = []; for (i = 0; i < 8; i++) o.push(H[i] >>> 24 & 255, H[i] >>> 16 & 255, H[i] >>> 8 & 255, H[i] & 255); return o;
+}
+function stMac_(salt) {
+  var IV = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19], k = stUtf8_(String(salt)), w = new Array(64);
+  if (k.length > 64) k = stShaFrom_(IV, k, 0); while (k.length < 64) k.push(0);
+  var hi = IV.slice(), ho = IV.slice();
+  stBlk_(hi, k.map(function (x) { return x ^ 0x36; }), 0, w); stBlk_(ho, k.map(function (x) { return x ^ 0x5c; }), 0, w);
+  var memo = {};
+  return function (msg) { var c = memo[msg]; if (c) return c; return (memo[msg] = stShaFrom_(ho, stShaFrom_(hi, stUtf8_(String(msg)), 64), 64)); };
+}
 function stB64_(b) { var s = ''; for (var i = 0; i < 6; i += 3) { var x = ((b[i] & 255) << 16) | ((b[i + 1] & 255) << 8) | (b[i + 2] & 255); s += ST_B64[(x >> 18) & 63] + ST_B64[(x >> 12) & 63] + ST_B64[(x >> 6) & 63] + ST_B64[x & 63]; } return s; }
 function stTk_(mac, t, v) { return t + stB64_(mac(t + '|' + v)); }
 function stNorm_(s) { return s === null || s === undefined ? '' : String(s).replace(/[^0-9a-zA-Z]/g, '').toUpperCase(); }
@@ -4684,7 +4715,7 @@ function stMemoToks_(mac, text) {
   runs.forEach(function (r, i) {
     var cat = '';
     for (var j = i; j < Math.min(runs.length, i + 3); j++) { cat += runs[j]; if (cat.length > 20) break; if (cat.length >= 2) add('N', cat); }
-    for (var k = 2; k < Math.min(r.length, 21); k++) { add('N', r.slice(0, k)); add('N', r.slice(r.length - k)); }
+    if (/^[가-힣]{3,6}$/.test(r)) add('N', r.slice(0, -1));   // "홍길동님" → 홍길동(뒤 한 글자 존칭)
   });
   return Object.keys(out).sort().join('');
 }

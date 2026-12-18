@@ -10,7 +10,6 @@ drop function if exists private.chat_ring_tick();
 drop function if exists private.chat_push_ref(public.chat_msgs, boolean, text);
 drop function if exists private.chat_dept_uids(text, text, text, boolean);
 drop function if exists private.chat_ref_state(text, text, text);
-drop function if exists private.chat_cfg_n(text, int);
 delete from private.chat_cfg where k in ('ring1', 'ring2', 'ring1u', 'ring2u');
 drop function if exists public.chat_need();
 drop function if exists public.chat_ref_status(bigint[]);

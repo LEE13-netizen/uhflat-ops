@@ -16,6 +16,8 @@
 --    unlinked = 해석은 됐는데(불출 · 하자 · 분실물) 3분 넘게 기록 연결이 없음(쓴 사람 몫, 10분부터 받는 부서장 몫도 — head_after)
 --    unknown  = AI가 "모르겠음"(parse_src = ai, kind none)인데 호수가 있는 글
 --    noroom   = 낱말은 있는데 호수가 없음(규칙 결과 need = room)
+--    bld      = 같은 호수가 본관 · 신관 둘 다 있고 쓴 사람 근무 동 · 소속 동으로도 못 정함(need = bld, 결과 줄 [본관 | 신관] 1번 — Ops 10기 2026-12-18)
+--    check    = AI가 확실하지 않음(need = check, 업무 채팅 C와 맞춤)
 --    정리되면 빠짐: 연결됨 · 결과를 고침(edit) · 지움 · 하루(chat_cfg need_hours, 기본 12시간 — Ops 정리 값) 지남(하루 끝 정리 "놓친 것"으로 넘어감)
 -- 6) public.chat_ref_status(글 번호[]) — 연결 기록 상태(open · doing · done · fail · cancel) — 업무별 모아 보기(대표 원문 2026-12-18 "접수된 작업이든 완료된거든 업무별로 따로 확인")
 -- 그대로인 것: 0074 · 0075 함수 · 표, 기존 업무 · 불출 · 분실물 저장 규칙.
@@ -25,11 +27,7 @@ alter table public.chat_msgs add column if not exists ring smallint not null def
 create index if not exists chat_msgs_ref_open on public.chat_msgs (branch_id, at) where ref_id is not null and kind = 'user' and ring < 2;
 
 insert into private.chat_cfg (k, v) values ('ring1', '10'), ('ring2', '20'), ('ring1u', '3'), ('ring2u', '6') on conflict (k) do nothing;
-create or replace function private.chat_cfg_n(p_k text, p_def int)
-returns int language sql stable security definer set search_path = '' as $f$
-  select coalesce((select case when v ~ '^[0-9]{1,3}$' then v::int end from private.chat_cfg where k = p_k), p_def)
-$f$;
-revoke execute on function private.chat_cfg_n(text, int) from public, anon, authenticated, service_role;
+-- 숫자 설정 읽기 private.chat_cfg_n은 0075에 있음(1~6자리)
 
 -- 기록의 담당 부서 · 동 · 아직 아무도 손대지 않았나 · 긴급
 create or replace function private.chat_ref_state(p_branch text, p_col text, p_id text)
@@ -118,7 +116,7 @@ end $f$;
 revoke execute on function public.chat_parse_edit(bigint, jsonb) from public, anon;
 grant execute on function public.chat_parse_edit(bigint, jsonb) to authenticated;
 
--- 해석 결과 모양 거르기에 need(호수 없음 표시)를 더함(0075 판 + need)
+-- 해석 결과 모양 거르기에 need를 더함(0075 판 + need): room = 호수 없음 · bld = 두 동에 같은 호수(동 고르기) · check = AI가 확실하지 않음
 create or replace function private.chat_parse_ok(p jsonb)
 returns jsonb language sql immutable set search_path = '' as $f$
   select case
@@ -132,7 +130,7 @@ returns jsonb language sql immutable set search_path = '' as $f$
                          where coalesce(e ->> 'id', '') ~ '^[a-z0-9_]{1,20}$' and coalesce(e ->> 'qty', '1') ~ '^[0-9]{1,3}$' limit 10) s),
       'how', nullif(left(regexp_replace(coalesce(p ->> 'how', ''), '[^a-z]', '', 'g'), 12), ''),
       'urgent', case when (p ->> 'urgent') = 'true' then true end,
-      'need', case when (p ->> 'need') = 'room' then 'room' end))
+      'need', case when (p ->> 'need') in ('room', 'bld', 'check') then p ->> 'need' end))
   end
 $f$;
 
@@ -146,15 +144,15 @@ begin
   if a is null or br is null then raise exception '로그인이 필요합니다' using errcode = '42501'; end if;
   return coalesce((select jsonb_agg(x order by x ->> 'at') from (
     select jsonb_build_object('id', c.id, 'at', c.at, 'uid', c.uid, 'name', c.name, 'rooms', to_jsonb(c.rooms), 'kind', c.parse ->> 'kind',
-             'why', case when c.parse ->> 'kind' in ('deliv', 'defect', 'lost') then 'unlinked'
-                         when c.parse ->> 'need' = 'room' then 'noroom' else 'unknown' end,
+             'why', case c.parse ->> 'need' when 'room' then 'noroom' when 'bld' then 'bld' when 'check' then 'check'
+                         else case when c.parse ->> 'kind' in ('deliv', 'defect', 'lost') then 'unlinked' else 'unknown' end end,
              'dept', case c.parse ->> 'kind' when 'deliv' then 'HK' when 'defect' then 'FM' when 'lost' then 'FO' end,
              'head_after', c.at + make_interval(mins => m2)) x
       from public.chat_msgs c
      where c.branch_id = br and c.kind = 'user' and c.deleted_at is null and c.ref_id is null
        and c.at > now() - make_interval(hours => h) and coalesce(c.parse_src, '') <> 'edit'
        and (   (c.parse ->> 'kind' in ('deliv', 'defect', 'lost') and c.at < now() - make_interval(mins => m1))
-            or  c.parse ->> 'need' = 'room'
+            or  c.parse ->> 'need' in ('room', 'bld', 'check')
             or (c.parse_src = 'ai' and c.parse ->> 'kind' = 'none' and cardinality(c.rooms) > 0))
      limit 300) s), '[]'::jsonb);
 end $f$;

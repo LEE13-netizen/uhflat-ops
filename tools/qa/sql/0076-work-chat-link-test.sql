@@ -120,14 +120,16 @@ begin
   j2 := pg_temp.tryj($q$select public.chat_send('생수 2병 부탁', 'cid-0076-0102', '{}'::uuid[], null, '{"kind":"none","need":"room"}'::jsonb)$q$);
   perform pg_temp.tryj($q$select public.chat_send('1203 그거 좀', 'cid-0076-0103')$q$);
   perform pg_temp.tryj($q$select public.chat_send('점심 먹고 올게요', 'cid-0076-0104', '{}'::uuid[], null, '{"kind":"none"}'::jsonb)$q$);
+  perform pg_temp.tryj($q$select public.chat_send('1207 수건 2장', 'cid-0076-0105', '{}'::uuid[], null, '{"kind":"deliv","room":"1207","items":[{"id":"towel","qty":2}],"need":"bld"}'::jsonb)$q$);
+  perform pg_temp.tryj($q$select public.chat_send('1203 that thing', 'cid-0076-0106', '{}'::uuid[], null, '{"kind":"none","need":"check","evil":"x"}'::jsonb)$q$);
   perform pg_temp.who(null);
-  update public.chat_msgs set at = now() - interval '4 minutes' where client_id in ('cid-0076-0101', 'cid-0076-0102', 'cid-0076-0103', 'cid-0076-0104');
+  update public.chat_msgs set at = now() - interval '4 minutes' where client_id in ('cid-0076-0101', 'cid-0076-0102', 'cid-0076-0103', 'cid-0076-0104', 'cid-0076-0105', 'cid-0076-0106');
   update public.chat_msgs set parse = '{"kind":"none"}', parse_src = 'ai' where client_id = 'cid-0076-0103';
   perform pg_temp.who(hk); j := public.chat_need(); perform pg_temp.who(null);
   s := (select string_agg(coalesce(x ->> 'why', '') || ':' || coalesce(x ->> 'dept', '-'), ',' order by x ->> 'why') from jsonb_array_elements(j) x
          where (x ->> 'id')::bigint in (select id from public.chat_msgs where client_id like 'cid-0076-01%' or id = mid));
-  ok := s = 'noroom:-,unknown:-,unlinked:FO';
-  out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 6 확인 필요: 연결 없음(분실물 → 프론트) · 호수 없음 · AI 모르겠음 / 연결된 글 · 대화 없음 — ' || coalesce(s, 'null') || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
+  ok := s = 'bld:HK,check:-,noroom:-,unknown:-,unlinked:FO' and (select parse ->> 'need' = 'check' and not (parse ? 'evil') from public.chat_msgs where client_id = 'cid-0076-0106');
+  out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 6 확인 필요: 연결 없음(분실물 → 프론트) · 호수 없음 · 동 고르기 · AI 확실하지 않음 · AI 모르겠음 / 연결된 글 · 대화 없음 — ' || coalesce(s, 'null') || ' ' || coalesce((select parse::text from public.chat_msgs where client_id = 'cid-0076-0106'), 'null') || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
 
   -- 7 연결 기록 상태: 불출 open → 출발 doing → 완료 done · 시설 업무 진행 중 doing · 남의 지점 글 없음 · 로그인 안 함 거절
   perform pg_temp.who(hk); j := public.chat_ref_status(array[mid, (select id from public.chat_msgs where client_id = 'cid-0076-0002')]); perform pg_temp.who(null);

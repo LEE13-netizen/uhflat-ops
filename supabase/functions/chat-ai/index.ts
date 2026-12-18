@@ -5,22 +5,22 @@
 //     translate { branch, msgId, text, to }    → { ok, src:"ai", to, lang, text }
 //     day       { branch, date, msgs:[{id, at, dept, text, made}] } → { ok, src:"ai", summary, handover, missed, arch }  (할 일을 만들지 않음 — 부서장 [할 일로 보내기]용)
 //   실패는 HTTP 200 + { ok:false, code } — 채팅은 AI와 상관없이 돈다(5초 넘음 = timeout, 키 없음 = off, 하루 상한 = limit).
-//   부르는 사람: ① 로그인한 개인 계정(profiles에 있는 활성 계정, 같은 지점) ② service_role(0074 트리거 · 하루 끝 pg_cron). 공용 PIN 계정은 막음.
+//   부르는 사람: ① 0075 트리거(머리글 x-ops-secret = Vault chat_fn_secret — chat_fn_secret_ok로 확인, parse 결과를 그 글의 lang · tr · parse에 씀)\n//                ② service_role 키 ③ 로그인한 개인 계정(profiles 활성, 같은 지점). 공용 PIN 계정은 막음.
 //   키: 함수 비밀 ANTHROPIC_API_KEY(값을 읽어 기록 · 응답에 넣지 않음). 모델 · 상한 · 노력 = 함수 환경값 한 곳:
 //     CHAT_AI_MODEL(기본 claude-sonnet-5-5 — 2026-12-18 대표 "소넷으로 설정하면 될까 ?", Ops 10기 전달) · CHAT_AI_DAILY(기본 2000) · CHAT_AI_EFFORT(기본 low, 하루 끝은 CHAT_AI_DAY_EFFORT 기본 medium)
-//   기록: 호출마다 글 id · act · 토큰 수만(본문 · 번역 · 손님 정보 없음). 개인 계정 = audit_note, service_role = 함수 로그 한 줄.
-//   배포: verify_jwt 켬. 묶음 = chat-ai/index.ts + _shared/common.ts · chat-ai-core.js · desk.js(저장소에 없음 — 묶음 도구가 js/desk.js에서 사전 부분만 잘라 만듦: node tools/deploy/chat-ai-bundle.js)
+//   기록: 호출마다 DB 규칙 0075 chat_ai_log(글 번호 · act · 모델 · 토큰 · 성공 · 실패 종류, 본문 없음). 하루 상한 = chat_ai_today.
+//   배포: verify_jwt 끔(트리거는 Authorization 없이 x-ops-secret만 보냄 — 함수가 직접 확인). 묶음 = chat-ai/index.ts + _shared/common.ts · chat-ai-core.js · desk.js(저장소에 없음 — 묶음 도구가 js/desk.js에서 사전 부분만 잘라 만듦: node tools/deploy/chat-ai-bundle.js)
 import Anthropic from "npm:@anthropic-ai/sdk@1.22.0";
 import { adminClient, cors, json } from "../_shared/common.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
 await import("../_shared/desk.js");
 await import("../_shared/chat-ai-core.js");
-try { await import("../_shared/chatdict.js"); } catch { /* 세션 B의 사전 사본이 아직 없으면 OPS.Desk만으로 */ }
+try { await import("../_shared/chatparse.js"); } catch { /* 세션 B의 규칙 사본(PR #562)이 아직 없으면 OPS.Desk만으로 */ }
 const OPS = (globalThis as any).OPS;
 const CORE = OPS.ChatAiCore;
-// 품목 사전 = 불출 화면과 같은 목록(OPS.Desk.ITEMS · TASKS, 설정 한 곳) + 품목 다른 말(js/chatparse.js 사전의 서버 사본 _shared/chatdict.js)
-const DICT = { items: CORE.withAlias(OPS.Desk.ITEMS.concat(OPS.Desk.TASKS), OPS.ChatDict && OPS.ChatDict.items), methods: OPS.Desk.METHODS };
+// 품목 사전 = 불출 화면과 같은 목록(OPS.Desk.ITEMS · TASKS, 설정 한 곳) + 품목 다른 말(js/chatparse.js DICT의 서버 사본 _shared/chatparse.js)
+const DICT = { items: CORE.withAlias(OPS.Desk.ITEMS.concat(OPS.Desk.TASKS), OPS.ChatParse && OPS.ChatParse.DICT && OPS.ChatParse.DICT.items), methods: OPS.Desk.METHODS };
 
 const env = (k: string, d = "") => Deno.env.get(k) || d;
 const MODEL = () => env("CHAT_AI_MODEL", "claude-sonnet-5-5");
@@ -39,13 +39,13 @@ function same(a: string, b: string) {
 }
 const kstDay = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 
-// 하루 상한: DB 함수 chat_ai_take(0074, B)가 있으면 그것으로, 없으면 이 함수 인스턴스 안에서만 셈(여러 인스턴스면 상한보다 더 갈 수 있음 — 응답 lim:"mem")
+// 하루 상한: DB 규칙 0075 chat_ai_today(오늘 호출 수, service_role만)로 센다. 함수가 없거나 실패하면 이 인스턴스 메모리로(응답 lim:"mem" — 여러 인스턴스면 넘을 수 있음)
 const mem = { day: "", n: 0 };
 async function take(admin: any, branch: string): Promise<{ ok: boolean; mode: string }> {
   const lim = DAILY();
   if (lim === 0) return { ok: false, mode: "zero" };
-  const { data, error } = await admin.rpc("chat_ai_take", { p_branch: branch, p_limit: lim });
-  if (!error && data && typeof data === "object") return { ok: !!data.ok, mode: "db" };
+  const { data, error } = await admin.rpc("chat_ai_today", { p_branch: branch });
+  if (!error && data && typeof data === "object" && Number.isFinite(+data.n)) return { ok: +data.n < lim, mode: "db" };
   const d = kstDay();
   if (mem.day !== d) { mem.day = d; mem.n = 0; }
   if (mem.n >= lim) return { ok: false, mode: "mem" };
@@ -71,12 +71,31 @@ async function rooms(admin: any, user: any): Promise<Record<string, string[]>> {
   return idx;
 }
 
-async function note(user: any, b: any, u: { tin: number; tout: number }, model: string, ok: boolean) {
-  const target = /^[A-Za-z0-9:_-]{1,60}$/.test(b.msgId || "") && !/[0-9]{7,}/.test(b.msgId) ? b.msgId : undefined;
-  const p: Record<string, unknown> = { kind: "chat-ai:" + b.act + (ok ? "" : ":fail"), n: u.tin, rows: u.tout, fmt: model };
-  if (target) p.target = target;
-  if (user) { const { error } = await user.rpc("audit_note", { p_act: "chat-ai", p }); if (!error) return; }
-  console.log(JSON.stringify({ fn: "chat-ai", act: b.act, msg: target || "", tin: u.tin, tout: u.tout, model, ok }));
+// 호출 기록(본문 없음): DB 규칙 0075 chat_ai_log(지점 · 글 번호 · act · 모델 · 토큰 · 성공 · 실패 종류). 못 남기면 함수 로그 한 줄
+const ACT_LOG: Record<string, string> = { parse: "parse", translate: "tr", day: "day" };
+async function logCall(admin: any, b: any, u: { tin: number; tout: number }, model: string, ok: boolean, code: string | null) {
+  const msg = /^[0-9]{1,18}$/.test(String(b.msgId || "")) ? Number(b.msgId) : null;
+  const { error } = await admin.rpc("chat_ai_log", { p_branch: b.branch, p_msg: msg, p_act: ACT_LOG[b.act], p_model: model, p_in: u.tin, p_out: u.tout, p_ok: ok, p_code: code });
+  if (error) console.log(JSON.stringify({ fn: "chat-ai", act: b.act, msg, tin: u.tin, tout: u.tout, model, ok, code, log: "fail" }));
+}
+
+// 트리거(0075 chat_out)로 불린 parse의 결과를 그 글에 쓴다: lang · tr은 늘, parse는 비어 있을 때만(규칙 결과 · 사람 고침 'edit'을 덮지 않음)
+async function writeBack(admin: any, b: any, out: any) {
+  if (!/^[0-9]{1,18}$/.test(String(b.msgId || ""))) return "noid";
+  const id = Number(b.msgId);
+  const tr = { ko: out.ko || "", en: out.en || "" };
+  const { error: e1 } = await admin.from("chat_msgs").update({ lang: out.lang || null, tr }).eq("id", id).eq("branch_id", b.branch);
+  const parse = { kind: out.kind, room: out.room || undefined, rid: out.rid || undefined, items: out.items, how: out.how || undefined, urgent: out.urgent || undefined };
+  const { error: e2 } = await admin.from("chat_msgs").update({ parse, parse_src: "ai" }).eq("id", id).eq("branch_id", b.branch).is("parse", null);
+  return e1 || e2 ? "dberr" : "ok";
+}
+
+// 0075가 함수 주소를 알게 한다(처음 한 번, 이미 있으면 그대로)
+let cfgDone = false;
+async function cfgInit(admin: any) {
+  if (cfgDone) return;
+  const { error } = await admin.rpc("chat_cfg_init", { p_url: env("SUPABASE_URL") });
+  if (!error) cfgDone = true;
 }
 
 Deno.serve(async (req) => {
@@ -84,16 +103,22 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json(405, { error: "POST만 받습니다." });
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
-  if (!token) return json(401, { error: "로그인이 필요합니다." });
+  const secretHdr = req.headers.get("x-ops-secret") || "";
+  if (!token && !secretHdr) return json(401, { error: "로그인이 필요합니다." });
   let raw: unknown;
   try { raw = await req.json(); } catch { return json(400, { error: "요청 형식이 맞지 않습니다." }); }
   const b = CORE.checkBody(raw);
   if (b.err) return json(400, { error: "요청 형식이 맞지 않습니다(" + b.err + ")." });
 
-  // 부르는 사람
+  // 부르는 사람: ① 0075 트리거(x-ops-secret = Vault chat_fn_secret, 결과를 글에 씀) ② service_role 키 ③ 로그인한 개인 계정
   const admin = adminClient();
-  let user: any = null;
-  if (!same(token, env("SUPABASE_SERVICE_ROLE_KEY"))) {
+  await cfgInit(admin);
+  let user: any = null, viaTrigger = false;
+  if (secretHdr) {
+    const { data: okSecret } = await admin.rpc("chat_fn_secret_ok", { p: secretHdr });
+    if (okSecret !== true) return json(401, { error: "호출 비밀이 맞지 않습니다." });
+    viaTrigger = true;
+  } else if (!same(token, env("SUPABASE_SERVICE_ROLE_KEY"))) {
     const { data: ud, error: ue } = await admin.auth.getUser(token);
     if (ue || !ud.user) return json(401, { error: "로그인이 필요합니다." });
     const { data: pr } = await admin.from("profiles").select("branch_id, active").eq("user_id", ud.user.id).maybeSingle();
@@ -107,7 +132,7 @@ Deno.serve(async (req) => {
   const rawKey = env("ANTHROPIC_API_KEY"), key = rawKey.trim();   // 붙여 넣다 들어간 줄바꿈 · 빈칸 제거
   if (!key) return json(200, { ok: false, code: "off" });
   const lim = await take(admin, b.branch);
-  if (!lim.ok) return json(200, { ok: false, code: "limit" });
+  if (!lim.ok) { await logCall(admin, b, { tin: 0, tout: 0 }, MODEL(), false, "limit"); return json(200, { ok: false, code: "limit" }); }
 
   // 요청 만들기
   let r: any, idx: Record<string, string[]> = {};
@@ -134,16 +159,17 @@ Deno.serve(async (req) => {
       : e instanceof Anthropic.RateLimitError ? "rate"
       : e instanceof Anthropic.APIError ? "api" + ((e as any).status || "") : "err";
     console.error("chat-ai: 호출 실패 " + code);   // 종류만(글 없음)
-    await note(user, b, { tin: 0, tout: 0 }, model, false);
+    await logCall(admin, b, { tin: 0, tout: 0 }, model, false, code);
     // 키 거절이면 값은 빼고 모양만 알려 준다(관리자가 비밀을 다시 넣을 때 참고): 키 종류(api · oauth 로그인 토큰 · admin) · 길이 · 앞뒤 빈칸이 있었는지
     return json(200, code === "key" ? { ok: false, code, keyShape: /^sk-ant-api/.test(key) ? "api" : /^sk-ant-oat/.test(key) ? "oauth" : /^sk-ant-admin/.test(key) ? "admin" : key.startsWith("sk-ant-") ? "other" : "bad", keyLen: key.length, keyTrimmed: rawKey !== key } : { ok: false, code });
   }
   const u = CORE.usage(msg);
   const got = CORE.readJson(msg);
-  await note(user, b, u, model, !got.err);
+  await logCall(admin, b, u, model, !got.err, got.err || null);
   if (got.err) return json(200, { ok: false, code: got.err });
   const out = b.act === "parse" ? CORE.normParse(got.val, b.text, { items: DICT.items, methods: DICT.methods, rooms: idx, bld: b.bld })
     : b.act === "translate" ? CORE.normTranslate(got.val, b.to)
     : CORE.normDay(got.val, r, idx);
-  return json(200, Object.assign(out, { msgId: b.msgId, model: msg.model || model, tok: u, ms: Date.now() - t0, lim: lim.mode }));
+  const wrote = viaTrigger && b.act === "parse" ? await writeBack(admin, b, out) : undefined;
+  return json(200, Object.assign(out, { msgId: b.msgId, model: msg.model || model, tok: u, ms: Date.now() - t0, lim: lim.mode }, wrote ? { wrote } : {}));
 });

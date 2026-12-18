@@ -1,10 +1,10 @@
 // 서버 함수 chat-ai(업무 채팅 AI 보조, 결정 294) 배포 묶음 — 저장소 파일을 글자 그대로 복사하고 지문을 낸다(운영 · 시험 같음)
 //   사용: node tools/deploy/chat-ai-bundle.js <저장소> <출력 폴더>  → <출력>/supabase/functions/{chat-ai/index.ts, _shared/*}
 //   로컬 형 검사: 이 묶음을 만든 뒤 <출력>/supabase/functions/chat-ai 에서 deno check index.ts
-//   배포: entrypoint chat-ai/index.ts, verify_jwt 켬. 비밀 ANTHROPIC_API_KEY(대표가 직접). 운영 배포는 Ops 승인 뒤
+//   배포: entrypoint chat-ai/index.ts, verify_jwt 끔(함수가 x-ops-secret · 로그인 토큰을 직접 확인). 비밀 ANTHROPIC_API_KEY(대표가 직접). 운영 배포는 Ops 승인 뒤
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const ROOT = path.resolve(process.argv[2] || '.'), OUT = path.resolve(process.argv[3] || 'chat-ai-bundle');
-const names = ['chat-ai/index.ts', '_shared/common.ts', '_shared/chat-ai-core.js', '_shared/desk.js'].concat(fs.existsSync(path.join(ROOT, 'supabase/functions/_shared/chatdict.js')) ? ['_shared/chatdict.js'] : []);   // chatdict.js = 세션 B의 사전 사본(있을 때만)
+const names = ['chat-ai/index.ts', '_shared/common.ts', '_shared/chat-ai-core.js', '_shared/desk.js'].concat(fs.existsSync(path.join(ROOT, 'supabase/functions/_shared/chatparse.js')) ? ['_shared/chatparse.js'] : []);   // chatparse.js = 세션 B의 규칙 사본(PR #562, 있을 때만)
 // desk.js는 이 함수가 쓰는 사전 부분(ITEMS · TASKS · METHODS · itemName · methodName)만 기계적으로 잘라 낸다 — 코드 줄은 글자 그대로
 function trimDesk(src) {
   const L = src.split('\n'), b = L.findIndex(l => l.startsWith('  const methodName = '));

@@ -56,9 +56,10 @@ eq(x.kind, "none", "빈 응답 → 없음");
 x = P(ai({ kind: "hand", room: "" }), "야간에 레이트 체크아웃 확인 부탁", "main");
 eq([x.kind, x.room], ["hand", ""], "인수인계(hand)는 호수 없어도 됨");
 const al = C.withAlias(DICT.items, { water: ["물", "생수", "water"], nope: ["x"] });
-ok(al.find(i => i.id === "water").alias.length === 3 && !al.find(i => i.id === "big").alias, "품목 다른 말 붙이기(chatdict)");
+ok(al.find(i => i.id === "water").alias.length === 3 && !al.find(i => i.id === "big").alias, "품목 다른 말 붙이기(chatparse DICT)");
 ok(C.parseRequest("x", { items: al, methods: DICT.methods }).system.includes("다른 말: 물, 생수, water"), "다른 말이 프롬프트에");
 eq(C.withAlias(DICT.items, null).length, DICT.items.length, "사전 없으면 그대로");
+eq(C.withAlias(DICT.items, { water: ["물(?!건)", "doesn'?t", "bottled\\s+water"] }).find(i => i.id === "water").alias, ["물", "doesn't", "bottled water"], "정규식 조각 → 낱말");
 
 // ③ 두 동 같은 호수
 x = P(ai({ room: "1713", items: [{ id: "water", qty: 1 }] }), "1713 생수", "annex");

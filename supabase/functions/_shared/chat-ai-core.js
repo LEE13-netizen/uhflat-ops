@@ -26,10 +26,12 @@
     return { it, me };
   }
 
-  // 품목 다른 말 붙이기: 세션 B의 사전(_shared/chatdict.js = js/chatparse.js 자료 사본)의 { 품목id: [낱말...] } — 없거나 모양이 다르면 그대로
+  // 품목 다른 말 붙이기: 세션 B의 규칙 사전(OPS.ChatParse.DICT.items = { 품목id: [정규식 조각...] }, _shared/chatparse.js = js/chatparse.js 사본)
+  //   정규식 기호(앞뒤 보기 · 괄호 · ? 등)는 빼고 낱말만. 없거나 모양이 다르면 그대로
+  const plain = x => s(x, 60).replace(/\(\?[!=<][^)]*\)/g, "").replace(/\\s[+*?]?/g, " ").replace(/\\./g, m => m.slice(1)).replace(/[()[\]^$|*+?{}]/g, "").replace(/\s+/g, " ").trim().slice(0, 30);
   function withAlias(items, map) {
     if (!map || typeof map !== "object") return items;
-    return items.map(i => { const w = Array.isArray(map[i.id]) ? map[i.id].map(x => s(x, 30)).filter(Boolean).slice(0, 20) : []; return w.length ? Object.assign({}, i, { alias: w }) : i; });
+    return items.map(i => { const w = Array.isArray(map[i.id]) ? [...new Set(map[i.id].map(plain).filter(Boolean))].slice(0, 20) : []; return w.length ? Object.assign({}, i, { alias: w }) : i; });
   }
 
   const RULES = `너는 호텔 운영 시스템의 업무 채팅 해석기다. 직원이 쓴 채팅 글 하나를 읽고, 그 글이 아래 중 무엇인지 정해 JSON으로만 답한다(kind는 영어 코드).

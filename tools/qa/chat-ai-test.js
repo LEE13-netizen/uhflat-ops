@@ -81,6 +81,9 @@ eq(C.rowsToMsgs([{ id: 7, at: "2026-12-18T01:00:00Z", dept: "FO", body: "x", par
 const row = C.dayRow({ summary: "요약", handover: [{ dept: "FM", text: "1405 확인" }], missed: [{ msgId: "8", kind: "defect", room: "1405", why: "w" }, { msgId: "x1", kind: "lost", room: "" }] }, { branch: "SEOCHO", date: "2026-12-18", shift: "night" });
 eq([row.shift, row.summary.includes("[시설] 1405 확인"), row.missed], ["night", true, [{ id: 8, kind: "defect", room: "1405", why: "w" }]], "chat_day 줄");
 
+x = P(ai({ kind: "chat", room: "1707" }), "1707 생수 드렸어요", "main");
+eq([x.kind, x.room], ["chat", ""], "끝난 일 보고 = chat, 호수 안 씀");
+
 // 추가 사전(0078 chat_dict)
 const mx = C.mergeExtra(DICT.items, [{ phrase: "삼다수", kind: "deliv", item: "water" }, { phrase: "물바다", kind: "defect" }, { phrase: "오키도키 알겠어용", kind: "chat" }, { phrase: "x", kind: "bad" }]);
 ok(mx.items.find(i => i.id === "water").alias.includes("삼다수"), "추가 사전: 품목 다른 말");

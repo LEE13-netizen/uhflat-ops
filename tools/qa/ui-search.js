@@ -25,7 +25,7 @@ const store = page => page.evaluate(() => { const dump = s => { const o = {}; fo
 const findKeys = s => Object.keys(s).filter(k => k.indexOf('ops.find:') === 0);
 // 결과가 모두 "지금 보이는 곳"인가: 메뉴에 그려진 탭 · 옆 메뉴에 그려진 정산 링크 · 안내 창
 const allowed = page => page.evaluate(() => {
-  const tabs = [...document.querySelectorAll('#tabs [data-tab]')].map(b => b.dataset.tab), ext = [...document.querySelectorAll('#extLinks a')].map(a => a.id);
+  const tabs = [...document.querySelectorAll('#tabs [data-tab], .wgo[data-tab]')].map(b => b.dataset.tab), ext = [...document.querySelectorAll('#extLinks a')].map(a => a.id);
   return [...document.querySelectorAll('#findList [data-find]')].filter(b => { const to = OPS.Search.byId(b.dataset.find).to; return !(to.guide || (to.ext && ext.includes(to.ext)) || (to.tab && tabs.includes(to.tab))); }).map(b => b.dataset.find);
 });
 const QS = ['템플릿', '예약 오류', '야간 기록', '통계', '월정산', '정산', '일일 정산', '청소 정산', '월 정산', 'db 명단', 'settlement', '재실 안내', '예약표', '룸체인지', '컴플레인', '마감', '기록', 'rooms', '설정', '분석', '매출', 'template', 'stats'];

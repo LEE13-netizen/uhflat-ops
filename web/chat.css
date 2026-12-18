@@ -1,0 +1,122 @@
+/* [web] 2026-12-18 업무 채팅(web/chat.js, 결정 289 ~ 294). 토큰(web/tokens.css)만 쓰고 색 뜻은 그대로(결정 154) */
+.chatbtn{flex:none;white-space:nowrap;position:relative}
+.chatbtn svg{width:19px;height:19px}
+@media(min-width:601px){.top>.chatbtn{margin-left:auto}.top>.chatbtn~.findbtn{margin-left:0}}
+@media(max-width:1279px){.chatbtn span{display:none}.chatbtn{padding:0;width:44px;justify-content:center}}
+.chbadge{position:absolute;top:2px;right:2px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--hot);color:#fff;font:700 11px/18px var(--font-num);font-style:normal;text-align:center}
+.chbadge[hidden]{display:none}
+/* 단순 화면(머리줄이 숨는 키핑 · 시설 일반 직원)만 둥근 단추 */
+.chatfab{display:none}
+body.fsimple .chatfab{display:grid;place-items:center;position:fixed;right:14px;bottom:calc(112px + env(safe-area-inset-bottom));z-index:40;width:56px;height:56px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);box-shadow:var(--shadow-float)}
+body.fsimple .chatfab svg{width:24px;height:24px}
+body.chat-on .chatfab{display:none}
+
+.chatpane{position:fixed;z-index:60;inset:0;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font-family:var(--font-ui)}
+.chatpane[hidden]{display:none}
+@media(min-width:900px){.chatpane{left:auto;width:440px;border-left:1px solid var(--line);box-shadow:var(--shadow-float)}}
+.chhead{display:flex;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;background:var(--head-glass);border-bottom:1px solid var(--hair);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px)}
+.chhead h2{margin:0;font-size:17px;font-weight:600;flex:1;min-width:0}
+.chhead small{display:block;font-size:12px;font-weight:400;color:var(--muted)}
+.chlive{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--live);margin-right:5px;vertical-align:1px}
+.chback{width:44px;height:44px;border:0;background:none;color:var(--ink);display:grid;place-items:center;border-radius:10px}
+.chchips{display:flex;gap:6px;overflow-x:auto;padding:8px 12px 6px;scrollbar-width:none}
+.chchips::-webkit-scrollbar{display:none}
+.chchips button{flex:none;min-height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--line);background:var(--card);color:var(--muted);font:500 13px var(--font-ui)}
+.chchips button[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:var(--card)}
+.chmsgline{margin:0 12px 4px;font-size:13px;color:var(--ink);background:var(--fill);border-radius:8px;padding:6px 10px}
+.chmsgline[hidden]{display:none}
+.chfeed{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:6px 12px 12px;display:flex;flex-direction:column;gap:6px}
+.chday{align-self:center;font-size:12px;color:var(--muted);background:var(--fill);border-radius:99px;padding:3px 10px;margin:6px 0}
+.chnew{align-self:stretch;text-align:center;font-size:12px;font-weight:600;color:var(--hot);border-top:1px solid var(--hot);padding-top:2px;margin:4px 0}
+.chold{align-self:center;min-height:44px}
+.chempty{color:var(--muted);font-size:14px;text-align:center;margin:24px 8px}
+.chsys{display:flex;gap:6px;align-items:baseline;font-size:12px;color:var(--muted);padding:2px 6px}
+.chsys .t{margin-left:auto;font-variant-numeric:tabular-nums}
+.chmsg{max-width:82%;display:flex;flex-direction:column;gap:2px;align-self:flex-start}
+.chmsg .who{font-size:12px;color:var(--muted)}
+.chmsg .who b{font-weight:600;color:var(--ink)}
+.chat-me{color:var(--hot);font-weight:600}
+.chmsg .bub{background:var(--card);border:1px solid var(--line);border-radius:16px 16px 16px 4px;padding:9px 12px;font-size:15px;line-height:1.45;overflow-wrap:anywhere;cursor:pointer}
+.chmsg.me{align-self:flex-end;align-items:flex-end}
+.chmsg.me .bub{background:var(--brand);border-color:var(--brand);color:var(--card);border-radius:16px 16px 4px 16px}
+.chmsg.del .bub{background:none;border-style:dashed;color:var(--muted);font-size:13px}
+.chmsg.pend .bub{opacity:.7}
+.chmsg.hit .bub{outline:2px solid var(--hot);outline-offset:2px}
+.chmsg .meta{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.chmsg .meta .err{color:var(--hot);font-weight:600}
+.chroom{font-weight:700}
+.chtr{margin-top:6px;padding-top:6px;border-top:1px solid var(--hair);font-size:13px;opacity:.85}
+.chact{display:flex;gap:6px}
+.chin{display:flex;gap:6px;align-items:flex-end;padding:8px 10px 4px;background:var(--head-glass);border-top:1px solid var(--hair);position:relative}
+.chin.ro{color:var(--muted);font-size:13px;padding:12px 14px calc(12px + env(safe-area-inset-bottom))}
+.chin textarea{flex:1;min-height:44px;max-height:140px;resize:none;border-radius:22px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:11px 14px;font:15px/1.4 var(--font-ui)}
+.chsend{flex:none;min-width:44px;height:44px;border-radius:22px;border:0;background:var(--brand);color:var(--card);display:flex;align-items:center;gap:4px;padding:0 14px;font:600 14px var(--font-ui)}
+@media(max-width:599px){.chsend span{display:none}.chsend{padding:0;width:44px;justify-content:center}}
+.chhint{margin:0;padding:0 14px calc(8px + env(safe-area-inset-bottom));font-size:12px;color:var(--muted);background:var(--head-glass)}
+.chpick{position:absolute;left:10px;right:10px;bottom:100%;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-float);display:flex;flex-direction:column;overflow:hidden}
+.chpick[hidden]{display:none}
+.chpick button{min-height:44px;text-align:left;padding:0 14px;border:0;border-bottom:1px solid var(--hair);background:none;color:var(--ink);font:500 14px var(--font-ui)}
+.chpick small{color:var(--muted);font-weight:400}
+
+/* ---- 커맨드 센터(2026-12-18, 시안 v4 4판 · 결정 306 · 323 · 324): 채팅은 #ccChat에 붙고, 배치도는 #view ---- */
+body.cc-on .ccwrap{display:grid;gap:12px;align-items:start;grid-template-columns:minmax(0,1fr);grid-template-areas:"bar" "chat" "view"}
+body.cc-on.cc-both .ccwrap{grid-template-columns:minmax(340px,1fr) minmax(0,1.25fr);grid-template-areas:"bar bar" "chat view"}
+body.cc-on.cc-chat #view{display:none}
+body.cc-on .ccbar{grid-area:bar}
+body.cc-on .ccchat{grid-area:chat;min-width:0}
+body.cc-on #view{grid-area:view;min-width:0}
+.ccbar[hidden],.ccchat[hidden]{display:none!important}
+.ccseg{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:4px 0 8px}
+.ccseg .cct{margin:0;font-size:22px;font-weight:600;letter-spacing:-.01em}
+.ccseg .viewsw{margin:0}
+/* 채팅이 화면 안 칸이 됨(떠 있는 창 아님) */
+.chatpane.embed{position:sticky;top:calc(var(--head-h,64px) + 8px);inset:auto;z-index:auto;width:auto;height:calc(100vh - var(--head-h,64px) - 120px);min-height:420px;border:1px solid var(--line);border-radius:var(--r-card,14px);background:var(--card);box-shadow:none;overflow:hidden}
+@media(max-width:600px){.chatpane.embed{position:relative;top:0;height:calc(100vh - 190px);min-height:360px}}
+.chatpane.embed .chback{display:none}
+.chatpane.embed .chhead{background:var(--card);padding:10px 14px}
+.chatpane.embed .chin,.chatpane.embed .chhint{background:var(--card)}
+/* 기록 흐름 모양(로그형): 시각 · 꼬리표 · 누가 · 글 한 줄 — 말풍선 대신 줄 */
+.chatpane.embed .chfeed{gap:0;padding:4px 0 8px}
+.chatpane.embed .chmsg,.chatpane.embed .chmsg.me{max-width:none;align-self:stretch;align-items:stretch;display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:8px;row-gap:2px;padding:8px 14px;border-bottom:1px solid var(--hair)}
+.chatpane.embed .chmsg .chlab{grid-column:1;grid-row:1}
+.chatpane.embed .chmsg .who{grid-column:2;grid-row:1}
+.chatpane.embed .chmsg .meta{grid-column:3;grid-row:1;text-align:right}
+.chatpane.embed .chmsg .bub,.chatpane.embed .chmsg.me .bub{grid-column:1/-1;background:none;border:0;border-radius:0;padding:0;color:var(--ink);font-size:14px}
+.chatpane.embed .chmsg.me{background:color-mix(in srgb,var(--brand) 4%,var(--card))}
+.chatpane.embed .chmsg.hit,.chatpane.embed .chmsg.sel{background:var(--fill)}
+.chatpane.embed .chsys{padding:6px 14px;border-bottom:1px solid var(--hair)}
+.chatpane.embed .chsys .t{margin-left:0;order:-1}
+.chlab{display:inline-block;min-width:38px;padding:1px 5px;border-radius:4px;border:1px solid var(--line);font:700 10px/16px var(--font-num);letter-spacing:.06em;text-align:center;color:var(--muted)}
+.chlab.dlv{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,transparent)}
+.chlab.fix,.chlab.lost{color:var(--hot);border-color:color-mix(in srgb,var(--hot) 45%,transparent)}
+.chlab.hnd,.chlab.ask{color:var(--warn,#90672A);border-color:color-mix(in srgb,var(--warn-line,#B98536) 55%,transparent)}
+.chmsg .chlab{align-self:flex-start}
+/* 배치도 쪽: 할 일 있는 방만 살아 있음 */
+.fpw.cc .ccmh{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.fpw.cc .ccmh b{font-size:15px}
+.fpw.cc .cch3{margin:8px 0 6px;font-size:15px;font-weight:600}
+.fpw.cc .ccfl button{min-width:52px}
+.ccjn{font-style:normal;font-weight:700;color:var(--hot)}
+.fpw.cc .fpc.ops.dim{opacity:.32}
+.fpw.cc .fpc.ops.live{box-shadow:none;outline:2px solid var(--hot-line);outline-offset:-1px;opacity:1;z-index:2}
+.fpw.cc .ccbdg{position:absolute;bottom:calc(100% - 4px);right:-6px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--hot-line);color:#fff;font:700 10px/16px var(--font-num);text-align:center;box-shadow:0 0 0 2px var(--card);pointer-events:none}
+.fpw.cc .opsr.quiet{opacity:.7}
+.fpw.cc .fpc.ops{overflow:visible}
+/* 해석 미리보기 · 결과 줄(2차-나) */
+.chprev{position:absolute;left:14px;right:70px;bottom:100%;pointer-events:none}
+.chpv{display:inline-block;margin-bottom:4px;padding:3px 10px;border-radius:8px;background:var(--fill);font:600 12px var(--font-ui);color:var(--ink)}
+.chpv.need{color:var(--warn,#90672A)}
+.chres{margin-top:6px;padding:4px 8px;border-left:3px solid var(--line);font-size:13px;color:var(--muted)}
+.chres b{font-weight:700;color:var(--ink)}
+.chres.s-doing{border-left-color:var(--warn-line,#B98536)}
+.chres.s-done{border-left-color:var(--ok,#27845A)}.chres.s-done b{color:var(--ok,#257C55)}
+.chres.s-cancel,.chres.s-fail{border-left-color:var(--hot-line)}
+.chres.need{border-left-color:var(--warn-line,#B98536);color:var(--warn,#90672A)}
+.chmsg.me .bub .chres{color:inherit;opacity:.9}
+/* 「확인 필요」 */
+.chneed{margin-top:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:var(--warn,#90672A)}
+.chneeda{display:flex;flex-wrap:wrap;gap:6px}
+.chneeda .btn.sm{min-height:36px}
+.chchips .chneedc{border-color:var(--warn-line,#B98536);color:var(--warn,#90672A)}
+.chchips .chneedc[aria-pressed="true"]{background:var(--warn-line,#B98536);color:#fff}
+@media(max-width:600px){.chneeda .btn.sm{min-height:44px}}

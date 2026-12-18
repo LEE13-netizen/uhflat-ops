@@ -14,6 +14,13 @@ const SUBJECT = Deno.env.get("VAPID_SUBJECT") || "https://lee13-netizen.github.i
 const KIND_RE = /^[a-z][a-z0-9_]{0,19}$/, REF_RE = /^[A-Za-z0-9_:.-]{1,60}$/, URL_RE = /^(\?[A-Za-z0-9_=&.-]{1,120})?$/;   // URL = 누르면 열 주소의 ?… 부분(# 은 부서 고르기에 쓰여 쓰지 않음 — sw.js)
 const clip = (v: unknown, n: number) => String(v ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, n);
 
+// 채팅 트리거(0075)가 부를 이 함수의 주소를 DB에 알림 — 사람이 주소를 넣지 않게. 서버 인스턴스마다 처음 1번, 이미 있으면 DB가 그대로 둠. 0075 전에는 함수가 없어 조용히 넘어감
+let cfgDone = false;
+async function cfgInit(admin: any) {
+  if (cfgDone) return; cfgDone = true;
+  try { await admin.rpc("chat_cfg_init", { p_url: Deno.env.get("SUPABASE_URL") }); } catch { /* 0075 전 */ }
+}
+
 let keyCache: { jwk: any; pub: string } | null = null;
 async function vapid(admin: any) {
   if (keyCache) return keyCache;
@@ -53,12 +60,13 @@ Deno.serve(async (req) => {
   let b: Record<string, unknown>;
   try { b = await req.json(); } catch { return json(400, { error: "요청 형식이 맞지 않습니다." }); }
   const admin = adminClient();
+  await cfgInit(admin);
   try {
     if (b.act === "send") {
       // 서버만: ① service_role 키 또는 ② DB 트리거(채팅 0075, pg_net)가 보내는 x-ops-secret — Vault 'chat_fn_secret'과 같은지 DB 함수 chat_fn_secret_ok가 판정(사람이 키를 옮기지 않음, 「업무 채팅 B」와 맞춘 약속)
       let ok = token === Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
       const sec = req.headers.get("x-ops-secret");
-      if (!ok && sec && sec.length >= 16 && sec.length <= 200) { const r = await admin.rpc("chat_fn_secret_ok", { p_secret: sec }); ok = !r.error && r.data === true; }
+      if (!ok && sec && sec.length >= 16 && sec.length <= 200) { const r = await admin.rpc("chat_fn_secret_ok", { p: sec }); ok = !r.error && r.data === true; }
       if (!ok) return json(403, { error: "서버만 부를 수 있습니다." });
       const uids = Array.isArray(b.uids) ? (b.uids as unknown[]).map(String).filter(x => /^[0-9a-f-]{36}$/.test(x)).slice(0, 200) : [];
       const kind = String(b.kind || ""), ref = b.ref == null ? null : String(b.ref), url = String(b.url || "");

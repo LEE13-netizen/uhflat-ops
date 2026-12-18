@@ -108,7 +108,7 @@ jobs:
   sweep:
     # 2026-12-17 대표 지시(Ops 9기 전달 "진행해줘"): 전체 자동 점검 — 직급별 모든 버튼 누르기(tools/qa/sweep-buttons.js) + Safari 엔진(webkit) 점검.
     #   판정이 아니라 표다: 이 단계는 합치기 판정(run-all)에 들어가지 않고, 찾은 것은 결과 요약(Summary)과 내려받기(sweep-*)에 남는다.
-    #   webkit 줄은 화면 시험 몇 개(인보이스 · 서약 · DB 명단)도 Safari 엔진으로 돌린다 — 실패해도 표로만(오픈 전 첫 단계).
+    #   webkit 줄은 화면 시험 몇 개(인보이스 · 서약 · DB 명단 · 배치도 칸 판 안(ui-fp-box, 2026-12-18))도 Safari 엔진으로 돌린다 — 실패해도 표로만(오픈 전 첫 단계).
     name: 전체 자동 점검 ${{ matrix.browser }} ${{ matrix.group }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -149,7 +149,7 @@ jobs:
         if: matrix.browser == 'webkit' && startsWith(matrix.group, 'fo_')
         env:
           QA_BROWSER: webkit
-        run: bash tools/qa/run-all.sh ui-invoice ui-pledge ui-settle-db ui-settle-db-recon 2>&1 | tee webkit-ui.log
+        run: bash tools/qa/run-all.sh ui-invoice ui-pledge ui-settle-db ui-settle-db-recon ui-fp-box 2>&1 | tee webkit-ui.log
       - name: 결과 요약
         if: always()
         run: |

@@ -4618,12 +4618,12 @@
   // [web] 2026-12-17 대표 피드백 B(Ops 9기 전달, 원문 "긴급도와 업무 성격이 다른 항목들이 동일한 형태로 배열"): 미마감 줄을 긴급 / 중립 둘로.
   //   긴급 = 빨강 · 맨 앞, 중립(단순 확인) = 회색 · 작게. 누르면 그 업무 목록(기존 그대로), 숫자 = 실제 미처리 건수(기존 그대로).
   //   기준은 이 표 한 곳 — 바꿀 때는 여기만 고친다(Ops 제안 기준을 대표가 "그대로 진행"):
-  //   · always    = 마감이 지난 일 · 긴급 시설 업무 → 언제나 긴급
+  //   · always    = 마감이 지난 일 · 긴급 시설 업무 · 프론트가 답할 것(2026-12-18 대표 결정 279 = 나) → 언제나 긴급
   //   · atCheckin = 입실 정비 관련 → 입실 시각(checkinMin) leadMin분 전부터 긴급
   //   · byTone    = 항목이 이미 가진 시간 규칙(입실 준비 속도 · 연박 확인 11시)이 빨강이 되면 긴급
   //   · 표에 없는 항목 = 중립
   const OB_URGENCY = { checkinMin: 15 * 60, leadMin: 120,
-    always: ["hot", "late", "c-prev", "pre", "o-staylate", "hvlate"],
+    always: ["hot", "late", "c-prev", "pre", "o-staylate", "hvlate", "reply"],
     atCheckin: ["o-indefect", "o-vipwait", "asgwait"],
     byTone: ["o-arrnot", "o-chk"] };
   function obUrgent(x, nowMin) {

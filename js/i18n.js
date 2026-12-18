@@ -246,7 +246,7 @@
     ["이 거르기에 맞는 글이 없습니다. [전체]를 눌러 보세요.", "No messages match this filter. Tap [All]."],
     ["지점 전체 방 · 글은 1년 보관", "Whole-property room · kept for 1 year"], ["예: 1713 생수 3병 부탁해요 · @이름으로 부르기", "e.g. 1713 water 3 bottles please · @name to call someone"],
     ["업무 대화", "Work chat"], ["이전 글 더 보기", "Show earlier messages"], ["여기부터 새 글", "New messages"], ["이 글 지우기", "Delete this message"],
-    ["다시 보내기", "Send again"], ["보내는 중…", "Sending…"], ["지운 글", "Deleted message"], ["나를 부름", "mentions you"], ["내 부서", "My dept"], ["내 동", "My building"],
+    ["보내는 중…", "Sending…"], ["지운 글", "Deleted message"], ["나를 부름", "mentions you"], ["내 부서", "My dept"], ["내 동", "My building"],
   ];
   const RULES = [
     [/남은 항목 (\d+)개/g, "$1 left"], [/문제 (\d+)건/g, "$1 problem(s)"],   // 2026-12-09 인스펙

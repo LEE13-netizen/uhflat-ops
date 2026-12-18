@@ -40,6 +40,23 @@ const g1 = P.parse('1713 생수 3병', { rooms, bld: 'annex', home: 'main' }), g
 rec('② 두 동 같은 호수: 근무 동 → 소속 동 → 못 정하면 need bld(rid 빈칸)', g1.rid === 'annex-1713' && !g1.need && g3.rid === 'annex-1713' && g2.rid === '' && g2.room === '1713' && g2.need === 'bld' && g2.kind === 'deliv' && g4.rid === 'annex-1405' && !g4.need,
   g1.rid + ' / ' + g3.rid + ' / "' + g2.rid + '" ' + g2.need + ' / ' + g4.rid);
 const gx = P.parse('1713 마실 거 좀', { rooms, extra: [{ phrase: '마실 거', kind: 'deliv', item: 'water' }] }), gy = P.parse('1713 마실 거 좀', { rooms });
+// ④ 청소 요청(대표 결정 326 = 가): 대표가 든 예 그대로 + 범위 · from만 · 오후로 보는 시각 · 내일 · 불출과 구분
+const K = [
+  ['1203호 재실정비 + 쓰레기 수거 요청', { kind: 'clean', rid: 'main-1203', kinds: ['정비', '쓰레기 수거'], from: '', to: '', only: '' }],
+  ['1203 수건만', { kind: 'clean', rid: 'main-1203', kinds: [], only: 'towel' }],
+  ['1203 재실 11~15', { kind: 'clean', from: '11:00', to: '15:00', kinds: ['정비'] }],
+  ['1203 정비 11:00~18:00', { kind: 'clean', from: '11:00', to: '18:00' }],
+  ['1203 청소 15~', { kind: 'clean', from: '15:00', to: '' }],
+  ['1203 정비 3시부터', { kind: 'clean', from: '15:00', pm: true }],
+  ['1203 청소 1~3', { kind: 'clean', from: '13:00', to: '15:00', pm: true }],
+  ['1203 전체 재실 부탁', { kind: 'clean', kinds: ['전체 정비'] }],
+  ['1203 청소 안 함', { kind: 'clean', only: 'none', kinds: [] }],
+  ['1203 내일 재실 11~15', { kind: 'clean', need: 'check' }],
+  ['1203 쓰레기 수거 부탁', { kind: 'deliv' }], ['1713 생수 3병', { kind: 'deliv' }], ['재실 11~15', { kind: 'none' }]
+];
+const kb = [];
+for (const [t, want] of K) { const g = P.parse(t, { rooms, bld: 'main' }); if (!Object.keys(want).every(k => JSON.stringify(g[k]) === JSON.stringify(want[k]))) kb.push(t + ' → ' + JSON.stringify(g)); }
+rec('④ 청소 요청 ' + K.length + '문장(326)', !kb.length, kb.join(' | ') || '모두 맞음');
 rec('② 사람이 더한 사전(0078 chat_dict)도 같이 씀', gx.kind === 'deliv' && JSON.stringify(gx.items) === '[{"id":"water","qty":1}]' && gy.kind === 'none', JSON.stringify(gx.items) + ' / 없을 때 ' + gy.kind);
 const keys = Object.keys(P.parse('1713 생수 3병', { rooms, bld: 'main' })).sort().join(',');
 rec('③ 결과 칸(C와 같은 이름) · 원문 없음', keys === 'en,how,item,items,kind,ko,lang,ok,qty,rid,room,src,urgent' && !JSON.stringify(P.parse('1713 생수 3병 부탁', { rooms })).includes('부탁'), keys);

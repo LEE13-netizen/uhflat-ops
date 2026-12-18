@@ -3,6 +3,9 @@
    - 결과 모양(업무 채팅 C · chat-ai와 같음, 2026-12-18):
      { ok:true, src:"rule", kind:"deliv"|"defect"|"lost"|"hand"|"chat"|"none", room:"1713"|"", rid:"main-1713"|"", items:[{id,qty}], item, qty, how, lang, ko:"", en:"", urgent, need? }
      kind chat = 인사 · 짧은 답(대표 지시 2026-12-18 "자유 글 정리" 2) — AI · 「확인 필요」에 보내지 않는다
+     kind clean = 청소 요청(대표 결정 326 = 가, 2026-12-18): 호수 + 청소 낱말(재실 · 정비 · 청소 · 수건만 · 청소 안 함 …)
+       → { from:"HH:MM"|"", to:"HH:MM"|"", kinds:["정비"|"전체 정비"|"쓰레기 수거"|"수건 교체"|"침구 교체"], only:"towel"|"none"|"", pm:true(1~7시를 오후로 봄) }
+       "11~15" · "11:00~18:00" = from · to, "15~" · "15시부터" = from만, 시간 없음 = 화면이 기본 정비 시간대(설정 한 곳). "내일" 등 오늘이 아니면 need "check"
      need = "room": 품목 · 하자 · 분실물 낱말은 있는데 호수가 없음 → 화면이 "호수를 넣으면 …으로 보냅니다" 한 줄
      need = "bld": 같은 호수가 본관 · 신관 둘 다 있고 ctx.bld(근무 동) · ctx.home(소속 동)으로 못 정함 → 결과 줄 [본관 | 신관] 1번(rid 빔)
      need = "check": AI가 확실하지 않음(chat-ai가 씀 — 규칙은 쓰지 않음)
@@ -45,6 +48,11 @@
     chat: ["감사합니다", "감사해요", "고맙습니다", "고마워요", "수고하세요", "수고하셨습니다", "수고 많으셨", "안녕하세요", "네+", "넵+", "넹", "예", "알겠습니다", "알겠어요", "확인(했습니다|했어요)?", "ㅇㅋ", "ㅇㅇ", "오케이", "좋아요", "좋습니다",
            "👍", "🙏", "👌", "ㅎ+", "ㅋ+", "thank you", "thanks", "thx", "ok(ay)?", "noted", "got it", "good (morning|night|job)", "hello", "hi", "bye", "xie ?xie", "谢谢", "好的", "ありがとう"],
     request: ["부탁", "주세요", "필요", "해 ?주", "갖다", "가져다", "please", "need", "bring", "can you"],
+    // 청소 요청(결정 326): 호수와 함께 있을 때만. kinds = OPS.Svc.REQ_KINDS 이름 그대로
+    clean: { full: ["전체 ?재실", "전체 ?정비", "전체 ?청소", "full clean"], stay: ["재실 ?정비", "재실 ?청소", "정비", "청소", "재실", "make ?up", "clean(ing)?(?! ?x)", "housekeeping"],
+             trash: ["쓰레기"], towel: ["수건 ?교체", "수건 ?바꿔"], bed: ["침구", "시트 ?교체", "이불 ?교체"],
+             towelOnly: ["수건만", "타월만", "towels? only"], none: ["청소 ?(x|엑스|안 ?함|안 ?해|안 ?해도|필요 ?없|no)", "노 ?청소", "no clean(ing)?", "do not disturb", "dnd"],
+             notToday: ["내일", "모레", "tomorrow"] },
     // 호수 뒤에 오면 호수가 아닌 단위(시각 · 수량 · 가격 · 층 등)
     notRoomAfter: "(?:시|분|개|병|원|명|박|장|층|일|월|년|%|번째|회|만|천|롤|세트|pcs|ml|kg|g\\b)"
   };
@@ -72,6 +80,17 @@
     const before = new RegExp("(?<![0-9가-힣a-z])([0-9]{1,2}|" + Object.keys(KNUM).join("|") + ")" + UNIT + "\\s*(?:x|×)?\\s*" + p, "i").exec(t);
     if (before) return toNum(before[1]);
     return 1;
+  }
+  // 시각: "11~15" · "11:00~18:00" · "11시~15시" · "15~" · "15시부터" · "3시 이후"(1~7시는 오후로 봄 — 청소 시간대 10~18시, pm 표시)
+  function cleanTime(t) {
+    const H = "([0-9]{1,2})(?:[:시]\\s*([0-9]{2}))?\\s*(?:시|분)?";
+    const hm = (h, m) => { h = +h; m = m ? +m : 0; if (!(h >= 0 && h <= 24 && m >= 0 && m < 60)) return null; let pm = false; if (h >= 1 && h <= 7) { h += 12; pm = true; } return { v: String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0"), pm }; };
+    const ex = (i, len) => /[0-9]/.test(t[i - 1] || "") || /[0-9]/.test(t[i + len] || "");
+    let m = new RegExp("(?:^|[^0-9])" + H + "\\s*(?:~|-|–|부터|에서)\\s*" + H + "(?![0-9])").exec(t);
+    if (m) { const a = hm(m[1], m[2]), b = hm(m[3], m[4]); if (a && b && b.v > a.v) return { from: a.v, to: b.v, pm: a.pm || b.pm }; }
+    m = new RegExp("(?:^|[^0-9])" + H + "\\s*(?:~|부터|이후|이후로|after)(?![0-9])").exec(t);
+    if (m) { const a = hm(m[1], m[2]); if (a) return { from: a.v, to: "", pm: a.pm }; }
+    return null;
   }
   const toNum = v => { const n = /^[0-9]+$/.test(v) ? +v : KNUM[lower(v)] || 1; return Math.max(1, Math.min(99, n)); };
 
@@ -128,6 +147,20 @@
     if (plain && (xk("chat") || DICT.chat.some(p => new RegExp("^[\\s.!~,·]*" + p + "[\\s.!~,·^]*$", "i").test(t) || new RegExp("(^|\\s)" + p + "($|[\\s.!~,])", "i").test(t) && t.length <= 20) || (t.replace(/\s/g, "").length <= 5 && !/[0-9]/.test(t))))
       return Object.assign(out, { kind: "chat" });
     if (neg) return out;
+    // 청소 요청(결정 326): 호수 + 청소 낱말이 있으면 불출보다 먼저(“재실정비 + 쓰레기 수거” · “수건만”이 불출로 가지 않게). 하자 낱말이 있으면 하자
+    const C = DICT.clean, only = any(t, C.none) ? "none" : any(t, C.towelOnly) ? "towel" : "";
+    if (room && !isDefect && !isLost && (only || any(t, C.full) || any(t, C.stay))) {
+      const kinds = [];
+      if (any(t, C.full)) kinds.push("전체 정비"); else if (any(t, C.stay) && !only) kinds.push("정비");
+      if (any(t, C.trash)) kinds.push("쓰레기 수거");
+      if (any(t, C.towel)) kinds.push("수건 교체");
+      if (any(t, C.bed)) kinds.push("침구 교체");
+      const tm = only === "none" ? null : cleanTime(t);
+      const c = { kind: "clean", room, rid, from: tm ? tm.from : "", to: tm ? tm.to : "", kinds: only === "none" ? [] : kinds, only };
+      if (tm && tm.pm) c.pm = true;
+      if (any(t, C.notToday)) c.need = "check";
+      return Object.assign(out, c, nb);
+    }
     if (items.length && !isDefect) {
       if (!room) return Object.assign(out, { need: "room" });
       return Object.assign(out, { kind: "deliv", room, rid, items: items.slice(0, 10), item: items[0].id, qty: items[0].qty, how }, nb);
@@ -137,7 +170,7 @@
     if (isHand) return Object.assign(out, { kind: "hand", room, rid });
     return out;
   }
-  const NAME = { deliv: "키핑 불출", defect: "시설 하자", lost: "분실물", hand: "인수인계", chat: "대화", none: "" };
-  OPS.ChatParse = { parse, findRooms, DICT, NAME };
+  const NAME = { clean: "청소 요청", deliv: "키핑 불출", defect: "시설 하자", lost: "분실물", hand: "인수인계", chat: "대화", none: "" };
+  OPS.ChatParse = { parse, findRooms, cleanTime, DICT, NAME };
   if (typeof module !== "undefined" && module.exports) module.exports = OPS.ChatParse;
 })(typeof window !== "undefined" ? window : globalThis);

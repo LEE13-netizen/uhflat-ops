@@ -287,6 +287,8 @@
   // [web] 2026-12-09 린넨 직접 입력(대표 지시): 룸메이드가 센 값이면 lnc = { m: "same"(투입 = 회수와 같음) | "each", dev: [기본과 ±2 넘게 다른 칸] }
   const lncSnap = o => { const c = o && o.lnc; return c && (c.m === "same" || c.m === "each") ? { lnc: { m: c.m, dev: (Array.isArray(c.dev) ? c.dev : []).filter(x => /^(rc|ln)\.(large|small|mq|tq|ms|ts|pc|dc|bed)$/.test(x)).slice(0, 18) } } : {}; };
 
+  // [web] 2026-12-18 결정 326 = 가: 채팅 글로 넣은 재실 요청은 그 글 번호(cm)를 함께 남긴다 — 청소표 「채팅」 표시 · 누르면 그 글. 숫자만(글 본문 · 손님 정보 없음)
+  const chatRef = v => { const n = Number(v); return Number.isInteger(n) && n > 0 ? { cm: n } : {}; };
   OPS.Svc = {
     sid, rows, status, DONE_KINDS, doneSnap, lnN, vipWait, isReady, REQ_KINDS, NORET_TO, reqFull, reqText, reqPick, RULE_MODES, WD, ruleOn, ruleDue, ruleFor, memoFor, ruleLabel, ruleSkip, hhmm, foNeeds, hkNeedsAck, foNeedsAck, foCoNeedsAck, hkTodo, forceDue, hkSort, summary, windowStart, stayWork,
     // [web] 2026-12-07 재실 안내 발송 되살림(대표 결정 ⑮): 이력 글은 화면 단추 이름 그대로("안내 보냄")
@@ -312,10 +314,10 @@
       let kinds = REQ_KINDS.filter(k => ((o && o.kinds) || []).includes(k));
       if (kinds.includes("전체 정비")) kinds = kinds.filter(k => k !== "정비");   // 전체 정비가 정비를 포함한다
       if (!kinds.length) throw new Error("요청한 청소를 하나 이상 골라 주십시오.");
-      const w = from + "~" + to, memo = clean(o && o.memo, 100);
-      return write(date, id, cur, { reply: by(actor, Object.assign({ type: "time", window: w, from, to, kinds, items: memo }, noRet ? { noRet: true } : {})), done: null }, actor, "재실 요청 " + w + (noRet ? "(복귀 모름)" : "") + " " + kinds.join("·") + (memo ? " / " + memo : ""));
+      const w = from + "~" + to, memo = clean(o && o.memo, 100), cm = chatRef(o && o.cm);
+      return write(date, id, cur, { reply: by(actor, Object.assign({ type: "time", window: w, from, to, kinds, items: memo }, noRet ? { noRet: true } : {}, cm)), done: null }, actor, "재실 요청 " + w + (noRet ? "(복귀 모름)" : "") + " " + kinds.join("·") + (memo ? " / " + memo : "") + (cm.cm ? " · 채팅" : ""));
     },
-    replyRefuse: (date, id, cur, actor, items) => write(date, id, cur, { reply: by(actor, { type: "refuse", window: "", items: clean(items, 200) }), done: null }, actor, items ? "회신: 청소 X, " + clean(items, 40) : "회신: 청소 X"),
+    replyRefuse: (date, id, cur, actor, items, cmId) => write(date, id, cur, { reply: by(actor, Object.assign({ type: "refuse", window: "", items: clean(items, 200) }, chatRef(cmId))), done: null }, actor, (items ? "회신: 청소 X, " + clean(items, 40) : "회신: 청소 X") + (cmId ? " · 채팅" : "")),
     replyNone: (date, id, cur, actor) => write(date, id, cur, { reply: by(actor, { type: "none", window: "", items: "" }), done: null }, actor, "무응답(청소 없음)"),
     clearReply: (date, id, cur, actor) => write(date, id, cur, { reply: null }, actor, "회신 지움"),
     checkout: async (date, id, cur, actor, room) => {

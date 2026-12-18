@@ -5,6 +5,7 @@
 //   ④ 배치도: 열린 업무가 있는 방만 살아 있음(테두리 + 숫자) · 나머지 흐림 · 누르면 객실 창 · [현황판 크게] = 모든 층, 할 일 있는 층이 맨 위(324)
 //   ⑤ 다른 메뉴로 가면 채팅 칸이 빠지고(오른쪽 창으로 뜨지 않음) 돌아오면 그대로 · 머리줄 [업무 대화] = 커맨드 센터로
 //   ⑥ 휴대폰: [채팅 | 현황판] · 넘침 0
+//   ⑪ 채팅 → 청소 요청(결정 326): 미리보기 · 오늘 그 방 재실 요청 · 결과 줄 · [되돌리기] · 수건만 · 오후로 봄 · 키핑은 단추 없음 · 청소표 「채팅」
 //   ⑩ 「중요」 고정(0081, 결정 298): 부서장 고정 → 메인 알림 띠 맨 앞 → 누르면 그 글 · 내리면 · 연결 업무가 끝나면 빠짐 · 일반 직원 · 0081 전엔 단추 없음
 const { open, chromium, go } = require('./ui-common.js');
 const shut = page => page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });   // 근무 시작 자동 창 등
@@ -50,11 +51,15 @@ async function boot(b, auth, opt) {
           return { data: { id, dup: false }, error: null };
         }
         if (fn === 'chat_read') return { data: args.p_last, error: null };
+        if (fn === 'audit_mine') { const L = window.__aud || []; const r = L.filter(x => (!args.p.doc_id || x.doc_id === args.p.doc_id)).slice(-1); return { data: { rows: r }, error: null }; }
+        if (fn === 'audit_undo') { const x = (window.__aud || []).find(y => y.id === args.p_id); if (!x) return { data: null, error: { code: 'x', message: '없음' } };
+          if (!args.p_confirm) return { data: { method: 'restore', note: '시험' }, error: null };
+          const [dt, rid] = x.doc_id.split('__'), cur = await OPS.Store.get('roomSvc', x.doc_id); await OPS.Svc.clearReply(dt, rid, cur, { name: 'qa', uid: 'u-me', role: 'FO' }); x.undone = true; /* 서버가 되돌린 것처럼(시험: 넣기 전 값이 없음) */ x.can = false; return { data: { ok: true }, error: null }; }
         if (fn === 'chat_pin') { window.__pins = window.__pins || []; const p = window.__pins.find(x => x.msg_id === args.p_id);
           if (args.p_on) { if (p) p.off_at = null; else window.__pins.push({ msg_id: args.p_id, by_name: OPS.Auth.name, at: new Date().toISOString(), off_at: null }); } else if (p) p.off_at = new Date().toISOString();
           return { data: { id: args.p_id, on: !!args.p_on }, error: null }; }
         if (fn === 'chat_parse_edit') { const r = window.__rows.find(x => x.id === args.p_id); r.parse = args.p_parse; return { data: { id: r.id }, error: null }; }
-        if (fn === 'chat_need') return { data: window.__need || [], error: null };
+        if (fn === 'chat_need') return { data: (window.__need || []).filter(n => { const r = window.__rows.find(x => x.id === n.id); return r && !r.ref_id; }), error: null };   // 서버 0076처럼 기록에 연결된 글은 빠짐
         if (fn === 'chat_link') { const r = window.__rows.find(x => x.id === args.p_id); r.ref_col = args.p_col; r.ref_id = args.p_ref; return { data: { id: r.id }, error: null }; }
         if (fn === 'chat_ref_status') return { data: window.__rows.filter(r => args.p_ids.includes(r.id) && r.ref_id).map(r => ({ id: r.id, col: r.ref_col, ref: r.ref_id, state: (window.__state || {})[r.ref_id] || (() => { const d = JSON.parse(localStorage.getItem('opsFrame:v1:' + r.ref_col) || '{}')[r.ref_id] || {}; return r.ref_col === 'lostFound' ? (d.seen ? 'done' : 'open') : r.ref_col === 'deliveries' ? (d.done ? 'done' : d.go ? 'doing' : 'open') : /완료/.test(d.status || '') ? 'done' : 'open'; })(), gone: false })), error: null };   // 기록 상태 = 이 기기 저장소(서버 0076과 같은 판정)
         if (fn === 'chat_delete') { const r = window.__rows.find(x => x.id === args.p_id); r.body = ''; r.deleted_at = new Date().toISOString(); return { data: { id: r.id }, error: null }; }
@@ -153,8 +158,7 @@ async function boot(b, auth, opt) {
         const chip = page.locator('#chatChips [data-chneed]'); const c1 = await chip.count(); const ct = c1 ? await chip.textContent() : '';
         if (c1) { await chip.click(); await page.waitForTimeout(200); }
         const only = await page.evaluate(() => document.querySelectorAll('#chatFeed .chmsg').length);
-        await page.evaluate(() => { window.__need = []; });
-        const b = page.locator('#chatFeed [data-chfix$="|defect"]'); const hb = await b.count(); if (hb) { await b.click(); await page.waitForTimeout(900); }
+        const b = page.locator('#chatFeed [data-chfix$="|defect"]'); const hb = await b.count(); if (hb) { await b.click(); await page.waitForTimeout(900); }   // 서버 목록은 기록에 연결되면 빠짐(가짜 chat_need도 같게)
         const r = await page.evaluate(rid => ({ edit: (window.__calls.filter(c => c[0] === 'chat_parse_edit').slice(-1)[0] || [])[1], link: (window.__calls.filter(c => c[0] === 'chat_link').slice(-1)[0] || [])[1], task: Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:tasks') || '{}')).filter(t => t.roomId === rid && t.toDept === 'FM').length, chip: !!document.querySelector('#chatChips [data-chneed]') }), rid);
         rec('⑨ 확인 필요: 칩 1 → 그 글만 → [시설로] → 시설 업무 · 연결 · 칩 사라짐', c1 === 1 && /확인 필요 1/.test(ct) && only === 1 && hb === 1 && r.edit && r.edit.p_parse.kind === 'defect' && r.task >= 1 && r.link && r.link.p_col === 'tasks' && !r.chip, JSON.stringify({ ct, only, hb, ...r, edit: r.edit && r.edit.p_parse })); }
       rec('오류 없음', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
@@ -181,6 +185,48 @@ async function boot(b, auth, opt) {
       const a2 = await page.evaluate(() => ({ n: OPS.ChatPins.list().length, band: !!document.querySelector('#openbar [data-pinopen]') }));
       rec('⑩ 연결 업무가 끝나면 띠에서 저절로 빠짐', a1 === 1 && a2.n === 0 && !a2.band, JSON.stringify({ a1, a2 }));
       rec('오류 없음(고정)', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
+      await ctx.close(); }
+    // ⑪ 채팅 → 청소 요청(결정 326): 대표가 든 예 — 미리보기 → 보내면 오늘 그 방 재실 요청 · 결과 줄 ✓ · [되돌리기](0039 경로) · 수건만 · 키핑은 단추 없음
+    { const { ctx, page, log } = await boot(b, { dept: 'FO', name: '시험프론트' });
+      await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
+      const no = await page.evaluate(() => { const K = Object.keys((JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}').main || {}).rooms || {}); const k = K.filter(k => /^main-/.test(k) && !K.includes('annex-' + k.split('-')[1]))[5]; return k.split('-')[1]; });
+      // 저장 기록을 감사 기록처럼 남기는 가짜(되돌리기 시험용): roomSvc에 쓰기 직전 값을 기억
+      await page.evaluate(() => { const S = OPS.Svc, w = S.request, rf = S.replyRefuse; window.__aud = []; let n = 900;
+        const wrap = f => async function (date, id, cur, ...a) { const doc = await f.call(S, date, id, cur, ...a); window.__aud.push({ id: ++n, doc_id: S.sid(date, id), before: cur && cur.reply || null, can: true, undone: false, at: new Date().toISOString(), label: '재실 요청' }); return doc; };
+        S.request = wrap(w); S.replyRefuse = wrap(rf); });
+      await page.fill('#chatIn', ''); await page.type('#chatIn', no + '호 재실정비 + 쓰레기 수거 요청 11~15'); await page.waitForTimeout(200);
+      const pv = await page.evaluate(() => document.getElementById('chatPrev').textContent);
+      rec('⑪ 미리보기 = 「→ 청소 요청 · 본관 호수 · 11:00~15:00 · 정비 + 쓰레기 수거」', new RegExp('→ 청소 요청 · 본관 ' + no + ' · 11:00~15:00 · 정비 \\+ 쓰레기 수거').test(pv), pv);
+      await page.click('#chatSend'); await page.waitForTimeout(1000);
+      const r1 = await page.evaluate(no => { const k = Object.keys(JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}')).find(k => k.endsWith('main-' + no)); const d = k && JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc'))[k];
+        const L = [...document.querySelectorAll('#chatPane .chres')]; const last = window.__rows[window.__rows.length - 1];
+        return { reply: d && d.reply && { w: d.reply.window, kinds: d.reply.kinds, cm: d.reply.cm, items: d.reply.items }, last: last.id, line: L.length ? L[L.length - 1].textContent : '', undo: !!document.querySelector('#chatPane [data-chcundo]'), lab: !!document.querySelector('#chatPane [data-cid="' + last.id + '"] .chlab.cln') }; }, no);
+      rec('⑪ 보내면 오늘 그 방 재실 요청(11:00~15:00 · 정비 + 쓰레기 수거 · 글 번호) · 메모에 글 안 옮김 · 결과 줄 ✓ · [되돌리기] · CLN', r1.reply && r1.reply.w === '11:00~15:00' && JSON.stringify(r1.reply.kinds) === '["정비","쓰레기 수거"]' && r1.reply.cm === r1.last && !r1.reply.items && /✓ 청소표에 넣음/.test(r1.line) && r1.undo && r1.lab, JSON.stringify(r1));
+      await page.evaluate(() => { window.confirm = () => true; });
+      await page.click('#chatPane [data-chcundo]'); await page.waitForTimeout(900);
+      const r2 = await page.evaluate(no => { const D = JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}'); const k = Object.keys(D).find(k => k.endsWith('main-' + no)); const L = [...document.querySelectorAll('#chatPane .chres')];
+        return { reply: D[k] && D[k].reply || null, line: L.length ? L[L.length - 1].textContent : '', calls: window.__calls.filter(c => c[0] === 'audit_undo').length }; }, no);
+      rec('⑪ [되돌리기] → audit_undo(0039 경로) → 넣기 전으로 · 결과 줄 "아직 청소표에 없음" · [청소표에 넣기]', !r2.reply && r2.calls === 2 && /아직 청소표에 없음/.test(r2.line) && /청소표에 넣기/.test(r2.line), JSON.stringify(r2));
+      await page.fill('#chatIn', ''); await page.type('#chatIn', no + ' 수건만'); await page.click('#chatSend'); await page.waitForTimeout(900);
+      const r3 = await page.evaluate(no => { const D = JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}'); const k = Object.keys(D).find(k => k.endsWith('main-' + no)); return D[k] && D[k].reply; }, no);
+      rec('⑪ "호수 수건만" → 청소 X · 수건만(결정 180과 같은 값)', r3 && r3.type === 'refuse' && r3.items === '수건만' && r3.cm > 0, JSON.stringify(r3));
+      await page.fill('#chatIn', ''); await page.type('#chatIn', no + ' 청소 3시부터'); await page.waitForTimeout(150);
+      const pv2 = await page.evaluate(() => document.getElementById('chatPrev').textContent);
+      rec('⑪ "3시부터" = 15:00~(복귀 모름) · ⚠ 오후로 봄', /15:00~\(복귀 모름\)/.test(pv2) && /오후로 봄/.test(pv2), pv2);
+      await page.fill('#chatIn', '');
+      // 청소표 「채팅」 표시 → 누르면 그 글
+      const cg = await page.evaluate(() => { let hit = null; const o = OPS.Chat.open; OPS.Chat.open = id => { hit = id; }; const b = document.createElement('button'); b.dataset.chatgo = '12'; document.body.appendChild(b); b.click(); OPS.Chat.open = o; b.remove(); return hit; });
+      rec('⑪ 청소표 「채팅」(data-chatgo) 누르면 그 글로', cg === 12, String(cg));
+      rec('오류 없음(청소 요청)', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
+      await ctx.close(); }
+    { const { ctx, page } = await boot(b, { dept: 'HK', name: '시험메이드' });
+      await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
+      const no = await page.evaluate(() => { const K = Object.keys((JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}').main || {}).rooms || {}); return K.filter(k => /^main-/.test(k) && !K.includes('annex-' + k.split('-')[1]))[6].split('-')[1]; });
+      await page.fill('#chatIn', ''); await page.type('#chatIn', no + ' 재실 11~15'); await page.waitForTimeout(150);
+      const pv = await page.evaluate(() => document.getElementById('chatPrev').textContent);
+      await page.click('#chatSend'); await page.waitForTimeout(900);
+      const h = await page.evaluate(no => ({ saved: Object.keys(JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}')).some(k => k.endsWith('main-' + no)), btn: document.querySelectorAll('#chatPane [data-chcput], #chatPane [data-chcundo]').length }), no);
+      rec('⑪ 키핑이 쓴 청소 요청: 미리보기 "프론트가 청소표에 넣음" · 저장 안 함 · 단추 없음(0021 프론트 전용)', /프론트가 청소표에 넣음/.test(pv) && !h.saved && h.btn === 0, JSON.stringify({ pv, ...h }));
       await ctx.close(); }
     { const { ctx, page } = await boot(b, { dept: 'FO' });
       await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);

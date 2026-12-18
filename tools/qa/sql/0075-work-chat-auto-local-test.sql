@@ -121,5 +121,19 @@ begin
     and pg_temp.tryn($q$select public.chat_ai_log('SEOCHO', 1, 'evil', 'm', 1, 1, true)$q$) like 'ERR%';
   out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 9 AI 기록 · 하루 수 ' || j::text || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
 
+  -- 10 AI 제한(보안 점검 B1 · B2): 사람당 1분 상한 · 지점 하루 상한 · 진행 중 줄 → 결과 채움 · 직원 거절
+  update private.chat_cfg set v = '2' where k = 'ai_per_min';
+  j := public.chat_ai_take('SEOCHO', fo, 'parse', mid); j2 := public.chat_ai_take('SEOCHO', fo, 'parse', mid);
+  s := (public.chat_ai_take('SEOCHO', fo, 'parse', mid)) ->> 'code';
+  ok := (j ->> 'ok')::boolean and (j2 ->> 'ok')::boolean and s = 'rate_user' and (public.chat_ai_take('SEOCHO', hk, 'parse', mid) ->> 'ok')::boolean;
+  update private.chat_cfg set v = (select count(*)::text from private.chat_ai_calls where branch_id = 'SEOCHO' and at >= ((now() at time zone 'Asia/Seoul')::date::timestamp at time zone 'Asia/Seoul')) where k = 'ai_day';
+  ok := ok and (public.chat_ai_take('SEOCHO', null, 'day', null) ->> 'code') = 'limit';
+  ok := ok and public.chat_ai_done((j ->> 'id')::bigint, 'claude-sonnet-5-5', 10, 5, true);
+  ok := ok and not public.chat_ai_done((j ->> 'id')::bigint, 'x', 1, 1, true);
+  ok := ok and (select x.ok from private.chat_ai_calls x where x.id = (j ->> 'id')::bigint) and (select x.ok is null from private.chat_ai_calls x where x.id = (j2 ->> 'id')::bigint);
+  perform pg_temp.who(fo); s := pg_temp.tryn($q$select public.chat_ai_take('SEOCHO', null, 'day', null)::text$q$); perform pg_temp.who(null);
+  ok := ok and s = 'ERR 42501';
+  out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 10 AI 제한: 사람당 1분 · 지점 하루 · 진행 중 → 결과 한 번만 · 직원 거절' || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
+
   raise exception E'ROLLBACK(시험 끝 — 모두 되돌림)\n%결과: % 통과 / % 실패', out, npass, fails;
 end $t$;

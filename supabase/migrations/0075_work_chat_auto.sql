@@ -21,6 +21,8 @@
 --    근무 중 = 오늘 · 어제 duty 기록에서 마지막이 "시작"이고 14시간 안(화면 dutySpans와 같은 규칙)
 -- 5) AI 부르기: 사람 글이 한국어가 아니거나(한글 없음) · 화면 규칙 결과가 없고 호수 또는 요청 낱말이 있을 때 chat-ai {act:"parse"}
 -- 6) AI 호출 기록 private.chat_ai_calls + public.chat_ai_log(…) · public.chat_ai_today(지점)(service_role만). 본문은 남기지 않는다. 1년 삭제
+--    + (보안 점검 B1 · B2, Ops 10기 2026-12-18) public.chat_ai_take(지점, 사람, 종류, 글) — 하루 지점 상한 · 사람당 1분 · 1시간 제한을 한 번에 세고 넘으면 거절,
+--      통과하면 "진행 중" 줄을 넣고 번호를 돌려줌(동시 요청도 넘지 않게 지점 잠금). 결과는 public.chat_ai_done(번호, …)으로 채움. 상한 = chat_cfg 한 곳(ai_day 2000 · ai_per_min 20 · ai_per_hour 200)
 -- 7) 설정: private.chat_cfg(fn_base) · public.chat_cfg_init(url) · public.chat_fn_secret_ok(값) (service_role만)
 -- 여러 번 돌려도 같다. 되돌리기: supabase/rollback/0075_work_chat_auto.down.sql
 -- 시험: tools/qa/sql/0075-work-chat-auto-local-test.sql(로컬)
@@ -386,6 +388,46 @@ returns jsonb language sql stable security definer set search_path = '' as $f$
 $f$;
 revoke execute on function public.chat_ai_log(text, bigint, text, text, int, int, boolean, text), public.chat_ai_today(text) from public, anon, authenticated;
 grant execute on function public.chat_ai_log(text, bigint, text, text, int, int, boolean, text), public.chat_ai_today(text) to service_role;
+
+-- 사람당 · 하루 제한(보안 점검 B1 · B2): 세고 + 넘으면 거절을 한 번에
+alter table private.chat_ai_calls add column if not exists uid uuid;
+alter table private.chat_ai_calls alter column ok drop not null;   -- null = 진행 중(chat_ai_take 뒤 chat_ai_done 전)
+alter table private.chat_ai_calls alter column ok drop default;
+create index if not exists chat_ai_calls_uid on private.chat_ai_calls (uid, at) where uid is not null;
+insert into private.chat_cfg (k, v) values ('ai_day', '2000'), ('ai_per_min', '20'), ('ai_per_hour', '200') on conflict (k) do nothing;
+create or replace function private.chat_cfg_n(p_k text, p_def int)
+returns int language sql stable security definer set search_path = '' as $f$
+  select coalesce((select case when v ~ '^[0-9]{1,6}$' then v::int end from private.chat_cfg where k = p_k), p_def)
+$f$;
+revoke execute on function private.chat_cfg_n(text, int) from public, anon, authenticated, service_role;
+
+create or replace function public.chat_ai_take(p_branch text, p_uid uuid, p_act text, p_msg bigint)
+returns jsonb language plpgsql security definer set search_path = '' as $f$
+declare day0 timestamptz := ((now() at time zone 'Asia/Seoul')::date::timestamp at time zone 'Asia/Seoul'); i bigint;
+begin
+  if p_act not in ('parse', 'tr', 'day') or coalesce(p_branch, '') !~ '^[A-Za-z0-9_-]{1,20}$' then raise exception 'act · branch' using errcode = '22023'; end if;
+  perform pg_advisory_xact_lock(hashtext('chat_ai:' || p_branch));   -- 같은 지점 동시 요청은 줄 세움(넘지 않게)
+  if (select count(*) from private.chat_ai_calls where branch_id = p_branch and at >= day0) >= private.chat_cfg_n('ai_day', 2000) then
+    return jsonb_build_object('ok', false, 'code', 'limit', 'id', null);
+  end if;
+  if p_uid is not null and (
+       (select count(*) from private.chat_ai_calls where uid = p_uid and at > now() - interval '1 minute') >= private.chat_cfg_n('ai_per_min', 20)
+    or (select count(*) from private.chat_ai_calls where uid = p_uid and at > now() - interval '1 hour') >= private.chat_cfg_n('ai_per_hour', 200)) then
+    return jsonb_build_object('ok', false, 'code', 'rate_user', 'id', null);
+  end if;
+  insert into private.chat_ai_calls (branch_id, msg_id, act, uid, ok) values (p_branch, p_msg, p_act, p_uid, null) returning id into i;
+  return jsonb_build_object('ok', true, 'code', null, 'id', i);
+end $f$;
+create or replace function public.chat_ai_done(p_id bigint, p_model text, p_in int, p_out int, p_ok boolean, p_code text default null)
+returns boolean language plpgsql security definer set search_path = '' as $f$
+begin
+  update private.chat_ai_calls set model = left(p_model, 60), tok_in = greatest(coalesce(p_in, 0), 0), tok_out = greatest(coalesce(p_out, 0), 0),
+         ok = coalesce(p_ok, false), code = left(p_code, 20)
+   where id = p_id and ok is null;
+  return found;
+end $f$;
+revoke execute on function public.chat_ai_take(text, uuid, text, bigint), public.chat_ai_done(bigint, text, int, int, boolean, text) from public, anon, authenticated;
+grant execute on function public.chat_ai_take(text, uuid, text, bigint), public.chat_ai_done(bigint, text, int, int, boolean, text) to service_role;
 
 -- 8) 1년 삭제에 AI 호출 기록 더함 · 1분 보내기 --------------------------------------------------
 create or replace function private.chat_purge()

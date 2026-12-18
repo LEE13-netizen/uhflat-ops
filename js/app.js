@@ -6212,14 +6212,29 @@
   async function saveNote(dept, text) {
     if (st.role !== dept) throw new Error(OPS.deptName(st.role) + " 역할은 " + OPS.deptName(dept) + " 비고를 고칠 수 없습니다.");
     const id = st.openRoomId;
-    const cur = Object.assign({}, st.notes[id] || {});
-    delete cur.id;
-    const a = actor(), now = Date.now();
+    const a = actor();
     const clean = OPS.mask(String(text || "").trim()).slice(0, 1000);
-    cur[dept] = { text: clean, by: a.name, uid: a.uid, at: now };
-    cur.roomId = id; cur.propertyId = OPS.CTX.propertyId; cur.updatedAt = now;
-    cur.hist = [{ dept, by: a.name, uid: a.uid, at: now, len: clean.length }].concat(cur.hist || []).slice(0, 20);
-    await Store.set(COL.roomNotes, id, cur);
+    // [2026-12-18 50명 동시 사용 점검 H1] 전에는 화면 사본을 통째로 덮어써(Store.set), 다른 부서가 0.1초 차이로 저장한 비고 · 이력이 사라졌다.
+    //   이제 내 부서 칸 · updatedAt · hist만 보내고, "내가 본 updatedAt이 그대로일 때만" 합친다(서버 ops_merge_if, 0012).
+    //   어긋나면 서버 값을 다시 읽어 그 위에 이력을 덧붙여 다시 보낸다 — 두 사람 비고 · 이력 줄이 모두 남는다. DB 변경 없음(0057 부서 칸 검사 그대로)
+    const patchOf = (base, now) => ({ [dept]: { text: clean, by: a.name, uid: a.uid, at: now }, roomId: id, propertyId: OPS.CTX.propertyId, updatedAt: now,
+      hist: [{ dept, by: a.name, uid: a.uid, at: now, len: clean.length }].concat((base && base.hist) || []).slice(0, 20) });
+    const keep = (base, p) => { const doc = Object.assign({}, base || {}, p); delete doc.id; st.notes[id] = doc; };
+    if (Store.mergeIf) {
+      let base = st.notes[id] || null;
+      for (let i = 0; i < 4; i++) {
+        const p = patchOf(base, Date.now());
+        let ok;
+        try { ok = await Store.mergeIf(COL.roomNotes, id, p, { updatedAt: base && base.updatedAt != null ? base.updatedAt : null }); }
+        catch (e) { if (!/PGRST202|ops_merge_if|Could not find the function/i.test(String(e && (e.code || "") + " " + (e.message || "")))) throw e; break; }
+        if (ok) { keep(base, p); return; }
+        base = await Store.get(COL.roomNotes, id);   // 그사이 다른 사람이 저장함 → 서버 값 위에 다시
+      }
+      if (Store.merge) { const fresh = await Store.get(COL.roomNotes, id), p = patchOf(fresh, Date.now()); await Store.merge(COL.roomNotes, id, p); keep(fresh, p); return; }
+    }
+    const cur = Object.assign({}, st.notes[id] || {}), p = patchOf(cur, Date.now());
+    delete cur.id;
+    await Store.set(COL.roomNotes, id, Object.assign(cur, p));
     st.notes[id] = cur;
   }
 

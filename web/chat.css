@@ -102,3 +102,14 @@ body.cc-on #view{grid-area:view;min-width:0}
 .fpw.cc .ccbdg{position:absolute;bottom:calc(100% - 4px);right:-6px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--hot-line);color:#fff;font:700 10px/16px var(--font-num);text-align:center;box-shadow:0 0 0 2px var(--card);pointer-events:none}
 .fpw.cc .opsr.quiet{opacity:.7}
 .fpw.cc .fpc.ops{overflow:visible}
+/* 해석 미리보기 · 결과 줄(2차-나) */
+.chprev{position:absolute;left:14px;right:70px;bottom:100%;pointer-events:none}
+.chpv{display:inline-block;margin-bottom:4px;padding:3px 10px;border-radius:8px;background:var(--fill);font:600 12px var(--font-ui);color:var(--ink)}
+.chpv.need{color:var(--warn,#90672A)}
+.chres{margin-top:6px;padding:4px 8px;border-left:3px solid var(--line);font-size:13px;color:var(--muted)}
+.chres b{font-weight:700;color:var(--ink)}
+.chres.s-doing{border-left-color:var(--warn-line,#B98536)}
+.chres.s-done{border-left-color:var(--ok,#27845A)}.chres.s-done b{color:var(--ok,#257C55)}
+.chres.s-cancel,.chres.s-fail{border-left-color:var(--hot-line)}
+.chres.need{border-left-color:var(--warn-line,#B98536);color:var(--warn,#90672A)}
+.chmsg.me .bub .chres{color:inherit;opacity:.9}

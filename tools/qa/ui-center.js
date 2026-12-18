@@ -26,6 +26,8 @@ async function boot(b, auth, opt) {
         maybeSingle() { return run().then(x => ({ data: x.data[0] || null, error: x.error })); }, then(res, rej) { return run().then(res, rej); } };
       const run = async () => {
         if (opt.missing && tbl === 'chat_msgs') return { data: null, error: { code: 'PGRST205', message: "Could not find the table 'public.chat_msgs'" } };
+        if (tbl === 'ops_docs') return { data: [{ data: JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}').main || {} }], error: null };   // 해석 재료(객실 목록)
+        if (tbl === 'chat_dict') return { data: [], error: null };
         if (tbl === 'chat_reads') return { data: [{ last_id: opt.read || 0 }].filter(() => st.f.length), error: null };
         if (tbl === 'profiles') return { data: [{ user_id: 'u-me', name: '시험' }, { user_id: 'u-hkh', name: '시험키핑장', title: '부서장' }, { user_id: 'u-fo1', name: '시험프론트' }], error: null };
         let L = window.__rows.filter(r => st.f.every(f => f(r))).sort((a, b) => st.ord ? a.id - b.id : b.id - a.id);
@@ -42,10 +44,13 @@ async function boot(b, auth, opt) {
           const dup = window.__rows.find(r => r.client_id === args.p_client_id);
           if (dup) return { data: { id: dup.id, dup: true }, error: null };
           const id = Math.max(...window.__rows.map(r => r.id)) + 1;
-          window.__rows.push({ id, at: new Date().toISOString(), uid: OPS.Auth.uid, name: OPS.Auth.name, dept: OPS.Auth.dept, kind: 'user', body: args.p_body.trim(), rooms: [], bld: 'common', mention_uids: args.p_mentions || [], mention_depts: [], client_id: args.p_client_id, lang: null, tr: null, parse: null, photos: [], deleted_at: null });
+          window.__rows.push({ id, at: new Date().toISOString(), uid: OPS.Auth.uid, name: OPS.Auth.name, dept: OPS.Auth.dept, kind: 'user', body: args.p_body.trim(), rooms: [], bld: 'common', mention_uids: args.p_mentions || [], mention_depts: [], client_id: args.p_client_id, lang: null, tr: null, parse: args.p_parse || null, photos: [], deleted_at: null, ref_col: null, ref_id: null });
           return { data: { id, dup: false }, error: null };
         }
         if (fn === 'chat_read') return { data: args.p_last, error: null };
+        if (fn === 'chat_parse_edit') { const r = window.__rows.find(x => x.id === args.p_id); r.parse = args.p_parse; return { data: { id: r.id }, error: null }; }
+        if (fn === 'chat_link') { const r = window.__rows.find(x => x.id === args.p_id); r.ref_col = args.p_col; r.ref_id = args.p_ref; return { data: { id: r.id }, error: null }; }
+        if (fn === 'chat_ref_status') return { data: window.__rows.filter(r => args.p_ids.includes(r.id) && r.ref_id).map(r => ({ id: r.id, col: r.ref_col, ref: r.ref_id, state: (window.__state || {})[r.ref_id] || 'open', gone: false })), error: null };
         if (fn === 'chat_delete') { const r = window.__rows.find(x => x.id === args.p_id); r.body = ''; r.deleted_at = new Date().toISOString(); return { data: { id: r.id }, error: null }; }
         return { data: null, error: { code: 'x', message: 'no' } };
       },
@@ -101,6 +106,27 @@ async function boot(b, auth, opt) {
       await page.evaluate(() => { const b = document.querySelector('[data-chopen]'); if (b) b.click(); }); await page.waitForTimeout(500);
       const back = await page.evaluate(() => ({ on: document.body.classList.contains('cc-on'), v: (document.getElementById('chatIn') || {}).value }));
       rec('⑤ [업무 대화] 단추 = 커맨드 센터로 · 쓰던 글 그대로', back.on && back.v === '쓰는 중인 글', JSON.stringify(back));
+      // ⑦ 해석 → 기록(2차-나): 미리보기 → 보내기 → 불출 기록 + 연결 → 결과 줄 접수 → 다른 곳에서 끝내면 ✓ 완료
+      { const rid = await page.evaluate(() => { const K = Object.keys((JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}').main || {}).rooms || {}); return K.find(k => /^main-/.test(k) && !K.includes('annex-' + k.split('-')[1])); });   // 본관에만 있는 호수(두 동에 같은 호수면 해석이 동을 묻는다 — 아래 따로)
+        const no = rid.split('-')[1];
+        await page.fill('#chatIn', ''); await page.type('#chatIn', no + ' 생수 3병 부탁해요'); await page.waitForTimeout(200);
+        const pv = await page.evaluate(() => document.getElementById('chatPrev').textContent);
+        rec('⑦ 보내기 전 미리보기 = 「→ 불출 · 본관 호수 · 생수 3」', new RegExp('→ 불출 · 본관 ' + no + ' · 생수 3').test(pv), pv);
+        await page.click('#chatSend'); await page.waitForTimeout(900);
+        const sent = await page.evaluate(() => window.__calls.filter(c => c[0] === 'chat_send').slice(-1)[0][1]);
+        const link = await page.evaluate(() => window.__calls.filter(c => c[0] === 'chat_link').slice(-1)[0]);
+        const deliv = await page.evaluate(rid => Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')).filter(d => d.roomId === rid).length, rid);
+        rec('⑦ 보내면 해석이 실리고(kind deliv) · 불출 기록 1건 · 글에 연결(chat_link)', sent.p_parse && sent.p_parse.kind === 'deliv' && deliv >= 1 && link && link[1].p_col === 'deliveries', JSON.stringify({ p: sent.p_parse && sent.p_parse.kind, deliv, link: link && link[1].p_col }));
+        const r1 = await page.evaluate(() => { const L = [...document.querySelectorAll('#chatPane .chres')]; return L.length ? L[L.length - 1].textContent : ''; });
+        await page.evaluate(() => { const r = window.__rows[window.__rows.length - 1]; window.__state = { [r.ref_id]: 'done' }; return OPS.Chat.refresh(); }); await page.waitForTimeout(300);
+        const r2 = await page.evaluate(() => { const L = [...document.querySelectorAll('#chatPane .chres')]; return L.length ? L[L.length - 1].textContent : ''; });
+        rec('⑦ 결과 줄: 접수 → 다른 곳에서 끝내면 ✓ 완료(양방향 ✓ 화면 쪽)', /접수/.test(r1) && /✓ 완료/.test(r2), r1 + ' → ' + r2); }
+      // ⑦-2 두 동에 같은 호수: 미리보기 "본관 · 신관" → 보낸 뒤 결과 줄 [본관 n | 신관 n] 1번 → 그 동 불출 · 연결
+      { const no = await page.evaluate(() => { const K = Object.keys((JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}').main || {}).rooms || {}); const k = K.find(k => /^main-/.test(k) && K.includes('annex-' + k.split('-')[1])); return k && k.split('-')[1]; });
+        if (no) { await page.fill('#chatIn', ''); await page.type('#chatIn', no + ' 생수 2병'); await page.waitForTimeout(150); await page.click('#chatSend'); await page.waitForTimeout(800);
+          const btn = page.locator(`#chatPane [data-chbld$="|annex"]`).last(); const has = await btn.count(); if (has) { await btn.click(); await page.waitForTimeout(900); }
+          const L = await page.evaluate(no => ({ link: window.__calls.filter(c => c[0] === 'chat_link').slice(-1)[0][1], edit: window.__calls.filter(c => c[0] === 'chat_parse_edit').length, d: Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')).filter(d => d.roomId === 'annex-' + no).length }), no);
+          rec('⑦-2 두 동 같은 호수 → [신관 n] 1번 → 신관 불출 · 연결', has === 1 && L.edit >= 1 && L.d >= 1 && L.link.p_col === 'deliveries', JSON.stringify(L)); } }
       rec('오류 없음', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
       await ctx.close(); }
     { const { ctx, page, log } = await boot(b, { dept: 'FO' }, { mobile: true });

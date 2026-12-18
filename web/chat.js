@@ -141,6 +141,7 @@
         if (row) put([row]);
       }
       if (data && data.id > S.lastRead) { S.lastRead = Math.max(S.lastRead, data.id); }
+      if (!(made && made.parse && made.parse.kind && made.parse.kind !== "none" && made.parse.kind !== "chat")) await doneByText(body).catch(() => {});
       if (made && made.made && data && data.id != null) { const row = await (CD() ? CD().one(data.id) : null); if (row) put([row]); refreshRefs(); }
       paint(true); markRead();
     } catch (e) {
@@ -202,7 +203,44 @@
     if (!m.ref_id && p.need === "bld" && m.uid === me() && personal() && p.room) return `<div class="chres need">→ ${KN[p.kind]} · ${esc(p.room)}호는 어느 동? <span class="chbld">${["main", "annex"].map(b => `<button type="button" class="btn sm" data-chbld="${m.id}|${b}">${BN[b]} ${esc(p.room)}</button>`).join("")}</span></div>`;   // 두 동 같은 호수 → 1번 고르면 기록으로
     if (!m.ref_id) return p.need ? `<div class="chres need">→ ${KN[p.kind]} · ${esc(NEED[p.need] || "확인 필요")}</div>` : "";
     const r = S.ref.get(m.id), st = r ? (r.gone ? "cancel" : r.state) : "open";
-    return `<div class="chres s-${esc(st)}">→ ${KN[p.kind]} · ${esc(roomTxt(p))}${itemTxt(p) ? " · " + esc(itemTxt(p)) : ""} · <b>${esc(ST[st] || st)}</b></div>`;
+    const can = (st === "open" || st === "doing") && canDone(m.ref_col);
+    return `<div class="chres s-${esc(st)}">→ ${KN[p.kind]} · ${esc(roomTxt(p))}${itemTxt(p) ? " · " + esc(itemTxt(p)) : ""} · <b>${esc(ST[st] || st)}</b>${can ? ` <button type="button" class="btn sm chdone" data-chdone="${m.id}">${m.ref_col === "lostFound" ? "받았음" : "완료"}</button>` : ""}</div>`;
+  }
+  // 채팅 쪽에서 끝내기(296 = 가): 결과 줄 [완료] 또는 "1713 완료"(그 방에 열린 일이 하나일 때). 저장은 지금 함수 그대로 → 작업대 · 현황판에도 같은 기록
+  //   누가 끝낼 수 있나 = 지금 화면 규칙 그대로: 불출 = 키핑 · 관리, 시설 업무 = 그 업무의 다음 단계가 '완료'인 부서(OPS.Core.actions), 분실물 [받았음] = 프론트 · 관리. 서버 규칙이 다시 막는다
+  const actor = () => { const a = A(); return a ? { name: a.name || "", uid: a.uid || "", role: a.owner ? (a.dept || "FO") : a.dept } : null; };
+  function canDone(col) {
+    const a = A(); if (!a || a.kind !== "personal") return false;
+    const d = a.owner ? "MG" : a.dept;
+    return col === "deliveries" ? d === "HK" || d === "MG" : col === "lostFound" ? d === "FO" || d === "MG" : col === "tasks";
+  }
+  async function finish(id) {
+    const m = S.msgs.get(+id); if (!m || !m.ref_id || !OPS.Store) return;
+    const doc = await OPS.Store.get(m.ref_col, m.ref_id); if (!doc) throw new Error("기록을 찾지 못했습니다");
+    const me = actor(), d = Object.assign({ id: m.ref_id }, doc);
+    if (m.ref_col === "deliveries") await OPS.Desk.done(d, me);
+    else if (m.ref_col === "lostFound") await OPS.Desk.seenLost(d, me);
+    else if (m.ref_col === "tasks") {
+      const to = (OPS.Core.actions(d, me.role) || []).map(x => x.to).find(x => x === "완료" || x === "완료 대기");
+      if (!to) throw new Error("이 업무는 지금 화면에서 끝낼 수 없습니다(담당 부서가 끝냅니다)");
+      let cur = d; if (cur.status !== "진행 중" && to !== "완료") cur = await OPS.Core.move(cur, "진행 중", me) || cur;
+      await OPS.Core.move(Object.assign({ id: m.ref_id }, await OPS.Store.get("tasks", m.ref_id)), to, me);
+    }
+    S.ref.set(m.id, Object.assign({}, S.ref.get(m.id) || {}, { id: m.id, state: "done" }));
+    S.msg = "✓ " + (KN[m.parse && m.parse.kind] || "") + " " + (m.parse && m.parse.room || "") + " 완료 — 작업대 · 현황판에도 같은 기록";
+  }
+  async function doneClick(id, btn) {
+    if (btn) btn.disabled = true;
+    try { await finish(id); } catch (e) { S.msg = e && e.message && /[가-힣]/.test(e.message) ? e.message : "끝내지 못했습니다. 다시 눌러 주세요."; if (btn) btn.disabled = false; }
+    paint(); refreshRefs();
+  }
+  // "1713 완료" · "1713호 완료" — 그 방에 내가 끝낼 수 있는 열린 일이 하나면 바로, 둘 이상이면 결과 줄 [완료]로 고르게
+  async function doneByText(body) {
+    const x = String(body || "").trim().match(/^(\d{3,4})\s*호?\s*(완료|끝|done)\s*!?$/i); if (!x) return false;
+    const L = S.order.map(i => S.msgs.get(i)).filter(m => m && m.ref_id && m.parse && m.parse.room === x[1] && canDone(m.ref_col) && ["open", "doing"].includes((S.ref.get(m.id) || { state: "open" }).state));
+    if (L.length === 1) { try { await finish(L[0].id); } catch (e) { S.msg = e.message; } return true; }
+    if (L.length > 1) { S.msg = x[1] + "호에 열린 일이 " + L.length + "개입니다 — 끝낼 일의 결과 줄에서 [완료]를 눌러 주세요"; return true; }
+    return false;
   }
   async function pickBld(v, btn) {
     const D = CD(); if (!D) return;
@@ -364,6 +402,7 @@
       const pos = i.selectionStart, v = i.value, b = v.slice(0, pos).replace(/@([^\s@]{0,10})$/, "@" + p.name + " ");
       i.value = b + v.slice(pos); i.setSelectionRange(b.length, b.length); i.focus(); S.mentions.add(p.user_id); $("chatPick").hidden = true; grow(i); return;
     }
+    const dn = t.closest("[data-chdone]"); if (dn) { e.stopPropagation(); doneClick(dn.dataset.chdone, dn); return; }
     const bl = t.closest("[data-chbld]"); if (bl) { e.stopPropagation(); pickBld(bl.dataset.chbld, bl); return; }
     const s = t.closest("[data-chsel]"); if (s) { const id = +s.dataset.chsel; S.sel = S.sel === id ? null : id; S.msg = ""; paint(); return; }
   });

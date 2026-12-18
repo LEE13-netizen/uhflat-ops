@@ -50,7 +50,7 @@ async function boot(b, auth, opt) {
         if (fn === 'chat_read') return { data: args.p_last, error: null };
         if (fn === 'chat_parse_edit') { const r = window.__rows.find(x => x.id === args.p_id); r.parse = args.p_parse; return { data: { id: r.id }, error: null }; }
         if (fn === 'chat_link') { const r = window.__rows.find(x => x.id === args.p_id); r.ref_col = args.p_col; r.ref_id = args.p_ref; return { data: { id: r.id }, error: null }; }
-        if (fn === 'chat_ref_status') return { data: window.__rows.filter(r => args.p_ids.includes(r.id) && r.ref_id).map(r => ({ id: r.id, col: r.ref_col, ref: r.ref_id, state: (window.__state || {})[r.ref_id] || 'open', gone: false })), error: null };
+        if (fn === 'chat_ref_status') return { data: window.__rows.filter(r => args.p_ids.includes(r.id) && r.ref_id).map(r => ({ id: r.id, col: r.ref_col, ref: r.ref_id, state: (window.__state || {})[r.ref_id] || (() => { const d = JSON.parse(localStorage.getItem('opsFrame:v1:' + r.ref_col) || '{}')[r.ref_id] || {}; return r.ref_col === 'lostFound' ? (d.seen ? 'done' : 'open') : r.ref_col === 'deliveries' ? (d.done ? 'done' : d.go ? 'doing' : 'open') : /완료/.test(d.status || '') ? 'done' : 'open'; })(), gone: false })), error: null };   // 기록 상태 = 이 기기 저장소(서버 0076과 같은 판정)
         if (fn === 'chat_delete') { const r = window.__rows.find(x => x.id === args.p_id); r.body = ''; r.deleted_at = new Date().toISOString(); return { data: { id: r.id }, error: null }; }
         return { data: null, error: { code: 'x', message: 'no' } };
       },
@@ -127,6 +127,18 @@ async function boot(b, auth, opt) {
           const btn = page.locator(`#chatPane [data-chbld$="|annex"]`).last(); const has = await btn.count(); if (has) { await btn.click(); await page.waitForTimeout(900); }
           const L = await page.evaluate(no => ({ link: window.__calls.filter(c => c[0] === 'chat_link').slice(-1)[0][1], edit: window.__calls.filter(c => c[0] === 'chat_parse_edit').length, d: Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')).filter(d => d.roomId === 'annex-' + no).length }), no);
           rec('⑦-2 두 동 같은 호수 → [신관 n] 1번 → 신관 불출 · 연결', has === 1 && L.edit >= 1 && L.d >= 1 && L.link.p_col === 'deliveries', JSON.stringify(L)); } }
+      // ⑧ 채팅 쪽에서 끝내기(296): 분실물 결과 줄 [받았음](프론트) · "호수 완료"(그 방 열린 일이 하나일 때) → 같은 기록에 받음 · 결과 줄 ✓
+      { const R2 = await page.evaluate(() => { const K = Object.keys((JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}').main || {}).rooms || {}); return K.filter(k => /^main-/.test(k) && !K.includes('annex-' + k.split('-')[1])).slice(1, 3).map(k => k.split('-')[1]); });
+        const seen = no => page.evaluate(no => Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:lostFound') || '{}')).filter(d => d.roomId === 'main-' + no && d.seen).length, no);
+        const say = async t => { await page.fill('#chatIn', ''); await page.type('#chatIn', t); await page.click('#chatSend'); await page.waitForTimeout(900); };
+        await say(R2[0] + ' 지갑 두고 갔어요');
+        const b1 = page.locator('#chatPane [data-chdone]').last(); const has = await b1.count(); const lab = has ? await b1.textContent() : '';
+        if (has) { await b1.click(); await page.waitForTimeout(700); }
+        const s1 = await seen(R2[0]), line1 = await page.evaluate(() => { const L = [...document.querySelectorAll('#chatPane .chres')]; return L.length ? L[L.length - 1].textContent : ''; });
+        rec('⑧ 분실물 결과 줄 [받았음] 1번 → 분실물 받음 기록 · 결과 줄 ✓ 완료', has === 1 && /받았음/.test(lab) && s1 === 1 && /✓ 완료/.test(line1), JSON.stringify({ lab, s1, line1 }));
+        await say(R2[1] + ' 지갑 두고 갔어요'); await say(R2[1] + ' 완료');
+        const s2 = await seen(R2[1]), msg = await page.evaluate(() => document.getElementById('chatMsg').textContent);
+        rec('⑧ "호수 완료" = 그 방 열린 일 하나 → 끝냄 · 안내 한 줄', s2 === 1 && new RegExp(R2[1] + ' 완료').test(msg), JSON.stringify({ s2, msg })); }
       rec('오류 없음', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
       await ctx.close(); }
     { const { ctx, page, log } = await boot(b, { dept: 'FO' }, { mobile: true });

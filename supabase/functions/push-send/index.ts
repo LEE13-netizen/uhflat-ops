@@ -1,7 +1,7 @@
 // 서버 함수 push-send — 웹 푸시 보내기(DB 규칙 0035 · 설계 docs/업무채팅-웹푸시-설계메모.md 8장)
 //   act "key"  (로그인한 직원) → 화면이 구독할 때 쓸 VAPID 공개 키. 키가 아직 없으면 여기서 만들어 Vault 'push_vapid'에 넣는다(키가 채팅 · 저장소에 안 나옴)
 //   act "test" (로그인한 직원) → 그 직원의 켜진 기기 모두에 "알림 시험" 1건
-//   act "send" (service_role만 — 다음 채팅 DB 규칙 0074의 트리거 · 다른 서버 함수) → uids의 켜진 기기에 1건씩
+//   act "send" (서버만 — service_role 키, 또는 채팅 DB 규칙 0075 트리거의 x-ops-secret 머리 + 공개 anon 키) → uids의 켜진 기기에 1건씩
 //   기록: push_log(누구 · 기기 · 종류 · 제목 80자 · 결과 · 연 시각). 알림 본문 · 구독 주소 · 키는 기록(console)에 남기지 않는다.
 //   비밀(선택): VAPID_PRIVATE_JWK(JSON) — 있으면 Vault보다 먼저. VAPID_SUBJECT — 없으면 운영 사이트 주소.
 //   배포: verify_jwt 켬(로그인 토큰 또는 service_role 키).
@@ -55,7 +55,11 @@ Deno.serve(async (req) => {
   const admin = adminClient();
   try {
     if (b.act === "send") {
-      if (token !== Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")) return json(403, { error: "서버만 부를 수 있습니다." });
+      // 서버만: ① service_role 키 또는 ② DB 트리거(채팅 0075, pg_net)가 보내는 x-ops-secret — Vault 'chat_fn_secret'과 같은지 DB 함수 chat_fn_secret_ok가 판정(사람이 키를 옮기지 않음, 「업무 채팅 B」와 맞춘 약속)
+      let ok = token === Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+      const sec = req.headers.get("x-ops-secret");
+      if (!ok && sec && sec.length >= 16 && sec.length <= 200) { const r = await admin.rpc("chat_fn_secret_ok", { p_secret: sec }); ok = !r.error && r.data === true; }
+      if (!ok) return json(403, { error: "서버만 부를 수 있습니다." });
       const uids = Array.isArray(b.uids) ? (b.uids as unknown[]).map(String).filter(x => /^[0-9a-f-]{36}$/.test(x)).slice(0, 200) : [];
       const kind = String(b.kind || ""), ref = b.ref == null ? null : String(b.ref), url = String(b.url || "");
       if (!uids.length || !KIND_RE.test(kind) || (ref && !REF_RE.test(ref)) || !URL_RE.test(url)) return json(400, { error: "보낼 내용이 맞지 않습니다." });

@@ -4708,7 +4708,9 @@ function stMemoToks_(mac, text) {
   re = /[0-9A-Za-z]+/g; while ((m = re.exec(s))) if (m[0].length >= 3) add('K', stNorm_(m[0]));
   re = /\d{6,}/g; while ((m = re.exec(s))) add('D', m[0]);
   s.split('\n').forEach(function (l) { var t = l.trim(); if (t.charAt(0) === '#') t = t.slice(1); if (t && t.length <= 20) add('L', t); });
-  var dg = s.replace(/\D/g, ''); for (var i = 0; i + 8 <= dg.length; i++) add('P', dg.slice(i, i + 8));
+  // 전화 끝 8자리(엔진: 메모 숫자를 모두 이어 붙인 글에 플랫폼 전화 끝 8자리가 들어 있나). 전화번호는 숫자 덩어리 끝에서 끝나므로
+  //   이어 붙인 숫자에서 "덩어리가 끝나는 자리"로 끝나는 8자리만 만든다(2026-12-18 — 모든 자리로 만들면 요금 · 금액 줄 때문에 묶음이 커짐)
+  var dg = '', rn = /\d+/g; while ((m = rn.exec(s))) { dg += m[0]; if (dg.length >= 8) add('P', dg.slice(-8)); }
   (s.match(/0\d{1,3}[-\s.]?\d{3,4}[-\s.]?\d{4}/g) || []).forEach(function (t) { var p = t.replace(/\D/g, ''); add('Q', p.slice(0, 7)); add('Q', p.slice(0, 8)); });
   s.toLowerCase().replace(/,/g, ' ').split(/[\s\/\-·_]+/).forEach(function (t) { t = t.replace(/[^0-9a-z가-힣]/g, ''); if (t.length >= 2) add('W', t); });
   var runs = s.toLowerCase().split(/[^a-z가-힣]+/).filter(Boolean);

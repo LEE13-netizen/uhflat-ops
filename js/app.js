@@ -5895,6 +5895,11 @@
   //   윙스 대조: 파일을 이 기기 화면 안에서만 읽고(js/settle/sdb.js readWings) settle/db-recon.js compare로 맞춘다. 서버 저장 없음(결정 126 = 가),
   //   이 탭 sessionStorage에 방마다 맞음/다름 글(날짜 · 박수 · 호수 · 상태 · 플랫폼 — 성함 · 예약번호 없음)과 올린 시각만. 기준 = 예약표(Ops 10기 2026-12-18) → 다르면 "윙스 확인".
   const AR_WK = "opsArrWings:";
+  // 고칠 곳 문구(한 곳 — Ops 10기 2026-12-18, 대표 답 "윙스는 자동연동 … 객실 배정만 사람이 수기로 / 1. 예약표시트에 배정을한다 > 윙스에 객실 배정 마무리"):
+  //   예약의 존재 · 날짜 · 박수는 윙스가 자동이라 맞을 가능성이 높고, 객실 배정은 예약표가 먼저다. 칸마다 다른 문구, 모르는 칸은 other
+  const ARR_FIX = { wonly: "예약표에 아직 배정 안 됨 — 예약표에 적기", lonly: "윙스에 없는 예약 — 취소 · 오기 확인", date: "예약표 확인", room: "윙스 객실 배정 확인",
+    pre: "윙스 배정 전", other: "다름 — 예약표 · 윙스 중 맞는 쪽 확인" };
+  const ARR_FIELD = { "입실일": "date", "퇴실일": "date", "박수": "date", "호수": "room" };
   const arrWings = () => { try { const v = JSON.parse(sessionStorage.getItem(AR_WK + st.rdate) || "null"); return v && v.marks ? v : null; } catch (e) { return null; } };
   const arrAge = ms => { const m = Math.max(0, Math.floor((Date.now() - ms) / 60000)); return m < 1 ? "방금" : m < 60 ? m + "분 전" : Math.floor(m / 60) + "시간 " + (m % 60) + "분 전"; };
   function arrGuests() {
@@ -5919,7 +5924,9 @@
     const meta = [nights != null ? nights + "박" : "", g && g.platform ? g.platform : ""].filter(Boolean).join(" · ");
     const defect = K.sets["o-indefect"] && K.sets["o-indefect"].has(o.id);
     const rd = o.p === "due" ? ["퇴실 처리 전", "wait"] : defect ? ["시설 하자", "hot"] : o.bs.ready ? ["입실 가능", "ok"] : ["청소 · 인스펙 중", "wait"];
-    const wm = W && W.marks[o.id], wHtml = !W ? "" : wm && wm.ok ? `<span class="arr-w ok" title="윙스와 맞음">✓ 윙스</span>` : wm ? `<span class="arr-w no" title="${esc(wm.t)}">⚠ ${esc(wm.t)}</span>` : `<span class="arr-w un">윙스 확인 전</span>`;
+    const wm = W && W.marks[o.id], wHtml = !W ? "" : wm && wm.ok ? `<span class="arr-w ok" title="윙스와 맞음">✓ 윙스</span>`
+      : wm && wm.pre ? `<span class="arr-w un">${esc(ARR_FIX.pre)}</span>`
+      : wm ? `<span class="arr-w no"><b>⚠ ${esc(wm.fix)}</b>${wm.t ? `<small>${esc(wm.t)}</small>` : ""}</span>` : `<span class="arr-w un">윙스 확인 전</span>`;
     const ci = ciOf(o.id);
     const act = o.p === "in" ? `<span class="arr-ok">✓ 입실 <span data-noi18n>${esc(tAt(ci))}</span></span><button type="button" class="btn sm" data-cido="0" data-id="${esc(o.id)}">입실 취소</button>`
       : o.p === "noshow" ? `<span class="arr-ns">노쇼</span>`
@@ -5940,19 +5947,35 @@
     const todo = L.filter(o => !ARR_DONE.has(o.p)), done = L.filter(o => ARR_DONE.has(o.p));
     const r = st.resvSync, ok = r && r.last_ok_at ? Date.parse(r.last_ok_at) : 0;
     const rv = ok ? `예약표 <b>${arrAge(ok)}</b> 반영` : "예약표 반영 시각 모름";
-    const wv = W ? `윙스 <b data-noi18n>${esc(hm(W.at))}</b> 올림(${W.kind === "today" ? "금일입실" : "전체 고객 목록"}) · 다름 <b>${W.diff}</b>${W.wonly ? ` · 윙스에만 <b>${W.wonly}</b>` : ""}` : "윙스 대조 전";
+    const wv = W ? `윙스 <b data-noi18n>${esc(hm(W.at))}</b> 올림(${W.kind === "today" ? "금일입실" : "전체 고객 목록"}) · 다름 <b>${W.diff}</b>${W.unT && W.unT.length ? ` · 배정 안 된 오늘 입실 <b>${W.unT.length}</b>` : ""}` : "윙스 대조 전";
     const gErr = G && G.err ? `<p class="sub">${esc(G.err)} — 성함 · 박수 없이 객실만 보입니다.</p>` : "";
     return `<section class="card arrcard" aria-labelledby="arrH">
       <div class="arrh"><h3 id="arrH">오늘 입실 <b>${L.length}</b>실 · 남음 <b>${todo.length}</b></h3>
         <label class="btn sm arrup">윙스 파일 올리기<input type="file" id="arrWf" accept=".xlsx,.xls" hidden></label></div>
       <p class="sub arrsync" role="status">${rv} · ${wv}</p>
       <p class="sub arrhint">손님이 오면 [입실] → 판에 "투숙 중". 결제 · 신분증은 윙스에서. 윙스 파일 = 금일입실 보고서 · 전체 고객 목록 둘 다 됩니다(파일은 이 화면에서만 읽고 저장하지 않음).</p>
+      ${W && W.unT && W.unT.length ? `<div class="arrun" role="alert"><b>배정 안 된 오늘 입실 ${W.unT.length}건</b> — 윙스에는 있고 예약표에 없음 → ${esc(ARR_FIX.wonly)}<p class="sub" data-noi18n>${esc(W.unT.join(", "))}</p></div>` : ""}
       ${gErr}
       <div class="arrlist" role="list">${todo.length ? todo.map(o => arrRow(o, K, G, W)).join("") : `<p class="sub">남은 입실이 없습니다.</p>`}</div>
       ${done.length ? `<details class="arrdone"><summary>처리함 ${done.length}</summary><div class="arrlist" role="list">${done.map(o => arrRow(o, K, G, W)).join("")}</div></details>` : ""}
-      ${W && W.wonlyT && W.wonlyT.length ? `<details class="arrwonly"><summary>윙스에만 있는 예약 ${W.wonlyT.length}건 — 예약표 확인</summary><p class="sub" data-noi18n>${esc(W.wonlyT.join(", "))}</p></details>` : ""}
+      ${W && W.wonlyT && W.wonlyT.length ? `<details class="arrwonly"><summary>윙스에만 있는 다른 날 예약 ${W.wonlyT.length}건 — ${esc(ARR_FIX.wonly)}</summary><p class="sub" data-noi18n>${esc(W.wonlyT.join(", "))}</p></details>` : ""}
       <div class="arrmiss"><button type="button" class="btn sm" data-arrmiss="1">목록에 없는 손님</button></div>
     </section>`;
+  }
+  // 윙스 객실번호가 빈 줄(사람이 윙스에 객실 배정을 옮기기 전) — readWings는 이 줄을 버리므로 따로 읽는다. 예약번호 · 입실일 · 퇴실일만(성함 · 금액 · 전화 안 읽음)
+  function arrWingsNoRoom(wb, SDB) {
+    const X = window.XLSX, ws = wb.Sheets[wb.SheetNames[0]], aoa = X.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null });
+    const H = { res: ["예약번호", "Rsvn No"], room: ["객실번호", "Room No"], ci: ["입실일자", "Arr Date"], co: ["퇴실일자", "Dep Date"] };
+    const t = v => (v == null ? "" : String(v)).trim();
+    const iso = v => typeof v === "number" && v > 2e4 && v < 8e4 ? SDB.isoOfSerial(v) : (m => m ? `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}` : null)(t(v).match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})/));
+    for (let i = 0; i < Math.min(aoa.length, 15); i++) {
+      const r = (aoa[i] || []).map(t), c = k => r.findIndex(x => H[k].includes(x));
+      if (c("res") < 0 || c("room") < 0 || c("ci") < 0) continue;
+      const C = { res: c("res"), room: c("room"), ci: c("ci"), co: c("co") };
+      return aoa.slice(i + 1).map(x => x || []).filter(x => t(x[C.res]) && !t(x[C.room]).replace(/\D/g, ""))
+        .map(x => ({ resNo: t(x[C.res]), ci: iso(x[C.ci]), co: iso(x[C.co]) })).filter(w => w.ci && w.co);
+    }
+    return [];
   }
   // 윙스 파일 → 오늘 입실 · 오늘 묵는 줄만 대조. 기준 = 예약표(OPS 목록 = 예약표 연동, 결정 239)
   async function arrWingsLoad(f) {
@@ -5964,27 +5987,38 @@
       const rd = SDB.readWings(wb);
       if (rd.error) { flash(rd.error); return; }
       const live = (ci, co) => ci === T || (ci < T && co > T);
-      const Wf = rd.rows.filter(w => live(w.ci, w.co));
-      if (!Wf.length) { flash(`윙스 파일에 ${T.slice(5).replace("-", "/")} 입실 · 투숙 예약이 없습니다. 날짜를 확인해 주십시오.`); return; }
-      const kind = Wf.every(w => w.ci === T) ? "today" : "all";
+      const Wf = rd.rows.filter(w => live(w.ci, w.co)), pre = arrWingsNoRoom(wb, SDB).filter(w => live(w.ci, w.co));   // pre = 윙스 객실번호 빈칸(배정 전)
+      if (!Wf.length && !pre.length) { flash(`윙스 파일에 ${T.slice(5).replace("-", "/")} 입실 · 투숙 예약이 없습니다. 날짜를 확인해 주십시오.`); return; }
+      const kind = Wf.concat(pre).every(w => w.ci === T) ? "today" : "all";
       const day = (iso, n) => new Date(Date.parse(iso + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
-      let lo = Wf.map(w => w.ci).sort()[0]; const min = day(T, -62);
+      let lo = Wf.concat(pre).map(w => w.ci).sort()[0]; const min = day(T, -62);
       if (lo < min) lo = min;
       const Lr = [];
       for (let a = lo; a <= T;) { const b0 = day(a, 30), b = b0 < T ? b0 : T; const d = await OPS.Guest.reconNow(a, b); Lr.push(...d.rows); a = day(b, 1); }   // 서버는 한 번에 62일 · 5000줄 → 31일씩
       const Lf = Lr.filter(g => g.state !== "gone" && live(g.ci, g.out));
       const res = R.compare(Wf, Lf);
-      const marks = {}, bad = new Set();
+      const k4 = v => String(v || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(-4);
+      const preHit = l => pre.find(w => w.ci === l.ci && k4(w.resNo) && k4(w.resNo) === (l.resLast4 || k4(l.resKey)));
+      const marks = {}, bad = new Set(), unT = [];
+      const put = (id, fix, t) => { const m = marks[id]; marks[id] = m && m.fix ? { fix: m.fix === fix ? fix : ARR_FIX.other, t: [m.t, t].filter(Boolean).join(" / ") } : { fix, t }; };
       res.probs.forEach(p => {
-        const t = p.lines.map(x => x.f ? `${x.f} 예약표 ${x.s} · 윙스 ${x.w}` : `윙스에 없음`).join(" / ");
-        if (p.li >= 0) { const id = Lf[p.li].room; bad.add(p.li); marks[id] = { t: (marks[id] ? marks[id].t + " / " : "") + t }; }
+        if (p.li < 0) { if (p.ci === T) unT.push(p.room); return; }   // 윙스에만(예약표에 아직 배정 안 됨)
+        const l = Lf[p.li]; bad.add(p.li);
+        if (p.wi < 0) { if (preHit(l)) { marks[l.room] = { pre: 1 }; return; } put(l.room, ARR_FIX.lonly, ""); return; }
+        p.lines.forEach(x => put(l.room, ARR_FIX[ARR_FIELD[x.f]] || ARR_FIX.other, `${x.f} 예약표 ${x.s} · 윙스 ${x.w}`));
       });
-      Lf.forEach((g, i) => { if (!bad.has(i) && !marks[g.room] && g.state !== "noshow") marks[g.room] = { ok: 1 }; });
-      const wonlyT = res.probs.filter(p => p.li < 0).map(p => p.room + " " + R.md(p.ci));
-      const W = { at: Date.now(), kind, n: Wf.length, diff: res.probs.filter(p => p.li >= 0).length, wonly: wonlyT.length, wonlyT, marks };
+      Lf.forEach((g, i) => {
+        if (bad.has(i) || marks[g.room]) return;
+        if (res.from && g.ci >= res.from && g.ci <= res.to) { if (g.state !== "noshow") marks[g.room] = { ok: 1 }; }   // 짝 맞고 다른 칸 없음
+        else if (preHit(g)) marks[g.room] = { pre: 1 };   // 윙스 파일 입실일 범위 밖이지만 객실 배정 전 줄로 있음
+      });
+      // 객실 배정 전 윙스 줄이 예약표에도 없으면 = 배정 안 된 오늘 입실(호수 모름 → 예약번호 뒤 4자리로만 보임)
+      pre.filter(w => w.ci === T && !Lf.some(l => l.ci === w.ci && k4(w.resNo) && (l.resLast4 || k4(l.resKey)) === k4(w.resNo))).forEach(w => unT.push("호수 없음 · 예약번호 …" + k4(w.resNo)));
+      const wonlyT = res.probs.filter(p => p.li < 0 && p.ci !== T).map(p => p.room + " " + R.md(p.ci));
+      const W = { at: Date.now(), kind, n: Wf.length + pre.length, diff: Object.values(marks).filter(m => m.fix).length, unT, wonlyT, marks };
       try { sessionStorage.setItem(AR_WK + T, JSON.stringify(W)); } catch (e) {}
-      if (OPS.Audit) OPS.Audit.note("wings_check", { kind: "arrivals-" + kind, rows: Wf.length, n: res.probs.length });
-      flash(`윙스 대조 끝 — 다름 ${W.diff}건${W.wonly ? ` · 윙스에만 ${W.wonly}건` : ""}${W.diff || W.wonly ? " → ⚠ 줄을 윙스 · 예약표에서 확인하세요" : " · 모두 맞습니다"}`);
+      if (OPS.Audit) OPS.Audit.note("wings_check", { kind: "arrivals-" + kind, rows: W.n, n: W.diff + unT.length });
+      flash(`윙스 대조 끝 — ${unT.length ? `배정 안 된 오늘 입실 ${unT.length}건 · ` : ""}다름 ${W.diff}건${W.diff || unT.length ? " → ⚠ 줄의 문구대로 확인하세요" : " · 모두 맞습니다"}`);
       render();
     } catch (e) { flash("윙스 파일을 읽지 못했습니다: " + ((e && e.message) || e)); }
   }

@@ -14,7 +14,7 @@ const D = '2026-12-02', URL = 'http://127.0.0.1:8765/local.html';
 const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${String(note == null ? '' : note).replace(/\s+/g, ' ').slice(0, 300)}`); };
 const rooms = seed.roomDays[D].rooms, ids = Object.keys(rooms).filter(k => /^main-/.test(k)).sort();
 const INS = ids.filter(k => rooms[k].stay === '입실'), IN = INS[0], IN2 = INS[1], OI = ids.find(k => rooms[k].stay === '퇴실·입실'), ST = ids.find(k => rooms[k].stay === '연박');
-const FREE = Object.keys(seed.property.main.rooms).filter(k => /^main-/.test(k) && !rooms[k]).sort()[0];
+const FREES = Object.keys(seed.property.main.rooms).filter(k => /^main-/.test(k) && !rooms[k]).sort(), FREE = FREES[0], FREE2 = FREES[1];
 const no = id => id.split('-')[1];
 const FAKE = ([full, L]) => {
   const G = window.__g = { calls: [], notes: [] };
@@ -84,17 +84,23 @@ const LIST = [
     await p.evaluate(id => { const d = document.querySelector('.arrdone'); if (d) d.open = true; const b = document.querySelector(`.arrcard [data-cido="0"][data-id="${id}"]`); if (b) b.click(); }, IN); await p.waitForTimeout(800); await kick(p);
     const d2 = await svcDoc(p, IN); c = await card(p); const t2 = await tile(p, IN);
     rec('② [입실 취소] → ci 지움 · 줄이 다시 남은 입실로 · 판 "공실 · 입실 대기"', d2 && !d2.ci && rowOf(c, IN) && c.todo.some(r => r.btn.includes('1:' + IN)) && t2.w === '공실' && t2.tag === '입실 대기', JSON.stringify(t2));
-    // ③ 윙스 금일입실 보고서
-    await wingsFile(p, 'today', [{ res: 'ZZ0001', room: no(IN), name: '가짜오늘', ci: D, co: dplus(2), n: 2 }, IN2 && { res: 'ZZ0002', room: no(IN2), name: 'FAKE ALEX', ci: D, co: dplus(2), n: 2, partner: '부킹닷컴' }, { res: 'ZZ0009', room: no(FREE), name: '가짜윙스만', ci: D, co: dplus(1), n: 1 }].filter(Boolean));
-    c = await card(p); const w1 = rowOf(c, IN), w2 = IN2 && rowOf(c, IN2);
-    rec('③ 금일입실 보고서: 맞는 줄 ✓ · 박수 다른 줄 ⚠(예약표 3박 · 윙스 2박) · 윙스에 없는 오늘 입실 ⚠ · 윙스에만 1건', w1 && /✓ 윙스/.test(w1.w) && (!IN2 || (w2 && /⚠/.test(w2.w) && /박수 예약표 3박 · 윙스 2박/.test(w2.w))) && /윙스에만 있는 예약 1건/.test(c.wonly) && /금일입실/.test(c.sync) && c.sync.includes('다름 ' + ((IN2 ? 1 : 0) + (OI ? 1 : 0))) && (!OI || /⚠ 윙스에 없음/.test((rowOf(c, OI) || {}).w || '')), JSON.stringify({ w1: w1 && w1.w, w2: w2 && w2.w, wo: OI && (rowOf(c, OI) || {}).w, wonly: c.wonly, sync: c.sync }));
+    // ③ 윙스 금일입실 보고서(대표 답 12/18: 예약은 윙스 자동, 객실 배정은 예약표 먼저 → 칸마다 고칠 곳 문구)
+    await wingsFile(p, 'today', [{ res: 'ZZ0001', room: no(IN), name: '가짜오늘', ci: D, co: dplus(2), n: 2 },
+      IN2 && { res: 'ZZ0002', room: no(FREE2), name: 'FAKE ALEX', ci: D, co: dplus(3), n: 3, partner: '부킹닷컴' },   // 호수만 다름
+      OI && { res: 'ZZ0003', room: '', name: '가짜퇴입', ci: D, co: dplus(1), n: 1 },   // 윙스 객실 배정 전(빈칸)
+      { res: 'ZZ0009', room: no(FREE), name: '가짜윙스만', ci: D, co: dplus(1), n: 1 },   // 예약표에 아직 배정 안 됨
+      { res: 'ZZ0098', room: '', name: '가짜빈칸만', ci: D, co: dplus(1), n: 1 }].filter(Boolean));   // 배정 전 + 예약표에도 없음
+    c = await card(p); const w1 = rowOf(c, IN), w2 = IN2 && rowOf(c, IN2), wo = OI && rowOf(c, OI);
+    const un = await p.evaluate(() => (document.querySelector('.arrun') || {}).textContent || '');
+    rec('③ 맞는 줄 ✓ · 호수만 다름 → "윙스 객실 배정 확인" · 윙스 객실 빈칸 → "윙스 배정 전"(다름 아님)', w1 && /✓ 윙스/.test(w1.w) && (!IN2 || /⚠ 윙스 객실 배정 확인/.test(w2.w)) && (!OI || (wo.w === '윙스 배정 전')), JSON.stringify({ w1: w1 && w1.w, w2: w2 && w2.w, wo: wo && wo.w }));
+    rec('③ 맨 위 크게 "배정 안 된 오늘 입실 2건 — 예약표에 아직 배정 안 됨 — 예약표에 적기"(호수 없는 줄은 예약번호 뒤 4자리)', /배정 안 된 오늘 입실 2건/.test(un) && /예약표에 적기/.test(un) && /…0098/.test(un) && /금일입실/.test(c.sync), un.slice(0, 160) + ' | ' + c.sync);
     const ss = await p.evaluate(() => Object.keys(sessionStorage).filter(k => /^opsArrWings:/.test(k)).map(k => sessionStorage.getItem(k)).join(''));
     const notes = await p.evaluate(() => window.__g.notes);
-    rec('③ 저장: 이 탭 sessionStorage에 성함 · 예약번호 · 금액 · 전화 없음 · audit_note = 건수만', ss && !/가짜|FAKE|ZZ000|99000|0109999/.test(ss) && notes.some(([a, x]) => a === 'wings_check' && x.rows >= 2 && Object.keys(x).every(k => ['kind', 'rows', 'n'].includes(k))), ss.slice(0, 120) + ' | ' + JSON.stringify(notes));
-    // ④ 전체 고객 목록 모양
-    await wingsFile(p, 'all', [{ res: 'ZZ0001', room: no(IN), name: '가짜오늘', ci: D, co: dplus(2), n: 2 }, ST && { res: 'ZZ0004', room: no(ST), name: '가짜연박', ci: dplus(-1), co: dplus(1), n: 2 }, { res: 'ZZ0077', room: no(FREE), name: '지난손님', ci: dplus(-9), co: dplus(-7), n: 2 }].filter(Boolean));
-    c = await card(p);
-    rec('④ 전체 고객 목록 파일도 대조(지난 예약 줄은 빼고) · "전체 고객 목록"', c && /전체 고객 목록/.test(c.sync) && /✓ 윙스/.test((rowOf(c, IN) || {}).w || ''), c && c.sync);
+    rec('③ 저장: 이 탭 sessionStorage에 성함 · 전체 예약번호 · 금액 · 전화 없음 · audit_note = 건수만', ss && !/가짜|FAKE|ZZ000|99000|0109999/.test(ss) && notes.some(([a, x]) => a === 'wings_check' && x.rows >= 2 && Object.keys(x).every(k => ['kind', 'rows', 'n'].includes(k))), ss.slice(0, 120) + ' | ' + JSON.stringify(notes));
+    // ④ 전체 고객 목록 모양: 박수 다름 → "예약표 확인" · 윙스에 없는 오늘 입실 → "윙스에 없는 예약 — 취소 · 오기 확인" · 지난 예약은 빼고
+    await wingsFile(p, 'all', [{ res: 'ZZ0001', room: no(IN), name: '가짜오늘', ci: D, co: dplus(3), n: 3 }, ST && { res: 'ZZ0004', room: no(ST), name: '가짜연박', ci: dplus(-1), co: dplus(1), n: 2 }, IN2 && { res: 'ZZ0002', room: no(IN2), name: 'FAKE', ci: D, co: dplus(3), n: 3 }, { res: 'ZZ0077', room: no(FREE), name: '지난손님', ci: dplus(-9), co: dplus(-7), n: 2 }].filter(Boolean));
+    c = await card(p); const a1 = rowOf(c, IN), ao = OI && rowOf(c, OI);
+    rec('④ 전체 고객 목록: 박수 다름 → "예약표 확인"(박수 예약표 2박 · 윙스 3박) · 윙스에 없는 입실 → "윙스에 없는 예약 — 취소 · 오기 확인"', c && /전체 고객 목록/.test(c.sync) && /⚠ 예약표 확인/.test(a1.w) && /박수 예약표 2박 · 윙스 3박/.test(a1.w) && (!OI || /윙스에 없는 예약 — 취소 · 오기 확인/.test(ao.w)) && !(await p.$('.arrun')), JSON.stringify({ a1: a1 && a1.w, ao: ao && ao.w, sync: c && c.sync }));
     // ⑤ 목록에 없는 손님
     await p.evaluate(() => { const b = document.querySelector('.arrcard [data-arrmiss]'); if (b) b.click(); }); await p.waitForTimeout(500);
     const body = await p.evaluate(() => document.body.innerText.replace(/\s+/g, ' ')), n2 = await p.evaluate(() => window.__g.notes.filter(([a]) => a === 'arrival_missing'));

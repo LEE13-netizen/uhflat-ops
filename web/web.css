@@ -2554,3 +2554,6 @@ body:has(.viewsw) .hstrip .hs-go{display:none}
   .arr-r{grid-template-columns:auto 1fr auto;grid-template-areas:"no nm act" "mt rd act" "w w w"}
   .arr-no{grid-area:no}.arr-nm{grid-area:nm}.arr-mt{grid-area:mt}.arr-rd{grid-area:rd}.arr-w{grid-area:w}.arr-act{grid-area:act}
 }
+.arr-w small{display:block;font-weight:400;color:var(--muted)}
+.arrun{margin:8px 0;padding:10px 12px;border-radius:var(--r-ctl,10px);background:var(--hot-bg);border-left:4px solid var(--hot-line);color:var(--ink)}
+.arrun b{color:var(--hot)}.arrun .sub{margin:4px 0 0}

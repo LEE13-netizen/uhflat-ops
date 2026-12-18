@@ -239,6 +239,14 @@
     ["지난 청소 기록 읽는 중…", "Loading past cleaning records…"], ["지난 청소 기록을 읽지 못했습니다", "Could not load past cleaning records"],
     ["청소 끝 · 인스펙 대기", "Cleaned · to inspect"], ["점검 대기", "To inspect"],   /* 옛 기록 글자(결정 151 전에 저장된 청소 이력 "청소 끝·점검 대기")도 영어 화면에서 읽히게 남긴다 — 새 기록은 "인스펙 대기" */ ["열림 · ", "Open · "], ["· 예정 ", "· expected "],
     ["사진은 올린 사람 · 시설 · 부서장급만 볼 수 있습니다", "Only the sender, facilities and managers can view the photo"],
+    // 2026-12-18 업무 채팅(web/chat.js). 글 본문 · 이름은 data-noi18n으로 바꾸지 않는다
+    ["손님 연락처 · 카드 정보는 올리지 마세요. 보내면 지점 전체가 봅니다.", "Do not post guest phone numbers or card details. Everyone at this property sees what you send."],
+    ["공용 계정은 읽기만 합니다. 글은 개인 계정으로 보내 주세요.", "Shared accounts can only read. Please send from your personal account."],
+    ["아직 글이 없습니다. 아래 칸에 쓰고 [보내기]를 누르면 지점 전체가 봅니다.", "No messages yet. Type below and tap [Send] — everyone at this property will see it."],
+    ["이 거르기에 맞는 글이 없습니다. [전체]를 눌러 보세요.", "No messages match this filter. Tap [All]."],
+    ["지점 전체 방 · 글은 1년 보관", "Whole-property room · kept for 1 year"], ["예: 1713 생수 3병 부탁해요 · @이름으로 부르기", "e.g. 1713 water 3 bottles please · @name to call someone"],
+    ["업무 대화", "Work chat"], ["이전 글 더 보기", "Show earlier messages"], ["여기부터 새 글", "New messages"], ["이 글 지우기", "Delete this message"],
+    ["보내는 중…", "Sending…"], ["지운 글", "Deleted message"], ["나를 부름", "mentions you"], ["내 부서", "My dept"], ["내 동", "My building"],
   ];
   const RULES = [
     [/남은 항목 (\d+)개/g, "$1 left"], [/문제 (\d+)건/g, "$1 problem(s)"],   // 2026-12-09 인스펙

@@ -3,7 +3,7 @@
 //   ERR-026 비번 변경 업무는 시설 하자가 아님: "수리 중" 표시 · 인스펙 완료 때 사유 창 없음 (진짜 시설 업무는 그대로)
 //   ERR-067 재실 청소 완료 때 "입실 가능 · 프론트 알림" 문구가 뜨던 것 → "청소 완료" 문구 (퇴실 객실은 그대로 · 단독 PR, 자세한 시험은 ui-err067.js)
 //   ERR-028 불출 · 분실물 · 업무 보내기의 동 기본값 = 근무 동(한 동만 보는 직원은 동 칸 없음) · 그 밖 = 보고 있는 동
-//   ERR-044 키핑 근무 시작 창: 내 담당 방이 있는 동을 미리 골라 둠
+//   ERR-044 키핑 근무 시작 창: 내 담당 방이 있는 동을 미리 골라 둠(2026-12-18 결정 283: 한 동에만 있으면 고르지 않고 그 동으로 [근무 시작] 1개)
 const { open, chromium, go, setTime, openStayReq, ctRowsBy } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
 const DAY = '2026-12-02';
@@ -162,10 +162,11 @@ const errs = log => log.filter(x => /^(error|pageerror)/.test(x));
     await ctx.addInitScript(() => { if (!sessionStorage.getItem('qaAskReset')) { sessionStorage.setItem('qaAskReset', '1'); localStorage.removeItem('opsFrameUi:dutyAsk:HK'); } });
     await page.reload(); await page.waitForTimeout(900); await pickRole(page, '키핑'); await page.waitForTimeout(700);
     const d0 = await page.evaluate(() => { const d = document.getElementById('dlg'); return d.open ? [...d.querySelectorAll('[data-dutyb]')].map(e => e.dataset.dutyb + ':' + (e.classList.contains('main') ? '진하게' : '보통') + ':' + e.textContent.replace(/\s+/g, ' ').trim()) : []; });
-    rec('ERR-044 키핑 근무 시작 창: 내 담당 방이 있는 신관 단추만 진하게 + "(내 담당 방)" · 본관도 누를 수 있음', d0.join(',') === 'main:보통:본관 근무 시작,annex:진하게:신관 근무 시작 (내 담당 방)', d0.join(' / ') || '창 없음');
-    // 2026-12-07 키핑은 동을 고르기 전에 목록 대신 "근무 동을 골라 주세요" 카드가 보인다(근무 시작 줄은 겹쳐 보이지 않음) → 그 카드의 단추도 같은 표시
-    const bar = await page.evaluate(() => [...document.querySelectorAll('.bgate [data-dutyb]')].map(e => e.dataset.dutyb + ':' + (e.classList.contains('main') ? '진하게' : '보통')).join(',') + ' / 줄 ' + document.querySelectorAll('.dutybar').length);
-    rec('ERR-044 "근무 동을 골라 주세요" 카드의 단추도 같은 표시(근무 시작 줄은 겹쳐 보이지 않음)', bar === 'main:보통,annex:진하게 / 줄 0', bar);
+    // 2026-12-18 결정 283(키핑은 한 동 고정): 내 방이 한 동에만 있으면 동 단추 없이 [근무 시작] 1개 = 그 동(예전: 두 동 단추 + 내 담당 동 진하게)
+    rec('ERR-044 · 283 키핑 근무 시작 창: 내 방이 신관에만 → [근무 시작] 1개(신관) · 본관 단추 없음', d0.join(',') === 'annex:진하게:근무 시작 신관', d0.join(' / ') || '창 없음');
+    // 동이 정해졌으므로 "근무 동을 골라 주세요" 카드는 없고, 근무 시작 줄의 단추도 [근무 시작] 1개
+    const bar = await page.evaluate(() => document.querySelectorAll('.bgate').length + ' / ' + [...document.querySelectorAll('.dutybar [data-dutyb]')].map(e => e.dataset.dutyb).join(','));
+    rec('ERR-044 · 283 "근무 동을 골라 주세요" 카드 없음 · 근무 시작 줄 단추 = 신관 1개', bar === '0 / annex', bar);
     await page.locator('#dlg [data-dutyb="annex"]').click(); await page.waitForTimeout(700);
     const bw = await page.evaluate(() => [...document.querySelectorAll('.bwork')].map(e => e.textContent.trim()).join(','));
     rec('ERR-044 신관 근무 시작 → "신관 근무"', /신관 근무/.test(bw), bw);

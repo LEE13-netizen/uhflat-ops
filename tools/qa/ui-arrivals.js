@@ -147,7 +147,7 @@ const LIST = [
     const still = await p.evaluate(id => !!document.querySelector(`.arryd [data-id="${id}"]`), IN);
     rec('⑩ 어제 줄 [입실] → 어제 날짜 roomSvc ci · 목록에서 빠짐', yd && yd.ci && !still, JSON.stringify({ ci: !!(yd && yd.ci), still }));
     await ctx.close(); }
-  { const { ctx, p } = await start('fo', true, FO, null, `${D1}T07:00:00+09:00`);
+  { const { ctx, p } = await start('fo', true, FO, null, `${D}T07:00:00+09:00`);   // 오늘(D) 07:00 — 어제(D-1) 입실 줄이 남은 상태, [입실 예정]으로 연 카드 안
     await p.evaluate(() => { const c = document.querySelector('button[data-bf="c-in"]'); if (c && c.getAttribute('aria-pressed') !== 'true') c.click(); }); await p.waitForTimeout(700);
     const z = await p.evaluate(() => { const a = [...document.querySelectorAll('.arrcard .arrun')].find(e => /어제 입실 처리 안 된 방/.test(e.textContent)); return a ? { t: a.textContent.replace(/\s+/g, ' ').slice(0, 80), btn: a.querySelectorAll('[data-cido],[data-nsdo]').length, yd: !!document.querySelector('.arryd') } : null; });
     rec('⑩ 07:00: "어제 입실 처리 안 된 방 n실 — 확인 필요"(단추 없음 · 호수 누르면 객실 창)', z && z.btn === 0 && !z.yd, JSON.stringify(z));

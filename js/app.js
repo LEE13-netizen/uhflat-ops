@@ -1991,7 +1991,7 @@
       </div>
       ${!demo ? catStrip(K) : ""}
       ${fset ? `<p class="bfline">「${esc(K.label[st.bf] || "")}」 객실 ${countIn(fset)}실만 보는 중 <button type="button" class="lnk" data-bf="${esc(st.bf)}">전체 보기</button></p>` : ""}
-      ${!demo && (st.bf === "c-in" || (!st.bf && new Date().getHours() < 12 && arrYesterday().length)) ? arrCard(K) : ""}
+      ${!demo && (st.bf === "c-in" || (!st.bf && arrNight() && arrYesterday().length)) ? arrCard(K) : ""}
       ${bAway ? `<p class="bfline bawayl">찾는 객실은 ${esc(bAway)}에 있습니다. ${esc(bName(st.rb))} 근무 화면에서는 ${esc(bName(st.rb))}만 보입니다.</p>` : ""}
       <div class="rbar bfil${mode === "fp" ? " fpone" : ""}">
         <input id="rq" type="search" inputmode="numeric" placeholder="호수 검색" value="${esc(st.rq)}" aria-label="호수 검색">
@@ -6008,7 +6008,7 @@
       <span class="arr-act">${act}</span>
     </div>`;
   }
-  // 들어가는 곳: [입실 예정]으로 거를 때 + 오전(12시 전) 어제 입실 처리가 남았으면 거르지 않아도 판 위에(결정 286 — 06:00 전 = 처리, 뒤 = 확인 필요 · 오늘 입실이 0이어도 닿게)
+  // 들어가는 곳: [입실 예정]으로 거를 때 + 06:00 전 어제 입실 처리가 남았으면 거르지 않아도 판 위에(결정 286 — 오늘 입실이 0이어도 닿게). 06:00 뒤 "확인 필요"는 [입실 예정] 카드 안 + 업무방 05:30 자동 글(B 0079)
   function arrCard(K) {
     if (!ciCan() || !K) return "";
     const L = arrList(K), G = arrGuests(), W = arrWings(), Y = arrYesterday(), due = arrWingsDue(W);

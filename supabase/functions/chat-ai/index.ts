@@ -5,14 +5,14 @@
 //     translate { branch, msgId, text, to }    → { ok, src:"ai", to, lang, text }
 //     day       { branch, date, msgs:[{id, at, dept, text, made}] } 또는 0078 pg_cron { branch, day, shift, from, to }(서버가 그 사이 글을 읽고 chat_day에 upsert)
 //               → { ok, src:"ai", summary, handover, missed, arch }  (할 일을 만들지 않음 — 부서장 [할 일로 보내기]용)
-//   실패는 HTTP 200 + { ok:false, code } — 채팅은 AI와 상관없이 돈다(5초 넘음 = timeout, 키 없음 = off, 하루 상한 = limit, 인사 · 짧은 답 = skip).
+//   실패는 HTTP 200 + { ok:false, code } — 채팅은 AI와 상관없이 돈다(5초 넘음 = timeout, 키 없음 = off, 하루 상한 = limit, 사람당 = rate_user, 인사 · 짧은 답 = skip).
 //   AI가 확신하지 못하면 결과에 need:"check"(「확인 필요」).
 //   부르는 사람: ① 0075 트리거(머리글 x-ops-secret = Vault chat_fn_secret — chat_fn_secret_ok로 확인, parse 결과를 그 글의 lang · tr · parse에 씀)
 //                ② service_role 키 ③ 로그인한 개인 계정(profiles 활성, 같은 지점). 공용 PIN 계정은 막음.
 //   키: 함수 비밀 ANTHROPIC_API_KEY(값을 읽어 기록 · 응답에 넣지 않음). 모델 · 상한 · 노력 = 함수 환경값 한 곳:
-//     CHAT_AI_PER_MIN · CHAT_AI_PER_HOUR(사람당 분 · 시간 호출, 기본 20 · 200)
-//     CHAT_AI_MODEL(기본 claude-sonnet-5-5 — 2026-12-18 대표 "소넷으로 설정하면 될까 ?", Ops 10기 전달) · CHAT_AI_DAILY(기본 2000) · CHAT_AI_EFFORT(기본 low, 하루 끝은 CHAT_AI_DAY_EFFORT 기본 medium)
-//   기록: 호출마다 DB 규칙 0075 chat_ai_log(글 번호 · act · 모델 · 토큰 · 성공 · 실패 종류, 본문 없음). 하루 상한 = chat_ai_today.
+//     CHAT_AI_MODEL(기본 claude-sonnet-5-5 — 2026-12-18 대표 "소넷으로 설정하면 될까 ?", Ops 10기 전달) · CHAT_AI_EFFORT(기본 low, 하루 끝은 CHAT_AI_DAY_EFFORT 기본 medium)
+//   호출 수 · 기록: DB 규칙 0075 chat_ai_take(하루 지점 상한 · 사람당 1분 · 1시간, chat_cfg 한 곳 — 원자적) → chat_ai_done(모델 · 토큰 · 성공 · 실패 종류, 본문 없음).
+//     take를 못 부르면 AI를 부르지 않음(code nolimit).
 //   배포: verify_jwt 끔(트리거는 Authorization 없이 x-ops-secret만 보냄 — 함수가 직접 확인). 묶음 = chat-ai/index.ts + _shared/common.ts · chat-ai-core.js · desk.js(저장소에 없음 — 묶음 도구가 js/desk.js에서 사전 부분만 잘라 만듦: node tools/deploy/chat-ai-bundle.js)
 import Anthropic from "npm:@anthropic-ai/sdk@1.22.0";
 import { adminClient, cors, json } from "../_shared/common.ts";
@@ -28,7 +28,6 @@ const DICT = { items: CORE.withAlias(OPS.Desk.ITEMS.concat(OPS.Desk.TASKS), OPS.
 
 const env = (k: string, d = "") => Deno.env.get(k) || d;
 const MODEL = () => env("CHAT_AI_MODEL", "claude-sonnet-5-5");
-const DAILY = () => Math.max(0, parseInt(env("CHAT_AI_DAILY", "2000"), 10) || 0);
 const EFFORT = (day: boolean) => {
   const v = day ? env("CHAT_AI_DAY_EFFORT", "medium") : env("CHAT_AI_EFFORT", "low");
   return ["low", "medium", "high", "xhigh", "max"].includes(v) ? v : (day ? "medium" : "low");
@@ -43,18 +42,19 @@ function same(a: string, b: string) {
 }
 const kstDay = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 
-// 하루 상한: DB 규칙 0075 chat_ai_today(오늘 호출 수, service_role만)로 센다. 함수가 없거나 실패하면 이 인스턴스 메모리로(응답 lim:"mem" — 여러 인스턴스면 넘을 수 있음)
-const mem = { day: "", n: 0 };
-async function take(admin: any, branch: string): Promise<{ ok: boolean; mode: string }> {
-  const lim = DAILY();
-  if (lim === 0) return { ok: false, mode: "zero" };
-  const { data, error } = await admin.rpc("chat_ai_today", { p_branch: branch });
-  if (!error && data && typeof data === "object" && Number.isFinite(+data.n)) return { ok: +data.n < lim, mode: "db" };
-  const d = kstDay();
-  if (mem.day !== d) { mem.day = d; mem.n = 0; }
-  if (mem.n >= lim) return { ok: false, mode: "mem" };
-  mem.n++;
-  return { ok: true, mode: "mem" };
+// 호출 수 확인 · 기록(보안 점검 B2): DB 규칙 0075 chat_ai_take가 지점 잠금 안에서 하루 지점 상한(ai_day) · 사람당 1분 · 1시간(chat_cfg 한 곳)을
+//   세고 통과하면 "진행 중" 줄 번호를 준다 → AI 호출 → chat_ai_done으로 그 줄을 채움. take를 못 부르면 AI를 부르지 않는다(메모리 대체 없음)
+const ACT_LOG: Record<string, string> = { parse: "parse", translate: "tr", day: "day" };
+async function take(admin: any, b: any, who: string | null): Promise<{ ok: boolean; code: string | null; id: number | null }> {
+  const msg = /^[0-9]{1,18}$/.test(String(b.msgId || "")) ? Number(b.msgId) : null;
+  const { data, error } = await admin.rpc("chat_ai_take", { p_branch: b.branch, p_uid: who, p_act: ACT_LOG[b.act], p_msg: msg });
+  if (error || !data || typeof data !== "object") return { ok: false, code: "nolimit", id: null };
+  return { ok: data.ok === true, code: data.ok === true ? null : String(data.code || "limit"), id: data.id ?? null };
+}
+async function done(admin: any, id: number | null, u: { tin: number; tout: number }, model: string, ok: boolean, code: string | null) {
+  if (id == null) return;
+  const { error } = await admin.rpc("chat_ai_done", { p_id: id, p_model: model, p_in: u.tin, p_out: u.tout, p_ok: ok, p_code: code });
+  if (error) console.error("chat-ai: 기록 채우기 실패 " + (error.code || ""));
 }
 
 // 사람이 더한 추가 사전(0078 public.chat_dict). 지점마다 5분 기억 — 못 읽으면 기본 사전만
@@ -87,17 +87,6 @@ async function rooms(admin: any, user: any): Promise<Record<string, string[]>> {
   return idx;
 }
 
-// 호출 기록(본문 없음): DB 규칙 0075 chat_ai_log(지점 · 글 번호 · act · 모델 · 토큰 · 성공 · 실패 종류). 못 남기면 함수 로그 한 줄
-const ACT_LOG: Record<string, string> = { parse: "parse", translate: "tr", day: "day" };
-async function logCall(admin: any, b: any, u: { tin: number; tout: number }, model: string, ok: boolean, code: string | null, who?: string | null) {
-  const msg = /^[0-9]{1,18}$/.test(String(b.msgId || "")) ? Number(b.msgId) : null;
-  const args: Record<string, unknown> = { p_branch: b.branch, p_msg: msg, p_act: ACT_LOG[b.act], p_model: model, p_in: u.tin, p_out: u.tout, p_ok: ok, p_code: code };
-  const id = who || b.uid;
-  let { error } = await admin.rpc("chat_ai_log", id ? Object.assign({ p_uid: id }, args) : args);
-  if (error && id) ({ error } = await admin.rpc("chat_ai_log", args));   // p_uid 칸이 아직 없는 0075면 없이 다시
-  if (error) console.log(JSON.stringify({ fn: "chat-ai", act: b.act, msg, tin: u.tin, tout: u.tout, model, ok, code, log: "fail" }));
-}
-
 // 트리거(0075 chat_out)로 불린 parse의 결과를 그 글에 쓴다: lang · tr은 늘, parse는 비어 있을 때만(규칙 결과 · 사람 고침 'edit'을 덮지 않음)
 async function writeBack(admin: any, b: any, out: any) {
   if (!/^[0-9]{1,18}$/.test(String(b.msgId || ""))) return "noid";
@@ -128,20 +117,6 @@ async function writeTr(admin: any, b: any, out: any) {
   return error ? "dberr" : "ok";
 }
 
-// 사람당 호출 제한: CHAT_AI_PER_MIN(기본 20) · CHAT_AI_PER_HOUR(기본 200). DB 함수 chat_ai_rate(p_uid)가 있으면 그것(0075 호출 기록 기준, 세션 B),
-//   없으면 이 인스턴스 메모리(여러 인스턴스면 느슨함 — 한계)
-const PER_MIN = () => Math.max(1, parseInt(env("CHAT_AI_PER_MIN", "20"), 10) || 20);
-const PER_HOUR = () => Math.max(1, parseInt(env("CHAT_AI_PER_HOUR", "200"), 10) || 200);
-const rmem = new Map<string, number[]>();
-async function rateOk(admin: any, who: string): Promise<boolean> {
-  const { data, error } = await admin.rpc("chat_ai_rate", { p_uid: who });
-  if (!error && data && typeof data === "object" && Number.isFinite(+data.m)) return +data.m < PER_MIN() && +data.h < PER_HOUR();
-  const now = Date.now(), list = (rmem.get(who) || []).filter(t => now - t < 3600e3);
-  if (list.filter(t => now - t < 60e3).length >= PER_MIN() || list.length >= PER_HOUR()) { rmem.set(who, list); return false; }
-  list.push(now); rmem.set(who, list);
-  if (rmem.size > 5000) rmem.clear();
-  return true;
-}
 async function msgUid(admin: any, b: any): Promise<string | null> {
   if (!/^[0-9]{1,18}$/.test(String(b.msgId || ""))) return null;
   const { data } = await admin.from("chat_msgs").select("uid").eq("id", Number(b.msgId)).eq("branch_id", b.branch).maybeSingle();
@@ -221,15 +196,10 @@ async function handle(b: any, admin: any, user: any, viaTrigger: boolean, t0: nu
 
   const rawKey = env("ANTHROPIC_API_KEY"), key = rawKey.trim();   // 붙여 넣다 들어간 줄바꿈 · 빈칸 제거
   if (!key) { if (b.act === "day") await putDay(admin, b, null); return json(200, { ok: false, code: "off" }); }
-  const lim = await take(admin, b.branch);
-  if (!lim.ok) { await logCall(admin, b, { tin: 0, tout: 0 }, MODEL(), false, "limit"); if (b.act === "day") await putDay(admin, b, null); return json(200, { ok: false, code: "limit" }); }
-  // 사람당 호출 제한(보안 점검, 2026-12-18 Ops 10기): 글쓴이(로그인 직원 · 트리거면 그 글의 uid) 기준 분당 · 시간당
-  if (b.act !== "day") {
-    const who = uid || (viaTrigger ? await msgUid(admin, b) : null);
-    if (who && !(await rateOk(admin, who))) { await logCall(admin, b, { tin: 0, tout: 0 }, MODEL(), false, "rate_user", who); return json(200, { ok: false, code: "rate_user" }); }
-    b.uid = who;
-  }
-
+  // 호출 수 확인(하루 지점 상한 · 사람당 분/시간): 글쓴이 = 로그인 직원, 트리거면 그 글의 uid, day는 없음
+  const who = b.act === "day" ? null : (uid || (viaTrigger ? await msgUid(admin, b) : null));
+  const lim = await take(admin, b, who);
+  if (!lim.ok) { if (b.act === "day") await putDay(admin, b, null); return json(200, { ok: false, code: lim.code }); }
   // 요청 만들기
   let r: any, idx: Record<string, string[]> = {};
   if (b.act === "parse") { idx = await rooms(admin, user); r = CORE.parseRequest(b.text, dict); }
@@ -269,7 +239,7 @@ async function handle(b: any, admin: any, user: any, viaTrigger: boolean, t0: nu
       : e instanceof Anthropic.RateLimitError ? "rate"
       : e instanceof Anthropic.APIError ? "api" + ((e as any).status || "") : "err";
     console.error("chat-ai: 호출 실패 " + code);   // 종류만(글 없음)
-    await logCall(admin, b, { tin: 0, tout: 0 }, model, false, code);
+    await done(admin, lim.id, { tin: 0, tout: 0 }, model, false, code);
     if (day) await putDay(admin, b, null);
     // 키 거절이면 값은 빼고 모양만 서버 로그에(관리자가 비밀을 다시 넣을 때 참고, 응답에는 넣지 않음 — 보안 점검 H1): 키 종류 · 길이 · 앞뒤 빈칸
     if (code === "key") console.error("chat-ai: 키 모양 " + JSON.stringify({ kind: /^sk-ant-api/.test(key) ? "api" : /^sk-ant-oat/.test(key) ? "oauth" : /^sk-ant-admin/.test(key) ? "admin" : key.startsWith("sk-ant-") ? "other" : "bad", len: key.length, trimmed: rawKey !== key }));
@@ -277,7 +247,7 @@ async function handle(b: any, admin: any, user: any, viaTrigger: boolean, t0: nu
   }
   const u = CORE.usage(msg);
   const got = CORE.readJson(msg);
-  await logCall(admin, b, u, model, !got.err, got.err || null);
+  await done(admin, lim.id, u, model, !got.err, got.err || null);
   if (got.err) { if (day) await putDay(admin, b, null); return json(200, { ok: false, code: got.err }); }
   const out = b.act === "parse" ? CORE.normParse(got.val, b.text, { items: dict.items, methods: dict.methods, rooms: idx, bld: b.bld })
     : b.act === "translate" ? CORE.normTranslate(got.val, b.to)
@@ -285,5 +255,5 @@ async function handle(b: any, admin: any, user: any, viaTrigger: boolean, t0: nu
   if (day) await putDay(admin, b, out);
   const wrote = viaTrigger && b.act === "parse" ? (trOnly ? await writeTr(admin, b, out) : await writeBack(admin, b, out)) : undefined;
   if (trOnly) return json(200, { ok: false, code: "skip", translated: true, lang: out.lang, ko: out.ko, en: out.en, model: msg.model || model, tok: u, wrote });
-  return json(200, Object.assign(out, { msgId: b.msgId, model: msg.model || model, tok: u, ms: Date.now() - t0, lim: lim.mode }, wrote ? { wrote } : {}));
+  return json(200, Object.assign(out, { msgId: b.msgId, model: msg.model || model, tok: u, ms: Date.now() - t0 }, wrote ? { wrote } : {}));
 }

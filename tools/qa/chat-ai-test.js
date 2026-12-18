@@ -84,6 +84,13 @@ eq([row.shift, row.summary.includes("[시설] 1405 확인"), row.missed], ["nigh
 x = P(ai({ kind: "chat", room: "1707" }), "1707 생수 드렸어요", "main");
 eq([x.kind, x.room], ["chat", ""], "끝난 일 보고 = chat, 호수 안 씀");
 
+x = P(ai({ kind: "deliv", room: "", items: [{ id: "water", qty: 3 }] }), "생수 3병 주세요", "main");
+eq([x.kind, x.need], ["none", "room"], "호수 없는 불출 = none + need room(규칙과 같음)");
+x = P(ai({ kind: "none", sure: true }), "1707 그거 좀", "main");
+eq([x.kind, x.need], ["none", "check"], "none = need check(확인 필요)");
+x = P(ai({ kind: "chat" }), "수고하셨어요 내일 봬요", "main");
+eq(x.need, undefined, "chat은 확인 필요 아님");
+
 // 추가 사전(0078 chat_dict)
 const mx = C.mergeExtra(DICT.items, [{ phrase: "삼다수", kind: "deliv", item: "water" }, { phrase: "물바다", kind: "defect" }, { phrase: "오키도키 알겠어용", kind: "chat" }, { phrase: "x", kind: "bad" }]);
 ok(mx.items.find(i => i.id === "water").alias.includes("삼다수"), "추가 사전: 품목 다른 말");

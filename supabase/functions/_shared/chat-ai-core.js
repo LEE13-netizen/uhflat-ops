@@ -208,7 +208,9 @@
     });
     let items = Object.entries(merged).map(([id, qty]) => ({ id, qty }));
     if (kind !== "deliv") items = [];
-    if (!room && kind !== "hand" && kind !== "chat") kind = "none";    // 호수 없으면 기록을 만들지 않는다(설계 4-2). 인수인계는 호수 없어도 됨
+    // need(0076 · 0078 chat_parse_ok와 같은 값): room = 요청 낱말은 있는데 호수 없음(규칙 chatparse와 같음) · check = AI가 확실하지 않음(「확인 필요」)
+    let need = "";
+    if (!room && ["deliv", "defect", "lost"].includes(kind)) { kind = "none"; need = "room"; }   // 호수 없으면 기록을 만들지 않는다(설계 4-2). 인수인계 · 인사는 호수 없어도 됨
     if (kind === "deliv" && !items.length) kind = "none";
     if (kind === "none") items = [];
     const how = kind === "deliv" && mIds.has(o.how) ? o.how : "";
@@ -217,8 +219,8 @@
       ok: true, src: "ai", kind, room: kind === "none" || kind === "chat" ? "" : room, rid: kind === "none" || kind === "chat" ? "" : rid,
       items, item: items.length ? items[0].id : "", qty: items.length ? items[0].qty : 0, how,
       urgent: !!o.urgent, lang, ko: s(o.ko, 2000), en: s(o.en, 2000),
-      // AI가 확신하지 못하면 「확인 필요」(need "check") — 화면은 결과 줄에 확인 필요 표시, 0076은 기록을 바로 만들지 않음
-      ...(o.sure === false ? { need: "check" } : {})
+      // AI가 확신하지 못하거나 종류가 none이면 「확인 필요」(need "check") — 0076은 기록을 바로 만들지 않음
+      ...(need ? { need } : (o.sure === false || kind === "none") ? { need: "check" } : {})
     };
   }
   function normTranslate(out, to) {

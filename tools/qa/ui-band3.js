@@ -14,17 +14,25 @@ const bar = page => page.evaluate(() => { const b = document.getElementById('ope
   const b = await chromium.launch();
   // 긴급 여러 개 만들기: 손님 아직 있음(답할 것) · 긴급 업무 · 기한 지난 업무 · 15:30(입실 준비 15시 지남)
   const { ctx, page, log } = await open(b, { role: 'fo', time: '2026-12-02T15:30:00+09:00' });
+  // 어제 퇴실했는데 청소가 안 끝난 방 2개(어제 미완료 — 긴급) → 다시 불러옴
+  await page.evaluate(() => { const Y = '2026-12-01', d = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays'))[Y], m = JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}');
+    Object.entries(d.rooms).filter(([i, s]) => /퇴실/.test(s.stay)).slice(0, 2).forEach(([id]) => { m[Y + '__' + id] = { date: Y, roomId: id, co: { at: Date.parse(Y + 'T10:00:00+09:00'), by: 'T', role: 'FO' } }; });
+    localStorage.setItem('opsFrame:v1:roomSvc', JSON.stringify(m)); });
+  await page.reload(); await page.waitForTimeout(600);
+  { const k = page.locator('#lock button:visible', { hasText: '프론트' }).first(); if (await k.count()) { await k.click(); await page.waitForTimeout(500); } }
   await page.evaluate(async T => { const d = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays'))[T], ids = Object.entries(d.rooms).filter(([i, s]) => s.stay === '퇴실·입실' || s.stay === '퇴실').map(([i]) => i);
     await OPS.Svc.stillIn(T, ids[0], null, { name: 'qa', uid: '', role: 'HK' });
     window.__guardRole = 'HK';
-    try { for (const [k, id] of [['긴급', ids[1]], ['긴급', ids[2]]]) await OPS.Core.createTask({ kind: 'repair', title: '시험 긴급 ' + id, room: id.split('-')[1], building: id.split('-')[0], roomId: id, toDept: 'FO', priority: k }, { name: 'qa', uid: '', role: 'HK' }); } finally { window.__guardRole = ''; } }, T);
+    const inn = Object.entries(d.rooms).filter(([i, s]) => s.stay === '입실' || s.stay === '퇴실·입실').map(([i]) => i);
+    const mk = (id, o) => OPS.Core.createTask(Object.assign({ kind: 'repair', title: '시험 ' + id, room: id.split('-')[1], building: id.split('-')[0], roomId: id, toDept: 'FO', priority: '일반' }, o), { name: 'qa', uid: '', role: 'HK' });
+    try { await mk(ids[1], { priority: '긴급' }); await mk(ids[2], { dueAt: Date.now() - 3600000 }); await mk(inn[0], { toDept: 'FM' }); } finally { window.__guardRole = ''; } }, T);
   await page.waitForTimeout(900);
   let B = await bar(page);
   const pre = B && B.prog.find(x => x.k === 'pre');
   rec('① 퇴실 처리 = 진행 막대 "퇴실 처리 n/전체" · 띠에 빨간 "퇴실 시간 지남" 칩 없음', !!pre && /퇴실 처리 \d+\/\d+/.test(pre.t) && !B.chips.includes('pre'), B ? JSON.stringify({ prog: B.prog.map(x => x.t), chips: B.chips }) : '띠 없음');
   rec('① 11시 지나 남은 퇴실 → 막대 끝 빨강 + "퇴실 시간 지남 n"', !!pre && (/퇴실 처리 (\d+)\/\1/.test(pre.t) ? !pre.late : pre.late && /퇴실 시간 지남 \d+/.test(pre.t)), pre && pre.t);
-  const all = await page.evaluate(() => document.querySelectorAll('#openbar .obr .ob.hot').length);
-  rec('② 긴급은 처음에 최대 3개만 보임' + (all > 3 ? ' + [+n]' : '(이 자료는 3개 이하)'), B && B.hot.length <= 3 && (all <= 3 || /^\+\d+$/.test(B.more.trim())), B && `보임 ${B.hot.length} · 전체 ${all} · ${B.more}`);
+  const all = B ? B.hot.length + (+(B.more.trim().match(/^\+(\d+)$/) || [0, 0])[1]) : 0;   // 숨긴 긴급은 화면에 그리지 않으므로 [+n]의 n을 더함
+  rec('② 긴급이 3개를 넘으면 처음에 3개 + [+n]', B && all > 3 && B.hot.length === 3 && /^\+\d+$/.test(B.more.trim()), B && `보임 ${B.hot.length} · 전체 ${all} · ${B.more} · ${B.hot.join(',')}`);
   if (/^\+/.test((B && B.more.trim()) || '')) {
     await page.click('#openbar [data-obmore]'); await page.waitForTimeout(200); const B2 = await bar(page);
     rec('② [+n] 누르면 긴급 모두 · [접기]', B2.hot.length === all && /접기/.test(B2.more), `${B2.hot.length}/${all} · ${B2.more}`);

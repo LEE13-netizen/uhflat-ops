@@ -4743,8 +4743,9 @@
     const P = [];
     const left = cnt("pre"), outAll = left + cnt("ing") + cnt("ready");
     if (outAll) P.push({ k: "pre", label: "퇴실 처리", done: outAll - left, all: outAll, late: nowMin >= 11 * 60 && left ? `퇴실 시간 지남 ${left}` : "", title: "오늘 퇴실 객실 중 퇴실을 확인한 방 / 전체. 11시가 지나도 남은 방은 막대 끝이 빨갛게 보입니다. 누르면 남은 방만." });
-    const inn = K.sets["c-in"] ? [...K.sets["c-in"]].filter(inRb) : [], rdy = K.sets["c-ready"] || new Set();
-    if (inn.length) { const d = inn.filter(id => rdy.has(id)).length; P.push({ k: "o-arrnot", label: "입실 준비", done: d, all: inn.length, late: nowMin >= 15 * 60 && d < inn.length ? "15시 지남" : "", title: "오늘 입실 객실 중 입실 가능이 된 방 / 전체(15시까지). 누르면 아직 준비 안 된 방만(12시부터)." }); }
+    // 입실 준비 = 당일 입실(같은 날 퇴실 → 입실) 객실 중 입실 가능이 된 방 / 전체 — 띠의 "입실 준비 안 됨"(o-arrnot)과 같은 방 묶음
+    const same = svcRows().filter(x => x.type === "out" && x.sameDayIn && !(x.s && x.s.ext) && inRb(x.id));
+    if (same.length) { const d = same.filter(x => x.s && x.s.done).length; P.push({ k: "o-arrnot", label: "입실 준비", done: d, all: same.length, late: nowMin >= 15 * 60 && d < same.length ? "15시 지남" : "", title: "당일 입실 객실(같은 날 퇴실 → 입실) 중 입실 가능이 된 방 / 전체(15시까지). 누르면 아직 준비 안 된 방만(12시부터)." }); }
     return P;
   }
   function paintOpenBar() {

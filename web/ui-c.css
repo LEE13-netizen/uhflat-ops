@@ -330,3 +330,11 @@
 .setsec{font-size:13px;font-weight:600;letter-spacing:.02em;color:var(--muted);margin:28px 4px 8px}
 @media(prefers-reduced-motion:reduce){.sp-tabs button{transition:none}}
 /* ===== 구역 12번 — 끝 ===== */
+
+/* 2026-12-18 v3 재측정: 앱 안 잠금 화면(#lock) 부서 단추 아이콘 = 로그인 문(.gsp)과 같은 모양 — 바탕 없는 선 아이콘 + 부서 색(같은 뜻 화면 모양 하나).
+   index.html의 고정 모서리(24 · 휴대폰 18px) · 꽉 찬 바탕을 덮는다. 단추 크기 · 순서 · 글자 그대로 */
+#lock{--dp-FO:#00727A;--dp-HK:#7A4FB5;--dp-FM:#B0600E;--dp-MG:var(--ink)}
+:root[data-theme=dark] #lock{--dp-FO:#5CC8C2;--dp-HK:#B89AF0;--dp-FM:#F2A65A}
+#lock .lk-FO{--dp:var(--dp-FO)}#lock .lk-HK{--dp:var(--dp-HK)}#lock .lk-FM{--dp:var(--dp-FM)}#lock .lk-MG{--dp:var(--dp-MG)}
+#lock .lkd .ic,:root[data-theme] #lock .lkd .ic{background:none!important;box-shadow:none;color:var(--dp)!important;border-radius:0}
+#lock .lkd .ic .di{stroke-width:1.4}

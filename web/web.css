@@ -541,6 +541,7 @@ details.hfold[open]>summary{margin-bottom:8px}
 .ob.obpgt,.ob.obnote{display:none}
 @media(max-width:600px){   /* 휴대폰(2026-12-18 Ops 지시): 진행 막대는 옆으로 밀지 않고 둘째 줄에 짧게("퇴실 32/114"). 긴급 칩이 있으면 둘째 줄은 접고 [퇴실 32/114 · … ▾]를 눌러 펼침(띠 높이 60px) */
   .openbar{flex-wrap:wrap;overflow-x:visible}
+  /* 휴대폰: 칩 줄은 옆으로 미는 줄(obscroll — 화면 넘침 점검이 옆으로 미는 칸으로 봄), 진행 막대 줄은 밀지 않음 */
   .openbar .obr{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
   .openbar .obr::-webkit-scrollbar{display:none}
   .openbar .obr+.obp{border-top:1px solid var(--hair,var(--line));padding-top:4px;margin-top:0}

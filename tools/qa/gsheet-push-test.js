@@ -18,7 +18,8 @@ function world(opt) {
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = String(v); } }) },
     CacheService: { getScriptCache: () => ({ get: k => (k in cache ? cache[k] : null), put: (k, v) => { cache[k] = v; } }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
-    Utilities: { getUuid: () => require('crypto').randomUUID(), formatDate: (d, tz, f) => (f === 'HHmm' ? '0130' : '2026-12-09') },
+    Utilities: { getUuid: () => require('crypto').randomUUID(), formatDate: (d, tz, f) => (f === 'HHmm' ? '0130' : '2026-12-09'), DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
+      computeDigest: (a, v, c) => [...require('crypto').createHash(a).update(String(v), c).digest()].map(x => x > 127 ? x - 256 : x) },
     ScriptApp: {
       getOAuthToken: () => 'gtok',
       getProjectTriggers: () => triggers.slice(),
@@ -148,7 +149,7 @@ function world(opt) {
     },
   };
   const names = ['PropertiesService', 'CacheService', 'LockService', 'Utilities', 'ScriptApp', 'console', 'UrlFetchApp', 'Date'];
-  const api = new Function(...names, (opt.st ? fs.readFileSync(path.join(ROOT, 'tools/gsheet-push/Settle.gs'), 'utf8') + '\n' : '') + src + '\nreturn { settleOn, settleOff, settleUseProd, settleStagingOff, syncSettle, syncSettleNow, settleDry, setup, sync, useProd, stagingOff, status, newSecret, measureResv, measureResv2, measureSettle, resvOn, resvOff, syncResv, resvUseProd, resvStagingOff, testContacts, testCopy, compareContacts, compareFormats, sortByVia_, syncNow, makeNowStaging, diagMemos, memoShape_, memoKeep_, memoMask_ };')(...names.map(n => W[n]));
+  const api = new Function(...names, (opt.st ? fs.readFileSync(path.join(ROOT, 'tools/gsheet-push/Settle.gs'), 'utf8') + '\n' : '') + src + '\nreturn { settleOn, settleOff, settleUseProd, settleStagingOff, syncSettle, syncSettleNow, settleDry, setup, sync, useProd, stagingOff, status, newSecret, measureResv, measureResv2, resvOn, resvOff, syncResv, resvUseProd, resvStagingOff, testContacts, testCopy, compareContacts, compareFormats, sortByVia_, syncNow, makeNowStaging, diagMemos, memoShape_, memoKeep_, memoMask_ };')(...names.map(n => W[n]));
   return Object.assign(W, api);
 }
 
@@ -218,15 +219,17 @@ ok(thrown && w.log.some(l => /SYNC_CALL_SECRET/.test(l)) && /오류/.test(w.prop
   const n1 = ws.ops.length; ws.syncSettle(); ok(ws.ops.length === n1 && /변경 없음/.test(ws.props.SETTLE_LAST), 'syncSettle: 예약표 수정 시각이 그대로면 서버를 부르지 않음');
   ws.stMod = 'm2'; ws.syncSettle(); ok(ws.ops.length > n1, 'syncSettle: 예약표가 바뀌면 다시 보냄');
   const n2 = ws.ops.length; ws.syncSettleNow(); ok(ws.ops.length > n2, 'syncSettleNow: 바뀌지 않아도 지금 한 번 보냄');
-  const wd = world({ st: true }); wd.settleDry(); ok(wd.ops.length === 0 && wd.log.some(l => /묶음 \d+ms/.test(l)) && !/김가짜|010-1234|1800000101/.test(wd.log.join('\n')), 'settleDry: 서버로 보내지 않고 걸린 시간 · 크기만 기록(값 없음)'); }
+  // 바뀐 묶음만 보내기(2026-12-18): 예약표 수정 시각이 바뀌어도 묶음 내용이 같으면 그 묶음은 안 보냄 · 날이 바뀌면 모두 다시
+  { const np = ws.ops.filter(o => o.b.step === 'put').length; ws.stMod = 'm3'; ws.syncSettle(); const np2 = ws.ops.filter(o => o.b.step === 'put').length;
+    ok(np2 === np && /같은 묶음 \d+개 안 보냄/.test(ws.props.SETTLE_LAST) && /:same/.test(ws.props.SETTLE_LAST), 'syncSettle: 수정 시각만 바뀌고 묶음이 같으면 put 0번(같은 묶음 안 보냄)');
+    ws.now = Date.parse('2026-12-10T10:00:00+09:00'); ws.stMod = 'm4'; ws.syncSettle(); const np3 = ws.ops.filter(o => o.b.step === 'put').length;
+    ok(np3 > np2 && JSON.parse(ws.props.SETTLE_SENT).d === '2026-12-10', '다음 날 첫 실행은 같은 묶음도 모두 다시 보냄(서버가 비었을 때 대비)'); }
+  const wd = world({ st: true }); wd.settleDry(); ok(wd.ops.length === 0 && wd.log.some(l => /묶음 \d+ms/.test(l)) && wd.log.some(l => /항목 KB: 칸 \d+ · 밤 \d+ .*메모 \d+\(낱말 \d+ · 그중 전화 \d+\)/.test(l)) && !/김가짜|010-1234|1800000101/.test(wd.log.join('\n')), 'settleDry: 서버로 보내지 않고 걸린 시간 · 크기 · 항목별 KB만 기록(값 없음)'); }
 w.status(); ok(/평균 \d+ms/.test(w.log[w.log.length - 1]), 'status: 최근 실행 평균 시간 보여 줌(트리거 한도 확인용)');
 
 w = world({ resv: true }); w.measureResv();
 const ml = w.log.join('\n');
 ok(/2026\(본관\) 10줄×40칸/.test(ml) && /메모 1 · 합친 칸 1/.test(ml) && !/김가짜|010-1234|12345678/.test(ml) && w.ops.length === 0, 'measureResv: 탭 · 줄 · 칸 · 메모 수 · 합친 칸 수만 기록(이름 · 메모 글 · 번호 없음) · OPS로 보내지 않음 · 사본 파일 무시');
-{ const w3 = world({ rv: true, rvLegend: true }), u0 = w3.google.length; w3.measureSettle('2026-12-09'); const ml3 = w3.log.join('\n'), u3 = w3.google.slice(u0).map(g => decodeURIComponent(g.url));
-  ok(/플랫폼 색상 탭 있음/.test(ml3) && /색 1개/.test(ml3) && /숫자 칸 1 · 메모 1 · 합친 칸 1 · 색 있는 숫자 칸 1\(색표에 있음 1 · 없음 0/.test(ml3) && /입력 색 ≠ 보이는 색 0/.test(ml3) && !/김가짜|010-1234|AG10001|4111|아고다|100000|FF9900/.test(ml3) && w3.ops.length === 0 && u3.some(u => /backgroundColor/.test(u) && /2026\(본관\)'!L1:/.test(u)), 'measureSettle: 지난달~다음 달 날짜 칸을 값 · 메모 · 칸 색으로 받아 수만 기록(값 · 메모 글 · 이름 · 색표 이름 · 색 값 없음) · OPS로 보내지 않음'); }
-{ const w4 = world({ rv: true }); w4.measureSettle('2026-12-09'); const ml4 = w4.log.join('\n'); ok(/플랫폼 색상 탭 없음/.test(ml4) && /색표에 있음 0 · 없음 1, 색표에 없는 색 1종/.test(ml4), 'measureSettle: 색 탭이 없으면 색 있는 칸은 모두 "색표에 없음"으로 셈'); }
 w = world({ resv: true }); w.measureResv2();
 const m2 = w.log.join('\n'), m2u = w.google.map(g => decodeURIComponent(g.url));
 ok(/③ 두 탭 머리 줄 묶어 1번 \d+ms/.test(m2) && /⑥ 두 탭 −45~\+60일 묶어 1번 \(범위 2개\)/.test(m2) && /⑧/.test(m2) && !/김가짜|010-1234|12345678/.test(m2) && w.ops.length === 0 && m2u.some(u => (u.match(/ranges=/g) || []).length === 2 && /fields=sheets/.test(u)), 'measureResv2: 호출 시간 · 묶어 읽기(범위 여러 개를 1번에) · 다시 읽기 시간만 기록(값 · 메모 글 없음) · OPS로 보내지 않음');

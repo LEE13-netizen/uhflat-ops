@@ -134,4 +134,20 @@ MONTHS.slice(1).forEach(M => {
 if (process.env.PARTS_OUT) fs.writeFileSync(process.env.PARTS_OUT, JSON.stringify({ salt: SALT, parts: sync.parts, fake: fakeAll.filter(t => t.length >= 6), plats: PLATS, sheet: SHEET,
   totals: Object.fromEntries(MONTHS.slice(1).map(M => [M, ['all', 'main', 'annex'].map(k => Math.round(SH.amounts(sync.parts, M, k).total))])) }));
 ok(SH.ago(Date.UTC(2026, 11, 18, 5, 2), Date.UTC(2026, 11, 18, 5, 14)) === '예약표 반영 14:02 (12분 전)' && SH.ymAdd('2026-01', -1) === '2025-12', '반영 시각 글 · 달 계산');
+// E) 전화 끝 8자리 낱말(P)을 "숫자 덩어리 끝"에서만 만들기(2026-12-18 Ops 9기 — 묶음 크기 줄이기). 엔진 2차 대조는 메모 숫자를 모두 이어 붙인 글에
+//    플랫폼 전화 끝 8자리가 있나를 본다(recon.js phoneHit). 전화번호는 숫자 덩어리 끝에서 끝나므로 전화가 있는 메모는 줄여도 그대로 찾아야 한다.
+{ const Pset = t => { const o = new Set; for (let i = 0; i + 9 <= t.length; i += 9) if (t[i] === 'P') o.add(t.slice(i, i + 9)); return o; };
+  const oldP = text => { const o = new Set, dg = String(text).replace(/\D/g, ''); for (let i = 0; i + 8 <= dg.length; i++) o.add(cg.stTk_(gmac, 'P', dg.slice(i, i + 8))); return o; };
+  const PH = ['010-1234-5678', '01098765432', '+82 10 5555 6666', '+82-10-2222-3333', '010.4444.7777', '(010) 8888 9999', '+1 415 555 0101', '+86 138 0013 8000', '+81 90-1234-5678', '010 1111 2222'];
+  const RATE = '2026-11-20\t100,000\n2026-11-21\t100,000\n2026-11-22\t120,000\n총 요금 KRW 320,000\n수수료 및 기타 비용 48,000\n예약 번호 1800000103';
+  const memos = []; PH.forEach((ph, i) => { memos.push('아고다 - 시험\n' + RATE + '\n시험 ' + ph); memos.push('여기어때 - 시험\n연락처 ' + ph + ' 2명 23:00 체크인'); memos.push(ph + '/120000 ' + RATE); memos.push('부킹닷컴 - 시험\n' + ph + '(카톡) 예약번호 ' + (4123450000 + i)); });
+  let miss = [], nOld = 0, nNew = 0;
+  memos.forEach(m => { const nw = Pset(cg.stMemoToks_(gmac, m)), od = oldP(m); nOld += od.size; nNew += nw.size;
+    PH.filter(ph => m.includes(ph)).forEach(ph => { const tail = ph.replace(/\D/g, '').slice(-8); if (!nw.has(cg.stTk_(gmac, 'P', tail))) miss.push(ph + ' @ ' + m.slice(0, 20)); });
+    nw.forEach(t => { if (!od.has(t)) miss.push('새 낱말이 옛 낱말에 없음'); }); });
+  ok(!miss.length, '전화 끝 8자리: 전화 꼴 ' + PH.length + '종 × 메모 ' + memos.length + '개 모두 찾음(줄인 낱말 ⊂ 옛 낱말)' + (miss.length ? ' — 못 찾음 ' + miss.slice(0, 5).join(' / ') : ''));
+  ok(nNew * 3 < nOld, '전화 낱말 수 옛 ' + nOld + ' → 새 ' + nNew + '(' + Math.round(100 - nNew * 100 / nOld) + '% 줄어듦)');
+  const fxOld = parts.reduce((s, p) => s + Object.values(p.payload.memo).reduce((a, M) => a + M.t.length, 0), 0);
+  console.log('       가짜 자료 메모 낱말 ' + Math.round(fxOld / 1024 * 10) / 10 + 'KB(줄인 뒤), 위 일일 · 월 대조 A = C는 줄인 낱말로 돈 결과');
+}
 console.log(fail ? 'SOME FAIL' : 'ALL PASS'); process.exit(fail ? 1 : 0);

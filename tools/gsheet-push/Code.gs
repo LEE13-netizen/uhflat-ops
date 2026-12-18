@@ -75,8 +75,14 @@ function settleDry() {
   var t1 = Date.now(), E = ST_(stWb_(r.api)), ls = E.loadSheet(null, '예약표'), t2 = Date.now();
   var out = stPayload_(E, { mac: stMac_(Utilities.getUuid()), months: r.months }), t3 = Date.now();
   console.log('읽기 ' + (t1 - t0) + 'ms · 응답 ' + r.kb + 'KB · 엔진 ' + (t2 - t1) + 'ms(칸 ' + ls.cells + ' · 대조 대상 ' + ls.rows + ') · 묶음 ' + (t3 - t2) + 'ms');
-  out.parts.forEach(function (p) { console.log('  ' + p.ym + ' ' + p.bld + ': 칸 ' + p.cells + ' · 밤 ' + p.nights + ' · 메모 ' + Object.keys(p.payload.memo).length + ' · 장부 ' + p.payload.ledger.length + ' · 점검 ' + p.payload.checks.length + ' · ' + Math.round(JSON.stringify(p.payload).length / 1024) + 'KB'); });
+  out.parts.forEach(function (p) { console.log('  ' + p.ym + ' ' + p.bld + ': 칸 ' + p.cells + ' · 밤 ' + p.nights + ' · 메모 ' + Object.keys(p.payload.memo).length + ' · 장부 ' + p.payload.ledger.length + ' · 점검 ' + p.payload.checks.length + ' · ' + Math.round(JSON.stringify(p.payload).length / 1024) + 'KB'); console.log('    ' + settleKb_(p.payload)); });
   console.log('전체 ' + (Date.now() - t0) + 'ms');
+}
+// 묶음 항목별 크기(KB, 값 없음). 메모는 낱말 묶음(t) · 그중 전화 끝 8자리(P) 몫을 따로
+function settleKb_(pl) {
+  var kb = function (v) { return Math.round(JSON.stringify(v === undefined ? null : v).length / 1024); }, t = 0, pt = 0;
+  Object.keys(pl.memo || {}).forEach(function (g) { var x = pl.memo[g].t || ''; t += x.length; for (var i = 0; i + 9 <= x.length; i += 9) if (x.charAt(i) === 'P') pt += 9; });
+  return '항목 KB: 칸 ' + kb(pl.cells) + ' · 밤 ' + kb(pl.nights) + ' · 합친 칸 ' + kb(pl.spans) + ' · 메모 ' + kb(pl.memo) + '(낱말 ' + Math.round(t / 1024) + ' · 그중 전화 ' + Math.round(pt / 1024) + ') · 월 집계 ' + kb(pl.book) + ' · 장부 ' + kb(pl.ledger) + ' · 점검 ' + kb(pl.checks) + ' · 번호 ' + kb([pl.r4, pl.rmap]);
 }
 function syncSettle_(force) {
   var h = new Date(Date.now() + 9 * 3600e3).getUTCHours();
@@ -95,22 +101,26 @@ function syncSettle_(force) {
     if (!force && P.getProperty('SETTLE_DONE') === key) { last.push('변경 없음 — 서버 안 부름'); return; }
     var E = ST_(stWb_(r.api)), ls = E.loadSheet(null, '예약표');
     if (!ls.cells) { targets.forEach(function (k) { try { post_(SETTLE_URLS[k], secret, { step: 'fail', code: 'head' }); } catch (e) {} }); last.push('예약표 칸 없음'); return; }
-    var okAll = true;
+    var okAll = true, sent = settleSent_(force), skip = 0;
     targets.forEach(function (k) {
       try {
         var salt = post_(SETTLE_URLS[k], secret, { step: 'salt' }).salt;
         if (!salt) throw new Error('열쇠 없음');
-        var out = stPayload_(E, { mac: stMac_(salt), months: r.months }), got = [];
+        var out = stPayload_(E, { mac: stMac_(salt), months: r.months }), got = [], mine = sent.t[k] || (sent.t[k] = {});
         out.parts.forEach(function (p) {
+          // 바뀐 묶음만 보냄(2026-12-18 Ops 9기): 오늘 이미 같은 묶음을 보냈으면 건너뜀. 하루 첫 실행 · syncSettleNow는 모두 보냄
+          var id = p.ym + '|' + p.bld, fp = settleFp_(p.payload);
+          if (mine[id] === fp) { got.push(p.ym.slice(5) + p.bld.charAt(0) + ':same'); skip++; return; }
           var d = post_(SETTLE_URLS[k], secret, { step: 'put', src_modified: r.file.modifiedTime, part: p });
           got.push(p.ym.slice(5) + p.bld.charAt(0) + ':' + d.status);
-          if (d.status === 'fail') okAll = false;
+          if (d.status === 'fail') { okAll = false; delete mine[id]; } else mine[id] = fp;
         });
         last.push(k + ' ' + got.join(' '));
       } catch (e) { okAll = false; last.push(k + ':오류'); console.error('정산 보내기 실패(' + k + '): ' + String(e && e.message || e).slice(0, 120)); }
     });
     P.setProperty('SETTLE_DONE', okAll ? key : '');
-    last.push('읽기 ' + r.ms + 'ms · ' + r.kb + 'KB');
+    P.setProperty('SETTLE_SENT', JSON.stringify(sent));
+    last.push('읽기 ' + r.ms + 'ms · ' + r.kb + 'KB' + (skip ? ' · 같은 묶음 ' + skip + '개 안 보냄' : ''));
   } catch (e) {
     last.push('전체 오류: ' + String(e && e.message || e).slice(0, 120));
     console.error(last[last.length - 1]);
@@ -120,6 +130,16 @@ function syncSettle_(force) {
     P.setProperty('SETTLE_LAST', new Date().toISOString() + ' ' + Math.round(ms / 1000) + '초 ' + last.join(' '));
     P.setProperty('SETTLE_RUN', '0');
   }
+}
+// 오늘 보낸 묶음의 지문(보낼 곳마다 { '2026-12|main': 16글자 }). 날이 바뀌거나 force면 비움 = 하루 한 번은 모두 다시 보냄(서버 쪽이 비었을 때 대비)
+function settleSent_(force) {
+  var s = null; try { s = JSON.parse(P.getProperty('SETTLE_SENT') || 'null'); } catch (e) {}
+  return !force && s && s.d === kstDay_() && s.t ? s : { d: kstDay_(), t: {} };
+}
+function settleFp_(payload) {
+  var b = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, JSON.stringify(payload), Utilities.Charset.UTF_8), h = '';
+  for (var i = 0; i < 8; i++) { var x = (b[i] & 255).toString(16); h += x.length < 2 ? '0' + x : x; }
+  return h;
 }
 // 예약표 읽기(정산용): 연도 탭(본관 · 신관)의 A~K + (지난달 1일 − 15일 ~ 다음 달 말일) 날짜 칸을 값 · 수식 · 메모 · 칸 색 · 숫자 서식 · 합친 칸으로,
 //   「플랫폼 색상」 탭은 A1:T200. 앞 15일은 지난달 1일에 걸친 숙박(합친 칸)을 온전히 읽기 위해서 — 보내는 달은 지난달 · 이번 달 · 다음 달만.
@@ -881,70 +901,7 @@ function measureResv() {
   out.push('전체 ' + (Date.now() - t0) + 'ms');
   console.log(out.join('\n'));
 }
-// ---- 정산 연동 재기(결정 270, 2026-12-17, 설계 docs/정산-예약표연동-270-설계.md 9장 ①) ----
-// 지난달 1일 ~ 다음 달 말일 날짜 칸을 값 + 메모 + 칸 색(userEnteredFormat · effectiveFormat) + 합친 칸으로 받아 보기만 한다.
-// 기록 = 응답 크기 · 걸린 시간 · 칸 수(값 · 메모 · 색 · 색표에 있는 색 · 없는 색 · 두 색이 다른 칸) · 「플랫폼 색상」 탭 색 수.
-// 값 · 메모 글 · 이름 · 색표 이름은 기록하지 않고 OPS로 보내지 않는다. 저장값(RESV_HEAD 등)도 건드리지 않는다.
-function measureSettle(D) {
-  var t0 = Date.now(), out = [], tok = { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true };
-  var q = "name contains '예약표' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false";
-  var files = gfetch_('https://www.googleapis.com/drive/v3/files?' + qs_({ q: q, fields: 'files(id,name,modifiedTime)', pageSize: '20', corpora: 'allDrives', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true', orderBy: 'modifiedTime desc' }), '예약표 찾기').files || [];
-  var f = files.filter(function (x) { return /^\d+\.\s*\d{4}\s.*예약표$/.test(x.name) && !/사본|복사본/.test(x.name); })[0];
-  if (!f) { console.log('예약표를 찾지 못함(후보 ' + files.length + '개)'); return; }
-  var base = 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(f.id), nm = function (t) { return "'" + t.replace(/'/g, "''") + "'"; };
-  var meta = gfetch_(base + '?fields=' + encodeURIComponent('sheets.properties(title,hidden,gridProperties)'), '탭 보기'), all = (meta.sheets || []).map(function (s) { return s.properties; });
-  var tabs = all.filter(function (p) { return /^\d{4}\((본관|신관)\)$/.test(p.title) && !p.hidden; }), legendTab = all.filter(function (p) { return /플랫폼\s*색상/.test(p.title); })[0];
-  out.push('① 파일 · 탭 ' + (Date.now() - t0) + 'ms · 연도 탭 ' + tabs.length + '개 · 플랫폼 색상 탭 ' + (legendTab ? '있음' : '없음'));
-  if (!tabs.length) { console.log(out.join('\n')); return; }
-  var hex = function (c) { if (!c) return ''; var h = function (x) { var s = Math.round((x || 0) * 255).toString(16); return s.length < 2 ? '0' + s : s; }; return (h(c.red) + h(c.green) + h(c.blue)).toUpperCase(); };
-  // ② 「플랫폼 색상」 탭: 칸 색이 있는 짧은 글자 칸의 색만 모음(recon.js readPlatformColors와 같은 기준 — 12자 이하 · 200줄 · 20칸)
-  var legend = {};
-  if (legendTab) {
-    var a = Date.now(), lr = UrlFetchApp.fetch(base + '?ranges=' + encodeURIComponent(nm(legendTab.title) + '!A1:T200') + '&fields=' + encodeURIComponent('sheets(data(rowData(values(effectiveValue,userEnteredFormat.backgroundColor))))'), tok);
-    if (lr.getResponseCode() === 200) (JSON.parse(lr.getContentText()).sheets || []).forEach(function (sh) { (sh.data || []).forEach(function (d) { (d.rowData || []).forEach(function (rw) { (rw.values || []).forEach(function (v) {
-      var s = v.effectiveValue && v.effectiveValue.stringValue, bg = hex(v.userEnteredFormat && v.userEnteredFormat.backgroundColor);
-      if (s && String(s).trim().length <= 12 && bg && bg !== 'FFFFFF') legend[bg] = 1; }); }); }); });
-    out.push('② 플랫폼 색상 탭 ' + (Date.now() - a) + 'ms · 응답 ' + lr.getResponseCode() + ' · 색 ' + Object.keys(legend).length + '개');
-  }
-  // ③ 탭마다 머리 줄에서 날짜 칸 찾기(resvHead_와 같은 찾기, 저장은 안 함) → 지난달 1일 ~ 다음 달 말일
-  var T = D || kstDay_(), y = +T.slice(0, 4), m = +T.slice(5, 7), ser = function (yy, mm, dd) { return Math.round((Date.UTC(yy, mm - 1, dd) - Date.UTC(1899, 11, 30)) / 864e5); };
-  var lo = ser(y, m - 1, 1), hi = ser(y, m + 2, 0);
-  var heads = UrlFetchApp.fetch(base + '/values:batchGet?' + tabs.map(function (p) { return 'ranges=' + encodeURIComponent(nm(p.title) + '!A1:' + colL_(p.gridProperties.columnCount) + '6'); }).join('&') + '&valueRenderOption=UNFORMATTED_VALUE', tok);
-  if (heads.getResponseCode() !== 200) { out.push('③ 머리 줄 응답 ' + heads.getResponseCode()); console.log(out.join('\n')); return; }
-  var hv = (JSON.parse(heads.getContentText()).valueRanges || []).map(function (x) { return x.values || []; }), ranges = [], per = [], drOf = {};
-  tabs.forEach(function (p, i) {
-    var rows = hv[i] || [], dr = -1, best = 0, c1 = -1, c2 = -1;
-    rows.forEach(function (row, r) { var n = row.filter(function (v) { return typeof v === 'number' && v > 4e4 && v < 6e4; }).length; if (n > best) { best = n; dr = r; } });
-    if (dr >= 0) (rows[dr] || []).forEach(function (v, c) { if (typeof v === 'number' && v >= lo && v <= hi) { if (c1 < 0) c1 = c; c2 = c; } });
-    if (c1 < 0) { out.push('③ ' + p.title + ': 지난달~다음 달 날짜 칸 없음'); return; }
-    drOf[p.title] = dr;
-    ranges.push(nm(p.title) + '!A1:K' + p.gridProperties.rowCount, nm(p.title) + '!' + colL_(c1 + 1) + '1:' + colL_(c2 + 1) + p.gridProperties.rowCount);
-    per.push(p.title + ' 날짜 칸 ' + (c2 - c1 + 1) + '개 · 날짜 줄 ' + (dr + 1) + '행');
-  });
-  out.push('③ ' + per.join(' · '));
-  if (!ranges.length) { console.log(out.join('\n')); return; }
-  // ④ 한 번에 받기: 값 · 메모 · 칸 색(입력한 색 + 조건부 서식까지 보인 색) · 합친 칸
-  var fields = 'sheets(properties(title),merges,data(startRow,startColumn,rowData(values(effectiveValue,note,userEnteredFormat.backgroundColor,effectiveFormat.backgroundColor))))';
-  var b = Date.now(), res = UrlFetchApp.fetch(base + '?' + ranges.map(function (x) { return 'ranges=' + encodeURIComponent(x); }).join('&') + '&fields=' + encodeURIComponent(fields), tok);
-  var ms = Date.now() - b, code = res.getResponseCode(), txt = code === 200 ? res.getContentText() : '';
-  var n = { num: 0, note: 0, merges: 0, bg: 0, inLegend: 0, offLegend: 0, noBg: 0, efDiff: 0 }, off = {};
-  if (txt) (JSON.parse(txt).sheets || []).forEach(function (sh) { var dr = drOf[(sh.properties || {}).title]; n.merges += (sh.merges || []).length; (sh.data || []).forEach(function (d) { if ((d.startColumn || 0) < 11) return;   // A~K(호수 · 객실명 칸)는 크기만
-    (d.rowData || []).forEach(function (rw, i) { if ((d.startRow || 0) + i <= dr) return;   // 날짜 줄과 그 위(머리)는 세지 않음
-      (rw.values || []).forEach(function (v) {
-      if (v.note) n.note++;
-      var ev = v.effectiveValue; if (!ev || typeof ev.numberValue !== 'number') return;
-      n.num++;
-      var u = hex(v.userEnteredFormat && v.userEnteredFormat.backgroundColor), e = hex(v.effectiveFormat && v.effectiveFormat.backgroundColor);
-      if (u !== e) n.efDiff++;
-      if (!u || u === 'FFFFFF') { n.noBg++; return; }
-      n.bg++; if (legend[u]) n.inLegend++; else { n.offLegend++; off[u] = 1; }
-    }); }); }); });
-  out.push('④ 날짜 칸 받기 (범위 ' + ranges.length + '개): 응답 ' + code + ' · ' + Math.round(txt.length / 1024) + 'KB · ' + ms + 'ms');
-  out.push('   숫자 칸 ' + n.num + ' · 메모 ' + n.note + ' · 합친 칸 ' + n.merges + ' · 색 있는 숫자 칸 ' + n.bg + '(색표에 있음 ' + n.inLegend + ' · 없음 ' + n.offLegend + ', 색표에 없는 색 ' + Object.keys(off).length + '종) · 색 없음 ' + n.noBg + ' · 입력 색 ≠ 보이는 색 ' + n.efDiff);
-  out.push('전체 ' + (Date.now() - t0) + 'ms');
-  console.log(out.join('\n'));
-}
-// ---- 예약표 2차 재기(2026-12-09): 호출 1번에 드는 고정 시간 · 여러 범위 묶어 읽기 · 바로 다시 읽기 ----
+// (옛 측정 measureSettle은 2026-12-18 뺌 — 모든 탭을 한 번에 받아 응답 한도에서 잘렸고, settleDry가 같은 측정(항목별 KB 포함)을 대신함)
 // measureResv에서 작은 범위도 13~18초 → "호출마다 고정 시간"인지 확인. 값 · 메모 글은 기록하지 않고 OPS로 보내지 않는다.
 function measureResv2() {
   var t0 = Date.now(), out = [], tok = { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true };

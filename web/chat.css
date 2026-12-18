@@ -46,7 +46,7 @@ body.chat-on .chatfab{display:none}
 .chmsg .meta .err{color:var(--hot);font-weight:600}
 .chroom{font-weight:700}
 .chtr{margin-top:6px;padding-top:6px;border-top:1px solid var(--hair);font-size:13px;opacity:.85}
-.chact{display:flex;gap:6px}
+.chact{display:flex;gap:6px;flex-wrap:wrap}
 .chin{display:flex;gap:6px;align-items:flex-end;padding:8px 10px 4px;background:var(--head-glass);border-top:1px solid var(--hair);position:relative}
 .chin.ro{color:var(--muted);font-size:13px;padding:12px 14px calc(12px + env(safe-area-inset-bottom))}
 .chin textarea{flex:1;min-height:44px;max-height:140px;resize:none;border-radius:22px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:11px 14px;font:15px/1.4 var(--font-ui)}
@@ -120,3 +120,5 @@ body.cc-on #view{grid-area:view;min-width:0}
 .chchips .chneedc{border-color:var(--warn-line,#B98536);color:var(--warn,#90672A)}
 .chchips .chneedc[aria-pressed="true"]{background:var(--warn-line,#B98536);color:#fff}
 @media(max-width:600px){.chneeda .btn.sm{min-height:44px}}
+/* 「중요」 고정(0081, 결정 298) — 글 옆 작은 꼬리표. 띠(app.js obpin)와 같은 긴급 색 */
+.chpin{display:inline-block;padding:0 6px;margin-right:4px;border-radius:4px;font:700 10px/16px var(--font-num);color:#fff;background:var(--hot)}

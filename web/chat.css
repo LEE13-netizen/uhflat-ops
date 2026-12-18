@@ -122,3 +122,5 @@ body.cc-on #view{grid-area:view;min-width:0}
 @media(max-width:600px){.chneeda .btn.sm{min-height:44px}}
 /* 「중요」 고정(0081, 결정 298) — 글 옆 작은 꼬리표. 띠(app.js obpin)와 같은 긴급 색 */
 .chpin{display:inline-block;padding:0 6px;margin-right:4px;border-radius:4px;font:700 10px/16px var(--font-num);color:#fff;background:var(--hot)}
+/* 청소표 「채팅」 표시(결정 326) — 채팅 글로 넣은 재실 요청 */
+.ct .ctchat{font-size:11px;font-weight:700;padding:0 6px;border:1px solid var(--line);border-radius:4px;margin-left:4px;color:var(--accent);background:transparent;min-height:0}

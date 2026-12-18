@@ -184,6 +184,7 @@
     ["화면이 바뀌었습니다. 이미 저장됐을 수 있으니 화면을 확인하고, 안 됐으면 그 단추를 다시 눌러 주세요.", "The screen has changed. It may already be saved. Check the screen, and tap the button again if it is not."],
     ["다시 보내기", "Send again"],
     ["「중요」로 고정", "Pin as important"], ["고정 내리기", "Unpin"], ["중요", "Important"],
+    ["채팅", "Chat"], ["수건만", "Towels only"],
     // 2026-12-07 앱 안 알림 소리(js/app.js Snd · sndSet)
     ["🔔 알림 소리 켬 — 새 업무 · 불출이 오면 이 소리가 납니다.", "🔔 Alert sound on — you will hear this sound when new work or a supply request arrives."],
     ["🔔 알림 소리 켬 — 새 업무 · 불출이 오면 소리가 납니다.", "🔔 Alert sound on — a sound plays when new work or a supply request arrives."],

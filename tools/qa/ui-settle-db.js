@@ -127,14 +127,19 @@ const NAME = ['HongSecretGuest', 'KimSecretGuest'], PHONE = ['010-2345-6789', '0
     const p3 = await c3.newPage(); const l3 = []; p3.on('console', m => l3.push(m.text()));
     await p3.goto(BASE + 'settle/db.html?grade=detail'); await p3.waitForTimeout(800);
     await p3.evaluate(P => localStorage.setItem('opsSettleLocal:guestContacts', JSON.stringify({ rows: [
-      { room: 'main-1201', ci: '2026-12-01', resKey: 'R12345678', phone1: P }, { room: 'annex-101', ci: '2026-12-02', resKey: 'X99999999', phone1: '01099998888' }] })), PHONE[1]);
+      { room: 'main-1201', ci: '2026-12-01', resKey: 'R12345678', phone1: P }, { room: 'annex-101', ci: '2026-12-02', resKey: 'X99999999', phone1: '01099998888' },
+      { room: 'main-1299', ci: '2026-12-04', resKey: 'R34567890', phone1: null, msgId: 'secretwhats', msgKind: '왓츠앱' }] })), PHONE[1]);   // 2026-12-18 결정 329 · 0083: 번호 없는 손님 = 메신저
     await p3.evaluate(async f => { await window.__settleDbTake([new File([new Uint8Array(f[1])], f[0])]); }, files[0]); await p3.waitForTimeout(1200);
     const cp = {}; for (const bb of ['main', 'annex']) { await p3.click(`[data-copy="${bb}"]`); await p3.waitForTimeout(300); cp[bb] = await p3.evaluate(() => navigator.clipboard.readText()); }
     const v3 = await p3.evaluate(() => ({ note: document.getElementById('fillNote').textContent, body: document.body.innerText, tile: [...document.querySelectorAll('#grid > div > b')].map(x => x.textContent.trim()) }));
     const row1201 = cp.main.split('\n').find(l => l.includes(NAME[0])) || '', rowAn = cp.annex.split('\n')[0] || '';
-    rec('(결정 258) 윙스만: 연락처 칸 = OPS 손님 목록 번호(본관 1201 → 010-2345-6789), 예약번호가 다른 줄은 채우지 않고 빈칸(271), 안내 "OPS 손님 목록 1건"',
-      row1201.split('\t')[14] === PHONE[0] && rowAn.split('\t')[14] === '' && /OPS 손님 목록 1건/.test(v3.note) && v3.tile[1] === '1 / 0 / 1',
+    rec('(결정 258) 윙스만: 연락처 칸 = OPS 손님 목록 번호(본관 1201 → 010-2345-6789), 예약번호가 다른 줄은 채우지 않고 빈칸(271), 안내 "OPS 손님 목록 2건"(메신저 줄 포함)',
+      row1201.split('\t')[14] === PHONE[0] && rowAn.split('\t')[14] === '' && /OPS 손님 목록 2건/.test(v3.note),
       JSON.stringify({ c: row1201.split('\t')[14], an: rowAn.split('\t')[14] === '010-9999-8888', note: v3.note.slice(0, 40), tile: v3.tile[1] }));
+    { const row1299 = cp.main.split('\n').find(l => l.split('\t')[14] && l.split('\t')[14].includes('secretwhats')) || '';
+      rec('(결정 329 · 0083) 윙스만: 번호 없는 손님(본관 1299) = 메신저 "왓츠앱 아이디" · 안내 "OPS 손님 목록 2건" · 타일에 메신저 1',
+        row1299.split('\t')[14] === '왓츠앱 secretwhats' && /OPS 손님 목록 2건/.test(v3.note) && v3.tile[1] === '1 / 1 / 0' && !v3.body.includes('secretwhats') && !l3.join('\n').includes('secretwhats'),
+        JSON.stringify({ c: row1299.split('\t')[14], note: v3.note.slice(0, 40), tile: v3.tile[1], onScreen: v3.body.includes('secretwhats') })); }
     rec('(결정 258) 연락처 번호는 화면 글자 · console에 없음(행 복사 · 내려받기에만)', !PHONE.some(x => v3.body.includes(x)) && !l3.join('\n').includes(PHONE[1]) && !v3.body.includes('01099998888'), '없음');
     await c3.close(); }
   const [dl] = await Promise.all([pg.waitForEvent('download'), pg.click('#dl')]);

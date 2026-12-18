@@ -3,7 +3,7 @@
 --   화면이 지금 쓰는 저장 함수(OPS.Svc.request · replyRefuse → roomSvc reply, 0021 프론트 전용 칸)로 오늘 그 방 재실 요청에 넣는다.
 --   서버 chat_parse_ok(0078)가 kind를 deliv · defect · lost · hand · chat · none만 받아, clean 해석이 지워져 다른 사람 화면에 결과 줄이 안 보이고
 --   AI · 「확인 필요」로 가던 것을 고친다.
--- 승인: 대표 확인 대기(Ops 10기가 묻는 중 — 채팅 DB 규칙 범위 292로 볼지). 승인 전에는 시험 DB에도 넣지 않는다.
+-- 승인: 대표 결정 327 = 가(2026-12-18, 원문 "327가") — 시험 DB 진행 · PR 합치기, 운영 적용은 합친 뒤 백업 · 적용 직전 대표 알림.
 -- 바꾸는 것: private.chat_parse_ok 한 함수만 — kind "clean" + 칸 from · to(HH:MM) · kinds(정해 둔 5종 안) · only(towel | none) · pm(오후로 봄 표시).
 --   손님 정보 칸 없음. 표 · 권한 · 다른 함수 그대로. 청소 요청 저장은 roomSvc 쪽 지금 규칙(0021 · 0020 · 0039 감사 기록 · 되돌리기)이 그대로 막고 남긴다.
 -- AI · 「확인 필요」: 해석이 실린 한국어 글은 0078 chat_after_insert가 AI에 보내지 않고, chat_need(0076)는 deliv · defect · lost만 "기록 못 만듦"으로 세므로 clean은 들어가지 않는다(바꿀 것 없음).

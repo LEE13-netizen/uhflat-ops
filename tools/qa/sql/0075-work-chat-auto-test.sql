@@ -37,7 +37,7 @@ begin
   if not exists (select 1 from public.staff_pledges where user_id = own and version >= pv) then perform pg_temp.who(own); insert into public.staff_pledges (branch_id, user_id, version, lang) values ('SEOCHO', own, pv, 'ko'); end if;
   perform pg_temp.who(null);
   delete from private.chat_cfg where k = 'fn_base';
-  delete from public.ops_docs where col = 'duty' and data ->> 'uid' = fo::text and data ->> 'date' >= to_char((now() at time zone 'Asia/Seoul')::date - 1, 'YYYY-MM-DD');
+  delete from public.ops_docs where col = 'duty' and data ->> 'date' >= to_char((now() at time zone 'Asia/Seoul')::date - 1, 'YYYY-MM-DD');
   delete from public.ops_docs where col = 'roomSvc' and id in (d || '__main-1203', d || '__main-1207', d || '__annex-1405');
   delete from public.chat_msgs where kind = 'auto' and at > now() - interval '10 minutes';
   perform pg_temp.who(null);

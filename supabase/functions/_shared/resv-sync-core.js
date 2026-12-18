@@ -80,7 +80,7 @@
         const R = S.rooms[no] || {}, cells = {};
         Object.keys(R.cells || {}).forEach(d => { if (!DATE.test(d) || ++nCells > 200000) throw new Bad("칸 날짜"); cells[d] = cleanCell(R.cells[d]); if (cells[d].s !== d) throw new Bad("칸 날짜"); });
         const rows = {}; Object.keys(R.rows || {}).forEach(t => { if (!/^\d{4}\((본관|신관)\)$/.test(t) || !Number.isInteger(R.rows[t])) throw new Bad("줄"); rows[t] = R.rows[t]; });
-        o.rooms[no] = { dong: str(R.dong, 10, null, "dong"), label: str(R.label, 40, null, "label"), cells, rows };
+        o.rooms[no] = { dong: str(R.dong, 10, null, "dong"), label: str(R.label, 120, null, "label"), cells, rows };
       });
     });
     return out;

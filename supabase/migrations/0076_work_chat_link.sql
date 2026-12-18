@@ -11,6 +11,13 @@
 -- 3) public.chat_parse_edit(글, 결과) — 결과 줄 1번 고치기(로그인 개인 계정 누구나, parse_src = 'edit', 감사 기록에 남음). 연결된 기록은 바꾸지 않는다(화면이 기록 쪽에서 고침)
 -- 4) 다시 울림(설계 4-3, 13장 A): 1분마다 — 연결된 불출이 출발 · 완료 · 못 함 · 취소 없이, 시설 업무가 접수 · 배정 그대로
 --    10분(긴급 3분) 지나면 그 부서 근무 중에게 다시 푸시, 20분(긴급 6분)이면 그 부서 부서장. 시간은 chat_cfg 한 곳(ring1 · ring2 · ring1u · ring2u, 분)
+--    ※ 이 시간 값은 Ops 정리 값이다(설계 메모 13장 A — 대표 결정 아님). 시험 운영 뒤 조정한다(Ops 10기 지시 2026-12-18).
+-- 5) public.chat_need() — 「확인 필요」 목록(Ops 10기 지시 2026-12-18 ① · 대표 지시 "자유 글 정리" 1): 같은 지점 로그인 직원 누구나 읽음(채팅과 같은 범위)
+--    unlinked = 해석은 됐는데(불출 · 하자 · 분실물) 3분 넘게 기록 연결이 없음(쓴 사람 몫, 10분부터 받는 부서장 몫도 — head_after)
+--    unknown  = AI가 "모르겠음"(parse_src = ai, kind none)인데 호수가 있는 글
+--    noroom   = 낱말은 있는데 호수가 없음(규칙 결과 need = room)
+--    정리되면 빠짐: 연결됨 · 결과를 고침(edit) · 지움 · 하루(chat_cfg need_hours, 기본 12시간 — Ops 정리 값) 지남(하루 끝 정리 "놓친 것"으로 넘어감)
+-- 6) public.chat_ref_status(글 번호[]) — 연결 기록 상태(open · doing · done · fail · cancel) — 업무별 모아 보기(대표 원문 2026-12-18 "접수된 작업이든 완료된거든 업무별로 따로 확인")
 -- 그대로인 것: 0074 · 0075 함수 · 표, 기존 업무 · 불출 · 분실물 저장 규칙.
 -- 되돌리기: supabase/rollback/0076_work_chat_link.down.sql. 시험: tools/qa/sql/0076-work-chat-link-local-test.sql
 
@@ -110,6 +117,69 @@ begin
 end $f$;
 revoke execute on function public.chat_parse_edit(bigint, jsonb) from public, anon;
 grant execute on function public.chat_parse_edit(bigint, jsonb) to authenticated;
+
+-- 해석 결과 모양 거르기에 need(호수 없음 표시)를 더함(0075 판 + need)
+create or replace function private.chat_parse_ok(p jsonb)
+returns jsonb language sql immutable set search_path = '' as $f$
+  select case
+    when p is null or jsonb_typeof(p) <> 'object' or coalesce(p ->> 'kind', '') not in ('deliv', 'defect', 'lost', 'hand', 'none') then null
+    else jsonb_strip_nulls(jsonb_build_object(
+      'kind', p ->> 'kind',
+      'room', nullif(left(regexp_replace(coalesce(p ->> 'room', ''), '[^0-9A-Za-z-]', '', 'g'), 8), ''),
+      'rid', nullif(left(regexp_replace(coalesce(p ->> 'rid', ''), '[^0-9a-z_-]', '', 'g'), 30), ''),
+      'items', (select coalesce(jsonb_agg(jsonb_build_object('id', left(e ->> 'id', 20), 'qty', least(greatest(coalesce((e ->> 'qty')::int, 1), 1), 99))), '[]'::jsonb)
+                  from (select e from jsonb_array_elements(case when jsonb_typeof(p -> 'items') = 'array' then p -> 'items' else '[]'::jsonb end) e
+                         where coalesce(e ->> 'id', '') ~ '^[a-z0-9_]{1,20}$' and coalesce(e ->> 'qty', '1') ~ '^[0-9]{1,3}$' limit 10) s),
+      'how', nullif(left(regexp_replace(coalesce(p ->> 'how', ''), '[^a-z]', '', 'g'), 12), ''),
+      'urgent', case when (p ->> 'urgent') = 'true' then true end,
+      'need', case when (p ->> 'need') = 'room' then 'room' end))
+  end
+$f$;
+
+insert into private.chat_cfg (k, v) values ('need_min', '3'), ('need_head_min', '10'), ('need_hours', '12') on conflict (k) do nothing;
+
+create or replace function public.chat_need()
+returns jsonb language plpgsql stable security definer set search_path = '' as $f$
+declare br text := (select private.fb_branch()); a jsonb := private.ops_actor();
+  m1 int := private.chat_cfg_n('need_min', 3); m2 int := private.chat_cfg_n('need_head_min', 10); h int := private.chat_cfg_n('need_hours', 12);
+begin
+  if a is null or br is null then raise exception '로그인이 필요합니다' using errcode = '42501'; end if;
+  return coalesce((select jsonb_agg(x order by x ->> 'at') from (
+    select jsonb_build_object('id', c.id, 'at', c.at, 'uid', c.uid, 'name', c.name, 'rooms', to_jsonb(c.rooms), 'kind', c.parse ->> 'kind',
+             'why', case when c.parse ->> 'kind' in ('deliv', 'defect', 'lost') then 'unlinked'
+                         when c.parse ->> 'need' = 'room' then 'noroom' else 'unknown' end,
+             'dept', case c.parse ->> 'kind' when 'deliv' then 'HK' when 'defect' then 'FM' when 'lost' then 'FO' end,
+             'head_after', c.at + make_interval(mins => m2)) x
+      from public.chat_msgs c
+     where c.branch_id = br and c.kind = 'user' and c.deleted_at is null and c.ref_id is null
+       and c.at > now() - make_interval(hours => h) and coalesce(c.parse_src, '') <> 'edit'
+       and (   (c.parse ->> 'kind' in ('deliv', 'defect', 'lost') and c.at < now() - make_interval(mins => m1))
+            or  c.parse ->> 'need' = 'room'
+            or (c.parse_src = 'ai' and c.parse ->> 'kind' = 'none' and cardinality(c.rooms) > 0))
+     limit 300) s), '[]'::jsonb);
+end $f$;
+revoke execute on function public.chat_need() from public, anon;
+grant execute on function public.chat_need() to authenticated;
+
+create or replace function public.chat_ref_status(p_ids bigint[])
+returns jsonb language plpgsql stable security definer set search_path = '' as $f$
+declare br text := (select private.fb_branch());
+begin
+  if private.ops_actor() is null or br is null then raise exception '로그인이 필요합니다' using errcode = '42501'; end if;
+  if cardinality(coalesce(p_ids, '{}')) > 500 then raise exception '한 번에 500개까지' using errcode = '22023'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'col', c.ref_col, 'ref', c.ref_id, 'state',
+      case c.ref_col
+        when 'deliveries' then case when jsonb_typeof(d.data -> 'cancel') = 'object' then 'cancel' when jsonb_typeof(d.data -> 'fail') = 'object' then 'fail'
+                                    when jsonb_typeof(d.data -> 'done') = 'object' then 'done' when jsonb_typeof(d.data -> 'go') = 'object' then 'doing' else 'open' end
+        when 'tasks' then case when d.data ->> 'status' in ('완료', '완료 대기') then 'done' when d.data ->> 'status' = '취소' then 'cancel'
+                               when d.data ->> 'status' in ('진행 중', '보류') then 'doing' else 'open' end
+        when 'lostFound' then case when jsonb_typeof(d.data -> 'seen') = 'object' then 'done' else 'open' end
+      end, 'gone', d.id is null))
+    from public.chat_msgs c left join public.ops_docs d on d.col = c.ref_col and d.id = c.ref_id and d.branch_id = c.branch_id
+   where c.branch_id = br and c.id = any(p_ids) and c.ref_id is not null), '[]'::jsonb);
+end $f$;
+revoke execute on function public.chat_ref_status(bigint[]) from public, anon;
+grant execute on function public.chat_ref_status(bigint[]) to authenticated;
 
 -- 4) 다시 울림 --------------------------------------------------------------------------------
 create or replace function private.chat_ring_tick()

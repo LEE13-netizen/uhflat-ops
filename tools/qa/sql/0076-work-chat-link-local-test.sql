@@ -103,5 +103,31 @@ begin
   ok := (select count(*) from private.biz_audit where tbl = 'public.chat_msgs' and doc_id = mid::text) = c + 0;
   out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 5 다시 울림 단계 · 시각 시험 변경 외 감사 기록 늘지 않음' || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
 
+  -- 6 「확인 필요」: 해석됐는데 연결 없음 3분 · 호수 없음 · AI 모르겠음(호수 있음) / 연결된 글 · 고친 글 · 그냥 대화는 없음
+  perform pg_temp.who(fo);
+  j := pg_temp.tryj($q$select public.chat_send('1207 충전기 두고 감', 'cid-0076-0101', '{}'::uuid[], null, '{"kind":"lost","room":"1207"}'::jsonb)$q$);
+  j2 := pg_temp.tryj($q$select public.chat_send('생수 2병 부탁', 'cid-0076-0102', '{}'::uuid[], null, '{"kind":"none","need":"room"}'::jsonb)$q$);
+  perform pg_temp.tryj($q$select public.chat_send('1203 그거 좀', 'cid-0076-0103')$q$);
+  perform pg_temp.tryj($q$select public.chat_send('점심 먹고 올게요', 'cid-0076-0104', '{}'::uuid[], null, '{"kind":"none"}'::jsonb)$q$);
+  perform pg_temp.who(null);
+  update public.chat_msgs set at = now() - interval '4 minutes' where client_id in ('cid-0076-0101', 'cid-0076-0102', 'cid-0076-0103', 'cid-0076-0104');
+  update public.chat_msgs set parse = '{"kind":"none"}', parse_src = 'ai' where client_id = 'cid-0076-0103';
+  perform pg_temp.who(hk); j := public.chat_need(); perform pg_temp.who(null);
+  s := (select string_agg(coalesce(x ->> 'why', '') || ':' || coalesce(x ->> 'dept', '-'), ',' order by x ->> 'why') from jsonb_array_elements(j) x
+         where (x ->> 'id')::bigint in (select id from public.chat_msgs where client_id like 'cid-0076-01%' or id = mid));
+  ok := s = 'noroom:-,unknown:-,unlinked:FO';
+  out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 6 확인 필요: 연결 없음(분실물 → 프론트) · 호수 없음 · AI 모르겠음 / 연결된 글 · 대화 없음 — ' || coalesce(s, 'null') || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
+
+  -- 7 연결 기록 상태: 불출 open → 출발 doing → 완료 done · 시설 업무 진행 중 doing · 남의 지점 글 없음 · 로그인 안 함 거절
+  perform pg_temp.who(hk); j := public.chat_ref_status(array[mid, (select id from public.chat_msgs where client_id = 'cid-0076-0002')]); perform pg_temp.who(null);
+  s := (select string_agg(x ->> 'col' || ':' || (x ->> 'state'), ',' order by x ->> 'col') from jsonb_array_elements(j) x);
+  update public.ops_docs set data = data || jsonb_build_object('go', jsonb_build_object('at', nowms)) where col = 'deliveries' and id = dl;
+  perform pg_temp.who(hk); s := s || '|' || (public.chat_ref_status(array[mid]) -> 0 ->> 'state'); perform pg_temp.who(null);
+  update public.ops_docs set data = data || jsonb_build_object('done', jsonb_build_object('at', nowms)) where col = 'deliveries' and id = dl;
+  perform pg_temp.who(hk); s := s || '|' || (public.chat_ref_status(array[mid]) -> 0 ->> 'state'); perform pg_temp.who(null);
+  execute 'set local role anon'; s := s || '|' || pg_temp.tryn(format('select public.chat_ref_status(array[%s])::text', mid)); execute 'reset role';
+  ok := s = 'deliveries:open,tasks:doing|doing|done|ERR 42501';
+  out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 7 연결 기록 상태(업무별 모아 보기) — ' || coalesce(s, 'null') || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
+
   raise exception E'ROLLBACK(시험 끝 — 모두 되돌림)\n%결과: % 통과 / % 실패', out, npass, fails;
 end $t$;

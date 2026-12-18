@@ -12,3 +12,7 @@ drop function if exists private.chat_dept_uids(text, text, text, boolean);
 drop function if exists private.chat_ref_state(text, text, text);
 drop function if exists private.chat_cfg_n(text, int);
 delete from private.chat_cfg where k in ('ring1', 'ring2', 'ring1u', 'ring2u');
+drop function if exists public.chat_need();
+drop function if exists public.chat_ref_status(bigint[]);
+delete from private.chat_cfg where k in ('need_min', 'need_head_min', 'need_hours');
+-- chat_parse_ok는 0075 판(need 없음)으로: 0075_work_chat_auto.sql의 chat_parse_ok 부분을 다시 실행한다

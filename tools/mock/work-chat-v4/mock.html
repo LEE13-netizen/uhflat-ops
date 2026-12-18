@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>업무 채팅 시안 v4 — 한 화면에서 일하고, 기록은 여러 곳에 자동으로(가짜 자료)</title>
+<link rel="stylesheet" href="../../../web/tokens.css">
+<!-- 시안 v4(2026-12-18, 결정 295 = 가 · 296 = 가 · 294 = 라). 서버 · DB 없음 — 이 파일 안의 가짜 자료만 쓴다.
+     손님 · 직원 이름은 모두 가짜(가손님 · 이프론트 · 박하우스맨 · 최시설 · 김메이드 · Maria). 실제 앱 코드(js/ · web/)는 쓰지 않는다(토큰 web/tokens.css만 읽음). -->
+<style>
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font:14px/1.45 var(--font-ui);background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer}
+.num{font-variant-numeric:tabular-nums}
+/* ---------- 시안 전용 막대(실제 앱에는 없음) ---------- */
+.mockbar{position:sticky;top:0;z-index:50;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:8px 14px;background:var(--card);border-bottom:1px dashed var(--line);font-size:12px;color:var(--muted)}
+.mockbar .lb{font-weight:600;color:var(--ink)}
+.mseg{display:flex;background:var(--fill);border-radius:10px;padding:2px}
+.mseg button{border:0;background:none;min-height:36px;padding:0 12px;border-radius:8px;font-size:13px;font-weight:500;color:var(--muted)}
+.mseg button.on{background:var(--seg-on);color:var(--ink);box-shadow:var(--shadow-1)}
+.mockbar .rs{margin-left:auto;border:1px solid var(--line);background:var(--card);border-radius:8px;min-height:36px;padding:0 10px;font-size:12px}
+.stage{display:flex;justify-content:center;padding:18px 12px 40px}
+/* ---------- 휴대폰 틀 ---------- */
+.ph{width:390px;height:844px;background:var(--bg);display:flex;flex-direction:column;position:relative;overflow:hidden;border-radius:28px;box-shadow:var(--shadow-float);border:1px solid var(--line)}
+.hd{background:var(--head-glass);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);border-bottom:1px solid var(--hair);padding:14px 16px 8px;flex:none}
+.hd .r1{display:flex;align-items:center;gap:8px}
+.hd h1{font-size:20px;font-weight:700;margin:0;flex:1;letter-spacing:-.01em}
+.hd .who{font-size:12px;color:var(--muted);text-align:right;line-height:1.3}
+.live{width:7px;height:7px;border-radius:50%;background:var(--live);display:inline-block;margin-right:5px;box-shadow:0 0 6px var(--live)}
+.todo{margin-top:8px;display:flex;align-items:center;gap:8px;width:100%;min-height:44px;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:0 12px;text-align:left}
+.todo b{font:600 15px var(--font-num)}
+.todo .n{font:700 20px var(--font-num);font-variant-numeric:tabular-nums}
+.todo .go{margin-left:auto;color:var(--muted);font-size:13px}
+.todo.zero .n{color:var(--muted)}
+.body{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;position:relative}
+.tabbar{flex:none;display:flex;background:var(--head-glass);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border-top:1px solid var(--hair);padding:4px 6px 22px}
+.tabbar button{flex:1;border:0;background:none;min-height:50px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;color:var(--muted);position:relative}
+.tabbar button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.7}
+.tabbar button.on{color:var(--ink);font-weight:600}
+.tabbar .bd{position:absolute;top:4px;left:calc(50% + 6px);min-width:18px;height:18px;border-radius:9px;background:var(--hot-line);color:#fff;font:700 11px var(--font-num);display:grid;place-items:center;padding:0 5px}
+/* ---------- 채팅 ---------- */
+.feed{padding:8px 12px 14px;display:flex;flex-direction:column;gap:8px}
+.day{align-self:center;font-size:12px;color:var(--muted);background:var(--fill);border-radius:99px;padding:3px 10px;margin:4px 0}
+.sys{font-size:12px;color:var(--muted);display:flex;gap:6px;align-items:baseline;padding:2px 6px}
+.sys b{color:var(--ink);font-weight:500}.sys .t{margin-left:auto;flex:none}
+.msg{max-width:84%;display:flex;flex-direction:column;gap:3px;align-self:flex-start}
+.msg.me{align-self:flex-end;align-items:flex-end}
+.msg .wh{font-size:12px;color:var(--muted);padding-left:4px}
+.bub{display:block;text-align:left;width:auto;max-width:100%;background:var(--card);border:1px solid var(--line);border-radius:18px 18px 18px 6px;padding:9px 12px;font-size:15px;overflow-wrap:anywhere}
+.msg.me .bub{background:var(--brand);color:var(--on-brand);border-color:var(--brand);border-radius:18px 18px 6px 18px}
+.bub .q{display:block;font-size:12px;opacity:.75;border-left:2px solid currentColor;padding-left:6px;margin-bottom:4px}
+.rm{display:inline-flex;align-items:center;font:600 12px var(--font-num);border:1px solid var(--line);border-radius:6px;padding:0 6px;min-height:22px;margin-right:5px;background:var(--soft);color:var(--ink);vertical-align:1px}
+.msg.me .bub .rm{background:rgb(255 255 255/.14);border-color:rgb(255 255 255/.3);color:var(--on-brand)}
+.tr{font-size:13px;color:var(--muted);padding:0 4px;max-width:100%}
+.tr i{font-style:normal;font-weight:600;font-size:11px;border:1px solid var(--line);border-radius:5px;padding:0 4px;margin-right:4px}
+.pics{display:flex;gap:4px;margin-top:6px}.pics i{width:64px;height:64px;border-radius:9px;background:linear-gradient(135deg,#c9ccd1,#9aa0a8);display:block}.pics i:nth-child(2){background:linear-gradient(135deg,#d8cfc2,#a99d8b)}
+.rl{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:12px;border-radius:10px;padding:6px 9px;background:var(--card);border:1px solid var(--line);max-width:100%}
+.rl b{font-weight:600}.rl .st{color:var(--muted)}.rl .ok2{color:var(--ok);font-weight:600}.rl .hot2{color:var(--hot);font-weight:600}
+.rl.done{background:var(--ok-bg);border-color:var(--ok-line)}
+.ai{font-size:11px;font-weight:600;border-radius:5px;padding:0 5px;border:1px solid var(--ink);color:var(--ink)}
+.rl button,.mini{min-height:32px;border-radius:8px;border:1px solid var(--line);background:var(--card);font-size:12px;font-weight:500;padding:0 10px}
+.msg .meta{font-size:11px;color:var(--muted);padding:0 4px;display:flex;gap:8px;align-items:center}
+.msg .meta button{border:0;background:none;color:var(--muted);font-size:12px;min-height:28px;padding:0 4px}
+.msg.flash .bub{box-shadow:0 0 0 3px var(--warn-line)}
+.inp{flex:none;background:var(--head-glass);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border-top:1px solid var(--hair);padding:6px 10px 8px}
+.ex{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px;scrollbar-width:none}.ex::-webkit-scrollbar{display:none}
+.ex button{flex:none;min-height:32px;border-radius:16px;border:1px dashed var(--muted);background:var(--card);font-size:12px;padding:0 10px;color:var(--ink)}
+.ex span{flex:none;font-size:11px;color:var(--muted);align-self:center}
+.rep{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);padding:4px 4px 6px}
+.rep b{color:var(--ink);font-weight:600;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rep button{border:0;background:var(--fill);border-radius:50%;width:28px;height:28px}
+.ir{display:flex;gap:6px;align-items:center}
+.ir .cam{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);display:grid;place-items:center}
+.ir .cam svg{width:20px;height:20px;stroke:var(--ink);fill:none;stroke-width:1.7}
+.ir input{flex:1;min-width:0;min-height:44px;border-radius:22px;border:1px solid transparent;background:var(--fill);padding:0 14px;font:15px var(--font-ui);color:var(--ink);outline:none}
+.ir input:focus{border-color:var(--brand)}
+.ir .send{width:44px;height:44px;border-radius:50%;border:0;background:var(--brand);color:var(--on-brand);font-size:18px;font-weight:700}
+.hint{font-size:11px;color:var(--muted);padding:4px 4px 0}
+/* ---------- 현황판 ---------- */
+.band{display:flex;gap:6px;padding:10px 12px 4px;flex-wrap:wrap}
+.kp{flex:1;min-width:0;min-height:56px;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:6px 10px;text-align:left}
+.kp small{display:block;font-size:11px;color:var(--muted);white-space:nowrap}
+.kp b{font:300 24px var(--font-num);font-variant-numeric:tabular-nums}
+.kp.hot{border-color:var(--hot-line);background:var(--hot-bg)}.kp.hot b{color:var(--hot);font-weight:500}
+.kp.bump{animation:bump .6s var(--ease-spring)}
+@keyframes bump{40%{transform:scale(1.06)}}
+.bld{padding:6px 12px 4px}
+.bld h3{font-size:13px;font-weight:600;margin:8px 0 6px;color:var(--muted);display:flex;gap:8px;align-items:center}
+.fl{display:flex;gap:6px;align-items:flex-start;margin-bottom:6px}
+.fl .fn{flex:none;width:30px;font:600 11px var(--font-num);color:var(--muted);padding-top:9px}
+.grid{flex:1;display:grid;grid-template-columns:repeat(6,1fr);gap:6px 4px;padding-top:4px}
+.cell{position:relative;min-width:0;min-height:44px;border-radius:9px;background:var(--card);border:1px solid var(--line);padding:4px 5px 3px 6px;text-align:left;overflow:visible}
+.cell .no{font:600 12px var(--font-num);display:block;line-height:1.2}
+.cell .sl{display:flex;min-width:0;align-items:center;gap:3px;font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden}
+.cell .sl::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--c,var(--st-vac))}
+.cell .bg{position:absolute;top:-6px;right:-5px;z-index:2;box-shadow:0 0 0 2px var(--bg);min-width:17px;height:17px;border-radius:9px;background:var(--hot-line);color:#fff;font:700 10px var(--font-num);display:grid;place-items:center;padding:0 4px}
+.cell.flash{box-shadow:0 0 0 2px var(--warn-line);animation:bump .6s var(--ease-spring)}
+.legend{display:flex;gap:10px;flex-wrap:wrap;font-size:11px;color:var(--muted);padding:4px 12px 14px}
+.legend span{display:flex;align-items:center;gap:4px}.legend span::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c)}
+/* ---------- 할 일(알림판) · 메이드 배정 · 보관함 ---------- */
+.list{padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.sec{font-size:12px;color:var(--muted);font-weight:600;margin:6px 4px 0}
+.tk{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;box-shadow:var(--shadow-1)}
+.tk.hot{background:var(--hot-bg);border-color:var(--hot-line)}
+.tk.done{opacity:.85}
+.tk .top{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--muted)}
+.tk .tt{font-size:16px;font-weight:600}
+.tk .src{font-size:12px;color:var(--muted)}
+.tag{font-size:11px;font-weight:600;border-radius:6px;padding:1px 6px;background:var(--fill);color:var(--ink)}
+.tag.ok{background:var(--ok-bg);color:var(--ok)}.tag.hot{background:var(--hot-bg);color:var(--hot)}.tag.w{background:var(--warn-bg);color:var(--warn)}
+.btns{display:flex;gap:6px}
+.btn{flex:1;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:600;font-size:14px}
+.btn.main{background:var(--brand);color:var(--on-brand);border-color:var(--brand)}
+.empty{color:var(--muted);font-size:13px;padding:20px 8px;text-align:center}
+.mr{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:flex;gap:10px;align-items:center;min-height:64px}
+.mr .no{font:600 22px var(--font-num);width:64px}
+.mr .tx{flex:1;min-width:0}.mr .tx b{display:block;font-size:14px}.mr .tx small{color:var(--muted);font-size:12px}
+.mr .btn{flex:none;padding:0 12px}
+.fil{display:flex;gap:6px;flex-wrap:wrap;padding:8px 12px 0}
+.fil button{min-height:36px;border-radius:18px;border:0;background:var(--fill);font-size:13px;font-weight:500;padding:0 12px;color:var(--ink)}
+.fil button.on{background:var(--brand);color:var(--on-brand)}
+.fil .lb{font-size:11px;color:var(--muted);align-self:center;width:32px}
+.ar{display:grid;grid-template-columns:44px 1fr auto;gap:2px 8px;padding:9px 4px;border-top:1px solid var(--hair);font-size:13px;align-items:baseline}
+.ar .t{font:12px var(--font-num);color:var(--muted)}
+.ar .w{grid-column:2;font-size:11px;color:var(--muted)}
+.ar .x{grid-column:2;overflow-wrap:anywhere}
+.ar .k{grid-row:1/3;grid-column:3;align-self:center}
+.csv{display:flex;gap:8px;align-items:center;padding:10px 12px}
+.csv .btn{flex:none;padding:0 16px}
+.csv small{color:var(--muted);font-size:11px}
+/* ---------- 아래 창(객실 창 · 어느 일?) ---------- */
+.scrim{position:absolute;inset:0;background:var(--scrim);z-index:20}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:21;background:var(--card);border-radius:var(--r-sheet) var(--r-sheet) 0 0;box-shadow:var(--shadow-float);padding:8px 16px 26px;max-height:78%;overflow-y:auto;animation:up var(--dur-in) var(--ease-out)}
+@keyframes up{from{transform:translateY(30px);opacity:.4}}
+.sheet .grab{width:36px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 10px}
+.sheet h3{margin:0;font-size:20px;display:flex;gap:8px;align-items:baseline}
+.sheet h3 small{font-size:13px;color:var(--muted);font-weight:400}
+.sheet p{margin:4px 0 10px;font-size:13px;color:var(--muted)}
+.sheet .sec{margin:12px 0 6px}
+.opt{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;border:0;border-bottom:1px solid var(--hair);background:none;font-size:15px;text-align:left;padding:0 2px}
+.opt small{margin-left:auto;color:var(--muted);font-size:12px}
+.cl{display:flex;gap:8px;align-items:baseline;width:100%;min-height:44px;border:0;border-top:1px solid var(--hair);background:none;text-align:left;font-size:13px;padding:8px 2px}
+.cl .t{font:12px var(--font-num);color:var(--muted);flex:none}
+.cl .x{flex:1;min-width:0;overflow-wrap:anywhere}.cl .go{color:var(--muted);flex:none}
+.toast{position:absolute;left:12px;right:12px;top:118px;z-index:30;background:var(--ink);color:var(--bg);border-radius:14px;padding:10px 12px;display:flex;align-items:center;gap:10px;font-size:13px;box-shadow:var(--shadow-float);animation:up var(--dur-in) var(--ease-out)}
+.toast span{flex:1}
+.toast button{min-height:36px;border-radius:9px;border:0;background:var(--bg);color:var(--ink);font-weight:600;padding:0 12px;flex:none}
+.login{flex:1;display:flex;flex-direction:column;justify-content:center;padding:28px;gap:14px;background:var(--bg) var(--bg-grid)}
+.login .lg{font:700 30px var(--font-ui);letter-spacing:.16em}
+.login .sb{font:12px var(--font-num);color:var(--muted);letter-spacing:.06em}
+.login .cardl{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.login .row{display:flex;justify-content:space-between;font-size:14px}.login .row span{color:var(--muted)}
+.dots{display:flex;gap:10px;justify-content:center;padding:4px 0}.dots i{width:12px;height:12px;border-radius:50%;background:var(--ink)}
+/* ---------- PC ---------- */
+.pc{width:1440px;height:900px;display:flex;background:var(--bg);border:1px solid var(--line);border-radius:14px;overflow:hidden;position:relative;box-shadow:var(--shadow-float)}
+.nav{width:212px;flex:none;background:var(--card);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:16px 10px;gap:2px}
+.nav .lg{font:700 15px var(--font-ui);letter-spacing:.14em;padding:4px 10px 14px}
+.nav button{display:flex;align-items:center;gap:10px;min-height:44px;border:0;background:none;border-radius:10px;padding:0 10px;font-size:14px;color:var(--muted);text-align:left}
+.nav button .k{font:600 11px var(--font-num);width:16px;color:var(--muted)}
+.nav button.on{background:var(--fill);color:var(--ink);font-weight:600}
+.nav button em{font-style:normal;margin-left:auto;min-width:20px;height:20px;border-radius:10px;background:var(--hot-line);color:#fff;font:700 11px var(--font-num);display:grid;place-items:center;padding:0 6px}
+.nav .me{margin-top:auto;font-size:12px;color:var(--muted);padding:10px}
+.pcm{flex:1;display:flex;flex-direction:column;min-width:0}
+.pchd{height:64px;flex:none;display:flex;align-items:center;gap:12px;padding:0 20px;background:var(--head-glass);border-bottom:1px solid var(--hair)}
+.pchd h1{font-size:20px;margin:0}
+.pchd .todo{width:auto;margin:0 0 0 auto;min-width:220px}
+.pcb{flex:1;display:flex;min-height:0}
+.pcc{flex:1;display:flex;flex-direction:column;min-width:0;border-right:1px solid var(--line)}
+.pcc .body{background:var(--bg)}
+.pcc .feed{max-width:760px;margin:0 auto;width:100%}
+.pcc .inp{padding:8px 20px 14px}.pcc .inp>*{max-width:760px;margin-left:auto;margin-right:auto}
+.pcr{width:600px;flex:none;display:flex;flex-direction:column;min-height:0;background:var(--bg)}
+.pcr .body{overflow-y:auto}
+.pcr .rt{display:flex;justify-content:space-between;align-items:center;padding:12px 14px 0;font-size:13px;font-weight:600}
+.pcr .rt small{font-weight:400;color:var(--muted)}
+.pc .grid{grid-template-columns:repeat(9,1fr)}
+.pc.full .grid{grid-template-columns:repeat(18,1fr)}
+.pc.full .grid.g24{grid-template-columns:repeat(24,1fr)}
+.pcr .grid.g24{grid-template-columns:repeat(8,1fr)}
+.pc .scrim,.pc .sheet{position:absolute}
+.pc .sheet{left:auto;right:24px;bottom:24px;width:440px;border-radius:var(--r-sheet);max-height:80%}
+.pc .toast{left:auto;top:auto;right:24px;bottom:24px;width:440px}
+.pcfull{flex:1;min-width:0;overflow:auto}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<div class="mockbar" id="mockbar"></div>
+<div class="stage" id="stage"></div>
+<script>
+(function(){
+'use strict';
+/* ===== 가짜 자료 ===== */
+const USERS={
+  fo:{key:'fo',name:'이프론트',dept:'프론트',sub:'프론트 · 주간',can:'lost',tabs:['chat','board','todo','arch']},
+  hk:{key:'hk',name:'박하우스맨',dept:'키핑',sub:'키핑 본관 · 하우스맨',can:'deliv',tabs:['chat','board','todo']},
+  maid:{key:'maid',name:'Maria',dept:'키핑',sub:'Housekeeping · Annex(신관)',can:null,lang:'en',tabs:['assign','chat']},
+  fm:{key:'fm',name:'최시설',dept:'시설',sub:'시설 · 주간',can:'fix',tabs:['chat','board','todo']}
+};
+const TABN={chat:'채팅',board:'현황판',todo:'할 일',arch:'보관함',assign:'내 배정'};
+const KIND={deliv:'키핑 불출',fix:'시설 업무',lost:'분실물',memo:'인수인계 메모'};
+const OWNER={deliv:'hk',fix:'fm',lost:'fo'};
+const DEPTN={deliv:'키핑',fix:'시설',lost:'프론트'};
+// 객실(실제 호수 배열 모양 — 본관 01~18, 신관 01~24. 두 동에 같은 번호가 없는 층만 시안에 씀)
+const BLD=[{k:'본관',floors:[17,16,15,14,13],n:18},{k:'신관',floors:[18],n:24}];
+const ROOMS={};
+const ST={out:['퇴실 · 정비 전','--st-out'],ing:['정비 중','--st-ing'],rdy:['입실 대기','--st-rdy'],stay:['투숙 중','--st-stay'],vac:['공실','--st-vac']};
+const SEQ=['stay','stay','out','stay','vac','ing','stay','rdy','stay','out','stay','vac','stay','ing','stay','stay','rdy','out'];
+BLD.forEach(b=>b.floors.forEach(f=>{for(let i=1;i<=b.n;i++){const no=String(f*100+i);ROOMS[no]={no,b:b.k,st:SEQ[(f*7+i*5)%SEQ.length]};}}));
+Object.assign(ROOMS['1713'],{st:'stay',guest:'가손님'});Object.assign(ROOMS['1405'],{st:'stay',guest:'나손님'});
+Object.assign(ROOMS['1512'],{st:'stay',guest:'다손님'});Object.assign(ROOMS['1820'],{st:'ing'});
+['1818','1819','1821'].forEach(r=>ROOMS[r].st='out');
+const ITEMS=[{re:/생수|(?<![가-힣])물(?=\s*(\d|한|두|세|병))|water/i,ko:'생수',en:'Water'},{re:/페이스/,ko:'페이스 타월',en:'Face towel'},{re:/수건|바스|타월|towel/i,ko:'바스 타월',en:'Bath towel'},{re:/휴지|tissue/i,ko:'롤휴지',en:'Toilet roll'},{re:/슬리퍼|slipper/i,ko:'슬리퍼',en:'Slippers'}];
+const KNUM={'한':1,'하나':1,'두':2,'둘':2,'세':3,'셋':3,'네':4,'넷':4,'다섯':5};
+const FIX=/막힘|막혔|안 ?내려|고장|안 ?나와|누수|물 ?새|깨짐|파손|나갔|안 ?돼|약해|broken|leak|not working|clog/i;
+const LOST=/두고|놓고|분실|습득|충전기|지갑|여권|left .*behind|lost|found/i;
+const NEG=/고쳤|해결|됐어요|드렸|취소|아님/;
+const REQ=/부탁|주세요|필요|please|need/i;
+/* ===== 상태 ===== */
+let S, seq;
+function init(){
+  seq=100;
+  S={view:'fo',dev:'phone',login:true,tab:{fo:'chat',hk:'chat',maid:'assign',fm:'chat'},clock:10*60+20,
+     msgs:[],tasks:[],reply:null,sheet:null,toast:null,undo:null,flash:{},bump:{},arch:{day:'12/18',dept:'전체',kind:'전체'},
+     assign:[{no:'1818',type:'퇴실',st:'out'},{no:'1819',type:'퇴실',st:'out'},{no:'1820',type:'퇴실',st:'done'},{no:'1821',type:'재실',st:'out'}]};
+  const T=(h,m)=>h*60+m;
+  sys(T(9,30),'퇴실 확인 3실','1302 1307 1310 · 이프론트');
+  human({at:T(9,40),u:{name:'김메이드',dept:'키핑',sub:'키핑 본관'},text:'1405 욕실 전구 나갔어요',en:'1405 bathroom bulb is out'});
+  human({at:T(9,52),u:{name:'최메이드',dept:'키핑',sub:'키핑 본관'},text:'1405 세면대 물이 안 내려가요',pics:2,en:'1405 sink is not draining'});
+  human({at:T(9,58),u:{name:'김메이드',dept:'키핑',sub:'키핑 본관'},text:'1405 샤워기 수압 약해요',en:'1405 shower pressure is weak'});
+  const m=human({at:T(10,2),u:USERS.fo,text:'1512 수건 2장 부탁드려요',en:'1512 bath towels ×2, please'});
+  const t=task(m.taskId);t.status='go';t.goBy='박하우스맨';t.goAt=T(10,5);
+  sys(T(10,12),'청소 완료','1303 · 김메이드');
+  human({at:T(10,15),u:{name:'이야간',dept:'프론트',sub:'프론트 · 야간'},text:'다음 근무 1610 연장 문의 전화 오면 받아 주세요',en:'Next shift: please take the 1610 extension call'});
+}
+const hm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const me=()=>USERS[S.view];
+const task=id=>S.tasks.find(t=>t.id===id);
+const msg=id=>S.msgs.find(m=>m.id===id);
+function tick(){S.clock+=1;return S.clock;}
+function sys(at,b,rest){const m={id:'m'+(seq++),sys:true,at,b,rest};S.msgs.push(m);return m;}
+/* ===== 해석(1차 규칙 → 못 잡은 글 · 외국어 글은 AI, 결정 294 = 라) ===== */
+function rooms(text){return (text.match(/\d{3,4}/g)||[]).filter(n=>ROOMS[n]);}
+function items(text){
+  const out=[];
+  ITEMS.forEach(it=>{const m=text.match(it.re);if(!m)return;if(out.some(o=>o.ko===it.ko))return;
+    if(it.ko==='바스 타월'&&out.some(o=>o.ko==='페이스 타월'))return;
+    const after=text.slice(m.index+m[0].length,m.index+m[0].length+6);
+    let q=(after.match(/^\s*(\d{1,2})(?!\d)/)||[])[1];
+    if(!q){const k=after.match(/^\s*(하나|다섯|한|두|둘|세|셋|네|넷)/);if(k)q=KNUM[k[1]];}
+    out.push({ko:it.ko,en:it.en,q:+q||1});});
+  return out;
+}
+function parse(text,u){
+  const r=rooms(text),hangul=/[가-힣]/.test(text);
+  if(!hangul) return aiParse(text,u,r);
+  if(NEG.test(text)) return {type:'none',note:'해결 · 완료 글 — 할 일 안 만듦'};
+  const its=items(text);
+  if(/인수인계|다음 근무|야간에/.test(text)) return {type:'memo',src:'rule'};
+  if(!r.length){ if(its.length||FIX.test(text)) return {type:'hint'}; return {type:'none'}; }
+  if(its.length) return {type:'deliv',room:r[0],items:its,how:/벨/.test(text)?'벨':/직접/.test(text)?'직접':'문고리',src:'rule'};
+  if(FIX.test(text)) return {type:'fix',room:r[0],label:fixLabel(text),src:'rule'};
+  if(LOST.test(text)) return {type:'lost',room:r[0],label:'충전기',src:'rule'};
+  if(REQ.test(text)) return {type:'none',src:'ai',note:'AI도 해석 못 함 — 채팅에만 남음'};
+  return {type:'none'};
+}
+function fixLabel(t){return /전구/.test(t)?'전구 교체':/세면대/.test(t)?'세면대 막힘':/샤워/.test(t)?'샤워기 수압':/에어컨/.test(t)?'에어컨':t.replace(/\d{3,4}호?\s*/,'').slice(0,14);}
+// 가짜 AI(시안): 영어 글 번역 + 분류. 실제는 서버 함수 chat-ai(설계 4-6), 호수 · 품목은 객실 목록 · 사전에 있는 것만 받음
+const AI_TR=[[/left (a |the )?charger behind/i,'손님이 충전기를 두고 갔어요'],[/broken|not working/i,'고장 났어요'],[/towel/i,'수건 요청'],[/thank/i,'고마워요']];
+function aiParse(text,u,r){
+  let ko=null;AI_TR.some(([re,k])=>{if(re.test(text)){ko=k;return true;}});
+  const p={src:'ai',ko:ko||'(번역) '+text};
+  let room=r[0],guess=false;
+  if(!room&&u.key==='maid'){const last=S.assign.find(a=>a.st==='done');if(last){room=last.no;guess=true;}}
+  if(/left|lost|found|behind/i.test(text)) return Object.assign(p,{type:room?'lost':'hint',room,guess,label:/charger/i.test(text)?'충전기':'물건'});
+  if(FIX.test(text)&&room) return Object.assign(p,{type:'fix',room,guess,label:'고장(영어 글)'});
+  const its=items(text);if(its.length&&room) return Object.assign(p,{type:'deliv',room,guess,items:its,how:'문고리'});
+  return Object.assign(p,{type:'none'});
+}
+/* ===== 글 · 할 일 만들기 ===== */
+function human({at,u,text,pics,en,replyTo}){
+  const m={id:'m'+(seq++),at:at||tick(),who:u.name,dept:u.dept,sub:u.sub||u.dept,mine:u.key,text,pics:pics||0,en,replyTo};
+  const p=parse(text,u);m.p=p;
+  if(p.ko) m.ko=p.ko;
+  if(['deliv','fix','lost'].includes(p.type)){
+    const dup=S.tasks.find(t=>t.status!=='done'&&t.type===p.type&&t.room===p.room&&t.label===labelOf(p));
+    if(dup){m.dupOf=dup.id;m.taskId=dup.id;}
+    else{const t={id:'t'+(seq++),type:p.type,room:p.room,label:labelOf(p),status:'open',by:u.dept,byKey:u.key,msgId:m.id,at:m.at,src:p.src,guess:p.guess};
+      S.tasks.push(t);m.taskId=t.id;flashRoom(t.room);S.bump[p.type]=1;}
+  }
+  if(!m.en&&p.type==='deliv') m.en=`${p.room} ${p.items.map(i=>i.en+' ×'+i.q).join(', ')}`;
+  S.msgs.push(m);return m;
+}
+function labelOf(p){return p.type==='deliv'?p.items.map(i=>i.ko+' '+i.q).join(' · ')+' · '+p.how:p.label;}
+function flashRoom(no){S.flash[no]=1;}
+function openFor(key,room){return S.tasks.filter(t=>t.status!=='done'&&OWNER[t.type]===key&&(!room||t.room===room));}
+function todoCount(key){
+  if(key==='fo') return S.tasks.filter(t=>t.status!=='done'&&(t.byKey==='fo'||t.type==='lost')).length;
+  if(key==='maid') return S.assign.filter(a=>a.st!=='done').length;
+  return openFor(key).length;
+}
+function complete(t,how){
+  const prev={status:t.status,doneBy:t.doneBy,doneAt:t.doneAt,doneVia:t.doneVia};
+  t.status='done';t.doneBy=me().name;t.doneAt=tick();t.doneVia=how;flashRoom(t.room);S.bump[t.type]=1;
+  S.undo={id:t.id,prev};S.toast={text:`${t.room} ${KIND[t.type]} 완료 — 채팅 · 현황판 · 할 일에 같이 반영`,undo:true};
+}
+function undo(){
+  const u=S.undo;if(!u)return;const t=task(u.id);Object.assign(t,u.prev);
+  sys(tick(),'되돌림',`${t.room} ${KIND[t.type]} · ${me().name}`);
+  flashRoom(t.room);S.undo=null;S.toast={text:'되돌렸습니다 — 다시 열린 일로 돌아감'};
+}
+/* ===== 보내기(답장 "완료" · "1405 완료" 명령 포함, 결정 296 = 가) ===== */
+function send(text){
+  text=text.trim();if(!text)return;const u=me();S.toast=null;
+  const doneWord=/^(완료|끝|done|finished)[.!]?$/i.test(text);
+  const roomDone=text.match(/^(\d{3,4})\s*호?\s*(완료|끝|done)$/i);
+  if(S.reply&&doneWord){
+    const tg=msg(S.reply);S.reply=null;const t=tg&&task(tg.taskId);
+    const m=pushCmd(text,u,tg.id);
+    if(!t){m.p={type:'none',note:'답장한 글에 할 일이 없음'};return;}
+    if(OWNER[t.type]!==u.key){m.p={type:'warn',note:`이 일은 ${DEPTN[t.type]}이(가) 완료합니다`};return;}
+    if(t.status==='done'){m.p={type:'none',note:'이미 완료된 일'};return;}
+    complete(t,'chat');m.p={type:'cmd',t:t.id};return;
+  }
+  if(roomDone&&ROOMS[roomDone[1]]){
+    const no=roomDone[1],list=openFor(u.key,no);const m=pushCmd(text,u,null);
+    if(!list.length){m.p={type:'none',note:`${no}에 내가 완료할 열린 일이 없음`};return;}
+    if(list.length===1){complete(list[0],'chat');m.p={type:'cmd',t:list[0].id};return;}
+    m.p={type:'which',room:no};S.sheet={k:'which',room:no,msg:m.id};return;
+  }
+  S.reply=null;human({u,text});
+}
+function pushCmd(text,u,replyTo){const m={id:'m'+(seq++),at:tick(),who:u.name,dept:u.dept,sub:u.sub,mine:u.key,text,replyTo,p:{}};S.msgs.push(m);return m;}
+/* ===== 그리기 ===== */
+const IC={
+  chat:'<path d="M4 5h16v11H9l-5 4z"/>',board:'<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+  todo:'<path d="M5 7l2 2 4-4M5 15l2 2 4-4M14 8h6M14 16h6"/>',arch:'<path d="M4 6h16v4H4zM6 10v9h12v-9M10 14h4"/>',assign:'<path d="M4 20V9l8-5 8 5v11zM9 20v-6h6v6"/>',
+  cam:'<path d="M4 8h4l2-2h4l2 2h4v11H4z"/><circle cx="12" cy="13" r="3.5"/>'};
+const svg=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>`;
+function resultLine(m){
+  const p=m.p||{};
+  if(p.type==='cmd'){const t=task(p.t);return `<span class="rl done">→ <b>완료 처리 · ${KIND[t.type]} · ${t.room} ${esc(t.label)}</b>${t.status==='done'?'':'<span class="st">(되돌림)</span>'}</span>`;}
+  if(p.type==='which') return `<span class="rl">→ <b>${p.room} 열린 일 ${openFor(me().key,p.room).length}건 — 고르기 전</b> <button data-a="which" data-room="${p.room}" data-m="${m.id}">어느 일?</button></span>`;
+  if(p.type==='warn') return `<span class="rl"><span class="hot2">→ ${esc(p.note)}</span></span>`;
+  if(p.type==='hint') return `<span class="rl"><span class="st">→ 호수를 넣으면 ${FIX.test(m.text)?'시설 업무':'불출'}로 보냅니다</span></span>`;
+  if(p.type==='memo') return `<span class="rl">→ <b>인수인계 메모</b> <span class="st">다음 [근무 끝]에 들어감</span></span>`;
+  if(p.type==='none') return p.note?`<span class="rl">${p.src==='ai'?'<span class="ai">AI 해석</span>':''}<span class="st">→ ${esc(p.note)}</span></span>`:'';
+  const t=task(m.taskId);if(!t) return '';
+  const ai=p.src==='ai'?'<span class="ai">AI 해석</span>':'';
+  const g=p.guess?`<span class="st">호수 추정(방금 청소 끝낸 방) — 틀리면 누르기</span>`:'';
+  const dup=m.dupOf?'<span class="st">같은 요청 2번째 — 1건으로 묶음</span>':'';
+  let st;
+  if(t.status==='done') st=`<span class="ok2">✓ ${t.type==='deliv'?'전달 완료':t.type==='lost'?'프론트 받음':'조치 완료'} · ${esc(t.doneBy)} ${hm(t.doneAt)}</span>`;
+  else if(t.status==='go') st=`<span class="st">출발 · ${esc(t.goBy)} ${hm(t.goAt)}</span>`;
+  else st=`<span class="st">${t.type==='lost'?'보관 중 — 프론트 확인':'아직 아무도 손 안 댐'}</span>`;
+  const btn=(t.status!=='done'&&OWNER[t.type]===me().key)?`<button data-a="done" data-t="${t.id}">${t.type==='lost'?'받았음':'완료'}</button>`:'';
+  return `<span class="rl${t.status==='done'?' done':''}">${ai}→ <b>${KIND[t.type]} · ${t.room} · ${esc(t.label)}</b> ${st} ${g}${dup}${btn}</span>`;
+}
+function bubbleText(m){
+  let s=esc(m.text);const r=rooms(m.text);
+  r.forEach(no=>{s=s.replace(new RegExp(no+'(호)?'),`<button class="rm" data-a="room" data-room="${no}">${no}</button>`);});
+  return s;
+}
+function feedHTML(){
+  const u=me();let h='<div class="feed"><span class="day">12월 18일(금)</span>';
+  S.msgs.forEach(m=>{
+    if(m.sys){h+=`<div class="sys" id="${m.id}"><span>▶</span><span><b>${esc(m.b)}</b> · ${esc(m.rest)}</span><span class="t num">${hm(m.at)}</span></div>`;return;}
+    const mine=m.mine===u.key;
+    const q=m.replyTo?`<span class="q">↩ ${esc(msg(m.replyTo).text)}</span>`:'';
+    const pics=m.pics?`<span class="pics">${'<i></i>'.repeat(m.pics)}</span>`:'';
+    let tr='';
+    if(m.ko) tr=`<span class="tr"><i>AI 번역</i>${esc(m.ko)}</span>`;
+    else if(u.lang==='en'&&m.en) tr=`<span class="tr"><i>AI 번역</i>${esc(m.en)}</span>`;
+    const canReply=!!m.taskId;
+    h+=`<div class="msg${mine?' me':''}${S.flash['msg:'+m.id]?' flash':''}" id="${m.id}">${mine?'':`<span class="wh">${esc(m.who)} · ${esc(m.sub)}</span>`}
+      <div class="bub">${q}${bubbleText(m)}${pics}</div>${tr}${resultLine(m)}
+      <span class="meta num">${hm(m.at)}${canReply?`<button data-a="reply" data-m="${m.id}">↩ 답장</button>`:''}</span></div>`;
+  });
+  return h+'</div>';
+}
+const EX={fo:['1713호 생수 3병','1713호 생수 3병 벨'],hk:['1713 완료'],maid:['guest left a charger behind','1819 towel 2'],fm:['1405 완료','1405 세면대 막힘 고쳤어요']};
+function inputHTML(){
+  const u=me(),r=S.reply&&msg(S.reply);
+  return `<div class="inp">
+    <div class="ex"><span>시안 · 예시 넣기</span>${(EX[u.key]||[]).map(t=>`<button data-a="ex" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>
+    ${r?`<div class="rep">↩ 답장 <b>${esc(r.text)}</b><button data-a="unreply" aria-label="답장 취소">✕</button></div>`:''}
+    <div class="ir"><button class="cam" aria-label="사진(최대 5장)">${svg('cam')}</button><input id="ti" placeholder="${u.lang==='en'?'Message':'메시지 — 예) 1713 생수 3'}" autocomplete="off"><button class="send" data-a="send" aria-label="보내기">↑</button></div>
+    <div class="hint">손님 연락처 · 카드 정보는 올리지 마세요</div></div>`;
+}
+function counts(){return {deliv:openFor('hk').length,fix:openFor('fm').length,lost:openFor('fo').length};}
+function bandHTML(){
+  const c=counts();
+  const k=(t,n,l)=>`<button class="kp${n?' hot':''}${S.bump[t]?' bump':''}" data-a="tab" data-t="todo"><small>${l}</small><b class="num">${n}</b></button>`;
+  return `<div class="band">${k('deliv',c.deliv,'키핑 불출')}${k('fix',c.fix,'시설 업무')}${k('lost',c.lost,'분실물')}</div>`;
+}
+function boardHTML(mode){
+  const full=mode==='full';let h='';
+  BLD.forEach(b=>{h+=`<div class="bld"><h3>${b.k}<small class="num">${b.floors.length}개 층 · 시안</small></h3>`;
+    b.floors.forEach(f=>{h+=`<div class="fl"><span class="fn">${f}F</span><div class="grid${b.n===24?' g24':''}">`;
+      for(let i=1;i<=b.n;i++){const no=String(f*100+i),r=ROOMS[no],n=S.tasks.filter(t=>t.status!=='done'&&t.room===no).length;
+        h+=`<button class="cell${S.flash[no]?' flash':''}" data-a="room" data-room="${no}" style="--c:var(${ST[r.st][1]})" aria-label="${no} ${ST[r.st][0]}${n?' 열린 일 '+n:''}"><span class="no">${no}</span><span class="sl">${ST[r.st][0].split(" ")[0]}</span>${n?`<span class="bg">${n}</span>`:''}</button>`;}
+      h+='</div></div>';});h+='</div>';});
+  h+=`<div class="legend">${Object.values(ST).map(s=>`<span style="--c:var(${s[1]})">${s[0]}</span>`).join('')}<span style="--c:var(--hot-line)">빨간 숫자 = 열린 일</span></div>`;
+  return h;
+}
+function taskCard(t){
+  const m=msg(t.msgId),mine=OWNER[t.type]===me().key;
+  const tag=t.status==='done'?'<span class="tag ok">완료</span>':t.status==='go'?'<span class="tag w">출발</span>':'<span class="tag hot">새 일</span>';
+  let btns='';
+  if(mine&&t.status!=='done'){
+    if(t.type==='deliv') btns=`<div class="btns">${t.status==='open'?`<button class="btn" data-a="go" data-t="${t.id}">출발</button>`:''}<button class="btn main" data-a="done" data-t="${t.id}">전달 완료</button></div>`;
+    else btns=`<div class="btns"><button class="btn main" data-a="done" data-t="${t.id}">${t.type==='lost'?'받았음':'조치 완료'}</button></div>`;
+  }
+  const state=t.status==='done'?`✓ ${esc(t.doneBy)} ${hm(t.doneAt)}${t.doneVia==='chat'?' · 채팅에서':''}`:'';
+  return `<div class="tk${t.status==='open'&&mine?' hot':''}${t.status==='done'?' done':''}"><div class="top">${tag}<span>${KIND[t.type]}</span>${t.src==='ai'?'<span class="ai">AI 해석</span>':''}<span style="margin-left:auto" class="num">${hm(t.at)}</span></div>
+    <div class="tt"><button class="rm" data-a="room" data-room="${t.room}">${t.room}</button>${esc(t.label)}</div>
+    <div class="src">채팅 · ${esc(m?m.who:'')} "${esc(m?m.text:'')}" ${state?' · '+state:''}</div>${btns}
+    <button class="mini" data-a="jump" data-m="${t.msgId}">채팅 글 보기 ›</button></div>`;
+}
+function todoHTML(){
+  const u=me();let list;
+  if(u.key==='fo') list=S.tasks.filter(t=>t.byKey==='fo'||t.type==='lost');
+  else list=S.tasks.filter(t=>OWNER[t.type]===u.key);
+  const open=list.filter(t=>t.status!=='done'),done=list.filter(t=>t.status==='done').slice(-3).reverse();
+  const title=u.key==='fo'?'내가 보낸 일 · 프론트가 받을 일':u.key==='hk'?'알림판 — 키핑 불출':'알림판 — 시설 업무';
+  return `<div class="list"><div class="sec">${title} · 열린 일 ${open.length}</div>${open.map(taskCard).join('')||'<div class="empty">열린 일이 없습니다</div>'}
+    ${done.length?`<div class="sec">방금 끝난 일</div>${done.map(taskCard).join('')}`:''}</div>`;
+}
+function assignHTML(){
+  const lab={out:'청소 전',ing:'청소 중',done:'청소 끝 · 인스펙 대기'};
+  return `<div class="list"><div class="sec">Today · 오늘 내 방 ${S.assign.length}실 · 신관</div>${S.assign.map(a=>`<div class="mr"><span class="no num">${a.no}</span><div class="tx"><b>${a.type} · ${lab[a.st]}</b><small>${a.type==='퇴실'?'Check-out clean':'Stay-over clean'}</small></div>${a.st==='out'?`<button class="btn main" data-a="clean" data-no="${a.no}">청소 시작</button>`:a.st==='ing'?`<button class="btn main" data-a="clean" data-no="${a.no}">청소 완료</button>`:'<span class="tag ok">끝</span>'}</div>`).join('')}
+  <div class="empty">누르면 채팅에 자동 글(▶ 청소 시작 · 완료)이 올라갑니다 · 아래 [채팅] 1번으로 전환</div></div>`;
+}
+const DAYS={'12/17':[['22:40','이야간','프론트','1206 드라이기 1','불출','✓ 완료'],['21:15','김메이드','키핑','1311 변기 막힘','하자','✓ 완료'],['18:02','이프론트','프론트','1705 슬리퍼 2','불출','✓ 완료'],['15:30','Maria','키핑','1812 passport found','분실물','✓ 받음'],['11:20','최시설','시설','1409 에어컨 필터 교체 끝','자동','—']],
+  '12/16':[['23:10','이야간','프론트','다음 근무 1502 늦은 체크인','인수인계','—'],['14:05','박하우스맨','키핑','1610 생수 2','불출','✓ 완료'],['10:44','최메이드','키핑','1407 전구 나갔어요','하자','✓ 완료']]};
+function archRows(){
+  if(S.arch.day!=='12/18') return DAYS[S.arch.day].map(r=>({t:r[0],w:r[1],d:r[2],x:r[3],k:r[4],s:r[5]}));
+  return S.msgs.slice().reverse().map(m=>{
+    if(m.sys) return {t:hm(m.at),w:'자동',d:'—',x:m.b+' · '+m.rest,k:'자동',s:'—'};
+    const t=m.taskId&&task(m.taskId),k=m.p&&m.p.type==='memo'?'인수인계':t?{deliv:'불출',fix:'하자',lost:'분실물'}[t.type]:m.p&&m.p.type==='cmd'?'완료 처리':'대화';
+    return {t:hm(m.at),w:m.who,d:m.dept,x:m.text+(m.ko?' ('+m.ko+')':''),k,s:t?(t.status==='done'?'✓ '+t.doneBy:t.status==='go'?'출발':'열림'):'—'};});
+}
+function archHTML(){
+  const a=S.arch,rows=archRows().filter(r=>(a.dept==='전체'||r.d===a.dept)&&(a.kind==='전체'||r.k===a.kind));
+  const ch=(key,v,vals)=>vals.map(x=>`<button class="${v===x?'on':''}" data-a="af" data-k="${key}" data-v="${x}">${x}</button>`).join('');
+  return `<div class="sec" style="padding:10px 16px 0">보관함 › 업무 대화 · 1년 보관</div>
+   <div class="fil"><span class="lb">날짜</span>${ch('day',a.day,['12/18','12/17','12/16'])}</div>
+   <div class="fil"><span class="lb">부서</span>${ch('dept',a.dept,['전체','프론트','키핑','시설'])}</div>
+   <div class="fil"><span class="lb">분류</span>${ch('kind',a.kind,['전체','불출','하자','분실물','인수인계','자동'])}</div>
+   <div class="csv"><button class="btn" data-a="csv">CSV 내려받기</button><small class="num">${rows.length}줄 · 개인 계정만 · 내려받기도 감사 기록</small></div>
+   <div style="padding:0 12px 16px">${rows.map(r=>`<div class="ar"><span class="t">${r.t}</span><span class="x">${esc(r.x)}</span><span class="k"><span class="tag${r.s.startsWith('✓')?' ok':''}">${esc(r.k)}</span></span><span class="w">${esc(r.w)} · ${esc(r.d)} · ${esc(r.s)}</span></div>`).join('')||'<div class="empty">없음</div>'}</div>`;
+}
+function roomSheetHTML(no){
+  const r=ROOMS[no],u=me();
+  const open=S.tasks.filter(t=>t.room===no&&t.status!=='done'),ms=S.msgs.filter(m=>!m.sys&&(rooms(m.text).includes(no)||(m.taskId&&task(m.taskId).room===no)));
+  const guest=(u.key==='fo'&&r.guest&&r.st==='stay')?` · ${r.guest}`:'';
+  return `<div class="grab"></div><h3><span class="num">${no}</span><small>${r.b} · ${ST[r.st][0]}${guest}</small></h3>
+   <p>현황판 · 채팅 · 할 일이 같은 기록을 봅니다</p>
+   <div class="sec">열린 일 ${open.length}</div>${open.map(t=>`<div class="cl" style="cursor:default"><span class="t">${hm(t.at)}</span><span class="x"><b>${KIND[t.type]}</b> · ${esc(t.label)}</span>${OWNER[t.type]===u.key?`<button class="mini" data-a="done" data-t="${t.id}">${t.type==='lost'?'받았음':'완료'}</button>`:`<span class="go">${DEPTN[t.type]}</span>`}</div>`).join('')||'<div class="empty" style="padding:8px">없음</div>'}
+   <div class="sec">이 방 채팅 ${ms.length} — 누르면 그 글로</div>${ms.map(m=>`<button class="cl" data-a="jump" data-m="${m.id}"><span class="t">${hm(m.at)}</span><span class="x">${esc(m.who)} · ${esc(m.text)}</span><span class="go">›</span></button>`).join('')||'<div class="empty" style="padding:8px">없음</div>'}`;
+}
+function whichHTML(no){
+  const list=openFor(me().key,no);
+  return `<div class="grab"></div><h3>어느 일을 완료할까요?<small>${no}</small></h3><p>"${no} 완료" — 이 방에 내가 완료할 열린 일이 ${list.length}건입니다</p>
+   ${list.map(t=>`<button class="opt" data-a="pick" data-t="${t.id}">○ ${esc(t.label)}<small>${hm(t.at)} · ${esc(msg(t.msgId).who)}</small></button>`).join('')}
+   <button class="opt" data-a="pickall" data-room="${no}">○ 모두 완료<small>${list.length}건</small></button>
+   <button class="opt" data-a="close" style="color:var(--muted)">취소</button>`;
+}
+function overlay(){
+  let h='';
+  if(S.sheet){h+=`<div class="scrim" data-a="close"></div><div class="sheet" role="dialog">${S.sheet.k==='room'?roomSheetHTML(S.sheet.room):whichHTML(S.sheet.room)}</div>`;}
+  if(S.toast) h+=`<div class="toast" role="status"><span>${esc(S.toast.text)}</span>${S.toast.undo?'<button data-a="undo">되돌리기</button>':''}</div>`;
+  return h;
+}
+function todoBtn(){const n=todoCount(S.view);const u=me();
+  const lab=u.key==='maid'?'My rooms left':'내 할 일';
+  return `<button class="todo${n?'':' zero'}" data-a="tab" data-t="${u.key==='maid'?'assign':'todo'}"><b>${lab}</b><span class="n num">${n}</span><span>${u.lang==='en'?'':'건'}</span><span class="go">보기 ›</span></button>`;}
+function phoneHTML(){
+  const u=me(),tab=S.tab[S.view];
+  if(S.login) return `<div class="ph"><div class="login"><div class="lg">UHC</div><div class="sb">OPERATION SYSTEM · SEOCHO</div>
+    <div class="cardl"><div class="row"><span>부서</span><b>프론트</b></div><div class="row"><span>이름</span><b>이프론트</b></div><div class="dots"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+    <button class="btn main" data-a="login">로그인</button><div class="hint" style="text-align:center">시안: PIN 입력은 생략 — 로그인 뒤 첫 화면 = 채팅</div></div></div>`;
+  let body='';
+  if(tab==='chat') body=feedHTML();else if(tab==='board') body=bandHTML()+boardHTML('phone');else if(tab==='todo') body=todoHTML();else if(tab==='arch') body=archHTML();else body=assignHTML();
+  const badge=t=>{const n=t==='todo'||t==='assign'?todoCount(S.view):0;return n?`<span class="bd">${n}</span>`:'';};
+  return `<div class="ph"><div class="hd"><div class="r1"><h1>${TABN[tab]}</h1><span class="who"><span class="live"></span>${esc(u.name)}<br>${esc(u.sub)}</span></div>${tab==='chat'?todoBtn():''}</div>
+   <div class="body" id="scroll">${body}</div>${tab==='chat'?inputHTML():''}
+   <nav class="tabbar">${u.tabs.map(t=>`<button class="${t===tab?'on':''}" data-a="tab" data-t="${t}">${badge(t)}${svg(t)}<span>${TABN[t]}</span></button>`).join('')}</nav>${overlay()}</div>`;
+}
+function pcHTML(){
+  const u=me();let tab=S.tab[S.view];if(S.login) return phoneHTML();
+  const full=tab!=='chat';
+  let center='';
+  if(tab==='chat') center=`<div class="pcc"><div class="body" id="scroll">${feedHTML()}</div>${inputHTML()}</div>
+     <aside class="pcr"><div class="rt">현황판 · 같은 기록<small>방을 누르면 객실 창</small></div><div class="body">${bandHTML()}${boardHTML('side')}</div></aside>`;
+  else if(tab==='board') center=`<div class="pcfull">${bandHTML()}${boardHTML('full')}</div>`;
+  else if(tab==='todo') center=`<div class="pcfull" style="max-width:820px">${todoHTML()}</div>`;
+  else if(tab==='arch') center=`<div class="pcfull" style="max-width:980px">${archHTML()}</div>`;
+  else center=`<div class="pcfull" style="max-width:820px">${assignHTML()}</div>`;
+  const nb=t=>{const n=(t==='todo'||t==='assign')?todoCount(S.view):0;return n?`<em>${n}</em>`:'';};
+  return `<div class="pc${full?' full':''}"><nav class="nav"><div class="lg">UHC OPS</div>${u.tabs.map((t,i)=>`<button class="${t===tab?'on':''}" data-a="tab" data-t="${t}"><span class="k">${i+1}</span>${TABN[t]}${nb(t)}</button>`).join('')}<div class="me"><span class="live"></span>${esc(u.name)} · ${esc(u.sub)}</div></nav>
+   <div class="pcm"><div class="pchd"><h1>${TABN[tab]}</h1>${todoBtn()}</div><div class="pcb">${center}</div></div>${overlay()}</div>`;
+}
+function bar(){
+  const v=(k,l)=>`<button class="${S.view===k?'on':''}" data-a="view" data-v="${k}">${l}</button>`;
+  const d=(k,l)=>`<button class="${S.dev===k?'on':''}" data-a="dev" data-v="${k}">${l}</button>`;
+  return `<span class="lb">시안 전용</span><span>보기</span><div class="mseg">${v('fo','프론트')}${v('hk','하우스맨')}${v('maid','메이드')}${v('fm','시설')}</div>
+   <span>기기</span><div class="mseg">${d('phone','휴대폰')}${d('pc','PC')}</div><span class="num">가짜 시각 ${hm(S.clock)}</span><button class="rs" data-a="reset">처음부터</button>`;
+}
+let scrollTo=null;
+function render(){
+  const ti=document.getElementById('ti'),val=ti?ti.value:'';
+  const sc=document.getElementById('scroll'),keep=sc?sc.scrollTop:0;
+  document.getElementById('mockbar').innerHTML=bar();
+  document.getElementById('stage').innerHTML=S.dev==='pc'?pcHTML():phoneHTML();
+  const ti2=document.getElementById('ti');if(ti2&&val&&!S._sent)ti2.value=val;S._sent=false;
+  const sc2=document.getElementById('scroll');
+  if(sc2){if(scrollTo){const el=document.getElementById(scrollTo);if(el){sc2.scrollTop=el.offsetTop-sc2.clientHeight/3;}scrollTo=null;}
+    else if(S.tab[S.view]==='chat'&&S._bottom){sc2.scrollTop=sc2.scrollHeight;}else sc2.scrollTop=keep;}
+  S._bottom=false;
+  // 알림 한 줄은 8초 뒤 사라짐(되돌리기는 감사 로그 · 최근 내 기록에서도 됨)
+  if(S.toast&&!S.toast._t){const t=S.toast;t._t=setTimeout(()=>{if(S.toast===t){S.toast=null;render();}},8000);}
+  // 반짝임은 한 번만
+  setTimeout(()=>{S.flash={};S.bump={};},50);
+}
+function go(tab){S.tab[S.view]=tab;S.sheet=null;if(tab==='chat')S._bottom=true;}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,d=b.dataset;
+  switch(a){
+    case 'login':S.login=false;S._bottom=true;break;
+    case 'view':S.view=d.v;S.sheet=null;S.toast=null;S.reply=null;S.login=false;if(S.tab[S.view]==='chat')S._bottom=true;break;
+    case 'dev':S.dev=d.v;S.sheet=null;S._bottom=true;break;
+    case 'reset':init();break;
+    case 'tab':go(d.t);break;
+    case 'ex':{const ti=document.getElementById('ti');if(ti){ti.value=d.t;ti.focus();}return;}
+    case 'send':{const ti=document.getElementById('ti');send(ti.value);S._sent=true;S._bottom=true;break;}
+    case 'reply':S.reply=d.m;S._bottom=true;setTimeout(()=>{const ti=document.getElementById('ti');ti&&ti.focus();},0);break;
+    case 'unreply':S.reply=null;break;
+    case 'room':S.sheet={k:'room',room:d.room};break;
+    case 'close':S.sheet=null;break;
+    case 'which':S.sheet={k:'which',room:d.room,msg:d.m};break;
+    case 'pick':{const m=S.sheet&&msg(S.sheet.msg);complete(task(d.t),'chat');if(m)m.p={type:'cmd',t:d.t};S.sheet=null;break;}
+    case 'pickall':{const l=openFor(me().key,d.room);l.forEach(t=>complete(t,'chat'));const m=S.sheet&&msg(S.sheet.msg);if(m)m.p={type:'none',note:`${d.room} 열린 일 ${l.length}건 모두 완료 처리`};S.toast={text:`${d.room} 열린 일 ${l.length}건 완료`,undo:false};S.undo=null;S.sheet=null;break;}
+    case 'done':complete(task(d.t),'board');S.sheet=null;break;
+    case 'go':{const t=task(d.t);t.status='go';t.goBy=me().name;t.goAt=tick();break;}
+    case 'undo':undo();break;
+    case 'jump':{S.sheet=null;S.tab[S.view]=S.tab[S.view]==='assign'?'chat':'chat';scrollTo=d.m;S.flash['msg:'+d.m]=1;break;}
+    case 'af':S.arch[d.k]=d.v;break;
+    case 'clean':{const x=S.assign.find(z=>z.no===d.no);if(x.st==='out'){x.st='ing';ROOMS[x.no].st='ing';sys(tick(),'청소 시작',x.no+' · '+me().name);}else{x.st='done';ROOMS[x.no].st='rdy';sys(tick(),'청소 완료',x.no+' · '+me().name);}flashRoom(x.no);break;}
+    case 'csv':{const rows=archRows();const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
+      const csv='\ufeff'+['날짜,시각,부서,쓴 사람,글,분류,상태'].concat(rows.map(r=>[S.arch.day,r.t,r.d,r.w,r.x,r.k,r.s].map(q).join(','))).join('\n');
+      const url=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));const l=document.createElement('a');l.href=url;l.download='work-chat_2026'+S.arch.day.replace('/','')+'_mock.csv';document.body.appendChild(l);l.click();setTimeout(()=>{l.remove();URL.revokeObjectURL(url);},1000);
+      S.toast={text:`CSV ${rows.length}줄 내려받음(시안 · 가짜 자료)`};break;}
+  }
+  render();
+});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='ti'&&!e.isComposing){e.preventDefault();send(e.target.value);S._sent=true;S._bottom=true;render();}});
+window.MOCK={state:()=>S};
+init();render();
+})();
+</script>
+</body></html>

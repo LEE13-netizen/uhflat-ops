@@ -607,7 +607,7 @@ function elevHTML(alive,ph){ // 건물 전체: 모든 층을 위아래로 쭉 ·
       if(ph){g+=`<span class="fn">${f}F</span>`;}else g+=`<span class="fn">${f}F</span>`;
       L.forEach(k=>{if(k===null){if(!ph)g+='<span class="ec gap"></span>';return;}const key=KEY(b,String(f*100+ +k)),r=ROOMS[key];if(!r){g+='<span class="ec gap"></span>';return;}
         const n=S.tasks.filter(t=>t.room===key&&t.status!=='done').length;
-        g+=`<button class="ec${alive&&!n?' dim':''}${alive&&n?' hasjob':''}${S.flash[key]?' flash':''}" id="ec${key}" data-a="room" data-room="${key}" style="--c:var(${ST[r.st][1]})" aria-label="${r.no} ${ST[r.st][0]}${n?' 열린 일 '+n:''}"><span>${ph?k:r.no}</span>${alive&&n?`<span class="bg">${n}</span>`:''}</button>`;});
+        g+=`<button class="ec${alive&&!n?' dim':''}${alive&&n?' hasjob':''}${S.flash[key]?' flash':''}" id="ec${key}" data-a="room" data-room="${key}" style="--c:var(${ST[r.st][1]})" aria-label="${r.no} ${ST[r.st][0]}${n?' 열린 일 '+n:''}"><span>${r.no}</span>${alive&&n?`<span class="bg">${n}</span>`:''}</button>`;});
     });
     const cols=ph?'repeat(7,minmax(0,1fr))':'26px '+L.map(k=>k===null?'6px':'minmax(0,1fr)').join(' ');
     return `<div class="elb" style="--n:${L.length}"><h3>${b}<small>남은 방 ${rem}</small></h3><div class="ev" style="grid-template-columns:${cols}">${g}</div></div>`;}).join('');
@@ -779,7 +779,7 @@ document.addEventListener('click',e=>{
     case 'dev':S.dev=d.v;S.sheet=null;S.drawer=null;S._bottom=true;break;
     case 'layout':S.layout=d.v;S.mode.pc='both';break;
     case 'name':S.name=d.v;break;case 'theme':S.theme=d.v;break;case 'reset':init();break;
-    case 'tab':S.tab[S.view]=d.t;S.sheet=null;S.drawer=null;if(d.t!=='vault')S.vault=null;S._bottom=true;break;
+    case 'tab':S.tab[S.view]=d.t;S.sheet=null;S.drawer=null;if(d.t!=='vault')S.vault=null;S._bottom=d.t==='center';scrollTo=null;if(d.t!=='center'){const sc=document.getElementById('scroll');if(sc)sc.scrollTop=0;}break;
     case 'mode':S.mode[S.dev]=d.v;S._bottom=true;break;
     case 'panel':S.sheet={k:'panel'};break;
     case 'chip':S.chip=d.c;S.sheet=null;S._bottom=true;break;

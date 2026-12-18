@@ -1509,6 +1509,26 @@
   // [web] 2026-12-04 그날 객실 상태 문서는 "바꾼 칸만" 저장한다. 전에는 내 화면의 사본을 통째로 덮어써서,
   //       다른 기기가 방금 저장한 칸(연박 확정 fix:* · 청소표 담당 · 재실 요청 시간)이 내 화면에 오기 전이면 그 칸이 사라졌다.
   //       서버(ops_merge)는 맨 위 칸 단위로 합친다 → 여기서 넘기지 않은 칸은 서버 값 그대로. 합치기가 없는 저장소는 전처럼 통째 저장.
+  // [2026-12-18 50명 동시 사용 점검 H3] 설정 · 기준 문서는 통째로 덮어쓰지 않는다.
+  //   mergeDoc = 내 화면 사본(prev)과 다른 맨 위 칸만 서버에서 합침(ops_merge) — 다른 사람이 그사이 고친 다른 칸은 그대로 남는다. 사라진 칸은 null로.
+  //   saveIfSame = "내가 본 판(expect)이 그대로일 때만" 저장(ops_merge_if) — 아니면 false(화면이 "다른 사람이 먼저 고쳤습니다"를 알림).
+  //   합치기 함수가 없는 저장소(시험판 등)는 예전처럼 통째 저장. DB 변경 없음
+  const sameJ = (a, b) => JSON.stringify(a == null ? null : a) === JSON.stringify(b == null ? null : b);
+  async function mergeDoc(c, id, prev, next) {
+    const doc = Object.assign({}, next); delete doc.id;
+    if (!Store.merge) { await Store.set(c, id, doc); return; }
+    const old = prev || {}, p = {};
+    Object.keys(doc).forEach(k => { if (!sameJ(old[k], doc[k])) p[k] = doc[k]; });
+    Object.keys(old).forEach(k => { if (k !== "id" && !(k in doc) && old[k] != null) p[k] = null; });
+    if (Object.keys(p).length) await Store.merge(c, id, p);
+  }
+  async function saveIfSame(c, id, doc, expect) {
+    const d = Object.assign({}, doc); delete d.id;
+    if (!Store.mergeIf) { await Store.set(c, id, d); return true; }
+    try { return await Store.mergeIf(c, id, d, expect); }
+    catch (e) { if (!/PGRST202|ops_merge_if|Could not find the function/i.test(String(e && (e.code || "") + " " + (e.message || "")))) throw e; await Store.set(c, id, d); return true; }
+  }
+  const FIRST_MSG = "다른 사람이 먼저 고쳤습니다. 화면에 새 값이 들어오면 확인하고 다시 저장해 주십시오(내가 고친 값은 저장되지 않았습니다).";
   async function saveDay(T, prev, patch) {
     if (Store.merge) await Store.merge(COL.roomDays, T, patch);
     else { const doc = Object.assign({}, prev, patch); delete doc.id; await Store.set(COL.roomDays, T, doc); }
@@ -1537,6 +1557,7 @@
       const lm = { main: {}, annex: {} };
       cl.forEach(c => ["main", "annex"].forEach(b => Object.assign(lm[b], (c.master || {})[b] || {})));
       let M = st.master ? JSON.parse(JSON.stringify(st.master)) : null;
+      const M0 = M ? JSON.parse(JSON.stringify(M)) : null;   // H3: 저장 때 이것과 다른 칸만 보낸다
       if (resv) {   // [web] 2026-12-07 ERR-029 저장하기 전에 오늘 상태가 얼마나 바뀌는지 본다
         const T0 = OPS.ymd(now), cur0 = (st.days[T0] || {}).rooms;
         if (cur0) {
@@ -1602,7 +1623,7 @@
         try { const sv = await slSave(OPS.Sales.fromWorkbook(resv.wb, window.XLSX, { noHid }), resv.fileName); if (sv.n) msgs.push(`월 매출 ${sv.n}개월 갱신(월정산·특이사항 화면)${slHidText(sv.hid)}${slChgText(sv.chg)}`); }
         catch (e) { msgs.push("월 매출 계산 실패: " + eWhy(e)); }
       }
-      if (M && (resv || cl.length)) { const save = Object.assign({}, M); delete save.id; await Store.set(COL.property, "main", save); st.master = M; computeNS(); }
+      if (M && (resv || cl.length)) { await mergeDoc(COL.property, "main", M0, M); st.master = M; computeNS(); }   // H3: 바꾼 칸만
       if (resv && M) {   // [web] 2026-12-04 숨긴 행: 무엇을 판매 객실에서 뺐는지, 현장 화면에서도 빠지는 호수는 어디인지 알린다(못 읽었으면 그렇다고)
         const H = resv.hidden, BN = OPS.Rooms.BNAME;
         if (!H) msgs.push("예약표의 숨긴 행 표시를 읽지 못해 전에 반영된 상태를 그대로 둡니다.");
@@ -3193,7 +3214,7 @@
     const doc = lnBase(), sets = {};
     LN_CAPS.forEach(n => { const v = LN_CAP_ITEMS.map(([k]) => ($(`lns-${n}-${k}`) || {}).value); if (v.every(x => x == null || String(x).trim() === "")) return; sets[n] = Object.assign({}, (doc.sets || {})[n] || {}); LN_CAP_ITEMS.forEach(([k], i) => { sets[n][k] = lnNum(v[i]); }); });   // 예전 칸(침구 세트)은 지우지 않고 둔다
     doc.sets = sets;
-    try { await Store.set(COL.linenCfg, LN_DOC, doc); st.lnCfg = Object.assign({ id: LN_DOC }, doc); st.lnMsg = ""; render(); toast(Object.keys(sets).length ? `✓ 인실별 기본 수량을 저장했습니다(${Object.keys(sets).map(n => n + "인실").join(" · ")}). 지금부터 청소 완료에 자동으로 기록됩니다.` : "기본 수량을 모두 비웠습니다. 린넨이 자동으로 기록되지 않습니다.", "ok"); }
+    try { if (!(await saveIfSame(COL.linenCfg, LN_DOC, doc, { at: (st.lnCfg || {}).at }))) { flash(FIRST_MSG); toast(FIRST_MSG, "hot"); return; } st.lnCfg = Object.assign({ id: LN_DOC }, doc); st.lnMsg = ""; render(); toast(Object.keys(sets).length ? `✓ 인실별 기본 수량을 저장했습니다(${Object.keys(sets).map(n => n + "인실").join(" · ")}). 지금부터 청소 완료에 자동으로 기록됩니다.` : "기본 수량을 모두 비웠습니다. 린넨이 자동으로 기록되지 않습니다.", "ok"); }
     catch (e) { flash(e.message || String(e)); }
   }
   // [web] 2026-12-13 타입별 기본 수량(8품목) 저장: 표에 보이는 타입만 바꾼다(줄을 모두 비움 = 지움). 지금 객실에 없는 타입의 예전 값은 그대로
@@ -3202,7 +3223,7 @@
     const doc = lnBase(), rows = {}; let set = 0;
     document.querySelectorAll("#lnTSetForm input[data-lnts]").forEach(el => { const t = el.dataset.lnts; (rows[t] || (rows[t] = {}))[el.dataset.k] = el.value; });
     Object.keys(rows).forEach(t => { const r = rows[t]; if (LN_KEYS.every(k => r[k] == null || String(r[k]).trim() === "")) { delete doc.tsets[t]; return; } doc.tsets[t] = Object.fromEntries(LN_KEYS.map(k => [k, lnNum(r[k])])); set++; });
-    try { await Store.set(COL.linenCfg, LN_DOC, doc); st.lnCfg = Object.assign({ id: LN_DOC }, doc); st.lnMsg = ""; render(); toast(`✓ 타입별 기본 수량을 저장했습니다(타입 ${set}개). 다음 청소부터 참고 수량으로 보입니다.`, "ok"); }
+    try { if (!(await saveIfSame(COL.linenCfg, LN_DOC, doc, { at: (st.lnCfg || {}).at }))) { flash(FIRST_MSG); toast(FIRST_MSG, "hot"); return; } st.lnCfg = Object.assign({ id: LN_DOC }, doc); st.lnMsg = ""; render(); toast(`✓ 타입별 기본 수량을 저장했습니다(타입 ${set}개). 다음 청소부터 참고 수량으로 보입니다.`, "ok"); }
     catch (e) { flash(e.message || String(e)); }
   }
   // 타입별 인실 저장: 표에 보이는 타입만 바꾼다("정하지 않음" = 지움). 지금 객실에 없는 타입의 예전 값은 그대로 둔다(예약표를 다시 올리면 돌아올 수 있음)
@@ -3211,7 +3232,7 @@
     const M = boardM(), doc = lnBase(); let set = 0;
     document.querySelectorAll("#lnTypeForm select[data-lnty]").forEach(el => { const t = el.dataset.lnty, v = el.value; if (v === "") { delete doc.types[t]; return; } const n = parseInt(v, 10); if (n === 0 || LN_CAPS.includes(n)) { doc.types[t] = n; set++; } });
     document.querySelectorAll("#lnTypeForm input[data-lnsh]").forEach(el => { const t = el.dataset.lnsh, v = lnShortOf(el.value); if (v) doc.short[t] = v; else delete doc.short[t]; });   // [web] 2026-12-09 짧은 이름(청소표 타입 칸) — 비우면 지움(앞 4글자로 보임)
-    try { await Store.set(COL.linenCfg, LN_DOC, doc); st.lnCfg = Object.assign({ id: LN_DOC }, doc); st.lnMsg = ""; render(); const left = lnMissing(M).length; toast(`✓ 타입별 인실을 저장했습니다(타입 ${set}개). ${left ? `인실 모르는 방 ${left}실이 남았습니다.` : "모든 객실의 인실을 압니다."}`, "ok"); }
+    try { if (!(await saveIfSame(COL.linenCfg, LN_DOC, doc, { at: (st.lnCfg || {}).at }))) { flash(FIRST_MSG); toast(FIRST_MSG, "hot"); return; } st.lnCfg = Object.assign({ id: LN_DOC }, doc); st.lnMsg = ""; render(); const left = lnMissing(M).length; toast(`✓ 타입별 인실을 저장했습니다(타입 ${set}개). ${left ? `인실 모르는 방 ${left}실이 남았습니다.` : "모든 객실의 인실을 압니다."}`, "ok"); }
     catch (e) { flash(e.message || String(e)); }
   }
 
@@ -3648,7 +3669,7 @@
     if (!inspCan()) return;
     const H = OPS.HkInsp, doc = H.forSave(st.inspEd || st.inspCfg, st.inspCfg, extra, OPS.ymd(Date.now())), ck = H.check(doc);
     if (!ck.ok) { flash(ck.why + " — 모든 항목에 구역과 「문제일 때 가는 곳」을 정해야 저장됩니다."); toast(ck.why, "hot"); return; }
-    try { await Store.set(COL.linenCfg, H.DOC, doc); st.inspCfg = Object.assign({ id: H.DOC }, doc); st.inspEd = null; render(); toast(okMsg(doc), "ok"); }
+    try { if (!(await saveIfSame(COL.linenCfg, H.DOC, doc, { v: (st.inspCfg || {}).v }))) { flash(FIRST_MSG); toast(FIRST_MSG, "hot"); return; } st.inspCfg = Object.assign({ id: H.DOC }, doc); st.inspEd = null; render(); toast(okMsg(doc), "ok"); }
     catch (e) { flash(e.message || String(e)); }
   }
   document.addEventListener("click", e => {
@@ -6414,10 +6435,10 @@
   // [web] 2026-12-15 인보이스 발행처 정보(settings/main.invoice, 원칙 4 한 곳 · 서버 규칙 0032로 OWNER만 저장) — web/invoice.js가 읽고 OWNER가 저장
   window.OPS_SET = { get: () => st.settings || {}, save: p => saveSettings(p) };
   async function saveSettings(patch) {
-    const cur = Object.assign({}, st.settings || {});
-    delete cur.id;
-    const next = Object.assign(cur, patch, { updatedAt: Date.now() });
-    await Store.set(COL.settings, "main", next);
+    const prev = Object.assign({}, st.settings || {});
+    delete prev.id;
+    const next = Object.assign({}, prev, patch, { updatedAt: Date.now() });
+    await mergeDoc(COL.settings, "main", prev, next);   // H3: 바꾼 칸만(같은 칸을 동시에 고치면 나중 것)
     applySettings(next);
   }
   async function exportAll() {
@@ -9526,7 +9547,7 @@
         M.layouts = M.layouts || {}; M.layouts[b] = Object.assign({}, M.layouts[b] || {});
         if (rule.length) M.layouts[b].wings = rule; else delete M.layouts[b].wings;
         M.updatedAt = Date.now();
-        await Store.set(COL.property, "main", M); st.master = M;
+        await mergeDoc(COL.property, "main", st.master, M); st.master = M;   // H3: 바꾼 칸(layouts · updatedAt)만
         say(rule.length ? "배치도 동 구분을 저장했습니다." : "배치도 동 구분을 지웠습니다."); render(); return;
       }
       if (e.target.id === "roomForm") {
@@ -9546,7 +9567,7 @@
         let added = 0;
         nums.forEach(no => { const id = OPS.Rooms.roomId(b, no); if (!M.rooms[id]) { M.rooms[id] = { b, building: bn, no, dong: "", type: "" }; added++; } });
         M.updatedAt = Date.now();
-        await Store.set(COL.property, "main", M);
+        await mergeDoc(COL.property, "main", st.master, M);   // H3: 바꾼 칸(buildings · rooms · updatedAt)만
         st.master = M;
         say(`${bn} 객실 ${added}개를 추가했습니다${added < nums.length ? ` (이미 있던 ${nums.length - added}개 제외)` : ""}.`); render(); return;
       }

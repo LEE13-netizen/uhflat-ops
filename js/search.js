@@ -18,7 +18,7 @@
   const TAB_EN = { board: "Room board", svc: "Cleaning", work: "Workbench", tpl: "Templates", desk: "Linen & Laundry", shift: "Handover", nlog: "Night log", rooms: "Archive", dash: "Stats", naudit: "Monthly settlement", settings: "Settings" };
   const ENTRIES = [
     // ---- 현황판 ----
-    { id: "board", ko: "현황판", en: "Room board", to: { tab: "board" }, w: ["객실 현황", "객실 상태", "객실판", "방 상태", "전체 객실", "배치도", "room status", "rooms", "floor plan"] },
+    { id: "board", ko: "운영판", en: "Operations board", to: { tab: "board" }, w: ["현황판", "객실 현황", "객실 상태", "객실판", "방 상태", "전체 객실", "배치도", "room status", "rooms", "floor plan"] },
     { id: "out", ko: "오늘 퇴실 객실", en: "Today's check-outs", to: { tab: "board", bf: "c-out" }, sub: ["오늘 퇴실", "Check-out"], w: ["퇴실", "체크아웃", "나가는 방", "퇴실 객실", "check-out", "checkout", "check out", "departures"] },
     { id: "in", ko: "입실 예정 객실", en: "Today's check-ins", to: { tab: "board", bf: "c-in" }, sub: ["입실 예정", "Check-in"], w: ["입실", "체크인", "도착", "들어오는 방", "입실 객실", "check-in", "checkin", "check in", "arrivals"] },
     { id: "roomhist", ko: "객실 이력", en: "Room history", to: { tab: "board" }, sub: ["객실 누르기 › 객실 이력", "Tap a room › Room history"], w: ["호수 히스토리", "히스토리", "객실 히스토리", "방 히스토리", "호수 이력", "방 이력", "객실 기록", "방 기록", "호수 기록", "room history", "room log", "room records"] },
@@ -181,7 +181,8 @@
     const U = en ? UI.en : UI.ko, to = e.to, sub = e.sub ? e.sub[en ? 1 : 0] : "";
     const mid = to.ext ? (en ? "Settlement" : "정산") : to.guide ? (en ? TAB_EN.settings : "설정") : (en ? TAB_EN[to.tab] || tabKo || to.tab : tabKo || to.tab);
     const tail = to.guide ? (en ? "Getting started · Glossary" : "처음 쓰는 분 · 용어집") : sub;
-    return [U.menu, mid, tail].filter(Boolean).join(" › ");
+    const head = to.guide || to.tab === "settings" ? (en ? "My account" : "내 계정") : U.menu;   // 대표 결정(12월 18일): 설정은 메뉴가 아니라 내 계정 안
+    return [head, mid, tail].filter(Boolean).join(" › ");
   }
   OPS.Search = { ENTRIES, COMMON, UI, TAB_EN, find, byId, where, norm, REC, parse, recById, recTitle };
 })(typeof window !== "undefined" ? window : globalThis);

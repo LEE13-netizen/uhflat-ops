@@ -38,7 +38,8 @@
   }
 
   // files: [{ name, bytes(Uint8Array) }], tolerance: 원
-  function run(files, tolerance) {
+  // sync(결정 270): { parts, salt } = 예약표 연동 자료(settle/sheet-mode.js fetch). 있으면 예약표 파일 없이 대조한다(파일을 함께 올리면 파일이 우선 — 예비)
+  function run(files, tolerance, sync) {
     const E = R(), out = { files: [], notices: [], errors: [] };
     const sheets = [], plats = [];
     files.forEach(f => {
@@ -47,15 +48,20 @@
       if (encrypted(f.bytes)) { info.kind = "locked"; info.msg = "비밀번호가 걸린 파일 — 비밀번호를 푼 파일로 다시 올려 주세요"; return; }
       if (isSheet(f.bytes)) { info.kind = "sheet"; sheets.push([f, info]); } else { info.kind = "platform"; plats.push([f, info]); }
     });
-    if (!sheets.length) { out.errors.push("예약표 파일이 없습니다 — 구글 시트 예약표(연도 이름 시트가 있는 파일)를 함께 올려 주세요."); return out; }
+    const useSync = !sheets.length && !!(sync && sync.parts && sync.parts.length && sync.salt);
+    if (!sheets.length && !useSync) { out.errors.push("예약표 파일이 없습니다 — 예약표 연동 자료가 없어 구글 시트 예약표(연도 이름 시트가 있는 파일)를 함께 올려 주세요."); return out; }
     if (sheets.length > 1) { out.errors.push("예약표 파일이 " + sheets.length + "개입니다 — 가장 최근 예약표 1개만 올려 주세요."); return out; }
+    if (useSync && !plats.length) { out.errors.push("플랫폼 파일이 없습니다 — 예약표는 연동 자료로 읽으니 플랫폼 정산 파일만 올려 주세요."); return out; }
 
-    // 1) 예약표 읽기(원본 콜백 그대로)
-    const [sf, si] = sheets[0];
-    const ls = E.loadSheet(sf.bytes, sf.name);
-    const st = E.state();
-    if (!ls.rows && !ls.cells) { si.kind = "bad"; si.msg = ls.status || "예약표를 읽지 못했습니다"; out.errors.push(si.name + ": " + si.msg); return out; }
-    si.rows = st.sheetRows.length; si.total = st.sheetRows.reduce((s, g) => s + (num(g.amount) || 0), 0);
+    // 1) 예약표 읽기(원본 콜백 그대로) — 연동 자료면 플랫폼 파일을 먼저 읽은 뒤 넣는다(3)
+    if (!useSync) {
+      const [sf, si] = sheets[0];
+      const ls = E.loadSheet(sf.bytes, sf.name);
+      const st = E.state();
+      if (!ls.rows && !ls.cells) { si.kind = "bad"; si.msg = ls.status || "예약표를 읽지 못했습니다"; out.errors.push(si.name + ": " + si.msg); return out; }
+      si.rows = st.sheetRows.length; si.total = st.sheetRows.reduce((s, g) => s + (num(g.amount) || 0), 0);
+    }
+    out.source = useSync ? "sync" : "file";
 
     // 2) 플랫폼 파일 읽기(원본 onload 그대로)
     E.clearPlatforms();
@@ -69,10 +75,13 @@
     });
     if (out.errors.length) return out;      // 읽지 못한 파일이 있으면 계산하지 않는다(일부만 대조해 "정상"으로 보이는 것을 막음)
 
-    // 3) 대조(원본 "대조 실행" 그대로)
-    const d = E.runDay({ tolerance: tolerance || 0 });
-    if (d.alerts.length) out.notices.push(...d.alerts.map(maskLong));
-    if (d.notice) out.notices.push(d.notice);
+    // 3) 대조(원본 "대조 실행" 그대로). 연동 자료: 대신 메모 · 가짜 번호로 엔진 입력을 만들어 같은 대조(settle/sheet-sync.js)
+    let opts = { tolerance: tolerance || 0 }, SY = null;
+    if (useSync) { SY = G.SettleSync.apply(E, sync.parts, sync.salt, G); opts = Object.assign(opts, SY.runDayOpts); out.syncStats = SY.stats; }
+    const shown = x => (SY ? SY.clean(x) : x), resShown = x => (SY ? SY.disp(x) : x);
+    const d = E.runDay(opts);
+    if (d.alerts.length) out.notices.push(...d.alerts.map(a => maskLong(shown(a))));
+    if (d.notice) out.notices.push(shown(d.notice));
     const rg = d.reconAutoRange ? { from: d.reconAutoRange.from, to: d.reconAutoRange.to } : null;
     out.range = rg; out.period = rg ? rg.to : bizDate(); out.noPlatform = !plats.length;
 
@@ -104,9 +113,9 @@
     // 5) 불일치 목록(대상 · 금액 · 차액 · 이유) — 예약번호는 화면에서만, 저장할 때는 뒤 4자리
     out.problems = bad.map(r => ({
       status: r.status, date: fmtD(r.date), room: r.room == null ? "" : String(r.room), roomText: roomText(r.room),
-      channel: r.channel || "", resNo: r.resNo || "", sheetAmount: num(r.sheetAmount), platformAmount: num(r.platformAmount),
+      channel: r.channel || "", resNo: resShown(r.resNo || ""), sheetAmount: num(r.sheetAmount), platformAmount: num(r.platformAmount),
       diff: num(r.diff) !== null ? num(r.diff) : (num(r.sheetAmount) !== null && num(r.platformAmount) !== null ? num(r.sheetAmount) - num(r.platformAmount) : null),   // 한쪽 금액이 없으면 차액을 지어내지 않는다(이유 글에 설명)
-      reason: r.note ? r.note + (r.basis ? " — " + r.basis : "") : (r.basis || r.status)
+      reason: shown(r.note ? r.note + (r.basis ? " — " + r.basis : "") : (r.basis || r.status))
     })).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     out.skipped = Object.keys(skip).sort().map(c => ({ channel: c, n: skip[c] }));
     out.status = out.problems.length ? "불일치 있음" : (out.noPlatform ? "확인 대기" : "정상 완료");

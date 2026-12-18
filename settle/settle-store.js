@@ -121,6 +121,15 @@
         const { data, error } = await sb.rpc("guest_contacts", { p_from: from, p_to: to });
         if (error) throw korErr(error); return data || { rows: [], n: 0 };
       },
+      // [web] 2026-12-18 결정 270 · DB 규칙 0072: 구글 예약표에서 온 정산 줄(달 · 동마다 1묶음)과 대조 열쇠. 개인 계정 · 정산 결과 등급만(273 = 가)
+      async sheetRead(ym) {
+        const { data, error } = await sb.rpc("settle_sheet_read", { p_ym: ym });
+        if (error) throw korErr(error); return data || [];
+      },
+      async sheetSalt() {
+        const { data, error } = await sb.rpc("settle_sheet_salt");
+        if (error) throw korErr(error); return data || "";
+      },
       // 화면 동작 감사 기록(0039 audit_note, 값 없이)
       async note(act, p) {
         const { error } = await sb.rpc("audit_note", { p_act: act, p: p || {} });
@@ -181,6 +190,9 @@
         let o = null; try { o = JSON.parse(localStorage.getItem("opsSettleLocal:guestContacts") || "null"); } catch (e) { o = null; }
         const rows = ((o && o.rows) || []).filter(r => r.ci >= from && r.ci <= to); return { rows, n: rows.length };
       },
+      // 시험판: 가짜 정산 줄(시험이 opsSettleLocal:sheetSync에 { salt, months: { "YYYY-MM": [{bld, payload, synced_at, changed_at, fp}] } }로 넣음). 없으면 빈 목록
+      async sheetRead(ym) { if (!me.result) deny("권한 없음"); let o = null; try { o = JSON.parse(localStorage.getItem("opsSettleLocal:sheetSync") || "null"); } catch (e) { o = null; } return ((o && o.months) || {})[ym] || []; },
+      async sheetSalt() { if (!me.result) deny("권한 없음"); let o = null; try { o = JSON.parse(localStorage.getItem("opsSettleLocal:sheetSync") || "null"); } catch (e) { o = null; } return (o && o.salt) || ""; },
       async note(act, p) { const d = load(); (d.notes = d.notes || []).push({ act, p, at: new Date().toISOString() }); save(d); }
     };
   }

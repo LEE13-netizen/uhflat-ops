@@ -76,6 +76,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
 .block{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:var(--sp-4);z-index:9;text-align:center}
 .block p{color:var(--muted)}
 [hidden]{display:none!important}
+.warnTxt{color:var(--c-warn);font-weight:600}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 </style>
 <link rel="stylesheet" href="../web/tokens.css?v=dev"><!-- 디자인 기준 v1 토큰(자기 <style> 다음에 둬서 덮음) -->
@@ -84,6 +85,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="../js/settle/recon.js?v=dev"></script>
 <script>window.SETTLE_MENU = "daily";</script><script src="settle-store.js?v=dev"></script>
+<script src="sheet-sync.js?v=dev"></script><script src="sheet-mode.js?v=dev"></script>
 <script src="daily.js?v=dev"></script>
 <link rel="stylesheet" href="settle-v3.css?v=dev"><!-- 2026-12-17 v3 모양(테크 + 아이폰) — 맨 끝에 둬서 덮음 -->
 </head>
@@ -97,6 +99,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   <p class="steps" id="steps" aria-live="polite"></p>
   <section class="card" id="upCard">
     <h2>파일 올리기</h2>
+    <p class="sub" id="syncLine" aria-live="polite">예약표 연동 확인 중…</p>
     <label class="drop" id="drop">
       <b>여기를 눌러 파일 올리기</b>
       <input type="file" id="pick" class="sr" multiple accept=".xlsx,.xls,.csv,.xlsm">
@@ -128,7 +131,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const won = n => (n == null ? "—" : Math.round(n).toLocaleString("ko-KR") + "원");
   const signWon = n => (n > 0 ? "+" : "") + won(n);
-  const st = { tol: 0, files: [], res: null, run: null, saveState: "", saveErr: null, runId: null };
+  const st = { tol: 0, files: [], res: null, run: null, saveState: "", saveErr: null, runId: null, sync: null };
 
   // ---------- 시작 ----------
   SettleStore.ready().then(async S => {
@@ -136,10 +139,20 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     $("who").textContent = (S.me && S.me.name ? S.me.name : "") + (S.mode === "local" ? " · 시험판(이 기기 저장)" : "");
     try { const c = await S.api.config(); st.tol = Number(c.tolerance) || 0; } catch (e) { st.tol = 0; }
     $("tolTxt").textContent = st.tol.toLocaleString("ko-KR");
+    // 결정 270: 예약표는 연동 자료(구글 예약표 → 정산 줄, 0072)로 읽는다 — 지난달 · 이번 달 · 다음 달
+    const ym = SettleSheet.kstYm();
+    st.sync = await SettleSheet.fetch(S, [SettleSheet.ymAdd(ym, -1), ym, SettleSheet.ymAdd(ym, 1)]);
+    syncLine();
     steps(0);
   });
+  function syncLine() {
+    const y = st.sync && st.sync.ok;
+    $("syncLine").textContent = y ? "✓ " + SettleSheet.ago(st.sync.synced) + " — 플랫폼 정산 파일만 올리면 됩니다(예약표 파일은 필요 없음)"
+      : "! 예약표 연동 자료를 쓸 수 없습니다(" + ((st.sync && st.sync.err) || "확인 중") + ") — 예약표 파일을 플랫폼 파일과 함께 올려 주세요";
+    $("syncLine").className = "sub" + (y ? "" : " warnTxt");
+  }
   // 다음 할 일: ① 파일 올리기 → ② 결과 확인 → ③ 불일치 줄마다 특이사항(결과 등급 단추만 안내)
-  function steps(cur, one, two, three) { SettleStore.steps($("steps"), [one || "예약표 + 플랫폼 파일을 한 번에 올리기", two || "결과 확인", three || "불일치가 있으면 줄마다 [특이사항 남기기]"], cur); }
+  function steps(cur, one, two, three) { SettleStore.steps($("steps"), [one || (st.sync && st.sync.ok ? "플랫폼 정산 파일 올리기(여러 개 한 번에)" : "예약표 + 플랫폼 파일을 한 번에 올리기"), two || "결과 확인", three || "불일치가 있으면 줄마다 [특이사항 남기기]"], cur); }
 
   // ---------- 파일 받기(누르기 · 끌어다 놓기) ----------
   const drop = $("drop");
@@ -163,7 +176,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     // 계산이 화면을 멈추지 않게 한 박자 쉬고
     await new Promise(r => setTimeout(r, 30));
     let res;
-    try { res = SettleDaily.run(st.files, st.tol); } catch (e) { console.error(e); showErr(["대조 중 오류가 났습니다 — " + SettleDaily.maskLong(e.message || e) + ". 같은 파일을 na/ 야간 검수의 정산 대조로 확인해 주세요."]); return; }
+    try { res = SettleDaily.run(st.files, st.tol, st.sync && st.sync.ok ? st.sync : null); } catch (e) { console.error(e); showErr(["대조 중 오류가 났습니다 — " + SettleDaily.maskLong(e.message || e) + ". 같은 파일을 na/ 야간 검수의 정산 대조로 확인해 주세요."]); return; }
     await drawFiles(res, S);
     if (res.errors.length) { showErr(res.errors); steps(0, "파일 다시 올리기(위 빨간 줄 확인)"); return; }
     st.res = res;
@@ -186,7 +199,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   // ---------- 결과 ----------
   function drawResult(r) {
     $("resCard").hidden = false;
-    $("period").textContent = r.range ? `· 기간 ${r.range.from} ~ ${r.range.to} · 허용차 ${st.tol.toLocaleString("ko-KR")}원` : "· 플랫폼 파일 없음";
+    $("period").textContent = (r.range ? `· 기간 ${r.range.from} ~ ${r.range.to} · 허용차 ${st.tol.toLocaleString("ko-KR")}원` : "· 플랫폼 파일 없음") + (r.source === "sync" ? " · 예약표 = 연동 자료" : " · 예약표 = 올린 파일");
     $("tSheet").textContent = won(r.totals.sheet);
     $("tPlat").textContent = won(r.totals.platform);
     $("tDiff").textContent = signWon(r.totals.diff);
@@ -199,7 +212,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     const notes = [];
     if (r.skipped.length) notes.push("대조하지 않은 예약(그 채널 파일이 없거나 파일 기간 밖): " + r.skipped.map(s => `${s.channel} ${s.n}건`).join(" · ") + " — 정상 완료는 올린 파일의 범위만 뜻합니다.");
     r.notices.forEach(n => notes.push(n));
-    $("notes").innerHTML = notes.map(n => `<div class="note">! ${esc(n)}</div>`).join("");
+    $("notes").innerHTML = notes.map(n => `<div class="note">! ${esc(n)}</div>`).join("") + kindsLine(r.problems.map(p => p.status === "일치" ? "금액 같음 · 비고 확인" : p.status));
     $("probs").innerHTML = r.problems.map((p, i) => `<li data-i="${i}">
       <div class="t">${esc(p.date)} · ${esc(p.roomText || "호수 없음")} · ${esc(p.channel || "채널 없음")} <span class="sub">${esc(p.status)}</span></div>
       <div class="a">예약표 ${won(p.sheetAmount)} / 플랫폼 ${won(p.platformAmount)} · 차액 <span class="x">${p.diff == null ? "—" : signWon(p.diff)}</span>${p.resNo ? ` · 예약 ${esc(p.resNo)}` : ""}</div>
@@ -209,12 +222,18 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     $("chBody").innerHTML = r.channels.map(c => `<tr><td>${esc(c.channel)}</td><td>${won(c.sheet_total)}</td><td>${won(c.platform_total)}</td><td>${signWon(c.diff)}</td><td>${c.n_all}</td><td>${c.n_mismatch + c.n_missing}</td></tr>`).join("") || '<tr><td colspan="6">채널 합계 없음</td></tr>';
   }
 
+  // 예외만(설계 3A ③): 틀린 줄을 종류별 수로 한 줄
+  function kindsLine(list) {
+    if (!list.length) return "";
+    const n = {}; list.forEach(k => { n[k] = (n[k] || 0) + 1; });
+    return `<p class="sub" style="margin:8px 0 0">종류별: ${esc(Object.keys(n).sort((a, b) => n[b] - n[a]).map(k => k + " " + n[k] + "건").join(" · "))}</p>`;
+  }
   // ---------- 저장(지문 · 실행 · 채널 요약) — 같은 파일 묶음은 한 번만(멱등) ----------
   async function save(S, retry) {
     const r = st.res; if (!r) return;
     setSave("saving");
     try {
-      const hashes = r.files.map(f => f.sha256).sort();
+      const hashes = r.files.map(f => f.sha256).concat(r.source === "sync" && st.sync ? st.sync.fps : []).sort();   // 연동 자료면 그 묶음 지문도(예약표가 바뀌면 새 실행)
       const key = await SettleStore.sha256(new TextEncoder().encode(hashes.join(",")));
       const prev = !retry && await S.api.findRun("daily", r.period, key);
       if (prev) { st.runId = prev.id; setSave("dup", prev); return; }

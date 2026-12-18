@@ -1528,6 +1528,33 @@
     try { return await Store.mergeIf(c, id, d, expect); }
     catch (e) { if (!/PGRST202|ops_merge_if|Could not find the function/i.test(String(e && (e.code || "") + " " + (e.message || "")))) throw e; await Store.set(c, id, d); return true; }
   }
+  // [2026-12-18 H3 후속, 연동 4 확인] 객실 기준(property main)은 예약표 연동 서버가 최대 10분마다 통째로 바꾼다.
+  //   화면 사본(st.master)이 마지막 연동보다 오래되면, 내가 고친 칸(rooms · layouts)이 연동이 바꾼 타입 · 숨긴 행 · 새 방을 옛 값으로 되돌린다.
+  //   saveMaster = 저장 직전 서버 값을 다시 읽고, 내가 실제로 바꾼 것(prev → next 차이)만 그 위에 얹어 바꾼 칸만 합친다.
+  //   객체 칸(rooms · layouts 등)은 한 단계 안(방 하나 · 동 하나)까지 비교한다 — 내가 안 건드린 방은 서버 값 그대로.
+  function rebaseOn(fresh, prev, next) {
+    const out = Object.assign({}, fresh || {}), P = prev || {}, isObj = v => v && typeof v === "object" && !Array.isArray(v);
+    delete out.id;
+    new Set(Object.keys(P).concat(Object.keys(next || {}))).forEach(k => {
+      if (k === "id" || sameJ(P[k], next[k])) return;   // 내가 안 바꾼 칸 = 서버 값
+      if (!(k in next)) { delete out[k]; return; }
+      if (isObj(P[k]) && isObj(next[k]) && isObj(out[k])) {
+        const o = Object.assign({}, out[k]);
+        new Set(Object.keys(P[k]).concat(Object.keys(next[k]))).forEach(j => { if (sameJ(P[k][j], next[k][j])) return; if (!(j in next[k])) delete o[j]; else o[j] = next[k][j]; });
+        out[k] = o;
+      } else out[k] = next[k];
+    });
+    return out;
+  }
+  OPS.rebaseOn = rebaseOn;   // 시험용(순수 함수)
+  async function saveMaster(prev, next) {
+    let fresh = null;
+    try { fresh = await Store.get(COL.property, "main"); } catch (e) { fresh = null; }
+    const doc = fresh ? rebaseOn(fresh, prev, next) : Object.assign({}, next);
+    delete doc.id;
+    await mergeDoc(COL.property, "main", fresh || prev, doc);
+    return doc;
+  }
   const FIRST_MSG = "다른 사람이 먼저 고쳤습니다. 화면에 새 값이 들어오면 확인하고 다시 저장해 주십시오(내가 고친 값은 저장되지 않았습니다).";
   async function saveDay(T, prev, patch) {
     if (Store.merge) await Store.merge(COL.roomDays, T, patch);
@@ -1623,7 +1650,7 @@
         try { const sv = await slSave(OPS.Sales.fromWorkbook(resv.wb, window.XLSX, { noHid }), resv.fileName); if (sv.n) msgs.push(`월 매출 ${sv.n}개월 갱신(월정산·특이사항 화면)${slHidText(sv.hid)}${slChgText(sv.chg)}`); }
         catch (e) { msgs.push("월 매출 계산 실패: " + eWhy(e)); }
       }
-      if (M && (resv || cl.length)) { await mergeDoc(COL.property, "main", M0, M); st.master = M; computeNS(); }   // H3: 바꾼 칸만
+      if (M && (resv || cl.length)) { M = await saveMaster(M0, M); st.master = M; computeNS(); }   // H3: 서버 값 위에 바꾼 칸만
       if (resv && M) {   // [web] 2026-12-04 숨긴 행: 무엇을 판매 객실에서 뺐는지, 현장 화면에서도 빠지는 호수는 어디인지 알린다(못 읽었으면 그렇다고)
         const H = resv.hidden, BN = OPS.Rooms.BNAME;
         if (!H) msgs.push("예약표의 숨긴 행 표시를 읽지 못해 전에 반영된 상태를 그대로 둡니다.");
@@ -9564,7 +9591,7 @@
         M.layouts = M.layouts || {}; M.layouts[b] = Object.assign({}, M.layouts[b] || {});
         if (rule.length) M.layouts[b].wings = rule; else delete M.layouts[b].wings;
         M.updatedAt = Date.now();
-        await mergeDoc(COL.property, "main", st.master, M); st.master = M;   // H3: 바꾼 칸(layouts · updatedAt)만
+        st.master = await saveMaster(st.master, M);   // H3: 서버 값 위에 바꾼 칸(layouts · updatedAt)만
         say(rule.length ? "배치도 동 구분을 저장했습니다." : "배치도 동 구분을 지웠습니다."); render(); return;
       }
       if (e.target.id === "roomForm") {
@@ -9584,8 +9611,7 @@
         let added = 0;
         nums.forEach(no => { const id = OPS.Rooms.roomId(b, no); if (!M.rooms[id]) { M.rooms[id] = { b, building: bn, no, dong: "", type: "" }; added++; } });
         M.updatedAt = Date.now();
-        await mergeDoc(COL.property, "main", st.master, M);   // H3: 바꾼 칸(buildings · rooms · updatedAt)만
-        st.master = M;
+        st.master = await saveMaster(st.master, M);   // H3: 서버 값 위에 바꾼 칸(buildings · rooms · updatedAt)만
         say(`${bn} 객실 ${added}개를 추가했습니다${added < nums.length ? ` (이미 있던 ${nums.length - added}개 제외)` : ""}.`); render(); return;
       }
     } catch (err) { const m = err.message || String(err); if ($("setMsg")) say(m); else flash(m); return; }

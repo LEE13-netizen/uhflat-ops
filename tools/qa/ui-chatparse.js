@@ -24,7 +24,10 @@ const C = [
   ['생수 2병 부탁', { kind: 'none', need: 'room' }],
   ['점심 먹고 올게요', { kind: 'none' }],
   ['30,000원 결제 1203', { kind: 'none', room: '' }],
-  ['10:30에 1713 생수', { kind: 'deliv', room: '1713' }]
+  ['10:30에 1713 생수', { kind: 'deliv', room: '1713' }],
+  // 2026-12-18 대표 지시 "자유 글 정리" 2: 인사 · 짧은 답 = 대화(chat), 호수 · 요청이 먼저
+  ['감사합니다', { kind: 'chat' }], ['넵!', { kind: 'chat' }], ['thank you', { kind: 'chat' }], ['ㅋㅋ', { kind: 'chat' }], ['확인했습니다', { kind: 'chat' }],
+  ['1713 감사합니다, 수건 좀', { kind: 'deliv', room: '1713' }], ['수고하세요 생수 부탁', { kind: 'none', need: 'room' }]
 ];
 let bad = [];
 for (const [t, want] of C) {
@@ -35,6 +38,8 @@ for (const [t, want] of C) {
 rec('② 낱말 규칙 ' + C.length + '문장', !bad.length, bad.join(' | ') || '모두 맞음');
 const g1 = P.parse('1713 생수 3병', { rooms, bld: 'annex' }), g2 = P.parse('1713 생수 3병', { rooms });
 rec('② 두 동 같은 호수: 근무 동으로 고름 · 모르면 rid 빈칸', g1.rid === 'annex-1713' && g2.rid === '' && g2.room === '1713', g1.rid + ' / "' + g2.rid + '"');
+const gx = P.parse('1713 마실 거 좀', { rooms, extra: [{ phrase: '마실 거', kind: 'deliv', item: 'water' }] }), gy = P.parse('1713 마실 거 좀', { rooms });
+rec('② 사람이 더한 사전(0078 chat_dict)도 같이 씀', gx.kind === 'deliv' && JSON.stringify(gx.items) === '[{"id":"water","qty":1}]' && gy.kind === 'none', JSON.stringify(gx.items) + ' / 없을 때 ' + gy.kind);
 const keys = Object.keys(P.parse('1713 생수 3병', { rooms })).sort().join(',');
 rec('③ 결과 칸(C와 같은 이름) · 원문 없음', keys === 'en,how,item,items,kind,ko,lang,ok,qty,rid,room,src,urgent' && !JSON.stringify(P.parse('1713 생수 3병 부탁', { rooms })).includes('부탁'), keys);
 const f = R.filter(x => !x).length;

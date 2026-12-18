@@ -1,7 +1,8 @@
 /* 업무 채팅 글 해석 — 1차 낱말 규칙(대표 결정 293 = 가 · 294 = 라, 설계 docs/업무채팅-웹푸시-설계메모.md 4-2 · 4-4)
    - 순수 함수(화면 · 서버 함수 · 시험이 같은 파일을 씀). 서버 함수용 사본: supabase/functions/_shared/chatparse.js(같은 글자 — 시험 ui-chatparse가 비교)
    - 결과 모양(업무 채팅 C · chat-ai와 같음, 2026-12-18):
-     { ok:true, src:"rule", kind:"deliv"|"defect"|"lost"|"hand"|"none", room:"1713"|"", rid:"main-1713"|"", items:[{id,qty}], item, qty, how, lang, ko:"", en:"", urgent, need? }
+     { ok:true, src:"rule", kind:"deliv"|"defect"|"lost"|"hand"|"chat"|"none", room:"1713"|"", rid:"main-1713"|"", items:[{id,qty}], item, qty, how, lang, ko:"", en:"", urgent, need? }
+     kind chat = 인사 · 짧은 답(대표 지시 2026-12-18 "자유 글 정리" 2) — AI · 「확인 필요」에 보내지 않는다
      need = "room": 품목 · 하자 · 분실물 낱말은 있는데 호수가 없음 → 화면이 "호수를 넣으면 …으로 보냅니다" 한 줄
    - 엄격하게 시작(4-4): 호수 + 낱말 + 부정 · 해결 표현 없음일 때만. 한 글에 하나(불출 > 하자 > 분실물). 인수인계는 호수가 없어도 됨(기록을 만들지 않음).
    - 낱말 사전은 아래 DICT 한 곳(원칙 4). 품목 id = OPS.Desk.ITEMS · TASKS id 그대로, 부르는 쪽이 ctx.items로 넘기면 그 이름(ko · en)도 낱말로 씀.
@@ -38,6 +39,10 @@
     how: { hangbell: ["문고리.{0,3}(벨|노크)", "hang.{0,6}(ring|bell|knock)"], hang: ["문고리", "door ?handle", "hang"], hand: ["직접", "벨 ?누르", "벨링", "hand (it )?to", "in person"],
            enter: ["부재", "외출", "안 ?계시", "guest (is )?out"], front: ["프론트로", "프론트에 ?(두|맡)", "to (the )?front"] },
     urgent: ["긴급", "급해요", "급합니다", "급함", "빨리", "urgent", "asap", "right now"],
+    // 인사 · 짧은 답(대표 지시 2026-12-18 "자유 글 정리" 2): 호수 · 요청 낱말이 없으면 "대화"(kind chat) — AI · 「확인 필요」에 보내지 않음
+    chat: ["감사합니다", "감사해요", "고맙습니다", "고마워요", "수고하세요", "수고하셨습니다", "수고 많으셨", "안녕하세요", "네+", "넵+", "넹", "예", "알겠습니다", "알겠어요", "확인(했습니다|했어요)?", "ㅇㅋ", "ㅇㅇ", "오케이", "좋아요", "좋습니다",
+           "👍", "🙏", "👌", "ㅎ+", "ㅋ+", "thank you", "thanks", "thx", "ok(ay)?", "noted", "got it", "good (morning|night|job)", "hello", "hi", "bye", "xie ?xie", "谢谢", "好的", "ありがとう"],
+    request: ["부탁", "주세요", "필요", "해 ?주", "갖다", "가져다", "please", "need", "bring", "can you"],
     // 호수 뒤에 오면 호수가 아닌 단위(시각 · 수량 · 가격 · 층 등)
     notRoomAfter: "(?:시|분|개|병|원|명|박|장|층|일|월|년|%|번째|회|만|천|롤|세트|pcs|ml|kg|g\\b)"
   };
@@ -74,6 +79,8 @@
     const lang = /[가-힣]/.test(t0) ? "ko" : /[a-z]{2,}/i.test(t0) ? "en" : "";
     const out = { ok: true, src: "rule", kind: "none", room: "", rid: "", items: [], item: "", qty: 0, how: "", lang, ko: "", en: "", urgent: any(t, DICT.urgent) };
     if (!t.trim()) return out;
+    // 사람이 더한 사전(chat_dict, DB 규칙 0078)은 기본 사전 앞에 붙인다: ctx.extra = [{phrase, kind, item}]
+    const extra = (ctx.extra || []).filter(x => x && x.phrase && t.includes(lower(x.phrase)));
     const neg = any(t, DICT.negate);
     // 호수
     const rs = findRooms(t, ctx.rooms);
@@ -107,8 +114,14 @@
       if (!m || taken.some(([a, b]) => m.index < b && m.index + m[0].length > a)) return false;
       items.push({ id: "big", qty: qtyNear(t, p) }); return true;
     });
+    extra.forEach(x => { if (x.kind === "deliv" && x.item && !items.some(i => i.id === x.item)) items.push({ id: x.item, qty: qtyNear(t, esc(lower(x.phrase))) }); });
+    const xk = k => extra.some(x => x.kind === k);
     const how = Object.keys(DICT.how).find(k => any(t, DICT.how[k])) || "";
-    const isDefect = any(t, DICT.defect), isLost = any(t, DICT.lost) || (any(t, DICT.lostThings) && /(두고|놓고|있어요|있습니다|발견|found|left)/.test(t)), isHand = any(t, DICT.hand);
+    const isDefect = any(t, DICT.defect) || xk("defect"), isLost = any(t, DICT.lost) || xk("lost") || (any(t, DICT.lostThings) && /(두고|놓고|있어요|있습니다|발견|found|left)/.test(t)), isHand = any(t, DICT.hand) || xk("hand");
+    // 대화: 호수 · 품목 · 하자 · 분실물 · 요청 낱말이 없고(이것들이 먼저), 인사 · 짧은 답이거나 아주 짧은 글(5자 이하, 숫자 없음)
+    const plain = !rs.length && !items.length && !isDefect && !isLost && !isHand && !any(t, DICT.request);
+    if (plain && (xk("chat") || DICT.chat.some(p => new RegExp("^[\\s.!~,·]*" + p + "[\\s.!~,·^]*$", "i").test(t) || new RegExp("(^|\\s)" + p + "($|[\\s.!~,])", "i").test(t) && t.length <= 20) || (t.replace(/\s/g, "").length <= 5 && !/[0-9]/.test(t))))
+      return Object.assign(out, { kind: "chat" });
     if (neg) return out;
     if (items.length && !isDefect) {
       if (!room) return Object.assign(out, { need: "room" });
@@ -119,7 +132,7 @@
     if (isHand) return Object.assign(out, { kind: "hand", room, rid });
     return out;
   }
-  const NAME = { deliv: "키핑 불출", defect: "시설 하자", lost: "분실물", hand: "인수인계", none: "" };
+  const NAME = { deliv: "키핑 불출", defect: "시설 하자", lost: "분실물", hand: "인수인계", chat: "대화", none: "" };
   OPS.ChatParse = { parse, findRooms, DICT, NAME };
   if (typeof module !== "undefined" && module.exports) module.exports = OPS.ChatParse;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -10,6 +10,7 @@
 //   부르는 사람: ① 0075 트리거(머리글 x-ops-secret = Vault chat_fn_secret — chat_fn_secret_ok로 확인, parse 결과를 그 글의 lang · tr · parse에 씀)
 //                ② service_role 키 ③ 로그인한 개인 계정(profiles 활성, 같은 지점). 공용 PIN 계정은 막음.
 //   키: 함수 비밀 ANTHROPIC_API_KEY(값을 읽어 기록 · 응답에 넣지 않음). 모델 · 상한 · 노력 = 함수 환경값 한 곳:
+//     CHAT_AI_BG_MS(트리거 호출 예산, 기본 15000) · CHAT_AI_THINK(on이면 Sonnet 5.5도 생각 켬, 기본 off)
 //     CHAT_AI_MODEL(기본 claude-sonnet-5-5 — 2026-12-18 대표 "소넷으로 설정하면 될까 ?", Ops 10기 전달) · CHAT_AI_EFFORT(기본 low, 하루 끝은 CHAT_AI_DAY_EFFORT 기본 medium)
 //   호출 수 · 기록: DB 규칙 0075 chat_ai_take(하루 지점 상한 · 사람당 1분 · 1시간, chat_cfg 한 곳 — 원자적) → chat_ai_done(모델 · 토큰 · 성공 · 실패 종류, 본문 없음).
 //     take를 못 부르면 AI를 부르지 않음(code nolimit).
@@ -32,7 +33,10 @@ const EFFORT = (day: boolean) => {
   const v = day ? env("CHAT_AI_DAY_EFFORT", "medium") : env("CHAT_AI_EFFORT", "low");
   return ["low", "medium", "high", "xhigh", "max"].includes(v) ? v : (day ? "medium" : "low");
 };
-const LIVE_MS = 5000, DAY_MS = 120000;
+// 시간 예산: 직원 화면이 기다리는 호출 5초(설계 4-6) · 트리거 호출(0075 chat_out, 화면이 기다리지 않음)은 뒤에서 처리해 15초 · 하루 끝 120초
+const LIVE_MS = 5000, BG_MS = Math.max(5000, parseInt(env("CHAT_AI_BG_MS", "15000"), 10) || 15000), DAY_MS = 120000;
+// Sonnet 5.5는 생각을 끌 수 있다(thinking between_tools, effort high 이하) — 실시간 해석 · 번역의 응답 시간을 줄임. 다른 모델은 보내지 않음(400)
+const noThink = (model: string, day: boolean) => !day && /^claude-sonnet-5-5/.test(model) && env("CHAT_AI_THINK", "off") !== "on";
 
 function same(a: string, b: string) {
   const x = new TextEncoder().encode(a), y = new TextEncoder().encode(b);
@@ -173,11 +177,11 @@ Deno.serve(async (req) => {
     });
   }
 
-  // 하루 끝(0078 pg_cron, 8초 안에 끝나지 않음)은 바로 202로 답하고 뒤에서 처리(결과는 chat_day에)
+  // 하루 끝(0078 pg_cron) · 트리거 parse(0075 chat_out, pg_net 8초)는 바로 202로 답하고 뒤에서 처리(결과는 chat_day · chat_msgs에)
   const work = handle(b, admin, user, viaTrigger, t0, uid);
-  if (b.act === "day" && b.shift && (viaTrigger || !user)) {
+  if ((b.act === "day" && b.shift && (viaTrigger || !user)) || (viaTrigger && b.act === "parse")) {
     const ER = (globalThis as any).EdgeRuntime;
-    if (ER && ER.waitUntil) { ER.waitUntil(work.catch(() => putDay(admin, b, null))); return json(202, { ok: true, queued: true }); }
+    if (ER && ER.waitUntil) { ER.waitUntil(work.catch(() => b.act === "day" ? putDay(admin, b, null) : undefined)); return json(202, { ok: true, queued: true }); }
   }
   return await work;
 });
@@ -224,7 +228,7 @@ async function handle(b: any, admin: any, user: any, viaTrigger: boolean, t0: nu
   }
 
   const day = b.act === "day", model = MODEL();
-  const left = day ? DAY_MS : LIVE_MS - (Date.now() - t0);
+  const left = day ? DAY_MS : (viaTrigger ? BG_MS : LIVE_MS) - (Date.now() - t0);
   if (left < 500) { await done(admin, lim.id, { tin: 0, tout: 0 }, model, false, "timeout"); return json(200, { ok: false, code: "timeout" }); }   // 받아 둔 호출 줄을 닫음
   const client = new Anthropic({ apiKey: key, maxRetries: day ? 1 : 0, timeout: left });
   let msg: any;
@@ -234,10 +238,11 @@ async function handle(b: any, admin: any, user: any, viaTrigger: boolean, t0: nu
       system: r.system,
       messages: [{ role: "user", content: r.user }],
       output_config: { effort: EFFORT(day) as any, format: { type: "json_schema", schema: r.schema } },
+      ...(noThink(model, day) ? { thinking: { type: "between_tools" } } : {}),
       betas: ["server-side-fallback-2026-07-01"], fallbacks: "default",
     } as any, { signal: AbortSignal.timeout(left) });
   } catch (e) {
-    const code = e instanceof Anthropic.APIConnectionTimeoutError || (e as Error)?.name === "TimeoutError" || (e as Error)?.name === "AbortError" ? "timeout"
+    const code = e instanceof Anthropic.APIConnectionTimeoutError || e instanceof Anthropic.APIUserAbortError || (e as Error)?.name === "TimeoutError" || (e as Error)?.name === "AbortError" ? "timeout"
       : e instanceof Anthropic.AuthenticationError ? "key"
       : e instanceof Anthropic.RateLimitError ? "rate"
       : e instanceof Anthropic.APIError ? "api" + ((e as any).status || "") : "err";

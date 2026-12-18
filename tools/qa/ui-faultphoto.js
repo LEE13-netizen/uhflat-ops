@@ -40,7 +40,8 @@ const fake = page => page.evaluate(() => { const F = window.__fakeSt, of = b => 
 const phEv = async (page, id) => (await col(page, 'taskEvents')).filter(e => e.action === '사진 첨부' && (!id || e.taskId === id));
 // 큰 사진(3000×2000 PNG)을 화면 안에서 만들어 사진 칸에 넣는다(실제 휴대폰 사진 대신)
 const bigPhoto = async page => Buffer.from(await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 3000; c.height = 2000; const x = c.getContext('2d'); for (let i = 0; i < 300; i++) { x.fillStyle = `hsl(${i * 37 % 360} 70% ${30 + i % 40}%)`; x.fillRect((i * 97) % 3000, (i * 61) % 2000, 420, 310); } return c.toDataURL('image/png').split(',')[1]; }), 'base64');
-const pick = async (page, buf) => { await page.setInputFiles('#fsPhoto', { name: 'photo.png', mimeType: 'image/png', buffer: buf }); await page.waitForTimeout(900); };
+const pick = async (page, buf) => { await page.setInputFiles('#fsPhoto', { name: 'photo.png', mimeType: 'image/png', buffer: buf }); await page.waitForTimeout(300);
+  await page.waitForFunction(() => /✓ 사진 1장/.test((document.getElementById('fsPhS') || {}).textContent || ''), null, { timeout: 6000 }).catch(() => {}); };   // 2026-12-18: 고정 900ms 대신 사진 줄이기가 끝날 때까지(최대 6초) — 느린 기기 · CI에서 흔들리던 자리
 const hangul = (page, sel) => page.evaluate(sel => { const e = document.querySelector(sel); if (!e) return ['(없음)']; const c = e.cloneNode(true); c.querySelectorAll('[data-noi18n]').forEach(x => x.remove()); return (c.textContent.match(/[가-힣][가-힣 ·]*/g) || []).slice(0, 5); }, sel);
 
 (async () => {

@@ -21,9 +21,9 @@ const menu = page => page.evaluate(() => ({ tabs: [...document.querySelectorAll(
   { // 관리자: 메뉴 묶음 · 운영 요약은 현황판 보기 전환
     const { ctx, page, log } = await open(b, { role: 'mg', time: '2026-12-02T13:00:00+09:00' });
     const m = await menu(page);
-    rec('메뉴: 이력·운영 상황판 없음 · 묶음 4개', !m.tabs.includes('log') && !m.tabs.includes('ctl') && m.grps.join('|') === '지금 할 일|기록|찾기·분석|설정', `${m.tabs.join(',')} · ${m.grps.join('|')}`);
+    rec('메뉴: 이력·운영 상황판 없음 · 묶음 = 커맨드 센터 · 운영판 · 보관함(+ 1인 시험판만 설정 — 웹은 내 계정 → 설정, 311)', !m.tabs.includes('log') && !m.tabs.includes('ctl') && m.grps.join('|') === '커맨드 센터|운영판|보관함|설정', `${m.tabs.join(',')} · ${m.grps.join('|')}`);
     const home = await page.evaluate(() => ({ ctl: !!document.querySelector('.ctl'), sw: [...document.querySelectorAll('.viewsw button')].map(x => x.textContent + ':' + x.getAttribute('aria-pressed')).join(','), sel: (document.querySelector('#tabs [aria-selected="true"]') || {}).dataset?.tab }));
-    rec('관리자 첫 화면 = 운영 요약 · 보기 전환 [객실 판|운영 요약] · 메뉴는 현황판 선택', home.ctl && home.sw === '객실 판:false,운영 요약:true' && home.sel === 'board', JSON.stringify(home));
+    rec('관리자 첫 화면 = 운영 요약(320) · 보기 전환 [배치도|청소표|운영 요약](308) · 메뉴는 배치도 선택', home.ctl && home.sw === '배치도:false,청소표:false,운영 요약:true' && home.sel === 'board', JSON.stringify(home));
     await page.click('.viewsw [data-tab="board"]'); await page.waitForTimeout(400);
     const bd = await page.evaluate(() => ({ grid: !document.querySelector('.ctl') && !!document.querySelector('#view .rt[data-room], #view [data-room]'), back: !!document.querySelector('.backbar') }));
     rec('보기 전환 → 객실 판(돌아가기 줄 없음)', bd.grid && !bd.back, JSON.stringify(bd));

@@ -31,7 +31,11 @@ async function visibleControls(page) {
 async function go(page, tab) {   // 사람처럼: 메뉴 → 항목 (두 번 누름)
   if (!(await page.locator('#side.open, .side.open, aside.open').count())) { const m = page.locator('#menuBtn'); if (await m.isVisible()) { await m.click(); await page.waitForTimeout(450); } }
   const t = page.locator('[data-tab="' + tab + '"]').filter({ visible: true }).first();
-  if (!(await t.count())) return false;
+  if (!(await t.count())) {   // 2026-12-18 결정 311: 설정은 메뉴가 아니라 「내 계정 → 설정」 단추(.wgo)로 — 접힌 계정 묶음 안이라 보이지 않을 수 있어 바로 누름
+    if (tab !== 'settings') return false;
+    const ok = await page.evaluate(() => { const e = document.querySelector('.wgo[data-tab="settings"]'); if (e) e.click(); return !!e; });
+    if (ok) await page.waitForTimeout(450); return ok;
+  }
   await t.click({ timeout: 4000 }).catch(async () => { await page.evaluate(x => document.querySelector('[data-tab="' + x + '"]').click(), tab); });
   await page.waitForTimeout(450); return true;
 }

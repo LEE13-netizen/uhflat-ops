@@ -152,12 +152,12 @@
   // ── 문서(A4 한 장) ───────────────────────────────────────
   // R = 문서 뿌리 선택자: Word 파일은 body, 화면 인쇄는 #invPrint(이 페이지 안 인쇄 전용 칸)
   // [web] 2026-12-17 대표 "인보이스 양식도 줬으니 이걸로 바로 기입만하면 pdf 출력 및 저장 가능하게"(Word 「Invoice_-1.docx」, Ops 9기 전달 구조):
-  //   A4 세로 · 여백 위/아래/오른쪽 12.7mm · 왼쪽 10mm · 숙소 이름 Georgia · 나머지 맑은 고딕 계열 7~10.5pt
+  //   A4 세로 · 여백 위/아래/오른쪽 12.7mm · 왼쪽 10mm · 전부 맑은 고딕 계열(숙소 이름도 Word run 글꼴 = Malgun Gothic) 7~10.5pt
   //   맨 위 왼쪽 로고(설정 invoice.logo) · 오른쪽 숙소 이름 두 줄 → 주소 → 이메일 → Tel./Fax.(한 줄 양쪽) → 대표자/사업자번호(한 줄 양쪽) → 부가세 안내(오른쪽 작게)
   //   손님 칸 두 열("항목 : 값") → 내역 표 Date | Description | Amount | Reference → Total Amount → 책임 문구 + Guest Signature
   // (2026-12-17 Ops 9기 전달 — 대표 "인보이스 양식대로 출력이 안되고 다르던데 ?") Word document.xml 그대로:
-  //   문서 전체가 표 1개(10칸 격자, twips 1080·525·3030·450·660·360·855·1830·1455·660 = 192.6mm). 선 = tblBorders 바깥 + 안쪽 전부 0.5pt, 칸별 덮어쓰기는 로고 칸(1.5pt) 하나뿐
-  //   (Ops 9기가 Word document.xml에서 값 없이 뽑은 줄 · 칸 지도 그대로 — 구글 「인보이스 템플릿」은 기준 아님). Total Amount는 따로 줄이 아니라 큰 칸 안 10번째 단락.
+  //   문서 전체가 표 1개(10칸 격자, twips 1080·525·3030·450·660·360·855·1830·1455·660 = 192.6mm). 선 = 칸별 tcBorders 그대로(바깥 틀 · 로고 상자 1.5pt, 머리 아래 · 내역 아래 · 서명 위 0.5pt, 서명 칸 왼쪽 1pt, 맨 아래 2.25pt, 안쪽 빈 칸은 선 없음)
+  //   (대표가 보낸 Word 「Invoice_-1.docx」 document.xml에서 값 없이 직접 읽음, 2026-12-18). Total Amount는 따로 줄이 아니라 큰 칸 안 10번째 단락.
   //   머리 = 왼쪽 3칸 세로 합침(로고) + 오른쪽 7칸 · 손님 칸 = 항목 2칸 · 값 3칸 · 빈 2칸 · 오른쪽 항목 1칸 · 값 2칸
   //   내역 머리 회색 #D9D9D9(Amount 가운데) · 내역 큰 칸(≈84mm, 가운데 6칸) 안 단락 11개 = Guest Name · Room Type · Room No. · Total Amount(굵게 10pt) · 책임 문구 + Guest Signature
   const TW = [1080, 525, 3030, 450, 660, 360, 855, 1830, 1455, 660], mm = tw => (tw * 25.4 / 1440).toFixed(2) + "mm";
@@ -167,46 +167,49 @@
     return `${R}{font-family:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo","Noto Sans KR",Arial,sans-serif;color:#000;font-size:10pt;line-height:1.25;margin:0;background:#fff}
       ${R} .pg{width:${PAGE_W}mm;padding:1px;box-sizing:content-box;background:#fff}
       ${R} table.wd{width:${PAGE_W}mm;border-collapse:collapse;table-layout:fixed}
-      ${R} table.wd td{border:1px solid #000;padding:0 1.9mm;vertical-align:top;text-align:left;color:#000;overflow-wrap:anywhere;word-break:break-word}
-      ${R} table.wd td.logo{border:2px solid #000;vertical-align:middle;text-align:center}${R} .logo img{max-width:30mm;max-height:30mm}
+      ${R} table.wd td{padding:0 1.9mm;vertical-align:top;text-align:left;color:#000;overflow-wrap:anywhere;word-break:break-word}
+      ${R} table.wd td.logo{vertical-align:middle;text-align:center}${R} .logo img{max-width:30mm;max-height:30mm}
       ${R} table.wd td.mid{vertical-align:middle}${R} table.wd td.bot{vertical-align:bottom}
-      ${R} .nm{font-family:Georgia,"Times New Roman",serif;font-size:10pt;font-weight:700}${R} .nm2{font-size:7pt}
+      ${R} .nm{font-size:10pt;font-weight:700}${R} .nm2{font-size:7pt}
       ${R} .s8{font-size:8pt}${R} .s7{font-size:7pt}${R} .s9{font-size:9pt}${R} .s105{font-size:10.5pt}${R} .b{font-weight:700}
       ${R} .gh td{background:#D9D9D9;font-size:9pt}${R} table.wd td.c{text-align:center}
-      ${R} .big{font-weight:700;font-size:10pt}${R} .big p{margin:0;min-height:1.25em}${R} .big p.tp{display:flex;align-items:baseline}${R} .tp .tc{margin-left:auto}${R} .tp .ta{margin-left:12mm;margin-right:4mm;white-space:nowrap}
+      ${R} .big{font-weight:700;font-size:10pt}${R} .big .nb{font-weight:400}${R} .tp .tc{font-size:10.5pt}${R} .big p{margin:0;min-height:1.25em}${R} .big p.tp{display:flex;align-items:baseline}${R} .tp .tc{margin-left:auto}${R} .tp .ta{margin-left:12mm;margin-right:4mm;white-space:nowrap}
       ${R} .note{font-size:8pt}`;
   }
   const ymdS = iso => (/^\d{4}-\d{2}-\d{2}$/.test(iso || "") ? iso.replace(/-/g, "/") : String(iso || ""));
   const roomList = () => String((S.d && (S.d.rooms || S.d.no)) || "").split(/[,\s]+/).map(x => x.trim()).filter(Boolean);
+  // 칸별 선 = Word tcBorders 그대로("T12L0B0R12" = 위 · 왼쪽 · 아래 · 오른쪽, 숫자 = sz 1/8pt, 0 = 선 없음)
+  const bs = sp => (sp.match(/[TLBR]\d+/g) || []).map(x => { const k = { T: "top", L: "left", B: "bottom", R: "right" }[x[0]], n = +x.slice(1);
+    return n ? `border-${k}:${n / 8}pt solid #000` : `border-${k}:0`; }).join(";");
   function docBody() {
     const D = S.d, I = issuer(), T = total(), rl = roomList();
-    const td = (n, h, cls, rs) => `<td${n > 1 ? ` colspan="${n}"` : ""}${rs ? ` rowspan="${rs}"` : ""}${cls ? ` class="${cls}"` : ""}>${h || ""}</td>`;
-    const tr = (twH, cells) => `<tr${twH ? ` style="height:${mm(twH)}"` : ""}>${cells}</tr>`;
-    const ones = n => td(1).repeat(n), cv = v => ": " + esc(v);
+    const td = (n, h, sp, cls, rs) => `<td${n > 1 ? ` colspan="${n}"` : ""}${rs ? ` rowspan="${rs}"` : ""}${cls ? ` class="${cls}"` : ""} style="${bs(sp || "")}">${h || ""}</td>`;
+    const tr = (twH, cells, cls) => `<tr${cls ? ` class="${cls}"` : ""}${twH ? ` style="height:${mm(twH)}"` : ""}>${cells}</tr>`;
+    const Z = "T0L0B0R0", cv = v => ": " + esc(v), cvs = (v, c) => `: <span class="${c}">${esc(v)}</span>`;   // 콜론 10pt + 값 크기(Word run 크기 그대로)
     // 내역 큰 칸(6칸 폭) 안 단락 11개 — Word 순서 그대로(빈 단락 포함), 모두 굵게 10pt
-    const P = ["", `Guest Name : ${esc(D.name)}`, "", `Room Type : ${rl.length || 1} × ${esc(D.type ? "[" + D.type + "]" : "")}`, `Room No. ${esc(rl.join(", "))}`, "", "", "", "",
+    const P = ["", `<b>Guest Name : </b><span class="s105 nb">${esc(D.name)}</span>`, "", `Room Type : ${rl.length || 1} × ${esc(D.type ? "[" + D.type + "]" : "")}`, `Room No. ${esc(rl.join(", "))}`, "", "", "", "",
       `<span>Total Amount:</span><span class="tc">${esc(D.cur)}</span><span class="ta">${esc(fmt(T, D.cur))}</span>`, ""].map((t, i) => `<p${i === 9 ? ' class="tp"' : ""}>${t}</p>`).join("");
     return `<div class="pg"><table class="wd"><colgroup>${TW.map(w => `<col style="width:${mm(w)}">`).join("")}</colgroup>
-      ${tr(1020, td(3, I.logo ? `<img src="${esc(I.logo)}" alt="">` : "", "logo", 7) + td(7, `<div class="nm">${esc(I.name)}</div>${I.name2 ? `<div class="nm2">${esc(I.name2)}</div>` : ""}`, "mid"))}
-      ${tr(176, td(7, "", "s9"))}
-      ${tr(0, td(7, esc(I.addr), "s8"))}
-      ${tr(0, td(4, esc(I.email || ""), "s8") + ones(3))}
-      ${tr(0, td(4, I.tel ? "Tel. " + esc(I.tel) : "", "s8") + td(3, I.fax ? "Fax. " + esc(I.fax) : "", "s8"))}
-      ${tr(0, td(4, esc(I.ceo), "s8") + td(3, esc(I.bizNo), "s8"))}
-      ${tr(137, td(1, "", "s7") + td(6, esc(I.vat || ""), "s7"))}
-      ${tr(802, td(2, "Guest Name", "mid") + td(3, cv(D.name), "mid s105") + td(1, "", "mid") + td(1, "", "mid") + td(1, "Booking No.", "mid") + td(2, cv(D.resNo), "mid s9"))}
-      ${tr(375, td(2, "Account") + td(4, cv(D.account)) + ones(2) + td(2))}
-      ${tr(496, td(2, "Company") + td(4, cv(D.company)) + td(1) + td(1, "Arrival") + td(2, cv(ymdS(D.ci))))}
-      ${tr(497, td(2, "Address") + td(3, cv(D.addr), "s9") + ones(2) + td(1, "Departure") + td(2, cv(ymdS(D.co))))}
-      ${tr(824, td(2, "E-Mail Address") + td(4, cv(D.email)) + td(1) + td(1, "Contact No.") + td(2, cv(D.phone), "b"))}
-      <tr class="gh" style="height:${mm(191)}">${td(1, "Date") + td(2, "Description") + ones(3) + td(2, "Amount", "c") + td(1, "Reference") + td(1)}</tr>
-      ${tr(296, ones(2) + td(3) + ones(5))}
-      ${tr(4783, ones(2) + td(6, P, "big") + ones(2))}
-      ${tr(620, td(1, "", "s9 b") + td(1, "", "s9 b") + td(1, "", "s9 b") + td(1, "", "s8 b") + td(1, "", "s8 b") + td(1, "", "s8 b") + td(2, "", "s8 b") + td(1, "", "s8") + td(1, "", "s9"))}
-      ${tr(0, ones(8) + td(2, "Guest Signature", "bot s9"))}
-      ${tr(0, td(8, esc(I.note || ""), "note", 3) + ones(2))}
-      ${tr(0, ones(2))}
-      ${tr(930, td(2, "", "mid"))}
+      ${tr(1020, td(3, I.logo ? `<img src="${esc(I.logo)}" alt="">` : "", "T12L12B4R12", "logo", 7) + td(7, `<div class="nm">${esc(I.name)}</div>${I.name2 ? `<div class="nm2">${esc(I.name2)}</div>` : ""}`, "T12L0B0R12", "mid"))}
+      ${tr(176, td(7, "", "T0L0B0R12", "s9"))}
+      ${tr(0, td(7, esc(I.addr), "T0L0B0R12", "s8"))}
+      ${tr(0, td(4, esc(I.email || ""), Z, "s8") + td(1, "", Z) + td(1, "", Z) + td(1, "", "T0L0B0R12"))}
+      ${tr(0, td(4, I.tel ? "Tel. " + esc(I.tel) : "", Z, "s8") + td(3, I.fax ? "Fax. " + esc(I.fax) : "", "T0L0B0R12", "s8"))}
+      ${tr(0, td(4, esc(I.ceo), Z, "s8") + td(3, esc(I.bizNo), "T0L0B0R12", "s8"))}
+      ${tr(137, td(1, "", "T0L0B4R0", "s7") + td(6, esc(I.vat || ""), "T0L0B4R12", "s7"))}
+      ${tr(802, td(2, "Guest Name", "T4L12B0R0", "mid") + td(3, cvs(D.name, "s105"), "T4L0B0R0", "mid") + td(1, "", "T4L0B0R0", "mid") + td(1, "", "T4L0B0R0", "mid") + td(1, "Booking No.", "T4L0B0R0", "mid") + td(2, cvs(D.resNo, "s105"), "T4L0B0R12", "mid"))}
+      ${tr(375, td(2, "Account", "T0L12B0R0") + td(4, cv(D.account), Z) + td(1, "", Z) + td(1, "", Z) + td(2, "", "T0L0B0R12"))}
+      ${tr(496, td(2, "Company", "T0L12B0R0") + td(4, cv(D.company), Z) + td(1, "", Z) + td(1, "Arrival", Z) + td(2, cv(ymdS(D.ci)), "T0L0B0R12"))}
+      ${tr(497, td(2, "Address", "T0L12B0R0") + td(3, cvs(D.addr, "s9"), Z) + td(1, "", Z) + td(1, "", Z) + td(1, "Departure", Z) + td(2, cv(ymdS(D.co)), "T0L0B0R12"))}
+      ${tr(824, td(2, "E-Mail Address", "T0L12B0R0") + td(4, cv(D.email), Z) + td(1, "", Z) + td(1, "Contact No.", Z) + td(2, ": " + `<b>${esc(D.phone)}</b>`, "T0L0B0R12"))}
+      ${tr(191, td(1, "Date", "T0L12B0R0") + td(2, "Description", Z) + td(1, "", Z) + td(1, "", Z) + td(1, "", Z) + td(2, "Amount", Z, "c") + td(1, "Reference", Z) + td(1, "", "T0L0B0R12"), "gh")}
+      ${tr(296, td(1, "", "T0L12B0R0") + td(1, "", Z) + td(3, "", Z) + td(1, "", Z) + td(1, "", Z) + td(1, "", Z) + td(1, "", Z) + td(1, "", "T0L0B0R12"))}
+      ${tr(4783, td(1, "", "T0L12B0R0") + td(1, "", Z) + td(6, P, Z, "big") + td(1, "", Z) + td(1, "", "T0L0B0R12"))}
+      ${tr(620, td(1, "", "T0L12B4R0") + [1, 1, 1, 1, 1].map(() => td(1, "", "T0L0B4R0")).join("") + td(2, "", "T0L0B4R0") + td(1, "", "T0L0B4R0") + td(1, "", "T0L0B4R12"))}
+      ${tr(0, td(1, "", "T4L12B0R0") + [1, 1, 1, 1, 1, 1].map(() => td(1, "", "T4L0B0R0")).join("") + td(1, "", "T4L0B0R8") + td(2, "Guest Signature", "T4L8B0R12", "sg bot s9"))}
+      ${tr(0, td(8, esc(I.note || ""), "T0L12B18R12", "note", 3) + td(1, "", "T0L8B0R0") + td(1, "", "T0L0B0R12"))}
+      ${tr(0, td(1, "", "T0L8B0R0") + td(1, "", "T0L0B0R12"))}
+      ${tr(930, td(2, "", "T0L8B18R12", "mid"))}
     </table></div>`;
   }
   function docHtml(word) {

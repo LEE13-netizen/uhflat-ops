@@ -279,7 +279,9 @@ const rowsN = page => page.evaluate(() => document.querySelectorAll('.nl-row').l
     v = await view(pg);
     rec('끄면 다시 자기 기록만(박야간 0건)', v.rows === 0 && /내가 적거나 올린 기록/.test(v.h), '줄 ' + v.rows);
     // 관리자 화면에는 그대로 전체
-    await go(mg.page, 'naudit'); await mg.page.waitForTimeout(600);
+    await go(mg.page, 'naudit');
+    // 고정 600ms 대기 대신: 「아직 안 끝난 특이사항」 칸이 그려지고 해결한 건이 빠질 때까지(최대 8초) 기다린다 — 느린 CI에서 흔들리던 자리(2026-12-18 #564 조각 4/5)
+    await mg.page.waitForFunction(() => { const t = (document.querySelector('.na-all') || {}).innerText || ''; return /건/.test(t) && !/환불 대기/.test(t); }, null, { timeout: 8000 }).catch(() => {});
     const adm = await mg.page.evaluate(() => (document.querySelector('.na-all') || {}).innerText || '');
     // 관리자 화면: 기입 오류자 보기를 켜면 보인다(해결한 환불 대기 건 = 12월 목록)
     await mg.page.evaluate(id => { const b = document.querySelector('[data-naopen="' + id + '"], [data-na="open"][data-id="' + id + '"]'); if (b) b.click(); }, rf.id); await mg.page.waitForTimeout(300);

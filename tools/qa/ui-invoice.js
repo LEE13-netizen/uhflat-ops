@@ -144,6 +144,8 @@ const FAKE = (o) => {
     await p.waitForTimeout(150);
     await p.evaluate(() => { const e = document.querySelector('[data-lk="amt"]'); e.value = '150000'; e.dispatchEvent(new Event('input', { bubbles: true })); });
     const k = await inv(p);
+    const ct = await p.evaluate(() => [window.OPS_INV.cleanType('2A type. FAKE ROOM (2P) [Main Buildi'), window.OPS_INV.cleanType('[Annex] Fake Suite'), window.OPS_INV.cleanType('Fake Twin [Main Building]')]);
+    rec('③ 40자에서 잘린 타입 끝 "[…" 조각은 뺌, 닫힌 괄호는 그대로', ct[0] === '2A type. FAKE ROOM (2P)' && ct[1] === '[Annex] Fake Suite' && ct[2] === 'Fake Twin [Main Building]', JSON.stringify(ct));
     rec('③ 원(KRW)은 소수 없음: KRW 150,000', k.total === 'KRW 150,000', k.total);
     await p.evaluate(() => { window.__inClick = true; document.querySelector('[data-invgo="word"]').click(); window.__inClick = false; }); await p.waitForTimeout(300);
     const w = await p.evaluate(async () => { const o = Object.assign({}, window.__out[window.__out.length - 1]); o.h = window.__blob ? await window.__blob.text() : ''; return o; });

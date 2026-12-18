@@ -79,6 +79,8 @@
   const nights = (a, b) => { const x = Date.parse(a + "T00:00:00Z"), y = Date.parse(b + "T00:00:00Z"); return isFinite(x) && isFinite(y) && y > x ? Math.round((y - x) / 864e5) : 0; };
 
   // 객실 창 단추(app.js guestBox가 부름). sp = {start, co} · 없으면 단추 없음
+  // 객실 타입 이름은 객실 목록에서 40자로 잘려 들어온다(js/rooms.js) → 끝에 닫히지 않은 "[…" 조각이 있으면 뺀다(예: "… [Main Buildi" → "…"). 창에서 고칠 수 있음.
+  const cleanType = t => { t = String(t || "").trim(); const i = t.lastIndexOf("["); return i > 0 && t.indexOf("]", i) < 0 ? t.slice(0, i).trim() : t; };
   function btn(id, sp, info) {
     if (!can()) return "";
     return `<button type="button" class="btn sm" data-inv="${esc(id)}" data-ci="${esc((sp && sp.start) || "")}" data-out="${esc((sp && sp.co) || "")}" data-no="${esc((info && info.no) || "")}" data-type="${esc((info && info.type) || "")}" data-date="${esc((info && info.date) || "")}">인보이스</button>`;
@@ -95,7 +97,7 @@
     const x = OPS.Guest.peek(id, date), r = (x && x.row) || {};
     const ci = r.ci || b.dataset.ci || "", co = r.out || b.dataset.out || "", n = nights(ci, co);
     S.d = {
-      room: id, date: date || "", no: b.dataset.no || "", type: b.dataset.type || "", rooms: b.dataset.no || "",
+      room: id, date: date || "", no: b.dataset.no || "", type: cleanType(b.dataset.type || ""), rooms: b.dataset.no || "",
       name: r.name || "", resNo: r.resNo || "", phone: issuer().dContact || "", ci, co,   // [web] 2026-12-17 Word 양식: Contact No. = 숙소 쪽 값(설정)
       company: issuer().dCompany || "", account: issuer().dAcct || "", addr: issuer().dAddr || "", email: issuer().dEmail || "", cur: "KRW", paste: "",
       lines: [{ date: ci && co ? `${ymdS(ci)} ~ ${ymdS(co)}` : "", desc: n ? `Accommodation (${n} night${n > 1 ? "s" : ""})` : "Accommodation", amt: "" }]
@@ -422,5 +424,5 @@
         draw();
   }
 
-  G.OPS_INV = { btn, parse, num, fmt, IO, docHtml: w => (S.d ? docHtml(w) : ""), state: () => S.d };
+  G.OPS_INV = { cleanType, btn, parse, num, fmt, IO, docHtml: w => (S.d ? docHtml(w) : ""), state: () => S.d };
 })(typeof window !== "undefined" ? window : globalThis);

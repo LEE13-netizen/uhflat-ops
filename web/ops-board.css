@@ -1,0 +1,26 @@
+/* 운영판(2026-12-18 결정 307 · 314 · 315 · 321 · 322 = 가) — 현황판 배치도를 "모든 층 · 호수 + 상태 색"으로.
+   색 뜻은 배치도와 같음(--sc = 상태 색, web/ui-a.css). 칸 그림 좌표는 web/plan-seocho.js 그대로. */
+.fpw.ops .opsscroll{overflow-x:auto;margin-top:8px}
+.fpw.ops .opsgrid{display:block}
+.fpw.ops .opsr{display:grid;column-gap:14px;align-items:start;margin-bottom:10px}
+.fpw.ops .opsr.hd{position:sticky;top:0;z-index:3;background:var(--card);padding:6px 0;margin-bottom:8px;border-bottom:1px solid var(--line);font-size:14px}
+.fpw.ops .opsfn{font-weight:600;font-size:13px;color:var(--muted);padding-top:6px}
+.fpw.ops .opsc{min-width:0}
+.fpw.ops .fpgeo .fpc.ops{padding:0;min-height:0;align-items:center;justify-content:center;gap:0;border:1px solid transparent;border-radius:4px;background:color-mix(in srgb,var(--sc) 30%,var(--card));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 35%,transparent);text-align:center}
+.fpw.ops .fpc.ops .fpn{font-size:12px;font-weight:600;letter-spacing:-.02em;line-height:1.1;white-space:nowrap}
+.fpw.ops .fpc.ops .fptyv{display:block;max-width:100%;font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:clip}
+.fpw.ops .fpc.ops.job{box-shadow:inset 0 0 0 2px var(--ink)}
+.fpw.ops .fpc.ops.need{box-shadow:inset 0 0 0 2px var(--warn-line)}
+.fpw.ops .fpc.ops.hot{box-shadow:inset 0 0 0 2px var(--hot-line)}
+.fpw.ops .fpc.ops.hit{outline:2px solid var(--ink);outline-offset:1px;z-index:2}
+.fpw.ops .fpc.ops.dim{opacity:.35}
+.fpw.ops .fpwall rect.ow{fill:none;stroke:var(--ink);stroke-width:5;opacity:.75}
+/* 휴대폰 = 보기 전용 축소판(322): 층 줄 = 번호 없는 작은 배치도 + 정비 끝 n/m */
+.fpw.ops .opsbh{display:flex;gap:8px;align-items:baseline;padding:12px 14px 4px;font-size:14px}
+.fpw.ops .fph .opsth{position:relative;flex:none;display:block;margin-right:auto}
+.fpw.ops .opsth i{position:absolute;background:color-mix(in srgb,var(--sc) 55%,var(--card));outline:1px solid color-mix(in srgb,var(--ink) 30%,transparent);outline-offset:-.5px}
+.fpw.ops .opsth i.other{background:none;outline-style:dashed}
+.fpw.ops .fpg .fpc.ops{align-items:center;justify-content:center;padding:0 4px;min-height:44px;background:color-mix(in srgb,var(--sc) 30%,var(--card))}
+.fpw.ops .fpgeo .fpc.other{padding:0;min-height:0;display:flex;align-items:center;justify-content:center;border:1px solid transparent;border-radius:4px}
+.fpw.ops .fpgeo .fpc.other .fpn{font-size:11px;font-weight:500;letter-spacing:-.02em;white-space:nowrap}
+.fpw.ops .fpg .fpc.ops .fpn{font-size:16px}

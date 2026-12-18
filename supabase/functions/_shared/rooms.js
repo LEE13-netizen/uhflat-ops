@@ -6,22 +6,25 @@
   const OPS = G.OPS = G.OPS || {};
   const CT = () => OPS.SeochoCT;
   const BNAME = { main: "본관", annex: "신관" };
+  // 외부 도구: npm 원본 그대로 주는 jsDelivr 주소 + 무결성 확인(SRI) — 주소 · 내용이 바뀌면 브라우저가 실행하지 않는다(보안 점검 C1, 2026-12-18).
+  //   해시는 npm 같은 판 파일의 sha384(tools/qa/sri-test.js가 run-all에서 다시 계산해 맞춰 봄). 판을 올릴 때는 주소와 해시를 함께 바꾼다
   const LIB = {
-    xlsx: ["XLSX", "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"],
-    jszip: ["JSZip", "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"],
-    forge: ["forge", "https://cdnjs.cloudflare.com/ajax/libs/forge/1.4.0/forge.min.js"]
+    xlsx: ["XLSX", "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js", "sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw"],
+    jszip: ["JSZip", "https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js", "sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG"],
+    forge: ["forge", "https://cdn.jsdelivr.net/npm/node-forge@1.4.0/dist/forge.min.js", "sha384-wX64sW+w67fcBkYc40eYEvKyZMtpFujAPnxJPPMvE6fT3WDOJDZOAAny4rWgoBYq"]
   };
 
-  function loadScript(url) {
+  function loadScript(url, sri) {
     return new Promise((ok, no) => {
       const s = document.createElement("script");
+      if (sri) { s.integrity = sri; s.crossOrigin = "anonymous"; }
       s.src = url; s.onload = ok;
       s.onerror = () => no(new Error("엑셀 읽기 도구를 불러오지 못했습니다. 인터넷 연결을 확인해 주십시오."));
       document.head.appendChild(s);
     });
   }
   async function need(...names) {
-    for (const n of names) if (!G[LIB[n][0]]) await loadScript(LIB[n][1]);
+    for (const n of names) if (!G[LIB[n][0]]) await loadScript(LIB[n][1], LIB[n][2]);
   }
 
   const addDays = (iso, n) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };

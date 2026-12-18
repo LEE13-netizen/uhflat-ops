@@ -3,8 +3,8 @@ const { chromium, devices } = require('playwright');
 const fs = require('fs');
 const S = process.env.S, URL = 'http://127.0.0.1:8765/local.html';
 const seed = JSON.parse(fs.readFileSync(S + '/data/seed.json', 'utf8'));
-const localLibs = ctx => ctx.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/(xlsx|jszip)\//, route => {
-  const f = /\/xlsx\//.test(route.request().url()) ? S + '/node_modules/xlsx/dist/xlsx.full.min.js' : S + '/node_modules/jszip/dist/jszip.min.js';
+const localLibs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/(xlsx|jszip)@/, route => {
+  const f = /\/xlsx@/.test(route.request().url()) ? S + '/node_modules/xlsx/dist/xlsx.full.min.js' : S + '/node_modules/jszip/dist/jszip.min.js';
   return fs.existsSync(f) ? route.fulfill({ path: f, contentType: 'application/javascript' }) : route.continue();
 });
 async function open(browser, { role = 'fo', mobile = false, time = '2026-12-02T08:00:00+09:00', keep, bmode = 'grid' } = {}) {   // bmode: 2026-12-17 현황판 기본이 배치도로 바뀜 — 예전 시험들은 [블록] 보기로 고정, 배치도 시험은 bmode: '' (기본 그대로)

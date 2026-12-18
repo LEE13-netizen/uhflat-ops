@@ -134,8 +134,8 @@
     };
     if (document.body) put(); else document.addEventListener("DOMContentLoaded", put);
   }
-  const LIB = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js";   // OPS index.html과 같은 판
-  const loadLib = () => new Promise((ok, no) => { const s = document.createElement("script"); s.src = LIB; s.onload = ok; s.onerror = no; document.head.appendChild(s); setTimeout(no, 15000); });
+  const LIB = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js", LIB_SRI = "sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o";   // OPS index.html과 같은 판 · 무결성 확인(보안 점검 C1)
+  const loadLib = () => new Promise((ok, no) => { const s = document.createElement("script"); s.integrity = LIB_SRI; s.crossOrigin = "anonymous"; s.src = LIB; s.onload = ok; s.onerror = no; document.head.appendChild(s); setTimeout(no, 15000); });
   async function init() {
     const CFG = G.OPS_CONFIG;
     let raw = null;

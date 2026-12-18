@@ -64,7 +64,7 @@ const yOf = (page, sel) => page.evaluate(sel => { const e = [...document.querySe
 
 async function ops(b, p, dev) {
   const ctx = await b.newContext(Object.assign({ locale: 'ko-KR', timezoneId: 'Asia/Seoul' }, DEV[dev]));
-  await ctx.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net/, r => r.abort());
+  await ctx.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net\/npm\/@supabase/, r => r.abort());
   // 로컬 시험판에만 있는 "공유 DB에 연결되지 않았습니다" 안내(#conn)는 운영에 없으므로 숨기고 잰다(ui-persona.js와 같음)
   await ctx.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { const st = document.createElement('style'); st.textContent = '#conn{display:none!important}'; document.head.appendChild(st); }));
   await ctx.addInitScript(s => { if (sessionStorage.getItem('__dc')) return; sessionStorage.setItem('__dc', '1'); localStorage.clear(); for (const c in s) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(s[c])); }, seed);
@@ -113,7 +113,7 @@ async function ops(b, p, dev) {
 
 async function na(b, edition, dev) {
   const ctx = await b.newContext(Object.assign({ locale: 'ko-KR', timezoneId: 'Asia/Seoul' }, DEV[dev]));
-  await ctx.route(/fonts\.(googleapis|gstatic)\.com|cdnjs\.cloudflare\.com/, r => r.abort());
+  await ctx.route(/fonts\.(googleapis|gstatic)\.com|cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net/, r => r.abort());
   await ctx.addInitScript(e => { localStorage.setItem('opsNA:v1', JSON.stringify({ edition: e, name: '시험직원', exp: Date.now() + 36e5 })); }, edition);
   const page = await ctx.newPage(); await page.goto(BASE + 'na/'); await page.waitForTimeout(2500);
   const r = { who: '야간 검수 ' + (edition === 'full' ? '관리자용' : '직원용'), dev, clicks: 0, steps: [] };

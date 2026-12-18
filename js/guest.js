@@ -86,7 +86,7 @@
     // 최근 7일 퇴실 시각 옮겨 적기 실패 건수(서버가 시각만 남김)
     coFail() { return S.coFail; },
     off() { return S.off; },
-    clear() { S.room.clear(); S.list.clear(); S.find.clear(); S.heavy.clear(); S.board.clear(); },
+    clear() { S.room.clear(); S.list.clear(); S.find.clear(); S.heavy.clear(); S.board.clear(); if (S.recon) S.recon.clear(); },
 
     // 객실 창 1건. 캐시에 있으면 바로 돌려주고, 없거나 오래됐으면 불러온 뒤 onChange
     peek(room, date) { return load(S.room, room + "|" + date, "guest_get", { p_room: room, p_date: date }, d => ({ row: (d && d.row) || null })); },
@@ -103,6 +103,28 @@
       if (room) a.p_room = room;
       return load(S.find, [q || "", from, to, off || 0, room || ""].join("|"), "guest_search", a,
         d => ({ rows: (d && d.rows) || [], more: !!(d && d.more), total: d && d.total != null ? +d.total : null, off: (d && +d.offset) || 0 }));
+    },
+    // [web] 2026-12-18 결정 284 「오늘 입실」 목록 · 윙스 대조: 입실일 [from, to](최대 62일)의 손님 줄(0050 guest_recon).
+    //   성함 · 예약번호 전체는 장부 볼 사람(can())만 서버가 넣는다 — 정산 결과 등급(공용 PIN 등)은 뒤 4자리만. 조회 기록 recon(결정 135 셈 밖).
+    //   → { rows, full, lastSync }. 부를 수 없는 계정(권한 없음)이면 err
+    //   이 함수가 없거나 실패해도 다른 손님 정보(객실 창 · 판 성함)는 끄지 않는다 — 「오늘 입실」 목록만 성함 없이(S.reconOff)
+    recon(from, to) {
+      if (S.reconOff || S.off || !sb()) return null;
+      const M = S.recon || (S.recon = new Map()), k = from + "|" + to, x = M.get(k);
+      if (!x || (!x.busy && Date.now() - x.at > TTL)) {
+        M.set(k, Object.assign({ at: 0 }, x || {}, { busy: true }));
+        sb().rpc("guest_recon", { p_from: from, p_to: to }).then(({ data, error }) => {
+          if (error) { const w = why(error); if (w.off) { S.reconOff = true; M.delete(k); changed(); return; } M.set(k, { at: Date.now(), err: w.t }); changed(); return; }
+          M.set(k, { at: Date.now(), rows: (data && data.rows) || [], full: !!(data && data.full), lastSync: (data && data.lastSync) || null }); changed();
+        }, () => { M.set(k, { at: Date.now(), err: "net" }); changed(); });
+      }
+      return x && x.at ? x : null;
+    },
+    async reconNow(from, to) {
+      const c = sb(); if (!c) throw new Error("서버에 연결되지 않았습니다.");
+      const { data, error } = await c.rpc("guest_recon", { p_from: from, p_to: to });
+      if (error) { const w = why(error); throw new Error(w.off ? "이 서버에는 손님 목록 대조 기능이 없습니다." : w.t); }   // 다른 손님 정보는 끄지 않음
+      return { rows: (data && data.rows) || [], full: !!(data && data.full) };
     },
     // 오늘 손님 찾기 · 목록이 100번 넘은 계정(OWNER만, 결정 135 = 가) → [{who, n}]
     heavy() { return load(S.heavy, "today", "guest_heavy", {}, d => ({ rows: Array.isArray(d) ? d : [] })); },

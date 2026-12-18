@@ -48,14 +48,17 @@ Deno.serve(async (req) => {
     const cols = (Array.isArray(body.cols) ? body.cols : []).filter((c) => ALLOWED.includes(c));
     if (!cols.length) return json(400, { error: "초기화할 항목을 하나 이상 고르십시오." });
     const { data, error } = await admin.rpc("ops_reset_archive", { p_actor: p.user_id, p_cols: cols });
-    if (error) return json(500, { error: "초기화하지 못했습니다: " + error.message });
+    if (error) { console.error("ops-reset: 초기화 실패 " + (error.code || "")); return json(500, { error: "초기화하지 못했습니다. 잠시 뒤 다시 하십시오(계속되면 관리자에게 — 서버 기록에 남음)." }); }   // 보안 점검 H1: DB 오류 원문은 응답에 넣지 않음
     await audit(admin, { actor_id: p.user_id, action: "ops_reset", target_type: "ops_docs", target_id: (data as { batch: string }).batch, after: data });
     return json(200, data);
   }
   const batch = String(body.batch || "");
   if (!/^[0-9a-f-]{36}$/i.test(batch)) return json(400, { error: "보관 묶음을 고르십시오." });
   const { data, error } = await admin.rpc("ops_reset_restore", { p_batch: batch });
-  if (error) return json(400, { error: error.message });
+  if (error) {   // 보안 점검 H1: 원문은 서버 기록에만. 되살리기 함수가 직접 낸 한국어 안내(예: 이미 되살린 묶음)는 그대로 보여 준다
+    console.error("ops-reset: 되살리기 실패 " + (error.code || ""));
+    return json(400, { error: error.message && /[가-힣]/.test(error.message) && error.code === "P0001" ? error.message : "되살리지 못했습니다. 보관 묶음을 다시 고르십시오(계속되면 관리자에게 — 서버 기록에 남음)." });
+  }
   await audit(admin, { actor_id: p.user_id, action: "ops_restore", target_type: "ops_docs", target_id: batch, after: data });
   return json(200, data);
 });

@@ -82,6 +82,10 @@
   // 현황에서 기본으로 숨기는 일상 업무
   OPS.ROUTINE = new Set(["clean", "inspect"]);
 
+  // [web] 2026-12-18 결정 61(모든 버튼 되돌리기 — 추가만 되는 기록은 취소 기록 + 화면 원래대로): 0039 audit_undo는 추가만 되는 모음
+  //   (근무 duty · 인수인계 handovers · 전달 handoffs · 업무 이력 taskEvents · 하루 기록 daySnap)을 되돌릴 때 원래 문서는 그대로 두고
+  //   "<id>__cancel"(cancelOf = 원래 id) 문서를 하나 더 만든다. 읽는 쪽이 이 둘을 함께 빼야 화면이 원래대로 돌아간다. DB 변경 없음
+  OPS.liveDocs = list => { const L = list || [], c = new Set(); L.forEach(x => { if (x && x.cancelOf) c.add(String(x.cancelOf)); }); return c.size || L.some(x => x && x.cancelOf) ? L.filter(x => x && !x.cancelOf && !c.has(String(x.id))) : L; };
   // 저장소 모음 이름
   OPS.COL = {
     property: "property",

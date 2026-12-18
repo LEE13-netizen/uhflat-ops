@@ -248,17 +248,19 @@
           if (c.txt || !(c._cm || c.g)) return;   // [web] 2026-12-09 0045: 연동 경로는 메모 원문 대신 스크립트가 꺼낸 결과(c.g)만 온다
           const ci = CT().stayStart(R, c), co = this.addDays(CT().stayEnd(R, c), 1);
           if (co < from || ci > to) return;
-          const g = c.g || CT().guestOf(c._cm); if (!g.name && !g.resNo && !g.phones.length) return;
+          const g = c.g || CT().guestOf(c._cm); if (!g.name && !g.resNo && !g.phones.length && !g.msg) return;
           const room = roomId(bm[src], no), k = room + "|" + ci;
-          const o = by.get(k) || { room, ci, out: co, name: "", resNo: "", phones: [], platform: "" };
+          const o = by.get(k) || { room, ci, out: co, name: "", resNo: "", phones: [], platform: "", hasMsg: false, msg: null };
           if (co > o.out) o.out = co;
           if (!o.name) o.name = g.name; if (!o.resNo) o.resNo = g.resNo;
           if (!o.platform && c.ch) o.platform = String(c.ch).slice(0, 40);   // [web] 2026-12-12 플랫폼(예약표 채널 글자 — 0050 칸, 지금까지 보내지 않아 0건이었음)
           g.phones.forEach(n => { if (o.phones.length < 2 && o.phones.indexOf(n) < 0) o.phones.push(n); });
+          // [web] 2026-12-18 0062(결정 211): 연동 경로(c.g)에 msg 칸이 있으면(없음 = null 포함) 그 숙박의 메신저 아이디로 보냄 — 서버가 그대로 맞춤(사라지면 비움). 파일 올리기는 보내지 않음
+          if (c.g && Object.prototype.hasOwnProperty.call(c.g, "msg")) { o.hasMsg = true; if (!o.msg && c.g.msg) o.msg = { id: c.g.msg.id, kind: c.g.msg.kind }; }
           by.set(k, o);
         }));
       });
-      return [...by.values()].map(o => { const r = { room: o.room, ci: o.ci, out: o.out, phones: o.phones }; if (o.name) r.name = o.name; if (o.resNo) r.resNo = o.resNo; if (o.platform) r.platform = o.platform; return r; });
+      return [...by.values()].map(o => { const r = { room: o.room, ci: o.ci, out: o.out, phones: o.phones }; if (o.name) r.name = o.name; if (o.resNo) r.resNo = o.resNo; if (o.platform) r.platform = o.platform; if (o.hasMsg) r.msg = o.msg; return r; });
     },
     // 2026-12-14 결정 238: 예약표에서 읽은 모든 숙박의 (방, 입실일) — 손님 정보가 없는 칸도 넣는다(guestRows와 같은 범위 · 같은 방 번호).
     //   서버(guest_put_sync p_seen)가 이 목록에 없는 줄을 '사라짐'으로 표시한다. 값(이름 · 번호)은 없음.

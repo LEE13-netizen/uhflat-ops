@@ -36,7 +36,9 @@ const submit = async page => { await openSend(page); await page.evaluate(() => {
     await page.reload(); await page.waitForTimeout(700);
     const v = await shift(page), pre = I.m.length + I.a.length - 3;
     rec('프론트 21:50: 내 몫 = 퇴실 시각이 지난 퇴실 처리만(' + pre + ') · "입실 가능 아님"은 내 몫에 없음', n(v.mine, /퇴실 시각이 지났는데/) === pre && !v.mine.some(t => /입실 가능 아님/.test(t)) && v.h2 === '지금 남은 것 ' + pre, v.h2 + ' | ' + v.mine.join(' · '));
-    rec('프론트 21:50: 키핑 몫 3은 "따로 보는 것"에', n(v.other, /^키핑 몫 · 퇴실 완료 후 아직 입실 가능 아님/) === 3 && /따로 보는 것 3/.test(v.oh), v.oh + ' | ' + v.other.join(' · '));
+    const arrN = n(v.other, /^입실 처리 안 된 방/);   // 2026-12-18 결정 284: 18시 뒤 오늘 입실인데 [입실] 안 된 방도 "따로 보는 것"(이유 묻지 않음)
+    rec('프론트 21:50: 키핑 몫 3은 "따로 보는 것"에', n(v.other, /^키핑 몫 · 퇴실 완료 후 아직 입실 가능 아님/) === 3 && new RegExp('따로 보는 것 ' + (3 + arrN) + '\\b').test(v.oh), v.oh + ' | ' + v.other.join(' · '));
+    rec('프론트 21:50(결정 284): 입실 처리 안 된 방은 "따로 보는 것"(내 몫 아님)', arrN > 0 && !v.mine.some(t => /입실 처리 안 된 방/.test(t)), 'arrN=' + arrN);
     rec('안내 글: "프론트가 …"(조사) · 누른 화면 연결 그대로', /^프론트가 지금까지 할 수 있었는데/.test(v.hint), v.hint.slice(0, 50));
     if (log.some(x => /pageerror/.test(x))) rec('오류 없음(프론트 21:50)', false, log.join(' | '));
     await ctx.close();

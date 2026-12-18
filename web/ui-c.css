@@ -380,3 +380,23 @@
 #lock .lk-FO{--dp:var(--dp-FO)}#lock .lk-HK{--dp:var(--dp-HK)}#lock .lk-FM{--dp:var(--dp-FM)}#lock .lk-MG{--dp:var(--dp-MG)}
 #lock .lkd .ic,:root[data-theme] #lock .lkd .ic{background:none!important;box-shadow:none;color:var(--dp)!important;border-radius:0}
 #lock .lkd .ic .di{stroke-width:1.4}
+/* --- 체크리스트(준비 중 안내 카드 .later-box) v3 — 2026-12-18 Ops 10기(전수표 "체크리스트 | F K S M"): 가운데 정렬 · 글머리 점 목록 → 왼쪽 정렬 + 면 줄 + 앞 점. 글 · 순서 · 메뉴 그대로 --- */
+.later-box.later-box{text-align:left;padding:20px 18px}
+.later-box.later-box h2{justify-content:flex-start}
+.later-box .sub{margin:4px 0 0;font:400 13.5px/1.45 var(--font-ui);color:var(--muted)}
+.later-box ul{display:grid;gap:6px;margin:14px 0 0;padding:0;list-style:none;color:var(--ink)}
+.later-box li{display:flex;align-items:center;gap:10px;min-height:44px;padding:10px 12px;border-radius:var(--r-ctl);background:var(--fill);font:500 15px/1.35 var(--font-ui)}
+.later-box li::before{content:"";flex:none;width:8px;height:8px;border-radius:999px;background:var(--st-vac)}
+/* --- 키핑 묶음 v3 남은 칸(2026-12-18 Ops 10기, 전수표 3장) --- */
+/* 인스펙 대기 카드 줄: 왼쪽 6px 굵은 띠 → 얇은 선 면 + 앞 점(v2 4장, 분실물 줄 #lostCard와 같은 모양). 점 = 정비 중 색(--st-ing) */
+#inspWait .srow{position:relative;border:1px solid var(--hair,var(--line));border-left-width:1px;border-radius:var(--r-card,14px);background:var(--card);box-shadow:var(--shadow-1,none);padding-left:26px;--cd:var(--st-ing,var(--warn-line))}
+#inspWait .srow::before{content:"";position:absolute;left:11px;top:18px;width:7px;height:7px;border-radius:50%;background:var(--cd)}
+#inspWait .srow .sn{font-family:var(--font-num,inherit);font-variant-numeric:tabular-nums;font-weight:600;letter-spacing:-.01em}
+/* 결정 261 = 가 빠짐: 키핑 「내 방 | 전체」 칩(40) · 「키핑 미확인」 단추(36)도 휴대폰에서 44 — 높이를 정한 규칙과 같은 선택자로 */
+@media (max-width:600px){.minebar .mchips button,.svack{min-height:44px}}
+/* --- 설정 직원 창(#staffPanel) — 2026-12-18 Ops 10기: v3 규칙 걸림 0, 결정 261 빠짐만(직원 창은 #view · #dlg 밖이라 공통 44 규칙이 닿지 않음).
+   높이를 정한 규칙과 같은 선택자로 휴대폰에서만 44 — 승인 대기 줄 부서 · 직함 고르기(38) · [직함 다시 고르기](32) · 부서 옮기기 · 직함 칸(40) --- */
+@media (max-width:600px){
+  .sp-pend td input,.sp-pend td select,button.sp-tfix,.sp-t select,.sp-mv{min-height:44px}
+  :where(#staffPanel) :where(button,select,input:not([type=checkbox]):not([type=radio]):not([type=hidden])){min-height:44px}
+}

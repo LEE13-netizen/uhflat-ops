@@ -220,6 +220,21 @@
     return { ok: true, src: "ai", summary: s(o.summary, 4000), handover, missed, arch, n: req.n };
   }
 
+  // chat_msgs 줄 → 하루 끝 입력. made = 이미 기록이 된 글(해석 종류가 불출 · 하자 · 분실물)
+  const MADE = ["deliv", "defect", "lost"];
+  function rowsToMsgs(rows) {
+    return (Array.isArray(rows) ? rows : []).map(r => ({ id: String(r.id), at: r.at, dept: r.dept, text: r.body,
+      made: !!(r.parse && MADE.includes(r.parse.kind) && r.parse.need !== "check") }));
+  }
+  // 하루 끝 결과 → chat_day 한 줄(0074 칸: summary · missed). 부서별 넘길 일은 요약 아래 줄로 붙임(따로 칸 없음)
+  const DEPT_KO = { FO: "프론트", HK: "키핑", FM: "시설", MG: "관리", ALL: "모두" };
+  function dayRow(out, b) {
+    const hand = (out.handover || []).map(h => "· [" + (DEPT_KO[h.dept] || h.dept) + "] " + h.text).join("\n");
+    return { branch_id: b.branch, day: b.date, shift: b.shift || "day", summary: s([out.summary, hand].filter(Boolean).join("\n\n"), 6000),
+      missed: (out.missed || []).filter(m => /^[0-9]{1,18}$/.test(m.msgId)).map(m => ({ id: Number(m.msgId), kind: m.kind, room: m.room || null, why: m.why || null })),
+      status: "ok" };
+  }
+
   // 응답 본문(JSON 글) 꺼내기: stop_reason을 먼저 본다
   function readJson(msg) {
     if (!msg) return { err: "empty" };
@@ -238,14 +253,21 @@
     if (!/^[A-Z0-9_]{2,20}$/.test(String(b.branch || ""))) return { err: "branch" };
     const msgId = s(b.msgId, 60);
     if (act === "day") {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.date || ""))) return { err: "date" };
-      if (!Array.isArray(b.msgs) || !b.msgs.length) return { err: "msgs" };
-      return { act, branch: b.branch, msgId: msgId || ("day:" + b.date), date: b.date, msgs: b.msgs };
+      // 두 모양: ① 글 목록을 직접 { date, msgs } ② 0078 pg_cron(chat_out) { day, shift, from, to } — 서버가 그 사이 글을 읽고 chat_day에 씀
+      const date = String(b.date || b.day || "");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { err: "date" };
+      if (Array.isArray(b.msgs)) {
+        if (!b.msgs.length) return { err: "msgs" };
+        return { act, branch: b.branch, msgId: msgId || ("day:" + date), date, msgs: b.msgs };
+      }
+      const from = Date.parse(b.from), to = Date.parse(b.to);
+      if (!(from < to) || to - from > 36 * 3600e3) return { err: "range" };
+      return { act, branch: b.branch, msgId: "", date, shift: b.shift === "night" ? "night" : "day", from: new Date(from).toISOString(), to: new Date(to).toISOString() };
     }
     const text = s(b.text, MAX_TEXT);
     if (!text) return { err: "text" };
     return { act, branch: b.branch, msgId, text, to: b.to === "en" ? "en" : "ko", bld: s(b.bld, 30), rule: s(b.rule, 10) };   // rule = 화면 규칙 kind(있으면)
   }
 
-  OPS.ChatAiCore = { skipReason, withAlias, KINDS, DAY_KINDS, ARCH, DEPTS, parseRequest, translateRequest, dayRequest, roomIndex, pickRoom, normParse, normTranslate, normDay, readJson, usage, checkBody, fence };
+  OPS.ChatAiCore = { rowsToMsgs, dayRow, skipReason, withAlias, KINDS, DAY_KINDS, ARCH, DEPTS, parseRequest, translateRequest, dayRequest, roomIndex, pickRoom, normParse, normTranslate, normDay, readJson, usage, checkBody, fence };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -73,6 +73,14 @@ x = P(ai({ kind: "defect", sure: true, room: "1405" }), "1405 막힘", "main");
 eq(x.need, undefined, "확신하면 need 없음");
 ok(!C.dayRequest([{ id: "a", text: "감사합니다" }, { id: "b", text: "1405 막힘" }], "2026-12-18").user.includes("감사합니다"), "하루 끝: 인사 빼고 보냄");
 
+// 하루 끝: 0078 pg_cron 모양
+const cb = C.checkBody({ act: "day", branch: "SEOCHO", day: "2026-12-18", shift: "night", from: "2026-12-18T13:00:00Z", to: "2026-12-18T22:00:00Z" });
+eq([cb.date, cb.shift, !!cb.msgs], ["2026-12-18", "night", false], "하루 끝 pg_cron 모양");
+ok(C.checkBody({ act: "day", branch: "SEOCHO", day: "2026-12-18", from: "2026-12-18T00:00:00Z", to: "2026-12-20T00:00:00Z" }).err, "36시간 넘는 범위 거절");
+eq(C.rowsToMsgs([{ id: 7, at: "2026-12-18T01:00:00Z", dept: "FO", body: "x", parse: { kind: "deliv" } }, { id: 8, body: "y", parse: { kind: "defect", need: "check" } }, { id: 9, body: "z", parse: null }]).map(m => m.made), [true, false, false], "made = 기록이 된 글만");
+const row = C.dayRow({ summary: "요약", handover: [{ dept: "FM", text: "1405 확인" }], missed: [{ msgId: "8", kind: "defect", room: "1405", why: "w" }, { msgId: "x1", kind: "lost", room: "" }] }, { branch: "SEOCHO", date: "2026-12-18", shift: "night" });
+eq([row.shift, row.summary.includes("[시설] 1405 확인"), row.missed], ["night", true, [{ id: 8, kind: "defect", room: "1405", why: "w" }]], "chat_day 줄");
+
 // ③ 두 동 같은 호수
 x = P(ai({ room: "1713", items: [{ id: "water", qty: 1 }] }), "1713 생수", "annex");
 eq(x.rid, "annex-1713", "근무 동으로 고름");

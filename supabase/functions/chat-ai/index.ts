@@ -3,7 +3,8 @@
 //   act:
 //     parse     { branch, msgId, text, bld? }  → { ok, src:"ai", kind(deliv · defect · lost · hand · none — js/chatparse.js와 같은 코드), room, rid, items, item, qty, how, urgent, lang, ko, en }
 //     translate { branch, msgId, text, to }    → { ok, src:"ai", to, lang, text }
-//     day       { branch, date, msgs:[{id, at, dept, text, made}] } → { ok, src:"ai", summary, handover, missed, arch }  (할 일을 만들지 않음 — 부서장 [할 일로 보내기]용)
+//     day       { branch, date, msgs:[{id, at, dept, text, made}] } 또는 0078 pg_cron { branch, day, shift, from, to }(서버가 그 사이 글을 읽고 chat_day에 upsert)
+//               → { ok, src:"ai", summary, handover, missed, arch }  (할 일을 만들지 않음 — 부서장 [할 일로 보내기]용)
 //   실패는 HTTP 200 + { ok:false, code } — 채팅은 AI와 상관없이 돈다(5초 넘음 = timeout, 키 없음 = off, 하루 상한 = limit, 인사 · 짧은 답 = skip).
 //   AI가 확신하지 못하면 결과에 need:"check"(「확인 필요」).
 //   부르는 사람: ① 0075 트리거(머리글 x-ops-secret = Vault chat_fn_secret — chat_fn_secret_ok로 확인, parse 결과를 그 글의 lang · tr · parse에 씀)
@@ -103,6 +104,14 @@ async function reuseTr(admin: any, b: any) {
   return error ? "dberr" : "ok";
 }
 
+// 하루 끝 정리 결과를 chat_day에 씀(0078 pg_cron 경로만). out = null이면 status fail("오늘 정리 못 함")
+async function putDay(admin: any, b: any, out: any) {
+  if (!b.shift) return;
+  const row = out ? CORE.dayRow(out, b) : { branch_id: b.branch, day: b.date, shift: b.shift, status: "fail" };
+  const { error } = await admin.from("chat_day").upsert(Object.assign(row, { at: new Date().toISOString() }), { onConflict: "branch_id,day,shift" });
+  if (error) console.error("chat-ai: chat_day 쓰기 실패 " + (error.code || ""));
+}
+
 // 0075가 함수 주소를 알게 한다(처음 한 번, 이미 있으면 그대로)
 let cfgDone = false;
 async function cfgInit(admin: any) {
@@ -142,6 +151,16 @@ Deno.serve(async (req) => {
     });
   }
 
+  // 하루 끝(0078 pg_cron, 8초 안에 끝나지 않음)은 바로 202로 답하고 뒤에서 처리(결과는 chat_day에)
+  const work = handle(b, admin, user, viaTrigger, t0);
+  if (b.act === "day" && b.shift && (viaTrigger || !user)) {
+    const ER = (globalThis as any).EdgeRuntime;
+    if (ER && ER.waitUntil) { ER.waitUntil(work.catch(() => putDay(admin, b, null))); return json(202, { ok: true, queued: true }); }
+  }
+  return await work;
+});
+
+async function handle(b: any, admin: any, user: any, viaTrigger: boolean, t0: number): Promise<Response> {
   // 인사 · 짧은 답은 AI로 보내지 않는다(외국어여도). 트리거 경로의 외국어 인사는 같은 글자의 저장된 번역이 있으면 그것을 씀
   if (b.act !== "day" && CORE.skipReason(b.text, b.rule) === "chat") {
     const reused = viaTrigger && !/[가-힣]/.test(b.text) ? await reuseTr(admin, b) : undefined;
@@ -149,15 +168,30 @@ Deno.serve(async (req) => {
   }
 
   const rawKey = env("ANTHROPIC_API_KEY"), key = rawKey.trim();   // 붙여 넣다 들어간 줄바꿈 · 빈칸 제거
-  if (!key) return json(200, { ok: false, code: "off" });
+  if (!key) { if (b.act === "day") await putDay(admin, b, null); return json(200, { ok: false, code: "off" }); }
   const lim = await take(admin, b.branch);
-  if (!lim.ok) { await logCall(admin, b, { tin: 0, tout: 0 }, MODEL(), false, "limit"); return json(200, { ok: false, code: "limit" }); }
+  if (!lim.ok) { await logCall(admin, b, { tin: 0, tout: 0 }, MODEL(), false, "limit"); if (b.act === "day") await putDay(admin, b, null); return json(200, { ok: false, code: "limit" }); }
 
   // 요청 만들기
   let r: any, idx: Record<string, string[]> = {};
   if (b.act === "parse") { idx = await rooms(admin, user); r = CORE.parseRequest(b.text, DICT); }
   else if (b.act === "translate") r = CORE.translateRequest(b.text, b.to);
-  else { idx = await rooms(admin, user); r = CORE.dayRequest(b.msgs, b.date); if (!r.n) return json(400, { error: "정리할 글이 없습니다." }); }
+  else {
+    idx = await rooms(admin, user);
+    let msgs = b.msgs;
+    if (!msgs) {   // 0078 pg_cron 모양: 그 근무 시간의 사람 글을 읽음(트리거 · service_role만)
+      if (!viaTrigger && user) return json(403, { error: "하루 끝 정리는 서버만 부릅니다.", code: "perm" });
+      const { data: rows, error: re } = await admin.from("chat_msgs").select("id, at, dept, body, parse").eq("branch_id", b.branch).eq("kind", "user")
+        .is("deleted_at", null).gte("at", b.from).lt("at", b.to).order("id").limit(600);
+      if (re) { await putDay(admin, b, null); return json(200, { ok: false, code: "dberr" }); }
+      msgs = CORE.rowsToMsgs(rows);
+    }
+    r = CORE.dayRequest(msgs, b.date);
+    if (!r.n) {   // 인사뿐이거나 글 없음 — AI 부르지 않음
+      if (b.shift) await putDay(admin, b, { summary: "", missed: [], handover: [] });
+      return json(200, { ok: true, src: "ai", summary: "", handover: [], missed: [], arch: [], n: 0 });
+    }
+  }
 
   const day = b.act === "day", model = MODEL();
   const left = day ? DAY_MS : LIVE_MS - (Date.now() - t0);
@@ -179,16 +213,18 @@ Deno.serve(async (req) => {
       : e instanceof Anthropic.APIError ? "api" + ((e as any).status || "") : "err";
     console.error("chat-ai: 호출 실패 " + code);   // 종류만(글 없음)
     await logCall(admin, b, { tin: 0, tout: 0 }, model, false, code);
+    if (day) await putDay(admin, b, null);
     // 키 거절이면 값은 빼고 모양만 알려 준다(관리자가 비밀을 다시 넣을 때 참고): 키 종류(api · oauth 로그인 토큰 · admin) · 길이 · 앞뒤 빈칸이 있었는지
     return json(200, code === "key" ? { ok: false, code, keyShape: /^sk-ant-api/.test(key) ? "api" : /^sk-ant-oat/.test(key) ? "oauth" : /^sk-ant-admin/.test(key) ? "admin" : key.startsWith("sk-ant-") ? "other" : "bad", keyLen: key.length, keyTrimmed: rawKey !== key } : { ok: false, code });
   }
   const u = CORE.usage(msg);
   const got = CORE.readJson(msg);
   await logCall(admin, b, u, model, !got.err, got.err || null);
-  if (got.err) return json(200, { ok: false, code: got.err });
+  if (got.err) { if (day) await putDay(admin, b, null); return json(200, { ok: false, code: got.err }); }
   const out = b.act === "parse" ? CORE.normParse(got.val, b.text, { items: DICT.items, methods: DICT.methods, rooms: idx, bld: b.bld })
     : b.act === "translate" ? CORE.normTranslate(got.val, b.to)
     : CORE.normDay(got.val, r, idx);
+  if (day) await putDay(admin, b, out);
   const wrote = viaTrigger && b.act === "parse" ? await writeBack(admin, b, out) : undefined;
   return json(200, Object.assign(out, { msgId: b.msgId, model: msg.model || model, tok: u, ms: Date.now() - t0, lim: lim.mode }, wrote ? { wrote } : {}));
-});
+}

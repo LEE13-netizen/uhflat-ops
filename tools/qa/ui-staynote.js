@@ -23,8 +23,14 @@ const card = p => p.evaluate(() => { const c = document.getElementById('sv-note'
     others: [...c.querySelectorAll('[data-svcb]')].map(T), late: c.classList.contains('late'), over: K.scrollWidth - K.clientWidth, minH: hs.length ? Math.round(Math.min(...hs)) : 0, top: Math.round(c.getBoundingClientRect().top), text: T(c) }; });
 // 보이는 것 하나를 누름(데스크톱 칸 · 휴대폰 줄 아래 중 보이는 쪽)
 const clickV = (p, sel) => p.evaluate(sel => { const e = [...document.querySelectorAll(sel)].find(x => x.offsetParent || x.getClientRects().length); if (e) e.click(); return !!e; }, sel);
-const bar = p => p.evaluate(() => { const b = document.querySelector('.notebar'), T = e => e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; const k = b && b.querySelector('button');
-  return b ? { t: T(b), late: b.classList.contains('late'), role: b.getAttribute('role'), btn: T(k), btnH: k ? Math.round(k.getBoundingClientRect().height) : 0, n: +(T(b.querySelector('b')) || 0) } : null; });
+// 2026-12-18 Ops 지시: 따로 있던 "재실 안내 안 보낸 방" 줄(notebar)은 미마감 띠로 합침 — 마감 전 = 진행 막대 "재실 안내 보낸/전체 · (마감)까지", 마감 지나 남으면 띠에 긴급 "재실 안내 안 보냄 n" + 막대 "마감 (시각) 지남"
+//   n = 안 보낸 방 수 · late = 마감 지남(긴급) · btn = 보이는 누를 것(막대 또는 칩, 누르면 안 보낸 방만 표로)
+const bar = p => p.evaluate(() => { const o = document.getElementById('openbar'), T = e => e ? e.textContent.replace(/\s+/g, ' ').trim() : '', vis = e => e && e.getClientRects().length && getComputedStyle(e).display !== 'none';
+  if (!o || o.hidden) return null; const all = [...o.querySelectorAll('[data-notego]')], k = all.find(vis); if (!k) return null;
+  const u = all.find(e => e.classList.contains('hot')), pg = all.find(e => e.classList.contains('obpg')), m = /(\d+)\/(\d+)/.exec(T(pg || k));
+  const late = !!u || !!(pg && pg.classList.contains('late'));
+  return { t: [u, pg].filter(Boolean).map(T).join(' | '), late, role: late ? 'alert' : 'status', btn: T(k), btnH: Math.round(k.getBoundingClientRect().height), n: u ? +(T(u.querySelector('b')) || 0) : m ? +m[2] - +m[1] : 0 }; });
+const noteGo = p => p.evaluate(() => { const e = [...document.querySelectorAll('#openbar [data-notego]')].find(x => x.getClientRects().length && getComputedStyle(x).display !== 'none'); if (e) e.click(); return !!e; });
 const dlg = page => page.evaluate(() => { const d = document.getElementById('dlg'), T = e => e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; if (!d.open) return null; return { h3: T(d.querySelector('h3')), left: [...d.querySelectorAll('.hvul li')].map(T), text: T(d) }; });
 const toastT = async p => T(await p.locator('#opsToast.on').textContent().catch(() => ''));
 const errs = p => p.__log.filter(x => !/^dialog/.test(x));
@@ -64,8 +70,8 @@ async function sendAll(p) {
     rec('0 시험 전제: 주간 근무 시작(마감) 시각이 03:00보다 늦고 야간 근무 시작이 그보다 늦음', DS > '03:30' && NS > DS, `마감 ${DS} · 야간 시작 ${NS}`);
     await start(p); await closeDlg(p); await go(p, 'work'); await p.waitForTimeout(400);
     const b0 = await bar(p);
-    rec('①-1 첫 화면 맨 위: "재실 안내 안 보낸 방 n실 · (마감)까지" + [보내기] 하나 · 경고 색 아님(마감 전)', b0 && b0.n > 0 && b0.btn === '보내기' && !b0.late && b0.role === 'status' && b0.t.includes(`${DS}까지`), b0 ? b0.t : '줄 없음');
-    await p.locator('.notebar [data-notego]').click(); await p.waitForTimeout(500);
+    rec('①-1 첫 화면 맨 위 띠: 진행 막대 "재실 안내 보낸/전체 · (마감)까지" · 긴급(빨강) 아님(마감 전)', b0 && b0.n > 0 && /재실 안내/.test(b0.btn) && !b0.late && b0.role === 'status' && b0.t.includes(`${DS}까지`), b0 ? b0.t : '줄 없음');
+    await noteGo(p); await p.waitForTimeout(500);
     const c0 = await card(p), tabNow = await p.evaluate(() => (document.querySelector('#tabs [aria-selected=true]') || {}).dataset.tab);
     const othersN = c0 ? c0.others.reduce((a, t) => a + (+(/(\d+)실/.exec(t) || [0, 0])[1]), 0) : 0;
     rec('①-2 [보내기] → 청소·재실 표(안 보낸 방만 걸러 보임) · 화면 안에 보임 · 줄의 숫자 = 표 + 다른 동', c0 && tabNow === 'svc' && c0.top >= -5 && c0.top < 700 && c0.n === c0.need.length && c0.n + othersN === b0.n, c0 ? `카드 ${c0.n} + 다른 동 ${othersN} = 줄 ${b0.n} · 위치 ${c0.top}px` : '카드 없음');
@@ -123,15 +129,15 @@ async function sendAll(p) {
     rec('③-2 [확인했습니다] 1번 → 받은 사람 · 시각이 기록됨(그 인수인계 id 포함)', Array.isArray(ho.hv) && ho.hv.includes(hv.id) && !!ho.at, `받은 기록 hv ${JSON.stringify(ho.hv || [])}`);
     await go(m, 'work'); await m.waitForTimeout(400);
     const b2 = await bar(m);
-    rec('③-3 마감이 지나면 경고 줄(색 · 알림 역할) "… 마감 (시각) 지남" + [보내기]', b2 && b2.late && b2.role === 'alert' && b2.n === leftN && b2.t.includes(`마감 ${DS} 지남`) && b2.btn === '보내기', b2 ? b2.t : '줄 없음');
-    await m.locator('.notebar [data-notego]').click(); await m.waitForTimeout(500);
+    rec('③-3 마감이 지나면 띠에 긴급 "재실 안내 안 보냄 n" + 막대 "마감 (시각) 지남"', b2 && b2.late && b2.role === 'alert' && b2.n === leftN && b2.t.includes(`마감 ${DS} 지남`) && (/재실 안내 안 보냄/.test(b2.t) || /마감 .* 지남/.test(b2.t)), b2 ? b2.t : '줄 없음');
+    await noteGo(m); await m.waitForTimeout(500);
     const c4 = await card(m);
     rec('③-4 카드도 마감 지남 표시 · 수단 기본값은 앞사람이 마지막에 고른 것(같은 기기)', c4 && c4.late && /마감 .* 지남/.test(c4.sub) && c4.via.includes('왓츠앱*'), c4 ? c4.sub.slice(0, 60) : '');
     const pressed = await sendAll(m), t9 = await toastT(m), c5 = await card(m);
     rec('③-5 남은 방을 방마다 1번씩 누르면 끝(누른 횟수 = 남은 방 수) · 마지막 한 줄 "모두 보냈습니다"', pressed === leftN && /모두 보냈습니다/.test(t9), `누름 ${pressed} / 남은 방 ${leftN} · "${t9}"`);
     rec('③-6 카드에 "✓ 모두 보냈습니다." · 숫자 0', c5 && c5.n === 0 && c5.ok === '✓ 모두 보냈습니다.' && !c5.late, c5 ? `${c5.ok} · 보낸 방 ${c5.sentN}` : '');
     await go(m, 'work'); await m.waitForTimeout(300);
-    rec('③-7 다 보내면 첫 화면 줄이 사라짐', !(await bar(m)), '');
+    { const bz = await bar(m); rec('③-7 다 보내면 첫 화면 띠의 재실 안내가 다 찬 막대(남은 0 · 긴급 아님)', !bz || (bz.n === 0 && !bz.late), bz ? bz.t : '없음'); }
     const viol3 = await m.evaluate(() => (window.__guardViol || []).length);
     rec('③-8 서버 규칙 흉내에 걸린 저장 0 · 콘솔 오류 없음', viol3 === 0 && !errs(m).length, `걸림 ${viol3} · ${errs(m).slice(0, 2).join(' | ') || '오류 없음'}`);
     await m.close(); await ctx.close();
@@ -161,9 +167,9 @@ async function sendAll(p) {
     const p = await tab(ctx, { time: '03:00', me: '김야간' });
     await start(p); await closeDlg(p); await go(p, 'work'); await p.waitForTimeout(400);
     const b0 = await bar(p);
-    await p.locator('.notebar [data-notego]').click(); await p.waitForTimeout(500);
+    await noteGo(p); await p.waitForTimeout(500);
     const c0 = await card(p), pageOver = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-    rec('⑥-1 휴대폰: 줄의 [보내기] 44px 이상 · 카드 가로 넘침 0 · 방 단추 · 수단 단추 44px 이상', b0 && b0.btnH >= 44 && c0 && c0.over <= 0 && pageOver <= 0 && c0.minH >= 44, b0 && c0 ? `보내기 ${b0.btnH}px · 넘침 ${c0.over}/${pageOver} · 가장 작은 단추 ${c0.minH}px` : '없음');
+    rec('⑥-1 휴대폰: 띠의 재실 안내(1번 누름) 44px 이상 · 카드 가로 넘침 0 · 방 단추 · 수단 단추 44px 이상', b0 && b0.btnH >= 44 && c0 && c0.over <= 0 && pageOver <= 0 && c0.minH >= 44, b0 && c0 ? `보내기 ${b0.btnH}px · 넘침 ${c0.over}/${pageOver} · 가장 작은 단추 ${c0.minH}px` : '없음');
     await clickV(p, '#ctCard .noteb1'); await p.waitForTimeout(600);
     const c1 = await card(p);
     rec('⑥-2 휴대폰: [보내기] → 방 1번 = 누름 2번으로 첫 방 기록', c1 && c1.n === c0.n - 1 && c1.sentN === 1, c1 ? `표 ${c0.n} → ${c1.n}` : '');

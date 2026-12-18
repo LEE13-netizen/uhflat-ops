@@ -57,7 +57,7 @@
       category: "분류", kind: "종류", room: "객실", start: "시작", nights: "박수", text: "글", due: "희망 시각", urgent: "급함", method: "전달 방법", type: "구분", ack: "확인", hkAck: "키핑 확인", foAck: "프론트 확인" },
     roomSvc: { insp: "인스펙", done: "청소 완료", start: "청소 시작", cleaned: "청소 끝(인스펙 대기)", co: "퇴실 완료", hkAck: "키핑 확인", foAck: "프론트 확인(입실 가능)", foCoAck: "프론트 확인(키핑 퇴실 확인)", sent: "재실 안내 보냄",
       reply: "재실 요청 · 회신", memo: "추가 내용", asg: "담당", kindSet: "청소 종류", stillIn: "손님 아직 있음", late: "레이트 체크아웃", ext: "연장(오늘 청소 없음)", prio: "우선 준비", pwGiven: "비번 제공 표시",
-      pwTask: "비번 변경 업무 연결", vip: "VIP 지정", vipOk: "VIP 인스펙", defectOk: "하자 있는 채 입실 가능", reqTime: "청소 요청 시간" },
+      pwTask: "비번 변경 업무 연결", vip: "VIP 지정", vipOk: "VIP 인스펙", defectOk: "하자 있는 채 입실 가능", reqTime: "청소 요청 시간", ci: "입실", ns: "노쇼" },
     tasks: { title: "제목", detail: "내용", room: "객실", toDept: "담당 부서", priority: "우선순위", category: "분류", dueAt: "기한", status: "상태", kind: "업무 종류", ack: "확인", toRoom: "옮길 객실" },
     taskEvents: { action: "동작", field: "고친 칸", note: "메모" },
     deliveries: { items: "품목", tasks: "할 일", other: "기타 요청", method: "전달 방법", guestIn: "손님 재실", urgent: "급함", due: "희망 시각", go: "가는 중", done: "불출 완료", fail: "불출 불가", cancel: "취소", reopened: "다시 열기" },

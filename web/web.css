@@ -2557,3 +2557,6 @@ body:has(.viewsw) .hstrip .hs-go{display:none}
 .arr-w small{display:block;font-weight:400;color:var(--muted)}
 .arrun{margin:8px 0;padding:10px 12px;border-radius:var(--r-ctl,10px);background:var(--hot-bg);border-left:4px solid var(--hot-line);color:var(--ink)}
 .arrun b{color:var(--hot)}.arrun .sub{margin:4px 0 0}
+.arrdue{margin:8px 0;padding:10px 12px;border-radius:var(--r-ctl,10px);background:var(--warn-bg);border-left:4px solid var(--warn-line);color:var(--ink)}
+.arryd{margin:8px 0;padding:8px 12px;border-radius:var(--r-ctl,10px);background:var(--soft)}
+.arryd h4{margin:4px 0;font-size:14px}.arryd h4 .sub{font-weight:400;margin-left:6px}

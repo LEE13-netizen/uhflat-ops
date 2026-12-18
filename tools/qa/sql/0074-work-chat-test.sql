@@ -124,8 +124,9 @@ begin
   perform public.chat_send('손님이 010-1234-5678 로 연락 달래요 913', 'cid-aaaa-0009');
   perform pg_temp.who(null);
   ok := exists (select 1 from private.biz_audit where tbl = 'public.chat_msgs' and op = 'insert' and after::text like '%[번호]%' and after::text not like '%5678%')
-    and exists (select 1 from private.biz_audit where tbl = 'public.chat_msgs' and op = 'update' and doc_id = mid::text);
-  out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 9 감사 기록: 보내기 · 지움 남음, 본문 전화 꼴 가림' || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
+    and exists (select 1 from private.biz_audit where tbl = 'public.chat_msgs' and op = 'update' and doc_id = mid::text
+                and before::text like '%1713 생수 3병%' and after -> 'body' ->> 'n' = '0' and after ? 'deleted_at');
+  out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 9 감사 기록: 보내기 · 지움 남음(지운 글의 이전 본문이 감사 기록 "전"에 남음), 본문 전화 꼴 가림' || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
 
   -- 10 1년 삭제: 지난 줄만, 감사 기록에 지움 줄 없음
   update public.chat_msgs set at = now() - interval '400 days' where client_id = 'cid-hk-0002';

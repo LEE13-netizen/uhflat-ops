@@ -1,10 +1,11 @@
 // 서버 함수 push-send — 웹 푸시 보내기(DB 규칙 0035 · 설계 docs/업무채팅-웹푸시-설계메모.md 8장)
 //   act "key"  (로그인한 직원) → 화면이 구독할 때 쓸 VAPID 공개 키. 키가 아직 없으면 여기서 만들어 Vault 'push_vapid'에 넣는다(키가 채팅 · 저장소에 안 나옴)
 //   act "test" (로그인한 직원) → 그 직원의 켜진 기기 모두에 "알림 시험" 1건
-//   act "send" (서버만 — service_role 키, 또는 채팅 DB 규칙 0075 트리거의 x-ops-secret 머리 + 공개 anon 키) → uids의 켜진 기기에 1건씩
+//   act "send" (서버만 — service_role 키, 또는 채팅 DB 규칙 0075 트리거의 x-ops-secret 머리, Authorization 없음) → uids의 켜진 기기에 1건씩
 //   기록: push_log(누구 · 기기 · 종류 · 제목 80자 · 결과 · 연 시각). 알림 본문 · 구독 주소 · 키는 기록(console)에 남기지 않는다.
 //   비밀(선택): VAPID_PRIVATE_JWK(JSON) — 있으면 Vault보다 먼저. VAPID_SUBJECT — 없으면 운영 사이트 주소.
-//   배포: verify_jwt 켬(로그인 토큰 또는 service_role 키).
+//   배포: verify_jwt 끔 — 함수가 직접 확인한다(send = service_role 키 또는 x-ops-secret, key · test = 로그인 토큰을 auth.getUser로 확인).
+//     DB 트리거(pg_net)는 Authorization 머리 없이 x-ops-secret만 보내므로, verify_jwt를 켜면 게이트웨이가 401로 막는다(시험 DB 확인 12/18).
 import { adminClient, json, cors, BRANCH } from "../_shared/common.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 await import("../_shared/webpush.js");
@@ -56,7 +57,6 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json(405, { error: "POST만 받습니다." });
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
-  if (!token) return json(401, { error: "로그인이 필요합니다." });
   let b: Record<string, unknown>;
   try { b = await req.json(); } catch { return json(400, { error: "요청 형식이 맞지 않습니다." }); }
   const admin = adminClient();
@@ -64,7 +64,7 @@ Deno.serve(async (req) => {
   try {
     if (b.act === "send") {
       // 서버만: ① service_role 키 또는 ② DB 트리거(채팅 0075, pg_net)가 보내는 x-ops-secret — Vault 'chat_fn_secret'과 같은지 DB 함수 chat_fn_secret_ok가 판정(사람이 키를 옮기지 않음, 「업무 채팅 B」와 맞춘 약속)
-      let ok = token === Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+      let ok = !!token && token === Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
       const sec = req.headers.get("x-ops-secret");
       if (!ok && sec && sec.length >= 16 && sec.length <= 200) { const r = await admin.rpc("chat_fn_secret_ok", { p: sec }); ok = !r.error && r.data === true; }
       if (!ok) return json(403, { error: "서버만 부를 수 있습니다." });
@@ -75,6 +75,7 @@ Deno.serve(async (req) => {
       return json(200, out);
     }
     // 아래는 로그인한 직원
+    if (!token) return json(401, { error: "로그인이 필요합니다." });
     const user = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: "Bearer " + token } }, auth: { persistSession: false, autoRefreshToken: false } });
     const { data: u, error: ue } = await user.auth.getUser(token);
     if (ue || !u?.user) return json(401, { error: "로그인이 필요합니다." });

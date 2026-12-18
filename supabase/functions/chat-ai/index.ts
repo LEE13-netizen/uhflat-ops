@@ -1,7 +1,7 @@
 // 서버 함수 chat-ai — 업무 채팅 AI 보조 · 번역 · 하루 끝 정리(대표 결정 294 = 라, 2026-12-18)
 //   설계: docs/업무채팅-웹푸시-설계메모.md 4-4 · 4-6장. 순수 부분(프롬프트 · 스키마 · 결과 검사) = _shared/chat-ai-core.js(node 시험 tools/qa/chat-ai-test.js)
 //   act:
-//     parse     { branch, msgId, text, bld? }  → { ok, src:"ai", kind, room, rid, items, item, qty, how, urgent, lang, ko, en }
+//     parse     { branch, msgId, text, bld? }  → { ok, src:"ai", kind(deliv · defect · lost · hand · none — js/chatparse.js와 같은 코드), room, rid, items, item, qty, how, urgent, lang, ko, en }
 //     translate { branch, msgId, text, to }    → { ok, src:"ai", to, lang, text }
 //     day       { branch, date, msgs:[{id, at, dept, text, made}] } → { ok, src:"ai", summary, handover, missed, arch }  (할 일을 만들지 않음 — 부서장 [할 일로 보내기]용)
 //   실패는 HTTP 200 + { ok:false, code } — 채팅은 AI와 상관없이 돈다(5초 넘음 = timeout, 키 없음 = off, 하루 상한 = limit).
@@ -16,10 +16,11 @@ import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
 await import("../_shared/desk.js");
 await import("../_shared/chat-ai-core.js");
+try { await import("../_shared/chatdict.js"); } catch { /* 세션 B의 사전 사본이 아직 없으면 OPS.Desk만으로 */ }
 const OPS = (globalThis as any).OPS;
 const CORE = OPS.ChatAiCore;
-// 품목 사전 = 불출 화면과 같은 목록(OPS.Desk.ITEMS · TASKS, 설정 한 곳). 다른 말(alias)은 B의 chatparse 사전과 맞춘 뒤 더함
-const DICT = { items: OPS.Desk.ITEMS.concat(OPS.Desk.TASKS), methods: OPS.Desk.METHODS };
+// 품목 사전 = 불출 화면과 같은 목록(OPS.Desk.ITEMS · TASKS, 설정 한 곳) + 품목 다른 말(js/chatparse.js 사전의 서버 사본 _shared/chatdict.js)
+const DICT = { items: CORE.withAlias(OPS.Desk.ITEMS.concat(OPS.Desk.TASKS), OPS.ChatDict && OPS.ChatDict.items), methods: OPS.Desk.METHODS };
 
 const env = (k: string, d = "") => Deno.env.get(k) || d;
 const MODEL = () => env("CHAT_AI_MODEL", "claude-sonnet-5-5");

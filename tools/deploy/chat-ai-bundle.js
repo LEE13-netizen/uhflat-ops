@@ -4,7 +4,7 @@
 //   배포: entrypoint chat-ai/index.ts, verify_jwt 켬. 비밀 ANTHROPIC_API_KEY(대표가 직접). 운영 배포는 Ops 승인 뒤
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const ROOT = path.resolve(process.argv[2] || '.'), OUT = path.resolve(process.argv[3] || 'chat-ai-bundle');
-const names = ['chat-ai/index.ts', '_shared/common.ts', '_shared/chat-ai-core.js', '_shared/desk.js'];
+const names = ['chat-ai/index.ts', '_shared/common.ts', '_shared/chat-ai-core.js', '_shared/desk.js'].concat(fs.existsSync(path.join(ROOT, 'supabase/functions/_shared/chatdict.js')) ? ['_shared/chatdict.js'] : []);   // chatdict.js = 세션 B의 사전 사본(있을 때만)
 // desk.js는 이 함수가 쓰는 사전 부분(ITEMS · TASKS · METHODS · itemName · methodName)만 기계적으로 잘라 낸다 — 코드 줄은 글자 그대로
 function trimDesk(src) {
   const L = src.split('\n'), b = L.findIndex(l => l.startsWith('  const methodName = '));

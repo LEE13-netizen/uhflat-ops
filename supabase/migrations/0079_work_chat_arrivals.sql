@@ -12,6 +12,10 @@
 --    예약표 "입실" · "퇴실·입실"인데 [입실](roomSvc ci) · [노쇼](ns) · 연장(ext) 기록이 없는 방을 동마다 한 줄:
 --    "⚠ 어제(M/D) 입실 처리 안 된 방 n실 · 1203 1207 … — [입실] · [노쇼]는 06:00까지"(질문 286 = 가: 06:00 전까지 어제 날짜 처리 가능).
 --    0실이면 쓰지 않음 · 같은 날 · 같은 동은 한 번만. 판정은 화면 roomPhase와 같은 칸(stay · ci · ns · ext)만 읽음(원칙 4, 손님 정보 없음).
+-- 4) private.chat_wings_tick(): 윙스 대조 권하는 시각(질문 285 = 가, settings.main.wingsAt — 284 화면과 같은 칸 · 기본 14:00 · 18:00 · 22:30, Ops 정리 값)
+--    그 시각부터 15분 안에 "⏰ 윙스 대조할 시간입니다(HH:MM)" 한 줄, 앞 시각 뒤 이미 대조했으면 쓰지 않음. cron chat_wings_due 5분마다.
+-- 5) audit_note arrival_missing(「오늘 입실」 목록에 없는 손님, 284)도 자동 글 "⚠ 오늘 입실 목록에 없는 손님 도착 — 예약표 · 윙스 확인 · 직원 이름"(손님 값 없음).
+--    자동 글의 "이름"은 모두 누른 직원 이름(biz_audit actor_name) — 손님 이름이 아님.
 -- 그대로인 것: 0074~0078 표 · 함수, 0073 노쇼 저장 규칙, 푸시(자동 글은 푸시 없음 — 0075와 같음).
 -- 되돌리기: supabase/rollback/0079_work_chat_arrivals.down.sql. 여러 번 돌려도 같다.
 -- 시험: tools/qa/sql/0079-work-chat-arrivals-local-test.sql(로컬) · 0079-work-chat-arrivals-test.sql(시험 DB)
@@ -40,6 +44,16 @@ begin
     insert into public.chat_msgs (branch_id, at, uid, name, dept, kind, body, rooms, bld, audit_id, auto)
     values (new.branch_id, t0, null, null, new.actor_dept, 'auto', left(txt, 2000), '{}', 'common', new.id,
             jsonb_build_object('key', 'wings', 'n', 1, 'uid', coalesce(new.actor_uid::text, ''), 'last', new.id))
+    on conflict (audit_id) where audit_id is not null do nothing;
+    return null;
+  end if;
+  -- 「오늘 입실」 목록에 없는 손님(284, audit_note arrival_missing) — 손님 값 없음, 누른 직원 이름만
+  if new.tbl = 'screen' and new.op = 'note' and new.col = 'arrival_missing' then
+    txt := '⚠ 오늘 입실 목록에 없는 손님 도착 — 예약표 · 윙스 확인'
+           || case when coalesce(new.actor_name, '') <> '' then ' · ' || new.actor_name else '' end;
+    insert into public.chat_msgs (branch_id, at, uid, name, dept, kind, body, rooms, bld, audit_id, auto)
+    values (new.branch_id, t0, null, null, new.actor_dept, 'auto', left(txt, 2000), '{}', 'common', new.id,
+            jsonb_build_object('key', 'arr_unlisted', 'n', 1, 'uid', coalesce(new.actor_uid::text, ''), 'last', new.id))
     on conflict (audit_id) where audit_id is not null do nothing;
     return null;
   end if;
@@ -140,4 +154,39 @@ revoke execute on function private.chat_arr_miss_cron() from public, anon, authe
 do $$ begin
   perform cron.unschedule('chat_arr_miss') where exists (select 1 from cron.job where jobname = 'chat_arr_miss');
   perform cron.schedule('chat_arr_miss', '*/10 * * * *', 'select private.chat_arr_miss_cron()');
+exception when invalid_schema_name or undefined_table or undefined_function then raise notice 'pg_cron 없음(로컬)'; end $$;
+
+-- 4) 윙스 대조할 시간(질문 285 = 가) -------------------------------------------------------------
+--   시각 = settings 문서(id 'main') data.wingsAt ["HH:MM", …](한국) — 284 화면(js/app.js ARR_WINGS_AT)과 같은 칸 · 같은 기본값 ["14:00","18:00","22:30"](원칙 4, Ops 정리 값).
+--   그 시각부터 15분 안에 한 번 "⏰ 윙스 대조할 시간입니다(HH:MM)". 앞 시각(첫 시각이면 그날 00:00) 뒤에 이미 윙스 대조(audit_note wings_check)를 했으면 쓰지 않음.
+--   p_now: 시험용(null = 지금). 돌려줌 = 쓴 줄 수
+create or replace function private.chat_wings_tick(p_now timestamptz default null)
+returns int language plpgsql security definer set search_path = '' as $f$
+declare
+  t timestamptz := coalesce(p_now, now()); d date := (coalesce(p_now, now()) at time zone 'Asia/Seoul')::date;
+  b record; slots text[]; i int; ts timestamptz; w0 timestamptz; n int := 0;
+begin
+  for b in select br.id, (select x.data from public.ops_docs x where x.col = 'settings' and x.id = 'main' and x.branch_id = br.id) as cfg from public.branches br loop
+    slots := array(select v from jsonb_array_elements_text(case when jsonb_typeof(b.cfg -> 'wingsAt') = 'array' and jsonb_array_length(b.cfg -> 'wingsAt') > 0
+                                                                then b.cfg -> 'wingsAt' else '["14:00","18:00","22:30"]'::jsonb end) v
+                   where v ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' order by v);
+    for i in 1 .. coalesce(cardinality(slots), 0) loop
+      ts := (d + slots[i]::time) at time zone 'Asia/Seoul';
+      if t < ts or t >= ts + interval '15 minutes' then continue; end if;
+      w0 := case when i > 1 then (d + slots[i - 1]::time) at time zone 'Asia/Seoul' else d::timestamp at time zone 'Asia/Seoul' end;
+      if exists (select 1 from private.biz_audit a where a.branch_id = b.id and a.tbl = 'screen' and a.op = 'note' and a.col = 'wings_check' and a.at >= w0 and a.at <= t) then continue; end if;
+      if exists (select 1 from public.chat_msgs c where c.branch_id = b.id and c.kind = 'auto' and c.auto ->> 'key' = 'wings_due'
+                  and c.auto ->> 'day' = to_char(d, 'YYYY-MM-DD') and c.auto ->> 'slot' = slots[i]) then continue; end if;
+      insert into public.chat_msgs (branch_id, at, uid, name, dept, kind, body, rooms, bld, auto)
+      values (b.id, clock_timestamp(), null, null, 'FO', 'auto', '⏰ 윙스 대조할 시간입니다(' || slots[i] || ') — 「오늘 입실」에서 [윙스 파일 올리기]', '{}', 'common',
+              jsonb_build_object('key', 'wings_due', 'n', 1, 'uid', '', 'day', to_char(d, 'YYYY-MM-DD'), 'slot', slots[i]));
+      n := n + 1;
+    end loop;
+  end loop;
+  return n;
+end $f$;
+revoke execute on function private.chat_wings_tick(timestamptz) from public, anon, authenticated, service_role;
+do $$ begin
+  perform cron.unschedule('chat_wings_due') where exists (select 1 from cron.job where jobname = 'chat_wings_due');
+  perform cron.schedule('chat_wings_due', '*/5 * * * *', 'select private.chat_wings_tick(null)');
 exception when invalid_schema_name or undefined_table or undefined_function then raise notice 'pg_cron 없음(로컬)'; end $$;

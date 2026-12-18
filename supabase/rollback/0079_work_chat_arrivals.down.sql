@@ -1,7 +1,9 @@
--- 0079 되돌리기: 자동 글 줄 23(노쇼) · 어제 입실 처리 안 된 방 알림 지움, chat_from_audit는 0075 판으로
+-- 0079 되돌리기: 자동 글 줄 23(노쇼) · 어제 입실 처리 안 된 방 · 윙스 대조할 시간 알림 지움, chat_from_audit는 0075 판으로
 do $$ begin
   perform cron.unschedule('chat_arr_miss') where exists (select 1 from cron.job where jobname = 'chat_arr_miss');
+  perform cron.unschedule('chat_wings_due') where exists (select 1 from cron.job where jobname = 'chat_wings_due');
 exception when invalid_schema_name or undefined_table or undefined_function then null; end $$;
+drop function if exists private.chat_wings_tick(timestamptz);
 drop function if exists private.chat_arr_miss_cron();
 drop function if exists private.chat_arr_miss_tick(date);
 delete from private.chat_cfg where k = 'arr_miss_at';

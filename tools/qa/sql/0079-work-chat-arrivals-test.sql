@@ -91,5 +91,24 @@ begin
   ok := s like 'ERR 42%|ERR 42%';
   out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 4 직원은 알림 함수 못 부름(' || s || ')' || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
 
+  -- 5 윙스 대조할 시간(285): 기본 14:00 · 18:00 · 22:30, 15분 안 한 번, 앞 시각 뒤 대조했으면 안 씀, 설정(settings.main.wingsAt)이 있으면 그 시각
+  delete from public.ops_docs where col = 'settings' and id = 'main' and branch_id = 'SEOCHO';
+  n := private.chat_wings_tick(((y + 2) + time '14:05') at time zone 'Asia/Seoul');
+  n := n * 10 + private.chat_wings_tick(((y + 2) + time '14:10') at time zone 'Asia/Seoul');
+  n := n * 10 + private.chat_wings_tick(((y + 2) + time '14:20') at time zone 'Asia/Seoul');
+  insert into private.biz_audit (branch_id, actor_kind, tbl, col, doc_id, op, at) values ('SEOCHO', 'system', 'screen', 'wings_check', 'note', 'note', ((y + 2) + time '19:00') at time zone 'Asia/Seoul');
+  n := n * 10 + private.chat_wings_tick(((y + 2) + time '22:31') at time zone 'Asia/Seoul');
+  insert into public.ops_docs (branch_id, col, id, data) values ('SEOCHO', 'settings', 'main', '{"wingsAt":["09:30","bad"]}')
+    on conflict (col, id) do update set data = public.ops_docs.data || excluded.data;
+  n := n * 10 + private.chat_wings_tick(((y + 2) + time '09:31') at time zone 'Asia/Seoul');
+  s := (select string_agg(auto ->> 'slot' || ':' || body, ' / ' order by id) from public.chat_msgs where kind = 'auto' and auto ->> 'key' = 'wings_due');
+  ok := n = 10001 and s = '14:00:⏰ 윙스 대조할 시간입니다(14:00) — 「오늘 입실」에서 [윙스 파일 올리기] / 09:30:⏰ 윙스 대조할 시간입니다(09:30) — 「오늘 입실」에서 [윙스 파일 올리기]';
+  out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 5 윙스 대조할 시간: 15분 안 한 번 · 앞 시각 뒤 대조했으면 안 씀 · 설정 시각 — ' || n || ' ' || coalesce(s, 'null') || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
+
+  -- 6 목록에 없는 손님(arrival_missing) → 자동 글(직원 이름만)
+  perform pg_temp.who(fo); perform public.audit_note('arrival_missing', '{"kind":"arrivals","n":1}'); perform pg_temp.who(null);
+  ok := exists (select 1 from public.chat_msgs where kind = 'auto' and auto ->> 'key' = 'arr_unlisted' and body = '⚠ 오늘 입실 목록에 없는 손님 도착 — 예약표 · 윙스 확인 · 시험프론트');
+  out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 6 목록에 없는 손님 → 자동 글(직원 이름만)' || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
+
   raise exception E'ROLLBACK(시험 끝 — 모두 되돌림)\n%결과: % 통과 / % 실패', out, npass, fails;
 end $t$;

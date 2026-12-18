@@ -1,0 +1,153 @@
+/* [web] 2026-12-18 업무 채팅 데이터 층(그리기와 분리) — DB 규칙 0074 ~ 0078 · js/chatparse.js
+   - 화면 모양(시안 v4 "운영 관제 센터", 대표 지시 2026-12-18)이 정해지기 전에도 바뀌지 않는 부분만 둔다: 읽기 · 실시간 · 읽음 · 보내기(해석 실어) · 기록 만들기 · 연결 · 고치기 · 「확인 필요」 · 업무별 상태 · 사전.
+   - 기록 만들기는 보낸 사람 화면이 지금 쓰는 저장 함수로(OPS.Desk.request · OPS.Core.createTask · OPS.Desk.addLost) — 서버 권한 검사가 그대로 걸린다. 만든 뒤 chat_link(0076).
+     서버가 남의 이름으로 기록을 만드는 길은 열지 않는다(설계 메모 11장 "기록 만들기", Ops 동의 2026-12-18).
+   - 손님 정보: 시스템이 글에 덧붙이지 않는다. 해석 결과에 원문 없음(chatparse). */
+(function (G) {
+  const OPS = G.OPS = G.OPS || {};
+  const COLS = "id,at,uid,name,dept,kind,body,lang,tr,rooms,bld,mention_uids,mention_depts,parse,parse_src,ref_col,ref_id,photos,reply_to,auto,deleted_at,deleted_by";
+  const PAGE = 80;
+  const REC = { deliv: "deliveries", defect: "tasks", lost: "lostFound" };
+  const BN = { main: "본관", annex: "신관" };
+  const sb = () => OPS.SB;
+  const A = () => OPS.Auth || null;
+  const missing = e => e && (e.code === "PGRST205" || e.code === "PGRST202" || e.code === "42P01" || e.code === "42883" || /Could not find the (table|function)|does not exist/.test(e.message || ""));
+  const kerr = (e, d) => { const m = e && e.message; const x = new Error(m && /[가-힣]/.test(m) ? m : d); x.code = e && e.code; x.raw = m || ""; return x; };
+  const cid = () => "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+  const my = () => { const a = A(); return a ? { name: a.name || "", uid: a.uid || "", role: a.owner ? (a.dept || "FO") : a.dept } : null; };
+
+  const D = {
+    rooms: [], extra: [], on: null,      // on = true(0074 있음) · false(없음) · null(모름)
+    async rpc(fn, args, d) { const { data, error } = await sb().rpc(fn, args); if (error) throw kerr(error, d || "처리하지 못했습니다. 잠시 뒤 다시 해 주세요."); return data; },
+
+    // ---- 읽기 ----
+    async latest(n) {
+      const { data, error } = await sb().from("chat_msgs").select(COLS).order("id", { ascending: false }).limit(n || PAGE);
+      if (error) { if (missing(error)) D.on = false; throw error; }
+      D.on = true; return data || [];
+    },
+    async older(beforeId, n) {
+      const { data, error } = await sb().from("chat_msgs").select(COLS).lt("id", beforeId).order("id", { ascending: false }).limit(n || PAGE);
+      if (error) throw error; return data || [];
+    },
+    async since(afterId) {
+      const { data, error } = await sb().from("chat_msgs").select(COLS).gt("id", afterId || 0).order("id", { ascending: true }).limit(500);
+      if (error) throw error; return data || [];
+    },
+    async one(id) { const { data } = await sb().from("chat_msgs").select(COLS).eq("id", id).maybeSingle(); return data || null; },
+    // 날짜별(보관함 「업무 대화」): 한국 날짜 하루 0시 ~ 24시
+    async day(ymd) {
+      const from = new Date(ymd + "T00:00:00+09:00").toISOString(), to = new Date(new Date(ymd + "T00:00:00+09:00").getTime() + 864e5).toISOString();
+      const { data, error } = await sb().from("chat_msgs").select(COLS).gte("at", from).lt("at", to).order("id", { ascending: true }).limit(3000);
+      if (error) throw error; return data || [];
+    },
+    async lastRead() {
+      const a = A(); if (!a) return 0;
+      if (a.kind !== "personal") { try { return +(localStorage.getItem("ops.chat.read." + a.uid) || 0); } catch (e) { return 0; } }
+      const { data } = await sb().from("chat_reads").select("last_id").eq("uid", a.uid).maybeSingle();
+      return data ? +data.last_id || 0 : 0;
+    },
+    async markRead(id) {
+      const a = A(); if (!a || !id) return;
+      if (a.kind !== "personal") { try { localStorage.setItem("ops.chat.read." + a.uid, String(id)); } catch (e) {} return; }
+      try { await sb().rpc("chat_read", { p_last: id }); } catch (e) {}
+    },
+    async people() {
+      try { const { data } = await sb().from("profiles").select("user_id,name,title,active").eq("active", true).order("name").limit(300); return data || []; } catch (e) { return []; }
+    },
+    subscribe(onInsert, onUpdate, onSub) {
+      return sb().channel("chat:msgs")
+        .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_msgs" }, p => onInsert && onInsert(p.new))
+        .on("postgres_changes", { event: "UPDATE", schema: "public", table: "chat_msgs" }, p => onUpdate && onUpdate(p.new))
+        .subscribe(s => { if (s === "SUBSCRIBED" && onSub) onSub(); });
+    },
+
+    // ---- 해석 재료: 객실 목록 · 추가 사전 ----
+    async loadRooms() {
+      try {
+        const { data } = await sb().from("ops_docs").select("data").eq("col", "property").eq("id", "main").maybeSingle();
+        D.rooms = data && data.data && data.data.rooms ? Object.keys(data.data.rooms) : [];
+      } catch (e) { D.rooms = []; }
+      return D.rooms;
+    },
+    async loadDict() {
+      try { const { data } = await sb().from("chat_dict").select("id,phrase,kind,item,added_name,added_at").is("removed_at", null).order("id"); D.extra = data || []; }
+      catch (e) { D.extra = []; }
+      return D.extra;
+    },
+    parse(text) {
+      const P = OPS.ChatParse; if (!P) return null;
+      const items = OPS.Desk ? OPS.Desk.ITEMS.concat(OPS.Desk.TASKS) : [];
+      const a = A();
+      return P.parse(text, { rooms: D.rooms, bld: a && a.homeB || "", items, extra: D.extra });
+    },
+
+    // ---- 보내기 ----
+    // 돌려줌 { id, dup, parse(보낸 해석), made?: {col, id} | err?: 이유 }
+    async send(body, opt) {
+      opt = opt || {};
+      const k = opt.key || cid();
+      const pz = opt.parse !== undefined ? opt.parse : D.parse(body);
+      // 규칙이 못 잡은 글(kind none, need 없음)은 해석을 싣지 않는다 → 서버가 AI에 보낼지 정한다(0075 · 0078). 대화(chat) · 호수 없음(need)은 싣는다
+      const sendParse = !pz || (pz.kind === "none" && !pz.need) ? null : { kind: pz.kind, room: pz.room, rid: pz.rid, items: pz.items, how: pz.how, urgent: pz.urgent, need: pz.need };
+      const r = await D.rpc("chat_send", { p_body: body, p_client_id: k, p_mentions: opt.mentions || [], p_reply: opt.reply || null, p_parse: sendParse }, "보내지 못했습니다. 연결을 확인하고 다시 보내 주세요.");
+      const out = { id: r && r.id, dup: !!(r && r.dup), key: k, parse: pz };
+      if (out.id && !out.dup && pz && REC[pz.kind]) {
+        try { out.made = await D.make(out.id, body, pz); } catch (e) { out.err = e.message; }
+      }
+      return out;
+    },
+
+    // 해석 결과로 기록 만들기 → 연결. 이미 연결됐으면 그대로
+    async make(msgId, body, pz) {
+      const col = REC[pz && pz.kind]; if (!col) return null;
+      const me = my(); if (!me || !A() || A().kind !== "personal") throw new Error("개인 계정만 기록을 만듭니다");
+      const cur = await D.one(msgId); if (cur && cur.ref_id) return { col: cur.ref_col, id: cur.ref_id, already: true };
+      if (!pz.rid) throw new Error("→ 호수를 넣으면 " + (pz.kind === "deliv" ? "불출" : pz.kind === "defect" ? "시설 업무" : "분실물") + "로 보냅니다");
+      const b = String(pz.rid).split("-")[0], no = String(pz.rid).split("-").slice(1).join("-");
+      let made;
+      if (pz.kind === "deliv") {
+        if (!OPS.Desk) throw new Error("불출 기능을 불러오지 못했습니다");
+        const items = {}, tasks = {};
+        (pz.items || []).forEach(x => { if (OPS.Desk.TASKS.some(t => t.id === x.id)) tasks[x.id] = true; else if (OPS.Desk.ITEMS.some(t => t.id === x.id)) items[x.id] = x.qty || 1; });
+        made = await OPS.Desk.request({ roomId: pz.rid, b, building: BN[b] || b, no, items, tasks, method: pz.how || "hang", urgent: !!pz.urgent }, me);
+      } else if (pz.kind === "defect") {
+        if (!OPS.Core) throw new Error("업무 기능을 불러오지 못했습니다");
+        made = await OPS.Core.createTask({ kind: "repair", toDept: "FM", title: String(body || "").replace(/\s+/g, " ").trim().slice(0, 40) || (no + " 하자"), detail: "채팅에서 자동",
+          room: no, building: b, roomId: pz.rid, priority: pz.urgent ? "긴급" : "일반", onceId: "chat-" + msgId }, me);
+      } else if (pz.kind === "lost") {
+        if (!OPS.Desk) throw new Error("분실물 기능을 불러오지 못했습니다");
+        made = await OPS.Desk.addLost({ item: String(body || "").replace(/\s+/g, " ").trim().slice(0, 80), roomId: pz.rid, b, building: BN[b] || b, no, place: "기타" }, me);
+      }
+      if (!made || !made.id) throw new Error("기록을 만들지 못했습니다");
+      await D.rpc("chat_link", { p_id: msgId, p_col: col, p_ref: made.id });
+      return { col, id: made.id };
+    },
+    async link(msgId, col, ref) { return D.rpc("chat_link", { p_id: msgId, p_col: col, p_ref: ref }); },
+    async edit(msgId, pz) { return D.rpc("chat_parse_edit", { p_id: msgId, p_parse: pz }); },
+    async del(msgId) { return D.rpc("chat_delete", { p_id: msgId }, "지우지 못했습니다."); },
+    async need() { try { return (await D.rpc("chat_need", {})) || []; } catch (e) { return missing(e) ? [] : Promise.reject(e); } },
+    async refStatus(ids) { if (!ids || !ids.length) return []; try { return (await D.rpc("chat_ref_status", { p_ids: ids.slice(0, 500) })) || []; } catch (e) { return []; } },
+    async dictAdd(phrase, kind, item) { const r = await D.rpc("chat_dict_add", { p_phrase: phrase, p_kind: kind, p_item: item || null }); await D.loadDict(); return r; },
+    async dictRemove(id) { const r = await D.rpc("chat_dict_remove", { p_id: id }); await D.loadDict(); return r; },
+    async dictPreview(phrase) { return D.rpc("chat_dict_preview", { p_phrase: phrase }); },
+    // 사진(0077): 이미 줄인 JPEG Blob 목록 → 올리고 글에 붙임. 돌려줌 경로 목록
+    async photos(msgId, blobs) {
+      const a = A(); if (!a || a.kind !== "personal") throw new Error("개인 계정만 사진을 올립니다");
+      const br = await D.branch(); const names = [];
+      for (let i = 0; i < Math.min(5, blobs.length); i++) {
+        const name = br + "/c/" + msgId + "-" + (i + 1) + ".jpg";
+        const { error } = await sb().storage.from("work-photos").upload(name, blobs[i], { contentType: "image/jpeg", upsert: false });
+        if (!error) names.push(name);
+      }
+      return D.rpc("chat_photo_set", { p_id: msgId, p_names: names });
+    },
+    async branch() {
+      if (D._br) return D._br;
+      try { const { data } = await sb().from("profiles").select("branch_id").eq("user_id", A().uid).maybeSingle(); D._br = data && data.branch_id || "SEOCHO"; } catch (e) { D._br = "SEOCHO"; }
+      return D._br;
+    },
+    REC, newKey: cid
+  };
+  OPS.ChatData = D;
+})(typeof window !== "undefined" ? window : globalThis);

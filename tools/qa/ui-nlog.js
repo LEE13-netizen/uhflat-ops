@@ -122,7 +122,7 @@ const rowsN = page => page.evaluate(() => document.querySelectorAll('.nl-row').l
     let m2 = await until(pg, msg, t => /새 기록 7건/.test(t)), I2 = await issues(pg), M3 = await imps(pg);
     const uid = (I2[0] || {}).uid;
     rec('파일 올림: 기록 7건 · 올린 사람 계정 · 받은 파일 한 줄(직원 직접)', /파일 1개\(11\/30 밤\)/.test(m2) && /새 기록 7건/.test(m2) && I2.length === 7 && !!uid && I2.every(i => i.uid === uid && i.dev !== 'ops') && M3.length === 1 && M3[0].self === true && M3[0].uid === uid && M3[0].shift === '2026-11-30', m2.slice(0, 100));
-    rec('가리기: 파일의 카드·전화·이름·예약번호 저장 안 됨', !['4312-3600-1169-4885', '010-4873-5221', 'felix', '1799289754', 'Diana'].some(t => JSON.stringify(I2).includes(t)), '');
+    rec('가리기: 파일의 카드·전화·이름·예약번호 저장 안 됨', !['0000-1111-2222-3333', '010-0000-0000', 'Zzfake', '9000000001', 'Zzwechat'].some(t => JSON.stringify(I2).includes(t)), '');
     const hd = await pg.evaluate(() => (document.querySelector('.nl-head') || {}).innerText || '');
     rec('올린 밤은 마감한 것으로 남음', /마감함/.test(hd) && /나이트 오딧 파일 올림/.test(hd), hd.replace(/\s+/g, ' ').slice(0, 90));
     rec('목록: 올린 기록 7건이 내 기록으로 보임', (await until(pg, rowsN, n => n === 7)) === 7, '');

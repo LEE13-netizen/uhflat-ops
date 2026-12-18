@@ -49,6 +49,7 @@ async function boot(b, auth, opt) {
         }
         if (fn === 'chat_read') return { data: args.p_last, error: null };
         if (fn === 'chat_parse_edit') { const r = window.__rows.find(x => x.id === args.p_id); r.parse = args.p_parse; return { data: { id: r.id }, error: null }; }
+        if (fn === 'chat_need') return { data: window.__need || [], error: null };
         if (fn === 'chat_link') { const r = window.__rows.find(x => x.id === args.p_id); r.ref_col = args.p_col; r.ref_id = args.p_ref; return { data: { id: r.id }, error: null }; }
         if (fn === 'chat_ref_status') return { data: window.__rows.filter(r => args.p_ids.includes(r.id) && r.ref_id).map(r => ({ id: r.id, col: r.ref_col, ref: r.ref_id, state: (window.__state || {})[r.ref_id] || (() => { const d = JSON.parse(localStorage.getItem('opsFrame:v1:' + r.ref_col) || '{}')[r.ref_id] || {}; return r.ref_col === 'lostFound' ? (d.seen ? 'done' : 'open') : r.ref_col === 'deliveries' ? (d.done ? 'done' : d.go ? 'doing' : 'open') : /완료/.test(d.status || '') ? 'done' : 'open'; })(), gone: false })), error: null };   // 기록 상태 = 이 기기 저장소(서버 0076과 같은 판정)
         if (fn === 'chat_delete') { const r = window.__rows.find(x => x.id === args.p_id); r.body = ''; r.deleted_at = new Date().toISOString(); return { data: { id: r.id }, error: null }; }
@@ -139,6 +140,18 @@ async function boot(b, auth, opt) {
         await say(R2[1] + ' 지갑 두고 갔어요'); await say(R2[1] + ' 완료');
         const s2 = await seen(R2[1]), msg = await page.evaluate(() => document.getElementById('chatMsg').textContent);
         rec('⑧ "호수 완료" = 그 방 열린 일 하나 → 끝냄 · 안내 한 줄', s2 === 1 && new RegExp(R2[1] + ' 완료').test(msg), JSON.stringify({ s2, msg })); }
+      // ⑨ 「확인 필요」: 못 알아본 글 → 칩 「확인 필요 1」 → 누르면 그 글만 → [시설로] 1번 → 시설 업무 · 연결 · 목록에서 빠짐
+      { const rid = await page.evaluate(() => { const K = Object.keys((JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}').main || {}).rooms || {}); return K.filter(k => /^main-/.test(k) && !K.includes('annex-' + k.split('-')[1]))[3]; });
+        await page.evaluate(rid => { const id = Math.max(...window.__rows.map(r => r.id)) + 1; const x = { id, at: new Date().toISOString(), uid: 'u-fo1', name: '시험프론트', dept: 'FO', kind: 'user', body: rid.split('-')[1] + ' 손님이 뭔가 이상하대요', rooms: [rid], bld: 'main', mention_uids: [], mention_depts: [], lang: null, tr: null, parse: { kind: 'none' }, photos: [], deleted_at: null, ref_col: null, ref_id: null };
+          window.__rows.push(x); window.__ch.h.INSERT({ new: x }); window.__need = [{ id, why: 'unknown', rooms: [rid] }]; return OPS.Chat.refresh(); }, rid);
+        await page.waitForTimeout(300);
+        const chip = page.locator('#chatChips [data-chneed]'); const c1 = await chip.count(); const ct = c1 ? await chip.textContent() : '';
+        if (c1) { await chip.click(); await page.waitForTimeout(200); }
+        const only = await page.evaluate(() => document.querySelectorAll('#chatFeed .chmsg').length);
+        await page.evaluate(() => { window.__need = []; });
+        const b = page.locator('#chatFeed [data-chfix$="|defect"]'); const hb = await b.count(); if (hb) { await b.click(); await page.waitForTimeout(900); }
+        const r = await page.evaluate(rid => ({ edit: (window.__calls.filter(c => c[0] === 'chat_parse_edit').slice(-1)[0] || [])[1], link: (window.__calls.filter(c => c[0] === 'chat_link').slice(-1)[0] || [])[1], task: Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:tasks') || '{}')).filter(t => t.roomId === rid && t.toDept === 'FM').length, chip: !!document.querySelector('#chatChips [data-chneed]') }), rid);
+        rec('⑨ 확인 필요: 칩 1 → 그 글만 → [시설로] → 시설 업무 · 연결 · 칩 사라짐', c1 === 1 && /확인 필요 1/.test(ct) && only === 1 && hb === 1 && r.edit && r.edit.p_parse.kind === 'defect' && r.task >= 1 && r.link && r.link.p_col === 'tasks' && !r.chip, JSON.stringify({ ct, only, hb, ...r, edit: r.edit && r.edit.p_parse })); }
       rec('오류 없음', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
       await ctx.close(); }
     { const { ctx, page, log } = await boot(b, { dept: 'FO' }, { mobile: true });

@@ -113,3 +113,10 @@ body.cc-on #view{grid-area:view;min-width:0}
 .chres.s-cancel,.chres.s-fail{border-left-color:var(--hot-line)}
 .chres.need{border-left-color:var(--warn-line,#B98536);color:var(--warn,#90672A)}
 .chmsg.me .bub .chres{color:inherit;opacity:.9}
+/* 「확인 필요」 */
+.chneed{margin-top:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:var(--warn,#90672A)}
+.chneeda{display:flex;flex-wrap:wrap;gap:6px}
+.chneeda .btn.sm{min-height:36px}
+.chchips .chneedc{border-color:var(--warn-line,#B98536);color:var(--warn,#90672A)}
+.chchips .chneedc[aria-pressed="true"]{background:var(--warn-line,#B98536);color:#fff}
+@media(max-width:600px){.chneeda .btn.sm{min-height:44px}}

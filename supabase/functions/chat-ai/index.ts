@@ -134,8 +134,8 @@ Deno.serve(async (req) => {
       : e instanceof Anthropic.APIError ? "api" + ((e as any).status || "") : "err";
     console.error("chat-ai: 호출 실패 " + code);   // 종류만(글 없음)
     await note(user, b, { tin: 0, tout: 0 }, model, false);
-    // 키 거절이면 값은 빼고 모양만 알려 준다(관리자가 비밀을 다시 넣을 때 참고): 앞머리가 sk-ant- 인지 · 앞뒤 빈칸이 있었는지
-    return json(200, code === "key" ? { ok: false, code, keyShape: key.startsWith("sk-ant-") ? "ok" : "bad", keyTrimmed: rawKey !== key } : { ok: false, code });
+    // 키 거절이면 값은 빼고 모양만 알려 준다(관리자가 비밀을 다시 넣을 때 참고): 키 종류(api · oauth 로그인 토큰 · admin) · 길이 · 앞뒤 빈칸이 있었는지
+    return json(200, code === "key" ? { ok: false, code, keyShape: /^sk-ant-api/.test(key) ? "api" : /^sk-ant-oat/.test(key) ? "oauth" : /^sk-ant-admin/.test(key) ? "admin" : key.startsWith("sk-ant-") ? "other" : "bad", keyLen: key.length, keyTrimmed: rawKey !== key } : { ok: false, code });
   }
   const u = CORE.usage(msg);
   const got = CORE.readJson(msg);

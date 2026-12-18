@@ -258,7 +258,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .center .body{flex:1;min-height:0;overflow-y:auto}
 .pcb.b .center{order:2;flex:0 0 470px;border-right:0;border-left:1px solid var(--line)}
 .pcb.b .center .row,.pcb.b .colh{grid-template-columns:38px 50px 40px minmax(0,1fr) 108px}
-.pcb.b .center .row .d,.pcb.b .colh .dd{display:none}
+.pcb.b .center .row .d,.pcb.b .colh .dd{display:none}.pcb.b .center .row.greet{grid-template-columns:38px minmax(0,1fr)}
 .pcb.b .plan{order:1}
 .pcb .plan{flex:0 0 560px}
 .pcb.b .plan{flex:1}
@@ -562,7 +562,7 @@ function geoHTML(b,f){
   const keys=Object.keys(G.rooms),feats=G.features||[];
   const wall=`<svg class="wall" viewBox="0 0 ${G.w} ${G.h}" preserveAspectRatio="none" aria-hidden="true">${feats.filter(x=>x.type==='corridor').map(x=>`<rect class="cor" x="${x.x}" y="${x.y}" width="${x.w}" height="${x.h}"/>`).join('')}${keys.map(k=>{const g=G.rooms[k];return `<rect class="rm" x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}"/>`;}).join('')}${feats.filter(x=>x.type==='core').map(x=>`<rect class="core" x="${x.x}" y="${x.y}" width="${x.w}" height="${x.h}"/>`).join('')}</svg>`;
   const lab=feats.filter(x=>x.label).map(x=>`<span class="gl" style="${pos(x)}">${esc(x.label)}</span>`).join('');
-  return `<div class="geo" style="aspect-ratio:${G.w}/${G.h}">${wall}${lab}${keys.map(k=>{const no=String(f*100+ +k),g=G.rooms[k],r=ROOMS[no];if(!r)return '';
+  return `<div class="geo" style="aspect-ratio:${G.w}/${G.h};max-width:${Math.round(460*G.w/G.h)}px;margin:0 auto">${wall}${lab}${keys.map(k=>{const no=String(f*100+ +k),g=G.rooms[k],r=ROOMS[no];if(!r)return '';
     return `<button class="fc${S.flash[no]?' flash':''}${S.roomF===no?' sel':''}${g.w/G.w<.075?' nar':''}" id="fc${no}" data-a="room" data-room="${no}" style="${pos(g)};--c:var(${ST[r.st][1]})" aria-label="${no} ${ST[r.st][0]}">${cellInner(no)}</button>`;}).join('')}</div>`;
 }
 function blockHTML(b){

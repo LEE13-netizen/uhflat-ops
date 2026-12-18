@@ -14,7 +14,7 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
   // 0) 가짜 자료 + 묶음
   const ROOT = path.dirname(fs.realpathSync(path.join(W, 'site', 'js'))), DIR = path.join(W, 'ssfx-ui'), OUT = path.join(W, 'ssfx-ui.json');
   const XM = path.join(W, 'node_modules', 'xlsx');
-  if (!fs.existsSync(XM)) { try { cp.execSync('npm i xlsx@0.18.5 --silent', { cwd: W, stdio: 'ignore' }); } catch (e) {} }
+  if (!fs.existsSync(XM)) { try { cp.execSync('npm i https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz --silent', { cwd: W, stdio: 'ignore' }); } catch (e) {} }
   try {
     cp.execSync(`python3 "${ROOT}/tools/qa/settle-sync-fixture.py" "${DIR}"`, { stdio: 'ignore' });
     cp.execSync(`node "${ROOT}/tools/qa/settle-sync-test.js" "${ROOT}" "${XM}" "${DIR}"`, { stdio: 'ignore', env: Object.assign({}, process.env, { PARTS_OUT: OUT }) });

@@ -48,6 +48,30 @@ for (const u of uses) {
   const h = 'sha384-' + crypto.createHash('sha384').update(fs.readFileSync(f)).digest('base64');
   ok(h === u.sri, `${u.rel}:${u.line} ${u.pkg}@${u.ver}/${u.sub} 해시가 npm 원본과 ${h === u.sri ? '같음' : '다름'}`);
 }
+// ③ 결정 305(2026-12-18): 엑셀 읽기 도구 xlsx는 CDN이 아니라 저장소 파일(web/vendor/xlsx-<판>.full.min.js — SheetJS 원본 cdn.sheetjs.com, Apache-2.0)만.
+//    저장소 파일의 해시 = 받을 때 두 번 받아 확인한 원본 해시(아래 OFFICIAL), 그 파일을 부르는 곳의 integrity = 그 해시.
+//    tools/artifact-base는 쓰지 않는 기록용 원본(DEVELOPMENT.md)이라 이 규칙에서 뺀다.
+const OFFICIAL = { 'xlsx-0.20.3.full.min.js': 'sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT' };   // https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js
+uses.filter(u => u.pkg === 'xlsx' && !u.rel.startsWith('tools/artifact-base/')).forEach(u => ok(false, `${u.rel}:${u.line} xlsx를 CDN(${u.pkg}@${u.ver})에서 부름 — 저장소 web/vendor 파일만(결정 305)`));
+const VDIR = path.join(ROOT, 'web/vendor');
+const vfiles = fs.existsSync(VDIR) ? fs.readdirSync(VDIR).filter(f => f.endsWith('.js')) : [];
+for (const f of vfiles) {
+  const h = 'sha384-' + crypto.createHash('sha384').update(fs.readFileSync(path.join(VDIR, f))).digest('base64');
+  ok(OFFICIAL[f] === h, `web/vendor/${f} 해시가 받아 둔 원본 해시와 ${OFFICIAL[f] === h ? '같음' : (OFFICIAL[f] ? '다름' : '없음(OFFICIAL에 적기)')}`);
+}
+let vref = 0;
+for (const f of files) {
+  const rel = path.relative(ROOT, f);
+  fs.readFileSync(f, 'utf8').split('\n').forEach((ln, i) => {
+    for (const m of ln.matchAll(/(xlsx-\d+\.\d+\.\d+\.full\.min\.js)/g)) {
+      vref++;
+      const sri = (ln.slice(m.index, m.index + 300).match(/sha384-[A-Za-z0-9+/=]{64}/) || [])[0];
+      ok(!!OFFICIAL[m[1]] && sri === OFFICIAL[m[1]], `${rel}:${i + 1} ${m[1]} integrity = 저장소 원본 해시`);
+      ok(vfiles.includes(m[1]), `${rel}:${i + 1} web/vendor/${m[1]} 파일이 있음`);
+    }
+  });
+}
+ok(vref > 0, `저장소 xlsx를 부르는 곳 ${vref}곳`);
 // 정적 <script> 태그는 crossorigin도 있어야 한다(없으면 SRI 확인을 못 해 브라우저가 거절)
 for (const f of files.filter(f => f.endsWith('.html'))) {
   const rel = path.relative(ROOT, f);

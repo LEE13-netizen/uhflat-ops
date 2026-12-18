@@ -55,12 +55,14 @@
   const keyOf = t => String(t || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
   function fillContacts(out, list) {
     const map = new Map(); let n = 0;
-    (list || []).forEach(g => { const s = String(g.room || ""), i = s.lastIndexOf("-"), b = s.slice(0, i), no = s.slice(i + 1); if (i < 0 || !g.phone1) return; map.set(b + "|" + String(+no || no) + "|" + g.ci, g); });
+    // [2026-12-18 결정 329 = 가 · DB 규칙 0083] 번호가 없으면 메신저(0062 msgKind + msgId)를 예전 예약표 메모 꼴 "왓츠앱 아이디"로 — 타일은 「메신저」로 셈
+    const msgOf = g => { const k = String(g.msgKind || "").trim(), id = String(g.msgId || "").trim(); return id ? (k ? k + " " + id : id) : ""; };
+    (list || []).forEach(g => { const s = String(g.room || ""), i = s.lastIndexOf("-"), b = s.slice(0, i), no = s.slice(i + 1); if (i < 0 || !(g.phone1 || msgOf(g))) return; map.set(b + "|" + String(+no || no) + "|" + g.ci, g); });
     ["main", "annex"].forEach(b => { const S = out.r.stats[b];
       out.r.res[b].forEach(x => { const w = x.w || {}, g = map.get(b + "|" + String(+w.room || w.room) + "|" + w.ci); if (!g) return;
         const wk = keyOf(w.resNo); if (g.resKey && wk && g.resKey !== wk) return;
-        const old = x.src.contact; x.row[14] = fmtPhone(g.phone1); x.src.contact = "휴대폰"; n++;
-        S["연락처:" + old] = Math.max(0, (S["연락처:" + old] || 0) - 1); S["연락처:휴대폰"] = (S["연락처:휴대폰"] || 0) + 1; }); });
+        const kind = g.phone1 ? "휴대폰" : "메신저", old = x.src.contact; x.row[14] = g.phone1 ? fmtPhone(g.phone1) : msgOf(g); x.src.contact = kind; n++;
+        S["연락처:" + old] = Math.max(0, (S["연락처:" + old] || 0) - 1); S["연락처:" + kind] = (S["연락처:" + kind] || 0) + 1; }); });
     return n;
   }
   function convertNoSheet(wings, master, opts, contacts) {

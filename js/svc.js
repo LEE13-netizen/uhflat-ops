@@ -360,7 +360,9 @@
     //   [web] 2026-12-06 to = 계정 목록에서 고른 담당의 계정 id(있을 때만). "내 방"을 이름 글자가 아니라 계정으로 가리는 데 쓴다
     //   [web] 2026-12-07 expect(선택) = "내가 본 담당이 그대로일 때만"(붓 칠하기 배정: 두 기기가 같은 방을 동시에 바꾸면 나중 것은 저장하지 않고 알린다). 안 주면 예전처럼 조건 없이 저장
     setAsg: (date, id, cur, actor, name, to, expect) => write(date, id, cur, { asg: name === null ? null : by(actor, Object.assign({ name: clean(name, 20) }, to && name ? { to: String(to).slice(0, 64) } : {})) }, actor, name === null ? "담당 → 청소표대로" : name ? "담당 → " + clean(name, 20) : "담당 없음", expect),
-    setMemo: (date, id, cur, actor, text) => write(date, id, cur, { memo: text ? by(actor, { text: clean(text, 300) }) : null }, actor, "추가 내용"),
+    // [web] 2026-12-18 동시 사용 L2(docs/동시사용-50명-점검.md): "내가 본 메모가 그대로일 때만" 저장한다(0012 ops_merge_if, DB 변경 없음).
+    //   예전에는 두 사람이 같은 방 메모를 거의 같이 저장하면 둘 다 "저장됨"이고 앞 사람 글이 사라졌다(이력에만 남음). 늦은 사람은 CONFLICT를 받고, 쓴 글은 칸에 그대로 남는다(화면 ctMemoSave)
+    setMemo: (date, id, cur, actor, text) => write(date, id, cur, { memo: text ? by(actor, { text: clean(text, 300) }) : null }, actor, "추가 내용", { memo: (cur && cur.memo) || null }),
     ack: (date, id, cur, actor) => write(date, id, cur, { hkAck: by(actor) }, actor, "키핑 확인"),
     foAck: (date, id, cur, actor) => write(date, id, cur, { foAck: by(actor) }, actor, "프론트 확인(입실 가능)"),
     done: (date, id, cur, actor, small, large, snap) => {

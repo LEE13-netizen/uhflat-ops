@@ -2881,7 +2881,16 @@
       if (doc) st.svc[id] = Object.assign({ id: OPS.Svc.sid(T, id) }, doc);
       st.ctMemo = null; render();
       toast(`${room ? rLabel(room) + "호 " : ""}${text ? "청소 요청 메모 저장됨" : "청소 요청 메모 지움"} · 키핑 화면에도 보입니다`, "ok");
-    } catch (e) { const m = (e && e.message) || String(e); flash(m); toast(m, "hot"); }
+    } catch (e) {
+      // [web] 2026-12-18 동시 사용 L2: 다른 사람이 먼저 메모를 바꿨으면 저장하지 않는다 — 지금 메모를 다시 읽어 보여 주고, 내가 쓴 글은 칸에 그대로 둔다(data-keep)
+      if (e && e.conflict) {
+        let now = null; try { now = await OPS.Store.get(OPS.COL.roomSvc, OPS.Svc.sid(T, id)); } catch (x) {}
+        if (now) st.svc[id] = now;
+        const nm = now && now.memo, m = `${room ? rLabel(room) + "호 " : ""}다른 사람이 방금 메모를 바꿔 저장하지 않았습니다. 지금 메모: ${nm && nm.text ? "“" + nm.text + "”" + (nm.by ? " (" + nm.by + ")" : "") : "없음"} — 내가 쓴 글은 칸에 그대로 있습니다. 합쳐서 다시 저장해 주십시오.`;
+        render(); flash(m, (nm && nm.text) || ""); return;   // flash가 "다른 사람이 방금"을 보고 아래 알림(hot)도 같이 띄운다 · 남의 메모 글은 번역하지 않음
+      }
+      const m = (e && e.message) || String(e); flash(m); toast(m, "hot");
+    }
     finally { if (b && b.isConnected) { b.disabled = false; b.textContent = "저장"; } }
   }
   document.addEventListener("submit", e => { const f = e.target; if (f && f.id === "ctmf") { e.preventDefault(); ctMemoSave(f); } });

@@ -195,6 +195,11 @@
   // [web] expect: "내가 본 값이 아직 그대로일 때만"(0012 ops_merge_if). 다른 사람이 먼저 바꿨으면 저장하지 않고 알린다
   const CONFLICT = "다른 사람이 방금 이 객실을 바꿨습니다. 바뀐 화면을 확인하고 다시 눌러 주십시오.";
   const noFn = e => /PGRST202|ops_merge_if|Could not find the function/i.test(String(e && (e.code || "") + " " + (e.message || "")));
+  // [web] 2026-12-18 동시 사용 H2(docs/동시사용-50명-점검.md): 청소 단계 도장(시작 · 청소 끝 · 완료 · 퇴실 · 입실)은 "아직 없을 때만" 저장한다(0012 ops_merge_if, DB 변경 없음).
+  //   예전에는 두 사람이 같은 방 [청소 완료]를 거의 같이 누르면 둘 다 "성공"이고 도장에는 나중 사람 린넨 수만 남아, 앞 사람 수가 재고 · 세탁 대조에서 빠졌다. 늦은 사람은 CONFLICT 안내를 받는다
+  const STAGE_K = ["start", "cleaned", "done", "co", "ci"];
+  const sameStamp = (a, b) => { if (!a || !b || !a.uid || a.uid !== b.uid) return false; const s = o => JSON.stringify(Object.assign({}, o, { at: 0 }), (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.keys(v).sort().reduce((m, x) => (m[x] = v[x], m), {}) : v); return s(a) === s(b); };   // 서버(jsonb)는 칸 순서를 바꾸므로 칸 이름순으로 비교
+  const firstOnly = (k, extra) => Object.assign({ [k]: null }, extra || {});
   async function write(date, roomId, cur, patch, actor, act, expect) {
     const now = Date.now();
     const meta = { date, roomId, propertyId: OPS.CTX.propertyId, updatedAt: now };
@@ -207,7 +212,16 @@
       let ok = null;
       try { ok = await store.mergeIf(OPS.COL.roomSvc, key, Object.assign({}, patch, meta, { log: [entry] }), expect); }
       catch (e) { if (!noFn(e)) throw e; }   // 서버에 0012가 아직 없으면 예전처럼 조건 없이 저장
-      if (ok === false) { const err = new Error(CONFLICT); err.conflict = true; throw err; }
+      if (ok === false) {
+        // [web] 2026-12-18 동시 사용 H2: 청소 단계 도장이 이미 있는데 그것이 "같은 계정이 같은 내용으로 방금 누른 것"이면(연결이 끊겨 응답만 못 받고 다시 보냄 · 같은 단추 연타)
+        //   이미 저장된 것으로 본다 — 실패 안내를 띄우지 않는다(ERR-050 다시 보내기). 다른 사람 · 다른 내용이면 지금처럼 CONFLICT
+        const sk = Object.keys(expect).filter(k => STAGE_K.includes(k) && expect[k] === null && patch[k]);
+        if (sk.length && store.get) {
+          let now0 = null; try { now0 = await store.get(OPS.COL.roomSvc, key); } catch (e) {}
+          if (now0 && sk.every(k => sameStamp(now0[k], patch[k]))) { const d = Object.assign({}, now0); delete d.id; return d; }
+        }
+        const err = new Error(CONFLICT); err.conflict = true; throw err;
+      }
       if (ok === true) return doc;
     }
     if (store.merge) {
@@ -266,7 +280,7 @@
     send: (date, id, cur, actor, via) => { const v = clean(via, 12); return write(date, id, cur, { sent: by(actor, { via: v }) }, actor, "안내 보냄" + (v ? "(" + v + ")" : "")); },
     unsend: (date, id, cur, actor) => write(date, id, cur, { sent: null }, actor, "안내 보냄 취소"),
     // [web] 2026-12-11 [입실](현황판 객실 판 ② · 결정 157, 서버 규칙 0054: 프론트 · 관리 · OWNER만 — 0021 프론트만 칸 ci). 누가 · 언제만, 손님 정보 없음
-    checkin: (date, id, cur, actor) => write(date, id, cur, { ci: by(actor) }, actor, "입실"),
+    checkin: (date, id, cur, actor) => write(date, id, cur, { ci: by(actor) }, actor, "입실", firstOnly("ci")),
     uncheckin: (date, id, cur, actor) => write(date, id, cur, { ci: null }, actor, "입실 취소"),
     replyTime: (date, id, cur, actor, window, items) => {
       const w = clean(window, 30);
@@ -289,7 +303,7 @@
     replyNone: (date, id, cur, actor) => write(date, id, cur, { reply: by(actor, { type: "none", window: "", items: "" }), done: null }, actor, "무응답(청소 없음)"),
     clearReply: (date, id, cur, actor) => write(date, id, cur, { reply: null }, actor, "회신 지움"),
     checkout: async (date, id, cur, actor, room) => {
-      const doc = await write(date, id, cur, { co: by(actor) }, actor, "퇴실 완료");
+      const doc = await write(date, id, cur, { co: by(actor) }, actor, "퇴실 완료", firstOnly("co"));
       // 비밀번호를 제공한 객실은 퇴실 때 비번 변경 업무를 만든다
       // 퇴실 완료를 취소했다가 다시 눌러도 업무는 한 번만(문서에 업무 id를 남긴다)
       if (doc.pwGiven && !(cur && cur.co) && !doc.pwTask && OPS.Core) {
@@ -315,7 +329,7 @@
       const doc = await OPS.Svc.checkout(date, id, cur, actor, room);
       const p = actor.role === "HK" ? { hkAck: by(actor) } : {}; if (startNow) p.start = by(actor);   // 관리자가 누르면 키핑에는 "새로 온 것"으로 남긴다
       const who = actor.role === "HK" ? "키핑" : "관리자";
-      return write(date, id, doc, p, actor, startNow ? who + " 퇴실 확인·청소 시작" : who + " 퇴실 확인");
+      return write(date, id, doc, p, actor, startNow ? who + " 퇴실 확인·청소 시작" : who + " 퇴실 확인", startNow ? firstOnly("start") : undefined);
     },
     foCoAck: (date, id, cur, actor) => write(date, id, cur, { foCoAck: by(actor) }, actor, "프론트 확인(키핑 퇴실 확인)"),
     // 키핑: 청소하러 갔는데 아직 손님이 있음 → 프론트가 레이트·연장·퇴실 완료로 답한다
@@ -330,8 +344,8 @@
     // 프론트: 이 객실 먼저(입실 시각)
     prio: (date, id, cur, actor, time) => write(date, id, cur, { prio: time ? by(actor, { time }) : null }, actor, time ? "우선 준비 " + time : "우선 해제"),
     // 키핑: 퇴실 객실 진행 단계
-    start: (date, id, cur, actor) => write(date, id, cur, { start: by(actor), hkAck: by(actor) }, actor, "청소 시작"),   // [web] 시작 = 새 내용도 본 것
-    cleaned: (date, id, cur, actor, snap) => write(date, id, cur, { cleaned: by(actor, Object.assign(doneSnap(snap), lnSnap(snap), rcSnap(snap), lncSnap(snap), dirtySnap(snap))) }, actor, "청소 끝·인스펙 대기" + (dirtySnap(snap).dirty ? " · 더티룸" : "") + lnLog(snap)),   // [web] 2026-12-14 결정 231: 퇴실 더티룸 = 청소 끝 도장
+    start: (date, id, cur, actor) => write(date, id, cur, { start: by(actor), hkAck: by(actor) }, actor, "청소 시작", firstOnly("start")),   // [web] 시작 = 새 내용도 본 것
+    cleaned: (date, id, cur, actor, snap) => write(date, id, cur, { cleaned: by(actor, Object.assign(doneSnap(snap), lnSnap(snap), rcSnap(snap), lncSnap(snap), dirtySnap(snap))) }, actor, "청소 끝·인스펙 대기" + (dirtySnap(snap).dirty ? " · 더티룸" : "") + lnLog(snap), firstOnly("cleaned")),   // [web] 2026-12-14 결정 231: 퇴실 더티룸 = 청소 끝 도장
     // [web] 2026-12-14 대표 결정 234 = 가 [린넨 추가 기입]: 정비 중 린넨을 더 갈았을 때 키핑 전원(메이드 · 하우스맨 · 부서장)이 그 방에 더 적는다.
     //   한 줄 = 교체한 수(걷은 수 = 넣은 수) 8품목. 앞에 덧붙이기만(최근 20줄), 누가 · 언제 남음. 청소 단계 칸이 아니라 0053 · 0059 담당 검사 밖 — DB 변경 없음
     lnAdd: (date, id, cur, actor, v) => {
@@ -351,7 +365,7 @@
     foAck: (date, id, cur, actor) => write(date, id, cur, { foAck: by(actor) }, actor, "프론트 확인(입실 가능)"),
     done: (date, id, cur, actor, small, large, snap) => {
       const n = v => Math.max(0, Math.min(20, parseInt(v, 10) || 0));
-      return write(date, id, cur, Object.assign({ done: by(actor, Object.assign({ small: n(small), large: n(large) }, doneSnap(snap), lnSnap(snap), rcSnap(snap), lncSnap(snap), dirtySnap(snap))), hkAck: (cur && cur.hkAck) || by(actor) }, inspSnap(snap, actor)), actor, "청소 완료" + (dirtySnap(snap).dirty ? " · 더티룸" : "") + (lnLog(snap) || (n(small) || n(large) ? ` (작${n(small)} 큰${n(large)})` : "")) + inspLog(snap), { co: (cur && cur.co) || null });   // [web] 그사이 퇴실 완료가 취소됐으면 저장 안 함
+      return write(date, id, cur, Object.assign({ done: by(actor, Object.assign({ small: n(small), large: n(large) }, doneSnap(snap), lnSnap(snap), rcSnap(snap), lncSnap(snap), dirtySnap(snap))), hkAck: (cur && cur.hkAck) || by(actor) }, inspSnap(snap, actor)), actor, "청소 완료" + (dirtySnap(snap).dirty ? " · 더티룸" : "") + (lnLog(snap) || (n(small) || n(large) ? ` (작${n(small)} 큰${n(large)})` : "")) + inspLog(snap), firstOnly("done", { co: (cur && cur.co) || null }));   // [web] 그사이 퇴실 완료가 취소됐으면 저장 안 함
     },
     // [web] 2026-11-30 시설 업무가 열린 채 입실 가능으로 바꾼 사유(객실 기록에 남김). tasks = 그때 열려 있던 시설 업무 id
     defectOk: (date, id, cur, actor, why, tasks) => write(date, id, cur, { defectOk: by(actor, { why: clean(why, 120), tasks: (tasks || []).slice(0, 10) }) }, actor, "하자 있는 채 입실 가능 — 사유: " + clean(why, 120)),

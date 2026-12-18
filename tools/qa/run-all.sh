@@ -71,6 +71,9 @@ node "$QA/ww-test.js" "$ROOT" || FAIL=1
 say "3-1. 저장 창구: 바꾼 칸만 저장한 뒤 화면 사본 유지(전수 검사 ERR-004)"
 node "$QA/store-merge-test.js" "$ROOT" > "$W/store-merge.log" 2>&1 || FAIL=1
 grep -E "FAIL|결과|Error" "$W/store-merge.log"
+say "3-1b. 청소 단계 도장은 아직 없을 때만(동시 사용 H2 — 두 사람 [청소 완료] · 다시 보내기)"
+node "$QA/svc-stage-test.js" "$ROOT" > "$W/svc-stage.log" 2>&1 || FAIL=1
+grep -E "FAIL|결과|Error" "$W/svc-stage.log"
 say "3-2. 저장 실패 안내: 한국어 문장 · 두 번 저장 막기(ERR-050)"
 node "$QA/saveerr-test.js" "$ROOT" || FAIL=1
 say "3-3. 업무 검색 1차: 낱말 사전 · 찾기 계산(AI 없음)"

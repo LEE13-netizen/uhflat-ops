@@ -209,21 +209,28 @@ w = world({ ops401: true }); w.setup(); let thrown = false; try { w.sync(); } ca
 ok(thrown && w.log.some(l => /SYNC_CALL_SECRET/.test(l)) && /오류/.test(w.props.LAST || '') && JSON.parse(w.props.RUN_MS).length === 1, 'OPS 401: 비밀 확인 안내 · 마지막 결과 · 실행 시간 기록 · 실행 실패로 끝남(구글 실패 메일 = 예비 알림)');
 // ---- 정산 연동(결정 270 · 272 · 274) ----
 { const ws = world({ st: true }); ws.props.SYNC_SECRET = 's3cret';
-  ws.settleOn(); ok(ws.triggers.some(t => t.fn === 'syncSettle' && t.n === 60) && ws.props.SETTLE_TARGETS === 'staging', 'settleOn: 1시간마다 syncSettle · 처음엔 시험 DB만');
-  ws.now = Date.parse('2026-12-09T06:30:00+09:00'); ws.syncSettle(); ok(ws.ops.length === 0 && ws.google.length === 0, 'syncSettle: 07시 전에는 아무것도 하지 않음(274 = 가 07~23시)');
-  ws.now = Date.parse('2026-12-09T10:00:00+09:00'); ws.syncSettle();
+  ws.settleOn(); ok(ws.triggers.some(t => t.fn === 'syncSettle' && t.n === 60) && ws.props.SETTLE_TARGETS === 'staging' && /하루 2번\(08시 · 23시\)/.test(ws.log.join('\n')), 'settleOn: 1시간마다 깨어나는 syncSettle(일은 08 · 23시만) · 처음엔 시험 DB만');
+  // 하루 2번 08 · 23시(2026-12-18 대표 결정, 274 = 가 "07~23시 1시간마다"를 바꿈)
+  ws.now = Date.parse('2026-12-09T06:30:00+09:00'); ws.syncSettle(); ws.now = Date.parse('2026-12-09T10:00:00+09:00'); ws.syncSettle(); ws.now = Date.parse('2026-12-09T22:50:00+09:00'); ws.syncSettle();
+  ok(ws.ops.length === 0 && ws.google.length === 0, 'syncSettle: 08시 · 23시가 아니면(06:30 · 10:00 · 22:50) 아무것도 하지 않음 — 구글도 안 읽음');
+  ws.now = Date.parse('2026-12-09T08:10:00+09:00'); ws.syncSettle();
   const puts = ws.ops.filter(o => o.b.step === 'put'), raw = ws.ops.map(o => o.raw || '').join('\n');
   ok(ws.ops[0] && ws.ops[0].b.step === 'salt' && ws.ops.every(o => o.secret === 's3cret' && /vgdavojjtfchdlfzngtk/.test(o.url)) && puts.length >= 1 && puts.every(o => ['2026-11', '2026-12', '2027-01'].includes(o.b.part.ym) && o.b.src_modified === 'm1'), 'syncSettle: 열쇠 받기 → 지난달 · 이번 달 · 다음 달 묶음을 시험 DB에 보냄(비밀 머리글): ' + puts.map(o => o.b.part.ym + ' ' + o.b.part.bld + ' 칸 ' + o.b.part.cells).join(', '));
   ok(puts.some(o => o.b.part.cells >= 1 && Object.keys(o.b.part.payload.memo).length === 1) && !/김가짜|010-1234|1234-5678|12345678|1800000101|예약 번호/.test(raw), 'syncSettle: 보낸 묶음에 메모 원문 · 이름 · 전화 · 예약번호 전체 없음(결정 91 · 272 = 가)');
   ok(ws.stRanges && ws.stRanges.some(r => /2026\(본관\)'!A1:K10$/.test(r)) && ws.stRanges.some(r => /2026\(본관\)'!L1:/.test(r)) && /userEnteredValue\.formulaValue/.test(ws.stFields) && /backgroundColor/.test(ws.stFields) && /note/.test(ws.stFields), 'syncSettle: 읽기 = A~K + 날짜 칸(값 · 수식 · 메모 · 칸 색 · 서식)');
-  const n1 = ws.ops.length; ws.syncSettle(); ok(ws.ops.length === n1 && /변경 없음/.test(ws.props.SETTLE_LAST), 'syncSettle: 예약표 수정 시각이 그대로면 서버를 부르지 않음');
-  ws.stMod = 'm2'; ws.syncSettle(); ok(ws.ops.length > n1, 'syncSettle: 예약표가 바뀌면 다시 보냄');
-  const n2 = ws.ops.length; ws.syncSettleNow(); ok(ws.ops.length > n2, 'syncSettleNow: 바뀌지 않아도 지금 한 번 보냄');
+  const g1 = ws.google.length, n1 = ws.ops.length; ws.now = Date.parse('2026-12-09T08:40:00+09:00'); ws.stMod = 'm1b'; ws.syncSettle(); ok(ws.ops.length === n1 && ws.google.length === g1, 'syncSettle: 같은 시각 칸(08시)에는 1번만 — 두 번째는 구글도 안 읽음');
+  ws.stMod = 'm1'; ws.now = Date.parse('2026-12-09T23:05:00+09:00'); ws.syncSettle(); ok(ws.ops.length === n1 && /변경 없음/.test(ws.props.SETTLE_LAST), 'syncSettle(23시): 예약표 수정 시각이 그대로면 서버를 부르지 않음');
+  ws.stMod = 'm2'; ws.now = Date.parse('2026-12-10T08:05:00+09:00'); ws.syncSettle(); ok(ws.ops.length > n1, 'syncSettle: 예약표가 바뀌면 다음 칸(다음 날 08시)에 다시 보냄');
+  const n2 = ws.ops.length; ws.now = Date.parse('2026-12-10T13:00:00+09:00'); ws.syncSettleNow(); ok(ws.ops.length > n2, 'syncSettleNow: 시각 · 바뀜과 상관없이 지금 한 번 보냄');
   // 바뀐 묶음만 보내기(2026-12-18): 예약표 수정 시각이 바뀌어도 묶음 내용이 같으면 그 묶음은 안 보냄 · 날이 바뀌면 모두 다시
-  { const np = ws.ops.filter(o => o.b.step === 'put').length; ws.stMod = 'm3'; ws.syncSettle(); const np2 = ws.ops.filter(o => o.b.step === 'put').length;
+  { const np = ws.ops.filter(o => o.b.step === 'put').length; ws.stMod = 'm3'; ws.now = Date.parse('2026-12-10T23:01:00+09:00'); ws.syncSettle(); const np2 = ws.ops.filter(o => o.b.step === 'put').length;
     ok(np2 === np && /같은 묶음 \d+개 안 보냄/.test(ws.props.SETTLE_LAST) && /:same/.test(ws.props.SETTLE_LAST), 'syncSettle: 수정 시각만 바뀌고 묶음이 같으면 put 0번(같은 묶음 안 보냄)');
-    ws.now = Date.parse('2026-12-10T10:00:00+09:00'); ws.stMod = 'm4'; ws.syncSettle(); const np3 = ws.ops.filter(o => o.b.step === 'put').length;
-    ok(np3 > np2 && JSON.parse(ws.props.SETTLE_SENT).d === '2026-12-10', '다음 날 첫 실행은 같은 묶음도 모두 다시 보냄(서버가 비었을 때 대비)'); }
+    ws.now = Date.parse('2026-12-11T08:02:00+09:00'); ws.stMod = 'm4'; ws.syncSettle(); const np3 = ws.ops.filter(o => o.b.step === 'put').length;
+    ok(np3 > np2 && JSON.parse(ws.props.SETTLE_SENT).d === '2026-12-11', '다음 날 첫 실행은 같은 묶음도 모두 다시 보냄(서버가 비었을 때 대비)');
+    // 하루 예산: 오늘 청소표 + 예약표 + 정산 실행이 80분 이상이면 건너뜀(서버 · 구글 안 부름)
+    ws.props.USE_DAY = JSON.stringify({ d: '2026-12-11', clean: 12 * 60000, resv: 68 * 60000, settle: 60000 }); const n4 = ws.ops.length, g4 = ws.google.length;
+    ws.stMod = 'm5'; ws.now = Date.parse('2026-12-11T23:03:00+09:00'); ws.syncSettle();
+    ok(ws.ops.length === n4 && ws.google.length === g4 && /건너뜀 — 오늘 실행 81분/.test(ws.props.SETTLE_LAST), '하루 예산: 오늘 실행 81분(80분 이상)이면 23시 정산 건너뜀 · 기록에 남김'); }
   const wd = world({ st: true }); wd.settleDry(); ok(wd.ops.length === 0 && wd.log.some(l => /묶음 \d+ms/.test(l)) && wd.log.some(l => /항목 KB: 칸 \d+ · 밤 \d+ .*메모 \d+\(낱말 \d+ · 그중 전화 \d+\)/.test(l)) && !/김가짜|010-1234|1800000101/.test(wd.log.join('\n')), 'settleDry: 서버로 보내지 않고 걸린 시간 · 크기 · 항목별 KB만 기록(값 없음)'); }
 w.status(); ok(/평균 \d+ms/.test(w.log[w.log.length - 1]), 'status: 최근 실행 평균 시간 보여 줌(트리거 한도 확인용)');
 

@@ -18,7 +18,7 @@ var RESV_URLS = {
   staging: 'https://vgdavojjtfchdlfzngtk.supabase.co/functions/v1/gsheet-resv',
   prod: 'https://vtlzettgvppkjrvipvyj.supabase.co/functions/v1/gsheet-resv'
 };
-var SETTLE_URLS = {   // 정산 연동(결정 270, DB 규칙 0072) — 예약표 정산 값을 1시간마다(07~23시, 바뀌었을 때만)
+var SETTLE_URLS = {   // 정산 연동(결정 270, DB 규칙 0072) — 예약표 정산 값을 하루 2번(08시 · 23시, 바뀌었을 때만)
   staging: 'https://vgdavojjtfchdlfzngtk.supabase.co/functions/v1/gsheet-settle',
   prod: 'https://vtlzettgvppkjrvipvyj.supabase.co/functions/v1/gsheet-settle'
 };
@@ -50,7 +50,9 @@ function resvOff() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'syncResv') ScriptApp.deleteTrigger(t); });
   console.log('예약표 보내기 끔(청소표는 그대로)');
 }
-// 정산 연동(결정 270 · 274 = 가): 07~23시 1시간마다, 예약표 수정 시각이 바뀌었을 때만 지난달 · 이번 달 · 다음 달 정산 값을 보낸다.
+// 정산 연동(결정 270): 하루 2번 08시 · 23시(한국, 2026-12-18 대표 결정 — 274 = 가 "07~23시 1시간마다"를 바꿈, 하루 실행 한도 때문),
+//   예약표 수정 시각이 바뀌었을 때만 지난달 · 이번 달 · 다음 달 정산 값을 보낸다. 오늘 쓴 실행 시간이 SETTLE_BUDGET_MIN분 이상이면 건너뜀.
+//   트리거는 1시간마다 깨어나지만 08시 · 23시 칸에서만(그날 칸마다 1번) 일한다 — 나머지 시각은 시간을 재기 전에 바로 끝남.
 //   예약표 메모는 이 스크립트 안(Settle 파일의 정산 엔진 사본)에서만 읽고, OPS로는 정산 값 · 가짜 예약번호 · 뒤섞은 낱말만 보낸다(결정 91 · 272 = 가).
 //   처음에는 시험 DB만(SETTLE_TARGETS = staging). 운영은 운영 DB 0072 적용 뒤 settleUseProd.
 function settleOn() {
@@ -58,7 +60,7 @@ function settleOn() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'syncSettle') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('syncSettle').timeBased().everyHours(1).create();
   if (!P.getProperty('SETTLE_TARGETS')) P.setProperty('SETTLE_TARGETS', 'staging');
-  console.log('정산 연동 켬 — 07~23시 1시간마다, 예약표가 바뀌었을 때만. 보낼 곳: ' + P.getProperty('SETTLE_TARGETS'));
+  console.log('정산 연동 켬 — 하루 2번(08시 · 23시), 예약표가 바뀌었을 때만. 보낼 곳: ' + P.getProperty('SETTLE_TARGETS'));
 }
 function settleOff() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'syncSettle') ScriptApp.deleteTrigger(t); });
@@ -84,9 +86,15 @@ function settleKb_(pl) {
   Object.keys(pl.memo || {}).forEach(function (g) { var x = pl.memo[g].t || ''; t += x.length; for (var i = 0; i + 9 <= x.length; i += 9) if (x.charAt(i) === 'P') pt += 9; });
   return '항목 KB: 칸 ' + kb(pl.cells) + ' · 밤 ' + kb(pl.nights) + ' · 합친 칸 ' + kb(pl.spans) + ' · 메모 ' + kb(pl.memo) + '(낱말 ' + Math.round(t / 1024) + ' · 그중 전화 ' + Math.round(pt / 1024) + ') · 월 집계 ' + kb(pl.book) + ' · 장부 ' + kb(pl.ledger) + ' · 점검 ' + kb(pl.checks) + ' · 번호 ' + kb([pl.r4, pl.rmap]);
 }
+var SETTLE_HOURS = [8, 23], SETTLE_BUDGET_MIN = 80;   // 하루 실행 한도 90분(회사 gmail 계정) — 청소표 · 예약표 · 정산 합이 80분을 넘었으면 정산은 건너뜀
 function syncSettle_(force) {
-  var h = new Date(Date.now() + 9 * 3600e3).getUTCHours();
-  if (!force && (h < 7 || h > 23)) return;
+  var h = new Date(Date.now() + 9 * 3600e3).getUTCHours(), slot = kstDay_() + ' ' + h;
+  if (!force && (SETTLE_HOURS.indexOf(h) < 0 || P.getProperty('SETTLE_SLOT') === slot)) return;
+  if (!force) {
+    P.setProperty('SETTLE_SLOT', slot);
+    var u = useToday_(), used = Math.round(((u.clean || 0) + (u.resv || 0) + (u.settle || 0)) / 60000);
+    if (used >= SETTLE_BUDGET_MIN) { P.setProperty('SETTLE_LAST', new Date().toISOString() + ' 건너뜀 — 오늘 실행 ' + used + '분(한도 아낌 ' + SETTLE_BUDGET_MIN + '분)'); console.log('정산 건너뜀: 오늘 실행 ' + used + '분'); return; }
+  }
   var run = +(P.getProperty('SETTLE_RUN') || 0);
   if (run && Date.now() - run < 20 * 60e3) return;   // 앞 실행이 아직 도는 중
   P.setProperty('SETTLE_RUN', String(Date.now()));

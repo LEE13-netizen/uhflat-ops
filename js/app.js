@@ -7132,9 +7132,10 @@
         const N = noteNow();
         if (N && N.need.length) mine.push({ label: "재실 안내 안 보낸 방", n: N.need.length, tab: "svc", note: "", nos: N.need.slice(0, 400).map(noteNo) });
         // [web] 2026-12-18 결정 284(설계 메모 4-2): 오늘 입실인데 [입실](노쇼 칸이 생기면 [노쇼]도) 안 된 방 — 다음 근무가 받아 확인. DB 변경 없음(판정 = roomPhase)
-        if (M && M !== DEMO && M.rooms && st.rdate === OPS.ymd(Date.now())) {
+        //   "따로 보는 것"에 둔다: 손님이 아직 안 온 것은 내가 못 한 일이 아니라 이유를 묻지 않는다(ERR-037 내 몫 기준). 18시 전 근무 끝에는 넣지 않는다(오후 입실 전이라 당연히 남음)
+        if (M && M !== DEMO && M.rooms && st.rdate === OPS.ymd(Date.now()) && new Date().getHours() >= 18) {
           const arr = Object.keys(M.rooms).filter(id => inB(M.rooms[id].b) && roomPhase(id, roomState(id, st.rdate)) === "arrive").map(id => ({ id, r: M.rooms[id] }));
-          if (arr.length) mine.push({ label: "입실 처리 안 된 방", n: arr.length, tab: "board", note: "오늘 입실 손님 — 왔으면 [입실], 안 왔으면 다음 근무가 확인", nos: arr.slice(0, 400).map(noteNo) });
+          if (arr.length) other.push({ label: "입실 처리 안 된 방", n: arr.length, tab: "board", note: "오늘 입실 손님 — 왔으면 [입실], 안 왔으면 다음 근무가 확인", nos: arr.slice(0, 400).map(noteNo) });
         }
       }
       if (sc) add(other, "다른 동 객실", (r === "FO" ? R.outPre : hk).filter(x => !inB(rb(x))).length, "svc");

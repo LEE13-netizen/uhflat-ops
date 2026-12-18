@@ -33,8 +33,8 @@ async function upload(page, files) { await page.setInputFiles('#naFile', files.m
   let I = await issues(page), M = await imps(page);
   const txt = JSON.stringify(I);
   rec('저장: 기록 6건 · 받은 파일 2건(누가·언제·기기·몇 건)', Object.keys(I).length === 6 && Object.keys(M).length === 2 && Object.values(M).every(m => m.by && m.dev && m.at && m.n && m.admin), `기록 ${Object.keys(I).length} · 파일 ${Object.keys(M).length}`);
-  const leaks = ['4312-3600-1169-4885', '010-4873-5221', 'felix', 'warner', '1799289754', 'Diana'].filter(s => txt.includes(s));
-  rec('가리기: 카드·전화·투숙객 이름·예약번호·메신저 아이디 저장 안 됨', !leaks.length && /\*{6}9754/.test(txt) && /f\*{4}/.test(txt), leaks.length ? '남음: ' + leaks.join(', ') : '모두 가림');
+  const leaks = ['0000-1111-2222-3333', '010-0000-0000', 'Zzfake', 'Qqtest', '9000000001', 'Zzwechat'].filter(s => txt.includes(s));
+  rec('가리기: 카드·전화·투숙객 이름·예약번호·메신저 아이디 저장 안 됨', !leaks.length && /\*{6}0001/.test(txt) && /Z\*{5}/.test(txt), leaks.length ? '남음: ' + leaks.join(', ') : '모두 가림');
   // 2) 같은 파일 다시 → 새 줄 없음
   await upload(page, [F1]);
   const pv2 = await prevN(page);

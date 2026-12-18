@@ -215,24 +215,6 @@ dialog:has(.findq){margin-top:min(12vh,96px)}
 .secd[open]>.slist,.secd[open]>.secacts{margin-top:8px}
 .secacts{display:flex;justify-content:flex-end}
 @media(prefers-reduced-motion:reduce){.secd>summary::before{transition:none}}
-/* 받은 편지함 */
-.ibbar{gap:8px;flex-wrap:wrap;align-items:center}
-.ibbar input{height:42px;width:9em;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font-size:16px;padding:0 10px}
-.tg2{min-height:42px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);font-weight:600;cursor:pointer}
-.tg2[aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:var(--on-hot)}
-.iblist{display:grid;gap:6px}
-.ib{display:grid;grid-template-columns:3.6em minmax(0,1fr) auto;gap:4px 12px;align-items:center;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);text-align:left;font:inherit;cursor:pointer}
-.ib:hover{border-color:var(--ink)}
-.ib.un{border:2px solid var(--hot);background:var(--card)}
-.ib .ibt{font:700 16px var(--font-num);color:var(--muted)}
-.ib.un .ibt{color:var(--ink)}
-.ib .ibm{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;font-size:15.5px;line-height:1.45}
-.ib .ibk{font-size:13px;font-weight:700;padding:1px 8px;border-radius:999px;background:var(--soft);color:var(--ink)}
-.ib.hot .ibk{background:var(--hot-bg);color:var(--hot)}
-.ib .ibroom{font:700 17px var(--font-num)}
-.ib.un .ibx{font-weight:600}
-.ib small{flex-basis:100%;font-size:13.5px;color:var(--muted)}
-@media(max-width:600px){.ib{grid-template-columns:3.2em minmax(0,1fr)}.ib .ibr{grid-column:2}.ibbar input{flex:1;min-width:7em}}
 
 /* 일반 설정 · 직원·권한 창 */
 .sp{position:fixed;inset:0;z-index:90;overflow-y:auto;background:var(--bg);padding:16px max(16px,3vw) 40px}

@@ -304,7 +304,7 @@ span.room.none.none{font-family:var(--font-ui,inherit)}
 .fsgrid button[type]{border:1px solid var(--hair,var(--line));border-radius:var(--r-card,14px);box-shadow:var(--shadow-1,none)}
 #dlg .fsroom select,#dlg .fsmemo input,#fsRoom,#fsMemo{border-radius:var(--r-ctl,10px)}
 /* 분류 칩 · 받은 것 목록의 숫자 · 시각 · 호수 = 고정폭(예전 좁은 글꼴 → 토큰) */
-button.cat b,.ib .ibt,.ib .ibroom{font-family:var(--font-num,inherit);font-variant-numeric:tabular-nums}
+button.cat b{font-family:var(--font-num,inherit);font-variant-numeric:tabular-nums}
 
 /* ===== 2026-12-17 v3 화면 묶음 5 — 운영 요약(현황판 [운영 요약]) · 통계(모양만, 숫자 · 이름 · 순서 · 누름 · 권한 · 객실 칸 신호등 색 그대로) ===== */
 /* 운영 요약 판 = 카드 14, 상태 한 줄은 왼쪽 굵은 띠 → 연한 면 + 얇은 선(알약 · 색 뜻 그대로) */

@@ -81,6 +81,13 @@ eq(C.rowsToMsgs([{ id: 7, at: "2026-12-18T01:00:00Z", dept: "FO", body: "x", par
 const row = C.dayRow({ summary: "요약", handover: [{ dept: "FM", text: "1405 확인" }], missed: [{ msgId: "8", kind: "defect", room: "1405", why: "w" }, { msgId: "x1", kind: "lost", room: "" }] }, { branch: "SEOCHO", date: "2026-12-18", shift: "night" });
 eq([row.shift, row.summary.includes("[시설] 1405 확인"), row.missed], ["night", true, [{ id: 8, kind: "defect", room: "1405", why: "w" }]], "chat_day 줄");
 
+// 추가 사전(0078 chat_dict)
+const mx = C.mergeExtra(DICT.items, [{ phrase: "삼다수", kind: "deliv", item: "water" }, { phrase: "물바다", kind: "defect" }, { phrase: "오키도키 알겠어용", kind: "chat" }, { phrase: "x", kind: "bad" }]);
+ok(mx.items.find(i => i.id === "water").alias.includes("삼다수"), "추가 사전: 품목 다른 말");
+eq(mx.chat, ["오키도키 알겠어용"], "추가 사전: 인사");
+ok(C.parseRequest("x", { items: mx.items, methods: DICT.methods, hints: mx.hints }).system.includes("하자(defect): 물바다"), "추가 사전: 하자 힌트가 프롬프트에");
+eq([C.skipReason("오키도키 알겠어용!"), C.skipReason("오키도키 알겠어용!", "", mx.chat)], ["", "chat"], "추가 사전: 인사 걸러 내기");
+
 // ③ 두 동 같은 호수
 x = P(ai({ room: "1713", items: [{ id: "water", qty: 1 }] }), "1713 생수", "annex");
 eq(x.rid, "annex-1713", "근무 동으로 고름");

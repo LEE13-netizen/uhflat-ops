@@ -36,12 +36,13 @@
   const normChat = t => s(t, 200).toLowerCase().replace(/[\s.,!?~…·ㅎㅋㅠㅜ^]+/g, " ").trim();
   const CHAT_SET = new Set(CHATTER.map(normChat));
   // 반환: "" = 보냄 / "chat" = 인사 · 짧은 답이라 보내지 않음
-  function skipReason(text, ruleKind) {
+  function skipReason(text, ruleKind, extraChat) {
     const t = s(text, MAX_TEXT);
     if (/(^|[^0-9])[0-9]{3,4}([^0-9]|$)/.test(t) || REQ_WORDS.test(t)) return "";   // 호수 · 요청 낱말이 먼저
     if (ruleKind === "chat") return "chat";
     const n = normChat(t);
-    if (!n || CHAT_SET.has(n) || n.split(" ").every(w => CHAT_SET.has(w))) return "chat";
+    const set = extraChat && extraChat.length ? new Set([...CHAT_SET, ...extraChat.map(normChat)]) : CHAT_SET;
+    if (!n || set.has(n) || n.split(" ").every(w => set.has(w))) return "chat";
     if (n.replace(/\s/g, "").length <= 5 && !/[0-9]/.test(n)) return "chat";
     return "";
   }
@@ -52,6 +53,19 @@
   function withAlias(items, map) {
     if (!map || typeof map !== "object") return items;
     return items.map(i => { const w = Array.isArray(map[i.id]) ? [...new Set(map[i.id].map(plain).filter(Boolean))].slice(0, 20) : []; return w.length ? Object.assign({}, i, { alias: w }) : i; });
+  }
+
+  // 사람이 더한 추가 사전(0078 public.chat_dict: phrase · kind deliv|defect|lost|hand|chat · item) 합치기
+  //   deliv + item → 그 품목의 다른 말 · chat → 인사 목록 · defect/lost/hand → 프롬프트의 "이 지점에서 쓰는 말" 힌트
+  const DICT_KINDS = ["deliv", "defect", "lost", "hand", "chat"];
+  function mergeExtra(items, extra) {
+    const rows = (Array.isArray(extra) ? extra : []).filter(r => r && DICT_KINDS.includes(r.kind) && s(r.phrase, 40)).slice(0, 500);
+    const add = {};
+    rows.filter(r => r.kind === "deliv" && r.item).forEach(r => { (add[r.item] = add[r.item] || []).push(s(r.phrase, 30)); });
+    const out = items.map(i => add[i.id] ? Object.assign({}, i, { alias: [...new Set((i.alias || []).concat(add[i.id]))].slice(0, 30) }) : i);
+    const hints = {};
+    rows.filter(r => ["defect", "lost", "hand"].includes(r.kind)).forEach(r => { (hints[r.kind] = hints[r.kind] || []).push(s(r.phrase, 30)); });
+    return { items: out, chat: rows.filter(r => r.kind === "chat").map(r => s(r.phrase, 40)), hints };
   }
 
   const RULES = `너는 호텔 운영 시스템의 업무 채팅 해석기다. 직원이 쓴 채팅 글 하나를 읽고, 그 글이 아래 중 무엇인지 정해 JSON으로만 답한다(kind는 영어 코드).
@@ -98,11 +112,16 @@
     };
   }
 
+  const hintText = h => {
+    const k = { defect: "하자(defect)", lost: "분실물(lost)", hand: "인수인계(hand)" };
+    const lines = Object.keys(k).filter(x => h && Array.isArray(h[x]) && h[x].length).map(x => "- " + k[x] + ": " + [...new Set(h[x])].slice(0, 40).join(", "));
+    return lines.length ? "\n\n이 지점에서 쓰는 말(사람이 더한 사전):\n" + lines.join("\n") : "";
+  };
   // 반환: { system, user, schema } — index.ts가 messages.create에 그대로 넣는다
   function parseRequest(text, dict) {
     const d = dictText(dict.items, dict.methods);
     return {
-      system: RULES + "\n\n품목 사전(id: 한국어 / 영어):\n" + d.it + "\n\n방법 사전(id: 한국어 / 영어):\n" + d.me,
+      system: RULES + "\n\n품목 사전(id: 한국어 / 영어):\n" + d.it + "\n\n방법 사전(id: 한국어 / 영어):\n" + d.me + hintText(dict.hints),
       user: "<msg>" + fence(text) + "</msg>",
       schema: parseSchema(dict.items, dict.methods),
       maxTokens: 1024
@@ -269,5 +288,5 @@
     return { act, branch: b.branch, msgId, text, to: b.to === "en" ? "en" : "ko", bld: s(b.bld, 30), rule: s(b.rule, 10) };   // rule = 화면 규칙 kind(있으면)
   }
 
-  OPS.ChatAiCore = { rowsToMsgs, dayRow, skipReason, withAlias, KINDS, DAY_KINDS, ARCH, DEPTS, parseRequest, translateRequest, dayRequest, roomIndex, pickRoom, normParse, normTranslate, normDay, readJson, usage, checkBody, fence };
+  OPS.ChatAiCore = { mergeExtra, rowsToMsgs, dayRow, skipReason, withAlias, KINDS, DAY_KINDS, ARCH, DEPTS, parseRequest, translateRequest, dayRequest, roomIndex, pickRoom, normParse, normTranslate, normDay, readJson, usage, checkBody, fence };
 })(typeof window !== "undefined" ? window : globalThis);

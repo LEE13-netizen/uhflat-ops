@@ -57,6 +57,18 @@ async function take(admin: any, branch: string): Promise<{ ok: boolean; mode: st
   return { ok: true, mode: "mem" };
 }
 
+// 사람이 더한 추가 사전(0078 public.chat_dict). 지점마다 5분 기억 — 못 읽으면 기본 사전만
+const dictCache = new Map<string, { at: number; d: any }>();
+async function dictFor(admin: any, branch: string) {
+  const c = dictCache.get(branch);
+  if (c && Date.now() - c.at < 300e3) return c.d;
+  const { data, error } = await admin.from("chat_dict").select("phrase, kind, item").eq("branch_id", branch).is("removed_at", null).limit(500);
+  const m = CORE.mergeExtra(DICT.items, error ? [] : data);
+  const d = { items: m.items, methods: DICT.methods, hints: m.hints, chat: m.chat };
+  dictCache.set(branch, { at: Date.now(), d });
+  return d;
+}
+
 // 객실 목록(호수 → 객실 id). 10분 기억
 let roomCache: { at: number; idx: Record<string, string[]> } | null = null;
 async function rooms(admin: any, user: any): Promise<Record<string, string[]>> {
@@ -198,7 +210,8 @@ async function handle(b: any, admin: any, user: any, viaTrigger: boolean, t0: nu
   // 인사 · 짧은 답은 AI로 보내지 않는다(외국어여도). 트리거 경로의 외국어 인사는 같은 글자의 저장된 번역이 있으면 그것을 씀
   //   처음 보는 외국어 인사는 처음 한 번만 AI로 번역해 저장(대표 결정 300 = 가) — 해석(parse)은 쓰지 않음(인사는 「확인 필요」가 아님)
   let trOnly = false;
-  if (b.act !== "day" && CORE.skipReason(b.text, b.rule) === "chat") {
+  const dict = await dictFor(admin, b.branch);
+  if (b.act !== "day" && CORE.skipReason(b.text, b.rule, dict.chat) === "chat") {
     const foreign = viaTrigger && !/[가-힣]/.test(b.text) && /\p{L}/u.test(b.text);
     const reused = foreign ? await reuseTr(admin, b) : undefined;
     if (!foreign || reused === "ok" || reused === "noid") return json(200, Object.assign({ ok: false, code: "skip" }, reused ? { reused } : {}));
@@ -218,7 +231,7 @@ async function handle(b: any, admin: any, user: any, viaTrigger: boolean, t0: nu
 
   // 요청 만들기
   let r: any, idx: Record<string, string[]> = {};
-  if (b.act === "parse") { idx = await rooms(admin, user); r = CORE.parseRequest(b.text, DICT); }
+  if (b.act === "parse") { idx = await rooms(admin, user); r = CORE.parseRequest(b.text, dict); }
   else if (b.act === "translate") r = CORE.translateRequest(b.text, b.to);
   else {
     idx = await rooms(admin, user);
@@ -265,7 +278,7 @@ async function handle(b: any, admin: any, user: any, viaTrigger: boolean, t0: nu
   const got = CORE.readJson(msg);
   await logCall(admin, b, u, model, !got.err, got.err || null);
   if (got.err) { if (day) await putDay(admin, b, null); return json(200, { ok: false, code: got.err }); }
-  const out = b.act === "parse" ? CORE.normParse(got.val, b.text, { items: DICT.items, methods: DICT.methods, rooms: idx, bld: b.bld })
+  const out = b.act === "parse" ? CORE.normParse(got.val, b.text, { items: dict.items, methods: dict.methods, rooms: idx, bld: b.bld })
     : b.act === "translate" ? CORE.normTranslate(got.val, b.to)
     : CORE.normDay(got.val, r, idx);
   if (day) await putDay(admin, b, out);

@@ -24,3 +24,9 @@
 .fpw.ops .fpgeo .fpc.other{padding:0;min-height:0;display:flex;align-items:center;justify-content:center;border:1px solid transparent;border-radius:4px}
 .fpw.ops .fpgeo .fpc.other .fpn{font-size:11px;font-weight:500;letter-spacing:-.02em;white-space:nowrap}
 .fpw.ops .fpg .fpc.ops .fpn{font-size:16px}
+/* 2026-12-18 대표 화면(Mac Safari, 창 약 1840px): 호수 글자가 칸 한 칸 안에 다 들어가지 않음 — 글자 크기를 칸 너비에서 바로 정함(칸 = 크기 기준 container).
+   4자리 호수 ≈ 2.5em → 글자 = 칸 안쪽 너비의 32%까지(글꼴 · 브라우저가 달라도 칸 안), 넓은 칸은 원래 크기(12 · 11 · 16px) 그대로. cqw를 모르는 옛 브라우저는 위 고정 크기 */
+.fpw.ops .fpc.ops,.fpw.ops .fpgeo .fpc.other{container-type:inline-size}
+.fpw.ops .fpgeo .fpc.ops .fpn{font-size:min(12px,32cqw)}
+.fpw.ops .fpgeo .fpc.other .fpn{font-size:min(11px,32cqw)}
+.fpw.ops .fpg .fpc.ops .fpn{font-size:min(16px,32cqw)}

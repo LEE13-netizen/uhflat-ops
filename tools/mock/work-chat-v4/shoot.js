@@ -22,14 +22,13 @@ const OUT=__dirname+'/',URL='http://localhost:8799/tools/mock/work-chat-v4/mock.
  await p.fill('#ti','1713호 생수 3병');ok(/DLV[\s\S]*1713[\s\S]*생수 3/.test(await p.locator('#pvw').innerText()),'보내기 전 인식 미리보기');
  await p.click('[data-a=send]');
  ok(await p.locator('#link path').count()===1,'연결선(기록 → 배치도 칸)');
- ok(await p.locator('#fc1713 .bg').count()===1&&/DLV/.test(await p.locator('#fc1713').innerText()),'배치도 1713 배지 · DLV 꼬리표');
+ ok(await p.locator('#rc1713 .bg').count()===1&&await p.locator('#rc1713.hasjob').count()===1,'배치도 1713 배지(열린 일 1)');
  await shot('pc-together-dark','.pc',700);await overflow('PC 같이');
  await clr();await mb('theme','day');await shot('pc-together-day','.pc');await mb('theme','dark');
- await mb('layout','b');await shot('pc-layout-b-dark','.pc');await mb('layout','a');
- // 배치도 방 → 기록 거름 + 객실 상세 / 기록 호수 → 배치도 깜빡임
- await p.click('[data-a=floor][data-f="14"]');await p.click('#fc1405');let s=await S();ok(s.roomF==='1405'&&s.drawer&&s.drawer.room==='1405','배치도 1405 → 기록 1405만 + 객실 상세');
+  // 배치도 방 → 기록 거름 + 객실 상세 / 기록 호수 → 배치도 깜빡임
+ await p.click('[data-a=floor][data-f="14"]');await p.click('#rc1405');let s=await S();ok(s.roomF==='1405'&&s.drawer&&s.drawer.room==='1405','배치도 1405 → 기록 1405만 + 객실 상세');
  await close();await p.click('[data-a=roomf]');
- await p.click('[data-a=mode][data-v=plan]');ok(await p.locator('.ec.hasjob').count()>=3,'현황판 크게 = 모든 층 · 할 일 있는 방만 살아 있음');await shot('pc-plan-dark','.pc');await overflow('PC 현황판 크게');
+ await p.click('[data-a=mode][data-v=plan]');ok(await p.locator('.rp .rf').count()>=30&&await p.locator('.rf .cc.hasjob').count()>=3,'현황판 크게 = 운영판과 같은 실제 배치도 · 할 일 있는 방만 살아 있음');await shot('pc-plan-dark','.pc');await overflow('PC 현황판 크게');
  await p.click('[data-a=mode][data-v=both]');
  await p.click('[data-a=floor][data-f="17"]');await p.click('.row .rmc[data-room="1409"] >> nth=0');s=await S();ok(s.mode.pc==='both'&&s.floor['본관']===14,'기록 호수 → 배치도 그 층 · 깜빡임');
  // 하우스맨 완료 → 프론트 ✓
@@ -54,18 +53,20 @@ const OUT=__dirname+'/',URL='http://localhost:8799/tools/mock/work-chat-v4/mock.
  await mb('view','hk');await p.click('.rail [data-t=vault]');const nh=await p.locator('.vt').count();await shot('pc-vault-hk','.pc');
  ok(nf>nh,`데이터 보관소 부서별 칸 프론트 ${nf} · 키핑 ${nh}`);
  await p.click('.vt[data-v=TALK]');const dl=p.waitForEvent('download');await p.click('[data-a=csv]');ok(/work-chat_20261218_mock\.csv/.test((await dl).suggestedFilename()),'업무 대화 CSV');
- await mb('view','fo');await p.click('.rail [data-t=ops]');await clr();await mb('theme','day');await shot('pc-ops-day','.pc');ok(await p.locator('.ec').count()>500,'운영판 = 모든 층');await mb('theme','dark');
- for(const n of ['운영 센터','커뮤니케이션 센터','커맨드 센터']){await mb('name',n);}
- // 휴대폰
+ await mb('view','fo');await p.click('.rail [data-t=ops]');await clr();await mb('theme','day');await shot('pc-ops-day','.pc');ok(await p.locator('.rf .cc').count()>500&&await p.locator('.rf .ow').count()>=30,'운영판 = 실제 배치도 모든 층(바깥 벽 포함)');await mb('theme','dark');await shot('pc-ops-dark','.pc');
+  // 휴대폰
  await p.setViewportSize({width:640,height:960});await mb('dev','phone');await p.click('.tabbar [data-t=center]');await clr();
  await shot('phone-center-dark','.stage');await overflow('휴대폰 센터');console.log('     '+await p.locator('#meas').innerText());
-   await p.click('.ph .hd [data-a=mode][data-v=plan]');ok(await p.locator('.ph .ec').count()>0,'휴대폰 현황판 = 모든 층');
- await p.click('.ph #ec1405');ok(await p.locator('.sheet').count()===1,'휴대폰 방 → 객실 상세');await close();
+   await p.click('.ph .hd [data-a=mode][data-v=plan]');ok(await p.locator('.ph .fr').count()>=30,'휴대폰 현황판 = 층 줄(운영판과 같은 축소판)');
+ if(await p.locator('.ph [data-a=ctrf][data-f="본관14"][aria-expanded=false]').count())await p.click('.ph [data-a=ctrf][data-f="본관14"]');await p.evaluate(()=>document.querySelector('.ph [data-f="본관15"]').scrollIntoView({block:'start'}));await clr();await shot('phone-plan-dark','.ph');await p.click('.ph #rc1405');ok(await p.locator('.sheet').count()===1,'휴대폰 방 → 객실 상세');await close();
  await p.click('.ph .hd [data-a=mode][data-v=chat]');
  await mb('view','maid');ok(await p.locator('.tabbar button').count()===2,'메이드 탭 2개');
  await p.click('.tabbar [data-t=center]');await send('guest left a charger behind');s=await S();const lt=s.tasks.find(t=>t.room==='N1820'&&t.type==='lost');
  ok(lt&&lt.src==='ai'&&lt.guess,'294 AI 해석 분실물 · 1820(추정)');await clr();await shot('phone-maid-ai-dark','.ph');await overflow('메이드 센터');
- await mb('view','fo');await mb('theme','day');await p.click('.tabbar [data-t=ops]');await shot('phone-ops-day','.ph');await mb('theme','dark');await p.click('.tabbar [data-t=center]');
+ await mb('view','fo');await mb('theme','day');await p.click('.tabbar [data-t=ops]');await p.click('[data-a=opsf][data-f="본관16"]');ok(await p.locator('.exp .cc').count()===18,'휴대폰 운영판 층 누름 → 그 층 펼침');
+ const top=f=>p.evaluate(f=>document.querySelector(`[data-f="${f}"]`).scrollIntoView({block:'start'}),f);
+ await top('본관17');await shot('phone-ops-day','.ph');await mb('theme','dark');await top('본관17');await shot('phone-ops-dark','.ph');
+ await p.click('[data-a=opsf][data-f="신관12"]');await top('신관12');await shot('phone-ops-shin-dark','.ph');await p.click('.tabbar [data-t=center]');
  const small=await p.evaluate(()=>[...document.querySelectorAll('.ph button')].filter(e=>!e.closest('.ex,.chips,.rep,.flrs')&&!e.matches('.rmc')).map(e=>[e.className,Math.round(e.getBoundingClientRect().height)]).filter(x=>x[1]<44));
  ok(small.length===0,'휴대폰 단추 44px '+JSON.stringify(small.slice(0,4)));
  ok(errs.length===0,'콘솔 오류 0 '+errs.join('|'));

@@ -79,7 +79,7 @@
       const P = OPS.ChatParse; if (!P) return null;
       const items = OPS.Desk ? OPS.Desk.ITEMS.concat(OPS.Desk.TASKS) : [];
       const a = A();
-      return P.parse(text, { rooms: D.rooms, bld: a && a.homeB || "", items, extra: D.extra });
+      return P.parse(text, { rooms: D.rooms, bld: OPS.chatWorkB ? OPS.chatWorkB() : "", home: a && a.homeB || "", items, extra: D.extra });
     },
 
     // ---- 보내기 ----

@@ -315,6 +315,7 @@
   // 프론트 일반 직원이 근무 동이 아닌 동을 보고 있을 때: 동 고르기 옆에 알리고, 한 번에 돌아가는 단추
   const bAwayNote = () => { const w = bScoped() && !bLocked() ? workB() : ""; return w && bOk(st.rb) && st.rb !== w ? `<span class="bwork away" role="status"><b>${esc(bName(st.rb))}</b> 보는 중 · 근무 동은 ${esc(bName(w))}<button type="button" class="lnk" data-rb="${esc(w)}" data-rbback="1">${esc(bName(w))}으로</button></span>` : ""; };
   function setWorkB(id) { if (!bOk(id)) return; tabMem.set("workB:" + st.role, id); setRb(id, false); }
+  OPS.chatWorkB = () => workB() || "";   // 업무 채팅 해석(web/chat-data.js): 두 동 같은 호수는 근무 동 → 소속 동 → 못 정하면 need bld
   // [web] 2026-12-04 ERR-028: 불출 · 분실물 · 업무 보내기의 동 기본값. 근무 건물이 고정된 직원 = 근무 동, 그 밖 = 지금 보고 있는 동(전체를 보는 중이면 빈칸).
   //       fixB: 한 동만 보는 직원의 근무 동(있으면 동 칸을 숨기고 그 동으로 고정)
   const fixB = () => bLocked() ? workB() : "";

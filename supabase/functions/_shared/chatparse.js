@@ -4,6 +4,8 @@
      { ok:true, src:"rule", kind:"deliv"|"defect"|"lost"|"hand"|"chat"|"none", room:"1713"|"", rid:"main-1713"|"", items:[{id,qty}], item, qty, how, lang, ko:"", en:"", urgent, need? }
      kind chat = 인사 · 짧은 답(대표 지시 2026-12-18 "자유 글 정리" 2) — AI · 「확인 필요」에 보내지 않는다
      need = "room": 품목 · 하자 · 분실물 낱말은 있는데 호수가 없음 → 화면이 "호수를 넣으면 …으로 보냅니다" 한 줄
+     need = "bld": 같은 호수가 본관 · 신관 둘 다 있고 ctx.bld(근무 동) · ctx.home(소속 동)으로 못 정함 → 결과 줄 [본관 | 신관] 1번(rid 빔)
+     need = "check": AI가 확실하지 않음(chat-ai가 씀 — 규칙은 쓰지 않음)
    - 엄격하게 시작(4-4): 호수 + 낱말 + 부정 · 해결 표현 없음일 때만. 한 글에 하나(불출 > 하자 > 분실물). 인수인계는 호수가 없어도 됨(기록을 만들지 않음).
    - 낱말 사전은 아래 DICT 한 곳(원칙 4). 품목 id = OPS.Desk.ITEMS · TASKS id 그대로, 부르는 쪽이 ctx.items로 넘기면 그 이름(ko · en)도 낱말로 씀.
    - 손님 정보: 글을 해석만 하고 저장 · 전송하지 않는다(결과에 원문 없음). */
@@ -88,8 +90,11 @@
     if (rs.length) {
       room = rs[0].no;
       const ids = rs[0].ids;
-      rid = ids.length === 1 ? ids[0] : (ids.find(id => ctx.bld && String(id).split("-")[0] === ctx.bld) || "");
+      // 두 동에 같은 호수: 쓴 사람 근무 동(ctx.bld) → 소속 동(ctx.home) → 못 정하면 need "bld"(결과 줄 [본관 | 신관] 1번, Ops 10기 2026-12-18)
+      const pick = b => b && ids.find(id => String(id).split("-")[0] === b);
+      rid = ids.length === 1 ? ids[0] : (pick(ctx.bld) || pick(ctx.home) || "");
     }
+    const nb = room && !rid ? { need: "bld" } : {};
     // 품목(사전 + 부르는 쪽이 준 품목 이름)
     const names = {};
     Object.keys(DICT.items).forEach(id => { names[id] = DICT.items[id].slice(); });
@@ -125,10 +130,10 @@
     if (neg) return out;
     if (items.length && !isDefect) {
       if (!room) return Object.assign(out, { need: "room" });
-      return Object.assign(out, { kind: "deliv", room, rid, items: items.slice(0, 10), item: items[0].id, qty: items[0].qty, how });
+      return Object.assign(out, { kind: "deliv", room, rid, items: items.slice(0, 10), item: items[0].id, qty: items[0].qty, how }, nb);
     }
-    if (isDefect) return room ? Object.assign(out, { kind: "defect", room, rid }) : Object.assign(out, { need: "room" });
-    if (isLost) return room ? Object.assign(out, { kind: "lost", room, rid }) : Object.assign(out, { need: "room" });
+    if (isDefect) return room ? Object.assign(out, { kind: "defect", room, rid }, nb) : Object.assign(out, { need: "room" });
+    if (isLost) return room ? Object.assign(out, { kind: "lost", room, rid }, nb) : Object.assign(out, { need: "room" });
     if (isHand) return Object.assign(out, { kind: "hand", room, rid });
     return out;
   }

@@ -341,6 +341,13 @@ button.cat b,.ib .ibt,.ib .ibroom{font-family:var(--font-num,inherit);font-varia
 .ctl-en.ctl-en{font-family:var(--font-ui,inherit)}
 .snapsp i{border-radius:0}
 
+/* ===== 2026-12-18 대표 지적 "운영요약 본관카드 숫자 짤린다" — 숫자 칸(.bb-n) 넘침 고침(모양 · 숫자 · 누름 그대로) =====
+   원인: 숫자 줄이 한 줄 고정(white-space:nowrap)이라, 휴대폰 360px 세 칸 나눔에서 "104 / 95"처럼 세 자리 숫자가 되면 칸(약 105px)보다 길어 오른쪽이 칸 밖으로 나감.
+   고침: 큰 숫자는 한 줄 그대로, 뒤의 작은 "/ 95"는 자리가 모자랄 때만 다음 줄로. 칸 안에서 줄이 넘치지 않게 min-width:0 · 글자 넘침 막음 */
+.bb-n.bb-n{min-width:0;overflow:hidden}
+.bb-n.bb-n b{white-space:normal;max-width:100%;overflow-wrap:normal;word-break:keep-all}
+.bb-n.bb-n b small{display:inline-block;white-space:nowrap}
+
 /* ===== 2026-12-18 v3 화면 묶음 6 — 월정산 · 특이사항(모양만, 숫자 · 이름 · 순서 · 누름 · 권한 그대로) ===== */
 /* 예약표 특이사항 줄: 왼쪽 3px 색 띠 → 없앰(줄 앞 「확인 · 고칠 것 · 참고」 꼬리표가 같은 색 · 글자로 이미 말함), 얇은 구분선만 */
 .sl-notes li.sl-notes li,.sl-notes li{border-left:0;padding-left:0;border-bottom-color:var(--hair,var(--soft))}

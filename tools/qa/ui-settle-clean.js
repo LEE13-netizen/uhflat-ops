@@ -8,7 +8,7 @@ const { open, chromium } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
 const BASE = 'http://127.0.0.1:8765/';
 const W = process.env.S || '.';
-const libs = ctx => ctx.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/xlsx\//, r => { const f = W + '/node_modules/xlsx/dist/xlsx.full.min.js'; return fs.existsSync(f) ? r.fulfill({ path: f, contentType: 'application/javascript' }) : r.continue(); });
+const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f = W + '/node_modules/xlsx/dist/xlsx.full.min.js'; return fs.existsSync(f) ? r.fulfill({ path: f, contentType: 'application/javascript' }) : r.continue(); });
 // 가짜 청소표(na/ 화면 안의 XLSX로 만든다)
 function makeBook(day) {
   const d = new Date(2026, 11, day), md = '12' + String(day).padStart(2, '0');
@@ -74,7 +74,7 @@ function makeBook(day) {
 
   // ---- 새 화면 ----
   const c2 = await b.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul', permissions: ['clipboard-read', 'clipboard-write'] });
-  await libs(c2); await c2.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net/, r => r.abort());
+  await libs(c2); await c2.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net\/npm\/@supabase/, r => r.abort());
   const pg = await c2.newPage(); const log2 = [];
   pg.on('pageerror', e => log2.push('pageerror: ' + e.message.slice(0, 200)));
   pg.on('dialog', d => { log2.push('dialog: ' + d.message()); d.dismiss(); });
@@ -189,7 +189,7 @@ function makeBook(day) {
   // ---- 개인정보 칸(2026-12-07 Ops): 실제 청소표처럼 도어락 비밀번호 · 손님 연락처 칸과 메모 속 전화번호를 넣은 가짜 청소표 ----
   const SECRET = ['4821#', '7731*', '010-5555-1234', '01055551234', '010-7777-8888', '010-3333-4444', 'kakao_guest77'];
   const c3 = await b.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
-  await libs(c3); await c3.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net/, r => r.abort());
+  await libs(c3); await c3.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net\/npm\/@supabase/, r => r.abort());
   const p4 = await c3.newPage(); const clog = [];
   p4.on('console', m => clog.push(m.text())); p4.on('pageerror', e => clog.push('pageerror: ' + e.message));
   await p4.goto(BASE + 'settle/clean.html?grade=detail'); await pN.waitForTimeout(800);
@@ -228,7 +228,7 @@ function makeBook(day) {
   rec('개인정보 칸을 버려도 셈은 그대로(1201 객실청소 · 1203 재실 시간+추가 = 정비 인정)', /1201:청소:count/.test(pii.kept.d) && /1203:재실:count/.test(pii.kept.d), pii.kept.d);
   // ---- OPS 자동(기본): 가짜 OPS 완료 기록(개인정보 없음)으로 자동 계산 = 손 계산 · 단가 바뀐 날 경계 · 기록 없는 날 = 확인 필요 ----
   const c5 = await b.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
-  await libs(c5); await c5.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net/, r => r.abort());
+  await libs(c5); await c5.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net\/npm\/@supabase/, r => r.abort());
   const p5 = await c5.newPage(); const log5 = []; p5.on('pageerror', e => log5.push(e.message));
   await p5.goto(BASE + 'settle/clean.html?grade=detail'); await p5.waitForTimeout(600);
   const ym = await p5.evaluate(() => { const t = new Date(Date.now() + 9 * 3600e3); t.setUTCDate(1); t.setUTCMonth(t.getUTCMonth() - 1); return t.toISOString().slice(0, 7); });   // 지난달(모든 날이 지난 날)

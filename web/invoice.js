@@ -234,9 +234,10 @@
       body>*:not(#invPrint){display:none!important}#invPrint{display:block!important}@page{size:A4;margin:12.7mm 6mm 12.7mm 10.8mm}}`;
   // [web] 2026-12-17 [PDF 저장] = 이 기기 안에서 양식을 그림으로 그려 PDF 파일 1개로 내려받음(인쇄 창 없이 1번). 서버 · 외부로 손님 값을 보내지 않음.
   //   도구 = html2canvas 1.4.1 · jsPDF 2.5.1(cdnjs, 판 고정 — 엑셀 도구와 같은 방식). 못 불러오면 [인쇄]로 대신(인쇄 창 → PDF로 저장).
-  const PDF_LIB = [["html2canvas", "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"], ["jspdf", "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"]];
+  //   (보안 점검 C1, 2026-12-18) 주소 = npm 원본 그대로 주는 jsDelivr + 무결성 확인(SRI). 해시는 tools/qa/sri-test.js가 맞춰 봄
+  const PDF_LIB = [["html2canvas", "https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js", "sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H"], ["jspdf", "https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js", "sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk"]];
   function libs() {
-    return Promise.all(PDF_LIB.map(([g, u]) => G[g] ? null : new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = u; sc.onload = ok; sc.onerror = () => no(new Error("lib")); document.head.appendChild(sc); })));
+    return Promise.all(PDF_LIB.map(([g, u, sri]) => G[g] ? null : new Promise((ok, no) => { const sc = document.createElement("script"); sc.integrity = sri; sc.crossOrigin = "anonymous"; sc.src = u; sc.onload = ok; sc.onerror = () => no(new Error("lib")); document.head.appendChild(sc); })));
   }
   const IO = {
     print() {

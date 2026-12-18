@@ -86,7 +86,7 @@ async function newPage(browser, role) {
   // 바깥 주소(구글 · 글꼴 · CDN 등)는 나가지 않고 기록만
   await page.route(u => !String(u).startsWith('http://127.0.0.1'), route => {
     // 엑셀 도구(xlsx · jszip)는 ui-common의 localLibs가 점검 폴더 사본으로 준다 — 그쪽으로 넘김
-    if (/cdnjs\.cloudflare\.com\/ajax\/libs\/(xlsx|jszip)\//.test(route.request().url())) return route.fallback();
+    if (/cdn\.jsdelivr\.net\/npm\/(xlsx|jszip)@/.test(route.request().url())) return route.fallback();
     ev.ext.push('net:' + route.request().url().replace(/^https?:\/\//, '').slice(0, 60)); return route.abort(); });
   return { ctx, page, ev };
 }
@@ -317,7 +317,7 @@ async function v3Extra(browser, all) {
       await ctx.addInitScript(t => { try { localStorage.setItem('opsFrameUi:theme', t); } catch (e) {} }, THEME);
       await localLibs(ctx);
       const page = await ctx.newPage();
-      await page.route(x => !String(x).startsWith('http://127.0.0.1'), r => /cdnjs\.cloudflare\.com\/ajax\/libs\/(xlsx|jszip)\//.test(r.request().url()) ? r.fallback() : r.abort());
+      await page.route(x => !String(x).startsWith('http://127.0.0.1'), r => /cdn\.jsdelivr\.net\/npm\/(xlsx|jszip)@/.test(r.request().url()) ? r.fallback() : r.abort());
       await page.goto(BASE.replace('local.html', '') + u).catch(() => {}); await page.waitForTimeout(1200);
       res.v3.push(Object.assign({ screen: nm + (mobile ? ' (휴대폰)' : ' (PC)') }, await V3.audit(page, null)));
       await ctx.close();

@@ -119,7 +119,7 @@ async function fakeZip() {
   {
     const mctx = await b.newContext({ viewport: { width: 360, height: 780 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
     await mctx.addInitScript(x => { try { ['FO','HK','FM','MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); localStorage.getItem('opsFrameUi:bmode') || localStorage.setItem('opsFrameUi:bmode', 'grid'); if (!localStorage.getItem('opsFrame:v1:property')) for (const c in x) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(x[c])); } catch (e) {} }, JSON.parse(fs.readFileSync(S + '/data/seed.json', 'utf8')));
-    await mctx.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/jszip\//, r => r.fulfill({ path: S + '/node_modules/jszip/dist/jszip.min.js', contentType: 'application/javascript' }));
+    await mctx.route(/cdn\.jsdelivr\.net\/npm\/jszip@/, r => r.fulfill({ path: S + '/node_modules/jszip/dist/jszip.min.js', contentType: 'application/javascript' }));
     const P = await open(b, { role: 'mg', time: '2026-12-09T10:00:00+09:00', keep: mctx });
     await P.page.waitForTimeout(500);
     await go(P.page, 'tpl');

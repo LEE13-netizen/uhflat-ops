@@ -9,9 +9,9 @@
   //   시험판(로컬 주소)에서만 ?hkopen=1 로 미리 열어 볼 수 있다(화면 시험용 — 운영 주소에서는 무시)
   const HK_OPEN = false || (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && new URLSearchParams(location.search).get("hkopen") === "1");
   "use strict";
-  const LIB = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js";
+  const LIB = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js", LIB_SRI = "sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o";   // OPS index.html과 같은 판 · 무결성 확인(보안 점검 C1)
   const isLocalHost = () => /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
-  const loadLib = () => new Promise((ok, no) => { const s = document.createElement("script"); s.src = LIB; s.onload = ok; s.onerror = no; document.head.appendChild(s); setTimeout(no, 15000); });
+  const loadLib = () => new Promise((ok, no) => { const s = document.createElement("script"); s.integrity = LIB_SRI; s.crossOrigin = "anonymous"; s.src = LIB; s.onload = ok; s.onerror = no; document.head.appendChild(s); setTimeout(no, 15000); });
   const hex = buf => Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
   async function sha256(bytes) {
     if (G.crypto && G.crypto.subtle) return hex(await G.crypto.subtle.digest("SHA-256", bytes));

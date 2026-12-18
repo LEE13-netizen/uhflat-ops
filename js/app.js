@@ -6500,7 +6500,7 @@
     const t = OPS.ymd(Date.now()); if (st.dutyDay === t) return; st.dutyDay = t;
     dutyOff.forEach(f => { try { f(); } catch (e) {} }); st.dutyBy = {};
     const y = OPS.ymd(Date.now() - 864e5);
-    dutyOff = [y, t].map(d => Store.watchWhere(COL_DUTY, "date", d, list => { st.dutyBy[d] = list; soon(); }, () => {}));
+    dutyOff = [y, t].map(d => Store.watchWhere(COL_DUTY, "date", d, list => { st.dutyBy[d] = OPS.liveDocs(list); soon(); }, () => {}));
   }
   setInterval(() => { if (st.store) dutyWatch(); }, 60000);
   function dutyCounts() {
@@ -6683,7 +6683,7 @@
   // ---------- [web] 운영 기록: 몇 명이 근무했을 때 정비가 몇 시에 얼마나 끝났는지 + 고객 요청 처리 시간 ----------
   // 지난 날짜의 청소 기록·근무 기록은 그날 것만 한 번 받아 둔다(전체를 받지 않는다)
   function loadDay(col, date) {
-    return new Promise(res => { let off = null, done = false; const fin = list => { if (done) return; done = true; res(list || []); setTimeout(() => { try { off && off(); } catch (e) {} }, 0); };
+    return new Promise(res => { let off = null, done = false; const fin = list => { if (done) return; done = true; res(OPS.liveDocs(list || [])); setTimeout(() => { try { off && off(); } catch (e) {} }, 0); };
       off = Store.watchWhere(col, "date", date, fin, () => fin([])); setTimeout(() => fin([]), 15000); });
   }
   const median = a => { if (!a.length) return null; const b = a.slice().sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : Math.round((b[m - 1] + b[m]) / 2); };
@@ -6729,9 +6729,9 @@
   function loadDayStrict(col, date, label) {
     const why = e => new Error(`${label}을 불러오지 못했습니다(${(e && e.message) || e})`);
     const timeout = new Promise((r, rej) => setTimeout(() => rej(new Error(`${label}을 ${SNAP_WAIT / 1000}초 안에 다 받지 못했습니다`)), SNAP_WAIT));
-    if (Store.listWhere) return Promise.race([Store.listWhere(col, "date", date).catch(e => { throw why(e); }), timeout]);
+    if (Store.listWhere) return Promise.race([Store.listWhere(col, "date", date).then(OPS.liveDocs).catch(e => { throw why(e); }), timeout]);
     return Promise.race([timeout, new Promise((res, rej) => { let off = null, done = false; const end = (f, v) => { if (done) return; done = true; f(v); setTimeout(() => { try { off && off(); } catch (e) {} }, 0); };
-      off = Store.watchWhere(col, "date", date, list => end(res, list), e => end(rej, why(e))); setTimeout(() => end(rej, new Error("시간 초과")), SNAP_WAIT); })]);
+      off = Store.watchWhere(col, "date", date, list => end(res, OPS.liveDocs(list)), e => end(rej, why(e))); setTimeout(() => end(rej, new Error("시간 초과")), SNAP_WAIT); })]);
   }
   async function snapBuild(date, kind) {
     const [svc, duty] = await Promise.all([loadDayStrict(COL.roomSvc, date, "청소 기록"), loadDayStrict(COL_DUTY, date, "근무 기록")]);
@@ -9611,11 +9611,11 @@
       ? "기록은 이 페이지의 공유 DB에 저장됩니다. 1인 시험판이며 역할은 화면 위에서 바꿉니다. 실제 투숙객 정보는 넣지 마십시오."
       : "공유 DB에 연결되지 않아 이 브라우저에만 저장됩니다. 다른 기기에서는 보이지 않습니다.";
     const err = e => flash("실시간 동기화 오류: " + (e && e.message || e));
-    Store.watch(COL_SNAP, list => { st.snaps = list; st.snapReady = true; snapTick(); if (st.tab === "ctl" || st.tab === "dash") soon(); }, err);   // [web] 3단계-1 하루 마감 스냅샷
+    Store.watch(COL_SNAP, list => { st.snaps = OPS.liveDocs(list); st.snapReady = true; snapTick(); if (st.tab === "ctl" || st.tab === "dash") soon(); }, err);   // [web] 3단계-1 하루 마감 스냅샷
     Store.watch(COL_OOO, list => { const o = {}; list.forEach(x => { if (x.roomId || x.id) o[x.roomId || x.id] = x; }); st.ooo = o; soon(); }, err);   // [web] 3단계-4 판매 중지
     Store.watch(COL.tasks, list => { st.tasks = list; try { incomingCheck(list); } catch (e) {} soon(); }, err);
     setTimeout(() => { phPurge(); }, 4000);   // [web] 2026-12-07 고장 신고 사진: 1년 지난 파일 지우기(기기마다 하루 1번, 화면을 막지 않음)
-    Store.watch(COL.events, list => { st.events = list; st.eventsErr = false; if (st.tab === "log" || st.openId || st.tasks.some(t => t.status === "보류" || (t.toDept === "FM" && Core.isOpen(t)))) soon(); }, e => { st.eventsErr = true; err(e); });   // [web] 2026-12-07 보류 예정일은 이력에서 읽는다
+    Store.watch(COL.events, list => { st.events = OPS.liveDocs(list); st.eventsErr = false; if (st.tab === "log" || st.openId || st.tasks.some(t => t.status === "보류" || (t.toDept === "FM" && Core.isOpen(t)))) soon(); }, e => { st.eventsErr = true; err(e); });   // [web] 2026-12-07 보류 예정일은 이력에서 읽는다
     Store.watch(COL.settings, list => { applySettings(list.find(x => x.id === "main")); soon(); }, err);
     Store.watch(COL.manualStays, list => { st.manual = list; soon(); }, err);
     Store.watch(COL.stayIndex, list => { st.stayIdx = list.find(x => x.id === "main") || null; if (st.openRoomId && $("dlg").open) openRoom(st.openRoomId, true); }, err);
@@ -9624,9 +9624,9 @@
     Store.watch(COL.deliveries, list => { try { incomingDeliv(list); } catch (e) {} st.delivAll = list; dayFilter(); if (st.tab === "work" || st.tab === "rooms" || st.tab === "board" || st.tab === "dash" || st.tab === "ctl") soon(); }, err);
     Store.watch(COL.linenCfg, list => { st.lnCfg = (list || []).find(x => x.id === LN_DOC) || null; st.inspCfg = (list || []).find(x => x.id === "insp") || null; if (st.tab === "desk" || st.tab === "svc" || fieldSimple()) soon(); }, () => {});   // [web] 2026-12-07 린넨 기준표(없어도 화면은 그대로 — 자동 기록만 안 됨)
     Store.watch(COL.stock, list => { st.stockAll = list; dayFilter(); if (st.tab === "desk" || st.tab === "svc") soon(); }, err);
-    Store.watch(COL_HO, list => { st.handoffs = list; if (st.tab === "work" || st.tab === "shift") soon(); }, err);
+    Store.watch(COL_HO, list => { st.handoffs = OPS.liveDocs(list); if (st.tab === "work" || st.tab === "shift") soon(); }, err);
     dutyWatch(); loadRoster();   // [web] 근무 인원
-    Store.watch(COL_HV, list => { st.handovers = list; if (st.tab === "work" || st.tab === "shift") soon(); }, err);   // [web] 근무 마감·인수인계   // [web] 인수 확인 기록
+    Store.watch(COL_HV, list => { st.handovers = OPS.liveDocs(list); if (st.tab === "work" || st.tab === "shift") soon(); }, err);   // [web] 근무 마감·인수인계   // [web] 인수 확인 기록
     setInterval(() => {
       const t = OPS.ymd(Date.now());
       if (t !== st.today) { const old = st.today; st.today = t; if (st.rdate === old) st.rdate = t; dayFilter(); render(); }

@@ -67,13 +67,15 @@ function apply(cl, id, data, mode, expect) {
 // 엔진의 await는 서버 응답(왕복)을 기다린다: 보내기 지연 후 서버 반영, 결과가 돌아올 때 끝난다
 const rtt = c => logn(150 * c.net, 1000 * c.net);
 function send(c, fn) { return new Promise(res => { const d = rtt(c); push(NOW + d, () => { const r = fn(); push(NOW + d * 0.6, () => res(r)); }); }); }
+// 이 기기 사본에 이력 덧붙이기 = 실제 저장 창구(web/store-supabase.js addLog)와 같게: 실시간 알림이 응답보다 먼저 와서 이미 사본에 있는 줄은 다시 붙이지 않는다
+const addLog = (add, old) => { const have = new Set((old || []).slice(0, add.length + 5).map(x => JSON.stringify(x))); return add.filter(x => !have.has(JSON.stringify(x))).concat(old || []).slice(0, 20); };
 ctx.OPS.Store = {
   async add(cl, data) { const c = CURc(), id = "s" + (++idn); cget(c, cl).set(id, Object.assign({ id }, data)); await send(c, () => apply(cl, id, Object.assign({ id }, data), "set")); return id; },
   async set(cl, id, data) { const c = CURc(); cget(c, cl).set(id, Object.assign({ id }, data)); await send(c, () => apply(cl, id, Object.assign({ id }, data), "set")); },
   async update(cl, id, patch) { const c = CURc(); const cur = cget(c, cl).get(id); if (cur) cget(c, cl).set(id, Object.assign({}, cur, patch)); await send(c, () => apply(cl, id, patch, "update")); },
-  get merge() { return async (cl, id, patch) => { const c = CURc(); const cur = cget(c, cl).get(id) || { id }; const p = Object.assign({}, patch); if (Array.isArray(p.log)) p.log = p.log.concat(cur.log || []).slice(0, 20); cget(c, cl).set(id, Object.assign({}, cur, p)); await send(c, () => apply(cl, id, patch, "merge")); }; },
+  get merge() { return async (cl, id, patch) => { const c = CURc(); const cur = cget(c, cl).get(id) || { id }; const p = Object.assign({}, patch); if (Array.isArray(p.log)) p.log = addLog(p.log, cur.log); cget(c, cl).set(id, Object.assign({}, cur, p)); await send(c, () => apply(cl, id, patch, "merge")); }; },
   get addOnce() { return NOFIX ? undefined : async (cl, id, data) => { const c = CURc(); const ok = await send(c, () => apply(cl, id, Object.assign({ id }, data), "insert")); if (ok) cget(c, cl).set(id, Object.assign({ id }, data)); return ok; }; },
-  get mergeIf() { return NOFIX ? undefined : async (cl, id, patch, expect) => { const c = CURc(); const ok = await send(c, () => apply(cl, id, patch, "mergeIf", expect)); if (ok) { const cur = cget(c, cl).get(id) || { id }; const p = Object.assign({}, patch); if (Array.isArray(p.log)) p.log = p.log.concat(cur.log || []).slice(0, 20); cget(c, cl).set(id, Object.assign({}, cur, p)); } return ok; }; }
+  get mergeIf() { return NOFIX ? undefined : async (cl, id, patch, expect) => { const c = CURc(); const ok = await send(c, () => apply(cl, id, patch, "mergeIf", expect)); if (ok) { const cur = cget(c, cl).get(id) || { id }; const p = Object.assign({}, patch); if (Array.isArray(p.log)) p.log = addLog(p.log, cur.log); cget(c, cl).set(id, Object.assign({}, cur, p)); } return ok; }; }
 };
 // 모든 기기가 서버 상태를 다 받은 상태에서 시작(= 화면이 최신)
 function syncAll() { clients.forEach(c => Object.keys(server).forEach(cl => { const m = cget(c, cl); server[cl].forEach((v, k) => m.set(k, clone(v))); })); }

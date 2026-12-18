@@ -196,25 +196,28 @@ async function handle(b: any, admin: any, user: any, viaTrigger: boolean, t0: nu
 
   const rawKey = env("ANTHROPIC_API_KEY"), key = rawKey.trim();   // 붙여 넣다 들어간 줄바꿈 · 빈칸 제거
   if (!key) { if (b.act === "day") await putDay(admin, b, null); return json(200, { ok: false, code: "off" }); }
+  // 객실 목록은 호출 수 확인과 나란히 읽는다(처음 뜰 때 5초 예산을 아끼려고)
+  const roomsP = b.act === "translate" ? Promise.resolve({}) : rooms(admin, user);
   // 호출 수 확인(하루 지점 상한 · 사람당 분/시간): 글쓴이 = 로그인 직원, 트리거면 그 글의 uid, day는 없음
   const who = b.act === "day" ? null : (uid || (viaTrigger ? await msgUid(admin, b) : null));
   const lim = await take(admin, b, who);
   if (!lim.ok) { if (b.act === "day") await putDay(admin, b, null); return json(200, { ok: false, code: lim.code }); }
   // 요청 만들기
   let r: any, idx: Record<string, string[]> = {};
-  if (b.act === "parse") { idx = await rooms(admin, user); r = CORE.parseRequest(b.text, dict); }
+  if (b.act === "parse") { idx = await roomsP; r = CORE.parseRequest(b.text, dict); }
   else if (b.act === "translate") r = CORE.translateRequest(b.text, b.to);
   else {
-    idx = await rooms(admin, user);
+    idx = await roomsP;
     let msgs = b.msgs;
     if (!msgs) {   // 0078 pg_cron 모양: 그 근무 시간의 사람 글을 읽음(트리거 · service_role만)
       const { data: rows, error: re } = await admin.from("chat_msgs").select("id, at, dept, body, parse").eq("branch_id", b.branch).eq("kind", "user")
         .is("deleted_at", null).gte("at", b.from).lt("at", b.to).order("id").limit(600);
-      if (re) { await putDay(admin, b, null); return json(200, { ok: false, code: "dberr" }); }
+      if (re) { await done(admin, lim.id, { tin: 0, tout: 0 }, MODEL(), false, "dberr"); await putDay(admin, b, null); return json(200, { ok: false, code: "dberr" }); }
       msgs = CORE.rowsToMsgs(rows);
     }
     r = CORE.dayRequest(msgs, b.date);
-    if (!r.n) {   // 인사뿐이거나 글 없음 — AI 부르지 않음
+    if (!r.n) {   // 인사뿐이거나 글 없음 — AI 부르지 않음(받아 둔 호출 줄은 "안 부름"으로 닫음)
+      await done(admin, lim.id, { tin: 0, tout: 0 }, MODEL(), true, "empty");
       if (b.shift) await putDay(admin, b, { summary: "", missed: [], handover: [] });
       return json(200, { ok: true, src: "ai", summary: "", handover: [], missed: [], arch: [], n: 0 });
     }
@@ -222,7 +225,7 @@ async function handle(b: any, admin: any, user: any, viaTrigger: boolean, t0: nu
 
   const day = b.act === "day", model = MODEL();
   const left = day ? DAY_MS : LIVE_MS - (Date.now() - t0);
-  if (left < 500) return json(200, { ok: false, code: "timeout" });
+  if (left < 500) { await done(admin, lim.id, { tin: 0, tout: 0 }, model, false, "timeout"); return json(200, { ok: false, code: "timeout" }); }   // 받아 둔 호출 줄을 닫음
   const client = new Anthropic({ apiKey: key, maxRetries: day ? 1 : 0, timeout: left });
   let msg: any;
   try {

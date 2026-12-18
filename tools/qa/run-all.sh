@@ -89,6 +89,9 @@ node "$QA/settle-db-recon-test.js" "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FA
 say "4-4. 정산 연동(결정 270): 구글 안 경로(Settle.gs) = 파일 올리기(엔진 입력 8가지 · 같은 가짜 예약표)"
 python3 "$QA/sales-fixture.py" "$W/stfx" >/dev/null 2>&1 || { echo "[FAIL] 가짜 예약표를 만들지 못함"; FAIL=1; }
 node "$QA/gsheet-settle-test.js" "$ROOT" "$W/node_modules/xlsx" "$W/stfx/예약표_시험.xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
+say "4-5. 정산 연동(결정 270 · 272): 예약표 파일 대신 구글이 보낸 정산 줄로 일일 · 월 대조 = 파일 올리기(가짜 예약표 + 플랫폼 5종) · 묶음에 손님 값 없음 · 서버 검사"
+python3 "$QA/settle-sync-fixture.py" "$W/ssfx" >/dev/null 2>&1 || { echo "[FAIL] 가짜 자료를 만들지 못함"; FAIL=1; }
+node "$QA/settle-sync-test.js" "$ROOT" "$W/node_modules/xlsx" "$W/ssfx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
 T_BASE=$((SECONDS-T_BASE))
 fi
 UI_MINE=$(printf '%s\n' "$MINE" | grep -x 'ui-.*')

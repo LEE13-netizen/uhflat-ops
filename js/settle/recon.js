@@ -4594,5 +4594,5 @@ G.OPS = G.OPS || {}; G.OPS.Settle = G.OPS.Settle || {}; G.OPS.Settle.recon = { e
   loadSheet: (bytes, name) => __loadSheet(bytes, name, __readSheet),
   addPlatform: (bytes, name) => __addPlatform(bytes, name, __readPlatform),
   clearPlatforms: () => { platformFilesData = []; },
-  state: () => ({ sheetRows, sheetCells, sheetDates, sheetSpans, sheetBook, sheetBooks, occupancyRows, miscFeeRows, platformFilesData, sheetCacheSchemaStale }) };
+  state: () => ({ sheetRows, sheetCells, sheetDates, sheetSpans, sheetBook, sheetBooks, sheetNights, occupancyRows, miscFeeRows, platformFilesData, sheetCacheSchemaStale }) };
 })(typeof window !== "undefined" ? window : globalThis);

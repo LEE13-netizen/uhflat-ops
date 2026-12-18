@@ -271,6 +271,7 @@
     if (window.OPS_AUDITLOG) setTimeout(() => window.OPS_AUDITLOG.mount(), 600);   // 감사 로그(OWNER · 부서장 — 0052, 서버 0039가 있을 때만)
     if (window.OPS_HEADER) setTimeout(() => window.OPS_HEADER.mount(), 0);
     if (window.OPS_PRESENCE) setTimeout(() => window.OPS_PRESENCE.mount(), 300);   // 지금 접속 중(옆 메뉴)
+    if (window.OPS_CHAT) setTimeout(() => window.OPS_CHAT.mount(), 400);   // 2026-12-18 업무 채팅(결정 289 ~ 294, DB 규칙 0074가 있을 때만 단추가 보임)
   }
   function addHeader() {
     const me = document.querySelector(".me");

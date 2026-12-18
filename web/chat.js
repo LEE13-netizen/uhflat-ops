@@ -1,0 +1,343 @@
+/* [web] 2026-12-18 업무 채팅 — 지점마다 전체 방 하나(대표 결정 289 · 291 · 292 · 293 · 294, 설계 docs/업무채팅-웹푸시-설계메모.md)
+   - 서버 = DB 규칙 0074(chat_msgs · chat_reads · chat_send · chat_read · chat_delete). 0074 전이면 단추를 보이지 않는다(빈 화면 금지).
+   - 들어가는 곳: 머리줄 [업무 대화] 단추(안 읽은 수) · 키핑 · 시설 단순 화면은 오른쪽 아래 둥근 단추. 주소 ?chat=<글 번호>로 열면 그 글로(푸시 누름).
+   - 보내기: 고르는 것 없이 쓰고 [보내기] 1번. 호수 · 동 · 부른 부서는 서버가 붙인다. 같은 보내기 번호(client_id)는 서버가 1줄로 → 연타 · 다시 보내기 안전.
+   - 공용 PIN 계정 = 읽기만(서버도 거절). 지우기 = 본인 5분 안 · 부서장 · OWNER(서버가 다시 판정).
+   - 거르기 칩: 전체 · 내 동 · 내 부서 · 나(+ 해석 칸이 생기면 하자 · 분실물 · 인수인계). 처음 고른 칩 = 키핑 · 시설 [내 동], 그 밖 [전체](설계 13장 C). 고른 칩은 이 기기에 기억.
+   - 글 본문은 영문 화면 사전으로 바꾸지 않는다(data-noi18n). 손님 정보는 시스템이 덧붙이지 않는다. 입력 칸 아래 "손님 연락처 · 카드 정보는 올리지 마세요". */
+(function (G) {
+  const OPS = G.OPS = G.OPS || {};
+  const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const pad = x => String(x).padStart(2, "0");
+  const kst = iso => new Date(new Date(iso).getTime() + 9 * 3600e3);
+  const hm = iso => { const t = kst(iso); return pad(t.getUTCHours()) + ":" + pad(t.getUTCMinutes()); };
+  const dayKey = iso => kst(iso).toISOString().slice(0, 10);
+  const WD = ["일", "월", "화", "수", "목", "금", "토"];
+  const dayName = k => { const t = new Date(k + "T00:00:00Z"); return `${t.getUTCMonth() + 1}월 ${t.getUTCDate()}일(${WD[t.getUTCDay()]})`; };
+  const DN = { FO: "프론트", HK: "키핑", FM: "시설", MG: "관리" };
+  const BN = { main: "본관", annex: "신관", common: "공통" };
+  const COLS = "id,at,uid,name,dept,kind,body,lang,tr,rooms,bld,mention_uids,mention_depts,parse,parse_src,ref_col,ref_id,photos,deleted_at,deleted_by";
+  const PAGE = 80, DEL_MS = 5 * 60e3;
+  const CHIPS = [["all", "전체"], ["bld", "내 동"], ["dept", "내 부서"], ["me", "나"], ["defect", "하자"], ["lost", "분실물"], ["hand", "인수인계"]];
+  const KEY_CHIP = "ops.chat.chip";
+  const ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12.5a7.5 7.5 0 0 1-11.1 6.6L4 20.5l1.4-4.6A7.5 7.5 0 1 1 20 12.5z"/></svg>';
+  const SEND = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>';
+
+  const S = {
+    on: false, ready: false, off: false, msgs: new Map(), order: [], minId: null, maxId: 0, more: true,
+    lastRead: 0, readSent: 0, unread: 0, chip: null, open: false, pending: new Map(), people: [], mentions: new Set(),
+    ch: null, focus: null, msg: "", busyOld: false, sel: null
+  };
+  const A = () => OPS.Auth || null;
+  const me = () => (A() && A().uid) || "";
+  const personal = () => !!(A() && A().kind === "personal");
+  const myDept = () => { const a = A(); return a ? (a.owner ? "MG" : a.dept) : ""; };
+  const myB = () => { const a = A(); return a && a.dept === "HK" && a.homeB ? a.homeB : ""; };
+  const canDelAny = () => { const a = A(); return !!(a && a.kind === "personal" && (a.owner || a.head)); };
+  const $ = id => document.getElementById(id);
+  const missing = e => e && (e.code === "PGRST205" || e.code === "PGRST202" || e.code === "42P01" || e.code === "42883" || /Could not find the (table|function)|does not exist/.test(e.message || ""));
+  const errText = e => e && e.message && /[가-힣]/.test(e.message) ? e.message : "보내지 못했습니다. 연결을 확인하고 다시 보내 주세요.";
+
+  // ---- 자료 ---------------------------------------------------------------
+  function put(rows) {
+    let added = false;
+    (rows || []).forEach(r => {
+      if (!r || r.id == null) return;
+      if (!S.msgs.has(r.id)) added = true;
+      S.msgs.set(r.id, r);
+      if (r.id > S.maxId) S.maxId = r.id;
+      if (S.minId == null || r.id < S.minId) S.minId = r.id;
+    });
+    if (added) S.order = [...S.msgs.keys()].sort((a, b) => a - b);
+    countUnread();
+  }
+  function countUnread() {
+    const u = me(); let n = 0;
+    S.msgs.forEach(m => { if (m.id > S.lastRead && m.uid !== u && !m.deleted_at && (m.kind === "user" || hitMe(m))) n++; });
+    S.unread = n; paintBadge();
+  }
+  const hitMe = m => (m.mention_uids || []).includes(me()) || (m.mention_depts || []).includes(myDept());
+
+  async function loadLatest() {
+    const { data, error } = await OPS.SB.from("chat_msgs").select(COLS).order("id", { ascending: false }).limit(PAGE);
+    if (error) throw error;
+    S.more = (data || []).length === PAGE;
+    put(data);
+  }
+  async function loadOlder() {
+    if (S.busyOld || !S.more || S.minId == null) return;
+    S.busyOld = true; paint();
+    try {
+      const { data, error } = await OPS.SB.from("chat_msgs").select(COLS).lt("id", S.minId).order("id", { ascending: false }).limit(PAGE);
+      if (error) throw error;
+      S.more = (data || []).length === PAGE; put(data);
+    } catch (e) { S.msg = "이전 글을 불러오지 못했습니다."; }
+    S.busyOld = false; paint(true);
+  }
+  // 다시 붙으면 "마지막으로 받은 글 다음"을 한 번 읽어 빠진 것을 채운다(설계 10장)
+  async function catchUp() {
+    if (!S.ready) return;
+    try {
+      const { data, error } = await OPS.SB.from("chat_msgs").select(COLS).gt("id", S.maxId).order("id", { ascending: true }).limit(500);
+      if (error) throw error;
+      if (data && data.length) { put(data); paint(); }
+    } catch (e) {}
+  }
+  async function loadRead() {
+    if (!personal()) { try { S.lastRead = +(localStorage.getItem("ops.chat.read." + me()) || 0); } catch (e) {} return; }
+    const { data } = await OPS.SB.from("chat_reads").select("last_id").eq("uid", me()).maybeSingle();
+    S.lastRead = data ? +data.last_id || 0 : 0; S.readSent = S.lastRead;
+  }
+  async function loadPeople() {
+    try {
+      const { data } = await OPS.SB.from("profiles").select("user_id,name,title,dept_id,active").eq("active", true).order("name").limit(300);
+      S.people = (data || []).filter(p => p.user_id !== me());
+    } catch (e) { S.people = []; }
+  }
+  function subscribe() {
+    if (S.ch) return;
+    S.ch = OPS.SB.channel("chat:msgs")
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_msgs" }, p => { put([p.new]); arrived(p.new); })
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "chat_msgs" }, p => { put([p.new]); if (S.open) paint(); })
+      .subscribe(s => { if (s === "SUBSCRIBED") catchUp(); });
+  }
+  function arrived(m) {
+    if (S.open) { const atEnd = nearEnd(); paint(atEnd); if (atEnd) markRead(); }
+  }
+
+  async function markRead() {
+    if (!S.open || document.hidden || !S.maxId || S.maxId <= S.lastRead) return;
+    S.lastRead = S.maxId; countUnread();
+    if (!personal()) { try { localStorage.setItem("ops.chat.read." + me(), String(S.lastRead)); } catch (e) {} return; }
+    if (S.readSent >= S.lastRead) return;
+    S.readSent = S.lastRead;
+    try { await OPS.SB.rpc("chat_read", { p_last: S.lastRead }); } catch (e) {}
+  }
+
+  // ---- 보내기 --------------------------------------------------------------
+  const cid = () => "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+  async function send(text, keyId) {
+    const body = String(text || "").trim();
+    if (!body || !personal()) return;
+    const k = keyId || cid();
+    const ment = [...S.mentions].filter(u => S.people.some(p => p.user_id === u && body.includes("@" + p.name)));
+    S.pending.set(k, { k, body, at: new Date().toISOString(), err: "", ment });
+    if (!keyId) { const t = $("chatIn"); if (t) { t.value = ""; grow(t); } S.mentions.clear(); }
+    paint(true);
+    try {
+      const { data, error } = await OPS.SB.rpc("chat_send", { p_body: body, p_client_id: k, p_mentions: ment });
+      if (error) throw error;
+      S.pending.delete(k);
+      if (data && data.id != null && !S.msgs.has(data.id)) {
+        const { data: row } = await OPS.SB.from("chat_msgs").select(COLS).eq("id", data.id).maybeSingle();
+        if (row) put([row]);
+      }
+      if (data && data.id > S.lastRead) { S.lastRead = Math.max(S.lastRead, data.id); }
+      paint(true); markRead();
+    } catch (e) {
+      const p = S.pending.get(k); if (p) p.err = errText(e);
+      paint(true);
+    }
+  }
+  async function del(id) {
+    try {
+      const { error } = await OPS.SB.rpc("chat_delete", { p_id: id });
+      if (error) throw error;
+      const { data: row } = await OPS.SB.from("chat_msgs").select(COLS).eq("id", id).maybeSingle();
+      if (row) put([row]);
+      S.sel = null; S.msg = "글을 지웠습니다. 지운 기록은 남습니다.";
+    } catch (e) { S.msg = e && e.message && /[가-힣]/.test(e.message) ? e.message : "지우지 못했습니다."; }
+    paint();
+  }
+
+  // ---- 거르기 --------------------------------------------------------------
+  const parsedAny = () => { for (const m of S.msgs.values()) if (m.parse && m.parse.kind) return true; return false; };
+  const chips = () => CHIPS.filter(c => ["all", "bld", "dept", "me"].includes(c[0]) ? (c[0] !== "bld" || !!myB()) && (c[0] !== "dept" || !!myDept()) && (c[0] !== "me" || personal()) : parsedAny());
+  function chipNow() {
+    if (S.chip && chips().some(c => c[0] === S.chip)) return S.chip;
+    let v = ""; try { v = localStorage.getItem(KEY_CHIP) || ""; } catch (e) {}
+    if (!chips().some(c => c[0] === v)) v = (myDept() === "HK" || myDept() === "FM") && myB() ? "bld" : "all";
+    return (S.chip = v);
+  }
+  function pass(m, c) {
+    if (c === "all") return true;
+    if (c === "bld") return m.bld === myB() || m.bld === "common";
+    if (c === "dept") return m.dept === myDept() || (m.mention_depts || []).includes(myDept()) || (m.parse && m.parse.dept === myDept());
+    if (c === "me") return m.uid === me() || (m.mention_uids || []).includes(me());
+    const k = m.parse && m.parse.kind;
+    return c === "defect" ? k === "defect" : c === "lost" ? k === "lost" : c === "hand" ? k === "hand" : true;
+  }
+
+  // ---- 그리기 --------------------------------------------------------------
+  const nearEnd = () => { const f = $("chatFeed"); return !f || f.scrollHeight - f.scrollTop - f.clientHeight < 80; };
+  function bodyHtml(m) {
+    // 호수 칩: 서버가 객실 목록으로 확인한 호수만 굵게(글 자체는 그대로)
+    let h = esc(m.body);
+    (m.rooms || []).forEach(r => { const no = String(r).split("-").slice(1).join("-"); if (no) h = h.replace(new RegExp("(^|[^0-9])(" + no.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")(?![0-9])", "g"), '$1<b class="chroom">$2</b>'); });
+    return h.replace(/\n/g, "<br>");
+  }
+  function msgHtml(m) {
+    const mine = m.uid && m.uid === me();
+    if (m.kind === "auto") return `<div class="chsys" data-cid="${m.id}"><span data-noi18n>${esc(m.body)}</span><span class="t">${hm(m.at)}</span></div>`;
+    if (m.deleted_at) return `<div class="chmsg${mine ? " me" : ""} del" data-cid="${m.id}"><span class="who" data-noi18n>${esc(m.name || "")}</span><div class="bub">지운 글</div><span class="meta">${hm(m.at)}</span></div>`;
+    const canDel = personal() && (canDelAny() || (mine && m.kind === "user" && Date.now() - new Date(m.at).getTime() < DEL_MS));
+    const tr = m.tr && (document.documentElement.lang === "en" ? m.tr.en : m.tr.ko);
+    const sel = S.sel === m.id;
+    const ment = (m.mention_uids || []).includes(me()) ? ' <span class="chat-me">나를 부름</span>' : "";
+    return `<div class="chmsg${mine ? " me" : ""}${sel ? " sel" : ""}" data-cid="${m.id}">
+      ${mine ? "" : `<span class="who"><b data-noi18n>${esc(m.name || "")}</b> · ${esc(DN[m.dept] || "")}${m.bld && m.bld !== "common" ? " · " + esc(BN[m.bld] || m.bld) : ""}${ment}</span>`}
+      <div class="bub" data-noi18n data-chsel="${m.id}" tabindex="0">${bodyHtml(m)}${tr && tr !== m.body ? `<div class="chtr">${esc(tr)}</div>` : ""}</div>
+      <span class="meta">${hm(m.at)}</span>
+      ${sel && canDel ? `<div class="chact"><button type="button" class="btn sm" data-chdel="${m.id}">이 글 지우기</button></div>` : ""}
+    </div>`;
+  }
+  function pendHtml(p) {
+    return `<div class="chmsg me pend" data-pk="${esc(p.k)}"><div class="bub" data-noi18n>${esc(p.body).replace(/\n/g, "<br>")}</div>
+      <span class="meta">${p.err ? `<span class="err">${esc(p.err)}</span> <button type="button" class="btn sm" data-chre="${esc(p.k)}">다시 보내기</button>` : "보내는 중…"}</span></div>`;
+  }
+  function feedHtml() {
+    const c = chipNow(), L = S.order.map(id => S.msgs.get(id)).filter(m => pass(m, c));
+    let out = "", lastDay = "";
+    if (S.more) out += `<button type="button" class="btn sm chold" data-chold="1">${S.busyOld ? "불러오는 중…" : "이전 글 더 보기"}</button>`;
+    L.forEach(m => {
+      const d = dayKey(m.at);
+      if (d !== lastDay) { out += `<div class="chday">${dayName(d)}</div>`; lastDay = d; }
+      if (m.id > S.lastRead && lastDay && !out.includes('class="chnew"') && m.uid !== me() && S.lastRead > 0) out += `<div class="chnew">여기부터 새 글</div>`;
+      out += msgHtml(m);
+    });
+    S.pending.forEach(p => { out += pendHtml(p); });
+    if (!L.length && !S.pending.size) out += `<p class="chempty">${c === "all" ? "아직 글이 없습니다. 아래 칸에 쓰고 [보내기]를 누르면 지점 전체가 봅니다." : "이 거르기에 맞는 글이 없습니다. [전체]를 눌러 보세요."}</p>`;
+    return out;
+  }
+  function inputHtml() {
+    if (!personal()) return `<div class="chin ro">공용 계정은 읽기만 합니다. 글은 개인 계정으로 보내 주세요.</div>`;
+    return `<div class="chin">
+      <div class="chpick" id="chatPick" hidden></div>
+      <textarea id="chatIn" rows="1" maxlength="2000" placeholder="예: 1713 생수 3병 부탁해요 · @이름으로 부르기" aria-label="업무 대화 글"></textarea>
+      <button type="button" class="chsend" id="chatSend" aria-label="보내기">${SEND}<span>보내기</span></button>
+    </div><p class="chhint">손님 연락처 · 카드 정보는 올리지 마세요. 보내면 지점 전체가 봅니다.</p>`;
+  }
+  function paint(stick) {
+    if (!S.open) return;
+    const pane = $("chatPane"); if (!pane) return;
+    const f = $("chatFeed"), atEnd = stick === true || nearEnd(), prevH = f ? f.scrollHeight : 0, prevTop = f ? f.scrollTop : 0;
+    const c = chipNow();
+    $("chatChips").innerHTML = chips().map(x => `<button type="button" data-chchip="${x[0]}" aria-pressed="${x[0] === c}">${x[1]}</button>`).join("");
+    $("chatMsg").textContent = S.msg || ""; $("chatMsg").hidden = !S.msg;
+    f.innerHTML = feedHtml();
+    if (S.focus != null) { const el = f.querySelector(`[data-cid="${S.focus}"]`); if (el) { el.classList.add("hit"); el.scrollIntoView({ block: "center" }); S.focus = null; return; } }
+    if (atEnd) f.scrollTop = f.scrollHeight;
+    else if (stick === "old") f.scrollTop = f.scrollHeight - prevH + prevTop;
+    else f.scrollTop = prevTop;
+  }
+  function paintBadge() {
+    const n = S.unread, t = n > 99 ? "99+" : String(n);
+    document.querySelectorAll(".chbadge").forEach(b => { b.textContent = n ? t : ""; b.hidden = !n; });
+    document.querySelectorAll("[data-chopen]").forEach(b => b.setAttribute("aria-label", "업무 대화" + (n ? ` · 안 읽은 글 ${n}개` : "")));
+  }
+
+  // ---- 열기 · 닫기 ------------------------------------------------------------
+  function build() {
+    if ($("chatPane")) return;
+    const p = document.createElement("section");
+    p.id = "chatPane"; p.className = "chatpane"; p.hidden = true; p.setAttribute("role", "dialog"); p.setAttribute("aria-label", "업무 대화");
+    p.innerHTML = `<div class="chhead"><button type="button" class="chback" data-chclose="1" aria-label="닫기"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+        <h2>업무 대화<small><i class="chlive" aria-hidden="true"></i>지점 전체 방 · 글은 1년 보관</small></h2></div>
+      <div class="chchips" id="chatChips" role="group" aria-label="거르기"></div>
+      <p class="chmsgline" id="chatMsg" role="status" hidden></p>
+      <div class="chfeed" id="chatFeed" aria-live="polite"></div>
+      <div id="chatInBox">${inputHtml()}</div>`;
+    document.body.appendChild(p);
+    const f = $("chatFeed");
+    f.addEventListener("scroll", () => { if (nearEnd()) markRead(); if (f.scrollTop < 40 && S.more && !S.busyOld) loadOlder().then(() => paint("old")); }, { passive: true });
+  }
+  function open(focusId) {
+    if (!S.ready) { S.wantOpen = focusId == null ? true : focusId; return; }
+    build(); S.open = true; S.msg = "";
+    if (focusId != null && focusId !== true) S.focus = +focusId;
+    $("chatPane").hidden = false; document.body.classList.add("chat-on");
+    paint(true); markRead();
+    const t = $("chatIn"); if (t && matchMedia("(min-width: 900px)").matches) t.focus();
+    try { history.pushState({ chat: 1 }, ""); S.pushed = true; } catch (e) {}
+  }
+  function close(fromPop) {
+    if (!S.open) return;
+    S.open = false; S.sel = null;
+    $("chatPane").hidden = true; document.body.classList.remove("chat-on");
+    if (!fromPop && S.pushed) { S.pushed = false; try { history.back(); } catch (e) {} }
+    S.pushed = false;
+  }
+  addEventListener("popstate", () => { if (S.open) close(true); });
+
+  // ---- 입력 · 누름 ------------------------------------------------------------
+  function grow(t) { t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 140) + "px"; }
+  function pickPaint(t) {
+    const box = $("chatPick"); if (!box || !t) return;
+    const v = t.value.slice(0, t.selectionStart), m = v.match(/@([^\s@]{0,10})$/);
+    if (!m) { box.hidden = true; return; }
+    const q = m[1], L = S.people.filter(p => !q || p.name.includes(q)).slice(0, 6);
+    if (!L.length) { box.hidden = true; return; }
+    box.innerHTML = L.map(p => `<button type="button" data-chpick="${esc(p.user_id)}">@${esc(p.name)}${p.title ? ` <small>${esc(p.title)}</small>` : ""}</button>`).join("");
+    box.hidden = false;
+  }
+  document.addEventListener("input", e => { if (e.target && e.target.id === "chatIn") { grow(e.target); pickPaint(e.target); } });
+  document.addEventListener("keydown", e => {
+    if (!S.open) return;
+    if (e.key === "Escape") { if ($("chatPick") && !$("chatPick").hidden) $("chatPick").hidden = true; else close(); return; }
+    if (e.target && e.target.id === "chatIn" && e.key === "Enter" && !e.shiftKey && !e.isComposing && matchMedia("(min-width: 900px)").matches) { e.preventDefault(); send(e.target.value); }
+  });
+  document.addEventListener("click", e => {
+    const t = e.target;
+    const op = t.closest("[data-chopen]"); if (op) { e.preventDefault(); open(); return; }
+    if (!S.open) return;
+    if (t.closest("[data-chclose]")) { close(); return; }
+    if (t.closest("#chatSend")) { const i = $("chatIn"); if (i) send(i.value); return; }
+    const ch = t.closest("[data-chchip]"); if (ch) { S.chip = ch.dataset.chchip; try { localStorage.setItem(KEY_CHIP, S.chip); } catch (x) {} paint(true); return; }
+    const re = t.closest("[data-chre]"); if (re) { const p = S.pending.get(re.dataset.chre); if (p) { p.err = ""; send(p.body, p.k); } return; }
+    const dl = t.closest("[data-chdel]"); if (dl) { del(+dl.dataset.chdel); return; }
+    if (t.closest("[data-chold]")) { loadOlder().then(() => paint("old")); return; }
+    const pk = t.closest("[data-chpick]");
+    if (pk) {
+      const i = $("chatIn"), p = S.people.find(x => x.user_id === pk.dataset.chpick); if (!i || !p) return;
+      const pos = i.selectionStart, v = i.value, b = v.slice(0, pos).replace(/@([^\s@]{0,10})$/, "@" + p.name + " ");
+      i.value = b + v.slice(pos); i.setSelectionRange(b.length, b.length); i.focus(); S.mentions.add(p.user_id); $("chatPick").hidden = true; grow(i); return;
+    }
+    const s = t.closest("[data-chsel]"); if (s) { const id = +s.dataset.chsel; S.sel = S.sel === id ? null : id; S.msg = ""; paint(); return; }
+  });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { catchUp(); markRead(); } });
+  addEventListener("online", catchUp);
+
+  // ---- 붙이기 ----------------------------------------------------------------
+  function placeButtons() {
+    if (!S.on) return;
+    const top = document.querySelector(".top"), fd = $("findBtn");
+    if (top && !$("chatBtn")) {
+      const b = document.createElement("button"); b.type = "button"; b.id = "chatBtn"; b.className = "tgl chatbtn"; b.dataset.chopen = "1";
+      b.innerHTML = `${ICON}<span>업무 대화</span><em class="chbadge" hidden></em>`;
+      top.insertBefore(b, fd && fd.parentNode === top ? fd : null);
+    }
+    if (!$("chatFab")) {
+      const f = document.createElement("button"); f.type = "button"; f.id = "chatFab"; f.className = "chatfab"; f.dataset.chopen = "1";
+      f.innerHTML = `${ICON}<em class="chbadge" hidden></em>`;
+      document.body.appendChild(f);
+    }
+    paintBadge();
+  }
+  async function mount() {
+    const a = A();
+    if (!a || !OPS.SB || S.on || S.off) return;
+    try {
+      await loadLatest();
+    } catch (e) { if (missing(e)) { S.off = true; return; } setTimeout(() => { S.on = false; mount(); }, 30000); return; }
+    S.on = true;
+    try { await loadRead(); } catch (e) {}
+    countUnread();
+    S.ready = true;
+    subscribe(); placeButtons(); loadPeople();
+    setInterval(placeButtons, 5000);   // 머리줄을 다시 그리는 화면에서도 단추 자리 지키기
+    const q = new URLSearchParams(location.search).get("chat");
+    if (S.wantOpen || q) open(q && /^\d+$/.test(q) ? +q : S.wantOpen);
+  }
+  OPS.Chat = { mount, open, close, state: () => ({ on: S.on, off: S.off, unread: S.unread, n: S.msgs.size, open: S.open }) };
+  G.OPS_CHAT = { mount };
+})(window);

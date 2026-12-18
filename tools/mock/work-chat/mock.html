@@ -96,6 +96,9 @@
 .ttag{align-self:flex-start;font-size:11px;font-weight:600;border-radius:6px;padding:2px 7px;border:1px dashed var(--line);color:var(--muted);background:var(--card)}
 .ttag.hot{border:1px solid var(--hot-line);color:var(--hot);background:var(--hot-bg)}.ttag.w{border:1px solid var(--warn-line);color:var(--warn);background:var(--warn-bg)}.ttag.ok{border:1px solid var(--ok-line);color:var(--ok);background:var(--ok-bg)}
 .msg.me .ttag{align-self:flex-end}
+.pics{display:flex;gap:4px;margin-top:6px}.pics i{width:62px;height:62px;border-radius:8px;background:linear-gradient(135deg,#c9ccd1,#9aa0a8);display:block}.pics i:nth-child(2){background:linear-gradient(135deg,#d8cfc2,#a99d8b)}.pics i:nth-child(3){background:linear-gradient(135deg,#bfcbc4,#8ea197)}
+.rline{align-self:flex-start;display:flex;gap:6px;align-items:center;font-size:12px;border-radius:8px;padding:4px 8px;background:var(--card);border:1px solid var(--line)}.rline b{font-weight:600}.rline .ok2{color:var(--ok);font-weight:600}.rline .x{color:var(--muted)}.msg.me .rline{align-self:flex-end}
+.rline button{min-height:30px;border-radius:8px;border:1px solid var(--line);background:var(--card);font:500 12px var(--font-ui);padding:0 8px}
 .sheet{position:absolute;left:0;right:0;bottom:0;background:var(--card);border-radius:22px 22px 0 0;box-shadow:var(--shadow-float);padding:10px 16px 30px}
 .sheet .grab{width:36px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 12px}
 .sheet h3{margin:0 0 4px;font-size:17px}.sheet p{margin:0 0 12px;font-size:13px;color:var(--muted)}
@@ -107,41 +110,40 @@
 .krow{display:flex;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--hair);font-size:13px}.krow .via{font-size:11px;border-radius:6px;padding:1px 6px;background:var(--fill);color:var(--muted)}.krow .via.c{background:var(--brand);color:var(--on-brand)}.krow .s2{margin-left:auto;color:var(--muted);font-size:12px}
 </style></head><body>
 
-<!-- 1. 전체 방(룸메이드 휴대폰, 칩 = 전체) -->
+<!-- 1. 전체 방(프론트 휴대폰, 칩 = 전체) -->
 <div class="f" id="phone-all-room"><div class="ph">
   <div class="hd"><h1>업무 대화<small><span class="live"></span>서초 전체 방 · 근무 중 23명</small></h1></div>
-  <div class="chips"><b class="on">전체</b><b>내 부서</b><b>나<em>1</em></b><b>하자<em>2</em></b><b>분실물</b><b>인수인계</b></div>
+  <div class="chips"><b class="on">전체</b><b>내 동</b><b>내 부서</b><b>나<em>1</em></b><b>하자<em>1</em></b><b>분실물</b><b>인수인계</b></div>
   <div class="feed">
     <span class="day">12월 18일(금)</span>
     <div class="sys"><i>✓</i><span><b>퇴실 확인 3실</b> · 1203 1207 1210 · 프론트 이프론트</span><span class="t num">10:02</span></div>
-    <div class="msg"><span class="who">최메이드 · 키핑</span><div class="bub"><span class="room">1405</span>화장실 세면대 물이 안 내려가요</div><span class="ttag hot">하자로 정리됨 · 시설 업무 생김 ▾</span><span class="meta num">10:04</span></div>
-    <div class="card"><div class="top"><span class="tag hot">프론트 답 필요</span><span class="room">1305</span><span style="margin-left:auto" class="num">10:08</span></div>
-      <div class="tt">1305 손님 아직 있음</div><div class="sub">박하우스맨 · [손님 아직 있음] 단추에서 · 10분 무응답이면 다시 울림</div>
-      <div class="btns"><button class="btn">레이트</button><button class="btn">연장</button><button class="btn main">퇴실 완료</button></div></div>
+    <div class="msg me"><div class="bub">1713호 생수 3병 부탁드려요</div><span class="rline">→ <b>키핑 불출 · 1713 · 생수 3 · 문고리</b> <span class="ok2">✓ 전달 완료 · 박하우스맨 10:24</span></span><span class="meta num">10:09 · 읽음</span></div>
+    <div class="msg"><span class="who">최메이드 · 키핑 본관</span><div class="bub"><span class="room">1405</span>세면대 물이 안 내려가요<div class="pics"><i></i><i></i></div></div><span class="rline">→ <b>시설 업무 · 1405</b> <span class="x">받음 · 최시설 10:06</span> <button>완료</button></span><span class="meta num">10:04</span></div>
     <div class="msg"><span class="who">이프론트 · 프론트</span><div class="bub"><span class="room">1512</span>@김메이드 VIP 14시 입실이라 먼저 부탁드려요</div><span class="meta num">10:10</span></div>
-    <div class="msg me"><div class="bub">1512 먼저 들어갈게요</div><span class="meta num">10:12 · 읽음</span></div>
-    <div class="msg"><span class="who">Maria · 키핑(업체)</span><div class="bub"><span class="room">1207</span>guest left a charger behind</div><span class="ttag w">분실물로 정리됨 · 프론트 알림 ▾</span><span class="meta num">10:20</span></div>
-    <div class="msg"><span class="who">최시설 · 시설</span><div class="bub">1405 조치함, 배수구 막힘이었어요</div><span class="ttag">정리 안 함(해결 글) ▾</span><span class="meta num">10:41</span></div>
+    <div class="msg"><span class="who">Maria · 키핑 신관(업체)</span><div class="bub"><span class="room">2207</span>guest left a charger behind<div class="pics"><i></i></div></div><span class="rline">→ <b>분실물 · 2207 · 충전기</b> <span class="x">보관 중 — 위치 확인 필요</span></span><span class="meta num">10:20</span></div>
+    <div class="msg me"><div class="bub">1108 수건 두 장이랑 휴지</div><span class="rline">→ <b>키핑 불출 · 1108 · 바스 타월 2 · 롤휴지 1 · 문고리</b> <span class="x">출발 전 · 4분</span></span><span class="meta num">10:28 · 안 읽음 <span class="ur">2</span></span></div>
     <div class="sys"><i>✓</i><span><b>청소 완료 2실</b> · 1203 1207 · 김메이드</span><span class="t num">10:44</span></div>
-    <div class="msg"><span class="who">이프론트 · 프론트</span><div class="bub">야간에 1610 생수 4병 추가 요청 있으니 다음 근무 확인 부탁</div><span class="ttag ok">인수인계로 정리됨 ▾</span><span class="meta num">10:50</span></div>
+    <div class="msg"><span class="who">최시설 · 시설</span><div class="bub">1405 고쳤어요, 배수구 막힘이었어요</div><span class="meta num">10:41 · 해결 글 — 할 일 안 만듦</span></div>
+    <div class="msg"><span class="who">이프론트 · 프론트</span><div class="bub">야간에 1610 생수 추가 요청 있으니 다음 근무 확인 부탁</div><span class="rline">→ <b>인수인계 메모</b> <span class="x">다음 [근무 끝]에 들어감</span></span><span class="meta num">10:50</span></div>
   </div>
-  <div class="hint">손님 연락처 · 카드 정보는 올리지 마세요 · 호수를 쓰면 그 객실 기록에 연결</div>
-  <div class="inp"><div class="box">메시지</div><button class="send">↑</button></div>
+  <div class="hint">손님 연락처 · 카드 정보는 올리지 마세요 · "호수 + 품목 + 수"면 키핑 불출로 갑니다</div>
+  <div class="inp"><button class="rq" title="사진(최대 5장)">📷</button><div class="box">메시지</div><button class="send">↑</button></div>
 </div></div>
 
-<!-- 2. 꼬리표 바꾸기(1번 누름) -->
+<!-- 2. 결과 한 줄 고치기(1번 누름) -->
 <div class="f" id="phone-tag"><div class="ph" style="position:relative;height:844px;overflow:hidden">
   <div class="hd"><h1>업무 대화<small><span class="live"></span>서초 전체 방</small></h1></div>
-  <div class="chips"><b>전체</b><b class="on">내 부서</b><b>나</b><b>하자</b><b>분실물</b><b>인수인계</b></div>
+  <div class="chips"><b>전체</b><b class="on">내 동</b><b>내 부서</b><b>나</b><b>하자</b><b>분실물</b><b>인수인계</b></div>
   <div class="feed">
-    <div class="msg"><span class="who">김메이드 · 키핑</span><div class="bub"><span class="room">1702</span>에어컨 켜 드렸어요</div><span class="ttag hot">하자로 정리됨 · 시설 업무 생김 ▾</span><span class="meta num">11:02</span></div>
+    <div class="msg me"><div class="bub">1702 에어컨 리모컨 하나 더요</div><span class="rline">→ <b>시설 업무 · 1702</b> <span class="x">아직 아무도 안 손댐</span></span><span class="meta num">11:02</span></div>
   </div>
   <div class="scrim"></div>
-  <div class="sheet"><div class="grab"></div><h3>이 글을 어디로 정리할까요?</h3><p>1702 · "에어컨 켜 드렸어요" · 자동 분류(낱말 "에어컨")</p>
-    <div class="opt on">● 하자<small>시설 업무 1건(아직 아무도 안 손댐)</small></div>
-    <div class="opt">○ 분실물</div><div class="opt">○ 인수인계</div>
-    <div class="opt">○ 빼기<small>시설 업무도 같이 취소</small></div>
-    <p style="margin:12px 0 0">바꾼 사람 · 시각은 감사 기록에 남습니다.</p></div>
+  <div class="sheet"><div class="grab"></div><h3>이 글로 만든 할 일 고치기</h3><p>1702 · "에어컨 리모컨 하나 더요" · 자동 해석(낱말 "에어컨")</p>
+    <div class="opt">○ 시설 업무<small>지금 · 아직 아무도 안 손댐</small></div>
+    <div class="opt on">● 키핑 불출<small>품목 [리모컨 ▾] 수 [1] 방법 [문고리 ▾]</small></div>
+    <div class="opt">○ 분실물</div>
+    <div class="opt">○ 취소<small>만든 할 일도 같이 취소</small></div>
+    <p style="margin:12px 0 0">[저장] 1번 · 고친 사람 · 시각은 감사 기록에 남습니다.</p></div>
 </div></div>
 
 <!-- 3. 아이폰 푸시 안내 + 잠금 화면 -->
@@ -177,14 +179,14 @@
   <div class="main2">
     <div class="boardph" id="cells"></div>
     <div class="side">
-      <div class="chips"><b class="on">전체</b><b>내 부서<em>3</em></b><b>나</b><b>하자</b><b>분실물</b><b>인수인계</b></div>
+      <div class="chips"><b class="on">전체</b><b>내 동</b><b>내 부서<em>3</em></b><b>나</b><b>하자</b><b>분실물</b></div>
       <div class="feed">
         <div class="sys"><i>✓</i><span><b>입실 가능 3실</b> · 1201 1206 1209 · 박하우스맨</span><span class="t num">14:02</span></div>
-        <div class="card"><div class="top"><span class="tag hot">요청 · 답 없음 12분</span><span class="room">1305</span><span style="margin-left:auto" class="num">14:08</span></div>
+        <div class="card"><div class="top"><span class="tag hot">프론트 답 필요 · 12분 무응답(2차 — 오픈 뒤)</span><span class="room">1305</span><span style="margin-left:auto" class="num">14:08</span></div>
           <div class="tt">1305 손님 아직 있음</div><div class="sub">박하우스맨 · 다시 울림 1번 · 20분이면 프론트 부서장에게</div>
           <div class="btns"><button class="btn">레이트</button><button class="btn">연장</button><button class="btn main">퇴실 완료</button></div></div>
         <div class="msg"><span class="who">김메이드 · 키핑</span><div class="bub"><span class="room">1512</span>청소 끝, 인스펙 부탁드려요</div><span class="meta num">14:15</span></div>
-        <div class="msg"><span class="who">최메이드 · 키핑</span><div class="bub"><span class="room">1309</span>욕실 전등 깜빡여요</div><span class="ttag hot">하자로 정리됨 · 시설 업무 생김 ▾</span><span class="meta num">14:15</span></div>
+        <div class="msg me"><div class="bub">1713 생수 3병</div><span class="rline">→ <b>키핑 불출 · 1713 · 생수 3</b> <span class="ok2">✓ 전달 완료 14:16</span></span><span class="meta num">14:15</span></div>
         <div class="sys"><i>▶</i><span><b>인스펙 시작</b> 1512 · 박하우스맨</span><span class="t num">14:16</span></div>
         <div class="msg me"><div class="bub">감사합니다 VIP 15시 도착이에요</div><span class="meta num">14:17 · 안 읽음 <span class="ur">1</span></span></div>
       </div>
@@ -206,9 +208,9 @@
           <div class="krow"><span class="room">1309</span><span class="via c">채팅</span>욕실 전등 깜빡여요<span class="s2">오늘 조치 가능</span></div>
           <div class="krow"><span class="room">1602</span><span class="via">버튼</span>[문제 알리기] 도어락 배터리<span class="s2">조치함</span></div>
           <div class="krow"><span class="room">1112</span><span class="via">버튼</span>인스펙 [X] 샤워기 수압<span class="s2">부품 대기</span></div>
-          <div class="krow"><span class="room">1702</span><span class="via c">채팅</span>에어컨 켜 드렸어요<span class="s2" style="color:var(--muted)">빼기 · 김메이드 11:03</span></div></div>
+          <div class="krow"><span class="room">1702</span><span class="via c">채팅</span>에어컨 리모컨 하나 더요<span class="s2" style="color:var(--muted)">불출로 고침 · 11:03</span></div></div>
         <div class="kbox"><h3>분실물 <span>2건 · 분실물 기록으로 생김</span></h3>
-          <div class="krow"><span class="room">1207</span><span class="via c">채팅</span>guest left a charger behind<span class="s2">보관 중 — 위치 확인 필요</span></div>
+          <div class="krow"><span class="room">2207</span><span class="via c">채팅</span>guest left a charger behind<span class="s2">보관 중 — 위치 확인 필요</span></div>
           <div class="krow"><span class="room">1501</span><span class="via">버튼</span>[분실물 발견] 우산<span class="s2">프론트 받았음</span></div></div>
         <div class="kbox"><h3>인수인계·마감 <span>4건</span></h3>
           <div class="krow"><span class="via c">채팅</span><span class="room">1610</span>야간 생수 4병 추가 요청 — 다음 근무 확인<span class="s2">이프론트 근무 끝 메모로</span></div>

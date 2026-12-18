@@ -1,7 +1,7 @@
 // 가입 신청(로그인 전): 부서 + 이름 + PIN 6자리 → 승인 대기 계정(active = false, pending = true)
 // 승인 전에는 로그인해도 업무 화면에 들어갈 수 없고(login 함수), 업무 데이터 접근도 막힌다(RLS: 활성 직원만).
 // 누구나 부를 수 있는 함수이므로 대기 건수·빈도를 제한한다. PIN은 저장하지 않는다(login과 같은 방식으로 감싼 값만 Auth에).
-import { adminClient, audit, BRANCH, cors, derivePassword, EMAIL_DOMAIN, ID_RE, json, normId, PEPPER_VERSION, pinProblem } from "../_shared/common.ts";
+import { adminClient, audit, BRANCH, buildingIds, cors, derivePassword, EMAIL_DOMAIN, ID_RE, json, normId, PEPPER_VERSION, pinProblem } from "../_shared/common.ts";
 
 const SIGNUP_DEPTS = ["FO", "HK", "FM"];   // SYSTEM OWNER(MG)는 가입 신청 대상이 아니다
 const MAX_PENDING = 30, MAX_RECENT = 6, RECENT_MIN = 10;
@@ -22,8 +22,7 @@ Deno.serve(async (req) => {
   // 0061 담당 동(대표 결정 200 ①: 가입 때 고름): 키핑만. 객실 마스터의 건물 id 중 하나(비면 null — 승인 때 부서장이 정함, 201)
   let homeB: string | null = null;
   if (code === "HK" && String(b.home_b ?? "").trim()) {
-    const { data: pm } = await admin.from("ops_docs").select("data").eq("col", "property").eq("id", "main").maybeSingle();
-    const ids = ((pm?.data?.buildings || []) as { id?: string }[]).map(x => String(x.id || ""));
+    const ids = await buildingIds(admin); if (ids instanceof Error) return json(503, { error: ids.message });   // 2026-12-18: 0064 함수로(표 직접 읽기는 service_role 권한 없음)
     homeB = String(b.home_b).trim(); if (!ids.includes(homeB)) return json(400, { error: "담당 동을 다시 골라 주십시오." });
   }
   // 남용 방지: 승인 대기 전체 30건, 최근 10분 6건까지

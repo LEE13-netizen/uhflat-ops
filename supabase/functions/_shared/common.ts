@@ -85,3 +85,15 @@ export function lockFor(failed: number): { until: Date | null; admin: boolean } 
   if (failed === 10) return { until: new Date(Date.now() + 15 * 60000), admin: false };
   return { until: null, admin: false };
 }
+
+// 0061 담당 동(대표 결정 200 · 259): 고를 수 있는 건물 id 목록.
+//   service_role에는 ops_docs 표 SELECT 권한이 없다(설계상 함수로만, 0064와 같은 이유) → 표를 직접 읽으면 늘 빈 목록이 되어
+//   가입 · 직원 창의 담당 동이 "다시 골라 주십시오"로 모두 거절됐다(2026-12-18 L2 점검 [높음]). 그래서 0064 gsheet_make_input(service_role 실행)의
+//   prop.buildings(id · name만, 손님 정보 없음)를 읽는다. 새 DB 규칙 없음. 읽기 실패는 "틀린 동"과 구분해 Error로 돌려준다.
+export async function buildingIds(admin: SupabaseClient): Promise<string[] | Error> {
+  const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);   // 한국 날짜(어느 날짜든 prop은 같음)
+  const { data, error } = await admin.rpc("gsheet_make_input", { p_date: today });
+  if (error) { console.error("buildingIds", error.code, error.message); return new Error("담당 동 목록을 읽지 못했습니다. 잠시 뒤 다시 눌러 주십시오."); }
+  const bs = (data?.prop?.buildings || []) as { id?: unknown }[];
+  return bs.map(x => String(x?.id ?? "")).filter(Boolean);
+}

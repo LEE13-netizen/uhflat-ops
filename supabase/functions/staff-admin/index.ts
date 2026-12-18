@@ -3,7 +3,7 @@
 // 부서 관리자(dept_admin): 자기 부서의 일반 직원만(추가·정보 수정·PIN 초기화·잠금 해제·비활성화·삭제)
 // [2026-12-03 0025] 직급 3등급: 매니저(staff) · 책임 매니저(staff + lead) · 부서장(dept_admin). 세 등급 모두 자기 부서만.
 //   책임 매니저 지정·해제(set_lead) = 부서장(자기 부서 매니저) · SYSTEM OWNER(전체). 부서장 지정·부서 이동 때는 책임 매니저 표시를 끈다
-import { adminClient, audit, BRANCH, caller, cors, derivePassword, EMAIL_DOMAIN, ID_RE, json, normId, PEPPER_VERSION, randomPin } from "../_shared/common.ts";
+import { adminClient, audit, BRANCH, buildingIds, caller, cors, derivePassword, EMAIL_DOMAIN, ID_RE, json, normId, PEPPER_VERSION, randomPin } from "../_shared/common.ts";
 
 type Prof = { user_id: string; login_id: string; name: string; title: string; clean_name?: string | null; home_b?: string | null; dept_id: string; role: string; active: boolean; pending: boolean; must_change_pin: boolean; branch_id: string; lead?: boolean; delete_at?: string | null };
 const PUBLIC = "user_id, login_id, name, title, clean_name, home_b, dept_id, role, active, pending, must_change_pin, branch_id, created_at, deactivated_at, approved_at, lead, delete_at";   // delete_at: 0039 삭제 예정
@@ -14,8 +14,7 @@ const clean = (v: unknown, n: number) => String(v ?? "").trim().slice(0, n);
 // 0061 담당 동(대표 결정 200): 건물 id(객실 마스터 property/main의 buildings) 하나 또는 빈 값(= 지움, 201). 그 밖 = 오류
 async function homeB(admin: ReturnType<typeof adminClient>, v: unknown): Promise<string | null | Error> {
   const s = String(v ?? "").trim(); if (!s) return null;
-  const { data } = await admin.from("ops_docs").select("data").eq("col", "property").eq("id", "main").maybeSingle();
-  const ids = ((data?.data?.buildings || []) as { id?: string }[]).map(x => String(x.id || ""));
+  const ids = await buildingIds(admin); if (ids instanceof Error) return ids;   // 2026-12-18: 표 직접 읽기(service_role 권한 없음) 대신 0064 함수
   return ids.includes(s) ? s : new Error("담당 동을 다시 골라 주십시오.");
 }
 

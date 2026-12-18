@@ -17,7 +17,7 @@
 -- 4) private.chat_day_tick() + cron chat_day_tick(15:05 UTC = 00:05 한국)
 -- 되돌리기: supabase/rollback/0078_work_chat_dict.down.sql. 시험: tools/qa/sql/0078-work-chat-dict-local-test.sql
 
--- 1) 해석 결과 모양: chat 받음 -------------------------------------------------------------------
+-- 1) 해석 결과 모양: chat 받음 · need room · bld · check(0076과 같음) ----------------------------------------
 create or replace function private.chat_parse_ok(p jsonb)
 returns jsonb language sql immutable set search_path = '' as $f$
   select case
@@ -31,7 +31,7 @@ returns jsonb language sql immutable set search_path = '' as $f$
                          where coalesce(e ->> 'id', '') ~ '^[a-z0-9_]{1,20}$' and coalesce(e ->> 'qty', '1') ~ '^[0-9]{1,3}$' limit 10) s),
       'how', nullif(left(regexp_replace(coalesce(p ->> 'how', ''), '[^a-z]', '', 'g'), 12), ''),
       'urgent', case when (p ->> 'urgent') = 'true' then true end,
-      'need', case when (p ->> 'need') = 'room' then 'room' end))
+      'need', case when (p ->> 'need') in ('room', 'bld', 'check') then p ->> 'need' end))
   end
 $f$;
 

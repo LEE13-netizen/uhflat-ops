@@ -44,6 +44,20 @@ async function pepper(admin: SupabaseClient, v: number): Promise<string> {
   return data as string;
 }
 
+// 보안 점검 E2(2026-12-18): 요청 IP를 그대로 저장하지 않고 서버 비밀값(pepper)으로 감싼 짧은 표식만 쓴다(같은 IP인지 세는 용도).
+//   IP 머리글 순서: cf-connecting-ip → x-real-ip → x-forwarded-for 첫 값. 머리글이 없으면 null(제한을 건너뜀).
+//   한계: 앞단(Supabase 게이트웨이)이 이 머리글을 어떻게 채우는지 시험 배포에서 확인 전 — 공격자가 머리글을 바꿀 수 있으면 우회된다.
+export function clientIp(req: Request): string | null {
+  const h = (k: string) => (req.headers.get(k) || "").trim();
+  const v = h("cf-connecting-ip") || h("x-real-ip") || h("x-forwarded-for").split(",")[0].trim();
+  return /^[0-9a-fA-F:.]{3,45}$/.test(v) ? v : null;
+}
+export async function ipTag(admin: SupabaseClient, ip: string): Promise<string> {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(await pepper(admin, PEPPER_VERSION)), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode("ip:" + ip)));
+  return Array.from(sig.slice(0, 8), (x) => x.toString(16).padStart(2, "0")).join("");
+}
+
 // 실제 Supabase Auth 비밀번호 = base64(HMAC-SHA256(PEPPER, 사용자ID:PIN)). PIN 자체는 어디에도 저장하지 않는다.
 export async function derivePassword(admin: SupabaseClient, userId: string, pin: string, v = PEPPER_VERSION): Promise<string> {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(await pepper(admin, v)), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);

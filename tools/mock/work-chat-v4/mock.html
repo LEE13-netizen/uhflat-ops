@@ -142,7 +142,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .fc .co{position:relative;margin-top:auto;display:flex;flex-direction:column;gap:2px}
 .fc .co span{display:flex;align-items:center;gap:3px;font:700 9px ui-monospace,Menlo,monospace;letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--hot)}
 .fc .co span.go{color:var(--warn)}.fc .co span.ok{color:var(--ok)}
-.fc.nar .sl{display:none}.fc.nar .no{font-size:11px;letter-spacing:-.02em}.fc.nar>div{padding:4px 3px}
+.fc.nar .sl{font-size:0;gap:0}.fc.nar .no{font-size:11px;letter-spacing:-.02em}.fc.nar>div{padding:4px 3px}
 .fc.flash>div{box-shadow:0 0 0 2px var(--warn-line),0 0 16px var(--warn-line);animation:blink .5s 3 alternate}
 .fc.sel>div{box-shadow:0 0 0 2px var(--ink)}
 @keyframes blink{to{box-shadow:0 0 0 2px transparent}}
@@ -270,6 +270,30 @@ button{font:inherit;color:inherit;cursor:pointer}
 .pc .toast{right:440px;bottom:110px;width:420px}
 .ops{padding:16px;display:grid;grid-template-columns:repeat(3,1fr);gap:12px;align-content:start}
 .ops .card{border:1px solid var(--line);border-radius:var(--r-card);background:var(--card);padding:14px;min-height:120px}
+/* 건물 전체(모든 층 · 호수만) — 운영판 · 센터 「현황판 크게」 같은 부품 */
+.elw{display:flex;gap:28px;align-items:flex-start;padding:14px 16px 18px}
+.elb{flex:var(--n);min-width:0}
+.elb h3{margin:0 0 6px;font-size:13px;font-weight:600;display:flex;gap:10px;align-items:baseline}
+.elb h3 small{font:12px var(--font-num);color:var(--muted);font-weight:400}
+.ev{display:grid;gap:4px 3px;align-items:stretch}
+.ev .fn{font:600 10px var(--font-num);color:var(--muted);display:flex;align-items:center}
+.ec{position:relative;min-width:0;height:32px;border:0;border-radius:4px;padding:0;background:var(--card);font:600 10px var(--font-num);font-variant-numeric:tabular-nums;color:var(--ink);display:flex;align-items:center;justify-content:center;overflow:visible;letter-spacing:-.02em}
+.ec::before{content:"";position:absolute;inset:0;border-radius:4px;background:var(--c);opacity:.28}
+.ec span{position:relative}
+.ec.gap{background:none}.ec.gap::before{display:none}
+.ec.dim{opacity:.38}
+.ec .bg{position:absolute;top:-5px;right:-5px;min-width:15px;height:15px;border-radius:8px;background:var(--hot-line);color:#fff;font:700 9px var(--font-num);display:grid;place-items:center;padding:0 3px;z-index:2;box-shadow:0 0 0 2px var(--bg)}
+.ec.live{box-shadow:0 0 0 1.5px var(--ink)}
+.ec.flash{box-shadow:0 0 0 2px var(--warn-line);animation:blink .5s 3 alternate}
+.opsl{display:flex;gap:18px;align-items:baseline;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--card);font-size:13px;color:var(--muted)}
+.opsl b{font:300 22px var(--font-num);font-variant-numeric:tabular-nums;color:var(--ink);margin:0 3px}
+.opsl .est{font-size:10px;font-weight:700;letter-spacing:.06em;border:1px solid var(--warn-line);color:var(--warn);border-radius:4px;padding:0 4px;margin-left:4px}
+.lg1{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--muted);align-items:center}
+.lg1 span{display:flex;align-items:center;gap:4px}.lg1 span::before{content:"";width:8px;height:8px;border-radius:2px;background:var(--c)}
+.ph .elw{flex-direction:column;padding:10px 12px}
+.ph .elb{width:100%}
+.ph .ev .fn{grid-column:1/-1;padding:6px 0 0}
+.ph .ec{height:44px;font-size:13px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
 <div class="mockbar" id="mockbar"></div>
@@ -280,10 +304,10 @@ button{font:inherit;color:inherit;cursor:pointer}
 const GEO=(window.OPS&&OPS.PlanGeo)||{};
 /* ===== 가짜 자료 ===== */
 const USERS={
-  fo:{key:'fo',name:'이프론트',dept:'프론트',sub:'프론트 · 주간',tabs:['center','ops','vault']},
-  hk:{key:'hk',name:'박하우스맨',dept:'키핑',sub:'키핑 · 하우스맨',tabs:['center','ops','vault']},
-  maid:{key:'maid',name:'Maria',dept:'키핑',sub:'Housekeeping(업체)',lang:'en',tabs:['assign','center']},
-  fm:{key:'fm',name:'최시설',dept:'시설',sub:'시설 · 주간',tabs:['center','ops','vault']}
+  fo:{key:'fo',name:'이프론트',dept:'프론트',bld:'본관',sub:'프론트 · 본관 데스크',tabs:['center','ops','vault']},
+  hk:{key:'hk',name:'박하우스맨',dept:'키핑',bld:'본관',sub:'키핑 · 본관 하우스맨',tabs:['center','ops','vault']},
+  maid:{key:'maid',name:'Maria',dept:'키핑',bld:'신관',sub:'Housekeeping · 신관',lang:'en',tabs:['assign','center']},
+  fm:{key:'fm',name:'최시설',dept:'시설',bld:null,sub:'시설 · 두 동',tabs:['center','ops','vault']}
 };
 const NAMES=['커맨드 센터','운영 센터','커뮤니케이션 센터'];
 const KIND={deliv:'불출',fix:'하자',lost:'분실물',memo:'인수인계'};
@@ -297,11 +321,14 @@ const VAULT=[['TALK','업무 대화','채팅 · 자동 글 1년 보관 · CSV','
 const ST={out:['퇴실 · 정비 전','--st-out'],ing:['정비 중','--st-ing'],rdy:['입실 대기','--st-rdy'],stay:['투숙 중','--st-stay'],vac:['공실','--st-vac']};
 const SEQ=['stay','stay','out','stay','vac','ing','stay','rdy','stay','out','stay','vac','stay','ing','stay','stay','rdy','out'];
 // 시안 층: 본관 13~17F(라인 01~18), 신관 18F(01~24) — 두 동에 같은 호수가 없게 고른 층
-const FLOORS={'본관':[17,16,15,14,13],'신관':[18]};
-const ROOMS={};
-Object.keys(FLOORS).forEach(b=>FLOORS[b].forEach(f=>Object.keys((GEO[b]||{}).rooms||{}).forEach((k,i)=>{const no=String(f*100+ +k);ROOMS[no]={no,b,f,k,st:SEQ[(f*7+ +k*5)%SEQ.length]};})));
+const rng=(a,b)=>Array.from({length:b-a+1},(_,i)=>b-i);
+const FLOORS={'본관':rng(2,17),'신관':rng(2,18)};
+const GRID=(window.OPS&&OPS.PlanGrid)||{};
+const lineOn=(b,f,k)=>{const w=((GRID[b]||{}).wings||[]).find(w=>w.rooms[k]);return !w||(f>=w.fl[0]&&f<=w.fl[1]);};
+const ROOMS={};const KEY=(b,no)=>b==='신관'?'N'+no:no;const D=k=>ROOMS[k]?ROOMS[k].no:k;
+Object.keys(FLOORS).forEach(b=>FLOORS[b].forEach(f=>Object.keys((GEO[b]||{}).rooms||{}).forEach(k=>{if(!lineOn(b,f,k))return;const no=String(f*100+ +k),key=KEY(b,no);ROOMS[key]={key,no,b,f,k,st:SEQ[(f*7+ +k*5+(b==='신관'?3:0))%SEQ.length]};})));
 const setSt=(no,st)=>{if(ROOMS[no])ROOMS[no].st=st;};
-setSt('1713','stay');setSt('1405','stay');setSt('1512','rdy');setSt('1610','stay');['1818','1819','1821'].forEach(r=>setSt(r,'out'));setSt('1820','rdy');
+setSt('1713','stay');setSt('1405','stay');setSt('1512','rdy');setSt('1610','stay');['N1818','N1819','N1821'].forEach(r=>setSt(r,'out'));setSt('N1820','rdy');
 const ITEMS=[{re:/생수|(?<![가-힣])물(?=\s*(\d|한|두|세|병))|water/i,ko:'생수',en:'Water'},{re:/페이스/,ko:'페이스 타월',en:'Face towel'},{re:/수건|바스|타월|towel/i,ko:'바스 타월',en:'Bath towel'},{re:/휴지|tissue/i,ko:'롤휴지',en:'Toilet roll'},{re:/슬리퍼|slipper/i,ko:'슬리퍼',en:'Slippers'}];
 const KNUM={'한':1,'하나':1,'두':2,'둘':2,'세':3,'셋':3,'네':4,'넷':4,'다섯':5};
 const FIX=/막힘|막혔|안 ?내려|고장|안 ?나와|누수|물 ?새|깨짐|파손|나갔|안 ?돼|약해|broken|leak|not working|clog/i;
@@ -319,7 +346,7 @@ function init(){
     bld:'본관',floor:{'본관':17,'신관':18},pview:'geo',link:null,arch:{dept:'전체',kind:'전체'},
     prog:{out:[32,114],ready:[41,107],stay:[60,114]},avg:12,
     pins:[{room:'1512',text:'1512 VIP 14:00 입실 — 먼저 준비',by:'키핑 부서장'}],
-    assign:[{no:'1818',type:'퇴실',st:'out'},{no:'1819',type:'퇴실',st:'out'},{no:'1820',type:'퇴실',st:'done'},{no:'1821',type:'재실',st:'out'}]},keep);
+    assign:[{no:'N1818',type:'퇴실',st:'out'},{no:'N1819',type:'퇴실',st:'out'},{no:'N1820',type:'퇴실',st:'done'},{no:'N1821',type:'재실',st:'out'}]},keep);
   auto(T(9,30),'✓','퇴실 확인',['1302','1307','1310'],'이프론트');
   human({at:T(9,40),u:{name:'김메이드',dept:'키핑'},text:'1405 욕실 전구 나갔어요',en:'1405 bathroom bulb is out'});
   auto(T(9,42),'▶','청소 시작',['1303'],'김메이드');auto(T(9,44),'▶','청소 시작',['1311'],'김메이드');
@@ -352,7 +379,9 @@ function auto(at,ic,act,rooms,who,extra,taskId){ // 단추 자동 글 — 같은
   const m={id:'m'+(seq++),auto:true,at,ic,act,rooms:rooms.slice(),who,extra,ref:taskId,dept:/하우스맨|메이드|Maria/.test(who)?'키핑':who==='최시설'?'시설':'프론트'};S.msgs.push(m);return m;
 }
 /* ===== 해석(규칙 → 외국어 · 못 잡은 글은 AI, 294 = 라) ===== */
-function rooms(text){return (text.match(/\d{3,4}/g)||[]).filter(n=>ROOMS[n]);}
+function cands(n){return ['본관','신관'].map(b=>KEY(b,n)).filter(k=>ROOMS[k]);}
+function rooms(text,u,force){return (text.match(/\d{3,4}/g)||[]).map(n=>{const c=cands(n);if(!c.length)return null;if(c.length===1)return c[0];const b=force||(u&&u.bld);return b?KEY(b,n):c[0];}).filter(Boolean);}
+function ambig(text,u){if(u&&u.bld)return null;const n=(text.match(/\d{3,4}/g)||[]).find(x=>cands(x).length===2);return n||null;}
 function items(text){
   const out=[];
   S.dict.forEach(d=>{if(text.includes(d.phrase))out.push({ko:d.ko,en:d.en,q:1,dict:true});});
@@ -364,14 +393,15 @@ function items(text){
     out.push({ko:it.ko,en:it.en,q:+q||1});});
   return out;
 }
-function parse(text,u){
+function parse(text,u,force){
   if(GREET.test(text)) return {type:'greet'};
-  const r=rooms(text),hangul=/[가-힣]/.test(text);
+  const r=rooms(text,u,force),hangul=/[가-힣]/.test(text);
   if(!hangul) return aiParse(text,u,r);
   if(NEG.test(text)) return {type:'none',note:'해결 글 — 할 일 안 만듦'};
   const its=items(text);
   if(/인수인계|다음 근무|야간에/.test(text)) return {type:'memo',room:r[0],src:'rule'};
   if(!r.length){ if(its.length||FIX.test(text)||REQ.test(text)) return {type:'none',check:'요청 낱말은 있는데 호수가 없음'}; return {type:'none'}; }
+  const amb=!force&&ambig(text,u);if(amb&&(its.length||FIX.test(text)||LOST.test(text))) return {type:'none',needBld:amb,check:`${amb}호가 본관 · 신관 두 곳에 있음 — 동 고르기 1번`};
   if(its.length) return {type:'deliv',room:r[0],items:its,how:/벨/.test(text)?'벨':/직접/.test(text)?'직접':'문고리',src:its.some(i=>i.dict)?'dict':'rule'};
   if(FIX.test(text)) return {type:'fix',room:r[0],label:fixLabel(text),src:'rule'};
   if(LOST.test(text)) return {type:'lost',room:r[0],label:'충전기',src:'rule'};
@@ -390,10 +420,10 @@ function aiParse(text,u,r){ // 가짜 AI(시안) — 실제는 서버 함수 cha
   return Object.assign(p,{type:'none',check:'AI가 해석 못 함'});
 }
 function human({at,u,text,pics,en,replyTo}){
-  const m={id:'m'+(seq++),at:at||tick(),who:u.name,dept:u.dept,mine:u.key,text,pics:pics||0,en,replyTo};
+  const m={id:'m'+(seq++),at:at||tick(),who:u.name,dept:u.dept,mine:u.key,bld:u.bld,text,pics:pics||0,en,replyTo};
   const p=parse(text,u);m.p=p;if(p.ko)m.ko=p.ko;if(p.check)m.check=p.check;
   if(['deliv','fix','lost'].includes(p.type)) attachTask(m,p,u);
-  if(!m.en&&p.type==='deliv') m.en=`${p.room} ${p.items.map(i=>i.en+' ×'+i.q).join(', ')}`;
+  if(!m.en&&p.type==='deliv') m.en=`${D(p.room)} ${p.items.map(i=>i.en+' ×'+i.q).join(', ')}`;
   S.msgs.push(m);return m;
 }
 function attachTask(m,p,u){
@@ -408,12 +438,12 @@ function mineTasks(key){return S.tasks.filter(t=>t.status!=='done'&&(OWNER[t.typ
 function todoCount(key){return key==='maid'?S.assign.filter(a=>a.st!=='done').length:mineTasks(key).length;}
 function checks(){return S.msgs.filter(m=>m.check&&!m.resolved);}
 function overdue(){return S.tasks.filter(t=>t.status!=='done'&&S.clock-t.at>=30).sort((a,b)=>a.at-b.at);}
-function important(){return S.pins.map(p=>Object.assign({kind:'pin'},p)).concat(overdue().map(t=>({kind:'od',room:t.room,text:`${t.room} ${KIND[t.type]} · ${t.label}`,age:S.clock-t.at,msgId:t.msgId})));}
+function important(){return S.pins.map(p=>Object.assign({kind:'pin'},p)).concat(overdue().map(t=>({kind:'od',room:t.room,text:`${D(t.room)} ${KIND[t.type]} · ${t.label}`,age:S.clock-t.at,msgId:t.msgId})));}
 function complete(t,how){
   const prev={status:t.status,doneBy:t.doneBy,doneAt:t.doneAt};
   t.status='done';t.doneBy=me().name;t.doneAt=tick();S.flash[t.room]=1;
   if(how==='btn') auto(t.doneAt,'✓',t.type==='deliv'?'불출 완료':t.type==='fix'?'시설 조치':'분실물 받음',[t.room],me().name,null,t.id);
-  S.undo={id:t.id,prev};S.toast={text:`${t.room} ${KIND[t.type]} 완료 — 기록 흐름 · 배치도 · 알림 띠에 같이 반영`,undo:true};
+  S.undo={id:t.id,prev};S.toast={text:`${D(t.room)} ${KIND[t.type]} 완료 — 기록 흐름 · 배치도 · 알림 띠에 같이 반영`,undo:true};
 }
 function undo(){const u=S.undo;if(!u)return;const t=task(u.id);Object.assign(t,u.prev);auto(tick(),'↺','되돌리기',[t.room],me().name,KIND[t.type]+' 완료 취소');S.flash[t.room]=1;S.undo=null;S.toast={text:'되돌렸습니다 — 다시 열린 일'};}
 function send(text){
@@ -427,9 +457,9 @@ function send(text){
     if(t.status==='done'){m.p={type:'none',note:'이미 완료된 일'};return;}
     complete(t,'chat');m.p={type:'cmd',t:t.id};S.sel=tg.id;return;
   }
-  if(roomDone&&ROOMS[roomDone[1]]){
-    const no=roomDone[1],list=openFor(u.key,no);const m=pushCmd(text,u,null);m.room=no;
-    if(!list.length){m.p={type:'none',note:`${no}에 내가 완료할 열린 일이 없음`};return;}
+  if(roomDone&&cands(roomDone[1]).length){
+    const cs=cands(roomDone[1]),no=cs.find(k=>openFor(u.key,k).length)||rooms(roomDone[1],u)[0],list=openFor(u.key,no);const m=pushCmd(text,u,null);m.room=no;
+    if(!list.length){m.p={type:'none',note:`${D(no)}에 내가 완료할 열린 일이 없음`};return;}
     if(list.length===1){complete(list[0],'chat');m.p={type:'cmd',t:list[0].id};return;}
     m.p={type:'which',room:no};S.sheet={k:'which',room:no,msg:m.id};return;
   }
@@ -450,7 +480,7 @@ function focusRoom(no,flash){const r=ROOMS[no];if(!r)return;S.bld=r.b;S.floor[r.
 /* ===== 그리기 ===== */
 const IC={center:'<path d="M3 12h4l3-7 4 14 3-7h4"/>',ops:'<circle cx="12" cy="12" r="8"/><path d="M12 12l4-3M12 4v2M20 12h-2M12 20v-2M4 12h2"/>',vault:'<path d="M4 6h16v4H4zM6 10v9h12v-9M10 14h4"/>',assign:'<path d="M4 20V9l8-5 8 5v11zM9 20v-6h6v6"/>',cam:'<path d="M4 8h4l2-2h4l2 2h4v11H4z"/><circle cx="12" cy="13" r="3.5"/>',plan:'<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>'};
 const svg=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>`;
-const TABN=k=>k==='center'?S.name:{ops:'총 운영 상황판',vault:'데이터 보관소',assign:'내 배정'}[k];
+const TABN=k=>k==='center'?S.name:{ops:'운영판',vault:'보관함',assign:'내 배정'}[k];
 function codeOf(m){
   if(m.auto) return '<span class="code auto">AUTO</span>';const p=m.p||{};
   if(m.check) return '<span class="code ask">ASK</span>';
@@ -469,7 +499,7 @@ function statusOf(m){
   const p=m.p||{};
   if(m.auto) return m.taskId&&!m.ref?tlOf(task(m.taskId)):'';
   if(m.check) return '<span class="st w">고르기 1번</span>';
-  if(p.type==='cmd'){const t=task(p.t);return t.status==='done'?`<span class="st ok">✓ ${t.room} 완료</span>`:'<span class="st">되돌림</span>';}
+  if(p.type==='cmd'){const t=task(p.t);return t.status==='done'?`<span class="st ok">✓ ${D(t.room)} 완료</span>`:'<span class="st">되돌림</span>';}
   if(p.type==='which') return `<span class="st w">어느 일? ${openFor(me().key,p.room).length}건</span>`;
   if(p.type==='warn') return `<span class="st hot">${esc(p.note)}</span>`;
   if(p.type==='memo') return '<span class="st">다음 근무 끝에</span>';
@@ -480,17 +510,17 @@ function statusOf(m){
 function roomOf(m){return m.auto?(m.rooms.length===1?m.rooms[0]:''):(m.taskId?task(m.taskId).room:(m.room||(m.p&&m.p.room)||rooms(m.text||'')[0]||''));}
 function hasRoom(m,no){return roomOf(m)===no||(m.auto&&m.rooms.includes(no));}
 function contentOf(m,ph){
-  if(m.auto) return `<span class="c">${esc(m.ic)} <b>${esc(m.act)}${m.rooms.length>1?' '+m.rooms.length+'실':''}</b> · ${m.rooms.map(r=>`<span class="rmc" data-a="pin" data-room="${r}">${r}</span>`).join(' ')}${m.extra?' · '+esc(m.extra):''} · ${esc(m.who)}</span>`;
+  if(m.auto) return `<span class="c">${esc(m.ic)} <b>${esc(m.act)}${m.rooms.length>1?' '+m.rooms.length+'실':''}</b> · ${m.rooms.map(r=>`<span class="rmc" data-a="pin" data-room="${r}">${D(r)}</span>`).join(' ')}${m.extra?' · '+esc(m.extra):''} · ${esc(m.who)}</span>`;
   const u=me(),q=m.replyTo?`<span class="q">↩ ${esc(msg(m.replyTo).text)}</span>`:'';
   let tr='';if(m.ko)tr=`<span class="tr"><b>AI 번역</b>${esc(m.ko)}</span>`;else if(u.lang==='en'&&m.en)tr=`<span class="tr"><b>AI 번역</b>${esc(m.en)}</span>`;
   const t=m.taskId&&task(m.taskId);
-  const pv=t?`<span class="pv">→ ${KINDL[t.type]} · ${t.room} · ${esc(t.label)}${m.p.guess?' <span style="color:var(--warn)">· 호수 추정</span>':''}${m.p.fixedBy?' · '+esc(m.p.fixedBy)+' 고름':''}</span>`:(m.check?`<span class="pv" style="color:var(--warn)">→ ${esc(m.check)}</span>`:(m.p&&m.p.note?`<span class="pv" style="color:var(--muted)">→ ${esc(m.p.note)}</span>`:''));
+  const pv=t?`<span class="pv">→ ${KINDL[t.type]} · ${D(t.room)} · ${esc(t.label)}${m.p.guess?' <span style="color:var(--warn)">· 호수 추정</span>':''}${m.p.fixedBy?' · '+esc(m.p.fixedBy)+' 고름':''}</span>`:(m.check?`<span class="pv" style="color:var(--warn)">→ ${esc(m.check)}</span>`:(m.p&&m.p.note?`<span class="pv" style="color:var(--muted)">→ ${esc(m.p.note)}</span>`:''));
   return `<span class="c">${ph?'':`<span class="w">${esc(m.who)}</span>`}${q}${esc(m.text)}${m.pics?`<span class="pics">${'<i></i>'.repeat(m.pics)}</span>`:''}${tr}${pv}</span>`;
 }
 function rowHTML(m,ph){
   const sel=S.sel===m.id?' sel':'',fl=S.flash['msg:'+m.id]?' flash':'';
   if(m.p&&m.p.type==='greet') return `<div class="row greet${fl}" id="${m.id}"><span class="t num">${hm(m.at)}</span><span class="c">${esc(m.who)} · ${esc(m.text)} — 인사 · 기록만</span></div>`;
-  const r=roomOf(m),rc=r?`<span class="rmc" data-a="pin" data-room="${r}">${r}</span>`:'';
+  const r=roomOf(m),rc=r?`<span class="rmc" data-a="pin" data-room="${r}">${D(r)}</span>`:'';
   const o=`<div role="button" tabindex="0" class="row${m.auto?' auto':''}${sel}${fl}" id="${m.id}" data-a="sel" data-m="${m.id}">`;
   if(ph) return `${o}<span class="t num">${hm(m.at)}</span><span class="m1">${codeOf(m)}${rc}<span class="d">${m.auto?'':esc(m.who)+' · '}${esc(m.dept)}</span></span><span class="s">${statusOf(m).replace(/<span class="st[^"]*">[^<]*<\/span>/,'')}</span>${contentOf(m,true)}</div>`;
   return `${o}<span class="t num">${hm(m.at)}</span><span class="k">${codeOf(m)}</span><span class="d">${esc(m.dept)}</span><span class="r">${rc}</span>${contentOf(m,false)}<span class="s">${statusOf(m)}</span></div>`;
@@ -516,11 +546,12 @@ function previewHTML(text){
   text=(text||'').trim();if(!text) return '<b>PARSE</b><span>적으면 인식 결과가 여기에 먼저 보입니다</span>';
   if(S.reply&&/^(완료|끝|done)/i.test(text)) return '<b>PARSE</b><span class="tag ok">답장 완료</span><span>→ 답장한 글의 할 일 완료</span>';
   const rd=text.match(/^(\d{3,4})\s*호?\s*(완료|끝|done)$/i);
-  if(rd){const n=openFor(me().key,rd[1]).length;return `<b>PARSE</b><span class="code">CMD</span><span class="rmc">${rd[1]}</span><span>내 열린 일 ${n}건${n>1?' → 고르기':''}</span>`;}
+  if(rd){const n=cands(rd[1]).reduce((a,k)=>a+openFor(me().key,k).length,0);return `<b>PARSE</b><span class="code">CMD</span><span class="rmc">${rd[1]}</span><span>내 열린 일 ${n}건${n>1?' → 고르기':''}</span>`;}
   const p=parse(text,me());
   if(p.type==='greet') return '<b>PARSE</b><span class="tag">인사</span><span>기록만</span>';
-  if(['deliv','fix','lost'].includes(p.type)) return `<b>PARSE</b><span class="code${p.src==='ai'?' ai':''}">${CODE[p.type]}${p.src==='ai'?'·AI':''}</span><span class="rmc">${p.room}</span><span class="tag">${bldOf(p.room)}</span>${p.type==='deliv'?p.items.map(i=>`<span class="tag">${i.ko} ${i.q}</span>`).join('')+`<span class="tag">${p.how}</span>`:`<span class="tag">${esc(p.label)}</span>`}${p.guess?'<span style="color:var(--warn)">호수 추정</span>':''}<span>→ ${DEPTN[p.type]}</span>`;
+  if(['deliv','fix','lost'].includes(p.type)) return `<b>PARSE</b><span class="code${p.src==='ai'?' ai':''}">${CODE[p.type]}${p.src==='ai'?'·AI':''}</span><span class="rmc">${D(p.room)}</span><span class="tag">${bldOf(p.room)}${me().bld&&cands(D(p.room)).length>1?'(근무 동)':''}</span>${p.type==='deliv'?p.items.map(i=>`<span class="tag">${i.ko} ${i.q}</span>`).join('')+`<span class="tag">${p.how}</span>`:`<span class="tag">${esc(p.label)}</span>`}${p.guess?'<span style="color:var(--warn)">호수 추정</span>':''}<span>→ ${DEPTN[p.type]}</span>`;
   if(p.type==='memo') return '<b>PARSE</b><span class="code">HND</span><span>인수인계 메모</span>';
+  if(p.needBld) return `<b>PARSE</b><span class="code ask">ASK</span><span class="rmc">${p.needBld}</span><span>두 동에 있는 호수 — 보내면 [본관 | 신관] 1번</span>`;
   if(p.check) return '<b>PARSE</b><span class="code ask">ASK</span><span>보내면 확인 필요</span>';
   return '<b>PARSE</b><span>대화 — 할 일 안 만듦</span>';
 }
@@ -553,7 +584,7 @@ function roomTasks(no){return S.tasks.filter(t=>t.room===no&&(t.status!=='done'|
 function cellInner(no,nar){
   const r=ROOMS[no],ts=roomTasks(no),open=ts.filter(t=>t.status!=='done');
   const co=ts.slice(0,2).map(t=>t.status==='done'?`<span class="ok">✓ ${CODE[t.type]}</span>`:`<span class="${t.status==='go'?'go':''}">${CODE[t.type]} ${S.clock-t.at}분</span>`).join('');
-  return `<div><span class="no">${no}</span><span class="sl">${ST[r.st][0].split(' ')[0]}</span>${co?`<span class="co">${co}</span>`:''}</div>${open.length?`<span class="bg">${open.length}</span>`:''}`;
+  return `<div><span class="no">${D(no)}</span><span class="sl">${ST[r.st][0].split(' ')[0]}</span>${co?`<span class="co">${co}</span>`:''}</div>${open.length?`<span class="bg">${open.length}</span>`:''}`;
 }
 function geoHTML(b,f){
   const G=GEO[b];if(!G) return '<div class="empty">배치도 자료 없음</div>';
@@ -568,28 +599,45 @@ function geoHTML(b,f){
 function blockHTML(b){
   return `<div class="blk">${FLOORS[b].map(f=>`<div class="fl"><span class="fn">${f}F</span><div class="grid">${Object.keys(GEO[b].rooms).sort().map(k=>{const no=String(f*100+ +k),r=ROOMS[no];return `<button class="fc${S.flash[no]?' flash':''}${S.roomF===no?' sel':''}" id="fc${no}" data-a="room" data-room="${no}" style="--c:var(${ST[r.st][1]})">${cellInner(no)}</button>`;}).join('')}</div></div>`).join('')}</div>`;
 }
+function lineOrder(b){if(b==='본관')return ['18','17','16','15',null,'01','02','03','04','05','06','07','14','13','12','11','10','09','08'];return Object.keys(GEO[b].rooms).sort();}
+function elevHTML(alive,ph){ // 건물 전체: 모든 층을 위아래로 쭉 · 칸 = 호수 + 상태 색(점 · 바탕). alive = 센터(할 일 있는 방만 살아 있음)
+  const out=['본관','신관'].map(b=>{const L=lineOrder(b),rem=Object.values(ROOMS).filter(r=>r.b===b&&(r.st==='out'||r.st==='ing')).length;
+    let g='';
+    FLOORS[b].forEach(f=>{
+      if(ph){g+=`<span class="fn">${f}F</span>`;}else g+=`<span class="fn">${f}F</span>`;
+      L.forEach(k=>{if(k===null){if(!ph)g+='<span class="ec gap"></span>';return;}const key=KEY(b,String(f*100+ +k)),r=ROOMS[key];if(!r){g+='<span class="ec gap"></span>';return;}
+        const n=S.tasks.filter(t=>t.room===key&&t.status!=='done').length;
+        g+=`<button class="ec${alive&&!n?' dim':''}${alive&&n?' live':''}${S.flash[key]?' flash':''}" id="ec${key}" data-a="room" data-room="${key}" style="--c:var(${ST[r.st][1]})" aria-label="${r.no} ${ST[r.st][0]}${n?' 열린 일 '+n:''}"><span>${ph?k:r.no}</span>${alive&&n?`<span class="bg">${n}</span>`:''}</button>`;});
+    });
+    const cols=ph?'repeat(7,minmax(0,1fr))':'26px '+L.map(k=>k===null?'6px':'minmax(0,1fr)').join(' ');
+    return `<div class="elb" style="--n:${L.length}"><h3>${b}<small>남은 방 ${rem}</small></h3><div class="ev" style="grid-template-columns:${cols}">${g}</div></div>`;}).join('');
+  return `<div class="elw">${out}</div>`;
+}
+function legend1(){return `<div class="lg1">${Object.values(ST).map(s=>`<span style="--c:var(${s[1]})">${s[0]}</span>`).join('')}</div>`;}
 function floorStat(b,f){const L=Object.values(ROOMS).filter(r=>r.b===b&&r.f===f);const done=L.filter(r=>r.st!=='out'&&r.st!=='ing').length;const n=S.tasks.filter(t=>t.status!=='done'&&ROOMS[t.room]&&ROOMS[t.room].b===b&&ROOMS[t.room].f===f).length;return {done,all:L.length,n};}
 function planHTML(ph){
-  const b=S.bld,f=S.floor[b],view=ph?'blk':S.pview;
+  if(ph||S.mode.pc==='plan') return `<div class="plan" id="plan"><div class="pbody" id="pbody">${elevHTML(true,ph)}</div><div style="padding:6px 12px 10px;border-top:1px solid var(--hair)">${legend1()} </div></div>`;
+  const b=S.bld,f=S.floor[b],view='geo';
   const fl=FLOORS[b].map(x=>{const s=floorStat(b,x);return `<button class="${x===f?'on':''}" data-a="floor" data-f="${x}" aria-label="${x}층 정비 끝 ${s.done}/${s.all}${s.n?' · 열린 일 '+s.n:''}"><span>${x}F${s.n?` <em>${s.n}</em>`:''}</span><i><u style="width:${Math.round(s.done/s.all*100)}%"></u></i></button>`;}).join('');
   const bs=['본관','신관'].map(x=>`<button class="${b===x?'on':''}" data-a="bld" data-b="${x}">${x}</button>`).join('');
-  const vs=ph?'':`<div class="seg">${[['geo','배치도'],['blk','블록']].map(([k,l])=>`<button class="${S.pview===k?'on':''}" data-a="pview" data-v="${k}">${l}</button>`).join('')}</div>`;
+  const vs='';
   const body=view==='geo'?geoHTML(b,f):blockHTML(b);
   return `<div class="plan" id="plan"><div class="phd"><div class="seg">${bs}</div>${view==='geo'?`<div class="flrs">${fl}</div>`:'<div style="flex:1"></div>'}${vs}</div>
-   <div class="pbody" id="pbody">${body}<div class="legend">${Object.values(ST).map(s=>`<span style="--c:var(${s[1]})">${s[0]}</span>`).join('')}<span style="--c:var(--hot-line)">빨간 숫자 = 열린 일 · DLV/FIX/LOST + 경과 분</span></div>
-   <div class="legend" style="padding-top:2px">층 아래 막대 = 그 층 정비 끝 비율 · 지금 main 현황판 배치도 모양(도면 좌표 web/plan-seocho.js)</div></div></div>`;
+   <div class="pbody" id="pbody">${body}</div><div style="padding:6px 12px 10px;border-top:1px solid var(--hair)">${legend1()}</div></div>`;
 }
 /* 상세 */
 function detailHTML(id){
   const m=msg(id),u=me();if(!m) return '<div class="det"><div class="empty">기록 한 줄을 누르면 상세</div></div>';
   const t=m.taskId&&task(m.taskId),room=roomOf(m),R=room&&ROOMS[room],p=m.p||{};
   let h=`<div class="det"><h3>${codeOf(m)}${room?`<span class="rmc" style="font-size:15px;min-height:28px">${room}</span>`:''}${t?KINDL[t.type]:m.auto?esc(m.act):m.check?'확인 필요':'대화'}</h3>${t?`<div style="margin-top:6px">${tlOf(t)}</div>`:''}`;
-  h+=`<div class="orig"><span class="w num">${esc(m.who||'자동')} · ${esc(m.dept)} · ${hm(m.at)}</span>${m.auto?`${esc(m.act)} · ${m.rooms.join(' ')}`:esc(m.text)}${m.pics?`<span class="pics">${'<i></i>'.repeat(m.pics)}</span>`:''}${m.ko?`<div style="font-size:13px;color:var(--muted);margin-top:4px">AI 번역 · ${esc(m.ko)}</div>`:''}</div>`;
+  h+=`<div class="orig"><span class="w num">${esc(m.who||'자동')} · ${esc(m.dept)} · ${hm(m.at)}</span>${m.auto?`${esc(m.act)} · ${m.rooms.map(D).join(' ')}`:esc(m.text)}${m.pics?`<span class="pics">${'<i></i>'.repeat(m.pics)}</span>`:''}${m.ko?`<div style="font-size:13px;color:var(--muted);margin-top:4px">AI 번역 · ${esc(m.ko)}</div>`:''}</div>`;
   h+=`<div class="kv"><span>해석</span><b>${m.auto?'단추 기록(자동 글)':m.check?esc(m.check):p.src==='ai'?'AI 해석':p.src==='fix'?'사람이 고름('+esc(p.fixedBy||'')+')':p.src==='dict'?'사전(직원이 추가한 말)':t||p.type==='memo'?'규칙(호수 + 낱말)':'대화 — 할 일 없음'}</b>`;
   if(t) h+=`<span>만든 일</span><b>${KINDL[t.type]} · ${esc(t.label)}${p.guess?' · <span style="color:var(--warn)">호수 추정</span>':''}</b><span>받는 부서</span><b>${DEPTN[t.type]}</b>`;
   if(R) h+=`<span>객실</span><b>${R.b} ${R.f}F · ${ST[R.st][0]}</b>`;
   h+='</div><div class="acts btns">';
-  if(m.check&&u.key!=='maid') h+=['deliv:불출로','fix:시설로','lost:분실물로','talk:그냥 대화'].map(x=>{const [k,l]=x.split(':');return `<button class="btn" data-a="res" data-m="${m.id}" data-k="${k}">${l}</button>`;}).join('');
+  if(m.p&&m.p.needBld&&!m.resolved) h+=['본관','신관'].map(b=>`<button class="btn main" data-a="bldpick" data-m="${m.id}" data-b="${b}">${b} ${m.p.needBld}</button>`).join('');
+  else if(m.check&&u.key!=='maid') h+=['deliv:불출로','fix:시설로','lost:분실물로','talk:그냥 대화'].map(x=>{const [k,l]=x.split(':');return `<button class="btn" data-a="res" data-m="${m.id}" data-k="${k}">${l}</button>`;}).join('');
+  if(t&&t.type==='deliv'&&p.src==='fix'&&t.status==='open') h+=`</div><div class="kv" style="align-items:center"><span>품목 · 수</span><span style="display:flex;gap:6px;align-items:center;color:var(--ink)"><button class="btn" style="min-height:36px" data-a="item" data-m="${m.id}">${esc(p.items[0].ko)} ▾</button><button class="btn" style="min-height:36px;padding:0 10px" data-a="qty" data-m="${m.id}" data-d="-1">−</button><b class="num">${p.items[0].q}</b><button class="btn" style="min-height:36px;padding:0 10px" data-a="qty" data-m="${m.id}" data-d="1">+</button></span></div><div class="acts btns">`;
   if(t&&t.status!=='done'&&OWNER[t.type]===u.key){if(t.type==='deliv'&&t.status==='open')h+=`<button class="btn" data-a="go" data-t="${t.id}">출발</button>`;h+=`<button class="btn main" data-a="done" data-t="${t.id}">${t.type==='deliv'?'전달 완료':t.type==='lost'?'받았음':'조치 완료'}</button>`;}
   if(!m.auto) h+=`<button class="btn" data-a="reply" data-m="${m.id}">↩ 답장</button>`;
   if(room) h+=`<button class="btn" data-a="pin" data-room="${room}">배치도에서 보기</button>`;
@@ -600,40 +648,44 @@ function detailHTML(id){
 }
 function roomHTML(no){
   const r=ROOMS[no],open=S.tasks.filter(t=>t.room===no&&t.status!=='done'),u=me(),L=S.msgs.filter(m=>hasRoom(m,no));
-  return `<div class="det"><h3><span class="num" style="font-size:24px">${no}</span><span style="font-size:13px;color:var(--muted);font-weight:400">${r.b} ${r.f}F · ${ST[r.st][0]}</span></h3>
+  return `<div class="det"><h3><span class="num" style="font-size:24px">${D(no)}</span><span style="font-size:13px;color:var(--muted);font-weight:400">${r.b} ${r.f}F · ${ST[r.st][0]}</span></h3>
    <div class="note" style="margin-top:8px">객실 창 = 지금 앱 그대로(자리표시). 기록 흐름은 이 방만 걸러짐</div>
    <div class="sec">열린 일 ${open.length}</div>${open.map(t=>`<div class="rl"><span class="t num">${hm(t.at)}</span><span class="x"><span class="code">${CODE[t.type]}</span> ${esc(t.label)}</span>${OWNER[t.type]===u.key?`<button class="btn main" style="min-height:36px" data-a="done" data-t="${t.id}">완료</button>`:`<span>${DEPTN[t.type]}</span>`}</div>`).join('')||'<div class="empty">없음</div>'}
    <div class="sec">이 방 기록 ${L.length}</div>${L.map(x=>`<button class="rl" data-a="sel" data-m="${x.id}"><span class="t num">${hm(x.at)}</span><span class="x">${x.auto?esc(x.act)+' · '+esc(x.who):esc(x.who)+' · '+esc(x.text)}</span><span>›</span></button>`).join('')||'<div class="empty">없음</div>'}</div>`;
 }
 function whichHTML(no){
   const list=openFor(me().key,no);
-  return `<div class="det"><h3>어느 일을 완료할까요? <span class="rmc">${no}</span></h3><p style="font-size:13px;color:var(--muted);margin:4px 0 6px">"${no} 완료" — 이 방에 내가 완료할 열린 일 ${list.length}건</p>
+  return `<div class="det"><h3>어느 일을 완료할까요? <span class="rmc">${D(no)}</span></h3><p style="font-size:13px;color:var(--muted);margin:4px 0 6px">"${D(no)} 완료" — 이 방에 내가 완료할 열린 일 ${list.length}건</p>
    ${list.map(t=>`<button class="opt" data-a="pick" data-t="${t.id}">○ ${esc(t.label)}<small class="num">${hm(t.at)} · ${esc(msg(t.msgId).who)}</small></button>`).join('')}
    <button class="opt" data-a="pickall" data-room="${no}">○ 모두 완료<small>${list.length}건</small></button><button class="opt" data-a="close" style="color:var(--muted)">취소</button></div>`;
 }
 /* 총 운영 상황판 · 데이터 보관소 */
-function opsHTML(){const p=S.prog;return `<div style="padding:16px 16px 0"><div class="note">총 운영 상황판 = 지금 현황판 안의 「운영 요약」 화면을 <b>모양 그대로</b> 따로 둔 것(자리표시). 아래 계기판은 같은 숫자.</div></div><div class="ops"><div class="card">${ring(p.out[0],p.out[1],'퇴실 처리')}</div><div class="card">${ring(p.ready[0],p.ready[1],'입실 준비')}</div><div class="card">${ring(p.stay[0],p.stay[1],'재실 안내')}</div></div>`;}
+function opsHTML(ph){
+  const rem=Object.values(ROOMS).filter(r=>r.st==='out'||r.st==='ing').length,v=[22,26],eta=S.clock+Math.round(rem/(v[0]+v[1])*60);
+  return `<div class="opsl"><span>정비 속도<b>${v[0]}</b>본관 ·<b>${v[1]}</b>신관 실/시간</span><span>남은 방<b>${rem}</b></span><span>입실 준비 끝 예상<b>${hm(eta)}</b><i class="est">추정</i></span>${ph?'':legend1()}</div>${elevHTML(false,ph)}${ph?`<div style="padding:0 12px 16px">${legend1()}</div>`:''}`;
+}
+function opsOldHTML(){const p=S.prog;return `<div style="padding:16px 16px 0"><div class="note">총 운영 상황판 = 지금 현황판 안의 「운영 요약」 화면을 <b>모양 그대로</b> 따로 둔 것(자리표시). 아래 계기판은 같은 숫자.</div></div><div class="ops"><div class="card">${ring(p.out[0],p.out[1],'퇴실 처리')}</div><div class="card">${ring(p.ready[0],p.ready[1],'입실 준비')}</div><div class="card">${ring(p.stay[0],p.stay[1],'재실 안내')}</div></div>`;}
 function canSee(v){const u=me();return v[3]==='all'||(v[3]==='fo'&&u.key==='fo')||(v[3]==='hk'&&u.dept==='키핑')||(v[3]==='lead'&&u.key==='fo');}
 function archRows(){
   return S.msgs.slice().reverse().map(m=>{
-    if(m.auto) return {t:hm(m.at),c:'AUTO',w:m.who,d:m.dept,x:m.act+' · '+m.rooms.join(' ')+(m.extra?' · '+m.extra:''),k:'자동',s:'—'};
+    if(m.auto) return {t:hm(m.at),c:'AUTO',w:m.who,d:m.dept,x:m.act+' · '+m.rooms.map(D).join(' ')+(m.extra?' · '+m.extra:''),k:'자동',s:'—'};
     const t=m.taskId&&task(m.taskId),k=m.p.type==='greet'?'인사':m.p.type==='memo'?'인수인계':t?KIND[t.type]:m.check?'확인 필요':m.p.type==='cmd'?'완료 명령':'대화';
     return {t:hm(m.at),c:t?CODE[t.type]:m.check?'ASK':m.p.type==='memo'?'HND':'MSG',w:m.who,d:m.dept,x:m.text+(m.ko?' ('+m.ko+')':''),k,s:t?(t.status==='done'?'✓ '+t.doneBy:t.status==='go'?'출발':'열림'):'—'};});
 }
 function vaultHTML(){
   const u=me(),vis=VAULT.filter(canSee);
-  if(!S.vault) return `<div class="vhd"><h2>데이터 보관소</h2><small>${esc(u.dept)} 화면 — 보이는 칸 ${vis.length}/${VAULT.length} · 권한은 지금 그대로</small></div><div class="vault">${vis.map(v=>`<button class="vt" data-a="vault" data-v="${v[0]}"><small>${v[0]}</small><b>${v[1]}</b><span>${v[2]}</span></button>`).join('')}</div>`;
-  if(S.vault!=='TALK'){const v=VAULT.find(x=>x[0]===S.vault);return `<div class="vhd"><button class="btn" data-a="vault" data-v="">‹ 보관소</button><h2>${v[1]}</h2></div><div style="padding:12px 16px"><div class="note">「${v[1]}」 — 지금 앱 화면 그대로(시안에서 생략)</div></div>`;}
+  if(!S.vault) return `<div class="vhd"><h2>보관함</h2><small>${esc(u.dept)} 화면 — 보이는 칸 ${vis.length}/${VAULT.length} · 권한은 지금 그대로</small></div><div class="vault">${vis.map(v=>`<button class="vt" data-a="vault" data-v="${v[0]}"><small>${v[0]}</small><b>${v[1]}</b><span>${v[2]}</span></button>`).join('')}</div>`;
+  if(S.vault!=='TALK'){const v=VAULT.find(x=>x[0]===S.vault);return `<div class="vhd"><button class="btn" data-a="vault" data-v="">‹ 보관함</button><h2>${v[1]}</h2></div><div style="padding:12px 16px"><div class="note">「${v[1]}」 — 지금 앱 화면 그대로(시안에서 생략)</div></div>`;}
   const a=S.arch,rows=archRows().filter(r=>(a.dept==='전체'||r.d===a.dept)&&(a.kind==='전체'||r.k===a.kind));
   const ch=(key,v,vals)=>vals.map(x=>`<button class="${v===x?'on':''}" data-a="af" data-k="${key}" data-v="${x}">${x}</button>`).join('');
-  return `<div class="vhd"><button class="btn" data-a="vault" data-v="">‹ 보관소</button><h2>업무 대화</h2><small>1년 보관 · 12/18</small></div>
+  return `<div class="vhd"><button class="btn" data-a="vault" data-v="">‹ 보관함</button><h2>업무 대화</h2><small>1년 보관 · 12/18</small></div>
    <div class="fil"><span class="lb2">부서</span>${ch('dept',a.dept,['전체','프론트','키핑','시설'])}</div><div class="fil"><span class="lb2">분류</span>${ch('kind',a.kind,['전체','불출','하자','분실물','인수인계','자동'])}</div>
    <div style="padding:10px 16px;display:flex;gap:10px;align-items:center"><button class="btn" data-a="csv">CSV 내려받기</button><small class="num" style="color:var(--muted)">${rows.length}줄 · 개인 계정만 · 내려받기도 감사 기록</small></div>
    <div style="padding:0 16px 16px">${rows.map(r=>`<div class="ar"><span class="t">${r.t}</span><span class="code${r.c==='AUTO'||r.c==='MSG'?' auto':''}">${r.c}</span><span class="x">${esc(r.x)}</span><span class="k"><span class="tag${r.s.startsWith('✓')?' ok':''}">${esc(r.k)}</span></span><span class="w">${esc(r.w)} · ${esc(r.d)} · ${esc(r.s)}</span></div>`).join('')}</div>`;
 }
 function assignHTML(){
   const lab={out:'청소 전',ing:'청소 중',done:'청소 끝 · 인스펙 대기'};
-  return `<div class="list"><div class="lab">Today · 오늘 내 방 ${S.assign.length}실</div>${S.assign.map(a=>`<div class="mr"><span class="no num">${a.no}</span><div class="tx"><b>${a.type} · ${lab[a.st]}</b><small>${a.type==='퇴실'?'Check-out clean':'Stay-over clean'}</small></div>${a.st==='out'?`<button class="btn main" data-a="clean" data-no="${a.no}">청소 시작</button>`:a.st==='ing'?`<button class="btn main" data-a="clean" data-no="${a.no}">청소 완료</button>`:'<span class="tag ok">끝</span>'}</div>`).join('')}<div class="empty">누르면 ${esc(S.name)}에 자동 글이 올라갑니다 · 아래 탭 1번 전환</div></div>`;
+  return `<div class="list"><div class="lab">Today · 오늘 내 방 ${S.assign.length}실</div>${S.assign.map(a=>`<div class="mr"><span class="no num">${D(a.no)}</span><div class="tx"><b>${a.type} · ${lab[a.st]}</b><small>${a.type==='퇴실'?'Check-out clean':'Stay-over clean'}</small></div>${a.st==='out'?`<button class="btn main" data-a="clean" data-no="${D(a.no)}">청소 시작</button>`:a.st==='ing'?`<button class="btn main" data-a="clean" data-no="${D(a.no)}">청소 완료</button>`:'<span class="tag ok">끝</span>'}</div>`).join('')}<div class="empty">누르면 ${esc(S.name)}에 자동 글이 올라갑니다 · 아래 탭 1번 전환</div></div>`;
 }
 function modeSeg(ph){
   const L=ph?[['chat','채팅'],['plan','현황판']]:[['chat','채팅 크게'],['both','같이'],['plan','현황판 크게']],cur=S.mode[ph?'phone':'pc'];
@@ -655,7 +707,7 @@ function phoneHTML(){
     const imp=important().length,ck=checks().length,td=todoCount(u.key),md=S.mode.phone;
     top=`<div class="sumline" id="sumline"><button class="${imp?'hot':''}" data-a="panel"><b class="num">${Math.min(imp,3)}${imp>3?'+'+(imp-3):''}</b>중요</button>${u.key==='maid'?'':`<button class="${ck?'w':''}" data-a="${ck?'chip':'panel'}" data-c="확인 필요"><b class="num">${ck}</b>확인 필요</button>`}<button data-a="panel"><b class="num">${td}</b>${u.key==='maid'?'left':'내 할 일'}</button><button class="dn" data-a="panel" aria-label="계기판 펼치기">▾</button></div>`;
     if(md==='plan'){body=planHTML(true);}else{top+=chipsHTML();body=`<div class="feedwrap">${feedHTML(true)}</div>`;bottom=cmdHTML();}
-  } else body=tab==='ops'?opsHTML():tab==='vault'?vaultHTML():assignHTML();
+  } else body=tab==='ops'?opsHTML(S.dev==='phone'):tab==='vault'?vaultHTML():assignHTML();
   const badge=t=>{const n=t==='assign'?todoCount(S.view):0;return n?`<span class="bd">${n}</span>`:'';};
   return `<div class="ph"><div class="hd"><h1>${tab==='center'?'<span class="live"></span>':''}${esc(TABN(tab))}</h1>${tab==='center'&&u.key!=='maid'?modeSeg(true):''}</div>${top}
    <div class="body" id="scroll">${body}</div>${bottom}
@@ -673,7 +725,7 @@ function pcHTML(){
     main=instHTML(false)+`<div class="pcb ${md==='plan'?'full':md==='both'&&lay==='b'?'b':''}" id="pcb">${md!=='plan'?center:''}${md!=='chat'?planHTML(false):''}</div>`;
   } else {
     hd=`<div class="pchd"><h1>${esc(TABN(tab))}</h1><div class="rt"><button class="ib">설정</button><button class="ib">${esc(u.name)}</button></div></div>`;
-    main=`<div style="flex:1;overflow:auto">${tab==='ops'?opsHTML():tab==='vault'?vaultHTML():assignHTML()}</div>`;
+    main=`<div style="flex:1;overflow:auto">${tab==='ops'?opsHTML(S.dev==='phone'):tab==='vault'?vaultHTML():assignHTML()}</div>`;
   }
   let ov='';
   if(S.drawer||S.sheet){const k=S.sheet?S.sheet.k:null;ov=`<div class="drawer" role="dialog"><div class="x"><span class="lab">${S.drawer&&S.drawer.k==='room'?'객실':k==='which'?'완료 고르기':'고른 기록 · 상세'}</span><button data-a="close" aria-label="닫기">✕</button></div>${k==='which'?whichHTML(S.sheet.room):S.drawer.k==='room'?roomHTML(S.drawer.room):detailHTML(S.drawer.m)}</div>`;}
@@ -688,7 +740,7 @@ function bar(){
 }
 function drawLink(){ // 기록 → 배치도 칸 연결선(한 번, 1.4초) — 움직임 줄이기면 안 그림
   const L=S.link;S.link=null;const sv=document.getElementById('link');if(!L||!sv||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-  const row=document.getElementById(L.msg),cell=document.getElementById('fc'+L.room),fr=document.getElementById('pcf');if(!row||!cell||!fr)return;
+  const row=document.getElementById(L.msg),cell=document.getElementById('fc'+L.room)||document.getElementById('ec'+L.room),fr=document.getElementById('pcf');if(!row||!cell||!fr)return;
   const f=fr.getBoundingClientRect(),a=row.getBoundingClientRect(),b=cell.getBoundingClientRect();
   const lay=S.layout==='b';const x1=(lay?a.left:a.right)-f.left,y1=a.top+a.height/2-f.top,x2=b.left+b.width/2-f.left,y2=b.top+b.height/2-f.top,mx=(x1+x2)/2;
   sv.setAttribute('viewBox',`0 0 ${f.width} ${f.height}`);sv.innerHTML=`<path d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}"/><circle cx="${x2}" cy="${y2}" r="4"/>`;
@@ -742,13 +794,15 @@ document.addEventListener('click',e=>{
     case 'unreply':S.reply=null;break;
     case 'close':S.sheet=null;S.drawer=null;break;
     case 'pick':{const m=S.sheet&&msg(S.sheet.msg);complete(task(d.t),'chat');if(m)m.p={type:'cmd',t:d.t};S.sheet=null;break;}
-    case 'pickall':{const l=openFor(me().key,d.room),m=S.sheet&&msg(S.sheet.msg);l.forEach(t=>complete(t,'chat'));if(m)m.p={type:'none',note:`${d.room} 열린 일 ${l.length}건 모두 완료`};S.toast={text:`${d.room} 열린 일 ${l.length}건 완료`};S.undo=null;S.sheet=null;break;}
+    case 'pickall':{const l=openFor(me().key,d.room),m=S.sheet&&msg(S.sheet.msg);l.forEach(t=>complete(t,'chat'));if(m)m.p={type:'none',note:`${D(d.room)} 열린 일 ${l.length}건 모두 완료`};S.toast={text:`${D(d.room)} 열린 일 ${l.length}건 완료`};S.undo=null;S.sheet=null;break;}
     case 'done':complete(task(d.t),'btn');break;
     case 'go':{const t=task(d.t);t.status='go';t.goBy=me().name;t.goAt=tick();auto(t.goAt,'▶','불출 출발',[t.room],me().name,null,t.id);S.flash[t.room]=1;break;}
     case 'undo':undo();break;
     case 'res':resolve(msg(d.m),d.k);break;
     case 'dict':{const m=msg(d.m);S.dict.push(m.dictCand);m.dictDone=true;S.toast={text:`사전에 추가 — 다음부터 '${m.dictCand.phrase}'는 바로 불출`};break;}
     case 'nodict':msg(d.m).dictDone=true;break;
+    case 'bldpick':{const m=msg(d.m),p=parse(m.text,me(),d.b);m.p=p;m.check=null;m.resolved='bld';if(['deliv','fix','lost'].includes(p.type))attachTask(m,p,{dept:m.dept,key:m.mine});S.toast={text:`${d.b} ${D(p.room)}로 정함 — 고른 사람 · 시각은 감사 기록`};break;}
+    case 'item':case 'qty':{const m=msg(d.m),it=m.p.items[0];if(a==='qty')it.q=Math.max(1,it.q+ +d.d);else{const i=ITEMS.findIndex(x=>x.ko===it.ko);const nx=ITEMS[(i+1)%ITEMS.length];it.ko=nx.ko;it.en=nx.en;}const t=task(m.taskId);t.label=m.p.items.map(i=>i.ko+' '+i.q).join(' · ')+' · '+m.p.how;break;}
     case 'vault':S.vault=d.v||null;break;case 'af':S.arch[d.k]=d.v;break;
     case 'clean':{const x=S.assign.find(z=>z.no===d.no);if(x.st==='out'){x.st='ing';ROOMS[x.no].st='ing';auto(tick(),'▶','청소 시작',[x.no],me().name);}else{x.st='done';ROOMS[x.no].st='rdy';S.prog.ready[0]++;auto(tick(),'✓','청소 완료',[x.no],me().name);}S.flash[x.no]=1;break;}
     case 'csv':{const rows=archRows();const q=s=>'"'+String(s).replace(/"/g,'""')+'"';

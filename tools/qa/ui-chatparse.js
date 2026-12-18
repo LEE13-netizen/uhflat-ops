@@ -1,6 +1,6 @@
 // 업무 채팅 글 해석 1차 규칙(js/chatparse.js, 결정 293 = 가 · 294 = 라) — 브라우저 없이 함수만 시험한다
 //   ① 서버 함수 사본(supabase/functions/_shared/chatparse.js)이 원본과 같은 글자
-//   ② 불출 · 하자 · 분실물 · 인수인계 · 해석 안 함 · 부정 · 호수 없음(need) · 시각/가격/수량은 호수 아님 · 두 동 같은 호수 = 근무 동으로 고름
+//   ② 불출 · 하자 · 분실물 · 인수인계 · 해석 안 함 · 부정 · 호수 없음(need) · 시각/가격/수량은 호수 아님 · 두 동 같은 호수 = 근무 동 → 소속 동 → need bld
 //   ③ 결과 모양(C와 맞춘 칸 이름) · 원문이 결과에 없음
 const fs = require('fs'), path = require('path');
 const ROOT = process.env.S && fs.existsSync(path.join(process.env.S, 'site/js')) ? path.resolve(fs.realpathSync(path.join(process.env.S, 'site/js')), '..') : path.resolve(__dirname, '..', '..');   // run-all은 시험을 임시 폴더로 복사해 돌림 → site/js 연결에서 저장소 자리를 찾음
@@ -36,11 +36,12 @@ for (const [t, want] of C) {
   if (!ok) bad.push(t + ' → ' + JSON.stringify(g));
 }
 rec('② 낱말 규칙 ' + C.length + '문장', !bad.length, bad.join(' | ') || '모두 맞음');
-const g1 = P.parse('1713 생수 3병', { rooms, bld: 'annex' }), g2 = P.parse('1713 생수 3병', { rooms });
-rec('② 두 동 같은 호수: 근무 동으로 고름 · 모르면 rid 빈칸', g1.rid === 'annex-1713' && g2.rid === '' && g2.room === '1713', g1.rid + ' / "' + g2.rid + '"');
+const g1 = P.parse('1713 생수 3병', { rooms, bld: 'annex', home: 'main' }), g2 = P.parse('1713 생수 3병', { rooms }), g3 = P.parse('1713 생수 3병', { rooms, home: 'annex' }), g4 = P.parse('1405 생수 3병', { rooms });
+rec('② 두 동 같은 호수: 근무 동 → 소속 동 → 못 정하면 need bld(rid 빈칸)', g1.rid === 'annex-1713' && !g1.need && g3.rid === 'annex-1713' && g2.rid === '' && g2.room === '1713' && g2.need === 'bld' && g2.kind === 'deliv' && g4.rid === 'annex-1405' && !g4.need,
+  g1.rid + ' / ' + g3.rid + ' / "' + g2.rid + '" ' + g2.need + ' / ' + g4.rid);
 const gx = P.parse('1713 마실 거 좀', { rooms, extra: [{ phrase: '마실 거', kind: 'deliv', item: 'water' }] }), gy = P.parse('1713 마실 거 좀', { rooms });
 rec('② 사람이 더한 사전(0078 chat_dict)도 같이 씀', gx.kind === 'deliv' && JSON.stringify(gx.items) === '[{"id":"water","qty":1}]' && gy.kind === 'none', JSON.stringify(gx.items) + ' / 없을 때 ' + gy.kind);
-const keys = Object.keys(P.parse('1713 생수 3병', { rooms })).sort().join(',');
+const keys = Object.keys(P.parse('1713 생수 3병', { rooms, bld: 'main' })).sort().join(',');
 rec('③ 결과 칸(C와 같은 이름) · 원문 없음', keys === 'en,how,item,items,kind,ko,lang,ok,qty,rid,room,src,urgent' && !JSON.stringify(P.parse('1713 생수 3병 부탁', { rooms })).includes('부탁'), keys);
 const f = R.filter(x => !x).length;
 console.log(f ? `ui-chatparse: ${f}개 실패` : `ui-chatparse: ALL PASS (${R.length})`);

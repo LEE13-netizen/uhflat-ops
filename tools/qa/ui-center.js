@@ -5,6 +5,7 @@
 //   ④ 배치도: 열린 업무가 있는 방만 살아 있음(테두리 + 숫자) · 나머지 흐림 · 누르면 객실 창 · [현황판 크게] = 모든 층, 할 일 있는 층이 맨 위(324)
 //   ⑤ 다른 메뉴로 가면 채팅 칸이 빠지고(오른쪽 창으로 뜨지 않음) 돌아오면 그대로 · 머리줄 [업무 대화] = 커맨드 센터로
 //   ⑥ 휴대폰: [채팅 | 현황판] · 넘침 0
+//   ⑩ 「중요」 고정(0081, 결정 298): 부서장 고정 → 메인 알림 띠 맨 앞 → 누르면 그 글 · 내리면 · 연결 업무가 끝나면 빠짐 · 일반 직원 · 0081 전엔 단추 없음
 const { open, chromium, go } = require('./ui-common.js');
 const shut = page => page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });   // 근무 시작 자동 창 등
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
@@ -22,12 +23,13 @@ async function boot(b, auth, opt) {
     OPS.Auth = Object.assign({ kind: 'personal', uid: 'u-me', name: '시험', owner: false, head: false, lead: false, dept: 'FO', homeB: '', allowed: [auth.dept || 'FO'] }, auth);   // allowed = 실제 로그인과 같게(메뉴 그리기에 필요)
     const q = tbl => { const st = { tbl, f: [], ord: null, lim: null };
       const api = { select() { return api; }, order(c, o) { st.ord = o && o.ascending; return api; }, limit(n) { st.lim = n; return api; },
-        lt(c, v) { st.f.push(r => r[c] < v); return api; }, gt(c, v) { st.f.push(r => r[c] > v); return api; }, eq(c, v) { st.f.push(r => r[c] === v); return api; },
+        lt(c, v) { st.f.push(r => r[c] < v); return api; }, gt(c, v) { st.f.push(r => r[c] > v); return api; }, eq(c, v) { st.f.push(r => r[c] === v); return api; }, is(c, v) { st.f.push(r => (r[c] == null ? null : r[c]) === v); return api; }, in(c, v) { st.f.push(r => v.includes(r[c])); return api; },
         maybeSingle() { return run().then(x => ({ data: x.data[0] || null, error: x.error })); }, then(res, rej) { return run().then(res, rej); } };
       const run = async () => {
         if (opt.missing && tbl === 'chat_msgs') return { data: null, error: { code: 'PGRST205', message: "Could not find the table 'public.chat_msgs'" } };
         if (tbl === 'ops_docs') return { data: [{ data: JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}').main || {} }], error: null };   // 해석 재료(객실 목록)
         if (tbl === 'chat_dict') return { data: [], error: null };
+        if (tbl === 'chat_pins') { if (opt.noPins) return { data: null, error: { code: 'PGRST205', message: "Could not find the table 'public.chat_pins'" } }; return { data: (window.__pins || []).filter(r => st.f.every(f => f(r))), error: null }; }
         if (tbl === 'chat_reads') return { data: [{ last_id: opt.read || 0 }].filter(() => st.f.length), error: null };
         if (tbl === 'profiles') return { data: [{ user_id: 'u-me', name: '시험' }, { user_id: 'u-hkh', name: '시험키핑장', title: '부서장' }, { user_id: 'u-fo1', name: '시험프론트' }], error: null };
         let L = window.__rows.filter(r => st.f.every(f => f(r))).sort((a, b) => st.ord ? a.id - b.id : b.id - a.id);
@@ -48,6 +50,9 @@ async function boot(b, auth, opt) {
           return { data: { id, dup: false }, error: null };
         }
         if (fn === 'chat_read') return { data: args.p_last, error: null };
+        if (fn === 'chat_pin') { window.__pins = window.__pins || []; const p = window.__pins.find(x => x.msg_id === args.p_id);
+          if (args.p_on) { if (p) p.off_at = null; else window.__pins.push({ msg_id: args.p_id, by_name: OPS.Auth.name, at: new Date().toISOString(), off_at: null }); } else if (p) p.off_at = new Date().toISOString();
+          return { data: { id: args.p_id, on: !!args.p_on }, error: null }; }
         if (fn === 'chat_parse_edit') { const r = window.__rows.find(x => x.id === args.p_id); r.parse = args.p_parse; return { data: { id: r.id }, error: null }; }
         if (fn === 'chat_need') return { data: window.__need || [], error: null };
         if (fn === 'chat_link') { const r = window.__rows.find(x => x.id === args.p_id); r.ref_col = args.p_col; r.ref_id = args.p_ref; return { data: { id: r.id }, error: null }; }
@@ -154,6 +159,39 @@ async function boot(b, auth, opt) {
         rec('⑨ 확인 필요: 칩 1 → 그 글만 → [시설로] → 시설 업무 · 연결 · 칩 사라짐', c1 === 1 && /확인 필요 1/.test(ct) && only === 1 && hb === 1 && r.edit && r.edit.p_parse.kind === 'defect' && r.task >= 1 && r.link && r.link.p_col === 'tasks' && !r.chip, JSON.stringify({ ct, only, hb, ...r, edit: r.edit && r.edit.p_parse })); }
       rec('오류 없음', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
       await ctx.close(); }
+    // ⑩ 「중요」 고정(0081, 결정 298): 부서장만 [「중요」로 고정] → 메인 알림 띠 맨 앞 「중요 · …」 → 누르면 그 글 → [고정 내리기] → 띠에서 빠짐
+    { const { ctx, page, log } = await boot(b, { dept: 'FO', head: true, name: '시험프론트장' });
+      await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
+      await page.click('#chatFeed [data-chsel="12"]'); await page.waitForTimeout(200);
+      const pb = page.locator('#chatFeed [data-chpin="12|1"]'); const h1 = await pb.count(); if (h1) { await pb.click(); await page.waitForTimeout(700); }
+      const band = await page.evaluate(() => { const b = document.querySelector('#openbar [data-pinopen]'); return { call: (window.__calls.filter(c => c[0] === 'chat_pin').slice(-1)[0] || [])[1], band: b ? b.textContent : '', first: b ? b === document.querySelector('#openbar .obr .ob') : false, tag: !!document.querySelector('#chatFeed [data-cid="12"] .chpin'), list: OPS.ChatPins.list().length }; });
+      rec('⑩ 부서장 [「중요」로 고정] → chat_pin · 띠 맨 앞 「중요 · …」 · 글에 「중요」 꼬리표', h1 === 1 && band.call && band.call.p_id === 12 && band.call.p_on === true && /^중요 · /.test(band.band) && band.first && band.tag && band.list === 1, JSON.stringify(band));
+      await shut(page); await go(page, 'board'); await page.waitForTimeout(400);
+      await page.click('#openbar [data-pinopen]'); await page.waitForTimeout(600);
+      const op = await page.evaluate(() => ({ on: document.body.classList.contains('cc-on'), hit: !!document.querySelector('#chatFeed [data-cid="12"].hit') }));
+      rec('⑩ 띠 「중요」를 누르면 커맨드 센터의 그 글', op.on && op.hit, JSON.stringify(op));
+      await page.click('#chatFeed [data-chsel="12"]'); await page.waitForTimeout(200);
+      const ub = page.locator('#chatFeed [data-chpin="12|0"]'); const h2 = await ub.count(); if (h2) { await ub.click(); await page.waitForTimeout(700); }
+      const off = await page.evaluate(() => ({ band: !!document.querySelector('#openbar [data-pinopen]'), list: OPS.ChatPins.list().length, tag: !!document.querySelector('#chatFeed [data-cid="12"] .chpin') }));
+      rec('⑩ [고정 내리기] → 띠 · 꼬리표에서 빠짐', h2 === 1 && !off.band && off.list === 0 && !off.tag, JSON.stringify(off));
+      // 연결 기록이 끝난 고정 글은 띠에서 저절로 빠짐(서버 줄은 그대로)
+      await page.evaluate(() => { const r = window.__rows.find(x => x.id === 14); r.ref_col = 'tasks'; r.ref_id = 'T-pin'; r.parse = { kind: 'defect', rid: 'annex-1405', room: '1405', items: [] }; window.__pins.push({ msg_id: 14, by_name: '시험프론트장', at: new Date().toISOString(), off_at: null }); window.__state = { 'T-pin': 'open' }; window.__ch.h.UPDATE({ new: Object.assign({}, r) }); return OPS.ChatPins.reload(); }); await page.waitForTimeout(400);
+      const a1 = await page.evaluate(() => OPS.ChatPins.list().length);
+      await page.evaluate(() => { window.__state = { 'T-pin': 'done' }; return OPS.Chat.refresh(); }); await page.waitForTimeout(400);
+      const a2 = await page.evaluate(() => ({ n: OPS.ChatPins.list().length, band: !!document.querySelector('#openbar [data-pinopen]') }));
+      rec('⑩ 연결 업무가 끝나면 띠에서 저절로 빠짐', a1 === 1 && a2.n === 0 && !a2.band, JSON.stringify({ a1, a2 }));
+      rec('오류 없음(고정)', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
+      await ctx.close(); }
+    { const { ctx, page } = await boot(b, { dept: 'FO' });
+      await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
+      await page.click('#chatFeed [data-chsel="12"]'); await page.waitForTimeout(200);
+      const n = await page.evaluate(() => document.querySelectorAll('#chatFeed [data-chpin]').length);
+      rec('⑩ 일반 직원에게는 고정 단추 없음', n === 0, String(n)); await ctx.close(); }
+    { const { ctx, page } = await boot(b, { dept: 'FO', head: true }, { noPins: true });
+      await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
+      await page.click('#chatFeed [data-chsel="12"]'); await page.waitForTimeout(200);
+      const n = await page.evaluate(() => ({ btn: document.querySelectorAll('#chatFeed [data-chpin]').length, list: OPS.ChatPins.list().length }));
+      rec('⑩ 0081 전(고정 표 없음): 단추 숨김 · 띠 그대로', n.btn === 0 && n.list === 0, JSON.stringify(n)); await ctx.close(); }
     { const { ctx, page, log } = await boot(b, { dept: 'FO' }, { mobile: true });
       await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
       const m = await page.evaluate(() => ({ modes: [...document.querySelectorAll('[data-ccmode]')].map(b => b.textContent).join('|'), ov: document.documentElement.scrollWidth - innerWidth, small: [...document.querySelectorAll('[data-ccmode], #chatSend')].filter(e => e.getBoundingClientRect().height < 43.5).length }));

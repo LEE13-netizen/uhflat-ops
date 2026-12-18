@@ -26,7 +26,8 @@
   const S = {
     on: false, ready: false, off: false, msgs: new Map(), order: [], minId: null, maxId: 0, more: true,
     lastRead: 0, readSent: 0, unread: 0, chip: null, open: false, pending: new Map(), people: [], mentions: new Set(),
-    ch: null, focus: null, msg: "", busyOld: false, sel: null, ref: new Map(), need: new Map(), needOnly: false
+    ch: null, focus: null, msg: "", busyOld: false, sel: null, ref: new Map(), need: new Map(), needOnly: false,
+    pins: new Map(), pinMsg: new Map(), pinOff: false   // 「중요」 고정(0081, 결정 298): 글 번호 → 고정 줄 · 띠에 쓸 글(불러온 범위 밖 글 포함)
   };
   const CD = () => OPS.ChatData || null;   // 데이터 층(web/chat-data.js): 해석 · 기록 만들기 · 연결 · 상태
   const A = () => OPS.Auth || null;
@@ -99,8 +100,9 @@
     if (S.ch) return;
     S.ch = OPS.SB.channel("chat:msgs")
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_msgs" }, p => { put([p.new]); arrived(p.new); })
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "chat_msgs" }, p => { put([p.new]); if (p.new && p.new.ref_id) refreshRefs(); if (S.open) paint(); })
-      .subscribe(s => { if (s === "SUBSCRIBED") catchUp(); });
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "chat_msgs" }, p => { put([p.new]); if (p.new && p.new.ref_id) refreshRefs(); if (p.new && S.pins.has(p.new.id)) pinsChanged(); if (S.open) paint(); })
+      .on("postgres_changes", { event: "*", schema: "public", table: "chat_pins" }, () => loadPins())
+      .subscribe(s => { if (s === "SUBSCRIBED") { catchUp(); loadPins(); } });
   }
   function arrived(m) {
     if (S.open) { const atEnd = nearEnd(); paint(atEnd); if (atEnd) markRead(); }
@@ -156,7 +158,7 @@
       if (error) throw error;
       const { data: row } = await OPS.SB.from("chat_msgs").select(COLS).eq("id", id).maybeSingle();
       if (row) put([row]);
-      S.sel = null; S.msg = "글을 지웠습니다. 지운 기록은 남습니다.";
+      S.sel = null; S.msg = "글을 지웠습니다. 지운 기록은 남습니다."; if (S.pins.has(id)) pinsChanged();
     } catch (e) { S.msg = e && e.message && /[가-힣]/.test(e.message) ? e.message : "지우지 못했습니다."; }
     paint();
   }
@@ -286,8 +288,58 @@
   async function refreshRefs() {
     const D = CD(); if (!D) return;
     const ids = S.order.slice(-300).filter(id => { const m = S.msgs.get(id); return m && m.ref_id; });
+    S.pins.forEach((p, id) => { const m = pinMsgOf(id); if (m && m.ref_id && !ids.includes(id)) ids.push(id); });
     if (!ids.length) return;
-    try { (await D.refStatus(ids)).forEach(r => S.ref.set(r.id, r)); if (S.open) paint(); } catch (e) {}
+    try { (await D.refStatus(ids)).forEach(r => S.ref.set(r.id, r)); if (S.open) paint(); pinsChanged(); } catch (e) {}
+  }
+  // ---- 「중요」 고정(DB 규칙 0081, 결정 298 = 가) ------------------------------------
+  //   부서장 · OWNER(개인 계정)가 글을 고정 → 메인 알림 띠(js/app.js chatPins)에 긴급으로 최대 3개. 서버가 권한 · 20개 한도를 다시 판정.
+  //   띠에서 빠지는 것: 내린 고정 · 지운 글 · 연결 기록이 끝남(✓ 완료 · 취소 · 못 함). 서버 줄은 그대로(누가 내렸는지 남김).
+  const canPin = () => canDelAny();
+  const pinMsgOf = id => S.msgs.get(id) || S.pinMsg.get(id) || null;
+  const pinEnded = m => { if (!m || m.deleted_at) return true; if (!m.ref_id) return false; const r = S.ref.get(m.id); return !!r && (r.gone || ["done", "cancel", "fail"].includes(r.state)); };
+  function pinsChanged() { try { document.dispatchEvent(new Event("ops:chatpins")); } catch (e) {} }
+  async function loadPins() {
+    if (S.pinOff) return;
+    try {
+      const { data, error } = await OPS.SB.from("chat_pins").select("msg_id,by_name,at").is("off_at", null).order("at", { ascending: false }).limit(20);
+      if (error) throw error;
+      S.pins = new Map((data || []).map(p => [+p.msg_id, p]));
+      const miss = [...S.pins.keys()].filter(id => !S.msgs.has(id) && !S.pinMsg.has(id));
+      if (miss.length) { const { data: R } = await OPS.SB.from("chat_msgs").select(COLS).in("id", miss); (R || []).forEach(m => S.pinMsg.set(m.id, m)); }
+    } catch (e) { if (missing(e)) { S.pinOff = true; S.pins = new Map(); } }
+    pinsChanged(); if (S.open) paint();
+    if (S.pins.size) refreshRefs();
+  }
+  async function pinSet(id, on, btn) {
+    if (btn) btn.disabled = true;
+    try {
+      const { error } = await OPS.SB.rpc("chat_pin", { p_id: +id, p_on: !!on });
+      if (error) throw error;
+      S.msg = on ? "「중요」로 고정했습니다 — 메인 알림 띠 맨 앞에 보입니다" : "고정을 내렸습니다";
+      await loadPins();
+    } catch (e) { S.msg = missing(e) ? "「중요」 고정은 아직 준비 중입니다." : e && e.message && /[가-힣]/.test(e.message) ? e.message : "고정하지 못했습니다. 다시 눌러 주세요."; if (btn) btn.disabled = false; }
+    S.sel = null; paint();
+  }
+  function pinLabel(m) {
+    const p = m.parse, k = p && KN[p.kind];
+    if (k && p.rid) return k + " " + roomTxt(p).trim() + (itemTxt(p) ? " · " + itemTxt(p) : "");
+    return String(m.body || "").replace(/\s+/g, " ").trim();
+  }
+  // 띠(app.js)가 읽는 모양: [{id, label, b, at(ms), by, title}] — 끝난 것 · 내린 것 · 지운 글은 뺌
+  function pinList() {
+    const out = [];
+    S.pins.forEach((p, id) => {
+      const m = pinMsgOf(id); if (!m || pinEnded(m)) return;
+      out.push({ id, label: pinLabel(m).slice(0, 24), b: m.bld === "main" || m.bld === "annex" ? m.bld : "", at: new Date(p.at).getTime() || 0, by: p.by_name || "", title: String(m.body || "").slice(0, 120) });
+    });
+    return out.sort((a, b) => b.at - a.at);
+  }
+  function pinOpen(id) {
+    const n = +id; if (!n) return;
+    const m = pinMsgOf(n);
+    if (m && !S.msgs.has(n)) put([m]);   // 불러온 범위 밖의 오래된 글이면 흐름에 넣어 그 자리로
+    open(n);
   }
   // 기록 흐름 꼬리표(시안 v4 커맨드 센터): 해석된 종류 → 짧은 코드. 해석 없는 대화 글은 꼬리표 없음
   const LAB = { deliv: "DLV", defect: "FIX", lost: "LOST", hand: "HND", ask: "ASK", clean: "CLN" };
@@ -298,13 +350,13 @@
     if (m.deleted_at) return `<div class="chmsg${mine ? " me" : ""} del" data-cid="${m.id}"><span class="who" data-noi18n>${esc(m.name || "")}</span><div class="bub">지운 글</div><span class="meta">${hm(m.at)}</span></div>`;
     const canDel = personal() && (canDelAny() || (mine && m.kind === "user" && Date.now() - new Date(m.at).getTime() < DEL_MS));
     const tr = m.tr && (document.documentElement.lang === "en" ? m.tr.en : m.tr.ko);
-    const sel = S.sel === m.id;
+    const sel = S.sel === m.id, pinned = S.pins.has(m.id) && !pinEnded(m);
     const ment = (m.mention_uids || []).includes(me()) ? ' <span class="chat-me">나를 부름</span>' : "";
     return `<div class="chmsg${mine ? " me" : ""}${sel ? " sel" : ""}" data-cid="${m.id}">
       ${labOf(m) ? `<span class="chlab ${esc(labOf(m).toLowerCase())}">${labOf(m)}</span>` : ""}${mine ? "" : `<span class="who"><b data-noi18n>${esc(m.name || "")}</b> · ${esc(DN[m.dept] || "")}${m.bld && m.bld !== "common" ? " · " + esc(BN[m.bld] || m.bld) : ""}${ment}</span>`}
       <div class="bub" data-noi18n data-chsel="${m.id}" tabindex="0">${bodyHtml(m)}${tr && tr !== m.body ? `<div class="chtr">${esc(tr)}</div>` : ""}${resLine(m)}${needLine(m)}</div>
-      <span class="meta">${hm(m.at)}</span>
-      ${sel && canDel ? `<div class="chact"><button type="button" class="btn sm" data-chdel="${m.id}">이 글 지우기</button></div>` : ""}
+      <span class="meta">${pinned ? `<span class="chpin" title="${esc((S.pins.get(m.id).by_name || "") + " 님이 고정")}">중요</span> ` : ""}${hm(m.at)}</span>
+      ${sel && (canDel || canPin()) ? `<div class="chact">${canPin() && !S.pinOff ? (S.pins.has(m.id) ? `<button type="button" class="btn sm" data-chpin="${m.id}|0">고정 내리기</button>` : `<button type="button" class="btn sm" data-chpin="${m.id}|1">「중요」로 고정</button>`) : ""}${canDel ? `<button type="button" class="btn sm" data-chdel="${m.id}">이 글 지우기</button>` : ""}</div>` : ""}
     </div>`;
   }
   function pendHtml(p) {
@@ -429,6 +481,7 @@
     const ch = t.closest("[data-chchip]"); if (ch) { S.needOnly = false; S.chip = ch.dataset.chchip; try { localStorage.setItem(KEY_CHIP, S.chip); } catch (x) {} paint(true); return; }
     const re = t.closest("[data-chre]"); if (re) { const p = S.pending.get(re.dataset.chre); if (p) { p.err = ""; send(p.body, p.k); } return; }
     const dl = t.closest("[data-chdel]"); if (dl) { del(+dl.dataset.chdel); return; }
+    const pn = t.closest("[data-chpin]"); if (pn) { const [id, on] = pn.dataset.chpin.split("|"); pinSet(id, on === "1", pn); return; }
     if (t.closest("[data-chold]")) { loadOlder().then(() => paint("old")); return; }
     const pk = t.closest("[data-chpick]");
     if (pk) {
@@ -471,13 +524,14 @@
     try { await loadRead(); } catch (e) {}
     countUnread();
     S.ready = true;
-    subscribe(); placeButtons(); loadPeople();
-    if (CD()) { CD().loadRooms(); CD().loadDict(); refreshRefs(); refreshNeed(); setInterval(() => { if (S.open && !document.hidden) { refreshRefs(); refreshNeed(); } }, 30000); }   // 해석 재료 · 기록 상태(다른 화면에서 끝내면 30초 안에 ✓)
+    subscribe(); placeButtons(); loadPeople(); loadPins();
+    if (CD()) { CD().loadRooms(); CD().loadDict(); refreshRefs(); refreshNeed(); setInterval(() => { if (document.hidden) return; if (S.open) { refreshRefs(); refreshNeed(); } else if (S.pins.size) refreshRefs(); }, 30000); }   // 해석 재료 · 기록 상태(다른 화면에서 끝내면 30초 안에 ✓)
     setInterval(placeButtons, 5000);   // 머리줄을 다시 그리는 화면에서도 단추 자리 지키기
     const q = new URLSearchParams(location.search).get("chat");
     try { dispatchEvent(new Event("ops-chat-on")); } catch (e) {}   // app.js: 메뉴에 커맨드 센터 · 첫 화면
     if (S.wantOpen || q) open(q && /^\d+$/.test(q) ? +q : S.wantOpen);
   }
+  OPS.ChatPins = { list: pinList, open: pinOpen, set: pinSet, reload: loadPins };
   OPS.Chat = { mount, open, close, attach, detach, refresh: () => Promise.all([refreshRefs(), refreshNeed()]), state: () => ({ on: S.on, off: S.off, unread: S.unread, n: S.msgs.size, open: S.open, embed: !!S.embed }) };
   G.OPS_CHAT = { mount };
 })(window);

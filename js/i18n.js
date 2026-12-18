@@ -47,6 +47,14 @@
     ["고객 전달", "Returned to guest"], ["폐기", "Discarded"], ["보관", "Stored"], ["발견", "found"],
     ["린넨실 분실물 카트", "Linen-room lost cart"], ["본관 프론트", "Main front desk"], ["신관 프론트", "New-wing front desk"], ["객실 냉장고", "Room fridge"],
     ["큰수건", "Large towel"], ["작은수건", "Small towel"],
+    // [web] 2026-12-17 「린넨 · 세탁」 화면(업무 흐름 명확화 3 · 4 · 5번)
+    ["린넨 · 세탁", "Linen & Laundry"], ["① 린넨실 수 적기", "① Linen room count"], ["린넨실 선반에 지금 있는 수", "On the linen room shelf now"], ["직접 센 값 · 장", "counted by hand · pcs"],
+    ["청소 기록 자동 합계", "Auto total from cleaning records"], ["장 · 오늘 객실에 넣은 수 · 따로 적지 않음", "pcs · put in rooms today · nothing to enter"], ["오늘 아직 청소 기록이 없습니다.", "No cleaning records yet today."],
+    ["키핑이 린넨실 선반을 세어 적으면 모두에게 보입니다. 3시간 넘게 갱신이 없으면 시간이 붉게 보입니다.", "Housekeeping counts the linen room shelf; everyone sees it. Time turns red after 3 hours without update."],
+    ["오늘 아직 안 셈", "Not counted today"], ["바스(장)", "Bath (pcs)"], ["페이스(장)", "Face (pcs)"], ["세탁·건조 중 (예: 203호 바스 10)", "Washing/drying (e.g. rm 203 bath 10)"],
+    ["이 화면: 린넨 · 세탁", "This screen: Linen & Laundry"], ["— 린넨실 수를 세고, 세탁 업체 수와 맞추고, 폐기를 확인하는 곳", "— count the linen room, match the laundry company's numbers, confirm discards"],
+    ["지금 할 일 ▶", "Do now ▶"], ["→ 다음:", "→ Next:"], ["① 수 적기", "① Count"], ["② 세탁 대조", "② Laundry check"], ["③ 폐기 확인", "③ Discard check"], ["명세 올 때", "when invoiced"],
+    ["기준 설정", "Standards"], ["기본 수량 · 인실 · 인스펙 항목 — 가끔 · 부서장", "default counts · occupancy · inspection items — occasional · head"], ["끝난 분실물", "Finished lost items"],
     // [web] 2026-12-13 린넨 8품목(web/hk-linen.js ITEMS)
     ["바스 타월", "Bath towel"], ["페이스 타월", "Face towel"], ["매트리스 커버 퀸(침대)", "Mattress cover Queen (bed)"], ["매트리스 커버 퀸(토퍼)", "Mattress cover Queen (topper)"],
     ["매트리스 커버 싱글(침대)", "Mattress cover Single (bed)"], ["매트리스 커버 싱글(토퍼)", "Mattress cover Single (topper)"],
@@ -75,6 +83,8 @@
     // ---- 현장 단순 화면 묶음(키핑 일반 직원, 2026-12-06) — js/app.js fsView · 설계 7-7. 단순 화면에 보이는 말은 모두 이 묶음(과 위의 청소 종류 · 요청 종류)에 둔다.
     //      자동 시험 tools/qa/ui-fieldsimple.js가 영문 화면에 한글이 남는지(사전 밖 문장) 확인한다. 사람이 쓴 글(메모 · 이름)은 번역하지 않는다
     ["근무 시작", "Start shift"], ["근무 끝", "End shift"], ["근무를 시작합니다.", "starting your shift."], ["(내 담당 방)", "(my rooms)"], ["나중에", "Later"], ["님,", ","],
+    ["다음: 부서장이 방을 주면 「내 방」에 나옵니다", "Next: rooms your supervisor gives you appear under My rooms"], ["근무 시작을 누르세요", "Tap Start shift"],
+    ["이 화면: 업무를 받고 · 처리하고 · 다른 부서에 맡기는 곳", "This screen: receive, handle and hand off tasks"], ["다른 부서에 맡기기", "Send to another team"], ["내가 처리할 것", "My to-do"], ["더 거르기", "More filters"],
     ["남은 방", "Left"], ["끝난 방", "Done"], ["배정 대기", "Waiting for rooms"], ["담당 없는 방 맡기", "take an unassigned room"], ["전체 방 보기", "Show all rooms"], ["근무 동을 골라 주세요", "Choose your building"], ["고른 동의 방만 보입니다", "You will see only that building"], ["다른 동에 내 담당 방이 있습니다", "You have rooms in the other building"], ["부서장에게 확인해 주세요", "Ask your team leader"], ["전체 방입니다", "— all rooms"], ["보기만", "view only"], ["뒤로", "Back"], ["부서장 배정 전입니다", "Your team lead has not assigned rooms yet"], ["새 내용", "New"], ["새로 배정됨", "Newly assigned"], ["다른 담당으로 바뀜", "Moved to another person"], ["담당 없음으로 바뀜", "Unassigned"], ["배정이 바뀌었습니다", "Your rooms changed"],
     ["▶ 시작", "▶ Start"], ["✔ 끝", "✔ Finished"], ["✔ 입실 가능", "✔ Room ready"], ["✔ 청소 완료", "✔ Done"], ["손님 나감 ▶ 시작", "Guest left ▶ Start"], ["손님 있음 → 프론트", "Guest inside → Front desk"], ["배정 안 된 방입니다. 청소하려면 [이 방 내가 할게요]를 누르세요 — 담당이 나로 정해지고 부서장에게 보이고 기록이 남습니다.", "Unassigned room. To clean it, tap [I'll take this room] — it becomes yours, and your team lead sees it in the log."], ["배정 안 된 방입니다. [이 방 내가 할게요]를 먼저 눌러 주세요.", "Unassigned room. Tap [I'll take this room] first."], ["담당 없는 방", "Unassigned room"], ["이 방 내가 할게요", "I'll take this room"], ["담당 확인 안 됨 · ", "Assignee not matched · "],
     ["들어가지 마세요", "Do not enter"], ["이후 가능", "or later"], ["프론트 답 기다림", "Waiting for front desk"], ["수리 중 · 부서장 확인", "Repair open · team lead will release"], ["수리 중", "Under repair"], ["⏳ 기다림", "⏳ Waiting"],

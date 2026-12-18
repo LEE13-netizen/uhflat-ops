@@ -1,5 +1,5 @@
 // 2026-12-08 업무 검색 보강(대표 결정 83): "호수 + 날짜 + 업무 종류"를 적으면 그 조건으로 거른 목록을 바로 연다 — 화면 시험
-//   ① "11월 20일 ○○○호 분실물" → 맨 위에 걸러서 여는 줄 1개(제목 · 위치) → 누르면 재고·분실물의 분실물 목록이 호수 + 발견일로 걸러짐(누름 2번) · 한 줄 안내 · [날짜 풀기]
+//   ① "11월 20일 ○○○호 분실물" → 맨 위에 걸러서 여는 줄 1개(제목 · 위치) → 누르면 보관함 「분실물」의 보관 중 목록이 호수 + 발견일로 걸러짐(누름 2번) · 한 줄 안내 · [날짜 풀기]
 //   ② "11/20 ○○○ 수리" + Enter → 보관함 수리: 호수 + 하루만 보기 + 기간 전체 · 진행 중인 것 n건 안내 · 기간을 고르면 하루만 보기 풀림
 //   ③ "어제 ○○○호 청소" → 청소·재실의 그날 화면 + 호수 검색 · 예약표 기록이 없는 날 → 안내만 하고 그대로
 //   ④ 호수만 → 3가지 줄 · 호수 + 다른 낱말("수건") → 걸러서 여는 줄 없음(기존 찾기) · 호수 · 날짜가 없으면 전과 같음
@@ -48,14 +48,14 @@ const seed = page => page.evaluate(async () => {
     // ---- ① 분실물
     await openFind(page); await type(page, `11월 20일 ${A}호 분실물`);
     let L = await list(page);
-    rec('①-1 "11월 20일 ○○○호 분실물" → 맨 위 1줄이 걸러서 여는 줄: 제목 "○○○호 · 11월 20일 · 분실물" · 위치 "메뉴 › 재고·분실물 › 분실물 · 걸러서 열기"', L.length > 0 && L[0].rec === 'rec-lost' && L[0].t === `${A}호 · 11월 20일 · 분실물` && L[0].w === '메뉴 › 재고·분실물 › 분실물 · 걸러서 열기' && L.filter(x => x.rec).length === 1, JSON.stringify(L.slice(0, 2)));
+    rec('①-1 "11월 20일 ○○○호 분실물" → 맨 위 1줄이 걸러서 여는 줄: 제목 "○○○호 · 11월 20일 · 분실물" · 위치 "메뉴 › 보관함 › 분실물 · 걸러서 열기"', L.length > 0 && L[0].rec === 'rec-lost' && L[0].t === `${A}호 · 11월 20일 · 분실물` && L[0].w === '메뉴 › 보관함 › 분실물 · 걸러서 열기' && L.filter(x => x.rec).length === 1, JSON.stringify(L.slice(0, 2)));
     rec('①-2 그 아래에 기존 찾기 결과(분실물 화면)도 그대로 · 모두 6줄 이하 · 줄 높이 44px 이상', L.some(x => x.id === 'lost') && L.length <= 6 && L.every(x => x.h >= 44), L.map(x => x.rec || x.id).join(','));
     if (SHOT) await page.screenshot({ path: SHOT + '/search2-d1366.png' });
     await page.click('#findList [data-findrec="rec-lost"]'); await page.waitForTimeout(500);
     let g = await now(page);
     const lostNow = () => page.evaluate(() => { const c = [...document.querySelectorAll('#view section.card')].find(s => /^분실물/.test((s.querySelector('h2') || {}).textContent || '')); return c ? { q: c.querySelector('#lSearch').value, chip: (c.querySelector('.dayf') || {}).innerText || '', rows: [...c.querySelectorAll('.slist .srow')].map(r => r.innerText.replace(/\s+/g, ' ').slice(0, 60)), empty: (c.querySelector('.empty') || {}).textContent || '' } : null; });
     let lc = await lostNow();
-    rec('①-3 누르면(단추 1 + 줄 1 = 2번) 창이 닫히고 재고·분실물: 찾기 칸 = 호수 · "발견일: 11/20 하루만 보는 중 [날짜 풀기]" · 그 방 그날 1건만', !g.dlg && g.sel === 'desk' && !!lc && lc.q === A && /발견일:\s*11\/20\s*하루만 보는 중\s*날짜 풀기/.test(lc.chip.replace(/\s+/g, ' ')) && lc.rows.length === 1 && /시험 우산/.test(lc.rows[0]), JSON.stringify(lc));
+    rec('①-3 누르면(단추 1 + 줄 1 = 2번) 창이 닫히고 보관함 「분실물」: 찾기 칸 = 호수 · "발견일: 11/20 하루만 보는 중 [날짜 풀기]" · 그 방 그날 1건만', !g.dlg && g.sel === 'rooms' && !!lc && lc.q === A && /발견일:\s*11\/20\s*하루만 보는 중\s*날짜 풀기/.test(lc.chip.replace(/\s+/g, ' ')) && lc.rows.length === 1 && /시험 우산/.test(lc.rows[0]), JSON.stringify(lc));
     rec('①-4 누른 뒤 한 줄: "✓ ○○○호 · 11/20 조건으로 걸러서 열었습니다"', g.toast === `✓ ${A}호 · 11/20 조건으로 걸러서 열었습니다`, g.toast);
     await page.click('[data-ld]'); await page.waitForTimeout(350); lc = await lostNow();
     rec('①-5 [날짜 풀기] → 표시가 사라지고 그 방 분실물 2건(다른 방 것은 없음)', !!lc && !lc.chip && lc.rows.length === 2 && lc.rows.every(r => /시험 (우산|충전기)/.test(r)), JSON.stringify(lc));
@@ -158,7 +158,7 @@ const seed = page => page.evaluate(async () => {
       await page.click('#findList [data-findrec="rec-lost"]'); await page.waitForTimeout(500);
       const g = await now(page), chip = await page.evaluate(() => (document.querySelector('.dayf') || {}).innerText || '');
       const over2 = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-      rec('⑥-2 누르면 재고·분실물 · 발견일 표시 · 그 방 그날 것만 · 넘침 없음', !g.dlg && g.sel === 'desk' && /11\/20/.test(chip) && /시험 우산/.test(g.txt) && !/시험 충전기|시험 반지/.test(g.txt) && over2 <= 0, `${g.sel} · ${chip.replace(/\s+/g, ' ')} · 넘침 ${over2}`);
+      rec('⑥-2 누르면 보관함 「분실물」 · 발견일 표시 · 그 방 그날 것만 · 넘침 없음', !g.dlg && g.sel === 'rooms' && /11\/20/.test(chip) && /시험 우산/.test(g.txt) && !/시험 충전기|시험 반지/.test(g.txt) && over2 <= 0, `${g.sel} · ${chip.replace(/\s+/g, ' ')} · 넘침 ${over2}`);
       await openFind(page); await type(page, `${A}호`);
       const L2 = await list(page);
       rec('⑥-3 걸러서 여는 줄은 그 사람에게 보이는 메뉴로만 간다', L2.filter(x => x.rec).length > 0 && (await page.evaluate(ts => [...document.querySelectorAll('#findList [data-findrec]')].every(x => ts.includes(window.OPS.Search.recById(x.dataset.findrec).to.tab)), tabs)), L2.map(x => x.rec || x.id).join(','));

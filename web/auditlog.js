@@ -49,8 +49,8 @@
     "version", "updated_at", "updated_by", "branch_id", "basis", "rule", "left", "other_left", "startedAt", "doneAt", "assignee", "fromDept"]);
   const SUBHIDE = new Set(["at", "by", "uid", "role", "n", "h", "ln", "m", "from", "to", "len", "hist"]);
   // 도장 · 묶음 안의 칸 이름("" = 이름 없이 값만)
-  const SUB = { name: "", text: "", time: "", window: "", kinds: "", via: "", kind: "", type: "", why: "사유", note: "메모", items: "메모", memo: "메모", small: "작은 수건", large: "큰 수건", bed: "침구",
-    dirty: "더티룸", rtype: "객실구분", rc: "걷음", partial: "일부만", tasks: "열려 있던 업무", noRet: "복귀 모름", file: "파일", off: "해제", days: "요일", big: "큰 수건", mode: "방식" };
+  const SUB = { name: "", text: "", time: "", window: "", kinds: "", via: "", kind: "", type: "", why: "사유", note: "메모", items: "메모", memo: "메모", small: "페이스 타월", large: "바스 타월", bed: "침구",
+    dirty: "더티룸", rtype: "객실구분", rc: "걷음", partial: "일부만", tasks: "열려 있던 업무", noRet: "복귀 모름", file: "파일", off: "해제", days: "요일", big: "바스 타월", mode: "방식" };
   // 칸 이름 → 한국어(모음마다, 없으면 공통 _)
   const F = {
     _: { status: "상태", memo: "메모", why: "사유", note: "메모", title: "제목", detail: "내용", name: "이름", dept: "부서", toDept: "받는 부서", items: "품목", photo: "사진", priority: "우선순위",
@@ -61,7 +61,7 @@
     tasks: { title: "제목", detail: "내용", room: "객실", toDept: "담당 부서", priority: "우선순위", category: "분류", dueAt: "기한", status: "상태", kind: "업무 종류", ack: "확인", toRoom: "옮길 객실" },
     taskEvents: { action: "동작", field: "고친 칸", note: "메모" },
     deliveries: { items: "품목", tasks: "할 일", other: "기타 요청", method: "전달 방법", guestIn: "손님 재실", urgent: "급함", due: "희망 시각", go: "가는 중", done: "불출 완료", fail: "불출 불가", cancel: "취소", reopened: "다시 열기" },
-    stock: { big: "큰 수건", small: "작은 수건", dry: "건조 중 메모" },
+    stock: { big: "바스 타월", small: "페이스 타월", dry: "건조 중 메모" },
     lostFound: { item: "물건", place: "보관 위치", status: "상태", photo: "사진", photoDel: "사진 지움", seen: "프론트 받음", placeFix: "보관 위치 고침" },
     ooo: { on: "판매 중지", why: "사유", offWhy: "해제 사유" },
     roomNotes: { FO: "프론트 비고", HK: "키핑 비고", FM: "시설 비고" },

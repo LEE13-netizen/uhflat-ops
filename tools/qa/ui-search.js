@@ -1,6 +1,6 @@
 // 2026-12-07 업무 검색 1차(AI 없음, 대표 결정 12-07) — 화면 시험: 머리 줄 "무엇을 찾나요?" 단추 → 찾기 창 → 결과를 누르면 그 화면으로
 //   ① 단추는 머리 줄 오른쪽, 밝기 단추 바로 왼쪽(휴대폰은 머리 줄 오른쪽 끝) · 44px 이상 · 머리 줄 한 줄 · 넘침 없음
-//   ② 열면 입력 칸에 커서 · "분실물 어디서 봐?" → 첫 결과 분실물 → 누르면 창이 닫히고 재고·분실물 화면(누름 2번) · Enter = 첫 결과
+//   ② 열면 입력 칸에 커서 · "분실물 어디서 봐?" → 첫 결과 분실물 → 누르면 창이 닫히고 보관함 「분실물」 화면(누름 2번) · Enter = 첫 결과
 //   ③ 권한: 안 보이는 메뉴는 결과에도 없다(키핑: 템플릿 · 야간 기록 · 통계 · 정산 없음 / 프론트: 통계 없음 / 관리자: 통계 있음)
 //   ④ 화면 안 상태까지: 보관함 종류 · 현황판 거르기 · 보내기 종류 · 야간 기록 종류 · 용어집 창 · 정산 링크(일일 정산)
 //   ⑤ 최근에 찾은 것: 연 항목의 id만 이 창(sessionStorage)에, 계정 · 부서별 칸으로 · 최대 5 · 부서를 바꾸면 안 보임 · 잠그면 지움
@@ -48,11 +48,11 @@ const sweep = async page => { const bad = [], seen = new Set(); for (const q of 
     rec('② 빈 칸: "자주 찾는 것"만(최대 6) · 처음에는 "최근에 찾은 것" 없음', l0.heads.join('|') === '자주 찾는 것' && l0.rows.length > 0 && l0.rows.length <= 6 && l0.rows[0].id === 'lost', `${l0.heads.join('|')} · ${l0.rows.map(r => r.id).join(',')}`);
     await type(page, '분실물 어디서 봐?');
     const l1 = await list(page);
-    rec('② "분실물 어디서 봐?" → 첫 결과 = 분실물 · 위치 "메뉴 › 재고·분실물 › 분실물" · 최대 6개', l1.rows.length > 0 && l1.rows.length <= 6 && l1.rows[0].id === 'lost' && l1.rows[0].t === '분실물' && l1.rows[0].w === '메뉴 › 재고·분실물 › 분실물', JSON.stringify(l1.rows.slice(0, 2)));
+    rec('② "분실물 어디서 봐?" → 첫 결과 = 분실물 · 위치 "메뉴 › 보관함 › 분실물" · 최대 6개', l1.rows.length > 0 && l1.rows.length <= 6 && l1.rows[0].id === 'lost' && l1.rows[0].t === '분실물' && l1.rows[0].w === '메뉴 › 보관함 › 분실물', JSON.stringify(l1.rows.slice(0, 2)));
     if (SHOT) await page.screenshot({ path: SHOT + '/search-d1366.png' });
     await page.click('#findList [data-find="lost"]'); await page.waitForTimeout(450);
     const g1 = await tabNow(page);
-    rec('② 결과를 누르면 창이 닫히고 재고·분실물 화면', !g1.dlg && g1.sel === 'desk' && g1.h1 === '재고·분실물' && /분실물/.test(g1.txt), `창 ${g1.dlg} · 메뉴 ${g1.sel} · ${g1.h1}`);
+    rec('② 결과를 누르면 창이 닫히고 보관함 「분실물」 화면', !g1.dlg && g1.sel === 'rooms' && g1.h1 === '보관함' && /분실물/.test(g1.txt), `창 ${g1.dlg} · 메뉴 ${g1.sel} · ${g1.h1}`);
     const after = await store(page), typed = /어디서|분실물 어디|봐\?/;
     const fk = findKeys(after.s);
     // 찾기와 상관없이 화면이 스스로 고쳐 쓰는 칸 둘은 값 비교에서 뺀다: 야간 검수 출입 표(다시 그릴 때마다 만료 시각 exp만 새로 적음) · 하루 마감 스냅샷(시계에 맞춰 스스로 저장)
@@ -76,7 +76,7 @@ const sweep = async page => { const bad = [], seen = new Set(); for (const q of 
     rec('② Enter = 첫 결과 열기("인수인계" → 교대·인수인계)', !g2.dlg && g2.sel === 'shift', `창 ${g2.dlg} · 메뉴 ${g2.sel}`);
     await page.goBack().catch(() => {}); await page.waitForTimeout(500);
     const bk = await tabNow(page);
-    rec('② 찾아서 옮긴 뒤 뒤로가기 = 바로 전 화면(재고·분실물) · 창이 다시 열리지 않음', !bk.dlg && bk.sel === 'desk' && /local\.html/.test(page.url()), `창 ${bk.dlg} · 메뉴 ${bk.sel}`);
+    rec('② 찾아서 옮긴 뒤 뒤로가기 = 바로 전 화면(보관함 「분실물」) · 창이 다시 열리지 않음', !bk.dlg && bk.sel === 'rooms' && /local\.html/.test(page.url()), `창 ${bk.dlg} · 메뉴 ${bk.sel}`);
     await page.evaluate(() => document.querySelector('#tabs [data-tab="shift"]').click()); await page.waitForTimeout(350);
     // 못 찾음
     await openFind(page); await type(page, 'zzqx 없는말');
@@ -190,12 +190,12 @@ const sweep = async page => { const bad = [], seen = new Set(); for (const q of 
     await type(page, '');
     const t0 = await page.evaluate(() => (document.getElementById('dlgBody').innerText.match(/[가-힣]+/g) || []).slice(0, 3).join('/'));
     rec('⑥ 영문 화면: 단추 · 제목 · 보기 글자 · "Often used"가 영어', hb.lang === 'en' && hb.label === 'What are you looking for?' && hb.txt === 'Find' && o.title === 'What are you looking for?' && !/[가-힣]/.test(o.ph) && o.x === 'Close' && l0.heads.join('|') === 'Often used' && l0.rows[0].t === 'Lost & found', `${hb.txt} · ${o.title} · ${o.ph} · ${l0.heads.join('|')}`);
-    rec('⑥ 영문 화면: "lost" → Lost & found · "Menu › Stock & Lost items › Lost items" · 한글로 물어도("분실물") 같은 결과', l1.rows[0].id === 'lost' && l1.rows[0].t === 'Lost & found' && l1.rows[0].w === 'Menu › Stock & Lost items › Lost items' && l2.rows[0].id === 'lost' && l2.rows[0].t === 'Lost & found', JSON.stringify(l1.rows[0]));
+    rec('⑥ 영문 화면: "lost" → Lost & found · "Menu › Archive › Lost items" · 한글로 물어도("분실물") 같은 결과', l1.rows[0].id === 'lost' && l1.rows[0].t === 'Lost & found' && l1.rows[0].w === 'Menu › Archive › Lost items' && l2.rows[0].id === 'lost' && l2.rows[0].t === 'Lost & found', JSON.stringify(l1.rows[0]));
     rec('⑥ 영문 화면: 찾기 창에 한글이 남지 않음(결과 · 위치 · 못 찾음 안내 · 빈 칸 목록)', ko.length === 0 && !t0, ko.concat(t0 || []).join(' | ') || '없음');
     if (SHOT) { await type(page, 'towel'); await page.screenshot({ path: SHOT + '/search-en.png' }); }
     await type(page, 'lost'); await page.keyboard.press('Enter'); await page.waitForTimeout(450);
     const g = await tabNow(page);
-    rec('⑥ 영문 화면: Enter → 재고·분실물 화면', !g.dlg && g.sel === 'desk', `메뉴 ${g.sel}`);
+    rec('⑥ 영문 화면: Enter → 보관함 「분실물」 화면', !g.dlg && g.sel === 'rooms', `메뉴 ${g.sel}`);
     rec('화면 오류 없음(영문)', !log.some(x => /pageerror|^error/.test(x)), log.filter(x => /pageerror|^error/.test(x)).slice(0, 2).join(' | ') || '없음');
     await ctx.close();
   }
@@ -221,7 +221,7 @@ const sweep = async page => { const bad = [], seen = new Set(); for (const q of 
     rec('② 휴대폰: 결과 줄 44px 이상 · 옆으로 넘치지 않음 · 첫 결과 분실물', l1.rows.length > 0 && l1.rows.every(r => r.h >= 44) && l1.rows[0].id === 'lost' && !m2.over && m2.inside && !m2.wide, `${l1.rows.map(r => r.id + ':' + r.h).join(',')} · ${JSON.stringify(m2)}`);
     await page.tap('#findList [data-find="lost"]'); await page.waitForTimeout(450);
     const g = await tabNow(page), taps = await page.evaluate(() => window.__taps), over = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
-    rec('② 휴대폰: 누름 2번(단추 1 + 결과 1, 글자 입력 제외)으로 재고·분실물 화면 · 넘침 없음', taps === 2 && !g.dlg && g.h1 === '재고·분실물' && /분실물/.test(g.txt) && !over, `누름 ${taps}번 · ${g.h1}`);
+    rec('② 휴대폰: 누름 2번(단추 1 + 결과 1, 글자 입력 제외)으로 보관함 「분실물」 화면 · 넘침 없음', taps === 2 && !g.dlg && g.h1 === '보관함' && /분실물/.test(g.txt) && !over, `누름 ${taps}번 · ${g.h1}`);
     // 어두운 화면: 글자와 바탕이 구분됨(색을 변수로만 썼는지)
     await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; }); await page.tap('#findBtn'); await page.waitForTimeout(300);
     await page.locator('#findQ').pressSequentially('수건', { delay: 8 }); await page.waitForTimeout(150);

@@ -113,7 +113,7 @@ const errs = log => log.filter(x => /^(error|pageerror)/.test(x));
       const t = (await col(page, 'tasks')).find(x => x.title === '에어컨 소음');
       const after = await page.evaluate(() => (document.getElementById('fBld') || {}).value);
       rec('ERR-028 두 동에 다 있는 호수로 업무 보내기 → 신관 객실로 저장 · 보낸 뒤에도 신관 유지', !!t && t.roomId === 'annex-' + no && after === 'annex', `저장 ${t ? t.roomId : '없음'} · 보낸 뒤 동 ${after}`);
-      await go(page, 'desk'); await page.waitForTimeout(500);
+      await go(page, 'rooms'); await page.click('#view [data-ak="lost"]'); await page.waitForTimeout(500);   // 2026-12-17 분실물은 보관함 「분실물」
       const l1 = await page.evaluate(() => { const e = document.getElementById('lqB'); return e ? { type: e.type, v: e.value } : null; });
       await page.fill('#lqNo', no); await page.fill('#lItem', '검정 충전기'); await page.locator('#lForm button[type=submit]').click(); await page.waitForTimeout(700);
       const lf = (await col(page, 'lostFound')).find(x => x.item === '검정 충전기');
@@ -129,6 +129,7 @@ const errs = log => log.filter(x => /^(error|pageerror)/.test(x));
       rec(`ERR-028 ${who}: 두 동에 다 있는 호수는 동을 고르지 않으면 저장되지 않음 → 신관을 고르면 신관 객실로 저장`, t0 === 0 && !!t && t.roomId === 'annex-' + no, `동 없이 ${t0}건 · 고른 뒤 ${t ? t.roomId : '없음'}`);
       await page.locator('[data-send="deliv"]').click(); await page.waitForTimeout(400);
       const q0 = await page.evaluate(() => { const e = document.getElementById('dqB'); return e ? e.tagName + ':' + e.value : ''; });
+      await page.evaluate(() => document.querySelectorAll('details.hubmore').forEach(d => { d.open = true; }));   // 2026-12-17 흐름 명확화 9: 작업대 동 칩은 [더 거르기] 안
       await page.locator('[data-rb="annex"],[data-svcb="annex"],[data-pb="annex"]').filter({ visible: true }).first().click(); await page.waitForTimeout(500);
       const q1 = await page.evaluate(() => { const e = document.getElementById('dqB'); return e ? e.tagName + ':' + e.value : ''; });
       await page.locator('[data-rb="main"],[data-svcb="main"],[data-pb="main"]').filter({ visible: true }).first().click(); await page.waitForTimeout(500);

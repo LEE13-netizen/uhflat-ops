@@ -15,7 +15,7 @@
     en: { btn: "Find", title: "What are you looking for?", ph: "e.g. lost item, towels, handover", recent: "Recently opened", common: "Often used", none: "No matching screen. Please look in the menu.", menu: "Menu", close: "Close", note: "Add a room number or date to open a filtered list (e.g. 10/7 518 lost item). Room number + \"history\" opens that room's history. What you type is not saved.", filt: "open filtered", filtOk: "— filtered list opened", noDay: "has no cleaning record in OPS (before the reservation sheet was uploaded).", hist: "Room history", noRoom: "no such room", histSub: "tasks · repairs · cleaning · supplies · lost items · open now" }
   };
   // 메뉴 이름의 영어(한국어 이름은 app.js TABS에서 읽는다 — 한 곳에서만 관리)
-  const TAB_EN = { board: "Room board", svc: "Cleaning", work: "Workbench", tpl: "Templates", desk: "Stock & Lost items", shift: "Handover", nlog: "Night log", rooms: "Archive", dash: "Stats", naudit: "Monthly settlement", settings: "Settings" };
+  const TAB_EN = { board: "Room board", svc: "Cleaning", work: "Workbench", tpl: "Templates", desk: "Linen & Laundry", shift: "Handover", nlog: "Night log", rooms: "Archive", dash: "Stats", naudit: "Monthly settlement", settings: "Settings" };
   const ENTRIES = [
     // ---- 현황판 ----
     { id: "board", ko: "현황판", en: "Room board", to: { tab: "board" }, w: ["객실 현황", "객실 상태", "객실판", "방 상태", "전체 객실", "배치도", "room status", "rooms", "floor plan"] },
@@ -42,9 +42,9 @@
     { id: "roomchange", ko: "룸체인지", en: "Room change", roles: FO, to: { tab: "work" }, sub: ["프론트 도구", "Front tools"], w: ["객실 변경", "방 바꾸기", "방 변경", "객실 이동", "방 옮기기", "룸 체인지", "room change", "room move", "switch room", "move room"] },
     // ---- 템플릿 ----
     { id: "tpl", ko: "고객 응대 템플릿", en: "Guest message templates", to: { tab: "tpl" }, w: ["템플릿", "고객 응대", "안내 문구", "안내 문자", "문자", "메시지", "응대 문구", "답장", "template", "templates", "guest message", "canned reply", "reply text", "script"] },
-    // ---- 재고·분실물 ----
-    { id: "lost", ko: "분실물", en: "Lost & found", to: { tab: "desk", at: "lostCard" }, sub: ["분실물", "Lost items"], w: ["분실", "유실물", "습득물", "잃어버린", "두고 간", "놓고 간", "발견된 것", "lost", "found", "lost item", "left behind", "forgotten"] },
-    { id: "stock", ko: "수건 재고", en: "Towel stock", to: { tab: "desk" }, sub: ["수건 재고", "Towel stock"], w: ["재고", "린넨", "린넨실", "수건 수량", "재고 수량", "towel stock", "linen", "stock", "inventory"] },
+    // ---- 분실물(보관함 한 곳, 2026-12-17) · 린넨 · 세탁 ----
+    { id: "lost", ko: "분실물", en: "Lost & found", to: { tab: "rooms", ak: "lost", at: "lostCard" }, sub: ["분실물", "Lost items"], w: ["분실", "유실물", "습득물", "잃어버린", "두고 간", "놓고 간", "발견된 것", "lost", "found", "lost item", "left behind", "forgotten"] },
+    { id: "stock", ko: "린넨실 수 적기", en: "Linen room count", to: { tab: "desk", at: "stockCard" }, sub: ["① 린넨실 수 적기", "① Linen room count"], w: ["재고", "수건 재고", "린넨", "린넨실", "수건 수량", "재고 수량", "세탁", "세탁 대조", "폐기", "폐수건", "laundry", "towel stock", "linen", "stock", "inventory"] },
     // ---- 교대·인수인계 ----
     { id: "handover", ko: "인수인계", en: "Shift handover", to: { tab: "shift" }, sub: ["인수인계 기록", "Handover records"], w: ["교대", "인계", "인수", "인수인계 기록", "인수인계 받기", "다음 근무자", "전달 사항", "넘겨받은 일", "handover", "hand over", "shift notes", "next shift"] },
     { id: "shift-close", ko: "근무 시작 · 근무 끝", en: "Start · end my shift", to: { tab: "shift" }, sub: ["지금 남은 것 · 근무 끝", "Left to do · End shift"], w: ["근무 시작", "근무 끝", "마감", "퇴근", "출근", "남은 것", "지금 남은 것", "end shift", "start shift", "close shift", "clock out", "left to do"] },
@@ -128,7 +128,7 @@
   //   해가 없으면 올해, 그 날이 아직 오지 않았으면 지난해로 본다(기록은 지난 일). "오늘"은 날짜로 치지 않는다(오늘 화면이 기본 — "오늘 퇴실" 같은 기존 찾기를 바꾸지 않으려고).
   //   한계: OPS를 쓰기 전 날짜의 기록은 없다. 호수가 없는 건물 · 다섯 자리 호수는 알아듣지 못한다.
   const REC = [
-    { id: "rec-lost", ko: "분실물", en: "Lost items", to: { tab: "desk", at: "lostCard" }, sub: ["분실물", "Lost items"], w: ["분실", "유실물", "습득", "두고 간", "놓고 간", "잃어버린", "lost", "found", "left behind", "forgot", "forgotten"] },
+    { id: "rec-lost", ko: "분실물", en: "Lost items", to: { tab: "rooms", ak: "lost", at: "lostCard" }, sub: ["분실물", "Lost items"], w: ["분실", "유실물", "습득", "두고 간", "놓고 간", "잃어버린", "lost", "found", "left behind", "forgot", "forgotten"] },
     { id: "rec-repair", ko: "시설 수리 기록", en: "Repair records", to: { tab: "rooms", ak: "repair" }, sub: ["수리", "Repairs"], w: ["시설", "수리", "고장", "고친", "repair", "repairs", "repaired", "facility", "facilities", "maintenance", "broken", "fault"] },
     { id: "rec-clean", ko: "청소 기록", en: "Cleaning record", to: { tab: "svc" }, w: ["청소", "정비", "키핑", "룸메이드", "cleaning", "cleaned", "clean", "housekeeping"] }
   ];
@@ -176,7 +176,7 @@
     const dt = !d ? "" : en ? p.date : (String(d[0]) !== y ? d[0] + "년 " : "") + d[1] + "월 " + d[2] + "일";
     return [p.room ? (en ? "Room " + p.room : p.room + "호") : "", dt, en ? e.en : e.ko].filter(Boolean).join(" · ");
   }
-  // "메뉴 › 재고·분실물 › 분실물" 같은 위치 한 줄. tabKo = app.js TABS의 메뉴 이름(to.tab일 때)
+  // "메뉴 › 보관함 › 분실물" 같은 위치 한 줄. tabKo = app.js TABS의 메뉴 이름(to.tab일 때)
   function where(e, en, tabKo) {
     const U = en ? UI.en : UI.ko, to = e.to, sub = e.sub ? e.sub[en ? 1 : 0] : "";
     const mid = to.ext ? (en ? "Settlement" : "정산") : to.guide ? (en ? TAB_EN.settings : "설정") : (en ? TAB_EN[to.tab] || tabKo || to.tab : tabKo || to.tab);

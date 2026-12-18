@@ -11,8 +11,8 @@
   const S = () => OPS.Store, C = () => OPS.COL;
 
   const ITEMS = [
-    { id: "big", ko: "큰수건", en: "large towel" },
-    { id: "small", ko: "작은수건", en: "small towel" },
+    { id: "big", ko: "바스 타월", en: "bath towel" },
+    { id: "small", ko: "페이스 타월", en: "face towel" },
     { id: "water", ko: "생수", en: "water" },
     { id: "roll", ko: "롤휴지", en: "toilet paper" },
     { id: "tissue", ko: "각티슈", en: "tissue box" },
@@ -45,7 +45,7 @@
   const qty = v => Math.max(0, Math.min(99, parseInt(v, 10) || 0));
   const cnt = v => Math.max(0, Math.min(999, parseInt(v, 10) || 0));   // 린넨실 재고는 수백 장
 
-  // 요청 내용을 한 줄로: "큰수건 2 · 생수 4 · 쓰레기 수거"
+  // 요청 내용을 한 줄로: "바스 타월 2 · 생수 4 · 쓰레기 수거"
   function line(d, en) {
     const parts = [];
     ITEMS.forEach(i => { const n = (d.items || {})[i.id]; if (n) parts.push((en ? i.en : i.ko) + " " + n); });
@@ -92,7 +92,7 @@
   const patch = (d, p) => S().update(C().deliveries, d.id, Object.assign({ updatedAt: Date.now() }, p));
   const go = (d, actor) => patch(d, { go: by(actor) });
   const done = (d, actor, note) => patch(d, { done: by(actor, { partial: !!note, note: clean(note, 80) }) });
-  const fail = (d, actor, why) => { const w = clean(why, 80); if (!w) throw new Error("못 하는 이유를 적어 주십시오. 예: 큰수건 재고 없음"); return patch(d, { fail: by(actor, { why: w }) }); };
+  const fail = (d, actor, why) => { const w = clean(why, 80); if (!w) throw new Error("못 하는 이유를 적어 주십시오. 예: 바스 타월 재고 없음"); return patch(d, { fail: by(actor, { why: w }) }); };
   const reopen = (d, actor) => patch(d, { done: null, fail: null, go: null, reopened: by(actor) });
   const cancel = (d, actor) => patch(d, { cancel: by(actor) });
 

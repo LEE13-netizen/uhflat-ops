@@ -12,6 +12,9 @@ const closeDlg = page => page.evaluate(() => { const d = document.getElementById
 const day = i => { const t = new Date(Date.UTC(2026, 10, 10 + i)); return t.toISOString().slice(0, 10); };   // 11-10 ~
 // 보통 날 12일(점유 객실당 2) + 마지막 날(12-01) 4 → 튐 1일. spike=false면 마지막 날도 보통
 const snaps = spike => { const o = {}; for (let i = 0; i < 22; i++) { const big = spike && i === 21; const ln = big ? 80 : 40; o['snap__' + day(i)] = { id: 'snap__' + day(i), v: 1, kind: 'auto', date: day(i), at: Date.UTC(2026, 10, 11 + i), hk: { v: 1, occ: 40, sale: 50, ln: { large: ln, small: ln, bed: 10, rooms: 40, edit: 0 }, rc: { large: ln, small: ln, bed: 10, rooms: 40, edit: 0 }, none: 0 } }; } return o; };
+// 2026-12-17 가짜 하루 마감 기록은 다시 열 때 앱보다 먼저 넣는다(addInitScript, 부를 때마다 한 번만). 떠 있는 화면에 직접 넣으면 그 화면의
+//   "어제 마감 기록 자동 저장"(js/app.js snapTick)이 늦게 돌 때 이 기기 저장소의 메모리 사본(js/store.js cache)을 통째로 다시 써 넣은 자료를 지움(#514와 같은 원인)
+const seedInit = (p, k, v) => { const t = 's' + Math.random().toString(36).slice(2); return p.addInitScript(([k, v, t]) => { if (sessionStorage.getItem('__seed_' + t)) return; sessionStorage.setItem('__seed_' + t, '1'); localStorage.setItem(k, v); }, [k, JSON.stringify(v), t]); };
 const seedSnaps = (page, spike) => page.evaluate(s => { localStorage.setItem('opsFrame:v1:daySnap', JSON.stringify(s)); }, snaps(spike));
 const nextTxt = page => page.evaluate(() => { const c = document.querySelector('.nextc'); if (!c) return null; c.querySelectorAll('details').forEach(d => { d.open = true; }); return c.innerText.replace(/\s+/g, ' ').trim(); });
 (async () => {
@@ -39,7 +42,7 @@ const nextTxt = page => page.evaluate(() => { const c = document.querySelector('
     localStorage.setItem(k, JSON.stringify(L)); }, D);
   await page.reload(); await page.waitForTimeout(900); await closeDlg(page);
   await go(page, 'desk'); await page.waitForTimeout(600);
-  const tot = await page.evaluate(() => { const e = document.querySelector('#lnCard .lntot'); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; });
+  const tot = await page.evaluate(() => { const e = document.querySelector('#stockCard .lntot'); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; });
   rec('④ 재고 화면 오늘 칸(예전 3품목 도장): 투입 옆에 "걷음 바스 3 · 페이스 2 · 1실 (고침 1실) · 걷음 미입력 1실" · 예전 침구 세트는 따로 이름', /걷음 바스 3 · 페이스 2 · 1실 \(고침 1실\) · 걷음 미입력 1실/.test(tot) && /침구 세트\(예전\) 1/.test(tot), tot);
   // ② 튄 날 0일 → 줄 없음
   await seedSnaps(page, false); await page.reload(); await page.waitForTimeout(900); await closeDlg(page);
@@ -58,7 +61,7 @@ const nextTxt = page => page.evaluate(() => { const c = document.querySelector('
   const st = await page.evaluate(() => (JSON.parse(localStorage.getItem('opsFrame:v1:daySnap') || '{}')['snap__2026-12-01'] || {}).hk.ln.large);
   rec('③ 키핑 일반 계정: 튄 날이 있어도 묶음이 안 보임', !/린넨 사용량이 튄 날/.test(t || ''), `${(t || '다음 할 일 없음').slice(-100)} / 시험 자료 ${st}`);
   const fo = await open(b, { role: 'fo', time: D + 'T13:00:00+09:00' });
-  await seedSnaps(fo.page, true); await fo.page.reload(); await fo.page.waitForTimeout(900); await closeDlg(fo.page);
+  await seedInit(fo.page, 'opsFrame:v1:daySnap', snaps(true)); await fo.page.reload(); await fo.page.waitForTimeout(900); await closeDlg(fo.page);
   t = await nextTxt(fo.page);
   rec('③ 프론트: 안 보임', !/린넨 사용량이 튄 날/.test(t || ''), (t || '없음').slice(-100));
 

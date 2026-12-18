@@ -83,17 +83,19 @@ const chk = mob => {
   for (const role of ['fo', 'mg']) {
     const { ctx, page, log } = await open(b, { role, mobile: true, time: '2026-12-02T10:00:00+09:00' }); const n0 = log.length;
     const tryit = async (t, form, re) => { await page.evaluate(x => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); document.querySelector('[data-tab="' + x + '"]').click(); }, t); await page.waitForTimeout(700);
+      if (t === 'rooms') { await page.evaluate(() => { const k = document.querySelector('#view [data-ak="lost"]'); if (k) k.click(); }); await page.waitForTimeout(500); }   // 2026-12-17 분실물은 보관함 「분실물」
       await page.evaluate(([f, r]) => { const F = document.getElementById(f); const bt = F && [...F.querySelectorAll('button')].find(x => new RegExp(r).test(x.textContent)); if (bt) bt.click(); }, [form, re]); await page.waitForTimeout(500);
       return page.evaluate(f => { const F = document.getElementById(f), m = F && F.querySelector('.msg, [role=alert]'), a = document.activeElement; return { say: m ? m.textContent : '', inForm: !!(F && a && F.contains(a) && a.required) }; }, form); };
-    const r = [await tryit('work', 'newForm', '보내기'), await tryit('desk', 'lForm', '분실물 등록'), await tryit('nlog', 'nlForm', '기록 저장')];
+    const r = [await tryit('work', 'newForm', '보내기'), await tryit('rooms', 'lForm', '분실물 등록'), await tryit('nlog', 'nlForm', '기록 저장')];
     const errs = log.slice(n0).filter(x => !noise(x));
     rec(`⑤ ${role === 'fo' ? '프론트' : '관리(OWNER)'} 휴대폰: 빈 칸으로 [보내기] · [분실물 등록] · [기록 저장] → "「…」을/를 먼저 적어 주세요" 한 줄 + 그 빈 칸으로`, r.every(x => /^「.+」(을|를) 먼저 (적어|골라) 주세요$/.test(x.say) && x.inForm) && !errs.length, r.map(x => x.say + (x.inForm ? '' : ' (초점 아님)')).join(' / ') + (errs.length ? ' · ' + errs[0] : ''));
     if (role === 'fo') {   // 영문 화면: 같은 자리에 영어 한 줄(2026-12-17 Ops 확인 요청)
       await page.evaluate(() => OPS.I18n.set('en'));
       const tryEn = async (t, form) => { await page.evaluate(x => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); document.querySelector('[data-tab="' + x + '"]').click(); }, t); await page.waitForTimeout(700);
+      if (t === 'rooms') { await page.evaluate(() => { const k = document.querySelector('#view [data-ak="lost"]'); if (k) k.click(); }); await page.waitForTimeout(500); }   // 2026-12-17 분실물은 보관함 「분실물」
         await page.evaluate(f => { const F = document.getElementById(f), bt = F && F.querySelector('button[type=submit]'); if (bt) bt.click(); }, form); await page.waitForTimeout(500);
         return page.evaluate(f => { const F = document.getElementById(f), m = F && F.querySelector('.msg, [role=alert]'); return m ? m.textContent : ''; }, form); };
-      const e = [await tryEn('work', 'newForm'), await tryEn('desk', 'lForm'), await tryEn('nlog', 'nlForm')];
+      const e = [await tryEn('work', 'newForm'), await tryEn('rooms', 'lForm'), await tryEn('nlog', 'nlForm')];
       rec('⑤ 프론트 영문 화면: 같은 세 단추 → \'Please fill in "…" first\' 영어 한 줄(한글 없음)', e.every(x => /^Please (fill in|choose) ".+" first$/.test(x) && !/[가-힣]/.test(x)), e.join(' / '));
     }
     await ctx.close();

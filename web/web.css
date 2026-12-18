@@ -538,7 +538,7 @@ details.hfold[open]>summary{margin-bottom:8px}
 .obbar{display:block;height:6px;border-radius:3px;background:var(--fill,var(--soft));overflow:hidden;position:relative}
 .obbar u{display:block;height:100%;border-radius:3px;background:var(--ink);text-decoration:none}
 .obpg.late .obbar{background:color-mix(in srgb,var(--hot-line,var(--hot)) 35%,transparent)}
-.obpg .obl2,.ob.obpgt,.ob.obnote{display:none}
+.ob.obpgt,.ob.obnote{display:none}
 @media(max-width:600px){   /* 휴대폰(2026-12-18 Ops 지시): 진행 막대는 옆으로 밀지 않고 둘째 줄에 짧게("퇴실 32/114"). 긴급 칩이 있으면 둘째 줄은 접고 [퇴실 32/114 · … ▾]를 눌러 펼침(띠 높이 60px) */
   .openbar{flex-wrap:wrap;overflow-x:visible}
   .openbar .obr{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
@@ -549,7 +549,8 @@ details.hfold[open]>summary{margin-bottom:8px}
   .openbar.pgfold .ob.obpgt,.openbar.pgfold:not(.pgopen) .ob.obnote{display:inline-flex;align-items:center;flex:none;white-space:nowrap}
   .openbar.pgfold:not(.pgopen) .obpg[data-notego]{display:none}
   .obpg{flex:1 1 0;min-width:0;min-height:44px;padding:2px 0}
-  .obpg .obl1{display:none}.obpg .obl2{display:inline}
+  .obpg .obl{font-size:0}.obpg .obl::before{content:attr(data-s);font-size:12.5px}   /* 휴대폰: 짧은 이름(퇴실 · 입실) — 글자는 그대로 두고 보이는 것만 */
+  .ob.obpgt,.ob.obnote{min-height:44px}
   .obpg em{font-size:11.5px}
 }
 /* [web] VIP 객실(인스펙 필요) — 밝은/어두운 화면 모두 대비 */

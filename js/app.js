@@ -4762,7 +4762,7 @@
     const off = st.locked || fieldSimple() || fmBandOn(), P = off ? [] : openProg(), inProg = new Set(P.map(x => x.k));
     // 진행 막대로 옮긴 것: 퇴실 처리(pre)는 띠에서 뺀다. 입실 준비(o-arrnot)는 긴급(빨강)일 때만 띠에 남긴다
     const L = off ? [] : openItems().filter(x => !(inProg.has(x.k) && (x.k === "pre" || !x.urg)));
-    const NP = P.find(x => x.note); if (NP && NP.late) L.unshift({ k: "", note: 1, label: "재실 안내 안 보냄", n: NP.need, urg: true, title: `재실 안내 마감(${OPS.CTX.dayStart || ""})이 지났는데 아직 안 보낸 방입니다. 누르면 안 보낸 방만 표로.` });
+    const NP = P.find(x => x.note); if (NP && NP.late) L.push({ k: "", note: 1, label: "재실 안내 안 보냄", n: NP.need, urg: true, title: `재실 안내 마감(${OPS.CTX.dayStart || ""})이 지났는데 아직 안 보낸 방입니다. 누르면 안 보낸 방만 표로.` });
     const U = L.filter(x => x.urg), N = L.filter(x => !x.urg), more = U.length > OB_MAX && !st.obMore ? U.length - OB_MAX : 0;
     const hot = U.reduce((a, x) => a + x.n, 0), tot = L.reduce((a, x) => a + x.n, 0);
     bar.hidden = !L.length && !P.length;
@@ -4770,7 +4770,7 @@
     const btn = x => `<button type="button" class="ob ${x.urg ? "hot" : "n"}" ${x.note ? `data-notego="1"` : `data-gotab="${x.tab}"`} ${x.k ? `data-bfset="${x.k}"` : ""} ${x.asg ? `data-asgnone="1"` : ""} ${x.title ? `title="${esc(x.title)}"` : ""}>${esc(x.label)} <b>${x.n}</b></button>`;
     const shownU = more ? U.slice(0, OB_MAX) : U;
     const prog = P.length ? `<div class="obp">${P.map(x => { const pc = Math.round(100 * x.done / x.all);
-      return `<button type="button" class="obpg${x.late ? " late" : ""}" ${x.note ? `data-notego="1"` : `data-gotab="board" data-bfset="${x.k}"`} title="${esc(x.title)}"><span class="obpt"><span class="obl1">${esc(x.label)}</span><span class="obl2">${esc(x.short || x.label)}</span> <b>${x.done}/${x.all}</b>${x.late ? ` · <em>${esc(x.late)}</em>` : x.due ? ` · ${esc(x.due)}` : ""}</span><i class="obbar" aria-hidden="true"><u style="width:${pc}%"></u></i></button>`; }).join("")}</div>` : "";
+      return `<button type="button" class="obpg${x.late ? " late" : ""}" ${x.note ? `data-notego="1"` : `data-gotab="board" data-bfset="${x.k}"`} title="${esc(x.title)}"><span class="obpt"><span class="obl" data-s="${esc(x.short || x.label)}">${esc(x.label)}</span> <b>${x.done}/${x.all}</b>${x.late ? ` · <em>${esc(x.late)}</em>` : x.due ? ` · ${esc(x.due)}` : ""}</span><i class="obbar" aria-hidden="true"><u style="width:${pc}%"></u></i></button>`; }).join("")}</div>` : "";
     bar.innerHTML = (L.length ? `<div class="obr"><b class="obh">${esc(OPS.deptName(st.role))} 미마감</b>${U.length ? `<span class="obk">지금 손댈 것</span>` : ""}${shownU.map(btn).join("")}${more ? `<button type="button" class="ob more" data-obmore="1" aria-expanded="false" title="긴급 ${U.length}개 중 ${OB_MAX}개만 보입니다">+${more}</button>` : U.length > OB_MAX ? `<button type="button" class="ob more" data-obmore="1" aria-expanded="true">접기</button>` : ""}${N.length && U.length ? `<span class="obsep" aria-hidden="true"></span>` : ""}${N.map(btn).join("")}${NP && !NP.late ? `<button type="button" class="ob n obnote" data-notego="1" title="${esc(NP.title)}">재실 안내 <b>${NP.done}/${NP.all}</b></button>` : ""}${P.some(x => !x.note) ? `<button type="button" class="ob obpgt" data-obprog="1" aria-expanded="${!!st.obProg}">${esc(P.filter(x => !x.note).map(x => (x.short || x.label) + " " + x.done + "/" + x.all).join(" · "))} ${st.obProg ? "▴" : "▾"}</button>` : ""}</div>` : "") + prog;
     if (!baseTitle) baseTitle = document.title;
     document.title = (tot ? `(${tot}) ` : "") + baseTitle;

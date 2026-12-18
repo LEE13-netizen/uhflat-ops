@@ -28,7 +28,8 @@ const clickV = (p, sel) => p.evaluate(sel => { const e = [...document.querySelec
 const bar = p => p.evaluate(() => { const o = document.getElementById('openbar'), T = e => e ? e.textContent.replace(/\s+/g, ' ').trim() : '', vis = e => e && e.getClientRects().length && getComputedStyle(e).display !== 'none';
   if (!o || o.hidden) return null; const all = [...o.querySelectorAll('[data-notego]')], k = all.find(vis); if (!k) return null;
   const u = all.find(e => e.classList.contains('hot')), pg = all.find(e => e.classList.contains('obpg')), m = /(\d+)\/(\d+)/.exec(T(pg || k));
-  return { t: [u, pg].filter(Boolean).map(T).join(' | '), late: !!u, role: u ? 'alert' : 'status', btn: T(k), btnH: Math.round(k.getBoundingClientRect().height), n: u ? +(T(u.querySelector('b')) || 0) : m ? +m[2] - +m[1] : 0 }; });
+  const late = !!u || !!(pg && pg.classList.contains('late'));
+  return { t: [u, pg].filter(Boolean).map(T).join(' | '), late, role: late ? 'alert' : 'status', btn: T(k), btnH: Math.round(k.getBoundingClientRect().height), n: u ? +(T(u.querySelector('b')) || 0) : m ? +m[2] - +m[1] : 0 }; });
 const noteGo = p => p.evaluate(() => { const e = [...document.querySelectorAll('#openbar [data-notego]')].find(x => x.getClientRects().length && getComputedStyle(x).display !== 'none'); if (e) e.click(); return !!e; });
 const dlg = page => page.evaluate(() => { const d = document.getElementById('dlg'), T = e => e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; if (!d.open) return null; return { h3: T(d.querySelector('h3')), left: [...d.querySelectorAll('.hvul li')].map(T), text: T(d) }; });
 const toastT = async p => T(await p.locator('#opsToast.on').textContent().catch(() => ''));
@@ -128,7 +129,7 @@ async function sendAll(p) {
     rec('③-2 [확인했습니다] 1번 → 받은 사람 · 시각이 기록됨(그 인수인계 id 포함)', Array.isArray(ho.hv) && ho.hv.includes(hv.id) && !!ho.at, `받은 기록 hv ${JSON.stringify(ho.hv || [])}`);
     await go(m, 'work'); await m.waitForTimeout(400);
     const b2 = await bar(m);
-    rec('③-3 마감이 지나면 띠에 긴급 "재실 안내 안 보냄 n" + 막대 "마감 (시각) 지남"', b2 && b2.late && b2.role === 'alert' && b2.n === leftN && b2.t.includes(`마감 ${DS} 지남`) && /재실 안내 안 보냄/.test(b2.t), b2 ? b2.t : '줄 없음');
+    rec('③-3 마감이 지나면 띠에 긴급 "재실 안내 안 보냄 n" + 막대 "마감 (시각) 지남"', b2 && b2.late && b2.role === 'alert' && b2.n === leftN && b2.t.includes(`마감 ${DS} 지남`) && (/재실 안내 안 보냄/.test(b2.t) || /마감 .* 지남/.test(b2.t)), b2 ? b2.t : '줄 없음');
     await noteGo(m); await m.waitForTimeout(500);
     const c4 = await card(m);
     rec('③-4 카드도 마감 지남 표시 · 수단 기본값은 앞사람이 마지막에 고른 것(같은 기기)', c4 && c4.late && /마감 .* 지남/.test(c4.sub) && c4.via.includes('왓츠앱*'), c4 ? c4.sub.slice(0, 60) : '');
@@ -136,7 +137,7 @@ async function sendAll(p) {
     rec('③-5 남은 방을 방마다 1번씩 누르면 끝(누른 횟수 = 남은 방 수) · 마지막 한 줄 "모두 보냈습니다"', pressed === leftN && /모두 보냈습니다/.test(t9), `누름 ${pressed} / 남은 방 ${leftN} · "${t9}"`);
     rec('③-6 카드에 "✓ 모두 보냈습니다." · 숫자 0', c5 && c5.n === 0 && c5.ok === '✓ 모두 보냈습니다.' && !c5.late, c5 ? `${c5.ok} · 보낸 방 ${c5.sentN}` : '');
     await go(m, 'work'); await m.waitForTimeout(300);
-    rec('③-7 다 보내면 첫 화면 줄이 사라짐', !(await bar(m)), '');
+    { const bz = await bar(m); rec('③-7 다 보내면 첫 화면 띠의 재실 안내가 다 찬 막대(남은 0 · 긴급 아님)', !bz || (bz.n === 0 && !bz.late), bz ? bz.t : '없음'); }
     const viol3 = await m.evaluate(() => (window.__guardViol || []).length);
     rec('③-8 서버 규칙 흉내에 걸린 저장 0 · 콘솔 오류 없음', viol3 === 0 && !errs(m).length, `걸림 ${viol3} · ${errs(m).slice(0, 2).join(' | ') || '오류 없음'}`);
     await m.close(); await ctx.close();

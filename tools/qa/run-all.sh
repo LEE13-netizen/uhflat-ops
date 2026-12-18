@@ -76,6 +76,7 @@ node "$QA/svc-stage-test.js" "$ROOT" > "$W/svc-stage.log" 2>&1 || FAIL=1
 grep -E "FAIL|결과|Error" "$W/svc-stage.log"
 say "3-2. 저장 실패 안내: 한국어 문장 · 두 번 저장 막기(ERR-050)"
 node "$QA/saveerr-test.js" "$ROOT" || FAIL=1
+node "$QA/webpush-test.js" "$ROOT" || FAIL=1   # 2026-12-18 웹 푸시 암호화 · VAPID(0035, supabase/functions/_shared/webpush.js)
 say "3-3a. 업무 채팅 AI 보조(chat-ai) 순수 부분: 지어낸 호수 · 품목 버림 · 프롬프트 경계(가짜 응답)"
 node "$QA/chat-ai-test.js" "$ROOT" || FAIL=1
 say "3-3. 업무 검색 1차: 낱말 사전 · 찾기 계산(AI 없음)"
@@ -83,8 +84,11 @@ node "$QA/search-test.js" "$ROOT" > "$W/search-test.log" 2>&1 || FAIL=1
 node "$QA/insp-test.js" "$ROOT" > "$W/insp-test.log" 2>&1 || FAIL=1   # 2026-12-09 인스펙 계산(web/hk-insp.js — 가짜 항목)
 grep -E "FAIL|결과|Error" "$W/search-test.log"
 grep -E "FAIL|결과|Error" "$W/insp-test.log"
+say "3-4. 외부 스크립트 무결성(SRI): jsDelivr(npm 원본) 주소 · 판 고정 · 해시 = npm 원본(보안 점검 C1)"
+mkdir -p "$W/sri" && node "$QA/sri-test.js" "$ROOT" "$W/sri" > "$W/sri-test.log" 2>&1 || FAIL=1
+grep -E "FAIL|ALL PASS" "$W/sri-test.log"
 say "4. 청소표 담당 읽기"
-if (cd "$W" && npm i xlsx@0.18.5 jszip@3.10.1 --silent >/dev/null 2>&1); then (cd "$W" && cp "$QA/clean-sheet-parse-test.js" . && node clean-sheet-parse-test.js "$ROOT") || FAIL=1; say "4-00. 구글 청소표 연동(0041) 어댑터: 파일 올리기와 같은 결과 · 받지 않는 칸"; (cd "$W" && cp "$QA/gsheet-adapter-test.js" . && node gsheet-adapter-test.js "$ROOT") || FAIL=1; (cd "$W" && cp "$QA/gsheet-core-test.js" . && node gsheet-core-test.js "$ROOT") || FAIL=1; node "$QA/gsheet-push-test.js" "$ROOT" || FAIL=1; node "$QA/gsheet-invoice-test.js" "$ROOT" || FAIL=1; node "$QA/clean-make-test.js" "$ROOT" || FAIL=1; node "$ROOT/tools/deploy/gsheet-push-build.js" "$ROOT" --check || FAIL=1; (cd "$W" && cp "$QA/gsheet-resv-test.js" . && node gsheet-resv-test.js "$ROOT") || FAIL=1; say "4-0. 정산 계산(월 매출 · 나이트 오딧 가져오기)"; (cd "$W" && cp "$QA/settle-test.js" . && node settle-test.js "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; exit ${PIPESTATUS[0]}) || FAIL=1; say "4-01. 트립닷컴 파일 한 개에 체크인 여러 날 = OPS 월 정산 날짜별 대조(12/15 대표 지적)"; (cd "$W" && cp "$QA/settle-trip-days-test.js" . && node settle-trip-days-test.js "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; exit ${PIPESTATUS[0]}) || FAIL=1; else echo "건너뜀: xlsx 설치 불가"; fi
+if (cd "$W" && npm i https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz jszip@3.10.1 --silent >/dev/null 2>&1); then (cd "$W" && cp "$QA/clean-sheet-parse-test.js" . && node clean-sheet-parse-test.js "$ROOT") || FAIL=1; say "4-00. 구글 청소표 연동(0041) 어댑터: 파일 올리기와 같은 결과 · 받지 않는 칸"; (cd "$W" && cp "$QA/gsheet-adapter-test.js" . && node gsheet-adapter-test.js "$ROOT") || FAIL=1; (cd "$W" && cp "$QA/gsheet-core-test.js" . && node gsheet-core-test.js "$ROOT") || FAIL=1; node "$QA/gsheet-push-test.js" "$ROOT" || FAIL=1; node "$QA/gsheet-invoice-test.js" "$ROOT" || FAIL=1; node "$QA/clean-make-test.js" "$ROOT" || FAIL=1; node "$ROOT/tools/deploy/gsheet-push-build.js" "$ROOT" --check || FAIL=1; (cd "$W" && cp "$QA/gsheet-resv-test.js" . && node gsheet-resv-test.js "$ROOT") || FAIL=1; say "4-0. 정산 계산(월 매출 · 나이트 오딧 가져오기)"; (cd "$W" && cp "$QA/settle-test.js" . && node settle-test.js "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; exit ${PIPESTATUS[0]}) || FAIL=1; say "4-01. 트립닷컴 파일 한 개에 체크인 여러 날 = OPS 월 정산 날짜별 대조(12/15 대표 지적)"; (cd "$W" && cp "$QA/settle-trip-days-test.js" . && node settle-trip-days-test.js "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; exit ${PIPESTATUS[0]}) || FAIL=1; else echo "건너뜀: xlsx 설치 불가"; fi
 say "4-1. 당일 입실 판정(예약표 → 청소 목록)"
 node "$QA/sameday-test.js" "$ROOT" || FAIL=1
 say "4-2. 성함이 다른 연박 = 확인 필요(예약표 → 확정 → 다시 올리기)"
@@ -108,7 +112,7 @@ if node -e "require('playwright')" 2>/dev/null; then
   python3 "$QA/seed.py" "$W" >/dev/null
   # 화면 시험 몇 개(엑셀 · zip 읽기: ui-settle-* · ui-stayfix · ui-tplzip 등)가 4단계에서 받은 xlsx · jszip을 쓴다.
   # 조각으로 돌아 4단계(base)가 이 조각에 없으면 여기서 같은 판을 받는다(전체로 돌 때는 이미 있어 건너뜀)
-  [ -d "$W/node_modules/xlsx" ] && [ -d "$W/node_modules/jszip" ] || (cd "$W" && npm i xlsx@0.18.5 jszip@3.10.1 --silent >/dev/null 2>&1) || echo "   알림: xlsx · jszip 설치 실패 — 엑셀을 읽는 화면 시험이 실패로 나온다"
+  [ -d "$W/node_modules/xlsx" ] && [ -d "$W/node_modules/jszip" ] || (cd "$W" && npm i https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz jszip@3.10.1 --silent >/dev/null 2>&1) || echo "   알림: xlsx · jszip 설치 실패 — 엑셀을 읽는 화면 시험이 실패로 나온다"
   ln -s "$ROOT/js" "$W/site/js"; ln -s "$ROOT/web" "$W/site/web"; ln -s "$ROOT/na" "$W/site/na"; ln -s "$ROOT/settle" "$W/site/settle"   # 야간 검수(2026-12-06 OPS 안으로)
   python3 - "$ROOT/index.html" "$W/site/local.html" <<'PY'
 import sys
@@ -123,10 +127,13 @@ PY
   mkdir -p "$W/na" && node "$QA/na-fixtures.js" "$W/na" >/dev/null   # 나이트 오딧 내보내기 시험 파일(가짜 자료)
   python3 "$QA/sales-fixture.py" "$W/sales" >/dev/null   # 월 매출 시험 예약표(가짜 자료, openpyxl)
   cp "$ROOT/index.html" "$W/site/gate.html"   # 로그인 첫 화면 시험용(ui-brand: Supabase 라이브러리·서버 응답은 시험 안에서 대신 준다)
-  # 엑셀 도구(cdnjs)를 못 받는 환경(사내망·클라우드 작업 환경)이면 4단계에서 받은 같은 판(xlsx 0.18.5)을 미리 넣는다. 안내를 남긴다
+  # 시험이 대신 주는 가짜 Supabase 라이브러리는 무결성 해시(SRI)와 맞지 않아 브라우저가 거절한다 → 시험 사본에서만 integrity를 뺀다
+  # (해시가 맞는지는 3-4 sri-test가 npm 원본으로 따로 확인 — 실제 화면 index.html은 그대로)
+  sed -i -E 's# integrity="sha384-[A-Za-z0-9+/=]+" crossorigin="anonymous"##g' "$W/site/gate.html"
+  # 엑셀 도구(jsDelivr — 2026-12-18 보안 점검 C1 전에는 cdnjs)를 못 받는 환경(사내망·클라우드 작업 환경)이면 4단계에서 받은 같은 판(xlsx 0.18.5)을 미리 넣는다. 안내를 남긴다
   # (조각으로 돌면 4단계가 다른 조각에 있을 수 있어 xlsx도 여기서 받는다)
-  if ! curl -s -o /dev/null -m 5 -I https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js 2>/dev/null && { [ -f "$W/node_modules/xlsx/dist/xlsx.full.min.js" ] || (cd "$W" && npm i xlsx@0.18.5 --silent >/dev/null 2>&1); }; then
-    (cd "$W" && npm i jszip@3.10.1 node-forge@1.3.1 --silent >/dev/null 2>&1)
+  if ! curl -s -o /dev/null -m 5 -I https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js 2>/dev/null && { [ -f "$W/node_modules/xlsx/dist/xlsx.full.min.js" ] || (cd "$W" && npm i https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz --silent >/dev/null 2>&1); }; then
+    (cd "$W" && npm i jszip@3.10.1 node-forge@1.4.0 --silent >/dev/null 2>&1)
     for f in node_modules/xlsx/dist/xlsx.full.min.js node_modules/jszip/dist/jszip.min.js node_modules/node-forge/dist/forge.min.js; do [ -f "$W/$f" ] && cp "$W/$f" "$W/site/"; done
     python3 - "$W/site/local.html" <<'PY2'
 import sys,os
@@ -134,7 +141,7 @@ p=sys.argv[1]; d=os.path.dirname(p); s=open(p,encoding='utf-8').read()
 pre="".join(f'<script src="{f}"></script>' for f in ["xlsx.full.min.js","jszip.min.js","forge.min.js"] if os.path.exists(os.path.join(d,f)))
 open(p,'w',encoding='utf-8').write(s.replace('<script src="js/model.js"></script>',pre+'\n<script src="js/model.js"></script>',1))
 PY2
-    echo "알림: cdnjs에 연결할 수 없어 엑셀 도구를 로컬 사본으로 넣고 시험함(같은 판)"
+    echo "알림: jsDelivr에 연결할 수 없어 엑셀 도구를 로컬 사본으로 넣고 시험함(같은 판)"
   fi
   # 글꼴(Google Fonts) 링크는 시험 페이지에서 항상 뺀다(2026-12-08, Ops 판단 "가") — 시험 도구만, 실제 화면(index.html)은 그대로.
   # 왜: ① 글꼴 서버가 응답 없이 막힌 환경에서는 페이지를 열 때마다 30초씩 멈춘다 ② 시작할 때는 연결되다가 도중에 끊기면

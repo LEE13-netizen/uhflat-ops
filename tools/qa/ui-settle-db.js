@@ -9,7 +9,7 @@ const { open, chromium } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
 const BASE = 'http://127.0.0.1:8765/';
 const W = process.env.S || '.';
-const libs = ctx => ctx.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/(xlsx|forge)\//, r => {
+const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/(xlsx|node-forge)@/, r => {
   const f = /xlsx/.test(r.request().url()) ? W + '/node_modules/xlsx/dist/xlsx.full.min.js' : W + '/node_modules/node-forge/dist/forge.min.js';
   return fs.existsSync(f) ? r.fulfill({ path: f, contentType: 'application/javascript' }) : r.continue();
 });
@@ -59,7 +59,7 @@ const NAME = ['HongSecretGuest', 'KimSecretGuest'], PHONE = ['010-2345-6789', '0
 
   // ---- 새 화면 ----
   const c2 = await b.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul', acceptDownloads: true });
-  await libs(c2); await c2.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net/, r => r.abort());
+  await libs(c2); await c2.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net\/npm\/@supabase/, r => r.abort());
   await c2.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://127.0.0.1:8765' });
   const pg = await c2.newPage(); const log = [];
   pg.on('console', m => log.push(m.text())); pg.on('pageerror', e => log.push('pageerror: ' + e.message.slice(0, 200)));
@@ -122,7 +122,7 @@ const NAME = ['HongSecretGuest', 'KimSecretGuest'], PHONE = ['010-2345-6789', '0
     await p2.close(); }
   // [2026-12-17 결정 258 · DB 규칙 0071] 윙스만 올려도 연락처 칸 = OPS 손님 목록 연락처(같은 동 · 호수 · 입실일 · 예약번호). 따로 창(c3)에서 — 가짜 연락처를 이 기기 저장에 넣으므로 아래 개인정보 시험과 섞지 않음
   { const c3 = await b.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
-    await libs(c3); await c3.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net/, r => r.abort());
+    await libs(c3); await c3.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net\/npm\/@supabase/, r => r.abort());
     await c3.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://127.0.0.1:8765' });
     const p3 = await c3.newPage(); const l3 = []; p3.on('console', m => l3.push(m.text()));
     await p3.goto(BASE + 'settle/db.html?grade=detail'); await p3.waitForTimeout(800);

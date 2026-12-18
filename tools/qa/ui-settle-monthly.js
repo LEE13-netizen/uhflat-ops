@@ -7,7 +7,7 @@ const { open, chromium } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
 const BASE = 'http://127.0.0.1:8765/';
 const W = process.env.S || '.';
-const libs = ctx => ctx.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/xlsx\//, r => { const f = W + '/node_modules/xlsx/dist/xlsx.full.min.js'; return fs.existsSync(f) ? r.fulfill({ path: f, contentType: 'application/javascript' }) : r.continue(); });
+const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f = W + '/node_modules/xlsx/dist/xlsx.full.min.js'; return fs.existsSync(f) ? r.fulfill({ path: f, contentType: 'application/javascript' }) : r.continue(); });
 const SECRET = ['HongSecretGuest', '010-2222-3333', '01022223333', '4111111111111111', '4111-1111-1111-1111'];
 (async () => {
   const sheet = path.join(W, 'sales', '예약표_시험.xlsx');
@@ -36,7 +36,7 @@ const SECRET = ['HongSecretGuest', '010-2222-3333', '01022223333', '411111111111
 
   const mk = async (q, vw) => {
     const c = await b.newContext({ viewport: vw || { width: 1280, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
-    await libs(c); await c.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net/, r => r.abort());
+    await libs(c); await c.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net\/npm\/@supabase/, r => r.abort());
     const pg = await c.newPage(), log = [];
     pg.on('console', m => log.push(m.text())); pg.on('pageerror', e => log.push('pageerror: ' + e.message.slice(0, 200)));
     pg.on('dialog', d => { log.push('dialog: ' + d.message()); d.dismiss(); });

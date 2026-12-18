@@ -75,6 +75,7 @@
     if (pin) ap.appendChild(pin);
     const staff = $("staffBtn"); if (staff) ap.appendChild(staff);
     const fb = $("fbBtn"); if (fb) ap.appendChild(fb);   // 의견 보내기
+    const pb = $("pushBtn"); if (pb) ap.appendChild(pb);   // 잠금 화면 알림(웹 푸시 0035)
     const lb = $("lockBtn");
     if (lb) { lb.innerHTML = ICON.out + "로그아웃"; lb.title = "로그아웃하고 로그인 화면으로"; lb.classList.add("wout"); ap.appendChild(lb); }
 

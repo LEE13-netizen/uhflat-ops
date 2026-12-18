@@ -1,0 +1,143 @@
+/* 업무 채팅 글 해석 — 1차 낱말 규칙(대표 결정 293 = 가 · 294 = 라, 설계 docs/업무채팅-웹푸시-설계메모.md 4-2 · 4-4)
+   - 순수 함수(화면 · 서버 함수 · 시험이 같은 파일을 씀). 서버 함수용 사본: supabase/functions/_shared/chatparse.js(같은 글자 — 시험 ui-chatparse가 비교)
+   - 결과 모양(업무 채팅 C · chat-ai와 같음, 2026-12-18):
+     { ok:true, src:"rule", kind:"deliv"|"defect"|"lost"|"hand"|"chat"|"none", room:"1713"|"", rid:"main-1713"|"", items:[{id,qty}], item, qty, how, lang, ko:"", en:"", urgent, need? }
+     kind chat = 인사 · 짧은 답(대표 지시 2026-12-18 "자유 글 정리" 2) — AI · 「확인 필요」에 보내지 않는다
+     need = "room": 품목 · 하자 · 분실물 낱말은 있는데 호수가 없음 → 화면이 "호수를 넣으면 …으로 보냅니다" 한 줄
+     need = "bld": 같은 호수가 본관 · 신관 둘 다 있고 ctx.bld(근무 동) · ctx.home(소속 동)으로 못 정함 → 결과 줄 [본관 | 신관] 1번(rid 빔)
+     need = "check": AI가 확실하지 않음(chat-ai가 씀 — 규칙은 쓰지 않음)
+   - 엄격하게 시작(4-4): 호수 + 낱말 + 부정 · 해결 표현 없음일 때만. 한 글에 하나(불출 > 하자 > 분실물). 인수인계는 호수가 없어도 됨(기록을 만들지 않음).
+   - 낱말 사전은 아래 DICT 한 곳(원칙 4). 품목 id = OPS.Desk.ITEMS · TASKS id 그대로, 부르는 쪽이 ctx.items로 넘기면 그 이름(ko · en)도 낱말로 씀.
+   - 손님 정보: 글을 해석만 하고 저장 · 전송하지 않는다(결과에 원문 없음). */
+(function (G) {
+  const OPS = G.OPS = G.OPS || {};
+  const DICT = {
+    items: {   // 품목 id → 다른 말(정규식 조각, 소문자 비교)
+      water: ["생수", "물(?!건)", "water", "bottled water", "mineral water"],
+      big: ["바스 ?타월", "바스 ?수건", "큰 ?수건", "대 ?수건", "bath ?towels?", "large towels?", "big towels?"],
+      small: ["페이스 ?타월", "페이스 ?수건", "작은 ?수건", "소 ?수건", "핸드 ?타월", "face ?towels?", "hand ?towels?", "small towels?"],
+      roll: ["롤 ?휴지", "두루마리", "화장지", "휴지(?!통)", "toilet ?paper", "toilet ?roll"],
+      tissue: ["각 ?티슈", "티슈", "tissues?"],
+      pillow: ["베개", "pillows?"],
+      blanket: ["이불", "담요", "duvet", "blankets?"],
+      topper: ["토퍼", "toppers?"],
+      detergent: ["세제", "detergent"],
+      bag: ["쓰레기 ?봉투", "봉투", "trash ?bags?", "garbage ?bags?"],
+      hanger: ["옷걸이", "hangers?"],
+      iron: ["다리미", "스팀 ?다리미", "iron"],
+      trash: ["쓰레기 ?수거", "쓰레기 ?버려", "쓰레기 ?치워", "collect trash", "take out (the )?trash"],
+      swap: ["수건 ?교체", "수건 ?바꿔", "replace towels?", "change towels?"],
+      collect: ["수건 ?수거", "사용 ?수건", "collect (used )?towels?"]
+    },
+    // 수건만 말하면 바스 타월로 본다(가장 흔한 요청). 결과 줄에서 1번 고칠 수 있음
+    towelFallback: ["수건", "타월", "towels?"],
+    defect: ["고장", "안 ?돼", "안 ?됨", "안 ?나와", "안 ?나옴", "안 ?켜", "안 ?꺼", "안 ?열려", "안 ?잠겨", "누수", "물 ?새", "안 ?내려가", "안 ?빠져", "넘쳐", "새요", "샌다", "막힘", "막혔", "역류", "깨짐", "깨졌", "파손", "곰팡이", "냄새", "소음", "고쳐", "수리", "점검 ?필요",
+             "broken", "leak", "not working", "doesn'?t work", "won'?t", "clogged", "no hot water", "smell", "noisy", "repair"],
+    lost: ["두고 ?감", "두고 ?가", "놓고 ?감", "놓고 ?가", "분실", "습득", "잃어버", "lost", "left behind", "forgot", "found (a |an |the )?"],
+    lostThings: ["지갑", "여권", "충전기", "휴대폰", "핸드폰", "안경", "시계", "반지", "목걸이", "귀걸이", "카드", "wallet", "passport", "charger", "phone", "glasses", "watch", "ring"],
+    hand: ["다음 ?근무", "인수인계", "야간에", "주간에", "내일 ?아침", "handover", "next shift"],
+    negate: ["아님", "아니에요", "아닙니다", "고쳤", "해결", "됐어요", "되었습니다", "됐습니다", "취소", "드렸어요", "드렸습니다", "완료했", "전달했", "갖다 ?드렸", "넣어 ?드렸", "켜 ?드렸",
+             "fixed", "solved", "resolved", "cancel", "never ?mind", "delivered", "done"],
+    how: { hangbell: ["문고리.{0,3}(벨|노크)", "hang.{0,6}(ring|bell|knock)"], hang: ["문고리", "door ?handle", "hang"], hand: ["직접", "벨 ?누르", "벨링", "hand (it )?to", "in person"],
+           enter: ["부재", "외출", "안 ?계시", "guest (is )?out"], front: ["프론트로", "프론트에 ?(두|맡)", "to (the )?front"] },
+    urgent: ["긴급", "급해요", "급합니다", "급함", "빨리", "urgent", "asap", "right now"],
+    // 인사 · 짧은 답(대표 지시 2026-12-18 "자유 글 정리" 2): 호수 · 요청 낱말이 없으면 "대화"(kind chat) — AI · 「확인 필요」에 보내지 않음
+    chat: ["감사합니다", "감사해요", "고맙습니다", "고마워요", "수고하세요", "수고하셨습니다", "수고 많으셨", "안녕하세요", "네+", "넵+", "넹", "예", "알겠습니다", "알겠어요", "확인(했습니다|했어요)?", "ㅇㅋ", "ㅇㅇ", "오케이", "좋아요", "좋습니다",
+           "👍", "🙏", "👌", "ㅎ+", "ㅋ+", "thank you", "thanks", "thx", "ok(ay)?", "noted", "got it", "good (morning|night|job)", "hello", "hi", "bye", "xie ?xie", "谢谢", "好的", "ありがとう"],
+    request: ["부탁", "주세요", "필요", "해 ?주", "갖다", "가져다", "please", "need", "bring", "can you"],
+    // 호수 뒤에 오면 호수가 아닌 단위(시각 · 수량 · 가격 · 층 등)
+    notRoomAfter: "(?:시|분|개|병|원|명|박|장|층|일|월|년|%|번째|회|만|천|롤|세트|pcs|ml|kg|g\\b)"
+  };
+  const TASK_IDS = ["trash", "swap", "collect"];   // 수량이 아니라 할 일(OPS.Desk.TASKS)
+  const KNUM = { "하나": 1, "한": 1, "둘": 2, "두": 2, "셋": 3, "세": 3, "넷": 4, "네": 4, "다섯": 5, "여섯": 6, "일곱": 7, "여덟": 8, "아홉": 9, "열": 10,
+                 one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+  const UNIT = "(?:\\s*(?:개|병|장|롤|세트|박스|통|매|ea|pcs|bottles?|rolls?|pieces?))?";
+  const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const any = (t, L) => L.some(p => new RegExp(p, "i").test(t));
+  const lower = s => String(s || "").toLowerCase();
+
+  // 호수: 3~4자리 숫자 중 객실 목록에 있는 것(앞뒤 숫자 · 쉼표 · 점 · 쌍점 아님, 뒤에 단위 아님). 서버 0074 chat_rooms와 같은 규칙
+  function findRooms(text, roomIds) {
+    const re = new RegExp("(?:^|[^0-9,.:])([0-9]{3,4})(?![0-9,.:])(?!\\s*" + DICT.notRoomAfter + ")", "g");
+    const nums = []; let m;
+    while ((m = re.exec(text))) { if (!nums.includes(m[1])) nums.push(m[1]); }
+    const ids = roomIds || [];
+    return nums.map(n => ({ no: n, ids: ids.filter(id => String(id).split("-").slice(1).join("-") === n) })).filter(x => x.ids.length || !ids.length);
+  }
+  function qtyNear(t, pat) {
+    // "생수 3병" · "생수 세 병" · "3병 생수" · "water x3" · "3 water"
+    const p = "(?:" + pat + ")";
+    const after = new RegExp(p + "\\s*(?:x|×)?\\s*([0-9]{1,2}(?![0-9])|(?:" + Object.keys(KNUM).join("|") + ")(?![가-힣a-z]))" + UNIT, "i").exec(t);
+    if (after) return toNum(after[1]);
+    const before = new RegExp("(?<![0-9가-힣a-z])([0-9]{1,2}|" + Object.keys(KNUM).join("|") + ")" + UNIT + "\\s*(?:x|×)?\\s*" + p, "i").exec(t);
+    if (before) return toNum(before[1]);
+    return 1;
+  }
+  const toNum = v => { const n = /^[0-9]+$/.test(v) ? +v : KNUM[lower(v)] || 1; return Math.max(1, Math.min(99, n)); };
+
+  function parse(text, ctx) {
+    ctx = ctx || {};
+    const t0 = String(text || ""), t = lower(t0).replace(/\s+/g, " ");
+    const lang = /[가-힣]/.test(t0) ? "ko" : /[a-z]{2,}/i.test(t0) ? "en" : "";
+    const out = { ok: true, src: "rule", kind: "none", room: "", rid: "", items: [], item: "", qty: 0, how: "", lang, ko: "", en: "", urgent: any(t, DICT.urgent) };
+    if (!t.trim()) return out;
+    // 사람이 더한 사전(chat_dict, DB 규칙 0078)은 기본 사전 앞에 붙인다: ctx.extra = [{phrase, kind, item}]
+    const extra = (ctx.extra || []).filter(x => x && x.phrase && t.includes(lower(x.phrase)));
+    const neg = any(t, DICT.negate);
+    // 호수
+    const rs = findRooms(t, ctx.rooms);
+    let room = "", rid = "";
+    if (rs.length) {
+      room = rs[0].no;
+      const ids = rs[0].ids;
+      // 두 동에 같은 호수: 쓴 사람 근무 동(ctx.bld) → 소속 동(ctx.home) → 못 정하면 need "bld"(결과 줄 [본관 | 신관] 1번, Ops 10기 2026-12-18)
+      const pick = b => b && ids.find(id => String(id).split("-")[0] === b);
+      rid = ids.length === 1 ? ids[0] : (pick(ctx.bld) || pick(ctx.home) || "");
+    }
+    const nb = room && !rid ? { need: "bld" } : {};
+    // 품목(사전 + 부르는 쪽이 준 품목 이름)
+    const names = {};
+    Object.keys(DICT.items).forEach(id => { names[id] = DICT.items[id].slice(); });
+    (ctx.items || []).forEach(x => { if (!x || !x.id) return; names[x.id] = (names[x.id] || []).concat([x.ko, x.en].filter(Boolean).map(s => esc(lower(s)))); });
+    const items = [];
+    const taken = [];
+    // 긴 말부터(“수건 교체”가 “수건”보다 먼저)
+    const pairs = [];
+    Object.keys(names).forEach(id => names[id].forEach(p => pairs.push([id, p])));
+    pairs.sort((a, b) => b[1].length - a[1].length);
+    pairs.forEach(([id, p]) => {
+      if (items.some(x => x.id === id)) return;
+      const m = new RegExp(p, "i").exec(t);
+      if (!m) return;
+      if (taken.some(([a, b]) => m.index < b && m.index + m[0].length > a)) return;   // 이미 잡힌 말의 일부
+      taken.push([m.index, m.index + m[0].length]);
+      items.push({ id, qty: TASK_IDS.includes(id) ? 1 : qtyNear(t, p) });
+    });
+    // "수건"만 말하면 바스 타월(이미 잡힌 말 · 바스 타월이 있으면 건너뜀)
+    if (!items.some(x => x.id === "big")) DICT.towelFallback.some(p => {
+      const m = new RegExp(p, "i").exec(t);
+      if (!m || taken.some(([a, b]) => m.index < b && m.index + m[0].length > a)) return false;
+      items.push({ id: "big", qty: qtyNear(t, p) }); return true;
+    });
+    extra.forEach(x => { if (x.kind === "deliv" && x.item && !items.some(i => i.id === x.item)) items.push({ id: x.item, qty: qtyNear(t, esc(lower(x.phrase))) }); });
+    const xk = k => extra.some(x => x.kind === k);
+    const how = Object.keys(DICT.how).find(k => any(t, DICT.how[k])) || "";
+    const isDefect = any(t, DICT.defect) || xk("defect"), isLost = any(t, DICT.lost) || xk("lost") || (any(t, DICT.lostThings) && /(두고|놓고|있어요|있습니다|발견|found|left)/.test(t)), isHand = any(t, DICT.hand) || xk("hand");
+    // 대화: 호수 · 품목 · 하자 · 분실물 · 요청 낱말이 없고(이것들이 먼저), 인사 · 짧은 답이거나 아주 짧은 글(5자 이하, 숫자 없음)
+    const plain = !rs.length && !items.length && !isDefect && !isLost && !isHand && !any(t, DICT.request);
+    if (plain && (xk("chat") || DICT.chat.some(p => new RegExp("^[\\s.!~,·]*" + p + "[\\s.!~,·^]*$", "i").test(t) || new RegExp("(^|\\s)" + p + "($|[\\s.!~,])", "i").test(t) && t.length <= 20) || (t.replace(/\s/g, "").length <= 5 && !/[0-9]/.test(t))))
+      return Object.assign(out, { kind: "chat" });
+    if (neg) return out;
+    if (items.length && !isDefect) {
+      if (!room) return Object.assign(out, { need: "room" });
+      return Object.assign(out, { kind: "deliv", room, rid, items: items.slice(0, 10), item: items[0].id, qty: items[0].qty, how }, nb);
+    }
+    if (isDefect) return room ? Object.assign(out, { kind: "defect", room, rid }, nb) : Object.assign(out, { need: "room" });
+    if (isLost) return room ? Object.assign(out, { kind: "lost", room, rid }, nb) : Object.assign(out, { need: "room" });
+    if (isHand) return Object.assign(out, { kind: "hand", room, rid });
+    return out;
+  }
+  const NAME = { deliv: "키핑 불출", defect: "시설 하자", lost: "분실물", hand: "인수인계", chat: "대화", none: "" };
+  OPS.ChatParse = { parse, findRooms, DICT, NAME };
+  if (typeof module !== "undefined" && module.exports) module.exports = OPS.ChatParse;
+})(typeof window !== "undefined" ? window : globalThis);

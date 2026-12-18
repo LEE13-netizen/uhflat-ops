@@ -15,7 +15,7 @@ const addD = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(
 const src = fs.readFileSync(ROOT + '/tools/gsheet-push/Code.gs', 'utf8');
 const stub = { getProperty: () => null, setProperty: () => {} };
 const GS = new Function('PropertiesService', 'CacheService', 'LockService', 'Utilities', 'ScriptApp', 'console', 'UrlFetchApp',
-  src.replace(/^var XLSX = /m, 'var XLSX_GS = ').replace(/XLSX\.utils/g, 'XLSX_GS.utils') + '\nreturn { resvParse_: resvParse_, resvWb_: resvWb_, resvOver_: resvOver_ };')(
+  src.replace(/^var XLSX = /m, 'var XLSX_GS = ').replace(/XLSX\.utils/g, 'XLSX_GS.utils') + '\nreturn { resvParse_: resvParse_, resvWb_: resvWb_, resvOver_: resvOver_, msgOk_: msgOk_ };')(
   { getScriptProperties: () => stub }, {}, {}, {}, {}, { log() {} }, {});
 
 // ---- 가짜 예약표: 4행 = 날짜, 3행 = 동 · 호수 · 객실명, A~K 머리 칸, L부터 날짜(11/1 ~ 12/31) ----
@@ -79,9 +79,10 @@ ok(JSON.stringify(strip(out.stays)) === JSON.stringify(strip(fileStays)), '같�
 ok(Object.keys(fileStays.main.rooms).length === 6 && fileStays.main.rooms['202'].cells['2026-12-01'].ch === '부킹', '가짜 예약표가 실제로 읽힘(객실 6 · 채널)');
 
 // ② 예약자 정보 범위 · 메모 원문 없음
-const gOf = (b, no) => Object.values(out.stays[b].rooms[no].cells).filter(c => c.g).map(c => c.g);
+const gOf = (b, no) => Object.values(out.stays[b].rooms[no].cells).filter(c => c.g).map(c => { const g = Object.assign({}, c.g); delete g.msg; return g; });   // 0062 msg는 아래에서 따로
 const want = (b, no) => { const R = fileStays[b].rooms[no]; return Object.values(R.cells).filter(c => !c.txt && c._cm).filter(c => { const ci = CT.stayStart(R, c), co = addD(CT.stayEnd(R, c), 1); return !(co < T || ci > addD(T, 7)); }).map(c => CT.guestOf(c._cm)); };
 ok(['201', '202', '203', '204', '205', '206'].every(no => JSON.stringify(gOf('main', no)) === JSON.stringify(want('main', no))) && JSON.stringify(gOf('annex', '1002')) === JSON.stringify(want('annex', '1002')), '예약자 정보: 파일 올리기 guestOf와 같은 값 · 같은 칸');
+ok(Object.values(out.stays.main.rooms).concat(Object.values(out.stays.annex.rooms)).every(R => Object.values(R.cells).filter(c => c.g).every(c => 'msg' in c.g && (c.g.msg === null || GS.msgOk_(c.g.msg.id, c.g.msg.kind)))), '0062: 연동 예약자 정보에 msg 칸이 늘 있음(없음 = null, 있으면 규칙에 맞는 아이디만)');
 ok(gOf('main', '204').length === 0 && gOf('main', '206').length === 0 && gOf('main', '205').length === 0 && gOf('main', '201')[0].phones[0] === '01011112222' && gOf('main', '202').length === 2, '예약자 정보는 [오늘, +7일]에 걸친 예약 칸만(먼 예약 · 지난 예약 · 표기 칸 없음, 월 나뉜 연박은 두 칸 모두)');
 const sent = JSON.stringify(out);
 ok(SECRET.every(x => !sent.includes(x)) && !/투숙객 이름|예약번호:|휴대폰 /.test(sent) && !sent.includes('7391#'), '보내는 결과에 메모 원문 없음(카드 · 이메일 · 생년월일 · 메모 글) · 비밀번호 칸 값 없음');
@@ -108,7 +109,24 @@ const fb = CT.readStays(wb); RM.hiddenFrom(ch, fb);   // 파일 경로(예약표
 const bmF = RM.bmapOf(prop), lm0 = { main: {}, annex: {} };
 ok(JSON.stringify(res.apply.days[T]) === JSON.stringify(RM.dayFrom(fb, T, lm0, bmF, {}, {})) && JSON.stringify(res.apply.days[addD(T, 1)]) === JSON.stringify(RM.dayFrom(fb, addD(T, 1), lm0, bmF, {}, {})), '서버 계산: 오늘 · 내일 객실 상태 = 파일 올리기 dayFrom');
 ok(JSON.stringify(res.apply.stayIndex.rooms) === JSON.stringify(RM.spansFrom(fb, bmF, addD(T, -30), addD(T, 90))), '서버 계산: 투숙 기간 = 파일 올리기 spansFrom');
-ok(JSON.stringify(res.guests) === JSON.stringify(RM.guestRows(fb, bmF, T, addD(T, 7))) && res.guests.length === 4, '서버 계산: 예약자 정보 = 파일 올리기 guestRows(메모 원문 대신 스크립트 결과로)');
+const noMsg = rows => rows.map(r => { const o = Object.assign({}, r); delete o.msg; return o; });   // 0062: 연동 경로만 msg 칸(없음 = null)을 보냄
+ok(JSON.stringify(noMsg(res.guests)) === JSON.stringify(RM.guestRows(fb, bmF, T, addD(T, 7))) && res.guests.length === 4 && res.guests.every(g => 'msg' in g) && RM.guestRows(fb, bmF, T, addD(T, 7)).every(g => !('msg' in g)), '서버 계산: 예약자 정보 = 파일 올리기 guestRows(메모 원문 대신 스크립트 결과로) · 메신저 칸(msg)은 연동 경로에만');
+// ---- 0062 메신저 아이디(결정 211 · 210) ----
+{ const ids = [['fakeline01', '라인', true], ['wa.fake_2', '왓츠앱', true], ['ab', '라인', false], ['a12345678', '카톡', false], ['x1234567', '위챗', true], ['9fake', '라인', false], ['fake id', '라인', false], ['fakeid', '텔레그램', false], ['fakeid', '', false], ['f'.repeat(31), '라인', false]];
+  const same = ids.every(([v, k, want]) => GS.msgOk_(v, k) === want && CORE.msgOk({ id: v, kind: k }) === want);
+  ok(same, '메신저 아이디 규칙: Code.gs msgOk_ = 서버 msgOk(영문자 시작 3~30자, 숫자 8자리 이어지면 거절 = 전화 · 카드 꼴, 종류 넷) — ' + ids.map(x => x[0].slice(0, 10) + ':' + GS.msgOk_(x[0], x[1])).join(' '));
+  const W = (msg) => ({ main: { rooms: { '701': { cells: { '2026-12-12': { s: '2026-12-12', e: '2026-12-13', ch: '아고다', g: Object.assign({ name: '가짜', resNo: 'AG10001', phones: [] }, msg === undefined ? {} : { msg }) } } } } } });
+  const c1 = CORE.clean(W({ id: 'fakeline01', kind: '라인' })).main.rooms['701'].cells['2026-12-12'].g.msg, c2 = CORE.clean(W({ id: 'a12345678', kind: '라인' })).main.rooms['701'].cells['2026-12-12'].g.msg,
+        c3 = CORE.clean(W(null)).main.rooms['701'].cells['2026-12-12'].g.msg, c4 = CORE.clean(W(undefined)).main.rooms['701'].cells['2026-12-12'].g;
+  ok(c1 && c1.id === 'fakeline01' && c1.kind === '라인' && c2 === null && c3 === null && !('msg' in c4), '서버 검사: 맞는 아이디는 그대로 · 전화 꼴(숫자 8자리)은 버림(null, 결과 전체는 받음) · null은 null · 안 보내면 칸 없음');
+  let thrown = null; try { CORE.clean(W({ id: 'fakeline01', kind: '라인', memo: 'x' })); } catch (e) { thrown = e; }
+  ok(!thrown && CORE.clean(W({ id: 'fakeline01', kind: '라인', memo: 'x' })).main.rooms['701'].cells['2026-12-12'].g.msg === null, '서버 검사: 아이디 · 종류 말고 다른 칸이 붙으면 버림(메모 글이 섞여 오지 않게)');
+  const g1 = RM.guestRows(CORE.clean(W({ id: 'fakeline01', kind: '라인' })), null, '2026-12-11', '2026-12-14'), g0 = RM.guestRows(CORE.clean(W(null)), null, '2026-12-11', '2026-12-14');
+  ok(g1[0].msg && g1[0].msg.id === 'fakeline01' && g0[0].msg === null && 'msg' in g0[0], '손님 줄: 아이디가 있으면 msg { id, kind }, 예약표에서 사라지면 msg = null(서버가 그 칸을 비움)');
+  const fk2 = CORE.fakeGuests(g1.concat(g0));
+  ok(fk2[0].msg && /^testid\d{4}$/.test(fk2[0].msg.id) && fk2[0].msg.kind === '라인' && fk2[1].msg === null && !JSON.stringify(fk2).includes('fakeline01'), '시험 환경: 메신저 아이디도 가짜 값(종류만 그대로) · null은 null');
+  const k = CT.contactOf('아고다 - 시험\n라인 ID: fakeline01\n010-1234-5678'), mi = (k.idList || []).filter(x => GS.msgOk_(x.v, x.via))[0];
+  ok(mi && mi.v === 'fakeline01' && mi.via === '라인', 'Code.gs: 메모에서 찾은 첫 아이디 · 종류(contactOf idList) → 규칙에 맞는 것만'); }
 { const S = { main: { rooms: { '701': { cells: { '2026-12-12': { s: '2026-12-12', e: '2026-12-12', ch: '아고다', g: { name: '가짜', resNo: 'AG10001', phones: ['+442079460958'] } } } } } } };
   const gr = RM.guestRows(S, null, '2026-12-11', '2026-12-14');
   ok(gr.length === 1 && gr[0].platform === '아고다' && gr[0].phones[0] === '+442079460958', '손님 줄에 플랫폼(예약표 채널) · 해외 번호가 들어감(2026-12-12, 0050 칸): ' + JSON.stringify(gr.map(x => x.platform))); }

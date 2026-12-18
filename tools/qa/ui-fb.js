@@ -9,7 +9,7 @@ const toastOf = page => page.evaluate(() => { const t = document.getElementById(
     await page.click('[data-ctl="tv"]'); await page.waitForTimeout(300);
     const hid = await page.evaluate(() => getComputedStyle(document.querySelector('header')).display);
     await page.evaluate(() => document.querySelector('[data-tab="svc"]').click()); await page.waitForTimeout(400);
-    const s = await page.evaluate(() => ({ tv: document.body.classList.contains('ctltv'), head: getComputedStyle(document.querySelector('header')).display, back: !!document.querySelector('.backbar') && getComputedStyle(document.querySelector('.backbar')).display !== 'none' }));
+    const s = await page.evaluate(() => ({ tv: document.body.classList.contains('ctltv'), head: getComputedStyle(document.querySelector('header')).display, back: !!document.querySelector('.backbar, .viewsw') && getComputedStyle(document.querySelector('.backbar, .viewsw')).display !== 'none' }));   // 2026-12-18 308: 청소·재실은 돌아가기 줄 대신 운영판 보기 전환
     rec('TV 보기 켠 채 다른 화면 → 상단 메뉴 다시 보임', hid === 'none' && !s.tv && s.head !== 'none' && s.back, `TV 중 머리 ${hid} → 이동 후 TV ${s.tv} · 머리 ${s.head} · 돌아가기 줄 ${s.back}`);
     rec('오류 없음(관리자)', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
     await ctx.close();

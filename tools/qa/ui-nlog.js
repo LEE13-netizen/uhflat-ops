@@ -122,7 +122,7 @@ const rowsN = page => page.evaluate(() => document.querySelectorAll('.nl-row').l
     let m2 = await until(pg, msg, t => /새 기록 7건/.test(t)), I2 = await issues(pg), M3 = await imps(pg);
     const uid = (I2[0] || {}).uid;
     rec('파일 올림: 기록 7건 · 올린 사람 계정 · 받은 파일 한 줄(직원 직접)', /파일 1개\(11\/30 밤\)/.test(m2) && /새 기록 7건/.test(m2) && I2.length === 7 && !!uid && I2.every(i => i.uid === uid && i.dev !== 'ops') && M3.length === 1 && M3[0].self === true && M3[0].uid === uid && M3[0].shift === '2026-11-30', m2.slice(0, 100));
-    rec('가리기: 파일의 카드·전화·이름·예약번호 저장 안 됨', !['4312-3600-1169-4885', '010-4873-5221', 'felix', '1799289754', 'Diana'].some(t => JSON.stringify(I2).includes(t)), '');
+    rec('가리기: 파일의 카드·전화·이름·예약번호 저장 안 됨', !['0000-1111-2222-3333', '010-0000-0000', 'Zzfake', '9000000001', 'Zzwechat'].some(t => JSON.stringify(I2).includes(t)), '');
     const hd = await pg.evaluate(() => (document.querySelector('.nl-head') || {}).innerText || '');
     rec('올린 밤은 마감한 것으로 남음', /마감함/.test(hd) && /나이트 오딧 파일 올림/.test(hd), hd.replace(/\s+/g, ' ').slice(0, 90));
     rec('목록: 올린 기록 7건이 내 기록으로 보임', (await until(pg, rowsN, n => n === 7)) === 7, '');
@@ -279,7 +279,9 @@ const rowsN = page => page.evaluate(() => document.querySelectorAll('.nl-row').l
     v = await view(pg);
     rec('끄면 다시 자기 기록만(박야간 0건)', v.rows === 0 && /내가 적거나 올린 기록/.test(v.h), '줄 ' + v.rows);
     // 관리자 화면에는 그대로 전체
-    await go(mg.page, 'naudit'); await mg.page.waitForTimeout(600);
+    await go(mg.page, 'naudit');
+    // 고정 600ms 대기 대신: 「아직 안 끝난 특이사항」 칸이 그려지고 해결한 건이 빠질 때까지(최대 8초) 기다린다 — 느린 CI에서 흔들리던 자리(2026-12-18 #564 조각 4/5)
+    await mg.page.waitForFunction(() => { const t = (document.querySelector('.na-all') || {}).innerText || ''; return /건/.test(t) && !/환불 대기/.test(t); }, null, { timeout: 8000 }).catch(() => {});
     const adm = await mg.page.evaluate(() => (document.querySelector('.na-all') || {}).innerText || '');
     // 관리자 화면: 기입 오류자 보기를 켜면 보인다(해결한 환불 대기 건 = 12월 목록)
     await mg.page.evaluate(id => { const b = document.querySelector('[data-naopen="' + id + '"], [data-na="open"][data-id="' + id + '"]'); if (b) b.click(); }, rf.id); await mg.page.waitForTimeout(300);

@@ -3,8 +3,8 @@ const { chromium, devices } = require('playwright');
 const fs = require('fs');
 const S = process.env.S, URL = 'http://127.0.0.1:8765/local.html';
 const seed = JSON.parse(fs.readFileSync(S + '/data/seed.json', 'utf8'));
-const localLibs = ctx => ctx.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/(xlsx|jszip)\//, route => {
-  const f = /\/xlsx\//.test(route.request().url()) ? S + '/node_modules/xlsx/dist/xlsx.full.min.js' : S + '/node_modules/jszip/dist/jszip.min.js';
+const localLibs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/(xlsx|jszip)@/, route => {
+  const f = /\/xlsx@/.test(route.request().url()) ? S + '/node_modules/xlsx/dist/xlsx.full.min.js' : S + '/node_modules/jszip/dist/jszip.min.js';
   return fs.existsSync(f) ? route.fulfill({ path: f, contentType: 'application/javascript' }) : route.continue();
 });
 async function open(browser, { role = 'fo', mobile = false, time = '2026-12-02T08:00:00+09:00', keep, bmode = 'grid' } = {}) {   // bmode: 2026-12-17 현황판 기본이 배치도로 바뀜 — 예전 시험들은 [블록] 보기로 고정, 배치도 시험은 bmode: '' (기본 그대로)
@@ -31,7 +31,11 @@ async function visibleControls(page) {
 async function go(page, tab) {   // 사람처럼: 메뉴 → 항목 (두 번 누름)
   if (!(await page.locator('#side.open, .side.open, aside.open').count())) { const m = page.locator('#menuBtn'); if (await m.isVisible()) { await m.click(); await page.waitForTimeout(450); } }
   const t = page.locator('[data-tab="' + tab + '"]').filter({ visible: true }).first();
-  if (!(await t.count())) return false;
+  if (!(await t.count())) {   // 2026-12-18 결정 311: 설정은 메뉴가 아니라 「내 계정 → 설정」 단추(.wgo)로 — 접힌 계정 묶음 안이라 보이지 않을 수 있어 바로 누름
+    if (tab !== 'settings') return false;
+    const ok = await page.evaluate(() => { const e = document.querySelector('.wgo[data-tab="settings"]'); if (e) e.click(); return !!e; });
+    if (ok) await page.waitForTimeout(450); return ok;
+  }
   await t.click({ timeout: 4000 }).catch(async () => { await page.evaluate(x => document.querySelector('[data-tab="' + x + '"]').click(), tab); });
   await page.waitForTimeout(450); return true;
 }

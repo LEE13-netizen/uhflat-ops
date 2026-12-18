@@ -76,6 +76,7 @@
     "오늘 업무 · 객실 · 연동 상태": "Today's tasks · rooms · sync status", "기기 시각": "Device time" });   // 2026-12-18 결정 280 접속 기록 글자
   const GT_RX = [   // 숫자 · 이름이 들어가는 문장
     [/^계정이 잠겼습니다\. (\d+)분 뒤 다시 시도하거나 부서 관리자에게 요청하십시오\.$/, (m, n) => `Your account is locked. Try again in ${n} min, or ask your department manager.`],
+    [/^같은 곳에서 로그인 실패가 많습니다\. (\d+)분 뒤 다시 하십시오\. 급하면 부서장에게 요청하십시오\.$/, (m, n) => `Too many failed logins from this network. Try again in ${n} min. If urgent, ask your department head.`],   // 2026-12-18 결정 302(DB 규칙 0080)
     [/^(.+) 소속 계정입니다\. .+ 눌러 다시 로그인해 주십시오$/, (m, d) => `This account belongs to ${gDeptEn(d)}. Choose ${gDeptEn(d)} and log in again`],
     [/^SYSTEM OWNER 또는 (.+) 부서장이 승인하면 이 화면에서 이름과 방금 정한 PIN으로 들어오십시오\. 승인 전에는 로그인되지 않습니다\.$/, (m, d) => `After the SYSTEM OWNER or the ${gDeptEn(d)} head approves, log in here with your name and the PIN you just chose. You cannot log in before approval.`]
   ];
@@ -268,9 +269,11 @@
     startIdle();
     if (window.OPS_STAFF && (OPS.Auth.admin || OPS.Auth.legacyOwner)) window.OPS_STAFF.mount();
     if (window.OPS_FEEDBACK) window.OPS_FEEDBACK.mount();   // 의견 보내기(모든 계정)
+    if (window.OPS_PUSH) window.OPS_PUSH.mount();   // 잠금 화면 알림(웹 푸시 0035, 개인 계정)
     if (window.OPS_AUDITLOG) setTimeout(() => window.OPS_AUDITLOG.mount(), 600);   // 감사 로그(OWNER · 부서장 — 0052, 서버 0039가 있을 때만)
     if (window.OPS_HEADER) setTimeout(() => window.OPS_HEADER.mount(), 0);
     if (window.OPS_PRESENCE) setTimeout(() => window.OPS_PRESENCE.mount(), 300);   // 지금 접속 중(옆 메뉴)
+    if (window.OPS_CHAT) setTimeout(() => window.OPS_CHAT.mount(), 400);   // 2026-12-18 업무 채팅(결정 289 ~ 294, DB 규칙 0074가 있을 때만 단추가 보임)
   }
   function addHeader() {
     const me = document.querySelector(".me");

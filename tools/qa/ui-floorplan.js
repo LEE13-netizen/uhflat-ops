@@ -1,4 +1,5 @@
-// 2026-12-17 현황판 배치도(시안 v3.1 — 대표 결정 262~267 · "v3.1로 진행"): 기본 보기 = 배치도, [블록]으로 바꾸면 예전 칸 그대로
+// 2026-12-18 운영판(결정 307 · 314 · 315 · 321 · 322 = 가): PC = 실제 배치도로 모든 층 · 휴대폰 = 보기 전용 축소판(층 줄 → 누르면 펼침), 칸 = 호수 + 상태 색만(성함 없음, 업무 = 테두리)
+// (이전) 2026-12-17 현황판 배치도(시안 v3.1 — 대표 결정 262~267 · "v3.1로 진행"): 기본 보기 = 배치도, [블록]으로 바꾸면 예전 칸 그대로
 //   PC: 층 막대 · 동마다 실제 배치(본관 A동 · B동, 신관), 우리 객실 = 누르면 객실 창, 타 운영사 = 점선 자리(누를 수 없음)
 //   휴대폰: 층 목록 → 누른 층만 펼침(복도 세로 · 칸 44 이상), 칸 안 성함 없음(263 — 방을 누르면). 밝은 · 어두운 판(266 = 다), 화면 옆 넘침 0. 가짜 자료
 const { S, chromium, open, go } = require('./ui-common.js'); const fs = require('fs');
@@ -16,11 +17,13 @@ const theme = (page, t) => page.evaluate(t => { localStorage.setItem('opsFrameUi
     // 판 성함(결정 263): 서버 대신 가짜 손님 이름(지어낸 값) — 프론트 개인 계정이 볼 수 있다고 두고 다시 그림
     await page.evaluate(() => { const N = ['김하늘', '이도윤', 'SMITH, JOHN', '박서연', 'TANAKA YUKI']; const rd = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays') || '{}'), day = Object.keys(rd).sort().find(d => d >= '2026-12-02'), map = {}; Object.keys((rd[day] || {}).rooms || {}).forEach((id, i) => { map[id] = { in: N[i % 5], out: N[(i + 2) % 5] }; }); window.OPS.Guest.can = () => true; window.OPS.Guest.board = () => ({ map }); });
     await page.locator('[data-bmode="grid"]').click(); await page.waitForTimeout(200); await page.locator('[data-bmode="fp"]').click(); await page.waitForTimeout(400);
+    const pre0 = await page.locator('.fph[aria-expanded="true"]').count();   // 322: 휴대폰은 처음엔 모든 층이 접힘
+    if (mobile) { await page.locator('.fph').first().click(); await page.waitForTimeout(300); }   // 칸을 재려고 첫 층을 펼침
     const m = await page.evaluate(() => ({
-      fp: !!document.querySelector('.fpw'), pressed: (document.querySelector('[data-bmode="fp"]') || {}).ariaPressed,
+      fp: !!document.querySelector('.fpw.ops'), pressed: document.querySelector('[data-bmode="fp"]') ? 'false' : 'true',
       ours: document.querySelectorAll('.fpw .fpc[data-room], .fpw .fpc[data-fps]').length, other: document.querySelectorAll('.fpw .fpc.other').length,
       ov: document.documentElement.scrollWidth - innerWidth, theme: document.documentElement.dataset.theme,
-      names: [...document.querySelectorAll('.fpw .fpnm')].filter(e => e.getBoundingClientRect().width > 0).length,
+      names: [...document.querySelectorAll('.fpw .fpnm, .fpw .fpt')].filter(e => e.getBoundingClientRect().width > 0).length,
       small: [...document.querySelectorAll('.fpw .fpc[data-room], .fpw .fpc[data-fps], .fpw .fph, .fprule button, .fpsum button')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && innerWidth <= 600 && (r.height < 43.5 || r.width < 43.5); }).length,
       spill: [...document.querySelectorAll('.fpw .fpc:not(.other) > *')].filter(e => { const p = e.parentElement.getBoundingClientRect(), r = e.getBoundingClientRect(); return r.width > 0 && (r.right > p.right + 1 || r.bottom > p.bottom + 1); }).length
     }));
@@ -29,26 +32,27 @@ const theme = (page, t) => page.evaluate(t => { localStorage.setItem('opsFrameUi
     rec(tag + ' 기본 = 배치도', m.fp && m.pressed === 'true', JSON.stringify(m));
     rec(tag + ' 칸(우리 객실 · 타 운영사 자리)', m.ours > 0 && (mobile || m.other > 0), `우리 ${m.ours} · 자리 ${m.other}`);
     rec(tag + ' 화면 옆 넘침 0 · 칸 밖 글 0', m.ov <= 0 && m.spill === 0, `넘침 ${m.ov} · 칸 밖 ${m.spill}`);
-    if (!mobile) rec(tag + ' PC 칸 안 성함(263)', m.names > 0, '성함 ' + m.names);
+    rec(tag + ' 칸 = 호수 + 상태 색만(성함 · 상태 글자 없음)', m.names === 0, '성함 · 상태 글자 ' + m.names);
     rec(tag + ' 큰 숫자 요약 5칸 · 상태등 줄', await page.evaluate(() => document.querySelectorAll('.fpsum [data-fpk]').length === 5 && /예약표 반영/.test((document.querySelector('.fplamp') || {}).textContent || '')));
     rec(tag + ' 맨 위 옛 줄 정리(설명 접기 없음 · 한 줄)', await page.evaluate(() => !document.querySelector('.lgd') && !!document.querySelector('.bfil.fpone')));
     if (!mobile) {   // 2026-12-17 대표 지시 "실제 배치도와 동일하게 · 뚜렷하게": PC = 도면 좌표(plan-seocho.js PlanGeo) 그대로 + 벽 실선, 타 운영사 호수 대비 3:1 이상
       const g = await page.evaluate(() => { const lum = c => { const v = (c.match(/[\d.]+/g) || []).slice(0, 3).map(x => { x /= 255; return x <= .03928 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4); }); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
         const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
-        const card = getComputedStyle(document.querySelector('.fpscroll')).backgroundColor;
+        const card = getComputedStyle(document.querySelector('.fpw.ops')).backgroundColor;
         const geo = [...document.querySelectorAll('.fpgeo')], o = [...document.querySelectorAll('.fpgeo .fpc.other .fpn')];
-        return { geo: geo.length, abs: document.querySelectorAll('.fpgeo .fpc[style*="left:"]').length, wall: document.querySelectorAll('.fpgeo svg.fpwall rect.rm').length,
+        const fl = new Set([...document.querySelectorAll('.fpw .fpc[data-room]')].map(e => e.textContent.trim().slice(0, -2)));
+        return { geo: geo.length, rows: document.querySelectorAll('.opsr:not(.hd)').length, fl: fl.size, ow: document.querySelectorAll('.fpgeo svg.fpwall rect.ow').length, abs: document.querySelectorAll('.fpgeo .fpc[style*="left:"]').length, wall: document.querySelectorAll('.fpgeo svg.fpwall rect.rm').length,
           stroke: (() => { const r = document.querySelector('.fpgeo svg.fpwall rect.rm'); return r ? getComputedStyle(r).strokeWidth : ''; })(),
           oc: o.length ? Math.min(...o.map(e => cr(getComputedStyle(e).color, card))) : 0 }; });
-      rec(tag + ' 실제 도면 좌표대로(두 동) · 벽 실선', g.geo === 2 && g.abs > 20 && g.wall > 20 && parseFloat(g.stroke) >= 1.5, JSON.stringify(g));
+      rec(tag + ' 실제 도면 좌표대로 · 모든 층(321) · 벽 실선 · 바깥 벽', g.geo >= 2 && g.rows >= g.fl && g.fl > 1 && g.abs > 20 && g.wall > 20 && g.ow >= 2 && parseFloat(g.stroke) >= 1.5, JSON.stringify(g));
       rec(tag + ' 타 운영사 호수 대비 3:1 이상', g.oc >= 3, g.oc.toFixed(2));
     }
-    {   // 2026-12-17 칸 위계(대표 피드백): 호수 · 상태(점 + 글자 늘 같이) · 성함 · 업무 배지, 타입은 칸에서 뺌, 잘림 0
+    {   // 2026-12-18 운영판 칸(307 · 315 = 가): 호수 + 상태 색만, 업무 · 긴급은 테두리(숫자 배지 없음), 읽어 주는 글에는 상태 · 업무 수 그대로, 잘림 0
       const k = await page.evaluate(() => { const C = [...document.querySelectorAll('.fpw .fpc[data-room], .fpw .fpc[data-fps]')].filter(e => e.getBoundingClientRect().width > 0);
-        const cut = C.flatMap(c => [...c.querySelectorAll('.fpn, .fpt, .fpt > span, .fpnm, .fpf')]).filter(e => e.getBoundingClientRect().width > 0 && (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1 || getComputedStyle(e).textOverflow === 'ellipsis')).length;
-        return { n: C.length, cut, type: C.filter(c => c.querySelector('.fpty')).length, pair: C.filter(c => !(c.querySelector('.fpt .fpd') && (c.querySelector('.fpt > span') || {}).textContent)).length,
-          badge: C.filter(c => /열린 업무/.test(c.getAttribute('aria-label') || '') !== !!c.querySelector('.fpbdg')).length }; });
-      rec(tag + ' 칸 위계: 상태 = 점 + 글자 · 타입 없음 · 업무 = 배지', k.n > 0 && k.type === 0 && k.pair === 0 && k.badge === 0, JSON.stringify(k));
+        const cut = C.flatMap(c => [...c.querySelectorAll('.fpn')]).filter(e => e.getBoundingClientRect().width > 0 && (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1 || getComputedStyle(e).textOverflow === 'ellipsis')).length;
+        return { n: C.length, cut, ops: C.filter(c => !c.classList.contains('ops')).length, color: C.filter(c => !/\bs-(out|ing|rdy|stay|vac|none)\b/.test(c.className)).length, badge: C.filter(c => c.querySelector('.fpbdg')).length,
+          job: C.filter(c => /열린 업무/.test(c.getAttribute('aria-label') || '') !== c.classList.contains('job')).length }; });
+      rec(tag + ' 칸: 호수 + 상태 색 · 업무 = 테두리(배지 없음)', k.n > 0 && k.ops === 0 && k.color === 0 && k.badge === 0 && k.job === 0, JSON.stringify(k));
       rec(tag + ' 칸 안 글자 잘림 0', k.cut === 0, '잘림 ' + k.cut);
     }
     if (!mobile) {   // [타입 보기](결정 277 = 가): 켜면 성함 자리에 타입, 다시 열어도 기억, 끄면 성함으로
@@ -60,19 +64,18 @@ const theme = (page, t) => page.evaluate(t => { localStorage.setItem('opsFrameUi
           cut: [...document.querySelectorAll('.fpw .fptyv')].filter(e => e.scrollWidth > e.clientWidth + 1).length }));
         await page.locator('[data-fptype]').click(); await page.waitForTimeout(300);
         ty.off = await page.evaluate(() => document.querySelectorAll('.fpw .fptyv').length); }
-      rec(tag + ' [타입 보기]: 성함 자리에 타입 · 기억 · 끄면 원래대로', has === 1 && ty.on === 'true' && ty.typ > 0 && ty.nm === 0 && ty.cut === 0 && ty.off === 0, JSON.stringify(ty));
+      rec(tag + ' [타입 보기]: 호수 + 타입(314) · 기억 · 끄면 원래대로', has === 1 && ty.on === 'true' && ty.typ > 0 && ty.nm === 0 && ty.off === 0, JSON.stringify(ty));
     }
     rec(tag + ' 밝기 설정 따름', m.theme === (t === 'day' ? 'light' : 'dark'), m.theme);
     if (mobile) {
-      rec(tag + ' 누르는 칸 44 이상 · 칸 안 성함 없음(263)', m.small === 0 && m.names === 0, `작은 칸 ${m.small} · 성함 ${m.names}`);
+      rec(tag + ' 누르는 칸 44 이상', m.small === 0, `작은 칸 ${m.small}`);
+      rec(tag + ' 축소판: 층 줄마다 작은 배치도 · 정비 끝 n/m(322)', await page.evaluate(() => { const H = [...document.querySelectorAll('.fph')]; return H.length > 0 && H.every(h => h.querySelector('.opsth, .fpdots') && /^\d+\/\d+/.test((h.querySelector('.fpn2') || {}).textContent || '')); }));
       const before = await page.locator('.fph[aria-expanded="true"]').count();
       const h = page.locator('.fph[aria-expanded="false"]').first(); const fl = await h.getAttribute('data-fpo'); await h.click(); await page.waitForTimeout(300);
       const after = await page.evaluate(fl => ({ open: (document.querySelector('.fph[aria-expanded="true"]') || {}).dataset?.fpo, n: document.querySelectorAll('.fph[aria-expanded="true"]').length, rot: !!document.querySelector('.fpg.rot') }), fl);
-      rec(tag + ' 층을 누르면 그 층만 펼침(복도 세로)', before === 1 && after.n === 1 && after.open === fl && after.rot, JSON.stringify(after));
+      rec(tag + ' 처음엔 접힘 · 층을 누르면 그 층만 펼침(복도 세로)', pre0 === 0 && after.n === 1 && after.open === fl && after.rot, JSON.stringify({ pre0, ...after }));
     } else {
-      const fl = await page.locator('.fprule button[aria-pressed="false"]').first().getAttribute('data-fpf');
-      await page.locator(`[data-fpf="${fl}"]`).click(); await page.waitForTimeout(300);
-      rec(tag + ' 층 막대로 층 바꿈', await page.locator(`[data-fpf="${fl}"][aria-pressed="true"]`).count() === 1, fl);
+      rec(tag + ' 층 막대 없음(모든 층이 한 화면)', await page.locator('.fprule').count() === 0);
     }
     if (mobile) {   // (나) 아래에서 올라오는 카드 → [객실 창 열기]
       await page.locator('.fpw .fpc[data-fps]').first().click(); await page.waitForTimeout(500);
@@ -99,7 +102,7 @@ const theme = (page, t) => page.evaluate(t => { localStorage.setItem('opsFrameUi
     await page.locator('[data-bmode="grid"]').click(); await page.waitForTimeout(400);
     const g = await page.evaluate(() => ({ rt: document.querySelectorAll('.rt[data-room]').length, fp: !!document.querySelector('.fpw'), mem: localStorage.getItem('opsFrameUi:bmode') }));
     if (SHOT && t === 'day') { if (mobile) await page.evaluate(() => { const e = document.querySelector('.bsecs'); if (e) window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 8); }); await page.screenshot({ path: `${SHOT}/before-${mobile ? 'phone' : 'pc'}-block.png`, fullPage: !mobile }); }
-    rec(tag + ' [블록] = 예전 칸 그대로 · 고른 보기 기억', g.rt > 0 && !g.fp && /grid/.test(g.mem || ''), JSON.stringify(g));
+    rec(tag + ' 「예전 보기」[블록] = 예전 칸 그대로 · 고른 보기 기억', g.rt > 0 && !g.fp && /grid/.test(g.mem || ''), JSON.stringify(g));
     await page.locator('[data-bmode="fp"]').click(); await page.waitForTimeout(300);
     rec(tag + ' 오류 없음', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).join(' | '));
     await ctx.close();

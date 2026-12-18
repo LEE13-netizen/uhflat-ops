@@ -186,7 +186,7 @@ const sumN = (p, key) => p.evaluate(k => { const e = document.querySelector('.sv
     const seed = JSON.parse(JSON.stringify(base)); seed.settings = { main: { stayPolicy: 'default', stayWin: '10:00~16:00' } };
     const ctx = await mkCtx(b, seed);
     try { const lib = f => fs.existsSync(f) ? f : null, x = lib(S + '/node_modules/xlsx/dist/xlsx.full.min.js'), z = lib(S + '/node_modules/jszip/dist/jszip.min.js');
-      await ctx.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/(xlsx|jszip)\//, r => { const f = /\/xlsx\//.test(r.request().url()) ? x : z; return f ? r.fulfill({ path: f, contentType: 'application/javascript' }) : r.continue(); }); } catch (e) {}
+      await ctx.route(/cdn\.jsdelivr\.net\/npm\/(xlsx|jszip)@/, r => { const f = /\/xlsx@/.test(r.request().url()) ? x : z; return f ? r.fulfill({ path: f, contentType: 'application/javascript' }) : r.continue(); }); } catch (e) {}
     const fo = await open(ctx, 'fo');
     const m1 = await upload(fo, book('예약표_규칙_시험.xlsx'));
     const A = 'main-1215', E = 'main-1301';

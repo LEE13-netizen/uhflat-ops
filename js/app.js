@@ -10,18 +10,21 @@
 
   // [web] 2026-12-02 메뉴 = 역할 하나씩, 묶음(grp)으로: 지금 할 일 · 기록 · 찾기·분석 · 설정
   //   운영 요약(옛 운영 상황판)은 메뉴가 아니라 현황판 안의 보기 전환(관리자·부서장). 이력은 업무 카드·감사 로그로(메뉴에서 뺌)
+  // 2026-12-18 메뉴 3개(대표 지시 "커맨드센터 > 운영판 > 보관함 이게 메인", 결정 307~320 = 가): 묶음 머리 = 커맨드 센터 · 운영판 · 보관함.
+  //   view id · 주소 · 권한은 그대로(메뉴 자리만 옮김). 설정은 메뉴에서 빼고 「내 계정 → 설정」으로만(311), acct = 서랍에 그리지 않음
   const TABS = [
-    { id: "board", name: "현황판", grp: "지금 할 일" },
-    { id: "svc", name: "청소·재실", grp: "지금 할 일" },
-    { id: "work", name: "작업대", grp: "지금 할 일" },          // 부서 사이 업무 요청(이슈·고객 요청·수리·불출)의 처리 현황
-    { id: "tpl", name: "템플릿", grp: "지금 할 일", roles: ["FO", "MG", "MN"] },   // [web] 2026-12-03 고객 응대 템플릿(프론트 전용. 키핑·시설 화면에는 없음)
-    { id: "desk", name: "린넨 · 세탁", grp: "기록" },   // [web] 2026-12-17 대표 결정(업무 흐름 명확화 3번): 옛 「재고·분실물」 — 분실물은 보관함으로
-    { id: "shift", name: "인수인계 기록", grp: "기록" },
-    { id: "nlog", name: "야간 기록", grp: "기록", roles: ["FO", "MG", "MN"] },   // [web] 2026-12-02 예약 오류·시설·컴플레인을 직원이 직접 적는다(나이트 오딧 파일 전달 대신)
-    { id: "rooms", name: "보관함", grp: "찾기·분석" },           // 끝난 기록을 찾고 증빙하는 곳
-    { id: "dash", name: "통계", mg: true, grp: "찾기·분석" },
-    { id: "naudit", name: "월정산·특이사항", mg: true, grp: "찾기·분석" },   // [web] 2026-12-01 관리자만(DB도 관리자만)
-    { id: "settings", name: "설정", grp: "설정" },
+    { id: "center", name: "커맨드 센터", grp: "커맨드 센터", chat: true },   // 2026-12-18 업무 채팅(결정 289 ~ 306 · 323 · 324): 기록 흐름 + 배치도. 서버 채팅(DB 규칙 0074)이 있을 때만
+    { id: "work", name: "작업대", grp: "커맨드 센터" },          // 부서 사이 업무 요청(이슈·고객 요청·수리·불출)의 처리 현황
+    { id: "tpl", name: "템플릿", grp: "커맨드 센터", roles: ["FO", "MG", "MN"] },   // [web] 2026-12-03 고객 응대 템플릿(프론트 전용. 키핑·시설 화면에는 없음)
+    { id: "board", name: "배치도", grp: "운영판" },
+    { id: "svc", name: "청소·재실", grp: "운영판" },   // 308 = 가: 운영판 안 세 번째 보기(키핑은 첫 보기)
+    { id: "rooms", name: "보관함", grp: "보관함" },           // 끝난 기록을 찾고 증빙하는 곳(묶음 「보관함」의 본체)
+    { id: "desk", name: "린넨 · 세탁", grp: "보관함" },   // [web] 2026-12-17 대표 결정(업무 흐름 명확화 3번): 옛 「재고·분실물」 — 분실물은 보관함으로
+    { id: "shift", name: "인수인계 기록", grp: "보관함" },
+    { id: "nlog", name: "야간 기록", grp: "보관함", roles: ["FO", "MG", "MN"] },   // [web] 2026-12-02 예약 오류·시설·컴플레인을 직원이 직접 적는다(나이트 오딧 파일 전달 대신)
+    { id: "dash", name: "통계", mg: true, grp: "보관함" },
+    { id: "naudit", name: "월정산·특이사항", mg: true, grp: "보관함" },   // [web] 2026-12-01 관리자만(DB도 관리자만)
+    { id: "settings", name: "설정", grp: "설정", acct: true },
     { id: "check", name: "체크리스트", later: "4단계" },
     { id: "ctl", name: "운영 요약", hidden: true },   // HOTEL OPERATION CONTROL CENTER — 현황판의 보기 전환으로 연다
     { id: "log", name: "이력", hidden: true }
@@ -74,8 +77,9 @@
   // 현황판(객실 판)이 모든 부서의 첫 화면. 통계는 관리자만
   // v0.23: 통계는 관리자(소유자)와 매니지먼트
   // [web] 부서별 첫 화면: 키핑 → 청소·재실(내 방), 시설 → 작업대, 프론트·관리자 → 현황판
-  const HOME = { HK: "svc", FM: "work", MG: "ctl", MN: "ctl" }, homeTab = r => HOME[r] || "board";
-  const tabOk = t => (!t.mg || OPS.isMgr(st.role)) && (!t.roles || t.roles.includes(st.role));   // [web] roles = 그 부서 화면에서만 보이는 메뉴
+  const HOME = { HK: "svc", FM: "work", MG: "ctl", MN: "ctl" }, homeTab = r => chatOn() && ["FO", "HK", "FM"].includes(r) ? "center" : HOME[r] || "board";   // 295 = 가: 프론트 · 키핑(부서장 · 하우스맨) · 시설 첫 화면 = 커맨드 센터(채팅이 있을 때), 관리 · OWNER = 운영 요약(320)
+  const chatOn = () => !!(OPS.Chat && OPS.Chat.state && OPS.Chat.state().on);   // 업무 채팅 서버(0074)에 붙었을 때만 커맨드 센터 메뉴
+  const tabOk = t => (!t.mg || OPS.isMgr(st.role)) && (!t.roles || t.roles.includes(st.role)) && (!t.chat || chatOn());   // [web] roles = 그 부서 화면에서만 보이는 메뉴
   const fitTab = () => { if (TABS.some(t => t.id === st.tab && !tabOk(t))) st.tab = "board"; st.bf = ""; };
   // [web] 2026-12-05 ERR-068: 사람이 새로고침해도(휴대폰에서 실수로 당겨 새로고침 포함) 보던 메뉴 · 날짜 · 동으로 돌아온다.
   //   이 창(브라우저 탭)에만 기억한다 — 새로 열면 지금처럼 부서 첫 화면. 부서가 다르면 쓰지 않고, 날짜는 같은 날에 저장한 것만 되살린다(자정이 지나면 오늘).
@@ -194,9 +198,11 @@
     const mb = $("menuBadge"); if (mb) { mb.hidden = !myN; mb.textContent = myN; }
     // 쓰는 메뉴와 아직 준비 중인 메뉴(교대·체크리스트)를 나눠 그린다
     const tabBtn = t => { const n = badge(t.id); return `<button type="button" role="tab" data-tab="${t.id}" aria-selected="${t.id === st.tab}">${esc(t.name)}${n ? `<span class="tbadge">${n}</span>` : ""}${t.later ? `<span class="later">${esc(t.later)}</span>` : ""}</button>`; };
-    const shown = TABS.filter(t => !t.hidden && tabOk(t));
+    const acctOk = !!document.querySelector('.wgo[data-tab="settings"]');   // 웹 로그인 머리줄(web/header.js)의 「내 계정 → 설정」이 있을 때만 메뉴에서 뺀다(로그인 없는 1인 시험판은 메뉴에 남김)
+    const shown = TABS.filter(t => !t.hidden && !(t.acct && acctOk) && tabOk(t));
     let g0 = ""; const curTab = st.tab === "ctl" ? "board" : st.tab;
     $("tabs").innerHTML = shown.filter(t => !t.later).map(t => { const h = t.grp && t.grp !== g0 ? `<p class="tgrp">${esc(t.grp)}</p>` : ""; g0 = t.grp || g0; return h + tabBtn(t).replace(`aria-selected="${t.id === st.tab}"`, `aria-selected="${t.id === curTab}"`); }).join("");
+    { const sg = document.querySelector(".wgo[data-tab=\"settings\"]"), n = badge("settings"); if (sg) { let e = sg.querySelector(".tbadge"); if (n && !e) { e = document.createElement("span"); e.className = "tbadge"; sg.appendChild(e); } if (e) { e.textContent = n || ""; e.hidden = !n; } } }   // 설정이 메뉴에서 빠져도(311) 가입 승인 대기 숫자는 내 계정 → 설정 단추에
     if ($("laterTabs")) $("laterTabs").innerHTML = shown.filter(t => t.later).map(tabBtn).join("");
     // [web] 2026-12-07 인수인계 정리: 근무 중이면 메뉴 맨 위에 [근무 끝] — 어느 화면에서든 메뉴 → 근무 끝 → 인수인계 창(화면 이동 없음). 단순 화면 · 관리는 제외
     let sd = $("sideDuty");
@@ -315,6 +321,11 @@
   // 프론트 일반 직원이 근무 동이 아닌 동을 보고 있을 때: 동 고르기 옆에 알리고, 한 번에 돌아가는 단추
   const bAwayNote = () => { const w = bScoped() && !bLocked() ? workB() : ""; return w && bOk(st.rb) && st.rb !== w ? `<span class="bwork away" role="status"><b>${esc(bName(st.rb))}</b> 보는 중 · 근무 동은 ${esc(bName(w))}<button type="button" class="lnk" data-rb="${esc(w)}" data-rbback="1">${esc(bName(w))}으로</button></span>` : ""; };
   function setWorkB(id) { if (!bOk(id)) return; tabMem.set("workB:" + st.role, id); setRb(id, false); }
+  OPS.chatWorkB = () => workB() || "";
+  // 업무 채팅 서버에 붙으면(web/chat.js가 알림): 메뉴에 커맨드 센터, 아직 첫 화면 그대로면 커맨드 센터로(295 = 가). 다른 화면으로 옮긴 뒤면 그대로 둠
+  let navved = false; document.addEventListener("click", e => { if (e.target.closest && e.target.closest("[data-tab],[data-gotab]")) navved = true; }, true);
+  addEventListener("ops-chat-on", () => { if (!navved && !st.locked && st.tab === (HOME[st.role] || "board") && homeTab(st.role) === "center") st.tab = "center"; render(); });
+  OPS.centerGo = () => { if (!TABS.some(t => t.id === "center" && tabOk(t)) || fieldSimple()) return false; st.tab = "center"; st.bf = ""; render(); toTop(); return true; };   // 업무 채팅 해석(web/chat-data.js): 두 동 같은 호수는 근무 동 → 소속 동 → 못 정하면 need bld
   // [web] 2026-12-04 ERR-028: 불출 · 분실물 · 업무 보내기의 동 기본값. 근무 건물이 고정된 직원 = 근무 동, 그 밖 = 지금 보고 있는 동(전체를 보는 중이면 빈칸).
   //       fixB: 한 동만 보는 직원의 근무 동(있으면 동 칸을 숨기고 그 동으로 고정)
   const fixB = () => bLocked() ? workB() : "";
@@ -1670,7 +1681,7 @@
           if (h.skip) { msgs.push(`${BN[src]} 시트는 ${h.skip === "filter" ? "걸러 보기(필터)가 켜진 채 저장되어" : `객실 줄이 ${h.nos.length}개나 숨겨져 있어`} 숨긴 행을 반영하지 않았습니다(전 상태 유지). ${h.skip === "filter" ? "필터를 끄고" : "숨긴 행을 확인한 뒤"} 저장한 파일을 다시 올려 주십시오.`); return; }
           if (!h.nos.length) return;
           const idle = h.nos.filter(no => hidIdle(OPS.Rooms.roomId(bm[src], no)) && !exclOf(OPS.Rooms.roomId(bm[src], no)));
-          msgs.push(`${BN[src]} 숨긴 행 ${h.nos.length}실(${h.nos.join("·")}호)은 판매 객실 수 · 매출에서 뺍니다${idle.length ? ` · 투숙이 없는 ${idle.join("·")}호는 현황판 · 청소 목록에서도 뺍니다(투숙이 생기면 다시 나옵니다)` : ""}`); });
+          msgs.push(`${BN[src]} 숨긴 행 ${h.nos.length}실(${h.nos.join("·")}호)은 판매 객실 수 · 매출에서 뺍니다${idle.length ? ` · 투숙이 없는 ${idle.join("·")}호는 운영판 · 청소 목록에서도 뺍니다(투숙이 생기면 다시 나옵니다)` : ""}`); });
         // [web] 2026-12-04 운영 제외 객실에 투숙이 적혀 있으면 알린다(자동으로 되살리지 않는다 — 등록한 사람이 판단)
         const td = (st.days[OPS.ymd(now)] || {}).rooms || {}, exIn = Object.keys(st.excl || {}).filter(id => M.rooms[id] && td[id] && td[id].stay && td[id].stay !== "공실");
         if (exIn.length) msgs.push(`! 운영 제외로 등록한 ${exIn.map(id => (multiB() ? (M.rooms[id].building || "") + " " : "") + M.rooms[id].no + "호").join(" · ")}에 오늘 투숙이 적혀 있습니다. 화면에는 나오지 않습니다. 다시 운영하는 객실이면 SYSTEM OWNER가 설정의 "운영 제외 객실"에서 해제해 주십시오.`);
@@ -1786,20 +1797,33 @@
   //   판의 칸 = 손님 상태 셋만(투숙 중 · 퇴실 · 공실) + 꼬리표(오늘 입실 · 확인 필요). 청소 표기(청소 유형 · 요청 시간 · 단계 띠)는 「청소 · 재실」 표로만.
   //   기준 = 실제 행동: 퇴실 처리(co) 전 = 퇴실, 뒤 = 공실. [입실](0054)을 누르기 전까지 오늘 들어올 방은 "공실 · 입실 대기"(성함 없음 — 결정 157).
   //   공실 칸에는 점 하나: 초록 = 입실 가능(청소 · VIP 인스펙 끝남), 회색 = 아직
-  function boardSt(id, s, x) {
+  // [web] 2026-12-18 결정 284("퇴실 개념 - 입실 개념 구별을 확실하게", 설계 docs/금일입실-284-설계메모.md 1장): 그날 방 상태 = 이 함수 하나.
+  //   판 칸(boardSt) · 객실 창 [입실](ciBox) · 「오늘 입실」 목록(arrCard)이 모두 이것만 쓴다(원칙 4). 값:
+  //   free 공실(퇴실 처리 뒤 포함) · due 퇴실 예정(퇴실 처리 전) · arrive 입실 예정 · in 투숙 중(입실 처리) · stay 투숙 중(연박 · 연장) · ask 확인 필요 · noshow 노쇼
+  //   co · ext는 그날 객실 기록(x.s — 퇴실 방) 또는 roomSvc, ci · ns는 그날 roomSvc. ns(노쇼) 칸은 DB 규칙(질문 288) 전에는 쓰는 곳이 없다 → 늘 거짓
+  function roomPhase(id, s, x) {
     if (!s || !s.stay) return null;
-    const o = x && x.type === "out" ? x.s || {} : null, co = !!(o && o.co), ext = !!(o && o.ext);
+    const d = x ? (x.type === "out" ? x.s || {} : {}) : svcDay(id) || {}, co = !!d.co, ext = !!d.ext;
+    if (s.ask) return "ask";
+    if (s.stay === "연박" || ext) return "stay";
+    if (s.stay === "퇴실") return co ? "free" : "due";
+    if (s.stay === "퇴실·입실" && !co) return "due";
+    if (s.stay === "입실" || s.stay === "퇴실·입실") return ciOf(id) ? "in" : nsDayOf(id) ? "noshow" : "arrive";
+    return "free";
+  }
+  const PHASE = { free: ["free", ""], due: ["out", ""], arrive: ["free", "입실 대기"], in: ["in", ""], stay: ["in", ""], ask: ["in", "확인 필요"], noshow: ["free", "노쇼"] };
+  const svcDay = id => { const d = st.svc[id]; return d && (d.date || st.rdate) === st.rdate ? d : null; };
+  const nsDayOf = id => { const d = svcDay(id); return d && d.ns ? d.ns : null; };
+  // [web] 2026-12-10 현황판 객실 판 ①(대표 지시 2026-12-09 14:20 · 14:33 UTC, 설계 docs/현황판-객실판-설계.md 3-1 · 3-2 · 6장 ③):
+  //   판의 칸 = 손님 상태 셋만(투숙 중 · 퇴실 · 공실) + 꼬리표(입실 대기 · 확인 필요 · 노쇼). 청소 표기는 「청소 · 재실」 표로만.
+  //   공실 칸에는 점 하나: 초록 = 입실 가능(청소 · VIP 인스펙 끝남), 회색 = 아직. 판정은 roomPhase(위).
+  // [web] 2026-12-13 대표 결정(빨강 = 퇴실 처리 여부와 상관없이 정비 전): 글자 "퇴실"(처리 전) · "공실"(처리 뒤)로 구분
+  function boardSt(id, s, x) {
+    const p = roomPhase(id, s, x); if (!p) return null;
     const vipWait = vipDoc(id) && !((st.svc[id] || {}).vipOk);
     const ready = !vipWait && (x ? !!(x.s && x.s.done) || (x.type !== "out" && !OPS.Svc.hkTodo(x)) : true);
-    let k = "free", tag = "";
-    const ci = !!ciOf(id);   // [web] 2026-12-11 [입실](결정 157): 프론트가 누른 뒤에만 "투숙 중"
-    if (s.stay === "연박" || ext) k = "in";
-    else if (s.stay === "퇴실") k = co ? "free" : "out";
-    else if (s.stay === "퇴실·입실") { k = co ? (ci ? "in" : "free") : "out"; if (co && !ci) tag = "입실 대기"; }
-    else if (s.stay === "입실") { if (ci) k = "in"; else tag = "입실 대기"; }   // 2026-12-12 검수 ⑧(Ops 5기): "오늘 입실" → "입실 대기" — 손님이 오면 [입실]을 누를 차례라는 뜻(원칙 6)
-    if (s.ask) { k = "in"; tag = "확인 필요"; }
-    // [web] 2026-12-13 대표 결정(원문 "가 …", 빨강 = 퇴실 처리 여부와 상관없이 정비 전): 퇴실(처리 전) 방도 정비 여부를 본다 — 글자 "퇴실"(처리 전) · "공실"(처리 뒤)로 구분
-    return { k, w: BS_WORD[k], tag, ready: k === "free" || k === "out" ? ready : null };
+    const k = PHASE[p][0];
+    return { k, w: BS_WORD[k], tag: PHASE[p][1], p, ready: k === "free" || k === "out" ? ready : null };
   }
   const ciOf = id => { const d = st.svc[id]; return d && d.ci && (d.date || st.rdate) === st.rdate ? d.ci : null; };   // 그날 [입실] 기록(roomSvc ci)
   // 판 성함(0054 guest_board): 프론트 · 관리 · OWNER 개인 계정만(키핑 · 시설 · 공용 PIN은 부르지도 않음), 투숙 중 = 들어온 손님 · 퇴실 = 나가는 손님. 0054가 없는 서버면 성함 자리만 없음
@@ -1901,8 +1925,51 @@
     return `<section class="card later-box"><h2>${esc(name)}</h2><p class="sub">공유 DB에 연결되지 않아 객실 목록을 불러오지 못했습니다. 위 안내를 확인해 주십시오. 예시 객실은 연결된 뒤에도 객실이 하나도 없을 때만 보입니다.</p></section>`;
   }
 
+  // ---------- 커맨드 센터(2026-12-18 대표 지시 "채팅방이랑 현황판을 그 건물 배치도로 결합" · 결정 295 · 306 · 323 · 324) ----------
+  //   기록 흐름(web/chat.js)은 #view 밖 #ccChat에 붙어 있다 — 화면을 다시 그려도 쓰던 글 · 스크롤 · 커서가 그대로.
+  //   보기: PC [채팅 크게 | 같이 | 현황판 크게](같이 = 기록 왼쪽 · 배치도 오른쪽, 306), 휴대폰 [채팅 | 현황판]. 고른 보기는 이 기기에 기억
+  //   배치도 = 운영판과 같은 그림 한 벌(323), 할 일 있는 방만 살아 있음(열린 업무가 있는 방 = 테두리 + 숫자, 나머지 흐리게), 「현황판 크게」는 할 일 있는 층이 맨 위(324)
+  const ccModes = () => fpPhone() ? [["chat", "채팅"], ["map", "현황판"]] : [["chat", "채팅 크게"], ["both", "같이"], ["map", "현황판 크게"]];
+  const ccMode = () => { const v = mem.get("ccmode", ""), L = ccModes().map(x => x[0]); return L.includes(v) ? v : fpPhone() ? "chat" : "both"; };
+  function ccPaint(on, gate) {
+    const w = $("ccWrap"), bar = $("ccBar"), ch = $("ccChat"); if (!w || !bar || !ch) return;
+    document.body.classList.toggle("cc-on", on);
+    ["chat", "both", "map"].forEach(m => document.body.classList.toggle("cc-" + m, on && ccMode() === m));
+    bar.hidden = !on; ch.hidden = !on || ccMode() === "map";
+    if (!on) { if (OPS.Chat && OPS.Chat.detach) OPS.Chat.detach(); bar.innerHTML = ""; return; }
+    const m = ccMode();
+    bar.innerHTML = dropMsgHtml() + resvTop() + `<div class="ccseg"><h1 class="cct">커맨드 센터</h1><div class="viewsw" role="group" aria-label="커맨드 센터 보기">${ccModes().map(([id, nm]) => `<button type="button" data-ccmode="${id}" aria-pressed="${m === id}">${nm}</button>`).join("")}</div></div>` + (gate ? bGateView() : barSum([dutyBar(), hvBar(), noteBar(), lostBar(), lgOwnerBar()]));
+    if (m !== "map" && OPS.Chat && OPS.Chat.attach) OPS.Chat.attach(ch); else if (OPS.Chat && OPS.Chat.detach) OPS.Chat.detach();
+  }
+  function centerMap() {
+    const m = ccMode(); if (m === "chat") return "";
+    if (boardM() === DEMO && st.store !== "db") return connCard("운영판");
+    const M = boardM(), by = roomTasks(M), blds = M.buildings.filter(b => st.rb === "all" || b.id === st.rb || !multiB());
+    const C = fpCtx(M, by, new Set(), new Set(), ""); C.ops = true; C.alive = true;
+    const jobs = (b, f) => fpRoomsOn(M, b, f).reduce((a, r) => a + ((by.get(OPS.Rooms.roomId(b, r.no)) || []).length ? 1 : 0), 0);
+    const total = blds.reduce((a, bd) => a + OPS.Layout.floors(M, bd.id).reduce((x, f) => x + jobs(bd.id, f), 0), 0);
+    const head = `<div class="ccmh"><b>할 일 있는 방 <span class="num">${total}</span>실</b><span class="sub">테두리 = 열린 업무 · 방을 누르면 객실 창</span></div>`;
+    if (m === "map" || fpPhone()) {
+      // 「현황판 크게」(PC) · 휴대폰 [현황판]: 모든 층, 할 일 있는 층이 맨 위(324)
+      const fl = Array.from(new Set(blds.flatMap(bd => OPS.Layout.floors(M, bd.id)))).sort((x, y) => +y - +x);
+      const has = f => blds.some(bd => OPS.Layout.floors(M, bd.id).includes(f) && jobs(bd.id, f));
+      const order = fl.filter(has).concat(fl.filter(f => !has(f)));
+      if (fpPhone()) return `<section class="card fpw ops cc">${head}${blds.map(bd => `<div class="opsbh"><b>${esc(bd.name)}</b></div>${order.filter(f => OPS.Layout.floors(M, bd.id).includes(f)).map(f => { const n = jobs(bd.id, f), on = st.ccOpen === bd.id + "|" + f; return `<div class="fpfl"><button type="button" class="fph" data-ccfl="${esc(bd.id + "|" + f)}" aria-expanded="${on}"><b class="num">${esc(f)}F</b>${opsThumb(M, bd.id, f, C)}<span class="fpn2 num">${n ? `<em class="ccjn">일 ${n}</em>` : ""} ${on ? "▴" : "▾"}</span></button>${on ? `<div class="fpx">${fpWings(M, bd.id, f).map(w => `${w.name ? `<p class="fpcap">${esc(w.name)}</p>` : ""}${fpGrid(bd.id, f, w, C, true)}`).join("")}</div>` : ""}</div>`; }).join("")}`).join("")}</section>`;
+      const cols = `46px ${blds.map(bd => `minmax(0,${(OPS.PlanGeo && OPS.PlanGeo[bd.name] || { w: 1100 }).w}fr)`).join(" ")}`;
+      return `<section class="card fpw ops cc">${head}<div class="opsscroll"><div class="opsgrid" style="min-width:${Math.round(blds.reduce((a, bd) => a + (OPS.PlanGeo && OPS.PlanGeo[bd.name] || { w: 1100 }).w * 0.42, 46))}px">${order.map(f => `<div class="opsr${has(f) ? "" : " quiet"}" style="grid-template-columns:${cols}"><span class="opsfn num">${esc(f)}F</span>${blds.map(bd => OPS.Layout.floors(M, bd.id).includes(f) ? `<div class="opsc">${fpGeoPlan(bd.id, f, fpWings(M, bd.id, f), C, true) || ""}</div>` : `<div class="opsc"></div>`).join("")}</div>`).join("")}</div></div></section>`;
+    }
+    // 「같이」(PC): 한 층 — 동 · 층 칩(할 일 수), 처음 = 할 일이 가장 많은 층
+    const all = blds.flatMap(bd => OPS.Layout.floors(M, bd.id).map(f => ({ b: bd.id, f, n: jobs(bd.id, f) })));
+    let cur = all.find(x => st.ccFloor && x.b + "|" + x.f === st.ccFloor) || all.slice().sort((x, y) => y.n - x.n || +y.f - +x.f)[0];
+    if (!cur) return `<section class="card">${head}</section>`;
+    const bn = (M.buildings.find(x => x.id === cur.b) || {}).name || "";
+    const chipsB = blds.length > 1 ? `<div class="chips">${blds.map(bd => `<button type="button" data-ccfloor="${esc(bd.id + "|" + (all.filter(x => x.b === bd.id).sort((x, y) => y.n - x.n)[0] || { f: "" }).f)}" aria-pressed="${bd.id === cur.b}">${esc(bd.name)}</button>`).join("")}</div>` : "";
+    const chipsF = `<div class="chips ccfl">${all.filter(x => x.b === cur.b).map(x => `<button type="button" data-ccfloor="${esc(x.b + "|" + x.f)}" aria-pressed="${x.f === cur.f}"><span class="num">${esc(x.f)}F</span>${x.n ? ` <em class="ccjn">${x.n}</em>` : ""}</button>`).join("")}</div>`;
+    const wings = fpWings(M, cur.b, cur.f);
+    return `<section class="card fpw ops cc">${head}${chipsB}${chipsF}<h3 class="cch3">${esc(bn)} <span class="num">${esc(cur.f)}F</span></h3><div class="opsc one">${fpGeoPlan(cur.b, cur.f, wings, C, true) || `<div class="fpwings">${wings.map(w => fpGrid(cur.b, cur.f, w, C, false)).join("")}</div>`}</div></section>`;
+  }
   function boardView() {
-    if (boardM() === DEMO && st.store !== "db") return connCard("현황판");
+    if (boardM() === DEMO && st.store !== "db") return connCard("운영판");
     const M = boardM(), demo = M === DEMO;
     const by = roomTasks(M);
     const q = st.rq.replace(/호$/, "").trim();
@@ -1973,11 +2040,12 @@
     }).join("");
     return `<section class="card">
       <div class="rbar" style="margin-bottom:6px">
-        <h2 style="margin:0">현황판</h2>
-        <div class="seg2" role="group" aria-label="보기 방식"><button type="button" data-bmode="fp" aria-pressed="${mode === "fp"}">배치도</button><button type="button" data-bmode="grid" aria-pressed="${mode === "grid"}">블록</button></div><span class="fpold sub">이전 도면 <button type="button" class="lnk" data-bmode="plan" aria-pressed="${mode === "plan"}">층</button> · <button type="button" class="lnk" data-bmode="stack" aria-pressed="${mode === "stack"}">건물 전체</button></span>
+        <h2 style="margin:0">운영판</h2>
+        ${""/* 2026-12-18 결정 307 = 가: 운영판 객실 그림은 배치도 하나 — [블록] · 이전 도면은 큰 단추에서 빼고 「예전 보기」 작은 줄로만(실제 코드 삭제는 남는 쪽에 기능이 다 있는지 시험한 뒤 마지막 PR) */}<span class="fpold sub">${mode === "fp" ? "" : `<button type="button" class="lnk" data-bmode="fp" aria-pressed="false">← 배치도로</button> · `}예전 보기 <button type="button" class="lnk" data-bmode="grid" aria-pressed="${mode === "grid"}">블록</button> · <button type="button" class="lnk" data-bmode="plan" aria-pressed="${mode === "plan"}">층</button> · <button type="button" class="lnk" data-bmode="stack" aria-pressed="${mode === "stack"}">건물 전체</button></span>
       </div>
       ${!demo ? catStrip(K) : ""}
       ${fset ? `<p class="bfline">「${esc(K.label[st.bf] || "")}」 객실 ${countIn(fset)}실만 보는 중 <button type="button" class="lnk" data-bf="${esc(st.bf)}">전체 보기</button></p>` : ""}
+      ${!demo && (st.bf === "c-in" || (!st.bf && arrNight() && arrYesterday().length)) ? arrCard(K) : ""}
       ${bAway ? `<p class="bfline bawayl">찾는 객실은 ${esc(bAway)}에 있습니다. ${esc(bName(st.rb))} 근무 화면에서는 ${esc(bName(st.rb))}만 보입니다.</p>` : ""}
       <div class="rbar bfil${mode === "fp" ? " fpone" : ""}">
         <input id="rq" type="search" inputmode="numeric" placeholder="호수 검색" value="${esc(st.rq)}" aria-label="호수 검색">
@@ -2213,7 +2281,7 @@
     const roomsZ = `<section class="ctl-z ctl-rooms" aria-label="객실 통합 관리"><h2>객실 <small>누르면 객실 상세</small></h2>${K.hasDay ? "" : `<p class="ctl-empty">예약표가 없어 숙박·청소 상태를 칠하지 않았습니다(판매 제한만 표시).</p>`}<div class="ctl-bs">${blds.map(bld).join("")}</div><div class="ctl-lg">${legend}</div></section>`;
     // ③ 손볼 곳
     const iss = I.slice(0, 5).map(x => `<button type="button" class="ctl-is t${x.tone}" ${x.room ? `data-room="${esc(x.room)}"` : x.task ? `data-open="${esc(x.task)}"` : `data-gotab="board" data-bfset="${esc(x.set)}"`}><b>${esc(x.no)}</b><span><em>${esc(x.t)}</em><small>${esc(x.d || "")}</small></span></button>`).join("");
-    const issZ = `<section class="ctl-z ctl-iss" aria-label="손볼 곳"><h2>손볼 곳 <small>위험 순 · 최대 5</small></h2><button type="button" class="ctl-more ctl-rlink" data-tab="board">객실 전체는 현황판에서</button>${iss || `<p class="ctl-empty">지금 손볼 곳이 없습니다.</p>`}${I.length > 5 ? `<button type="button" class="ctl-more" data-gotab="work">외 ${I.length - 5}건</button>` : ""}</section>`;
+    const issZ = `<section class="ctl-z ctl-iss" aria-label="손볼 곳"><h2>손볼 곳 <small>위험 순 · 최대 5</small></h2><button type="button" class="ctl-more ctl-rlink" data-tab="board">객실 전체는 운영판에서</button>${iss || `<p class="ctl-empty">지금 손볼 곳이 없습니다.</p>`}${I.length > 5 ? `<button type="button" class="ctl-more" data-gotab="work">외 ${I.length - 5}건</button>` : ""}</section>`;
     // 업무 흐름: 객실 정비 단계 + 부서별 업무
     const big = CTL_ORDER.filter(k => k !== "pre" && k !== "ok").sort((a, b) => stage[b] - stage[a])[0];
     const pipe = `<div class="ctl-pipe" role="list">${CTL_ORDER.map((k, i) => `${i ? `<span class="ctl-ar" aria-hidden="true">›</span>` : ""}<div class="ctl-pp cw-${k}${k === big && stage[k] >= 3 ? " jam" : ""}" role="listitem"><b>${stage[k]}</b><span>${esc(CTL_ST[k])}</span>${k === big && stage[k] >= 3 ? `<small>가장 많이 쌓임</small>` : ""}</div>`).join("")}</div>`;
@@ -4566,7 +4634,7 @@
   document.addEventListener("click", async e => {   // [web] 2026-12-04 운영 제외 해제(SYSTEM OWNER)
     const b = e.target.closest("[data-excl-off]"); if (!b) return;
     const id = b.dataset.exclOff, x = exclOf(id); if (!x) return;
-    if (!confirm(`${x.no}호를 운영 제외에서 해제할까요? 현황판 · 청소 목록 · 객실 수에 바로 다시 나옵니다.`)) return;
+    if (!confirm(`${x.no}호를 운영 제외에서 해제할까요? 운영판 · 청소 목록 · 객실 수에 바로 다시 나옵니다.`)) return;
     const say = t => { st.setMsg = t; const m = $("setMsg"); if (m) m.textContent = t; };
     try { await exclSave(id, null); say(`${x.no}호 운영 제외를 해제했습니다.`); render(); }
     catch (err) { say("저장하지 못했습니다: " + eWhy(err)); }
@@ -4741,18 +4809,64 @@
     return L.filter(x => x.urg).concat(L.filter(x => !x.urg));   // 긴급 먼저(같은 묶음 안 순서는 그대로)
   }
   let baseTitle = "";
+  // [web] 2026-12-18 대표 결정 289(Ops 정리 — 설계 docs/업무채팅-웹푸시-설계메모.md 7장): 띠 = "지금 손대야 하고 기한이 지난 것"(긴급)만 빨강, 한 번에 최대 3개(+n 누르면 나머지).
+  //   상태 숫자(퇴실 처리 · 입실 준비)는 진행 막대(예: 퇴실 처리 32/114)로 — 남은 숫자를 빨간 알림으로 보이지 않는다. 긴급 판정은 OB_URGENCY 그대로(결정 279).
+  const OB_MAX = 3;
+  // [web] 2026-12-18 대표 결정 298 = 가: 「중요」 고정(부서장이 채팅 글을 고정)은 이 띠와 한 묶음 — 긴급으로 맨 앞(최근 고정 먼저), 기존 긴급과 합쳐 최대 3개(+n).
+  //   고정 저장 · 볼 사람 · 끝나면 자동 내림은 채팅(0074, 「업무 채팅 B」) 쪽 OPS.ChatPins.list()가 정한다. 없으면(채팅 전) 아무것도 안 함.
+  //   근무 동이 고정된 직원은 다른 동 고정을 숨긴다. 누르면 OPS.ChatPins.open(id)(그 글 · 연결 업무).
+  function chatPins() {
+    const CP = OPS.ChatPins; if (!CP || typeof CP.list !== "function") return [];
+    let A; try { A = CP.list() || []; } catch (e) { return []; }
+    const lk = bScoped();
+    return A.filter(x => x && x.id != null && x.label && (!lk || !x.b || x.b === st.rb))
+      .sort((x, y) => (y.at || 0) - (x.at || 0))
+      .map(x => ({ k: "", id: "pin", pin: String(x.id), label: "중요 · " + String(x.label).slice(0, 24), n: 1, urg: true,
+        title: (x.title ? String(x.title).slice(0, 120) + " — " : "") + (x.by ? x.by + " 님이 고정" : "고정됨") + ". 누르면 그 글로 갑니다." }));
+  }
+  function openProg() {
+    if (st.rdate !== OPS.ymd(Date.now()) || !(st.role === "FO" || OPS.isMgr(st.role))) return [];
+    const K = boardSets(); if (!K) return [];
+    const lk = bScoped(), BM = boardM(), inRb = id => !lk || !BM.rooms[id] || BM.rooms[id].b === st.rb;
+    const cnt = k => K.sets[k] ? [...K.sets[k]].filter(inRb).length : 0, nowMin = new Date().getHours() * 60 + new Date().getMinutes();
+    const P = [];
+    const left = cnt("pre"), outAll = left + cnt("ing") + cnt("ready");
+    if (outAll) P.push({ k: "pre", label: "퇴실 처리", short: "퇴실", done: outAll - left, all: outAll, late: nowMin >= 11 * 60 && left ? `퇴실 시간 지남 ${left}` : "", title: "오늘 퇴실 객실 중 퇴실을 확인한 방 / 전체. 11시가 지나도 남은 방은 막대 끝이 빨갛게 보입니다. 누르면 남은 방만." });
+    // 입실 준비 = 당일 입실(같은 날 퇴실 → 입실) 객실 중 입실 가능이 된 방 / 전체 — 띠의 "입실 준비 안 됨"(o-arrnot)과 같은 방 묶음
+    const same = svcRows().filter(x => x.type === "out" && x.sameDayIn && !(x.s && x.s.ext) && inRb(x.id));
+    if (same.length) { const d = same.filter(x => x.s && x.s.done).length; P.push({ k: "o-arrnot", label: "입실 준비", short: "입실", done: d, all: same.length, late: nowMin >= 15 * 60 && d < same.length ? "15시 지남" : "", title: "당일 입실 객실(같은 날 퇴실 → 입실) 중 입실 가능이 된 방 / 전체(15시까지). 누르면 아직 준비 안 된 방만(12시부터)." }); }
+    // 재실 안내 = 재실 객실 중 안내를 보낸 방 / 보낼 방(청소 완료 · 요청 받음 · 고정 규칙 방 제외 — 표와 같은 기준). 2026-12-18 Ops 지시: 따로 있던 줄(notebar)을 막대로 합침.
+    //   마감(주간 근무 시작) 전 = "n/전체 · 마감까지", 지나서 남으면 막대 빨강 + 띠에 긴급 "재실 안내 안 보냄 n"(결정 15~17 · 16 마감 그대로). 청소·재실 화면에서는 표에 있어 띄우지 않음
+    const N = st.tab === "svc" ? null : noteNow();
+    if (N && !N.nodata && N.need.length + N.sent.length) {
+      const due = OPS.CTX.dayStart || "", late = N.w === "late" && N.need.length;
+      P.push({ k: "", note: 1, label: "재실 안내", short: "재실", done: N.sent.length, all: N.need.length + N.sent.length, need: N.need.length,
+        late: late ? (due ? `마감 ${due} 지남` : "마감 지남") : "", due: !late && due && N.need.length ? `${due}까지` : "", title: "재실 객실 중 손님께 안내를 보낸 방 / 보낼 방. 누르면 안 보낸 방만 표로." });
+    }
+    return P;
+  }
   function paintOpenBar() {
     let bar = $("openbar");
     if (!bar) { const a = $("alert"); if (!a || !a.parentNode) return; bar = document.createElement("div"); bar.id = "openbar"; bar.className = "openbar"; bar.setAttribute("role", "status"); a.parentNode.insertBefore(bar, a.nextSibling); }
-    const L = st.locked || fieldSimple() || fmBandOn() ? [] : openItems(), hot = L.filter(x => x.urg).reduce((a, x) => a + x.n, 0), tot = L.reduce((a, x) => a + x.n, 0);
-    bar.hidden = !L.length;
-    bar.className = "openbar" + (hot ? " hot" : "");
-    bar.innerHTML = L.length ? `<b class="obh">${esc(OPS.deptName(st.role))} 미마감</b>${L[0].urg ? `<span class="obk">긴급</span>` : ""}${L.map((x, i) => `${i && x.urg !== L[i - 1].urg ? `<span class="obsep" aria-hidden="true"></span>` : ""}<button type="button" class="ob ${x.urg ? "hot" : "n"}" data-gotab="${x.tab}" ${x.k ? `data-bfset="${x.k}"` : ""} ${x.asg ? `data-asgnone="1"` : ""} ${x.title ? `title="${esc(x.title)}"` : ""}>${esc(x.label)} <b>${x.n}</b></button>`).join("")}` : "";
+    const off = st.locked || fieldSimple() || fmBandOn(), P = off ? [] : openProg(), inProg = new Set(P.map(x => x.k));
+    // 진행 막대로 옮긴 것: 퇴실 처리(pre)는 띠에서 뺀다. 입실 준비(o-arrnot)는 긴급(빨강)일 때만 띠에 남긴다
+    const L = off ? [] : chatPins().concat(openItems().filter(x => !(inProg.has(x.k) && (x.k === "pre" || !x.urg))));
+    const NP = P.find(x => x.note); if (NP && NP.late) L.push({ k: "", note: 1, label: "재실 안내 안 보냄", n: NP.need, urg: true, title: `재실 안내 마감(${OPS.CTX.dayStart || ""})이 지났는데 아직 안 보낸 방입니다. 누르면 안 보낸 방만 표로.` });
+    const U = L.filter(x => x.urg), N = L.filter(x => !x.urg), more = U.length > OB_MAX && !st.obMore ? U.length - OB_MAX : 0;
+    const hot = U.reduce((a, x) => a + x.n, 0), tot = L.reduce((a, x) => a + x.n, 0);
+    bar.hidden = !L.length && !P.length;
+    bar.className = "openbar" + (hot ? " hot" : "") + (L.length && P.length ? " pgfold" : "") + (st.obProg ? " pgopen" : "");
+    const btn = x => x.pin ? `<button type="button" class="ob hot obpin" data-pinopen="${esc(x.pin)}" title="${esc(x.title)}">${esc(x.label)}</button>` : `<button type="button" class="ob ${x.urg ? "hot" : "n"}" ${x.note ? `data-notego="1"` : `data-gotab="${x.tab}"`} ${x.k ? `data-bfset="${x.k}"` : ""} ${x.asg ? `data-asgnone="1"` : ""} ${x.title ? `title="${esc(x.title)}"` : ""}>${esc(x.label)} <b>${x.n}</b></button>`;
+    const shownU = more ? U.slice(0, OB_MAX) : U;
+    const prog = P.length ? `<div class="obp">${P.map(x => { const pc = Math.round(100 * x.done / x.all);
+      return `<button type="button" class="obpg${x.late ? " late" : ""}" ${x.note ? `data-notego="1"` : `data-gotab="board" data-bfset="${x.k}"`} title="${esc(x.title)}"><span class="obpt"><span class="obl" data-s="${esc(x.short || x.label)}">${esc(x.label)}</span> <b>${x.done}/${x.all}</b>${x.late ? `<em> · ${esc(x.late)}</em>` : x.due ? `<span class="obdue"> · ${esc(x.due)}</span>` : ""}</span><i class="obbar" aria-hidden="true"><u style="width:${pc}%"></u></i></button>`; }).join("")}</div>` : "";
+    bar.innerHTML = (L.length ? `<div class="obr obscroll"><b class="obh">${esc(OPS.deptName(st.role))} 미마감</b>${U.length ? `<span class="obk">지금 손댈 것</span>` : ""}${shownU.map(btn).join("")}${more ? `<button type="button" class="ob more" data-obmore="1" aria-expanded="false" title="긴급 ${U.length}개 중 ${OB_MAX}개만 보입니다">+${more}</button>` : U.length > OB_MAX ? `<button type="button" class="ob more" data-obmore="1" aria-expanded="true">접기</button>` : ""}${N.length && U.length ? `<span class="obsep" aria-hidden="true"></span>` : ""}${N.map(btn).join("")}${NP && !NP.late ? `<button type="button" class="ob n obnote" data-notego="1" title="${esc(NP.title)}">재실 안내 <b>${NP.done}/${NP.all}</b></button>` : ""}${P.some(x => !x.note) ? `<button type="button" class="ob obpgt" data-obprog="1" aria-expanded="${!!st.obProg}">${esc(P.filter(x => !x.note).map(x => (x.short || x.label) + " " + x.done + "/" + x.all).join(" · "))} ${st.obProg ? "▴" : "▾"}</button>` : ""}</div>` : "") + prog;
     if (!baseTitle) baseTitle = document.title;
     document.title = (tot ? `(${tot}) ` : "") + baseTitle;
     st.openSummary = { hot, tot, text: L.slice(0, 3).map(x => x.label + " " + x.n).join(" · ") };
     if (typeof fitHead === "function") fitHead();   // [web] 2026-12-14 v3.76: 띠가 생기고 없어질 때 붙은 높이(--stk) 다시
   }
+  document.addEventListener("ops:chatpins", () => paintOpenBar());   // [web] 2026-12-18 결정 298: 고정이 바뀌면(채팅 쪽이 알림) 띠 다시
   setInterval(() => { const o = st.openSummary; if (o && o.hot && !st.locked && !document.hidden) flash(`${OPS.deptName(st.role)} 미마감 ${o.tot}건 — ${o.text}`); }, 30 * 60000);
   // ---------- [web] 담당(룸메이드): 청소표 담당 칸 + 부서장이 바꾼 것(앱이 우선) ----------
   const splitNames = v => String(v || "").split(/[\/,·&+]|\s{2,}/).map(x => x.trim()).filter(Boolean);
@@ -5575,6 +5689,8 @@
     const prevK = fpSeen.get(id); fpSeen.set(id, S.k);
     const cls = ["fpc", "s-" + S.k, prevK && prevK !== S.k && fpSeenDate === st.rdate ? "chg" : "", st.fpK && st.fpK !== S.k ? "dim" : "", hot ? "hot" : "", need ? "need" : "", C.meHK && isMine(id, C.meHK) ? "mine" : "", C.q && no.startsWith(C.q) ? "hit" : ""].filter(Boolean).join(" ");
     const say = [no + "호", S.w, r.type, flag, ts.length ? "열린 업무 " + ts.length + "건" : ""].filter(Boolean).join(", ");
+    if (C.alive) return `<button type="button" class="fpc ops s-${S.k}${ts.length ? " job live" : " dim"}" style="${pos}" data-room="${esc(id)}" aria-label="${esc(say)}"><span class="fpn">${esc(no)}</span>${ts.length ? `<b class="ccbdg num" aria-hidden="true">${ts.length}</b>` : ""}</button>`;   // 커맨드 센터: 할 일 있는 방만 살아 있음(테두리 + 숫자), 누르면 객실 창(휴대폰도 바로)
+    if (C.ops) return `<button type="button" class="${cls} ops${ts.length ? " job" : ""}" style="${pos}" ${C.phone ? `data-fps="${esc(id)}" aria-haspopup="dialog"` : `data-room="${esc(id)}"`} aria-label="${esc(say)}"><span class="fpn">${esc(no)}</span>${C.typ && r.type ? `<span class="fptyv">${esc(r.type)}</span>` : ""}</button>`;   // 운영판(307 · 314 · 315 = 가): 호수 + 상태 색, [타입 보기]면 호수 + 타입, 업무 · 긴급은 테두리 색(숫자는 누르면)
     return `<button type="button" class="${cls}" style="${pos}" ${C.phone ? `data-fps="${esc(id)}" aria-haspopup="dialog"` : `data-room="${esc(id)}"`} aria-label="${esc(say)}"><span class="fpn">${esc(no)}</span>${ts.length ? `<b class="fpbdg num" aria-hidden="true">${ts.length}</b>` : ""}<span class="fpt"><i class="fpd" aria-hidden="true"></i><span>${esc(S.w || "—")}</span></span>${C.typ ? (r.type ? `<span class="fpnm fptyv">${esc(r.type)}</span>` : "") : nm ? `<span class="fpnm" data-noi18n>${esc(nm)}</span>` : ""}${flag ? `<span class="fpf"><b class="${hot ? "hot" : need ? "need" : ""}">${esc(flag)}</b></span>` : ""}</button>`;
   }
   function fpGrid(b, f, wg, C, rot) {
@@ -5591,7 +5707,7 @@
   }
   // PC 배치도 = 실제 도면 좌표(web/plan-seocho.js PlanGeo) 그대로(2026-12-17 대표 지시 "실제 배치도와 동일하게"): 방 크기 · 위치 · 코어 · 복도를 도면대로.
   //   벽 · 복도 · 코어 = 진한 실선(SVG), 칸 = 그 자리에 놓은 같은 단추(fpCell). 이 층에 없는 라인(예: 2층 B동)은 PlanGrid 층 범위로 뺀다. 도면이 없는 동은 격자(fpGrid)로.
-  function fpGeoPlan(b, f, wings, C) {
+  function fpGeoPlan(b, f, wings, C, ops) {   // ops = 운영판 모든 층(321 = 가): 판 너비 고정 · 바깥 벽 · 아래 안내 줄 없음
     const bn = (C.M.buildings.find(x => x.id === b) || {}).name || "", G = OPS.PlanGeo && OPS.PlanGeo[bn];
     if (!G || !G.rooms) return "";
     const on = k => !wings.length || wings.some(w => w.rooms[k] || (+k >= w.from && +k <= w.to));
@@ -5599,14 +5715,22 @@
     const pc = (v, t) => (v / t * 100).toFixed(3) + "%";
     const pos = g => `position:absolute;left:${pc(g.x, G.w)};top:${pc(g.y, G.h)};width:${pc(g.w, G.w)};height:${pc(g.h, G.h)}`;
     const feats = (G.features || []).filter(x => x.type !== "label" || !/동$/.test(x.label) || wings.some(w => w.name === x.label));
-    const svg = `<svg class="fpwall" viewBox="0 0 ${G.w} ${G.h}" preserveAspectRatio="none" aria-hidden="true">
+    const svg = `<svg class="fpwall" viewBox="0 0 ${G.w} ${G.h}" preserveAspectRatio="none" aria-hidden="true" style="position:absolute;top:0;left:0;width:100%;height:100%">
       ${feats.filter(x => x.type === "corridor").map(x => `<rect class="cor" x="${x.x}" y="${x.y}" width="${x.w}" height="${x.h}"/>`).join("")}
       ${keys.map(k => { const g = G.rooms[k]; return `<rect class="rm" x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}"/>`; }).join("")}
-      ${feats.filter(x => x.type === "core").map(x => `<rect class="core" x="${x.x}" y="${x.y}" width="${x.w}" height="${x.h}"/>`).join("")}</svg>`;
+      ${feats.filter(x => x.type === "core").map(x => `<rect class="core" x="${x.x}" y="${x.y}" width="${x.w}" height="${x.h}"/>`).join("")}${ops ? opsWalls(bn, G, keys, feats) : ""}</svg>`;
     const lab = feats.filter(x => x.label).map(x => `<span class="fpgl ${esc(x.type)}" style="${pos(x)}">${esc(x.label)}</span>`).join("");
     const cor = feats.filter(x => x.type === "corridor" && x.w > x.h).map(x => `<span class="fpgl corridor" style="${pos(x)}">복도</span>`).join("");
-    const minW = 760;   // PC 판 너비(약 1100)에 맞춰 줄여 그림 — 옆으로 밀지 않게. 아주 좁은 창에서만 옆으로 밂
-    return `<div class="fpgeo" style="aspect-ratio:${G.w}/${G.h};min-width:${minW}px">${svg}${cor}${lab}${keys.map(k => { const h = fpCell(b, f, k, pos(G.rooms[k]), C); return G.rooms[k].w * 1100 / G.w < 64 ? h.replace('class="fpc', 'class="fpc nar') : h; }).join("")}</div><p class="fpgeon">도면 = 대표 층 모양(층마다 다른 곳은 대표 층 자료가 오면 맞춤)</p>`;
+    const minW = ops ? 0 : 760;   // PC 판 너비(약 1100)에 맞춰 줄여 그림 — 옆으로 밀지 않게. 아주 좁은 창에서만 옆으로 밂
+    // 2026-12-18 대표 화면(Mac Safari): 칸이 판 밖(화면 전체)으로 쏟아짐 — 칸 위치의 기준(position:relative)을 CSS 파일(ui-a.css .fpgeo)에만 두면
+    //   그 규칙이 안 먹는 경우(옛 CSS가 남은 브라우저 등) 칸이 화면 전체 기준으로 그려진다. 틀이 스스로 서도록 기준(relative) · 높이(너비 비율 padding — aspect-ratio가 없는 옛 Safari도)를 칸과 같은 inline에 둔다(시험 ui-fp-box)
+    return `<div class="fpgeo" style="position:relative;width:100%;min-width:${minW}px"><i aria-hidden="true" style="display:block;padding-top:${(G.h / G.w * 100).toFixed(3)}%"></i>${svg}${cor}${lab}${keys.map(k => { const h = fpCell(b, f, k, pos(G.rooms[k]), C); return !ops && G.rooms[k].w * 1100 / G.w < 64 ? h.replace('class="fpc', 'class="fpc nar') : h; }).join("")}</div>${ops ? "" : `<p class="fpgeon">도면 = 대표 층 모양(층마다 다른 곳은 대표 층 자료가 오면 맞춤)</p>`}`;
+  }
+  // 운영판 바깥 벽(321 = 가): 본관은 A동(01~14) · B동(15~18) 두 덩어리, 그 밖은 한 덩어리. 좌표는 PlanGeo 그대로(plan-seocho.js는 고치지 않음)
+  function opsWalls(bn, G, keys, feats) {
+    const nl = feats.filter(x => x.type !== "label");
+    const grp = bn === "본관" ? [keys.filter(k => +k <= 14).map(k => G.rooms[k]).concat(nl.filter(x => x.x > 200)), keys.filter(k => +k >= 15).map(k => G.rooms[k]).concat(nl.filter(x => x.type === "core" && x.x < 200))] : [keys.map(k => G.rooms[k]).concat(nl)];
+    return grp.filter(L => L.length).map(L => { const a = Math.min(...L.map(g => g.x)) - 5, c = Math.min(...L.map(g => g.y)) - 5, e = Math.max(...L.map(g => g.x + g.w)) + 5, d = Math.max(...L.map(g => g.y + g.h)) + 5; return `<rect class="ow" x="${a}" y="${c}" width="${e - a}" height="${d - c}"/>`; }).join("");
   }
   // 층 고르기: 고른 층이 없으면 확인 필요 · 긴급 · 빨강(퇴실 · 정비 전)이 많은 층
   function fpFloor(M, b, C, store) {
@@ -5663,25 +5787,43 @@
   function fpView(M, by, needIds, hotIds, q, blds) {
     if (fpSeenDate !== st.rdate) { fpSeen.clear(); }
     const C = fpCtx(M, by, needIds, hotIds, q), phone = fpPhone();
+    C.ops = true;   // 운영판(2026-12-18 결정 307 · 321 · 322 = 가): 칸 = 호수 + 상태 색
     setTimeout(() => { fpSeenDate = st.rdate; }, 0);
     st.fpOpen = st.fpOpen || {};
-    if (phone && (!st.pb || !blds.some(x => x.id === st.pb))) st.pb = (blds[0] || {}).id;
-    const cnt = {}; blds.filter(b => !phone || b.id === st.pb).forEach(b => Object.values(M.rooms).filter(r => r.b === b.id).forEach(r => { const k = C.stOf(OPS.Rooms.roomId(b.id, r.no)).k; cnt[k] = (cnt[k] || 0) + 1; }));
-    // 상태 숫자 = 누르면 그 상태 방만 진하게(다시 누르면 전체) — 시안 v3.1 요약 띠
+    const cnt = {}; blds.forEach(b => Object.values(M.rooms).filter(r => r.b === b.id).forEach(r => { const k = C.stOf(OPS.Rooms.roomId(b.id, r.no)).k; cnt[k] = (cnt[k] || 0) + 1; }));
+    const left = b => Object.values(M.rooms).filter(r => r.b === b && ["out", "ing"].includes(C.stOf(OPS.Rooms.roomId(b, r.no)).k)).length;   // 남은 방 = 퇴실 · 정비 전 + 정비 중
     const legend = `<div class="fpsum" role="group" aria-label="상태 — 누르면 그 상태 방만 진하게">${FP_KEYS.map(k => `<button type="button" class="s-${k}" data-fpk="${k}" aria-pressed="${st.fpK === k}" aria-label="${FP_LBL[k]} ${cnt[k] || 0}실"><span class="fpsl"><i></i><span class="fpll">${FP_LBL[k]}</span><span class="fpls">${FP_SHORT[k]}</span></span><b class="num">${cnt[k] || 0}</b></button>`).join("")}</div><div class="fpline">${fpLamp()}${fpTypeOk() && !phone ? `<button type="button" class="fptype" data-fptype aria-pressed="${fpTypeOn()}">타입 보기</button>` : ""}</div>`;
     if (phone) {
-      const b = st.pb, { floors, f: open } = fpFloor(M, b, C, st.fpOpen);
-      const seg = blds.length > 1 ? `<div class="seg2 fpbs" role="group" aria-label="건물">${blds.map(x => `<button type="button" data-pb="${esc(x.id)}" aria-pressed="${x.id === b}">${esc(x.name)}</button>`).join("")}</div>` : "";
-      return `<section class="card fpw"><div class="fptop" id="fpTop"><div class="fptr"><b class="fplt">현황판</b>${seg}</div>${legend}</div><div class="fplist">${floors.map(f => {
-        const on = f === open, wings = on ? fpWings(M, b, f) : [];
-        return `<div class="fpfl"><button type="button" class="fph" data-fpo="${esc(b + "|" + f)}" aria-expanded="${on}"><b class="num">${esc(f)}F</b><span class="fpdots">${fpRoomsOn(M, b, f).map(r => `<i class="s-${C.stOf(OPS.Rooms.roomId(b, r.no)).k}"></i>`).join("")}</span><span class="fpn2 num">${fpRoomsOn(M, b, f).length}실 ${on ? "▴" : "▾"}</span></button>${on ? `<div class="fpx">${wings.map(w => `${w.name ? `<p class="fpcap">${esc(w.name)}</p>` : ""}${fpGrid(b, f, w, C, true)}`).join("")}${fpStray(M, b, f, wings, C)}<p class="sub fpnote">방을 누르면 객실 창(성함 · 투숙 · 업무)</p></div>` : ""}</div>`;
-      }).join("")}</div></section>`;
+      // 322 = 가: 휴대폰 = 보기 전용 축소판 — 층 줄(번호 없는 작은 배치도 + 정비 끝 n/m), 누르면 그 층이 펼쳐짐(펼친 모양 = 결정 262). 판 위에 상태 바꾸는 단추 없음, 방을 누르면 아래 카드 → 객실 창
+      return `<section class="card fpw ops"><div class="fptop" id="fpTop"><div class="fptr"><b class="fplt">운영판</b></div>${legend}</div>${blds.map(bd => {
+        const b = bd.id, floors = OPS.Layout.floors(M, b);
+        if (C.q) { const hit = Object.values(M.rooms).find(r => r.b === b && r.no.startsWith(C.q)); if (hit) st.fpOpen[b] = OPS.Layout.floorOf(hit.no); }
+        const open = st.fpOpen[b] || "";
+        return `<div class="opsbh"><b>${esc(bd.name)}</b><span class="sub num">남은 방 ${left(b)} · 층을 누르면 펼침</span></div><div class="fplist">${floors.map(f => {
+          const on = f === open, rs = fpRoomsOn(M, b, f), done = rs.filter(r => !["out", "ing"].includes(C.stOf(OPS.Rooms.roomId(b, r.no)).k)).length;
+          const wings = on ? fpWings(M, b, f) : [];
+          return `<div class="fpfl"><button type="button" class="fph" data-fpo="${esc(b + "|" + f)}" aria-expanded="${on}" aria-label="${esc(bd.name)} ${esc(f)}층, 정비 끝 ${done}/${rs.length}"><b class="num">${esc(f)}F</b>${opsThumb(M, b, f, C)}<span class="fpn2 num">${done}/${rs.length} ${on ? "▴" : "▾"}</span></button>${on ? `<div class="fpx">${wings.map(w => `${w.name ? `<p class="fpcap">${esc(w.name)}</p>` : ""}${fpGrid(b, f, w, C, true)}`).join("")}${fpStray(M, b, f, wings, C)}<p class="sub fpnote">방을 누르면 객실 창(성함 · 투숙 · 업무)</p></div>` : ""}</div>`;
+        }).join("")}</div>`;
+      }).join("")}</section>`;
     }
-    return `<section class="card fpw">${legend}${blds.map(bd => {
-      const b = bd.id, { floors, f } = fpFloor(M, b, C, st.pFloor), wings = fpWings(M, b, f);
-      return `<section class="fpb"><nav class="fprule" aria-label="${esc(bd.name)} 층">${floors.map(x => `<button type="button" data-fpf="${esc(b + "|" + x)}" aria-pressed="${x === f}"><span class="num">${esc(x)}F</span><span class="fpbar" aria-hidden="true">${fpBar(M, b, x, C)}</span></button>`).join("")}</nav>
-        <div class="fpplan"><h3>${esc(bd.name)} <span class="num">${esc(f)}F</span></h3><div class="fpscroll">${fpGeoPlan(b, f, wings, C) || `<div class="fpwings">${wings.map(w => `<div>${w.name ? `<p class="fpcap">${esc(w.name)}</p>` : ""}${fpGrid(b, f, w, C, false)}</div>`).join("")}</div>`}</div>${fpStray(M, b, f, wings, C)}</div></section>`;
-    }).join("")}</section>`;
+    // 321 = 가: PC = 실제 배치도 그대로 모든 층을 위아래로(층마다 한 줄에 본관 | 신관), 노트북처럼 좁으면 옆으로 밀어 봄
+    const fl = Array.from(new Set(blds.flatMap(bd => OPS.Layout.floors(M, bd.id)))).sort((x, y) => +y - +x);
+    const wOf = bd => { const G = OPS.PlanGeo && OPS.PlanGeo[bd.name]; return G ? G.w : 1100; };
+    const cols = `46px ${blds.map(bd => `minmax(0,${wOf(bd)}fr)`).join(" ")}`, minW = Math.round(blds.reduce((a, bd) => a + wOf(bd) * 0.42, 46));
+    const cell = (bd, f) => { const b = bd.id; if (!OPS.Layout.floors(M, b).includes(f)) return `<div class="opsc"></div>`; const wings = fpWings(M, b, f);
+      return `<div class="opsc">${fpGeoPlan(b, f, wings, C, true) || `<div class="fpwings">${wings.map(w => `<div>${w.name ? `<p class="fpcap">${esc(w.name)}</p>` : ""}${fpGrid(b, f, w, C, false)}</div>`).join("")}</div>`}${fpStray(M, b, f, wings, C)}</div>`; };
+    return `<section class="card fpw ops">${legend}<div class="opsscroll"><div class="opsgrid" style="grid-template-columns:${cols};min-width:${minW}px">
+      <div class="opsr hd" style="grid-template-columns:${cols}"><span></span>${blds.map(bd => `<span><b>${esc(bd.name)}</b> <span class="sub num">남은 방 ${left(bd.id)}</span></span>`).join("")}</div>
+      ${fl.map(f => `<div class="opsr" style="grid-template-columns:${cols}"><span class="opsfn num">${esc(f)}F</span>${blds.map(bd => cell(bd, f)).join("")}</div>`).join("")}
+    </div></div></section>`;
+  }
+  // 휴대폰 층 줄의 작은 배치도(번호 없음): PlanGeo 좌표 그대로 줄여 칸마다 상태 색. 도면이 없는 동은 점 줄
+  function opsThumb(M, b, f, C) {
+    const bn = (M.buildings.find(x => x.id === b) || {}).name || "", G = OPS.PlanGeo && OPS.PlanGeo[bn], wings = fpWings(M, b, f);
+    if (!G || !G.rooms) return `<span class="fpdots" aria-hidden="true">${fpRoomsOn(M, b, f).map(r => `<i class="s-${C.stOf(OPS.Rooms.roomId(b, r.no)).k}"></i>`).join("")}</span>`;
+    const sc = 40 / G.h, on = k => !wings.length || wings.some(w => w.rooms[k] || (+k >= w.from && +k <= w.to));
+    const box = g => `left:${(g.x * sc).toFixed(1)}px;top:${(g.y * sc).toFixed(1)}px;width:${(g.w * sc).toFixed(1)}px;height:${(g.h * sc).toFixed(1)}px`;
+    return `<span class="opsth" aria-hidden="true" style="width:${Math.round(G.w * sc)}px;height:40px">${Object.keys(G.rooms).filter(on).map(k => { const id = OPS.Rooms.roomId(b, f + k); return M.rooms[id] ? `<i class="s-${C.stOf(id).k}" style="${box(G.rooms[k])}"></i>` : `<i class="other" style="${box(G.rooms[k])}"></i>`; }).join("")}</span>`;
   }
   // ---------- 배치도 ----------
   function planView(M, by, needIds, hotIds, q) {
@@ -5875,25 +6017,218 @@
   const ciCan = () => (st.role === "FO" || OPS.isMgr(st.role)) && st.rdate === OPS.ymd(Date.now());
   function ciBox(id, s) {
     if (!ciCan() || !s || !s.stay || s.ask) return "";
-    const ci = ciOf(id), arrive = s.stay === "입실" || s.stay === "퇴실·입실", co = !!((st.svc[id] || {}).co);
+    const ci = ciOf(id), p = roomPhase(id, s), arrive = s.stay === "입실" || s.stay === "퇴실·입실";   // 2026-12-18 결정 284: 판정은 roomPhase 한 곳
     if (ci) return `<div class="cibox ok" role="status"><b>✓ 입실</b> <span data-noi18n>${esc(tAt(ci))}</span> · 판에 "투숙 중"으로 보입니다 <button type="button" class="btn sm" data-cido="0" data-id="${esc(id)}">입실 취소</button></div>`;
-    if (!arrive) return "";
-    if (s.stay === "퇴실·입실" && !co) return `<div class="cibox"><span>오늘 들어올 손님이 있습니다. 나가는 손님의 퇴실 처리가 끝나면 [입실]을 누를 수 있습니다.</span></div>`;
+    if (!arrive || p === "noshow") return "";
+    if (p === "due") return `<div class="cibox"><span>오늘 들어올 손님이 있습니다. 나가는 손님의 퇴실 처리가 끝나면 [입실]을 누를 수 있습니다.</span></div>`;
     return `<div class="cibox"><button type="button" class="btn main" data-cido="1" data-id="${esc(id)}">입실</button><span>입실 대기 — 손님이 오면 [입실]을 누르세요 → 판에 "투숙 중" · 성함이 보입니다.</span></div>`;
   }
-  async function ciDo(id, on) {
+  // [web] 2026-12-18 결정 286 = 가: 06:00 전까지는 어제 날짜의 입실 줄도 [입실] · [노쇼](자정 넘어 도착 · 다음 날 아침 노쇼 처리). 그 뒤 남은 줄은 "확인 필요"로만
+  const ARR_NIGHT_END = 6;
+  const arrYd = () => OPS.Rooms.addDays(OPS.ymd(Date.now()), -1);
+  const arrNight = () => new Date().getHours() < ARR_NIGHT_END;
+  const svcOn = date => date === st.rdate ? st.svc : date === arrYd() && st.rdate === OPS.ymd(Date.now()) ? (st.svcPrev || {}) : null;
+  async function ciDo(id, on, date) {
     if (!ciCan()) return;
-    const S = OPS.Svc, T = st.rdate, a = actor(), cur = st.svc[id] || null, r = boardM().rooms[id];
+    const T = date || st.rdate, M = svcOn(T);
+    if (!M || (T !== st.rdate && !arrNight())) { flash("어제 입실 줄은 06:00 전까지만 처리합니다 — 지금은 객실 창 · 예약표에서 확인하세요."); return; }
+    const S = OPS.Svc, a = actor(), cur = M[id] || null, r = boardM().rooms[id], no = r ? rLabel(r) + "호 " : "";
     try {
       const doc = on ? await S.checkin(T, id, cur, a) : await S.uncheckin(T, id, cur, a);
-      if (doc) st.svc[id] = doc;
-      flash(on ? `✓ ${r ? rLabel(r) + "호 " : ""}입실 — 판에 투숙 중으로 바뀌었습니다.` : `${r ? rLabel(r) + "호 " : ""}입실을 취소했습니다 — 판에 다시 "공실 · 입실 대기"로 보입니다.`);
+      if (doc) M[id] = doc;
+      flash(on ? `✓ ${no}입실 — 판에 투숙 중으로 바뀌었습니다.` : `${no}입실을 취소했습니다 — 판에 다시 "공실 · 입실 대기"로 보입니다.`);
       if (OPS.Guest && OPS.Guest.clear) OPS.Guest.clear();
       if ($("dlg").open && st.openRoomId === id) openRoom(id, true);
       render();
     } catch (e) { flash("입실을 저장하지 못했습니다: " + ((e && e.message) || e)); }
   }
-  document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("button[data-cido]"); if (!b) return; e.preventDefault(); ciDo(b.dataset.id, b.dataset.cido === "1"); });
+  // [web] 2026-12-18 결정 288 = 가(DB 규칙 0073): [노쇼] 1번 + 확인 1번 · [노쇼 취소]로 되돌림. 서버가 손님 정보 노쇼 시각으로 옮겨 적고(연락처 3개월 · 이름 1년 삭제 기준), 감사 기록이 남는다
+  async function nsDo(id, on, date) {
+    if (!ciCan()) return;
+    const T = date || st.rdate, M = svcOn(T);
+    if (!M || (T !== st.rdate && !arrNight())) { flash("어제 입실 줄은 06:00 전까지만 처리합니다 — 지금은 객실 창 · 예약표에서 확인하세요."); return; }
+    const S = OPS.Svc, a = actor(), cur = M[id] || null, r = boardM().rooms[id], no = r ? rLabel(r) + "호 " : "";
+    if (on && !confirm(`${no}노쇼로 처리합니다. 판에 "공실 · 노쇼"로 보이고, 손님 연락처는 3개월 · 성함 · 예약번호는 1년 뒤 자동으로 지워집니다. [노쇼 취소]로 되돌릴 수 있습니다.`)) return;
+    try {
+      const doc = on ? await S.noshow(T, id, cur, a) : await S.unnoshow(T, id, cur, a);
+      if (doc) M[id] = doc;
+      flash(on ? `${no}노쇼 처리 — 판에 "공실 · 노쇼". 다시 팔지는 예약표에서 정합니다.` : `${no}노쇼를 취소했습니다 — 다시 입실 대기입니다.`);
+      if (OPS.Guest && OPS.Guest.clear) OPS.Guest.clear();
+      render();
+    } catch (e) { flash("노쇼를 저장하지 못했습니다: " + ((e && e.message) || e)); }
+  }
+  document.addEventListener("click", e => {
+    const b = e.target.closest && e.target.closest("button[data-cido],button[data-nsdo]"); if (!b) return; e.preventDefault();
+    if (b.dataset.cido != null) ciDo(b.dataset.id, b.dataset.cido === "1", b.dataset.date || "");
+    else nsDo(b.dataset.id, b.dataset.nsdo === "1", b.dataset.date || "");
+  });
+  // ---------- 「오늘 입실」 목록(2026-12-18 대표 결정 284, 설계 docs/금일입실-284-설계메모.md 2 · 4 · 4-1장) ----------
+  //   들어가는 곳: 현황판 [입실 예정] 숫자 → 판을 입실 예정으로 거를 때 판 위에 이 카드(새 메뉴 없음). 프론트 · 관리 · OWNER, 오늘 날짜만(ciCan).
+  //   줄 = 호수 · 성함(장부 볼 사람만 — 0028 · 0050, 공용 PIN은 빈칸) · 박수 · 플랫폼 · 방 준비 · 윙스 대조 표시 · [입실](svc.checkin, 기존 data-cido).
+  //   [노쇼] = 질문 288 = 가(DB 규칙 0073, 서버가 손님 정보 노쇼 시각으로 옮겨 적음). 결제 · 신분증은 윙스에서(OPS에 저장 안 함).
+  //   윙스 대조: 파일을 이 기기 화면 안에서만 읽고(js/settle/sdb.js readWings) settle/db-recon.js compare로 맞춘다. 서버 저장 없음(결정 126 = 가),
+  //   이 탭 sessionStorage에 방마다 맞음/다름 글(날짜 · 박수 · 호수 · 상태 · 플랫폼 — 성함 · 예약번호 없음)과 올린 시각만. 기준 = 예약표(Ops 10기 2026-12-18) → 다르면 "윙스 확인".
+  const AR_WK = "opsArrWings:";
+  // 고칠 곳 문구(한 곳 — Ops 10기 2026-12-18, 대표 답 "윙스는 자동연동 … 객실 배정만 사람이 수기로 / 1. 예약표시트에 배정을한다 > 윙스에 객실 배정 마무리"):
+  //   예약의 존재 · 날짜 · 박수는 윙스가 자동이라 맞을 가능성이 높고, 객실 배정은 예약표가 먼저다. 칸마다 다른 문구, 모르는 칸은 other
+  const ARR_FIX = { wonly: "예약표에 아직 배정 안 됨 — 예약표에 적기", lonly: "윙스에 없는 예약 — 취소 · 오기 확인", date: "예약표 확인", room: "윙스 객실 배정 확인",
+    pre: "윙스 배정 전", other: "다름 — 예약표 · 윙스 중 맞는 쪽 확인" };
+  const ARR_FIELD = { "입실일": "date", "퇴실일": "date", "박수": "date", "호수": "room" };
+  const arrWings = () => { try { const v = JSON.parse(sessionStorage.getItem(AR_WK + st.rdate) || "null"); return v && v.marks ? v : null; } catch (e) { return null; } };
+  const arrAge = ms => { const m = Math.max(0, Math.floor((Date.now() - ms) / 60000)); return m < 1 ? "방금" : m < 60 ? m + "분 전" : Math.floor(m / 60) + "시간 " + (m % 60) + "분 전"; };
+  function arrGuests() {
+    if (!OPS.Guest || !OPS.Guest.recon || OPS.Guest.off()) return null;
+    const G = OPS.Guest.recon(arrYd() < st.rdate ? arrYd() : st.rdate, st.rdate);   // 어제 입실 줄(결정 286)도 같은 한 번에
+    if (!G || G.err) return G;
+    const map = {}; (G.rows || []).forEach(g => { if (g.state === "gone") return; const k = g.room + "|" + g.ci; if (!map[k] || map[k].state === "noshow") map[k] = g; });
+    return Object.assign({ map }, G);
+  }
+  function arrList(K) {
+    const M = boardM(), xs = new Map(); svcRows().forEach(x => xs.set(x.id, x));
+    const bi = b => { const i = M.buildings.findIndex(z => z.id === b); return i < 0 ? 99 : i; };
+    return Array.from(K.sets["c-in"] || []).filter(inRb).map(id => {
+      const s = roomState(id, st.rdate), x = xs.get(id), bs = boardSt(id, s, x), r = M.rooms[id];
+      return { id, r, s, x, bs, p: bs && bs.p, date: st.rdate };
+    }).filter(o => o.r && o.p).sort((a, b) => bi(a.r.b) - bi(b.r.b) || +a.r.no - +b.r.no);
+  }
+  // 어제 입실인데 [입실] · [노쇼]가 없는 방(결정 286 = 가). 오늘 화면에서만. 판정은 roomPhase 규칙과 같게(어제 객실 기록 st.svcPrev)
+  function arrYesterday() {
+    if (st.rdate !== OPS.ymd(Date.now())) return [];
+    const M = boardM(), yd = arrYd(), P = st.svcPrev || {};
+    return Object.keys(M.rooms).filter(inRb).map(id => {
+      const s = roomState(id, yd); if (!s || !(s.stay === "입실" || s.stay === "퇴실·입실") || s.ask) return null;
+      const d = P[id] || {}; if (d.ci || d.ns || (s.stay === "퇴실·입실" && !d.co)) return null;
+      return { id, r: M.rooms[id], s, p: "arrive", date: yd, yd: true };
+    }).filter(o => o && o.r).sort((a, b) => +a.r.no - +b.r.no);
+  }
+  // 윙스 대조 권장 시각(결정 285 = 가): 설정 한 곳(settings.main.wingsAt, 없으면 기본). 지난 시각 뒤 아직 안 올렸으면 목록 위에 안내
+  const ARR_WINGS_AT = ["14:00", "18:00", "22:30"];
+  function arrWingsDue(W) {
+    if (st.rdate !== OPS.ymd(Date.now())) return "";
+    const L = ((st.settings && Array.isArray(st.settings.wingsAt) && st.settings.wingsAt.length ? st.settings.wingsAt : ARR_WINGS_AT)).filter(t => /^\d{2}:\d{2}$/.test(t)).sort();
+    const now = new Date(), hm2 = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+    const last = L.filter(t => t <= hm2).pop(); if (!last) return "";
+    const at = new Date(now); at.setHours(+last.slice(0, 2), +last.slice(3), 0, 0);
+    return W && W.at >= at.getTime() ? "" : last;
+  }
+  const ARR_DONE = new Set(["in", "noshow"]);
+  function arrRow(o, K, G, W) {
+    const g = G && G.map && G.map[o.id + "|" + o.date], nm = g && G.full && OPS.Guest.can() ? g.name || "" : "";
+    const sp = staySpan(o.id, o.date), nights = g && g.nights != null ? +g.nights : sp ? OPS.Stays.dayN(sp.co) - OPS.Stays.dayN(sp.start) : null;
+    const meta = [nights != null ? nights + "박" : "", g && g.platform ? g.platform : ""].filter(Boolean).join(" · ");
+    const defect = !o.yd && K.sets["o-indefect"] && K.sets["o-indefect"].has(o.id);
+    const rd = o.yd ? ["어제 입실", "wait"] : o.p === "due" ? ["퇴실 처리 전", "wait"] : defect ? ["시설 하자", "hot"] : o.bs.ready ? ["입실 가능", "ok"] : ["청소 · 인스펙 중", "wait"];
+    const wm = W && !o.yd && W.marks[o.id], wHtml = !W || o.yd ? "" : wm && wm.ok ? `<span class="arr-w ok" title="윙스와 맞음">✓ 윙스</span>`
+      : wm && wm.pre ? `<span class="arr-w un">${esc(ARR_FIX.pre)}</span>`
+      : wm ? `<span class="arr-w no"><b>⚠ ${esc(wm.fix)}</b>${wm.t ? `<small>${esc(wm.t)}</small>` : ""}</span>` : `<span class="arr-w un">윙스 확인 전</span>`;
+    const doc = (svcOn(o.date) || {})[o.id] || {}, ci = doc.ci, nsd = doc.ns, da = o.yd ? ` data-date="${esc(o.date)}"` : "", ok = !o.yd || arrNight();
+    const act = o.p === "in" ? `<span class="arr-ok">✓ 입실 <span data-noi18n>${esc(tAt(ci))}</span></span><button type="button" class="btn sm" data-cido="0" data-id="${esc(o.id)}"${da}>입실 취소</button>`
+      : o.p === "noshow" ? `<span class="arr-ns">노쇼 <span data-noi18n>${esc(tAt(nsd))}</span></span><button type="button" class="btn sm" data-nsdo="0" data-id="${esc(o.id)}"${da}>노쇼 취소</button>`
+      : o.p === "due" ? `<span class="sub arr-wait">퇴실 처리 뒤 [입실]</span>`
+      : !ok ? `<span class="sub arr-wait">확인 필요 — 객실 창 · 예약표</span>`
+      : `<button type="button" class="btn main" data-cido="1" data-id="${esc(o.id)}"${da} aria-label="${esc(rLabel(o.r))}호 입실">입실</button><button type="button" class="btn sm" data-nsdo="1" data-id="${esc(o.id)}"${da} aria-label="${esc(rLabel(o.r))}호 노쇼">노쇼</button>`;
+    return `<div class="arr-r p-${o.p}" role="listitem">
+      <button type="button" class="arr-no" data-room="${esc(o.id)}" aria-label="${esc(rLabel(o.r))}호 객실 창 열기">${esc(rLabel(o.r))}</button>
+      <span class="arr-nm" data-noi18n>${nm ? esc(nm) : `<span class="sub">${G && G.full === false ? "성함은 개인 계정에서" : "—"}</span>`}</span>
+      <span class="arr-mt">${esc(meta || "—")}</span>
+      <span class="arr-rd t-${rd[1]}">${esc(rd[0])}</span>
+      ${wHtml}
+      <span class="arr-act">${act}</span>
+    </div>`;
+  }
+  // 들어가는 곳: [입실 예정]으로 거를 때 + 06:00 전 어제 입실 처리가 남았으면 거르지 않아도 판 위에(결정 286 — 오늘 입실이 0이어도 닿게). 06:00 뒤 "확인 필요"는 [입실 예정] 카드 안 + 업무방 05:30 자동 글(B 0079)
+  function arrCard(K) {
+    if (!ciCan() || !K) return "";
+    const L = arrList(K), G = arrGuests(), W = arrWings(), Y = arrYesterday(), due = arrWingsDue(W);
+    const todo = L.filter(o => !ARR_DONE.has(o.p)), done = L.filter(o => ARR_DONE.has(o.p));
+    const r = st.resvSync, ok = r && r.last_ok_at ? Date.parse(r.last_ok_at) : 0;
+    const rv = ok ? `예약표 <b>${arrAge(ok)}</b> 반영` : "예약표 반영 시각 모름";
+    const wv = W ? `윙스 <b data-noi18n>${esc(hm(W.at))}</b> 올림(${W.kind === "today" ? "금일입실" : "전체 고객 목록"}) · 다름 <b>${W.diff}</b>${W.unT && W.unT.length ? ` · 배정 안 된 오늘 입실 <b>${W.unT.length}</b>` : ""}` : "윙스 대조 전";
+    const gErr = G && G.err ? `<p class="sub">${esc(G.err)} — 성함 · 박수 없이 객실만 보입니다.</p>` : "";
+    return `<section class="card arrcard" aria-labelledby="arrH">
+      <div class="arrh"><h3 id="arrH">오늘 입실 <b>${L.length}</b>실 · 남음 <b>${todo.length}</b></h3>
+        <label class="btn sm arrup">윙스 파일 올리기<input type="file" id="arrWf" accept=".xlsx,.xls" hidden></label></div>
+      <p class="sub arrsync" role="status">${rv} · ${wv}</p>
+      ${due ? `<div class="arrdue" role="status"><b>윙스 대조 시각입니다(${esc(due)})</b> — 윙스에서 금일입실 보고서를 받아 [윙스 파일 올리기]</div>` : ""}
+      <p class="sub arrhint">손님이 오면 [입실], 오지 않으면 [노쇼] → 판에 바로 반영. 결제 · 신분증은 윙스에서. 윙스 파일 = 금일입실 보고서 · 전체 고객 목록 둘 다 됩니다(파일은 이 화면에서만 읽고 저장하지 않음).</p>
+      ${W && W.unT && W.unT.length ? `<div class="arrun" role="alert"><b>배정 안 된 오늘 입실 ${W.unT.length}건</b> — 윙스에는 있고 예약표에 없음 → ${esc(ARR_FIX.wonly)}<p class="sub" data-noi18n>${esc(W.unT.join(", "))}</p></div>` : ""}
+      ${gErr}
+      ${Y.length ? (arrNight()
+        ? `<div class="arryd"><h4>어제 입실 · 자정 넘어 도착 ${Y.length}실 <span class="sub">06:00까지 [입실] · [노쇼]</span></h4><div class="arrlist" role="list">${Y.map(o => arrRow(o, K, G, W)).join("")}</div></div>`
+        : `<div class="arrun" role="alert"><b>어제 입실 처리 안 된 방 ${Y.length}실 — 확인 필요</b> → 객실 창 · 예약표에서 확인하세요<p class="sub">${Y.map(o => `<button type="button" class="lnk" data-room="${esc(o.id)}">${esc(rLabel(o.r))}</button>`).join(" · ")}</p></div>`) : ""}
+      <div class="arrlist" role="list">${todo.length ? todo.map(o => arrRow(o, K, G, W)).join("") : `<p class="sub">남은 입실이 없습니다.</p>`}</div>
+      ${done.length ? `<details class="arrdone"><summary>처리함 ${done.length}</summary><div class="arrlist" role="list">${done.map(o => arrRow(o, K, G, W)).join("")}</div></details>` : ""}
+      ${W && W.wonlyT && W.wonlyT.length ? `<details class="arrwonly"><summary>윙스에만 있는 다른 날 예약 ${W.wonlyT.length}건 — ${esc(ARR_FIX.wonly)}</summary><p class="sub" data-noi18n>${esc(W.wonlyT.join(", "))}</p></details>` : ""}
+      <div class="arrmiss"><button type="button" class="btn sm" data-arrmiss="1">목록에 없는 손님</button></div>
+    </section>`;
+  }
+  // 윙스 객실번호가 빈 줄(사람이 윙스에 객실 배정을 옮기기 전) — readWings는 이 줄을 버리므로 따로 읽는다. 예약번호 · 입실일 · 퇴실일만(성함 · 금액 · 전화 안 읽음)
+  function arrWingsNoRoom(wb, SDB) {
+    const X = window.XLSX, ws = wb.Sheets[wb.SheetNames[0]], aoa = X.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null });
+    const H = { res: ["예약번호", "Rsvn No"], room: ["객실번호", "Room No"], ci: ["입실일자", "Arr Date"], co: ["퇴실일자", "Dep Date"] };
+    const t = v => (v == null ? "" : String(v)).trim();
+    const iso = v => typeof v === "number" && v > 2e4 && v < 8e4 ? SDB.isoOfSerial(v) : (m => m ? `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}` : null)(t(v).match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})/));
+    for (let i = 0; i < Math.min(aoa.length, 15); i++) {
+      const r = (aoa[i] || []).map(t), c = k => r.findIndex(x => H[k].includes(x));
+      if (c("res") < 0 || c("room") < 0 || c("ci") < 0) continue;
+      const C = { res: c("res"), room: c("room"), ci: c("ci"), co: c("co") };
+      return aoa.slice(i + 1).map(x => x || []).filter(x => t(x[C.res]) && !t(x[C.room]).replace(/\D/g, ""))
+        .map(x => ({ resNo: t(x[C.res]), ci: iso(x[C.ci]), co: iso(x[C.co]) })).filter(w => w.ci && w.co);
+    }
+    return [];
+  }
+  // 윙스 파일 → 오늘 입실 · 오늘 묵는 줄만 대조. 기준 = 예약표(OPS 목록 = 예약표 연동, 결정 239)
+  async function arrWingsLoad(f) {
+    const T = st.rdate, dN = OPS.Stays.dayN, R = window.SettleDbRecon, SDB = OPS.Settle && OPS.Settle.sdb;
+    if (!R || !SDB) { flash("윙스 대조 도구를 불러오지 못했습니다. 화면을 새로 고친 뒤 다시 올려 주십시오."); return; }
+    try {
+      await OPS.Rooms.need("xlsx");
+      const wb = window.XLSX.read(await f.arrayBuffer(), { type: "array" });
+      const rd = SDB.readWings(wb);
+      if (rd.error) { flash(rd.error); return; }
+      const live = (ci, co) => ci === T || (ci < T && co > T);
+      const Wf = rd.rows.filter(w => live(w.ci, w.co)), pre = arrWingsNoRoom(wb, SDB).filter(w => live(w.ci, w.co));   // pre = 윙스 객실번호 빈칸(배정 전)
+      if (!Wf.length && !pre.length) { flash(`윙스 파일에 ${T.slice(5).replace("-", "/")} 입실 · 투숙 예약이 없습니다. 날짜를 확인해 주십시오.`); return; }
+      const kind = Wf.concat(pre).every(w => w.ci === T) ? "today" : "all";
+      const day = (iso, n) => new Date(Date.parse(iso + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+      let lo = Wf.concat(pre).map(w => w.ci).sort()[0]; const min = day(T, -62);
+      if (lo < min) lo = min;
+      const Lr = [];
+      for (let a = lo; a <= T;) { const b0 = day(a, 30), b = b0 < T ? b0 : T; const d = await OPS.Guest.reconNow(a, b); Lr.push(...d.rows); a = day(b, 1); }   // 서버는 한 번에 62일 · 5000줄 → 31일씩
+      const Lf = Lr.filter(g => g.state !== "gone" && live(g.ci, g.out));
+      const res = R.compare(Wf, Lf);
+      const k4 = v => String(v || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(-4);
+      const preHit = l => pre.find(w => w.ci === l.ci && k4(w.resNo) && k4(w.resNo) === (l.resLast4 || k4(l.resKey)));
+      const marks = {}, bad = new Set(), unT = [];
+      const put = (id, fix, t) => { const m = marks[id]; marks[id] = m && m.fix ? { fix: m.fix === fix ? fix : ARR_FIX.other, t: [m.t, t].filter(Boolean).join(" / ") } : { fix, t }; };
+      res.probs.forEach(p => {
+        if (p.li < 0) { if (p.ci === T) unT.push(p.room); return; }   // 윙스에만(예약표에 아직 배정 안 됨)
+        const l = Lf[p.li]; bad.add(p.li);
+        if (p.wi < 0) { if (preHit(l)) { marks[l.room] = { pre: 1 }; return; } put(l.room, ARR_FIX.lonly, ""); return; }
+        p.lines.forEach(x => put(l.room, ARR_FIX[ARR_FIELD[x.f]] || ARR_FIX.other, `${x.f} 예약표 ${x.s} · 윙스 ${x.w}`));
+      });
+      Lf.forEach((g, i) => {
+        if (bad.has(i) || marks[g.room]) return;
+        if (res.from && g.ci >= res.from && g.ci <= res.to) { if (g.state !== "noshow") marks[g.room] = { ok: 1 }; }   // 짝 맞고 다른 칸 없음
+        else if (preHit(g)) marks[g.room] = { pre: 1 };   // 윙스 파일 입실일 범위 밖이지만 객실 배정 전 줄로 있음
+      });
+      // 객실 배정 전 윙스 줄이 예약표에도 없으면 = 배정 안 된 오늘 입실(호수 모름 → 예약번호 뒤 4자리로만 보임)
+      pre.filter(w => w.ci === T && !Lf.some(l => l.ci === w.ci && k4(w.resNo) && (l.resLast4 || k4(l.resKey)) === k4(w.resNo))).forEach(w => unT.push("호수 없음 · 예약번호 …" + k4(w.resNo)));
+      const wonlyT = res.probs.filter(p => p.li < 0 && p.ci !== T).map(p => p.room + " " + R.md(p.ci));
+      const W = { at: Date.now(), kind, n: Wf.length + pre.length, diff: Object.values(marks).filter(m => m.fix).length, unT, wonlyT, marks };
+      try { sessionStorage.setItem(AR_WK + T, JSON.stringify(W)); } catch (e) {}
+      if (OPS.Audit) OPS.Audit.note("wings_check", { kind: "arrivals-" + kind, rows: W.n, n: W.diff + unT.length });
+      flash(`윙스 대조 끝 — ${unT.length ? `배정 안 된 오늘 입실 ${unT.length}건 · ` : ""}다름 ${W.diff}건${W.diff || unT.length ? " → ⚠ 줄의 문구대로 확인하세요" : " · 모두 맞습니다"}`);
+      render();
+    } catch (e) { flash("윙스 파일을 읽지 못했습니다: " + ((e && e.message) || e)); }
+  }
+  document.addEventListener("change", e => { const t = e.target; if (t && t.id === "arrWf" && t.files && t.files[0]) { const f = t.files[0]; t.value = ""; arrWingsLoad(f); } });
+  // [목록에 없는 손님](Ops 10기 2026-12-18, 결정 239): OPS에 직접 넣지 않는다 — 예약표에 먼저. 하루에 몇 번 빠졌는지 세려고 건수만 감사 기록
+  document.addEventListener("click", e => {
+    const b = e.target.closest && e.target.closest("button[data-arrmiss]"); if (!b) return; e.preventDefault();
+    if (OPS.Audit) OPS.Audit.note("arrival_missing", { kind: "arrivals", n: 1 });
+    flash("목록에 없는 손님 — 예약표에 먼저 적으세요 → 10분 안에 OPS 「오늘 입실」에 나옵니다. 그다음 [입실]을 누르세요.");
+  });
   function guestBox(id) {
     if (!OPS.Guest || !OPS.Guest.can()) return stayOnlyBox(id);
     const x = OPS.Guest.peek(id, st.rdate);
@@ -5921,7 +6256,8 @@
     return `<div class="gsbox" id="gBox">${head}${gStaleLine()}${dupLine}${mvLine}
       ${dupLine ? `<div class="gl gdup"><span class="gk">예약자</span><b>${GUEST_DUP}</b></div>` : `<div class="gl"><span class="gk">예약자</span><b data-noi18n>${esc(r.name || "—")}</b></div>
       <div class="gl"><span class="gk">예약번호</span><span data-noi18n>${esc(r.resNo || "—")}</span></div>
-      <div class="gl"><span class="gk">연락처</span><span class="gv">${ph.length ? ph.map(z => gPhone(z[0], z[1])).join("") : `<span class="w" style="display:inline">${r.checkedOut ? "퇴실 처리 뒤 기한이 지나 지웠거나 " : ""}없음</span>`}</span></div>`}
+      <div class="gl"><span class="gk">연락처</span><span class="gv">${ph.length ? ph.map(z => gPhone(z[0], z[1])).join("") : `<span class="w" style="display:inline">${r.checkedOut ? "퇴실 처리 뒤 기한이 지나 지웠거나 " : ""}없음</span>`}</span></div>${r.msgId ? `
+      <div class="gl gmsg"><span class="gk">메신저</span><span class="gv" data-noi18n>${esc(r.msgKind || "")} · ${esc(r.msgId)}</span></div>` : ""}`}
       ${sr}
       <button type="button" class="btn sm" data-gedit="${esc(id)}">고치기</button>${invBtn(id, sp)}</div>`;
   }
@@ -6351,7 +6687,7 @@
     const M = st.master, blds = M && M.buildings ? M.buildings : [], E = st.excl || {};
     const list = Object.keys(E).sort((a, b) => String(E[a].b).localeCompare(String(E[b].b)) || (+E[a].no - +E[b].no));
     return `<section class="card" id="exclCard"><h2>운영 제외 객실 <span class="c">${list.length}실</span></h2>
-      <p class="sub">우리가 운영하지 않게 된 객실을 등록하면 현황판 · 청소 목록 · 배치도 · 객실 수에서 빠집니다. 예약표를 다시 올려도 유지됩니다. 지난 기록과 매출은 그대로 두고, 해제하면 바로 돌아옵니다.</p>
+      <p class="sub">우리가 운영하지 않게 된 객실을 등록하면 운영판 · 청소 목록 · 객실 수에서 빠집니다. 예약표를 다시 올려도 유지됩니다. 지난 기록과 매출은 그대로 두고, 해제하면 바로 돌아옵니다.</p>
       ${list.length ? `<ul class="excll">${list.map(id => { const x = E[id]; return `<li><b>${esc((multiB() ? bName(x.b) + " " : "") + x.no)}호</b> <span class="sub" style="margin:0">${esc(x.why || "사유 없음")} · ${esc(hm(x.at || 0))} ${esc(x.by || "")}</span> <button type="button" class="btn sm" data-excl-off="${esc(id)}">해제</button></li>`; }).join("")}</ul>` : ""}
       <form id="exclForm" class="new">
         <div class="row2">${blds.length > 1 ? `<label class="f">동<select id="exB">${blds.map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join("")}</select></label>` : ""}
@@ -6500,7 +6836,7 @@
     const t = OPS.ymd(Date.now()); if (st.dutyDay === t) return; st.dutyDay = t;
     dutyOff.forEach(f => { try { f(); } catch (e) {} }); st.dutyBy = {};
     const y = OPS.ymd(Date.now() - 864e5);
-    dutyOff = [y, t].map(d => Store.watchWhere(COL_DUTY, "date", d, list => { st.dutyBy[d] = list; soon(); }, () => {}));
+    dutyOff = [y, t].map(d => Store.watchWhere(COL_DUTY, "date", d, list => { st.dutyBy[d] = OPS.liveDocs(list); soon(); }, () => {}));
   }
   setInterval(() => { if (st.store) dutyWatch(); }, 60000);
   function dutyCounts() {
@@ -6683,7 +7019,7 @@
   // ---------- [web] 운영 기록: 몇 명이 근무했을 때 정비가 몇 시에 얼마나 끝났는지 + 고객 요청 처리 시간 ----------
   // 지난 날짜의 청소 기록·근무 기록은 그날 것만 한 번 받아 둔다(전체를 받지 않는다)
   function loadDay(col, date) {
-    return new Promise(res => { let off = null, done = false; const fin = list => { if (done) return; done = true; res(list || []); setTimeout(() => { try { off && off(); } catch (e) {} }, 0); };
+    return new Promise(res => { let off = null, done = false; const fin = list => { if (done) return; done = true; res(OPS.liveDocs(list || [])); setTimeout(() => { try { off && off(); } catch (e) {} }, 0); };
       off = Store.watchWhere(col, "date", date, fin, () => fin([])); setTimeout(() => fin([]), 15000); });
   }
   const median = a => { if (!a.length) return null; const b = a.slice().sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : Math.round((b[m - 1] + b[m]) / 2); };
@@ -6729,9 +7065,9 @@
   function loadDayStrict(col, date, label) {
     const why = e => new Error(`${label}을 불러오지 못했습니다(${(e && e.message) || e})`);
     const timeout = new Promise((r, rej) => setTimeout(() => rej(new Error(`${label}을 ${SNAP_WAIT / 1000}초 안에 다 받지 못했습니다`)), SNAP_WAIT));
-    if (Store.listWhere) return Promise.race([Store.listWhere(col, "date", date).catch(e => { throw why(e); }), timeout]);
+    if (Store.listWhere) return Promise.race([Store.listWhere(col, "date", date).then(OPS.liveDocs).catch(e => { throw why(e); }), timeout]);
     return Promise.race([timeout, new Promise((res, rej) => { let off = null, done = false; const end = (f, v) => { if (done) return; done = true; f(v); setTimeout(() => { try { off && off(); } catch (e) {} }, 0); };
-      off = Store.watchWhere(col, "date", date, list => end(res, list), e => end(rej, why(e))); setTimeout(() => end(rej, new Error("시간 초과")), SNAP_WAIT); })]);
+      off = Store.watchWhere(col, "date", date, list => end(res, OPS.liveDocs(list)), e => end(rej, why(e))); setTimeout(() => end(rej, new Error("시간 초과")), SNAP_WAIT); })]);
   }
   async function snapBuild(date, kind) {
     const [svc, duty] = await Promise.all([loadDayStrict(COL.roomSvc, date, "청소 기록"), loadDayStrict(COL_DUTY, date, "근무 기록")]);
@@ -6900,8 +7236,7 @@
     if (st.locked || fieldSimple() || !st.store || st.tab === "svc") return "";
     const N = noteNow(); if (!N) return "";
     if (N.nodata) return `<div class="notebar" role="status"><span>재실 안내: 오늘 객실 상태(예약표)가 아직 없어 보낼 방을 알 수 없습니다.</span><button type="button" class="btn sm" data-tab="svc">청소·재실</button></div>`;
-    if (!N.need.length) return "";
-    return `<div class="notebar ${N.w === "late" ? "late" : ""}" role="${N.w === "late" ? "alert" : "status"}"><span>재실 안내 안 보낸 방 <b>${N.need.length}</b>실${noteDue(N.w)}</span><button type="button" class="btn sm main" data-notego="1">보내기</button></div>`;
+    return "";   // 2026-12-18 Ops 지시: 안 보낸 방 줄은 미마감 띠의 진행 막대 "재실 안내 n/전체"(마감 지나면 띠에 긴급)로 합침
   }
   // [web] 2026-12-12 「재실 안내」는 「청소 · 재실」 표 안으로(대표 지시 12/11 09:31 UTC). 전 카드의 기능: 안 보낸 수 · 마감 · 수단 · 방마다 [보냄] · 번호 · 보낸 방 [취소] · 보내지 않아도 되는 방
   //   noteTbl = 오늘 · 프론트 · 관리일 때 그 동 줄을 셋으로 나눔(noteParts 그대로). 다른 날 · 키핑 · 시설 = null(칸 없음)
@@ -7000,6 +7335,12 @@
       if (r === "FO") {   // [web] 2026-12-07 재실 안내 발송: 안 보낸 방은 프론트의 남은 일 — 호수와 함께 인수인계에 남는다(noteNow가 근무 동만 센다)
         const N = noteNow();
         if (N && N.need.length) mine.push({ label: "재실 안내 안 보낸 방", n: N.need.length, tab: "svc", note: "", nos: N.need.slice(0, 400).map(noteNo) });
+        // [web] 2026-12-18 결정 284(설계 메모 4-2): 오늘 입실인데 [입실](노쇼 칸이 생기면 [노쇼]도) 안 된 방 — 다음 근무가 받아 확인. DB 변경 없음(판정 = roomPhase)
+        //   "따로 보는 것"에 둔다: 손님이 아직 안 온 것은 내가 못 한 일이 아니라 이유를 묻지 않는다(ERR-037 내 몫 기준). 18시 전 근무 끝에는 넣지 않는다(오후 입실 전이라 당연히 남음)
+        if (M && M !== DEMO && M.rooms && st.rdate === OPS.ymd(Date.now()) && new Date().getHours() >= 18) {
+          const arr = Object.keys(M.rooms).filter(id => inB(M.rooms[id].b) && roomPhase(id, roomState(id, st.rdate)) === "arrive").map(id => ({ id, r: M.rooms[id] }));
+          if (arr.length) other.push({ label: "입실 처리 안 된 방", n: arr.length, tab: "board", note: "오늘 입실 손님 — 왔으면 [입실], 안 왔으면 다음 근무가 확인", nos: arr.slice(0, 400).map(noteNo) });
+        }
       }
       if (sc) add(other, "다른 동 객실", (r === "FO" ? R.outPre : hk).filter(x => !inB(rb(x))).length, "svc");
     }
@@ -7276,7 +7617,7 @@
   const btnLabel = b => (b.textContent || b.value || "").trim().replace(/\s+/g, " ").slice(0, 26);
   // ERR-050 다시 보내기: 화면이 다시 그려져 단추가 바뀌어도 같은 단추를 찾을 수 있게, 누를 때 그 단추의 id · data-* 값을 적어 둔다
   const btnSel = b => { try { const a = Array.from(b.attributes).filter(x => x.name === "id" || x.name.indexOf("data-") === 0); if (a.length) return b.tagName.toLowerCase() + a.map(x => `[${x.name}="${CSS.escape(x.value)}"]`).join(""); const f = b.closest("form[id]"); return f ? "#" + CSS.escape(f.id) + " " + b.tagName.toLowerCase() : ""; /* id · data-*가 없는 보내기 단추는 그 입력 묶음(form) 안에서 같은 글자의 단추 */ } catch (e) { return ""; } };
-  const NAV_BTN = "[data-tab],[data-gotab],[data-rdate],[data-filter],[data-bf],[data-svcb],[data-rb],[data-ctlrb],[data-nqall],[data-laneall],[data-hf],[data-ak],[data-ap],[data-apd],[data-as],[data-ac],[data-ad],[data-ld],[data-amore],[data-agp],[data-gpg],[data-gq],[data-bmode],[data-pb],[data-pf],[data-fpf],[data-fpo],[data-fps],[data-fpk],[data-zoom],[data-ctl],[data-room],[data-open],[data-guide],[data-ologn],[data-ologsel],[data-workb],[data-find],[data-findrec],#dropMsgX,.x,.x2,.wddb,#menuBtn,#whoBtn";
+  const NAV_BTN = "[data-tab],[data-gotab],[data-rdate],[data-filter],[data-bf],[data-svcb],[data-rb],[data-ctlrb],[data-nqall],[data-laneall],[data-hf],[data-ak],[data-ap],[data-apd],[data-as],[data-ac],[data-ad],[data-ld],[data-amore],[data-agp],[data-gpg],[data-gq],[data-bmode],[data-pb],[data-pf],[data-fpf],[data-fpo],[data-ccmode],[data-ccfloor],[data-ccfl],[data-fps],[data-fpk],[data-zoom],[data-ctl],[data-room],[data-open],[data-guide],[data-ologn],[data-ologsel],[data-workb],[data-find],[data-findrec],#dropMsgX,.x,.x2,.wddb,#menuBtn,#whoBtn";
   document.addEventListener("click", e => {
     const b = e.target.closest && e.target.closest("button, input[type=submit]");
     if (!b || b.disabled || b.closest("header, .side, #lock, .wpop, .opstoast") || b.matches(NAV_BTN)) return;
@@ -8626,7 +8967,7 @@
     const h = kind === "eta" ? `${X}<h3>📅 예정일</h3>${ttl}<p class="sub">${t.status === "보류" ? "바뀐 예정일을 고르면 저장됩니다." : "언제 다시 할 수 있는지 고르면 저장됩니다."}</p>${etaBtns}`
       : kind === "done" ? `${X}<h3>✔ 완료 보고</h3>${ttl}<p class="sub">어떻게 했는지 고르면 저장됩니다.</p>${phDoneN(id) < PHW_MAX ? phPickHtml("fs", "↓ 그림을 누르면 사진과 함께 완료 보고합니다") : ""}${grid(FM_DONE, "done")}${memo}`
       : kind === "hold" ? `${X}<h3>⛔ 조치 불가</h3>${ttl}<p class="sub">오늘 못 하는 이유를 고르면 저장됩니다.</p>${grid(FM_HOLD, "hold")}${memo}`
-      : kind === "ooo" && r ? `${X}<h3>${ooo ? "✔ 판매 중지 풀기" : "🚫 방 못 씀"}</h3>${ttl}<p class="sub">${ooo ? "이 객실을 다시 팔 수 있게 합니다." : "이 객실을 판매 중지로 바꿉니다. 프론트 현황판에 바로 보입니다."}</p><div class="fsgrid one">${ooo ? one("off", "✔", "판매 중지 풀기") : one("on", "🚫", "판매 중지")}</div>`
+      : kind === "ooo" && r ? `${X}<h3>${ooo ? "✔ 판매 중지 풀기" : "🚫 방 못 씀"}</h3>${ttl}<p class="sub">${ooo ? "이 객실을 다시 팔 수 있게 합니다." : "이 객실을 판매 중지로 바꿉니다. 프론트 운영판에 바로 보입니다."}</p><div class="fsgrid one">${ooo ? one("off", "✔", "판매 중지 풀기") : one("on", "🚫", "판매 중지")}</div>`
       : kind === "oooask" && r ? `${X}<h3>🚫 판매 중지 중</h3>${ttl}<p class="sub">이 객실은 판매 중지 중입니다. 수리가 끝났으면 풀어 주세요.</p><div class="fsgrid two">${one("off", "✔", "판매 중지 풀기")}<button type="button" data-fmpick="close"><i>⏳</i><span>그대로 두기</span></button></div>` : "";
     if (!h) return;
     $("dlgBody").innerHTML = h; st.openId = null; st.openRoomId = null; phClear();
@@ -8730,11 +9071,16 @@
     const keepD = keepInputs();
     // 현황판이 바탕화면. 다른 화면은 위에 "현황판" 돌아가기 줄을 붙인다
     const tabName = (TABS.find(t => t.id === st.tab) || {}).name || "";
-    const viewSw = (st.tab === "board" || st.tab === "ctl") && canCtl() ? `<div class="viewsw" role="group" aria-label="현황판 보기"><button type="button" data-tab="board" aria-pressed="${st.tab === "board"}">객실 판</button><button type="button" data-tab="ctl" aria-pressed="${st.tab === "ctl"}">운영 요약</button></div>` : "";
-    const back = st.tab === "board" || st.tab === "ctl" ? viewSw : `<div class="backbar"><button type="button" class="home" data-tab="board"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>현황판</button><h1>${esc(tabName)}</h1></div>`;
+    // 운영판 보기 전환(308 = 가): [배치도 | 청소표 | 운영 요약] — 볼 수 있는 것만, 둘 이상일 때
+    const opsV = [["board", "배치도"], ["svc", "청소표"], ["ctl", "운영 요약"]].filter(([id]) => id === "ctl" ? canCtl() : TABS.some(t => t.id === id && tabOk(t)));
+    const inOps = st.tab === "board" || st.tab === "ctl" || st.tab === "svc";
+    const viewSw = inOps && opsV.length > 1 ? `<div class="viewsw" role="group" aria-label="운영판 보기">${opsV.map(([id, nm]) => `<button type="button" data-tab="${id}" aria-pressed="${st.tab === id}">${nm}</button>`).join("")}</div>` : "";
+    const back = inOps && viewSw ? (st.tab === "svc" ? "" : viewSw) : st.tab === "board" || st.tab === "ctl" ? "" : `<div class="backbar"><button type="button" class="home" data-tab="board"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>운영판</button><h1>${esc(tabName)}</h1></div>`;
     const anc = anchorCapture();
     const bGate = !fsOn && bNeedPick() && st.tab !== "settings" && st.tab !== "shift";   // 2026-12-07 키핑: 근무 동 고르기 전에는 목록 대신 안내
-    $("view").innerHTML = fsOn ? fsView() : dropMsgHtml() + resvTop() + back + (bGate ? bGateView() : (st.tab === "svc" ? asgEntry() : "") + incomingBar() + (st.tab === "svc" && st.asgBoard && asgUi() ? "" : deptTop()) + barSum([dutyBar(), hvBar(), noteBar(), lostBar(), lgOwnerBar()])) + (bGate ? "" : st.tab === "ctl" ? ctlView() : st.tab === "dash" ? dashView() : st.tab === "naudit" ? naView() : st.tab === "nlog" ? nlView() : st.tab === "board" ? boardView() : st.tab === "svc" ? svcView() : st.tab === "desk" ? deskView() : st.tab === "work" ? hubView() : st.tab === "tpl" ? tplView() : st.tab === "log" ? logView() : st.tab === "rooms" ? archView() : st.tab === "settings" ? settingsView() : st.tab === "shift" ? shiftView() : laterView(st.tab));
+    const cc = !fsOn && st.tab === "center" && chatOn();
+    ccPaint(cc, bGate);
+    $("view").innerHTML = cc ? (bGate ? "" : centerMap()) : fsOn ? fsView() : dropMsgHtml() + resvTop() + back + (bGate ? bGateView() : (st.tab === "svc" ? asgEntry() + (inOps && viewSw ? viewSw : "") : "") + incomingBar() + (st.tab === "svc" && st.asgBoard && asgUi() ? "" : deptTop()) + barSum([dutyBar(), hvBar(), noteBar(), lostBar(), lgOwnerBar()])) + (bGate ? "" : st.tab === "ctl" ? ctlView() : st.tab === "dash" ? dashView() : st.tab === "naudit" ? naView() : st.tab === "nlog" ? nlView() : st.tab === "board" ? boardView() : st.tab === "svc" ? svcView() : st.tab === "desk" ? deskView() : st.tab === "work" ? hubView() : st.tab === "tpl" ? tplView() : st.tab === "log" ? logView() : st.tab === "rooms" ? archView() : st.tab === "settings" ? settingsView() : st.tab === "shift" ? shiftView() : laterView(st.tab));
     // [web] 2026-12-17 흐름 명확화 1: "이 화면 · 지금 할 일" 줄은 작업대 맨 위(제목 줄 바로 아래, 띠들보다 위)로 — 띠는 hubView보다 먼저 그려지므로 그린 뒤 옮긴다
     if (!fsOn && st.tab === "work") { const nl = $("view").querySelector(".hub .nowl"), bb = $("view").querySelector(".backbar"); if (nl) { if (bb) bb.after(nl); else $("view").prepend(nl); } }
     // [web] 2026-12-14 UHC 디자인 기준 v1 적용 2번(결정 246 = 가 "분류 칩 → 맨 위 요약 카드"): 현황판의 분류(.cats)를 화면 맨 위(보기 전환 바로 아래)로 옮겨 요약 카드로 보인다.
@@ -8833,7 +9179,7 @@
 
   // ---------- [web] 처음 쓰는 분: 부서별 3장 안내 + 용어집. 이 기기에서 그 부서로 처음 들어올 때 한 번 뜬다 ----------
   const GUIDE = {
-    FO: [["현황판에서 오늘 보기", "위 분류(퇴실·입실 예정·공실·청소 중…)를 누르면 그 객실만 봅니다. 객실 칸을 누르면 퇴실 완료·업무 등록을 바로 합니다."],
+    FO: [["운영판에서 오늘 보기", "위 분류(퇴실·입실 예정·공실·청소 중…)를 누르면 그 객실만 봅니다. 객실 칸을 누르면 퇴실 완료·업무 등록을 바로 합니다."],
       ["재실 요청은 청소·재실에서", "청소표 메모에 시간이 있으면 자동으로 들어옵니다. 나머지는 \"여러 실 한꺼번에 입력\"으로 같은 시간대를 한 번에 저장하고, 호수 검색으로 바로 찾습니다."],
       ["위 \"미마감\" 줄을 0으로", "VIP·답할 것·입실 준비 안 됨처럼 우리 부서가 아직 안 끝낸 것이 계속 보입니다. 누르면 그 객실로 갑니다."]],
     HK: [["내 이름 고르기", "청소·재실 첫 줄에서 내 이름을 고르면 청소표 담당 칸에 적힌 내 방만 보입니다."],
@@ -8842,7 +9188,7 @@
     FM: [["작업대가 첫 화면", "시설로 온 업무가 긴급·오래된 순으로 있습니다. 시작 → 완료 보고를 누르면 보낸 부서가 확인합니다."],
       ["오늘 입실 객실 먼저", "위 미마감 줄의 \"오늘 입실 객실 하자\"가 가장 급합니다. 손님이 들어오기 전에 끝내야 합니다."],
       ["못 끝내면 이유 남기기", "부품 대기 등은 [조치 불가]로 두고 이유를 고릅니다. 다음 근무자가 이어 받습니다."]],
-    MG: [["현황판·통계", "분류 숫자와 미마감 줄로 전체를 봅니다. 통계는 메뉴에 있습니다."],
+    MG: [["운영판·통계", "분류 숫자와 미마감 줄로 전체를 봅니다. 통계는 메뉴에 있습니다."],
       ["담당별 진행", "청소·재실 위 카드에서 누가 몇 실 남았는지, 밀린 사람이 누구인지 봅니다. 담당 바꾸기도 여기서 합니다."],
       ["인수인계", "근무를 마칠 때 근무 끝을 누르면 남은 내 일과 메모가 다음 근무자에게 인수인계됩니다. 받았는지는 인수인계 기록에서 봅니다."]]
   };
@@ -9157,6 +9503,9 @@
     if (tb) { st.tab = tb.dataset.tab; st.bf = ""; render(); toTop(); return; }
     const cj = e.target.closest("[data-ctljump]");   // [web] 2026-12-07 운영 요약 큰 숫자 → 같은 화면의 손볼 곳 · 객실 칸으로
     if (cj) { const z = document.querySelector(".ctl-" + cj.dataset.ctljump); if (z) z.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth", block: "start" }); return; }
+    if (e.target.closest("[data-obprog]")) { st.obProg = !st.obProg; paintOpenBar(); return; }   // [web] 2026-12-18 휴대폰: 긴급 칩이 있을 때 진행 막대 줄은 눌러서 펼침(띠 높이 60px)
+    { const pe = e.target.closest("[data-pinopen]"); if (pe) { const CP = OPS.ChatPins; if (CP && typeof CP.open === "function") CP.open(pe.dataset.pinopen); return; } }   // [web] 2026-12-18 결정 298 「중요」 고정 → 그 채팅 글
+    if (e.target.closest("[data-obmore]")) { st.obMore = !st.obMore; paintOpenBar(); return; }   // [web] 2026-12-18 띠 긴급 최대 3개 · +n 펼치기
     const gt = e.target.closest("[data-gotab]");
     if (gt) { st.tab = gt.dataset.gotab; st.bf = gt.dataset.bfset || ""; render(); toTop(); return; }
     const bfb = e.target.closest("[data-bf]");
@@ -9234,6 +9583,9 @@
     if (e.target.closest("[data-fptype]")) { mem.set("fptype", fpTypeOn() ? "" : "1"); render(); return; }
     const fpf = e.target.closest("[data-fpf]");
     if (fpf) { const [b, f] = fpf.dataset.fpf.split("|"); st.pFloor[b] = f; render(); return; }
+    const ccm = e.target.closest("[data-ccmode]"); if (ccm) { mem.set("ccmode", ccm.dataset.ccmode); render(); return; }   // 커맨드 센터 보기
+    const ccf = e.target.closest("[data-ccfloor]"); if (ccf) { st.ccFloor = ccf.dataset.ccfloor; render(); return; }
+    const ccl = e.target.closest("[data-ccfl]"); if (ccl) { st.ccOpen = st.ccOpen === ccl.dataset.ccfl ? "" : ccl.dataset.ccfl; render(); return; }
     const fpo = e.target.closest("[data-fpo]");
     if (fpo) { const [b, f] = fpo.dataset.fpo.split("|"); st.fpOpen = st.fpOpen || {}; st.fpOpen[b] = st.fpOpen[b] === f || (st.fpOpen[b] == null && fpo.getAttribute("aria-expanded") === "true") ? "" : f; render(); return; }
     const pf = e.target.closest("[data-pf]");
@@ -9475,7 +9827,7 @@
         if (exclOf(id)) throw new Error(`${no}호는 이미 운영 제외입니다.`);
         const a = actor();
         await exclSave(id, { b, no, why: OPS.mask($("exWhy").value.trim()).slice(0, 30), by: a.name || "", uid: a.uid || "", at: Date.now() });
-        say(`${bName(b)} ${no}호를 운영 제외로 등록했습니다. 현황판 · 청소 목록 · 객실 수에서 빠집니다(기록 · 매출은 그대로).`); render(); return;
+        say(`${bName(b)} ${no}호를 운영 제외로 등록했습니다. 운영판 · 청소 목록 · 객실 수에서 빠집니다(기록 · 매출은 그대로).`); render(); return;
       }
       if (e.target.id === "catForm") {
         const cats = Array.from(new Set($("sCats").value.split(/\r?\n/).map(x => x.trim().slice(0, 20)).filter(Boolean))).slice(0, 30);
@@ -9611,11 +9963,11 @@
       ? "기록은 이 페이지의 공유 DB에 저장됩니다. 1인 시험판이며 역할은 화면 위에서 바꿉니다. 실제 투숙객 정보는 넣지 마십시오."
       : "공유 DB에 연결되지 않아 이 브라우저에만 저장됩니다. 다른 기기에서는 보이지 않습니다.";
     const err = e => flash("실시간 동기화 오류: " + (e && e.message || e));
-    Store.watch(COL_SNAP, list => { st.snaps = list; st.snapReady = true; snapTick(); if (st.tab === "ctl" || st.tab === "dash") soon(); }, err);   // [web] 3단계-1 하루 마감 스냅샷
+    Store.watch(COL_SNAP, list => { st.snaps = OPS.liveDocs(list); st.snapReady = true; snapTick(); if (st.tab === "ctl" || st.tab === "dash") soon(); }, err);   // [web] 3단계-1 하루 마감 스냅샷
     Store.watch(COL_OOO, list => { const o = {}; list.forEach(x => { if (x.roomId || x.id) o[x.roomId || x.id] = x; }); st.ooo = o; soon(); }, err);   // [web] 3단계-4 판매 중지
     Store.watch(COL.tasks, list => { st.tasks = list; try { incomingCheck(list); } catch (e) {} soon(); }, err);
     setTimeout(() => { phPurge(); }, 4000);   // [web] 2026-12-07 고장 신고 사진: 1년 지난 파일 지우기(기기마다 하루 1번, 화면을 막지 않음)
-    Store.watch(COL.events, list => { st.events = list; st.eventsErr = false; if (st.tab === "log" || st.openId || st.tasks.some(t => t.status === "보류" || (t.toDept === "FM" && Core.isOpen(t)))) soon(); }, e => { st.eventsErr = true; err(e); });   // [web] 2026-12-07 보류 예정일은 이력에서 읽는다
+    Store.watch(COL.events, list => { st.events = OPS.liveDocs(list); st.eventsErr = false; if (st.tab === "log" || st.openId || st.tasks.some(t => t.status === "보류" || (t.toDept === "FM" && Core.isOpen(t)))) soon(); }, e => { st.eventsErr = true; err(e); });   // [web] 2026-12-07 보류 예정일은 이력에서 읽는다
     Store.watch(COL.settings, list => { applySettings(list.find(x => x.id === "main")); soon(); }, err);
     Store.watch(COL.manualStays, list => { st.manual = list; soon(); }, err);
     Store.watch(COL.stayIndex, list => { st.stayIdx = list.find(x => x.id === "main") || null; if (st.openRoomId && $("dlg").open) openRoom(st.openRoomId, true); }, err);
@@ -9624,9 +9976,9 @@
     Store.watch(COL.deliveries, list => { try { incomingDeliv(list); } catch (e) {} st.delivAll = list; dayFilter(); if (st.tab === "work" || st.tab === "rooms" || st.tab === "board" || st.tab === "dash" || st.tab === "ctl") soon(); }, err);
     Store.watch(COL.linenCfg, list => { st.lnCfg = (list || []).find(x => x.id === LN_DOC) || null; st.inspCfg = (list || []).find(x => x.id === "insp") || null; if (st.tab === "desk" || st.tab === "svc" || fieldSimple()) soon(); }, () => {});   // [web] 2026-12-07 린넨 기준표(없어도 화면은 그대로 — 자동 기록만 안 됨)
     Store.watch(COL.stock, list => { st.stockAll = list; dayFilter(); if (st.tab === "desk" || st.tab === "svc") soon(); }, err);
-    Store.watch(COL_HO, list => { st.handoffs = list; if (st.tab === "work" || st.tab === "shift") soon(); }, err);
+    Store.watch(COL_HO, list => { st.handoffs = OPS.liveDocs(list); if (st.tab === "work" || st.tab === "shift") soon(); }, err);
     dutyWatch(); loadRoster();   // [web] 근무 인원
-    Store.watch(COL_HV, list => { st.handovers = list; if (st.tab === "work" || st.tab === "shift") soon(); }, err);   // [web] 근무 마감·인수인계   // [web] 인수 확인 기록
+    Store.watch(COL_HV, list => { st.handovers = OPS.liveDocs(list); if (st.tab === "work" || st.tab === "shift") soon(); }, err);   // [web] 근무 마감·인수인계   // [web] 인수 확인 기록
     setInterval(() => {
       const t = OPS.ymd(Date.now());
       if (t !== st.today) { const old = st.today; st.today = t; if (st.rdate === old) st.rdate = t; dayFilter(); render(); }

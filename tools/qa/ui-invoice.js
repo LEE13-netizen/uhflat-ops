@@ -52,7 +52,7 @@ const FAKE = (o) => {
   const b = await chromium.launch(); const errs = [];
   const init = s => { try { ['FO', 'HK', 'FM', 'MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); localStorage.getItem('opsFrameUi:bmode') || localStorage.setItem('opsFrameUi:bmode', 'grid'); localStorage.setItem('opsFrameUi:theme', 'day'); } catch (e) {} if (!localStorage.getItem('opsFrame:v1:property')) for (const c in s) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(s[c])); };
   const NMR = { fo: '프론트', hk: '키핑', mg: '관리자' };
-  const libs = ctx => ctx.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/(xlsx|jszip)\//, r => { const f = /\/xlsx\//.test(r.request().url()) ? S + '/node_modules/xlsx/dist/xlsx.full.min.js' : S + '/node_modules/jszip/dist/jszip.min.js'; return fs.existsSync(f) ? r.fulfill({ path: f, contentType: 'application/javascript' }) : r.continue(); });
+  const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/(xlsx|jszip)@/, r => { const f = /\/xlsx@/.test(r.request().url()) ? S + '/node_modules/xlsx/dist/xlsx.full.min.js' : S + '/node_modules/jszip/dist/jszip.min.js'; return fs.existsSync(f) ? r.fulfill({ path: f, contentType: 'application/javascript' }) : r.continue(); });
   const open = async (role, fake, lang) => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' }); await ctx.addInitScript(init, seed); await libs(ctx);
     if (lang) await ctx.addInitScript(l => { try { localStorage.setItem('opsFrameUi:lang', l); } catch (e) {} }, lang);
@@ -191,7 +191,7 @@ const FAKE = (o) => {
     rec('⑧ 다음 할 일 한 줄 + 감사 기록 pdf 1줄(손님 값 없음)', /PDF 파일을 받았습니다\(Invoice_1215_20261129\.pdf\)/.test(r.msg) && r.notes.filter(n => n.p.fmt === 'pdf').length === 1 && !JSON.stringify(r.notes).includes(NM[0]), r.msg);
     // 도구를 못 불러오면 [인쇄]로 안내
     await p.evaluate(() => { delete window.html2canvas; window.__cap = []; });
-    await p.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/(html2canvas|jspdf)\//, r => r.abort());
+    await p.route(/cdn\.jsdelivr\.net\/npm\/(html2canvas|jspdf)@/, r => r.abort());
     await p.evaluate(() => document.querySelector('[data-invgo="pdf"]').click()); await p.waitForTimeout(800);
     const m2 = await p.evaluate(() => (document.querySelector('#invDlg .invmsg') || {}).textContent || '');
     rec('⑧ PDF 도구를 못 불러오면 이유 + [인쇄]로 안내(멈추지 않음)', /PDF 도구를 불러오지 못했습니다.*\[인쇄\]/.test(m2) && !(await p.evaluate(() => document.getElementById('invPdf'))), m2);

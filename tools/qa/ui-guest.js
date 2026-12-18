@@ -40,7 +40,7 @@ const FAKE = (o) => {
     if (G.mode === 'missing') return { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.' + fn } };
     if (G.mode === 'pledge') return { data: null, error: { code: '42501', message: '개인정보 보호 서약(판 2)에 동의한 뒤 볼 수 있습니다.', hint: 'pledge' } };
     const row = r => r && { room: r.room, ci: r.ci, out: r.out, name: r.name || null, resNo: r.resNo || null, phone1: r.phones[0] && r.phones[0].n || null, phone1Src: r.phones[0] && r.phones[0].s || null, phone2: r.phones[1] && r.phones[1].n || null, phone2Src: r.phones[1] && r.phones[1].s || null, checkedOut: false, version: r.version };
-    if (fn === 'guest_get') return { data: { row: row(G.db[a.p_room]) || null, stale: false, coFail: G.coFail } };
+    if (fn === 'guest_get') { const rr = row(G.db[a.p_room]); if (rr && G.db[a.p_room].msgId) Object.assign(rr, { msgId: G.db[a.p_room].msgId, msgKind: G.db[a.p_room].msgKind }); return { data: { row: rr || null, stale: false, coFail: G.coFail } }; }   // 0062: 객실 카드에만 메신저 아이디
     if (fn === 'guest_list') return { data: { rows: Object.values(G.db).map(row), stale: false } };
     if (fn === 'guest_put') { const p = a.p, cur = G.db[p.room]; G.db[p.room] = Object.assign({}, cur || {}, p, { phones: p.phones, version: ((cur && cur.version) || 0) + 1 }); return { data: row(G.db[p.room]) }; }
     if (fn === 'guest_put_many') { a.p_rows.forEach(r => { G.db[r.room] = Object.assign({}, r, { phones: (r.phones || []).map(n => ({ n, s: a.p_from })), version: 1 }); }); return { data: { ok: a.p_rows.length, changed: a.p_rows.length, skipped: 0 } }; }
@@ -53,7 +53,7 @@ const FAKE = (o) => {
   const b = await chromium.launch(); const errs = [];
   const init = s => { try { ['FO', 'HK', 'FM', 'MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); localStorage.getItem('opsFrameUi:bmode') || localStorage.setItem('opsFrameUi:bmode', 'grid'); localStorage.setItem('opsFrameUi:theme', 'day'); } catch (e) {} if (!localStorage.getItem('opsFrame:v1:property')) for (const c in s) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(s[c])); };
   const NMR = { fo: '프론트', hk: '키핑', mg: '관리자' };
-  const libs = ctx => ctx.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/(xlsx|jszip)\//, r => { const f = /\/xlsx\//.test(r.request().url()) ? S + '/node_modules/xlsx/dist/xlsx.full.min.js' : S + '/node_modules/jszip/dist/jszip.min.js'; return fs.existsSync(f) ? r.fulfill({ path: f, contentType: 'application/javascript' }) : r.continue(); });
+  const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/(xlsx|jszip)@/, r => { const f = /\/xlsx@/.test(r.request().url()) ? S + '/node_modules/xlsx/dist/xlsx.full.min.js' : S + '/node_modules/jszip/dist/jszip.min.js'; return fs.existsSync(f) ? r.fulfill({ path: f, contentType: 'application/javascript' }) : r.continue(); });
   const open = async (role, fake, lang) => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' }); await ctx.addInitScript(init, seed); await libs(ctx);
     if (lang) await ctx.addInitScript(l => { try { localStorage.setItem('opsFrameUi:lang', l); } catch (e) {} }, lang);
@@ -88,6 +88,12 @@ const FAKE = (o) => {
     let g = await roomWin(p, id);
     rec('③ 객실 창에 예약자 정보(이름 · 예약번호 · 전화 링크 · 문자)', !!g && g.txt.includes(NM[0]) && g.txt.includes(RN[0]) && g.html.includes('href="tel:' + PH[0]) && /sms:/.test(g.html) && g.txt.includes('010-0000-1111'), g ? g.txt.slice(0, 160) : '없음');
     rec('⑪ 이름 · 예약번호 · 번호는 번역 제외(data-noi18n)', !!g && (g.html.match(/data-noi18n/g) || []).length >= 3, g ? (g.html.match(/data-noi18n/g) || []).length : 0);
+    rec('0062 메신저 아이디가 없으면 「메신저」 줄 없음', !!g && !/메신저/.test(g.txt), g ? g.txt.slice(0, 80) : '없음');
+    await p.evaluate(x => { window.__g.db[x].msgId = 'fakeline01'; window.__g.db[x].msgKind = '라인'; window.OPS.Guest.clear(); }, id);
+    g = await roomWin(p, id);
+    rec('0062 객실 창: 연락처 밑 「메신저 라인 · fakeline01」(번역 제외)', !!g && /메신저\s*라인 · fakeline01/.test(g.txt) && /<div class="gl gmsg"><span class="gk">메신저<\/span><span class="gv" data-noi18n(="")?>라인 · fakeline01<\/span>/.test(g.html) && g.txt.indexOf('메신저') > g.txt.indexOf('연락처'), g ? g.html.slice(g.html.indexOf('연락처'), g.html.indexOf('연락처') + 400) : '없음');
+    await p.evaluate(x => { delete window.__g.db[x].msgId; delete window.__g.db[x].msgKind; window.OPS.Guest.clear(); }, id);
+    g = await roomWin(p, id);
     await p.evaluate(() => document.querySelector('[data-gedit]').click()); await p.waitForTimeout(400);
     await p.fill('#gP2', '010 0000 3333'); await p.fill('#gName', 'FAKEGUEST ALPHA2');
     await p.evaluate(() => document.querySelector('#gForm button[type=submit]').click()); await p.waitForTimeout(900);

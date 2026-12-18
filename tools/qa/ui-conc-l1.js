@@ -1,10 +1,9 @@
-// qa:skip 재현 시험(50명 동시 사용 L1) — 문제를 고치기 전에는 FAIL이 정상이라 run-all에 아직 넣지 않음. 따로 돌림: docs/동시사용-50명-점검.md
 // 2026-12-18 50명 동시 사용 점검 L1(가짜 서버) — docs/동시사용-50명-점검.md 2장 H1 · H2 · H3, 3장 C2 · C7 · C10
 //   실제 앱 화면 두 개(브라우저 창 둘)가 저장 창구 web/store-supabase.js를 그대로 쓰고, Supabase 대신 이 파일의 가짜 서버(한 곳)에 붙는다.
 //   가짜 서버는 ops_docs 표 하나 + 서버 함수 ops_merge · ops_merge_if · ops_patch(supabase/migrations 0008 · 0012와 같은 합치기 규칙) + 실시간 알림(지연을 고를 수 있음).
 //   권한(RLS) · 담당 검사(0053 · 0059)는 흉내 내지 않는다 — 여기서는 "두 사람 다 저장할 권한이 있을 때 값이 사라지는가"만 본다.
 //   시험 DB · 운영 DB에 붙지 않는다. 자료는 run-all 시험 자료(가짜 값).
-//   판정: [PASS] = 기록이 사라지지 않음. [FAIL] = 사라짐(문제 재현). 문제를 고치기 전까지 FAIL이 정상인 항목은 "재현" 표시.
+//   판정: [PASS] = 기록이 사라지지 않음. [FAIL] = 사라짐. 2026-12-18 #534(H1) · #535(H3) · #536(H2)로 고친 뒤 회귀 시험으로 run-all에 넣음(고치기 전 main = H1 · H2 · H3 FAIL 재현 확인).
 const { chromium, S } = require('./ui-common.js');
 const fs = require('fs');
 const URL = 'http://127.0.0.1:' + (process.env.QA_PORT || '8765') + '/local.html';
@@ -168,14 +167,14 @@ const kind = p => p.evaluate(() => window.OPS.Store.backend && window.OPS.Store.
     await saveNoteUI(A, '프론트 메모 가짜1'); await wait(100); await saveNoteUI(B, '키핑 메모 가짜1'); await wait(1200);
     const d1 = noteDoc(R3);
     const keepFO = d1.FO && d1.FO.text === '프론트 메모 가짜1', keepHK = d1.HK && d1.HK.text === '키핑 메모 가짜1';
-    rec('H1-a 0.1초 차이 동시 저장 → 두 부서 비고 모두 남음 (실패 = 재현)', keepFO && keepHK, `서버 값: 프론트 ${JSON.stringify(d1.FO && d1.FO.text)} · 키핑 ${JSON.stringify(d1.HK && d1.HK.text)} · 이력 ${(d1.hist || []).length}줄(전 ${(n0.hist || []).length})`);
+    rec('H1-a 0.1초 차이 동시 저장 → 두 부서 비고 모두 남음', keepFO && keepHK, `서버 값: 프론트 ${JSON.stringify(d1.FO && d1.FO.text)} · 키핑 ${JSON.stringify(d1.HK && d1.HK.text)} · 이력 ${(d1.hist || []).length}줄(전 ${(n0.hist || []).length})`);
     // 순서 있게(앞 사람 저장 3초 뒤) 저장하지만, 뒤 사람 화면은 실시간 알림을 못 받음(휴대폰 잠금 · 연결 끊김 흉내)
     B.delay = -1;
     const oa2 = await openNote(A, R3, 'FO'), ob2 = await openNote(B, R3, 'HK');
     if (!oa2 || !ob2) rec('H1-b 준비', false, `프론트 ${oa2} · 키핑 ${ob2}`);
     await saveNoteUI(A, '프론트 메모 가짜2'); await wait(3000); await saveNoteUI(B, '키핑 메모 가짜2'); await wait(800);
     const d2 = noteDoc(R3);
-    rec('H1-b 실시간이 끊긴 화면이 3초 뒤 저장 → 앞 사람 비고 남음 (실패 = 재현)', d2.FO && d2.FO.text === '프론트 메모 가짜2' && d2.HK && d2.HK.text === '키핑 메모 가짜2', `서버 값: 프론트 ${JSON.stringify(d2.FO && d2.FO.text)} · 키핑 ${JSON.stringify(d2.HK && d2.HK.text)}`);
+    rec('H1-b 실시간이 끊긴 화면이 3초 뒤 저장 → 앞 사람 비고 남음', d2.FO && d2.FO.text === '프론트 메모 가짜2' && d2.HK && d2.HK.text === '키핑 메모 가짜2', `서버 값: 프론트 ${JSON.stringify(d2.FO && d2.FO.text)} · 키핑 ${JSON.stringify(d2.HK && d2.HK.text)}`);
     B.delay = 300;
   }
 
@@ -194,8 +193,8 @@ const kind = p => p.evaluate(() => window.OPS.Store.backend && window.OPS.Store.
   const post = db.get('roomSvc|' + svcKey) || {};
   const logDone = (post.log || []).filter(x => /청소 완료/.test(x.act || '')).length;
   const lnSaved = post.done ? ['large', 'small', 'mq', 'ms', 'pc', 'dc'].map(k => k + post.done[k]).join(' ') : '없음';
-  rec('H2-a 두 사람 동시 [청소 완료] → 한 사람은 "다른 사람이 먼저" 안내로 막힘 (실패 = 재현)', [ra, rb].some(x => /다른 사람/.test(x)), `결과: 하우스맨 ${ra} · 부서장 ${rb} · 이력 "청소 완료" ${logDone}줄 · 남은 도장 ${post.done ? post.done.by : '-'}`);
-  rec('H2-b 앞 사람 린넨 수가 기록에 남음(완료 도장 · 이력 어디든) (실패 = 재현)', post.done && post.done.by === '가짜하우스맨' || (post.log || []).some(x => /가짜하우스맨/.test(x.by || '') && /바스2/.test(x.act || '') && post.done && post.done.large === 2),
+  rec('H2-a 두 사람 동시 [청소 완료] → 한 사람은 "다른 사람이 먼저" 안내로 막힘', [ra, rb].some(x => /다른 사람/.test(x)), `결과: 하우스맨 ${ra} · 부서장 ${rb} · 이력 "청소 완료" ${logDone}줄 · 남은 도장 ${post.done ? post.done.by : '-'}`);
+  rec('H2-b 앞 사람 린넨 수가 기록에 남음(완료 도장 · 이력 어디든)', post.done && post.done.by === '가짜하우스맨' || (post.log || []).some(x => /가짜하우스맨/.test(x.by || '') && /바스2/.test(x.act || '') && post.done && post.done.large === 2),
     `완료 도장 린넨(남은 것) = ${lnSaved} · 앞 사람(하우스맨) = large2 small2 mq1 ms0 pc2 dc1 · 이력 글: ${(post.log || []).slice(0, 2).map(x => x.by + ':' + x.act).join(' / ')}`);
 
   // ---- H3 · C10 기준표 · 설정 통째 저장 — 두 관리자가 다른 칸을 고침(창구 set 그대로) ----
@@ -207,12 +206,12 @@ const kind = p => p.evaluate(() => window.OPS.Store.backend && window.OPS.Store.
   await Promise.all([cfgSave(A, kA, '07:30'), wait(60).then(() => cfgSave(B, kB, '22:30'))]);
   await wait(500);
   const s = db.get('settings|main') || {};
-  rec('H3 설정 문서를 두 관리자가 다른 칸 동시 저장 → 두 칸 모두 바뀜 (실패 = 재현)', s[kA] === '07:30' && s[kB] === '22:30', `칸 ${kA}: ${before[kA]} → ${s[kA]} · 칸 ${kB}: ${before[kB]} → ${s[kB]}(앱 저장 함수 OPS_SET.save → saveSettings · 같은 방식: app.js · 3196 린넨 기준표 · 3651 인스펙 항목 · 9529 객실 기준이 같은 방식)`);
+  rec('H3 설정 문서를 두 관리자가 다른 칸 동시 저장 → 두 칸 모두 바뀜', s[kA] === '07:30' && s[kB] === '22:30', `칸 ${kA}: ${before[kA]} → ${s[kA]} · 칸 ${kB}: ${before[kB]} → ${s[kB]}(앱 저장 함수 OPS_SET.save → saveSettings · 같은 방식: app.js · 3196 린넨 기준표 · 3651 인스펙 항목 · 9529 객실 기준이 같은 방식)`);
 
   const errs = A.log.concat(B.log).filter(x => /pageerror/.test(x));
   rec('⓪ 화면 오류 없음', !errs.length, errs.join(' | ') || `가짜 서버 쓰기 ${stats.writes} · 실시간 ${stats.rt}`);
   await b.close();
   const bad = R.filter(x => !x).length;
-  console.log(`\n${R.length - bad}/${R.length} 통과 (FAIL = 문제 재현. docs/동시사용-50명-점검.md 2장)`);
-  process.exit(0);   // 재현 시험 — 고치기 전에는 FAIL이 나오므로 run-all 실패로 세지 않는다(넣을 때 판정을 바꿈)
+  console.log(`\n${R.length - bad}/${R.length} 통과 (docs/동시사용-50명-점검.md 2장)`);
+  process.exit(bad ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

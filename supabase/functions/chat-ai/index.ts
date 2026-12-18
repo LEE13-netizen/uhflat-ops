@@ -191,6 +191,7 @@ Deno.serve(async (req) => {
     // 승인된 활성 개인 계정만: 공용 PIN 계정은 profiles에 없음 · 가입만 하고 승인 전(pending) · 비활성 · 삭제 예정은 거절
     if (!pr || !pr.active || pr.pending || pr.delete_at) return json(403, { error: "승인된 개인 계정만 쓸 수 있습니다.", code: "perm" });
     uid = ud.user.id;
+    if (b.act === "day") return json(403, { error: "하루 끝 정리는 서버만 부릅니다.", code: "perm" });   // 보안 점검 B1: 사람 토큰은 day 못 부름
     if (pr.branch_id !== b.branch) return json(403, { error: "다른 지점입니다.", code: "perm" });
     user = createClient(env("SUPABASE_URL"), env("SUPABASE_ANON_KEY"), {
       global: { headers: { Authorization: "Bearer " + token } }, auth: { persistSession: false, autoRefreshToken: false },
@@ -237,7 +238,6 @@ async function handle(b: any, admin: any, user: any, viaTrigger: boolean, t0: nu
     idx = await rooms(admin, user);
     let msgs = b.msgs;
     if (!msgs) {   // 0078 pg_cron 모양: 그 근무 시간의 사람 글을 읽음(트리거 · service_role만)
-      if (!viaTrigger && user) return json(403, { error: "하루 끝 정리는 서버만 부릅니다.", code: "perm" });
       const { data: rows, error: re } = await admin.from("chat_msgs").select("id, at, dept, body, parse").eq("branch_id", b.branch).eq("kind", "user")
         .is("deleted_at", null).gte("at", b.from).lt("at", b.to).order("id").limit(600);
       if (re) { await putDay(admin, b, null); return json(200, { ok: false, code: "dberr" }); }
@@ -271,8 +271,9 @@ async function handle(b: any, admin: any, user: any, viaTrigger: boolean, t0: nu
     console.error("chat-ai: 호출 실패 " + code);   // 종류만(글 없음)
     await logCall(admin, b, { tin: 0, tout: 0 }, model, false, code);
     if (day) await putDay(admin, b, null);
-    // 키 거절이면 값은 빼고 모양만 알려 준다(관리자가 비밀을 다시 넣을 때 참고): 키 종류(api · oauth 로그인 토큰 · admin) · 길이 · 앞뒤 빈칸이 있었는지
-    return json(200, code === "key" ? { ok: false, code, keyShape: /^sk-ant-api/.test(key) ? "api" : /^sk-ant-oat/.test(key) ? "oauth" : /^sk-ant-admin/.test(key) ? "admin" : key.startsWith("sk-ant-") ? "other" : "bad", keyLen: key.length, keyTrimmed: rawKey !== key } : { ok: false, code });
+    // 키 거절이면 값은 빼고 모양만 서버 로그에(관리자가 비밀을 다시 넣을 때 참고, 응답에는 넣지 않음 — 보안 점검 H1): 키 종류 · 길이 · 앞뒤 빈칸
+    if (code === "key") console.error("chat-ai: 키 모양 " + JSON.stringify({ kind: /^sk-ant-api/.test(key) ? "api" : /^sk-ant-oat/.test(key) ? "oauth" : /^sk-ant-admin/.test(key) ? "admin" : key.startsWith("sk-ant-") ? "other" : "bad", len: key.length, trimmed: rawKey !== key }));
+    return json(200, { ok: false, code });
   }
   const u = CORE.usage(msg);
   const got = CORE.readJson(msg);

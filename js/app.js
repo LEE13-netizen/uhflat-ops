@@ -5437,129 +5437,6 @@
     } catch (e) { flash(e.message || String(e)); }
   }
 
-  // ---------- [web] 받은 편지함: 우리 부서가 받은 것을 시간순으로 + 읽음/안 읽음 ----------
-  // 읽음 기록은 그대로 쓴다: 업무 = 부서 확인(ack), 퇴실 완료·재실 요청 = 키핑 확인(hkAck), 입실 가능 = 프론트 확인(foAck)
-  // 불출은 읽음 칸이 없어 hkSeen(키핑)·foSeen(프론트)을 더한다
-  function inboxItems(role) {
-    const R = role || st.role, out = [], M = boardM(), demo = !M || M === DEMO;
-    const nm = o => o ? (nameOf(o.uid, o.by && o.by !== "(이름 없음)" ? o.by : "") || "") : "";
-    st.tasks.forEach(t => {
-      const rep = t.status === "완료 대기" && t.fromDept === R && t.toDept !== R;
-      if (!rep && !(t.toDept === R && t.fromDept !== R)) return;
-      const ackAt = (t.ack && t.ack[R]) || 0, open = OPS.OPEN.has(t.status);
-      out.push({ key: "t:" + t.id, at: rep ? t.updatedAt : t.createdAt, kind: rep ? "완료 보고" : OPS.kindName(t.kind), hot: t.priority === "긴급" && open,
-        room: t.roomId || "", roomTxt: t.room ? (bTag(t) ? bTag(t) + " " : "") + t.room : "", text: t.title + (open ? "" : " (" + t.status + ")"),
-        from: rep ? OPS.deptName(t.toDept) : (nm({ uid: t.createdUid, by: t.createdBy }) || OPS.deptName(t.fromDept)) + " · " + OPS.deptName(t.fromDept),
-        read: !!ackAt || !open, readAt: ackAt, task: t, ack: open && !ackAt ? { task: t } : null, go: { task: t.id } });
-    });
-    if (!demo && (R === "HK" || R === "FO")) svcRows().forEach(x => {
-      const s = x.s || {}, lab = rLabel(x.r);
-      if (R === "HK") {
-        const hk = (s.hkAck && s.hkAck.at) || 0;
-        const push = (o, kind, text) => { if (!o || !o.at) return; const rd = !!s.done || hk >= o.at;
-          out.push({ key: "s:" + x.id + ":" + kind, at: o.at, kind, room: x.id, roomTxt: lab, text, from: (nm(o) || "프론트") + " · 프론트", read: rd, readAt: rd && hk >= o.at ? hk : 0, readBy: rd ? s.hkAck : null, ack: rd ? null : { svc: x.id, act: "ack" }, go: { room: x.id } }); };
-        if (x.type === "out" && !s.ext) {
-          if (!(s.co && s.co.role === "HK")) push(s.co, "퇴실 완료", "퇴실 완료" + (x.sameDayIn ? " · 당일 입실" : "") + (s.pwGiven ? " · 비번 제공(변경 필요)" : ""));
-          push(s.prio, "우선 준비", (s.prio ? s.prio.time : "") + " 입실 · 먼저 준비");
-          push(s.late, "레이트", (s.late ? s.late.time : "") + " 레이트 체크아웃");
-          if (s.co && s.memo && s.memo.text) push(s.memo, "추가 요청", s.memo.text);
-        } else if (x.type === "stay" && OPS.Svc.stayWork(s)) push(s.reply, "재실 요청", (s.reply.window ? s.reply.window + " · " : "") + OPS.Svc.reqText(x));
-      } else {
-        if (x.type === "out" && s.done && !s.ext && s.done.at) {
-          const need = OPS.Svc.foNeedsAck(x), fa = s.foAck && s.foAck.at >= s.done.at ? s.foAck : null;
-          out.push({ key: "s:" + x.id + ":ready", at: s.done.at, kind: "입실 가능", room: x.id, roomTxt: lab, text: "인스펙 완료 · 입실 가능" + (x.sameDayIn ? " · 당일 입실 객실" : ""), from: (nm(s.done) || "키핑") + " · 키핑", read: !need, readAt: fa ? fa.at : 0, readBy: fa, ack: need ? { svc: x.id, act: "foack" } : null, go: { room: x.id } });
-        }
-        if (x.type === "out" && s.co && s.co.role && s.co.role !== "FO" && !s.ext) {
-          const need = OPS.Svc.foCoNeedsAck(x), fc = s.foCoAck && s.foCoAck.at >= s.co.at ? s.foCoAck : null, cd = OPS.deptName(s.co.role);
-          out.push({ key: "s:" + x.id + ":hkco", at: s.co.at, kind: cd + " 퇴실 확인", room: x.id, roomTxt: lab, text: cd + "에서 손님 퇴실을 확인했습니다" + (s.start ? " · 청소 시작" : "") + (x.sameDayIn ? " · 당일 입실 객실" : ""), from: (nm(s.co) || cd) + " · " + cd, read: !need, readAt: fc ? fc.at : 0, readBy: fc, ack: need ? { svc: x.id, act: "foco" } : null, go: { room: x.id } });
-        }
-        if (s.stillIn && s.stillIn.at) {
-          const need = OPS.Svc.foNeeds(x);
-          out.push({ key: "s:" + x.id + ":still", at: s.stillIn.at, kind: "손님 아직 있음", room: x.id, roomTxt: lab, text: need ? "키핑 방문 때 손님이 있었습니다. 레이트·연장·퇴실 완료 중 하나로 답하십시오." : "키핑 방문 때 손님 있음(답함)", from: (nm(s.stillIn) || "키핑") + " · 키핑", read: !need, answer: need, go: { tab: "svc" } });
-        }
-      }
-    });
-    st.deliv.forEach(d => {
-      const where = ((d.building ? d.building + " " : "") + (d.no || "")).trim();
-      if (R === "HK" && !d.cancel) {
-        const rd = d.hkSeen || d.go || d.done || d.fail;
-        out.push({ key: "d:" + d.id, at: d.at, kind: "불출 요청", hot: !!d.urgent, room: d.roomId || "", roomTxt: where, text: OPS.Desk.line(d) + (d.due ? " · " + d.due + "까지" : ""), from: (nm(d) || "프론트") + " · " + OPS.deptName(d.role || "FO"), read: !!rd, readAt: rd ? rd.at : 0, readBy: rd || null, ack: rd ? null : { deliv: d, f: "hkSeen" }, go: { tab: "desk" } });
-      }
-      if (R === "FO" && d.fail) {
-        const rd = d.foSeen || d.cancel || d.reopened;
-        out.push({ key: "d:" + d.id + ":fail", at: d.fail.at, kind: "불출 못 함", hot: true, room: d.roomId || "", roomTxt: where, text: OPS.Desk.line(d) + (d.fail.why ? " · 이유: " + d.fail.why : ""), from: (nm(d.fail) || "키핑") + " · 키핑", read: !!rd, readAt: rd ? rd.at : 0, readBy: rd || null, ack: rd ? null : { deliv: d, f: "foSeen" }, go: { tab: "desk" } });
-      }
-    });
-    return out;
-  }
-  const inboxUnread = () => { const t0 = OPS.ymd(Date.now()); return inboxItems().filter(x => !x.read && OPS.ymd(x.at) === t0).length; };
-  async function inboxAck(x) {
-    const a = actor();
-    if (!x || !x.ack) return;
-    try {
-      if (x.ack.task) await Core.ack(x.ack.task, a);
-      else if (x.ack.svc) await svcAct(x.ack.act, x.ack.svc);
-      else if (x.ack.deliv) await Store.update(COL.deliveries, x.ack.deliv.id, { [x.ack.f]: { at: Date.now(), by: a.name || "", uid: a.uid || "", role: a.role } });
-    } catch (e) { flash(e.message || String(e)); }
-  }
-  function inboxView() {
-    const now = Date.now(), today = OPS.ymd(now), since = now - 7 * 864e5, q = String(st.ibQ || "").trim();
-    // 업무별로 기록을 미리 묶어 둔다(읽은 사람 찾기)
-    const evBy = new Map(); st.events.forEach(e => { if (e.at >= since - 864e5) { const l = evBy.get(e.taskId); if (l) l.push(e); else evBy.set(e.taskId, [e]); } });
-    const all = inboxItems();
-    let list = all.filter(x => st.ib7 ? x.at >= since : OPS.ymd(x.at) === today);
-    const unread = list.filter(x => !x.read).length;
-    if (st.ibUn) list = list.filter(x => !x.read);
-    if (q) list = list.filter(x => String(x.roomTxt || "").includes(q));
-    list.sort((a, b) => b.at - a.at);
-    const ackable = list.filter(x => !x.read && x.ack).length;
-    const who = x => {
-      if (x.readBy) return nameOf(x.readBy.uid, x.readBy.by) || "";
-      if (x.task && x.readAt) { const r = Core.readState(x.task, evBy.get(x.task.id) || []); if (r && r.dept === st.role && r.by) return nameOf(r.uid, r.by); }
-      return "";
-    };
-    const row = x => `<button type="button" class="ib ${x.read ? "" : "un"} ${x.hot ? "hot" : ""}" data-ib="${esc(x.key)}">
-        <span class="ibt">${esc(rdTime(x.at))}</span>
-        <span class="ibm"><span class="ibk">${esc(x.kind)}</span>${x.roomTxt ? `<b class="ibroom">${esc(x.roomTxt)}</b>` : ""}<span class="ibx">${esc(x.text)}</span><small>${esc(x.from)}</small></span>
-        <span class="ibr">${x.answer ? `<span class="unread">답 필요</span>` : !x.read ? `<span class="unread">안 읽음</span>` : x.readAt ? `<span class="rdy-r yes">읽음 ${esc(rdTime(x.readAt))}${who(x) ? " " + esc(who(x)) : ""}</span>` : `<span class="rdy-r yes">처리됨</span>`}</span>
-      </button>`;
-    const dn = OPS.deptName(st.role), lc = dn.charCodeAt(dn.length - 1) - 0xAC00, jb = lc >= 0 && lc < 11172 ? lc % 28 : 0;
-    return `<section class="card ibhead">
-        <div class="rbar" style="margin-bottom:6px"><h2 style="margin:0">${esc(dn)}${jb ? "이" : "가"} 받은 것</h2>${unread ? `<span class="unread">안 읽음 ${unread}</span>` : `<span class="rdy-r yes">모두 읽음</span>`}</div>
-        <p class="sub">다른 부서가 ${esc(dn)}${jb && jb !== 8 ? "으로" : "로"} 보낸 업무·청소 요청·입실 가능·불출을 시간순으로 모았습니다. 줄을 누르면 읽음으로 바뀌고 그 업무나 객실로 갑니다.</p>
-        <div class="rbar ibbar">
-          <button type="button" class="tg2" data-ibf="un" aria-pressed="${!!st.ibUn}">안 읽음만</button>
-          <div class="chips"><button type="button" data-ibf="today" aria-pressed="${!st.ib7}">오늘</button><button type="button" data-ibf="7" aria-pressed="${!!st.ib7}">최근 7일</button></div>
-          <input id="ibQ" type="search" inputmode="numeric" placeholder="호수로 거르기" value="${esc(st.ibQ || "")}" aria-label="호수로 거르기">
-          <button type="button" class="btn ${ackable ? "main" : ""}" data-ibf="all" ${ackable ? "" : "disabled"}>모두 읽음${ackable ? " (" + ackable + ")" : ""}</button>
-        </div>
-        ${st.rdate !== today ? `<p class="sub warnt">청소·재실 항목은 ${esc(st.rdate.slice(5).replace("-", "/"))} 기준입니다. 오늘 것을 보려면 현황판에서 오늘 날짜를 고르십시오.</p>` : ""}
-      </section>
-      <section class="card">${list.length ? `<div class="iblist">${list.map(row).join("")}</div>` : `<div class="empty">${st.ibUn ? "안 읽은 것이 없습니다." : "받은 것이 없습니다."}</div>`}</section>`;
-  }
-  document.addEventListener("click", e => {
-    const f = e.target.closest("[data-ibf]");
-    if (f) {
-      const k = f.dataset.ibf;
-      if (k === "un") st.ibUn = !st.ibUn; else if (k === "today") st.ib7 = false; else if (k === "7") st.ib7 = true;
-      else if (k === "all") {
-        const now = Date.now(), since = now - 7 * 864e5, t0 = OPS.ymd(now), q = String(st.ibQ || "").trim();
-        const list = inboxItems().filter(x => !x.read && x.ack && (st.ib7 ? x.at >= since : OPS.ymd(x.at) === t0) && (!q || String(x.roomTxt || "").includes(q)));
-        (async () => { for (const x of list) await inboxAck(x); render(); })();
-        return;
-      }
-      render(); return;
-    }
-    const b = e.target.closest("[data-ib]");
-    if (b) {
-      const x = inboxItems().find(y => y.key === b.dataset.ib); if (!x) return;
-      if (x.ack && !x.go.task) inboxAck(x);   // 업무는 열면 자동으로 읽음
-      if (x.go.task) { st.backRoom = null; openTask(x.go.task); }
-      else if (x.go.room) { st.backRoom = null; st.noteEdit = null; openRoom(x.go.room); }
-      else if (x.go.tab) { st.tab = x.go.tab; st.bf = ""; render(); toTop(); }
-    }
-  });
-
   // ---------- [web] 판매 / 비판매 객실 ----------
   // 객실 목록은 예약표에 줄이 있는 호수를 모두 담는다(창고·판매불가·직원 기숙사도 들어온다).
   // 비판매 = 예약표 타입이 창고·판매불가이거나, 룸 믹스에서 기숙사·타 운영사로 된 객실. 지우지 않고 따로 보여 주며 숫자에서 뺀다.
@@ -7366,7 +7243,7 @@
   const btnLabel = b => (b.textContent || b.value || "").trim().replace(/\s+/g, " ").slice(0, 26);
   // ERR-050 다시 보내기: 화면이 다시 그려져 단추가 바뀌어도 같은 단추를 찾을 수 있게, 누를 때 그 단추의 id · data-* 값을 적어 둔다
   const btnSel = b => { try { const a = Array.from(b.attributes).filter(x => x.name === "id" || x.name.indexOf("data-") === 0); if (a.length) return b.tagName.toLowerCase() + a.map(x => `[${x.name}="${CSS.escape(x.value)}"]`).join(""); const f = b.closest("form[id]"); return f ? "#" + CSS.escape(f.id) + " " + b.tagName.toLowerCase() : ""; /* id · data-*가 없는 보내기 단추는 그 입력 묶음(form) 안에서 같은 글자의 단추 */ } catch (e) { return ""; } };
-  const NAV_BTN = "[data-tab],[data-gotab],[data-rdate],[data-filter],[data-bf],[data-svcb],[data-rb],[data-ctlrb],[data-nqall],[data-laneall],[data-hf],[data-ak],[data-ap],[data-apd],[data-as],[data-ac],[data-ad],[data-ld],[data-amore],[data-agp],[data-gpg],[data-gq],[data-bmode],[data-pb],[data-pf],[data-fpf],[data-fpo],[data-fps],[data-fpk],[data-zoom],[data-ctl],[data-room],[data-open],[data-guide],[data-ibf],[data-ologn],[data-ologsel],[data-workb],[data-find],[data-findrec],#dropMsgX,.x,.x2,.wddb,#menuBtn,#whoBtn";
+  const NAV_BTN = "[data-tab],[data-gotab],[data-rdate],[data-filter],[data-bf],[data-svcb],[data-rb],[data-ctlrb],[data-nqall],[data-laneall],[data-hf],[data-ak],[data-ap],[data-apd],[data-as],[data-ac],[data-ad],[data-ld],[data-amore],[data-agp],[data-gpg],[data-gq],[data-bmode],[data-pb],[data-pf],[data-fpf],[data-fpo],[data-fps],[data-fpk],[data-zoom],[data-ctl],[data-room],[data-open],[data-guide],[data-ologn],[data-ologsel],[data-workb],[data-find],[data-findrec],#dropMsgX,.x,.x2,.wddb,#menuBtn,#whoBtn";
   document.addEventListener("click", e => {
     const b = e.target.closest && e.target.closest("button, input[type=submit]");
     if (!b || b.disabled || b.closest("header, .side, #lock, .wpop, .opstoast") || b.matches(NAV_BTN)) return;
@@ -8815,7 +8692,7 @@
     else a.textContent = hot.length ? `긴급 ${hot.length}건: ` + hot.slice(0, 3).map(t => (t.room ? t.room + " " : "") + t.title).join(" / ") + (hot.length > 3 ? " 외" : "") : "";
     try { paintOpenBar(); } catch (e) {}   // [web] 미마감 알림
     const keep = document.activeElement && document.activeElement.closest && document.activeElement.closest("#newForm") ? captureForm() : null;
-    const rqFocus = document.activeElement && (document.activeElement.id === "rq" || document.activeElement.id === "svq" || document.activeElement.id === "lSearch" || document.activeElement.id === "ibQ" || document.activeElement.id === "aq" || document.activeElement.id === "tpq") ? document.activeElement.id : null;
+    const rqFocus = document.activeElement && (document.activeElement.id === "rq" || document.activeElement.id === "svq" || document.activeElement.id === "lSearch" || document.activeElement.id === "aq" || document.activeElement.id === "tpq") ? document.activeElement.id : null;
     svcSubscribe();
     const keepD = keepInputs();
     // 현황판이 바탕화면. 다른 화면은 위에 "현황판" 돌아가기 줄을 붙인다
@@ -8824,7 +8701,7 @@
     const back = st.tab === "board" || st.tab === "ctl" ? viewSw : `<div class="backbar"><button type="button" class="home" data-tab="board"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>현황판</button><h1>${esc(tabName)}</h1></div>`;
     const anc = anchorCapture();
     const bGate = !fsOn && bNeedPick() && st.tab !== "settings" && st.tab !== "shift";   // 2026-12-07 키핑: 근무 동 고르기 전에는 목록 대신 안내
-    $("view").innerHTML = fsOn ? fsView() : dropMsgHtml() + resvTop() + back + (bGate ? bGateView() : (st.tab === "svc" ? asgEntry() : "") + incomingBar() + (st.tab === "svc" && st.asgBoard && asgUi() ? "" : deptTop()) + barSum([dutyBar(), hvBar(), noteBar(), lostBar(), lgOwnerBar()])) + (bGate ? "" : st.tab === "ctl" ? ctlView() : st.tab === "dash" ? dashView() : st.tab === "naudit" ? naView() : st.tab === "nlog" ? nlView() : st.tab === "board" ? boardView() : st.tab === "inbox" ? inboxView() : st.tab === "svc" ? svcView() : st.tab === "desk" ? deskView() : st.tab === "work" ? hubView() : st.tab === "tpl" ? tplView() : st.tab === "log" ? logView() : st.tab === "rooms" ? archView() : st.tab === "settings" ? settingsView() : st.tab === "shift" ? shiftView() : laterView(st.tab));
+    $("view").innerHTML = fsOn ? fsView() : dropMsgHtml() + resvTop() + back + (bGate ? bGateView() : (st.tab === "svc" ? asgEntry() : "") + incomingBar() + (st.tab === "svc" && st.asgBoard && asgUi() ? "" : deptTop()) + barSum([dutyBar(), hvBar(), noteBar(), lostBar(), lgOwnerBar()])) + (bGate ? "" : st.tab === "ctl" ? ctlView() : st.tab === "dash" ? dashView() : st.tab === "naudit" ? naView() : st.tab === "nlog" ? nlView() : st.tab === "board" ? boardView() : st.tab === "svc" ? svcView() : st.tab === "desk" ? deskView() : st.tab === "work" ? hubView() : st.tab === "tpl" ? tplView() : st.tab === "log" ? logView() : st.tab === "rooms" ? archView() : st.tab === "settings" ? settingsView() : st.tab === "shift" ? shiftView() : laterView(st.tab));
     // [web] 2026-12-17 흐름 명확화 1: "이 화면 · 지금 할 일" 줄은 작업대 맨 위(제목 줄 바로 아래, 띠들보다 위)로 — 띠는 hubView보다 먼저 그려지므로 그린 뒤 옮긴다
     if (!fsOn && st.tab === "work") { const nl = $("view").querySelector(".hub .nowl"), bb = $("view").querySelector(".backbar"); if (nl) { if (bb) bb.after(nl); else $("view").prepend(nl); } }
     // [web] 2026-12-14 UHC 디자인 기준 v1 적용 2번(결정 246 = 가 "분류 칩 → 맨 위 요약 카드"): 현황판의 분류(.cats)를 화면 맨 위(보기 전환 바로 아래)로 옮겨 요약 카드로 보인다.
@@ -8855,7 +8732,7 @@
   // [web] 2026-12-05 ERR-068: 적던 글이 있는데 새로고침 · 닫기 · 다른 주소로 나가려 하면 브라우저가 한 번 묻는다.
   //   "적던 글" = 사람이 직접 친 글 칸 가운데, 화면에 그려진 값(저장된 값)과 달라진 칸. 찾기 칸 · 시간 숫자 칸은 뺀다(잃어도 다시 치면 되는 값).
   //   한계: 휴대폰 브라우저(특히 아이폰)는 이 물음을 띄우지 않는 경우가 있다 — 막아 주는 장치가 아니라 한 번 더 알리는 장치.
-  const typedIds = new Set(), NO_WARN_ID = /^(rq|svq|lSearch|ibQ|aq|tpq)$/;
+  const typedIds = new Set(), NO_WARN_ID = /^(rq|svq|lSearch|aq|tpq)$/;
   document.addEventListener("input", e => { const t = e.target; if (e.isTrusted && t && t.id) typedIds.add(t.id); }, true);
   function dirtyInput() {
     return [...document.querySelectorAll("#view textarea, #view input, #dlg[open] textarea, #dlg[open] input")].some(i => {
@@ -9455,7 +9332,7 @@
   placeMe(); addEventListener("resize", placeMe);
   document.addEventListener("toggle", e => { if (e.target.classList && e.target.classList.contains("lgd")) st.lgOpen = e.target.open; }, true);
   applyLang(); if (mem.get("lang", "ko") === "en") OPS.I18n.set("en");
-  document.addEventListener("input", e => { if (e.target.id === "fTitle" && st.tab === "work") sendHint(e.target.value); if (e.target.id === "aq") { st.aq = e.target.value; render(); } if (e.target.id === "rq") { st.rq = e.target.value; render(); } if (e.target.id === "lSearch") { st.lq = e.target.value; render(); } if (e.target.id === "ibQ") { st.ibQ = e.target.value; render(); } });
+  document.addEventListener("input", e => { if (e.target.id === "fTitle" && st.tab === "work") sendHint(e.target.value); if (e.target.id === "aq") { st.aq = e.target.value; render(); } if (e.target.id === "rq") { st.rq = e.target.value; render(); } if (e.target.id === "lSearch") { st.lq = e.target.value; render(); } });
   $("dlg").addEventListener("close", () => { st.openId = null; st.openRoomId = null; st.backRoom = null; st.noteEdit = null; if (st.rqRoom && st.svcEdit === st.rqRoom) st.svcEdit = null; st.rqRoom = null; if (st.fmEdit && !$("sv-stay")) st.fmEdit = null; });
   // [web] 2026-12-02 양식 제출: 같은 양식이 저장 중이면 다시 보내지 않고, 그동안 보내기 버튼을 잠근다(ERR-005)
   // [web] 2026-12-17 전체 점검(원칙 6 "누른 뒤 무엇이 됐는지 한 줄" · 원칙 5): 꼭 적어야 하는 칸(required)을 비운 채 누르면

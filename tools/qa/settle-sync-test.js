@@ -101,4 +101,37 @@ const L0 = [{ id: 'A', r4: '0001', rooms: [501], in: '2026-11-01', last: '2026-1
 const s1 = CORE.stampLedger(L0, null, 'T1'), s2 = CORE.stampLedger([L0[0], Object.assign({}, L0[1], { amt: 3 })].concat([{ id: 'C', r4: '', rooms: [503], in: '2026-11-03', last: '2026-11-03', n: 1, amt: 4, ch: 'x', k: 'sold' }]), s1, 'T2');
 const s3 = CORE.stampLedger([L0[0]], s2, 'T3');
 ok(s1.every(l => l.t === 'T1') && s2.find(l => l.id === 'A').t === 'T1' && s2.find(l => l.id === 'B').t === 'T2' && s2.find(l => l.id === 'C').t === 'T2' && s3.find(l => l.id === 'B').gone && s3.find(l => l.id === 'B').t === 'T3' && CORE.stampLedger([L0[0]], s3, 'T4').find(l => l.id === 'B').t === 'T3', '장부 바뀐 시각: 같은 줄 = 이전 시각 · 바뀐 줄 · 새 줄 = 지금 · 사라진 줄 = gone(처음 사라진 시각 유지)');
+// D) 화면 계산 묶음(settle/daily.js · month-calc.js · sheet-mode.js): 파일 방식 vs 연동 자료 방식이 같은 결과, 화면에 가짜 번호가 보이지 않음
+const DLY = fs.readFileSync(path.join(ROOT, 'settle/daily.js'), 'utf8'), MON = fs.readFileSync(path.join(ROOT, 'settle/month-calc.js'), 'utf8'), SMD = fs.readFileSync(path.join(ROOT, 'settle/sheet-mode.js'), 'utf8');
+const scr = () => { const w = { XLSX: X }; const c = vm.createContext({ XLSX: X, console, window: w, TextEncoder }); c.globalThis = c; [REC, SYNC, SMD, DLY, MON].forEach(t => vm.runInContext(t, c)); return w; };
+const files = names => names.map(n => ({ name: n, bytes: bytes(n), sha256: n }));
+const sync = { parts: parts.map(p => ({ ym: p.ym, bld: p.bld, payload: p.payload })), salt: SALT };
+const wF = scr(), dF = wF.SettleDaily.run(files([SHEET].concat(PLATS)), 0);
+const wS = scr(), dS = wS.SettleDaily.run(files(PLATS), 0, sync);
+const sumP = r => JSON.stringify({ st: r.status, t: r.totals, n: r.problems.length, ch: r.channels.map(c => [c.channel, c.sheet_total, c.platform_total, c.n_all, c.n_ok, c.n_mismatch, c.n_missing]) });
+ok(dF.source === 'file' && dS.source === 'sync' && !dS.errors.length && sumP(dF) === sumP(dS), '일일 정산 화면 계산: 파일 방식 = 연동 방식(판정 · 합계 · 채널별 · 불일치 ' + dS.problems.length + '건)' + (sumP(dF) === sumP(dS) ? '' : '\n  F ' + sumP(dF) + '\n  S ' + sumP(dS)));
+const fakeAll = Object.keys(parts.reduce((o, p) => Object.assign(o, p.payload.r4), {})).filter(t => !EA.state().platformFilesData.some(e => e.rows.some(r => String(r.resNo) === t)));
+const showsFake = list => list.some(p => fakeAll.some(t => t.length >= 6 && (String(p.resNo).includes(t) || String(p.reason || p.why || '').includes(t))));
+ok(!showsFake(dS.problems) && dS.problems.every(p => !/[!#$%&()*+:;<=>?@]{12,}/.test(p.reason)), '일일 정산 화면: 불일치 줄에 가짜 예약번호 · 대신 메모 기호가 보이지 않음');
+const e1 = wS.SettleDaily.run(files(PLATS), 0, null), e2 = wS.SettleDaily.run([], 0, sync);
+ok(/예약표 파일이 없습니다/.test(e1.errors.join()) && /플랫폼 파일이 없습니다/.test(e2.errors.join()), '연동 자료 없음 → "예약표 파일이 없습니다" · 연동 자료만 있고 플랫폼 파일 없음 → "플랫폼 파일이 없습니다"');
+const mF = scr(), LF = mF.SettleMonth.load(files([SHEET].concat(PLATS))), mS = scr(), LS = mS.SettleMonth.load(files(PLATS), sync);
+ok(LF.source === 'file' && LS.source === 'sync' && !LS.errors.length && JSON.stringify(LF.months) === JSON.stringify(LS.months), '월 정산 읽기: 파일 방식 · 연동 방식 같은 달 목록 ' + LS.months.join(','));
+MONTHS.slice(1).forEach(M => {
+  const a = mF.SettleMonth.month(M, 0), c = mS.SettleMonth.month(M, 0), sm = r => JSON.stringify({ v: r.verdict, t: r.totals, ch: r.channels, n: r.problems.length, k: r.problems.map(p => p.label + p.ch + p.rooms + p.sheet + p.plat).sort() });
+  ok(sm(a) === sm(c) && !showsFake(c.problems), '월 정산 화면 ' + M + ': 파일 = 연동(판정 · 합계 · 채널 · 예외 ' + c.problems.length + '건), 가짜 번호 안 보임' + (sm(a) === sm(c) ? '' : '\n  F ' + sm(a) + '\n  S ' + sm(c)));
+});
+// 「예약표 금액」 표: 밤 단위 원장(유상) 합 + 기타 결제 = 표 합계, 동 나눠 보기 합 = 합계
+const SH = wS.SettleSheet;
+MONTHS.slice(1).forEach(M => {
+  const all = SH.amounts(sync.parts, M, 'all'), mn = SH.amounts(sync.parts, M, 'main'), an = SH.amounts(sync.parts, M, 'annex');
+  const ns = EA.state().sheetNights.filter(n => String(n.d).slice(0, 7) === M && n.k === 'sold'), want = ns.reduce((s, n) => s + n.a, 0) + (EA.state().miscFeeRows || []).filter(r => fd(r.date).slice(0, 7) === M).reduce((s, r) => s + (Number(r.amount) || 0), 0);
+  const dsum = Object.values(all.dayTotal).reduce((s, v) => s + v, 0), rsum = all.rows.reduce((s, r) => s + r.total, 0) + all.misc.total;
+  ok(Math.abs(all.total - want) < 1 && Math.abs(dsum - all.total) < 1 && Math.abs(rsum - all.total) < 1 && Math.abs(mn.total + an.total - all.total) < 1 && all.nights === ns.length && all.days.length >= 28,
+    '「예약표 금액」 ' + M + ': 합계 ' + Math.round(all.total) + ' = 파일 원장(유상 ' + ns.length + '박 + 기타 결제) · 일 합계 · 플랫폼 합 · 본관 + 신관이 모두 같음');
+});
+// 화면 시험(tools/qa/ui-settle-sync.js)이 같은 묶음을 쓰게 파일로(가짜 자료만)
+if (process.env.PARTS_OUT) fs.writeFileSync(process.env.PARTS_OUT, JSON.stringify({ salt: SALT, parts: sync.parts, fake: fakeAll.filter(t => t.length >= 6), plats: PLATS, sheet: SHEET,
+  totals: Object.fromEntries(MONTHS.slice(1).map(M => [M, ['all', 'main', 'annex'].map(k => Math.round(SH.amounts(sync.parts, M, k).total))])) }));
+ok(SH.ago(Date.UTC(2026, 11, 18, 5, 2), Date.UTC(2026, 11, 18, 5, 14)) === '예약표 반영 14:02 (12분 전)' && SH.ymAdd('2026-01', -1) === '2025-12', '반영 시각 글 · 달 계산');
 console.log(fail ? 'SOME FAIL' : 'ALL PASS'); process.exit(fail ? 1 : 0);

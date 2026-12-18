@@ -12,7 +12,10 @@
   const maskLong = s => String(s || "").replace(/\d[\d\- ]{7,}\d/g, m => { const d = m.replace(/\D/g, ""); return d.length >= 9 ? "…" + d.slice(-4) : m; });
 
   // 파일 읽기(엔진) — files: [{name, bytes, sha256}]
-  function load(files) {
+  // sync(결정 270): { parts, salt } = 예약표 연동 자료(settle/sheet-mode.js fetch). 있으면 예약표 파일 없이 계산(파일을 함께 올리면 파일이 우선 — 예비)
+  let B = null;
+  function load(files, sync) {
+    B = null;
     const E = R(), out = { files: [], errors: [], months: [] };
     const sheets = [], plats = [];
     files.forEach(f => {
@@ -22,14 +25,18 @@
       if (enc) { info.kind = "locked"; info.msg = "비밀번호가 걸린 파일 — 비밀번호를 푼 파일로 다시 올려 주세요"; return; }
       if (isSheet(f.bytes)) { info.kind = "sheet"; sheets.push([f, info]); } else { info.kind = "platform"; plats.push([f, info]); }
     });
-    if (!sheets.length) out.errors.push("예약표 파일이 없습니다 — 구글 시트 예약표(연도 이름 시트가 있는 파일)를 함께 올려 주세요. (시트 자동 반영 7단계 뒤에는 플랫폼 파일만 올리면 됩니다)");
+    const useSync = !sheets.length && !!(sync && sync.parts && sync.parts.length && sync.salt);
+    if (!sheets.length && !useSync) out.errors.push("예약표 파일이 없습니다 — 예약표 연동 자료가 없어 구글 시트 예약표(연도 이름 시트가 있는 파일)를 함께 올려 주세요.");
     if (sheets.length > 1) out.errors.push("예약표 파일이 " + sheets.length + "개입니다 — 가장 최근 예약표 1개만 올려 주세요.");
     if (!plats.length) out.errors.push("플랫폼 예약 파일이 없습니다 — 아고다 · 야놀자 등 채널 예약 목록을 함께 올려 주세요.");
     if (out.errors.length) return out;
-    const [sf, si] = sheets[0];
-    const ls = E.loadSheet(sf.bytes, sf.name), st = E.state();
-    if (!ls.rows && !ls.cells) { si.kind = "bad"; si.msg = maskLong(ls.status) || "예약표를 읽지 못했습니다"; out.errors.push(si.name + ": " + si.msg); return out; }
-    si.rows = st.sheetRows.length;
+    out.source = useSync ? "sync" : "file";
+    if (!useSync) {
+      const [sf, si] = sheets[0];
+      const ls = E.loadSheet(sf.bytes, sf.name), st = E.state();
+      if (!ls.rows && !ls.cells) { si.kind = "bad"; si.msg = maskLong(ls.status) || "예약표를 읽지 못했습니다"; out.errors.push(si.name + ": " + si.msg); return out; }
+      si.rows = st.sheetRows.length;
+    }
     E.clearPlatforms();
     const months = {};
     plats.forEach(([f, info]) => {
@@ -39,6 +46,9 @@
       info.channel = a.entry.channel; info.rows = a.entry.rows;
       (e && e.rows || []).forEach(r => { const m = String(r.checkin || "").slice(0, 7); if (/^\d{4}-\d{2}$/.test(m)) months[m] = (months[m] || 0) + 1; });
     });
+    if (out.errors.length) return out;
+    // 연동 자료: 플랫폼 파일을 읽은 뒤(대신 메모가 플랫폼 값으로 만들어짐) 엔진 입력을 넣는다 — settle/sheet-sync.js
+    if (useSync) { B = G.SettleSync.apply(E, sync.parts, sync.salt, G); out.syncStats = B.stats; }
     E.setInputs({ mmSettleFiles: [] });      // 지급 내역은 이번 판에 없음
     out.months = Object.keys(months).sort();
     out.monthCount = months;
@@ -62,9 +72,9 @@
     const channels = Object.keys(ch).sort().map(k => Object.assign(ch[k], { diff: ch[k].sheet_total - ch[k].platform_total }));
     // 예외 목록: 정상 · 자료 부족 이외(자료 부족은 채널 묶음으로 따로). 이름 · 결제 칸은 옮기지 않는다
     const problems = m.rows.filter(r => r.status !== "OK" && r.status !== "LACK").map(r => ({
-      status: r.status, label: L[r.status] || r.status, ch: r.ch || "", resNo: r.resNo || "", rooms: (r.rooms || []).join("·"),
+      status: r.status, label: L[r.status] || r.status, ch: r.ch || "", resNo: B ? B.disp(r.resNo || "") : (r.resNo || ""), rooms: (r.rooms || []).join("·"),
       checkin: r.checkin || "", checkout: r.checkout || "", sheet: r.S_M || 0, plat: r.C_M || 0, diff: r.diff || 0, boundary: !!r.boundary,
-      why: maskLong((r.issues || []).map(i => i.msg).filter(Boolean).join(" · "))
+      why: maskLong((B ? B.clean : String)((r.issues || []).map(i => i.msg).filter(Boolean).join(" · ")))
     }));
     const lack = (m.lackGroups || []).map(g => ({ ch: g.ch, kind: g.kind, n: g.n, amt: g.amt, from: g.minIn, to: g.maxIn }));
     return {

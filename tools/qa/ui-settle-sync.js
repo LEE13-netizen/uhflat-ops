@@ -1,0 +1,95 @@
+// 결정 270 화면 연결(settle/index.html 일일 · settle/month.html 월) — 예약표 파일 없이 연동 자료(0072 settle_sheet_read)로 정산
+//   ① 연동 자료가 있으면: 반영 시각 줄 · "플랫폼 파일만 올리기" · 플랫폼 파일만 올려도 결과가 나오고, 예약표 + 플랫폼 파일(지금 방식)과 큰 숫자 · 판정 · 불일치 수가 같음
+//   ② 화면 어디에도 가짜 예약번호 · 대신 메모 기호가 보이지 않음(뒤 4자리만)
+//   ③ 월 정산 맨 위 「예약표 금액」: 월 합계 · 본관 · 신관이 계산 묶음(sheet-mode amounts)과 같음, 휴대폰 폭(375)에서 날짜 세로표 · 가로로 밀리지 않음
+//   ④ 연동 자료가 없으면 지금처럼 예약표 파일을 함께 올리라는 안내
+//   가짜 자료만(tools/qa/settle-sync-fixture.py → settle-sync-test.js가 묶음을 만듦). 로그인 없는 시험 주소라 연동 자료는 이 기기 저장(opsSettleLocal:sheetSync)으로 넣는다.
+const path = require('path'), fs = require('fs'), cp = require('child_process');
+const { chromium } = require('playwright');
+const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
+const BASE = 'http://127.0.0.1:8765/';
+const W = process.env.S || '.';
+const libs = ctx => ctx.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/xlsx\//, r => { const f = W + '/node_modules/xlsx/dist/xlsx.full.min.js'; return fs.existsSync(f) ? r.fulfill({ path: f, contentType: 'application/javascript' }) : r.continue(); });
+(async () => {
+  // 0) 가짜 자료 + 묶음
+  const ROOT = path.dirname(fs.realpathSync(path.join(W, 'site', 'js'))), DIR = path.join(W, 'ssfx-ui'), OUT = path.join(W, 'ssfx-ui.json');
+  const XM = path.join(W, 'node_modules', 'xlsx');
+  if (!fs.existsSync(XM)) { try { cp.execSync('npm i xlsx@0.18.5 --silent', { cwd: W, stdio: 'ignore' }); } catch (e) {} }
+  try {
+    cp.execSync(`python3 "${ROOT}/tools/qa/settle-sync-fixture.py" "${DIR}"`, { stdio: 'ignore' });
+    cp.execSync(`node "${ROOT}/tools/qa/settle-sync-test.js" "${ROOT}" "${XM}" "${DIR}"`, { stdio: 'ignore', env: Object.assign({}, process.env, { PARTS_OUT: OUT }) });
+  } catch (e) { console.log('[FAIL] 가짜 자료 · 묶음을 만들지 못함 — ' + String(e.message).slice(0, 120)); process.exit(1); }
+  const D = JSON.parse(fs.readFileSync(OUT, 'utf8'));
+  const months = {}; D.parts.forEach(p => { (months[p.ym] = months[p.ym] || []).push({ bld: p.bld, payload: p.payload, synced_at: new Date(Date.now() - 12 * 60000).toISOString(), fp: 'fp-' + p.ym + p.bld }); });
+  const SYNC = JSON.stringify({ salt: D.salt, months });
+  const files = names => names.map(n => [n, Array.from(fs.readFileSync(path.join(DIR, n)))]);
+  const b = await chromium.launch();
+  const mk = async (page, q, withSync, vw) => {
+    const c = await b.newContext({ viewport: vw || { width: 1280, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
+    await libs(c); await c.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net/, r => r.abort());
+    if (withSync) await c.addInitScript(s => { try { localStorage.setItem('opsSettleLocal:sheetSync', s); } catch (e) {} }, SYNC);
+    const pg = await c.newPage(), log = [];
+    pg.on('console', m => log.push(m.text())); pg.on('pageerror', e => log.push('pageerror: ' + e.message.slice(0, 200)));
+    pg.on('dialog', d => { log.push('dialog: ' + d.message()); d.dismiss(); });
+    await pg.goto(BASE + 'settle/' + page + (q || '')); await pg.waitForTimeout(1200);
+    return { c, pg, log };
+  };
+  const big = pg => pg.evaluate(() => ({ s: document.getElementById('tSheet').textContent, p: document.getElementById('tPlat').textContent, d: document.getElementById('tDiff').textContent, v: document.getElementById('verdict').textContent.trim().slice(0, 30), n: document.querySelectorAll('#probs > li').length, per: (document.getElementById('period') || {}).textContent || '' }));
+  const fakeShown = pg => pg.evaluate(F => { document.querySelectorAll('details').forEach(x => { x.open = true; }); const t = document.body.innerText; return F.filter(f => t.includes(f)).concat(/[!#$%&()*+:;<=>?@]{12,}/.test(t) ? ['기호 줄'] : []); }, D.fake);
+
+  // ---- 일일 정산 ----
+  { const A = await mk('index.html', '?grade=detail', false);
+    const t0 = await A.pg.evaluate(() => ({ line: document.getElementById('syncLine').textContent, steps: document.getElementById('steps').textContent.replace(/\s+/g, ' ') }));
+    rec('일일(연동 자료 없음): "예약표 파일을 함께 올려 주세요" 안내 · 다음 할 일 = 예약표 + 플랫폼 파일', /예약표 파일을 플랫폼 파일과 함께/.test(t0.line) && /예약표 \+ 플랫폼 파일을 한 번에/.test(t0.steps), t0.line.slice(0, 70));
+    await A.pg.evaluate(async fs2 => { await window.__settleTake(fs2.map(([n, b]) => new File([new Uint8Array(b)], n))); }, files([D.sheet].concat(D.plats)));
+    await A.pg.waitForSelector('#resCard:not([hidden])', { timeout: 15000 }).catch(() => {});
+    const want = await big(A.pg);
+    const B = await mk('index.html', '?grade=detail', true);
+    const t1 = await B.pg.evaluate(() => ({ line: document.getElementById('syncLine').textContent, steps: document.getElementById('steps').textContent.replace(/\s+/g, ' ') }));
+    rec('일일(연동 자료 있음): 반영 시각 줄 · 다음 할 일 = 플랫폼 정산 파일만', /✓ 예약표 반영 \d\d:\d\d \(12분 전\)/.test(t1.line) && /플랫폼 정산 파일 올리기/.test(t1.steps) && !/예약표 \+ 플랫폼/.test(t1.steps), t1.line.slice(0, 60) + ' | ' + t1.steps.slice(0, 60));
+    await B.pg.evaluate(async fs2 => { await window.__settleTake(fs2.map(([n, b]) => new File([new Uint8Array(b)], n))); }, files(D.plats));
+    await B.pg.waitForSelector('#resCard:not([hidden])', { timeout: 15000 }).catch(() => {});
+    const got = await big(B.pg);
+    rec('일일: 플랫폼 파일만 올려도 결과 — 예약표 + 플랫폼 파일 방식과 큰 숫자 · 판정 · 불일치 수가 같음', want.n > 0 && got.s === want.s && got.p === want.p && got.d === want.d && got.v === want.v && got.n === want.n && /연동 자료/.test(got.per) && /올린 파일/.test(want.per),
+      `${got.s} / ${got.p} / ${got.d} · ${got.n}건 (파일 방식 ${want.s} / ${want.p} / ${want.d} · ${want.n}건)`);
+    const fk = await fakeShown(B.pg);
+    rec('일일: 화면에 가짜 예약번호 · 대신 메모 기호 없음', !fk.length, fk.join(',') || '없음');
+    const kinds = await B.pg.evaluate(() => document.getElementById('notes').textContent);
+    rec('일일: 예외만 — 종류별 수 한 줄', /종류별: .+\d+건/.test(kinds), (kinds.match(/종류별:[^!]*/) || [''])[0].slice(0, 80));
+    const bad = A.log.concat(B.log).filter(l => /pageerror|dialog/.test(l));
+    rec('일일: 화면 오류 · 확인창 없음', !bad.length, bad.slice(0, 3).join(' | ') || '0');
+    await A.c.close(); await B.c.close(); }
+
+  // ---- 월 정산 ----
+  { const B = await mk('month.html', '?grade=detail', true);
+    const M = '2026-11', T = D.totals[M];
+    await B.pg.selectOption('#amtMon', M); await B.pg.waitForTimeout(200);
+    const wn = n => Math.round(n).toLocaleString('ko-KR') + '원';
+    const amt = {}; for (const k of ['all', 'main', 'annex']) { await B.pg.click(`.seg button[data-b="${k}"]`); await B.pg.waitForTimeout(100); amt[k] = await B.pg.evaluate(() => document.getElementById('amtTot').textContent); }
+    const vis = await B.pg.evaluate(() => !document.getElementById('amtCard').hidden);
+    rec('월: 맨 위 「예약표 금액」 — 월 합계 · 본관 · 신관이 계산 묶음과 같음', vis && amt.all.includes(wn(T[0])) && amt.main.includes(wn(T[1])) && amt.annex.includes(wn(T[2])), `${amt.all} | ${amt.main} | ${amt.annex} (기대 ${T.map(wn).join(' / ')})`);
+    const head = await B.pg.evaluate(() => ({ cols: document.querySelectorAll('#amtW thead th').length, foot: document.querySelector('#amtW tfoot').textContent.slice(0, 20) }));
+    rec('월: 「예약표 금액」 PC = 플랫폼 × 날짜(30일 + 월 합계 · 박수) · 일 합계 줄', head.cols === 33 && /일 합계/.test(head.foot), JSON.stringify(head));
+    const A = await mk('month.html', '?grade=detail', false);
+    await A.pg.evaluate(async fs2 => { await window.__settleMonthTake(fs2.map(([n, b]) => new File([new Uint8Array(b)], n))); }, files([D.sheet].concat(D.plats)));
+    await A.pg.waitForSelector('#resCard:not([hidden])', { timeout: 15000 }).catch(() => {});
+    await A.pg.selectOption('#monSel', M).catch(() => {}); await A.pg.waitForTimeout(500);
+    const want = await big(A.pg);
+    await B.pg.evaluate(async fs2 => { await window.__settleMonthTake(fs2.map(([n, b]) => new File([new Uint8Array(b)], n))); }, files(D.plats));
+    await B.pg.waitForSelector('#resCard:not([hidden])', { timeout: 15000 }).catch(() => {});
+    await B.pg.selectOption('#monSel', M).catch(() => {}); await B.pg.waitForTimeout(500);
+    const got = await big(B.pg);
+    rec('월: 플랫폼 파일만 올려도 결과 — 예약표 + 플랫폼 파일 방식과 큰 숫자 · 판정 · 확인할 예약 수가 같음(' + M + ')', got.s === want.s && got.p === want.p && got.d === want.d && got.v === want.v && got.n === want.n && /연동 자료/.test(got.per),
+      `${got.s} / ${got.p} / ${got.d} · ${got.n}건 (파일 방식 ${want.s} / ${want.p} / ${want.d} · ${want.n}건)`);
+    const fk = await fakeShown(B.pg);
+    rec('월: 화면에 가짜 예약번호 · 대신 메모 기호 없음', !fk.length, fk.join(',') || '없음');
+    await B.pg.setViewportSize({ width: 375, height: 800 }); await B.pg.waitForTimeout(300);
+    const m = await B.pg.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, wide: getComputedStyle(document.querySelector('.amtW')).display, narrow: document.querySelectorAll('#amtN tbody tr').length }));
+    rec('월 휴대폰 폭(375): 「예약표 금액」 날짜 세로표 · 가로로 밀리지 않음', m.sw <= m.cw && m.wide === 'none' && m.narrow > 0, JSON.stringify(m));
+    await B.pg.screenshot({ path: path.join(W, 'shots', 'settle-sync-month-375.png'), fullPage: true }).catch(() => {});
+    const bad = A.log.concat(B.log).filter(l => /pageerror|dialog/.test(l));
+    rec('월: 화면 오류 · 확인창 없음', !bad.length, bad.slice(0, 3).join(' | ') || '0');
+    await A.c.close(); await B.c.close(); }
+  await b.close();
+  const f = R.filter(x => !x).length; console.log(f ? `errors ${f}` : 'ALL PASS'); process.exit(f ? 1 : 0);
+})();

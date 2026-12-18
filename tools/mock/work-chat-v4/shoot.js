@@ -28,7 +28,8 @@ const OUT=__dirname+'/',URL='http://localhost:8799/tools/mock/work-chat-v4/mock.
   // 배치도 방 → 기록 거름 + 객실 상세 / 기록 호수 → 배치도 깜빡임
  await p.click('[data-a=floor][data-f="14"]');await p.click('#rc1405');let s=await S();ok(s.roomF==='1405'&&s.drawer&&s.drawer.room==='1405','배치도 1405 → 기록 1405만 + 객실 상세');
  await close();await p.click('[data-a=roomf]');
- await p.click('[data-a=mode][data-v=plan]');ok(await p.locator('.rp .rf').count()>=30&&await p.locator('.rf .cc.hasjob').count()>=3,'현황판 크게 = 운영판과 같은 실제 배치도 · 할 일 있는 방만 살아 있음');await shot('pc-plan-dark','.pc');await overflow('PC 현황판 크게');
+ await p.click('[data-a=mode][data-v=plan]');ok(await p.locator('.rp .rf').count()>=30&&await p.locator('.rf .cc.hasjob').count()>=3,'현황판 크게 = 운영판과 같은 실제 배치도 · 할 일 있는 방만 살아 있음');
+ {const fl=await p.$$eval('.rp .rr:not(.hd)',rs=>rs.map(r=>r.querySelectorAll('.cc.hasjob').length>0));const k=fl.indexOf(false);ok(k>0&&!fl.slice(k).includes(true),'324 할 일 있는 층 '+k+'개가 맨 위');}await shot('pc-plan-dark','.pc');await overflow('PC 현황판 크게');
  await p.click('[data-a=mode][data-v=both]');
  await p.click('[data-a=floor][data-f="17"]');await p.click('.row .rmc[data-room="1409"] >> nth=0');s=await S();ok(s.mode.pc==='both'&&s.floor['본관']===14,'기록 호수 → 배치도 그 층 · 깜빡임');
  // 하우스맨 완료 → 프론트 ✓

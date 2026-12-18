@@ -594,12 +594,14 @@ function realFloor(b,f,sc,rot,thumb,alive){   // alive = 센터: 할 일 있는 
       :`<button class="cc${cl}${S.flash[key]?' flash':''}${S.roomF===key?' sel':''}" id="rc${key}" data-a="room" data-room="${key}" style="${sty(box(G.rooms[k]))};--c:var(${ST[r.st][1]})" aria-label="${r.no} ${ST[r.st][0]}${n?' 열린 일 '+n:''}"><span>${r.no}</span>${n?`<span class="bg">${n}</span>`:''}</button>`;});
   return `<div class="rf${thumb?' thumb':''}" style="width:${W.toFixed(0)}px;height:${H.toFixed(0)}px">${h}</div>`;
 }
+// 324 = 가: 센터(alive)는 할 일 있는 층을 맨 위로, 나머지 층은 그 아래 차례대로
+const jobFirst=(L,has,alive)=>alive?L.filter(has).concat(L.filter(f=>!has(f))):L;
 function realHTML(ph,alive,sc0){
   const rem=b=>Object.values(ROOMS).filter(r=>r.b===b&&(r.st==='out'||r.st==='ing')).length;
-  if(!ph){const sc=sc0||.46,wa=Math.round(GEO['본관'].w*sc),wb=Math.round(GEO['신관'].w*sc),fl=[...new Set(FLOORS['신관'].concat(FLOORS['본관']))].sort((a,b)=>b-a);
+  if(!ph){const sc=sc0||.46,wa=Math.round(GEO['본관'].w*sc),wb=Math.round(GEO['신관'].w*sc),fl=jobFirst([...new Set(FLOORS['신관'].concat(FLOORS['본관']))].sort((a,b)=>b-a),f=>['본관','신관'].some(b=>FLOORS[b].includes(f)&&floorStat(b,f).n),alive);
     return `<div class="rp" style="--wa:${wa}px;--wb:${wb}px"><div class="rr hd"><span></span><span><b>본관</b><small>남은 방 ${rem('본관')}</small></span><span><b>신관</b><small>남은 방 ${rem('신관')}</small></span></div>${fl.map(f=>`<div class="rr"><span class="fn">${f}F</span>${['본관','신관'].map(b=>FLOORS[b].includes(f)?realFloor(b,f,sc,false,false,alive):'<span></span>').join('')}</div>`).join('')}</div>`;}
   const o=alive?(S.ctrOpen||{}):(S.opsOpen||{}),act=alive?'ctrf':'opsf';
-  return `<div class="ph-ops">${['본관','신관'].map(b=>`<div class="bh">${b}<small>남은 방 ${rem(b)} · 층을 누르면 펼침</small></div>${FLOORS[b].map(f=>{const id=b+f,s=floorStat(b,f),op=o[id];
+  return `<div class="ph-ops">${['본관','신관'].map(b=>`<div class="bh">${b}<small>남은 방 ${rem(b)} · 층을 누르면 펼침</small></div>${jobFirst(FLOORS[b],f=>floorStat(b,f).n,alive).map(f=>{const id=b+f,s=floorStat(b,f),op=o[id];
     return `<button class="fr${op?' open':''}" data-a="${act}" data-f="${id}" aria-expanded="${op?'true':'false'}" aria-label="${b} ${f}층 정비 끝 ${s.done}/${s.all}"><span class="fn">${f}F</span>${realFloor(b,f,46/GEO[b].h,false,true,alive)}<span style="flex:1"></span>${alive&&s.n?`<em class="jn">일 ${s.n}</em>`:''}<small>${s.done}/${s.all}</small><span aria-hidden="true">${op?'▴':'▾'}</span></button>${op?`<div class="exp">${realFloor(b,f,b==='본관'?.5:.55,true,false,alive)}</div>`:''}`;}).join('')}`).join('')}</div>`;
 }
 function legend1(){return `<div class="lg1">${Object.values(ST).map(s=>`<span style="--c:var(${s[1]})">${s[0]}</span>`).join('')}</div>`;}

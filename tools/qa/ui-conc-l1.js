@@ -1,4 +1,4 @@
-// 2026-12-18 50명 동시 사용 점검 L1(가짜 서버) — docs/동시사용-50명-점검.md 2장 H1 · H2 · H3, 3장 C2 · C7 · C10
+// 2026-12-18 50명 동시 사용 점검 L1(가짜 서버) — docs/동시사용-50명-점검.md 2장 H1 · H2 · H3, 3장 C2 · C7 · C10, L2 객실 메모
 //   실제 앱 화면 두 개(브라우저 창 둘)가 저장 창구 web/store-supabase.js를 그대로 쓰고, Supabase 대신 이 파일의 가짜 서버(한 곳)에 붙는다.
 //   가짜 서버는 ops_docs 표 하나 + 서버 함수 ops_merge · ops_merge_if · ops_patch(supabase/migrations 0008 · 0012와 같은 합치기 규칙) + 실시간 알림(지연을 고를 수 있음).
 //   권한(RLS) · 담당 검사(0053 · 0059)는 흉내 내지 않는다 — 여기서는 "두 사람 다 저장할 권한이 있을 때 값이 사라지는가"만 본다.
@@ -207,6 +207,37 @@ const kind = p => p.evaluate(() => window.OPS.Store.backend && window.OPS.Store.
   await wait(500);
   const s = db.get('settings|main') || {};
   rec('H3 설정 문서를 두 관리자가 다른 칸 동시 저장 → 두 칸 모두 바뀜', s[kA] === '07:30' && s[kB] === '22:30', `칸 ${kA}: ${before[kA]} → ${s[kA]} · 칸 ${kB}: ${before[kB]} → ${s[kB]}(앱 저장 함수 OPS_SET.save → saveSettings · 같은 방식: app.js · 3196 린넨 기준표 · 3651 인스펙 항목 · 9529 객실 기준이 같은 방식)`);
+
+  // ---- L2 객실 메모(청소 요청 메모, roomSvc memo) 동시 저장 — 앱 저장 함수 OPS.Svc.setMemo를 같은 화면 사본(cur)으로 ----
+  const MR = R2 !== R1 ? R2 : R3, mKey = D + '__' + MR;
+  const mPre = JSON.parse(JSON.stringify(db.get('roomSvc|' + mKey) || null));
+  const memoLog = d => ((d && d.log) || []).filter(x => x.act === '추가 내용').length;
+  const setMemoBy = (P, who, t, cur) => P.page.evaluate(async ([D, id, who, t, cur]) => { try { await window.OPS.Svc.setMemo(D, id, cur, who, t); return 'ok'; } catch (e) { return (e.conflict ? 'conflict: ' : 'err: ') + e.message; } }, [D, MR, who, t, mPre]);
+  const [ma, mb] = await Promise.all([setMemoBy(A, { role: 'FO', name: '가짜프론트', uid: 'u-fo' }, '메모 가짜A'), wait(80).then(() => setMemoBy(B, { role: 'HK', name: '가짜부서장', uid: 'u-k' }, '메모 가짜B'))]);
+  await wait(600);
+  const m1 = db.get('roomSvc|' + mKey) || {};
+  rec('L2-a 같은 방 메모 동시 저장 → 뒤 사람은 "다른 사람이 방금" 안내로 막힘, 앞 사람 글 남음', ma === 'ok' && /^conflict/.test(mb) && m1.memo && m1.memo.text === '메모 가짜A', `결과: 프론트 ${ma} · 부서장 ${mb} · 서버 메모 ${JSON.stringify(m1.memo && m1.memo.text)}`);
+  rec('L2-b 메모 저장 기록(이력 "추가 내용")이 한 번만 늘어남(감사 기록 0039 = 서버 쓰기 1번)', memoLog(m1) === memoLog(mPre) + 1, `이력 "추가 내용" ${memoLog(mPre)} → ${memoLog(m1)}`);
+  // 화면 그대로: 프론트가 청소표 메모 칸을 열어 쓰는 동안(실시간 끊김) 키핑 부서장이 먼저 저장 → 프론트 [저장]
+  A.delay = -1;
+  await A.page.evaluate(async () => { const t = document.querySelector('[data-tab="svc"]'); if (t) t.click(); await new Promise(r => setTimeout(r, 600)); });
+  const mid = await A.page.evaluate(id => { const e = document.querySelector(`[data-ctmemo="${CSS.escape(id)}"]`) || document.querySelector('[data-ctmemo]'); if (!e) return null; e.click(); return e.dataset.ctmemo; }, MR);
+  await A.page.waitForTimeout(400);
+  const hasF = mid && await A.page.locator('#ctmi').count();
+  rec('L2-c 준비: 프론트 청소표 메모 칸 열림', !!hasF, `방 ${mid}`);
+  if (hasF) {
+    const uk = D + '__' + mid, uPre = memoLog(db.get('roomSvc|' + uk));
+    await B.page.evaluate(async ([D, id]) => { const cur = await window.OPS.Store.get('roomSvc', D + '__' + id); await window.OPS.Svc.setMemo(D, id, cur, { role: 'HK', name: '가짜부서장', uid: 'u-k' }, '키핑 먼저 가짜'); }, [D, mid]);
+    await wait(300);
+    await A.page.evaluate(() => { document.getElementById('ctmi').value = '프론트 나중 가짜'; document.getElementById('ctmf').requestSubmit(); });
+    await A.page.waitForTimeout(4500);   // flash 뒤 다시 그리기(3.5초)까지 지난 뒤
+    const u1 = db.get('roomSvc|' + uk) || {};
+    const ui = await A.page.evaluate(() => ({ v: (document.getElementById('ctmi') || {}).value, t: (document.getElementById('opsToast') || {}).textContent || '', a: (document.getElementById('alert') || {}).textContent || '' }));
+    rec('L2-c 늦은 저장은 막히고 먼저 쓴 글이 남음 · 내 글은 칸에 그대로 · 지금 메모를 알려 줌',
+      u1.memo && u1.memo.text === '키핑 먼저 가짜' && ui.v === '프론트 나중 가짜' && /다른 사람이 방금 메모/.test(ui.a + ui.t) && /키핑 먼저 가짜/.test(ui.a + ui.t) && memoLog(u1) === uPre + 1,
+      `서버 메모 ${JSON.stringify(u1.memo && u1.memo.text)} · 칸 ${JSON.stringify(ui.v)} · 알림 ${(ui.a || ui.t).slice(0, 160)} · 이력 ${uPre} → ${memoLog(u1)}`);
+  }
+  A.delay = 300;
 
   const errs = A.log.concat(B.log).filter(x => /pageerror/.test(x));
   rec('⓪ 화면 오류 없음', !errs.length, errs.join(' | ') || `가짜 서버 쓰기 ${stats.writes} · 실시간 ${stats.rt}`);

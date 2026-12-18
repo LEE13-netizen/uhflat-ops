@@ -48,10 +48,22 @@ const bar = page => page.evaluate(() => { const b = document.getElementById('ope
   rec('① 퇴실 막대를 누르면 현황판이 남은 퇴실 방만', after === leftN && after < before, `누르기 전 ${before}칸 → ${after}칸 · 남은 퇴실 ${leftN}`);
   rec('콘솔 오류 없음', !log.some(l => /pageerror/.test(l)), log.slice(0, 2).join(' | '));
   await ctx.close();
-  // ④ 휴대폰
-  { const { ctx, page } = await open(b, { role: 'fo', mobile: true, time: '2026-12-02T11:30:00+09:00' });
-    const m = await page.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, h: [...document.querySelectorAll('#openbar .obpg')].map(e => Math.round(e.getBoundingClientRect().height)) }));
-    rec('④ 휴대폰: 옆 넘침 0 · 진행 막대 44px 이상', m.over <= 0 && m.h.length > 0 && m.h.every(h => h >= 44), JSON.stringify(m));
+  // ④ 휴대폰(2026-12-18 Ops 지시): 옆으로 밀지 않고 보임 — 긴급 칩이 있으면 둘째 줄은 접고 [퇴실 n/전체 · 입실 n/전체 ▾]로 펼침, 띠 높이 60px 이하
+  { const { ctx, page } = await open(b, { role: 'fo', mobile: true, time: '2026-12-02T15:30:00+09:00' });
+    await page.evaluate(async T => { const d = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays'))[T], id = Object.entries(d.rooms).filter(([i, s]) => /퇴실/.test(s.stay)).map(([i]) => i)[0];
+      await OPS.Svc.stillIn(T, id, null, { name: 'qa', uid: '', role: 'HK' }); }, T); await page.waitForTimeout(800);
+    const m = () => page.evaluate(() => { const o = document.getElementById('openbar'), v = e => e && e.getClientRects().length && getComputedStyle(e).display !== 'none', t = document.querySelector('#openbar [data-obprog]');
+      return { h: Math.round(o.getBoundingClientRect().height), over: document.documentElement.scrollWidth - innerWidth, tog: v(t) ? t.textContent.trim() : '', togH: v(t) ? Math.round(t.getBoundingClientRect().height) : 0,
+        pg: [...o.querySelectorAll('.obpg')].filter(v).map(e => { const r = e.getBoundingClientRect(); return { t: e.textContent.replace(/\s+/g, ' ').trim(), h: Math.round(r.height), in: r.left >= 0 && r.right <= innerWidth + 1 }; }) }; });
+    const m1 = await m();
+    rec('④ 휴대폰(긴급 있음): 띠 60px 이하 · 진행 막대는 접힘 · [퇴실 n/전체 · 입실 n/전체 ▾] 44px', m1.h <= 60 && m1.over <= 0 && !m1.pg.length && /퇴실 \d+\/\d+/.test(m1.tog) && /입실 \d+\/\d+/.test(m1.tog) && m1.togH >= 44, JSON.stringify(m1));
+    await page.click('#openbar [data-obprog]'); await page.waitForTimeout(200); const m2 = await m();
+    rec('④ 펼치면 막대가 옆으로 밀지 않고 모두 화면 안 · 44px · 짧은 이름("퇴실 32/114")', m2.pg.length >= 2 && m2.pg.every(x => x.in && x.h >= 44 && /^(퇴실( 처리)?|입실( 준비)?|재실 안내) \d+\/\d+/.test(x.t)) && m2.over <= 0, JSON.stringify(m2.pg));
+    await ctx.close(); }
+  { const { ctx, page } = await open(b, { role: 'fo', mobile: true, time: '2026-12-02T10:30:00+09:00' });
+    const m3 = await page.evaluate(() => { const o = document.getElementById('openbar'); const v = e => e.getClientRects().length && getComputedStyle(e).display !== 'none';
+      return o && !o.hidden ? { h: Math.round(o.getBoundingClientRect().height), hot: o.querySelectorAll('.ob.hot').length, chips: [...o.querySelectorAll('.obr .ob')].filter(v).length, pg: [...o.querySelectorAll('.obpg')].filter(v).map(e => Math.round(e.getBoundingClientRect().right) <= innerWidth + 1) } : null; });
+    rec('④ 휴대폰(칩 없음): 막대 줄이 바로 보이고 화면 안', !m3 || m3.chips > 0 || (m3.pg.length > 0 && m3.pg.every(Boolean)), JSON.stringify(m3));
     await ctx.close(); }
   await b.close();
   console.log(R.every(Boolean) ? '결과: 통과' : '결과: 실패'); process.exit(R.every(Boolean) ? 0 : 1);

@@ -53,6 +53,8 @@
     ["키핑이 린넨실 선반을 세어 적으면 모두에게 보입니다. 3시간 넘게 갱신이 없으면 시간이 붉게 보입니다.", "Housekeeping counts the linen room shelf; everyone sees it. Time turns red after 3 hours without update."],
     ["오늘 아직 안 셈", "Not counted today"], ["바스(장)", "Bath (pcs)"], ["페이스(장)", "Face (pcs)"], ["세탁·건조 중 (예: 203호 바스 10)", "Washing/drying (e.g. rm 203 bath 10)"],
     ["이 화면: 린넨 · 세탁", "This screen: Linen & Laundry"], ["— 린넨실 수를 세고, 세탁 업체 수와 맞추고, 폐기를 확인하는 곳", "— count the linen room, match the laundry company's numbers, confirm discards"],
+    // [web] 2026-12-18 결정 280 잠금 화면 접속 줄
+    ["화면 잠김 — 부서를 고르면 다시 엽니다", "Screen locked — choose your department to open"], ["대기", "Waiting"],
     ["지금 할 일 ▶", "Do now ▶"], ["→ 다음:", "→ Next:"], ["① 수 적기", "① Count"], ["② 세탁 대조", "② Laundry check"], ["③ 폐기 확인", "③ Discard check"], ["명세 올 때", "when invoiced"],
     ["기준 설정", "Standards"], ["기본 수량 · 인실 · 인스펙 항목 — 가끔 · 부서장", "default counts · occupancy · inspection items — occasional · head"], ["끝난 분실물", "Finished lost items"],
     // [web] 2026-12-13 린넨 8품목(web/hk-linen.js ITEMS)

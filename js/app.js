@@ -7193,6 +7193,7 @@
     L.innerHTML = `<div class="lkbar">${showAdmin ? `<button type="button" class="lkadmin" data-unlock="MG">${icon("MG", 20)}<span>관리자</span></button>` : ""}</div>
       <div class="lk">
       <div class="lkhead"><b>OPS</b><span>${esc(OPS.CTX.propertyName ? OPS.CTX.propertyName + " · " : "")}통합 업무 시스템</span><span class="lkt" data-noi18n id="lockD"></span></div>
+      <div class="gconl" aria-hidden="true"><span>LOCK</span>화면 잠김 — 부서를 고르면 다시 엽니다<b>대기<i class="gcur"></i></b></div>
       <p class="lkq">부서를 선택해 주십시오</p>
       <div class="lkd">${STAFF_DEPTS().map(d => `<button type="button" data-unlock="${d.id}" class="lk-${d.id}"><span class="ic">${icon(d.id, 48)}</span><b>${esc(d.name)}</b><small>${esc(d.en)}</small></button>`).join("")}</div>
       ${st.me ? `<p class="lkf">로그인: ${esc(nameOf(st.me.id, "") || "계정")}</p>` : ""}

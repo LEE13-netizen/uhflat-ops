@@ -71,6 +71,9 @@
     "승인 대기 중인 신청이 너무 많습니다. 관리자에게 먼저 승인을 요청해 주십시오.": "Too many requests are waiting for approval. Ask a manager to approve them first.",
     "부서를 찾지 못했습니다.": "Department not found.", "부서를 다시 골라 주십시오.": "Please choose the department again.", "로그인이 필요합니다.": "Please log in.", "잘못된 요청": "Invalid request"
   };
+  Object.assign(GT, { "부서 선택 대기": "Waiting for department", "공용": "Shared", "확인 중": "Checking", "다시": "Retry", "대기": "Waiting",
+    "접속 단계": "Connection steps", "연결": "Connect", "인증": "Authenticate", "업무 불러오기": "Load tasks", "서버 연결": "Server connected",
+    "오늘 업무 · 객실 · 연동 상태": "Today's tasks · rooms · sync status", "기기 시각": "Device time" });   // 2026-12-18 결정 280 접속 기록 글자
   const GT_RX = [   // 숫자 · 이름이 들어가는 문장
     [/^계정이 잠겼습니다\. (\d+)분 뒤 다시 시도하거나 부서 관리자에게 요청하십시오\.$/, (m, n) => `Your account is locked. Try again in ${n} min, or ask your department manager.`],
     [/^(.+) 소속 계정입니다\. .+ 눌러 다시 로그인해 주십시오$/, (m, d) => `This account belongs to ${gDeptEn(d)}. Choose ${gDeptEn(d)} and log in again`],
@@ -373,11 +376,38 @@
   const SYS_TXT = { checking: "CHECKING", ok: "CONNECTED", down: "OFFLINE" };
   const SYS_KO = { checking: "서버 연결 확인 중", ok: "서버 연결됨", down: "서버 응답 없음 — 인터넷 연결을 확인해 주십시오" };
   function sysHtml() { return `<span class="gsys-d" aria-hidden="true"></span><b>${SYS_TXT[SYS.st]}</b><small>${esc(tr(SYS_KO[SYS.st]))}</small>`; }
-  function paintSys() { document.querySelectorAll("[data-gsys]").forEach(e => { e.dataset.st = SYS.st; e.innerHTML = sysHtml(); }); }
+  /* 2026-12-18 대표 결정 280 = A 운영 콘솔: 왼쪽 판 아래 = 접속 기록(고정폭) + 단계 01 연결 · 02 인증 · 03 업무 불러오기.
+     줄마다 실제 상태만 적는다 — 로그인 전에 아는 값은 서버 응답(/auth/v1/health) · 응답 시간 · 지점 · 환경 · 버전 · 기기 시각뿐이고,
+     예약표 · 청소표 연동 · 객실 자료는 로그인 뒤에만 읽으므로 "—"로 둔다. 기다리게 하는 연출 없음(줄은 일이 일어날 때 바뀜). 움직임 줄이기면 커서 깜빡임 끔(CSS) */
+  const hms = t => { const d = new Date(t), p = n => String(n).padStart(2, "0"); return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
+  function conState() {
+    const sys = SYS.st, auth = S.mode === "pick" ? "pick" : S.busy ? "busy" : S.err ? "err" : "wait";
+    return { s1: sys === "ok" ? "done" : sys === "down" ? "err" : "now", s2: sys === "ok" ? (auth === "err" ? "err" : "now") : "", s3: "" };
+  }
+  function conHtml() {
+    const c = conState(), d = S.dept ? gDept(S.dept) : null, nm = d ? dBig(d) : "";
+    const authTxt = S.mode === "pick" ? tr("부서 선택 대기")
+      : S.mode === "signup" ? `${nm} · ${tr("가입 신청")} ${S.su && S.su.done ? "3/3" : ((S.su ? S.su.step : 0) + 1) + "/3"}`
+      : S.mode === "legacy" ? `${nm} · ${tr("공용")} · PIN ${S.pin.length}/${PIN_LEN()}`
+      : `${nm} · ${S.id || tr("이름")} · PIN ${S.pin.length}/${PIN_LEN()}`;
+    const aSt = S.mode === "signup" && S.su && S.su.done ? `<b class="ok">SENT</b>` : S.busy ? `<b class="wa">${esc(tr("확인 중"))}</b>` : S.err ? `<b class="er">${esc(tr("다시"))}</b>` : `<b class="wa">${esc(tr("대기"))}<i class="gcur" aria-hidden="true"></i></b>`;
+    const st = k => c[k] === "done" ? "done" : c[k] === "err" ? "err" : c[k] === "now" ? "now" : "";
+    return `<ol class="gstep" aria-label="${esc(tr("접속 단계"))}"><li class="${st("s1")}">${c.s1 === "done" ? "✓ " : ""}01 ${esc(tr("연결"))}</li><li class="${st("s2")}">02 ${esc(tr("인증"))}</li><li>03 ${esc(tr("업무 불러오기"))}</li></ol>
+      <div class="glog" role="log" aria-live="polite">
+        <div><span class="t">${SYS.at ? hms(SYS.at) : "--:--:--"}</span><span class="c">SYS</span><span class="m">SYSTEM STATUS · ${esc(tr(SYS.st === "ok" ? "서버 연결" : SYS_KO[SYS.st]))}${SYS.ms != null && SYS.st === "ok" ? ` · ${SYS.ms}ms` : ""}</span><b class="gsys" data-gsys data-st="${SYS.st}">${SYS_TXT[SYS.st]}</b></div>
+        <div><span class="t">${hms(CON.t0)}</span><span class="c">SITE</span><span class="m">BRANCH ${esc(CFG.branch || "SEOCHO")} · INTEGRATED · ${CFG.env === "prod" ? "PRODUCTION" : "STAGING"}</span><b class="ok">OK</b></div>
+        <div class="${S.mode === "pick" ? "dim" : ""}"><span class="t">${CON.at ? hms(CON.at) : "--:--:--"}</span><span class="c">AUTH</span><span class="m">${esc(authTxt)}</span>${aSt}</div>
+        <div class="dim"><span class="t">--:--:--</span><span class="c">LOAD</span><span class="m">${esc(tr("오늘 업무 · 객실 · 연동 상태"))}</span><b class="pe">—</b></div>
+      </div>
+      <div class="gcon-f"><span>${esc((window.OPS && OPS.VERSION) || "")}</span><span>${esc(tr("기기 시각"))} <span id="gConClk">${hms(Date.now())}</span></span></div>`;
+  }
+  const CON = { t0: Date.now(), at: 0 };
+  function paintSys() { document.querySelectorAll("[data-gcon]").forEach(e => { e.innerHTML = conHtml(); }); document.querySelectorAll("[data-gsys]:not(.gsys)").forEach(e => { e.dataset.st = SYS.st; e.innerHTML = sysHtml(); }); }
+  setInterval(() => { const c = $("gConClk"); if (c) c.textContent = hms(Date.now()); }, 1000);
   async function checkSys() {
-    const ac = typeof AbortController === "function" ? new AbortController() : null, t = ac && setTimeout(() => ac.abort(), 6000);
-    try { const r = await fetch(CFG.supabaseUrl + "/auth/v1/health", { headers: { apikey: CFG.supabaseKey }, cache: "no-store", signal: ac ? ac.signal : undefined }); SYS.st = r.ok ? "ok" : "down"; }
-    catch (e) { SYS.st = "down"; }
+    const ac = typeof AbortController === "function" ? new AbortController() : null, t = ac && setTimeout(() => ac.abort(), 6000), t0 = Date.now();
+    try { const r = await fetch(CFG.supabaseUrl + "/auth/v1/health", { headers: { apikey: CFG.supabaseKey }, cache: "no-store", signal: ac ? ac.signal : undefined }); SYS.st = r.ok ? "ok" : "down"; SYS.ms = r.ok ? Date.now() - t0 : null; }
+    catch (e) { SYS.st = "down"; SYS.ms = null; }
     finally { if (t) clearTimeout(t); SYS.at = Date.now(); paintSys(); }
   }
   // 첫 화면이 떠 있는 동안만 30초마다 다시 확인(들어간 뒤에는 앱의 연결 표시가 맡는다)
@@ -397,12 +427,7 @@
       <div class="gb-id"><span class="gb-wm" title="임시 글자 워드마크 — 공식 로고 파일로 바꿀 자리">UHC</span><b class="gb-os"><span>OPERATION</span> <span>SYSTEM</span></b></div>
       <div class="gb-tt"><span>HOTEL INTEGRATED MANAGEMENT</span><span class="gb-co">URBAN HOST COMPANY</span></div>
       <div class="gb-fac" aria-hidden="true">${planArt()}<i></i></div>
-      <dl class="gb-sys">
-        <div><dt>BRANCH</dt><dd>${esc(CFG.branch || "SEOCHO")}</dd></div>
-        <div><dt>SYSTEM STATUS</dt><dd class="gsys" data-gsys data-st="${SYS.st}">${sysHtml()}</dd></div>
-        <div><dt>MODE</dt><dd>INTEGRATED</dd></div>
-        <div><dt>ENVIRONMENT</dt><dd>${CFG.env === "prod" ? "PRODUCTION" : gEn() ? "STAGING · TEST" : "STAGING · 시험"}</dd></div>
-      </dl>
+      <div class="gcon" data-gcon>${conHtml()}</div>
     </aside>`;
   }
   // 왼쪽 브랜드 · 오른쪽 로그인(휴대폰은 위아래). 업무 화면에는 브랜드 그림을 쓰지 않는다
@@ -419,7 +444,7 @@
     return `<div class="gdh lk-${d.id}"><span class="ic">${gIcon(d.id, 30)}</span><b>${esc(dBig(d))}</b><small>${esc(dSmall(d))}</small></div>`;
   }
   function renderGate() {
-    const g = $("gate");
+    const g = $("gate"); if (S.mode !== "pick") CON.at = Date.now();
     const foot = gEn() ? `<p class="gfoot">On a shared device, press <b>Lock</b> when you finish.</p>` : `<p class="gfoot">공용 기기는 사용 후 <b>잠금</b>을 눌러 주십시오.</p>`;
     if (S.mode === "pick") {
       g.classList.add("gsp"); g.classList.remove("gv3");
@@ -548,6 +573,7 @@
     const v = [C.cur, C.a, C.b][C.step];
     $("gate").classList.remove("gsp"); $("gate").classList.add("gv3");   // PIN 변경은 짧은 확인 창이므로 브랜드 화면 없이 · v3 모양
     $("gate").innerHTML = `<div class="gbox">${logo()}${langBtn()}
+      <div class="gconl" aria-hidden="true"><span>AUTH</span>${esc(tr("PIN 변경"))} ${C.step + 1}/3<b>${esc(tr("대기"))}<i class="gcur"></i></b></div>
       <div class="gdept">${esc(tr(C.forced ? "처음 로그인 — PIN을 바꿔 주십시오" : "PIN 변경"))}</div>
       <div class="gmsg">${esc(tr(labels[C.step]))}</div>
       <div class="gdots">${Array.from({ length: 6 }, (_, i) => `<i class="${i < v.length ? "on" : ""}"></i>`).join("")}</div>

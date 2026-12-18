@@ -231,7 +231,10 @@
       // [web] 2026-12-09 대표 결정 115 = 가: 청소표 객실구분을 시트 글자 그대로(그날 문서 cleanType) — 표 타입 칸 · 완료 기록 · 청소 정산이 이 값을 먼저 쓴다
       const types = {};
       ["main", "annex"].forEach(src => Object.entries((learned.master || {})[src] || {}).forEach(([no, m]) => { if (m && m.label && learned.kinds[src] && learned.kinds[src][no]) types[roomId(bm[src], no)] = String(m.label).slice(0, 40); }));
-      return { date, kinds: out, assign, requests, types, master: learned.master };
+      // [web] 2026-12-18 결정 194 = 가(0060): 청소표 메모 칸에 글이 있는 방 = 1(글 자체는 없음)
+      const memoFlag = {};
+      ["main", "annex"].forEach(src => Object.keys((learned.memo || {})[src] || {}).forEach(no => { memoFlag[roomId(bm[src], no)] = 1; }));
+      return { date, kinds: out, assign, requests, types, memoFlag, master: learned.master };
     },
 
     // [web] 2026-12-08 0028 예약자 정보: 예약표 칸 메모 → 예약 한 건(객실 · 입실일 · 퇴실일)마다 {name, resNo, phones}.

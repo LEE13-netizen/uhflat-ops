@@ -114,7 +114,9 @@ ok(aC.requests['main-216'] && aC.requests['main-216'].from === '15:00', '메모 
 ok(!JSON.stringify([wbM, adL]).includes(P.memoPhone) && JSON.stringify(wbM).includes('(연락처)'), '메모 속 전화번호는 판정 전에 "(연락처)"로 가려짐(해석 코드에도 안 들어감)');
 const patch = AD.patchOf(aC), pj = JSON.stringify(patch);
 const memoBits = ['정비 부탁', '수건 4장', '고정', '퇴실 완료', '※확인', '문자 주세요', '(연락처)', '손님폰', '전체 12/1'];
-ok(Object.keys(patch).sort().join() === 'assign,cleanSheet,cleanType,date,requests' && !memoBits.some(b => pj.includes(b)), '저장할 값(cleanSheet · assign · requests · cleanType)에 메모 글이 없음 — 시간대만');
+ok(Object.keys(patch).sort().join() === 'assign,cleanSheet,cleanType,date,memoFlag,requests' && !memoBits.some(b => pj.includes(b)), '저장할 값(cleanSheet · assign · requests · cleanType · memoFlag)에 메모 글이 없음 — 시간대 · 1만');
+ok(Object.keys(patch.memoFlag).length >= 1 && Object.values(patch.memoFlag).every(v => v === 1) && patch.memoFlag['main-216'] === 1 && Object.keys(patch.memoFlag).every(k => patch.cleanSheet[k]), '0060 메모 있음: 메모 칸에 글이 있는 방 = 1(글 없음), 청소 종류가 있는 방만: ' + Object.keys(patch.memoFlag).length + '실');
+ok(Object.keys(AD.patchOf(nC).memoFlag).length === 0, '메모 칸을 받지 않으면(Q1 전) 메모 있음도 0실');
 ok(patch.cleanType['main-206'] === '1C' && patch.cleanType['main-208'] === '1B-1' && patch.cleanType['annex-1002'] === 'Studio Double' && Object.keys(patch.cleanType).length === Object.keys(patch.cleanSheet).length, '0051 객실구분 = 시트 글자 그대로(1C · 1B-1 · Studio Double), 청소 종류가 있는 방마다: ' + JSON.stringify(patch.cleanType).slice(0, 120));
 ok(Object.values(patch.requests).every(r => Object.keys(r).sort().join() === 'from,to'), '재실 요청은 from · to만 저장');
 // 로그 · 오류 글에 칸 값이 없음: 어댑터가 내는 오류 · 머리글 안내 글에는 칸 위치와 머리글만

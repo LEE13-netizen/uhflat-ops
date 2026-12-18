@@ -1628,7 +1628,10 @@
         if (!c.date) { msgs.push(`${c.fileName}: 청소표 날짜를 찾지 못했습니다.`); continue; }
         const prev = st.days[c.date] || {};
         const na = Object.keys(c.assign || {}).length, nq = Object.keys(c.requests || {}).length;
-        st.days[c.date] = await saveDay(c.date, prev, Object.assign({ date: c.date, cleanSheet: c.kinds, src: Object.assign({}, prev.src || {}, { clean: { file: c.fileName, at: now } }) }, na ? { assign: c.assign } : {}, { requests: c.requests || {} }, Object.keys(c.types || {}).length ? { cleanType: c.types } : {}));   // [web] 담당 · 재실 요청 시간(청소표) · 객실구분(0051, 결정 115)
+        // [web] 2026-12-18 0060(결정 197): 파일로 올려도 요청 시간이 바뀐(지워진) 방은 그 시각을 requestsAt에 남긴다(연동과 같은 뜻) · 메모 있음(194)은 파일 값 그대로
+        const rqAt = Object.assign({}, prev.requestsAt || {}), pq = prev.requests || {}, nq0 = c.requests || {}, qk = r => r ? r.from + "~" + r.to : "";
+        new Set(Object.keys(pq).concat(Object.keys(nq0))).forEach(id => { if (qk(pq[id]) !== qk(nq0[id])) rqAt[id] = now; });
+        st.days[c.date] = await saveDay(c.date, prev, Object.assign({ date: c.date, cleanSheet: c.kinds, src: Object.assign({}, prev.src || {}, { clean: { file: c.fileName, at: now } }) }, na ? { assign: c.assign } : {}, { requests: nq0, requestsAt: rqAt, memoFlag: c.memoFlag || {} }, Object.keys(c.types || {}).length ? { cleanType: c.types } : {}));   // [web] 담당 · 재실 요청 시간(청소표) · 객실구분(0051, 결정 115)
         let rsMsg = "";
         if (na) { const rs = await asgSheetReset(c.date, c.assign); if (rs.n || rs.keep.length) rsMsg = ` · OPS에서 바꾼 담당 ${rs.n}실을 청소표대로 되돌림${rs.keep.length ? `(이미 시작한 ${rs.keep.length}실은 그대로)` : ""}`; }
         msgs.push(`청소표 ${c.fileName}: ${c.date} ${Object.keys(c.kinds).length}실 청소 유형${na ? ` · 담당 ${na}실(${new Set(Object.values(c.assign).flatMap(splitNames)).size}명)` : " · 담당 칸 비어 있음"}${nq ? ` · 재실 요청 시간 ${nq}실` : ""}${rsMsg}`);
@@ -2609,9 +2612,14 @@
   //       ③ 고정 청소 규칙(객실 상세에서 한 번 정해 둔 것)
   //       저장하지 않고 보여 줄 때 붙인다(프론트가 고치면 그때 저장). at 0 → 키핑 깜빡임 없음
   function autoReq(rows) {
-    const dd = dayDoc(st.rdate) || {}, req = dd.requests || {}, def = OPS.CTX.stayPolicy === "default";
+    const dd = dayDoc(st.rdate) || {}, req = dd.requests || {}, reqAt = dd.requestsAt || {}, def = OPS.CTX.stayPolicy === "default";
     const [wf, wt] = (OPS.CTX.stayWin || "10:00~16:00").split("~");
     return rows.map(x => {
+      // [web] 2026-12-18 결정 197 = 가(0060): 프론트가 넣은 요청이 있어도 청소표 시간이 그보다 나중에 바뀌었으면 청소표 시간을 보인다(보여 줄 때만)
+      if (x.type === "stay" && x.s && x.s.reply && OPS.Svc.reqPick(x.s, req[x.id], reqAt[x.id]) === "sheet") {
+        const q = req[x.id], r = x.s.reply, keep = r.type === "time";
+        return Object.assign({}, x, { s: Object.assign({}, x.s, { reply: Object.assign({}, keep ? r : { type: "time", kinds: ["정비"], items: "" }, { type: "time", window: q.from + "~" + q.to, from: q.from, to: q.to, at: keep ? r.at : 0, by: "청소표", auto: "sheetNewer", opsAt: r.at || 0 }) }) });
+      }
       if (x.type !== "stay" || (x.s && (x.s.reply || x.s.done))) return x;
       const q = req[x.id], from = q ? q.from : wf, to = q ? q.to : wt;
       // [web] 2026-12-04 ③ 고정 청소 규칙: 오늘이 규칙의 청소 날이면 요청으로 올리고(메모 = 고정 메모), 아니면 기본 정비도 넣지 않는다. 청소표 메모의 시간이 있으면 그것이 먼저
@@ -2622,7 +2630,7 @@
       return Object.assign({}, x, { s: Object.assign({}, x.s, { reply: { type: "time", window: from + "~" + to, from, to, kinds: ["정비"], items: src === "rule" ? rl.memo : "", at: 0, by: src === "sheet" ? "청소표" : src === "rule" ? "고정 규칙" : "기본 정비", auto: src } }) });
     });
   }
-  const autoChip = s => s && s.reply && s.reply.auto ? `<span class="chip auto" title="${s.reply.auto === "sheet" ? "청소표 메모의 시간" : s.reply.auto === "rule" ? "객실 상세에서 정해 둔 고정 청소 규칙" : "설정: 재실 기본 정비"}">${s.reply.auto === "sheet" ? "청소표 요청" : s.reply.auto === "rule" ? "고정 규칙" : "기본 정비"}</span>` : "";
+  const autoChip = s => s && s.reply && s.reply.auto ? `<span class="chip auto" title="${s.reply.auto === "sheet" ? "청소표 메모의 시간" : s.reply.auto === "sheetNewer" ? "OPS에 넣은 요청보다 청소표 시간이 나중에 바뀌어 청소표 시간을 보입니다(OPS에서 다시 고치면 그 값이 보임)" : s.reply.auto === "rule" ? "객실 상세에서 정해 둔 고정 청소 규칙" : "설정: 재실 기본 정비"}">${s.reply.auto === "sheet" ? "청소표 요청" : s.reply.auto === "sheetNewer" ? "청소표(나중에 바뀜)" : s.reply.auto === "rule" ? "고정 규칙" : "기본 정비"}</span>` : "";
   // 고정 규칙으로 올라온 요청은 옆의 "고정: 수·금" 꼬리표가 같은 뜻이라 "고정 규칙" 꼬리표를 따로 붙이지 않는다(stayRow)
   // [web] 2026-12-04 고정 청소 규칙: 정하고 고치는 것 = 프론트 · 관리 화면(프론트 · 관리 부서 · SYSTEM OWNER). 서버도 같은 범위만 저장을 받는다(객실 목록과 같은 규칙)
   const canRule = () => showVac();
@@ -2810,7 +2818,7 @@
     const pick = { left: ctLeft, ok: ctDone, blk: ctBlock, diff: x => !!sheetDiff(x.id), note: x => NS.has(x.id) }[f];
     const pl0 = pastLock(), fo = (st.role === "FO" || OPS.isMgr(st.role)) && !pl0, stays = list.filter(x => x.type === "stay");
     const bulk = fo && v === "table" && !!st.bulk, bsel = st.bulkSel || (st.bulkSel = new Set());
-    if (fo) st.bulkIds = { no: stays.filter(x => !x.s.done && (!x.s.reply || x.s.reply.auto) && !x.rule).map(x => x.id) };   // 고정 규칙 객실은 "전부 고르기"에 넣지 않는다(전 목록과 같음)
+    if (fo) st.bulkIds = { no: stays.filter(x => !x.s.done && (!x.s.reply || (x.s.reply.auto && x.s.reply.auto !== "sheetNewer")) && !x.rule).map(x => x.id) };   // 고정 규칙 객실은 "전부 고르기"에 넣지 않는다(전 목록과 같음)
     const L = bulk ? ctSort(stays.filter(x => !x.s.done)) : XF[f] ? ctSort(list.filter(XF[f][1])) : pick ? (f === "note" ? all : base).filter(pick) : all;   // 남은 · 입실 가능 · 막힘 · 다름 = 원래 줄 기준
     const chip = (k, t, c) => `<button type="button" class="ctc ${k === "blk" && c ? "hot" : k === "diff" && c ? "warn" : ""}" data-ctf="${k}" aria-pressed="${f === k}" ${c || f === k ? "" : "disabled"}>${t} <b>${c}</b></button>`;
     const st0 = x => { const c0 = cleanStage(x), c = c0 && x.type === "stay" && !x.s.reply && !x.s.done && canRule() && OPS.Svc.ruleSkip(x) ? { k: "pre", t: OPS.Svc.status(x) } : c0; return c ? `<span class="ctst cs-${c.k}"><b aria-hidden="true">${CS[c.k][0]}</b>${esc(c.t)}</span>` : ""; };
@@ -2820,10 +2828,13 @@
     const btn = x => { if (!pl && x.type === "stay" && !(x.s && x.s.done) && !OPS.Svc.hkTodo(x)) return fo ? `<button type="button" class="btn ctgo" data-stepreq="${esc(x.id)}" aria-label="${esc(rLabel(x.r))}호 청소 요청 입력">요청 입력</button>` : "";   // 요청 전 · 청소 X 재실: 다음 할 일 = 요청 받기(방 창에서 입력)
       const a = pl ? null : ctNext(x); return a ? `<button type="button" class="btn ctgo" data-svc="${a[1]}" data-id="${esc(x.id)}">${esc(a[0])}</button>` : ""; };
     // 재실 줄 덧붙임(전 목록에 있던 것): 고정 규칙 꼬리표 · 요청 글(종류 · 메모 · 고정 메모). 데스크톱 = 메모 칸 안 맨 앞(2026-12-12 결정 193 = 가: 요청 시간 칸은 시각만 좁게 · 메모 칸 넓게), 휴대폰 = 방 줄 아래 한 줄
-    const xtra = x => { if (x.type !== "stay") return ""; const rt = reqTail(x) || (!x.s.reply && x.fmemo ? "고정 메모: " + x.fmemo : ""), rc = ruleChip(x); return rc || rt ? `<span class="ctx">${rc}${rt ? `<span class="w fmemo ctrt" data-noi18n>${esc(rt)}</span>` : ""}</span>` : ""; };
+    // [web] 2026-12-18 결정 194 = 가(0060): 그날 청소표 메모 칸에 글이 있는 방 — 글은 OPS에 없으므로 "청소표 확인"만 알린다
+    const memoFlag = (dayDoc(st.rdate) || {}).memoFlag || {};
+    const shMemo = x => memoFlag[x.id] ? `<span class="chip auto ctshm" title="청소표 메모 칸에 글이 있습니다. 내용은 OPS에 저장하지 않으므로 청소표에서 확인하세요">오늘 청소표 메모 있음 — 청소표 확인</span>` : "";
+    const xtra = x => { const sm = shMemo(x); if (x.type !== "stay") return sm ? `<span class="ctx">${sm}</span>` : ""; const rt = reqTail(x) || (!x.s.reply && x.fmemo ? "고정 메모: " + x.fmemo : ""), rc = ruleChip(x); return rc || rt || sm ? `<span class="ctx">${rc}${rt ? `<span class="w fmemo ctrt" data-noi18n>${esc(rt)}</span>` : ""}${sm}</span>` : ""; };
     const bkBox = x => bulk && x.type === "stay" && !x.s.done ? `<input type="checkbox" class="bkc" data-bulkid="${esc(x.id)}" ${bsel.has(x.id) ? "checked" : ""} aria-label="${esc(rLabel(x.r))} 고르기">` : "";
     const tyC = x => { const t = ctTypeFull(x), sh = ctTypeShort(x); return sh ? `<span class="ctty" title="${esc(t)}" data-noi18n>${esc(sh)}</span>` : ""; };
-    const AUTO_T = { sheet: "청소표 메모의 시간", rule: "고정 청소 규칙", default: "재실 기본 정비" };   // 자동으로 들어온 요청(손님에게 직접 받은 것이 아님) — 글자 대신 밑줄 점선 · 읽어 주기(방 창에는 꼬리표)
+    const AUTO_T = { sheet: "청소표 메모의 시간", sheetNewer: "청소표 시간(OPS 요청보다 나중에 바뀜)", rule: "고정 청소 규칙", default: "재실 기본 정비" };   // 자동으로 들어온 요청(손님에게 직접 받은 것이 아님) — 글자 대신 밑줄 점선 · 읽어 주기(방 창에는 꼬리표)
     const reqB = (x, sub) => { const q = ctReq(x), au = x.type === "stay" && x.s.reply && x.s.reply.auto ? String(x.s.reply.auto) : ""; if (!q && sub) return ""; return `<button type="button" class="lnk ctreq${q ? "" : " none"}${au ? " auto" : ""}" data-room="${esc(x.id)}"${au ? ` data-auto="${esc(au)}" title="자동: ${esc(AUTO_T[au] || au)}"` : ""} aria-label="${esc(rLabel(x.r))}호 요청 시간 ${q ? esc(q) : "없음"}${au ? " (자동: " + esc(AUTO_T[au] || au) + ")" : ""} — 방 창에서 고침">${q ? `<span aria-hidden="true">⏰</span> ${esc(q)}` : "—"}</button>`; };
     const memoB = x => { const t = ctMemoOf(x), on = st.ctMemo === x.id; if (pl || !ctMemoCan()) return t ? `<span class="ctmemo ro" title="${esc(t)}"><span class="ctmt" data-noi18n>${esc(t)}</span></span>` : ""; return `<button type="button" class="lnk ctmemo${t ? "" : " none"}" data-ctmemo="${esc(x.id)}" aria-expanded="${on}" aria-label="${esc(rLabel(x.r))}호 청소 요청 메모 ${t ? "고치기: " + esc(t) : "적기"}"${t ? ` title="${esc(t)}"` : ""}>${t ? `<span class="ctmt" data-noi18n>${esc(t)}</span>` : `<span aria-hidden="true">✎</span><span class="ctmw"> 메모</span>`}</button>`; };
     const memoEd = x => pl || !ctMemoCan() || st.ctMemo !== x.id || st.ctMemoD !== st.rdate ? "" : `<tr class="ctmedr"><td colspan="${NC}"><form class="ctmed" id="ctmf" data-keep data-ctmemoform="${esc(x.id)}" autocomplete="off">
@@ -4238,7 +4249,7 @@
         <button type="button" class="btn sm main" data-bulk="req" ${sel.size ? "" : "disabled"}>선택 ${sel.size}실 요청 저장</button><button type="button" class="btn sm" data-bulk="refuse" ${sel.size ? "" : "disabled"}>선택 ${sel.size}실 청소 X</button>
         <button type="button" class="lnk" data-bulk="allno">직접 입력 안 한 방 전부 고르기</button><button type="button" class="lnk" data-bulk="none">고르기 해제</button><button type="button" class="lnk" data-bulk="off">끝내기</button></div>`;
     const bulkBox = x => bulk && x.type === "stay" && !x.s.done ? `<input type="checkbox" class="bkc" data-bulkid="${esc(x.id)}" ${sel.has(x.id) ? "checked" : ""} aria-label="${esc(rLabel(x.r))} 고르기">` : "";
-    if (!noStay) st.bulkIds = { no: stay.filter(x => !x.s.done && (!x.s.reply || x.s.reply.auto) && !x.rule).map(x => x.id) };   // 고정 규칙 객실은 "전부 고르기"에 넣지 않는다
+    if (!noStay) st.bulkIds = { no: stay.filter(x => !x.s.done && (!x.s.reply || (x.s.reply.auto && x.s.reply.auto !== "sheetNewer")) && !x.rule).map(x => x.id) };   // 고정 규칙 객실은 "전부 고르기"에 넣지 않는다
     const stayCard = noStay ? "" : `<section class="card" id="sv-stay"><h2>재실 청소 요청 <span class="c">${stay.length}</span></h2>${bulk ? `<p class="sub" style="margin:4px 0"><b>여러 실 입력 중</b> — 아래에서 방을 고르고, 화면 아래 줄에서 시간대를 정해 저장합니다.</p>` : bulkBar}<p class="sub hint">${OPS.CTX.stayPolicy === "default" ? `요청이 없는 재실은 기본 정비(${esc(OPS.CTX.stayWin || "10:00~16:00")})로 키핑에 갑니다. 청소를 원하지 않는 객실만 "청소 X"로 남기십시오.` : "청소표의 재실 객실입니다. 손님의 외출 시각 · 복귀 예정 시각(모르면 \"복귀 모름\")과 요청 종류를 적으면 키핑 화면에 바로 뜹니다. 적지 않은 객실은 청소하지 않습니다. 청소표 메모에 시간이 있으면 자동으로 채웁니다."} 단락 제목을 누르면 펼치고 접습니다.</p>${stay.length
         ? secBlock("fo-s-no", "요청 없음(입력 전)", sNo, stayRow) + secBlock("fo-s-req", "요청함·정비 대기", sReq, stayRow) + (sRule.length ? secBlock("fo-s-rule", "고정 규칙 · 오늘 청소 없음", sRule, stayRow, { open: false, note: "손님이 요청하면 여기서 요청을 입력하십시오. 그날은 그 요청이 먼저입니다" }) : "") + secBlock("fo-s-done", "청소 완료", sDn, stayRow, { open: false })
         : `<div class="empty">재실 객실이 없습니다.</div>`}${bulk ? bulkBar : ""}</section>`;
@@ -6847,7 +6858,7 @@
   const NOTE_VIA = ["문자", "왓츠앱", "라인", "위챗", "전화"];
   const noteVia = () => { const v = mem.get("noteVia", ""); return NOTE_VIA.includes(v) ? v : NOTE_VIA[0]; };
   const noteCan = () => st.role === "FO" || OPS.isMgr(st.role);
-  const noteWhy = x => { const s = x.s || {}; return s.done ? "청소 완료" : s.reply && !s.reply.auto ? "요청 받음" : OPS.Svc.ruleSkip(x) ? "고정 규칙 · 오늘 청소 없음" : ""; };
+  const noteWhy = x => { const s = x.s || {}; return s.done ? "청소 완료" : s.reply && (!s.reply.auto || s.reply.auto === "sheetNewer") ? "요청 받음" : OPS.Svc.ruleSkip(x) ? "고정 규칙 · 오늘 청소 없음" : ""; };
   const noteNo = x => (multiB() ? (x.r.building || bName(x.r.b) || "") + " " : "") + x.r.no;
   function noteParts(rows) {
     const P = { need: [], sent: [], off: [] }, ord = (a, b) => String(a.r.b).localeCompare(String(b.r.b)) || (+a.r.no - +b.r.no);

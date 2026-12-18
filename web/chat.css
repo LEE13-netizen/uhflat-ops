@@ -1,0 +1,59 @@
+/* [web] 2026-12-18 업무 채팅(web/chat.js, 결정 289 ~ 294). 토큰(web/tokens.css)만 쓰고 색 뜻은 그대로(결정 154) */
+.chatbtn{flex:none;white-space:nowrap;position:relative}
+.chatbtn svg{width:19px;height:19px}
+@media(min-width:601px){.top>.chatbtn{margin-left:auto}.top>.chatbtn~.findbtn{margin-left:0}}
+@media(max-width:1279px){.chatbtn span{display:none}.chatbtn{padding:0;width:44px;justify-content:center}}
+.chbadge{position:absolute;top:2px;right:2px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--hot);color:#fff;font:700 11px/18px var(--font-num);font-style:normal;text-align:center}
+.chbadge[hidden]{display:none}
+/* 단순 화면(머리줄이 숨는 키핑 · 시설 일반 직원)만 둥근 단추 */
+.chatfab{display:none}
+body.fsimple .chatfab{display:grid;place-items:center;position:fixed;right:14px;bottom:calc(112px + env(safe-area-inset-bottom));z-index:40;width:56px;height:56px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);box-shadow:var(--shadow-float)}
+body.fsimple .chatfab svg{width:24px;height:24px}
+body.chat-on .chatfab{display:none}
+
+.chatpane{position:fixed;z-index:60;inset:0;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font-family:var(--font-ui)}
+.chatpane[hidden]{display:none}
+@media(min-width:900px){.chatpane{left:auto;width:440px;border-left:1px solid var(--line);box-shadow:var(--shadow-float)}}
+.chhead{display:flex;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;background:var(--head-glass);border-bottom:1px solid var(--hair);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px)}
+.chhead h2{margin:0;font-size:17px;font-weight:600;flex:1;min-width:0}
+.chhead small{display:block;font-size:12px;font-weight:400;color:var(--muted)}
+.chlive{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--live);margin-right:5px;vertical-align:1px}
+.chback{width:44px;height:44px;border:0;background:none;color:var(--ink);display:grid;place-items:center;border-radius:10px}
+.chchips{display:flex;gap:6px;overflow-x:auto;padding:8px 12px 6px;scrollbar-width:none}
+.chchips::-webkit-scrollbar{display:none}
+.chchips button{flex:none;min-height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--line);background:var(--card);color:var(--muted);font:500 13px var(--font-ui)}
+.chchips button[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:var(--card)}
+.chmsgline{margin:0 12px 4px;font-size:13px;color:var(--ink);background:var(--fill);border-radius:8px;padding:6px 10px}
+.chmsgline[hidden]{display:none}
+.chfeed{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:6px 12px 12px;display:flex;flex-direction:column;gap:6px}
+.chday{align-self:center;font-size:12px;color:var(--muted);background:var(--fill);border-radius:99px;padding:3px 10px;margin:6px 0}
+.chnew{align-self:stretch;text-align:center;font-size:12px;font-weight:600;color:var(--hot);border-top:1px solid var(--hot);padding-top:2px;margin:4px 0}
+.chold{align-self:center;min-height:44px}
+.chempty{color:var(--muted);font-size:14px;text-align:center;margin:24px 8px}
+.chsys{display:flex;gap:6px;align-items:baseline;font-size:12px;color:var(--muted);padding:2px 6px}
+.chsys .t{margin-left:auto;font-variant-numeric:tabular-nums}
+.chmsg{max-width:82%;display:flex;flex-direction:column;gap:2px;align-self:flex-start}
+.chmsg .who{font-size:12px;color:var(--muted)}
+.chmsg .who b{font-weight:600;color:var(--ink)}
+.chat-me{color:var(--hot);font-weight:600}
+.chmsg .bub{background:var(--card);border:1px solid var(--line);border-radius:16px 16px 16px 4px;padding:9px 12px;font-size:15px;line-height:1.45;overflow-wrap:anywhere;cursor:pointer}
+.chmsg.me{align-self:flex-end;align-items:flex-end}
+.chmsg.me .bub{background:var(--brand);border-color:var(--brand);color:var(--card);border-radius:16px 16px 4px 16px}
+.chmsg.del .bub{background:none;border-style:dashed;color:var(--muted);font-size:13px}
+.chmsg.pend .bub{opacity:.7}
+.chmsg.hit .bub{outline:2px solid var(--hot);outline-offset:2px}
+.chmsg .meta{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.chmsg .meta .err{color:var(--hot);font-weight:600}
+.chroom{font-weight:700}
+.chtr{margin-top:6px;padding-top:6px;border-top:1px solid var(--hair);font-size:13px;opacity:.85}
+.chact{display:flex;gap:6px}
+.chin{display:flex;gap:6px;align-items:flex-end;padding:8px 10px 4px;background:var(--head-glass);border-top:1px solid var(--hair);position:relative}
+.chin.ro{color:var(--muted);font-size:13px;padding:12px 14px calc(12px + env(safe-area-inset-bottom))}
+.chin textarea{flex:1;min-height:44px;max-height:140px;resize:none;border-radius:22px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:11px 14px;font:15px/1.4 var(--font-ui)}
+.chsend{flex:none;min-width:44px;height:44px;border-radius:22px;border:0;background:var(--brand);color:var(--card);display:flex;align-items:center;gap:4px;padding:0 14px;font:600 14px var(--font-ui)}
+@media(max-width:599px){.chsend span{display:none}.chsend{padding:0;width:44px;justify-content:center}}
+.chhint{margin:0;padding:0 14px calc(8px + env(safe-area-inset-bottom));font-size:12px;color:var(--muted);background:var(--head-glass)}
+.chpick{position:absolute;left:10px;right:10px;bottom:100%;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-float);display:flex;flex-direction:column;overflow:hidden}
+.chpick[hidden]{display:none}
+.chpick button{min-height:44px;text-align:left;padding:0 14px;border:0;border-bottom:1px solid var(--hair);background:none;color:var(--ink);font:500 14px var(--font-ui)}
+.chpick small{color:var(--muted);font-weight:400}

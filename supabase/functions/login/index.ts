@@ -1,5 +1,5 @@
 // 개인 로그인: 아이디 + PIN 6자리 → 잠금 확인 → Supabase Auth 로그인 → 세션 반환
-import { adminClient, anonClient, audit, BRANCH, cors, derivePassword, ID_RE, json, lockFor, normId, PIN_RE } from "../_shared/common.ts";
+import { adminClient, anonClient, audit, BRANCH, clientIp, cors, derivePassword, ID_RE, ipTag, json, lockFor, LOGIN_IP_MAX, LOGIN_IP_MIN, normId, PIN_RE, triesLeft } from "../_shared/common.ts";
 
 const FAIL = "이름(아이디) 또는 PIN이 맞지 않습니다.";
 
@@ -13,10 +13,18 @@ Deno.serve(async (req) => {
   if (!ID_RE.test(loginId) || !PIN_RE.test(pin)) return json(401, { error: FAIL });
 
   const admin = adminClient();
+  // 같은 곳(IP 표식)에서 최근 실패가 많으면 계정을 보지 않고 막는다(대표 결정 302 = 가, DB 규칙 0080). IP 원문은 저장하지 않음.
+  //   0080이 아직 없거나 오류면 이 검사만 건너뛴다(열림 쪽 — 계정별 시간 잠금은 그대로 돈다)
+  const ip = clientIp(req), ipt = ip ? await ipTag(admin, ip).catch(() => null) : null;
+  if (ipt) {
+    const { data: n, error: ne } = await admin.rpc("login_ip_count", { p_ipt: ipt, p_min: LOGIN_IP_MIN });
+    if (!ne && typeof n === "number" && n >= LOGIN_IP_MAX) return json(429, { error: `같은 곳에서 로그인 실패가 많습니다. ${LOGIN_IP_MIN}분 뒤 다시 하십시오. 급하면 부서장에게 요청하십시오.`, retry_after: LOGIN_IP_MIN * 60 });
+  }
+  const ipFail = async () => { if (ipt) await admin.rpc("login_ip_fail_add", { p_ipt: ipt }).then(() => {}, () => {}); };
   const { data: p } = await admin.from("profiles")
     .select("user_id, auth_email, active, pending, must_change_pin, pepper_version, name, role")
     .eq("branch_id", BRANCH).eq("login_id", loginId).maybeSingle();
-  if (!p || (!p.active && !p.pending)) { await new Promise((r) => setTimeout(r, 400)); return json(401, { error: FAIL }); }
+  if (!p || (!p.active && !p.pending)) { await ipFail(); await new Promise((r) => setTimeout(r, 400)); return json(401, { error: FAIL }); }
 
   const { data: g0 } = await admin.from("auth_guard").select("*").eq("user_id", p.user_id).maybeSingle();
   const g = g0 || { user_id: p.user_id, failed_count: 0, locked_until: null, admin_lock: false };
@@ -30,6 +38,7 @@ Deno.serve(async (req) => {
   const { data: s, error } = await anonClient().auth.signInWithPassword({ email: p.auth_email, password });
 
   if (error || !s.session) {
+    await ipFail();
     const failed = (g.failed_count || 0) + 1;
     const lk = lockFor(failed);
     await admin.from("auth_guard").upsert({
@@ -38,8 +47,7 @@ Deno.serve(async (req) => {
     });
     if (lk.until || lk.admin) await audit(admin, { actor_id: p.user_id, action: "login_locked", target_type: "profile", target_id: p.user_id, after: { failed, until: lk.until, admin_lock: lk.admin } });
     // 다음 잠금까지 3회 이하일 때만 남은 횟수 표시
-    const next = failed < 10 ? 10 : failed < 15 ? 15 : 16;
-    const left = next - failed;
+    const left = triesLeft(failed);
     return json(401, { error: FAIL, ...(left <= 3 && left > 0 ? { remaining: left } : {}) });
   }
 

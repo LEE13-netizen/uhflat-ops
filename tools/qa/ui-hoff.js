@@ -31,8 +31,8 @@ async function setup(b, to = 'FO') {
   return r;
 }
 // 야간 탭 열기: 시험 설정(staff = 일반 직원 흉내, uid = 야간 파트 지정용) 후 23:00 시계로
-async function night(ctx, { staff, uid, plus = 0, role = 'fo' }) {
-  const R0 = role.toUpperCase(), me = role === 'hk' ? '김키핑' : '박프론트';
+async function night(ctx, { staff, uid, plus = 0, role = 'fo', name }) {   // name: 다른 근무자(2026-12-18 결정 283 — 같은 사람은 다시 로그인해도 근무 동을 다시 고르지 않음)
+  const R0 = role.toUpperCase(), me = name || (role === 'hk' ? '김키핑' : '박프론트');
   const p = await ctx.newPage(); await p.clock.install({ time: new Date(NIGHT + plus * 60000) });
   await p.addInitScript(([s, u, R0, me]) => { localStorage.setItem('opsFrameUi:dutyAskTest', '1'); localStorage.setItem('opsFrameUi:dutyMe:' + R0, u || me);
     s ? localStorage.setItem('opsFrameUi:staffTest', '1') : localStorage.removeItem('opsFrameUi:staffTest');
@@ -41,7 +41,7 @@ async function night(ctx, { staff, uid, plus = 0, role = 'fo' }) {
   await p.goto(URL + '#' + role); await p.waitForTimeout(800); await pickRole(p, role === 'hk' ? '키핑' : '프론트'); await p.waitForTimeout(600);
   p.__log = log; return p;
 }
-const startB = async (p, b) => { const x = p.locator(`#dlg [data-dutyb="${b}"], #dlg [data-workb="${b}"]`).first(); if (await x.count()) { await x.click(); await p.waitForTimeout(700); } };
+const startB = async (p, b) => { let x = p.locator(`#dlg[open] [data-dutyb="${b}"], #dlg[open] [data-workb="${b}"]`).first(); if (!(await x.count())) x = p.locator(`.bgate [data-dutyb="${b}"], .dutybar [data-dutyb="${b}"]`).first(); if (await x.count()) { await x.click(); await p.waitForTimeout(700); } };   // 근무 시작 창이 이미 한 번 뜬 기기(같은 기기의 다른 근무자)면 화면의 단추
 const closeDlg = p => p.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });
 (async () => {
   const b = await chromium.launch();
@@ -57,7 +57,7 @@ const closeDlg = p => p.evaluate(() => { const d = document.getElementById('dlg'
     await p.locator('[data-handoff]').first().click(); await p.waitForTimeout(700);
     const h1 = await hos(p), c1b = await card(p), l1 = await holine(p);
     rec('누르면 본관 기록 1건(공통 포함 2건) · 받기 단추 사라짐 · "본관 인수인계 받음" 줄', h1.join(',') === 'main:2c' && !c1b && /본관 인수인계 받음/.test(l1) && !/대신/.test(l1), `기록 ${h1.join(',')} · 카드 ${!!c1b} · ${l1}`);
-    const p2 = await night(ctx, { staff: true, uid: '', plus: 10, role: 'hk' }); await startB(p2, 'annex'); await closeDlg(p2); await go(p2, 'work');
+    const p2 = await night(ctx, { staff: true, uid: '', plus: 10, role: 'hk', name: '이키핑' }); await startB(p2, 'annex'); await closeDlg(p2); await go(p2, 'work');
     const c2 = await card(p2);
     rec('신관 근무자(그 뒤): 신관 업무만(본관 · 공통은 본관이 이미 받음) · "넘겨받은 일 1" · 신관 몫', c2 && c2.annex && !c2.main && !c2.common && /넘겨받은 일 1/.test(c2.n) && c2.where === '신관' && c2.btn === '확인했습니다', JSON.stringify(c2));
     await p2.locator('[data-handoff]').first().click(); await p2.waitForTimeout(700);

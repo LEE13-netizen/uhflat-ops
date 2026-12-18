@@ -74,7 +74,7 @@ const bar = page => page.evaluate(() => { const b = document.getElementById('ope
     const P = () => page.evaluate(() => { const o = document.getElementById('openbar'), v = e => e.getBoundingClientRect().width > 0;
       return o && !o.hidden ? { hot: [...o.querySelectorAll('.obr .ob.hot')].filter(v).map(e => e.dataset.pinopen ? 'pin:' + e.dataset.pinopen : (e.dataset.bfset || 'x')), more: ((o.querySelector('[data-obmore]') || {}).textContent || '').trim(), t: (o.querySelector('[data-pinopen="12"]') || {}).title || '' } : null; });
     const p1 = await P();
-    rec('⑤ 「중요」 고정 = 띠 맨 앞 긴급 · 최근 고정 먼저(12 → 11) · 합쳐 3개 + [+n]', p1 && p1.hot[0] === 'pin:12' && p1.hot[1] === 'pin:11' && p1.hot.length === 3 && /^\+\d+$/.test(p1.more), JSON.stringify(p1));
+    rec('⑤ 「중요」 고정 = 띠 맨 앞 긴급 · 최근 고정 먼저(12 → 13 → 11) · 합쳐 3개 + [+n]', p1 && p1.hot.join() === 'pin:12,pin:13,pin:11' && /^\+\d+$/.test(p1.more), JSON.stringify(p1));
     rec('⑤ 툴팁 = 내용 · 고정한 사람', p1 && /욕실 천장/.test(p1.t) && /부서장B 님이 고정/.test(p1.t), p1 && p1.t);
     const lk = await page.evaluate(() => { const o = document.getElementById('openbar'); return !!o.querySelector('[data-pinopen="13"]'); });
     rec('⑤ 다른 동(b) 고정: 근무 동 고정 안 된 프론트에게는 보임', lk || (p1 && p1.more), String(lk));
@@ -82,7 +82,7 @@ const bar = page => page.evaluate(() => { const b = document.getElementById('ope
     rec('⑤ 누르면 OPS.ChatPins.open(그 고정 id)', (await page.evaluate(() => window.__opened)).join() === '12', await page.evaluate(() => JSON.stringify(window.__opened)));
     await page.evaluate(() => { window.__pins = window.__pins.filter(x => x.id !== 12); document.dispatchEvent(new Event('ops:chatpins')); }); await page.waitForTimeout(200);
     const p2 = await P();
-    rec('⑤ 끝난 고정(목록에서 빠짐 + ops:chatpins) → 띠에서 사라짐', p2 && !p2.hot.includes('pin:12') && p2.hot[0] === 'pin:11', JSON.stringify(p2));
+    rec('⑤ 끝난 고정(목록에서 빠짐 + ops:chatpins) → 띠에서 사라짐', p2 && !p2.hot.includes('pin:12') && p2.hot[0] === 'pin:13' && p2.hot[1] === 'pin:11', JSON.stringify(p2));
     await page.evaluate(() => { OPS.ChatPins = { list: () => { throw new Error('x'); } }; document.dispatchEvent(new Event('ops:chatpins')); }); await page.waitForTimeout(200);
     rec('⑤ 채팅 쪽 오류여도 띠는 그대로(고정만 빠짐) · 콘솔 오류 없음', !!(await P()) && !log.some(l => /pageerror/.test(l)), log.slice(0, 2).join(' | '));
     await ctx.close(); }

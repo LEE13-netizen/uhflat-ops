@@ -628,7 +628,7 @@ function planHTML(ph){
 /* 상세 */
 function detailHTML(id){
   const m=msg(id),u=me();if(!m) return '<div class="det"><div class="empty">기록 한 줄을 누르면 상세</div></div>';
-  const t=m.taskId&&task(m.taskId),room=roomOf(m),R=room&&ROOMS[room],p=m.p||{};
+  const p=m.p||{},t=m.taskId&&task(m.taskId),room=p.needBld&&!t?'':roomOf(m),R=room&&ROOMS[room];
   let h=`<div class="det"><h3>${codeOf(m)}${room?`<span class="rmc" style="font-size:15px;min-height:28px">${room}</span>`:''}${t?KINDL[t.type]:m.auto?esc(m.act):m.check?'확인 필요':'대화'}</h3>${t?`<div style="margin-top:6px">${tlOf(t)}</div>`:''}`;
   h+=`<div class="orig"><span class="w num">${esc(m.who||'자동')} · ${esc(m.dept)} · ${hm(m.at)}</span>${m.auto?`${esc(m.act)} · ${m.rooms.map(D).join(' ')}`:esc(m.text)}${m.pics?`<span class="pics">${'<i></i>'.repeat(m.pics)}</span>`:''}${m.ko?`<div style="font-size:13px;color:var(--muted);margin-top:4px">AI 번역 · ${esc(m.ko)}</div>`:''}</div>`;
   h+=`<div class="kv"><span>해석</span><b>${m.auto?'단추 기록(자동 글)':m.check?esc(m.check):p.src==='ai'?'AI 해석':p.src==='fix'?'사람이 고름('+esc(p.fixedBy||'')+')':p.src==='dict'?'사전(직원이 추가한 말)':t||p.type==='memo'?'규칙(호수 + 낱말)':'대화 — 할 일 없음'}</b>`;

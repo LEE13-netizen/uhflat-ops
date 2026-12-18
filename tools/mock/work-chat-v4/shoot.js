@@ -29,9 +29,9 @@ const OUT=__dirname+'/',URL='http://localhost:8799/tools/mock/work-chat-v4/mock.
  // 배치도 방 → 기록 거름 + 객실 상세 / 기록 호수 → 배치도 깜빡임
  await p.click('[data-a=floor][data-f="14"]');await p.click('#fc1405');let s=await S();ok(s.roomF==='1405'&&s.drawer&&s.drawer.room==='1405','배치도 1405 → 기록 1405만 + 객실 상세');
  await close();await p.click('[data-a=roomf]');
- await p.click('[data-a=mode][data-v=plan]');await shot('pc-plan-dark','.pc');await overflow('PC 현황판 크게');
- await p.click('[data-a=mode][data-v=chat]');await shot('pc-chat-dark','.pc');
- await p.click('.row .rmc[data-room="1409"] >> nth=0');s=await S();ok(s.mode.pc==='both'&&s.floor['본관']===14,'기록 호수 → 배치도 그 층 · 깜빡임');
+ await p.click('[data-a=mode][data-v=plan]');ok(await p.locator('.ec.hasjob').count()>=3,'현황판 크게 = 모든 층 · 할 일 있는 방만 살아 있음');await shot('pc-plan-dark','.pc');await overflow('PC 현황판 크게');
+ await p.click('[data-a=mode][data-v=both]');
+ await p.click('[data-a=floor][data-f="17"]');await p.click('.row .rmc[data-room="1409"] >> nth=0');s=await S();ok(s.mode.pc==='both'&&s.floor['본관']===14,'기록 호수 → 배치도 그 층 · 깜빡임');
  // 하우스맨 완료 → 프론트 ✓
  await mb('view','hk');await selRow(/^1713호 생수/);await p.click('.drawer [data-a=done]');
  s=await S();ok(s.tasks.find(t=>t.room==='1713').status==='done','하우스맨 [전달 완료]');
@@ -41,9 +41,12 @@ const OUT=__dirname+'/',URL='http://localhost:8799/tools/mock/work-chat-v4/mock.
  s=await S();ok(s.tasks.find(t=>t.label==='세면대 막힘').status==='done','296 답장 "완료"');
  await send('1405 완료');ok(await p.locator('.drawer [data-a=pick]').count()===2,'296 "1405 완료" → 어느 일? 2건');
  await p.click('.drawer [data-a=pick] >> nth=0');await p.click('.toast [data-a=undo]');s=await S();ok(s.tasks.filter(t=>t.room==='1405'&&t.status!=='done').length===2,'[되돌리기]');
- // 확인 필요 → 불출로 → 사전 후보
+ // 같은 호수 두 동(근무 동 없는 시설) → [본관 | 신관] 1번
+ await send('1606 에어컨 고장');s=await S();let am=s.msgs[s.msgs.length-1];ok(am.p.needBld==='1606','두 동 같은 호수 → 동 고르기');
+ await p.click(`#${am.id} .c`);await clr();await shot('pc-bld-ask-dark','.pc');await p.click('.drawer [data-a=bldpick][data-b="신관"]');s=await S();ok(s.tasks.some(t=>t.room==='N1606'&&t.type==='fix'),'[신관] 1번 → 신관 1606 시설 업무');await close();
+ // 확인 필요 → 불출로 → 품목 · 수 고치기 → 사전 후보
  await mb('view','fo');await p.click('.chips [data-c="확인 필요"]');await selRow(/물 좀 더/);await p.click('.drawer [data-k=deliv]');
- ok(await p.locator('.drawer .dict').count()===1,'확인 필요 → [불출로] → 사전 후보');await clr();await shot('pc-confirm-dark','.pc');
+ await p.click('.drawer [data-a=qty][data-d="1"]');s=await S();ok(s.tasks.some(t=>t.room==='1610'&&/생수 2/.test(t.label)),'[불출로] 뒤 수 고치기(+1)');ok(await p.locator('.drawer .dict').count()===1,'확인 필요 → [불출로] → 사전 후보');await clr();await shot('pc-confirm-dark','.pc');
  await p.click('.drawer [data-a=dict]');await close();await p.click('.chips [data-c="전체"]');await send('1702 물 좀 더 부탁해요');
  s=await S();ok(s.tasks.some(t=>t.room==='1702'&&t.type==='deliv'),'사전 추가 뒤 바로 불출');
  // 데이터 보관소(프론트 · 키핑)
@@ -51,19 +54,18 @@ const OUT=__dirname+'/',URL='http://localhost:8799/tools/mock/work-chat-v4/mock.
  await mb('view','hk');await p.click('.rail [data-t=vault]');const nh=await p.locator('.vt').count();await shot('pc-vault-hk','.pc');
  ok(nf>nh,`데이터 보관소 부서별 칸 프론트 ${nf} · 키핑 ${nh}`);
  await p.click('.vt[data-v=TALK]');const dl=p.waitForEvent('download');await p.click('[data-a=csv]');ok(/work-chat_20261218_mock\.csv/.test((await dl).suggestedFilename()),'업무 대화 CSV');
- await mb('view','fo');await p.click('.rail [data-t=ops]');await clr();await shot('pc-ops-dark','.pc');
+ await mb('view','fo');await p.click('.rail [data-t=ops]');await clr();await mb('theme','day');await shot('pc-ops-day','.pc');ok(await p.locator('.ec').count()>500,'운영판 = 모든 층');await mb('theme','dark');
  for(const n of ['운영 센터','커뮤니케이션 센터','커맨드 센터']){await mb('name',n);}
  // 휴대폰
  await p.setViewportSize({width:640,height:960});await mb('dev','phone');await p.click('.tabbar [data-t=center]');await clr();
  await shot('phone-center-dark','.stage');await overflow('휴대폰 센터');console.log('     '+await p.locator('#meas').innerText());
- await mb('theme','day');await shot('phone-center-day','.stage');await mb('theme','dark');
- await p.click('.sumline [data-a=panel] >> nth=0');await shot('phone-panel-dark','.ph');await close();
- await p.click('.ph .hd [data-a=mode][data-v=plan]');ok(await p.locator('.ph .blk .fc').count()>0,'휴대폰 현황판(층 펼침 블록)');await shot('phone-plan-dark','.ph');
- await p.click('.ph #fc1405');ok(await p.locator('.sheet').count()===1,'휴대폰 방 → 객실 상세');await shot('phone-room-dark','.ph');await close();
+   await p.click('.ph .hd [data-a=mode][data-v=plan]');ok(await p.locator('.ph .ec').count()>0,'휴대폰 현황판 = 모든 층');
+ await p.click('.ph #ec1405');ok(await p.locator('.sheet').count()===1,'휴대폰 방 → 객실 상세');await close();
  await p.click('.ph .hd [data-a=mode][data-v=chat]');
- await mb('view','maid');ok(await p.locator('.tabbar button').count()===2,'메이드 탭 2개');await shot('phone-maid-dark','.ph');
- await p.click('.tabbar [data-t=center]');await send('guest left a charger behind');s=await S();const lt=s.tasks.find(t=>t.room==='1820'&&t.type==='lost');
+ await mb('view','maid');ok(await p.locator('.tabbar button').count()===2,'메이드 탭 2개');
+ await p.click('.tabbar [data-t=center]');await send('guest left a charger behind');s=await S();const lt=s.tasks.find(t=>t.room==='N1820'&&t.type==='lost');
  ok(lt&&lt.src==='ai'&&lt.guess,'294 AI 해석 분실물 · 1820(추정)');await clr();await shot('phone-maid-ai-dark','.ph');await overflow('메이드 센터');
+ await mb('view','fo');await mb('theme','day');await p.click('.tabbar [data-t=ops]');await shot('phone-ops-day','.ph');await mb('theme','dark');await p.click('.tabbar [data-t=center]');
  const small=await p.evaluate(()=>[...document.querySelectorAll('.ph button')].filter(e=>!e.closest('.ex,.chips,.rep,.flrs')&&!e.matches('.rmc')).map(e=>[e.className,Math.round(e.getBoundingClientRect().height)]).filter(x=>x[1]<44));
  ok(small.length===0,'휴대폰 단추 44px '+JSON.stringify(small.slice(0,4)));
  ok(errs.length===0,'콘솔 오류 0 '+errs.join('|'));

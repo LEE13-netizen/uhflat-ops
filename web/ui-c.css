@@ -380,3 +380,10 @@
 #lock .lk-FO{--dp:var(--dp-FO)}#lock .lk-HK{--dp:var(--dp-HK)}#lock .lk-FM{--dp:var(--dp-FM)}#lock .lk-MG{--dp:var(--dp-MG)}
 #lock .lkd .ic,:root[data-theme] #lock .lkd .ic{background:none!important;box-shadow:none;color:var(--dp)!important;border-radius:0}
 #lock .lkd .ic .di{stroke-width:1.4}
+/* --- 체크리스트(준비 중 안내 카드 .later-box) v3 — 2026-12-18 Ops 10기(전수표 "체크리스트 | F K S M"): 가운데 정렬 · 글머리 점 목록 → 왼쪽 정렬 + 면 줄 + 앞 점. 글 · 순서 · 메뉴 그대로 --- */
+.later-box.later-box{text-align:left;padding:20px 18px}
+.later-box.later-box h2{justify-content:flex-start}
+.later-box .sub{margin:4px 0 0;font:400 13.5px/1.45 var(--font-ui);color:var(--muted)}
+.later-box ul{display:grid;gap:6px;margin:14px 0 0;padding:0;list-style:none;color:var(--ink)}
+.later-box li{display:flex;align-items:center;gap:10px;min-height:44px;padding:10px 12px;border-radius:var(--r-ctl);background:var(--fill);font:500 15px/1.35 var(--font-ui)}
+.later-box li::before{content:"";flex:none;width:8px;height:8px;border-radius:999px;background:var(--st-vac)}

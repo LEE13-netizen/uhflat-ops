@@ -157,7 +157,7 @@ PY2
     else echo "   서버 기록:"; tail -3 "$W/srv.log" 2>/dev/null | sed 's/^/     /'; fi
     say "결과: 실패  (기록: $W)"; exit 1
   fi
-  cp "$QA"/ui-*.js "$W/"; mkdir -p "$W/scripts"; cp "$QA"/ui-*.js "$W/scripts/"
+  cp "$QA"/ui-*.js "$QA/v3-rules.js" "$W/"; mkdir -p "$W/scripts"; cp "$QA"/ui-*.js "$W/scripts/"
   # 포트를 바꿔 돌릴 때(QA_PORT)는 복사본의 시험 주소만 바꾼다(원본 시험 파일은 8765 그대로)
   [ "$PORT" != 8765 ] && sed -i "s#127\.0\.0\.1:8765#127.0.0.1:$PORT#g" "$W"/ui-*.js "$W"/scripts/ui-*.js
   echo "   시험 $(printf '%s\n' "$UI_TESTS" | grep -c .)개(tools/qa/ui-*.js 자동, 첫 줄 qa:skip 제외: $(cd "$QA" && for f in ui-*.js; do head -1 "$f" | grep -q 'qa:skip' && printf '%s ' "${f%.js}"; done))"

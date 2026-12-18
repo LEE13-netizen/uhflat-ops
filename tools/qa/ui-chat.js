@@ -22,7 +22,8 @@ async function boot(b, auth, opt) {
   const { ctx, page, log } = await open(b, { role: auth.dept === 'HK' ? 'hk' : 'fo', mobile: !!opt.mobile });
   await page.evaluate(([auth, rows, opt]) => {
     window.__calls = []; window.__rows = rows.map(r => Object.assign({ lang: null, tr: null, parse: null, photos: [], deleted_at: null }, r)); window.__ch = null; window.__fail = 0;
-    OPS.Auth = Object.assign({ kind: 'personal', uid: 'u-me', name: '시험', owner: false, head: false, lead: false, dept: 'FO', homeB: '' }, auth);
+    OPS.Auth = Object.assign({ kind: 'personal', uid: 'u-me', name: '시험', owner: false, head: false, lead: false, dept: 'FO', homeB: '', allowed: [auth.dept || 'FO'] }, auth);   // allowed = 실제 로그인과 같게(채팅이 붙으면 앱이 메뉴를 다시 그림)
+    OPS.centerGo = () => false;   // 2026-12-18: 이 시험은 떠 있는 채팅 창(단순 화면 · 커맨드 센터가 없는 곳)을 본다 — 커맨드 센터 쪽은 ui-center
     const q = tbl => { const st = { tbl, f: [], ord: null, lim: null };
       const api = { select() { return api; }, order(c, o) { st.ord = o && o.ascending; return api; }, limit(n) { st.lim = n; return api; },
         lt(c, v) { st.f.push(r => r[c] < v); return api; }, gt(c, v) { st.f.push(r => r[c] > v); return api; }, eq(c, v) { st.f.push(r => r[c] === v); return api; },
@@ -59,8 +60,10 @@ async function boot(b, auth, opt) {
     await page.addStyleTag({ url: 'http://127.0.0.1:8765/web/chat.css' });
     await page.addScriptTag({ url: 'http://127.0.0.1:8765/web/chat.js' });   // 시험 페이지(local.html)는 앱 파일만 싣는다
   }
+  if (!opt.mobile) await page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); const t = document.querySelector('[data-tab="work"]'); if (t) t.click(); });   // 2026-12-18: 다른 메뉴를 본 뒤라 채팅이 붙어도 커맨드 센터로 넘어가지 않음(이 시험 = 떠 있는 창)
   await page.evaluate(() => window.OPS_CHAT.mount());
   await page.waitForTimeout(500);
+  await page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });   // 채팅이 붙은 뒤 앱이 다시 그리며 띄운 근무 시작 창
   return { ctx, page, log };
 }
 const vis = (page, sel) => page.evaluate(s => [...document.querySelectorAll(s)].some(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; }), sel);

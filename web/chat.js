@@ -176,16 +176,19 @@
     (m.rooms || []).forEach(r => { const no = String(r).split("-").slice(1).join("-"); if (no) h = h.replace(new RegExp("(^|[^0-9])(" + no.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")(?![0-9])", "g"), '$1<b class="chroom">$2</b>'); });
     return h.replace(/\n/g, "<br>");
   }
+  // 기록 흐름 꼬리표(시안 v4 커맨드 센터): 해석된 종류 → 짧은 코드. 해석 없는 대화 글은 꼬리표 없음
+  const LAB = { deliv: "DLV", defect: "FIX", lost: "LOST", hand: "HND", ask: "ASK", clean: "CLN" };
+  const labOf = m => m.kind === "auto" ? "AUTO" : (m.parse && LAB[m.parse.kind]) || "";
   function msgHtml(m) {
     const mine = m.uid && m.uid === me();
-    if (m.kind === "auto") return `<div class="chsys" data-cid="${m.id}"><span data-noi18n>${esc(m.body)}</span><span class="t">${hm(m.at)}</span></div>`;
+    if (m.kind === "auto") return `<div class="chsys" data-cid="${m.id}"><span class="t">${hm(m.at)}</span><span class="chlab auto">AUTO</span><span data-noi18n>${esc(m.body)}</span></div>`;
     if (m.deleted_at) return `<div class="chmsg${mine ? " me" : ""} del" data-cid="${m.id}"><span class="who" data-noi18n>${esc(m.name || "")}</span><div class="bub">지운 글</div><span class="meta">${hm(m.at)}</span></div>`;
     const canDel = personal() && (canDelAny() || (mine && m.kind === "user" && Date.now() - new Date(m.at).getTime() < DEL_MS));
     const tr = m.tr && (document.documentElement.lang === "en" ? m.tr.en : m.tr.ko);
     const sel = S.sel === m.id;
     const ment = (m.mention_uids || []).includes(me()) ? ' <span class="chat-me">나를 부름</span>' : "";
     return `<div class="chmsg${mine ? " me" : ""}${sel ? " sel" : ""}" data-cid="${m.id}">
-      ${mine ? "" : `<span class="who"><b data-noi18n>${esc(m.name || "")}</b> · ${esc(DN[m.dept] || "")}${m.bld && m.bld !== "common" ? " · " + esc(BN[m.bld] || m.bld) : ""}${ment}</span>`}
+      ${labOf(m) ? `<span class="chlab ${esc(labOf(m).toLowerCase())}">${labOf(m)}</span>` : ""}${mine ? "" : `<span class="who"><b data-noi18n>${esc(m.name || "")}</b> · ${esc(DN[m.dept] || "")}${m.bld && m.bld !== "common" ? " · " + esc(BN[m.bld] || m.bld) : ""}${ment}</span>`}
       <div class="bub" data-noi18n data-chsel="${m.id}" tabindex="0">${bodyHtml(m)}${tr && tr !== m.body ? `<div class="chtr">${esc(tr)}</div>` : ""}</div>
       <span class="meta">${hm(m.at)}</span>
       ${sel && canDel ? `<div class="chact"><button type="button" class="btn sm" data-chdel="${m.id}">이 글 지우기</button></div>` : ""}
@@ -253,6 +256,7 @@
   }
   function open(focusId) {
     if (!S.ready) { S.wantOpen = focusId == null ? true : focusId; return; }
+    if (!S.embed && OPS.centerGo && OPS.centerGo()) { if (focusId != null && focusId !== true) { S.focus = +focusId; paint(); } return; }   // 커맨드 센터가 있으면 그 화면으로(채팅을 따로 띄우지 않음)
     build(); S.open = true; S.msg = "";
     if (focusId != null && focusId !== true) S.focus = +focusId;
     $("chatPane").hidden = false; document.body.classList.add("chat-on");
@@ -261,13 +265,27 @@
     try { history.pushState({ chat: 1 }, ""); S.pushed = true; } catch (e) {}
   }
   function close(fromPop) {
-    if (!S.open) return;
+    if (!S.open || S.embed) return;   // 커맨드 센터에 붙어 있으면 닫지 않음(메뉴로 다른 화면에 가면 detach)
     S.open = false; S.sel = null;
     $("chatPane").hidden = true; document.body.classList.remove("chat-on");
     if (!fromPop && S.pushed) { S.pushed = false; try { history.back(); } catch (e) {} }
     S.pushed = false;
   }
-  addEventListener("popstate", () => { if (S.open) close(true); });
+  addEventListener("popstate", () => { if (S.open && !S.embed) close(true); });
+  // 커맨드 센터(app.js ccPaint): #ccChat 안에 붙여 그 화면의 기록 흐름으로 씀. 화면을 다시 그려도 이 덩어리는 그대로(쓰던 글 · 스크롤 유지)
+  function attach(host) {
+    if (!S.ready || !host) return;
+    if (S.open && !S.embed) close(true);
+    build(); const p = $("chatPane"), first = !S.embed;
+    if (p.parentNode !== host) host.appendChild(p);
+    p.hidden = false; p.classList.add("embed"); S.embed = true; S.open = true;
+    if (first) { paint(true); markRead(); }
+  }
+  function detach() {
+    if (!S.embed) return;
+    const p = $("chatPane"); S.embed = false; S.open = false; S.sel = null;
+    if (p) { p.hidden = true; p.classList.remove("embed"); document.body.appendChild(p); }
+  }
 
   // ---- 입력 · 누름 ------------------------------------------------------------
   function grow(t) { t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 140) + "px"; }
@@ -336,8 +354,9 @@
     subscribe(); placeButtons(); loadPeople();
     setInterval(placeButtons, 5000);   // 머리줄을 다시 그리는 화면에서도 단추 자리 지키기
     const q = new URLSearchParams(location.search).get("chat");
+    try { dispatchEvent(new Event("ops-chat-on")); } catch (e) {}   // app.js: 메뉴에 커맨드 센터 · 첫 화면
     if (S.wantOpen || q) open(q && /^\d+$/.test(q) ? +q : S.wantOpen);
   }
-  OPS.Chat = { mount, open, close, state: () => ({ on: S.on, off: S.off, unread: S.unread, n: S.msgs.size, open: S.open }) };
+  OPS.Chat = { mount, open, close, attach, detach, state: () => ({ on: S.on, off: S.off, unread: S.unread, n: S.msgs.size, open: S.open, embed: !!S.embed }) };
   G.OPS_CHAT = { mount };
 })(window);

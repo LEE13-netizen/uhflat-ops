@@ -57,3 +57,48 @@ body.chat-on .chatfab{display:none}
 .chpick[hidden]{display:none}
 .chpick button{min-height:44px;text-align:left;padding:0 14px;border:0;border-bottom:1px solid var(--hair);background:none;color:var(--ink);font:500 14px var(--font-ui)}
 .chpick small{color:var(--muted);font-weight:400}
+
+/* ---- 커맨드 센터(2026-12-18, 시안 v4 4판 · 결정 306 · 323 · 324): 채팅은 #ccChat에 붙고, 배치도는 #view ---- */
+body.cc-on .ccwrap{display:grid;gap:12px;align-items:start;grid-template-columns:minmax(0,1fr);grid-template-areas:"bar" "chat" "view"}
+body.cc-on.cc-both .ccwrap{grid-template-columns:minmax(340px,1fr) minmax(0,1.25fr);grid-template-areas:"bar bar" "chat view"}
+body.cc-on.cc-chat #view{display:none}
+body.cc-on .ccbar{grid-area:bar}
+body.cc-on .ccchat{grid-area:chat;min-width:0}
+body.cc-on #view{grid-area:view;min-width:0}
+.ccbar[hidden],.ccchat[hidden]{display:none!important}
+.ccseg{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:4px 0 8px}
+.ccseg .cct{margin:0;font-size:22px;font-weight:600;letter-spacing:-.01em}
+.ccseg .viewsw{margin:0}
+/* 채팅이 화면 안 칸이 됨(떠 있는 창 아님) */
+.chatpane.embed{position:sticky;top:calc(var(--head-h,64px) + 8px);inset:auto;z-index:auto;width:auto;height:calc(100vh - var(--head-h,64px) - 120px);min-height:420px;border:1px solid var(--line);border-radius:var(--r-card,14px);background:var(--card);box-shadow:none;overflow:hidden}
+@media(max-width:600px){.chatpane.embed{position:relative;top:0;height:calc(100vh - 190px);min-height:360px}}
+.chatpane.embed .chback{display:none}
+.chatpane.embed .chhead{background:var(--card);padding:10px 14px}
+.chatpane.embed .chin,.chatpane.embed .chhint{background:var(--card)}
+/* 기록 흐름 모양(로그형): 시각 · 꼬리표 · 누가 · 글 한 줄 — 말풍선 대신 줄 */
+.chatpane.embed .chfeed{gap:0;padding:4px 0 8px}
+.chatpane.embed .chmsg,.chatpane.embed .chmsg.me{max-width:none;align-self:stretch;align-items:stretch;display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:8px;row-gap:2px;padding:8px 14px;border-bottom:1px solid var(--hair)}
+.chatpane.embed .chmsg .chlab{grid-column:1;grid-row:1}
+.chatpane.embed .chmsg .who{grid-column:2;grid-row:1}
+.chatpane.embed .chmsg .meta{grid-column:3;grid-row:1;text-align:right}
+.chatpane.embed .chmsg .bub,.chatpane.embed .chmsg.me .bub{grid-column:1/-1;background:none;border:0;border-radius:0;padding:0;color:var(--ink);font-size:14px}
+.chatpane.embed .chmsg.me{background:color-mix(in srgb,var(--brand) 4%,var(--card))}
+.chatpane.embed .chmsg.hit,.chatpane.embed .chmsg.sel{background:var(--fill)}
+.chatpane.embed .chsys{padding:6px 14px;border-bottom:1px solid var(--hair)}
+.chatpane.embed .chsys .t{margin-left:0;order:-1}
+.chlab{display:inline-block;min-width:38px;padding:1px 5px;border-radius:4px;border:1px solid var(--line);font:700 10px/16px var(--font-num);letter-spacing:.06em;text-align:center;color:var(--muted)}
+.chlab.dlv{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,transparent)}
+.chlab.fix,.chlab.lost{color:var(--hot);border-color:color-mix(in srgb,var(--hot) 45%,transparent)}
+.chlab.hnd,.chlab.ask{color:var(--warn,#90672A);border-color:color-mix(in srgb,var(--warn-line,#B98536) 55%,transparent)}
+.chmsg .chlab{align-self:flex-start}
+/* 배치도 쪽: 할 일 있는 방만 살아 있음 */
+.fpw.cc .ccmh{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.fpw.cc .ccmh b{font-size:15px}
+.fpw.cc .cch3{margin:8px 0 6px;font-size:15px;font-weight:600}
+.fpw.cc .ccfl button{min-width:52px}
+.ccjn{font-style:normal;font-weight:700;color:var(--hot)}
+.fpw.cc .fpc.ops.dim{opacity:.32}
+.fpw.cc .fpc.ops.live{box-shadow:none;outline:2px solid var(--hot-line);outline-offset:-1px;opacity:1;z-index:2}
+.fpw.cc .ccbdg{position:absolute;bottom:calc(100% - 4px);right:-6px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--hot-line);color:#fff;font:700 10px/16px var(--font-num);text-align:center;box-shadow:0 0 0 2px var(--card);pointer-events:none}
+.fpw.cc .opsr.quiet{opacity:.7}
+.fpw.cc .fpc.ops{overflow:visible}

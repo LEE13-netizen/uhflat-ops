@@ -27,7 +27,8 @@
     on: false, ready: false, off: false, msgs: new Map(), order: [], minId: null, maxId: 0, more: true,
     lastRead: 0, readSent: 0, unread: 0, chip: null, open: false, pending: new Map(), people: [], mentions: new Set(),
     ch: null, focus: null, msg: "", busyOld: false, sel: null, ref: new Map(), need: new Map(), needOnly: false,
-    pins: new Map(), pinMsg: new Map(), pinOff: false   // 「중요」 고정(0081, 결정 298): 글 번호 → 고정 줄 · 띠에 쓸 글(불러온 범위 밖 글 포함)
+    pins: new Map(), pinMsg: new Map(), pinOff: false,
+    cst: new Map()   // 청소 요청(결정 326): 글 번호 → 오늘 그 방 재실 요청 상태 {mine, other, none, done}   // 「중요」 고정(0081, 결정 298): 글 번호 → 고정 줄 · 띠에 쓸 글(불러온 범위 밖 글 포함)
   };
   const CD = () => OPS.ChatData || null;   // 데이터 층(web/chat-data.js): 해석 · 기록 만들기 · 연결 · 상태
   const A = () => OPS.Auth || null;
@@ -105,6 +106,7 @@
       .subscribe(s => { if (s === "SUBSCRIBED") { catchUp(); loadPins(); } });
   }
   function arrived(m) {
+    if (cleanOf(m)) refreshClean().then(() => { if (S.open) paint(); });   // 다른 사람이 쓴 청소 요청도 바로 상태(넣음 · 아직)
     if (S.open) { const atEnd = nearEnd(); paint(atEnd); if (atEnd) markRead(); }
   }
 
@@ -146,6 +148,7 @@
       if (!(made && made.parse && made.parse.kind && made.parse.kind !== "none" && made.parse.kind !== "chat")) await doneByText(body).catch(() => {});
       setTimeout(refreshNeed, 1500);
       if (made && made.made && data && data.id != null) { const row = await (CD() ? CD().one(data.id) : null); if (row) put([row]); refreshRefs(); }
+      if (made && made.clean) { S.msg = "✓ " + cleanTxt(made.parse) + " — 청소표에 넣었습니다" + (made.clean.dflt ? "(기본 정비 시간대)" : ""); await refreshClean(); }
       paint(true); markRead();
     } catch (e) {
       const p = S.pending.get(k); if (p) p.err = errText(e);
@@ -191,17 +194,69 @@
   }
   // 해석 → 기록(2차-나): 보내기 전 미리보기 한 줄 · 보낸 뒤 결과 줄(기록 상태는 chat_ref_status, 0076)
   const KN = { deliv: "불출", defect: "시설", lost: "분실물" };
+  // 청소 요청(결정 326 = 가): 글의 해석(서버 0082 전에는 비어 있음 → 이 기기에서 같은 규칙으로 다시 읽음)
+  const todayKey = () => dayKey(new Date().toISOString());   // 한국 날짜(글 날짜와 같은 기준)
+  function cleanOf(m) {
+    if (!m || m.kind !== "user" || m.deleted_at) return null;
+    let p = m.parse && m.parse.kind === "clean" ? m.parse : null;
+    if (!p && !(m.parse && m.parse.kind && m.parse.kind !== "none") && CD()) { const q = CD().parse(m.body || ""); if (q && q.kind === "clean") p = q; }
+    if (!p) return null;
+    if (dayKey(m.at) !== todayKey()) return Object.assign({ old: true }, p);   // 오늘 것만 청소표에 넣음
+    return p;
+  }
+  function cleanTxt(p) {
+    const w = p.only === "none" ? "청소 안 함" : p.only === "towel" ? "수건만(청소 X)" : (p.from ? (p.to ? p.from + "~" + p.to : p.from + "~(복귀 모름)") : "시간 없음 → 기본 정비 시간대") + " · " + ((p.kinds || []).length ? p.kinds.join(" + ") : "정비");
+    return "청소 요청 · " + roomTxt(p) + " · " + w + (p.pm ? " · ⚠ 오후로 봄" : "");
+  }
   const ST = { open: "접수", doing: "진행 중", done: "✓ 완료", cancel: "취소", fail: "못 함" };
   const itemTxt = p => (p.items || []).map(x => { const D = OPS.Desk, it = D && (D.ITEMS.concat(D.TASKS || [])).find(i => i.id === x.id); return (it ? it.ko : x.id) + (x.qty > 1 ? " " + x.qty : ""); }).join(" · ");
   const roomTxt = p => p.rid ? (BN[String(p.rid).split("-")[0]] || "") + " " + (p.room || String(p.rid).split("-").slice(1).join("-")) : "";
   const NEED = { room: "호수를 넣으면 기록으로 보냅니다", bld: "본관 · 신관 — 보낸 뒤 1번 고르기", check: "확인 필요" };
   function prevLine(text) {
     const D = CD(); if (!D || !text.trim()) return "";
-    const p = D.parse(text); if (!p || !KN[p.kind]) return "";
+    const p = D.parse(text);
+    if (p && p.kind === "clean") {
+      if (p.need === "check") return `<span class="chpv need">→ 청소 요청 · 오늘 것만 청소표에 넣습니다 — 확인 필요</span>`;
+      if (p.need === "bld") return `<span class="chpv need">→ 청소 요청 · 본관 · 신관 — 보낸 뒤 1번 고르기</span>`;
+      return `<span class="chpv${p.pm ? " need" : ""}">→ ${esc(cleanTxt(p))}${D.canClean() ? "" : " · 프론트가 청소표에 넣음"}</span>`;
+    }
+    if (!p || !KN[p.kind]) return "";
     if (p.need) return `<span class="chpv need">→ ${KN[p.kind]} · ${esc(NEED[p.need] || "확인 필요")}</span>`;
     return `<span class="chpv">→ ${KN[p.kind]} · ${esc(roomTxt(p))}${itemTxt(p) ? " · " + esc(itemTxt(p)) : ""}${p.urgent ? " · 긴급" : ""}</span>`;
   }
+  function cleanLine(m, p) {
+    if (p.old) return `<div class="chres s-cancel">→ ${esc(cleanTxt(p))} · <b>지난 날짜 — 청소표에 넣지 않음</b></div>`;
+    if (p.need === "check") return `<div class="chres need">→ 청소 요청 · 오늘 것만 청소표에 넣습니다 — 확인 필요</div>`;
+    const c = S.cst.get(m.id), can = CD() && CD().canClean() && p.rid;
+    const st = !c ? "" : c.mine ? (c.done ? "✓ 청소 끝" : "✓ 청소표에 넣음") : c.other ? "청소표에서 다른 값으로 바뀜" : "아직 청소표에 없음";
+    const btn = !c ? "" : c.mine && !c.done && m.uid === me() ? `<button type="button" class="btn sm" data-chcundo="${m.id}">되돌리기</button>`
+      : !c.mine && !c.done && can ? `<button type="button" class="btn sm" data-chcput="${m.id}">${c.other ? "이 글대로 다시 넣기" : "청소표에 넣기"}</button>` : "";
+    return `<div class="chres s-${c && c.mine ? "done" : "open"}">→ ${esc(cleanTxt(p))}${st ? ` · <b>${esc(st)}</b>` : ""}${btn ? " " + btn : ""}</div>`;
+  }
+  async function cleanPut(id, btn) {
+    const m = S.msgs.get(+id), p = cleanOf(m); if (!p || !CD()) return;
+    if (btn) btn.disabled = true;
+    try { const r = await CD().applyClean(m.id, p); S.msg = "✓ " + cleanTxt(p) + " — 청소표에 넣었습니다" + (r.dflt ? "(기본 정비 시간대)" : ""); }
+    catch (e) { S.msg = e && e.message && /[가-힣]/.test(e.message) ? e.message : "청소표에 넣지 못했습니다. 다시 눌러 주세요."; if (btn) btn.disabled = false; }
+    await refreshClean(); paint();
+  }
+  async function cleanUndo(id, btn) {
+    const m = S.msgs.get(+id), p = cleanOf(m); if (!p || !CD()) return;
+    if (btn) btn.disabled = true;
+    try {
+      const ok = await CD().undoClean(p, pv => G.confirm("청소표에 넣은 이 요청을 되돌립니다.\n\n" + cleanTxt(p) + "\n\n" + ((pv && pv.note) || "OPS 안의 기록만 되돌립니다. 이 일도 감사 기록에 남습니다.")));
+      S.msg = ok ? "되돌렸습니다 — 청소표가 넣기 전으로 돌아갔습니다(감사 기록에 남음)" : "";
+    } catch (e) { S.msg = e && e.message && /[가-힣]/.test(e.message) ? e.message : "되돌리지 못했습니다."; }
+    if (btn) btn.disabled = false;
+    await refreshClean(); paint();
+  }
+  async function refreshClean() {
+    const D = CD(); if (!D) return;
+    const L = S.order.slice(-200).map(i => S.msgs.get(i)).map(m => [m, cleanOf(m)]).filter(([m, p]) => p && !p.old && p.rid);
+    for (const [m, p] of L) { const c = await D.cleanState(m.id, p).catch(() => null); if (c) S.cst.set(m.id, c); }
+  }
   function resLine(m) {
+    const cp = cleanOf(m); if (cp) return cleanLine(m, cp);
     const p = m.parse; if (!p || !KN[p.kind]) return "";
     if (!m.ref_id && p.need === "bld" && m.uid === me() && personal() && p.room) return `<div class="chres need">→ ${KN[p.kind]} · ${esc(p.room)}호는 어느 동? <span class="chbld">${["main", "annex"].map(b => `<button type="button" class="btn sm" data-chbld="${m.id}|${b}">${BN[b]} ${esc(p.room)}</button>`).join("")}</span></div>`;   // 두 동 같은 호수 → 1번 고르면 기록으로
     if (!m.ref_id) return p.need ? `<div class="chres need">→ ${KN[p.kind]} · ${esc(NEED[p.need] || "확인 필요")}</div>` : "";
@@ -287,6 +342,7 @@
   }
   async function refreshRefs() {
     const D = CD(); if (!D) return;
+    refreshClean().then(() => { if (S.open) paint(); });
     const ids = S.order.slice(-300).filter(id => { const m = S.msgs.get(id); return m && m.ref_id; });
     S.pins.forEach((p, id) => { const m = pinMsgOf(id); if (m && m.ref_id && !ids.includes(id)) ids.push(id); });
     if (!ids.length) return;
@@ -343,7 +399,7 @@
   }
   // 기록 흐름 꼬리표(시안 v4 커맨드 센터): 해석된 종류 → 짧은 코드. 해석 없는 대화 글은 꼬리표 없음
   const LAB = { deliv: "DLV", defect: "FIX", lost: "LOST", hand: "HND", ask: "ASK", clean: "CLN" };
-  const labOf = m => m.kind === "auto" ? "AUTO" : (m.parse && LAB[m.parse.kind]) || "";
+  const labOf = m => m.kind === "auto" ? "AUTO" : (m.parse && LAB[m.parse.kind]) || (cleanOf(m) ? "CLN" : "");
   function msgHtml(m) {
     const mine = m.uid && m.uid === me();
     if (m.kind === "auto") return `<div class="chsys" data-cid="${m.id}"><span class="t">${hm(m.at)}</span><span class="chlab auto">AUTO</span><span data-noi18n>${esc(m.body)}</span></div>`;
@@ -491,6 +547,8 @@
     }
     const fx = t.closest("[data-chfix]"); if (fx) { e.stopPropagation(); fixNeed(fx.dataset.chfix, fx); return; }
     const nd = t.closest("[data-chneed]"); if (nd) { S.needOnly = !S.needOnly; paint(true); return; }
+    const cu = t.closest("[data-chcundo]"); if (cu) { e.stopPropagation(); cleanUndo(cu.dataset.chcundo, cu); return; }
+    const cpu = t.closest("[data-chcput]"); if (cpu) { e.stopPropagation(); cleanPut(cpu.dataset.chcput, cpu); return; }
     const dn = t.closest("[data-chdone]"); if (dn) { e.stopPropagation(); doneClick(dn.dataset.chdone, dn); return; }
     const bl = t.closest("[data-chbld]"); if (bl) { e.stopPropagation(); pickBld(bl.dataset.chbld, bl); return; }
     const s = t.closest("[data-chsel]"); if (s) { const id = +s.dataset.chsel; S.sel = S.sel === id ? null : id; S.msg = ""; paint(); return; }

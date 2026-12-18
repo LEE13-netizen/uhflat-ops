@@ -89,11 +89,15 @@
       const k = opt.key || cid();
       const pz = opt.parse !== undefined ? opt.parse : D.parse(body);
       // 규칙이 못 잡은 글(kind none, need 없음)은 해석을 싣지 않는다 → 서버가 AI에 보낼지 정한다(0075 · 0078). 대화(chat) · 호수 없음(need)은 싣는다
-      const sendParse = !pz || (pz.kind === "none" && !pz.need) ? null : { kind: pz.kind, room: pz.room, rid: pz.rid, items: pz.items, how: pz.how, urgent: pz.urgent, need: pz.need };
+      const sendParse = !pz || (pz.kind === "none" && !pz.need) ? null : Object.assign({ kind: pz.kind, room: pz.room, rid: pz.rid, items: pz.items, how: pz.how, urgent: pz.urgent, need: pz.need },
+        pz.kind === "clean" ? { from: pz.from, to: pz.to, kinds: pz.kinds, only: pz.only, pm: pz.pm } : {});   // 청소 요청 칸(결정 326) — 서버는 DB 규칙 0082부터 받음, 그 전에는 서버가 해석을 비움
       const r = await D.rpc("chat_send", { p_body: body, p_client_id: k, p_mentions: opt.mentions || [], p_reply: opt.reply || null, p_parse: sendParse }, "보내지 못했습니다. 연결을 확인하고 다시 보내 주세요.");
       const out = { id: r && r.id, dup: !!(r && r.dup), key: k, parse: pz };
       if (out.id && !out.dup && pz && REC[pz.kind]) {
         try { out.made = await D.make(out.id, body, pz); } catch (e) { out.err = e.message; }
+      }
+      if (out.id && !out.dup && pz && pz.kind === "clean" && !pz.need && pz.rid && D.canClean()) {
+        try { out.clean = await D.applyClean(out.id, pz); } catch (e) { out.err = e.message; }
       }
       return out;
     },
@@ -122,6 +126,49 @@
       if (!made || !made.id) throw new Error("기록을 만들지 못했습니다");
       await D.rpc("chat_link", { p_id: msgId, p_col: col, p_ref: made.id });
       return { col, id: made.id };
+    },
+    // ---- 청소 요청(결정 326 = 가) ----------------------------------------------------------
+    //   채팅 글 → 오늘 그 방 재실 요청(roomSvc reply — 지금 「청소 · 재실」 표가 쓰는 저장 함수 그대로). 서버 규칙 0021: reply = 프론트 · 관리 · OWNER만
+    //   시간 없음 = 기본 정비 시간대(설정 한 곳 stayWin) · "15~"(from만) = 기존 "복귀 모름"(~20:00) · 수건만 · 청소 안 함 = 청소 X(결정 180과 같은 값)
+    //   구글 청소표에는 쓰지 않음(212 = 가). 메모 칸에 글 본문을 옮기지 않음(손님 정보 섞임 막기, 0028 조건 3) — 글 번호(cm)만 남김
+    canClean() { const a = A(); return !!(a && a.kind === "personal" && (a.owner || ["FO", "MG"].includes(a.dept))); },
+    cleanWin(pz) {
+      const win = String((OPS.CTX && OPS.CTX.stayWin) || "10:00~16:00").split("~");
+      if (!pz.from) return { from: win[0], to: win[1], dflt: true };
+      return pz.to ? { from: pz.from, to: pz.to } : { from: pz.from, noRet: true };
+    },
+    async applyClean(msgId, pz) {
+      if (!OPS.Svc || !OPS.Store) throw new Error("청소 요청 기능을 불러오지 못했습니다");
+      const me = my(); if (!me || !D.canClean()) throw new Error("청소 요청 반영은 프론트 · 관리가 합니다");
+      if (!pz.rid) throw new Error("→ 호수를 넣으면 청소 요청으로 넣습니다");
+      const date = OPS.ymd(Date.now()), sid = OPS.Svc.sid(date, pz.rid);
+      const cur = await OPS.Store.get("roomSvc", sid);
+      if (cur && cur.done) throw new Error("이 방은 오늘 청소가 끝났습니다 — 청소표에서 확인해 주세요");
+      let doc;
+      if (pz.only === "none") doc = await OPS.Svc.replyRefuse(date, pz.rid, cur || null, me, "", msgId);
+      else if (pz.only === "towel") doc = await OPS.Svc.replyRefuse(date, pz.rid, cur || null, me, "수건만", msgId);
+      else {
+        const w = D.cleanWin(pz);
+        doc = await OPS.Svc.request(date, pz.rid, cur || null, me, Object.assign({ kinds: (pz.kinds || []).length ? pz.kinds : ["정비"], memo: "", cm: msgId }, w));
+      }
+      return { date, rid: pz.rid, sid, reply: doc && doc.reply, dflt: !pz.from && pz.only !== "none" && pz.only !== "towel" };
+    },
+    // 결과 줄 상태: 오늘 그 방 reply가 이 글에서 온 것인지(cm) · 다른 값으로 바뀌었는지
+    async cleanState(msgId, pz) {
+      if (!pz || !pz.rid || !OPS.Store || !OPS.Svc) return null;
+      const date = OPS.ymd(Date.now()), cur = await OPS.Store.get("roomSvc", OPS.Svc.sid(date, pz.rid)).catch(() => null), r = cur && cur.reply;
+      return { mine: !!(r && r.cm === msgId), other: !!(r && r.cm !== msgId), none: !r, done: !!(cur && cur.done), reply: r || null };
+    },
+    // 되돌리기 = 기존 0039 경로(audit_mine → audit_undo, 누른 사람 권한으로 서버가 다시 판정)
+    async undoClean(pz, ask) {
+      const date = OPS.ymd(Date.now()), sid = OPS.Svc.sid(date, pz.rid);
+      const m = await D.rpc("audit_mine", { p: { col: "roomSvc", doc_id: sid, limit: 1 } }, "되돌릴 기록을 찾지 못했습니다");
+      const row = m && m.rows && m.rows[0];
+      if (!row || row.undone || !row.can) throw new Error("되돌릴 수 있는 내 기록이 없습니다(최근 24시간 · 본인 것만). 청소표에서 고쳐 주세요");
+      const pv = await D.rpc("audit_undo", { p_id: row.id, p_confirm: false });
+      if (ask && !ask(pv)) return false;
+      await D.rpc("audit_undo", { p_id: row.id, p_confirm: true });
+      return true;
     },
     async link(msgId, col, ref) { return D.rpc("chat_link", { p_id: msgId, p_col: col, p_ref: ref }); },
     async edit(msgId, pz) { return D.rpc("chat_parse_edit", { p_id: msgId, p_parse: pz }); },

@@ -294,6 +294,22 @@ button{font:inherit;color:inherit;cursor:pointer}
 .ph .elb{width:100%}
 .ph .ev .fn{grid-column:1/-1;padding:6px 0 0}
 .ph .ec{height:44px;font-size:13px}
+/* 압축 건물형(운영판 · 센터 「현황판 크게」): 층마다 실제 도면 뼈대 — 가로 위치 · 폭은 도면 그대로, 층 높이만 얇게 */
+.cb{display:flex;gap:26px;padding:10px 16px 12px;align-items:flex-start}
+.cbb{min-width:0}
+.cbb h3{margin:0 0 4px;font-size:13px;font-weight:600;display:flex;gap:10px;align-items:baseline}
+.cbb h3 small{font:12px var(--font-num);color:var(--muted);font-weight:400}
+.cfl{display:flex;align-items:stretch;gap:6px;margin-bottom:var(--fg)}
+.cfl .fn{flex:none;width:26px;font:600 10px var(--font-num);color:var(--muted);display:flex;align-items:center}
+.cpl{position:relative;flex:1;height:calc(var(--rh)*2 + var(--ch))}
+.cpl .cor{position:absolute;top:var(--rh);height:var(--ch);background:var(--line)}
+.cc{position:absolute;border:0;padding:0;margin:0;background:var(--card);outline:1px solid color-mix(in srgb,var(--ink) 55%,transparent);outline-offset:-.5px;font:600 10px var(--font-num);font-variant-numeric:tabular-nums;color:var(--ink);display:flex;align-items:center;justify-content:center;overflow:visible;letter-spacing:-.03em}
+.cc::before{content:"";position:absolute;inset:0;background:var(--c);opacity:.3}
+.cc>span:first-child{position:relative}
+.cc.dim{opacity:.35}
+.cc.hasjob{outline:2px solid var(--ink);z-index:2}
+.cc .bg{position:absolute;top:-6px;right:-5px;min-width:14px;height:14px;border-radius:7px;background:var(--hot-line);color:#fff;font:700 9px var(--font-num);display:grid;place-items:center;padding:0 3px;z-index:3;box-shadow:0 0 0 2px var(--bg)}
+.cc.flash{outline:2px solid var(--warn-line);animation:blink .5s 3 alternate}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
 <div class="mockbar" id="mockbar"></div>
@@ -613,10 +629,30 @@ function elevHTML(alive,ph){ // 건물 전체: 모든 층을 위아래로 쭉 ·
     return `<div class="elb" style="--n:${L.length}"><h3>${b}<small>남은 방 ${rem}</small></h3><div class="ev" style="grid-template-columns:${cols}">${g}</div></div>`;}).join('');
   return `<div class="elw">${out}</div>`;
 }
+// 압축 건물형 한 동: 도면(PlanGeo)의 가로 위치 · 폭 그대로, 윗줄(북쪽 · 위쪽 줄) / 복도 / 아랫줄(남쪽 · 아래쪽 줄)로만 접음. 본관 B동은 2×2(18 17 / 16 15)로 접음
+function compRows(b){
+  const G=GEO[b],R={};
+  Object.keys(G.rooms).forEach(k=>{const g=G.rooms[k];
+    if(b==='본관'&&['18','17','16','15'].includes(k)){const top=k==='18'||k==='17',left=k==='18'||k==='16';R[k]={x:40+(left?0:65),w:65,row:top?0:1};}
+    else if(b==='본관'&&(k==='06'||k==='07'))R[k]={x:k==='06'?963:1029,w:64,row:0};   // 도면에서 06 아래 07 — 접을 때 나란히
+    else R[k]={x:g.x,w:g.w,row:b==='본관'?(+k<=7?0:1):(+k<=11?0:1)};});
+  const cor=(G.features||[]).filter(f=>f.type==='corridor'&&f.w>f.h).map(f=>({x:f.x,w:f.w}));
+  return {R,cor,W:G.w};
+}
+function compHTML(alive,ph){
+  const rh=ph?16:16,ch=3,fg=4;
+  const col=b=>{const {R,cor,W}=compRows(b),pc=v=>(v/W*100).toFixed(3)+'%',rem=Object.values(ROOMS).filter(r=>r.b===b&&(r.st==='out'||r.st==='ing')).length;
+    const fl=FLOORS[b].map(f=>{let h=cor.map(c=>`<i class="cor" style="left:${pc(c.x)};width:${pc(c.w)}"></i>`).join('');
+      Object.keys(R).forEach(k=>{const key=KEY(b,String(f*100+ +k)),r=ROOMS[key];if(!r)return;const g=R[k],n=S.tasks.filter(t=>t.room===key&&t.status!=='done').length;
+        h+=`<button class="cc${alive&&!n?' dim':''}${alive&&n?' hasjob':''}${S.flash[key]?' flash':''}" id="cc${key}" data-a="room" data-room="${key}" style="left:${pc(g.x)};width:${pc(g.w)};top:${g.row?'calc(var(--rh) + var(--ch))':'0'};height:var(--rh);--c:var(${ST[r.st][1]})" aria-label="${r.no} ${ST[r.st][0]}${n?' 열린 일 '+n:''}"><span>${ph?k:r.no}</span>${alive&&n?`<span class="bg">${n}</span>`:''}</button>`;});
+      return `<div class="cfl"><span class="fn">${f}F</span><div class="cpl">${h}</div></div>`;}).join('');
+    return `<div class="cbb" style="flex:${W}"><h3>${b}<small>남은 방 ${rem}</small></h3>${fl}</div>`;};
+  return `<div class="cb" style="--rh:${rh}px;--ch:${ch}px;--fg:${fg}px${ph?';flex-direction:column;padding:8px 10px':''}">${col('본관')}${col('신관')}</div>`;
+}
 function legend1(){return `<div class="lg1">${Object.values(ST).map(s=>`<span style="--c:var(${s[1]})">${s[0]}</span>`).join('')}</div>`;}
 function floorStat(b,f){const L=Object.values(ROOMS).filter(r=>r.b===b&&r.f===f);const done=L.filter(r=>r.st!=='out'&&r.st!=='ing').length;const n=S.tasks.filter(t=>t.status!=='done'&&ROOMS[t.room]&&ROOMS[t.room].b===b&&ROOMS[t.room].f===f).length;return {done,all:L.length,n};}
 function planHTML(ph){
-  if(ph||S.mode.pc==='plan') return `<div class="plan" id="plan"><div class="pbody" id="pbody">${elevHTML(true,ph)}</div><div style="padding:6px 12px 10px;border-top:1px solid var(--hair)">${legend1()} </div></div>`;
+  if(ph||S.mode.pc==='plan') return `<div class="plan" id="plan"><div class="pbody" id="pbody">${compHTML(true,ph)}</div><div style="padding:6px 12px 10px;border-top:1px solid var(--hair)">${legend1()} </div></div>`;
   const b=S.bld,f=S.floor[b],view='geo';
   const fl=FLOORS[b].map(x=>{const s=floorStat(b,x);return `<button class="${x===f?'on':''}" data-a="floor" data-f="${x}" aria-label="${x}층 정비 끝 ${s.done}/${s.all}${s.n?' · 열린 일 '+s.n:''}"><span>${x}F${s.n?` <em>${s.n}</em>`:''}</span><i><u style="width:${Math.round(s.done/s.all*100)}%"></u></i></button>`;}).join('');
   const bs=['본관','신관'].map(x=>`<button class="${b===x?'on':''}" data-a="bld" data-b="${x}">${x}</button>`).join('');
@@ -662,7 +698,7 @@ function whichHTML(no){
 /* 총 운영 상황판 · 데이터 보관소 */
 function opsHTML(ph){
   const rem=Object.values(ROOMS).filter(r=>r.st==='out'||r.st==='ing').length,v=[22,26],eta=S.clock+Math.round(rem/(v[0]+v[1])*60);
-  return `<div class="opsl"><span>정비 속도<b>${v[0]}</b>본관 ·<b>${v[1]}</b>신관 실/시간</span><span>남은 방<b>${rem}</b></span><span>입실 준비 끝 예상<b>${hm(eta)}</b><i class="est">추정</i></span>${ph?'':legend1()}</div>${elevHTML(false,ph)}${ph?`<div style="padding:0 12px 16px">${legend1()}</div>`:''}`;
+  return `<div class="opsl"><span>정비 속도<b>${v[0]}</b>본관 ·<b>${v[1]}</b>신관 실/시간</span><span>남은 방<b>${rem}</b></span><span>입실 준비 끝 예상<b>${hm(eta)}</b><i class="est">추정</i></span>${ph?'':legend1()}</div>${compHTML(false,ph)}${ph?`<div style="padding:0 12px 16px">${legend1()}</div>`:''}`;
 }
 function opsOldHTML(){const p=S.prog;return `<div style="padding:16px 16px 0"><div class="note">총 운영 상황판 = 지금 현황판 안의 「운영 요약」 화면을 <b>모양 그대로</b> 따로 둔 것(자리표시). 아래 계기판은 같은 숫자.</div></div><div class="ops"><div class="card">${ring(p.out[0],p.out[1],'퇴실 처리')}</div><div class="card">${ring(p.ready[0],p.ready[1],'입실 준비')}</div><div class="card">${ring(p.stay[0],p.stay[1],'재실 안내')}</div></div>`;}
 function canSee(v){const u=me();return v[3]==='all'||(v[3]==='fo'&&u.key==='fo')||(v[3]==='hk'&&u.dept==='키핑')||(v[3]==='lead'&&u.key==='fo');}
@@ -735,12 +771,12 @@ function pcHTML(){
 function bar(){
   const sg=(key,cur,list)=>`<div class="mseg">${list.map(([k,l])=>`<button class="${cur===k?'on':''}" data-a="${key}" data-v="${k}">${l}</button>`).join('')}</div>`;
   return `<span class="lb">시안 전용</span><span>보기</span>${sg('view',S.view,[['fo','프론트'],['hk','하우스맨'],['maid','메이드'],['fm','시설']])}<span>기기</span>${sg('dev',S.dev,[['pc','PC'],['phone','휴대폰']])}
-   <span>PC 구도</span>${sg('layout',S.layout,[['a','A 센터 왼쪽'],['b','B 배치도 왼쪽']])}<span>이름</span>${sg('name',S.name,NAMES.map(n=>[n,n]))}${sg('theme',S.theme,[['day','주간 모드'],['dark','다크 모드']])}
+   ${sg('theme',S.theme,[['day','주간 모드'],['dark','다크 모드']])}
    <span class="meas" id="meas"></span><span class="num">가짜 시각 ${hm(S.clock)}</span><button class="rs" data-a="reset">처음부터</button>`;
 }
 function drawLink(){ // 기록 → 배치도 칸 연결선(한 번, 1.4초) — 움직임 줄이기면 안 그림
   const L=S.link;S.link=null;const sv=document.getElementById('link');if(!L||!sv||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-  const row=document.getElementById(L.msg),cell=document.getElementById('fc'+L.room)||document.getElementById('ec'+L.room),fr=document.getElementById('pcf');if(!row||!cell||!fr)return;
+  const row=document.getElementById(L.msg),cell=document.getElementById('fc'+L.room)||document.getElementById('cc'+L.room),fr=document.getElementById('pcf');if(!row||!cell||!fr)return;
   const f=fr.getBoundingClientRect(),a=row.getBoundingClientRect(),b=cell.getBoundingClientRect();
   const lay=S.layout==='b';const x1=(lay?a.left:a.right)-f.left,y1=a.top+a.height/2-f.top,x2=b.left+b.width/2-f.left,y2=b.top+b.height/2-f.top,mx=(x1+x2)/2;
   sv.setAttribute('viewBox',`0 0 ${f.width} ${f.height}`);sv.innerHTML=`<path d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}"/><circle cx="${x2}" cy="${y2}" r="4"/>`;

@@ -64,11 +64,11 @@ const LIST = { full: true, lastSync: '2026-12-09T05:20:00Z', rows: [
   rec('다음 할 일: 틀린 줄 4건 — 예약표 고치고 [확인함](예약표 파일 다시 올리기 안내 없음)', /틀린 줄 4건 — 예약표 고치고 \[확인함\]/.test(v1.steps) && !/예약표 파일도 함께 올리기/.test(v1.steps), v1.steps.slice(0, 120));
   // [2026-12-17 진단 6 · 7] 맨 위 검정 한 줄 · 이름("예약표" · "틀린 줄") · 카드 순서 = 단계 순서(① 올리기 → ② 틀린 줄 → ③ 날짜별 · 복사)
   { const L = await pg.evaluate(() => { const vis = e => e && !e.hidden && e.offsetParent !== null; const lead = document.querySelector('main .lead');
-      const cards = [...document.querySelectorAll('main > section')].filter(vis).map(e => (e.querySelector('h2') || e.querySelector('.lead-t') || {}).textContent || '');
+      const cards = [...document.querySelectorAll('main > section.card')].filter(vis).map(e => (e.querySelector('h2') || {}).textContent || '');
       const txt = document.querySelector('main').innerText;
       return { first: document.querySelector('main').firstElementChild === lead, lead: lead ? lead.innerText.replace(/\s+/g, ' ') : '', steps: !!(lead && lead.querySelector('#steps')), bg: lead ? getComputedStyle(lead).backgroundColor : '', fg: lead ? getComputedStyle(lead).color : '', cards, old: /불일치|어긋남|OPS 전체 고객 목록|WINGS 대조|16열/.test(txt) }; });
-    rec('(진단 6) 맨 위 검정 한 줄 "윙스 ↔ 예약표 맞대어 틀린 줄 찾기 → DB 시트용 16칸" + 단계 ①②③이 그 안 · 화면 글에 옛 이름(불일치 · 어긋남 · OPS 전체 고객 목록 · WINGS 대조 · 16열) 없음',
-      L.first && /윙스 ↔ 예약표 맞대어 틀린 줄 찾기 → DB 시트용 16칸/.test(L.lead) && L.steps && /① 윙스 파일/.test(L.lead) && L.bg !== L.fg && !L.old, JSON.stringify(L).slice(0, 400));
+    rec('(진단 6 · 12/18 설명 없애기) 맨 위 검정 칸 = 단계 ①②③만(설명 문장 없음) · 화면 글에 옛 이름(불일치 · 어긋남 · OPS 전체 고객 목록 · WINGS 대조 · 16열) 없음',
+      L.first && !/맞대어|DB 시트용/.test(L.lead) && L.steps && /① 윙스 파일/.test(L.lead) && L.bg !== L.fg && !L.old, JSON.stringify(L).slice(0, 400));
     const ix = k => L.cards.findIndex(t => t.startsWith(k));
     rec('(진단 7) 카드 순서 = ① 윙스 파일 올리기 → ② 틀린 줄 → ③ 날짜별 명단 · 복사 → 16칸 명단 전체 · 엑셀', ix('① 윙스') >= 0 && ix('① 윙스') < ix('② 틀린 줄') && ix('② 틀린 줄') < ix('③ 날짜별') && ix('③ 날짜별') < ix('16칸 명단 전체'), L.cards.join(' | ')); }
   // [2026-12-15 결정 248~250] 날짜별 명단: 체크인 날짜마다 본관 · 신관 · 어긋남, 처음 고른 날 = 어긋남 있는 첫 날(12/1), 이름 없음(예약번호 뒤 4자리만)

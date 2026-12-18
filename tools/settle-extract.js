@@ -111,7 +111,7 @@ const MODS = [
       "  loadSheet: (bytes, name) => __loadSheet(bytes, name, __readSheet),\n" +
       "  addPlatform: (bytes, name) => __addPlatform(bytes, name, __readPlatform),\n" +
       "  clearPlatforms: () => { platformFilesData = []; },\n" +
-      "  state: () => ({ sheetRows, sheetCells, sheetDates, sheetSpans, sheetBook, sheetBooks, occupancyRows, miscFeeRows, platformFilesData, sheetCacheSchemaStale }) }",
+      "  state: () => ({ sheetRows, sheetCells, sheetDates, sheetSpans, sheetBook, sheetBooks, sheetNights, occupancyRows, miscFeeRows, platformFilesData, sheetCacheSchemaStale }) }",
     note: "na/ 최상위 선언 중 아래 뿌리 이름이 쓰는 것을 모두 옮김(" + SP_ROOTS.length + "개 뿌리). 화면 값 하나를 읽는다: window.__seochoDual(본관·신관 두 시트를 함께 올렸는지, roomDisp 표시용).\n   원본이 전역에서 읽던 입력은 setInputs로, 월 매출 결과는 runMonth의 돌려준 값으로 주고받는다(계산 코드는 그대로)",
     parts: () => [decls(SP_ROOTS), handler("runCompare", DAY_SHADOW, "__runCompare"),
       handler({ fn: "handleSheetFile", call: "withOfficePassword", arg: 4 }, SHEET_SHADOW, "__readSheet"),

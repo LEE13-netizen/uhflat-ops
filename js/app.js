@@ -7231,11 +7231,12 @@
   //   서버 규칙(0042 · 0046: 키핑 부서장 청소 단가 읽기 · 청소 특이사항)이 들어오기 전에는 닫아 둔다(설계 2-4 "화면만 먼저 열지 않는다").
   //   0042 · 0046을 합칠 때 이 줄과 settle/settle-store.js HK_OPEN을 함께 true로 바꾼다(#186)
   const HK_SETTLE_OPEN = false;
+  // [2026-12-18 대표 "내가 말한 설명은 윙스 청소표대조 16열 대조 이런것들"] 메뉴 이름 아래 기능 설명 줄(<small>)을 뺌 — 이름만
   const SETTLE_MENU = [
-    ["db", "settle/db.html", "settleDbLink", "DB 명단", "윙스 ↔ 예약표 대조 · 서초 DB 16열 파일"],
-    ["clean", "settle/clean.html", "settleCleanLink", "청소 · 세탁 정산", "OPS 청소 완료 기록으로 자동 · 그날 단가 · 세탁 대조"],   // 이름 = 대표 결정 65
-    ["daily", "settle/", "settleLink", "일일 정산", "파일만 올리면 정상 완료 / 불일치"],
-    ["month", "settle/month.html", "settleMonthLink", "월 정산", "그 달 귀속 매출 대조"]];
+    ["db", "settle/db.html", "settleDbLink", "DB 명단"],
+    ["clean", "settle/clean.html", "settleCleanLink", "청소 · 세탁 정산"],   // 이름 = 대표 결정 65
+    ["daily", "settle/", "settleLink", "일일 정산"],
+    ["month", "settle/month.html", "settleMonthLink", "월 정산"]];
   const settleCan = {
     daily: A => !!(A.owner || A.dept === "FO" || OPS.isMgr(A.dept)),
     db: A => A.kind !== "legacy" && !!(A.owner || A.dept === "FO" || OPS.isMgr(A.dept)),   // 예약자 성함 · 연락처를 다뤄 공용 PIN 계정은 뺌(0028 결정 25)
@@ -7251,7 +7252,7 @@
     box.hidden = !show; if (h) h.hidden = !show;
     naHandoff(showFo);
     if (!show) { box.innerHTML = ""; return; }
-    if (!showFo) { box.innerHTML = SETTLE_MENU.filter(m => m[0] === "clean").map(m => `<a class="extlink" href="${m[1]}" id="${m[2]}"><span>${esc(m[3])}<small>${esc(m[4])}</small></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>`).join(""); return; }
+    if (!showFo) { box.innerHTML = SETTLE_MENU.filter(m => m[0] === "clean").map(m => `<a class="extlink" href="${m[1]}" id="${m[2]}"><span>${esc(m[3])}</span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>`).join(""); return; }
     // [web] 2026-12-08 대표 결정 58 = 가 "지금 바로 숨김"(야간 검수 폐지 이관표 3단계): OPS 메뉴에서 "야간 검수" 링크만 뺀다.
     //   na/ 주소 · 코드 · 출입 표(naHandoff)는 그대로(급할 때 주소로 열림). 되돌리기 = 아래 NA_MENU를 true로 한 줄
     const NA_MENU = false;
@@ -7260,7 +7261,7 @@
     const naLeftHtml = naLeft ? `<a class="extlink" href="na/" id="naLeftLink"><span>야간 검수 남은 기록 내보내기<small>이 기기에 예전 기록이 남아 있습니다 — 열어서 [남은 기록 내보내기]를 눌러 주세요</small></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>` : "";
     box.innerHTML = (NA_MENU ? `<a class="extlink" href="na/" id="naLink"><span>야간 검수<small>${esc(adminOk() ? "관리자용 · 정산 대조 · 월 매출 · 청소 정산" : "정산 대조 · 월 매출 · 청소 정산")}</small></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>` : naLeftHtml)
       // [web] 2026-12-07 정산 메뉴 4개(대표 결정: 순서 DB 명단 → 청소 정산 → 일일 정산 → 월 정산, 각자 볼 수 있는 메뉴만). 들어가서도 서버 등급으로 다시 막는다(settle/settle-store.js CAN)
-      + SETTLE_MENU.filter(m => settleCan[m[0]](settleWho())).map(m => `<a class="extlink" href="${m[1]}" id="${m[2]}"><span>${esc(m[3])}<small>${esc(m[4])}</small></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>`).join("");
+      + SETTLE_MENU.filter(m => settleCan[m[0]](settleWho())).map(m => `<a class="extlink" href="${m[1]}" id="${m[2]}"><span>${esc(m[3])}</span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>`).join("");
   }
 
   // [web] 2026-11-29 화면 유지: 버튼을 누르거나 다른 기기가 저장해 목록이 다시 그려져도 보던 자리를 지킨다.

@@ -4652,8 +4652,172 @@ G.OPS = G.OPS || {}; G.OPS.Settle = G.OPS.Settle || {}; G.OPS.Settle.recon = { e
   loadSheet: (bytes, name) => __loadSheet(bytes, name, __readSheet),
   addPlatform: (bytes, name) => __addPlatform(bytes, name, __readPlatform),
   clearPlatforms: () => { platformFilesData = []; },
-  state: () => ({ sheetRows, sheetCells, sheetDates, sheetSpans, sheetBook, sheetBooks, occupancyRows, miscFeeRows, platformFilesData, sheetCacheSchemaStale }) };
+  state: () => ({ sheetRows, sheetCells, sheetDates, sheetSpans, sheetBook, sheetBooks, sheetNights, occupancyRows, miscFeeRows, platformFilesData, sheetCacheSchemaStale }) };
 })(typeof window !== "undefined" ? window : globalThis);
 // ==== 정산 엔진 사본 끝
   return window.OPS.Settle.recon;
+}
+
+// ==== 보내는 묶음(결정 270 · 272 = 가) — 엔진이 읽은 결과에서 메모 원문 · 손님 이름 · 전화번호를 빼고 정산 값과 뒤섞은 낱말만 남긴다 ====
+// 화면(settle/sheet-sync.js)이 같은 열쇠(salt)로 플랫폼 파일 값을 뒤섞어 같은지 본다. 열쇠는 OPS 서버에서 받아 실행 중에만 쓴다(저장 안 함).
+// 뒤섞은 값 = HMAC-SHA256(열쇠, 종류 + '|' + 값) 앞 6바이트(48비트)를 base64url 8글자로. 종류 글자:
+//   R 예약번호(normKey) · K 메모의 영숫자 덩어리(3자 이상, normKey) · D 메모의 숫자 덩어리(6자 이상) · L 메모의 한 줄(#·공백 뺀, 20자 이하)
+//   P 메모 숫자를 모두 이은 것의 8자리 창(전화 끝 8자리 대조) · Q 전화 모양의 앞 7 · 8자리 · W 메모 낱말(소문자, 2자 이상)
+//   N 이름 낱말(글자만 — 이어진 1~3개를 붙인 것, 한글 3~6자는 끝 한 글자 뺀 것도)
+//   H 메모 앞 80자 · B 메모 전체(빈칸 하나로) — 같은 메모 묶기에만 씀
+var ST_B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+var ST_RATE_LINE = /^[ \t]*(\d{4})[ \t]*[-./년][ \t]*(\d{1,2})[ \t]*[-./월][ \t]*(\d{1,2})[ \t]*일?\.?[ \t]*(?:\([^)\n]*\))?[ \t]*\t[ \t]*([0-9]{1,3}(?:,[0-9]{3})+|[0-9]{4,})(?:\.\d+)?(?=[ \t]|$)/gm;   // = recon.js MM_RATE_LINE(시험이 대조)
+var ST_KEEP = { '야놀자': 10, '여기어때': 8, '트립토파즈': 7, 'FLAT 자체예약': 99 };   // 예약번호 앞부분(예약 시각 · 순번) — 엔진 resNoOrderKey가 읽는 만큼만 그대로 둔다
+// HMAC-SHA256(순수 JS, 열쇠 블록을 미리 계산) — 메모 낱말이 수십만 개라 Utilities.computeHmacSha256Signature(호출마다 느림) 대신 쓴다.
+// 결과는 표준 HMAC과 같다(시험: tools/qa/settle-sync-test.js가 Node crypto와 대조). 같은 값은 한 번만 계산(캐시).
+var ST_K = [0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2];
+function stUtf8_(s) { var o = []; for (var i = 0; i < s.length; i++) { var c = s.charCodeAt(i); if (c >= 0xd800 && c < 0xdc00 && i + 1 < s.length) { var d = s.charCodeAt(i + 1); if (d >= 0xdc00 && d < 0xe000) { c = 0x10000 + ((c - 0xd800) << 10) + (d - 0xdc00); i++; } } if (c < 0x80) o.push(c); else if (c < 0x800) o.push(0xc0 | c >> 6, 0x80 | c & 63); else if (c < 0x10000) o.push(0xe0 | c >> 12, 0x80 | c >> 6 & 63, 0x80 | c & 63); else o.push(0xf0 | c >> 18, 0x80 | c >> 12 & 63, 0x80 | c >> 6 & 63, 0x80 | c & 63); } return o; }
+function stBlk_(H, m, i, w) {
+  for (var t = 0; t < 16; t++) w[t] = m[i + 4 * t] << 24 | m[i + 4 * t + 1] << 16 | m[i + 4 * t + 2] << 8 | m[i + 4 * t + 3];
+  for (t = 16; t < 64; t++) { var x = w[t - 15], y = w[t - 2]; w[t] = w[t - 16] + ((x >>> 7 | x << 25) ^ (x >>> 18 | x << 14) ^ x >>> 3) + w[t - 7] + ((y >>> 17 | y << 15) ^ (y >>> 19 | y << 13) ^ y >>> 10) | 0; }
+  var a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+  for (t = 0; t < 64; t++) {
+    var t1 = h + ((e >>> 6 | e << 26) ^ (e >>> 11 | e << 21) ^ (e >>> 25 | e << 7)) + (e & f ^ ~e & g) + ST_K[t] + w[t] | 0;
+    var t2 = ((a >>> 2 | a << 30) ^ (a >>> 13 | a << 19) ^ (a >>> 22 | a << 10)) + (a & b ^ a & c ^ b & c) | 0;
+    h = g; g = f; f = e; e = d + t1 | 0; d = c; c = b; b = a; a = t1 + t2 | 0;
+  }
+  H[0] = H[0] + a | 0; H[1] = H[1] + b | 0; H[2] = H[2] + c | 0; H[3] = H[3] + d | 0; H[4] = H[4] + e | 0; H[5] = H[5] + f | 0; H[6] = H[6] + g | 0; H[7] = H[7] + h | 0;
+}
+function stShaFrom_(H0, msg, pre) {   // H0 = 앞 블록(pre바이트)까지 계산한 상태
+  var H = H0.slice(), m = msg.slice(), l = pre + msg.length, w = new Array(64);
+  m.push(0x80); while (m.length % 64 !== 56) m.push(0);
+  var bl = l * 8; m.push(0, 0, 0, Math.floor(bl / 0x100000000) & 255, bl >>> 24 & 255, bl >>> 16 & 255, bl >>> 8 & 255, bl & 255);
+  for (var i = 0; i < m.length; i += 64) stBlk_(H, m, i, w);
+  var o = []; for (i = 0; i < 8; i++) o.push(H[i] >>> 24 & 255, H[i] >>> 16 & 255, H[i] >>> 8 & 255, H[i] & 255); return o;
+}
+function stMac_(salt) {
+  var IV = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19], k = stUtf8_(String(salt)), w = new Array(64);
+  if (k.length > 64) k = stShaFrom_(IV, k, 0); while (k.length < 64) k.push(0);
+  var hi = IV.slice(), ho = IV.slice();
+  stBlk_(hi, k.map(function (x) { return x ^ 0x36; }), 0, w); stBlk_(ho, k.map(function (x) { return x ^ 0x5c; }), 0, w);
+  var memo = {};
+  return function (msg) { var c = memo[msg]; if (c) return c; return (memo[msg] = stShaFrom_(ho, stShaFrom_(hi, stUtf8_(String(msg)), 64), 64)); };
+}
+function stB64_(b) { var s = ''; for (var i = 0; i < 6; i += 3) { var x = ((b[i] & 255) << 16) | ((b[i + 1] & 255) << 8) | (b[i + 2] & 255); s += ST_B64[(x >> 18) & 63] + ST_B64[(x >> 12) & 63] + ST_B64[(x >> 6) & 63] + ST_B64[x & 63]; } return s; }
+function stTk_(mac, t, v) { return t + stB64_(mac(t + '|' + v)); }
+function stNorm_(s) { return s === null || s === undefined ? '' : String(s).replace(/[^0-9a-zA-Z]/g, '').toUpperCase(); }
+// 메모 하나 → 뒤섞은 낱말 묶음(글자 하나 + 8글자씩 이어 붙인 문자열)
+function stMemoToks_(mac, text) {
+  var out = {}, add = function (t, v) { if (v) out[stTk_(mac, t, v)] = 1; };
+  var s = String(text), m, re;
+  re = /[0-9A-Za-z]+/g; while ((m = re.exec(s))) if (m[0].length >= 3) add('K', stNorm_(m[0]));
+  re = /\d{6,}/g; while ((m = re.exec(s))) add('D', m[0]);
+  s.split('\n').forEach(function (l) { var t = l.trim(); if (t.charAt(0) === '#') t = t.slice(1); if (t && t.length <= 20) add('L', t); });
+  var dg = s.replace(/\D/g, ''); for (var i = 0; i + 8 <= dg.length; i++) add('P', dg.slice(i, i + 8));
+  (s.match(/0\d{1,3}[-\s.]?\d{3,4}[-\s.]?\d{4}/g) || []).forEach(function (t) { var p = t.replace(/\D/g, ''); add('Q', p.slice(0, 7)); add('Q', p.slice(0, 8)); });
+  s.toLowerCase().replace(/,/g, ' ').split(/[\s\/\-·_]+/).forEach(function (t) { t = t.replace(/[^0-9a-z가-힣]/g, ''); if (t.length >= 2) add('W', t); });
+  var runs = s.toLowerCase().split(/[^a-z가-힣]+/).filter(Boolean);
+  runs.forEach(function (r, i) {
+    var cat = '';
+    for (var j = i; j < Math.min(runs.length, i + 3); j++) { cat += runs[j]; if (cat.length > 20) break; if (cat.length >= 2) add('N', cat); }
+    if (/^[가-힣]{3,6}$/.test(r)) add('N', r.slice(0, -1));   // "홍길동님" → 홍길동(뒤 한 글자 존칭)
+  });
+  return Object.keys(out).sort().join('');
+}
+// 부킹 · 익스피디아 메모의 결제 · 수수료 · 정산 숫자 → 엔진 cmPayOf가 같은 값을 다시 읽는 줄(숫자와 고정 낱말뿐)
+function stPayText_(E, raw) {
+  var L = [], b = E.cmPayOf(raw, '부킹닷컴'), x = E.cmPayOf(raw, '익스피디아');
+  if (b) { L.push('총 요금 ' + b.g); L.push('수수료 및 기타 비용 ' + b.f); }
+  if (x) {
+    if (x.g !== null) L.push('총 고객 결제 금액 ' + x.g);
+    if (x.n >= 0) { L.push('총 지불금 ' + x.n); if (x.f !== null && !(x.g !== null && x.f === x.g - x.n)) L.push('Expedia Group 수수료 ' + x.f); }
+    else L.push('Expedia Group 수수료 ' + x.f);
+  }
+  return L.join('\n');
+}
+function stYmd_(d) { return d instanceof Date ? d.toISOString().slice(0, 10) : String(d || '').slice(0, 10); }
+// E = ST_(wb)로 예약표를 읽은 엔진. o = { mac(문자열) → 바이트 배열, months: ['YYYY-MM', …] }
+// → { dual, parts: [{ ym, bld, payload, cells, nights }] } — 메모 원문 · 손님 이름 · 전화 · 예약번호 전체는 어디에도 없다
+function stPayload_(E, o) {
+  var st = E.state(), mac = o.mac, want = {}; (o.months || []).forEach(function (m) { want[m] = 1; });
+  var dual = E.roomBld(101) === 'main';   // 본관 · 신관 두 탭을 함께 읽었으면 신관 호수 앞에 3(엔진 roomBld)
+  var bldOf = function (room) { return dual && Number(room) >= 3000 ? 'annex' : 'main'; };
+  var parts = {}, P = function (ym, bld) { var k = ym + '|' + bld; return parts[k] || (parts[k] = { ym: ym, bld: bld, cells: [], nights: [], spans: [], memo: {}, toks: {}, r4: {}, ledger: [], checks: [] }); };
+  // 예약번호 → 같은 꼴(글자 종류 · 길이)의 가짜 번호. 앞부분은 엔진 순서 판단(resNoOrderKey)에 필요한 만큼만 남긴다
+  var tokOf = {}, used = {};
+  var resTok = function (raw, chKey) {
+    if (!raw) return '';
+    raw = String(raw); if (tokOf[raw]) return tokOf[raw];
+    var keep = E.resNoOrderKey(chKey, raw) ? (ST_KEEP[chKey] || 0) : 0, salt = 0, t;
+    do {
+      var b = mac('T|' + stNorm_(raw) + (salt ? '|' + salt : '')).concat(mac('U|' + stNorm_(raw) + (salt ? '|' + salt : ''))), n = 0, i = 0; t = '';
+      for (var j = 0; j < raw.length; j++) {
+        var ch = raw.charAt(j), isD = /\d/.test(ch), isU = /[A-Z]/.test(ch), isL = /[a-z]/.test(ch);
+        if (!(isD || isU || isL)) { t += ch; continue; }
+        if (n++ < keep) { t += ch; continue; }
+        var v = b[i++ % b.length] & 255;
+        t += isD ? String(v % 10) : String.fromCharCode((isU ? 65 : 97) + v % 26);
+      }
+      salt++;
+    } while ((used[stNorm_(t)] && used[stNorm_(t)] !== stNorm_(raw)) || (stNorm_(t) === stNorm_(raw) && keep < 99 && salt < 50));
+    used[stNorm_(t)] = stNorm_(raw); tokOf[raw] = t;
+    return t;
+  };
+  var memoGid = {};
+  var gidOf = function (part, raw) {
+    if (!raw || !String(raw).trim()) return '';
+    var g = memoGid[raw];
+    if (!g) {
+      g = memoGid[raw] = stTk_(mac, 'G', raw).slice(1);
+      var body = String(raw).replace(/\s+/g, ' ').trim(), lines = String(raw).split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
+      var rates = []; ST_RATE_LINE.lastIndex = 0; var m; while ((m = ST_RATE_LINE.exec(raw))) rates.push(m[0]);
+      memoGid[raw + '\u0000'] = { h: stTk_(mac, 'H', body.slice(0, 80)).slice(1), b: stTk_(mac, 'B', body).slice(1), o: /소유주/.test(lines[0] || '') ? 1 : 0, pay: stPayText_(E, raw), rate: rates.join('\n'), t: stMemoToks_(mac, raw) };
+    }
+    part.memo[g] = memoGid[raw + '\u0000'];
+    return g;
+  };
+  (st.sheetCells || []).forEach(function (c) {
+    var d = stYmd_(c.date), ym = d.slice(0, 7); if (!want[ym]) return;
+    var p = P(ym, bldOf(c.room)), chKey = E.findChannelDef(c.channel) || '', tk = resTok(c.reservationNo, chKey);
+    if (tk) p.r4[tk] = stNorm_(c.reservationNo).slice(-4);
+    p.cells.push([d, c.room, c.amount, c.channel || '', tk, c.nonOta ? 1 : 0, c.noComment ? 1 : 0, gidOf(p, c.rawComment)]);
+  });
+  (st.sheetNights || []).forEach(function (n) {
+    var ym = String(n.d).slice(0, 7); if (!want[ym]) return;
+    var p = P(ym, bldOf(n.room)), tk = n.res ? (tokOf[n.res] || resTok(n.res, E.findChannelDef(n.ch) || '')) : '';
+    if (tk) p.r4[tk] = stNorm_(n.res).slice(-4);
+    p.nights.push([n.d, n.room, n.k, n.a, n.ch || '', n.no ? 1 : 0, n.ad || '', n.n || 1, tk]);
+  });
+  (st.sheetSpans || []).forEach(function (s, i) { var ym = String(s.ad).slice(0, 7); if (want[ym]) P(ym, bldOf(s.room)).spans.push(s.rooms ? [s.room, s.ad, s.n, i, s.rooms] : [s.room, s.ad, s.n, i]); });   // i = 원래 순서
+  var books = st.sheetBooks || { main: st.sheetBook };
+  Object.keys(want).forEach(function (ym) {
+    ['main', 'annex'].forEach(function (b) {
+      var bk = books[b]; if (!bk) return;
+      var days = {}; Object.keys(bk.days || {}).forEach(function (d) { if (d.slice(0, 7) === ym) days[d] = bk.days[d]; });
+      var months = {}; if (bk.months && bk.months[ym]) months[ym] = bk.months[ym];
+      P(ym, b).book = { R: bk.R, days: days, months: months, issues: (bk.issues || []).filter(function (i) { return !i.month || i.month === ym; }) };
+    });
+    var pm = P(ym, 'main');
+    pm.dates = (st.sheetDates || []).filter(function (d) { return d.slice(0, 7) === ym; });
+    pm.misc = (st.miscFeeRows || []).filter(function (r) { return stYmd_(r.date).slice(0, 7) === ym; }).map(function (r) { return [stYmd_(r.date), r.amount]; });
+    pm.colors = E.getPlatformColors() || null;
+  });
+  // 예약 1건 = 1줄(3A ①) · 매일 자동 점검(3A ④) — 예약번호는 가짜 번호(id)와 뒤 4자리만
+  Object.keys(parts).forEach(function (k) {
+    var p = parts[k], grp = {}, seen = {};
+    p.nights.forEach(function (n) {
+      var id = n[8] || (n[1] + '|' + n[6]), g = grp[id] || (grp[id] = { id: id, r4: n[8] ? p.r4[n[8]] : '', rooms: {}, in: n[0], last: n[0], n: 0, amt: 0, ch: n[4], k: n[2] });
+      g.rooms[n[1]] = 1; if (n[0] < g.in) g.in = n[0]; if (n[0] > g.last) g.last = n[0]; g.n++; g.amt += Number(n[3]) || 0;
+      if (n[2] === 'sold' && !(Number(n[3]) > 0)) p.checks.push({ k: 'zero', d: n[0], room: n[1], r4: g.r4 });
+      if (n[2] === 'sold' && !n[8] && !n[5] && n[4] && n[0] === n[6]) p.checks.push({ k: 'nores', d: n[0], room: n[1], r4: '' });
+      if (n[8]) { var sk = n[8] + '|' + n[0]; if (seen[sk] !== undefined && seen[sk] !== n[1]) p.checks.push({ k: 'dup', d: n[0], room: n[1], r4: g.r4 }); seen[sk] = n[1]; }
+    });
+    p.ledger = Object.keys(grp).sort().map(function (id) { var g = grp[id]; return { id: id, r4: g.r4, rooms: Object.keys(g.rooms).map(Number).sort(function (a, b) { return a - b; }), in: g.in, last: g.last, n: g.n, amt: Math.round(g.amt), ch: g.ch, k: g.k }; });
+  });
+  return {
+    dual: dual,
+    parts: Object.keys(parts).sort().map(function (k) {
+      var p = parts[k], toks = {};
+      var payload = { v: 1, dual: dual, spanFail: st.sheetSpans === null, cells: p.cells, nights: p.nights, spans: p.spans, memo: p.memo, r4: p.r4, ledger: p.ledger, checks: p.checks, book: p.book || null };
+      var rmap = {}; Object.keys(p.r4).forEach(function (t) { rmap[stTk_(mac, 'R', used[stNorm_(t)])] = t; });   // 플랫폼 번호를 뒤섞어 이 표에서 찾으면 → 가짜 번호
+      payload.rmap = rmap;
+      if (p.bld === 'main') { payload.dates = p.dates || []; payload.misc = p.misc || []; payload.colors = p.colors || null; }
+      return { ym: p.ym, bld: p.bld, payload: payload, cells: p.cells.length, nights: p.nights.length };
+    })
+  };
 }

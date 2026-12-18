@@ -97,10 +97,8 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   <p class="steps" id="steps" aria-live="polite"></p>
   <section class="card" id="upCard">
     <h2>파일 올리기</h2>
-    <p class="sub">예약표 1개와 플랫폼 파일(아고다 · 야놀자 등)을 <b>한 번에</b> 고르면 바로 대조합니다. 기간은 플랫폼 파일에서 정하고, 허용차는 기준값(<span id="tolTxt">0</span>원)을 씁니다. 원본 파일은 저장하지 않습니다.</p>
     <label class="drop" id="drop">
       <b>여기를 눌러 파일 올리기</b>
-      <span class="sub" style="margin:0">컴퓨터에서는 파일을 끌어다 놓아도 됩니다 (.xlsx · .xls · .csv)</span>
       <input type="file" id="pick" class="sr" multiple accept=".xlsx,.xls,.csv,.xlsm">
     </label>
     <ul class="files" id="files"></ul>
@@ -113,7 +111,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     <div class="big">
       <div><small>예약표 합계</small><b id="tSheet">0</b></div>
       <div><small>플랫폼 합계</small><b id="tPlat">0</b></div>
-      <div class="d"><small>차액</small><b id="tDiff">0</b></div>
+      <div class="d"><small>차액 · 허용 <span id="tolTxt">0</span>원</small><b id="tDiff">0</b></div>
     </div>
     <div id="notes"></div>
     <ul class="probs" id="probs"></ul>

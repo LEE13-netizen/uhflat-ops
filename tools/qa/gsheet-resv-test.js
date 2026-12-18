@@ -184,11 +184,17 @@ ok(CORE.clean(w6.stays).main.rooms['201'].cells['2026-12-05'].g.resNo === lY[0],
 // 정산 엔진(js/settle/recon.js resNoOrderKey)과 같은 식인지 — 정산 쪽 식이 바뀌면 여기서 알림
 const recon = fs.readFileSync(ROOT + '/js/settle/recon.js', 'utf8');
 ok(['/^(\\d\\d)(\\d\\d)(\\d\\d)(\\d\\d)(\\d\\d)\\d{6}$/', '/^(\\d\\d)(\\d\\d)(\\d\\d)(\\d\\d)\\d{2}/', '/^\\d(\\d\\d)(\\d\\d)(\\d\\d)[A-Z]\\d{4,}$/', '/^\\d{3,6}$/'].every(r => recon.includes(r)), '예약번호 모양 식 = 정산 엔진(recon.js resNoOrderKey)과 같은 글자');
-// 객실명 40자 넘음(2026-12-09 시험 DB "칸 값 모양 label 길이") — 스크립트가 40자로 잘라 보내 서버 검사를 통과, 나머지 결과는 그대로
-{ const ws = wb.Sheets['2026(신관)'], a = XLSX.utils.encode_cell({ r: 4, c: 2 }), old = ws[a].v; ws[a].v = '가짜 긴 객실명 '.repeat(6);
+// 객실명 길이(2026-12-09 시험 DB "칸 값 모양 label 길이" · 2026-12-18 한도 40 → 120: "… [Main Buildi" 잘림)
+// ① 40자 넘는 실제 모양(가짜 값)은 자르지 않고 그대로 · ② 120자 넘으면 스크립트가 120자로 잘라 보내 서버 검사를 통과, 나머지 결과는 그대로
+{ const ws = wb.Sheets['2026(신관)'], a = XLSX.utils.encode_cell({ r: 4, c: 2 }), old = ws[a].v, long = 'Deluxe Twin Room with City View (2인실) [Main Building]';
+  ws[a].v = long; const lw0 = GS.resvParse_(api(), T, 7, false), c0 = CORE.clean(JSON.parse(JSON.stringify(lw0.stays)));
+  ok(c0.annex.rooms['1002'].label === long && lw0.cut === 0 && lw0.lmax === long.length, '객실명 ' + long.length + '자(40 넘음): 자르지 않고 그대로 · 서버 검사 통과 · 가장 긴 길이 ' + lw0.lmax);
+  ws[a].v = '가짜 긴 객실명 '.repeat(15);
   const lw = JSON.parse(JSON.stringify(GS.resvParse_(api(), T, 7, false))); ws[a].v = old;
   let e7 = null, c7 = null; try { c7 = CORE.clean(lw.stays); } catch (x) { e7 = x; }
-  ok(!e7 && c7.annex.rooms['1002'].label.length === 40 && c7.annex.rooms['1002'].cells['2026-12-09'].g.resNo === 'AB6006', '객실명 40자 넘음: 스크립트가 40자로 잘라 보냄 → 서버 검사 통과(예약자 정보 그대로)');
+  ok(!e7 && c7.annex.rooms['1002'].label.length === 120 && lw.cut === 1 && c7.annex.rooms['1002'].cells['2026-12-09'].g.resNo === 'AB6006', '객실명 120자 넘음: 스크립트가 120자로 잘라 보냄 → 서버 검사 통과(예약자 정보 그대로)');
+  let e8 = null; const w8 = JSON.parse(JSON.stringify(lw.stays)); w8.annex.rooms['1002'].label = 'x'.repeat(121); try { CORE.clean(w8); } catch (x) { e8 = x; }
+  ok(e8 && /label 길이/.test(e8.message), '서버: 121자 객실명은 거절(스크립트와 같은 한도 120)');
   ok(GS.resvOver_(lw.stays) === '', '서버 제한 넘는 칸 세기: 정상 결과는 빈 글');
   lw.stays.main.rooms['201'].dong = 'x'.repeat(11); lw.stays.main.rooms['205'].cells['2026-12-08'].txt = 'y'.repeat(21);
   const ov = GS.resvOver_(lw.stays); ok(ov === 'dong 1 · txt 1' && !/xx|yy/.test(ov), '서버 제한 넘는 칸 세기: 칸 이름 · 개수만(값 없음) — ' + ov); }

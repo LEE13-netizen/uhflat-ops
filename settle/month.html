@@ -103,10 +103,8 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   <p class="steps" id="steps" aria-live="polite"></p>
   <section class="card">
     <h2>파일 올리기</h2>
-    <p class="sub">예약표 1개와 그 달 플랫폼 예약 파일(아고다 · 야놀자 등)을 <b>한 번에</b> 고르면 그 달 귀속 매출을 예약번호로 대조합니다. 월은 파일에서 정하고(바꿀 수 있음), 허용차는 기준값(<span id="tolTxt">0</span>원)을 씁니다. 원본 파일 · 손님 이름 · 연락처 · 결제 정보는 저장하지 않습니다.</p>
     <label class="drop" id="drop">
       <b>여기를 눌러 파일 올리기</b>
-      <span class="sub" style="margin:0">컴퓨터에서는 파일을 끌어다 놓아도 됩니다 (.xlsx · .xls · .csv)</span>
       <input type="file" id="pick" class="sr" multiple accept=".xlsx,.xls,.csv,.xlsm">
     </label>
     <ul class="files" id="files"></ul>
@@ -119,7 +117,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     <div class="big">
       <div><small>예약표(그 달 귀속, 대조 대상)</small><b id="tSheet">0</b></div>
       <div><small>플랫폼(그 달 귀속, 계산)</small><b id="tPlat">0</b></div>
-      <div class="d"><small>차액</small><b id="tDiff">0</b></div>
+      <div class="d"><small>차액 · 허용 <span id="tolTxt">0</span>원</small><b id="tDiff">0</b></div>
     </div>
     <div id="notes"></div>
     <ul class="probs" id="probs"></ul>
@@ -193,7 +191,6 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     const notes = [];
     if (r.lack.length) notes.push("자료 부족(대조하지 못함): " + r.lack.map(g => `${g.ch} ${g.n}건 ${won(g.amt)}${g.kind === "nofile" ? "(파일 없음)" : ""}`).join(" · ") + " — 그 채널 파일을 함께 올리면 대조됩니다.");
     if (r.totals.book && r.totals.book.formula !== null && r.totals.book.gap) notes.push(`예약표 월 집계 칸과 날짜 칸 합(+기타비용)이 ${signWon(r.totals.book.gap)} 다릅니다 — 시트 수식 확인`);
-    notes.push("지급 내역(통장 입금 · 플랫폼 지급 명세) 대조는 이번 판에 없습니다 — 필요하면 na/ 월 매출 정산을 쓰세요.");
     $("notes").innerHTML = notes.map(n => `<div class="note">! ${esc(n)}</div>`).join("");
     $("probs").innerHTML = r.problems.map(p => `<li><div class="t">${esc(p.label)} · ${esc(p.ch || "채널 없음")} · ${esc(p.rooms || "객실 없음")}${p.boundary ? " · 월 경계" : ""}</div>
       <div class="a">예약표 ${won(p.sheet)} / 플랫폼 ${won(p.plat)} · 차액 <span class="x">${signWon(p.diff)}</span> · 예약 ${esc(p.resNo)} · ${esc(p.checkin)}${p.checkout ? " ~ " + esc(p.checkout) : ""}</div>

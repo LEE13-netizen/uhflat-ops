@@ -45,3 +45,9 @@ summary{border-radius:var(--r-ctl)}
   main>:nth-child(2){animation-delay:.04s}main>:nth-child(3){animation-delay:.08s}main>:nth-child(4){animation-delay:.12s}
 }
 @keyframes svin{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+/* 2026-12-18 v3 재측정 ④⑤: 붙은 단추 묶음(청소 정산 본관 · 신관 .seg, DB 명단 걸러 보기 .dseg)의 가운데 단추 모서리 0 →
+   앱 공통 .seg2와 같은 모양(연한 바탕 줄 + 고른 것만 떠오름). 고른 것을 알아보는 방법(aria-pressed)과 누르는 칸 높이는 그대로 */
+.seg,.dseg{border-radius:var(--r-ctl);background:var(--fill);padding:2px;gap:2px}
+.seg .btn,.seg .btn:first-child,.seg .btn:last-child,.dseg .btn,.dseg .btn:first-child,.dseg .btn:last-child{border-radius:var(--r-ctl);border-color:transparent;background:transparent;color:var(--muted)}
+.seg .btn[aria-pressed="true"],.dseg .btn[aria-pressed="true"]{background:var(--seg-on);border-color:transparent;color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0/.12),0 0 0 .5px rgb(0 0 0/.04)}
+.seg .btn:hover:not([aria-pressed="true"]),.dseg .btn:hover:not([aria-pressed="true"]){background:transparent;color:var(--ink)}

@@ -347,3 +347,12 @@ button.cat b,.ib .ibt,.ib .ibroom{font-family:var(--font-num,inherit);font-varia
 .bb-n.bb-n{min-width:0;overflow:hidden}
 .bb-n.bb-n b{white-space:normal;max-width:100%;overflow-wrap:normal;word-break:keep-all}
 .bb-n.bb-n b small{display:inline-block;white-space:nowrap}
+
+/* ===== 2026-12-18 v3 화면 묶음 6 — 월정산 · 특이사항(모양만, 숫자 · 이름 · 순서 · 누름 · 권한 그대로) ===== */
+/* 예약표 특이사항 줄: 왼쪽 3px 색 띠 → 없앰(줄 앞 「확인 · 고칠 것 · 참고」 꼬리표가 같은 색 · 글자로 이미 말함), 얇은 구분선만 */
+.sl-notes li.sl-notes li,.sl-notes li{border-left:0;padding-left:0;border-bottom-color:var(--hair,var(--soft))}
+/* 플랫폼 색 · 받은 파일 범례 네모 → 동그라미 점(색 · 테두리 뜻 그대로) */
+.sl-sw.sl-sw,.na-sw.na-sw{border-radius:50%}
+/* 숫자 칸(.na-kpi): 카드 모서리 14 · 얇은 선, 「미처리」 위쪽 빨간 띠 → 오른쪽 위 빨간 점(숫자 빨강은 그대로) */
+.na-kpi.na-kpi{position:relative;border-color:var(--hair,var(--line));border-radius:var(--r-card,14px);box-shadow:var(--shadow-1,none)}
+.na-kpi.hot.hot::before{content:"";position:absolute;top:12px;right:12px;width:8px;height:8px;border-radius:50%;background:var(--hot)}

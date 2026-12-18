@@ -1,0 +1,69 @@
+/* 정산 연동(결정 270 · DB 규칙 0072) — 서버 함수 gsheet-settle이 받은 "정산 줄 묶음"을 검사하고 장부 줄에 바뀐 시각을 붙이는 부분.
+   - 구글 스크립트(tools/gsheet-push/Settle.gs stPayload_)가 만든 모양만 받는다. 글자 칸은 정해진 꼴만(결정 91 · 272 = 가 — 메모 원문 · 이름 · 전화가
+     섞여 들어오면 저장하지 않고 거절). 뒤섞은 값은 글자 종류 + base64url 8글자.
+   - Node 시험(tools/qa/settle-sync-test.js 끝부분)과 Deno 함수가 같은 파일을 쓴다. 손님 값은 로그 · 오류 글에 넣지 않는다(종류 코드만). */
+(function (G) {
+  "use strict";
+  const MAX_PART = 8 * 1024 * 1024;
+  const TOK = /^[A-Z][A-Za-z0-9_-]{8}$/, H8 = /^[A-Za-z0-9_-]{8}$/, YMD = /^\d{4}-\d{2}-\d{2}$/, YM = /^\d{4}-(0[1-9]|1[0-2])$/;
+  const PHONE = /01[016789][-\s.]?\d{3,4}[-\s.]?\d{4}/, LONGNUM = /\d{9,}/;
+  const PAY = /^(총 요금|수수료 및 기타 비용|총 고객 결제 금액|총 지불금|Expedia Group 수수료) -?\d{1,12}$/;
+  const RATE = /^[ \t]*\d{4}[ \t]*[-./년][ \t]*\d{1,2}[ \t]*[-./월][ \t]*\d{1,2}[ \t]*일?\.?[ \t]*(\([^)\n]{0,20}\))?[ \t]*\t[ \t]*[0-9,]{4,15}(\.\d+)?$/;
+  const PAYLOAD_KEYS = ["v", "dual", "spanFail", "cells", "nights", "spans", "memo", "r4", "rmap", "ledger", "checks", "book", "dates", "misc", "colors"];
+  class Bad extends Error { constructor(m) { super(m); this.code = "shape"; } }
+  const need = (c, m) => { if (!c) throw new Bad(m); };
+  const str = (v, n) => typeof v === "string" && v.length <= n;
+  const num = v => typeof v === "number" && isFinite(v);
+  const res = v => v === "" || (str(v, 40) && /^[\x21-\x7e]+$/.test(v));            // 가짜 예약번호: 보이는 ASCII만
+  const free = (v, n) => str(v, n) && !PHONE.test(v) && !LONGNUM.test(v);              // 사람이 읽는 글(채널 이름 · 엔진 문장): 전화 · 긴 번호 없음
+  const ymAdd = (ym, k) => { const y = +ym.slice(0, 4), m = +ym.slice(5, 7) - 1 + k; return new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7); };
+  const kstYm = now => new Date(now + 9 * 3600e3).toISOString().slice(0, 7);
+
+  // 한 묶음(달 × 동) 검사. 통과하면 그대로, 아니면 Bad(종류 shape)
+  function checkPart(part, now) {
+    need(part && typeof part === "object", "묶음이 없습니다");
+    need(YM.test(part.ym || ""), "달 형식");
+    const cur = kstYm(now); need(part.ym >= ymAdd(cur, -2) && part.ym <= ymAdd(cur, 2), "받는 달 범위 밖(이번 달 ±2)");
+    need(part.bld === "main" || part.bld === "annex", "동");
+    const P = part.payload; need(P && typeof P === "object" && !Array.isArray(P), "payload");
+    Object.keys(P).forEach(k => need(PAYLOAD_KEYS.includes(k), "모르는 칸 " + k.slice(0, 10)));
+    need(P.v === 1, "판");
+    need(Array.isArray(P.cells) && P.cells.length <= 60000, "cells");
+    P.cells.forEach(c => need(Array.isArray(c) && c.length === 8 && YMD.test(c[0]) && c[0].slice(0, 7) === part.ym && num(c[1]) && num(c[2]) && free(c[3], 30) && res(c[4]) && (c[5] === 0 || c[5] === 1) && (c[6] === 0 || c[6] === 1) && (c[7] === "" || H8.test(c[7])), "cells 줄"));
+    need(Array.isArray(P.nights) && P.nights.length <= 60000, "nights");
+    P.nights.forEach(n => need(Array.isArray(n) && n.length === 9 && YMD.test(n[0]) && num(n[1]) && str(n[2], 10) && num(n[3]) && free(n[4], 30) && (n[5] === 0 || n[5] === 1) && (n[6] === "" || YMD.test(n[6])) && num(n[7]) && res(n[8]), "nights 줄"));
+    need(Array.isArray(P.spans || []), "spans");
+    (P.spans || []).forEach(s => need(Array.isArray(s) && (s.length === 4 || s.length === 5) && num(s[0]) && YMD.test(s[1]) && num(s[2]) && num(s[3]) && (s.length === 4 || (Array.isArray(s[4]) && s[4].every(num))), "spans 줄"));
+    need(P.memo && typeof P.memo === "object", "memo");
+    Object.keys(P.memo).forEach(g => {
+      const M = P.memo[g];
+      need(H8.test(g) && M && H8.test(M.h) && H8.test(M.b) && (M.o === 0 || M.o === 1) && str(M.pay, 300) && str(M.rate, 4000) && str(M.t, 40000) && M.t.length % 9 === 0, "memo 줄");
+      need(Object.keys(M).every(k => ["h", "b", "o", "pay", "rate", "t"].includes(k)), "memo 칸");
+      need(!M.pay || M.pay.split("\n").every(l => PAY.test(l)), "memo 결제 줄");
+      need(!M.rate || M.rate.split("\n").every(l => RATE.test(l)), "memo 요금 줄");
+      for (let i = 0; i < M.t.length; i += 9) need(TOK.test(M.t.slice(i, i + 9)), "memo 낱말");
+    });
+    need(P.r4 && typeof P.r4 === "object" && Object.keys(P.r4).every(t => res(t) && /^[0-9A-Za-z]{0,4}$/.test(P.r4[t])), "r4");
+    need(P.rmap && typeof P.rmap === "object" && Object.keys(P.rmap).every(k => TOK.test(k) && k[0] === "R" && res(P.rmap[k])), "rmap");
+    need(Array.isArray(P.ledger) && P.ledger.every(l => l && res(l.id.replace(/\|/g, "")) && /^[0-9A-Za-z]{0,4}$/.test(l.r4) && Array.isArray(l.rooms) && l.rooms.every(num) && YMD.test(l.in) && YMD.test(l.last) && num(l.n) && num(l.amt) && free(l.ch, 30) && str(l.k, 10) && Object.keys(l).every(k => ["id", "r4", "rooms", "in", "last", "n", "amt", "ch", "k"].includes(k))), "ledger");
+    need(Array.isArray(P.checks) && P.checks.length <= 5000 && P.checks.every(c => c && ["zero", "nores", "dup"].includes(c.k) && YMD.test(c.d) && num(c.room) && /^[0-9A-Za-z]{0,4}$/.test(c.r4)), "checks");
+    if (P.book !== null && P.book !== undefined) { need(typeof P.book === "object", "book"); need(JSON.stringify(P.book).length <= 600000, "book 크기"); (P.book.issues || []).forEach(i => need(str(i.msg || "", 600) && !PHONE.test(i.msg || ""), "book 문장")); }
+    if (P.dates !== undefined) need(Array.isArray(P.dates) && P.dates.every(d => YMD.test(d)), "dates");
+    if (P.misc !== undefined) need(Array.isArray(P.misc) && P.misc.every(m => Array.isArray(m) && m.length === 2 && YMD.test(m[0]) && num(m[1])), "misc");
+    if (P.colors !== undefined && P.colors !== null) need(typeof P.colors === "object" && Object.keys(P.colors).length <= 60 && Object.keys(P.colors).every(k => free(k, 20) && /^#?[0-9A-Fa-f]{6}$/.test(String(P.colors[k]))), "colors");
+    need(JSON.stringify(P).length <= MAX_PART, "묶음 크기 8MB 넘음");
+    return part;
+  }
+
+  // 장부 줄에 바뀐 시각(t)을 붙임: 이전 묶음과 같은 줄이면 이전 시각, 새 줄 · 바뀐 줄이면 지금. 사라진 줄은 gone으로 남김(이전에 이미 gone이면 그 시각)
+  function stampLedger(ledger, old, nowIso) {
+    const key = l => JSON.stringify([l.id, l.r4, l.rooms, l.in, l.last, l.n, l.amt, l.ch, l.k]);
+    const prev = new Map((old || []).map(l => [l.id, l]));
+    const out = ledger.map(l => { const p = prev.get(l.id); return Object.assign({}, l, { t: p && !p.gone && key(p) === key(l) && p.t ? p.t : nowIso }); });
+    const ids = new Set(ledger.map(l => l.id));
+    (old || []).forEach(p => { if (!ids.has(p.id)) out.push(Object.assign({}, p, { gone: true, t: p.gone && p.t ? p.t : nowIso })); });
+    return out;
+  }
+
+  G.OPS = G.OPS || {}; G.OPS.SettleSyncCore = { checkPart, stampLedger, Bad, MAX_PART, ymAdd, kstYm };
+})(typeof window !== "undefined" ? window : globalThis);

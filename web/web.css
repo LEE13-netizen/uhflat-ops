@@ -442,6 +442,15 @@ ol.steps.mini{max-width:560px}
 .sk.ours.st-free{background:repeating-linear-gradient(-45deg,transparent 0 6px,var(--soft) 6px 8px),var(--card);box-shadow:inset 0 -4px 0 var(--ink)}
 .sk.ours.st-free small{color:var(--ink);font-weight:800}
 .sum.free,.chip.free{background:var(--card);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink);font-weight:700}
+/* [web] 2026-12-18 잠금 화면 알림 창(웹 푸시 0035, web/push.js — 같은 .sp 틀) */
+#pushPanel .sp-card{max-width:640px}
+#pushPanel .sp-head{max-width:640px}
+#pushPanel .sp-msg{max-width:640px}
+.pnow{margin:0 0 10px;font-size:15px;line-height:1.55}
+.pbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.pbtns .btn{min-height:44px;flex:1 1 160px}
+.psteps{margin:8px 0 12px;padding-left:22px;display:grid;gap:10px;font-size:15px}
+.psteps small{display:block;color:var(--muted);font-size:13px}
 /* [web] 의견 보내기 창 (staff 창과 같은 .sp 틀) */
 .fbdot{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;margin-left:4px;border-radius:10px;background:var(--hot);color:var(--on-hot);font:700 12px/1 var(--font-num)}
 .fb-kinds{display:grid;gap:8px;margin:8px 0 12px}

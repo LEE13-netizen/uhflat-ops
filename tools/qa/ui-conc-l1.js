@@ -202,11 +202,12 @@ const kind = p => p.evaluate(() => window.OPS.Store.backend && window.OPS.Store.
   // 시험 자료에는 설정 문서 칸이 비어 있다 → 두 관리자가 서로 다른 칸(주간 · 야간 시작 시각)을 같은 화면 사본({}) 위에 고쳐 저장(saveSettings와 같은 통째 저장)
   const before = JSON.parse(JSON.stringify(db.get('settings|main') || {}));
   const kA = 'dayStart', kB = 'nightStart';
-  const cfgSave = (P, k, v) => P.page.evaluate(async ([k, v, cur]) => { window.__guardRole = 'MG'; const doc = Object.assign({}, cur, { [k]: v }); delete doc.id; await window.OPS.Store.set('settings', 'main', doc); }, [k, v, before]);
+  // 앱의 실제 설정 저장 함수(window.OPS_SET.save = js/app.js saveSettings)를 두 화면에서 부른다 — 앱을 고치면 이 시험도 따라 바뀐다
+  const cfgSave = (P, k, v) => P.page.evaluate(async ([k, v]) => { window.__guardRole = 'MG'; try { await window.OPS_SET.save({ [k]: v }); return 'ok'; } catch (e) { return 'err: ' + e.message; } }, [k, v]);
   await Promise.all([cfgSave(A, kA, '07:30'), wait(60).then(() => cfgSave(B, kB, '22:30'))]);
   await wait(500);
   const s = db.get('settings|main') || {};
-  rec('H3 설정 문서를 두 관리자가 다른 칸 동시 저장 → 두 칸 모두 바뀜 (실패 = 재현)', s[kA] === '07:30' && s[kB] === '22:30', `칸 ${kA}: ${before[kA]} → ${s[kA]} · 칸 ${kB}: ${before[kB]} → ${s[kB]}(창구 Store.set 통째 저장 — app.js 6420 saveSettings · 3196 린넨 기준표 · 3651 인스펙 항목 · 9529 객실 기준이 같은 방식)`);
+  rec('H3 설정 문서를 두 관리자가 다른 칸 동시 저장 → 두 칸 모두 바뀜 (실패 = 재현)', s[kA] === '07:30' && s[kB] === '22:30', `칸 ${kA}: ${before[kA]} → ${s[kA]} · 칸 ${kB}: ${before[kB]} → ${s[kB]}(앱 저장 함수 OPS_SET.save → saveSettings · 같은 방식: app.js · 3196 린넨 기준표 · 3651 인스펙 항목 · 9529 객실 기준이 같은 방식)`);
 
   const errs = A.log.concat(B.log).filter(x => /pageerror/.test(x));
   rec('⓪ 화면 오류 없음', !errs.length, errs.join(' | ') || `가짜 서버 쓰기 ${stats.writes} · 실시간 ${stats.rt}`);

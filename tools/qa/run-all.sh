@@ -87,6 +87,7 @@ say "4-1. 당일 입실 판정(예약표 → 청소 목록)"
 node "$QA/sameday-test.js" "$ROOT" || FAIL=1
 say "4-2. 성함이 다른 연박 = 확인 필요(예약표 → 확정 → 다시 올리기)"
 node "$QA/stayfix-test.js" "$ROOT" || FAIL=1
+node "$QA/req-latest-test.js" "$ROOT" || FAIL=1   # 0060 재실 요청 시간 더 나중 쪽(결정 197)
 say "4-3. WINGS 명단 ↔ OPS 전체 고객 목록 대조 계산(0050 · 대표 결정 138 = 가)"
 node "$QA/settle-db-recon-test.js" "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
 say "4-4. 정산 연동(결정 270): 구글 안 경로(Settle.gs) = 파일 올리기(엔진 입력 8가지 · 같은 가짜 예약표)"

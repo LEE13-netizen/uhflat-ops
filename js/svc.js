@@ -103,6 +103,19 @@
   const REQ_KINDS = ["정비", "전체 정비", "쓰레기 수거", "수건 교체", "침구 교체", "비품 전달"];
   const NORET_TO = "20:00";   // "복귀 모름" = 이 시각까지 청소할 수 있는 것으로 저장
   const reqFull = s => !!(s && s.reply && s.reply.type === "time" && (s.reply.kinds || []).includes("전체 정비"));
+  // [web] 2026-12-18 결정 197 = 가(DB 규칙 0060): 재실 요청 시간은 OPS 값(roomSvc reply, 저장 시각 reply.at)과 청소표 값(roomDays.requests,
+  //   바뀐 서버 시각 roomDays.requestsAt) 중 더 나중에 바뀐 쪽을 보인다. 보여 줄 때만 고르고 저장은 바꾸지 않는다.
+  //   → "ops"(OPS 값 그대로) | "sheet"(청소표 시간이 더 나중). 규칙:
+  //   · OPS 값이 없으면 "sheet"(지금과 같음 — 청소표 · 고정 규칙 · 기본 정비 순은 autoReq가 정함)
+  //   · 청소표 시각(qAt)이 없으면 = 0060 전 자료 · 파일 올리기 → 청소표가 더 오래된 것으로 봄 → "ops"(적용한 날 표시가 뒤집히지 않게)
+  //   · 청소표에서 시간을 지웠으면(q 없음, 시각만 있음) "ops" — 지운 것은 "요청 취소"가 아니라 "청소표에 시간 없음"으로 본다(프론트가 넣은 요청을 숨기지 않음)
+  //   · 청소 완료(done)면 "ops"
+  const reqPick = (s, q, qAt) => {
+    const r = s && s.reply;
+    if (!r) return "sheet";
+    if ((s && s.done) || !q || !(Number(qAt) > 0)) return "ops";
+    return Number(qAt) > (Number(r.at) || 0) ? "sheet" : "ops";
+  };
   function reqText(row) {
     const r = (row.s || {}).reply; if (!r) return "";
     const k = (r.kinds || []).map(x => x === "정비" ? row.kind : x);
@@ -275,7 +288,7 @@
   const lncSnap = o => { const c = o && o.lnc; return c && (c.m === "same" || c.m === "each") ? { lnc: { m: c.m, dev: (Array.isArray(c.dev) ? c.dev : []).filter(x => /^(rc|ln)\.(large|small|mq|tq|ms|ts|pc|dc|bed)$/.test(x)).slice(0, 18) } } : {}; };
 
   OPS.Svc = {
-    sid, rows, status, DONE_KINDS, doneSnap, lnN, vipWait, isReady, REQ_KINDS, NORET_TO, reqFull, reqText, RULE_MODES, WD, ruleOn, ruleDue, ruleFor, memoFor, ruleLabel, ruleSkip, hhmm, foNeeds, hkNeedsAck, foNeedsAck, foCoNeedsAck, hkTodo, forceDue, hkSort, summary, windowStart, stayWork,
+    sid, rows, status, DONE_KINDS, doneSnap, lnN, vipWait, isReady, REQ_KINDS, NORET_TO, reqFull, reqText, reqPick, RULE_MODES, WD, ruleOn, ruleDue, ruleFor, memoFor, ruleLabel, ruleSkip, hhmm, foNeeds, hkNeedsAck, foNeedsAck, foCoNeedsAck, hkTodo, forceDue, hkSort, summary, windowStart, stayWork,
     // [web] 2026-12-07 재실 안내 발송 되살림(대표 결정 ⑮): 이력 글은 화면 단추 이름 그대로("안내 보냄")
     send: (date, id, cur, actor, via) => { const v = clean(via, 12); return write(date, id, cur, { sent: by(actor, { via: v }) }, actor, "안내 보냄" + (v ? "(" + v + ")" : "")); },
     unsend: (date, id, cur, actor) => write(date, id, cur, { sent: null }, actor, "안내 보냄 취소"),

@@ -77,11 +77,20 @@ const p3 = P({ 'main-206': '객실청소' }, { 'main-206': '이가짜' }, { 'mai
 const d3 = C.diff(C.diff(d1.seen, p2).seen, p3);
 ok(d3.changed === 1 && d3.revert.length === 0 && d3.changes[0].fields.join() === 'requests', '요청 시간만 바뀜 → 담당 되돌림 없음');
 
+// 0060(결정 194): 메모 있음 표시 — 새로 생기면 set(값 1), 없어지면 del, 그대로면 아무것도 안 보냄. 담당 되돌림과 무관
+{ const m1 = Object.assign(P({ 'main-206': '재실청소' }, {}, {}), { memoFlag: { 'main-206': 1 } });
+  const e1 = C.diff(null, m1), e2 = C.diff(e1.seen, m1), e3 = C.diff(e1.seen, Object.assign(P({ 'main-206': '재실청소' }, {}, {}), { memoFlag: {} }));
+  ok(e1.set.memoFlag['main-206'] === 1 && e2.changed === 0 && e3.del.memoFlag.includes('main-206') && e3.changes[0].fields.join() === 'memoFlag' && !e3.revert.length,
+     '메모 있음: 생기면 1 · 그대로면 안 보냄 · 없어지면 지움(담당 되돌림 없음)');
+  const legacy = {}; Object.keys(e1.seen).forEach(k => { legacy[k] = Object.assign({}, e1.seen[k]); delete legacy[k].m; });
+  ok(C.diff(legacy, m1).set.memoFlag['main-206'] === 1 && C.diff(legacy, m1).changes[0].fields.join() === 'memoFlag', '0060 전 지문(m 없음)과 비교하면 메모 있는 방만 한 번 보냄');
+  ok(!JSON.stringify(e1).includes('메모'), '메모 있음 묶음에 글 없음(1뿐)'); }
+
 // DB에 넘길 묶음: 허용 칸만(0041 clean_sheet_keys_ok와 같은 모양)
 const pay = C.applyPayload(d2, { date: '2026-12-08', fileId: 'F', fileName: '1208 청소표', modified: 'm', ms: 5, why: 'cron' });
-ok(Object.keys(pay.set).sort().join() === 'assign,cleanSheet,cleanType,requests' && Object.keys(pay.del).sort().join() === 'assign,cleanSheet,cleanType,requests'
+ok(Object.keys(pay.set).sort().join() === 'assign,cleanSheet,cleanType,memoFlag,requests' && Object.keys(pay.del).sort().join() === 'assign,cleanSheet,cleanType,memoFlag,requests'
    && Object.values(pay.set.requests).every(v => Object.keys(v).sort().join() === 'from,to') && Object.keys(pay.set.assign).every(k => /^[A-Za-z0-9_]{1,30}-\d{3,4}$/.test(k)),
-   '묶음 모양: set · del은 네 칸만(cleanType = 0051) · 요청은 from/to만 · 객실 id 모양(DB 검사와 같음)');
+   '묶음 모양: set · del은 다섯 칸만(cleanType = 0051 · memoFlag = 0060) · 요청은 from/to만 · 객실 id 모양(DB 검사와 같음)');
 ok(pay.changes.every(c => Object.keys(c).sort().join() === 'fields,room'), '바뀐 방 목록은 방 · 칸 이름만(값 없음)');
 
 console.log(fail ? '구글 청소표 연동 판단: 실패 ' + fail : '구글 청소표 연동 판단: 통과');

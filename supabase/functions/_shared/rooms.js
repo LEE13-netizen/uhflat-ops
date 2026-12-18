@@ -11,7 +11,7 @@
   // 저장소에 둔 도구(web/vendor)의 주소: 이 파일(js/rooms.js) 기준 ../web/vendor/ — 어느 화면(뿌리 · settle · na)에서 불러도 같은 곳. 서버(Deno) · node 시험에서는 쓰지 않음
   const VENDOR = (typeof document !== "undefined" && document.currentScript && document.currentScript.src) ? new URL("../web/vendor/", document.currentScript.src).href : "web/vendor/";
   const LIB = {
-    xlsx: ["XLSX", VENDOR + "xlsx-0.20.3.full.min.js", "sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT"],   // 결정 305(2026-12-18): SheetJS 0.20.3(cdn.sheetjs.com 원본, Apache-2.0)을 저장소 web/vendor에 둠 — 0.18.5의 알려진 취약점(조작된 파일) 때문
+    xlsx: ["XLSX", VENDOR + "xlsx-0.20.3.full.min.js?v=dev", "sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT"],   // 결정 305(2026-12-18): SheetJS 0.20.3(cdn.sheetjs.com 원본, Apache-2.0)을 저장소 web/vendor에 둠 — 0.18.5의 알려진 취약점(조작된 파일) 때문
     jszip: ["JSZip", "https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js", "sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG"],
     forge: ["forge", "https://cdn.jsdelivr.net/npm/node-forge@1.4.0/dist/forge.min.js", "sha384-wX64sW+w67fcBkYc40eYEvKyZMtpFujAPnxJPPMvE6fT3WDOJDZOAAny4rWgoBYq"]
   };

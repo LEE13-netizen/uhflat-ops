@@ -26,6 +26,26 @@
     return { it, me };
   }
 
+  // ---- AI로 보내기 전 걸러 내기(2026-12-18 대표 지시, Ops 10기 전달) ----
+  // 인사 · 짧은 답은 외국어여도 보내지 않는다. 단 호수(3~4자리)나 요청 낱말이 있으면 인사보다 먼저 본다("1713 감사합니다, 수건 좀" = 요청).
+  // 화면 규칙(js/chatparse.js)이 kind "chat"으로 판정하면 그것을 따르고, 서버도 여기서 한 번 더 본다.
+  const CHATTER = ["감사합니다", "감사해요", "고맙습니다", "고마워요", "수고하세요", "수고하셨습니다", "수고많으셨습니다", "수고", "네", "넵", "넹", "예", "알겠습니다",
+    "알겠어요", "확인", "확인했습니다", "확인요", "ㅇㅋ", "ㅇㅇ", "오케이", "좋아요", "안녕하세요", "굿", "ㄳ", "ㄱㅅ", "👍", "🙏", "👌", "😊",
+    "thank you", "thanks", "thx", "ok", "okay", "noted", "got it", "good", "hello", "hi", "bye", "cảm ơn", "谢谢", "好的", "ありがとう"];
+  const REQ_WORDS = /(부탁|주세요|필요|해\s?주|해줘|갖다|가져다|교체|고장|안\s?돼|안\s?되|막혔|새요|두고|분실|please|need|bring|broken|not working|leak|lost|left|asap|urgent|긴급)/i;
+  const normChat = t => s(t, 200).toLowerCase().replace(/[\s.,!?~…·ㅎㅋㅠㅜ^]+/g, " ").trim();
+  const CHAT_SET = new Set(CHATTER.map(normChat));
+  // 반환: "" = 보냄 / "chat" = 인사 · 짧은 답이라 보내지 않음
+  function skipReason(text, ruleKind) {
+    const t = s(text, MAX_TEXT);
+    if (/(^|[^0-9])[0-9]{3,4}([^0-9]|$)/.test(t) || REQ_WORDS.test(t)) return "";   // 호수 · 요청 낱말이 먼저
+    if (ruleKind === "chat") return "chat";
+    const n = normChat(t);
+    if (!n || CHAT_SET.has(n) || n.split(" ").every(w => CHAT_SET.has(w))) return "chat";
+    if (n.replace(/\s/g, "").length <= 5 && !/[0-9]/.test(n)) return "chat";
+    return "";
+  }
+
   // 품목 다른 말 붙이기: 세션 B의 규칙 사전(OPS.ChatParse.DICT.items = { 품목id: [정규식 조각...] }, _shared/chatparse.js = js/chatparse.js 사본)
   //   정규식 기호(앞뒤 보기 · 괄호 · ? 등)는 빼고 낱말만. 없거나 모양이 다르면 그대로
   const plain = x => s(x, 60).replace(/\(\?[!=<][^)]*\)/g, "").replace(/\\s[+*?]?/g, " ").replace(/\\./g, m => m.slice(1)).replace(/[()[\]^$|*+?{}]/g, "").replace(/\s+/g, " ").trim().slice(0, 30);
@@ -49,7 +69,7 @@
 5. 방법(how)은 글에 문고리 · 벨 · 직접 · 부재 · 프론트 같은 말이 있을 때만 방법 사전의 id, 없으면 "".
 6. defect · lost · hand는 items를 빈 배열로.
 7. 한 글에 여러 요청이 있으면 첫 번째 것만.
-8. 모르겠으면 none. 지어내지 않는다.
+8. 모르겠으면 none. 지어내지 않는다. sure: 종류 · 호수 · 품목을 확신하면 true, 요청 같지만 확실하지 않으면 false(사람이 확인하게 됨).
 9. urgent: 글에 "긴급", "급해요", "urgent", "asap"가 있으면 true.
 10. lang: 글의 주 언어(ISO 639-1, 예: ko, en, zh, ja, vi). ko: 글을 자연스러운 한국어로(이미 한국어면 원문 그대로). en: 글을 자연스러운 영어로(이미 영어면 원문 그대로). 호수 · 숫자는 바꾸지 않는다.`;
 
@@ -57,9 +77,10 @@
     return {
       type: "object",
       additionalProperties: false,
-      required: ["kind", "room", "items", "how", "urgent", "lang", "ko", "en"],
+      required: ["kind", "sure", "room", "items", "how", "urgent", "lang", "ko", "en"],
       properties: {
         kind: { type: "string", enum: KINDS },
+        sure: { type: "boolean" },
         room: { type: "string" },
         items: {
           type: "array",
@@ -123,7 +144,7 @@
     let total = 0; const lines = [];
     for (const m of list) {
       const t = fence(m && m.text);
-      if (!t) continue;
+      if (!t || skipReason(t, m && m.kind) === "chat") continue;   // 인사 · 짧은 답은 빼고 보냄
       total += t.length; if (total > MAX_DAY_CHARS) break;
       const dept = DEPTS.includes(m.dept) ? m.dept : "";
       lines.push(`<m id="${s(m.id, 60).replace(/"/g, "")}" t="${hhmm(m.at)}" d="${dept}" made="${m.made ? "y" : "n"}">${t}</m>`);
@@ -175,7 +196,9 @@
     return {
       ok: true, src: "ai", kind, room: kind === "none" ? "" : room, rid: kind === "none" ? "" : rid,
       items, item: items.length ? items[0].id : "", qty: items.length ? items[0].qty : 0, how,
-      urgent: !!o.urgent, lang, ko: s(o.ko, 2000), en: s(o.en, 2000)
+      urgent: !!o.urgent, lang, ko: s(o.ko, 2000), en: s(o.en, 2000),
+      // AI가 확신하지 못하면 「확인 필요」(need "check") — 화면은 결과 줄에 확인 필요 표시, 0076은 기록을 바로 만들지 않음
+      ...(o.sure === false ? { need: "check" } : {})
     };
   }
   function normTranslate(out, to) {
@@ -221,8 +244,8 @@
     }
     const text = s(b.text, MAX_TEXT);
     if (!text) return { err: "text" };
-    return { act, branch: b.branch, msgId, text, to: b.to === "en" ? "en" : "ko", bld: s(b.bld, 30) };
+    return { act, branch: b.branch, msgId, text, to: b.to === "en" ? "en" : "ko", bld: s(b.bld, 30), rule: s(b.rule, 10) };   // rule = 화면 규칙 kind(있으면)
   }
 
-  OPS.ChatAiCore = { withAlias, KINDS, DAY_KINDS, ARCH, DEPTS, parseRequest, translateRequest, dayRequest, roomIndex, pickRoom, normParse, normTranslate, normDay, readJson, usage, checkBody, fence };
+  OPS.ChatAiCore = { skipReason, withAlias, KINDS, DAY_KINDS, ARCH, DEPTS, parseRequest, translateRequest, dayRequest, roomIndex, pickRoom, normParse, normTranslate, normDay, readJson, usage, checkBody, fence };
 })(typeof window !== "undefined" ? window : globalThis);

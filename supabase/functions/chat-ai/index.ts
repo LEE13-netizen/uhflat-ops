@@ -4,7 +4,8 @@
 //     parse     { branch, msgId, text, bld? }  → { ok, src:"ai", kind(deliv · defect · lost · hand · none — js/chatparse.js와 같은 코드), room, rid, items, item, qty, how, urgent, lang, ko, en }
 //     translate { branch, msgId, text, to }    → { ok, src:"ai", to, lang, text }
 //     day       { branch, date, msgs:[{id, at, dept, text, made}] } → { ok, src:"ai", summary, handover, missed, arch }  (할 일을 만들지 않음 — 부서장 [할 일로 보내기]용)
-//   실패는 HTTP 200 + { ok:false, code } — 채팅은 AI와 상관없이 돈다(5초 넘음 = timeout, 키 없음 = off, 하루 상한 = limit).
+//   실패는 HTTP 200 + { ok:false, code } — 채팅은 AI와 상관없이 돈다(5초 넘음 = timeout, 키 없음 = off, 하루 상한 = limit, 인사 · 짧은 답 = skip).
+//   AI가 확신하지 못하면 결과에 need:"check"(「확인 필요」).
 //   부르는 사람: ① 0075 트리거(머리글 x-ops-secret = Vault chat_fn_secret — chat_fn_secret_ok로 확인, parse 결과를 그 글의 lang · tr · parse에 씀)
 //                ② service_role 키 ③ 로그인한 개인 계정(profiles 활성, 같은 지점). 공용 PIN 계정은 막음.
 //   키: 함수 비밀 ANTHROPIC_API_KEY(값을 읽어 기록 · 응답에 넣지 않음). 모델 · 상한 · 노력 = 함수 환경값 한 곳:
@@ -86,9 +87,20 @@ async function writeBack(admin: any, b: any, out: any) {
   const id = Number(b.msgId);
   const tr = { ko: out.ko || "", en: out.en || "" };
   const { error: e1 } = await admin.from("chat_msgs").update({ lang: out.lang || null, tr }).eq("id", id).eq("branch_id", b.branch);
-  const parse = { kind: out.kind, room: out.room || undefined, rid: out.rid || undefined, items: out.items, how: out.how || undefined, urgent: out.urgent || undefined };
+  const parse = { kind: out.kind, room: out.room || undefined, rid: out.rid || undefined, items: out.items, how: out.how || undefined, urgent: out.urgent || undefined, need: out.need || undefined };
   const { error: e2 } = await admin.from("chat_msgs").update({ parse, parse_src: "ai" }).eq("id", id).eq("branch_id", b.branch).is("parse", null);
   return e1 || e2 ? "dberr" : "ok";
+}
+
+// 같은 지점에서 같은 글자로 이미 번역된 글이 있으면 그 번역(tr)을 이 글에 복사한다(AI 호출 없음). 최근 90일 안에서 하나
+async function reuseTr(admin: any, b: any) {
+  if (!/^[0-9]{1,18}$/.test(String(b.msgId || ""))) return "noid";
+  const since = new Date(Date.now() - 90 * 864e5).toISOString();
+  const { data } = await admin.from("chat_msgs").select("tr, lang").eq("branch_id", b.branch).eq("body", b.text).not("tr", "is", null)
+    .gte("at", since).neq("id", Number(b.msgId)).order("id", { ascending: false }).limit(1).maybeSingle();
+  if (!data || !data.tr) return "none";
+  const { error } = await admin.from("chat_msgs").update({ tr: data.tr, lang: data.lang || null }).eq("id", Number(b.msgId)).eq("branch_id", b.branch).is("tr", null);
+  return error ? "dberr" : "ok";
 }
 
 // 0075가 함수 주소를 알게 한다(처음 한 번, 이미 있으면 그대로)
@@ -128,6 +140,12 @@ Deno.serve(async (req) => {
     user = createClient(env("SUPABASE_URL"), env("SUPABASE_ANON_KEY"), {
       global: { headers: { Authorization: "Bearer " + token } }, auth: { persistSession: false, autoRefreshToken: false },
     });
+  }
+
+  // 인사 · 짧은 답은 AI로 보내지 않는다(외국어여도). 트리거 경로의 외국어 인사는 같은 글자의 저장된 번역이 있으면 그것을 씀
+  if (b.act !== "day" && CORE.skipReason(b.text, b.rule) === "chat") {
+    const reused = viaTrigger && !/[가-힣]/.test(b.text) ? await reuseTr(admin, b) : undefined;
+    return json(200, Object.assign({ ok: false, code: "skip" }, reused ? { reused } : {}));
   }
 
   const rawKey = env("ANTHROPIC_API_KEY"), key = rawKey.trim();   // 붙여 넣다 들어간 줄바꿈 · 빈칸 제거

@@ -61,6 +61,18 @@ ok(C.parseRequest("x", { items: al, methods: DICT.methods }).system.includes("�
 eq(C.withAlias(DICT.items, null).length, DICT.items.length, "사전 없으면 그대로");
 eq(C.withAlias(DICT.items, { water: ["물(?!건)", "doesn'?t", "bottled\\s+water"] }).find(i => i.id === "water").alias, ["물", "doesn't", "bottled water"], "정규식 조각 → 낱말");
 
+// 인사 · 짧은 답 걸러 내기(2026-12-18 대표 지시)
+for (const [t, want] of [["감사합니다", "chat"], ["Thank you!", "chat"], ["ok 👍", "chat"], ["네 알겠습니다", "chat"], ["확인~", "chat"],
+  ["1713 감사합니다, 수건 좀", ""], ["수건 좀 주세요", ""], ["1713", ""], ["phòng sạch rồi", ""], ["Good morning everyone, have a nice day", ""]])
+  eq(C.skipReason(t), want, "걸러 내기: " + t);
+eq(C.skipReason("오늘 날씨", "chat"), "chat", "화면 규칙이 chat이면 따름");
+eq(C.skipReason("1405 부탁", "chat"), "", "호수 · 요청 낱말이 규칙 chat보다 먼저");
+x = P(ai({ kind: "defect", sure: false, room: "1405" }), "1405 좀 이상한데요", "main");
+eq([x.kind, x.need], ["defect", "check"], "AI가 확신 못 하면 need check");
+x = P(ai({ kind: "defect", sure: true, room: "1405" }), "1405 막힘", "main");
+eq(x.need, undefined, "확신하면 need 없음");
+ok(!C.dayRequest([{ id: "a", text: "감사합니다" }, { id: "b", text: "1405 막힘" }], "2026-12-18").user.includes("감사합니다"), "하루 끝: 인사 빼고 보냄");
+
 // ③ 두 동 같은 호수
 x = P(ai({ room: "1713", items: [{ id: "water", qty: 1 }] }), "1713 생수", "annex");
 eq(x.rid, "annex-1713", "근무 동으로 고름");

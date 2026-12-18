@@ -6309,8 +6309,8 @@
       ${demo ? "" : guestBox(id)}
       <div class="acts">
         ${!demo ? `<button type="button" class="btn" id="roomNew">이 객실로 보내기</button>` : ""}
-        ${(st.role === "FO" || OPS.isMgr(st.role)) && !demo && !pl ? `<p class="resvonly" role="note">${esc(ADD_RESV_NOTE)}</p>` : ""}
         ${tpSee() && !demo ? `<button type="button" class="btn" id="roomTpl">안내 보내기</button>` : ""}
+        ${(st.role === "FO" || OPS.isMgr(st.role)) && !demo && !pl ? `<p class="resvonly" role="note">${esc(ADD_RESV_NOTE)}</p>` : ""}
       </div>
       ${demo || pl ? "" : roomStepper(svx, r)}
       ${demo ? "" : oooBox(id) + (pl ? "" : vipBox(id) + ruleBox(id, svx))}

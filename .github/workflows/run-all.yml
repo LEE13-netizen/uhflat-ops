@@ -149,7 +149,7 @@ jobs:
         if: matrix.browser == 'webkit' && startsWith(matrix.group, 'fo_')
         env:
           QA_BROWSER: webkit
-        run: bash tools/qa/run-all.sh ui-invoice ui-pledge ui-settle-db ui-settle-db-recon ui-fp-box 2>&1 | tee webkit-ui.log
+        run: bash tools/qa/run-all.sh ui-invoice ui-pledge ui-settle-db ui-settle-db-recon ui-fp-box ui-fit-board-dlg 2>&1 | tee webkit-ui.log
       - name: 결과 요약
         if: always()
         run: |

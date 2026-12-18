@@ -59,14 +59,19 @@
     if (x.bf !== undefined) o.bf = str(x.bf, 1, /^[rR]$/, "bf");
     if (x.bl !== undefined) o.bl = str(x.bl, 1, /^[rR]$/, "bl");
     if (x.g !== undefined) {
-      const g = x.g || {}; Object.keys(g).forEach(k => { if (!/^(name|resNo|phones)$/.test(k)) throw new Bad("예약자 정보 칸"); });
+      const g = x.g || {}; Object.keys(g).forEach(k => { if (!/^(name|resNo|phones|msg)$/.test(k)) throw new Bad("예약자 정보 칸"); });
       if (!Array.isArray(g.phones || []) || (g.phones || []).length > 2) throw new Bad("연락처");
       o.g = { name: str(g.name, 60, null, "g.name"), resNo: str(g.resNo, 40, /^[A-Za-z0-9-]{5,40}$/, "g.resNo"), phones: (g.phones || []).map(v => str(v, 16, /^(01[016789]\d{7,8}|\+[1-9]\d{7,14})$/, "g.phones")) };   // 국내 휴대폰 또는 "+국가번호…" 해외 번호(2026-12-12, DB 칸 0028 check 안)
       if (o.g.phones.some(v => v[0] === "+" && cardLike(v.slice(1)))) throw new Bad("연락처");   // 카드번호 꼴은 + 가 붙어도 거절
       if (o.g.resNo && cardLike(o.g.resNo)) o.g.resNo = "";   // 카드번호 꼴(플랫폼 모양 아님) → 버림(결과 전체는 받음)
+      // 0062(결정 211): 메신저 아이디 · 종류 — DB 검사(private.guest_msg_ok) · Code.gs(msgOk_)와 같은 규칙. 모양이 틀리면 버림(null, 결과 전체는 받음)
+      if (g.msg !== undefined) o.g.msg = msgOk(g.msg) ? { id: g.msg.id, kind: g.msg.kind } : null;
     }
     return o;
   }
+  // 메신저 아이디: 영문자로 시작, 영문 · 숫자 · _ . - 3~30자, 숫자 8자리 이상 이어지면(전화 · 카드 꼴) 안 됨 · 종류는 넷 중 하나
+  const MSG_KINDS = ["라인", "왓츠앱", "위챗", "카톡"];
+  const msgOk = m => !!m && typeof m === "object" && Object.keys(m).every(k => k === "id" || k === "kind") && typeof m.id === "string" && /^[A-Za-z][A-Za-z0-9_.-]{2,29}$/.test(m.id) && !/[0-9]{8}/.test(m.id) && MSG_KINDS.includes(m.kind);
   function clean(stays) {
     const out = {}; let nRooms = 0, nCells = 0;
     if (!stays || typeof stays !== "object") throw new Bad("예약표 결과 없음");
@@ -148,10 +153,12 @@
   // 시험 환경: 예약자 정보를 가짜 값으로(실제 손님 이름 · 번호를 시험 DB에 넣지 않음)
   function fakeGuests(rows) {
     return (rows || []).map((r, i) => { const n = String(i + 1).padStart(4, "0"), o = { room: r.room, ci: r.ci, out: r.out, phones: r.phones && r.phones.length ? ["0100000" + n] : [] };
-      if (r.name) o.name = "손님" + (i + 1); if (r.resNo) o.resNo = "TEST" + n; return o; });
+      if (r.name) o.name = "손님" + (i + 1); if (r.resNo) o.resNo = "TEST" + n;
+      if (Object.prototype.hasOwnProperty.call(r, "msg")) o.msg = r.msg ? { id: "testid" + n, kind: r.msg.kind } : null;   // 0062: 시험 DB엔 가짜 아이디(종류만 그대로)
+      return o; });
   }
   const PUSH_FAIL = { gperm: "구글 권한이 없습니다(스크립트 계정이 예약표를 못 봄)", gapi: "구글 응답 오류", head: "예약표 머리 칸(동 · 호수 · 객실명 · 날짜 줄)이 바뀌어 읽지 못했습니다", nofile: "올해 예약표를 찾지 못했습니다", big: "예약표 결과가 너무 큽니다", script: "스크립트 오류" };
   G.OPS = G.OPS || {};
-  G.OPS.ResvSyncCore = { plan, pickFile, clean, cleanHid, compute, daysFromInput, fakeGuests, fieldsMask, kstDate, addDays, cardLike, PLAN, PUSH_FAIL, Bad };
+  G.OPS.ResvSyncCore = { plan, pickFile, clean, cleanHid, compute, daysFromInput, fakeGuests, fieldsMask, kstDate, addDays, cardLike, msgOk, MSG_KINDS, PLAN, PUSH_FAIL, Bad };
   if (typeof module !== "undefined") module.exports = G.OPS.ResvSyncCore;
 })(typeof window !== "undefined" ? window : globalThis);

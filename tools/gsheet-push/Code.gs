@@ -1035,11 +1035,18 @@ function resvParse_(api, T, gDays, withBorders) {
       // 연락처(2026-12-12 Ops 5기 · 결정 26 · 90): 국내 휴대폰 + "+국가번호" 해외 번호까지 서버로(아이디 · 이메일은 보내지 않음). 서버 검사와 같은 꼴만, 카드번호 꼴은 버림
       k.phones.forEach(function (p) { var d = String(p).replace(/[^\d+]/g, ''); if ((/^01[016789]\d{7,8}$/.test(d) || (/^\+[1-9]\d{7,14}$/.test(d) && !CT_.cardLike(d.slice(1)))) && ph.indexOf(d) < 0) ph.push(d); });
       g.phones = ph.slice(0, 2);
-      if (g.name || g.resNo || g.phones.length) c.g = g;
+      // 메신저 아이디(2026-12-18 DB 규칙 0062 · 결정 211 · 210): 메모에서 찾은 첫 아이디 · 종류만(규칙에 맞는 것만, 없으면 null = 서버가 비움). 메모 원문은 보내지 않음(결정 91)
+      var mi = (k.idList || []).filter(function (x) { return msgOk_(x.v, x.via); })[0];
+      g.msg = mi ? { id: mi.v, kind: mi.via } : null;
+      if (g.name || g.resNo || g.phones.length || g.msg) c.g = g;
     }); });
   });
   return { stays: stays, hid: x.hid, cut: cutAll, lmax: lmax };
 }
+// 메신저 아이디 규칙(0062) — 서버 resv-sync-core msgOk · DB private.guest_msg_ok와 같은 규칙: 영문자로 시작, 영문 · 숫자 · _ . - 3~30자,
+//   숫자 8자리 이상 이어진 것(전화 · 카드 꼴) 안 됨, 종류는 라인 · 왓츠앱 · 위챗 · 카톡
+var MSG_KINDS_ = ['라인', '왓츠앱', '위챗', '카톡'];
+function msgOk_(id, kind) { return typeof id === 'string' && /^[A-Za-z][A-Za-z0-9_.-]{2,29}$/.test(id) && !/[0-9]{8}/.test(id) && MSG_KINDS_.indexOf(kind) >= 0; }
 // 서버 검사(resv-sync-core.js clean)의 길이 · 모양 제한을 넘는 칸을 칸 이름별로 센다 — 값은 남기지 않음.
 // 서버는 첫 칸에서 멈추므로, 이 수를 RESV_LAST에 남겨 한 번 실행으로 원인 칸을 모두 본다(2026-12-09).
 function resvOver_(stays) {

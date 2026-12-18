@@ -322,10 +322,11 @@ button{font:inherit;color:inherit;cursor:pointer}
 .rf .cc{outline:1.5px solid color-mix(in srgb,var(--ink) 70%,transparent);font-size:11px}
 .rf .cc::before{opacity:.32}
 .rf.thumb .cc{outline-width:1px;pointer-events:none}
-.ph-ops .fr{display:flex;gap:10px;align-items:center;width:100%;border:0;background:var(--card);border-bottom:1px solid var(--hair);padding:8px 12px;min-height:44px;text-align:left;color:var(--ink)}
+.ph-ops .fr{display:flex;gap:12px;align-items:center;width:100%;border:0;background:var(--card);border-bottom:1px solid var(--hair);padding:6px 14px;min-height:44px;text-align:left;color:var(--ink)}
 .ph-ops .fr .fn{flex:none;width:34px;font:600 13px var(--font-num)}
 .ph-ops .fr small{font:11px var(--font-num);color:var(--muted);flex:none;width:52px;text-align:right}
 .ph-ops .fr.open{background:var(--fill)}
+.ph-ops .exp .rf{margin:0 auto}
 .ph-ops .exp{padding:10px 12px 14px;background:var(--card);border-bottom:1px solid var(--line)}
 .ph-ops .bh{padding:12px 12px 6px;font-size:13px;font-weight:600;display:flex;gap:8px;align-items:baseline}.ph-ops .bh small{font:12px var(--font-num);color:var(--muted);font-weight:400}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -671,7 +672,7 @@ function compHTML(alive,ph){
 // 실제 배치도 한 층(PlanGeo 그대로 — B동 바로 세움 · 코어 · 바깥 벽). sc = 배율, rot = 90° 돌림(휴대폰 펼침, 결정 262), thumb = 번호 없는 작은 그림
 function realFloor(b,f,sc,rot,thumb){
   const G=GEO[b],feats=G.features||[],keys=Object.keys(G.rooms);
-  const box=g=>rot?{l:g.y*sc,t:g.x*sc,w:g.h*sc,h:g.w*sc}:{l:g.x*sc,t:g.y*sc,w:g.w*sc,h:g.h*sc};
+  const box=g=>rot?{l:(G.h-g.y-g.h)*sc,t:g.x*sc,w:g.h*sc,h:g.w*sc}:{l:g.x*sc,t:g.y*sc,w:g.w*sc,h:g.h*sc};   // 시계 방향 90°(거울 아님)
   const all=keys.map(k=>G.rooms[k]).concat(feats.filter(x=>x.type!=='label'));
   const x0=Math.min(...all.map(g=>g.x))-6,y0=Math.min(...all.map(g=>g.y))-6,x1=Math.max(...all.map(g=>g.x+g.w))+6,y1=Math.max(...all.map(g=>g.y+g.h))+6;
   const sty=o=>`left:${o.l.toFixed(1)}px;top:${o.t.toFixed(1)}px;width:${o.w.toFixed(1)}px;height:${o.h.toFixed(1)}px`;
@@ -693,7 +694,7 @@ function realHTML(ph){
     return `<div class="rp" style="--wa:${wa}px;--wb:${wb}px"><div class="rr hd"><span></span><span><b>본관</b><small>남은 방 ${rem('본관')}</small></span><span><b>신관</b><small>남은 방 ${rem('신관')}</small></span></div>${fl.map(f=>`<div class="rr"><span class="fn">${f}F</span>${['본관','신관'].map(b=>FLOORS[b].includes(f)?realFloor(b,f,sc):'<span></span>').join('')}</div>`).join('')}</div>`;}
   const o=S.opsOpen||{};
   return `<div class="ph-ops">${['본관','신관'].map(b=>`<div class="bh">${b}<small>남은 방 ${rem(b)} · 층을 누르면 펼침</small></div>${FLOORS[b].map(f=>{const id=b+f,s=floorStat(b,f),op=o[id];
-    return `<button class="fr${op?' open':''}" data-a="opsf" data-f="${id}" aria-expanded="${op?'true':'false'}" aria-label="${b} ${f}층 정비 끝 ${s.done}/${s.all}"><span class="fn">${f}F</span>${realFloor(b,f,b==='본관'?.2:.165,false,true)}<span style="flex:1"></span><small>${s.done}/${s.all}</small><span aria-hidden="true">${op?'▴':'▾'}</span></button>${op?`<div class="exp">${realFloor(b,f,b==='본관'?.5:.84,true)}</div>`:''}`;}).join('')}`).join('')}</div>`;
+    return `<button class="fr${op?' open':''}" data-a="opsf" data-f="${id}" aria-expanded="${op?'true':'false'}" aria-label="${b} ${f}층 정비 끝 ${s.done}/${s.all}"><span class="fn">${f}F</span>${realFloor(b,f,46/GEO[b].h,false,true)}<span style="flex:1"></span><small>${s.done}/${s.all}</small><span aria-hidden="true">${op?'▴':'▾'}</span></button>${op?`<div class="exp">${realFloor(b,f,b==='본관'?.5:.55,true)}</div>`:''}`;}).join('')}`).join('')}</div>`;
 }
 function legend1(){return `<div class="lg1">${Object.values(ST).map(s=>`<span style="--c:var(${s[1]})">${s[0]}</span>`).join('')}</div>`;}
 function floorStat(b,f){const L=Object.values(ROOMS).filter(r=>r.b===b&&r.f===f);const done=L.filter(r=>r.st!=='out'&&r.st!=='ing').length;const n=S.tasks.filter(t=>t.status!=='done'&&ROOMS[t.room]&&ROOMS[t.room].b===b&&ROOMS[t.room].f===f).length;return {done,all:L.length,n};}

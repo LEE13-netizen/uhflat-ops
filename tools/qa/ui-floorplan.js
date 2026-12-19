@@ -37,7 +37,7 @@ const theme = (page, t) => page.evaluate(t => { localStorage.setItem('opsFrameUi
     rec(tag + ' 화면 옆 넘침 0 · 칸 밖 글 0', m.ov <= 0 && m.spill === 0, `넘침 ${m.ov} · 칸 밖 ${m.spill}`);
     if (mobile) rec(tag + ' 칸 = 호수 + 상태 색만(성함 · 상태 글자 없음, 322)', m.names === 0, '성함 · 상태 글자 ' + m.names);
     else rec(tag + ' 칸 = 블록처럼 호수 + 상태 글자 + 성함(328 = 가)', m.word.n > 0 && m.word.blk === m.word.n && m.word.w === m.word.n && m.nm > 0, JSON.stringify({ word: m.word, nm: m.nm }));
-    rec(tag + ' 큰 숫자 요약 5칸 · 상태등 줄', await page.evaluate(() => document.querySelectorAll('.fpsum [data-fpk]').length === 5 && /예약표 반영/.test((document.querySelector('.fplamp') || {}).textContent || '')));
+    rec(tag + ' 큰 숫자 요약 6칸(357 = 가: 오늘 입실 완료 칸 추가) · 상태등 줄', await page.evaluate(() => document.querySelectorAll('.fpsum [data-fpk]').length === 6 && /예약표 반영/.test((document.querySelector('.fplamp') || {}).textContent || '')));
     rec(tag + ' 맨 위 옛 줄 정리(설명 접기 없음 · 한 줄)', await page.evaluate(() => !document.querySelector('.lgd') && !!document.querySelector('.bfil.fpone')));
     if (!mobile) {   // 2026-12-17 대표 지시 "실제 배치도와 동일하게 · 뚜렷하게": PC = 도면 좌표(plan-seocho.js PlanGeo) 그대로 + 벽 실선, 타 운영사 호수 대비 3:1 이상
       const g = await page.evaluate(() => { const lum = c => { const v = (c.match(/[\d.]+/g) || []).slice(0, 3).map(x => { x /= 255; return x <= .03928 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4); }); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };

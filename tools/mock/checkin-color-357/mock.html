@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>질문 357 시안 — 오늘 입실 완료 색(가짜 자료)</title>
+<style>
+:root{--bg:#F5F5F3;--card:#fff;--ink:#202124;--sub:#6F6F6F;--line:#E8E8E5;
+--out:#C83B43;--ing:#B98536;--done:#27845A;--stay:#00727A;--vac:#9A9A9E;--wait:#6750A4}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+.wrap{padding:20px;display:flex;flex-direction:column;gap:18px;max-width:1500px}
+h1{font-size:22px;margin:0}h2{font-size:17px;margin:0 0 8px}.sub{color:var(--sub);font-size:12px}
+.opt{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.optt{display:flex;gap:10px;align-items:baseline;margin-bottom:10px}.badge{font-weight:700;background:#1D1D1F;color:#fff;border-radius:6px;padding:2px 8px}
+.row{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
+.lg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;margin:6px 0 12px}.lg span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:16px;height:16px;border-radius:4px;display:inline-block}
+.pc{display:grid;grid-template-columns:repeat(7,128px);gap:4px;padding:10px;background:#FAFAF8;border:1px solid var(--line);border-radius:10px}
+.cell{height:74px;border-radius:7px;padding:6px 7px;display:flex;flex-direction:column;gap:1px;color:#fff;overflow:hidden;position:relative}
+.cell .n{font:700 17px/1.1 ui-monospace,SFMono-Regular,Menlo,monospace}.cell .w{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cell .w em{font-style:normal;font-weight:500;opacity:.92;margin-left:4px}.cell .g{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.s-out{background:var(--out)}.s-ing{background:var(--ing);color:#1D1D1F}.s-done{background:var(--done)}.s-stay{background:var(--stay)}.s-vac{background:#ECECEE;color:#3C3C40}
+.a-wait{background:#fff;color:#1F6B47;border:2px solid var(--done)}
+.b-wait{background:var(--wait)}
+.cell.job{outline:3px solid #FF9F0A;outline-offset:-3px}
+.ph{width:300px;background:#FAFAF8;border:1px solid var(--line);border-radius:22px;padding:14px 10px}
+.ph .fl{font-weight:700;margin:2px 4px 6px}.ph .g2{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.ph .cell{height:48px;flex-direction:row;align-items:center;justify-content:space-between;padding:0 10px}.ph .cell .n{font-size:16px}.ph .cell .w{font-size:12px}
+.bl{display:grid;grid-template-columns:repeat(4,132px);gap:6px}
+.bl .cell{height:82px;background:#fff;color:var(--ink);border:1px solid var(--line);border-left:6px solid var(--c)}
+.bl .s-out{--c:var(--out)}.bl .s-ing{--c:var(--ing)}.bl .s-done{--c:var(--done)}.bl .s-stay{--c:var(--stay)}.bl .s-vac{--c:var(--vac)}.bl .b-wait{--c:var(--wait)}
+.bl .a-wait{border:2px dashed var(--done);border-left:6px solid var(--done)}
+.bl .cell .w{color:var(--ink)}
+.flow{font-size:13px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.flow b{font-weight:700}.note{font-size:12px;color:var(--sub);margin-top:6px}
+</style></head><body><div class="wrap" id="app">
+<h1>질문 357 시안 — "오늘 입실 완료 = 초록, 투숙 중 = 지금 청록(파랑) 유지"</h1>
+<p class="sub">가짜 자료 · 서초 실제 호수 아님 · 색 뜻: 빨강 = 퇴실 · 정비 전 / 노랑 = 정비 중 / 초록 = 오늘 입실 완료 / 청록 = 투숙 중 / 회색 = 공실. 색만으로 구분하지 않고 글자를 늘 함께. 다음 날 0시가 지나면 "오늘 입실 완료"는 저절로 "투숙 중"(청록).</p>
+</div>
+<script>
+const R=[
+ ["1001","out","퇴실","","박서준"],["1002","ing","정비 중","",""],["1003","done","입실 완료","오늘","김가짜"],["1004","stay","투숙 중","","SMITH J."],
+ ["1005","wait","입실 대기","정비 끝",""],["1006","vac","공실","",""],["1007","stay","투숙 중","","이시험"],
+ ["1008","done","입실 완료","오늘","LEE M."],["1009","out","정비 전","룸체인지","옮김 → 1010"],["1010","done","입실 완료","룸체인지","성함 반영 대기"],["1011","ing","정비 중","",""],
+ ["1012","wait","입실 대기","정비 끝",""],["1013","stay","투숙 중","","최가명"],["1014","vac","공실","노쇼",""]];
+const cls=(k,o)=>k==="wait"?(o==="가"?"a-wait":"b-wait"):"s-"+k;
+const legend=o=>`<div class="lg"><span><i class="sw" style="background:var(--out)"></i>퇴실 · 정비 전</span><span><i class="sw" style="background:var(--ing)"></i>정비 중</span>${o==="가"?`<span><i class="sw" style="background:#fff;border:2px solid var(--done)"></i>입실 대기(흰 칸 + 초록 테두리)</span>`:`<span><i class="sw" style="background:var(--wait)"></i>입실 대기(보라 — 새 색)</span>`}<span><i class="sw" style="background:var(--done)"></i>오늘 입실 완료</span><span><i class="sw" style="background:var(--stay)"></i>투숙 중(지금 색 그대로)</span><span><i class="sw" style="background:#ECECEE;border:1px solid #ccc"></i>공실</span></div>`;
+const pcCell=(r,o)=>`<div class="cell ${cls(r[1],o)}${r[0]==="1009"?" job":""}"><span class="n">${r[0]}</span><span class="w">${r[2]}${r[3]?`<em>${r[3]}</em>`:""}</span>${r[4]?`<span class="g">${r[4]}</span>`:""}</div>`;
+const phCell=(r,o)=>`<div class="cell ${cls(r[1],o)}"><span class="n">${r[0]}</span><span class="w">${r[2]}</span></div>`;
+const blCell=(r,o)=>`<div class="cell ${cls(r[1],o)}"><span class="n">${r[0]}</span><span class="w">${r[2]}${r[3]?` · ${r[3]}`:""}</span>${r[4]?`<span class="g">${r[4]}</span>`:""}</div>`;
+const opt=(o,t,d)=>`<section class="opt"><div class="optt"><span class="badge">${o}</span><h2>${t}</h2></div><p class="sub">${d}</p>${legend(o)}
+<div class="row"><div><p class="sub">PC 운영판 배치도(칸 = 상태 색 바탕 + 호수 + 상태 글자 + 성함, 결정 328)</p><div class="pc">${R.map(r=>pcCell(r,o)).join("")}</div></div>
+<div><p class="sub">휴대폰 축소판(호수 + 색 + 짧은 글자)</p><div class="ph"><div class="fl">10층</div><div class="g2">${R.slice(0,10).map(r=>phCell(r,o)).join("")}</div></div></div></div>
+<p class="sub" style="margin-top:12px">객실 판(블록 · 예전 보기)</p><div class="bl">${R.slice(0,8).map(r=>blCell(r,o)).join("")}</div></section>`;
+document.getElementById("app").insertAdjacentHTML("beforeend",
+ opt("가","입실 대기 = 흰 칸 + 초록 테두리 + 글자","색 수는 지금과 같음(5). 초록 = '입실' 계열 하나 — 꽉 찬 초록 = 들어옴, 테두리만 초록 = 들어올 준비 끝. 대가: 흰 칸이라 공실(회색)과 한눈에 덜 갈림 → 글자 '입실 대기'가 구별을 맡음.")+
+ opt("나","입실 대기 = 새 색(보라) 하나 추가","칸이 모두 꽉 찬 색이라 멀리서도 갈림. 대가: 색이 6개로 늘어 범례를 외워야 함(디자인 기준 '색을 아낌'과 부딪힘), 보라는 지금 앱 어디에도 없는 뜻.")+
+ `<div class="flow"><b>룸체인지(가 · 나 같음, 고친 뒤 모습)</b> — 1009호(투숙 중) → 1010호로 옮김: 등록 즉시 <b>1009 = 빨강 "정비 전 · 룸체인지"</b>(키핑 업무 테두리), <b>1010 = "입실 완료 · 룸체인지"</b>(오늘 들어온 손님이면 초록, 연박 손님이면 청록 "투숙 중 · 룸체인지") + 성함 자리 "예약표 반영 대기". 예약표를 고치면 10분 안에 성함이 새 방으로(결정 239), 옛 방은 키핑이 정비를 끝내면 공실.<div class="note">지금(main)은: 1009 = "공실 · 입실 대기" + 초록 점(입실 가능처럼 보임), 1010 = "기록 없음"(색 없음). 연박 손님은 예약표 반영 전까지 옛 방이 그대로 "투숙 중 + 옛 성함".</div></div>`);
+</script></body></html>

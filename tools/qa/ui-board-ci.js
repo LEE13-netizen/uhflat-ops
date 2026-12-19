@@ -61,7 +61,7 @@ const svcDoc = (p, id) => p.evaluate(([D, id]) => (JSON.parse(localStorage.getIt
     rec('① 객실 창: 오늘 입실 방에 [입실] 1개 + "입실 대기 — 손님이 오면 [입실]" 안내', box && box.b.join() === '1:입실' && /손님이 오면 \[입실\]/.test(box.t), JSON.stringify(box));
     await p.locator('#dlgBody [data-cido="1"]').click(); await p.waitForTimeout(800);
     const d1 = await svcDoc(p, IN); await closeDlg(p); await kick(p); a = await tile(p, IN);
-    rec('① [입실] 1번 → 그날 roomSvc ci(누가 · 언제) · 판 "투숙 중" · 성함 보임', d1 && d1.ci && d1.ci.at > 0 && /이프론/.test(JSON.stringify(d1.ci)) && a.w === '투숙 중' && !a.tag && a.g === '가짜오늘', JSON.stringify({ ci: d1 && d1.ci && Object.keys(d1.ci), a }));
+    rec('① [입실] 1번 → 그날 roomSvc ci(누가 · 언제) · 판 "입실 완료"(357 = 가) · 성함 보임', d1 && d1.ci && d1.ci.at > 0 && /이프론/.test(JSON.stringify(d1.ci)) && a.w === '입실 완료' && !a.tag && /bs-cin/.test(a.cls) && a.g === '가짜오늘', JSON.stringify({ ci: d1 && d1.ci && Object.keys(d1.ci), a }));
     await openRoom(p, IN);
     const box2 = await p.evaluate(() => { const e = document.querySelector('#dlgBody .cibox'); return e ? e.innerText.replace(/\s+/g, ' ') : ''; });
     await p.locator('#dlgBody [data-cido="0"]').click(); await p.waitForTimeout(800);

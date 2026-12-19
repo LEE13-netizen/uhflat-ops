@@ -1,7 +1,7 @@
 // 2026-12-18 대표 결정 284 화면 시험 — 「오늘 입실」 목록 · 방 상태 한 함수(roomPhase) · 윙스 대조 · [목록에 없는 손님]
 //   설계: docs/금일입실-284-설계메모.md. 서버 함수(guest_* · audit_note)는 화면 안에 가짜로 둔다(시험 DB · 운영 DB에 연결하지 않음). 이름 · 번호는 모두 지어낸 값.
 //   ① 프론트 개인 계정: 판 [입실 예정] → 판 위 「오늘 입실」 카드 · 줄(호수 · 성함 · 박수 · 플랫폼 · 방 준비) · 퇴실→입실 방은 "퇴실 처리 뒤"
-//   ② 목록 [입실] 1번 → roomSvc ci · 줄이 「처리함」으로 · 판 "투숙 중" · [입실 취소]로 되돌림
+//   ② 목록 [입실] 1번 → roomSvc ci · 줄이 「처리함」으로 · 판 "입실 완료"(2026-12-19 결정 357 = 가 — 오늘 입실은 초록, 연박은 "투숙 중") · [입실 취소]로 되돌림
 //   ③ 윙스 금일입실 보고서(1~2행 제목 · 3행 칸 이름) 올리기 → 맞음 ✓ · 박수 다름 ⚠ · 윙스에만 1건 · 금액 · 전화 칸은 저장 안 함(sessionStorage에 없음) · audit_note 건수만
 //   ④ 윙스 전체 고객 목록 모양(상태 칸 · 지난 입실 포함)도 같은 대조
 //   ⑤ [목록에 없는 손님] → "예약표에 먼저" 안내 · audit_note(건수만)
@@ -80,9 +80,9 @@ const LIST = [
     // ② [입실]
     await p.evaluate(id => { const b = document.querySelector(`.arrcard [data-cido="1"][data-id="${id}"]`); if (b) b.click(); }, IN); await p.waitForTimeout(800); await kick(p);
     const d1 = await svcDoc(p, IN); c = await card(p); const t1 = await tile(p, IN), done1 = c && c.done.find(r => r.btn.some(b => b === '0:' + IN));
-    rec('② 목록 [입실] 1번 → roomSvc ci(누가 · 언제) · 줄이 「처리함」(✓ 입실 시각 · [입실 취소]) · 판 "투숙 중"', d1 && d1.ci && /이프론/.test(JSON.stringify(d1.ci)) && done1 && /✓ 입실/.test(done1.act) && t1 && t1.w === '투숙 중', JSON.stringify({ t1, done1 }));
-    const fl = await p.evaluate(() => (document.querySelector('.flash, #flash, [role="status"].toast') || {}).textContent || document.body.innerText.match(/입실 — 판에 투숙 중[^\n]*/)?.[0] || '');
-    rec('② 누른 뒤 한 줄 안내("○○호 입실 — 판에 투숙 중")', /입실 — 판에 투숙 중/.test(fl), fl.slice(0, 80));
+    rec('② 목록 [입실] 1번 → roomSvc ci(누가 · 언제) · 줄이 「처리함」(✓ 입실 시각 · [입실 취소]) · 판 "입실 완료"(357)', d1 && d1.ci && /이프론/.test(JSON.stringify(d1.ci)) && done1 && /✓ 입실/.test(done1.act) && t1 && t1.w === '입실 완료', JSON.stringify({ t1, done1 }));
+    const fl = await p.evaluate(() => (document.querySelector('.flash, #flash, [role="status"].toast') || {}).textContent || document.body.innerText.match(/입실 — 판에 "입실 완료"[^\n]*/)?.[0] || '');
+    rec('② 누른 뒤 한 줄 안내("○○호 입실 — 판에 \"입실 완료\"")', /입실 — 판에 "입실 완료"/.test(fl), fl.slice(0, 80));
     await p.evaluate(id => { const d = document.querySelector('.arrdone'); if (d) d.open = true; const b = document.querySelector(`.arrcard [data-cido="0"][data-id="${id}"]`); if (b) b.click(); }, IN); await p.waitForTimeout(800); await kick(p);
     const d2 = await svcDoc(p, IN); c = await card(p); const t2 = await tile(p, IN);
     rec('② [입실 취소] → ci 지움 · 줄이 다시 남은 입실로 · 판 "공실 · 입실 대기"', d2 && !d2.ci && rowOf(c, IN) && c.todo.some(r => r.btn.includes('1:' + IN)) && t2.w === '공실' && t2.tag === '입실 대기', JSON.stringify(t2));

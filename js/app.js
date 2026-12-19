@@ -1202,13 +1202,14 @@
     const open = st.tasks.filter(t => Core.isOpen(t));
     const depts = OPS.DEPTS.filter(d => d.id !== "MG");
     const cnt = (d, fn) => open.filter(t => t.toDept === d && fn(t)).length;
+    const td = (n, hot) => `<td class="num${n ? (hot ? " hot" : "") : " z"}">${n}</td>`;   // 2026-12-19 디자인 교정 B: 0은 흐리게, 긴급 · 기한 초과가 있으면 빨강(숫자 · 칸은 그대로)
     const rows = depts.map(d => `<tr><td>${esc(d.name)}</td>
-      <td class="num">${cnt(d.id, t => OPS.GROUP[t.status] === "대기")}</td>
-      <td class="num">${cnt(d.id, t => OPS.GROUP[t.status] === "진행")}</td>
-      <td class="num">${cnt(d.id, t => t.status === "보류")}</td>
-      <td class="num">${cnt(d.id, t => t.priority === "긴급")}</td>
-      <td class="num">${cnt(d.id, t => Core.isOverdue(t))}</td></tr>`).join("");
-    return `<section class="card mgrt"><h2>부서별 업무 현황</h2><p class="sub">지금 열린 업무를 받는 부서 기준으로 셉니다. 객실 정비는 청소·재실에서 봅니다.</p>
+      ${td(cnt(d.id, t => OPS.GROUP[t.status] === "대기"))}
+      ${td(cnt(d.id, t => OPS.GROUP[t.status] === "진행"))}
+      ${td(cnt(d.id, t => t.status === "보류"))}
+      ${td(cnt(d.id, t => t.priority === "긴급"), true)}
+      ${td(cnt(d.id, t => Core.isOverdue(t)), true)}</tr>`).join("");
+    return `<section class="card mgrt"><h2>부서별 업무 현황 <small class="asof">지금 <span data-now>${esc(hm(Date.now()))}</span> · 실시간</small></h2><p class="sub">지금 열린 업무를 받는 부서 기준으로 셉니다. 객실 정비는 청소·재실에서 봅니다.</p>
       <div class="scroll"><table><thead><tr><th>부서</th><th class="num">대기</th><th class="num">진행</th><th class="num">보류</th><th class="num">긴급</th><th class="num">기한 초과</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
   }
   // 보내기: 종류를 고르면 그 종류에 필요한 칸만 펼친다
@@ -2613,7 +2614,8 @@
       ${[7, 9, 11, 13, 15, 17, 19, 21].map(h => `<text class="tx" x="${X(h)}" y="172" text-anchor="middle">${String(h).padStart(2, "0")}</text>`).join("")}</svg>`;
     const deptLine = ["FO", "HK", "FM"].map(d => `<span><b class="dc-t-${d}">${esc(OPS.deptName(d))}</b> 근무 ${C[d] ? C[d].on.length : 0}명 · 열린 업무 ${(Lo[d] || {}).open || 0}</span>`).join("");
     const timeZ = `<section class="ctl-z ctl-time" aria-label="시간축"><h2>오늘 정비 진행 <small>07–22시 · 실제 기록(예측 없음) · 선 = 입실 가능 누적, 막대 = 시간당 퇴실 처리</small></h2>${K.hasDay ? svg : `<p class="ctl-empty">예약표가 없어 그릴 수 없습니다.</p>`}<div class="ctl-dl">${deptLine}</div></section>`;
-    const head = `<div class="ctl-h"><div><span class="ctl-en">HOTEL OPERATION CONTROL CENTER</span><h1>운영 요약</h1></div>
+    const fr = K.fresh || {};   // 2026-12-19 디자인 교정 B(전수표 7장 ①② 출처 · 기준 시각): 영문 머리글 자리에 통계 화면과 같은 기준 줄(이미 있는 값만)
+    const head = `<div class="ctl-h"><div><p class="ctl-src">지금 <span data-now>${esc(hm(now))}</span> · 업무·청소·불출은 실시간${fr.at ? ` · 객실 상태는 예약표 ${esc(hm(fr.at))} 기준` : K.hasDay ? "" : " · 예약표 없음"}${fr.stale ? ` <span class="warnt">(어제 올린 예약표의 예정 값)</span>` : ""}</p><h1>운영 요약</h1></div>
       <div class="chips dates">${dates.map(x => `<button type="button" data-rdate="${esc(x)}" aria-pressed="${x === st.rdate}">${esc(x.slice(5).replace("-", "/"))}${x === today ? " 오늘" : ""}</button>`).join("")}</div>
       ${bPick(() => `<div class="chips">${rbList(M, true).map(b => `<button type="button" data-ctlrb="${esc(b.id)}" aria-pressed="${b.id === curRb()}">${esc(b.name)}</button>`).join("")}</div>`)}
       <button type="button" class="ctl-tvb" data-ctl="tv" aria-pressed="${document.body.classList.contains("ctltv")}" title="${document.body.classList.contains("ctltv") ? "메뉴를 다시 보이게 합니다(Esc)" : "메뉴를 숨기고 한 화면에 크게 띄웁니다(벽 모니터용) · 끝낼 때 Esc"}">${document.body.classList.contains("ctltv") ? "✕ 전체 화면 끝내기" : "⛶ 전체 화면"}</button></div>`;

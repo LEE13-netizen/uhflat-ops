@@ -1202,13 +1202,14 @@
     const open = st.tasks.filter(t => Core.isOpen(t));
     const depts = OPS.DEPTS.filter(d => d.id !== "MG");
     const cnt = (d, fn) => open.filter(t => t.toDept === d && fn(t)).length;
+    const td = (n, hot) => `<td class="num${n ? (hot ? " hot" : "") : " z"}">${n}</td>`;   // 2026-12-19 디자인 교정 B: 0은 흐리게, 긴급 · 기한 초과가 있으면 빨강(숫자 · 칸은 그대로)
     const rows = depts.map(d => `<tr><td>${esc(d.name)}</td>
-      <td class="num">${cnt(d.id, t => OPS.GROUP[t.status] === "대기")}</td>
-      <td class="num">${cnt(d.id, t => OPS.GROUP[t.status] === "진행")}</td>
-      <td class="num">${cnt(d.id, t => t.status === "보류")}</td>
-      <td class="num">${cnt(d.id, t => t.priority === "긴급")}</td>
-      <td class="num">${cnt(d.id, t => Core.isOverdue(t))}</td></tr>`).join("");
-    return `<section class="card mgrt"><h2>부서별 업무 현황</h2><p class="sub">지금 열린 업무를 받는 부서 기준으로 셉니다. 객실 정비는 청소·재실에서 봅니다.</p>
+      ${td(cnt(d.id, t => OPS.GROUP[t.status] === "대기"))}
+      ${td(cnt(d.id, t => OPS.GROUP[t.status] === "진행"))}
+      ${td(cnt(d.id, t => t.status === "보류"))}
+      ${td(cnt(d.id, t => t.priority === "긴급"), true)}
+      ${td(cnt(d.id, t => Core.isOverdue(t)), true)}</tr>`).join("");
+    return `<section class="card mgrt"><h2>부서별 업무 현황 <small class="asof">지금 <span data-now>${esc(hm(Date.now()))}</span> · 실시간</small></h2><p class="sub">지금 열린 업무를 받는 부서 기준으로 셉니다. 객실 정비는 청소·재실에서 봅니다.</p>
       <div class="scroll"><table><thead><tr><th>부서</th><th class="num">대기</th><th class="num">진행</th><th class="num">보류</th><th class="num">긴급</th><th class="num">기한 초과</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
   }
   // 보내기: 종류를 고르면 그 종류에 필요한 칸만 펼친다
@@ -2148,12 +2149,40 @@
   const ccLineOn = () => !fieldSimple() && st.tab === "center" && chatOn() && !bNeedPick() && !fpPhone();   // 결정 366: 커맨드 센터 위쪽 한 줄(paintOpenBar) — PC만(휴대폰은 붙는 띠가 높아지지 않게 근무 줄을 따로 둠)
   // 2026-12-19 결정 367 = 가: 커맨드 센터 KPI 한 줄 — 진행 막대(openProg, 띠와 같은 숫자 · 같은 가는 곳) + 업무 상태(채팅 쪽 칸, 363 · 297 거르기 그대로) + 열린 하자(시설 업무).
   //   같은 숫자를 두 번 보이지 않게: 커맨드 센터에서는 띠의 진행 막대 · 채팅 안 4칸 띠를 이 줄로 옮김(자리만, 기능 그대로)
+  // 2026-12-19 결정 367 = 가 ⑥ KPI 역할별(시안 v7). 새 저장 · DB 없음 — 이미 화면이 가진 숫자를 칸으로, 누르면 지금 있는 목록으로.
+  //   키핑(단순 화면 밖 = 부서장 · 하우스맨 · 책임자): 청소 진행 n/전체 · 인스펙 대기 · 배정 안 된 방(배정판을 보는 사람만 — 지금 권한) · 퇴실 · 정비 전 · 시간 지난 청소(채팅 칸 「기한 지남」과 이름 겹치지 않게)
+  function ccKpiHk() {
+    if (st.role !== "HK" || fieldSimple() || st.rdate !== OPS.ymd(Date.now())) return "";
+    const K = boardSets(); if (!K) return "";
+    const lk = bScoped(), BM = boardM(), inRb = id => !lk || !BM.rooms[id] || BM.rooms[id].b === st.rb;
+    const n = k => (K.sets[k] ? [...K.sets[k]].filter(inRb).length : 0);
+    const rows = svcRows().filter(x => inRb(x.id) && !(x.s && x.s.ext) && (x.type === "out" || OPS.Svc.hkTodo(x) || (x.s && x.s.done)));
+    const done = rows.filter(x => x.s && x.s.done).length, pc = Math.round(100 * done / Math.max(1, rows.length));
+    const myB = asgMyB(), waitN = asgBoss() ? svcRows().filter(x => inRb(x.id) && (!myB || x.r.b === myB) && asgWait(x)).length : -1;
+    const lateN = n("o-staylate") + n("c-prev"), outN = n("ing");
+    const t = (cls, attrs, label, v, title) => `<button type="button" class="kp${cls}" ${attrs} title="${esc(title)}"><span class="kn">${esc(label)}</span><b class="num">${v}</b></button>`;
+    return (rows.length ? `<button type="button" class="kp" data-gotab="svc" title="오늘 청소할 방(퇴실 · 재실) 중 청소를 끝낸 방 / 전체"><span class="kn">청소 진행</span><b class="num">${done}<small>/${rows.length}</small></b><span class="kb" aria-hidden="true"><u style="width:${pc}%"></u></span></button>` : "")
+      + t(n("c-insp") ? " warn" : "", `data-gotab="board" data-bfset="c-insp"`, "인스펙 대기", n("c-insp"), "청소를 끝내고 인스펙을 기다리는 방")
+      + (waitN >= 0 ? t(waitN ? " late" : "", `data-asgnone="1"`, "배정 안 된 방", waitN, "담당이 없는 방 — 누르면 담당 없는 방만 모아 배정") : "")
+      + t("", `data-gotab="board" data-bfset="ing"`, "퇴실 · 정비 전", outN, "퇴실했고 청소를 기다리거나 하는 중인 방")
+      + t(lateN ? " late" : "", `data-gotab="board" data-bfset="${n("o-staylate") ? "o-staylate" : "c-prev"}"`, "시간 지난 청소", lateN, "요청 시간이 지난 재실 청소 + 어제 미완료");
+  }
+  //   매출: 월정산을 볼 수 있는 사람만(지금 메뉴 권한 = 관리 화면, 서버 0036 · 0043 그대로). 이번 달 예약표 매출(월정산이 쓰는 같은 자료)이 있을 때만 — 없으면 칸 없음
+  function ccKpiSales() {
+    if (!OPS.isMgr(st.role) || !OPS.Sales || !TABS.some(t => t.id === "naudit" && tabOk(t))) return "";
+    naSub();
+    const today = OPS.ymd(Date.now()), ym = today.slice(0, 7), D = slDoc(ym); if (!D) return "";
+    let S = null; try { S = OPS.Sales.month(D, ym, today); } catch (e) { return ""; }
+    if (!S || !S.total) return "";
+    const man = Math.round(S.total / 10000).toLocaleString("ko-KR");
+    return `<button type="button" class="kp" data-gotab="naudit" title="${esc(OPS.Sales.headline(S))} — 예약표 기준 월 누계 · 누르면 월정산"><span class="kn">이번 달 매출</span><b class="num">${man}<small>만원</small></b></button>`;
+  }
   function ccKpiHtml() {
     const kp = openProg().map(x => { const pc = Math.round(100 * x.done / Math.max(1, x.all));
       return `<button type="button" class="kp${x.late ? " late" : ""}" ${x.note ? `data-notego="1"` : `data-gotab="board" data-bfset="${x.k}"`} title="${esc(x.title || "")}"><span class="kn">${esc(x.label)}</span><b class="num">${x.done}<small>/${x.all}</small></b><span class="kb" aria-hidden="true"><u style="width:${pc}%"></u></span>${x.late ? `<em>${esc(x.late)}</em>` : ""}</button>`; }).join("");
     const fx = st.tasks.filter(t => Core.isOpen(t) && (t.toDept === "FM" || t.kind === "repair") && (!bScoped() || inBT(t, scopeB()))).length;
     const ch = OPS.Chat && typeof OPS.Chat.kpi === "function" ? OPS.Chat.kpi() : "";
-    return `<div class="cckpi" role="group" aria-label="지금 숫자 — 누르면 그 목록">${kp}<span class="ccks" id="ccKpiChat">${ch}</span><button type="button" class="kp${fx ? " warn" : ""}" data-gotab="work" title="열린 시설 업무(하자 · 수리)"><span class="kn">열린 하자</span><b class="num">${fx}</b></button></div>`;
+    return `<div class="cckpi" role="group" aria-label="지금 숫자 — 누르면 그 목록">${kp}${ccKpiHk()}${ccKpiSales()}<span class="ccks" id="ccKpiChat">${ch}</span><button type="button" class="kp${fx ? " warn" : ""}" data-gotab="work" title="열린 시설 업무(하자 · 수리)"><span class="kn">열린 하자</span><b class="num">${fx}</b></button></div>`;
   }
   // 2026-12-19 결정 367 = 가: 커맨드 센터 채팅 탭 내용(web/chat.js가 읽음) — 「오늘 업무」 = 처리 대기 줄(taskRow · delivRow 그대로 = 같은 단추 · 같은 저장 · 권한 그대로),
   //   「알림」 = 미마감 띠 항목(같은 가는 곳). 새 저장 경로 없음(Ops 11기 "한곳에서 업무를 전체 처리")
@@ -2613,7 +2642,8 @@
       ${[7, 9, 11, 13, 15, 17, 19, 21].map(h => `<text class="tx" x="${X(h)}" y="172" text-anchor="middle">${String(h).padStart(2, "0")}</text>`).join("")}</svg>`;
     const deptLine = ["FO", "HK", "FM"].map(d => `<span><b class="dc-t-${d}">${esc(OPS.deptName(d))}</b> 근무 ${C[d] ? C[d].on.length : 0}명 · 열린 업무 ${(Lo[d] || {}).open || 0}</span>`).join("");
     const timeZ = `<section class="ctl-z ctl-time" aria-label="시간축"><h2>오늘 정비 진행 <small>07–22시 · 실제 기록(예측 없음) · 선 = 입실 가능 누적, 막대 = 시간당 퇴실 처리</small></h2>${K.hasDay ? svg : `<p class="ctl-empty">예약표가 없어 그릴 수 없습니다.</p>`}<div class="ctl-dl">${deptLine}</div></section>`;
-    const head = `<div class="ctl-h"><div><span class="ctl-en">HOTEL OPERATION CONTROL CENTER</span><h1>운영 요약</h1></div>
+    const fr = K.fresh || {};   // 2026-12-19 디자인 교정 B(전수표 7장 ①② 출처 · 기준 시각): 영문 머리글 자리에 통계 화면과 같은 기준 줄(이미 있는 값만)
+    const head = `<div class="ctl-h"><div><p class="ctl-src">지금 <span data-now>${esc(hm(now))}</span> · 업무·청소·불출은 실시간${fr.at ? ` · 객실 상태는 예약표 ${esc(hm(fr.at))} 기준` : K.hasDay ? "" : " · 예약표 없음"}${fr.stale ? ` <span class="warnt">(어제 올린 예약표의 예정 값)</span>` : ""}</p><h1>운영 요약</h1></div>
       <div class="chips dates">${dates.map(x => `<button type="button" data-rdate="${esc(x)}" aria-pressed="${x === st.rdate}">${esc(x.slice(5).replace("-", "/"))}${x === today ? " 오늘" : ""}</button>`).join("")}</div>
       ${bPick(() => `<div class="chips">${rbList(M, true).map(b => `<button type="button" data-ctlrb="${esc(b.id)}" aria-pressed="${b.id === curRb()}">${esc(b.name)}</button>`).join("")}</div>`)}
       <button type="button" class="ctl-tvb" data-ctl="tv" aria-pressed="${document.body.classList.contains("ctltv")}" title="${document.body.classList.contains("ctltv") ? "메뉴를 다시 보이게 합니다(Esc)" : "메뉴를 숨기고 한 화면에 크게 띄웁니다(벽 모니터용) · 끝낼 때 Esc"}">${document.body.classList.contains("ctltv") ? "✕ 전체 화면 끝내기" : "⛶ 전체 화면"}</button></div>`;
@@ -5196,7 +5226,7 @@
     const U = L.filter(x => x.urg), N = L.filter(x => !x.urg), more = U.length > OB_MAX && !st.obMore ? U.length - OB_MAX : 0;
     const hot = U.reduce((a, x) => a + x.n, 0), tot = L.reduce((a, x) => a + x.n, 0);
     bar.hidden = !L.length && !P.length && !ex;
-    bar.className = "openbar" + (hot ? " hot" : "") + (L.length && P.length ? " pgfold" : "") + (st.obProg ? " pgopen" : "") + (ccL ? " ccline" : "");
+    bar.className = "openbar" + (hot ? " hot" : "") + (L.length && P.length ? " pgfold" : "") + (st.obProg ? " pgopen" : "") + (ccL ? " ccline" : !fpPhone() ? " obline" : "");   // #649 C3(2026-12-19): 커맨드 센터 밖 PC 화면도 같은 한 줄(칩 | 진행 막대) — 2단 카드 대신
     const btn = x => x.pin ? `<button type="button" class="ob hot obpin" data-pinopen="${esc(x.pin)}" title="${esc(x.title)}">${esc(x.label)}</button>` : `<button type="button" class="ob ${x.urg ? "hot" : "n"}" ${x.note ? `data-notego="1"` : `data-gotab="${x.tab}"`} ${x.k ? `data-bfset="${x.k}"` : ""} ${x.asg ? `data-asgnone="1"` : ""} ${x.title ? `title="${esc(x.title)}"` : ""}>${esc(x.label)} <b>${x.n}</b></button>`;
     const shownU = more ? U.slice(0, OB_MAX) : U;
     const prog = P.length ? `<div class="obp">${P.map(x => { const pc = Math.round(100 * x.done / x.all);
@@ -8057,7 +8087,7 @@
     Store.watch(NA().COL.issue, list => { st.na.raw = list; st.na.ready = true; join(); }, fail);
     Store.watch(NA().COL.err, list => { st.na.errs = list; join(); }, fail);
     Store.watch(NA().COL.imp, list => { st.na.imps = list; if (st.tab === "naudit") soon(); }, fail);
-    if (OPS.Sales) Store.watch(OPS.Sales.COL, list => { st.na.sales = list; if (st.tab === "naudit") soon(); }, fail);
+    if (OPS.Sales) Store.watch(OPS.Sales.COL, list => { st.na.sales = list; if (st.tab === "naudit" || st.tab === "center") soon(); }, fail);   // 커맨드 센터 매출 칸(결정 367 ⑥)도 같은 자료
     if (OPS.Sales) Store.watch(OPS.Sales.CLOSE, list => { st.na.closes = list; if (st.tab === "naudit") soon(); }, fail);   // [web] 2026-12-03 정산 마감
   }
   const naYm = () => {

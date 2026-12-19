@@ -375,3 +375,65 @@ button.cat b{font-family:var(--font-num,inherit);font-variant-numeric:tabular-nu
 .bsecs .rt.rt.bs-in.bs-cin{--sc:var(--st-cin,var(--ok-line))}.bsecs .rt.rt.bs-in.bs-cin .ts .bsw{color:var(--ink)}
 .bsecs .rt.rt.bs-free.bs-arr:not(.bs-fix):not(.hot):not(.need){border:2px solid var(--st-rdy,var(--ok-line))}
 .bsecs .rt.rt.bs-arr .ts .bsw{color:var(--ok)}
+
+/* ===== 2026-12-19 디자인 교정 B ②(Ops 11기 지시 — docs/디자인교정-전수표.md S1 운영 요약 · S4 처리 대기 · 6장 v7 부품 · 7장 ②④)
+   모양만 — 숫자 · 칸 · 단추 · 순서 · 누르면 가는 곳 · 권한 그대로. 청소 단계 색(객실 칸 .cw-* · 업무 흐름 칸 · 결정 278)은 바꾸지 않음 */
+/* C8 상자 안 상자: 운영 요약 전체를 감싸던 회색 판 → 바탕 그대로(카드 한 겹). 벽 모니터(전체 화면)도 같은 바탕 */
+.ctl.ctl{background:none;box-shadow:none;padding-left:0;padding-right:0}
+/* ①② 출처 · 기준 시각 한 줄(영문 머리글 자리) */
+.ctl-src{margin:0 0 2px;font:500 var(--t-cap,12px)/1.4 var(--font-ui,inherit);color:var(--muted)}
+.ctl-src .warnt{color:var(--warn)}
+/* 상태 한 줄: 큰 원 「순조 · 주의 · 위험」 알약 → 결과 · 상태 상자(v7 .res.s-*): 연한 상태 면 + 1px 상태 선 + 앞 점 붙은 작은 알약(글자 그대로) */
+.ctl-st.bband.bband{background:var(--card);box-shadow:inset 0 0 0 1px var(--hair,var(--line))}
+.ctl-st.bband.t-g{background:var(--ok-bg);box-shadow:inset 0 0 0 1px var(--ok-line)}
+.ctl-st.bband.t-a{background:var(--warn-bg);box-shadow:inset 0 0 0 1px var(--warn-line)}
+.ctl-st.bband.t-r{background:var(--hot-bg);box-shadow:inset 0 0 0 1px var(--hot-line)}
+.ctl-st.bband .ctl-pill.ctl-pill{display:inline-flex;align-items:center;gap:7px;align-self:start;padding:5px 12px 5px 10px;font:700 15px/1.2 var(--font-ui,inherit);border-radius:999px;background:var(--card);color:var(--ink);box-shadow:inset 0 0 0 1px var(--hair,var(--line))}
+.ctl-st.bband .ctl-pill::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.ctl-st.bband.t-g .ctl-pill{color:var(--ok)}.ctl-st.bband.t-g .ctl-pill::before{background:var(--ok-line)}
+.ctl-st.bband.t-a .ctl-pill{color:var(--warn)}.ctl-st.bband.t-a .ctl-pill::before{background:var(--warn-line)}
+.ctl-st.bband.t-r .ctl-pill{color:var(--hot)}.ctl-st.bband.t-r .ctl-pill::before{background:var(--hot-line)}
+body.ctltv .ctl-st.bband .ctl-pill.ctl-pill{font-size:22px;padding:6px 16px 6px 14px}
+/* 숫자 칸 9개: 숫자 색 9가지(종류 색) → 숫자는 글자색, 종류는 오른쪽 위 점만(이미 있음). 위험 · 주의 · 끝남 표시는 그대로 */
+.ctl-ov .ctl-kpi.ctl-kpi b{color:var(--ink);font-weight:600}
+.ctl-ov .ctl-kpi.r b{color:var(--hot)}.ctl-ov .ctl-kpi.a b{color:var(--warn)}.ctl-ov .ctl-kpi.ok b{color:var(--ok)}
+/* 손볼 곳 · 시설 · 이슈 줄: 왼쪽 5px 띠 → 앞 점 + 연한 상태 면(v2 4장 · 전수표 6-2) */
+.ctl-is.ctl-is,.ctl-li.ctl-li{position:relative;box-shadow:none;padding-left:26px}
+.ctl-is.ctl-is::before,.ctl-li.ctl-li::before{content:"";position:absolute;left:11px;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;background:var(--muted)}
+.ctl-is.t2.t2,.ctl-li.t2.t2{background:var(--hot-bg);border-color:color-mix(in srgb,var(--hot-line) 45%,var(--hair,var(--line)))}.ctl-is.t2::before,.ctl-li.t2::before{background:var(--hot-line)}
+.ctl-is.t1.t1,.ctl-li.t1.t1{background:var(--warn-bg);border-color:color-mix(in srgb,var(--warn-line) 45%,var(--hair,var(--line)))}.ctl-is.t1::before,.ctl-li.t1::before{background:var(--warn-line)}
+.ctl-is.t1 b,.ctl-is.t1 em{color:var(--warn)}
+/* S4 처리 대기 맨 위 「지금 할 일 ▶」: 검정 꽉 찬 띠 → 띠 한 줄 모양(흰 면 + 얇은 선 + 앞 점), 다른 화면의 강조 방식과 같게. 단순 화면(.fsnow)은 그대로 */
+.nowl:not(.fsnow){position:relative;background:var(--card);color:var(--ink);border:1px solid var(--hair,var(--line));box-shadow:var(--shadow-1,none);padding-left:30px}
+.nowl:not(.fsnow)::before{content:"";position:absolute;left:13px;top:50%;width:8px;height:8px;margin-top:-4px;border-radius:50%;background:var(--brand)}
+.nowl:not(.fsnow) .nowl-w{opacity:1;color:var(--muted)}
+/* S4 「부서별 업무 현황」 표: 기준 시각 · 표 머리 v7(12px 굵게 · 흐린 글자 · 옅은 면) · 0은 흐리게(긴급 · 기한 초과가 있으면 빨강) */
+.mgrt h2 .asof{margin-left:8px;font:500 var(--t-cap,12px)/1.4 var(--font-ui,inherit);color:var(--muted)}
+.mgrt th{font-size:var(--t-cap,12px);font-weight:600;color:var(--muted);background:var(--soft)}
+.mgrt td.num{font-family:var(--font-num,inherit);font-variant-numeric:tabular-nums}
+.mgrt td.num.z{color:var(--muted)}.mgrt td.num.hot{color:var(--hot);font-weight:700}
+/* ===== 2026-12-19 디자인 교정 B ①(Ops 11기 지시 — docs/디자인교정-전수표.md 4-3 세션 B · 6장 v7 부품): 보관함 · 통계 · 인수인계 기록 · 돌아가기 줄 · 공유 DB 연결 안내
+   모양만 — 칸 · 단추 · 순서 · 문구 · 권한 · 주소 그대로. 값은 토큰만(web/tokens.css). 왼쪽 굵은 띠 대신 앞 점 + 연한 면(v2 4장 · 6-2) */
+/* C5 돌아가기 줄: 굵은 테두리 단추 → 보조 단추(흰 면 + 얇은 선 하나, v7 "보조 = 흰 + 선"), 제목은 페이지 제목 크기 */
+.backbar .home.home{height:auto;min-height:44px;padding:0 14px 0 10px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);font-weight:600;font-size:15px;box-shadow:none}
+.backbar .home.home:hover{background:var(--fill)}
+.backbar .home.home svg{opacity:.8}
+.backbar h1{font-size:var(--t-page,24px);font-weight:700;letter-spacing:-.02em}
+/* S7 통계 「현장 지금」: 숫자 칸이 좁아 124가 "12 / 4"로 쪼개지던 것 → 숫자는 한 줄, 칸은 최소 3자리 폭(세 자리까지는 줄마다 같은 자리) */
+.dline.dline{grid-template-columns:max-content minmax(0,1fr) auto}
+.dline.dline b{min-width:3ch;white-space:nowrap}
+/* C8 상자 안 상자(통계 「현장 지금」): 카드 안 줄마다 테두리 상자 → 한 겹 목록(얇은 구분선) · 앞 점 그대로 */
+.dlines{gap:0}
+.dlines .dline.dline{border:0;border-radius:var(--r-ctl,10px);box-shadow:none;background:none}
+.dlines .dline.dline+.dline::after{content:"";position:absolute;left:26px;right:0;top:0;border-top:1px solid var(--hair,var(--line))}
+.dlines .dline.dline:hover{background:var(--fill)}
+/* S5 인수인계 기록 · 통계 「근무 인원」: 부서 색 꽉 찬 타일 → 부서 색 점 + 부서 이름(글자는 부서 글자 색 · 대비 4.5 — .dc-t-*와 같은 값) */
+:root[data-theme] .dutyr .dc.dc{display:inline-flex;align-items:center;gap:6px;min-width:0;padding:0;background:none;color:var(--ink);font:600 15px/1.2 var(--font-ui,inherit);letter-spacing:0}
+:root[data-theme] .dutyr .dc.dc::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--dcc,var(--muted))}
+:root[data-theme] .dutyr .dc.dc svg{display:none}
+.dutyr .dc-FO{--dcc:light-dark(#00727A,#5CC8C2)}.dutyr .dc-HK{--dcc:light-dark(#7A4FB5,#B89AF0)}.dutyr .dc-FM{--dcc:light-dark(#C46A12,#F2A65A)}.dutyr .dc-MG{--dcc:light-dark(#4D5B69,#A8B5C2)}.dutyr .dc-MN{--dcc:light-dark(#2F4C8F,#9DB5EE)}
+.dutyr>b{font-family:var(--font-num,inherit);font-variant-numeric:tabular-nums;font-weight:600}
+.dutyr{border-bottom-color:var(--hair,var(--line))}
+/* S17 공유 DB 연결 안내(claude.ai 안에서만): 진한 2px 금색 테두리 큰 상자 → 결과 · 상태 상자(연한 경고 면 + 1px 경고 선, v7 .res.s-warn 모양) */
+.conn.local.local{border:1px solid var(--warn-line);border-radius:var(--r-card,14px);background:var(--warn-bg)}
+.conn.wait.wait{border:1px solid var(--hair,var(--line));border-radius:var(--r-card,14px)}

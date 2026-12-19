@@ -29,7 +29,7 @@ async function visibleControls(page) {
   return page.evaluate(() => [...document.querySelectorAll('button, a, [role=tab], select, input')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.top < innerHeight && getComputedStyle(e).visibility !== 'hidden'; }).map(e => (e.id ? '#' + e.id + ' ' : '') + (e.dataset.tab ? '[tab=' + e.dataset.tab + '] ' : '') + (e.textContent || e.placeholder || e.value || '').trim().replace(/\s+/g, ' ').slice(0, 28)));
 }
 async function go(page, tab) {   // 사람처럼: 메뉴 → 항목 (두 번 누름)
-  if (!(await page.locator('#side.open, .side.open, aside.open').count())) { const m = page.locator('#menuBtn'); if (await m.isVisible()) { await m.click(); await page.waitForTimeout(450); } }
+  if (!(await page.locator('#side.open, .side.open, aside.open').count())) { const m = page.locator('#menuBtn, #rail .rmenu').filter({ visible: true }).first(); if (await m.count()) { await m.click(); await page.waitForTimeout(450); }   /* 2026-12-19 결정 367: PC(1100px 이상)는 왼쪽 메뉴 줄 [전체 메뉴] = 같은 서랍 */ }
   const t = page.locator('[data-tab="' + tab + '"]').filter({ visible: true }).first();
   if (!(await t.count())) {   // 2026-12-18 결정 311: 설정은 메뉴가 아니라 「내 계정 → 설정」 단추(.wgo)로 — 접힌 계정 묶음 안이라 보이지 않을 수 있어 바로 누름
     if (tab !== 'settings') return false;

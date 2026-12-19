@@ -46,7 +46,7 @@ async function tab(ctx, { time, me, staff = true, ask = true, role = 'fo' }) {
   p.__log = log; return p;
 }
 const start = async p => { const x = p.locator('#dlg [data-duty="start"]').first(); if (await x.count()) { await x.click(); await p.waitForTimeout(800); return true; } return false; };
-const menuEnd = async p => { if (!(await p.locator('#sideDuty [data-duty="end"]').isVisible().catch(() => false))) { await p.click('#menuBtn'); await p.waitForTimeout(450); } await p.locator('#sideDuty [data-duty="end"]').click(); await p.waitForTimeout(500); };
+const menuEnd = async p => { if (!(await p.locator('#sideDuty [data-duty="end"]').isVisible().catch(() => false))) { await p.click('#menuBtn:visible, #rail .rmenu:visible'); await p.waitForTimeout(450); } await p.locator('#sideDuty [data-duty="end"]').click(); await p.waitForTimeout(500); };
 const closeDlg = p => p.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });
 const seedCtx = async (b, mobile) => { const r = await open(b, { role: 'fo', time: `${D}T03:00:00+09:00`, mobile }); await r.page.waitForTimeout(300); await r.page.close(); return r.ctx; };
 // 카드에 보이는 방을 모두 누른다(다른 동 줄이 있으면 그 동으로 가서 이어서). 누른 횟수를 돌려준다

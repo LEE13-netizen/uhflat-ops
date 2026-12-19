@@ -25,7 +25,7 @@ const view = page => page.evaluate(() => {
   const v = document.getElementById('fsView');
   const vis = e => { if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
   const T = e => e ? e.innerText.replace(/\s+/g, ' ').trim() : '';
-  return { fs: document.body.classList.contains('fsimple'), has: !!v, menu: vis(document.getElementById('menuBtn')),
+  return { fs: document.body.classList.contains('fsimple'), has: !!v, menu: vis(document.getElementById('menuBtn')) || (!!document.getElementById('rail') && vis(document.getElementById('rail')))   /* 2026-12-19 결정 367: PC는 왼쪽 메뉴 줄이 메뉴 */,
     rows: v ? [...v.querySelectorAll('.fsrow')].map(r => ({ id: r.dataset.fsrow, cls: r.className, t: T(r), go: T(r.querySelector('.fsgo')), nGo: r.querySelectorAll('.fsgo').length, subs: [...r.querySelectorAll('.fsa .fs2')].map(T), h: Math.round(r.getBoundingClientRect().height),
       bh: [...r.querySelectorAll('button')].map(x => Math.round(x.getBoundingClientRect().height)) })) : [],
     sum: T(v && v.querySelector('.fssum')), news: T(v && v.querySelector('.fsnews')), fold: T(v && v.querySelector('.fsfold summary')), minis: v ? [...v.querySelectorAll('.fsm')].map(e => e.textContent.replace(/\s+/g, ' ').trim()) : [],   // 접힌 칸이라 textContent로 읽는다

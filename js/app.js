@@ -218,7 +218,7 @@
 
   // 2026-12-19 결정 367 = 가(시안 v7 남색 판) ②-c: PC 왼쪽 메뉴 줄 — 메인 3개(커맨드 센터 · 운영판 · 보관함)는 늘 보이고, 지금 묶음의 다른 메뉴만 그 아래 작게.
   //   그 밖(부서 바꾸기 · 정산 4화면 · 준비 중 · 접속 중인 사람 · 이 기기 설정)은 [전체 메뉴] = 지금 메뉴 서랍 그대로(기능 · 주소 빠짐 0, 같은 data-tab 단추).
-  //   연결 점 · 시계 · 버전은 머리줄 것을 그대로 비춤(머리줄에서는 PC에 한해 숨김, CSS body.hasrail). 단순 화면 · 잠금 · 로그인 전에는 그리지 않음
+  //   연결 점 · 시계는 머리줄 것을 그대로 비춤(머리줄에서는 PC에 한해 숨김, CSS body.hasrail). 버전 단추는 머리줄 그대로(ui-ver). 단순 화면 · 잠금 · 로그인 전에는 그리지 않음
   const RAIL_ICO = {
     "운영판": '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 10h17M10 10v10M15 4v6"/></svg>',
     "보관함": '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="17" height="5" rx="1.5"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/></svg>',
@@ -240,7 +240,6 @@
       const sub = sel && G.tabs.length > 1 ? `<div class="rsub" role="group" aria-label="${esc(G.g)}">${G.tabs.slice(1).map(t => `<button type="button" class="rit rs" data-tab="${t.id}" aria-current="${t.id === curTab ? "page" : "false"}">${esc(t.id === "work" && !badge(t.id) ? t.name + " 없음" : t.name)}${nb(badge(t.id))}</button>`).join("")}</div>` : "";
       return `<button type="button" class="rit rm" data-tab="${main.id}" aria-current="${sel ? "true" : "false"}">${ico(G.g)}<span>${esc(G.g)}</span>${sel ? "" : nb(n)}</button>${sub}`;
     }).join("");
-    const site = OPS.CTX && OPS.CTX.propertyName || (window.OPS_CONFIG && window.OPS_CONFIG.branch) || "";
     const A = OPS.Auth, me = OPS.DEPTS.find(d => d.id === st.role) || {};
     const who = A ? (A.kind === "personal" ? A.name : (A.label || "부서") + " 공용") : (me.name || "");
     const sub2 = A ? (A.owner ? "SYSTEM OWNER" : (A.deptName || me.name || "") + (A.head || A.role === "dept_admin" ? " · 부서장" : A.lead ? " · 책임자" : "")) : "";
@@ -250,8 +249,7 @@
       <span class="rsp"></span>
       <div class="rst" id="railSt" role="status"><i></i><span></span></div>
       <div class="rck"><b id="railT">--:--</b><small id="railD"></small></div>
-      <div class="rme"><span class="av" aria-hidden="true">${esc(String(who).slice(0, 1))}</span><span>${esc(who)}${sub2 ? `<small>${esc(sub2)}</small>` : ""}</span></div>
-      <button type="button" class="rver" data-ver="1" data-noi18n>${esc(OPS.VERSION || "")}${site ? " · " + esc(site) : ""}</button>`;
+      <div class="rme"><span class="av" aria-hidden="true">${esc(String(who).slice(0, 1))}</span><span>${esc(who)}${sub2 ? `<small>${esc(sub2)}</small>` : ""}</span></div>`;
     railTick();
   }
   function railTick() {

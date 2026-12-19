@@ -15,7 +15,7 @@ const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? '
   const open = async (role, time) => { if (p) await p.close(); p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept()); await p.clock.install({ time: new Date(`${D}T${time}:00+09:00`) });
     await p.goto('http://127.0.0.1:8765/local.html#' + role); await p.waitForTimeout(600);
     const k = p.locator('#lock button:visible', { hasText: { mg: '관리자', hk: '키핑', fo: '프론트' }[role] }).first(); if (await k.count()) await k.click(); await p.waitForTimeout(500); };
-  const go = async tab => { await p.click('#menuBtn'); await p.waitForTimeout(400); await p.locator(`[data-tab="${tab}"]`).filter({ visible: true }).first().click(); await p.waitForTimeout(500); };
+  const go = async tab => { await p.click('#menuBtn:visible, #rail .rmenu:visible'); await p.waitForTimeout(400); await p.locator(`[data-tab="${tab}"]`).filter({ visible: true }).first().click(); await p.waitForTimeout(500); };
   // 1) 담당별 진행
   await open('mg', '10:30'); await go('svc');
   const card = await p.locator('.asgc').count(), people = await p.locator('.asgp').allInnerTexts();

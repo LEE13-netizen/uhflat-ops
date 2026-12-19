@@ -13,7 +13,7 @@ const R = []; const rec = (id, ok, note) => { R.push({ id, ok }); console.log(`[
     await p.clock.install({ time: new Date(`${D}T${time || '09:00'}:00+09:00`) }); await p.goto('http://127.0.0.1:8765/local.html#' + role); await p.waitForTimeout(500);
     const nm = { fo: '프론트', hk: '키핑', fm: '시설' }[role]; const k = p.locator('#lock button:visible', { hasText: nm }).first(); if (await k.count()) await k.click(); await p.waitForTimeout(600); };
   const room = async id => {   // 객실 칸은 현황판에 있다(키핑·시설은 첫 화면이 다르므로 현황판으로 먼저)
-    if (!(await p.locator(`.rt[data-room="${id}"]`).filter({ visible: true }).count())) { await p.click('#menuBtn'); await p.waitForTimeout(350); await p.locator('[data-tab="board"]').filter({ visible: true }).first().click(); await p.waitForTimeout(500); }
+    if (!(await p.locator(`.rt[data-room="${id}"]`).filter({ visible: true }).count())) { await p.click('#menuBtn:visible, #rail .rmenu:visible'); await p.waitForTimeout(350); await p.locator('[data-tab="board"]').filter({ visible: true }).first().click(); await p.waitForTimeout(500); }
     // 2026-12-03 부서 화면은 한 동만 보인다 → 그 객실의 동 단추를 먼저 누른다(직원이 하는 그대로)
     await p.evaluate(b => { const e = document.querySelector(`[data-rb="${b}"]`); if (e && e.getAttribute('aria-pressed') !== 'true') e.click(); }, id.split('-')[0]); await p.waitForTimeout(300);
     await p.locator(`.rt[data-room="${id}"]`).first().click(); await p.waitForTimeout(400); };
@@ -40,7 +40,7 @@ const R = []; const rec = (id, ok, note) => { R.push({ id, ok }); console.log(`[
   rec('인스펙이 끝나도 VIP는 입실 가능 아님(공실 칸 점 = 아직)', !!tile && /VIP/.test(tile.t) && tile.dot === 'no' && !/입실 가능/.test(tile.say), `현황판 칸 "${tile && tile.t.slice(0, 50)}" 점 ${tile && tile.dot}`);
   const hbar = (await p.locator('#openbar').innerText()).replace(/\s+/g, ' ');
   rec('키핑 미마감에 VIP 인스펙 대기', /VIP 인스펙 대기 2/.test(hbar), hbar.slice(0, 90));
-  await p.click('#menuBtn'); await p.waitForTimeout(350); await p.locator('[data-tab="svc"]').filter({ visible: true }).first().click(); await p.waitForTimeout(500);
+  await p.click('#menuBtn:visible, #rail .rmenu:visible'); await p.waitForTimeout(350); await p.locator('[data-tab="svc"]').filter({ visible: true }).first().click(); await p.waitForTimeout(500);
   const sec = (await p.locator('.vipsec').innerText()).replace(/\s+/g, ' ');
   rec('VIP 인스펙 칸', /VIP 인스펙 남음 2 \/ 2/.test(sec) && (sec.match(/VIP 인스펙 완료/g) || []).length >= 2, sec.slice(0, 160));
   await p.screenshot({ path: S + '/shots/vip-hk.png' });
@@ -55,7 +55,7 @@ const R = []; const rec = (id, ok, note) => { R.push({ id, ok }); console.log(`[
   rec('VIP 인스펙 완료 → 입실 가능(공실 칸 점 = 초록)', d2.vipOk && !!tile2 && tile2.dot === 'ok' && /입실 가능/.test(tile2.say), `칸 "${tile2 && tile2.t.slice(0, 50)}" 점 ${tile2 && tile2.dot} · 기록 ${d2.log[0].act}`);
   await open('fo', '11:25');
   const fbar2 = (await p.locator('#openbar').innerText().catch(() => '')).replace(/\s+/g, ' ');
-  await p.click('#menuBtn'); await p.waitForTimeout(350); await p.locator('[data-tab="svc"]').filter({ visible: true }).first().click(); await p.waitForTimeout(500);
+  await p.click('#menuBtn:visible, #rail .rmenu:visible'); await p.waitForTimeout(350); await p.locator('[data-tab="svc"]').filter({ visible: true }).first().click(); await p.waitForTimeout(500);
   const foRow = (await p.locator(`#sv-out .srow, #ctCard tbody[data-ctroom="${turn}"]`, { hasText: turn.split('-')[1] }).first().innerText()).replace(/\s+/g, ' ');
   rec('프론트에 입실 가능 알림', /입실 가능 확인/.test(foRow) && /VIP 준비 안 됨 1/.test(fbar2), `줄 "${foRow.slice(0, 70)}" · 알림 "${fbar2.slice(0, 50)}"`);
   // 5) 내일 미리 지정 가능, 내일 인스펙은 막힘
@@ -63,7 +63,7 @@ const R = []; const rec = (id, ok, note) => { R.push({ id, ok }); console.log(`[
   // 12/3 당일 입실 객실(합성 예약 패턴에는 퇴·입이 없을 수 있어 입실 → 아무 본관 객실 순으로)
   const R3 = seed.roomDays['2026-12-03'].rooms, k3 = Object.keys(R3).filter(k => k.startsWith('main') && k !== turn).sort();   // 앞에서 VIP로 지정한 방은 뺀다
   const tmr = k3.find(k => R3[k].stay === '퇴실·입실') || k3.find(k => /입실/.test(R3[k].stay || '')) || k3[0];
-  await p.click('#menuBtn'); await p.waitForTimeout(350); await p.locator('[data-tab="board"]').filter({ visible: true }).first().click(); await p.waitForTimeout(400);
+  await p.click('#menuBtn:visible, #rail .rmenu:visible'); await p.waitForTimeout(350); await p.locator('[data-tab="board"]').filter({ visible: true }).first().click(); await p.waitForTimeout(400);
   await room(tmr); await tap('#dlg [data-svc="vipset"]');
   const t1 = await doc(tmr, '2026-12-03'); const vb = p.locator('#dlg [data-svc="vipok"]'); let blocked = true;
   if (await vb.count()) { await tap('#dlg [data-svc="vipok"]'); blocked = !((await doc(tmr, '2026-12-03')) || {}).vipOk; }

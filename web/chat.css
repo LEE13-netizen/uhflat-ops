@@ -311,7 +311,8 @@ body.fsimple .chatfab.cc{width:auto;min-width:56px;padding:0 18px 0 14px;border-
 .cckpi .kp .kn,.cckpi .chst span{white-space:nowrap;color:var(--ink)}
 .cckpi .kp b,.cckpi .chst b{font:300 24px/1 var(--font-num);font-variant-numeric:tabular-nums;letter-spacing:-.02em;color:var(--ink)}
 .cckpi .kp b small{font-size:13px;color:var(--muted)}
-.cckpi .kb{flex:1;min-width:24px;height:5px;border-radius:3px;background:var(--soft);overflow:hidden}
+.cckpi .kp{flex-wrap:wrap;row-gap:4px}.cckpi .kp .kn,.cckpi .kp b{flex:none}   /* 2026-12-19 메뉴 줄로 좁아진 노트북 폭: 칸이 좁으면 막대만 아랫줄로(글자 겹침 0) */
+.cckpi .kb{flex:1 1 40px;min-width:24px;height:5px;border-radius:3px;background:var(--soft);overflow:hidden}
 .cckpi .kb u{display:block;height:100%;background:var(--accent);text-decoration:none}
 .cckpi .kp em{display:none}
 .cckpi .kp.late{border-color:var(--hot-line)}.cckpi .kp.late .kb u{background:var(--hot-line)}

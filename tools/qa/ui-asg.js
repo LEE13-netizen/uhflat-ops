@@ -13,7 +13,7 @@ const R = []; const rec = (id, ok, note) => { R.push({ id, ok, note }); console.
   const errs = []; let p;
   const open = async (role) => { if (p) await p.close(); p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept('새담당')); await p.clock.install({ time: new Date('2026-12-02T09:00:00+09:00') });
     await p.goto('http://127.0.0.1:8765/local.html#' + role); await p.waitForTimeout(500); const nm = { hk: '키핑', fo: '프론트' }[role]; const k = p.locator('#lock button:visible', { hasText: nm }).first(); if (await k.count()) await k.click(); await p.waitForTimeout(400); };
-  const go = async tab => { await p.click('#menuBtn'); await p.waitForTimeout(400); await p.locator(`[data-tab="${tab}"]`).filter({ visible: true }).first().click(); await p.waitForTimeout(500); };
+  const go = async tab => { await p.click('#menuBtn:visible, #rail .rmenu:visible'); await p.waitForTimeout(400); await p.locator(`[data-tab="${tab}"]`).filter({ visible: true }).first().click(); await p.waitForTimeout(500); };
   const want = n => ids.filter(id => (day.assign[id] || '').includes(n)).length;
   await open('hk'); await go('svc');
   const hasSel = await p.locator('#hkMeSel').count();

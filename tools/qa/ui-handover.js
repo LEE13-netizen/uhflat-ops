@@ -34,7 +34,7 @@ async function tab(ctx, { time, me, staff = true, ask = true, role = 'fo' }) {
   p.__log = log; return p;
 }
 const start = async p => { const x = p.locator('#dlg [data-duty="start"]').first(); if (await x.count()) { await x.click(); await p.waitForTimeout(800); return true; } return false; };
-const menuEnd = async p => { if (!(await p.locator('#sideDuty [data-duty="end"]').isVisible().catch(() => false))) { await p.click('#menuBtn'); await p.waitForTimeout(450); } await p.locator('#sideDuty [data-duty="end"]').click(); await p.waitForTimeout(500); };
+const menuEnd = async p => { if (!(await p.locator('#sideDuty [data-duty="end"]').isVisible().catch(() => false))) { await p.click('#menuBtn:visible, #rail .rmenu:visible'); await p.waitForTimeout(450); } await p.locator('#sideDuty [data-duty="end"]').click(); await p.waitForTimeout(500); };
 const closeDlg = p => p.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });
 const OLD = /교대 전달|넘어온 것|인수 확인|근무 마감|교대·인수인계|마감하기/;
 (async () => {

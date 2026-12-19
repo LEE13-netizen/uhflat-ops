@@ -20,7 +20,7 @@ async function as(role, time, mobile) {
   cur = p; taps = 0; return p;
 }
 const tap = async (loc, o) => { taps++; await loc.evaluate(e => e.scrollIntoView({ block: 'center' })).catch(() => {}); await loc.click(Object.assign({ timeout: 5000 }, o || {})); await cur.waitForTimeout(250); };
-const menu = async tab => { await tap(cur.locator('#menuBtn')); await cur.waitForTimeout(350); const t = cur.locator(`[data-tab="${tab}"]`).filter({ visible: true }).first(); await tap(t); };
+const menu = async tab => { await tap(cur.locator('#menuBtn:visible, #rail .rmenu:visible')); await cur.waitForTimeout(350); const t = cur.locator(`[data-tab="${tab}"]`).filter({ visible: true }).first(); await tap(t); };
 const svcDoc = id => cur.evaluate(k => { const m = JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}'); return m[k] || null; }, '2026-12-02__' + id);
 const col = c => cur.evaluate(k => JSON.parse(localStorage.getItem('opsFrame:v1:' + k) || '{}'), c);
 const dlgText = () => cur.evaluate(() => (document.getElementById('dlg').innerText || '').replace(/\n+/g, ' | '));

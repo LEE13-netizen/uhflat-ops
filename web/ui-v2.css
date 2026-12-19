@@ -146,7 +146,7 @@ span.stepn{display:inline-flex;align-items:center;justify-content:center;width:2
 .barsum .btn{transition:none}
 
 /* 2026-12-19 결정 367 = 가 ②-c: PC 왼쪽 메뉴 줄(#rail, js/app.js paintRail). 1100px 이상 · 로그인 뒤 · 단순 화면 밖에서만.
-   머리줄의 로고 · [메뉴] · 시계 · 연결 점 · 버전은 PC에서 메뉴 줄로 옮겨 보이므로 숨긴다(단추 · 기능은 그대로 — 휴대폰은 지금 그대로) */
+   머리줄의 로고 · [메뉴] · 시계 · 연결 점은 PC에서 메뉴 줄로 옮겨 보이므로 숨긴다(단추 · 기능은 그대로 — 휴대폰은 지금 그대로) */
 .rail{display:none}
 @media(min-width:1100px){
   body.hasrail{padding-left:200px}
@@ -156,7 +156,7 @@ span.stepn{display:inline-flex;align-items:center;justify-content:center;width:2
   .rail .rlg small{display:block;margin-top:6px;font:600 10.5px/1 var(--font-num,inherit);letter-spacing:.22em;color:var(--rail-mut)}
   .rail .rit{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border:0;border-radius:var(--r-ctl);background:none;color:var(--rail-mut);font:600 15px/1.2 var(--font-ui,inherit);text-align:left;cursor:pointer}
   .rail .rit:hover{color:var(--rail-ink);background:var(--rail-on)}
-  .rail .rit:focus-visible,.rail .rlg:focus-visible,.rail .rver:focus-visible{outline:2px solid var(--rail-bar);outline-offset:-2px}
+  .rail .rit:focus-visible,.rail .rlg:focus-visible{outline:2px solid var(--rail-bar);outline-offset:-2px}
   .rail .rm[aria-current=true]{color:var(--rail-ink);background:var(--rail-on);box-shadow:inset 3px 0 0 var(--rail-bar)}
   .rail .rsub{display:grid;gap:0;margin:2px 0 6px 20px;padding-left:10px;border-left:1px solid rgb(255 255 255/.14)}
   .rail .rs{min-height:40px;font-size:14px;font-weight:500}
@@ -173,9 +173,23 @@ span.stepn{display:inline-flex;align-items:center;justify-content:center;width:2
   .rail .rme{display:flex;align-items:center;gap:10px;min-height:44px;padding:10px 10px 0;border-top:1px solid rgb(255 255 255/.10);font-size:13.5px;color:var(--rail-ink);overflow-wrap:anywhere}
   .rail .rme .av{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--rail-on);font-weight:700}
   .rail .rme small{display:block;color:var(--rail-mut);font-size:12px}
-  .rail .rver{margin-top:6px;min-height:32px;padding:0 10px;border:0;background:none;color:var(--rail-mut);font-size:12px;text-align:left;cursor:pointer;border-radius:var(--r-ctl)}
-  body.hasrail .top .mark,body.hasrail #menuBtn,body.hasrail .top .clock,body.hasrail #connDot,body.hasrail #verBtn,body.hasrail #verLbl,body.hasrail .backbar.ccback .home{display:none!important}
+  body.hasrail .top .mark,body.hasrail #menuBtn,body.hasrail .top .clock,body.hasrail #connDot{display:none!important}
   body.hasrail.ctltv,body.hasrail.cc-full{padding-left:0}
   body.ctltv .rail,body.cc-full .rail{display:none!important}
+  body.drawer .rail{visibility:hidden}   /* 서랍(전체 메뉴)이 열리면 그 아래에 깔리므로 숨김 — 같은 단추가 두 겹으로 잡히지 않게 */
+}
+/* 1100~1439px(노트북): 아이콘 줄 76px — 표 · 배치도 폭을 지킨다(청소 표 한 줄 높이 등). 하위 메뉴는 [전체 메뉴](서랍) · 화면 안 보기 전환으로 그대로 */
+@media(min-width:1100px) and (max-width:1439px){
+  body.hasrail{padding-left:76px}
+  body.hasrail .rail:not([hidden]){width:76px;padding:14px 6px 10px;align-items:stretch}
+  .rail .rlg{margin:0 0 10px;padding:4px 0;text-align:center}.rail .rlg b{font-size:17px}.rail .rlg small{display:none}
+  .rail .rit{position:relative;flex-direction:column;justify-content:center;gap:4px;min-height:58px;padding:6px 2px;font-size:11px;text-align:center;line-height:1.15;word-break:keep-all}
+  .rail .rm[aria-current=true]{box-shadow:inset 3px 0 0 var(--rail-bar)}
+  .rail .rsub{display:none}
+  .rail .tbadge{position:absolute;top:4px;right:6px;margin:0;min-width:18px;padding:0 5px;font-size:11px;line-height:16px}
+  .rail .rmenu{padding-top:8px}
+  .rail .rst{justify-content:center;padding:0}.rail .rst span{display:none}
+  .rail .rck{padding:8px 0;text-align:center}.rail .rck b{font-size:17px;font-weight:500}.rail .rck small{display:none}
+  .rail .rme{justify-content:center;padding:8px 0 0}.rail .rme>span:not(.av){display:none}
 }
 @media print{.rail{display:none!important}body.hasrail{padding-left:0}}

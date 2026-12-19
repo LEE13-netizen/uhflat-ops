@@ -243,16 +243,16 @@ body.fsimple .chatfab.cc{width:auto;min-width:56px;padding:0 18px 0 14px;border-
 .openbar .obx .dutybar .btn{flex:none;min-height:36px}
 .openbar .obx .dutybar .lnk{flex:none;font-size:12.5px}
 @media(min-width:601px){
-  .openbar.ccline{flex-wrap:nowrap;gap:0;padding:4px 10px;min-height:52px}
-  .openbar.ccline .obr{flex:1 1 160px;min-width:160px;width:auto;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-right:10px}
-  .openbar.ccline .obr::-webkit-scrollbar{display:none}
-  .openbar.ccline .obr .ob{flex:none;white-space:nowrap}
-  .openbar.ccline .obp{flex:0 1 auto;width:auto;flex-wrap:nowrap;gap:12px;margin:0;padding:0 10px;border-top:0;border-left:1px solid var(--hair)}
-  .openbar.ccline .obr+.obp{border-top:0;margin-top:0;padding-top:0}
-  .openbar.ccline .obpg{flex:0 1 auto;min-width:96px;max-width:220px;min-height:40px;gap:3px}
-  .openbar.ccline .obpg .obl{font-size:0}.openbar.ccline .obpg .obl::before{content:attr(data-s);font-size:12.5px}
-  .openbar.ccline .obx{flex:none;flex-wrap:nowrap;padding-left:10px;border-left:1px solid var(--hair)}
-  .openbar.ccline>.obx:first-child{padding-left:0;border-left:0}
+  .openbar:is(.ccline,.obline){flex-wrap:nowrap;gap:0;padding:4px 10px;min-height:52px}
+  .openbar:is(.ccline,.obline) .obr{flex:1 1 160px;min-width:160px;width:auto;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-right:10px}
+  .openbar:is(.ccline,.obline) .obr::-webkit-scrollbar{display:none}
+  .openbar:is(.ccline,.obline) .obr .ob{flex:none;white-space:nowrap}
+  .openbar:is(.ccline,.obline) .obp{flex:0 1 auto;width:auto;flex-wrap:nowrap;gap:12px;margin:0;padding:0 10px;border-top:0;border-left:1px solid var(--hair)}
+  .openbar:is(.ccline,.obline) .obr+.obp{border-top:0;margin-top:0;padding-top:0}
+  .openbar:is(.ccline,.obline) .obpg{flex:0 1 auto;min-width:96px;max-width:220px;min-height:40px;gap:3px}
+  .openbar:is(.ccline,.obline) .obpg .obl{font-size:0}.openbar:is(.ccline,.obline) .obpg .obl::before{content:attr(data-s);font-size:12.5px}
+  .openbar:is(.ccline,.obline) .obx{flex:none;flex-wrap:nowrap;padding-left:10px;border-left:1px solid var(--hair)}
+  .openbar:is(.ccline,.obline)>.obx:first-child{padding-left:0;border-left:0}
 }
 @media(max-width:600px){.openbar.ccline .obx{flex:1 1 100%;border-top:1px solid var(--hair);padding-top:4px}.openbar .obx .dutybar .btn{min-height:44px}.openbar .obx .dutybar>span{max-width:12em}}
 @media(min-width:601px) and (max-width:1366px){.openbar.ccline .obx .dutybar>span{max-width:11em}}
@@ -363,3 +363,9 @@ body.cc-full{padding-left:0!important}
 body.cc-full .shell.wrap{max-width:none;padding:0 max(14px,1.6vw)}
 body.cc-full main{padding-top:10px}
 @media(max-width:600px){.ccclk{display:none}.ccfullb{margin-left:0}}
+/* #649 C3: 커맨드 센터 밖 PC 띠(obline) — 들어가면 한 줄, 칩이 많아 안 들어가면 진행 막대만 아랫줄로(긴급 칩 · 지남 글이 잘리거나 숨지 않게) */
+@media(min-width:601px){
+  .openbar.obline{flex-wrap:wrap;row-gap:2px}
+  .openbar.obline .obr{flex:1 1 auto;min-width:0}
+  .openbar.obline .obp{flex:0 1 auto;border-left:0}
+}

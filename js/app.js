@@ -2212,8 +2212,21 @@
     const m = ccMode();
     bar.innerHTML = dropMsgHtml() + resvTop() + `<div class="ccseg"><h1 class="cct">${CC_ICO(22)}<span class="cctt">커맨드 센터</span></h1>${OPS.Notices && typeof OPS.Notices.btn === "function" ? OPS.Notices.btn() : ""}<div class="viewsw" role="group" aria-label="커맨드 센터 보기">${ccModes().map(([id, nm]) => `<button type="button" data-ccmode="${id}" aria-pressed="${m === id}">${nm}</button>`).join("")}</div>${ccFullBtn()}</div>` + (gate ? "" : ccKpiHtml()) + (gate ? bGateView() : barSum([ccLineOn() ? "" : dutyBar(), ccLineOn() ? "" : hvBar(), noteBar(), lostBar(), lgOwnerBar()]));
     if (m !== "map" && OPS.Chat && OPS.Chat.attach) OPS.Chat.attach(ch); else if (OPS.Chat && OPS.Chat.detach) OPS.Chat.detach();
-    try { document.dispatchEvent(new Event("ops:cctabs")); } catch (e) {}   // 결정 367: 채팅 탭(오늘 업무 · 알림) 숫자 · 내용 다시
+    try { document.dispatchEvent(new Event("ops:cctabs")); } catch (e) {}
+    requestAnimationFrame(ccFit);   // 결정 367: 채팅 탭(오늘 업무 · 알림) 숫자 · 내용 다시
   }
+  // 2026-12-20 대표 지적("채팅방이 조금 짤리는걸 … 너무 짧아서"): 채팅 칸 높이가 "화면 − 머리줄 − 120px" 고정이라 띠 · 제목 · KPI 아래에서 시작하면 입력 줄이 화면 밖.
+  //   → 칸이 실제로 시작하는 자리를 재서 화면 남은 높이를 다 쓰게(--ccavail). PC 「같이」는 배치도 칸도 같은 높이(넘치면 그 칸 안에서 밀기). 휴대폰은 칸 = 화면 − 붙는 띠(내리면 칸 전체 · 입력 줄이 한 화면)
+  function ccFit() {
+    const w = $("ccWrap"), ch = $("ccChat"); if (!w || !ch || ch.hidden || !document.body.classList.contains("cc-on")) return;
+    const ph = matchMedia("(max-width:600px)").matches;
+    let h;
+    if (ph) { const ob = $("openbar"), hd = document.querySelector("body>header"), st0 = x => x && !x.hidden && /sticky|fixed/.test(getComputedStyle(x).position) ? x.getBoundingClientRect().height : 0; h = innerHeight - st0(hd) - st0(ob) - 16; }
+    else h = innerHeight - (ch.getBoundingClientRect().top + scrollY) - 12;
+    w.style.setProperty("--ccavail", Math.max(ph ? 360 : 420, Math.round(h)) + "px");
+  }
+  addEventListener("resize", () => requestAnimationFrame(ccFit));
+
   // 2026-12-19 결정 367 = 가 ③: [전체 화면 F1] — 커맨드 센터를 한 화면 가득(머리줄 · 메뉴 줄 · 바닥줄 숨김, 채팅 · 배치도 · KPI · 띠는 그대로).
   //   F1은 어느 화면에서든(글 쓰는 중에도) 커맨드 센터 전체 화면으로 · 다시 F1 / Esc / [전체 화면 끝] = 끝. 브라우저 전체 화면(requestFullscreen)은 되는 기기에서만 — 안 되면(아이폰 등) 앱 안 전체 보기만.
   //   같은 커맨드 센터 화면 · 같은 단추를 쓰고 저장 · 권한은 그대로(보이는 자리만)

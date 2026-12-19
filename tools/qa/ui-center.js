@@ -389,6 +389,26 @@ async function boot(b, auth, opt) {
       rec('⑲ KPI 역할별: 키핑 부서장 칸 5개(누르면 그 목록) · 프론트는 그 칸 없음 · 매출 칸 없음 · 오류 0',
         ['인스펙 대기', '배정 안 된 방', '퇴실 · 정비 전', '시간 지난 청소'].every(k => r.hk.includes(k)) && r.hk.filter(k => k === '기한 지남').length <= 1 && ['인스펙 대기'].every(k => r.hk.includes(k)) && r.hkGo === true && !HK.some(k => r.fo.includes(k)) && !r.fo.includes('이번 달 매출') && !r.hk.includes('이번 달 매출') && !r.hkErr.length && !!r.mg && /1,300\s*만원/.test(r.mg.t) && r.mg.go === 'naudit' && !r.mgErr.length,
         JSON.stringify(r)); }
+    { // ⑳ 2026-12-20 대표 지적: 채팅 칸 잘림 · 짧음 · 보낸 사람 — 칸이 화면 남은 높이를 다 씀(입력 줄 처음 화면에 보임 · 글 목록 하한) · 「같이」 배치도 칸도 같은 높이(칸 안에서 밀기) · 내 글에도 보낸 사람 줄
+      const R = {};
+      for (const [w, h, min] of [[1440, 900, 360], [1280, 800, 260]]) {
+        const { ctx, page, log } = await boot(b, { dept: 'FO', uid: 'u-fo1', name: '시험프론트' });
+        await page.setViewportSize({ width: w, height: h });
+        await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
+        await page.evaluate(() => { const c = document.getElementById('conn'); if (c) { c.hidden = true; c.style.display = 'none'; } window.scrollTo(0, 0); dispatchEvent(new Event('resize')); }); await page.waitForTimeout(300);
+        R[w] = await page.evaluate(() => { const f = document.getElementById('chatFeed'), i = document.getElementById('chatIn'), v = document.querySelector('.ccwrap>#view'), fr = f.getBoundingClientRect(), ir = i.getBoundingClientRect();
+          const who = [...f.querySelectorAll('.chmsg')].map(m => { const x = m.querySelector('.who'); return (m.classList.contains('me') ? 'me:' : '') + (x && x.getBoundingClientRect().height > 0 ? 'Y' : 'N'); });
+          return { feedH: Math.round(fr.height), inBot: Math.round(ir.bottom), vh: innerHeight, viewOv: getComputedStyle(v).overflowY, viewMax: getComputedStyle(v).maxHeight, who: who.join(','), meName: (f.querySelector('.chmsg.me .who') || {}).textContent || '' }; });
+        R[w].ok = R[w].feedH >= min && R[w].inBot <= R[w].vh && R[w].viewOv === 'auto' && R[w].viewMax !== 'none' && /me:Y/.test(R[w].who) && !/N/.test(R[w].who) && /프론트/.test(R[w].meName) && /시험프론트/.test(R[w].meName);
+        R[w].err = log.filter(x => /pageerror/.test(x)).slice(0, 2); await ctx.close();
+      }
+      { const { ctx, page } = await boot(b, { dept: 'FO', uid: 'u-fo1', name: '시험프론트' }, { mobile: true });
+        await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
+        await page.evaluate(() => { const c = document.getElementById('conn'); if (c) { c.hidden = true; c.style.display = 'none'; } dispatchEvent(new Event('resize')); }); await page.waitForTimeout(300);
+        R.ph = await page.evaluate(() => { const i = document.getElementById('chatIn').getBoundingClientRect(); return { inBot: Math.round(i.bottom), vh: innerHeight, ov: document.documentElement.scrollWidth - innerWidth }; });
+        R.ph.ok = R.ph.inBot <= R.ph.vh && R.ph.ov <= 0; await ctx.close(); }
+      rec('⑳ 채팅 칸: PC 입력 줄이 처음 화면에 보임 · 글 목록 1440 ≥ 360 · 1280 ≥ 260px · 「같이」 배치도 칸 안에서 밀기 · 내 글에도 [아이콘] 부서 · 이름 / 휴대폰 입력 줄 늘 보임 · 넘침 0 · 오류 0',
+        R[1440].ok && R[1280].ok && R.ph.ok && !R[1440].err.length && !R[1280].err.length, JSON.stringify(R)); }
     { const { ctx, page, log } = await boot(b, { dept: 'FO' }, { mobile: true });
       await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
       const m = await page.evaluate(() => ({ modes: [...document.querySelectorAll('[data-ccmode]')].map(b => b.textContent).join('|'), ov: document.documentElement.scrollWidth - innerWidth, small: [...document.querySelectorAll('[data-ccmode], #chatSend')].filter(e => e.getBoundingClientRect().height < 43.5).length }));

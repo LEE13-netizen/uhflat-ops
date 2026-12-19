@@ -3,6 +3,7 @@
 //   ② 해석 → 기록 만들기: 불출 = OPS.Desk.request(품목 · 할 일 나눔 · 방법) · 하자 = OPS.Core.createTask(onceId chat-글) · 분실물 = OPS.Desk.addLost → chat_link
 //   ③ 이미 연결된 글은 다시 안 만듦 · 공용 계정은 만들지 않음 · 권한 거절은 한국어 이유 그대로
 //   ④ 0074 없음 = on false
+//   ⑤ 이미 한 불출(결정 331 = 가): 기록 만들기 → 바로 완료(글 쓴 사람) → 그다음 연결(완료가 먼저) · 되돌리기 = 그 기록 「취소」
 const fs = require('fs'), path = require('path');
 const ROOT = process.env.S && fs.existsSync(path.join(process.env.S, 'site/js')) ? path.resolve(fs.realpathSync(path.join(process.env.S, 'site/js')), '..') : path.resolve(__dirname, '..', '..');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
@@ -13,7 +14,10 @@ const OPS = globalThis.OPS, D = OPS.ChatData;
 const calls = [], rows = new Map(); let nid = 100, denyDeliv = false, noTable = false;
 OPS.Desk = { ITEMS: [{ id: 'water' }, { id: 'big' }], TASKS: [{ id: 'swap' }],
   async request(input, actor) { calls.push(['request', input, actor]); if (denyDeliv) throw new Error('불출 요청은 프론트만 보낼 수 있습니다'); return { id: 'dl' + (++nid) }; },
+  async done(d, actor) { calls.push(['done', d.id, actor]); return true; },
+  async cancel(d, actor) { calls.push(['cancel', d.id, actor]); return true; },
   async addLost(input, actor) { calls.push(['addLost', input, actor]); return { id: 'lf' + (++nid) }; } };
+OPS.Store = { async get(col, id) { return { id, roomId: 'main-1713' }; } };
 OPS.Core = { async createTask(input, actor) { calls.push(['createTask', input, actor]); return { id: 'tk' + (++nid) }; } };
 OPS.Auth = { kind: 'personal', uid: 'u-me', name: '시험프론트', dept: 'FO', homeB: '' };
 const q = tbl => { const st = { f: [] }; const api = { select() { return api; }, order() { return api; }, limit() { return api; }, lt() { return api; }, gt() { return api; }, gte() { return api; }, is() { return api; },
@@ -52,6 +56,16 @@ OPS.SB = { from: q, async rpc(fn, a) { calls.push([fn, JSON.parse(JSON.stringify
   OPS.Auth = { kind: 'legacy', uid: 'u-pin', dept: 'FO' };
   let err = ''; try { await D.make(999, 'x', { kind: 'deliv', rid: 'main-1713', items: [] }); } catch (e) { err = e.message; }
   rec('③ 공용 계정은 기록을 만들지 않음', /개인 계정/.test(err), err);
+  // ⑤ 이미 한 불출(331)
+  { denyDeliv = false; OPS.Auth = { kind: 'personal', uid: 'u-me', name: '시험프론트', dept: 'FO', homeB: '' }; const i0 = calls.length;
+    const r5 = await D.send('1713 생수 3병 넣어 뒀어요');
+    const seq = calls.slice(i0).map(c => c[0]).filter(x => ['request', 'done', 'chat_link'].includes(x)).join('>');
+    const dn = calls.slice(i0).find(c => c[0] === 'done');
+    rec('⑤ 이미 한 불출: request > done > chat_link · 완료 = 글 쓴 사람 · made.done', seq === 'request>done>chat_link' && dn && dn[2].uid === 'u-me' && r5.made && r5.made.done === true && r5.parse.done === true, seq + ' ' + JSON.stringify(r5.made));
+    const i1 = calls.length; const r6 = await D.send('1713 생수 3병 부탁해요');
+    rec('⑤ 요청 말투는 완료 안 함', r6.made && !r6.made.done && !calls.slice(i1).some(c => c[0] === 'done'), JSON.stringify(r6.made));
+    await D.undoDoneDeliv(r5.id); const cn = calls.filter(c => c[0] === 'cancel').pop();
+    rec('⑤ 되돌리기 = 그 불출 기록 「취소」(글 쓴 사람)', cn && cn[1] === r5.made.id && cn[2].uid === 'u-me', JSON.stringify(cn)); }
   // ④
   noTable = true; let on = null; try { await D.latest(); } catch (e) { on = D.on; }
   rec('④ 0074 없음 = on false', on === false, String(on));

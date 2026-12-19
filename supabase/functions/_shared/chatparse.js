@@ -1,7 +1,7 @@
 /* 업무 채팅 글 해석 — 1차 낱말 규칙(대표 결정 293 = 가 · 294 = 라, 설계 docs/업무채팅-웹푸시-설계메모.md 4-2 · 4-4)
    - 순수 함수(화면 · 서버 함수 · 시험이 같은 파일을 씀). 서버 함수용 사본: supabase/functions/_shared/chatparse.js(같은 글자 — 시험 ui-chatparse가 비교)
    - 결과 모양(업무 채팅 C · chat-ai와 같음, 2026-12-18):
-     { ok:true, src:"rule", kind:"deliv"|"defect"|"lost"|"hand"|"chat"|"none", room:"1713"|"", rid:"main-1713"|"", items:[{id,qty}], item, qty, how, lang, ko:"", en:"", urgent, need? }
+     { ok:true, src:"rule", kind:"deliv"|"defect"|"lost"|"hand"|"chat"|"none", room:"1713"|"", rid:"main-1713"|"", items:[{id,qty}], item, qty, how, lang, ko:"", en:"", urgent, need?, done?(이미 한 불출 — 331) }
      kind chat = 인사 · 짧은 답(대표 지시 2026-12-18 "자유 글 정리" 2) — AI · 「확인 필요」에 보내지 않는다
      kind clean = 청소 요청(대표 결정 326 = 가, 2026-12-18): 호수 + 청소 낱말(재실 · 정비 · 청소 · 수건만 · 청소 안 함 …)
        → { from:"HH:MM"|"", to:"HH:MM"|"", kinds:["정비"|"전체 정비"|"쓰레기 수거"|"수건 교체"|"침구 교체"], only:"towel"|"none"|"", pm:true(1~7시를 오후로 봄) }
@@ -47,6 +47,9 @@
     // 인사 · 짧은 답(대표 지시 2026-12-18 "자유 글 정리" 2): 호수 · 요청 낱말이 없으면 "대화"(kind chat) — AI · 「확인 필요」에 보내지 않음
     chat: ["감사합니다", "감사해요", "고맙습니다", "고마워요", "수고하세요", "수고하셨습니다", "수고 많으셨", "안녕하세요", "네+", "넵+", "넹", "예", "알겠습니다", "알겠어요", "확인(했습니다|했어요)?", "ㅇㅋ", "ㅇㅇ", "오케이", "좋아요", "좋습니다",
            "👍", "🙏", "👌", "ㅎ+", "ㅋ+", "thank you", "thanks", "thx", "ok(ay)?", "noted", "got it", "good (morning|night|job)", "hello", "hi", "bye", "xie ?xie", "谢谢", "好的", "ありがとう"],
+    // 이미 한 불출(결정 331 = 가, 2026-12-19): "남겼어 · 놓고 왔어 · 넣어 둠"처럼 한 일을 쓴 글 = 바로 「완료」 기록(키핑 할 일에 안 올림). 요청 말투("넣어 주세요")는 걸리지 않음
+    doneDeliv: ["남겼", "남겨 ?(놨|뒀|둠|놓았|드렸)", "놓고 ?왔", "놔 ?(뒀|둠|놨|드렸)", "넣어 ?(둠|뒀|놨|놓았|드렸)", "넣었", "(갖|가져)다 ?(놨|뒀|둠|드렸|줬)", "걸어 ?(놨|뒀|둠|드렸)", "걸었",
+                "두고 ?왔", "채워 ?(놨|뒀|둠|드렸)", "채웠", "전달 ?(했|함|완료)", "드렸", "delivered", "dropped (it |them )?off", "left (it |them )?(at|on|in|by)", "put (it |them )?in"],
     request: ["부탁", "주세요", "필요", "해 ?주", "갖다", "가져다", "please", "need", "bring", "can you"],
     // 청소 요청(결정 326): 호수와 함께 있을 때만. kinds = OPS.Svc.REQ_KINDS 이름 그대로
     clean: { full: ["전체 ?재실", "전체 ?정비", "전체 ?청소", "full clean"], stay: ["재실 ?정비", "재실 ?청소", "정비", "청소", "재실", "make ?up", "clean(ing)?(?! ?x)", "housekeeping"],
@@ -146,7 +149,8 @@
     const plain = !rs.length && !items.length && !isDefect && !isLost && !isHand && !any(t, DICT.request);
     if (plain && (xk("chat") || DICT.chat.some(p => new RegExp("^[\\s.!~,·]*" + p + "[\\s.!~,·^]*$", "i").test(t) || new RegExp("(^|\\s)" + p + "($|[\\s.!~,])", "i").test(t) && t.length <= 20) || (t.replace(/\s/g, "").length <= 5 && !/[0-9]/.test(t))))
       return Object.assign(out, { kind: "chat" });
-    if (neg) return out;
+    const doneD = items.length > 0 && !isDefect && any(t, DICT.doneDeliv);   // 이미 한 불출(331) — "드렸어요"는 부정 낱말이기도 해서 먼저 본다
+    if (neg && !doneD) return out;
     // 청소 요청(결정 326): 호수 + 청소 낱말이 있으면 불출보다 먼저(“재실정비 + 쓰레기 수거” · “수건만”이 불출로 가지 않게). 하자 낱말이 있으면 하자
     const C = DICT.clean, only = any(t, C.none) ? "none" : any(t, C.towelOnly) ? "towel" : "";
     if (room && !isDefect && !isLost && (only || any(t, C.full) || any(t, C.stay))) {
@@ -162,8 +166,8 @@
       return Object.assign(out, c, nb);
     }
     if (items.length && !isDefect) {
-      if (!room) return Object.assign(out, { need: "room" });
-      return Object.assign(out, { kind: "deliv", room, rid, items: items.slice(0, 10), item: items[0].id, qty: items[0].qty, how }, nb);
+      if (!room) return Object.assign(out, { need: "room" }, doneD ? { done: true } : {});
+      return Object.assign(out, { kind: "deliv", room, rid, items: items.slice(0, 10), item: items[0].id, qty: items[0].qty, how }, doneD ? { done: true } : {}, nb);
     }
     if (isDefect) return room ? Object.assign(out, { kind: "defect", room, rid }, nb) : Object.assign(out, { need: "room" });
     if (isLost) return room ? Object.assign(out, { kind: "lost", room, rid }, nb) : Object.assign(out, { need: "room" });

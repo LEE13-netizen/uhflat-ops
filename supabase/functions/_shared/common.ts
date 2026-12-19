@@ -52,6 +52,18 @@ export function clientIp(req: Request): string | null {
   const v = h("cf-connecting-ip") || h("x-real-ip") || h("x-forwarded-for").split(",")[0].trim();
   return /^[0-9a-fA-F:.]{3,45}$/.test(v) ? v : null;
 }
+// 기기 종류(2026-12-19 결정 334 · DB 규칙 0086 「로그인 기록」): User-Agent 원문은 남기지 않고 짧은 종류만 — "휴대폰 · iPhone" 꼴.
+//   화면 web/auth.js devOf와 같은 규칙(로그아웃 줄). 모르면 "기타"
+export function deviceOf(ua: string | null): string {
+  const u = String(ua || "");
+  if (/iPad/.test(u) || (/Macintosh/.test(u) && /Mobile/.test(u))) return "태블릿 · iPad";
+  if (/iPhone|iPod/.test(u)) return "휴대폰 · iPhone";
+  if (/Android/.test(u)) return /Mobile/.test(u) ? "휴대폰 · Android" : "태블릿 · Android";
+  if (/Macintosh|Mac OS X/.test(u)) return "PC · Mac";
+  if (/Windows/.test(u)) return "PC · Windows";
+  if (/Linux|CrOS/.test(u)) return "PC · 기타";
+  return "기타";
+}
 export async function ipTag(admin: SupabaseClient, ip: string): Promise<string> {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(await pepper(admin, PEPPER_VERSION)), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode("ip:" + ip)));

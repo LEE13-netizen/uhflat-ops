@@ -7,6 +7,7 @@
 (function (G) {
   const OPS = G.OPS = G.OPS || {};
   const P = {
+    center: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><path d="M12 12 18 6"/><circle cx="12" cy="12" r=".6"/>',   // 커맨드 센터(2026-12-19 대표 지시 "아이콘도 좀 넣어줘 커맨드센터용으로") — 후보 A 관제 레이더. 대표가 B · C를 고르면 이 줄만 바꿈(tools/mock/home-center)
     camera: '<path d="M4 8h3l1.6-2h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>',
     bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
     belloff: '<path d="M6 16v-5a6 6 0 0 1 9.5-4.9M18 11v5l1.5 2H8"/><path d="M10 20.5a2 2 0 0 0 4 0"/><path d="m4 4 16 16"/>',

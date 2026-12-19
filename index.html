@@ -749,7 +749,7 @@ body.locked{overflow:hidden}
     <div class="top">
       <button type="button" class="menubtn" id="menuBtn" aria-controls="side" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>메뉴</span><span class="mbadge" id="menuBadge" hidden></span></button>
       <button type="button" class="whoami" id="whoBtn" aria-label="부서 바꾸기"></button>
-      <div class="mark"><span class="wm" title="UHC · Urban Host Company (임시 글자 워드마크)">UHC</span><span class="wmt">OPERATION<br>SYSTEM</span><small>통합 업무 시스템 · 1인 시험판</small></div>
+      <div class="mark" data-home="1" role="button" tabindex="0" aria-label="홈(커맨드 센터)으로"><span class="wm" title="UHC · Urban Host Company (임시 글자 워드마크)">UHC</span><span class="wmt">OPERATION<br>SYSTEM</span><small>통합 업무 시스템 · 1인 시험판</small></div>
       <button type="button" class="verb" id="verBtn" data-noi18n hidden aria-label="버전"></button>
       <span class="verl" id="verLbl" data-noi18n hidden></span>
       <div class="clock" id="clock" data-noi18n aria-live="off"><b id="clockT">--:--:--</b><span id="clockD"></span></div>
@@ -800,6 +800,7 @@ body.locked{overflow:hidden}
 <footer class="wrap"><p id="foot"></p><p class="copy-m"><span>&copy; 2026 UHC OPERATION SYSTEM</span></p></footer>
 <div class="dropzone" id="dropzone" hidden></div>
 <div class="lock" id="lock" role="dialog" aria-modal="true" aria-label="잠금 화면" hidden></div>
+<button type="button" id="homeFab" class="homefab" data-home="1" hidden></button>
 <dialog id="dlg"><div class="dlg" id="dlgBody"></div></dialog>
 <div id="gate" class="gate"><div class="gbox"><div class="glogo">UHC<small>OPERATION SYSTEM · HOTEL INTEGRATED MANAGEMENT</small></div><div class="gmsg">불러오는 중…</div></div></div>
 <script>window.OPS_APP_SCRIPTS=["js/model.js","js/store.js","web/store-supabase.js","js/core.js","js/seocho-ct.js","js/office-crypto.js","js/rooms.js","js/layout.js","js/stays.js","js/i18n.js","js/desk.js","js/svc.js","js/dash.js","js/naudit.js","js/sales.js","web/roommix.js","web/plan-seocho.js","js/tpl.js","web/csv.js","web/csv-sets.js","web/hk-linen.js","web/linen-ledger.js","web/laundry.js","web/hk-insp.js","js/search.js","js/guest.js","js/settle/sdb.js","settle/db-recon.js","web/audit.js","web/mine.js","web/invoice.js","js/app.js"];window.OPS_V="dev";   /* 배포 버전(휴대폰 캐시): 저장소에는 표식 "dev"만 둔다. main에 합쳐 배포할 때 GitHub Actions(.github/workflows/deploy.yml → tools/deploy/stamp.sh)가 배포 시각 + 커밋으로 바꾼다(2026-12-08 대표 결정 20 · 22). PR에서 숫자를 손으로 넣지 않는다. 검사: tools/qa/ops-v-check.sh */window.OPS_REL="dev";   /* 화면 버전 번호(2026-12-09 대표 지시): 머리줄에 "v2.07"처럼 보인다. main에 합친 횟수 ÷ 100 — 배포 때 tools/deploy/rel.sh · stamp.sh가 찍는다. 손으로 넣지 않는다 */</script>

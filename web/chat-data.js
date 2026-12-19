@@ -134,6 +134,13 @@
         if (!OPS.Desk) throw new Error("불출 기능을 불러오지 못했습니다");
         const items = {}, tasks = {};
         (pz.items || []).forEach(x => { if (OPS.Desk.TASKS.some(t => t.id === x.id)) tasks[x.id] = true; else if (OPS.Desk.ITEMS.some(t => t.id === x.id)) items[x.id] = x.qty || 1; });
+        // 같은 불출 겹침 막기(대표 결정 354 = 가, 50명 동시 사용 점검 2): 오늘 같은 방 · 같은 품목(할 일 포함)의 열린 불출이 있으면 새로 만들지 않고 거기에 연결
+        //   한계: 거의 같은 순간(서로 저장 전)이면 못 막는다 — 그래도 기록은 사라지지 않음. 이미 한 불출(331)은 그대로 새 기록
+        const same = !pz.done ? await D.openSameDeliv(pz.rid, items, tasks) : null;
+        if (same) {
+          await D.rpc("chat_link", idx != null ? { p_id: msgId, p_col: col, p_ref: same.id, p_idx: idx } : { p_id: msgId, p_col: col, p_ref: same.id });
+          return { col, id: same.id, joined: true, by: same.by || "" };
+        }
         made = await OPS.Desk.request({ roomId: pz.rid, b, building: BN[b] || b, no, items, tasks, method: pz.how || "hang", urgent: !!pz.urgent }, me);
         if (pz.done) { await OPS.Desk.done(Object.assign({}, made), me); made.doneNow = true; }   // 이미 한 불출(결정 331 = 가): 누가 · 언제 = 글 쓴 사람 · 지금, 연결 전에 완료 → 키핑 할 일에 안 올라감
       } else if (pz.kind === "defect") {
@@ -147,6 +154,14 @@
       if (!made || !made.id) throw new Error("기록을 만들지 못했습니다");
       await D.rpc("chat_link", idx != null ? { p_id: msgId, p_col: col, p_ref: made.id, p_idx: idx } : { p_id: msgId, p_col: col, p_ref: made.id });
       return { col, id: made.id, done: !!made.doneNow };
+    },
+    // 오늘 같은 방 · 같은 품목 · 할 일의 열린 불출(354). 수량은 보지 않음(같은 품목 = 같은 요청으로 봄, 수가 다르면 키핑이 그 불출에서 확인). 못 읽으면 null(새로 만듦)
+    async openSameDeliv(rid, items, tasks) {
+      const St = OPS.Store, Dk = OPS.Desk; if (!St || !Dk) return null;
+      let L; try { L = St.listWhere ? await St.listWhere("deliveries", "roomId", rid) : (await St.all("deliveries")).filter(x => x.roomId === rid); } catch (e) { return null; }
+      const key = (it, tk) => Object.keys(it || {}).filter(k => it[k]).sort().join(",") + "|" + Object.keys(tk || {}).filter(k => tk[k]).sort().join(",");
+      const want = key(items, tasks), today = OPS.ymd(Date.now());
+      return (L || []).filter(x => x && x.date === today && Dk.isOpen(x) && key(x.items, x.tasks) === want).sort((a, b) => (a.at || 0) - (b.at || 0))[0] || null;
     },
     // 여러 건 글의 그 건 연결(0088 chat_links). 표가 없으면(0088 전) null
     async linkOf(msgId, idx) {

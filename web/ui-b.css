@@ -241,3 +241,81 @@ table.ct tr.ck-lite td.ctsent .lnk,table.ct tr.ck-full td.ctsent .lnk{color:#000
   table.ct thead th.ctgoh{display:none}
   table.ct tr[data-ctrow] td.ctsh:not(.ctm),table.ct tr[data-ctrow] td.ctkc{align-self:stretch;display:flex;align-items:center;justify-content:flex-start}   /* 칠한 칸이 줄 높이 가득(청소표처럼) */
 }
+
+/* ===== 2026-12-19 룸메이드 단순 화면 v3(대표 결정 359 = 가 · 360 = 가, 시안 docs/룸메이드화면-v3-시안.md · tools/mock/maid-v3/) =====
+   바꾸는 것 = 모양만(디자인기준 v2: 띠 → 연한 면 + 앞 점, 유리 머리줄 · 아래 줄, 붙은 숫자 단추 · O/X, 단계 표시, 끝 단추 받침).
+   그대로: 기능 · 누름 수 · 단추 이름 · 순서 · 권한 · 영어 · 색의 뜻(청소 종류 꼬리표 = 청소표 색, 결정 278) · 단순 화면 큰 단추 56px.
+   범위: 룸메이드 목록 .fshk(시설 단순 화면 .fs는 그대로) + 룸메이드만 쓰는 「청소 기록」 창(.wksteps · .wksec · .wkdock) */
+/* 머리줄: 반투명 유리 · 이름 한 줄(잘리지 않게) + 근무 동은 아래 작은 줄 — 시안 결함 3 */
+.fshk .fsh{background:var(--head-glass);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);border-bottom:1px solid var(--hair);margin:0 -12px 12px;padding:12px 12px 8px}   /* 위 12px = 버전 글자(.fsverl, 오른쪽 위 구석) 자리 — 단추와 겹치지 않게 */
+.fshk .fswho{display:flex;flex-direction:column;min-width:0;flex:0 1 auto}
+.fshk .fsme{font-size:18px;font-weight:650;letter-spacing:-.01em;overflow:visible;text-overflow:clip;white-space:nowrap}
+.fshk .fssub{display:flex;align-items:center;gap:6px;margin-top:1px}
+.fshk .fswb{padding:0;background:none;border-radius:0;color:var(--muted);font-size:12px;font-weight:600}
+.fshk .fswb::before{content:"";display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;background:var(--live);box-shadow:0 0 6px var(--live);vertical-align:1px}
+.fshk .fshb{min-height:44px;min-width:44px;border:0;border-radius:22px;background:var(--fill);font-size:14px;padding:0 12px}
+.fshk .fshb.snd{min-width:44px;padding:0}
+.fshk .fshb.end{padding:0 14px;font-size:15px}
+/* 새 내용 · 배정 변경 카드: 노랑 · 주황 넓은 칠 → 흰 면 + 앞 점(뜻은 그대로) */
+.fshk .fsnews,.fshk .fsasgc{background:var(--card);border:1px solid var(--hair);box-shadow:var(--shadow-1);font-size:15px;font-weight:600}
+.fshk .fsnews>span::before,.fshk .fsasgc>span::before{content:"";display:inline-block;width:8px;height:8px;margin-right:10px;border-radius:50%;background:var(--warn-line);vertical-align:2px}
+.fshk .fsasgc>span::before{background:var(--asgnew-line)}
+.fshk .fsok{min-height:44px;min-width:64px;border-radius:22px;font-size:15px}
+/* 지금 할 일 ▶(P2) · 린넨 안내 한 줄(P1) */
+.fshk .fsnx{margin:0 0 12px}
+.fshk .fsnx .nowl-w .lnl{color:inherit;font-size:13px}
+.fshk .fslnh{margin:-4px 4px 12px}.fshk .fslnh .lnl{color:var(--muted)}
+/* 남은 방 · 끝난 방: 숫자는 그대로(얇고 크게) */
+.fshk .fssum{font-size:12px;letter-spacing:.02em}
+/* 방 카드: 왼쪽 띠 → 호수 앞 상태 점(색 뜻 그대로: 노랑 = 새 내용 · 빨강 = 들어가지 마세요 · 주황 = 새로 배정됨 · 단계 색 = 청소 중), 넓은 칠은 옅게 */
+.fshk .fsrow{padding-left:16px}
+.fshk .fsrow::before{left:6px;top:24px;bottom:auto;width:7px;height:7px;border-radius:50%;background:var(--fsc)}
+.fshk .fsrow:not(.ing):not(.new):not(.no):not(.hot):not(.asgnew)::before{display:none}
+.fshk .fsrow.new{background:color-mix(in srgb,var(--warn-bg) 55%,var(--card))}
+.fshk .fsrow.asgnew{background:color-mix(in srgb,var(--asgnew-bg) 60%,var(--card))}
+.fshk .fsn{font-family:var(--font-num);font-variant-numeric:tabular-nums;font-weight:600;letter-spacing:-.02em}
+.fshk .fsnb i{text-decoration:none;font-weight:600}
+.fshk .fsnb i::after{content:""}
+.fshk .fst.pri::before{content:"";display:inline-block;width:7px;height:7px;margin-right:5px;border-radius:50%;background:currentColor;vertical-align:1px}
+.fshk .fsk>.ei{color:var(--muted)}
+.fshk .fsgo{border-radius:14px}
+/* [+ 린넨]: 빨간 테두리(위험 뜻)와 어긋남 → 보조 단추(흰 면 + 선) */
+.fshk .fs2.lnaddb{border-color:var(--line);color:var(--ink)}
+/* 아래 줄: 유리 · 같은 폭 · 아이콘 위 · 글자 아래 한 줄 — 시안 결함 4("문제 알리기" 두 줄) */
+.fshk .fsbar{background:var(--head-glass);border-top:1px solid var(--hair)}
+.fshk .fsbar button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:58px;border:0;background:var(--fill);font-size:15px;font-weight:650;white-space:nowrap;line-height:1.15}
+.fshk .fsbar button .ei,.fshk .fsbar button .eis{width:22px;height:22px}
+.fshk .fsbar .fsrep{background:color-mix(in srgb,var(--hot-bg) 85%,transparent);color:var(--hot)}
+
+/* 「청소 기록」 창(룸메이드) — 맨 위 단계 표시 · 묶음 띠 없앰 · 붙은 숫자 단추 · 붙은 O/X · 끝 단추 받침 */
+#dlgBody .wksteps{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:0 0 8px;padding:4px;border-radius:var(--r-card);background:var(--fill)}
+#dlgBody .wkst{display:flex;align-items:center;justify-content:center;gap:6px;min-height:40px;border-radius:var(--r-ctl);color:var(--muted);font-size:14px;font-weight:650;font-variant-numeric:tabular-nums}
+#dlgBody .wkst.on{background:var(--card);color:var(--ink);box-shadow:var(--shadow-1)}
+#dlgBody .wkst.fin{color:var(--ok)}
+#dlgBody .wksec{border:1px solid var(--hair);border-left-width:1px;border-radius:var(--r-card);box-shadow:var(--shadow-1)}
+#dlgBody .wksec.wkin,#dlgBody .wksec.wkln,#dlgBody .wksec.fin{border-left-color:var(--hair)}
+#dlgBody .wksec>h4,#dlgBody .wksec.wkin>h4,#dlgBody .wksec.wkln>h4,#dlgBody .wksec.fin>h4{background:none;font-size:16px;border-radius:var(--r-card) var(--r-card) 0 0}
+#dlgBody .wksec.fin>h4::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--ok-line)}
+#dlgBody .wksec .lnbh{padding:0;background:none;border-radius:0;font-size:12px;letter-spacing:.03em;color:var(--muted)}
+#dlgBody .wksec .lncr{border-color:var(--hair);border-radius:var(--r-card)}
+#dlgBody .wksec .lncr.need{border-color:var(--warn-line)}
+#dlgBody .wksec .lnpads.one{gap:3px;padding:3px;border-radius:var(--r-card);background:var(--fill)}
+#dlgBody .wksec .lnpads.one .lnpad{border:0;border-radius:var(--r-ctl);background:transparent;font-family:var(--font-num);font-variant-numeric:tabular-nums}
+#dlgBody .wksec .lnpads.one .lnpad.on{background:var(--brand);color:var(--on-brand);border:0}
+#dlgBody .wksec .lnpads.one .lnpad.more{color:var(--ink)}
+/* 침구 "해당 없음" 접힌 줄: 글자가 세로로 한 글자씩 쪼개지던 것(시안 결함 2) — 품목 이름 줄을 따로 한 줄로 */
+#dlgBody .wksec .lncr.lncnas{flex-wrap:wrap}
+#dlgBody .wksec .lncr.lncnas .sub{flex:1 1 100%;order:3;min-width:0}
+#dlgBody .wksec .ipb{gap:3px;padding:3px;border-radius:var(--r-card);background:var(--fill)}
+#dlgBody .wksec .ipo,#dlgBody .wksec .ipxb{border:0;border-radius:var(--r-ctl);background:transparent;min-height:44px}
+#dlgBody .wksec .ipo[aria-pressed=true]{background:var(--brand);color:var(--on-brand)}
+#dlgBody .wksec .ipxb[aria-pressed=true]{background:var(--hot-line);color:light-dark(#FFFFFF,#141414)}
+/* 끝 단추: 창 아래에 붙어 있음(끝까지 밀지 않아도 보임) — 이름 · 꺼짐 조건 그대로 */
+#dlgBody .wkdock{position:sticky;bottom:-16px;z-index:3;margin:12px -16px -16px;padding:10px 16px 16px;background:var(--bg);border-top:1px solid var(--hair)}   /* 받침은 불투명 — 꺼진 단추(흐림)로 뒤 글자가 비치지 않게 */
+#dlgBody .wkdock .wkwhy{margin:0 0 8px}
+#dlgBody .wkdock .wkacts{margin:0}
+#dlgBody .wkdock .wkend{width:100%;min-height:56px;border-radius:14px;font-size:18px}
+/* [전체 방 보기] 줄: 단추 아래 설명 한 줄(옆에서 두 줄로 꺾이던 것) */
+.fshk .fsall:has(.fswall){display:grid;justify-items:center;gap:6px;background:var(--card);border:1px solid var(--hair);box-shadow:var(--shadow-1);color:var(--ink)}
+.fshk .fsall:has(.fswall) .fswall{margin:0}
+.fshk .fsall:has(.fswall) .sub{font-size:14px;font-weight:600;color:var(--muted)}

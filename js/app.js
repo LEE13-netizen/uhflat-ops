@@ -8647,7 +8647,7 @@
     // [web] 2026-12-19 대표 결정 360 = 가(P1 · P2, 시안 docs/룸메이드화면-v3-시안.md 5장): 누름 수 · 단추는 그대로, 글자만 줄이고 다음 할 일을 하나로 보인다
     //   P1 = 카드마다 같던 린넨 안내 줄(lnl no)을 목록 위 한 번만. 센 값이 있는 줄(린넨 n · 기본과 다름)은 카드에 그대로
     //   P2 = 근무 중이고 내 방 목록이면 맨 위 "지금 할 일 ▶ 1001 퇴실 청소 · ▶ 시작" — 순서 = 아래 목록 첫 방(OPS.Svc.hkSort 그대로), 새 판단 규칙 없음. 누르는 단추가 아니다(카드 단추를 누름)
-    const lnHint = !SC.pick && !SC.all ? (P.todo.map(x => lnLine(x)).find(h => /class="lnl no"/.test(h)) || "") : "";
+    const lnHint = !SC.pick ? (P.todo.map(x => lnLine(x)).find(h => /class="lnl no"/.test(h)) || "") : "";
     const goOf = x => (fsRow(x, twoB, false).match(/class="fsgo[^"]*"[^>]*>([^<]+)<\/button>/) || [])[1] || "";   // 그 카드의 큰 단추 글자(카드와 같은 이름)
     const nx = duty && !SC.pick && !SC.all ? P.todo.find(x => !fsBlock(x) && !(x.type === "out" && !x.s.co) && goOf(x)) : null;
     const nxGo = nx ? goOf(nx) : "";

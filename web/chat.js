@@ -676,7 +676,7 @@
     return out;
   }
   // ---- 「자동 기록」 칸(결정 363 = 가) — 단추를 누르면 생긴 자동 글(청소 시작 · 입실 · 불출 완료 …)만, 새것 위. 글 · 서버는 그대로(보이는 자리만)
-  const auDef = () => !matchMedia("(max-width: 600px)").matches;
+  const auDef = () => false;   // 2026-12-19 결정 365 = 가: PC도 처음 닫힘 — [자동 기록 n] 1번으로 열고, 연 · 닫은 상태는 이 기기에 기억
   const auOn = () => { if (S.auOn == null) { let v = ""; try { v = localStorage.getItem(KEY_AUTO) || ""; } catch (e) {} S.auOn = v ? v === "on" : auDef(); } return S.auOn; };
   const autoList = () => S.order.map(id => S.msgs.get(id)).filter(m => m && m.kind === "auto" && !m.deleted_at);
   const today = () => dayKey(new Date().toISOString());

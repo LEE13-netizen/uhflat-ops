@@ -110,13 +110,13 @@ async function look(page) {
       rec(`① ${tag}: 꼬리표 = 한국어 업무 이름(불출 · 하자) · 영어 약어 없음`, a.labs.includes('불출') && a.labs.includes('하자') && !a.labs.some(x => /^[A-Z]{2,}$/.test(x)), JSON.stringify(a.labs));
       const w = a.who.map(x => x.t);
       rec(`② ${tag}: 보낸 사람 줄 = 아이콘 + 부서 · 이름(동 없음)`, a.who.length >= 3 && a.who.every(x => x.ico) && w.includes('프론트 · 시험프론트') && w.includes('키핑 · 시험메이드') && w.includes('시설 · 시험시설') && !w.some(x => /본관|신관/.test(x)), JSON.stringify(a.who));
-      // ③ 결정 363 = 가: 흐름 = 사람 글만 · 자동 글은 「자동 기록」 칸(PC 처음 열림 · 휴대폰 처음 닫힘)
-      rec(`③ ${tag}: 업무 흐름 = 사람 글 3 · 자동 글 0 · [자동 기록 7] · 칸 처음 ${mob ? '닫힘' : '열림(7줄, 새것 위)'}`, a.feedAuto === 0 && a.human === 3 && /자동 기록 7/.test(a.bTxt) && (mob ? !a.railOpen && a.exp === 'false' : a.railOpen && a.exp === 'true' && a.railRows.length === 7 && /1216/.test(a.railRows[0]) && /1210/.test(a.railRows[6])), JSON.stringify({ b: a.bTxt, exp: a.exp, open: a.railOpen, rows: a.railRows.length, first: a.railRows[0], feedAuto: a.feedAuto, human: a.human }));
+      // ③ 결정 363 = 가: 흐름 = 사람 글만 · 자동 글은 「자동 기록」 칸 — 결정 365 = 가: PC도 처음 닫힘, [자동 기록 n] 1번으로 열기
+      rec(`③ ${tag}: 업무 흐름 = 사람 글 3 · 자동 글 0 · [자동 기록 7] · 칸 처음 닫힘(365)`, a.feedAuto === 0 && a.human === 3 && /자동 기록 7/.test(a.bTxt) && !a.railOpen && a.exp === 'false', JSON.stringify({ b: a.bTxt, exp: a.exp, open: a.railOpen, rows: a.railRows.length, first: a.railRows[0], feedAuto: a.feedAuto, human: a.human }));
       await page.locator('#chatPane .chautot').click(); await page.waitForTimeout(200);
       const o = await look(page);
-      rec(`③ ${tag}: [자동 기록] 1번 → ${mob ? '열림(7줄)' : '닫힘'} · 이 기기에 기억 · 흐름 사람 글 그대로`, (mob ? o.railOpen && o.railRows.length === 7 && o.mem === 'on' : !o.railOpen && o.mem === 'off') && o.feedAuto === 0 && o.human === 3, JSON.stringify({ open: o.railOpen, rows: o.railRows.length, mem: o.mem, human: o.human }));
+      rec(`③ ${tag}: [자동 기록] 1번 → 열림(7줄, 새것 위) · 이 기기에 기억 · 흐름 사람 글 그대로`, o.railOpen && o.railRows.length === 7 && /1216/.test(o.railRows[0]) && /1210/.test(o.railRows[6]) && o.mem === 'on' && o.feedAuto === 0 && o.human === 3, JSON.stringify({ open: o.railOpen, rows: o.railRows.length, mem: o.mem, human: o.human }));
       if (mob) { await page.locator('#chatPane .chautot').click(); await page.waitForTimeout(200); }   // 휴대폰은 다시 닫고 새 글 시험(흐름 높이)
-      else { await page.locator('#chatPane .chautot').click(); await page.waitForTimeout(200); }       // PC는 다시 열고 새 글 시험(칸 줄 수)
+      // PC는 열린 채로 새 글 시험(칸 줄 수)
       const c2 = await look(page);
       // 새 자동 글이 들어오면: 칸(과 단추 숫자)에만 · 흐름 높이 그대로
       await page.evaluate(() => { const r = { id: 40, at: new Date(Date.UTC(2026, 11, 2, 0, 12)).toISOString(), uid: null, name: null, dept: null, kind: 'auto', body: '▶ 1299 청소 시작', rooms: [], bld: 'main', mention_uids: [], mention_depts: [], lang: null, tr: null, parse: null, photos: [], deleted_at: null };

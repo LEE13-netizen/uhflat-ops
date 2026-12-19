@@ -96,6 +96,7 @@ async function boot(b, auth, opt) {
         const cr = cc.getBoundingClientRect(), vr = v.getBoundingClientRect();
         return { first: t[0], on: document.body.classList.contains('cc-on'), both: document.body.classList.contains('cc-both'), embed: !!(p && p.classList.contains('embed') && cc.contains(p)), left: cr.right <= vr.left + 1, map: !!v.querySelector('.fpw.cc') }; });
       rec('② 메뉴 맨 위 커맨드 센터 · 「같이」 = 기록 왼쪽 · 배치도 오른쪽(306)', s.first === 'center' && s.on && s.both && s.embed && s.left && s.map, JSON.stringify(s));
+      await page.click('#chatPane .chautot'); await page.waitForTimeout(200);   // 결정 365 = 가: 자동 기록 칸은 처음 닫힘 → 1번 열고 봄
       const f = await page.evaluate(() => ({ feedAuto: document.querySelectorAll('#chatFeed .chsys').length, rail: [...document.querySelectorAll('#chatAuto .chau')].map(e => e.textContent).join('|'), rows: document.querySelectorAll('#chatPane .chmsg').length, bub: getComputedStyle(document.querySelector('#chatPane .chmsg .bub')).borderTopWidth }));
       rec('③ 기록 흐름 = 줄 모양(말풍선 테두리 없음) · 사람 글만 — 자동 글은 「자동 기록」 칸(결정 363)', f.feedAuto === 0 && /1203 청소 시작/.test(f.rail) && f.rows >= 2 && f.bub === '0px', JSON.stringify(f));
       await page.fill('#chatIn', '쓰는 중인 글'); await page.focus('#chatIn');

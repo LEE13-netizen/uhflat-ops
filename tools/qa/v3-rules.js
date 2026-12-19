@@ -18,6 +18,8 @@ function auditInPage(scopeSel) {
   const probe = document.createElement('div'); document.body.appendChild(probe);
   const tok = new Set(['none']);
   ['--shadow-1', '--shadow-float'].forEach(v => { probe.style.boxShadow = 'var(' + v + ')'; tok.add(getComputedStyle(probe).boxShadow); });
+  // 2026-12-19 결정 367 = 가: 다크 = 남색 — 면 토큰(바탕 · 카드 · 연한 면)은 남색이라 채도가 높아도 '꽉 찬 진한 바탕'이 아니다(토큰 그 자체)
+  const surf = new Set(); ['--bg', '--card', '--soft', '--brand-soft', '--accent-bg', '--seg-on', '--ok-bg', '--warn-bg', '--hot-bg'].forEach(v => { probe.style.backgroundColor = 'var(' + v + ')'; surf.add(getComputedStyle(probe).backgroundColor); });
   probe.remove();
   const EMO = /\p{Extended_Pictographic}/u, OKSYM = /[▶◀▸◂►◄↔↕✔✓™©®‼⁉⏱⏳⌛←→↑↓·]/gu;
   const parse = c => { const m = String(c).match(/rgba?\(([^)]+)\)/); if (!m) return null; const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; };
@@ -53,7 +55,7 @@ function auditInPage(scopeSel) {
     }
     if (hasSh && e !== act && !e.matches(':focus,:focus-within') && !tok.has(cs.boxShadow) && !/inset/.test(cs.boxShadow) && !/0px 0px 0px/.test(cs.boxShadow)) why.push(['shadow', '그림자가 토큰 밖']);
     if (bw[3] >= 3 && bw[3] > bw[1] + 1) why.push(['stripe', '왼쪽 굵은 띠 ' + bw[3] + 'px']);
-    if (hasBg && bg.a > 0.9 && !isCtl(e) && r.width >= 120 && r.height >= 40) { const h = hsl(bg); if (h.s >= 35 && h.l <= 55 && h.l >= 12) why.push(['fill', '꽉 찬 진한 바탕(채도 ' + Math.round(h.s) + '% · 밝기 ' + Math.round(h.l) + '%)']); }
+    if (hasBg && bg.a > 0.9 && !isCtl(e) && r.width >= 120 && r.height >= 40 && !surf.has(cs.backgroundColor)) { const h = hsl(bg); if (h.s >= 35 && h.l <= 55 && h.l >= 12) why.push(['fill', '꽉 찬 진한 바탕(채도 ' + Math.round(h.s) + '% · 밝기 ' + Math.round(h.l) + '%)']); }
     const st = e.getAttribute('style') || '';
     if (/(color|background|shadow|border)[^;]*(#[0-9a-f]{3,8}\b|rgba?\(|hsla?\()/i.test(st)) why.push(['inline', 'style에 색 값을 직접 적음']);
     if (why.length) { bad++; why.forEach(([k, d]) => items.push({ k, d, el: sig(e), txt: (own || e.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 24) })); }

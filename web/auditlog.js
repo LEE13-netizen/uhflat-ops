@@ -13,7 +13,9 @@
      · 두 칸: 「업무 기록」 · 「로그인 기록」. 「업무 기록」은 사람이 한 일(개인 · 공용 계정)만 기본으로 보이고,
        예약표 · 청소표 연동이 남기는 줄(actor_kind = system, 하루 약 450줄)은 [자동 연동도 보기]를 눌렀을 때만. CSV도 보이는 대로.
        서버 audit_list에는 사람 줄만 고르는 조건이 없어 화면이 500줄씩 최대 10번 읽어 사람 줄 100개를 모은다(DB 변경 없음)
-     · 「로그인 기록」: 서버 읽기 함수(audit_logins)가 있으면 그 목록, 없으면 OWNER에게만 칸을 보이고 「직원·권한 → 감사 로그」로 보낸다(빈 칸 금지) */
+     · 「로그인 기록」: 서버 읽기 함수(audit_logins)가 있으면 그 목록, 없으면 OWNER에게만 칸을 보이고 「직원·권한 → 감사 로그」로 보낸다(빈 칸 금지)
+     · (DB 규칙 0086) audit_list에 p.human을 보내 서버가 사람 줄만 돌려준다 — 예전 서버(0086 전)는 이 값을 모르고 다 돌려주므로 아래 반복 읽기는 대비로 남긴다.
+       audit_logins = 로그인 · PIN 틀림 · 잠김 · 로그아웃 · 잠금 해제 · PIN 변경 · 초기화. 보는 범위는 업무 기록과 같다(결정 139). IP · 아이디는 오지 않는다 */
 (function (G) {
   const OPS = G.OPS = G.OPS || {};
   const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -33,7 +35,9 @@
   // 전체 범위: 서버 답(st.all)이 먼저, 아직 없으면 화면 짐작(OWNER · 프론트 부서장 — 0052, 책임 매니저 제외)
   const allOf = me => typeof st.all === "boolean" ? st.all : !!(me.owner || (me.head && me.dept === "FO"));
   const st = { all: null, avail: null, open: false, rows: [], more: false, busy: false, msg: "", err: false, f: { per: "7", from: "", to: "", dept: "", col: "", room: "", q: "", uid: "" },
-    tab: "work", auto: false, loginAvail: null };
+    tab: "work", auto: false, loginAvail: null, lg: { rows: [], more: false, busy: false, msg: "", err: false, act: "", uid: "" } };
+  // 334 「로그인 기록」 동작 이름(서버 audit_logins가 돌려주는 action)
+  const LACT = { login: "로그인", login_fail: "PIN 틀림", login_locked: "잠김", logout: "로그아웃", unlock: "잠금 해제", pin_changed: "PIN 바꿈", pin_reset: "PIN 초기화(관리자)" };
   const human = r => r.actor_kind !== "system";   // 333: 사람이 한 일 = 개인 · 공용 계정 줄(연동 · 서버 자동 줄은 system)
   const shown = rows => st.auto ? rows : rows.filter(human);
 
@@ -257,14 +261,14 @@
       // 333: 자동 연동 줄을 숨길 때는 500줄씩 읽어 사람 줄 100개가 모일 때까지(최대 10번 = 5천 줄). 다 보일 때는 지금처럼 100줄
       const lim = st.auto ? 100 : 500;
       for (let i = 0; i < (st.auto ? 1 : 10); i++) {
-        const d = await rpc("audit_list", { p: params(Object.assign({ limit: lim }, last ? { before_id: last } : {})) });
+        const d = await rpc("audit_list", { p: params(Object.assign({ limit: lim }, last ? { before_id: last } : {}, st.auto ? {} : { human: true })) });
         const got = (d && d.rows) || [];
         if (d && typeof d.all === "boolean") st.all = d.all;   // 전체를 볼 수 있는지는 서버가 정한다(0048 → 0052: OWNER · 프론트 부서장)
         rows = rows.concat(got); full = got.length >= lim;
         if (!full || rows.filter(human).length >= 100) break;
         last = got[got.length - 1].id;
       }
-      st.rows = append ? st.rows.concat(rows) : rows; st.more = full; st.msg = keep || ""; st.err = false;
+      st.workPer = st.f.per; st.rows = append ? st.rows.concat(rows) : rows; st.more = full; st.msg = keep || ""; st.err = false;
     } catch (e) { st.msg = e.message; st.err = true; }
     st.busy = false; render();
   }
@@ -310,11 +314,8 @@
     if (!tabs.length) st.tab = "work";
     const tabBar = tabs.length ? `<div class="sp-tabs al-tabs" role="group" aria-label="기록 종류">${tabs.map(([k, n]) => `<button type="button" data-altab="${k}" aria-pressed="${st.tab === k}">${n}</button>`).join("")}</div>` : "";
     const head = `<div class="sp-head"><b>감사 로그</b><button type="button" class="x2" data-al="close" aria-label="닫기">×</button></div>${tabBar}`;
-    if (st.tab === "login") {
-      box.innerHTML = head + `<section class="sp-card"><p class="sp-g">로그인 · 로그아웃 · 직원 관리 기록은 지금 「직원·권한 → 감사 로그」에 있습니다(OWNER).</p>
-        <button type="button" class="btn main" data-staffopen="audit">로그인 기록 열기</button></section>`;
-      return;
-    }
+    if (st.tab === "login") { box.innerHTML = head + (st.loginAvail ? loginBody(me, all) : `<section class="sp-card"><p class="sp-g">로그인 · 로그아웃 · 직원 관리 기록은 지금 「직원·권한 → 감사 로그」에 있습니다(OWNER).</p>
+        <button type="button" class="btn main" data-staffopen="audit">로그인 기록 열기</button></section>`); return; }
     const sysN = st.auto ? 0 : st.rows.length - st.rows.filter(human).length;
     box.innerHTML = head + `
       <section class="sp-card"><p class="sp-g"><b>① 찾기</b>(사람 · 날짜 · 객실) → <b>② 줄 확인</b>(무엇을 · 누가 · 언제 · 바뀐 내용) → <b>③ 필요하면 [되돌리기]</b>. 보는 범위: ${esc(scope)}.${tabs.length ? " 로그인 기록은 위 「로그인 기록」 칸." : ""}</p>
@@ -341,10 +342,48 @@
           ${canUndo(r) ? `<button type="button" class="btn sm" data-alundo="${esc(r.id)}">되돌리기</button>` : ""}</li>`; }).join("")}</ul>
         ${st.more ? `<button type="button" class="btn" data-al="more" ${st.busy ? "disabled" : ""}>더 보기</button>` : ""}`}</section>`;
   }
+  // ───────── 334 「로그인 기록」(DB 규칙 0086 audit_logins) ─────────
+  function loginBody(me, all) {
+    const L = st.lg, f = st.f, names = [...new Map(L.rows.filter(r => r.uid).map(r => [r.uid, r.name || "이름 없는 계정"])).entries()];
+    if (L.uid && !names.some(n => n[0] === L.uid)) names.unshift([L.uid, "고른 사람"]);
+    const scope = all ? "이 지점 전체 계정" : (DEPT[meDept(me)] || me.dept || "") + " 부서 계정";
+    const what = r => {
+      const a = LACT[r.action] || r.action;
+      if (r.action === "login_fail") return a + (r.failed ? ` · ${r.failed}번째` : "");
+      if (r.action === "login_locked") return a + (r.failed ? ` · ${r.failed}번 틀림` : "") + (r.until ? ` · ${fmt(r.until)}까지` : "");
+      return a;
+    };
+    return `<section class="sp-card"><p class="sp-g">누가 · 언제 · 어떤 기기로 들어오고 나갔는지 봅니다. 보는 범위: ${esc(scope)}. IP는 보이지 않습니다.${me.owner ? " 직원 추가 · 권한 바꿈 기록은 「직원·권한 → 감사 로그」." : ""}</p>
+        <div class="sp-tabs" role="group" aria-label="기간">${PERIODS.filter(([v]) => v !== "x").map(([v, t]) => `<button type="button" data-allp="${v}" aria-pressed="${f.per === v}">${t}</button>`).join("")}</div>
+        <form id="alL" class="sp-form" autocomplete="off">
+          <label>사람 <select name="uid"><option value="">모두</option>${names.map(([u, n]) => `<option value="${esc(u)}" ${L.uid === u ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
+          <label>동작 <select name="act"><option value="">모두</option>${Object.keys(LACT).map(k => `<option value="${k}" ${L.act === k ? "selected" : ""}>${LACT[k]}</option>`).join("")}</select></label>
+          <button class="btn main" ${L.busy ? "disabled" : ""}>찾기</button>
+        </form></section>
+      ${L.msg ? `<p class="sp-msg ${L.err ? "err" : ""}">${esc(L.msg)}</p>` : ""}
+      <section class="sp-card">${L.busy && !L.rows.length ? `<p class="sp-g">불러오는 중…</p>` : !L.rows.length ? `<p class="sp-g">이 조건에 맞는 로그인 기록이 없습니다.</p>` :
+        `<ul class="al al-lg">${L.rows.map(r => `<li data-allid="${esc(r.id)}" class="${r.action === "login_locked" || r.action === "login_fail" ? "al-warn" : ""}">
+          <div class="al-h"><b>${esc(r.name || "이름 없는 계정")}</b> ${esc(what(r))}</div>
+          <div class="al-w">${r.dept ? `<span class="sp-c">${esc(DEPT[r.dept] || r.dept)}</span> · ` : ""}${r.dev ? esc(r.dev) + " · " : ""}${esc(fmt(r.at))}</div></li>`).join("")}</ul>
+        ${L.more ? `<button type="button" class="btn" data-al="lmore" ${L.busy ? "disabled" : ""}>더 보기</button>` : ""}`}
+        <p class="sp-g al-lgnote">남지 않는 것: 공용 PIN 계정 로그인 · 없는 아이디로 한 시도 · [잠금]을 누르지 않고 창을 닫은 것.</p></section>`;
+  }
+  async function loadLogins(append) {
+    const L = st.lg; L.busy = true; render();
+    try {
+      const r = range(), last = append && L.rows.length ? L.rows[L.rows.length - 1].id : null;
+      const p = Object.assign({ from: r.from, to: r.to, limit: 100 }, L.uid ? { uid: L.uid } : {}, L.act ? { act: L.act } : {}, last ? { before_id: last } : {});
+      const d = await rpc("audit_logins", { p });
+      const got = (d && d.rows) || [];
+      L.rows = append ? L.rows.concat(got) : got; L.more = got.length >= 100; L.msg = ""; L.err = false;
+    } catch (e) { L.msg = e.message; L.err = true; }
+    L.busy = false; render();
+  }
   function open() {
     let box = document.getElementById("auditPanel");
     if (!box) { box = document.createElement("div"); box.id = "auditPanel"; box.className = "sp"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "감사 로그"); document.body.appendChild(box); }
     box.hidden = false; st.open = true; render(); load(false);
+    if (st.loginAvail === null) rpc("audit_logins", { p: { limit: 1 } }).then(() => true, () => false).then(v => { st.loginAvail = v; render(); });   // 0086이 있는 서버만
   }
   document.addEventListener("click", e => {
     if (e.target.closest("#auditBtn")) { open(); return; }
@@ -355,11 +394,14 @@
     if (b && b.dataset.al === "more") { load(true); return; }
     if (b && b.dataset.al === "csv") { csv(); return; }
     if (b && b.dataset.al === "auto") { st.auto = !st.auto; load(false); return; }
-    const tb = e.target.closest("[data-altab]"); if (tb) { st.tab = tb.dataset.altab; render(); return; }
+    const tb = e.target.closest("[data-altab]"); if (tb) { st.tab = tb.dataset.altab; render(); if (st.tab === "work" && st.workPer !== st.f.per) load(false); if (st.tab === "login" && st.loginAvail && !st.lg.rows.length) loadLogins(false); return; }
+    if (b && b.dataset.al === "lmore") { loadLogins(true); return; }
+    const lp = e.target.closest("[data-allp]"); if (lp) { st.f.per = lp.dataset.allp; loadLogins(false); return; }
     if (p) { st.f.per = p.dataset.alp; render(); if (st.f.per !== "x") load(false); return; }
     if (u) { undo(u.dataset.alundo); return; }
   });
   document.addEventListener("submit", e => {
+    if (e.target.id === "alL") { e.preventDefault(); const fd = new FormData(e.target); st.lg.uid = String(fd.get("uid") || ""); st.lg.act = String(fd.get("act") || ""); loadLogins(false); return; }
     if (e.target.id !== "alF") return; e.preventDefault();
     const fd = new FormData(e.target); ["from", "to", "uid", "dept", "col", "room", "q"].forEach(k => { if (fd.has(k)) st.f[k] = String(fd.get(k) || "").trim(); });
     if (st.f.per === "x" && st.f.from && st.f.to && st.f.from > st.f.to) { const x = st.f.from; st.f.from = st.f.to; st.f.to = x; }

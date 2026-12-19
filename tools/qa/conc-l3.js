@@ -2,6 +2,7 @@
 //   가짜 계정 qa50-01~10에 한 번씩 로그인(login 함수)한 뒤, 계정마다 연결(Supabase 클라이언트) 여러 개를 만들어 실시간 연결 10 → 25 → 50개를 단계로 연다.
 //   각 연결은 앱과 같은 구독(업무 채팅 chat_msgs INSERT · 객실 기록 ops_docs col=roomSvc)을 건다. 연결 하나가 채팅 글 10개를 보내고, 연결 5개가 2027-06-01 방 메모를 저장한다.
 //   잰 것: 구독까지 시간 · 저장 응답 · 실시간 도착 지연 · 빠진 알림 · 오류. 50단계 뒤 모두 끊고 동시에 다시 붙임(L-d).
+//   부하 글은 해석 "대화(chat)"를 실어 보낸다 → 서버가 AI로 보내지 않음(0078 plain). 12/19 첫 실행에서 숫자 섞인 글이 AI로 가 실제 호출 109번이 났음(11-9)
 //   만드는 기록: 채팅 글(본문 앞 "QA50 L3") · 2027-06-01 roomSvc 메모 — 끝나면 SQL로 지운다.
 //   실행: QA50_PINS=/저장소밖/pins.json SB_NODE=/…/node_modules/@supabase/supabase-js node tools/qa/conc-l3.js [최대연결=50]
 const fs = require('fs');
@@ -56,7 +57,7 @@ const D = '2027-06-01';
     const sent = [], saveMs = [], errs = [];
     for (let i = 0; i < 20; i++) {
       const body = `QA50 L3 N${N} #${i} ${Date.now() % 100000}`; const t1 = Date.now();
-      const { error } = await sender.c.rpc('chat_send', { p_body: body, p_client_id: 'qal3' + N + 'x' + i + 'x' + (Date.now() % 1e6) });
+      const { error } = await sender.c.rpc('chat_send', { p_parse: { kind: 'chat' }, p_body: body, p_client_id: 'qal3' + N + 'x' + i + 'x' + (Date.now() % 1e6) });
       saveMs.push(Date.now() - t1); if (error) errs.push('chat ' + error.message); else sent.push({ body, t: t1, i });
       await wait(1000);
     }
@@ -76,7 +77,7 @@ const D = '2027-06-01';
     const ok = conns.filter(x => x.ok); const ms = ok.map(x => x.tSub);
     const allMs = Date.now() - t; await wait(3000);   // 다시 붙은 뒤 3초 기다리고 글 3개
     const sender = conns.find(x => /qa50-0[1-3]/.test(x.id)); const bodies = [];
-    for (let i = 0; i < 3; i++) { const body = 'QA50 L3 재접속 ' + i + ' ' + (Date.now() % 100000); bodies.push(body); await sender.c.rpc('chat_send', { p_body: body, p_client_id: 'qal3re' + i + 'x' + (Date.now() % 1e6) }); await wait(1000); }
+    for (let i = 0; i < 3; i++) { const body = 'QA50 L3 재접속 ' + i + ' ' + (Date.now() % 100000); bodies.push(body); await sender.c.rpc('chat_send', { p_parse: { kind: 'chat' }, p_body: body, p_client_id: 'qal3re' + i + 'x' + (Date.now() % 1e6) }); await wait(1000); }
     await wait(5000);
     const s = { reconnect: conns.length, subscribed: ok.length, allMs, subP95: pct(ms, .95), after: bodies.map(b => conns.filter(x => x.got[b]).length + '/' + conns.length).join(' · ') };
     console.log(JSON.stringify(s)); out.steps.push(s);

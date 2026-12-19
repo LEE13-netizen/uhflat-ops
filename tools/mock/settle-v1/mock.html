@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>정산 검수 화면 공통 형식 시안 v1 (가짜 자료)</title>
+<!-- 정산 정확성 · 검수 화면 공통 형식 시안 v1(2026-12-19). 가짜 자료만 — 금액 · 예약번호 · 방 번호는 모두 지어낸 값.
+     주소: ?s=month|daily|db|clean  &theme=day|navy  &open=1(첫 불일치 근거 펼침)
+     순서(모든 정산 화면 같음): ① 기준 줄 ② 판정 한 줄 ③ 요약 숫자 타일 ④ 불일치 목록(종류별) ⑤ 펼친 근거(양쪽 값 나란히) -->
+<style>
+:root{color-scheme:light;
+  --bg:#F2F2F0;--card:#FFFFFF;--ink:#1D1D1F;--muted:#62626A;--line:#E3E3DF;--hair:#E8E8E5;--soft:#EDEDEA;
+  --hot:#C1363E;--hot-bg:#FBEDEE;--warn:#86602A;--warn-bg:#FBF4E8;--ok:#247953;--ok-bg:#EAF4EE;
+  --brand:#1D1D1F;--on-brand:#FFFFFF;--accent:#00727A;--seg-on:#FFFFFF;--fill:rgb(0 0 0/.045);
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;}
+[data-theme=navy]{color-scheme:dark;
+  --bg:#0A1428;--card:#11203B;--ink:#E8EEF8;--muted:#9FB0CC;--line:rgb(150 185 255/.20);--hair:rgb(150 185 255/.14);--soft:#182B4C;
+  --hot:#FF6B66;--hot-bg:rgb(255 107 102/.12);--warn:#E8A94A;--warn-bg:rgb(232 169 74/.12);--ok:#4FD08A;--ok-bg:rgb(79 208 138/.12);
+  --brand:#6CC4FF;--on-brand:#06101F;--accent:#6CC4FF;--seg-on:#24406D;--fill:rgb(255 255 255/.06);}
+[data-theme=navy] body{background:radial-gradient(1200px 500px at 50% -200px,rgb(60 110 200/.22),transparent 70%),var(--bg)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 var(--font);-webkit-font-smoothing:antialiased}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+.wrap{max-width:1180px;margin:0 auto;padding:20px 24px 40px}
+header{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+header h1{font-size:22px;font-weight:700;margin:0;letter-spacing:-.01em}
+.seg{display:inline-flex;background:var(--fill);border-radius:10px;padding:3px;gap:2px}
+.seg b{font-weight:500;font-size:13px;padding:7px 12px;border-radius:8px;color:var(--muted);min-height:32px;display:flex;align-items:center}
+.seg b.on{background:var(--seg-on);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgb(0 0 0/.08)}
+.sp{flex:1}
+.mockflag{font-size:12px;color:var(--muted);border:1px dashed var(--line);border-radius:6px;padding:3px 8px}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}
+[data-theme=navy] .card{box-shadow:inset 0 1px 0 rgb(255 255 255/.05)}
+/* ① 기준 줄 */
+.base{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:0;padding:0}
+.base>div{padding:10px 14px;border-right:1px solid var(--hair);min-width:0}
+.base>div:last-child{border-right:0;display:flex;align-items:center}
+.k{font-size:12px;color:var(--muted);display:block}
+.v{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:1px;background:var(--ok)}
+.dot.w{background:var(--warn)}.dot.h{background:var(--hot)}
+.btn{font:600 13px var(--font);border:0;border-radius:9px;padding:0 14px;min-height:36px;background:var(--brand);color:var(--on-brand);white-space:nowrap}
+.btn.g{background:var(--fill);color:var(--ink)}
+/* ② 판정 */
+.verdict{display:flex;align-items:center;gap:14px;margin:12px 0;padding:14px 18px;border-left:4px solid var(--hot)}
+.verdict.okv{border-left-color:var(--ok)}.verdict.wv{border-left-color:var(--warn)}
+.verdict .big{font-size:19px;font-weight:700}
+.verdict .sub{color:var(--muted);font-size:13px}
+.verdict .amt{margin-left:auto;text-align:right}
+.verdict .amt b{display:block;font-size:22px;font-weight:700}
+.hot{color:var(--hot)}.okc{color:var(--ok)}.warnc{color:var(--warn)}
+/* ③ 타일 */
+.tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.tile{padding:12px 14px}
+.tile .n{font-size:26px;font-weight:700;line-height:1.15;margin-top:2px;white-space:nowrap}
+.tile .n small{font-size:13px;font-weight:500;color:var(--muted);margin-left:3px}
+.tile .d{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile.bad{box-shadow:inset 0 -3px 0 var(--hot)}.tile.chk{box-shadow:inset 0 -3px 0 var(--warn)}.tile.good{box-shadow:inset 0 -3px 0 var(--ok)}
+/* ④ 목록 */
+.list{overflow:hidden}
+.lhead{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--hair)}
+.lhead h2{font-size:17px;margin:0}
+.grp{padding:8px 14px 6px;font-size:12px;font-weight:700;color:var(--muted);background:var(--soft);display:flex;gap:8px;border-bottom:1px solid var(--hair)}
+.grp .gn{margin-left:auto}
+.row{display:grid;grid-template-columns:150px 56px 64px minmax(0,1fr) 110px 230px 24px;align-items:center;gap:10px;padding:0 14px;min-height:46px;border-bottom:1px solid var(--hair)}
+.row .c{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .why{color:var(--ink)}
+.row .fix{font-size:12px;color:var(--muted)}
+.row .fix b{color:var(--ink);font-weight:600}
+.row .r{text-align:right;font-weight:600}
+.chev{color:var(--muted);text-align:center}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 7px;border-radius:5px;background:var(--fill)}
+/* ⑤ 근거 */
+.ev{padding:12px 14px 14px 112px;border-bottom:1px solid var(--hair);background:var(--soft)}
+.ev table{border-collapse:collapse;width:100%;max-width:720px;font-size:13px}
+.ev th,.ev td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+.ev th{font-size:12px;color:var(--muted);font-weight:600}
+.ev td.r,.ev th.r{text-align:right}
+.ev .diffc{background:var(--hot-bg);color:var(--hot);font-weight:600}
+.ev .acts{margin-top:10px;display:flex;gap:8px}
+.foot{display:flex;gap:16px;padding:10px 14px;font-size:12px;color:var(--muted)}
+.okline{padding:26px 14px;text-align:center;color:var(--muted)}
+.okline b{display:block;font-size:17px;color:var(--ok);margin-bottom:4px}
+/* 휴대폰 390 */
+@media (max-width:600px){
+  .wrap{padding:12px 12px 32px}
+  header h1{font-size:20px}
+  header .seg{display:none}
+  .mockflag{display:none}
+  .base{grid-template-columns:1fr 1fr}
+  .base>div{border-bottom:1px solid var(--hair)}
+  .base>div:nth-child(2n){border-right:0}
+  .base>div:last-child{grid-column:1/-1;border-bottom:0;padding:8px}
+  .base>div:last-child .btn{flex:1;min-height:44px}
+  .verdict{flex-wrap:wrap;padding:12px 14px}
+  .verdict .amt{margin-left:0;text-align:left;width:100%}
+  .tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .tiles .tile:first-child{grid-column:1/-1}
+  .tile .n{font-size:24px}
+  .row{grid-template-columns:minmax(0,1fr) auto 20px;grid-template-areas:"a r ch" "w w ch" "f f ch";row-gap:2px;padding:9px 12px;min-height:44px}
+  .row .c1{grid-area:a}.row .c2,.row .c3{display:none}.row .why{grid-area:w;white-space:normal}.row .r{grid-area:r}.row .fix{grid-area:f}.row .chev{grid-area:ch}
+  .row .c1 .m{display:inline}
+  .ev{padding:10px 12px}
+  .ev table{font-size:12px;table-layout:fixed}.ev th,.ev td{padding:6px 5px;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
+  .ev th:first-child,.ev td:first-child{width:30%}
+  .btn{min-height:44px}
+  .ev .acts .btn{flex:1;min-height:44px}
+  .foot{flex-wrap:wrap}
+  .lhead{flex-wrap:wrap}.lhead h2{width:100%}.lhead .sp{display:none}.lhead .seg b{min-height:44px;white-space:nowrap}
+}
+.c1 .m{display:none;color:var(--muted);font-weight:400;margin-left:6px}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<script>
+const Q=new URLSearchParams(location.search), S=Q.get('s')||'month', OPEN=Q.get('open')!=='0';
+document.documentElement.dataset.theme=Q.get('theme')==='navy'?'navy':'day';
+const won=n=>(n<0?'−':'')+Math.abs(n).toLocaleString('ko-KR');
+const sgn=n=>(n>0?'+':'')+won(n);
+// 가짜 자료(지어낸 값). 금액 단위 원.
+const SCREENS={
+ month:{title:'월 정산',tabs:['DB 명단','청소 정산','일일 정산','월 정산'],cur:3,period:'2026년 11월',
+  base:[['예약표','연동 · 11/30 23:00 반영','ok'],['플랫폼 파일','4개 · 지문 a3f9…e21c','ok'],['대조 범위','11/1 ~ 11/30 · 체크인 기준','ok'],['계산 기준','엔진 판 4 · 익스 비율 설정값','ok']],
+  verdict:{k:'bad',big:'불일치 7건',sub:'정상 412건 · 확인 필요 3건 · 마지막 계산 23:04',amt:-186000},
+  tiles:[['대조한 예약','422','건','아고다 · 부킹 · 익스 · 트립',''],['예약표 금액','48,260,000','원','시트 칸 금액 합',''],['플랫폼 금액','48,074,000','원','정산 파일 합',''],['일치','412','건','97.6%','good'],['불일치 · 확인','7 · 3','건','금액 차 합 −186,000','bad']],
+  groups:[
+   ['금액 다름',3,-96000,[['11/04','아고다','1203','시트 210,000 · 플랫폼 180,000','예약표 1203 · 11/4~11/6 금액',-30000,'4471'],['11/12','부킹닷컴','3512','시트 132,000 · 플랫폼 99,000','플랫폼 수수료 확인',-33000,'8820'],['11/21','익스피디아','917','시트 160,000 · 플랫폼 127,000','익스 비율 확인',-33000,'0391']]],
+   ['플랫폼에만 있음',2,-90000,[['11/09','아고다','—','예약표에 이 예약 없음','예약표에 적기 · 방 배정',-60000,'6612'],['11/27','트립닷컴','—','예약표에 이 예약 없음','예약표에 적기 · 방 배정',-30000,'2290']]],
+   ['시트에만 있음',1,0,[['11/15','부킹닷컴','1418','플랫폼 파일에 없음','취소 여부 → 플랫폼 확인',0,'5307']]],
+   ['날짜 · 박수 다름',1,0,[['11/18','아고다','3205','시트 3박 · 플랫폼 2박','예약표 3205 · 11/18~11/21',0,'7745']]],
+   ['확인 필요',3,null,[['11/02','—','1611','예약번호 메모 없는 칸','예약표 1611 메모',null,'—'],['11/10','아고다','508','이름 가림표로만 맞춤','플랫폼 화면에서 확인',null,'1182'],['11/23','—','2104','금액 0원 칸','예약표 2104 금액',null,'—']]]],
+  ev:{h:['칸','예약표(시트)','플랫폼 파일','차이'],r:[['예약번호 뒤 4자리','4471','4471',''],['방','1203','1203',''],['입실 · 퇴실','11/4 · 11/6','11/4 · 11/6',''],['박수','2박','2박',''],['금액','210,000','180,000','−30,000'],['비교 기준','판매가','판매가(아고다 설정)','']],note:'출처: 예약표 연동 11/30 23:00 · 아고다_11월.xlsx(지문 a3f9…, 412줄)'}
+ },
+ daily:{title:'일일 정산',tabs:['DB 명단','청소 정산','일일 정산','월 정산'],cur:2,period:'2026-12-18 (목)',
+  base:[['예약표','연동 · 12/18 23:00 반영','ok'],['플랫폼 파일','3개 · 지문 7c01…9b4d','ok'],['대조 범위','12/18 체크인 · 투숙','ok'],['대조 안 함','여기어때 파일 없음 · 2건','warn']],
+  verdict:{k:'ok',big:'정상 완료',sub:'올린 파일 범위 38건 모두 일치 · 대조 안 함 2건(파일 없음)',amt:0},
+  tiles:[['대조한 예약','38','건','아고다 · 부킹 · 익스',''],['예약표 금액','4,120,000','원','그날 밤 합',''],['플랫폼 금액','4,120,000','원','파일 합',''],['일치','38','건','100%','good'],['불일치 · 확인','0 · 0','건','금액 차 0','']],
+  groups:[]},
+ db:{title:'DB 명단',tabs:['DB 명단','청소 정산','일일 정산','월 정산'],cur:0,period:'2026-12-18 체크인',
+  base:[['OPS 고객 목록','예약표 연동 · 12/18 22:40','ok'],['윙스 파일','1개 · 지문 e09d…11af · 61줄','ok'],['동','본관 34 · 신관 27','ok'],['16열 명단','61줄 · 확인 필요 2','warn']],
+  verdict:{k:'warn',big:'어긋남 3건',sub:'일치 58건 · 고칠 곳: 예약표 2 · 윙스 1',amt:null},
+  tiles:[['윙스 줄','61','건','체크인 12/18',''],['OPS 목록','60','건','예약표 기준',''],['일치','58','건','95.1%','good'],['어긋남','3','건','예약표 2 · 윙스 1','bad'],['16열 확인 필요','2','건','국적 · 연락처 빈칸','chk']],
+  groups:[
+   ['윙스에만 있음',1,null,[['12/18','윙스','—','예약표에 아직 배정 안 됨','예약표에 적기',null,'3301']]],
+   ['객실 다름',1,null,[['12/18','윙스','1507','예약표 1507 · 윙스 1508','윙스 객실 배정 확인',null,'7208']]],
+   ['박수 다름',1,null,[['12/18','윙스','3110','예약표 2박 · 윙스 3박','예약표 3110 확인',null,'4419']]]],
+  ev:{h:['칸','예약표(OPS 목록)','윙스 파일','차이'],r:[['예약번호 뒤 4자리','3301','3301',''],['동','—','신관',''],['객실','—','(배정 전)',''],['체크인 · 박수','—','12/18 · 2박','예약표에 없음']],go:'예약표에서 보기',note:'출처: OPS 고객 목록 12/18 22:40 · WINGS_1218.xlsx(지문 e09d…, 61줄) · 윙스 값은 저장하지 않음'}
+ },
+ clean:{title:'청소 · 세탁 정산',tabs:['DB 명단','청소 정산','일일 정산','월 정산'],cur:1,period:'2026-12-18 (목)',
+  base:[['OPS 청소 기록','완료 112건 · 12/18 23:59 마감','ok'],['단가','12/1 판 · 설정 한 곳','ok'],['청소표 파일(대조)','올림 · 지문 51aa…c0d2','ok'],['연속 차이 0','4일 / 7일','warn']],
+  verdict:{k:'bad',big:'청소표와 다름 2칸',sub:'OPS 112건 · 청소표 114건 · 확인 필요 1건',amt:-20000},
+  tiles:[['OPS 청소 완료','112','건','본관 61 · 신관 51',''],['OPS 금액','2,184,000','원','건수 × 그날 단가',''],['청소표 금액','2,208,000','원','정산 탭',''],['같은 칸','28','칸','30칸 중','good'],['다른 칸 · 확인','2 · 1','','금액 차 −20,000','bad']],
+  groups:[
+   ['칸 숫자 다름',2,-20000,[['12/18','본관','B 재실','OPS 9 · 청소표 10','OPS 완료 누락? → 방 목록',-10000,'—'],['12/18','신관','Studio','OPS 14 · 청소표 15','OPS 완료 누락? → 방 목록',-10000,'—']]],
+   ['확인 필요',1,null,[['12/18','본관','1702','종류 없는 완료 기록','키핑 부서장 종류 고르기',null,'—']]]],
+  ev:{h:['칸','OPS 청소 기록','청소표 정산 탭','차이'],r:[['청소 종류 · 객실구분','재실 · B','재실 · B',''],['건수','9','10','−1'],['단가','10,000','10,000',''],['금액','90,000','100,000','−10,000'],['OPS에 없는 방','—','1209(청소표 완료)','']],go:'방 목록 보기',note:'출처: OPS 청소 완료 기록 12/18 · 청소표_1218.xlsx(지문 51aa…) · 단가 12/1 판'}
+ }};
+const D=SCREENS[S]||SCREENS.month;
+const amtCell=a=>a==null?'<span class="warnc">확인</span>':a===0?'<span class="k" style="display:inline">금액 같음</span>':`<span class="hot">${sgn(a)}</span>`;
+let h=`<header><h1>${D.title}</h1><span class="seg">${D.tabs.map((t,i)=>`<b class="${i===D.cur?'on':''}">${t}</b>`).join('')}</span><span class="sp"></span><span class="mockflag">시안 v1 · 가짜 자료</span><span class="v num" style="flex:none">${D.period}</span></header>`;
+// ①
+h+=`<section class="card base" aria-label="기준">${D.base.map(([k,v,s])=>`<div><span class="k">${k}</span><span class="v"><span class="dot ${s==='warn'?'w':s==='bad'?'h':''}"></span>${v}</span></div>`).join('')}<div><button class="btn">파일 올리기</button></div></section>`;
+// ②
+const vk=D.verdict.k==='ok'?'okv':D.verdict.k==='warn'?'wv':'';
+h+=`<section class="card verdict ${vk}"><div><div class="big ${D.verdict.k==='ok'?'okc':D.verdict.k==='warn'?'warnc':'hot'}">${D.verdict.k==='ok'?'✓ ':''}${D.verdict.big}</div><div class="sub">${D.verdict.sub}</div></div>${D.verdict.amt!=null?`<div class="amt num"><span class="k">금액 차 합</span><b class="${D.verdict.amt?'hot':'okc'}">${D.verdict.amt?sgn(D.verdict.amt):'0'}<small style="font-size:13px;font-weight:500"> 원</small></b></div>`:''}</section>`;
+// ③
+h+=`<section class="tiles">${D.tiles.map(([k,n,u,d,c])=>`<div class="card tile ${c}"><span class="k">${k}</span><div class="n num">${n}<small>${u}</small></div><div class="d">${d}</div></div>`).join('')}</section>`;
+// ④ ⑤
+h+=`<section class="card list"><div class="lhead"><h2>${D.groups.length?'불일치 · 확인 필요':'불일치 없음'}</h2><span class="sp"></span>${D.groups.length?`<span class="seg"><b class="on">전체</b><b>미처리</b><b>처리함</b></span><button class="btn g">CSV</button>`:''}</div>`;
+if(!D.groups.length){h+=`<div class="okline"><b>✓ 올린 파일 범위에서 틀린 줄이 없습니다</b>대조 안 함 2건(여기어때 파일 없음)은 파일을 올리면 다시 계산합니다</div>`;}
+let first=true;
+D.groups.forEach(([g,n,amt,rows])=>{
+ h+=`<div class="grp"><span>${g}</span><span>${n}건</span><span class="gn num">${amt==null?'':amt?sgn(amt)+'원':''}</span></div>`;
+ rows.forEach(([d,ch,room,why,fix,a,l4])=>{
+  h+=`<div class="row num"><span class="c c1">${d} <span class="tag">${ch}</span><span class="m">${room!=='—'?room:''}</span></span><span class="c c2">${room}</span><span class="c c3">${l4!=='—'?'…'+l4:'—'}</span><span class="c why">${why}</span><span class="c r">${amtCell(a)}</span><span class="c fix">고칠 곳 <b>${fix}</b></span><span class="chev">${first&&OPEN?'⌃':'⌄'}</span></div>`;
+  if(first&&OPEN&&D.ev){h+=`<div class="ev"><table class="num"><tr>${D.ev.h.map((x,i)=>`<th class="${i?'r':''}">${x}</th>`).join('')}</tr>${D.ev.r.map(r=>`<tr>${r.map((x,i)=>`<td class="${i?'r':''} ${i===3&&x?'diffc':''}">${x}</td>`).join('')}</tr>`).join('')}</table><div class="k" style="margin-top:8px">${D.ev.note}</div><div class="acts"><button class="btn">확인함 · 메모</button><button class="btn g">${D.ev.go||'예약표에서 보기'}</button></div></div>`;}
+  first=false;});
+});
+h+=`<div class="foot num"><span>예약번호는 뒤 4자리만 · 손님 이름 · 연락처 없음</span><span class="sp"></span><span>같은 파일은 다시 계산하지 않음(지문)</span></div></section>`;
+document.getElementById('app').innerHTML=h;
+</script>
+</body>
+</html>

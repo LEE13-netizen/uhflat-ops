@@ -206,3 +206,34 @@ table.ct .ctroom{font-family:var(--font-num);font-weight:600;letter-spacing:-.02
 .asgp{border-color:var(--hair);border-radius:var(--r-card)}
 .asgap{background:var(--fill);border-radius:var(--r-card)}
 /* ===== v3 — 끝 ===== */
+
+/* ===== 2026-12-19 청소표 모양 맞추기(결정 335 · 336 · 337 = 가, docs/청소표-모양맞추기-차이표.md) =====
+   대표 지시 "청소표는 기존 폼을 유지 … 디자인 적으로만 ops로". 칸 순서 · 색의 뜻 = 구글 청소표(tools/gsheet-push/Code.gs PAINT 값).
+   줄 왼쪽(당일 · 동 · 호수 · 객실구분) = 객실청소(당일) 노랑 · 재실 주황 · 전체 하늘, 청소 칸 = 객실청소 연파랑 · 재실 주황 · 전체 하늘,
+   연락수단 칸 = 메신저 색, 발송확인 칸 = 재실 · 전체 주황. 칠한 칸 글자는 검정(대비 10 이상) — 다크 모드에서도 같은 색(청소표와 같게).
+   글꼴 · 여백 · 선 · 모서리 · 단추는 OPS 그대로. */
+table.ct{--s-today:#FFFF00;--s-out:#CFE2F3;--s-stay:#F7CAAC;--s-full:#00FFFF}
+table.ct tr.ck-out td.ctsh{background:var(--s-today);color:#000}
+table.ct tr.ck-lite td.ctsh{background:var(--s-stay);color:#000}
+table.ct tr.ck-full td.ctsh{background:var(--s-full);color:#000}
+table.ct td.ctsh .ctroom{color:#000}
+table.ct td.ctsh .ctty{border-color:rgb(0 0 0/.35);color:#000;background:transparent}
+table.ct td.ctday{font-size:12px;font-weight:700;white-space:nowrap}
+table.ct tr.ck-out td.ctkc:not(.past){background:var(--s-out)}
+table.ct tr.ck-lite td.ctkc:not(.past){background:var(--s-stay)}
+table.ct tr.ck-full td.ctkc:not(.past){background:var(--s-full)}
+table.ct td.ctkc:not(.past) .kd{background:transparent;border:0;padding:0;color:#000}
+table.ct td.ctkc:not(.past) .ctdiff{margin-top:2px}
+table.ct td.ctmemoc{min-width:12em}
+table.ct td.ctmemoc .ctreq{font-weight:700;margin-right:4px}
+table.ct td.ctvia{font-weight:700;white-space:nowrap;color:var(--ink)}
+table.ct td.via-라인{background:#00FF00;color:#000}table.ct td.via-문자{background:#999999;color:#000}table.ct td.via-왓츠앱{background:#93C47D;color:#000}
+table.ct td.via-위챗{background:#A2C4C9;color:#000}table.ct td.via-카톡{background:#FFFF00;color:#000}
+table.ct tr.ck-lite td.ctsent,table.ct tr.ck-full td.ctsent{background:var(--s-stay);color:#000}
+table.ct td.ctsent .notes1{color:#000}
+table.ct tr.ck-lite td.ctsent .lnk,table.ct tr.ck-full td.ctsent .lnk{color:#000}
+@media(max-width:600px){
+  table.ct thead tr,table.ct tr[data-ctrow]{grid-template-columns:4.6em 4.4em auto minmax(0,1fr)}
+  table.ct thead th.ctgoh{display:none}
+  table.ct tr[data-ctrow] td.ctsh:not(.ctm),table.ct tr[data-ctrow] td.ctkc{align-self:stretch;display:flex;align-items:center;justify-content:flex-start}   /* 칠한 칸이 줄 높이 가득(청소표처럼) */
+}

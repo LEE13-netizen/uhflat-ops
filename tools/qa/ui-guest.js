@@ -108,7 +108,7 @@ const FAKE = (o) => {
     // ④ 재실 안내(1215는 오늘 연박)
     await tab(p, 'svc'); await p.waitForTimeout(800); await tab(p, 'svc');
     // 2026-12-12 재실 안내는 청소 · 재실 표의 「안내」 칸(대표 지시 12/11) — 그 방 줄에서 번호를 본다
-    const nt = await p.evaluate(x => { const r = [...document.querySelectorAll(`#ctCard tr[data-ctrow="${x}"] .ctnc, #ctCard tr[data-ctsub="${x}"] .ctnm`)].find(e => e.querySelector('.noteb1')); return r ? r.innerHTML : null; }, id);
+    const nt = await p.evaluate(x => { const r = [...document.querySelectorAll(`#ctCard tr[data-ctrow="${x}"], #ctCard tr[data-ctsub="${x}"] .ctnm`)].find(e => e.querySelector('.noteb1')); return r ? r.innerHTML : null; }, id);
     rec('④ 재실 안내 안 보낸 방 줄에 번호(전화 링크)', !!nt && nt.includes('tel:'), nt ? 'tel 있음' : '줄 없음(연박 아님?)');
     const lk2 = await leak(p);
     rec('② 고친 뒤에도 이 기기 저장에 이름 · 번호 없음', lk2.length === 0, lk2.length + '개');

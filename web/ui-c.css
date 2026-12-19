@@ -324,6 +324,11 @@
 .arow::before{content:"";position:absolute;left:11px;top:16px;width:7px;height:7px;border-radius:50%;background:var(--ok-line)}
 .arow.open::before{background:var(--accent)}
 .arow[data-open]:hover{border-color:var(--line)}
+/* 보관함 「업무 대화」(2026-12-19): 줄을 누르면 커맨드 센터 · 긴 글은 줄바꿈 · 자동 글 점은 회색 */
+.arow.chrow{cursor:pointer}.arow.chrow:hover{border-color:var(--line)}
+.arow.chrow .at{overflow-wrap:anywhere;white-space:normal}
+.arow.chrow:has(.chip.k)::before{background:var(--line)}
+.chaday{align-items:center;gap:8px;flex-wrap:wrap}.chaday input[type=date]{min-height:36px}
 .arow .ar{font-family:var(--font-num);font-variant-numeric:tabular-nums;font-weight:600;letter-spacing:-.02em}
 .arow .ad{font-family:var(--font-num)}
 /* 설정: 아이폰 설정처럼 묶음 머리(작고 흐린 글자) + 카드 */

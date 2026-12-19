@@ -50,7 +50,7 @@
     notes: {}, openRoomId: null, backRoom: null, noteEdit: null, prefill: null, bNeed: false, crules: null, cruleEdit: null, fmEdit: null, excl: null,
     rdate: OPS.ymd(Date.now()), rq: "", rb: "all", rOnly: true, rHide: true, rMsg: "",
     hf: "all", sendType: "", sendPicked: false, ns: new Map(), svcB: "", today: OPS.ymd(Date.now()), delivAll: [], stockAll: [], handoffs: [], handovers: [],          // [web] 작업대: 종류 거르기, 보내기 종류
-    ak: "issue", ap: "30", apd: "all", as: "all", ac: "", aq: "", ad: "", aMore: false, agp: "future", gq: "", gx: "", gpg: 0, gf: "", gt: "", gMsg: ""   // [web] 보관함: 종류·기간·상태·분류·찾기 · ad = 하루만 보기(2026-12-08 검색 "호수 + 날짜 + 종류"가 넣는다. ld = 분실물 발견일)
+    ak: "issue", ap: "30", apd: "all", as: "all", ac: "", aq: "", ad: "", aMore: false, agp: "future", gq: "", gx: "", gpg: 0, gf: "", gt: "", gMsg: "", acd: "", acf: "all", chaMsg: ""   // [web] 보관함: 종류·기간·상태·분류·찾기 · ad = 하루만 보기(2026-12-08 검색 "호수 + 날짜 + 종류"가 넣는다. ld = 분실물 발견일)
   };
   // [web] 웹 로그인: 허용된 부서만(프로그램 관리자 = 모든 부서)
   const canRole = id => !OPS.Auth || OPS.Auth.allowed.includes(id);
@@ -647,6 +647,7 @@
   }
   document.addEventListener("input", e => { if (e.target.closest && e.target.closest("#rcForm")) tplPaint(); });
   document.addEventListener("change", e => { if (e.target.closest && e.target.closest("#rcForm")) tplPaint(); });
+  document.addEventListener("change", e => { if (e.target.id === "acdIn" && e.target.value) { const t = OPS.ymd(Date.now()); st.acd = e.target.value > t ? t : e.target.value; st.chaMsg = ""; render(); } });   // 보관함 「업무 대화」 날짜 고르기
   document.addEventListener("click", async e => {
     const c = e.target.closest("[data-tplcopy]");
     if (c) { const x = tplList()[+c.dataset.tplcopy]; if (x && await copyText(tplFill(x.x, tplVals()))) toast(x.t + " 복사됨"); else flash("복사하지 못했습니다. 글자를 길게 눌러 복사해 주십시오."); return; }
@@ -1119,7 +1120,7 @@
   const ARCH_PH_DEPTS = [["all", "모든 부서"], ["FO", "프론트"], ["HK", "키핑"], ["FM", "시설"]];   // 「📷 사진」 종류에서만: 그 업무를 맡은 부서 · 분실물은 사진을 올린 사람의 부서
   const ARCH_PERIODS = [["7", "7일"], ["30", "30일"], ["90", "90일"], ["all", "전체"]];
   // [web] 2026-12-09 손님 장부(DB 규칙 0050, 대표 결정 127 = 가: 보관함 안 "손님", 새 메뉴 없음). 프론트 · 관리 · OWNER 개인 계정에만 종류 단추가 보인다(서버도 막음)
-  const archKinds = () => OPS.Guest && OPS.Guest.can() ? ARCH_KINDS.concat([["guest", "👤 손님"]]) : ARCH_KINDS;
+  const archKinds = () => (chatOn() ? [["chat", "💬 업무 대화"]] : []).concat(ARCH_KINDS, OPS.Guest && OPS.Guest.can() ? [["guest", "👤 손님"]] : []);   // 업무 대화 = 업무 채팅(0074)이 붙었을 때만, 맨 앞(2026-12-19 Ops: 보관함 「업무 대화」 날짜별 + CSV)
   // 2026-12-12 DB 규칙 0058(대표 결정 183 = 가): 기간 최대 1년 · 100줄씩 쪽 넘기기. 대표 지시(12/11 09:14 UTC) "윙스 전체 고객목록 참고해서 … 우리형식에 맞게" → 표 모양
   const G_PERIODS = [["now", "오늘"], ["future", "앞으로 31일"], ["past", "지난 31일"], ["fyear", "앞으로 1년"], ["year", "지난 1년"]];
   const G_STATE = { future: ["예정", ""], stay: ["투숙 중", "ok"], out: ["퇴실", ""], noshow: ["노쇼", "off"], gone: ["취소 — 확인 필요", "off"] };
@@ -1184,12 +1185,79 @@
   }
   const durTxt = ms => { const m = Math.max(0, Math.round(ms / 60000)); if (m < 60) return m + "분"; const h = Math.floor(m / 60); if (h < 48) return h + "시간" + (m % 60 ? " " + (m % 60) + "분" : ""); return Math.round(h / 24) + "일"; };
   const roomTxt = t => (bTag(t) ? bTag(t) + " " : "") + (t.room || "위치 없음");
+  // [web] 2026-12-19 보관함 「업무 대화」(설계 메모 9장 · Ops 10기: 날짜별 + CSV) — 채팅은 저장 단추 없이 늘 저장, 여기서 날짜를 골라 그날 전체 대화를 다시 본다
+  //   읽기 = OPS.ChatData.day(한국 0~24시, 서버 RLS 같은 지점 · 1년 보관). 거르기: 전체 · 사람 글 · 자동 글 · 업무로 정리된 글 + 위 「호수 또는 내용」
+  //   CSV = 개인 계정만(결정 86) · 글 본문은 넣지 않음(공통 CSV 규칙 "메모 · 요청 글은 들어가지 않습니다" — 본문을 넣을지는 Ops에 물음)
+  const CHA_F = [["all", "전체"], ["user", "사람 글"], ["auto", "자동 글"], ["ref", "업무로 정리된 글"]];
+  const CHA_K = { deliv: "불출", defect: "시설", lost: "분실물", hand: "인수인계", ask: "질문", clean: "청소 요청" };
+  const CHA_COL = { deliveries: "불출", tasks: "시설 업무", lostFound: "분실물" };
+  const chaAddDay = (d, n) => { const t = new Date(d + "T12:00:00"); t.setDate(t.getDate() + n); return OPS.ymd(t.getTime()); };
+  let chaDay = { ymd: "", rows: null, err: "", busy: false };
+  function chaLoad(ymd) {
+    if (chaDay.busy && chaDay.ymd === ymd) return;
+    chaDay = { ymd, rows: null, err: "", busy: true };
+    OPS.ChatData.day(ymd).then(r => { if (chaDay.ymd === ymd) chaDay = { ymd, rows: r || [], err: "", busy: false }; },
+      e => { if (chaDay.ymd === ymd) chaDay = { ymd, rows: null, err: "그날 대화를 불러오지 못했습니다. 잠시 뒤 [다시 불러오기]를 눌러 주십시오.", busy: false }; })
+      .then(() => { if (st.tab === "rooms" && st.ak === "chat") render(); });
+  }
+  const chaHm = at => { const d = new Date(at); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+  const chaKind = m => m.kind === "auto" ? "자동 글" : "사람 글";
+  const chaRooms = m => (m.rooms || []).map(r => (multiB() ? ({ main: "본관", annex: "신관" }[String(r).split("-")[0]] || "") + " " : "") + String(r).split("-").pop()).join(" ");
+  const chaWhat = m => { const k = m.parse && CHA_K[m.parse.kind]; return k || ""; };
+  function chaRows() {
+    const today = OPS.ymd(Date.now()), day = st.acd && st.acd <= today ? st.acd : today, f = CHA_F.some(x => x[0] === st.acf) ? st.acf : "all";
+    const q = String(st.aq || "").replace(/호$/, "").trim();
+    const L = (chaDay.ymd === day && chaDay.rows || []).filter(m => (f === "all" || (f === "user" ? m.kind === "user" : f === "auto" ? m.kind === "auto" : !!m.ref_id))
+      && (!q || (m.rooms || []).some(r => String(r).endsWith(q)) || String(m.deleted_at ? "" : m.body || "").includes(q) || String(m.name || "").includes(q)));
+    return { day, f, q, L };
+  }
+  function chatArch(chipRow) {
+    const today = OPS.ymd(Date.now()), { day, f, q, L } = chaRows(), oldest = chaAddDay(today, -365);
+    if (chaDay.ymd !== day) chaLoad(day);
+    const loaded = chaDay.ymd === day && chaDay.rows, all = loaded ? chaDay.rows : [];
+    const nU = all.filter(m => m.kind === "user").length, nA = all.length - nU, nR = all.filter(m => m.ref_id).length;
+    const rowH = m => {
+      const what = chaWhat(m), ph = Array.isArray(m.photos) ? m.photos.length : 0, gone = !!m.deleted_at;
+      return `<div class="arow chrow" tabindex="0" data-chago="${m.id}"><span class="ad">${esc(chaHm(m.at))}</span><span class="ar" data-noi18n>${esc(chaRooms(m) || "-")}</span>`
+        + `<span class="at">${m.kind === "auto" ? `<span class="chip k">자동</span> ` : ""}${gone ? `<span class="sub">(지운 글)</span>` : `<span data-noi18n>${esc(m.body || "")}</span>`}${ph ? ` <span class="sub">📷 ${ph}</span>` : ""}</span>`
+        + `<span class="am">${m.kind === "user" ? `<span data-noi18n>${esc(m.name || "")}</span>${m.dept ? " · " + esc(OPS.deptName(m.dept)) : ""}` : ""}${what ? ` · <span class="chip">${esc(what)}</span>` : ""}${m.ref_id ? ` · <span class="chip ok">${esc(CHA_COL[m.ref_col] || "기록")} 연결</span>` : ""}</span></div>`;
+    };
+    const body = chaDay.ymd === day && chaDay.err ? `<p class="rhwarn" role="alert">${esc(chaDay.err)} <button type="button" class="btn sm" data-acdre="1">다시 불러오기</button></p>`
+      : !loaded ? `<p class="sub" role="status">그날 대화를 불러오는 중…</p>`
+      : L.length ? `<div class="alist">${L.map(rowH).join("")}</div>` : `<div class="empty">${q || f !== "all" ? "찾는 글이 없습니다." : "이날 대화가 없습니다."}</div>`;
+    const csv = OPS.Csv && OPS.Csv.allowed() && loaded && L.length ? `<button type="button" class="btn sm" data-chacsv="1">이 날 CSV 내려받기</button>` : "";
+    return `<div class="abar">${chipRow(archKinds(), "chat", "data-ak")}</div>
+      <section class="card chaarch"><h2>업무 대화 <span class="c">${loaded ? all.length : ""}</span></h2>
+        <p class="sub hint">커맨드 센터 채팅이 날짜별로 그대로 남습니다(1년 뒤 자동 삭제). 줄을 누르면 커맨드 센터의 그 글로 갑니다.</p>
+        <div class="abar chaday" role="group" aria-label="날짜">
+          <button type="button" class="btn sm" data-acd="${chaAddDay(day, -1)}" ${chaAddDay(day, -1) < oldest ? "disabled" : ""} aria-label="전날">‹ 전날</button>
+          <input id="acdIn" type="date" value="${esc(day)}" min="${esc(oldest)}" max="${esc(today)}" aria-label="날짜 고르기">
+          <button type="button" class="btn sm" data-acd="${chaAddDay(day, 1)}" ${day >= today ? "disabled" : ""} aria-label="다음 날">다음 날 ›</button>
+          ${day !== today ? `<button type="button" class="lnk" data-acd="${today}">오늘</button>` : ""}
+          ${csv}
+        </div>
+        <div class="abar">${chipRow(CHA_F.map(([v, n]) => [v, n + (loaded ? " " + (v === "all" ? all.length : v === "user" ? nU : v === "auto" ? nA : nR) : "")]), f, "data-acf")}<input id="aq" type="search" placeholder="호수 · 내용 · 쓴 사람" value="${esc(st.aq)}" aria-label="호수 · 내용 · 쓴 사람 찾기"></div>
+        <div id="chaMsg" class="msg" role="status">${esc(st.chaMsg || "")}</div>
+        ${body}
+      </section>`;
+  }
+  function chaCsv() {
+    const { day, L } = chaRows();
+    const cols = [{ k: "day", h: "날짜" }, { k: "at", h: "시각" }, { k: "by", h: "쓴 사람" }, { k: "dept", h: "부서" }, { k: "sort", h: "종류" }, { k: "rooms", h: "호수" },
+      { k: "what", h: "업무 종류" }, { k: "ref", h: "연결 기록" }, { k: "ph", h: "사진 수", num: true }, { k: "gone", h: "지운 글" }];
+    const rows = L.map(m => ({ day, at: chaHm(m.at), by: m.kind === "user" ? m.name || "" : "", dept: m.dept ? OPS.deptName(m.dept) : "", sort: chaKind(m), rooms: chaRooms(m),
+      what: chaWhat(m), ref: m.ref_id ? CHA_COL[m.ref_col] || "기록" : "", ph: Array.isArray(m.photos) ? m.photos.length : 0, gone: m.deleted_at ? "예" : "" }));
+    try { const r = OPS.Csv.download({ kind: "chat", title: "업무 대화", from: day, to: day, cols, rows }); st.chaMsg = `✓ ${mdTxt(day)} 업무 대화 ${r.n}줄 내려받음(글 본문은 넣지 않음)`; }
+    catch (e) { st.chaMsg = e && e.message || "내려받지 못했습니다."; }
+    render();
+  }
   // [web] 2026-12-02 보관함 = 끝난(완료·취소) 기록을 찾고 증빙하는 곳. 진행 중인 것은 작업대, 분석(반복 객실·처리 시간)은 통계
   function archView() {
     const k = st.ak, now = Date.now(), since = st.ap === "all" ? 0 : now - (+st.ap) * 864e5;
     const q = String(st.aq || "").replace(/호$/, "").trim();
     const chipRow = (arr, cur, attr) => `<div class="chips">${arr.map(([v, n]) => `<button type="button" ${attr}="${v}" aria-pressed="${cur === v}">${esc(n)}</button>`).join("")}</div>`;
-    if (k === "guest") { if (OPS.Guest && OPS.Guest.can()) return guestArch(chipRow); st.ak = "issue"; return archView(); }   // 손님 장부(볼 수 없는 계정이면 이슈로)
+    if (k === "guest") { if (OPS.Guest && OPS.Guest.can()) return guestArch(chipRow); st.ak = "issue"; return archView(); }
+    if (k === "chat") { if (chatOn() && OPS.ChatData) return chatArch(chipRow); st.ak = "issue"; return archView(); }   // 손님 장부(볼 수 없는 계정이면 이슈로)
     const has = (...xs) => !q || xs.some(x => String(x || "").includes(q));
     const day = (...ts) => !st.ad || ts.some(t => t && OPS.ymd(t) === st.ad);   // 하루만 보기(검색이 넣는다): 그날 생겼거나 그날 끝난 기록
     const row = (at, room, title, meta, open) => `<div class="arow" ${open ? `tabindex="0" ${open}` : ""}><span class="ad">${esc(hm(at))}</span><span class="ar">${esc(room || "-")}</span><span class="at">${title}</span><span class="am">${meta}</span></div>`;
@@ -7625,7 +7693,7 @@
   const btnLabel = b => (b.textContent || b.value || "").trim().replace(/\s+/g, " ").slice(0, 26);
   // ERR-050 다시 보내기: 화면이 다시 그려져 단추가 바뀌어도 같은 단추를 찾을 수 있게, 누를 때 그 단추의 id · data-* 값을 적어 둔다
   const btnSel = b => { try { const a = Array.from(b.attributes).filter(x => x.name === "id" || x.name.indexOf("data-") === 0); if (a.length) return b.tagName.toLowerCase() + a.map(x => `[${x.name}="${CSS.escape(x.value)}"]`).join(""); const f = b.closest("form[id]"); return f ? "#" + CSS.escape(f.id) + " " + b.tagName.toLowerCase() : ""; /* id · data-*가 없는 보내기 단추는 그 입력 묶음(form) 안에서 같은 글자의 단추 */ } catch (e) { return ""; } };
-  const NAV_BTN = "[data-tab],[data-gotab],[data-rdate],[data-filter],[data-bf],[data-svcb],[data-rb],[data-ctlrb],[data-nqall],[data-laneall],[data-hf],[data-ak],[data-ap],[data-apd],[data-as],[data-ac],[data-ad],[data-ld],[data-amore],[data-agp],[data-gpg],[data-gq],[data-bmode],[data-pb],[data-pf],[data-fpf],[data-fpo],[data-ccmode],[data-ccfloor],[data-ccfl],[data-fps],[data-fpk],[data-zoom],[data-ctl],[data-room],[data-open],[data-guide],[data-ologn],[data-ologsel],[data-workb],[data-find],[data-findrec],#dropMsgX,.x,.x2,.wddb,#menuBtn,#whoBtn";
+  const NAV_BTN = "[data-tab],[data-gotab],[data-rdate],[data-filter],[data-bf],[data-svcb],[data-rb],[data-ctlrb],[data-nqall],[data-laneall],[data-hf],[data-ak],[data-acd],[data-acf],[data-ap],[data-apd],[data-as],[data-ac],[data-ad],[data-ld],[data-amore],[data-agp],[data-gpg],[data-gq],[data-bmode],[data-pb],[data-pf],[data-fpf],[data-fpo],[data-ccmode],[data-ccfloor],[data-ccfl],[data-fps],[data-fpk],[data-zoom],[data-ctl],[data-room],[data-open],[data-guide],[data-ologn],[data-ologsel],[data-workb],[data-find],[data-findrec],#dropMsgX,.x,.x2,.wddb,#menuBtn,#whoBtn";
   document.addEventListener("click", e => {
     const b = e.target.closest && e.target.closest("button, input[type=submit]");
     if (!b || b.disabled || b.closest("header, .side, #lock, .wpop, .opstoast") || b.matches(NAV_BTN)) return;
@@ -9639,6 +9707,11 @@
     // [web] 보관함 거르기
     const akb = e.target.closest("[data-ak]");
     if (akb && !akb.dataset.tab) { st.ak = akb.dataset.ak; st.ac = ""; st.aMore = false; render(); return; }
+    { const x = e.target.closest("[data-acd]"); if (x) { st.acd = x.dataset.acd; st.chaMsg = ""; render(); return; } }   // 업무 대화 날짜
+    { const x = e.target.closest("[data-acf]"); if (x) { st.acf = x.dataset.acf; render(); return; } }
+    if (e.target.closest("[data-acdre]")) { chaDay = { ymd: "", rows: null, err: "", busy: false }; render(); return; }
+    if (e.target.closest("[data-chacsv]")) { chaCsv(); return; }
+    { const x = e.target.closest("[data-chago]"); if (x && OPS.Chat) { OPS.Chat.open(+x.dataset.chago); return; } }
     const apb = e.target.closest("[data-ap]"); if (apb) { st.ap = apb.dataset.ap; st.ad = ""; st.aMore = false; render(); return; }   // 기간을 고르면 하루만 보기(검색이 넣은 날짜)는 푼다
     const apdb = e.target.closest("[data-apd]"); if (apdb) { st.apd = apdb.dataset.apd; st.aMore = false; render(); return; }
     const agpb = e.target.closest("[data-agp]"); if (agpb) { st.agp = agpb.dataset.agp; st.gx = ""; st.gpg = 0; st.gMsg = ""; render(); return; }   // 손님 장부 기간

@@ -170,12 +170,12 @@ async function boot(b, auth, opt) {
         await page.evaluate(rid => { const id = Math.max(...window.__rows.map(r => r.id)) + 1; const x = { id, at: new Date().toISOString(), uid: 'u-fo1', name: '시험프론트', dept: 'FO', kind: 'user', body: rid.split('-')[1] + ' 손님이 뭔가 이상하대요', rooms: [rid], bld: 'main', mention_uids: [], mention_depts: [], lang: null, tr: null, parse: { kind: 'none' }, photos: [], deleted_at: null, ref_col: null, ref_id: null };
           window.__rows.push(x); window.__ch.h.INSERT({ new: x }); window.__need = [{ id, why: 'unknown', rooms: [rid] }]; return OPS.Chat.refresh(); }, rid);
         await page.waitForTimeout(300);
-        const chip = page.locator('#chatChips [data-chneed]'); const c1 = await chip.count(); const ct = c1 ? await chip.textContent() : '';
+        const chip = page.locator('#chatPane [data-chneed]'); const c1 = await chip.count(); const ct = c1 ? await chip.textContent() : '';
         if (c1) { await chip.click(); await page.waitForTimeout(200); }
         const only = await page.evaluate(() => document.querySelectorAll('#chatFeed .chmsg').length);
         const b = page.locator('#chatFeed [data-chfix$="|defect"]'); const hb = await b.count(); if (hb) { await b.click(); await page.waitForTimeout(900); }   // 서버 목록은 기록에 연결되면 빠짐(가짜 chat_need도 같게)
-        const r = await page.evaluate(rid => ({ edit: (window.__calls.filter(c => c[0] === 'chat_parse_edit').slice(-1)[0] || [])[1], link: (window.__calls.filter(c => c[0] === 'chat_link').slice(-1)[0] || [])[1], task: Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:tasks') || '{}')).filter(t => t.roomId === rid && t.toDept === 'FM').length, chip: !!document.querySelector('#chatChips [data-chneed]') }), rid);
-        rec('⑨ 확인 필요: 칩 1 → 그 글만 → [시설로] → 시설 업무 · 연결 · 칩 사라짐', c1 === 1 && /확인 필요 1/.test(ct) && only === 1 && hb === 1 && r.edit && r.edit.p_parse.kind === 'defect' && r.task >= 1 && r.link && r.link.p_col === 'tasks' && !r.chip, JSON.stringify({ ct, only, hb, ...r, edit: r.edit && r.edit.p_parse })); }
+        const r = await page.evaluate(rid => ({ edit: (window.__calls.filter(c => c[0] === 'chat_parse_edit').slice(-1)[0] || [])[1], link: (window.__calls.filter(c => c[0] === 'chat_link').slice(-1)[0] || [])[1], task: Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:tasks') || '{}')).filter(t => t.roomId === rid && t.toDept === 'FM').length, chip: (() => { const e = document.querySelector('#chatPane [data-chneed]'); return !!e && !/확인 필요 0/.test(e.textContent.replace(/\s+/g, ' ')); })() }), rid);
+        rec('⑨ 확인 필요: 상태 띠 1 → 그 글만 → [시설로] → 시설 업무 · 연결 · 확인 필요 0', c1 === 1 && /확인 필요 1/.test(ct) && only === 1 && hb === 1 && r.edit && r.edit.p_parse.kind === 'defect' && r.task >= 1 && r.link && r.link.p_col === 'tasks' && !r.chip, JSON.stringify({ ct, only, hb, ...r, edit: r.edit && r.edit.p_parse })); }
       rec('오류 없음', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
       await ctx.close(); }
     // ⑩ 「중요」 고정(0081, 결정 298): 부서장만 [「중요」로 고정] → 메인 알림 띠 맨 앞 「중요 · …」 → 누르면 그 글 → [고정 내리기] → 띠에서 빠짐

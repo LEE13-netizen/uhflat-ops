@@ -49,7 +49,7 @@ const toastOf = page => page.evaluate(() => { const t = document.getElementById(
     const k2 = await page.evaluate(id => { const d = JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}')['2026-12-02__' + id]; return d && d.reply ? d.reply.window : ''; }, id2);
     rec('숫자로 친 시간대로 저장', k2 === '14:00~16:00', k2 || '없음');
     await page.evaluate(() => document.getElementById('dlg').close());
-    // 공통 반응: 작업대에서 업무 보내기 → 화면 아래 알림
+    // 공통 반응: 처리 대기에서 업무 보내기 → 화면 아래 알림
     await page.click('#menuBtn'); await page.waitForTimeout(300);
     await page.locator('[data-tab="work"]').filter({ visible: true }).first().click(); await page.waitForTimeout(500);
     if (await page.locator('#fRoom').count()) {

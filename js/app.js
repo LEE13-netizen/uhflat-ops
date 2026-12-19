@@ -14,7 +14,7 @@
   //   view id · 주소 · 권한은 그대로(메뉴 자리만 옮김). 설정은 메뉴에서 빼고 「내 계정 → 설정」으로만(311), acct = 서랍에 그리지 않음
   const TABS = [
     { id: "center", name: "커맨드 센터", grp: "커맨드 센터", chat: true },   // 2026-12-18 업무 채팅(결정 289 ~ 306 · 323 · 324): 기록 흐름 + 배치도. 서버 채팅(DB 규칙 0074)이 있을 때만
-    { id: "work", name: "작업대", grp: "커맨드 센터" },          // 부서 사이 업무 요청(이슈·고객 요청·수리·불출)의 처리 현황
+    { id: "work", name: "처리 대기", grp: "커맨드 센터" },          // 부서 사이 업무 요청(이슈·고객 요청·수리·불출)의 처리 현황
     { id: "tpl", name: "템플릿", grp: "커맨드 센터", roles: ["FO", "MG", "MN"] },   // [web] 2026-12-03 고객 응대 템플릿(프론트 전용. 키핑·시설 화면에는 없음)
     { id: "board", name: "배치도", grp: "운영판" },
     { id: "svc", name: "청소·재실", grp: "운영판" },   // 308 = 가: 운영판 안 세 번째 보기(키핑은 첫 보기)
@@ -197,7 +197,7 @@
     const myN = (st.role === "HK" && st.master ? svcRows().filter(OPS.Svc.hkNeedsAck).length : 0) + (st.role === "FO" && st.master ? svcRows().filter(foSvcNeed).length : 0) + TABS.reduce((a, t) => a + badge(t.id), 0);
     const mb = $("menuBadge"); if (mb) { mb.hidden = !myN; mb.textContent = myN; }
     // 쓰는 메뉴와 아직 준비 중인 메뉴(교대·체크리스트)를 나눠 그린다
-    const tabBtn = t => { const n = badge(t.id); return `<button type="button" role="tab" data-tab="${t.id}" aria-selected="${t.id === st.tab}">${esc(t.name)}${n ? `<span class="tbadge">${n}</span>` : ""}${t.later ? `<span class="later">${esc(t.later)}</span>` : ""}</button>`; };
+    const tabBtn = t => { const n = badge(t.id); return `<button type="button" role="tab" data-tab="${t.id}" aria-selected="${t.id === st.tab}">${esc(t.id === "work" && !n ? t.name + " 없음" : t.name)}${n ? `<span class="tbadge">${n}</span>` : ""}${t.later ? `<span class="later">${esc(t.later)}</span>` : ""}</button>`; };
     const acctOk = !!document.querySelector('.wgo[data-tab="settings"]');   // 웹 로그인 머리줄(web/header.js)의 「내 계정 → 설정」이 있을 때만 메뉴에서 뺀다(로그인 없는 1인 시험판은 메뉴에 남김)
     const shown = TABS.filter(t => !t.hidden && !(t.acct && acctOk) && tabOk(t));
     let g0 = ""; const curTab = st.tab === "ctl" ? "board" : st.tab;
@@ -501,6 +501,8 @@
     const P = hubParts(r);
     return st.tasks.filter(t => Core.needsAck(t, r)).length + (r === "HK" ? P.todoD.filter(d => !d.go).length : r === "FO" ? P.todoD.length : 0);
   }
+  // [web] 2026-12-19 대표 결정 332(원문 "처리 대기로 하자"): 「작업대」 → 「처리 대기」, 제목에 남은 개수(메뉴 숫자와 같은 hubCount) — 0이면 "처리 대기 없음"
+  const workTitle = () => { const n = hubCount(st.role); return n ? `처리 대기 <span class="c">${n}</span>` : "처리 대기 없음"; };
   function hubView() {
     const r = st.role, mgr = OPS.isMgr(r), P0 = hubParts(r), f = st.hf;
     // [web] 2026-12-03 본관·신관을 고르면 그 동 업무만(현황판·다음 할 일과 같은 선택). "넘어온 것"(인수 확인)은 동과 상관없이 전부 — 인수 확인은 부서 전체 기록이라서
@@ -1057,7 +1059,7 @@
   async function tpMoveOld() {
     if (!tpEdit()) return;
     const L = tplList(), who = tpWho(), now = Date.now(); let n = 0;
-    if (!confirm(`작업대 "프론트 도구"의 안내 문구 ${L.length}개를 새 템플릿(분류: 문의 답변)으로 옮길까요? 기존 문구는 그대로 두고, 확인이 끝나면 정리합니다.`)) return;
+    if (!confirm(`처리 대기 "프론트 도구"의 안내 문구 ${L.length}개를 새 템플릿(분류: 문의 답변)으로 옮길까요? 기존 문구는 그대로 두고, 확인이 끝나면 정리합니다.`)) return;
     try {
       for (let i = 0; i < L.length; i++) {
         const x = L[i], lang = /[가-힣]/.test(x.x) ? "ko" : "en";
@@ -1311,12 +1313,12 @@
     const lostTop = k === "lost" && boardM() !== DEMO ? lostCardHtml(boardM()) : "";
     return `<div class="abar">${chipRow(archKinds(), k, "data-ak")}</div>${lostTop}
       <section class="card"><h2>${k === "lost" ? "끝난 분실물" : esc(kn) + " 보관함"} <span class="c">${shownN}</span></h2>
-        <p class="sub hint">${k === "photo" ? "사진이 붙은 기록이 모입니다(진행 중인 업무 포함). 사진은 1년 뒤 자동으로 지워집니다." : k === "lost" ? "고객 전달 · 폐기로 끝난 분실물입니다. 보관 중인 것은 바로 위 「분실물」 칸에 있습니다." : `끝난 기록만 모입니다. <b>진행 중인 것은 <button type="button" class="lnk" data-tab="work">작업대</button></b>에 있습니다.`} ${esc(note)}${OPS.isMgr(st.role) ? ` 반복 객실·처리 시간 분석은 <button type="button" class="lnk" data-tab="dash">통계</button>.` : ""}</p>
+        <p class="sub hint">${k === "photo" ? "사진이 붙은 기록이 모입니다(진행 중인 업무 포함). 사진은 1년 뒤 자동으로 지워집니다." : k === "lost" ? "고객 전달 · 폐기로 끝난 분실물입니다. 보관 중인 것은 바로 위 「분실물」 칸에 있습니다." : `끝난 기록만 모입니다. <b>진행 중인 것은 <button type="button" class="lnk" data-tab="work">처리 대기</button></b>에 있습니다.`} ${esc(note)}${OPS.isMgr(st.role) ? ` 반복 객실·처리 시간 분석은 <button type="button" class="lnk" data-tab="dash">통계</button>.` : ""}</p>
         <div class="abar">${chipRow(ARCH_PERIODS, st.ap, "data-ap")}<input id="aq" type="search" placeholder="호수 또는 내용" value="${esc(st.aq)}" aria-label="호수 또는 내용 찾기"></div>
         ${k === "photo" ? `<div class="abar" role="group" aria-label="부서로 거르기">${chipRow(ARCH_PH_DEPTS, ARCH_PH_DEPTS.some(x => x[0] === st.apd) ? st.apd : "all", "data-apd")}</div>` : ""}
         ${st.ac ? `<p class="sub">분류: <b>${esc(st.ac)}</b> <button type="button" class="lnk" data-ac="">분류 풀기</button></p>` : ""}
         ${st.ad ? `<p class="sub dayf">날짜: <b data-noi18n>${esc(mdTxt(st.ad))}</b> 하루만 보는 중 <button type="button" class="lnk" data-ad="">날짜 풀기</button></p>` : ""}
-        ${openN ? `<p class="sub dayf">이 조건의 진행 중인 것 <b>${openN}</b>건은 <button type="button" class="lnk" data-tab="work">작업대</button>에 있습니다.</p>` : ""}
+        ${openN ? `<p class="sub dayf">이 조건의 진행 중인 것 <b>${openN}</b>건은 <button type="button" class="lnk" data-tab="work">처리 대기</button>에 있습니다.</p>` : ""}
         ${shownN ? `<div class="alist">${(more ? rows.slice(0, 100) : rows).join("")}</div>${more ? `<p><button type="button" class="lnk" data-amore="1">${shownN - 100}건 더 보기</button></p>` : ""}` : `<div class="empty">${q || st.ad ? "찾는 기록이 없습니다." : k === "photo" ? "이 기간에 사진이 붙은 기록이 없습니다." : "이 기간에 끝난 기록이 없습니다."}</div>`}
       </section>`;
   }
@@ -2567,7 +2569,7 @@
     const go = (tab, extra) => `data-gotab="${tab}"${extra || ""}`;
     const kpi = (n, label, tone, attrs, title) => `<button type="button" class="kpi big ${n && tone ? "t-" + tone : ""}" ${attrs} title="${esc(title)}"><b>${n}</b><span>${esc(label)}</span></button>`;
     const taskKpis = `<div class="kpis big" role="group" aria-label="업무 숫자">
-      ${kpi(T.hot, "긴급", "hot", go("work"), "긴급 열린 업무(보류 제외). 누르면 작업대")}
+      ${kpi(T.hot, "긴급", "hot", go("work"), "긴급 열린 업무(보류 제외). 누르면 처리 대기")}
       ${kpi(T.late, "기한 초과", "warn", go("work"), "기한이 지난 열린 업무")}
       ${kpi(T.confirm, "완료 확인 대기", "acc", go("work"), "처리 부서가 끝냈다고 보고했고 요청 부서 확인이 남은 업무")}
       ${kpi(T.open, "열린 업무", "", go("work"), "접수·배정·진행·확인 대기·보류 전체")}
@@ -4192,7 +4194,7 @@
       <p class="dfnow">지금 할 일 ▶ <button type="button" class="btn sm main" data-deskgo="${now[0]}">${esc(now[1])}</button> <span class="sub">→ 다음: ${esc(now[2])}</span></p></section>` : "";
     // [web] 불출 요청·처리는 작업대로 옮겼다. 분실물은 보관함으로(2026-12-17)
     const dOpen = st.deliv.filter(D.isOpen).length;
-    const toHub = `<p class="sub" style="margin:12px 0">불출 요청과 처리는 <button type="button" class="lnk" data-tab="work">작업대</button>에서 합니다${dOpen ? ` · 지금 진행 중 ${dOpen}건` : ""}. 끝난 불출은 <button type="button" class="lnk" data-tab="rooms" data-ak="deliv">보관함</button>에 모입니다. 분실물은 <button type="button" class="lnk" data-tab="rooms" data-ak="lost">보관함 「분실물」</button>에서 등록 · 찾기 · 전달합니다.</p>`;
+    const toHub = `<p class="sub" style="margin:12px 0">불출 요청과 처리는 <button type="button" class="lnk" data-tab="work">처리 대기</button>에서 합니다${dOpen ? ` · 지금 진행 중 ${dOpen}건` : ""}. 끝난 불출은 <button type="button" class="lnk" data-tab="rooms" data-ak="deliv">보관함</button>에 모입니다. 분실물은 <button type="button" class="lnk" data-tab="rooms" data-ak="lost">보관함 「분실물」</button>에서 등록 · 찾기 · 전달합니다.</p>`;
     const usage = OPS.HkLinen && hkUseCan() ? OPS.HkLinen.usageCard(st.snaps, OPS.Csv && OPS.Csv.allowed() ? Object.assign({ k: "rc", p: "30" }, st.hkCsv) : null, st.hkView, useExt()) : "";
     // 기준 설정(가끔 · 부서장): 린넨 기준표 3칸 + 인스펙 항목 — 접어 둔다. 기준표가 없고 고칠 수 있는 사람이면 펼쳐 둔다
     const setOpen = foldOpen("lnset", !(st.lnCfg && lnHasSets()) && lnCan());
@@ -6388,7 +6390,7 @@
       </div>
       ${demo || pl ? "" : roomStepper(svx, r)}
       ${demo ? "" : oooBox(id) + (pl ? "" : vipBox(id) + ruleBox(id, svx))}
-      <h4>열린 업무 <span class="c">${open.length}</span>${open.length ? ` <button type="button" class="lnk" data-tab="work" style="font-weight:600">작업대에서 처리</button>` : ""}</h4>
+      <h4>열린 업무 <span class="c">${open.length}</span>${open.length ? ` <button type="button" class="lnk" data-tab="work" style="font-weight:600">처리 대기에서 처리</button>` : ""}</h4>
       ${open.length ? `<div class="list">${open.map(t => { const nd = Core.needsAck(t, st.role), rc = readChip(t, st.events); return `<div class="task ${t.priority === "긴급" ? "hot" : ""} ${nd ? "need" : ""}" tabindex="0" data-open="${esc(t.id)}"><span class="t">${nd ? `<span class="unread">확인 필요</span> ` : ""}<span class="pri ${esc(t.priority)}">${esc(t.priority)}</span>${esc(t.title)}</span><span class="meta">${esc(OPS.kindName(t.kind))} · ${route(t)} · ${esc(t.status)} · ${esc(ago(t.createdAt))}${Core.isOverdue(t) ? ` · <span class="late">기한 초과</span>` : ""}${rc ? " · " + rc : ""}</span></div>`; }).join("")}</div>` : `<div class="w">열린 업무가 없습니다.</div>`}
       ${demo ? "" : roomHistory(id)}
       <h4>부서별 비고</h4>
@@ -7015,7 +7017,7 @@
     if (st.locked || st.rdate !== OPS.ymd(Date.now()) || fmBandOn()) return "";   // [web] 2026-12-07 ERR-078: 시설 부서장 작업대는 받은 업무 목록이 같은 내용
     const L = Core.sort(incomingFor(st.role).filter(t => !bScoped() || inBT(t, scopeB())));   // 근무 건물이 있는 직원은 그 건물 것만(프론트가 다른 동을 보고 있어도 근무 동 것)
     if (!L.length) return "";
-    return `<div class="inbar" role="alert"><b class="inh">다른 부서에서 온 것 ${L.length}</b><div class="inl">${L.slice(0, 3).map(t => `<button type="button" class="inb ${t.priority === "긴급" ? "hot" : ""}" data-open="${esc(t.id)}"><small>${esc(OPS.deptName(t.status === "완료 대기" ? t.toDept : t.fromDept))} →</small> ${t.room ? `<b>${esc(t.room)}</b> ` : ""}${esc(t.status === "완료 대기" ? "완료 확인: " + t.title : t.title)}</button>`).join("")}${L.length > 3 ? `<button type="button" class="inb more" data-tab="work">외 ${L.length - 3}건 · 작업대</button>` : ""}</div></div>`;
+    return `<div class="inbar" role="alert"><b class="inh">다른 부서에서 온 것 ${L.length}</b><div class="inl">${L.slice(0, 3).map(t => `<button type="button" class="inb ${t.priority === "긴급" ? "hot" : ""}" data-open="${esc(t.id)}"><small>${esc(OPS.deptName(t.status === "완료 대기" ? t.toDept : t.fromDept))} →</small> ${t.room ? `<b>${esc(t.room)}</b> ` : ""}${esc(t.status === "완료 대기" ? "완료 확인: " + t.title : t.title)}</button>`).join("")}${L.length > 3 ? `<button type="button" class="inb more" data-tab="work">외 ${L.length - 3}건 · 처리 대기</button>` : ""}</div></div>`;
   }
   // [web] 2026-11-29 로그인하면 바로 "근무 시작" 창(근무마다 한 번). 관리자·잠금·교대 화면·다른 창이 열려 있으면 안 띄움.
   //   오늘 근무 기록을 받은 뒤에만 판단한다(받기 전에 물으면 이미 시작한 사람에게도 뜸)
@@ -7523,7 +7525,7 @@
       ${I.hv.length ? I.hv.map(h => hvMemoHtml(h)).join("") : `<p class="sub">앞 근무자가 남긴 메모는 없습니다.</p>`}
       ${items.length ? `<h4 class="hvh4">넘겨받은 일 <span class="c">${items.length}</span>${multiB() ? ` <small>(${esc(hoScope().map(hoBName).filter(Boolean).join("·"))} 몫)</small>` : ""}</h4><ul class="hvul">${items.slice(0, SHOW).map(x => `<li>${x}</li>`).join("")}${items.length > SHOW ? `<li class="w">외 ${items.length - SHOW}건</li>` : ""}</ul>` : ""}
       <div class="acts dacts"><button type="button" class="btn main" data-handoff="1">확인했습니다</button></div>
-      <p class="sub hint">누르면 받은 사람과 시각이 기록되고 보낸 사람에게 보입니다.${items.length ? " 넘겨받은 일은 할 일 목록에 있습니다." : ""} 지금 닫아도 작업대 맨 위에 남아 있습니다.</p>`;
+      <p class="sub hint">누르면 받은 사람과 시각이 기록되고 보낸 사람에게 보입니다.${items.length ? " 넘겨받은 일은 할 일 목록에 있습니다." : ""} 지금 닫아도 처리 대기 맨 위에 남아 있습니다.</p>`;
     $("dlg").showModal(); return true;
   }
   // 인수인계 창: [근무 끝]을 누르면 뜬다. 남은 내 일은 자동(ERR-037 내 몫) · 남은 일이 있으면 이유 필수(자주 쓰는 이유는 눌러서 채움) · 메모는 선택
@@ -9151,7 +9153,7 @@
     const opsV = [["board", "배치도"], ["svc", "청소표"], ["ctl", "운영 요약"]].filter(([id]) => id === "ctl" ? canCtl() : TABS.some(t => t.id === id && tabOk(t)));
     const inOps = st.tab === "board" || st.tab === "ctl" || st.tab === "svc";
     const viewSw = inOps && opsV.length > 1 ? `<div class="viewsw" role="group" aria-label="운영판 보기">${opsV.map(([id, nm]) => `<button type="button" data-tab="${id}" aria-pressed="${st.tab === id}">${nm}</button>`).join("")}</div>` : "";
-    const back = inOps && viewSw ? (st.tab === "svc" ? "" : viewSw) : st.tab === "board" || st.tab === "ctl" ? "" : `<div class="backbar"><button type="button" class="home" data-tab="board"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>운영판</button><h1>${esc(tabName)}</h1></div>`;
+    const back = inOps && viewSw ? (st.tab === "svc" ? "" : viewSw) : st.tab === "board" || st.tab === "ctl" ? "" : `<div class="backbar"><button type="button" class="home" data-tab="board"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>운영판</button><h1>${st.tab === "work" ? workTitle() : esc(tabName)}</h1></div>`;
     const anc = anchorCapture();
     const bGate = !fsOn && bNeedPick() && st.tab !== "settings" && st.tab !== "shift";   // 2026-12-07 키핑: 근무 동 고르기 전에는 목록 대신 안내
     const cc = !fsOn && st.tab === "center" && chatOn();
@@ -9261,7 +9263,7 @@
     HK: [["내 이름 고르기", "청소·재실 첫 줄에서 내 이름을 고르면 청소표 담당 칸에 적힌 내 방만 보입니다."],
       ["청소 시작 → 청소 끝 → 인스펙 완료", "깜빡이는 줄은 새로 온 것입니다. 시작을 누르면 확인도 같이 남습니다. VIP 객실은 부서장 인스펙 뒤에 입실 가능이 됩니다."],
       ["고장·분실물은 객실에서", "객실을 열어 업무를 등록하면 시설로 바로 갑니다. 분실물은 보관함 「분실물」에 호수로 남깁니다."]],
-    FM: [["작업대가 첫 화면", "시설로 온 업무가 긴급·오래된 순으로 있습니다. 시작 → 완료 보고를 누르면 보낸 부서가 확인합니다."],
+    FM: [["처리 대기가 첫 화면", "시설로 온 업무가 긴급·오래된 순으로 있습니다. 시작 → 완료 보고를 누르면 보낸 부서가 확인합니다."],
       ["오늘 입실 객실 먼저", "위 미마감 줄의 \"오늘 입실 객실 하자\"가 가장 급합니다. 손님이 들어오기 전에 끝내야 합니다."],
       ["못 끝내면 이유 남기기", "부품 대기 등은 [조치 불가]로 두고 이유를 고릅니다. 다음 근무자가 이어 받습니다."]],
     MG: [["운영판·통계", "분류 숫자와 미마감 줄로 전체를 봅니다. 통계는 메뉴에 있습니다."],
@@ -9272,7 +9274,7 @@
     ["퇴실 청소 · 전체재실 · 재실청소", "청소표와 같은 색입니다. 퇴실 청소(청소표의 객실청소)는 퇴실한 객실, 전체재실은 재실 객실을 침구까지 전체, 재실청소는 재실 객실의 쓰레기·수건·정리."], ["7일 점검", "요청이 없어도 7일째마다 하는 전체재실. 프론트와 시간을 맞춥니다."], ["인스펙 대기", "청소는 끝났고 확인(인스펙)만 남은 객실."],
     ["인스펙", "청소 뒤 부서장·관리자가 객실 상태를 확인하는 것. VIP 객실은 이게 끝나야 입실 가능."], ["입실 가능", "인스펙까지 끝나 손님을 받을 수 있는 객실."], ["우선 준비", "입실 시각을 걸어 키핑 목록 맨 위로 올리는 것."],
     ["불출", "수건·어메니티 등을 객실로 갖다 드리는 요청."], ["미마감", "우리 부서가 아직 끝내지 않은 일. 화면 위 줄에 계속 보입니다."], ["인수인계", "근무 끝을 누르면 남은 내 일과 메모를 다음 근무자에게 넘깁니다. 다음 근무자가 근무 시작 때 [확인했습니다]를 누르면 받은 사람이 남습니다."],
-    ["비판매", "창고·판매불가·기숙사 등 손님을 받지 않는 객실."], ["작업대 · 보관함", "작업대는 지금 할 일, 보관함은 끝난 일과 지난 기록."], ["어제 미완료", "어제 퇴실 완료 뒤 입실 가능까지 못 간 객실."]];
+    ["비판매", "창고·판매불가·기숙사 등 손님을 받지 않는 객실."], ["처리 대기 · 보관함", "처리 대기는 지금 할 일, 보관함은 끝난 일과 지난 기록."], ["어제 미완료", "어제 퇴실 완료 뒤 입실 가능까지 못 간 객실."]];
   function guideView(tab) {
     const r = st.role === "MN" ? "MG" : st.role, cards = GUIDE[r] || GUIDE.FO;
     $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>처음 쓰는 분 · ${esc(OPS.deptName(st.role))}</h3>
@@ -9866,7 +9868,7 @@
         }, actor());
         st.formPri = "일반"; st.formTo = null;
         $("fTitle").value = ""; $("fRoom").value = ""; if ($("fDetail")) $("fDetail").value = ""; if ($("fBld")) $("fBld").value = defB();
-        st.fErr = false; st.fMsg = st.tab === "work" ? "보냈습니다. 받는 부서 작업대에 바로 뜹니다." : "등록했습니다.";   // [web] 다시 그려도 남게
+        st.fErr = false; st.fMsg = st.tab === "work" ? "보냈습니다. 받는 부서 처리 대기에 바로 뜹니다." : "등록했습니다.";   // [web] 다시 그려도 남게
         msg.className = "msg"; msg.textContent = st.fMsg;
         st.sendPicked = false; st.sendRoom = null; sendHint("");
         $("fTitle").focus();

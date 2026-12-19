@@ -40,7 +40,7 @@ const chk = mob => {
       if (r.over || r.wide.length || errs.length) bad.push(t + ':' + JSON.stringify({ over: r.over, wide: r.wide, errs: errs.slice(0, 2) }));
     }
     rec(`① ${who}: 메뉴 ${tabs.length}개 모두 열림 · 화면 오류 0 · 가로 넘침 0`, tabs.length >= 8 && !bad.length, bad.join(' | ') || tabs.join(','));
-    if (mobile) {   // 보관함 안내 문장 속 글자 단추([작업대] · [통계])도 누르는 칸 44px(2026-12-17 Ops 지시, 문장 줄 간격은 그대로)
+    if (mobile) {   // 보관함 안내 문장 속 글자 단추([처리 대기] · [통계])도 누르는 칸 44px(2026-12-17 Ops 지시, 문장 줄 간격은 그대로)
       await page.evaluate(() => { const m = document.getElementById('menuBtn'); if (m && m.getAttribute('aria-expanded') !== 'true') m.click(); document.querySelector('[data-tab="rooms"]').click(); }); await page.waitForTimeout(700);
       await page.evaluate(() => { const m = document.getElementById('menuBtn'); if (m && m.getAttribute('aria-expanded') === 'true') m.click(); });
       const hs = await page.evaluate(() => [...document.querySelectorAll('p .lnk')].filter(e => e.getClientRects().length).map(e => e.textContent.trim() + ':' + Math.round(e.getBoundingClientRect().height)));

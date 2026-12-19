@@ -181,13 +181,16 @@
     // 사진(0077): 이미 줄인 JPEG Blob 목록 → 올리고 글에 붙임. 돌려줌 경로 목록
     async photos(msgId, blobs) {
       const a = A(); if (!a || a.kind !== "personal") throw new Error("개인 계정만 사진을 올립니다");
-      const br = await D.branch(); const names = [];
+      const br = await D.branch(); const names = []; let bad = 0;
       for (let i = 0; i < Math.min(5, blobs.length); i++) {
         const name = br + "/c/" + msgId + "-" + (i + 1) + ".jpg";
         const { error } = await sb().storage.from("work-photos").upload(name, blobs[i], { contentType: "image/jpeg", upsert: false });
-        if (!error) names.push(name);
+        if (!error || /exist|duplicate|409/i.test((error.message || "") + (error.statusCode || ""))) names.push(name);   // 이미 올라간 것(다시 올리기) = 올린 것
+        else bad++;
       }
-      return D.rpc("chat_photo_set", { p_id: msgId, p_names: names });
+      const r = names.length ? await D.rpc("chat_photo_set", { p_id: msgId, p_names: names }) : [];
+      if (bad) throw new Error("사진 " + bad + "장을 올리지 못했습니다. [사진 다시 올리기]를 눌러 주세요.");
+      return r;
     },
     async branch() {
       if (D._br) return D._br;

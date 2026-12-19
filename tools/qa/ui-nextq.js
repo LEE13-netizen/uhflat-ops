@@ -1,6 +1,6 @@
 // 2026-12-03 다음 할 일 오른쪽 "이어서 할 일"(종류별로 나눠 작게, 줄마다 바로 처리, 남은 N건 펼쳐 보기)
 //            부서 화면은 본관/신관 중 하나만(전체 없음, 한 번 고르면 모든 화면 같이 · 기기에 기억) · 운영 요약만 두 동을 한 번에
-//            작업대 카드가 많으면 중요한 순 6장 + "남은 N건 보기" · 보낸→받는 부서 색
+//            처리 대기 카드가 많으면 중요한 순 6장 + "남은 N건 보기" · 보낸→받는 부서 색
 const { open, go, chromium } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
 const T = '2026-12-02';
@@ -48,7 +48,7 @@ async function seed(page, rA, rB, ackR) {
     await page.locator('.nx-bc [data-rb="main"]').click(); await page.waitForTimeout(400);   // 본관으로 좁혀 보기
     const cM = await card(page), m = cM.chips.find(x => x.id === 'main'), a2 = cM.chips.find(x => x.id === 'annex');
     rec('본관으로 좁히면 본관 객실만 · 보고 있는 동 숫자 = 카드 건수 · 다른 동(신관)에 급한 일 있으면 빨간 "급함" 표시', rowsOf(cM).every(x => x.startsWith('본관')) && m.on && m.n === total(cM) && a2.hot && !m.hot, `본관 ${m.n}(카드 ${total(cM)}) · 신관 ${a2.n} 급함 ${a2.hot} · 줄 ${rowsOf(cM).slice(0, 4).join(' / ')}`);
-    // 2) 신관을 누르면 → 다음 할 일·현황판·청소·재실·작업대 모두 신관
+    // 2) 신관을 누르면 → 다음 할 일·현황판·청소·재실·처리 대기 모두 신관
     await page.locator('.nx-bc [data-rb="annex"]').click(); await page.waitForTimeout(400);
     const ca = await card(page);
     const boardSel = await page.evaluate(() => [...document.querySelectorAll('[data-rb][aria-pressed="true"]')].map(e => e.textContent.trim().split(' ')[0]));
@@ -69,10 +69,10 @@ async function seed(page, rA, rB, ackR) {
     await page.evaluate(() => document.querySelectorAll('details.hubmore').forEach(d => { d.open = true; }));   // 2026-12-17 흐름 명확화 9: 동 칩은 [더 거르기] 안
     await page.locator('.hubb [data-rb="main"]').click(); await page.waitForTimeout(300); const wM = await wk();
     const has = (w, x) => w.titles.some(y => y.includes(x));
-    rec('청소·재실·작업대도 같은 동: 신관이면 신관 업무만(위치 없는 업무는 양쪽) · 프론트는 전체 단추도 있음', svcSel.join() === '신관' && wA.chips.join() === 'all,main,annex*' && has(wA, '택시') && !has(wA, '소음') && has(wA, '우산') && has(wM, '소음') && !has(wM, '택시') && has(wM, '우산'),
-      `청소·재실 ${svcSel} · 작업대 단추 ${wA.chips} · 신관 ${wA.titles.length}건 · 본관 ${wM.titles.length}건`);
+    rec('청소·재실·처리 대기도 같은 동: 신관이면 신관 업무만(위치 없는 업무는 양쪽) · 프론트는 전체 단추도 있음', svcSel.join() === '신관' && wA.chips.join() === 'all,main,annex*' && has(wA, '택시') && !has(wA, '소음') && has(wA, '우산') && has(wM, '소음') && !has(wM, '택시') && has(wM, '우산'),
+      `청소·재실 ${svcSel} · 처리 대기 단추 ${wA.chips} · 신관 ${wA.titles.length}건 · 본관 ${wM.titles.length}건`);
     rec('업무 카드: 보낸 부서 → 받는 부서 = 부서 색 + 그림', wM.route && wM.route.tags.join('>') === 'dc-HK>dc-FO' && wM.route.svg === 2 && wM.route.bg !== 'rgba(0, 0, 0, 0)' && /키핑 → 프론트/.test(wM.route.txt), JSON.stringify(wM.route));
-    // 3) 작업대 카드가 많으면: 중요한 순 6장 + 남은 N건 보기
+    // 3) 처리 대기 카드가 많으면: 중요한 순 6장 + 남은 N건 보기
     await page.evaluate(async ([a]) => {
       window.__guardRole = 'HK';
       try {
@@ -85,7 +85,7 @@ async function seed(page, rA, rB, ackR) {
     const l1 = await lane();
     if (l1.btn) { await page.locator('.lane.l-new .lane-more').click(); await page.waitForTimeout(300); }
     const l2 = await lane();
-    rec('작업대 카드 많으면: 중요한 순 6장(긴급 → 주의 → 오래된 일반) + "남은 N건 보기"로 전부', l1.cards.length === 6 && /긴급/.test(l1.cards[0]) && /주의/.test(l1.cards[1]) && l1.btn === `남은 ${l1.n - 6}건 보기` && l2.cards.length === l1.n,
+    rec('처리 대기 카드 많으면: 중요한 순 6장(긴급 → 주의 → 오래된 일반) + "남은 N건 보기"로 전부', l1.cards.length === 6 && /긴급/.test(l1.cards[0]) && /주의/.test(l1.cards[1]) && l1.btn === `남은 ${l1.n - 6}건 보기` && l2.cards.length === l1.n,
       `${l1.n}건 중 ${l1.cards.length}장 · 앞 2장 ${l1.cards.slice(0, 2).map(x => x.slice(0, 14)).join(' / ')} · "${l1.btn}" → ${l2.cards.length}장`);
     // 4) 운영 요약만 두 동을 한 번에(처음 전체), 부서 화면 선택은 그대로
     await go(page, 'board'); await page.waitForTimeout(300);
@@ -132,7 +132,7 @@ async function seed(page, rA, rB, ackR) {
     const { ctx, page } = await open(b, { role: 'mg', time: '2026-12-02T10:00:00+09:00' });
     await go(page, 'work');
     const ch = await page.evaluate(() => [...document.querySelectorAll('.hubb [data-rb]')].map(e => e.dataset.rb));
-    rec('관리자 작업대: 전체/본관/신관(전체 있음)', ch.join() === 'all,main,annex', ch.join());
+    rec('관리자 처리 대기: 전체/본관/신관(전체 있음)', ch.join() === 'all,main,annex', ch.join());
     await ctx.close();
   }
   // 9) 휴대폰: 이어서 할 일은 접힌 채 아래로, 넘침 없음

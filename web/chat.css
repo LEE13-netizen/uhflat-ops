@@ -124,3 +124,20 @@ body.cc-on #view{grid-area:view;min-width:0}
 .chpin{display:inline-block;padding:0 6px;margin-right:4px;border-radius:4px;font:700 10px/16px var(--font-num);color:#fff;background:var(--hot)}
 /* 청소표 「채팅」 표시(결정 326) — 채팅 글로 넣은 재실 요청 */
 .ct .ctchat{font-size:11px;font-weight:700;padding:0 6px;border:1px solid var(--line);border-radius:4px;margin-left:4px;color:var(--accent);background:transparent;min-height:0}
+/* 사진(0077, 2026-12-19): [사진] 단추 · 보낼 사진 줄 · 글 안 사진 · 크게 보기 */
+.chcam{flex:none;width:44px;height:44px;border-radius:22px;border:1px solid var(--line);background:var(--card);color:var(--ink);display:flex;align-items:center;justify-content:center;padding:0}
+.chatt{padding:8px 10px 0;background:var(--head-glass);border-top:1px solid var(--hair)}
+.chatpane.embed .chatt{background:var(--card)}
+.chatt-l{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.chatt-i{flex:none;width:72px;display:flex;flex-direction:column;gap:4px}
+.chatt-i img{width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
+.chatt-i .btn{min-height:44px;width:100%;padding:0}
+.chatt-n{margin:2px 0 0;font-size:12px;color:var(--muted)}
+.chphs{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chph{display:block;width:96px;height:96px;padding:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card);cursor:zoom-in}
+.chph img{width:100%;height:100%;object-fit:cover;display:block}
+.chph.ld{display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--muted);cursor:default}
+.chview{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px}
+.chview[hidden]{display:none}
+.chview img{max-width:100%;max-height:calc(100% - 72px);object-fit:contain;border-radius:8px}
+.chview .btn{min-height:44px;min-width:96px}

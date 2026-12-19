@@ -116,7 +116,7 @@ const NIGHT = '2026-12-02T23:40:00+09:00', MORN = '2026-12-03T11:05:00+09:00', N
   const hk = await open(b, { role: 'hk', time: MORN, keep: ctx });
   await hk.page.waitForTimeout(600); await closeDlg(hk.page); await go(hk.page, 'work'); await hk.page.waitForTimeout(500);
   F = await hk.page.evaluate(() => { const c = document.querySelector('.focard'); if (!c) return null; c.open = true; return { t: c.textContent.replace(/\s+/g, ' ').trim(), rows: c.querySelectorAll('.forow').length, head: c.querySelector('summary').textContent.replace(/\s+/g, ' ').trim() }; });
-  rec('⑥-3 키핑 작업대(11:05, 날짜가 넘어감): 「프론트가 대신 처리한 일 1」 — 어젯밤 프론트가 끝낸 불출', F && /프론트가 대신 처리한 일 1/.test(F.head) && F.rows === 1 && F.t.includes(sd.rooms[0].no) && /프론트 처리/.test(F.t), F ? F.t.slice(0, 200) : '카드 없음');
+  rec('⑥-3 키핑 처리 대기(11:05, 날짜가 넘어감): 「프론트가 대신 처리한 일 1」 — 어젯밤 프론트가 끝낸 불출', F && /프론트가 대신 처리한 일 1/.test(F.head) && F.rows === 1 && F.t.includes(sd.rooms[0].no) && /프론트 처리/.test(F.t), F ? F.t.slice(0, 200) : '카드 없음');
   { const rb = hk.page.locator(`.hubb [data-rb="${sd.rooms[1].b}"]`); if (await rb.count()) { await hk.page.evaluate(() => document.querySelectorAll('details.hubmore').forEach(d => { d.open = true; })); await rb.first().click(); await hk.page.waitForTimeout(400); } }
   const conf = await hk.page.evaluate(id => { const r = document.querySelector(`.task[data-open="${id}"]`); return r ? { chip: !!r.querySelector('.fochip'), act: [...r.querySelectorAll('[data-act]')].map(x => x.dataset.act) } : null; }, sd.tHk);
   rec('⑥-4 키핑의 완료 확인 대기 줄에 「프론트 처리」 표시 + [완료 확인] 단추(기존 흐름)', conf && conf.chip && conf.act.includes('완료'), JSON.stringify(conf));

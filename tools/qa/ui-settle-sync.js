@@ -34,7 +34,7 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
     await pg.goto(BASE + 'settle/' + page + (q || '')); await pg.waitForTimeout(1200);
     return { c, pg, log };
   };
-  const big = pg => pg.evaluate(() => ({ s: document.getElementById('tSheet').textContent, p: document.getElementById('tPlat').textContent, d: document.getElementById('tDiff').textContent, v: document.getElementById('verdict').textContent.trim().slice(0, 30), n: document.querySelectorAll('#probs > li').length, per: (document.getElementById('period') || {}).textContent || '' }));
+  const big = pg => pg.evaluate(() => ({ s: document.getElementById('tSheet').textContent, p: document.getElementById('tPlat').textContent, d: document.getElementById('tDiff').textContent, v: document.getElementById('verdict').textContent.trim().slice(0, 30), n: document.querySelectorAll('#probs > li:not(.av-grp)').length, per: (document.getElementById('period') || {}).textContent || '' }));
   const fakeShown = pg => pg.evaluate(F => { document.querySelectorAll('details').forEach(x => { x.open = true; }); const t = document.body.innerText; return F.filter(f => t.includes(f)).concat(/[!#$%&()*+:;<=>?@]{12,}/.test(t) ? ['기호 줄'] : []); }, D.fake);
 
   // ---- 일일 정산 ----
@@ -54,8 +54,9 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
       `${got.s} / ${got.p} / ${got.d} · ${got.n}건 (파일 방식 ${want.s} / ${want.p} / ${want.d} · ${want.n}건)`);
     const fk = await fakeShown(B.pg);
     rec('일일: 화면에 가짜 예약번호 · 대신 메모 기호 없음', !fk.length, fk.join(',') || '없음');
-    const kinds = await B.pg.evaluate(() => document.getElementById('notes').textContent);
-    rec('일일: 예외만 — 종류별 수 한 줄', /종류별: .+\d+건/.test(kinds), (kinds.match(/종류별:[^!]*/) || [''])[0].slice(0, 80));
+    // 2026-12-19 결정 371(검수 형식): 종류별 수 한 줄 → 불일치 목록이 종류별 묶음(머리 = 이름 · n건)
+    const kinds = await B.pg.evaluate(() => [...document.querySelectorAll('#probs > li.av-grp')].map(e => e.textContent.replace(/\s+/g, ' ').trim()).join(' / '));
+    rec('일일: 예외만 — 종류별 묶음(이름 · 건수)', /\d+건/.test(kinds), kinds.slice(0, 80));
     const bad = A.log.concat(B.log).filter(l => /pageerror|dialog/.test(l));
     rec('일일: 화면 오류 · 확인창 없음', !bad.length, bad.slice(0, 3).join(' | ') || '0');
     await A.c.close(); await B.c.close(); }

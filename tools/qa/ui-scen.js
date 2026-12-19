@@ -26,7 +26,7 @@ const col = c => cur.evaluate(k => JSON.parse(localStorage.getItem('opsFrame:v1:
 const dlgText = () => cur.evaluate(() => (document.getElementById('dlg').innerText || '').replace(/\n+/g, ' | '));
 const viewText = () => cur.evaluate(() => (document.getElementById('view').innerText || '').replace(/\n+/g, ' | '));
 const has = async (sel) => (await cur.locator(sel).filter({ visible: true }).count()) > 0;
-// 객실 칸은 현황판에 있다. 키핑(첫 화면 청소·재실)·시설(첫 화면 작업대)은 현황판으로 먼저 간다(사람도 같은 탭 수)
+// 객실 칸은 현황판에 있다. 키핑(첫 화면 청소·재실)·시설(첫 화면 처리 대기)은 현황판으로 먼저 간다(사람도 같은 탭 수)
 const openRoom = async id => { if (!(await cur.locator(`[data-room="${id}"]`).filter({ visible: true }).count())) await menu('board'); await tap(cur.locator(`[data-room="${id}"]`).first()); await cur.waitForTimeout(300); };
 const closeDlg = async () => { if (await has('#dlgX')) await tap(cur.locator('#dlgX')); };
 const shot = n => cur.screenshot({ path: `${S}/shots/scen-${n}.png`, fullPage: false });
@@ -105,7 +105,7 @@ async function step(id, fn) { if (process.env.ONLY && !new RegExp(process.env.ON
     await as('fm', '2026-12-02T10:45:00+09:00');
     await menu('work');
     const t = await viewText();
-    const card = cur.locator('.task', { hasText: '배수' }).locator('[data-act]').filter({ visible: true }).first();   // 2026-12-02 작업대 세 줄: 시작하면 '진행 중' 줄로 옮겨 간다
+    const card = cur.locator('.task', { hasText: '배수' }).locator('[data-act]').filter({ visible: true }).first();   // 2026-12-02 처리 대기 세 줄: 시작하면 '진행 중' 줄로 옮겨 간다
     const lab = await card.innerText().catch(() => '');
     if (await card.count()) await tap(card);
     let t2 = Object.values(await col('tasks')).find(x => /배수/.test(x.title));
@@ -130,7 +130,7 @@ async function step(id, fn) { if (process.env.ONLY && !new RegExp(process.env.ON
   await step('B5 프론트가 수리 결과를 확인', async () => {
     await as('fo', '2026-12-02T11:10:00+09:00');
     await menu('work'); const t = await viewText();
-    rec('B5 프론트가 수리 결과를 확인', /배수|305/.test(t) ? 'PASS' : 'NOTE', `프론트 작업대에 305 수리 ${/배수|305/.test(t) ? '보임' : '안 보임(프론트가 보낸 업무가 아니면 결과 알림 없음)'}`);
+    rec('B5 프론트가 수리 결과를 확인', /배수|305/.test(t) ? 'PASS' : 'NOTE', `프론트 처리 대기에 305 수리 ${/배수|305/.test(t) ? '보임' : '안 보임(프론트가 보낸 업무가 아니면 결과 알림 없음)'}`);
   });
 
   // ===== C. 긴급 객실(이른 입실) =====
@@ -170,7 +170,7 @@ async function step(id, fn) { if (process.env.ONLY && !new RegExp(process.env.ON
   });
   await step('D2 청소·객실 상태도 인수인계에 들어가는가', async () => {
     const t = await viewText();
-    rec('D2 청소·객실 상태도 인수인계에 들어가는가', /입실 가능 아님|청소 안 된|미완료 객실/.test(t) ? 'PASS' : 'FAIL', /입실 가능 아님|청소 안 된|미완료 객실/.test(t) ? '작업대 「인수인계」 카드에 객실 미완료(입실 가능 아님·청소 안 된 재실)가 보임' : '넘겨받은 일은 업무·불출만. 객실 상태·메모형 전달사항이 인수인계에 안 들어감');
+    rec('D2 청소·객실 상태도 인수인계에 들어가는가', /입실 가능 아님|청소 안 된|미완료 객실/.test(t) ? 'PASS' : 'FAIL', /입실 가능 아님|청소 안 된|미완료 객실/.test(t) ? '처리 대기 「인수인계」 카드에 객실 미완료(입실 가능 아님·청소 안 된 재실)가 보임' : '넘겨받은 일은 업무·불출만. 객실 상태·메모형 전달사항이 인수인계에 안 들어감');
   });
   await step('D3 인수인계 기록 화면', async () => {
     await menu('shift'); const t = await viewText();

@@ -55,7 +55,7 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
   rec('⑦ 정상 · 판: "예약표 마지막 반영 n분 전(시각)" 한 줄', /예약표 마지막 반영 \d+분 전/.test(age) && /10분 안에 반영/.test(age), age);
   await fake({ last_ok_at: iso(await now() - 40 * 60000), fail_streak: 0 }); await go('work');
   const top = await p.evaluate(() => { const v = document.getElementById('view'), t = v.querySelector('.resvtop'); return { t: t ? t.textContent.replace(/\s+/g, ' ').trim() : '', first: !!t && v.firstElementChild === t, fs: t ? parseFloat(getComputedStyle(t.querySelector('.stale')).fontSize) : 0 }; });
-  rec('⑧ 멈춤 · 관리자 · 다른 메뉴(작업대): 화면 맨 위 큰 경고(16px 이상)', /예약표 자동 반영 멈춤/.test(top.t) && top.first && top.fs >= 16, JSON.stringify(top));
+  rec('⑧ 멈춤 · 관리자 · 다른 메뉴(처리 대기): 화면 맨 위 큰 경고(16px 이상)', /예약표 자동 반영 멈춤/.test(top.t) && top.first && top.fs >= 16, JSON.stringify(top));
   await go('board');
   const dupN = await p.evaluate(() => [...document.querySelectorAll('#view .stale')].filter(e => /자동 반영 멈춤/.test(e.textContent)).length);
   const noAge = await p.evaluate(() => !document.querySelector('#view .resvage'));

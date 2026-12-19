@@ -71,7 +71,7 @@ const seed = page => page.evaluate(async () => {
     const arch = () => page.evaluate(() => ({ kind: (document.querySelector('[data-ak][aria-pressed="true"]') || { dataset: {} }).dataset.ak, ap: (document.querySelector('.card [data-ap][aria-pressed="true"]') || { dataset: {} }).dataset.ap, q: (document.getElementById('aq') || {}).value, chips: [...document.querySelectorAll('.dayf')].map(x => x.innerText.replace(/\s+/g, ' ').trim()), rows: [...document.querySelectorAll('.alist .arow')].map(r => r.innerText.replace(/\s+/g, ' ').slice(0, 50)) }));
     let a = await arch();
     rec('②-2 Enter = 첫 줄 → 보관함 수리: 찾기 칸 = 호수 · 기간 "전체" · "날짜: 11/20 하루만 보는 중" · 그 방 그날 끝난 수리 1건만', !g.dlg && g.sel === 'rooms' && a.kind === 'repair' && a.q === A && a.ap === 'all' && /^날짜: 11\/20 하루만 보는 중 날짜 풀기$/.test(a.chips[0] || '') && a.rows.length === 1 && /시험 수리 하나/.test(a.rows[0]), JSON.stringify(a));
-    rec('②-3 아직 안 끝난 같은 조건의 수리 1건은 "진행 중인 것 1건은 작업대에 있습니다"로 알림(못 찾았다고 오해하지 않게)', /이 조건의 진행 중인 것 1건은 작업대에 있습니다/.test((a.chips[1] || '')), a.chips[1] || '');
+    rec('②-3 아직 안 끝난 같은 조건의 수리 1건은 "진행 중인 것 1건은 처리 대기에 있습니다"로 알림(못 찾았다고 오해하지 않게)', /이 조건의 진행 중인 것 1건은 처리 대기에 있습니다/.test((a.chips[1] || '')), a.chips[1] || '');
     await page.click('.card [data-ap="30"]'); await page.waitForTimeout(350); a = await arch();
     rec('②-4 기간(30일)을 고르면 하루만 보기는 풀림 → 그 방의 끝난 수리 2건', a.ap === '30' && !a.chips.some(c => /^날짜:/.test(c)) && a.rows.length === 2, JSON.stringify(a));
 

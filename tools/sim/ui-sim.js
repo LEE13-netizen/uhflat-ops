@@ -122,7 +122,7 @@ async function step(id, fn) { if (ONLY && !ONLY.test(id)) return; try { await fn
     for (const role of ["fo", "fm"]) {
       const p = await open(c, role, "2027-02-16T10:00:00+09:00"); const err = await p.evaluate(() => window.__dumpErr || "");
       const t1 = Date.now(); await menu(p, "work"); const workMs = Date.now() - t1;
-      out.push(`${role}: 첫 화면 ${p.loadMs}ms · 작업대 ${workMs}ms${err ? " · 넣기 오류 " + err.slice(0, 60) : ""}`); await p.close();
+      out.push(`${role}: 첫 화면 ${p.loadMs}ms · 처리 대기 ${workMs}ms${err ? " · 넣기 오류 " + err.slice(0, 60) : ""}`); await p.close();
     }
     await c.close();
     rec("U10 한 달 누적 뒤 화면 속도", "NOTE", `넣은 자료 ${Math.round(kb)}KB(업무 ${Object.keys(dump.tasks || {}).length} · 업무 기록 ${Object.keys(dump.taskEvents || {}).length} · 불출 ${Object.keys(dump.deliveries || {}).length}) · ${out.join(" / ")} · 객실 기록(roomSvc ${Object.keys(dump.roomSvc || {}).length}건)은 로컬 저장소 한도 때문에 넣지 않음 → 시험 DB에서`);
@@ -151,7 +151,7 @@ async function step(id, fn) { if (ONLY && !ONLY.test(id)) return; try { await fn
     p = await open(ctx, "hk", P.arrive); await menu(p, "work"); const hkW = await viewOf(p); await menu(p, "desk"); const hkD = await viewOf(p);
     const doc = await p.evaluate(id => (JSON.parse(localStorage.getItem("opsFrame:v1:deliveries") || "{}"))[id] || null, id); await p.close();
     const seen = new RegExp(P.no).test(hkW + hkD);
-    rec(ID, btn ? "PASS" : "FAIL", `① 화면: 프론트에 이 불출의 '가는 중'·'완료' 단추 ${btn}개(취소 단추 ${cancelBtn}개) · 서버 규칙(시험판 검사기, deliveries 쓰기 규칙 없음): 프론트 완료 ${srv} ② 누름 수: 화면 단추가 없어 기록할 길 없음${btn ? "" : "(취소로 지우면 '완료'가 아닌 '취소'로 남음)"} ③ 키핑 출근(${P.arriveTxt}) 작업대·재고 화면에 ${P.no} ${seen ? "보임" : "안 보임"} · 기록 처리자 ${doc && doc.done ? doc.done.role + "/" + doc.done.by : "없음"}`, { kind: btn ? "" : "기능 결함 후보(기록 구멍)" });
+    rec(ID, btn ? "PASS" : "FAIL", `① 화면: 프론트에 이 불출의 '가는 중'·'완료' 단추 ${btn}개(취소 단추 ${cancelBtn}개) · 서버 규칙(시험판 검사기, deliveries 쓰기 규칙 없음): 프론트 완료 ${srv} ② 누름 수: 화면 단추가 없어 기록할 길 없음${btn ? "" : "(취소로 지우면 '완료'가 아닌 '취소'로 남음)"} ③ 키핑 출근(${P.arriveTxt}) 처리 대기·재고 화면에 ${P.no} ${seen ? "보임" : "안 보임"} · 기록 처리자 ${doc && doc.done ? doc.done.role + "/" + doc.done.by : "없음"}`, { kind: btn ? "" : "기능 결함 후보(기록 구멍)" });
   });
   const defectCase = (ID, P) => step(ID, async () => {
     let p = await open(ctx, "fo", P.dCreate); let taps = 0; const tap = async l => { taps++; await l.click({ timeout: 4000 }); await p.waitForTimeout(250); };
@@ -180,7 +180,7 @@ async function step(id, fn) { if (ONLY && !ONLY.test(id)) return; try { await fn
     p = await open(ctx, "fm", P.arrive); const fmHome = await viewOf(p); await menu(p, "work"); const fmWork = await viewOf(p); await p.close();
     p = await open(ctx, "hk", P.arrive); await menu(p, "work"); const hkWork = await viewOf(p); await p.close();
     const done = /^완료\//.test(st1);
-    rec(ID, done ? "PASS" : "FAIL", `① 화면: 받을 부서를 '프론트'로 적어 등록 "${made.slice(0, 30)}" → ${reopened ? "등록 직후 목록에 안 보여 다시 엶 → " : ""}단추 ${steps.join(" → ") || "없음"} → 상태 ${st1} ② 누름 ${taps}번(메뉴 2 · 동 · 호수 · 제목 · 받을 부서 · 등록 · 처리 단추, 글자 입력 포함) ③ 출근(${P.arriveTxt}): 시설 작업대에 프론트 처리분 ${new RegExp(P.title).test(fmWork + fmHome) ? "보임" : "안 보임"} · 키핑 작업대 ${new RegExp(P.title).test(hkWork) ? "보임" : "안 보임"} ④ 부품 필요(시설로 긴급): 시설 ${P.arriveTxt} ${new RegExp(P.hardTitle).test(fmHome + fmWork) ? "보임" : "안 보임"} · 프론트 ${P.handoverTxt} 마감 '남은 것' ${new RegExp(P.hardTitle + "|" + P.hardNo).test(left) ? "있음" : "없음"}`, { kind: done ? "" : "기능 결함 후보" });
+    rec(ID, done ? "PASS" : "FAIL", `① 화면: 받을 부서를 '프론트'로 적어 등록 "${made.slice(0, 30)}" → ${reopened ? "등록 직후 목록에 안 보여 다시 엶 → " : ""}단추 ${steps.join(" → ") || "없음"} → 상태 ${st1} ② 누름 ${taps}번(메뉴 2 · 동 · 호수 · 제목 · 받을 부서 · 등록 · 처리 단추, 글자 입력 포함) ③ 출근(${P.arriveTxt}): 시설 처리 대기에 프론트 처리분 ${new RegExp(P.title).test(fmWork + fmHome) ? "보임" : "안 보임"} · 키핑 처리 대기 ${new RegExp(P.title).test(hkWork) ? "보임" : "안 보임"} ④ 부품 필요(시설로 긴급): 시설 ${P.arriveTxt} ${new RegExp(P.hardTitle).test(fmHome + fmWork) ? "보임" : "안 보임"} · 프론트 ${P.handoverTxt} 마감 '남은 것' ${new RegExp(P.hardTitle + "|" + P.hardNo).test(left) ? "있음" : "없음"}`, { kind: done ? "" : "기능 결함 후보" });
   });
   // 밤(22:00~다음 날 11:00 불출, 19:00~다음 날 11:00 하자)과 아침(08:00~11:00)을 같은 네 가지로 본다. 하우스맨 · 시설 출근 11:00(대표 답 12/6)
   await delivCase("U12 밤 불출 — 프론트 직접 완료", { create: D + "T22:30:00+09:00", create2: D + "T22:31:00+09:00", no: "209", arrive: "2026-12-03T11:05:00+09:00", arriveTxt: "다음 날 11:05" });

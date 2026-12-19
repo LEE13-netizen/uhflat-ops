@@ -7,7 +7,7 @@
 //   ③ 프론트 개인 계정: guest_board 성함이 투숙 중 · 퇴실 칸에만 · 공실 칸에는 없음 · 긴 영문 이름은 성만
 //   ④ 서버에 guest_board가 없으면(0054 운영 적용 전): 성함 자리만 없음 · 객실 창 손님 정보(guest_get)는 그대로 · 화면 오류 없음
 //   ⑤ 키핑 화면: [입실] 단추 없음 · guest_board를 부르지 않음
-//   ⑥ 룸체인지 등록(작업대 · 프론트 도구): 손님 정보 guest_move(그날 입실일 · 새 방) 1번 + [입실] 기록도 새 방으로 · 결과 한 줄 / 객실 창에 "예약표와 다름"
+//   ⑥ 룸체인지 등록(처리 대기 · 프론트 도구): 손님 정보 guest_move(그날 입실일 · 새 방) 1번 + [입실] 기록도 새 방으로 · 결과 한 줄 / 객실 창에 "예약표와 다름"
 // 시험 이름은 모두 지어낸 값이다.
 const { chromium } = require('playwright'); const fs = require('fs'); const S = process.env.S;
 const seed = JSON.parse(fs.readFileSync(S + '/data/seed.json', 'utf8'));

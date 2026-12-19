@@ -1,8 +1,9 @@
 // 2026-12-19 대표 지시(원문 "그 채팅방에서 , dlv 는 무엇인지 명확하지않은데 / 각 부서 이름 옆 아이콘 넣어주고 + 계정 아이디 이름만 넣어줘도 좋을듯 / 오토 자동저장된건 너무 채팅방을 가려서 차지하니 처리해주고")
 //   ① 꼬리표 = 한국어 업무 이름(불출 · 하자 · 분실물 · 인수인계 · 요청 · 청소 · 자동), 영어 약어 없음
 //   ② 보낸 사람 줄 = [부서 아이콘] 부서 · 계정 이름(동 없음)
-//   ③ 이어진 자동 글 7건 = 한 줄 "자동 기록 7건 ▸"(기본 접힘) → 누르면 펼침 · 다시 접힘 · 새 자동 글이 와도 접힌 채 숫자만 · 사람 글은 그대로
-//   ④ 휴대폰 360px 넘침 0 · 꼬리표 · 묶음 줄 대비 4.5 · 묶음 줄 44px
+//   ③ (2026-12-19 결정 363 = 가로 바뀜) 커맨드 센터 업무 흐름 = 사람 글만(자동 글 0) · 자동 글 7건은 「자동 기록」 칸(새것 위) — PC 열림 · 휴대폰 닫힘이 처음,
+//      [자동 기록 n] 1번으로 열고 닫음 · 이 기기에 기억 · 새 자동 글은 칸에만(흐름 높이 그대로). 떠 있는 창의 "자동 기록 n건 ▸" 접기(#632)는 코드 그대로
+//   ④ 휴대폰 360px 넘침 0 · 꼬리표 · [자동 기록] 단추 대비 4.5 · 단추 44px
 const { open, chromium, go } = require('./ui-common.js');
 const shut = page => page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
@@ -82,13 +83,14 @@ async function look(page) {
     const P = document.getElementById('chatPane');
     const labs = [...P.querySelectorAll('.chlab')].filter(e => e.offsetParent).map(e => e.textContent.trim());
     const who = [...P.querySelectorAll('.chmsg .who')].map(w => ({ t: w.textContent.replace(/\s+/g, ' ').trim(), ico: !!w.querySelector('.chdi svg') }));
-    const g = P.querySelector('.chsysg'), b = g && g.querySelector('.chsysb'), l = g && g.querySelector('.chsysl');
-    const sysVis = [...P.querySelectorAll('.chsys')].filter(e => e.offsetParent).length;
+    const b = P.querySelector('.chautot'), rail = document.getElementById('chatAuto');
+    const feedAuto = [...document.getElementById('chatFeed').querySelectorAll('.chsys, .chsysg')].length;
+    const railRows = rail && !rail.hidden ? [...rail.querySelectorAll('.chau')].filter(e => e.offsetParent).map(e => e.textContent.replace(/\s+/g, ' ').trim()) : [];
     const human = [...P.querySelectorAll('.chmsg')].filter(e => e.offsetParent).length;
     const col = e => ({ fg: getComputedStyle(e).color, bg: bgOf(e) });
     const pane = P.getBoundingClientRect();
-    const over = [...P.querySelectorAll('.chsysb, .chlab, .who, .chsys')].filter(e => e.offsetParent).filter(e => { const r = e.getBoundingClientRect(); return r.right > pane.right + 1 || e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflow !== 'visible'; }).length;
-    return { labs, who, grp: !!g, gTxt: b ? b.textContent.replace(/\s+/g, ' ').trim() : '', exp: b ? b.getAttribute('aria-expanded') : '', hid: l ? l.hidden : null, sysVis, human, bh: b ? b.getBoundingClientRect().height : 0,
+    const over = [...P.querySelectorAll('.chautot, .chlab, .who, .chau')].filter(e => e.offsetParent).filter(e => { const r = e.getBoundingClientRect(); return r.right > pane.right + 1 || e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflow !== 'visible'; }).length;
+    return { labs, who, bTxt: b ? b.textContent.replace(/\s+/g, ' ').trim() : '', exp: b ? b.getAttribute('aria-expanded') : '', railOpen: !!rail && !rail.hidden, railRows, feedAuto, human, bh: b ? b.getBoundingClientRect().height : 0, mem: localStorage.getItem('opsFrameUi:ccauto'),
       cB: b ? col(b) : null, cL: [...P.querySelectorAll('.chlab')].filter(e => e.offsetParent).map(col), docW: document.documentElement.scrollWidth, vw: innerWidth, over };
   }, bgOf.toString());
 }
@@ -103,28 +105,29 @@ async function look(page) {
       if (mob) { await page.evaluate(() => { const c = [...document.querySelectorAll('button')].find(x => /^채팅/.test(x.textContent.trim()) && x.offsetParent); if (c) c.click(); }); await page.waitForTimeout(400); }
       let a = await look(page);
       if (process.env.CHAT_SHOT) await page.locator('#chatPane').screenshot({ path: `${process.env.CHAT_SHOT}-${mob ? 'm' : 'pc'}.png` });   // 전후 그림(저장소에 넣지 않음)
-      rec(`① ${tag}: 꼬리표 = 한국어 업무 이름(불출 · 하자 · 자동) · 영어 약어 없음`, a.labs.includes('불출') && a.labs.includes('하자') && a.labs.includes('자동') && !a.labs.some(x => /^[A-Z]{2,}$/.test(x)), JSON.stringify(a.labs));
+      rec(`① ${tag}: 꼬리표 = 한국어 업무 이름(불출 · 하자) · 영어 약어 없음`, a.labs.includes('불출') && a.labs.includes('하자') && !a.labs.some(x => /^[A-Z]{2,}$/.test(x)), JSON.stringify(a.labs));
       const w = a.who.map(x => x.t);
       rec(`② ${tag}: 보낸 사람 줄 = 아이콘 + 부서 · 이름(동 없음)`, a.who.length >= 3 && a.who.every(x => x.ico) && w.includes('프론트 · 시험프론트') && w.includes('키핑 · 시험메이드') && w.includes('시설 · 시험시설') && !w.some(x => /본관|신관/.test(x)), JSON.stringify(a.who));
-      rec(`③ ${tag}: 자동 글 7건 = 한 줄 "자동 기록 7건"(접힘) · 펼친 자동 글 0 · 사람 글 3 그대로`, a.grp && /자동 기록 7건/.test(a.gTxt) && a.exp === 'false' && a.hid === true && a.sysVis === 0 && a.human === 3, JSON.stringify({ g: a.gTxt, exp: a.exp, hid: a.hid, sys: a.sysVis, human: a.human }));
-      const sc0 = await page.evaluate(() => document.getElementById('chatFeed').scrollTop);
-      await page.locator('#chatPane .chsysb').click(); await page.waitForTimeout(200);
+      // ③ 결정 363 = 가: 흐름 = 사람 글만 · 자동 글은 「자동 기록」 칸(PC 처음 열림 · 휴대폰 처음 닫힘)
+      rec(`③ ${tag}: 업무 흐름 = 사람 글 3 · 자동 글 0 · [자동 기록 7] · 칸 처음 ${mob ? '닫힘' : '열림(7줄, 새것 위)'}`, a.feedAuto === 0 && a.human === 3 && /자동 기록 7/.test(a.bTxt) && (mob ? !a.railOpen && a.exp === 'false' : a.railOpen && a.exp === 'true' && a.railRows.length === 7 && /1216/.test(a.railRows[0]) && /1210/.test(a.railRows[6])), JSON.stringify({ b: a.bTxt, exp: a.exp, open: a.railOpen, rows: a.railRows.length, first: a.railRows[0], feedAuto: a.feedAuto, human: a.human }));
+      await page.locator('#chatPane .chautot').click(); await page.waitForTimeout(200);
       const o = await look(page);
-      rec(`③ ${tag}: 누르면 펼침(7줄) · 다시 누르면 접힘`, o.exp === 'true' && o.hid === false && o.sysVis === 7, JSON.stringify({ exp: o.exp, sys: o.sysVis }));
-      await page.locator('#chatPane .chsysb').click(); await page.waitForTimeout(200);
+      rec(`③ ${tag}: [자동 기록] 1번 → ${mob ? '열림(7줄)' : '닫힘'} · 이 기기에 기억 · 흐름 사람 글 그대로`, (mob ? o.railOpen && o.railRows.length === 7 && o.mem === 'on' : !o.railOpen && o.mem === 'off') && o.feedAuto === 0 && o.human === 3, JSON.stringify({ open: o.railOpen, rows: o.railRows.length, mem: o.mem, human: o.human }));
+      if (mob) { await page.locator('#chatPane .chautot').click(); await page.waitForTimeout(200); }   // 휴대폰은 다시 닫고 새 글 시험(흐름 높이)
+      else { await page.locator('#chatPane .chautot').click(); await page.waitForTimeout(200); }       // PC는 다시 열고 새 글 시험(칸 줄 수)
       const c2 = await look(page);
-      // 새 자동 글이 들어오면: 접힌 채 숫자만 8
+      // 새 자동 글이 들어오면: 칸(과 단추 숫자)에만 · 흐름 높이 그대로
       await page.evaluate(() => { const r = { id: 40, at: new Date(Date.UTC(2026, 11, 2, 0, 12)).toISOString(), uid: null, name: null, dept: null, kind: 'auto', body: '▶ 1299 청소 시작', rooms: [], bld: 'main', mention_uids: [], mention_depts: [], lang: null, tr: null, parse: null, photos: [], deleted_at: null };
         window.__rows.push(r); });
       const before = await page.evaluate(() => document.getElementById('chatFeed').scrollHeight);
       await page.evaluate(() => { const c = (window.__chs || []).find(x => x.h.INSERT && x.h.UPDATE && x.h['*']); window.__chok = !!c; if (c) c.h.INSERT({ new: window.__rows.find(x => x.id === 40) }); }); await page.waitForTimeout(400);
       const n = await look(page), after = await page.evaluate(() => document.getElementById('chatFeed').scrollHeight);
-      rec(`③ ${tag}: 접힘 · 새 자동 글이 와도 접힌 채 숫자만 · 높이 그대로`, c2.exp === 'false' && c2.sysVis === 0 && /자동 기록 8건/.test(n.gTxt) && n.hid === true && Math.abs(after - before) <= 2, JSON.stringify({ g: n.gTxt, hid: n.hid, h: [before, after], dbg: await page.evaluate(() => ({ ok: window.__chok, chs: (window.__chs || []).map(c => Object.keys(c.h).join('/')), ids: [...document.querySelectorAll('#chatPane [data-cid]')].map(e => e.dataset.cid).join(',') })) }));
+      rec(`③ ${tag}: 새 자동 글 → [자동 기록 8] · ${mob ? '칸 닫힌 채' : '칸 맨 위 1299'} · 흐름 자동 글 0 · 흐름 높이 그대로`, /자동 기록 8/.test(n.bTxt) && n.feedAuto === 0 && Math.abs(after - before) <= 2 && (mob ? !n.railOpen && !c2.railOpen : n.railOpen && /1299/.test(n.railRows[0])), JSON.stringify({ b: n.bTxt, open: n.railOpen, first: n.railRows[0], h: [before, after], ok: await page.evaluate(() => window.__chok) }));
       const cb = cr(a.cB.fg, a.cB.bg), cl = Math.min(...a.cL.map(x => cr(x.fg, x.bg)));
-      rec(`④ ${tag}: 대비 4.5 이상(묶음 줄 ${cb.toFixed(2)} · 꼬리표 최소 ${cl.toFixed(2)})${mob ? ' · 묶음 줄 44px' : ''} · 넘침 0`, cb >= 4.5 && cl >= 4.5 && (!mob || a.bh >= 44) && a.docW <= a.vw && a.over === 0, JSON.stringify({ bh: a.bh, docW: a.docW, vw: a.vw, over: a.over }));
+      rec(`④ ${tag}: 대비 4.5 이상([자동 기록] ${cb.toFixed(2)} · 꼬리표 최소 ${cl.toFixed(2)})${mob ? ' · [자동 기록] 44px' : ''} · 넘침 0`, cb >= 4.5 && cl >= 4.5 && (!mob || a.bh >= 44) && a.docW <= a.vw && a.over === 0, JSON.stringify({ bh: a.bh, docW: a.docW, vw: a.vw, over: a.over }));
       rec(`  ${tag}: 화면 오류 없음`, !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).join(' | ').slice(0, 200));
       await ctx.close();
     }
   } finally { await b.close(); }
-  const ok = R.filter(Boolean).length; console.log(`\n채팅 꼬리표 · 보낸 사람 · 자동 글 묶음: ${ok}/${R.length} 통과`); process.exit(ok === R.length ? 0 : 1);
+  const ok = R.filter(Boolean).length; console.log(`\n채팅 꼬리표 · 보낸 사람 · 자동 기록 칸(363): ${ok}/${R.length} 통과`); process.exit(ok === R.length ? 0 : 1);
 })();

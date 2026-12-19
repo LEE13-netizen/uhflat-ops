@@ -2,6 +2,7 @@
 //   ① 스크롤해도 미마감 띠 · 붙은 머리줄 뒤로 숨는 표 줄 0: 표 머리 줄이 띠 바로 아래에 붙음(PC 1280 · 1440 · 1750, 주간 · 다크, 머리줄 붙음 · 안 붙음)
 //   ② 재실 줄 한 줄 높이: 요청 시각 · 「오늘 청소표 메모 있음」 · ✎ 메모가 한 줄(60px 이하) → 1440×900에서 한 화면 12줄 이상
 //   ③ 표가 상자 폭과 같고 남는 폭은 메모 칸이 가짐(연락처 · 발송확인 칸 뒤 칠해진 빈 칸 없음) · 화면 옆 넘침 0
+//   ⑤ 퇴실 줄: 프론트 단추가 PC는 메모 칸 같은 줄(60px 이하 · 1440 12줄 이상), 휴대폰은 둘째 줄 · 단추는 한 벌
 //   ④ 휴대폰 390 · 360: 지금 모양 그대로(옆으로 미는 상자 · 머리 줄 붙이기 없음) · 옆 넘침 0
 // 요청 시각 · 메모 있음 표시는 지어낸 값이다(손님 정보 없음).
 const { chromium } = require('playwright'); const fs = require('fs'); const S = process.env.S;
@@ -47,7 +48,23 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
     rec(`③ ${L}: 표 = 상자 폭 · 가장 넓은 칸 = 메모 · 끝 칸(발송확인) 120px 이하 · 옆 넘침 0`, Math.abs(m.tw - m.ww) <= 1 && /메모|비고/.test(m.widest) && m.last && m.last.w <= 120 && m.over <= 0, JSON.stringify({ tw: m.tw, ww: m.ww, memo: m.memo, widest: m.widest, last: m.last, over: m.over }));
     await ctx.close();
   }
-  { const { p, ctx } = await open(1440, 900, 'day'); const m = await measure(p, 'out'); console.log(`[NOTE] 1440 주간: 퇴실 줄(프론트 단추 둘째 줄 포함) 한 화면 ${m.vis}줄 — 둘째 줄은 이번 범위 밖`); await ctx.close(); }
+  // ⑤ 퇴실 줄(2026-12-19 대표 지시 "퇴실 줄 높이도 같이 고쳐줘"): 프론트 단추(당일 입실 · 레이트·연장·우선 · 비번 제공 …)가 PC는 메모 칸 같은 줄, 휴대폰은 둘째 줄 — 단추는 한 벌, 폭이 바뀌면 자리만 바뀜
+  const foCount = p => p.evaluate(() => { const t = document.querySelector('table.ct'), out = [...t.querySelectorAll('tr[data-ctrow].ck-out')];
+    const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
+    const pw = [...t.querySelectorAll('[data-svc="pw"]')], ed = [...t.querySelectorAll('[data-svc="edit"]')];
+    return { out: out.length, outH: out.slice(0, 12).map(r => Math.round(r.getBoundingClientRect().height)), pw: pw.length, pwVis: pw.filter(e => vis(e.closest('label') || e)).length, ed: ed.length, inl: t.querySelectorAll('td.ctmemoc>.ctfoi').length, sub: t.querySelectorAll('tr.ctfoa').length,
+      small: [...t.querySelectorAll('td.ctmemoc>.ctfoi button, td.ctmemoc>.ctfoi .tg')].filter(vis).filter(e => e.getBoundingClientRect().height < 44).length }; });
+  { const { p, ctx } = await open(1440, 900, 'day'); const m = await measure(p, 'out'), c = await foCount(p);
+    rec('⑤ 1440 주간: 퇴실 줄 높이 60px 이하 · 프론트 단추는 메모 칸 같은 줄(둘째 줄 0) · 단추 44px', c.out > 3 && c.outH.every(x => x <= 60) && c.sub === 0 && c.inl === c.out && c.small === 0, JSON.stringify(c));
+    rec('⑤ 1440 주간: 한 화면 퇴실 12줄 이상', m.vis >= 12, `${m.vis}줄`); console.log(`[NOTE] 1440 주간: 한 화면 퇴실 ${m.vis}줄`);
+    rec('⑤ 단추는 한 벌(비번 제공 · 레이트·연장·우선 = 퇴실 방 수)', c.pw === c.out && c.pwVis === c.out && c.ed === c.out, JSON.stringify(c));
+    await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(600); const c2 = await foCount(p);
+    rec('⑤ 창을 휴대폰 폭으로 줄이면 단추가 둘째 줄로(한 벌 그대로)', c2.inl === 0 && c2.sub === c2.out && c2.pw === c2.out && c2.pwVis === c2.out, JSON.stringify(c2));
+    await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(600); const c3 = await foCount(p);
+    rec('⑤ 다시 PC 폭이면 같은 줄로', c3.sub === 0 && c3.inl === c3.out && c3.pw === c3.out, JSON.stringify(c3));
+    await ctx.close(); }
+  for (const [w, theme] of [[1280, 'night'], [1750, 'day']]) { const { p, ctx } = await open(w, 900, theme); await measure(p, 'out'); const c = await foCount(p);
+    rec(`⑤ ${w} ${theme === 'day' ? '주간' : '다크'}: 퇴실 줄 높이 60px 이하 · 둘째 줄 0`, c.outH.every(x => x <= 60) && c.sub === 0 && c.small === 0, JSON.stringify(c.outH)); await ctx.close(); }
   for (const w of [390, 360]) {
     const { p, ctx } = await open(w, 844, 'day'); const m = await measure(p, 'stay');
     rec(`④ 휴대폰 ${w}: 표는 지금처럼 옆으로 미는 상자 안(머리 줄 붙이기 안 함) · 옆 넘침 0`, m.wrapOv === 'auto' && !m.stuck && m.over <= 0, `상자 ${m.wrapOv} · 붙음 ${m.stuck} · 넘침 ${m.over}`);

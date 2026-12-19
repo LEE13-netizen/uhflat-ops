@@ -69,6 +69,7 @@
     MN: '<rect x="5" y="4" width="14" height="17.5" rx="2"/><path d="M9 4V2.8h6V4"/><path d="m8.5 10 1.6 1.6 2.9-3"/><path d="M14.5 10.5h2"/><path d="m8.5 15.5 1.6 1.6 2.9-3"/><path d="M14.5 16h2"/>'
   };
   const icon = (id, size) => `<svg class="di" viewBox="0 0 24 24" width="${size || 22}" height="${size || 22}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATH[id] || ""}</svg>`;
+  OPS.deptIcon = icon;   // [web] 2026-12-19 업무 채팅 보낸 사람 줄(web/chat.js)이 같은 부서 아이콘을 다시 씀 — 그림은 위 ICON_PATH 한 곳
   const STAFF_DEPTS = () => OPS.DEPTS.filter(d => d.id !== "MG");
   // 관리자(프로그램 전체 관리)는 이 시스템 소유자만. 계정 정보를 못 받는 환경(이 기기 전용 시험)에서는 막지 않는다
   const adminOk = () => OPS.Auth ? !!OPS.Auth.owner : (!!st.uReady && (!UAPI || st.owner === true));   // [web] 프로그램 관리자 계정만
@@ -1183,7 +1184,8 @@
   const dDiff = (a, b) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 864e5);
   const gRoom = id => ((boardM() || {}).rooms || {})[id] || ((st.master || {}).rooms || {})[id];
   const gRoomTxt = id => { const r = gRoom(id); return r ? (multiB() && r.b ? bName(r.b) + " " : "") + r.no + "호" : id; };
-  const gType = id => { const r = gRoom(id), raw = String((r && r.type) || "").trim(); if (!raw) return ""; const v = ctTypeLabel({ r }); return v || (raw.length > 12 ? raw.slice(0, 12) + "…" : raw); };   // 객실 타입 짧게(청소 표와 같은 함수)
+  const gType = id => { const r = gRoom(id), raw = String((r && r.type) || "").trim(); if (!raw) return ""; const v = ctTypeLabel({ r }); return v || raw; };   // 객실 타입 짧게(청소 표와 같은 함수) — [web] 2026-12-19 대표 "룸타입 글씨 짤린다": 짧은 이름이 없으면 자르지 않고 전체(칸에서 줄바꿈)
+  const gTypeFull = id => { const r = gRoom(id); return String((r && r.type) || "").trim(); };
   // 기간: 칩 5개 + 직접 고른 날짜(st.gf · st.gt, 1년까지)
   const gRange = today => {
     if (st.agp === "custom" && /^\d{4}-\d{2}-\d{2}$/.test(st.gf || "") && /^\d{4}-\d{2}-\d{2}$/.test(st.gt || "")) return [st.gf, st.gt];
@@ -1210,13 +1212,13 @@
         if (open) {
           const D = G.peek(x.room, x.ci), g = D && D.row;
           det = `<tr class="gdr"><td colspan="9"><div class="gdet">${!D ? `<p class="sub">불러오는 중…</p>` : D.err ? `<p class="rhwarn">${esc(D.err)}</p>` : !g ? `<p class="sub">이 예약의 정보가 지워졌거나 바뀌었습니다.</p>` : `
-            <p>예약번호 <b data-noi18n>${esc(g.resNo || "-")}</b></p>
+            <p>예약번호 <b data-noi18n>${esc(g.resNo || "-")}</b></p>${gTypeFull(x.room) ? `<p class="gdty">룸타입 <span data-noi18n>${esc(gTypeFull(x.room))}</span></p>` : ""}
             <p>연락처 ${g.phone1 ? [g.phone1, g.phone2].filter(Boolean).map(n => `<a href="${esc(G.tel(n))}" data-noi18n>${esc(G.show(n))}</a>`).join(" · ") : g.phoneGone ? "연락처 지움(퇴실 3개월)" : "없음"}</p>
             <p class="sub">출처: ${x.sheetPos ? `예약표 · <span data-noi18n>${esc(x.sheetPos)}</span>` : "예약표 또는 직접 입력"}${x.state === "gone" ? " · 예약표에서 사라진 예약입니다. 취소인지 예약표 · 플랫폼에서 확인해 주십시오." : ""}</p>
             <p><button type="button" class="lnk" data-room="${esc(x.room)}">객실 열기</button></p>`}</div></td></tr>`;
         }
         const ty = gType(x.room);
-        return `<tr class="grow" tabindex="0" data-gx="${esc(k)}" aria-expanded="${open}"><td class="gd">${esc(mdTxt(x.ci))}</td><td class="gd gd2">${esc(mdTxt(x.out))}</td><td class="gn">${x.nights}박</td><td class="gr">${esc(gRoomTxt(x.room))}</td><td class="gty${ty ? "" : " gnil"}">${ty ? `<span data-noi18n>${esc(ty)}</span>` : "—"}</td><td class="gnm"><span data-noi18n>${esc(x.name || "이름 없음")}</span></td><td class="grs">${x.resLast4 ? `…<span data-noi18n>${esc(x.resLast4)}</span>` : "—"}</td><td class="gpf">${x.platform ? `<span data-noi18n>${esc(x.platform)}</span>` : "—"}</td><td class="gst"><span class="chip ${s[1]}">${esc(s[0])}</span></td></tr>${det}`;
+        return `<tr class="grow" tabindex="0" data-gx="${esc(k)}" aria-expanded="${open}"><td class="gd">${esc(mdTxt(x.ci))}</td><td class="gd gd2">${esc(mdTxt(x.out))}</td><td class="gn">${x.nights}박</td><td class="gr">${esc(gRoomTxt(x.room))}</td><td class="gty${ty ? "" : " gnil"}">${ty ? `<span data-noi18n title="${esc(gTypeFull(x.room) || ty)}">${esc(ty)}</span>` : "—"}</td><td class="gnm"><span data-noi18n>${esc(x.name || "이름 없음")}</span></td><td class="grs">${x.resLast4 ? `…<span data-noi18n>${esc(x.resLast4)}</span>` : "—"}</td><td class="gpf">${x.platform ? `<span data-noi18n>${esc(x.platform)}</span>` : "—"}</td><td class="gst"><span class="chip ${s[1]}">${esc(s[0])}</span></td></tr>${det}`;
       }).join("");
       const tot = R.total != null ? R.total : null, a1 = L.length ? off + 1 : 0, a2 = off + R.rows.length;
       const pager = (off > 0 || R.more) ? `<div class="gpager" role="group" aria-label="쪽 넘기기"><button type="button" class="btn sm" data-gpg="${Math.max(0, off - G_PAGE)}" ${off > 0 ? "" : "disabled"}>‹ 앞 ${G_PAGE}건</button><button type="button" class="btn sm" data-gpg="${off + G_PAGE}" ${R.more ? "" : "disabled"}>다음 ${G_PAGE}건 ›</button></div>` : "";
@@ -6192,7 +6194,7 @@
   }
   function stayRows(id, date, sp) {
     const idx = st.stayIdx, M = boardM(), r = M && M.rooms[id], t = OPS.Stays.dayN(date);
-    const tp = `<div class="gl"><span class="gk">룸타입</span><span>${esc((r && r.type) || "—")}</span></div>`;
+    const tp = `<div class="gl"><span class="gk">룸타입</span><span class="gtv">${esc((r && r.type) || "—")}</span></div>`;
     let d;
     if (!sp) d = `<span class="w" style="display:inline">${!idx && !roomSpans(id).length ? "정보 없음 · 예약표를 반영하면 입실일~퇴실일이 나옵니다" : `${esc(dLabel(date))} 투숙 없음`}</span>`;
     else {

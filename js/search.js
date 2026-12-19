@@ -3,7 +3,7 @@
    그리기·이동·권한 거르기(메뉴 = tabOk, 정산 = #extLinks에 그려진 링크)·최근 목록 저장은 js/app.js가 한다.
    공개 저장소: 손님 정보·직원 이름·객실 번호·금액 같은 실제 운영 값은 넣지 않는다. 낱말은 직원이 화면을 찾을 때 쓰는 말만.
    to(가는 곳) — 모두 app.js에 이미 있는 상태만 쓴다:
-     tab = 메뉴(TABS id) · bf = 현황판 거르기(st.bf) · ak = 보관함 종류(st.ak) · send = 작업대 "보내기" 종류(st.sendType) · nl = 야간 기록 종류(st.nl.kind)
+     tab = 메뉴(TABS id) · bf = 현황판 거르기(st.bf) · ak = 보관함 종류(st.ak) · send = 처리 대기 "보내기" 종류(st.sendType) · nl = 야간 기록 종류(st.nl.kind)
      guide = 처음 쓰는 분("start") · 용어집("terms") 창 · ext = 옆 메뉴 정산 칸(#extLinks)의 링크 id(그 사람에게 그려진 링크만 — 볼 사람 판정은 app.js settleCan 한 곳)
    roles · mg = 메뉴(TABS)와 같은 모양. 그 화면 안에서 프론트·관리 화면에만 그려지는 칸(예약표 반영 · 프론트 도구)을 다른 부서 결과에서 뺀다(더 넓히는 일은 없다). */
 (function (G) {
@@ -15,7 +15,7 @@
     en: { btn: "Find", title: "What are you looking for?", ph: "e.g. lost item, towels, handover", recent: "Recently opened", common: "Often used", none: "No matching screen. Please look in the menu.", menu: "Menu", close: "Close", note: "Add a room number or date to open a filtered list (e.g. 10/7 518 lost item). Room number + \"history\" opens that room's history. What you type is not saved.", filt: "open filtered", filtOk: "— filtered list opened", noDay: "has no cleaning record in OPS (before the reservation sheet was uploaded).", hist: "Room history", noRoom: "no such room", histSub: "tasks · repairs · cleaning · supplies · lost items · open now" }
   };
   // 메뉴 이름의 영어(한국어 이름은 app.js TABS에서 읽는다 — 한 곳에서만 관리)
-  const TAB_EN = { board: "Room board", svc: "Cleaning", work: "Workbench", tpl: "Templates", desk: "Linen & Laundry", shift: "Handover", nlog: "Night log", rooms: "Archive", dash: "Stats", naudit: "Monthly settlement", settings: "Settings" };
+  const TAB_EN = { board: "Room board", svc: "Cleaning", work: "Pending", tpl: "Templates", desk: "Linen & Laundry", shift: "Handover", nlog: "Night log", rooms: "Archive", dash: "Stats", naudit: "Monthly settlement", settings: "Settings" };
   const ENTRIES = [
     // ---- 현황판 ----
     { id: "board", ko: "운영판", en: "Operations board", to: { tab: "board" }, w: ["현황판", "객실 현황", "객실 상태", "객실판", "방 상태", "전체 객실", "배치도", "room status", "rooms", "floor plan"] },
@@ -30,8 +30,8 @@
     { id: "svc", ko: "청소·재실", en: "Cleaning list", to: { tab: "svc" }, w: ["청소", "청소 목록", "오늘 청소", "내 방", "담당 객실", "재실 청소", "퇴실 청소", "청소 시작", "청소 완료", "청소 시간", "하우스키핑", "cleaning", "housekeeping", "my rooms", "clean"] },
     { id: "resv", ko: "예약표 올리기 · 예약 추가", en: "Upload reservation sheet", roles: FO, to: { tab: "svc" }, sub: ["예약표 반영", "Reservation sheet"], w: ["예약표", "예약표 반영", "예약표 올리기", "예약 추가", "새 예약", "엑셀 올리기", "reservation sheet", "upload reservations", "add booking", "booking sheet"] },
     { id: "staynote", ko: "재실 안내 보내기", en: "Stay-over notice", roles: FO, to: { tab: "svc" }, sub: ["재실 안내", "Stay-over notice"], w: ["재실 안내", "재실 문자", "청소 문자", "안내 보냄", "안 보낸 방", "재실 청소 안내", "stay-over notice", "cleaning notice", "notice sent"] },
-    // ---- 작업대 ----
-    { id: "work", ko: "작업대", en: "Workbench", to: { tab: "work" }, w: ["받은 업무", "할 일", "업무 목록", "새로 온 업무", "진행 중", "완료 확인", "보류", "넘어온 것", "인수 확인", "workbench", "tasks", "to-do", "todo", "inbox", "my tasks"] },
+    // ---- 처리 대기 ----
+    { id: "work", ko: "처리 대기", en: "Pending", to: { tab: "work" }, w: ["작업대", "남은 일", "받은 업무", "할 일", "업무 목록", "새로 온 업무", "진행 중", "완료 확인", "보류", "넘어온 것", "인수 확인", "pending", "workbench", "tasks", "to-do", "todo", "inbox", "my tasks"] },
     { id: "deliv", ko: "불출", en: "Supplies delivery", to: { tab: "work", send: "deliv" }, sub: ["불출", "Supplies"], w: ["불출 요청", "수건", "타월", "어메니티", "생수", "휴지", "베개", "이불", "칫솔", "슬리퍼", "갖다 드리기", "객실로 보내기", "supplies", "towel", "towels", "amenity", "amenities", "delivery", "bring to room"] },
     { id: "send-repair", ko: "수리 요청", en: "Repair request", to: { tab: "work", send: "repair" }, sub: ["보내기 › 수리", "Send › Repair"], w: ["수리", "고장", "누수", "막힘", "에어컨", "전등", "보일러", "온수", "리모컨", "시설 요청", "고쳐", "repair", "broken", "maintenance", "fix", "not working", "leak"] },
     { id: "send-request", ko: "고객 요청 보내기", en: "Guest request", to: { tab: "work", send: "request" }, sub: ["보내기 › 고객 요청", "Send › Guest request"], w: ["고객 요청", "손님 요청", "요청 보내기", "모닝콜", "택시", "짐 보관", "guest request", "request", "wake-up call", "luggage"] },

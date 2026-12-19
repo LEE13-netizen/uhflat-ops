@@ -57,7 +57,7 @@ const R = []; const rec = (id, ok, note) => { R.push({ id, ok }); console.log(`[
   await p.screenshot({ path: S + '/shots/board-hk-alert.png' });
   // 시설
   await open('fm'); t = await bar();
-  // 2026-12-07 ERR-078(첫 화면 임팩트): 시설 부서장 작업대는 미마감 줄 대신 맨 위 띠 "오늘 시설이 볼 것"이 같은 숫자를 보여 준다
+  // 2026-12-07 ERR-078(첫 화면 임팩트): 시설 부서장 처리 대기는 미마감 줄 대신 맨 위 띠 "오늘 시설이 볼 것"이 같은 숫자를 보여 준다
   { const band = await p.evaluate(() => [...document.querySelectorAll('.hstrip .bb-n')].map(b => b.innerText.replace(/\s+/g, ' ')).join(' | '));
     rec('시설 미마감 줄', t === '(없음)' && /1 입실 예정 객실 하자/.test(band) && /긴급·기한 초과/.test(band), `미마감 줄 ${t.slice(0, 60)} · 띠 ${band}`); }
   // 다른 날짜 보기에서는 숨김

@@ -99,7 +99,7 @@ const sweep = async page => { const bad = [], seen = new Set(); for (const q of 
     const a3 = await page.evaluate(() => ({ sel: (document.querySelector('#tabs [aria-selected="true"]') || { dataset: {} }).dataset.tab, send: (document.querySelector('[data-send][aria-pressed="true"]') || { dataset: {} }).dataset.send }));
     await pick(page, '컴플레인', 'nlog-cp');
     const a4 = await page.evaluate(() => ({ sel: (document.querySelector('#tabs [aria-selected="true"]') || { dataset: {} }).dataset.tab, kind: (document.querySelector('[data-nl^="kind-"][aria-pressed="true"]') || { dataset: {} }).dataset.nl }));
-    rec('④ 화면 안 상태까지: 보관함 › 판매 중지 · 현황판 「오늘 퇴실」만 · 작업대 보내기 = 수리 · 야간 기록 = 시설·컴플레인', a1.sel === 'rooms' && a1.ak === 'ooo' && a2.sel === 'board' && /오늘 퇴실/.test(a2.line) && a3.sel === 'work' && a3.send === 'repair' && a4.sel === 'nlog' && a4.kind === 'kind-cp', JSON.stringify([a1, a2, a3, a4]));
+    rec('④ 화면 안 상태까지: 보관함 › 판매 중지 · 현황판 「오늘 퇴실」만 · 처리 대기 보내기 = 수리 · 야간 기록 = 시설·컴플레인', a1.sel === 'rooms' && a1.ak === 'ooo' && a2.sel === 'board' && /오늘 퇴실/.test(a2.line) && a3.sel === 'work' && a3.send === 'repair' && a4.sel === 'nlog' && a4.kind === 'kind-cp', JSON.stringify([a1, a2, a3, a4]));
     await pick(page, '용어집', 'terms');
     const g3 = await page.evaluate(() => ({ dlg: document.getElementById('dlg').open, terms: !!document.querySelector('#dlgBody dl.terms'), find: !!document.getElementById('findQ') }));
     rec('④ 용어집: 같은 창이 용어집으로 바뀜', g3.dlg && g3.terms && !g3.find, JSON.stringify(g3));
@@ -153,10 +153,10 @@ const sweep = async page => { const bad = [], seen = new Set(); for (const q of 
       const leak = front.filter(id => sw.seen.has(id) || [tpl, re, nl, st, na, rv, rc].some(a => a.includes(id)));
       rec(`③ ${name}: 프론트 전용(템플릿 · 야간 기록 · 예약표 · 룸체인지 · 재실 안내 · 정산 4개) · 관리자 전용(통계 · 월정산)은 어떤 물음에도 안 나옴`, leak.length === 0 && tpl.length === 0, leak.join(',') || `템플릿 ${tpl.length} · 예약 오류 ${re.join(',') || '없음'} · 통계 ${st.join(',') || '없음'} · 야간 검수 ${na.join(',') || '없음'}`);
       rec(`③ ${name}: 여러 물음의 모든 결과가 지금 메뉴에 보이는 곳 · 분실물 · 불출은 찾음`, sw.bad.length === 0 && (await ask(page, '분실물'))[0] === 'lost' && (await ask(page, '수건'))[0] === 'deliv', sw.bad.slice(0, 4).join(' | ') || `${sw.seen.size}개 항목`);
-      if (role === 'hk') {   // 키핑은 불출을 보낼 수 없다(받는 쪽) → 작업대로만 가고 보내기 종류는 건드리지 않는다
+      if (role === 'hk') {   // 키핑은 불출을 보낼 수 없다(받는 쪽) → 처리 대기로만 가고 보내기 종류는 건드리지 않는다
         await page.click('#findList [data-find="deliv"]'); await page.waitForTimeout(450);
         const d = await page.evaluate(() => ({ sel: (document.querySelector('#tabs [aria-selected="true"]') || { dataset: {} }).dataset.tab, sendDeliv: !!document.querySelector('[data-send="deliv"]'), dlg: document.getElementById('dlg').open }));
-        rec('④ 키핑 "수건" → 작업대(불출 보내기 종류는 키핑에게 없으므로 그대로)', d.sel === 'work' && !d.sendDeliv && !d.dlg, JSON.stringify(d));
+        rec('④ 키핑 "수건" → 처리 대기(불출 보내기 종류는 키핑에게 없으므로 그대로)', d.sel === 'work' && !d.sendDeliv && !d.dlg, JSON.stringify(d));
       }
       rec(`화면 오류 없음(${name})`, !log.some(x => /pageerror|^error/.test(x)), log.filter(x => /pageerror|^error/.test(x)).slice(0, 2).join(' | ') || '없음');
       await ctx.close();

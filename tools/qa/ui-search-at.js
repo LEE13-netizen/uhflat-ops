@@ -26,7 +26,7 @@ async function ask(page, q, how) {
     rec(`② ${w}px "10월 7일 518호 분실물" → 분실물 칸 + 찾기 칸 518`, s.has && s.inView && s.lq === '518', JSON.stringify(s));
     await page.evaluate(() => window.scrollTo(0, 0)); await page.locator('[data-tab="board"]').first().evaluate(e => e.click()).catch(() => {}); await page.waitForTimeout(300);
     await ask(page, '불출', 'enter'); const y = await page.evaluate(() => Math.round(scrollY));
-    rec(`③ ${w}px "불출" → 작업대 맨 위(전과 같음)`, y === 0, 'scrollY ' + y);
+    rec(`③ ${w}px "불출" → 처리 대기 맨 위(전과 같음)`, y === 0, 'scrollY ' + y);
     errs.push(...log.filter(x => /pageerror/.test(x))); await page.context().close();
   }
   rec('화면 오류 없음', !errs.length, errs.slice(0, 3).join(' | '));

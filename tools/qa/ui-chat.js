@@ -9,6 +9,8 @@
 //   ⑧ 지우기: 내 글을 누르면 [이 글 지우기] → chat_delete · "지운 글" · 남의 글(일반 직원)은 단추 없음
 //   ⑨ @부르기: "@시" 치면 이름 고르기 → 글에 "@시험키핑장 " · 보낼 때 부른 사람 번호가 실림
 //   ⑩ 휴대폰: 키핑 단순 화면에 둥근 단추 · 창이 화면 폭 안(넘침 0) · 누르는 칸 44px · 뒤로가기로 닫힘
+//   ⑪ 사진(0077, 2026-12-19): [사진] → 2장 고름 → 줄임(JPEG) · 보낼 사진 줄 · 안내 문구 → 글 없이 보내기 = "📷 사진 2장" · 올리기 2번 · chat_photo_set → 글 안 사진 · 크게 보기
+//      올리기 실패 → "사진 다시 올리기" → 이미 올라간 것은 그대로 · 나머지 올림 · 6장째는 막힘
 const { open, chromium } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
 const ROWS = [
@@ -49,10 +51,18 @@ async function boot(b, auth, opt) {
           window.__rows.push({ id, at: new Date().toISOString(), uid: OPS.Auth.uid, name: OPS.Auth.name, dept: OPS.Auth.dept, kind: 'user', body: args.p_body.trim(), rooms: [], bld: 'common', mention_uids: args.p_mentions || [], mention_depts: [], client_id: args.p_client_id, lang: null, tr: null, parse: null, photos: [], deleted_at: null });
           return { data: { id, dup: false }, error: null };
         }
+        if (fn === 'chat_photo_set') { const r = window.__rows.find(x => x.id === args.p_id); r.photos = args.p_names.slice(); return { data: r.photos, error: null }; }
         if (fn === 'chat_read') return { data: args.p_last, error: null };
         if (fn === 'chat_delete') { const r = window.__rows.find(x => x.id === args.p_id); r.body = ''; r.deleted_at = new Date().toISOString(); return { data: { id: r.id }, error: null }; }
         return { data: null, error: { code: 'x', message: 'no' } };
       },
+      storage: { from(bk) { return {
+        async upload(name, blob) { window.__up = window.__up || []; window.__up.push([bk, name, blob.type, blob.size]);
+          window.__files = window.__files || {};
+          if (window.__upFail > 0) { window.__upFail--; return { data: null, error: { message: 'Network error' } }; }
+          if (window.__files[name]) return { data: null, error: { message: 'The resource already exists', statusCode: '409' } };
+          window.__files[name] = 1; return { data: { path: name }, error: null }; },
+        async createSignedUrls(paths) { return { data: paths.map(p => ({ path: p, signedUrl: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' })), error: null }; } }; } },
       channel() { const c = { h: {}, on(ev, f, cb) { c.h[f.event] = cb; return c; }, subscribe(cb) { window.__ch = c; setTimeout(() => cb && cb('SUBSCRIBED'), 0); return c; } }; return c; }
     };
   }, [auth, ROWS, opt]);
@@ -136,6 +146,40 @@ const push = (page, row) => page.evaluate(r => { const x = Object.assign({ lang:
     { const { ctx, page } = await boot(b, { kind: 'legacy', dept: 'FO', uid: 'u-pin', label: '프론트' });
       await page.evaluate(() => OPS.Chat.open()); await page.waitForTimeout(300);
       rec('⑦ 공용 계정 = 읽기만(입력 칸 없음 · 안내)', !(await page.locator('#chatIn').count()) && /공용 계정은 읽기만/.test(await page.locator('#chatInBox').innerText()) && /1713 생수/.test(await page.locator('#chatFeed').innerText()), '');
+      await ctx.close(); }
+
+    // ⑪ 사진
+    { const { ctx, page, log } = await boot(b, { dept: 'FO', uid: 'u-me', name: '시험' }, { read: 14 });
+      await page.evaluate(() => OPS.Chat.open()); await page.waitForTimeout(300);
+      const mk = n => ({ name: n + '.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGP4z8AARwzEcQCukw/x0F8jngAAAABJRU5ErkJggg==', 'base64') });
+      const camOk = await vis(page, '#chatCam'); const acc = await page.getAttribute('#chatFile', 'accept'); const mul = await page.getAttribute('#chatFile', 'multiple');
+      await page.setInputFiles('#chatFile', [mk('a'), mk('b')]); await page.waitForTimeout(600);
+      const thumbs = await page.locator('#chatAtt .chatt-i').count(); const note = await page.locator('#chatAtt').innerText();
+      await page.locator('#chatSend').click(); await page.waitForTimeout(800);
+      const s = (await calls(page, 'chat_send')).pop(); const set = (await calls(page, 'chat_photo_set')).pop(); const up = await page.evaluate(() => window.__up || []);
+      const shown = await page.locator('#chatFeed .chmsg.me .chph img').count();
+      rec('⑪ [사진] → 2장 → 줄 · 안내 → 보내기 = "📷 사진 2장" · 올리기 2(JPEG) · chat_photo_set · 글 안 사진 2', camOk && acc === 'image/*' && mul !== null && thumbs === 2 && /도어락/.test(note)
+        && s && s.p_body === '📷 사진 2장' && up.length === 2 && up.every(u => u[0] === 'work-photos' && u[2] === 'image/jpeg' && /^SEOCHO\/c\/\d+-[12]\.jpg$/.test(u[1]))
+        && set && set.p_names.length === 2 && shown === 2 && (await page.locator('#chatAtt').isHidden()), JSON.stringify({ camOk, acc, thumbs, s: s && s.p_body, up: up.map(u => u[1]), set, shown }));
+      await page.locator('#chatFeed .chmsg.me .chph').first().click(); await page.waitForTimeout(200);
+      const viewOn = await vis(page, '#chatView img');
+      await page.locator('#chatView').click(); await page.waitForTimeout(200);
+      rec('⑪ 사진 누름 → 크게 보기 → 누르면 닫힘', viewOn && (await page.locator('#chatView').isHidden()), String(viewOn));
+      // 올리기 실패 → 다시 올리기
+      await page.evaluate(() => { window.__upFail = 1; window.__up = []; });
+      await page.setInputFiles('#chatFile', [mk('c'), mk('d')]); await page.waitForTimeout(600);
+      await page.locator('#chatIn').fill('1203 욕실 사진'); await page.locator('#chatSend').click(); await page.waitForTimeout(800);
+      const retryBtn = await page.locator('[data-chphre]').count(); const msg1 = await page.locator('#chatMsg').innerText();
+      if (retryBtn) await page.locator('[data-chphre]').click(); await page.waitForTimeout(800);
+      const set2 = (await calls(page, 'chat_photo_set')).pop(); const up2 = await page.evaluate(() => window.__up.map(u => u[1]));
+      rec('⑪ 올리기 실패 → "사진 다시 올리기" → 2장 모두 붙음 · 단추 사라짐', retryBtn === 1 && /사진/.test(msg1) && set2 && set2.p_names.length === 2 && !(await page.locator('[data-chphre]').count())
+        && (await page.locator('#chatFeed .chmsg.me', { hasText: '1203 욕실 사진' }).locator('.chph img').count()) === 2, JSON.stringify({ retryBtn, msg1, set2, up2 }));
+      await page.setInputFiles('#chatFile', [1, 2, 3, 4, 5, 6].map(i => mk('x' + i))); await page.waitForTimeout(900);
+      rec('⑪ 6장 고르면 5장만 · "5장까지" 안내', (await page.locator('#chatAtt .chatt-i').count()) === 5 && /5장까지/.test(await page.locator('#chatMsg').innerText()), String(await page.locator('#chatAtt .chatt-i').count()));
+      await page.locator('#chatAtt [data-chatrm]').first().click(); await page.waitForTimeout(150);
+      rec('⑪ [빼기] → 4장', (await page.locator('#chatAtt .chatt-i').count()) === 4, '');
+      const errs = log.filter(l => /pageerror/.test(l));
+      rec('⑪ 오류 없음', !errs.length, errs.join(' | ') || '0');
       await ctx.close(); }
 
     // ⑩ 휴대폰 · 키핑 단순 화면

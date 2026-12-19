@@ -21,6 +21,10 @@
   const CHIPS = [["all", "전체"], ["bld", "내 동"], ["dept", "내 부서"], ["me", "나"], ["defect", "하자"], ["lost", "분실물"], ["hand", "인수인계"]];
   const KEY_CHIP = "ops.chat.chip";
   const ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12.5a7.5 7.5 0 0 1-11.1 6.6L4 20.5l1.4-4.6A7.5 7.5 0 1 1 20 12.5z"/></svg>';
+  const CAM = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+  // 사진(DB 규칙 0077 · 결정 293 ⑤ · 2026-12-19 대표 지적 "사진 찍어서 올리는 기능이 없네 휴대폰"): 한 글에 5장까지, 휴대폰에서 긴 변 1280px · 1MB 아래로 줄여 올림, 1년 보관
+  const PH_MAX = 5, PH_PX = 1280, PH_BYTES = 1000000;
+  const PH_NOTE = "손님 얼굴 · 문서 · 도어락 화면은 찍지 마세요. 사진은 1년 뒤 자동으로 지워집니다.";
   const SEND = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>';
 
   const S = {
@@ -28,6 +32,7 @@
     lastRead: 0, readSent: 0, unread: 0, chip: null, open: false, pending: new Map(), people: [], mentions: new Set(),
     ch: null, focus: null, msg: "", busyOld: false, sel: null, ref: new Map(), need: new Map(), needOnly: false,
     pins: new Map(), pinMsg: new Map(), pinOff: false,
+    att: [], purl: new Map(), phFail: new Map(),   // 사진: 보낼 사진(줄인 것) · 글 사진 주소(잠깐 쓰는 서명 주소) · 글은 갔는데 사진을 못 올린 글 번호 → 사진
     cst: new Map()   // 청소 요청(결정 326): 글 번호 → 오늘 그 방 재실 요청 상태 {mine, other, none, done}   // 「중요」 고정(0081, 결정 298): 글 번호 → 고정 줄 · 띠에 쓸 글(불러온 범위 밖 글 포함)
   };
   const CD = () => OPS.ChatData || null;   // 데이터 층(web/chat-data.js): 해석 · 기록 만들기 · 연결 · 상태
@@ -122,12 +127,13 @@
   // ---- 보내기 --------------------------------------------------------------
   const cid = () => "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
   async function send(text, keyId) {
-    const body = String(text || "").trim();
+    const ph = keyId ? ((S.pending.get(keyId) || {}).att || []) : S.att.slice();
+    const body = String(text || "").trim() || (ph.length ? "📷 사진 " + ph.length + "장" : "");
     if (!body || !personal()) return;
     const k = keyId || cid();
     const ment = [...S.mentions].filter(u => S.people.some(p => p.user_id === u && body.includes("@" + p.name)));
-    S.pending.set(k, { k, body, at: new Date().toISOString(), err: "", ment });
-    if (!keyId) { const t = $("chatIn"); if (t) { t.value = ""; grow(t); } S.mentions.clear(); const pv = $("chatPrev"); if (pv) pv.innerHTML = ""; }
+    S.pending.set(k, { k, body, at: new Date().toISOString(), err: "", ment, att: ph });
+    if (!keyId) { const t = $("chatIn"); if (t) { t.value = ""; grow(t); } S.mentions.clear(); const pv = $("chatPrev"); if (pv) pv.innerHTML = ""; S.att = []; paintAtt(); }
     paint(true);
     try {
       let data, made = null;
@@ -145,6 +151,7 @@
         if (row) put([row]);
       }
       if (data && data.id > S.lastRead) { S.lastRead = Math.max(S.lastRead, data.id); }
+      if (ph.length && data && data.id != null) await upPhotos(data.id, ph.map(x => x.blob));
       if (!(made && made.parse && made.parse.kind && made.parse.kind !== "none" && made.parse.kind !== "chat")) await doneByText(body).catch(() => {});
       setTimeout(refreshNeed, 1500);
       if (made && made.made && made.made.done) S.msg = "✓ " + roomTxt(made.parse).trim() + (itemTxt(made.parse) ? " " + itemTxt(made.parse) : "") + " 불출 완료로 기록 — 키핑 할 일에는 올리지 않았습니다";
@@ -165,6 +172,87 @@
       S.sel = null; S.msg = "글을 지웠습니다. 지운 기록은 남습니다."; if (S.pins.has(id)) pinsChanged();
     } catch (e) { S.msg = e && e.message && /[가-힣]/.test(e.message) ? e.message : "지우지 못했습니다."; }
     paint();
+  }
+
+  // ---- 사진 -----------------------------------------------------------------
+  async function shrink(file) {   // app.js phShrink와 같은 규칙(긴 변 1280px JPEG, 1MB 넘으면 화질 낮춤)
+    if (!file || !/^image\//.test(file.type || "")) throw new Error("사진 파일이 아닙니다");
+    let src;
+    try { src = await createImageBitmap(file); }
+    catch (e) { src = await new Promise((ok, no) => { const im = new Image(), u = URL.createObjectURL(file); im.onload = () => { URL.revokeObjectURL(u); ok(im); }; im.onerror = () => { URL.revokeObjectURL(u); no(new Error("사진을 읽지 못했습니다")); }; im.src = u; }); }
+    const w = src.width, h = src.height; if (!w || !h) throw new Error("사진을 읽지 못했습니다");
+    const r = Math.min(1, PH_PX / Math.max(w, h)), c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w * r)); c.height = Math.max(1, Math.round(h * r));
+    c.getContext("2d").drawImage(src, 0, 0, c.width, c.height); if (src.close) src.close();
+    for (const q of [0.8, 0.65, 0.5, 0.35]) { const b = await new Promise(ok => c.toBlob(ok, "image/jpeg", q)); if (b && b.size <= PH_BYTES) return b; }
+    throw new Error("사진이 너무 큽니다");
+  }
+  async function addFiles(list) {
+    const files = [...(list || [])]; let skip = 0, bad = "";
+    for (const f of files) {
+      if (S.att.length >= PH_MAX) { skip++; continue; }
+      try { const blob = await shrink(f); S.att.push({ blob, url: URL.createObjectURL(blob) }); } catch (e) { bad = e.message || "사진을 읽지 못했습니다"; }
+    }
+    S.msg = bad || (skip ? "사진은 한 글에 " + PH_MAX + "장까지입니다." : "");
+    paintAtt(); if (S.open) $("chatMsg") && ($("chatMsg").textContent = S.msg, $("chatMsg").hidden = !S.msg);
+  }
+  function paintAtt() {
+    const box = $("chatAtt"); if (!box) return;
+    box.hidden = !S.att.length;
+    box.innerHTML = S.att.length ? `<div class="chatt-l">${S.att.map((a, i) => `<div class="chatt-i"><img src="${esc(a.url)}" alt="보낼 사진 ${i + 1}"><button type="button" class="btn sm" data-chatrm="${i}">빼기</button></div>`).join("")}</div>
+      <p class="chatt-n">사진 ${S.att.length}장 · ${esc(PH_NOTE)}</p>` : "";
+  }
+  async function upPhotos(id, blobs) {
+    try {
+      if (CD()) await CD().photos(id, blobs);
+      else {   // 데이터 층이 없는 화면(옛 판): 같은 규칙으로 직접 — 경로 <지점>/c/<글 번호>-<n>.jpg, 이미 있는 것 = 올린 것
+        const st = OPS.SB.storage.from("work-photos"), br = String((G.OPS_CONFIG && G.OPS_CONFIG.branch) || "SEOCHO"), names = []; let bad = 0;
+        for (let i = 0; i < Math.min(PH_MAX, blobs.length); i++) {
+          const name = br + "/c/" + id + "-" + (i + 1) + ".jpg", { error } = await st.upload(name, blobs[i], { contentType: "image/jpeg", upsert: false });
+          if (!error || /exist|duplicate|409/i.test((error.message || "") + (error.statusCode || ""))) names.push(name); else bad++;
+        }
+        if (names.length) { const { error } = await OPS.SB.rpc("chat_photo_set", { p_id: id, p_names: names }); if (error) throw error; }
+        if (bad) throw new Error("사진 " + bad + "장을 올리지 못했습니다. [사진 다시 올리기]를 눌러 주세요.");
+      }
+      S.phFail.delete(id);
+    } catch (e) {
+      S.phFail.set(id, blobs);
+      S.msg = "글은 보냈지만 " + (e && e.message && /[가-힣]/.test(e.message) ? e.message : "사진을 올리지 못했습니다. 글 아래 [사진 다시 올리기]를 눌러 주세요.");
+    }
+    try { const { data: row } = await OPS.SB.from("chat_msgs").select(COLS).eq("id", id).maybeSingle(); if (row) put([row]); } catch (e) {}
+  }
+  async function phRetry(id, btn) {
+    const bl = S.phFail.get(id); if (!bl) return;
+    if (btn) { btn.disabled = true; btn.textContent = "올리는 중…"; }
+    S.msg = ""; await upPhotos(id, bl);
+    if (!S.phFail.has(id)) S.msg = "✓ 사진을 올렸습니다.";
+    paint();
+  }
+  function photosHtml(m) {
+    const L = Array.isArray(m.photos) ? m.photos : []; if (!L.length) return "";
+    const want = L.filter(p => !S.purl.has(p)); if (want.length) loadUrls(want);
+    return `<div class="chphs">${L.map((p, i) => { const u = S.purl.get(p);
+      return u ? `<button type="button" class="chph" data-chph="${esc(p)}" aria-label="사진 ${i + 1} 크게 보기"><img src="${esc(u)}" alt="사진 ${i + 1}" loading="lazy"></button>`
+        : `<span class="chph ld">${u === "x" ? "사진 없음" : "사진…"}</span>`; }).join("")}</div>`;
+  }
+  async function loadUrls(paths) {
+    paths.forEach(p => S.purl.set(p, ""));
+    const st = OPS.SB && OPS.SB.storage ? OPS.SB.storage.from("work-photos") : null;
+    if (!st) { paths.forEach(p => S.purl.set(p, "x")); return; }
+    try {
+      if (st.createSignedUrls) {
+        const { data } = await st.createSignedUrls(paths, 3600);
+        (data || []).forEach((d, i) => S.purl.set(d && d.path || paths[i], d && d.signedUrl || "x"));
+      } else for (const p of paths) { const { data } = await st.createSignedUrl(p, 3600); S.purl.set(p, data && data.signedUrl || "x"); }
+    } catch (e) { paths.forEach(p => S.purl.set(p, "x")); }
+    paths.forEach(p => { if (!S.purl.get(p)) S.purl.set(p, "x"); });
+    setTimeout(() => paths.forEach(p => S.purl.delete(p)), 50 * 60e3);   // 서명 주소는 1시간 — 50분 뒤 다시 받음
+    paint();
+  }
+  function viewPhoto(p) {
+    const u = S.purl.get(p); if (!u || u === "x") return;
+    let v = $("chatView");
+    if (!v) { v = document.createElement("div"); v.id = "chatView"; v.className = "chview"; v.setAttribute("role", "dialog"); v.setAttribute("aria-label", "사진 크게 보기"); document.body.appendChild(v); }
+    v.innerHTML = `<img src="${esc(u)}" alt="사진"><button type="button" class="btn" data-chvclose="1">닫기</button>`; v.hidden = false;
   }
 
   // ---- 거르기 --------------------------------------------------------------
@@ -279,7 +367,7 @@
     catch (e) { S.msg = e && e.message && /[가-힣]/.test(e.message) ? e.message : "되돌리지 못했습니다."; if (btn) btn.disabled = false; }
     paint(); refreshRefs();
   }
-  // 채팅 쪽에서 끝내기(296 = 가): 결과 줄 [완료] 또는 "1713 완료"(그 방에 열린 일이 하나일 때). 저장은 지금 함수 그대로 → 작업대 · 현황판에도 같은 기록
+  // 채팅 쪽에서 끝내기(296 = 가): 결과 줄 [완료] 또는 "1713 완료"(그 방에 열린 일이 하나일 때). 저장은 지금 함수 그대로 → 처리 대기 · 현황판에도 같은 기록
   //   누가 끝낼 수 있나 = 지금 화면 규칙 그대로: 불출 = 키핑 · 관리, 시설 업무 = 그 업무의 다음 단계가 '완료'인 부서(OPS.Core.actions), 분실물 [받았음] = 프론트 · 관리. 서버 규칙이 다시 막는다
   const actor = () => { const a = A(); return a ? { name: a.name || "", uid: a.uid || "", role: a.owner ? (a.dept || "FO") : a.dept } : null; };
   function canDone(col) {
@@ -300,7 +388,7 @@
       await OPS.Core.move(Object.assign({ id: m.ref_id }, await OPS.Store.get("tasks", m.ref_id)), to, me);
     }
     S.ref.set(m.id, Object.assign({}, S.ref.get(m.id) || {}, { id: m.id, state: "done" }));
-    S.msg = "✓ " + (KN[m.parse && m.parse.kind] || "") + " " + (m.parse && m.parse.room || "") + " 완료 — 작업대 · 현황판에도 같은 기록";
+    S.msg = "✓ " + (KN[m.parse && m.parse.kind] || "") + " " + (m.parse && m.parse.room || "") + " 완료 — 처리 대기 · 현황판에도 같은 기록";
   }
   async function doneClick(id, btn) {
     if (btn) btn.disabled = true;
@@ -425,13 +513,14 @@
     const ment = (m.mention_uids || []).includes(me()) ? ' <span class="chat-me">나를 부름</span>' : "";
     return `<div class="chmsg${mine ? " me" : ""}${sel ? " sel" : ""}" data-cid="${m.id}">
       ${labOf(m) ? `<span class="chlab ${esc(labOf(m).toLowerCase())}">${labOf(m)}</span>` : ""}${mine ? "" : `<span class="who"><b data-noi18n>${esc(m.name || "")}</b> · ${esc(DN[m.dept] || "")}${m.bld && m.bld !== "common" ? " · " + esc(BN[m.bld] || m.bld) : ""}${ment}</span>`}
-      <div class="bub" data-noi18n data-chsel="${m.id}" tabindex="0">${bodyHtml(m)}${tr && tr !== m.body ? `<div class="chtr">${esc(tr)}</div>` : ""}${resLine(m)}${needLine(m)}</div>
+      <div class="bub" data-noi18n data-chsel="${m.id}" tabindex="0">${bodyHtml(m)}${photosHtml(m)}${tr && tr !== m.body ? `<div class="chtr">${esc(tr)}</div>` : ""}${resLine(m)}${needLine(m)}</div>
+      ${mine && S.phFail.has(m.id) ? `<span class="meta"><span class="err">사진을 올리지 못했습니다</span> <button type="button" class="btn sm" data-chphre="${m.id}">사진 다시 올리기</button></span>` : ""}
       <span class="meta">${pinned ? `<span class="chpin" title="${esc((S.pins.get(m.id).by_name || "") + " 님이 고정")}">중요</span> ` : ""}${hm(m.at)}</span>
       ${sel && (canDel || canPin()) ? `<div class="chact">${canPin() && !S.pinOff ? (S.pins.has(m.id) ? `<button type="button" class="btn sm" data-chpin="${m.id}|0">고정 내리기</button>` : `<button type="button" class="btn sm" data-chpin="${m.id}|1">「중요」로 고정</button>`) : ""}${canDel ? `<button type="button" class="btn sm" data-chdel="${m.id}">이 글 지우기</button>` : ""}</div>` : ""}
     </div>`;
   }
   function pendHtml(p) {
-    return `<div class="chmsg me pend" data-pk="${esc(p.k)}"><div class="bub" data-noi18n>${esc(p.body).replace(/\n/g, "<br>")}</div>
+    return `<div class="chmsg me pend" data-pk="${esc(p.k)}"><div class="bub" data-noi18n>${esc(p.body).replace(/\n/g, "<br>")}${p.att && p.att.length ? `<div class="chphs">${p.att.map((a, i) => `<span class="chph"><img src="${esc(a.url)}" alt="보내는 사진 ${i + 1}"></span>`).join("")}</div>` : ""}</div>
       <span class="meta">${p.err ? `<span class="err">${esc(p.err)}</span> <button type="button" class="btn sm" data-chre="${esc(p.k)}">다시 보내기</button>` : "보내는 중…"}</span></div>`;
   }
   function feedHtml() {
@@ -451,9 +540,10 @@
   }
   function inputHtml() {
     if (!personal()) return `<div class="chin ro">공용 계정은 읽기만 합니다. 글은 개인 계정으로 보내 주세요.</div>`;
-    return `<div class="chin">
+    return `<div class="chatt" id="chatAtt" hidden></div><div class="chin">
       <div class="chpick" id="chatPick" hidden></div>
       <div class="chprev" id="chatPrev" aria-live="polite"></div>
+      <button type="button" class="chcam" id="chatCam" aria-label="사진 찍기 · 앨범에서 고르기">${CAM}</button><input type="file" id="chatFile" accept="image/*" multiple hidden>
       <textarea id="chatIn" rows="1" maxlength="2000" placeholder="예: 1713 생수 3병 부탁해요 · @이름으로 부르기" aria-label="업무 대화 글"></textarea>
       <button type="button" class="chsend" id="chatSend" aria-label="보내기">${SEND}<span>보내기</span></button>
     </div><p class="chhint">손님 연락처 · 카드 정보는 올리지 마세요. 보내면 지점 전체가 봅니다.</p>`;
@@ -537,14 +627,17 @@
     box.innerHTML = L.map(p => `<button type="button" data-chpick="${esc(p.user_id)}">@${esc(p.name)}${p.title ? ` <small>${esc(p.title)}</small>` : ""}</button>`).join("");
     box.hidden = false;
   }
+  document.addEventListener("change", e => { if (e.target && e.target.id === "chatFile") { const fl = e.target.files; addFiles(fl).finally(() => { e.target.value = ""; }); } });
   document.addEventListener("input", e => { if (e.target && e.target.id === "chatIn") { grow(e.target); pickPaint(e.target); const pv = $("chatPrev"); if (pv) pv.innerHTML = prevLine(e.target.value); } });
   document.addEventListener("keydown", e => {
     if (!S.open) return;
+    if (e.key === "Escape" && $("chatView") && !$("chatView").hidden) { $("chatView").hidden = true; return; }
     if (e.key === "Escape") { if ($("chatPick") && !$("chatPick").hidden) $("chatPick").hidden = true; else close(); return; }
     if (e.target && e.target.id === "chatIn" && e.key === "Enter" && !e.shiftKey && !e.isComposing && matchMedia("(min-width: 900px)").matches) { e.preventDefault(); send(e.target.value); }
   });
   document.addEventListener("click", e => {
     const t = e.target;
+    if (t.closest("#chatView")) { $("chatView").hidden = true; return; }   // 사진 크게 보기: 아무 곳이나 누르면 닫힘
     const op = t.closest("[data-chopen]"); if (op) { e.preventDefault(); open(); return; }
     if (!S.open) return;
     if (t.closest("[data-chclose]")) { close(); return; }
@@ -560,6 +653,10 @@
       const pos = i.selectionStart, v = i.value, b = v.slice(0, pos).replace(/@([^\s@]{0,10})$/, "@" + p.name + " ");
       i.value = b + v.slice(pos); i.setSelectionRange(b.length, b.length); i.focus(); S.mentions.add(p.user_id); $("chatPick").hidden = true; grow(i); return;
     }
+    if (t.closest("#chatCam")) { const fi = $("chatFile"); if (fi) fi.click(); return; }
+    const rm = t.closest("[data-chatrm]"); if (rm) { const a = S.att.splice(+rm.dataset.chatrm, 1)[0]; if (a) URL.revokeObjectURL(a.url); paintAtt(); return; }
+    const pr = t.closest("[data-chphre]"); if (pr) { e.stopPropagation(); phRetry(+pr.dataset.chphre, pr); return; }
+    const ph = t.closest("[data-chph]"); if (ph) { e.stopPropagation(); viewPhoto(ph.dataset.chph); return; }
     const fx = t.closest("[data-chfix]"); if (fx) { e.stopPropagation(); fixNeed(fx.dataset.chfix, fx); return; }
     const nd = t.closest("[data-chneed]"); if (nd) { S.needOnly = !S.needOnly; paint(true); return; }
     const cu = t.closest("[data-chcundo]"); if (cu) { e.stopPropagation(); cleanUndo(cu.dataset.chcundo, cu); return; }

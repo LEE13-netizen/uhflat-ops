@@ -36,7 +36,8 @@
     att: [], purl: new Map(), phFail: new Map(),   // 사진: 보낼 사진(줄인 것) · 글 사진 주소(잠깐 쓰는 서명 주소) · 글은 갔는데 사진을 못 올린 글 번호 → 사진
     autoOpen: new Set(),   // 펼친 자동 글 묶음(묶음 첫 글 번호)
     auOn: null,
-    trOpen: new Set(),   // 결정 366: 커맨드 센터에서 펼친 번역(글 번호)
+    trOpen: new Set(),
+    ctab: "chat",   // 결정 367 = 가: 커맨드 센터 채팅 탭 — chat 업무 대화 | ntc 공지 | todo 오늘 업무 | alert 알림   // 결정 366: 커맨드 센터에서 펼친 번역(글 번호)
     stf: null,   // 커맨드 센터 상태 띠 거르기(결정 363 = 가 · 297): null | "doing" 진행 중 | "late" 기한 지남 | "done" 오늘 완료. 「확인 필요」는 needOnly 그대로   // 커맨드 센터 「자동 기록」 칸(결정 363 = 가): null = 아직 안 정함(PC 열림 · 휴대폰 닫힘)
     cst: new Map()   // 청소 요청(결정 326): 글 번호 → 오늘 그 방 재실 요청 상태 {mine, other, none, done}   // 「중요」 고정(0081, 결정 298): 글 번호 → 고정 줄 · 띠에 쓸 글(불러온 범위 밖 글 포함)
   };
@@ -611,6 +612,32 @@
     return { open, late, done };
   }
   const stPass = m => { if (!S.stf) return true; const j = jobOf(m); return !!j && (S.stf === "doing" ? j.open : S.stf === "late" ? j.late : j.done); };
+  // ---- 채팅 탭(결정 367 = 가, 시안 v7 남색 판): [업무 대화 | 공지 | 오늘 업무 | 알림] — 커맨드 센터(embed)만.
+  //   공지 = 0087 공지 목록(누르면 지금 공지 창 · [확인했습니다] 그대로), 오늘 업무 = 처리 대기 줄(같은 단추 · 같은 저장), 알림 = 미마감 띠 항목(같은 가는 곳). 새 저장 경로 없음(Ops 11기 "한곳에서 업무를 전체 처리")
+  const CT = () => OPS.CCTabs || null;
+  function ntcList() { const N = OPS.Notices; return N && N.state && N.state().on && typeof N.list === "function" ? N.list() : null; }
+  function tabsHtml() {
+    const ct = CT(), nl = ntcList(), td = ct ? ct.todo() : null, al = ct ? ct.alerts() : null;
+    const L = [["chat", "업무 대화", 0]].concat(nl ? [["ntc", "공지", nl.filter(n => n.unread).length]] : []).concat(td ? [["todo", "오늘 업무", td.n]] : []).concat(al ? [["alert", "알림", al.n]] : []);
+    if (!L.some(x => x[0] === S.ctab)) S.ctab = "chat";
+    return L.map(([k, nm, n]) => `<button type="button" role="tab" data-chtab="${k}" aria-selected="${S.ctab === k}">${nm}${n ? ` <b class="num">${n}</b>` : ""}</button>`).join("");
+  }
+  function tabBody() {
+    const ct = CT();
+    if (S.ctab === "todo") { const t = ct && ct.todo(); return t ? (t.html || `<p class="chempty">지금 처리할 것이 없습니다.</p>`) : ""; }
+    if (S.ctab === "alert") { const a = ct && ct.alerts(); return a ? (a.html || `<p class="chempty">미마감 알림이 없습니다.</p>`) : ""; }
+    if (S.ctab === "ntc") { const L = ntcList() || []; return L.length ? `<ul class="chntc">${L.map(n => `<li><button type="button" class="chntci${n.unread ? " un" : ""}" data-ntcopen="${esc(String(n.id))}"><span class="to">${esc(n.scopeName || "")}</span><span class="tt" data-noi18n>${esc(n.title || "")}</span><span class="mt">${n.unread ? "확인 전" : "확인함 ✓"}${n.by ? " · " + esc(n.by) : ""}</span></button></li>`).join("")}</ul>` : `<p class="chempty">공지가 없습니다.</p>`; }
+    return "";
+  }
+  function paintTabs() {
+    const tb = $("chatTabs"), tp = $("chatTabP"), P = $("chatPane"); if (!tb || !tp || !P) return;
+    const on = !!S.embed && !!(CT() || ntcList());
+    tb.hidden = !on; if (!on) { S.ctab = "chat"; tp.hidden = true; P.classList.remove("tab-x"); return; }
+    tb.innerHTML = tabsHtml();
+    const x = S.ctab !== "chat"; P.classList.toggle("tab-x", x); tp.hidden = !x; if (x) tp.innerHTML = tabBody();
+  }
+  document.addEventListener("ops:cctabs", () => { if (S.embed) paintTabs(); });
+  addEventListener("ops:notices", () => { if (S.embed) paintTabs(); });
   function statHtml() {
     let doing = 0, late = 0, done = 0;
     S.order.forEach(id => { const j = jobOf(S.msgs.get(id)); if (!j) return; if (j.open) doing++; if (j.late) late++; if (j.done) done++; });
@@ -719,6 +746,7 @@
     $("chatChips").innerHTML = chips().map(x => `<button type="button" data-chchip="${x[0]}" aria-pressed="${x[0] === c && !S.needOnly}">${x[1]}</button>`).join("")
       + (S.need.size && !S.embed ? `<button type="button" class="chneedc" data-chneed="1" aria-pressed="${S.needOnly}">확인 필요 <b>${S.need.size}</b></button>` : "");
     // 결정 367 = 가: 커맨드 센터 KPI 한 줄(#ccKpiChat, js/app.js ccKpiHtml)이 있으면 상태 칸은 거기로 — 채팅 안 띠는 숨김(같은 숫자 두 번 안 보이게)
+    paintTabs();
     const kc = S.embed && $("ccKpiChat"); if (kc) kc.innerHTML = statHtml();
     const sb = $("chatStat"); if (sb) { sb.hidden = !S.embed || !!kc; sb.innerHTML = S.embed && !kc ? statHtml() : ""; }
     $("chatMsg").textContent = S.msg || ""; $("chatMsg").hidden = !S.msg;
@@ -753,6 +781,7 @@
     p.id = "chatPane"; p.className = "chatpane"; p.hidden = true; p.setAttribute("role", "dialog"); p.setAttribute("aria-label", "업무 대화");
     p.innerHTML = `<div class="chhead"><button type="button" class="chback" data-chclose="1" aria-label="닫기"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
         <h2>업무 대화<small><i class="chlive" aria-hidden="true"></i>지점 전체 방 · 글은 1년 보관</small></h2><span id="chatAutoBtn" hidden></span></div>
+      <div class="chtabs" id="chatTabs" role="tablist" aria-label="커맨드 센터 칸" hidden></div><div class="chtabp" id="chatTabP" role="tabpanel" hidden></div>
       <div class="chstat" id="chatStat" role="group" aria-label="업무 상태" hidden></div>
       <div class="chchips" id="chatChips" role="group" aria-label="거르기"></div>
       <p class="chmsgline" id="chatMsg" role="status" hidden></p>
@@ -848,6 +877,7 @@
     const ph = t.closest("[data-chph]"); if (ph) { e.stopPropagation(); viewPhoto(ph.dataset.chph); return; }
     const fx = t.closest("[data-chfix]"); if (fx) { e.stopPropagation(); fixNeed(fx.dataset.chfix, fx); return; }
     const nd = t.closest("[data-chneed]"); if (nd) { S.needOnly = !S.needOnly; if (S.needOnly) S.stf = null; paint(true); return; }
+    const tb = t.closest("[data-chtab]"); if (tb) { S.ctab = tb.dataset.chtab; paintTabs(); return; }   // 결정 367 = 가: 커맨드 센터 채팅 탭
     const sf = t.closest("[data-chstf]"); if (sf) { const k = sf.dataset.chstf; S.stf = S.stf === k ? null : k; S.needOnly = false; paint(true); return; }   // 상태 띠 칸 1번 = 그 업무만, 다시 누르면 전체
     const cu = t.closest("[data-chcundo]"); if (cu) { e.stopPropagation(); cleanUndo(cu.dataset.chcundo, cu); return; }
     const cpu = t.closest("[data-chcput]"); if (cpu) { e.stopPropagation(); cleanPut(cpu.dataset.chcput, cpu); return; }

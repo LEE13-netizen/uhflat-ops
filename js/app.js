@@ -2104,6 +2104,25 @@
     const ch = OPS.Chat && typeof OPS.Chat.kpi === "function" ? OPS.Chat.kpi() : "";
     return `<div class="cckpi" role="group" aria-label="지금 숫자 — 누르면 그 목록">${kp}<span class="ccks" id="ccKpiChat">${ch}</span><button type="button" class="kp${fx ? " warn" : ""}" data-gotab="work" title="열린 시설 업무(하자 · 수리)"><span class="kn">열린 하자</span><b class="num">${fx}</b></button></div>`;
   }
+  // 2026-12-19 결정 367 = 가: 커맨드 센터 채팅 탭 내용(web/chat.js가 읽음) — 「오늘 업무」 = 처리 대기 줄(taskRow · delivRow 그대로 = 같은 단추 · 같은 저장 · 권한 그대로),
+  //   「알림」 = 미마감 띠 항목(같은 가는 곳). 새 저장 경로 없음(Ops 11기 "한곳에서 업무를 전체 처리")
+  OPS.CCTabs = {
+    todo() {
+      if (!chatOn() || st.locked) return null;
+      const r = st.role, P0 = hubParts(r, true), rb = multiB() ? st.rb : "all";
+      const T = P0.todoT.filter(t => inBT(t, rb)).concat(P0.confirmT.filter(t => inBT(t, rb))), D = P0.todoD.filter(d => inBD(d, rb));
+      const rows = T.map(t => ({ hot: t.priority === "긴급" ? 0 : t.priority === "주의" || Core.isOverdue(t) ? 1 : 2, at: t.createdAt, h: taskRow(t, r, {}) }))
+        .concat(D.map(d => ({ hot: d.urgent ? 0 : 2, at: d.at, h: `<div class="hubd">${delivRow(d)}</div>` }))).sort((a, b) => a.hot - b.hot || a.at - b.at);
+      return { n: rows.length, html: rows.length ? `<div class="list cctodo">${rows.map(x => x.h).join("")}</div>` : "" };
+    },
+    alerts() {
+      if (!chatOn() || st.locked || fieldSimple()) return null;
+      const L = chatPins().concat(openItems());
+      const one = x => x.pin ? `<button type="button" class="ccal hot" data-pinopen="${esc(x.pin)}"><b class="num">!</b><span>${esc(x.label)}</span><small>${esc(x.title || "")}</small></button>`
+        : `<button type="button" class="ccal${x.urg ? " hot" : ""}" ${x.note ? `data-notego="1"` : `data-gotab="${x.tab}"`} ${x.k ? `data-bfset="${x.k}"` : ""} ${x.asg ? `data-asgnone="1"` : ""}><b class="num">${x.n}</b><span>${esc(x.label)}</span><small>${esc(x.title || "")}</small></button>`;
+      return { n: L.reduce((a, x) => a + (x.n || 1), 0), html: L.length ? `<div class="ccals">${L.filter(x => x.urg || x.pin).concat(L.filter(x => !x.urg && !x.pin)).map(one).join("")}</div>` : "" };
+    }
+  };
   function ccPaint(on, gate) {
     const w = $("ccWrap"), bar = $("ccBar"), ch = $("ccChat"); if (!w || !bar || !ch) return;
     document.body.classList.toggle("cc-on", on);
@@ -2113,6 +2132,7 @@
     const m = ccMode();
     bar.innerHTML = dropMsgHtml() + resvTop() + `<div class="ccseg"><h1 class="cct">${CC_ICO(22)}커맨드 센터</h1>${OPS.Notices && typeof OPS.Notices.btn === "function" ? OPS.Notices.btn() : ""}<div class="viewsw" role="group" aria-label="커맨드 센터 보기">${ccModes().map(([id, nm]) => `<button type="button" data-ccmode="${id}" aria-pressed="${m === id}">${nm}</button>`).join("")}</div></div>` + (gate ? "" : ccKpiHtml()) + (gate ? bGateView() : barSum([ccLineOn() ? "" : dutyBar(), ccLineOn() ? "" : hvBar(), noteBar(), lostBar(), lgOwnerBar()]));
     if (m !== "map" && OPS.Chat && OPS.Chat.attach) OPS.Chat.attach(ch); else if (OPS.Chat && OPS.Chat.detach) OPS.Chat.detach();
+    try { document.dispatchEvent(new Event("ops:cctabs")); } catch (e) {}   // 결정 367: 채팅 탭(오늘 업무 · 알림) 숫자 · 내용 다시
   }
   // 칸 테두리 규칙(결정 315) 한 곳: 미확인(need = 주황) · 긴급(hot = 빨강). 운영판 · 커맨드 센터 배치도가 같이 씀(2026-12-19 결정 349)
   function needHot(by, demo) {

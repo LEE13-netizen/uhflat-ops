@@ -126,6 +126,16 @@ async function boot(b, auth, opt) {
         const k = await page.evaluate(() => { const K = document.querySelector('#ccBar .cckpi'); return { kpi: !!K, kp: K ? [...K.querySelectorAll('.kp .kn')].map(e => e.textContent) : [], st: K ? K.querySelectorAll('#ccKpiChat .chst').length : 0, obp: document.querySelectorAll('#openbar .obp, #openbar .obpgt').length, strip: !!(document.getElementById('chatStat') || {}).hidden, h: K ? Math.max(...[...K.children].concat([...K.querySelectorAll('.chst')]).filter(e => e.getBoundingClientRect().height).map(e => e.getBoundingClientRect().height)) : 0 }; });
         rec('⑮ KPI 한 줄(367): 열린 하자 · 상태 4칸 · 높이 ≤ 56 · 띠 진행 막대 0 · 채팅 안 상태 띠 숨김', k.kpi && k.kp.includes('열린 하자') && k.st === 4 && k.h <= 56 && k.obp === 0 && k.strip, JSON.stringify(k));
       }
+      { // ⑯ 결정 367 = 가: 채팅 탭 [업무 대화 | 오늘 업무 | 알림](공지는 0087 있을 때) — 같은 단추, 자리만
+        const tabs = await page.evaluate(() => [...document.querySelectorAll('#chatTabs [data-chtab]')].map(b => b.dataset.chtab));
+        await page.click('#chatTabs [data-chtab="todo"]'); await page.waitForTimeout(250);
+        const t1 = await page.evaluate(() => ({ x: document.getElementById('chatPane').classList.contains('tab-x'), feed: !!document.getElementById('chatFeed').offsetParent, body: (document.getElementById('chatTabP') || {}).innerText || '' }));
+        await page.click('#chatTabs [data-chtab="alert"]'); await page.waitForTimeout(250);
+        const t2 = await page.evaluate(() => ({ n: document.querySelectorAll('#chatTabP .ccal').length, go: [...document.querySelectorAll('#chatTabP .ccal')].every(b => b.dataset.gotab || b.dataset.notego || b.dataset.pinopen) }));
+        await page.click('#chatTabs [data-chtab="chat"]'); await page.waitForTimeout(250);
+        const t3 = await page.evaluate(() => ({ x: document.getElementById('chatPane').classList.contains('tab-x'), feed: !!document.getElementById('chatFeed').offsetParent }));
+        rec('⑯ 채팅 탭: 업무 대화 · 오늘 업무 · 알림 · 오늘 업무 = 처리 대기(또는 없음 안내) · 알림 = 미마감 항목(같은 가는 곳) · 업무 대화로 돌아오면 흐름 그대로', tabs[0] === 'chat' && tabs.includes('todo') && tabs.includes('alert') && t1.x && !t1.feed && t1.body.length > 0 && t2.n > 0 && t2.go && !t3.x && t3.feed, JSON.stringify({ tabs, t1: { x: t1.x, feed: t1.feed, body: t1.body.slice(0, 40) }, t2, t3 }));
+      }
       await page.click('[data-ccmode="map"]'); await page.waitForTimeout(500);
       const mp = await page.evaluate(() => { const rows = [...document.querySelectorAll('.fpw.cc .opsr')]; const firstQuiet = rows.findIndex(r => r.classList.contains('quiet')); const lastLive = rows.map((r, i) => r.classList.contains('quiet') ? -1 : i).reduce((x, y) => Math.max(x, y), -1);
         return { rows: rows.length, chat: !document.getElementById('ccChat').hidden, order: firstQuiet === -1 || lastLive < firstQuiet, mem: localStorage.getItem('opsFrameUi:ccmode') }; });

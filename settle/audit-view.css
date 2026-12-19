@@ -92,3 +92,4 @@ body{background:var(--bg-grid,none),var(--bg)}
   .av-row .c1{grid-area:a}.av-row .c2,.av-row .c3{display:none}.av-row .why{grid-area:w;white-space:normal}.av-row .r{grid-area:r}.av-row .fix{grid-area:f;white-space:normal}
   .av-ev table{table-layout:fixed}.av-ev th,.av-ev td{white-space:normal;overflow-wrap:anywhere;padding:6px 5px}
 }
+.av-base details.opt{margin:0;padding:0 14px 10px}.av-base #pw:empty{display:none}.av-base #pw{padding:0 14px}

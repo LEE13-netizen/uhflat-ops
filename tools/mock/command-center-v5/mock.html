@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>커맨드 센터 v5 시안 — 가짜 자료</title>
+<!-- 시안만(코드 적용 아님). 앱 토큰 한 곳을 그대로 다시 씀: web/tokens.css. 자료는 모두 가짜(호수 · 시각 · "시험프론트" 같은 계정 이름).
+     주소 뒤에 붙이는 값: ?v=now|a|b  &theme=day|dark  &open=auto(휴대폰 안 가에서 자동 기록 펼침)
+     now = 지금(#632 반영 뒤, 자동 글 n건 접기) · a = 안 가(사람 글 / 자동 기록 칸 분리) · b = 안 나(같은 흐름 + 자동은 흐린 한 줄) -->
+<link rel="stylesheet" href="../../../web/tokens.css">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:var(--font-ui);background:var(--bg-grid),var(--bg);color:var(--ink);font-size:14px;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit}
+.mono{font-family:var(--font-num);font-variant-numeric:tabular-nums}
+.di{width:16px;height:16px;flex:none}
+/* 머리줄 */
+.hd{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;height:60px;padding:0 16px;background:var(--head-glass);border-bottom:1px solid var(--hair);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px)}
+.hd .menu{flex:none;width:44px;height:44px;border:0;border-radius:var(--r-card);background:var(--fill);display:grid;place-items:center}
+.hd h1{margin:0;font-size:19px;font-weight:700;letter-spacing:-.02em;white-space:nowrap}
+.hd .ver{font-size:12px;color:var(--muted)}
+.seg{display:inline-flex;padding:3px;border-radius:12px;background:var(--fill);gap:2px}
+.seg button{min-height:38px;padding:0 14px;border:0;border-radius:9px;background:none;color:var(--muted);font-weight:500;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--seg-on);color:var(--ink);font-weight:600;box-shadow:var(--shadow-1)}
+.hd .sp{flex:1}
+.hd .clock{font:300 22px/1 var(--font-num);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.pill{min-height:44px;min-width:44px;padding:0 14px;border:0;border-radius:999px;background:var(--fill);display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-weight:500}
+/* 상태 띠(관제 계기) */
+.tele{display:flex;align-items:stretch;gap:0;margin:12px 16px 0;background:var(--card);border:1px solid var(--hair);border-radius:var(--r-card);box-shadow:var(--shadow-1);overflow:hidden}
+.tele .k{flex:1 1 0;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:10px 16px;border-right:1px solid var(--hair);min-height:64px;text-align:left;border-top:0;border-bottom:0;border-left:0;background:none;cursor:pointer}
+.tele .k:last-child{border-right:0}
+.tele .k .l{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px;white-space:nowrap}
+.tele .k b{font:300 28px/1 var(--font-num);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.tele .k.hot b{color:var(--hot);font-weight:400}.tele .k.warn b{color:var(--warn);font-weight:400}
+.dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--muted)}
+.dot.hot{background:var(--hot-line)}.dot.warn{background:var(--warn-line)}.dot.ok{background:var(--ok-line)}.dot.live{background:var(--live);box-shadow:0 0 6px var(--live)}
+.tele .k.conn{flex:1.6 1 0}
+.tele .k.conn .v{font-size:13px;display:flex;flex-direction:column;gap:2px}
+.tele .k.conn .v span{display:flex;align-items:center;gap:6px;white-space:nowrap}
+/* 공지 띠(298 · 0087) */
+.ntc{display:flex;align-items:center;gap:10px;margin:10px 16px 0;padding:6px 6px 6px 14px;border-radius:var(--r-ctl);background:var(--warn-bg);border:1px solid color-mix(in srgb,var(--warn-line) 45%,transparent)}
+.ntc .t{font-weight:700;color:var(--warn);font-size:13px;white-space:nowrap}
+.ntc .b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ntc .w{font-size:12px;color:var(--muted);white-space:nowrap}
+.btn{min-height:44px;padding:0 14px;border-radius:var(--r-ctl);border:1px solid var(--line);background:var(--card);font-weight:600;white-space:nowrap}
+.btn.sm{min-height:36px;padding:0 12px;font-size:13px}
+.btn.pri{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
+/* 본문 칸 */
+.grid{display:grid;gap:12px;margin:12px 16px 16px;align-items:start}
+.panel{background:var(--card);border:1px solid var(--hair);border-radius:var(--r-card);box-shadow:var(--shadow-1);display:flex;flex-direction:column;min-width:0;overflow:hidden}
+.ph{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--hair);min-height:52px}
+.ph h2{margin:0;font-size:15px;font-weight:700;white-space:nowrap}
+.ph .c{font-size:12px;color:var(--muted);white-space:nowrap}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:8px 14px;border-bottom:1px solid var(--hair);scrollbar-width:none}
+.chips button{flex:none;min-height:44px;min-width:44px;padding:0 14px;border-radius:22px;border:1px solid var(--line);background:var(--card);color:var(--muted);font-weight:500;font-size:13px;white-space:nowrap}
+.chips button b{font-family:var(--font-num);font-variant-numeric:tabular-nums;color:var(--ink);margin-left:4px}
+.chips button[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
+.chips button[aria-pressed=true] b{color:var(--on-brand)}
+.chips button.need{border-color:var(--warn-line);color:var(--warn)}.chips button.need b{color:var(--warn)}
+.autob{margin-left:auto;min-height:44px;padding:0 12px;border-radius:22px;border:1px dashed var(--line);background:var(--card);color:var(--ink);font-size:13px;font-weight:600;white-space:nowrap}.autob b{font-family:var(--font-num);margin:0 4px}.autob[aria-pressed=true]{background:var(--fill);border-style:solid}
+.feed{flex:1;overflow:hidden;padding:8px 10px 10px;display:flex;flex-direction:column;gap:8px}
+.day{align-self:center;font-size:12px;color:var(--muted);background:var(--fill);border-radius:99px;padding:3px 10px}
+/* 업무 카드형 글(안 가 · 안 나 공통) */
+.job{position:relative;border:1px solid var(--hair);border-radius:12px;background:var(--card);padding:10px 12px 10px 16px;display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;column-gap:10px;row-gap:4px;align-items:center}
+.job::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:4px;border-radius:0 3px 3px 0;background:var(--k)}
+.job.k-dlv{--k:var(--st-stay)}.job.k-fix{--k:var(--hot-line)}.job.k-lost{--k:var(--hot-line)}.job.k-cln{--k:var(--warn-line)}.job.k-ask{--k:var(--muted)}
+.job .kd{font-size:12px;font-weight:700;padding:2px 7px;border-radius:var(--r-tag);background:color-mix(in srgb,var(--k) 12%,var(--card));color:var(--ink);white-space:nowrap}
+.job .rm{font:600 22px/1 var(--font-num);letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.job .rm small{font:500 12px var(--font-ui);color:var(--muted);margin-left:4px}
+.job .st{justify-self:start;display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.job .st.done{color:var(--ok)}.job .st.doing{color:var(--warn)}.job .st.late{color:var(--hot)}.job .st.need{color:var(--warn)}
+.job .tm{font-size:12px;color:var(--muted);font-family:var(--font-num);font-variant-numeric:tabular-nums}
+.job .tx{grid-column:1/-1;font-size:15px;line-height:1.45;overflow-wrap:anywhere}
+.job .who{grid-column:1/-1;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);min-width:0}
+.job .who b{color:var(--ink);font-weight:600}
+.job .who .di{color:var(--dc)}
+.job .who .to{margin-left:auto;white-space:nowrap}
+.job .act{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+.job.late{border-color:color-mix(in srgb,var(--hot-line) 45%,transparent)}
+.job.needc{border-color:color-mix(in srgb,var(--warn-line) 55%,transparent);border-style:dashed}
+.job.me{background:color-mix(in srgb,var(--brand) 3%,var(--card))}
+.d-FO{--dc:light-dark(#00727A,#5CC8C2)}.d-HK{--dc:light-dark(#7A4FB5,#B89AF0)}.d-FM{--dc:light-dark(#C46A12,#F2A65A)}.d-MG{--dc:light-dark(#4D5B69,#A8B5C2)}
+/* 대화 글(업무 아님) — 카드 없이 한 줄 */
+.talk{display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:8px;align-items:baseline;padding:4px 6px 4px 16px}
+.talk .who{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);white-space:nowrap}
+.talk .who .di{color:var(--dc);width:14px;height:14px;align-self:center}
+.talk .tx{font-size:14px;overflow-wrap:anywhere}
+.talk .tm{font-size:12px;color:var(--muted);font-family:var(--font-num);font-variant-numeric:tabular-nums}
+/* 안 나: 자동 기록 = 흐린 한 줄 · 이어지면 접기 */
+.au{display:flex;align-items:center;gap:8px;min-height:28px;padding:0 6px 0 16px;font-size:12px;color:var(--muted);border-left:2px dotted var(--line);margin-left:8px}
+.au .tm{font-family:var(--font-num);font-variant-numeric:tabular-nums}
+.au .sum{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.au .sum i{font-style:normal;font-family:var(--font-num);font-variant-numeric:tabular-nums;color:var(--ink)}
+.au .n{white-space:nowrap}
+/* 안 가: 자동 기록 로그 칸 */
+.log{font-family:var(--font-num);font-variant-numeric:tabular-nums}
+.log .row{display:grid;grid-template-columns:44px 42px minmax(0,1fr);column-gap:8px;align-items:center;min-height:32px;padding:0 12px;border-bottom:1px solid var(--hair);font-size:12px}
+.log .row .t{color:var(--muted)}
+.log .row .r{font-weight:600}
+.log .row .a{font-family:var(--font-ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.log .row .a s{text-decoration:none;color:var(--muted)}
+.log .row .a .dot{display:inline-block;width:6px;height:6px;margin-right:6px;vertical-align:1px}
+.log .row.new{background:color-mix(in srgb,var(--live) 8%,var(--card))}
+.logf{display:flex;gap:4px;padding:6px 8px;border-bottom:1px solid var(--hair);overflow-x:auto;scrollbar-width:none}
+.logf button{flex:none;min-height:36px;padding:0 10px;border-radius:18px;border:1px solid var(--line);background:var(--card);color:var(--muted);font-size:12px}
+.logf button[aria-pressed=true]{background:var(--fill);color:var(--ink);border-color:transparent;font-weight:600}
+.logfoot{padding:8px 12px;font-size:12px;color:var(--muted)}
+/* 지금(#632 뒤) 로그형 줄 */
+.nrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:8px;row-gap:2px;padding:8px 14px;border-bottom:1px solid var(--hair)}
+.nrow .lab{display:inline-block;min-width:38px;padding:1px 5px;border-radius:4px;border:1px solid var(--line);font:700 11px/16px var(--font-ui);text-align:center;color:var(--muted)}
+.nrow .lab.dlv{color:var(--st-stay)}.nrow .lab.fix{color:var(--hot)}.nrow .lab.ask{color:var(--warn)}
+.nrow .who{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:5px}.nrow .who b{color:var(--ink)}.nrow .who .di{color:var(--dc);width:14px;height:14px}
+.nrow .tm{font-size:11px;color:var(--muted);font-family:var(--font-num)}
+.nrow .tx{grid-column:1/-1;font-size:14px}
+.nrow .res{grid-column:1/-1;margin-top:2px;padding:3px 8px;border-left:3px solid var(--line);font-size:13px;color:var(--muted)}
+.nrow .res.done{border-left-color:var(--ok-line)}.nrow .res.doing{border-left-color:var(--warn-line)}
+.ngrp{padding:8px 14px;border-bottom:1px solid var(--hair);font-size:11px;color:var(--muted)}
+/* 입력 줄 */
+.inp{display:flex;gap:6px;align-items:center;padding:8px 10px;border-top:1px solid var(--hair);background:var(--card)}
+.inp .ta{flex:1;min-width:0;min-height:44px;border-radius:22px;border:1px solid var(--line);background:var(--bg);color:var(--muted);padding:0 14px;display:flex;align-items:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ic{flex:none;width:44px;height:44px;border-radius:22px;border:1px solid var(--line);background:var(--card);display:grid;place-items:center}
+.ic.pri{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
+.hint{margin:0;padding:0 14px 8px;font-size:12px;color:var(--muted);background:var(--card)}
+/* 배치도(시안용으로 줄인 그림 — 실제는 운영판과 같은 그림 한 벌, 323) */
+.plan{padding:10px 14px 14px;display:flex;flex-direction:column;gap:10px}
+.fl{display:grid;grid-template-columns:44px minmax(0,1fr);gap:8px;align-items:center}
+.fl .fn{font:600 13px var(--font-num);color:var(--muted)}
+.cells{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:4px}
+.cell{position:relative;height:46px;border-radius:7px;border:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font:600 13px/1 var(--font-num);font-variant-numeric:tabular-nums}
+.cell small{font:500 10px/1 var(--font-ui)}
+.cell.out{background:var(--hot-bg)}.cell.ing{background:var(--warn-bg)}.cell.rdy{background:var(--ok-bg)}.cell.stay{background:color-mix(in srgb,var(--st-stay) 14%,var(--card))}.cell.vac{background:var(--soft)}
+.cell.oth{background:none;border-style:dashed;color:var(--st-other);font-weight:500}
+.cell.job{outline:2px solid var(--ink);outline-offset:-2px}
+.cell.hotj{outline:2px solid var(--hot-line);outline-offset:-2px}
+.cell .bd{position:absolute;top:-6px;right:-5px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--ink);color:var(--card);font:700 10px/16px var(--font-num);text-align:center}
+.cell.hotj .bd{background:var(--hot-line);color:light-dark(#fff,#141414)}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.sw{width:12px;height:12px;border-radius:3px;display:inline-block}
+.plnote{font-size:12px;color:var(--muted);margin:0}
+.tag{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--fill);color:var(--muted)}
+/* 시안 이름표 */
+.cap{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:9;background:var(--ink);color:var(--card);font-size:12px;font-weight:600;padding:5px 12px;border-radius:99px;white-space:nowrap;opacity:.92}
+/* 휴대폰 */
+@media(max-width:600px){
+  .hd{height:56px;padding:0 10px;gap:8px}.hd h1{font-size:17px}.hd .ver,.hd .clock{display:none}
+  .seg button{min-height:44px;padding:0 12px}
+  .tele{margin:8px 10px 0;display:grid;grid-template-columns:repeat(4,1fr)}
+  .tele .k{padding:8px 10px;min-height:58px;border-bottom:0}
+  .tele .k b{font-size:24px}
+  .tele .k .l{font-size:11px}
+  .tele .k.conn{grid-column:1/-1;border-top:1px solid var(--hair);min-height:44px;flex-direction:row;align-items:center;gap:12px;border-right:0}
+  .tele .k.conn .l{display:none}
+  .tele .k.conn .v{flex-direction:row;gap:14px;font-size:12px}
+  .ntc{margin:8px 10px 0}.ntc .w{display:none}
+  .grid{margin:8px 0 0;gap:0}
+  .panel{border-radius:0;border-left:0;border-right:0;box-shadow:none}
+  .chips{padding:8px 10px}
+  .chips button{min-height:44px}
+  .job .rm{font-size:20px}
+  .job{grid-template-columns:auto auto minmax(0,1fr);}
+  .job .tm{grid-column:3;grid-row:1;justify-self:end}
+  .job .st{grid-column:1/-1;grid-row:2}
+  .au{min-height:44px}
+  .btn.sm{min-height:44px}
+  .logf button{min-height:44px}
+  .log .row{min-height:44px}
+  .cap{bottom:auto;top:auto;bottom:92px}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+(function(){
+const P=new URLSearchParams(location.search);
+const V=P.get('v')||'a', TH=P.get('theme')||'day', OPEN=P.get('open')==='auto';
+if(TH==='dark')document.documentElement.dataset.theme='dark'; else document.documentElement.dataset.theme='light';
+const PHONE=innerWidth<=600, LAP=innerWidth<1400&&!PHONE;
+const I={
+ FO:'<circle cx="9" cy="5" r="2.7"/><path d="M3.8 13.2c.3-3 2.4-4.9 5.2-4.9s4.9 1.9 5.2 4.9"/><path d="M15.8 13.2a2.7 2.7 0 0 1 5.4 0"/><path d="M18.5 9.4v1.1"/><path d="M1.8 13.2h20.4"/><path d="M3.3 13.2v7.8h17.4v-7.8"/>',
+ HK:'<path d="M15.5 2.5 11 12"/><path d="M6.5 12h8.5l2 9h-12.5z"/><path d="M8.5 15.5v5.5M11.5 15.5v5.5M14.5 15.5v5.5"/><path d="M19.5 3.5v4M17.5 5.5h4"/>',
+ FM:'<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+ MG:'<path d="M12 21.5s8-3.8 8-10V5.2L12 2.5 4 5.2v6.3c0 6.2 8 10 8 10z"/><path d="m8.8 11.8 2.3 2.3 4.3-4.4"/>',
+ menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',cam:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+ send:'<path d="M5 12h13M13 6l6 6-6 6"/>',plus:'<path d="M12 5v14M5 12h14"/>'};
+const ic=(k,s)=>`<svg class="di" viewBox="0 0 24 24" width="${s||16}" height="${s||16}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[k]}</svg>`;
+const DN={FO:'프론트',HK:'키핑',FM:'시설',MG:'관리'};
+/* 가짜 자료: 사람 글(h) · 자동 기록(a). 이름은 계정 이름 꼴의 가짜 */
+const F=[
+ {a:1,t:'13:38',r:'1508',x:'청소 시작',d:'HK',n:'키핑1'},
+ {h:1,t:'13:40',d:'FO',n:'시험프론트',k:'ask',kd:'요청',r:'1601',x:'1601 퇴실 확인 부탁드려요 (13:30 퇴실)',st:'late',sx:'기한 지남 10분 · 키핑',to:'→ 키핑'},
+ {h:1,t:'13:42',d:'FO',n:'시험프론트',k:'dlv',kd:'불출',r:'1713',x:'1713 생수 3병 부탁드려요',st:'done',sx:'✓ 완료 · 키핑1 13:51',to:'→ 키핑 불출 · 생수 3'},
+ {a:1,t:'13:44',r:'1508',x:'청소 끝',d:'HK',n:'키핑1'},
+ {a:1,t:'13:46',r:'1612',x:'입실',d:'FO',n:'시험프론트'},
+ {h:1,t:'13:48',d:'HK',n:'키핑2',k:'fix',kd:'하자',r:'1405',x:'1405 세면대 물이 안 내려가요',st:'doing',sx:'● 진행 중 · 시설1',to:'→ 시설 업무'},
+ {a:1,t:'13:51',r:'1713',x:'불출 완료',d:'HK',n:'키핑1'},
+ {a:1,t:'13:52',r:'1702',x:'청소 시작',d:'HK',n:'키핑3'},
+ {h:1,t:'13:55',d:'FO',n:'시험프론트',k:'cln',kd:'청소',r:'1203',x:'1203 재실정비 11~15 부탁드려요',st:'done',sx:'✓ 청소표 반영 · 11:00~15:00',to:'→ 재실 요청'},
+ {a:1,t:'13:58',r:'1405',x:'시설 업무 맡음',d:'FM',n:'시설1'},
+ {a:1,t:'14:00',r:'1210',x:'인스펙 완료',d:'HK',n:'키핑부서장'},
+ {a:1,t:'14:00',r:'1210',x:'입실 가능',d:'HK',n:'키핑부서장'},
+ {h:1,t:'14:02',d:'HK',n:'키핑1',k:'lost',kd:'분실물',r:'1810',x:'1810 충전기 두고 가셨어요, 키핑실 보관',st:'doing',sx:'● 프론트 받기 전',to:'→ 분실물'},
+ {a:1,t:'14:03',r:'1101',x:'퇴실',d:'FO',n:'시험프론트'},
+ {a:1,t:'14:04',r:'1709',x:'청소 시작',d:'HK',n:'키핑2'},
+ {h:1,talk:1,t:'14:05',d:'FM',n:'시설1',x:'엘리베이터 2호기 15시까지 점검합니다'},
+ {a:1,t:'14:06',r:'1306',x:'청소 끝',d:'HK',n:'키핑3'},
+ {h:1,t:'14:07',d:'FO',n:'시험매니저',k:'ask',kd:'확인 필요',r:'1507',x:'1507 수건 좀 더, 옆방도요',st:'need',sx:'! 확인 필요 — "옆방"은 호수가 없음',to:'',need:1},
+ {a:1,t:'14:08',r:'1114',x:'입실',d:'FO',n:'시험프론트'},
+ {h:1,talk:1,t:'14:09',d:'HK',n:'키핑2',x:'네 확인했습니다'},
+ {a:1,t:'14:10',r:'1415',x:'청소 시작',d:'HK',n:'키핑1'},
+ {a:1,t:'14:11',r:'—',x:'근무 시작',d:'FM',n:'시설2'},
+ {h:1,t:'14:12',d:'FO',n:'시험프론트',me:1,k:'dlv',kd:'불출',r:'1102',x:'1102 칫솔 2개, 슬리퍼 1켤레',st:'doing',sx:'● 진행 중 · 키핑 맡기 전',to:'→ 키핑 불출 · 칫솔 2 · 슬리퍼 1'}
+];
+const AUTO=F.filter(m=>m.a), HUM=F.filter(m=>m.h);
+const autoDot=x=>/청소 시작|맡음|근무 시작/.test(x)?'warn':/퇴실/.test(x)?'hot':/입실 가능|끝|완료|인스펙/.test(x)?'ok':'';
+function job(m){
+ if(m.talk) return `<div class="talk d-${m.d}"><span class="who">${ic(m.d,14)}<b>${DN[m.d]}</b> · ${m.n}</span><span class="tx">${m.x}</span><span class="tm">${m.t}</span></div>`;
+ const late=m.st==='late'?' late':'', need=m.need?' needc':'';
+ return `<div class="job k-${m.k} d-${m.d}${late}${need}${m.me?' me':''}">
+  <span class="kd">${m.kd}</span><span class="rm">${m.r}</span><span class="st ${m.st}">${m.sx}</span><span class="tm">${m.t}</span>
+  <div class="tx">${m.x}</div>
+  ${m.need?`<div class="act"><button class="btn sm">불출로 · 1507</button><button class="btn sm">시설로</button><button class="btn sm">그냥 대화</button></div>`:''}
+  <div class="who">${ic(m.d,14)}<b>${DN[m.d]}</b> · ${m.n}<span class="to">${m.to}</span></div></div>`;
+}
+function feedB(){ // 안 나: 같은 흐름, 이어진 자동 = 흐린 한 줄(호수까지 요약)
+ let o='',buf=[];
+ const flush=()=>{ if(!buf.length)return;
+  if(buf.length===1){const a=buf[0];o+=`<div class="au"><span class="tm">${a.t}</span><span class="sum"><i>${a.r}</i> ${a.x} · ${a.n}</span></div>`;}
+  else o+=`<div class="au"><span class="tm">${buf[0].t}</span><span class="sum">자동 ${buf.length} · ${buf.map(a=>`<i>${a.r}</i> ${a.x}`).join(' · ')}</span><span class="n">▸</span></div>`;
+  buf=[];};
+ F.forEach(m=>{ if(m.a)buf.push(m); else {flush();o+=job(m);} }); flush(); return o;
+}
+function feedA(){return HUM.map(job).join('');}
+function feedNow(){ // 지금(#632 뒤): 로그형 줄 + 꼬리표 + 이어진 자동 n건 접기
+ let o='',buf=[];
+ const flush=()=>{ if(!buf.length)return;
+  if(buf.length===1){const a=buf[0];o+=`<div class="nrow d-${a.d}"><span class="lab">자동</span><span class="who">${ic(a.d,14)}<b>${DN[a.d]}</b> · ${a.n}</span><span class="tm">${a.t}</span><div class="tx">${a.r} ${a.x}</div></div>`;}
+  else o+=`<div class="ngrp">자동 기록 ${buf.length}건 ▸</div>`; buf=[];};
+ F.forEach(m=>{ if(m.a){buf.push(m);return;} flush();
+  const lab=m.talk?'':`<span class="lab ${m.k==='dlv'?'dlv':m.k==='fix'||m.k==='lost'?'fix':'ask'}">${m.kd==='확인 필요'?'요청':m.kd}</span>`;
+  o+=`<div class="nrow d-${m.d}">${lab||'<span></span>'}<span class="who">${ic(m.d,14)}<b>${DN[m.d]}</b> · ${m.n}</span><span class="tm">${m.t}</span><div class="tx">${m.x}</div>${m.talk?'':`<div class="res ${m.st==='done'?'done':'doing'}">${m.to||'확인 필요'} — ${m.sx}</div>`}</div>`;});
+ flush(); return o;
+}
+function logA(){return [...AUTO].reverse().map((a,i)=>`<div class="row${i<2?' new':''}"><span class="t">${a.t}</span><span class="r">${a.r}</span><span class="a"><span class="dot ${autoDot(a.x)}"></span>${a.x} <s>· ${a.n}</s></span></div>`).join('');}
+function plan(){
+ const fl=[['17F',[['1701','stay'],['1702','ing'],['1703','stay'],['1704','vac'],['1705','oth'],['1706','stay'],['1707','rdy'],['1708','stay'],['1709','ing']],{'1713':0}],
+   ['18F',[['1810','out','job',1],['1811','stay'],['1812','vac'],['1813','oth'],['1814','stay'],['1815','rdy'],['1816','stay'],['1817','out'],['1818','stay']]],
+   ['16F',[['1601','out','hotj',1],['1602','stay'],['1603','vac'],['1604','stay'],['1605','oth'],['1606','stay'],['1607','rdy'],['1608','stay'],['1609','stay']]],
+   ['14F',[['1405','stay','job',1],['1406','stay'],['1407','out'],['1408','vac'],['1409','stay'],['1410','oth'],['1411','stay'],['1412','rdy'],['1415','ing']]],
+   ['15F',[['1501','stay'],['1502','stay'],['1503','vac'],['1504','oth'],['1505','stay'],['1506','rdy'],['1507','stay','job',1],['1508','rdy'],['1509','stay']]]];
+ const lab={out:'퇴실',ing:'정비 중',rdy:'입실 가능',stay:'투숙',vac:'공실',oth:'타 운영사'};
+ return `<div class="plan"><div class="legend"><span><i class="sw" style="background:var(--hot-bg);outline:1px solid var(--hot-line)"></i>퇴실</span><span><i class="sw" style="background:var(--warn-bg);outline:1px solid var(--warn-line)"></i>정비 중</span><span><i class="sw" style="background:var(--ok-bg);outline:1px solid var(--ok-line)"></i>입실 가능</span><span><i class="sw" style="background:color-mix(in srgb,var(--st-stay) 14%,var(--card));outline:1px solid var(--st-stay)"></i>투숙</span><span>테두리 = 할 일 · 빨강 = 기한 지남</span></div>`+
+ fl.map(([f,c])=>`<div class="fl"><span class="fn">${f}</span><div class="cells">${c.map(([r,s,j,b])=>`<div class="cell ${s} ${j||''}">${r}<small>${lab[s]}</small>${b?`<span class="bd">${b}</span>`:''}</div>`).join('')}</div></div>`).join('')+
+ `<p class="plnote">시안용으로 줄인 그림 — 실제는 운영판과 같은 배치도 한 벌(323), 할 일 있는 층을 위로(324), 칸 진하기 같음(349).</p></div>`;
+}
+const AN=AUTO.length;
+const tele=`<div class="tele" role="group" aria-label="상태">
+ <button class="k"><span class="l"><i class="dot warn"></i>진행 중</span><b>4</b></button>
+ <button class="k warn"><span class="l"><i class="dot warn"></i>확인 필요</span><b>1</b></button>
+ <button class="k hot"><span class="l"><i class="dot hot"></i>기한 지남</span><b>1</b></button>
+ <button class="k"><span class="l"><i class="dot ok"></i>오늘 완료</span><b>38</b></button>
+ <div class="k conn"><span class="l">연결</span><span class="v"><span><i class="dot live"></i>실시간 연결됨</span><span class="mono" style="color:var(--muted)">예약표 4분 전 · 청소표 12분 전</span></span></div></div>`;
+const ntc=`<div class="ntc"><span class="t">공지 · 전체</span><span class="b">12/19~12/21 본관 엘리베이터 2호기 점검 — 짐 많은 손님은 1호기로 안내</span><span class="w">읽음 9 / 14</span><button class="btn sm">확인했습니다</button></div>`;
+const chipsBase=(extra)=>`<div class="chips"><button aria-pressed="true">전체</button><button>진행 중<b>4</b></button><button>완료</button><button class="need">확인 필요<b>1</b></button><button>나<b>2</b></button>${extra||''}</div>`;
+const inp=`<div class="inp"><button class="ic" aria-label="더하기">${ic('plus',18)}</button><div class="ta">호수 + 요청 (예: 1713 생수 3)</div><button class="ic" aria-label="사진">${ic('cam',18)}</button><button class="ic pri" aria-label="보내기">${ic('send',18)}</button></div><p class="hint">손님 연락처 · 카드 정보는 올리지 마세요</p>`;
+const head=`<header class="hd"><button class="menu" aria-label="메뉴">${ic('menu',20)}</button><h1>커맨드 센터</h1>${PHONE?'':'<span class="ver">v6.32</span>'}
+ <span class="seg">${PHONE?'<button aria-pressed="true">채팅</button><button>현황판</button>':'<button>채팅 크게</button><button aria-pressed="true">같이</button><button>현황판 크게</button>'}</span>
+ <span class="sp"></span>${PHONE?'':'<span class="clock">14:12</span>'}<button class="pill">${TH==='dark'?'다크 모드':'주간 모드'}</button></header>`;
+const capName={now:'지금 (#632 반영 뒤)',a:'안 가 — 사람 글 / 자동 기록 칸 분리',b:'안 나 — 같은 흐름 + 자동은 흐린 한 줄'}[V]+(TH==='dark'?' · 다크':' · 주간');
+let body='';
+const feedH=PHONE?'':'height:calc(100vh - 252px)';
+if(V==='now'){
+ const chat=`<section class="panel" style="${feedH}"><div class="ph"><h2>업무 기록</h2><span class="c">전체 방 · 실시간</span></div>${chipsBase()}<div class="feed" style="padding:0;gap:0">${feedNow()}</div>${inp}</section>`;
+ body=`${head}${ntc}<div class="grid" style="grid-template-columns:${PHONE?'1fr':'minmax(340px,1fr) minmax(0,1.25fr)'}">${chat}${PHONE?'':`<section class="panel"><div class="ph"><h2>현황판</h2><span class="c">할 일 있는 층 위로</span></div>${plan()}</section>`}</div>`;
+}else if(V==='b'){
+ const chat=`<section class="panel" style="${feedH}"><div class="ph"><h2>업무 흐름</h2><span class="c">사람 글 ${HUM.length} · 자동 ${AN}</span></div>${chipsBase()}<div class="feed">${feedB()}</div>${inp}</section>`;
+ body=`${head}${tele}${ntc}<div class="grid" style="grid-template-columns:${PHONE?'1fr':'minmax(380px,1fr) minmax(0,1.15fr)'}">${chat}${PHONE?'':`<section class="panel"><div class="ph"><h2>현황판</h2><span class="c">할 일 있는 층 위로</span></div>${plan()}</section>`}</div>`;
+}else{
+ const rail=`<section class="panel" style="${feedH}"><div class="ph"><h2>자동 기록</h2><span class="c mono">${AN}건 · 오늘</span><span class="sp" style="flex:1"></span><span class="tag">새것 위</span></div><div class="logf"><button aria-pressed="true">전체</button><button>청소</button><button>입실 · 퇴실</button><button>불출</button><button>시설</button></div><div class="log">${logA()}</div><div class="logfoot">단추를 누르면 여기로만 — 업무 흐름에는 끼지 않음</div></section>`;
+ const chat=`<section class="panel" style="${feedH}"><div class="ph"><h2>업무 흐름</h2><span class="c">${PHONE?'사람 글만':'사람이 보낸 전달 · 요청만'}</span>${PHONE?`<button class="autob"${OPEN?' aria-pressed="true"':''}>자동<b>${AN}</b>${OPEN?'▴':'▾'}</button>`:''}</div>${chipsBase()}
+   ${PHONE&&OPEN?`<div style="border-bottom:1px solid var(--hair)"><div class="logf"><button aria-pressed="true">전체</button><button>청소</button><button>입실 · 퇴실</button><button>불출</button></div><div class="log">${logA()}</div></div>`:''}
+   <div class="feed">${feedA()}</div>${inp}</section>`;
+ const cols=PHONE?'1fr':(LAP?'minmax(0,1fr) 216px minmax(0,1fr)':'minmax(0,1fr) 260px minmax(0,1.1fr)');
+ body=`${head}${tele}${ntc}<div class="grid" style="grid-template-columns:${cols}">${chat}${PHONE?'':rail}${PHONE?'':`<section class="panel"><div class="ph"><h2>현황판</h2><span class="c">할 일 있는 층 위로</span></div>${plan()}</section>`}</div>`;
+}
+document.getElementById('app').innerHTML=body+(P.get('cap')==='0'?'':`<div class="cap">시안 · 가짜 자료 · ${capName}</div>`);
+})();
+</script>
+</body>
+</html>

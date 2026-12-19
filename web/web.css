@@ -1967,6 +1967,7 @@ button:not(:disabled):active,[role=button]:not([aria-disabled=true]):active{filt
 .gsbox .sdt.mk b{text-decoration:underline dotted}
 .gsbox p.gsub{margin:-2px 0 6px;font-size:13px;color:var(--muted);line-height:1.45}
 .gsbox .gl{display:grid;grid-template-columns:4.6em minmax(0,1fr);gap:2px 8px;align-items:baseline;padding:3px 0}
+.gsbox,.gsbox .gl,.gsbox .gl>*{min-width:0}.gsbox .gl>:not(.gk){overflow-wrap:anywhere}   /* 2026-12-19 대표(Mac Safari) "룸타입 글씨 짤린다" 방어: 긴 이름 · 띄어쓰기 없는 코드도 칸 안에서 줄바꿈 */
 .gsbox .gv{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;min-width:0}
 .gsbox .gph{flex-wrap:wrap;margin-right:0}.gsbox .gtel,.gsbox .gph>.w{white-space:nowrap}
 .gsbox .gl>.btn,.gsbox>.btn{justify-self:start}
@@ -2375,7 +2376,9 @@ table.ct td.ctmemoc .ctx{margin:0 0 2px}
 .gbook table.gt tr.grow{cursor:pointer}
 .gbook table.gt tr.grow:hover td,.gbook table.gt tr.grow[aria-expanded="true"] td{background:var(--bg)}
 .gbook table.gt td.gnm{font-weight:600;max-width:14em;overflow:hidden;text-overflow:ellipsis}
-.gbook table.gt td.gty{max-width:9em;overflow:hidden;text-overflow:ellipsis}
+.gbook table.gt td.gty{max-width:9em;white-space:normal;line-height:1.3;padding-top:4px;padding-bottom:4px}   /* 2026-12-19 대표 "룸타입 글씨 짤린다": 말줄임 대신 줄바꿈(칸 너비 그대로, 최대 3줄) — 전체 이름은 펼친 상세에 */
+.gbook table.gt td.gty>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden;overflow-wrap:anywhere}
+.gbook .gdet .gdty span{overflow-wrap:anywhere}
 .gbook table.gt tr.gdr td{height:auto;padding:0;white-space:normal}
 .gbook table.gt tr.gdr .gdet{margin:0;border-left-width:3px}
 .gbook .gpager{display:flex;gap:8px;justify-content:center;margin:10px 0 2px}

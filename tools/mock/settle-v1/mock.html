@@ -42,8 +42,10 @@ header h1{font-size:22px;font-weight:700;margin:0;letter-spacing:-.01em}
 .btn{font:600 13px var(--font);border:0;border-radius:9px;padding:0 14px;min-height:36px;background:var(--brand);color:var(--on-brand);white-space:nowrap}
 .btn.g{background:var(--fill);color:var(--ink)}
 /* ② 판정 */
-.verdict{display:flex;align-items:center;gap:14px;margin:12px 0;padding:14px 18px;border-left:4px solid var(--hot)}
-.verdict.okv{border-left-color:var(--ok)}.verdict.wv{border-left-color:var(--warn)}
+.verdict{display:flex;align-items:center;gap:14px;margin:12px 0;padding:14px 18px;background:var(--hot-bg)}
+.verdict.okv{background:var(--ok-bg)}.verdict.wv{background:var(--warn-bg)}
+.verdict .vdot{width:10px;height:10px;border-radius:50%;background:var(--hot);flex:none}
+.verdict.okv .vdot{background:var(--ok)}.verdict.wv .vdot{background:var(--warn)}
 .verdict .big{font-size:19px;font-weight:700}
 .verdict .sub{color:var(--muted);font-size:13px}
 .verdict .amt{margin-left:auto;text-align:right}
@@ -163,7 +165,7 @@ let h=`<header><h1>${D.title}</h1><span class="seg">${D.tabs.map((t,i)=>`<b clas
 h+=`<section class="card base" aria-label="기준">${D.base.map(([k,v,s])=>`<div><span class="k">${k}</span><span class="v"><span class="dot ${s==='warn'?'w':s==='bad'?'h':''}"></span>${v}</span></div>`).join('')}<div><button class="btn">파일 올리기</button></div></section>`;
 // ②
 const vk=D.verdict.k==='ok'?'okv':D.verdict.k==='warn'?'wv':'';
-h+=`<section class="card verdict ${vk}"><div><div class="big ${D.verdict.k==='ok'?'okc':D.verdict.k==='warn'?'warnc':'hot'}">${D.verdict.k==='ok'?'✓ ':''}${D.verdict.big}</div><div class="sub">${D.verdict.sub}</div></div>${D.verdict.amt!=null?`<div class="amt num"><span class="k">금액 차 합</span><b class="${D.verdict.amt?'hot':'okc'}">${D.verdict.amt?sgn(D.verdict.amt):'0'}<small style="font-size:13px;font-weight:500"> 원</small></b></div>`:''}</section>`;
+h+=`<section class="card verdict ${vk}"><span class="vdot"></span><div><div class="big ${D.verdict.k==='ok'?'okc':D.verdict.k==='warn'?'warnc':'hot'}">${D.verdict.k==='ok'?'✓ ':''}${D.verdict.big}</div><div class="sub">${D.verdict.sub}</div></div>${D.verdict.amt!=null?`<div class="amt num"><span class="k">금액 차 합</span><b class="${D.verdict.amt?'hot':'okc'}">${D.verdict.amt?sgn(D.verdict.amt):'0'}<small style="font-size:13px;font-weight:500"> 원</small></b></div>`:''}</section>`;
 // ③
 h+=`<section class="tiles">${D.tiles.map(([k,n,u,d,c])=>`<div class="card tile ${c}"><span class="k">${k}</span><div class="n num">${n}<small>${u}</small></div><div class="d">${d}</div></div>`).join('')}</section>`;
 // ④ ⑤

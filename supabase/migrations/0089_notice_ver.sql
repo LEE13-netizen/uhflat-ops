@@ -30,13 +30,13 @@ begin
   select * into n from public.notices x where x.id = p_id and x.branch_id = me ->> 'branch' for update;
   if not found then raise exception '없는 공지입니다' using errcode = 'P0002'; end if;
   if n.off_at is not null then raise exception '내린 공지는 고칠 수 없습니다' using errcode = '23514'; end if;
-  -- 0089(결정 355): 화면이 읽은 판(고친 시각, 없으면 쓴 시각)과 지금 판이 다르면 거절 — 남이 고친 것을 덮지 않음
+  if not private.notice_can('edit', n.scope, false, n.by_uid, me) then
+    raise exception '이 공지를 고칠 수 없습니다(쓴 사람 · 그 부서 부서장 · SYSTEM OWNER)' using errcode = '42501';
+  end if;
+  -- 0089(결정 355): 화면이 읽은 판(고친 시각, 없으면 쓴 시각)과 지금 판이 다르면 거절 — 남이 고친 것을 덮지 않음(권한 검사 뒤 — 못 고치는 사람에게 이름을 보이지 않음)
   if p_ver is not null and coalesce(n.edited_at, n.at) is distinct from p_ver then
     select pr.name into who from public.profiles pr where pr.user_id = coalesce(n.edited_by, n.by_uid);
     raise exception '그 사이 %님이 고쳤습니다 — 새 내용을 보고 다시 고쳐 주세요', coalesce(who, '다른 분') using errcode = '40001';
-  end if;
-  if not private.notice_can('edit', n.scope, false, n.by_uid, me) then
-    raise exception '이 공지를 고칠 수 없습니다(쓴 사람 · 그 부서 부서장 · SYSTEM OWNER)' using errcode = '42501';
   end if;
   if (p_scope <> n.scope or p_from is distinct from n.from_d or p_to is distinct from n.to_d)
      and not private.notice_can('write', p_scope, p_from is not null, null, me) then

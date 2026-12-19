@@ -211,6 +211,31 @@ table.ct .ctroom{font-family:var(--font-num);font-weight:600;letter-spacing:-.02
 .asgap{background:var(--fill);border-radius:var(--r-card)}
 /* ===== v3 — 끝 ===== */
 
+/* ===== 2026-12-19 디자인 교정 C(커맨드 센터 v7 기준, docs/디자인교정-전수표.md S14 · S15 · 6장) — 룸메이드 · 시설 단순 화면 — 모양만 =====
+   단추 · 이름 · 누름 수 · 순서 · 영어 · 단추 크기(56 · 48 · 44) · 색 뜻 그대로. 글자 내용 · 마크업 그대로(CSS만).
+   ① 숫자 줄(.fssum 「남은 일 n · 확인 기다림 n」 / 「남은 방 n · 끝난 방 n」): 줄 글 사이에 떠 있던 큰 숫자 → v7 숫자 타일 2칸
+      (흰 면 · 1px 선 · 이름 13px 위 · 숫자 가늘게 고정폭 아래). 가운데 「·」는 타일 사이 틈이 대신해 숨김(읽기 글에는 그대로 남음)
+   ② 빈 상태(.fswait 「배정 대기」 · 「근무 동을 골라 주세요」): 점선 회색 큰 상자 → v7 빈 상태(흰 면 · 1px 선 · 가운데 한 줄 + 다음 단추 하나), 높이 줄임
+   ③ 시설 「새 업무 n」(.fsnews) · 룸메이드 「다른 동에 내 담당 방」(.fsaway): 안쪽 4px 띠 → 1px 선 + 연한 면(v2 4장 · 6-2). 룸메이드 「새 내용」 카드(.fshk)는 #623 모양 그대로 */
+.fs .fssum{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto;column-gap:8px;row-gap:0;align-items:end;margin:4px 0 12px}
+.fs .fssum::before,.fs .fssum::after{content:"";grid-row:1/3;align-self:stretch;border:1px solid var(--line);border-radius:var(--r-card);background:var(--card)}
+.fs .fssum::before{grid-column:1}.fs .fssum::after{grid-column:2}
+.fs .fssum>*{z-index:1;min-width:0}
+.fs .fssum>span:not(.dot){align-self:start;padding:10px 14px 0;font-size:13px;font-weight:600;letter-spacing:0;color:var(--muted)}
+.fs .fssum>b{padding:0 14px 10px;line-height:1.1;color:var(--ink)}
+.fs .fssum>span:nth-of-type(1){grid-column:1;grid-row:1}.fs .fssum>b:nth-of-type(1){grid-column:1;grid-row:2}
+.fs .fssum>span:nth-of-type(3){grid-column:2;grid-row:1}.fs .fssum>b:nth-of-type(2){grid-column:2;grid-row:2}
+.fs .fssum>.dot{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.fs .fswait,.fs.fshk .fswait{gap:6px;margin:8px 0 12px;padding:20px 16px;border:1px solid var(--line);border-radius:var(--r-card);background:var(--card)}
+.fs .fswait i{font-size:28px;color:var(--muted);line-height:1}
+.fs .fswait i .ei,.fs .fswait i svg{width:28px;height:28px}
+.fs .fswait b{font-size:17px}
+.fs .fswait span{font-size:14px}
+.fs .fswait .fswall{margin-top:6px}
+.fs:not(.fshk) .fsnews{background:var(--warn-bg);border:1px solid var(--warn-line);box-shadow:none}
+.fs:not(.fshk) .fsnews>span::before{content:"";display:inline-block;width:8px;height:8px;margin-right:10px;border-radius:50%;background:var(--warn-line);vertical-align:2px}
+.fs .fsaway{border:1px solid var(--warn-line);box-shadow:none}
+
 /* ===== 2026-12-19 청소표 모양 맞추기(결정 335 · 336 · 337 = 가, docs/청소표-모양맞추기-차이표.md) =====
    대표 지시 "청소표는 기존 폼을 유지 … 디자인 적으로만 ops로". 칸 순서 · 색의 뜻 = 구글 청소표(tools/gsheet-push/Code.gs PAINT 값).
    줄 왼쪽(당일 · 동 · 호수 · 객실구분) = 객실청소(당일) 노랑 · 재실 주황 · 전체 하늘, 청소 칸 = 객실청소 연파랑 · 재실 주황 · 전체 하늘,
@@ -346,3 +371,39 @@ table.ct tr.ck-lite td.ctsent .lnk,table.ct tr.ck-full td.ctsent .lnk{color:#000
   table.ct thead th{position:sticky;top:var(--ctstk,0px);z-index:5;background:var(--card);box-shadow:inset 0 -1px 0 var(--line)}   /* 붙었을 때 아래 선(토큰 선 색, 그림자 아님) */
   :root[data-size=lg] table.ct thead th{top:calc(var(--ctstk,0px) / 1.15)}
 }
+
+/* ===== 2026-12-19 디자인 교정 C(커맨드 센터 v7 남색 판 기준, docs/디자인교정-전수표.md S2 · S3 · 6-2) — 모양만 =====
+   기능 · 숫자 · 단추 · 순서 · 권한 · 누름 수 그대로. 왼쪽 굵은 띠(안쪽 그림자 띠 포함) → 앞 점 + 연한 면(v2 4장 · 6-2).
+   ① 「오늘 키핑이 볼 것」 · 「오늘 시설이 볼 것」 · 프론트 「호텔 지금」 띠(.hstrip, 같은 부품): 초록 · 금색 왼쪽 띠와 꽉 찬 「순조」 알약 →
+      면 카드 + 1px 선(주의 · 위험은 그 색 선), 상태 글자는 앞 점 + 연한 바탕 꼬리표(글자 그대로라 색만으로 구분하지 않음).
+      숫자 칸(.bb-n): v7 숫자 타일 — 숫자는 글자색 · 가늘게 · 고정폭, 상태는 이름 앞 점(주황 = 남음 · 빨강 = 급함 · 초록 = 끝). 급함이 있으면 빨간 1px 테두리 그대로.
+      운영 요약(.ctl-st)은 이 규칙을 받지 않는다(.hstrip 안만). */
+.hstrip.hstrip{background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:none;padding:8px 12px}
+.hstrip.hstrip.t-a{border-color:var(--warn-line)}
+.hstrip.hstrip.t-r{border-color:var(--hot-line)}
+.hstrip.hstrip.hs-big{padding:12px 16px}
+.hstrip.hstrip .ctl-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:var(--r-tag);font-size:14px;font-weight:700;background:var(--soft);color:var(--ink)}
+.hstrip.hstrip .ctl-pill::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:currentColor}
+.hstrip.hstrip.t-g .ctl-pill{background:var(--ok-bg);color:var(--ok)}
+.hstrip.hstrip.t-a .ctl-pill{background:var(--warn-bg);color:var(--warn)}
+.hstrip.hstrip.t-r .ctl-pill{background:var(--hot-bg);color:var(--hot)}
+.hstrip.hstrip.t-none .ctl-pill{background:var(--soft);color:var(--muted)}
+.hstrip.hstrip .bb-n{border-color:var(--line);background:var(--card);justify-content:flex-start}
+.hstrip.hstrip .bb-n.hot{border-color:var(--hot-line)}
+.hstrip.hstrip .bb-n b{color:var(--ink);font-weight:300;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.hstrip.hstrip .bb-n b small{font-weight:400;color:var(--muted)}
+.hstrip.hstrip .bb-n.zero b{color:var(--muted)}
+.hstrip.hstrip .bb-n>span{display:block;color:var(--muted)}
+.hstrip.hstrip .bb-n>span::before{content:"";display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;vertical-align:1px;background:var(--line)}
+.hstrip.hstrip .bb-n.warn>span::before{background:var(--warn-line)}
+.hstrip.hstrip .bb-n.hot>span::before{background:var(--hot-line)}
+.hstrip.hstrip .bb-n.ok>span::before{background:var(--ok-line)}
+@media(max-width:600px){.hstrip.hstrip .bb-n b{font-size:26px}}
+/* ② 「오늘 배정 · 담당 없음 n실」(.asge.need): 안쪽 금색 띠 4px → 연한 면 + 1px 선 + 이름 앞 점 */
+.asge.need{box-shadow:var(--shadow-1);border-color:var(--warn-line)}
+.asge.need>b{display:inline-flex;align-items:center;gap:8px}
+.asge.need>b::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--warn-line)}
+/* ③ 재실 안내 상자(.ctnote.late, 프론트 · 관리 · OWNER): 왼쪽 금색 4px → v7 결과 상자(연한 바탕 + 1px 선) + 제목 앞 점 */
+.ctnote.late{border:1px solid var(--warn-line);background:var(--warn-bg)}
+.ctnote .ctnt>b:first-child{display:inline-flex;align-items:center;gap:6px}
+.ctnote.late .ctnt>b:first-child::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--warn-line)}

@@ -2,7 +2,7 @@
 //   ① 0074 전: 메뉴에 커맨드 센터 없음 · 첫 화면 그대로
 //   ② 0074 있으면: 메뉴 맨 위 커맨드 센터 · 프론트 첫 화면 = 커맨드 센터 · 「같이」 = 기록 왼쪽 · 배치도 오른쪽(306)
 //   ③ 기록 흐름: 해석된 글 꼬리표(DLV) · 자동 글 AUTO · 쓰던 글이 화면을 다시 그려도 그대로
-//   ④ 배치도: 열린 업무가 있는 방만 살아 있음(테두리 + 숫자) · 나머지 흐림 · 누르면 객실 창 · [현황판 크게] = 모든 층, 할 일 있는 층이 맨 위(324)
+//   ④ 배치도(결정 349 = 나): 흐린 칸 없음 · 할 일 있는 방 = 운영판 테두리 규칙(315) + 숫자 · 테두리 뜻 한 줄 · 누르면 객실 창 · [현황판 크게] = 모든 층, 할 일 있는 층이 맨 위(324)
 //   ⑤ 다른 메뉴로 가면 채팅 칸이 빠지고(오른쪽 창으로 뜨지 않음) 돌아오면 그대로 · 머리줄 [업무 대화] = 커맨드 센터로
 //   ⑥ 휴대폰: [채팅 | 현황판] · 넘침 0
 //   ⑪ 채팅 → 청소 요청(결정 326): 미리보기 · 오늘 그 방 재실 요청 · 결과 줄 · [되돌리기] · 수건만 · 오후로 봄 · 키핑은 단추 없음 · 청소표 「채팅」
@@ -101,11 +101,11 @@ async function boot(b, auth, opt) {
       await page.evaluate(() => { const b = document.querySelector('[data-ccfloor]'); if (b) b.click(); else window.OPS && document.dispatchEvent(new Event('x')); }); await page.waitForTimeout(400);
       const keep = await page.evaluate(() => ({ v: document.getElementById('chatIn').value, still: document.getElementById('ccChat').contains(document.getElementById('chatPane')) }));
       rec('③ 화면을 다시 그려도 쓰던 글 그대로', keep.v === '쓰는 중인 글' && keep.still, JSON.stringify(keep));
-      const a = await page.evaluate(() => { const C = [...document.querySelectorAll('.fpw.cc .fpc[data-room]')]; return { n: C.length, live: C.filter(c => c.classList.contains('live')).length, dim: C.filter(c => c.classList.contains('dim')).length, badge: document.querySelectorAll('.fpw.cc .fpc.live .ccbdg').length }; });
+      const a = await page.evaluate(() => { const C = [...document.querySelectorAll('.fpw.cc .fpc[data-room]')]; return { n: C.length, job: C.filter(c => c.classList.contains('job')).length, dim: C.filter(c => c.classList.contains('dim') || +getComputedStyle(c).opacity < 1).length, badge: document.querySelectorAll('.fpw.cc .fpc.job .ccbdg').length, edge: /빨강 = 긴급 · 주황 = 미확인 · 진한 선 = 열린 업무/.test(document.querySelector('.fpw.cc .ccmh').textContent) }; });
       if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '/center-both.png' });
-      rec('④ 「같이」 배치도: 할 일 있는 방만 살아 있음(테두리 + 숫자) · 나머지 흐림', a.n > 0 && a.live >= 1 && a.badge === a.live && a.dim === a.n - a.live, JSON.stringify(a));
-      await page.locator('.fpw.cc .fpc.live').first().click(); await page.waitForTimeout(400);
-      rec('④ 살아 있는 방을 누르면 객실 창', await page.evaluate(() => !!document.getElementById('dlg').open)); await page.evaluate(() => document.getElementById('dlg').close());
+      rec('④ 「같이」 배치도(결정 349 = 나): 흐린 칸 0 · 할 일 있는 방 = 운영판 테두리(job) + 숫자 · 테두리 뜻 한 줄', a.n > 0 && a.job >= 1 && a.badge === a.job && a.dim === 0 && a.edge, JSON.stringify(a));
+      await page.locator('.fpw.cc .fpc.job').first().click(); await page.waitForTimeout(400);
+      rec('④ 할 일 있는 방을 누르면 객실 창', await page.evaluate(() => !!document.getElementById('dlg').open)); await page.evaluate(() => document.getElementById('dlg').close());
       await page.click('[data-ccmode="map"]'); await page.waitForTimeout(500);
       const mp = await page.evaluate(() => { const rows = [...document.querySelectorAll('.fpw.cc .opsr')]; const firstQuiet = rows.findIndex(r => r.classList.contains('quiet')); const lastLive = rows.map((r, i) => r.classList.contains('quiet') ? -1 : i).reduce((x, y) => Math.max(x, y), -1);
         return { rows: rows.length, chat: !document.getElementById('ccChat').hidden, order: firstQuiet === -1 || lastLive < firstQuiet, mem: localStorage.getItem('opsFrameUi:ccmode') }; });

@@ -91,16 +91,15 @@ body.cc-on #view{grid-area:view;min-width:0}
 .chlab.fix,.chlab.lost{color:var(--hot);border-color:color-mix(in srgb,var(--hot) 45%,transparent)}
 .chlab.hnd,.chlab.ask{color:var(--warn,#90672A);border-color:color-mix(in srgb,var(--warn-line,#B98536) 55%,transparent)}
 .chmsg .chlab{align-self:flex-start}
-/* 배치도 쪽: 할 일 있는 방만 살아 있음 */
+/* 배치도 쪽(2026-12-19 결정 349 = 나): 모든 칸 같은 진하기, 할 일 있는 방은 운영판 테두리 규칙(job · need · hot, ops-board.css) + 숫자 */
 .fpw.cc .ccmh{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:8px}
 .fpw.cc .ccmh b{font-size:15px}
 .fpw.cc .cch3{margin:8px 0 6px;font-size:15px;font-weight:600}
 .fpw.cc .ccfl button{min-width:52px}
 .ccjn{font-style:normal;font-weight:700;color:var(--hot)}
-.fpw.cc .fpc.ops.dim{opacity:.32}
-.fpw.cc .fpc.ops.live{box-shadow:none;outline:2px solid var(--hot-line);outline-offset:-1px;opacity:1;z-index:2}
-.fpw.cc .ccbdg{position:absolute;bottom:calc(100% - 4px);right:-6px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--hot-line);color:#fff;font:700 10px/16px var(--font-num);text-align:center;box-shadow:0 0 0 2px var(--card);pointer-events:none}
-.fpw.cc .opsr.quiet{opacity:.7}
+.fpw.cc .fpc.ops.job{z-index:2}
+.fpw.cc .ccbdg{position:absolute;bottom:calc(100% - 4px);right:-6px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--ink);color:var(--card);font:700 10px/16px var(--font-num);text-align:center;box-shadow:0 0 0 2px var(--card);pointer-events:none}
+.fpw.cc .fpc.ops.hot .ccbdg{background:var(--hot-line);color:#fff}
 .fpw.cc .fpc.ops{overflow:visible}
 /* 해석 미리보기 · 결과 줄(2차-나) */
 .chprev{position:absolute;left:14px;right:70px;bottom:100%;pointer-events:none}

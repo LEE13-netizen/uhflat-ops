@@ -364,6 +364,31 @@ async function boot(b, auth, opt) {
         JSON.stringify({ a0, a1, a2, a3, a4 }));
       rec('⑱ 오류 없음', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
       await ctx.close(); }
+    { // ⑲ 결정 367 = 가 ⑥ KPI 역할별: 키핑 부서장 = 청소 진행 · 인스펙 대기 · 배정 안 된 방 · 퇴실 · 정비 전 · 시간 지난 청소 / 프론트 = 그 칸 없음 · 매출 칸 없음(월정산 권한 밖) · 관리 + 이번 달 자료 = 매출 칸(만원, 누르면 월정산)
+      const kn = page => page.evaluate(() => [...document.querySelectorAll('.cckpi .kp .kn')].map(x => x.textContent.trim()));
+      const r = {};
+      { const { ctx, page, log } = await boot(b, { dept: 'HK', head: true, allowed: ['HK'], homeB: 'main' });
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await shut(page); await go(page, 'center'); await page.waitForTimeout(700); await shut(page);
+        r.hk = await kn(page);
+        const ins = page.locator('.cckpi .kp[data-bfset="c-insp"]'); if (await ins.count()) { await ins.click(); await page.waitForTimeout(400); r.hkGo = await page.evaluate(() => !document.body.classList.contains('cc-on')); }
+        r.hkErr = log.filter(x => /pageerror/.test(x)).slice(0, 2); await ctx.close(); }
+      { const { ctx, page } = await boot(b, { dept: 'FO' });
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
+        r.fo = await kn(page); await ctx.close(); }
+      { // 매출 칸: 월정산을 볼 수 있는 관리 화면 + 이번 달 예약표 매출 자료가 있을 때만(가짜 금액)
+        const { ctx, page, log } = await boot(b, { dept: 'MG', owner: true, allowed: ['FO', 'HK', 'FM', 'MG'] });
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.evaluate(async () => { const ym = OPS.ymd(Date.now()).slice(0, 7); await OPS.Store.set(OPS.Sales.COL, ym, { id: ym, main: { rooms: { '아고다': [12340000, 10, 20] }, misc: { total: 660000, n: 2, cats: {} } } }); });
+        await shut(page); await page.evaluate(() => { const x = document.getElementById('adminBtn'); if (x) x.click(); }); await page.waitForTimeout(600); await shut(page);   // OWNER 관리 화면(MG)
+        await go(page, 'center'); await page.waitForTimeout(900); await shut(page);
+        r.mg = await page.evaluate(() => { const x = [...document.querySelectorAll('.cckpi .kp')].find(k => /이번 달 매출/.test(k.textContent)); return x ? { t: x.textContent.replace(/\s+/g, ' ').trim(), go: x.dataset.gotab } : null; });
+        r.mgErr = log.filter(x => /pageerror/.test(x)).slice(0, 2); await ctx.close(); }
+      const HK = ['청소 진행', '인스펙 대기', '배정 안 된 방', '퇴실 · 정비 전', '시간 지난 청소'];
+      rec('⑲ KPI 역할별: 키핑 부서장 칸 5개(누르면 그 목록) · 프론트는 그 칸 없음 · 매출 칸 없음 · 오류 0',
+        ['인스펙 대기', '배정 안 된 방', '퇴실 · 정비 전', '시간 지난 청소'].every(k => r.hk.includes(k)) && r.hk.filter(k => k === '기한 지남').length <= 1 && ['인스펙 대기'].every(k => r.hk.includes(k)) && r.hkGo === true && !HK.some(k => r.fo.includes(k)) && !r.fo.includes('이번 달 매출') && !r.hk.includes('이번 달 매출') && !r.hkErr.length && !!r.mg && /1,300\s*만원/.test(r.mg.t) && r.mg.go === 'naudit' && !r.mgErr.length,
+        JSON.stringify(r)); }
     { const { ctx, page, log } = await boot(b, { dept: 'FO' }, { mobile: true });
       await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
       const m = await page.evaluate(() => ({ modes: [...document.querySelectorAll('[data-ccmode]')].map(b => b.textContent).join('|'), ov: document.documentElement.scrollWidth - innerWidth, small: [...document.querySelectorAll('[data-ccmode], #chatSend')].filter(e => e.getBoundingClientRect().height < 43.5).length }));

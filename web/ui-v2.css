@@ -121,6 +121,13 @@ details>summary::-webkit-details-marker{color:var(--muted)}
 /* ================= 알림 한 줄(토스트) v3 — 떠 있는 둥근 카드 · 토큰 그림자. 저장됨(ok) = 진한 초록 바탕 · 굵은 왼쪽 띠 대신 초록 테두리 한 줄 */
 .opstoast{border-radius:var(--r-card);box-shadow:var(--shadow-float)}
 .opstoast.ok{background:var(--ink);color:var(--card);border-left:0;box-shadow:var(--shadow-float),inset 0 0 0 1.5px var(--ok-line)}
+/* #649 C9 · 결정 367(v7): 알림 = 카드 면 + 얇은 테두리 + 앞 점(초록 = 저장됨 · 빨강 = 실패 · 하늘 = 안내). 꽉 찬 진한 바탕 · 왼쪽 띠 없음. 글 · 단추 · 시간 그대로 */
+.opstoast,.opstoast.ok,.opstoast.hot{--tdot:var(--accent);background:var(--card) radial-gradient(circle,var(--tdot) 0 4px,transparent 4.5px) no-repeat 12px 16px/10px 10px;color:var(--ink);border:1px solid var(--line);border-left:1px solid var(--line);padding-left:34px;box-shadow:var(--shadow-float)}
+.opstoast.ok{--tdot:var(--ok-line,#4FD08A)}
+.opstoast.hot{--tdot:var(--hot-line,var(--hot));border-color:color-mix(in srgb,var(--hot-line,var(--hot)) 55%,var(--line))}
+.opstoast.stick .tn{border-top:1px solid var(--hair);color:var(--muted)}
+.opstoast.stick button{border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.opstoast.stick #toastRetry{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
 
 /* ================= 흐름 명확화(2026-12-17 대표 "10건 모두 진행") — 1 · 2 · 8 · 9 · 10 */
 /* 1 · 10: "이 화면 · 지금 할 일 ▶" 한 줄 — 브랜드 색 바탕(주간 검정 / 다크 회백), 화면마다 같은 부품 */

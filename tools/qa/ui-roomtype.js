@@ -1,4 +1,4 @@
-// 2026-12-19 대표 지적(원문 "그리고 예약자 정보 룸타입 글씨 짤린다"): 객실 창 「예약자 정보」 룸타입 — 긴 이름도 잘리지 않고(말줄임 없음) 줄바꿈으로 전부 보임
+// 2026-12-19 대표 지적(원문 "그리고 예약자 정보 룸타입 글씨 짤린다", 대표는 Mac Safari): 객실 창 「예약자 정보」 룸타입 · 보관함 「손님」 표 룸타입 칸 — 긴 이름도 잘리지 않고(말줄임 없음) 줄바꿈으로 전부 보임
 //   휴대폰 360 · 390, PC 1280 · 1440, 주간 · 다크. 다른 줄(예약자 · 예약번호 · 연락처 · 투숙 날짜)의 이름 칸 정렬 그대로.
 //   타입 이름은 지어낸 값(실제 타입 이름은 저장소에 넣지 않음).
 const { open, go, chromium } = require('./ui-common.js');
@@ -55,6 +55,32 @@ async function win(page, id) {
       }
     }
     rec(`${theme === 'day' ? '주간' : '다크'}: 화면 오류 없음`, !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).join(' | ').slice(0, 200));
+    await ctx.close();
+  }
+  // 보관함 「손님」 표: 룸타입 칸 = 말줄임 없음 · 줄바꿈(칸 너비 그대로, 최대 3줄) · 펼친 상세에 룸타입 전체
+  for (const [tag, w, h] of [['PC 1280', 1280, 800], ['휴대폰 360', 360, 740]]) {
+    const { ctx, page, log } = await open(b, { role: 'fo', time: '2026-12-02T10:00:00+09:00' });
+    await page.evaluate(t => { const P = JSON.parse(localStorage.getItem('opsFrame:v1:property')); const M = P.main || P; const id = Object.keys(M.rooms).find(k => /^main-/.test(k)); M.rooms[id].type = t; localStorage.setItem('opsFrame:v1:property', JSON.stringify(P)); localStorage.setItem('qa.gbRoom', id); }, LONG[2]);
+    await page.reload(); await page.waitForTimeout(700);
+    { const pick = page.locator('#lock button:visible', { hasText: '프론트' }).first(); if (await pick.count()) { await pick.click(); await page.waitForTimeout(400); } }
+    await page.setViewportSize({ width: w, height: h });
+    await page.evaluate(() => {
+      const id = localStorage.getItem('qa.gbRoom'), row = { room: id, ci: '2026-12-01', out: '2026-12-04', nights: 3, name: '가짜손님하나', resLast4: '0001', platform: '플랫폼가', state: 'stay', hasPhone: true, sheetPos: null };
+      const full = Object.assign({}, row, { resNo: 'ZZ-5000001', phone1: '01000005001', phone1Src: 'resv', phone2: null, version: 1, gone: false, phoneGone: false });
+      const q = { select() { return q; }, eq() { return Promise.resolve({ data: [] }); }, order() { return Promise.resolve({ data: [] }); }, in() { return Promise.resolve({ data: [] }); } };
+      window.OPS.SB = { from: () => q, async rpc(fn, a) { if (fn === 'guest_search') return { data: { rows: [row], more: false, total: 1, offset: 0, stale: false }, error: null }; if (fn === 'guest_get') return { data: { row: full, stale: false, coFail: 0 }, error: null }; return { data: null, error: { code: 'PGRST202', message: 'x' } }; } };
+      window.OPS.Auth = { kind: 'personal', dept: 'FO', role: 'staff', owner: false, head: false, lead: false, admin: false, allowed: ['FO'], uid: 'u-fo', name: '시험프', lock() {} };
+      if (window.OPS.Guest) window.OPS.Guest.clear();
+    });
+    await go(page, 'rooms'); await page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });
+    { const g = page.locator('#view [data-ak="guest"]'); if (await g.count()) { await g.click(); await page.waitForTimeout(700); } }
+    const t = await page.evaluate(() => { const td = document.querySelector('#view table.gt td.gty'); if (!td) return null; const sp = td.querySelector('span'), cs = sp ? getComputedStyle(sp) : null, lh = cs ? parseFloat(cs.lineHeight) || 18 : 18;
+      return { txt: td.innerText.trim(), title: sp ? sp.title : '', ell: /…/.test(td.textContent) || getComputedStyle(td).textOverflow === 'ellipsis', ws: getComputedStyle(td).whiteSpace, lines: sp ? Math.round(sp.getBoundingClientRect().height / lh) : 0, over: document.documentElement.scrollWidth - document.documentElement.clientWidth }; });
+    await page.evaluate(() => { const r = document.querySelector('#view table.gt tr.grow'); if (r) r.click(); }); await page.waitForTimeout(700);
+    const det = await page.evaluate(() => (document.querySelector('#view .gdet') || {}).innerText || '');
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-gbook-${w}.png` });
+    rec(`손님 표 · ${tag}: 룸타입 칸 말줄임 없음 · 줄바꿈 · 3줄 이하 · 넘침 0 · 펼친 상세에 룸타입 전체`, t && !t.ell && t.ws === 'normal' && t.lines >= 1 && t.lines <= 3 && t.title === LONG[2] && t.over <= 0 && det.includes('룸타입') && det.includes(LONG[2]), JSON.stringify({ t, det: det.slice(0, 160) }));
+    rec(`손님 표 · ${tag}: 화면 오류 없음`, !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).join(' | ').slice(0, 200));
     await ctx.close();
   }
   await b.close();

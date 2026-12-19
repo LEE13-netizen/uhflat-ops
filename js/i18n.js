@@ -155,6 +155,7 @@
     ["① 수건 · 린넨 → ② 인스펙 → [✔ 청소 완료]. 창을 닫아도 누른 것은 남습니다.", "① Towels · linen → ② Inspection → [✔ Done]. What you tapped stays even if you close this."],
     ["① 수건 · 린넨을 세고 [✔ 청소 완료] → ② 인스펙 체크 → [✔ 체크 끝 · 인스펙 대기]. 창을 닫아도 누른 것은 남습니다.", "Count ① Towels · linen and [✔ Done] → check ② Inspection → [✔ Check done · wait for inspection]. What you tapped stays even if you close this."],
     ["청소 끝을 저장했습니다. 이제 ② 인스펙 항목을 모두 체크하고 [✔ 체크 끝 · 인스펙 대기] → 부서장 · 하우스맨이 확인합니다.", "Cleaning finished is saved. Now check all ② Inspection items and tap [✔ Check done · wait for inspection] → the team lead or houseman checks."],
+    ["수건 · 린넨", "Towels · linen"],
     ["수건 · 린넨을 세고 [✔ 청소 완료]. 창을 닫아도 누른 것은 남습니다.", "Count towels · linen and tap [✔ Done]. What you tapped stays even if you close this."],
     ["일 동안 인스펙 · 청소 기록이 없는 방입니다.", " days: no inspection or cleaning record."], ["일 안에 모든 방을 인스펙 · 청소했습니다.", " days: every room inspected or cleaned."],
     [" 청소가 없는 방은 [인스펙 ▶]으로 인스펙만 합니다. 손님이 있는 방(재실)은 재실 청소를 마치면 목록에서 빠집니다.", " Use [Inspect ▶] for rooms with no cleaning. Occupied rooms (stay-over) drop off the list once their stay-over cleaning is done."],

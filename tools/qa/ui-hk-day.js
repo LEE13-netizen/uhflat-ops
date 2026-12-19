@@ -26,7 +26,7 @@ const login = async (page, o) => { await page.evaluate(([o, ROSTER]) => {
 }, [o, ROSTER]); await paint(page); };
 const dlg = page => page.evaluate(() => { const d = document.getElementById('dlg'), b = d.querySelector('.wkend, [data-inspfinok]'), T0 = s => String(s || '').replace(/\s+/g, ' ').trim();
   return { open: d.open, h: T0((d.querySelector('h3') || {}).textContent), end: b ? T0(b.textContent) : '', dis: b ? b.disabled : null, why: T0((d.querySelector('.wkwhy') || {}).textContent),
-    cnt: T0((d.querySelector('.wksec h4 .ipc') || {}).textContent), t: T0(d.innerText).slice(0, 400) }; });
+    cnt: T0((d.querySelector('.wksec.wkin h4 .ipc') || {}).textContent), t: T0(d.innerText).slice(0, 400) }; });
 const rows = page => page.evaluate(() => [...document.querySelectorAll('#fsView .fsrow')].map(r => ({ id: r.dataset.fsrow, t: r.innerText.replace(/\s+/g, ' ').trim(), acts: [...r.querySelectorAll('[data-svc], [data-work]')].map(b => b.dataset.svc || 'work') })));
 const vp = process.env.VP || 'ip', B = process.env.BLD === 'annex' ? 'annex' : 'main', OB = B === 'main' ? 'annex' : 'main';
 

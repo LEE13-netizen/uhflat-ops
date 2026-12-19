@@ -52,6 +52,11 @@ async function boot(b, auth, mode, rows0) {
       window.__calls.push([fn, JSON.parse(JSON.stringify(args))]);
       if (mode === 'nofn') return { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.audit_list' } };
       if (fn === 'audit_list') { const p = args.p || {}; const all = rows.filter(r => !p.before_id || r.id < p.before_id); return { data: { rows: all.slice(0, p.limit || 100), all: !!(OPS.Auth.owner || (OPS.Auth.head && OPS.Auth.dept === 'FO')) }, error: null }; }
+      if (fn === 'audit_logins') {   // 0086: mode 'logins'일 때만 서버에 함수가 있다고 흉내
+        if (mode !== 'logins') return { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.audit_logins' } };
+        const p = args.p || {}; const L = window.__logins || [];
+        return { data: { rows: L.filter(r => (!p.act || r.action === p.act) && (!p.uid || r.uid === p.uid) && (!p.before_id || r.id < p.before_id)).slice(0, p.limit || 100), all: false }, error: null };
+      }
       if (fn === 'audit_undo') {
         if (args.p_id === 102) return { data: null, error: { code: '42501', message: '다른 직원이 한 일은 그 부서 부서장이나 OWNER에게 되돌려 달라고 요청하세요' } };
         if (args.p_id === 103 && args.p_confirm) return { data: null, error: { code: '40001', message: '그 뒤에 시험프론트님이 (12-02 10:06) 바꿔서 되돌릴 수 없습니다' } };
@@ -197,6 +202,32 @@ async function boot(b, auth, mode, rows0) {
     const x = await page.evaluate(() => ({ n: document.querySelectorAll('#auditPanel .al li').length, asks: window.__calls.filter(c => c[0] === 'audit_list').map(c => c[1].p.limit + (c[1].p.before_id ? '<' + c[1].p.before_id : '')),
       note: (document.querySelector('#auditPanel .al-auto') || {}).textContent || '' }));
     rec('333 시스템 600줄 + 사람 3줄: 500줄씩 두 번 읽어 사람 줄 3개 · "자동 연동 줄 600개는 숨김"', x.n === 3 && x.asks.length >= 3 && /600개는 숨김/.test(x.note), JSON.stringify(x));
+    await ctx.close(); }
+  // 2026-12-19 결정 334 · DB 규칙 0086: 서버에 audit_logins가 있으면 부서장에게도 「로그인 기록」 칸 — 목록 · 동작 거르기 · IP 없음 · 업무 기록은 human:true로 부름
+  { const { ctx, page, log } = await boot(b, { head: true, dept: 'HK', uid: 'u-me' }, 'logins');
+    await page.evaluate(() => { window.__logins = [
+      { id: 9, at: '2026-12-02T01:30:00Z', action: 'logout', uid: 'u-hk2', name: '시험룸메이드', dept: 'HK', dev: '휴대폰 · iPhone' },
+      { id: 8, at: '2026-12-02T01:20:00Z', action: 'login_locked', uid: 'u-hk3', name: '시험키핑B', dept: 'HK', dev: 'PC · Windows', failed: 10, until: '2026-12-02T01:50:00Z' },
+      { id: 7, at: '2026-12-02T01:10:00Z', action: 'login_fail', uid: 'u-hk3', name: '시험키핑B', dept: 'HK', dev: 'PC · Windows', failed: 3 },
+      { id: 6, at: '2026-12-02T00:00:00Z', action: 'login', uid: 'u-hk2', name: '시험룸메이드', dept: 'HK', dev: '휴대폰 · iPhone' }]; });
+    await page.evaluate(() => document.getElementById('auditBtn').click()); await page.waitForTimeout(600);
+    const w = await page.evaluate(() => ({ tabs: [...document.querySelectorAll('#auditPanel [data-altab]')].map(x => x.textContent), human: window.__calls.filter(c => c[0] === 'audit_list').pop()[1].p.human }));
+    rec('334 키핑 부서장(서버에 0086): 칸 「업무 기록 | 로그인 기록」 · 업무 기록은 human:true로 부름', JSON.stringify(w.tabs) === '["업무 기록","로그인 기록"]' && w.human === true, JSON.stringify(w));
+    await page.click('[data-altab="login"]'); await page.waitForTimeout(400);
+    const L = await page.evaluate(() => ({ n: document.querySelectorAll('#auditPanel .al-lg li').length, txt: document.getElementById('auditPanel').textContent,
+      lines: [...document.querySelectorAll('#auditPanel .al-lg li')].map(li => li.textContent.replace(/\s+/g, ' ').trim()) }));
+    rec('334 로그인 기록 4줄: 이름 · 동작(PIN 틀림 3번째 · 잠김 10번 틀림) · 부서 · 기기 · 시각, "IP는 보이지 않습니다"', L.n === 4 && /시험키핑B PIN 틀림 · 3번째/.test(L.txt) && /잠김 · 10번 틀림/.test(L.txt) && /휴대폰 · iPhone/.test(L.txt) && /키핑/.test(L.lines[0]) && /IP는 보이지 않습니다/.test(L.txt) && !/\d+\.\d+\.\d+\.\d+/.test(L.txt), JSON.stringify(L.lines));
+    await page.selectOption('#alL select[name=act]', 'login_fail'); await page.click('#alL button.main'); await page.waitForTimeout(400);
+    const F = await page.evaluate(() => ({ p: window.__calls.filter(c => c[0] === 'audit_logins').pop()[1].p, n: document.querySelectorAll('#auditPanel .al-lg li').length }));
+    rec('334 동작 거르기 → 서버 요청에 act 실림 · 1줄', F.p.act === 'login_fail' && F.n === 1 && F.p.from && F.p.to, JSON.stringify(F));
+    if (process.env.AL_SHOT_TOP) for (const [w2, th] of [[390, 'light'], [1280, 'light'], [390, 'dark']]) {
+      await page.setViewportSize({ width: w2, height: 844 }); await page.evaluate(t => document.documentElement.setAttribute('data-theme', t), th);
+      await page.selectOption('#alL select[name=act]', ''); await page.click('#alL button.main'); await page.waitForTimeout(300);
+      await page.locator('#auditPanel').screenshot({ path: `${process.env.AL_SHOT_TOP}/logins-${w2 > 600 ? 'pc' : 'phone'}-${th}.png` }); }
+    await page.setViewportSize({ width: 375, height: 800 }); await page.waitForTimeout(200);
+    const m = await page.evaluate(() => { const p = document.getElementById('auditPanel'); return { sw: p.scrollWidth, cw: p.clientWidth, tap: Math.min(...[...p.querySelectorAll('button,select')].filter(e => e.offsetParent).map(e => e.getBoundingClientRect().height)) }; });
+    rec('334 로그인 기록 휴대폰(375): 가로로 밀리지 않음 · 누르는 곳 44 이상', m.sw <= m.cw && m.tap >= 44, JSON.stringify(m));
+    const bad = log.filter(l => /pageerror/.test(l)); rec('334 화면 오류 없음', bad.length === 0, bad.slice(0, 2).join(' | ') || '0');
     await ctx.close(); }
   await b.close();
   const f = R.filter(x => !x).length; console.log(f ? `errors ${f}` : 'ALL PASS'); process.exit(f ? 1 : 0);

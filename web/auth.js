@@ -305,10 +305,23 @@
     }
   }
 
+  // 기기 종류(0086 「로그인 기록」) — 서버 함수 login의 deviceOf(supabase/functions/_shared/common.ts)와 같은 규칙. User-Agent 원문은 보내지 않는다
+  function devOf() {
+    const u = String((navigator && navigator.userAgent) || "");
+    if (/iPad/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1)) return "태블릿 · iPad";
+    if (/iPhone|iPod/.test(u)) return "휴대폰 · iPhone";
+    if (/Android/.test(u)) return /Mobile/.test(u) ? "휴대폰 · Android" : "태블릿 · Android";
+    if (/Macintosh|Mac OS X/.test(u)) return "PC · Mac";
+    if (/Windows/.test(u)) return "PC · Windows";
+    if (/Linux|CrOS/.test(u)) return "PC · 기타";
+    return "기타";
+  }
   // 잠금: 이 기기의 로그인 정보를 즉시 지운다(서버 응답을 기다리다 로그인이 남는 일이 없게)
   let locking = false;
   async function lock() {
     if (locking) return; locking = true;
+    // 2026-12-19 결정 334 · DB 규칙 0086: 개인 계정 로그아웃을 「로그인 기록」에 한 줄(기기 종류만). 서버에 함수가 없거나 느리면 기다리지 않고 나간다(0.8초)
+    if (OPS.Auth && OPS.Auth.kind === "personal") try { await Promise.race([sb.rpc("audit_logout", { p_dev: devOf() }), new Promise(r => setTimeout(r, 800))]); } catch (e) {}
     try { await Promise.race([sb.auth.signOut({ scope: "local" }), new Promise(r => setTimeout(r, 1500))]); } catch (e) {}
     plForget();   // 2026-12-17 다음 로그인에서 서약을 다시 받는다
     try { TAB.removeItem(AUTH_KEY); TAB.removeItem(LAST_KEY); localStorage.removeItem(AUTH_KEY); localStorage.removeItem("opsFrameUi:role"); localStorage.removeItem("opsNA:v1"); } catch (e) {}   // 2026-12-06 야간 검수(na/) 출입 표도 지운다

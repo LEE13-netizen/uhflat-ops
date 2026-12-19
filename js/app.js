@@ -197,7 +197,7 @@
     const myN = (st.role === "HK" && st.master ? svcRows().filter(OPS.Svc.hkNeedsAck).length : 0) + (st.role === "FO" && st.master ? svcRows().filter(foSvcNeed).length : 0) + TABS.reduce((a, t) => a + badge(t.id), 0);
     const mb = $("menuBadge"); if (mb) { mb.hidden = !myN; mb.textContent = myN; }
     // 쓰는 메뉴와 아직 준비 중인 메뉴(교대·체크리스트)를 나눠 그린다
-    const tabBtn = t => { const n = badge(t.id); return `<button type="button" role="tab" data-tab="${t.id}" aria-selected="${t.id === st.tab}">${esc(t.id === "work" && !n ? t.name + " 없음" : t.name)}${n ? `<span class="tbadge">${n}</span>` : ""}${t.later ? `<span class="later">${esc(t.later)}</span>` : ""}</button>`; };
+    const tabBtn = t => { const n = badge(t.id); return `<button type="button" role="tab" data-tab="${t.id}" aria-selected="${t.id === st.tab}">${t.id === "center" ? CC_ICO(18) : ""}${esc(t.id === "work" && !n ? t.name + " 없음" : t.name)}${n ? `<span class="tbadge">${n}</span>` : ""}${t.later ? `<span class="later">${esc(t.later)}</span>` : ""}</button>`; };
     const acctOk = !!document.querySelector('.wgo[data-tab="settings"]');   // 웹 로그인 머리줄(web/header.js)의 「내 계정 → 설정」이 있을 때만 메뉴에서 뺀다(로그인 없는 1인 시험판은 메뉴에 남김)
     const shown = TABS.filter(t => !t.hidden && !(t.acct && acctOk) && tabOk(t));
     let g0 = ""; const curTab = st.tab === "ctl" ? "board" : st.tab;
@@ -325,6 +325,39 @@
   // 업무 채팅 서버에 붙으면(web/chat.js가 알림): 메뉴에 커맨드 센터, 아직 첫 화면 그대로면 커맨드 센터로(295 = 가). 다른 화면으로 옮긴 뒤면 그대로 둠
   let navved = false; document.addEventListener("click", e => { if (e.target.closest && e.target.closest("[data-tab],[data-gotab]")) navved = true; }, true);
   addEventListener("ops-chat-on", () => { if (!navved && !st.locked && st.tab === (HOME[st.role] || "board") && homeTab(st.role) === "center") st.tab = "center"; render(); });
+  // [web] 2026-12-19 대표 지시(원문 "메인 화면을 커맨드센터로 두고 홈으로 돌아가기를 모든 화면에 반영해서 돌아갈수있께 둬야할듯 … 아이콘도 좀 넣어줘 커맨드센터용으로")
+  //   홈 = 커맨드 센터(채팅 서버 0074가 있을 때) · 단순 화면(룸메이드 · 시설)은 자기 첫 목록 · 0074 전에는 지금처럼 운영판
+  //   들어가는 곳: 모든 화면 위 돌아가기 줄 · 머리줄 UHC 로고 · 휴대폰 왼쪽 아래 둥근 단추 · 띄운 창 머리(×옆). 누름 1번
+  const CC_ICO = (w) => `<svg class="ccico" viewBox="0 0 24 24" width="${w || 20}" height="${w || 20}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${(OPS.Icons && OPS.Icons.svg("center") || "").replace(/^<svg[^>]*>|<\/svg>$/g, "")}</svg>`;
+  const ccHome = () => chatOn() && !fieldSimple() && TABS.some(t => t.id === "center" && tabOk(t));
+  const homeName = () => ccHome() ? "커맨드 센터" : fieldSimple() ? "내 목록" : "운영판";
+  const homeTo = () => homeName() + (ccHome() ? "로" : "으로");
+  const atHome = () => fieldSimple() ? !(fsAllOn() || fsAllMOn()) : st.tab === (ccHome() ? "center" : "board");
+  function homeGo() {
+    const d = $("dlg"); if (d && d.open) d.close();
+    if (document.body.classList.contains("drawer")) drawer(false);
+    if (fieldSimple()) { tabMem.set("fsAll", ""); tabMem.set("fsAllM", ""); }
+    else { st.tab = ccHome() ? "center" : "board"; st.bf = ""; }
+    render(); toTop();
+  }
+  OPS.homeGo = homeGo;
+  // 휴대폰 왼쪽 아래(엄지 자리) 둥근 홈 단추 · 띄운 창 머리 홈 단추 — 화면을 그릴 때마다 맞춤
+  function homePaint() {
+    const f = $("homeFab"); if (!f) return;
+    const nm = homeName(); f.hidden = !!st.locked || !ccHome() || atHome();   // 채팅 서버(0074) 전 · 단순 화면(이미 [← 뒤로] · 아래 단추 줄)은 지금 그대로 — 같은 뜻 단추를 두지 않음(원칙 6)   // 단순 화면은 이미 [← 뒤로] · 맨 아래 단추 줄이 있어 같은 뜻 단추를 두지 않음(원칙 6) f.setAttribute("aria-label", homeTo()); f.title = nm;
+    f.innerHTML = (ccHome() ? CC_ICO(24) : `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11 12 4l8 7"/><path d="M6 10v10h12V10"/></svg>`) + `<span>홈</span>`;
+    document.body.classList.toggle("hasfab", !f.hidden);
+  }
+  function dlgHome() {
+    const b = $("dlgBody"), x = b && b.querySelector(":scope > .x"); if (!x || !ccHome() || b.querySelector(":scope > .dlghome")) return;
+    const h = document.createElement("button"); h.type = "button"; h.className = "dlghome"; h.dataset.home = "1";
+    h.setAttribute("aria-label", "창 닫고 " + homeTo()); h.title = homeName();
+    h.innerHTML = ccHome() ? CC_ICO(20) : `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11 12 4l8 7"/><path d="M6 10v10h12V10"/></svg>`;
+    x.after(h);
+  }
+  if (typeof MutationObserver !== "undefined") document.addEventListener("DOMContentLoaded", () => { const b = $("dlgBody"); if (b) new MutationObserver(dlgHome).observe(b, { childList: true }); });
+  { const b = document.getElementById("dlgBody"); if (b && typeof MutationObserver !== "undefined") new MutationObserver(dlgHome).observe(b, { childList: true }); }
+  document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target && e.target.matches && e.target.matches("div[data-home]")) { e.preventDefault(); homeGo(); } });   // 로고(글자 상자)도 키보드로
   OPS.centerGo = () => { if (!TABS.some(t => t.id === "center" && tabOk(t)) || fieldSimple()) return false; st.tab = "center"; st.bf = ""; render(); toTop(); return true; };   // 업무 채팅 해석(web/chat-data.js): 두 동 같은 호수는 근무 동 → 소속 동 → 못 정하면 need bld
   // [web] 2026-12-04 ERR-028: 불출 · 분실물 · 업무 보내기의 동 기본값. 근무 건물이 고정된 직원 = 근무 동, 그 밖 = 지금 보고 있는 동(전체를 보는 중이면 빈칸).
   //       fixB: 한 동만 보는 직원의 근무 동(있으면 동 칸을 숨기고 그 동으로 고정)
@@ -2022,7 +2055,7 @@
     bar.hidden = !on; ch.hidden = !on || ccMode() === "map";
     if (!on) { if (OPS.Chat && OPS.Chat.detach) OPS.Chat.detach(); bar.innerHTML = ""; return; }
     const m = ccMode();
-    bar.innerHTML = dropMsgHtml() + resvTop() + `<div class="ccseg"><h1 class="cct">커맨드 센터</h1><div class="viewsw" role="group" aria-label="커맨드 센터 보기">${ccModes().map(([id, nm]) => `<button type="button" data-ccmode="${id}" aria-pressed="${m === id}">${nm}</button>`).join("")}</div></div>` + (gate ? bGateView() : barSum([dutyBar(), hvBar(), noteBar(), lostBar(), lgOwnerBar()]));
+    bar.innerHTML = dropMsgHtml() + resvTop() + `<div class="ccseg"><h1 class="cct">${CC_ICO(22)}커맨드 센터</h1><div class="viewsw" role="group" aria-label="커맨드 센터 보기">${ccModes().map(([id, nm]) => `<button type="button" data-ccmode="${id}" aria-pressed="${m === id}">${nm}</button>`).join("")}</div></div>` + (gate ? bGateView() : barSum([dutyBar(), hvBar(), noteBar(), lostBar(), lgOwnerBar()]));
     if (m !== "map" && OPS.Chat && OPS.Chat.attach) OPS.Chat.attach(ch); else if (OPS.Chat && OPS.Chat.detach) OPS.Chat.detach();
   }
   function centerMap() {
@@ -9160,6 +9193,7 @@
     if (hot.length && fmBandOn()) a.innerHTML = `긴급 <b>${hot.length}</b>건 <button type="button" class="btn sm" data-open="${esc(hot[0].id)}">보기</button>`;   // [web] 2026-12-07 ERR-078: 건수 + 이동만
     else a.textContent = hot.length ? `긴급 ${hot.length}건: ` + hot.slice(0, 3).map(t => (t.room ? t.room + " " : "") + t.title).join(" / ") + (hot.length > 3 ? " 외" : "") : "";
     try { paintOpenBar(); } catch (e) {}   // [web] 미마감 알림
+    try { homePaint(); } catch (e) {}   // 2026-12-19 홈 단추
     const keep = document.activeElement && document.activeElement.closest && document.activeElement.closest("#newForm") ? captureForm() : null;
     const rqFocus = document.activeElement && (document.activeElement.id === "rq" || document.activeElement.id === "svq" || document.activeElement.id === "lSearch" || document.activeElement.id === "aq" || document.activeElement.id === "tpq") ? document.activeElement.id : null;
     svcSubscribe();
@@ -9170,7 +9204,9 @@
     const opsV = [["board", "배치도"], ["svc", "청소표"], ["ctl", "운영 요약"]].filter(([id]) => id === "ctl" ? canCtl() : TABS.some(t => t.id === id && tabOk(t)));
     const inOps = st.tab === "board" || st.tab === "ctl" || st.tab === "svc";
     const viewSw = inOps && opsV.length > 1 ? `<div class="viewsw" role="group" aria-label="운영판 보기">${opsV.map(([id, nm]) => `<button type="button" data-tab="${id}" aria-pressed="${st.tab === id}">${nm}</button>`).join("")}</div>` : "";
-    const back = inOps && viewSw ? (st.tab === "svc" ? "" : viewSw) : st.tab === "board" || st.tab === "ctl" ? "" : `<div class="backbar"><button type="button" class="home" data-tab="board"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>운영판</button><h1>${st.tab === "work" ? workTitle() : esc(tabName)}</h1></div>`;
+    const homeBar = h1 => `<div class="backbar ccback"><button type="button" class="home" data-home="1">${CC_ICO(20)}커맨드 센터</button><h1>${h1}</h1></div>`;   // 2026-12-19 홈 = 커맨드 센터(모든 화면) · h1은 이미 이스케이프한 글
+    const back = ccHome() ? (inOps ? homeBar("운영판") + (st.tab === "svc" ? "" : viewSw) : homeBar(st.tab === "work" ? workTitle() : esc(tabName)))
+      : inOps && viewSw ? (st.tab === "svc" ? "" : viewSw) : st.tab === "board" || st.tab === "ctl" ? "" : `<div class="backbar"><button type="button" class="home" data-tab="board"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>운영판</button><h1>${st.tab === "work" ? workTitle() : esc(tabName)}</h1></div>`;
     const anc = anchorCapture();
     const bGate = !fsOn && bNeedPick() && st.tab !== "settings" && st.tab !== "shift";   // 2026-12-07 키핑: 근무 동 고르기 전에는 목록 대신 안내
     const cc = !fsOn && st.tab === "center" && chatOn();
@@ -9594,6 +9630,7 @@
     if (e.target.closest("#lockBtn")) { lockOn(true); return; }
     const r = e.target.closest("[data-role]");
     if (r) { if (r.dataset.role === "MG" && !adminOk()) { flash("관리자 화면은 이 시스템 소유자만 들어갈 수 있습니다."); return; } switchRole(r.dataset.role); return; }
+    if (e.target.closest("[data-home]")) { e.preventDefault(); homeGo(); return; }   // 홈(커맨드 센터) — 2026-12-19
     const tb = e.target.closest("[data-tab]");
     if (tb) { st.tab = tb.dataset.tab; st.bf = ""; render(); toTop(); return; }
     const cj = e.target.closest("[data-ctljump]");   // [web] 2026-12-07 운영 요약 큰 숫자 → 같은 화면의 손볼 곳 · 객실 칸으로

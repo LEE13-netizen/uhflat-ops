@@ -1,5 +1,5 @@
 // 2026-12-07 업무 검색 1차(AI 없음) — 낱말 사전 · 찾기 계산 시험(js/search.js OPS.Search, 화면 없이 node에서)
-//   ① "분실물 어디서 봐?" → 분실물 화면이 첫 결과(영어 lost · "Lost & found"도 같은 곳) ② 불출 · 수건 → 불출(작업대) ③ 인수인계 → 교대·인수인계
+//   ① "분실물 어디서 봐?" → 분실물 화면이 첫 결과(영어 lost · "Lost & found"도 같은 곳) ② 불출 · 수건 → 불출(처리 대기) ③ 인수인계 → 교대·인수인계
 //   ④ 빈 칸 · 뜻 없는 글자 → 결과 없음(빈 칸일 때의 "최근 · 자주 찾는 것"은 화면 몫) ⑤ 최대 6개 · 같은 점수는 사전 순 · 권한 거르기(ok)를 먼저 한 뒤 자른다
 //   ⑥ 사전 점검: id 겹침 없음 · 한국어/영어 제목 · 낱말 2개 이상 · 가는 곳이 실제 메뉴/상태 · 전화번호 · 긴 숫자(객실 번호 · 금액) 없음
 // 사용: node tools/qa/search-test.js <저장소 경로>
@@ -24,7 +24,7 @@ const BF = [...app.matchAll(/add\("(c-[a-z]+)"/g)].map(m => m[1]);
 rec('① "분실물 어디서 봐?" → 첫 결과 = 분실물(보관함 「분실물」 — 2026-12-17 한 곳)', ids('분실물 어디서 봐?')[0] === 'lost' && S.byId('lost').to.tab === 'rooms' && S.byId('lost').to.ak === 'lost', ids('분실물 어디서 봐?').join(','));
 rec('① 영어 "lost" · "Lost & found" · "where is lost and found" → 같은 곳', ['lost', 'Lost & found', 'where is lost and found'].every(q => ids(q)[0] === 'lost'), ['lost', 'Lost & found', 'where is lost and found'].map(q => ids(q)[0]).join(','));
 rec('① 붙여 쓴 조사("분실물은 어디에 있나요") · 다른 말(두고 간 물건 · 유실물)도 분실물', ['분실물은 어디에 있나요', '손님이 두고 간 물건', '유실물'].every(q => ids(q)[0] === 'lost'), ['분실물은 어디에 있나요', '손님이 두고 간 물건', '유실물'].map(q => ids(q)[0]).join(','));
-rec('② "불출" · "수건" · "towel" → 불출(작업대)', ['불출', '수건', 'towel'].every(q => ids(q)[0] === 'deliv') && S.byId('deliv').to.tab === 'work', ['불출', '수건', 'towel'].map(q => ids(q)[0]).join(','));
+rec('② "불출" · "수건" · "towel" → 불출(처리 대기)', ['불출', '수건', 'towel'].every(q => ids(q)[0] === 'deliv') && S.byId('deliv').to.tab === 'work', ['불출', '수건', 'towel'].map(q => ids(q)[0]).join(','));
 rec('② "수건 재고"는 재고가 먼저(긴 낱말이 높다)', ids('수건 재고')[0] === 'stock', ids('수건 재고').join(','));
 rec('③ "인수인계" · "handover" → 교대·인수인계', ['인수인계', 'handover'].every(q => ids(q)[0] === 'handover') && S.byId('handover').to.tab === 'shift', ['인수인계', 'handover'].map(q => ids(q).join('/')).join(' · '));
 rec('④ 빈 칸 · 빈칸만 · 물음표만 → 결과 없음', [undefined, '', '   ', '?'].every(q => S.find(q).length === 0), '0');

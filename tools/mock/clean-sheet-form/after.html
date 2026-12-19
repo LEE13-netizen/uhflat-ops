@@ -1,0 +1,59 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>청소표 모양 맞추기 — 시안(가짜 자료)</title>
+<!-- 2026-12-19 대표 지시 "청소표는 기존 폼을 유지해줘야 … 디자인 적으로만 ops로" 시안. 이름 · 호수 · 메모 · 번호는 모두 지어낸 값이다. -->
+<style>
+:root{--bg:#F2F2F0;--card:#fff;--ink:#1D1D1F;--muted:#62626A;--line:#E3E3DF;--hair:#E8E8E5;--accent:#00727A;
+ /* 청소표 색(tools/gsheet-push/Code.gs PAINT — 실제 청소표에서 읽은 값) */
+ --s-today:#FFFF00;--s-out:#CFE2F3;--s-stay:#F7CAAC;--s-full:#00FFFF;
+ --v-line:#00FF00;--v-sms:#999999;--v-wa:#93C47D;--v-wc:#A2C4C9;--v-kt:#FFFF00;--v-ag:#EA9999}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 -apple-system,BlinkMacSystemFont,"Noto Sans KR",system-ui,sans-serif}
+.wrap{padding:16px}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.rbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}h2{margin:0;font-size:19px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}.seg b{padding:9px 14px;font-weight:600;min-height:44px;display:flex;align-items:center}.seg b.on{background:#1D1D1F;color:#fff}
+.bld{margin-left:auto}.sync{margin:10px 0 6px;color:var(--muted);font-size:13px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}.chip{border:1px solid var(--line);border-radius:10px;padding:0 12px;min-height:44px;display:flex;align-items:center;gap:6px;font-size:14px}.chip b{font-variant-numeric:tabular-nums}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{font-size:12px;font-weight:600;color:var(--muted);text-align:left;padding:6px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:4px 6px;border-bottom:1px solid var(--hair);vertical-align:middle;height:46px}
+/* 청소표 C:G 자리(당일 · 동 · 호수 · 객실구분) = 줄 색, H(청소) = 종류 색 — 글자는 검정(대비 10 이상) */
+tr.k-out td.sh{background:var(--s-today);color:#000}tr.k-stay td.sh{background:var(--s-stay);color:#000}tr.k-full td.sh{background:var(--s-full);color:#000}
+td.kind{color:#000;font-weight:700}tr.k-out td.kind{background:var(--s-out)}tr.k-stay td.kind{background:var(--s-stay)}tr.k-full td.kind{background:var(--s-full)}
+td.no{font-weight:700;font-size:16px;font-variant-numeric:tabular-nums}td.td{font-weight:700;font-size:12px}
+td.memo{min-width:16em;max-width:28em}.tm{display:inline-block;font-weight:700;margin-right:6px}.mt{color:var(--ink)}.mn{color:var(--muted)}
+.st{display:inline-flex;gap:4px;align-items:center;padding:3px 8px;border-radius:6px;font-size:13px;font-weight:700;white-space:nowrap}
+.st.pre{background:#EFEFEC;color:#3A3A40}.st.ing{background:#DCEBFA;color:#0B4A8A}.st.chk{background:#ECE3F7;color:#4E2A84}.st.ok{background:#DDF1E6;color:#185C3A}
+.btn{border:1px solid var(--line);background:#fff;border-radius:10px;min-height:44px;padding:0 12px;font:inherit;font-weight:600;white-space:nowrap}
+td.via{color:#000;font-weight:600}.v-라인{background:var(--v-line)}.v-문자{background:var(--v-sms)}.v-왓츠앱{background:var(--v-wa)}.v-위챗{background:var(--v-wc)}.v-카톡{background:var(--v-kt)}
+td.sent{color:#000}tr.k-stay td.sent,tr.k-full td.sent{background:var(--s-stay)}
+.ph{font-size:12px;white-space:nowrap}.sub td{height:auto;padding:2px 6px 8px;border-bottom:1px solid var(--line)}.subi{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.subi .btn{min-height:44px;font-size:13px}
+.tag{font-size:12px;padding:2px 6px;border-radius:6px;background:#E6F2EA;color:#185C3A}
+.lbl{font-size:12px;color:var(--muted);margin:14px 0 6px}
+/* 휴대폰 */
+.m{width:360px}.m table{font-size:13px}.m td{padding:3px 4px}.m .two td{height:auto;padding-top:0;padding-bottom:6px;font-size:12px;color:var(--ink)}
+</style></head><body><div class="wrap" id="root"></div>
+<script>
+// 가짜 자료: [동, 호수, 객실구분, 청소, 메모(요청 시간 · 글), 상태, 담당, 다음 단추, 연락처, 연락수단, 발송]
+const R=[
+ ['A','202','A','객실청소',['',''],'pre','직원1','퇴실 완료','','',''],
+ ['A','204','A','객실청소',['',''],'ing','직원1','청소 끝','','',''],
+ ['B','1516','C(2인실)','객실청소',['','입실 15:00 우선'],'chk','직원2','인스펙 끝','','',''],
+ ['A','305','B-1','재실청소',['11~13','수건만 요청'],'pre','직원3','청소 완료','010-0000-0001','라인','보냄 09:12'],
+ ['A','508','B','재실청소',['','고정 메모 있음'],'pre','직원3','청소 완료','','문자',''],
+ ['B','1217','D','재실청소',['13:00',''],'ok','직원2','','+00 0000 0002','왓츠앱','보냄 08:40'],
+ ['A','611','B','전체재실',['',''],'pre','직원4','청소 완료','','위챗',''],
+ ['B','1418','C','전체재실',['14~',''],'pre','직원4','청소 완료','','카톡','']];
+const KC={'객실청소':'k-out','재실청소':'k-stay','전체재실':'k-full'},ST={pre:'○ 할 일',ing:'◐ 청소 중',chk:'◎ 인스펙 대기',ok:'✓ 청소 완료'};
+const memo=m=>(m[0]?`<span class="tm">⏰ ${m[0]}</span>`:'')+(m[1]?`<span class="mt">${m[1]}</span>`:(m[0]?'':'<span class="mn">✎ 메모</span>'));
+const head=(fo)=>`<div class="rbar"><h2>청소표</h2><span class="seg"><b class="on">표</b><b>판</b></span><span class="seg bld"><b class="on">본관 8</b><b>신관 0</b></span></div>
+<p class="sync">📄 청소표 자동 반영 <b>3분 전</b> · 마지막에 바뀐 방 2</p>
+<div class="chips"><span class="chip">남은 <b>6</b></span><span class="chip">입실 가능 <b>0</b></span><span class="chip">막힘 <b>0</b></span><span class="chip">청소표와 다름 <b>0</b></span>${fo?'<span class="chip">안내 안 보냄 <b>2</b></span>':''}</div>`;
+function pc(fo){
+ return head(fo)+`<table><thead><tr><th>당일</th><th>동</th><th>호수</th><th>객실구분</th><th>청소</th><th>메모</th><th>완료</th><th>담당</th><th>확인</th>${fo?'<th>연락처</th><th>연락수단</th><th>발송확인</th>':''}</tr></thead><tbody>`+
+ R.map(r=>`<tr class="${KC[r[3]]}"><td class="sh td">${r[3]==='객실청소'?'당일':''}</td><td class="sh">${r[0]}</td><td class="sh no">${r[1]}</td><td class="sh">${r[2]}</td><td class="kind">${r[3]}</td><td class="memo">${memo(r[4])}</td><td><span class="st ${r[5]}">${ST[r[5]]}</span></td><td>${r[6]}</td><td>${r[7]?`<button class="btn">${r[7]}</button>`:''}</td>${fo?`<td class="ph">${r[8]}</td><td class="via ${r[9]?'v-'+r[9]:''}">${r[9]}</td><td class="sent">${r[10]?'✓ '+r[10]:(r[3]==='객실청소'?'':'<button class="btn">보냄</button>')}</td>`:''}</tr>`+
+ (fo&&r[3]==='객실청소'?`<tr class="sub"><td colspan="12"><div class="subi">${r[1]==='202'?'<span class="tag">당일 입실</span>':''}<button class="btn">레이트·연장·우선</button><label><input type="checkbox"> 비번 제공</label><button class="btn">청소 단계 ▾</button></div></td></tr>`:'')).join('')+`</tbody></table>`;}
+function mob(){
+ return `<div class="m card">`+head(false)+`<table><thead><tr><th>호수</th><th>청소</th><th>담당</th><th></th></tr></thead><tbody>`+
+ R.map(r=>`<tr class="${KC[r[3]]}"><td class="sh no">${r[1]}${r[3]==='객실청소'?' <span class="td" style="font-size:11px">당일</span>':''}</td><td class="kind">${{'객실청소':'퇴실','재실청소':'재실','전체재실':'전체'}[r[3]]}</td><td>${r[6]}<br><span class="st ${r[5]}" style="font-size:11px">${ST[r[5]]}</span></td><td>${r[7]?`<button class="btn">${r[7]}</button>`:''}</td></tr><tr class="two ${KC[r[3]]}"><td colspan="4"><span class="mn">${r[0]}동 · ${r[2]}</span>${r[4][0]||r[4][1]?' · '+memo(r[4]):''}</td></tr>`).join('')+`</tbody></table></div>`;}
+const v=new URLSearchParams(location.search).get('v')||'hk';
+document.getElementById('root').innerHTML=v==='m'?mob():`<div class="card">${pc(v==='fo')}</div>`;
+</script></body></html>

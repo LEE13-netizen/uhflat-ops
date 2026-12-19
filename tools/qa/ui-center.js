@@ -2,10 +2,11 @@
 //   ① 0074 전: 메뉴에 커맨드 센터 없음 · 첫 화면 그대로
 //   ② 0074 있으면: 메뉴 맨 위 커맨드 센터 · 프론트 첫 화면 = 커맨드 센터 · 「같이」 = 기록 왼쪽 · 배치도 오른쪽(306)
 //   ③ 기록 흐름: 해석된 글 꼬리표(DLV) · 자동 글 AUTO · 쓰던 글이 화면을 다시 그려도 그대로
-//   ④ 배치도: 열린 업무가 있는 방만 살아 있음(테두리 + 숫자) · 나머지 흐림 · 누르면 객실 창 · [현황판 크게] = 모든 층, 할 일 있는 층이 맨 위(324)
+//   ④ 배치도(결정 349 = 나): 흐린 칸 없음 · 할 일 있는 방 = 운영판 테두리 규칙(315) + 숫자 · 테두리 뜻 한 줄 · 누르면 객실 창 · [현황판 크게] = 모든 층, 할 일 있는 층이 맨 위(324)
 //   ⑤ 다른 메뉴로 가면 채팅 칸이 빠지고(오른쪽 창으로 뜨지 않음) 돌아오면 그대로 · 머리줄 [업무 대화] = 커맨드 센터로
 //   ⑥ 휴대폰: [채팅 | 현황판] · 넘침 0
 //   ⑪ 채팅 → 청소 요청(결정 326): 미리보기 · 오늘 그 방 재실 요청 · 결과 줄 · [되돌리기] · 수건만 · 오후로 봄 · 키핑은 단추 없음 · 청소표 「채팅」
+//   ⑬ 보관함 「업무 대화」: 맨 앞 칸 · 날짜 고르면 그날 전체 · 거르기 · CSV(글 본문 없이, 개인 계정만) · 줄 누르면 커맨드 센터
 //   ⑩ 「중요」 고정(0081, 결정 298): 부서장 고정 → 메인 알림 띠 맨 앞 → 누르면 그 글 · 내리면 · 연결 업무가 끝나면 빠짐 · 일반 직원 · 0081 전엔 단추 없음
 const { open, chromium, go } = require('./ui-common.js');
 const shut = page => page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });   // 근무 시작 자동 창 등
@@ -24,7 +25,7 @@ async function boot(b, auth, opt) {
     OPS.Auth = Object.assign({ kind: 'personal', uid: 'u-me', name: '시험', owner: false, head: false, lead: false, dept: 'FO', homeB: '', allowed: [auth.dept || 'FO'] }, auth);   // allowed = 실제 로그인과 같게(메뉴 그리기에 필요)
     const q = tbl => { const st = { tbl, f: [], ord: null, lim: null };
       const api = { select() { return api; }, order(c, o) { st.ord = o && o.ascending; return api; }, limit(n) { st.lim = n; return api; },
-        lt(c, v) { st.f.push(r => r[c] < v); return api; }, gt(c, v) { st.f.push(r => r[c] > v); return api; }, eq(c, v) { st.f.push(r => r[c] === v); return api; }, is(c, v) { st.f.push(r => (r[c] == null ? null : r[c]) === v); return api; }, in(c, v) { st.f.push(r => v.includes(r[c])); return api; },
+        lt(c, v) { st.f.push(r => r[c] < v); return api; }, gte(c, v) { st.f.push(r => r[c] >= v); return api; }, gt(c, v) { st.f.push(r => r[c] > v); return api; }, eq(c, v) { st.f.push(r => r[c] === v); return api; }, is(c, v) { st.f.push(r => (r[c] == null ? null : r[c]) === v); return api; }, in(c, v) { st.f.push(r => v.includes(r[c])); return api; },
         maybeSingle() { return run().then(x => ({ data: x.data[0] || null, error: x.error })); }, then(res, rej) { return run().then(res, rej); } };
       const run = async () => {
         if (opt.missing && tbl === 'chat_msgs') return { data: null, error: { code: 'PGRST205', message: "Could not find the table 'public.chat_msgs'" } };
@@ -61,7 +62,7 @@ async function boot(b, auth, opt) {
         if (fn === 'chat_parse_edit') { const r = window.__rows.find(x => x.id === args.p_id); r.parse = args.p_parse; return { data: { id: r.id }, error: null }; }
         if (fn === 'chat_need') return { data: (window.__need || []).filter(n => { const r = window.__rows.find(x => x.id === n.id); return r && !r.ref_id; }), error: null };   // 서버 0076처럼 기록에 연결된 글은 빠짐
         if (fn === 'chat_link') { const r = window.__rows.find(x => x.id === args.p_id); r.ref_col = args.p_col; r.ref_id = args.p_ref; return { data: { id: r.id }, error: null }; }
-        if (fn === 'chat_ref_status') return { data: window.__rows.filter(r => args.p_ids.includes(r.id) && r.ref_id).map(r => ({ id: r.id, col: r.ref_col, ref: r.ref_id, state: (window.__state || {})[r.ref_id] || (() => { const d = JSON.parse(localStorage.getItem('opsFrame:v1:' + r.ref_col) || '{}')[r.ref_id] || {}; return r.ref_col === 'lostFound' ? (d.seen ? 'done' : 'open') : r.ref_col === 'deliveries' ? (d.done ? 'done' : d.go ? 'doing' : 'open') : /완료/.test(d.status || '') ? 'done' : 'open'; })(), gone: false })), error: null };   // 기록 상태 = 이 기기 저장소(서버 0076과 같은 판정)
+        if (fn === 'chat_ref_status') return { data: window.__rows.filter(r => args.p_ids.includes(r.id) && r.ref_id).map(r => ({ id: r.id, col: r.ref_col, ref: r.ref_id, state: (window.__state || {})[r.ref_id] || (() => { const d = JSON.parse(localStorage.getItem('opsFrame:v1:' + r.ref_col) || '{}')[r.ref_id] || {}; return r.ref_col === 'lostFound' ? (d.seen ? 'done' : 'open') : r.ref_col === 'deliveries' ? (d.cancel ? 'cancel' : d.fail ? 'fail' : d.done ? 'done' : d.go ? 'doing' : 'open') : /완료/.test(d.status || '') ? 'done' : 'open'; })(), gone: false })), error: null };   // 기록 상태 = 이 기기 저장소(서버 0076과 같은 판정)
         if (fn === 'chat_delete') { const r = window.__rows.find(x => x.id === args.p_id); r.body = ''; r.deleted_at = new Date().toISOString(); return { data: { id: r.id }, error: null }; }
         return { data: null, error: { code: 'x', message: 'no' } };
       },
@@ -100,11 +101,11 @@ async function boot(b, auth, opt) {
       await page.evaluate(() => { const b = document.querySelector('[data-ccfloor]'); if (b) b.click(); else window.OPS && document.dispatchEvent(new Event('x')); }); await page.waitForTimeout(400);
       const keep = await page.evaluate(() => ({ v: document.getElementById('chatIn').value, still: document.getElementById('ccChat').contains(document.getElementById('chatPane')) }));
       rec('③ 화면을 다시 그려도 쓰던 글 그대로', keep.v === '쓰는 중인 글' && keep.still, JSON.stringify(keep));
-      const a = await page.evaluate(() => { const C = [...document.querySelectorAll('.fpw.cc .fpc[data-room]')]; return { n: C.length, live: C.filter(c => c.classList.contains('live')).length, dim: C.filter(c => c.classList.contains('dim')).length, badge: document.querySelectorAll('.fpw.cc .fpc.live .ccbdg').length }; });
+      const a = await page.evaluate(() => { const C = [...document.querySelectorAll('.fpw.cc .fpc[data-room]')]; return { n: C.length, job: C.filter(c => c.classList.contains('job')).length, dim: C.filter(c => c.classList.contains('dim') || +getComputedStyle(c).opacity < 1).length, badge: document.querySelectorAll('.fpw.cc .fpc.job .ccbdg').length, edge: /빨강 = 긴급 · 주황 = 미확인 · 진한 선 = 열린 업무/.test(document.querySelector('.fpw.cc .ccmh').textContent) }; });
       if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '/center-both.png' });
-      rec('④ 「같이」 배치도: 할 일 있는 방만 살아 있음(테두리 + 숫자) · 나머지 흐림', a.n > 0 && a.live >= 1 && a.badge === a.live && a.dim === a.n - a.live, JSON.stringify(a));
-      await page.locator('.fpw.cc .fpc.live').first().click(); await page.waitForTimeout(400);
-      rec('④ 살아 있는 방을 누르면 객실 창', await page.evaluate(() => !!document.getElementById('dlg').open)); await page.evaluate(() => document.getElementById('dlg').close());
+      rec('④ 「같이」 배치도(결정 349 = 나): 흐린 칸 0 · 할 일 있는 방 = 운영판 테두리(job) + 숫자 · 테두리 뜻 한 줄', a.n > 0 && a.job >= 1 && a.badge === a.job && a.dim === 0 && a.edge, JSON.stringify(a));
+      await page.locator('.fpw.cc .fpc.job').first().click(); await page.waitForTimeout(400);
+      rec('④ 할 일 있는 방을 누르면 객실 창', await page.evaluate(() => !!document.getElementById('dlg').open)); await page.evaluate(() => document.getElementById('dlg').close());
       await page.click('[data-ccmode="map"]'); await page.waitForTimeout(500);
       const mp = await page.evaluate(() => { const rows = [...document.querySelectorAll('.fpw.cc .opsr')]; const firstQuiet = rows.findIndex(r => r.classList.contains('quiet')); const lastLive = rows.map((r, i) => r.classList.contains('quiet') ? -1 : i).reduce((x, y) => Math.max(x, y), -1);
         return { rows: rows.length, chat: !document.getElementById('ccChat').hidden, order: firstQuiet === -1 || lastLive < firstQuiet, mem: localStorage.getItem('opsFrameUi:ccmode') }; });
@@ -132,6 +133,20 @@ async function boot(b, auth, opt) {
         await page.evaluate(() => { const r = window.__rows[window.__rows.length - 1]; window.__state = { [r.ref_id]: 'done' }; return OPS.Chat.refresh(); }); await page.waitForTimeout(300);
         const r2 = await page.evaluate(() => { const L = [...document.querySelectorAll('#chatPane .chres')]; return L.length ? L[L.length - 1].textContent : ''; });
         rec('⑦ 결과 줄: 접수 → 다른 곳에서 끝내면 ✓ 완료(양방향 ✓ 화면 쪽)', /접수/.test(r1) && /✓ 완료/.test(r2), r1 + ' → ' + r2); }
+      // ⑫ 이미 한 불출(결정 331): "넣어 뒀어요" → 미리보기 "불출 완료로 기록" → 보내면 불출 기록이 바로 완료(누가 = 글쓴이) · 결과 줄 ✓ + [되돌리기] → 확인 → 취소
+      { const rid = await page.evaluate(() => { const K = Object.keys((JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}').main || {}).rooms || {}); return K.filter(k => /^main-/.test(k) && !K.includes('annex-' + k.split('-')[1]))[3]; });
+        const no = rid.split('-')[1];
+        await page.fill('#chatIn', ''); await page.type('#chatIn', no + ' 생수 3병 넣어 뒀어요'); await page.waitForTimeout(200);
+        const pv = await page.evaluate(() => document.getElementById('chatPrev').textContent);
+        await page.click('#chatSend'); await page.waitForTimeout(900);
+        const d1 = await page.evaluate(rid => Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')).filter(d => d.roomId === rid), rid);
+        await page.evaluate(() => OPS.Chat.refresh()); await page.waitForTimeout(300);
+        const r1 = await page.evaluate(() => { const L = [...document.querySelectorAll('#chatPane .chres')]; const x = L[L.length - 1]; return x ? { t: x.textContent, b: x.querySelectorAll('[data-chdundo]').length } : {}; });
+        rec('⑫ 이미 한 불출: 미리보기 "불출 완료로 기록" · 불출 1건 바로 완료 · 결과 줄 ✓ + [되돌리기]', /불출 완료로 기록/.test(pv) && d1.length === 1 && !!d1[0].done && !d1[0].cancel && /✓ .*생수 3 불출 완료로 기록/.test(r1.t) && r1.b === 1, JSON.stringify({ pv, n: d1.length, done: !!(d1[0] || {}).done, r1 }));
+        await page.evaluate(() => { const L = [...document.querySelectorAll('#chatPane [data-chdundo]')]; L[L.length - 1].click(); }); await page.waitForTimeout(800);
+        const d2 = await page.evaluate(rid => Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')).filter(d => d.roomId === rid), rid);
+        const r2 = await page.evaluate(() => { const L = [...document.querySelectorAll('#chatPane .chres')]; return L.length ? L[L.length - 1].textContent : ''; });
+        rec('⑫ [되돌리기] → 그 불출 기록 취소 · 결과 줄 "되돌림(취소)"', d2.length === 1 && !!d2[0].cancel && /되돌림\(취소\)/.test(r2), JSON.stringify({ cancel: !!(d2[0] || {}).cancel, r2 })); }
       // ⑦-2 두 동에 같은 호수: 미리보기 "본관 · 신관" → 보낸 뒤 결과 줄 [본관 n | 신관 n] 1번 → 그 동 불출 · 연결
       { const no = await page.evaluate(() => { const K = Object.keys((JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}').main || {}).rooms || {}); const k = K.find(k => /^main-/.test(k) && K.includes('annex-' + k.split('-')[1])); return k && k.split('-')[1]; });
         if (no) { await page.fill('#chatIn', ''); await page.type('#chatIn', no + ' 생수 2병'); await page.waitForTimeout(150); await page.click('#chatSend'); await page.waitForTimeout(800);
@@ -228,6 +243,34 @@ async function boot(b, auth, opt) {
       const h = await page.evaluate(no => ({ saved: Object.keys(JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}')).some(k => k.endsWith('main-' + no)), btn: document.querySelectorAll('#chatPane [data-chcput], #chatPane [data-chcundo]').length }), no);
       rec('⑪ 키핑이 쓴 청소 요청: 미리보기 "프론트가 청소표에 넣음" · 저장 안 함 · 단추 없음(0021 프론트 전용)', /프론트가 청소표에 넣음/.test(pv) && !h.saved && h.btn === 0, JSON.stringify({ pv, ...h }));
       await ctx.close(); }
+    // ⑬ 보관함 「업무 대화」(날짜별 + CSV): 날짜 고르면 그날 전체 · 거르기(자동 글 · 호수) · CSV는 본문 없이 · 줄 누르면 커맨드 센터 · 공용 계정은 CSV 없음
+    { const { ctx, page } = await boot(b, { dept: 'FO', name: '시험프론트' });
+      await shut(page); await go(page, 'rooms'); await page.waitForTimeout(500); await shut(page);
+      const first = await page.evaluate(() => (document.querySelector('.abar [data-ak]') || {}).dataset.ak);
+      await page.click('.abar [data-ak="chat"]'); await page.waitForTimeout(300);
+      await page.fill('#acdIn', '2026-12-02'); await page.dispatchEvent('#acdIn', 'change'); await page.waitForTimeout(500);
+      const a = await page.evaluate(() => ({ n: document.querySelectorAll('.chaarch .chrow').length, auto: document.querySelectorAll('.chaarch .chrow .chip.k').length, t: (document.querySelector('.chaarch .chrow .ad') || {}).textContent }));
+      rec('⑬ 보관함 맨 앞 「업무 대화」 · 날짜 고르면 그날 글 전체(한국 0~24시) · 시각만', first === 'chat' && a.n === 4 && a.auto === 1 && /^\d\d:\d\d$/.test(a.t || ''), JSON.stringify({ first, ...a }));
+      await page.click('.chaarch [data-acf="auto"]'); await page.waitForTimeout(200);
+      const nAuto = await page.evaluate(() => document.querySelectorAll('.chaarch .chrow').length);
+      await page.click('.chaarch [data-acf="all"]'); await page.fill('#aq', '1713'); await page.waitForTimeout(300);
+      const nQ = await page.evaluate(() => document.querySelectorAll('.chaarch .chrow').length);
+      rec('⑬ 거르기: 자동 글 1 · 호수 1713 → 1', nAuto === 1 && nQ === 1, JSON.stringify({ nAuto, nQ }));
+      await page.fill('#aq', ''); await page.waitForTimeout(300);
+      if (process.env.CHA_SHOT) await page.screenshot({ path: process.env.CHA_SHOT, fullPage: false });
+      const [dl] = await Promise.all([page.waitForEvent('download'), page.click('.chaarch [data-chacsv]')]);
+      const txt = require('fs').readFileSync(await dl.path(), 'utf8');
+      const lines = txt.replace(/^\ufeff/, '').split('\r\n');
+      rec('⑬ CSV: 머리줄 + 4줄 · 쓴 사람 · 호수 있음 · 글 본문 없음 · 파일 이름 영문', lines.length === 5 && /쓴 사람/.test(lines[0]) && /시험프론트/.test(txt) && /1713/.test(txt) && !/부탁해요|청소 시작|수건 확인/.test(txt) && /^UHC_chat_2026-12-02_/.test(dl.suggestedFilename()), JSON.stringify({ n: lines.length, head: lines[0], f: dl.suggestedFilename() }));
+      await page.click('.chaarch [data-chago="12"]'); await page.waitForTimeout(500);
+      const on = await page.evaluate(() => document.body.classList.contains('cc-on'));
+      rec('⑬ 줄을 누르면 커맨드 센터로', on, String(on)); await ctx.close(); }
+    { const { ctx, page } = await boot(b, { dept: 'FO', kind: 'pin', name: '프론트 공용' });
+      await shut(page); await go(page, 'rooms'); await page.waitForTimeout(500); await shut(page);
+      await page.click('.abar [data-ak="chat"]'); await page.waitForTimeout(300);
+      await page.fill('#acdIn', '2026-12-02'); await page.dispatchEvent('#acdIn', 'change'); await page.waitForTimeout(500);
+      const x = await page.evaluate(() => ({ n: document.querySelectorAll('.chaarch .chrow').length, csv: document.querySelectorAll('[data-chacsv]').length }));
+      rec('⑬ 공용 PIN 계정: 대화는 보이고 CSV 단추 없음(결정 86)', x.n === 4 && x.csv === 0, JSON.stringify(x)); await ctx.close(); }
     { const { ctx, page } = await boot(b, { dept: 'FO' });
       await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
       await page.click('#chatFeed [data-chsel="12"]'); await page.waitForTimeout(200);

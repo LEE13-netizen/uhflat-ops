@@ -1,4 +1,4 @@
-// 2026-12-07 시설 작업대 보강(대표 결정 ④) — DB 변경 없음
+// 2026-12-07 시설 처리 대기 보강(대표 결정 ④) — DB 변경 없음
 //   ① 야간 기록의 시설 건 → [시설에 수리 요청] 1번: 수리 업무가 생김(객실 · 분류 · 내용 자동, 입력 칸 0) · 야간 기록 문서는 그대로
 //      열린 같은 건이 있으면 다시 만들지 않음 · 시설이 아닌 기록에는 단추 없음
 //   ② 전체 화면(시설 부서장)에서 시설 업무를 보류로 바꿀 때도 이유(부품 대기 → 예정일)를 고름 · 줄에 "부품 대기 · 예정 MM/DD"
@@ -76,5 +76,5 @@ const errs = log => log.filter(x => /pageerror|^error/.test(x));
     await ctx.close();
   }
   await b.close();
-  const ok = R.filter(Boolean).length; console.log(`\n시설 작업대 보강: ${ok}/${R.length} 통과`); process.exit(ok === R.length ? 0 : 1);
+  const ok = R.filter(Boolean).length; console.log(`\n시설 처리 대기 보강: ${ok}/${R.length} 통과`); process.exit(ok === R.length ? 0 : 1);
 })().catch(e => { console.error(e); process.exit(1); });

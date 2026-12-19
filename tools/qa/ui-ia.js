@@ -1,4 +1,4 @@
-// 2026-12-02 메뉴 정리: 메뉴 묶음 · 이력/운영 상황판 메뉴에서 빠짐 · 현황판 보기 전환(관리자) · 작업대 세 줄 · 보관함 = 끝난 기록 · 통계에 처리 분석 · 첫 화면 SYSTEM OWNER 작은 링크
+// 2026-12-02 메뉴 정리: 메뉴 묶음 · 이력/운영 상황판 메뉴에서 빠짐 · 현황판 보기 전환(관리자) · 처리 대기 세 줄 · 보관함 = 끝난 기록 · 통계에 처리 분석 · 첫 화면 SYSTEM OWNER 작은 링크
 const { open, chromium } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
 const GATE = 'http://127.0.0.1:8765/gate.html';
@@ -27,10 +27,10 @@ const menu = page => page.evaluate(() => ({ tabs: [...document.querySelectorAll(
     await page.click('.viewsw [data-tab="board"]'); await page.waitForTimeout(400);
     const bd = await page.evaluate(() => ({ grid: !document.querySelector('.ctl') && !!document.querySelector('#view .rt[data-room], #view [data-room]'), back: !!document.querySelector('.backbar') }));
     rec('보기 전환 → 객실 판(돌아가기 줄 없음)', bd.grid && !bd.back, JSON.stringify(bd));
-    // 작업대: 부서별 표 맨 위 · 세 줄
+    // 처리 대기: 부서별 표 맨 위 · 세 줄
     await page.evaluate(() => document.querySelector('[data-tab="work"]').click()); await page.waitForTimeout(400);
     const w = await page.evaluate(() => ({ first: (document.querySelector('#view section h2') || {}).textContent || '', lanes: [...document.querySelectorAll('.lane h2')].map(h => h.firstChild.textContent.trim()) }));
-    rec('작업대(관리자): 맨 위 부서별 업무 현황 · 새로 옴 → 진행 중 → 완료 확인 대기', /부서별 업무 현황/.test(w.first) && w.lanes.join('|') === '새로 옴|진행 중|완료 확인 대기', `${w.first} · ${w.lanes.join('|')}`);
+    rec('처리 대기(관리자): 맨 위 부서별 업무 현황 · 새로 옴 → 진행 중 → 완료 확인 대기', /부서별 업무 현황/.test(w.first) && w.lanes.join('|') === '새로 옴|진행 중|완료 확인 대기', `${w.first} · ${w.lanes.join('|')}`);
     // 보관함: 끝난 기록만 · 새 종류
     await page.evaluate(async () => {
       const a = { name: 'qa', uid: '', role: 'FO' };
@@ -50,7 +50,7 @@ const menu = page => page.evaluate(() => ({ tabs: [...document.querySelectorAll(
     rec('오류 없음(관리자)', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
     await ctx.close();
   }
-  { // 프론트 직원: 보기 전환 없음 · 작업대 세 줄 · 맡긴 것·프론트 도구는 접힘
+  { // 프론트 직원: 보기 전환 없음 · 처리 대기 세 줄 · 맡긴 것·프론트 도구는 접힘
     const { ctx, page, log } = await open(b, { role: 'fo', time: '2026-12-02T10:00:00+09:00' });
     const sw = await page.evaluate(() => window.OPS.Auth ? document.querySelectorAll('.viewsw').length : 0);   // 로컬 시험(로그인 없음)은 모두에게 보임 — 웹 로그인에서만 가린다
     await page.evaluate(() => document.querySelector('[data-tab="work"]').click()); await page.waitForTimeout(400);

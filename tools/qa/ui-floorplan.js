@@ -102,7 +102,10 @@ const theme = (page, t) => page.evaluate(t => { localStorage.setItem('opsFrameUi
     { const k = await page.locator('.fpsum [data-fpk]').first().getAttribute('data-fpk'); await page.locator(`.fpsum [data-fpk="${k}"]`).click(); await page.waitForTimeout(300);
       const f = await page.evaluate(k => ({ dim: [...document.querySelectorAll('.fpw .fpc.dim')].every(e => !e.classList.contains('s-' + k)), keep: [...document.querySelectorAll('.fpw .fpc.s-' + k)].every(e => !e.classList.contains('dim')), pressed: document.querySelector(`.fpsum [data-fpk="${k}"]`).getAttribute('aria-pressed') }), k);
       rec(tag + ' 상태 숫자 누르면 그 상태만 진하게', f.dim && f.keep && f.pressed === 'true', JSON.stringify(f));
-      await page.locator(`.fpsum [data-fpk="${k}"]`).click(); await page.waitForTimeout(300); }
+      const kon = await page.evaluate(() => { const p = document.querySelector('.fpw .fpkon'); return p ? { t: p.textContent.trim(), w: p.scrollWidth <= p.clientWidth + 1 } : null; });
+      rec(tag + ' 거르기 켜짐: "흐린 칸 = 고른 상태 아님 · [거르기 풀기]" 한 줄(결정 349)', !!kon && /흐린 칸 = 「.+」이 아닌 방/.test(kon.t) && /거르기 풀기/.test(kon.t) && kon.w, JSON.stringify(kon));
+      await page.locator('.fpw .fpkon [data-fpk]').click(); await page.waitForTimeout(300);
+      rec(tag + ' [거르기 풀기] → 흐린 칸 0 · 한 줄 사라짐', await page.evaluate(() => !document.querySelector('.fpw .fpc.dim') && !document.querySelector('.fpw .fpkon'))); }
     await page.locator('[data-bmode="grid"]').click(); await page.waitForTimeout(400);
     const g = await page.evaluate(() => ({ rt: document.querySelectorAll('.rt[data-room]').length, fp: !!document.querySelector('.fpw'), mem: localStorage.getItem('opsFrameUi:bmode') }));
     if (SHOT && t === 'day') { if (mobile) await page.evaluate(() => { const e = document.querySelector('.bsecs'); if (e) window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 8); }); await page.screenshot({ path: `${SHOT}/before-${mobile ? 'phone' : 'pc'}-block.png`, fullPage: !mobile }); }

@@ -1,5 +1,5 @@
 // 개인 로그인: 아이디 + PIN 6자리 → 잠금 확인 → Supabase Auth 로그인 → 세션 반환
-import { adminClient, anonClient, audit, BRANCH, clientIp, cors, derivePassword, ID_RE, ipTag, json, lockFor, LOGIN_IP_MAX, LOGIN_IP_MIN, normId, PIN_RE, triesLeft } from "../_shared/common.ts";
+import { adminClient, anonClient, audit, BRANCH, clientIp, cors, derivePassword, deviceOf, ID_RE, ipTag, json, lockFor, LOGIN_IP_MAX, LOGIN_IP_MIN, normId, PIN_RE, triesLeft } from "../_shared/common.ts";
 
 const FAIL = "이름(아이디) 또는 PIN이 맞지 않습니다.";
 
@@ -13,6 +13,7 @@ Deno.serve(async (req) => {
   if (!ID_RE.test(loginId) || !PIN_RE.test(pin)) return json(401, { error: FAIL });
 
   const admin = adminClient();
+  const dev = deviceOf(req.headers.get("user-agent"));   // 0086: 기기 종류만(User-Agent 원문 안 남김)
   // 같은 곳(IP 표식)에서 최근 실패가 많으면 계정을 보지 않고 막는다(대표 결정 302 = 가, DB 규칙 0080). IP 원문은 저장하지 않음.
   //   0080이 아직 없거나 오류면 이 검사만 건너뛴다(열림 쪽 — 계정별 시간 잠금은 그대로 돈다)
   const ip = clientIp(req), ipt = ip ? await ipTag(admin, ip).catch(() => null) : null;
@@ -45,7 +46,9 @@ Deno.serve(async (req) => {
       user_id: p.user_id, failed_count: failed, last_failed_at: new Date().toISOString(),
       locked_until: lk.until ? lk.until.toISOString() : g.locked_until, admin_lock: lk.admin || g.admin_lock,
     });
-    if (lk.until || lk.admin) await audit(admin, { actor_id: p.user_id, action: "login_locked", target_type: "profile", target_id: p.user_id, after: { failed, until: lk.until, admin_lock: lk.admin } });
+    // 0086(결정 334 「로그인 기록」): 잠기기 전 PIN 틀림도 한 줄(login_fail) — 틀린 횟수 · 기기 종류만, PIN · IP는 남기지 않음
+    if (lk.until || lk.admin) await audit(admin, { actor_id: p.user_id, action: "login_locked", target_type: "profile", target_id: p.user_id, after: { failed, until: lk.until, admin_lock: lk.admin, dev } });
+    else await audit(admin, { actor_id: p.user_id, action: "login_fail", target_type: "profile", target_id: p.user_id, after: { failed, dev } });
     // 다음 잠금까지 3회 이하일 때만 남은 횟수 표시
     const left = triesLeft(failed);
     return json(401, { error: FAIL, ...(left <= 3 && left > 0 ? { remaining: left } : {}) });
@@ -58,7 +61,7 @@ Deno.serve(async (req) => {
     return json(403, { error: "가입 승인 대기 중입니다. 관리자(SYSTEM OWNER 또는 부서장)가 승인하면 들어올 수 있습니다.", pending: true });
   }
   await admin.from("auth_guard").upsert({ user_id: p.user_id, failed_count: 0, locked_until: null, admin_lock: false, last_login_at: new Date().toISOString() });
-  await audit(admin, { actor_id: p.user_id, action: "login", target_type: "profile", target_id: p.user_id });
+  await audit(admin, { actor_id: p.user_id, action: "login", target_type: "profile", target_id: p.user_id, after: { dev } });
   return json(200, {
     access_token: s.session.access_token, refresh_token: s.session.refresh_token, expires_at: s.session.expires_at,
     must_change_pin: p.must_change_pin,

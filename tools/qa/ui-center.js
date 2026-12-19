@@ -1,7 +1,7 @@
 // 커맨드 센터(2026-12-18 · 결정 295 · 306 · 323 · 324): 채팅 서버(0074)가 있으면 메뉴 맨 위 「커맨드 센터」 · 프론트 첫 화면 · 기록 흐름(로그형 꼬리표) + 배치도
 //   ① 0074 전: 메뉴에 커맨드 센터 없음 · 첫 화면 그대로
 //   ② 0074 있으면: 메뉴 맨 위 커맨드 센터 · 프론트 첫 화면 = 커맨드 센터 · 「같이」 = 기록 왼쪽 · 배치도 오른쪽(306)
-//   ③ 기록 흐름: 해석된 글 꼬리표(DLV) · 자동 글 AUTO · 쓰던 글이 화면을 다시 그려도 그대로
+//   ③ 기록 흐름: 해석된 글 꼬리표(불출) · 자동 글 「자동」 · 쓰던 글이 화면을 다시 그려도 그대로
 //   ④ 배치도(결정 349 = 나): 흐린 칸 없음 · 할 일 있는 방 = 운영판 테두리 규칙(315) + 숫자 · 테두리 뜻 한 줄 · 누르면 객실 창 · [현황판 크게] = 모든 층, 할 일 있는 층이 맨 위(324)
 //   ⑤ 다른 메뉴로 가면 채팅 칸이 빠지고(오른쪽 창으로 뜨지 않음) 돌아오면 그대로 · 머리줄 [업무 대화] = 커맨드 센터로
 //   ⑥ 휴대폰: [채팅 | 현황판] · 넘침 0
@@ -96,7 +96,7 @@ async function boot(b, auth, opt) {
         return { first: t[0], on: document.body.classList.contains('cc-on'), both: document.body.classList.contains('cc-both'), embed: !!(p && p.classList.contains('embed') && cc.contains(p)), left: cr.right <= vr.left + 1, map: !!v.querySelector('.fpw.cc') }; });
       rec('② 메뉴 맨 위 커맨드 센터 · 「같이」 = 기록 왼쪽 · 배치도 오른쪽(306)', s.first === 'center' && s.on && s.both && s.embed && s.left && s.map, JSON.stringify(s));
       const f = await page.evaluate(() => ({ auto: document.querySelectorAll('#chatPane .chsys .chlab.auto').length, rows: document.querySelectorAll('#chatPane .chmsg').length, bub: getComputedStyle(document.querySelector('#chatPane .chmsg .bub')).borderTopWidth }));
-      rec('③ 기록 흐름 = 줄 모양(말풍선 테두리 없음) · 자동 글 AUTO 꼬리표', f.auto >= 1 && f.rows >= 2 && f.bub === '0px', JSON.stringify(f));
+      rec('③ 기록 흐름 = 줄 모양(말풍선 테두리 없음) · 자동 글 「자동」 꼬리표', f.auto >= 1 && f.rows >= 2 && f.bub === '0px', JSON.stringify(f));
       await page.fill('#chatIn', '쓰는 중인 글'); await page.focus('#chatIn');
       await page.evaluate(() => { const b = document.querySelector('[data-ccfloor]'); if (b) b.click(); else window.OPS && document.dispatchEvent(new Event('x')); }); await page.waitForTimeout(400);
       const keep = await page.evaluate(() => ({ v: document.getElementById('chatIn').value, still: document.getElementById('ccChat').contains(document.getElementById('chatPane')) }));

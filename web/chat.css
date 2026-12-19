@@ -30,7 +30,7 @@ body.chat-on .chatfab{display:none}
 .chnew{align-self:stretch;text-align:center;font-size:12px;font-weight:600;color:var(--hot);border-top:1px solid var(--hot);padding-top:2px;margin:4px 0}
 .chold{align-self:center;min-height:44px}
 .chempty{color:var(--muted);font-size:14px;text-align:center;margin:24px 8px}
-.chsys{display:flex;gap:6px;align-items:baseline;font-size:12px;color:var(--muted);padding:2px 6px}
+.chsys{display:flex;gap:6px;align-items:baseline;font-size:11px;line-height:1.35;color:var(--muted);padding:1px 6px}
 .chsys .t{margin-left:auto;font-variant-numeric:tabular-nums}
 .chmsg{max-width:82%;display:flex;flex-direction:column;gap:2px;align-self:flex-start}
 .chmsg .who{font-size:12px;color:var(--muted)}
@@ -84,9 +84,23 @@ body.cc-on #view{grid-area:view;min-width:0}
 .chatpane.embed .chmsg .bub,.chatpane.embed .chmsg.me .bub{grid-column:1/-1;background:none;border:0;border-radius:0;padding:0;color:var(--ink);font-size:14px}
 .chatpane.embed .chmsg.me{background:color-mix(in srgb,var(--brand) 4%,var(--card))}
 .chatpane.embed .chmsg.hit,.chatpane.embed .chmsg.sel{background:var(--fill)}
-.chatpane.embed .chsys{padding:6px 14px;border-bottom:1px solid var(--hair)}
+.chatpane.embed .chsys{padding:3px 14px;border-bottom:1px solid var(--hair)}
 .chatpane.embed .chsys .t{margin-left:0;order:-1}
-.chlab{display:inline-block;min-width:38px;padding:1px 5px;border-radius:4px;border:1px solid var(--line);font:700 10px/16px var(--font-num);letter-spacing:.06em;text-align:center;color:var(--muted)}
+.chlab{display:inline-block;min-width:38px;padding:1px 5px;border-radius:4px;border:1px solid var(--line);font-size:11px;font-weight:700;line-height:16px;letter-spacing:0;white-space:nowrap;text-align:center;color:var(--muted)}   /* 2026-12-19 영어 약어 → 한국어 업무 이름(불출 · 하자 …): 숫자 글꼴 · 자간 뺌 */
+/* 보낸 사람 줄: [부서 아이콘] 부서 · 이름 */
+.chmsg .who .chdi{display:inline-flex;vertical-align:-2px;margin-right:3px}
+.chmsg .who .chdi .di{display:block}
+/* 이어진 자동 글 묶음(2026-12-19 대표 "오토 자동저장된건 너무 채팅방을 가려서"): 한 줄 "자동 기록 n건 ▸", 기본 접힘 */
+.chsysg{display:flex;flex-direction:column}
+.chsysb{display:flex;gap:6px;align-items:center;width:100%;min-height:32px;margin:0;background:none;border:0;border-bottom:1px solid var(--hair);padding:2px 6px;font:inherit;font-size:12px;color:var(--muted);text-align:left;cursor:pointer}
+.chsysb:hover{background:var(--fill)}
+.chsysb .t{margin-left:auto;font-variant-numeric:tabular-nums}
+.chatpane.embed .chsysb{padding:2px 14px}
+.chatpane.embed .chsysb .t{margin-left:0;order:-1}
+.chsysl[hidden]{display:none}
+.chsysl .chsys{padding-left:20px}
+.chatpane.embed .chsysl .chsys{padding-left:28px}
+@media (max-width:600px){.chsysb{min-height:44px}}   /* 결정 261: 휴대폰 누르는 칸 44 */
 .chlab.dlv{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,transparent)}
 .chlab.fix,.chlab.lost{color:var(--hot);border-color:color-mix(in srgb,var(--hot) 45%,transparent)}
 .chlab.hnd,.chlab.ask{color:var(--warn,#90672A);border-color:color-mix(in srgb,var(--warn-line,#B98536) 55%,transparent)}

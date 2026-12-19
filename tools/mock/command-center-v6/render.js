@@ -5,15 +5,18 @@ const path = require('path');
 const DIR = __dirname;
 const URL0 = 'file://' + path.join(DIR, 'mock.html');
 const SHOTS = [
-  // [파일 이름, v, theme, width, height]
-  ['pc-center-day', 'center', 'day', 1440, 900],
-  ['pc-center-dark', 'center', 'dark', 1440, 900],
-  ['pc-full-day', 'full', 'day', 1440, 900],
-  ['pc-full-dark', 'full', 'dark', 1440, 900],
-  ['phone-center-day', 'center', 'day', 390, 844],
-  ['phone-center-dark', 'center', 'dark', 390, 844],
-  ['pc-ops-day', 'ops', 'day', 1440, 900],
-  ['pc-ops-dark', 'ops', 'dark', 1440, 900],
+  // [파일 이름, 주소 값, width, height] — f=list(관제 목록, 기본) · f=card(카드형 #647)
+  ['pc-center-dark', 'v=center&theme=dark', 1440, 900],
+  ['pc-center-day', 'v=center&theme=day', 1440, 900],
+  ['pc-compare-dark', 'v=compare&theme=dark', 1440, 900],
+  ['pc-compare-day', 'v=compare&theme=day', 1440, 900],
+  ['pc-full-dark', 'v=full&theme=dark', 1440, 900],
+  ['pc-full-day', 'v=full&theme=day', 1440, 900],
+  ['phone-center-dark', 'v=center&theme=dark', 390, 844],
+  ['phone-center-day', 'v=center&theme=day', 390, 844],
+  ['pc-ops-dark', 'v=ops&theme=dark', 1440, 900],
+  ['pc-ops-day', 'v=ops&theme=day', 1440, 900],
+  ['pc-card-day', 'v=center&theme=day&f=card', 1440, 900],
 ];
 const CHECK = () => {
   const lum = c => { let m = c.match(/[\d.]+/g).map(Number); if (/^color\(srgb/.test(c)) m = m.map(v => v * 255); const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return .2126 * f(m[0]) + .7152 * f(m[1]) + .0722 * f(m[2]); };
@@ -38,9 +41,9 @@ const CHECK = () => {
 (async () => {
   const b = await chromium.launch();
   let bad = 0;
-  for (const [name, v, th, w, h] of SHOTS) {
+  for (const [name, q, w, h] of SHOTS) {
     const p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 2 });
-    await p.goto(`${URL0}?v=${v}&theme=${th}`);
+    await p.goto(`${URL0}?${q}`);
     await p.waitForTimeout(150);
     const chk = await p.evaluate(CHECK);
     const n = chk.overflow.length + chk.contrast.length + chk.small.length;

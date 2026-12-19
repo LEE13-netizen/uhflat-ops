@@ -40,6 +40,29 @@ rec('② 낱말 규칙 ' + C.length + '문장', !bad.length, bad.join(' | ') || 
 const g1 = P.parse('1713 생수 3병', { rooms, bld: 'annex', home: 'main' }), g2 = P.parse('1713 생수 3병', { rooms }), g3 = P.parse('1713 생수 3병', { rooms, home: 'annex' }), g4 = P.parse('1405 생수 3병', { rooms });
 rec('② 두 동 같은 호수: 근무 동 → 소속 동 → 못 정하면 need bld(rid 빈칸)', g1.rid === 'annex-1713' && !g1.need && g3.rid === 'annex-1713' && g2.rid === '' && g2.room === '1713' && g2.need === 'bld' && g2.kind === 'deliv' && g4.rid === 'annex-1405' && !g4.need,
   g1.rid + ' / ' + g3.rid + ' / "' + g2.rid + '" ' + g2.need + ' / ' + g4.rid);
+// ⑦ 글에 쓴 동 · 현장 줄임(단톡 대조 2026-12-19 — 문장은 가짜): 글의 동이 근무 동보다 먼저, 큰·작·바스·페이스 + 숫자, big · large · small
+{
+  const RB = ['main-1405', 'annex-1405', 'main-1203', 'annex-1203', 'main-1204', 'annex-1204', 'main-914', 'annex-914', 'main-307', 'annex-307', 'main-1823', 'annex-1823'];
+  const B = [
+    ['신관 1405 수건 2장 부탁드립니다', { kind: 'deliv', rid: 'annex-1405', items: [{ id: 'big', qty: 2 }] }],
+    ['신 1405 생수 2병', { kind: 'deliv', rid: 'annex-1405' }], ['신1405 생수 2', { kind: 'deliv', rid: 'annex-1405' }],
+    ['new 914 - big 2 please', { kind: 'deliv', rid: 'annex-914', items: [{ id: 'big', qty: 2 }] }],
+    ['main 307 2large please', { kind: 'deliv', rid: 'main-307', items: [{ id: 'big', qty: 2 }] }],
+    ['new 1823 4small + ring the bell pls', { kind: 'deliv', rid: 'annex-1823', items: [{ id: 'small', qty: 4 }] }],
+    ['본관 1405 생수 2', { kind: 'deliv', rid: 'main-1405' }, 'annex'], ['1405 생수 2', { kind: 'deliv', rid: 'annex-1405' }, 'annex'],
+    ['신관 1405 큰 1 작 3 불출 부탁드립니다', { kind: 'deliv', items: [{ id: 'big', qty: 1 }, { id: 'small', qty: 3 }] }],
+    ['본관 1203 큰수2 작수 2부탁드립니다', { kind: 'deliv', rid: 'main-1203', items: [{ id: 'big', qty: 2 }, { id: 'small', qty: 2 }] }],
+    ['신관 1203 페이스2장 바스 2장 전달 가능할까요', { kind: 'deliv', items: [{ id: 'small', qty: 2 }, { id: 'big', qty: 2 }] }],
+    ['신관 1405 변기 막혔어요', { kind: 'defect', rid: 'annex-1405' }],
+    ['신관 1405 바스 4장 완료된 건이라 따로 진행 안 주셔도 됩니다', { kind: 'none' }], ['big!', { kind: 'chat' }], ['small', { kind: 'chat' }], ['접시 큰거 1개 1405', { kind: 'none' }], ['1405 작업 3시', { kind: 'none' }], ['본인 1405 생수', { kind: 'deliv', rid: 'main-1405' }]
+  ];
+  const bb = [];
+  for (const [t, want, wb] of B) { const g = P.parse(t, { rooms: RB, bld: wb || 'main' }); if (!Object.keys(want).every(k => JSON.stringify(g[k]) === JSON.stringify(want[k]))) bb.push(t + ' → ' + JSON.stringify(g)); }
+  const m1 = P.parseMany('신관 1203, 1204 생수 2병', { rooms: RB, bld: 'main' }), m2 = P.parseMany('신관 1203 생수 2, 본관 1204 수건 3', { rooms: RB, bld: 'main' });
+  const mok = m1.kind === 'multi' && m1.list[1].rid === 'annex-1204' && m2.kind === 'multi' && m2.list[0].rid === 'annex-1203' && m2.list[1].rid === 'main-1204';
+  if (!mok) bb.push('여러 건 동 → ' + JSON.stringify(m1.list && m1.list.map(x => x.rid)) + ' / ' + JSON.stringify(m2.list && m2.list.map(x => x.rid)));
+  rec('⑦ 글에 쓴 동 · 현장 줄임 ' + (B.length + 2) + '문장', !bb.length, bb.join(' | ') || '모두 맞음');
+}
 const gx = P.parse('1713 마실 거 좀', { rooms, extra: [{ phrase: '마실 거', kind: 'deliv', item: 'water' }] }), gy = P.parse('1713 마실 거 좀', { rooms });
 // ④ 청소 요청(대표 결정 326 = 가): 대표가 든 예 그대로 + 범위 · from만 · 오후로 보는 시각 · 내일 · 불출과 구분
 const K = [

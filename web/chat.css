@@ -322,3 +322,9 @@ body.fsimple .chatfab.cc{width:auto;min-width:56px;padding:0 18px 0 14px;border-
 /* 「같이」: 채팅 + 배치도 두 칸이 주인공 — 배치도를 넓게(1440에서 칸 약 72px) */
 body.cc-on.cc-both .ccwrap{grid-template-columns:minmax(400px,1fr) minmax(0,2fr)}
 body.cc-on.cc-both.cc-auto .ccwrap{grid-template-columns:minmax(560px,1fr) minmax(0,1.3fr)}
+/* 결정 370 = 가: 「같이」 배치도 = 할 일 있는 층부터 쌓기 · 칸 72px 이상(330 · 321: 넘치면 옆으로 밀어 봄, 큰 화면은 늘림) */
+.fpw.cc .ccflr{margin-top:6px;scroll-margin-top:calc(var(--stk,0px) + 72px)}
+.fpw.cc .ccfx{overflow-x:auto;overscroll-behavior-x:contain;padding-bottom:4px}
+.fpw.cc .ccflr .cch3 .ccjn{font-style:normal}
+.fpw.cc .fpgeo .fpc.ops.blk .fpn{font-size:14px}
+.fpw.cc .fpgeo .fpc.ops.blk .fpw2,.fpw.cc .fpgeo .fpc.ops.blk .fpnm{font-size:12px}

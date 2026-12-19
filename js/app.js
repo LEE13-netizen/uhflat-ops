@@ -2144,15 +2144,17 @@
       const cols = `46px ${blds.map(bd => `minmax(0,${(OPS.PlanGeo && OPS.PlanGeo[bd.name] || { w: 1100 }).w}fr)`).join(" ")}`;
       return `<section class="card fpw ops cc">${head}<div class="opsscroll"><div class="opsgrid" style="min-width:${Math.round(blds.reduce((a, bd) => a + (OPS.PlanGeo && OPS.PlanGeo[bd.name] || { w: 1100 }).w * 0.42, 46))}px">${order.map(f => `<div class="opsr${has(f) ? "" : " quiet"}" style="grid-template-columns:${cols}"><span class="opsfn num">${esc(f)}F</span>${blds.map(bd => OPS.Layout.floors(M, bd.id).includes(f) ? `<div class="opsc">${fpGeoPlan(bd.id, f, fpWings(M, bd.id, f), C, true) || ""}</div>` : `<div class="opsc"></div>`).join("")}</div>`).join("")}</div></div></section>`;
     }
-    // 「같이」(PC): 한 층 — 동 · 층 칩(할 일 수), 처음 = 할 일이 가장 많은 층
+    // 「같이」(PC): 2026-12-19 결정 370 = 가 — 고른 동의 층을 할 일 있는 층부터 위에서 아래로 쌓음(324와 같은 방식) · 층 칩 = 그 층으로 내려감 · 칸은 72px 이상(넘치면 옆으로)
     const all = blds.flatMap(bd => OPS.Layout.floors(M, bd.id).map(f => ({ b: bd.id, f, n: jobs(bd.id, f) })));
     let cur = all.find(x => st.ccFloor && x.b + "|" + x.f === st.ccFloor) || all.slice().sort((x, y) => y.n - x.n || +y.f - +x.f)[0];
     if (!cur) return `<section class="card">${head}</section>`;
     const bn = (M.buildings.find(x => x.id === cur.b) || {}).name || "";
     const chipsB = blds.length > 1 ? `<div class="chips">${blds.map(bd => `<button type="button" data-ccfloor="${esc(bd.id + "|" + (all.filter(x => x.b === bd.id).sort((x, y) => y.n - x.n)[0] || { f: "" }).f)}" aria-pressed="${bd.id === cur.b}">${esc(bd.name)}</button>`).join("")}</div>` : "";
     const chipsF = `<div class="chips ccfl">${all.filter(x => x.b === cur.b).map(x => `<button type="button" data-ccfloor="${esc(x.b + "|" + x.f)}" aria-pressed="${x.f === cur.f}"><span class="num">${esc(x.f)}F</span>${x.n ? ` <em class="ccjn">${x.n}</em>` : ""}</button>`).join("")}</div>`;
-    const wings = fpWings(M, cur.b, cur.f);
-    return `<section class="card fpw ops cc">${head}${chipsB}${chipsF}<h3 class="cch3">${esc(bn)} <span class="num">${esc(cur.f)}F</span></h3><div class="opsc one">${fpGeoPlan(cur.b, cur.f, wings, C, true) || `<div class="fpwings">${wings.map(w => fpGrid(cur.b, cur.f, w, C, false)).join("")}</div>`}</div></section>`;
+    const fl = all.filter(x => x.b === cur.b), order = fl.filter(x => x.n).sort((x, y) => +y.f - +x.f).concat(fl.filter(x => !x.n).sort((x, y) => +y.f - +x.f));
+    C.cellMin = 72;
+    const floorH = x => { const wings = fpWings(M, x.b, x.f); return `<div class="ccflr${x.n ? "" : " quiet"}" id="ccf-${esc(x.b + "-" + x.f)}"><h3 class="cch3">${esc(bn)} <span class="num">${esc(x.f)}F</span>${x.n ? ` <em class="ccjn">${x.n}</em>` : ""}</h3><div class="opsc one ccfx">${fpGeoPlan(x.b, x.f, wings, C, true) || `<div class="fpwings">${wings.map(w => fpGrid(x.b, x.f, w, C, false)).join("")}</div>`}</div></div>`; };
+    return `<section class="card fpw ops cc">${head}${chipsB}${chipsF}${order.map(floorH).join("")}</section>`;
   }
   function boardView() {
     if (boardM() === DEMO && st.store !== "db") return connCard("운영판");
@@ -5955,7 +5957,8 @@
       ${feats.filter(x => x.type === "core").map(x => `<rect class="core" x="${x.x}" y="${x.y}" width="${x.w}" height="${x.h}"/>`).join("")}${ops ? opsWalls(bn, G, keys, feats) : ""}</svg>`;
     const lab = feats.filter(x => x.label).map(x => `<span class="fpgl ${esc(x.type)}${ops && x.type === "label" && x.y < 10 ? " top" : ""}" style="${pos(x)}">${esc(x.label)}</span>`).join("");   // top = 판 맨 위 동 이름(본관 B동) — 운영판 바깥 벽 선과 겹치지 않게 맨 위에 작게(web/ops-board.css)
     const cor = feats.filter(x => x.type === "corridor" && x.w > x.h).map(x => `<span class="fpgl corridor" style="${pos(x)}">복도</span>`).join("");
-    const minW = ops ? 0 : 760;   // PC 판 너비(약 1100)에 맞춰 줄여 그림 — 옆으로 밀지 않게. 아주 좁은 창에서만 옆으로 밂
+    // 2026-12-19 결정 330 · 321 대로(Ops 11기): 커맨드 센터는 가장 좁은 방도 C.cellMin(72px) 이상 — 판이 좁으면 옆으로 밀어 봄, 넓으면 늘림(width 100%)
+    const minW = ops ? (C.cellMin ? Math.ceil(C.cellMin * G.w / Math.max(1, Math.min(...keys.map(k => G.rooms[k].w)))) : 0) : 760;   // PC 판 너비(약 1100)에 맞춰 줄여 그림 — 옆으로 밀지 않게. 아주 좁은 창에서만 옆으로 밂
     // 2026-12-18 대표 화면(Mac Safari): 칸이 판 밖(화면 전체)으로 쏟아짐 — 칸 위치의 기준(position:relative)을 CSS 파일(ui-a.css .fpgeo)에만 두면
     //   그 규칙이 안 먹는 경우(옛 CSS가 남은 브라우저 등) 칸이 화면 전체 기준으로 그려진다. 틀이 스스로 서도록 기준(relative) · 높이(너비 비율 padding — aspect-ratio가 없는 옛 Safari도)를 칸과 같은 inline에 둔다(시험 ui-fp-box)
     return `<div class="fpgeo" style="position:relative;width:100%;min-width:${minW}px"><i aria-hidden="true" style="display:block;padding-top:${(G.h / G.w * 100).toFixed(3)}%"></i>${svg}${cor}${lab}${keys.map(k => { const h = fpCell(b, f, k, pos(G.rooms[k]), C); return !ops && G.rooms[k].w * 1100 / G.w < 64 ? h.replace('class="fpc', 'class="fpc nar') : h; }).join("")}</div>${ops ? "" : `<p class="fpgeon">도면 = 대표 층 모양(층마다 다른 곳은 대표 층 자료가 오면 맞춤)</p>`}`;
@@ -9854,7 +9857,8 @@
     const fpf = e.target.closest("[data-fpf]");
     if (fpf) { const [b, f] = fpf.dataset.fpf.split("|"); st.pFloor[b] = f; render(); return; }
     const ccm = e.target.closest("[data-ccmode]"); if (ccm) { mem.set("ccmode", ccm.dataset.ccmode); render(); return; }   // 커맨드 센터 보기
-    const ccf = e.target.closest("[data-ccfloor]"); if (ccf) { st.ccFloor = ccf.dataset.ccfloor; render(); return; }
+    const ccf = e.target.closest("[data-ccfloor]"); if (ccf) { const v = ccf.dataset.ccfloor, sameB = st.ccFloor && st.ccFloor.split("|")[0] === v.split("|")[0]; st.ccFloor = v; render();   // 370 = 가: 같은 동 층 칩 = 그 층으로 내려감, 다른 동 = 그 동 층 쌓기
+      if (sameB || ccf.closest(".ccfl")) { const el = document.getElementById("ccf-" + v.replace("|", "-")); if (el) el.scrollIntoView({ block: "start" }); } return; }
     const ccl = e.target.closest("[data-ccfl]"); if (ccl) { st.ccOpen = st.ccOpen === ccl.dataset.ccfl ? "" : ccl.dataset.ccfl; render(); return; }
     const fpo = e.target.closest("[data-fpo]");
     if (fpo) { const [b, f] = fpo.dataset.fpo.split("|"); st.fpOpen = st.fpOpen || {}; st.fpOpen[b] = st.fpOpen[b] === f || (st.fpOpen[b] == null && fpo.getAttribute("aria-expanded") === "true") ? "" : f; render(); return; }

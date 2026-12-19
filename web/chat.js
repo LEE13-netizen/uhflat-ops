@@ -392,6 +392,8 @@
     try {
       const doc = await OPS.Store.get(r.col, r.ref); if (!doc) throw new Error("기록을 찾지 못했습니다");
       const d = Object.assign({ id: r.ref }, doc), who = actor();
+      // 같은 불출 겹침 막기(354)로 남이 먼저 올린 불출에 연결된 건이면 취소하지 않음 — 그 사람의 불출까지 취소되기 때문(연결만 푸는 서버 길은 아직 없음)
+      if (r.col === "deliveries" && doc.uid && m.uid && doc.uid !== m.uid) throw new Error(`이 건은 ${doc.by ? doc.by + "님이" : "다른 분이"} 먼저 올린 불출에 연결된 것이라 여기서 취소하면 그 불출까지 취소됩니다 — 취소하지 않았습니다. 필요 없으면 그 불출을 올린 분이나 키핑에 알려 주세요`);
       if (r.col === "deliveries") await OPS.Desk.cancel(d, who);
       else { if (!OPS.Core.canMove(d, "취소", who.role)) throw new Error("이미 시작한 업무라 여기서 취소할 수 없습니다 — 담당 부서에 알려 주세요"); await OPS.Core.move(d, "취소", who); }
       S.ref.set(id + ":" + i, Object.assign({}, r, { state: "cancel" })); S.msg = "✓ " + (q.room || "") + " 건 취소 — 다른 건은 그대로입니다";

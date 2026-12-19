@@ -4,6 +4,7 @@
 //   ③ 결과 줄 = 건마다 상태 · 한 건 [취소] → 그 기록만 「취소」, 다른 건 그대로
 //   ④ 한 건 글은 지금과 같음(p_idx 없이 연결)
 //   ⑤ 같은 방 · 같은 품목 열린 불출이 있으면 연결(결정 354) · 다른 품목은 새로
+//   ⑥ 남이 먼저 올린 불출에 연결된 건의 [취소]는 그 불출을 취소하지 않음 · 이름 = 기록의 by
 //   서버는 화면 안 가짜(0088 규칙 요약) — 실제 권한 · 거절은 tools/qa/sql/0088-work-chat-multi-local-test.sql
 const { open, chromium, go } = require('./ui-common.js');
 const shut = page => page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });   // 근무 시작 자동 창 등
@@ -127,7 +128,16 @@ async function withLinks(page) {
       const n1 = await cnt(), msg = await page.evaluate(() => (document.querySelector('#chatPane .chmsg, #chatPane [role=status]') || {}).textContent || document.getElementById('chatPane').textContent);
       await page.fill('#chatIn', ''); await page.type('#chatIn', `${a} 다리미 1개`); await page.click('#chatSend'); await page.waitForTimeout(900);
       const n2 = await cnt();
-      rec('⑤ 같은 방 · 같은 품목 열린 불출 = 연결(새로 안 만듦) · "이미 …님이 올린 불출에 연결함" · 다른 품목 = 새로', n1 === n0 && /이미 .*올린 불출에 연결함/.test(msg) && n2 === n0 + 1, JSON.stringify({ n0, n1, n2, msg: (msg.match(/✓ 이미[^—]*—[^.]*/) || [''])[0] })); }
+      rec('⑤ 같은 방 · 같은 품목 열린 불출 = 연결(새로 안 만듦) · "이미 …님이 올린 불출에 연결함" · 다른 품목 = 새로', n1 === n0 && /이미 시험프론트님이 올린 불출에 연결함/.test(msg) && n2 === n0 + 1, JSON.stringify({ n0, n1, n2, msg: (msg.match(/✓ 이미[^—]*—[^.]*/) || [''])[0] })); }
+    // ⑥ 남이 먼저 올린 불출에 연결된 건의 [취소] = 그 불출을 취소하지 않음(Ops 11 #633 검토 1) · 이름은 실제 기록 칸 by
+    { const c = rid[1], cn = c.split('-')[1];
+      const other = await page.evaluate(c => OPS.Desk.request({ roomId: c, b: 'main', building: '본관', no: c.split('-')[1], items: { pillow: 1 }, method: 'hang' }, { name: '다른직원', uid: 'u-other', role: 'HK' }).then(x => x.id), c);
+      await page.fill('#chatIn', ''); await page.type('#chatIn', `${a} 옷걸이 1개, ${cn} 베개 1개`); await page.click('#chatSend'); await page.waitForTimeout(1200);
+      const msg = await page.evaluate(() => document.getElementById('chatPane').textContent);
+      await page.evaluate(() => OPS.Chat.refresh()); await page.waitForTimeout(500);
+      await page.evaluate(() => { const L = [...document.querySelectorAll('#chatPane .chmulti')]; const b = L[L.length - 1].querySelectorAll('li')[1].querySelector('[data-chcx]'); if (b) b.click(); }); await page.waitForTimeout(700);
+      const after = await page.evaluate(id => ({ cancel: !!(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')[id] || {}).cancel, msg: document.getElementById('chatPane').textContent }), other);
+      rec('⑥ 남이 먼저 올린 불출에 연결 → 이름 "다른직원님이" · 그 건 [취소]는 그 불출을 취소하지 않음 + 안내', /이미 다른직원님이 올린 불출에 연결함/.test(msg) && !after.cancel && /다른직원님이 먼저 올린 불출에 연결된 것이라/.test(after.msg), JSON.stringify({ cancel: after.cancel, m1: (msg.match(/✓ 이미[^—]*/) || [''])[0], m2: (after.msg.match(/이 건은[^—]*/) || [''])[0] })); }
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '/chat-multi.png' });
     rec('오류 없음', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
     await ctx.close();

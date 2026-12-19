@@ -157,7 +157,7 @@ end $f$;
 revoke execute on function public.notice_ack(bigint) from public, anon;
 grant execute on function public.notice_ack(bigint) to authenticated;
 
--- 화면 목록: 걸려 있는 공지(기간이 지난 것 · 내린 것 빼고, p_all = true면 내린 것 · 지난 것도 최근 200개) + 내가 확인했는지 + (볼 수 있는 사람에게) 읽음 n / 전체 m
+-- 화면 목록 {me, items}: 걸려 있는 공지(기간이 지난 것 · 내린 것 빼고, p_all = true면 내린 것 · 지난 것도 최근 200개) + 내가 확인했는지 + (볼 수 있는 사람에게) 읽음 n / 전체 m
 --   읽음 수를 보는 사람 = 쓴 본인 · 그 받는 곳 부서장(전체 공지는 아무 부서장) · OWNER. 그 밖은 n · m 없음
 create or replace function public.notice_list(p_all boolean default false)
 returns jsonb language plpgsql stable security definer set search_path = '' as $f$
@@ -179,7 +179,10 @@ begin
      where n.branch_id = br
        and (p_all or (n.off_at is null and (n.to_d is null or n.to_d >= d)))
      order by n.at desc limit 200) s;
-  return r;
+  -- 화면이 쓰는 "나"(서버 판정 그대로 — 관리 부서 코드 포함): 받는 곳 기본값 · 띠 거르기 · 쓰기 단추
+  return jsonb_build_object('me', jsonb_build_object('code', me ->> 'code', 'personal', me ->> 'kind' = 'personal',
+           'lead', coalesce((me ->> 'lead')::boolean, false), 'owner', coalesce((me ->> 'owner')::boolean, false), 'head', coalesce((me ->> 'head')::boolean, false)),
+         'items', r);
 end $f$;
 revoke execute on function public.notice_list(boolean) from public, anon;
 grant execute on function public.notice_list(boolean) to authenticated;

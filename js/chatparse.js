@@ -17,8 +17,9 @@
   const DICT = {
     items: {   // 품목 id → 다른 말(정규식 조각, 소문자 비교)
       water: ["생수", "물(?!건)", "water", "bottled water", "mineral water"],
-      big: ["바스 ?타월", "바스 ?수건", "큰 ?수건", "대 ?수건", "bath ?towels?", "large towels?", "big towels?"],
-      small: ["페이스 ?타월", "페이스 ?수건", "작은 ?수건", "소 ?수건", "핸드 ?타월", "face ?towels?", "hand ?towels?", "small towels?"],
+      // 현장 줄임(단톡 대조 2026-12-19): "큰2 · 큰수 2 · 작수 · 작 3 · 페이스2장 · 바스 2장 · big 2 · 2large · 4small" — 숫자가 붙은 "큰 · 작 · 바스 · 페이스 · big · large · small"만(혼자 쓴 "big!"은 대화)
+      big: ["바스 ?타월", "바스 ?수건", "큰 ?수건", "대 ?수건", "bath ?towels?", "large towels?", "big towels?", "큰 ?수(?![가-힣])", "큰(?= ?[0-9])", "바스(?= ?[0-9])", "(?<![a-z])big(?= ?[0-9])", "(?<=[0-9] ?)big(?![a-z])", "(?<![a-z])large(?= ?[0-9])", "(?<=[0-9] ?)large(?![a-z])"],
+      small: ["페이스 ?타월", "페이스 ?수건", "작은 ?수건", "소 ?수건", "핸드 ?타월", "face ?towels?", "hand ?towels?", "small towels?", "작 ?수(?![가-힣])", "작(?= ?[0-9])", "페이스(?= ?[0-9])", "(?<![a-z])small(?= ?[0-9])", "(?<=[0-9] ?)small(?![a-z])"],
       roll: ["롤 ?휴지", "두루마리", "화장지", "휴지(?!통)", "toilet ?paper", "toilet ?roll"],
       tissue: ["각 ?티슈", "티슈", "tissues?"],
       pillow: ["베개", "pillows?"],
@@ -39,7 +40,7 @@
     lost: ["두고 ?감", "두고 ?가", "놓고 ?감", "놓고 ?가", "분실", "습득", "잃어버", "lost", "left behind", "forgot", "found (a |an |the )?"],
     lostThings: ["지갑", "여권", "충전기", "휴대폰", "핸드폰", "안경", "시계", "반지", "목걸이", "귀걸이", "카드", "wallet", "passport", "charger", "phone", "glasses", "watch", "ring"],
     hand: ["다음 ?근무", "인수인계", "야간에", "주간에", "내일 ?아침", "handover", "next shift"],
-    negate: ["아님", "아니에요", "아닙니다", "고쳤", "해결", "됐어요", "되었습니다", "됐습니다", "취소", "드렸어요", "드렸습니다", "완료했", "전달했", "갖다 ?드렸", "넣어 ?드렸", "켜 ?드렸",
+    negate: ["아님", "아니에요", "아닙니다", "고쳤", "해결", "됐어요", "되었습니다", "됐습니다", "취소", "안 ?주셔도", "진행 ?안 ?(주|하)셔도", "드렸어요", "드렸습니다", "완료했", "전달했", "갖다 ?드렸", "넣어 ?드렸", "켜 ?드렸",
              "fixed", "solved", "resolved", "cancel", "never ?mind", "delivered", "done"],
     how: { hangbell: ["문고리.{0,3}(벨|노크)", "hang.{0,6}(ring|bell|knock)"], hang: ["문고리", "door ?handle", "hang"], hand: ["직접", "벨 ?누르", "벨링", "hand (it )?to", "in person"],
            enter: ["부재", "외출", "안 ?계시", "guest (is )?out"], front: ["프론트로", "프론트에 ?(두|맡)", "to (the )?front"] },
@@ -56,6 +57,9 @@
              trash: ["쓰레기"], towel: ["수건 ?교체", "수건 ?바꿔"], bed: ["침구", "시트 ?교체", "이불 ?교체"],
              towelOnly: ["수건만", "타월만", "towels? only"], none: ["청소 ?(x|엑스|안 ?함|안 ?해|안 ?해도|필요 ?없|no)", "노 ?청소", "no clean(ing)?", "do not disturb", "dnd"],
              notToday: ["내일", "모레", "tomorrow"] },
+    // 글에 쓴 동(단톡 대조 2026-12-19: 신관 글의 약 1/3이 근무 동으로 잘못 감) — 호수 바로 앞 "신 1405 · new 914 · main 307"과 "신관 · 본관" 낱말
+    bld: { annex: ["신관", "(?<![가-힣])신(?= ?-? ?[0-9]{3,4}(?![0-9]))", "(?<![a-z])new(?: ?building)?(?= ?-? ?[0-9]{3,4}(?![0-9]))", "new building", "(?<![a-z])annex(?![a-z])"],
+           main: ["본관", "(?<![가-힣])본(?= ?-? ?[0-9]{3,4}(?![0-9]))", "(?<![a-z])main(?: ?building)?(?= ?-? ?[0-9]{3,4}(?![0-9]))", "main building"] },
     // 호수 뒤에 오면 호수가 아닌 단위(시각 · 수량 · 가격 · 층 등)
     notRoomAfter: "(?:시|분|개|병|원|명|박|장|층|일|월|년|%|번째|회|만|천|롤(?!\\s*휴지)|세트|pcs|ml|kg|g\\b)"
   };
@@ -74,6 +78,17 @@
     while ((m = re.exec(text))) { if (!nums.includes(m[1])) nums.push(m[1]); }
     const ids = roomIds || [];
     return nums.map(n => ({ no: n, ids: ids.filter(id => String(id).split("-").slice(1).join("-") === n) })).filter(x => x.ids.length || !ids.length);
+  }
+  // 글에 쓴 동: 호수(no) 바로 앞에서 가장 가까운 동 낱말 → 없으면 글 전체에 한 동만 나오면 그 동 → 없으면 ""
+  function textBld(t, no) {
+    const hits = [];
+    Object.keys(DICT.bld).forEach(b => DICT.bld[b].forEach(p => { const re = new RegExp(p, "gi"); let m; while ((m = re.exec(t))) { hits.push([m.index, b]); if (!m[0].length) re.lastIndex++; } }));
+    if (!hits.length) return "";
+    const at = no ? t.search(new RegExp("(?<![0-9])" + no + "(?![0-9])")) : -1;
+    const before = at >= 0 ? hits.filter(h => h[0] < at).sort((a, b) => b[0] - a[0]) : [];
+    if (before.length) return before[0][1];
+    const kinds = [...new Set(hits.map(h => h[1]))];
+    return kinds.length === 1 ? kinds[0] : "";
   }
   function qtyNear(t, pat) {
     // "생수 3병" · "생수 세 병" · "3병 생수" · "water x3" · "3 water"
@@ -112,9 +127,10 @@
     if (rs.length) {
       room = rs[0].no;
       const ids = rs[0].ids;
-      // 두 동에 같은 호수: 쓴 사람 근무 동(ctx.bld) → 소속 동(ctx.home) → 못 정하면 need "bld"(결과 줄 [본관 | 신관] 1번, Ops 10기 2026-12-18)
+      // 두 동에 같은 호수: 글에 쓴 동(신관 · 본관 · 신 1405 · new 914 — 단톡 대조 2026-12-19, 여러 건 글은 ctx.txtBld) → 쓴 사람 근무 동(ctx.bld) → 소속 동(ctx.home) → 못 정하면 need "bld"(결과 줄 [본관 | 신관] 1번, Ops 10기 2026-12-18)
       const pick = b => b && ids.find(id => String(id).split("-")[0] === b);
-      rid = ids.length === 1 ? ids[0] : (pick(ctx.bld) || pick(ctx.home) || "");
+      const said = textBld(t, room) || ctx.txtBld || "";
+      rid = pick(said) || (ids.length === 1 ? ids[0] : (pick(ctx.bld) || pick(ctx.home) || ""));
     }
     const nb = room && !rid ? { need: "bld" } : {};
     // 품목(사전 + 부르는 쪽이 준 품목 이름)
@@ -189,6 +205,8 @@
     const t0 = String(text || "");
     const all = findRooms(lower(t0), ctx.rooms);
     if (all.length < 2) return parse(t0, ctx);
+    // 글 전체에 한 동만 쓰였으면("신관 1203, 1204 생수") 동 낱말이 없는 조각에도 그 동(조각에 동 낱말이 있으면 그것이 먼저)
+    const tb = textBld(lower(t0), ""); if (tb) ctx = Object.assign({}, ctx, { txtBld: tb });
     const segs = t0.split(SPLIT).map(x => x.trim()).filter(Boolean);
     const groups = []; let shared = false, sharedUrg = false; const pend = [];
     const reqWords = x => { const t = lower(x); return any(t, DICT.defect) || any(t, DICT.lost) || any(t, DICT.clean.stay) || any(t, DICT.clean.full) || any(t, DICT.clean.towelOnly)
@@ -225,6 +243,6 @@
     return out;
   }
   const NAME = { clean: "청소 요청", deliv: "키핑 불출", defect: "시설 하자", lost: "분실물", hand: "인수인계", chat: "대화", multi: "여러 건", none: "" };
-  OPS.ChatParse = { parse, parseMany, findRooms, cleanTime, DICT, NAME };
+  OPS.ChatParse = { parse, parseMany, findRooms, cleanTime, textBld, DICT, NAME };
   if (typeof module !== "undefined" && module.exports) module.exports = OPS.ChatParse;
 })(typeof window !== "undefined" ? window : globalThis);

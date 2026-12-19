@@ -60,6 +60,10 @@
 .fs .fs2.plain{border-color:var(--line);color:var(--ink)}
 .fs .fs2.hkdirty{border-color:var(--warn-line);color:var(--warn)}
 .fs .fs2.hkdirty.on{background:var(--warn);color:var(--on-warn)}
+/* 2026-12-19 [더티룸] 켠 상태가 누른 뒤 안 보이던 것 고침(Ops 10기, 시안 #623 결함 1): 휴대폰은 누른 뒤 :hover가 남아
+   v3 공통 단추 .btn:not(.main):hover(바탕 --soft)가 켠 바탕을 덮어 흰 글자 on 연회색(대비 약 1.2)이 됐다. 켠 상태는 올려도 · 눌러도 같은 진한 바탕 */
+.btn.hkdirty.on,.btn.hkdirty.on:hover:not(:disabled),.fs .fs2.hkdirty.on:hover:not(:disabled){background:var(--warn);border-color:var(--warn);color:var(--on-warn)}
+.btn.hkdirty:not(.on):hover:not(:disabled){color:var(--warn)}
 .fs .fshb{border:1px solid var(--line)}
 .fs .fsnews{background:var(--warn-bg);border:1px solid var(--line);box-shadow:inset 4px 0 0 var(--warn-line);color:var(--ink)}
 .fs .fsasgc{background:var(--asgnew-bg);border:1px solid var(--line);box-shadow:inset 4px 0 0 var(--asgnew-line);color:var(--ink)}

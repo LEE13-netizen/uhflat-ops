@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>룸메이드 화면 v3 시안(가짜 자료)</title>
+<!-- 2026-12-19 룸메이드 단순 화면 v3 시안 — 1단계 시안만(Ops 10기 지시). 실제 화면 코드(js/app.js · web/*.css)는 바꾸지 않는다.
+     값은 실제 토큰(web/tokens.css)과 선 아이콘(web/icons.js)을 그대로 쓴다. 이름 · 호수 · 항목은 모두 지어낸 값.
+     주소: mock.html?s=02&t=day|night&l=ko|en&p=1(제안 넣은 판)  — 그림은 shoot.js가 찍는다 -->
+<link rel="stylesheet" href="../../../web/tokens.css">
+<script src="../../../web/icons.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--bg);color:var(--ink);font-family:var(--font-ui);-webkit-font-smoothing:antialiased}
+body{background-image:var(--bg-grid,none);min-height:100vh}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.eis{width:20px;height:20px;flex:none}
+.num{font-family:var(--font-num);font-variant-numeric:tabular-nums}
+.app{width:390px;min-height:844px;position:relative;padding-bottom:110px}
+/* 머리줄: 반투명 유리 · 이름 두 줄(잘리지 않게) */
+.hd{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;padding:10px 16px;background:var(--head-glass);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);border-bottom:1px solid var(--hair)}
+.who{flex:1;min-width:0}
+.who b{display:block;font-size:18px;font-weight:650;letter-spacing:-.01em;white-space:nowrap}
+.who span{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin-top:1px}
+.live{width:7px;height:7px;border-radius:50%;background:var(--live);box-shadow:0 0 6px var(--live)}
+.off{width:7px;height:7px;border-radius:50%;background:var(--muted)}
+.ib{width:44px;height:44px;border-radius:50%;background:var(--fill);display:grid;place-items:center;font-size:14px;font-weight:650}
+.pill{height:44px;padding:0 14px;border-radius:22px;background:var(--fill);display:flex;align-items:center;gap:6px;font-size:15px;font-weight:600}
+.pill .eis{width:18px;height:18px}
+main{padding:12px 16px 0;display:flex;flex-direction:column;gap:12px}
+/* 지금 할 일 */
+.now{background:var(--brand);color:var(--on-brand);border-radius:var(--r-card);padding:14px 16px}
+.now b{font-size:17px;font-weight:700}.now b i{font-style:normal;opacity:.75;margin-right:6px;font-weight:600}
+.now span{display:block;font-size:13px;opacity:.72;margin-top:3px}
+.main{height:56px;border-radius:14px;background:var(--brand);color:var(--on-brand);font-size:18px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;width:100%}
+.main small{font-size:14px;font-weight:600;opacity:.75}
+.sec{height:56px;border-radius:14px;background:var(--card);border:1px solid var(--line);font-size:17px;font-weight:650;display:flex;align-items:center;justify-content:center;gap:8px;width:100%}
+/* 숫자 요약 */
+.sum{display:flex;align-items:flex-end;gap:22px;padding:4px 4px 0}
+.sum div{display:flex;flex-direction:column}
+.sum label{font-size:12px;color:var(--muted);font-weight:600;letter-spacing:.02em}
+.sum .num{font-size:40px;font-weight:250;line-height:1.05;letter-spacing:-.03em}
+.dim{opacity:.45}
+.bar{height:4px;border-radius:2px;background:var(--fill);overflow:hidden;margin:2px 4px 0}
+.bar i{display:block;height:100%;background:var(--ok-line);border-radius:2px}
+/* 카드 */
+.card{background:var(--card);border:1px solid var(--hair);border-radius:var(--r-card);box-shadow:var(--shadow-1)}
+.news{display:flex;align-items:center;gap:12px;padding:12px 12px 12px 16px}
+.news p{flex:1;font-size:15px}.news p b{font-weight:700}
+.dot{width:8px;height:8px;border-radius:50%;flex:none;display:inline-block}
+.d-warn{background:var(--warn-line)}.d-hot{background:var(--hot-line)}.d-ok{background:var(--ok-line)}.d-asg{background:var(--asgnew-line)}.d-out{background:var(--st-out,var(--hot-line))}.d-mut{background:var(--muted)}
+.ok{height:44px;min-width:64px;padding:0 16px;border-radius:22px;background:var(--brand);color:var(--on-brand);font-weight:700;font-size:15px}
+.room{padding:14px 14px 14px 16px;display:grid;grid-template-columns:1fr 128px;gap:10px;align-items:center}
+.room.new{background:color-mix(in srgb,var(--warn-bg) 55%,var(--card))}
+.room.asg{background:color-mix(in srgb,var(--asgnew-bg) 60%,var(--card))}
+.room.view{background:var(--card)}
+.rn{display:flex;align-items:center;gap:8px}
+.rn .num{font-size:32px;font-weight:600;letter-spacing:-.02em;line-height:1}
+.lk{height:44px;display:flex;align-items:center;gap:2px;font-size:13px;color:var(--muted);font-weight:600;padding:0 4px}
+.lk svg{width:14px;height:14px}
+.tags{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:2px}
+.kd{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 9px;border-radius:var(--r-tag);font-size:13px;font-weight:650;color:#000}
+.kd .eis{width:15px;height:15px}
+.kd.out{background:#CFE2F3}.kd.lite{background:#F7CAAC}
+.st{display:inline-flex;align-items:center;gap:5px;font-size:14px;font-weight:650}
+.st.hot{color:var(--hot)}.st.mut{color:var(--muted);font-weight:600}.st.warn{color:var(--warn)}
+.time{font-size:15px;font-weight:650;display:flex;align-items:center;gap:5px;margin-top:6px}.time .eis{width:16px;height:16px;color:var(--muted)}
+.hint{font-size:12.5px;color:var(--muted);margin-top:6px;line-height:1.45}
+.asgt{grid-column:1/-1;display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:650;color:var(--ink)}
+.go{height:56px;border-radius:14px;background:var(--brand);color:var(--on-brand);font-size:18px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px}
+.go.ok2{background:var(--ok);color:var(--on-ok);font-size:16px}
+.go.ghost{background:var(--card);color:var(--ink);border:1px solid var(--line);font-size:16px}
+.acts{display:flex;flex-direction:column;gap:8px}
+.allbar{display:flex;align-items:center;gap:10px;padding:8px 8px 8px 16px}
+.allbar p{flex:1;font-size:14px}.allbar p b{font-weight:700}.allbar p span{color:var(--muted)}
+.back{height:44px;padding:0 14px;border-radius:22px;background:var(--fill);font-weight:650;font-size:15px;display:flex;align-items:center;gap:4px}
+.more{display:flex;align-items:center;gap:10px;padding:8px 8px 8px 16px}
+.more p{flex:1;font-size:14px;color:var(--muted)}
+.fold{display:flex;align-items:center;gap:14px;padding:0 16px;height:52px;font-size:14px;color:var(--muted)}
+.fold b{color:var(--ink);font-size:17px}.fold .sp{flex:1}
+.toast{position:absolute;left:16px;right:16px;bottom:104px;background:var(--brand);color:var(--on-brand);border-radius:16px;padding:12px 12px 12px 16px;display:flex;align-items:center;gap:10px;box-shadow:var(--shadow-float);font-size:14px;z-index:6}
+.toast p{flex:1}.toast button{height:44px;padding:0 14px;border-radius:22px;background:var(--on-brand);color:var(--brand);font-weight:650}
+/* 아래 줄: 유리 · 같은 폭 · 아이콘 위 글자 아래(한 줄) */
+.tb{position:fixed;left:0;width:390px;bottom:0;z-index:7;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:10px 16px 24px;background:var(--head-glass);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);border-top:1px solid var(--hair)}
+.tb button{height:60px;border-radius:14px;background:var(--fill);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:14px;font-weight:650;white-space:nowrap}
+.tb button .eis{width:22px;height:22px}
+.tb .rep{color:var(--hot);background:color-mix(in srgb,var(--hot-bg) 80%,transparent)}
+/* 아래에서 올라오는 창(시트) */
+.scrim{position:fixed;inset:0;width:390px;background:var(--scrim);z-index:8}
+.sheet{position:fixed;left:0;width:390px;bottom:0;top:56px;z-index:9;background:var(--bg);border-radius:var(--r-sheet) var(--r-sheet) 0 0;box-shadow:var(--shadow-float);display:flex;flex-direction:column;overflow:hidden}
+.sheet.short{top:auto}
+.grab{width:36px;height:5px;border-radius:3px;background:var(--line);margin:8px auto 0}
+.sh{display:flex;align-items:center;gap:10px;padding:8px 12px 10px 20px}
+.sh h3{flex:1;font-size:20px;font-weight:700;display:flex;align-items:baseline;gap:8px}
+.sh h3 small{font-size:15px;color:var(--muted);font-weight:600}
+.x{width:44px;height:44px;border-radius:50%;background:var(--fill);display:grid;place-items:center;font-size:20px}
+.steps{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:0 16px 10px;padding:4px;background:var(--fill);border-radius:12px}
+.steps div{height:44px;border-radius:9px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:13.5px;font-weight:650;color:var(--muted)}
+.steps div.on{background:var(--card);color:var(--ink);box-shadow:var(--shadow-1)}
+.steps div.done{color:var(--ok)}
+.sb{flex:1;overflow:hidden;padding:0 16px;display:flex;flex-direction:column;gap:12px}
+.grp{background:var(--card);border:1px solid var(--hair);border-radius:var(--r-card);overflow:hidden}
+.gh{display:flex;align-items:center;gap:8px;padding:0 16px;height:48px;font-size:15px;font-weight:700}
+.gh .c{margin-left:auto;font-size:15px;color:var(--muted);font-weight:600}.gh .c.okc{color:var(--ok)}
+.chev{width:16px;height:16px;flex:none;color:var(--muted)}
+.gl{font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.03em;padding:2px 4px 0}
+.row{display:flex;align-items:center;gap:10px;padding:8px 10px 8px 16px;border-top:1px solid var(--hair);min-height:60px}
+.row p{flex:1;font-size:15px}
+.row.bad{background:color-mix(in srgb,var(--hot-bg) 70%,var(--card))}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:3px;padding:3px;background:var(--fill);border-radius:12px;width:132px;flex:none}
+.seg button{height:44px;border-radius:9px;font-weight:700;font-size:16px}
+.seg button.on{background:var(--brand);color:var(--on-brand)}
+.seg button.x-on{background:var(--hot-line);color:light-dark(#FFFFFF,#141414)}
+.sub{padding:0 16px 12px;display:flex;flex-direction:column;gap:8px;background:color-mix(in srgb,var(--hot-bg) 70%,var(--card))}
+.in{height:48px;border-radius:var(--r-ctl);background:var(--card);border:1px solid var(--line);padding:0 14px;font-size:15px;color:var(--muted);display:flex;align-items:center}
+.in.sel{justify-content:space-between;color:var(--ink);white-space:nowrap}
+.photo{height:48px;border-radius:var(--r-ctl);border:1px dashed var(--line);display:flex;align-items:center;gap:8px;padding:0 14px;font-size:14px;font-weight:650;width:fit-content}
+.note{font-size:12.5px;color:var(--muted);line-height:1.45}.note b{color:var(--ink)}
+.small{height:44px;border-radius:var(--r-ctl);padding:0 18px;background:var(--brand);color:var(--on-brand);font-weight:700;width:fit-content}
+.fmk{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--hot);font-weight:650;padding:0 16px 10px;background:color-mix(in srgb,var(--hot-bg) 70%,var(--card))}
+.fmk .eis{width:16px;height:16px}
+/* 린넨 세기: 붙은 숫자 단추 */
+.ln{padding:10px 12px 12px 16px;border-top:1px solid var(--hair)}
+.ln:first-of-type{border-top:0}
+.lnh{display:flex;align-items:baseline;gap:8px;font-size:15px;font-weight:650;margin-bottom:8px}
+.lnh small{margin-left:auto;font-size:12px;color:var(--muted);font-weight:600}
+.keys{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;padding:3px;background:var(--fill);border-radius:12px}
+.keys button{height:44px;border-radius:9px;font-family:var(--font-num);font-variant-numeric:tabular-nums;font-weight:650;font-size:17px}
+.keys button.on{background:var(--brand);color:var(--on-brand)}
+.keys button.need{}
+.na{display:flex;align-items:center;gap:8px;padding:0 16px;height:48px;border-top:1px solid var(--hair);font-size:14px;color:var(--muted)}
+.same{display:flex;align-items:center;gap:10px;padding:12px 12px 12px 16px;border-top:1px solid var(--hair)}
+.same p{flex:1;font-size:14px;line-height:1.45}.same p b{font-weight:700}
+.same button{height:44px;padding:0 14px;border-radius:22px;background:var(--fill);font-weight:650;font-size:14px;white-space:nowrap}
+.tgl{display:flex;align-items:center;gap:12px;padding:10px 12px 10px 16px}
+.tgl p{flex:1;font-size:13px;color:var(--muted);line-height:1.4}
+.dirty{height:44px;padding:0 16px;border-radius:22px;border:1.5px solid var(--warn-line);color:var(--warn);font-weight:700;font-size:15px;white-space:nowrap}
+.dirty.on{background:var(--warn);border-color:var(--warn);color:var(--on-warn)}
+.dock{padding:10px 16px 24px;border-top:1px solid var(--hair);background:var(--head-glass);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px)}
+.dock p{font-size:13px;color:var(--muted);margin-bottom:8px;display:flex;gap:6px;align-items:center}
+.dock .main[disabled]{background:var(--fill);color:var(--muted)}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tile{height:92px;border-radius:var(--r-card);background:var(--card);border:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:650;box-shadow:var(--shadow-1)}
+.tile .eis{width:28px;height:28px}
+.fl label{display:block;font-size:12px;font-weight:700;color:var(--muted);margin:0 4px 6px;letter-spacing:.02em}
+.wait{padding:14px;display:flex;flex-direction:column;gap:6px}
+.badge{position:absolute;top:6px;right:8px;z-index:20;font-size:11px;font-weight:700;color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:2px 6px}
+.prop{outline:2px dashed #7B61FF;outline-offset:3px;position:relative}
+.prop::after{content:attr(data-p);position:absolute;top:-10px;right:8px;background:#7B61FF;color:#fff;font-size:11px;font-weight:700;padding:1px 6px;border-radius:5px}
+</style>
+</head>
+<body>
+<div class="app" id="app"></div>
+<script>
+(function(){
+const q = new URLSearchParams(location.search), S = q.get('s') || '02', TH = q.get('t') || 'day', EN = q.get('l') === 'en', PR = q.get('p') === '1';
+if (TH === 'night') document.documentElement.setAttribute('data-theme', 'dark');
+const I = n => (window.OPS && OPS.Icons ? OPS.Icons.svg(n) : '');
+const T = (ko, en) => EN ? en : ko;
+const chev = '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>';
+const chevD = '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
+const play = '<svg class="eis" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l12-7z"/></svg>';
+const check = '<svg class="eis" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+const head = (duty, opt) => `<div class="hd"><div class="who"><b>가메이드</b><span>${duty ? `<i class="live"></i>${T('본관 · 근무 중 10:00', 'Main · On shift 10:00')}` : `<i class="off"></i>${T('근무 시작 전', 'Before shift')}`}</span></div>
+  <button class="ib" aria-label="알림 소리">${I('bell')}</button><button class="ib">${EN ? '<span style="font-size:12px">한국어</span>' : 'EN'}</button>${duty ? `<button class="pill">${I('power')}${T('근무 끝', 'End shift')}</button>` : ''}</div>`;
+const tb = () => `<div class="tb"><button class="rep">${I('warn')}${T('문제 알리기', 'Problem')}</button><button>${I('trash')}${T('폐기 적기', 'Discard linen')}</button><button>${I('hand')}${T('도움', 'Help')}</button></div>`;
+const sum = (left, done, dim) => `<div class="${dim ? 'dim' : ''}"><div class="sum"><div><label>${T('남은 방', 'Left')}</label><span class="num">${left}</span></div><div><label>${T('끝난 방', 'Done')}</label><span class="num">${done}</span></div></div><div class="bar"><i style="width:${Math.round(done / Math.max(1, left + done) * 100)}%"></i></div></div>`;
+const news = ids => `<div class="card news"><span class="dot d-warn"></span><p>${T('새 내용', 'New')} <b class="num">${ids}</b></p><button class="ok">OK</button></div>`;
+const hintTxt = T('린넨: [▶ 시작]을 누르면 걷은 것 · 넣은 것을 셉니다', 'Linen: tap [▶ Start] to count taken out · put in');
+const room = (o) => `<div class="card room ${o.cls || ''}">
+  ${o.asg ? `<span class="asgt"><span class="dot d-asg"></span>${T('새로 배정됨', 'Newly assigned')} · <span class="num">10:00</span></span>` : ''}
+  <div><div class="rn">${o.dot ? `<span class="dot ${o.dot}"></span>` : ''}<span class="num">${o.no}</span><button class="lk">${T('기록', 'Log')}${chev}</button></div>
+  <div class="tags">${o.kind === 'stay' ? `<span class="kd lite">${I('bed')}${T('재실청소', 'Stay-over service')}</span>` : `<span class="kd out">${I('door')}${T('퇴실 청소', 'Check-out cleaning')}</span>`}${o.same ? `<span class="st hot"><span class="dot d-hot"></span>${T('당일 입실', 'Same-day check-in')}</span>` : ''}</div>
+  ${o.time ? `<div class="time">${I('alarm')}<span class="num">${o.time}</span></div>` : ''}
+  ${o.state ? `<div class="time" style="font-weight:600">${o.state}</div>` : ''}
+  ${o.hint === false || (PR && !o.forceHint) ? '' : `<p class="hint">${o.hint || hintTxt}</p>`}</div>
+  <div class="acts">${o.acts || `<button class="go">${play}${T('시작', 'Start')}</button>`}</div></div>`;
+const R1 = { no: '1001', same: true, cls: 'new', dot: 'd-warn' }, R6 = { no: '1006', same: true, cls: 'new', dot: 'd-warn' }, R2 = { no: '1002', kind: 'stay', time: '11:00~13:00', cls: 'new', dot: 'd-warn' };
+const SC = {};
+SC['01'] = () => head(false) + `<main><div class="now"><b><i>${T('지금 할 일 ▶', 'Next ▶')}</i>${T('근무 시작을 누르세요', 'Tap Start shift')}</b><span>${T('다음: 부서장이 방을 주면 「내 방」에 나옵니다', 'Next: rooms from your supervisor appear in “My rooms”')}</span></div>
+  <button class="main">${T('근무 시작', 'Start shift')} <small>${T('본관', 'Main')}</small></button>${news('1001 · 1002 · 1006')}${sum(3, 0, true)}${room(R1)}${room(R6)}${room(R2)}</main>` + tb();
+SC['02'] = () => head(true) + `<main>${news('1001 · 1002 · 1006')}${PR ? `<div class="now prop" data-p="제안 P2"><b><i>${T('지금 할 일 ▶', 'Next ▶')}</i>1001 ${T('퇴실 청소 시작', 'start check-out cleaning')}</b><span>${hintTxt}</span></div>` : ''}${sum(3, 0)}${PR ? room(R1).replace('class="card room', 'data-p="제안 P1 — 카드마다 린넨 안내 줄 없음" class="prop card room') : room(R1)}${room(R6)}${room(R2)}</main>` + tb();
+SC['03'] = () => head(true) + `<main><div class="card allbar"><p><b>${T('전체 방', 'All rooms')}</b> · ${T('본관 전체 방입니다', 'all Main rooms')} · <span>${T('보기만', 'view only')}</span></p><button class="back">← ${T('뒤로', 'Back')}</button></div>
+  ${room(Object.assign({}, R1, { cls: 'view', dot: '', hint: false, state: `<span class="st mut">${I('eye')}${T('보기만', 'View only')}</span>`, acts: ' ' }))}
+  ${room({ no: '1007', same: true, cls: 'view', hint: false, state: `<span class="st mut">${I('person')}${T('담당 없는 방', 'No one assigned')}</span>`, acts: `<button class="go" style="font-size:16px">${T('이 방 내가 할게요', 'I’ll take this room')}</button>` })}
+  ${room(Object.assign({}, R2, { cls: 'view', dot: '', hint: false, state: `<span class="st mut">${I('eye')}${T('보기만', 'View only')}</span>`, acts: ' ' }))}
+  ${room({ no: '202', same: true, cls: 'view', hint: false, state: `<span class="st mut">${I('person')}${T('담당 없는 방', 'No one assigned')}</span>`, acts: `<button class="go" style="font-size:16px">${T('이 방 내가 할게요', 'I’ll take this room')}</button>` })}</main>` + tb();
+SC['09'] = () => head(true) + `<main><div class="card news" style="background:color-mix(in srgb,var(--asgnew-bg) 60%,var(--card))"><span class="dot d-asg"></span><p>${T('새로 배정', 'Newly assigned')} <b class="num">1007</b></p><button class="ok">OK</button></div>${news('1002 · 1006 · 1007')}${sum(4, 0)}
+  ${room({ no: '1001', same: true, cls: 'view', dot: 'd-warn', hint: false, state: `<span class="st warn">${I('search')}${T('인스펙 대기 — 부서장 · 하우스맨 확인', 'Waiting for inspection')}</span>`, acts: `<button class="go ghost">+ ${T('린넨', 'Linen')}</button>` }).replace('</div>\n  <div class="acts">', `<div class="time" style="font-weight:600;color:var(--muted)">${I('wrench')}${T('수리 중', 'Repair in progress')}</div></div>\n  <div class="acts">`)}
+  ${room({ no: '1006', same: true })}${room({ no: '1007', same: true, asg: true, cls: 'asg', dot: 'd-asg' })}</main>` + tb();
+SC['14'] = () => head(true) + `<main>${room({ no: '1007', same: true, asg: true, cls: 'asg', dot: 'd-asg' })}
+  ${room({ no: '1002', kind: 'stay', time: '11:00~13:00', hint: T('린넨: 「청소 기록」에서 걷은 것 · 넣은 것을 셉니다', 'Linen: count in “Cleaning log”'), acts: `<button class="go ok2">${T('기록 이어 하기', 'Continue log')} ▶</button><button class="go ghost">+ ${T('린넨', 'Linen')}</button>` })}
+  <div class="card more"><p>${T('담당 없는 방 맡기', 'Take unassigned rooms')}</p><button class="back">${T('전체 방 보기', 'All rooms')}</button></div>
+  <div class="card fold"><span>${T('청소 X', 'No clean')}</span><b class="num">1</b><span>·</span><span>${T('끝난 방', 'Done')}</span><b class="num">0</b><span class="sp"></span>${chevD}</div></main>
+  <div class="toast"><p><b>${T('본관 1002호', 'Main 1002')}</b> ${T('청소 시작으로 바뀌었습니다', 'changed to cleaning started')}</p><button>${T('되돌리기', 'Undo')} 1</button></div>` + tb();
+// 청소 기록 창
+const sheet = (no, step, body, dock) => `<div class="scrim"></div><div class="sheet"><div class="grab"></div><div class="sh"><h3>${T('청소 기록', 'Cleaning log')}<small>${T('본관', 'Main')} <span class="num">${no}</span></small></h3><button class="x">✕</button></div>
+  <div class="steps"><div class="${step === 2 ? 'on' : step === 3 ? 'done' : ''}">${step === 3 ? check : '①'} ${T('인스펙', 'Inspection')} <span class="num">${step === 3 ? '33/33' : '0/33'}</span></div><div class="${step === 1 ? 'on' : 'done'}">${step === 1 ? '②' : check} ${T('수건 · 린넨', 'Towels · linen')}</div></div>
+  <p class="note" style="padding:0 20px 10px">${T('② 수건 · 린넨을 세고 [✓ 청소 완료] → ① 인스펙 체크 → [✓ 체크 끝 · 인스펙 대기]. 창을 닫아도 누른 것은 남습니다.', 'Count ② towels · linen → [✓ Cleaning done] → ① inspection → [✓ Check done]. Taps are kept if you close.')}</p>
+  <div class="sb">${body}</div><div class="dock">${dock}</div></div>`;
+const keys = (on, n) => `<div class="keys">${[0, 1, 2, 3, 4, 5, 6, '7+'].map(k => `<button class="${String(k) === String(on) ? 'on' : ''}">${k}</button>`).join('')}</div>`;
+const linenRows = (vals, base) => [['바스 타월', 'Bath towel'], ['페이스 타월', 'Face towel'], ['매트리스 커버 퀸(침대)', 'Mattress cover Q (bed)'], ['매트리스 커버 퀸(토퍼)', 'Mattress cover Q (topper)']].map((n, i) => `<div class="ln"><div class="lnh">${T(n[0], n[1])}<small>${T('기본', 'Std')} <span class="num">${base[i]}</span></small></div>${keys(vals[i])}</div>`).join('');
+const inspTail = `<div class="gl">① ${T('인스펙', 'Inspection')} <span class="num">0/33</span></div><div class="grp"><div class="gh">${T('가짜 기타', 'Fake other')}<span class="c num">0/6</span>${chev}</div></div>`;
+SC['04'] = () => head(true) + `<main>${room(R1)}</main>` + sheet('1001', 1, `${inspTail}<div class="gl">② ${T('걷은 것(세탁으로 나감)', 'Taken out (to laundry)')}</div><div class="grp">${linenRows(['', '', '', ''], [2, 2, 1, 1])}</div>`,
+  `<p>${T('걷은 수를 누르세요: 바스 타월 · 페이스 타월 · 매트리스 커버 …', 'Tap counts: bath towel · face towel · …')}</p><button class="main" disabled>${check}${T('청소 완료', 'Cleaning done')}</button>`);
+SC['05'] = () => head(true) + `<main>${room(R1)}</main>` + sheet('1001', 1, `<div class="grp">${linenRows([2, 2, 1, 1], [2, 2, 1, 1]).split('</div><div class="ln">').slice(2).join('</div><div class="ln">').replace(/^/, '<div class="ln">')}</div>
+  <div class="gl">${T('넣은 것', 'Put in')}</div><div class="grp"><div class="same" style="border:0"><p>${T('투입 = 회수와 같음', 'In = same as out')} <b class="num">${T('바스 2 · 페이스 2 · 퀸(침대) 1 · 퀸(토퍼) 1 · 싱글(침대) 1 · 싱글(토퍼) 1 · 베개 1 · 이불 1', 'bath 2 · face 2 · …')}</b></p><button>${T('다르게 넣었음', 'Different')}</button></div></div>
+  <p class="note" style="padding:0 4px">${T('찢어지거나 못 쓰는 린넨이 있으면', 'Torn or unusable linen?')} <b>${T('폐기 적기', 'Discard linen')}</b></p>
+  <div class="grp"><div class="tgl"><button class="dirty on">✓ ${T('더티룸', 'Dirty room')}</button><p>${T('아주 더러운 방(더티룸)일 때만 · 청소 정산에 배달 1이 더해집니다', 'Only for very dirty rooms · adds 1 delivery to cleaning settlement')}</p></div></div>`,
+  `<p><span class="dot d-ok"></span>${T('모두 기록했습니다.', 'All recorded.')}</p><button class="main">${check}${T('청소 완료', 'Cleaning done')}</button>`);
+const ir = (t, a, b, on, cls) => `<div class="row ${cls || ''}"><p>${t}</p><div class="seg"><button class="${on === 'a' ? 'on' : ''}">${a}</button><button class="${on === 'b' ? 'x-on' : ''}">${b}</button></div></div>`;
+SC['06'] = () => head(true) + `<main>${room(R1)}</main>` + sheet('1001', 2, `<div class="grp"><div class="gh">${T('가짜 현관', 'Fake entry')}<span class="c num">1/3</span>${chevD}</div>
+  ${ir(T('가짜 항목 01', 'Fake item 01'), 'O', 'X', 'a')}
+  ${ir(T('가짜 항목 02', 'Fake item 02'), T('없음', 'None'), T('발견', 'Found'), 'b', 'bad')}
+  <div class="sub"><div class="in">${T('물건(선택)', 'Item (optional)')}</div><div class="in sel"><span>${T('린넨실 분실물 카트', 'Linen room lost cart')}</span>${chevD}</div><button class="photo">${I('camera')}${T('사진 1장(선택)', 'Photo (optional)')}</button>
+  <p class="note">${T('손님 얼굴 · 문서 · 도어락 화면은 찍지 마세요. 사진은 1년 뒤 자동으로 지워집니다.', 'No guest faces, documents or door-lock screens. Photos are deleted after 1 year.')} <b>${T('신분증 · 카드 앞면은 찍지 마세요.', 'No ID or card fronts.')}</b></p><button class="small">${T('등록', 'Register')}</button></div>
+  ${ir(T('가짜 항목 03', 'Fake item 03'), 'O', 'X', '')}</div>
+  <div class="grp"><div class="gh">${T('가짜 화장실', 'Fake bathroom')}<span class="c num">1/7</span>${chevD}</div>
+  ${ir(T('가짜 항목 05', 'Fake item 05'), 'O', 'X', 'b', 'bad')}<div class="fmk">${I('wrench')}${T('시설 업무를 만들었습니다 · 되돌리기 가능', 'Engineering task created · can undo')}</div></div>
+  <div class="grp"><div class="gh">${T('가짜 조명', 'Fake lighting')}<span class="c num">0/2</span>${chev}</div></div>
+  <div class="grp"><div class="gh">${T('가짜 침실', 'Fake bedroom')}<span class="c num">0/3</span>${chev}</div></div>`,
+  `<p>${T('남은 항목 30개를 눌러 주세요', 'Tap the remaining 30 items')}</p><button class="main" disabled>${check}${T('체크 끝 · 인스펙 대기', 'Check done · wait for inspection')}</button>`);
+SC['08'] = () => head(true) + `<main>${room(R1)}</main>` + sheet('1001', 3, ['가짜 현관 3/3', '가짜 화장실 7/7', '가짜 조명 2/2', '가짜 침실 3/3', '가짜 부엌 3/3', '가짜 거실 3/3', '가짜 TV 3/3', '가짜 벽 3/3', '가짜 기타 6/6'].map(z => { const [a, c] = [z.replace(/ \d+\/\d+$/, ''), z.match(/\d+\/\d+$/)[0]]; return `<div class="grp"><div class="gh"><span class="dot d-ok"></span>${a}<span class="c okc num">${c}</span>${chev}</div></div>`; }).join('') + `<div class="grp"><div class="gh"><span class="dot d-ok"></span>② ${T('청소 끝 · 수건 · 린넨 기록함', 'Cleaning · linen recorded')}</div></div>`,
+  `<p><span class="dot d-hot"></span>${T('끝나지 않은 시설 업무 1건 — 입실 가능은 부서장이 확인합니다.', '1 open engineering task — supervisor confirms ready.')}</p><button class="main">${check}${T('체크 끝 · 인스펙 대기', 'Check done · wait for inspection')}</button>`);
+SC['10'] = () => head(true) + `<main>${room(R2)}</main>` + sheet('1002', 1, `${inspTail.replace('0/6', '0/6')}<p class="note" style="padding:0 4px">${T('실제로 센 수를 누릅니다. 회색 "기본"은 참고입니다.', 'Tap what you actually counted. Grey “Std” is a reference.')}</p><div class="gl">② ${T('걷은 것(세탁으로 나감)', 'Taken out (to laundry)')}</div><div class="grp">${linenRows(['', '', '', ''], [2, 2, 1, 1]).split('<div class="ln">').slice(0, 3).join('<div class="ln">')}<div class="na">${T('침구 6품목 — 해당 없음 · 0', 'Bedding 6 items — n/a · 0')}<span style="margin-left:auto">${chevD}</span></div></div>`,
+  `<p>${T('걷은 수를 누르세요: 바스 타월 · 페이스 타월', 'Tap counts: bath towel · face towel')}</p><button class="main" disabled>${check}${T('청소 완료', 'Cleaning done')}</button>`);
+const short = (title, icon, body) => `<div class="scrim"></div><div class="sheet short"><div class="grab"></div><div class="sh"><h3>${I(icon)}${title}</h3><button class="x">✕</button></div><div class="sb" style="padding-bottom:28px;overflow:visible">${body}</div></div>`;
+const pick = `<div class="fl"><label>${T('방 고르기', 'Room')}</label><div class="in sel"><span class="num" style="font-weight:700">1002</span>${chevD}</div></div>`;
+SC['11'] = () => head(true) + `<main>${room(R2)}</main>` + short(T('문제 알리기', 'Report a problem'), 'warn', `${pick}<button class="photo">${I('camera')}${T('사진 1장(선택)', 'Photo (optional)')}</button><p class="note">${T('손님 얼굴 · 문서 · 도어락 화면은 찍지 마세요. 사진은 1년 뒤 자동으로 지워집니다.', 'No guest faces, documents or door-lock screens. Photos are deleted after 1 year.')} <b>${T('분실물은 신분증 · 카드 앞면을 찍지 마세요.', 'For lost items, no ID or card fronts.')}</b></p>
+  <div class="tiles">${[['bulb', '전기·조명'], ['shower', '물·배관'], ['snow', '냉난방'], ['tv', 'TV·기기'], ['chair', '가구·파손'], ['bag', '분실물 발견']].map(([i, t]) => `<button class="tile">${I(i)}${t}</button>`).join('')}</div>
+  <div class="fl"><label>${T('메모(선택)', 'Note (optional)')}</label><div class="in"></div></div>`);
+SC['12'] = () => head(true) + `<main>${room(R2)}</main>` + short(T('도움', 'Help'), 'hand', `${pick}<div class="tiles">${[['hand', '도움 필요'], ['basket', '린넨 부족'], ['bottle', '비품 부족']].map(([i, t]) => `<button class="tile">${I(i)}${t}</button>`).join('')}</div><div class="fl"><label>${T('메모(선택)', 'Note (optional)')}</label><div class="in"></div></div>`);
+document.getElementById('app').innerHTML = (SC[S] || SC['02'])();
+})();
+</script>
+</body>
+</html>

@@ -10,12 +10,13 @@
     // [web] 2026-12-07 ERR-050: 영어 원문 대신 한국어 안내(원문은 err.raw · 콘솔). 문장은 js/store.js OPS.saveErr 한 곳에서 만든다
     const fail = (e, what) => OPS.saveErr({ message: String(e && e.message || e), code: e && e.code }, what);
     const RT = { CHANNEL_ERROR: "연결 오류", TIMED_OUT: "시간 초과" };
+    let maxAt = 0; const seenAt = t => { const v = Date.parse(t); if (v > maxAt) maxAt = v; };   // 받은 줄 중 가장 늦은 서버 시각(바뀐 줄만 받기의 시작점)
     async function fetchAll(c) {
       const out = []; const N = 1000;
       for (let from = 0; ; from += N) {
-        const { data, error } = await sb.from(T).select("id,data").eq("col", c).range(from, from + N - 1);
+        const { data, error } = await sb.from(T).select("id,data,updated_at").eq("col", c).range(from, from + N - 1);
         if (error) throw fail(error, "불러오기");
-        out.push(...data.map(row));
+        data.forEach(r => r.updated_at && seenAt(r.updated_at)); out.push(...data.map(row));
         if (data.length < N) break;
       }
       return out;
@@ -24,65 +25,127 @@
     async function fetchWhere(c, field, value) {
       const out = []; const N = 1000;
       for (let from = 0; ; from += N) {
-        const { data, error } = await sb.from(T).select("id,data").eq("col", c).eq("data->>" + field, value).range(from, from + N - 1);
+        const { data, error } = await sb.from(T).select("id,data,updated_at").eq("col", c).eq("data->>" + field, value).range(from, from + N - 1);
         if (error) throw fail(error, "불러오기");
-        out.push(...data.map(row));
+        data.forEach(r => r.updated_at && seenAt(r.updated_at)); out.push(...data.map(row));
         if (data.length < N) break;
       }
       return out;
     }
-    // 같은 모음을 여러 화면이 지켜보면 구독 하나를 나눠 쓴다
+    // 같은 모음을 여러 화면이 지켜보면 목록 하나(허브)를 나눠 쓴다
     const hubs = {};
-    // 연결 상태(상단 점 표시용): 모든 구독이 SUBSCRIBED면 ok, 하나라도 끊기면 down
-    const chState = {};
+    // [web] 한 값으로 걸러 보는 목록(예: 청소 기록의 날짜). 서버에서 그 값만 내려받아, 기록이 몇 달 쌓여도 첫 화면이 느려지지 않는다
+    const wheres = new Set;
+    // 연결 상태(상단 점 표시용): ok · connecting · down
     OPS.Conn = { state: "connecting" };
-    const connUpdate = (c, s) => {
-      chState[c] = s;
-      const v = Object.values(chState);
-      const next = v.some(x => x === "CHANNEL_ERROR" || x === "TIMED_OUT" || x === "CLOSED") ? "down" : v.every(x => x === "SUBSCRIBED") ? "ok" : "connecting";
-      if (next !== OPS.Conn.state) { OPS.Conn.state = next; try { dispatchEvent(new Event("ops-conn")); } catch (e) {} }
-    };
-    // 삭제 알림: Supabase는 DELETE 알림에 필터(col=eq.…)를 걸 수 없어 모음별 구독으로는 오지 않는다.
-    // 필터 없는 삭제 전용 구독 하나를 두고, 알림의 기본키(col, id)로 해당 모음에서 뺀다.
-    // (RLS가 켜진 표는 삭제 알림에 기본키만 담기는데, 이 표의 기본키가 col+id라 충분하다)
-    let delCh = null;
-    function watchDeletes() {
-      if (delCh) return;
-      delCh = sb.channel("ops:_del")
-        .on("postgres_changes", { event: "DELETE", schema: "public", table: T }, p => {
-          const o = p.old || {}; const h = hubs[o.col];
-          if (h && o.id != null && h.map.delete(o.id)) h.emit();
-        })
-        .subscribe(s => connUpdate("_del", s));
+    const setConn = next => { if (next !== OPS.Conn.state) { OPS.Conn.state = next; try { dispatchEvent(new Event("ops-conn")); } catch (e) {} } };
+    // [web] 2026-12-19 50명 동시 사용 점검 11-3(허브가 실시간 알림을 놓침) — 원인(시험 DB 프레임 기록으로 확인):
+    //   ① 서버는 구독 응답(SUBSCRIBED)을 먼저 주고, 실제 DB 변경 구독은 2~6초 뒤 system "Subscribed to PostgreSQL"로 알린다.
+    //      예전에는 SUBSCRIBED 때 목록을 받아, 그 사이에 생긴 기록은 다음 전체 받기(5분 넘게 가렸다 돌아올 때)까지 빠졌다.
+    //   ② 접속이 몰리면 서버가 system error "Too many database timeouts"를 보내고 그 구독은 아무것도 안 보낸다(상태는 joined 그대로).
+    //      예전에는 이 알림을 보지 않아 화면이 끝까지 멈춘 목록을 보였다.
+    //   ③ 모음마다 구독을 하나씩 열어 화면 하나가 DB 변경 구독 약 22개를 만들었다 → 6화면만 동시에 들어와도 ②가 났다.
+    //   고침: 구독 하나(ops_docs 전체, 서버가 읽을 수 있는 줄만 보냄 — RLS)를 열어 모음별로 나눠 주고,
+    //   system ok가 오면 다시 받기(①), system error · 끊김이면 잠시 뒤 새로 구독(②), 받는 도중 온 알림은 받기가 끝난 뒤 다시 얹는다.
+    //   안전망(화면이 보이는 동안): 1분마다(문제 있을 때 20초마다) "그 뒤 바뀐 줄"만 한 번에 받기(updated_at — 서버가 저장 때 채움),
+    //   10분마다 · 1분 넘게 가렸다 돌아올 때 · 망이 돌아올 때 전체 다시 받기(지운 줄까지 맞춤).
+    const RE = { delta: 60e3, deltaBad: 20e3, full: 600e3, hiddenMin: 60e3, slack: 120e3, deltaMax: 500, retry: [5e3, 10e3, 20e3, 40e3, 60e3] };
+    let ch = null, joined = false, pgOk = false, tries = 0, retryT = null, lastLoad = 0, lastDelta = 0, deltaBusy = false;
+    // 바뀐 줄만 받기: 서버 시각(updated_at) 기준. 마지막으로 본 시각보다 2분 앞부터(늦게 끝난 저장 · 기기 시계 차이 대비) 다시 본다
+    async function delta() {
+      if (deltaBusy) return; if (!maxAt) { loadAll(); return; }   // 아직 서버 시각을 하나도 못 봄(빈 모음뿐) → 전체 받기(기기 시계는 믿지 않음)
+      deltaBusy = true; lastDelta = Date.now();
+      try {
+        const { data, error } = await sb.from(T).select("col,id,data,updated_at").gte("updated_at", new Date(maxAt - RE.slack).toISOString()).order("updated_at", { ascending: true }).limit(RE.deltaMax);
+        if (error || !Array.isArray(data)) return;
+        if (data.length >= RE.deltaMax) { loadAll(); return; }   // 너무 많이 바뀜 → 전체 다시 받기
+        data.forEach(r => { seenAt(r.updated_at); const c = r.col; if (!hubs[c] && ![...wheres].some(w => w.c === c)) return; const cur = cached(c, r.id), v = row(r);
+          if (cur && JSON.stringify(cur) === JSON.stringify(v)) return;   // 이미 같은 것
+          onChange({ eventType: "UPDATE", new: r }); });
+      } catch (e) {} finally { deltaBusy = false; }
     }
-    // 화면을 5분 넘게 가려 두었다가(휴대폰 잠금·다른 탭) 돌아오면 놓친 변경을 다시 불러온다
+    const visible = () => { try { return !document.hidden; } catch (e) { return true; } };
+    // 받기 도중에 온 알림 · 내 저장은 받기가 끝난 뒤 다시 얹는다(받은 목록이 그보다 옛것일 수 있어서)
+    const put = (m, id, v) => { if (v == null) m.delete(id); else m.set(id, v); };
+    function loader(t, fetch) {
+      return () => { const g = t.gen = (t.gen || 0) + 1; t.buf = [];
+        return fetch().then(list => { if (g !== t.gen) return; const m = new Map(list.map(x => [x.id, x])); (t.buf || []).forEach(([id, v]) => put(m, id, v)); t.buf = null; t.map = m; t.ready = true; t.emit(); },
+          e => { if (g === t.gen) t.buf = null; throw e; }); };
+    }
+    const feed = (t, id, v) => { put(t.map, id, v); if (t.buf) t.buf.push([id, v]); };
+    function loadAll() {
+      lastLoad = lastDelta = Date.now();
+      Object.values(hubs).forEach(h => h.load());
+      wheres.forEach(w => w.load().catch(w.fallback));
+    }
+    function onChange(p) {
+      const n = p && p.new && p.new.id != null ? p.new : null, o = (p && p.old) || {};
+      const c = n ? n.col : o.col, id = n ? n.id : o.id;
+      if (c == null || id == null) return;
+      const v = p.eventType === "DELETE" || !n ? null : row(n);
+      const h = hubs[c]; if (h) { feed(h, id, v); h.emit(); }
+      wheres.forEach(w => { if (w.c !== c) return;
+        if (v && v[w.field] === w.value) { feed(w, id, v); w.emit(); } else if (w.map.has(id) || w.buf) { feed(w, id, null); w.emit(); } });
+    }
+    const tellErr = e => { Object.values(hubs).forEach(h => h.errs.forEach(f => f(e))); wheres.forEach(w => w.onErr && w.onErr(e)); };
+    function retryLater() {
+      if (retryT) return;
+      const d = RE.retry[Math.min(tries, RE.retry.length - 1)] * (0.75 + Math.random() * 0.5); tries++;   // 여러 화면이 한꺼번에 다시 붙지 않게 흩뜨림
+      retryT = setTimeout(() => { retryT = null; open(); }, d);
+    }
+    function open() {
+      if (ch) { const old = ch; ch = null; try { sb.removeChannel(old); } catch (e) {} }
+      joined = false; pgOk = false; setConn("connecting");
+      const me = sb.channel("ops:docs:" + Math.random().toString(36).slice(2, 8));
+      ch = me;
+      // system 알림(서버의 DB 변경 구독 결과). 가짜 클라이언트가 모든 알림을 여기로 보내도 무시되게 모양을 본다
+      me.on("system", {}, p => {
+        if (ch !== me || !p || p.eventType || !p.status) return;
+        if (p.extension && p.extension !== "postgres_changes") return;
+        if (p.status === "ok") { pgOk = true; tries = 0; setConn("ok"); loadAll(); }   // ① 이제부터 빠짐없이 온다 → 그 사이 것까지 다시 받기
+        else { pgOk = false; setConn("down"); try { console.warn("realtime system", p.status, p.message); } catch (e) {} retryLater(); }   // ②
+      });
+      me.on("postgres_changes", { event: "*", schema: "public", table: T }, p => { if (ch === me) onChange(p); });
+      me.subscribe(s => {
+        if (ch !== me) return;
+        if (s === "SUBSCRIBED") { joined = true; if (!pgOk) setConn("ok"); loadAll(); return; }   // 첫 화면을 빨리 보이려고 바로 한 번 받는다(① 때문에 system ok 때 또 받음)
+        if (s === "CHANNEL_ERROR" || s === "TIMED_OUT" || s === "CLOSED") {
+          joined = false; pgOk = false; setConn("down");
+          if (s !== "CLOSED") tellErr(new Error("실시간 연결이 끊겼습니다(" + (RT[s] || "연결 오류") + ")"));
+          retryLater();
+        }
+      });
+    }
+    const ensure = () => { if (!ch && !retryT) open(); };
+    function tick() {
+      if ((!ch && !retryT) || !visible()) return;
+      const now = Date.now();
+      if (now - lastLoad >= RE.full) loadAll();
+      else if (now - lastDelta >= (joined && pgOk ? RE.delta : RE.deltaBad)) return delta();
+    }
+    // 안전망: 실시간이 끊기거나 놓쳐도 일정 간격 · 화면이 다시 보일 때 다시 받는다
     let hiddenAt = 0;
     try {
       document.addEventListener("visibilitychange", () => {
         if (document.hidden) { hiddenAt = Date.now(); return; }
-        if (hiddenAt && Date.now() - hiddenAt > 5 * 60e3) { Object.values(hubs).forEach(h => h.load()); wheres.forEach(w => w.load().catch(() => {})); }
+        if (hiddenAt && Date.now() - hiddenAt > RE.hiddenMin) loadAll();
         hiddenAt = 0;
       });
+      addEventListener("online", () => { if (ch || retryT) loadAll(); });
+      const iv = setInterval(tick, 5e3);
+      if (iv && iv.unref) iv.unref();   // 시험(node)이 끝나지 않는 것을 막음
     } catch (e) {}
     function hub(c) {
       if (hubs[c]) return hubs[c];
-      watchDeletes();
       const h = hubs[c] = { map: new Map(), fns: new Set(), ready: false, errs: new Set() };
-      const emit = () => { const list = Array.from(h.map.values()); h.fns.forEach(fn => { try { fn(list); } catch (e) {} }); };
-      h.emit = emit;
-      const load = h.load = () => fetchAll(c).then(list => { h.map = new Map(list.map(x => [x.id, x])); h.ready = true; emit(); }).catch(e => h.errs.forEach(f => f(e)));
-      h.ch = sb.channel("ops:" + c)
-        .on("postgres_changes", { event: "*", schema: "public", table: T, filter: "col=eq." + c }, p => {
-          if (p.eventType === "DELETE") { const id = p.old && p.old.id; if (id) h.map.delete(id); }
-          else if (p.new) h.map.set(p.new.id, row(p.new));
-          emit();
-        })
-        .subscribe(s => { connUpdate(c, s); if (s === "SUBSCRIBED") load(); if (s === "CHANNEL_ERROR" || s === "TIMED_OUT") h.errs.forEach(f => f(new Error("실시간 연결이 끊겼습니다(" + (RT[s] || "연결 오류") + ")"))); });
+      h.emit = () => { const list = Array.from(h.map.values()); h.fns.forEach(fn => { try { fn(list); } catch (e) {} }); };
+      const ld = loader(h, () => fetchAll(c));
+      // 같은 오류를 정해진 간격마다 되풀이해 띄우지 않는다(다시 받기가 성공하면 다시 알릴 수 있음)
+      h.load = () => ld().then(() => { h.lastErr = ""; }, e => { const k = String(e && e.message || e); if (k === h.lastErr) return; h.lastErr = k; h.errs.forEach(f => f(e)); });
+      ensure(); if (joined) h.load();   // 구독이 이미 열려 있으면 바로 받기(아니면 SUBSCRIBED 때 받음)
       return h;
     }
     // 내 저장은 실시간 알림을 기다리지 않고 화면에 바로 반영
-    // [web] 한 값으로 걸러 보는 구독(예: 청소 기록의 날짜). 서버에서 그 값만 내려받아, 기록이 몇 달 쌓여도 첫 화면이 느려지지 않는다
-    const wheres = new Set;
     // [web] 2026-12-02 이 기기가 가진 그 문서의 최신 사본: 전체 구독(hubs)에 없으면 걸러 보는 구독(wheres)에서 찾는다.
     //       청소 기록(roomSvc)은 날짜로 걸러 보는 구독만 있어서, 예전에는 저장 직후 화면 사본이 "바꾼 칸만"으로 잘렸다(퇴실 완료·이력이 사라져 보임)
     const cached = (c, id) => {
@@ -94,13 +157,14 @@
     const addLog = (add, old) => { const have = new Set((old || []).slice(0, add.length + 5).map(x => JSON.stringify(x))); return add.filter(x => !have.has(JSON.stringify(x))).concat(old || []).slice(0, 20); };
     const local = (c, id, v) => {
       const h = hubs[c];
-      if (h) { if (v == null) h.map.delete(id); else h.map.set(id, Object.assign({ id }, v)); h.emit(); }
-      wheres.forEach(w => { if (w.c !== c) return; if (v != null && v[w.field] === w.value) { w.map.set(id, Object.assign({ id }, v)); w.emit(); } else if (w.map.delete(id)) w.emit(); });
+      if (h) { feed(h, id, v == null ? null : Object.assign({ id }, v)); h.emit(); }
+      wheres.forEach(w => { if (w.c !== c) return; if (v != null && v[w.field] === w.value) { feed(w, id, Object.assign({ id }, v)); w.emit(); } else if (w.map.has(id) || w.buf) { feed(w, id, null); w.emit(); } });
     };
     const lost = [];   // 응답을 못 받은 새 기록(들어갔는지 모름) — add 참고
     const sig = d => { try { return JSON.stringify(d, (k, v) => typeof v === "number" && v >= 1e12 ? 0 : v); } catch (e) { return ""; } };   // 시각(ms)은 다시 누를 때마다 달라지므로 빼고 비교
     const backend = {
       kind: "db",
+      _rt: { RE, tick, state: () => ({ joined, pgOk, tries, retrying: !!retryT, chan: ch && (ch.topic || ch.name) }) },   // 시험(tools/qa/hub-rt-test.js)용
       // [web] 2026-12-07 ERR-050 두 번 저장 막기: 새 기록을 보냈는데 응답을 못 받으면(연결 끊김) 서버에 들어갔는지 알 수 없다.
       //   같은 내용을 다시 보내기 전에 그 id가 서버에 있는지 한 번 읽어, 있으면 새로 만들지 않고 그 기록을 쓴다(10분 안 · 시각 칸은 빼고 비교).
       //   읽지 못하면(권한 · 연결) 예전처럼 새로 만든다.
@@ -156,23 +220,16 @@
       },
       watchWhere(c, field, value, fn, onErr) {
         if (!/^[a-zA-Z][a-zA-Z0-9]{0,30}$/.test(field) || typeof value !== "string") return this.watch(c, list => fn(list.filter(x => x[field] === value)), onErr);
-        const key = c + "|" + field + "=" + value;
-        const w = { c, field, value, map: new Map(), alive: true };
+        const w = { c, field, value, map: new Map(), alive: true, onErr };
         w.emit = () => { if (w.alive) { try { fn(Array.from(w.map.values())); } catch (e) {} } };
-        w.load = async () => { const out = await fetchWhere(c, field, value); w.map = new Map(out.map(x => [x.id, x])); w.emit(); };
-        w.ch = sb.channel("ops:" + key + ":" + Math.random().toString(36).slice(2, 8))
-          .on("postgres_changes", { event: "*", schema: "public", table: T, filter: "col=eq." + c }, p => {
-            if (p.eventType === "DELETE") { const id = p.old && p.old.id; if (id && w.map.delete(id)) w.emit(); return; }
-            if (!p.new) return;
-            const x = row(p.new);
-            if (x[field] === value) { w.map.set(x.id, x); w.emit(); } else if (w.map.delete(x.id)) w.emit();
-          })
-          .subscribe(s => { connUpdate(key, s); if (s === "SUBSCRIBED") w.load().catch(fallback); if ((s === "CHANNEL_ERROR" || s === "TIMED_OUT") && onErr) onErr(new Error("실시간 연결이 끊겼습니다(" + (RT[s] || "연결 오류") + ")")); });
+        w.load = loader(w, () => fetchWhere(c, field, value));
         wheres.add(w);
-        const stop = () => { w.alive = false; wheres.delete(w); delete chState[key]; try { sb.removeChannel(w.ch); } catch (e) {} };
-        // 서버에서 걸러 받기가 실패하면(예: 필터 미지원) 예전 방식(전체를 받아 화면에서 거르기)으로 바꿔 계속 보이게 한다
+        const stop = () => { w.alive = false; w.gen = (w.gen || 0) + 1; wheres.delete(w); };
+        // 서버에서 걸러 받기가 실패하면(예: 필터 미지원) 예전 방식(전체를 받아 화면에서 거르기)으로 바꿔 계속 보이게 한다.
+        // 망 끊김(kind net)은 걸러 받기 문제가 아니므로 바꾸지 않고 다음 다시 받기를 기다린다
         let off = null;
-        function fallback(e) { if (off) return; stop(); try { console.warn("watchWhere fallback", e && e.message); } catch (x) {} off = backend.watch(c, list => fn(list.filter(x => x[field] === value)), onErr); }
+        w.fallback = e => { if (off || !w.alive) return; if (e && e.kind === "net") { const k = String(e.message); if (onErr && k !== w.lastErr) onErr(e); w.lastErr = k; return; } stop(); try { console.warn("watchWhere fallback", e && e.message); } catch (x) {} off = backend.watch(c, list => fn(list.filter(x => x[field] === value)), onErr); };
+        ensure(); if (joined) w.load().catch(w.fallback);
         return () => { stop(); if (off) off(); };
       }
     };

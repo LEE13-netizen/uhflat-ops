@@ -121,7 +121,21 @@ eq(C.readJson({ stop_reason: "refusal", content: [] }).err, "refusal", "refusal"
 eq(C.readJson({ stop_reason: "max_tokens", content: [{ type: "text", text: "{" }] }).err, "cut", "max_tokens");
 eq(C.readJson({ stop_reason: "end_turn", content: [{ type: "thinking", thinking: "" }, { type: "text", text: "{oops" }] }).err, "json", "깨진 JSON");
 eq(C.readJson({ stop_reason: "end_turn", content: [{ type: "thinking", thinking: "" }, { type: "text", text: '{"a":1}' }] }).val, { a: 1 }, "thinking 블록 건너뛰고 글만");
-eq(C.usage({ usage: { input_tokens: 10, cache_read_input_tokens: 5, output_tokens: 7 } }), { tin: 15, tout: 7 }, "토큰 수");
+eq(C.usage({ usage: { input_tokens: 10, cache_read_input_tokens: 5, output_tokens: 7 } }), { tin: 15, tout: 7, cr: 5, cw: 0 }, "토큰 수(tin = 캐시 포함 입력 전체)");
+eq(C.usage({ usage: { input_tokens: 30, cache_creation_input_tokens: 3600, output_tokens: 90 } }), { tin: 3630, tout: 90, cr: 0, cw: 3600 }, "토큰 수: 캐시 쓰기");
+eq(C.usage({}), { tin: 0, tout: 0, cr: 0, cw: 0 }, "토큰 수: usage 없음");
+
+// ⑤-2 프롬프트 캐시(결정 361): 해석은 system 끝에 5분 캐시 표시, 글마다 바뀌는 것은 user 칸에만 → 다른 글이어도 system 글자가 같아야 캐시가 맞음
+{
+  const a = C.parseRequest("2468 생수 2병 가짜글A", DICT), b = C.parseRequest("3579 에어컨 안 돼요 가짜글B", DICT);
+  const sa = C.systemParam(a), sb = C.systemParam(b);
+  ok(Array.isArray(sa) && sa.length === 1 && sa[0].type === "text" && sa[0].text === a.system, "해석: system = 블록 하나(글 그대로)");
+  eq(sa[0].cache_control, { type: "ephemeral" }, "해석: 5분 캐시 표시");
+  ok(JSON.stringify(sa) === JSON.stringify(sb) && JSON.stringify(a.schema) === JSON.stringify(b.schema), "다른 글이어도 system · 스키마 글자가 같음(캐시 앞부분 고정)");
+  ok(!a.system.includes("가짜글A") && !b.system.includes("가짜글B") && a.user.includes("가짜글A"), "글 내용은 system에 들어가지 않음");
+  eq(typeof C.systemParam(C.translateRequest("hi there", "ko")), "string", "번역: 캐시 안 함(글 그대로)");
+  eq(typeof C.systemParam(C.dayRequest([{ id: "1", at: 0, dept: "FO", text: "1713 생수 2병" }], "2026-12-19")), "string", "하루 끝: 캐시 안 함");
+}
 
 // ⑥ 요청 검사
 ok(C.checkBody({ act: "parse", branch: "SEOCHO", msgId: "a1", text: "1713 생수" }).act === "parse", "parse 요청");
@@ -177,5 +191,21 @@ ok(/청소 종류 사전: 정비, 전체 정비/.test(ps.system) && /clean\(청�
 const mig = fs.readFileSync(path.join(ROOT, "supabase/migrations/0082_work_chat_clean.sql"), "utf8");
 ok(C.CLEAN_KINDS.every(k => mig.includes("'" + k + "'")) && /'clean'/.test(mig), "청소 종류 5종 = DB 규칙 0082 목록");
 
+// ⑩ 한 글 여러 요청(결정 350 = 가, 0088): more → kind multi · 방마다 하나 · 인사 · 같은 방 다시는 빠짐 · more 없으면 지금 모양
+{
+  const rq = C.parseRequest("1713 생수 2병, 1405 에어컨 안 돼요", DICT);
+  ok(rq.schema.required.includes("more") && rq.schema.properties.more.items.properties.kind.enum.includes("defect") && /more 배열/.test(rq.system), "스키마 more · 규칙 7(여러 요청)");
+  const t = "1713 생수 2병, 1405 에어컨 안 돼요, 1713 수건 2장 급해요";
+  const m = P(ai({ kind: "deliv", sure: true, room: "1713", items: [{ id: "water", qty: 2 }], urgent: true, ko: t, more: [
+    { kind: "defect", sure: true, room: "1405", items: [], how: "", from: "", to: "", kinds: [], only: "", today: true },
+    { kind: "deliv", sure: true, room: "1713", items: [{ id: "big", qty: 2 }], how: "", from: "", to: "", kinds: [], only: "", today: true },
+    { kind: "chat", sure: true, room: "", items: [], how: "", from: "", to: "", kinds: [], only: "", today: true }] }), t, "main");
+  eq(m.kind === "multi" && m.list.map(x => x.room + ":" + x.kind + ":" + x.rid + (x.urgent ? "!" : "")), ["1713:deliv:main-1713!", "1405:defect:main-1405!"], "more → multi 2건(같은 방 · 인사 빠짐, 글 긴급은 건마다)");
+  ok(m.ko === t && !("ko" in m.list[0]) && !("src" in m.list[0]), "multi: 번역은 글 전체에만, 건에는 원문 칸 없음");
+  const one = P(ai({ kind: "deliv", sure: true, room: "1713", items: [{ id: "water", qty: 1 }], more: [] }), "1713 생수", "main");
+  eq(one.kind, "deliv", "more 빈 배열 = 지금 모양(한 건)");
+  const fake = P(ai({ kind: "deliv", sure: true, room: "1713", items: [{ id: "water", qty: 1 }], more: [{ kind: "defect", sure: true, room: "1999", items: [], how: "", from: "", to: "", kinds: [], only: "", today: true }] }), "1713 생수", "main");
+  eq(fake.kind, "deliv", "글에 없는 호수(지어낸 건)는 건이 되지 않음 → 한 건 그대로");
+}
 console.log(`결과: ${n - fail}/${n} ${fail ? "실패" : "통과"}`);
 process.exit(fail ? 1 : 0);

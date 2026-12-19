@@ -2599,3 +2599,8 @@ body:has(.viewsw) .hstrip .hs-go{display:none}
 .arrdue{margin:8px 0;padding:10px 12px;border-radius:var(--r-ctl,10px);background:var(--warn-bg);border-left:4px solid var(--warn-line);color:var(--ink)}
 .arryd{margin:8px 0;padding:8px 12px;border-radius:var(--r-ctl,10px);background:var(--soft)}
 .arryd h4{margin:4px 0;font-size:14px}.arryd h4 .sub{font-weight:400;margin-left:6px}
+
+/* 2026-12-19 결정 357 = 가: 예전 보기(블록 · 층 · 건물 전체)에서도 오늘 입실 완료 = 초록, 입실 대기 = 초록 테두리 */
+.rt.bs-in.bs-cin{--sc:var(--ok)}.rt.bs-in.bs-cin:not(.hot){background-color:color-mix(in srgb,var(--ok) 16%,var(--card))}.rt.bs-in.bs-cin .ts .bsw{color:var(--ink)}
+.rt.bs-free.bs-arr:not(.bs-fix):not(.hot){border:2px solid var(--ok)}
+.pr.bs-in.bs-cin rect.bar{fill:var(--ok)}.sk.ours.bs-in.bs-cin{box-shadow:inset 3px 0 0 var(--ok)}

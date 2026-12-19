@@ -88,7 +88,7 @@
 5. 방법(how)은 글에 문고리 · 벨 · 직접 · 부재 · 프론트 같은 말이 있을 때만 방법 사전의 id, 없으면 "".
 6. defect · lost · hand · clean은 items를 빈 배열로. 수건 · 생수 같은 물건만 가져다 달라는 요청은 deliv, 방 청소 · 정비 시간 · 방식 요청은 clean.
 11. clean일 때만: from · to = 청소해도 되는 시각(24시간제 "HH:MM", 없으면 ""). 청소 시간대가 10~18시이므로 "3시"처럼 1~7시는 오후(15:00)로 본다. kinds = 청소 종류 사전 안의 이름만(재실 · 정비 · 청소 = "정비"). only = "towel"(수건만 갈아 달라) · "none"(청소하지 말라 · DND) · "". today = 오늘 청소 요청이면 true, 내일 · 다른 날짜면 false. clean이 아니면 from · to · only = "", kinds = [], today = true.
-7. 한 글에 여러 요청이 있으면 첫 번째 것만.
+7. 한 글에 서로 다른 방의 요청이 여러 개면(대표 결정 350) 첫 요청은 위 칸에, 나머지는 more 배열에 방마다 하나씩(최대 9개, 칸 뜻은 위와 같음). 같은 방의 여러 품목은 한 요청(items에 모두). 요청이 하나뿐이면 more는 빈 배열. 방 번호 없이 "옆방도"처럼 쓴 요청은 짐작하지 말고 sure = false.
 8. 모르겠으면 none. 지어내지 않는다. sure: 종류 · 호수 · 품목을 확신하면 true, 요청 같지만 확실하지 않으면 false(사람이 확인하게 됨).
 9. urgent: 글에 "긴급", "급해요", "urgent", "asap"가 있으면 true.
 10. lang: 글의 주 언어(ISO 639-1, 예: ko, en, zh, ja, vi). ko: 글을 자연스러운 한국어로(이미 한국어면 원문 그대로). en: 글을 자연스러운 영어로(이미 영어면 원문 그대로). 호수 · 숫자는 바꾸지 않는다.`;
@@ -97,7 +97,7 @@
     return {
       type: "object",
       additionalProperties: false,
-      required: ["kind", "sure", "room", "items", "how", "urgent", "lang", "ko", "en", "from", "to", "kinds", "only", "today"],
+      required: ["kind", "sure", "room", "items", "how", "urgent", "lang", "ko", "en", "from", "to", "kinds", "only", "today", "more"],
       properties: {
         kind: { type: "string", enum: KINDS },
         sure: { type: "boolean" },
@@ -118,7 +118,20 @@
         urgent: { type: "boolean" },
         lang: { type: "string" },
         ko: { type: "string" },
-        en: { type: "string" }
+        en: { type: "string" },
+        // 여러 요청(350): 둘째부터 — 칸은 위와 같음(urgent · lang · ko · en은 글 전체 값을 씀)
+        more: {
+          type: "array",
+          items: {
+            type: "object", additionalProperties: false, required: ["kind", "sure", "room", "items", "how", "from", "to", "kinds", "only", "today"],
+            properties: {
+              kind: { type: "string", enum: KINDS }, sure: { type: "boolean" }, room: { type: "string" },
+              items: { type: "array", items: { type: "object", additionalProperties: false, required: ["id", "qty"], properties: { id: { type: "string", enum: items.map(i => i.id) }, qty: { type: "integer" } } } },
+              how: { type: "string", enum: [""].concat(methods.map(m => m.id)) }, from: { type: "string" }, to: { type: "string" },
+              kinds: { type: "array", items: { type: "string", enum: CLEAN_KINDS } }, only: { type: "string", enum: ["", "towel", "none"] }, today: { type: "boolean" }
+            }
+          }
+        }
       }
     };
   }
@@ -135,7 +148,7 @@
       system: RULES + "\n\n품목 사전(id: 한국어 / 영어):\n" + d.it + "\n\n방법 사전(id: 한국어 / 영어):\n" + d.me + "\n\n청소 종류 사전: " + CLEAN_KINDS.join(", ") + hintText(dict.hints),
       user: "<msg>" + fence(text) + "</msg>",
       schema: parseSchema(dict.items, dict.methods),
-      maxTokens: 1024
+      maxTokens: 1024, cache: true   // 프롬프트 캐시(결정 361): 지시문 · 사전 · 스키마는 글마다 같음 → system 끝에 캐시 표시
     };
   }
 
@@ -205,7 +218,22 @@
     const hit = bld ? ids.filter(x => x.split("-")[0] === bld) : [];
     return { room: no, rid: hit.length === 1 ? hit[0] : "" };
   }
+  // 여러 요청(350): more가 있으면 { kind:"multi", list:[한 건 모양 최대 10, 방마다 하나], urgent, lang, ko, en } — 0088 chat_parse_ok와 같은 모양
+  //   건 = 불출 · 하자 · 분실물 · 청소만(인사 · 잡담 · 인수인계는 건이 아님). 같은 방이 다시 나오면 앞 건을 남김. 건이 둘 미만이면 지금과 같은 한 건 모양
   function normParse(out, text, ctx) {
+    const o = out && typeof out === "object" ? out : {};
+    const first = normOne(o, text, ctx);
+    const more = (Array.isArray(o.more) ? o.more : []).slice(0, 9).map(x => normOne(Object.assign({}, x && typeof x === "object" ? x : {}, { urgent: o.urgent, lang: o.lang, ko: "", en: "" }), text, ctx));
+    const REQ = ["deliv", "defect", "lost", "clean"], seen = new Set(), list = [];
+    [first].concat(more).forEach(p => {
+      if (!REQ.includes(p.kind) && !(p.kind === "none" && p.need === "check" && p !== first)) return;
+      const key = p.room || "?" + list.length; if (seen.has(key)) return; seen.add(key);
+      const q = Object.assign({}, p); delete q.ko; delete q.en; delete q.lang; delete q.ok; delete q.src; list.push(q);
+    });
+    if (more.length && list.length >= 2) return { ok: true, src: "ai", kind: "multi", list: list.slice(0, 10), urgent: !!o.urgent, lang: first.lang, ko: first.ko, en: first.en, room: "", rid: "", items: [] };
+    return first;
+  }
+  function normOne(out, text, ctx) {
     const o = out && typeof out === "object" ? out : {};
     const itemIds = new Set(ctx.items.map(i => i.id)), mIds = new Set(ctx.methods.map(m => m.id));
     let kind = KINDS.includes(o.kind) ? o.kind : "none";
@@ -292,7 +320,11 @@
     const t = (msg.content || []).filter(b => b && b.type === "text").map(b => b.text).join("");
     try { return { val: JSON.parse(t) }; } catch (e) { return { err: "json" }; }
   }
-  const usage = msg => { const u = (msg && msg.usage) || {}; return { tin: (u.input_tokens | 0) + (u.cache_read_input_tokens | 0) + (u.cache_creation_input_tokens | 0), tout: u.output_tokens | 0 }; };
+  // tin = 입력 전체(캐시 읽기 · 쓰기 포함 — chat_ai_calls.tok_in이 지금까지와 같은 뜻이 되게), cr · cw = 그중 캐시 읽기 · 쓰기(비용 계산용, 결정 361)
+  const usage = msg => { const u = (msg && msg.usage) || {}; const cr = u.cache_read_input_tokens | 0, cw = u.cache_creation_input_tokens | 0;
+    return { tin: (u.input_tokens | 0) + cr + cw, tout: u.output_tokens | 0, cr, cw }; };
+  // system 칸: cache면 블록 하나 + 5분 캐시 표시(호출마다 바뀌는 글은 user 칸에만 있음), 아니면 글 그대로(하루 끝 · 번역은 하루 몇 번뿐이라 쓰기 웃돈만 듦)
+  const systemParam = r => r.cache ? [{ type: "text", text: r.system, cache_control: { type: "ephemeral" } }] : r.system;
 
   // 요청 본문 검사(index.ts) — 형식이 틀리면 null + 이유
   function checkBody(b) {
@@ -318,5 +350,5 @@
     return { act, branch: b.branch, msgId, text, to: b.to === "en" ? "en" : "ko", bld: s(b.bld, 30), rule: s(b.rule, 10) };   // rule = 화면 규칙 kind(있으면)
   }
 
-  OPS.ChatAiCore = { CLEAN_KINDS, cleanFields, mergeExtra, rowsToMsgs, dayRow, skipReason, withAlias, KINDS, DAY_KINDS, ARCH, DEPTS, parseRequest, translateRequest, dayRequest, roomIndex, pickRoom, normParse, normTranslate, normDay, readJson, usage, checkBody, fence };
+  OPS.ChatAiCore = { CLEAN_KINDS, cleanFields, mergeExtra, rowsToMsgs, dayRow, skipReason, withAlias, KINDS, DAY_KINDS, ARCH, DEPTS, parseRequest, translateRequest, dayRequest, roomIndex, pickRoom, normParse, normTranslate, normDay, readJson, usage, systemParam, checkBody, fence };
 })(typeof window !== "undefined" ? window : globalThis);

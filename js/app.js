@@ -1943,23 +1943,51 @@
   //   판의 칸 = 손님 상태 셋만(투숙 중 · 퇴실 · 공실) + 꼬리표(입실 대기 · 확인 필요 · 노쇼). 청소 표기는 「청소 · 재실」 표로만.
   //   공실 칸에는 점 하나: 초록 = 입실 가능(청소 · VIP 인스펙 끝남), 회색 = 아직. 판정은 roomPhase(위).
   // [web] 2026-12-13 대표 결정(빨강 = 퇴실 처리 여부와 상관없이 정비 전): 글자 "퇴실"(처리 전) · "공실"(처리 뒤)로 구분
+  // [web] 2026-12-19 대표 결정 357 = 가 · 358 = 가(Ops 11기 전달, 조사 docs/입실색-룸체인지-357-조사.md):
+  //   ① 오늘 [입실]한 방(p = in) = 초록 "입실 완료", 연박 · 연장(p = stay) = 청록 "투숙 중" 그대로. 다음 날에는 예약표 줄이 연박이 되어 저절로 청록.
+  //   ② 룸체인지 틈: 열린 룸체인지 업무(키핑 · roomId → toRoomId)를 판 상태에 덧씌운다 — 옛 방 = 빨강 "정비 전 · 룸체인지"(업무가 끝날 때까지 입실 가능 점 없음),
+  //      새 방 = 예약표 반영 전까지 "입실 완료 · 룸체인지"(오늘 [입실]을 옮긴 손님) 또는 "투숙 중 · 룸체인지"(연박), 성함 자리 "성함 반영 대기"(358 = 가 — 옛 성함은 옮기지 않음, 결정 239).
+  //      입실 전 손님을 옮긴 것(예약 변경)은 손님이 방에 없었으므로 덧씌우지 않는다. 저장 없음 · DB 변경 없음(업무는 모든 부서가 읽음)
+  const RC_NAME = "성함 반영 대기";
+  let rcMemo = null;
+  function rcMap() {
+    if (rcMemo && rcMemo.t === st.tasks && rcMemo.d === st.rdate && Date.now() - rcMemo.at < 250) return rcMemo.m;   // 한 번 그리는 동안만 재사용(업무 · 객실 기록은 제자리에서 바뀔 수 있음)
+    const m = new Map();
+    (st.tasks || []).forEach(t => {
+      if (!t || t.kind !== "clean" || !t.roomId || !t.toRoomId || t.roomId === t.toRoomId || !/^룸체인지/.test(t.title || "") || !Core.isOpen(t)) return;
+      const d = OPS.ymd(t.createdAt || 0); if (d > st.rdate) return;
+      const ph = rid => roomPhase(rid, roomState(rid, st.rdate)), live = ["in", "stay"];
+      const same = d === st.rdate, ci = same && !!ciOf(t.toRoomId);
+      if (!(ci || live.includes(ph(t.roomId)) || live.includes(ph(t.toRoomId)))) return;   // 입실 전 손님(예약 변경)은 제외
+      if (!m.has(t.roomId)) m.set(t.roomId, { from: t });
+      if (same && !live.includes(ph(t.toRoomId)) && !m.has(t.toRoomId)) m.set(t.toRoomId, { to: t, ci });
+    });
+    rcMemo = { t: st.tasks, d: st.rdate, at: Date.now(), m };
+    return m;
+  }
   function boardSt(id, s, x) {
-    const p = roomPhase(id, s, x); if (!p) return null;
+    const rc = rcMap().get(id);
+    if (rc && rc.from) return { k: "out", w: "정비 전", tag: "룸체인지", p: "rcout", ready: false, nm: "", rc };
+    const p = roomPhase(id, s, x);
+    if (rc && rc.to) return { k: "in", w: rc.ci ? "입실 완료" : "투숙 중", tag: "룸체인지", p: rc.ci ? "in" : "stay", ready: null, nm: RC_NAME, rc };
+    if (!p) return null;
     const vipWait = vipDoc(id) && !((st.svc[id] || {}).vipOk);
     const ready = !vipWait && (x ? !!(x.s && x.s.done) || (x.type !== "out" && !OPS.Svc.hkTodo(x)) : true);
     const k = PHASE[p][0];
-    return { k, w: BS_WORD[k], tag: PHASE[p][1], p, ready: k === "free" || k === "out" ? ready : null };
+    return { k, w: p === "in" ? "입실 완료" : BS_WORD[k], tag: PHASE[p][1], p, ready: k === "free" || k === "out" ? ready : null };
   }
+  const bsCin = b => !!b && b.k === "in" && b.p === "in";   // 오늘 [입실] 마친 방(초록)
+  const bsArr = b => !!b && b.k === "free" && b.tag === "입실 대기";   // 입실 대기(흰 칸 + 초록 테두리)
   const ciOf = id => { const d = st.svc[id]; return d && d.ci && (d.date || st.rdate) === st.rdate ? d.ci : null; };   // 그날 [입실] 기록(roomSvc ci)
   // 판 성함(0054 guest_board): 프론트 · 관리 · OWNER 개인 계정만(키핑 · 시설 · 공용 PIN은 부르지도 않음), 투숙 중 = 들어온 손님 · 퇴실 = 나가는 손님. 0054가 없는 서버면 성함 자리만 없음
   //   2026-12-14: 한 방 · 같은 날 서로 다른 손님 줄이 둘 이상이면(예약표에서 바뀐 옛 줄이 남음) 이름 대신 "예약표 확인" — 틀린 이름을 보이지 않는다
-  const bsName = (id, bs) => { if (!bs || bs.k === "free" || !OPS.Guest || !OPS.Guest.can()) return ""; const B = OPS.Guest.board(st.rdate), m = B && B.map && B.map[id]; return m && m.dup && m.dup[bs.k] ? GUEST_DUP : (m && m[bs.k]) || ""; };
+  const bsName = (id, bs) => { if (!bs || bs.k === "free" || !OPS.Guest || !OPS.Guest.can()) return ""; if (bs.nm != null) return bs.nm; const B = OPS.Guest.board(st.rdate), m = B && B.map && B.map[id]; return m && m.dup && m.dup[bs.k] ? GUEST_DUP : (m && m[bs.k]) || ""; };
   const GUEST_DUP = "예약표 확인";
   const guestDup = id => { if (!OPS.Guest || !OPS.Guest.can() || !OPS.Guest.board) return false; const B = OPS.Guest.board(st.rdate), m = B && B.map && B.map[id]; return !!(m && m.dup); };
   // 칸에 넣는 이름(6장 ①, 대표 정정 14:34 UTC "한국이름은 다보이게 영문이 길면 뭐 성만따서"): 한국 이름 전부 · 긴 영문은 성(쉼표 앞, 없으면 마지막 낱말) · 그래도 길면 CSS가 … 로 자름
   const bsNameFit = n => { n = String(n || "").trim(); if (!n || /[가-힣]/.test(n) || n.length <= 12) return n; const c = n.indexOf(","); return c > 0 ? n.slice(0, c).trim() : n.split(/\s+/).pop(); };
   const BS_WORD = { in: "투숙 중", out: "퇴실", free: "공실" }, BS_TINY = { in: "투숙", out: "퇴실", free: "공실" };
-  const bsTiny = b => b.tag === "확인 필요" ? "확인" : BS_TINY[b.k];   // 좁은 칸(층 · 건물 배치도): 확정 전 객실은 "확인"
+  const bsTiny = b => b.tag === "확인 필요" ? "확인" : bsCin(b) ? "입실" : BS_TINY[b.k];   // 좁은 칸(층 · 건물 배치도): 확정 전 객실은 "확인"
   // [web] 2026-12-13 대표 지시(Ops 6기 전달, 원문 "퇴실 o 은 진짜 아닌거같아"): 퇴실(처리 전) 칸에는 동그라미를 그리지 않는다 — 빨강 · 글자 "퇴실" · 빗금으로 충분
   const bsDot = b => b && b.ready != null && b.k !== "out" ? `<i class="bsd ${b.ready ? "ok" : "no"}" title="${b.ready ? "입실 가능" : "청소 · 인스펙 전"}" aria-hidden="true"></i>` : "";
   // [web] 2026-12-05 청소 유형 = 현장 청소표와 같은 단어 · 같은 색(대표 결정). 2026-11-26의 "퇴실 청소 · 전체 청소 · 일반 청소" 표기를 되돌렸다(저장 값은 처음부터 청소표 값이라 데이터는 그대로).
@@ -2139,7 +2167,7 @@
       const stHtml = bs ? `<b class="bsw">${esc(bs.w)}</b>${bs.tag ? `<span class="bst${bs.tag === "확인 필요" ? " ask" : ""}">${esc(bs.tag)}</span>` : ""}${bsDot(bs)}${gfit ? `<span class="bsg${gfit.length > 6 ? " sm" : ""}${gnm === GUEST_DUP ? " dup" : ""}" data-noi18n title="${esc(gnm === GUEST_DUP ? "이 방에 이 날짜 예약자 줄이 여러 건 — 예약표에서 확인" : gnm)}">${esc(gfit)}</span>` : ""}` : "";
       const stSay = bs ? [bs.w, bs.tag === "확인 필요" ? stayFull(s) : bs.tag, bs.ready == null ? "" : bs.ready ? "입실 가능" : "정비 필요(청소 · 인스펙 전)", ov ? nightLbl() + "(들어올 예약 없음)" : ""].filter(Boolean).join(" · ") : "";   // 읽어 주는 글은 전체 문장
       const nsr = nsOf(id);
-      const cls = ["rt", bs ? "bs-" + bs.k : "", s && s.ask ? "st-ask" : "", ov && bs && bs.k !== "in" ? "bs-vac" : "", bs && bs.ready === false ? "bs-fix" : "", hot ? "hot" : "", meHK && isMine(id, meHK) ? "mine" : "", need ? "need" : "", nsr && !softNs(id) ? "ns" : "", vipDoc(id) ? (st.svc[id].vipOk ? "vip vipok" : "vip vipw") : ""].join(" ");
+      const cls = ["rt", bs ? "bs-" + bs.k : "", bsCin(bs) ? "bs-cin" : "", bsArr(bs) ? "bs-arr" : "", bs && bs.rc ? "bs-rc" : "", s && s.ask ? "st-ask" : "", ov && bs && bs.k !== "in" ? "bs-vac" : "", bs && bs.ready === false ? "bs-fix" : "", hot ? "hot" : "", meHK && isMine(id, meHK) ? "mine" : "", need ? "need" : "", nsr && !softNs(id) ? "ns" : "", vipDoc(id) ? (st.svc[id].vipOk ? "vip vipok" : "vip vipw") : ""].join(" ");
       const badges = ["FO", "HK", "FM"].filter(k => dc[k]).map(k => `<span class="dct dc-${k}" title="${esc((OPS.DEPTS.find(d => d.id === k) || {}).name || k)} 업무 ${dc[k]}건">${icon(k, 14)}${dc[k]}</span>`).join("")
         + (dBy.get(id) ? `<span class="dct dv">불출 ${dBy.get(id)}</span>` : "") + (hasNote(id) ? `<span class="dct nt">비고</span>` : "");
       return `<button type="button" class="${cls}" data-room="${esc(id)}" aria-label="${esc(r.building)} ${esc(r.no)}호${stSay ? ", " + esc(stSay) : ""}${hot ? ", 긴급" : ""}${vipDoc(id) ? (st.svc[id].vipOk ? ", VIP 인스펙 끝남" : ", VIP 인스펙 대기") : ""}${need ? ", 확인 필요" : ""}${ts.length ? ", 열린 업무 " + ts.length + "건" : ""}${coLate(x, st.rdate) ? ", 퇴실 시간 지남" : ""}">
@@ -5788,7 +5816,7 @@
       if (!M.rooms[id] && hidIdle(id)) return `<td class="sk other" title="${esc(x.no)}호 · ${exclOf(id) ? "운영 제외 객실(설정에서 등록)" : "판매하지 않는 객실(예약표에서 숨긴 행 · 투숙 없음)"}"><b>${esc(x.no)}</b><small>-</small></td>`;   // [web] 2026-12-04
       if (!M.rooms[id]) return `<td class="sk other ${x.own === "ours" ? "lost" : ""}" title="${esc(x.no)}호 · ${esc(x.own === "ours" ? "우리 타입인데 객실 목록에 없음" : opName(mb, x.code))}${x.acc ? " · 장애인 객실" : ""}"><b>${esc(x.no)}</b><small>${esc(x.own === "ours" ? "?" : x.code)}</small></td>`;
       const s = roomState(id, st.rdate), ts = by.get(id) || [], sv = svcBy.get(id), bs = boardSt(id, s, sv);   // 2026-12-10 객실 판 ①: 청소 단계 기호 · 색 없이 손님 상태만
-      const cls = ["sk", "ours", bs ? "bs-" + bs.k : "", nightVac(id, s) && bs && bs.k !== "in" ? "bs-vac" : "", bs && bs.ready != null ? (bs.ready ? "bsr" : "bsn bs-fix") : "", ts.length ? "has" : "", needIds.has(id) ? "need" : "", hotIds.has(id) ? "hot" : "", q && x.no.startsWith(q) ? "hit" : "", x.own !== "ours" ? "mixwarn" : ""].join(" ");
+      const cls = ["sk", "ours", bs ? "bs-" + bs.k : "", bsCin(bs) ? "bs-cin" : "", nightVac(id, s) && bs && bs.k !== "in" ? "bs-vac" : "", bs && bs.ready != null ? (bs.ready ? "bsr" : "bsn bs-fix") : "", ts.length ? "has" : "", needIds.has(id) ? "need" : "", hotIds.has(id) ? "hot" : "", q && x.no.startsWith(q) ? "hit" : "", x.own !== "ours" ? "mixwarn" : ""].join(" ");
       return `<td class="${cls}" data-room="${esc(id)}" tabindex="0" title="${esc(x.no)}호 · ${esc(x.code)}${bs ? " · " + esc(bs.w) + (bs.tag ? " · " + esc(bs.tag) : "") + (bs.ready == null ? "" : bs.ready ? " · 입실 가능" : " · 정비 필요(청소 · 인스펙 전)") + (/ bs-vac /.test(" " + cls + " ") ? " · " + esc(nightLbl()) : "") : ""}${ts.length ? " · 열린 업무 " + ts.length : ""}"><b>${esc(x.no)}</b><small>${bs ? esc(bsTiny(bs)) : esc(x.code)}</small>${ts.length ? `<i class="skb">${ts.length}</i>` : ""}${x.acc ? `<i class="ska">♿</i>` : ""}</td>`;
     };
     const rows = mb.floors.map(f => { const at = new Map(f.rooms.map(x => [x.line, x])); return `<tr><th>${esc(f.f)}F</th>${L.map(l => cell(at.get(l.n))).join("")}</tr>`; }).join("");
@@ -5808,13 +5836,13 @@
   //   PC: 왼쪽 층 막대 + 동마다 실제 배치, 성함은 칸 안 짧게(263 · 규칙은 bsName 그대로). 휴대폰: 층 목록 → 누른 층만 펼침, 복도를 세로로(262), 성함은 방을 누르면.
   //   타 운영사(우리 객실 목록에 없는 칸) = 점선 자리 · 흐린 호수(264). 배치 자료가 없는 동(다른 지점)은 끝자리 순서 두 줄로 그린다.
   const FP_STARTED = new Set(["청소 중", "인스펙 대기", "VIP 인스펙 대기"]);
-  const FP_KEYS = ["out", "ing", "rdy", "stay", "vac"], FP_LBL = { out: "퇴실 · 정비 전", ing: "정비 중", rdy: "입실 대기", stay: "투숙 중", vac: "공실" }, FP_SHORT = { out: "퇴실", ing: "정비", rdy: "입실대기", stay: "투숙", vac: "공실" };
+  const FP_KEYS = ["out", "ing", "rdy", "cin", "stay", "vac"], FP_LBL = { out: "퇴실 · 정비 전", ing: "정비 중", rdy: "입실 대기", cin: "오늘 입실 완료", stay: "투숙 중", vac: "공실" }, FP_SHORT = { out: "퇴실", ing: "정비", rdy: "입실대기", cin: "입실", stay: "투숙", vac: "공실" };   // cin = 결정 357 = 가(초록)
   const fpPhone = () => !!(window.matchMedia && matchMedia("(max-width:600px)").matches);
   function fpSt(id, x) {
     const bs = boardSt(id, roomState(id, st.rdate), x);
     if (!bs) return { k: "none", w: "기록 없음", bs };   // 그날 예약표 줄이 없는 방
-    if (bs.k === "in") return { k: "stay", w: bs.tag || "투숙 중", bs };
-    if (bs.k === "out") return { k: "out", w: "퇴실", bs };
+    if (bs.k === "in") return { k: bsCin(bs) ? "cin" : "stay", w: bs.tag === "확인 필요" ? bs.tag : bs.w, bs };
+    if (bs.k === "out") return { k: "out", w: bs.p === "rcout" ? bs.w : "퇴실", bs };
     if (!bs.ready) return x && FP_STARTED.has(OPS.Svc.status(x)) ? { k: "ing", w: "정비 중", bs } : { k: "out", w: "정비 전", bs };
     return bs.tag === "입실 대기" ? { k: "rdy", w: "입실 대기", bs } : { k: "vac", w: "공실", bs };
   }
@@ -6012,7 +6040,7 @@
       const id = OPS.Rooms.roomId(b, it.no), s = roomState(id, st.rdate), ts = by.get(id) || [];
       const bs = boardSt(id, s, svcBy.get(id));   // 2026-12-10 객실 판 ①: 청소 단계 기호 · 띠 색 없이 손님 상태만(공실 = 입실 가능 점 색으로 아래 줄)
       const mx = mixAt.get(it.no), mixWarn = mx && mx.own !== "ours";   // [web] 객실 목록에는 있는데 룸 믹스에서는 우리 객실이 아님
-      const cls = ["pr", bs ? "bs-" + bs.k : "", nightVac(id, s) && bs && bs.k !== "in" ? "bs-vac" : "", bs && bs.ready != null ? (bs.ready ? "bsr" : "bsn bs-fix") : "", ts.length ? "has" : "", needIds.has(id) ? "need" : "", hotIds.has(id) ? "hot" : "", q && it.no.startsWith(q) ? "hit" : "", it.stray ? "stray" : "", mixWarn ? "mixwarn" : ""].join(" ");
+      const cls = ["pr", bs ? "bs-" + bs.k : "", bsCin(bs) ? "bs-cin" : "", nightVac(id, s) && bs && bs.k !== "in" ? "bs-vac" : "", bs && bs.ready != null ? (bs.ready ? "bsr" : "bsn bs-fix") : "", ts.length ? "has" : "", needIds.has(id) ? "need" : "", hotIds.has(id) ? "hot" : "", q && it.no.startsWith(q) ? "hit" : "", it.stray ? "stray" : "", mixWarn ? "mixwarn" : ""].join(" ");
       const cx = it.x + it.w / 2;
       return `<g class="${cls}" data-room="${esc(id)}" role="button" aria-label="${esc(it.no)}호${ts.length ? ", 열린 업무 " + ts.length + "건" : ""}${needIds.has(id) ? ", 확인 필요" : ""}${bs ? ", " + esc(bs.w) + (bs.tag ? ", " + esc(bs.tag) : "") + (bs.ready == null ? "" : bs.ready ? ", 입실 가능" : ", 정비 필요(청소 · 인스펙 전)") + (/ bs-vac /.test(" " + cls + " ") ? ", " + esc(nightLbl()) : "") : ""}">
         <rect class="bg" x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" rx="6"/>
@@ -6185,10 +6213,12 @@
   function ciBox(id, s) {
     if (!ciCan() || !s || !s.stay || s.ask) return "";
     const ci = ciOf(id), p = roomPhase(id, s), arrive = s.stay === "입실" || s.stay === "퇴실·입실";   // 2026-12-18 결정 284: 판정은 roomPhase 한 곳
-    if (ci) return `<div class="cibox ok" role="status"><b>✓ 입실</b> <span data-noi18n>${esc(tAt(ci))}</span> · 판에 "투숙 중"으로 보입니다 <button type="button" class="btn sm" data-cido="0" data-id="${esc(id)}">입실 취소</button></div>`;
+    const rc = rcMap().get(id);   // 2026-12-19 결정 357: 룸체인지로 비운 방에는 [입실]을 두지 않는다(손님은 새 방, 예약표 반영 전)
+    if (rc && rc.from && !ci) { const to = boardM().rooms[rc.from.toRoomId]; return `<div class="cibox" role="status"><span>룸체인지로 비운 방입니다 — 손님은 ${esc(to ? rLabel(to) : rc.from.toRoom || "새 방")}호. 예약표에서 객실을 바꾸면 10분 안에 반영됩니다. 정비가 끝날 때까지 판에 "정비 전"으로 보입니다.</span></div>`; }
+    if (ci) return `<div class="cibox ok" role="status"><b>✓ 입실</b> <span data-noi18n>${esc(tAt(ci))}</span> · 판에 "입실 완료"(초록)로 보입니다 <button type="button" class="btn sm" data-cido="0" data-id="${esc(id)}">입실 취소</button></div>`;
     if (!arrive || p === "noshow") return "";
     if (p === "due") return `<div class="cibox"><span>오늘 들어올 손님이 있습니다. 나가는 손님의 퇴실 처리가 끝나면 [입실]을 누를 수 있습니다.</span></div>`;
-    return `<div class="cibox"><button type="button" class="btn main" data-cido="1" data-id="${esc(id)}">입실</button><span>입실 대기 — 손님이 오면 [입실]을 누르세요 → 판에 "투숙 중" · 성함이 보입니다.</span></div>`;
+    return `<div class="cibox"><button type="button" class="btn main" data-cido="1" data-id="${esc(id)}">입실</button><span>입실 대기 — 손님이 오면 [입실]을 누르세요 → 판에 "입실 완료"(초록) · 성함이 보입니다.</span></div>`;
   }
   // [web] 2026-12-18 결정 286 = 가: 06:00 전까지는 어제 날짜의 입실 줄도 [입실] · [노쇼](자정 넘어 도착 · 다음 날 아침 노쇼 처리). 그 뒤 남은 줄은 "확인 필요"로만
   const ARR_NIGHT_END = 6;
@@ -6203,7 +6233,7 @@
     try {
       const doc = on ? await S.checkin(T, id, cur, a) : await S.uncheckin(T, id, cur, a);
       if (doc) M[id] = doc;
-      flash(on ? `✓ ${no}입실 — 판에 투숙 중으로 바뀌었습니다.` : `${no}입실을 취소했습니다 — 판에 다시 "공실 · 입실 대기"로 보입니다.`);
+      flash(on ? `✓ ${no}입실 — 판에 "입실 완료"(초록)로 바뀌었습니다. 내일부터 "투숙 중"입니다.` : `${no}입실을 취소했습니다 — 판에 다시 "공실 · 입실 대기"로 보입니다.`);
       if (OPS.Guest && OPS.Guest.clear) OPS.Guest.clear();
       if ($("dlg").open && st.openRoomId === id) openRoom(id, true);
       render();
@@ -6256,7 +6286,7 @@
     return Array.from(K.sets["c-in"] || []).filter(inRb).map(id => {
       const s = roomState(id, st.rdate), x = xs.get(id), bs = boardSt(id, s, x), r = M.rooms[id];
       return { id, r, s, x, bs, p: bs && bs.p, date: st.rdate };
-    }).filter(o => o.r && o.p).sort((a, b) => bi(a.r.b) - bi(b.r.b) || +a.r.no - +b.r.no);
+    }).filter(o => o.r && o.p && o.p !== "rcout").sort((a, b) => bi(a.r.b) - bi(b.r.b) || +a.r.no - +b.r.no);
   }
   // 어제 입실인데 [입실] · [노쇼]가 없는 방(결정 286 = 가). 오늘 화면에서만. 판정은 roomPhase 규칙과 같게(어제 객실 기록 st.svcPrev)
   function arrYesterday() {

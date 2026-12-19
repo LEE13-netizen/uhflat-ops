@@ -68,6 +68,10 @@ print('시드 $sd: 비번 변경 업무',pw,'· 모순 상태',bad3,'· 지난 �
 done
 say "3. 청소 기록 불러오기(서버 거르기·자동 전환)"
 node "$QA/ww-test.js" "$ROOT" || FAIL=1
+say "3-0a. 실시간 허브: 구독 준비 틈 · 서버 구독 오류 · 받기 중 알림 · 바뀐 줄만 받기(50명 점검 11-3)"
+node "$QA/hub-rt-test.js" "$ROOT" || FAIL=1
+say "3-0b. 불출 동시 처리: [완료] ↔ [불가] 하나만(50명 점검 11-2 X3)"
+node "$QA/desk-race-test.js" "$ROOT" || FAIL=1
 say "3-1. 저장 창구: 바꾼 칸만 저장한 뒤 화면 사본 유지(전수 검사 ERR-004)"
 node "$QA/store-merge-test.js" "$ROOT" > "$W/store-merge.log" 2>&1 || FAIL=1
 grep -E "FAIL|결과|Error" "$W/store-merge.log"

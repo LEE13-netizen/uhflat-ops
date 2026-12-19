@@ -66,7 +66,7 @@ const dictCache = new Map<string, { at: number; d: any }>();
 async function dictFor(admin: any, branch: string) {
   const c = dictCache.get(branch);
   if (c && Date.now() - c.at < 300e3) return c.d;
-  const { data, error } = await admin.from("chat_dict").select("phrase, kind, item").eq("branch_id", branch).is("removed_at", null).limit(500);
+  const { data, error } = await admin.from("chat_dict").select("phrase, kind, item").eq("branch_id", branch).is("removed_at", null).order("id").limit(500);   // 순서 고정 = 프롬프트 글자가 같아 캐시가 맞음(결정 361)
   const m = CORE.mergeExtra(DICT.items, error ? [] : data);
   const d = { items: m.items, methods: DICT.methods, hints: m.hints, chat: m.chat };
   dictCache.set(branch, { at: Date.now(), d });
@@ -97,8 +97,9 @@ async function writeBack(admin: any, b: any, out: any) {
   const id = Number(b.msgId);
   const tr = { ko: out.ko || "", en: out.en || "" };
   const { error: e1 } = await admin.from("chat_msgs").update({ lang: out.lang || null, tr }).eq("id", id).eq("branch_id", b.branch);
-  const parse = { kind: out.kind, room: out.room || undefined, rid: out.rid || undefined, items: out.items, how: out.how || undefined, urgent: out.urgent || undefined, need: out.need || undefined,
-    ...(out.kind === "clean" ? { from: out.from || undefined, to: out.to || undefined, kinds: out.kinds, only: out.only || undefined } : {}) };   // 청소 요청 칸(0082)
+  const one = (o: any) => ({ kind: o.kind, room: o.room || undefined, rid: o.rid || undefined, items: o.items, how: o.how || undefined, urgent: o.urgent || undefined, need: o.need || undefined,
+    ...(o.kind === "clean" ? { from: o.from || undefined, to: o.to || undefined, kinds: o.kinds, only: o.only || undefined } : {}) });   // 청소 요청 칸(0082)
+  const parse = out.kind === "multi" ? { kind: "multi", urgent: out.urgent || undefined, list: (out.list || []).map(one) } : one(out);   // 한 글 여러 건(350, 0088)
   const { error: e2 } = await admin.from("chat_msgs").update({ parse, parse_src: "ai" }).eq("id", id).eq("branch_id", b.branch).is("parse", null);
   return e1 || e2 ? "dberr" : "ok";
 }
@@ -236,7 +237,7 @@ async function handle(b: any, admin: any, user: any, viaTrigger: boolean, t0: nu
   try {
     msg = await client.beta.messages.create({
       model, max_tokens: r.maxTokens,
-      system: r.system,
+      system: CORE.systemParam(r),
       messages: [{ role: "user", content: r.user }],
       output_config: { effort: EFFORT(day) as any, format: { type: "json_schema", schema: r.schema } },
       ...(noThink(model, day) ? { thinking: { type: "between_tools" } } : {}),
@@ -255,6 +256,7 @@ async function handle(b: any, admin: any, user: any, viaTrigger: boolean, t0: nu
     return json(200, { ok: false, code });
   }
   const u = CORE.usage(msg);
+  console.log("chat-ai: 토큰 " + JSON.stringify({ act: b.act, in: u.tin, out: u.tout, cr: u.cr, cw: u.cw }));   // 숫자만(글 · 키 없음) — 캐시 읽기 · 쓰기는 chat_ai_calls에 칸이 없어 함수 기록으로 봄
   const got = CORE.readJson(msg);
   await done(admin, lim.id, u, model, !got.err, got.err || null);
   if (got.err) { if (day) await putDay(admin, b, null); return json(200, { ok: false, code: got.err }); }

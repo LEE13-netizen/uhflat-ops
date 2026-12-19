@@ -353,7 +353,7 @@
       if (r.action === "login_locked") return a + (r.failed ? ` · ${r.failed}번 틀림` : "") + (r.until ? ` · ${fmt(r.until)}까지` : "");
       return a;
     };
-    return `<section class="sp-card"><p class="sp-g">누가 · 언제 · 어떤 기기로 들어오고 나갔는지 봅니다. 보는 범위: ${esc(scope)}. IP는 보이지 않습니다. 공용 PIN 계정 로그인은 남지 않습니다.${me.owner ? " 직원 추가 · 권한 바꿈 기록은 「직원·권한 → 감사 로그」." : ""}</p>
+    return `<section class="sp-card"><p class="sp-g">누가 · 언제 · 어떤 기기로 들어오고 나갔는지 봅니다. 보는 범위: ${esc(scope)}. IP는 보이지 않습니다.${me.owner ? " 직원 추가 · 권한 바꿈 기록은 「직원·권한 → 감사 로그」." : ""}</p>
         <div class="sp-tabs" role="group" aria-label="기간">${PERIODS.filter(([v]) => v !== "x").map(([v, t]) => `<button type="button" data-allp="${v}" aria-pressed="${f.per === v}">${t}</button>`).join("")}</div>
         <form id="alL" class="sp-form" autocomplete="off">
           <label>사람 <select name="uid"><option value="">모두</option>${names.map(([u, n]) => `<option value="${esc(u)}" ${L.uid === u ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
@@ -365,7 +365,8 @@
         `<ul class="al al-lg">${L.rows.map(r => `<li data-allid="${esc(r.id)}" class="${r.action === "login_locked" || r.action === "login_fail" ? "al-warn" : ""}">
           <div class="al-h"><b>${esc(r.name || "이름 없는 계정")}</b> ${esc(what(r))}</div>
           <div class="al-w">${r.dept ? `<span class="sp-c">${esc(DEPT[r.dept] || r.dept)}</span> · ` : ""}${r.dev ? esc(r.dev) + " · " : ""}${esc(fmt(r.at))}</div></li>`).join("")}</ul>
-        ${L.more ? `<button type="button" class="btn" data-al="lmore" ${L.busy ? "disabled" : ""}>더 보기</button>` : ""}`}</section>`;
+        ${L.more ? `<button type="button" class="btn" data-al="lmore" ${L.busy ? "disabled" : ""}>더 보기</button>` : ""}`}
+        <p class="sp-g al-lgnote">남지 않는 것: 공용 PIN 계정 로그인 · 없는 아이디로 한 시도 · [잠금]을 누르지 않고 창을 닫은 것.</p></section>`;
   }
   async function loadLogins(append) {
     const L = st.lg; L.busy = true; render();

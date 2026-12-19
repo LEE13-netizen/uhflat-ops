@@ -216,7 +216,7 @@ async function boot(b, auth, mode, rows0) {
     await page.click('[data-altab="login"]'); await page.waitForTimeout(400);
     const L = await page.evaluate(() => ({ n: document.querySelectorAll('#auditPanel .al-lg li').length, txt: document.getElementById('auditPanel').textContent,
       lines: [...document.querySelectorAll('#auditPanel .al-lg li')].map(li => li.textContent.replace(/\s+/g, ' ').trim()) }));
-    rec('334 로그인 기록 4줄: 이름 · 동작(PIN 틀림 3번째 · 잠김 10번 틀림) · 부서 · 기기 · 시각, "IP는 보이지 않습니다"', L.n === 4 && /시험키핑B PIN 틀림 · 3번째/.test(L.txt) && /잠김 · 10번 틀림/.test(L.txt) && /휴대폰 · iPhone/.test(L.txt) && /키핑/.test(L.lines[0]) && /IP는 보이지 않습니다/.test(L.txt) && !/\d+\.\d+\.\d+\.\d+/.test(L.txt), JSON.stringify(L.lines));
+    rec('334 로그인 기록 4줄: 이름 · 동작(PIN 틀림 3번째 · 잠김 10번 틀림) · 부서 · 기기 · 시각, "IP는 보이지 않습니다"', L.n === 4 && /시험키핑B PIN 틀림 · 3번째/.test(L.txt) && /잠김 · 10번 틀림/.test(L.txt) && /휴대폰 · iPhone/.test(L.txt) && /키핑/.test(L.lines[0]) && /IP는 보이지 않습니다/.test(L.txt) && /남지 않는 것: 공용 PIN 계정 로그인 · 없는 아이디로 한 시도 · \[잠금\]을 누르지 않고 창을 닫은 것/.test(L.txt) && !/\d+\.\d+\.\d+\.\d+/.test(L.txt), JSON.stringify(L.lines));
     await page.selectOption('#alL select[name=act]', 'login_fail'); await page.click('#alL button.main'); await page.waitForTimeout(400);
     const F = await page.evaluate(() => ({ p: window.__calls.filter(c => c[0] === 'audit_logins').pop()[1].p, n: document.querySelectorAll('#auditPanel .al-lg li').length }));
     rec('334 동작 거르기 → 서버 요청에 act 실림 · 1줄', F.p.act === 'login_fail' && F.n === 1 && F.p.from && F.p.to, JSON.stringify(F));

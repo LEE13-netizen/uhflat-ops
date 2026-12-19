@@ -970,8 +970,8 @@
     if (!tpDel()) return;
     st.tp.sheet = null; st.tp.imp = null; st.tp.nz = null;
     $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>템플릿 가져오기</h3>
-      <form id="tpImpF" onsubmit="return false"><p class="sub">노션에서 내보낸 <b>zip</b>(형식 "Markdown & CSV", 하위 페이지 포함)을 그대로 고르면 됩니다. 이 기기 안에서만 풀고, 고른 페이지만 템플릿으로 넣습니다. 바꾼 결과 파일(JSON: { "tpl": [...], "tplVar": [...] })도 됩니다. 넣은 템플릿은 "검토 전"으로 표시되고, 프론트 부서장이 보고 "검토됨"으로 바꿉니다. 원문·파일은 저장소에 올리지 마십시오. 큰 zip은 PC에서 권장.</p>
-      <label class="f">파일<input type="file" id="tpImpFile" accept=".zip,.json,application/zip,application/x-zip-compressed,application/json"></label><div id="tpImpOut"></div></form>`;
+      <form id="tpImpF" onsubmit="return false"><p class="sub">노션에서 내보낸 <b>.md 파일</b>(템플릿 페이지 내보내기) 또는 <b>zip</b>(형식 "Markdown & CSV", 하위 페이지 포함)을 그대로 고르면 됩니다. 이 기기 안에서만 읽고, 고른 페이지만 템플릿으로 넣습니다. 바꾼 결과 파일(JSON: { "tpl": [...], "tplVar": [...] })도 됩니다. 넣은 템플릿은 "검토 전"으로 표시되고, 프론트 부서장이 보고 "검토됨"으로 바꿉니다. 원문·파일은 저장소에 올리지 마십시오. 큰 zip은 PC에서 권장.</p>
+      <label class="f">파일<input type="file" id="tpImpFile" accept=".zip,.md,.json,application/zip,application/x-zip-compressed,text/markdown,application/json"></label><div id="tpImpOut"></div></form>`;
     if (!$("dlg").open) $("dlg").showModal();
   }
   // 노션 zip: JSZip(예약표 읽기와 같은 도구, OPS.Rooms.need)으로 .md · .csv만 읽음. 사진 등 다른 파일은 읽지 않고 개수만
@@ -997,7 +997,20 @@
     const r = TP.fromNotion(files, st.tp.list.map(t => t.id));
     st.tp.imp = null; st.tp.nz = Object.assign(r, { other, ack: false }); tpNzPaint();
   }
-  const nzLang = x => x.langs.map(l => (TP.LANGS.find(z => z[0] === l) || [, l])[1]).join("·");
+  // [2026-12-19 Ops 10기 전달] 노션 .md 한 파일: zip과 같은 계산(TP.fromNotion)에 파일 하나로 넘긴다. 이 기기 안에서만 읽음
+  function tpMdRead(file) {
+    const msg = h => { if ($("tpImpOut")) $("tpImpOut").innerHTML = h; };
+    if (file.size > 5 * 1048576) { msg(`<p class="warnt">파일이 너무 큽니다(${Math.round(file.size / 1048576)}MB). 템플릿 페이지만 내보내 주십시오.</p>`); return; }
+    const rd = new FileReader();
+    rd.onload = () => {
+      if (!$("tpImpF")) return;
+      const r = TP.fromNotion([{ path: file.name || "templates.md", text: String(rd.result || "") }], st.tp.list.map(t => t.id));
+      if (!r.items.length) { msg(`<p class="warnt">템플릿을 찾지 못했습니다. 노션 템플릿 페이지를 Markdown으로 내보낸 .md 파일인지 확인해 주십시오.</p>`); return; }
+      st.tp.imp = null; st.tp.nz = Object.assign(r, { other: 0, ack: false }); tpNzPaint();
+    };
+    rd.readAsText(file);
+  }
+  const nzLang = x => (x.blds && x.blds.length ? "본관·신관 " : "") + x.langs.map(l => (TP.LANGS.find(z => z[0] === l) || [, l])[1]).join("·");
   function tpNzPaint() {
     const N = st.tp.nz, out = $("tpImpOut"); if (!N || !out) return;
     const box = out.querySelector(".nzl"), top = box ? box.scrollTop : 0;
@@ -1028,6 +1041,7 @@
   }
   function tpImpRead(file) {
     if (/\.zip$/i.test(file.name || "") || /zip/.test(file.type || "")) { tpNzRead(file); return; }
+    if (/\.(md|markdown)$/i.test(file.name || "") || /markdown/.test(file.type || "")) { tpMdRead(file); return; }   // [2026-12-19] 노션 템플릿 페이지 .md 한 파일
     st.tp.nz = null;
     const rd = new FileReader();
     rd.onload = () => {

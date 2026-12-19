@@ -3,6 +3,7 @@
 //  Z2 확인 필요 표시(전화·계좌·이메일·이름) · 확인 전 [넣기] 꺼짐 · [바꾸기] 한 번으로 자리표시
 //  Z3 고르기 끄기 · 분류 바꾸기 → 넣기 → 제목(노션 id 뗌)·분류·언어 · "검토 전" · 전화번호가 표시 없이 저장되지 않음
 //  Z8 .md 하나에 굵은 글씨 제목 여러 개 → 제목마다 후보(2026-12-12)
+//  Z9 노션 템플릿 페이지 .md 한 파일(언어 제목 + 토글 목록) → 같은 제목 언어별 판을 한 템플릿으로, 같은 언어 같은 제목 둘 = 본관 · 신관(2026-12-19)
 //  Z4 같은 zip 다시 넣기 → 새로 0개(중복 없음) · Z5 JSON 가져오기 그대로 · Z6 [가져오기]는 SYSTEM OWNER만 · Z7 360px 가로 넘침 없음
 // 모든 글·이름·번호는 가짜(공개 저장소). 이 기기 저장소(로컬 시험)만 쓴다
 const { open, chromium, go: go0, S } = require('./ui-common.js');
@@ -96,6 +97,25 @@ async function fakeZip() {
     rec('Z8-2 본문 = 제목 다음 줄부터 다음 제목 전까지 · 한/영 나눔 그대로 · --- 줄 없음', one.langs[1] === 'ko+en' && /15시/.test(one.body[1]) && /Fake check-in/.test(one.body[1]) && !/---|주차/.test(one.body[1]) && /주차 1대/.test(one.body[2]), JSON.stringify(one.body).slice(0, 200));
     rec('Z8-3 전화번호 꼴은 그 템플릿에서 "확인 필요"', one.flags[1] >= 1 && one.flags[2] === 0, JSON.stringify(one.flags));
     rec('Z8-4 .md가 여러 개인 zip은 지금처럼 파일 하나 = 후보 하나(굵은 줄로 나누지 않음)', one.n2 === 2, `후보 ${one.n2}개`);
+  }
+  // ---------- Z9 노션 템플릿 페이지 .md 한 파일(2026-12-19 Ops 10기 전달): "## 🇰🇷 국문" 등 언어 제목 + 토글 목록("- 제목" + 4칸 들여 쓴 본문) ----------
+  {
+    const md = ['# Templates', '', '## 🇰🇷 국문', '', '- 가짜 체크인 안내', '    가짜 본관 체크인은 15시입니다.', '    ', `    문의 ${FAKE_PHONE}`, '- 가짜 체크인 안내', '    가짜 신관 체크인은 16시입니다.', '- 가짜 주차 안내', '    가짜 주차는 지하입니다.', '    [가짜 지도](https://example.com/map)',
+      '', '## 🇺🇸 영문', '', '- 가짜 체크인 안내', '    Fake main building check-in is 3 pm.', '- 가짜 체크인 안내', '    Fake annex check-in is 4 pm.', '- 가짜 주차 안내', '    Fake parking is underground.',
+      '', '## 🇯🇵 일문', '', '- 가짜 주차 안내', '    偽の駐車場は地下です。', '', '## 🇨🇳 중문', '', '- 가짜 주차 안내', '    假停车场在地下。', '- 가짜 중문만', '    假的只有中文。', ''].join('\n');
+    const mf = S + '/Templates-fake.md'; fs.writeFileSync(mf, md);
+    await go(page, 'tpl'); await page.click('[data-tpa="import"]'); await page.waitForTimeout(200);
+    const acc = await page.getAttribute('#tpImpFile', 'accept');
+    await page.setInputFiles('#tpImpFile', mf); await page.waitForTimeout(600);
+    const pv = await page.locator('#tpImpOut').innerText();
+    rec('Z9-1 .md 한 파일을 고르면 미리 보기(파일 칸이 .md를 받음) · 후보 3개(같은 제목 언어별 판 = 한 템플릿)', /\.md/.test(acc || '') && /노션 페이지 3개/.test(pv), `accept ${acc} · "${pv.slice(0, 60).replace(/\s+/g, ' ')}"`);
+    rec('Z9-2 전화번호 꼴 = 확인 필요 · 확인 전 [넣기] 꺼짐', /확인 필요 1건/.test(pv) && await page.locator('[data-tpa="nzput"]').isDisabled(), '');
+    await page.check('#nzAck'); await page.waitForTimeout(150); await page.click('[data-tpa="nzput"]'); await page.waitForTimeout(700);
+    const T9 = Object.values(await tpls(page)).filter(x => x.src === 'notion-zip' && /가짜 (체크인|주차|중문)/.test(x.title));
+    const ck = T9.find(x => x.title === '가짜 체크인 안내'), pk = T9.find(x => x.title === '가짜 주차 안내'), zh = T9.find(x => x.title === '가짜 중문만');
+    rec('Z9-3 체크인 = 본관 · 신관 한 템플릿(본문 "본관" · "신관"으로 판단), 한 · 영', !!ck && ck.body.main && ck.body.annex && /15시/.test(ck.body.main.ko) && /16시/.test(ck.body.annex.ko) && /3 pm/.test(ck.body.main.en) && /4 pm/.test(ck.body.annex.en) && !ck.body.all, JSON.stringify(ck && Object.keys(ck.body)));
+    rec('Z9-4 주차 = 한 · 영 · 일 · 중 한 템플릿(링크는 글 + 주소), 중문만 = 중 1개 · 모두 "검토 전"', !!pk && Object.keys(pk.body.all || {}).sort().join() === 'en,ja,ko,zh' && /example\.com\/map/.test(pk.body.all.ko) && !!zh && Object.keys(zh.body.all).join() === 'zh' && T9.every(x => x.reviewed === false), `${T9.length}개`);
+    await closeDlg(page);
   }
 
   errs.push(...log.filter(x => /pageerror/.test(x)));

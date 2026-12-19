@@ -115,6 +115,7 @@
         const items = {}, tasks = {};
         (pz.items || []).forEach(x => { if (OPS.Desk.TASKS.some(t => t.id === x.id)) tasks[x.id] = true; else if (OPS.Desk.ITEMS.some(t => t.id === x.id)) items[x.id] = x.qty || 1; });
         made = await OPS.Desk.request({ roomId: pz.rid, b, building: BN[b] || b, no, items, tasks, method: pz.how || "hang", urgent: !!pz.urgent }, me);
+        if (pz.done) { await OPS.Desk.done(Object.assign({}, made), me); made.doneNow = true; }   // 이미 한 불출(결정 331 = 가): 누가 · 언제 = 글 쓴 사람 · 지금, 연결 전에 완료 → 키핑 할 일에 안 올라감
       } else if (pz.kind === "defect") {
         if (!OPS.Core) throw new Error("업무 기능을 불러오지 못했습니다");
         made = await OPS.Core.createTask({ kind: "repair", toDept: "FM", title: String(body || "").replace(/\s+/g, " ").trim().slice(0, 40) || (no + " 하자"), detail: "채팅에서 자동",
@@ -125,7 +126,15 @@
       }
       if (!made || !made.id) throw new Error("기록을 만들지 못했습니다");
       await D.rpc("chat_link", { p_id: msgId, p_col: col, p_ref: made.id });
-      return { col, id: made.id };
+      return { col, id: made.id, done: !!made.doneNow };
+    },
+    // 이미 한 불출(331)을 되돌리기 = 그 불출 기록을 「취소」로(지우지 않음 · 0039 감사 기록에 남음). 글 쓴 사람만(화면), 서버 규칙이 다시 판정
+    async undoDoneDeliv(msgId) {
+      const m = await D.one(msgId); if (!m || m.ref_col !== "deliveries" || !m.ref_id) throw new Error("되돌릴 불출 기록이 없습니다");
+      const doc = await OPS.Store.get("deliveries", m.ref_id); if (!doc) throw new Error("불출 기록을 찾지 못했습니다");
+      if (doc.cancel) return true;
+      await OPS.Desk.cancel(Object.assign({ id: m.ref_id }, doc), my());
+      return true;
     },
     // ---- 청소 요청(결정 326 = 가) ----------------------------------------------------------
     //   채팅 글 → 오늘 그 방 재실 요청(roomSvc reply — 지금 「청소 · 재실」 표가 쓰는 저장 함수 그대로). 서버 규칙 0021: reply = 프론트 · 관리 · OWNER만

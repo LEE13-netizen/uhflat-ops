@@ -5685,13 +5685,18 @@
   const fpPos = (c, r, w, h, rot) => rot ? `grid-row:${c}/span ${w};grid-column:${r}/span ${h || 1}` : `grid-column:${c}/span ${w};grid-row:${r}/span ${h || 1}`;
   function fpCell(b, f, sfx, pos, C) {
     const no = f + sfx, id = OPS.Rooms.roomId(b, no), r = C.M.rooms[id];
-    if (!r) return `<div class="fpc other" style="${pos}" aria-hidden="true"><span class="fpn">${esc(no)}</span></div>`;
+    if (!r) return `<div class="fpc other" style="${pos}" aria-hidden="true"><span class="fpn">${esc(no)}</span>${C.ops ? `<span class="fpoth">타 운영사</span>` : ""}</div>`;   // 우리 객실 = OPS 객실 목록(property) 한 곳. 운영판은 흐린 호수 + 「타 운영사」(264 · 2026-12-18 대표 지시 — 우리 공실과 헷갈리지 않게)
     const S = C.stOf(id), ts = C.by.get(id) || [], hot = C.hotIds.has(id), need = C.needIds.has(id);
     const nm = fpName(bsName(id, S.bs)), flag = hot ? "긴급" : need ? "미확인" : oooOf(id) ? "판매 중지" : nsOf(id) ? "비판매" : "";
     const prevK = fpSeen.get(id); fpSeen.set(id, S.k);
     const cls = ["fpc", "s-" + S.k, prevK && prevK !== S.k && fpSeenDate === st.rdate ? "chg" : "", st.fpK && st.fpK !== S.k ? "dim" : "", hot ? "hot" : "", need ? "need" : "", C.meHK && isMine(id, C.meHK) ? "mine" : "", C.q && no.startsWith(C.q) ? "hit" : ""].filter(Boolean).join(" ");
     const say = [no + "호", S.w, r.type, flag, ts.length ? "열린 업무 " + ts.length + "건" : ""].filter(Boolean).join(", ");
     if (C.alive) return `<button type="button" class="fpc ops s-${S.k}${ts.length ? " job live" : " dim"}" style="${pos}" data-room="${esc(id)}" aria-label="${esc(say)}"><span class="fpn">${esc(no)}</span>${ts.length ? `<b class="ccbdg num" aria-hidden="true">${ts.length}</b>` : ""}</button>`;   // 커맨드 센터: 할 일 있는 방만 살아 있음(테두리 + 숫자), 누르면 객실 창(휴대폰도 바로)
+    if (C.ops && !C.phone) {   // 2026-12-18 대표 결정 328 = 가: PC 운영판 칸 = 블록처럼 — 바탕 상태 색 + 호수 + 상태 글자(투숙 중 · 퇴실 · 퇴실 완료 · 공실) + 성함(성함 규칙 0028 · 0050 · 229 · 263 그대로), 누르면 객실 창. 업무 · 긴급은 테두리 색(315)
+      const bs = S.bs, word = !bs ? S.w : bs.k === "free" && bs.ready === false ? "퇴실 완료" : bs.w, tg = bs && bs.tag ? bs.tag : "";
+      const sub = C.typ ? (r.type ? `<span class="fpnm fptyv">${esc(r.type)}</span>` : "") : nm ? `<span class="fpnm" data-noi18n>${esc(nm)}</span>` : "";
+      return `<button type="button" class="${cls} ops blk${ts.length ? " job" : ""}" style="${pos}" data-room="${esc(id)}" aria-label="${esc(say)}"><span class="fpn">${esc(no)}</span><span class="fpw2">${esc(word)}${tg ? `<em>${esc(tg)}</em>` : ""}</span>${sub}</button>`;
+    }
     if (C.ops) return `<button type="button" class="${cls} ops${ts.length ? " job" : ""}" style="${pos}" ${C.phone ? `data-fps="${esc(id)}" aria-haspopup="dialog"` : `data-room="${esc(id)}"`} aria-label="${esc(say)}"><span class="fpn">${esc(no)}</span>${C.typ && r.type ? `<span class="fptyv">${esc(r.type)}</span>` : ""}</button>`;   // 운영판(307 · 314 · 315 = 가): 호수 + 상태 색, [타입 보기]면 호수 + 타입, 업무 · 긴급은 테두리 색(숫자는 누르면)
     return `<button type="button" class="${cls}" style="${pos}" ${C.phone ? `data-fps="${esc(id)}" aria-haspopup="dialog"` : `data-room="${esc(id)}"`} aria-label="${esc(say)}"><span class="fpn">${esc(no)}</span>${ts.length ? `<b class="fpbdg num" aria-hidden="true">${ts.length}</b>` : ""}<span class="fpt"><i class="fpd" aria-hidden="true"></i><span>${esc(S.w || "—")}</span></span>${C.typ ? (r.type ? `<span class="fpnm fptyv">${esc(r.type)}</span>` : "") : nm ? `<span class="fpnm" data-noi18n>${esc(nm)}</span>` : ""}${flag ? `<span class="fpf"><b class="${hot ? "hot" : need ? "need" : ""}">${esc(flag)}</b></span>` : ""}</button>`;
   }
@@ -5721,7 +5726,7 @@
       ${feats.filter(x => x.type === "corridor").map(x => `<rect class="cor" x="${x.x}" y="${x.y}" width="${x.w}" height="${x.h}"/>`).join("")}
       ${keys.map(k => { const g = G.rooms[k]; return `<rect class="rm" x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}"/>`; }).join("")}
       ${feats.filter(x => x.type === "core").map(x => `<rect class="core" x="${x.x}" y="${x.y}" width="${x.w}" height="${x.h}"/>`).join("")}${ops ? opsWalls(bn, G, keys, feats) : ""}</svg>`;
-    const lab = feats.filter(x => x.label).map(x => `<span class="fpgl ${esc(x.type)}" style="${pos(x)}">${esc(x.label)}</span>`).join("");
+    const lab = feats.filter(x => x.label).map(x => `<span class="fpgl ${esc(x.type)}${ops && x.type === "label" && x.y < 10 ? " top" : ""}" style="${pos(x)}">${esc(x.label)}</span>`).join("");   // top = 판 맨 위 동 이름(본관 B동) — 운영판 바깥 벽 선과 겹치지 않게 맨 위에 작게(web/ops-board.css)
     const cor = feats.filter(x => x.type === "corridor" && x.w > x.h).map(x => `<span class="fpgl corridor" style="${pos(x)}">복도</span>`).join("");
     const minW = ops ? 0 : 760;   // PC 판 너비(약 1100)에 맞춰 줄여 그림 — 옆으로 밀지 않게. 아주 좁은 창에서만 옆으로 밂
     // 2026-12-18 대표 화면(Mac Safari): 칸이 판 밖(화면 전체)으로 쏟아짐 — 칸 위치의 기준(position:relative)을 CSS 파일(ui-a.css .fpgeo)에만 두면
@@ -5811,7 +5816,8 @@
     // 321 = 가: PC = 실제 배치도 그대로 모든 층을 위아래로(층마다 한 줄에 본관 | 신관), 노트북처럼 좁으면 옆으로 밀어 봄
     const fl = Array.from(new Set(blds.flatMap(bd => OPS.Layout.floors(M, bd.id)))).sort((x, y) => +y - +x);
     const wOf = bd => { const G = OPS.PlanGeo && OPS.PlanGeo[bd.name]; return G ? G.w : 1100; };
-    const cols = `46px ${blds.map(bd => `minmax(0,${wOf(bd)}fr)`).join(" ")}`, minW = Math.round(blds.reduce((a, bd) => a + wOf(bd) * 0.42, 46));
+    // 328 = 가(블록식 칸): 도면 1칸 단위 = 최소 0.62px — 가장 좁은 우리 방(본관 02 · 03 = 80)도 약 50px, 상태 글자는 낱말 단위로 줄바꿈. 대표 화면(창 약 1840px)은 옆으로 밀지 않음. 좁은 창은 옆으로 밀어 봄(321 = 가), 대가 = 한 화면 층 수가 줄어듦
+    const cols = `46px ${blds.map(bd => `minmax(0,${wOf(bd)}fr)`).join(" ")}`, minW = Math.round(blds.reduce((a, bd) => a + wOf(bd) * 0.62, 46 + 14 * (blds.length - 1)));
     const cell = (bd, f) => { const b = bd.id; if (!OPS.Layout.floors(M, b).includes(f)) return `<div class="opsc"></div>`; const wings = fpWings(M, b, f);
       return `<div class="opsc">${fpGeoPlan(b, f, wings, C, true) || `<div class="fpwings">${wings.map(w => `<div>${w.name ? `<p class="fpcap">${esc(w.name)}</p>` : ""}${fpGrid(b, f, w, C, false)}</div>`).join("")}</div>`}${fpStray(M, b, f, wings, C)}</div>`; };
     return `<section class="card fpw ops">${legend}<div class="opsscroll"><div class="opsgrid" style="grid-template-columns:${cols};min-width:${minW}px">

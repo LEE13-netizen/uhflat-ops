@@ -30,3 +30,25 @@
 .fpw.ops .fpgeo .fpc.ops .fpn{font-size:min(12px,32cqw)}
 .fpw.ops .fpgeo .fpc.other .fpn{font-size:min(11px,32cqw)}
 .fpw.ops .fpg .fpc.ops .fpn{font-size:min(16px,32cqw)}
+/* 2026-12-18 대표 결정 328 = 가: PC 운영판 칸 = 블록처럼 — 바탕 상태 색(투숙 중 청록 · 퇴실 빨강 · 공실 흰색) + 호수 + 상태 글자 + 성함. 글자는 칸 너비에 맞춰 줄어듦(cqw, 넘침 0) */
+.fpw.ops .fpgeo .fpc.ops.blk{flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:1px;padding:3px 4px;text-align:left;overflow:hidden;background:color-mix(in srgb,var(--sc) 22%,var(--card));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--sc) 60%,var(--ink) 10%)}
+.fpw.ops .fpgeo .fpc.ops.blk.s-vac,.fpw.ops .fpgeo .fpc.ops.blk.s-none{background:var(--card);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 40%,transparent)}
+.fpw.ops .fpgeo .fpc.ops.blk .fpn{font-size:min(13px,29cqw);font-weight:700;line-height:1.15}
+.fpw.ops .fpgeo .fpc.ops.blk .fpw2{display:block;max-width:100%;font-size:min(11px,24cqw);font-weight:600;line-height:1.2;white-space:normal;word-break:keep-all;color:var(--ink)}
+.fpw.ops .fpgeo .fpc.ops.blk.s-out .fpw2{color:var(--hot)}
+.fpw.ops .fpgeo .fpc.ops.blk .fpw2 em{display:block;font-style:normal;font-weight:500;color:var(--muted)}
+.fpw.ops .fpgeo .fpc.ops.blk .fpnm{display:block;max-width:100%;font-size:min(11px,22cqw);line-height:1.2;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fpw.ops .fpgeo .fpc.ops.blk.job{box-shadow:inset 0 0 0 2px var(--ink)}
+.fpw.ops .fpgeo .fpc.ops.blk.need{box-shadow:inset 0 0 0 2px var(--warn-line)}
+.fpw.ops .fpgeo .fpc.ops.blk.hot{box-shadow:inset 0 0 0 2px var(--hot-line)}
+/* 타 운영사 칸(264 · 2026-12-18 대표 지시): 흐린 호수 + 「타 운영사」, 점선 테두리, 상태 색 · 누름 없음 — 우리 공실(흰 바탕 · 실선 · 「공실」)과 다르게 */
+.fpw.ops .fpc.other{flex-direction:column;gap:0;background:repeating-linear-gradient(135deg,transparent 0 5px,color-mix(in srgb,var(--line) 60%,transparent) 5px 6px);cursor:default}
+.fpw.ops .fpc.other .fpn{color:var(--muted);font-weight:500}
+.fpw.ops .fpc.other .fpoth{display:block;max-width:100%;font-size:min(9.5px,17cqw);line-height:1.15;color:var(--muted);white-space:nowrap;overflow:hidden}
+/* 본관 「B동」 이름이 운영판 바깥 벽 선에 가려짐(2026-12-18 Ops 10기 지적 — 이름 칸에 걸린 위아래 여백 12px로 글자가 벽 선 높이까지 내려옴) → 판 맨 위에 붙이고 여백 없이 10px(벽 선 위, 판 상자 안) */
+.fpw.ops .fpgl.label.top{height:auto!important;padding:0;min-height:0;align-items:flex-start;line-height:1;font-size:10px}
+/* 칸이 낮을 때(좁은 창 · 확대 · 다른 브라우저): 줄 수를 줄여 넘침 0 — 꼬리표 · 성함 먼저 숨김, 더 낮으면 상태 글자도(색 · 읽어 주는 글 · 객실 창에는 그대로) */
+.fpw.ops .fpgeo .fpc.ops.blk{container-type:size}
+@container (max-height:60px){.fpw.ops .fpgeo .fpc.ops.blk .fpw2 em,.fpw.ops .fpgeo .fpc.ops.blk .fpnm{display:none}}
+@container (max-height:46px){.fpw.ops .fpgeo .fpc.ops.blk .fpw2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}   /* 46~60px 칸은 상태 글자가 낱말 단위로 두 줄("기록 / 없음"), 그보다 낮으면 한 줄 … 줄임 — 2026-12-18 GitHub 조각 5/5: 38x50 칸 "기록 없음" 한 줄 잘림 */
+@container (max-height:34px){.fpw.ops .fpgeo .fpc.ops.blk .fpw2{display:none}}

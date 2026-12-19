@@ -1,4 +1,5 @@
 // 2026-12-18 운영판(결정 307 · 314 · 315 · 321 · 322 = 가): PC = 실제 배치도로 모든 층 · 휴대폰 = 보기 전용 축소판(층 줄 → 누르면 펼침), 칸 = 호수 + 상태 색만(성함 없음, 업무 = 테두리)
+//   (2026-12-18 대표 결정 328 = 가) PC 칸만 블록처럼 = 바탕 상태 색 + 호수 + 상태 글자 + 성함. 휴대폰은 그대로
 // (이전) 2026-12-17 현황판 배치도(시안 v3.1 — 대표 결정 262~267 · "v3.1로 진행"): 기본 보기 = 배치도, [블록]으로 바꾸면 예전 칸 그대로
 //   PC: 층 막대 · 동마다 실제 배치(본관 A동 · B동, 신관), 우리 객실 = 누르면 객실 창, 타 운영사 = 점선 자리(누를 수 없음)
 //   휴대폰: 층 목록 → 누른 층만 펼침(복도 세로 · 칸 44 이상), 칸 안 성함 없음(263 — 방을 누르면). 밝은 · 어두운 판(266 = 다), 화면 옆 넘침 0. 가짜 자료
@@ -24,6 +25,8 @@ const theme = (page, t) => page.evaluate(t => { localStorage.setItem('opsFrameUi
       ours: document.querySelectorAll('.fpw .fpc[data-room], .fpw .fpc[data-fps]').length, other: document.querySelectorAll('.fpw .fpc.other').length,
       ov: document.documentElement.scrollWidth - innerWidth, theme: document.documentElement.dataset.theme,
       names: [...document.querySelectorAll('.fpw .fpnm, .fpw .fpt')].filter(e => e.getBoundingClientRect().width > 0).length,
+      nm: [...document.querySelectorAll('.fpw .fpc.blk .fpnm')].filter(e => e.getBoundingClientRect().width > 0 && e.textContent.trim()).length,
+      word: (() => { const C = [...document.querySelectorAll('.fpw .fpc[data-room]')].filter(e => e.getBoundingClientRect().width > 0); return { n: C.length, blk: C.filter(c => c.classList.contains('blk')).length, w: C.filter(c => /^(투숙 중|퇴실|퇴실 완료|공실|기록 없음)/.test(((c.querySelector('.fpw2') || {}).textContent || '').trim())).length }; })(),
       small: [...document.querySelectorAll('.fpw .fpc[data-room], .fpw .fpc[data-fps], .fpw .fph, .fprule button, .fpsum button')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && innerWidth <= 600 && (r.height < 43.5 || r.width < 43.5); }).length,
       spill: [...document.querySelectorAll('.fpw .fpc:not(.other) > *')].filter(e => { const p = e.parentElement.getBoundingClientRect(), r = e.getBoundingClientRect(); return r.width > 0 && (r.right > p.right + 1 || r.bottom > p.bottom + 1); }).length
     }));
@@ -32,7 +35,8 @@ const theme = (page, t) => page.evaluate(t => { localStorage.setItem('opsFrameUi
     rec(tag + ' 기본 = 배치도', m.fp && m.pressed === 'true', JSON.stringify(m));
     rec(tag + ' 칸(우리 객실 · 타 운영사 자리)', m.ours > 0 && (mobile || m.other > 0), `우리 ${m.ours} · 자리 ${m.other}`);
     rec(tag + ' 화면 옆 넘침 0 · 칸 밖 글 0', m.ov <= 0 && m.spill === 0, `넘침 ${m.ov} · 칸 밖 ${m.spill}`);
-    rec(tag + ' 칸 = 호수 + 상태 색만(성함 · 상태 글자 없음)', m.names === 0, '성함 · 상태 글자 ' + m.names);
+    if (mobile) rec(tag + ' 칸 = 호수 + 상태 색만(성함 · 상태 글자 없음, 322)', m.names === 0, '성함 · 상태 글자 ' + m.names);
+    else rec(tag + ' 칸 = 블록처럼 호수 + 상태 글자 + 성함(328 = 가)', m.word.n > 0 && m.word.blk === m.word.n && m.word.w === m.word.n && m.nm > 0, JSON.stringify({ word: m.word, nm: m.nm }));
     rec(tag + ' 큰 숫자 요약 5칸 · 상태등 줄', await page.evaluate(() => document.querySelectorAll('.fpsum [data-fpk]').length === 5 && /예약표 반영/.test((document.querySelector('.fplamp') || {}).textContent || '')));
     rec(tag + ' 맨 위 옛 줄 정리(설명 접기 없음 · 한 줄)', await page.evaluate(() => !document.querySelector('.lgd') && !!document.querySelector('.bfil.fpone')));
     if (!mobile) {   // 2026-12-17 대표 지시 "실제 배치도와 동일하게 · 뚜렷하게": PC = 도면 좌표(plan-seocho.js PlanGeo) 그대로 + 벽 실선, 타 운영사 호수 대비 3:1 이상
@@ -40,14 +44,14 @@ const theme = (page, t) => page.evaluate(t => { localStorage.setItem('opsFrameUi
         const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
         const card = getComputedStyle(document.querySelector('.fpw.ops')).backgroundColor;
         const geo = [...document.querySelectorAll('.fpgeo')], o = [...document.querySelectorAll('.fpgeo .fpc.other .fpn')];
-        const fl = new Set([...document.querySelectorAll('.fpw .fpc[data-room]')].map(e => e.textContent.trim().slice(0, -2)));
+        const fl = new Set([...document.querySelectorAll('.fpw .fpc[data-room] .fpn')].map(e => e.textContent.trim().slice(0, -2)));
         return { geo: geo.length, rows: document.querySelectorAll('.opsr:not(.hd)').length, fl: fl.size, ow: document.querySelectorAll('.fpgeo svg.fpwall rect.ow').length, abs: document.querySelectorAll('.fpgeo .fpc[style*="left:"]').length, wall: document.querySelectorAll('.fpgeo svg.fpwall rect.rm').length,
           stroke: (() => { const r = document.querySelector('.fpgeo svg.fpwall rect.rm'); return r ? getComputedStyle(r).strokeWidth : ''; })(),
           oc: o.length ? Math.min(...o.map(e => cr(getComputedStyle(e).color, card))) : 0 }; });
       rec(tag + ' 실제 도면 좌표대로 · 모든 층(321) · 벽 실선 · 바깥 벽', g.geo >= 2 && g.rows >= g.fl && g.fl > 1 && g.abs > 20 && g.wall > 20 && g.ow >= 2 && parseFloat(g.stroke) >= 1.5, JSON.stringify(g));
       rec(tag + ' 타 운영사 호수 대비 3:1 이상', g.oc >= 3, g.oc.toFixed(2));
     }
-    {   // 2026-12-18 운영판 칸(307 · 315 = 가): 호수 + 상태 색만, 업무 · 긴급은 테두리(숫자 배지 없음), 읽어 주는 글에는 상태 · 업무 수 그대로, 잘림 0
+    {   // 2026-12-18 운영판 칸(307 · 315 = 가, PC는 328 = 가로 블록식): 상태 색, 업무 · 긴급은 테두리(숫자 배지 없음), 읽어 주는 글에는 상태 · 업무 수 그대로, 잘림 0
       const k = await page.evaluate(() => { const C = [...document.querySelectorAll('.fpw .fpc[data-room], .fpw .fpc[data-fps]')].filter(e => e.getBoundingClientRect().width > 0);
         const cut = C.flatMap(c => [...c.querySelectorAll('.fpn')]).filter(e => e.getBoundingClientRect().width > 0 && (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1 || getComputedStyle(e).textOverflow === 'ellipsis')).length;
         return { n: C.length, cut, ops: C.filter(c => !c.classList.contains('ops')).length, color: C.filter(c => !/\bs-(out|ing|rdy|stay|vac|none)\b/.test(c.className)).length, badge: C.filter(c => c.querySelector('.fpbdg')).length,

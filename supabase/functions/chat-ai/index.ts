@@ -97,8 +97,9 @@ async function writeBack(admin: any, b: any, out: any) {
   const id = Number(b.msgId);
   const tr = { ko: out.ko || "", en: out.en || "" };
   const { error: e1 } = await admin.from("chat_msgs").update({ lang: out.lang || null, tr }).eq("id", id).eq("branch_id", b.branch);
-  const parse = { kind: out.kind, room: out.room || undefined, rid: out.rid || undefined, items: out.items, how: out.how || undefined, urgent: out.urgent || undefined, need: out.need || undefined,
-    ...(out.kind === "clean" ? { from: out.from || undefined, to: out.to || undefined, kinds: out.kinds, only: out.only || undefined } : {}) };   // 청소 요청 칸(0082)
+  const one = (o: any) => ({ kind: o.kind, room: o.room || undefined, rid: o.rid || undefined, items: o.items, how: o.how || undefined, urgent: o.urgent || undefined, need: o.need || undefined,
+    ...(o.kind === "clean" ? { from: o.from || undefined, to: o.to || undefined, kinds: o.kinds, only: o.only || undefined } : {}) });   // 청소 요청 칸(0082)
+  const parse = out.kind === "multi" ? { kind: "multi", urgent: out.urgent || undefined, list: (out.list || []).map(one) } : one(out);   // 한 글 여러 건(350, 0088)
   const { error: e2 } = await admin.from("chat_msgs").update({ parse, parse_src: "ai" }).eq("id", id).eq("branch_id", b.branch).is("parse", null);
   return e1 || e2 ? "dberr" : "ok";
 }

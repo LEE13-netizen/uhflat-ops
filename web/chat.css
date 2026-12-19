@@ -110,6 +110,7 @@ body.cc-on #view{grid-area:view;min-width:0}
 .chres.s-doing{border-left-color:var(--warn-line,#B98536)}
 .chres.s-done{border-left-color:var(--ok,#27845A)}.chres.s-done b{color:var(--ok,#257C55)}
 .chres.s-cancel,.chres.s-fail{border-left-color:var(--hot-line)}
+.chmulti ol{margin:4px 0 0;padding-left:18px}.chmulti li{margin:2px 0;line-height:1.5}.chmulti li.need{color:var(--warn-ink,#90672A)}.chmulti li.s-done b{color:var(--ok,#257C55)}.chmulti li .btn{margin-left:4px}   /* 한 글 여러 건(350) */
 .chres.need{border-left-color:var(--warn-line,#B98536);color:var(--warn,#90672A)}
 .chmsg.me .bub .chres{color:inherit;opacity:.9}
 /* 「확인 필요」 */

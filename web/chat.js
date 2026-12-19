@@ -33,6 +33,7 @@
     ch: null, focus: null, msg: "", busyOld: false, sel: null, ref: new Map(), need: new Map(), needOnly: false,
     pins: new Map(), pinMsg: new Map(), pinOff: false,
     att: [], purl: new Map(), phFail: new Map(),   // 사진: 보낼 사진(줄인 것) · 글 사진 주소(잠깐 쓰는 서명 주소) · 글은 갔는데 사진을 못 올린 글 번호 → 사진
+    autoOpen: new Set(),   // 펼친 자동 글 묶음(묶음 첫 글 번호)
     cst: new Map()   // 청소 요청(결정 326): 글 번호 → 오늘 그 방 재실 요청 상태 {mine, other, none, done}   // 「중요」 고정(0081, 결정 298): 글 번호 → 고정 줄 · 띠에 쓸 글(불러온 범위 밖 글 포함)
   };
   const CD = () => OPS.ChatData || null;   // 데이터 층(web/chat-data.js): 해석 · 기록 만들기 · 연결 · 상태
@@ -580,19 +581,24 @@
     if (m && !S.msgs.has(n)) put([m]);   // 불러온 범위 밖의 오래된 글이면 흐름에 넣어 그 자리로
     open(n);
   }
-  // 기록 흐름 꼬리표(시안 v4 커맨드 센터): 해석된 종류 → 짧은 코드. 해석 없는 대화 글은 꼬리표 없음
-  const LAB = { deliv: "DLV", defect: "FIX", lost: "LOST", hand: "HND", ask: "ASK", clean: "CLN" };
-  const labOf = m => m.kind === "auto" ? "AUTO" : (m.parse && LAB[m.parse.kind]) || (cleanOf(m) ? "CLN" : "");
+  // 기록 흐름 꼬리표(시안 v4 커맨드 센터): 해석된 종류 → 업무 이름. 해석 없는 대화 글은 꼬리표 없음
+  // [web] 2026-12-19 대표 지시(원문 "dlv 는 무엇인지 명확하지않은데"): 영어 약어(DLV · FIX · LOST · HND · ASK · CLN · AUTO) → 하는 일 그대로의 한국어 이름(원칙 6).
+  //       class(dlv · fix …)는 색 · 시험이 읽는 값이라 그대로 두고 글자만 바꿈. 거르기 칩과 같은 말(하자 · 분실물 · 인수인계)
+  const LAB = { deliv: ["dlv", "불출"], defect: ["fix", "하자"], lost: ["lost", "분실물"], hand: ["hnd", "인수인계"], ask: ["ask", "요청"], clean: ["cln", "청소"] };
+  const labOf = m => m.kind === "auto" ? ["auto", "자동"] : (m.parse && LAB[m.parse.kind]) || (cleanOf(m) ? LAB.clean : null);
+  const labHtml = m => { const l = labOf(m); return l ? `<span class="chlab ${l[0]}">${l[1]}</span>` : ""; };
+  // 보낸 사람 줄 = [부서 아이콘] 부서 · 계정 이름. 동(본관 · 신관)은 넣지 않음 — 채팅은 동 구분 없는 한 방(결정 284 채팅 원문 "본관 신관 구별 상관없어")
+  const whoHtml = (m, ment) => `<span class="who">${OPS.deptIcon && DN[m.dept] ? `<span class="chdi">${OPS.deptIcon(m.dept, 13)}</span>` : ""}${esc(DN[m.dept] || "")}${DN[m.dept] ? " · " : ""}<b data-noi18n>${esc(m.name || "")}</b>${ment}</span>`;
   function msgHtml(m) {
     const mine = m.uid && m.uid === me();
-    if (m.kind === "auto") return `<div class="chsys" data-cid="${m.id}"><span class="t">${hm(m.at)}</span><span class="chlab auto">AUTO</span><span data-noi18n>${esc(m.body)}</span></div>`;
+    if (m.kind === "auto") return `<div class="chsys" data-cid="${m.id}"><span class="t">${hm(m.at)}</span>${labHtml(m)}<span data-noi18n>${esc(m.body)}</span></div>`;
     if (m.deleted_at) return `<div class="chmsg${mine ? " me" : ""} del" data-cid="${m.id}"><span class="who" data-noi18n>${esc(m.name || "")}</span><div class="bub">지운 글</div><span class="meta">${hm(m.at)}</span></div>`;
     const canDel = personal() && (canDelAny() || (mine && m.kind === "user" && Date.now() - new Date(m.at).getTime() < DEL_MS));
     const tr = m.tr && (document.documentElement.lang === "en" ? m.tr.en : m.tr.ko);
     const sel = S.sel === m.id, pinned = S.pins.has(m.id) && !pinEnded(m);
     const ment = (m.mention_uids || []).includes(me()) ? ' <span class="chat-me">나를 부름</span>' : "";
     return `<div class="chmsg${mine ? " me" : ""}${sel ? " sel" : ""}" data-cid="${m.id}">
-      ${labOf(m) ? `<span class="chlab ${esc(labOf(m).toLowerCase())}">${labOf(m)}</span>` : ""}${mine ? "" : `<span class="who"><b data-noi18n>${esc(m.name || "")}</b> · ${esc(DN[m.dept] || "")}${m.bld && m.bld !== "common" ? " · " + esc(BN[m.bld] || m.bld) : ""}${ment}</span>`}
+      ${labHtml(m)}${mine ? "" : whoHtml(m, ment)}
       <div class="bub" data-noi18n data-chsel="${m.id}" tabindex="0">${bodyHtml(m)}${photosHtml(m)}${tr && tr !== m.body ? `<div class="chtr">${esc(tr)}</div>` : ""}${resLine(m)}${needLine(m)}</div>
       ${mine && S.phFail.has(m.id) ? `<span class="meta"><span class="err">사진을 올리지 못했습니다</span> <button type="button" class="btn sm" data-chphre="${m.id}">사진 다시 올리기</button></span>` : ""}
       <span class="meta">${pinned ? `<span class="chpin" title="${esc((S.pins.get(m.id).by_name || "") + " 님이 고정")}">${NT() ? "공지" : "중요"}</span> ` : ntcOf(m.id) ? `<span class="chpin" title="공지로 올린 글">공지</span> ` : ""}${hm(m.at)}</span>
@@ -607,14 +613,28 @@
   function feedHtml() {
     if (S.needOnly && !S.need.size) S.needOnly = false;
     const c = chipNow(), L = S.order.map(id => S.msgs.get(id)).filter(m => S.needOnly ? S.need.has(m.id) : pass(m, c));
-    let out = "", lastDay = "";
+    let out = "", lastDay = "", run = null;
+    // [web] 2026-12-19 대표 지시(원문 "오토 자동저장된건 너무 채팅방을 가려서 차지하니 처리해주고"): 이어진 자동 글 2건 이상 = 한 줄 "자동 기록 n건 ▸"(기본 접힘, 누르면 펼침).
+    //       묶음 열쇠 = 묶음 첫 글 번호 → 새 자동 글이 들어와도 같은 묶음 · 접힌 채 숫자만 늘어 화면이 튀지 않음. 글 · 거르기 · 업무 상태는 그대로(화면만)
+    const flush = () => {
+      if (!run) return;
+      if (run.ids.length === 1) out += run.html;
+      else {
+        const on = S.autoOpen.has(run.key) || (S.focus != null && run.ids.includes(+S.focus));
+        out += `<div class="chsysg" data-chautog="${run.key}"><button type="button" class="chsysb" data-chauto="${run.key}" aria-expanded="${on}"><span class="chlab auto">자동</span><span>자동 기록 ${run.ids.length}건</span><span class="chsysa" aria-hidden="true">${on ? "▾" : "▸"}</span><span class="t">${hm(run.last)}</span></button><div class="chsysl"${on ? "" : " hidden"}>${run.html}</div></div>`;
+      }
+      run = null;
+    };
     if (S.more) out += `<button type="button" class="btn sm chold" data-chold="1">${S.busyOld ? "불러오는 중…" : "이전 글 더 보기"}</button>`;
     L.forEach(m => {
       const d = dayKey(m.at);
-      if (d !== lastDay) { out += `<div class="chday">${dayName(d)}</div>`; lastDay = d; }
-      if (m.id > S.lastRead && lastDay && !out.includes('class="chnew"') && m.uid !== me() && S.lastRead > 0) out += `<div class="chnew">여기부터 새 글</div>`;
+      if (d !== lastDay) { flush(); out += `<div class="chday">${dayName(d)}</div>`; lastDay = d; }
+      if (m.id > S.lastRead && lastDay && !out.includes('class="chnew"') && m.uid !== me() && m.kind !== "auto" && S.lastRead > 0) { flush(); out += `<div class="chnew">여기부터 새 글</div>`; }
+      if (m.kind === "auto" && !m.deleted_at) { if (!run) run = { key: m.id, ids: [], html: "", last: m.at }; run.ids.push(m.id); run.html += msgHtml(m); run.last = m.at; return; }
+      flush();
       out += msgHtml(m);
     });
+    flush();
     S.pending.forEach(p => { out += pendHtml(p); });
     if (!L.length && !S.pending.size) out += `<p class="chempty">${c === "all" ? "아직 글이 없습니다. 아래 칸에 쓰고 [보내기]를 누르면 지점 전체가 봅니다." : "이 거르기에 맞는 글이 없습니다. [전체]를 눌러 보세요."}</p>`;
     return out;
@@ -729,6 +749,13 @@
     const nc = t.closest("[data-chntc]"); if (nc) { const m = S.msgs.get(+nc.dataset.chntc); if (m && OPS.Notices) { S.sel = null; paint(); OPS.Notices.compose(m); } return; }   // 채팅 글 → 공지(0087)
     const pn = t.closest("[data-chpin]"); if (pn) { const [id, on] = pn.dataset.chpin.split("|"); pinSet(id, on === "1", pn); return; }
     if (t.closest("[data-chold]")) { loadOlder().then(() => paint("old")); return; }
+    const au = t.closest("[data-chauto]");
+    if (au) {   // 자동 글 묶음 펼치기 · 접기 — 다시 그리지 않고 그 자리만(스크롤 그대로)
+      const k = +au.dataset.chauto, on = au.getAttribute("aria-expanded") !== "true", l = au.nextElementSibling, a = au.querySelector(".chsysa");
+      if (on) S.autoOpen.add(k); else S.autoOpen.delete(k);
+      au.setAttribute("aria-expanded", String(on)); if (l) l.hidden = !on; if (a) a.textContent = on ? "▾" : "▸";
+      return;
+    }
     const pk = t.closest("[data-chpick]");
     if (pk) {
       const i = $("chatIn"), p = S.people.find(x => x.user_id === pk.dataset.chpick); if (!i || !p) return;

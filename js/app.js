@@ -69,6 +69,7 @@
     MN: '<rect x="5" y="4" width="14" height="17.5" rx="2"/><path d="M9 4V2.8h6V4"/><path d="m8.5 10 1.6 1.6 2.9-3"/><path d="M14.5 10.5h2"/><path d="m8.5 15.5 1.6 1.6 2.9-3"/><path d="M14.5 16h2"/>'
   };
   const icon = (id, size) => `<svg class="di" viewBox="0 0 24 24" width="${size || 22}" height="${size || 22}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATH[id] || ""}</svg>`;
+  OPS.deptIcon = icon;   // [web] 2026-12-19 업무 채팅 보낸 사람 줄(web/chat.js)이 같은 부서 아이콘을 다시 씀 — 그림은 위 ICON_PATH 한 곳
   const STAFF_DEPTS = () => OPS.DEPTS.filter(d => d.id !== "MG");
   // 관리자(프로그램 전체 관리)는 이 시스템 소유자만. 계정 정보를 못 받는 환경(이 기기 전용 시험)에서는 막지 않는다
   const adminOk = () => OPS.Auth ? !!OPS.Auth.owner : (!!st.uReady && (!UAPI || st.owner === true));   // [web] 프로그램 관리자 계정만

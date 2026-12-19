@@ -64,16 +64,16 @@ const PASTE = ['가짜 현관 확인', '가짜 이전 손님 물건 유무 (청�
   taps = 0;
   await tap(P, `[data-fsrow="${S1}"] .fsgo[data-svc="start"]`); await P.waitForTimeout(400);
   let g = await dlg(P), d0 = await svcDoc(P, S1);
-  rec('①-1 [▶ 시작] 1번 → 시작 저장 + 「청소 기록」 창이 바로(① 인스펙 · ② 수건 · 린넨 · 맨 아래 단추 하나)', d0 && d0.start && !d0.done && g.open && /청소 기록/.test(g.h) && g.secs.length === 2 && /인스펙/.test(g.secs[0]) && /수건/.test(g.secs[1]) && g.ip > 0 && g.ln > 0 && g.oldEnd === 0, JSON.stringify(g));
+  rec('①-1 [▶ 시작] 1번 → 시작 저장 + 「청소 기록」 창이 바로(① 수건 · 린넨 · ② 인스펙 — 2026-12-19 결정 360 P4 실제 순서 · 맨 아래 단추 하나)', d0 && d0.start && !d0.done && g.open && /청소 기록/.test(g.h) && g.secs.length === 2 && /수건/.test(g.secs[0]) && /인스펙/.test(g.secs[1]) && g.ip > 0 && g.ln > 0 && g.oldEnd === 0, JSON.stringify(g));
   await snap(P, 'work-stay-open');
   rec('①-2 아무것도 안 누르면 [✔ 청소 완료] 꺼짐 · 남은 것을 한 줄로', g.dis === true && /청소 완료/.test(g.end) && /남은 항목/.test(g.why), `${g.end} · ${g.why}`);
   // ①-2b (2026-12-13 대표 지적 "인스펙 체크리스트 · 린넨 가독성 · 분리 안 됨") 두 단계 = 색 띠 카드 두 개 · 수건 숫자 = 한 줄(0~6 + 7+) · 넣은 수 숫자 칸은 접힘
   const lay = () => P.evaluate(() => { const d = document.getElementById('dlg'), q = s => [...d.querySelectorAll(s)];
     const tops = k => [...new Set(q(`[data-lnc^="rc.${k}."]`).map(x => Math.round(x.getBoundingClientRect().top)))].length;
     const bl = s => { const e = d.querySelector(s); return e ? getComputedStyle(e).borderLeftColor : ''; };
-    return { cards: q('.wksec.wkin').length + ':' + q('.wksec.wkln').length, band: bl('.wksec.wkin') !== bl('.wksec.wkln'), rcLarge: q('[data-lnc^="rc.large."]').map(x => x.textContent.trim()).join(','), rows: tops('large'), ln: q('[data-lnc^="ln."]').length, diff: q('[data-lncdiff]').length, over: d.scrollWidth > d.clientWidth + 1 }; });
+    return { cards: q('.wksec.wkin').length + ':' + q('.wksec.wkln').length, band: [...d.querySelectorAll('.wksec')].map(e => e.classList.contains('wkln') ? 'ln' : 'in').join() === 'ln,in' && q('.wksteps .wkst').length === 2 && ['.wksec.wkin', '.wksec.wkln'].every(x => parseFloat(getComputedStyle(d.querySelector(x)).borderLeftWidth) <= 1), rcLarge: q('[data-lnc^="rc.large."]').map(x => x.textContent.trim()).join(','), rows: tops('large'), ln: q('[data-lnc^="ln."]').length, diff: q('[data-lncdiff]').length, over: d.scrollWidth > d.clientWidth + 1 }; });
   let ly = await lay();
-  rec('①-2b 인스펙 · 수건 · 린넨이 색 띠가 다른 카드 두 개 · 큰수건 숫자 = 한 줄 0~6 + 7+ · 넣은 수 숫자 칸 접힘([다르게 넣었음 ▸]) · 가로 넘침 없음', ly.cards === '1:1' && ly.band && ly.rcLarge === '0,1,2,3,4,5,6,7+' && ly.rows === 1 && ly.ln === 0 && ly.diff === 1 && !ly.over, JSON.stringify(ly));
+  rec('①-2b 수건 · 린넨 → 인스펙 순서 카드 두 개(v3 — 왼쪽 굵은 띠 없음, 위 단계 표시 2칸) · 큰수건 숫자 = 한 줄 0~6 + 7+ · 넣은 수 숫자 칸 접힘([다르게 넣었음 ▸]) · 가로 넘침 없음', ly.cards === '1:1' && ly.band && ly.rcLarge === '0,1,2,3,4,5,6,7+' && ly.rows === 1 && ly.ln === 0 && ly.diff === 1 && !ly.over, JSON.stringify(ly));
   await tap(P, '[data-lnc="rc.large.7"]'); ly = await lay();
   rec('①-2c [7+] → 7로 기록 + 7~10 칸이 열림', /7,8,9,10$/.test(ly.rcLarge) && (await P.evaluate(() => (document.querySelector('#dlg [data-lnc="rc.large.7"]') || {}).className || '')).includes('on'), ly.rcLarge);
   await tap(P, '[data-lnc="rc.large.2"]'); await tap(P, '[data-lncdiff]'); ly = await lay();
@@ -94,7 +94,7 @@ const PASTE = ['가짜 현관 확인', '가짜 이전 손님 물건 유무 (청�
   await tap(P, `[data-work="${S1}"]`);
   const kept = await P.evaluate(() => [...document.querySelectorAll('#dlg [data-lnc].on')].map(x => x.dataset.lnc));
   g = await dlg(P);
-  rec('②-2 다시 열면 센 수건(큰 2 · 작은 2)과 누른 인스펙 답이 그대로', kept.includes('rc.large.2') && kept.includes('rc.small.2') && /2 \/ 2/.test(g.secs[0]), `${kept.join(',')} · ${g.secs[0]}`);
+  rec('②-2 다시 열면 센 수건(큰 2 · 작은 2)과 누른 인스펙 답이 그대로', kept.includes('rc.large.2') && kept.includes('rc.small.2') && /2 \/ 2/.test(g.secs[1]), `${kept.join(',')} · ${g.secs[1]}`);
   // 2026-12-13 8품목: 침구는 6품목(타입별 표가 없는 방 = 침구가 들어가는 청소면 6줄 모두 셈)
   for (const k of ['mq', 'tq', 'ms', 'ts', 'pc', 'dc']) if (await P.locator(`[data-lnc="rc.${k}.0"]`).count()) await tap(P, `[data-lnc="rc.${k}.0"]`);   // 해당 없는 품목은 한 줄로 접힘(2026-12-14)
   await tap(P, '[data-lncsame="1"]');
@@ -110,7 +110,7 @@ const PASTE = ['가짜 현관 확인', '가짜 이전 손님 물건 유무 (청�
   taps = 0;
   await tap(P, `[data-fsrow="${O1}"] .fsgo`); await P.waitForTimeout(500);
   g = await dlg(P);
-  rec('④-1 퇴실 방 [▶ 시작] → 같은 창 · 청소 시작 때 항목 포함 3항목 · 단추 [✔ 청소 완료](수건을 세기 전 꺼짐 — 인스펙은 막지 않음)', g.open && /0 \/ 3/.test(g.secs[0]) && /청소 완료/.test(g.end) && !/입실 가능/.test(g.end) && g.dis === true && /걷은/.test(g.why), `${g.secs.join(' | ')} · ${g.end} · ${g.why}`);
+  rec('④-1 퇴실 방 [▶ 시작] → 같은 창 · 청소 시작 때 항목 포함 3항목 · 단추 [✔ 청소 완료](수건을 세기 전 꺼짐 — 인스펙은 막지 않음)', g.open && /0 \/ 3/.test(g.secs[1]) && /청소 완료/.test(g.end) && !/입실 가능/.test(g.end) && g.dis === true && /걷은/.test(g.why), `${g.secs.join(' | ')} · ${g.end} · ${g.why}`);
   await ans('ok', '가짜 현관 확인'); await ans('ok', '가짜 이전 손님 물건 유무');
   for (const k of ['large', 'small', 'mq', 'tq', 'ms', 'ts', 'pc', 'dc']) { if (await P.locator(`[data-lnc="rc.${k}.2"]`).count()) await tap(P, `[data-lnc="rc.${k}.2"]`); }
   await tap(P, '[data-lncsame="1"]');
@@ -122,7 +122,7 @@ const PASTE = ['가짜 현관 확인', '가짜 이전 손님 물건 유무 (청�
   await tap(P, '[data-workend]'); await P.waitForTimeout(900);
   d0 = await svcDoc(P, O1); g = await dlg(P);
   rec('④-2b 청소 기록 창(퇴실 · 청소 단계)에 [더티룸] 1개 · 켜고 [✔ 청소 완료] → cleaned.dirty · 재실 청소 창에는 없음', wd === 1 && wdOn === 'true' && d0 && d0.cleaned && d0.cleaned.dirty === true && stayDirty === 0, `퇴실 ${wd} · ${wdOn} · 재실 ${stayDirty} · ${JSON.stringify(d0 && d0.cleaned && d0.cleaned.dirty)}`);
-  rec('④-2 [✔ 청소 완료] = 청소 끝 + 린넨(청소 끝 도장)만 · 같은 창이 인스펙 단계([✔ 체크 끝 · 인스펙 대기], 2 / 3 — 누른 답 그대로)', d0 && d0.cleaned && d0.cleaned.lnc && !d0.done && !d0.insp && g.open && /체크 끝 · 인스펙 대기/.test(g.end) && /2 \/ 3/.test(g.secs[0]) && g.ln === 0, JSON.stringify(g).slice(0, 200));
+  rec('④-2 [✔ 청소 완료] = 청소 끝 + 린넨(청소 끝 도장)만 · 같은 창이 인스펙 단계([✔ 체크 끝 · 인스펙 대기], 2 / 3 — 누른 답 그대로)', d0 && d0.cleaned && d0.cleaned.lnc && !d0.done && !d0.insp && g.open && /체크 끝 · 인스펙 대기/.test(g.end) && /2 \/ 3/.test(g.secs[1]) && g.ln === 0, JSON.stringify(g).slice(0, 200));
   await snap(P, 'work-out-insp');
   await ans('ok', '가짜 수건 채움');
   await tap(P, '[data-workend]'); await P.waitForTimeout(900);

@@ -34,7 +34,7 @@ const prep = (page, steps) => page.evaluate(async ([D, steps]) => {
 }, [D, steps]);
 // 인스펙 창 읽기
 const dlgOf = page => page.evaluate(() => { const d = document.getElementById('dlg'), b = d.querySelector('.ipend, .wkend');
-  return { open: d.open, h: (d.querySelector('h3') || {}).textContent || '', cnt: (d.querySelector('.wksec h4 .ipc') || d.querySelector('.ipc') || {}).textContent || '', end: b ? b.textContent.trim() : '', dis: b ? b.disabled : null, why: (d.querySelector('.ipwhy, .wkwhy') || {}).textContent || '',
+  return { open: d.open, h: (d.querySelector('h3') || {}).textContent || '', cnt: (d.querySelector('.wksec.wkin h4 .ipc') || d.querySelector('.ipc') || {}).textContent || '', end: b ? b.textContent.trim() : '', dis: b ? b.disabled : null, why: (d.querySelector('.ipwhy, .wkwhy') || {}).textContent || '',
     zones: [...d.querySelectorAll('.ipz')].map(z => ({ name: z.querySelector('.ipzh b').textContent, n: z.querySelector('.ipzh span').textContent.trim(), open: z.classList.contains('open') })),
     rows: [...d.querySelectorAll('.ipr')].map(r => ({ id: r.dataset.iprow, t: r.querySelector('.ipq').textContent, btn: [...r.querySelectorAll('.ipb button')].map(x => x.textContent.trim()).join('/'), st: r.classList.contains('ok') ? 'ok' : r.classList.contains('bad') ? 'bad' : '', tail: ((r.querySelector('.ipl') || {}).textContent || '').replace(/\s+/g, ' ').trim() })) }; });
 // 항목 글로 id 찾기(기준표에서)

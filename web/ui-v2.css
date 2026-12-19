@@ -173,7 +173,7 @@ span.stepn{display:inline-flex;align-items:center;justify-content:center;width:2
   .rail .rme{display:flex;align-items:center;gap:10px;min-height:44px;padding:10px 10px 0;border-top:1px solid rgb(255 255 255/.10);font-size:13.5px;color:var(--rail-ink);overflow-wrap:anywhere}
   .rail .rme .av{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--rail-on);font-weight:700}
   .rail .rme small{display:block;color:var(--rail-mut);font-size:12px}
-  body.hasrail .top .mark,body.hasrail #menuBtn,body.hasrail .top .clock,body.hasrail #connDot{display:none!important}
+  body.hasrail:not(.railwide) .top .mark,body.hasrail:not(.railwide) #menuBtn,body.hasrail:not(.railwide) .top .clock,body.hasrail:not(.railwide) #connDot{display:none!important}
   body.hasrail.ctltv,body.hasrail.cc-full{padding-left:0}
   body.ctltv .rail,body.cc-full .rail{display:none!important}
   body.drawer .rail{visibility:hidden}   /* 서랍(전체 메뉴)이 열리면 그 아래에 깔리므로 숨김 — 같은 단추가 두 겹으로 잡히지 않게 */
@@ -181,6 +181,7 @@ span.stepn{display:inline-flex;align-items:center;justify-content:center;width:2
 /* 1100~1439px(노트북): 아이콘 줄 76px — 표 · 배치도 폭을 지킨다(청소 표 한 줄 높이 등). 하위 메뉴는 [전체 메뉴](서랍) · 화면 안 보기 전환으로 그대로 */
 @media(min-width:1100px) and (max-width:1439px){
   body.hasrail{padding-left:76px}
+  body.hasrail.railwide{padding-left:0}body.hasrail.railwide .rail{display:none!important}   /* 청소 · 재실(넓은 표)은 노트북 폭에서 줄 없이 지금 머리줄 — 메모 한 줄 · 줄 높이 60px(ui-ctpc) */
   body.hasrail .rail:not([hidden]){width:76px;padding:14px 6px 10px;align-items:stretch}
   .rail .rlg{margin:0 0 10px;padding:4px 0;text-align:center}.rail .rlg b{font-size:17px}.rail .rlg small{display:none}
   .rail .rit{position:relative;flex-direction:column;justify-content:center;gap:4px;min-height:58px;padding:6px 2px;font-size:11px;text-align:center;line-height:1.15;word-break:keep-all}
@@ -193,4 +194,5 @@ span.stepn{display:inline-flex;align-items:center;justify-content:center;width:2
 }
 /* 결정 368(모눈 없앰): 배치도 판 안 격자도 없앰(#649 C1 · ui-a.css .fpscroll --fpg) */
 html .fpscroll{background-image:none}
+@media(min-width:1440px){body.hasrail.railwide .top .mark,body.hasrail.railwide #menuBtn,body.hasrail.railwide .top .clock,body.hasrail.railwide #connDot{display:none!important}}
 @media print{.rail{display:none!important}body.hasrail{padding-left:0}}

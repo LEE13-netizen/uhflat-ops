@@ -229,6 +229,7 @@
     const on = !!(shown && shown.length) && !st.locked && !fieldSimple() && !document.body.classList.contains("gated");
     if (!rl) { if (!on) return; rl = document.createElement("nav"); rl.id = "rail"; rl.className = "rail"; rl.setAttribute("aria-label", "메인 메뉴"); document.body.insertBefore(rl, document.body.firstChild); }
     rl.hidden = !on; document.body.classList.toggle("hasrail", on);
+    document.body.classList.toggle("railwide", on && curTab === "svc");   // 청소 · 재실 표: 1100~1439px에서는 줄을 접고 머리줄 그대로(CSS)
     if (!on) return;
     const live = shown.filter(t => !t.later), grps = [];
     live.forEach(t => { const g = t.grp || t.name; let G = grps.find(x => x.g === g); if (!G) grps.push(G = { g, tabs: [] }); G.tabs.push(t); });

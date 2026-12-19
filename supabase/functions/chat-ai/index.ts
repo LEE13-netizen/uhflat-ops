@@ -1,7 +1,7 @@
 // 서버 함수 chat-ai — 업무 채팅 AI 보조 · 번역 · 하루 끝 정리(대표 결정 294 = 라, 2026-12-18)
 //   설계: docs/업무채팅-웹푸시-설계메모.md 4-4 · 4-6장. 순수 부분(프롬프트 · 스키마 · 결과 검사) = _shared/chat-ai-core.js(node 시험 tools/qa/chat-ai-test.js)
 //   act:
-//     parse     { branch, msgId, text, bld? }  → { ok, src:"ai", kind(deliv · defect · lost · hand · none — js/chatparse.js와 같은 코드), room, rid, items, item, qty, how, urgent, lang, ko, en }
+//     parse     { branch, msgId, text, bld? }  → { ok, src:"ai", kind(deliv · defect · lost · hand · clean · chat · none — js/chatparse.js와 같은 코드, clean이면 from · to · kinds · only), room, rid, items, item, qty, how, urgent, lang, ko, en }
 //     translate { branch, msgId, text, to }    → { ok, src:"ai", to, lang, text }
 //     day       { branch, date, msgs:[{id, at, dept, text, made}] } 또는 0078 pg_cron { branch, day, shift, from, to }(서버가 그 사이 글을 읽고 chat_day에 upsert)
 //               → { ok, src:"ai", summary, handover, missed, arch }  (할 일을 만들지 않음 — 부서장 [할 일로 보내기]용)
@@ -97,7 +97,8 @@ async function writeBack(admin: any, b: any, out: any) {
   const id = Number(b.msgId);
   const tr = { ko: out.ko || "", en: out.en || "" };
   const { error: e1 } = await admin.from("chat_msgs").update({ lang: out.lang || null, tr }).eq("id", id).eq("branch_id", b.branch);
-  const parse = { kind: out.kind, room: out.room || undefined, rid: out.rid || undefined, items: out.items, how: out.how || undefined, urgent: out.urgent || undefined, need: out.need || undefined };
+  const parse = { kind: out.kind, room: out.room || undefined, rid: out.rid || undefined, items: out.items, how: out.how || undefined, urgent: out.urgent || undefined, need: out.need || undefined,
+    ...(out.kind === "clean" ? { from: out.from || undefined, to: out.to || undefined, kinds: out.kinds, only: out.only || undefined } : {}) };   // 청소 요청 칸(0082)
   const { error: e2 } = await admin.from("chat_msgs").update({ parse, parse_src: "ai" }).eq("id", id).eq("branch_id", b.branch).is("parse", null);
   return e1 || e2 ? "dberr" : "ok";
 }

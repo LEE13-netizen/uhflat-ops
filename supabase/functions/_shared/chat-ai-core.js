@@ -8,7 +8,10 @@
   const OPS = G.OPS = G.OPS || {};
 
   // 종류 코드 = js/chatparse.js(세션 B)와 같음: deliv 불출 · defect 하자 · lost 분실물 · hand 인수인계(기록 안 만듦) · none
-  const KINDS = ["deliv", "defect", "lost", "hand", "chat", "none"];   // chat = 인사 · 잡담(0078이 받음)
+  const KINDS = ["deliv", "defect", "lost", "hand", "chat", "clean", "none"];   // chat = 인사 · 잡담(0078이 받음) · clean = 청소 요청(결정 326, 0082)
+  // 청소 요청 종류 = DB 규칙 0082 chat_parse_ok가 받는 5종(OPS.Svc.REQ_KINDS 중 "비품 전달"은 불출 deliv로 받음)
+  const CLEAN_KINDS = ["정비", "전체 정비", "쓰레기 수거", "수건 교체", "침구 교체"];
+  const NOT_TODAY = /(내일|모레|글피|다음\s?날|tomorrow|day after|next day|(?<![0-9])[0-9]{1,2}\s?(\/|월\s?)[0-9]{1,2}(?![0-9:])\s?일?)/i;
   const DAY_KINDS = ["deliv", "defect", "lost", "request"];
   const DEPTS = ["FO", "HK", "FM", "MG", "ALL"];
   // 보관함 칸 = js/app.js ARCH_KINDS의 id(사진 칸은 글 분류에 쓰지 않음)
@@ -73,6 +76,7 @@
 - defect(하자): 객실 시설 고장 · 문제 신고(예: "1405 세면대 물 안 내려가요", "1210 aircon not working").
 - lost(분실물): 손님이 두고 간 물건 발견 · 분실 신고(예: "1207 충전기 두고 감").
 - hand(인수인계): 다음 근무자에게 넘기는 말(예: "야간에 1203 레이트 체크아웃 확인 부탁", "handover: ..."). 호수가 없어도 된다.
+- clean(청소 요청): 객실 청소 · 정비를 언제 · 어떻게 해 달라는 요청(예: "1203 재실 11~15", "1203 make up room after 3pm", "1405 수건만", "1405 청소 안 해도 돼요").
 - chat: 인사 · 잡담 · 짧은 대답 · 끝난 일 보고처럼 할 일이 아닌 글.
 - none: 요청 같지만 무엇인지 확실하지 않음.
 
@@ -82,7 +86,8 @@
 3. 호수(room)는 글에 실제로 적힌 3~4자리 객실 번호만 그대로 쓴다. 시각("14시") · 가격 · 수량은 호수가 아니다. 없으면 "".
 4. 불출 품목(items)은 아래 품목 사전의 id만 쓴다. 사전에 없는 물건은 넣지 않는다. 수(qty)는 글에 적힌 수, 없으면 1. 한글 수(두 병 = 2)도 숫자로.
 5. 방법(how)은 글에 문고리 · 벨 · 직접 · 부재 · 프론트 같은 말이 있을 때만 방법 사전의 id, 없으면 "".
-6. defect · lost · hand는 items를 빈 배열로.
+6. defect · lost · hand · clean은 items를 빈 배열로. 수건 · 생수 같은 물건만 가져다 달라는 요청은 deliv, 방 청소 · 정비 시간 · 방식 요청은 clean.
+11. clean일 때만: from · to = 청소해도 되는 시각(24시간제 "HH:MM", 없으면 ""). 청소 시간대가 10~18시이므로 "3시"처럼 1~7시는 오후(15:00)로 본다. kinds = 청소 종류 사전 안의 이름만(재실 · 정비 · 청소 = "정비"). only = "towel"(수건만 갈아 달라) · "none"(청소하지 말라 · DND) · "". today = 오늘 청소 요청이면 true, 내일 · 다른 날짜면 false. clean이 아니면 from · to · only = "", kinds = [], today = true.
 7. 한 글에 여러 요청이 있으면 첫 번째 것만.
 8. 모르겠으면 none. 지어내지 않는다. sure: 종류 · 호수 · 품목을 확신하면 true, 요청 같지만 확실하지 않으면 false(사람이 확인하게 됨).
 9. urgent: 글에 "긴급", "급해요", "urgent", "asap"가 있으면 true.
@@ -92,7 +97,7 @@
     return {
       type: "object",
       additionalProperties: false,
-      required: ["kind", "sure", "room", "items", "how", "urgent", "lang", "ko", "en"],
+      required: ["kind", "sure", "room", "items", "how", "urgent", "lang", "ko", "en", "from", "to", "kinds", "only", "today"],
       properties: {
         kind: { type: "string", enum: KINDS },
         sure: { type: "boolean" },
@@ -105,6 +110,11 @@
           }
         },
         how: { type: "string", enum: [""].concat(methods.map(m => m.id)) },
+        from: { type: "string" },
+        to: { type: "string" },
+        kinds: { type: "array", items: { type: "string", enum: CLEAN_KINDS } },
+        only: { type: "string", enum: ["", "towel", "none"] },
+        today: { type: "boolean" },
         urgent: { type: "boolean" },
         lang: { type: "string" },
         ko: { type: "string" },
@@ -122,7 +132,7 @@
   function parseRequest(text, dict) {
     const d = dictText(dict.items, dict.methods);
     return {
-      system: RULES + "\n\n품목 사전(id: 한국어 / 영어):\n" + d.it + "\n\n방법 사전(id: 한국어 / 영어):\n" + d.me + hintText(dict.hints),
+      system: RULES + "\n\n품목 사전(id: 한국어 / 영어):\n" + d.it + "\n\n방법 사전(id: 한국어 / 영어):\n" + d.me + "\n\n청소 종류 사전: " + CLEAN_KINDS.join(", ") + hintText(dict.hints),
       user: "<msg>" + fence(text) + "</msg>",
       schema: parseSchema(dict.items, dict.methods),
       maxTokens: 1024
@@ -210,18 +220,35 @@
     if (kind !== "deliv") items = [];
     // need(0076 · 0078 chat_parse_ok와 같은 값): room = 요청 낱말은 있는데 호수 없음(규칙 chatparse와 같음) · check = AI가 확실하지 않음(「확인 필요」)
     let need = "";
-    if (!room && ["deliv", "defect", "lost"].includes(kind)) { kind = "none"; need = "room"; }   // 호수 없으면 기록을 만들지 않는다(설계 4-2). 인수인계 · 인사는 호수 없어도 됨
+    if (!room && ["deliv", "defect", "lost", "clean"].includes(kind)) { kind = "none"; need = "room"; }   // 호수 없으면 기록을 만들지 않는다(설계 4-2). 인수인계 · 인사는 호수 없어도 됨
     if (kind === "deliv" && !items.length) kind = "none";
+    // 청소 요청(결정 326): 내일 · 다른 날짜면 clean으로 내지 않고 「확인 필요」(AI가 today를 true라 해도 글에 날짜 낱말이 있으면 같음)
+    let cl = null;
+    if (kind === "clean") {
+      if (o.today === false || NOT_TODAY.test(String(text || ""))) kind = "none";
+      else cl = cleanFields(o);
+    }
     if (kind === "none") items = [];
     const how = kind === "deliv" && mIds.has(o.how) ? o.how : "";
     const lang = /^[a-z]{2}$/.test(String(o.lang || "")) ? o.lang : "";
     return {
       ok: true, src: "ai", kind, room: kind === "none" || kind === "chat" ? "" : room, rid: kind === "none" || kind === "chat" ? "" : rid,
       items, item: items.length ? items[0].id : "", qty: items.length ? items[0].qty : 0, how,
-      urgent: !!o.urgent, lang, ko: s(o.ko, 2000), en: s(o.en, 2000),
+      urgent: !!o.urgent, lang, ko: s(o.ko, 2000), en: s(o.en, 2000), ...(cl || {}),
       // AI가 확신하지 못하거나 종류가 none이면 「확인 필요」(need "check") — 0076은 기록을 바로 만들지 않음
       ...(need ? { need } : (o.sure === false || kind === "none") ? { need: "check" } : {})
     };
+  }
+  // clean 칸 검사 = 0082 chat_parse_ok와 같은 규칙: from · to = HH:MM(to가 from보다 늦을 때만) · kinds = 5종 안 · 겹침 하나 · only = towel | none
+  const HM = /^([01][0-9]|2[0-4]):[0-5][0-9]$/;
+  function cleanFields(o) {
+    const only = ["towel", "none"].includes(o.only) ? o.only : "";
+    const from = HM.test(String(o.from || "")) ? o.from : "";
+    let to = HM.test(String(o.to || "")) ? o.to : "";
+    if (from && to && to <= from) to = "";
+    let kinds = only === "none" ? [] : [...new Set((Array.isArray(o.kinds) ? o.kinds : []).filter(k => CLEAN_KINDS.includes(k)))];
+    if (!only && !kinds.length) kinds = ["정비"];   // 규칙(chatparse)과 같음: 종류 없는 청소 요청 = 정비
+    return { from: only === "none" ? "" : from, to: only === "none" ? "" : to, kinds, only };
   }
   function normTranslate(out, to) {
     const o = out && typeof out === "object" ? out : {};
@@ -291,5 +318,5 @@
     return { act, branch: b.branch, msgId, text, to: b.to === "en" ? "en" : "ko", bld: s(b.bld, 30), rule: s(b.rule, 10) };   // rule = 화면 규칙 kind(있으면)
   }
 
-  OPS.ChatAiCore = { mergeExtra, rowsToMsgs, dayRow, skipReason, withAlias, KINDS, DAY_KINDS, ARCH, DEPTS, parseRequest, translateRequest, dayRequest, roomIndex, pickRoom, normParse, normTranslate, normDay, readJson, usage, checkBody, fence };
+  OPS.ChatAiCore = { CLEAN_KINDS, cleanFields, mergeExtra, rowsToMsgs, dayRow, skipReason, withAlias, KINDS, DAY_KINDS, ARCH, DEPTS, parseRequest, translateRequest, dayRequest, roomIndex, pickRoom, normParse, normTranslate, normDay, readJson, usage, checkBody, fence };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -139,5 +139,43 @@ delete OPS.Desk; require(path.join(out, "supabase/functions/_shared/desk.js"));
 eq(JSON.stringify([OPS.Desk.ITEMS, OPS.Desk.TASKS, OPS.Desk.METHODS]), before, "배포 묶음 desk.js의 사전 = js/desk.js 사전");
 fs.rmSync(out, { recursive: true, force: true });
 
+
+// ⑧ 청소 요청 clean(결정 326 · DB 규칙 0082와 같은 칸) — 규칙이 못 읽은 글을 AI가 읽은 경우
+const cn = (o) => ai(Object.assign({ kind: "clean", from: "", to: "", kinds: [], only: "", today: true, sure: true }, o));
+x = P(cn({ room: "1405", from: "15:00", to: "18:00", kinds: ["정비", "쓰레기 수거", "정비", "세차"] }), "1405 make up room after 3pm, trash too", "main");
+eq([x.kind, x.room, x.rid, x.from, x.to, x.kinds, x.only, x.items, x.need], ["clean", "1405", "main-1405", "15:00", "18:00", ["정비", "쓰레기 수거"], "", [], undefined], "청소 요청: 시각 · 종류(5종 안, 겹침 하나)");
+x = P(cn({ room: "1405", from: "3pm", to: "25:00", kinds: [] }), "1405 청소 오후에", "main");
+eq([x.kind, x.from, x.to, x.kinds], ["clean", "", "", ["정비"]], "HH:MM 아닌 시각 버림 · 종류 없으면 정비");
+x = P(cn({ room: "1405", from: "15:00", to: "11:00" }), "1405 정비 15~11", "main");
+eq([x.from, x.to], ["15:00", ""], "끝 시각이 시작보다 이르면 끝 시각 버림");
+x = P(cn({ room: "1405", only: "none", from: "11:00", kinds: ["정비"] }), "1405 please no cleaning today", "main");
+eq([x.kind, x.only, x.kinds, x.from], ["clean", "none", [], ""], "청소 안 함 = 종류 · 시각 비움");
+x = P(cn({ room: "1405", only: "towel" }), "1405 towels only", "main");
+eq([x.only, x.kinds], ["towel", []], "수건만");
+x = P(cn({ room: "1405", today: false, from: "11:00" }), "1405 clean tomorrow morning", "main");
+eq([x.kind, x.room, x.need, x.from], ["none", "", "check", undefined], "내일 청소 = clean 아님 · 확인 필요");
+x = P(cn({ room: "1405", today: true }), "1405 정비 내일 11시", "main");
+eq([x.kind, x.need], ["none", "check"], "AI가 오늘이라 해도 글에 '내일'이면 확인 필요");
+x = P(cn({ room: "1405", today: true }), "1405 12/20 청소 부탁", "main");
+eq([x.kind, x.need], ["none", "check"], "날짜가 적힌 청소 요청 = 확인 필요");
+x = P(cn({ room: "1405", from: "11:30", to: "15:00" }), "1405 재실 11.30~15", "main");
+eq([x.kind, x.from], ["clean", "11:30"], "시각의 점(11.30)은 날짜로 보지 않음");
+x = P(cn({ room: "1405" }), "1405 12월 20일 정비", "main");
+eq(x.kind, "none", "'12월 20일' = 날짜");
+x = P(cn({ room: "" }), "재실 정비 11시부터", "main");
+eq([x.kind, x.need], ["none", "room"], "호수 없는 청소 요청 = 호수 필요");
+x = P(cn({ room: "1405", items: [{ id: "big", qty: 2 }], how: "hang" }), "1405 정비 수건 2", "main");
+eq([x.items, x.how], [[], ""], "청소 요청은 품목 · 방법 비움");
+x = P(cn({ room: "1713", from: "11:00" }), "1713 정비 11시부터", "");
+eq([x.kind, x.room, x.rid], ["clean", "1713", ""], "두 동 같은 호수 = rid 빔(화면이 [본관 | 신관])");
+x = P(ai({ room: "1713", items: [{ id: "water", qty: 1 }], from: "11:00", kinds: ["정비"], only: "towel" }), "1713 생수", "main");
+ok(!("from" in x) && !("kinds" in x) && !("only" in x), "clean이 아니면 청소 칸 없음");
+const ps = C.parseRequest("1405 청소", DICT);
+ok(ps.schema.properties.kind.enum.includes("clean") && JSON.stringify(ps.schema.properties.kinds.items.enum) === JSON.stringify(["정비", "전체 정비", "쓰레기 수거", "수건 교체", "침구 교체"]) && ps.schema.required.includes("today"), "스키마: clean · 종류 5종 · today");
+ok(/청소 종류 사전: 정비, 전체 정비/.test(ps.system) && /clean\(청소 요청\)/.test(ps.system), "프롬프트: 청소 요청 설명 · 종류 사전");
+// 0082 칸과 맞춤(서버가 지우는 칸이 없게): kind · from · to · kinds · only만 더함
+const mig = fs.readFileSync(path.join(ROOT, "supabase/migrations/0082_work_chat_clean.sql"), "utf8");
+ok(C.CLEAN_KINDS.every(k => mig.includes("'" + k + "'")) && /'clean'/.test(mig), "청소 종류 5종 = DB 규칙 0082 목록");
+
 console.log(`결과: ${n - fail}/${n} ${fail ? "실패" : "통과"}`);
 process.exit(fail ? 1 : 0);

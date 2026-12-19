@@ -100,7 +100,7 @@
       ${S.edit ? form() : canWrite && S.tab !== "past" ? `<p><button type="button" class="btn sm" data-ntcnew="1">+ 새 공지</button>${S.tab === "other" ? ` <span class="sub">다른 부서 공지는 보기만 합니다.</span>` : ""}</p>` : S.me && !S.me.personal ? `<p class="sub">공용 계정은 공지를 읽고 [확인했습니다]만 누릅니다(누가 확인했는지는 계정 이름으로만 남습니다).</p>` : ""}
       ${S.tab === "past" && S.past == null ? `<p class="sub">불러오는 중…</p>` : L.length ? L.map(card).join("") : `<div class="empty">${S.tab === "past" ? "지난 공지가 없습니다." : "걸려 있는 공지가 없습니다."}</div>`}</div>`;
   }
-  const rpc = async (fn, args, d) => { const { data, error } = await sb().rpc(fn, args); if (error) { const x = new Error(kmsg(error, d)); x.raw = (error.code || "") + " " + (error.message || ""); throw x; } return data; };
+  const rpc = async (fn, args, d) => { const { data, error } = await sb().rpc(fn, args); if (error) throw new Error(kmsg(error, d)); return data; };
   async function act(fn) { if (S.busy) return; S.busy = true; try { await fn(); } catch (e) { S.msg = e.message || "처리하지 못했습니다."; } finally { S.busy = false; } await load().catch(() => {}); paint(); }
 
   document.addEventListener("click", e => {
@@ -124,11 +124,7 @@
     const sc = v("ntcScope"), id = S.edit && S.edit !== "new" ? S.edit : null;
     const args = { p_id: id, p_scope: sc, p_title: v("ntcTitle"), p_body: v("ntcBody"), p_from: withP ? v("ntcFrom") : null, p_to: withP ? v("ntcTo") : null, p_msg: !id && S.pre ? S.pre.msg : null };
     if (!args.p_title.trim()) { S.msg = "제목을 적어 주세요."; paint(); return; }
-    // 판 확인(결정 355, DB 규칙 0089): 고칠 때 이 화면이 읽은 판(고친 시각, 없으면 쓴 시각)을 함께 보냄 → 그 사이 남이 고쳤으면 서버가 거절("그 사이 ○○님이 고쳤습니다 …") · 목록은 새 내용으로 다시 읽음
-    const cur = id ? S.items.find(x => x.id === id) : null; if (cur) args.p_ver = cur.edited || cur.at || null;
-    act(async () => {
-      try { await rpc("notice_put", args, "공지를 올리지 못했습니다."); }
-      catch (er) { if (!("p_ver" in args) || !/Could not find the function|PGRST202/.test(er && er.raw || "")) throw er; delete args.p_ver; await rpc("notice_put", args, "공지를 올리지 못했습니다."); }   // 0089 전 서버: 판 없이(지금처럼) S.edit = null; S.pre = null; S.tab = sc === "ALL" ? "all" : (S.me && sc === S.me.code ? "mine" : "other");
+    act(async () => { await rpc("notice_put", args, "공지를 올리지 못했습니다."); S.edit = null; S.pre = null; S.tab = sc === "ALL" ? "all" : (S.me && sc === S.me.code ? "mine" : "other");
       S.msg = `✓ ${id ? "고친 공지를 올렸습니다" : "공지를 올렸습니다"} — 받는 곳: ${SC[sc]}${sc === "ALL" ? "(모든 부서)" : " 부서"}. 받은 사람이 [확인했습니다]를 누르면 읽음 수가 올라갑니다`; });
   });
 

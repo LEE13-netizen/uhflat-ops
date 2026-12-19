@@ -319,3 +319,25 @@ table.ct tr.ck-lite td.ctsent .lnk,table.ct tr.ck-full td.ctsent .lnk{color:#000
 .fshk .fsall:has(.fswall){display:grid;justify-items:center;gap:6px;background:var(--card);border:1px solid var(--hair);box-shadow:var(--shadow-1);color:var(--ink)}
 .fshk .fsall:has(.fswall) .fswall{margin:0}
 .fshk .fsall:has(.fswall) .sub{font-size:14px;font-weight:600;color:var(--muted)}
+
+/* ===== 2026-12-19 청소 · 재실 표 PC 다듬기(대표 질문 "이거는 왜 이렇게 됨? 깨진 거?", Ops 11기 전달) — 화면만, 칸 순서(335) · 색 뜻(278) · 단추 44 · 대비 그대로
+   ① 스크롤하면 미마감 띠가 표 첫 줄 위를 덮던 것: 표가 옆으로 미는 상자(.ctwrap overflow-x:auto) 안에 있어 머리 줄 고정(sticky)이 듣지 않았다
+      → PC(1024px 이상)는 표를 상자 밖으로 꺼내고(칸 폭이 화면 안에 들어옴) 머리 줄을 띠 바로 아래에 붙인다(--ctstk = 붙어 있는 머리줄 + 띠 + 시험 띠, js/app.js fitHead).
+      줄은 머리 줄 밑으로 지나가고 띠 뒤로 숨는 줄이 없다.
+   ② 한 줄 높이 127px: 메모 칸 안 요청 시각 · 「오늘 청소표 메모 있음」 · ✎ 메모가 세 줄로 쌓였다(.ctx가 덩어리 상자) → 한 줄에 나란히, 폭이 모자랄 때만 줄바꿈.
+      빈 메모의 「✎ 메모」는 작은 회색 글자(누르는 칸 44px는 그대로)
+   ③ 오른쪽 「발송확인」 뒤 칠해진 빈 칸: 연락처 · 발송확인 칸 최소 폭 15em → 내용 폭만. 남는 폭은 메모 칸이 가진다(다른 칸은 내용 폭, nowrap) */
+@media(min-width:601px){
+  table.ct td.ctmemoc>.ctx{display:inline-flex;vertical-align:middle;margin:0 6px 0 0}
+  table.ct td.ctmemoc>.ctreq{vertical-align:middle}
+  table.ct td.ctmemoc>.ctmemo{vertical-align:middle}
+  table.ct td.ctmemoc .ctmemo.none{font-size:12px;color:var(--muted)}
+  table.ct th:not(.ctmemoc),table.ct td.ctsh,table.ct td.ctkc,table.ct td.ctnc,table.ct td.ctvia,table.ct td.ctgoc,table.ct tr[data-ctrow]>td:not(.ctmemoc){width:1%}
+  table.ct td.ctnc{min-width:0}
+  table.ct th.ctmemoc,table.ct td.ctmemoc{width:auto;min-width:16em}
+}
+@media(min-width:1024px){
+  .ctcard .ctwrap{overflow:visible}
+  table.ct thead th{position:sticky;top:var(--ctstk,0px);z-index:5;background:var(--card);box-shadow:inset 0 -1px 0 var(--line)}   /* 붙었을 때 아래 선(토큰 선 색, 그림자 아님) */
+  :root[data-size=lg] table.ct thead th{top:calc(var(--ctstk,0px) / 1.15)}
+}

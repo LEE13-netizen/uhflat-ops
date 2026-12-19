@@ -51,15 +51,16 @@ const PASTE = ['가짜 이전 손님 물건 유무 (청소 전일 때만 확인)
   // ⓪ 키핑(전체 화면)에서 기준표 저장 · 방 준비
   const { page, log } = await open(b, { role: 'hk', time: D + 'T13:00:00+09:00' });
   const info = await page.evaluate(D => { const r = (JSON.parse(localStorage.getItem('opsFrame:v1:roomDays') || '{}')[D] || {}).rooms || {}; return { out: Object.keys(r).filter(k => /퇴실/.test(r[k].stay || '')), stay: Object.keys(r).filter(k => r[k].stay && !/퇴실/.test(r[k].stay)) }; }, D);
-  const ms = info.stay.filter(x => x.startsWith('main-')), [O1] = info.out.filter(x => x.startsWith('main-')), no = id => id.split('-')[1];
-  await prep(page, [...ms.slice(0, 6).map(id => ['FO', 'request', id, { from: '11:00', to: '13:00', kinds: ['정비'], memo: '' }]), ['FO', 'checkout', O1]]);
+  const ms = info.stay.filter(x => x.startsWith('main-')), mo = info.out.filter(x => x.startsWith('main-')), [O1] = mo, no = id => id.split('-')[1];
+  // 2026-12-19 대표 지시 "인스펙은 퇴실 정비만" — 인스펙 [발견] 시험은 퇴실 방(퇴실 처리 끝난 방)으로, 재실 방은 인스펙 칸이 없음을 확인
+  await prep(page, [...ms.slice(0, 6).map(id => ['FO', 'request', id, { from: '11:00', to: '13:00', kinds: ['정비'], memo: '' }]), ...mo.slice(0, 6).map(id => ['FO', 'checkout', id])]);
   const cfg = await page.evaluate(async ([paste, D]) => { const H = window.OPS.HkInsp; let c = H.addItems({}, H.parsePaste(paste)).cfg; c = H.zoneFrom(c, c.items[0].id, '현관'); const doc = H.forSave(c, null, { on: true }, D), ck = H.check(doc);
     await window.OPS.Store.set('linenCfg', H.DOC, doc); return { ok: ck.ok, why: ck.why || '', items: doc.items.map(x => ({ id: x.id, t: x.t, to: x.to, when: x.when })) }; }, [PASTE, D]);
   const iid = {}; cfg.items.forEach(x => { iid[x.t] = x.id; });
-  rec('⓪ 시험 자료: 기준표 4항목(분실물 3 · 키핑 1, 첫 항목은 청소 시작 때) · 본관 재실 · 퇴실 방', cfg.ok && cfg.items.filter(x => x.to === 'lost').length === 3 && cfg.items[0].when === 'pre' && ms.length >= 3 && !!O1, JSON.stringify(cfg.items.map(x => [x.to, x.when])) + ' ' + cfg.why);
+  rec('⓪ 시험 자료: 기준표 4항목(분실물 3 · 키핑 1, 첫 항목은 청소 시작 때) · 본관 재실 방 · 퇴실 처리한 퇴실 방', cfg.ok && cfg.items.filter(x => x.to === 'lost').length === 3 && cfg.items[0].when === 'pre' && ms.length >= 1 && mo.length >= 3, JSON.stringify(cfg.items.map(x => [x.to, x.when])) + ' ' + cfg.why);
   const data0 = await page.evaluate(() => { const o = {}; ['roomSvc', 'linenCfg', 'property', 'tasks'].forEach(c => { o['opsFrame:v1:' + c] = localStorage.getItem('opsFrame:v1:' + c) || '{}'; }); return o; });
 
-  // ① 룸메이드 단순 화면(휴대폰) — 재실 청소 [청소 완료] → 인스펙 창
+  // ① 룸메이드 단순 화면(휴대폰) — 퇴실 방 [▶ 시작] → 「청소 기록」 창의 ② 인스펙
   const mb = await open(b, { role: 'hk', mobile: true, time: D + 'T14:00:00+09:00' });
   const P = mb.page;
   await P.evaluate(d => { for (const k in d) localStorage.setItem(k, d[k]); localStorage.setItem('opsFrameUi:fieldSimpleTest', '1'); }, data0);
@@ -68,7 +69,13 @@ const PASTE = ['가짜 이전 손님 물건 유무 (청소 전일 때만 확인)
   await closeDlg(P);
   const all = P.locator('[data-fsall="1"]'); if (await all.count()) { await all.first().click(); await P.waitForTimeout(500); }
   await fakeSt(P);
-  const [S1, S2] = await P.evaluate(ids => ids.filter(id => document.querySelector(`[data-fsrow="${id}"] .fsgo[data-svc="start"]`)), ms.slice(0, 6));   // 2026-12-12 재실 방도 [▶ 시작] → 「청소 기록」(인스펙 · 수건 한 화면)
+  // ⓪-1 재실 방: [▶ 시작] → 「청소 기록」 창에 인스펙 · 분실물 [발견] 칸이 없음(2026-12-19 인스펙은 퇴실 정비만)
+  const [SS] = await P.evaluate(ids => ids.filter(id => document.querySelector(`[data-fsrow="${id}"] .fsgo[data-svc="start"]`)), ms.slice(0, 6));
+  if (SS) { await tap(P, `[data-fsrow="${SS}"] .fsgo[data-svc="start"]`); await P.waitForTimeout(600); }
+  const stayDlg = await P.evaluate(() => ({ open: document.getElementById('dlg').open, insp: document.querySelectorAll('#dlg [data-inspa], #dlg .wkin, #dlg [data-insplost]').length, ln: !!document.querySelector('#dlg .wkln') }));
+  rec('⓪-1 재실 방 「청소 기록」 창: 수건 · 린넨만 — 인스펙 · 분실물 [발견] 칸 없음', !!SS && stayDlg.open && stayDlg.ln && stayDlg.insp === 0, JSON.stringify(stayDlg));
+  await closeDlg(P); await P.waitForTimeout(300);
+  const [S1, S2] = await P.evaluate(ids => ids.filter(id => document.querySelector(`[data-fsrow="${id}"] .fsgo[data-svc="start"]`)), mo.slice(1, 6));   // 퇴실 방 [▶ 시작] → 「청소 기록」(① 수건 · 린넨 → ② 인스펙)
   const A = (k, t) => `[data-inspa="${k}.${iid[t]}"]`, L2 = '가짜 두고 간 물건 확인', L3 = '가짜 손님 물건 서랍 확인';
   await tap(P, `[data-fsrow="${S1}"] .fsgo[data-svc="start"]`); await P.waitForTimeout(600);
   await tap(P, A('bad', L2));
@@ -111,6 +118,13 @@ const PASTE = ['가짜 이전 손님 물건 유무 (청소 전일 때만 확인)
   await P.evaluate(() => { window.__fakeSt.fail = false; });
   await closeDlg(P); await P.waitForTimeout(300);
   rec('③-3 창을 닫으면 화면 위에 사진 [다시 올리기] 줄', await P.evaluate(() => !!document.querySelector('#fsView [data-phretry]')), T(await P.evaluate(() => (document.querySelector('#fsView .phbar, #fsView [data-phretry]') || {}).textContent || '')));
+  // ③-3b 재실 중 분실물은 [⚠ 문제 알리기] → 「👜 분실물 발견」으로 등록(인스펙이 없어도 같은 기록)
+  await tap(P, '#fsView [data-fsopen="rep"]'); await P.waitForTimeout(400);
+  await P.selectOption('#fsRoom', SS); await P.fill('#fsMemo', '가짜 모자');
+  await tap(P, '#dlg [data-fssend="lost"]'); await P.waitForTimeout(700);
+  lost = await lostOf(P); const x4 = lost.find(x => x.item === '가짜 모자'); const t4 = await toastT(P);
+  rec('③-3b 재실 방 분실물: [⚠ 문제 알리기] → 「👜 분실물 발견」 1번 → 분실물 기록(그 방 · 린넨실 분실물 카트) + "프론트에 알렸습니다"', !!x4 && x4.roomId === SS && x4.place === '린넨실 분실물 카트' && x4.status === '보관' && /프론트에 알렸습니다/.test(t4), JSON.stringify(x4 || {}).slice(0, 140) + ' · ' + t4);
+  await P.evaluate(id => localStorage.setItem('opsFrame:v1:lostFound', JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(localStorage.getItem('opsFrame:v1:lostFound') || '{}')).filter(([k]) => k !== id)))), x4 && x4.id);   // 아래 프론트 시험(3건 · 4건)은 인스펙 [발견] 3건 기준이라 이 한 건은 지운다
   // 영문 화면: 등록 칸에 한글이 남지 않는다(항목 글 제외)
   await P.evaluate(() => localStorage.setItem('opsFrameUi:lang', 'en')); await P.reload(); await P.waitForTimeout(900); await closeDlg(P);
   const all2 = P.locator('[data-fsall="1"]'); if (await all2.count()) { await all2.first().click(); await P.waitForTimeout(500); }

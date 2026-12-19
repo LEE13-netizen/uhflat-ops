@@ -286,19 +286,22 @@
     // 2026-12-13 8품목: 키 inL · inS · inB(= 침구류 합 장) · rcL · rcS · rcB는 예전 그대로 두고 품목별 칸을 더한다(예전 파일과 칸 이름이 이어짐)
     { k: "inL", h: "투입 바스 타월", num: true }, { k: "inS", h: "투입 페이스 타월", num: true }, ...BEDK.map(k => ({ k: "in_" + k, h: "투입 " + IT[k], num: true })), { k: "inB", h: "투입 침구류 합(장)", num: true }, { k: "inEdit", h: "투입 고침" },
     { k: "rcL", h: "걷음 바스 타월", num: true }, { k: "rcS", h: "걷음 페이스 타월", num: true }, ...BEDK.map(k => ({ k: "rc_" + k, h: "걷음 " + IT[k], num: true })), { k: "rcB", h: "걷음 침구류 합(장)", num: true }, { k: "rcEdit", h: "걷음 고침" },
-    { k: "dirty", h: "더티룸" }, { k: "at", h: "완료 시각" }, { k: "by", h: "누른 사람" }];
+    { k: "dirty", h: "더티룸" }, { k: "at", h: "완료 시각" }, { k: "by", h: "누른 사람" },
+    // 2026-12-19 점검 C1: [＋ 린넨] 추가 기입(결정 234, 걷은 수 = 넣은 수)도 칸으로 — 예전에는 사용량 합에만 들어가고 방별로는 안 나왔다
+    { k: "addN", h: "추가 기입 횟수", num: true }, ...KEYS.map(k => ({ k: "add_" + k, h: "추가 기입 " + IT[k], num: true }))];
   // perDate = { 날짜: [roomSvc 문서…] } · roomOf = 객실 id → { bld, no }
   function rcRows(perDate, roomOf) {
     const R = [];
     Object.keys(perDate).sort().forEach(date => (perDate[date] || []).forEach(s => {
-      const st = s && (s.done || s.cleaned); if (!st) return;
+      const st = s && (s.done || s.cleaned), a = addSum(s); if (!st && !a) return;   // 추가 기입만 있는 방(청소 시작 뒤 · 끝 전)도 한 줄
       const id = s.roomId || String(s.id || "").split("__")[1] || "", r = (roomOf && roomOf(id)) || {};
-      const l = lnStamp(s.done) || lnStamp(s.cleaned), c = ofStamp(s.done) || ofStamp(s.cleaned);
-      R.push({ date, bld: r.bld || "", no: r.no || id, kind: st.kind || "", rtype: st.rtype || "", lnState: l ? (c ? "기록" : "걷음 미입력") : "미입력",
+      const l = st && (lnStamp(s.done) || lnStamp(s.cleaned)), c = st && (ofStamp(s.done) || ofStamp(s.cleaned));
+      R.push({ date, bld: r.bld || "", no: r.no || id, kind: (st && st.kind) || "", rtype: (st && st.rtype) || "", lnState: !st ? "추가 기입만(청소 끝 전)" : l ? (c ? "기록" : "걷음 미입력") : "미입력",
+        addN: a ? a.n : "", ...Object.assign({}, ...KEYS.map(k => ({ ["add_" + k]: a ? a[k] : "" }))),
         inL: l ? l.large : "", inS: l ? l.small : "", inB: l ? bedSum(l) : "", inEdit: l && l.mode === "edit" ? "고침" : "",
         rcL: c ? c.large : "", rcS: c ? c.small : "", rcB: c ? bedSum(c) : "", rcEdit: c && c.mode === "edit" ? "고침" : "",
         ...Object.assign({}, ...BEDK.map(k => ({ ["in_" + k]: l ? l[k] : "", ["rc_" + k]: c ? c[k] : "" }))),
-        dirty: isDirty(s) ? "더티룸" : "", at: hm((s.done || s.cleaned).at), by: (s.done || s.cleaned).by || "" });
+        dirty: isDirty(s) ? "더티룸" : "", at: st ? hm(st.at) : "", by: st ? st.by || "" : "" });
     }));
     return R.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.bld + a.no).localeCompare(b.bld + b.no, "ko", { numeric: true })));
   }

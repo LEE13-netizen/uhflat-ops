@@ -98,5 +98,39 @@
     return R.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.bld + a.no).localeCompare(b.bld + b.no, "ko", { numeric: true })));
   }
 
-  OPS.CsvSets = { CLEAN_COLS, cleanRows, delivCols, delivRows, TASK_COLS, taskRows, HV_COLS, hvRows, INSP_COLS, inspRows };
+  // ⑨ 린넨실 수(2026-12-19 점검 C2, docs/린넨기록-CSV-점검-20261219.md) — stock 문서(날짜__동) 하나 = 한 줄. 세탁 메모(dry)는 뺀다(0039가 가리는 칸)
+  const STOCK_COLS = [{ k: "date", h: "날짜" }, { k: "bld", h: "동" }, { k: "big", h: "바스 타월(장)", num: true }, { k: "small", h: "페이스 타월(장)", num: true },
+    { k: "at", h: "센 시각" }, { k: "by", h: "센 사람" }, { k: "times", h: "그날 고친 횟수", num: true }];
+  function stockRows(list, from, to, bName) {
+    return (list || []).filter(x => x && inRange(x.date, from, to)).map(x => ({ date: x.date, bld: bName ? bName(x.b) : x.b || "", big: x.big, small: x.small,
+      at: hm(x.at), by: x.by || "", times: Math.max(0, (Array.isArray(x.hist) ? x.hist.length : 1) - 1) }))
+      .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : String(a.bld).localeCompare(String(b.bld), "ko")));
+  }
+
+  // ⑩ 분실물(C3 · 결정 85 = 가: 물건 설명 item은 뺀다) — 발견일이 기간 안
+  const LOST_COLS = [{ k: "date", h: "발견일" }, { k: "bld", h: "동" }, { k: "no", h: "호수" }, { k: "place", h: "보관 위치" }, { k: "state", h: "상태" },
+    { k: "photo", h: "사진" }, { k: "at", h: "등록 시각" }, { k: "by", h: "등록한 사람" }, { k: "seenBy", h: "프론트 받은 사람" }, { k: "seenAt", h: "받은 시각" },
+    { k: "endDate", h: "처리일" }, { k: "endBy", h: "처리한 사람" }];
+  function lostRows(list, from, to) {
+    return (list || []).filter(x => x && inRange(x.date, from, to)).sort((a, b) => a.at - b.at).map(x => {
+      const e = x.status !== "보관" && Array.isArray(x.log) ? x.log.find(l => l && l.to === x.status) : null;
+      return { date: x.date, bld: x.building || "", no: x.no || "", place: x.place || "", state: x.status || "", photo: x.photo ? "있음" : "",
+        at: `${ymd(x.at)} ${hm(x.at)}`, by: x.by || "", seenBy: x.seen ? x.seen.by || "" : "", seenAt: x.seen ? `${ymd(x.seen.at)} ${hm(x.seen.at)}` : "",
+        endDate: e ? ymd(e.at) : "", endBy: e ? e.by || "" : "" };
+    });
+  }
+
+  // ⑪ 컴플레인 · 예약 오류 모음(C3, 야간 기록 nightIssues) — 기록 날짜가 기간 안. 내용 · 조치 · 비고 · 처리자 · 기입 오류자 글은 뺀다(가려도 글 본문)
+  const NA_COLS = [{ k: "date", h: "날짜" }, { k: "time", h: "시각" }, { k: "room", h: "객실" }, { k: "kind", h: "구분" }, { k: "cat", h: "분류" }, { k: "type", h: "유형" },
+    { k: "sev", h: "심각도" }, { k: "ch", h: "플랫폼" }, { k: "dir", h: "증감" }, { k: "amt", h: "금액(원)", num: true }, { k: "state", h: "상태" },
+    { k: "fu", h: "후속 조치" }, { k: "fuDone", h: "후속 완료일" }, { k: "due", h: "처리 예정일" }, { k: "writer", h: "적은 사람" }, { k: "how", h: "받은 방식" }];
+  function naRows(list, from, to, direct) {
+    const dir = x => (x.dir === "+" ? "증가" : x.dir === "-" ? "감소" : "");
+    return (list || []).filter(x => x && inRange(x.date, from, to)).sort((a, b) => String(a.date).localeCompare(String(b.date)) || (a.cAt || 0) - (b.cAt || 0)).map(x => ({
+      date: x.date, time: x.time || "", room: x.room || "", kind: x.src === "cp" ? "컴플레인 · 시설" : "예약 오류", cat: x.cat || "", type: x.src === "cp" ? x.typeRaw || "" : x.type || "",
+      sev: x.sev || "", ch: x.ch || "", dir: dir(x), amt: x.src === "re" ? x.amt || 0 : "", state: x.stRaw || "", fu: x.fu || "", fuDone: x.fuDone || "", due: x.due || "",
+      writer: x.by || (x.firstFile && x.firstFile.by) || "", how: direct && direct(x) ? "OPS에서 적음" : "파일로 올림" }));
+  }
+
+  OPS.CsvSets = { CLEAN_COLS, cleanRows, delivCols, delivRows, TASK_COLS, taskRows, HV_COLS, hvRows, INSP_COLS, inspRows, STOCK_COLS, stockRows, LOST_COLS, lostRows, NA_COLS, naRows };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -58,3 +58,8 @@
 /* 2026-12-19 결정 349: 테두리 뜻 한 줄 · 상태 거르기 켜졌을 때 "흐린 칸 = 고른 상태 아님 · [거르기 풀기]" */
 .fpw.ops .fpline .fpedge{font-size:12px;color:var(--muted)}
 .fpw.ops .fpkon{margin:6px 0 0;font-size:12.5px}
+
+/* 2026-12-19 결정 357 = 가: 운영판 칸 — 입실 대기 = 흰 칸 + 초록 테두리(업무 · 미확인 · 긴급 테두리가 있으면 그쪽이 먼저), 오늘 입실 완료(s-cin) = 초록 바탕 */
+.fpw.ops .fpc.ops.s-rdy,.fpw.ops .fpgeo .fpc.ops.blk.s-rdy{background:var(--card)}
+.fpw.ops .fpc.ops.s-rdy:not(.job):not(.need):not(.hot),.fpw.ops .fpgeo .fpc.ops.blk.s-rdy:not(.job):not(.need):not(.hot){box-shadow:inset 0 0 0 2px var(--sc)}
+.fpw.ops .fpgeo .fpc.ops.blk.s-rdy .fpw2{color:var(--ok)}   /* 흰 바탕 위만 초록 글자(대비 4.5 이상) — 초록 바탕 칸(s-cin)은 글자 검정 그대로 */

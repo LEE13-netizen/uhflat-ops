@@ -183,7 +183,12 @@ Deno.serve(async (req) => {
   const work = handle(b, admin, user, viaTrigger, t0, uid);
   if ((b.act === "day" && b.shift && (viaTrigger || !user)) || (viaTrigger && b.act === "parse")) {
     const ER = (globalThis as any).EdgeRuntime;
-    if (ER && ER.waitUntil) { ER.waitUntil(work.catch(() => b.act === "day" ? putDay(admin, b, null) : undefined)); return json(202, { ok: true, queued: true }); }
+    if (ER && ER.waitUntil) {
+      // 뒤에서 처리하는 길은 응답을 아무도 읽지 않는다 → 결과 코드 · 예외 종류만 함수 기록에 남김(글 · 키 없음, 2026-12-19 운영 첫 글이 기록 없이 끝난 일)
+      ER.waitUntil(work.then(r => r.clone().json().then((j: any) => { if (j && j.ok === false) console.log("chat-ai: 끝 " + JSON.stringify({ act: b.act, code: j.code || "?" })); }, () => {}))
+        .catch((e: any) => { console.error("chat-ai: 처리 실패 " + String((e && e.name) || "err").slice(0, 30)); return b.act === "day" ? putDay(admin, b, null) : undefined; }));
+      return json(202, { ok: true, queued: true });
+    }
   }
   return await work;
 });
@@ -201,7 +206,7 @@ async function handle(b: any, admin: any, user: any, viaTrigger: boolean, t0: nu
   }
 
   const rawKey = env("ANTHROPIC_API_KEY"), key = rawKey.trim();   // 붙여 넣다 들어간 줄바꿈 · 빈칸 제거
-  if (!key) { if (b.act === "day") await putDay(admin, b, null); return json(200, { ok: false, code: "off" }); }
+  if (!key) { console.error("chat-ai: 키 없음(off) — 함수 비밀 ANTHROPIC_API_KEY가 비어 있음"); if (b.act === "day") await putDay(admin, b, null); return json(200, { ok: false, code: "off" }); }
   // 객실 목록은 호출 수 확인과 나란히 읽는다(처음 뜰 때 5초 예산을 아끼려고)
   const roomsP = b.act === "translate" ? Promise.resolve({}) : rooms(admin, user);
   // 호출 수 확인(하루 지점 상한 · 사람당 분/시간): 글쓴이 = 로그인 직원, 트리거면 그 글의 uid, day는 없음

@@ -2063,7 +2063,7 @@
     bar.hidden = !on; ch.hidden = !on || ccMode() === "map";
     if (!on) { if (OPS.Chat && OPS.Chat.detach) OPS.Chat.detach(); bar.innerHTML = ""; return; }
     const m = ccMode();
-    bar.innerHTML = dropMsgHtml() + resvTop() + `<div class="ccseg"><h1 class="cct">${CC_ICO(22)}커맨드 센터</h1><div class="viewsw" role="group" aria-label="커맨드 센터 보기">${ccModes().map(([id, nm]) => `<button type="button" data-ccmode="${id}" aria-pressed="${m === id}">${nm}</button>`).join("")}</div></div>` + (gate ? bGateView() : barSum([dutyBar(), hvBar(), noteBar(), lostBar(), lgOwnerBar()]));
+    bar.innerHTML = dropMsgHtml() + resvTop() + `<div class="ccseg"><h1 class="cct">${CC_ICO(22)}커맨드 센터</h1>${OPS.Notices && typeof OPS.Notices.btn === "function" ? OPS.Notices.btn() : ""}<div class="viewsw" role="group" aria-label="커맨드 센터 보기">${ccModes().map(([id, nm]) => `<button type="button" data-ccmode="${id}" aria-pressed="${m === id}">${nm}</button>`).join("")}</div></div>` + (gate ? bGateView() : barSum([dutyBar(), hvBar(), noteBar(), lostBar(), lgOwnerBar()]));
     if (m !== "map" && OPS.Chat && OPS.Chat.attach) OPS.Chat.attach(ch); else if (OPS.Chat && OPS.Chat.detach) OPS.Chat.detach();
   }
   // 칸 테두리 규칙(결정 315) 한 곳: 미확인(need = 주황) · 긴급(hot = 빨강). 운영판 · 커맨드 센터 배치도가 같이 씀(2026-12-19 결정 349)
@@ -4971,12 +4971,14 @@
   //   고정 저장 · 볼 사람 · 끝나면 자동 내림은 채팅(0074, 「업무 채팅 B」) 쪽 OPS.ChatPins.list()가 정한다. 없으면(채팅 전) 아무것도 안 함.
   //   근무 동이 고정된 직원은 다른 동 고정을 숨긴다. 누르면 OPS.ChatPins.open(id)(그 글 · 연결 업무).
   function chatPins() {
-    const CP = OPS.ChatPins; if (!CP || typeof CP.list !== "function") return [];
-    let A; try { A = CP.list() || []; } catch (e) { return []; }
+    const CP = OPS.ChatPins, NB = OPS.Notices && typeof OPS.Notices.band === "function" ? OPS.Notices.band : null;   // 2026-12-19 공지(0087, 결정 345): 부서장 · OWNER가 올린, 내가 받는 · 아직 확인 안 한 공지도 이 묶음
+    if ((!CP || typeof CP.list !== "function") && !NB) return [];
+    let A; try { A = (CP && typeof CP.list === "function" ? CP.list() || [] : []).concat(NB ? NB() || [] : []); } catch (e) { return []; }
     const lk = bScoped();
     return A.filter(x => x && x.id != null && x.label && (!lk || !x.b || x.b === st.rb))
       .sort((x, y) => (y.at || 0) - (x.at || 0))
-      .map(x => ({ k: "", id: "pin", pin: String(x.id), label: "중요 · " + String(x.label).slice(0, 24), n: 1, urg: true,
+      .map(x => x.notice ? { k: "", id: "pin", pin: String(x.id), label: "공지 · " + String(x.label).slice(0, 24), n: 1, urg: true, title: String(x.title || "") }
+        : ({ k: "", id: "pin", pin: String(x.id), label: (OPS.Notices && OPS.Notices.state && OPS.Notices.state().on ? "공지 · " : "중요 · ") + String(x.label).slice(0, 24), n: 1, urg: true,   // 공지가 켜지면 옛 「중요」 고정도 「공지」 이름 하나(결정 345, 원칙 6)
         title: (x.title ? String(x.title).slice(0, 120) + " — " : "") + (x.by ? x.by + " 님이 고정" : "고정됨") + ". 누르면 그 글로 갑니다." }));
   }
   function openProg() {
@@ -5021,7 +5023,8 @@
     st.openSummary = { hot, tot, text: L.slice(0, 3).map(x => x.label + " " + x.n).join(" · ") };
     if (typeof fitHead === "function") fitHead();   // [web] 2026-12-14 v3.76: 띠가 생기고 없어질 때 붙은 높이(--stk) 다시
   }
-  document.addEventListener("ops:chatpins", () => paintOpenBar());   // [web] 2026-12-18 결정 298: 고정이 바뀌면(채팅 쪽이 알림) 띠 다시
+  document.addEventListener("ops:chatpins", () => paintOpenBar());
+  addEventListener("ops:notices", () => { if (st.tab === "center") render(); });   // 2026-12-19 공지: 커맨드 센터 [공지 n]   // [web] 2026-12-18 결정 298: 고정이 바뀌면(채팅 쪽이 알림) 띠 다시
   setInterval(() => { const o = st.openSummary; if (o && o.hot && !st.locked && !document.hidden) flash(`${OPS.deptName(st.role)} 미마감 ${o.tot}건 — ${o.text}`); }, 30 * 60000);
   // ---------- [web] 담당(룸메이드): 청소표 담당 칸 + 부서장이 바꾼 것(앱이 우선) ----------
   const splitNames = v => String(v || "").split(/[\/,·&+]|\s{2,}/).map(x => x.trim()).filter(Boolean);
@@ -9690,7 +9693,7 @@
     if (cj) { const z = document.querySelector(".ctl-" + cj.dataset.ctljump); if (z) z.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth", block: "start" }); return; }
     if (e.target.closest("[data-obprog]")) { st.obProg = !st.obProg; paintOpenBar(); return; }   // [web] 2026-12-18 휴대폰: 긴급 칩이 있을 때 진행 막대 줄은 눌러서 펼침(띠 높이 60px)
     { const cg = e.target.closest("[data-chatgo]"); if (cg) { e.preventDefault(); e.stopPropagation(); if (OPS.Chat && typeof OPS.Chat.open === "function") OPS.Chat.open(+cg.dataset.chatgo); return; } }   // [web] 2026-12-18 결정 326: 청소표 「채팅」 → 그 글
-    { const pe = e.target.closest("[data-pinopen]"); if (pe) { const CP = OPS.ChatPins; if (CP && typeof CP.open === "function") CP.open(pe.dataset.pinopen); return; } }   // [web] 2026-12-18 결정 298 「중요」 고정 → 그 채팅 글
+    { const pe = e.target.closest("[data-pinopen]"); if (pe) { const v = pe.dataset.pinopen; if (/^n:/.test(v)) { if (OPS.Notices) OPS.Notices.open(v.slice(2)); return; } const CP = OPS.ChatPins; if (CP && typeof CP.open === "function") CP.open(v); return; } }   // 공지(n:번호)는 공지 창   // [web] 2026-12-18 결정 298 「중요」 고정 → 그 채팅 글
     if (e.target.closest("[data-obmore]")) { st.obMore = !st.obMore; paintOpenBar(); return; }   // [web] 2026-12-18 띠 긴급 최대 3개 · +n 펼치기
     const gt = e.target.closest("[data-gotab]");
     if (gt) { st.tab = gt.dataset.gotab; st.bf = gt.dataset.bfset || ""; render(); toTop(); return; }

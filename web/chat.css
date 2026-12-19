@@ -140,3 +140,18 @@ body.cc-on #view{grid-area:view;min-width:0}
 .chview[hidden]{display:none}
 .chview img{max-width:100%;max-height:calc(100% - 72px);object-fit:contain;border-radius:8px}
 .chview .btn{min-height:44px;min-width:96px}
+
+/* 2026-12-19 공지(0087): 커맨드 센터 [공지 n] · 공지 창 */
+.ntcbtn{margin-left:10px;min-height:36px}.ntcn{font-style:normal;display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:var(--danger,#C83B43);color:#fff;font-size:12px;line-height:18px;text-align:center}
+.ntcdlg{width:min(640px,96vw);max-height:90vh;padding:0;border:1px solid var(--line);border-radius:var(--r-card,14px);background:var(--card);color:var(--ink)}
+.ntcdlg::backdrop{background:rgba(0,0,0,.35)}
+.ntcw0{padding:16px 18px 18px;overflow:auto;max-height:90vh;box-sizing:border-box}
+.ntctop{display:flex;align-items:center;justify-content:space-between;gap:8px}.ntctop h2{margin:0}
+.ntctop .x{min-width:44px;min-height:44px;border-radius:50%;border:0;background:var(--fill,var(--soft));font-size:20px}
+.ntc{border:1px solid var(--hair,var(--line));border-radius:var(--r-card,14px);padding:12px 14px;margin:10px 0;background:var(--card)}
+.ntc.past{opacity:.75}.ntch{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.ntch b{font-size:16px}
+.ntcb{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}.ntcw{overflow-wrap:anywhere}
+.ntcf{border:1px solid var(--line);border-radius:var(--r-card,14px);padding:12px 14px;margin:10px 0}.ntcf h3{margin:0 0 8px}
+.ntcf .f{display:block;margin:6px 0}.ntcf input:not([type=checkbox]),.ntcf textarea,.ntcf select{width:100%;box-sizing:border-box;min-height:40px}
+.ntcper{display:flex;gap:10px;flex-wrap:wrap}.ntcper[hidden]{display:none}
+@media (max-width:720px){.ntcdlg button,.ntcdlg select,.ntcdlg input:not([type=checkbox]){min-height:44px}}

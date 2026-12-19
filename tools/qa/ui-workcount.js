@@ -1,6 +1,7 @@
 // 2026-12-19 대표 지시(원문 "프론트 처리완료 9개가 뜨는 이유는 ?" · "이거랑 + 채팅방 예시 글자 없애줘")
 //   ① 메뉴 「처리 대기」 숫자 · 화면 제목 숫자 = 그 계정 「처리 대기」 화면에 실제로 보이는 남은 줄 수
 //      (예전: Core.needsAck로 세어 프론트는 다른 부서끼리(키핑 → 시설) 업무 9건까지 숫자에 들어감, 화면 목록은 0)
+//   ③ 2026-12-19 대표 지적(메뉴 서랍 「처리 대기 없음」인데 부서 카드 10): 부서 카드 숫자 = 메뉴 단추 숫자, 처리 대기와 같은 계산
 //   ② 업무 채팅 입력 칸 예시 글자("예: 1713 생수 …") 없음 · 손님 정보 안내 한 줄은 그대로
 const { open, go, chromium } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
@@ -26,7 +27,9 @@ async function read(page) {
     const h1 = [...document.querySelectorAll('#view h1, #view .homebar h1, #view .hbt')].map(e => e.textContent.trim()).find(x => /처리 대기/.test(x)) || '';
     const lanes = [...document.querySelectorAll('.lanes .lane h2 .c')].reduce((a, e) => a + (+e.textContent || 0), 0);
     const carry = [...document.querySelectorAll('.carryc')].filter(c => !/오래 넘어간/.test(c.textContent)).reduce((a, c) => a + c.querySelectorAll('.task, .hubd').length, 0);
-    return { badge, tabTxt: tb ? tb.textContent.trim() : '', h1, rows: lanes + carry };
+    const role = (document.querySelector('#roles [data-role][aria-pressed="true"]') || {}).dataset || {};
+    const card = document.querySelector('#roles [data-role][aria-pressed="true"] .n'), mb = document.getElementById('menuBadge');
+    return { badge, tabTxt: tb ? tb.textContent.trim() : '', h1, rows: lanes + carry, role: role.role || '', card: card ? +card.textContent : 0, menu: mb && !mb.hidden ? +mb.textContent : 0 };
   });
 }
 
@@ -48,6 +51,8 @@ async function read(page) {
     rec(`① ${c.name}: 메뉴 숫자 = 화면 줄 수 = ${c.want} · 제목 같은 숫자`,
       n === c.want && rows === c.want && a.badge === a.rows && (a.badge ? new RegExp('처리 대기\\s*' + a.badge).test(a.h1) && new RegExp('처리 대기\\s*' + a.badge).test(a.tabTxt) : /처리 대기 없음/.test(a.h1) && /처리 대기 없음/.test(a.tabTxt)),
       `전 ${JSON.stringify(before)} · 후 ${JSON.stringify(a)}`);
+    if (c.role !== 'mg') rec(`③ ${c.name}: 메뉴 서랍 부서 카드 숫자 = 메뉴 단추 숫자 · 늘어난 만큼 = 처리 대기 줄 수(다른 부서끼리 업무는 안 셈)`,
+      a.role && a.card === a.menu && a.card - before.card === c.want && a.menu - before.menu === c.want, `전 카드 ${before.card} · 메뉴 ${before.menu} → 후 카드 ${a.card} · 메뉴 ${a.menu} (${a.role})`);
     rec(`  ${c.name}: 화면 오류 없음`, !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).join(' | ').slice(0, 200));
     await ctx.close();
   }

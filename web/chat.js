@@ -147,6 +147,7 @@
       if (data && data.id > S.lastRead) { S.lastRead = Math.max(S.lastRead, data.id); }
       if (!(made && made.parse && made.parse.kind && made.parse.kind !== "none" && made.parse.kind !== "chat")) await doneByText(body).catch(() => {});
       setTimeout(refreshNeed, 1500);
+      if (made && made.made && made.made.done) S.msg = "✓ " + roomTxt(made.parse).trim() + (itemTxt(made.parse) ? " " + itemTxt(made.parse) : "") + " 불출 완료로 기록 — 키핑 할 일에는 올리지 않았습니다";
       if (made && made.made && data && data.id != null) { const row = await (CD() ? CD().one(data.id) : null); if (row) put([row]); refreshRefs(); }
       if (made && made.clean) { S.msg = "✓ " + cleanTxt(made.parse) + " — 청소표에 넣었습니다" + (made.clean.dflt ? "(기본 정비 시간대)" : ""); await refreshClean(); }
       paint(true); markRead();
@@ -222,6 +223,7 @@
     }
     if (!p || !KN[p.kind]) return "";
     if (p.need) return `<span class="chpv need">→ ${KN[p.kind]} · ${esc(NEED[p.need] || "확인 필요")}</span>`;
+    if (p.kind === "deliv" && p.done) return `<span class="chpv">→ ${esc(roomTxt(p))}${itemTxt(p) ? " · " + esc(itemTxt(p)) : ""} · 불출 <b>완료로 기록</b>(키핑 할 일에 안 올림)</span>`;
     return `<span class="chpv">→ ${KN[p.kind]} · ${esc(roomTxt(p))}${itemTxt(p) ? " · " + esc(itemTxt(p)) : ""}${p.urgent ? " · 긴급" : ""}</span>`;
   }
   function cleanLine(m, p) {
@@ -261,8 +263,21 @@
     if (!m.ref_id && p.need === "bld" && m.uid === me() && personal() && p.room) return `<div class="chres need">→ ${KN[p.kind]} · ${esc(p.room)}호는 어느 동? <span class="chbld">${["main", "annex"].map(b => `<button type="button" class="btn sm" data-chbld="${m.id}|${b}">${BN[b]} ${esc(p.room)}</button>`).join("")}</span></div>`;   // 두 동 같은 호수 → 1번 고르면 기록으로
     if (!m.ref_id) return p.need ? `<div class="chres need">→ ${KN[p.kind]} · ${esc(NEED[p.need] || "확인 필요")}</div>` : "";
     const r = S.ref.get(m.id), st = r ? (r.gone ? "cancel" : r.state) : "open";
+    if (p.kind === "deliv" && doneOf(m) && (st === "done" || st === "cancel")) return st === "done"   // 이미 한 불출(331): 완료로 기록 · 글 쓴 사람만 [되돌리기]
+      ? `<div class="chres s-done">✓ ${esc(roomTxt(p).trim())}${itemTxt(p) ? " " + esc(itemTxt(p)) : ""} 불출 완료로 기록${m.uid === me() && personal() ? ` <button type="button" class="btn sm" data-chdundo="${m.id}">되돌리기</button>` : ""}</div>`
+      : `<div class="chres s-cancel">→ ${esc(roomTxt(p).trim())}${itemTxt(p) ? " " + esc(itemTxt(p)) : ""} 불출 · <b>되돌림(취소)</b></div>`;
     const can = (st === "open" || st === "doing") && canDone(m.ref_col);
     return `<div class="chres s-${esc(st)}">→ ${KN[p.kind]} · ${esc(roomTxt(p))}${itemTxt(p) ? " · " + esc(itemTxt(p)) : ""} · <b>${esc(ST[st] || st)}</b>${can ? ` <button type="button" class="btn sm chdone" data-chdone="${m.id}">${m.ref_col === "lostFound" ? "받았음" : "완료"}</button>` : ""}</div>`;
+  }
+  // 이미 한 불출(결정 331 = 가): 글에 한 일을 쓴 말이 있으면(서버는 done 칸을 남기지 않음 → 이 기기에서 같은 규칙으로 다시 읽음)
+  const doneOf = m => !!(m && m.kind === "user" && CD() && (m.parse && m.parse.done || (CD().parse(m.body || "") || {}).done));
+  async function doneUndo(id, btn) {
+    const m = S.msgs.get(+id); if (!m || !CD()) return;
+    if (!G.confirm("이 불출 기록을 되돌립니다(「취소」로 바뀜).\n\n" + (m.parse ? roomTxt(m.parse).trim() + " " + itemTxt(m.parse) : "") + "\n\nOPS 안의 기록만 바뀌고, 이 일도 감사 기록에 남습니다.")) return;
+    if (btn) btn.disabled = true;
+    try { await CD().undoDoneDeliv(+id); S.ref.set(+id, Object.assign({}, S.ref.get(+id) || {}, { id: +id, state: "cancel" })); S.msg = "되돌렸습니다 — 이 불출 기록을 「취소」로 바꿨습니다(감사 기록에 남음)"; }
+    catch (e) { S.msg = e && e.message && /[가-힣]/.test(e.message) ? e.message : "되돌리지 못했습니다."; if (btn) btn.disabled = false; }
+    paint(); refreshRefs();
   }
   // 채팅 쪽에서 끝내기(296 = 가): 결과 줄 [완료] 또는 "1713 완료"(그 방에 열린 일이 하나일 때). 저장은 지금 함수 그대로 → 작업대 · 현황판에도 같은 기록
   //   누가 끝낼 수 있나 = 지금 화면 규칙 그대로: 불출 = 키핑 · 관리, 시설 업무 = 그 업무의 다음 단계가 '완료'인 부서(OPS.Core.actions), 분실물 [받았음] = 프론트 · 관리. 서버 규칙이 다시 막는다
@@ -549,6 +564,7 @@
     const nd = t.closest("[data-chneed]"); if (nd) { S.needOnly = !S.needOnly; paint(true); return; }
     const cu = t.closest("[data-chcundo]"); if (cu) { e.stopPropagation(); cleanUndo(cu.dataset.chcundo, cu); return; }
     const cpu = t.closest("[data-chcput]"); if (cpu) { e.stopPropagation(); cleanPut(cpu.dataset.chcput, cpu); return; }
+    const du = t.closest("[data-chdundo]"); if (du) { e.stopPropagation(); doneUndo(du.dataset.chdundo, du); return; }
     const dn = t.closest("[data-chdone]"); if (dn) { e.stopPropagation(); doneClick(dn.dataset.chdone, dn); return; }
     const bl = t.closest("[data-chbld]"); if (bl) { e.stopPropagation(); pickBld(bl.dataset.chbld, bl); return; }
     const s = t.closest("[data-chsel]"); if (s) { const id = +s.dataset.chsel; S.sel = S.sel === id ? null : id; S.msg = ""; paint(); return; }

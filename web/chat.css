@@ -233,3 +233,73 @@ body.cc-on.cc-both.cc-auto .ccwrap{grid-template-columns:minmax(560px,1fr) minma
 /* 2026-12-19 룸메이드 화면: 오른쪽 아래 단추 = 커맨드 센터 아이콘 + 글자(아이콘만이면 무엇인지 모름 — Ops 11기 지시). 높이 56 그대로 */
 .chatfab .chfi{display:grid;place-items:center}.chatfab .chfi svg,.chatfab .chfi .eis{width:24px;height:24px}
 body.fsimple .chatfab.cc{width:auto;min-width:56px;padding:0 18px 0 14px;border-radius:28px;grid-auto-flow:column;gap:8px;font-size:15px;font-weight:700;white-space:nowrap;box-shadow:var(--shadow-float)}
+
+/* ---- 커맨드 센터 가독성 정리(2026-12-19 결정 366 = 가) — 화면만, 기능 · 숫자 · 누르면 가는 곳 그대로 ---- */
+/* ① 위쪽 띠 한 줄: 미마감 칩 | 진행 막대 | 근무 시작 · 인수인계 받기(.obx) */
+.openbar .obx{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+.openbar .obx .dutybar{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;font-weight:600}
+.openbar .obx .dutybar>span{font-size:12.5px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:22em}
+.openbar .obx .dutybar.hvb>span{color:var(--warn)}
+.openbar .obx .dutybar .btn{flex:none;min-height:36px}
+.openbar .obx .dutybar .lnk{flex:none;font-size:12.5px}
+@media(min-width:601px){
+  .openbar.ccline{flex-wrap:nowrap;gap:0;padding:4px 10px;min-height:52px}
+  .openbar.ccline .obr{flex:1 1 160px;min-width:160px;width:auto;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-right:10px}
+  .openbar.ccline .obr::-webkit-scrollbar{display:none}
+  .openbar.ccline .obr .ob{flex:none;white-space:nowrap}
+  .openbar.ccline .obp{flex:0 1 auto;width:auto;flex-wrap:nowrap;gap:12px;margin:0;padding:0 10px;border-top:0;border-left:1px solid var(--hair)}
+  .openbar.ccline .obr+.obp{border-top:0;margin-top:0;padding-top:0}
+  .openbar.ccline .obpg{flex:0 1 auto;min-width:96px;max-width:220px;min-height:40px;gap:3px}
+  .openbar.ccline .obpg .obl{font-size:0}.openbar.ccline .obpg .obl::before{content:attr(data-s);font-size:12.5px}
+  .openbar.ccline .obx{flex:none;flex-wrap:nowrap;padding-left:10px;border-left:1px solid var(--hair)}
+  .openbar.ccline>.obx:first-child{padding-left:0;border-left:0}
+}
+@media(max-width:600px){.openbar.ccline .obx{flex:1 1 100%;border-top:1px solid var(--hair);padding-top:4px}.openbar .obx .dutybar .btn{min-height:44px}.openbar .obx .dutybar>span{max-width:12em}}
+@media(min-width:601px) and (max-width:1366px){.openbar.ccline .obx .dutybar>span{max-width:11em}}
+
+/* ② 기록 흐름: 사람 글 = 한 건씩 카드, 본문 크고 진하게 · 결과 줄 = 색 상자 · 번역 = 작게 접기 */
+.chatpane.embed .chfeed{background:var(--bg);padding:6px 0 10px}
+.chatpane.embed .chmsg,.chatpane.embed .chmsg.me{margin:6px 10px;border:1px solid var(--line);border-bottom:1px solid var(--line);border-radius:12px;background:var(--card);padding:10px 12px}
+.chatpane.embed .chmsg.me{background:var(--card);border-color:color-mix(in srgb,var(--brand) 22%,var(--line))}
+.chatpane.embed .chmsg.hit,.chatpane.embed .chmsg.sel{background:var(--card);box-shadow:0 0 0 2px var(--ink)}
+.chatpane.embed .chmsg .who{font-size:12px;color:var(--muted)}
+.chatpane.embed .chmsg .meta{font-size:12px;color:var(--muted)}
+.chatpane.embed .chmsg .bub,.chatpane.embed .chmsg.me .bub,.chatpane.embed .chmsg.job .bub{font-size:16px;font-weight:500;line-height:1.45;color:var(--ink)}
+.chatpane.embed .chmsg.del .bub{font-size:13px;font-weight:400;color:var(--muted)}
+.chatpane.embed .chres,.chatpane.embed .chmsg.me .bub .chres{margin-top:8px;padding:6px 10px;border:1px solid var(--line);border-left-width:1px;border-radius:8px;background:var(--soft);color:var(--ink);opacity:1;font-size:13px;font-weight:500}
+.chatpane.embed .chres.s-done{border-color:var(--ok-line);background:var(--ok-bg);color:var(--ok)}
+.chatpane.embed .chres.s-done b{color:var(--ok)}
+.chatpane.embed .chres.need,.chatpane.embed .chres.s-doing{border-color:var(--warn-line);background:var(--warn-bg);color:var(--warn)}
+.chatpane.embed .chres.need b,.chatpane.embed .chres.s-doing b{color:var(--warn)}
+.chatpane.embed .chres.s-cancel,.chatpane.embed .chres.s-fail{border-color:var(--hot-line);background:var(--hot-bg);color:var(--hot)}
+.chatpane.embed .chres.s-cancel b,.chatpane.embed .chres.s-fail b{color:var(--hot)}
+.chatpane.embed .chneed{margin-top:8px;padding:6px 10px;border:1px solid var(--warn-line);border-radius:8px;background:var(--warn-bg);color:var(--warn);font-size:13px;font-weight:500}
+.chatpane.embed details.chtr{margin-top:6px;padding:0;border:0;opacity:1;font-size:12.5px;font-weight:400;color:var(--muted)}
+.chatpane.embed details.chtr>summary{display:inline-flex;align-items:center;min-height:28px;cursor:pointer;list-style:none;color:var(--muted);font-size:12px}
+.chatpane.embed details.chtr>summary::-webkit-details-marker{display:none}
+.chatpane.embed details.chtr>summary::before{content:"▸ ";white-space:pre}
+.chatpane.embed details.chtr[open]>summary::before{content:"▾ "}
+.chatpane.embed details.chtr>div{padding:4px 0 0;color:var(--ink);font-size:13px}
+@media(max-width:600px){.chatpane.embed .chmsg,.chatpane.embed .chmsg.me{margin:6px 8px}.chatpane.embed details.chtr>summary{min-height:44px}}
+
+/* ③ 배치도(커맨드 센터): 타 운영사 = 점선 자리 + 흐린 호수만(빗금 없음, 264), 범례 = 색 칩 */
+.fpw.ops.cc .fpc.other,.fpw.ops.cc .fpgeo .fpc.other{background:transparent;border:1px dashed var(--line);box-shadow:none}
+.fpw.ops.cc .fpc.other .fpn,.fpw.ops.cc .fpc.other .fpoth{color:var(--muted)}
+.fpw.cc .cclg{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:0;padding:0;list-style:none;font-size:12.5px;color:var(--ink)}
+.fpw.cc .cclg li{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.fpw.cc .cclg i{display:inline-block;width:16px;height:12px;border-radius:3px;background:var(--card);box-shadow:inset 0 0 0 2px var(--ink)}
+.fpw.cc .cclg i.e-hot{box-shadow:inset 0 0 0 2px var(--hot-line)}
+.fpw.cc .cclg i.e-need{box-shadow:inset 0 0 0 2px var(--warn-line)}
+.fpw.cc .cclg i.e-oth{box-shadow:none;border:1px dashed var(--muted)}
+/* ④ 업무 상태 띠(363 2단계)도 한 줄로 얇게: 점 · 이름 · 숫자를 옆으로(높이 58 → 44) */
+.chst{flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;min-height:44px;padding:4px 12px}
+.chst span{color:var(--ink);font-size:12.5px}
+.chst b{font:600 18px/1 var(--font-num)}
+@media(max-width:600px){.chst{min-height:44px;padding:4px 8px;gap:4px}.chst b{font-size:16px}.chst span{font-size:11.5px}}
+.fpw.cc .fpgeo .fpc.ops.blk .ccbdg{bottom:auto;top:2px;right:2px}
+/* 한 줄에서 긴급 칩이 먼저 보이게: 칩이 있으면 진행 막대는 [퇴실 0/95 · 입실 … ▾] 한 칩으로 접고 누르면 같은 줄에 펼침(휴대폰과 같은 방식, 숫자는 칩에 그대로) */
+@media(min-width:601px){
+  .openbar.ccline.pgfold:not(.pgopen) .obp{display:none}
+  .openbar.ccline.pgfold .ob.obpgt,.openbar.ccline.pgfold:not(.pgopen) .ob.obnote{display:inline-flex;align-items:center;flex:none;white-space:nowrap}
+  .openbar.ccline.pgfold .ob.obpgt{order:-1}
+}

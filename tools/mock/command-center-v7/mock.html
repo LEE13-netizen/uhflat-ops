@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>커맨드 센터 v7 시안 — 가짜 자료</title>
+<!-- 시안만(코드 적용 아님, 질문 367 3판). 대표가 보여 준 참고 그림(외부 도구, 저장소에 넣지 않음) + 업무 대화 결합(Ops 결합안 ①~⑥).
+     주소 뒤 값: ?v=center|full  &theme=day|dark. 토큰은 web/tokens.css 그대로, 강조색은 앱과 같은 --accent(index.html 값).
+     자료는 모두 가짜. 움직임 없음. 로고 그림 없음("UHC" 글자만). 돈 숫자 없음(프론트 일반 화면 기준 — 정산 권한이면 KPI 한 칸 추가, 메모 참고). -->
+<link rel="stylesheet" href="../../../web/tokens.css">
+<style>
+:root{--accent:light-dark(#00727A,hsl(28 26% 58%));--rail:light-dark(#16171A,#0E0E10);--rail-ink:#F2F2F3;--rail-mut:#A6A6AE;--rail-on:rgb(255 255 255/.10)}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:var(--font-ui);background:var(--bg);color:var(--ink);font-size:14px;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer}
+.mono{font-family:var(--font-num);font-variant-numeric:tabular-nums}
+.di{flex:none}
+.app{display:grid;grid-template-columns:196px minmax(0,1fr);min-height:100vh}
+body.full .app{grid-template-columns:minmax(0,1fr)}
+/* 왼쪽 세로 메뉴 줄: 메인 3개(12/18) */
+.rail{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:4px;padding:20px 14px 16px;background:var(--rail);color:var(--rail-ink)}
+.rail .lg{padding:0 8px 18px}
+.rail .lg b{display:block;font:800 26px/1 var(--font-num);letter-spacing:.06em}
+.rail .lg small{display:block;margin-top:6px;font:600 10.5px var(--font-num);letter-spacing:.22em;color:var(--rail-mut)}
+.rail .it{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border:0;border-radius:8px;background:none;color:var(--rail-mut);font-weight:600;text-align:left}
+.rail .it.on{background:var(--rail-on);color:var(--rail-ink);box-shadow:inset 3px 0 0 light-dark(#5CC8C2,hsl(28 26% 62%))}
+.rail .sp{flex:1}
+.rail .st{display:flex;align-items:center;gap:8px;padding:0 10px;font-size:12.5px;color:var(--rail-mut)}
+.rail .st i{width:8px;height:8px;border-radius:50%;background:#3DDC84}
+.rail .ck{padding:6px 10px 10px;font:300 34px/1 var(--font-num);font-variant-numeric:tabular-nums;color:var(--rail-ink)}
+.rail .ck small{display:block;margin-top:6px;font:500 12px var(--font-ui);color:var(--rail-mut)}
+.rail .me{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 10px;border-top:1px solid rgb(255 255 255/.10);padding-top:10px;font-size:13px}
+.rail .me .av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--rail-on);font-weight:700}
+.rail .me small{display:block;color:var(--rail-mut);font-size:11.5px}
+/* 위 머리 */
+.top{display:flex;align-items:center;gap:12px;padding:14px 24px;border-bottom:1px solid var(--line);background:var(--card)}
+.top h1{margin:0;font:700 13px var(--font-num);letter-spacing:.24em;white-space:nowrap}
+.top .sp{flex:1}
+.pill{min-height:40px;min-width:44px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--card);display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;font-weight:600}
+.live{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;white-space:nowrap}
+.live i{width:8px;height:8px;border-radius:50%;background:var(--ok-line)}
+.kbd{display:inline-block;padding:0 5px;border-radius:4px;border:1px solid currentColor;font:600 11px/16px var(--font-num)}
+.seg{display:inline-flex;padding:3px;border-radius:10px;background:var(--soft);gap:2px}
+.seg button{min-height:34px;padding:0 12px;border:0;border-radius:7px;background:none;color:var(--muted);font-weight:600;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--seg-on);color:var(--ink);box-shadow:var(--shadow-1)}
+.wrap{padding:16px 24px 20px;display:flex;flex-direction:column;gap:14px;min-width:0}
+/* 366 한 줄 띠 */
+.band{display:flex;align-items:center;gap:6px;min-height:52px;padding:4px 10px;background:var(--card);border:1px solid var(--line);border-radius:10px}
+.band .bl{display:flex;align-items:center;gap:6px;flex:1;min-width:0;overflow:hidden}
+.ob{flex:none;min-height:36px;padding:0 11px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);font-size:13px;font-weight:600;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.ob b{font:700 15px var(--font-num)}
+.ob.hot{border-color:var(--hot-line);background:var(--hot-bg);color:var(--hot)}
+.bh{font-size:12.5px;color:var(--muted);font-weight:600;white-space:nowrap}
+.band .bx{display:flex;align-items:center;gap:8px;padding-left:12px;border-left:1px solid var(--line);flex:none;white-space:nowrap;font-size:12.5px;font-weight:600;color:var(--warn)}
+.btn{min-height:36px;padding:0 12px;border:0;border-radius:8px;background:var(--brand);color:var(--on-brand);font-weight:700;white-space:nowrap}
+.btn.ac{background:var(--accent);color:light-dark(#fff,#141414)}
+/* KPI 5 */
+.kpi{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.k{display:flex;flex-direction:column;gap:6px;padding:14px 16px;border:1px solid var(--line);border-radius:10px;background:var(--card);text-align:left;min-width:0}
+.k .kh{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap}
+.k .kh .di{color:var(--ink)}
+.k .kn{font:300 32px/1 var(--font-num);font-variant-numeric:tabular-nums;letter-spacing:-.02em;white-space:nowrap}
+.k .kn small{font-size:16px;color:var(--muted);font-weight:400}
+.k .kn em{font-style:normal;color:var(--hot);font-weight:400}
+.k .ks{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.k .pb{height:6px;border-radius:3px;background:var(--soft);overflow:hidden}.k .pb u{display:block;height:100%;background:var(--accent);text-decoration:none}
+.k.hot{border-color:var(--hot-line)}
+/* 3열 */
+.cols{display:grid;grid-template-columns:minmax(340px,.95fr) minmax(540px,1.6fr) 248px;gap:14px;align-items:start}
+body.full .cols{grid-template-columns:minmax(400px,1fr) minmax(0,1.7fr) 280px}
+.pn{border:1px solid var(--line);border-radius:10px;background:var(--card);display:flex;flex-direction:column;min-width:0;overflow:hidden}
+.ph{display:flex;align-items:center;gap:8px;padding:12px 16px 8px}
+.ph h2{margin:0;font-size:15px;font-weight:700;white-space:nowrap}
+.ph .sp{flex:1}
+.ph .u{font:500 12px var(--font-num);color:var(--muted);white-space:nowrap}
+.ph .lv{display:inline-flex;align-items:center;gap:5px;padding:2px 7px;border-radius:5px;border:1px solid var(--ok-line);color:var(--ok);font:700 11px var(--font-num);letter-spacing:.08em}
+.ph .lv i{width:6px;height:6px;border-radius:50%;background:var(--ok-line)}
+.chips{display:flex;gap:6px;padding:0 16px 10px;flex-wrap:wrap}
+.chip{min-height:32px;padding:0 11px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:12.5px;font-weight:600;white-space:nowrap;display:inline-flex;align-items:center;gap:5px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.chip i{width:7px;height:7px;border-radius:50%}
+/* 업무 대화 = 알림 목록 모양(점 · 굵은 제목 · 작은 설명 · 오른쪽 시각) */
+.al{border-top:1px solid var(--line)}
+.ai{display:grid;grid-template-columns:12px minmax(0,1fr) auto;column-gap:10px;row-gap:3px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.ai .dt{width:9px;height:9px;border-radius:50%;margin-top:7px;background:var(--st-vac)}
+.ai.s-late .dt{background:var(--hot-line)}.ai.s-doing .dt,.ai.s-need .dt{background:var(--warn-line)}.ai.s-done .dt{background:var(--ok-line)}.ai.s-chat .dt{background:var(--accent)}
+.ai .tt{font-size:16px;font-weight:700;line-height:1.35;min-width:0}
+.ai .tt .rm{font-family:var(--font-num);margin-right:6px}
+.ai .tm{font:500 12.5px var(--font-num);color:var(--muted);white-space:nowrap;padding-top:3px}
+.ai .ds{grid-column:2/-1;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.ai .ds .d{display:inline-flex;align-items:center;gap:4px}
+.ai .ds .d i{width:3px;height:12px;border-radius:1px;background:var(--dc)}
+.ai .ds b{font-weight:700}
+.ai.s-late .ds b.st{color:var(--hot)}.ai.s-doing .ds b.st,.ai.s-need .ds b.st{color:var(--warn)}.ai.s-done .ds b.st{color:var(--ok)}
+.ai .ds .btn{min-height:30px;padding:0 10px;font-size:12px}
+.ai.s-late{background:color-mix(in srgb,var(--hot-bg) 60%,var(--card))}
+.d-FO{--dc:light-dark(#00727A,#5CC8C2)}.d-HK{--dc:light-dark(#7A4FB5,#B89AF0)}.d-FM{--dc:light-dark(#C46A12,#F2A65A)}
+/* 자동 기록 = 타임라인 */
+.tlh{padding:10px 16px 4px;font:700 11.5px var(--font-num);letter-spacing:.12em;color:var(--muted);display:flex;justify-content:space-between}
+.tl{margin:0 16px 10px;padding:0 0 0 14px;border-left:2px solid var(--line);list-style:none}
+.tl li{position:relative;display:grid;grid-template-columns:44px minmax(0,1fr);gap:6px;padding:4px 0;font-size:13px}
+.tl li::before{content:"";position:absolute;left:-19px;top:10px;width:8px;height:8px;border-radius:50%;background:var(--card);border:2px solid var(--muted)}
+.tl .t{font-family:var(--font-num);color:var(--muted)}
+.cmd{display:flex;align-items:center;gap:8px;padding:10px 12px;border-top:1px solid var(--line)}
+.cmd .box{flex:1;display:flex;align-items:center;gap:8px;min-height:46px;padding:0 12px;border:1.5px solid var(--ink);border-radius:8px}
+.cmd .pr{font:800 16px var(--font-num);color:var(--accent)}
+.cmd .phd{flex:1;color:var(--muted);font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cmd .ib{width:46px;height:46px;border-radius:8px;border:1px solid var(--line);background:var(--card);display:grid;place-items:center}
+.cmd .sd{width:46px;height:46px;border-radius:8px;border:0;background:var(--accent);color:light-dark(#fff,#141414);display:grid;place-items:center}
+/* 배치도 */
+.lgd{display:flex;gap:6px 12px;flex-wrap:wrap;padding:0 16px 8px;margin:0;list-style:none;font-size:12px}
+.lgd li{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.lgd i{width:14px;height:10px;border-radius:2px;box-shadow:inset 0 0 0 2px var(--ink)}
+.lgd i.h{box-shadow:inset 0 0 0 2px var(--hot-line)}.lgd i.n{box-shadow:inset 0 0 0 2px var(--warn-line)}.lgd i.o{box-shadow:none;border:1px dashed var(--muted)}
+.fl{display:flex;gap:6px;padding:0 16px 8px;flex-wrap:wrap}
+.fl .chip{min-width:46px;justify-content:center}
+.fl .chip em{font-style:normal;font:700 10.5px var(--font-num);padding:0 5px;border-radius:7px;background:var(--hot-line);color:light-dark(#fff,#141414)}
+.plan{margin:0 16px 16px;padding:10px;border:2px solid var(--ink);border-radius:4px}
+.plan h3{margin:0 0 8px;font-size:13.5px}
+.prow{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:3px}
+.cor{margin:4px 0;padding:2px 0;text-align:center;font-size:11px;color:var(--muted);border-top:1px dashed var(--line);border-bottom:1px dashed var(--line)}
+.cell{position:relative;min-height:62px;padding:4px 3px 4px 5px;border-radius:4px;border:0;background:color-mix(in srgb,var(--sc) 18%,var(--card));display:flex;flex-direction:column;gap:1px;min-width:0;text-align:left}
+.cell .no{font:700 12.5px/1.15 var(--font-num)}
+.cell .w{font-size:10.5px;letter-spacing:-.04em;font-weight:600;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cell .g{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cell.s-stay{--sc:var(--st-stay)}.cell.s-out{--sc:var(--st-out)}.cell.s-ing{--sc:var(--st-ing)}.cell.s-cin{--sc:var(--st-cin)}
+.cell.s-rdy{background:var(--card);box-shadow:inset 0 0 0 2px var(--st-rdy)}
+.cell.s-vac{background:var(--card);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 35%,transparent)}
+.cell.job{box-shadow:inset 0 0 0 2px var(--ink)}.cell.need{box-shadow:inset 0 0 0 2px var(--warn-line)}.cell.hot{box-shadow:inset 0 0 0 2px var(--hot-line)}
+.cell .bd{position:absolute;top:3px;right:3px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--ink);color:var(--card);font:700 10.5px/16px var(--font-num);text-align:center}
+.cell.hot .bd{background:var(--hot-line);color:light-dark(#fff,#141414)}
+.cell.oth{background:transparent;border:1px dashed var(--line);align-items:center;justify-content:center}
+.cell.oth .no{font-weight:500;color:var(--st-other)}
+.cell.core{background:var(--soft);align-items:center;justify-content:center;font-size:11px;color:var(--muted)}
+.sk{display:flex;gap:10px;flex-wrap:wrap;padding:0 16px 14px;font-size:12px}
+.sk span{display:inline-flex;align-items:center;gap:5px}.sk i{width:10px;height:10px;border-radius:2px;background:color-mix(in srgb,var(--sc) 35%,var(--card))}
+/* 오른쪽: 오늘의 주요 업무 · 공지 */
+.td{list-style:none;margin:0;padding:0 0 6px}
+.td li{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;align-items:start;padding:9px 16px;border-top:1px solid var(--line)}
+.td .ck{width:20px;height:20px;border-radius:50%;border:2px solid var(--line);margin-top:1px}
+.td li.hot .ck{border-color:var(--hot-line)}
+.td .x{font-size:14px;font-weight:600;line-height:1.35}
+.td .x small{display:block;font-size:12px;font-weight:400;color:var(--muted)}
+.td .t{font:500 12px var(--font-num);color:var(--muted);white-space:nowrap}
+.nt{padding:10px 16px;border-top:1px solid var(--line)}
+.nt .to{display:inline-block;padding:1px 7px;border-radius:5px;background:var(--soft);font-size:11.5px;font-weight:700;margin-right:6px}
+.nt p{margin:6px 0 8px;font-size:14px;font-weight:600;line-height:1.4}
+.nt .rr{display:flex;align-items:center;justify-content:space-between;gap:8px;font:500 12px var(--font-num);color:var(--muted)}
+/* 휴대폰 */
+.tabs{display:none}
+@media(max-width:600px){
+  .app{grid-template-columns:1fr}
+  .rail{display:none}
+  .top{padding:10px 12px;gap:8px}.top h1{font-size:11px;letter-spacing:.16em}
+  .top .hide-m{display:none}
+  .wrap{padding:10px 10px 84px;gap:10px}
+  .band{flex-wrap:wrap}.band .bl{flex:1 1 100%;overflow-x:auto}.band .bh{display:none}.ob{min-height:44px}.band .bx{flex:1 1 100%;border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:6px}
+  .btn{min-height:44px;min-width:44px}
+  .kpi{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.kpi .k:last-child{grid-column:1/-1}
+  .k{padding:10px 12px}.k .kn{font-size:26px}
+  .cols{grid-template-columns:1fr}
+  .cols>.pn:nth-child(2),.cols>.side{display:none}
+  .chip,.seg button,.pill{min-height:44px;min-width:44px;justify-content:center}
+  .ai .ds .btn{min-height:44px}
+  .tabs{display:grid;grid-template-columns:repeat(3,1fr);position:fixed;left:0;right:0;bottom:0;height:68px;padding:6px 8px 10px;background:var(--rail);z-index:5}
+  .tabs button{border:0;background:none;color:var(--rail-mut);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;font-weight:600;min-height:44px}
+  .tabs button.on{color:var(--rail-ink)}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+(function(){
+const P=new URLSearchParams(location.search);
+const V=P.get('v')||'center', TH=P.get('theme')||'day';
+document.documentElement.dataset.theme=TH==='dark'?'dark':'light';
+if(V==='full')document.body.classList.add('full');
+const PHONE=innerWidth<=600;
+const I={
+ FO:'<circle cx="9" cy="5" r="2.7"/><path d="M3.8 13.2c.3-3 2.4-4.9 5.2-4.9s4.9 1.9 5.2 4.9"/><path d="M1.8 13.2h20.4"/><path d="M3.3 13.2v7.8h17.4v-7.8"/>',
+ HK:'<path d="M15.5 2.5 11 12"/><path d="M6.5 12h8.5l2 9h-12.5z"/>',
+ FM:'<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+ cc:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>',
+ map:'<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>',
+ box:'<path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/>',
+ out:'<path d="M10 4H5v16h5"/><path d="M14 8l4 4-4 4M18 12H9"/>',in:'<path d="M14 4h5v16h-5"/><path d="M10 8l4 4-4 4M14 12H4"/>',
+ run:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',warn:'<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/>',fix:'<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+ cam:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',send:'<path d="M5 12h13M13 6l6 6-6 6"/>',full:'<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',exit:'<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>'};
+const ic=(k,s)=>`<svg class="di" viewBox="0 0 24 24" width="${s||16}" height="${s||16}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[k]}</svg>`;
+const DN={FO:'프론트',HK:'키핑',FM:'시설'};
+const H=[
+ {t:'13:40',d:'FO',n:'시험프론트',r:'1601',x:'퇴실 확인 부탁드려요 (13:30 퇴실)',s:'late',k:'요청 → 키핑',st:'기한 지남 10분'},
+ {t:'13:42',d:'FO',n:'시험프론트',r:'1713',x:'생수 3병 부탁드려요',s:'done',k:'불출 · 생수 3',st:'완료 · 키핑1 13:51'},
+ {t:'13:48',d:'HK',n:'키핑2',r:'1405',x:'세면대 물이 안 내려가요',s:'doing',k:'하자 → 시설',st:'진행 중 · 시설1',b:'완료'},
+ {t:'13:53',d:'HK',n:'키핑3',r:'',x:'Room 1702 guest asked for late check-out',s:'need',k:'확인 필요 · 호수 · 요청 못 읽음',st:'',b:'불출로',tr:1},
+ {t:'13:58',d:'FM',n:'시설1',r:'',x:'B1 보일러실 점검 14시까지 끝납니다',s:'chat',k:'대화',st:''}
+];
+const A=[['13:59','1508 청소 끝 · 키핑1'],['13:58','1612 입실 · 시험프론트'],['13:56','1713 불출 완료 · 키핑1'],['13:52','1702 청소 시작 · 키핑3']];
+const aiH=m=>`<div class="ai s-${m.s} d-${m.d}"><span class="dt"></span><span class="tt">${m.r?`<span class="rm">${m.r}</span>`:''}${m.x}</span><span class="tm">${m.t}</span><span class="ds"><span class="d">${'<i></i>'}${DN[m.d]} · ${m.n}</span>· <span>${m.k}</span>${m.st?`· <b class="st">${m.st}</b>`:''}${m.b?`<button type="button" class="btn">${m.b}</button>`:''}${m.tr?`<span>▸ 번역 보기</span>`:''}</span></div>`;
+const chatP=()=>`<section class="pn"><div class="ph"><h2>업무 대화</h2><span class="u">지점 전체 방</span><span class="sp"></span><span class="u">14:02</span></div>
+ <div class="chips"><button type="button" class="chip" aria-pressed="true">전체</button><button type="button" class="chip"><i style="background:light-dark(#00727A,#5CC8C2)"></i>프론트</button><button type="button" class="chip"><i style="background:light-dark(#7A4FB5,#B89AF0)"></i>키핑</button><button type="button" class="chip"><i style="background:light-dark(#C46A12,#F2A65A)"></i>시설</button><button type="button" class="chip">나</button><button type="button" class="chip">확인 필요 <b class="mono">2</b></button></div>
+ <div class="al">${H.map(aiH).join('')}</div>
+ <div class="tlh"><span>자동 기록 · 단추로 생긴 기록</span><span>6건 ▸</span></div><ul class="tl">${A.map(([t,x])=>`<li><span class="t">${t}</span><span>${x}</span></li>`).join('')}</ul>
+ <div class="cmd"><div class="box"><span class="pr">▸</span><span class="phd">글 쓰기 · @이름으로 부르기</span></div><button type="button" class="ib" aria-label="사진">${ic('cam',20)}</button><button type="button" class="sd" aria-label="보내기">${ic('send',20)}</button></div></section>`;
+const C=(no,k,w,g,ex)=>({no,k,w,g,ex:ex||''});
+const R1=[C('1801','stay','투숙 중','김시험'),C('1802','out','퇴실','','job hot|2'),C('1803','ing','정비 중',''),C('1804','rdy','입실 대기',''),C('1805','stay','투숙 중','LEE S.','need|1'),C('1806','cin','입실 완료','박시험'),C('1807','vac','공실',''),C('1808','oth'),C('1809','oth')];
+const R2=[C('1824','oth'),C('1823','stay','투숙 중','최시험'),C('1822','out','퇴실',''),C('core'),C('1820','vac','공실',''),C('1819','stay','투숙 중','정시험','job|1'),C('1818','ing','정비 중',''),C('1817','oth'),C('1816','oth')];
+const cellH=c=>{ if(c.no==='core')return `<div class="cell core">계단</div>`; if(c.k==='oth')return `<div class="cell oth"><span class="no">${c.no}</span></div>`;
+ const [cl,b]=c.ex.split('|'); return `<button type="button" class="cell s-${c.k} ${cl||''}"><span class="no">${c.no}</span><span class="w">${c.w}</span>${c.g?`<span class="g">${c.g}</span>`:''}${b?`<span class="bd">${b}</span>`:''}</button>`; };
+const mapP=()=>`<section class="pn"><div class="ph"><h2>객실 현황</h2><span class="lv"><i></i>LIVE</span><span class="u">14:02 갱신</span><span class="sp"></span><span class="u">할 일 있는 방 <b class="mono" style="color:var(--ink)">5</b>실</span></div>
+ <div class="fl"><button type="button" class="chip">본관</button><button type="button" class="chip" aria-pressed="true">신관</button><span style="width:8px"></span>${['18','17','16','15','14','12','11','10'].map((f,i)=>`<button type="button" class="chip" aria-pressed="${i===0}">${f}F${i===0?' <em>3</em>':i===3?' <em>1</em>':''}</button>`).join('')}</div>
+ <ul class="lgd" aria-label="테두리 뜻"><li><i class="h"></i>긴급</li><li><i class="n"></i>미확인</li><li><i></i>열린 업무 · 숫자 = 건수</li><li><i class="o"></i>타 운영사</li></ul>
+ <div class="plan"><h3>신관 <span class="mono">18F</span></h3><div class="prow">${R1.map(cellH).join('')}</div><div class="cor">복도</div><div class="prow">${R2.map(cellH).join('')}</div></div>
+ <div class="sk"><span style="--sc:var(--st-stay)"><i></i>투숙 중</span><span style="--sc:var(--st-out)"><i></i>퇴실 · 정비 전</span><span style="--sc:var(--st-ing)"><i></i>정비 중</span><span style="--sc:var(--st-cin)"><i></i>입실 완료</span></div></section>`;
+const sideP=()=>`<section class="pn"><div class="ph"><h2>오늘의 주요 업무</h2><span class="sp"></span><span class="u">처리 대기 4</span></div><ul class="td">
+ <li class="hot"><span class="ck"></span><span class="x">1601 퇴실 확인<small>키핑 · 기한 지남</small></span><span class="t">13:30</span></li>
+ <li><span class="ck"></span><span class="x">입실 준비 안 된 방 3실<small>15:00 입실 전</small></span><span class="t">15:00</span></li>
+ <li><span class="ck"></span><span class="x">재실 안내 안 보낸 방 5실<small>마감 08:00 지남</small></span><span class="t">08:00</span></li>
+ <li><span class="ck"></span><span class="x">답할 것 2건<small>키핑 · 시설이 기다림</small></span><span class="t">—</span></li></ul></section>
+ <section class="pn"><div class="ph"><h2>공지</h2><span class="sp"></span><span class="u">2</span></div>
+ <div class="nt"><span class="to">전체</span><p>12/20~12/22 신관 엘리베이터 1호기 점검 — 2호기만 운행</p><div class="rr"><span>읽음 31 / 40</span><button type="button" class="btn ac">확인했습니다</button></div></div>
+ <div class="nt"><span class="to">프론트</span><p>연박 손님 재실 안내는 08:00까지</p><div class="rr"><span>읽음 9 / 12</span><span>확인함 ✓</span></div></div></section>`;
+const K=[['out','퇴실 처리','21','/34',62,''],['in','입실 준비','8','/19',42,''],['run','진행 중','7','','','가장 오래된 42분'],['warn','확인 필요 · 기한 지남','2','','','기한 지남 1 · 1601 퇴실 확인','hot'],['fix','열린 하자','4','','','오늘 입실 방 1']];
+const kpiH=()=>`<div class="kpi">${K.map(([i,n,a,b,p,s,h])=>`<button type="button" class="k${h?' hot':''}"><span class="kh">${ic(i,16)}${n}</span><span class="kn">${h?`${a} <small>·</small> <em>1</em>`:a}${b?`<small>${b}</small>`:''}</span>${p!==''?`<span class="pb"><u style="width:${p}%"></u></span>`:`<span class="ks">${s}</span>`}</button>`).join('')}</div>`;
+const bandH=()=>`<div class="band" role="status"><div class="bl"><span class="bh">프론트 미마감</span><button type="button" class="ob hot">입실 준비 안 됨 <b>3</b></button><button type="button" class="ob hot">재실 안내 안 보냄 <b>5</b></button><button type="button" class="ob">답할 것 <b>2</b></button></div><div class="bx">받지 않은 인수인계 · 메모 2건<button type="button" class="btn">인수인계 받기</button></div></div>`;
+const rail=()=>`<nav class="rail" aria-label="메뉴"><div class="lg"><b>UHC</b><small>OPERATION</small></div>
+ <button type="button" class="it on">${ic('cc',18)}커맨드 센터</button><button type="button" class="it">${ic('map',18)}운영판</button><button type="button" class="it">${ic('box',18)}보관함</button>
+ <span class="sp"></span><div class="st"><i></i>연결됨 · 서초점</div><div class="ck">14:02<small>12월 19일 (금)</small></div><div class="me"><span class="av">시</span><span>시험프론트<small>프론트 · 근무 중</small></span></div></nav>`;
+const top=()=>V==='full'
+ ?`<header class="top"><h1>UHC OPERATION COMMAND CENTER</h1><span class="live"><i></i>실시간 운영 중</span><span class="sp"></span><span class="mono" style="font:300 22px var(--font-num)">14:02</span><button type="button" class="pill">${ic('exit',16)}전체 화면 끝 <span class="kbd">F1</span> <span class="kbd">Esc</span></button></header>`
+ :`<header class="top"><h1>UHC OPERATION COMMAND CENTER</h1><span class="live hide-m"><i></i>실시간 운영 중</span><span class="sp"></span>${PHONE?'':`<div class="seg"><button type="button" aria-pressed="false">채팅 크게</button><button type="button" aria-pressed="true">같이</button><button type="button" aria-pressed="false">현황판 크게</button></div>`}<button type="button" class="pill hide-m">서초점 ▾</button><button type="button" class="pill">${ic('full',16)}${PHONE?'전체 보기':`전체 화면 <span class="kbd">F1</span>`}</button></header>`;
+const tabs=()=>`<nav class="tabs" aria-label="메뉴"><button type="button" class="on">${ic('cc',20)}커맨드 센터</button><button type="button">${ic('map',20)}운영판</button><button type="button">${ic('box',20)}보관함</button></nav>`;
+document.getElementById("app").innerHTML=`<div class="app">${V==='full'?'':rail()}<main style="min-width:0">${top()}<div class="wrap">${bandH()}${kpiH()}<div class="cols">${chatP()}${mapP()}<div class="side" style="display:flex;flex-direction:column;gap:14px;min-width:0">${sideP()}</div></div></div></main></div>${tabs()}`;
+})();
+</script>
+</body>
+</html>

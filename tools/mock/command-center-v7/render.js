@@ -3,14 +3,21 @@
 const { chromium } = require('playwright');
 const path = require('path');
 const DIR = __dirname;
-const URL0 = 'file://' + path.join(DIR, 'mock.html');
+const URL0 = 'file://' + path.join(DIR, 'mock.html'), URLN = 'file://' + path.join(DIR, 'navy.html'), URLC = 'file://' + path.join(DIR, 'compare.html');
 const SHOTS = [
-  ['pc-center-day', 'v=center&theme=day', 1440, 900],
-  ['pc-center-dark', 'v=center&theme=dark', 1440, 900],
-  ['pc-full-day', 'v=full&theme=day', 1440, 900],
-  ['pc-full-dark', 'v=full&theme=dark', 1440, 900],
-  ['phone-center-day', 'v=center&theme=day', 390, 844],
-  ['phone-center-dark', 'v=center&theme=dark', 390, 844],
+  // [파일 이름, 주소, width, height] — mock.html = 3판(흰 판 + 검정 메뉴 줄) · navy.html = 네이비 판(권한별) · compare.html = 검정 vs 네이비
+  ['navy-fo-pc', URLN + '?theme=navy&role=fo', 1440, 900],
+  ['compare-black-navy', URLC, 1440, 520],
+  ['navy-hk-pc', URLN + '?theme=navy&role=hk', 1440, 900],
+  ['navy-own-pc', URLN + '?theme=navy&role=own', 1440, 900],
+  ['navy-fo-day', URLN + '?theme=day&role=fo', 1440, 900],
+  ['navy-fo-phone', URLN + '?theme=navy&role=fo', 390, 844],
+  ['pc-center-day', URL0 + '?v=center&theme=day', 1440, 900],
+  ['pc-center-dark', URL0 + '?v=center&theme=dark', 1440, 900],
+  ['pc-full-day', URL0 + '?v=full&theme=day', 1440, 900],
+  ['pc-full-dark', URL0 + '?v=full&theme=dark', 1440, 900],
+  ['phone-center-day', URL0 + '?v=center&theme=day', 390, 844],
+  ['phone-center-dark', URL0 + '?v=center&theme=dark', 390, 844],
 ];
 const CHECK = () => {
   const lum = c => { let m = c.match(/[\d.]+/g).map(Number); if (/^color\(srgb/.test(c)) m = m.map(v => v * 255); const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return .2126 * f(m[0]) + .7152 * f(m[1]) + .0722 * f(m[2]); };
@@ -37,7 +44,7 @@ const CHECK = () => {
   let bad = 0;
   for (const [name, q, w, h] of SHOTS) {
     const p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 2 });
-    await p.goto(`${URL0}?${q}`);
+    await p.goto(q); await p.waitForTimeout(250);
     await p.waitForTimeout(150);
     const chk = await p.evaluate(CHECK);
     const n = chk.overflow.length + chk.contrast.length + chk.small.length;

@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>다크 톤 비교 — 검정 vs 네이비(가짜 자료)</title>
+<style>body{margin:0;background:#2a2a2e;font-family:-apple-system,"Noto Sans KR",sans-serif;color:#fff}
+.r{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:16px}
+h2{margin:0 0 8px;font-size:16px}
+.f{width:100%;aspect-ratio:1440/900;overflow:hidden;border-radius:8px;position:relative}
+iframe{border:0;width:1440px;height:900px;transform:scale(var(--s));transform-origin:0 0;position:absolute;top:0;left:0}</style></head>
+<body><div class="r"><div><h2>지금 다크(검정 계열, 결정 244 변경)</h2><div class="f"><iframe src="navy.html?theme=dark&role=fo"></iframe></div></div>
+<div><h2>네이비 관제 톤(제안)</h2><div class="f"><iframe src="navy.html?theme=navy&role=fo"></iframe></div></div></div>
+<script>const fit=()=>document.querySelectorAll('.f').forEach(f=>f.style.setProperty('--s',f.clientWidth/1440));fit();addEventListener('resize',fit)</script></body></html>

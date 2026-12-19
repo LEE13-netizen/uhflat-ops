@@ -718,7 +718,9 @@
     const c = chipNow();
     $("chatChips").innerHTML = chips().map(x => `<button type="button" data-chchip="${x[0]}" aria-pressed="${x[0] === c && !S.needOnly}">${x[1]}</button>`).join("")
       + (S.need.size && !S.embed ? `<button type="button" class="chneedc" data-chneed="1" aria-pressed="${S.needOnly}">확인 필요 <b>${S.need.size}</b></button>` : "");
-    const sb = $("chatStat"); if (sb) { sb.hidden = !S.embed; sb.innerHTML = S.embed ? statHtml() : ""; }
+    // 결정 367 = 가: 커맨드 센터 KPI 한 줄(#ccKpiChat, js/app.js ccKpiHtml)이 있으면 상태 칸은 거기로 — 채팅 안 띠는 숨김(같은 숫자 두 번 안 보이게)
+    const kc = S.embed && $("ccKpiChat"); if (kc) kc.innerHTML = statHtml();
+    const sb = $("chatStat"); if (sb) { sb.hidden = !S.embed || !!kc; sb.innerHTML = S.embed && !kc ? statHtml() : ""; }
     $("chatMsg").textContent = S.msg || ""; $("chatMsg").hidden = !S.msg;
     if (S.embed && S.focus != null) { const fm = S.msgs.get(+S.focus); if (fm && fm.kind === "auto") S.auOn = true; }   // 다른 화면에서 자동 글로 오면 칸을 열고 그 줄로(기억은 안 바꿈)
     f.innerHTML = feedHtml();
@@ -895,6 +897,6 @@
     if (S.wantOpen || q) open(q && /^\d+$/.test(q) ? +q : S.wantOpen);
   }
   OPS.ChatPins = { list: pinList, open: pinOpen, set: pinSet, reload: loadPins };
-  OPS.Chat = { mount, open, close, attach, detach, refresh: () => Promise.all([refreshRefs(), refreshNeed()]), state: () => ({ on: S.on, off: S.off, unread: S.unread, n: S.msgs.size, open: S.open, embed: !!S.embed }) };
+  OPS.Chat = { mount, open, close, attach, detach, kpi: () => (S.on && S.embed ? statHtml() : ""), refresh: () => Promise.all([refreshRefs(), refreshNeed()]), state: () => ({ on: S.on, off: S.off, unread: S.unread, n: S.msgs.size, open: S.open, embed: !!S.embed }) };
   G.OPS_CHAT = { mount };
 })(window);

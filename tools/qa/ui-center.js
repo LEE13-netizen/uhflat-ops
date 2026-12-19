@@ -5,6 +5,7 @@
 //   ④ 배치도(결정 349 = 나): 흐린 칸 없음 · 할 일 있는 방 = 운영판 테두리 규칙(315) + 숫자 · 테두리 뜻 한 줄 · 누르면 객실 창 · [현황판 크게] = 모든 층, 할 일 있는 층이 맨 위(324)
 //   ⑤ 다른 메뉴로 가면 채팅 칸이 빠지고(오른쪽 창으로 뜨지 않음) 돌아오면 그대로 · 머리줄 [업무 대화] = 커맨드 센터로
 //   ⑥ 휴대폰: [채팅 | 현황판] · 넘침 0
+//   ⑮ KPI 한 줄(결정 367 = 가): 진행 · 업무 상태 · 열린 하자, 같은 숫자 한 번
 //   ⑭ 가독성(결정 366 = 가): PC 위쪽 한 줄(미마감 · 진행 · 근무 시작) · 글 = 카드(본문 16px) · 번역 접기 · 배치도 칸 = 상태 글자 · 타 운영사 빗금 없음
 //   ⑪ 채팅 → 청소 요청(결정 326): 미리보기 · 오늘 그 방 재실 요청 · 결과 줄 · [되돌리기] · 수건만 · 오후로 봄 · 키핑은 단추 없음 · 청소표 「채팅」
 //   ⑬ 보관함 「업무 대화」: 맨 앞 칸 · 날짜 고르면 그날 전체 · 거르기 · CSV(글 본문 없이, 개인 계정만) · 줄 누르면 커맨드 센터 · [어제 야간 근무 이어 보기] · 인수인계 [이 근무 대화]
@@ -121,6 +122,10 @@ async function boot(b, auth, opt) {
         rec('⑭ [번역 보기] 1번 = 번역 펼침(글 고르기와 섞이지 않음)', o2.open && /괜찮아요/.test(o2.txt) && o2.sel === 0, JSON.stringify(o2));
         await page.click('#chatFeed details.chtr summary'); await page.waitForTimeout(150);
       }
+      { // ⑮ 결정 367 = 가: KPI 한 줄 — 진행 막대 · 업무 상태 4칸 · 열린 하자, 띠의 진행 막대 · 채팅 안 상태 띠는 빠짐(같은 숫자 한 번)
+        const k = await page.evaluate(() => { const K = document.querySelector('#ccBar .cckpi'); return { kpi: !!K, kp: K ? [...K.querySelectorAll('.kp .kn')].map(e => e.textContent) : [], st: K ? K.querySelectorAll('#ccKpiChat .chst').length : 0, obp: document.querySelectorAll('#openbar .obp, #openbar .obpgt').length, strip: !!(document.getElementById('chatStat') || {}).hidden, h: K ? Math.max(...[...K.children].concat([...K.querySelectorAll('.chst')]).filter(e => e.getBoundingClientRect().height).map(e => e.getBoundingClientRect().height)) : 0 }; });
+        rec('⑮ KPI 한 줄(367): 열린 하자 · 상태 4칸 · 높이 ≤ 56 · 띠 진행 막대 0 · 채팅 안 상태 띠 숨김', k.kpi && k.kp.includes('열린 하자') && k.st === 4 && k.h <= 56 && k.obp === 0 && k.strip, JSON.stringify(k));
+      }
       await page.click('[data-ccmode="map"]'); await page.waitForTimeout(500);
       const mp = await page.evaluate(() => { const rows = [...document.querySelectorAll('.fpw.cc .opsr')]; const firstQuiet = rows.findIndex(r => r.classList.contains('quiet')); const lastLive = rows.map((r, i) => r.classList.contains('quiet') ? -1 : i).reduce((x, y) => Math.max(x, y), -1);
         return { rows: rows.length, chat: !document.getElementById('ccChat').hidden, order: firstQuiet === -1 || lastLive < firstQuiet, mem: localStorage.getItem('opsFrameUi:ccmode') }; });
@@ -185,7 +190,7 @@ async function boot(b, auth, opt) {
         await page.evaluate(rid => { const id = Math.max(...window.__rows.map(r => r.id)) + 1; const x = { id, at: new Date().toISOString(), uid: 'u-fo1', name: '시험프론트', dept: 'FO', kind: 'user', body: rid.split('-')[1] + ' 손님이 뭔가 이상하대요', rooms: [rid], bld: 'main', mention_uids: [], mention_depts: [], lang: null, tr: null, parse: { kind: 'none' }, photos: [], deleted_at: null, ref_col: null, ref_id: null };
           window.__rows.push(x); window.__ch.h.INSERT({ new: x }); window.__need = [{ id, why: 'unknown', rooms: [rid] }]; return OPS.Chat.refresh(); }, rid);
         await page.waitForTimeout(300);
-        const chip = page.locator('#chatPane [data-chneed]'); const c1 = await chip.count(); const ct = c1 ? await chip.textContent() : '';
+        const chip = page.locator('#ccKpiChat [data-chneed], #chatPane [data-chneed]').filter({ visible: true }); const c1 = await chip.count(); const ct = c1 ? await chip.textContent() : '';
         if (c1) { await chip.click(); await page.waitForTimeout(200); }
         const only = await page.evaluate(() => document.querySelectorAll('#chatFeed .chmsg').length);
         const b = page.locator('#chatFeed [data-chfix$="|defect"]'); const hb = await b.count(); if (hb) { await b.click(); await page.waitForTimeout(900); }   // 서버 목록은 기록에 연결되면 빠짐(가짜 chat_need도 같게)

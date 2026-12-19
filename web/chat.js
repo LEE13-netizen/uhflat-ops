@@ -676,7 +676,7 @@
     return out;
   }
   // ---- 「자동 기록」 칸(결정 363 = 가) — 단추를 누르면 생긴 자동 글(청소 시작 · 입실 · 불출 완료 …)만, 새것 위. 글 · 서버는 그대로(보이는 자리만)
-  const auDef = () => !matchMedia("(max-width: 600px)").matches;
+  const auDef = () => false;   // 2026-12-19 결정 365 = 가: PC도 처음 닫힘 — [자동 기록 n] 1번으로 열고, 연 · 닫은 상태는 이 기기에 기억
   const auOn = () => { if (S.auOn == null) { let v = ""; try { v = localStorage.getItem(KEY_AUTO) || ""; } catch (e) {} S.auOn = v ? v === "on" : auDef(); } return S.auOn; };
   const autoList = () => S.order.map(id => S.msgs.get(id)).filter(m => m && m.kind === "auto" && !m.deleted_at);
   const today = () => dayKey(new Date().toISOString());
@@ -718,7 +718,9 @@
     const c = chipNow();
     $("chatChips").innerHTML = chips().map(x => `<button type="button" data-chchip="${x[0]}" aria-pressed="${x[0] === c && !S.needOnly}">${x[1]}</button>`).join("")
       + (S.need.size && !S.embed ? `<button type="button" class="chneedc" data-chneed="1" aria-pressed="${S.needOnly}">확인 필요 <b>${S.need.size}</b></button>` : "");
-    const sb = $("chatStat"); if (sb) { sb.hidden = !S.embed; sb.innerHTML = S.embed ? statHtml() : ""; }
+    // 결정 367 = 가: 커맨드 센터 KPI 한 줄(#ccKpiChat, js/app.js ccKpiHtml)이 있으면 상태 칸은 거기로 — 채팅 안 띠는 숨김(같은 숫자 두 번 안 보이게)
+    const kc = S.embed && $("ccKpiChat"); if (kc) kc.innerHTML = statHtml();
+    const sb = $("chatStat"); if (sb) { sb.hidden = !S.embed || !!kc; sb.innerHTML = S.embed && !kc ? statHtml() : ""; }
     $("chatMsg").textContent = S.msg || ""; $("chatMsg").hidden = !S.msg;
     if (S.embed && S.focus != null) { const fm = S.msgs.get(+S.focus); if (fm && fm.kind === "auto") S.auOn = true; }   // 다른 화면에서 자동 글로 오면 칸을 열고 그 줄로(기억은 안 바꿈)
     f.innerHTML = feedHtml();
@@ -895,6 +897,6 @@
     if (S.wantOpen || q) open(q && /^\d+$/.test(q) ? +q : S.wantOpen);
   }
   OPS.ChatPins = { list: pinList, open: pinOpen, set: pinSet, reload: loadPins };
-  OPS.Chat = { mount, open, close, attach, detach, refresh: () => Promise.all([refreshRefs(), refreshNeed()]), state: () => ({ on: S.on, off: S.off, unread: S.unread, n: S.msgs.size, open: S.open, embed: !!S.embed }) };
+  OPS.Chat = { mount, open, close, attach, detach, kpi: () => (S.on && S.embed ? statHtml() : ""), refresh: () => Promise.all([refreshRefs(), refreshNeed()]), state: () => ({ on: S.on, off: S.off, unread: S.unread, n: S.msgs.size, open: S.open, embed: !!S.embed }) };
   G.OPS_CHAT = { mount };
 })(window);

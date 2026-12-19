@@ -110,13 +110,13 @@ async function look(page) {
       rec(`① ${tag}: 꼬리표 = 한국어 업무 이름(불출 · 하자) · 영어 약어 없음`, a.labs.includes('불출') && a.labs.includes('하자') && !a.labs.some(x => /^[A-Z]{2,}$/.test(x)), JSON.stringify(a.labs));
       const w = a.who.map(x => x.t);
       rec(`② ${tag}: 보낸 사람 줄 = 아이콘 + 부서 · 이름(동 없음)`, a.who.length >= 3 && a.who.every(x => x.ico) && w.includes('프론트 · 시험프론트') && w.includes('키핑 · 시험메이드') && w.includes('시설 · 시험시설') && !w.some(x => /본관|신관/.test(x)), JSON.stringify(a.who));
-      // ③ 결정 363 = 가: 흐름 = 사람 글만 · 자동 글은 「자동 기록」 칸(PC 처음 열림 · 휴대폰 처음 닫힘)
-      rec(`③ ${tag}: 업무 흐름 = 사람 글 3 · 자동 글 0 · [자동 기록 7] · 칸 처음 ${mob ? '닫힘' : '열림(7줄, 새것 위)'}`, a.feedAuto === 0 && a.human === 3 && /자동 기록 7/.test(a.bTxt) && (mob ? !a.railOpen && a.exp === 'false' : a.railOpen && a.exp === 'true' && a.railRows.length === 7 && /1216/.test(a.railRows[0]) && /1210/.test(a.railRows[6])), JSON.stringify({ b: a.bTxt, exp: a.exp, open: a.railOpen, rows: a.railRows.length, first: a.railRows[0], feedAuto: a.feedAuto, human: a.human }));
+      // ③ 결정 363 = 가: 흐름 = 사람 글만 · 자동 글은 「자동 기록」 칸 — 결정 365 = 가: PC도 처음 닫힘, [자동 기록 n] 1번으로 열기
+      rec(`③ ${tag}: 업무 흐름 = 사람 글 3 · 자동 글 0 · [자동 기록 7] · 칸 처음 닫힘(365)`, a.feedAuto === 0 && a.human === 3 && /자동 기록 7/.test(a.bTxt) && !a.railOpen && a.exp === 'false', JSON.stringify({ b: a.bTxt, exp: a.exp, open: a.railOpen, rows: a.railRows.length, first: a.railRows[0], feedAuto: a.feedAuto, human: a.human }));
       await page.locator('#chatPane .chautot').click(); await page.waitForTimeout(200);
       const o = await look(page);
-      rec(`③ ${tag}: [자동 기록] 1번 → ${mob ? '열림(7줄)' : '닫힘'} · 이 기기에 기억 · 흐름 사람 글 그대로`, (mob ? o.railOpen && o.railRows.length === 7 && o.mem === 'on' : !o.railOpen && o.mem === 'off') && o.feedAuto === 0 && o.human === 3, JSON.stringify({ open: o.railOpen, rows: o.railRows.length, mem: o.mem, human: o.human }));
+      rec(`③ ${tag}: [자동 기록] 1번 → 열림(7줄, 새것 위) · 이 기기에 기억 · 흐름 사람 글 그대로`, o.railOpen && o.railRows.length === 7 && /1216/.test(o.railRows[0]) && /1210/.test(o.railRows[6]) && o.mem === 'on' && o.feedAuto === 0 && o.human === 3, JSON.stringify({ open: o.railOpen, rows: o.railRows.length, mem: o.mem, human: o.human }));
       if (mob) { await page.locator('#chatPane .chautot').click(); await page.waitForTimeout(200); }   // 휴대폰은 다시 닫고 새 글 시험(흐름 높이)
-      else { await page.locator('#chatPane .chautot').click(); await page.waitForTimeout(200); }       // PC는 다시 열고 새 글 시험(칸 줄 수)
+      // PC는 열린 채로 새 글 시험(칸 줄 수)
       const c2 = await look(page);
       // 새 자동 글이 들어오면: 칸(과 단추 숫자)에만 · 흐름 높이 그대로
       await page.evaluate(() => { const r = { id: 40, at: new Date(Date.UTC(2026, 11, 2, 0, 12)).toISOString(), uid: null, name: null, dept: null, kind: 'auto', body: '▶ 1299 청소 시작', rooms: [], bld: 'main', mention_uids: [], mention_depts: [], lang: null, tr: null, parse: null, photos: [], deleted_at: null };
@@ -128,15 +128,15 @@ async function look(page) {
       const cb = cr(a.cB.fg, a.cB.bg), cl = Math.min(...a.cL.map(x => cr(x.fg, x.bg)));
       rec(`④ ${tag}: 대비 4.5 이상([자동 기록] ${cb.toFixed(2)} · 꼬리표 최소 ${cl.toFixed(2)})${mob ? ' · [자동 기록] 44px' : ''} · 넘침 0`, cb >= 4.5 && cl >= 4.5 && (!mob || a.bh >= 44) && a.docW <= a.vw && a.over === 0, JSON.stringify({ bh: a.bh, docW: a.docW, vw: a.vw, over: a.over }));
       // ⑤ 상태 띠 · 업무 카드
-      const st = await page.evaluate(() => { const B = [...document.querySelectorAll('#chatStat .chst')].filter(e => e.offsetParent); const J = [...document.querySelectorAll('#chatFeed .chmsg.job')];
+      const st = await page.evaluate(() => { const B = [...document.querySelectorAll('#ccKpiChat .chst')].filter(e => e.offsetParent); const J = [...document.querySelectorAll('#chatFeed .chmsg.job')];
         return { tiles: B.map(b => b.textContent.replace(/\s+/g, ' ').trim()), h: Math.min(...B.map(b => b.getBoundingClientRect().height)), jobs: J.map(e => (e.querySelector('.chrm') || {}).textContent || ''), band: J.length ? getComputedStyle(J[0], '::before').width : '' }; });
       rec(`⑤ ${tag}: 상태 띠 4칸(진행 중 1) · 업무 카드 2(1713 · 1405, 왼쪽 색 띠)${mob ? ' · 칸 44px 이상' : ''}`, st.tiles.length === 4 && /^진행 중 1$/.test(st.tiles[0]) && /^확인 필요/.test(st.tiles[1]) && /^기한 지남/.test(st.tiles[2]) && /^오늘 완료/.test(st.tiles[3]) && st.jobs.join(',') === '1713,1405' && st.band === '4px' && (!mob || st.h >= 44), JSON.stringify(st));
-      await page.locator('#chatStat [data-chstf="doing"]').click(); await page.waitForTimeout(200);
-      const f1 = await page.evaluate(() => ({ n: document.querySelectorAll('#chatFeed .chmsg').length, on: document.querySelector('#chatStat [data-chstf="doing"]').getAttribute('aria-pressed') }));
-      await page.locator('#chatStat [data-chstf="doing"]').click(); await page.waitForTimeout(200);
+      await page.locator('#ccKpiChat [data-chstf="doing"]').click(); await page.waitForTimeout(200);
+      const f1 = await page.evaluate(() => ({ n: document.querySelectorAll('#chatFeed .chmsg').length, on: document.querySelector('#ccKpiChat [data-chstf="doing"]').getAttribute('aria-pressed') }));
+      await page.locator('#ccKpiChat [data-chstf="doing"]').click(); await page.waitForTimeout(200);
       const f2 = await page.evaluate(() => document.querySelectorAll('#chatFeed .chmsg').length);
       rec(`⑤ ${tag}: [진행 중] 1번 = 그 업무 1건만 · 다시 누르면 전체(사람 글 3)`, f1.n === 1 && f1.on === 'true' && f2 === 3, JSON.stringify({ f1, f2 }));
-      const sc = await page.evaluate(src => { const bgOf = new Function('return ' + src)(); const b = document.querySelector('#chatStat .chst b'), r = document.querySelector('#chatFeed .chrm'); return [b, r].map(e => ({ fg: getComputedStyle(e).color, bg: bgOf(e) })); }, bgOf.toString());
+      const sc = await page.evaluate(src => { const bgOf = new Function('return ' + src)(); const b = document.querySelector('#ccKpiChat .chst b'), r = document.querySelector('#chatFeed .chrm'); return [b, r].map(e => ({ fg: getComputedStyle(e).color, bg: bgOf(e) })); }, bgOf.toString());
       const scr = Math.min(...sc.map(x => cr(x.fg, x.bg)));
       rec(`⑤ ${tag}: 상태 띠 숫자 · 호수 대비 4.5 이상(${scr.toFixed(2)})`, scr >= 4.5, JSON.stringify(sc));
       rec(`  ${tag}: 화면 오류 없음`, !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).join(' | ').slice(0, 200));

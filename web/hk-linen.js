@@ -178,7 +178,7 @@
 
   // ---------- ④ [더티룸] 표시(2026-12-08 대표 결정 43 · 49 = 가 + "신관도 더티룸" → 본관 · 신관, docs/키핑정산-더티룸-설계.md 1-3) ----------
   //   저장 = 완료 도장 done.dirty === true(정산 #167이 읽음). 재실 방만(설계 "더티룸 1실 = 재실 청소 1 + 배달 1"). 더티룸일 때만 1번 더 누름, 다시 누르면 끔
-  const dirtyBtn = (id, on, cls) => `<button type="button" class="${cls || "btn sm"} hkdirty${on ? " on" : ""}" data-hkdirty="${esc(id)}" aria-pressed="${on ? "true" : "false"}" title="아주 더러운 방(더티룸)일 때만 누릅니다. 다시 누르면 꺼집니다">${on ? "✓ 더티룸" : "더티룸"}</button>`;
+  const dirtyBtn = (id, on, cls) => `<button type="button" class="${cls || "btn sm"} hkdirty${on ? " on" : ""}" data-hkdirty="${esc(id)}" aria-pressed="${on ? "true" : "false"}" title="아주 더러운 방(더티룸)일 때만 누릅니다. 다시 누르면 꺼집니다">${on ? "✓ 더티룸 켜짐" : "더티룸"}</button>`;   // 2026-12-19 켠 상태를 색만이 아니라 글자로도(Ops 10기 · 시안 #623 결함 1)
   //   2026-12-14 결정 231: 퇴실 정비의 청소 끝 도장(cleaned.dirty)도 더티룸(예전 재실 기록 = done.dirty)
   const isDirty = s => !!(s && ((s.done && s.done.dirty === true) || (s.cleaned && s.cleaned.dirty === true)));
 

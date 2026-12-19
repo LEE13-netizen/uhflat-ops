@@ -731,7 +731,16 @@
   function paintBadge() {
     const n = S.unread, t = n > 99 ? "99+" : String(n);
     document.querySelectorAll(".chbadge").forEach(b => { b.textContent = n ? t : ""; b.hidden = !n; });
-    document.querySelectorAll("[data-chopen]").forEach(b => b.setAttribute("aria-label", "업무 대화" + (n ? ` · 안 읽은 글 ${n}개` : "")));
+    document.querySelectorAll("[data-chopen]").forEach(b => b.setAttribute("aria-label", (b.id === "chatFab" && maidCC() ? "커맨드 센터" : "업무 대화") + (n ? ` · 안 읽은 글 ${n}개` : "")));
+  }
+  // [web] 2026-12-19 대표 지시(Ops 11기 전달, 원문 "메이드 우측 채팅 톡방을 커맨드센터로 표기 확실하기 해서. 구현"):
+  //   룸메이드 단순 화면(#fsView.fshk)에서는 오른쪽 아래 둥근 단추 = 커맨드 센터 아이콘 + 글자 「커맨드 센터」, 열린 창 제목도 「커맨드 센터」(한 화면 한 이름 — 원칙 6).
+  //   다른 화면(머리줄 [업무 대화] · 시설 단순 화면 등)의 이름은 그대로 — 바꿀지는 대표에게 따로 묻는다(Ops 11기)
+  const maidCC = () => !!document.querySelector("#fsView.fshk");
+  function ccLabel() {
+    const m = maidCC(), f = $("chatFab"), nm = m ? "커맨드 센터" : "업무 대화";
+    if (f) { const want = m ? "cc" : ""; if (f.dataset.cc !== want) { f.dataset.cc = want; f.classList.toggle("cc", m); f.querySelector(".chfi").innerHTML = m && OPS.Icons ? OPS.Icons.svg("center") : ICON; f.querySelector(".chft").textContent = m ? nm : ""; } }
+    const p = $("chatPane"); if (p) { p.setAttribute("aria-label", nm); const h = p.querySelector(".chhead h2"); if (h && h.firstChild && h.firstChild.nodeType === 3 && h.firstChild.nodeValue !== nm) h.firstChild.nodeValue = nm; }
   }
 
   // ---- 열기 · 닫기 ------------------------------------------------------------
@@ -753,7 +762,7 @@
   function open(focusId) {
     if (!S.ready) { S.wantOpen = focusId == null ? true : focusId; return; }
     if (!S.embed && OPS.centerGo && OPS.centerGo()) { if (focusId != null && focusId !== true) { S.focus = +focusId; paint(); } return; }   // 커맨드 센터가 있으면 그 화면으로(채팅을 따로 띄우지 않음)
-    build(); S.open = true; S.msg = "";
+    build(); ccLabel(); S.open = true; S.msg = "";
     if (focusId != null && focusId !== true) S.focus = +focusId;
     $("chatPane").hidden = false; document.body.classList.add("chat-on");
     paint(true); markRead();
@@ -861,10 +870,10 @@
     }
     if (!$("chatFab")) {
       const f = document.createElement("button"); f.type = "button"; f.id = "chatFab"; f.className = "chatfab"; f.dataset.chopen = "1";
-      f.innerHTML = `${ICON}<em class="chbadge" hidden></em>`;
+      f.innerHTML = `<span class="chfi">${ICON}</span><span class="chft"></span><em class="chbadge" hidden></em>`;
       document.body.appendChild(f);
     }
-    paintBadge();
+    ccLabel(); paintBadge();
   }
   async function mount() {
     const a = A();

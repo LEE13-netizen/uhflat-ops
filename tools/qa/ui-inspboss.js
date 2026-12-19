@@ -3,7 +3,7 @@
 //   ② [방별로 보기]: 너무 빠른 것 → 문제 있는 것 순 · [보기] = 인스펙 결과 창
 //   ③ 「인스펙 안 된 방 n실」: 최근 7일 기록이 없는 방 · 동 칩 · 방 상태 꼬리표
 //   ④ [인스펙 ▶] = 청소 없이 인스펙만: 오늘 청소 기록 문서에 insp 칸만(완료 도장 없음) → 목록으로 돌아옴 · "남은 인스펙 안 된 방 n실"
-//   ⑤ 인스펙만 하면서 [X] = 시설 업무 생성 · 마지막 방까지 끝내면 "모든 방을 인스펙했습니다"
+//   ⑤ 인스펙만 하면서 [X] = 시설 업무 생성 · 마지막 방까지 끝내면 "모든 방을 인스펙 · 청소했습니다"(2026-12-19 청소 완료도 셈)
 //   ⑥ 인스펙만 한 방은 청소 숫자에 들어가지 않음 · 객실 기록에 "인스펙 · 청소 없이 인스펙만" 한 줄
 //   ⑦ 켠 지 7일이 안 됐으면 알리지 않고 "n일 남음" · 다른 날짜를 보면 그날 인스펙만(안 된 방 알림 없음)
 //   ⑧ 룸메이드 단순 화면 · 프론트 화면에는 카드가 없음 · 관리자 화면에는 있음
@@ -113,7 +113,7 @@ const allOk = async page => { for (let g = 0; g < 12; g++) { const b = page.loca
   await page.locator(`#dlg [data-insponly="${Y1}"]`).click(); await page.waitForTimeout(350);
   await allOk(page); await tap(page, '#dlg [data-inspend]'); await page.waitForTimeout(500);
   tt = await toastT(page); o = await over(page); c = await card(page);
-  rec('⑤-4 마지막 방: "인스펙 안 된 방이 없습니다" · 목록 · 카드에 "모든 방을 인스펙했습니다"', /인스펙 안 된 방이 없습니다/.test(tt) && /모든 방을 인스펙했습니다/.test(o.ok) && c && /모든 방을 인스펙했습니다/.test(c.ok) && !c.need, tt + ' · ' + (c && c.ok));
+  rec('⑤-4 마지막 방: "인스펙 안 된 방이 없습니다" · 목록 · 카드에 "모든 방을 인스펙 · 청소했습니다"', /인스펙 안 된 방이 없습니다/.test(tt) && /모든 방을 인스펙 · 청소했습니다/.test(o.ok) && c && /모든 방을 인스펙 · 청소했습니다/.test(c.ok) && !c.need, tt + ' · ' + (c && c.ok));
   await closeDlg(page); await page.waitForTimeout(300);
 
   // ⑥ 청소 숫자 · 객실 기록

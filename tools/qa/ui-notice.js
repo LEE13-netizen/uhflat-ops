@@ -5,6 +5,7 @@
 //   ④ 쓴 사람: 읽음 n / 전체 m → 누르면 확인한 사람 · 다른 부서 공지는 보기만(고치기 · 확인 단추 없음)
 //   ⑤ 공용 PIN: 쓰기 단추 없음 · 안내 한 줄 · [확인했습니다]는 있음
 //   ⑥ 휴대폰: 공지 창 넘침 0 · 단추 44px 이상
+//   ⑦ 한 이름 「공지」: 채팅 글 단추 [공지로 올리기](「중요」 없음) → notice_put(p_msg) → 그 글에 「공지」
 //   서버는 화면 안 가짜(규칙 요약만 — 실제 권한은 0087 시험 DB 되돌림 시험 16개)
 const { open, chromium, go } = require('./ui-common.js');
 const shut = page => page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });   // 근무 시작 자동 창 등
@@ -88,7 +89,7 @@ async function withNotices(page, opt) {
       if (opt.missing) return { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.notice_list' } };
       const m = me(), uid = OPS.Auth.uid, canEdit = n => m.personal && (m.owner || n.by_uid === uid || (m.head && (n.scope === 'ALL' || n.scope === m.code)));
       if (fn === 'notice_list') return { data: { me: m, items: window.__ntc.filter(n => args.p_all || !n.off).map(n => Object.assign({}, n, { live: !n.off, mine: n.reads.some(r => r.uid === uid), can_edit: !n.off && canEdit(n), reads: canEdit(n) ? n.reads.filter(r => r.personal).length : null, total: canEdit(n) ? 7 : null, reads_list: undefined })) }, error: null };
-      if (fn === 'notice_put') { if (args.p_id == null) { const id = 100 + window.__ntc.length; window.__ntc.unshift({ id, scope: args.p_scope, title: args.p_title, body: args.p_body, from: args.p_from, to: args.p_to, by: OPS.Auth.name, by_uid: uid, lead: m.lead, at: new Date().toISOString(), off: null, reads: [] }); return { data: { id }, error: null }; }
+      if (fn === 'notice_put') { if (args.p_id == null) { const id = 100 + window.__ntc.length; window.__ntc.unshift({ id, msg: args.p_msg == null ? null : args.p_msg, scope: args.p_scope, title: args.p_title, body: args.p_body, from: args.p_from, to: args.p_to, by: OPS.Auth.name, by_uid: uid, lead: m.lead, at: new Date().toISOString(), off: null, reads: [] }); return { data: { id }, error: null }; }
         const n = window.__ntc.find(x => x.id === args.p_id); Object.assign(n, { title: args.p_title, body: args.p_body, edited: new Date().toISOString() }); return { data: { id: n.id }, error: null }; }
       if (fn === 'notice_ack') { const n = window.__ntc.find(x => x.id === args.p_id); if (!n.reads.some(r => r.uid === uid)) n.reads.push({ uid, name: OPS.Auth.name || '공용', personal: m.personal, at: new Date().toISOString() }); return { data: { ack: true }, error: null }; }
       if (fn === 'notice_off') { const n = window.__ntc.find(x => x.id === args.p_id); n.off = new Date().toISOString(); return { data: { off: true }, error: null }; }
@@ -144,6 +145,17 @@ const SEED = () => [{ id: 1, scope: 'ALL', title: '12/20 1층 로비 공사', bo
       await page.click('#ntcForm [type=submit]'); await page.waitForTimeout(400);
       const put = await page.evaluate(() => (window.__ncalls.filter(c => c[0] === 'notice_put')[0] || [])[1]);
       rec('② 부서장: 받는 곳 전체 · 키핑, 기간 칸 → 기간 공지 notice_put(ALL, 시작 · 끝)', f.opts.join() === 'ALL,HK' && f.per && shown && put && put.p_scope === 'ALL' && !!put.p_from && !!put.p_to, JSON.stringify({ f, shown, put }));
+      await ctx.close(); }
+    // ⑦ 한 이름 「공지」(결정 345): 공지가 켜지면 채팅 글 단추 = [공지로 올리기](「중요」로 고정 없음) → 받는 곳 기본 내 부서 · 제목 = 글 앞부분 → notice_put(p_msg) → 그 글에 「공지」 꼬리표
+    { const { ctx, page, log } = await boot(b, { dept: 'FO', name: '시험프론트' });
+      await withNotices(page, { seed: [] }); await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
+      await page.click('#chatFeed [data-chsel="12"]'); await page.waitForTimeout(200);
+      const bt = await page.evaluate(() => ({ ntc: document.querySelectorAll('#chatFeed [data-chntc="12"]').length, pin: document.querySelectorAll('#chatFeed [data-chpin]').length, word: /중요/.test(document.getElementById('chatFeed').textContent) }));
+      await page.click('#chatFeed [data-chntc="12"]'); await page.waitForTimeout(300);
+      const f = await page.evaluate(() => ({ open: document.getElementById('ntcDlg').open, scope: document.getElementById('ntcScope').value, title: document.getElementById('ntcTitle').value }));
+      await page.click('#ntcForm [type=submit]'); await page.waitForTimeout(700);
+      const r = await page.evaluate(() => ({ put: (window.__ncalls.filter(c => c[0] === 'notice_put')[0] || [])[1], tag: (document.querySelector('#chatFeed [data-cid="12"] .chpin') || {}).textContent || '' }));
+      rec('⑦ 공지 켜짐: 글 단추 [공지로 올리기](「중요」 없음) → 받는 곳 프론트 · 제목 채움 → notice_put(p_msg 12) → 글에 「공지」', bt.ntc === 1 && bt.pin === 0 && !bt.word && f.open && f.scope === 'FO' && f.title.length > 0 && r.put && r.put.p_msg === 12 && r.put.p_scope === 'FO' && r.tag === '공지' && !log.some(x => /pageerror/.test(x)), JSON.stringify({ bt, f, r, err: log.filter(x => /pageerror/.test(x)).slice(0, 2) }));
       await ctx.close(); }
     { const { ctx, page } = await boot(b, { dept: 'FO', kind: 'pin', name: '프론트 공용' });
       await withNotices(page, { seed: SEED() }); await shut(page);

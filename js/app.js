@@ -4948,7 +4948,7 @@
     return A.filter(x => x && x.id != null && x.label && (!lk || !x.b || x.b === st.rb))
       .sort((x, y) => (y.at || 0) - (x.at || 0))
       .map(x => x.notice ? { k: "", id: "pin", pin: String(x.id), label: "공지 · " + String(x.label).slice(0, 24), n: 1, urg: true, title: String(x.title || "") }
-        : ({ k: "", id: "pin", pin: String(x.id), label: "중요 · " + String(x.label).slice(0, 24), n: 1, urg: true,
+        : ({ k: "", id: "pin", pin: String(x.id), label: (OPS.Notices && OPS.Notices.state && OPS.Notices.state().on ? "공지 · " : "중요 · ") + String(x.label).slice(0, 24), n: 1, urg: true,   // 공지가 켜지면 옛 「중요」 고정도 「공지」 이름 하나(결정 345, 원칙 6)
         title: (x.title ? String(x.title).slice(0, 120) + " — " : "") + (x.by ? x.by + " 님이 고정" : "고정됨") + ". 누르면 그 글로 갑니다." }));
   }
   function openProg() {

@@ -15,7 +15,7 @@
   const md = s => { const a = String(s || "").split("-"); return a.length === 3 ? (+a[1]) + "/" + (+a[2]) : ""; };
   const hm = t => { const d = new Date(t); return (d.getMonth() + 1) + "/" + d.getDate() + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
   const today = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
-  const S = { on: false, me: null, items: [], past: null, tab: "", edit: null, msg: "", busy: false, ch: null, names: {} };
+  const S = { on: false, me: null, items: [], past: null, tab: "", edit: null, msg: "", busy: false, ch: null, names: {}, pre: null };   // pre = 채팅 글에서 [공지로 올리기] {msg, title, body}
 
   const forMe = n => n.scope === "ALL" || (S.me && n.scope === S.me.code);
   const unread = () => S.items.filter(n => n.live && forMe(n) && !n.mine);
@@ -74,10 +74,11 @@
   function form() {
     const sc = scopesICanWrite(); if (!sc.length) return "";
     const e = S.edit && S.edit !== "new" ? S.items.find(x => x.id === S.edit) : null;
-    const v = e || { scope: S.tab === "all" && sc.includes("ALL") ? "ALL" : (S.me && sc.includes(S.me.code) ? S.me.code : sc[0]), title: "", body: "", from: null, to: null };
+    const P = !e && S.pre;
+    const v = e || { scope: !P && S.tab === "all" && sc.includes("ALL") ? "ALL" : (S.me && sc.includes(S.me.code) ? S.me.code : sc[0]), title: P ? P.title : "", body: P ? P.body : "", from: null, to: null };
     const opts = (e && !sc.includes(e.scope) ? [e.scope] : []).concat(sc);
     const canPer = !!(S.me && (S.me.lead || S.me.owner));
-    return `<form id="ntcForm" class="ntcf"><h3>${e ? "공지 고치기" : "새 공지"}</h3>
+    return `<form id="ntcForm" class="ntcf"><h3>${e ? "공지 고치기" : P ? "채팅 글을 공지로 올리기" : "새 공지"}</h3>${P ? `<p class="sub">채팅 글과 이어집니다. 제목 · 내용은 고쳐도 됩니다.</p>` : ""}
       <label class="f">받는 곳<select id="ntcScope">${opts.map(s => `<option value="${s}" ${s === v.scope ? "selected" : ""}>${esc(SC[s])}${s === "ALL" ? "(모든 부서)" : " 부서"}</option>`).join("")}</select></label>
       <label class="f">제목<input id="ntcTitle" maxlength="80" required value="${esc(v.title)}" placeholder="예: 12/20 1층 로비 공사"></label>
       <label class="f">내용<textarea id="ntcBody" maxlength="2000" rows="4" placeholder="오래 둘 안내를 적습니다">${esc(v.body)}</textarea></label>
@@ -108,8 +109,8 @@
     if (ds.ntcopen) { open(); return; }
     if (ds.ntcx) { const d = document.getElementById("ntcDlg"); if (d) d.close(); return; }
     if (ds.ntctab) { S.tab = ds.ntctab; S.edit = null; S.msg = ""; if (S.tab === "past") { S.past = null; rpc("notice_list", { p_all: true }, "지난 공지를 불러오지 못했습니다.").then(r => { S.past = (r && r.items || []).filter(n => n.off || !n.live); paint(); }, er => { S.msg = er.message; S.past = []; paint(); }); } paint(); return; }
-    if (ds.ntcnew) { S.edit = "new"; S.msg = ""; paint(); const i = document.getElementById("ntcTitle"); if (i) i.focus(); return; }
-    if (ds.ntccancel) { S.edit = null; paint(); return; }
+    if (ds.ntcnew) { S.edit = "new"; S.pre = null; S.msg = ""; paint(); const i = document.getElementById("ntcTitle"); if (i) i.focus(); return; }
+    if (ds.ntccancel) { S.edit = null; S.pre = null; paint(); return; }
     if (ds.ntcedit) { S.edit = +ds.ntcedit; S.msg = ""; paint(); return; }
     if (ds.ntcack) { const id = +ds.ntcack; act(async () => { await rpc("notice_ack", { p_id: id }, "확인을 남기지 못했습니다."); S.msg = "✓ 확인했습니다 — 공지를 쓴 사람 · 부서장이 확인한 것을 봅니다"; }); return; }
     if (ds.ntcoff) { const id = +ds.ntcoff, n = S.items.find(x => x.id === id); if (!G.confirm(`「${n ? n.title : "이 공지"}」를 내립니다. 내린 공지는 「지난 공지」에 남습니다.`)) return; act(async () => { await rpc("notice_off", { p_id: id }, "내리지 못했습니다."); S.msg = "✓ 공지를 내렸습니다 — 「지난 공지」에 남습니다"; }); return; }
@@ -121,9 +122,9 @@
     const v = id => (document.getElementById(id) || {}).value || "";
     const per = document.getElementById("ntcPer"), withP = !!(per && per.checked);
     const sc = v("ntcScope"), id = S.edit && S.edit !== "new" ? S.edit : null;
-    const args = { p_id: id, p_scope: sc, p_title: v("ntcTitle"), p_body: v("ntcBody"), p_from: withP ? v("ntcFrom") : null, p_to: withP ? v("ntcTo") : null, p_msg: null };
+    const args = { p_id: id, p_scope: sc, p_title: v("ntcTitle"), p_body: v("ntcBody"), p_from: withP ? v("ntcFrom") : null, p_to: withP ? v("ntcTo") : null, p_msg: !id && S.pre ? S.pre.msg : null };
     if (!args.p_title.trim()) { S.msg = "제목을 적어 주세요."; paint(); return; }
-    act(async () => { await rpc("notice_put", args, "공지를 올리지 못했습니다."); S.edit = null; S.tab = sc === "ALL" ? "all" : (S.me && sc === S.me.code ? "mine" : "other");
+    act(async () => { await rpc("notice_put", args, "공지를 올리지 못했습니다."); S.edit = null; S.pre = null; S.tab = sc === "ALL" ? "all" : (S.me && sc === S.me.code ? "mine" : "other");
       S.msg = `✓ ${id ? "고친 공지를 올렸습니다" : "공지를 올렸습니다"} — 받는 곳: ${SC[sc]}${sc === "ALL" ? "(모든 부서)" : " 부서"}. 받은 사람이 [확인했습니다]를 누르면 읽음 수가 올라갑니다`; });
   });
 
@@ -134,6 +135,15 @@
       try { S.ch = sb().channel("notices").on("postgres_changes", { event: "*", schema: "public", table: "notices" }, () => load().catch(() => {})).subscribe(); } catch (e) {}
     }).catch(() => {});
   }
-  OPS.Notices = { band, btn, open, load, state: () => ({ on: S.on, n: S.items.length, unread: unread().length, me: S.me }) };
+  // 채팅 글 → 공지(결정 345 "「중요」 고정을 공지로 넓힘" — 직원 눈에는 「공지」 하나): 받는 곳 기본 = 내 부서, 제목 = 글 앞부분, 내용 = 글 전체
+  function compose(m) {
+    if (!S.on || !m) return false;
+    const body = String(m.body || "").trim(), t = body.replace(/\s+/g, " ").slice(0, 80);
+    S.pre = { msg: +m.id, title: t, body }; S.edit = "new"; S.tab = "mine"; S.msg = "";
+    const d = dlg(); paint(); if (!d.open) d.showModal(); return true;
+  }
+  const canWrite = () => S.on && scopesICanWrite().length > 0;
+  const ofMsg = id => S.items.find(n => n.msg === +id && n.live) || null;   // 이 채팅 글로 만든 걸린 공지
+  OPS.Notices = { band, btn, open, load, compose, canWrite, ofMsg, state: () => ({ on: S.on, n: S.items.length, unread: unread().length, me: S.me }) };
   G.OPS_NOTICE = { mount };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -88,10 +88,10 @@ async function stayDlg(page) {   // 프론트: 청소 · 재실 → [재실] 거
     rec(tag + ' 객실 창 오류 없음', !log.filter(x => !/cdnjs|jsdelivr|Failed to load resource|ERR_TUNNEL|net::/.test(x)).length, log.slice(0, 3).join(' | '));
     await ctx.close();
   }
-  // ⑤ ①②③ 번호 원(span.stepn)은 그대로 22px — 프론트 작업대
+  // ⑤ ①②③ 번호 원(span.stepn)은 그대로 22px — 프론트 처리 대기
   { const { ctx, page } = await open(b, { role: 'fo' }); await go(page, 'work'); await page.waitForTimeout(400);
     const s = await page.evaluate(() => { const e = document.querySelector('span.stepn'); if (!e) return null; const r = e.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; });
-    rec('작업대 ① ② ③ 번호 원은 그대로(22px)', !s || (s.w === 22 && s.h === 22), JSON.stringify(s)); await ctx.close(); }
+    rec('처리 대기 ① ② ③ 번호 원은 그대로(22px)', !s || (s.w === 22 && s.h === 22), JSON.stringify(s)); await ctx.close(); }
   await b.close();
   console.log(R.every(Boolean) ? '결과: 통과' : '결과: 실패'); process.exit(R.every(Boolean) ? 0 : 1);
 })().catch(e => { console.error(e); process.exit(1); });

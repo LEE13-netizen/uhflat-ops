@@ -75,7 +75,7 @@ async function ops(b, p, dev) {
   const nm = { fo: '프론트', hk: '키핑', fm: '시설', mg: '관리자' }[p.role];
   const kb = page.locator('#lock button:visible', { hasText: nm }).first(); if (await kb.count()) { await kb.click(); await page.waitForTimeout(500); }
   const guide0 = await page.evaluate(() => { const d = document.getElementById('dlg'); return !!(d && d.open && /처음 쓰는 분/.test(d.innerText)); });   // 처음 접속한 날만 뜨는 안내 창
-  // 시설 업무 3건(긴급 1) — 시설 작업대가 비지 않게
+  // 시설 업무 3건(긴급 1) — 시설 처리 대기가 비지 않게
   await page.evaluate(async () => { window.__guardRole = 'FO'; const u = { name: '시험프론트', uid: 'u-fo', role: 'FO' };
     try { for (const [t, r, pr] of [['욕실 배수 막힘', 'main-1201', '긴급'], ['에어컨 소음', 'main-1305', '일반'], ['도어 경첩 소리', 'annex-702', '일반']]) await OPS.Core.createTask({ kind: 'repair', title: t, room: r.split('-')[1], building: r.split('-')[0], roomId: r, toDept: 'FM', priority: pr }, u); } finally { window.__guardRole = ''; } });
   await page.evaluate(a => { window.OPS.Auth = Object.assign({ kind: 'personal', uid: 'u-me', name: '시험직원', role: 'staff', owner: false, head: false, lead: false, admin: false }, a); }, p.a);

@@ -157,7 +157,7 @@ span.stepn{display:inline-flex;align-items:center;justify-content:center;width:2
   .rail .rit{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border:0;border-radius:var(--r-ctl);background:none;color:var(--rail-mut);font:600 15px/1.2 var(--font-ui,inherit);text-align:left;cursor:pointer}
   .rail .rit:hover{color:var(--rail-ink);background:var(--rail-on)}
   .rail .rit:focus-visible,.rail .rlg:focus-visible{outline:2px solid var(--rail-bar);outline-offset:-2px}
-  .rail .rm[aria-current=true]{color:var(--rail-ink);background:var(--rail-on);box-shadow:inset 3px 0 0 var(--rail-bar)}
+  .rail .rm[aria-current=true]{color:var(--rail-ink);background:var(--rail-on);font-weight:700}   /* 지금 자리 = 연한 면 + 굵은 글(왼쪽 띠 없음 — 디자인 기준 v2 4장) */
   .rail .rsub{display:grid;gap:0;margin:2px 0 6px 20px;padding-left:10px;border-left:1px solid rgb(255 255 255/.14)}
   .rail .rs{min-height:40px;font-size:14px;font-weight:500}
   .rail .rs[aria-current=page]{color:var(--rail-ink);font-weight:700}
@@ -184,7 +184,6 @@ span.stepn{display:inline-flex;align-items:center;justify-content:center;width:2
   body.hasrail .rail:not([hidden]){width:76px;padding:14px 6px 10px;align-items:stretch}
   .rail .rlg{margin:0 0 10px;padding:4px 0;text-align:center}.rail .rlg b{font-size:17px}.rail .rlg small{display:none}
   .rail .rit{position:relative;flex-direction:column;justify-content:center;gap:4px;min-height:58px;padding:6px 2px;font-size:11px;text-align:center;line-height:1.15;word-break:keep-all}
-  .rail .rm[aria-current=true]{box-shadow:inset 3px 0 0 var(--rail-bar)}
   .rail .rsub{display:none}
   .rail .tbadge{position:absolute;top:4px;right:6px;margin:0;min-width:18px;padding:0 5px;font-size:11px;line-height:16px}
   .rail .rmenu{padding-top:8px}
@@ -192,4 +191,6 @@ span.stepn{display:inline-flex;align-items:center;justify-content:center;width:2
   .rail .rck{padding:8px 0;text-align:center}.rail .rck b{font-size:17px;font-weight:500}.rail .rck small{display:none}
   .rail .rme{justify-content:center;padding:8px 0 0}.rail .rme>span:not(.av){display:none}
 }
+/* 결정 368(모눈 없앰): 배치도 판 안 격자도 없앰(#649 C1 · ui-a.css .fpscroll --fpg) */
+html .fpscroll{background-image:none}
 @media print{.rail{display:none!important}body.hasrail{padding-left:0}}

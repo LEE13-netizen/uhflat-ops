@@ -16,7 +16,7 @@ const toastOf = page => page.evaluate(() => { const t = document.getElementById(
   }
   { // (2) 프론트: 재실 청소 요청 저장 → 화면 아래 "저장됨" 확인 문구, 잘못 넣으면 빨간 안내
     const { ctx, page, log } = await open(b, { role: 'fo', time: '2026-12-02T10:00:00+09:00' });
-    await page.click('#menuBtn'); await page.waitForTimeout(300);
+    await page.click('#menuBtn:visible, #rail .rmenu:visible'); await page.waitForTimeout(300);
     await page.locator('[data-tab="svc"]').filter({ visible: true }).first().click(); await page.waitForTimeout(500);
     // 2026-12-09 「재실 청소 요청」 목록을 없앰: 요청 전 재실 = 요약 [요청 없음]으로 거른 청소표 → 호수 → 방 창의 [청소 요청 입력하기]
     const id = ((await ctRowsBy(page, 'sNo'))[0] || {}).id;
@@ -50,7 +50,7 @@ const toastOf = page => page.evaluate(() => { const t = document.getElementById(
     rec('숫자로 친 시간대로 저장', k2 === '14:00~16:00', k2 || '없음');
     await page.evaluate(() => document.getElementById('dlg').close());
     // 공통 반응: 처리 대기에서 업무 보내기 → 화면 아래 알림
-    await page.click('#menuBtn'); await page.waitForTimeout(300);
+    await page.click('#menuBtn:visible, #rail .rmenu:visible'); await page.waitForTimeout(300);
     await page.locator('[data-tab="work"]').filter({ visible: true }).first().click(); await page.waitForTimeout(500);
     if (await page.locator('#fRoom').count()) {
       await page.fill('#fRoom', '305'); await page.fill('#fTitle', '공통 반응 시험');

@@ -15,7 +15,7 @@ seed.roomSvc = {}; turn.slice(0, 20).forEach((id, i) => { seed.roomSvc[`${D}__${
     await p.goto('http://127.0.0.1:8765/local.html#' + role); await p.waitForTimeout(500);
     const nm = { fo: '프론트', hk: '키핑', fm: '시설', mg: '관리자' }[role]; const k = p.locator('#lock button:visible', { hasText: nm }).first(); if (await k.count()) await k.click(); await p.waitForTimeout(500);
     await p.evaluate(() => { const c = document.getElementById('conn'); if (c) c.remove(); });   // 로컬 시험 안내 제외(운영엔 없음)
-    if (tab !== 'board') { await p.click('#menuBtn'); await p.waitForTimeout(400); await p.locator(`[data-tab="${tab}"]`).filter({ visible: true }).first().click(); await p.waitForTimeout(500); await p.evaluate(() => { const c = document.getElementById('conn'); if (c) c.remove(); }); }
+    if (tab !== 'board') { await p.click('#menuBtn:visible, #rail .rmenu:visible'); await p.waitForTimeout(400); await p.locator(`[data-tab="${tab}"]`).filter({ visible: true }).first().click(); await p.waitForTimeout(500); await p.evaluate(() => { const c = document.getElementById('conn'); if (c) c.remove(); }); }
     const m = await p.evaluate(() => {
       const H = innerHeight, vis = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < H && getComputedStyle(e).visibility !== 'hidden'; };
       const ctrls = [...document.querySelectorAll('button, a, input, select, summary, [role=tab]')].filter(vis);

@@ -97,7 +97,7 @@ async function boot(b, auth, opt) {
         if (!(await onC(page))) miss.push(t + ':notcenter');
       }
       rec('② 모든 화면 위 [커맨드 센터](44px 이상) 1번 → 커맨드 센터 · 빠진 화면 0', miss.length === 0 && tabs.length >= 8, JSON.stringify({ tabs, miss }));
-      await page.evaluate(() => document.querySelector('#tabs [data-tab="rooms"]').click()); await page.waitForTimeout(250); await page.click('header .mark[data-home]'); await page.waitForTimeout(250);
+      await page.evaluate(() => document.querySelector('#tabs [data-tab="rooms"]').click()); await page.waitForTimeout(250); await page.click('header .mark[data-home]:visible, #rail .rlg:visible');   /* 2026-12-19 결정 367: PC는 왼쪽 메뉴 줄 맨 위 UHC */ await page.waitForTimeout(250);
       rec('③ 머리줄 UHC 로고 = 커맨드 센터', await onC(page), '');
       // 띄운 창: 배치도에서 객실을 눌러 창 → × 옆 홈 → 창 닫고 커맨드 센터
       await page.evaluate(() => document.querySelector('#tabs [data-tab="board"]').click()); await page.waitForTimeout(400); await shut(page);

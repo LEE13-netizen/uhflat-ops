@@ -34,7 +34,7 @@ const LOW = () => {   // 화면 안 글자 대비 4.5 미만(ui-roomdlg-v3와 �
     const a = await audit(page, '.later-box');
     rec(tag + ' 안내 카드 v3 걸림 0', a.cand > 0 && a.bad === 0, a.cand + '곳 중 ' + a.bad + ' · ' + group(a.items).slice(0, 4).map(i => i.k + ' ' + i.el + ' ' + i.d).join(' / '));
     if (!mobile) {
-      if (!(await page.locator('#side.open, .side.open, aside.open').count())) { const m = page.locator('#menuBtn'); if (await m.isVisible()) { await m.click(); await page.waitForTimeout(450); } }
+      if (!(await page.locator('#side.open, .side.open, aside.open').count())) { const m = page.locator('#menuBtn, #rail .rmenu').filter({ visible: true }).first(); if (await m.count()) { await m.click(); await page.waitForTimeout(450); }   /* 2026-12-19 결정 367: PC(1100px 이상)는 왼쪽 메뉴 줄 [전체 메뉴] = 같은 서랍 */ }
       const s = await audit(page, '#laterTabs');
       rec(tag + ' 메뉴 「준비 중」 칸 v3 걸림 0', s.cand > 0 && s.bad === 0, s.cand + '곳 중 ' + s.bad + ' · ' + group(s.items).slice(0, 4).map(i => i.k + ' ' + i.el + ' ' + i.d).join(' / '));
     }

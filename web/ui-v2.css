@@ -144,3 +144,55 @@ span.stepn{display:inline-flex;align-items:center;justify-content:center;width:2
 .barsum>*+*{border-top:1px solid var(--hair)!important}
 .barsum>.notebar.late{color:var(--hot)}
 .barsum .btn{transition:none}
+
+/* 2026-12-19 결정 367 = 가 ②-c: PC 왼쪽 메뉴 줄(#rail, js/app.js paintRail). 1100px 이상 · 로그인 뒤 · 단순 화면 밖에서만.
+   머리줄의 로고 · [메뉴] · 시계 · 연결 점은 PC에서 메뉴 줄로 옮겨 보이므로 숨긴다(단추 · 기능은 그대로 — 휴대폰은 지금 그대로) */
+.rail{display:none}
+@media(min-width:1100px){
+  body.hasrail{padding-left:200px}
+  body.hasrail .rail:not([hidden]){position:fixed;z-index:30;left:0;top:0;bottom:0;width:200px;display:flex;flex-direction:column;gap:2px;padding:18px 12px 12px;background:var(--rail);color:var(--rail-ink);overflow-y:auto;scrollbar-width:thin}
+  .rail .rlg{display:block;margin:0 0 14px;padding:4px 10px;border:0;background:none;color:var(--rail-ink);text-align:left;cursor:pointer;border-radius:var(--r-ctl)}
+  .rail .rlg b{display:block;font:800 24px/1 var(--font-num,inherit);letter-spacing:.06em}
+  .rail .rlg small{display:block;margin-top:6px;font:600 10.5px/1 var(--font-num,inherit);letter-spacing:.22em;color:var(--rail-mut)}
+  .rail .rit{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border:0;border-radius:var(--r-ctl);background:none;color:var(--rail-mut);font:600 15px/1.2 var(--font-ui,inherit);text-align:left;cursor:pointer}
+  .rail .rit:hover{color:var(--rail-ink);background:var(--rail-on)}
+  .rail .rit:focus-visible,.rail .rlg:focus-visible{outline:2px solid var(--rail-bar);outline-offset:-2px}
+  .rail .rm[aria-current=true]{color:var(--rail-ink);background:var(--rail-on);font-weight:700}   /* 지금 자리 = 연한 면 + 굵은 글(왼쪽 띠 없음 — 디자인 기준 v2 4장) */
+  .rail .rsub{display:grid;gap:0;margin:2px 0 6px 20px;padding-left:10px;border-left:1px solid rgb(255 255 255/.14)}
+  .rail .rs{min-height:40px;font-size:14px;font-weight:500}
+  .rail .rs[aria-current=page]{color:var(--rail-ink);font-weight:700}
+  .rail .tbadge{margin-left:auto;min-width:22px;padding:1px 7px;border-radius:999px;background:var(--hot);color:#fff;font:700 12px/18px var(--font-num,inherit);text-align:center}
+  .rail .rmenu{margin-top:8px;border-top:1px solid rgb(255 255 255/.10);border-radius:0;padding-top:4px}
+  .rail .rsp{flex:1 1 12px}
+  .rail .rst{display:flex;align-items:center;gap:8px;padding:0 10px;font-size:13px;color:var(--rail-mut)}
+  .rail .rst i{width:8px;height:8px;border-radius:50%;background:#3DDC84;flex:none}
+  .rail .rst.busy i{background:#E8A94A}.rail .rst.warn i{background:#E8A94A}.rail .rst.down i{background:#FF6B66}.rail .rst.down span{color:#FF8F8A;font-weight:700}
+  .rail .rck{padding:8px 10px 10px}
+  .rail .rck b{display:block;font:300 32px/1 var(--font-num,inherit);font-variant-numeric:tabular-nums;color:var(--rail-ink)}
+  .rail .rck small{display:block;margin-top:6px;font-size:12.5px;color:var(--rail-mut)}
+  .rail .rme{display:flex;align-items:center;gap:10px;min-height:44px;padding:10px 10px 0;border-top:1px solid rgb(255 255 255/.10);font-size:13.5px;color:var(--rail-ink);overflow-wrap:anywhere}
+  .rail .rme .av{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--rail-on);font-weight:700}
+  .rail .rme small{display:block;color:var(--rail-mut);font-size:12px}
+  body.hasrail:not(.railwide) .top .mark,body.hasrail:not(.railwide) #menuBtn,body.hasrail:not(.railwide) .top .clock,body.hasrail:not(.railwide) #connDot{display:none!important}
+  body.hasrail.ctltv,body.hasrail.cc-full{padding-left:0}
+  body.ctltv .rail,body.cc-full .rail{display:none!important}
+  body.drawer .rail{visibility:hidden}   /* 서랍(전체 메뉴)이 열리면 그 아래에 깔리므로 숨김 — 같은 단추가 두 겹으로 잡히지 않게 */
+}
+/* 1100~1439px(노트북): 아이콘 줄 76px — 표 · 배치도 폭을 지킨다(청소 표 한 줄 높이 등). 하위 메뉴는 [전체 메뉴](서랍) · 화면 안 보기 전환으로 그대로 */
+@media(min-width:1100px) and (max-width:1439px){
+  body.hasrail{padding-left:76px}
+  body.hasrail.railwide{padding-left:0}body.hasrail.railwide .rail{display:none!important}   /* 청소 · 재실(넓은 표)은 노트북 폭에서 줄 없이 지금 머리줄 — 메모 한 줄 · 줄 높이 60px(ui-ctpc) */
+  body.hasrail .rail:not([hidden]){width:76px;padding:14px 6px 10px;align-items:stretch}
+  .rail .rlg{margin:0 0 10px;padding:4px 0;text-align:center}.rail .rlg b{font-size:17px}.rail .rlg small{display:none}
+  .rail .rit{position:relative;flex-direction:column;justify-content:center;gap:4px;min-height:58px;padding:6px 2px;font-size:11px;text-align:center;line-height:1.15;word-break:keep-all}
+  .rail .rsub{display:none}
+  .rail .tbadge{position:absolute;top:4px;right:6px;margin:0;min-width:18px;padding:0 5px;font-size:11px;line-height:16px}
+  .rail .rmenu{padding-top:8px}
+  .rail .rst{justify-content:center;padding:0}.rail .rst span{display:none}
+  .rail .rck{padding:8px 0;text-align:center}.rail .rck b{font-size:17px;font-weight:500}.rail .rck small{display:none}
+  .rail .rme{justify-content:center;padding:8px 0 0}.rail .rme>span:not(.av){display:none}
+}
+/* 결정 368(모눈 없앰): 배치도 판 안 격자도 없앰(#649 C1 · ui-a.css .fpscroll --fpg) */
+html .fpscroll{background-image:none}
+@media(min-width:1440px){body.hasrail.railwide .top .mark,body.hasrail.railwide #menuBtn,body.hasrail.railwide .top .clock,body.hasrail.railwide #connDot{display:none!important}}
+@media print{.rail{display:none!important}body.hasrail{padding-left:0}}

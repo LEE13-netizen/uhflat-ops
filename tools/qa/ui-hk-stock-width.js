@@ -7,7 +7,7 @@ const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? '
 (async () => {
   const b = await chromium.launch();
   const { ctx, page, log } = await open(b, { role: 'hk', mobile: true, time: '2026-12-02T10:00:00+09:00' });
-  await page.click('#menuBtn'); await page.waitForTimeout(350);
+  await page.click('#menuBtn:visible, #rail .rmenu:visible'); await page.waitForTimeout(350);
   await page.locator('[data-tab="desk"]').filter({ visible: true }).first().click(); await page.waitForTimeout(600);
   const m = () => page.evaluate(() => {
     const out = { over: document.documentElement.scrollWidth - innerWidth, rows: [] };

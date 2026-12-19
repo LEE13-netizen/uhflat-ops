@@ -26,7 +26,7 @@ const toastT = page => page.evaluate(() => { const a = document.getElementById('
 const view = page => page.evaluate(() => {
   const v = document.getElementById('fsView');
   const vis = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
-  return { fs: document.body.classList.contains('fsimple'), has: !!v, menu: vis(document.getElementById('menuBtn')), head: vis(document.querySelector('body>header')),
+  return { fs: document.body.classList.contains('fsimple'), has: !!v, menu: vis(document.getElementById('menuBtn')) || (!!document.getElementById('rail') && vis(document.getElementById('rail')))   /* 2026-12-19 결정 367: PC는 왼쪽 메뉴 줄이 메뉴 */, head: vis(document.querySelector('body>header')),
     rows: v ? [...v.querySelectorAll('.fsrow')].map(r => ({ id: r.dataset.fsrow, cls: r.className, t: r.innerText.replace(/\s+/g, ' ').trim(), go: (r.querySelector('.fsgo') || {}).textContent || '', act: (r.querySelector('.fsgo') || { dataset: {} }).dataset.svc || '', still: !!r.querySelector('[data-svc="stillin"]'), h: Math.round(r.getBoundingClientRect().height) })) : [],
     txt: v ? v.innerText.replace(/\s+/g, ' ').trim() : '', fold: v && v.querySelector('.fsfold') ? v.querySelector('.fsfold').textContent.replace(/\s+/g, ' ').trim() : '' };
 });

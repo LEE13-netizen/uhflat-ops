@@ -11,6 +11,7 @@ html{touch-action:manipulation}
 :root[data-theme=dark]{color-scheme:dark}:root[data-theme=light]{color-scheme:light}
 /* 2026-12-19 결정 367 = 가(Ops 판단, 대표 원문 "둘중에 더 가독성+ 완성도가 높아보이는걸로 너판단하에 하자"): 다크 = 남색 관제 톤(시안 tools/mock/command-center-v7/navy.html).
    주간은 그대로. 다크 바탕 위쪽에 은은한 남색 빛 한 겹(--bg-grid 자리 — 368로 모눈은 없음, 움직임 없음). 강조 = 하늘색(--accent · 다크 --brand) */
+:root{--rail:light-dark(#18191C,#070F1F);--rail-ink:#F2F4F8;--rail-mut:#AEB6C4;--rail-on:light-dark(rgb(255 255 255/.10),rgb(108 196 255/.14));--rail-bar:light-dark(#F2F4F8,#6CC4FF)}   /* 2026-12-19 결정 367 왼쪽 메뉴 줄(주간 = 검정 브랜드 줄 · 다크 = 남색) */
 :root[data-theme=dark]{--bg-grid:radial-gradient(1200px 600px at 70% -10%,#16305A 0%,transparent 60%);--accent:#6CC4FF;--on-accent:#06101F;--accent-bg:#17304F;--accent-on-bg:#E8EEF8;--shadow-1:0 1px 0 rgb(255 255 255/.04) inset;--shadow-float:0 1px 0 rgb(255 255 255/.04) inset,0 28px 60px -24px rgb(0 0 0/.8)}
 :root{
   /* v2(2026-12-17): 바탕 · 면 · 글자를 배치도 시안 v3.1 값으로 — 주간 = 연회색 바탕 · 흰 면, 다크 = 거의 검정(차 화면). 대비: 보조 글자 #62626A는 밝은 바탕 모두 5.1 이상, 다크 #A0A0A8은 6.3 이상 */

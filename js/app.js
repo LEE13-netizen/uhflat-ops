@@ -208,11 +208,58 @@
     $("tabs").innerHTML = shown.filter(t => !t.later).map(t => { const h = t.grp && t.grp !== g0 ? `<p class="tgrp">${esc(t.grp)}</p>` : ""; g0 = t.grp || g0; return h + tabBtn(t).replace(`aria-selected="${t.id === st.tab}"`, `aria-selected="${t.id === curTab}"`); }).join("");
     { const sg = document.querySelector(".wgo[data-tab=\"settings\"]"), n = badge("settings"); if (sg) { let e = sg.querySelector(".tbadge"); if (n && !e) { e = document.createElement("span"); e.className = "tbadge"; sg.appendChild(e); } if (e) { e.textContent = n || ""; e.hidden = !n; } } }   // 설정이 메뉴에서 빠져도(311) 가입 승인 대기 숫자는 내 계정 → 설정 단추에
     if ($("laterTabs")) $("laterTabs").innerHTML = shown.filter(t => t.later).map(tabBtn).join("");
+    paintRail(shown, curTab, badge, myN);
     // [web] 2026-12-07 인수인계 정리: 근무 중이면 메뉴 맨 위에 [근무 끝] — 어느 화면에서든 메뉴 → 근무 끝 → 인수인계 창(화면 이동 없음). 단순 화면 · 관리는 제외
     let sd = $("sideDuty");
     if (!sd && $("sideMe")) { sd = document.createElement("div"); sd.id = "sideDuty"; sd.className = "sideduty"; $("sideMe").parentNode.insertBefore(sd, $("sideMe").nextSibling); }
     if (sd) { let on = null; try { on = !st.locked && st.store && !OPS.isMgr(st.role) && !fieldSimple() ? myDuty() : null; } catch (e) {}
       sd.innerHTML = on ? `<button type="button" class="btn" data-duty="end">⏻ 근무 끝 <small>${esc(on.name)} · ${esc(hm(on.start).split(" ")[1])}부터</small></button>` : ""; sd.hidden = !on; }
+  }
+
+  // 2026-12-19 결정 367 = 가(시안 v7 남색 판) ②-c: PC 왼쪽 메뉴 줄 — 메인 3개(커맨드 센터 · 운영판 · 보관함)는 늘 보이고, 지금 묶음의 다른 메뉴만 그 아래 작게.
+  //   그 밖(부서 바꾸기 · 정산 4화면 · 준비 중 · 접속 중인 사람 · 이 기기 설정)은 [전체 메뉴] = 지금 메뉴 서랍 그대로(기능 · 주소 빠짐 0, 같은 data-tab 단추).
+  //   연결 점 · 시계는 머리줄 것을 그대로 비춤(머리줄에서는 PC에 한해 숨김, CSS body.hasrail). 버전 단추는 머리줄 그대로(ui-ver). 단순 화면 · 잠금 · 로그인 전에는 그리지 않음
+  const RAIL_ICO = {
+    "운영판": '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 10h17M10 10v10M15 4v6"/></svg>',
+    "보관함": '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="17" height="5" rx="1.5"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/></svg>',
+    "설정": '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>'
+  };
+  function paintRail(shown, curTab, badge, myN) {
+    let rl = $("rail");
+    const on = !!(shown && shown.length) && !st.locked && !fieldSimple() && !document.body.classList.contains("gated");
+    if (!rl) { if (!on) return; rl = document.createElement("nav"); rl.id = "rail"; rl.className = "rail"; rl.setAttribute("aria-label", "메인 메뉴"); document.body.insertBefore(rl, document.body.firstChild); }
+    rl.hidden = !on; document.body.classList.toggle("hasrail", on);
+    document.body.classList.toggle("railwide", on && curTab === "svc");   // 청소 · 재실 표: 1100~1439px에서는 줄을 접고 머리줄 그대로(CSS)
+    if (!on) return;
+    const live = shown.filter(t => !t.later), grps = [];
+    live.forEach(t => { const g = t.grp || t.name; let G = grps.find(x => x.g === g); if (!G) grps.push(G = { g, tabs: [] }); G.tabs.push(t); });
+    const cur = grps.find(G => G.tabs.some(t => t.id === curTab));
+    const ico = g => (g === "커맨드 센터" ? CC_ICO(18) : RAIL_ICO[g] || RAIL_ICO["설정"]);
+    const nb = n => (n ? `<span class="tbadge">${n}</span>` : "");
+    const items = grps.map(G => {
+      const main = G.tabs[0], sel = G === cur, n = G.tabs.reduce((a, t) => a + badge(t.id), 0);
+      const sub = sel && G.tabs.length > 1 ? `<div class="rsub" role="group" aria-label="${esc(G.g)}">${G.tabs.slice(1).map(t => `<button type="button" class="rit rs" data-tab="${t.id}" aria-current="${t.id === curTab ? "page" : "false"}">${esc(t.id === "work" && !badge(t.id) ? t.name + " 없음" : t.name)}${nb(badge(t.id))}</button>`).join("")}</div>` : "";
+      return `<button type="button" class="rit rm" data-tab="${main.id}" aria-current="${sel ? "true" : "false"}">${ico(G.g)}<span>${esc(G.g)}</span>${sel ? "" : nb(n)}</button>${sub}`;
+    }).join("");
+    const A = OPS.Auth, me = OPS.DEPTS.find(d => d.id === st.role) || {};
+    const who = A ? (A.kind === "personal" ? A.name : (A.label || "부서") + " 공용") : (me.name || "");
+    const sub2 = A ? (A.owner ? "SYSTEM OWNER" : (A.deptName || me.name || "") + (A.head || A.role === "dept_admin" ? " · 부서장" : A.lead ? " · 책임자" : "")) : "";
+    rl.innerHTML = `<button type="button" class="rlg" data-home="1" aria-label="홈(커맨드 센터)으로"><b>UHC</b><small>OPERATION</small></button>
+      ${items}
+      <button type="button" class="rit rmenu" aria-label="전체 메뉴(부서 · 정산 · 준비 중)" aria-controls="side">${'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>'}<span>전체 메뉴</span></button>
+      <span class="rsp"></span>
+      <div class="rst" id="railSt" role="status"><i></i><span></span></div>
+      <div class="rck"><b id="railT">--:--</b><small id="railD"></small></div>
+      <div class="rme"><span class="av" aria-hidden="true">${esc(String(who).slice(0, 1))}</span><span>${esc(who)}${sub2 ? `<small>${esc(sub2)}</small>` : ""}</span></div>`;
+    railTick();
+  }
+  function railTick() {
+    const rl = $("rail"); if (!rl || rl.hidden) return;
+    const d = new Date(), t = $("railT"), dd = $("railD"), cd = $("clockD");
+    const z = n => String(n).padStart(2, "0"); if (t) t.textContent = z(d.getHours()) + ":" + z(d.getMinutes());
+    if (dd) dd.textContent = cd ? cd.textContent : "";
+    const s = $("railSt"), c = $("connDot");
+    if (s) { const st0 = c ? (c.className.split(" ").find(x => x !== "conndot") || "busy") : "ok", lab = c ? (c.getAttribute("aria-label") || "") : "연결됨"; s.className = "rst " + st0; s.lastChild.textContent = c && c.textContent.trim() ? c.textContent.trim() : st0 === "ok" ? "연결됨" : st0 === "busy" ? "연결 중" : lab; s.title = lab; }
   }
 
   // ---------- 업무 한 줄 ----------
@@ -9780,7 +9827,7 @@
   const drawer = on => { if (on) $("side").scrollTop = 0; document.body.classList.toggle("drawer", on); $("scrim").hidden = !on; $("menuBtn").setAttribute("aria-expanded", String(on)); setTimeout(histSync, 0); if (on) setTimeout(() => { const a = document.querySelector('#tabs [aria-selected="true"]') || $("sideX"); if (a) a.focus({ preventScroll: true }); }, 30); };
   document.addEventListener("keydown", e => { if (e.key === "Escape" && document.body.classList.contains("drawer")) drawer(false); });
   document.addEventListener("click", e => {
-    if (e.target.closest("#menuBtn") || e.target.closest("#whoBtn")) { drawer(!document.body.classList.contains("drawer")); return; }
+    if (e.target.closest("#menuBtn") || e.target.closest("#whoBtn") || e.target.closest("#rail .rmenu")) { drawer(!document.body.classList.contains("drawer")); return; }
     if (e.target.closest("#sideX") || e.target.id === "scrim") { drawer(false); return; }
     if (e.target.closest("#tabs [data-tab], #laterTabs [data-tab]")) drawer(false);
     { const ak = e.target.closest("[data-ak]"); if (ak && ak.dataset.tab) { st.ak = ak.dataset.ak; st.as = "all"; st.ac = ""; } }
@@ -9986,6 +10033,7 @@
   const p2 = n => String(n).padStart(2, "0");
   function tickClock() {
     const d = new Date(), en = mem.get("lang", "ko") === "en";
+    railTick();
     if ($("clockT")) $("clockT").innerHTML = p2(d.getHours()) + ":" + p2(d.getMinutes()) + `<i class="cs">:${p2(d.getSeconds())}</i>`;   // 2026-12-07 초는 따로 감싼다: 휴대폰 폭에서는 숨겨 "무엇을 찾나요?" 단추 자리를 낸다(web.css .clock .cs)
     // 자동 잠금: 이 기기에서 정한 시간 동안 아무도 만지지 않으면(입력 중·창 열림이면 기다림)
     const al = +mem.get("autoLock", "0");

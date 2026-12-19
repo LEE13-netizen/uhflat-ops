@@ -152,7 +152,7 @@ const body = page => page.evaluate(() => document.body.innerText.replace(/\s+/g,
   // ⑪ 프론트 [근무 끝] 인수인계 → 다음 프론트 [근무 시작] [확인했습니다]
   await F.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });
   const startF = async () => { const x = F.locator('[data-duty="start"]').filter({ visible: true }).first(); if (await x.count()) { await x.click(); await F.waitForTimeout(800); } };
-  const endF = async () => { if (!(await F.locator('#sideDuty [data-duty="end"]').isVisible().catch(() => false))) { await F.click('#menuBtn'); await F.waitForTimeout(450); } const e = F.locator('#sideDuty [data-duty="end"]'); if (!(await e.count())) return false; await e.click(); await F.waitForTimeout(600); return true; };
+  const endF = async () => { if (!(await F.locator('#sideDuty [data-duty="end"]').isVisible().catch(() => false))) { await F.click('#menuBtn:visible, #rail .rmenu:visible'); await F.waitForTimeout(450); } const e = F.locator('#sideDuty [data-duty="end"]'); if (!(await e.count())) return false; await e.click(); await F.waitForTimeout(600); return true; };
   await startF(); await noDlg(F);
   const ended = await endF();
   const hd = await F.evaluate(() => { const d = document.getElementById('dlg'); return d && d.open ? d.innerText.replace(/\s+/g, ' ').slice(0, 300) : ''; });

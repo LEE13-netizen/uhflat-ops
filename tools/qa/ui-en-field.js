@@ -176,7 +176,7 @@ const en = async page => { await page.evaluate(() => localStorage.setItem('opsFr
       p.__log = log; return p; };
     const start = async p => { const x = p.locator('#dlg [data-duty="start"]').first(); if (await x.count()) { await x.click(); await p.waitForTimeout(800); } };
     const p = await tab('17:50', '한시설'); await start(p); await closeDlg(p);
-    if (!(await p.locator('#sideDuty [data-duty="end"]').isVisible().catch(() => false))) { await p.click('#menuBtn'); await p.waitForTimeout(450); }
+    if (!(await p.locator('#sideDuty [data-duty="end"]').isVisible().catch(() => false))) { await p.click('#menuBtn:visible, #rail .rmenu:visible'); await p.waitForTimeout(450); }
     await p.locator('#sideDuty [data-duty="end"]').click(); await p.waitForTimeout(600);
     await check(p, '④ 인수인계 창(보냄)');
     await p.locator('[data-hvwhy]').first().click().catch(() => {}); await p.fill('#hvMemo', '1207호 23시 도착 예정'); await p.click('#hvForm button[type=submit]'); await p.waitForTimeout(800);

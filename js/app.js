@@ -2078,6 +2078,7 @@
     });
     return by;
   }
+  // 362 = 가 뒤로 화면에서 쓰지 않음(꼬리표 · 판 점 뺌) — 저장 칸 읽기는 그대로 두어 다시 켤 때 쓸 수 있게
   function hasNote(id) { const n = st.notes[id]; return !!(n && NOTE_DEPTS.some(d => n[d] && n[d].text)); }
 
   const SV_SHORT = { "VIP 인스펙 대기": "VIP 인스펙", "입실 가능": "입실 가능", "인스펙 대기": "인스펙 대기", "청소 중": "청소 중", "퇴실 완료·청소 대기": "청소 대기", "손님 아직 있음": "손님 아직 있음", "연장·청소 없음": "연장", "퇴실 전": "", "발송 전": "", "회신 대기": "", "요청 없음": "", "시간 확정": "재실 청소", "쓰레기·수건만": "요청만", "청소 없음": "청소 X", "무응답·청소 없음": "무응답", "완료": "청소 완료", "청소 완료": "청소 완료" };
@@ -2324,7 +2325,7 @@
       const nsr = nsOf(id);
       const cls = ["rt", bs ? "bs-" + bs.k : "", bsCin(bs) ? "bs-cin" : "", bsArr(bs) ? "bs-arr" : "", bs && bs.rc ? "bs-rc" : "", s && s.ask ? "st-ask" : "", ov && bs && bs.k !== "in" ? "bs-vac" : "", bs && bs.ready === false ? "bs-fix" : "", hot ? "hot" : "", meHK && isMine(id, meHK) ? "mine" : "", need ? "need" : "", nsr && !softNs(id) ? "ns" : "", vipDoc(id) ? (st.svc[id].vipOk ? "vip vipok" : "vip vipw") : ""].join(" ");
       const badges = ["FO", "HK", "FM"].filter(k => dc[k]).map(k => `<span class="dct dc-${k}" title="${esc((OPS.DEPTS.find(d => d.id === k) || {}).name || k)} 업무 ${dc[k]}건">${icon(k, 14)}${dc[k]}</span>`).join("")
-        + (dBy.get(id) ? `<span class="dct dv">불출 ${dBy.get(id)}</span>` : "") + (hasNote(id) ? `<span class="dct nt">비고</span>` : "");
+        + (dBy.get(id) ? `<span class="dct dv">불출 ${dBy.get(id)}</span>` : "");   // 362 = 가: 「비고」 꼬리표 뺌(객실 창에 비고 칸이 없어 눌러도 볼 곳이 없음)
       return `<button type="button" class="${cls}" data-room="${esc(id)}" aria-label="${esc(r.building)} ${esc(r.no)}호${stSay ? ", " + esc(stSay) : ""}${hot ? ", 긴급" : ""}${vipDoc(id) ? (st.svc[id].vipOk ? ", VIP 인스펙 끝남" : ", VIP 인스펙 대기") : ""}${need ? ", 확인 필요" : ""}${ts.length ? ", 열린 업무 " + ts.length + "건" : ""}${coLate(x, st.rdate) ? ", 퇴실 시간 지남" : ""}">
         ${""/* [web] 2026-12-14 UHC 디자인 기준 v1 적용 3번(지시 4-3 · 4-4): 꼬리표(긴급 · 미확인 · 어제 미완료 · 판매 중지 · 비판매)는 번호 옆이 아니라 상태 · 성함 아래 보조 줄로 — 상태 글자가 번호 바로 아래 */}
         <span class="rtop"><span class="tn">${esc(r.no)}${(() => { const m = stayMk(s); return m ? `<i class="smk" title="${esc(m[1])}" aria-label="${esc(m[1])}">${m[0]}</i>` : ""; })()}${vipMark(id)}</span></span>
@@ -6224,7 +6225,6 @@
         <text class="no" x="${cx}" y="${it.y + it.h / 2 - 3}" text-anchor="middle">${esc(it.no)}</text>
         <text class="sy" x="${cx}" y="${it.y + it.h / 2 + 11}" text-anchor="middle">${bs ? esc(bsTiny(bs)) : ""}</text>
         ${ts.length ? `<circle class="bd" cx="${it.x + it.w - 4}" cy="${it.y + 4}" r="9"/><text class="bdt" x="${it.x + it.w - 4}" y="${it.y + 8}" text-anchor="middle">${ts.length}</text>` : ""}
-        ${hasNote(id) ? `<circle class="nd" cx="${it.x + 8}" cy="${it.y + 8}" r="3.5"/>` : ""}
         ${mixWarn ? `<text class="mw" x="${it.x + 6}" y="${it.y + 16}">!</text>` : ""}${mx && mx.acc ? `<text class="acc" x="${it.x + it.w - 6}" y="${it.y + it.h - 14}" text-anchor="end">♿</text>` : ""}
       </g>`;
     };
@@ -6688,12 +6688,7 @@
       <h4>열린 업무 <span class="c">${open.length}</span>${open.length ? ` <button type="button" class="lnk" data-tab="work" style="font-weight:600">처리 대기에서 처리</button>` : ""}</h4>
       ${open.length ? `<div class="list">${open.map(t => { const nd = Core.needsAck(t, st.role), rc = readChip(t, st.events); return `<div class="task ${t.priority === "긴급" ? "hot" : ""} ${nd ? "need" : ""}" tabindex="0" data-open="${esc(t.id)}"><span class="t">${nd ? `<span class="unread">확인 필요</span> ` : ""}<span class="pri ${esc(t.priority)}">${esc(t.priority)}</span>${esc(t.title)}</span><span class="meta">${esc(OPS.kindName(t.kind))} · ${route(t)} · ${esc(t.status)} · ${esc(ago(t.createdAt))}${Core.isOverdue(t) ? ` · <span class="late">기한 초과</span>` : ""}${rc ? " · " + rc : ""}</span></div>`; }).join("")}</div>` : `<div class="w">열린 업무가 없습니다.</div>`}
       ${demo ? "" : roomHistory(id)}
-      <h4>부서별 비고</h4>
-      <div class="notes">${NOTE_DEPTS.map(d => { const x = n[d] || {}; const editing = st.noteEdit === d && canEdit(d);
-        return `<div class="note ${canEdit(d) ? "mine" : ""}"><div class="nh"><b>${esc(OPS.deptName(d))}</b>${x.at ? `<span class="w" style="display:inline"> · ${esc(whoLine(Object.assign({ role: d }, x)))}</span>` : ""}${canEdit(d) && !editing ? `<button type="button" class="lnk" data-note-edit="${d}">${x.text ? "수정" : "쓰기"}</button>` : ""}</div>
-        ${editing ? `<form id="noteForm" data-dept="${d}"><textarea id="noteTxt" maxlength="1000" rows="4">${esc(keepTxt != null ? keepTxt : x.text || "")}</textarea><div class="acts" style="margin:6px 0 0"><button class="btn main" type="submit">저장</button><button type="button" class="btn" data-note-cancel="1">취소</button></div></form>`
-          : `<div class="nt">${x.text ? esc(x.text) : `<span class="w">비어 있음</span>`}</div>`}</div>`; }).join("")}</div>
-      <p class="sub nguide">세 부서 모두 볼 수 있고, 각 부서는 자기 칸만 고칠 수 있습니다. 카드번호·비밀번호는 자동으로 가려집니다. 투숙객 이름·연락처는 적지 마십시오.</p>
+      ${""/* 2026-12-19 대표 결정 362 = 가: 「부서별 비고」 칸을 객실 창에서 뺌(입력 · 표시). 저장 칸(roomNotes) · 저장 함수 saveNote · 감사 기록은 지우지 않음(기록 보존) — 운영에 저장된 비고 0건(12/19 확인) */}
       <h4>인수인계 정리 <span class="sub" style="font-weight:400">최근 24시간</span></h4>
       ${ev.length ? `<ol class="tl">${ev.map(e => { const t = byId.get(e.taskId); return `<li><b>${esc(e.action)}</b> ${esc(t ? t.title : "")}${e.to && e.action !== "댓글" ? ` <span class="w" style="display:inline">${esc(e.from ? e.from + " → " : "")}${esc(e.to)}</span>` : ""}${e.note ? `<br>${esc(e.note)}` : ""}<br><span class="w">${esc(whoLine(e))}</span></li>`; }).join("")}</ol>` : `<div class="w">최근 24시간 동안 이 객실의 처리 기록이 없습니다.</div>`}`;
     if (keepLt.length) {

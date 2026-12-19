@@ -141,42 +141,14 @@ const kind = p => p.evaluate(() => window.OPS.Store.backend && window.OPS.Store.
   const R1 = out[0], R2 = out[1] || out[0]; let R3 = rooms.find(id => !out.includes(id)) || rooms[2];
   rec('⓪ 시험 방', !!(R1 && R3), [R1, R2, R3].join(','));
 
-  // ---- H1 · C7 객실 비고 동시 저장(프론트 · 키핑) — 화면 그대로: 방 창 → [비고 고치기] → 저장 ----
-  async function openNote(P, id, dept) {
-    await P.page.evaluate(id => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); }, id);
-    await P.page.evaluate(async () => { const t = document.querySelector('[data-tab="board"]'); if (t) t.click(); await new Promise(r => setTimeout(r, 400)); });
-    const ok = await P.page.evaluate(id => { const e = document.querySelector(`[data-room="${CSS.escape(id)}"]`); if (!e) return false; e.click(); return true; }, id);
-    await P.page.waitForTimeout(400);
-    const ed = P.page.locator(`#dlg[open] [data-note-edit="${dept}"]`).first();
-    if (!ok || !(await ed.count())) return false;
-    await ed.click(); await P.page.waitForTimeout(250);
-    return !!(await P.page.locator('#noteTxt').count());
-  }
-  const saveNoteUI = (P, text) => P.page.evaluate(t => { document.getElementById('noteTxt').value = t; document.getElementById('noteForm').requestSubmit(); }, text);
-  const noteDoc = id => db.get('roomNotes|' + id) || {};
+  // ---- H1 · C7 객실 비고 동시 저장: 2026-12-19 대표 결정 362 = 가로 객실 창 「부서별 비고」 칸을 화면에서 뺐다(입력 · 표시 없음) → 화면으로 비고를 저장하는 길이 없어 이 시험을 뺌.
+  //   저장 함수 saveNote(합치기 저장 · H1 고침 #534)는 지우지 않았다 — 다시 켜면 이 시험(git 이력 #534)을 되살린다. 아래 방 고르기(R3)는 C10 등에서 그대로 쓴다
   // 키핑은 자기 동만 본다(결정 200) — 두 화면 현황판에 모두 있는 방을 고른다
   const onBoard = P => P.page.evaluate(async () => { const m = document.getElementById('menuBtn'); const t = document.querySelector('[data-tab="board"]'); if (t) t.click(); await new Promise(r => setTimeout(r, 500)); return [...document.querySelectorAll('[data-room]')].map(e => e.dataset.room); });
   const ba = await onBoard(A), bb = await onBoard(B);
   const both = ba.filter(x => bb.includes(x) && !out.includes(x));
   if (both.length) R3 = both[0];
-  const n0 = noteDoc(R3);
-  const oa = await openNote(A, R3, 'FO'), ob = await openNote(B, R3, 'HK');
-  rec('H1 준비: 두 화면에서 같은 방 비고 고치기 창 열림', oa && ob, `프론트 ${oa} · 키핑 ${ob} · 방 ${R3}`);
-  if (oa && ob) {
-    // 두 사람이 거의 동시에(0.1초 차이) 저장 — 실시간 알림은 0.3초 뒤 도착(보통 망)
-    await saveNoteUI(A, '프론트 메모 가짜1'); await wait(100); await saveNoteUI(B, '키핑 메모 가짜1'); await wait(1200);
-    const d1 = noteDoc(R3);
-    const keepFO = d1.FO && d1.FO.text === '프론트 메모 가짜1', keepHK = d1.HK && d1.HK.text === '키핑 메모 가짜1';
-    rec('H1-a 0.1초 차이 동시 저장 → 두 부서 비고 모두 남음', keepFO && keepHK, `서버 값: 프론트 ${JSON.stringify(d1.FO && d1.FO.text)} · 키핑 ${JSON.stringify(d1.HK && d1.HK.text)} · 이력 ${(d1.hist || []).length}줄(전 ${(n0.hist || []).length})`);
-    // 순서 있게(앞 사람 저장 3초 뒤) 저장하지만, 뒤 사람 화면은 실시간 알림을 못 받음(휴대폰 잠금 · 연결 끊김 흉내)
-    B.delay = -1;
-    const oa2 = await openNote(A, R3, 'FO'), ob2 = await openNote(B, R3, 'HK');
-    if (!oa2 || !ob2) rec('H1-b 준비', false, `프론트 ${oa2} · 키핑 ${ob2}`);
-    await saveNoteUI(A, '프론트 메모 가짜2'); await wait(3000); await saveNoteUI(B, '키핑 메모 가짜2'); await wait(800);
-    const d2 = noteDoc(R3);
-    rec('H1-b 실시간이 끊긴 화면이 3초 뒤 저장 → 앞 사람 비고 남음', d2.FO && d2.FO.text === '프론트 메모 가짜2' && d2.HK && d2.HK.text === '키핑 메모 가짜2', `서버 값: 프론트 ${JSON.stringify(d2.FO && d2.FO.text)} · 키핑 ${JSON.stringify(d2.HK && d2.HK.text)}`);
-    B.delay = 300;
-  }
+  rec('H1 객실 비고(362 = 가로 화면에서 뺌): 객실 창에 비고 고치기 단추 없음', await (async () => { const P = A; await P.page.evaluate(id => { const e = document.querySelector(`[data-room="${CSS.escape(id)}"]`); if (e) e.click(); }, R3); await P.page.waitForTimeout(400); const n = await P.page.locator('#dlg[open] [data-note-edit]').count(); const open = await P.page.evaluate(() => !!(document.getElementById('dlg') || {}).open); await P.page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); }); return open && n === 0; })(), `방 ${R3}`);
 
   // ---- H2 · C2 같은 방 [청소 완료] 동시(린넨 수 다르게) — 앱 저장 함수 OPS.Svc.done을 화면 사본 그대로 ----
   const svcKey = D + '__' + R1;

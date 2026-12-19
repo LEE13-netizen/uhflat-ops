@@ -325,6 +325,26 @@ async function boot(b, auth, opt) {
       await page.click('#chatFeed [data-chsel="12"]'); await page.waitForTimeout(200);
       const n = await page.evaluate(() => ({ btn: document.querySelectorAll('#chatFeed [data-chpin]').length, list: OPS.ChatPins.list().length }));
       rec('⑩ 0081 전(고정 표 없음): 단추 숨김 · 띠 그대로', n.btn === 0 && n.list === 0, JSON.stringify(n)); await ctx.close(); }
+    { // ⑰ 결정 367 = 가 ②-c: PC 왼쪽 메뉴 줄 — 메인 3개 + 지금 묶음의 다른 메뉴 · [전체 메뉴] = 지금 서랍(빠짐 0) · 머리줄 로고/[메뉴]/시계 숨김 · 1100px 미만 · 단순 화면은 없음
+      const { ctx, page, log } = await boot(b, { dept: 'FO' });
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
+      const r1 = await page.evaluate(() => { const r = document.getElementById('rail'), v = x => !!x && getComputedStyle(x).display !== 'none';
+        return { on: v(r), main: r ? [...r.querySelectorAll('.rm')].map(x => x.textContent.trim()) : [], cur: r ? (r.querySelector('.rm[aria-current=true]') || {}).textContent : '', sub: r ? r.querySelectorAll('.rs').length : 0, menuBtn: v(document.getElementById('menuBtn')), mark: v(document.querySelector('.top .mark')), clock: v(document.querySelector('.top .clock')), rclock: /\d\d:\d\d/.test((document.getElementById('railT') || {}).textContent || ''), left: Math.round(document.querySelector('main').getBoundingClientRect().left), ov: document.documentElement.scrollWidth - innerWidth }; });
+      await page.click('#rail .rm[data-tab="board"]'); await page.waitForTimeout(400);
+      const r2 = await page.evaluate(() => ({ cc: document.body.classList.contains('cc-on'), cur: (document.querySelector('#rail .rm[aria-current=true]') || {}).textContent }));
+      await page.click('#rail .rmenu'); await page.waitForTimeout(300);
+      const r3 = await page.evaluate(() => ({ drawer: document.body.classList.contains('drawer'), roles: document.querySelectorAll('#roles [data-role]').length, tabs: document.querySelectorAll('#tabs [data-tab]').length }));
+      await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+      await page.click('#rail .rlg'); await page.waitForTimeout(300);
+      const r4 = await page.evaluate(() => document.body.classList.contains('cc-on'));
+      await page.setViewportSize({ width: 1024, height: 800 }); await page.waitForTimeout(200);
+      const r5 = await page.evaluate(() => ({ rail: getComputedStyle(document.getElementById('rail')).display !== 'none', menuBtn: getComputedStyle(document.getElementById('menuBtn')).display !== 'none', ov: document.documentElement.scrollWidth - innerWidth }));
+      rec('⑰ PC 왼쪽 메뉴 줄: 커맨드 센터 · 운영판 · 보관함(지금 것 표시) · 누르면 이동 · [전체 메뉴] = 서랍 · 로고 = 홈 · 머리줄 [메뉴]/로고/시계 숨김 · 1024px은 지금 머리줄 그대로',
+        r1.on && r1.main.slice(0, 3).join('|') === '커맨드 센터|운영판|보관함' && /커맨드 센터/.test(r1.cur) && r1.sub >= 1 && !r1.menuBtn && !r1.mark && !r1.clock && r1.rclock && r1.left >= 200 && r1.ov <= 0 && !r2.cc && /운영판/.test(r2.cur) && r3.drawer && r3.roles > 0 && r3.tabs > 0 && r4 && !r5.rail && r5.menuBtn && r5.ov <= 0,
+        JSON.stringify({ r1, r2, r3, r4, r5 }));
+      rec('⑰ 오류 없음', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
+      await ctx.close(); }
     { const { ctx, page, log } = await boot(b, { dept: 'FO' }, { mobile: true });
       await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
       const m = await page.evaluate(() => ({ modes: [...document.querySelectorAll('[data-ccmode]')].map(b => b.textContent).join('|'), ov: document.documentElement.scrollWidth - innerWidth, small: [...document.querySelectorAll('[data-ccmode], #chatSend')].filter(e => e.getBoundingClientRect().height < 43.5).length }));

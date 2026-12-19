@@ -345,6 +345,25 @@ async function boot(b, auth, opt) {
         JSON.stringify({ r1, r2, r3, r4, r5 }));
       rec('⑰ 오류 없음', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
       await ctx.close(); }
+    { // ⑱ 결정 367 = 가 ③: [전체 화면 F1] — 커맨드 센터만 한 화면 가득 · F1(어느 화면 · 글 쓰는 중에도) · Esc · [전체 화면 끝]
+      const { ctx, page, log } = await boot(b, { dept: 'FO' });
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
+      const st = () => page.evaluate(() => { const v = x => !!x && getComputedStyle(x).display !== 'none' && x.getBoundingClientRect().height > 0;
+        return { full: document.body.classList.contains('cc-full'), cc: document.body.classList.contains('cc-on'), head: v(document.querySelector('body>header')), rail: v(document.getElementById('rail')), chat: v(document.getElementById('chatPane')), kpi: v(document.querySelector('.cckpi')), btn: ((document.querySelector('[data-ccfull]') || {}).textContent || '').replace(/\s+/g, ' ').trim(), clk: ((document.getElementById('ccClk') || {}).textContent || ''), ov: document.documentElement.scrollWidth - innerWidth }; });
+      const a0 = await st();
+      await page.click('[data-ccfull]'); await page.waitForTimeout(400); const a1 = await st();
+      await page.keyboard.press('Escape'); await page.waitForTimeout(400); const a2 = await st();
+      await go(page, 'rooms'); await page.waitForTimeout(400); await shut(page);
+      await page.keyboard.press('F1'); await page.waitForTimeout(500); const a3 = await st();
+      const inp = page.locator('#chatPane textarea, #chatPane input[type=text]').filter({ visible: true }).first();
+      if (await inp.count()) { await inp.click(); await inp.type('12'); }
+      await page.keyboard.press('F1'); await page.waitForTimeout(400); const a4 = await st();
+      rec('⑱ [전체 화면 F1]: 누르면 머리줄 · 메뉴 줄 숨김(채팅 · KPI 그대로, 시계) · Esc 끝 · 다른 화면에서 F1 → 커맨드 센터 전체 화면 · 글 쓰는 중 F1 → 끝 · 넘침 0',
+        /전체 화면\s*F1/.test(a0.btn) && !a0.full && a1.full && !a1.head && !a1.rail && a1.chat && a1.kpi && /\d\d:\d\d/.test(a1.clk) && /전체 화면 끝/.test(a1.btn) && a1.ov <= 0 && !a2.full && a2.head && a3.full && a3.cc && !a4.full && a4.cc,
+        JSON.stringify({ a0, a1, a2, a3, a4 }));
+      rec('⑱ 오류 없음', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
+      await ctx.close(); }
     { const { ctx, page, log } = await boot(b, { dept: 'FO' }, { mobile: true });
       await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
       const m = await page.evaluate(() => ({ modes: [...document.querySelectorAll('[data-ccmode]')].map(b => b.textContent).join('|'), ov: document.documentElement.scrollWidth - innerWidth, small: [...document.querySelectorAll('[data-ccmode], #chatSend')].filter(e => e.getBoundingClientRect().height < 43.5).length }));

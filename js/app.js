@@ -2175,12 +2175,44 @@
     document.body.classList.toggle("cc-on", on);
     ["chat", "both", "map"].forEach(m => document.body.classList.toggle("cc-" + m, on && ccMode() === m));
     bar.hidden = !on; ch.hidden = !on || ccMode() === "map";
-    if (!on) { if (OPS.Chat && OPS.Chat.detach) OPS.Chat.detach(); bar.innerHTML = ""; return; }
+    if (!on) { if (OPS.Chat && OPS.Chat.detach) OPS.Chat.detach(); bar.innerHTML = ""; if (document.body.classList.contains("cc-full")) ccFullOff(); return; }
     const m = ccMode();
-    bar.innerHTML = dropMsgHtml() + resvTop() + `<div class="ccseg"><h1 class="cct">${CC_ICO(22)}커맨드 센터</h1>${OPS.Notices && typeof OPS.Notices.btn === "function" ? OPS.Notices.btn() : ""}<div class="viewsw" role="group" aria-label="커맨드 센터 보기">${ccModes().map(([id, nm]) => `<button type="button" data-ccmode="${id}" aria-pressed="${m === id}">${nm}</button>`).join("")}</div></div>` + (gate ? "" : ccKpiHtml()) + (gate ? bGateView() : barSum([ccLineOn() ? "" : dutyBar(), ccLineOn() ? "" : hvBar(), noteBar(), lostBar(), lgOwnerBar()]));
+    bar.innerHTML = dropMsgHtml() + resvTop() + `<div class="ccseg"><h1 class="cct">${CC_ICO(22)}커맨드 센터</h1>${OPS.Notices && typeof OPS.Notices.btn === "function" ? OPS.Notices.btn() : ""}<div class="viewsw" role="group" aria-label="커맨드 센터 보기">${ccModes().map(([id, nm]) => `<button type="button" data-ccmode="${id}" aria-pressed="${m === id}">${nm}</button>`).join("")}</div>${ccFullBtn()}</div>` + (gate ? "" : ccKpiHtml()) + (gate ? bGateView() : barSum([ccLineOn() ? "" : dutyBar(), ccLineOn() ? "" : hvBar(), noteBar(), lostBar(), lgOwnerBar()]));
     if (m !== "map" && OPS.Chat && OPS.Chat.attach) OPS.Chat.attach(ch); else if (OPS.Chat && OPS.Chat.detach) OPS.Chat.detach();
     try { document.dispatchEvent(new Event("ops:cctabs")); } catch (e) {}   // 결정 367: 채팅 탭(오늘 업무 · 알림) 숫자 · 내용 다시
   }
+  // 2026-12-19 결정 367 = 가 ③: [전체 화면 F1] — 커맨드 센터를 한 화면 가득(머리줄 · 메뉴 줄 · 바닥줄 숨김, 채팅 · 배치도 · KPI · 띠는 그대로).
+  //   F1은 어느 화면에서든(글 쓰는 중에도) 커맨드 센터 전체 화면으로 · 다시 F1 / Esc / [전체 화면 끝] = 끝. 브라우저 전체 화면(requestFullscreen)은 되는 기기에서만 — 안 되면(아이폰 등) 앱 안 전체 보기만.
+  //   같은 커맨드 센터 화면 · 같은 단추를 쓰고 저장 · 권한은 그대로(보이는 자리만)
+  let ccNative = false;
+  const ccFullOk = () => !st.locked && !fieldSimple() && ccHome() && !document.body.classList.contains("gated");
+  const ccPhone = () => matchMedia("(max-width:600px)").matches;
+  function ccFullBtn() {
+    const on = document.body.classList.contains("cc-full"), ph = ccPhone();
+    return `<button type="button" class="ccfullb" data-ccfull="1" aria-pressed="${on}" title="${on ? "전체 화면 끝(F1 · Esc)" : ph ? "커맨드 센터만 크게" : "커맨드 센터만 한 화면 가득(F1)"}">${on ? "전체 화면 끝" : ph ? "전체 보기" : "전체 화면"}${ph ? "" : on ? ' <kbd>F1</kbd> <kbd>Esc</kbd>' : ' <kbd>F1</kbd>'}</button>${on ? `<span class="ccclk" id="ccClk" aria-hidden="true">${(d0 => String(d0.getHours()).padStart(2, "0") + ":" + String(d0.getMinutes()).padStart(2, "0"))(new Date())}</span>` : ""}`;
+  }
+  function ccFullOff() {
+    document.body.classList.remove("cc-full");
+    if (ccNative) { ccNative = false; try { if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {}); } catch (e) {} }
+  }
+  function ccFull(on) {
+    const b = document.body; if (on === undefined) on = !b.classList.contains("cc-full");
+    if (!on) { ccFullOff(); render(); return true; }
+    if (!ccFullOk()) return false;
+    const d = $("dlg"); if (d && d.open) d.close();
+    if (b.classList.contains("drawer")) drawer(false);
+    if (st.tab !== "center") { st.tab = "center"; st.bf = ""; }
+    b.classList.add("cc-full");
+    try { const de = document.documentElement; if (!ccPhone() && !document.fullscreenElement && de.requestFullscreen) de.requestFullscreen().then(() => { ccNative = true; }, () => {}); } catch (e) {}
+    render(); toTop(); return true;
+  }
+  OPS.ccFull = ccFull;
+  document.addEventListener("keydown", e => {
+    if (e.key === "F1") { if (!ccFullOk()) return; e.preventDefault(); ccFull(); return; }   // 글 쓰는 중에도(브라우저 도움말 대신)
+    if (e.key === "Escape" && document.body.classList.contains("cc-full") && !($("dlg") && $("dlg").open) && !document.body.classList.contains("drawer")) { ccFull(false); }
+  });
+  document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && ccNative) { ccNative = false; if (document.body.classList.contains("cc-full")) { document.body.classList.remove("cc-full"); render(); } } });   // 브라우저 Esc로 전체 화면이 풀리면 같이 끝
+  document.addEventListener("click", e => { if (e.target.closest && e.target.closest("[data-ccfull]")) { e.preventDefault(); ccFull(); } });
   // 칸 테두리 규칙(결정 315) 한 곳: 미확인(need = 주황) · 긴급(hot = 빨강). 운영판 · 커맨드 센터 배치도가 같이 씀(2026-12-19 결정 349)
   function needHot(by, demo) {
     const needIds = new Set(), hotIds = new Set();
@@ -10034,6 +10066,7 @@
   function tickClock() {
     const d = new Date(), en = mem.get("lang", "ko") === "en";
     railTick();
+    { const k = $("ccClk"); if (k) k.textContent = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); }
     if ($("clockT")) $("clockT").innerHTML = p2(d.getHours()) + ":" + p2(d.getMinutes()) + `<i class="cs">:${p2(d.getSeconds())}</i>`;   // 2026-12-07 초는 따로 감싼다: 휴대폰 폭에서는 숨겨 "무엇을 찾나요?" 단추 자리를 낸다(web.css .clock .cs)
     // 자동 잠금: 이 기기에서 정한 시간 동안 아무도 만지지 않으면(입력 중·창 열림이면 기다림)
     const al = +mem.get("autoLock", "0");

@@ -421,6 +421,8 @@ header .mark[data-home]:focus-visible{outline:3px solid var(--accent);outline-of
 @media (max-width:720px){
   .homefab:not([hidden]){display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;position:fixed;left:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:40;width:56px;height:56px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);box-shadow:var(--shadow-2,0 4px 14px rgba(0,0,0,.14));font-weight:600;line-height:1}
   .homefab span{font-size:11px}
+  .homefab{transition:transform .2s ease,opacity .2s ease}.homefab.away{transform:translateY(calc(100% + 24px));opacity:0;pointer-events:none}   /* C6: 내리는 동안 비켜 있음 */
+  @media(prefers-reduced-motion:reduce){.homefab{transition:none}}
   body.hasfab footer{padding-bottom:84px}
 }
 #dlg .dlg>.dlghome{position:sticky;top:6px;z-index:3;float:right;margin:0 6px 0 0;width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;border:0;background:var(--fill,var(--soft));color:var(--ink)}

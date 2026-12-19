@@ -399,6 +399,10 @@
     f.innerHTML = (ccHome() ? CC_ICO(24) : `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11 12 4l8 7"/><path d="M6 10v10h12V10"/></svg>`) + `<span>홈</span>`;
     document.body.classList.toggle("hasfab", !f.hidden);
   }
+  // #649 C6(2026-12-19): 휴대폰 홈 단추가 목록 글을 가리지 않게 — 아래로 내리는 동안은 비켜 있고(살짝 내려가 흐려짐), 위로 올리거나 멈춰 맨 끝이면 다시. 누르는 자리 · 기능은 그대로
+  { let y0 = 0, tk = 0;
+    addEventListener("scroll", () => { if (tk) return; tk = requestAnimationFrame(() => { tk = 0; const f = $("homeFab"); if (!f || f.hidden) return; const y = scrollY, end = innerHeight + y >= document.documentElement.scrollHeight - 4;
+      if (y > 80 && y > y0 + 6 && !end) f.classList.add("away"); else if (y < y0 - 6 || y <= 80 || end) f.classList.remove("away"); y0 = y; }); }, { passive: true }); }
   function dlgHome() {
     const b = $("dlgBody"), x = b && b.querySelector(":scope > .x"); if (!x || !ccHome() || b.querySelector(":scope > .dlghome")) return;
     const h = document.createElement("button"); h.type = "button"; h.className = "dlghome"; h.dataset.home = "1";
@@ -2139,7 +2143,7 @@
   //   기록 흐름(web/chat.js)은 #view 밖 #ccChat에 붙어 있다 — 화면을 다시 그려도 쓰던 글 · 스크롤 · 커서가 그대로.
   //   보기: PC [채팅 크게 | 같이 | 현황판 크게](같이 = 기록 왼쪽 · 배치도 오른쪽, 306), 휴대폰 [채팅 | 현황판]. 고른 보기는 이 기기에 기억
   //   배치도 = 운영판과 같은 그림 한 벌(323), 모든 칸 같은 진하기(2026-12-19 결정 349 = 나), 할 일 있는 방 = 운영판 테두리 규칙(315) + 숫자, 「현황판 크게」는 할 일 있는 층이 맨 위(324)
-  const ccModes = () => fpPhone() ? [["chat", "채팅"], ["map", "현황판"]] : [["chat", "채팅 크게"], ["both", "같이"], ["map", "현황판 크게"]];
+  const ccModes = () => fpPhone() ? [["chat", "대화"], ["map", "배치도"]]   /* 결정 367 = 가 ④: 휴대폰 [대화 | 배치도](시안 v7, 저장 값 chat · map 그대로) */ : [["chat", "채팅 크게"], ["both", "같이"], ["map", "현황판 크게"]];
   const ccMode = () => { const v = mem.get("ccmode", ""), L = ccModes().map(x => x[0]); return L.includes(v) ? v : fpPhone() ? "chat" : "both"; };
   const ccLineOn = () => !fieldSimple() && st.tab === "center" && chatOn() && !bNeedPick() && !fpPhone();   // 결정 366: 커맨드 센터 위쪽 한 줄(paintOpenBar) — PC만(휴대폰은 붙는 띠가 높아지지 않게 근무 줄을 따로 둠)
   // 2026-12-19 결정 367 = 가: 커맨드 센터 KPI 한 줄 — 진행 막대(openProg, 띠와 같은 숫자 · 같은 가는 곳) + 업무 상태(채팅 쪽 칸, 363 · 297 거르기 그대로) + 열린 하자(시설 업무).
@@ -2177,7 +2181,7 @@
     bar.hidden = !on; ch.hidden = !on || ccMode() === "map";
     if (!on) { if (OPS.Chat && OPS.Chat.detach) OPS.Chat.detach(); bar.innerHTML = ""; if (document.body.classList.contains("cc-full")) ccFullOff(); return; }
     const m = ccMode();
-    bar.innerHTML = dropMsgHtml() + resvTop() + `<div class="ccseg"><h1 class="cct">${CC_ICO(22)}커맨드 센터</h1>${OPS.Notices && typeof OPS.Notices.btn === "function" ? OPS.Notices.btn() : ""}<div class="viewsw" role="group" aria-label="커맨드 센터 보기">${ccModes().map(([id, nm]) => `<button type="button" data-ccmode="${id}" aria-pressed="${m === id}">${nm}</button>`).join("")}</div>${ccFullBtn()}</div>` + (gate ? "" : ccKpiHtml()) + (gate ? bGateView() : barSum([ccLineOn() ? "" : dutyBar(), ccLineOn() ? "" : hvBar(), noteBar(), lostBar(), lgOwnerBar()]));
+    bar.innerHTML = dropMsgHtml() + resvTop() + `<div class="ccseg"><h1 class="cct">${CC_ICO(22)}<span class="cctt">커맨드 센터</span></h1>${OPS.Notices && typeof OPS.Notices.btn === "function" ? OPS.Notices.btn() : ""}<div class="viewsw" role="group" aria-label="커맨드 센터 보기">${ccModes().map(([id, nm]) => `<button type="button" data-ccmode="${id}" aria-pressed="${m === id}">${nm}</button>`).join("")}</div>${ccFullBtn()}</div>` + (gate ? "" : ccKpiHtml()) + (gate ? bGateView() : barSum([ccLineOn() ? "" : dutyBar(), ccLineOn() ? "" : hvBar(), noteBar(), lostBar(), lgOwnerBar()]));
     if (m !== "map" && OPS.Chat && OPS.Chat.attach) OPS.Chat.attach(ch); else if (OPS.Chat && OPS.Chat.detach) OPS.Chat.detach();
     try { document.dispatchEvent(new Event("ops:cctabs")); } catch (e) {}   // 결정 367: 채팅 탭(오늘 업무 · 알림) 숫자 · 내용 다시
   }
@@ -2189,7 +2193,7 @@
   const ccPhone = () => matchMedia("(max-width:600px)").matches;
   function ccFullBtn() {
     const on = document.body.classList.contains("cc-full"), ph = ccPhone();
-    return `<button type="button" class="ccfullb" data-ccfull="1" aria-pressed="${on}" title="${on ? "전체 화면 끝(F1 · Esc)" : ph ? "커맨드 센터만 크게" : "커맨드 센터만 한 화면 가득(F1)"}">${on ? "전체 화면 끝" : ph ? "전체 보기" : "전체 화면"}${ph ? "" : on ? ' <kbd>F1</kbd> <kbd>Esc</kbd>' : ' <kbd>F1</kbd>'}</button>${on ? `<span class="ccclk" id="ccClk" aria-hidden="true">${(d0 => String(d0.getHours()).padStart(2, "0") + ":" + String(d0.getMinutes()).padStart(2, "0"))(new Date())}</span>` : ""}`;
+    return `<button type="button" class="ccfullb" data-ccfull="1" aria-pressed="${on}" title="${on ? "전체 화면 끝(F1 · Esc)" : ph ? "커맨드 센터만 크게" : "커맨드 센터만 한 화면 가득(F1)"}">${ph ? `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">${on ? '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>' : '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'}</svg><span class="sr">${on ? "전체 보기 끝" : "전체 보기"}</span>` : on ? "전체 화면 끝" : "전체 화면"}${ph ? "" : on ? ' <kbd>F1</kbd> <kbd>Esc</kbd>' : ' <kbd>F1</kbd>'}</button>${on ? `<span class="ccclk" id="ccClk" aria-hidden="true">${(d0 => String(d0.getHours()).padStart(2, "0") + ":" + String(d0.getMinutes()).padStart(2, "0"))(new Date())}</span>` : ""}`;
   }
   function ccFullOff() {
     document.body.classList.remove("cc-full");

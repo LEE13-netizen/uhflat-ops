@@ -4,7 +4,7 @@
 //   ③ 기록 흐름: 해석된 글 꼬리표(불출) · 사람 글만(자동 글은 「자동 기록」 칸, 결정 363) · 쓰던 글이 화면을 다시 그려도 그대로
 //   ④ 배치도(결정 349 = 나): 흐린 칸 없음 · 할 일 있는 방 = 운영판 테두리 규칙(315) + 숫자 · 테두리 뜻 한 줄 · 누르면 객실 창 · [현황판 크게] = 모든 층, 할 일 있는 층이 맨 위(324)
 //   ⑤ 다른 메뉴로 가면 채팅 칸이 빠지고(오른쪽 창으로 뜨지 않음) 돌아오면 그대로 · 머리줄 [업무 대화] = 커맨드 센터로
-//   ⑥ 휴대폰: [채팅 | 현황판] · 넘침 0
+//   ⑥ 휴대폰: [대화 | 배치도] · 넘침 0
 //   ⑮ KPI 한 줄(결정 367 = 가): 진행 · 업무 상태 · 열린 하자, 같은 숫자 한 번
 //   ⑭ 가독성(결정 366 = 가): PC 위쪽 한 줄(미마감 · 진행 · 근무 시작) · 글 = 카드(본문 16px) · 번역 접기 · 배치도 칸 = 상태 글자 · 타 운영사 빗금 없음
 //   ⑪ 채팅 → 청소 요청(결정 326): 미리보기 · 오늘 그 방 재실 요청 · 결과 줄 · [되돌리기] · 수건만 · 오후로 봄 · 키핑은 단추 없음 · 청소표 「채팅」
@@ -367,10 +367,10 @@ async function boot(b, auth, opt) {
     { const { ctx, page, log } = await boot(b, { dept: 'FO' }, { mobile: true });
       await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
       const m = await page.evaluate(() => ({ modes: [...document.querySelectorAll('[data-ccmode]')].map(b => b.textContent).join('|'), ov: document.documentElement.scrollWidth - innerWidth, small: [...document.querySelectorAll('[data-ccmode], #chatSend')].filter(e => e.getBoundingClientRect().height < 43.5).length }));
-      rec('⑥ 휴대폰: [채팅 | 현황판] · 넘침 0 · 단추 44', m.modes === '채팅|현황판' && m.ov <= 0 && m.small === 0, JSON.stringify(m));
+      rec('⑥ 휴대폰: [대화 | 배치도](결정 367) · 넘침 0 · 단추 44', m.modes === '대화|배치도' && m.ov <= 0 && m.small === 0, JSON.stringify(m));
       await page.click('[data-ccmode="map"]'); await page.waitForTimeout(400);
       const p = await page.evaluate(() => ({ rows: document.querySelectorAll('.fpw.cc .fph').length, ov: document.documentElement.scrollWidth - innerWidth }));
-      rec('⑥ 휴대폰 [현황판]: 층 줄 · 넘침 0', p.rows > 0 && p.ov <= 0, JSON.stringify(p));
+      rec('⑥ 휴대폰 [배치도]: 층 줄 · 넘침 0', p.rows > 0 && p.ov <= 0, JSON.stringify(p));
       rec('오류 없음(휴대폰)', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
       await ctx.close(); }
   } finally { await b.close(); }

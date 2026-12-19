@@ -362,7 +362,18 @@ body.cc-full>header,body.cc-full>footer,body.cc-full .side,body.cc-full #scrim,b
 body.cc-full{padding-left:0!important}
 body.cc-full .shell.wrap{max-width:none;padding:0 max(14px,1.6vw)}
 body.cc-full main{padding-top:10px}
-@media(max-width:600px){.ccclk{display:none}.ccfullb{margin-left:0}}
+/* 결정 367 = 가 ④ 휴대폰: 제목 줄 한 줄(아이콘 + [대화 | 배치도] + 전체 보기 아이콘) · KPI는 옆으로 미는 한 줄 — 대화가 화면 위쪽에서 시작 */
+@media(max-width:600px){
+  .ccclk{display:none}
+  .ccseg{flex-wrap:nowrap;gap:8px}
+  .ccseg .cct .cctt{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .ccfullb{width:44px;padding:0;justify-content:center;flex:none}
+  .ccfullb .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .cckpi{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity;margin-right:calc(-1 * max(16px,3vw));padding-right:max(16px,3vw)}
+  .cckpi::-webkit-scrollbar{display:none}
+  .cckpi .kp,.cckpi .chst{flex:0 0 auto;min-width:132px;scroll-snap-align:start}
+  .cckpi .ccks{display:contents}
+}
 /* #649 C3: 커맨드 센터 밖 PC 띠(obline) — 들어가면 한 줄, 칩이 많아 안 들어가면 진행 막대만 아랫줄로(긴급 칩 · 지남 글이 잘리거나 숨지 않게) */
 @media(min-width:601px){
   .openbar.obline{flex-wrap:wrap;row-gap:2px}

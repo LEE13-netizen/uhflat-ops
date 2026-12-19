@@ -203,3 +203,9 @@ span.stepn{display:inline-flex;align-items:center;justify-content:center;width:2
 html .fpscroll{background-image:none}
 @media(min-width:1440px){body.hasrail.railwide .top .mark,body.hasrail.railwide #menuBtn,body.hasrail.railwide .top .clock,body.hasrail.railwide #connDot{display:none!important}}
 @media print{.rail{display:none!important}body.hasrail{padding-left:0}}
+/* #649 C4(2026-12-19): 휴대폰 「근무 시작 전」 카드 = 한 줄(글 · [근무 시작] · 닫기). 동 고르기(단추 둘 이상)는 지금처럼 접어 내림 */
+@media(max-width:600px){
+  .dutybar:not(:has(.btn + .btn)){flex-wrap:nowrap;gap:8px;padding:8px 12px}
+  .dutybar:not(:has(.btn + .btn))>span{flex:1 1 auto;min-width:0;font-size:14px;line-height:1.35}
+  .dutybar:not(:has(.btn + .btn))>.btn,.dutybar:not(:has(.btn + .btn))>.lnk{flex:none;margin-left:0}
+}

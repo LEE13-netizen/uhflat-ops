@@ -39,7 +39,7 @@ html{touch-action:manipulation}
   --font-ui:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue","Noto Sans KR",system-ui,sans-serif;
   --font-num:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue","Noto Sans KR",system-ui,sans-serif;   /* 숫자는 font-variant-numeric:tabular-nums와 함께, 큰 숫자는 굵기 200~300 */
   --grid-line:light-dark(rgb(0 0 0/.04),rgb(255 255 255/.04));   /* 도면 격자(32px) — 바탕에만 */
-  --bg-grid:linear-gradient(var(--grid-line) 1px,transparent 1px) 0 0/32px 32px,linear-gradient(90deg,var(--grid-line) 1px,transparent 1px) 0 0/32px 32px;
+  --bg-grid:none;   /* 2026-12-19 결정 368 = 가: 앱 전체 배경 모눈 없앰(로그인 · 잠금 판 장식은 ui-c.css 따로 — 그대로) */
   --glass:light-dark(rgb(255 255 255/.68),rgb(28 28 31/.62));          /* 흐림 유리 면(backdrop-filter:blur(24px) saturate(180%)와 함께) */
   --glass-edge:light-dark(rgb(255 255 255/.85),rgb(255 255 255/.08));
   --head-glass:light-dark(rgb(255 255 255/.72),rgb(18 18 20/.72));     /* 위에 붙는 반투명 머리줄 */

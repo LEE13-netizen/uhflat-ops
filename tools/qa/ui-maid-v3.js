@@ -6,7 +6,7 @@
 //   ④ 아래 줄 [문제 알리기] · [폐기 적기] · [도움] 글자 한 줄(결함 4) · 44px 이상
 //   ⑤ 「청소 기록」 창: 맨 위 단계 표시 2칸 · 묶음 순서 = ① 수건 · 린넨 → ② 인스펙(P4) · 왼쪽 굵은 띠 없음 · [✔ 청소 완료]가 밀지 않아도 보임 · 맨 위부터(P3)
 //   ⑥ [✔ 청소 완료] 뒤 같은 창 = ② 인스펙 단계(단계 표시: 린넨 ✓ · 인스펙 지금) · 인스펙 묶음이 창 위쪽에(P3)
-//   ⑦ 재실 방: 침구 "해당 없음" 줄 글자가 세로로 쪼개지지 않음(결함 2)
+//   ⑦ 재실 방: 인스펙 칸 없음(2026-12-19 퇴실 정비만) · 침구 "해당 없음" 줄 글자가 세로로 쪼개지지 않음(결함 2)
 //   ⑧ 누름 수 그대로(퇴실 방: 시작 1 · 린넨 걷음 8 · [회수와 같음] 1 · [청소 완료] 1) · 화면 오류 0 · 가로 넘침 0
 //   시험 자료 · 이름 · 항목은 지어낸 값. 로컬 저장 + 서버 규칙 흉내 — 운영 DB는 보지 않는다
 const { open, chromium } = require('./ui-common.js');
@@ -81,6 +81,8 @@ const login = async P => { await P.evaluate(() => {
     await noDlg(P);
     // ⑦ 재실 방 침구 "해당 없음" 줄
     await P.locator(`[data-fsrow="${S1}"] [data-svc="start"], [data-fsrow="${S1}"] [data-work]`).first().click(); await P.waitForTimeout(700);
+    const sw = await P.evaluate(() => ({ in: document.querySelectorAll('#dlgBody .wksec.wkin, #dlgBody [data-inspa]').length, steps: document.querySelectorAll('#dlgBody .wksteps').length, h4: [...document.querySelectorAll('#dlgBody .wksec h4')].map(e => e.textContent.replace(/\s+/g, ' ').trim().slice(0, 8)) }));
+    rec(`⑦ ${theme}: 재실 방 「청소 기록」 = 수건 · 린넨만(인스펙 칸 · 단계 표시 없음 — 2026-12-19 인스펙은 퇴실 정비만)`, sw.in === 0 && sw.steps === 0 && sw.h4.length === 1 && /^수건/.test(sw.h4[0]), JSON.stringify(sw));
     const na = await P.evaluate(() => { const e = document.querySelector('#dlgBody .lncr.lncnas .sub'); if (!e) return null; const r = e.getBoundingClientRect(), lh = parseFloat(getComputedStyle(e).lineHeight) || 20; return { w: Math.round(r.width), lines: Math.round(r.height / lh), t: e.textContent.slice(0, 30) }; });
     rec(`⑦ ${theme}: 재실 방 침구 "해당 없음" 품목 이름 줄 = 넓게(세로로 쪼개지지 않음, 결함 2)`, na && na.w >= 200 && na.lines <= 3, JSON.stringify(na));
     await noDlg(P);

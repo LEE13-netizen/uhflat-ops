@@ -170,3 +170,7 @@ body.cc-on #view{grid-area:view;min-width:0}
 .ntcf .f{display:block;margin:6px 0}.ntcf input:not([type=checkbox]),.ntcf textarea,.ntcf select{width:100%;box-sizing:border-box;min-height:40px}
 .ntcper{display:flex;gap:10px;flex-wrap:wrap}.ntcper[hidden]{display:none}
 @media (max-width:720px){.ntcdlg button,.ntcdlg select,.ntcdlg input:not([type=checkbox]){min-height:44px}}
+
+/* 2026-12-19 룸메이드 화면: 오른쪽 아래 단추 = 커맨드 센터 아이콘 + 글자(아이콘만이면 무엇인지 모름 — Ops 11기 지시). 높이 56 그대로 */
+.chatfab .chfi{display:grid;place-items:center}.chatfab .chfi svg,.chatfab .chfi .eis{width:24px;height:24px}
+body.fsimple .chatfab.cc{width:auto;min-width:56px;padding:0 18px 0 14px;border-radius:28px;grid-auto-flow:column;gap:8px;font-size:15px;font-weight:700;white-space:nowrap;box-shadow:var(--shadow-float)}

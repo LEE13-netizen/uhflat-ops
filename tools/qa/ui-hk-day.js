@@ -1,7 +1,7 @@
 // 2026-12-17 Ops 9기 「오픈 전 전체 자동 점검」 C. 키핑 — 하루 업무 따라가기(본관 · 신관 각각, 휴대폰(아이폰 13 크기) · 360px · PC)
 //   룸메이드(개인 계정, 담당 동 있음): 근무 시작 → 내 방 · 다른 동 안 보임 · 담당 없는 방 [이 방 내가 할게요] · 다른 동 방 억지로 눌러도 저장 안 됨
 //     → 퇴실 방 [▶ 시작] → 인스펙 33항목(퇴실만 5 · 시작 때 1 포함) · 문제 [X] = 시설 업무 · 분실물 [등록] → 린넨 8품목 걷음 + [회수와 같음] · [더티룸]
-//     → [✔ 청소 완료](청소 끝 + 더티룸) → [✔ 체크 끝 · 인스펙 대기] → 재실 방 [▶ 시작] → 27항목(퇴실만 빠짐) · 수건만 → [✔ 청소 완료] → [근무 끝] 인수인계
+//     → [✔ 청소 완료](청소 끝 + 더티룸) → [✔ 체크 끝 · 인스펙 대기] → 재실 방 [▶ 시작] → 인스펙 없음(2026-12-19 퇴실 정비만) · 수건만 → [✔ 청소 완료] → [근무 끝] 인수인계
 //   키핑 부서장 · 하우스맨: 「인스펙 대기」 → 시설 업무 남은 방 = [✔ 인스펙 완료]만 / 없는 방 = [✔ 인스펙 완료 · 입실 가능] 1번(결정 223)
 //   담당 동이 빈 키핑 계정: "담당 동을 정해 주세요" 안내(결정 201)
 //   매 단계: 화면 오류 0 · 가로 넘침 0 · 서버 규칙 흉내 거절 0
@@ -133,18 +133,19 @@ const vp = process.env.VP || 'ip', B = process.env.BLD === 'annex' ? 'annex' : '
   await P.locator('#dlg .wkend').click(); await P.waitForTimeout(1000); await noDlg(P);
   const d2 = await svcDoc(P, O2);
   rec('⑩ 두 번째 퇴실 방: 문제 없이 체크 끝(inspM · 문제 0)', d2 && d2.cleaned && d2.inspM && d2.inspM.bad.length === 0, '');
-  // ⑪ 재실 방 S1: 27항목(퇴실만 5 · 청소 시작 때 1 빠짐) · 수건만 → 청소 완료 1번
+  // ⑪ 재실 방 S1: 인스펙 없음(2026-12-19 대표 지시 "재실 정비나 전체정비에는 인스펙이 따로 안들어가도돼") · 수건만 → 청소 완료 1번
   await go(S1);
   g = await dlg(P);
   const naRows = await P.evaluate(() => document.querySelectorAll('#dlg .wkln .lncr.na').length);
-  rec('⑪ 재실 방 [▶ 시작] → 인스펙 27항목(퇴실만 · 시작 때 빠짐) · 침구는 "해당 없음" 한 줄로 접힘', /0 \/ 27/.test(g.cnt) && naRows === 1, `${g.cnt} · 접힌 줄 ${naRows}`);
+  const ipN = await P.evaluate(() => document.querySelectorAll('#dlg .wksec.wkin, #dlg [data-inspa]').length);
+  rec('⑪ 재실 방 [▶ 시작] → 인스펙 칸 없음(퇴실 정비만) · 침구는 "해당 없음" 한 줄로 접힘', ipN === 0 && naRows === 1, `인스펙 칸 ${ipN} · 접힌 줄 ${naRows}`);
   for (let i = 0; i < 80; i++) { const n = await P.evaluate(() => { const b = document.querySelector('#dlg [data-inspa^="ok."][aria-pressed="false"]:not([disabled])'); if (b) { b.click(); return 1; } const z = [...document.querySelectorAll('#dlg .ipzh')].find(h => !/✔/.test(h.textContent) && h.getAttribute('aria-expanded') !== 'true'); if (z) { z.click(); return 2; } return 0; }); if (!n) break; await P.waitForTimeout(40); }
   g = await dlg(P);
-  rec('⑪ 인스펙을 다 눌러도 수건을 안 세면 꺼짐 · 이유 = 빠진 품목 이름', g.dis === true && /바스 타월/.test(g.why), g.why);
+  rec('⑪ 수건을 안 세면 꺼짐 · 이유 = 빠진 품목 이름', g.dis === true && /바스 타월/.test(g.why), g.why);
   await P.locator('#dlg [data-lnc="rc.large.2"]').click(); await P.locator('#dlg [data-lnc="rc.small.2"]').click(); await P.locator('#dlg [data-lncsame="1"]').first().click(); await P.waitForTimeout(200);
   await P.locator('#dlg .wkend').click(); await P.waitForTimeout(1000); await noDlg(P);
   const ds1 = await svcDoc(P, S1);
-  rec('⑫ 재실 [✔ 청소 완료] 1번 = 완료 + 린넨(수건) + 인스펙(27)', ds1 && ds1.done && ds1.insp && ds1.insp.n === 27 && ds1.done.lnc, JSON.stringify(ds1 && { done: !!ds1.done, insp: ds1.insp && ds1.insp.n }));
+  rec('⑫ 재실 [✔ 청소 완료] 1번 = 완료 + 린넨(수건) · 인스펙 기록 없음', ds1 && ds1.done && !ds1.insp && ds1.done.lnc, JSON.stringify(ds1 && { done: !!ds1.done, insp: ds1.insp && ds1.insp.n }));
   // ⑫-2 (2026-12-17 Ops 9기 #466) 「청소 X · 끝난 방」 접기: 열면 새 자료로 화면이 다시 그려져도 열린 채
   const fold = P.locator('#fsView details.fsfold summary');
   if (await fold.count()) {

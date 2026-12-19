@@ -1,0 +1,139 @@
+/* [web] 2026-12-19 공지(대표 결정 345 = 가 · 346 = 가 · 348 = 나, DB 규칙 0087)
+   - 들어가는 곳: 커맨드 센터 제목 줄 [공지 n](내가 아직 확인 안 한 것) · 메인 알림 띠(부서장 · OWNER가 올린 것만, 「중요」와 한 묶음 최대 3개)
+   - 칸: [전체 공지 | 우리 부서 | 다른 부서](다른 부서는 보기만) · [지난 공지](내린 것 · 기간 끝난 것)
+   - 쓰기: 부서 공지 = 그 부서 개인 계정 · 전체 공지 · 기간 공지 = 부서장 · OWNER(서버 private.notice_can이 다시 막음). 공용 PIN은 읽기 · [확인했습니다]만
+   - [확인했습니다] 1번 = 서버에 계정 · 시각 한 줄(감사 기록). 읽음 n / 전체 m은 쓴 사람 · 그 부서 부서장 · OWNER에게만(서버가 줌)
+   - 손님 정보: 시스템이 넣지 않음. 입력 칸 안내 한 줄
+   - 0087 전(함수 없음)이면 아무것도 보이지 않는다 */
+(function (G) {
+  const OPS = G.OPS = G.OPS || {};
+  const sb = () => OPS.SB;
+  const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const SC = { ALL: "전체", FO: "프론트", HK: "키핑", FM: "시설", MG: "관리" };
+  const missing = e => e && (e.code === "PGRST202" || e.code === "42883" || /Could not find the function|does not exist/.test(e.message || ""));
+  const kmsg = (e, d) => { const m = e && e.message; return m && /[가-힣]/.test(m) ? m : d; };
+  const md = s => { const a = String(s || "").split("-"); return a.length === 3 ? (+a[1]) + "/" + (+a[2]) : ""; };
+  const hm = t => { const d = new Date(t); return (d.getMonth() + 1) + "/" + d.getDate() + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+  const today = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  const S = { on: false, me: null, items: [], past: null, tab: "", edit: null, msg: "", busy: false, ch: null, names: {} };
+
+  const forMe = n => n.scope === "ALL" || (S.me && n.scope === S.me.code);
+  const unread = () => S.items.filter(n => n.live && forMe(n) && !n.mine);
+  async function load() {
+    if (!sb()) return;
+    const { data, error } = await sb().rpc("notice_list", { p_all: false });
+    if (error) { if (missing(error)) { S.on = false; return; } throw error; }
+    S.on = true; S.me = data && data.me || null; S.items = (data && data.items) || [];
+    try { G.dispatchEvent(new CustomEvent("ops:chatpins")); } catch (e) {}   // 띠 다시(「중요」와 한 묶음)
+    try { G.dispatchEvent(new CustomEvent("ops:notices")); } catch (e) {}   // 커맨드 센터 [공지 n] 다시
+    paint();
+  }
+  // 띠: 부서장 · OWNER가 올린 것 · 걸려 있는 것 · 내가 받는 것 · 아직 확인 안 한 것
+  function band() {
+    if (!S.on) return [];
+    return unread().filter(n => n.lead).map(n => ({ id: "n:" + n.id, notice: true, label: String(n.title), at: Date.parse(n.at) || 0,
+      title: (SC[n.scope] || "") + " 공지 — " + (n.by || "") + ". 누르면 공지를 열고 [확인했습니다]를 누를 수 있습니다." }));
+  }
+  function btn() {
+    if (!S.on) return "";
+    const n = unread().length;
+    return `<button type="button" class="btn sm ntcbtn" data-ntcopen="1" aria-label="공지${n ? ` · 확인 안 한 공지 ${n}개` : ""}">공지${n ? ` <em class="ntcn">${n}</em>` : ""}</button>`;
+  }
+
+  // ---- 창 ----
+  function dlg() {
+    let d = document.getElementById("ntcDlg");
+    if (!d) { d = document.createElement("dialog"); d.id = "ntcDlg"; d.className = "ntcdlg"; d.setAttribute("aria-label", "공지"); document.body.appendChild(d); }
+    return d;
+  }
+  function open(id) {
+    if (!S.on) return;
+    const d = dlg(); S.msg = ""; S.edit = null;
+    if (id != null) { const n = S.items.find(x => String(x.id) === String(id)); S.tab = n ? (n.scope === "ALL" ? "all" : forMe(n) ? "mine" : "other") : S.tab; S.focus = +id; }
+    if (!S.tab) S.tab = unread().some(n => n.scope !== "ALL") ? "mine" : "all";
+    paint(); if (!d.open) d.showModal();
+    if (S.focus) { const el = d.querySelector(`[data-ntc="${S.focus}"]`); if (el && el.scrollIntoView) el.scrollIntoView({ block: "center" }); S.focus = null; }
+  }
+  const scopesICanWrite = () => {
+    const m = S.me; if (!m || !m.personal) return [];
+    if (m.owner) return ["ALL", "FO", "HK", "FM", "MG"];
+    return m.lead ? ["ALL", m.code] : [m.code];
+  };
+  function card(n) {
+    const per = n.from ? `<span class="chip">${esc(md(n.from))} ~ ${esc(md(n.to))}</span>` : "";
+    const ack = !n.live || n.off ? "" : n.mine ? `<span class="okline">✓ 확인함</span>` : forMe(n) ? `<button type="button" class="btn main sm" data-ntcack="${n.id}">확인했습니다</button>` : "";
+    const ed = n.can_edit ? `<button type="button" class="btn sm" data-ntcedit="${n.id}">고치기</button> <button type="button" class="btn sm" data-ntcoff="${n.id}">내리기</button>` : "";
+    const rd = n.reads != null ? `<button type="button" class="lnk" data-ntcreads="${n.id}">읽음 ${n.reads} / ${n.total}</button>` : "";
+    const who = S.names[n.id];
+    return `<article class="ntc${n.off || !n.live ? " past" : ""}" data-ntc="${n.id}"><div class="ntch"><span class="chip k">${esc(SC[n.scope] || n.scope)}</span>${per}<b data-noi18n>${esc(n.title)}</b></div>
+      ${n.body ? `<p class="ntcb" data-noi18n>${esc(n.body)}</p>` : ""}
+      <p class="sub"><span data-noi18n>${esc(n.by || "")}</span> · ${esc(hm(n.at))}${n.edited ? " · 고침" : ""}${n.off ? " · 내림" : !n.live ? " · 기간 끝남" : ""}${rd ? " · " + rd : ""}</p>
+      ${who ? `<p class="sub ntcw" data-noi18n>확인: ${who.length ? who.map(w => esc(w.name || "이름 없음") + (w.personal ? "" : "(공용 계정)") + " " + esc(hm(w.at))).join(" · ") : "아직 없음"}</p>` : ""}
+      ${ack || ed ? `<div class="acts">${ack}${ed}</div>` : ""}</article>`;
+  }
+  function form() {
+    const sc = scopesICanWrite(); if (!sc.length) return "";
+    const e = S.edit && S.edit !== "new" ? S.items.find(x => x.id === S.edit) : null;
+    const v = e || { scope: S.tab === "all" && sc.includes("ALL") ? "ALL" : (S.me && sc.includes(S.me.code) ? S.me.code : sc[0]), title: "", body: "", from: null, to: null };
+    const opts = (e && !sc.includes(e.scope) ? [e.scope] : []).concat(sc);
+    const canPer = !!(S.me && (S.me.lead || S.me.owner));
+    return `<form id="ntcForm" class="ntcf"><h3>${e ? "공지 고치기" : "새 공지"}</h3>
+      <label class="f">받는 곳<select id="ntcScope">${opts.map(s => `<option value="${s}" ${s === v.scope ? "selected" : ""}>${esc(SC[s])}${s === "ALL" ? "(모든 부서)" : " 부서"}</option>`).join("")}</select></label>
+      <label class="f">제목<input id="ntcTitle" maxlength="80" required value="${esc(v.title)}" placeholder="예: 12/20 1층 로비 공사"></label>
+      <label class="f">내용<textarea id="ntcBody" maxlength="2000" rows="4" placeholder="오래 둘 안내를 적습니다">${esc(v.body)}</textarea></label>
+      ${canPer ? `<label class="chk"><input type="checkbox" id="ntcPer" ${v.from ? "checked" : ""}> 기간 공지(끝날 다음 날 저절로 내려감)</label>
+      <div class="ntcper" ${v.from ? "" : "hidden"}><label class="f">시작일<input type="date" id="ntcFrom" value="${esc(v.from || today())}"></label><label class="f">끝날<input type="date" id="ntcTo" value="${esc(v.to || today())}"></label></div>` : ""}
+      <p class="sub hint">손님 이름 · 연락처 · 카드 정보는 적지 마세요. 근무 교대로 넘길 일은 [근무 끝] 인수인계에 — 공지는 오래 둘 내용입니다.</p>
+      <div class="acts"><button type="submit" class="btn main">${e ? "고친 내용 올리기" : "공지 올리기"}</button><button type="button" class="btn" data-ntccancel="1">닫기</button></div></form>`;
+  }
+  function paint() {
+    const d = document.getElementById("ntcDlg"); if (!d) return;
+    const L = S.tab === "past" ? (S.past || []) : S.items.filter(n => S.tab === "all" ? n.scope === "ALL" : S.tab === "mine" ? (S.me && n.scope === S.me.code) : n.scope !== "ALL" && !(S.me && n.scope === S.me.code));
+    const cnt = k => S.items.filter(n => k === "all" ? n.scope === "ALL" : k === "mine" ? (S.me && n.scope === S.me.code) : n.scope !== "ALL" && !(S.me && n.scope === S.me.code)).length;
+    const mineName = S.me ? (SC[S.me.code] || "우리") + " 부서" : "우리 부서";
+    const tabs = [["all", "전체 공지"], ["mine", mineName], ["other", "다른 부서"], ["past", "지난 공지"]];
+    const canWrite = scopesICanWrite().length > 0;
+    d.innerHTML = `<div class="ntcw0"><div class="ntctop"><h2>공지</h2><button type="button" class="x" data-ntcx="1" aria-label="닫기">×</button></div>
+      <div class="chips" role="group" aria-label="공지 칸">${tabs.map(([k, t]) => `<button type="button" data-ntctab="${k}" aria-pressed="${S.tab === k}">${esc(t)}${k !== "past" ? ` ${cnt(k)}` : ""}</button>`).join("")}</div>
+      <div class="msg" role="status"${S.msg ? "" : " hidden"}>${esc(S.msg)}</div>
+      ${S.edit ? form() : canWrite && S.tab !== "past" ? `<p><button type="button" class="btn sm" data-ntcnew="1">+ 새 공지</button>${S.tab === "other" ? ` <span class="sub">다른 부서 공지는 보기만 합니다.</span>` : ""}</p>` : S.me && !S.me.personal ? `<p class="sub">공용 계정은 공지를 읽고 [확인했습니다]만 누릅니다(누가 확인했는지는 계정 이름으로만 남습니다).</p>` : ""}
+      ${S.tab === "past" && S.past == null ? `<p class="sub">불러오는 중…</p>` : L.length ? L.map(card).join("") : `<div class="empty">${S.tab === "past" ? "지난 공지가 없습니다." : "걸려 있는 공지가 없습니다."}</div>`}</div>`;
+  }
+  const rpc = async (fn, args, d) => { const { data, error } = await sb().rpc(fn, args); if (error) throw new Error(kmsg(error, d)); return data; };
+  async function act(fn) { if (S.busy) return; S.busy = true; try { await fn(); } catch (e) { S.msg = e.message || "처리하지 못했습니다."; } finally { S.busy = false; } await load().catch(() => {}); paint(); }
+
+  document.addEventListener("click", e => {
+    const t = e.target.closest && e.target.closest("[data-ntcopen],[data-ntcx],[data-ntctab],[data-ntcnew],[data-ntccancel],[data-ntcack],[data-ntcedit],[data-ntcoff],[data-ntcreads]"); if (!t) return;
+    const ds = t.dataset;
+    if (ds.ntcopen) { open(); return; }
+    if (ds.ntcx) { const d = document.getElementById("ntcDlg"); if (d) d.close(); return; }
+    if (ds.ntctab) { S.tab = ds.ntctab; S.edit = null; S.msg = ""; if (S.tab === "past") { S.past = null; rpc("notice_list", { p_all: true }, "지난 공지를 불러오지 못했습니다.").then(r => { S.past = (r && r.items || []).filter(n => n.off || !n.live); paint(); }, er => { S.msg = er.message; S.past = []; paint(); }); } paint(); return; }
+    if (ds.ntcnew) { S.edit = "new"; S.msg = ""; paint(); const i = document.getElementById("ntcTitle"); if (i) i.focus(); return; }
+    if (ds.ntccancel) { S.edit = null; paint(); return; }
+    if (ds.ntcedit) { S.edit = +ds.ntcedit; S.msg = ""; paint(); return; }
+    if (ds.ntcack) { const id = +ds.ntcack; act(async () => { await rpc("notice_ack", { p_id: id }, "확인을 남기지 못했습니다."); S.msg = "✓ 확인했습니다 — 공지를 쓴 사람 · 부서장이 확인한 것을 봅니다"; }); return; }
+    if (ds.ntcoff) { const id = +ds.ntcoff, n = S.items.find(x => x.id === id); if (!G.confirm(`「${n ? n.title : "이 공지"}」를 내립니다. 내린 공지는 「지난 공지」에 남습니다.`)) return; act(async () => { await rpc("notice_off", { p_id: id }, "내리지 못했습니다."); S.msg = "✓ 공지를 내렸습니다 — 「지난 공지」에 남습니다"; }); return; }
+    if (ds.ntcreads) { const id = +ds.ntcreads; rpc("notice_reads_of", { p_id: id }, "확인한 사람을 불러오지 못했습니다.").then(r => { S.names[id] = r || []; paint(); }, er => { S.msg = er.message; paint(); }); return; }
+  });
+  document.addEventListener("change", e => { if (e.target && e.target.id === "ntcPer") { const p = document.querySelector("#ntcDlg .ntcper"); if (p) p.hidden = !e.target.checked; } });
+  document.addEventListener("submit", e => {
+    if (!e.target || e.target.id !== "ntcForm") return; e.preventDefault();
+    const v = id => (document.getElementById(id) || {}).value || "";
+    const per = document.getElementById("ntcPer"), withP = !!(per && per.checked);
+    const sc = v("ntcScope"), id = S.edit && S.edit !== "new" ? S.edit : null;
+    const args = { p_id: id, p_scope: sc, p_title: v("ntcTitle"), p_body: v("ntcBody"), p_from: withP ? v("ntcFrom") : null, p_to: withP ? v("ntcTo") : null, p_msg: null };
+    if (!args.p_title.trim()) { S.msg = "제목을 적어 주세요."; paint(); return; }
+    act(async () => { await rpc("notice_put", args, "공지를 올리지 못했습니다."); S.edit = null; S.tab = sc === "ALL" ? "all" : (S.me && sc === S.me.code ? "mine" : "other");
+      S.msg = `✓ ${id ? "고친 공지를 올렸습니다" : "공지를 올렸습니다"} — 받는 곳: ${SC[sc]}${sc === "ALL" ? "(모든 부서)" : " 부서"}. 받은 사람이 [확인했습니다]를 누르면 읽음 수가 올라갑니다`; });
+  });
+
+  function mount() {
+    if (!sb() || !OPS.Auth) return;
+    load().then(() => {
+      if (!S.on || S.ch) return;
+      try { S.ch = sb().channel("notices").on("postgres_changes", { event: "*", schema: "public", table: "notices" }, () => load().catch(() => {})).subscribe(); } catch (e) {}
+    }).catch(() => {});
+  }
+  OPS.Notices = { band, btn, open, load, state: () => ({ on: S.on, n: S.items.length, unread: unread().length, me: S.me }) };
+  G.OPS_NOTICE = { mount };
+})(typeof window !== "undefined" ? window : globalThis);

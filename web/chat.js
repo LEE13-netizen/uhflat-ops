@@ -455,6 +455,11 @@
   //   부서장 · OWNER(개인 계정)가 글을 고정 → 메인 알림 띠(js/app.js chatPins)에 긴급으로 최대 3개. 서버가 권한 · 20개 한도를 다시 판정.
   //   띠에서 빠지는 것: 내린 고정 · 지운 글 · 연결 기록이 끝남(✓ 완료 · 취소 · 못 함). 서버 줄은 그대로(누가 내렸는지 남김).
   const canPin = () => canDelAny();
+  // 2026-12-19 공지(0087, 결정 345 · 348): 공지가 켜지면 직원 눈에는 「공지」 하나 — 「중요」로 고정 → [공지로 올리기](개인 계정 누구나, 받는 곳 기본 = 내 부서).
+  //   이미 고정된 옛 「중요」 줄은 그대로 두고 이름만 「공지」로 보이며, 부서장 · OWNER가 [공지에서 내리기]로 내린다(새로 고정하는 단추는 없음)
+  const NT = () => !!(OPS.Notices && OPS.Notices.state && OPS.Notices.state().on);
+  const ntcOf = id => NT() && OPS.Notices.ofMsg ? OPS.Notices.ofMsg(id) : null;
+  const canNtc = () => NT() && personal() && OPS.Notices.canWrite && OPS.Notices.canWrite();
   const pinMsgOf = id => S.msgs.get(id) || S.pinMsg.get(id) || null;
   const pinEnded = m => { if (!m || m.deleted_at) return true; if (!m.ref_id) return false; const r = S.ref.get(m.id); return !!r && (r.gone || ["done", "cancel", "fail"].includes(r.state)); };
   function pinsChanged() { try { document.dispatchEvent(new Event("ops:chatpins")); } catch (e) {} }
@@ -515,8 +520,9 @@
       ${labOf(m) ? `<span class="chlab ${esc(labOf(m).toLowerCase())}">${labOf(m)}</span>` : ""}${mine ? "" : `<span class="who"><b data-noi18n>${esc(m.name || "")}</b> · ${esc(DN[m.dept] || "")}${m.bld && m.bld !== "common" ? " · " + esc(BN[m.bld] || m.bld) : ""}${ment}</span>`}
       <div class="bub" data-noi18n data-chsel="${m.id}" tabindex="0">${bodyHtml(m)}${photosHtml(m)}${tr && tr !== m.body ? `<div class="chtr">${esc(tr)}</div>` : ""}${resLine(m)}${needLine(m)}</div>
       ${mine && S.phFail.has(m.id) ? `<span class="meta"><span class="err">사진을 올리지 못했습니다</span> <button type="button" class="btn sm" data-chphre="${m.id}">사진 다시 올리기</button></span>` : ""}
-      <span class="meta">${pinned ? `<span class="chpin" title="${esc((S.pins.get(m.id).by_name || "") + " 님이 고정")}">중요</span> ` : ""}${hm(m.at)}</span>
-      ${sel && (canDel || canPin()) ? `<div class="chact">${canPin() && !S.pinOff ? (S.pins.has(m.id) ? `<button type="button" class="btn sm" data-chpin="${m.id}|0">고정 내리기</button>` : `<button type="button" class="btn sm" data-chpin="${m.id}|1">「중요」로 고정</button>`) : ""}${canDel ? `<button type="button" class="btn sm" data-chdel="${m.id}">이 글 지우기</button>` : ""}</div>` : ""}
+      <span class="meta">${pinned ? `<span class="chpin" title="${esc((S.pins.get(m.id).by_name || "") + " 님이 고정")}">${NT() ? "공지" : "중요"}</span> ` : ntcOf(m.id) ? `<span class="chpin" title="공지로 올린 글">공지</span> ` : ""}${hm(m.at)}</span>
+      ${sel && NT() && (canDel || canNtc() || (canPin() && S.pins.has(m.id))) ? `<div class="chact">${canPin() && !S.pinOff && S.pins.has(m.id) ? `<button type="button" class="btn sm" data-chpin="${m.id}|0">공지에서 내리기</button>` : canNtc() && !ntcOf(m.id) && m.kind === "user" ? `<button type="button" class="btn sm" data-chntc="${m.id}">공지로 올리기</button>` : ""}${canDel ? `<button type="button" class="btn sm" data-chdel="${m.id}">이 글 지우기</button>` : ""}</div>`
+      : sel && (canDel || canPin()) ? `<div class="chact">${canPin() && !S.pinOff ? (S.pins.has(m.id) ? `<button type="button" class="btn sm" data-chpin="${m.id}|0">고정 내리기</button>` : `<button type="button" class="btn sm" data-chpin="${m.id}|1">「중요」로 고정</button>`) : ""}${canDel ? `<button type="button" class="btn sm" data-chdel="${m.id}">이 글 지우기</button>` : ""}</div>` : ""}
     </div>`;
   }
   function pendHtml(p) {
@@ -645,6 +651,7 @@
     const ch = t.closest("[data-chchip]"); if (ch) { S.needOnly = false; S.chip = ch.dataset.chchip; try { localStorage.setItem(KEY_CHIP, S.chip); } catch (x) {} paint(true); return; }
     const re = t.closest("[data-chre]"); if (re) { const p = S.pending.get(re.dataset.chre); if (p) { p.err = ""; send(p.body, p.k); } return; }
     const dl = t.closest("[data-chdel]"); if (dl) { del(+dl.dataset.chdel); return; }
+    const nc = t.closest("[data-chntc]"); if (nc) { const m = S.msgs.get(+nc.dataset.chntc); if (m && OPS.Notices) { S.sel = null; paint(); OPS.Notices.compose(m); } return; }   // 채팅 글 → 공지(0087)
     const pn = t.closest("[data-chpin]"); if (pn) { const [id, on] = pn.dataset.chpin.split("|"); pinSet(id, on === "1", pn); return; }
     if (t.closest("[data-chold]")) { loadOlder().then(() => paint("old")); return; }
     const pk = t.closest("[data-chpick]");
@@ -668,6 +675,7 @@
   });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { catchUp(); markRead(); } });
   addEventListener("online", catchUp);
+  addEventListener("ops:notices", () => { if (S.open) paint(); });   // 공지(0087)가 바뀌면 글의 「공지」 꼬리표 · [공지로 올리기] 다시
 
   // ---- 붙이기 ----------------------------------------------------------------
   function placeButtons() {

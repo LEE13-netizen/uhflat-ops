@@ -37,8 +37,12 @@
     async one(id) { const { data } = await sb().from("chat_msgs").select(COLS).eq("id", id).maybeSingle(); return data || null; },
     // 날짜별(보관함 「업무 대화」): 한국 날짜 하루 0시 ~ 24시
     async day(ymd) {
-      const from = new Date(ymd + "T00:00:00+09:00").toISOString(), to = new Date(new Date(ymd + "T00:00:00+09:00").getTime() + 864e5).toISOString();
-      const { data, error } = await sb().from("chat_msgs").select(COLS).gte("at", from).lt("at", to).order("id", { ascending: true }).limit(3000);
+      const from = new Date(ymd + "T00:00:00+09:00").getTime();
+      return this.range(from, from + 864e5);
+    },
+    // 시각 범위(ms) — 보관함 「업무 대화」의 "어제 야간 근무 이어 보기" · 인수인계 "이 근무 대화"(설계 메모 2판 D)
+    async range(fromMs, toMs) {
+      const { data, error } = await sb().from("chat_msgs").select(COLS).gte("at", new Date(fromMs).toISOString()).lt("at", new Date(toMs).toISOString()).order("id", { ascending: true }).limit(3000);
       if (error) throw error; return data || [];
     },
     async lastRead() {

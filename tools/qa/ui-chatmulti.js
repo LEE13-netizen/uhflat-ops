@@ -3,6 +3,7 @@
 //   ② 보내면 해석 kind multi(조각 글 없음) · 건마다 기록(불출 2 · 시설 업무 1) · chat_link 3번(p_idx 0 · 1 · 2)
 //   ③ 결과 줄 = 건마다 상태 · 한 건 [취소] → 그 기록만 「취소」, 다른 건 그대로
 //   ④ 한 건 글은 지금과 같음(p_idx 없이 연결)
+//   ⑤ 같은 방 · 같은 품목 열린 불출이 있으면 연결(결정 354) · 다른 품목은 새로
 //   서버는 화면 안 가짜(0088 규칙 요약) — 실제 권한 · 거절은 tools/qa/sql/0088-work-chat-multi-local-test.sql
 const { open, chromium, go } = require('./ui-common.js');
 const shut = page => page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });   // 근무 시작 자동 창 등
@@ -119,6 +120,14 @@ async function withLinks(page) {
     await page.fill('#chatIn', ''); await page.type('#chatIn', `${a} 생수 1병`); await page.click('#chatSend'); await page.waitForTimeout(900);
     const one = await page.evaluate(() => ({ send: window.__calls.filter(x => x[0] === 'chat_send').slice(-1)[0][1].p_parse, link: window.__calls.filter(x => x[0] === 'chat_link').slice(-1)[0][1] }));
     rec('④ 한 건 글 = 지금 모양(kind deliv · p_idx 없음)', one.send.kind === 'deliv' && one.link.p_idx === undefined && one.link.p_col === 'deliveries', JSON.stringify(one));
+    // ⑤ 같은 불출 겹침 막기(결정 354): 같은 방 · 같은 품목 열린 불출이 있으면 새로 안 만들고 연결 + 한 줄 · 다른 품목은 새로
+    { const cnt = () => page.evaluate(rid => Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')).filter(x => x.roomId === rid).length, rid[0]);
+      const n0 = await cnt();
+      await page.fill('#chatIn', ''); await page.type('#chatIn', `${a} 생수 3병 부탁해요`); await page.click('#chatSend'); await page.waitForTimeout(900);
+      const n1 = await cnt(), msg = await page.evaluate(() => (document.querySelector('#chatPane .chmsg, #chatPane [role=status]') || {}).textContent || document.getElementById('chatPane').textContent);
+      await page.fill('#chatIn', ''); await page.type('#chatIn', `${a} 다리미 1개`); await page.click('#chatSend'); await page.waitForTimeout(900);
+      const n2 = await cnt();
+      rec('⑤ 같은 방 · 같은 품목 열린 불출 = 연결(새로 안 만듦) · "이미 …님이 올린 불출에 연결함" · 다른 품목 = 새로', n1 === n0 && /이미 .*올린 불출에 연결함/.test(msg) && n2 === n0 + 1, JSON.stringify({ n0, n1, n2, msg: (msg.match(/✓ 이미[^—]*—[^.]*/) || [''])[0] })); }
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '/chat-multi.png' });
     rec('오류 없음', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
     await ctx.close();

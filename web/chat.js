@@ -154,6 +154,8 @@
       if (ph.length && data && data.id != null) await upPhotos(data.id, ph.map(x => x.blob));
       if (!(made && made.parse && made.parse.kind && made.parse.kind !== "none" && made.parse.kind !== "chat")) await doneByText(body).catch(() => {});
       setTimeout(refreshNeed, 1500);
+      { const J = made && made.made ? [].concat(made.made).filter(x => x && x.joined) : [];   // 같은 불출 겹침 막기(354)
+        if (J.length) S.msg = "✓ 이미 " + (J[0].by ? J[0].by + "님이" : "다른 분이") + " 올린 불출에 연결함" + (J.length > 1 ? ` 외 ${J.length - 1}건` : "") + " — 새로 만들지 않았습니다"; }
       if (made && made.made && made.made.done) S.msg = "✓ " + roomTxt(made.parse).trim() + (itemTxt(made.parse) ? " " + itemTxt(made.parse) : "") + " 불출 완료로 기록 — 키핑 할 일에는 올리지 않았습니다";
       if (made && made.made && data && data.id != null) { const row = await (CD() ? CD().one(data.id) : null); if (row) put([row]); refreshRefs(); }
       if (made && made.clean) { S.msg = "✓ " + cleanTxt(made.parse) + " — 청소표에 넣었습니다" + (made.clean.dflt ? "(기본 정비 시간대)" : ""); await refreshClean(); }

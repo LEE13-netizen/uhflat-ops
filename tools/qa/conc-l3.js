@@ -3,7 +3,7 @@
 //   각 연결은 앱과 같은 구독(업무 채팅 chat_msgs INSERT · 객실 기록 ops_docs col=roomSvc)을 건다. 연결 하나가 채팅 글 10개를 보내고, 연결 5개가 2027-06-01 방 메모를 저장한다.
 //   잰 것: 구독까지 시간 · 저장 응답 · 실시간 도착 지연 · 빠진 알림 · 오류. 50단계 뒤 모두 끊고 동시에 다시 붙임(L-d).
 //   부하 글은 해석 "대화(chat)"를 실어 보낸다 → 서버가 AI로 보내지 않음(0078 plain). 12/19 첫 실행에서 숫자 섞인 글이 AI로 가 실제 호출 109번이 났음(11-9)
-//   만드는 기록: 채팅 글(본문 앞 "QA50 L3") · 2027-06-01 roomSvc 메모 — 끝나면 SQL로 지운다.
+//   만드는 기록: 채팅 글(본문 앞 "QA50 L3")만 — 끝나면 SQL로 지운다. (p_parse 대화 실은 모양은 12/19에 아직 실행 안 함 — 하루 2번 한도)
 //   실행: QA50_PINS=/저장소밖/pins.json SB_NODE=/…/node_modules/@supabase/supabase-js node tools/qa/conc-l3.js [최대연결=50]
 const fs = require('fs');
 const { createClient } = require(process.env.SB_NODE || '@supabase/supabase-js');

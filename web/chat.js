@@ -35,7 +35,8 @@
     pins: new Map(), pinMsg: new Map(), pinOff: false,
     att: [], purl: new Map(), phFail: new Map(),   // 사진: 보낼 사진(줄인 것) · 글 사진 주소(잠깐 쓰는 서명 주소) · 글은 갔는데 사진을 못 올린 글 번호 → 사진
     autoOpen: new Set(),   // 펼친 자동 글 묶음(묶음 첫 글 번호)
-    auOn: null,   // 커맨드 센터 「자동 기록」 칸(결정 363 = 가): null = 아직 안 정함(PC 열림 · 휴대폰 닫힘)
+    auOn: null,
+    stf: null,   // 커맨드 센터 상태 띠 거르기(결정 363 = 가 · 297): null | "doing" 진행 중 | "late" 기한 지남 | "done" 오늘 완료. 「확인 필요」는 needOnly 그대로   // 커맨드 센터 「자동 기록」 칸(결정 363 = 가): null = 아직 안 정함(PC 열림 · 휴대폰 닫힘)
     cst: new Map()   // 청소 요청(결정 326): 글 번호 → 오늘 그 방 재실 요청 상태 {mine, other, none, done}   // 「중요」 고정(0081, 결정 298): 글 번호 → 고정 줄 · 띠에 쓸 글(불러온 범위 밖 글 포함)
   };
   const CD = () => OPS.ChatData || null;   // 데이터 층(web/chat-data.js): 해석 · 기록 만들기 · 연결 · 상태
@@ -591,6 +592,35 @@
   const labHtml = m => { const l = labOf(m); return l ? `<span class="chlab ${l[0]}">${l[1]}</span>` : ""; };
   // 보낸 사람 줄 = [부서 아이콘] 부서 · 계정 이름. 동(본관 · 신관)은 넣지 않음 — 채팅은 동 구분 없는 한 방(결정 284 채팅 원문 "본관 신관 구별 상관없어")
   const whoHtml = (m, ment) => `<span class="who">${OPS.deptIcon && DN[m.dept] ? `<span class="chdi">${OPS.deptIcon(m.dept, 13)}</span>` : ""}${esc(DN[m.dept] || "")}${DN[m.dept] ? " · " : ""}<b data-noi18n>${esc(m.name || "")}</b>${ment}</span>`;
+  // ---- 상태 띠 · 업무 카드(결정 363 = 가 — 커맨드 센터만) ----
+  //   글 하나에 연결된 기록의 상태(한 칸 연결 = S.ref 글 번호, 여러 건 = "글:건")를 모아 진행 중 · 기한 지남 · 완료를 셈. 서버 · 저장은 그대로(보이는 것만)
+  const LATE_MIN = 20;   // 기한 지남 = 접수 · 진행 중으로 20분 넘게 남은 업무 — 0076 다시 울림의 부서장 단계(20분)와 같은 값(Ops 정리 값, 대표 결정 아님)
+  function jobStates(m) {
+    if (!m || m.kind !== "user" || m.deleted_at) return [];
+    const mp = multiOf(m);
+    if (mp) return (mp.list || []).map((q, i) => { const r = S.ref.get(m.id + ":" + i); return r ? (r.gone ? "cancel" : r.state) : null; }).filter(Boolean);
+    if (!m.ref_id) return [];
+    const r = S.ref.get(m.id); return [r ? (r.gone ? "cancel" : r.state) : "open"];
+  }
+  function jobOf(m) {
+    const L = jobStates(m); if (!L.length) return null;
+    const open = L.some(x => x === "open" || x === "doing");
+    const late = open && Date.now() - new Date(m.at).getTime() > LATE_MIN * 60000;
+    const done = !open && L.some(x => x === "done") && dayKey(m.at) === todayKey();
+    return { open, late, done };
+  }
+  const stPass = m => { if (!S.stf) return true; const j = jobOf(m); return !!j && (S.stf === "doing" ? j.open : S.stf === "late" ? j.late : j.done); };
+  function statHtml() {
+    let doing = 0, late = 0, done = 0;
+    S.order.forEach(id => { const j = jobOf(S.msgs.get(id)); if (!j) return; if (j.open) doing++; if (j.late) late++; if (j.done) done++; });
+    const t = (k, nm, n, cls, extra) => `<button type="button" class="chst${cls ? " " + cls : ""}${n ? "" : " zero"}" ${extra || `data-chstf="${k}"`} aria-pressed="${k === "need" ? S.needOnly : S.stf === k}"><span>${nm}</span> <b>${n}</b></button>`;
+    return t("doing", "진행 중", doing, "") + t("need", "확인 필요", S.need.size, "warn", `data-chneed="1"`) + t("late", "기한 지남", late, "hot") + t("done", "오늘 완료", done, "ok");
+  }
+  function roomOf(m) {
+    const mp = multiOf(m); if (mp) { const L = [...new Set((mp.list || []).map(q => q.room).filter(Boolean))]; return L.length ? L.slice(0, 3).join(" · ") + (L.length > 3 ? " …" : "") : ""; }
+    const c = cleanOf(m); if (c && c.room) return c.room;
+    return (m.parse && m.parse.room) || "";
+  }
   function msgHtml(m) {
     const mine = m.uid && m.uid === me();
     if (m.kind === "auto") return `<div class="chsys" data-cid="${m.id}"><span class="t">${hm(m.at)}</span>${labHtml(m)}<span data-noi18n>${esc(m.body)}</span></div>`;
@@ -599,8 +629,10 @@
     const tr = m.tr && (document.documentElement.lang === "en" ? m.tr.en : m.tr.ko);
     const sel = S.sel === m.id, pinned = S.pins.has(m.id) && !pinEnded(m);
     const ment = (m.mention_uids || []).includes(me()) ? ' <span class="chat-me">나를 부름</span>' : "";
-    return `<div class="chmsg${mine ? " me" : ""}${sel ? " sel" : ""}" data-cid="${m.id}">
-      ${labHtml(m)}${mine ? "" : whoHtml(m, ment)}
+    const lab = S.embed && labOf(m), j = lab && jobOf(m), rm = lab && roomOf(m);   // 커맨드 센터: 업무 글 = 카드(종류 색 띠 · 호수 크게 · 상태 테두리)
+    const jc = lab ? ` job k-${lab[0]}${j ? (j.late ? " s-late" : j.open ? " s-open" : j.done ? " s-done" : "") : ""}` : "";
+    return `<div class="chmsg${mine ? " me" : ""}${sel ? " sel" : ""}${jc}" data-cid="${m.id}">
+      ${labHtml(m)}${rm ? `<b class="chrm" data-noi18n>${esc(rm)}</b>` : ""}${mine ? "" : whoHtml(m, ment)}
       <div class="bub" data-noi18n data-chsel="${m.id}" tabindex="0">${bodyHtml(m)}${photosHtml(m)}${tr && tr !== m.body ? `<div class="chtr">${esc(tr)}</div>` : ""}${resLine(m)}${needLine(m)}</div>
       ${mine && S.phFail.has(m.id) ? `<span class="meta"><span class="err">사진을 올리지 못했습니다</span> <button type="button" class="btn sm" data-chphre="${m.id}">사진 다시 올리기</button></span>` : ""}
       <span class="meta">${pinned ? `<span class="chpin" title="${esc((S.pins.get(m.id).by_name || "") + " 님이 고정")}">${NT() ? "공지" : "중요"}</span> ` : ntcOf(m.id) ? `<span class="chpin" title="공지로 올린 글">공지</span> ` : ""}${hm(m.at)}</span>
@@ -615,7 +647,7 @@
   function feedHtml() {
     if (S.needOnly && !S.need.size) S.needOnly = false;
     // [web] 2026-12-19 결정 363 = 가(대표 원문 "권장안으로"): 커맨드 센터(embed)에서는 업무 흐름 = 사람 글만, 자동 글은 옆 「자동 기록」 칸(autoHtml). 떠 있는 창은 지금처럼 접기
-    const c = chipNow(), L = S.order.map(id => S.msgs.get(id)).filter(m => (!S.embed || m.kind !== "auto") && (S.needOnly ? S.need.has(m.id) : pass(m, c)));
+    const c = chipNow(), L = S.order.map(id => S.msgs.get(id)).filter(m => (!S.embed || m.kind !== "auto") && (S.needOnly ? S.need.has(m.id) : pass(m, c) && (!S.embed || stPass(m))));
     let out = "", lastDay = "", run = null;
     // [web] 2026-12-19 대표 지시(원문 "오토 자동저장된건 너무 채팅방을 가려서 차지하니 처리해주고"): 이어진 자동 글 2건 이상 = 한 줄 "자동 기록 n건 ▸"(기본 접힘, 누르면 펼침).
     //       묶음 열쇠 = 묶음 첫 글 번호 → 새 자동 글이 들어와도 같은 묶음 · 접힌 채 숫자만 늘어 화면이 튀지 않음. 글 · 거르기 · 업무 상태는 그대로(화면만)
@@ -639,7 +671,7 @@
     });
     flush();
     S.pending.forEach(p => { out += pendHtml(p); });
-    if (!L.length && !S.pending.size) out += `<p class="chempty">${c === "all" ? "아직 글이 없습니다. 아래 칸에 쓰고 [보내기]를 누르면 지점 전체가 봅니다." : "이 거르기에 맞는 글이 없습니다. [전체]를 눌러 보세요."}</p>`;
+    if (!L.length && !S.pending.size) out += `<p class="chempty">${S.stf ? "이 상태의 업무가 없습니다. 같은 칸을 한 번 더 누르면 전체로 돌아갑니다." : c === "all" ? "아직 글이 없습니다. 아래 칸에 쓰고 [보내기]를 누르면 지점 전체가 봅니다." : "이 거르기에 맞는 글이 없습니다. [전체]를 눌러 보세요."}</p>`;
     return out;
   }
   // ---- 「자동 기록」 칸(결정 363 = 가) — 단추를 누르면 생긴 자동 글(청소 시작 · 입실 · 불출 완료 …)만, 새것 위. 글 · 서버는 그대로(보이는 자리만)
@@ -684,7 +716,8 @@
     const f = $("chatFeed"), atEnd = stick === true || nearEnd(), prevH = f ? f.scrollHeight : 0, prevTop = f ? f.scrollTop : 0;
     const c = chipNow();
     $("chatChips").innerHTML = chips().map(x => `<button type="button" data-chchip="${x[0]}" aria-pressed="${x[0] === c && !S.needOnly}">${x[1]}</button>`).join("")
-      + (S.need.size ? `<button type="button" class="chneedc" data-chneed="1" aria-pressed="${S.needOnly}">확인 필요 <b>${S.need.size}</b></button>` : "");
+      + (S.need.size && !S.embed ? `<button type="button" class="chneedc" data-chneed="1" aria-pressed="${S.needOnly}">확인 필요 <b>${S.need.size}</b></button>` : "");
+    const sb = $("chatStat"); if (sb) { sb.hidden = !S.embed; sb.innerHTML = S.embed ? statHtml() : ""; }
     $("chatMsg").textContent = S.msg || ""; $("chatMsg").hidden = !S.msg;
     if (S.embed && S.focus != null) { const fm = S.msgs.get(+S.focus); if (fm && fm.kind === "auto") S.auOn = true; }   // 다른 화면에서 자동 글로 오면 칸을 열고 그 줄로(기억은 안 바꿈)
     f.innerHTML = feedHtml();
@@ -708,6 +741,7 @@
     p.id = "chatPane"; p.className = "chatpane"; p.hidden = true; p.setAttribute("role", "dialog"); p.setAttribute("aria-label", "업무 대화");
     p.innerHTML = `<div class="chhead"><button type="button" class="chback" data-chclose="1" aria-label="닫기"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
         <h2>업무 대화<small><i class="chlive" aria-hidden="true"></i>지점 전체 방 · 글은 1년 보관</small></h2><span id="chatAutoBtn" hidden></span></div>
+      <div class="chstat" id="chatStat" role="group" aria-label="업무 상태" hidden></div>
       <div class="chchips" id="chatChips" role="group" aria-label="거르기"></div>
       <p class="chmsgline" id="chatMsg" role="status" hidden></p>
       <div class="chbody"><div class="chfeed" id="chatFeed" aria-live="polite"></div><aside class="chauto" id="chatAuto" aria-label="자동 기록" hidden></aside></div>
@@ -776,7 +810,7 @@
     if (!S.open) return;
     if (t.closest("[data-chclose]")) { close(); return; }
     if (t.closest("#chatSend")) { const i = $("chatIn"); if (i) send(i.value); return; }
-    const ch = t.closest("[data-chchip]"); if (ch) { S.needOnly = false; S.chip = ch.dataset.chchip; try { localStorage.setItem(KEY_CHIP, S.chip); } catch (x) {} paint(true); return; }
+    const ch = t.closest("[data-chchip]"); if (ch) { S.needOnly = false; S.stf = null; S.chip = ch.dataset.chchip; try { localStorage.setItem(KEY_CHIP, S.chip); } catch (x) {} paint(true); return; }
     const re = t.closest("[data-chre]"); if (re) { const p = S.pending.get(re.dataset.chre); if (p) { p.err = ""; send(p.body, p.k); } return; }
     const dl = t.closest("[data-chdel]"); if (dl) { del(+dl.dataset.chdel); return; }
     const nc = t.closest("[data-chntc]"); if (nc) { const m = S.msgs.get(+nc.dataset.chntc); if (m && OPS.Notices) { S.sel = null; paint(); OPS.Notices.compose(m); } return; }   // 채팅 글 → 공지(0087)
@@ -801,7 +835,8 @@
     const pr = t.closest("[data-chphre]"); if (pr) { e.stopPropagation(); phRetry(+pr.dataset.chphre, pr); return; }
     const ph = t.closest("[data-chph]"); if (ph) { e.stopPropagation(); viewPhoto(ph.dataset.chph); return; }
     const fx = t.closest("[data-chfix]"); if (fx) { e.stopPropagation(); fixNeed(fx.dataset.chfix, fx); return; }
-    const nd = t.closest("[data-chneed]"); if (nd) { S.needOnly = !S.needOnly; paint(true); return; }
+    const nd = t.closest("[data-chneed]"); if (nd) { S.needOnly = !S.needOnly; if (S.needOnly) S.stf = null; paint(true); return; }
+    const sf = t.closest("[data-chstf]"); if (sf) { const k = sf.dataset.chstf; S.stf = S.stf === k ? null : k; S.needOnly = false; paint(true); return; }   // 상태 띠 칸 1번 = 그 업무만, 다시 누르면 전체
     const cu = t.closest("[data-chcundo]"); if (cu) { e.stopPropagation(); cleanUndo(cu.dataset.chcundo, cu); return; }
     const cpu = t.closest("[data-chcput]"); if (cpu) { e.stopPropagation(); cleanPut(cpu.dataset.chcput, cpu); return; }
     const du = t.closest("[data-chdundo]"); if (du) { e.stopPropagation(); doneUndo(du.dataset.chdundo, du); return; }

@@ -48,6 +48,9 @@ async function stayDlg(page) {   // 프론트: 청소 · 재실 → [재실] 거
     if (mobile) { const fh = page.locator('.fph').first(); if (await fh.count()) { await fh.click(); await page.waitForTimeout(300); } }
     const m = await page.evaluate(fit);
     rec(tag + ' 운영판 칸 글자(호수 · 상태 · 성함 · 타 운영사)가 칸 안에(넘침 0)', m.n > 0 && m.bad === 0, JSON.stringify(m));
+    if (squeeze) {   // 글꼴이 더 넓은 환경 흉내(2026-12-18 GitHub 조각 5/5: 38x50 칸 "기록 없음" 넘침) — 가장 긴 상태 글자 · 글자 간격을 넓혀도 넘침 0
+      await page.evaluate(() => document.querySelectorAll('.fpw.ops .fpw2').forEach(e => { e.textContent = '기록 없음'; e.style.letterSpacing = '.12em'; })); await page.waitForTimeout(150);
+      const w = await page.evaluate(fit); rec(tag + ' 넓은 글꼴 흉내: 상태 글자 넘침 0', w.n > 0 && w.bad === 0, JSON.stringify(w)); }
     if (!mobile && !squeeze) { const x = await page.evaluate(pcExtra);
       rec(tag + ' PC 칸 = 블록처럼 상태 글자(328)', x.ours > 0 && x.blk === x.ours, JSON.stringify(x));
       rec(tag + ' 타 운영사 칸 = 「타 운영사」 · 누름 없음 · 대비 3:1 이상', x.oth > 0 && x.othLab === x.oth && x.othClick === 0 && x.othCr >= 3, JSON.stringify(x));

@@ -185,8 +185,11 @@
     const vl = $("verLbl"); if (vl) { vl.textContent = OPS.VERSION; vl.hidden = false; }
     const sv = $("sideVer"); if (sv) { sv.textContent = (mem.get("lang", "ko") === "en" ? "Version " : "버전 ") + OPS.VERSION; sv.hidden = false; }
     $("roles").innerHTML = STAFF_DEPTS().filter(d => canRole(d.id)).map(d => {
-      const n = st.tasks.filter(t => Core.needsAck(t, d.id)).length + (d.id === "HK" && st.master ? svcRows().filter(OPS.Svc.hkNeedsAck).length : 0) + (d.id === "FO" && st.master ? svcRows().filter(foSvcNeed).length : 0);
-      return `<button type="button" data-role="${d.id}" aria-pressed="${d.id === st.role}" aria-label="${esc(d.en + " " + d.name)}${n ? ", 확인 필요 " + n + "건" : ""}"><span class="rc">${icon(d.id)}</span><span class="rl"><span class="re">${esc(d.en)}</span><span class="rk">${esc(d.name)}</span></span>${n ? `<span class="n">${n}</span>` : ""}</button>`;
+      // [web] 2026-12-19 대표 지적(메뉴 서랍 「처리 대기 없음」인데 부서 카드 10): 카드 숫자도 메뉴 숫자와 같은 계산 — 처리 대기(hubCount, 화면 줄 수) + 청소 · 재실 확인.
+      //       예전에는 Core.needsAck(응대 창구 깜빡임용)로 세어 프론트 카드에 다른 부서끼리의 업무까지 들어갔다
+      const w = hubCount(d.id), sv = (d.id === "HK" && st.master ? svcRows().filter(OPS.Svc.hkNeedsAck).length : 0) + (d.id === "FO" && st.master ? svcRows().filter(foSvcNeed).length : 0), n = w + sv;
+      const why = [w ? "처리 대기 " + w : "", sv ? "청소·재실 확인 " + sv : ""].filter(Boolean).join(" · ");
+      return `<button type="button" data-role="${d.id}" aria-pressed="${d.id === st.role}" aria-label="${esc(d.en + " " + d.name)}${n ? ", " + why : ""}"${n ? ` title="${esc(why)}"` : ""}><span class="rc">${icon(d.id)}</span><span class="rl"><span class="re">${esc(d.en)}</span><span class="rk">${esc(d.name)}</span></span>${n ? `<span class="n">${n}</span>` : ""}</button>`;
     }).join("");
     const me = OPS.DEPTS.find(d => d.id === st.role) || {};
     const wb = $("whoBtn"); if (wb) { wb.dataset.who = st.role; wb.innerHTML = `<span class="rc">${icon(me.id)}</span><span class="rk2">${esc(me.name || "")}${st.me && !OPS.Auth ? " · " + esc(nameOf(st.me.id, $("myName").value.trim()) || "로그인") : ""}</span>`; }

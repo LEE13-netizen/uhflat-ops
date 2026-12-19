@@ -20,6 +20,7 @@
   const PAGE = 80, DEL_MS = 5 * 60e3;
   const CHIPS = [["all", "전체"], ["bld", "내 동"], ["dept", "내 부서"], ["me", "나"], ["defect", "하자"], ["lost", "분실물"], ["hand", "인수인계"]];
   const KEY_CHIP = "ops.chat.chip";
+  const KEY_AUTO = "opsFrameUi:ccauto";   // 커맨드 센터 「자동 기록」 칸 열림 · 닫힘(이 기기만, 결정 363)
   const ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12.5a7.5 7.5 0 0 1-11.1 6.6L4 20.5l1.4-4.6A7.5 7.5 0 1 1 20 12.5z"/></svg>';
   const CAM = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
   // 사진(DB 규칙 0077 · 결정 293 ⑤ · 2026-12-19 대표 지적 "사진 찍어서 올리는 기능이 없네 휴대폰"): 한 글에 5장까지, 휴대폰에서 긴 변 1280px · 1MB 아래로 줄여 올림, 1년 보관
@@ -34,6 +35,7 @@
     pins: new Map(), pinMsg: new Map(), pinOff: false,
     att: [], purl: new Map(), phFail: new Map(),   // 사진: 보낼 사진(줄인 것) · 글 사진 주소(잠깐 쓰는 서명 주소) · 글은 갔는데 사진을 못 올린 글 번호 → 사진
     autoOpen: new Set(),   // 펼친 자동 글 묶음(묶음 첫 글 번호)
+    auOn: null,   // 커맨드 센터 「자동 기록」 칸(결정 363 = 가): null = 아직 안 정함(PC 열림 · 휴대폰 닫힘)
     cst: new Map()   // 청소 요청(결정 326): 글 번호 → 오늘 그 방 재실 요청 상태 {mine, other, none, done}   // 「중요」 고정(0081, 결정 298): 글 번호 → 고정 줄 · 띠에 쓸 글(불러온 범위 밖 글 포함)
   };
   const CD = () => OPS.ChatData || null;   // 데이터 층(web/chat-data.js): 해석 · 기록 만들기 · 연결 · 상태
@@ -612,7 +614,8 @@
   }
   function feedHtml() {
     if (S.needOnly && !S.need.size) S.needOnly = false;
-    const c = chipNow(), L = S.order.map(id => S.msgs.get(id)).filter(m => S.needOnly ? S.need.has(m.id) : pass(m, c));
+    // [web] 2026-12-19 결정 363 = 가(대표 원문 "권장안으로"): 커맨드 센터(embed)에서는 업무 흐름 = 사람 글만, 자동 글은 옆 「자동 기록」 칸(autoHtml). 떠 있는 창은 지금처럼 접기
+    const c = chipNow(), L = S.order.map(id => S.msgs.get(id)).filter(m => (!S.embed || m.kind !== "auto") && (S.needOnly ? S.need.has(m.id) : pass(m, c)));
     let out = "", lastDay = "", run = null;
     // [web] 2026-12-19 대표 지시(원문 "오토 자동저장된건 너무 채팅방을 가려서 차지하니 처리해주고"): 이어진 자동 글 2건 이상 = 한 줄 "자동 기록 n건 ▸"(기본 접힘, 누르면 펼침).
     //       묶음 열쇠 = 묶음 첫 글 번호 → 새 자동 글이 들어와도 같은 묶음 · 접힌 채 숫자만 늘어 화면이 튀지 않음. 글 · 거르기 · 업무 상태는 그대로(화면만)
@@ -639,6 +642,32 @@
     if (!L.length && !S.pending.size) out += `<p class="chempty">${c === "all" ? "아직 글이 없습니다. 아래 칸에 쓰고 [보내기]를 누르면 지점 전체가 봅니다." : "이 거르기에 맞는 글이 없습니다. [전체]를 눌러 보세요."}</p>`;
     return out;
   }
+  // ---- 「자동 기록」 칸(결정 363 = 가) — 단추를 누르면 생긴 자동 글(청소 시작 · 입실 · 불출 완료 …)만, 새것 위. 글 · 서버는 그대로(보이는 자리만)
+  const auDef = () => !matchMedia("(max-width: 600px)").matches;
+  const auOn = () => { if (S.auOn == null) { let v = ""; try { v = localStorage.getItem(KEY_AUTO) || ""; } catch (e) {} S.auOn = v ? v === "on" : auDef(); } return S.auOn; };
+  const autoList = () => S.order.map(id => S.msgs.get(id)).filter(m => m && m.kind === "auto" && !m.deleted_at);
+  const today = () => dayKey(new Date().toISOString());
+  function autoHtml() {
+    const L = autoList().reverse(); let out = "", lastDay = "";
+    L.slice(0, 300).forEach(m => {
+      const d = dayKey(m.at); if (d !== lastDay) { out += `<div class="chday">${dayName(d)}</div>`; lastDay = d; }
+      out += `<div class="chsys chau" data-cid="${m.id}"><span class="t">${hm(m.at)}</span><span data-noi18n>${esc(String(m.body || "").replace(/^▶\s*/, ""))}</span></div>`;
+    });
+    return out || `<p class="chempty">아직 자동 기록이 없습니다. 청소 시작 · 입실 · 불출 완료 같은 단추를 누르면 여기에 쌓입니다.</p>`;
+  }
+  function autoBtn() {
+    const n = autoList().filter(m => dayKey(m.at) === today()).length, on = auOn();
+    return `<button type="button" class="chautot" data-chautot="1" aria-expanded="${on}" aria-controls="chatAuto">자동 기록 <b>${n}</b><span aria-hidden="true">${on ? "▾" : "▸"}</span></button>`;
+  }
+  function paintAuto() {
+    const pane = $("chatPane"), box = $("chatAuto"), hb = $("chatAutoBtn"); if (!pane || !box || !hb) return;
+    const on = !!S.embed && auOn();
+    pane.classList.toggle("au-on", on); document.body.classList.toggle("cc-auto", on);
+    hb.hidden = !S.embed; hb.innerHTML = S.embed ? autoBtn() : "";
+    box.hidden = !on;
+    if (on) { const top = box.scrollTop; box.innerHTML = `<div class="chauh">자동 기록 · 새것 위<small>단추를 누르면 여기로만 — 업무 흐름에는 끼지 않음</small></div>` + autoHtml(); box.scrollTop = top; }
+    else box.innerHTML = "";
+  }
   function inputHtml() {
     if (!personal()) return `<div class="chin ro">공용 계정은 읽기만 합니다. 글은 개인 계정으로 보내 주세요.</div>`;
     return `<div class="chatt" id="chatAtt" hidden></div><div class="chin">
@@ -657,7 +686,10 @@
     $("chatChips").innerHTML = chips().map(x => `<button type="button" data-chchip="${x[0]}" aria-pressed="${x[0] === c && !S.needOnly}">${x[1]}</button>`).join("")
       + (S.need.size ? `<button type="button" class="chneedc" data-chneed="1" aria-pressed="${S.needOnly}">확인 필요 <b>${S.need.size}</b></button>` : "");
     $("chatMsg").textContent = S.msg || ""; $("chatMsg").hidden = !S.msg;
+    if (S.embed && S.focus != null) { const fm = S.msgs.get(+S.focus); if (fm && fm.kind === "auto") S.auOn = true; }   // 다른 화면에서 자동 글로 오면 칸을 열고 그 줄로(기억은 안 바꿈)
     f.innerHTML = feedHtml();
+    paintAuto();
+    if (S.focus != null && S.embed) { const el = $("chatAuto") && $("chatAuto").querySelector(`[data-cid="${S.focus}"]`); if (el) { el.classList.add("hit"); el.scrollIntoView({ block: "center" }); S.focus = null; return; } }
     if (S.focus != null) { const el = f.querySelector(`[data-cid="${S.focus}"]`); if (el) { el.classList.add("hit"); el.scrollIntoView({ block: "center" }); S.focus = null; return; } }
     if (atEnd) f.scrollTop = f.scrollHeight;
     else if (stick === "old") f.scrollTop = f.scrollHeight - prevH + prevTop;
@@ -675,10 +707,10 @@
     const p = document.createElement("section");
     p.id = "chatPane"; p.className = "chatpane"; p.hidden = true; p.setAttribute("role", "dialog"); p.setAttribute("aria-label", "업무 대화");
     p.innerHTML = `<div class="chhead"><button type="button" class="chback" data-chclose="1" aria-label="닫기"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
-        <h2>업무 대화<small><i class="chlive" aria-hidden="true"></i>지점 전체 방 · 글은 1년 보관</small></h2></div>
+        <h2>업무 대화<small><i class="chlive" aria-hidden="true"></i>지점 전체 방 · 글은 1년 보관</small></h2><span id="chatAutoBtn" hidden></span></div>
       <div class="chchips" id="chatChips" role="group" aria-label="거르기"></div>
       <p class="chmsgline" id="chatMsg" role="status" hidden></p>
-      <div class="chfeed" id="chatFeed" aria-live="polite"></div>
+      <div class="chbody"><div class="chfeed" id="chatFeed" aria-live="polite"></div><aside class="chauto" id="chatAuto" aria-label="자동 기록" hidden></aside></div>
       <div id="chatInBox">${inputHtml()}</div>`;
     document.body.appendChild(p);
     const f = $("chatFeed");
@@ -714,7 +746,8 @@
   function detach() {
     if (!S.embed) return;
     const p = $("chatPane"); S.embed = false; S.open = false; S.sel = null;
-    if (p) { p.hidden = true; p.classList.remove("embed"); document.body.appendChild(p); }
+    if (p) { p.hidden = true; p.classList.remove("embed", "au-on"); document.body.appendChild(p); }
+    document.body.classList.remove("cc-auto");
   }
 
   // ---- 입력 · 누름 ------------------------------------------------------------
@@ -749,6 +782,7 @@
     const nc = t.closest("[data-chntc]"); if (nc) { const m = S.msgs.get(+nc.dataset.chntc); if (m && OPS.Notices) { S.sel = null; paint(); OPS.Notices.compose(m); } return; }   // 채팅 글 → 공지(0087)
     const pn = t.closest("[data-chpin]"); if (pn) { const [id, on] = pn.dataset.chpin.split("|"); pinSet(id, on === "1", pn); return; }
     if (t.closest("[data-chold]")) { loadOlder().then(() => paint("old")); return; }
+    if (t.closest("[data-chautot]")) { S.auOn = !auOn(); try { localStorage.setItem(KEY_AUTO, S.auOn ? "on" : "off"); } catch (x) {} paintAuto(); return; }   // 「자동 기록」 칸 열기 · 닫기(이 기기에 기억)
     const au = t.closest("[data-chauto]");
     if (au) {   // 자동 글 묶음 펼치기 · 접기 — 다시 그리지 않고 그 자리만(스크롤 그대로)
       const k = +au.dataset.chauto, on = au.getAttribute("aria-expanded") !== "true", l = au.nextElementSibling, a = au.querySelector(".chsysa");

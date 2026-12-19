@@ -66,7 +66,7 @@ const dictCache = new Map<string, { at: number; d: any }>();
 async function dictFor(admin: any, branch: string) {
   const c = dictCache.get(branch);
   if (c && Date.now() - c.at < 300e3) return c.d;
-  const { data, error } = await admin.from("chat_dict").select("phrase, kind, item").eq("branch_id", branch).is("removed_at", null).limit(500);
+  const { data, error } = await admin.from("chat_dict").select("phrase, kind, item").eq("branch_id", branch).is("removed_at", null).order("id").limit(500);   // 순서 고정 = 프롬프트 글자가 같아 캐시가 맞음(결정 361)
   const m = CORE.mergeExtra(DICT.items, error ? [] : data);
   const d = { items: m.items, methods: DICT.methods, hints: m.hints, chat: m.chat };
   dictCache.set(branch, { at: Date.now(), d });
@@ -237,7 +237,7 @@ async function handle(b: any, admin: any, user: any, viaTrigger: boolean, t0: nu
   try {
     msg = await client.beta.messages.create({
       model, max_tokens: r.maxTokens,
-      system: r.system,
+      system: CORE.systemParam(r),
       messages: [{ role: "user", content: r.user }],
       output_config: { effort: EFFORT(day) as any, format: { type: "json_schema", schema: r.schema } },
       ...(noThink(model, day) ? { thinking: { type: "between_tools" } } : {}),
@@ -256,6 +256,7 @@ async function handle(b: any, admin: any, user: any, viaTrigger: boolean, t0: nu
     return json(200, { ok: false, code });
   }
   const u = CORE.usage(msg);
+  console.log("chat-ai: 토큰 " + JSON.stringify({ act: b.act, in: u.tin, out: u.tout, cr: u.cr, cw: u.cw }));   // 숫자만(글 · 키 없음) — 캐시 읽기 · 쓰기는 chat_ai_calls에 칸이 없어 함수 기록으로 봄
   const got = CORE.readJson(msg);
   await done(admin, lim.id, u, model, !got.err, got.err || null);
   if (got.err) { if (day) await putDay(admin, b, null); return json(200, { ok: false, code: got.err }); }

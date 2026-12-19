@@ -121,7 +121,21 @@ eq(C.readJson({ stop_reason: "refusal", content: [] }).err, "refusal", "refusal"
 eq(C.readJson({ stop_reason: "max_tokens", content: [{ type: "text", text: "{" }] }).err, "cut", "max_tokens");
 eq(C.readJson({ stop_reason: "end_turn", content: [{ type: "thinking", thinking: "" }, { type: "text", text: "{oops" }] }).err, "json", "깨진 JSON");
 eq(C.readJson({ stop_reason: "end_turn", content: [{ type: "thinking", thinking: "" }, { type: "text", text: '{"a":1}' }] }).val, { a: 1 }, "thinking 블록 건너뛰고 글만");
-eq(C.usage({ usage: { input_tokens: 10, cache_read_input_tokens: 5, output_tokens: 7 } }), { tin: 15, tout: 7 }, "토큰 수");
+eq(C.usage({ usage: { input_tokens: 10, cache_read_input_tokens: 5, output_tokens: 7 } }), { tin: 15, tout: 7, cr: 5, cw: 0 }, "토큰 수(tin = 캐시 포함 입력 전체)");
+eq(C.usage({ usage: { input_tokens: 30, cache_creation_input_tokens: 3600, output_tokens: 90 } }), { tin: 3630, tout: 90, cr: 0, cw: 3600 }, "토큰 수: 캐시 쓰기");
+eq(C.usage({}), { tin: 0, tout: 0, cr: 0, cw: 0 }, "토큰 수: usage 없음");
+
+// ⑤-2 프롬프트 캐시(결정 361): 해석은 system 끝에 5분 캐시 표시, 글마다 바뀌는 것은 user 칸에만 → 다른 글이어도 system 글자가 같아야 캐시가 맞음
+{
+  const a = C.parseRequest("2468 생수 2병 가짜글A", DICT), b = C.parseRequest("3579 에어컨 안 돼요 가짜글B", DICT);
+  const sa = C.systemParam(a), sb = C.systemParam(b);
+  ok(Array.isArray(sa) && sa.length === 1 && sa[0].type === "text" && sa[0].text === a.system, "해석: system = 블록 하나(글 그대로)");
+  eq(sa[0].cache_control, { type: "ephemeral" }, "해석: 5분 캐시 표시");
+  ok(JSON.stringify(sa) === JSON.stringify(sb) && JSON.stringify(a.schema) === JSON.stringify(b.schema), "다른 글이어도 system · 스키마 글자가 같음(캐시 앞부분 고정)");
+  ok(!a.system.includes("가짜글A") && !b.system.includes("가짜글B") && a.user.includes("가짜글A"), "글 내용은 system에 들어가지 않음");
+  eq(typeof C.systemParam(C.translateRequest("hi there", "ko")), "string", "번역: 캐시 안 함(글 그대로)");
+  eq(typeof C.systemParam(C.dayRequest([{ id: "1", at: 0, dept: "FO", text: "1713 생수 2병" }], "2026-12-19")), "string", "하루 끝: 캐시 안 함");
+}
 
 // ⑥ 요청 검사
 ok(C.checkBody({ act: "parse", branch: "SEOCHO", msgId: "a1", text: "1713 생수" }).act === "parse", "parse 요청");

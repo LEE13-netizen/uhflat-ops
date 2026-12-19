@@ -148,7 +148,7 @@
       system: RULES + "\n\n품목 사전(id: 한국어 / 영어):\n" + d.it + "\n\n방법 사전(id: 한국어 / 영어):\n" + d.me + "\n\n청소 종류 사전: " + CLEAN_KINDS.join(", ") + hintText(dict.hints),
       user: "<msg>" + fence(text) + "</msg>",
       schema: parseSchema(dict.items, dict.methods),
-      maxTokens: 1024
+      maxTokens: 1024, cache: true   // 프롬프트 캐시(결정 361): 지시문 · 사전 · 스키마는 글마다 같음 → system 끝에 캐시 표시
     };
   }
 
@@ -320,7 +320,11 @@
     const t = (msg.content || []).filter(b => b && b.type === "text").map(b => b.text).join("");
     try { return { val: JSON.parse(t) }; } catch (e) { return { err: "json" }; }
   }
-  const usage = msg => { const u = (msg && msg.usage) || {}; return { tin: (u.input_tokens | 0) + (u.cache_read_input_tokens | 0) + (u.cache_creation_input_tokens | 0), tout: u.output_tokens | 0 }; };
+  // tin = 입력 전체(캐시 읽기 · 쓰기 포함 — chat_ai_calls.tok_in이 지금까지와 같은 뜻이 되게), cr · cw = 그중 캐시 읽기 · 쓰기(비용 계산용, 결정 361)
+  const usage = msg => { const u = (msg && msg.usage) || {}; const cr = u.cache_read_input_tokens | 0, cw = u.cache_creation_input_tokens | 0;
+    return { tin: (u.input_tokens | 0) + cr + cw, tout: u.output_tokens | 0, cr, cw }; };
+  // system 칸: cache면 블록 하나 + 5분 캐시 표시(호출마다 바뀌는 글은 user 칸에만 있음), 아니면 글 그대로(하루 끝 · 번역은 하루 몇 번뿐이라 쓰기 웃돈만 듦)
+  const systemParam = r => r.cache ? [{ type: "text", text: r.system, cache_control: { type: "ephemeral" } }] : r.system;
 
   // 요청 본문 검사(index.ts) — 형식이 틀리면 null + 이유
   function checkBody(b) {
@@ -346,5 +350,5 @@
     return { act, branch: b.branch, msgId, text, to: b.to === "en" ? "en" : "ko", bld: s(b.bld, 30), rule: s(b.rule, 10) };   // rule = 화면 규칙 kind(있으면)
   }
 
-  OPS.ChatAiCore = { CLEAN_KINDS, cleanFields, mergeExtra, rowsToMsgs, dayRow, skipReason, withAlias, KINDS, DAY_KINDS, ARCH, DEPTS, parseRequest, translateRequest, dayRequest, roomIndex, pickRoom, normParse, normTranslate, normDay, readJson, usage, checkBody, fence };
+  OPS.ChatAiCore = { CLEAN_KINDS, cleanFields, mergeExtra, rowsToMsgs, dayRow, skipReason, withAlias, KINDS, DAY_KINDS, ARCH, DEPTS, parseRequest, translateRequest, dayRequest, roomIndex, pickRoom, normParse, normTranslate, normDay, readJson, usage, systemParam, checkBody, fence };
 })(typeof window !== "undefined" ? window : globalThis);

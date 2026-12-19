@@ -1005,8 +1005,8 @@
     if (!tpDel()) return;
     st.tp.sheet = null; st.tp.imp = null; st.tp.nz = null;
     $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>템플릿 가져오기</h3>
-      <form id="tpImpF" onsubmit="return false"><p class="sub">노션에서 내보낸 <b>zip</b>(형식 "Markdown & CSV", 하위 페이지 포함)을 그대로 고르면 됩니다. 이 기기 안에서만 풀고, 고른 페이지만 템플릿으로 넣습니다. 바꾼 결과 파일(JSON: { "tpl": [...], "tplVar": [...] })도 됩니다. 넣은 템플릿은 "검토 전"으로 표시되고, 프론트 부서장이 보고 "검토됨"으로 바꿉니다. 원문·파일은 저장소에 올리지 마십시오. 큰 zip은 PC에서 권장.</p>
-      <label class="f">파일<input type="file" id="tpImpFile" accept=".zip,.json,application/zip,application/x-zip-compressed,application/json"></label><div id="tpImpOut"></div></form>`;
+      <form id="tpImpF" onsubmit="return false"><p class="sub">노션에서 내보낸 <b>.md 파일</b>(템플릿 페이지 내보내기) 또는 <b>zip</b>(형식 "Markdown & CSV", 하위 페이지 포함)을 그대로 고르면 됩니다. 이 기기 안에서만 읽고, 고른 페이지만 템플릿으로 넣습니다. 바꾼 결과 파일(JSON: { "tpl": [...], "tplVar": [...] })도 됩니다. 넣은 템플릿은 "검토 전"으로 표시되고, 프론트 부서장이 보고 "검토됨"으로 바꿉니다. 원문·파일은 저장소에 올리지 마십시오. 큰 zip은 PC에서 권장.</p>
+      <label class="f">파일<input type="file" id="tpImpFile" accept=".zip,.md,.json,application/zip,application/x-zip-compressed,text/markdown,application/json"></label><div id="tpImpOut"></div></form>`;
     if (!$("dlg").open) $("dlg").showModal();
   }
   // 노션 zip: JSZip(예약표 읽기와 같은 도구, OPS.Rooms.need)으로 .md · .csv만 읽음. 사진 등 다른 파일은 읽지 않고 개수만
@@ -1032,14 +1032,27 @@
     const r = TP.fromNotion(files, st.tp.list.map(t => t.id));
     st.tp.imp = null; st.tp.nz = Object.assign(r, { other, ack: false }); tpNzPaint();
   }
-  const nzLang = x => x.langs.map(l => (TP.LANGS.find(z => z[0] === l) || [, l])[1]).join("·");
+  // [2026-12-19 Ops 10기 전달] 노션 .md 한 파일: zip과 같은 계산(TP.fromNotion)에 파일 하나로 넘긴다. 이 기기 안에서만 읽음
+  function tpMdRead(file) {
+    const msg = h => { if ($("tpImpOut")) $("tpImpOut").innerHTML = h; };
+    if (file.size > 5 * 1048576) { msg(`<p class="warnt">파일이 너무 큽니다(${Math.round(file.size / 1048576)}MB). 템플릿 페이지만 내보내 주십시오.</p>`); return; }
+    const rd = new FileReader();
+    rd.onload = () => {
+      if (!$("tpImpF")) return;
+      const r = TP.fromNotion([{ path: file.name || "templates.md", text: String(rd.result || "") }], st.tp.list.map(t => t.id));
+      if (!r.items.length) { msg(`<p class="warnt">템플릿을 찾지 못했습니다. 노션 템플릿 페이지를 Markdown으로 내보낸 .md 파일인지 확인해 주십시오.</p>`); return; }
+      st.tp.imp = null; st.tp.nz = Object.assign(r, { other: 0, ack: false }); tpNzPaint();
+    };
+    rd.readAsText(file);
+  }
+  const nzLang = x => (x.blds && x.blds.length ? "본관·신관 " : "") + x.langs.map(l => (TP.LANGS.find(z => z[0] === l) || [, l])[1]).join("·");
   function tpNzPaint() {
     const N = st.tp.nz, out = $("tpImpOut"); if (!N || !out) return;
     const box = out.querySelector(".nzl"), top = box ? box.scrollTop : 0;
     const L = N.items, sel = L.filter(x => x.on && !x.exists), fl = sel.filter(x => x.flags.length), nf = fl.reduce((a, x) => a + x.flags.length, 0);
     const row = (x, i) => `<div class="nzr${x.on && !x.exists ? "" : " off"}"><label class="nzh"><input type="checkbox" data-nzon="${i}" ${x.on && !x.exists ? "checked" : ""} ${x.exists ? "disabled" : ""}><b>${esc(x.title)}</b></label>
       <div class="nzm"><select data-nzcat="${i}" aria-label="분류" ${x.exists ? "disabled" : ""}>${TP.CATS.map(c => `<option${c === x.cat ? " selected" : ""}>${esc(c)}</option>`).join("")}</select><small>${x.chars.toLocaleString()}자 · ${esc(nzLang(x) || "-")}${x.split ? "(언어 구분 있음)" : ""}${x.catHow === "기본" ? " · 분류 추측 못 함" : ""}${x.path ? " · " + esc(x.path) : ""}</small>${x.exists ? ` <i class="tpb off">이미 있음(건너뜀)</i>` : ""}</div>
-      ${x.flags.length || x.masked || x.long || x.pre ? `<div class="nzf">${x.flags.map((f, k) => `<span class="nzb"><i class="tpb">확인 필요: ${esc(f.label)}</i> <code>${esc(f.m)}</code> <button type="button" class="btn sm" data-tpa="nzrep" data-i="${i}" data-k="${k}">${esc(f.rep)}로 바꾸기</button></span>`).join("")}${x.masked ? `<i class="tpb">카드번호·비밀번호 형태는 [가림]으로 바꿈</i>` : ""}${x.long ? `<i class="tpb">3000자 넘음 — 뒤는 잘림(매뉴얼일 수 있음)</i>` : ""}${x.pre ? `<i class="tpb">언어 제목 앞 글을 첫 언어에 붙임</i>` : ""}</div>` : ""}</div>`;
+      ${x.flags.length || x.masked || x.long || x.pre || x.bldAuto ? `<div class="nzf">${x.bldAuto ? `<i class="tpb">확인 필요: 본관 · 신관 자동 판정(같은 제목 첫째 = 본관 · 둘째 = 신관)</i>` : ""}${x.flags.map((f, k) => `<span class="nzb"><i class="tpb">확인 필요: ${esc(f.label)}</i> <code>${esc(f.m)}</code> <button type="button" class="btn sm" data-tpa="nzrep" data-i="${i}" data-k="${k}">${esc(f.rep)}로 바꾸기</button></span>`).join("")}${x.masked ? `<i class="tpb">카드번호·비밀번호 형태는 [가림]으로 바꿈</i>` : ""}${x.long ? `<i class="tpb">3000자 넘음 — 뒤는 잘림(매뉴얼일 수 있음)</i>` : ""}${x.pre ? `<i class="tpb">언어 제목 앞 글을 첫 언어에 붙임</i>` : ""}</div>` : ""}</div>`;
     out.innerHTML = `<p><b>노션 페이지 ${L.length}개</b> · 넣을 것 <b id="nzSel">${sel.length}</b>개 · 이미 있음 ${L.filter(x => x.exists).length}개(건너뜀)${N.skipped.length ? ` · 하위 페이지 목록뿐인 페이지 ${N.skipped.length}개 뺌` : ""}${N.other ? ` · 사진 등 다른 파일 ${N.other}개 읽지 않음` : ""}</p>
       <p class="sub">${nf ? `<b class="warnt">확인 필요 ${nf}건</b>(템플릿 ${fl.length}개) — 전화번호·이메일·계좌·이름처럼 보이는 글입니다. 손님·직원 개인 값이면 [바꾸기]로 자리표시를 넣거나 그 페이지를 빼 주십시오. ` : "확인 필요 없음. "}분류는 노션 표의 분류 칸 → 제목 낱말 순으로 추측했습니다. 틀리면 바꿔 주십시오.</p>
       <div class="nzl">${L.map(row).join("")}</div>
@@ -1063,6 +1076,7 @@
   }
   function tpImpRead(file) {
     if (/\.zip$/i.test(file.name || "") || /zip/.test(file.type || "")) { tpNzRead(file); return; }
+    if (/\.(md|markdown)$/i.test(file.name || "") || /markdown/.test(file.type || "")) { tpMdRead(file); return; }   // [2026-12-19] 노션 템플릿 페이지 .md 한 파일
     st.tp.nz = null;
     const rd = new FileReader();
     rd.onload = () => {
@@ -5710,7 +5724,9 @@
     const meHK = st.role === "HK" ? myName() : "";
     const sOf = new Map();
     const stOf = id => { if (!sOf.has(id)) sOf.set(id, fpSt(id, svcBy.get(id))); return sOf.get(id); };
-    return { M, by, needIds, hotIds, q, stOf, meHK, svcBy, phone: fpPhone(), typ: !fpPhone() && fpTypeOn() };
+    // 2026-12-19 대표 결정 341 = 가: 키핑 부서장 · 하우스맨(단순 화면이 아닌 키핑)은 칸에 청소 단계(청소 중 · 인스펙 대기 · 입실 가능 등)를 함께 — 성함 대신(0028)
+    const hkStg = st.role === "HK" && !fieldSimple() ? id => { const x = svcBy.get(id), k = x ? OPS.Svc.status(x) : ""; return k ? (SV_SHORT[k] != null ? SV_SHORT[k] : k) : ""; } : null;
+    return { M, by, needIds, hotIds, q, stOf, meHK, svcBy, hkStg, phone: fpPhone(), typ: !fpPhone() && fpTypeOn() };
   }
   // [타입 보기](2026-12-17 대표 결정 277 = 가): 판 위 바꿔 보기 — 누르면 모든 칸의 성함 자리에 객실 타입. 프론트 · 관리 · OWNER 화면만(키핑 · 시설은 그대로), 고른 값은 그 기기에만
   const fpTypeOk = () => ["FO", "MG", "MN"].includes(st.role) || !!(OPS.Auth && OPS.Auth.owner);
@@ -5725,14 +5741,15 @@
     const nm = fpName(bsName(id, S.bs)), flag = hot ? "긴급" : need ? "미확인" : oooOf(id) ? "판매 중지" : nsOf(id) ? "비판매" : "";
     const prevK = fpSeen.get(id); fpSeen.set(id, S.k);
     const cls = ["fpc", "s-" + S.k, prevK && prevK !== S.k && fpSeenDate === st.rdate ? "chg" : "", st.fpK && st.fpK !== S.k ? "dim" : "", hot ? "hot" : "", need ? "need" : "", C.meHK && isMine(id, C.meHK) ? "mine" : "", C.q && no.startsWith(C.q) ? "hit" : ""].filter(Boolean).join(" ");
-    const say = [no + "호", S.w, r.type, flag, ts.length ? "열린 업무 " + ts.length + "건" : ""].filter(Boolean).join(", ");
+    const stg = C.hkStg ? C.hkStg(id) : "";
+    const say = [no + "호", S.w, stg, r.type, flag, ts.length ? "열린 업무 " + ts.length + "건" : ""].filter(Boolean).join(", ");
     if (C.alive) return `<button type="button" class="fpc ops s-${S.k}${ts.length ? " job live" : " dim"}" style="${pos}" data-room="${esc(id)}" aria-label="${esc(say)}"><span class="fpn">${esc(no)}</span>${ts.length ? `<b class="ccbdg num" aria-hidden="true">${ts.length}</b>` : ""}</button>`;   // 커맨드 센터: 할 일 있는 방만 살아 있음(테두리 + 숫자), 누르면 객실 창(휴대폰도 바로)
     if (C.ops && !C.phone) {   // 2026-12-18 대표 결정 328 = 가: PC 운영판 칸 = 블록처럼 — 바탕 상태 색 + 호수 + 상태 글자(투숙 중 · 퇴실 · 퇴실 완료 · 공실) + 성함(성함 규칙 0028 · 0050 · 229 · 263 그대로), 누르면 객실 창. 업무 · 긴급은 테두리 색(315)
       const bs = S.bs, word = !bs ? S.w : bs.k === "free" && bs.ready === false ? "퇴실 완료" : bs.w, tg = bs && bs.tag ? bs.tag : "";
-      const sub = C.typ ? (r.type ? `<span class="fpnm fptyv">${esc(r.type)}</span>` : "") : nm ? `<span class="fpnm" data-noi18n>${esc(nm)}</span>` : "";
+      const sub = C.typ ? (r.type ? `<span class="fpnm fptyv">${esc(r.type)}</span>` : "") : C.hkStg ? (stg ? `<span class="fpnm fpstg">${esc(stg)}</span>` : "") : nm ? `<span class="fpnm" data-noi18n>${esc(nm)}</span>` : "";
       return `<button type="button" class="${cls} ops blk${ts.length ? " job" : ""}" style="${pos}" data-room="${esc(id)}" aria-label="${esc(say)}"><span class="fpn">${esc(no)}</span><span class="fpw2">${esc(word)}${tg ? `<em>${esc(tg)}</em>` : ""}</span>${sub}</button>`;
     }
-    if (C.ops) return `<button type="button" class="${cls} ops${ts.length ? " job" : ""}" style="${pos}" ${C.phone ? `data-fps="${esc(id)}" aria-haspopup="dialog"` : `data-room="${esc(id)}"`} aria-label="${esc(say)}"><span class="fpn">${esc(no)}</span>${C.typ && r.type ? `<span class="fptyv">${esc(r.type)}</span>` : ""}</button>`;   // 운영판(307 · 314 · 315 = 가): 호수 + 상태 색, [타입 보기]면 호수 + 타입, 업무 · 긴급은 테두리 색(숫자는 누르면)
+    if (C.ops) return `<button type="button" class="${cls} ops${ts.length ? " job" : ""}" style="${pos}" ${C.phone ? `data-fps="${esc(id)}" aria-haspopup="dialog"` : `data-room="${esc(id)}"`} aria-label="${esc(say)}"><span class="fpn">${esc(no)}</span>${C.typ && r.type ? `<span class="fptyv">${esc(r.type)}</span>` : stg ? `<span class="fpstg">${esc(stg)}</span>` : ""}</button>`;   // 운영판(307 · 314 · 315 = 가): 호수 + 상태 색, [타입 보기]면 호수 + 타입, 업무 · 긴급은 테두리 색(숫자는 누르면)
     return `<button type="button" class="${cls}" style="${pos}" ${C.phone ? `data-fps="${esc(id)}" aria-haspopup="dialog"` : `data-room="${esc(id)}"`} aria-label="${esc(say)}"><span class="fpn">${esc(no)}</span>${ts.length ? `<b class="fpbdg num" aria-hidden="true">${ts.length}</b>` : ""}<span class="fpt"><i class="fpd" aria-hidden="true"></i><span>${esc(S.w || "—")}</span></span>${C.typ ? (r.type ? `<span class="fpnm fptyv">${esc(r.type)}</span>` : "") : nm ? `<span class="fpnm" data-noi18n>${esc(nm)}</span>` : ""}${flag ? `<span class="fpf"><b class="${hot ? "hot" : need ? "need" : ""}">${esc(flag)}</b></span>` : ""}</button>`;
   }
   function fpGrid(b, f, wg, C, rot) {
@@ -5844,7 +5861,7 @@
         return `<div class="opsbh"><b>${esc(bd.name)}</b><span class="sub num">남은 방 ${left(b)} · 층을 누르면 펼침</span></div><div class="fplist">${floors.map(f => {
           const on = f === open, rs = fpRoomsOn(M, b, f), done = rs.filter(r => !["out", "ing"].includes(C.stOf(OPS.Rooms.roomId(b, r.no)).k)).length;
           const wings = on ? fpWings(M, b, f) : [];
-          return `<div class="fpfl"><button type="button" class="fph" data-fpo="${esc(b + "|" + f)}" aria-expanded="${on}" aria-label="${esc(bd.name)} ${esc(f)}층, 정비 끝 ${done}/${rs.length}"><b class="num">${esc(f)}F</b>${opsThumb(M, b, f, C)}<span class="fpn2 num">${done}/${rs.length} ${on ? "▴" : "▾"}</span></button>${on ? `<div class="fpx">${wings.map(w => `${w.name ? `<p class="fpcap">${esc(w.name)}</p>` : ""}${fpGrid(b, f, w, C, true)}`).join("")}${fpStray(M, b, f, wings, C)}<p class="sub fpnote">방을 누르면 객실 창(성함 · 투숙 · 업무)</p></div>` : ""}</div>`;
+          return `<div class="fpfl"><button type="button" class="fph" data-fpo="${esc(b + "|" + f)}" aria-expanded="${on}" aria-label="${esc(bd.name)} ${esc(f)}층, 정비 끝 ${done}/${rs.length}"><b class="num">${esc(f)}F</b>${opsThumb(M, b, f, C)}<span class="fpn2 num">${done}/${rs.length} ${on ? "▴" : "▾"}</span></button>${on ? `<div class="fpx">${wings.map(w => `${w.name ? `<p class="fpcap">${esc(w.name)}</p>` : ""}${fpGrid(b, f, w, C, true)}`).join("")}${fpStray(M, b, f, wings, C)}<p class="sub fpnote">방을 누르면 객실 창(${C.hkStg ? "청소 · 투숙 · 업무" : "성함 · 투숙 · 업무"})</p></div>` : ""}</div>`;
         }).join("")}</div>`;
       }).join("")}</section>`;
     }

@@ -51,7 +51,7 @@ async function boot(b, auth, mode, rows0) {
     OPS.SB = { rpc: async (fn, args) => {
       window.__calls.push([fn, JSON.parse(JSON.stringify(args))]);
       if (mode === 'nofn') return { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.audit_list' } };
-      if (fn === 'audit_list') { const p = args.p || {}; const all = p.before_id ? [] : rows; return { data: { rows: all.slice(0, p.limit || 100), all: !!(OPS.Auth.owner || (OPS.Auth.head && OPS.Auth.dept === 'FO')) }, error: null }; }
+      if (fn === 'audit_list') { const p = args.p || {}; const all = rows.filter(r => !p.before_id || r.id < p.before_id); return { data: { rows: all.slice(0, p.limit || 100), all: !!(OPS.Auth.owner || (OPS.Auth.head && OPS.Auth.dept === 'FO')) }, error: null }; }
       if (fn === 'audit_undo') {
         if (args.p_id === 102) return { data: null, error: { code: '42501', message: '다른 직원이 한 일은 그 부서 부서장이나 OWNER에게 되돌려 달라고 요청하세요' } };
         if (args.p_id === 103 && args.p_confirm) return { data: null, error: { code: '40001', message: '그 뒤에 시험프론트님이 (12-02 10:06) 바꿔서 되돌릴 수 없습니다' } };
@@ -78,8 +78,14 @@ async function boot(b, auth, mode, rows0) {
   const btn = await page.evaluate(() => { const x = document.getElementById('auditBtn'); return x ? x.parentElement.closest('#acctDD') !== null : false; });
   rec('② 부서장: 내 계정 메뉴에 「감사 로그」 단추', btn, String(btn));
   await page.evaluate(() => document.getElementById('auditBtn').click()); await page.waitForTimeout(500);
+  // 2026-12-19 결정 333 = 가: 처음에는 사람이 한 일만(시스템 줄 100 숨김) → [자동 연동도 보기]를 누르면 5줄
+  const v0 = await page.evaluate(() => ({ n: document.querySelectorAll('#auditPanel .al li').length, ids: [...document.querySelectorAll('#auditPanel .al li')].map(li => +li.dataset.alid),
+    note: (document.querySelector('#auditPanel .al-auto') || {}).textContent || '', tabs: document.querySelectorAll('#auditPanel [data-altab]').length }));
+  rec('333 처음 = 사람이 한 일만(시스템 줄 100 없음) · "자동 연동 줄 1개는 숨김" · 키핑 부서장은 칸 나누기 없음(로그인 기록 함수 전)', v0.n === 4 && v0.ids.indexOf(100) < 0 && /자동 연동 줄 1개는 숨김/.test(v0.note) && v0.tabs === 0, JSON.stringify(v0));
+  await page.click('[data-al="auto"]'); await page.waitForTimeout(400);
   const v = await page.evaluate(() => ({ n: document.querySelectorAll('#auditPanel .al li').length, txt: document.getElementById('auditPanel').textContent,
-    undo: [...document.querySelectorAll('#auditPanel [data-alundo]')].map(x => +x.dataset.alundo) }));
+    undo: [...document.querySelectorAll('#auditPanel [data-alundo]')].map(x => +x.dataset.alundo), pressed: document.querySelector('[data-al="auto"]').getAttribute('aria-pressed') }));
+  rec('333 [자동 연동도 보기] → 5줄 · 단추 눌림 표시 · "사람이 한 일만 보기"로 바뀜', v.n === 5 && v.pressed === 'true' && /사람이 한 일만 보기/.test(v.txt), JSON.stringify({ n: v.n, p: v.pressed }));
   rec('② 목록 5줄 · 누가 · 업무 문장(객실 이름 + 동작) · 바뀐 내용', v.n === 5 && /시험룸메이드/.test(v.txt) && /본관 1201호 청소 완료/.test(v.txt) && /청소 완료: 페이스 타월 2 · 바스 타월 2 · 침구 1 · 객실청소/.test(v.txt) && /본관 1203호 업무 「수건」 진행 중 → 완료/.test(v.txt), `줄 ${v.n}`);
   rec('② 메모는 가린 글(결정 88) · 손님 칸은 "값은 남기지 않음"', /키핑 비고: “가짜비고A” → “가짜비고B \[번호\]”/.test(v.txt) && /예약자명: 바뀜\(값은 남기지 않음\)/.test(v.txt) && /연락처\(주\): 넣음\(값은 남기지 않음\)/.test(v.txt) && !/010-/.test(v.txt), '');
   const raw = v.txt.replace(/예: 1201 또는 본관 1201/, '');
@@ -147,7 +153,7 @@ async function boot(b, auth, mode, rows0) {
   { const { ctx, page } = await boot(b, { lead: true, head: true, dept: 'HK', uid: 'u-me' });
     await page.evaluate(() => document.getElementById('auditBtn').click()); await page.waitForTimeout(500);
     const x = await page.evaluate(() => ({ dept: !!document.querySelector('#alF select[name=dept]'), scope: /이 지점 전체/.test(document.getElementById('auditPanel').textContent), n: document.querySelectorAll('#auditPanel .al li').length }));
-    rec('책임 매니저 + 키핑 부서장(0052): 부서장 범위(부서 칸 없음 · "이 지점 전체" 아님)', !x.dept && !x.scope && x.n === 5, JSON.stringify(x));
+    rec('책임 매니저 + 키핑 부서장(0052): 부서장 범위(부서 칸 없음 · "이 지점 전체" 아님)', !x.dept && !x.scope && x.n === 4, JSON.stringify(x));
     await ctx.close(); }
   // 2026-12-09 DB 규칙 0048(0052에서도 그대로): 프론트 부서장 = 전체(부서 칸 있음) · [되돌리기]는 결정 35 그대로(프론트 사람 줄 102만)
   { const { ctx, page } = await boot(b, { head: true, dept: 'FO', uid: 'u-foh' });
@@ -170,7 +176,27 @@ async function boot(b, auth, mode, rows0) {
   { const { ctx, page } = await boot(b, { owner: true, dept: 'MG', uid: 'u-own' });
     await page.evaluate(() => document.getElementById('auditBtn').click()); await page.waitForTimeout(500);
     const u = await page.evaluate(() => [...document.querySelectorAll('#auditPanel [data-alundo]')].map(x => +x.dataset.alundo));
-    rec('OWNER: [되돌리기] = 되돌린 줄 말고 전부(104 · 103 · 102 · 100)', JSON.stringify(u) === '[104,103,102,100]', JSON.stringify(u));
+    if (process.env.AL_SHOT_TOP) for (const [w, th] of [[390, 'light'], [1280, 'light'], [390, 'dark']]) {   // 눈으로 볼 때만(AL_SHOT_TOP=폴더) — 333 · 334 칸 · 단추
+      await page.setViewportSize({ width: w, height: 844 }); await page.evaluate(t => document.documentElement.setAttribute('data-theme', t), th); await page.waitForTimeout(200);
+      await page.locator('#auditPanel').screenshot({ path: `${process.env.AL_SHOT_TOP}/audit-${w > 600 ? 'pc' : 'phone'}-${th}.png` }); }
+    rec('OWNER 처음(333): [되돌리기] = 사람 줄 중 되돌린 줄 말고 전부(104 · 103 · 102)', JSON.stringify(u) === '[104,103,102]', JSON.stringify(u));
+    await page.click('[data-al="auto"]'); await page.waitForTimeout(400);
+    const u2 = await page.evaluate(() => [...document.querySelectorAll('#auditPanel [data-alundo]')].map(x => +x.dataset.alundo));
+    rec('OWNER [자동 연동도 보기]: [되돌리기] = 되돌린 줄 말고 전부(104 · 103 · 102 · 100)', JSON.stringify(u2) === '[104,103,102,100]', JSON.stringify(u2));
+    // 334: OWNER는 「업무 기록 | 로그인 기록」 칸 — 로그인 기록 = 「직원·권한 → 감사 로그」로 가는 단추(서버 읽기 함수 전)
+    const t = await page.evaluate(() => [...document.querySelectorAll('#auditPanel [data-altab]')].map(x => x.textContent + ':' + x.getAttribute('aria-pressed')));
+    await page.click('[data-altab="login"]'); await page.waitForTimeout(200);
+    const lg = await page.evaluate(() => ({ go: !!document.querySelector('#auditPanel [data-staffopen="audit"]'), list: document.querySelectorAll('#auditPanel .al li').length }));
+    rec('334 OWNER: 칸 「업무 기록(고름) | 로그인 기록」 · 로그인 기록 = [로그인 기록 열기](직원·권한 → 감사 로그)', JSON.stringify(t) === '["업무 기록:true","로그인 기록:false"]' && lg.go && lg.list === 0, JSON.stringify([t, lg]));
+    await ctx.close(); }
+  // 333: 자동 연동 줄이 많아도(시스템 600줄 + 사람 3줄) 화면이 더 읽어 사람 줄을 모음 · 숨긴 수 표시
+  { const many = []; for (let i = 0; i < 600; i++) many.push(base(5000 - i, { actor_uid: null, actor_name: null, actor_kind: 'system', actor_dept: null, col: 'roomDays', label: '객실 상태(예약표) 고침', depts: ['FO'] }));
+    [4300, 4250, 4200].forEach(id => many.push(base(id, { col: 'roomSvc', label: '청소 완료', room: 'main-1201', paths: ['done'], after: { done: { at: 1, by: '시험룸메이드' } } })));
+    const { ctx, page } = await boot(b, { owner: true, dept: 'MG', uid: 'u-own' }, '', many);
+    await page.evaluate(() => document.getElementById('auditBtn').click()); await page.waitForTimeout(700);
+    const x = await page.evaluate(() => ({ n: document.querySelectorAll('#auditPanel .al li').length, asks: window.__calls.filter(c => c[0] === 'audit_list').map(c => c[1].p.limit + (c[1].p.before_id ? '<' + c[1].p.before_id : '')),
+      note: (document.querySelector('#auditPanel .al-auto') || {}).textContent || '' }));
+    rec('333 시스템 600줄 + 사람 3줄: 500줄씩 두 번 읽어 사람 줄 3개 · "자동 연동 줄 600개는 숨김"', x.n === 3 && x.asks.length >= 3 && /600개는 숨김/.test(x.note), JSON.stringify(x));
     await ctx.close(); }
   await b.close();
   const f = R.filter(x => !x).length; console.log(f ? `errors ${f}` : 'ALL PASS'); process.exit(f ? 1 : 0);

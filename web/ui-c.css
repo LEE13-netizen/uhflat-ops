@@ -400,6 +400,10 @@
   .sp-pend td input,.sp-pend td select,button.sp-tfix,.sp-t select,.sp-mv{min-height:44px}
   :where(#staffPanel) :where(button,select,input:not([type=checkbox]):not([type=radio]):not([type=hidden])){min-height:44px}
 }
+/* --- 2026-12-19 결정 333 · 334 「감사 로그」: 칸(업무 기록 | 로그인 기록) · [자동 연동도 보기] 한 줄 --- */
+#auditPanel .al-tabs{margin:0 0 12px}
+#auditPanel .al-auto{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
+#auditPanel .al-auto .sp-g{margin:0}
 
 /* 2026-12-19 홈 = 커맨드 센터(대표 지시): 아이콘 · 돌아가기 줄 · 로고 · 휴대폰 왼쪽 아래 둥근 단추 · 띄운 창 × 옆 */
 .ccico{flex:none;vertical-align:-4px}

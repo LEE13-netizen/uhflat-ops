@@ -90,9 +90,28 @@
     return Object.assign({ id }, doc);
   }
   const patch = (d, p) => S().update(C().deliveries, d.id, Object.assign({ updatedAt: Date.now() }, p));
-  const go = (d, actor) => patch(d, { go: by(actor) });
-  const done = (d, actor, note) => patch(d, { done: by(actor, { partial: !!note, note: clean(note, 80) }) });
-  const fail = (d, actor, why) => { const w = clean(why, 80); if (!w) throw new Error("못 하는 이유를 적어 주십시오. 예: 바스 타월 재고 없음"); return patch(d, { fail: by(actor, { why: w }) }); };
+  // [web] 2026-12-19 50명 동시 사용 점검 11-2 X3: 두 사람이 같은 불출을 동시에 [완료] · [불가]로 누르면 둘 다 저장돼 완료와 불가가 함께 남았다.
+  //   출발 · 완료 · 불가는 "아직 끝나지 않은 불출"(완료 · 불가 · 취소 칸이 비어 있음)일 때만 서버에서 저장한다(ops_merge_if, DB 변경 없음).
+  //   늦게 누른 사람은 "이미 ○○님이 완료했습니다"를 본다. 서버에 그 함수가 없는 DB(옛 시험판)면 예전처럼 저장한다
+  const OPEN = { done: null, fail: null, cancel: null };
+  async function patchOpen(d, p) {
+    const S0 = S(), body = Object.assign({ updatedAt: Date.now() }, p);
+    let ok = null;
+    if (S0.mergeIf) { try { ok = await S0.mergeIf(C().deliveries, d.id, body, OPEN); } catch (e) { if (!/PGRST202|ops_merge_if|Could not find the function/i.test(String(e && (e.code || "") + " " + (e.message || "")))) throw e; } }
+    if (ok === null) return S0.update(C().deliveries, d.id, body);
+    if (ok) return;
+    let cur = null; try { cur = await S0.get(C().deliveries, d.id); } catch (e) {}
+    const who = x => (x && x.by ? x.by + "님이 " : "다른 사람이 ");
+    const err = new Error(!cur ? "이 불출을 찾지 못했습니다. 화면을 새로 확인해 주십시오."
+      : cur.cancel ? `이미 ${who(cur.cancel)}취소했습니다. 저장하지 않았습니다.`
+      : cur.done ? `이미 ${who(cur.done)}완료했습니다. 저장하지 않았습니다.`
+      : cur.fail ? `이미 ${who(cur.fail)}불가로 처리했습니다(${cur.fail.why || "사유 없음"}). 저장하지 않았습니다.`
+      : "다른 사람이 먼저 이 불출을 바꿨습니다. 화면을 확인하고 다시 눌러 주십시오.");
+    err.conflict = true; err.cur = cur; throw err;
+  }
+  const go = (d, actor) => patchOpen(d, { go: by(actor) });
+  const done = (d, actor, note) => patchOpen(d, { done: by(actor, { partial: !!note, note: clean(note, 80) }) });
+  const fail = (d, actor, why) => { const w = clean(why, 80); if (!w) throw new Error("못 하는 이유를 적어 주십시오. 예: 바스 타월 재고 없음"); return patchOpen(d, { fail: by(actor, { why: w }) }); };
   const reopen = (d, actor) => patch(d, { done: null, fail: null, go: null, reopened: by(actor) });
   const cancel = (d, actor) => patch(d, { cancel: by(actor) });
 

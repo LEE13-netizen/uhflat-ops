@@ -6,7 +6,7 @@
 //   ⑤ 다른 메뉴로 가면 채팅 칸이 빠지고(오른쪽 창으로 뜨지 않음) 돌아오면 그대로 · 머리줄 [업무 대화] = 커맨드 센터로
 //   ⑥ 휴대폰: [채팅 | 현황판] · 넘침 0
 //   ⑪ 채팅 → 청소 요청(결정 326): 미리보기 · 오늘 그 방 재실 요청 · 결과 줄 · [되돌리기] · 수건만 · 오후로 봄 · 키핑은 단추 없음 · 청소표 「채팅」
-//   ⑬ 보관함 「업무 대화」: 맨 앞 칸 · 날짜 고르면 그날 전체 · 거르기 · CSV(글 본문 없이, 개인 계정만) · 줄 누르면 커맨드 센터
+//   ⑬ 보관함 「업무 대화」: 맨 앞 칸 · 날짜 고르면 그날 전체 · 거르기 · CSV(글 본문 없이, 개인 계정만) · 줄 누르면 커맨드 센터 · [어제 야간 근무 이어 보기] · 인수인계 [이 근무 대화]
 //   ⑩ 「중요」 고정(0081, 결정 298): 부서장 고정 → 메인 알림 띠 맨 앞 → 누르면 그 글 · 내리면 · 연결 업무가 끝나면 빠짐 · 일반 직원 · 0081 전엔 단추 없음
 const { open, chromium, go } = require('./ui-common.js');
 const shut = page => page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });   // 근무 시작 자동 창 등
@@ -262,6 +262,20 @@ async function boot(b, auth, opt) {
       const txt = require('fs').readFileSync(await dl.path(), 'utf8');
       const lines = txt.replace(/^\ufeff/, '').split('\r\n');
       rec('⑬ CSV: 머리줄 + 4줄 · 쓴 사람 · 호수 있음 · 글 본문 없음 · 파일 이름 영문', lines.length === 5 && /쓴 사람/.test(lines[0]) && /시험프론트/.test(txt) && /1713/.test(txt) && !/부탁해요|청소 시작|수건 확인/.test(txt) && /^UHC_chat_2026-12-02_/.test(dl.suggestedFilename()), JSON.stringify({ n: lines.length, head: lines[0], f: dl.suggestedFilename() }));
+      // 어제 야간 근무 이어 보기: 12/1 23:00(한국) 글 하나 → 12/2에서 [어제 야간 근무 이어 보기] → 그 글만 · [그날 0~24시로] → 다시 4줄
+      await page.evaluate(() => { window.__rows.push({ id: 9, at: '2026-12-01T14:00:00Z', uid: 'u-fo1', name: '시험프론트', dept: 'FO', kind: 'user', body: '야간 글', rooms: [], bld: 'main', mention_uids: [], mention_depts: [], lang: null, tr: null, parse: null, photos: [], deleted_at: null }); });
+      await page.click('.chaarch [data-acnight]'); await page.waitForTimeout(500);
+      const nt = await page.evaluate(() => ({ n: document.querySelectorAll('.chaarch .chrow').length, t: (document.querySelector('.chaarch .chrow .at') || {}).textContent || '', lab: (document.querySelector('.chaarch .dayf') || {}).textContent || '' }));
+      await page.click('.chaarch [data-acrx]'); await page.waitForTimeout(500);
+      const n4 = await page.evaluate(() => document.querySelectorAll('.chaarch .chrow').length);
+      rec('⑬ [어제 야간 근무 이어 보기] = 전날 22:00 ~ 그날 08:00 글만 · [그날 0~24시로] = 그날 4줄', nt.n === 1 && /야간 글/.test(nt.t) && /어제 야간 근무/.test(nt.lab) && /12\/1 22:00 ~ 12\/2 08:00/.test(nt.lab) && n4 === 4, JSON.stringify({ nt, n4 }));
+      // 인수인계 기록 「이 근무 대화」 → 보관함 「업무 대화」가 그 근무(근무 시작 ~ 근무 끝)로
+      await page.evaluate(() => OPS.Store.add('handovers', { dept: 'FO', date: '2026-12-02', at: Date.parse('2026-12-02T00:15:00Z'), shiftStart: Date.parse('2026-12-01T23:00:00Z'), by: '시험프론트', uid: 'u-me', role: 'FO', memo: '', why: '', leftTotal: 0, left: [], other: [], rule: 3 }));
+      await page.evaluate(() => document.querySelector('#tabs [data-tab="shift"]').click()); await page.waitForTimeout(500);
+      const hasLink = await page.evaluate(() => document.querySelectorAll('[data-chshift]').length);
+      if (hasLink) { await page.evaluate(() => document.querySelector('[data-chshift]').click()); await page.waitForTimeout(600); }
+      const sh = await page.evaluate(() => ({ ak: !!document.querySelector('.chaarch'), n: document.querySelectorAll('.chaarch .chrow').length, lab: (document.querySelector('.chaarch .dayf') || {}).textContent || '' }));
+      rec('⑬ 인수인계 기록 [이 근무 대화] → 업무 대화가 그 근무(08:00 ~ 09:15) 3줄만', hasLink >= 1 && sh.ak && sh.n === 3 && /이 근무 대화/.test(sh.lab), JSON.stringify({ hasLink, sh }));
       await page.click('.chaarch [data-chago="12"]'); await page.waitForTimeout(500);
       const on = await page.evaluate(() => document.body.classList.contains('cc-on'));
       rec('⑬ 줄을 누르면 커맨드 센터로', on, String(on)); await ctx.close(); }

@@ -4,7 +4,7 @@
   "use strict";
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const won = n => (n == null ? "—" : Math.round(n).toLocaleString("ko-KR"));
-  const sign = n => (n == null ? "—" : (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(Math.round(n)).toLocaleString("ko-KR"));
+  const sign = n => (n == null ? "—" : (n > 0 ? "+" : "") + Math.round(n).toLocaleString("ko-KR"));   // 화면 기존 표기(signWon)와 같은 글자 — 시험이 원 단위 글자로 대조
   const last4 = s => { const t = String(s || "").replace(/[^A-Za-z0-9]/g, ""); return t ? "…" + t.slice(-4) : "—"; };
   // ① 기준 칸 하나: [이름, 값, 상태(ok | w | h | n)]
   const src = (k, v, s, id) => `<div><span class="av-k">${esc(k)}</span><span class="av-v"${id ? ` id="${id}"` : ""}><span class="av-dot ${s === "ok" ? "" : esc(s || "n")}"></span>${esc(v)}</span></div>`;

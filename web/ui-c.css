@@ -400,3 +400,19 @@
   .sp-pend td input,.sp-pend td select,button.sp-tfix,.sp-t select,.sp-mv{min-height:44px}
   :where(#staffPanel) :where(button,select,input:not([type=checkbox]):not([type=radio]):not([type=hidden])){min-height:44px}
 }
+
+/* 2026-12-19 홈 = 커맨드 센터(대표 지시): 아이콘 · 돌아가기 줄 · 로고 · 휴대폰 왼쪽 아래 둥근 단추 · 띄운 창 × 옆 */
+.ccico{flex:none;vertical-align:-4px}
+.backbar.ccback .home{display:inline-flex;align-items:center;gap:6px;min-height:44px}
+#tabs [data-tab="center"] .ccico{margin-right:8px;vertical-align:-3px}
+.cct .ccico{margin-right:8px;vertical-align:-3px}
+header .mark[data-home]{cursor:pointer;border-radius:var(--r-ctl,10px)}
+header .mark[data-home]:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.homefab{display:none}
+@media (max-width:720px){
+  .homefab:not([hidden]){display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;position:fixed;left:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:40;width:56px;height:56px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);box-shadow:var(--shadow-2,0 4px 14px rgba(0,0,0,.14));font-weight:600;line-height:1}
+  .homefab span{font-size:11px}
+  body.hasfab footer{padding-bottom:84px}
+}
+#dlg .dlg>.dlghome{position:sticky;top:6px;z-index:3;float:right;margin:0 6px 0 0;width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;border:0;background:var(--fill,var(--soft));color:var(--ink)}
+#dlg .dlg>.dlghome:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}

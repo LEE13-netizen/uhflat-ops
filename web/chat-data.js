@@ -79,7 +79,8 @@
       const P = OPS.ChatParse; if (!P) return null;
       const items = OPS.Desk ? OPS.Desk.ITEMS.concat(OPS.Desk.TASKS) : [];
       const a = A();
-      return P.parse(text, { rooms: D.rooms, bld: OPS.chatWorkB ? OPS.chatWorkB() : "", home: a && a.homeB || "", items, extra: D.extra });
+      const ctx = { rooms: D.rooms, bld: OPS.chatWorkB ? OPS.chatWorkB() : "", home: a && a.homeB || "", items, extra: D.extra };
+      return P.parseMany ? P.parseMany(text, ctx) : P.parse(text, ctx);   // 호수가 둘 이상이면 건마다 나눔(결정 350 = 가) — 하나면 parse와 같음
     },
 
     // ---- 보내기 ----
@@ -89,12 +90,25 @@
       const k = opt.key || cid();
       const pz = opt.parse !== undefined ? opt.parse : D.parse(body);
       // 규칙이 못 잡은 글(kind none, need 없음)은 해석을 싣지 않는다 → 서버가 AI에 보낼지 정한다(0075 · 0078). 대화(chat) · 호수 없음(need)은 싣는다
-      const sendParse = !pz || (pz.kind === "none" && !pz.need) ? null : Object.assign({ kind: pz.kind, room: pz.room, rid: pz.rid, items: pz.items, how: pz.how, urgent: pz.urgent, need: pz.need },
-        pz.kind === "clean" ? { from: pz.from, to: pz.to, kinds: pz.kinds, only: pz.only, pm: pz.pm } : {});   // 청소 요청 칸(결정 326) — 서버는 DB 규칙 0082부터 받음, 그 전에는 서버가 해석을 비움
+      const slim = q => Object.assign({ kind: q.kind, room: q.room, rid: q.rid, items: q.items, how: q.how, urgent: q.urgent, need: q.need },
+        q.kind === "clean" ? { from: q.from, to: q.to, kinds: q.kinds, only: q.only, pm: q.pm } : {});   // 청소 요청 칸(결정 326) — 서버는 DB 규칙 0082부터 받음, 그 전에는 서버가 해석을 비움
+      // 여러 건(350): 건마다 같은 칸만(조각 글 frag는 보내지 않음 — 원문은 글 본문에만). 서버 0088 전에는 서버가 해석을 비움 → 화면이 글을 다시 읽어 결과 줄을 보임
+      const sendParse = !pz || (pz.kind === "none" && !pz.need) ? null : pz.kind === "multi" ? { kind: "multi", urgent: pz.urgent, list: pz.list.map(slim) } : slim(pz);
       const r = await D.rpc("chat_send", { p_body: body, p_client_id: k, p_mentions: opt.mentions || [], p_reply: opt.reply || null, p_parse: sendParse }, "보내지 못했습니다. 연결을 확인하고 다시 보내 주세요.");
       const out = { id: r && r.id, dup: !!(r && r.dup), key: k, parse: pz };
       if (out.id && !out.dup && pz && REC[pz.kind]) {
         try { out.made = await D.make(out.id, body, pz); } catch (e) { out.err = e.message; }
+      }
+      if (out.id && !out.dup && pz && pz.kind === "multi") {   // 건마다 기록 → 연결(한 건이 실패해도 나머지는 만듦 — 실패한 건은 「확인 필요」 · 결과 줄 [다시 만들기])
+        out.made = []; const errs = [];
+        for (let i = 0; i < pz.list.length; i++) {
+          const q = pz.list[i]; if (q.need) continue;
+          try {
+            if (REC[q.kind]) out.made.push(Object.assign({ idx: i }, await D.make(out.id, q.frag || body, q, i)));
+            else if (q.kind === "clean" && q.rid && D.canClean()) await D.applyClean(out.id, q);
+          } catch (e) { errs.push((q.room || "") + " " + e.message); }
+        }
+        if (errs.length) out.err = errs.join(" / ");
       }
       if (out.id && !out.dup && pz && pz.kind === "clean" && !pz.need && pz.rid && D.canClean()) {
         try { out.clean = await D.applyClean(out.id, pz); } catch (e) { out.err = e.message; }
@@ -103,10 +117,12 @@
     },
 
     // 해석 결과로 기록 만들기 → 연결. 이미 연결됐으면 그대로
-    async make(msgId, body, pz) {
+    //   idx = 여러 건 글의 몇 번째 건(결정 350, DB 규칙 0088) — 없으면 한 건 글(지금과 같음)
+    async make(msgId, body, pz, idx) {
       const col = REC[pz && pz.kind]; if (!col) return null;
       const me = my(); if (!me || !A() || A().kind !== "personal") throw new Error("개인 계정만 기록을 만듭니다");
-      const cur = await D.one(msgId); if (cur && cur.ref_id) return { col: cur.ref_col, id: cur.ref_id, already: true };
+      if (idx != null) { const ln = await D.linkOf(msgId, idx); if (ln) return { col: ln.col, id: ln.ref, already: true }; }
+      else { const cur = await D.one(msgId); if (cur && cur.ref_id) return { col: cur.ref_col, id: cur.ref_id, already: true }; }
       if (!pz.rid) throw new Error("→ 호수를 넣으면 " + (pz.kind === "deliv" ? "불출" : pz.kind === "defect" ? "시설 업무" : "분실물") + "로 보냅니다");
       const b = String(pz.rid).split("-")[0], no = String(pz.rid).split("-").slice(1).join("-");
       let made;
@@ -119,18 +135,23 @@
       } else if (pz.kind === "defect") {
         if (!OPS.Core) throw new Error("업무 기능을 불러오지 못했습니다");
         made = await OPS.Core.createTask({ kind: "repair", toDept: "FM", title: String(body || "").replace(/\s+/g, " ").trim().slice(0, 40) || (no + " 하자"), detail: "채팅에서 자동",
-          room: no, building: b, roomId: pz.rid, priority: pz.urgent ? "긴급" : "일반", onceId: "chat-" + msgId }, me);
+          room: no, building: b, roomId: pz.rid, priority: pz.urgent ? "긴급" : "일반", onceId: "chat-" + msgId + (idx != null ? "-" + idx : "") }, me);
       } else if (pz.kind === "lost") {
         if (!OPS.Desk) throw new Error("분실물 기능을 불러오지 못했습니다");
         made = await OPS.Desk.addLost({ item: String(body || "").replace(/\s+/g, " ").trim().slice(0, 80), roomId: pz.rid, b, building: BN[b] || b, no, place: "기타" }, me);
       }
       if (!made || !made.id) throw new Error("기록을 만들지 못했습니다");
-      await D.rpc("chat_link", { p_id: msgId, p_col: col, p_ref: made.id });
+      await D.rpc("chat_link", idx != null ? { p_id: msgId, p_col: col, p_ref: made.id, p_idx: idx } : { p_id: msgId, p_col: col, p_ref: made.id });
       return { col, id: made.id, done: !!made.doneNow };
     },
+    // 여러 건 글의 그 건 연결(0088 chat_links). 표가 없으면(0088 전) null
+    async linkOf(msgId, idx) {
+      try { const { data, error } = await sb().from("chat_links").select("col,ref").eq("msg_id", msgId).eq("idx", idx).maybeSingle(); return error ? null : data; } catch (e) { return null; }
+    },
     // 이미 한 불출(331)을 되돌리기 = 그 불출 기록을 「취소」로(지우지 않음 · 0039 감사 기록에 남음). 글 쓴 사람만(화면), 서버 규칙이 다시 판정
-    async undoDoneDeliv(msgId) {
-      const m = await D.one(msgId); if (!m || m.ref_col !== "deliveries" || !m.ref_id) throw new Error("되돌릴 불출 기록이 없습니다");
+    async undoDoneDeliv(msgId, idx) {
+      const m = idx != null ? await D.linkOf(msgId, idx).then(l => l && { ref_col: l.col, ref_id: l.ref }) : await D.one(msgId);
+      if (!m || m.ref_col !== "deliveries" || !m.ref_id) throw new Error("되돌릴 불출 기록이 없습니다");
       const doc = await OPS.Store.get("deliveries", m.ref_id); if (!doc) throw new Error("불출 기록을 찾지 못했습니다");
       if (doc.cancel) return true;
       await OPS.Desk.cancel(Object.assign({ id: m.ref_id }, doc), my());

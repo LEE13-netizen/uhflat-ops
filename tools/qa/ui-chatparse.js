@@ -69,6 +69,32 @@ const DN = [
 const db = [];
 for (const [t, want] of DN) { const g = P.parse(t, { rooms: rooms.concat(['main-1111']), bld: 'main' }); if (!Object.keys(want).every(k => JSON.stringify(g[k]) === JSON.stringify(want[k]))) db.push(t + ' → ' + JSON.stringify(g)); }
 rec('⑤ 이미 한 불출 ' + DN.length + '문장(331)', !db.length, db.join(' | ') || '모두 맞음');
+// ⑥ 한 글에 요청 여러 개(결정 350 = 가, DB 규칙 0088): 실제 같은 긴 글 10개 — 빠진 요청 0
+{
+  const RM = []; for (const b of ['main', 'annex']) for (let fl = 2; fl <= 18; fl++) for (let n = 1; n <= 24; n++) RM.push(b + '-' + fl + String(n).padStart(2, '0'));
+  const sum = r => (r.kind === 'multi' ? r.list : [r]).map(p => (p.room || '-') + ':' + p.kind + (p.items && p.items.length ? '(' + p.items.map(i => i.id + '×' + i.qty).join('+') + ')' : '') + (p.need ? '[' + p.need + ']' : '') + (p.urgent ? '!' : '')).join(' | ');
+  const M = [
+    ['1203 생수 2병, 1507 수건 3장, 1810 에어컨 안 돼요', '1203:deliv(water×2) | 1507:deliv(big×3) | 1810:defect'],
+    ['1203 생수 2병 수건 3장\n1507 롤휴지 2개', '1203:deliv(water×2+big×3) | 1507:deliv(roll×2)'],
+    ['1405 변기 막혔어요 / 1406 세면대 물 안 내려가요 / 1407 생수 4병', '1405:defect | 1406:defect | 1407:deliv(water×4)'],
+    ['1712 지갑 두고 갔어요, 1713 생수 3병 급해요', '1712:lost | 1713:deliv(water×3)!'],
+    ['1203 재실 11~15, 1204 수건만, 1205 청소 X', '1203:clean | 1204:clean | 1205:clean'],
+    ['1203 생수 2병 그리고 1507 다리미 하나 그리고 1810 TV 안 켜져요', '1203:deliv(water×2) | 1507:deliv(iron×1) | 1810:defect'],
+    ['1309 베개 2개, 1310 옷걸이 5개, 1311 쓰레기 수거, 1312 tissue 2', '1309:deliv(pillow×2) | 1310:deliv(hanger×5) | 1311:deliv(trash×1) | 1312:deliv(tissue×2)'],
+    ['1203 생수 2, 1203 수건 2 부탁해요', '1203:deliv(water×2+big×2)'],   // 같은 방 = 1건(지금 모양)
+    ['1203, 1204 생수 2병씩', '1203:none[check] | 1204:deliv(water×2)'],   // 호수만 있는 건 = 확인 필요(짐작하지 않음)
+    ['1203 생수 2병, 1204 수건 2장 11~15 사이', '1203:deliv(water×2) | 1204:deliv(big×2)'],
+    ['1203 생수 2병, 1204 수건 2장, 11~15 사이에', '1203:deliv(water×2)[check] | 1204:deliv(big×2)[check]'],   // 누구 것인지 모르는 시각 = 건마다 확인 필요
+    ['1203 생수 2병, 1204 수건 2장, 급해요', '1203:deliv(water×2)[check]! | 1204:deliv(big×2)[check]!'],   // 따로 떨어진 "급해요" = 모든 건 긴급 + 확인 필요
+    ['1713 생수 3병', '1713:deliv(water×3)']
+  ];
+  const mb = [];
+  for (const [t, want] of M) { const g = P.parseMany(t, { rooms: RM, bld: 'main' }); if (sum(g) !== want) mb.push(JSON.stringify(t) + ' → ' + sum(g)); }
+  const one = P.parseMany('1713 생수 3병', { rooms: RM }), oneP = P.parse('1713 생수 3병', { rooms: RM });
+  const many = P.parseMany(Array.from({ length: 12 }, (_, i) => (1201 + i) + ' 생수 1병').join(', '), { rooms: RM });
+  rec('⑥ 한 글 여러 건 ' + M.length + '문장(350) · 한 건은 parse와 같음 · 10건 넘으면 over', !mb.length && JSON.stringify(one) === JSON.stringify(oneP) && many.list.length === 10 && many.over === 2,
+    mb.join(' | ') || '모두 맞음');
+}
 const keys = Object.keys(P.parse('1713 생수 3병', { rooms, bld: 'main' })).sort().join(',');
 rec('③ 결과 칸(C와 같은 이름) · 원문 없음', keys === 'en,how,item,items,kind,ko,lang,ok,qty,rid,room,src,urgent' && !JSON.stringify(P.parse('1713 생수 3병 부탁', { rooms })).includes('부탁'), keys);
 const f = R.filter(x => !x).length;

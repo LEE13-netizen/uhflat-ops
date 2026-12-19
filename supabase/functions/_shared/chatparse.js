@@ -57,7 +57,7 @@
              towelOnly: ["수건만", "타월만", "towels? only"], none: ["청소 ?(x|엑스|안 ?함|안 ?해|안 ?해도|필요 ?없|no)", "노 ?청소", "no clean(ing)?", "do not disturb", "dnd"],
              notToday: ["내일", "모레", "tomorrow"] },
     // 호수 뒤에 오면 호수가 아닌 단위(시각 · 수량 · 가격 · 층 등)
-    notRoomAfter: "(?:시|분|개|병|원|명|박|장|층|일|월|년|%|번째|회|만|천|롤|세트|pcs|ml|kg|g\\b)"
+    notRoomAfter: "(?:시|분|개|병|원|명|박|장|층|일|월|년|%|번째|회|만|천|롤(?!\\s*휴지)|세트|pcs|ml|kg|g\\b)"
   };
   const TASK_IDS = ["trash", "swap", "collect"];   // 수량이 아니라 할 일(OPS.Desk.TASKS)
   const KNUM = { "하나": 1, "한": 1, "둘": 2, "두": 2, "셋": 3, "세": 3, "넷": 4, "네": 4, "다섯": 5, "여섯": 6, "일곱": 7, "여덟": 8, "아홉": 9, "열": 10,
@@ -69,7 +69,7 @@
 
   // 호수: 3~4자리 숫자 중 객실 목록에 있는 것(앞뒤 숫자 · 쉼표 · 점 · 쌍점 아님, 뒤에 단위 아님). 서버 0074 chat_rooms와 같은 규칙
   function findRooms(text, roomIds) {
-    const re = new RegExp("(?:^|[^0-9,.:])([0-9]{3,4})(?![0-9,.:])(?!\\s*" + DICT.notRoomAfter + ")", "g");
+    const re = new RegExp("(?:^|[^0-9,.:])([0-9]{3,4})(?![0-9]|[,.:][0-9])(?!\\s*" + DICT.notRoomAfter + ")", "g");   // 뒤 쉼표 · 점은 숫자가 이어질 때만 막음("1,203" · "12.50") — "1203, 1507"은 호수(결정 350)
     const nums = []; let m;
     while ((m = re.exec(text))) { if (!nums.includes(m[1])) nums.push(m[1]); }
     const ids = roomIds || [];
@@ -174,7 +174,57 @@
     if (isHand) return Object.assign(out, { kind: "hand", room, rid });
     return out;
   }
-  const NAME = { clean: "청소 요청", deliv: "키핑 불출", defect: "시설 하자", lost: "분실물", hand: "인수인계", chat: "대화", none: "" };
-  OPS.ChatParse = { parse, findRooms, cleanTime, DICT, NAME };
+  // ---- 한 글에 요청 여러 개(대표 결정 350 = 가, 2026-12-19, DB 규칙 0088) ----------------------------------------
+  //   방 번호 기준으로 글을 나눠 건마다 parse(). 호수가 둘 이상 나올 때만 — 하나뿐이면 parse()와 똑같다(지금 모양 그대로).
+  //   조각 = 쉼표 · 줄바꿈 · ; · / · "그리고" · "and" · 마침표 뒤 띄어쓰기로 자른 것.
+  //   · 호수 있는 조각 → 새 건. 같은 호수가 다시 나오면 그 건에 붙임(같은 방 여러 품목 = 1건)
+  //   · 호수 없는 조각에 요청 낱말(품목 · 하자 · 분실물 · 청소)이 있으면 앞 건에 붙임(앞 건이 없으면 다음 건) — "1203 생수 2병, 수건 3장"
+  //   · 호수 없는 조각이 "급해요" · "11~15"처럼 누구 것인지 모르는 말이면 → 모든 건에 「확인 필요」(need check), 급함은 글 전체(urgent)
+  //   · 호수만 있고 요청이 없는 건("1203, 1204 생수 2병"의 1203) → kind none + need check(옆 건을 짐작해 붙이지 않음 — 원칙 8)
+  //   · 최대 10건, 넘으면 over = 남은 건 수(화면이 "나눠 보내 주세요")
+  //   결과: { ok, src:"rule", kind:"multi", list:[parse 결과 + frag(그 조각 글 — 화면 안에서만, 서버로 보내지 않음)], urgent, lang, over? }
+  const SPLIT = /\s*(?:[,\n;/，、]|\s그리고\s|\sand\s|\.(?=\s)|\s+\+\s+)\s*/i;
+  function parseMany(text, ctx) {
+    ctx = ctx || {};
+    const t0 = String(text || "");
+    const all = findRooms(lower(t0), ctx.rooms);
+    if (all.length < 2) return parse(t0, ctx);
+    const segs = t0.split(SPLIT).map(x => x.trim()).filter(Boolean);
+    const groups = []; let shared = false, sharedUrg = false; const pend = [];
+    const reqWords = x => { const t = lower(x); return any(t, DICT.defect) || any(t, DICT.lost) || any(t, DICT.clean.stay) || any(t, DICT.clean.full) || any(t, DICT.clean.towelOnly)
+      || any(t, DICT.clean.none) || DICT.towelFallback.some(p => new RegExp(p, "i").test(t)) || Object.keys(DICT.items).some(id => any(t, DICT.items[id]))
+      || (ctx.items || []).some(it => it && [it.ko, it.en].filter(Boolean).some(n => t.includes(lower(n)))); };
+    segs.forEach(sg => {
+      const rs = findRooms(lower(sg), ctx.rooms);
+      if (rs.length) {
+        // 조각 하나에 호수 둘 이상("1203 1204 생수") — 앞 호수들은 요청 없는 건(확인 필요), 마지막 호수가 조각 글을 가짐
+        rs.forEach((r, i) => {
+          const txt = i === rs.length - 1 ? sg : r.no;
+          const g = groups.find(x => x.no === r.no);
+          if (g) g.txt.push(txt); else groups.push({ no: r.no, txt: pend.splice(0).concat([txt]) });
+        });
+      } else if (reqWords(sg)) {
+        if (groups.length) groups[groups.length - 1].txt.push(sg); else pend.push(sg);
+      } else if (any(lower(sg), DICT.urgent) || cleanTime(lower(sg))) { shared = true; if (any(lower(sg), DICT.urgent)) sharedUrg = true; }
+      // 그 밖("부탁해요" · "감사합니다")은 건에 붙이지 않는다
+    });
+    if (pend.length && groups.length) groups[0].txt = pend.concat(groups[0].txt);
+    if (groups.length < 2) return parse(t0, ctx);
+    const list = groups.slice(0, 10).map(g => {
+      const frag = g.txt.join(", ");
+      let p = parse(frag, ctx);
+      if (p.kind === "chat") p = Object.assign(p, { kind: "none" });
+      if (p.kind === "none" && !p.need) p = Object.assign(p, { room: p.room || g.no, need: "check" });   // 호수만 있고 요청을 못 읽음
+      if (shared && !p.need) p.need = "check";
+      if (sharedUrg) p.urgent = true;   // 건 안의 "급해요"는 그 건만(parse가 봄), 따로 떨어진 "급해요"는 모든 건
+      return Object.assign(p, { frag });
+    });
+    const lang = /[가-힣]/.test(t0) ? "ko" : /[a-z]{2,}/i.test(t0) ? "en" : "";
+    const out = { ok: true, src: "rule", kind: "multi", list, urgent: sharedUrg, lang, ko: "", en: "", room: "", rid: "", items: [] };
+    if (groups.length > 10) out.over = groups.length - 10;
+    return out;
+  }
+  const NAME = { clean: "청소 요청", deliv: "키핑 불출", defect: "시설 하자", lost: "분실물", hand: "인수인계", chat: "대화", multi: "여러 건", none: "" };
+  OPS.ChatParse = { parse, parseMany, findRooms, cleanTime, DICT, NAME };
   if (typeof module !== "undefined" && module.exports) module.exports = OPS.ChatParse;
 })(typeof window !== "undefined" ? window : globalThis);

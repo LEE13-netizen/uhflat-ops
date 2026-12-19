@@ -177,5 +177,21 @@ ok(/청소 종류 사전: 정비, 전체 정비/.test(ps.system) && /clean\(청�
 const mig = fs.readFileSync(path.join(ROOT, "supabase/migrations/0082_work_chat_clean.sql"), "utf8");
 ok(C.CLEAN_KINDS.every(k => mig.includes("'" + k + "'")) && /'clean'/.test(mig), "청소 종류 5종 = DB 규칙 0082 목록");
 
+// ⑩ 한 글 여러 요청(결정 350 = 가, 0088): more → kind multi · 방마다 하나 · 인사 · 같은 방 다시는 빠짐 · more 없으면 지금 모양
+{
+  const rq = C.parseRequest("1713 생수 2병, 1405 에어컨 안 돼요", DICT);
+  ok(rq.schema.required.includes("more") && rq.schema.properties.more.items.properties.kind.enum.includes("defect") && /more 배열/.test(rq.system), "스키마 more · 규칙 7(여러 요청)");
+  const t = "1713 생수 2병, 1405 에어컨 안 돼요, 1713 수건 2장 급해요";
+  const m = P(ai({ kind: "deliv", sure: true, room: "1713", items: [{ id: "water", qty: 2 }], urgent: true, ko: t, more: [
+    { kind: "defect", sure: true, room: "1405", items: [], how: "", from: "", to: "", kinds: [], only: "", today: true },
+    { kind: "deliv", sure: true, room: "1713", items: [{ id: "big", qty: 2 }], how: "", from: "", to: "", kinds: [], only: "", today: true },
+    { kind: "chat", sure: true, room: "", items: [], how: "", from: "", to: "", kinds: [], only: "", today: true }] }), t, "main");
+  eq(m.kind === "multi" && m.list.map(x => x.room + ":" + x.kind + ":" + x.rid + (x.urgent ? "!" : "")), ["1713:deliv:main-1713!", "1405:defect:main-1405!"], "more → multi 2건(같은 방 · 인사 빠짐, 글 긴급은 건마다)");
+  ok(m.ko === t && !("ko" in m.list[0]) && !("src" in m.list[0]), "multi: 번역은 글 전체에만, 건에는 원문 칸 없음");
+  const one = P(ai({ kind: "deliv", sure: true, room: "1713", items: [{ id: "water", qty: 1 }], more: [] }), "1713 생수", "main");
+  eq(one.kind, "deliv", "more 빈 배열 = 지금 모양(한 건)");
+  const fake = P(ai({ kind: "deliv", sure: true, room: "1713", items: [{ id: "water", qty: 1 }], more: [{ kind: "defect", sure: true, room: "1999", items: [], how: "", from: "", to: "", kinds: [], only: "", today: true }] }), "1713 생수", "main");
+  eq(fake.kind, "deliv", "글에 없는 호수(지어낸 건)는 건이 되지 않음 → 한 건 그대로");
+}
 console.log(`결과: ${n - fail}/${n} ${fail ? "실패" : "통과"}`);
 process.exit(fail ? 1 : 0);

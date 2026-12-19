@@ -106,7 +106,7 @@
     if (S.ch) return;
     S.ch = OPS.SB.channel("chat:msgs")
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_msgs" }, p => { put([p.new]); arrived(p.new); })
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "chat_msgs" }, p => { put([p.new]); if (p.new && p.new.ref_id) refreshRefs(); if (p.new && S.pins.has(p.new.id)) pinsChanged(); if (S.open) paint(); })
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "chat_msgs" }, p => { put([p.new]); if (p.new && (p.new.ref_id || multiOf(p.new))) refreshRefs(); if (p.new && S.pins.has(p.new.id)) pinsChanged(); if (S.open) paint(); })
       .on("postgres_changes", { event: "*", schema: "public", table: "chat_pins" }, () => loadPins())
       .subscribe(s => { if (s === "SUBSCRIBED") { catchUp(); loadPins(); } });
   }
@@ -304,6 +304,10 @@
   function prevLine(text) {
     const D = CD(); if (!D || !text.trim()) return "";
     const p = D.parse(text);
+    if (p && p.kind === "multi") {   // 한 글 여러 건(결정 350): "이 글에서 n건: 1203 불출 · 1507 불출 · 1810 시설"
+      const nd = p.list.filter(q => q.need).length;
+      return `<span class="chpv${nd || p.over ? " need" : ""}">→ 이 글에서 ${p.list.length}건: ${esc(p.list.map(q => (q.room || "?") + " " + (KN[q.kind] || (q.kind === "clean" ? "청소" : "확인"))).join(" · "))}${nd ? ` · 확인 필요 ${nd}` : ""}${p.over ? ` · ⚠ 10건 넘음 — 나머지 ${p.over}건은 나눠 보내 주세요` : ""}</span>`;
+    }
     if (p && p.kind === "clean") {
       if (p.need === "check") return `<span class="chpv need">→ 청소 요청 · 오늘 것만 청소표에 넣습니다 — 확인 필요</span>`;
       if (p.need === "bld") return `<span class="chpv need">→ 청소 요청 · 본관 · 신관 — 보낸 뒤 1번 고르기</span>`;
@@ -344,8 +348,65 @@
     const D = CD(); if (!D) return;
     const L = S.order.slice(-200).map(i => S.msgs.get(i)).map(m => [m, cleanOf(m)]).filter(([m, p]) => p && !p.old && p.rid);
     for (const [m, p] of L) { const c = await D.cleanState(m.id, p).catch(() => null); if (c) S.cst.set(m.id, c); }
+    for (const m of S.order.slice(-200).map(i => S.msgs.get(i))) {   // 여러 건 글의 청소 건(350) — 오늘 것만
+      const mp = multiOf(m); if (!mp || dayKey(m.at) !== todayKey()) continue;
+      for (let i = 0; i < mp.list.length; i++) { const q = mp.list[i]; if (q.kind !== "clean" || !q.rid || q.need) continue; const c = await D.cleanState(m.id, q).catch(() => null); if (c) S.cst.set(m.id + ":" + i, c); }
+    }
+  }
+  // ---- 한 글 여러 건(결정 350 = 가, DB 규칙 0088) -------------------------------------------------
+  //   서버 해석이 multi면 그것, 0088 전(서버가 비움)이면 이 기기에서 같은 규칙으로 다시 읽음. 건 상태 = chat_ref_status의 idx 줄(S.ref "글:건")
+  function multiOf(m) {
+    if (!m || m.kind !== "user" || m.deleted_at) return null;
+    if (m.parse && m.parse.kind === "multi") return m.parse;
+    if (!m.parse && CD()) { const q = CD().parse(m.body || ""); if (q && q.kind === "multi") return q; }
+    return null;
+  }
+  const isHead = () => { const a = A(); return !!(a && (a.owner || a.head)); };
+  function multiLine(m, mp) {
+    const mine = m.uid === me() && personal();
+    const rows = mp.list.map((q, i) => {
+      const k = m.id + "|" + i, head = `${i + 1}. ${KN[q.kind] || (q.kind === "clean" ? "청소" : "확인")} · ${esc(roomTxt(q) || q.room || "")}`;
+      if (q.kind === "clean") {
+        if (q.need) return `<li class="need">${head} · ${esc(NEED[q.need] || "확인 필요")}</li>`;
+        const c = S.cst.get(m.id + ":" + i);
+        return `<li>${esc("→ " + cleanTxt(q))}${c ? ` · <b>${c.mine ? (c.done ? "✓ 청소 끝" : "✓ 청소표에 넣음") : c.other ? "청소표에서 다른 값으로 바뀜" : "아직 청소표에 없음"}</b>` : ""}</li>`;
+      }
+      if (!KN[q.kind]) return `<li class="need">${head} · ${esc(NEED[q.need] || "무슨 일인지 못 알아봄 — 확인 필요")}</li>`;
+      if (q.need) return `<li class="need">${head} · ${esc(NEED[q.need] || "확인 필요")}</li>`;
+      const r = S.ref.get(m.id + ":" + i);
+      if (!r) return `<li class="need">${head}${itemTxt(q) ? " · " + esc(itemTxt(q)) : ""} · 기록 없음${mine || isHead() ? ` <button type="button" class="btn sm" data-chmk="${k}">다시 만들기</button>` : ""}</li>`;
+      const st = r.gone ? "cancel" : r.state, open = st === "open" || st === "doing";
+      const can = open && canDone(r.col), cx = open && (mine || isHead()) && (r.col === "deliveries" || r.col === "tasks");
+      return `<li class="s-${esc(st)}">${head}${itemTxt(q) ? " · " + esc(itemTxt(q)) : ""} · <b>${esc(ST[st] || st)}</b>${can ? ` <button type="button" class="btn sm chdone" data-chdone="${k}">${r.col === "lostFound" ? "받았음" : "완료"}</button>` : ""}${cx ? ` <button type="button" class="btn sm" data-chcx="${k}">취소</button>` : ""}</li>`;
+    }).join("");
+    return `<div class="chres chmulti">→ 이 글에서 ${mp.list.length}건${mp.over ? ` · ⚠ 10건 넘음 — 나머지 ${mp.over}건은 다시 보내 주세요` : ""}<ol>${rows}</ol></div>`;
+  }
+  // 그 건 취소 = 만든 기록을 「취소」로(지우지 않음 · 0039 감사 기록) — 글 쓴 사람 · 부서장 · OWNER(서버 규칙이 다시 판정)
+  async function cancelItem(v, btn) {
+    const [id, i] = v.split("|"), r = S.ref.get(id + ":" + i), m = S.msgs.get(+id); if (!r || !m || !OPS.Store) return;
+    const q = (multiOf(m) || { list: [] }).list[+i] || {};
+    if (!G.confirm("이 건을 취소합니다.\n\n" + (KN[q.kind] || "") + " · " + (q.room || "") + (itemTxt(q) ? " · " + itemTxt(q) : "") + "\n\n다른 건은 그대로입니다. OPS 안의 기록만 바뀌고, 감사 기록에 남습니다.")) return;
+    if (btn) btn.disabled = true;
+    try {
+      const doc = await OPS.Store.get(r.col, r.ref); if (!doc) throw new Error("기록을 찾지 못했습니다");
+      const d = Object.assign({ id: r.ref }, doc), who = actor();
+      if (r.col === "deliveries") await OPS.Desk.cancel(d, who);
+      else { if (!OPS.Core.canMove(d, "취소", who.role)) throw new Error("이미 시작한 업무라 여기서 취소할 수 없습니다 — 담당 부서에 알려 주세요"); await OPS.Core.move(d, "취소", who); }
+      S.ref.set(id + ":" + i, Object.assign({}, r, { state: "cancel" })); S.msg = "✓ " + (q.room || "") + " 건 취소 — 다른 건은 그대로입니다";
+    } catch (e) { S.msg = e && e.message && /[가-힣]/.test(e.message) ? e.message : "취소하지 못했습니다. 다시 눌러 주세요."; if (btn) btn.disabled = false; }
+    paint(); refreshRefs();
+  }
+  async function remakeItem(v, btn) {
+    const [id, i] = v.split("|"), m = S.msgs.get(+id), mp = multiOf(m), D = CD(); if (!m || !mp || !D) return;
+    const q = mp.list[+i]; if (!q) return;
+    const local = D.parse(m.body || ""), frag = local && local.kind === "multi" && local.list[+i] && local.list[+i].room === q.room ? local.list[+i].frag : m.body;
+    if (btn) btn.disabled = true;
+    try { await D.make(+id, frag, q, +i); S.msg = "기록으로 보냈습니다 — " + (q.room || "") + " " + (KN[q.kind] || ""); }
+    catch (e) { S.msg = e && e.message && /[가-힣]/.test(e.message) ? e.message : "만들지 못했습니다. 다시 눌러 주세요."; if (btn) btn.disabled = false; }
+    paint(); refreshRefs();
   }
   function resLine(m) {
+    const mp = multiOf(m); if (mp) return multiLine(m, mp);
     const cp = cleanOf(m); if (cp) return cleanLine(m, cp);
     const p = m.parse; if (!p || !KN[p.kind]) return "";
     if (!m.ref_id && p.need === "bld" && m.uid === me() && personal() && p.room) return `<div class="chres need">→ ${KN[p.kind]} · ${esc(p.room)}호는 어느 동? <span class="chbld">${["main", "annex"].map(b => `<button type="button" class="btn sm" data-chbld="${m.id}|${b}">${BN[b]} ${esc(p.room)}</button>`).join("")}</span></div>`;   // 두 동 같은 호수 → 1번 고르면 기록으로
@@ -375,8 +436,18 @@
     const d = a.owner ? "MG" : a.dept;
     return col === "deliveries" ? d === "HK" || d === "MG" : col === "lostFound" ? d === "FO" || d === "MG" : col === "tasks";
   }
-  async function finish(id) {
+  async function finish(v) {
+    const [id, ix] = String(v).split("|");
+    if (ix != null) {   // 여러 건 글의 그 건(350)
+      const r = S.ref.get(id + ":" + ix), m0 = S.msgs.get(+id); if (!r || !m0) return;
+      const q = (multiOf(m0) || { list: [] }).list[+ix] || {};
+      await finish1({ id: +id, ref_col: r.col, ref_id: r.ref, parse: q }, id + ":" + ix); return;
+    }
     const m = S.msgs.get(+id); if (!m || !m.ref_id || !OPS.Store) return;
+    await finish1(m, m.id);
+  }
+  async function finish1(m, key) {
+    if (!OPS.Store) return;
     const doc = await OPS.Store.get(m.ref_col, m.ref_id); if (!doc) throw new Error("기록을 찾지 못했습니다");
     const me = actor(), d = Object.assign({ id: m.ref_id }, doc);
     if (m.ref_col === "deliveries") await OPS.Desk.done(d, me);
@@ -387,7 +458,7 @@
       let cur = d; if (cur.status !== "진행 중" && to !== "완료") cur = await OPS.Core.move(cur, "진행 중", me) || cur;
       await OPS.Core.move(Object.assign({ id: m.ref_id }, await OPS.Store.get("tasks", m.ref_id)), to, me);
     }
-    S.ref.set(m.id, Object.assign({}, S.ref.get(m.id) || {}, { id: m.id, state: "done" }));
+    S.ref.set(key, Object.assign({}, S.ref.get(key) || {}, { id: m.id, state: "done" }));
     S.msg = "✓ " + (KN[m.parse && m.parse.kind] || "") + " " + (m.parse && m.parse.room || "") + " 완료 — 처리 대기 · 현황판에도 같은 기록";
   }
   async function doneClick(id, btn) {
@@ -419,7 +490,7 @@
     try { const L = await D.need(); S.need = new Map((L || []).map(x => [x.id, x])); paint(); } catch (e) {}
   }
   function needLine(m) {
-    const n = S.need.get(m.id); if (!n || !personal() || m.ref_id) return "";
+    const n = S.need.get(m.id); if (!n || !personal() || m.ref_id || multiOf(m)) return "";   // 여러 건 글은 결과 줄에서 건마다
     if (n.why === "bld") return "";   // 결과 줄의 [본관 | 신관]으로
     const rid = (m.rooms || [])[0] || (m.parse && m.parse.rid) || "", btn = (k, t) => `<button type="button" class="btn sm" data-chfix="${m.id}|${k}">${t}</button>`;
     const acts = n.why === "noroom" ? "" : n.why === "unlinked" ? btn("make", "다시 만들기") : rid ? btn("defect", "시설로") + btn("lost", "분실물로") + btn("none", "그냥 대화") : btn("none", "그냥 대화");
@@ -446,10 +517,10 @@
   async function refreshRefs() {
     const D = CD(); if (!D) return;
     refreshClean().then(() => { if (S.open) paint(); });
-    const ids = S.order.slice(-300).filter(id => { const m = S.msgs.get(id); return m && m.ref_id; });
+    const ids = S.order.slice(-300).filter(id => { const m = S.msgs.get(id); return m && (m.ref_id || multiOf(m)); });
     S.pins.forEach((p, id) => { const m = pinMsgOf(id); if (m && m.ref_id && !ids.includes(id)) ids.push(id); });
     if (!ids.length) return;
-    try { (await D.refStatus(ids)).forEach(r => S.ref.set(r.id, r)); if (S.open) paint(); pinsChanged(); } catch (e) {}
+    try { (await D.refStatus(ids)).forEach(r => S.ref.set(r.idx != null ? r.id + ":" + r.idx : r.id, r)); if (S.open) paint(); pinsChanged(); } catch (e) {}   // 여러 건 = "글:건"
   }
   // ---- 「중요」 고정(DB 규칙 0081, 결정 298 = 가) ------------------------------------
   //   부서장 · OWNER(개인 계정)가 글을 고정 → 메인 알림 띠(js/app.js chatPins)에 긴급으로 최대 3개. 서버가 권한 · 20개 한도를 다시 판정.
@@ -663,6 +734,8 @@
     const cpu = t.closest("[data-chcput]"); if (cpu) { e.stopPropagation(); cleanPut(cpu.dataset.chcput, cpu); return; }
     const du = t.closest("[data-chdundo]"); if (du) { e.stopPropagation(); doneUndo(du.dataset.chdundo, du); return; }
     const dn = t.closest("[data-chdone]"); if (dn) { e.stopPropagation(); doneClick(dn.dataset.chdone, dn); return; }
+    const cx = t.closest("[data-chcx]"); if (cx) { e.stopPropagation(); cancelItem(cx.dataset.chcx, cx); return; }   // 여러 건의 그 건 취소(350)
+    const mk = t.closest("[data-chmk]"); if (mk) { e.stopPropagation(); remakeItem(mk.dataset.chmk, mk); return; }
     const bl = t.closest("[data-chbld]"); if (bl) { e.stopPropagation(); pickBld(bl.dataset.chbld, bl); return; }
     const s = t.closest("[data-chsel]"); if (s) { const id = +s.dataset.chsel; S.sel = S.sel === id ? null : id; S.msg = ""; paint(); return; }
   });

@@ -106,7 +106,7 @@
   document.addEventListener("click", e => {
     const t = e.target.closest && e.target.closest("[data-ntcopen],[data-ntcx],[data-ntctab],[data-ntcnew],[data-ntccancel],[data-ntcack],[data-ntcedit],[data-ntcoff],[data-ntcreads]"); if (!t) return;
     const ds = t.dataset;
-    if (ds.ntcopen) { open(); return; }
+    if (ds.ntcopen) { open(ds.ntcopen === "1" ? undefined : ds.ntcopen); return; }   // 결정 367 = 가: 커맨드 센터 공지 탭 줄 = 그 공지로
     if (ds.ntcx) { const d = document.getElementById("ntcDlg"); if (d) d.close(); return; }
     if (ds.ntctab) { S.tab = ds.ntctab; S.edit = null; S.msg = ""; if (S.tab === "past") { S.past = null; rpc("notice_list", { p_all: true }, "지난 공지를 불러오지 못했습니다.").then(r => { S.past = (r && r.items || []).filter(n => n.off || !n.live); paint(); }, er => { S.msg = er.message; S.past = []; paint(); }); } paint(); return; }
     if (ds.ntcnew) { S.edit = "new"; S.pre = null; S.msg = ""; paint(); const i = document.getElementById("ntcTitle"); if (i) i.focus(); return; }
@@ -150,6 +150,7 @@
   }
   const canWrite = () => S.on && scopesICanWrite().length > 0;
   const ofMsg = id => S.items.find(n => n.msg === +id && n.live) || null;   // 이 채팅 글로 만든 걸린 공지
-  OPS.Notices = { band, btn, open, load, compose, canWrite, ofMsg, state: () => ({ on: S.on, n: S.items.length, unread: unread().length, me: S.me }) };
+  const list = () => { const U = new Set(unread().map(n => n.id)); return S.items.filter(n => n.live && forMe(n)).map(n => ({ id: n.id, title: n.title, scopeName: SC[n.scope] || "", by: n.by || "", unread: U.has(n.id) })); };   // 결정 367 = 가: 커맨드 센터 공지 탭(읽기만)
+  OPS.Notices = { band, btn, open, load, compose, canWrite, ofMsg, list, state: () => ({ on: S.on, n: S.items.length, unread: unread().length, me: S.me }) };
   G.OPS_NOTICE = { mount };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -257,6 +257,11 @@
     ["이 거르기에 맞는 글이 없습니다. [전체]를 눌러 보세요.", "No messages match this filter. Tap [All]."],
     ["지점 전체 방 · 글은 1년 보관", "Whole-property room · kept for 1 year"], ["자동 기록", "Auto records"], ["글 쓰기 · @이름으로 부르기", "Write a message · @name to call someone"],
     ["업무 대화", "Work chat"], ["이전 글 더 보기", "Show earlier messages"], ["여기부터 새 글", "New messages"], ["이 글 지우기", "Delete this message"],
+    // 2026-12-19 린넨 · 세탁 맨 위 판정 한 줄(디자인 교정 C, Ops 요청 — 영어 화면 쓰는 부서장 · 업체 책임자)
+    ["세탁 기록을 불러오지 못함 — 아래 ② 세탁 대조 확인", "Could not load laundry records — see ② Laundry check below"],
+    ["세탁 7일 누적 차이(업체 − 우리)", "Laundry 7-day diff (vendor − ours):"], ["세탁: 최근 7일 업체 숫자 없음", "Laundry: no vendor counts in the last 7 days"],
+    ["세탁 7일 누적 일치", "Laundry 7-day totals match"], ["오늘 린넨실 수 다 셈", "Linen room counted today"], ["오늘 안 센 동", "Buildings not counted today:"],
+    ["업체 숫자 안 적은 날", "Days without vendor count:"], ["폐기 확인 대기", "Discards to confirm:"],
     ["보내는 중…", "Sending…"], ["지운 글", "Deleted message"], ["나를 부름", "mentions you"], ["내 부서", "My dept"], ["내 동", "My building"],
   ];
   const RULES = [
@@ -269,10 +274,11 @@
     [/(\d+)장/g, "$1 pcs"], [/(\d+)실/g, "$1 rooms"], [/(\d+)건/g, "$1"], [/(\d{1,2}):(\d{2})까지/g, "by $1:$2"], [/(\d{3,4})호/g, "#$1"], [/(\d+)F\b/g, "$1F"],
     [/\((일|월|화|수|목|금|토)\)/g, (m, d) => "(" + { 일: "Sun", 월: "Mon", 화: "Tue", 수: "Wed", 목: "Thu", 금: "Fri", 토: "Sat" }[d] + ")"],
     [/(\((?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)\)) 밤(?![가-힣])/g, "$1 night"],
+    [/Days without vendor count: (\d+)일/g, "Days without vendor count: $1"],   // 2026-12-19 린넨 판정 줄(낱말 바꾸기가 먼저 돈 뒤의 모양)
     [/(\d+)분(?![가-힣])/g, "$1 min"], [/(\d+)초(?![가-힣])/g, "$1 s"]   // 2026-12-09 걸린 시간("4분" · "12초")
   ];
   // 글자 하나짜리 이름표처럼 다른 낱말 속에도 들어가는 것은 칸 전체가 그 글자일 때만 바꾼다
-  const EXACT = { "하자": "Repair", "자동": "Auto", "전체 방": "All rooms", "없음": "None", "발견": "Found", "등록": "Register", "보기": "View", "기본": "default", "폐기": "Discard", "저장": "Save", "장": "pcs", "객실 이력": "Room history", "청소": "Cleaning", "더 보기": "Show more", "다시 읽기": "Retry", "기록": "Log", "기록이 없습니다.": "No records.", "예정": "Expected", "내일": "Tomorrow", "모레": "In 2 days", "모름": "Unknown", "동": "Building", "호수": "Room", "기타": "Other", "요청": "Request", "방법": "Method", "기한(선택)": "Deadline (optional)", "기타(선택)": "Other (optional)", "메모(선택)": "Memo (optional)", "입실일": "Check-in date", "박수": "Nights", "추가": "Add", "삭제": "Delete", "남기기": "Post", "메뉴": "Menu", "표시 설명": "Legend", "발송": "Sent", "작": "Small", "주간": "Day", "야간": "Night", "날짜": "Date", "유형": "Type", "플랫폼": "Platform", "내용": "Details", "상태": "Status", "증감": "Increase / decrease", "구분": "Category", "심각도": "Severity", "조치": "Action taken", "후속 조치": "Follow-up", "미해결": "Open", "해결": "Resolved", "보류": "On hold", "일반": "Normal", "주의": "Caution", "불필요": "Not needed", "처리 완료": "Done", "처리 중": "In progress", "보고 필요": "Report needed", "컴플레인": "Complaint", "고르기": "Select", "예약 오류": "Booking error", "시설·컴플레인": "Facility / Complaint", "객실 번호": "Room no.", "지금 근무": "Current shift", "야간 기록": "Night log", "소음": "Noise", "문자": "Text", "고치기": "Edit", "적기": "Enter", "연락처": "Phone", "직접": "Manual" };
+  const EXACT = { "정상": "OK", "하자": "Repair", "자동": "Auto", "전체 방": "All rooms", "없음": "None", "발견": "Found", "등록": "Register", "보기": "View", "기본": "default", "폐기": "Discard", "저장": "Save", "장": "pcs", "객실 이력": "Room history", "청소": "Cleaning", "더 보기": "Show more", "다시 읽기": "Retry", "기록": "Log", "기록이 없습니다.": "No records.", "예정": "Expected", "내일": "Tomorrow", "모레": "In 2 days", "모름": "Unknown", "동": "Building", "호수": "Room", "기타": "Other", "요청": "Request", "방법": "Method", "기한(선택)": "Deadline (optional)", "기타(선택)": "Other (optional)", "메모(선택)": "Memo (optional)", "입실일": "Check-in date", "박수": "Nights", "추가": "Add", "삭제": "Delete", "남기기": "Post", "메뉴": "Menu", "표시 설명": "Legend", "발송": "Sent", "작": "Small", "주간": "Day", "야간": "Night", "날짜": "Date", "유형": "Type", "플랫폼": "Platform", "내용": "Details", "상태": "Status", "증감": "Increase / decrease", "구분": "Category", "심각도": "Severity", "조치": "Action taken", "후속 조치": "Follow-up", "미해결": "Open", "해결": "Resolved", "보류": "On hold", "일반": "Normal", "주의": "Caution", "불필요": "Not needed", "처리 완료": "Done", "처리 중": "In progress", "보고 필요": "Report needed", "컴플레인": "Complaint", "고르기": "Select", "예약 오류": "Booking error", "시설·컴플레인": "Facility / Complaint", "객실 번호": "Room no.", "지금 근무": "Current shift", "야간 기록": "Night log", "소음": "Noise", "문자": "Text", "고치기": "Edit", "적기": "Enter", "연락처": "Phone", "직접": "Manual" };
   const sorted = PHRASES.slice().sort((a, b) => b[0].length - a[0].length);
   const HAS_KO = /[가-힣]/;
   function tr(text) {

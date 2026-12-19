@@ -660,7 +660,7 @@
     const lab = S.embed && labOf(m), j = lab && jobOf(m), rm = lab && roomOf(m);   // 커맨드 센터: 업무 글 = 카드(종류 색 띠 · 호수 크게 · 상태 테두리)
     const jc = lab ? ` job k-${lab[0]}${j ? (j.late ? " s-late" : j.open ? " s-open" : j.done ? " s-done" : "") : ""}` : "";
     return `<div class="chmsg${mine ? " me" : ""}${sel ? " sel" : ""}${jc}" data-cid="${m.id}">
-      ${labHtml(m)}${rm ? `<b class="chrm" data-noi18n>${esc(rm)}</b>` : ""}${mine ? "" : whoHtml(m, ment)}
+      ${labHtml(m)}${rm ? `<b class="chrm" data-noi18n>${esc(rm)}</b>` : ""}${whoHtml(m, mine ? "" : ment)}
       <div class="bub" data-noi18n data-chsel="${m.id}" tabindex="0">${bodyHtml(m)}${photosHtml(m)}${tr && tr !== m.body ? (S.embed ? `<details class="chtr"${S.trOpen.has(m.id) ? " open" : ""}><summary data-chtr="${m.id}">번역 보기</summary><div>${esc(tr)}</div></details>` : `<div class="chtr">${esc(tr)}</div>`) : ""}${resLine(m)}${needLine(m)}</div>
       ${mine && S.phFail.has(m.id) ? `<span class="meta"><span class="err">사진을 올리지 못했습니다</span> <button type="button" class="btn sm" data-chphre="${m.id}">사진 다시 올리기</button></span>` : ""}
       <span class="meta">${pinned ? `<span class="chpin" title="${esc((S.pins.get(m.id).by_name || "") + " 님이 고정")}">${NT() ? "공지" : "중요"}</span> ` : ntcOf(m.id) ? `<span class="chpin" title="공지로 올린 글">공지</span> ` : ""}${hm(m.at)}</span>

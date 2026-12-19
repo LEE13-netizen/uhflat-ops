@@ -380,3 +380,58 @@ body.cc-full main{padding-top:10px}
   .openbar.obline .obr{flex:1 1 auto;min-width:0}
   .openbar.obline .obp{flex:0 1 auto;border-left:0}
 }
+
+/* 2026-12-20 대표 지적: 채팅 칸이 화면 남은 높이를 다 씀(js/app.js ccFit → --ccavail). 입력 줄 늘 보임 · 잘린 글 0 — 넘치면 칸 안에서만 밀기 */
+.chatpane.embed{height:var(--ccavail,calc(100vh - var(--head-h,64px) - 120px))}
+@media(min-width:601px){
+  body.cc-on.cc-both .ccwrap>#view{max-height:var(--ccavail,none);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+}
+@media(max-width:600px){.chatpane.embed{height:var(--ccavail,calc(100vh - 190px))}}
+@media(min-width:601px){   /* 같은 지적: 칸 안 머리를 얇게 — 제목 한 줄(설명 글은 옆에 작게) · 거르기 칩 36px(44px은 휴대폰 기준, 결정 261) */
+  .chatpane.embed .chhead{padding:8px 14px}
+  .chatpane.embed .chhead h2{display:flex;align-items:baseline;gap:8px;font-size:16px}
+  .chatpane.embed .chhead h2 small{display:inline;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chatpane.embed .chchips{padding:6px 12px 4px}
+  .chatpane.embed .chchips button{min-height:36px}
+}
+@media(max-width:600px){   /* 휴대폰: 칸이 화면 아래로 이어져도 입력 줄은 화면 맨 아래에 붙어 늘 보임(칸 안에서만) */
+  .chatpane.embed{overflow:clip}
+  .chatpane.embed #chatInBox{position:sticky;bottom:0;z-index:2;background:var(--card);border-top:1px solid var(--hair)}
+}
+@media(max-width:600px){   /* 휴대폰 칸 머리 줄이기: 제목은 탭 「업무 대화」와 같아 숨김(화면 읽기용 글은 남음) · 안내 한 줄 */
+  .chatpane.embed .chhead{padding:2px 10px;min-height:0;justify-content:flex-end}
+  .chatpane.embed .chhead h2{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .chatpane.embed .chhint{margin:0;padding:2px 12px 6px;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+/* 2026-12-20 대표 지적 2차(Ops: 글 목록 1440 ≥ 560 · 1280 ≥ 460): PC는 채팅 칸이 띠 바로 아래부터 시작 —
+   보기 단추 줄 · KPI 줄 · 근무 시작 줄(.ccbar)은 오른쪽 칸(배치도 위 · 「채팅 크게」는 오른쪽 좁은 칸)으로. 같은 단추 · 같은 숫자, 자리만 */
+@media(min-width:1100px){
+  body.cc-on.cc-both .ccwrap{grid-template-areas:"chat bar" "chat view";grid-template-rows:auto 1fr}
+  body.cc-on.cc-chat .ccwrap{grid-template-columns:minmax(0,1.7fr) minmax(300px,1fr);grid-template-areas:"chat bar" "chat view";grid-template-rows:auto 1fr}
+  body.cc-on.cc-chat .ccbar .ccseg{flex-wrap:wrap}
+  body.cc-on.cc-both .ccbar .ccseg,body.cc-on.cc-chat .ccbar .ccseg{margin-top:0}
+  body.cc-on:is(.cc-both,.cc-chat) .ccchat .chatpane.embed{position:relative;top:0}
+  body.cc-on.cc-both .ccwrap>#view{max-height:var(--ccmap,var(--ccavail,none))}
+  /* 칸 머리(업무 대화 제목 · 자동 기록)를 탭 줄 오른쪽에 — 제목은 탭 「업무 대화」와 같아 숨김(화면 읽기용 글은 남음) */
+  .chatpane.embed{position:relative}
+  .chatpane.embed .chhead{position:absolute;top:0;right:0;z-index:2;padding:4px 8px;border:0;background:none}
+  .chatpane.embed .chhead h2{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .chatpane.embed .chtabs{padding-right:132px}
+  .chatpane.embed .chhint{margin:0;padding:2px 14px 6px;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+/* 2026-12-20 Ops 결정(가): 휴대폰 [대화]는 채팅 칸을 KPI 줄 위로 — 순서만(보기 단추 줄 → 채팅 → KPI · 근무 시작 줄). 같은 단추 · 숫자 */
+@media(max-width:600px){
+  body.cc-on.cc-chat .ccwrap{display:flex;flex-direction:column;gap:10px}
+  body.cc-on.cc-chat .ccbar{display:contents}
+  body.cc-on.cc-chat .ccbar>.ccseg{order:1;margin:0}
+  body.cc-on.cc-chat .ccwrap>.ccchat{order:2}
+  body.cc-on.cc-chat .ccbar>.cckpi{order:3;margin:0}
+  body.cc-on.cc-chat .ccbar>.barsum,body.cc-on.cc-chat .ccbar>.dutybar{order:4}
+  body.cc-on.cc-chat .ccwrap>#view{order:5}
+  body.cc-on.cc-chat .ccwrap>*,body.cc-on.cc-chat .ccbar>*{min-width:0;max-width:100%}
+}
+/* 내 글에도 보낸 사람 줄(2026-12-20): 업무 카드 안 보낸 사람 줄이 칸 폭을 밀지 않게(넘침 0) */
+.chatpane.embed .chmsg{min-width:0;box-sizing:border-box}
+.chatpane.embed .chmsg .who{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chatpane.embed .chmsg,.chatpane.embed .chmsg.me{max-width:calc(100% - 20px)}
+@media(max-width:600px){.chatpane.embed .chmsg,.chatpane.embed .chmsg.me{max-width:calc(100% - 16px)}}

@@ -100,21 +100,23 @@ async function fakeZip() {
   }
   // ---------- Z9 노션 템플릿 페이지 .md 한 파일(2026-12-19 Ops 10기 전달): "## 🇰🇷 국문" 등 언어 제목 + 토글 목록("- 제목" + 4칸 들여 쓴 본문) ----------
   {
-    const md = ['# Templates', '', '## 🇰🇷 국문', '', '- 가짜 체크인 안내', '    가짜 본관 체크인은 15시입니다.', '    ', `    문의 ${FAKE_PHONE}`, '- 가짜 체크인 안내', '    가짜 신관 체크인은 16시입니다.', '- 가짜 주차 안내', '    가짜 주차는 지하입니다.', '    [가짜 지도](https://example.com/map)',
-      '', '## 🇺🇸 영문', '', '- 가짜 체크인 안내', '    Fake main building check-in is 3 pm.', '- 가짜 체크인 안내', '    Fake annex check-in is 4 pm.', '- 가짜 주차 안내', '    Fake parking is underground.',
-      '', '## 🇯🇵 일문', '', '- 가짜 주차 안내', '    偽の駐車場は地下です。', '', '## 🇨🇳 중문', '', '- 가짜 주차 안내', '    假停车场在地下。', '- 가짜 중문만', '    假的只有中文。', ''].join('\n');
+    const md = ['# Templates', '', '태그: 가짜태그', '최종 편집자: 가짜편집자', '', '## 🇰🇷 국문', '', '- 가짜 1차 (체크인전)', '    가짜 첫 안내', '- 가짜 공항 리무진', '    가짜 리무진 표', '- 가짜 체크인 안내', '    가짜 본관 체크인은 15시입니다.', '    ', `    문의 ${FAKE_PHONE}`, '- 가짜 체크인 안내', '    가짜 신관 체크인은 16시입니다.', '- 가짜 주차 안내', '    가짜 주차는 지하입니다.', '    [가짜 지도](https://example.com/map)',
+      '', '## 🇺🇸 영문', '', '- 가짜 체크인 안내', '    Fake main building check-in is 3 pm.', '- 가짜 체크인 안내', '    Fake annex check-in is 4 pm.', '- 가짜 주차 안내', '    Fake parking is underground.', '- 가짜 1차', '    Fake first notice', '- 가짜 공항리무진', '    Fake limousine table',
+      '', '## 🇯🇵 일문', '', '- 가짜 주차 안내', '    偽の駐車場は地下です。', '', '## 🇨🇳 중문', '', '- 가짜 주차 안내', '    假停车场在地下。', '- 가짜 중문만', '    假的只有中文。', '', '---', '', '가짜 꼬리 글'].join('\n');
     const mf = S + '/Templates-fake.md'; fs.writeFileSync(mf, md);
     await go(page, 'tpl'); await page.click('[data-tpa="import"]'); await page.waitForTimeout(200);
     const acc = await page.getAttribute('#tpImpFile', 'accept');
     await page.setInputFiles('#tpImpFile', mf); await page.waitForTimeout(600);
     const pv = await page.locator('#tpImpOut').innerText();
-    rec('Z9-1 .md 한 파일을 고르면 미리 보기(파일 칸이 .md를 받음) · 후보 3개(같은 제목 언어별 판 = 한 템플릿)', /\.md/.test(acc || '') && /노션 페이지 3개/.test(pv), `accept ${acc} · "${pv.slice(0, 60).replace(/\s+/g, ' ')}"`);
+    rec('Z9-1 .md 한 파일을 고르면 미리 보기(파일 칸이 .md를 받음) · 후보 5개(같은 제목 언어별 판 = 한 템플릿 · 괄호 · 공백 빼고 비교) · 본관 · 신관 자동 판정 확인 필요', /\.md/.test(acc || '') && /노션 페이지 5개/.test(pv) && /본관 · 신관 자동 판정/.test(pv), `accept ${acc} · "${pv.slice(0, 60).replace(/\s+/g, ' ')}"`);
     rec('Z9-2 전화번호 꼴 = 확인 필요 · 확인 전 [넣기] 꺼짐', /확인 필요 1건/.test(pv) && await page.locator('[data-tpa="nzput"]').isDisabled(), '');
     await page.check('#nzAck'); await page.waitForTimeout(150); await page.click('[data-tpa="nzput"]'); await page.waitForTimeout(700);
-    const T9 = Object.values(await tpls(page)).filter(x => x.src === 'notion-zip' && /가짜 (체크인|주차|중문)/.test(x.title));
+    const T9 = Object.values(await tpls(page)).filter(x => x.src === 'notion-zip' && /가짜 (체크인|주차|중문|1차|공항)/.test(x.title));
+    const c1 = T9.find(x => /가짜 1차/.test(x.title)), lm = T9.find(x => /가짜 공항/.test(x.title));
     const ck = T9.find(x => x.title === '가짜 체크인 안내'), pk = T9.find(x => x.title === '가짜 주차 안내'), zh = T9.find(x => x.title === '가짜 중문만');
-    rec('Z9-3 체크인 = 본관 · 신관 한 템플릿(본문 "본관" · "신관"으로 판단), 한 · 영', !!ck && ck.body.main && ck.body.annex && /15시/.test(ck.body.main.ko) && /16시/.test(ck.body.annex.ko) && /3 pm/.test(ck.body.main.en) && /4 pm/.test(ck.body.annex.en) && !ck.body.all, JSON.stringify(ck && Object.keys(ck.body)));
+    rec('Z9-3 같은 언어 같은 제목 둘 = 나온 순서로 본관 · 신관 한 템플릿, 한 · 영', !!ck && ck.body.main && ck.body.annex && /15시/.test(ck.body.main.ko) && /16시/.test(ck.body.annex.ko) && /3 pm/.test(ck.body.main.en) && /4 pm/.test(ck.body.annex.en) && !ck.body.all, JSON.stringify(ck && Object.keys(ck.body)));
     rec('Z9-4 주차 = 한 · 영 · 일 · 중 한 템플릿(링크는 글 + 주소), 중문만 = 중 1개 · 모두 "검토 전"', !!pk && Object.keys(pk.body.all || {}).sort().join() === 'en,ja,ko,zh' && /example\.com\/map/.test(pk.body.all.ko) && !!zh && Object.keys(zh.body.all).join() === 'zh' && T9.every(x => x.reviewed === false), `${T9.length}개`);
+    rec('Z9-5 "1차 (체크인전)" = "1차" · "공항 리무진" = "공항리무진"(한 · 영 묶음) · 맨 위 태그 · 편집자 줄과 맨 끝 --- 뒤는 본문에 없음', !!c1 && c1.title === '가짜 1차 (체크인전)' && Object.keys(c1.body.all).sort().join() === 'en,ko' && !!lm && Object.keys(lm.body.all).sort().join() === 'en,ko' && !JSON.stringify(T9).match(/가짜 꼬리|가짜태그|가짜편집자/), JSON.stringify([c1 && c1.title, c1 && Object.keys(c1.body.all), lm && Object.keys(lm.body.all)]));
     await closeDlg(page);
   }
 

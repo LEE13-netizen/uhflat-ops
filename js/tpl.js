@@ -214,7 +214,10 @@
   const NZ_TOG = /^[-*+]\s+(.+?)\s*$/;
   function toggleSecs(md) {
     const lines = String(md || "").replace(/\r\n?/g, "\n").split("\n"), items = []; let lang = "", cur = null;
+    let end = false;
     lines.forEach(l => {
+      if (end) return;
+      if (/^-{3,}\s*$/.test(l)) { if (lang && items.length) end = true; cur = null; return; }   // 맨 앞 칸 --- 뒤(맨 끝 머리말 등)는 템플릿 아님
       if (/^#{1,6}\s/.test(l)) { const k = langHead(l); if (k) { lang = k; cur = null; return; } }
       if (!lang) return;
       const m = l.match(NZ_TOG);
@@ -224,23 +227,22 @@
     if (items.length < 2) return null;
     return items.map(x => ({ lang: x.lang, title: x.title, text: mdPlain(x.lines.join("\n")) })).filter(x => x.text);
   }
-  // 같은 언어 안에 같은 제목이 두 번이면(본관 · 신관 세트) 본문 글자로 동을 판단: 한쪽만 "본관" · 다른 쪽만 "신관"일 때만 한 템플릿의 본관 · 신관으로 묶음
-  const bldOfText = t => { const a = /본관|main\s+building/i.test(t), n = /신관|annex/i.test(t); return a && !n ? "main" : n && !a ? "annex" : ""; };
+  // 같은 제목 비교: 괄호 안 글 · 공백은 빼고("1차 (체크인전)" = "1차", "공항 리무진" = "공항리무진" — 2026-12-19 Ops 10기 실제 파일 확인)
+  const tKey = t => String(t || "").normalize("NFC").replace(/\([^)]*\)|（[^）]*）|\[[^\]]*\]/g, "").replace(/\s+/g, "").toLowerCase() || String(t || "").replace(/\s+/g, "");
+  // 같은 언어 안에 같은 제목이 두 번이면(본관 · 신관 세트, 사이 구분 줄 없음 · 본문으로 안 갈림): 나온 순서로 첫째 = 본관 · 둘째 = 신관(Ops 판단 —
+  //   화면에 "본관 · 신관 자동 판정 — 확인 필요", 넣은 것은 "검토 전"), 셋째부터는 "제목 (3)"
   function toggleGroups(list) {
     const occ = {}, G = new Map();
     list.forEach(x => {
-      const k0 = x.title.normalize("NFC").replace(/\s+/g, " ").toLowerCase(), ok = x.lang + "|" + k0, n = occ[ok] = (occ[ok] || 0) + 1, key = k0 + "#" + n;
+      const k0 = tKey(x.title), ok = x.lang + "|" + k0, n = occ[ok] = (occ[ok] || 0) + 1, key = k0 + "#" + n;
       if (!G.has(key)) G.set(key, { title: x.title, base: k0, n, body: {} });
       const g = G.get(key); g.body[x.lang] = g.body[x.lang] ? g.body[x.lang] + "\n\n" + x.text : x.text;
     });
     const out = [], done = new Set();
     G.forEach((g, key) => {
       if (done.has(key)) return;
-      const g2 = g.n === 1 ? G.get(g.base + "#2") : null, g3 = G.get(g.base + "#3");
-      if (g2 && !g3) {
-        const b1 = bldOfText(Object.values(g.body).join("\n")), b2 = bldOfText(Object.values(g2.body).join("\n"));
-        if (b1 && b2 && b1 !== b2) { done.add(key); done.add(g.base + "#2"); out.push({ title: g.title, key: g.base, bodyB: { [b1]: g.body, [b2]: g2.body } }); return; }
-      }
+      const g2 = g.n === 1 ? G.get(g.base + "#2") : null;
+      if (g2) { done.add(key); done.add(g.base + "#2"); out.push({ title: g.title, key: g.base, bodyB: { main: g.body, annex: g2.body }, bldAuto: true }); return; }
       done.add(key); out.push({ title: g.n > 1 ? g.title + " (" + g.n + ")" : g.title, key, body: g.body });
     });
     return out;
@@ -274,7 +276,7 @@
       if (!text.trim()) { skipped.push(o.title || o.path); return; }
       const id = "nz_" + (o.nid || nzHash(o.path + "|" + o.title));
       out.push({ id, title: cut(o.title, 60).trim() || "(제목 없음)", cat: c.cat, catHow: c.how, body: masked, path: o.path.split("/").slice(0, -1).map(x => nzStrip(x.replace(/\.(md|csv)$/i, ""))).filter(Boolean).join(" › "),
-        chars: [...text].length, langs: LANGS.map(([k]) => k).filter(k => Object.values(masked).some(g => g[k])), blds: o.bodyB ? Object.keys(masked) : [], split: sp.split, pre: sp.pre, masked: maskHit, long: all.some(t => t.length > 3000),
+        bldAuto: !!o.bldAuto, chars: [...text].length, langs: LANGS.map(([k]) => k).filter(k => Object.values(masked).some(g => g[k])), blds: o.bodyB ? Object.keys(masked) : [], split: sp.split, pre: sp.pre, masked: maskHit, long: all.some(t => t.length > 3000),
         flags: scanPrivate(text), exists: (have || []).includes(id), on: !(have || []).includes(id) });
     };
     Object.entries(dbs).forEach(([k, f]) => {
@@ -306,7 +308,7 @@
       const tog = !inDb && oneMd ? toggleSecs(p.md) : null;
       if (tog && tog.length) {   // 언어 제목 + 토글 목록 .md(노션 템플릿 페이지 내보내기): 같은 제목의 언어별 판 = 한 템플릿의 언어
         const base = nid || nzHash(f.path);
-        toggleGroups(tog).forEach(g => push({ title: g.title, md: "", split: g.body ? { body: g.body, split: Object.keys(g.body).length > 1, pre: false } : { body: {}, split: true, pre: false }, bodyB: g.bodyB, catProp: "", path: f.path, nid: base + "_" + nzHash(g.key) }));
+        toggleGroups(tog).forEach(g => push({ title: g.title, md: "", split: g.body ? { body: g.body, split: Object.keys(g.body).length > 1, pre: false } : { body: {}, split: true, pre: false }, bodyB: g.bodyB, bldAuto: g.bldAuto, catProp: "", path: f.path, nid: base + "_" + nzHash(g.key) }));
         return;
       }
       const sec = !inDb && oneMd ? boldSecs(p.md) : null;

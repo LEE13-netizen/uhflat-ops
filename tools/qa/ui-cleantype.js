@@ -21,7 +21,7 @@ sd.roomDays[D0] = Object.assign({ date: D0, rooms: {} }, sd.roomDays[D0] || {}, 
   await p.clock.install({ time: new Date(NOW) }); await p.goto(URL + '#mg'); await p.waitForTimeout(500);
   const k = p.locator('#lock button:visible', { hasText: '관리자' }).first(); if (await k.count()) await k.click(); await p.waitForTimeout(600);
   await p.evaluate(() => { const e = document.querySelector('[data-tab="svc"]'); if (e) e.click(); }); await p.waitForTimeout(900);
-  const ty = id => p.evaluate(id => { const tr = document.querySelector(`#ctCard tr[data-ctrow="${id}"]`); const td = tr && tr.querySelector('td.ctm'); return td ? td.textContent.replace(/\s+/g, ' ').trim() : null; }, id);
+  const ty = id => p.evaluate(id => { const tr = document.querySelector(`#ctCard tr[data-ctrow="${id}"]`); const td = tr && [...tr.querySelectorAll('td.ctm')].find(x => x.querySelector('.ctty'));   /* 2026-12-19 결정 335: 앞에 당일 · 동 칸 */ return td ? td.textContent.replace(/\s+/g, ' ').trim() : null; }, id);
   const a = await ty(A), bb = await ty(B), cc = await ty(C);
   rec('① 청소표 객실구분이 있는 방: 타입 칸 = 시트 글자 그대로("1C")', a === '1C', a);
   rec('② 그날 · 전날 객실구분 없는 방: 예약표 긴 이름을 청소표 꼴로 줄임("C(2인실)", 잘린 "1C t" 아님)', bb === 'C(2인실)', bb);

@@ -96,7 +96,7 @@ const svcDoc = (p, id) => p.evaluate(([D, id]) => (JSON.parse(localStorage.getIt
     rec('⑦ 겹친 방 객실 창: "예약자 줄이 여러 건 … 예약표에서 확인" 경고 한 줄', /예약자 줄이 여러 건/.test(gb), gb.slice(0, 90));
     rec('⑦-3 (2026-12-16 Ops 9기) 겹친 방 객실 창: 이름 · 예약번호 · 연락처 대신 "예약표 확인"', /예약표 확인/.test(gb) && !/가짜손님|ZZ0001/.test(gb), gb.slice(0, 160));
     await p.evaluate(() => { const e = document.querySelector('[data-tab="svc"]'); if (e) e.click(); }); await p.waitForTimeout(900);
-    const nc = await p.evaluate(id => { const b = document.querySelector(`[data-svc="send"][data-id="${id}"]`), c = b && (b.closest('td') || b.parentElement); return c ? c.innerText.replace(/\s+/g, ' ') : null; }, ST);
+    const nc = await p.evaluate(id => { const b = document.querySelector(`[data-svc="send"][data-id="${id}"]`), c = b && (b.closest('tr') || b.parentElement);   /* 2026-12-19 결정 335: 안내가 연락처 · 연락수단 · 발송확인 세 칸 — 그 방 줄 전체를 본다 */ return c ? c.innerText.replace(/\s+/g, ' ') : null; }, ST);
     rec('⑦-4 (2026-12-16) 겹친 방 재실 안내 칸: 번호 대신 "예약표 확인" · [보냄]은 그대로', nc != null && /예약표 확인/.test(nc) && !/010/.test(nc) && /보냄/.test(nc), String(nc));
     await ctx.close(); }
   // ⑦-2 0068: 서버가 방마다 한 줄만 주고 dup: true를 붙이면 같은 "예약표 확인"

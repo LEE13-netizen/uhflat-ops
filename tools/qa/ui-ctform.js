@@ -27,7 +27,7 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
   };
   const card = p => p.evaluate(() => { const c = document.getElementById('ctCard'); if (!c) return null;
     const vis = e => !!e && getComputedStyle(e).display !== 'none' && e.getClientRects().length > 0;
-    const rows = [...c.querySelectorAll('tbody tr[data-ctrow]')].map(tr => ({ id: tr.dataset.ctrow, no: (tr.querySelector('.ctroom') || {}).textContent || '', kind: (tr.children[2] || {}).textContent.trim(), who: (tr.querySelector('.ctwho') || {}).textContent.replace(/\s+/g, ' ').trim(), st: (tr.querySelector('.ctst') || {}).textContent || '', go: (tr.querySelector('.ctgo') || {}).textContent || '' }));
+    const rows = [...c.querySelectorAll('tbody tr[data-ctrow]')].map(tr => ({ id: tr.dataset.ctrow, no: (tr.querySelector('.ctroom') || {}).textContent || '', kind: (tr.querySelector('.ctkc') || {}).textContent.trim(), who: (tr.querySelector('.ctwho') || {}).textContent.replace(/\s+/g, ' ').trim(), st: (tr.querySelector('.ctst') || {}).textContent || '', go: (tr.querySelector('.ctgo') || {}).textContent || '' }));
     const ths = [...c.querySelectorAll('thead th')].map(th => ({ t: th.innerText.trim(), v: vis(th) }));
     const small = [...c.querySelectorAll('button')].filter(vis).filter(e => e.getBoundingClientRect().height < 44).map(e => e.textContent.trim().slice(0, 12));
     const vh = innerHeight, first = [...c.querySelectorAll('tbody tr[data-ctrow], .ctcell')].filter(e => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= vh; }).length;
@@ -40,7 +40,7 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
   const KO = ['객실청소', '재실청소', '전체재실'], ki = k => { const i = KO.findIndex(x => k.includes(x) || (x === '객실청소' && /퇴실|객실/.test(k))); return i < 0 ? 9 : i; };
   const ord = c ? c.rows.map(r => ki(r.kind)) : [];
   rec('① 줄 순서 = 청소표 순서(객실청소 → 재실청소 → 전체재실)', !!c && c.rows.length > 3 && ord.every((v, i) => i === 0 || ord[i - 1] <= v), c && `${c.rows.length}줄 · ${[...new Set(c.rows.map(r => r.kind))].join(' → ')}`);
-  rec('② 360px: 타입 · 요청 시간 · 메모 칸 숨김(방 줄 아래 한 줄로) · 호수 · 청소 · 담당 · 상태는 보임', !!c && c.ths.filter(x => x.v).map(x => x.t).join('|') === '호수|청소|담당|상태' ,   /* 2026-12-14 UHC 기준 v1 적용 6(Ops 7기 판단 가): 휴대폰은 한 방 = 두 줄 — 줄 끝 단추가 둘째 줄로 가서 빈 「다음 할 일」 머리 칸은 숨김 */ c && c.ths.map(x => x.t + (x.v ? '' : '(숨김)')).join(' · '));
+  rec('② 360px: 당일 · 동 · 객실구분 · 메모 칸 숨김(방 줄 아래 한 줄로) · 호수 · 청소 · 완료 · 담당은 보임(2026-12-19 결정 335 = 가: 청소표 순서 완료 → 담당)', !!c && c.ths.filter(x => x.v).map(x => x.t).join('|') === '호수|청소|완료|담당' ,   /* 2026-12-14 UHC 기준 v1 적용 6(Ops 7기 판단 가): 휴대폰은 한 방 = 두 줄 — 줄 끝 단추가 둘째 줄로 가서 빈 「다음 할 일」 머리 칸은 숨김 */ c && c.ths.map(x => x.t + (x.v ? '' : '(숨김)')).join(' · '));
   rec('② 360px: 가로 넘침 0 · 카드 안 누르는 곳 44px 이상', !!c && c.over <= 0 && !c.small.length, c && `넘침 ${c.over}px · 작은 단추 ${c.small.length} ${c.small.slice(0, 4).join(',')}`);
   console.log(`[NOTE] 360px 측정: 표 카드 시작 ${c && c.top}px · 첫 화면에 보이는 줄 ${c && c.first} / 전체 ${c && c.rows.length}`);
   rec('⑧ 표에 연락처 · 도어락 번호 꼴 글자 없음(프론트 [비번 제공] 체크 이름은 번호가 아님 — 2026-12-12 통일 2단계)', !!c && !/\d{2,3}-\d{3,4}-\d{4}|\+82|비번|도어락/.test(c.text.replace(/비번 제공/g, '')), '');
@@ -94,7 +94,7 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
   { const { p: q } = await open('#mg', '관리자', { w: 1280, h: 860 });
     await q.evaluate(() => { const e = document.querySelector('#ctCard [data-ctv="table"]'); if (e) e.click(); }); await q.waitForTimeout(400);
     const c7 = await card(q);
-    rec('⑨ PC: 칸 순서 = 호수 · 타입 · 청소 종류 · 담당 · 요청 시간 · 메모 · 상태 · 단추 · 린넨 빈 자리(걷음) 칸 없음', !!c7 && c7.ths.filter(x => x.v).map(x => x.t).join('|') === (c7.ths.some(x => x.t === '안내') ? '호수|타입|청소 종류|담당|요청 시간|메모|안내|상태|' : '호수|타입|청소 종류|담당|요청 시간|메모|상태|') && !/걷음/.test(c7.text) && !(await q.locator('#ctCard .ctslot').count()), c7 && c7.ths.map(x => x.t + (x.v ? '' : '(숨김)')).join(' · '));
+    rec('⑨ PC: 칸 순서 = 구글 청소표(2026-12-19 결정 335 = 가) 당일 · (동) · 호수 · 객실구분 · 청소 · 메모 · 완료 · 담당 · 확인(+ 프론트 연락처 · 연락수단 · 발송확인) · 린넨 빈 자리(걷음) 칸 없음', !!c7 && /^당일\|(동\|)?호수\|객실구분\|청소\|(메모|비고)\|완료\|담당\|확인(\|연락처\|연락수단\|발송확인)?$/.test(c7.ths.filter(x => x.v).map(x => x.t).join('|')) && !/걷음/.test(c7.text) && !(await q.locator('#ctCard .ctslot').count()), c7 && c7.ths.map(x => x.t + (x.v ? '' : '(숨김)')).join(' · '));
     console.log(`[NOTE] PC 1280: 첫 화면에 보이는 줄 ${c7 && c7.first} / 전체 ${c7 && c7.rows.length}`);
     await q.context().close(); }
 

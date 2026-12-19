@@ -1,6 +1,6 @@
 // 2026-12-17 Ops 9기 「전체 점검」 2) 하루 업무 흐름 — 부서 사이 넘어가는 곳을 한 줄로 이어서(가짜 자료, 로컬 1인 모드, 같은 기기 저장소를 부서들이 번갈아 씀)
 //   예약표 반영(판) → 프론트 [입실] → 프론트 [손님 퇴실] → (키핑 부서장 담당) → 룸메이드 [▶ 시작] · 린넨 · [✔ 청소 완료] · 인스펙(시설 문제 1)
-//   → 하우스맨 [✔ 인스펙 완료 · 입실 가능] → 프론트 판에 입실 가능 · 시설 화면에 새 업무 → 시설 [▶ 시작] → [✔ 완료 보고] → 키핑 작업대에 확인 기다림
+//   → 하우스맨 [✔ 인스펙 완료 · 입실 가능] → 프론트 판에 입실 가능 · 시설 화면에 새 업무 → 시설 [▶ 시작] → [✔ 완료 보고] → 키핑 처리 대기에 확인 기다림
 //   → 프론트 [근무 끝] 인수인계 → 다음 프론트 [근무 시작] [확인했습니다] → 일일 정산 · 청소 정산이 오늘 완료를 셈
 //   보는 것: 넘어가는 곳마다 다음 부서 화면에 나타나는가(끊김 · 누락), 서버 규칙 흉내(guard-shim) 거절 0(권한 어긋남), 화면 오류 0.
 //   시험 자료 · 이름 · 항목은 모두 지어낸 값. 실제 서버 · 계정 · 운영 DB는 보지 않는다.
@@ -143,11 +143,11 @@ const body = page => page.evaluate(() => document.body.innerText.replace(/\s+/g,
   }
   const ftt = (await col(M, 'tasks')).find(t => t.id === ft.id) || {};
   rec('⑨ 시설 [▶ 시작] → [✔ 완료 보고] → 완료 대기(요청한 키핑이 확인)', ftt.status === '완료 대기', ftt.status);
-  // ⑩ 키핑 부서장 작업대에 확인할 것으로 보임
+  // ⑩ 키핑 부서장 처리 대기에 확인할 것으로 보임
   await login(K, { uid: 'u-h', name: '다팀장', dept: 'HK', title: '본관 하우스키핑 팀장', head: true, role: 'dept_admin', admin: true, homeB: 'main' }); await noDlg(K);
   await K.evaluate(() => { const t = document.querySelector('[data-tab="work"]'); if (t) t.click(); }); await K.waitForTimeout(800);
   const kw = await body(K);
-  rec('⑩ 키핑 부서장 작업대에 시설이 완료 보고한 업무가 보임', kw.includes(ft.title || '#없음#'), '');
+  rec('⑩ 키핑 부서장 처리 대기에 시설이 완료 보고한 업무가 보임', kw.includes(ft.title || '#없음#'), '');
 
   // ⑪ 프론트 [근무 끝] 인수인계 → 다음 프론트 [근무 시작] [확인했습니다]
   await F.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });

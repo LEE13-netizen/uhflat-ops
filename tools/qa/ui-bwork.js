@@ -75,7 +75,7 @@ const alertOf = page => page.evaluate(() => { const a = document.getElementById(
     rec('현황판 "전체": 본관 · 신관 객실이 함께 · 본관에만 있는 호수 검색도 바로 나옴', u2b.rb === 'all' && u2b.rt === 'annex,main' && !sr.away && /^main-/.test(sr.hit), `보는 동 ${u2b.rb} · 객실 동 ${u2b.rt} · 검색 ${rooms.mOnly} → ${sr.hit || '없음'}`);
     const tabs = {};
     for (const t of ['board', 'svc', 'work']) { await go(page, t); const x = await ui(page); tabs[t] = (x.chips > 0 ? '단추' : '없음') + '/' + (x.gate ? '막힘' : '열림') + '/' + (x.bw.length ? '이름표' : '없음'); }
-    rec('현황판·청소·재실·작업대: 동 단추가 있고 막히지 않음 · 근무 동 이름표 없음', Object.values(tabs).every(v => v === '단추/열림/없음'), JSON.stringify(tabs));
+    rec('현황판·청소·재실·처리 대기: 동 단추가 있고 막히지 않음 · 근무 동 이름표 없음', Object.values(tabs).every(v => v === '단추/열림/없음'), JSON.stringify(tabs));
     // 다시 읽기(같은 탭) → 창 안 뜸
     await page.reload(); await page.waitForTimeout(900); await pickRole(page, '프론트'); await page.waitForTimeout(600);
     const u3r = await ui(page);
@@ -98,7 +98,7 @@ const alertOf = page => page.evaluate(() => { const a = document.getElementById(
     await page.locator('#dlg [data-dutyask="later"]').click(); await page.waitForTimeout(400);   // "나중에" — 고르지 않고 닫아도 목록은 나오지 않아야 한다
     const pre = {};
     for (const t of ['board', 'svc', 'work']) { await go(page, t); const x = await ui(page); pre[t] = (x.gate ? '안내' : '없음') + '/' + x.gateB.join('+') + '/목록 ' + x.list + '/칩 ' + x.chips + '/줄 ' + (x.bar ? 1 : 0); }
-    rec('키핑 직원 · 고르기 전: 현황판·청소·재실·작업대 모두 "근무 동을 골라 주세요"만 · 목록 0 · 동 단추 0 · 근무 시작 줄을 겹쳐 보이지 않음', Object.values(pre).every(v => v === '안내/main+annex/목록 0/칩 0/줄 0'), JSON.stringify(pre));
+    rec('키핑 직원 · 고르기 전: 현황판·청소·재실·처리 대기 모두 "근무 동을 골라 주세요"만 · 목록 0 · 동 단추 0 · 근무 시작 줄을 겹쳐 보이지 않음', Object.values(pre).every(v => v === '안내/main+annex/목록 0/칩 0/줄 0'), JSON.stringify(pre));
     // 고르기 전에는 긴급 줄 · 다른 부서에서 온 줄도 보이지 않는다(프론트가 키핑으로 보낸 본관 긴급 1건)
     await page.evaluate(async () => { window.__guardRole = 'FO'; try { await OPS.Core.createTask({ kind: 'request', title: '본관 긴급 수건', room: '', building: 'main', toDept: 'HK', priority: '긴급' }, { name: '프론트A', uid: '', role: 'FO' }); } finally { window.__guardRole = ''; } });
     await page.waitForTimeout(700);
@@ -111,7 +111,7 @@ const alertOf = page => page.evaluate(() => { const a = document.getElementById(
     for (const t of ['board', 'svc', 'work']) { await go(page, t); const x = await ui(page); tabs[t] = x.chips + '/' + (x.bw[0] || '') + '/' + (x.gate ? '안내' : '열림'); }
     const postHot = { top: await alertOf(page), inbar: (await page.locator('.inbar .inb').allTextContents()).join(' | ') };
     rec('신관을 고른 뒤: 본관 긴급은 신관 근무자에게 보이지 않음(지금 규칙 그대로)', !/본관 긴급 수건/.test(postHot.top) && !/본관 긴급 수건/.test(postHot.inbar), JSON.stringify(postHot));
-    rec('안내 카드의 "신관 근무 시작" → 근무 기록에 신관 · 현황판·청소·재실·작업대에 바꾸는 단추 0 · 모두 "신관 근무"', Object.values(tabs).every(v => v === '0/신관 근무/열림') && (await duty(page)).join(',') === 'start:annex', JSON.stringify(tabs) + ' · 기록 ' + (await duty(page)).join(','));
+    rec('안내 카드의 "신관 근무 시작" → 근무 기록에 신관 · 현황판·청소·재실·처리 대기에 바꾸는 단추 0 · 모두 "신관 근무"', Object.values(tabs).every(v => v === '0/신관 근무/열림') && (await duty(page)).join(',') === 'start:annex', JSON.stringify(tabs) + ' · 기록 ' + (await duty(page)).join(','));
     await go(page, 'board'); const ub = await ui(page);
     await page.fill('#rq', rooms.mOnly); await page.waitForTimeout(400);
     const away = await page.evaluate(() => ({ away: (document.querySelector('.bawayl') || {}).textContent || '', pressed: (document.querySelector('.bwork') || {}).textContent || '' }));

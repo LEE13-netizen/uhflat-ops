@@ -3,7 +3,7 @@
 //   ② 개인 계정: 최근 내 기록 줄(시각 · 객실 · 동작 이름) · 되돌릴 수 있는 줄만 [되돌리기] · 되돌린 줄은 "되돌림"
 //   ③ [되돌리기] → 미리 보기 → 확인 창(방법 · OPS 안만) → 되돌림 → "되돌렸습니다" · 목록 다시
 //   ④ 서버가 거절하면(충돌) 한국어 이유 그대로
-//   ⑤ 앱 화면(작업대)이 다시 그려지면 자리가 저절로 채워짐 · 같은 거르기는 바로 다시 묻지 않음 · 휴대폰 폭 · 누르는 곳 44
+//   ⑤ 앱 화면(처리 대기)이 다시 그려지면 자리가 저절로 채워짐 · 같은 거르기는 바로 다시 묻지 않음 · 휴대폰 폭 · 누르는 곳 44
 const { open, chromium } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
 const ROWS = [
@@ -65,10 +65,10 @@ const put = (page, f, title) => page.evaluate(([f, t]) => { const d = document.c
   await page.evaluate(() => document.getElementById('mineT').remove()); await put(page, { room: 'main-1201' }, '이 객실 — 최근 내 기록');
   v = await page.evaluate(() => document.querySelector('#mineT .mine').textContent.replace(/\s+/g, ' '));
   rec('⑤ 객실 창 자리: 그 객실 줄만 · 객실 이름은 다시 안 씀', /이 객실 — 최근 내 기록/.test(v) && /청소 완료/.test(v) && !/불출/.test(v) && !/1201호/.test(v), v.slice(0, 100));
-  // ⑤ 앱 화면에 자리가 실제로 들어감(작업대 · 단순 화면 · 객실 창 · 업무 창 코드) — 작업대를 다시 그려 확인
+  // ⑤ 앱 화면에 자리가 실제로 들어감(처리 대기 · 단순 화면 · 객실 창 · 업무 창 코드) — 처리 대기를 다시 그려 확인
   await page.evaluate(() => { const b = document.createElement('button'); b.dataset.tab = 'work'; document.body.appendChild(b); b.click(); b.remove(); }); await page.waitForTimeout(800);
   v = await page.evaluate(() => { const e = document.querySelector('#view .mine[data-mine], main .mine[data-mine], .hub .mine[data-mine]'); return e ? { k: e.dataset.mine, txt: e.textContent.replace(/\s+/g, ' ').slice(0, 80) } : null; });
-  rec('⑤ 작업대(불출 · 업무)에 "최근 내 기록" 자리가 저절로 채워짐', !!v && /최근 내 기록/.test(v.txt), JSON.stringify(v));
+  rec('⑤ 처리 대기(불출 · 업무)에 "최근 내 기록" 자리가 저절로 채워짐', !!v && /최근 내 기록/.test(v.txt), JSON.stringify(v));
   const bad = log.filter(l => /pageerror/.test(l));
   rec('화면 오류 없음', bad.length === 0, bad.slice(0, 2).join(' | ') || '0');
   await ctx.close();

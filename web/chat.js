@@ -352,7 +352,7 @@
     const can = (st === "open" || st === "doing") && canDone(m.ref_col);
     return `<div class="chres s-${esc(st)}">→ ${KN[p.kind]} · ${esc(roomTxt(p))}${itemTxt(p) ? " · " + esc(itemTxt(p)) : ""} · <b>${esc(ST[st] || st)}</b>${can ? ` <button type="button" class="btn sm chdone" data-chdone="${m.id}">${m.ref_col === "lostFound" ? "받았음" : "완료"}</button>` : ""}</div>`;
   }
-  // 채팅 쪽에서 끝내기(296 = 가): 결과 줄 [완료] 또는 "1713 완료"(그 방에 열린 일이 하나일 때). 저장은 지금 함수 그대로 → 작업대 · 현황판에도 같은 기록
+  // 채팅 쪽에서 끝내기(296 = 가): 결과 줄 [완료] 또는 "1713 완료"(그 방에 열린 일이 하나일 때). 저장은 지금 함수 그대로 → 처리 대기 · 현황판에도 같은 기록
   //   누가 끝낼 수 있나 = 지금 화면 규칙 그대로: 불출 = 키핑 · 관리, 시설 업무 = 그 업무의 다음 단계가 '완료'인 부서(OPS.Core.actions), 분실물 [받았음] = 프론트 · 관리. 서버 규칙이 다시 막는다
   const actor = () => { const a = A(); return a ? { name: a.name || "", uid: a.uid || "", role: a.owner ? (a.dept || "FO") : a.dept } : null; };
   function canDone(col) {
@@ -373,7 +373,7 @@
       await OPS.Core.move(Object.assign({ id: m.ref_id }, await OPS.Store.get("tasks", m.ref_id)), to, me);
     }
     S.ref.set(m.id, Object.assign({}, S.ref.get(m.id) || {}, { id: m.id, state: "done" }));
-    S.msg = "✓ " + (KN[m.parse && m.parse.kind] || "") + " " + (m.parse && m.parse.room || "") + " 완료 — 작업대 · 현황판에도 같은 기록";
+    S.msg = "✓ " + (KN[m.parse && m.parse.kind] || "") + " " + (m.parse && m.parse.room || "") + " 완료 — 처리 대기 · 현황판에도 같은 기록";
   }
   async function doneClick(id, btn) {
     if (btn) btn.disabled = true;

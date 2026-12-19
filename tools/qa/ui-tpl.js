@@ -149,7 +149,7 @@ const closeDlg = async page => { await page.evaluate(() => { const d = document.
   await sendFromRoom(page, 'annex-1002', '체크인 전날'); s = await sheet(page);
   rec('D1 연장 객실: 체크아웃 비워 두고 직접 입력 안내 · 복사 꺼짐', s.cin && !s.cout && /연장/.test(s.note) && s.dis && /체크아웃/.test(s.why), `${s.cin}~${s.cout || '(빈칸)'} · "${(s.note.match(/[^.]*연장[^.]*\./) || [''])[0].slice(0, 50)}"`);
   await closeDlg(page);
-  // D2 룸체인지: 작업대에서 annex-1004 → main-213 등록(새 객실 칸 저장) → main-213에서 열면 기존 객실 기간 제안 + 날짜 확인 필요
+  // D2 룸체인지: 처리 대기에서 annex-1004 → main-213 등록(새 객실 칸 저장) → main-213에서 열면 기존 객실 기간 제안 + 날짜 확인 필요
   await go(page, 'work');
   await page.evaluate(() => { const d = document.querySelector('details[data-fold="tools"]'); if (d) d.open = true; }); await page.waitForTimeout(200);
   const multi = await page.locator('#rcFromB').count();

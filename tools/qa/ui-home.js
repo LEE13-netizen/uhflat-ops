@@ -9,7 +9,7 @@ const hintLen = p => p.evaluate(() => [...document.querySelectorAll('.hint')].fi
     const on = await page.evaluate(() => { const t = document.querySelector('[data-tab][aria-current="page"], [data-tab].on, [data-tab][aria-selected="true"]'); return t ? t.dataset.tab : (document.querySelector('#sv-out, #sv-stay') ? 'svc' : document.querySelector('.bsec') ? 'board' : '?'); });
     const svc = await page.locator('#sv-out, #sv-stay, .minebar').count(), brd = await page.locator('.bsec, .cats').count(), work = await page.locator('#fTitle, .card h2:has-text("업무 등록"), .card h2:has-text("할 일")').count();
     const real = tab === 'svc' ? svc > 0 : tab === 'board' ? brd > 0 : work > 0 && brd === 0;
-    rec(`첫 화면 ${role.toUpperCase()} → ${tab}`, real, `표시 탭 ${on} · 청소 ${svc} · 현황판 ${brd} · 작업대 ${work}`);
+    rec(`첫 화면 ${role.toUpperCase()} → ${tab}`, real, `표시 탭 ${on} · 청소 ${svc} · 현황판 ${brd} · 처리 대기 ${work}`);
     if (role === 'fo') {
       const live = await page.locator('section.card > p.live').count(), inFold = await page.locator('details.lgd .lgst').count();
       const chip = await page.locator('#bNeedBtn').count();

@@ -74,9 +74,9 @@ const OLD = /교대 전달|넘어온 것|인수 확인|근무 마감|교대·인
     rec('[확인했습니다] 1번 = 메모 읽음(받은 기록에 인수인계 id) + 넘겨받은 일 2건이 함께 기록 · 창 닫힘', hvIds.length === 1 && hvIds[0] === h.id && items === 2 && ho.every(x => !!x.by) && !(await dlg(q)), `받은 기록 ${ho.length}건 · 넘겨받은 일 ${items} · 인수인계 id ${hvIds.length}`);
     rec('누른 뒤 한 줄 안내: 받았고(메모 1건) 넘겨받은 일은 할 일 목록에 있음', /인수인계를 받았습니다/.test(fl2) && /메모 1건/.test(fl2) && /넘겨받은 일 2건 → 할 일 목록/.test(fl2), fl2.slice(0, 120));
     await go(q, 'work'); const cardQ = await q.evaluate(() => { const c = document.querySelector('#hvIn'); return c ? { t: c.textContent.replace(/\s+/g, ' ').trim(), btn: !!c.querySelector('[data-handoff]') } : null; });
-    rec('받은 뒤 작업대: 받기 단추 없음 · 받은 메모가 "받음: 이름 · 시각"과 함께 남아 있음', cardQ && !cardQ.btn && /1207호/.test(cardQ.t) && cardQ.t.includes(`받음: ${ho[0].by} · 12/2 22:10`), cardQ ? cardQ.t.slice(0, 60) + ' … ' + cardQ.t.slice(-90) : '카드 없음');
+    rec('받은 뒤 처리 대기: 받기 단추 없음 · 받은 메모가 "받음: 이름 · 시각"과 함께 남아 있음', cardQ && !cardQ.btn && /1207호/.test(cardQ.t) && cardQ.t.includes(`받음: ${ho[0].by} · 12/2 22:10`), cardQ ? cardQ.t.slice(0, 60) + ' … ' + cardQ.t.slice(-90) : '카드 없음');
     const body = T(await q.evaluate(() => document.body.innerText));
-    rec('화면(작업대 + 메뉴)에 예전 이름이 없음: 교대 전달 · 넘어온 것 · 인수 확인 · 근무 마감 · 교대·인수인계', !OLD.test(body) && /인수인계 기록/.test(body), (body.match(OLD) || ['없음'])[0]);
+    rec('화면(처리 대기 + 메뉴)에 예전 이름이 없음: 교대 전달 · 넘어온 것 · 인수 확인 · 근무 마감 · 교대·인수인계', !OLD.test(body) && /인수인계 기록/.test(body), (body.match(OLD) || ['없음'])[0]);
     // ---- ③ 보낸 쪽(같은 기록을 보는 다른 탭)
     await go(q, 'shift'); const row1 = T(await q.locator('.hvr').first().innerText()), body2 = T(await q.evaluate(() => document.querySelector('main').innerText));
     rec('인수인계 기록: "받음: 이름 · 12/2 22:10"(보낸 사람이 받았는지 확인 가능)', row1.includes(`받음: ${ho[0].by} · 12/2 22:10`) && !/아직 아무도 받지 않음/.test(row1), row1.slice(-60));

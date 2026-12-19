@@ -2224,6 +2224,7 @@
     if (ph) { const ob = $("openbar"), hd = document.querySelector("body>header"), st0 = x => x && !x.hidden && /sticky|fixed/.test(getComputedStyle(x).position) ? x.getBoundingClientRect().height : 0; h = innerHeight - st0(hd) - st0(ob) - 16; }
     else h = innerHeight - (ch.getBoundingClientRect().top + scrollY) - 12;
     w.style.setProperty("--ccavail", Math.max(ph ? 360 : 420, Math.round(h)) + "px");
+    const v = w.querySelector(":scope>#view"); if (v && !ph) w.style.setProperty("--ccmap", Math.max(320, Math.round(innerHeight - (v.getBoundingClientRect().top + scrollY) - 12)) + "px");   // PC: 배치도 칸은 보기 단추 · KPI 줄 아래부터 남은 높이
   }
   addEventListener("resize", () => requestAnimationFrame(ccFit));
 

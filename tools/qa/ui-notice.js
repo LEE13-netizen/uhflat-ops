@@ -157,6 +157,11 @@ const SEED = () => [{ id: 1, scope: 'ALL', title: '12/20 1층 로비 공사', bo
       const f = await page.evaluate(() => ({ open: document.getElementById('ntcDlg').open, scope: document.getElementById('ntcScope').value, title: document.getElementById('ntcTitle').value }));
       await page.click('#ntcForm [type=submit]'); await page.waitForTimeout(700);
       const r = await page.evaluate(() => ({ put: (window.__ncalls.filter(c => c[0] === 'notice_put')[0] || [])[1], tag: (document.querySelector('#chatFeed [data-cid="12"] .chpin') || {}).textContent || '' }));
+      // 저장 뒤 입력 칸이 닫히고(다시 눌러도 2건 안 됨) · 채팅에서 온 미리 채움이 남지 않음(Ops 11 #631 검토)
+      const after = await page.evaluate(() => { const f = document.getElementById('ntcForm'); if (f) f.requestSubmit(); return { form: !!f }; }); await page.waitForTimeout(400);
+      await page.click('#ntcDlg [data-ntcnew]'); await page.waitForTimeout(200);
+      const again = await page.evaluate(() => ({ puts: window.__ncalls.filter(c => c[0] === 'notice_put').length, title: document.getElementById('ntcTitle').value, head: document.getElementById('ntcForm').textContent.includes('채팅 글을 공지로') }));
+      rec('⑦-2 저장 뒤 입력 칸 닫힘 · 다시 눌러도 1건 · 새로 쓰기에 채팅 미리 채움 안 남음', !after.form && again.puts === 1 && again.title === '' && !again.head, JSON.stringify({ after, again }));
       rec('⑦ 공지 켜짐: 글 단추 [공지로 올리기](「중요」 없음) → 받는 곳 프론트 · 제목 채움 → notice_put(p_msg 12) → 글에 「공지」', bt.ntc === 1 && bt.pin === 0 && !bt.word && f.open && f.scope === 'FO' && f.title.length > 0 && r.put && r.put.p_msg === 12 && r.put.p_scope === 'FO' && r.tag === '공지' && !log.some(x => /pageerror/.test(x)), JSON.stringify({ bt, f, r, err: log.filter(x => /pageerror/.test(x)).slice(0, 2) }));
       await ctx.close(); }
     // ⑧ 판 확인(결정 355, 0089): 고치는 동안 남이 고치면 거절 + "그 사이 ○○님이 고쳤습니다" · 새 내용으로 다시 읽음 · 덮어쓰지 않음

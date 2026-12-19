@@ -128,7 +128,9 @@
     const cur = id ? S.items.find(x => x.id === id) : null; if (cur) args.p_ver = cur.edited || cur.at || null;
     act(async () => {
       try { await rpc("notice_put", args, "공지를 올리지 못했습니다."); }
-      catch (er) { if (!("p_ver" in args) || !/Could not find the function|PGRST202/.test(er && er.raw || "")) throw er; delete args.p_ver; await rpc("notice_put", args, "공지를 올리지 못했습니다."); }   // 0089 전 서버: 판 없이(지금처럼) S.edit = null; S.pre = null; S.tab = sc === "ALL" ? "all" : (S.me && sc === S.me.code ? "mine" : "other");
+      // 0089 전 서버(p_ver 인자 없음): 판 없이 다시(지금처럼)
+      catch (er) { if (!("p_ver" in args) || !/Could not find the function|PGRST202/.test(er && er.raw || "")) throw er; delete args.p_ver; await rpc("notice_put", args, "공지를 올리지 못했습니다."); }
+      S.edit = null; S.pre = null; S.tab = sc === "ALL" ? "all" : (S.me && sc === S.me.code ? "mine" : "other");
       S.msg = `✓ ${id ? "고친 공지를 올렸습니다" : "공지를 올렸습니다"} — 받는 곳: ${SC[sc]}${sc === "ALL" ? "(모든 부서)" : " 부서"}. 받은 사람이 [확인했습니다]를 누르면 읽음 수가 올라갑니다`; });
   });
 

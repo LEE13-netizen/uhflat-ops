@@ -22,9 +22,9 @@ function fakeSb(failFilter) {
     await new Promise(r => setTimeout(r, 30));
     const first = got.slice();
     // 실시간: 같은 날짜 새 문서 / 다른 날짜 문서
-    const ch = sb.chans.find(c => c.f && c.f.filter === 'col=eq.roomSvc');
-    ch.h({ eventType: 'INSERT', new: { id: '2026-12-02__d', data: { date: '2026-12-02', roomId: 'd' } } });
-    ch.h({ eventType: 'INSERT', new: { id: '2026-12-03__e', data: { date: '2026-12-03', roomId: 'e' } } });
+    const ch = sb.chans.find(c => c.f && c.f.event === '*' && c.f.table === 'ops_docs');   // 2026-12-19: 모음별 구독 대신 ops_docs 구독 하나(알림의 col로 나눔)
+    ch.h({ eventType: 'INSERT', new: { col: 'roomSvc', id: '2026-12-02__d', data: { date: '2026-12-02', roomId: 'd' } } });
+    ch.h({ eventType: 'INSERT', new: { col: 'roomSvc', id: '2026-12-03__e', data: { date: '2026-12-03', roomId: 'e' } } });
     await new Promise(r => setTimeout(r, 10));
     console.log(fail ? '[필터 실패 → 전체 받기]' : '[정상: 서버에서 거르기]', 'first', JSON.stringify(first), 'after', JSON.stringify(got), 'queries', JSON.stringify(sb.queries.map(q => Object.keys(q).join('+'))));
     off();

@@ -461,9 +461,10 @@
   const hubKind = t => (t.kind === "issue" || t.kind === "request" || t.kind === "repair" ? t.kind : "etc");
   const HUB_FILTERS = [["all", "전체"], ["issue", "이슈"], ["request", "고객 요청"], ["repair", "수리"], ["deliv", "불출"], ["etc", "기타"]];
   // 우리 부서 몫
-  function hubParts(r) {
-    const D = OPS.Desk, mgr = OPS.isMgr(r);
-    const todoT = st.tasks.filter(t => mgr ? Core.isOpen(t) && t.status !== "완료 대기" : t.toDept === r && t.status !== "완료 대기" && filterGroup(t));
+  // openOnly: 지금 고른 걸러 보기(st.filter)와 상관없이 "처리할 것" 기준으로 센다(메뉴 숫자 · 제목 숫자용)
+  function hubParts(r, openOnly) {
+    const D = OPS.Desk, mgr = OPS.isMgr(r), fg = openOnly ? (t => Core.isOpen(t) && t.status !== "보류") : filterGroup;
+    const todoT = st.tasks.filter(t => mgr ? Core.isOpen(t) && t.status !== "완료 대기" : t.toDept === r && t.status !== "완료 대기" && fg(t));
     const confirmT = st.tasks.filter(t => mgr ? t.status === "완료 대기" : t.fromDept === r && t.toDept !== r && t.status === "완료 대기");
     const sentT = mgr ? [] : st.tasks.filter(t => t.fromDept === r && t.toDept !== r && Core.isOpen(t) && t.status !== "완료 대기");
     const openD = D.sortOpen(st.deliv.filter(D.isOpen));
@@ -530,9 +531,13 @@
     if ($("dlg").open && $("dlgBody").querySelector("[data-handoff]")) $("dlg").close();
     render();
   }
+  // [web] 2026-12-19 대표 지시(원문 "프론트 처리완료 9개가 뜨는 이유는 ?" · "이거랑 …"): 메뉴 숫자 · 「처리 대기」 제목 숫자 = 화면 「처리할 것」 목록의 줄 수.
+  //       예전에는 Core.needsAck(응대 창구 깜빡임 · 확인 기록용)로 세어, 프론트는 화면에 안 나오는 다른 부서끼리의 업무까지 숫자에 들어갔다.
+  //       줄 = 인수인계(넘어온 것) + 새로 옴 + 진행 중 + 완료 확인 대기 — 모두 hubParts 한 곳에서 나오고, 넘어온 것은 todoT · todoD 안에 들어 있다.
+  //       보류는 「보류」 칩에서 따로 보므로 빼고, 동 고르기 · 종류 칩(더 거르기)은 보는 범위만 좁히는 것이라 세지 않는다.
   function hubCount(r) {
-    const P = hubParts(r);
-    return st.tasks.filter(t => Core.needsAck(t, r)).length + (r === "HK" ? P.todoD.filter(d => !d.go).length : r === "FO" ? P.todoD.length : 0);
+    const P = hubParts(r, true);
+    return P.todoT.filter(t => t.status !== "보류").length + P.todoD.length + P.confirmT.length;
   }
   // [web] 2026-12-19 대표 결정 332(원문 "처리 대기로 하자"): 「작업대」 → 「처리 대기」, 제목에 남은 개수(메뉴 숫자와 같은 hubCount) — 0이면 "처리 대기 없음"
   const workTitle = () => { const n = hubCount(st.role); return n ? `처리 대기 <span class="c">${n}</span>` : "처리 대기 없음"; };

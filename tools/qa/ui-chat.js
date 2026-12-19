@@ -186,8 +186,13 @@ const push = (page, row) => page.evaluate(r => { const x = Object.assign({ lang:
     { const { ctx, page } = await boot(b, { dept: 'HK', uid: 'u-hk1', name: '시험메이드', homeB: 'annex', role: 'staff' }, { mobile: true });
       const fsimple = await page.evaluate(() => document.body.classList.contains('fsimple'));
       const fab = await vis(page, '#chatFab');
+      // 2026-12-19 대표 지시(Ops 11기 전달 "메이드 우측 채팅 톡방을 커맨드센터로 표기 확실하기"): 룸메이드 화면 단추 = 커맨드 센터 아이콘 + 글자, 창 제목도 같은 이름
+      await page.waitForTimeout(5300);   // 단추 이름은 단추 자리 지키기(5초마다)가 룸메이드 화면을 보고 맞춘다
+      const cc0 = await page.evaluate(() => { const f = document.getElementById('chatFab'), r = f ? f.getBoundingClientRect() : null; return { maid: !!document.querySelector('#fsView.fshk'), t: f ? f.innerText.replace(/\s+/g, ' ').trim() : '', svg: f ? !!f.querySelector('.chfi svg') : false, h: r ? Math.round(r.height) : 0, inV: r ? r.right <= innerWidth && r.left >= 0 : false }; });
       if (fab) await page.locator('#chatFab').click(); else await page.evaluate(() => OPS.Chat.open());
       await page.waitForTimeout(400);
+      const cc1 = await page.evaluate(() => { const h = document.querySelector('#chatPane .chhead h2'); return { h: h && h.firstChild ? h.firstChild.nodeValue : '', aria: document.getElementById('chatPane').getAttribute('aria-label') }; });
+      rec('⑩-0 룸메이드 화면: 오른쪽 아래 단추 = 아이콘 + 「커맨드 센터」(56px · 화면 안) · 열린 창 제목도 「커맨드 센터」', cc0.maid && /^커맨드 센터/.test(cc0.t) && cc0.svg && cc0.h >= 56 && cc0.inV && cc1.h === '커맨드 센터' && cc1.aria === '커맨드 센터', JSON.stringify({ cc0, cc1 }));
       const m = await page.evaluate(() => { const p = document.getElementById('chatPane').getBoundingClientRect(); const over = [...document.querySelectorAll('#chatPane *')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > innerWidth + 1 || r.left < -1); }).length;
         const small = [...document.querySelectorAll('#chatPane button, #chatPane textarea')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height < 43.5 && !e.closest('.chmsg'); }).map(e => e.className || e.id);
         return { w: Math.round(p.width), vw: innerWidth, over, small }; });

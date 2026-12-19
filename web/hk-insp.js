@@ -197,7 +197,8 @@
     const T = dayNo(today);
     if (T - dayNo(cfg.since) < cfg.days) return null;
     const last = new Map();
-    (docs || []).forEach(d => { if (!d || !d.roomId || !isYmd(d.date) || !ofStamp(d)) return; const p = last.get(d.roomId); if (!p || d.date > p) last.set(d.roomId, d.date); });
+    // 2026-12-19 대표 지시(인스펙은 퇴실 정비만): 재실 · 전체재실은 인스펙이 없으므로 그 날 청소 완료(done)도 "돌봄 기록"으로 센다 — 원래 결정 문구 "청소 없이 N일이 지난 방"(12/9)과 같은 뜻
+    (docs || []).forEach(d => { if (!d || !d.roomId || !isYmd(d.date) || !(ofStamp(d) || (d.done && d.done.at))) return; const p = last.get(d.roomId); if (!p || d.date > p) last.set(d.roomId, d.date); });
     return (rooms || []).filter(r => { const p = last.get(r.id); return !p || T - dayNo(p) >= cfg.days; }).map(r => Object.assign({}, r, { last: last.get(r.id) || "" }));
   }
   // 읽어야 할 날짜들(오늘 포함 days일)

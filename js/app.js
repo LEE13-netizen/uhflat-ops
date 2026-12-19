@@ -3562,7 +3562,8 @@
   const inspFinal = () => { const A = OPS.Auth; return A ? !!(A.owner || (A.dept === "HK" && (A.head || A.lead || btrimT(A.title) === "하우스맨"))) : (OPS.isMgr(st.role) || (st.role === "HK" && !fieldSimple())); };
   const btrimT = t => String(t || "").trim();
   const inspWait = x => !!(x && x.type === "out" && OPS.HkInsp && OPS.HkInsp.waitFor(x.s || {}));
-  const inspNeed = x => !!(x && st.role === "HK" && fieldSimple() && inspOn() && !pastLock() && !OPS.HkInsp.doneFor(x.s || {}) && !inspWait(x) && OPS.HkInsp.itemsFor(inspCfg(), inspKind(x)).length);
+  // [web] 2026-12-19 대표 지시(Ops 11기 전달, 원문 "룸메이드 재실 정비나 전체정비에는 인스펙이 따로 안들어가도돼 기본 퇴실정비시에만 인스펙 체크리스트 들어가는거야"): 인스펙은 퇴실 정비만(x.type === "out")
+  const inspNeed = x => !!(x && x.type === "out" && st.role === "HK" && fieldSimple() && inspOn() && !pastLock() && !OPS.HkInsp.doneFor(x.s || {}) && !inspWait(x) && OPS.HkInsp.itemsFor(inspCfg(), inspKind(x)).length);
   const inspPre = id => { const x = svcRows().find(y => y.id === id); return !!(x && x.type === "out" && inspNeed(x) && OPS.HkInsp.itemsFor(inspCfg(), "out", "pre").length); };
   // 누른 답은 이 기기에 둔다(화면이 꺼지거나 새로 고쳐도 이어짐). 서버에는 끝낼 때 1번 — 항목마다 저장하면 방 하나에 기록이 수십 줄 생긴다
   const inspKey = id => "insp:" + st.rdate + ":" + id;
@@ -3754,17 +3755,17 @@
     // [web] 2026-12-19 대표 결정 360 = 가(P4): 단계 번호를 실제 순서대로 — ① 수건 · 린넨 → ② 인스펙(예전엔 ② 린넨이 먼저인데 ① 인스펙 묶음이 위였다). 재실도 같은 순서 · 같은 이름
     const lead = ip ? (fin ? `청소 끝을 저장했습니다. 이제 ② 인스펙을 모두 누르고 [${inspReadyLbl(W.id)}]${openFm(W.id).length ? " → 시설 업무가 끝나면 부서장이 입실 가능" : " 1번이면 끝."}` : "청소 끝을 저장했습니다. 이제 ② 인스펙 항목을 모두 체크하고 [✔ 체크 끝 · 인스펙 대기] → 부서장 · 하우스맨이 확인합니다.")
       : out ? (fin ? `① 수건 · 린넨을 세고 [✔ 청소 완료] → ② 인스펙을 마치고 [${inspReadyLbl(W.id)}]. 창을 닫아도 누른 것은 남습니다.` : "① 수건 · 린넨을 세고 [✔ 청소 완료] → ② 인스펙 체크 → [✔ 체크 끝 · 인스펙 대기]. 창을 닫아도 누른 것은 남습니다.")
-      : "① 수건 · 린넨 → ② 인스펙 → [✔ 청소 완료]. 창을 닫아도 누른 것은 남습니다.";
+      : "수건 · 린넨을 세고 [✔ 청소 완료]. 창을 닫아도 누른 것은 남습니다.";   // 2026-12-19 재실 · 전체재실 = 인스펙 없음
     const lw0 = st.lnCnt ? OPS.HkLinen.countWhy(st.lnCnt) : "";
     const lnSec = ip ? `<p class="okline">✓ 청소 끝 · 수건 · 린넨 기록함</p>` : st.lnCnt ? OPS.HkLinen.countDlg(st.lnCnt, true) : none("이 방은 린넨 기본 수량이 없어 세지 않습니다. 키핑 부서장이 「재고」 화면 린넨 기준표에서 넣습니다.");
     // [web] 2026-12-19 v3(결정 359 = 가): 맨 위 단계 표시(누르는 단추 아님) — 지금 단계 = 흰 칸, 끝난 단계 = ✓. 아래 두 묶음과 같은 번호 · 이름
     const lnFin = ip || !!(st.lnCnt && !lw0), inFin = !!(P && P.done), lnNow = !ip && !lnFin, inNow = (!out || ip) && !inFin;
     const step = (cls, on, fin, label, cnt) => `<div class="wkst ${cls}${on ? " on" : ""}${fin ? " fin" : ""}">${fin ? "✓" : ""} ${label}${cnt ? ` <span data-noi18n>${cnt}</span>` : ""}</div>`;
     b.innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>청소 기록 <span class="ipc" data-noi18n>${esc(W.title)}</span></h3>
-      <div class="wksteps" aria-hidden="true">${step("ln", lnNow, lnFin, "① 수건 · 린넨", "")}${step("in", inNow, inFin, "② 인스펙", P ? `${P.n}/${P.total}` : "")}</div>
+      ${out ? `<div class="wksteps" aria-hidden="true">${step("ln", lnNow, lnFin, "① 수건 · 린넨", "")}${step("in", inNow, inFin, "② 인스펙", P ? `${P.n}/${P.total}` : "")}</div>` : ""}
       <p class="sub">${lead}</p>
-      <section class="wksec wkln${lnFin ? " fin" : ""}"><h4>① 수건 · 린넨${!ip && st.lnCnt ? ` <span class="ipc">${lw0 ? "세는 중" : "✔ 다 셈"}</span>` : ""}</h4>${lnSec}</section>
-      <section class="wksec wkin${inFin ? " fin" : ""}"><h4>② 인스펙${P ? ` <span class="ipc" data-noi18n>${P.n} / ${P.total}</span>` : ""}</h4>${D ? OPS.HkInsp.dlg(c, D, rhEn(), true) : none("인스펙 항목이 아직 없습니다. 키핑 부서장이 「재고」 화면에서 넣으면 여기에 나옵니다.")}</section>
+      <section class="wksec wkln${lnFin ? " fin" : ""}"><h4>${out ? "① " : ""}수건 · 린넨${!ip && st.lnCnt ? ` <span class="ipc">${lw0 ? "세는 중" : "✔ 다 셈"}</span>` : ""}</h4>${lnSec}</section>
+      ${out ? `<section class="wksec wkin${inFin ? " fin" : ""}"><h4>② 인스펙${P ? ` <span class="ipc" data-noi18n>${P.n} / ${P.total}</span>` : ""}</h4>${D ? OPS.HkInsp.dlg(c, D, rhEn(), true) : none("인스펙 항목이 아직 없습니다. 키핑 부서장이 「재고」 화면에서 넣으면 여기에 나옵니다.")}</section>` : ""}
       ${D && D.fmOpen && out ? `<p class="sub hint">끝나지 않은 시설 업무 <b data-noi18n>${D.fmOpen}</b>건 — 입실 가능은 부서장이 확인합니다.</p>` : ""}
       ${out && !ip && OPS.HkLinen ? `<p class="sub wkdirty">${OPS.HkLinen.dirtyBtn(W.id, !!(st.dirtyPick || {})[W.id])} <span>아주 더러운 방(더티룸)일 때만 · 청소 정산에 배달 1이 더해집니다</span></p>` : ""}
       <div class="wkdock"><p class="sub hint wkwhy" role="status">${why ? esc(why) + (whyZ ? ` — <span data-noi18n>${esc(whyZ.name)}</span>` : "") : "모두 기록했습니다."}</p>
@@ -3776,7 +3777,7 @@
   // 글을 적는 동안(다시 그리지 않고) 맨 아래 단추 · 안내만 고친다
   function workFoot() { const w = document.querySelector("#dlgBody .wkwhy"), bt = document.querySelector("#dlgBody .wkend"), why = workWhy(); if (bt) bt.disabled = !!why || !!(st.work && st.work.busy); if (w) w.textContent = why || "모두 기록했습니다."; }
   // 창을 닫을 때(× · 바깥): 린넨 센 값은 이 화면 기억에 둔다(인스펙 답은 누를 때마다 이미 기기에 저장됨)
-  function workKeep() { const W = st.work; if (!W) return; if (st.lnCnt && st.lnCnt.id === W.id) (st.workLn || (st.workLn = {}))[W.id] = st.lnCnt; if (st.insp) inspKeep(st.insp); st.work = null; }
+  function workKeep() { const W = st.work; if (!W) return; if (st.lnCnt && st.lnCnt.id === W.id) (st.workLn || (st.workLn = {}))[W.id] = st.lnCnt; if (st.insp) inspKeep(st.insp); st.work = null; soon(); }   // 2026-12-19: 재실은 인스펙 답(기기 저장)이 없어 줄 단추가 [기록 이어 하기 ▶]로 바로 안 바뀌던 것 — 닫으면 다시 그림
   async function workEnd() {
     const W = st.work; if (!W || W.busy || workWhy()) return;
     const id = W.id, x = svcRows().find(y => y.id === id); if (!x) return;
@@ -3936,7 +3937,7 @@
       if (!ov) { const left = c.since ? c.days - Math.round((new Date(today + "T00:00:00") - new Date(c.since + "T00:00:00")) / 864e5) : 0; ovH = left > 0 ? `<p class="sub hint">「인스펙 안 된 방」은 인스펙을 켠 지 ${c.days}일 뒤부터 알립니다(${left}일 남음).</p>` : ""; }
       else if (ov.busy) ovH = `<p class="sub hint" role="status">인스펙 안 된 방 확인 중…</p>`;
       else if (!ov.list) ovH = `<p class="lnwarn" role="status">인스펙 안 된 방을 확인하지 못했습니다. <button type="button" class="btn sm" data-ipbre="1">다시 확인</button></p>`;
-      else ovH = (ov.list.length ? `<button type="button" class="needbtn" data-ipbover="1">인스펙 안 된 방 ${ov.list.length}실 보기</button><p class="sub hint" style="margin:4px 0 0">최근 ${c.days}일 동안 인스펙 기록이 없는 방입니다.</p>` : `<p class="okline">최근 ${c.days}일 안에 모든 방을 인스펙했습니다.</p>`)
+      else ovH = (ov.list.length ? `<button type="button" class="needbtn" data-ipbover="1">인스펙 안 된 방 ${ov.list.length}실 보기</button><p class="sub hint" style="margin:4px 0 0">최근 ${c.days}일 동안 인스펙 · 청소 기록이 없는 방입니다.</p>` : `<p class="okline">최근 ${c.days}일 안에 모든 방을 인스펙 · 청소했습니다.</p>`)
         + (ov.err ? `<p class="sub hint">방금 다시 확인하지 못해 조금 전 값입니다. <button type="button" class="lnk" data-ipbre="1">다시 확인</button></p>` : "");
     }
     return `<section class="card ipbc" id="inspBoss"><div class="rbar"><h2 style="margin:0">${isT ? "오늘 인스펙" : `<span data-noi18n>${esc(st.rdate.slice(5).replace("-", "/"))}</span> 인스펙`} <span class="c" data-noi18n>${L.length}</span></h2>${L.length ? `<button type="button" class="btn sm" data-ipbopen="1" aria-expanded="${open}">${open ? "접기" : "방별로 보기"}</button>` : ""}</div>
@@ -3953,11 +3954,11 @@
     const all = L.length; if (V.b) L = L.filter(x => x.r.b === V.b);
     const stOf = id => { const s = roomState(id, st.rdate); return s ? s.stay || "" : dayDoc(st.rdate) ? "공실" : ""; };   // 오늘 예약 · 청소가 없는 방 = 공실
     const body = !ov ? `<p class="sub">지금은 알릴 방이 없습니다.</p>` : ov.busy ? `<p class="sub" role="status">확인 중…</p>` : !ov.list ? `<p class="lnwarn" role="status">확인하지 못했습니다. <button type="button" class="btn sm" data-ipbre="1">다시 확인</button></p>`
-      : !all ? `<p class="okline">최근 ${c.days}일 안에 모든 방을 인스펙했습니다.</p>`
+      : !all ? `<p class="okline">최근 ${c.days}일 안에 모든 방을 인스펙 · 청소했습니다.</p>`
       : `${bs.length > 1 ? `<div class="seg2" role="group" aria-label="동">${bs.map(b => `<button type="button" data-ipob="${esc(b.id)}" aria-pressed="${b.id === V.b}"><span data-noi18n>${esc(b.name)}</span> <b data-noi18n>${ov.list.filter(x => x.r.b === b.id).length}</b></button>`).join("")}</div>` : ""}
         <div class="ipol">${L.map(x => { const s = stOf(x.id); return `<div class="srow"><div class="sh"><b class="sn" data-noi18n>${esc(rLabel(x.r))}</b>${s ? `<span class="chip">${esc(s)}</span>` : ""}${x.ooo ? `<span class="chip off">판매 중지</span>` : ""}</div><div class="sa"><span class="w">${inspDraft(x.id + "~only") ? "누르던 답이 있습니다 · 이어 하기" : ""}</span><button type="button" class="btn sm main" data-insponly="${esc(x.id)}">인스펙 ▶</button></div></div>`; }).join("")}</div>`;
     $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>인스펙 안 된 방 <span class="ipc" data-noi18n>${all}</span></h3>
-      <p class="sub">최근 ${c.days}일 동안 인스펙 기록이 없는 방입니다. 청소가 없는 방은 [인스펙 ▶]으로 인스펙만 합니다. 손님이 있는 방(재실)은 청소 때 함께 합니다.</p>${body}`;
+      <p class="sub">최근 ${c.days}일 동안 인스펙 · 청소 기록이 없는 방입니다. 청소가 없는 방은 [인스펙 ▶]으로 인스펙만 합니다. 손님이 있는 방(재실)은 재실 청소를 마치면 목록에서 빠집니다.</p>${body}`;
     if (!$("dlg").open) $("dlg").showModal();
   }
   function inspOpenOnly(id) {

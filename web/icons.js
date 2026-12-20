@@ -46,6 +46,7 @@
     ask: '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.4M12 16.8v.1"/>',
     check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
     eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+    chat: '<path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4.5 3.5V17H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M8 10h8M8 13.5h5"/>',   // 업무 대화(2026-12-19 디자인 교정 B — 보관함 칸 「💬 업무 대화」)
     fresh: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/>'
   };
   // 이모지 → 아이콘 이름(이모지 변형 선택자 FE0F는 앞 글자에 붙여 같이 바꿈)
@@ -54,7 +55,7 @@
     "📅": "cal", "🔧": "wrench", "📄": "doc", "♿": "access", "⏸": "pause", "⏻": "power", "⏰": "alarm", "🔁": "repeat",
     "🔄": "repeat", "🧺": "basket", "🛏": "bed", "🏢": "building", "💡": "bulb", "🚿": "shower", "❄": "snow", "📺": "tv",
     "🧩": "puzzle", "👤": "person", "🚪": "door", "⭐": "star", "📌": "pin", "🪑": "chair", "👜": "bag", "🧴": "bottle",
-    "🔑": "key", "📋": "clip", "🔍": "search", "🔎": "search", "❔": "ask", "✔": "check", "🗑": "trash", "👀": "eye", "🆕": "fresh"   // 2026-12-14 「UI 적용 B」 요청: 🆕 새로 배정됨 · 👀 보기만 · 🔎 인스펙 대기
+    "🔑": "key", "📋": "clip", "🔍": "search", "🔎": "search", "❔": "ask", "✔": "check", "🗑": "trash", "👀": "eye", "🆕": "fresh", "💬": "chat"   // 2026-12-14 「UI 적용 B」 요청: 🆕 새로 배정됨 · 👀 보기만 · 🔎 인스펙 대기
   };
   const KEYS = Object.keys(MAP);
   const RE = new RegExp("(" + KEYS.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")\\uFE0F?", "gu");

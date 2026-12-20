@@ -31,7 +31,7 @@ const MEMO = '수건만 교체하고 침구는 주 1회(월요일)만 교체합�
   const c1 = await chipsOf(fo, '.bsec .rt');
   const bt = await fo.evaluate(() => { const d = document.querySelector('details.lgd'); if (d) d.open = true; return { n: document.querySelectorAll('.bsec .rt[data-room]').length, tiles: [...document.querySelectorAll('.bsec .rt')].map(e => e.textContent + ' ' + e.getAttribute('aria-label')).join(' '), lg: d ? d.textContent : '' }; });
   rec('1-1 현황판 칸: 청소 유형 꼬리표 없음(객실 판 ① — 청소 표기는 「청소 · 재실」로)', bt.n > 0 && c1.length === 0 && !/퇴실 청소|전체재실|재실청소/.test(bt.tiles), `칸 ${bt.n} · 꼬리표 ${c1.length}`);
-  rec('1-4 옛 단어(전체 청소 · 일반 청소 · 객실청소)가 칸 · 범례에 없음 · 범례가 청소 표기는 「청소 · 재실」에서 본다고 안내', !OLD.test(bt.tiles) && !/전체 청소|일반 청소/.test(bt.lg) && /청소 · 재실/.test(bt.lg), bt.lg.replace(/\s+/g, ' ').slice(0, 160));
+  rec('1-4 옛 단어(전체 청소 · 일반 청소 · 객실청소)가 칸 · 범례에 없음 · 범례가 청소 표기는 「청소표」에서 본다고 안내(373)', !OLD.test(bt.tiles) && !/전체 청소|일반 청소/.test(bt.lg) && /「청소표」에서/.test(bt.lg), bt.lg.replace(/\s+/g, ' ').slice(0, 160));
 
   // 뒤 시험(4 · 5)에 쓰는 전체재실 방 = 프론트 청소 목록에서 고름(전에는 현황판 칸의 꼬리표에서 골랐다)
   await go(fo, 'svc'); await fo.waitForTimeout(500);

@@ -47,7 +47,19 @@ const EB = cg.ST_(cg.stWb_(api)); EB.loadSheet(null, '예약표');
 const t0 = Date.now(), out = cg.stPayload_(EB, { mac: cg.stMac_(SALT), months: MONTHS }); console.log('       묶음 만들기 ' + (Date.now() - t0) + 'ms(구글 쪽 HMAC)');
 const parts = JSON.parse(JSON.stringify(out.parts));
 const txt = JSON.stringify(parts);
-ok(parts.length >= 4 && parts.every(p => p.payload.v === 1), '묶음 ' + parts.length + '개(달 × 동) · 칸 ' + parts.reduce((s, p) => s + p.cells, 0) + ' · 밤 ' + parts.reduce((s, p) => s + p.nights, 0) + ' · 크기 ' + Math.round(txt.length / 1024) + 'KB');
+ok(parts.length >= 4 && parts.every(p => p.payload.v === 2 && typeof p.payload.tk === 'string'), '묶음 ' + parts.length + '개(달 × 동) · 칸 ' + parts.reduce((s, p) => s + p.cells, 0) + ' · 밤 ' + parts.reduce((s, p) => s + p.nights, 0) + ' · 크기 ' + Math.round(txt.length / 1024) + 'KB');
+// v2 낱말 사전(2026-12-20): 같은 입력을 사전 없이(v1) 만든 묶음과 낱말 모음이 메모마다 똑같아야 한다 · 크기는 줄어야 한다
+{ const realPack = cg.stPack_; cg.stPack_ = m => ({ tk: '', memo: m });
+  const E1 = cg.ST_(cg.stWb_(api)); E1.loadSheet(null, '예약표');
+  const v1 = JSON.parse(JSON.stringify(cg.stPayload_(E1, { mac: cg.stMac_(SALT), months: MONTHS }).parts)); cg.stPack_ = realPack;
+  const ctxU = vm.createContext({ console }); vm.runInContext(SYNC, ctxU); const U = ctxU.SettleSync.unpack;
+  const set = t => { const a = []; for (let i = 0; i + 9 <= t.length; i += 9) a.push(t.slice(i, i + 9)); return a.sort().join(''); };
+  let memos = 0, diff = 0, dictN = 0, shared = 0; const s1 = JSON.stringify(v1.map(p => p.payload)).length, s2 = JSON.stringify(parts.map(p => p.payload)).length;
+  parts.forEach((p, i) => { const q = v1[i]; dictN += p.payload.tk.length / 9; Object.keys(q.payload.memo).forEach(g => { memos++; const M = p.payload.memo[g]; if (!M || set(U(M, p.payload.tk)) !== set(q.payload.memo[g].t)) diff++; if (M && M.x) shared++; }); });
+  ok(memos > 0 && !diff && shared > 0, 'v2 낱말 사전 → 메모 ' + memos + '개 모두 v1과 같은 낱말 모음(사전 낱말 ' + dictN + '개, 번호를 쓰는 메모 ' + shared + '개)' + (diff ? ' — 다름 ' + diff : ''));
+  ok(s2 < s1, '묶음 크기 v1 ' + Math.round(s1 / 1024) + 'KB → v2 ' + Math.round(s2 / 1024) + 'KB(가짜 자료라 실제 줄어드는 비율과 다름)');
+  [0, 1, 31, 32, 33, 1023, 1024, 32767, 32768, 99999, 262143, 1000000].forEach(n => { const e = cg.stVarint_(n); let v = 0; for (const c of e) { const k = ctxU.SettleSync ? 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'.indexOf(c) : 0; v = v * 32 + (k & 31); } if (v !== n) diff++; });
+  ok(!diff, '번호 글자(5비트씩) 0 · 31 · 32 · 1023 · 1024 · 32767 · 32768 · 262143 · 1000000 되돌림'); }
 const SECRET = ['이영희', '박지성', 'KIM MINSU', 'MINSU', 'GILDONG', 'gildong', 'minsu', '1234-5678', '12345678', '98765432', '55556666', '5555-6666', '1800000101', '1800000199', '4123450001', '99000002', '2611301530', '시험\n', '예약 번호', '예약자'];
 const leaked = SECRET.filter(s => txt.includes(JSON.stringify(s).slice(1, -1)));
 ok(!leaked.length, '묶음에 메모 원문 · 이름 · 전화 · 예약번호 전체 없음' + (leaked.length ? ' — 나옴: ' + leaked.join(', ') : ''));
@@ -94,9 +106,14 @@ tryBad('결제 줄에 글', P => { P.memo[Object.keys(P.memo)[0]].pay = '홍길�
 tryBad('채널에 전화', P => { P.cells[0][3] = '아고다 010-1234-5678'; });
 tryBad('낱말이 원문', P => { P.memo[Object.keys(P.memo)[0]].t = 'N홍길동홍길동홍길'; });
 tryBad('모르는 칸', P => { P.guests = []; });
+tryBad('사전에 원문', P => { P.tk = 'N홍길동홍길동홍길' + P.tk; });
+tryBad('사전 길이', P => { P.tk += 'Nabc'; });
+tryBad('번호가 사전 밖', P => { const g = Object.keys(P.memo)[0]; P.memo[g].x = '_' .repeat(4) + 'A'; });
+tryBad('번호 글자 끝이 이어짐', P => { const g = Object.keys(P.memo)[0]; P.memo[g].x = 'g'; });
+tryBad('v1에 사전', P => { P.v = 1; Object.values(P.memo).forEach(M => delete M.x); });
 tryBad('범위 밖 달', P => {}); const far = JSON.parse(JSON.stringify(pm)); far.ym = '2025-01'; try { CORE.checkPart(far, NOW); bad.push('범위 밖 달(실제)'); } catch (e) {}
 bad.splice(bad.indexOf('범위 밖 달'), 1);
-ok(!bad.length, '서버 검사: 원문 칸 · 결제 줄 글 · 채널 전화 · 원문 낱말 · 모르는 칸 · 범위 밖 달 모두 거절' + (bad.length ? ' — 통과해 버림: ' + bad.join(', ') : ''));
+ok(!bad.length, '서버 검사: 원문 칸 · 결제 줄 글 · 채널 전화 · 원문 낱말 · 모르는 칸 · 범위 밖 달 · 사전 원문 · 사전 길이 · 사전 밖 번호 · 끊긴 번호 · v1 사전 모두 거절' + (bad.length ? ' — 통과해 버림: ' + bad.join(', ') : ''));
 const L0 = [{ id: 'A', r4: '0001', rooms: [501], in: '2026-11-01', last: '2026-11-01', n: 1, amt: 1, ch: 'x', k: 'sold' }, { id: 'B', r4: '0002', rooms: [502], in: '2026-11-02', last: '2026-11-02', n: 1, amt: 2, ch: 'x', k: 'sold' }];
 const s1 = CORE.stampLedger(L0, null, 'T1'), s2 = CORE.stampLedger([L0[0], Object.assign({}, L0[1], { amt: 3 })].concat([{ id: 'C', r4: '', rooms: [503], in: '2026-11-03', last: '2026-11-03', n: 1, amt: 4, ch: 'x', k: 'sold' }]), s1, 'T2');
 const s3 = CORE.stampLedger([L0[0]], s2, 'T3');

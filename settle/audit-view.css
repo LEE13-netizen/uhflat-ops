@@ -93,3 +93,7 @@ body{background:var(--bg-grid,none),var(--bg)}
   .av-ev table{table-layout:fixed}.av-ev th,.av-ev td{white-space:normal;overflow-wrap:anywhere;padding:6px 5px}
 }
 .av-base details.opt{margin:0;padding:0 14px 10px}.av-base #pw:empty{display:none}.av-base #pw{padding:0 14px}
+
+/* 2026-12-20: 청소 정산 그날 상세 6칸(본관 · 신관 · 정산 탭 · 정비X · 배달 · 확인 필요) — PC 3칸 2줄, 휴대폰 2칸 */
+.av-tiles.av-t6{grid-template-columns:repeat(3,minmax(0,1fr));margin:var(--sp-3) 0}
+@media(max-width:640px){.av-tiles.av-t6{grid-template-columns:repeat(2,minmax(0,1fr))}.av-tiles.av-t6 .av-tile:first-child{grid-column:auto}}

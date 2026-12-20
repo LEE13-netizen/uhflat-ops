@@ -80,7 +80,7 @@ const T = '2026-12-02T10:00:00+09:00', D = '2026-12-02';
   const B = (await C.ctRowsBy(p, 'sNo'))[0].id;
   await p.evaluate(id => document.querySelector(`#ctCard tr[data-ctrow="${id}"] .ctroom`).click(), B); await p.waitForTimeout(500);
   await p.evaluate(id => document.querySelector(`#dlg [data-svc="send"][data-id="${id}"]`).click(), B); await p.waitForTimeout(600);
-  const sB = await svcDoc(p, B), iB = await p.evaluate(() => (document.querySelector('#dlg .stayinfo') || {}).textContent || '');
+  const sB = await svcDoc(p, B), iB = await p.evaluate(() => (document.querySelector('#dlg .racts') || {}).textContent || '');
   await p.evaluate(id => { const x = document.querySelector(`#dlg [data-svc="unsend"][data-id="${id}"]`); if (x) x.click(); }, B); await p.waitForTimeout(600);
   const uB = await svcDoc(p, B);
   rec('② 방 창에서 재실 안내 [보냄] → 누가 · 언제 · 수단 기록 · 창에 "안내 보냄" · [취소]도 됨', sB && sB.sent && sB.sent.at && /안내 보냄/.test(iB) && !(uB && uB.sent), `보냄 ${JSON.stringify(sB && sB.sent)} · 창 ${iB.slice(0, 60)} · 취소 뒤 ${JSON.stringify(uB && uB.sent)}`);

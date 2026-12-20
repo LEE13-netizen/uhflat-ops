@@ -82,7 +82,7 @@ const MEMO = '수건만 교체하고 침구는 주 1회(월요일)만 교체합�
   // ---------- 4. 객실 상세 · 고정 규칙 상자 ----------
   await go(fo, 'board'); await fo.waitForTimeout(400);
   await fo.evaluate(id => document.querySelector('.rt[data-room="' + id + '"]').click(), ids.full); await fo.waitForTimeout(400);
-  const d1 = await fo.evaluate(() => { const h = document.querySelector('#dlg .steph'), k = h && h.querySelector('.kd'); return { head: h ? h.innerText.replace(/\s+/g, ' ') : '', kd: k ? k.textContent : '', bg: k ? getComputedStyle(k).backgroundColor : '', steps: [...document.querySelectorAll('#dlg ol.steps li span')].map(e => e.textContent).join('>'), side: [...document.querySelectorAll('#dlg .steps2 button')].map(e => e.textContent).join(',') }; });
+  const d1 = await fo.evaluate(() => { const h = document.querySelector('#dlg .steph'), k = h && h.querySelector('.kd'); return { head: h ? h.innerText.replace(/\s+/g, ' ') : '', kd: k ? k.textContent : '', bg: k ? getComputedStyle(k).backgroundColor : '', steps: [...document.querySelectorAll('#dlg ol.steps li span')].map(e => e.textContent).join('>'), side: [...document.querySelectorAll('#dlg .steps2 button, #dlg .racts button')].map(e => e.textContent).join(',') }; });
   rec('4-1 객실 상세 단계 바: 제목에 전체재실 꼬리표(하늘) · 단계 이름과 바꾸기 단추도 청소표 단어', d1.kd === '전체재실' && d1.bg === BG.full && /전체재실/.test(d1.steps) && /재실청소로 바꾸기/.test(d1.side) && !OLD.test(d1.head + d1.steps + d1.side), `${d1.head} · ${d1.steps} · ${d1.side}`);
   await fo.click('#dlg [data-crule="edit"]'); await fo.waitForTimeout(300);
   const ta = await fo.evaluate(() => { const e = document.getElementById('crMemo'); return { tag: e.tagName, max: e.maxLength, rows: e.rows }; });

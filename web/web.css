@@ -2607,3 +2607,9 @@ body:has(.viewsw) .hstrip .hs-go{display:none}
 .rt.bs-in.bs-cin{--sc:var(--ok)}.rt.bs-in.bs-cin:not(.hot){background-color:color-mix(in srgb,var(--ok) 16%,var(--card))}.rt.bs-in.bs-cin .ts .bsw{color:var(--ink)}
 .rt.bs-free.bs-arr:not(.bs-fix):not(.hot){border:2px solid var(--ok)}
 .pr.bs-in.bs-cin rect.bar{fill:var(--ok)}.sk.ours.bs-in.bs-cin{box-shadow:inset 3px 0 0 var(--ok)}
+/* 2026-12-20 객실 창 정리(Ops 11기): [청소 요청 입력하기] 바로 위 한 줄 단추(재실 안내 · 청소 종류 · 판매 중지 · VIP) · 상태 칩 아래 판매 중지 · VIP 한 줄 */
+#dlg .racts{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0 4px}
+#dlg .racts .chip{margin:0}
+#dlg .rflag{margin:2px 0 6px;font-size:13px;line-height:1.5}
+#dlg .rflag .vipn{font-weight:700;overflow-wrap:anywhere}
+@media (max-width:720px){#dlg .racts .btn{min-height:44px}}

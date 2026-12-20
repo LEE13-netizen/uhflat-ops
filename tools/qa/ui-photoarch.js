@@ -60,7 +60,8 @@ const arch = page => page.evaluate(() => ({ rows: [...document.querySelectorAll(
   h2: (document.querySelector('#view .card h2') || {}).innerText || '', hint: (document.querySelector('#view .card .hint') || {}).innerText || '', empty: (document.querySelector('#view .empty') || {}).innerText || '',
   depts: [...document.querySelectorAll('#view [data-apd]')].map(x => x.textContent.trim() + (x.getAttribute('aria-pressed') === 'true' ? '*' : '')), kinds: [...document.querySelectorAll('#view [data-ak]')].map(x => x.textContent.trim()) }));
 const calls = page => page.evaluate(() => window.__fakeSt.calls.slice());
-const openRoom = async page => { await page.evaluate(id => { const c = document.querySelector('[data-room="' + id + '"]'); if (c) c.click(); }, RM); await page.waitForTimeout(700); };
+const openRoom = async page => { await page.evaluate(id => { const c = document.querySelector('[data-room="' + id + '"]'); if (c) c.click(); }, RM); await page.waitForTimeout(700);
+  await page.evaluate(() => { const d = document.querySelector('#dlgBody details[data-rfold="hist"]'); if (d && !d.open) d.querySelector('summary').click(); }); await page.waitForTimeout(700); };   // 379: 객실 이력은 접힘 → 펼침
 
 (async () => {
   const b = await chromium.launch(); const errs = [];

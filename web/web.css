@@ -2613,3 +2613,10 @@ body:has(.viewsw) .hstrip .hs-go{display:none}
 #dlg .rflag{margin:2px 0 6px;font-size:13px;line-height:1.5}
 #dlg .rflag .vipn{font-weight:700;overflow-wrap:anywhere}
 @media (max-width:720px){#dlg .racts .btn{min-height:44px}}
+/* 2026-12-20 객실 창 2차: 룸체인지 칸(377) · 접는 칸(379: 객실 이력 · 최근 내 기록) · 청소표 ✎ 창 안 고정 규칙(378) */
+#dlg .rcbox{display:grid;gap:8px;margin:6px 0 8px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-card,12px)}
+#dlg .rcbox .rcf{margin:0}
+#dlg details.rfold{margin:10px 0 0;border-top:1px solid var(--line);padding-top:8px}
+#dlg details.rfold>summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center;gap:6px}
+#dlg details.rfold .mine-h{display:none}
+.ctrule{margin-top:8px}

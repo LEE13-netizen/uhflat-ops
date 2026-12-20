@@ -70,7 +70,7 @@
     ["직접 추가", "added manually"], ["예약표 표기 칸(UHC·Miss 등)", "sheet mark (UHC/Miss)"], ["기준 투숙·예정 없음 (예약표 반영 범위 안에서)", "no stay or booking (within sheet range)"],
     ["월 경계 표시를 읽지 못한 파일이라 월말·월초에 걸친 숙박은 둘로 나뉘어 보일 수 있습니다.", "Month-border marks were not read; stays across month end may appear split."],
     ["열린 이슈가 없습니다.", "No open issues."], ["열린 이슈", "Open issues"], ["인수인계 정리", "Handover notes"], ["최근 24시간 동안 이 객실의 처리 기록이 없습니다.", "No activity in the last 24 hours."], ["최근 24시간", "last 24 h"],
-    ["부서별 비고", "Notes by department"], ["이 객실로 업무 등록", "New task for this room"], ["이 객실 예약 추가", "Add booking"], ["청소·재실 탭에서 처리", "Open in Cleaning"], ["비어 있음", "Empty"],
+    ["부서별 비고", "Notes by department"], ["이 객실로 업무 등록", "New task for this room"], ["이 객실 예약 추가", "Add booking"], ["청소·재실 탭에서 처리", "Open in Cleaning"], ["청소표 탭에서 처리", "Open in Cleaning sheet"], ["비어 있음", "Empty"],
     ["세 부서 모두 볼 수 있고, 각 부서는 자기 칸만 고칠 수 있습니다. 카드번호·비밀번호는 자동으로 가려집니다. 투숙객 이름·연락처는 적지 마십시오.", "All departments can read; each edits only its own note. Card numbers and passwords are hidden automatically. Do not write guest names or contacts."],
     ["완료 대기", "Awaiting confirmation"], ["확인 필요", "Needs check"], ["기한 초과", "Overdue"], ["열린 업무", "open tasks"], ["업무", "task"],
     ["\"그 객실 청소 때 발견된 것 있나요?\"는 여기서 호수로 찾습니다. 고객 이름은 적지 않습니다. 사진 1장을 붙일 수 있습니다(선택).", "Search by room number or item. Do not write guest names. You can attach 1 photo (optional)."],

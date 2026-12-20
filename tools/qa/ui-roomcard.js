@@ -6,6 +6,11 @@
 //   ④ 오늘 입실 방: [입실] 옆 [노쇼] → 노쇼 저장(roomSvc ns) · [노쇼 취소]로 되돌림(같은 nsDo · DB 규칙 0073)
 //   ⑤ VIP: [VIP 지정] 누르면 지정 칸 펼침 → 지정하면 상태 칩 줄에 "VIP · …" · 큰 VIP 칸 없음 / 판매 중지: 관리 계정에 [판매 중지] 한 줄 단추, 프론트에는 없음
 //   ⑥ 휴대폰 390px: 창 가로 넘침 0 · 한 줄 단추 높이 44px 이상
+//   2026-12-20 2차(대표 결정 373 · 377 · 378 · 379):
+//   ⑦ 378 객실 창에 고정 청소 규칙 칸 · 「요청 / 고정 메모」 줄 없음, 청소표 표 ✎ 창 안에 고정 청소 규칙 칸
+//   ⑧ 379 객실 이력 · 최근 내 기록은 접혀 있음(객실 이력 목록이 처음에 없음) → 펼치면 목록
+//   ⑨ 377 [룸체인지] → 새 객실 · 사유 → [룸체인지 등록] → 키핑 업무(옛 방 정비 · 새 방 확인) 1건
+//   ⑩ 373 청소표 화면 제목은 「청소표」 하나(전 「청소·재실」 + 「청소표」 두 제목)
 // 서버 함수(guest_*)는 화면 안에 가짜로 둔다(시험 DB · 운영 DB에 연결하지 않음). 이름은 모두 지어낸 값
 const { chromium } = require('playwright'); const fs = require('fs'); const S = process.env.S;
 const seed = JSON.parse(fs.readFileSync(S + '/data/seed.json', 'utf8'));
@@ -31,7 +36,7 @@ const dlg = p => p.evaluate(() => {
   const ra = B.querySelector('.racts'), sn = B.querySelector('.stepn'), req = B.querySelector('[data-stepreq]');
   return { h4, racts: ra ? [...ra.querySelectorAll('button')].map(b => b.textContent.trim()) : null,
     above: !!(ra && req && (ra.compareDocumentPosition(req) & Node.DOCUMENT_POSITION_FOLLOWING) && (!sn || ra.nextElementSibling === sn)),
-    stayinfo: !!B.querySelector('.stayinfo'), sendInInfo: B.querySelectorAll('.stayinfo [data-svc="send"], .stayinfo [data-svc="unsend"], .stayinfo .notechip').length, fmed: !!B.querySelector('.fmed'), vipbox: [...B.querySelectorAll('.vipbox')].filter(x => !x.classList.contains('crule')).length,
+    stayinfo: !!B.querySelector('.stayinfo .fmemo, .stayinfo [data-fmemo], .stayinfo .chip.auto, .fmed'), crule: !!B.querySelector('.crule'), foldHist: (B.querySelector('details[data-rfold="hist"]') || {}).open, rhBox: !!B.querySelector('#rhBox'), sendInInfo: B.querySelectorAll('.stayinfo [data-svc="send"], .stayinfo [data-svc="unsend"], .stayinfo .notechip').length, fmed: !!B.querySelector('.fmed'), vipbox: [...B.querySelectorAll('.vipbox')].filter(x => !x.classList.contains('crule')).length,
     gedit: [...B.querySelectorAll('[data-gedit]')].map(b => b.textContent.trim()), rs: (B.querySelector('.rs') || {}).textContent || '',
     openList: !!B.querySelector('.list .task'), w: document.getElementById('dlg').scrollWidth, cw: document.getElementById('dlg').clientWidth,
     minH: ra ? Math.min(...[...ra.querySelectorAll('button')].map(b => b.getBoundingClientRect().height)) : null };
@@ -52,7 +57,20 @@ const dlg = p => p.evaluate(() => {
   { const { ctx, p } = await start('fo', FO);
     await openRoom(p, ST); let d = await dlg(p);
     rec('① 재실 방: [재실 안내 보냄] · [전체재실로/재실청소로 바꾸기] 한 줄이 [청소 요청 입력하기] 바로 위', d.racts && d.racts.some(t => t === '재실 안내 보냄') && d.racts.some(t => /전체재실로 바꾸기|재실청소로 바꾸기/.test(t)) && d.above, JSON.stringify(d.racts) + ' above=' + d.above);
-    rec('① 재실 안내 칩 · 단추는 「요청 / 고정 메모」 줄이 아니라 한 줄 단추에만(고정 메모 줄은 질문 378 답 전까지 그대로)', d.sendInInfo === 0, JSON.stringify({ s: d.stayinfo, n: d.sendInInfo }));
+    rec('⑦ 378 객실 창: 고정 청소 규칙 칸 · 고정 메모(꼬리표 · 고치기 칸) 없음', !d.stayinfo && !d.crule, JSON.stringify({ s: d.stayinfo, c: d.crule }));
+    rec('⑧ 379 객실 이력 · 최근 내 기록은 접힘(이력 목록 없음)', d.foldHist === false && !d.rhBox, JSON.stringify({ f: d.foldHist, rh: d.rhBox }));
+    await p.evaluate(() => { const s = document.querySelector('#dlgBody details[data-rfold="hist"] > summary'); if (s) s.click(); }); await p.waitForTimeout(700);
+    { const d2 = await dlg(p); rec('⑧ 379 [객실 이력] 누르면 펼쳐지고 목록이 나옴', d2.foldHist === true && d2.rhBox, JSON.stringify({ f: d2.foldHist, rh: d2.rhBox }));
+      await p.evaluate(() => { const s = document.querySelector('#dlgBody details[data-rfold="hist"] > summary'); if (s) s.click(); }); await p.waitForTimeout(300); }
+    // ⑨ 377 룸체인지
+    { const FREE = Object.keys(seed.property.main.rooms).filter(k => /^main-/.test(k) && !rooms[k]).sort()[0];
+      const n0 = await p.evaluate(() => JSON.parse(localStorage.getItem('opsFrame:v1:tasks') || '{}'));
+      await p.locator('#dlgBody [data-rcroom="open"]').click(); await p.waitForTimeout(500);
+      await p.evaluate(no => { const i = document.getElementById('rcRmToNo'); i.value = no; i.dispatchEvent(new Event('input', { bubbles: true })); const sb = document.getElementById('rcRmToB'); if (sb) { sb.value = 'main'; sb.dispatchEvent(new Event('change', { bubbles: true })); } const w = document.getElementById('rcRmWhy'); w.value = '소음'; }, FREE.split('-')[1]);
+      await p.locator('#dlgBody [data-rcroom="save"]').click(); await p.waitForTimeout(1200);
+      const n1 = await p.evaluate(() => JSON.parse(localStorage.getItem('opsFrame:v1:tasks') || '{}'));
+      const add = Object.values(n1).filter(t => !n0[t.id] && /^룸체인지 /.test(t.title || ''));
+      rec('⑨ 377 [룸체인지] 등록 → 키핑 업무 1건(옛 방 정비 · 새 방 확인, 이 방 → 새 방)', add.length === 1 && add[0].toDept === 'HK' && add[0].roomId === ST && add[0].toRoomId === FREE, JSON.stringify(add.map(t => [t.title, t.toDept, t.roomId, t.toRoomId]))); }
     rec('② 「인수인계 정리」 칸 없음', !d.h4.some(t => /인수인계 정리/.test(t)), d.h4.join(' | '));
     rec('② 열린 업무 칸 = 업무가 있을 때만(제목과 목록이 함께)', d.h4.some(t => /^열린 업무/.test(t)) === d.openList, JSON.stringify({ h: d.h4.filter(t => /열린 업무/.test(t)), list: d.openList }));
     rec('③ 예약자 정보 단추 이름 [메모 수정]', d.gedit.includes('메모 수정') && !d.gedit.includes('고치기'), JSON.stringify(d.gedit));
@@ -89,6 +107,13 @@ const dlg = p => p.evaluate(() => {
     const has = d.racts && d.racts.includes('판매 중지 지정');
     if (has) { await p.evaluate(() => { window.prompt = () => '가짜 사유'; }); await p.locator('#dlgBody .racts [data-ooo="set"]').click(); await p.waitForTimeout(900); await openRoom(p, ST); d = await dlg(p); }
     rec('⑤ 관리: [판매 중지 지정] 한 줄 단추 → 상태 칩 "판매 중지 · n일째" · [판매 중지 해제]', has && /판매 중지 · \d+일째/.test(d.rs) && d.racts.includes('판매 중지 해제'), JSON.stringify({ has, rs: d.rs, a: d.racts }));
+    await closeDlg(p);
+    await p.evaluate(() => { const t = document.querySelector('[data-tab="svc"]'); if (t) t.click(); }); await p.waitForTimeout(900);
+    const h = await p.evaluate(() => [...document.querySelectorAll('#view h2')].map(x => x.textContent.trim()).filter(t => /청소/.test(t)));
+    rec('⑩ 373 청소표 화면 제목 하나(「청소표」), 「청소·재실」 없음', h.filter(t => t === '청소표').length === 1 && !h.some(t => /청소·재실/.test(t)), JSON.stringify(h));
+    await p.evaluate(id => { const b = document.querySelector(`#ctCard [data-ctmemo="${id}"]`); if (b) b.click(); }, ST); await p.waitForTimeout(700);
+    const cr = await p.evaluate(() => { const r = document.querySelector('#ctCard .ctmedr .ctrule .crule'); return r ? r.textContent.replace(/\s+/g, ' ').slice(0, 60) : ''; });
+    rec('⑦ 378 청소표 표 ✎ 창 안에 고정 청소 규칙 칸', /고정 청소 규칙/.test(cr), cr);
     await ctx.close(); }
   // ⑥ 휴대폰
   { const { ctx, p } = await start('fo', FO, { width: 390, height: 844 });

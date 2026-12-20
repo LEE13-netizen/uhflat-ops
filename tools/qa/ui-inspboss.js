@@ -122,6 +122,7 @@ const allOk = async page => { for (let g = 0; g < 12; g++) { const b = page.loca
   const hist = await page.evaluate(async ([id, D]) => { const st = await window.OPS.Store.get('roomSvc', D + '__' + id); return !!st; }, [X2, D]);
   await go(page, 'board'); await page.waitForTimeout(800);
   await page.evaluate(id => { const c = document.querySelector('[data-room="' + id + '"]'); if (c) c.click(); }, X2); await page.waitForTimeout(1200);
+  await page.evaluate(() => { const d = document.querySelector('#dlgBody details[data-rfold="hist"]'); if (d && !d.open) d.querySelector('summary').click(); }); await page.waitForTimeout(900);   // 379: 객실 이력은 접힘 → 펼침
   const hx = await page.evaluate(() => { const li = [...document.querySelectorAll('#rhBox .rhist li')].find(x => /청소 없이 인스펙만/.test(x.textContent)); return li ? li.textContent.replace(/\s+/g, ' ').trim() : ''; });
   rec('⑥-2 객실 기록에 "인스펙 · 청소 없이 인스펙만 · 문제 1건(시설 1)" 한 줄', hist && /^인스펙 청소 없이 인스펙만/.test(hx) && /문제 1건\(시설 1\)/.test(hx) && /보기/.test(hx), hx.slice(0, 260) || '(객실 기록에 줄 없음)');
   await closeDlg(page);

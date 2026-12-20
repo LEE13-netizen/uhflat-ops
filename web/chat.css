@@ -435,3 +435,21 @@ body.cc-full main{padding-top:10px}
 .chatpane.embed .chmsg .who{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chatpane.embed .chmsg,.chatpane.embed .chmsg.me{max-width:calc(100% - 20px)}
 @media(max-width:600px){.chatpane.embed .chmsg,.chatpane.embed .chmsg.me{max-width:calc(100% - 16px)}}
+/* 2026-12-20 「금일 입실」 탭(js/app.js OPS.CCTabs.arr → arrCard cc): 칸 안 카드 테두리 없이 · 줄 먼저 */
+.ccarr{background:var(--card)}
+.ccarr .arrcard{margin:0;border:0;border-radius:0;box-shadow:none;background:none;padding:10px 12px}
+.ccarr .arrh{position:sticky;top:0;z-index:1;background:var(--card);padding:4px 0 8px}
+.ccarr .arrmore{margin-top:10px}
+.ccarr .arrmore>summary{min-height:40px;display:flex;align-items:center;color:var(--muted);font-weight:600;cursor:pointer}
+.ccarr .arr-r{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"no nm act" "mt rd act" "w w w";gap:2px 10px;padding:6px 0}
+.ccarr .arr-no{grid-area:no}.ccarr .arr-nm{grid-area:nm}.ccarr .arr-mt{grid-area:mt}.ccarr .arr-rd{grid-area:rd}.ccarr .arr-w{grid-area:w}.ccarr .arr-act{grid-area:act;flex-wrap:nowrap}
+.ccarr .arr-act .btn.main{min-width:72px}
+@media(min-width:601px){.ccarr .arr-no{min-height:36px}.ccarr .arr-act .btn{min-height:36px}}
+/* 아직 서버에 없는 글(2026-12-20 채팅 글 사라짐 조사): 보낸 글과 헷갈리지 않게 점선 테두리 + 노랑 바탕 + "아직 안 보내짐". 실패 = 빨강. 상태 글자는 카드 맨 위 한 줄 */
+.chmsg.pend .meta .wait{color:var(--warn);font-weight:600}
+.chmsg.pend .bub,.chmsg.me.pend .bub{opacity:1;background:var(--warn-bg);color:var(--ink);border:1.5px dashed var(--warn-line)}
+.chmsg.pend.fail .bub,.chmsg.me.pend.fail .bub{background:var(--hot-bg);border-color:var(--hot-line)}
+.chatpane.embed .chmsg.pend,.chatpane.embed .chmsg.me.pend{background:var(--warn-bg);outline:1.5px dashed var(--warn-line);outline-offset:-2px}
+.chatpane.embed .chmsg.pend.fail{background:var(--hot-bg);outline-color:var(--hot-line)}
+.chatpane.embed .chmsg.pend .meta{grid-column:1/-1;text-align:left}
+.chatpane.embed .chmsg.pend .bub{background:none;border:0}

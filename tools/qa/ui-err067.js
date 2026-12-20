@@ -60,9 +60,9 @@ const cell = (page, id) => page.evaluate(k => {
   const kw = await cell(p, W), kx = await cell(p, X);
   rec('현황판(키핑): 재실 청소 완료 칸 = "투숙 중"(청소 띠 · 입실 가능 표시 없음)', !!kw && kw.bs === 'in' && kw.w === '투숙 중' && !kw.band && !kw.dot && !/입실 가능/.test(kw.say), JSON.stringify(kw));
   rec('현황판(키핑): 퇴실 처리 · 인스펙 끝난 객실 칸 = "공실" + 입실 가능 점(초록)', !!kx && kx.bs === 'free' && kx.dot === 'ok' && !kx.band && /입실 가능/.test(kx.say), JSON.stringify(kx));
-  rec('현황판: 두 칸이 다른 상태로 보임(투숙 중 · 공실) — 청소 단계는 「청소 · 재실」에서', !!kw && !!kx && kw.bs !== kx.bs, `재실 ${kw && kw.bs} · 퇴실 ${kx && kx.bs}`);
+  rec('현황판: 두 칸이 다른 상태로 보임(투숙 중 · 공실) — 청소 단계는 「청소표」에서(373)', !!kw && !!kx && kw.bs !== kx.bs, `재실 ${kw && kw.bs} · 퇴실 ${kx && kx.bs}`);
   const lg = await p.evaluate(() => { const d = document.querySelector('details.lgd'); if (d) d.open = true; return d ? d.innerText.replace(/\s+/g, ' ') : ''; });
-  rec('현황판 "상태·표시 설명" = 손님 상태 셋 + 입실 가능 점 + 청소는 「청소 · 재실」에서', /투숙 중/.test(lg) && /공실/.test(lg) && /입실 가능/.test(lg) && /청소 · 재실/.test(lg), lg.slice(lg.indexOf('칸 ='), lg.indexOf('칸 =') + 90));
+  rec('현황판 "상태·표시 설명" = 손님 상태 셋 + 입실 가능 점 + 청소는 「청소표」에서(373)', /투숙 중/.test(lg) && /공실/.test(lg) && /입실 가능/.test(lg) && /「청소표」에서/.test(lg), lg.slice(lg.indexOf('칸 ='), lg.indexOf('칸 =') + 90));
 
   // 재실 완료 취소 → 다시 할 일로
   // 메뉴는 화면이 밀리면 닫힌다 → 설명을 접고 칸을 먼저 보이게 한 뒤 연다

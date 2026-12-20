@@ -4721,6 +4721,26 @@ function stMemoToks_(mac, text) {
   });
   return Object.keys(out).sort().join('');
 }
+// 낱말 사전(v2, 2026-12-20 — 신관 묶음 저장 시간 초과 57014 고침): 메모 낱말의 약 80%가 여러 메모에 되풀이된다(실측: 신관 11월 46만 5천 번 중 서로 다른 값 9만 1천).
+//   두 메모 이상에 나오는 낱말은 묶음 맨 위 tk에 한 번만(많이 나오는 순), 메모에는 그 번호(x)만 남긴다. 한 메모에만 나오는 낱말은 지금처럼 t에 그대로.
+//   번호 글자: 번호를 작은 것부터 늘어놓고 앞 번호와의 간격(-1)을 base64url 글자에 5비트씩 — 큰 자리 먼저, 마지막 글자가 아니면 +32.
+//   받는 쪽(settle/sheet-sync.js)은 t + 사전[x]로 v1과 같은 낱말 모음을 다시 만든다 → 대조 결과는 같다(시험 tools/qa/settle-sync-test.js).
+function stVarint_(n) { var g = ST_B64.charAt(n & 31); n = Math.floor(n / 32); while (n > 0) { g = ST_B64.charAt(32 | (n & 31)) + g; n = Math.floor(n / 32); } return g; }
+function stPack_(memo) {
+  var cnt = {}, gids = Object.keys(memo);
+  gids.forEach(function (g) { var t = memo[g].t; for (var i = 0; i + 9 <= t.length; i += 9) { var k = t.substr(i, 9); cnt[k] = (cnt[k] || 0) + 1; } });
+  var dict = Object.keys(cnt).filter(function (k) { return cnt[k] > 1; }).sort(function (a, b) { return cnt[b] - cnt[a] || (a < b ? -1 : a > b ? 1 : 0); });
+  var at = {}; dict.forEach(function (k, i) { at[k] = i; });
+  var out = {};
+  gids.forEach(function (g) {
+    var M = memo[g], t = M.t, solo = '', ix = [];
+    for (var i = 0; i + 9 <= t.length; i += 9) { var k = t.substr(i, 9); if (at[k] === undefined) solo += k; else ix.push(at[k]); }
+    ix.sort(function (a, b) { return a - b; });
+    var x = '', prev = -1; ix.forEach(function (n) { x += stVarint_(n - prev - 1); prev = n; });
+    out[g] = { h: M.h, b: M.b, o: M.o, pay: M.pay, rate: M.rate, t: solo, x: x };
+  });
+  return { tk: dict.join(''), memo: out };
+}
 // 부킹 · 익스피디아 메모의 결제 · 수수료 · 정산 숫자 → 엔진 cmPayOf가 같은 값을 다시 읽는 줄(숫자와 고정 낱말뿐)
 function stPayText_(E, raw) {
   var L = [], b = E.cmPayOf(raw, '부킹닷컴'), x = E.cmPayOf(raw, '익스피디아');
@@ -4815,7 +4835,8 @@ function stPayload_(E, o) {
     dual: dual,
     parts: Object.keys(parts).sort().map(function (k) {
       var p = parts[k], toks = {};
-      var payload = { v: 1, dual: dual, spanFail: st.sheetSpans === null, cells: p.cells, nights: p.nights, spans: p.spans, memo: p.memo, r4: p.r4, ledger: p.ledger, checks: p.checks, book: p.book || null };
+      var pk = stPack_(p.memo);
+      var payload = { v: 2, dual: dual, spanFail: st.sheetSpans === null, cells: p.cells, nights: p.nights, spans: p.spans, tk: pk.tk, memo: pk.memo, r4: p.r4, ledger: p.ledger, checks: p.checks, book: p.book || null };
       var rmap = {}; Object.keys(p.r4).forEach(function (t) { rmap[stTk_(mac, 'R', used[stNorm_(t)])] = t; });   // 플랫폼 번호를 뒤섞어 이 표에서 찾으면 → 가짜 번호
       payload.rmap = rmap;
       if (p.bld === 'main') { payload.dates = p.dates || []; payload.misc = p.misc || []; payload.colors = p.colors || null; }

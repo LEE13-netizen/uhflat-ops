@@ -231,7 +231,7 @@ ok(thrown && w.log.some(l => /SYNC_CALL_SECRET/.test(l)) && /오류/.test(w.prop
     ws.props.USE_DAY = JSON.stringify({ d: '2026-12-11', clean: 12 * 60000, resv: 68 * 60000, settle: 60000 }); const n4 = ws.ops.length, g4 = ws.google.length;
     ws.stMod = 'm5'; ws.now = Date.parse('2026-12-11T23:03:00+09:00'); ws.syncSettle();
     ok(ws.ops.length === n4 && ws.google.length === g4 && /건너뜀 — 오늘 실행 81분/.test(ws.props.SETTLE_LAST), '하루 예산: 오늘 실행 81분(80분 이상)이면 23시 정산 건너뜀 · 기록에 남김'); }
-  const wd = world({ st: true }); wd.settleDry(); ok(wd.ops.length === 0 && wd.log.some(l => /묶음 \d+ms/.test(l)) && wd.log.some(l => /항목 KB: 칸 \d+ · 밤 \d+ .*메모 \d+\(낱말 \d+ · 그중 전화 \d+\)/.test(l)) && !/김가짜|010-1234|1800000101/.test(wd.log.join('\n')), 'settleDry: 서버로 보내지 않고 걸린 시간 · 크기 · 항목별 KB만 기록(값 없음)'); }
+  const wd = world({ st: true }); wd.settleDry(); ok(wd.ops.length === 0 && wd.log.some(l => /묶음 \d+ms/.test(l)) && wd.log.some(l => /항목 KB: 칸 \d+ · 밤 \d+ .*메모 \d+\(한 메모 낱말 \d+ · 낱말 번호 \d+\) · 낱말 사전 \d+\(\d+개\)/.test(l)) && !/김가짜|010-1234|1800000101/.test(wd.log.join('\n')), 'settleDry: 서버로 보내지 않고 걸린 시간 · 크기 · 항목별 KB만 기록(값 없음)'); }
 w.status(); ok(/평균 \d+ms/.test(w.log[w.log.length - 1]), 'status: 최근 실행 평균 시간 보여 줌(트리거 한도 확인용)');
 
 w = world({ resv: true }); w.measureResv();

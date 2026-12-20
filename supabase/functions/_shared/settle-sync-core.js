@@ -9,7 +9,7 @@
   const PHONE = /01[016789][-\s.]?\d{3,4}[-\s.]?\d{4}/, LONGNUM = /\d{9,}/;
   const PAY = /^(총 요금|수수료 및 기타 비용|총 고객 결제 금액|총 지불금|Expedia Group 수수료) -?\d{1,12}$/;
   const RATE = /^[ \t]*\d{4}[ \t]*[-./년][ \t]*\d{1,2}[ \t]*[-./월][ \t]*\d{1,2}[ \t]*일?\.?[ \t]*(\([^)\n]{0,20}\))?[ \t]*\t[ \t]*[0-9,]{4,15}(\.\d+)?$/;
-  const PAYLOAD_KEYS = ["v", "dual", "spanFail", "cells", "nights", "spans", "memo", "r4", "rmap", "ledger", "checks", "book", "dates", "misc", "colors"];
+  const PAYLOAD_KEYS = ["v", "tk", "dual", "spanFail", "cells", "nights", "spans", "memo", "r4", "rmap", "ledger", "checks", "book", "dates", "misc", "colors"];
   class Bad extends Error { constructor(m) { super(m); this.code = "shape"; } }
   const need = (c, m) => { if (!c) throw new Bad(m); };
   const str = (v, n) => typeof v === "string" && v.length <= n;
@@ -27,7 +27,16 @@
     need(part.bld === "main" || part.bld === "annex", "동");
     const P = part.payload; need(P && typeof P === "object" && !Array.isArray(P), "payload");
     Object.keys(P).forEach(k => need(PAYLOAD_KEYS.includes(k), "모르는 칸 " + k.slice(0, 10)));
-    need(P.v === 1, "판");
+    need(P.v === 1 || P.v === 2, "판");
+    // v2 낱말 사전(Settle.gs stPack_): 뒤섞은 낱말(9글자)만 이어 붙인 것, 메모의 x는 그 번호(5비트씩 base64url, 마지막 글자 < 32)
+    let ntk = 0;
+    if (P.v === 2) {
+      need(typeof P.tk === "string" && P.tk.length % 9 === 0 && P.tk.length <= 9 * 300000, "낱말 사전");
+      for (let i = 0; i < P.tk.length; i += 9) need(TOK.test(P.tk.slice(i, i + 9)), "낱말 사전 낱말");
+      ntk = P.tk.length / 9;
+    } else need(P.tk === undefined, "v1 낱말 사전");
+    const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    const idxOk = x => { let v = 0, prev = -1; for (let i = 0; i < x.length; i++) { const c = B64.indexOf(x[i]); if (c < 0) return false; v = v * 32 + (c & 31); if (!(c & 32)) { prev += v + 1; if (prev >= ntk) return false; v = 0; } } return !x.length || !(B64.indexOf(x[x.length - 1]) & 32); };
     need(Array.isArray(P.cells) && P.cells.length <= 60000, "cells");
     P.cells.forEach(c => need(Array.isArray(c) && c.length === 8 && YMD.test(c[0]) && c[0].slice(0, 7) === part.ym && num(c[1]) && num(c[2]) && free(c[3], 30) && res(c[4]) && (c[5] === 0 || c[5] === 1) && (c[6] === 0 || c[6] === 1) && (c[7] === "" || H8.test(c[7])), "cells 줄"));
     need(Array.isArray(P.nights) && P.nights.length <= 60000, "nights");
@@ -38,7 +47,8 @@
     Object.keys(P.memo).forEach(g => {
       const M = P.memo[g];
       need(H8.test(g) && M && H8.test(M.h) && H8.test(M.b) && (M.o === 0 || M.o === 1) && str(M.pay, 300) && str(M.rate, 4000) && str(M.t, 40000) && M.t.length % 9 === 0, "memo 줄");
-      need(Object.keys(M).every(k => ["h", "b", "o", "pay", "rate", "t"].includes(k)), "memo 칸");
+      need(Object.keys(M).every(k => ["h", "b", "o", "pay", "rate", "t"].includes(k) || (k === "x" && P.v === 2)), "memo 칸");
+      if (P.v === 2) need(typeof M.x === "string" && M.x.length <= 40000 && idxOk(M.x), "memo 낱말 번호");
       need(!M.pay || M.pay.split("\n").every(l => PAY.test(l)), "memo 결제 줄");
       need(!M.rate || M.rate.split("\n").every(l => RATE.test(l)), "memo 요금 줄");
       for (let i = 0; i < M.t.length; i += 9) need(TOK.test(M.t.slice(i, i + 9)), "memo 낱말");

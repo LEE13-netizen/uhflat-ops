@@ -80,11 +80,12 @@ function settleDry() {
   out.parts.forEach(function (p) { console.log('  ' + p.ym + ' ' + p.bld + ': 칸 ' + p.cells + ' · 밤 ' + p.nights + ' · 메모 ' + Object.keys(p.payload.memo).length + ' · 장부 ' + p.payload.ledger.length + ' · 점검 ' + p.payload.checks.length + ' · ' + Math.round(JSON.stringify(p.payload).length / 1024) + 'KB'); console.log('    ' + settleKb_(p.payload)); });
   console.log('전체 ' + (Date.now() - t0) + 'ms');
 }
-// 묶음 항목별 크기(KB, 값 없음). 메모는 낱말 묶음(t) · 그중 전화 끝 8자리(P) 몫을 따로
+// 묶음 항목별 크기(KB, 값 없음). 메모는 한 메모에만 있는 낱말(t) · 낱말 번호(x) 몫, 따로 낱말 사전(tk, v2)
 function settleKb_(pl) {
-  var kb = function (v) { return Math.round(JSON.stringify(v === undefined ? null : v).length / 1024); }, t = 0, pt = 0;
-  Object.keys(pl.memo || {}).forEach(function (g) { var x = pl.memo[g].t || ''; t += x.length; for (var i = 0; i + 9 <= x.length; i += 9) if (x.charAt(i) === 'P') pt += 9; });
-  return '항목 KB: 칸 ' + kb(pl.cells) + ' · 밤 ' + kb(pl.nights) + ' · 합친 칸 ' + kb(pl.spans) + ' · 메모 ' + kb(pl.memo) + '(낱말 ' + Math.round(t / 1024) + ' · 그중 전화 ' + Math.round(pt / 1024) + ') · 월 집계 ' + kb(pl.book) + ' · 장부 ' + kb(pl.ledger) + ' · 점검 ' + kb(pl.checks) + ' · 번호 ' + kb([pl.r4, pl.rmap]);
+  var kb = function (v) { return Math.round(JSON.stringify(v === undefined ? null : v).length / 1024); }, t = 0, x = 0, n = 0;
+  Object.keys(pl.memo || {}).forEach(function (g) { var M = pl.memo[g]; t += (M.t || '').length; x += (M.x || '').length; });
+  if (pl.tk) n = pl.tk.length / 9;
+  return '항목 KB: 칸 ' + kb(pl.cells) + ' · 밤 ' + kb(pl.nights) + ' · 합친 칸 ' + kb(pl.spans) + ' · 메모 ' + kb(pl.memo) + '(한 메모 낱말 ' + Math.round(t / 1024) + ' · 낱말 번호 ' + Math.round(x / 1024) + ') · 낱말 사전 ' + kb(pl.tk || '') + '(' + n + '개) · 월 집계 ' + kb(pl.book) + ' · 장부 ' + kb(pl.ledger) + ' · 점검 ' + kb(pl.checks) + ' · 번호 ' + kb([pl.r4, pl.rmap]);
 }
 var SETTLE_HOURS = [8, 23], SETTLE_BUDGET_MIN = 80;   // 하루 실행 한도 90분(회사 gmail 계정) — 청소표 · 예약표 · 정산 합이 80분을 넘었으면 정산은 건너뜀
 function syncSettle_(force) {

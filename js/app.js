@@ -4485,8 +4485,21 @@
     const lgWait = OPS.LinenLedger && st.lg && st.lg.rows && lgCan().review ? OPS.LinenLedger.states(st.lg.rows).filter(x => x.st === "wait").length : 0;
     const steps = [hk ? ["stockCard", "① 수 적기", noCount ? `${noCount}동 남음` : "끝"] : null, lw ? ["lwCard", "② 세탁 대조", "명세 올 때"] : null, lg ? ["lgCard", "③ 폐기 확인", lgWait ? `${lgWait}건 대기` : "없음"] : null].filter(Boolean);
     const now = hk && noCount ? ["stockCard", `① 린넨실 수 적기 (${noCount}동)`, "② 세탁 대조"] : lgWait ? ["lgCard", `③ 폐기 확인 ${lgWait}건`, "끝 — 내일 아침 ① 수 적기"] : lw ? ["lwCard", "② 세탁 대조 (업체 명세가 왔으면)", "③ 폐기 확인"] : null;
-    const bar = steps.length > 1 && now ? `<section class="card deskflow" aria-label="이 화면 순서"><p class="sub"><b>이 화면: 린넨 · 세탁</b> — 린넨실 수를 세고, 세탁 업체 수와 맞추고, 폐기를 확인하는 곳</p>
-      <div class="chips">${steps.map(([id, n, v]) => `<button type="button" data-deskgo="${id}">${esc(n)} <small>${esc(v)}</small></button>`).join("")}</div>
+    // [web] 2026-12-19 디자인 교정 C(전수표 7장 ④ "판정 한 줄"): 맨 위에 정상 / 확인 필요를 먼저 — 새 계산 · 새 읽기 없음.
+    //   값 = 위 단계 칩과 같은 noCount · lgWait + 세탁 대조 카드가 이미 불러온 기록(st.lw.rows)의 7일 누적(OPS.Laundry.sumDays, ② 카드 「7일 누적 차이」와 같은 함수)
+    const lwOk = !!(lw && OPS.Laundry && st.lw && st.lw.at && !st.lw.err), lwBad = !!(lw && st.lw && st.lw.at && st.lw.err);   // 불러오는 중 · 못 불러옴이면 "업체 숫자 없음"으로 잘못 말하지 않게
+    const L7 = lwOk && st.lw.rows ? OPS.Laundry.sumDays(OPS.Laundry.latest(st.lw.rows.filter(r => r.period.length === 10)), 7, OPS.ymd(Date.now())) : null;
+    const sg = n => (n > 0 ? "+" + n : "−" + Math.abs(n));
+    const lwDiff = L7 && L7.filled ? OPS.Laundry.K3.filter(k => L7.dq[k]).map(k => `${OPS.Laundry.NAME[k]} ${sg(L7.dq[k])}장`) : [];
+    const jud = [hk ? [!!noCount, noCount ? `오늘 안 센 동 ${noCount}` : "오늘 린넨실 수 다 셈"] : null,
+      L7 ? [!!lwDiff.length || !L7.filled, !L7.filled ? "세탁: 최근 7일 업체 숫자 없음" : lwDiff.length ? `세탁 7일 누적 차이(업체 − 우리) ${lwDiff.join(" · ")}` : "세탁 7일 누적 일치"] : null,
+      lwBad ? [true, "세탁 기록을 불러오지 못함 — 아래 ② 세탁 대조 확인"] : null,
+      L7 && L7.filled && L7.missing.length ? [true, `업체 숫자 안 적은 날 ${L7.missing.length}일`] : null,
+      lgWait ? [true, `폐기 확인 대기 ${lgWait}건`] : null].filter(Boolean);
+    const judN = jud.filter(x => x[0]).length;
+    const judLine = jud.length ? `<p class="dfjud ${judN ? "s-warn" : "s-ok"}" role="status"><b>${judN ? `확인 필요 ${judN}` : "정상"}</b> <span>${jud.map(x => esc(x[1])).join(" · ")}</span></p>` : "";
+    const bar = steps.length > 1 && now ? `<section class="card deskflow" aria-label="이 화면 순서"><p class="sub"><b>이 화면: 린넨 · 세탁</b> — 린넨실 수를 세고, 세탁 업체 수와 맞추고, 폐기를 확인하는 곳</p>${judLine}
+      <div class="chips">${steps.map(([id, n, v]) => `<button type="button" data-deskgo="${id}"${id === now[0] ? ` aria-current="step"` : ""}>${esc(n)} <small>${esc(v)}</small></button>`).join("")}</div>
       <p class="dfnow">지금 할 일 ▶ <button type="button" class="btn sm main" data-deskgo="${now[0]}">${esc(now[1])}</button> <span class="sub">→ 다음: ${esc(now[2])}</span></p></section>` : "";
     // [web] 불출 요청·처리는 작업대로 옮겼다. 분실물은 보관함으로(2026-12-17)
     const dOpen = st.deliv.filter(D.isOpen).length;

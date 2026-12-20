@@ -427,3 +427,26 @@ header .mark[data-home]:focus-visible{outline:3px solid var(--accent);outline-of
 }
 #dlg .dlg>.dlghome{position:sticky;top:6px;z-index:3;float:right;margin:0 6px 0 0;width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;border:0;background:var(--fill,var(--soft));color:var(--ink)}
 #dlg .dlg>.dlghome:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
+
+/* ===== 2026-12-19 디자인 교정 C(커맨드 센터 v7 기준, docs/디자인교정-전수표.md S8 · 6장 · 7장 ④) — 린넨 · 세탁 화면 — 모양만 =====
+   칸 · 단추 · 순서 · 권한 · 저장 그대로. 바꾼 것:
+   ① 입력 칸: 기기 기본 2px 진한 테두리(#sb- · #ss- · #sd- · 월 합계 칸)와 진한 1px 칸이 섞여 있던 것 → 공통 입력 칸(흰 면 · 1px 선 · 모서리 · 44px · 고정폭 숫자)
+   ② 단계 칩(① 수 적기 · ② 세탁 대조 · ③ 폐기 확인): 회색 캡슐 → 흰 면 + 1px 선(v7 보조 알약), 지금 할 단계(aria-current)는 브랜드 선 + 앞 점
+   ③ 판정 한 줄(.dfjud, 7장 ④): 정상 = 연한 초록 · 확인 필요 = 연한 노랑 상자(v7 결과 상자: 연한 바탕 + 1px 선 + 앞 점)
+   ④ 노란 안내 줄(.lnwarn): 안쪽 3px 띠 → 1px 선 + 앞 점(v2 4장 · 6-2) */
+:is(#stockCard,#lwCard,#lgCard,.deskset) :is(input:not([type=checkbox]):not([type=radio]):not([type=file]),select){min-height:44px;border:1px solid var(--line);border-radius:var(--r-ctl);background:var(--card);color:var(--ink);font-size:16px;padding:0 10px;box-sizing:border-box}
+:is(#stockCard,#lwCard,#lgCard,.deskset) input[type=number]{font-family:var(--font-num);font-variant-numeric:tabular-nums;text-align:center;padding:0 6px}
+#stockCard .tw{font-size:13px;color:var(--muted);gap:6px}
+.deskflow .chips button{border:1px solid var(--line);border-radius:var(--r-ctl);background:var(--card);color:var(--ink);box-shadow:none}
+.deskflow .chips button[aria-current=step]{border-color:var(--brand);box-shadow:inset 0 0 0 1px var(--brand)}
+.deskflow .chips button[aria-current=step]::before{content:"";display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;background:var(--brand);vertical-align:1px}
+.deskflow .dfjud{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;margin:8px 0;padding:8px 12px;border:1px solid var(--line);border-radius:var(--r-ctl);background:var(--card);font-size:14px;color:var(--ink)}
+.deskflow .dfjud>b{display:inline-flex;align-items:center;gap:6px;font-size:15px}
+.deskflow .dfjud>b::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.deskflow .dfjud>span{font-variant-numeric:tabular-nums}
+.deskflow .dfjud.s-ok{border-color:var(--ok-line);background:var(--ok-bg)}
+.deskflow .dfjud.s-ok>b{color:var(--ok)}.deskflow .dfjud.s-ok>b::before{background:var(--ok-line)}
+.deskflow .dfjud.s-warn{border-color:var(--warn-line);background:var(--warn-bg)}
+.deskflow .dfjud.s-warn>b{color:var(--warn)}.deskflow .dfjud.s-warn>b::before{background:var(--warn-line)}
+.lnwarn.lnwarn{border:1px solid var(--warn-line);background:var(--warn-bg);box-shadow:none;padding-left:26px;position:relative}
+.lnwarn.lnwarn::before{content:"";position:absolute;left:11px;top:15px;width:7px;height:7px;border-radius:50%;background:var(--warn-line)}

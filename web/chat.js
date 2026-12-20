@@ -469,10 +469,13 @@
     return `<div class="chres chmulti">→ 이 글에서 ${mp.list.length}건${mp.over ? ` · ⚠ 10건 넘음 — 나머지 ${mp.over}건은 다시 보내 주세요` : ""}<ol>${rows}</ol></div>`;
   }
   // 그 건 취소 = 만든 기록을 「취소」로(지우지 않음 · 0039 감사 기록) — 글 쓴 사람 · 부서장 · OWNER(서버 규칙이 다시 판정)
+  //   [web] 2026-12-21 결정 387 = 가: 한 건짜리 글 결과 줄에도 같은 [취소](v = 글 번호만, "|" 없음) — 기록 = 글의 ref_col · ref_id, 누를 수 있는 사람 · 막는 규칙 그대로
   async function cancelItem(v, btn) {
-    const [id, i] = v.split("|"), r = S.ref.get(id + ":" + i), m = S.msgs.get(+id); if (!r || !m || !OPS.Store) return;
-    const q = (multiOf(m) || { list: [] }).list[+i] || {};
-    if (!G.confirm("이 건을 취소합니다.\n\n" + (KN[q.kind] || "") + " · " + (q.room || "") + (itemTxt(q) ? " · " + itemTxt(q) : "") + "\n\n다른 건은 그대로입니다. OPS 안의 기록만 바뀌고, 감사 기록에 남습니다.")) return;
+    const one = !String(v).includes("|"), [id, i] = String(v).split("|"), key = one ? +id : id + ":" + i, m = S.msgs.get(+id);
+    const r0 = S.ref.get(key), r = one && m ? Object.assign({ col: m.ref_col, ref: m.ref_id }, r0 || {}) : r0;
+    if (!r || !r.col || !r.ref || !m || !OPS.Store) return;
+    const q = one ? (m.parse || {}) : (multiOf(m) || { list: [] }).list[+i] || {};
+    if (!G.confirm("이 건을 취소합니다.\n\n" + (KN[q.kind] || "") + " · " + (q.room || "") + (itemTxt(q) ? " · " + itemTxt(q) : "") + "\n\n" + (one ? "" : "다른 건은 그대로입니다. ") + "OPS 안의 기록만 바뀌고, 감사 기록에 남습니다.")) return;
     if (btn) btn.disabled = true;
     try {
       const doc = await OPS.Store.get(r.col, r.ref); if (!doc) throw new Error("기록을 찾지 못했습니다");
@@ -481,7 +484,7 @@
       if (r.col === "deliveries" && doc.uid && m.uid && doc.uid !== m.uid) throw new Error(`이 건은 ${doc.by ? doc.by + "님이" : "다른 분이"} 먼저 올린 불출에 연결된 것이라 여기서 취소하면 그 불출까지 취소됩니다 — 취소하지 않았습니다. 필요 없으면 그 불출을 올린 분이나 키핑에 알려 주세요`);
       if (r.col === "deliveries") await OPS.Desk.cancel(d, who);
       else { if (!OPS.Core.canMove(d, "취소", who.role)) throw new Error("이미 시작한 업무라 여기서 취소할 수 없습니다 — 담당 부서에 알려 주세요"); await OPS.Core.move(d, "취소", who); }
-      S.ref.set(id + ":" + i, Object.assign({}, r, { state: "cancel" })); S.msg = "✓ " + (q.room || "") + " 건 취소 — 다른 건은 그대로입니다";
+      S.ref.set(key, Object.assign({}, r, { state: "cancel" })); S.msg = "✓ " + (q.room || "") + " 건 취소" + (one ? " — 처리 대기 · 현황판에서도 빠집니다" : " — 다른 건은 그대로입니다");
     } catch (e) { S.msg = e && e.message && /[가-힣]/.test(e.message) ? e.message : "취소하지 못했습니다. 다시 눌러 주세요."; if (btn) btn.disabled = false; }
     paint(); refreshRefs();
   }
@@ -504,8 +507,9 @@
     if (p.kind === "deliv" && doneOf(m) && (st === "done" || st === "cancel")) return st === "done"   // 이미 한 불출(331): 완료로 기록 · 글 쓴 사람만 [되돌리기]
       ? `<div class="chres s-done">✓ ${esc(roomTxt(p).trim())}${itemTxt(p) ? " " + esc(itemTxt(p)) : ""} 불출 완료로 기록${m.uid === me() && personal() ? ` <button type="button" class="btn sm" data-chdundo="${m.id}">되돌리기</button>` : ""}</div>`
       : `<div class="chres s-cancel">→ ${esc(roomTxt(p).trim())}${itemTxt(p) ? " " + esc(itemTxt(p)) : ""} 불출 · <b>되돌림(취소)</b></div>`;
-    const can = (st === "open" || st === "doing") && canDone(m.ref_col);
-    return `<div class="chres s-${esc(st)}">→ ${KN[p.kind]} · ${esc(roomTxt(p))}${itemTxt(p) ? " · " + esc(itemTxt(p)) : ""} · <b>${esc(ST[st] || st)}</b>${can ? ` <button type="button" class="btn sm chdone" data-chdone="${m.id}">${m.ref_col === "lostFound" ? "받았음" : "완료"}</button>` : ""}</div>`;
+    const open = st === "open" || st === "doing", can = open && canDone(m.ref_col);
+    const cx = open && ((m.uid === me() && personal()) || isHead()) && (m.ref_col === "deliveries" || m.ref_col === "tasks");   // 결정 387 = 가: 여러 건 줄과 같은 조건
+    return `<div class="chres s-${esc(st)}">→ ${KN[p.kind]} · ${esc(roomTxt(p))}${itemTxt(p) ? " · " + esc(itemTxt(p)) : ""} · <b>${esc(ST[st] || st)}</b>${can ? ` <button type="button" class="btn sm chdone" data-chdone="${m.id}">${m.ref_col === "lostFound" ? "받았음" : "완료"}</button>` : ""}${cx ? ` <button type="button" class="btn sm" data-chcx="${m.id}">취소</button>` : ""}</div>`;
   }
   // 이미 한 불출(결정 331 = 가): 글에 한 일을 쓴 말이 있으면(서버는 done 칸을 남기지 않음 → 이 기기에서 같은 규칙으로 다시 읽음)
   const doneOf = m => !!(m && m.kind === "user" && CD() && (m.parse && m.parse.done || (CD().parse(m.body || "") || {}).done));

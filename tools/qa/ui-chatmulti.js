@@ -3,6 +3,7 @@
 //   ② 보내면 해석 kind multi(조각 글 없음) · 건마다 기록(불출 2 · 시설 업무 1) · chat_link 3번(p_idx 0 · 1 · 2)
 //   ③ 결과 줄 = 건마다 상태 · 한 건 [취소] → 그 기록만 「취소」, 다른 건 그대로
 //   ④ 한 건 글은 지금과 같음(p_idx 없이 연결)
+//   ④-2 결정 387 = 가(2026-12-21): 한 건 글 결과 줄에도 [취소] — 글 쓴 본인 · 접수/진행 중만 → 그 불출 「취소」 · 남의 한 건 글(일반 직원)은 단추 없음
 //   ⑤ 같은 방 · 같은 품목 열린 불출이 있으면 연결(결정 354) · 다른 품목은 새로
 //   ⑥ 남이 먼저 올린 불출에 연결된 건의 [취소]는 그 불출을 취소하지 않음 · 이름 = 기록의 by
 //   서버는 화면 안 가짜(0088 규칙 요약) — 실제 권한 · 거절은 tools/qa/sql/0088-work-chat-multi-local-test.sql
@@ -121,6 +122,23 @@ async function withLinks(page) {
     await page.fill('#chatIn', ''); await page.type('#chatIn', `${a} 생수 1병`); await page.click('#chatSend'); await page.waitForTimeout(900);
     const one = await page.evaluate(() => ({ send: window.__calls.filter(x => x[0] === 'chat_send').slice(-1)[0][1].p_parse, link: window.__calls.filter(x => x[0] === 'chat_link').slice(-1)[0][1] }));
     rec('④ 한 건 글 = 지금 모양(kind deliv · p_idx 없음)', one.send.kind === 'deliv' && one.link.p_idx === undefined && one.link.p_col === 'deliveries', JSON.stringify(one));
+    // ④-2 결정 387 = 가: 한 건 글 결과 줄 [취소] — ⑤가 쓰는 위 불출은 그대로 두고 다른 방(시설 업무만 있는 방)에 새 한 건
+    { const dn = rid[2].split('-')[1];
+      const send1 = async t => { await page.fill('#chatIn', ''); await page.type('#chatIn', t); await page.click('#chatSend'); await page.waitForTimeout(900);
+        await page.evaluate(() => OPS.Chat.refresh()); await page.waitForTimeout(500);
+        return page.evaluate(() => window.__calls.filter(x => x[0] === 'chat_link').slice(-1)[0][1]); };
+      const res = id => page.evaluate(id => { const m = document.querySelector(`#chatPane .chmsg[data-cid="${id}"]`); const r = m && m.querySelector('.chres'); return r ? { t: r.textContent, cx: !!r.querySelector(`[data-chcx="${id}"]`) } : null; }, id);
+      const l1 = await send1(`${dn} 생수 1병`), b1 = await res(l1.p_id);
+      rec('④-2 한 건 글 결과 줄 = 접수 · [취소] 있음(결정 387)', b1 && /접수/.test(b1.t) && b1.cx, JSON.stringify(b1));
+      await page.click(`#chatPane .chmsg[data-cid="${l1.p_id}"] [data-chcx="${l1.p_id}"]`); await page.waitForTimeout(800);
+      const b2 = await page.evaluate(([id, ref]) => { const m = document.querySelector(`#chatPane .chmsg[data-cid="${id}"]`); return { cancel: !!(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')[ref] || {}).cancel, t: (m.querySelector('.chres') || {}).textContent || '', cx: !!m.querySelector('[data-chcx]'), msg: document.getElementById('chatPane').textContent }; }, [l1.p_id, l1.p_ref]);
+      rec('④-2 [취소] 1번 → 그 불출 「취소」 · 결과 줄 취소 · 단추 사라짐 · 안내 한 줄', b2.cancel && /취소/.test(b2.t) && !b2.cx && /건 취소 — 처리 대기 · 현황판에서도 빠집니다/.test(b2.msg), JSON.stringify({ cancel: b2.cancel, t: b2.t, cx: b2.cx }));
+      // 남의 한 건 글(일반 직원 = 부서장 아님): 같은 화면에서 계정만 다른 사람으로 보면 접수여도 [취소] 없음
+      const l2 = await send1(`${dn} 수건 1장`);
+      await page.evaluate(() => { window.__uid0 = OPS.Auth.uid; OPS.Auth.uid = 'u-other2'; }); await page.evaluate(() => OPS.Chat.refresh()); await page.waitForTimeout(500);
+      const b3 = await res(l2.p_id);
+      await page.evaluate(() => { OPS.Auth.uid = window.__uid0; }); await page.evaluate(() => OPS.Chat.refresh()); await page.waitForTimeout(400);
+      rec('④-2 남의 한 건 글(일반 직원) = 접수여도 [취소] 없음', b3 && /접수/.test(b3.t) && !b3.cx, JSON.stringify(b3)); }
     // ⑤ 같은 불출 겹침 막기(결정 354): 같은 방 · 같은 품목 열린 불출이 있으면 새로 안 만들고 연결 + 한 줄 · 다른 품목은 새로
     { const cnt = () => page.evaluate(rid => Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')).filter(x => x.roomId === rid).length, rid[0]);
       const n0 = await cnt();

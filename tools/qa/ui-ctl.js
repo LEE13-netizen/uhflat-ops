@@ -58,9 +58,11 @@ const num = (page, sel) => page.evaluate(s => { const e = document.querySelector
     await page.evaluate(() => { delete window.OPS.Conn; dispatchEvent(new Event('ops-conn')); }); await page.waitForTimeout(200);
     // 2026-12-03 운영 요약 색: 검정 관제 화면 → 앱 밝은 화면 + 숫자 칸 종류 색 · 단추 이름 "전체 화면"
     const col = await page.evaluate(() => { const lum = c => { const m = c.match(/[\d.]+/g).map(Number); return (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255; };
-      const ks = [...document.querySelectorAll('.ctl-kpi b')].map(b => getComputedStyle(b).color);
-      return { bg: lum(getComputedStyle(document.querySelector('.ctl')).backgroundColor), kinds: new Set(ks).size, btn: document.querySelector('[data-ctl="tv"]').textContent.trim() }; });
-    rec('운영 요약: 밝은 바탕(검정 아님) · 숫자 칸 종류별 색 5가지 이상 · 단추 "전체 화면"', col.bg > 0.7 && col.kinds >= 5 && /전체 화면/.test(col.btn) && !/TV/.test(col.btn), `바탕 밝기 ${col.bg.toFixed(2)} · 숫자 색 ${col.kinds}가지 · 단추 "${col.btn}"`);
+      // 2026-12-19 디자인 교정 B(전수표 S1 · v7 숫자 타일): 종류 색은 숫자 글자가 아니라 칸 오른쪽 위 점(::before)에 — 숫자는 글자색. 바탕은 .ctl 판을 없애 앱 바탕이 보이므로 처음 칠해진 조상 바탕으로 잰다
+      const ks = [...document.querySelectorAll('.ctl-ov .ctl-kpi')].map(b => getComputedStyle(b, '::before').backgroundColor);
+      let e = document.querySelector('.ctl'), bg = 'rgba(0, 0, 0, 0)'; while (e && /rgba\(0, 0, 0, 0\)|transparent/.test(bg = getComputedStyle(e).backgroundColor)) e = e.parentElement;
+      return { bg: lum(bg), kinds: new Set(ks).size, btn: document.querySelector('[data-ctl="tv"]').textContent.trim() }; });
+    rec('운영 요약: 밝은 바탕(검정 아님) · 숫자 칸 종류별 점 색 5가지 이상 · 단추 "전체 화면"', col.bg > 0.7 && col.kinds >= 5 && /전체 화면/.test(col.btn) && !/TV/.test(col.btn), `바탕 밝기 ${col.bg.toFixed(2)} · 종류 점 색 ${col.kinds}가지 · 단추 "${col.btn}"`);
     // 전체 화면(예전 TV 보기): 머리 숨김 + 한 화면
     await page.setViewportSize({ width: 1920, height: 1080 });
     await page.click('[data-ctl="tv"]'); await page.waitForTimeout(400);

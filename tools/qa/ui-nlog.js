@@ -9,6 +9,16 @@ async function fill(page, vals) { for (const [k, v] of Object.entries(vals)) { c
 const msg = page => page.evaluate(() => (document.querySelector('.na-msg') || {}).innerText || '');
 // 고정 시간 대신 "될 때까지" 기다린다(최대 ms). 끝까지 안 되면 마지막 값을 그대로 돌려준다 → 통과·실패는 아래 rec가 가린다(느린 기기에서 거짓 실패를 줄임)
 async function until(page, read, ok, ms = 6000) { const t0 = Date.now(); for (;;) { const v = await read(page); if (ok(v) || Date.now() - t0 > ms) return v; await page.waitForTimeout(50); } }
+// 시계를 옮긴 뒤 다시 열기(2026-12-19 #661 점검 조각 4/5 "page.reload: net::ERR_ABORTED"): 옮긴 시각이 다른 날이면 앱이 1초마다 날짜를 보고
+//   3분 넘게 손대지 않은 화면을 스스로 다시 연다(app.js tickClock — 아래 11번이 확인하는 동작). 시계를 옮긴 직후 시험도 pg.reload()를 부르면 두 새로고침이 겹쳐 중단된다.
+//   → 먼저 빈 쪽(about:blank)으로 떠나 옛 화면을 닫고, 시계를 옮긴 뒤 같은 주소를 연다 — 새로고침은 하나뿐이고 옛 화면이 새 날짜를 보는 틈이 없다.
+//   (앱의 자동 다시 열기를 기다리는 방식은 옛 화면이 새 날짜로 1초가량 살아 있어 뒤 저장이 흔들렸다 — 6번 중 3번 실패, main은 3번 모두 통과). 확인 내용은 그대로
+async function reloadAt(page, t) {
+  const url = page.url();
+  await page.goto('about:blank');
+  await page.clock.setFixedTime(new Date(t));
+  await page.goto(url);
+}
 // 새로 고친 뒤 화면이 다 뜰 때까지: 저장소 연결 → 첫 그리기가 끝나면 바닥 안내 글(#foot)이 채워진다
 const ready = page => until(page, p => p.evaluate(() => ((document.getElementById('foot') || {}).textContent || '').trim()), Boolean, 8000);
 const nlReady = page => until(page, p => p.evaluate(() => !!document.querySelector('.nl-head') && !!document.getElementById('nlForm')), Boolean);   // 야간 기록 화면이 그려질 때까지
@@ -141,7 +151,7 @@ const rowsN = page => page.evaluate(() => document.querySelectorAll('.nl-row').l
     I2 = await issues(pg);
     rec('처리 예정일 12/18 저장(이력 남음 · 수정 시각 그대로)', I2.find(i => i.id === a1.id).due === '2026-12-18' && I2.find(i => i.id === a1.id).log[0].act === '예정일' && I2.find(i => i.id === a1.id).uAt === a1.uAt, '');
     // 환불 대기를 직접 적는다(12/4 취소 → 12/18 환불 예정)
-    await pg.clock.setFixedTime(new Date('2026-12-05T01:10:00+09:00')); await pg.reload(); await ready(pg);
+    await reloadAt(pg, '2026-12-05T01:10:00+09:00'); await ready(pg);
     const k = pg.locator('#lock button:visible', { hasText: '프론트' }).first(); if (await k.count()) { await k.click(); await pg.waitForTimeout(500); }
     await go(pg, 'nlog'); await nlReady(pg); await pg.waitForTimeout(400);
     await fill(pg, { Room: '905', Type: '⑪ 환불 대기(취소됐고 환불·정산 전)', Ch: '아고다', Content: '12/4 무료 취소 · 환불은 12/18 예정', Amt: '180000', Dir: '감소', Due: '2026-12-18' });
@@ -190,8 +200,8 @@ const rowsN = page => page.evaluate(() => document.querySelectorAll('.nl-row').l
     const F2 = { name: 'UHC_직원기록_야간A_20261201-0612.json', mimeType: 'application/json', buffer: fs.readFileSync(process.env.S + '/na/UHC_직원기록_야간A_20261201-0612.json') };
     const as = async (page, name, time) => {   // 그 직원으로 다시 들어온다(로그인 없는 시험 모드: 계정 대신 이름표)
       await page.evaluate(n => localStorage.setItem('opsFrameUi:staffTestUid', n), name);
-      if (time) await page.clock.setFixedTime(new Date(time));
-      await page.reload(); await ready(page);
+      if (time) await reloadAt(page, time); else await page.reload();
+      await ready(page);
       const k = page.locator('#lock button:visible', { hasText: '프론트' }).first(); if (await k.count()) { await k.click(); await page.waitForTimeout(500); }
       await go(page, 'nlog'); await nlReady(page); await page.waitForTimeout(500);
     };

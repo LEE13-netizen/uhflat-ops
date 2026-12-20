@@ -57,6 +57,13 @@ ok(parts.length >= 4 && parts.every(p => p.payload.v === 2 && typeof p.payload.t
   let memos = 0, diff = 0, dictN = 0, shared = 0; const s1 = JSON.stringify(v1.map(p => p.payload)).length, s2 = JSON.stringify(parts.map(p => p.payload)).length;
   parts.forEach((p, i) => { const q = v1[i]; dictN += p.payload.tk.length / 9; Object.keys(q.payload.memo).forEach(g => { memos++; const M = p.payload.memo[g]; if (!M || set(U(M, p.payload.tk)) !== set(q.payload.memo[g].t)) diff++; if (M && M.x) shared++; }); });
   ok(memos > 0 && !diff && shared > 0, 'v2 낱말 사전 → 메모 ' + memos + '개 모두 v1과 같은 낱말 모음(사전 낱말 ' + dictN + '개, 번호를 쓰는 메모 ' + shared + '개)' + (diff ? ' — 다름 ' + diff : ''));
+  // 옛 Settle.gs(v1)가 보내는 묶음 = 위 v1(사전 없음, v: 1)도 새 서버 검사가 그대로 받고, 화면도 같은 엔진 입력을 만든다(대표가 다시 붙여 넣기 전까지 v1이 계속 옴)
+  const old1 = v1.map(p => { const q = JSON.parse(JSON.stringify(p)); q.payload.v = 1; delete q.payload.tk; return q; });
+  const csV = vm.createContext({ console }); vm.runInContext(fs.readFileSync(path.join(ROOT, 'supabase/functions/_shared/settle-sync-core.js'), 'utf8'), csV);
+  let v1ok = 0; old1.forEach(p => { try { csV.OPS.SettleSyncCore.checkPart(JSON.parse(JSON.stringify(p)), Date.UTC(2026, 11, 17, 3)); v1ok++; } catch (e) { console.log('       v1 거절: ' + p.ym + ' ' + p.bld + ' ' + e.message); } });
+  const bOld = ctxU.SettleSync.build(old1.map(p => ({ bld: p.bld, ym: p.ym, payload: p.payload })), SALT, []), bNew = ctxU.SettleSync.build(parts.map(p => ({ bld: p.bld, ym: p.ym, payload: p.payload })), SALT, []);
+  const cellTxt = b => JSON.stringify(b.inputs.sheetCells.map(c => c.rawComment));
+  ok(v1ok === old1.length && cellTxt(bOld) === cellTxt(bNew) && JSON.stringify(bOld.stats) === JSON.stringify(bNew.stats), '옛 판(v1) 묶음 ' + old1.length + '개: 새 서버 검사 통과 · 화면이 만드는 대신 메모가 v2와 똑같음');
   ok(s2 < s1, '묶음 크기 v1 ' + Math.round(s1 / 1024) + 'KB → v2 ' + Math.round(s2 / 1024) + 'KB(가짜 자료라 실제 줄어드는 비율과 다름)');
   [0, 1, 31, 32, 33, 1023, 1024, 32767, 32768, 99999, 262143, 1000000].forEach(n => { const e = cg.stVarint_(n); let v = 0; for (const c of e) { const k = ctxU.SettleSync ? 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'.indexOf(c) : 0; v = v * 32 + (k & 31); } if (v !== n) diff++; });
   ok(!diff, '번호 글자(5비트씩) 0 · 31 · 32 · 1023 · 1024 · 32767 · 32768 · 262143 · 1000000 되돌림'); }

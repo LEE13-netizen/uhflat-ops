@@ -31,7 +31,7 @@
   const S = {
     on: false, ready: false, off: false, msgs: new Map(), order: [], minId: null, maxId: 0, more: true,
     lastRead: 0, readSent: 0, unread: 0, chip: null, open: false, pending: new Map(), people: [], mentions: new Set(),
-    ch: null, focus: null, msg: "", busyOld: false, sel: null, ref: new Map(), need: new Map(), needOnly: false,
+    ch: null, focus: null, msg: "", busyOld: false, sel: null, ref: new Map(), aiDone: new Set(), need: new Map(), needOnly: false,
     pins: new Map(), pinMsg: new Map(), pinOff: false,
     att: [], purl: new Map(), phFail: new Map(),   // 사진: 보낼 사진(줄인 것) · 글 사진 주소(잠깐 쓰는 서명 주소) · 글은 갔는데 사진을 못 올린 글 번호 → 사진
     autoOpen: new Set(),   // 펼친 자동 글 묶음(묶음 첫 글 번호)
@@ -76,7 +76,7 @@
     const { data, error } = await OPS.SB.from("chat_msgs").select(COLS).order("id", { ascending: false }).limit(PAGE);
     if (error) throw error;
     S.more = (data || []).length === PAGE;
-    put(data);
+    put(data); aiCatch();
   }
   async function loadOlder() {
     if (S.busyOld || !S.more || S.minId == null) return;
@@ -94,7 +94,7 @@
     try {
       const { data, error } = await OPS.SB.from("chat_msgs").select(COLS).gt("id", S.maxId).order("id", { ascending: true }).limit(500);
       if (error) throw error;
-      if (data && data.length) { put(data); paint(); }
+      if (data && data.length) { put(data); aiCatch(); paint(); }
     } catch (e) {}
   }
   async function loadRead() {
@@ -112,10 +112,24 @@
     if (S.ch) return;
     S.ch = OPS.SB.channel("chat:msgs")
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_msgs" }, p => { put([p.new]); arrived(p.new); })
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "chat_msgs" }, p => { put([p.new]); if (p.new && (p.new.ref_id || multiOf(p.new))) refreshRefs(); if (p.new && S.pins.has(p.new.id)) pinsChanged(); if (S.open) paint(); })
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "chat_msgs" }, p => { put([p.new]); aiMake(p.new); if (p.new && (p.new.ref_id || multiOf(p.new))) refreshRefs(); if (p.new && S.pins.has(p.new.id)) pinsChanged(); if (S.open) paint(); })
       .on("postgres_changes", { event: "*", schema: "public", table: "chat_pins" }, () => loadPins())
       .subscribe(s => { if (s === "SUBSCRIBED") { catchUp(); loadPins(); } });
   }
+  // AI 결과가 오면(서버가 parse_src = ai로 채움) 내 글이면 이 화면이 기록을 만든다 — 규칙 해석과 같은 길(단톡 재생 F3). 글 하나에 한 번만.
+  //   화면을 닫았거나 이 기기가 꺼져 있으면 못 만든다 → 3분 뒤 「확인 필요 · 기록을 만들지 못함」 [다시 만들기](그대로). 다시 열면 10분 안의 내 글은 한 번 더 봄(aiCatch)
+  function aiMake(m) {
+    const D = CD(); if (!D || !D.makeAi || !m || m.parse_src !== "ai" || m.ref_id || m.uid !== me() || S.aiDone.has(m.id)) return;
+    if (Date.now() - Date.parse(m.at || 0) > 10 * 60 * 1000) return;
+    S.aiDone.add(m.id);
+    D.makeAi(m).then(async r => {
+      if (!r) return;
+      const ok = r.made.filter(x => x && (x.id || x.clean)).length;
+      S.msg = r.err ? r.err : ok ? "✓ AI 해석으로 " + (ok > 1 ? ok + "건 " : "") + "기록을 만들었습니다 — 결과 줄에서 확인 · 틀리면 [취소]" : S.msg;
+      const row = await D.one(m.id).catch(() => null); if (row) put([row]); refreshRefs(); refreshNeed(); if (S.open) paint();
+    }).catch(() => {});
+  }
+  function aiCatch() { S.order.slice(-50).forEach(id => aiMake(S.msgs.get(id))); }
   function arrived(m) {
     if (cleanOf(m)) refreshClean().then(() => { if (S.open) paint(); });   // 다른 사람이 쓴 청소 요청도 바로 상태(넣음 · 아직)
     if (S.open) { const atEnd = nearEnd(); paint(atEnd); if (atEnd) markRead(); }

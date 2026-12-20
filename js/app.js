@@ -6560,11 +6560,11 @@
     // 2026-12-20 커맨드 센터 「금일 입실」(cc): 같은 조각을 줄 먼저 — 남은 입실 줄 → 처리함 → (알림) → [더 보기] 안에 윙스 파일 · 반영 시각 · 안내 · 어제 입실 · 다른 날 예약. 지운 것 없음
     if (cc) return `<section class="card arrcard arrcc" aria-labelledby="arrHc">
       ${head.replace("오늘 입실 <b>", "금일 입실 <b>").replace('id="arrH"', 'id="arrHc"').replace('id="arrWf"', 'id="arrWfc"')}
-      ${pc.due}${pc.un}${pc.err}
+      ${pc.due}${pc.un.replace("배정 안 된 오늘 입실", "배정 안 된 금일 입실")}${pc.err}
       ${pc.list}
       ${pc.done}
       ${pc.y}
-      <details class="arrmore"><summary>윙스 대조 · 안내 · 목록에 없는 손님</summary>${pc.sync}${pc.hint}${pc.wo}${pc.miss}</details>
+      <details class="arrmore"><summary>윙스 대조 · 안내 · 목록에 없는 손님</summary>${pc.sync.replace("배정 안 된 오늘 입실", "배정 안 된 금일 입실")}${pc.hint}${pc.wo}${pc.miss}</details>
     </section>`;
     return `<section class="card arrcard" aria-labelledby="arrH">
       ${head}
@@ -6645,7 +6645,7 @@
   document.addEventListener("click", e => {
     const b = e.target.closest && e.target.closest("button[data-arrmiss]"); if (!b) return; e.preventDefault();
     if (OPS.Audit) OPS.Audit.note("arrival_missing", { kind: "arrivals", n: 1 });
-    flash("목록에 없는 손님 — 예약표에 먼저 적으세요 → 10분 안에 OPS 「오늘 입실」에 나옵니다. 그다음 [입실]을 누르세요.");
+    flash(`목록에 없는 손님 — 예약표에 먼저 적으세요 → 10분 안에 OPS 「${b.closest(".arrcc") ? "금일 입실" : "오늘 입실"}」에 나옵니다. 그다음 [입실]을 누르세요.`);   // 커맨드 센터 탭 안에서는 그 화면 이름(원칙 6, Ops 2026-12-20)
   });
   function guestBox(id) {
     if (!OPS.Guest || !OPS.Guest.can()) return stayOnlyBox(id);

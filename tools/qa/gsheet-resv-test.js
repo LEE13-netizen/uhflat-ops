@@ -174,6 +174,18 @@ ok(CT.guestOf('예약번호: 72012345678901\n010-1111-2222').resNo === '72012345
   const cs = fakes.map(f => CT.contactOf('연락처: ' + f)), gs = fakes.map(f => CT.guestOf('연락처: ' + f + '\n예약 번호\n123456789'));
   ok(cs.every(c => !c.phones.length && !c.cell) && gs.every(g => !g.phones.length && g.resNo === '123456789'), '4자리씩 띄어 쓴 카드번호 꼴은 예약번호 모양과 겹쳐도 연락처 · 청소표 연락처 칸에 안 나옴: ' + JSON.stringify(cs.map(c => c.cell)));
   ok(CT.contactOf('예약번호: 2612152345678901 연락처 010-1234-5678').phones[0] === '010-1234-5678', '띄어 쓰지 않은 날짜형 예약번호 옆 휴대폰은 그대로'); }
+// 388(2026-12-21): 예약번호 꼴이 틀려도 결과 전체는 받고 그 칸 예약번호만 비움 · 버린 건수만 셈
+{ const bads = ['AB_12345', 'AB/12345', 'AB.12345', '예약123456', 'AB1', 'AB 12345', 'x'.repeat(41)];
+  bads.forEach(v => { const w = JSON.parse(JSON.stringify(wire)), cc = w.stays.main.rooms['201'].cells['2026-12-05']; cc.g.resNo = v;
+    const keep = JSON.stringify(cc.g.phones), nm = cc.g.name, d = { resNo: 0 }; let e = null, out = null;
+    try { out = CORE.clean(w.stays, d); } catch (x) { e = x; }
+    const g = out && out.main.rooms['201'].cells['2026-12-05'].g;
+    ok(!e && g && g.resNo === '' && g.name === (nm || '') && JSON.stringify(g.phones) === keep && d.resNo === 1 && Object.keys(out.main.rooms).length === Object.keys(wire.stays.main.rooms).length,
+      '388 서버 검사: 꼴이 틀린 예약번호(길이 ' + v.length + ')는 그 칸만 비우고 결과 전체 · 이름 · 연락처 · 다른 방은 그대로, 버린 건수 1'); });
+  const w = JSON.parse(JSON.stringify(wire)), d = { resNo: 0 }, out = CORE.clean(w.stays, d);
+  ok(d.resNo === 0 && JSON.stringify(out) === JSON.stringify(CORE.clean(wire.stays)), '388: 맞는 예약번호만 있으면 버린 건수 0 · 결과는 전과 같음(drop 없이 불러도 같음)');
+  const w2 = JSON.parse(JSON.stringify(wire)); w2.stays.main.rooms['201'].cells['2026-12-05'].g.resNo = 'AB_12345';
+  ok(CORE.clean(w2.stays).main.rooms['201'].cells['2026-12-05'].g.resNo === '', '388: drop 없이 불러도 거절하지 않고 비움'); }
 const w5 = JSON.parse(JSON.stringify(wire)), c5 = w5.stays.main.rooms['201'].cells['2026-12-05']; c5.g.resNo = '4111111111111111';
 ok(CORE.clean(w5.stays).main.rooms['201'].cells['2026-12-05'].g.resNo === '' && CORE.cardLike('4111 1111 1111 1111') && !CORE.cardLike('01012345678'), '서버 검사: 예약번호가 카드번호 꼴이면 버림(결과 전체는 받음)');
 const cardWb = { SheetNames: ['2026(본관)'], Sheets: { '2026(본관)': build('2026(본관)', [{ dong: 'A', no: 301, stays: [{ s: '2026-12-08', n: 3, name: '김가짜', res: '4111-1111-1111-1111', ph: '010-2222-3333' }] }]) } };

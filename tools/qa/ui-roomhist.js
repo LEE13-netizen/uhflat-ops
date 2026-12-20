@@ -47,7 +47,9 @@ const login = async (page, o) => { await page.evaluate(o => {
 const hist = page => page.evaluate(() => { const b = document.getElementById('rhBox'); if (!b) return null;
   const rows = [...b.querySelectorAll('.rhist > li')].map(li => ({ k: li.dataset.rhk, t: li.innerText.replace(/\s+/g, ' ').trim(), open: !!li.querySelector('[data-open]'), ph: (li.querySelector('.rhph') || {}).tagName || '' }));
   return { ro: b.dataset.ro, rows, chips: [...b.querySelectorAll('.rhf button')].map(x => x.textContent.replace(/\s+/g, ' ').trim() + (x.getAttribute('aria-pressed') === 'true' ? '*' : '')), more: (b.querySelector('[data-rhmore]') || {}).textContent || '', load: (b.querySelector('.rhload') || {}).textContent || '', warn: (b.querySelector('.rhwarn') || {}).textContent || '', text: b.innerText, html: b.innerHTML }; });
-const openRoom = async page => { await page.evaluate(id => { const c = document.querySelector('[data-room="' + id + '"]'); if (c) c.click(); }, RM); await page.waitForTimeout(700); };
+const openRoom = async page => { await page.evaluate(id => { const c = document.querySelector('[data-room="' + id + '"]'); if (c) c.click(); }, RM); await page.waitForTimeout(700);
+  // 2026-12-20 대표 결정 379 = 가: 객실 창의 객실 이력은 접혀 있다 → 「객실 이력」을 눌러 펼친다(직원이 하는 그대로)
+  await page.evaluate(() => { const d = document.querySelector('#dlgBody details[data-rfold="hist"]'); if (d && !d.open) d.querySelector('summary').click(); }); await page.waitForTimeout(700); };
 
 (async () => {
   const b = await chromium.launch(); const errs = [];

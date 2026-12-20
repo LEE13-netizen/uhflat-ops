@@ -32,16 +32,17 @@ const putRule = (p, id, e) => p.evaluate(async ([id, e]) => { const St = window.
 const M1 = '수건만 교체\n침구 주 1회';
 // 2026-12-09 「재실 청소 요청」 목록을 없앰(대표 지시): 프론트 · 관리의 재실 "줄" = 청소표 호수를 눌러 연 방 창(.stepw — 꼬리표 · 요청 칸 · 고정 메모 칸이 여기). 퇴실 줄은 그대로 #sv-out
 const C = require('./ui-common.js');
+// 2026-12-20 대표 결정 378 = 가: 고정 메모 · 고정 청소 규칙은 객실 창이 아니라 청소표 표의 ✎ 창(그 줄 아래)에서 고친다 → "줄" = 그 ✎ 창
 const rw = async (p, id) => {
-  const on = await p.evaluate(n => { const d = document.getElementById('dlg'), h = d && d.open && d.querySelector('h3'); return !!(h && new RegExp('(^|\\D)' + n + '호').test(h.textContent)); }, no(id));
+  await p.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });
+  const on = await p.evaluate(id => !!document.querySelector(`#ctCard tbody[data-ctroom="${id}"] form[data-ctmemoform]`), id);
   if (!on) {
-    await p.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });
     if (!(await p.locator(`#ctCard tr[data-ctrow="${id}"]`).count())) { await jsClick(p, '[data-svgo="stay"]'); }
-    await jsClick(p, `#ctCard tr[data-ctrow="${id}"] .ctroom`); await p.waitForTimeout(250);
+    await jsClick(p, `#ctCard tbody[data-ctroom="${id}"] [data-ctmemo="${id}"]`); await p.waitForTimeout(250);
   }
-  return p.locator('#dlg .stepw');
+  return p.locator(`#ctCard tbody[data-ctroom="${id}"] tr.ctmedr`).filter({ has: p.locator('form[data-ctmemoform]') }).first();
 };
-const openReq = async (p, id) => { await C.openStayReq(p, id); };
+const openReq = async (p, id) => { await rw(p, id); };   // 2026-12-20: 고정 메모 추가 단추는 요청 입력 칸이 아니라 ✎ 창에
 
 (async () => {
   const b = await chromium.launch();
@@ -52,10 +53,10 @@ const openReq = async (p, id) => { await C.openStayReq(p, id); };
     const ctx = await mkCtx(b, seed); const fo = await open(ctx, 'fo');
     await svc(fo);
     const a = (await rw(fo, r1));
-    rec('A1 메모 없는 방(방 창): 꼬리표 단추 · 입력 칸이 없음', await a.count() === 1 && !(await a.locator('[data-fmemo]').count()) && !(await a.locator('.fmed').count()), `방 창 ${await a.count()}`);
+    rec('A1 메모 없는 방(청소표 ✎ 창): 꼬리표 단추 · 입력 칸이 없음', await a.count() === 1 && !(await a.locator('.sh [data-fmemo]').count()) && !(await a.locator('.fmed').count()), `✎ 창 ${await a.count()}`);
     await openReq(fo, r1);
-    const add = (await rw(fo, r1)).locator('.sedit.req [data-fmemo="edit"]');
-    rec('A2 "요청 입력"을 열면 "고정 메모 추가"가 보임', await add.count() === 1 && /고정 메모 추가/.test(await add.innerText()), await add.count() ? await add.innerText() : '없음');
+    const add = (await rw(fo, r1)).locator('.fmadd [data-fmemo="edit"]');
+    rec('A2 ✎ 창에 "고정 메모 추가"가 보임', await add.count() === 1 && /고정 메모 추가/.test(await add.innerText()), await add.count() ? await add.innerText() : '없음');
     await add.click(); await fo.waitForTimeout(300);
     const ta = fo.locator(`[id="fm-${r1}"]`);
     const foc = await fo.evaluate(() => (document.activeElement || {}).id || '');
@@ -74,9 +75,8 @@ const openReq = async (p, id) => { await C.openStayReq(p, id); };
     const chip = (await rw(fo, r1)).locator('.sh [data-fmemo="edit"]');
     rec('A8 저장 뒤: 입력 칸이 닫히고 줄에 누를 수 있는 "고정 메모" 꼬리표 · 저장 알림', !(await fo.locator('.fmed').count()) && await chip.count() === 1 && /고정 메모/.test(await chip.innerText()) && /고정 메모 저장/.test(await toastOf(fo)), `${await chip.count() ? await chip.innerText() : '꼬리표 없음'} · ${await toastOf(fo)}`);
     // 한 곳 관리: 객실 상세 · 키핑 목록
-    await tab(fo, 'board'); await jsClick(fo, '[data-rb="main"]'); await jsClick(fo, `.rt[data-room="${r1}"]`);
-    const box = await fo.locator('#dlg .crule').innerText();
-    rec('A9 객실 상세의 고정 규칙 상자에 같은 메모(한 곳 관리)', /고정 메모\(청소는 평소대로\)/.test(box) && box.includes('수건만 교체') && box.includes('침구 주 1회'), box.replace(/\s+/g, ' ').slice(0, 120));
+    const box = await (await rw(fo, r1)).locator('.crule').innerText();
+    rec('A9 ✎ 창의 고정 규칙 상자에 같은 메모(한 곳 관리)', /고정 메모\(청소는 평소대로\)/.test(box) && box.includes('수건만 교체') && box.includes('침구 주 1회'), box.replace(/\s+/g, ' ').slice(0, 120));
     const hctx = await mkCtx(b, seed); await hctx.addInitScript(v => { try { localStorage.setItem('opsFrame:v1:property', v); } catch (e) {} }, await fo.evaluate(() => localStorage.getItem('opsFrame:v1:property')));
     const hk = await open(hctx, 'hk'); await svc(hk);
     const hkTxt = await hk.locator('#view').innerText();
@@ -112,7 +112,7 @@ const openReq = async (p, id) => { await C.openStayReq(p, id); };
     rec('A17 예 = 고정 메모 해제(기록은 남음) · 줄의 꼬리표 사라짐', e3.off === true && /해제/.test((e3.hist || [{}])[0].act || '') && !(await (await rw(fo, r1)).locator('.sh [data-fmemo]').count()) && /고정 메모 해제/.test(await toastOf(fo)), JSON.stringify({ off: e3.off, hist: (e3.hist || []).map(h => h.act) }));
     // 해제한 방에 다시 적기 = 새 "메모만" 규칙
     await openReq(fo, r1);
-    await (await rw(fo, r1)).locator('.sedit.req [data-fmemo="edit"]').click(); await fo.waitForTimeout(300);
+    await (await rw(fo, r1)).locator('.fmadd [data-fmemo="edit"]').click(); await fo.waitForTimeout(300);
     const empty0 = await ta.inputValue(); await ta.fill('다시 적은 메모'); await (await rw(fo, r1)).locator('.fmed button[type=submit]').click(); await fo.waitForTimeout(600);
     const e4 = (await rules(fo))[r1] || {};
     rec('A18 해제한 방에 다시 적기: 빈 칸에서 시작 · 새 고정 메모로 저장', empty0 === '' && !e4.off && e4.mode === 'memo' && e4.memo === '다시 적은 메모' && e4.from === D, JSON.stringify({ off: e4.off, memo: e4.memo, from: e4.from }));
@@ -137,19 +137,19 @@ const openReq = async (p, id) => { await C.openStayReq(p, id); };
     if (outs[0]) await putRule(fo, outs[0], { mode: 'memo', days: [], chk7: true, memo: '퇴실 방 메모', from: '2026-12-01', to: '' });
     await fo.reload(); await fo.waitForTimeout(700); await svc(fo);
     rec('B1 끝난 규칙 · 시작 전 규칙의 줄에는 꼬리표가 없음', !(await (await rw(fo, r3)).locator('.sh [data-fmemo]').count()) && !(await (await rw(fo, r4)).locator('.sh [data-fmemo]').count()), '');
-    await openReq(fo, r3); await (await rw(fo, r3)).locator('.sedit.req [data-fmemo="edit"]').click(); await fo.waitForTimeout(300);
+    await openReq(fo, r3); await (await rw(fo, r3)).locator('.fmadd [data-fmemo="edit"]').click(); await fo.waitForTimeout(300);
     const ta3 = fo.locator(`[id="fm-${r3}"]`), v3 = await ta3.inputValue(); await ta3.fill('새로 적은 메모'); await (await rw(fo, r3)).locator('.fmed button[type=submit]').click(); await fo.waitForTimeout(600);
     const e7 = (await rules(fo))[r3] || {};
     rec('B2 끝난 규칙의 방: 빈 칸에서 시작 · 오늘부터 "메모만" 규칙으로 새로 저장(끝난 날짜를 이어 쓰지 않음)', v3 === '' && e7.mode === 'memo' && e7.memo === '새로 적은 메모' && e7.from === D && !e7.to && !e7.off, JSON.stringify({ v3, mode: e7.mode, from: e7.from, to: e7.to }));
-    await openReq(fo, r4); await (await rw(fo, r4)).locator('.sedit.req [data-fmemo="edit"]').click(); await fo.waitForTimeout(300);
+    await openReq(fo, r4); await (await rw(fo, r4)).locator('.fmadd [data-fmemo="edit"]').click(); await fo.waitForTimeout(300);
     const ta4 = fo.locator(`[id="fm-${r4}"]`), what4 = await (await rw(fo, r4)).locator('.fmed b').innerText(); await ta4.fill('시작 전 메모'); await (await rw(fo, r4)).locator('.fmed button[type=submit]').click(); await fo.waitForTimeout(600);
     const e8 = (await rules(fo))[r4] || {};
     rec('B3 시작 전 규칙의 방: 규칙(요일 · 시작일)은 그대로 두고 메모만 저장 · 아직 적용 전이라고 알려 줌', /12\/10부터/.test(what4) && e8.mode === 'days' && JSON.stringify(e8.days) === '[1]' && e8.from === '2026-12-10' && e8.memo === '시작 전 메모' && /적용되지 않는 기간/.test(await toastOf(fo)), `${what4.replace(/\s+/g, ' ').slice(0, 70)} · ${await toastOf(fo)}`);
     await fo.evaluate(() => { const d = document.getElementById('dlg'); if (d.open) d.close(); });
     if (outs[0]) {
-      const oc = fo.locator(`#ctCard tbody[data-ctroom="${outs[0]}"] button.chip[data-room]`);   // 2026-12-12 통일 2단계: 프론트 퇴실 줄 = 청소표 표 줄
+      const oc = fo.locator(`#ctCard tbody[data-ctroom="${outs[0]}"] button.chip[data-ctmemo]`);   // 2026-12-12 통일 2단계: 프론트 퇴실 줄 = 청소표 표 줄 · 2026-12-20 378: 누르면 ✎ 창
       const n = await oc.count(); if (n) { await oc.click(); await fo.waitForTimeout(400); }
-      rec('B4 퇴실 줄의 "고정 규칙 있음"을 누르면 객실 상세(해제하는 자리)가 열림', n === 1 && await fo.locator('#dlg').evaluate(d => d.open) && (await fo.locator('#dlg .crule').innerText()).includes('퇴실 방 메모'), `단추 ${n}`);
+      rec('B4 퇴실 줄의 "고정 규칙 있음"을 누르면 청소표 ✎ 창(해제하는 자리)이 열림', n === 1 && (await fo.locator(`#ctCard tbody[data-ctroom="${outs[0]}"] .ctmedr .crule`).innerText()).includes('퇴실 방 메모'), '');
       await fo.evaluate(() => document.getElementById('dlg').close());
     } else console.log('[NOTE] B4 건너뜀 — 시험 자료에 본관 퇴실 객실이 없음');
     // 권한: 시설(보기만) · 관리자
@@ -157,7 +157,7 @@ const openReq = async (p, id) => { await C.openStayReq(p, id); };
     for (const [role, want] of [['fm', 0], ['mg', 1]]) {
       const c2x = await mkCtx(b, seed); await c2x.addInitScript(v => { try { localStorage.setItem('opsFrame:v1:property', v); } catch (e) {} }, prop);
       const p2 = await open(c2x, role); await svc(p2);
-      const nb = role === 'fm' ? await p2.locator('#view [data-fmemo], #sv-stay [data-fmemo]').count() : (await openReq(p2, r3), await p2.locator('#dlg [data-fmemo]').count());
+      const nb = role === 'fm' ? await p2.locator('#view [data-fmemo], #sv-stay [data-fmemo]').count() : (await openReq(p2, r3), await p2.locator('#ctCard .ctmedr [data-fmemo]').count());
       rec(`B5 ${NM[role]} 화면: 고정 메모 쓰는 단추 ${want ? '있음' : '없음'}`, want ? nb > 0 : nb === 0, `단추 ${nb}`);
       if (want) {
         await (await rw(p2, r3)).locator('.sh [data-fmemo="edit"]').click(); await p2.waitForTimeout(300);

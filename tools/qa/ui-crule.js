@@ -23,9 +23,18 @@ const tab = async (p, t) => { await p.evaluate(x => { const d = document.getElem
 const click = async (p, sel) => { await p.evaluate(x => { const e = document.querySelector(x); if (e) e.click(); }, sel); await p.waitForTimeout(350); };
 const reload = async (p, t) => { await p.reload(); await p.waitForTimeout(700); await tab(p, t); };
 // 객실 상세 열기(현황판 칸을 누름)
-const room = async (p, id) => { await tab(p, 'board'); await click(p, '[data-rb="main"]'); await click(p, `.rt[data-room="${id}"]`); await p.waitForTimeout(250); };
+const roomDlg = async (p, id) => { await tab(p, 'board'); await click(p, '[data-rb="main"]'); await click(p, `.rt[data-room="${id}"]`); await p.waitForTimeout(250); };
+// 2026-12-20 대표 결정 378 = 가: 고정 청소 규칙 칸은 객실 창이 아니라 청소표 표의 ✎ 창(그 줄 아래)에 있다 → 규칙 칸 열기 = 청소표 → 그 방 ✎
+const room = async (p, id) => { await tab(p, 'svc'); await click(p, '[data-svcb="main"]'); await p.evaluate(() => { const c = document.querySelector('#ctCard [data-ctf][aria-pressed="true"]'); if (c) c.click(); }); await p.waitForTimeout(200);
+  // 그 방 줄이 기본 표에 없으면(예: 고정 규칙 · 오늘 청소 없음) 그 방이 보이는 거르기 칩을 차례로 눌러 찾는다
+  for (const f of [null].concat(await p.evaluate(() => [...document.querySelectorAll('#ctCard [data-ctf]')].map(b => b.dataset.ctf)))) {
+    if (f) await click(p, `#ctCard [data-ctf="${f}"][aria-pressed="false"]`);
+    if (await p.evaluate(id => !!document.querySelector(`#ctCard [data-ctmemo="${id}"]`), id)) break;
+    if (f) await click(p, `#ctCard [data-ctf="${f}"][aria-pressed="true"]`);
+  }
+  if (!(await p.evaluate(id => !!document.querySelector(`#ctCard .ctmedr form[data-ctmemoform="${id}"]`), id))) await click(p, `#ctCard [data-ctmemo="${id}"]`); await p.waitForTimeout(250); };
 // 고정 규칙 저장: 객실 상세 → 고정 규칙 정하기(바꾸기) → 방식 · 요일 · 점검 · 메모 · 시작일 → 저장
-const setRule = async (p, id, o) => { await room(p, id); await p.click('#dlg [data-crule="edit"]'); await p.waitForTimeout(250);
+const setRule = async (p, id, o) => { await room(p, id); await p.click('#ctCard [data-crule="edit"]'); await p.waitForTimeout(250);
   await p.check(`#cruleForm input[name="crMode"][value="${o.mode}"]`); await p.waitForTimeout(150);
   for (const d of o.days || []) await p.check(`#cruleForm input[name="crDay"][value="${d}"]`);
   if (o.chk7 === false) await p.uncheck('#crChk7');
@@ -55,10 +64,10 @@ const sumN = (p, key) => p.evaluate(k => { const e = document.querySelector('.sv
     const s0 = await secs(fo);
     rec('A0 규칙 전: 본관 재실은 모두 기본 정비로 올라옴', (s0['fo-s-req'] || []).length === stays.length && !(s0['fo-s-rule'] || []).length, `요청함 ${(s0['fo-s-req'] || []).length}/${stays.length}`);
     await room(fo, r1);
-    const box0 = (await fo.locator('#dlg .crule').innerText()).replace(/\s+/g, ' ');
+    const box0 = (await fo.locator('#ctCard .crule').innerText()).replace(/\s+/g, ' ');
     rec('A1 프론트 객실 상세에 "고정 청소 규칙" 상자', /고정 청소 규칙/.test(box0) && /고정 규칙 정하기/.test(box0), box0.slice(0, 80));
     await setRule(fo, r1, { mode: 'req', memo: '수건만 문 앞' });
-    const box1 = (await fo.locator('#dlg .crule').innerText()).replace(/\s+/g, ' ');
+    const box1 = (await fo.locator('#ctCard .crule').innerText()).replace(/\s+/g, ' ');
     rec('A2 저장 후 상자에 방식 · 메모 · 시작일 · 정한 사람', /요청 있을 때만/.test(box1) && /수건만 문 앞/.test(box1) && /12\/02부터 해제할 때까지/.test(box1) && /해제/.test(box1), box1.slice(0, 120));
     await setRule(fo, r2, { mode: 'days', days: [3, 5], memo: '침구 교체' });   // 수 · 금
     await setRule(fo, r3, { mode: 'days', days: [4] });                          // 목(오늘 아님)
@@ -76,7 +85,7 @@ const sumN = (p, key) => p.evaluate(k => { const e = document.querySelector('.sv
     rec('A8 키핑 화면: 고정 메모가 요청 글 자리(요청 없는 줄은 줄 끝)에 보이고, "고정:" 꼬리표 · 새 상태 문구는 없음', hx2 && /침구 교체/.test(hx2.t) && !/고정/.test(hx2.t) && hx1 && hx1.sec === 'hk-s-off' && /요청 없음/.test(hx1.t) && /고정 메모: 수건만 문 앞/.test(hx1.t) && !/고정:|요청 시에만/.test(hx1.t), `${hx2 && hx2.t.slice(0, 70)} | ${hx1 && hx1.sec + ' ' + hx1.t.slice(0, 50)}`);
     const hx5 = rowOf(h1, r5);
     rec('A8-1 메모만 객실: 키핑 할 일에 그대로 있고 요청 글에 고정 메모', hx5 && hx5.sec === 'hk-s-todo' && /고정 메모: 장기 객실 · 침구는 요청 때만/.test(hx5.t), hx5 && hx5.sec + ' · ' + hx5.t.slice(0, 90));
-    await room(hk, r1);
+    await roomDlg(hk, r1);
     rec('A9 키핑 객실 상세에는 고정 규칙 상자가 없음', await hk.locator('#dlg').evaluate(d => d.open) && !(await hk.locator('#dlg .crule').count()), `상자 ${await hk.locator('#dlg .crule').count()}`);
     // 그날 직접 넣은 요청이 먼저: 목요일 객실(r3)에 시간 요청 · 수요일 객실(r2)에 청소 X
     await tab(fo, 'svc'); await click(fo, '[data-svcb="main"]'); await openStayReq(fo, r3);   // 요청 칸 = 청소표 → 방 창
@@ -89,7 +98,7 @@ const sumN = (p, key) => p.evaluate(k => { const e = document.querySelector('.sv
     const h2 = await secs(hk), todo2 = h2['hk-s-todo'] || [];
     rec('A11 키핑에도 반영: 직접 요청한 방은 할 일에 있고, 청소 X 한 방은 없음', has(todo2, r3) && !has(todo2, r2), `할 재실 ${todo2.length}`);
     // 해제
-    await room(fo, r1); await fo.click('#dlg [data-crule="off"]'); await fo.waitForTimeout(600);
+    await room(fo, r1); await fo.click('#ctCard [data-crule="off"]'); await fo.waitForTimeout(600);
     const s3 = await secs(fo), z1 = rowOf(s3, r1), rl = await rules(fo);
     rec('A12 해제하면 다시 기본 정비로 올라오고, 해제 이력이 남음(규칙 기록은 지우지 않음)', z1 && z1.sec === 'fo-s-req' && /기본 정비/.test(z1.t) && rl && rl[r1] && rl[r1].off === true && rl[r1].memo === '수건만 문 앞' && rl[r1].hist.length === 2 && /해제/.test(rl[r1].hist[0].act), `${z1 && z1.t.slice(0, 50)} · off ${rl && rl[r1] && rl[r1].off} · 이력 ${rl && rl[r1] && rl[r1].hist.length}`);
     rec('A13 저장 자료: 객실 목록(main)과 따로 저장 · 이름 칸 없음', rl && Object.keys(rl[r2]).sort().join(',') === 'at,by,chk7,days,from,hist,memo,mode,role,to,uid' && await fo.evaluate(() => !!JSON.parse(localStorage.getItem('opsFrame:v1:property')).main.rooms), rl && Object.keys(rl[r2]).sort().join(','));
@@ -133,11 +142,11 @@ const sumN = (p, key) => p.evaluate(k => { const e = document.querySelector('.sv
     rec('B5-1 메모만 객실(키핑): 7일 점검 줄에 고정 메모 · 요청 없는 날에도 "요청 없음" 줄에 고정 메모', hf3 && hf3.sec === 'hk-s-todo' && /21일째 점검/.test(hf3.t) && /고정 메모: 본사 사용 · 수건만 교체/.test(hf3.t) && hm2 && hm2.sec === 'hk-s-off' && /고정 메모: 문 앞에 두기/.test(hm2.t), `${hf3 && hf3.sec + ' ' + hf3.t.slice(0, 80)} | ${hm2 && hm2.sec + ' ' + hm2.t.slice(0, 50)}`);
     rec('B5 키핑 할 일: 점검 제외한 객실은 7일째여도 없음 · 점검 유지 객실은 있음 · 매일 객실 있음', !has(t1, f1) && has(t1, f2) && has(t1, f3) && has(t1, r2) && !has(t1, r1) && t1.length === 3, `할 재실 ${t1.map(x => x.no).join(',')}`);
     await room(fo, r3);
-    const bx = (await fo.locator('#dlg .crule').innerText()).replace(/\s+/g, ' ');
+    const bx = (await fo.locator('#ctCard .crule').innerText()).replace(/\s+/g, ' ');
     rec('B6 객실 상세에 "아직 시작 전" 표시', /아직 시작 전/.test(bx) && /12\/03부터/.test(bx), bx.slice(0, 100));
     // 요일 지정인데 요일을 안 고르면 저장되지 않음
     const before = JSON.stringify(await rules(fo));
-    await room(fo, r4); await fo.click('#dlg [data-crule="edit"]'); await fo.waitForTimeout(250); await fo.check('#cruleForm input[name="crMode"][value="days"]'); await fo.waitForTimeout(150);
+    await room(fo, r4); await fo.click('#ctCard [data-crule="edit"]'); await fo.waitForTimeout(250); await fo.check('#cruleForm input[name="crMode"][value="days"]'); await fo.waitForTimeout(150);
     const daysShown = await fo.locator('#crDays').isVisible();
     await fo.click('#cruleForm button[type=submit]'); await fo.waitForTimeout(500);
     const fl = await fo.evaluate(() => (document.body.innerText.match(/청소할 요일을 하나 이상[^\n]*/) || [''])[0]);
@@ -149,7 +158,7 @@ const sumN = (p, key) => p.evaluate(k => { const e = document.querySelector('.sv
     rec('B7-1 메모만: 점검 칸이 숨고, 메모 없이 저장하면 막고 알려 줌', chk7Hidden && !!fl2 && JSON.stringify(await rules(fo)) === before, `점검 칸 숨김 ${chk7Hidden} · "${fl2}"`);
     // 적는 중에 화면이 다시 그려져도(다른 직원의 저장 등) 고른 값 · 적던 메모가 남는다
     await fo.check('#cruleForm input[name="crMode"][value="days"]'); await fo.check('#cruleForm input[name="crDay"][value="1"]'); await fo.fill('#crMemo', '적는 중');
-    await fo.evaluate(() => { document.querySelector('[data-tab="board"]').click(); }); await fo.waitForTimeout(400);
+    await fo.evaluate(() => { const v = document.querySelector('#ctCard [data-ctv="table"]'); (v || document.querySelector('[data-tab="svc"]')).click(); }); await fo.waitForTimeout(400);   // 378: 규칙 칸은 청소표 ✎ 창 → 같은 화면을 다시 그림
     const kept = await fo.evaluate(() => { const f = document.getElementById('cruleForm'); return f ? { mode: (f.querySelector('input[name="crMode"]:checked') || {}).value, mon: f.querySelector('input[name="crDay"][value="1"]').checked, memo: document.getElementById('crMemo').value, days: !document.getElementById('crDays').hidden } : null; });
     rec('B7-2 적는 중 화면이 다시 그려져도 고른 방식 · 요일 · 메모 유지', kept && kept.mode === 'days' && kept.mon && kept.memo === '적는 중' && kept.days, JSON.stringify(kept));
     // 권한 밖 저장 거절(서버 규칙 흉내: property 모음은 프론트 · 관리자만)
@@ -160,7 +169,7 @@ const sumN = (p, key) => p.evaluate(k => { const e = document.querySelector('.sv
         try { if (St.merge) await St.merge('property', 'cleanRules', patch); else await St.set('property', 'cleanRules', patch); return 'saved'; } catch (e) { return 'rejected ' + (e.code || '') + ' ' + e.message; } }, r4);
       const saved = await p2.evaluate(() => !!(JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}')).cleanRules);
       await room(p2, r1);
-      rec(`B8 ${name} 계정: 규칙 저장 거절 · 화면에 상자 없음`, /^rejected 42501/.test(res) && !saved && !(await p2.locator('#dlg .crule').count()), res.slice(0, 80));
+      rec(`B8 ${name} 계정: 규칙 저장 거절 · 화면에 상자 없음`, /^rejected 42501/.test(res) && !saved && !(await p2.locator('#ctCard .crule').count()), res.slice(0, 80));
       await c2.close();
     }
     await ctx.close(); await hctx.close();

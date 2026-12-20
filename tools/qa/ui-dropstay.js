@@ -72,7 +72,7 @@ const T = '2026-12-02T10:00:00+09:00', D = '2026-12-02';
   await p.fill('#rm-' + A, '생수 2');
   await p.evaluate(id => document.querySelector(`#dlg [data-svc="req"][data-id="${id}"]`).click(), A); await p.waitForTimeout(700);
   const dA = await svcDoc(p, A), dlgA = await p.evaluate(() => { const d = document.getElementById('dlg'); return { open: d.open, ed: !!d.querySelector('.sedit.req'), info: (d.querySelector('.stayinfo') || {}).textContent || '' }; });
-  rec('② 방 창에서 요청 저장(시간 · 종류 · 메모) → 기록됨 · 창은 그대로 · 칸은 닫히고 요청 글이 보임', dA && dA.reply && dA.reply.type === 'time' && dA.reply.window === '10:00~12:00' && (dA.reply.kinds || []).includes('쓰레기 수거') && dA.reply.items === '생수 2' && dlgA.open && !dlgA.ed && /생수 2/.test(dlgA.info), JSON.stringify(dA && dA.reply) + ' · ' + JSON.stringify(dlgA));
+  rec('② 방 창에서 요청 저장(시간 · 종류 · 메모) → 기록됨 · 창은 그대로 · 칸은 닫히고 요청 시간 · 종류가 보임(메모 본문은 청소표에서 — 2026-12-20)', dA && dA.reply && dA.reply.type === 'time' && dA.reply.window === '10:00~12:00' && (dA.reply.kinds || []).includes('쓰레기 수거') && dA.reply.items === '생수 2' && dlgA.open && !dlgA.ed && /10:00~12:00/.test(dlgA.info) && /쓰레기 수거/.test(dlgA.info) && !/생수 2/.test(dlgA.info), JSON.stringify(dA && dA.reply) + ' · ' + JSON.stringify(dlgA));
   const inT = await C.ctRowsBy(p, 'sReq');
   rec('② 저장한 방이 표(청소 요청)에 시간과 함께 나옴', inT.some(x => x.id === A && /10:00~12:00/.test(x.t)), (inT.find(x => x.id === A) || {}).t);
 

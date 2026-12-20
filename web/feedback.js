@@ -91,7 +91,7 @@
         </div>
         ${st.kind ? `<form id="fbForm" class="fb-form">
           <label for="fbBody"><b>${st.kind === "bug" ? "무엇을 하다가 어떻게 됐나요?" : "어떤 기능이 필요한가요? 지금은 어떻게 하고 있나요?"}</b></label>
-          <textarea id="fbBody" name="body" required minlength="2" maxlength="2000" rows="5" placeholder="${st.kind === "bug" ? "예: 청소·재실에서 1203호 요청 입력을 눌렀는데 입력 칸이 안 열림" : "예: 재실 요청을 한꺼번에 '요청 없음'으로 확정하는 버튼"}"></textarea>
+          <textarea id="fbBody" name="body" required minlength="2" maxlength="2000" rows="5" placeholder="${st.kind === "bug" ? "예: 청소표에서 1203호 요청 입력을 눌렀는데 입력 칸이 안 열림" : "예: 재실 요청을 한꺼번에 '요청 없음'으로 확정하는 버튼"}"></textarea>
           <p class="sp-c">함께 보내는 정보: 지금 화면 이름, 부서·이름, 기기·화면 크기, 프로그램 버전, 최근 오류. 손님 개인정보(이름·전화번호)는 적지 마십시오.</p>
           <button class="btn main" ${st.busy ? "disabled" : ""}>보내기</button></form>` : ""}
         </section>`;

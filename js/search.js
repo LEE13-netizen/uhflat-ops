@@ -27,7 +27,7 @@
     { id: "ready", ko: "입실 가능 객실", en: "Ready rooms", to: { tab: "board", bf: "c-ready" }, sub: ["입실 가능", "Ready"], w: ["입실 가능", "준비된 방", "준비 끝난 방", "점검 끝난 방", "인스펙 끝난 방", "ready", "inspected rooms"] },
     { id: "vacant", ko: "공실", en: "Vacant rooms", to: { tab: "board", bf: "c-free" }, sub: ["공실", "Vacant"], w: ["빈 방", "빈방", "빈 객실", "오늘 밤 공실", "남는 방", "vacant", "empty rooms", "free rooms"] },
     // ---- 청소·재실 ----
-    { id: "svc", ko: "청소·재실", en: "Cleaning list", to: { tab: "svc" }, w: ["청소", "청소 목록", "오늘 청소", "내 방", "담당 객실", "재실 청소", "퇴실 청소", "청소 시작", "청소 완료", "청소 시간", "하우스키핑", "cleaning", "housekeeping", "my rooms", "clean"] },
+    { id: "svc", ko: "청소표", en: "Cleaning list", to: { tab: "svc" }, w: ["청소·재실", "청소", "청소 목록", "오늘 청소", "내 방", "담당 객실", "재실 청소", "퇴실 청소", "청소 시작", "청소 완료", "청소 시간", "하우스키핑", "cleaning", "housekeeping", "my rooms", "clean"] },
     { id: "resv", ko: "예약표 올리기 · 예약 추가", en: "Upload reservation sheet", roles: FO, to: { tab: "svc" }, sub: ["예약표 반영", "Reservation sheet"], w: ["예약표", "예약표 반영", "예약표 올리기", "예약 추가", "새 예약", "엑셀 올리기", "reservation sheet", "upload reservations", "add booking", "booking sheet"] },
     { id: "staynote", ko: "재실 안내 보내기", en: "Stay-over notice", roles: FO, to: { tab: "svc" }, sub: ["재실 안내", "Stay-over notice"], w: ["재실 안내", "재실 문자", "청소 문자", "안내 보냄", "안 보낸 방", "재실 청소 안내", "stay-over notice", "cleaning notice", "notice sent"] },
     // ---- 처리 대기 ----

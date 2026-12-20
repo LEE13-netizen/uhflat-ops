@@ -19,6 +19,16 @@
   const D = {
     rooms: [], extra: [], on: null,      // on = true(0074 있음) · false(없음) · null(모름)
     async rpc(fn, args, d) { const { data, error } = await sb().rpc(fn, args); if (error) throw kerr(error, d || "처리하지 못했습니다. 잠시 뒤 다시 해 주세요."); return data; },
+    // [web] 2026-12-20 채팅 글 사라짐 조사(운영 11:43 대표 글이 서버에 닿지 않음): 보내기에 시간 제한. 답이 없으면 요청을 끊고 "보내지 못함 [다시 보내기]"로.
+    //   같은 보내기 번호(client_id)로 다시 보내므로, 늦게라도 첫 요청이 서버에 닿았으면 서버가 그 줄을 돌려준다(dup · 1줄, 0074 고유 색인)
+    SEND_MS: 15000,
+    async rpcT(fn, args, d, ms) {
+      const c = typeof AbortController === "function" ? new AbortController() : null;
+      let q = sb().rpc(fn, args); if (c && q && typeof q.abortSignal === "function") q = q.abortSignal(c.signal);
+      let t; const late = new Promise((_, no) => { t = setTimeout(() => { try { if (c) c.abort(); } catch (e) {} const x = new Error(Math.round((ms || D.SEND_MS) / 1000) + "초 안에 서버 답이 없어 보내지 못했습니다. [다시 보내기]를 눌러 주세요(이미 갔으면 두 번 올라가지 않습니다)."); x.code = "TIMEOUT"; no(x); }, ms || D.SEND_MS); });
+      try { const { data, error } = await Promise.race([q, late]); if (error) throw kerr(error, d || "처리하지 못했습니다. 잠시 뒤 다시 해 주세요."); return data; }
+      finally { clearTimeout(t); }
+    },
 
     // ---- 읽기 ----
     async latest(n) {
@@ -67,7 +77,15 @@
     },
 
     // ---- 해석 재료: 객실 목록 · 추가 사전 ----
-    async loadRooms() {
+    // 객실 목록을 다 읽기 전에 보낸 글은 "1208호는 어느 동?"이 됨(2026-12-20 조사 덤 6, 시험 DB 글 2311) → 보내기는 목록을 기다린다(roomsWait, 최대 4초)
+    roomsP: null,
+    loadRooms() { D.roomsP = D._loadRooms(); return D.roomsP; },
+    async roomsWait(ms) {
+      if (D.rooms.length) return;
+      const p = D.roomsP || D.loadRooms();
+      await Promise.race([p.catch(() => {}), new Promise(r => setTimeout(r, ms || 4000))]);
+    },
+    async _loadRooms() {
       try {
         const { data } = await sb().from("ops_docs").select("data").eq("col", "property").eq("id", "main").maybeSingle();
         D.rooms = data && data.data && data.data.rooms ? Object.keys(data.data.rooms) : [];
@@ -92,18 +110,20 @@
     async send(body, opt) {
       opt = opt || {};
       const k = opt.key || cid();
+      if (opt.parse === undefined) await D.roomsWait();
       const pz = opt.parse !== undefined ? opt.parse : D.parse(body);
       // 규칙이 못 잡은 글(kind none, need 없음)은 해석을 싣지 않는다 → 서버가 AI에 보낼지 정한다(0075 · 0078). 대화(chat) · 호수 없음(need)은 싣는다
       const slim = q => Object.assign({ kind: q.kind, room: q.room, rid: q.rid, items: q.items, how: q.how, urgent: q.urgent, need: q.need },
         q.kind === "clean" ? { from: q.from, to: q.to, kinds: q.kinds, only: q.only, pm: q.pm } : {});   // 청소 요청 칸(결정 326) — 서버는 DB 규칙 0082부터 받음, 그 전에는 서버가 해석을 비움
       // 여러 건(350): 건마다 같은 칸만(조각 글 frag는 보내지 않음 — 원문은 글 본문에만). 서버 0088 전에는 서버가 해석을 비움 → 화면이 글을 다시 읽어 결과 줄을 보임
       const sendParse = !pz || (pz.kind === "none" && !pz.need) ? null : pz.kind === "multi" ? { kind: "multi", urgent: pz.urgent, list: pz.list.map(slim) } : slim(pz);
-      const r = await D.rpc("chat_send", { p_body: body, p_client_id: k, p_mentions: opt.mentions || [], p_reply: opt.reply || null, p_parse: sendParse }, "보내지 못했습니다. 연결을 확인하고 다시 보내 주세요.");
+      const r = await D.rpcT("chat_send", { p_body: body, p_client_id: k, p_mentions: opt.mentions || [], p_reply: opt.reply || null, p_parse: sendParse }, "보내지 못했습니다. 연결을 확인하고 다시 보내 주세요.", D.SEND_MS);
       const out = { id: r && r.id, dup: !!(r && r.dup), key: k, parse: pz };
-      if (out.id && !out.dup && pz && REC[pz.kind]) {
+      // 다시 보내기로 이미 있던 줄(dup)이 와도 기록 만들기는 한다 — 첫 요청이 글만 남기고 끊겼을 수 있음. make는 이미 연결된 글이면 그대로 돌려줌(겹침 없음)
+      if (out.id && pz && REC[pz.kind]) {
         try { out.made = await D.make(out.id, body, pz); } catch (e) { out.err = e.message; }
       }
-      if (out.id && !out.dup && pz && pz.kind === "multi") {   // 건마다 기록 → 연결(한 건이 실패해도 나머지는 만듦 — 실패한 건은 「확인 필요」 · 결과 줄 [다시 만들기])
+      if (out.id && pz && pz.kind === "multi") {   // 건마다 기록 → 연결(한 건이 실패해도 나머지는 만듦 — 실패한 건은 「확인 필요」 · 결과 줄 [다시 만들기])
         out.made = []; const errs = [];
         for (let i = 0; i < pz.list.length; i++) {
           const q = pz.list[i]; if (q.need) continue;

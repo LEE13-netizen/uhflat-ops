@@ -1,0 +1,101 @@
+// 2026-12-20 객실 창 정리 화면 시험(Ops 11기 — 대표 원문 "… 청소요청 아래 재실 안내 전체재실 바꾸기는 청소 요청 입력하기 윗쪽으로 … 이 카드안에 객실변경 입 퇴실 기능 … 고치기는 메모 수정 … 열린업무는 있을시에만")
+//   ① 재실 방: 한 줄 단추(재실 안내 보냄 · 전체재실로 바꾸기)가 [청소 요청 입력하기] 바로 위 · 재실 안내는 「요청 / 고정 메모」 줄에서 빠짐
+//      (그 줄 자체 · 고정 메모 고치기는 그대로 — 고정 메모를 고치는 곳이 거기뿐이라 대표 질문 378 답 뒤에 정함)
+//   ② 「인수인계 정리」 칸 없음 · 열린 업무가 없으면 「열린 업무」 칸째 없음, 있으면 보임
+//   ③ 예약자 정보 단추 이름 [메모 수정](전 [고치기])
+//   ④ 오늘 입실 방: [입실] 옆 [노쇼] → 노쇼 저장(roomSvc ns) · [노쇼 취소]로 되돌림(같은 nsDo · DB 규칙 0073)
+//   ⑤ VIP: [VIP 지정] 누르면 지정 칸 펼침 → 지정하면 상태 칩 줄에 "VIP · …" · 큰 VIP 칸 없음 / 판매 중지: 관리 계정에 [판매 중지] 한 줄 단추, 프론트에는 없음
+//   ⑥ 휴대폰 390px: 창 가로 넘침 0 · 한 줄 단추 높이 44px 이상
+// 서버 함수(guest_*)는 화면 안에 가짜로 둔다(시험 DB · 운영 DB에 연결하지 않음). 이름은 모두 지어낸 값
+const { chromium } = require('playwright'); const fs = require('fs'); const S = process.env.S;
+const seed = JSON.parse(fs.readFileSync(S + '/data/seed.json', 'utf8'));
+const D = '2026-12-02', URL = 'http://127.0.0.1:8765/local.html';
+const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${String(note == null ? '' : note).replace(/\s+/g, ' ').slice(0, 300)}`); };
+const rooms = seed.roomDays[D].rooms, ids = Object.keys(rooms).filter(k => /^main-/.test(k)).sort();
+const IN = ids.find(k => rooms[k].stay === '입실'), ST = ids.find(k => rooms[k].stay === '연박');
+const FAKE = () => {
+  const q = { select() { return q; }, eq() { return Promise.resolve({ data: [] }); }, order() { return Promise.resolve({ data: [] }); }, in() { return Promise.resolve({ data: [] }); } };
+  window.OPS.SB = { from: () => q, rpc: async (fn, a) => {
+    if (fn === 'guest_get') return { data: { row: { room: a.p_room, ci: '2026-11-30', out: '2026-12-04', name: '가짜손님', resNo: 'ZZ0001', version: 1, state: 'stay' }, stale: false, coFail: 0 }, error: null };
+    if (fn === 'guest_board') return { data: { rows: [], stale: false }, error: null };
+    return { data: { rows: [] }, error: null };
+  } };
+};
+const login = (p, o) => p.evaluate(o => { window.OPS.Auth = Object.assign({ kind: 'personal', role: 'staff', owner: false, head: false, lead: false, admin: false, allowed: [o.dept], lock() {} }, o); const n = document.getElementById('myName'); if (n) n.value = o.name; }, o);
+const kick = async p => { await p.evaluate(async () => { const g = window.__guardRole; window.__guardRole = 'MG'; await window.OPS.Store.set('ooo', 'zz-0', { on: false, roomId: 'zz-0', at: Date.now() }); window.__guardRole = g; }); await p.waitForTimeout(700); };
+const openRoom = async (p, id) => { await p.evaluate(id => { const e = document.querySelector(`.rt[data-room="${id}"]`); if (e) e.click(); }, id); await p.waitForTimeout(700); };
+const closeDlg = async p => { await p.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); }); await p.waitForTimeout(300); };   // 창의 close 이벤트(열린 방 비움)가 다음 창을 연 뒤에 오지 않게
+const svcDoc = (p, id) => p.evaluate(([D, id]) => (JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}'))[D + '__' + id] || null, [D, id]);
+const dlg = p => p.evaluate(() => {
+  const B = document.getElementById('dlgBody'), h4 = [...B.querySelectorAll('h4')].map(h => h.textContent.trim());
+  const ra = B.querySelector('.racts'), sn = B.querySelector('.stepn'), req = B.querySelector('[data-stepreq]');
+  return { h4, racts: ra ? [...ra.querySelectorAll('button')].map(b => b.textContent.trim()) : null,
+    above: !!(ra && req && (ra.compareDocumentPosition(req) & Node.DOCUMENT_POSITION_FOLLOWING) && (!sn || ra.nextElementSibling === sn)),
+    stayinfo: !!B.querySelector('.stayinfo'), sendInInfo: B.querySelectorAll('.stayinfo [data-svc="send"], .stayinfo [data-svc="unsend"], .stayinfo .notechip').length, fmed: !!B.querySelector('.fmed'), vipbox: [...B.querySelectorAll('.vipbox')].filter(x => !x.classList.contains('crule')).length,
+    gedit: [...B.querySelectorAll('[data-gedit]')].map(b => b.textContent.trim()), rs: (B.querySelector('.rs') || {}).textContent || '',
+    openList: !!B.querySelector('.list .task'), w: document.getElementById('dlg').scrollWidth, cw: document.getElementById('dlg').clientWidth,
+    minH: ra ? Math.min(...[...ra.querySelectorAll('button')].map(b => b.getBoundingClientRect().height)) : null };
+});
+(async () => {
+  const b = await chromium.launch(); const errs = [];
+  const start = async (role, who, vp) => {
+    const ctx = await b.newContext({ viewport: vp || { width: 1280, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
+    await ctx.addInitScript(s => { try { ['FO', 'HK', 'FM', 'MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); localStorage.getItem('opsFrameUi:bmode') || localStorage.setItem('opsFrameUi:bmode', 'grid'); localStorage.setItem('opsFrameUi:theme', 'day'); } catch (e) {} if (!localStorage.getItem('opsFrame:v1:property')) for (const c in s) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(s[c])); }, seed);
+    const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
+    await p.clock.install({ time: new Date(`${D}T15:00:00+09:00`) }); await p.goto(URL + '#' + role); await p.waitForTimeout(500);
+    const nm = { fo: '프론트', mg: '관리' }[role]; const k = p.locator('#lock button:visible', { hasText: nm }).first(); if (await k.count()) await k.click(); await p.waitForTimeout(600);
+    await p.evaluate(FAKE); if (who) await login(p, who); await kick(p);
+    await p.evaluate(() => { const t = document.querySelector('[data-tab="board"]'); if (t) t.click(); }); await p.waitForTimeout(700);
+    return { ctx, p };
+  };
+  const FO = { uid: 'u-f', name: '이프론', dept: 'FO' };
+  { const { ctx, p } = await start('fo', FO);
+    await openRoom(p, ST); let d = await dlg(p);
+    rec('① 재실 방: [재실 안내 보냄] · [전체재실로/재실청소로 바꾸기] 한 줄이 [청소 요청 입력하기] 바로 위', d.racts && d.racts.some(t => t === '재실 안내 보냄') && d.racts.some(t => /전체재실로 바꾸기|재실청소로 바꾸기/.test(t)) && d.above, JSON.stringify(d.racts) + ' above=' + d.above);
+    rec('① 재실 안내 칩 · 단추는 「요청 / 고정 메모」 줄이 아니라 한 줄 단추에만(고정 메모 줄은 질문 378 답 전까지 그대로)', d.sendInInfo === 0, JSON.stringify({ s: d.stayinfo, n: d.sendInInfo }));
+    rec('② 「인수인계 정리」 칸 없음', !d.h4.some(t => /인수인계 정리/.test(t)), d.h4.join(' | '));
+    rec('② 열린 업무 칸 = 업무가 있을 때만(제목과 목록이 함께)', d.h4.some(t => /^열린 업무/.test(t)) === d.openList, JSON.stringify({ h: d.h4.filter(t => /열린 업무/.test(t)), list: d.openList }));
+    rec('③ 예약자 정보 단추 이름 [메모 수정]', d.gedit.includes('메모 수정') && !d.gedit.includes('고치기'), JSON.stringify(d.gedit));
+    rec('⑤ 프론트: [판매 중지 지정] 단추 없음(시설 · 관리만)', !d.racts.includes('판매 중지 지정'), JSON.stringify(d.racts));
+    // 열린 업무 있는 방: 이 방으로 업무 하나
+    await p.evaluate(async ([id]) => { const M = window.OPS.Store; const no = id.split('-')[1]; const g = window.__guardRole; window.__guardRole = 'FO';
+      await M.set('tasks', 't-rc1', { id: 't-rc1', title: '가짜 업무', room: no, roomId: id, kind: '기타', priority: '보통', status: '접수', fromDept: 'FO', toDept: 'HK', createdAt: Date.now(), propertyId: 'main' }); window.__guardRole = g; }, [ST]);
+    await p.waitForTimeout(800); await openRoom(p, ST); d = await dlg(p);
+    rec('② 열린 업무가 생기면 「열린 업무」 칸이 보임', d.h4.some(t => /^열린 업무/.test(t)) && d.openList, d.h4.join(' | '));
+    // ⑤ VIP
+    await p.locator('#dlgBody [data-vipopen]').click(); await p.waitForTimeout(400);
+    d = await dlg(p);
+    rec('⑤ [VIP 지정] 누르면 지정 칸 펼침', d.vipbox === 1, 'vipbox=' + d.vipbox);
+    await p.locator('#dlgBody .vipbox [data-svc="vipset"]').click(); await p.waitForTimeout(900);
+    await openRoom(p, ST); d = await dlg(p);
+    rec('⑤ VIP 지정 뒤: 상태 칩 줄 "VIP · …" · 큰 VIP 칸 없음 · [VIP 해제] 한 줄 단추', /VIP ·/.test(d.rs) && d.vipbox === 0 && d.racts.includes('VIP 해제'), JSON.stringify({ rs: d.rs, v: d.vipbox, a: d.racts }));
+    await closeDlg(p);
+    // ④ 노쇼
+    await openRoom(p, IN);
+    const ci = await p.evaluate(() => [...document.querySelectorAll('#dlgBody .cibox button')].map(b => b.textContent.trim()));
+    rec('④ 오늘 입실 방: [입실] 옆 [노쇼]', ci.join() === '입실,노쇼', JSON.stringify(ci));
+    await p.locator('#dlgBody .cibox [data-nsdo="1"]').click();
+    await p.waitForFunction(() => !!document.querySelector('#dlgBody .cibox [data-nsdo="0"]'), null, { timeout: 8000 }).catch(() => {});
+    const n1 = await svcDoc(p, IN), box = await p.evaluate(() => (document.querySelector('#dlgBody .cibox') || {}).innerText || '');
+    rec('④ [노쇼] → 그날 roomSvc ns(누가 · 언제) · 객실 창에 "노쇼 · [노쇼 취소]"', n1 && n1.ns && n1.ns.at > 0 && /노쇼 취소/.test(box), JSON.stringify({ ns: n1 && n1.ns && Object.keys(n1.ns), box: box.slice(0, 60) }));
+    await p.locator('#dlgBody .cibox [data-nsdo="0"]').click({ timeout: 5000 }).catch(() => {});
+    await p.waitForFunction(() => !!document.querySelector('#dlgBody .cibox [data-nsdo="1"]'), null, { timeout: 8000 }).catch(() => {});
+    const n2 = await svcDoc(p, IN);
+    rec('④ [노쇼 취소] → ns 지움', n2 && !n2.ns, JSON.stringify(n2 && n2.ns));
+    await ctx.close(); }
+  // ⑤ 관리: 판매 중지 한 줄 단추 → 상태 칩
+  { const { ctx, p } = await start('mg', { uid: 'u-m', name: '김관리', dept: 'MG' });
+    await openRoom(p, ST); let d = await dlg(p);
+    const has = d.racts && d.racts.includes('판매 중지 지정');
+    if (has) { await p.evaluate(() => { window.prompt = () => '가짜 사유'; }); await p.locator('#dlgBody .racts [data-ooo="set"]').click(); await p.waitForTimeout(900); await openRoom(p, ST); d = await dlg(p); }
+    rec('⑤ 관리: [판매 중지 지정] 한 줄 단추 → 상태 칩 "판매 중지 · n일째" · [판매 중지 해제]', has && /판매 중지 · \d+일째/.test(d.rs) && d.racts.includes('판매 중지 해제'), JSON.stringify({ has, rs: d.rs, a: d.racts }));
+    await ctx.close(); }
+  // ⑥ 휴대폰
+  { const { ctx, p } = await start('fo', FO, { width: 390, height: 844 });
+    await openRoom(p, ST); const d = await dlg(p);
+    rec('⑥ 390px: 창 가로 넘침 0 · 한 줄 단추 44px 이상', d.w <= d.cw + 1 && d.minH >= 44, JSON.stringify({ w: d.w, cw: d.cw, h: d.minH }));
+    await ctx.close(); }
+  rec('화면 오류 없음', errs.length === 0, errs.slice(0, 3).join(' | ') || '0');
+  await b.close();
+  console.log(R.every(Boolean) ? 'ALL PASS' : 'SOME FAIL');
+})().catch(e => { console.log('[ERROR] ' + ((e && e.stack) || e)); process.exit(1); });

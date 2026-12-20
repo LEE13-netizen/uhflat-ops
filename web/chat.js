@@ -618,12 +618,14 @@
   function ntcList() { const N = OPS.Notices; return N && N.state && N.state().on && typeof N.list === "function" ? N.list() : null; }
   function tabsHtml() {
     const ct = CT(), nl = ntcList(), td = ct ? ct.todo() : null, al = ct ? ct.alerts() : null;
-    const L = [["chat", "업무 대화", 0]].concat(nl ? [["ntc", "공지", nl.filter(n => n.unread).length]] : []).concat(td ? [["todo", "오늘 업무", td.n]] : []).concat(al ? [["alert", "알림", al.n]] : []);
+    const ar = ct && typeof ct.arr === "function" ? ct.arr() : null;   // 2026-12-20 「금일 입실」(프론트 · 관리 · OWNER)
+    const L = [["chat", "업무 대화", 0]].concat(ar ? [["arr", "금일 입실", ar.n]] : []).concat(nl ? [["ntc", "공지", nl.filter(n => n.unread).length]] : []).concat(td ? [["todo", "오늘 업무", td.n]] : []).concat(al ? [["alert", "알림", al.n]] : []);
     if (!L.some(x => x[0] === S.ctab)) S.ctab = "chat";
     return L.map(([k, nm, n]) => `<button type="button" role="tab" data-chtab="${k}" aria-selected="${S.ctab === k}">${nm}${n ? ` <b class="num">${n}</b>` : ""}</button>`).join("");
   }
   function tabBody() {
     const ct = CT();
+    if (S.ctab === "arr") { const a = ct && typeof ct.arr === "function" ? ct.arr() : null; return a ? a.html : ""; }
     if (S.ctab === "todo") { const t = ct && ct.todo(); return t ? (t.html || `<p class="chempty">지금 처리할 것이 없습니다.</p>`) : ""; }
     if (S.ctab === "alert") { const a = ct && ct.alerts(); return a ? (a.html || `<p class="chempty">미마감 알림이 없습니다.</p>`) : ""; }
     if (S.ctab === "ntc") { const L = ntcList() || []; return L.length ? `<ul class="chntc">${L.map(n => `<li><button type="button" class="chntci${n.unread ? " un" : ""}" data-ntcopen="${esc(String(n.id))}"><span class="to">${esc(n.scopeName || "")}</span><span class="tt" data-noi18n>${esc(n.title || "")}</span><span class="mt">${n.unread ? "확인 전" : "확인함 ✓"}${n.by ? " · " + esc(n.by) : ""}</span></button></li>`).join("")}</ul>` : `<p class="chempty">공지가 없습니다.</p>`; }

@@ -437,3 +437,25 @@ body.ctltv .ctl-st.bband .ctl-pill.ctl-pill{font-size:22px;padding:6px 16px 6px 
 /* S17 공유 DB 연결 안내(claude.ai 안에서만): 진한 2px 금색 테두리 큰 상자 → 결과 · 상태 상자(연한 경고 면 + 1px 경고 선, v7 .res.s-warn 모양) */
 .conn.local.local{border:1px solid var(--warn-line);border-radius:var(--r-card,14px);background:var(--warn-bg)}
 .conn.wait.wait{border:1px solid var(--hair,var(--line));border-radius:var(--r-card,14px)}
+/* ===== 2026-12-19 디자인 교정 B ③(Ops 11기 지시 — docs/디자인교정-전수표.md S12 객실 창 · S10 설정 · C8 상자 안 상자 · 6장 v7 부품)
+   모양만 — 칸 · 단추 · 순서 · 문구 · 권한 그대로. 창(패널) 안은 한 겹: 상자 테두리 대신 얇은 구분선 */
+/* S12 객실 창 「예약자 정보」: 창 안 테두리 상자 → 한 겹 묶음(아래 구분선만) */
+#dlg .dlg .gsbox{margin:4px 0 10px;padding:0 0 10px;border:0;border-bottom:1px solid var(--hair,var(--line));border-radius:0}
+#dlg .dlg .gsbox h4{font-size:var(--t-cap,12px);font-weight:600;color:var(--muted);letter-spacing:.02em}
+/* S12 정비 단계 묶음(.stepw): 청록 1.5px 테두리 + 바탕 회색 → 흰 면 + 얇은 선 하나(단계 점 · 지금 단계 표시는 그대로) */
+#dlg .dlg .stepw{border:1px solid var(--hair,var(--line));background:var(--card);box-shadow:var(--shadow-1,none)}
+#dlg .dlg .stepw .stepnote{color:var(--muted)}
+/* S10 설정 「직원 · 계정 관리」: 카드 안 단추 상자 4개 → 아이폰 설정 목록 한 묶음(얇은 구분선 · 오른쪽 ›). 긴 설명이 칸 밖으로 넘치던 것(직원 목록 · 직함, PC 1440) 함께 고침 */
+.acctg{gap:0;border:1px solid var(--hair,var(--line));border-radius:var(--r-card,14px);overflow:hidden;background:var(--card)}
+.acctg .btn.btn{position:relative;width:100%;min-width:0;border:0;border-radius:0;background:none;box-shadow:none;padding:10px 34px 10px 14px;white-space:normal}
+.acctg .btn.btn small,.acctg .btn.btn b{overflow-wrap:anywhere;max-width:100%}
+.acctg .btn.btn small{color:var(--muted);opacity:1}
+.acctg .btn.btn::after{content:"›";position:absolute;right:14px;top:50%;transform:translateY(-50%);font-size:20px;line-height:1;color:var(--muted)}
+.acctg .btn.btn+.btn::before{content:"";position:absolute;left:14px;right:0;top:0;border-top:1px solid var(--hair,var(--line))}
+.acctg .btn.btn:hover{background:var(--fill)}
+.acctg .btn.main.main{background:var(--hot-bg);color:var(--ink)}.acctg .btn.main.main b{color:var(--hot)}
+.acctc.has.has{border:1px solid var(--hot-line)}
+/* S10 「프론트 야간 파트」 안 회색 안내 상자 → 앞 점 + 흐린 글(상자 없음) */
+.bothn.bothn{position:relative;margin-top:8px;padding:0 0 0 16px;border:0;background:none}
+.bothn.bothn::before{content:"";position:absolute;left:2px;top:.55em;width:6px;height:6px;border-radius:50%;background:var(--muted)}
+#dlg .dlg .gsbox h4{border-top:0;padding-top:0}

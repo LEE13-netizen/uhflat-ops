@@ -436,6 +436,7 @@ body.cc-full main{padding-top:10px}
 .chatpane.embed .chmsg,.chatpane.embed .chmsg.me{max-width:calc(100% - 20px)}
 @media(max-width:600px){.chatpane.embed .chmsg,.chatpane.embed .chmsg.me{max-width:calc(100% - 16px)}}
 /* 2026-12-20 「금일 입실」 탭(js/app.js OPS.CCTabs.arr → arrCard cc): 칸 안 카드 테두리 없이 · 줄 먼저 */
+.ccarr{background:var(--card)}
 .ccarr .arrcard{margin:0;border:0;border-radius:0;box-shadow:none;background:none;padding:10px 12px}
 .ccarr .arrh{position:sticky;top:0;z-index:1;background:var(--card);padding:4px 0 8px}
 .ccarr .arrmore{margin-top:10px}

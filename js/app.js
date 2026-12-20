@@ -6558,8 +6558,8 @@
         ? `<div class="arryd"><h4>어제 입실 · 자정 넘어 도착 ${Y.length}실 <span class="sub">06:00까지 [입실] · [노쇼]</span></h4><div class="arrlist" role="list">${Y.map(o => arrRow(o, K, G, W)).join("")}</div></div>`
         : `<div class="arrun" role="alert"><b>어제 입실 처리 안 된 방 ${Y.length}실 — 확인 필요</b> → 객실 창 · 예약표에서 확인하세요<p class="sub">${Y.map(o => `<button type="button" class="lnk" data-room="${esc(o.id)}">${esc(rLabel(o.r))}</button>`).join(" · ")}</p></div>`) : ""}`, list: `<div class="arrlist" role="list">${todo.length ? todo.map(o => arrRow(o, K, G, W)).join("") : `<p class="sub">남은 입실이 없습니다.</p>`}</div>`, done: `${done.length ? `<details class="arrdone"><summary>처리함 ${done.length}</summary><div class="arrlist" role="list">${done.map(o => arrRow(o, K, G, W)).join("")}</div></details>` : ""}`, wo: `${W && W.wonlyT && W.wonlyT.length ? `<details class="arrwonly"><summary>윙스에만 있는 다른 날 예약 ${W.wonlyT.length}건 — ${esc(ARR_FIX.wonly)}</summary><p class="sub" data-noi18n>${esc(W.wonlyT.join(", "))}</p></details>` : ""}`, miss: `<div class="arrmiss"><button type="button" class="btn sm" data-arrmiss="1">목록에 없는 손님</button></div>` };
     // 2026-12-20 커맨드 센터 「금일 입실」(cc): 같은 조각을 줄 먼저 — 남은 입실 줄 → 처리함 → (알림) → [더 보기] 안에 윙스 파일 · 반영 시각 · 안내 · 어제 입실 · 다른 날 예약. 지운 것 없음
-    if (cc) return `<section class="card arrcard arrcc" aria-labelledby="arrH">
-      ${head.replace("오늘 입실 <b>", "금일 입실 <b>")}
+    if (cc) return `<section class="card arrcard arrcc" aria-labelledby="arrHc">
+      ${head.replace("오늘 입실 <b>", "금일 입실 <b>").replace('id="arrH"', 'id="arrHc"').replace('id="arrWf"', 'id="arrWfc"')}
       ${pc.due}${pc.un}${pc.err}
       ${pc.list}
       ${pc.done}
@@ -6640,7 +6640,7 @@
       render();
     } catch (e) { flash("윙스 파일을 읽지 못했습니다: " + ((e && e.message) || e)); }
   }
-  document.addEventListener("change", e => { const t = e.target; if (t && t.id === "arrWf" && t.files && t.files[0]) { const f = t.files[0]; t.value = ""; arrWingsLoad(f); } });
+  document.addEventListener("change", e => { const t = e.target; if (t && (t.id === "arrWf" || t.id === "arrWfc") && t.files && t.files[0]) { const f = t.files[0]; t.value = ""; arrWingsLoad(f); } });
   // [목록에 없는 손님](Ops 10기 2026-12-18, 결정 239): OPS에 직접 넣지 않는다 — 예약표에 먼저. 하루에 몇 번 빠졌는지 세려고 건수만 감사 기록
   document.addEventListener("click", e => {
     const b = e.target.closest && e.target.closest("button[data-arrmiss]"); if (!b) return; e.preventDefault();

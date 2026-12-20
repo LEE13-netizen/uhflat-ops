@@ -6396,8 +6396,17 @@
   const stayWhen = () => st.stayIdx ? `예약표 ${esc(hm(st.stayIdx.at))} 기준` : "직접 추가 예약만";
   // 예약자 정보를 볼 수 없는 계정(키핑 · 시설 · 공용 PIN 등) = 같은 칸에 룸타입 · 투숙 날짜만
   function stayOnlyBox(id) {
-    return `<div class="gsbox" id="gStay"><h4>예약자 정보</h4><p class="sub gsub">${stayWhen()}</p>${stayRows(id, st.rdate, staySpan(id, st.rdate))}</div>`;
+    return `<div class="gsbox" id="gStay"><h4>예약자 정보</h4><p class="sub gsub">${stayWhen()}</p>${noteLine(id)}${stayRows(id, st.rdate, staySpan(id, st.rdate))}</div>`;
   }
+  // [web] 2026-12-20 객실 특이사항(DB 규칙 0091, 결정 380 = 나 · 381 = 가): 키핑 · 시설(그리고 손님 정보를 못 보는 계정)은 글만 본다.
+  //   서버 guest_note_board(그날 1번 불러 메모리 1분). 함수가 없거나 실패하면 이 줄만 숨는다. 업무 · 인수인계 · 채팅에는 옮기지 않는다(0028 조건 3)
+  function noteLine(id) {
+    const G = OPS.Guest, x = G && G.note && G.note(st.rdate), n = x && x.map && x.map[id];
+    if (!n || !(n.in || n.out)) return "";
+    const L = [n.out && n.in && n.out !== n.in ? ["퇴실 손님", n.out] : null, n.in ? [n.out && n.out !== n.in ? "입실 · 투숙 손님" : "", n.in] : null, !n.in && n.out ? ["", n.out] : null].filter(Boolean);
+    return `<div class="gl gnotel"><span class="gk">객실 특이사항</span><span class="gv">${L.map(([k, t]) => `<span class="gnote" data-noi18n>${k ? `<b>${esc(k)}</b> ` : ""}${esc(t)}</span>`).join("")}</span></div>`;
+  }
+  const noteOk = r => !!(r && Object.prototype.hasOwnProperty.call(r, "note") && OPS.Guest && !OPS.Guest.noteOff());
 
   // [web] 2026-12-08 0028 예약자 정보(객실 창, 프론트 · 관리 · OWNER 개인 계정만). 값은 서버 함수로 받아 이 화면 메모리에만 잠깐 둔다
   //   이름 · 번호는 번역하지 않는다(data-noi18n). 연락처를 누르면 전화, [문자]는 재실 안내 문구가 채워진 문자 앱
@@ -6649,6 +6658,7 @@
         <label>예약번호<input id="gRes" maxlength="40" autocomplete="off" value="${esc((r && r.resNo) || "")}" data-noi18n></label>
         <label>연락처(주)<input id="gP1" inputmode="tel" maxlength="20" autocomplete="off" value="${esc(ph[0] || "")}" data-noi18n></label>
         <label>연락처(보조)<input id="gP2" inputmode="tel" maxlength="20" autocomplete="off" value="${esc(ph[1] || "")}" data-noi18n></label>
+        ${noteOk(r) ? `<label>객실 특이사항 <span class="sub" style="display:inline">(키핑 · 시설도 봄 · 손님 이름 · 연락처는 적지 마세요)</span><textarea id="gNote" maxlength="200" rows="2" autocomplete="off" data-noi18n data-was="${esc(r.note || "")}" placeholder="예: 유아 동반 · 늦은 도착 23시 · 침구 추가">${esc(r.note || "")}</textarea></label>` : ""}
         <p class="sub">${esc(dLabel(sp.start))} 입실 → ${esc(dLabel(sp.co))} 퇴실 예약에 저장합니다. 업무 · 인수인계 · 비고에는 옮겨 적지 않습니다.</p>
         <div class="acts"><button class="btn main" type="submit">저장</button><button type="button" class="btn" data-gcancel="1">취소</button></div></form></div>`;
     }
@@ -6658,7 +6668,7 @@
     const dupLine = guestDup(id) ? `<p class="rhwarn" role="alert">이 방에 이 날짜 예약자 줄이 여러 건 있어 어느 손님인지 알 수 없습니다 — 예약표에서 확인해 주세요.</p>` : "";   // [web] 2026-12-14 Ops 6기 대표 지적(예약자 이름이 다른 방)
     const mvLine = r.movedFrom ? `<p class="rhwarn" role="status">예약표와 다름 — OPS에서 ${esc(r.movedFrom.split("-").pop())}호에서 옮긴 손님입니다. 예약표도 이 방으로 고쳐 주세요(고치면 이 줄이 사라집니다).</p>` : "";   // [web] 2026-12-11 결정 158 = 가
     return `<div class="gsbox" id="gBox">${head}${gStaleLine()}${dupLine}${mvLine}
-      ${dupLine ? `<div class="gl gdup"><span class="gk">예약자</span><b>${GUEST_DUP}</b></div>` : `<div class="gl"><span class="gk">예약자</span><b data-noi18n>${esc(r.name || "—")}</b></div>
+      ${dupLine ? `<div class="gl gdup"><span class="gk">예약자</span><b>${GUEST_DUP}</b></div>` : `<div class="gl"><span class="gk">예약자</span><b data-noi18n>${esc(r.name || "—")}</b>${noteOk(r) && r.note ? ` <span class="gnote" data-noi18n title="객실 특이사항(키핑 · 시설도 봄)">${esc(r.note)}</span>` : ""}</div>
       <div class="gl"><span class="gk">예약번호</span><span data-noi18n>${esc(r.resNo || "—")}</span></div>
       <div class="gl"><span class="gk">연락처</span><span class="gv">${ph.length ? ph.map(z => gPhone(z[0], z[1])).join("") : `<span class="w" style="display:inline">${r.checkedOut ? "퇴실 처리 뒤 기한이 지나 지웠거나 " : ""}없음</span>`}</span></div>${r.msgId ? `
       <div class="gl gmsg"><span class="gk">메신저</span><span class="gv" data-noi18n>${esc(r.msgKind || "")} · ${esc(r.msgId)}</span></div>` : ""}`}
@@ -8012,7 +8022,7 @@
   let soonId = 0;
   function soon() { if (soonId) return; const f = () => { soonId = 0; render(); }; soonId = (window.requestAnimationFrame || (fn => setTimeout(fn, 16)))(f); }
   // [web] 2026-12-08 0028 예약자 정보가 서버에서 오면: 열린 객실 창(고치는 중이 아니면)과 재실 안내 카드를 다시 그린다
-  if (OPS.Guest) OPS.Guest.onChange = () => { const d = $("dlg"); if (d && d.open && st.openRoomId && !st.gEdit && $("gBox")) openRoom(st.openRoomId, true); soon(); };
+  if (OPS.Guest) OPS.Guest.onChange = () => { const d = $("dlg"); if (d && d.open && st.openRoomId && !st.gEdit && ($("gBox") || $("gStay"))) openRoom(st.openRoomId, true); soon(); };
   function switchRole(r) { if (!canRole(r)) { flash(OPS.deptName(OPS.Auth.dept) + " 로그인은 다른 부서로 바꿀 수 없습니다. 잠금 후 해당 부서 계정으로 들어오십시오."); return; } st.role = r;   /* [web] */ fitTab(); mem.set("role", st.role); history.replaceState(history.state, "", "#" + st.role.toLowerCase()); st.formTo = null; render(); toTop(); }
 
   // ---------- 야간 검수(NIGHT AUDIT) 연결 ----------
@@ -10321,9 +10331,16 @@
         if (bad) { flash("연락처는 숫자 8~16자리로 적어 주십시오(+ 가능)."); return; }
         if (btn) btn.disabled = true;
         try {
-          await OPS.Guest.put({ room: F.dataset.id, ci: F.dataset.ci, out: F.dataset.out, name: $("gName").value.trim(), resNo: $("gRes").value.trim(),
+          const row = await OPS.Guest.put({ room: F.dataset.id, ci: F.dataset.ci, out: F.dataset.out, name: $("gName").value.trim(), resNo: $("gRes").value.trim(),
             phones: phones.map(v => ({ n: OPS.Guest.norm(v), s: "manual" })) }, F.dataset.ver ? +F.dataset.ver : null);
-          st.gEdit = null; flash("예약자 정보를 저장했습니다."); openRoom(st.openRoomId, true);
+          // [web] 2026-12-20 객실 특이사항(0091): 바뀌었을 때만 따로 저장(서버 guest_note_set — 판 = 방금 저장한 줄의 판)
+          const gn = $("gNote"), nv = gn ? gn.value.replace(/\s+/g, " ").trim() : null;
+          let msg = "예약자 정보를 저장했습니다.";
+          if (gn && nv !== (gn.dataset.was || "")) {
+            try { await OPS.Guest.setNote(F.dataset.id, F.dataset.ci, nv, row && row.version != null ? +row.version : null); msg = nv ? "예약자 정보 · 객실 특이사항을 저장했습니다." : "예약자 정보를 저장하고 객실 특이사항을 지웠습니다."; }
+            catch (err2) { msg = "예약자 정보는 저장했지만 객실 특이사항은 저장하지 못했습니다: " + (err2.message || "다시 눌러 주십시오."); }
+          }
+          st.gEdit = null; flash(msg); openRoom(st.openRoomId, true);
         } catch (err) { if (btn) btn.disabled = false; flash(err.message || "저장하지 못했습니다. 다시 눌러 주십시오."); }
         return;
       }

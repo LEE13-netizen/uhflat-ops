@@ -2620,3 +2620,7 @@ body:has(.viewsw) .hstrip .hs-go{display:none}
 #dlg details.rfold>summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center;gap:6px}
 #dlg details.rfold .mine-h{display:none}
 .ctrule{margin-top:8px}
+/* 2026-12-20 객실 특이사항(0091, 결정 380 · 381): 예약자 이름 옆 작은 글 · 키핑 · 시설 객실 창 한 줄 */
+.gsbox .gnote{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;background:var(--soft);font-size:13px;font-weight:400;line-height:1.5;color:var(--ink);overflow-wrap:anywhere;max-width:100%}
+.gsbox .gnotel .gnote{margin:0 6px 2px 0}
+.gsbox #gNote{width:100%;box-sizing:border-box;font:inherit;min-height:44px}

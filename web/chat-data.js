@@ -208,6 +208,21 @@
       const date = OPS.ymd(Date.now()), cur = await OPS.Store.get("roomSvc", OPS.Svc.sid(date, pz.rid)).catch(() => null), r = cur && cur.reply;
       return { mine: !!(r && r.cm === msgId), other: !!(r && r.cm !== msgId), none: !r, done: !!(cur && cur.done), reply: r || null };
     },
+    // 여러 글의 청소 상태를 한 번에(단톡 재생 F2, 2026-12-20): 글마다 roomSvc 1건씩 읽던 것을 오늘 그 방들 문서 한 번 읽기로.
+    //   list = [{ key, msgId, pz }] → Map(key → cleanState와 같은 모양). 같은 방이 여러 글에 나와도 문서는 한 번만 읽음.
+    //   저장소에 getMany가 없으면(로컬 저장 · 시험) 지금처럼 하나씩.
+    async cleanStates(list) {
+      const out = new Map(); if (!list || !list.length || !OPS.Store || !OPS.Svc) return out;
+      const date = OPS.ymd(Date.now()), sidOf = x => OPS.Svc.sid(date, x.pz.rid);
+      const L = list.filter(x => x && x.pz && x.pz.rid), docs = new Map();
+      const sids = [...new Set(L.map(sidOf))];
+      const B = OPS.Store.backend;
+      if (B && typeof B.getMany === "function" && sids.length) (await B.getMany("roomSvc", sids)).forEach(d => docs.set(d.id, d));
+      else for (const id of sids) { const c = await OPS.Store.get("roomSvc", id).catch(() => null); if (c) docs.set(id, c); }
+      L.forEach(x => { const cur = docs.get(sidOf(x)) || null, r = cur && cur.reply;
+        out.set(x.key, { mine: !!(r && r.cm === x.msgId), other: !!(r && r.cm !== x.msgId), none: !r, done: !!(cur && cur.done), reply: r || null }); });
+      return out;
+    },
     // 되돌리기 = 기존 0039 경로(audit_mine → audit_undo, 누른 사람 권한으로 서버가 다시 판정)
     async undoClean(pz, ask) {
       const date = OPS.ymd(Date.now()), sid = OPS.Svc.sid(date, pz.rid);

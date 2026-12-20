@@ -31,7 +31,7 @@
   const S = {
     on: false, ready: false, off: false, msgs: new Map(), order: [], minId: null, maxId: 0, more: true,
     lastRead: 0, readSent: 0, unread: 0, chip: null, open: false, pending: new Map(), people: [], mentions: new Set(),
-    ch: null, focus: null, msg: "", busyOld: false, sel: null, ref: new Map(), aiDone: new Set(), need: new Map(), needOnly: false,
+    ch: null, focus: null, msg: "", busyOld: false, sel: null, ref: new Map(), aiDone: new Set(), refSeen: new Map(), dirty: new Set(), dirtyT: null, readT: null, refBusy: false, refAgain: false, need: new Map(), needOnly: false,
     pins: new Map(), pinMsg: new Map(), pinOff: false,
     att: [], purl: new Map(), phFail: new Map(),   // 사진: 보낼 사진(줄인 것) · 글 사진 주소(잠깐 쓰는 서명 주소) · 글은 갔는데 사진을 못 올린 글 번호 → 사진
     autoOpen: new Set(),   // 펼친 자동 글 묶음(묶음 첫 글 번호)
@@ -112,7 +112,7 @@
     if (S.ch) return;
     S.ch = OPS.SB.channel("chat:msgs")
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_msgs" }, p => { put([p.new]); arrived(p.new); })
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "chat_msgs" }, p => { put([p.new]); aiMake(p.new); if (p.new && (p.new.ref_id || multiOf(p.new))) refreshRefs(); if (p.new && S.pins.has(p.new.id)) pinsChanged(); if (S.open) paint(); })
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "chat_msgs" }, p => { put([p.new]); aiMake(p.new); if (p.new && (p.new.ref_id || multiOf(p.new) || cleanOf(p.new))) soon(p.new.id); if (p.new && S.pins.has(p.new.id)) pinsChanged(); if (S.open) paint(); })
       .on("postgres_changes", { event: "*", schema: "public", table: "chat_pins" }, () => loadPins())
       .subscribe(s => { if (s === "SUBSCRIBED") { catchUp(); loadPins(); } });
   }
@@ -126,12 +126,12 @@
       if (!r) return;
       const ok = r.made.filter(x => x && (x.id || x.clean)).length;
       S.msg = r.err ? r.err : ok ? "✓ AI 해석으로 " + (ok > 1 ? ok + "건 " : "") + "기록을 만들었습니다 — 결과 줄에서 확인 · 틀리면 [취소]" : S.msg;
-      const row = await D.one(m.id).catch(() => null); if (row) put([row]); refreshRefs(); refreshNeed(); if (S.open) paint();
+      const row = await D.one(m.id).catch(() => null); if (row) put([row]); soon(m.id); refreshNeed(); if (S.open) paint();
     }).catch(() => {});
   }
   function aiCatch() { S.order.slice(-50).forEach(id => aiMake(S.msgs.get(id))); }
   function arrived(m) {
-    if (cleanOf(m)) refreshClean().then(() => { if (S.open) paint(); });   // 다른 사람이 쓴 청소 요청도 바로 상태(넣음 · 아직)
+    if (cleanOf(m)) soon(m.id);   // 다른 사람이 쓴 청소 요청도 바로 상태(넣음 · 아직) — 모아서 한 번(soon)
     if (S.open) { const atEnd = nearEnd(); paint(atEnd); if (atEnd) markRead(); }
   }
 
@@ -140,8 +140,11 @@
     S.lastRead = S.maxId; countUnread();
     if (!personal()) { try { localStorage.setItem("ops.chat.read." + me(), String(S.lastRead)); } catch (e) {} return; }
     if (S.readSent >= S.lastRead) return;
-    S.readSent = S.lastRead;
-    try { await OPS.SB.rpc("chat_read", { p_last: S.lastRead }); } catch (e) {}
+    // 서버 읽음 표시: 처음 1번은 바로, 그 뒤 5초 안에 더 읽은 것은 모아 한 번(단톡 재생 F2: 글이 몰릴 때 화면마다 글 하나에 1번씩 부르던 것). 화면 숫자는 바로 바뀜
+    if (S.readT) return;
+    const go = async () => { if (S.readSent >= S.lastRead) return; S.readSent = S.lastRead; try { await OPS.SB.rpc("chat_read", { p_last: S.lastRead }); } catch (e) {} };
+    S.readT = setTimeout(() => { S.readT = null; go(); }, 5000);
+    await go();
   }
 
   // ---- 보내기 --------------------------------------------------------------
@@ -366,14 +369,40 @@
     if (btn) btn.disabled = false;
     await refreshClean(); paint();
   }
-  async function refreshClean() {
-    const D = CD(); if (!D) return;
-    const L = S.order.slice(-200).map(i => S.msgs.get(i)).map(m => [m, cleanOf(m)]).filter(([m, p]) => p && !p.old && p.rid);
-    for (const [m, p] of L) { const c = await D.cleanState(m.id, p).catch(() => null); if (c) S.cst.set(m.id, c); }
-    for (const m of S.order.slice(-200).map(i => S.msgs.get(i))) {   // 여러 건 글의 청소 건(350) — 오늘 것만
-      const mp = multiOf(m); if (!mp || dayKey(m.at) !== todayKey()) continue;
-      for (let i = 0; i < mp.list.length; i++) { const q = mp.list[i]; if (q.kind !== "clean" || !q.rid || q.need) continue; const c = await D.cleanState(m.id, q).catch(() => null); if (c) S.cst.set(m.id + ":" + i, c); }
+  // 청소 상태: 글마다 roomSvc 1건씩 읽던 것을 한 번 읽기로(chat-data cleanStates, 단톡 재생 F2 2026-12-20). only = 이 글들만(실시간으로 바뀐 글)
+  function cleanJobs(ms) {
+    const J = [];
+    for (const m of ms) {
+      if (!m) continue;
+      const p = cleanOf(m); if (p && !p.old && p.rid) J.push({ key: m.id, msgId: m.id, pz: p });
+      const mp = multiOf(m); if (!mp || dayKey(m.at) !== todayKey()) continue;   // 여러 건 글의 청소 건(350) — 오늘 것만
+      mp.list.forEach((q, i) => { if (q.kind === "clean" && q.rid && !q.need) J.push({ key: m.id + ":" + i, msgId: m.id, pz: q }); });
     }
+    return J;
+  }
+  async function refreshClean(only) {
+    const D = CD(); if (!D) return;
+    const ms = only ? only.map(i => S.msgs.get(i)) : S.order.slice(-200).map(i => S.msgs.get(i));
+    const J = cleanJobs(ms); if (!J.length) return;
+    try { (await D.cleanStates(J)).forEach((c, k) => S.cst.set(k, c)); } catch (e) {}
+  }
+  // 실시간으로 바뀐 글(연결 · AI 결과 · 새 청소 요청)은 1.5초 모아 그 글들만 다시 읽는다(단톡 재생 F2) — 전체 다시 읽기는 30초마다 · 화면을 열 때 · 내가 누른 뒤 그대로
+  function soon(id) {
+    S.dirty.add(id);
+    if (S.dirtyT) return;
+    S.dirtyT = setTimeout(async () => {
+      S.dirtyT = null; const ids = [...S.dirty]; S.dirty.clear();
+      const D = CD(); if (!D) return;
+      // 기록 상태는 연결이 새로 생기거나 바뀐 글만(AI 결과 · 번역처럼 연결은 그대로인 UPDATE는 안 읽음 — 기록 쪽 변화는 30초 전체 읽기가 맡음)
+      const refs = ids.filter(i => { const m = S.msgs.get(i); if (!m) return false;
+        if (m.ref_id) { const k = m.ref_col + ":" + m.ref_id; if (S.refSeen.get(i) === k && S.ref.has(i)) return false; S.refSeen.set(i, k); return true; }
+        const mp = multiOf(m); return !!mp && mp.list.some((q, j) => !S.ref.has(i + ":" + j)); });
+      await Promise.all([
+        refreshClean(ids),
+        refs.length ? D.refStatus(refs).then(L => (L || []).forEach(r => S.ref.set(r.idx != null ? r.id + ":" + r.idx : r.id, r))).catch(() => {}) : null
+      ]);
+      if (S.open) paint(); if (refs.length) pinsChanged();
+    }, 1500);
   }
   // ---- 한 글 여러 건(결정 350 = 가, DB 규칙 0088) -------------------------------------------------
   //   서버 해석이 multi면 그것, 0088 전(서버가 비움)이면 이 기기에서 같은 규칙으로 다시 읽음. 건 상태 = chat_ref_status의 idx 줄(S.ref "글:건")
@@ -540,6 +569,11 @@
   }
   async function refreshRefs() {
     const D = CD(); if (!D) return;
+    if (S.refBusy) { S.refAgain = true; return; }   // 이미 읽는 중이면 끝난 뒤 한 번만 더(겹쳐 부르지 않음)
+    S.refBusy = true;
+    try { await refreshRefs1(D); } finally { S.refBusy = false; if (S.refAgain) { S.refAgain = false; refreshRefs(); } }
+  }
+  async function refreshRefs1(D) {
     refreshClean().then(() => { if (S.open) paint(); });
     const ids = S.order.slice(-300).filter(id => { const m = S.msgs.get(id); return m && (m.ref_id || multiOf(m)); });
     S.pins.forEach((p, id) => { const m = pinMsgOf(id); if (m && m.ref_id && !ids.includes(id)) ids.push(id); });

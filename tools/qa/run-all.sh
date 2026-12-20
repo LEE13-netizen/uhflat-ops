@@ -84,6 +84,7 @@ node "$QA/webpush-test.js" "$ROOT" || FAIL=1   # 2026-12-18 웹 푸시 암호화
 say "3-3a. 업무 채팅 AI 보조(chat-ai) 순수 부분: 지어낸 호수 · 품목 버림 · 프롬프트 경계(가짜 응답)"
 node "$QA/chat-ai-test.js" "$ROOT" || FAIL=1
 node "$QA/kakao-replay-test.js" "$ROOT" || FAIL=1   # 2026-12-19 단톡 재생(364) 파서 · 가림(가짜 글)
+node "$QA/chat-reads-test.js" "$ROOT" || FAIL=1   # 2026-12-20 채팅 청소 상태 한 번 읽기(단톡 재생 F2)
 node "$QA/chat-aimake-test.js" "$ROOT" || FAIL=1   # 2026-12-20 AI 결과 → 보낸 사람 화면이 기록 만들기(단톡 재생 F3)
 say "3-3. 업무 검색 1차: 낱말 사전 · 찾기 계산(AI 없음)"
 node "$QA/search-test.js" "$ROOT" > "$W/search-test.log" 2>&1 || FAIL=1

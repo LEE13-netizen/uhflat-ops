@@ -206,6 +206,16 @@
       async remove(c, id) { const { error } = await sb.from(T).delete().eq("col", c).eq("id", id); if (error) throw fail(error, "삭제"); local(c, id, null); },
       async get(c, id) { const { data, error } = await sb.from(T).select("id,data").eq("col", c).eq("id", id).maybeSingle(); if (error) throw fail(error, "불러오기"); return data ? row(data) : null; },
       async all(c) { return fetchAll(c); },
+      // [web] 2026-12-20 여러 문서를 한 번에(단톡 재생 F2 — 채팅 청소 상태가 글마다 1건씩 읽던 것). 없는 문서는 빠짐. 100개씩 나눠 읽음
+      async getMany(c, ids) {
+        const out = []; const L = [...new Set(ids || [])];
+        for (let i = 0; i < L.length; i += 100) {
+          const { data, error } = await sb.from(T).select("id,data").eq("col", c).in("id", L.slice(i, i + 100));
+          if (error) throw fail(error, "불러오기");
+          (data || []).forEach(r => out.push(row(r)));
+        }
+        return out;
+      },
       // [web] 2026-12-03 ERR-009 하루 마감 기록용: 그날 것만 서버에서 한 번 받는다. 실패는 오류로(구독처럼 "빈 목록"으로 넘어가지 않음)
       async listWhere(c, field, value) {
         if (!/^[a-zA-Z][a-zA-Z0-9]{0,30}$/.test(field) || typeof value !== "string") return (await fetchAll(c)).filter(x => x[field] === value);

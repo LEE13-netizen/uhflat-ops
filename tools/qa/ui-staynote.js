@@ -89,7 +89,7 @@ async function sendAll(p) {
     // 2026-12-09 「재실 청소 요청」 목록을 없앰 → 그 방 창(청소표 호수)에 표시
     await p.evaluate(() => { const g = document.querySelector('[data-svgo="stay"]'); if (g) g.click(); }); await p.waitForTimeout(400);
     await p.evaluate(id => document.querySelector(`#ctCard tr[data-ctrow="${id}"] .ctroom`).click(), A); await p.waitForTimeout(400);
-    const chipT = T(await p.locator('#dlg .stayinfo .notechip').first().textContent().catch(() => ''));
+    const chipT = T(await p.locator('#dlg .racts .notechip').first().textContent().catch(() => ''));
     await p.evaluate(() => { document.getElementById('dlg').close(); const c = document.querySelector('#ctCard [data-ctf][aria-pressed="true"]'); if (c) c.click(); }); await p.waitForTimeout(300);
     rec('①-8 그 방 창(청소표 호수)에도 "안내 보냄 03:00 · 문자" 표시', /^안내 보냄 03:0\d · 문자$/.test(chipT), chipT || '표시 없음');
     const sA = await card(p);

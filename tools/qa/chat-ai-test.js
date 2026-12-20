@@ -6,6 +6,7 @@ const fs = require("fs"), path = require("path");
 const ROOT = process.argv[2] || path.join(__dirname, "../..");
 require(path.join(ROOT, "js/desk.js"));   // 품목 사전 원본(배포 묶음은 여기서 잘라 만든다 — tools/deploy/chat-ai-bundle.js)
 require(path.join(ROOT, "supabase/functions/_shared/chat-ai-core.js"));
+require(path.join(ROOT, "supabase/functions/_shared/chatparse.js"));   // 글에 쓴 동(textBld) — 배포 묶음에도 들어감(tools/deploy/chat-ai-bundle.js)
 const OPS = globalThis.OPS, C = OPS.ChatAiCore;
 let fail = 0, n = 0;
 const ok = (c, m) => { n++; if (!c) { fail++; console.log("FAIL", m); } };
@@ -103,6 +104,15 @@ x = P(ai({ room: "1713", items: [{ id: "water", qty: 1 }] }), "1713 생수", "an
 eq(x.rid, "annex-1713", "근무 동으로 고름");
 x = P(ai({ room: "1713", items: [{ id: "water", qty: 1 }] }), "1713 생수", "");
 eq([x.room, x.rid], ["1713", ""], "동을 모르면 rid 빈 값 + 호수만");
+// 단톡 재생 F5(2026-12-20, 글은 가짜): 글에 쓴 동이 근무 동 · 글의 bld보다 먼저
+x = P(ai({ kind: "defect", room: "1713" }), "본관 1713호 린넨 오염입니다", "");
+eq(x.rid, "main-1713", "F5: 글에 '본관' → main");
+x = P(ai({ kind: "defect", room: "1713" }), "신 1713 타일 파손", "main");
+eq(x.rid, "annex-1713", "F5: '신 1713'이 근무 동(main)보다 먼저");
+x = P(ai({ room: "1713", items: [{ id: "big", qty: 2 }] }), "new 1713 - 2 bath please", "");
+eq(x.rid, "annex-1713", "F5: 'new 1713' → annex");
+x = P(ai({ room: "1713", items: [{ id: "water", qty: 1 }], more: [{ kind: "deliv", room: "1405", items: [{ id: "water", qty: 2 }] }] }), "신관 1713 생수, 1405 생수 2", "");
+eq(x.kind === "multi" && x.list.map(q => q.rid), ["annex-1713", "main-1405"], "F5: 여러 건 — 건마다 동");
 
 // ④ 하루 끝
 const msgs = [{ id: "m1", at: Date.UTC(2026, 11, 18, 1, 5), dept: "FO", text: "1405 세면대 물 안 내려가요", made: false, name: "홍길동" },

@@ -9,6 +9,7 @@
 //   ⑭ 가독성(결정 366 = 가): PC 위쪽 한 줄(미마감 · 진행 · 근무 시작) · 글 = 카드(본문 16px) · 번역 접기 · 배치도 칸 = 상태 글자 · 타 운영사 빗금 없음
 //   ⑪ 채팅 → 청소 요청(결정 326): 미리보기 · 오늘 그 방 재실 요청 · 결과 줄 · [되돌리기] · 수건만 · 오후로 봄 · 키핑은 단추 없음 · 청소표 「채팅」
 //   ⑬ 보관함 「업무 대화」: 맨 앞 칸 · 날짜 고르면 그날 전체 · 거르기 · CSV(글 본문 없이, 개인 계정만) · 줄 누르면 커맨드 센터 · [어제 야간 근무 이어 보기] · 인수인계 [이 근무 대화]
+//   ㉑ 「금일 입실」 탭(결정 382): 프론트만 · 같은 [입실] → 배치도 입실 완료 · [입실 취소] · 휴대폰 넘침 0 · 44px
 //   ⑩ 「중요」 고정(0081, 결정 298): 부서장 고정 → 메인 알림 띠 맨 앞 → 누르면 그 글 · 내리면 · 연결 업무가 끝나면 빠짐 · 일반 직원 · 0081 전엔 단추 없음
 const { open, chromium, go } = require('./ui-common.js');
 const shut = page => page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });   // 근무 시작 자동 창 등
@@ -409,6 +410,41 @@ async function boot(b, auth, opt) {
         R.ph.ok = R.ph.inBot <= R.ph.vh && R.ph.ov <= 0 && R.ph.chatFirst && R.ph.spill === 0 && R.ph.feedVis >= 150; await ctx.close(); }
       rec('⑳ 채팅 칸: PC 입력 줄이 처음 화면에 보임 · 글 목록 1440 ≥ 560 · 1280 ≥ 460px · 「같이」 배치도 칸 안에서 밀기 · 내 글에도 [아이콘] 부서 · 이름 · 카드 넘침 0 / 휴대폰 [대화] = 채팅이 KPI 위 · 처음 화면 글 목록 ≥ 150px · 입력 줄 늘 보임 · 넘침 0 · 오류 0',
         R[1440].ok && R[1280].ok && R.ph.ok && !R[1440].err.length && !R[1280].err.length, JSON.stringify(R)); }
+    { // ㉑ 2026-12-20 결정 382 = 가: 커맨드 센터 「금일 입실」 탭 = 「오늘 입실」 목록(284) 그대로 — 같은 [입실](0054 ci) · [노쇼] · 판에 바로 반영 · 키핑은 탭 없음
+      const D = '2026-12-02';
+      { const { ctx, page, log } = await boot(b, { dept: 'FO', name: '시험프론트' });
+        await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
+        const t0 = await page.evaluate(() => [...document.querySelectorAll('#chatTabs [data-chtab]')].map(b => b.dataset.chtab + ':' + ((b.querySelector('.num') || {}).textContent || '0')));
+        await page.click('#chatTabs [data-chtab="arr"]'); await page.waitForTimeout(400);
+        const a = await page.evaluate(() => { const P = document.getElementById('chatTabP'), c = P && P.querySelector('.arrcc');
+          return { x: document.getElementById('chatPane').classList.contains('tab-x'), h: c ? c.querySelector('#arrHc').textContent.replace(/\s+/g, ' ') : '', rows: c ? c.querySelectorAll(':scope > .arrlist > .arr-r').length : -1, id: (c ? [...c.querySelectorAll(':scope > .arrlist [data-cido="1"]')].map(b => b.dataset.id).find(id => document.querySelector(`.fpw.cc .fpc[data-room="${id}"]`)) : '') || '', ids: document.querySelectorAll('#arrH').length + '/' + document.querySelectorAll('#arrHc').length, more: !!(c && c.querySelector('details.arrmore [data-arrmiss]')), wf: !!(c && c.querySelector('#arrWfc')) }; });
+        const n0 = +((t0.find(x => x.startsWith('arr:')) || 'arr:0').split(':')[1]);
+        rec('㉑ 프론트: 채팅 탭 두 번째 = 「금일 입실 n」 · 누르면 오늘 입실 줄(남은 n줄 · [입실]) · 윙스 파일 · [목록에 없는 손님] 그대로(더 보기 안) · 겹치는 id 없음', t0[0].startsWith('chat') && t0[1] && t0[1].startsWith('arr:') && n0 > 0 && a.x && /금일 입실/.test(a.h) && a.rows === n0 && !!a.id && a.more && a.wf && a.ids === '0/1', JSON.stringify({ t0, a }));
+        await page.click(`#chatTabP .arrcc [data-cido="1"][data-id="${a.id}"]`); await page.waitForTimeout(900);
+        const r = await page.evaluate(([D, id]) => { const doc = (JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}'))[D + '__' + id] || {}, P = document.getElementById('chatTabP'), c = P && P.querySelector('.arrcc'), cell = document.querySelector(`.fpw.cc .fpc[data-room="${id}"]`);
+          return { ci: !!(doc.ci && doc.ci.at), still: (document.querySelector('#chatTabs [aria-selected="true"]') || { dataset: {} }).dataset.chtab, n: +(((document.querySelector('#chatTabs [data-chtab="arr"] .num') || {}).textContent) || 0), done: c ? [...c.querySelectorAll('.arrdone [data-cido="0"]')].map(b => b.dataset.id) : [], cell: cell ? cell.textContent.replace(/\s+/g, ' ') : '(칸 없음)' }; }, [D, a.id]);
+        rec('㉑ [입실] 1번 → roomSvc ci 기록(기존 경로) · 탭 그대로 · 남은 수 1 줄어듦 · 줄이 「처리함」 · 배치도 그 방 = 입실 완료', r.ci && r.still === 'arr' && r.n === n0 - 1 && r.done.includes(a.id) && /입실 완료/.test(r.cell), JSON.stringify(r));
+        if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '/center-arr.png' });
+        await page.click('#chatTabP .arrcc details.arrdone summary'); await page.waitForTimeout(150);
+        await page.click(`#chatTabP .arrcc .arrdone [data-cido="0"][data-id="${a.id}"]`); await page.waitForTimeout(900);
+        const u = await page.evaluate(([D, id]) => ({ ci: !!(((JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}'))[D + '__' + id] || {}).ci), n: +(((document.querySelector('#chatTabs [data-chtab="arr"] .num') || {}).textContent) || 0) }), [D, a.id]);
+        rec('㉑ [입실 취소]로 되돌림 → 남은 수 원래대로', !u.ci && u.n === n0, JSON.stringify(u));
+        rec('㉑ 오류 없음', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
+        await ctx.close(); }
+      { const { ctx, page } = await boot(b, { dept: 'HK', name: '시험메이드' });
+        await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
+        const t = await page.evaluate(() => [...document.querySelectorAll('#chatTabs [data-chtab]')].map(b => b.dataset.chtab));
+        rec('㉑ 키핑: 「금일 입실」 탭 없음(프론트 · 관리 · OWNER만)', !t.includes('arr'), JSON.stringify(t)); await ctx.close(); }
+      { const { ctx, page } = await boot(b, { dept: 'FO', name: '시험프론트' }, { mobile: true });
+        await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
+        await page.click('#chatTabs [data-chtab="arr"]'); await page.waitForTimeout(400);
+        const m = await page.evaluate(() => { const c = document.querySelector('#chatTabP .arrcc'), R = c ? [...c.querySelectorAll('.arr-r')] : [];
+          const sp = R.filter(r => { const b = r.getBoundingClientRect(); return [...r.querySelectorAll('*')].some(e => { const x = e.getBoundingClientRect(); return x.width && (x.right > b.right + 1 || x.left < b.left - 1); }); }).length;
+          const small = c ? [...c.querySelectorAll('.arr-act .btn')].filter(b => b.getBoundingClientRect().height < 44).length : -1;
+          return { rows: R.length, ov: document.documentElement.scrollWidth - innerWidth, sp, small }; });
+        if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '/center-arr-phone.png' });
+        rec('㉑ 휴대폰 390: 「금일 입실」 줄 · 넘침 0 · [입실] · [노쇼] 44px 이상', m.rows > 0 && m.ov <= 0 && m.sp === 0 && m.small === 0, JSON.stringify(m)); await ctx.close(); }
+    }
     { const { ctx, page, log } = await boot(b, { dept: 'FO' }, { mobile: true });
       await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
       const m = await page.evaluate(() => ({ modes: [...document.querySelectorAll('[data-ccmode]')].map(b => b.textContent).join('|'), ov: document.documentElement.scrollWidth - innerWidth, small: [...document.querySelectorAll('[data-ccmode], #chatSend')].filter(e => e.getBoundingClientRect().height < 43.5).length }));

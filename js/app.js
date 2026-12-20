@@ -2188,6 +2188,14 @@
   // 2026-12-19 결정 367 = 가: 커맨드 센터 채팅 탭 내용(web/chat.js가 읽음) — 「오늘 업무」 = 처리 대기 줄(taskRow · delivRow 그대로 = 같은 단추 · 같은 저장 · 권한 그대로),
   //   「알림」 = 미마감 띠 항목(같은 가는 곳). 새 저장 경로 없음(Ops 11기 "한곳에서 업무를 전체 처리")
   OPS.CCTabs = {
+    // 2026-12-20 대표 지시("프론트에서 가장 중요한게 입실이라 커맨드센터에 금일 입실 명단 만 따로 뺸 폼"): 채팅 칸 탭 「금일 입실 n」 = 「오늘 입실」 목록(결정 284) 그대로 —
+    //   같은 줄 · 같은 [입실] · [노쇼] · 윙스 대조(data-cido · data-nsdo, 새 저장 없음). 프론트 · 관리 · OWNER(ciCan)만. n = 남은 입실
+    arr() {
+      if (!chatOn() || st.locked || fieldSimple() || !ciCan()) return null;
+      const K = boardSets(); if (!K) return null;
+      const L = arrList(K), n = L.filter(o => !ARR_DONE.has(o.p)).length;
+      return { n, html: `<div class="ccarr">${arrCard(K, true)}</div>` };
+    },
     todo() {
       if (!chatOn() || st.locked) return null;
       const r = st.role, P0 = hubParts(r, true), rb = multiB() ? st.rb : "all";
@@ -6535,7 +6543,7 @@
     </div>`;
   }
   // 들어가는 곳: [입실 예정]으로 거를 때 + 06:00 전 어제 입실 처리가 남았으면 거르지 않아도 판 위에(결정 286 — 오늘 입실이 0이어도 닿게). 06:00 뒤 "확인 필요"는 [입실 예정] 카드 안 + 업무방 05:30 자동 글(B 0079)
-  function arrCard(K) {
+  function arrCard(K, cc) {
     if (!ciCan() || !K) return "";
     const L = arrList(K), G = arrGuests(), W = arrWings(), Y = arrYesterday(), due = arrWingsDue(W);
     const todo = L.filter(o => !ARR_DONE.has(o.p)), done = L.filter(o => ARR_DONE.has(o.p));
@@ -6543,21 +6551,33 @@
     const rv = ok ? `예약표 <b>${arrAge(ok)}</b> 반영` : "예약표 반영 시각 모름";
     const wv = W ? `윙스 <b data-noi18n>${esc(hm(W.at))}</b> 올림(${W.kind === "today" ? "금일입실" : "전체 고객 목록"}) · 다름 <b>${W.diff}</b>${W.unT && W.unT.length ? ` · 배정 안 된 오늘 입실 <b>${W.unT.length}</b>` : ""}` : "윙스 대조 전";
     const gErr = G && G.err ? `<p class="sub">${esc(G.err)} — 성함 · 박수 없이 객실만 보입니다.</p>` : "";
-    return `<section class="card arrcard" aria-labelledby="arrH">
-      <div class="arrh"><h3 id="arrH">오늘 입실 <b>${L.length}</b>실 · 남음 <b>${todo.length}</b></h3>
-        <label class="btn sm arrup">윙스 파일 올리기<input type="file" id="arrWf" accept=".xlsx,.xls" hidden></label></div>
-      <p class="sub arrsync" role="status">${rv} · ${wv}</p>
-      ${due ? `<div class="arrdue" role="status"><b>윙스 대조 시각입니다(${esc(due)})</b> — 윙스에서 금일입실 보고서를 받아 [윙스 파일 올리기]</div>` : ""}
-      <p class="sub arrhint">손님이 오면 [입실], 오지 않으면 [노쇼] → 판에 바로 반영. 결제 · 신분증은 윙스에서. 윙스 파일 = 금일입실 보고서 · 전체 고객 목록 둘 다 됩니다(파일은 이 화면에서만 읽고 저장하지 않음).</p>
-      ${W && W.unT && W.unT.length ? `<div class="arrun" role="alert"><b>배정 안 된 오늘 입실 ${W.unT.length}건</b> — 윙스에는 있고 예약표에 없음 → ${esc(ARR_FIX.wonly)}<p class="sub" data-noi18n>${esc(W.unT.join(", "))}</p></div>` : ""}
-      ${gErr}
-      ${Y.length ? (arrNight()
+    const head = `<div class="arrh"><h3 id="arrH">오늘 입실 <b>${L.length}</b>실 · 남음 <b>${todo.length}</b></h3>
+        <label class="btn sm arrup">윙스 파일 올리기<input type="file" id="arrWf" accept=".xlsx,.xls" hidden></label></div>`;
+    const pc = { sync: `<p class="sub arrsync" role="status">${rv} · ${wv}</p>`, due: `${due ? `<div class="arrdue" role="status"><b>윙스 대조 시각입니다(${esc(due)})</b> — 윙스에서 금일입실 보고서를 받아 [윙스 파일 올리기]</div>` : ""}`, hint: `<p class="sub arrhint">손님이 오면 [입실], 오지 않으면 [노쇼] → 판에 바로 반영. 결제 · 신분증은 윙스에서. 윙스 파일 = 금일입실 보고서 · 전체 고객 목록 둘 다 됩니다(파일은 이 화면에서만 읽고 저장하지 않음).</p>`, un: `${W && W.unT && W.unT.length ? `<div class="arrun" role="alert"><b>배정 안 된 오늘 입실 ${W.unT.length}건</b> — 윙스에는 있고 예약표에 없음 → ${esc(ARR_FIX.wonly)}<p class="sub" data-noi18n>${esc(W.unT.join(", "))}</p></div>` : ""}`, err: `${gErr}`,
+      y: `${Y.length ? (arrNight()
         ? `<div class="arryd"><h4>어제 입실 · 자정 넘어 도착 ${Y.length}실 <span class="sub">06:00까지 [입실] · [노쇼]</span></h4><div class="arrlist" role="list">${Y.map(o => arrRow(o, K, G, W)).join("")}</div></div>`
-        : `<div class="arrun" role="alert"><b>어제 입실 처리 안 된 방 ${Y.length}실 — 확인 필요</b> → 객실 창 · 예약표에서 확인하세요<p class="sub">${Y.map(o => `<button type="button" class="lnk" data-room="${esc(o.id)}">${esc(rLabel(o.r))}</button>`).join(" · ")}</p></div>`) : ""}
-      <div class="arrlist" role="list">${todo.length ? todo.map(o => arrRow(o, K, G, W)).join("") : `<p class="sub">남은 입실이 없습니다.</p>`}</div>
-      ${done.length ? `<details class="arrdone"><summary>처리함 ${done.length}</summary><div class="arrlist" role="list">${done.map(o => arrRow(o, K, G, W)).join("")}</div></details>` : ""}
-      ${W && W.wonlyT && W.wonlyT.length ? `<details class="arrwonly"><summary>윙스에만 있는 다른 날 예약 ${W.wonlyT.length}건 — ${esc(ARR_FIX.wonly)}</summary><p class="sub" data-noi18n>${esc(W.wonlyT.join(", "))}</p></details>` : ""}
-      <div class="arrmiss"><button type="button" class="btn sm" data-arrmiss="1">목록에 없는 손님</button></div>
+        : `<div class="arrun" role="alert"><b>어제 입실 처리 안 된 방 ${Y.length}실 — 확인 필요</b> → 객실 창 · 예약표에서 확인하세요<p class="sub">${Y.map(o => `<button type="button" class="lnk" data-room="${esc(o.id)}">${esc(rLabel(o.r))}</button>`).join(" · ")}</p></div>`) : ""}`, list: `<div class="arrlist" role="list">${todo.length ? todo.map(o => arrRow(o, K, G, W)).join("") : `<p class="sub">남은 입실이 없습니다.</p>`}</div>`, done: `${done.length ? `<details class="arrdone"><summary>처리함 ${done.length}</summary><div class="arrlist" role="list">${done.map(o => arrRow(o, K, G, W)).join("")}</div></details>` : ""}`, wo: `${W && W.wonlyT && W.wonlyT.length ? `<details class="arrwonly"><summary>윙스에만 있는 다른 날 예약 ${W.wonlyT.length}건 — ${esc(ARR_FIX.wonly)}</summary><p class="sub" data-noi18n>${esc(W.wonlyT.join(", "))}</p></details>` : ""}`, miss: `<div class="arrmiss"><button type="button" class="btn sm" data-arrmiss="1">목록에 없는 손님</button></div>` };
+    // 2026-12-20 커맨드 센터 「금일 입실」(cc): 같은 조각을 줄 먼저 — 남은 입실 줄 → 처리함 → (알림) → [더 보기] 안에 윙스 파일 · 반영 시각 · 안내 · 어제 입실 · 다른 날 예약. 지운 것 없음
+    if (cc) return `<section class="card arrcard arrcc" aria-labelledby="arrHc">
+      ${head.replace("오늘 입실 <b>", "금일 입실 <b>").replace('id="arrH"', 'id="arrHc"').replace('id="arrWf"', 'id="arrWfc"')}
+      ${pc.due}${pc.un.replace("배정 안 된 오늘 입실", "배정 안 된 금일 입실")}${pc.err}
+      ${pc.list}
+      ${pc.done}
+      ${pc.y}
+      <details class="arrmore"><summary>윙스 대조 · 안내 · 목록에 없는 손님</summary>${pc.sync.replace("배정 안 된 오늘 입실", "배정 안 된 금일 입실")}${pc.hint}${pc.wo}${pc.miss}</details>
+    </section>`;
+    return `<section class="card arrcard" aria-labelledby="arrH">
+      ${head}
+      ${pc.sync}
+      ${pc.due}
+      ${pc.hint}
+      ${pc.un}
+      ${pc.err}
+      ${pc.y}
+      ${pc.list}
+      ${pc.done}
+      ${pc.wo}
+      ${pc.miss}
     </section>`;
   }
   // 윙스 객실번호가 빈 줄(사람이 윙스에 객실 배정을 옮기기 전) — readWings는 이 줄을 버리므로 따로 읽는다. 예약번호 · 입실일 · 퇴실일만(성함 · 금액 · 전화 안 읽음)
@@ -6620,12 +6640,12 @@
       render();
     } catch (e) { flash("윙스 파일을 읽지 못했습니다: " + ((e && e.message) || e)); }
   }
-  document.addEventListener("change", e => { const t = e.target; if (t && t.id === "arrWf" && t.files && t.files[0]) { const f = t.files[0]; t.value = ""; arrWingsLoad(f); } });
+  document.addEventListener("change", e => { const t = e.target; if (t && (t.id === "arrWf" || t.id === "arrWfc") && t.files && t.files[0]) { const f = t.files[0]; t.value = ""; arrWingsLoad(f); } });
   // [목록에 없는 손님](Ops 10기 2026-12-18, 결정 239): OPS에 직접 넣지 않는다 — 예약표에 먼저. 하루에 몇 번 빠졌는지 세려고 건수만 감사 기록
   document.addEventListener("click", e => {
     const b = e.target.closest && e.target.closest("button[data-arrmiss]"); if (!b) return; e.preventDefault();
     if (OPS.Audit) OPS.Audit.note("arrival_missing", { kind: "arrivals", n: 1 });
-    flash("목록에 없는 손님 — 예약표에 먼저 적으세요 → 10분 안에 OPS 「오늘 입실」에 나옵니다. 그다음 [입실]을 누르세요.");
+    flash(`목록에 없는 손님 — 예약표에 먼저 적으세요 → 10분 안에 OPS 「${b.closest(".arrcc") ? "금일 입실" : "오늘 입실"}」에 나옵니다. 그다음 [입실]을 누르세요.`);   // 커맨드 센터 탭 안에서는 그 화면 이름(원칙 6, Ops 2026-12-20)
   });
   function guestBox(id) {
     if (!OPS.Guest || !OPS.Guest.can()) return stayOnlyBox(id);

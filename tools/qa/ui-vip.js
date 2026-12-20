@@ -22,10 +22,11 @@ const R = []; const rec = (id, ok, note) => { R.push({ id, ok }); console.log(`[
   const tap = async sel => { const l = p.locator(sel).first(); await l.evaluate(e => e.scrollIntoView({ block: 'center' })); await l.click(); await p.waitForTimeout(350); };
   // 1) 프론트: VIP 지정(퇴실일까지)
   await open('fo', '08:30'); await room(turn);
+  await tap('#dlg [data-vipopen]');   // 2026-12-20 객실 창 정리: VIP 지정 칸은 [VIP 지정]을 눌러 펼침
   await p.fill('#dlg .vipnote', 'VIP 회원 · 웰컴 과일'); await p.selectOption('#dlg .vipscope', 'stay'); await tap('#dlg [data-svc="vipset"]');
   const d1 = await doc(turn); const nextDays = await p.evaluate(([id, D]) => { const m = JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}'); return Object.keys(m).filter(k => k.endsWith('__' + id) && k > D + '__' && m[k].vip).map(k => k.slice(0, 10)); }, [turn, D]);
   rec('프론트 VIP 지정(퇴실일까지)', d1 && d1.vip && d1.vip.note === 'VIP 회원 · 웰컴 과일', `${turn} 메모 "${d1 && d1.vip && d1.vip.note}" · 지정된 날 ${[D].concat(nextDays).join(', ')}`);
-  await closeD(); await room(empty); await tap('#dlg [data-svc="vipset"]'); await closeD();
+  await closeD(); await room(empty); await tap('#dlg [data-vipopen]'); await tap('#dlg [data-svc="vipset"]'); await closeD();
   rec('빈 방 입실 VIP 지정', !!((await doc(empty)) || {}).vip, `${empty}(${day[empty].stay})`);
   // 2) 퇴실 완료 → 청소 → 인스펙 완료 (프론트·키핑)
   await room(turn); await tap('#dlg [data-svc="co"]'); await closeD();
@@ -64,7 +65,7 @@ const R = []; const rec = (id, ok, note) => { R.push({ id, ok }); console.log(`[
   const R3 = seed.roomDays['2026-12-03'].rooms, k3 = Object.keys(R3).filter(k => k.startsWith('main') && k !== turn).sort();   // 앞에서 VIP로 지정한 방은 뺀다
   const tmr = k3.find(k => R3[k].stay === '퇴실·입실') || k3.find(k => /입실/.test(R3[k].stay || '')) || k3[0];
   await p.click('#menuBtn:visible, #rail .rmenu:visible'); await p.waitForTimeout(350); await p.locator('[data-tab="board"]').filter({ visible: true }).first().click(); await p.waitForTimeout(400);
-  await room(tmr); await tap('#dlg [data-svc="vipset"]');
+  await room(tmr); await tap('#dlg [data-vipopen]'); await tap('#dlg [data-svc="vipset"]');
   const t1 = await doc(tmr, '2026-12-03'); const vb = p.locator('#dlg [data-svc="vipok"]'); let blocked = true;
   if (await vb.count()) { await tap('#dlg [data-svc="vipok"]'); blocked = !((await doc(tmr, '2026-12-03')) || {}).vipOk; }
   rec('내일 VIP 미리 지정 / 내일 인스펙은 막힘', !!(t1 && t1.vip) && blocked, `${tmr} 12/3 지정 ${!!(t1 && t1.vip)} · 인스펙 ${blocked ? '막힘' : '됨(오류)'}`);

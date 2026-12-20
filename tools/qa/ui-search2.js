@@ -1,7 +1,7 @@
 // 2026-12-08 업무 검색 보강(대표 결정 83): "호수 + 날짜 + 업무 종류"를 적으면 그 조건으로 거른 목록을 바로 연다 — 화면 시험
 //   ① "11월 20일 ○○○호 분실물" → 맨 위에 걸러서 여는 줄 1개(제목 · 위치) → 누르면 보관함 「분실물」의 보관 중 목록이 호수 + 발견일로 걸러짐(누름 2번) · 한 줄 안내 · [날짜 풀기]
 //   ② "11/20 ○○○ 수리" + Enter → 보관함 수리: 호수 + 하루만 보기 + 기간 전체 · 진행 중인 것 n건 안내 · 기간을 고르면 하루만 보기 풀림
-//   ③ "어제 ○○○호 청소" → 청소·재실의 그날 화면 + 호수 검색 · 예약표 기록이 없는 날 → 안내만 하고 그대로
+//   ③ "어제 ○○○호 청소" → 청소표의 그날 화면 + 호수 검색 · 예약표 기록이 없는 날 → 안내만 하고 그대로
 //   ④ 호수만 → 3가지 줄 · 호수 + 다른 낱말("수건") → 걸러서 여는 줄 없음(기존 찾기) · 호수 · 날짜가 없으면 전과 같음
 //   ⑤ 적은 글자 · 호수 · 날짜는 저장소 어디에도 없음 · 찾는 동안 바깥 요청 0 ⑥ 키핑 화면 ⑦ 영문 ⑧ 휴대폰 390px
 //   ⑨ 2026-12-09 "○○○호 기록" · "○○○ 히스토리" → 맨 위에 「객실 이력」 줄 → 누르면 그 방의 이력 창(업무 · 시설 · 청소 · 불출 · 분실물, 손님 칸 없음) · 호수만 적으면 3가지 뒤에 · 두 동에 같은 호수면 동마다 한 줄 · 없는 호수는 줄 없음
@@ -78,11 +78,11 @@ const seed = page => page.evaluate(async () => {
     // ---- ③ 청소
     await openFind(page); await type(page, `어제 ${A}호 청소`);
     L = await list(page);
-    rec('③-1 "어제 ○○○호 청소" → 맨 위 "○○○호 · 12월 1일 · 청소 기록" · 위치 "메뉴 › 청소·재실 · 걸러서 열기"', L.length > 0 && L[0].rec === 'rec-clean' && L[0].t === `${A}호 · 12월 1일 · 청소 기록` && L[0].w === '메뉴 › 청소·재실 · 걸러서 열기', JSON.stringify(L[0]));
+    rec('③-1 "어제 ○○○호 청소" → 맨 위 "○○○호 · 12월 1일 · 청소 기록" · 위치 "메뉴 › 청소표 · 걸러서 열기"', L.length > 0 && L[0].rec === 'rec-clean' && L[0].t === `${A}호 · 12월 1일 · 청소 기록` && L[0].w === '메뉴 › 청소표 · 걸러서 열기', JSON.stringify(L[0]));
     await page.click('#findList [data-findrec="rec-clean"]'); await page.waitForTimeout(600);
     g = await now(page);
     const svc = await page.evaluate(() => ({ date: (document.querySelector('[data-rdate][aria-pressed="true"]') || { dataset: {} }).dataset.rdate, q: (document.getElementById('svq') || {}).value }));
-    rec('③-2 누르면 청소·재실의 그날(12/01) 화면 + 호수 검색 칸 = 호수', !g.dlg && g.sel === 'svc' && svc.date === '2026-12-01' && svc.q === A, JSON.stringify(svc) + ' · ' + g.toast);
+    rec('③-2 누르면 청소표의 그날(12/01) 화면 + 호수 검색 칸 = 호수', !g.dlg && g.sel === 'svc' && svc.date === '2026-12-01' && svc.q === A, JSON.stringify(svc) + ' · ' + g.toast);
     await openFind(page); await type(page, `11월 20일 ${A}호 청소`); await page.click('#findList [data-findrec="rec-clean"]'); await page.waitForTimeout(450);
     g = await now(page);
     rec('③-3 예약표 기록이 없는 날 → "11/20 청소 기록이 OPS에 없습니다(예약표를 올리기 전 날짜)." 안내만 · 창 그대로 · 화면 그대로', g.dlg && g.sel === 'svc' && g.toast === '11/20 청소 기록이 OPS에 없습니다(예약표를 올리기 전 날짜).', g.toast);

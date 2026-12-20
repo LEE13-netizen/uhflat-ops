@@ -84,7 +84,12 @@ const MEMO = '수건만 교체하고 침구는 주 1회(월요일)만 교체합�
   await fo.evaluate(id => document.querySelector('.rt[data-room="' + id + '"]').click(), ids.full); await fo.waitForTimeout(400);
   const d1 = await fo.evaluate(() => { const h = document.querySelector('#dlg .steph'), k = h && h.querySelector('.kd'); return { head: h ? h.innerText.replace(/\s+/g, ' ') : '', kd: k ? k.textContent : '', bg: k ? getComputedStyle(k).backgroundColor : '', steps: [...document.querySelectorAll('#dlg ol.steps li span')].map(e => e.textContent).join('>'), side: [...document.querySelectorAll('#dlg .steps2 button, #dlg .racts button')].map(e => e.textContent).join(',') }; });
   rec('4-1 객실 상세 단계 바: 제목에 전체재실 꼬리표(하늘) · 단계 이름과 바꾸기 단추도 청소표 단어', d1.kd === '전체재실' && d1.bg === BG.full && /전체재실/.test(d1.steps) && /재실청소로 바꾸기/.test(d1.side) && !OLD.test(d1.head + d1.steps + d1.side), `${d1.head} · ${d1.steps} · ${d1.side}`);
-  await fo.click('#dlg [data-crule="edit"]'); await fo.waitForTimeout(300);
+  // 2026-12-20 대표 결정 378 = 가: 고정 규칙 상자는 객실 창이 아니라 청소표 표 ✎ 창에
+  await fo.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); }); await fo.waitForTimeout(300);
+  await tab(fo, 'svc'); await fo.evaluate(() => { const b = document.querySelector('[data-svcb="main"]'); if (b) b.click(); }); await fo.waitForTimeout(300);
+  await fo.evaluate(() => { const c = document.querySelector('#ctCard [data-ctf][aria-pressed="true"]'); if (c) c.click(); }); await fo.waitForTimeout(300);   // 앞 단계의 거르기를 풂(그 방 줄이 보이게)
+  await fo.evaluate(id => { if (document.querySelector(`#ctCard form[data-ctmemoform="${id}"]`)) return; const b = document.querySelector(`#ctCard tbody[data-ctroom="${id}"] [data-ctmemo="${id}"]`); if (b) b.click(); }, ids.full); await fo.waitForTimeout(400);   // 이미 열려 있으면 다시 누르지 않음(누르면 닫힘)
+  await fo.click('#ctCard [data-crule="edit"]'); await fo.waitForTimeout(300);
   const ta = await fo.evaluate(() => { const e = document.getElementById('crMemo'); return { tag: e.tagName, max: e.maxLength, rows: e.rows }; });
   rec('5-1 고정 메모 입력 칸: 여러 줄(textarea) · 200자', ta.tag === 'TEXTAREA' && ta.max === 200 && ta.rows >= 3, JSON.stringify(ta));
   await fo.check('#cruleForm input[name="crMode"][value="memo"]'); await fo.fill('#crMemo', MEMO + '가'.repeat(80)); await fo.waitForTimeout(150);
@@ -92,7 +97,7 @@ const MEMO = '수건만 교체하고 침구는 주 1회(월요일)만 교체합�
   await fo.click('#cruleForm button[type=submit]'); await fo.waitForTimeout(700);
   const saved = await fo.evaluate(id => ((JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}').cleanRules || {})[id] || {}).memo, ids.full);
   rec('5-2 저장: 문자열 그대로 · 줄바꿈 유지 · 200자를 넘는 글은 200자까지만', typeof saved === 'string' && saved.length === 200 && saved.startsWith(MEMO.slice(0, 60)) && saved.split('\n').length === 4, `길이 ${saved && saved.length} · 줄 ${saved && saved.split('\n').length} · 글자 수 표시 "${cnt}"`);
-  const box = await fo.evaluate(() => { const x = document.querySelector('#dlg .crule'), st = x.querySelector('.crst'), m = x.querySelector('.vipn'), c = getComputedStyle(m), cs = st && st.querySelector('.chip.cs'), kd = st && st.querySelector('.kd');
+  const box = await fo.evaluate(() => { const x = document.querySelector('#ctCard .crule'), st = x.querySelector('.crst'), m = x.querySelector('.vipn'), c = getComputedStyle(m), cs = st && st.querySelector('.chip.cs'), kd = st && st.querySelector('.kd');
     return { st: st ? st.innerText.replace(/\s+/g, ' ') : '', cs: cs ? cs.className : '', kd: kd ? kd.textContent : '', kbg: kd ? getComputedStyle(kd).backgroundColor : '', memo: m.textContent, ws: c.whiteSpace, to: c.textOverflow, fit: m.scrollWidth <= m.clientWidth + 1, lines: Math.round(m.getBoundingClientRect().height / parseFloat(c.lineHeight || 20)) }; });
   rec('4-2 고정 규칙 상자: 그날 청소 단계 색 + 청소 유형 색 · 단어(현황판과 같은 색)', /12\/02 청소/.test(box.st) && /cs-(pre|wait|ing|chk|ok|sok|x)/.test(box.cs) && box.kd === '전체재실' && box.kbg === BG.full, `${box.st} · ${box.cs} · ${box.kbg}`);
   rec('5-3 상자의 고정 메모: 200자 전부 · 줄바꿈 그대로 · 말줄임 없음', box.memo === saved && box.ws === 'pre-wrap' && box.to !== 'ellipsis' && box.fit && box.lines >= 4, `길이 ${box.memo.length} · white-space ${box.ws} · 줄 ${box.lines}`);

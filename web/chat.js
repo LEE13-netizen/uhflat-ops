@@ -20,7 +20,11 @@
   const PAGE = 80, DEL_MS = 5 * 60e3;
   const CHIPS = [["all", "전체"], ["bld", "내 동"], ["dept", "내 부서"], ["me", "나"], ["defect", "하자"], ["lost", "분실물"], ["hand", "인수인계"]];
   const KEY_CHIP = "ops.chat.chip";
-  const KEY_AUTO = "opsFrameUi:ccauto";   // 커맨드 센터 「자동 기록」 칸 열림 · 닫힘(이 기기만, 결정 363)
+  const KEY_AUTO = "opsFrameUi:ccauto";
+  // [web] 2026-12-20 보내지 못한 글 보관(조사: 운영 11:43 대표 글이 서버에 닿지 않고 화면에만 있다가 사라짐 — 「기록이 하나도 사라지면 안 됨」).
+  //   보내기 전에 이 기기에 계정별로 적어 두고, 서버가 글 번호를 돌려준 뒤에만 지운다. 새로 불러오면 되살려 1번 자동으로 다시 보냄(같은 보내기 번호 → 서버 1줄).
+  //   손님 정보가 섞일 수 있어: 계정 열쇠마다 따로(다른 계정으로 들어오면 안 보임) · 24시간 지나면 모든 계정 것을 지움 · 사진은 남기지 않음(다시 고르라는 안내만)
+  const KEY_UNSENT = "ops.chat.unsent.", UNSENT_TTL = 24 * 3600e3, SEND_MS = 15000;   // 커맨드 센터 「자동 기록」 칸 열림 · 닫힘(이 기기만, 결정 363)
   const ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12.5a7.5 7.5 0 0 1-11.1 6.6L4 20.5l1.4-4.6A7.5 7.5 0 1 1 20 12.5z"/></svg>';
   const CAM = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
   // 사진(DB 규칙 0077 · 결정 293 ⑤ · 2026-12-19 대표 지적 "사진 찍어서 올리는 기능이 없네 휴대폰"): 한 글에 5장까지, 휴대폰에서 긴 변 1280px · 1MB 아래로 줄여 올림, 1년 보관
@@ -51,6 +55,33 @@
   const $ = id => document.getElementById(id);
   const missing = e => e && (e.code === "PGRST205" || e.code === "PGRST202" || e.code === "42P01" || e.code === "42883" || /Could not find the (table|function)|does not exist/.test(e.message || ""));
   const errText = e => e && e.message && /[가-힣]/.test(e.message) ? e.message : "보내지 못했습니다. 연결을 확인하고 다시 보내 주세요.";
+  const unKey = () => KEY_UNSENT + me();
+  function unsentSave() {
+    if (!me()) return;
+    try {
+      const L = [...S.pending.values()].filter(p => p.uid === me()).map(p => ({ k: p.k, body: p.body, at: p.at, ment: p.ment || [], ph: (p.att && p.att.length) || p.ph || 0 }));
+      if (L.length) localStorage.setItem(unKey(), JSON.stringify(L)); else localStorage.removeItem(unKey());
+    } catch (e) {}
+  }
+  function unsentLoad() {   // 모든 계정의 24시간 지난 것은 지우고, 내 것만 돌려줌
+    const now = Date.now(); let mine = [];
+    try {
+      Object.keys(localStorage).filter(k => k.indexOf(KEY_UNSENT) === 0).forEach(k => {
+        let L = []; try { L = JSON.parse(localStorage.getItem(k)) || []; } catch (e) {}
+        L = (Array.isArray(L) ? L : []).filter(x => x && x.k && x.body && now - Date.parse(x.at || 0) < UNSENT_TTL);
+        if (!L.length) localStorage.removeItem(k); else { localStorage.setItem(k, JSON.stringify(L)); if (k === unKey()) mine = L; }
+      });
+    } catch (e) {}
+    return mine;
+  }
+  async function unsentRestore() {
+    if (!personal()) return;
+    const L = unsentLoad(); if (!L.length) return;
+    L.forEach(x => { if (!S.pending.has(x.k)) S.pending.set(x.k, { k: x.k, body: x.body, at: x.at, err: "", ment: x.ment || [], att: [], ph: x.ph || 0, uid: me(), back: true }); });
+    if (S.open) paint(true);
+    for (const x of L) await send(x.body, x.k);   // 1번만 자동 — 또 실패하면 [다시 보내기]
+  }
+  const withTO = (p, ms) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error(Math.round(ms / 1000) + "초 안에 서버 답이 없어 보내지 못했습니다. [다시 보내기]를 눌러 주세요(이미 갔으면 두 번 올라가지 않습니다).")), ms); })]).finally(() => clearTimeout(t)); };
 
   // ---- 자료 ---------------------------------------------------------------
   function put(rows) {
@@ -150,14 +181,17 @@
   // ---- 보내기 --------------------------------------------------------------
   const cid = () => "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
   async function send(text, keyId) {
-    const ph = keyId ? ((S.pending.get(keyId) || {}).att || []) : S.att.slice();
+    const old = keyId ? S.pending.get(keyId) : null;
+    if (old && old.busy) return;   // 같은 글을 보내는 중(연타 · 되살리기와 겹침)
+    const ph = old ? (old.att || []) : S.att.slice();
     const body = String(text || "").trim() || (ph.length ? "📷 사진 " + ph.length + "장" : "");
     if (!body || !personal()) return;
     const k = keyId || cid();
-    const ment = [...S.mentions].filter(u => S.people.some(p => p.user_id === u && body.includes("@" + p.name)));
-    S.pending.set(k, { k, body, at: new Date().toISOString(), err: "", ment, att: ph });
+    const ment = old ? (old.ment || []) : [...S.mentions].filter(u => S.people.some(p => p.user_id === u && body.includes("@" + p.name)));
+    S.pending.set(k, { k, body, at: old ? old.at : new Date().toISOString(), err: "", ment, att: ph, ph: old ? old.ph || 0 : ph.length, uid: me(), back: !!(old && old.back), busy: true });
+    unsentSave();   // 보내기 전에 이 기기에 먼저 — 요청이 멈추거나 화면을 새로 불러와도 글이 남는다
     if (!keyId) { const t = $("chatIn"); if (t) { t.value = ""; grow(t); } S.mentions.clear(); const pv = $("chatPrev"); if (pv) pv.innerHTML = ""; S.att = []; paintAtt(); }
-    paint(true);
+    try { paint(true); } catch (e) { try { console.error(e); } catch (x) {} }   // 화면 그리기 오류가 보내기를 막지 않게
     try {
       let data, made = null;
       if (CD()) {   // 해석을 실어 보내고, 해석이 불출 · 시설 · 분실물이면 지금 저장 함수로 기록을 만들어 연결(서버 권한 그대로)
@@ -165,10 +199,12 @@
         data = { id: r.id, dup: r.dup }; made = r;
         if (r.err) S.msg = r.err;
       } else {
-        const x = await OPS.SB.rpc("chat_send", { p_body: body, p_client_id: k, p_mentions: ment });
+        const x = await withTO(OPS.SB.rpc("chat_send", { p_body: body, p_client_id: k, p_mentions: ment }), SEND_MS);
         if (x.error) throw x.error; data = x.data;
       }
-      S.pending.delete(k);
+      const was = S.pending.get(k);
+      S.pending.delete(k); unsentSave();
+      if (was && was.ph && !ph.length) S.msg = "글은 보냈습니다. 사진 " + was.ph + "장은 새로 불러오면서 빠졌습니다 — 글을 눌러 다시 올려 주세요.";
       if (data && data.id != null && !S.msgs.has(data.id)) {
         const { data: row } = await OPS.SB.from("chat_msgs").select(COLS).eq("id", data.id).maybeSingle();
         if (row) put([row]);
@@ -184,8 +220,8 @@
       if (made && made.clean) { S.msg = "✓ " + cleanTxt(made.parse) + " — 청소표에 넣었습니다" + (made.clean.dflt ? "(기본 정비 시간대)" : ""); await refreshClean(); }
       paint(true); markRead();
     } catch (e) {
-      const p = S.pending.get(k); if (p) p.err = errText(e);
-      paint(true);
+      const p = S.pending.get(k); if (p) { p.err = errText(e); p.busy = false; } unsentSave();
+      try { paint(true); } catch (x) {}
     }
   }
   async function del(id) {
@@ -719,8 +755,11 @@
     </div>`;
   }
   function pendHtml(p) {
-    return `<div class="chmsg me pend" data-pk="${esc(p.k)}"><div class="bub" data-noi18n>${esc(p.body).replace(/\n/g, "<br>")}${p.att && p.att.length ? `<div class="chphs">${p.att.map((a, i) => `<span class="chph"><img src="${esc(a.url)}" alt="보내는 사진 ${i + 1}"></span>`).join("")}</div>` : ""}</div>
-      <span class="meta">${p.err ? `<span class="err">${esc(p.err)}</span> <button type="button" class="btn sm" data-chre="${esc(p.k)}">다시 보내기</button>` : "보내는 중…"}</span></div>`;
+    // 아직 서버에 없는 글 = 점선 카드 + "아직 안 보내짐"(보낸 글과 헷갈리지 않게). 실패 = 빨강 + [다시 보내기]
+    const st = p.err ? `<span class="err">아직 안 보내짐 · ${esc(p.err)}</span> <button type="button" class="btn sm" data-chre="${esc(p.k)}">다시 보내기</button>`
+      : `<span class="wait">아직 안 보내짐 · ${p.back ? "다시 보내는 중…" : "보내는 중…"}</span>`;
+    const phn = p.ph && !(p.att && p.att.length) ? `<span class="wait"> · 사진 ${p.ph}장은 다시 골라야 합니다</span>` : "";
+    return `<div class="chmsg me pend${p.err ? " fail" : ""}" data-pk="${esc(p.k)}"><span class="meta">${st}${phn}</span><div class="bub" data-noi18n>${esc(p.body).replace(/\n/g, "<br>")}${p.att && p.att.length ? `<div class="chphs">${p.att.map((a, i) => `<span class="chph"><img src="${esc(a.url)}" alt="보내는 사진 ${i + 1}"></span>`).join("")}</div>` : ""}</div></div>`;
   }
   function feedHtml() {
     if (S.needOnly && !S.need.size) S.needOnly = false;
@@ -748,7 +787,7 @@
       out += msgHtml(m);
     });
     flush();
-    S.pending.forEach(p => { out += pendHtml(p); });
+    S.pending.forEach(p => { if (!p.uid || p.uid === me()) out += pendHtml(p); });
     if (!L.length && !S.pending.size) out += `<p class="chempty">${S.stf ? "이 상태의 업무가 없습니다. 같은 칸을 한 번 더 누르면 전체로 돌아갑니다." : c === "all" ? "아직 글이 없습니다. 아래 칸에 쓰고 [보내기]를 누르면 지점 전체가 봅니다." : "이 거르기에 맞는 글이 없습니다. [전체]를 눌러 보세요."}</p>`;
     return out;
   }
@@ -941,6 +980,8 @@
   });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { catchUp(); markRead(); } });
   addEventListener("online", catchUp);
+  // 아직 안 보내진 글이 있으면 닫기 · 새로 불러오기 전에 브라우저가 한 번 묻는다(글은 이 기기에 남아 다음에 다시 보냄). 잠금으로 나갈 때는 묻지 않음(OPS_LEAVING)
+  addEventListener("beforeunload", e => { if (G.OPS_LEAVING || ![...S.pending.values()].some(p => p.uid === me())) return; e.preventDefault(); e.returnValue = ""; });
   addEventListener("ops:notices", () => { if (S.open) paint(); });   // 공지(0087)가 바뀌면 글의 「공지」 꼬리표 · [공지로 올리기] 다시
 
   // ---- 붙이기 ----------------------------------------------------------------
@@ -970,6 +1011,7 @@
     countUnread();
     S.ready = true;
     subscribe(); placeButtons(); loadPeople(); loadPins();
+    unsentRestore();   // 지난번에 못 보낸 글(이 계정 것만) — 되살려 1번 다시 보냄
     if (CD()) { CD().loadRooms(); CD().loadDict(); refreshRefs(); refreshNeed(); setInterval(() => { if (document.hidden) return; if (S.open) { refreshRefs(); refreshNeed(); } else if (S.pins.size) refreshRefs(); }, 30000); }   // 해석 재료 · 기록 상태(다른 화면에서 끝내면 30초 안에 ✓)
     setInterval(placeButtons, 5000);   // 머리줄을 다시 그리는 화면에서도 단추 자리 지키기
     const q = new URLSearchParams(location.search).get("chat");

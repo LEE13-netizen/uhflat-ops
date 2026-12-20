@@ -89,7 +89,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
 .seg button{min-height:var(--h-tap);padding:0 var(--sp-3);border:0;background:var(--card);font-weight:600;cursor:pointer}
 .seg button[aria-pressed="true"]{background:var(--c-btn);color:var(--c-on-btn)}
 .amt th,.amt td{padding:var(--sp-1) var(--sp-2)}
-.amt th:first-child,.amt td:first-child{position:sticky;left:0;background:var(--card)}
+.amt th:first-child,.amt td:first-child{position:sticky;left:0;background:var(--card);white-space:nowrap;min-width:6.5em;z-index:1}   /* 2026-12-20: 플랫폼 칸이 한 글자씩 세로로 접히던 것 → 한 줄 */
 .amt tfoot td,.amt tfoot th{font-weight:700;border-top:2px solid var(--line)}
 .amtW{display:block}.amtN{display:none}
 @media (max-width:720px){.amtW{display:none}.amtN{display:block}}
@@ -105,6 +105,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
 <link rel="stylesheet" href="settle-v3.css?v=dev"><!-- 2026-12-17 v3 모양(테크 + 아이폰) — 맨 끝에 둬서 덮음 -->
 <script src="../web/csv.js?v=dev"></script><script src="../web/audit.js?v=dev"></script>
 <script src="audit-view.js?v=dev"></script><link rel="stylesheet" href="audit-view.css?v=dev"><!-- 2026-12-19 검수 형식(결정 371) 공통 부품 -->
+<script src="selfcheck.js?v=dev"></script><!-- 2026-12-20 예약표 자체 점검(결정 374~376) -->
 </head>
 <body>
 <header><div class="wrap top">
@@ -125,6 +126,12 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     </div>
     <div class="av-more"><p class="sub" id="syncLine" aria-live="polite">예약표 연동 확인 중…</p><ul class="files" id="files"></ul></div>
     <div id="errs"></div>
+  </section>
+
+  <!-- 1단계 예약표 자체 점검(결정 374 = 가) — 플랫폼 파일 없이, 연동 자료가 있으면 늘 -->
+  <section class="card av-list" id="scCard" hidden>
+    <div class="av-lhead"><h2>예약표 자체 점검</h2><span class="sub" id="scSub">이상 금액 · 같은 예약 두 방 · 정보 누락 — 플랫폼 파일 없이</span></div>
+    <div id="scBody" class="sc-body"></div>
   </section>
 
   <section id="resCard" hidden>
@@ -155,6 +162,8 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     <div class="row"><h2>예약표 금액</h2><label class="sel">월 <select id="amtMon"></select></label></div>
     <p class="sub" id="amtSub"></p>
     <div class="row" style="margin-bottom:8px"><span class="seg" role="group" aria-label="동"><button type="button" data-b="all" aria-pressed="true">합계</button><button type="button" data-b="main" aria-pressed="false">본관</button><button type="button" data-b="annex" aria-pressed="false">신관</button></span><span class="sub" id="amtTot" style="margin:0"></span></div>
+    <p class="sc-flag" id="amtFlag" hidden></p>
+    <p class="sub sc-cov" id="amtCov"></p>
     <div class="scroll amtW"><table class="amt" id="amtW"></table></div>
     <div class="amtN"><table class="amt" id="amtN"></table></div>
   </section>
@@ -179,6 +188,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     // 결정 270: 예약표는 연동 자료로 — 지지난달 ~ 다음 달(월 경계 숙박 때문에 앞달도)
     const ym = SettleSheet.kstYm();
     st.sync = await SettleSheet.fetch(S, [-2, -1, 0, 1].map(n => SettleSheet.ymAdd(ym, n)));
+    try { const P = await S.api.opsGet("property", "main"); st.rooms = (P && P.rooms) || null; } catch (e) { st.rooms = null; }   // 객실 타입(없으면 동 평균)
     syncLine(); drawAmounts(ym);
     steps(0);
   });
@@ -201,12 +211,26 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     $("amtCard").hidden = false;
     $("amtSub").textContent = SettleSheet.ago(st.sync.synced) + " · 시트 칸 금액 그대로(1박 = 칸 금액 ÷ 박수) · 표는 천 원 단위";
     $("amtTot").textContent = `월 합계 ${won(SA.total)} · ${SA.nights.toLocaleString("ko-KR")}박`;
+    drawSelf(ym, SA);
     const rows = SA.rows.concat(SA.misc.total ? [{ ch: "기타 결제", by: SA.misc.by, total: SA.misc.total, nights: null }] : []);
     const dd = SA.days.map(d => +d.slice(8));
     $("amtW").innerHTML = `<thead><tr><th>플랫폼</th>${dd.map(d => `<th>${d}일</th>`).join("")}<th>월 합계</th><th>박수</th></tr></thead>
       <tbody>${rows.map(r => `<tr><td>${esc(r.ch)}</td>${SA.days.map(d => `<td>${r.by[d] ? man(r.by[d]) : ""}</td>`).join("")}<td>${won(r.total)}</td><td>${r.nights == null ? "—" : r.nights}</td></tr>`).join("") || `<tr><td colspan="${dd.length + 3}">이 달 예약표 금액 없음</td></tr>`}</tbody>
       <tfoot><tr><th>일 합계</th>${SA.days.map(d => `<td>${SA.dayTotal[d] ? man(SA.dayTotal[d]) : ""}</td>`).join("")}<td>${won(SA.total)}</td><td>${SA.nights}</td></tr></tfoot>`;
     $("amtN").innerHTML = `<thead><tr><th>날짜</th><th>일 합계</th><th>플랫폼별</th></tr></thead><tbody>${SA.days.filter(d => SA.dayTotal[d]).map(d => `<tr><td>${+d.slice(5, 7)}/${+d.slice(8)}</td><td>${won(SA.dayTotal[d])}</td><td style="white-space:normal;text-align:left">${esc(rows.filter(r => r.by[d]).map(r => r.ch + " " + man(r.by[d])).join(" · "))}</td></tr>`).join("") || '<tr><td colspan="3">이 달 예약표 금액 없음</td></tr>'}</tbody>`;
+  }
+  // ---------- 예약표 자체 점검(결정 374 · 375 · 376 = 가) — 고른 달 · 두 동. 합계는 그대로 두고 "확인 필요 금액 포함"을 크게 ----------
+  function drawSelf(ym, SA) {
+    const SC = window.SettleSelfCheck; if (!SC) return;
+    const r = SC.check(st.sync.parts, ym, { rooms: st.rooms });
+    st.self = r;
+    $("scCard").hidden = false;
+    $("scBody").innerHTML = SC.html(r, ym + " · 본관 · 신관") + (r.flagAmt ? `<p class="sc-flag" id="scFlag">확인 필요 금액 ${won(r.flagAmt)} 포함 — 아래 「예약표 금액」 월 합계에 그대로 들어가 있습니다</p>` : "");
+    const inSel = st.bld === "all" ? r.flagAmt : r.items.filter(x => x.kind === "amt" && (Number(x.room) >= 3000 ? "annex" : "main") === st.bld).reduce((a, x) => a + x.amt, 0);
+    $("amtFlag").hidden = !inSel;
+    $("amtFlag").textContent = inSel ? `확인 필요 금액 ${won(inSel)} 포함 — 위 「예약표 자체 점검」 ⑦ 이상 금액` : "";
+    const plat = st.res && st.res.M === ym ? { problems: (st.res.problems || []).length } : null;
+    $("amtCov").textContent = "검사 범위: " + SC.coverage(r, plat, SA.misc.total);
   }
   $("amtMon").addEventListener("change", e => drawAmounts(e.target.value));
   document.querySelector("#amtCard .seg").addEventListener("click", e => { const b = e.target.closest("button[data-b]"); if (!b) return; st.bld = b.dataset.b; document.querySelectorAll("#amtCard .seg button").forEach(x => x.setAttribute("aria-pressed", String(x === b))); drawAmounts($("amtMon").value); });
@@ -247,6 +271,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     let r;
     try { r = SettleMonth.month(M, st.tol); } catch (e) { console.error("[월 정산] 계산 오류"); showErr(["계산 중 오류가 났습니다 — 같은 파일을 na/ 야간 검수의 월 매출 정산으로 확인해 주세요."]); return; }
     st.res = r; draw(r);
+    if (st.sync && st.sync.ok && $("amtMon").value) drawAmounts($("amtMon").value);   // 검사 범위 줄(플랫폼 대조까지)을 다시
     await save(await SettleStore.ready(), false);
   }
   // 엔진 상태(MM_LABEL) → 검수 형식 묶음 이름 · 고칠 곳(계산은 그대로, 이름만)

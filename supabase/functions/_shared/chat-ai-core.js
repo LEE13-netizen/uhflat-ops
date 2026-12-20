@@ -215,7 +215,11 @@
     if (!/^\d{3,4}$/.test(no) || !digitsIn(text, no) || !idx[no]) return { room: "", rid: "" };
     const ids = idx[no];
     if (ids.length === 1) return { room: no, rid: ids[0] };
-    const hit = bld ? ids.filter(x => x.split("-")[0] === bld) : [];
+    // 두 동에 같은 호수: ① 글에 쓴 동(호수 바로 앞 "본관 · 신관 · 본 · 신 · main · new" — js/chatparse.js textBld 한 곳, 단톡 재생 F5 2026-12-20:
+    //   AI 불출 · 하자 · 분실물 61 중 27이 rid 없음, 그중 24는 글에 동이 있었음) ② 부른 쪽이 준 동(글의 bld) ③ 못 정하면 rid 빔(「확인 필요」 · [본관 | 신관])
+    const pick = b => b ? ids.filter(x => x.split("-")[0] === b) : [];
+    const P = OPS.ChatParse, said = P && P.textBld ? P.textBld(String(text || "").toLowerCase().replace(/\s+/g, " "), no) : "";
+    let hit = pick(said); if (hit.length !== 1) hit = pick(bld);
     return { room: no, rid: hit.length === 1 ? hit[0] : "" };
   }
   // 여러 요청(350): more가 있으면 { kind:"multi", list:[한 건 모양 최대 10, 방마다 하나], urgent, lang, ko, en } — 0088 chat_parse_ok와 같은 모양

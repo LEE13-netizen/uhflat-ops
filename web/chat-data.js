@@ -155,6 +155,40 @@
       await D.rpc("chat_link", idx != null ? { p_id: msgId, p_col: col, p_ref: made.id, p_idx: idx } : { p_id: msgId, p_col: col, p_ref: made.id });
       return { col, id: made.id, done: !!made.doneNow };
     },
+    // AI 결과로 기록 만들기(단톡 재생 F3, 2026-12-20 — 설계 메모 4-1-2 "AI 결과가 늦게 오면 보낸 사람 화면이 같은 길").
+    //   서버(chat-ai)가 글의 해석을 parse_src = ai로 채우면, 그 글을 쓴 사람의 화면이 규칙 해석과 같은 길(make · applyClean)로 기록을 만든다.
+    //   서버가 남의 이름으로 기록을 만드는 길은 만들지 않는다. 확인 필요(need)인 건은 만들지 않는다(사람이 「확인 필요」에서 정리).
+    //   rid가 비었으면(AI가 호수만 줌) 객실 목록 · 글에 쓴 동(chatparse textBld) · 근무 동 · 소속 동으로 채우고, 채웠으면 해석을 고쳐 저장(chat_parse_edit)
+    //   돌려줌 null(할 일 없음) | { made:[…], err? }
+    fillRid(pz, body) {
+      if (!pz || pz.rid || !pz.room) return pz;
+      const ids = (D.rooms || []).filter(id => String(id).split("-").slice(1).join("-") === String(pz.room)); if (!ids.length) return pz;
+      const P = OPS.ChatParse, a = A();
+      const pick = b => b && ids.find(id => String(id).split("-")[0] === b);
+      const said = P && P.textBld ? P.textBld(String(body || "").toLowerCase().replace(/\s+/g, " "), String(pz.room)) : "";
+      const rid = pick(said) || (ids.length === 1 ? ids[0] : (pick(OPS.chatWorkB ? OPS.chatWorkB() : "") || pick(a && a.homeB) || ""));
+      if (!rid) return pz;
+      const q = Object.assign({}, pz, { rid }); if (q.need === "bld") delete q.need; return q;
+    },
+    async makeAi(m) {
+      if (!m || m.parse_src !== "ai" || !m.parse || m.deleted_at || m.ref_id) return null;
+      const a = A(); if (!a || a.kind !== "personal" || !a.uid || m.uid !== a.uid) return null;   // 보낸 사람 화면만
+      const p0 = m.parse, multi = p0.kind === "multi";
+      const L = multi ? (p0.list || []) : [p0];
+      const fixed = L.map(q => D.fillRid(q, m.body)), changed = fixed.some((q, i) => q !== L[i]);
+      const todo = fixed.map((q, i) => ({ q, i })).filter(({ q }) => !q.need && q.rid && (REC[q.kind] || (q.kind === "clean" && D.canClean())));
+      if (!todo.length) return null;
+      const out = { made: [] }, errs = [];
+      if (changed) { const np = multi ? Object.assign({}, p0, { list: fixed }) : fixed[0]; try { await D.edit(m.id, np); } catch (e) {} }
+      for (const { q, i } of todo) {
+        try {
+          if (REC[q.kind]) out.made.push(Object.assign({ idx: multi ? i : null }, await D.make(m.id, m.body, q, multi ? i : undefined)));
+          else { await D.applyClean(m.id, q); out.made.push({ idx: multi ? i : null, clean: true }); }
+        } catch (e) { errs.push((q.room || "") + " " + e.message); }
+      }
+      if (errs.length) out.err = errs.join(" / ");
+      return out;
+    },
     // 오늘 같은 방 · 같은 품목 · 할 일의 열린 불출(354). 수량은 보지 않음(같은 품목 = 같은 요청으로 봄, 수가 다르면 키핑이 그 불출에서 확인). 못 읽으면 null(새로 만듦)
     async openSameDeliv(rid, items, tasks) {
       const St = OPS.Store, Dk = OPS.Desk; if (!St || !Dk) return null;
@@ -207,6 +241,21 @@
       if (!pz || !pz.rid || !OPS.Store || !OPS.Svc) return null;
       const date = OPS.ymd(Date.now()), cur = await OPS.Store.get("roomSvc", OPS.Svc.sid(date, pz.rid)).catch(() => null), r = cur && cur.reply;
       return { mine: !!(r && r.cm === msgId), other: !!(r && r.cm !== msgId), none: !r, done: !!(cur && cur.done), reply: r || null };
+    },
+    // 여러 글의 청소 상태를 한 번에(단톡 재생 F2, 2026-12-20): 글마다 roomSvc 1건씩 읽던 것을 오늘 그 방들 문서 한 번 읽기로.
+    //   list = [{ key, msgId, pz }] → Map(key → cleanState와 같은 모양). 같은 방이 여러 글에 나와도 문서는 한 번만 읽음.
+    //   저장소에 getMany가 없으면(로컬 저장 · 시험) 지금처럼 하나씩.
+    async cleanStates(list) {
+      const out = new Map(); if (!list || !list.length || !OPS.Store || !OPS.Svc) return out;
+      const date = OPS.ymd(Date.now()), sidOf = x => OPS.Svc.sid(date, x.pz.rid);
+      const L = list.filter(x => x && x.pz && x.pz.rid), docs = new Map();
+      const sids = [...new Set(L.map(sidOf))];
+      const B = OPS.Store.backend;
+      if (B && typeof B.getMany === "function" && sids.length) (await B.getMany("roomSvc", sids)).forEach(d => docs.set(d.id, d));
+      else for (const id of sids) { const c = await OPS.Store.get("roomSvc", id).catch(() => null); if (c) docs.set(id, c); }
+      L.forEach(x => { const cur = docs.get(sidOf(x)) || null, r = cur && cur.reply;
+        out.set(x.key, { mine: !!(r && r.cm === x.msgId), other: !!(r && r.cm !== x.msgId), none: !r, done: !!(cur && cur.done), reply: r || null }); });
+      return out;
     },
     // 되돌리기 = 기존 0039 경로(audit_mine → audit_undo, 누른 사람 권한으로 서버가 다시 판정)
     async undoClean(pz, ask) {

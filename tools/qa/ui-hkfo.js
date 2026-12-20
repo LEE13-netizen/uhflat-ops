@@ -20,7 +20,7 @@ const room = async (page, id) => {
   const b = await chromium.launch();
   const { ctx, page, log } = await open(b, { role: 'hk', time: D + 'T10:00:00+09:00' });
   await room(page, stay);
-  const hkPanel = await page.evaluate(() => ({ kind: document.querySelectorAll('#dlg [data-svc^="kind"]').length, vipset: document.querySelectorAll('#dlg [data-svc="vipset"], #dlg [data-svc="vipclr"]').length, toFo: document.querySelectorAll('#dlg #roomToFo').length }));
+  const hkPanel = await page.evaluate(() => ({ kind: document.querySelectorAll('#dlg [data-svc^="kind"]').length, vipset: document.querySelectorAll('#dlg [data-svc="vipset"], #dlg [data-svc="vipclr"], #dlg [data-vipopen]').length, toFo: document.querySelectorAll('#dlg #roomToFo').length }));
   rec('키핑 객실 상세: 청소 종류·VIP 지정 없음 · 프론트에 전달 있음', hkPanel.kind === 0 && hkPanel.vipset === 0 && hkPanel.toFo === 1, `${stay} 종류 버튼 ${hkPanel.kind} · VIP 지정 ${hkPanel.vipset} · 전달 ${hkPanel.toFo}`);
   await page.locator('#dlg #roomToFo').click(); await page.waitForTimeout(600);
   const form = await page.evaluate(() => ({ to: (document.getElementById('fTo') || {}).value, room: (document.getElementById('fRoom') || {}).value, kind: (document.querySelector('.sendt [aria-pressed="true"]') || {}).textContent || '' }));
@@ -45,13 +45,13 @@ const room = async (page, id) => {
   await go(ow.page, 'board');
   await ow.page.evaluate(() => { window.OPS.Auth = Object.assign({}, window.OPS.Auth || {}, { owner: true, dept: 'MG', allowed: ['FO', 'HK', 'FM', 'MG'] }); });
   await room(ow.page, stay);
-  const own = await ow.page.evaluate(() => ({ kind: document.querySelectorAll('#dlg [data-svc^="kind"]').length, vipset: document.querySelectorAll('#dlg [data-svc="vipset"], #dlg [data-svc="vipclr"]').length, toFo: document.querySelectorAll('#dlg #roomToFo').length }));
+  const own = await ow.page.evaluate(() => ({ kind: document.querySelectorAll('#dlg [data-svc^="kind"]').length, vipset: document.querySelectorAll('#dlg [data-svc="vipset"], #dlg [data-svc="vipclr"], #dlg [data-vipopen]').length, toFo: document.querySelectorAll('#dlg #roomToFo').length }));
   rec('SYSTEM OWNER가 키핑 화면으로 볼 때도 VIP 지정·청소 종류 없음', own.kind === 0 && own.vipset === 0 && own.toFo === 1, `종류 버튼 ${own.kind} · VIP 지정 ${own.vipset} · 전달 ${own.toFo}`);
   await ow.ctx.close();
   // 3) 프론트: 같은 객실에서 청소 종류·VIP 지정
   const fo = await open(b, { role: 'fo', time: D + 'T10:10:00+09:00' });
   await room(fo.page, stay);
-  const foPanel = await fo.page.evaluate(() => ({ kind: document.querySelectorAll('#dlg [data-svc^="kind"]').length, vipset: document.querySelectorAll('#dlg [data-svc="vipset"]').length, toFo: document.querySelectorAll('#dlg #roomToFo').length }));
+  const foPanel = await fo.page.evaluate(() => ({ kind: document.querySelectorAll('#dlg [data-svc^="kind"]').length, vipset: document.querySelectorAll('#dlg [data-svc="vipset"],#dlg [data-vipopen]').length, toFo: document.querySelectorAll('#dlg #roomToFo').length }));
   rec('프론트 객실 상세: 청소 종류·VIP 지정 있음', foPanel.kind >= 1 && foPanel.vipset === 1 && foPanel.toFo === 0, `종류 버튼 ${foPanel.kind} · VIP 지정 ${foPanel.vipset} · 전달 ${foPanel.toFo}`);
   await fo.page.locator('#dlg [data-svc^="kind"]').first().click(); await fo.page.waitForTimeout(500);
   const d1 = (await col(fo.page, 'roomSvc'))[D + '__' + stay] || {};

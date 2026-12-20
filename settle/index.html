@@ -90,6 +90,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
 <link rel="stylesheet" href="settle-v3.css?v=dev"><!-- 2026-12-17 v3 모양(테크 + 아이폰) — 맨 끝에 둬서 덮음 -->
 <script src="../web/csv.js?v=dev"></script><script src="../web/audit.js?v=dev"></script>
 <script src="audit-view.js?v=dev"></script><link rel="stylesheet" href="audit-view.css?v=dev"><!-- 2026-12-19 검수 형식(결정 371) 공통 부품 -->
+<script src="selfcheck.js?v=dev"></script><!-- 2026-12-20 예약표 자체 점검(결정 374~376) -->
 </head>
 <body>
 <header><div class="wrap top">
@@ -110,6 +111,12 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     </div>
     <div class="av-more"><p class="sub" id="syncLine" aria-live="polite">예약표 연동 확인 중…</p><ul class="files" id="files"></ul></div>
     <div id="errs"></div>
+  </section>
+
+  <!-- 1단계 예약표 자체 점검(결정 374 = 가) — 플랫폼 파일 없이. 처음엔 어제 · 오늘, 파일을 올리면 그 기간 -->
+  <section class="card av-list" id="scCard" hidden>
+    <div class="av-lhead"><h2>예약표 자체 점검</h2><span class="sub" id="scSub">이상 금액 · 같은 예약 두 방 · 정보 누락 — 플랫폼 파일 없이</span></div>
+    <div id="scBody" class="sc-body"></div>
   </section>
 
   <section id="resCard" hidden>
@@ -156,7 +163,9 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     // 결정 270: 예약표는 연동 자료(구글 예약표 → 정산 줄, 0072)로 읽는다 — 지난달 · 이번 달 · 다음 달
     const ym = SettleSheet.kstYm();
     st.sync = await SettleSheet.fetch(S, [SettleSheet.ymAdd(ym, -1), ym, SettleSheet.ymAdd(ym, 1)]);
+    try { const P = await S.api.opsGet("property", "main"); st.rooms = (P && P.rooms) || null; } catch (e) { st.rooms = null; }   // 객실 타입(없으면 동 평균)
     syncLine();
+    drawSelf();
     steps(0);
   });
   function syncLine() {
@@ -196,6 +205,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     if (res.errors.length) { showErr(res.errors); steps(0, "파일 다시 올리기(위 빨간 줄 확인)"); return; }
     st.res = res;
     drawResult(res);
+    drawSelf(res.range);
     await save(S, false);
   }
 
@@ -223,6 +233,19 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     ["취소 반영 안 됨", "예약표에서 취소 반영"],
     ["금액 같음 · 비고 확인", "아래 근거의 비고"]];
   const kindOf = p => p.status === "값불일치" ? KINDS[0] : p.status === "시트미기재" ? KINDS[1] : p.status === "플랫폼미확인" ? KINDS[2] : /예약정보|오류/.test(p.status) ? KINDS[3] : p.status === "취소건" ? KINDS[4] : p.status === "일치" ? KINDS[5] : [p.status || "확인 필요", "아래 근거"];
+
+  // ---------- 예약표 자체 점검(결정 374 · 375 · 376 = 가) — 기간(없으면 어제 · 오늘) · 두 동, 평균은 그 달 기준 ----------
+  function drawSelf(range) {
+    const SC = window.SettleSelfCheck; if (!SC || !st.sync || !st.sync.ok) { $("scCard").hidden = true; return; }
+    const kd = n => new Date(Date.now() + 9 * 3600e3 + n * 864e5).toISOString().slice(0, 10);
+    const from = (range && range.from) || kd(-1), to = (range && range.to) || kd(0);
+    const yms = []; for (let m = from.slice(0, 7); m <= to.slice(0, 7); m = SettleSheet.ymAdd(m, 1)) yms.push(m);
+    const rs = yms.map(m => SC.check(st.sync.parts, m, { from, to, rooms: st.rooms }));
+    const r = rs.reduce((a, b) => ({ ym: a.ym, items: a.items.concat(b.items), count: { amt: a.count.amt + b.count.amt, dup: a.count.dup + b.count.dup, info: a.count.info + b.count.info }, flagAmt: a.flagAmt + b.flagAmt, nights: a.nights + b.nights, cfg: a.cfg, typed: a.typed }));
+    st.self = r;
+    $("scCard").hidden = false;
+    $("scBody").innerHTML = SC.html(r, (from === to ? from : from + " ~ " + to) + " · 본관 · 신관") + (r.flagAmt ? `<p class="sc-flag" id="scFlag">확인 필요 금액 ${A.won(r.flagAmt)}원 포함 — 예약표 금액 합계에 그대로 들어가 있습니다</p>` : "");
+  }
 
   function drawResult(r) {
     $("resCard").hidden = false;

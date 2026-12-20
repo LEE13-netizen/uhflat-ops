@@ -59,7 +59,7 @@ async function login(b, id) {
         const made = o.made ? (Array.isArray(o.made) ? o.made.map(m => m.col + (m.joined ? "+" : "")) : [o.made.col + (o.made.joined ? "+" : "") + (o.made.done ? "!" : "")]) : [];
         return { id: o.id, dup: o.dup, kind: o.parse && o.parse.kind, need: o.parse && o.parse.need || "", n: o.parse && o.parse.list ? o.parse.list.length : 1, made, clean: !!o.clean, err: o.err || "" };
       } catch (e) { return { fail: String(e.message || e).slice(0, 160) }; }
-    }, [x.body, "r364-" + x.at + "-" + i]);
+    }, [x.body, "r364-" + x.at.replace(/[^0-9A-Za-z]/g, "") + "-" + i]);
     const ms = Date.now() - t0; S.ms.push(ms);
     if (r.fail) S.err++; else { S.sent++; (r.made || []).forEach(m => { S.made[m] = (S.made[m] || 0) + 1; }); }
     out.write(JSON.stringify(Object.assign({ i, at: x.at, dept: x.dept, ms, rule0: x.rule }, r)) + "\n");

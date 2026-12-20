@@ -63,6 +63,27 @@ rec('② 두 동 같은 호수: 근무 동 → 소속 동 → 못 정하면 need
   if (!mok) bb.push('여러 건 동 → ' + JSON.stringify(m1.list && m1.list.map(x => x.rid)) + ' / ' + JSON.stringify(m2.list && m2.list.map(x => x.rid)));
   rec('⑦ 글에 쓴 동 · 현장 줄임 ' + (B.length + 2) + '문장', !bb.length, bb.join(' | ') || '모두 맞음');
 }
+// ⑧ 단톡 재생 F1 · F6(2026-12-20, 문장은 가짜 — 같은 꼴로 다시 씀): "분실물 · 세탁물 · 음식물 · 우편물 · 건물 · 물품"의 "물"은 생수가 아님,
+//    방 번호 바로 뒤 "분실물 · 시계"는 단위가 아님, 호수만 쓴 글(사진 앞 한 줄)은 대화(AI · 확인 필요에 안 감)
+{
+  const RF = ['main-1201', 'main-1202', 'annex-1203', 'main-1203', 'annex-1210', 'main-613', 'main-1714'];
+  const F = [
+    ['본관 1201호 분실물 두고 갔다고 하십니다', { kind: 'lost', rid: 'main-1201', items: [] }],
+    ['본관 1202호 세탁물입니다', { kind: 'none', items: [] }],
+    ['신관 1203 주방 음식물 정리 부탁드립니다', { items: [] }],
+    ['우편물 왔습니다', { kind: 'none', items: [] }], ['1202 물품 갯수 맞춰 주세요', { items: [] }],
+    ['본관 1201 분실물', { kind: 'lost', rid: 'main-1201' }], ['본관 1201. 시계 있습니다', { kind: 'lost', rid: 'main-1201' }],
+    ['본관 1202 물 4병 부탁드립니다', { kind: 'deliv', items: [{ id: 'water', qty: 4 }] }], ['본관 1202 수건 2 물 2', { kind: 'deliv', items: [{ id: 'water', qty: 2 }, { id: 'big', qty: 2 }] }],
+    ['본관 1202 물2개', { kind: 'deliv', items: [{ id: 'water', qty: 2 }] }],
+    ['본관 1202 세면대 물이 잘안내려갑니다', { kind: 'defect' }], ['본관 1202 화장실 물이 조금씩 세요', { kind: 'defect' }],
+    ['신 1210', { kind: 'chat', rid: 'annex-1210' }], ['신1210', { kind: 'chat', rid: 'annex-1210' }], ['본관 613호', { kind: 'chat', rid: 'main-613' }],
+    ['1714입니다', { kind: 'chat', room: '1714' }], ['신 1210 호', { kind: 'chat' }],
+    ['신 1210 생수 2', { kind: 'deliv', rid: 'annex-1210' }], ['1201 30분 뒤', { kind: 'none', room: '' }]
+  ];
+  const fb = [];
+  for (const [t, want] of F) { const g = P.parseMany(t, { rooms: RF }); if (!Object.keys(want).every(k => JSON.stringify(g[k]) === JSON.stringify(want[k]))) fb.push(t + ' → ' + JSON.stringify(g)); }
+  rec('⑧ 단톡 재생 F1 · F6 ' + F.length + '문장', !fb.length, fb.join(' | ') || '모두 맞음');
+}
 const gx = P.parse('1713 마실 거 좀', { rooms, extra: [{ phrase: '마실 거', kind: 'deliv', item: 'water' }] }), gy = P.parse('1713 마실 거 좀', { rooms });
 // ④ 청소 요청(대표 결정 326 = 가): 대표가 든 예 그대로 + 범위 · from만 · 오후로 보는 시각 · 내일 · 불출과 구분
 const K = [

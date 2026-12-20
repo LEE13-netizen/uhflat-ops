@@ -97,3 +97,14 @@ body{background:var(--bg-grid,none),var(--bg)}
 /* 2026-12-20: 청소 정산 그날 상세 6칸(본관 · 신관 · 정산 탭 · 정비X · 배달 · 확인 필요) — PC 3칸 2줄, 휴대폰 2칸 */
 .av-tiles.av-t6{grid-template-columns:repeat(3,minmax(0,1fr));margin:var(--sp-3) 0}
 @media(max-width:640px){.av-tiles.av-t6{grid-template-columns:repeat(2,minmax(0,1fr))}.av-tiles.av-t6 .av-tile:first-child{grid-column:auto}}
+/* 2026-12-20 예약표 자체 점검(결정 374~376) — 판정은 공용 av-verdict, 줄은 확인할 예약 목록과 같은 모양 */
+.sc-body .av-verdict{margin:10px 14px}
+.av-list .probs>li.sc-row{border:0!important;border-radius:0!important;border-bottom:1px solid var(--hair)!important;padding:0!important;box-shadow:none}
+.av-list .probs>li.sc-row::before{display:none}
+.sc-row .av-row{grid-template-columns:150px 64px 0 minmax(0,1fr) 140px minmax(0,260px)}
+.sc-row .av-row .c{white-space:normal}
+.sc-flag{margin:8px 0 4px;padding:10px 14px;border-radius:var(--r-card);background:var(--hot-bg);color:var(--hot);font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;display:flex;gap:8px;align-items:baseline}
+.sc-flag::before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:var(--hot-line);transform:translateY(-1px)}
+.sc-cov{margin:4px 0 10px}
+@media (max-width:760px){.sc-row .av-row{grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"a d r" "w w w" "f f f"}.sc-row .av-row .c2{display:block;grid-area:d;color:var(--muted)}}
+.sc-body .sc-flag{margin:0 14px 12px}

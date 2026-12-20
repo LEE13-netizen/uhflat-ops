@@ -51,6 +51,12 @@
     return [...out].filter(k => k.length >= 3 || /[가-힣]/.test(k) && k.length >= 2);
   }
   const sym = (t, n) => { let s = ""; while (s.length < n) for (let i = 0; i < t.length && s.length < n; i++) s += SYMS[t.charCodeAt(i) % 16]; return s; };
+  // v2 낱말 번호(x) → 사전 낱말을 붙인 t(= Settle.gs stPack_의 반대)
+  function unpack(M, tk) {
+    let t = M.t || "", v = 0, prev = -1; const x = M.x || "";
+    for (let i = 0; i < x.length; i++) { const c = B64.indexOf(x[i]); v = v * 32 + (c & 31); if (!(c & 32)) { prev += v + 1; t += tk.slice(prev * 9, prev * 9 + 9); v = 0; } }
+    return t;
+  }
   const ymdDate = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s)); return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null; };
 
   // 올린 플랫폼 파일에서 대조에 쓰는 값만 모음(엔진 identifyInSheet · mmPlatformUnits · mmSecondPass와 같은 방식으로 뽑음)
@@ -87,7 +93,8 @@
     const fake = {}; Object.keys(r4).forEach(t => { if (!real[t] && V.ids.has(normKey(t))) fake[t] = t + "Z"; });   // 가짜 번호가 우연히 다른 플랫폼 번호와 같으면 비켜 둠
     const resOf = t => !t ? null : real[t] || fake[t] || t;
     // 2) 메모 묶음 → 대신 메모(엔진이 메모에서 찾는 값 중 이 메모에 실제로 있던 것만)
-    const memo = {}; parts.forEach(p => Object.assign(memo, p.payload.memo || {}));
+    // v2(낱말 사전): 묶음마다 사전(tk)이 달라 합치기 전에 묶음 안에서 t(한 메모 낱말) + 사전[x]로 v1 모양의 t로 되돌린다
+    const memo = {}; parts.forEach(p => { const P = p.payload, m = P.memo || {}; if (!P.tk) { Object.assign(memo, m); return; } Object.keys(m).forEach(g => { memo[g] = Object.assign({}, m[g], { t: unpack(m[g], P.tk) }); }); });
     // 플랫폼 값 → 뒤섞은 값 사전(값 하나에 대신 메모에 넣을 줄). 메모마다 자기 낱말만 사전에서 찾는다(메모 수 × 플랫폼 값 수를 돌지 않음)
     const dict = new Map, put = (t, v, line) => { const k = h(t, v); const a = dict.get(k); if (a) a.push(line); else dict.set(k, [line]); };
     V.res.forEach(r => put("K", normKey(r), r));
@@ -149,5 +156,5 @@
     return b;
   }
 
-  G.SettleSync = { build, apply, hmacFn, sha256, tk, platformValues };
+  G.SettleSync = { build, apply, hmacFn, sha256, tk, platformValues, unpack };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -122,7 +122,9 @@
     const W = wings || [], days = new Map(), idx = new Map();
     W.forEach((w, i) => idx.set(w, i));
     const day = ci => { if (!days.has(ci)) days.set(ci, { ci, main: [], annex: [], other: [], bad: 0, warn: 0 }); return days.get(ci); };
-    const lines = W.map((w, i) => ({ wi: i, dong: w.dong, room: w.wingsRoom || w.room, no: String(+w.room || w.room), ci: w.ci, co: w.co, partner: w.partner || "", status: w.status || "", nat: "", tel: null, marks: [] }));
+    // 2026-12-21: 윙스 객실 칸이 호수 꼴(3~4자리)이 아니면(여러 객실 · 배정 전) "윙스 객실 배정 전" — 동은 모름(db-recon.js와 같은 규칙)
+    const okNo = w => /^\d{3,4}$/.test(String(+w.room || w.room || ""));
+    const lines = W.map((w, i) => ({ wi: i, dong: okNo(w) ? w.dong : "", room: okNo(w) ? (w.wingsRoom || w.room) : "윙스 객실 배정 전", no: okNo(w) ? String(+w.room || w.room) : "", bad: !okNo(w), ci: w.ci, co: w.co, partner: w.partner || "", status: w.status || "", nat: "", tel: null, marks: [] }));
     if (out) ["main", "annex"].forEach(b => out.r.res[b].forEach(x => { const i = idx.get(x.w); if (i == null) return; const L = lines[i];
       L.nat = String(x.row[11] == null ? "" : x.row[11]); L.tel = String(x.row[14] == null ? "" : x.row[14]).trim() !== ""; L.row16 = true; }));
     if (out) out.r.issues.forEach(it => { const i = idx.get(it.w); if (i == null) return; lines[i].marks.push({ t: "warn", text: maskLong(it.text), fix: "예약표 메모 · 윙스 확인" }); });

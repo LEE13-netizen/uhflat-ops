@@ -112,6 +112,9 @@ details.opt{margin-top:var(--sp-3)}
 .rcd{margin-top:var(--sp-2);padding:var(--sp-2) var(--sp-3);background:var(--bg);border-radius:var(--r-s);font-size:var(--fs-sub);display:grid;gap:var(--sp-1)}
 .rcd b{font-weight:700}
 /* [2026-12-15 결정 248~250] 날짜별 명단 */
+.dpick{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);margin:var(--sp-2) 0 0}
+.dpick label{font-weight:700}
+.dpick input{min-height:44px;font-size:16px;padding:0 var(--sp-2);border:1px solid var(--line);border-radius:var(--r-s);background:var(--card)}
 .dts{display:flex;gap:var(--sp-2);overflow-x:auto;padding:2px 2px var(--sp-2);margin:var(--sp-2) 0 0;-webkit-overflow-scrolling:touch}
 .dt{flex:none;min-width:96px;min-height:var(--h-tap);text-align:left;padding:var(--sp-2) var(--sp-3);border:1px solid var(--line);border-radius:var(--r-s);background:var(--card);color:var(--ink);cursor:pointer;font-size:var(--fs-sub);line-height:1.4}
 .dt b{display:block;font-size:var(--fs-body)}.dt .x{color:var(--c-danger);font-weight:700}.dt .y{color:var(--c-warn);font-weight:700}.dt .o{color:var(--muted)}
@@ -185,6 +188,8 @@ details.opt{margin-top:var(--sp-3)}
   <section class="card" id="dateCard" hidden>
     <h2>③ 날짜별 명단 · 복사</h2>
     <p class="sub" id="dateSub" style="margin:0"></p>
+    <!-- 2026-12-21 대표 질문 "디비 오늘것만 나오는데 날짜별로 지정 출력도 가능한가" (Ops 11기 전달): 날짜 띠는 올린 윙스 파일의 체크인 날짜뿐 → 지난 날짜도 직접 고르기 -->
+    <div class="dpick"><label for="dPickD">날짜 고르기</label><input type="date" id="dPickD"><span class="sub" id="dPickNote">지난 날짜도 고를 수 있습니다(1년 안). 윙스 파일에 없는 날은 예약표(OPS 손님 목록)만 보입니다.</span></div>
     <div class="dts" id="dts" role="group" aria-label="체크인 날짜"></div>
     <div class="dseg" id="dseg" role="group" aria-label="동"></div>
     <div id="dVerdict"></div>
@@ -229,7 +234,24 @@ details.opt{margin-top:var(--sp-3)}
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const st = { wings: null, mats: null, out: null, files: [], rc: null };
 
-  SettleStore.ready().then(S => { if (S.mode === "nologin") return; $("who").textContent = (S.me.name || "") + (S.mode === "local" ? " · 시험판(이 기기 저장)" : ""); steps(0); });
+  SettleStore.ready().then(S => { if (S.mode === "nologin") return; $("who").textContent = (S.me.name || "") + (S.mode === "local" ? " · 시험판(이 기기 저장)" : ""); steps(0); pickInit(); });
+  // ---------- 날짜 고르기(2026-12-21): 1년 전 ~ 90일 뒤. 윙스 파일 날짜면 그 날짜 띠로, 아니면 OPS 손님 목록만(guest_recon, 16칸 복사는 윙스 값이 있어야 함) ----------
+  const kdate = n => new Date(Date.now() + 9 * 3600e3 + n * 864e5).toISOString().slice(0, 10);
+  function pickInit() { const p = $("dPickD"); p.min = kdate(-365); p.max = kdate(90); $("dateCard").hidden = false; if (!st.wings) drawDate(); }
+  $("dPickD").addEventListener("change", e => { const v = e.target.value; if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return; st.dsel = v; st.dfil = st.dfil || "all"; $("dMsg").textContent = ""; drawDate(); });
+  async function drawExt(ci) {
+    const head = `<tr><th>객실</th><th>체크인~아웃</th><th>박</th><th>플랫폼</th><th>상태</th><th>예약번호</th></tr>`;
+    $("dVerdict").innerHTML = `<div class="verdict">${esc(dlab(ci))} 체크인 — WINGS 파일 범위 밖 · 예약표만(OPS 손님 목록) 읽는 중…</div>`; $("dBody").innerHTML = ""; $("dseg").innerHTML = "";
+    $("dAct").innerHTML = ""; 
+    let d; try { const S = await SettleStore.ready(); d = await S.api.guestRecon(ci, ci); } catch (e) { $("dVerdict").innerHTML = `<div class="verdict bad">! 예약표(OPS 손님 목록)를 읽지 못했습니다 — ${esc(e.message)}</div>`; return; }
+    if (st.dsel !== ci) return;
+    const rows = (d.rows || []).filter(g => g.ci === ci && g.state !== "gone"), sp = g => R().splitRoom(g.room);
+    const tbl = (t, list) => list.length ? `<h3>${esc(t)} ${list.length}</h3><div class="scroll"><table class="dtab">${head}${list.sort((a, b) => (+sp(a).no || 0) - (+sp(b).no || 0)).map(g => { const r = sp(g), n = g.out ? Math.round((Date.parse(g.out) - Date.parse(g.ci)) / 864e5) : "";
+      return `<tr><td><b>${esc(R().roomTxt(r.dong, r.no))}</b></td><td>${esc(R().md(g.ci))}${g.out ? "~" + esc(R().md(g.out)) : ""}</td><td>${esc(String(n))}</td><td>${esc(g.platform || "")}</td><td>${esc(R().L_TXT[g.state] || g.state || "")}</td><td>${g.resLast4 ? "…" + esc(g.resLast4) : ""}</td></tr>`; }).join("")}</table></div>` : "";
+    const m = rows.filter(g => sp(g).dong === "main"), a = rows.filter(g => sp(g).dong === "annex"), o = rows.filter(g => !sp(g).dong);
+    $("dVerdict").innerHTML = `<div class="verdict">${esc(dlab(ci))} 체크인 ${rows.length}건 — WINGS 파일 범위 밖 · 예약표만(OPS 손님 목록)<small>메모에 손님 정보가 있는 예약표 칸만 목록에 있습니다 · 16칸 복사 · 엑셀은 이 날짜가 든 윙스 파일을 올리면 됩니다</small></div>`;
+    $("dBody").innerHTML = tbl("본관", m) + tbl("신관", a) + tbl("동 모름", o) || '<p class="sub">이 날짜 체크인 예약이 OPS 손님 목록에 없습니다.</p>';
+  }
   // 다음 할 일(맨 위 검정 줄 안): ① 윙스 파일 올리기 → ② 틀린 줄 고치기 → ③ 날짜 골라 16칸 복사
   function steps(cur, one, two, three) { SettleStore.steps($("steps"), [one || "윙스 파일 올리기", two || "틀린 줄 고치기(윙스 / 예약표)", three || "날짜 골라 16칸 복사(또는 엑셀)"], cur); }
   const drop = $("upCard");   // 끌어다 놓기 = 기준 줄 카드 전체
@@ -316,7 +338,16 @@ details.opt{margin-top:var(--sp-3)}
       $("rcVerdict").innerHTML = `<div class="verdict bad">! 예약표(OPS에 연동된 것)를 읽지 못했습니다 — ${esc(e.message)}</div><div class="act"><button type="button" class="btn" id="rcRetry">다시 읽기</button></div>`;
       $("rcRetry").onclick = () => recon(); st.rc = null; return;
     }
-    st.rc = { res: R().compare(W, list, { full }), list, full, lastSync, from, to, name: (st.files.find(f => f.kind === "sdb") || {}).name || "" };
+    // 2026-12-21: 예약표 칸 그대로의 정산 연동 자료로 목록 쪽 거짓 경고를 거른다(볼 권한이 없거나 자료가 없으면 지금처럼 목록만)
+    let sheet = null, sheetFrom = "", sheetTo = "", sheetAt = 0;
+    try {
+      const yms = []; for (let m = from.slice(0, 7); m <= to.slice(0, 7) && yms.length < 14; m = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 1)).toISOString().slice(0, 7)) yms.push(m);
+      const ps = [];
+      for (const ym of yms) { const rows = await S.api.sheetRead(ym); (rows || []).forEach(r => { if (r && r.payload) { ps.push({ ym, bld: r.bld, payload: r.payload }); const t = Date.parse(r.synced_at || "") || 0; if (t > sheetAt) sheetAt = t; } }); }
+      const got = [...new Set(ps.map(p => p.ym))].sort();
+      if (got.length) { sheet = R().sheetBookings(ps); sheetFrom = got[0] + "-01"; const z = got[got.length - 1]; sheetTo = new Date(Date.UTC(+z.slice(0, 4), +z.slice(5, 7), 0)).toISOString().slice(0, 10); }
+    } catch (e) { sheet = null; }
+    st.rc = { res: R().compare(W, list, { full, sheet, sheetFrom, sheetTo }), list, full, lastSync, from, to, sheetAt, name: (st.files.find(f => f.kind === "sdb") || {}).name || "" };
     drawRc();
   }
   function drawRc() { drawRc0(); foldRc(); drawDate(); stepsNow(); }
@@ -357,7 +388,7 @@ details.opt{margin-top:var(--sp-3)}
     const C = st.rc, r = C.res, ack = ackGet(), probs = r.probs.filter(p => !ack[p.id]);
     const m1 = +C.from.slice(5, 7), m2 = +C.to.slice(5, 7);
     $("rcTitle").textContent = `② 틀린 줄(윙스 ↔ 예약표) · ${m1 === m2 ? m1 : m1 + "~" + m2}월`;
-    $("rcBase").textContent = `기준: 예약표(${C.lastSync ? "OPS 반영 " + hm(C.lastSync) : "OPS 연동 기록 없음"} · 입실 ${R().md(C.from)} ~ ${R().md(C.to)}) · 윙스 파일 ${C.name}`;
+    $("rcBase").textContent = `기준: 예약표(${C.lastSync ? "OPS 반영 " + hm(C.lastSync) : "OPS 연동 기록 없음"} · 입실 ${R().md(C.from)} ~ ${R().md(C.to)}) · 윙스 파일 ${C.name}` + (C.res.sheetUsed ? ` · 예약표 칸 다시 확인(정산 연동 ${C.sheetAt ? hm(C.sheetAt) : ""})${C.res.nQuiet ? ` — 목록 모양 차이 ${C.res.nQuiet}건은 예약표 칸이 WINGS와 같아 뺐습니다` : ""}` : " · 예약표 칸 다시 확인 못 함(정산 연동 자료 없음 · 권한)");
     C.left = probs.length;
     $("srcBase").innerHTML = `<span class="av-dot ${C.list.length ? "" : "w"}"></span>${C.lastSync ? "OPS 반영 " + esc(hm(C.lastSync)) : "연동 기록 없음"} · ${C.list.length}건`;
     $("srcRange").innerHTML = `<span class="av-dot"></span>입실 ${esc(R().md(C.from))} ~ ${esc(R().md(C.to))}`;
@@ -415,18 +446,20 @@ details.opt{margin-top:var(--sp-3)}
   const WD = ["일", "월", "화", "수", "목", "금", "토"];
   const dlab = ci => { const d = new Date(ci + "T00:00:00"); return isNaN(d) ? ci : `${d.getMonth() + 1}/${d.getDate()} (${WD[d.getDay()]})`; };
   function drawDate() {
-    if (!st.wings) return;
+    if (!st.wings) { $("dts").innerHTML = ""; $("dateSub").textContent = "윙스 파일을 올리면 그 파일의 체크인 날짜가 아래 띠로 나옵니다"; if (st.dsel) { $("dPickD").value = st.dsel; drawExt(st.dsel); } return; }
     const ack = ackGet(), noList = !!(st.rc && !st.rc.list.length), probs = st.rc && !noList ? st.rc.res.probs.filter(p => !ack[p.id]) : [];   // OPS 목록이 비면 대조 어긋남은 넣지 않음(대조 카드가 "비어 있음"으로 알림)
     const D = SettleDb.byDate(st.wings.rows, st.out, probs, id => R().splitRoom(id));
     st.dd = D;
-    if (!D.days.length) { $("dateCard").hidden = true; return; }
-    if (!st.dsel || !D.days.some(d => d.ci === st.dsel)) st.dsel = D.first;
+    if (!st.dsel) st.dsel = D.first || "";
     if (!st.dfil) st.dfil = "all";
     $("dateCard").hidden = false;
+    const inFile = D.days.some(d => d.ci === st.dsel);
     $("dateSub").textContent = `빨강 = 틀린 줄 · 노랑 = 확인 필요${noList ? " · 이 기간 예약표가 OPS에 없어 틀린 줄은 빠졌습니다" : st.rc ? "" : " · 예약표 읽는 중"}`;
     $("dts").innerHTML = D.days.map(d => { const n = d.main.length + d.annex.length + d.other.length;
       const tag = d.bad ? `<span class="x">⚠ ${d.bad + d.warn}건</span>` : d.warn ? `<span class="y">확인 ${d.warn}건</span>` : `<span class="o">✓ 맞음</span>`;
       return `<button type="button" class="dt" data-dt="${esc(d.ci)}" aria-pressed="${d.ci === st.dsel}" aria-label="${esc(dlab(d.ci))} 체크인 ${n}건"><b>${esc(dlab(d.ci))}</b>본관 ${d.main.length} · 신관 ${d.annex.length}<br>${tag}</button>`; }).join("");
+    $("dPickD").value = st.dsel || "";
+    if (!inFile) { if (st.dsel) drawExt(st.dsel); return; }   // 윙스 파일 밖 날짜 = 예약표만
     const day = D.days.find(d => d.ci === st.dsel), all = day.main.concat(day.annex, day.other), bad = all.filter(L => L.marks.length);
     $("dseg").innerHTML = [["all", `전체 ${all.length}`], ["main", `본관 ${day.main.length}`], ["annex", `신관 ${day.annex.length}`], ["bad", `⚠만 ${bad.length}`]]
       .map(([k, t]) => `<button type="button" class="btn" data-dfil="${k}" aria-pressed="${st.dfil === k}">${esc(t)}</button>`).join("");
@@ -437,7 +470,7 @@ details.opt{margin-top:var(--sp-3)}
       const head = `<tr><th>객실</th><th>체크인~아웃</th><th>박</th><th>플랫폼</th><th>상태</th><th>예약번호</th><th>국적</th><th>연락처</th></tr>`;
       const body = rows.map(L => { const w = L.wi >= 0 ? st.wings.rows[L.wi] : null, n = L.co ? Math.round((Date.parse(L.co) - Date.parse(L.ci)) / 864e5) : "";
         const cls = L.marks.some(m => m.t === "bad") ? "dbad" : L.marks.length ? "dwarn" : "";
-        const room = L.wi >= 0 ? R().roomTxt(L.dong, L.no) : L.room;
+        const room = L.wi >= 0 && !L.bad ? R().roomTxt(L.dong, L.no) : L.room;
         const tr = `<tr class="${cls}"><td><b>${esc(room)}</b></td><td>${esc(R().md(L.ci))}${L.co ? "~" + esc(R().md(L.co)) : ""}</td><td>${esc(String(n))}</td><td>${esc(L.partner)}</td><td>${esc(L.status)}</td><td>${esc(w ? SettleDb.last4(w.resNo) : "")}</td><td>${esc(L.nat || (st.out ? "" : "—"))}</td><td>${L.tel === null ? "—" : L.tel ? "있음" : "없음"}</td></tr>`;
         const sub = L.marks.length ? `<tr class="dsub ${cls}"><td colspan="8"><div class="dsw">${L.marks.map(m => `<${m.id ? `button type="button" data-goto="${esc(m.id)}"` : "span"} class="mk ${m.t}">${m.t === "bad" ? "⚠" : "!"} ${esc(m.text)} <span class="fx">→ 고칠 곳: ${esc(m.fix)}</span></${m.id ? "button" : "span"}>`).join("")}</div></td></tr>` : "";
         return tr + sub; }).join("");

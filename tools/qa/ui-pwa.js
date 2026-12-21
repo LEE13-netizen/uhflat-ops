@@ -8,7 +8,10 @@
 //   시험 서버: run-all의 시험 사이트(local.html)에는 index.html · manifest · sw.js · 아이콘이 없어, 이 시험이 저장소 폴더를 그대로 내주는 작은 서버를 따로 띄운다(빈 포트)
 const { chromium, devices } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
-const ROOT = path.resolve(__dirname, '../..');
+// 저장소 폴더: 저장소에서 바로 돌리면 ../.., run-all이 시험 파일을 임시 폴더(S)로 복사해 돌리면 S/site/web 연결이 가리키는 곳의 위
+const ROOT = [path.resolve(__dirname, '../..'), process.env.S && (() => { try { return path.dirname(fs.realpathSync(path.join(process.env.S, 'site', 'web'))); } catch (e) { return ''; } })()]
+  .find(d => d && fs.existsSync(path.join(d, 'manifest.webmanifest')));
+if (!ROOT) { console.error('저장소 폴더(manifest.webmanifest)를 찾지 못함'); process.exit(1); }
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml' };
 let BASE = '';
 const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${String(note == null ? '' : note).replace(/\s+/g, ' ').slice(0, 300)}`); };

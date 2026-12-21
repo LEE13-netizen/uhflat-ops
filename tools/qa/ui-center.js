@@ -23,7 +23,7 @@ const ROWS = [
 ];
 async function boot(b, auth, opt) {
   opt = opt || {};
-  const { ctx, page, log } = await open(b, { role: auth.dept === 'HK' ? 'hk' : 'fo', mobile: !!opt.mobile });
+  const { ctx, page, log } = await open(b, { role: auth.dept === 'HK' ? 'hk' : auth.dept === 'FM' ? 'fm' : 'fo', mobile: !!opt.mobile });
   await page.evaluate(([auth, rows, opt]) => {
     window.__calls = []; window.__rows = rows.map(r => Object.assign({ lang: null, tr: null, parse: null, photos: [], deleted_at: null }, r)); window.__ch = null; window.__fail = 0;
     OPS.Auth = Object.assign({ kind: 'personal', uid: 'u-me', name: '시험', owner: false, head: false, lead: false, dept: 'FO', homeB: '', allowed: [auth.dept || 'FO'] }, auth);   // allowed = 실제 로그인과 같게(메뉴 그리기에 필요)
@@ -475,6 +475,10 @@ async function boot(b, auth, opt) {
         /성함/.test(a.s0.ph) && a.s0.vis === a.s0.all && a.sNo.vis === a.want && a.want < a.s0.all && a.sNm.vis === 1 && a.sKo.vis === 1 && a.sNone.vis === 0 && /zzz」에 맞는 오늘 입실 없음/.test(a.sNone.msg) && a.sNone.x && a.sClr.vis === a.s0.all && !a.sClr.x && !a.sClr.msg && a.foc === 'arrQ' && a.srv === 0 && !a.err.length, JSON.stringify(a));
       const n = await run(false);
       rec('㉒ 성함 못 보는 계정: 칸 「호수로 찾기」 · 성함으로는 안 걸림(0줄) · 호수로는 걸림', /^호수로 찾기$/.test(n.s0.ph) && n.sNm.vis === 0 && n.sKo.vis === 0 && n.sNo.vis === n.want && !n.err.length, JSON.stringify({ ph: n.s0.ph, nm: n.sNm.vis, ko: n.sKo.vis, no: n.sNo.vis, want: n.want }));
+      for (const dept of ['HK', 'FM']) { const { ctx, page } = await boot(b, { dept, name: '시험' + dept });
+        await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
+        const t = await page.evaluate(() => ({ tab: !!document.querySelector('#chatTabs [data-chtab="arr"]'), find: !!document.getElementById('arrQ') }));
+        rec(`㉒ ${dept === 'HK' ? '키핑' : '시설'} 계정: 「금일 입실」 탭 · 찾기 칸 없음(프론트 · 관리 · OWNER만, 대표 확인 "금일 입실란은 프론트만")`, !t.tab && !t.find, JSON.stringify(t)); await ctx.close(); }
       const m = await run(true, true);
       rec('㉒ 휴대폰 390: 찾기 칸 44px 이상 · 넘침 0 · 성함 일부로 1줄', m.h.i >= 44 && m.h.ov <= 0 && m.sNm.vis === 1 && !m.err.length, JSON.stringify({ h: m.h, nm: m.sNm.vis }));
     }

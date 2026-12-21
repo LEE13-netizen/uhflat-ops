@@ -114,7 +114,7 @@
       const items = OPS.Desk ? OPS.Desk.ITEMS.concat(OPS.Desk.TASKS) : [];
       const a = A();
       const ctx = { rooms: D.rooms, bld: OPS.chatWorkB ? OPS.chatWorkB() : "", home: a && a.homeB || "", items, extra: D.extra,
-        stockItems: (D.stockItems || []).filter(x => x.cat === "etc"), replyTo: opt && opt.replyTo || null };
+        stockItems: (D.stockItems || []).filter(x => x.cat === "etc"), replyTo: opt && opt.replyTo || null, noStock: !(D.stockItems || []).length };   // 0092 전(재고 품목 표 없음)이면 재고로 읽지 않음 — 지금과 같음
       return P.parseMany ? P.parseMany(text, ctx) : P.parse(text, ctx);   // 호수가 둘 이상이면 건마다 나눔(결정 350 = 가) — 하나면 parse와 같음
     },
 

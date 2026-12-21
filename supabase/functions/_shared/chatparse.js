@@ -218,7 +218,7 @@
     if (rs.length === 1 && ROOM_ONLY.test(t)) return Object.assign(out, { kind: "chat", room, rid });
     // 재고(결정 389): 호수 없는 재고 글 · 재고 물음에 단 답장. 하자 · 분실물 낱말이 있으면 그쪽
     //   호수처럼 보이는 수("바스 1000")가 모두 재고 수량으로 쓰였으면 재고
-    if (!any(t, DICT.defect) && !any(t, DICT.lost)) { const sk = stockOf(t, ctx);
+    if (!ctx.noStock && !any(t, DICT.defect) && !any(t, DICT.lost)) { const sk = stockOf(t, ctx);   // noStock = 서버에 0092가 없음(부르는 쪽이 정함)
       if (sk && (!rs.length || (ctx.replyTo && ctx.replyTo.kind === "stock") || (any(t, DICT.stock) && rs.every(r => sk.lines.some(l => l.qty === +r.no))))) return Object.assign(out, sk); }
     const nb = room && !rid ? { need: "bld" } : {};
     // 품목(사전 + 부르는 쪽이 준 품목 이름)

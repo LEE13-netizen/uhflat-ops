@@ -51,7 +51,7 @@ const prep = (page, steps) => page.evaluate(async ([D, steps]) => {
     const info = await page.evaluate(D => { const r = (JSON.parse(localStorage.getItem('opsFrame:v1:roomDays') || '{}')[D] || {}).rooms || {}; return { out: Object.keys(r).filter(k => /퇴실/.test(r[k].stay)).sort(), stay: Object.keys(r).filter(k => r[k].stay === '연박').sort() }; }, D);
     const mo = info.out.filter(x => x.startsWith('main-')), ao = info.out.filter(x => x.startsWith('annex-')), ms = info.stay.filter(x => x.startsWith('main-'));
     const no = id => id.split('-')[1];
-    const [A, B, C, E, F, G] = mo, AN = ao[0], S1 = ms[0], S2 = ms[1], S3 = ms[2], OTHER = mo[6];   // 2026-12-07 G도 본관(근무 동) · AN = 신관(다른 동에 잘못 배정된 방)
+    const [A, B, C, E, F, G] = mo, AN = ao[0], AN2 = ao[1], S1 = ms[0], S2 = ms[1], S3 = ms[2], OTHER = mo[6];   // 2026-12-07 G도 본관(근무 동) · AN = 신관(다른 동에 잘못 배정된 방)
     await login(page, { uid: 'u-c', name: '박하나', title: '룸메이드' }); await noDlg(page);
     // ---- 담당이 없을 때
     let v = await view(page);
@@ -66,7 +66,7 @@ const prep = (page, steps) => page.evaluate(async ([D, steps]) => {
     // ---- 방 준비: A 퇴실 완료(당일 입실) · B 우선 14:00 + 퇴실 완료 · C 레이트 10:30 · E 퇴실 전 · F 판매 중지 · G 퇴실 전 · AN 신관(다른 동) 배정 · S1 재실 11~13(정비+수건, 메모) · S2 재실 09~10(수건만) · S3 요청 없음
     await prep(page, [['FO', 'checkout', A], ['FO', 'prio', B, '14:00'], ['FO', 'checkout', B], ['FO', 'late', C, '10:30'],
       ['FO', 'request', S1, { from: '11:00', to: '13:00', kinds: ['정비', '수건 교체'], memo: '문 앞에 두기' }], ['FO', 'request', S2, { from: '09:00', to: '10:00', kinds: ['수건 교체'], memo: '' }],
-      ...[A, B, C, E, F, G, S1, S2, S3, AN].map(id => ['HK', 'asg', id, '박하나', 'u-c']), ['HK', 'asg', OTHER, '최두리', 'u-d'], ['FO', 'checkout', OTHER]]);
+      ...[A, B, C, E, F, G, S1, S2, S3, AN].map(id => ['HK', 'asg', id, '박하나', 'u-c']), ['HK', 'asg', OTHER, '최두리', 'u-d'], ['FO', 'checkout', OTHER], ['HK', 'asg', AN2, '박하나']]);   // 2026-12-21 430: AN2 = 신관 청소표에 이름만 같은 방(계정 없이) — 같은 이름 다른 직원 몫으로 보고 세지 않음
     await page.evaluate(async id => { window.__guardRole = 'FM'; await window.OPS.Store.set('ooo', id, { on: true, roomId: id, why: '시험: 누수', at: Date.now(), by: '시설', role: 'FM', log: [{ at: Date.now(), by: '시설', role: 'FM', act: '판매 중지 지정', why: '시험: 누수' }] }); window.__guardRole = ''; }, F);
     await paint(page); await noDlg(page);
     // ---- 배정 변경 표시(2026-12-07): 배정 전에 화면을 열어 둔 사람은 배정이 나오는 순간 "새로 배정됨 n실" 카드 1번 → OK 1번이면 사라진다(자세한 것은 ui-asgboard ⑩)
@@ -77,7 +77,7 @@ const prep = (page, steps) => page.evaluate(async ([D, steps]) => {
     v = await view(page);
     const ids = v.rows.map(r => r.id), row = id => v.rows.find(r => r.id === id) || { cls: '', t: '', go: '', act: '' };
     rec('배정을 받으면 내 방만(전체 보기 단추 · 안내 줄 없음)', !(await page.locator('#fsView .fsallbar, #fsView [data-fsall]').count()) && ids.length === 8, `${ids.length}줄`);
-    rec('내 담당 방만 보임(다른 사람 방 없음) · 근무 동(본관)만 — 신관에 배정된 방은 줄에 없고 "다른 동에 내 담당 방이 있습니다 1" 알림', ids.includes(A) && ids.includes(G) && !ids.includes(OTHER) && !ids.includes(AN) && ids.every(x => x.startsWith('main-')) && ids.length === 8 && /다른 동에 내 담당 방이 있습니다 1/.test(v.txt), `${ids.length}줄 ${ids.map(no).join(',')}`);
+    rec('내 담당 방만 보임(다른 사람 방 없음) · 근무 동(본관)만 — 신관에 계정으로 배정된 방은 줄에 없고 "다른 동에 내 계정으로 배정된 방 <호수>" 알림(이름만 같은 신관 방 AN2는 세지 않음, 430)', ids.includes(A) && ids.includes(G) && !ids.includes(OTHER) && !ids.includes(AN) && !ids.includes(AN2) && ids.every(x => x.startsWith('main-')) && ids.length === 8 && new RegExp('다른 동에 내 계정으로 배정된 방 ' + no(AN) + ' · 부서장에게 이 번호를 알려 주세요').test(v.txt), `${ids.length}줄 ${ids.map(no).join(',')}`);
     rec('순서: 우선(14:00) → 당일 입실 퇴실 → 재실 시간순(09시 → 11시) → 기다림', ids.indexOf(B) === 0 && ids.indexOf(A) === 1 && ids.indexOf(S2) < ids.indexOf(S1) && ids.indexOf(S1) < ids.indexOf(E) && ids.indexOf(S1) < ids.indexOf(C), ids.map(no).join(' → '));
     rec('줄 = 큰 호수 + 청소 종류 꼬리표 + 시각 하나 + 큰 단추 1개', /퇴실 청소/.test(row(B).t) && /14:00 입실 우선/.test(row(B).t) && /시작/.test(row(B).go) && /재실청소/.test(row(S1).t) && /11:00~13:00/.test(row(S1).t) && /시작/.test(row(S1).go), `${row(B).t} / ${row(S1).t}`);   // 2026-12-21 결정 415: 재실도 [▶ 시작]
     rec('수건만 요청은 청소 종류 대신 요청 종류(수건 교체) · 사람이 쓴 메모는 그대로', /수건 교체/.test(row(S2).t) && !/재실청소/.test(row(S2).t) && /문 앞에 두기/.test(row(S1).t), `${row(S2).t} / ${row(S1).t}`);

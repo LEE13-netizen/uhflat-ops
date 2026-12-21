@@ -5566,7 +5566,12 @@
   // ---------- [web] 담당(룸메이드): 청소표 담당 칸 + 부서장이 바꾼 것(앱이 우선) ----------
   const splitNames = v => String(v || "").split(/[\/,·&+]|\s{2,}/).map(x => x.trim()).filter(Boolean);
   const normName = v => String(v || "").replace(/\s+/g, "").toLowerCase();
-  const sameName = (a, b) => { const x = normName(a), y = normName(b); return !!x && !!y && (x === y || (Math.min(x.length, y.length) >= 2 && (x.includes(y) || y.includes(x)))); };
+  // [web] 2026-12-21 대표 답 430(Ops 11기 전달, 원문 "다른동에 배정될일이없어서" — Ops 지시: 이름 일부 겹침 판정을 정확히 같은 이름으로):
+  //   예전 = 둘 다 2글자 이상이면 한쪽이 다른 쪽을 품을 때도 같은 사람("김민지" ↔ "민지") → 짧은 이름을 쓰는 다른 직원의 방이 내 방으로 잡혔다.
+  //   지금 = 공백 · 대소문자만 맞춘 뒤 정확히 같을 때만. 청소표에 짧은 이름을 쓰면 계정 「청소표 이름」(결정 147, nameAlias)으로 맞춘다.
+  //   배정 도구(asgIs)는 이미 정확히 같을 때만이었다 — 이제 내 방 · 남의 방 · 이름 빈칸 알림 · 근무 이름 고르기가 같은 기준.
+  //   서버(0053 · 0061 own_same)는 그대로 넓다(내 방 저장을 막지 않는 쪽이라 화면이 더 좁아도 막히는 저장은 없음).
+  const sameName = (a, b) => { const x = normName(a), y = normName(b); return !!x && x === y; };
   function asgOf(id, date) {
     const d = date || st.rdate, sv = d === st.rdate ? st.svc[id] : null;
     if (sv && sv.asg !== undefined && sv.asg !== null) return sv.asg.name || "";
@@ -9227,12 +9232,15 @@
     if (bNeedPick()) return { L: [], all: false, any: false, pick: true };   // 2026-12-07 근무 동을 고르기 전에는 방을 보이지 않는다
     const wb = multiB() ? workB() : "", inWb = x => !wb || x.r.b === wb;
     const all0 = svcRows(), all = all0.filter(inWb), me = myName(), mine0 = me ? all0.filter(x => isMine(x.id, me)) : [], mine = mine0.filter(inWb);
-    const away = mine0.length - mine.length;   // 다른 동에 배정된 내 방(잘못 배정 · 동을 잘못 고름) — 줄은 보이지 않고 건수만 알린다
+    // 다른 동에 배정된 내 방 — 줄은 보이지 않고 건수 · 호수만 알린다.
+    //   [web] 2026-12-21 대표 답 430(원문 "다른동에 배정될일이없어서"): 룸메이드는 한 동 고정(결정 200)이라 이름만 같은 다른 동 방은 같은 이름의 다른 직원 몫으로 보고 세지 않는다.
+    //   개인 계정은 부서장이 계정으로 정한 배정(asg.to = 내 계정)만 센다 = 실제 잘못 배정. 공용 PIN · 시험판은 계정이 없어 지금처럼 이름으로
+    const A0 = OPS.Auth, awayL = mine0.filter(x => !inWb(x) && (!(A0 && A0.kind === "personal") || asgTo(x.id) === A0.uid)), away = awayL.length;
     // 2026-12-17 전체 점검: 내 방이 있어도 [전체 방 보기]로 담당 없는 방을 맡을 수 있게(결정 181 · 200 [이 방 내가 할게요]) — 전에는 내 방이 하나라도 있으면 그 길이 없었다
-    if (mine.length && fsAllMOn()) return { L: all, all: true, any: true, wb, away, mineN: mine.length };
-    if (mine.length) return { L: mine, all: false, any: true, wb, away };
-    if (!fsAllOn()) return { L: [], all: false, any: all.length > 0, wb, away };
-    return { L: all, all: true, any: all.length > 0, wb, away };
+    if (mine.length && fsAllMOn()) return { L: all, all: true, any: true, wb, away, awayL, mineN: mine.length };
+    if (mine.length) return { L: mine, all: false, any: true, wb, away, awayL };
+    if (!fsAllOn()) return { L: [], all: false, any: all.length > 0, wb, away, awayL };
+    return { L: all, all: true, any: all.length > 0, wb, away, awayL };
   };
   const fsRows = () => fsScope().L;
   const fsReady = () => !Store.backend || (st.svcGot === st.rdate && !!st.daysGot);   // 오늘 청소 기록(roomSvc)과 객실 자료(roomDays)를 한 번이라도 받았나
@@ -9321,9 +9329,13 @@
       : fm ? `<b class="fsst">🔧 수리 중 · 부서장 확인</b>` : B("done", "✔ 입실 가능", "ok");   // 끝나지 않은 시설 업무가 있으면 입실 가능은 사유가 필요 → 부서장이 전체 화면에서
     else btn = !s.start ? B("start", "▶ 시작") : !workOn() ? B("done", "✔ 청소 완료", "ok") : WB();   // [web] 2026-12-21 대표 결정 415 = 가: 재실 · 전체재실도 [▶ 시작] → [✔ 청소 완료](큰 단추 하나 · 줄 높이 120 규칙). 시작 없이 완료는 객실 창 · 표 단계 메뉴에서(막지 않음 — 시간 없음)   // [web] 2026-12-12 재실 방도 [▶ 시작] → 작업 화면   // [web] 2026-12-08 [더티룸](재실 방, 더티룸일 때만 누름)
     return `<div class="fsrow ${cls} ${s.start && !s.cleaned && !s.done ? "ing" : ""} ${fresh ? "asgnew" : ""}" data-fsrow="${id}">
-      <div class="fsi">${fresh ? `<b class="fsasg">🆕 <span>새로 배정됨</span>${fat ? ` · <span data-noi18n>${esc(fat)}</span>` : ""}</b>` : ""}<div class="fsl">${twoB ? `<i class="fsbd fsbd-${esc(x.r.b)}">${esc(bName(x.r.b))}</i>` : ""}${rhBtn(x.id, `<b class="fsn" data-noi18n>${esc(x.r.no)}</b>`)}${vipChip(x.id)}${kind}${time}</div>${state}${fm && !blk ? `<span class="fsfm">🔧 수리 중</span>` : ""}${notes ? `<div class="fsx">${notes}</div>` : ""}${inspRowTxt(x)}${(/data-svc="(cleaned|done)"/.test(btn) || (workOn() && /data-svc="start"|data-work=/.test(btn))) && lnLine(x) && !/class="lnl no"/.test(lnLine(x)) ? `<div class="fsln">${lnLine(x)}</div>` : ""}</div>
+      <div class="fsi">${fresh ? `<b class="fsasg">🆕 <span>새로 배정됨</span>${fat ? ` · <span data-noi18n>${esc(fat)}</span>` : ""}</b>` : ""}<div class="fsl">${twoB ? `<i class="fsbd fsbd-${esc(x.r.b)}">${esc(bName(x.r.b))}</i>` : ""}${rhBtn(x.id, `<b class="fsn" data-noi18n>${esc(x.r.no)}</b>`)}${vipChip(x.id)}${kind}${time}${fsStep(x)}</div>${state}${fm && !blk ? `<span class="fsfm">🔧 수리 중</span>` : ""}${notes ? `<div class="fsx">${notes}</div>` : ""}${inspRowTxt(x)}${(/data-svc="(cleaned|done)"/.test(btn) || (workOn() && /data-svc="start"|data-work=/.test(btn))) && lnLine(x) && !/class="lnl no"/.test(lnLine(x)) ? `<div class="fsln">${lnLine(x)}</div>` : ""}</div>
       <div class="fsa">${btn}${cls !== "other" ? lnAddBtn(x, "fs2") : ""}</div></div>`;
   }
+  // [web] 2026-12-21 대표 답 429 = 가(Ops 11기 전달, 시안 #725 · docs/룸메이드화면-v7-맞춤-시안.md B): 퇴실 방 카드에 단계 점 5개 + 지금 단계 이름.
+  //   「청소 · 재실」 표 「진행」 칸(ctDots)과 같은 기준 · 같은 이름(OUT_STEPS · outCur) — 새 판단 규칙 없음. 연장 · 재실 방은 없음(표와 같음)
+  const fsStep = x => { if (x.type !== "out" || (x.s && x.s.ext)) return ""; const ci = OUT_STEPS.findIndex(z => z[0] === outCur(x.s || {}));
+    return `<span class="fsstep"><span class="ctdots" aria-hidden="true">${OUT_STEPS.map((z, i) => `<i class="${i < ci ? "past" : i === ci ? "now cs-" + z[0] : ""}"></i>`).join("")}</span><b>${esc(OUT_STEPS[ci][1])}</b><span data-noi18n>${ci + 1}/5</span></span>`; };
   // [web] 2026-12-09 인스펙(대표 답 144 "그냥 취소가능으로"): 끝난 방에 점검 문제가 남아 있으면 칩에 "문제 n건 ›" — 누르면 「인스펙 결과」([문제 취소]). 문제가 없으면 예전 칩 그대로
   const fsMini = (x, twoB) => {
     const i = x.s.done && OPS.HkInsp ? OPS.HkInsp.ofStamp(x.s) : null, n = i ? i.bad.filter(b => !b.x).length : 0;
@@ -9356,7 +9368,7 @@
     const nowNx = nx && nxGo ? `<div class="nowl fsnow fsnx" role="status"><span class="nowl-n"><b>지금 할 일 ▶</b> <span><b data-noi18n>${esc((twoB ? bName(nx.r.b) + " " : "") + nx.r.no)}</b> ${nx.type === "out" ? "퇴실 청소" : "재실 청소"} · <span>${esc(nxGo.trim())}</span></span></span>${lnHint ? `<span class="nowl-w">${lnHint}</span>` : ""}</div>` : "";
     const hintTop = !nowNx && lnHint ? `<p class="fslnh">${lnHint}</p>` : "";
     const allBar = SC.all && L.length ? `<div class="fsallbar"><span><b>${SC.mineN ? "전체 방" : "배정 대기"}</b> · ${SC.wb ? esc(bName(SC.wb)) + " " : ""}전체 방입니다${OPS.Auth ? ` · <span>보기만</span>` : ""}</span><button type="button" data-fsall="0">← <span>뒤로</span></button></div>` : "";
-    const awayNote = SC.away ? `<p class="fsaway" role="status">⚠ <span>다른 동에 내 담당 방이 있습니다</span> <b>${SC.away}</b> · <span>부서장에게 확인해 주세요</span></p>` : "";
+    const awayNote = SC.away ? `<p class="fsaway" role="status">⚠ <span>다른 동에 내 계정으로 배정된 방</span> <b ${(SC.awayL || []).length > 6 ? "" : "data-noi18n"}>${esc(asgNos(SC.awayL || []))}</b> · <span>부서장에게 이 번호를 알려 주세요</span></p>` : "";   // 2026-12-21 430: 무엇을 할지(원칙 6) — 호수(6실 넘으면 n실)를 보이고 부서장에게 알림
     // [web] 2026-12-21 시험 운영 리허설 R7: 오늘 청소 기록 · 객실 자료를 받기 전에는 "불러오는 중" — 받은 뒤에만 배정 대기 여부를 판단(로그인 직후 몇 초 "배정 대기"로 보이던 것)
     const body = SC.pick ? `<div class="fswait"><i>🏢</i><b>근무 동을 골라 주세요</b><span>고른 동의 방만 보입니다</span></div>`
       : !fsReady() ? `<div class="fswait fsload" role="status" aria-busy="true"><i>⏳</i><b>내 방 불러오는 중</b><span>잠시만 기다려 주세요</span></div>`

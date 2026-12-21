@@ -5,6 +5,7 @@
    - ② 같은 예약 두 방: 같은 예약(가짜 번호) · 같은 날짜 · 같은 1박 금액이 다른 방에 — 엔진(recon.js)의 "시트 중복 의심"과 같은 기준을 대조 없이.
    - ⑧ 정보 누락: 금액이 있는데 채널을 모르거나, OTA 칸인데 예약번호가 없는 예약.
    - 결정 376 = 가: 이상 금액은 월 합계에서 빼지 않는다. flagAmt(확인 필요 금액)를 따로 돌려주고 화면이 "포함"을 크게 보인다.
+   - 2026-12-21 대표 결정(원문 "중복 금액도 넣기"): ② 같은 예약 두 방의 겹친 금액(두 번 센 쪽)도 flagAmt에 넣는다. ⑦과 같은 밤은 한 번만. flagBy = 동별 { amt, dup }.
    손님 이름 · 연락처 · 메모 원문은 이 자료에 없다(결정 91 · 272). 예약번호는 가짜 번호라 화면에 쓰지 않는다. */
 (function (G) {
   "use strict";
@@ -40,12 +41,13 @@
     all.forEach(x => { if (x.a <= 0 || x.a > C.cap) return; const g = grp[key(x)] || (grp[key(x)] = { s: 0, n: 0 }); g.s += x.a; g.n++; });
     const avgOf = x => { const g = grp[key(x)]; return g && g.n ? g.s / g.n : 0; };
     const items = []; let flagAmt = 0;
+    const flagBy = { main: { amt: 0, dup: 0 }, annex: { amt: 0, dup: 0 } }, amtNight = new Set();
     // ⑦ — 예약(가짜 번호, 없으면 방 + 입실일) 하나로 묶어 한 줄
     const amtG = new Map();
     all.filter(inRange).forEach(x => {
       const avg = avgOf(x), over = x.a > C.cap, many = avg > 0 && x.a > C.mult * avg;
       if (!over && !many) return;
-      flagAmt += x.a;
+      flagAmt += x.a; flagBy[bldOf(x.room)].amt += x.a; amtNight.add(x.room + "|" + x.d);
       const k = (x.tk || "r" + x.room + "|" + x.ad);
       const g = amtG.get(k) || { kind: "amt", room: x.room, d: x.d, n: 0, amt: 0, max: 0, avg, over: false, type: typeOf(rooms, x.room) };
       g.n++; g.amt += x.a; if (x.a > g.max) g.max = x.a; if (x.d < g.d) g.d = x.d; g.over = g.over || over; amtG.set(k, g);
@@ -55,13 +57,15 @@
     const dupG = new Map();
     all.filter(x => x.tk && x.a > 0).forEach(x => { const k = x.tk + "|" + x.d + "|" + x.a, g = dupG.get(k) || { rooms: new Set(), x }; g.rooms.add(x.room); dupG.set(k, g); });
     const dupR = new Map();
-    dupG.forEach(g => { if (g.rooms.size < 2 || !inRange(g.x)) return; const rs = [...g.rooms].sort(), k = g.x.tk + "|" + rs.join(","); const r = dupR.get(k) || { kind: "dup", room: rs[0], rooms: rs, d: g.x.d, n: 0, amt: 0 }; r.n++; r.amt += g.x.a * (rs.length - 1); if (g.x.d < r.d) r.d = g.x.d; dupR.set(k, r); });
+    dupG.forEach(g => { if (g.rooms.size < 2 || !inRange(g.x)) return; const rs = [...g.rooms].sort(), k = g.x.tk + "|" + rs.join(","); const r = dupR.get(k) || { kind: "dup", room: rs[0], rooms: rs, d: g.x.d, n: 0, amt: 0 }; r.n++; r.amt += g.x.a * (rs.length - 1); if (g.x.d < r.d) r.d = g.x.d; dupR.set(k, r);
+      rs.slice(1).forEach(rm => { if (amtNight.has(rm + "|" + g.x.d)) return; flagAmt += g.x.a; flagBy[bldOf(rm)].dup += g.x.a; }); });
     dupR.forEach(r => items.push(Object.assign(r, { why: `같은 예약이 ${r.rooms.map(roomTxt).join(" · ")}에 · 겹친 금액 ${Math.round(r.amt).toLocaleString("ko-KR")}원` + (r.n > 1 ? ` · ${r.n}박` : "") })));
     // ⑧ — 금액이 있는데 채널 모름, 또는 OTA인데 예약번호 없음(예약 하나 = 한 줄)
     const infoG = new Map();
     all.filter(inRange).forEach(x => {
       if (x.a <= 0) return;
-      const noCh = !x.ch, noNo = !!x.ch && !x.tk && !x.nonOta && !NONPLAT.has(x.ch);   // 2026-12-21: 현장결제 · VIP는 원래 예약번호 · 정산 파일이 없음(엔진 MM_NON_PLATFORM과 같은 목록) if (!noCh && !noNo) return;
+      const noCh = !x.ch, noNo = !!x.ch && !x.tk && !x.nonOta && !NONPLAT.has(x.ch);   // 2026-12-21: 현장결제 · VIP는 원래 예약번호 · 정산 파일이 없음(엔진 MM_NON_PLATFORM과 같은 목록)
+      if (!noCh && !noNo) return;
       const k = x.room + "|" + x.ad, g = infoG.get(k) || { kind: "info", room: x.room, d: x.d, n: 0, amt: 0, noCh, ch: x.ch };
       g.n++; g.amt += x.a; if (x.d < g.d) g.d = x.d; infoG.set(k, g);
     });
@@ -70,14 +74,14 @@
     const ord = { amt: 0, dup: 1, info: 2 };
     items.sort((a, b) => ord[a.kind] - ord[b.kind] || (a.d < b.d ? -1 : a.d > b.d ? 1 : Number(a.room) - Number(b.room)));
     const count = { amt: 0, dup: 0, info: 0 }; items.forEach(x => { count[x.kind]++; });
-    return { ym, items, count, flagAmt, nights: all.filter(inRange).length, cfg: C, typed: !!rooms };
+    return { ym, items, count, flagAmt, flagBy, nights: all.filter(inRange).length, cfg: C, typed: !!rooms };
   }
 
   // 그리기: 카드 안쪽(판정 + 묶음 목록). A = SettleAudit
   function html(r, label) {
     const A = G.SettleAudit, n = r.items.length;
     const sub = `${label || r.ym} · 예약표 ${r.nights.toLocaleString("ko-KR")}박 검사 · 기준 1박 ${(r.cfg.cap / 10000).toLocaleString("ko-KR")}만 원 · 같은 ${r.typed ? "타입" : "동"} 평균 ${r.cfg.mult}배`;
-    const v = n ? A.verdict(r.count.amt ? "bad" : "wait", `확인 필요 ${n}건` + (r.count.amt ? ` · 이상 금액 ${A.won(r.flagAmt)}원` : ""), sub)
+    const v = n ? A.verdict(r.count.amt ? "bad" : "wait", `확인 필요 ${n}건` + (r.flagAmt ? ` · 확인 필요 금액 ${A.won(r.flagAmt)}원` : ""), sub)
       : A.verdict("ok", "예약표 자체 점검 통과", sub);
     if (!n) return v;
     const out = [];
@@ -98,5 +102,14 @@
     return parts.join(" · ");
   }
 
-  G.SettleSelfCheck = { CFG, check, html, coverage, roomTxt };
+  // "확인 필요 금액" 줄 — bld: "all" | "main" | "annex"
+  function flagLine(r, bld, tail) {
+    const A = G.SettleAudit, b = r.flagBy || { main: { amt: r.flagAmt, dup: 0 }, annex: { amt: 0, dup: 0 } };
+    const L = bld && bld !== "all" ? [b[bld]] : [b.main, b.annex], amt = L.reduce((a, x) => a + x.amt, 0), dup = L.reduce((a, x) => a + x.dup, 0);
+    if (!amt && !dup) return "";
+    const why = [amt ? `⑦ 이상 금액 ${A.won(amt)}원` : "", dup ? `② 중복 예약 ${A.won(dup)}원` : ""].filter(Boolean).join(" · ");
+    return `확인 필요 금액 ${A.won(amt + dup)}원 포함(${why}) — ${tail}`;
+  }
+
+  G.SettleSelfCheck = { CFG, check, html, coverage, roomTxt, flagLine };
 })(typeof window !== "undefined" ? window : globalThis);

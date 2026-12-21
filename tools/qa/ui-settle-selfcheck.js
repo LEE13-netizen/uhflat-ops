@@ -61,7 +61,7 @@ const W = process.env.S || '.';
 
   // ① 정상 자료(월)
   const A = await mk('month.html', pack(D.parts)); await pickMon(A.pg); const a = await read(A.pg);
-  rec('월(정상 자료): 자체 점검 카드가 보이고 ⑦ 이상 금액 0건', a.shown && !a.grp.some(g => /⑦/.test(g)) && !a.flag, `${a.v.slice(0, 50)} · 묶음 ${a.grp.join(' / ') || '없음'}`);
+  rec('월(정상 자료): 자체 점검 카드가 보이고 ⑦ 이상 금액 0건', a.shown && !a.grp.some(g => /⑦/.test(g)) && !/⑦/.test(a.flag), `${a.v.slice(0, 50)} · 묶음 ${a.grp.join(' / ') || '없음'}`);
   rec('월(정상 자료): 월 합계 옆 "검사 범위" 한 줄(자체 점검 · 플랫폼 대조 전)', /검사 범위: /.test(a.cov) && /플랫폼 대조 전/.test(a.cov), a.cov.slice(0, 80));
   // ② · ③ 오류 넣은 자료(월)
   const B = await mk('month.html', pack(bad)); await pickMon(B.pg); const r = await read(B.pg);
@@ -69,12 +69,18 @@ const W = process.env.S || '.';
   rec('월: 같은 예약 두 방이 ② · 채널 없는 칸이 ⑧로 잡힘', r.grp.some(g => /② 같은 예약 두 방/.test(g)) && r.grp.some(g => /⑧ 정보 누락/.test(g)), r.grp.join(' / '));
   const plus = 1800000000 + Number(src[3]) + 120000;
   rec('월: 월 합계에는 그대로 더함(376 = 가) — 정상 합계 + 넣은 금액', num(r.tot) === num(a.tot) + plus, `${num(a.tot)} → ${num(r.tot)} (넣은 ${plus})`);
-  rec('월: 월 합계 옆 "확인 필요 금액 1,800,000,000원 포함"(크게) · 검사 범위에 "확인 필요"', /확인 필요 금액 1,800,000,000원 포함/.test(r.flag) && /확인 필요 \d+건/.test(r.cov) && /1,800,000,000원 포함/.test(r.scFlag), r.flag.slice(0, 60) + ' | ' + r.cov.slice(0, 60));
+  // 2026-12-21 대표 결정 "중복 금액도 넣기": 확인 필요 금액 = ⑦ 18억 + ② 두 번 센 금액(옆 방 1박)
+  const pf = t => { const m = /확인 필요 금액 ([\d,]+)원 포함\(([^)]*)\)/.exec(t || ''); if (!m) return null; const g = re => { const x = re.exec(m[2]); return x ? +x[1].replace(/,/g, '') : 0; }; return { tot: +m[1].replace(/,/g, ''), amt: g(/⑦ 이상 금액 ([\d,]+)원/), dup: g(/② 중복 예약 ([\d,]+)원/) }; };
+  const f0 = pf(a.flag) || { dup: 0 }, f1 = pf(r.flag), f2 = pf(r.scFlag);
+  rec('월: 월 합계 옆 "확인 필요 금액 … 포함(⑦ 18억 · ② 중복 예약 = 정상 자료 중복 + 넣은 옆 방 1박)" · 검사 범위에 "확인 필요"', !!f1 && f1.amt === 1800000000 && f1.dup === f0.dup + Number(src[3]) && f1.tot === f1.amt + f1.dup && !!f2 && f2.tot === f1.tot && /확인 필요 \d+건/.test(r.cov), r.flag.slice(0, 90) + ' | 정상 중복 ' + f0.dup);
+  // ⑧은 채널 없음 · OTA 예약번호 없음만(2026-12-21 고침 — 판정 줄의 return이 주석에 들어가 금액 있는 예약이 모두 ⑧로 잡히던 것)
+  const n8 = g => { const x = (g.find(t => /⑧/.test(t)) || '').match(/(\d+)\s*$/) || (g.find(t => /⑧/.test(t)) || '').match(/(\d+)/g); return x ? +[].concat(x).pop() : 0; };
+  rec('월: ⑧ 정보 누락 = 정상 자료 건수 + 넣은 채널 없는 칸 1건(금액 있는 예약 전부가 아님)', n8(r.grp) === n8(a.grp) + 1, `정상 ${n8(a.grp)} → 오류 넣은 자료 ${n8(r.grp)}`);
   const fake = await B.pg.evaluate(() => /qaBig|tk-|fake/i.test(document.getElementById('scCard').textContent));
   rec('월: 자체 점검에 가짜 예약번호가 보이지 않음', !fake, fake ? '보임' : '없음');
   // ④ 일일
   const C = await mk('index.html', pack(bad)); const c = await read(C.pg);
-  rec('일일: 파일 없이 어제 · 오늘 자체 점검 — 오늘 18억 칸이 ⑦로 잡히고 "확인 필요 금액 … 포함"', c.shown && c.grp.some(g => /⑦/.test(g)) && /1,800,000,000원 포함/.test(c.scFlag), c.v.slice(0, 60) + ' | ' + c.scFlag.slice(0, 50));
+  rec('일일: 파일 없이 어제 · 오늘 자체 점검 — 오늘 18억 칸이 ⑦로 잡히고 "확인 필요 금액 … 포함"', c.shown && c.grp.some(g => /⑦/.test(g)) && /확인 필요 금액 [\d,]+원 포함\(⑦ 이상 금액 1,800,000,000원/.test(c.scFlag), c.v.slice(0, 60) + ' | ' + c.scFlag.slice(0, 50));
   // ⑤ 휴대폰
   const P = await mk('month.html', pack(bad), { width: 390, height: 844 }); await pickMon(P.pg); const p = await read(P.pg);
   const cut = await P.pg.evaluate(() => [...document.querySelectorAll('#scCard *')].filter(e => { const r = e.getBoundingClientRect(), c = document.getElementById('scCard').getBoundingClientRect(); return r.width && (r.right > c.right + 1 || r.left < c.left - 1); }).length);

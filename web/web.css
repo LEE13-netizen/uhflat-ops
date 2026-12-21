@@ -2386,6 +2386,17 @@ table.ct td.ctmemoc .ctx{margin:0 0 2px}
 .gbook table.gt tr.gdr .gdet{margin:0;border-left-width:3px}
 .gbook .gpager{display:flex;gap:8px;justify-content:center;margin:10px 0 2px}
 .gbook .gpager .btn{min-height:44px;min-width:8em}
+/* [web] 2026-12-21 결정 419: 손님 장부 펼친 줄 「이 투숙 기간 기록」 — 줄 전체가 누르는 칸(44px), 긴 글은 칸 안에서 줄바꿈 */
+.gbook .gdet .gnote span{overflow-wrap:anywhere}
+.gbook .gstay{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+.gbook .gstay h4{margin:0 0 4px;font-size:15px}
+.gbook .gstay .gstl{list-style:none;margin:6px 0;padding:0}
+.gbook .gstay .gstl li{margin:0;border-bottom:1px solid var(--line)}
+.gbook .gstay .gsl{min-height:44px;padding:8px 4px;cursor:pointer;overflow-wrap:anywhere;box-sizing:border-box}
+.gbook .gstay .gsl:hover,.gbook .gstay .gsl:focus-visible{background:var(--card,#fff)}
+.gbook .gstay .gsat{display:block;font-size:12px;color:var(--muted)}
+.gbook .gstay .gsrooms span{white-space:normal}
+.gbook .gstay .btn{min-height:44px}
 /* 휴대폰: 표 머리를 숨기고 줄마다 3줄 카드 — ① 이름 · 상태 ② 객실 · 타입 · 입실~퇴실 · 박 ③ 예약번호 뒤 4자리 · 플랫폼 (옆으로 밀지 않아도 다 보임) */
 @media(max-width:600px){
   .gbook .gtw{overflow-x:visible;margin:0}

@@ -3,6 +3,9 @@
 // 실제 supabase-js(UMD)를 쓰고 서버 응답만 대신 준다. 사용: node ui-auth-tab.js <supabase.js 경로> (gate.html은 run-all이 띄운 8765 서버)
 const { chromium } = require('playwright'); const fs = require('fs');
 const LIB = fs.readFileSync(process.argv[2], 'utf8'); const URL = process.env.GATE_URL || 'http://127.0.0.1:8765/gate.html';
+// 2026-12-21 로딩 판(web/auth.js bootCover, #729): 업무 화면은 자료를 받아 그린 뒤에야 판이 걷힌다(실시간 연결이 막힌 시험 환경은 최대 8초).
+//   그래서 정해진 시간을 기다린 뒤에도 로딩 판(gboot)이 떠 있으면 걷힐 때까지 더 기다린다(최대 10초). 서약 · 로그인 화면은 gboot가 아니라 영향 없음
+const settle = async (page, ms) => { await page.waitForTimeout(ms); for (let i = 0; i < 40; i++) { const b = await page.evaluate(() => { const g = document.getElementById('gate'); return !!(g && !g.hidden && g.classList.contains('gboot')); }).catch(() => false); if (!b) return; await page.waitForTimeout(250); } };
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
 const UID = '11111111-1111-1111-1111-111111111111';
@@ -34,9 +37,9 @@ async function login(page) {
   await page.click('[data-gdept="FO"]'); await page.waitForTimeout(300);
   await page.fill('#gId', 'qa'); for (const d of '123456') await page.click(`.gpad button:has-text("${d}")`);
   await page.waitForTimeout(400); const go = page.locator('#gGo, .gpad button:has-text("확인"), button:has-text("들어가기")').first(); if (await go.count() && await go.isEnabled()) await go.click().catch(() => {});
-  await page.waitForTimeout(2500);
+  await settle(page, 2500);
   // 2026-12-17 서약은 로그인마다 뜬다(대표 지시) — 체크 + [동의하고 시작] 1번 뒤 업무 화면
-  if (await page.locator('#gPlChk').count()) { await page.click('.gpl-c'); await page.click('#gPlGo'); await page.waitForTimeout(2500); }
+  if (await page.locator('#gPlChk').count()) { await page.click('.gpl-c'); await page.click('#gPlGo'); await settle(page, 2500); }
 }
 (async () => {
   const b = await chromium.launch();
@@ -45,23 +48,23 @@ async function login(page) {
     rec('1 처음 열기 → 로그인 화면', (await state(page)).gate, JSON.stringify(await state(page)));
     await login(page); const s1 = await state(page);
     rec('2 개인 계정 로그인 → 업무 화면 · 로그인은 이 창(sessionStorage)에만 · 기기(localStorage)엔 없음', !s1.gate && s1.tab.includes('ops-auth-staging') && !s1.dev.length, JSON.stringify(s1));
-    await page.reload(); await page.waitForTimeout(2500); const s2 = await state(page);
+    await page.reload(); await settle(page, 2500); const s2 = await state(page);
     rec('3 같은 창 새로고침 → 로그인 유지', !s2.gate, JSON.stringify(s2));
     const p2 = await ctx.newPage(); await p2.goto(URL); await p2.waitForTimeout(2000); const s3 = await state(p2);
     rec('4 같은 브라우저 새 창(주소 붙여넣기·카톡 링크) → 로그인 화면', s3.gate, JSON.stringify(s3));
     // 5 탭 복원 흉내: 마지막 사용 시각을 2시간 전으로
     await ctx.addInitScript(() => { if (window.name === 'stale') { window.name = ''; sessionStorage.setItem('ops-last-staging', String(Date.now() - 2 * 3600e3)); } });
     await page.evaluate(() => { window.name = 'stale'; });
-    await page.reload(); await page.waitForTimeout(3000); const s5 = await state(page);
+    await page.reload(); await settle(page, 3000); const s5 = await state(page);
     rec('5 오래 안 쓴 창(자동 잠금 시간 지남)을 다시 열면 → 로그인 화면 · 로그인 정보 지움', s5.gate && !s5.tab.includes('ops-auth-staging'), JSON.stringify(s5));
     await login(page); const s6a = await state(page);
-    await page.evaluate(() => document.getElementById('lockBtn').click()); await page.waitForTimeout(2500); const s6 = await state(page);
+    await page.evaluate(() => document.getElementById('lockBtn').click()); await settle(page, 2500); const s6 = await state(page);
     rec('6 잠금 버튼 → 로그인 화면 · 로그인 정보 지움', !s6a.gate && s6.gate && !s6.tab.includes('ops-auth-staging'), JSON.stringify(s6));
     await ctx.close(); }
   { // 7 예전 버전으로 기기에 영구 저장된 로그인(회사 PC 사례) → 새 버전에서는 로그인 화면 + 지움
     const ctx = await ctxNew(b);
     await ctx.addInitScript(([k, v]) => { if (!sessionStorage.getItem('__seeded')) { localStorage.setItem(k, v); sessionStorage.setItem('__seeded', '1'); } }, ['ops-auth-staging', JSON.stringify({ access_token: jwt(), refresh_token: 'old', expires_at: Math.floor(Date.now() / 1000) + 3600, expires_in: 3600, token_type: 'bearer', user: USER })]);
-    const page = await ctx.newPage(); await page.goto(URL); await page.waitForTimeout(2500); const s = await state(page);
+    const page = await ctx.newPage(); await page.goto(URL); await settle(page, 2500); const s = await state(page);
     rec('7 예전 방식 영구 로그인이 남은 기기 → 로그인 화면 · 기기 저장 지움', s.gate && !s.dev.length, JSON.stringify(s));
     await ctx.close(); }
   { // 8 휴대폰

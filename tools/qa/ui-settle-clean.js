@@ -284,6 +284,7 @@ function makeBook(day) {
   rec('다음 할 일 줄: ① 날짜 → ② 확인 필요(그날 건수 · 기록 없는 날 안내) → ③ 열 복사', /① 날짜 고르기/.test(st1) && /확인 필요 4건 보기/.test(st1) && /③ \[본관 열 복사\]/.test(st1) && /기록 없는 날 — 청소표로 확인/.test(st3), st1.replace(/\s+/g, ' ').slice(0, 90));
   // 새 단가 저장 = 새 판 덧붙임(지난 판 유지)
   await p5.selectOption('#daySel', d2); await p5.waitForTimeout(200);
+  await p5.click('#priceWrap > summary'); await p5.waitForTimeout(200);   // 결정 436: 단가 · 관리비 · 업체는 접혀 있음 — 직원처럼 한 번 눌러 펼친 뒤 고친다
   await p5.fill('#priceFrom', d3); await p5.fill('[data-price="main|A|청소"]', '31000'); await p5.click('#priceSave'); await p5.waitForTimeout(600);
   const ph = await p5.evaluate(([d2, d3]) => { const doc = JSON.parse(localStorage.getItem('opsSettleLocal:v1:cfg')).clean_prices; return { n: doc.hist.length, froms: doc.hist.map(h => h.from).sort().join(','), a: doc.hist.find(h => h.from === d3).prices.main.A.청소, deliv: JSON.stringify(doc.delivOn), prop: Object.keys(JSON.parse(localStorage.getItem('opsFrame:v1:property'))).join(',') }; }, [d2, d3]);
   rec('새 단가 저장: 정산 기준값(clean_prices)에 적용 시작일부터의 새 판으로 덧붙임(지난 판 · 배달 켜짐 그대로, 객실 설정 문서에는 안 씀)', ph.n === 2 && ph.froms === [d2, d3].join(',') && ph.a === 31000 && ph.deliv === '{"main":true,"annex":false}' && ph.prop === 'main', JSON.stringify(ph));

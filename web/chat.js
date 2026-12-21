@@ -43,6 +43,7 @@
     trOpen: new Set(),
     ctab: "chat",   // 결정 367 = 가: 커맨드 센터 채팅 탭 — chat 업무 대화 | ntc 공지 | todo 오늘 업무 | alert 알림   // 결정 366: 커맨드 센터에서 펼친 번역(글 번호)
     stf: null,   // 커맨드 센터 상태 띠 거르기(결정 363 = 가 · 297): null | "doing" 진행 중 | "late" 기한 지남 | "done" 오늘 완료. 「확인 필요」는 needOnly 그대로   // 커맨드 센터 「자동 기록」 칸(결정 363 = 가): null = 아직 안 정함(PC 열림 · 휴대폰 닫힘)
+    stk: new Map(), stkEdit: null, replyTo: null,   // [web] 2026-12-21 재고(0092): 글 번호 → 확정 상태 · 고치는 중인 글 · [답하기]로 고른 재고 물음
     cst: new Map()   // 청소 요청(결정 326): 글 번호 → 오늘 그 방 재실 요청 상태 {mine, other, none, done}   // 「중요」 고정(0081, 결정 298): 글 번호 → 고정 줄 · 띠에 쓸 글(불러온 범위 밖 글 포함)
   };
   const CD = () => OPS.ChatData || null;   // 데이터 층(web/chat-data.js): 해석 · 기록 만들기 · 연결 · 상태
@@ -195,7 +196,8 @@
     try {
       let data, made = null;
       if (CD()) {   // 해석을 실어 보내고, 해석이 불출 · 시설 · 분실물이면 지금 저장 함수로 기록을 만들어 연결(서버 권한 그대로)
-        const r = await CD().send(body, { key: k, mentions: ment });
+        const rq = old ? old.rq || null : replyParseFor(body); if (!old) { S.replyTo = null; } const pw = S.pending.get(k); if (pw) pw.rq = rq;
+        const r = await CD().send(body, { key: k, mentions: ment, reply: rq ? rq.id : null, replyParse: rq ? rq.parse : null });
         data = { id: r.id, dup: r.dup }; made = r;
         if (r.err) S.msg = r.err;
       } else {
@@ -213,6 +215,7 @@
       if (ph.length && data && data.id != null) await upPhotos(data.id, ph.map(x => x.blob));
       if (!(made && made.parse && made.parse.kind && made.parse.kind !== "none" && made.parse.kind !== "chat")) await doneByText(body).catch(() => {});
       setTimeout(refreshNeed, 1500);
+      if (made && made.parse && made.parse.kind === "stock") stockRefresh().then(() => paint()).catch(() => {});   // 재고(0092): 보낸 글 결과 줄에 바로 [확정]
       { const J = made && made.made ? [].concat(made.made).filter(x => x && x.joined) : [];   // 같은 불출 겹침 막기(354)
         if (J.length) S.msg = "✓ 이미 " + (J[0].by ? J[0].by + "님이" : "다른 분이") + " 올린 불출에 연결함" + (J.length > 1 ? ` 외 ${J.length - 1}건` : "") + " — 새로 만들지 않았습니다"; }
       if (made && made.made && made.made.done) S.msg = "✓ " + roomTxt(made.parse).trim() + (itemTxt(made.parse) ? " " + itemTxt(made.parse) : "") + " 불출 완료로 기록 — 키핑 할 일에는 올리지 않았습니다";
@@ -363,8 +366,12 @@
   const roomTxt = p => p.rid ? (BN[String(p.rid).split("-")[0]] || "") + " " + (p.room || String(p.rid).split("-").slice(1).join("-")) : "";
   const NEED = { room: "호수를 넣으면 기록으로 보냅니다", bld: "본관 · 신관 — 보낸 뒤 1번 고르기", check: "확인 필요" };
   function prevLine(text) {
-    const D = CD(); if (!D || !text.trim()) return "";
-    const p = D.parse(text);
+    const D = CD(); const rp = replyHead(); if (!D || !text.trim()) return rp;
+    const rq = replyParseFor(text), p = D.parse(text, { replyTo: rq ? rq.parse : null });
+    if (p && p.kind === "stock") {   // 재고(결정 389): 보내면 결과 줄에서 두 쪽이 [확정]
+      if (p.ask) return rp + `<span class="chpv">→ 재고 물음${p.lines.length ? " · " + esc(p.lines.map(l => SKN(l.id)).join(" · ")) : ""} — 답한 글을 두 쪽이 확정하면 재고에 남음</span>`;
+      return rp + `<span class="chpv${p.need ? " need" : ""}">→ 재고 · ${p.b ? BN[p.b] : "동?"} · ${esc(linesTxt(p))}${rq ? ` · ↳ ${esc(rq.name || "")}님 물음에 답` : ""} — 보낸 뒤 [확정]${p.need === "check" ? " · 품목 · 수 확인 필요" : ""}</span>`;
+    }
     if (p && p.kind === "multi") {   // 한 글 여러 건(결정 350): "이 글에서 n건: 1203 불출 · 1507 불출 · 1810 시설"
       const nd = p.list.filter(q => q.need).length;
       return `<span class="chpv${nd || p.over ? " need" : ""}">→ 이 글에서 ${p.list.length}건: ${esc(p.list.map(q => (q.room || "?") + " " + (KN[q.kind] || (q.kind === "clean" ? "청소" : "확인"))).join(" · "))}${nd ? ` · 확인 필요 ${nd}` : ""}${p.over ? ` · ⚠ 10건 넘음 — 나머지 ${p.over}건은 나눠 보내 주세요` : ""}</span>`;
@@ -497,7 +504,98 @@
     catch (e) { S.msg = e && e.message && /[가-힣]/.test(e.message) ? e.message : "만들지 못했습니다. 다시 눌러 주세요."; if (btn) btn.disabled = false; }
     paint(); refreshRefs();
   }
+  // ---- 재고(결정 389 · 390~397, DB 규칙 0092) ------------------------------------------------------
+  //   결과 줄: 보낸 사람(수를 센 사람) + 물어본 사람(묻는 글이 없으면 재고 관리자) 두 쪽이 [확정] → 재고에 남음(교차 확인 — 대표 말).
+  //   확정한 사람 중 그 동 재고 관리자가 있으면 실사, 없으면 참고(393). 쪽 · 권한은 서버(stock_chat_confirm)가 정하고, 화면은 단추를 보일지만.
+  const STK_NAME = { large: "바스", small: "페이스", mq: "퀸 커버", tq: "퀸 토퍼 커버", ms: "싱글 커버", ts: "싱글 토퍼 커버", pc: "베개 커버", dc: "이불 커버",
+    water: "생수", roll: "롤휴지", tissue: "각티슈", pillow: "베개", blanket: "이불", topper: "토퍼", detergent: "세제", bag: "쓰레기봉투", hanger: "옷걸이", iron: "스팀다리미" };
+  const SKN = id => { const x = (CD() && CD().stockItems || []).find(i => i.id === id); return x ? x.name : STK_NAME[id] || id; };
+  const linesTxt = p => (p.lines || []).map(l => SKN(l.id) + (l.qty != null ? " " + Number(l.qty).toLocaleString("ko-KR") + (l.unit || "") : "")).join(" · ");
+  const SIDE = { writer: "보낸 사람", asker: "물어본 사람", mgr: "재고 관리자" };
+  function stockMgr(b) {
+    if (OPS.Stock && OPS.Stock.canMgr) return OPS.Stock.canMgr(b);
+    const a = A(); if (!a || a.kind !== "personal") return false; if (a.owner) return true;
+    return !!((a.head && (a.dept === "HK" || a.dept === "FO")) || a.lead) && (a.dept !== "HK" || !a.homeB || !b || a.homeB === b);
+  }
+  // 답할 재고 물음: [답하기]로 고른 글 · 없으면 최근 3시간 안의 아직 답이 없는 재고 물음 중 이 글이 품목 · 수로 짝지어지는 것(가장 최근)
+  function replyParseFor(text) {
+    const D = CD(); if (!D) return null;
+    const pick = id => { const q = S.msgs.get(+id); return q && q.parse && q.parse.kind === "stock" && q.parse.ask ? { id: q.id, name: q.name, parse: q.parse } : null; };
+    if (S.replyTo) return pick(S.replyTo);
+    const now = Date.now(), answered = new Set([...S.msgs.values()].filter(x => x.reply_to).map(x => +x.reply_to));
+    const asks = S.order.slice(-200).map(id => S.msgs.get(id)).filter(q => q && !q.deleted_at && q.parse && q.parse.kind === "stock" && q.parse.ask && q.uid !== me()
+      && now - Date.parse(q.at) < 3 * 3600e3 && !answered.has(q.id)).reverse();
+    for (const q of asks) { const p = D.parse(text, { replyTo: q.parse }); if (p && p.kind === "stock" && !p.ask && (p.lines || []).some(l => l.qty != null)) return { id: q.id, name: q.name, parse: q.parse }; }
+    return null;
+  }
+  function replyHead() { const q = S.replyTo && S.msgs.get(+S.replyTo); return q ? `<span class="chpv">↳ ${esc(q.name || "")}님 재고 물음에 답하는 중 <button type="button" class="lnk" data-chsreply="">그만</button></span> ` : ""; }
+  function stockLine(m, p) {
+    if (p.ask) return `<div class="chres">→ 재고 물음${p.lines && p.lines.length ? " · " + esc(p.lines.map(l => SKN(l.id)).join(" · ")) : ""}${personal() && m.uid !== me() ? ` <button type="button" class="btn sm" data-chsreply="${m.id}">답하기</button>` : ""}</div>`;
+    if (S.stkEdit === m.id) return stockEditor(m, p);
+    const s = S.stk.get(m.id) || null, b = p.b, head = `→ 재고 · ${b ? BN[b] : "동?"} · ${esc(linesTxt(p))}`;
+    const fix = personal() && (m.uid === me() || stockMgr(b)) ? ` <button type="button" class="btn sm" data-chsfix="${m.id}">고치기</button>` : "";
+    if (p.need === "bld" || !b) return `<div class="chres need">${head} — 어느 동인가요?${personal() && (m.uid === me() || stockMgr(null)) ? " " + ["main", "annex"].map(x => `<button type="button" class="btn sm" data-chsbld="${m.id}|${x}">${BN[x]}</button>`).join("") : ""}${fix}</div>`;
+    if (!s) return `<div class="chres">${head}${fix}</div>`;
+    const ok = s.ok || {}, sides = s.sides || [];
+    const sideTxt = sides.map(x => ok[x] ? `${SIDE[x]} ✓ ${esc(ok[x].by || "")}` : `${SIDE[x]} ○`).join(" · ");
+    if (s.done) return `<div class="chres s-done">✓ 재고에 남음(${s.kind === "count" ? "실사" : "참고"}) · ${esc(linesTxt(p))} · ${sideTxt}${stockMgr(b) ? ` <button type="button" class="btn sm" data-chsundo="${m.id}">되돌리기</button>` : ""}</div>`;
+    const mine = m.uid === me() ? "writer" : s.asker && s.asker === me() ? "asker" : sides.includes("mgr") && stockMgr(b) ? "mgr" : "";
+    const btn = personal() && mine ? (ok[mine] ? ` <button type="button" class="btn sm" data-chsundo="${m.id}">내 확정 취소</button>` : ` <button type="button" class="btn sm main" data-chsok="${m.id}">확정</button>`) : "";
+    const not = personal() && m.uid === me() && !Object.keys(ok).length ? ` <button type="button" class="btn sm" data-chsnot="${m.id}">재고 아님</button>` : "";
+    return `<div class="chres need">${head} — 몇 개가 맞나요? ${sideTxt}${btn}${fix}${not}</div>`;
+  }
+  function stockEditor(m, p) {
+    const opts = sel => (CD() && CD().stockItems && CD().stockItems.length ? CD().stockItems.map(x => [x.id, x.name]) : Object.keys(STK_NAME).map(k => [k, STK_NAME[k]]))
+      .map(([id, n]) => `<option value="${esc(id)}"${id === sel ? " selected" : ""}>${esc(n)}</option>`).join("");
+    const rows = (p.lines || []).concat([{ id: "", qty: null }]).slice(0, 12).map((l, i) => `<span class="chsrow"><select data-chsi="${i}" aria-label="품목 ${i + 1}"><option value="">—</option>${opts(l.id)}</select><input type="number" inputmode="numeric" min="0" max="99999" data-chsq="${i}" value="${l.qty == null ? "" : l.qty}" aria-label="수 ${i + 1}"></span>`).join("");
+    return `<div class="chres need chsedit" data-keep>재고 고치기 · <select id="chsB-${m.id}" aria-label="동">${["main", "annex"].map(x => `<option value="${x}"${x === p.b ? " selected" : ""}>${BN[x]}</option>`).join("")}</select> ${rows}
+      <button type="button" class="btn sm main" data-chssave="${m.id}">저장</button> <button type="button" class="btn sm" data-chsfix="">닫기</button></div>`;
+  }
+  async function stockRefresh() {
+    const D = CD(); if (!D) return;
+    const ids = S.order.slice(-300).filter(id => { const m = S.msgs.get(id); return m && m.parse && m.parse.kind === "stock" && !m.parse.ask; });
+    if (!ids.length) return;
+    const r = await D.stockStatus(ids); Object.keys(r || {}).forEach(k => S.stk.set(+k, r[k]));
+  }
+  async function stockAct(kind, v, btn) {
+    const D = CD(); if (!D) return;
+    const [id0, x] = String(v).split("|"), id = +id0, m = S.msgs.get(id);
+    if (btn) btn.disabled = true;
+    try {
+      if (kind === "ok") {
+        const r = await D.stockConfirm(id);
+        S.msg = r && r.done ? `✓ 두 쪽 확정 — 재고에 ${r.kind === "count" ? "실사" : "참고"}로 남았습니다(「재고」 화면)` : `✓ 확정했습니다 → 다음: ${(r && r.wait || []).map(w => SIDE[w] || w).join(" · ")} 확정 기다림`;
+        if (r && r.done && r.kind === "count" && m && m.parse) await linenSync(m.parse);
+      } else if (kind === "undo") {
+        const r = await D.stockUndo(id); S.msg = r && r.voided ? "되돌렸습니다 — 재고 기록을 「취소」로 남겼습니다(감사 기록)" : "내 확정을 취소했습니다";
+      } else if (kind === "not") {
+        await D.edit(id, { kind: "chat" }); if (m) m.parse = { kind: "chat" }; S.msg = "재고가 아닌 글로 고쳤습니다 — 확인 필요에서 빠집니다";
+      } else if (kind === "bld" && m && m.parse) {
+        const pz = Object.assign({}, m.parse, { b: x }); delete pz.need; await D.edit(id, pz); m.parse = pz; S.msg = `${BN[x]}으로 고쳤습니다 → 다음: 두 쪽 [확정]`;
+      } else if (kind === "save" && m && m.parse) {
+        const lines = []; G.document.querySelectorAll(".chsedit [data-chsi]").forEach(sl => { const i = sl.dataset.chsi, q = G.document.querySelector(`.chsedit [data-chsq="${i}"]`); const n = q && String(q.value).trim();
+          if (sl.value && n !== "") lines.push({ id: sl.value, qty: Math.max(0, Math.min(99999, parseInt(n, 10) || 0)) }); });
+        if (!lines.length) throw new Error("품목과 수를 하나 이상 넣어 주세요.");
+        const b = (G.document.getElementById("chsB-" + id) || {}).value || m.parse.b || "";
+        const pz = { kind: "stock", b, lines }; await D.edit(id, pz); m.parse = pz; S.stkEdit = null; S.msg = "고쳤습니다 → 다음: 두 쪽 [확정]";
+      }
+      await stockRefresh(); refreshNeed();
+    } catch (e) { S.msg = e && e.message && /[가-힣]/.test(e.message) ? e.message : "처리하지 못했습니다. 다시 눌러 주세요."; if (btn) btn.disabled = false; }
+    paint();
+  }
+  // 실사로 남은 바스 · 페이스 = 그 동 오늘 린넨실 수(기존 기록)도 같은 값(397 = 가 — 「재고」 화면 [실사 적기]와 같은 규칙: 둘 다 알 때만)
+  async function linenSync(p) {
+    try {
+      if (!OPS.Desk || !OPS.Store || !p.b) return;
+      const big = (p.lines || []).find(l => l.id === "large"), small = (p.lines || []).find(l => l.id === "small"); if (!big && !small) return;
+      const date = OPS.ymd(Date.now()), cur = await OPS.Store.get("stock", date + "__" + p.b) || null;
+      if ((!big && !(cur && cur.big != null)) || (!small && !(cur && cur.small != null))) { S.msg += " · 린넨실 수는 바스 · 페이스를 함께 셀 때 맞춥니다"; return; }
+      const a = A(); await OPS.Desk.setStock(date, p.b, { big: big ? big.qty : cur.big, small: small ? small.qty : cur.small, dry: cur && cur.dry || "" }, { name: a && a.name || "", uid: a && a.uid || "", role: a && (a.owner ? "MG" : a.dept) }, cur);
+      S.msg += " · 린넨실 수도 맞춤";
+    } catch (e) { S.msg += " · 린넨실 수는 못 맞춤"; }
+  }
   function resLine(m) {
+    if (m.parse && m.parse.kind === "stock") return stockLine(m, m.parse);
     const mp = multiOf(m); if (mp) return multiLine(m, mp);
     const cp = cleanOf(m); if (cp) return cleanLine(m, cp);
     const p = m.parse; if (!p || !KN[p.kind]) return "";
@@ -577,14 +675,14 @@
     paint();
   }
   // 「확인 필요」(0076 chat_need, Ops 10기 정리문 ①): 규칙 · AI가 기록으로 못 만든 글 → 1번으로 정리. 그냥 두면 하루 끝 "놓친 것"
-  const WHY = { noroom: "호수가 없음 — 호수를 적어 다시 보내 주세요", bld: "두 동에 같은 호수", check: "AI가 확실하지 않음", unlinked: "기록을 만들지 못함", unknown: "무슨 일인지 못 알아봄" };
+  const WHY = { noroom: "호수가 없음 — 호수를 적어 다시 보내 주세요", bld: "두 동에 같은 호수", check: "AI가 확실하지 않음", stock: "재고 확정 대기", unlinked: "기록을 만들지 못함", unknown: "무슨 일인지 못 알아봄" };
   async function refreshNeed() {
     const D = CD(); if (!D || !personal()) return;
     try { const L = await D.need(); S.need = new Map((L || []).map(x => [x.id, x])); paint(); } catch (e) {}
   }
   function needLine(m) {
     const n = S.need.get(m.id); if (!n || !personal() || m.ref_id || multiOf(m)) return "";   // 여러 건 글은 결과 줄에서 건마다
-    if (n.why === "bld") return "";   // 결과 줄의 [본관 | 신관]으로
+    if (n.why === "bld" || n.why === "stock") return "";   // 결과 줄의 [본관 | 신관] · 재고 [확정]으로(결정 389)
     const rid = (m.rooms || [])[0] || (m.parse && m.parse.rid) || "", btn = (k, t) => `<button type="button" class="btn sm" data-chfix="${m.id}|${k}">${t}</button>`;
     const acts = n.why === "noroom" ? "" : n.why === "unlinked" ? btn("make", "다시 만들기") : rid ? btn("defect", "시설로") + btn("lost", "분실물로") + btn("none", "그냥 대화") : btn("none", "그냥 대화");
     return `<div class="chneed"><span>확인 필요 · ${esc(WHY[n.why] || "")}</span>${acts ? `<span class="chneeda">${acts}</span>` : ""}</div>`;
@@ -615,6 +713,7 @@
   }
   async function refreshRefs1(D) {
     refreshClean().then(() => { if (S.open) paint(); });
+    stockRefresh().then(() => { if (S.open) paint(); }).catch(() => {});
     const ids = S.order.slice(-300).filter(id => { const m = S.msgs.get(id); return m && (m.ref_id || multiOf(m)); });
     S.pins.forEach((p, id) => { const m = pinMsgOf(id); if (m && m.ref_id && !ids.includes(id)) ids.push(id); });
     if (!ids.length) return;
@@ -974,6 +1073,11 @@
     const sf = t.closest("[data-chstf]"); if (sf) { const k = sf.dataset.chstf; S.stf = S.stf === k ? null : k; S.needOnly = false; paint(true); return; }   // 상태 띠 칸 1번 = 그 업무만, 다시 누르면 전체
     const cu = t.closest("[data-chcundo]"); if (cu) { e.stopPropagation(); cleanUndo(cu.dataset.chcundo, cu); return; }
     const cpu = t.closest("[data-chcput]"); if (cpu) { e.stopPropagation(); cleanPut(cpu.dataset.chcput, cpu); return; }
+    const sk = t.closest("[data-chsok],[data-chsundo],[data-chsnot],[data-chsbld],[data-chssave],[data-chsfix],[data-chsreply]");   // [web] 2026-12-21 재고(0092)
+    if (sk) { e.stopPropagation(); const d = sk.dataset;
+      if (d.chsfix != null) { S.stkEdit = d.chsfix ? +d.chsfix : null; paint(); return; }
+      if (d.chsreply != null) { S.replyTo = d.chsreply ? +d.chsreply : null; const ti = $("chatIn"), pv = $("chatPrev"); if (pv) pv.innerHTML = prevLine(ti ? ti.value : "") || replyHead(); if (ti && S.replyTo) ti.focus(); return; }
+      stockAct(d.chsok ? "ok" : d.chsundo ? "undo" : d.chsnot ? "not" : d.chsbld ? "bld" : "save", d.chsok || d.chsundo || d.chsnot || d.chsbld || d.chssave, sk); return; }
     const du = t.closest("[data-chdundo]"); if (du) { e.stopPropagation(); doneUndo(du.dataset.chdundo, du); return; }
     const dn = t.closest("[data-chdone]"); if (dn) { e.stopPropagation(); doneClick(dn.dataset.chdone, dn); return; }
     const cx = t.closest("[data-chcx]"); if (cx) { e.stopPropagation(); cancelItem(cx.dataset.chcx, cx); return; }   // 여러 건의 그 건 취소(350)
@@ -1016,7 +1120,7 @@
     S.ready = true;
     subscribe(); placeButtons(); loadPeople(); loadPins();
     unsentRestore();   // 지난번에 못 보낸 글(이 계정 것만) — 되살려 1번 다시 보냄
-    if (CD()) { CD().loadRooms(); CD().loadDict(); refreshRefs(); refreshNeed(); setInterval(() => { if (document.hidden) return; if (S.open) { refreshRefs(); refreshNeed(); } else if (S.pins.size) refreshRefs(); }, 30000); }   // 해석 재료 · 기록 상태(다른 화면에서 끝내면 30초 안에 ✓)
+    if (CD()) { CD().loadRooms(); CD().loadDict(); if (CD().loadStockItems) CD().loadStockItems(); refreshRefs(); refreshNeed(); setInterval(() => { if (document.hidden) return; if (S.open) { refreshRefs(); refreshNeed(); } else if (S.pins.size) refreshRefs(); }, 30000); }   // 해석 재료 · 기록 상태(다른 화면에서 끝내면 30초 안에 ✓)
     setInterval(placeButtons, 5000);   // 머리줄을 다시 그리는 화면에서도 단추 자리 지키기
     const q = new URLSearchParams(location.search).get("chat");
     try { dispatchEvent(new Event("ops-chat-on")); } catch (e) {}   // app.js: 메뉴에 커맨드 센터 · 첫 화면

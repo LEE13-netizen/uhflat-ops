@@ -2,6 +2,8 @@
    - 순수 함수(화면 · 서버 함수 · 시험이 같은 파일을 씀). 서버 함수용 사본: supabase/functions/_shared/chatparse.js(같은 글자 — 시험 ui-chatparse가 비교)
    - 결과 모양(업무 채팅 C · chat-ai와 같음, 2026-12-18):
      { ok:true, src:"rule", kind:"deliv"|"defect"|"lost"|"hand"|"chat"|"none", room:"1713"|"", rid:"main-1713"|"", items:[{id,qty}], item, qty, how, lang, ko:"", en:"", urgent, need?, done?(이미 한 불출 — 331) }
+     kind stock = 재고(결정 389 · 390~397, DB 규칙 0092): 재고 낱말 + 품목 + 큰 수("바스 1000 페이스 700" · "생수 3박스 남았어요") 또는 재고를 묻는 글에 단 답장("천 장 7백 장")
+       → { ask?:true(묻는 글 — 수 없음), b:"main"|"annex"|"", lines:[{ id, qty?, unit? }], need?:"bld"|"check" } — 한글 수(천 · 7백 · 1천2백 · 만) 읽음, 호수 있는 불출 · 하자 · 청소가 먼저
      kind chat = 인사 · 짧은 답(대표 지시 2026-12-18 "자유 글 정리" 2) — AI · 「확인 필요」에 보내지 않는다
      kind clean = 청소 요청(대표 결정 326 = 가, 2026-12-18): 호수 + 청소 낱말(재실 · 정비 · 청소 · 수건만 · 청소 안 함 …)
        → { from:"HH:MM"|"", to:"HH:MM"|"", kinds:["정비"|"전체 정비"|"쓰레기 수거"|"수건 교체"|"침구 교체"], only:"towel"|"none"|"", pm:true(1~7시를 오후로 봄) }
@@ -61,6 +63,18 @@
     // 글에 쓴 동(단톡 대조 2026-12-19: 신관 글의 약 1/3이 근무 동으로 잘못 감) — 호수 바로 앞 "신 1405 · new 914 · main 307"과 "신관 · 본관" 낱말
     bld: { annex: ["신관", "(?<![가-힣])신(?= ?-? ?[0-9]{3,4}(?![0-9]))", "(?<![a-z])new(?: ?building)?(?= ?-? ?[0-9]{3,4}(?![0-9]))", "new building", "(?<![a-z])annex(?![a-z])"],
            main: ["본관", "(?<![가-힣])본(?= ?-? ?[0-9]{3,4}(?![0-9]))", "(?<![a-z])main(?: ?building)?(?= ?-? ?[0-9]{3,4}(?![0-9]))", "main building"] },
+    // 재고(결정 389): 재고 낱말 · 물음 · 품목(린넨 8품목 키 = 재고 키, 바스 · 페이스는 불출 big · small과 같은 것). 「기타」 품목 이름은 부르는 쪽 ctx.stockItems(stock_items)
+    stock: ["재고", "수량", "몇 ?장", "몇 ?개", "몇 ?병", "남은", "남아", "남았", "있는 ?수", "실사", "세어", "카운트", "inventory", "stock", "how many"],
+    stockAsk: ["부탁", "확인", "알려", "몇", "\\?", "？", "주세요", "please", "how many"],
+    stockItems: {
+      large: ["바스 ?타월", "바스 ?수건", "큰 ?수건", "바스", "bath ?towels?"], small: ["페이스 ?타월", "페이스 ?수건", "작은 ?수건", "페이스", "face ?towels?"],
+      mq: ["(매트리스 ?)?커버 ?퀸(?! ?토퍼)", "퀸 ?(침대 ?)?커버"], tq: ["퀸 ?토퍼 ?커버", "토퍼 ?커버 ?퀸", "커버 ?퀸 ?토퍼"],
+      ms: ["(매트리스 ?)?커버 ?싱글(?! ?토퍼)", "싱글 ?(침대 ?)?커버"], ts: ["싱글 ?토퍼 ?커버", "토퍼 ?커버 ?싱글", "커버 ?싱글 ?토퍼"],
+      pc: ["베개 ?커버", "pillow ?cases?"], dc: ["이불 ?커버", "duvet ?covers?"],
+      water: ["생수", "water"], roll: ["롤 ?휴지", "두루마리", "화장지", "toilet ?paper"], tissue: ["각 ?티슈", "티슈"], pillow: ["베개(?! ?커버)"], blanket: ["이불(?! ?커버)", "담요"],
+      topper: ["토퍼(?! ?커버)"], detergent: ["세제"], bag: ["쓰레기 ?봉투", "봉투"], hanger: ["옷걸이"], iron: ["다리미"]
+    },
+    stockTowel: ["수건", "타월", "towels?"],   // 묻는 글에서 "수건" = 바스 · 페이스 두 품목
     // 호수 뒤에 오면 호수가 아닌 단위(시각 · 수량 · 가격 · 층 등)
     // "분실물 · 시계"는 단위가 아님("본관 610 분실물" — 단톡 재생 2026-12-20)
     notRoomAfter: "(?:시(?!계)|분(?!실)|개|병|원|명|박|장|층|일|월|년|%|번째|회|만|천|롤(?!\\s*휴지)|세트|pcs|ml|kg|g\\b)"
@@ -115,6 +129,71 @@
   }
   const toNum = v => { const n = /^[0-9]+$/.test(v) ? +v : KNUM[lower(v)] || 1; return Math.max(1, Math.min(99, n)); };
 
+  // ---- 재고(결정 389 · 390~397) ----------------------------------------------------------------
+  //   한글 수: "천" 1000 · "7백" 700 · "1천2백" 1200 · "천오백" 1500 · "1만" 10000 · "1,000" 1000. 못 읽으면 null
+  const KD = { 일: 1, 이: 2, 삼: 3, 사: 4, 오: 5, 육: 6, 칠: 7, 팔: 8, 구: 9 }, KU = { 십: 10, 백: 100, 천: 1000 };
+  function stockNum(w) {
+    const s = String(w || "").replace(/[,\s]/g, "");
+    if (/^[0-9]+$/.test(s)) return +s;
+    if (!/^[0-9일이삼사오육칠팔구십백천만]+$/.test(s) || !/[십백천만]/.test(s)) return null;
+    let total = 0, part = 0, cur = null, m;
+    const re = /([0-9]+|[일이삼사오육칠팔구])|([십백천])|(만)/g;
+    while ((m = re.exec(s))) {
+      if (m[1]) cur = /[0-9]/.test(m[1]) ? +m[1] : KD[m[1]];
+      else if (m[2]) { part += (cur == null ? 1 : cur) * KU[m[2]]; cur = null; }
+      else { total += ((part + (cur || 0)) || 1) * 10000; part = 0; cur = null; }
+    }
+    const n = total + part + (cur || 0);
+    return n > 0 && n <= 99999 ? n : null;
+  }
+  const SUNIT = "(장|개|병|롤|박스|통|세트|ea|pcs)";
+  const SNUM = new RegExp("(?<![0-9가-힣a-z])((?:(?:[0-9]+|[일이삼사오육칠팔구])?[십백천만])+(?:[0-9]+|[일이삼사오육칠팔구])?|(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]{1,5})(?![0-9]))\\s*" + SUNIT + "?", "gi");   // 한글 단위 수가 먼저("7백" · "1천2백")
+  function stockNums(t) { const L = []; let m; SNUM.lastIndex = 0; while ((m = SNUM.exec(t))) { const n = stockNum(m[1]); if (n != null && !(!m[2] && /^[십백천만]$/.test(m[1])) && !/^\s*(호|시|분|층|원|%)/.test(t.slice(m.index + m[0].length))) L.push({ at: m.index, end: m.index + m[0].length, n, unit: m[2] || "" }); } return L; }
+  function stockItemsIn(t, ctx) {
+    const pats = [];
+    Object.keys(DICT.stockItems).forEach(id => DICT.stockItems[id].forEach(p => pats.push([id, p])));
+    (ctx.stockItems || []).forEach(x => { if (x && x.id && x.name) pats.push([x.id, esc(lower(x.name))]); });
+    pats.sort((a, b) => b[1].length - a[1].length);
+    const L = [];
+    pats.forEach(([id, p]) => { const re = new RegExp(p, "gi"); let m; while ((m = re.exec(t))) { if (!m[0].length) { re.lastIndex++; continue; }
+      if (L.some(x => m.index < x.end && m.index + m[0].length > x.at)) continue; L.push({ id, at: m.index, end: m.index + m[0].length }); } });
+    return L.sort((a, b) => a.at - b.at);
+  }
+  // 재고 글이면 결과, 아니면 null. ctx.replyTo = 답장한 글의 해석(묻는 글이면 그 품목 순서로 짝짓기)
+  function stockOf(t, ctx) {
+    const ask0 = ctx.replyTo && ctx.replyTo.kind === "stock" && ctx.replyTo.ask ? ctx.replyTo : null;
+    if (!any(t, DICT.stock) && !ask0) return null;
+    let its = stockItemsIn(t, ctx);
+    const nums = stockNums(t).filter(n => !its.some(i => n.at < i.end && n.end > i.at));
+    const towel = DICT.stockTowel.some(p => new RegExp(p, "i").test(t)) && !its.some(i => i.id === "large" || i.id === "small");
+    const bb = textBld(t, "") || "", b = bb || ctx.bld || ctx.home || "";
+    const out = lines => Object.assign({ kind: "stock", b: b === "main" || b === "annex" ? b : "", lines }, b === "main" || b === "annex" ? {} : { need: "bld" });
+    if (!nums.length) {   // 묻는 글: 재고 낱말 + 물음 낱말, 수 없음
+      if (!any(t, DICT.stock) || !any(t, DICT.stockAsk)) return null;
+      const ids = its.map(i => i.id).concat(towel ? ["large", "small"] : []).filter((x, i, a) => a.indexOf(x) === i);
+      return { kind: "stock", ask: true, b: b === "main" || b === "annex" ? b : "", lines: ids.slice(0, 12).map(id => ({ id })) };
+    }
+    let lines = [], need = "";
+    if (its.length) {   // 품목마다 바로 뒤(다음 품목 전)의 수, 없으면 바로 앞의 수
+      const used = new Set();
+      its.forEach((it, k) => {
+        const nx = its[k + 1] ? its[k + 1].at : Infinity;
+        let n = nums.find(x => !used.has(x) && x.at >= it.end && x.at < nx);
+        if (!n) n = nums.filter(x => !used.has(x) && x.end <= it.at).pop();
+        if (n) { used.add(n); lines.push(Object.assign({ id: it.id, qty: n.n }, n.unit ? { unit: n.unit } : {})); }
+      });
+      if (towel) need = "check";
+    } else if (ask0 && ask0.lines && ask0.lines.length) {   // 답장: 묻는 글의 품목 순서로
+      if (nums.length !== ask0.lines.length) need = "check";
+      lines = ask0.lines.slice(0, nums.length).map((l, i) => Object.assign({ id: l.id, qty: nums[i].n }, nums[i].unit ? { unit: nums[i].unit } : {}));
+    } else if (towel) { lines = [Object.assign({ id: "large", qty: nums[0].n }, nums[0].unit ? { unit: nums[0].unit } : {})]; need = "check"; }
+    else return null;
+    if (!lines.length) return null;
+    const o = out(lines.slice(0, 12));
+    if (need && !o.need) o.need = need;
+    return o;
+  }
+
   function parse(text, ctx) {
     ctx = ctx || {};
     const t0 = String(text || ""), t = lower(t0).replace(/\s+/g, " ");
@@ -137,6 +216,10 @@
     }
     // 호수만 쓴 글("신 1210" · "본관 613호" · "1714입니다" — 사진 앞 한 줄, 단톡 재생 F6 2026-12-20) = 대화(사진 설명). AI · 「확인 필요」에 보내지 않는다
     if (rs.length === 1 && ROOM_ONLY.test(t)) return Object.assign(out, { kind: "chat", room, rid });
+    // 재고(결정 389): 호수 없는 재고 글 · 재고 물음에 단 답장. 하자 · 분실물 낱말이 있으면 그쪽
+    //   호수처럼 보이는 수("바스 1000")가 모두 재고 수량으로 쓰였으면 재고
+    if (!any(t, DICT.defect) && !any(t, DICT.lost)) { const sk = stockOf(t, ctx);
+      if (sk && (!rs.length || (ctx.replyTo && ctx.replyTo.kind === "stock") || (any(t, DICT.stock) && rs.every(r => sk.lines.some(l => l.qty === +r.no))))) return Object.assign(out, sk); }
     const nb = room && !rid ? { need: "bld" } : {};
     // 품목(사전 + 부르는 쪽이 준 품목 이름)
     const names = {};
@@ -247,7 +330,7 @@
     if (groups.length > 10) out.over = groups.length - 10;
     return out;
   }
-  const NAME = { clean: "청소 요청", deliv: "키핑 불출", defect: "시설 하자", lost: "분실물", hand: "인수인계", chat: "대화", multi: "여러 건", none: "" };
-  OPS.ChatParse = { parse, parseMany, findRooms, cleanTime, textBld, DICT, NAME };
+  const NAME = { stock: "재고", clean: "청소 요청", deliv: "키핑 불출", defect: "시설 하자", lost: "분실물", hand: "인수인계", chat: "대화", multi: "여러 건", none: "" };
+  OPS.ChatParse = { parse, parseMany, findRooms, cleanTime, textBld, stockNum, stockOf, DICT, NAME };
   if (typeof module !== "undefined" && module.exports) module.exports = OPS.ChatParse;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -97,11 +97,24 @@
       catch (e) { D.extra = []; }
       return D.extra;
     },
-    parse(text) {
+    // [web] 2026-12-21 재고(결정 389 · 0092): 「기타」 품목 이름도 채팅 해석 낱말로(stock_items — 재고 화면에서 더한 이름, 원칙 4). 표가 없으면(0092 전) 빈 목록
+    stockItems: [],
+    async loadStockItems() {
+      try { const { data, error } = await sb().from("stock_items").select("id,cat,name,unit,on_").order("sort"); if (error) throw error; D.stockItems = (data || []).filter(x => x.on_); }
+      catch (e) { D.stockItems = []; }
+      return D.stockItems;
+    },
+    // 재고 확정(0092): 보낸 사람 + 물어본 사람(묻는 글이 없으면 재고 관리자) — 서버가 쪽 · 권한을 정함
+    stockConfirm(id) { return D.rpc("stock_chat_confirm", { p_msg: id }, "확정하지 못했습니다. 다시 눌러 주세요."); },
+    stockUndo(id) { return D.rpc("stock_chat_undo", { p_msg: id }, "되돌리지 못했습니다."); },
+    async stockStatus(ids) { try { return (await D.rpc("stock_chat_status", { p_ids: ids })) || {}; } catch (e) { return {}; } },
+    // opt.replyTo = 답장한 글의 해석(재고 물음이면 그 품목 순서로 짝짓기)
+    parse(text, opt) {
       const P = OPS.ChatParse; if (!P) return null;
       const items = OPS.Desk ? OPS.Desk.ITEMS.concat(OPS.Desk.TASKS) : [];
       const a = A();
-      const ctx = { rooms: D.rooms, bld: OPS.chatWorkB ? OPS.chatWorkB() : "", home: a && a.homeB || "", items, extra: D.extra };
+      const ctx = { rooms: D.rooms, bld: OPS.chatWorkB ? OPS.chatWorkB() : "", home: a && a.homeB || "", items, extra: D.extra,
+        stockItems: (D.stockItems || []).filter(x => x.cat === "etc"), replyTo: opt && opt.replyTo || null };
       return P.parseMany ? P.parseMany(text, ctx) : P.parse(text, ctx);   // 호수가 둘 이상이면 건마다 나눔(결정 350 = 가) — 하나면 parse와 같음
     },
 
@@ -111,9 +124,9 @@
       opt = opt || {};
       const k = opt.key || cid();
       if (opt.parse === undefined) await D.roomsWait();
-      const pz = opt.parse !== undefined ? opt.parse : D.parse(body);
+      const pz = opt.parse !== undefined ? opt.parse : D.parse(body, { replyTo: opt.replyParse || null });
       // 규칙이 못 잡은 글(kind none, need 없음)은 해석을 싣지 않는다 → 서버가 AI에 보낼지 정한다(0075 · 0078). 대화(chat) · 호수 없음(need)은 싣는다
-      const slim = q => Object.assign({ kind: q.kind, room: q.room, rid: q.rid, items: q.items, how: q.how, urgent: q.urgent, need: q.need },
+      const slim = q => q.kind === "stock" ? { kind: "stock", ask: q.ask || undefined, b: q.b || undefined, lines: q.lines, urgent: q.urgent, need: q.need } : Object.assign({ kind: q.kind, room: q.room, rid: q.rid, items: q.items, how: q.how, urgent: q.urgent, need: q.need },
         q.kind === "clean" ? { from: q.from, to: q.to, kinds: q.kinds, only: q.only, pm: q.pm } : {});   // 청소 요청 칸(결정 326) — 서버는 DB 규칙 0082부터 받음, 그 전에는 서버가 해석을 비움
       // 여러 건(350): 건마다 같은 칸만(조각 글 frag는 보내지 않음 — 원문은 글 본문에만). 서버 0088 전에는 서버가 해석을 비움 → 화면이 글을 다시 읽어 결과 줄을 보임
       const sendParse = !pz || (pz.kind === "none" && !pz.need) ? null : pz.kind === "multi" ? { kind: "multi", urgent: pz.urgent, list: pz.list.map(slim) } : slim(pz);

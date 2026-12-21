@@ -1,0 +1,83 @@
+// 「내일 청소표 만들기」 OPS 화면(결정 437 = 가 · 438~441 = 가, docs/내일청소표-OPS화면-437-메모.md) — 가짜 자료만
+//   ① 볼 사람: 프론트 · OWNER = 「청소 · 재실」 표 위 [내일 청소표 만들기 ▶] / 키핑 · 시설 · 관리(OWNER 아님) · 공용 PIN = 없음(440 = 가)
+//   ② 열면: 출처 한 줄 · 판정 한 줄(본관 n실 · 신관 m실) · 숫자 칸 5 · "예약표 코멘트 확인은 이 화면에 없음" 한 줄(439) · 13행부터 + 연락처 칸 지우기 안내(441)
+//   ③ ※확인: 예약표 연동 상태 모름 · 고정 메모 방이 내일 연박 아님
+//   ④ [본관 B~I 복사] = 화면 계산(OPS.CtMake)과 같은 글 · 8칸 · 비번 · 연락처 없음 · "✓ 복사함" · [신관 B~D] 3칸
+//   ⑤ ‹ › 날짜 바꾸기 · 자료 없는 날 = "객실 자료가 아직 없습니다" ⑥ 휴대폰 390 · PC 1440 넘침 0 · 화면 오류 0
+const { open, chromium, go } = require('./ui-common.js');
+const D = '2026-12-02', T = '2026-12-03';
+const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${String(note == null ? '' : note).replace(/\s+/g, ' ').slice(0, 300)}`); };
+const seed = page => page.evaluate(([D, T]) => {
+  const P = JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}'), m = P.main || Object.values(P).find(x => x && x.rooms) || {};
+  const ids = Object.keys(m.rooms || {}), B = (m.buildings || []).map(b => b.id), of = b => ids.filter(id => m.rooms[id].b === b);
+  const a = of(B[0]).slice(0, 4), n = of(B[1] || B[0]).slice(0, 3), K = ['객실청소', '재실청소', '전체재실', '재실청소'];
+  const days = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays') || '{}'), rooms = {}, sheet = {};
+  a.forEach((id, i) => { rooms[id] = { stay: i ? '연박' : '퇴실', clean: K[i], day: i + 1 }; sheet[id] = '재실청소'; });
+  n.forEach((id, i) => { rooms[id] = { stay: '연박', clean: i ? '재실청소' : '전체재실', day: 2 }; sheet[id] = '재실청소'; });
+  days[T] = { id: T, rooms }; days[D] = Object.assign({}, days[D] || {}, { cleanSheet: sheet });
+  delete days['2026-12-04'];   // ⑤ 자료 없는 날
+  localStorage.setItem('opsFrame:v1:roomDays', JSON.stringify(days));
+  return { a: a.map(id => m.rooms[id].no), n: n.map(id => m.rooms[id].no) };
+}, [D, T]);
+const AU = { fo: { dept: 'FO', allowed: ['FO'] }, owner: { dept: 'MG', owner: true, admin: true, allowed: ['FO', 'HK', 'FM', 'MG'] }, mg: { dept: 'MG', allowed: ['MG'] },
+  hk: { dept: 'HK', head: true, allowed: ['HK'] }, fm: { dept: 'FM', head: true, allowed: ['FM'] }, legacy: { dept: 'FO', kind: 'legacy', allowed: ['FO'] } };
+const ROLE = { fo: 'fo', owner: 'mg', mg: 'mg', hk: 'hk', fm: 'fm', legacy: 'fo' };
+(async () => {
+  const b = await chromium.launch();
+  const run = async (who, w) => {
+    const { ctx, page, log } = await open(b, { role: ROLE[who], time: D + 'T23:30:00+09:00', bmode: '' });
+    await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://127.0.0.1:8765' }).catch(() => {});
+    await page.setViewportSize({ width: w, height: w < 600 ? 844 : 900 });
+    const S = await seed(page); await page.reload(); await page.waitForTimeout(800);
+    await page.evaluate(o => { window.OPS.Auth = Object.assign({ kind: 'personal', uid: 'u-x', name: '가짜', role: 'staff', owner: false, head: false, lead: false, admin: false }, o); }, AU[who]);
+    await go(page, 'svc'); await page.waitForTimeout(900);
+    await page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); }); await page.waitForTimeout(200);
+    return { ctx, page, log, S };
+  };
+  const bar = p => p.evaluate(() => { const x = document.querySelector('[data-ctm="open"]'); return !!(x && x.getClientRects().length); });
+  // ① 볼 사람
+  for (const who of ['hk', 'fm', 'mg', 'legacy', 'owner']) {
+    const { ctx, page, log } = await run(who, 1440); const v = await bar(page);
+    rec(`① ${who}: [내일 청소표 만들기] ${who === 'owner' ? '보임' : '없음'}`, who === 'owner' ? v : !v, String(v));
+    await ctx.close();
+  }
+  // ② ~ ⑤ 프론트 PC
+  { const { ctx, page, log, S } = await run('fo', 1440);
+    rec('① 프론트: [내일 청소표 만들기 ▶]가 「청소 · 재실」 표 위', await page.evaluate(() => { const x = document.querySelector('[data-ctm="open"]'), c = document.getElementById('ctCard'); return !!(x && c && x.getBoundingClientRect().top < c.getBoundingClientRect().top); }), '');
+    await page.click('[data-ctm="open"]'); await page.waitForTimeout(1200);
+    const v = await page.evaluate(() => { const c = document.getElementById('ctmCard'); if (!c) return null; const t = c.textContent;
+      return { t, vd: (c.querySelector('.ctm-vd b') || {}).textContent || '', tiles: c.querySelectorAll('.ctm-tile').length, src: c.querySelectorAll('.ctm-src > div').length, chk: [...c.querySelectorAll('.ctm-chk li')].map(x => x.textContent) }; });
+    rec('② 열림: 판정 한 줄 = 12/3 본관 n실 · 신관 m실', v && /12\/3\(목\) 본관 4실 · 신관 3실/.test(v.vd), v && v.vd);
+    rec('② 출처 4칸 · 숫자 칸 5', v && v.src === 4 && v.tiles === 5, v && `${v.src} · ${v.tiles}`);
+    rec('② "예약표 코멘트 확인은 이 화면에 없음" 한 줄(439) · 13행부터 + 연락처 칸 P~R / O~Q 지우기 안내(441)', v && /예약표 코멘트 확인/.test(v.t) && /13행부터/.test(v.t) && /P~R/.test(v.t) && /O~Q/.test(v.t) && /E 비번 칸은 손대지 않음/.test(v.t), '');
+    rec('③ ※확인: 예약표 연동 상태 모름(시험판 = 서버 없음)', v && v.chk.some(x => /예약표 연동/.test(x)), v && v.chk.join(' | '));
+    await page.click('[data-ctm-copy="main|0"]'); await page.waitForTimeout(500);
+    const cp = await page.evaluate(async T => { let clip = ''; try { clip = await navigator.clipboard.readText(); } catch (e) {}
+      const st = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays')), P = JSON.parse(localStorage.getItem('opsFrame:v1:property')), m = P.main || Object.values(P).find(x => x && x.rooms);
+      const CM = window.OPS.CtMake, R = CM.build(CM.inputFrom(T, st, [], m), []);
+      return { clip, want: CM.copyText(R.rows, 'main'), done: !!document.querySelector('#ctmCard .ctm-done') }; }, T);
+    rec('④ [본관 B~I 복사] = 화면 계산과 같은 글 · 4줄 · 8칸 · "✓ 복사함"', cp.clip && cp.clip === cp.want && cp.clip.split('\n').length === 4 && cp.clip.split('\n').every(l => l.split('\t').length === 8) && cp.done, JSON.stringify(cp.clip.slice(0, 80)));
+    rec('④ 복사 글에 비번 · 연락처 없음', !/비번|010-?\d/.test(cp.clip), '');
+    await page.click('[data-ctm-copy="annex|1"]'); await page.waitForTimeout(400);
+    const a1 = await page.evaluate(async () => { try { return await navigator.clipboard.readText(); } catch (e) { return ''; } });
+    rec('④ [신관 B~D 복사] = 3줄 · 3칸(당일 · UH · 호수)', a1.split('\n').length === 3 && a1.split('\n').every(l => l.split('\t').length === 3), JSON.stringify(a1.slice(0, 60)));
+    await page.click('[data-ctm="next"]'); await page.waitForTimeout(1000);
+    const nx = await page.evaluate(() => (document.querySelector('#ctmCard .ctm-vd b') || {}).textContent || '');
+    rec('⑤ › 다음 날(12/4, 자료 없음) = "객실 자료가 아직 없습니다"', /12\/4\(금\)/.test(nx) && /객실 자료가 아직 없습니다/.test(nx), nx);
+    await page.click('[data-ctm="prev"]'); await page.waitForTimeout(1000);
+    const pv = await page.evaluate(() => (document.querySelector('#ctmCard .ctm-vd b') || {}).textContent || '');
+    rec('⑤ ‹ 되돌아오면 다시 12/3 판정', /12\/3\(목\) 본관 4실/.test(pv), pv);
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    rec('⑥ PC 1440 넘침 0 · 오류 0', over <= 0 && !log.some(l => /pageerror/.test(l)), `넘침 ${over} · ${log.filter(l => /pageerror/.test(l)).join(' ')}`);
+    await page.click('[data-ctm="close"]'); await page.waitForTimeout(400);
+    rec('닫기 → 다시 [내일 청소표 만들기 ▶] 한 줄', !(await page.$('#ctmCard')) && await bar(page), '');
+    await ctx.close(); }
+  // ⑥ 휴대폰
+  { const { ctx, page, log } = await run('fo', 390);
+    await page.click('[data-ctm="open"]'); await page.waitForTimeout(1200);
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    rec('⑥ 휴대폰 390: 열림 · 넘침 0 · 오류 0', !!(await page.$('#ctmCard .ctm-tiles')) && over <= 0 && !log.some(l => /pageerror/.test(l)), `넘침 ${over} · ${log.filter(l => /pageerror/.test(l)).join(' ')}`);
+    await ctx.close(); }
+  await b.close();
+  const f = R.filter(x => !x).length; console.log(f ? `SOME FAIL (${f})` : 'ALL PASS'); process.exit(f ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

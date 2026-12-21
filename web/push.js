@@ -125,6 +125,13 @@
     try { history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash); } catch (e) {}
   }
   if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => { if (e.data && e.data.opsPush) opened(e.data.l); });
+  // 앱 설치(홈 화면 아이콘) 조건 — 페이지를 열 때 서비스 워커 등록(2026-12-21). 이미 등록이 있으면 그대로 둔다
+  // ([알림 받기]가 정한 환경(env)을 바꾸지 않게). 없을 때만 [알림 받기]와 같은 주소 · 같은 범위로 등록.
+  function boot() {
+    if (!("serviceWorker" in navigator) || !window.isSecureContext) return;
+    navigator.serviceWorker.getRegistration("./").then(r => r || reg()).catch(() => {});
+  }
+  if (document.readyState === "complete") setTimeout(boot, 0); else window.addEventListener("load", boot);
 
   // 로그인 뒤 조용히: 이미 받는 기기는 서버에 "아직 켜져 있음"을 알림(기기를 바꿨거나 키가 바뀐 경우 다시 맞춤)
   async function refresh() {

@@ -66,6 +66,25 @@ const g = (room, ci, out, last4, state, platform, extra) => Object.assign({ room
   rec('4b-4 손님 목록에 없는 예약 = "OPS 손님 목록에 없음" + 메모 확인 안내(807)', at('807호').length === 1 && /메모/.test(at('807호')[0].fix), JSON.stringify(at('807호')[0] || {}).slice(0, 160));
 }
 
+// 4c) 2026-12-21 거짓 경고 거르기 — 예약표 칸 그대로의 정산 연동 자료(sheetBookings)로 한 번 더(목록은 오늘 + 7일 · 메모 있는 칸 · 연박 합침)
+{
+  const parts = [{ ym: '2026-12', bld: 'main', payload: { nights: [['2026-12-29', 708, 'sold', 1, '아고다', 0, '2026-12-29', 2, 't1'], ['2026-12-30', 708, 'sold', 1, '아고다', 0, '2026-12-29', 2, 't1'],
+      ['2026-12-21', 1203, 'sold', 1, '아고다', 0, '2026-12-21', 1, 't2']] } },
+    { ym: '2026-12', bld: 'annex', payload: { nights: [['2026-12-22', 31206, 'sold', 1, '아고다', 0, '2026-12-22', 2, 't3']] } }];
+  const SB = D.sheetBookings(parts);
+  rec('4c-1 정산 연동 자료 → 예약 칸(방 · 입실 · 퇴실, 신관 앞 3 떼기)', SB.length === 3 && SB.some(b => b.room === 'main-708' && b.ci === '2026-12-29' && b.co === '2026-12-31') && SB.some(b => b.room === 'annex-1206' && b.co === '2026-12-24'), JSON.stringify(SB));
+  const W = [w('Q0000708', 'main', '708', '2026-12-29', '2026-12-31'),          // 목록 범위 밖(오늘 + 7일 뒤) — 예약표 칸엔 있음
+    w('Q0001203', 'main', '1203', '2026-12-21', '2026-12-22'),                   // 목록은 연박 합쳐 3박 — 예약표 칸은 1박(WINGS와 같음)
+    w('Q0001206', 'annex', '1206', '2026-12-22', '2026-12-24'),                  // 목록 줄 없음(메모 빈 칸) — 예약표 칸엔 있음
+    w('Q0000999', 'main', '999', '2026-12-22', '2026-12-23')];                   // 예약표 칸에도 없음 = 진짜 누락
+  const L = [g('main-1203', '2026-12-21', '2026-12-24', '1203')];
+  const off = D.compare(W, L, {}), on = D.compare(W, L, { sheet: SB, sheetFrom: '2026-12-01', sheetTo: '2026-12-31' });
+  rec('4c-2 정산 연동 자료 없이: 거짓 경고 3건 + 진짜 1건 = 4건(지금 화면)', off.probs.length === 4, off.probs.map(p => p.room + ':' + p.lines.map(l => l.f || l.s).join('/')).join(' | '));
+  rec('4c-3 정산 연동 자료로: 진짜 누락(999호) 1건만 남음 · 거른 수 3', on.probs.length === 1 && on.probs[0].room === '999호' && on.nQuiet === 3 && on.sheetUsed, on.probs.map(p => p.room).join(',') + ' · 거름 ' + on.nQuiet);
+  const real = D.compare([w('Q0001203', 'main', '1203', '2026-12-21', '2026-12-23')], L, { sheet: SB, sheetFrom: '2026-12-01', sheetTo: '2026-12-31' });
+  rec('4c-4 예약표 칸 날짜가 WINGS와 다르면(예약표 1박 ↔ WINGS 2박) 그대로 경고', real.probs.length === 1 && real.probs[0].kind === 1, JSON.stringify(real.probs.map(p => p.lines)));
+}
+
 // 4) 상태: 노쇼 · 사라짐은 서로 같은 쪽(묵지 않음), 플랫폼은 아는 채널끼리만
 {
   const W = [w('Z0000001', 'main', '501', '2026-12-01', '2026-12-02', 'No Show'), w('Z0000002', 'main', '502', '2026-12-01', '2026-12-02', 'RS', '(서초) 부킹닷컴'),

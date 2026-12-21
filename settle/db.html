@@ -338,7 +338,16 @@ details.opt{margin-top:var(--sp-3)}
       $("rcVerdict").innerHTML = `<div class="verdict bad">! 예약표(OPS에 연동된 것)를 읽지 못했습니다 — ${esc(e.message)}</div><div class="act"><button type="button" class="btn" id="rcRetry">다시 읽기</button></div>`;
       $("rcRetry").onclick = () => recon(); st.rc = null; return;
     }
-    st.rc = { res: R().compare(W, list, { full }), list, full, lastSync, from, to, name: (st.files.find(f => f.kind === "sdb") || {}).name || "" };
+    // 2026-12-21: 예약표 칸 그대로의 정산 연동 자료로 목록 쪽 거짓 경고를 거른다(볼 권한이 없거나 자료가 없으면 지금처럼 목록만)
+    let sheet = null, sheetFrom = "", sheetTo = "", sheetAt = 0;
+    try {
+      const yms = []; for (let m = from.slice(0, 7); m <= to.slice(0, 7) && yms.length < 14; m = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 1)).toISOString().slice(0, 7)) yms.push(m);
+      const ps = [];
+      for (const ym of yms) { const rows = await S.api.sheetRead(ym); (rows || []).forEach(r => { if (r && r.payload) { ps.push({ ym, bld: r.bld, payload: r.payload }); const t = Date.parse(r.synced_at || "") || 0; if (t > sheetAt) sheetAt = t; } }); }
+      const got = [...new Set(ps.map(p => p.ym))].sort();
+      if (got.length) { sheet = R().sheetBookings(ps); sheetFrom = got[0] + "-01"; const z = got[got.length - 1]; sheetTo = new Date(Date.UTC(+z.slice(0, 4), +z.slice(5, 7), 0)).toISOString().slice(0, 10); }
+    } catch (e) { sheet = null; }
+    st.rc = { res: R().compare(W, list, { full, sheet, sheetFrom, sheetTo }), list, full, lastSync, from, to, sheetAt, name: (st.files.find(f => f.kind === "sdb") || {}).name || "" };
     drawRc();
   }
   function drawRc() { drawRc0(); foldRc(); drawDate(); stepsNow(); }
@@ -379,7 +388,7 @@ details.opt{margin-top:var(--sp-3)}
     const C = st.rc, r = C.res, ack = ackGet(), probs = r.probs.filter(p => !ack[p.id]);
     const m1 = +C.from.slice(5, 7), m2 = +C.to.slice(5, 7);
     $("rcTitle").textContent = `② 틀린 줄(윙스 ↔ 예약표) · ${m1 === m2 ? m1 : m1 + "~" + m2}월`;
-    $("rcBase").textContent = `기준: 예약표(${C.lastSync ? "OPS 반영 " + hm(C.lastSync) : "OPS 연동 기록 없음"} · 입실 ${R().md(C.from)} ~ ${R().md(C.to)}) · 윙스 파일 ${C.name}`;
+    $("rcBase").textContent = `기준: 예약표(${C.lastSync ? "OPS 반영 " + hm(C.lastSync) : "OPS 연동 기록 없음"} · 입실 ${R().md(C.from)} ~ ${R().md(C.to)}) · 윙스 파일 ${C.name}` + (C.res.sheetUsed ? ` · 예약표 칸 다시 확인(정산 연동 ${C.sheetAt ? hm(C.sheetAt) : ""})${C.res.nQuiet ? ` — 목록 모양 차이 ${C.res.nQuiet}건은 예약표 칸이 WINGS와 같아 뺐습니다` : ""}` : " · 예약표 칸 다시 확인 못 함(정산 연동 자료 없음 · 권한)");
     C.left = probs.length;
     $("srcBase").innerHTML = `<span class="av-dot ${C.list.length ? "" : "w"}"></span>${C.lastSync ? "OPS 반영 " + esc(hm(C.lastSync)) : "연동 기록 없음"} · ${C.list.length}건`;
     $("srcRange").innerHTML = `<span class="av-dot"></span>입실 ${esc(R().md(C.from))} ~ ${esc(R().md(C.to))}`;

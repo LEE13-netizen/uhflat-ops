@@ -6,6 +6,7 @@
 //   ⑤ 다른 메뉴로 가면 채팅 칸이 빠지고(오른쪽 창으로 뜨지 않음) 돌아오면 그대로 · 머리줄 [업무 대화] = 커맨드 센터로
 //   ⑥ 휴대폰: [대화 | 배치도] · 넘침 0
 //   ⑮ KPI 한 줄(결정 367 = 가): 진행 · 업무 상태 · 열린 하자, 같은 숫자 한 번
+//   ㉓ [자동 기록 n] · 자동 기록 서랍이 채팅 탭 줄 · 거르기 칩과 겹침 0(2026-12-21 대표 "자동기록 칸이 상단 자리를 침범함") — PC 1280 · 1440 · 1920 · 휴대폰 390, 닫힘 · 열림
 //   ⑭ 가독성(결정 366 = 가): PC 위쪽 한 줄(미마감 · 진행 · 근무 시작) · 글 = 카드(본문 16px) · 번역 접기 · 배치도 칸 = 상태 글자 · 타 운영사 빗금 없음
 //   ⑪ 채팅 → 청소 요청(결정 326): 미리보기 · 오늘 그 방 재실 요청 · 결과 줄 · [되돌리기] · 수건만 · 오후로 봄 · 키핑은 단추 없음 · 청소표 「채팅」
 //   ⑬ 보관함 「업무 대화」: 맨 앞 칸 · 날짜 고르면 그날 전체 · 거르기 · CSV(글 본문 없이, 개인 계정만) · 줄 누르면 커맨드 센터 · [어제 야간 근무 이어 보기] · 인수인계 [이 근무 대화]
@@ -445,6 +446,31 @@ async function boot(b, auth, opt) {
           return { rows: R.length, ov: document.documentElement.scrollWidth - innerWidth, sp, small }; });
         if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '/center-arr-phone.png' });
         rec('㉑ 휴대폰 390: 「금일 입실」 줄 · 넘침 0 · [입실] · [노쇼] 44px 이상', m.rows > 0 && m.ov <= 0 && m.sp === 0 && m.small === 0, JSON.stringify(m)); await ctx.close(); }
+    }
+    { // ㉓ 2026-12-21 대표 지시(원문 "자동기록 칸이 상단 자리를 침범함 교정 필요"): [자동 기록 n] · 열린 서랍이 탭 줄 · 거르기 칩과 겹침 0, 탭이 잘리지 않음(밀어 보면 다 닿음)
+      const meas = page => page.evaluate(() => {
+        const r = e => e && e.getBoundingClientRect(), ov = (a, c) => a && c && a.width && c.width ? Math.max(0, Math.min(a.right, c.right) - Math.max(a.left, c.left)) * Math.max(0, Math.min(a.bottom, c.bottom) - Math.max(a.top, c.top)) : 0;
+        const T = r(document.getElementById('chatTabs')), ab = document.querySelector('#chatPane [data-chautot]'), A = r(ab), tabs = [...document.querySelectorAll('#chatTabs [data-chtab]')], chips = [...document.querySelectorAll('#chatChips button')].filter(x => x.offsetWidth), dr = document.getElementById('chatAuto'), D = dr && !dr.hidden ? r(dr) : null;
+        const sc = document.getElementById('chatTabs');
+        const vis = t => { const x = r(t); return { left: Math.max(x.left, T.left), right: Math.min(x.right, T.right), top: x.top, bottom: x.bottom, width: Math.max(0, Math.min(x.right, T.right) - Math.max(x.left, T.left)) }; };   // 탭 줄 안에서 실제로 보이는 부분(밀어 보는 줄이라 밖은 잘려 안 보임)
+        return { btn: !!(A && A.width), hit: tabs.filter(t => ov(A, vis(t)) > 0).map(t => t.textContent.trim()).concat(chips.filter(c => ov(A, r(c)) > 0).map(c => 'chip:' + c.textContent.trim())),
+          drawer: D ? tabs.filter(t => ov(D, vis(t)) > 0).map(t => t.textContent.trim()).concat(chips.filter(c => ov(D, r(c)) > 0).map(c => 'chip:' + c.textContent.trim())) : [], reach: tabs.every(t => t.offsetWidth > 0) && sc.scrollWidth - sc.clientWidth <= sc.scrollWidth, cut: tabs.filter(t => { const x = r(t); return x.left < T.left - 1 && sc.scrollLeft === 0; }).length, ov: document.documentElement.scrollWidth - innerWidth };
+      });
+      const R = {};
+      for (const [k, vp] of [['1280', { width: 1280, height: 800 }], ['1440', { width: 1440, height: 900 }], ['1920', { width: 1920, height: 1080 }], ['390', null]]) {
+        const { ctx, page, log } = await boot(b, { dept: 'FO', name: '시험프론트' }, { mobile: !vp });
+        if (vp) await page.setViewportSize(vp);
+        await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
+        if (!vp) await page.evaluate(() => { const b = [...document.querySelectorAll('[data-ccmode]')].find(x => /대화/.test(x.textContent)); b && b.click(); }); await page.waitForTimeout(300);
+        const c0 = await meas(page);
+        await page.click('#chatPane [data-chautot]'); await page.waitForTimeout(300);
+        const c1 = await meas(page);
+        if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '/center-autobtn-' + k + '.png' });
+        R[k] = { c0, c1, err: log.filter(x => /pageerror/.test(x)).length };
+        await ctx.close();
+      }
+      rec('㉓ [자동 기록 n] · 열린 자동 기록 서랍 = 채팅 탭 · 거르기 칩과 겹침 0 · 탭 전부 닿음 · 넘침 0(PC 1280 · 1440 · 1920 · 휴대폰 390, 닫힘 · 열림)',
+        Object.values(R).every(x => x.c0.btn && !x.c0.hit.length && !x.c1.hit.length && !x.c1.drawer.length && x.c0.reach && !x.c0.cut && x.c0.ov <= 0 && x.c1.ov <= 0 && !x.err), JSON.stringify(R));
     }
     { // ㉒ 2026-12-21 대표 지시(Ops 11기 전달 "금일 입실 호수로 검색 가능하게 하거나 성함으로 검색 가능하게") — 화면에 받은 목록 안에서만 거름
       const D = '2026-12-02';

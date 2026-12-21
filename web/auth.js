@@ -296,6 +296,9 @@
 
   function afterApp() {
     BOOT.tMax = setTimeout(bootDone, 8000);   // 앱이 다 됐다고 알리지 못해도(서버 응답 없음 등) 8초 뒤엔 판을 걷는다 — 앱 안 연결 안내가 이어 받는다
+    // 실시간 연결이 끊겼다고 확인되면(망이 실시간을 막음 등 — 자료 받기가 연결 뒤라 자료가 늦게 옴) 8초를 기다리지 않고, 업무 화면이 그려지는 대로 판을 걷는다
+    const downNow = () => { const c = OPS.Conn; if (!BOOT.on || !c || c.state !== "down") return; const v = $("view"); if (v && v.children.length) bootDone(); else setTimeout(downNow, 100); };
+    addEventListener("ops-conn", downNow); downNow();
     addHeader();
     startIdle();
     if (window.OPS_STAFF && (OPS.Auth.admin || OPS.Auth.legacyOwner)) window.OPS_STAFF.mount();

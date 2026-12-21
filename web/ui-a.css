@@ -459,3 +459,5 @@ body.ctltv .ctl-st.bband .ctl-pill.ctl-pill{font-size:22px;padding:6px 16px 6px 
 .bothn.bothn{position:relative;margin-top:8px;padding:0 0 0 16px;border:0;background:none}
 .bothn.bothn::before{content:"";position:absolute;left:2px;top:.55em;width:6px;height:6px;border-radius:50%;background:var(--muted)}
 #dlg .dlg .gsbox h4{border-top:0;padding-top:0}
+/* 2026-12-21 결정 399: 룸체인지 결과 줄 "예약표에서도 ○○호로 고쳐 주세요" — 크게 */
+.resvonly.rcresv{font-size:16px;line-height:1.45}

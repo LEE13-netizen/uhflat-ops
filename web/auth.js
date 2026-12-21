@@ -167,16 +167,46 @@
   function startApp() {
     if (started) return; started = true;
     try { TAB.setItem(LAST_KEY, String(Date.now())); } catch (e) {}   // 들어온 시각 = 마지막 사용(화면 파일을 불러오는 중 새로고침해도 로그인 유지)
-    $("gate").hidden = true;
-    document.body.classList.remove("gated");
+    bootCover();
+    document.body.classList.remove("gated");   // 업무 화면은 로딩 판 밑에서 제 크기로 그린다(숨긴 채 그리면 판 · 표 치수가 0이 됨)
     (function next(i) {
       if (i >= APP_SCRIPTS.length) { afterApp(); return; }
       const s = document.createElement("script");
       s.src = APP_SCRIPTS[i] + (window.OPS_V ? "?v=" + window.OPS_V : "");   // [web] 배포 버전마다 새 파일
       s.onload = () => next(i + 1);
-      s.onerror = () => { alert("화면 파일을 불러오지 못했습니다: " + s.src); };
+      s.onerror = () => { bootFail(); };
       document.body.appendChild(s);
     })(0);
+  }
+  // ---------- 2026-12-21 새로고침 · 첫 접속 때 깨진 화면이 잠깐 보이던 것(Ops 11 전달 대표 지적) ----------
+  //   원인(재현 그림으로 확인): 로그인 · 새로고침 직후 로딩 판을 바로 걷고 화면 파일 33개를 하나씩 받았다. 그동안 아직 앱이 손대지 않은
+  //   HTML 뼈대(예전 머리줄 "1인 시험판" · "작성자 이름" 칸 · 빈 시계 "--:--:--" · "저장소 연결 중" · 빈 본문)가 그대로 보였고,
+  //   이어서 자료가 오기 전 숫자 0인 첫 화면이 한 번 그려졌다가 바뀌었다.
+  //   고침: 로딩 판(UHC · "업무 화면 불러오는 중")을 덮은 채 두고, 앱이 자료를 받아 첫 화면을 다 그렸다고 알리면(ops-ready) 걷는다.
+  //   늦으면: 5초 뒤 판에 [다시 불러오기] 안내, 화면 파일을 다 받은 뒤 8초가 지나도 알림이 없으면 판을 걷는다(앱의 연결 안내가 이어 받음).
+  //   기능 · 권한 · 누름 수는 그대로(판은 기다리는 동안에만 있다).
+  const BOOT = { on: false, t5: 0, tMax: 0, failed: false };
+  function bootCover() {
+    const g = $("gate"); BOOT.on = true;
+    g.classList.remove("over", "gsp", "gv3"); g.classList.add("gboot"); g.hidden = false;
+    g.innerHTML = `<div class="gbox" role="status" aria-live="polite"><div class="glogo">UHC<small>OPERATION SYSTEM · HOTEL INTEGRATED MANAGEMENT</small></div><div class="gmsg">${gEn() ? "Loading…" : "업무 화면 불러오는 중…"}</div><div class="gslow" id="gSlow" hidden></div></div>`;
+    BOOT.t5 = setTimeout(() => bootSlow(false), 5000);
+    addEventListener("ops-ready", bootDone, { once: true });
+  }
+  function bootSlow(fail) {
+    const w = $("gSlow"); if (!BOOT.on || !w) return;
+    const en = gEn();
+    w.innerHTML = `<p>${esc(fail ? (en ? "Some screen files could not be loaded. Check the internet connection." : "화면 파일 일부를 받지 못했습니다. 인터넷 연결을 확인해 주십시오.")
+      : (en ? "This is taking longer than usual." : "평소보다 오래 걸립니다."))}</p><button type="button" class="gbtn" id="gReload">${en ? "Reload" : "다시 불러오기"}</button>`;
+    w.hidden = false;
+    $("gReload").addEventListener("click", () => { window.OPS_LEAVING = true; location.reload(); });
+  }
+  function bootFail() { BOOT.failed = true; clearTimeout(BOOT.t5); bootSlow(true); }
+  function bootDone() {
+    if (!BOOT.on || BOOT.failed) return;
+    BOOT.on = false; clearTimeout(BOOT.t5); clearTimeout(BOOT.tMax);
+    const g = $("gate"); if (!g.classList.contains("gboot")) return;   // 그사이 다른 화면(잠금 · PIN 바꾸기)이 판을 쓰고 있으면 건드리지 않음
+    g.hidden = true; g.classList.remove("gboot"); g.innerHTML = "";
   }
   // ---------- [web] 2026-12-07 직원 보호 서약(대표 결정 12-07 · DB 규칙 0034) ----------
   //   (2026-12-17 대표 지시, Ops 9기 채팅 원문 "로그인할떄마다 뜨게 해달란거야 경각심 가지라고") 로그인할 때마다(공용 PIN 계정 포함) 서약을 다시 받는다.
@@ -265,6 +295,7 @@
   });
 
   function afterApp() {
+    BOOT.tMax = setTimeout(bootDone, 8000);   // 앱이 다 됐다고 알리지 못해도(서버 응답 없음 등) 8초 뒤엔 판을 걷는다 — 앱 안 연결 안내가 이어 받는다
     addHeader();
     startIdle();
     if (window.OPS_STAFF && (OPS.Auth.admin || OPS.Auth.legacyOwner)) window.OPS_STAFF.mount();

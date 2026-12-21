@@ -10663,13 +10663,22 @@
     });
     const w = $("where");
     syncBadge(); render();
+    // 2026-12-21 새로고침 · 첫 접속 깜빡임: 업무와 객실 자료를 처음 받아 그 자료로 다시 그린 뒤에 "다 됐음"(ops-ready)을 알린다 →
+    //   web/auth.js가 그때 로딩 판을 걷는다. 자료 오기 전 숫자 0 화면이 먼저 보였다가 바뀌지 않게
+    let bootSent = false;
+    function bootReady() {
+      if (bootSent || !st.daysGot || !st.tasksGot) return; bootSent = true;
+      try { render(); } catch (e) {}
+      let done = false; const go = () => { if (done) return; done = true; try { dispatchEvent(new Event("ops-ready")); } catch (e) {} };
+      (window.requestAnimationFrame || (f => setTimeout(f, 16)))(() => setTimeout(go, 0)); setTimeout(go, 300);   // 가린 탭은 그림 차례가 안 와 시간으로도
+    }
     $("foot").textContent = kind === "db"
       ? "기록은 이 페이지의 공유 DB에 저장됩니다. 1인 시험판이며 역할은 화면 위에서 바꿉니다. 실제 투숙객 정보는 넣지 마십시오."
       : "공유 DB에 연결되지 않아 이 브라우저에만 저장됩니다. 다른 기기에서는 보이지 않습니다.";
     const err = e => flash("실시간 동기화 오류: " + (e && e.message || e));
     Store.watch(COL_SNAP, list => { st.snaps = OPS.liveDocs(list); st.snapReady = true; snapTick(); if (st.tab === "ctl" || st.tab === "dash") soon(); }, err);   // [web] 3단계-1 하루 마감 스냅샷
     Store.watch(COL_OOO, list => { const o = {}; list.forEach(x => { if (x.roomId || x.id) o[x.roomId || x.id] = x; }); st.ooo = o; soon(); }, err);   // [web] 3단계-4 판매 중지
-    Store.watch(COL.tasks, list => { st.tasks = list; try { incomingCheck(list); } catch (e) {} soon(); }, err);
+    Store.watch(COL.tasks, list => { st.tasks = list; st.tasksGot = true; try { incomingCheck(list); } catch (e) {} soon(); bootReady(); }, err);
     setTimeout(() => { phPurge(); }, 4000);   // [web] 2026-12-07 고장 신고 사진: 1년 지난 파일 지우기(기기마다 하루 1번, 화면을 막지 않음)
     Store.watch(COL.events, list => { st.events = OPS.liveDocs(list); st.eventsErr = false; if (st.tab === "log" || st.openId || st.tasks.some(t => t.status === "보류" || (t.toDept === "FM" && Core.isOpen(t)))) soon(); }, e => { st.eventsErr = true; err(e); });   // [web] 2026-12-07 보류 예정일은 이력에서 읽는다
     Store.watch(COL.settings, list => { applySettings(list.find(x => x.id === "main")); soon(); }, err);
@@ -10692,6 +10701,6 @@
     Store.watch(COL.roomNotes, list => { const o = {}; list.forEach(x => { o[x.id] = x; }); st.notes = o; if (st.tab === "board" || st.openRoomId) soon(); }, err);
     Store.watch(COL.staff, list => { st.staff = list; soon(); }, err);
     Store.watch(COL.property, list => { const m = list.find(x => x.id === "main"); st.master = m && m.rooms ? m : null; st.mix = list.find(x => x.id === "mix") || null; st.crules = list.find(x => x.id === "cleanRules") || null; computeNS(); soon(); }, err);   // [web] mix = 룸 믹스(건물 전체 운영 현황)
-    Store.watch(COL.roomDays, list => { const o = {}; list.forEach(x => { o[x.id] = x; }); st.days = o; st.daysGot = true; if (st.tab === "rooms" || st.tab === "board" || st.tab === "dash" || st.tab === "ctl" || fieldSimple()) soon(); setTimeout(snapTick, 1500); /* [web] 객실 자료가 온 뒤 마감 기록 확인 */ }, err);
+    Store.watch(COL.roomDays, list => { const o = {}; list.forEach(x => { o[x.id] = x; }); st.days = o; st.daysGot = true; bootReady(); if (st.tab === "rooms" || st.tab === "board" || st.tab === "dash" || st.tab === "ctl" || fieldSimple()) soon(); setTimeout(snapTick, 1500); /* [web] 객실 자료가 온 뒤 마감 기록 확인 */ }, err);
   })();
 }

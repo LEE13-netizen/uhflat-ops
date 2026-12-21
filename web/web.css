@@ -5,6 +5,10 @@ body.has-envstrip{padding-top:32px}
 body.has-envstrip .gate{top:32px}
 .gate{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:20px;background:var(--bg);overflow-y:auto}
 .gate[hidden]{display:none!important}
+/* 2026-12-21 새로고침 · 첫 접속: 업무 화면이 자료로 다 그려질 때까지 덮는 로딩 판(web/auth.js bootCover). 깨진 뼈대 · 0 화면이 보이지 않게 */
+#gate.gboot{z-index:150;background:var(--bg)}
+.gboot .gslow{display:grid;gap:10px;justify-items:center;font-size:14.5px;color:var(--muted)}.gboot .gslow p{margin:0}
+.gboot .gbtn{min-height:44px;padding:0 20px;border:0;border-radius:var(--r-ctl,10px);background:var(--ink);color:var(--card);font-weight:700;cursor:pointer}
 .gbox{width:100%;max-width:420px;display:grid;gap:14px;justify-items:center;text-align:center}
 .glogo{font:700 44px/1 var(--font-num);letter-spacing:.06em}
 .glogo small{display:block;margin-top:6px;font:600 15px var(--font-ui);letter-spacing:0;color:var(--muted)}

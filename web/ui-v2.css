@@ -170,6 +170,8 @@ span.stepn{display:inline-flex;align-items:center;justify-content:center;width:2
   .rail .rs[aria-current=page]{color:var(--rail-ink);font-weight:700}
   .rail .tbadge{margin-left:auto;min-width:22px;padding:1px 7px;border-radius:999px;background:var(--hot);color:#fff;font:700 12px/18px var(--font-num,inherit);text-align:center}
   .rail .rmenu{margin-top:8px;border-top:1px solid rgb(255 255 255/.10);border-radius:0;padding-top:4px}
+  .rail .rduty{margin-top:6px;color:var(--rail-ink);border:1px solid rgb(255 255 255/.22)}   /* 2026-12-21 리허설 R1: 근무 중이면 [근무 끝]을 메뉴 줄에(누름 1번 — 전에는 [전체 메뉴] 서랍 안에만) */
+  .rail .rduty small{display:block;margin-top:2px;font-size:12px;font-weight:500;color:var(--rail-mut)}
   .rail .rsp{flex:1 1 12px}
   .rail .rst{display:flex;align-items:center;gap:8px;padding:0 10px;font-size:13px;color:var(--rail-mut)}
   .rail .rst i{width:8px;height:8px;border-radius:50%;background:#3DDC84;flex:none}

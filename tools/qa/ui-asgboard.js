@@ -86,6 +86,7 @@ const sayYes = page => page.evaluate(() => { const L = window.__no || []; if (wi
     const a2 = asgOf(S, o2), t2 = bb.tiles.find(t => t.id === o2), pa = bb.people.find(p => p.k === 'u:u-a');
     rec('②-2 김민을 누르고 방을 누르면 그 방 = 김민(계정 id까지) · 묻는 창 0 · 한 번 누름', !!a2 && a2.n === '김민' && a2.to === 'u-a' && dlgs(log).length === d0, JSON.stringify(a2));
     rec('②-3 방 칸에 이름 · 고른 사람 방으로 표시 · 사람 칩에 "1실 · 퇴실 1 · 재실 0" · 안내 글이 그 사람 이름으로', !!t2 && /김민/.test(t2.t) && t2.mine && !t2.none && /1실 · 퇴실 1 · 재실 0/.test(pa.t) && /김민님에게 줄 방/.test(bb.how), `${t2 && t2.t} · ${pa.t} · "${bb.how.slice(0, 40)}"`);
+    { const f6 = await flashT(page); rec('②-3b 2026-12-21 리허설 R6: 한 방 배정 뒤 한 줄 = "✓ ○○호 → 김민 배정 · 다음 방을 누르세요"(칸 글자 그대로 "\'…\' 저장되었습니다"가 아님)', /호 → 김민 배정 · 다음 방을 누르세요/.test(f6) && !/저장되었습니다/.test(f6), `"${f6.slice(0, 80)}"`); }
     rec(`②-4 아래 줄 "담당 없음 ${N - 1}실" · "방금 것 되돌리기"가 생김`, new RegExp(`담당 없음\\s*${N - 1}\\s*실`).test(bb.foot) && /방금 것 되돌리기/.test(bb.undo), bb.foot);
     // 빠르게 이어서 3방(기다리지 않고)
     for (const id of [o3, o4, o5]) await page.locator(`#asgBoard [data-asgtile="${id}"]`).click();

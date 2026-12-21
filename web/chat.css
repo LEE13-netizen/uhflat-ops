@@ -151,6 +151,9 @@ body.cc-on #view{grid-area:view;min-width:0}
 .chph{display:block;width:96px;height:96px;padding:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card);cursor:zoom-in}
 .chph img{width:100%;height:100%;object-fit:cover;display:block}
 .chph.ld{display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--muted);cursor:default}
+.chph.bad{flex-direction:column;gap:4px;padding:6px;text-align:center;line-height:1.3;cursor:pointer;color:var(--txt,inherit)}
+.chph.bad b{font-size:12px;text-decoration:underline}
+.chview .chvmsg{color:#fff;font-size:16px;margin:0}
 .chview{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px}
 .chview[hidden]{display:none}
 .chview img{max-width:100%;max-height:calc(100% - 72px);object-fit:contain;border-radius:8px}

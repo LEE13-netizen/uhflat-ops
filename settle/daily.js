@@ -110,6 +110,37 @@
     });
     if (useSrc) d.reconPlatformSource.forEach(p => { const dk = fmtD(p.date); if (!inRange(dk, rg)) return; const k = String(p.channel || "(미인식)").slice(0, 60), b = B(k); if (num(p.amount) !== null) { b.platform_total += num(p.amount); D2(dk, k).platform += num(p.amount); } });
     out.byDate = byDate;
+    // 2026-12-22 대표 결정 442 = 가(본관 · 신관 구분): 같은 합계를 동으로도 나눈다 — 계산은 위와 같고 줄마다 동만 붙인다.
+    //   동 = 엔진이 붙인 동(r.bld: 예약표 객실, 없으면 플랫폼 상품명 글자). 플랫폼 파일 쪽은 "예약표와 맞춘 예약의 동",
+    //   맞추지 못한 금액 = 전체 − 본관 − 신관 → 「동 모름」(none). 그래서 전체 = 본관 + 신관 + 동 모름이 늘 맞는다.
+    const bOf = r => r.bld || (r.room !== null && r.room !== undefined && r.room !== "" ? E.roomBld(r.room) : "") || "";
+    const BD = { main: {}, annex: {}, none: {} }, D3 = (b, dk, k) => { const o = BD[b][dk] || (BD[b][dk] = {}); return o[k] || (o[k] = { sheet: 0, platform: 0, n_all: 0, n_ok: 0, n_bad: 0 }); };
+    const resB = {};
+    d.reconciled.forEach(r => {
+      const dk = fmtD(r.date); if (!inRange(dk, rg)) return;
+      const b = bOf(r), k = kindOf(r), key = keyOf(r.channel);
+      if (b && r.resNo) resB[E.normKey(r.resNo)] = b;
+      if (!b) return;   // 동을 모르는 줄은 none = 전체 − 본관 − 신관으로
+      if (r.status === "취소건") { if (k === "bad") D3(b, dk, key).n_bad++; return; }
+      const e = D3(b, dk, key); e.n_all++;
+      if (k === "ok") e.n_ok++;
+      if (k === "bad") e.n_bad++;
+      if (num(r.sheetAmount) !== null) e.sheet += num(r.sheetAmount);
+      if (!useSrc && num(r.platformAmount) !== null) e.platform += num(r.platformAmount);
+    });
+    if (useSrc) E.state().platformFilesData.forEach(en => { if (en.needsPassword || !en.byResNo || !en.rows) return; const sr = String(en.sheetRangeTxt || "").split(" ~ "); (en.rows || []).forEach(row => {   // 엔진 reconPlatformSource와 같은 줄만(취소 · 금액 없음 · 겹친 파일 줄 · 예약표 기간 밖 뺌)
+      if (row.cancelled || row.amount === null || row.amount === undefined || row.__dupOf) return;
+      if (sr.length === 2 && row.checkin && (row.checkin < sr[0] || row.checkin > sr[1])) return;
+      const dk = fmtD(row.checkin ? E.excelSerialToDate(row.checkin) : null); if (!inRange(dk, rg)) return;
+      const b = row.bld || resB[E.normKey(row.resNo)] || resB[E.normKey(row.resNoFull)] || ""; if (!b) return;
+      D3(b, dk, String(en.channelType || "(미인식)").slice(0, 60)).platform += Number(row.amount) || 0;
+    }); });
+    Object.entries(byDate).forEach(([dk, o]) => Object.entries(o).forEach(([k, a]) => {
+      const m = (BD.main[dk] || {})[k] || {}, x = (BD.annex[dk] || {})[k] || {}, z = {};
+      ["sheet", "platform", "n_all", "n_ok", "n_bad"].forEach(f => { z[f] = (a[f] || 0) - (m[f] || 0) - (x[f] || 0); });
+      if (Math.abs(z.sheet) >= 1 || Math.abs(z.platform) >= 1 || z.n_all || z.n_bad) { const t = BD.none[dk] || (BD.none[dk] = {}); t[k] = z; }
+    }));
+    out.byDateB = BD;
     out.fileChs = out.files.filter(f => f.kind === "platform" && f.channel).map(f => keyOf(f.channel));
     out.channels = Object.keys(ch).sort().map(k => Object.assign(ch[k], { diff: ch[k].sheet_total - ch[k].platform_total }));
     const T = out.channels.reduce((a, c) => ({ sheet: a.sheet + c.sheet_total, platform: a.platform + c.platform_total }), { sheet: 0, platform: 0 });
@@ -117,7 +148,7 @@
 
     // 5) 불일치 목록(대상 · 금액 · 차액 · 이유) — 예약번호는 화면에서만, 저장할 때는 뒤 4자리
     out.problems = bad.map(r => ({
-      status: r.status, date: fmtD(r.date), room: r.room == null ? "" : String(r.room), roomText: roomText(r.room),
+      status: r.status, date: fmtD(r.date), room: r.room == null ? "" : String(r.room), roomText: roomText(r.room), bld: bOf(r) || (r.resNo ? resB[E.normKey(r.resNo)] || "" : ""),
       channel: r.channel || "", chKey: r.__key || "", resNo: resShown(r.resNo || ""), sheetAmount: num(r.sheetAmount), platformAmount: num(r.platformAmount),
       diff: num(r.diff) !== null ? num(r.diff) : (num(r.sheetAmount) !== null && num(r.platformAmount) !== null ? num(r.sheetAmount) - num(r.platformAmount) : null),   // 한쪽 금액이 없으면 차액을 지어내지 않는다(이유 글에 설명)
       reason: shown(r.note ? r.note + (r.basis ? " — " + r.basis : "") : (r.basis || r.status))

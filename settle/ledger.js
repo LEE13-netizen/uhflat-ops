@@ -18,9 +18,10 @@
   // 예약표 연동 자료 → 체크인 날짜 × 플랫폼 { sheet(원), n_all(예약 수) } — 일일 정산의 "파일 올리기 전" 표
   //   한 예약의 금액 = 그 예약 밤들의 칸 금액 합(엔진 일일 대조의 예약표 금액과 같은 기준: 체크인 날짜에 예약 전체 금액)
   //   chKey: 플랫폼 이름 맞추기(엔진 findChannelDef) — 없으면 그대로
-  function sheetByCheckin(parts, from, to, chKey) {
-    const K = chKey || (x => x), res = new Map(), out = {};
-    (parts || []).forEach(p => (p.payload.nights || []).forEach(n => {
+  //   bld(결정 442): "all"(기본) | "main" | "annex" — 그 동 묶음만, 기타 결제는 SettleBld.misc(동별 장부 칸)
+  function sheetByCheckin(parts, from, to, chKey, bld) {
+    const K = chKey || (x => x), res = new Map(), out = {}, B = bld && bld !== "all" ? bld : null;
+    (parts || []).forEach(p => (B && p.bld !== B ? [] : p.payload.nights || []).forEach(n => {
       if (n[2] !== "sold") return;
       const ad = String(n[6] || n[0]).slice(0, 10); if ((from && ad < from) || (to && ad > to)) return;
       const ch0 = String(n[4] || "").trim(), ch = isNoCh(ch0) || !ch0 ? "채널 미확인" : K(ch0);
@@ -28,8 +29,11 @@
       const g = res.get(key) || { ad, ch, a: 0 }; g.a += Number(n[3]) || 0; res.set(key, g);
     }));
     res.forEach(g => { const o = out[g.ad] || (out[g.ad] = {}), e = o[g.ch] || (o[g.ch] = { sheet: 0, platform: 0, n_all: 0, n_ok: 0, n_bad: 0 }); e.sheet += g.a; e.n_all++; });
-    (parts || []).forEach(p => { if (p.bld !== "main") return; (p.payload.misc || []).forEach(m => {
-      const d = String(m[0]).slice(0, 10), a = Number(m[1]) || 0; if (!a || (from && d < from) || (to && d > to)) return;
+    const inR = d => !((from && d < from) || (to && d > to));
+    const mis = G.SettleBld ? G.SettleBld.misc(parts, inR)[B || "all"] : null;
+    if (mis) Object.keys(mis).forEach(d => { const a = mis[d]; if (!a) return; const o = out[d] || (out[d] = {}), e = o["기타 결제"] || (o["기타 결제"] = { sheet: 0, platform: 0, n_all: 0, n_ok: 0, n_bad: 0 }); e.sheet += a; e.n_all++; });
+    else (parts || []).forEach(p => { if (p.bld !== "main") return; (p.payload.misc || []).forEach(m => {
+      const d = String(m[0]).slice(0, 10), a = Number(m[1]) || 0; if (!a || !inR(d)) return;
       const o = out[d] || (out[d] = {}), e = o["기타 결제"] || (o["기타 결제"] = { sheet: 0, platform: 0, n_all: 0, n_ok: 0, n_bad: 0 }); e.sheet += a; e.n_all++;
     }); });
     return out;

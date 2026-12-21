@@ -1,0 +1,39 @@
+# 흐름 시험 수동 실행(결정 422 ② B2 — Ops 판단 "가": Actions에서만 고치며 돌림)
+#   Actions → 흐름 시험 → Run workflow(브랜치 고르기 = 그 브랜치의 화면 · 시험 코드). 시험 DB에만 씀(시험 방 · 시험 계정).
+#   결과는 요약(Step Summary)에 단계별 한 줄. 화면 그림 · PIN · 손님 값 없음.
+name: 흐름 시험
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: flow-test
+  cancel-in-progress: false
+jobs:
+  flow:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 시험 도구
+        run: |
+          npm i -g playwright@1.63.0
+          echo "NODE_PATH=$(npm root -g)" >> "$GITHUB_ENV"
+          npx -y playwright@1.63.0 install --with-deps chromium
+      - name: 흐름 시험(시험 DB)
+        env:
+          STG_FLOW_FO_PIN: ${{ secrets.STG_FLOW_FO_PIN }}
+          STG_FLOW_MAID_PIN: ${{ secrets.STG_FLOW_MAID_PIN }}
+          STG_FLOW_HKHEAD_PIN: ${{ secrets.STG_FLOW_HKHEAD_PIN }}
+          STG_FLOW_FM_PIN: ${{ secrets.STG_FLOW_FM_PIN }}
+          FLOW_ROOMS: ${{ vars.FLOW_ROOMS }}
+        run: |
+          S="$RUNNER_TEMP/flow.txt"; : > "$S"
+          bash tools/deploy/flow-run.sh "$(git rev-parse HEAD)" "$S"; RC=$?
+          { echo "### 흐름 시험 (끝 코드 $RC)"; sed 's/^/- /' "$S"; } >> "$GITHUB_STEP_SUMMARY"
+          exit $RC

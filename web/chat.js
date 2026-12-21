@@ -724,7 +724,11 @@
     const on = !!S.embed && !!(CT() || ntcList());
     tb.hidden = !on; placeAuto(); if (!on) { S.ctab = "chat"; tp.hidden = true; P.classList.remove("tab-x"); return; }
     tb.innerHTML = tabsHtml();
+    // 2026-12-21: 탭을 다시 그려도 쓰던 찾기 칸(금일 입실 #arrQ 등)의 글자 · 커서를 그대로 — 다시 그린 뒤 금일 입실 거르기(OPS.arrFilter)
+    const ae = document.activeElement, keep = ae && tp.contains(ae) && ae.id ? { id: ae.id, a: ae.selectionStart, b: ae.selectionEnd } : null;
     const x = S.ctab !== "chat"; P.classList.toggle("tab-x", x); tp.hidden = !x; if (x) tp.innerHTML = tabBody();
+    if (x && S.ctab === "arr" && typeof OPS.arrFilter === "function") OPS.arrFilter();
+    if (keep) { const el = $(keep.id); if (el) { try { el.focus({ preventScroll: true }); if (keep.a != null) el.setSelectionRange(keep.a, keep.b); } catch (e) {} } }
   }
   // 2026-12-21 대표 지시(원문 "자동기록 칸이 상단 자리를 침범함 교정 필요"): PC에서 [자동 기록 n]이 칸 머리(absolute)에 떠서 탭 「오늘 업무 · 알림」을 덮음 →
   //   탭이 보일 때는 [자동 기록 n]을 탭 줄 오른쪽 끝 자리(.chtabrow, 탭과 나란히 · 겹침 0)로 옮기고, 탭이 없으면 칸 머리로 되돌림. 단추 · 동작 · 결정 365(처음 닫힘)는 그대로

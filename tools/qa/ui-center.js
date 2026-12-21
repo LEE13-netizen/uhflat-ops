@@ -11,6 +11,7 @@
 //   ⑪ 채팅 → 청소 요청(결정 326): 미리보기 · 오늘 그 방 재실 요청 · 결과 줄 · [되돌리기] · 수건만 · 오후로 봄 · 키핑은 단추 없음 · 청소표 「채팅」
 //   ⑬ 보관함 「업무 대화」: 맨 앞 칸 · 날짜 고르면 그날 전체 · 거르기 · CSV(글 본문 없이, 개인 계정만) · 줄 누르면 커맨드 센터 · [어제 야간 근무 이어 보기] · 인수인계 [이 근무 대화]
 //   ㉑ 「금일 입실」 탭(결정 382): 프론트만 · 같은 [입실] → 배치도 입실 완료 · [입실 취소] · 휴대폰 넘침 0 · 44px
+//   ㉒ 「금일 입실」 찾기(2026-12-21 대표 지시): 호수 일부 · 성함 일부(대소문자 무시)로 그 자리에서 거름 · 0건 안내 · × 1번 · 서버 다시 안 부름 · 성함 못 보는 계정은 성함으로 안 걸림
 //   ⑩ 「중요」 고정(0081, 결정 298): 부서장 고정 → 메인 알림 띠 맨 앞 → 누르면 그 글 · 내리면 · 연결 업무가 끝나면 빠짐 · 일반 직원 · 0081 전엔 단추 없음
 const { open, chromium, go } = require('./ui-common.js');
 const shut = page => page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });   // 근무 시작 자동 창 등
@@ -23,7 +24,7 @@ const ROWS = [
 ];
 async function boot(b, auth, opt) {
   opt = opt || {};
-  const { ctx, page, log } = await open(b, { role: auth.dept === 'HK' ? 'hk' : 'fo', mobile: !!opt.mobile });
+  const { ctx, page, log } = await open(b, { role: auth.dept === 'HK' ? 'hk' : auth.dept === 'FM' ? 'fm' : 'fo', mobile: !!opt.mobile });
   await page.evaluate(([auth, rows, opt]) => {
     window.__calls = []; window.__rows = rows.map(r => Object.assign({ lang: null, tr: null, parse: null, photos: [], deleted_at: null }, r)); window.__ch = null; window.__fail = 0;
     OPS.Auth = Object.assign({ kind: 'personal', uid: 'u-me', name: '시험', owner: false, head: false, lead: false, dept: 'FO', homeB: '', allowed: [auth.dept || 'FO'] }, auth);   // allowed = 실제 로그인과 같게(메뉴 그리기에 필요)
@@ -470,6 +471,42 @@ async function boot(b, auth, opt) {
       }
       rec('㉓ [자동 기록 n] · 열린 자동 기록 서랍 = 채팅 탭 · 거르기 칩과 겹침 0 · 탭 전부 닿음 · 넘침 0(PC 1280 · 1440 · 1920 · 휴대폰 390, 닫힘 · 열림)',
         Object.values(R).every(x => x.c0.btn && !x.c0.hit.length && !x.c1.hit.length && !x.c1.drawer.length && x.c0.reach && !x.c0.cut && x.c0.ov <= 0 && x.c1.ov <= 0 && !x.err), JSON.stringify(R));
+    }
+    { // ㉒ 2026-12-21 대표 지시(Ops 11기 전달 "금일 입실 호수로 검색 가능하게 하거나 성함으로 검색 가능하게") — 화면에 받은 목록 안에서만 거름
+      const D = '2026-12-02';
+      const run = async (canName, mobile) => {
+        const { ctx, page, log } = await boot(b, { dept: 'FO', name: '시험프론트' }, { mobile: !!mobile });
+        await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
+        await page.click('#chatTabs [data-chtab="arr"]'); await page.waitForTimeout(400);
+        const ids = await page.evaluate(() => [...document.querySelectorAll('#chatTabP .arrcc [data-cido="1"]')].map(b => b.dataset.id));
+        await page.evaluate(([ids, D, canName]) => { const G = OPS.Guest; G.off = () => false; G.can = () => canName;
+          const rows = ids.slice(0, 2).map((id, i) => ({ room: id, ci: D, out: '2026-12-04', state: 'in', name: i ? '김시험' : 'Kim Minsu', nights: 2, platform: '가짜' }));
+          G.recon = () => ({ full: canName, rows }); window.__calls.length = 0; }, [ids, D, canName]);
+        await page.click('#chatTabs [data-chtab="chat"]'); await page.waitForTimeout(150); await page.click('#chatTabs [data-chtab="arr"]'); await page.waitForTimeout(400);
+        const st = () => page.evaluate(() => { const c = document.querySelector('#chatTabP .arrcc'), R = [...c.querySelectorAll('.arr-r[data-arrno]')];
+          return { all: R.length, vis: R.filter(r => !r.hidden && r.offsetParent).length, msg: (document.getElementById('arrQn') || {}).textContent || '', ph: (document.getElementById('arrQ') || {}).placeholder || '', x: !((c.querySelector('[data-arrqx]') || { hidden: true }).hidden) }; });
+        const typ = async v => { await page.fill('#arrQ', ''); if (v) await page.type('#arrQ', v); await page.waitForTimeout(150); return st(); };
+        const no0 = await page.evaluate(id => { const r = document.querySelector(`#chatTabP .arr-r[data-arrno] [data-id="${id}"]`); return r ? r.closest('.arr-r').dataset.arrno : ''; }, ids[0]);
+        const s0 = await st(), part = no0.slice(0, 2), want = await page.evaluate(p => [...document.querySelectorAll('#chatTabP .arr-r[data-arrno]')].filter(r => r.dataset.arrno.includes(p)).length, part);
+        const sNo = await typ(part), sNm = await typ('minsu'), sKo = await typ('김시'), sNone = await typ('zzz');
+        await page.click('#chatTabP [data-arrqx]'); await page.waitForTimeout(150); const sClr = await st();
+        const foc = await page.evaluate(() => document.activeElement && document.activeElement.id);
+        const h = await page.evaluate(() => { const i = document.getElementById('arrQ'), x = document.querySelector('#chatTabP [data-arrqx]'); return { i: i.getBoundingClientRect().height, ov: document.documentElement.scrollWidth - innerWidth }; });
+        const srv = await page.evaluate(() => window.__calls.filter(c => /guest_search|guest_recon/.test(c[0])).length);
+        await ctx.close();
+        return { s0, part, want, sNo, sNm, sKo, sNone, sClr, foc, h, srv, err: log.filter(x => /pageerror/.test(x)).slice(0, 1) };
+      };
+      const a = await run(true);
+      rec('㉒ 프론트(성함 보는 계정): 찾기 칸 「호수 · 성함으로 찾기」 · 호수 일부 → 그 호수 줄만 · 영문 성함 일부(대소문자 무시) · 한글 성함 일부 → 1줄 · 맞는 것 없음 → "에 맞는 오늘 입실 없음" · × 1번 → 전부 · 칸에 커서 · 서버 다시 안 부름 · 오류 0',
+        /성함/.test(a.s0.ph) && a.s0.vis === a.s0.all && a.sNo.vis === a.want && a.want < a.s0.all && a.sNm.vis === 1 && a.sKo.vis === 1 && a.sNone.vis === 0 && /zzz」에 맞는 오늘 입실 없음/.test(a.sNone.msg) && a.sNone.x && a.sClr.vis === a.s0.all && !a.sClr.x && !a.sClr.msg && a.foc === 'arrQ' && a.srv === 0 && !a.err.length, JSON.stringify(a));
+      const n = await run(false);
+      rec('㉒ 성함 못 보는 계정: 칸 「호수로 찾기」 · 성함으로는 안 걸림(0줄) · 호수로는 걸림', /^호수로 찾기$/.test(n.s0.ph) && n.sNm.vis === 0 && n.sKo.vis === 0 && n.sNo.vis === n.want && !n.err.length, JSON.stringify({ ph: n.s0.ph, nm: n.sNm.vis, ko: n.sKo.vis, no: n.sNo.vis, want: n.want }));
+      for (const dept of ['HK', 'FM']) { const { ctx, page } = await boot(b, { dept, name: '시험' + dept });
+        await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
+        const t = await page.evaluate(() => ({ tab: !!document.querySelector('#chatTabs [data-chtab="arr"]'), find: !!document.getElementById('arrQ') }));
+        rec(`㉒ ${dept === 'HK' ? '키핑' : '시설'} 계정: 「금일 입실」 탭 · 찾기 칸 없음(프론트 · 관리 · OWNER만, 대표 확인 "금일 입실란은 프론트만")`, !t.tab && !t.find, JSON.stringify(t)); await ctx.close(); }
+      const m = await run(true, true);
+      rec('㉒ 휴대폰 390: 찾기 칸 44px 이상 · 넘침 0 · 성함 일부로 1줄', m.h.i >= 44 && m.h.ov <= 0 && m.sNm.vis === 1 && !m.err.length, JSON.stringify({ h: m.h, nm: m.sNm.vis }));
     }
     { const { ctx, page, log } = await boot(b, { dept: 'FO' }, { mobile: true });
       await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);

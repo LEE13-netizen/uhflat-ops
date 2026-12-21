@@ -10,6 +10,9 @@ const { chromium, devices } = require('playwright'); const fs = require('fs');
 // 2026-12-08 화면의 현재 서약 판(0028 적용 때 2) — 시험은 특정 판 번호에 묶지 않는다
 const PV = (() => { const w = {}; new Function('window', require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'web/pledge.js'), 'utf8'))(w); return w.OPS_PLEDGE.ver; })();
 const LIB = fs.readFileSync(process.argv[2], 'utf8'); const URL = process.env.GATE_URL || 'http://127.0.0.1:8765/gate.html';
+// 2026-12-21 로딩 판(web/auth.js bootCover, #729): 업무 화면은 자료를 받아 그린 뒤에야 판이 걷힌다(실시간 연결이 막힌 시험 환경은 최대 8초).
+//   그래서 정해진 시간을 기다린 뒤에도 로딩 판(gboot)이 떠 있으면 걷힐 때까지 더 기다린다(최대 10초). 서약 · 로그인 화면은 gboot가 아니라 영향 없음
+const settle = async (page, ms) => { await page.waitForTimeout(ms); for (let i = 0; i < 40; i++) { const b = await page.evaluate(() => { const g = document.getElementById('gate'); return !!(g && !g.hidden && g.classList.contains('gboot')); }).catch(() => false); if (!b) return; await page.waitForTimeout(250); } };
 const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
 const UID = '11111111-1111-1111-1111-111111111111';
@@ -63,7 +66,7 @@ const S0 = o => Object.assign({ rows: [], fail: 0, failKind: '500', missing: fal
 async function login(page) {
   await page.click('[data-gdept="FO"]'); await page.waitForTimeout(300);
   await page.fill('#gId', 'qa'); for (const d of '123456') await page.click(`.gpad [data-k="${d}"]`);
-  await page.waitForTimeout(2500);
+  await settle(page, 2500);
 }
 const st = page => page.evaluate(() => { const g = document.getElementById('gate'), p = document.getElementById('gPledge'), go = document.getElementById('gPlGo'), c = document.querySelector('.gpl-c'), o = document.getElementById('gPlOut'), top = p && p.querySelector('.gpl-top');
   const h = e => e ? Math.round(e.getBoundingClientRect().height) : 0;
@@ -111,11 +114,11 @@ const st = page => page.evaluate(() => { const g = document.getElementById('gate
     await page.click('#gPlGo'); await page.waitForTimeout(1500);
     const f = await st(page);
     rec(T + `② 저장 실패(${mobile ? '연결 끊김' : '서버 오류'}) → 업무 화면으로 넘어가지 않음 + 한국어 안내 + 단추 = "다시 보내기" · 체크는 그대로`, f.pledge && !f.app && f.err && /동의 기록을 저장하지 못했습니다/.test(f.msg) && /넘어가지 않습니다/.test(f.msg) && f.go === '다시 보내기' && f.checked && f.dis === false, `${f.go} · ${f.msg.slice(0, 40)}`);
-    await page.click('#gPlGo'); await page.waitForTimeout(3000);
+    await page.click('#gPlGo'); await settle(page, 3000);
     const g = await st(page), p0 = srv.posts[srv.posts.length - 1] || {};
     rec(T + '③ 다시 보내기 1번 → 저장됨 → 업무 화면(서약 화면 닫힘)', !g.gate && g.app && srv.rows.length === 1, JSON.stringify({ gate: g.gate, app: g.app, rows: srv.rows.length }));
     rec(T + '③ 화면이 보내는 것은 판 번호 · 언어뿐(계정 · 시각은 서버가 채움)', srv.posts.length === 2 && Object.keys(p0).sort().join() === 'lang,version' && p0.version === PV && p0.lang === 'ko', JSON.stringify(srv.posts));
-    const g0 = srv.gets.length; await page.reload(); await page.waitForTimeout(3000);
+    const g0 = srv.gets.length; await page.reload(); await settle(page, 3000);
     const r1 = await st(page);
     rec(T + '③ 같은 창 새로고침 → 서약을 다시 묻지 않고 바로 업무 화면(서버에 다시 묻지도 않음)', !r1.gate && r1.app && srv.gets.length === g0 && srv.posts.length === 2, `읽기 ${g0}→${srv.gets.length}`);
     rec(T + '화면 오류 없음', !errs.length, errs.slice(0, 2).join(' | ') || '없음');
@@ -127,13 +130,13 @@ const st = page => page.evaluate(() => { const g = document.getElementById('gate
     await page.goto(URL); await page.waitForTimeout(1500); await login(page);
     const a = await st(page);
     rec('④ 이미 현재 판에 동의한 계정도 새로 로그인하면 서약 화면(업무 화면 아직 아님 · 서버에 동의 여부를 묻지 않음)', a.pledge && !a.app && a.dis === true && srv.gets.length === 0, JSON.stringify({ pledge: a.pledge, app: a.app, gets: srv.gets.length }));
-    await page.click('.gpl-c'); await page.click('#gPlGo'); await page.waitForTimeout(3000);
+    await page.click('.gpl-c'); await page.click('#gPlGo'); await settle(page, 3000);
     const a2 = await st(page);
     rec('④ 체크 + [동의하고 시작] → 서버는 "이미 있음"(판마다 1줄 그대로) → 업무 화면', !a2.gate && a2.app && srv.posts.length === 1 && srv.rows.length === 1, JSON.stringify({ app: a2.app, posts: srv.posts.length, rows: srv.rows.length }));
-    await page.reload(); await page.waitForTimeout(3000);
+    await page.reload(); await settle(page, 3000);
     const a3 = await st(page);
     rec('④ 같은 로그인 안의 새로고침 → 다시 묻지 않음', !a3.gate && a3.app && srv.posts.length === 1, JSON.stringify({ gate: a3.gate, app: a3.app }));
-    await page.evaluate(() => window.OPS.Auth.lock()); await page.waitForTimeout(2500); await login(page);
+    await page.evaluate(() => window.OPS.Auth.lock()); await settle(page, 2500); await login(page);
     const a4 = await st(page);
     rec('④ 같은 창에서 로그아웃 → 다시 로그인 → 서약 화면이 다시 뜸', a4.pledge && !a4.app && a4.dis === true && !a4.checked, JSON.stringify({ pledge: a4.pledge, app: a4.app, checked: a4.checked }));
     await ctx.close();
@@ -141,7 +144,7 @@ const st = page => page.evaluate(() => { const g = document.getElementById('gate
     await page.goto(URL); await page.waitForTimeout(1500); await login(page);
     const v = await st(page);
     rec(`⑤ 문구 판이 ${PV + 1}로 오르면 판 ${PV}에 동의한 계정도 다시 서약 화면`, v.pledge && !v.app && new RegExp('판 ' + (PV + 1) + '$').test(v.ver), v.ver);
-    await page.click('.gpl-c'); await page.click('#gPlGo'); await page.waitForTimeout(3000);
+    await page.click('.gpl-c'); await page.click('#gPlGo'); await settle(page, 3000);
     const v2 = await st(page);
     rec(`⑤ 동의 → 판 ${PV + 1} 기록이 추가됨(판 ${PV} 기록은 그대로) → 업무 화면`, v2.app && srv.rows.map(x => x.version).join() === PV + ',' + (PV + 1) && srv.posts[srv.posts.length - 1].version === PV + 1, srv.rows.map(x => x.version).join());
     await ctx.close();
@@ -156,7 +159,7 @@ const st = page => page.evaluate(() => { const g = document.getElementById('gate
     await page.click('.gpl-c'); await page.click('#gLang'); await page.waitForTimeout(300);
     const k = await st(page);
     rec('⑥ 서약 화면에서 [한국어]로 바꾸면 한국어 문구 · 체크는 그대로', k.pledge && k.title === '개인정보 및 업무정보 보호 서약' && k.checked && k.dis === false, `${k.title} · 체크 ${k.checked}`);
-    await page.click('#gLang'); await page.waitForTimeout(300); await page.click('#gPlGo'); await page.waitForTimeout(3000);
+    await page.click('#gLang'); await page.waitForTimeout(300); await page.click('#gPlGo'); await settle(page, 3000);
     const e2 = await st(page);
     rec('⑥ 영어로 동의하면 기록의 언어 = en', e2.app && srv.posts.length === 1 && srv.posts[0].lang === 'en' && srv.posts[0].version === PV, JSON.stringify(srv.posts));
     await ctx.close();
@@ -164,7 +167,7 @@ const st = page => page.evaluate(() => { const g = document.getElementById('gate
   { // ================= ⑦ 이미 있음(중복) =================
     const srv2 = S0({ dup: true }); const ctx = await ctxNew(b, srv2); const page = await ctx.newPage();
     await page.goto(URL); await page.waitForTimeout(1500); await login(page);
-    await page.click('.gpl-c'); await page.click('#gPlGo'); await page.waitForTimeout(3000);
+    await page.click('.gpl-c'); await page.click('#gPlGo'); await settle(page, 3000);
     const d = await st(page);
     rec('⑦ 서버가 "이미 있음"(다른 창에서 먼저 동의)이라고 답하면 저장된 것으로 보고 업무 화면', !d.gate && d.app && srv2.posts.length === 1, JSON.stringify({ gate: d.gate, app: d.app }));
     await ctx.close();
@@ -182,7 +185,7 @@ const st = page => page.evaluate(() => { const g = document.getElementById('gate
     const srv = S0({});
     const ctx = await ctxNew(b, srv); const page = await ctx.newPage();
     await page.goto(URL); await page.waitForTimeout(1500); await login(page);
-    await page.click('#gPlOut'); await page.waitForTimeout(2500);
+    await page.click('#gPlOut'); await settle(page, 2500);
     const o = await page.evaluate(() => ({ gate: !document.getElementById('gate').hidden, pledge: !!document.getElementById('gPledge'), pick: !!document.querySelector('[data-gdept]'), auth: Object.keys(sessionStorage).filter(k => k.startsWith('ops-auth')).length, app: !!(window.OPS && window.OPS.Core) }));
     rec('⑧ "동의하지 않고 로그아웃" → 로그인 화면 · 로그인 정보 지움 · 기록 없음 · 업무 화면에 들어간 적 없음', o.gate && !o.pledge && o.pick && o.auth === 0 && !o.app && srv.posts.length === 0, JSON.stringify(o));
     await ctx.close();
@@ -198,14 +201,14 @@ const st = page => page.evaluate(() => { const g = document.getElementById('gate
     rec('⑩ 파일을 여전히 못 받으면 [다시 확인]을 눌러도 그대로 막힘', !c1.pl && c1.gate && c1.re && !c1.app && /서약 화면을 불러오지 못했습니다/.test(c1.msg), JSON.stringify({ re: c1.re, app: c1.app }));
     srv.noPl = false; await page.click('#gPlRe'); await page.waitForTimeout(2000); const c2 = await ck(page);
     rec('⑩ 파일을 다시 받으면 [다시 확인] 1번 → 서약 화면(체크 · 5개 항목) — 새로 고침 없이', c2.pl && c2.gate && c2.chk && c2.items === 5 && !c2.re && !c2.app, JSON.stringify({ pl: c2.pl, chk: c2.chk, items: c2.items }));
-    await page.click('.gpl-c'); await page.click('#gPlGo'); await page.waitForTimeout(3000); const c3 = await ck(page);
+    await page.click('.gpl-c'); await page.click('#gPlGo'); await settle(page, 3000); const c3 = await ck(page);
     rec('⑩ 이어서 체크 + 동의 → 기록 1줄 → 업무 화면', !c3.gate && c3.app && srv.rows.length === 1, JSON.stringify({ gate: c3.gate, app: c3.app, rows: srv.rows.length }));
     await ctx.close();
     // 이미 동의한 계정이라도 파일이 없으면 막힌다(판 번호를 알 수 없으므로) · 영어 안내
     const srv2 = S0({ noPl: true, rows: [{ user_id: UID, version: PV, lang: 'ko' }] }); const ctx2 = await ctxNew(b, srv2, { lang: 'en' }); const page2 = await ctx2.newPage();
     await page2.goto(URL); await page2.waitForTimeout(1500); await login(page2); const e0 = await ck(page2);
     rec('⑩ 이미 동의한 계정도 파일이 없으면 막힘 · 영어 안내(한글 없음)', e0.gate && !e0.app && e0.re && /could not be loaded/i.test(e0.msg) && !/[가-힣]/.test(await page2.locator('#gPledge .gpl-t, #gPledge .gmsg, #gPlRe, #gPlOut').allInnerTexts().then(a => a.join(' '))), e0.msg.slice(0, 60));
-    srv2.noPl = false; await page2.click('#gPlRe'); await page2.waitForTimeout(3000); const e1 = await ck(page2);
+    srv2.noPl = false; await page2.click('#gPlRe'); await settle(page2, 3000); const e1 = await ck(page2);
     rec('⑩ 이미 동의한 계정: 파일을 다시 받으면 [다시 확인] 1번 → 서약 화면(로그인마다 받음, 2026-12-17)', e1.gate && !e1.app && e1.chk && e1.items === 5 && srv2.posts.length === 0, JSON.stringify({ gate: e1.gate, app: e1.app, chk: e1.chk }));
     await ctx2.close();
   }

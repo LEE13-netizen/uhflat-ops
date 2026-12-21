@@ -1,14 +1,25 @@
--- 0092 되돌리기: 재고 기록 표 · 함수를 지우고 0088(해석 · 확인 필요) · 0078(AI 넘김) · 0075(1년 삭제) 판으로 되돌린다.
--- 주의: stock_counts 줄(확정된 재고)은 사라진다 — 지우기 전 백업 표에 옮겨 둔다. 채팅 글의 재고 해석(parse)은 글에 그대로 남는다.
-create table if not exists private.backup_stock_counts_0092 as select * from public.stock_counts;
-drop function if exists public.stock_confirm(bigint);
-drop function if exists public.stock_undo(bigint);
-drop function if exists public.stock_list(date, date);
-drop function if exists public.stock_status(bigint[]);
-do $$ begin alter publication supabase_realtime drop table public.stock_counts; exception when undefined_object or undefined_table then null; end $$;
-drop table if exists public.stock_counts;
-drop function if exists private.stock_can(public.chat_msgs, jsonb);
-delete from private.audit_tables where tbl = 'public.stock_counts';
+-- 0092 되돌리기: 재고 장부 · 채팅 양쪽 확정 표 · 함수를 지우고 0088(해석 · 확인 필요) · 0078(AI 넘김) 판으로 되돌린다.
+-- 주의: 재고 사건 · 품목 · 확정 표시가 사라진다 — 지우기 전 백업 표에 옮겨 둔다. 채팅 글의 재고 해석(parse)은 글에 그대로 남는다.
+create table if not exists private.backup_stock_items_0092 as select * from public.stock_items;
+create table if not exists private.backup_stock_moves_0092 as select * from public.stock_moves;
+create table if not exists private.backup_stock_chat_ok_0092 as select * from public.stock_chat_ok;
+drop function if exists public.stock_put(text, text, jsonb);
+drop function if exists public.stock_fix(bigint, int, text);
+drop function if exists public.stock_item_put(text, text, text, boolean);
+drop function if exists public.stock_moves_list(date, date);
+drop function if exists public.stock_chat_confirm(bigint);
+drop function if exists public.stock_chat_undo(bigint);
+drop function if exists public.stock_chat_status(bigint[]);
+drop function if exists private.stock_chat_ctx(public.chat_msgs);
+drop function if exists private.stock_mgr(jsonb, text);
+drop function if exists private.stock_me();
+drop function if exists private.stock_note(text);
+do $$ begin alter publication supabase_realtime drop table public.stock_moves; exception when undefined_object or undefined_table then null; end $$;
+do $$ begin alter publication supabase_realtime drop table public.stock_chat_ok; exception when undefined_object or undefined_table then null; end $$;
+drop table if exists public.stock_chat_ok;
+drop table if exists public.stock_moves;
+drop table if exists public.stock_items;
+delete from private.audit_tables where tbl in ('public.stock_items', 'public.stock_moves', 'public.stock_chat_ok');
 
 -- 0088 판
 create or replace function private.chat_parse_one(p jsonb)
@@ -96,17 +107,3 @@ begin
 end $f$;
 revoke execute on function private.chat_after_insert() from public, anon, authenticated, service_role;
 
--- 0075 판
-create or replace function private.chat_purge()
-returns void language plpgsql security definer set search_path = '' as $f$
-declare n1 bigint; n2 bigint; n3 bigint;
-begin
-  delete from public.chat_msgs where at < now() - interval '1 year';
-  get diagnostics n1 = row_count;
-  delete from public.chat_day where day < (now() at time zone 'Asia/Seoul')::date - 366;
-  get diagnostics n2 = row_count;
-  delete from private.chat_ai_calls where at < now() - interval '1 year';
-  get diagnostics n3 = row_count;
-  insert into private.audit_purge_log (kind, n) values ('chat_msgs', n1), ('chat_day', n2), ('chat_ai_calls', n3);
-end $f$;
-revoke execute on function private.chat_purge() from public, anon, authenticated;

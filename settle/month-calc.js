@@ -59,8 +59,13 @@
   function month(M, tol) {
     const E = R(), m = E.runMonth(M, tol || 0), T = m.T, L = E.MM_LABEL;
     const ch = {};
+    // 2026-12-22 대표 결정 442: 같은 줄을 동으로도 나눔(계산은 그대로) — 동 = 예약표 객실(3000번대 = 신관) · 없으면 엔진 r.bld · 그래도 없으면 none(동 모름)
+    const bldOf = r => { const rm = (r.rooms || []).find(x => x !== null && x !== undefined && x !== ""); if (rm !== undefined) { const n = parseInt(String(rm).replace(/[^0-9]/g, ""), 10); if (!isNaN(n)) return n >= 3000 ? "annex" : "main"; } return r.bld === "main" || r.bld === "annex" ? r.bld : "none"; };
+    const chB = { main: {}, annex: {}, none: {} };
     m.rows.forEach(r => {
-      const k = String(r.ch || "(채널 없음)").slice(0, 60), b = ch[k] || (ch[k] = { channel: k, sheet_total: 0, platform_total: 0, n_all: 0, n_ok: 0, n_mismatch: 0, n_missing: 0, n_dup: 0 });
+      const k = String(r.ch || "(채널 없음)").slice(0, 60);
+      [ch, chB[bldOf(r)]].forEach(T => {
+      const b = T[k] || (T[k] = { channel: k, sheet_total: 0, platform_total: 0, n_all: 0, n_ok: 0, n_mismatch: 0, n_missing: 0, n_dup: 0 });
       b.n_all++;
       if (r.status === "LACK") { b.n_missing++; return; }
       b.sheet_total += r.S_M || 0; b.platform_total += r.C_M || 0;
@@ -68,11 +73,12 @@
       else if (r.status === "SET_DUP") b.n_dup++;
       else if (r.status === "SHEET_MISS" || r.status === "PLAT_MISS") b.n_missing++;
       else b.n_mismatch++;
+      });
     });
     const channels = Object.keys(ch).sort().map(k => Object.assign(ch[k], { diff: ch[k].sheet_total - ch[k].platform_total }));
     // 예외 목록: 정상 · 자료 부족 이외(자료 부족은 채널 묶음으로 따로). 이름 · 결제 칸은 옮기지 않는다
     const problems = m.rows.filter(r => r.status !== "OK" && r.status !== "LACK").map(r => ({
-      status: r.status, label: L[r.status] || r.status, ch: r.ch || "", resNo: B ? B.disp(r.resNo || "") : (r.resNo || ""), rooms: (r.rooms || []).join("·"),
+      status: r.status, label: L[r.status] || r.status, ch: r.ch || "", bld: bldOf(r) === "none" ? "" : bldOf(r), resNo: B ? B.disp(r.resNo || "") : (r.resNo || ""), rooms: (r.rooms || []).join("·"),
       checkin: r.checkin || "", checkout: r.checkout || "", sheet: r.S_M || 0, plat: r.C_M || 0, diff: r.diff || 0, boundary: !!r.boundary,
       why: maskLong((B ? B.clean : String)((r.issues || []).map(i => i.msg).filter(Boolean).join(" · ")))
     }));
@@ -81,6 +87,7 @@
       M, verdict: m.verdict, s1: m.s1, s2: m.s2, s3: m.stage3,
       totals: { sheet: T.sheetCmp, platform: T.platC, diff: T.diff, sheetAll: T.sheetAllM, tol: T.tolTotal, coverPct: T.coverPct, book: T.book ? { formula: T.book.formula, gap: T.book.gap } : null, identityGap: T.identityGap },
       channels, problems, lack, nRows: m.rows.length,
+      channelsB: Object.fromEntries(Object.entries(chB).map(([b, T]) => [b, Object.keys(T).sort().map(k => Object.assign(T[k], { diff: T[k].sheet_total - T[k].platform_total }))])),
       status: m.verdict === "ok" ? "정상 완료" : (problems.length ? "불일치 있음" : "확인 대기"),
       engine_ver: ENGINE_VER
     };

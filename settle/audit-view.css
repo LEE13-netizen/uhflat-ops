@@ -155,3 +155,4 @@ body{background:var(--bg-grid,none),var(--bg)}
   .av-list .probs.pl>li.pl-sub .av-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"a r" "w w" "f f"}
   .av-list .probs.pl>li.pl-sub .av-li-act{padding:0 14px 8px;flex-wrap:wrap}
 }
+.pl-cmp{padding:0 14px;margin:4px 0 10px}

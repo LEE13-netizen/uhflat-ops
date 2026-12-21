@@ -55,21 +55,21 @@
 
   const STATE = { ok: ["ok", "✓ 맞음"], wait: ["n", "파일 전"], nofile: ["n", "파일 없음"], nonplat: ["n", "대조 파일 없음"], noch: ["w", "채널 모름"] };
   // 머리 · 플랫폼 줄 · 합계 줄(<li>) — 불일치 줄은 부르는 쪽이 플랫폼 줄 뒤에 붙인다(after(row) → html)
-  function head() { return `<li class="av-grp pl-h" aria-hidden="true"><span>플랫폼</span><span>예약</span><span>예약표</span><span>플랫폼 파일</span><span>차이</span><span>상태</span></li>`; }
-  function line(a) {
+  function head(u) { return `<li class="av-grp pl-h" aria-hidden="true"><span>플랫폼</span><span>${u === "박" ? "박수" : "예약"}</span><span>예약표</span><span>플랫폼 파일</span><span>차이</span><span>상태</span></li>`; }
+  function line(a, u) {
     const s = a.state === "bad" ? ["h", `⚠ 확인 ${a.n_bad}건`] : STATE[a.state];
     const file = a.file ? won(a.platform) : `<span class="q">—</span>`;
     const diff = a.diff == null ? `<span class="q">—</span>` : Math.round(a.diff) ? `<span class="x">${sign(a.diff)}</span>` : "0원";
-    return `<li class="av-grp pl-r pl-${a.state}" data-ch="${esc(a.ch)}"><span class="pc">${esc(a.ch)}</span><span class="pn">${a.n_all}건</span><span class="ps" data-k="예약표">${won(a.sheet)}</span><span class="pp" data-k="파일">${file}</span><span class="pd" data-k="차이">${diff}</span><span class="pst"><span class="av-dot ${s[0]}"></span>${esc(s[1])}</span></li>`;
+    return `<li class="av-grp pl-r pl-${a.state}" data-ch="${esc(a.ch)}"><span class="pc">${esc(a.ch)}</span><span class="pn">${a.n_all}${u || "건"}</span><span class="ps" data-k="예약표">${won(a.sheet)}</span><span class="pp" data-k="파일">${file}</span><span class="pd" data-k="차이">${diff}</span><span class="pst"><span class="av-dot ${s[0]}"></span>${esc(s[1])}</span></li>`;
   }
-  function foot(list, ids, label) {
-    const S = list.reduce((s, a) => s + a.sheet, 0), F = list.filter(a => a.file), P = list.reduce((s, a) => s + a.platform, 0), Sf = F.reduce((s, a) => s + a.sheet, 0), N = list.reduce((s, a) => s + a.n_all, 0);
+  function foot(list, ids, label, u) {
+    const S = list.reduce((s, a) => s + a.sheet, 0), F = list.filter(a => a.file), P = list.reduce((s, a) => s + a.platform, 0), N = list.reduce((s, a) => s + a.n_all, 0), Dt = F.reduce((s, a) => s + (a.diff || 0), 0);   // 차이 합 = 줄마다 차이(월은 엔진이 대조한 예약 기준)
     const i = ids || {};
-    return `<li class="av-grp pl-r pl-t"><span class="pc">${esc(label || "합계")}</span><span class="pn">${N}건</span><span class="ps" data-k="예약표"${i.s ? ` id="${i.s}"` : ""}>${won(S)}</span><span class="pp" data-k="파일"${i.p ? ` id="${i.p}"` : ""}>${F.length ? won(P) : '<span class="q">—</span>'}</span><span class="pd" data-k="차이">${F.length ? (Math.round(Sf - P) ? `<span class="x">${sign(Sf - P)}</span>` : "0원") : '<span class="q">—</span>'}</span><span class="pst">${F.length ? "파일 있는 플랫폼끼리" : ""}</span></li>`;
+    return `<li class="av-grp pl-r pl-t"><span class="pc">${esc(label || "합계")}</span><span class="pn">${N}${u || "건"}</span><span class="ps" data-k="예약표"${i.s ? ` id="${i.s}"` : ""}>${won(S)}</span><span class="pp" data-k="파일"${i.p ? ` id="${i.p}"` : ""}>${F.length ? won(P) : '<span class="q">—</span>'}</span><span class="pd" data-k="차이">${F.length ? (Math.round(Dt) ? `<span class="x">${sign(Dt)}</span>` : "0원") : '<span class="q">—</span>'}</span><span class="pst">${F.length ? "파일 있는 플랫폼끼리" : ""}</span></li>`;
   }
   function html(list, after, opts) {
     const o = opts || {};
-    return head() + list.map(a => line(a) + (after ? after(a) : "")).join("") + foot(list, o.ids, o.total);
+    return head(o.unit) + list.map(a => line(a, o.unit) + (after ? after(a) : "")).join("") + foot(list, o.ids, o.total, o.unit);
   }
 
   G.SettleLedger = { sheetByCheckin, rows, html, isNonPlat, isNoCh, won, sign, NONPLAT };

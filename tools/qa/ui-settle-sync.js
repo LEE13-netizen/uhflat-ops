@@ -74,8 +74,9 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
     const amt = {}; for (const k of ['all', 'main', 'annex']) { await B.pg.click(`.seg button[data-b="${k}"]`); await B.pg.waitForTimeout(100); amt[k] = await B.pg.evaluate(() => document.getElementById('amtTot').textContent); }
     const vis = await B.pg.evaluate(() => !document.getElementById('amtCard').hidden);
     rec('월: 맨 위 「예약표 금액」 — 월 합계 · 본관 · 신관이 계산 묶음과 같음', vis && amt.all.includes(wn(T[0])) && amt.main.includes(wn(T[1])) && amt.annex.includes(wn(T[2])), `${amt.all} | ${amt.main} | ${amt.annex} (기대 ${T.map(wn).join(' / ')})`);
-    const head = await B.pg.evaluate(() => ({ cols: document.querySelectorAll('#amtW thead th').length, foot: document.querySelector('#amtW tfoot').textContent.slice(0, 20) }));
-    rec('월: 「예약표 금액」 PC = 플랫폼 × 날짜(30일 + 월 합계 · 박수) · 일 합계 줄', head.cols === 33 && /일 합계/.test(head.foot), JSON.stringify(head));
+    // 2026-12-21 대표 지시("세로 표로 진행"): 일자별 = 날짜 줄(30일) + 월 합계 줄, 날짜를 누르면 그날 일일 정산 · 플랫폼별 월 합계 표
+    const head = await B.pg.evaluate(() => ({ rows: document.querySelectorAll('#amtD tbody tr').length, foot: document.querySelector('#amtD tfoot').textContent.slice(0, 20), link: (document.querySelector('#amtD tbody a') || {}).getAttribute ? document.querySelector('#amtD tbody a').getAttribute('href') : '', pl: document.querySelectorAll('#probs > li.pl-r:not(.pl-t)').length }));
+    rec('월: 「예약표 금액 · 일자별」 = 날짜 세로 줄(30일) · 월 합계 줄 · 날짜 → 일일 정산 · 아래 플랫폼별 월 합계 표', head.rows === 30 && /월 합계/.test(head.foot) && /index\.html\?d=2026-11-01/.test(head.link) && head.pl > 0, JSON.stringify(head));
     const A = await mk('month.html', '?grade=detail', false);
     await A.pg.evaluate(async fs2 => { await window.__settleMonthTake(fs2.map(([n, b]) => new File([new Uint8Array(b)], n))); }, files([D.sheet].concat(D.plats)));
     await A.pg.waitForSelector('#resCard:not([hidden])', { timeout: 15000 }).catch(() => {});
@@ -90,8 +91,8 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
     const fk = await fakeShown(B.pg);
     rec('월: 화면에 가짜 예약번호 · 대신 메모 기호 없음', !fk.length, fk.join(',') || '없음');
     await B.pg.setViewportSize({ width: 375, height: 800 }); await B.pg.waitForTimeout(300);
-    const m = await B.pg.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, wide: getComputedStyle(document.querySelector('.amtW')).display, narrow: document.querySelectorAll('#amtN tbody tr').length }));
-    rec('월 휴대폰 폭(375): 「예약표 금액」 날짜 세로표 · 가로로 밀리지 않음', m.sw <= m.cw && m.wide === 'none' && m.narrow > 0, JSON.stringify(m));
+    const m = await B.pg.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, pf: getComputedStyle(document.querySelector('#amtD td.pf')).display, rows: document.querySelectorAll('#amtD tbody tr').length }));
+    rec('월 휴대폰 폭(375): 「예약표 금액」 날짜 세로표 · 가로로 밀리지 않음', m.sw <= m.cw && m.pf === 'none' && m.rows > 0, JSON.stringify(m));
     await B.pg.screenshot({ path: path.join(W, 'shots', 'settle-sync-month-375.png'), fullPage: true }).catch(() => {});
     const bad = A.log.concat(B.log).filter(l => /pageerror|dialog/.test(l));
     rec('월: 화면 오류 · 확인창 없음', !bad.length, bad.slice(0, 3).join(' | ') || '0');

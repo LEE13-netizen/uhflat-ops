@@ -873,6 +873,30 @@ function diagMemos(D) {
   Object.keys(grp).sort(function (a, b) { return grp[b].n - grp[a].n; }).slice(0, 20).forEach(function (s, i) { var x = grp[s];
     console.log('못 찾음 모양 ' + (i + 1) + ') ' + x.n + '건 · 플랫폼 ' + Object.keys(x.ch).map(function (c) { return c + ' ' + x.ch[c]; }).join(', ') + ' · 예약번호 찾음 ' + x.res + ' · 번호 찾음 ' + x.ph + ' — ' + s); });
 }
+// ---- 예약번호 진단(2026-12-22 대표 결정 432 = 가) — 대표가 1번 실행 → 실행 기록에 건수만(값 · 메모 글 · 객실은 기록하지 않음). OPS로 아무것도 보내지 않는다 ----
+//   D(없으면 오늘)부터 7일 안에 묵는 칸 중 플랫폼별: 칸 수 · 예약번호 찾음(고치기 전 규칙) · 찾음(432 규칙) · 아직 못 찾음 · 못 찾은 칸 메모의 숫자 덩어리 길이(카드 꼴 뺌)
+function diagResNo(D) {
+  D = /^\d{4}-\d{2}-\d{2}$/.test(String(D || '')) ? String(D) : kstDay_();
+  var secret = P.getProperty('SYNC_SECRET');
+  if (!secret) throw new Error('setup을 먼저 실행하세요');
+  var stays = resvStays_(D, secret);
+  if (!stays) { console.log('예약번호 진단: 예약표 파일을 찾지 못함'); return; }
+  var end = CT_.addDays(D, 7), by = {}, tot = { n: 0, a: 0, b: 0 };
+  [['본관', 'main'], ['신관', 'annex']].forEach(function (p) { var S = stays[p[1]]; if (!S) return;
+    Object.keys(S.rooms).forEach(function (r) { var R = S.rooms[r];
+      Object.keys(R.cells).forEach(function (k) { var c = R.cells[k]; if (c.txt || !c._cm) return;
+        var ci = CT_.stayStart(R, c), co = CT_.addDays(CT_.stayEnd(R, c), 1);
+        if (!(ci < end && D < co)) return;
+        CT_.otaOn(0); var a = !!CT_.guestOf(c._cm).resNo; CT_.otaOn(1); var b = !!CT_.guestOf(c._cm).resNo;
+        var ch = String(c.ch || '없음').slice(0, 12), x = by[ch] = by[ch] || { n: 0, a: 0, b: 0, len: {} };
+        x.n++; tot.n++; if (a) { x.a++; tot.a++; } if (b) { x.b++; tot.b++; }
+        if (!b) (String(c._cm).match(/\d[\d -]{3,24}\d/g) || []).forEach(function (m) { var d = m.replace(/\D/g, ''); if (d.length < 5 || CT_.cardLike(d) || /^01[016789]/.test(d)) return; x.len[d.length] = (x.len[d.length] || 0) + 1; });
+      }); }); });
+  CT_.otaOn(1);
+  console.log('예약번호 진단 ' + D + ' ~ ' + end + ': 묵는 칸 ' + tot.n + ' · 예약번호 찾음 ' + tot.a + ' → ' + tot.b + '(432로 새로 ' + (tot.b - tot.a) + ')');
+  Object.keys(by).sort(function (a, b) { return by[b].n - by[a].n; }).forEach(function (ch) { var x = by[ch];
+    console.log(ch + ': 칸 ' + x.n + ' · 찾음 ' + x.a + ' → ' + x.b + ' · 못 찾음 ' + (x.n - x.b) + (Object.keys(x.len).length ? ' · 못 찾은 칸 숫자 길이 ' + Object.keys(x.len).map(function (l) { return l + '자리 ' + x.len[l]; }).join(', ') : '')); });
+}
 // ---- 예약표 연동 준비: 크기 · 시간 재기(2026-12-09, 예약표 설계 10-4) ----
 // 대표가 1번 실행 → 실행 기록에 숫자만 나옴(탭 · 줄 · 칸 수, 메모 수, 합친 칸 수, 받은 크기, 걸린 시간). 칸 값 · 메모 글은 기록하지 않는다.
 // OPS로 아무것도 보내지 않는다. 5분 실행(sync)과 따로 돈다.
@@ -1130,6 +1154,14 @@ const cardLike = v => { const d = String(v).replace(/\D/g, ""), g = String(v).tr
 const RESNO_SHAPES = [ [ "야놀자", /^(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)\d{6}$/, 1 ], [ "여기어때", /^(\d\d)(\d\d)(\d\d)(\d\d)\d{2}/, 1 ], [ "트립토파즈", /^\d(\d\d)(\d\d)(\d\d)[A-Z]\d{4,}$/, 1 ], [ "FLAT 자체예약", /^\d{3,6}$/, 0 ],
   [ "네이버 · 트래블로카 · 야놀자(주문번호)", /^20(\d\d)(\d\d)(\d\d)\d{6,8}$/, 1 ], [ "트립닷컴 · 웹베즈", /^1\d{15}$/, 0 ], [ "디다트래블", /^DEB\d{12,}$/, 0 ], [ "에어비앤비", /^HM[0-9A-Z]{8}$/, 0 ],
   [ "아고다 · 부킹닷컴 · 네이버 · 디다트래블", /^\d{8,10}$/, 0 ], [ "여기어때", /^(?=.*[A-Z])[0-9A-Z]{17}$/, 0 ], [ "웹베즈", /^[A-Z]{6}\d{9,10}$/, 0 ] ];
+// 2026-12-22 대표 결정 432 = 가: 익스피디아 · 부킹닷컴 · 트립닷컴 예약번호 꼴 — 「플랫폼 - 직원」 줄에 그 플랫폼이 적힌 메모에서만 쓴다(플랫폼을 모르면 카드 거르기 그대로).
+//   운영 OPS 손님 목록에 이미 잡힌 번호 모양(값 없이 길이만, 12/22): 익스 10자리 66 · 5자리 3 · 영숫자 17자리 1, 부킹 10 · 9 · 5자리, 트립 10 · 16자리.
+//   익스피디아 일정 번호(Itinerary)는 13자리까지 쓰여 8~14자리로 넓힌다. 트립닷컴 주문번호는 10~19자리. 카드 거르기(noCard)가 먼저 돈 뒤라 카드번호는 여기까지 오지 않고, 그래도 카드 꼴이면 받지 않는다.
+const OTA_RESNO = [ [ /익스|expedia/i, /^\d{8,14}$/ ], [ /부킹|booking/i, /^\d{8,10}$/ ], [ /트립|씨트립|trip\.?com|ctrip/i, /^\d{10,19}$/ ] ];
+let OTA_ON = 1;
+const otaOn = v => { OTA_ON = v ? 1 : 0; };   // 진단(diagResNo)이 고치기 전 · 뒤를 세려고만 끈다
+const otaResNo = (head, v) => { if (!OTA_ON || !head) return ""; const d = String(v || "").replace(/[\s-]/g, ""); if (/^0/.test(d) || /^20\d\d[01]\d[0-3]\d/.test(d)) return "";   // 전화(0으로 시작) · 날짜(20YYMMDD) 꼴은 아님
+  for (const [ch, re] of OTA_RESNO) if (ch.test(head) && re.test(d) && !cardLike(d)) return d; return ""; };
 function resNoKnown(v, nowMs) {
 const s = String(v || "").toUpperCase().replace(/[^0-9A-Z]/g, "");
 if (!s || s.length > 30) return "";
@@ -1168,7 +1200,7 @@ if (/^customer\s*last\s*name$/i.test(t)) last = tb[j + 1];
 if (!out.resNo && /^(예약\s*번호|booking\s*(number|no\.?|id)|reservation\s*(number|no\.?|id)|confirmation\s*(number|no\.?))$/i.test(t)) out.resNo = tb[j + 1].replace(/\s+/g, "").slice(0, 40);
 });
 if (!out.resNo && /^예약\s*번호\s*:?$/.test(l)) { const v = next(i).replace(/\s+/g, ""); if (/^[A-Za-z0-9-]{5,40}$/.test(v)) out.resNo = v; }
-const rn = l.match(/^(예약\s*번호|booking\s*(?:number|no\.?|id)|reservation\s*(?:number|no\.?|id))\s*[:：]\s*([A-Za-z0-9-]{5,40})$/i);
+const rn = l.match(/^(예약\s*번호|booking\s*(?:number|no\.?|id)|reservation\s*(?:number|no\.?|id)|itinerary\s*(?:number|no\.?|#)?|confirmation\s*(?:number|no\.?|#))\s*[:：]\s*([A-Za-z0-9-]{5,40})$/i);   // 432: 익스피디아 Itinerary · Confirmation 이름표도
 if (rn && !out.resNo) out.resNo = rn[2];
 const p = l.match(/(?:^|[^\d])(01[016789])[\s-]?(\d{3,4})[\s-]?(\d{4})(?!\d)/);
 if (p && out.phones.length < 2) { const n = p[1] + p[2] + p[3]; if (out.phones.indexOf(n) < 0) out.phones.push(n); }
@@ -1181,6 +1213,7 @@ const ci = L.findIndex(l => / - /.test(l) && CH_RE.test(l) && l.length <= 30);
 if (ci >= 0) L.slice(ci + 1).filter(Boolean).slice(0, 6).forEach(v0 => {
 const v = v0.replace(/\s*\(\d{4,12}\)\s*$/, "");   // 이름 뒤 "(숫자)" 꼬리는 떼고 본다(트래블로카)
 if (!out.resNo && /^[A-Za-z0-9-]{6,30}$/.test(v0) && /\d/.test(v0) && resNoKnown(v0)) out.resNo = v0;
+if (!out.resNo) { const o = otaResNo(L[ci], v0.replace(/^(?:#|no\.?|itinerary\s*#?|확인\s*번호|예약\s*번호)\s*[:：]?\s*/i, "")); if (o) out.resNo = o; }   // 432: 그 플랫폼 꼴(위)
 if (out.name || /\d|[:：@]/.test(v)) return;
 const w = nm(v.replace(/\t.*/, ""));
 if (!w || !nameKey(w)) return;
@@ -1524,6 +1557,6 @@ hops++;
 }
 return cur.e;
 }
-return { readStays: readStays, guestOf: guestOf, contactOf: contactOf, resNoKnown: resNoKnown, cardLike: cardLike, stayStart: stayStart, stayEnd: stayEnd, addDays: addDays };
+return { readStays: readStays, guestOf: guestOf, contactOf: contactOf, resNoKnown: resNoKnown, cardLike: cardLike, otaOn: otaOn, stayStart: stayStart, stayEnd: stayEnd, addDays: addDays };
 })();
 // ==== 예약표 해석 사본 끝

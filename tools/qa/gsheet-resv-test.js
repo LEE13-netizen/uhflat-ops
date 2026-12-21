@@ -282,5 +282,14 @@ ok(['/^(\\d\\d)(\\d\\d)(\\d\\d)(\\d\\d)(\\d\\d)\\d{6}$/', '/^(\\d\\d)(\\d\\d)(\\
   const got = cases.map(c => { const g = G(c[0]); return [g.name, g.resNo]; });
   ok(cases.every((c, i) => got[i][0] === c[1] && got[i][1] === c[2]), '손 메모: 「플랫폼 - 직원」 뒤 이름(영문 · 트립 성/이름 · 한글 이름) · 플랫폼 모양 예약번호만, 일반 낱말 · 이름표 줄은 이름 아님: ' + JSON.stringify(got));
   ok(!/4111/.test(JSON.stringify(cases.map(c => G(c[0])))), '손 메모 안 카드번호 꼴은 어디에도 안 나옴'); }
+// 2026-12-22 대표 결정 432 = 가: 익스피디아 · 부킹닷컴 · 트립닷컴 꼴 — 「플랫폼 - 직원」 줄에 그 플랫폼이 있을 때만(가짜 번호)
+{ const G = m => CT.guestOf(m).resNo;
+  const cs = [['익스 - 김직원\nJOHN SMITH\n7234567890123', '7234567890123'], ['익스 - 김직원\nJOHN SMITH\n#1234567890', '1234567890'], ['트립 - 김직원\nSMITH/JOHN\n1128123456789012345', '1128123456789012345'],
+    ['부킹 - 김직원\nJOHN SMITH\n123456789', '123456789'], ['Itinerary #: 7234567890123', '7234567890123'], ['Confirmation number: 98765432', '98765432']];
+  const no = [['익스 - 김직원\nJOHN SMITH\n01012345678', '전화'], ['익스 - 김직원\nJOHN SMITH\n4111111111111111', '카드'], ['아고다 - 김직원\nJOHN SMITH\n7234567890123', '다른 플랫폼 꼴']];
+  ok(cs.every(c => G(c[0]) === c[1]), '432: 익스 8~14자리 · 부킹 8~10자리 · 트립 10~19자리 · Itinerary/Confirmation 이름표 → 예약번호: ' + JSON.stringify(cs.map(c => G(c[0]))));
+  ok(no.every(c => G(c[0]) === ''), '432: 전화 · 카드번호 꼴 · 그 플랫폼이 아닌 메모는 받지 않음: ' + JSON.stringify(no.map(c => G(c[0]))));
+  CT.otaOn(0); const off = G(cs[0][0]); CT.otaOn(1);
+  ok(off === '' && G(cs[0][0]) === cs[0][1], '432: 진단용 끄기(otaOn) — 끄면 고치기 전과 같음'); }
 console.log(fail ? '예약표 스크립트 해석 시험: 실패 ' + fail : '예약표 스크립트 해석 시험: 통과');
 process.exit(fail ? 1 : 0);

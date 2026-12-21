@@ -43,7 +43,7 @@
     "이름을 적고 PIN 6자리를 누르십시오": "Type your name, then enter your 6-digit PIN", "PIN 6자리를 누르십시오": "Enter your 6-digit PIN", "이름을 적어 주십시오": "Please type your name",
     "담당 동": "Your building", "본관": "Main", "신관": "New wing", "담당 동을 골라 주십시오(이 동 방만 누를 수 있습니다)": "Choose your building (you can only work on rooms in it)",   // 2026-12-12 0061 가입 때 담당 동
     "처음이신가요?": "First time here?", "가입 신청": "Sign up", "부서 공용 PIN으로 들어가기": "Use the department shared PIN", "SYSTEM OWNER 공용 PIN으로 들어가기": "Use the SYSTEM OWNER shared PIN", "(병행 기간)": "(transition period)",
-    "가입 신청을 보냈습니다": "Sign-up request sent", "로그인 화면으로": "Back to login", "← 로그인으로": "← Back to login", "다음": "Next",
+    "가입 신청을 보냈습니다": "Sign-up request sent", "로그인 화면으로": "Back to login", "← 로그인으로": "← Back to login", "← 이름 다시 적기": "← Edit name", "← PIN 처음부터 다시": "← Start PIN again", "다음": "Next",
     "이름을 적고 다음을 누르십시오": "Type your name and press Next", "사용할 PIN 6자리를 누르십시오": "Choose a 6-digit PIN", "같은 PIN을 한 번 더 누르십시오": "Enter the same PIN again",
     "이름을 적고 다음을 누르십시오. 이 이름이 로그인 이름이 되고 업무 기록에 남습니다. 같은 이름이 있으면 '홍길동2'처럼": "Type your name and press Next. This becomes your login name and appears in work records. If the name is taken, add a number (e.g. name2)",
     "← 개인 계정(이름 + PIN)으로": "← Use my own account (name + PIN)", "부서 공용 PIN 4자리를 누르십시오": "Enter the 4-digit department PIN", "SYSTEM OWNER 공용 PIN 4자리를 누르십시오": "Enter the 4-digit SYSTEM OWNER PIN",
@@ -469,7 +469,7 @@
         <div class="lkd">${GATE_DEPTS.map(d => `<button type="button" data-gdept="${d.id}" class="lk-${d.id}"><span class="ic">${gIcon(d.id, 48)}</span><b>${esc(dBig(d))}</b><small>${esc(dSmall(d))}</small></button>`).join("")}</div>
         ${foot}<button type="button" class="gowner" id="gOwner" data-gdept="MG">${gIcon("MG", 14)}${esc(tr("SYSTEM OWNER 로그인"))}</button>`, true);
       if (!SYS.at) checkSys();
-      return;
+      gHist(); return;
     }
     let body;
     if (S.mode === "personal") {
@@ -488,7 +488,7 @@
           <button type="button" class="gback" id="gSuDone">${esc(tr("로그인 화면으로"))}</button>`;
       } else {
         const lab = u.step === 0 ? "이름을 적고 다음을 누르십시오" : u.step === 1 ? "사용할 PIN 6자리를 누르십시오" : "같은 PIN을 한 번 더 누르십시오";
-        body = `<button type="button" class="gback" id="gSuBack">${esc(tr("← 로그인으로"))}</button>${deptHead(S.dept)}
+        body = `<button type="button" class="gback" id="gSuBack">${esc(tr(u.step === 0 ? "← 로그인으로" : u.step === 1 ? "← 이름 다시 적기" : "← PIN 처음부터 다시"))}</button>${deptHead(S.dept)}
           <div class="gsuh">${esc(tr("가입 신청"))} <span>${u.step + 1} / 3</span></div>
           <form class="gform" id="gSuForm" autocomplete="off">
             <label class="gid"><span>${esc(tr("이름"))}</span><input id="gSuName" value="${esc(u.name)}" ${u.step ? "readonly" : ""} autocapitalize="none" spellcheck="false" maxlength="20" placeholder="${esc(tr("실명 예: 홍길동"))}" aria-label="${esc(tr("이름(실명)"))}"></label>
@@ -504,11 +504,60 @@
     g.classList.add("gsp"); g.classList.remove("gv3");
     g.innerHTML = shell(body + foot);
     if (!SYS.at) checkSys();
+    gHist();
     // 이름이 비어 있으면 이름 칸, 아니면 PIN 칸(키보드 숫자 입력)에 커서
     if (S.mode === "signup" && S.su && !S.su.done) { const n = $("gSuName"), dd = $("gDots"); if (S.su.step === 0 && n) n.focus({ preventScroll: true }); else if (dd && !S.busy) dd.focus({ preventScroll: true }); return; }
     const idEl = $("gId"), dEl = $("gDots");
     if (idEl && !S.id) idEl.focus({ preventScroll: true }); else if (dEl && !S.busy) dEl.focus({ preventScroll: true });
   }
+
+  // ---------- 2026-12-21 휴대폰 뒤로가기(로그인 화면) ----------
+  // 대표 지시(Ops 11기 "로그인창 뒤로가기 구현시켜줘"): 휴대폰 · 브라우저 뒤로가기 = 로그인 화면의 한 단계 전.
+  //   부서 고르기 ← 이름 · PIN ← 가입 신청 1/3 ← 2/3 ← 3/3 · 공용 PIN. 부서 고르기에서는 브라우저 기본 동작(사이트를 떠남).
+  //   기록은 "덫" 한 칸만 쌓는다({gate:1}). 뒤로가기로 그 칸이 빠지면 화면을 한 단계 물리고, 아직 첫 화면이 아니면 다시 한 칸 쌓는다.
+  //   로그인에 성공하면 그 칸을 걷어 낸다(업무 화면에서 뒤로가기로 로그인 단계에 돌아오지 않게, 업무 화면 기록 js/app.js HIST와 섞이지 않게).
+  //   기록에는 화면 이름도 PIN도 넣지 않는다({gate:1} 하나뿐).
+  const GH = { on: (() => { try { return typeof history.pushState === "function"; } catch (e) { return false; } })(), pushed: false, skip: 0, skipT: 0, wait: null, off: false };
+  try { const s0 = history.state; if (GH.on && s0 && s0.gate === 1) GH.pushed = true; } catch (e) {}   // 로그인 단계에서 새로고침: 그 칸 위에서 이어 간다
+  const gateFree = () => !started && !PL.on && !isChange();
+  function gHistDone() { GH.skip = 0; clearTimeout(GH.skipT); if (GH.wait) { const w = GH.wait; GH.wait = null; w(); } else gHist(); }   // 물리는 사이 화면이 또 바뀌었으면 맞춘다
+  function gHistBack() {   // 화면 단추로 첫 화면에 돌아왔거나 로그인에 성공함 → 쌓아 둔 칸을 스스로 한 칸 물린다
+    GH.skip++; GH.pushed = false; clearTimeout(GH.skipT);
+    GH.skipT = setTimeout(gHistDone, 600);   // 물리기가 끝났다는 신호가 안 오면 풀어 준다
+    try { history.back(); } catch (e) { gHistDone(); }
+  }
+  function gHist() {
+    if (!GH.on || GH.off || GH.skip || !gateFree()) return;
+    if (S.mode !== "pick") { if (!GH.pushed) { try { history.pushState({ gate: 1 }, ""); GH.pushed = true; } catch (e) {} } }
+    else if (GH.pushed) gHistBack();
+  }
+  const gHistDrop = () => new Promise(res => { GH.off = true; if (!GH.on || !GH.pushed) { res(); return; } GH.wait = res; gHistBack(); });   // 로그인 성공: 이 뒤로는 칸을 쌓지 않는다
+  function gateBack() {   // 한 단계 전(화면 단추 [←]와 휴대폰 뒤로가기가 같은 길)
+    if (S.mode === "signup" && S.su && !S.su.done && S.su.step > 0) {   // 3/3 → 2/3 → 1/3: 이름 · 담당 동은 남기고 넣던 PIN은 비운다
+      S.su.step--; S.su.pin1 = ""; S.pin = ""; S.msg = ""; S.err = false; renderGate(); return;
+    }
+    if (S.mode === "signup") { const done = S.su && S.su.done; S.mode = "personal"; S.su = null; S.pin = ""; S.msg = done ? "승인되면 이름과 PIN으로 들어오십시오" : ""; S.err = false; renderGate(); return; }
+    if (S.mode === "legacy") { S.mode = "personal"; S.pick = null; S.pin = ""; S.msg = ""; S.err = false; renderGate(); return; }
+    if (S.mode === "personal") { if ($("gId")) S.id = $("gId").value; S.mode = "pick"; S.pick = null; S.pin = ""; S.msg = ""; S.err = false; renderGate(); }
+  }
+  window.addEventListener("popstate", e => {
+    if (!GH.on) return;
+    if (GH.skip) { GH.skip--; if (!GH.skip) gHistDone(); return; }
+    if (started || GH.off) return;
+    const s = e.state;
+    if (s && s.gate === 1) { GH.pushed = true; return; }   // 앞으로가기로 덫 칸에 다시 섬
+    if (!GH.pushed) return;
+    GH.pushed = false;
+    if (!gateFree()) return;   // 서약 · PIN 바꾸기 화면은 로그인 단계로 돌아가지 않는다
+    if (S.busy) { gHist(); return; }   // 확인 중에는 화면을 바꾸지 않고 칸만 다시 쌓는다
+    gateBack();
+  });
+  // 잠금 뒤 브라우저가 예전 업무 화면을 메모리에서 되살리면(bfcache) 로그인 정보가 없을 때 바로 로그인 화면으로
+  window.addEventListener("pageshow", e => {
+    if (!e.persisted || !started) return;
+    let has = false; try { has = !!TAB.getItem(AUTH_KEY); } catch (x) {}
+    if (!has) { window.OPS_LEAVING = true; location.replace(location.pathname + location.search); }
+  });
 
   // ---------- 가입 신청 ----------
   // 2026-12-12 0061 담당 동(결정 200 ①: 키핑은 가입 때 동을 고름). 로그인 전이라 객실 마스터를 못 읽어 건물 이름은 설정(web/config.js buildings)에서
@@ -564,6 +613,7 @@
         S.err = true; if (S.dept !== "MG") S.mode = "pick"; renderGate(); return;
       }
       if (A.owner) { try { localStorage.setItem("opsFrameUi:role", S.dept); } catch (e) {} }
+      await gHistDrop();   // 2026-12-21 로그인 단계 기록을 걷어 낸다 — 업무 화면에서 뒤로가기로 로그인 단계에 돌아오지 않게
       if (A.mustChangePin) { showChangePin(true); return; }
       enter();
     } else {
@@ -573,6 +623,7 @@
       if (error || !data.user) { S.msg = error && /fetch|network/i.test(error.message) ? "인터넷 연결을 확인해 주십시오" : "PIN이 맞지 않습니다"; S.err = true; renderGate(); return; }
       if (!(await setSession(data.user))) { await sb.auth.signOut(); S.msg = "사용할 수 없는 계정입니다"; S.err = true; renderGate(); return; }
       plForget();   // 2026-12-17 로그인 화면을 지나 들어옴 = 새 로그인 → 서약을 다시 받는다
+      await gHistDrop();
       enter();
     }
   }
@@ -648,7 +699,8 @@
     if (gd) { S.dept = gd.dataset.gdept; S.mode = "personal"; S.pick = null; S.pin = ""; S.msg = ""; S.err = false; renderGate(); return; }
     if (e.target.closest("#gSignup")) { if ($("gId")) S.id = $("gId").value; S.mode = "signup"; S.su = { step: 0, name: S.id || "", pin1: "", done: false }; S.pin = ""; S.msg = ""; S.err = false; renderGate(); return; }
     const sb0 = e.target.closest("[data-subld]"); if (sb0 && S.su && !S.su.step) { if ($("gSuName")) S.su.name = $("gSuName").value; S.su.b = sb0.dataset.subld; S.msg = ""; S.err = false; renderGate(); return; }
-    if (e.target.closest("#gSuBack") || e.target.closest("#gSuDone")) { S.mode = "personal"; S.su = null; S.pin = ""; S.msg = e.target.closest("#gSuDone") ? "승인되면 이름과 PIN으로 들어오십시오" : ""; S.err = false; renderGate(); return; }
+    if (e.target.closest("#gSuBack")) { if ($("gSuName") && S.su && !S.su.step) S.su.name = $("gSuName").value; gateBack(); return; }
+    if (e.target.closest("#gSuDone")) { S.mode = "personal"; S.su = null; S.pin = ""; S.msg = e.target.closest("#gSuDone") ? "승인되면 이름과 PIN으로 들어오십시오" : ""; S.err = false; renderGate(); return; }
     if (e.target.closest("#gLegacy")) { S.mode = "legacy"; S.pick = CFG.accounts.find(x => x.id === LEGACY_ACC[S.dept]) || null; S.pin = ""; S.msg = ""; S.err = false; renderGate(); return; }
     if (e.target.closest("#gPersonal")) { S.mode = "personal"; S.pick = null; S.pin = ""; S.msg = ""; S.err = false; renderGate(); return; }
     if (e.target.closest("#gBack")) { S.mode = "pick"; S.pick = null; S.pin = ""; S.msg = ""; S.err = false; renderGate(); return; }

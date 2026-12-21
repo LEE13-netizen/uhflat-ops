@@ -27,7 +27,7 @@ begin
     (fo, 't.fo', 't.fo@x', '시험프론트', dFO, 'staff', false, null), (foh, 't.foh', 't.foh@x', '시험프론트장', dFO, 'dept_admin', false, null),
     (hk, 't.hk', 't.hk@x', '시험메이드', dHK, 'staff', false, 'main'), (hkh, 't.hkh', 't.hkh@x', '시험본관키핑장', dHK, 'dept_admin', false, 'main'),
     (hka, 't.hka', 't.hka@x', '시험신관키핑장', dHK, 'dept_admin', false, 'annex'), (ld, 't.ld', 't.ld@x', '시험시설책임', dFM, 'staff', false, null),
-    (own, 't.own', 't.own@x', '시험오너', dFO, 'super_admin', false, null);
+    (own, 't.own', 't.own@x', '시험직원', dFO, 'staff', false, null);   -- 시험 DB는 지점당 OWNER 1명(profiles_one_super)이라 일반 직원
   update public.profiles set lead = true where user_id = ld;
   foreach u in array array[fo, foh, hk, hkh, hka, ld, own] loop
     perform pg_temp.who(u); insert into public.staff_pledges (branch_id, user_id, version, lang) values ('SEOCHO', u, pv, 'ko');

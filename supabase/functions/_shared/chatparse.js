@@ -128,6 +128,24 @@
     return null;
   }
   const toNum = v => { const n = /^[0-9]+$/.test(v) ? +v : KNUM[lower(v)] || 1; return Math.max(1, Math.min(99, n)); };
+  // 수건 세트(대표 결정 411 = 가, 2026-12-21): 1세트 = 바스 1 + 페이스 1. "수건 2셋 · 수건 2세트 · 수건 두 세트 · towel 2 sets · 2 sets of towels"
+  //   → { n, at, end, amb }. "수건 셋"처럼 숫자 없이 "셋"만 쓰면 3개인지 3세트(또는 1세트)인지 애매 → amb(지금처럼 바스 3 + 「확인 필요」)
+  //   숫자 없는 "수건 세트"는 1세트. 세트 없이 "수건"만 쓰면 지금처럼 바스(towelFallback) — 이 함수는 null
+  const SETN = "([0-9]{1,5}(?![0-9])|하나|한|둘|두|세|넷|네|다섯|여섯|일곱|여덟|아홉|열|one|two|three|four|five|six|seven|eight|nine|ten)";
+  const TSET = [
+    new RegExp("(?:수건|타월|towels?)\\s*(?:x|×)?\\s*" + SETN + "?\\s*(세트|셋트|sets?|셋)(?![a-z])", "i"),
+    new RegExp("(?<![0-9a-z])" + SETN + "\\s*sets?\\s*(?:of\\s*)?towels?", "i")
+  ];
+  function towelSet(t) {
+    for (const re of TSET) {
+      const m = re.exec(t); if (!m) continue;
+      const w = m[1], unit = lower(m[2] || "set");
+      if (!w && unit === "셋") return { n: 3, at: m.index, end: m.index + m[0].length, amb: true };
+      const n = !w ? 1 : /^[0-9]+$/.test(w) ? +w : KNUM[lower(w)] || 1;
+      return { n, at: m.index, end: m.index + m[0].length, amb: false };
+    }
+    return null;
+  }
 
   // ---- 재고(결정 389 · 390~397) ----------------------------------------------------------------
   //   한글 수: "천" 1000 · "7백" 700 · "1천2백" 1200 · "천오백" 1500 · "1만" 10000 · "1,000" 1000. 못 읽으면 null
@@ -146,9 +164,9 @@
     const n = total + part + (cur || 0);
     return n > 0 && n <= 99999 ? n : null;
   }
-  const SUNIT = "(장|개|병|롤|박스|통|세트|ea|pcs)";
+  const SUNIT = "(장|개|병|롤|박스|통|세트|셋트|셋|sets?|ea|pcs)";
   const SNUM = new RegExp("(?<![0-9가-힣a-z])((?:(?:[0-9]+|[일이삼사오육칠팔구])?[십백천만])+(?:[0-9]+|[일이삼사오육칠팔구])?|(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]{1,5})(?![0-9]))\\s*" + SUNIT + "?", "gi");   // 한글 단위 수가 먼저("7백" · "1천2백")
-  function stockNums(t) { const L = []; let m; SNUM.lastIndex = 0; while ((m = SNUM.exec(t))) { const n = stockNum(m[1]); if (n != null && !(!m[2] && /^[십백천만]$/.test(m[1])) && !/^\s*(호|시|분|층|원|%)/.test(t.slice(m.index + m[0].length))) L.push({ at: m.index, end: m.index + m[0].length, n, unit: m[2] || "" }); } return L; }
+  function stockNums(t) { const L = []; let m; SNUM.lastIndex = 0; while ((m = SNUM.exec(t))) { const n = stockNum(m[1]); if (n != null && !(!m[2] && /^[십백천만]$/.test(m[1])) && !/^\s*(호|시|분|층|원|%)/.test(t.slice(m.index + m[0].length))) L.push({ at: m.index, end: m.index + m[0].length, n, unit: /^(셋트|셋|sets?)$/i.test(m[2] || "") ? "세트" : m[2] || "" }); } return L; }   // 셋 · set = 세트(0092 단위 목록)
   function stockItemsIn(t, ctx) {
     const pats = [];
     Object.keys(DICT.stockItems).forEach(id => DICT.stockItems[id].forEach(p => pats.push([id, p])));
@@ -186,7 +204,8 @@
     } else if (ask0 && ask0.lines && ask0.lines.length) {   // 답장: 묻는 글의 품목 순서로
       if (nums.length !== ask0.lines.length) need = "check";
       lines = ask0.lines.slice(0, nums.length).map((l, i) => Object.assign({ id: l.id, qty: nums[i].n }, nums[i].unit ? { unit: nums[i].unit } : {}));
-    } else if (towel) { lines = [Object.assign({ id: "large", qty: nums[0].n }, nums[0].unit ? { unit: nums[0].unit } : {})]; need = "check"; }
+    } else if (towel && nums[0].unit === "세트") { lines = [{ id: "large", qty: nums[0].n, unit: "세트" }, { id: "small", qty: nums[0].n, unit: "세트" }]; }   // 수건 n세트 = 바스 n + 페이스 n(결정 411)
+    else if (towel) { lines = [Object.assign({ id: "large", qty: nums[0].n }, nums[0].unit ? { unit: nums[0].unit } : {})]; need = "check"; }
     else return null;
     if (!lines.length) return null;
     const o = out(lines.slice(0, 12));
@@ -239,6 +258,15 @@
       taken.push([m.index, m.index + m[0].length]);
       items.push({ id, qty: TASK_IDS.includes(id) ? 1 : qtyNear(t, p) });
     });
+    // 수건 n세트(결정 411) = 바스 n + 페이스 n. "바스 타월 2세트"처럼 이미 잡힌 말과 겹치면 건너뜀. "수건 셋"(숫자 없음)은 바스 3 + 「확인 필요」
+    let setNeed = "";
+    const ts = towelSet(t);
+    if (ts && !taken.some(([a, b]) => ts.at < b && ts.end > a)) {
+      taken.push([ts.at, ts.end]);
+      const q = Math.max(1, Math.min(99, ts.n));
+      if (ts.amb) { if (!items.some(x => x.id === "big")) items.push({ id: "big", qty: q }); setNeed = "check"; }
+      else ["big", "small"].forEach(id => { const x = items.find(i => i.id === id); if (x) x.qty = Math.min(99, x.qty + q); else items.push({ id, qty: q }); });
+    }
     // "수건"만 말하면 바스 타월(이미 잡힌 말 · 바스 타월이 있으면 건너뜀)
     if (!items.some(x => x.id === "big")) DICT.towelFallback.some(p => {
       const m = new RegExp(p, "i").exec(t);
@@ -271,7 +299,7 @@
     }
     if (items.length && !isDefect) {
       if (!room) return Object.assign(out, { need: "room" }, doneD ? { done: true } : {});
-      return Object.assign(out, { kind: "deliv", room, rid, items: items.slice(0, 10), item: items[0].id, qty: items[0].qty, how }, doneD ? { done: true } : {}, nb);
+      return Object.assign(out, { kind: "deliv", room, rid, items: items.slice(0, 10), item: items[0].id, qty: items[0].qty, how }, doneD ? { done: true } : {}, nb, setNeed && !nb.need ? { need: setNeed } : {});
     }
     if (isDefect) return room ? Object.assign(out, { kind: "defect", room, rid }, nb) : Object.assign(out, { need: "room" });
     if (isLost) return room ? Object.assign(out, { kind: "lost", room, rid }, nb) : Object.assign(out, { need: "room" });

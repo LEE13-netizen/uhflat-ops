@@ -152,6 +152,18 @@ rec('⑤ 이미 한 불출 ' + DN.length + '문장(331)', !db.length, db.join(' 
   const bad = T.filter(([t, x, w]) => S7(t, x) !== w).map(([t, x, w]) => JSON.stringify(t) + ' → ' + S7(t, x) + ' (기대 ' + w + ')');
   rec('⑦ 재고 ' + T.length + '문장(389) · 한글 수 ' + [P.stockNum('천'), P.stockNum('7백'), P.stockNum('1천2백'), P.stockNum('천오백'), P.stockNum('1만')].join('/'), !bad.length && P.stockNum('1천2백') === 1200 && P.stockNum('1만') === 10000, bad.join(' | ') || '모두 맞음');
 }
+// ⑨ 수건 세트(2026-12-21 대표 결정 411 = 가): 1세트 = 바스 1 + 페이스 1, "수건"만 = 바스, 숫자 없는 "수건 셋" = 바스 3 + 확인 필요, 재고도 같은 규칙
+{
+  const S9 = t => { const g = P.parse(t, { rooms, bld: 'main' }); return g.kind === 'stock' ? 'stock:' + g.lines.map(l => l.id + '=' + l.qty).join(',') + (g.need ? '!' + g.need : '')
+    : g.kind + ':' + g.items.map(i => i.id + '=' + i.qty).join(',') + (g.need ? '!' + g.need : ''); };
+  const T = [['1203 수건 2셋', 'deliv:big=2,small=2'], ['1203 수건 2세트', 'deliv:big=2,small=2'], ['1203 towel 2 sets', 'deliv:big=2,small=2'], ['1203 2 sets of towels', 'deliv:big=2,small=2'],
+    ['1203 수건 두 세트', 'deliv:big=2,small=2'], ['1203 수건 세트', 'deliv:big=1,small=1'], ['1203 바스 2 페이스 1', 'deliv:small=1,big=2'], ['1203 수건 3장', 'deliv:big=3'],
+    ['1203 수건 셋', 'deliv:big=3!check'], ['1203 수건 2', 'deliv:big=2'], ['1203 생수 2세트', 'deliv:water=2'], ['1203 바스 타월 2세트', 'deliv:big=2'],
+    ['1203 수건 2셋 생수 3병', 'deliv:water=3,big=2,small=2'], ['수건 2세트', 'none:!room'],
+    ['본관 재고 수건 200세트', 'stock:large=200,small=200'], ['본관 재고 수건 200셋', 'stock:large=200,small=200'], ['본관 재고 수건 200', 'stock:large=200!check'], ['본관 재고 바스 1000 페이스 700', 'stock:large=1000,small=700']];
+  const bad = T.filter(([t, w]) => S9(t) !== w).map(([t, w]) => JSON.stringify(t) + ' → ' + S9(t) + ' (기대 ' + w + ')');
+  rec('⑨ 수건 세트 ' + T.length + '문장(411)', !bad.length, bad.join(' | ') || '모두 맞음');
+}
 const keys = Object.keys(P.parse('1713 생수 3병', { rooms, bld: 'main' })).sort().join(',');
 rec('③ 결과 칸(C와 같은 이름) · 원문 없음', keys === 'en,how,item,items,kind,ko,lang,ok,qty,rid,room,src,urgent' && !JSON.stringify(P.parse('1713 생수 3병 부탁', { rooms })).includes('부탁'), keys);
 const f = R.filter(x => !x).length;

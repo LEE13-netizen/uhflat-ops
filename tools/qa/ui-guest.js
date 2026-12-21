@@ -124,14 +124,14 @@ const FAKE = (o) => {
 
   // ---- 키핑 · 공용 PIN · 함수 없음 · 서약 전 ----
   for (const [label, role, fake, want] of [
-    ['⑤ 키핑 개인 계정: 자리 없음 · 서버 함수 0번', 'hk', { auth: { dept: 'HK', allowed: ['HK'] } }, 'none'],
+    ['⑤ 키핑 개인 계정: 자리 없음 · 손님 정보 서버 함수 0번(특이사항 글 읽기 guest_note_board만 — 0091 · 381)', 'hk', { auth: { dept: 'HK', allowed: ['HK'] } }, 'none'],
     ['⑤ 공용 PIN(프론트 부서 계정): 자리 없음 · 0번', 'fo', { auth: { kind: 'legacy' } }, 'none'],
     ['⑤ 서버에 함수 없음(0028 적용 전): 조용히 꺼짐', 'fo', { mode: 'missing' }, 'off'],
     ['⑤ 서약 판 2 전: 이유 한 줄', 'fo', { mode: 'pledge' }, 'pledge']]) {
     const { ctx, p } = await open(role, fake);
     if (role === 'fo') await upload(p);
     const g = await roomWin(p, 'main-1215');
-    const n = await p.evaluate(() => window.__g.calls.length), off = await p.evaluate(() => window.OPS.Guest.off());
+    const n = await p.evaluate(() => window.__g.calls.filter(c => c.fn !== 'guest_note_board').length), off = await p.evaluate(() => window.OPS.Guest.off());
     const msg = await p.evaluate(() => { const m = document.getElementById('rMsg'); return m ? m.textContent : ''; });
     if (want === 'none') rec(label, !g && n === 0, `자리 ${!!g} · 호출 ${n}`);
     if (want === 'off') rec(label, !g && off && !/예약자 정보/.test(msg), `자리 ${!!g} · 꺼짐 ${off} · 호출 ${n}`);

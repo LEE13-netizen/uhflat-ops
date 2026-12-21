@@ -6,7 +6,7 @@
 (function (G) {
   const OPS = G.OPS = G.OPS || {};
   const TTL = 60e3;
-  const S = { off: false, room: new Map(), list: new Map(), find: new Map(), heavy: new Map(), board: new Map(), boardOff: false, stale: false, coFail: 0, why: "" };
+  const S = { off: false, room: new Map(), list: new Map(), find: new Map(), heavy: new Map(), board: new Map(), boardOff: false, note: new Map(), noteOff: false, stale: false, coFail: 0, why: "" };
   const sb = () => (OPS.SB && typeof OPS.SB.rpc === "function" ? OPS.SB : null);
   const changed = () => { try { if (typeof Guest.onChange === "function") Guest.onChange(); } catch (e) {} };
 
@@ -68,6 +68,37 @@
       return x && x.at ? x : null;
     },
     boardOff() { return S.boardOff; },
+    // [web] 2026-12-20 객실 특이사항(DB 규칙 0091, 대표 결정 380 = 나 · 381 = 가): 손님(예약)에 붙는 짧은 글.
+    //   읽기 guest_note_board → { map: { room: { in?: 글, out?: 글 } } } — 프론트 · 키핑 · 시설 · 관리 · OWNER 개인 계정(서버가 한 번 더 막음).
+    //   0091이 없는 서버(운영 적용 전)에서는 특이사항만 조용히 꺼진다(noteOff) — 객실 창의 다른 기능은 그대로
+    canNote() {
+      const A = OPS.Auth;
+      if (S.noteOff || !sb() || !A || A.kind !== "personal") return false;
+      return !!A.owner || ["FO", "HK", "FM", "MG"].includes(A.dept);
+    },
+    note(date) {
+      if (!Guest.canNote()) return null;
+      const k = date, x = S.note.get(k);
+      if (!x || (!x.busy && Date.now() - x.at > TTL)) {
+        S.note.set(k, Object.assign({ at: 0 }, x || {}, { busy: true }));
+        sb().rpc("guest_note_board", { p_date: date }).then(({ data, error }) => {
+          if (error) { const w = why(error); if (w.off || error.status === 404) { S.noteOff = true; S.note.delete(k); changed(); return; } S.note.set(k, { at: Date.now(), err: w.t }); changed(); return; }
+          const m = {}; ((data && data.rows) || []).forEach(r => { (m[r.room] = m[r.room] || {})[r.k] = r.note; });
+          S.note.set(k, { at: Date.now(), map: m }); changed();
+        }, () => { S.note.set(k, { at: Date.now(), err: "net" }); changed(); });
+      }
+      return x && x.at ? x : null;
+    },
+    noteOff() { return S.noteOff; },
+    // 쓰기(프론트 · 관리 · OWNER 개인 계정, 판 확인). 빈 글 = 지움. 서버가 전화번호 꼴을 가린 글을 돌려준다
+    async setNote(room, ci, note, version) {
+      const c = sb(); if (!c || S.noteOff) throw new Error("이 서버에는 아직 객실 특이사항 기능이 없습니다.");
+      const { data, error } = await c.rpc("guest_note_set", { p_room: room, p_ci: ci, p_note: note, p_version: version });
+      if (error) { const w = why(error); if (w.off || error.status === 404) { S.noteOff = true; changed(); throw new Error("이 서버에는 아직 객실 특이사항 기능이 없습니다."); } throw Object.assign(new Error(w.t), w); }
+      S.room.forEach((v, k) => { if (k.startsWith(room + "|")) S.room.delete(k); });
+      S.note.clear(); changed();
+      return data;
+    },
     // 그날 그 방 손님 한 줄을 바로(캐시 없이) — 객실 변경이 입실일을 알아야 할 때. 없는 서버 · 권한 없음이면 null
     async rowNow(room, date) {
       if (!Guest.can()) return null;
@@ -86,7 +117,7 @@
     // 최근 7일 퇴실 시각 옮겨 적기 실패 건수(서버가 시각만 남김)
     coFail() { return S.coFail; },
     off() { return S.off; },
-    clear() { S.room.clear(); S.list.clear(); S.find.clear(); S.heavy.clear(); S.board.clear(); if (S.recon) S.recon.clear(); },
+    clear() { S.room.clear(); S.list.clear(); S.find.clear(); S.heavy.clear(); S.board.clear(); S.note.clear(); if (S.recon) S.recon.clear(); },
 
     // 객실 창 1건. 캐시에 있으면 바로 돌려주고, 없거나 오래됐으면 불러온 뒤 onChange
     peek(room, date) { return load(S.room, room + "|" + date, "guest_get", { p_room: room, p_date: date }, d => ({ row: (d && d.row) || null })); },

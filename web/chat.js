@@ -722,9 +722,17 @@
   function paintTabs() {
     const tb = $("chatTabs"), tp = $("chatTabP"), P = $("chatPane"); if (!tb || !tp || !P) return;
     const on = !!S.embed && !!(CT() || ntcList());
-    tb.hidden = !on; if (!on) { S.ctab = "chat"; tp.hidden = true; P.classList.remove("tab-x"); return; }
+    tb.hidden = !on; placeAuto(); if (!on) { S.ctab = "chat"; tp.hidden = true; P.classList.remove("tab-x"); return; }
     tb.innerHTML = tabsHtml();
     const x = S.ctab !== "chat"; P.classList.toggle("tab-x", x); tp.hidden = !x; if (x) tp.innerHTML = tabBody();
+  }
+  // 2026-12-21 대표 지시(원문 "자동기록 칸이 상단 자리를 침범함 교정 필요"): PC에서 [자동 기록 n]이 칸 머리(absolute)에 떠서 탭 「오늘 업무 · 알림」을 덮음 →
+  //   탭이 보일 때는 [자동 기록 n]을 탭 줄 오른쪽 끝 자리(.chtabrow, 탭과 나란히 · 겹침 0)로 옮기고, 탭이 없으면 칸 머리로 되돌림. 단추 · 동작 · 결정 365(처음 닫힘)는 그대로
+  function placeAuto() {
+    const row = $("chatTabRow"), tb = $("chatTabs"), hb = $("chatAutoBtn"), hd = document.querySelector("#chatPane .chhead"); if (!row || !tb || !hb || !hd) return;
+    const inRow = !!S.embed && !tb.hidden; row.hidden = !!tb.hidden;
+    if (inRow && hb.parentNode !== row) row.appendChild(hb); else if (!inRow && hb.parentNode !== hd) hd.appendChild(hb);
+    row.classList.toggle("au", inRow && !hb.hidden);
   }
   document.addEventListener("ops:cctabs", () => { if (S.embed) paintTabs(); });
   addEventListener("ops:notices", () => { if (S.embed) paintTabs(); });
@@ -816,7 +824,7 @@
     const pane = $("chatPane"), box = $("chatAuto"), hb = $("chatAutoBtn"); if (!pane || !box || !hb) return;
     const on = !!S.embed && auOn();
     pane.classList.toggle("au-on", on); document.body.classList.toggle("cc-auto", on);
-    hb.hidden = !S.embed; hb.innerHTML = S.embed ? autoBtn() : "";
+    hb.hidden = !S.embed; hb.innerHTML = S.embed ? autoBtn() : ""; placeAuto();
     box.hidden = !on;
     if (on) { const top = box.scrollTop; box.innerHTML = `<div class="chauh">자동 기록 · 새것 위<small>단추를 누르면 여기로만 — 업무 흐름에는 끼지 않음</small></div>` + autoHtml(); box.scrollTop = top; }
     else box.innerHTML = "";
@@ -874,7 +882,7 @@
     p.id = "chatPane"; p.className = "chatpane"; p.hidden = true; p.setAttribute("role", "dialog"); p.setAttribute("aria-label", "업무 대화");
     p.innerHTML = `<div class="chhead"><button type="button" class="chback" data-chclose="1" aria-label="닫기"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
         <h2>업무 대화<small><i class="chlive" aria-hidden="true"></i>지점 전체 방 · 글은 1년 보관</small></h2><span id="chatAutoBtn" hidden></span></div>
-      <div class="chtabs" id="chatTabs" role="tablist" aria-label="커맨드 센터 칸" hidden></div><div class="chtabp" id="chatTabP" role="tabpanel" hidden></div>
+      <div class="chtabrow" id="chatTabRow" hidden><div class="chtabs" id="chatTabs" role="tablist" aria-label="커맨드 센터 칸" hidden></div></div><div class="chtabp" id="chatTabP" role="tabpanel" hidden></div>
       <div class="chstat" id="chatStat" role="group" aria-label="업무 상태" hidden></div>
       <div class="chchips" id="chatChips" role="group" aria-label="거르기"></div>
       <p class="chmsgline" id="chatMsg" role="status" hidden></p>

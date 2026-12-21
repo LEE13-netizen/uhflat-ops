@@ -132,15 +132,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     <div id="errs"></div>
   </section>
 
-  <!-- 2026-12-21 대표 지시("세로 표로 진행"): ① 일자별 금액(날짜 줄) → ② 플랫폼별 월 합계(파일 옆 칸 · 불일치는 그 줄 아래) → 자체 점검은 맨 아래 접힘 -->
-  <section class="card" id="amtCard" hidden>
-    <div class="row"><h2>예약표 금액 · 일자별</h2><label class="sel">월 <select id="amtMon"></select></label></div>
-    <p class="sub" id="amtSub"></p>
-    <div class="row" style="margin-bottom:8px"><span class="seg" role="group" aria-label="동"><button type="button" data-b="all" aria-pressed="true">합계</button><button type="button" data-b="main" aria-pressed="false">본관</button><button type="button" data-b="annex" aria-pressed="false">신관</button></span><b class="num" id="amtTot"></b></div>
-    <p class="sc-flag" id="amtFlag" hidden></p>
-    <p class="sub sc-cov" id="amtCov"></p>
-    <table class="amt amtD" id="amtD"></table>
-  </section>
+  <!-- 2026-12-22 대표 결정 435 = 가(정산 v7): 플랫폼별 월 합계 먼저(불일치 먼저 — 결정 371 ④) → 예약표 금액 · 일자별 세로 표 → 자체 점검은 맨 아래 접힘 -->
   <section class="card av-list" id="resCard" hidden>
     <div class="av-lhead"><h2>플랫폼별 월 합계</h2><span class="sub" id="period"></span><span class="sp"></span><label class="sel" id="monWrap" hidden>파일 달 <select id="monSel"></select></label><button type="button" class="btn" id="csvBtn" hidden>CSV</button></div>
     <div id="verdict"></div>
@@ -150,6 +142,15 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     <div class="av-okline" id="okline" hidden><b>✓ 그 달 플랫폼 파일 범위에서 확인할 예약이 없습니다</b>파일이 없는 플랫폼은 「파일 없음」 — 그 파일을 올리면 다시 계산합니다</div>
     <div class="save" id="save"></div>
     <div class="av-foot"><span>예약표 = 그 달 밤(투숙일) 금액 · 플랫폼 파일 = 엔진이 계산한 그 달 귀속 금액 · 차이 = 예약표 − 플랫폼 파일 · 예약번호는 뒤 4자리만</span><span class="sp"></span><span>같은 파일 묶음은 다시 저장하지 않음(지문)</span></div>
+  </section>
+  <!-- 2026-12-21 대표 지시("세로 표로 진행"): 일자별 금액(날짜 줄, 맨 아래 월 합계, 날짜 → 그날 일일 정산) -->
+  <section class="card" id="amtCard" hidden>
+    <div class="row"><h2>예약표 금액 · 일자별</h2><label class="sel">월 <select id="amtMon"></select></label></div>
+    <p class="sub" id="amtSub"></p>
+    <div class="row" style="margin-bottom:8px"><span class="seg" role="group" aria-label="동"><button type="button" data-b="all" aria-pressed="true">합계</button><button type="button" data-b="main" aria-pressed="false">본관</button><button type="button" data-b="annex" aria-pressed="false">신관</button></span><b class="num" id="amtTot"></b></div>
+    <p class="sc-flag" id="amtFlag" hidden></p>
+    <p class="sub sc-cov" id="amtCov"></p>
+    <table class="amt amtD" id="amtD"></table>
   </section>
   <!-- 1단계 예약표 자체 점검(결정 374 = 가) — 맨 아래 접힌 한 줄 -->
   <section class="card av-list" id="scCard" hidden>

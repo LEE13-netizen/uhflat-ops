@@ -15,7 +15,7 @@ html{touch-action:manipulation}
 :root[data-theme=dark]{--bg-grid:radial-gradient(1200px 600px at 70% -10%,#16305A 0%,transparent 60%);--accent:#6CC4FF;--on-accent:#06101F;--accent-bg:#17304F;--accent-on-bg:#E8EEF8;--shadow-1:0 1px 0 rgb(255 255 255/.04) inset;--shadow-float:0 1px 0 rgb(255 255 255/.04) inset,0 28px 60px -24px rgb(0 0 0/.8)}
 :root{
   /* v2(2026-12-17): 바탕 · 면 · 글자를 배치도 시안 v3.1 값으로 — 주간 = 연회색 바탕 · 흰 면, 다크 = 거의 검정(차 화면). 대비: 보조 글자 #62626A는 밝은 바탕 모두 5.1 이상, 다크 #A0A0A8은 6.3 이상 */
-  --bg:light-dark(#F2F2F0,#0A1428);
+  --bg:light-dark(#F7F7F7,#0A1428);   /* 2026-12-21 결정 418 = 나(B): 주간 바탕 아이보리 #F2F2F0 → 중립 회백 #F7F7F7(누런 기 없음, 흰 카드와 구분 유지) */
   --card:light-dark(#FFFFFF,#11203B);
   --ink:light-dark(#1D1D1F,#E8EEF8);
   --muted:light-dark(#62626A,#9FB0CC);   /* 2026-12-17 D 점검: #6F6F6F는 옅은 칩 바탕(#EFEFEC 4.36) · 긴급 카드(#FBEDEE 4.41)에서 4.5 미달 → #686868(모든 밝은 바탕 4.71 이상, 241 규칙 그대로) */

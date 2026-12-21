@@ -84,12 +84,19 @@ const no = id => id.split('-').pop();
       rooms = await FO.p.evaluate(async ([D, pool]) => {
         const St = window.OPS.Store, P = (await St.get('property', 'main')) || {}, known = P.rooms || {};
         const free = [];
-        for (const id of pool) { if (!known[id]) continue; const s = await St.get('roomSvc', D + '__' + id); if (!s || !(s.co || s.ci || s.cleaned || s.start)) free.push(id); }
+        const day0 = ((await St.get('roomDays', D)) || {}).rooms || {};
+        for (const id of pool) { if (!known[id]) continue; if (day0[id] && !day0[id].qaflow) continue;   // 다른 점검(427 등)이 오늘 쓰는 방은 건너뜀
+          const s = await St.get('roomSvc', D + '__' + id); if (!s || !(s.co || s.ci || s.cleaned || s.start)) free.push(id); }
         if (free.length < 2) return { err: `오늘 쓸 시험 방이 모자람(남은 ${free.length}개 — FLOW_ROOMS를 늘리거나 내일)` };
-        const [out, inn] = free; const day = (await St.get('roomDays', D)) || { rooms: {} }; day.rooms = day.rooms || {};
-        day.rooms[out] = { stay: '퇴실', clean: '객실청소', flags: [], manual: true, qaflow: 1 };
-        day.rooms[inn] = { stay: '입실', clean: '', flags: [], manual: true, qaflow: 1 };
-        await St.set('roomDays', D, day); return { out, inn };
+        const [out, inn] = free;
+        // 다른 방 줄은 건드리지 않는다: 그 문서를 같이 쓰는 다른 점검(427 등)의 저장을 덮지 않게, 내가 읽은 rooms가 서버에서 그대로일 때만 합친다(ops_merge_if) — 바뀌었으면 다시 읽고 최대 5번
+        for (let i = 0; i < 5; i++) {
+          const cur = await St.get('roomDays', D), old = (cur && cur.rooms) || null;
+          const rooms = Object.assign({}, old || {}, { [out]: { stay: '퇴실', clean: '객실청소', flags: [], manual: true, qaflow: 1 }, [inn]: { stay: '입실', clean: '', flags: [], manual: true, qaflow: 1 } });
+          if (!cur) { if (await St.addOnce('roomDays', D, { rooms })) return { out, inn }; continue; }
+          if (await St.mergeIf('roomDays', D, { rooms }, { rooms: old })) return { out, inn };
+        }
+        return { err: '오늘 예약표 문서가 계속 바뀌어 시험 방을 덧붙이지 못함(다른 점검과 겹침)' };
       }, [D, pool]);
       if (rooms.err) throw new Error(rooms.err);
       return `퇴실 ${no(rooms.out)} · 입실 ${no(rooms.inn)}`;

@@ -17,9 +17,11 @@
   };
   const q = new URLSearchParams(location.search).get("env");
   const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
-  const env = q === "prod" ? "prod" : (q === "staging" || local) ? "staging" : "prod";
+  // 2026-12-21 결정 422 ④ 미리 보기 주소(/next/ = main 최신, 다음 정기 배포분): 늘 시험 DB. ?env=prod도 듣지 않는다(직원이 미리 보기로 운영 자료를 만지지 않게)
+  const preview = /\/next\/[^/]*$/.test(location.pathname);
+  const env = preview ? "staging" : q === "prod" ? "prod" : (q === "staging" || local) ? "staging" : "prod";
   window.OPS_CONFIG = Object.assign({}, ENVS[env], {
-    env,
+    env, preview,
     // 첫 화면 시스템 정보에 보이는 지점 이름(브랜드 표시용. 데이터·권한과 상관없음)
     branch: "SEOCHO",
     // 2026-12-12 0061 가입 신청의 키핑 담당 동 고르기(로그인 전이라 객실 마스터 대신 여기). id는 객실 마스터 건물 id와 같아야 한다(서버가 다시 확인)

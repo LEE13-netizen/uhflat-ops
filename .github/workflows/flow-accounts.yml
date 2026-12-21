@@ -1,0 +1,32 @@
+# 흐름 시험 계정 신청(2026-12-21 결정 422 ② · Ops 판단 "나(변형)", 설계 docs/배포-안전장치-422.md 11장)
+#   대표가 Secrets에 PIN 4개(STG_FLOW_FO_PIN · STG_FLOW_MAID_PIN · STG_FLOW_HKHEAD_PIN · STG_FLOW_FM_PIN)를 넣은 뒤,
+#   Actions → 흐름 시험 계정 신청 → Run workflow 1번. 시험 DB 가입 신청 함수만 부른다(로그인 없이 부르는 공개 함수 — 관리 키 없음).
+#   시험 DB 주소가 아니면 멈춤 · PIN 값은 출력하지 않음 · 이미 있는 계정은 건너뜀. 승인 · 부서장 지정은 작업 세션이 시험 DB에서.
+name: 흐름 시험 계정 신청
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'apply = 가입 신청 · check = 승인 뒤 로그인이 되는지만'
+        type: choice
+        default: apply
+        options: [apply, check]
+permissions:
+  contents: read
+jobs:
+  accounts:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 흐름 시험 계정(시험 DB)
+        env:
+          STG_FLOW_FO_PIN: ${{ secrets.STG_FLOW_FO_PIN }}
+          STG_FLOW_MAID_PIN: ${{ secrets.STG_FLOW_MAID_PIN }}
+          STG_FLOW_HKHEAD_PIN: ${{ secrets.STG_FLOW_HKHEAD_PIN }}
+          STG_FLOW_FM_PIN: ${{ secrets.STG_FLOW_FM_PIN }}
+        run: node tools/qa/flow-staging/accounts.js "${{ inputs.mode }}" | tee -a "$GITHUB_STEP_SUMMARY"; exit ${PIPESTATUS[0]}

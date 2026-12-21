@@ -55,6 +55,11 @@
       const { data, error } = await sb().from("chat_msgs").select(COLS).gte("at", new Date(fromMs).toISOString()).lt("at", new Date(toMs).toISOString()).order("id", { ascending: true }).limit(3000);
       if (error) throw error; return data || [];
     },
+    // 한 객실 · 시각 범위(ms)의 글 — 손님 장부 「이 투숙 기간 기록」(결정 419). 글 안 호수(rooms, 객실 id)로만 찾는다(손님 이름으로 찾지 않음). 읽기 권한은 서버 RLS 그대로
+    async room(rid, fromMs, toMs) {
+      const { data, error } = await sb().from("chat_msgs").select(COLS).contains("rooms", [rid]).gte("at", new Date(fromMs).toISOString()).lt("at", new Date(toMs).toISOString()).order("id", { ascending: true }).limit(500);
+      if (error) throw error; return data || [];
+    },
     async lastRead() {
       const a = A(); if (!a) return 0;
       if (a.kind !== "personal") { try { return +(localStorage.getItem("ops.chat.read." + a.uid) || 0); } catch (e) { return 0; } }
@@ -309,19 +314,11 @@
     async dictAdd(phrase, kind, item) { const r = await D.rpc("chat_dict_add", { p_phrase: phrase, p_kind: kind, p_item: item || null }); await D.loadDict(); return r; },
     async dictRemove(id) { const r = await D.rpc("chat_dict_remove", { p_id: id }); await D.loadDict(); return r; },
     async dictPreview(phrase) { return D.rpc("chat_dict_preview", { p_phrase: phrase }); },
-    // 사진(0077): 이미 줄인 JPEG Blob 목록 → 올리고 글에 붙임. 돌려줌 경로 목록
-    async photos(msgId, blobs) {
+    // 사진(0077 · 0094 결정 423 = 가): 한도 · 올리기 규칙은 web/chat.js의 PH 한 곳(OPS_CHAT_PH)을 쓴다(원칙 4). 돌려줌 { names, failed }
+    async photos(msgId, blobs, opt) {
       const a = A(); if (!a || a.kind !== "personal") throw new Error("개인 계정만 사진을 올립니다");
-      const br = await D.branch(); const names = []; let bad = 0;
-      for (let i = 0; i < Math.min(5, blobs.length); i++) {
-        const name = br + "/c/" + msgId + "-" + (i + 1) + ".jpg";
-        const { error } = await sb().storage.from("work-photos").upload(name, blobs[i], { contentType: "image/jpeg", upsert: false });
-        if (!error || /exist|duplicate|409/i.test((error.message || "") + (error.statusCode || ""))) names.push(name);   // 이미 올라간 것(다시 올리기) = 올린 것
-        else bad++;
-      }
-      const r = names.length ? await D.rpc("chat_photo_set", { p_id: msgId, p_names: names }) : [];
-      if (bad) throw new Error("사진 " + bad + "장을 올리지 못했습니다. [사진 다시 올리기]를 눌러 주세요.");
-      return r;
+      if (!G.OPS_CHAT_PH) throw new Error("사진 올리기를 준비하지 못했습니다. 새로 불러와 주세요.");
+      return G.OPS_CHAT_PH.upload(sb(), await D.branch(), msgId, blobs, opt);
     },
     async branch() {
       if (D._br) return D._br;

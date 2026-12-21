@@ -5,6 +5,10 @@ body.has-envstrip{padding-top:32px}
 body.has-envstrip .gate{top:32px}
 .gate{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:20px;background:var(--bg);overflow-y:auto}
 .gate[hidden]{display:none!important}
+/* 2026-12-21 새로고침 · 첫 접속: 업무 화면이 자료로 다 그려질 때까지 덮는 로딩 판(web/auth.js bootCover). 깨진 뼈대 · 0 화면이 보이지 않게 */
+#gate.gboot{z-index:150;background:var(--bg)}
+.gboot .gslow{display:grid;gap:10px;justify-items:center;font-size:14.5px;color:var(--muted)}.gboot .gslow p{margin:0}
+.gboot .gbtn{min-height:44px;padding:0 20px;border:0;border-radius:var(--r-ctl,10px);background:var(--ink);color:var(--card);font-weight:700;cursor:pointer}
 .gbox{width:100%;max-width:420px;display:grid;gap:14px;justify-items:center;text-align:center}
 .glogo{font:700 44px/1 var(--font-num);letter-spacing:.06em}
 .glogo small{display:block;margin-top:6px;font:600 15px var(--font-ui);letter-spacing:0;color:var(--muted)}
@@ -688,6 +692,7 @@ body.nohint .hint{display:none!important}
 .opstoast{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));z-index:305;transform:translate(-50%,140%);max-width:min(560px,calc(100vw - 24px));padding:12px 18px;border-radius:var(--r-card);background:var(--ink);color:var(--card);font-weight:700;font-size:15px;line-height:1.45;box-shadow:0 6px 24px rgb(0 0 0/.25);opacity:0;pointer-events:none;transition:transform .2s ease,opacity .2s ease}
 .opstoast.on{transform:translate(-50%,0);opacity:1}
 .opstoast.hot{background:var(--hot);color:var(--on-hot)}
+.opstoast.verlog{white-space:pre-line;text-align:left}   /* 2026-12-21 결정 422 ③ 「버전」을 누르면 바뀐 것 3줄(줄바꿈 그대로) */
 .opstoast.ok{background:#1E7A43;color:#fff;border-left:6px solid rgb(255 255 255/.55)}   /* [web] 2026-12-02 저장 확인(초록) */
 /* [web] 2026-12-07 ERR-050 저장 실패 알림: 사라지지 않고 [다시 보내기] · [닫기]가 달린다(디자인 기준 5-7 · 5-8). 단추 44px 이상 · 한 줄 */
 .opstoast.stick{pointer-events:auto;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;width:min(560px,calc(100vw - 24px));padding:12px 16px;word-break:keep-all}
@@ -2386,6 +2391,17 @@ table.ct td.ctmemoc .ctx{margin:0 0 2px}
 .gbook table.gt tr.gdr .gdet{margin:0;border-left-width:3px}
 .gbook .gpager{display:flex;gap:8px;justify-content:center;margin:10px 0 2px}
 .gbook .gpager .btn{min-height:44px;min-width:8em}
+/* [web] 2026-12-21 결정 419: 손님 장부 펼친 줄 「이 투숙 기간 기록」 — 줄 전체가 누르는 칸(44px), 긴 글은 칸 안에서 줄바꿈 */
+.gbook .gdet .gnote span{overflow-wrap:anywhere}
+.gbook .gstay{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+.gbook .gstay h4{margin:0 0 4px;font-size:15px}
+.gbook .gstay .gstl{list-style:none;margin:6px 0;padding:0}
+.gbook .gstay .gstl li{margin:0;border-bottom:1px solid var(--line)}
+.gbook .gstay .gsl{min-height:44px;padding:8px 4px;cursor:pointer;overflow-wrap:anywhere;box-sizing:border-box}
+.gbook .gstay .gsl:hover,.gbook .gstay .gsl:focus-visible{background:var(--card,#fff)}
+.gbook .gstay .gsat{display:block;font-size:12px;color:var(--muted)}
+.gbook .gstay .gsrooms span{white-space:normal}
+.gbook .gstay .btn{min-height:44px}
 /* 휴대폰: 표 머리를 숨기고 줄마다 3줄 카드 — ① 이름 · 상태 ② 객실 · 타입 · 입실~퇴실 · 박 ③ 예약번호 뒤 4자리 · 플랫폼 (옆으로 밀지 않아도 다 보임) */
 @media(max-width:600px){
   .gbook .gtw{overflow-x:visible;margin:0}

@@ -17,7 +17,8 @@ const LIST = { full: true, lastSync: '2026-12-09T05:20:00Z', rows: [
   { room: 'main-1203', ci: '2026-12-01', out: '2026-12-04', platform: '아고다', state: 'future', sheetPos: '본관 412', resLast4: '5678', resKey: RES[1], name: NAME[1], src: 'sheet' },
   { room: 'annex-306', ci: '2026-12-05', out: '2026-12-06', platform: '아고다', state: 'future', sheetPos: '신관 88', resLast4: '9012', resKey: RES[2], name: NAME[1], src: 'sheet' },
   { room: 'main-710', ci: '2026-12-11', out: '2026-12-12', platform: '아고다', state: 'stay', sheetPos: null, resLast4: '3456', resKey: RES[3], name: NAME[1], src: 'sheet' },
-  { room: 'main-801', ci: '2026-12-15', out: '2026-12-16', platform: '아고다', state: 'future', sheetPos: null, resLast4: '7777', resKey: RES[4], name: NAME[0], src: 'sheet' }] };
+  { room: 'main-801', ci: '2026-12-15', out: '2026-12-16', platform: '아고다', state: 'future', sheetPos: null, resLast4: '7777', resKey: RES[4], name: NAME[0], src: 'sheet' },
+  { room: 'main-605', ci: '2026-11-10', out: '2026-11-12', platform: '아고다', state: 'out', sheetPos: null, resLast4: '6060', src: 'sheet' }] };   // 윙스 파일 범위 밖(날짜 고르기 시험)
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
@@ -58,7 +59,7 @@ const LIST = { full: true, lastSync: '2026-12-09T05:20:00Z', rows: [
   rec('판정 한 줄 = 틀린 줄 4건 + 종류별 수', /틀린 줄 4건/.test(v1.verdict) && /누락 1 · 날짜 · 박수 1 · 객실 1 · 상태 1/.test(v1.verdict), v1.verdict);
   rec('제목 · 기준 줄(목록 반영 시각 · 입실 범위 · 윙스 파일)', /② 틀린 줄\(윙스 ↔ 예약표\) · 12월/.test(v1.title) && /기준: 예약표\(OPS 반영 /.test(v1.base) && !/OPS 전체 고객 목록/.test(v1.base) && /wings-dec\.xlsx/.test(v1.base), v1.title + ' | ' + v1.base);
   rec('묶음 순서 = 누락 → 날짜 · 박수 → 객실 → 상태', v1.groups.join(',') === '누락,날짜 · 박수,객실,상태', v1.groups.join(','));
-  rec('줄 모양: 518호 · 12/20 …1234 / 예약표에 없음 ← WINGS 있음', /518호 · 12\/20 …1234/.test(v1.lines[0]) && /예약표에 없음 ← WINGS 있음/.test(v1.lines[0]), v1.lines[0]);
+  rec('줄 모양: 518호 · 12/20 …1234 / OPS 손님 목록에 없음 ← WINGS 있음 · 고칠 곳 = 메모 확인', /518호 · 12\/20 …1234/.test(v1.lines[0]) && /OPS 손님 목록에 없음 ← WINGS 있음/.test(v1.lines[0]) && /메모/.test(v1.lines[0]), v1.lines[0]);
   rec('박수 줄: 예약표 3박 ← WINGS 2박 · 고칠 곳 예약표 본관 412행', /박수: 예약표 3박 ← WINGS 2박/.test(v1.lines[1]) && /고칠 곳: 예약표 본관 412행/.test(v1.lines[1]), v1.lines[1]);
   rec('객실 · 상태 줄', /호수: 예약표 신관 306호 ← WINGS 신관 305호/.test(v1.lines[2]) && /상태: 예약표 투숙 ← WINGS 취소/.test(v1.lines[3]), v1.lines[2] + ' | ' + v1.lines[3]);
   rec('다음 할 일: 틀린 줄 4건 — 예약표 고치고 [확인함](예약표 파일 다시 올리기 안내 없음)', /틀린 줄 4건 — 예약표 고치고 \[확인함\]/.test(v1.steps) && !/예약표 파일도 함께 올리기/.test(v1.steps), v1.steps.slice(0, 120));
@@ -127,6 +128,13 @@ const LIST = { full: true, lastSync: '2026-12-09T05:20:00Z', rows: [
   rec('휴대폰 폭(360): 가로로 밀리지 않음 · 누르는 곳 44 이상', m.sw <= m.cw && m.tap >= 44, JSON.stringify(m));
   await pg.screenshot({ path: path.join(W, 'shots', 'settle-db-recon-360.png'), fullPage: true }).catch(() => {});
   // 예약표만 올리면
+  // 2026-12-21 대표 질문 "디비 오늘것만 나오는데 날짜별로 지정 출력도 가능한가": [날짜 고르기]로 윙스 파일 밖 지난 날짜 → 예약표만
+  { await pg.fill('#dPickD', '2026-11-10'); await pg.dispatchEvent('#dPickD', 'change'); await pg.waitForTimeout(500);
+    const x = await pg.evaluate(() => ({ v: document.getElementById('dVerdict').textContent, b: document.getElementById('dBody').textContent, min: document.getElementById('dPickD').min, act: document.getElementById('dAct').textContent }));
+    rec('날짜 고르기: 윙스 파일 밖 지난 날짜(11/10) → "WINGS 파일 범위 밖 · 예약표만" + 그날 예약표 줄 · 16칸 복사 단추 없음(윙스 값 필요 안내)', /WINGS 파일 범위 밖/.test(x.v) && /605호/.test(x.b) && /윙스 파일을 올리면/.test(x.v) && !x.act && !!x.min, JSON.stringify(x).slice(0, 200));
+    await pg.click('.dt', { timeout: 5000 }).catch(() => {}); await pg.waitForTimeout(300);
+    const y = await pg.evaluate(() => ({ v: document.getElementById('dVerdict').textContent, act: document.getElementById('dAct').textContent }));
+    rec('날짜 띠를 누르면 다시 윙스 날짜(16칸 복사 단추 그대로)', !/WINGS 파일 범위 밖/.test(y.v) && /복사/.test(y.act), JSON.stringify(y).slice(0, 160)); }
   const sheetOnly = await pg.evaluate(() => { const X = XLSX, wb = X.utils.book_new(); X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['호수']]), '2026(본관)'); X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['호수']]), '2026(신관)'); return Array.from(new Uint8Array(X.write(wb, { type: 'array', bookType: 'xlsx' }))); });
   await put(sheetOnly, 'resv.xlsx'); await pg.waitForTimeout(800);
   const e7 = await pg.evaluate(() => document.getElementById('errs').innerText);

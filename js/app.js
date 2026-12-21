@@ -9101,7 +9101,7 @@
   // [web] 2026-12-21 대표 답 429 = 가(Ops 11기 전달, 시안 #725 · docs/룸메이드화면-v7-맞춤-시안.md B): 퇴실 방 카드에 단계 점 5개 + 지금 단계 이름.
   //   「청소 · 재실」 표 「진행」 칸(ctDots)과 같은 기준 · 같은 이름(OUT_STEPS · outCur) — 새 판단 규칙 없음. 연장 · 재실 방은 없음(표와 같음)
   const fsStep = x => { if (x.type !== "out" || (x.s && x.s.ext)) return ""; const ci = OUT_STEPS.findIndex(z => z[0] === outCur(x.s || {}));
-    return `<span class="fsstep"><span class="ctdots" role="img" aria-label="진행 ${ci + 1}/5 ${esc(OUT_STEPS[ci][1])}">${OUT_STEPS.map((z, i) => `<i class="${i < ci ? "past" : i === ci ? "now cs-" + z[0] : ""}"></i>`).join("")}</span><b>${esc(OUT_STEPS[ci][1])}</b><span data-noi18n>${ci + 1}/5</span></span>`; };
+    return `<span class="fsstep"><span class="ctdots" aria-hidden="true">${OUT_STEPS.map((z, i) => `<i class="${i < ci ? "past" : i === ci ? "now cs-" + z[0] : ""}"></i>`).join("")}</span><b>${esc(OUT_STEPS[ci][1])}</b><span data-noi18n>${ci + 1}/5</span></span>`; };
   // [web] 2026-12-09 인스펙(대표 답 144 "그냥 취소가능으로"): 끝난 방에 점검 문제가 남아 있으면 칩에 "문제 n건 ›" — 누르면 「인스펙 결과」([문제 취소]). 문제가 없으면 예전 칩 그대로
   const fsMini = (x, twoB) => {
     const i = x.s.done && OPS.HkInsp ? OPS.HkInsp.ofStamp(x.s) : null, n = i ? i.bad.filter(b => !b.x).length : 0;

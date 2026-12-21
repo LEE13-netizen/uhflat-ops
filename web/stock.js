@@ -43,7 +43,7 @@
     if (S.busy || S.on === false) return;
     const p = period(S.view, S.off);
     if (!force && S.at && S.from === p.from && S.to === p.to && Date.now() - S.at < 60000) return;
-    S.busy = true;
+    S.busy = true; S.from = p.from; S.to = p.to;   // 오류가 나도 같은 기간은 60초 안에 다시 부르지 않음(그리기 → 불러오기 끝없는 반복 막음)
     try {
       const t1 = addDays(today(), 1);
       const [a, b] = await Promise.all([rpc("stock_moves_list", { p_from: p.from, p_to: p.to }), rpc("stock_moves_list", { p_from: t1, p_to: t1 })]);
@@ -99,6 +99,7 @@
   // 카드. ctx = { snaps, deliv, lgOk, bName(id) }
   function card(ctx) {
     if (S.on === false) return "";
+    if (S.on === null && S.err) { load(false, ctx.render); return `<section class="card stkcard" id="stkCard"><h2>재고</h2><p class="sub">재고 기록을 불러오지 못했습니다 — 잠시 뒤 다시 엽니다. (${esc(S.err)})</p></section>`; }
     if (S.on === null) { load(false, ctx.render); return `<section class="card stkcard" id="stkCard"><h2>재고</h2><p class="sub">불러오는 중…</p></section>`; }
     load(false, ctx.render);
     const C = calc(ctx), p = period(S.view, S.off), mgr = (OPS.Stock.canMgr || canMgr)(S.b), bn = (BLDS.find(x => x[0] === S.b) || [])[1];

@@ -72,6 +72,17 @@ const V = page => page.evaluate(() => {
   rec('④-4 CSV 내려받기(UHC_stock-ledger_…csv)', f && /UHC_stock-ledger_2026-12-01~2026-12-31_.*\.csv$/.test(f.suggestedFilename()), f ? f.suggestedFilename() : 'none');
   v = await V(page);
   rec('④-5 휴대폰 넘침 0(표는 안에서 옆으로)', v.over <= 2, v.over);
+  // ⑤ 서버 오류(함수 있음 · 다른 오류) → 끝없이 다시 부르지 않음 · 단추가 그대로 남아 누를 수 있음(12/21 ui-homecc 중단 원인)
+  const loop = await page.evaluate(async () => {
+    const S = OPS.Stock.S; let n = 0;
+    OPS.SB = { rpc: async () => { n++; return { data: null, error: { code: 'XX000', message: '시험 오류' } }; } };
+    Object.assign(S, { on: null, at: 0, err: '', busy: false, from: '', to: '' });
+    document.querySelector('[data-tab="desk"]').click();
+    await new Promise(r => setTimeout(r, 1500));
+    const el = document.getElementById('stkCard'); await new Promise(r => setTimeout(r, 1000));
+    return { n, same: !!el && el.isConnected, t: (document.getElementById('stkCard') || {}).innerText || '' };
+  });
+  rec('⑤ 서버 오류 때 2.5초 동안 다시 부름 ≤ 2번 · 화면 다시 그리기 멈춤 · "불러오지 못했습니다" 안내', loop.n <= 2 && loop.same && /불러오지 못했습니다/.test(loop.t), JSON.stringify(loop));
   rec('④-6 화면 오류 없음', !errs(log).length, errs(log).slice(0, 2).join(' | ') || '0');
   await b.close();
   const ok = R.every(Boolean); console.log(`결과: ${ok ? '통과' : '실패'} (${R.filter(Boolean).length}/${R.length})`); process.exit(ok ? 0 : 1);

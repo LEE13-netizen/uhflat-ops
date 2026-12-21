@@ -17,7 +17,8 @@ const LIST = { full: true, lastSync: '2026-12-09T05:20:00Z', rows: [
   { room: 'main-1203', ci: '2026-12-01', out: '2026-12-04', platform: '아고다', state: 'future', sheetPos: '본관 412', resLast4: '5678', resKey: RES[1], name: NAME[1], src: 'sheet' },
   { room: 'annex-306', ci: '2026-12-05', out: '2026-12-06', platform: '아고다', state: 'future', sheetPos: '신관 88', resLast4: '9012', resKey: RES[2], name: NAME[1], src: 'sheet' },
   { room: 'main-710', ci: '2026-12-11', out: '2026-12-12', platform: '아고다', state: 'stay', sheetPos: null, resLast4: '3456', resKey: RES[3], name: NAME[1], src: 'sheet' },
-  { room: 'main-801', ci: '2026-12-15', out: '2026-12-16', platform: '아고다', state: 'future', sheetPos: null, resLast4: '7777', resKey: RES[4], name: NAME[0], src: 'sheet' }] };
+  { room: 'main-801', ci: '2026-12-15', out: '2026-12-16', platform: '아고다', state: 'future', sheetPos: null, resLast4: '7777', resKey: RES[4], name: NAME[0], src: 'sheet' },
+  { room: 'main-605', ci: '2026-11-10', out: '2026-11-12', platform: '아고다', state: 'out', sheetPos: null, resLast4: '6060', src: 'sheet' }] };   // 윙스 파일 범위 밖(날짜 고르기 시험)
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
@@ -127,6 +128,13 @@ const LIST = { full: true, lastSync: '2026-12-09T05:20:00Z', rows: [
   rec('휴대폰 폭(360): 가로로 밀리지 않음 · 누르는 곳 44 이상', m.sw <= m.cw && m.tap >= 44, JSON.stringify(m));
   await pg.screenshot({ path: path.join(W, 'shots', 'settle-db-recon-360.png'), fullPage: true }).catch(() => {});
   // 예약표만 올리면
+  // 2026-12-21 대표 질문 "디비 오늘것만 나오는데 날짜별로 지정 출력도 가능한가": [날짜 고르기]로 윙스 파일 밖 지난 날짜 → 예약표만
+  { await pg.fill('#dPickD', '2026-11-10'); await pg.dispatchEvent('#dPickD', 'change'); await pg.waitForTimeout(500);
+    const x = await pg.evaluate(() => ({ v: document.getElementById('dVerdict').textContent, b: document.getElementById('dBody').textContent, min: document.getElementById('dPickD').min, act: document.getElementById('dAct').textContent }));
+    rec('날짜 고르기: 윙스 파일 밖 지난 날짜(11/10) → "WINGS 파일 범위 밖 · 예약표만" + 그날 예약표 줄 · 16칸 복사 단추 없음(윙스 값 필요 안내)', /WINGS 파일 범위 밖/.test(x.v) && /605호/.test(x.b) && /윙스 파일을 올리면/.test(x.v) && !x.act && !!x.min, JSON.stringify(x).slice(0, 200));
+    await pg.click('.dt', { timeout: 5000 }).catch(() => {}); await pg.waitForTimeout(300);
+    const y = await pg.evaluate(() => ({ v: document.getElementById('dVerdict').textContent, act: document.getElementById('dAct').textContent }));
+    rec('날짜 띠를 누르면 다시 윙스 날짜(16칸 복사 단추 그대로)', !/WINGS 파일 범위 밖/.test(y.v) && /복사/.test(y.act), JSON.stringify(y).slice(0, 160)); }
   const sheetOnly = await pg.evaluate(() => { const X = XLSX, wb = X.utils.book_new(); X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['호수']]), '2026(본관)'); X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['호수']]), '2026(신관)'); return Array.from(new Uint8Array(X.write(wb, { type: 'array', bookType: 'xlsx' }))); });
   await put(sheetOnly, 'resv.xlsx'); await pg.waitForTimeout(800);
   const e7 = await pg.evaluate(() => document.getElementById('errs').innerText);

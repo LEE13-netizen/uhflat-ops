@@ -89,23 +89,28 @@
     const useSrc = Array.isArray(d.reconPlatformSource) && d.reconPlatformSource.length > 0;
     const ch = {}, B = k => ch[k] || (ch[k] = { channel: k, sheet_total: 0, platform_total: 0, n_all: 0, n_ok: 0, n_mismatch: 0, n_missing: 0, n_dup: 0 });
     const bad = [], skip = {};
+    // 2026-12-21 대표 지시(일일 정산 = 플랫폼별 금액표): 같은 합계를 날짜(체크인) × 플랫폼으로도 나눠 둔다 — 화면 표 · 펼침용, 계산은 위와 같음
+    const byDate = {}, D2 = (dk, k) => { const o = byDate[dk] || (byDate[dk] = {}); return o[k] || (o[k] = { sheet: 0, platform: 0, n_all: 0, n_ok: 0, n_bad: 0 }); };
+    const keyOf = c => String(((useSrc ? (E.findChannelDef(c) || c) : c) || "(미인식)")).slice(0, 60);
     d.reconciled.forEach(r => {
       const dk = fmtD(r.date);
       if (!inRange(dk, rg)) return;
       const k = kindOf(r);
-      if (k === "bad") bad.push(r);
+      const key = keyOf(r.channel);
+      if (k === "bad") bad.push(Object.assign(r, { __key: key }));
       if (k === "skip") { const c = r.channel || "(채널 없음)"; skip[c] = (skip[c] || 0) + 1; }
-      if (r.status === "취소건") return;
-      const key = (useSrc ? (E.findChannelDef(r.channel) || r.channel) : r.channel) || "(미인식)";
-      const b = B(String(key).slice(0, 60));
-      b.n_all++;
-      if (k === "ok") b.n_ok++;
-      if (k === "bad") { if (r.status === "시트미기재" || r.status === "플랫폼미확인") b.n_missing++; else b.n_mismatch++; }
+      if (r.status === "취소건") { if (k === "bad") D2(dk, key).n_bad++; return; }
+      const b = B(key), e = D2(dk, key);
+      b.n_all++; e.n_all++;
+      if (k === "ok") { b.n_ok++; e.n_ok++; }
+      if (k === "bad") { e.n_bad++; if (r.status === "시트미기재" || r.status === "플랫폼미확인") b.n_missing++; else b.n_mismatch++; }
       if (/중복/.test(r.note || "")) b.n_dup++;
-      if (num(r.sheetAmount) !== null) b.sheet_total += num(r.sheetAmount);
-      if (!useSrc && num(r.platformAmount) !== null) b.platform_total += num(r.platformAmount);
+      if (num(r.sheetAmount) !== null) { b.sheet_total += num(r.sheetAmount); e.sheet += num(r.sheetAmount); }
+      if (!useSrc && num(r.platformAmount) !== null) { b.platform_total += num(r.platformAmount); e.platform += num(r.platformAmount); }
     });
-    if (useSrc) d.reconPlatformSource.forEach(p => { if (!inRange(fmtD(p.date), rg)) return; const b = B(String(p.channel || "(미인식)").slice(0, 60)); if (num(p.amount) !== null) b.platform_total += num(p.amount); });
+    if (useSrc) d.reconPlatformSource.forEach(p => { const dk = fmtD(p.date); if (!inRange(dk, rg)) return; const k = String(p.channel || "(미인식)").slice(0, 60), b = B(k); if (num(p.amount) !== null) { b.platform_total += num(p.amount); D2(dk, k).platform += num(p.amount); } });
+    out.byDate = byDate;
+    out.fileChs = out.files.filter(f => f.kind === "platform" && f.channel).map(f => keyOf(f.channel));
     out.channels = Object.keys(ch).sort().map(k => Object.assign(ch[k], { diff: ch[k].sheet_total - ch[k].platform_total }));
     const T = out.channels.reduce((a, c) => ({ sheet: a.sheet + c.sheet_total, platform: a.platform + c.platform_total }), { sheet: 0, platform: 0 });
     out.totals = { sheet: T.sheet, platform: T.platform, diff: T.sheet - T.platform };
@@ -113,7 +118,7 @@
     // 5) 불일치 목록(대상 · 금액 · 차액 · 이유) — 예약번호는 화면에서만, 저장할 때는 뒤 4자리
     out.problems = bad.map(r => ({
       status: r.status, date: fmtD(r.date), room: r.room == null ? "" : String(r.room), roomText: roomText(r.room),
-      channel: r.channel || "", resNo: resShown(r.resNo || ""), sheetAmount: num(r.sheetAmount), platformAmount: num(r.platformAmount),
+      channel: r.channel || "", chKey: r.__key || "", resNo: resShown(r.resNo || ""), sheetAmount: num(r.sheetAmount), platformAmount: num(r.platformAmount),
       diff: num(r.diff) !== null ? num(r.diff) : (num(r.sheetAmount) !== null && num(r.platformAmount) !== null ? num(r.sheetAmount) - num(r.platformAmount) : null),   // 한쪽 금액이 없으면 차액을 지어내지 않는다(이유 글에 설명)
       reason: shown(r.note ? r.note + (r.basis ? " — " + r.basis : "") : (r.basis || r.status))
     })).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));

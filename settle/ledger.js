@@ -1,0 +1,76 @@
+/* 정산 「플랫폼별 금액」 표 — 일일 · 월 정산이 같이 쓴다(2026-12-21 대표 지시, 세로 표 = 대표 답 "세로 표로 진행").
+   대표 원문: "일정산은 이미 연동이니까 자료를 안넣어도 매일 각 플랫폼별로 금액 정렬 되어야 하고 + 플랫폼 자료 넣으면 바로 옆에 금액 들어가서
+   바로 대조할수있게 여기서 발생되는 특이사항을 아래로 뻗어나가야하는데" / "월정산은 그럼 일자별 금액 플랫하게 나와주고 최종 월 금액이 플랫폼별로 얼만지 나오고"
+   - 계산은 하지 않는다: 예약표 쪽은 연동 자료(settle_sheet_month nights)를 더하기만, 플랫폼 파일 쪽 · 차이 · 불일치는 엔진(recon.js) 결과를 그대로 받는다.
+   - 줄 = 플랫폼 하나: 플랫폼 · 예약 수 · 예약표 금액 · 플랫폼 파일 금액 · 차이 · 상태. 불일치 줄은 그 플랫폼 줄 바로 아래로 펼친다(이 함수는 플랫폼 줄만 그림).
+   - 손님 이름 · 연락처 · 예약번호는 다루지 않는다(금액 · 건수만). */
+(function (G) {
+  "use strict";
+  // 플랫폼 정산 파일이 원래 없는 결제(엔진 MM_NON_PLATFORM "VIP" · "현장결제" + 예약표의 비플랫폼 줄) — 「대조 파일 없음」으로만 보인다
+  const NONPLAT = new Set(["VIP", "현장결제", "워크인·소유주 등", "기타 결제"]);
+  const NOCH = /^(채널 ?미확인|\(채널 없음\)|\(미인식\))$/;
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const won = n => (n == null ? "—" : Math.round(n).toLocaleString("ko-KR") + "원");
+  const sign = n => (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(Math.round(n)).toLocaleString("ko-KR") + "원";
+  const isNonPlat = ch => NONPLAT.has(ch);
+  const isNoCh = ch => NOCH.test(ch || "");
+
+  // 예약표 연동 자료 → 체크인 날짜 × 플랫폼 { sheet(원), n_all(예약 수) } — 일일 정산의 "파일 올리기 전" 표
+  //   한 예약의 금액 = 그 예약 밤들의 칸 금액 합(엔진 일일 대조의 예약표 금액과 같은 기준: 체크인 날짜에 예약 전체 금액)
+  //   chKey: 플랫폼 이름 맞추기(엔진 findChannelDef) — 없으면 그대로
+  function sheetByCheckin(parts, from, to, chKey) {
+    const K = chKey || (x => x), res = new Map(), out = {};
+    (parts || []).forEach(p => (p.payload.nights || []).forEach(n => {
+      if (n[2] !== "sold") return;
+      const ad = String(n[6] || n[0]).slice(0, 10); if ((from && ad < from) || (to && ad > to)) return;
+      const ch0 = String(n[4] || "").trim(), ch = isNoCh(ch0) || !ch0 ? "채널 미확인" : K(ch0);
+      const key = (n[8] ? "t" + n[8] : "r" + n[1] + "|" + ad) + "|" + ad;
+      const g = res.get(key) || { ad, ch, a: 0 }; g.a += Number(n[3]) || 0; res.set(key, g);
+    }));
+    res.forEach(g => { const o = out[g.ad] || (out[g.ad] = {}), e = o[g.ch] || (o[g.ch] = { sheet: 0, platform: 0, n_all: 0, n_ok: 0, n_bad: 0 }); e.sheet += g.a; e.n_all++; });
+    (parts || []).forEach(p => { if (p.bld !== "main") return; (p.payload.misc || []).forEach(m => {
+      const d = String(m[0]).slice(0, 10), a = Number(m[1]) || 0; if (!a || (from && d < from) || (to && d > to)) return;
+      const o = out[d] || (out[d] = {}), e = o["기타 결제"] || (o["기타 결제"] = { sheet: 0, platform: 0, n_all: 0, n_ok: 0, n_bad: 0 }); e.sheet += a; e.n_all++;
+    }); });
+    return out;
+  }
+
+  // byDate({날짜: {플랫폼: {...}}}) 중 dates만 더해 플랫폼 줄로. fileChs = 파일을 올린 플랫폼(null = 아직 파일 없음)
+  function rows(byDate, dates, fileChs) {
+    const acc = {};
+    dates.forEach(d => Object.entries(byDate[d] || {}).forEach(([ch, e]) => {
+      const a = acc[ch] || (acc[ch] = { ch, sheet: 0, platform: 0, n_all: 0, n_ok: 0, n_bad: 0 });
+      a.sheet += e.sheet || 0; a.platform += e.platform || 0; a.n_all += e.n_all || 0; a.n_ok += e.n_ok || 0; a.n_bad += e.n_bad || 0;
+    }));
+    const has = fileChs ? new Set(fileChs) : null;
+    const list = Object.values(acc).map(a => {
+      a.file = !!(has && (has.has(a.ch) || a.platform));
+      a.state = a.n_bad ? "bad" : isNonPlat(a.ch) ? "nonplat" : isNoCh(a.ch) || a.ch === "채널 미확인" ? "noch" : !has ? "wait" : a.file ? "ok" : "nofile";
+      a.diff = a.file ? a.sheet - a.platform : null;
+      return a;
+    });
+    const rank = a => (a.state === "nonplat" ? 2 : a.state === "noch" ? 1 : 0);
+    return list.sort((x, y) => rank(x) - rank(y) || y.sheet - x.sheet || (x.ch < y.ch ? -1 : 1));
+  }
+
+  const STATE = { ok: ["ok", "✓ 맞음"], wait: ["n", "파일 전"], nofile: ["n", "파일 없음"], nonplat: ["n", "대조 파일 없음"], noch: ["w", "채널 모름"] };
+  // 머리 · 플랫폼 줄 · 합계 줄(<li>) — 불일치 줄은 부르는 쪽이 플랫폼 줄 뒤에 붙인다(after(row) → html)
+  function head(u) { return `<li class="av-grp pl-h" aria-hidden="true"><span>플랫폼</span><span>${u === "박" ? "박수" : "예약"}</span><span>예약표</span><span>플랫폼 파일</span><span>차이</span><span>상태</span></li>`; }
+  function line(a, u) {
+    const s = a.state === "bad" ? ["h", `⚠ 확인 ${a.n_bad}건`] : STATE[a.state];
+    const file = a.file ? won(a.platform) : `<span class="q">—</span>`;
+    const diff = a.diff == null ? `<span class="q">—</span>` : Math.round(a.diff) ? `<span class="x">${sign(a.diff)}</span>` : "0원";
+    return `<li class="av-grp pl-r pl-${a.state}" data-ch="${esc(a.ch)}"><span class="pc">${esc(a.ch)}</span><span class="pn">${a.n_all}${u || "건"}</span><span class="ps" data-k="예약표">${won(a.sheet)}</span><span class="pp" data-k="파일">${file}</span><span class="pd" data-k="차이">${diff}</span><span class="pst"><span class="av-dot ${s[0]}"></span>${esc(s[1])}</span></li>`;
+  }
+  function foot(list, ids, label, u) {
+    const S = list.reduce((s, a) => s + a.sheet, 0), F = list.filter(a => a.file), P = list.reduce((s, a) => s + a.platform, 0), N = list.reduce((s, a) => s + a.n_all, 0), Dt = F.reduce((s, a) => s + (a.diff || 0), 0);   // 차이 합 = 줄마다 차이(월은 엔진이 대조한 예약 기준)
+    const i = ids || {};
+    return `<li class="av-grp pl-r pl-t"><span class="pc">${esc(label || "합계")}</span><span class="pn">${N}${u || "건"}</span><span class="ps" data-k="예약표"${i.s ? ` id="${i.s}"` : ""}>${won(S)}</span><span class="pp" data-k="파일"${i.p ? ` id="${i.p}"` : ""}>${F.length ? won(P) : '<span class="q">—</span>'}</span><span class="pd" data-k="차이">${F.length ? (Math.round(Dt) ? `<span class="x">${sign(Dt)}</span>` : "0원") : '<span class="q">—</span>'}</span><span class="pst">${F.length ? "파일 있는 플랫폼끼리" : ""}</span></li>`;
+  }
+  function html(list, after, opts) {
+    const o = opts || {};
+    return head(o.unit) + list.map(a => line(a, o.unit) + (after ? after(a) : "")).join("") + foot(list, o.ids, o.total, o.unit);
+  }
+
+  G.SettleLedger = { sheetByCheckin, rows, html, isNonPlat, isNoCh, won, sign, NONPLAT };
+})(typeof window !== "undefined" ? window : globalThis);

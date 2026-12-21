@@ -1,0 +1,99 @@
+{
+ "phone-day-now": {
+  "ctl": 23,
+  "small": [],
+  "minContrast": 5.07,
+  "low": [],
+  "hOverflow": false,
+  "textOverflow": [],
+  "text": "가메이드본관dev 🔔 EN⏻ 근무 끝 🔁 새로 배정됨 1101OK🔔 새 내용 1002 · 1007 · 1101OK지금 할 일 ▶ 1001 퇴실 청소 · 기록 이어 하기 ▶린넨: 「청소 기록」에서 걷은 것 · 넣은 것을 셉니다남은 방 5·끝난 방 0⚠ 다른 동에 내 담당 방이 있습니다 2 · 부서장에게 확인해 주세요 1001기록 ›🚪 퇴실 청소당일 입실 기록 이어 하기 ▶＋ 린넨 1006기록 ›🚪 퇴실 청소당일 입실 ✔ 입실 가능＋ 린넨 1007기록 ›🚪 퇴실 청소당일 입실 ▶ 시작 🆕 새로 배정됨 · 10:201101기록 ›🚪 퇴실 청소당일 입실 ▶ 시작 1002기록 ›🛏 재실청소11:00~13:00 ▶ 시작 청소 X 1·끝난 방 01004 🚫 로그아웃버전 dev ⚠ 문제 알리기🗑 폐기 "
+ },
+ "phone-day-new": {
+  "ctl": 23,
+  "small": [],
+  "minContrast": 4.63,
+  "low": [],
+  "hOverflow": false,
+  "textOverflow": [],
+  "text": "가메이드본관dev 🔔 EN⏻ 근무 끝 🔁 새로 배정됨 1101OK🔔 새 내용 1002 · 1007 · 1101OK지금 할 일 ▶ 1001 퇴실 청소 · 기록 이어 하기 ▶린넨: 「청소 기록」에서 걷은 것 · 넣은 것을 셉니다남은 방 5·끝난 방 0⚠ 다른 동에 내 담당 방이 있습니다 2 · 부서장에게 확인해 주세요 1001기록 ›🚪 퇴실 청소당일 입실 기록 이어 하기 ▶＋ 린넨 1006기록 ›🚪 퇴실 청소당일 입실 ✔ 입실 가능＋ 린넨 1007기록 ›🚪 퇴실 청소당일 입실 ▶ 시작 🆕 새로 배정됨 · 10:201101기록 ›🚪 퇴실 청소당일 입실 ▶ 시작 1002기록 ›🛏 재실청소11:00~13:00 ▶ 시작 청소 X 1·끝난 방 01004 🚫 로그아웃버전 dev ⚠ 문제 알리기🗑 폐기 "
+ },
+ "phone-day-same": true,
+ "phone-night-now": {
+  "ctl": 23,
+  "small": [],
+  "minContrast": 7.38,
+  "low": [],
+  "hOverflow": false,
+  "textOverflow": [],
+  "text": "가메이드본관dev 🔔 EN⏻ 근무 끝 🔁 새로 배정됨 1101OK🔔 새 내용 1002 · 1007 · 1101OK지금 할 일 ▶ 1001 퇴실 청소 · 기록 이어 하기 ▶린넨: 「청소 기록」에서 걷은 것 · 넣은 것을 셉니다남은 방 5·끝난 방 0⚠ 다른 동에 내 담당 방이 있습니다 2 · 부서장에게 확인해 주세요 1001기록 ›🚪 퇴실 청소당일 입실 기록 이어 하기 ▶＋ 린넨 1006기록 ›🚪 퇴실 청소당일 입실 ✔ 입실 가능＋ 린넨 1007기록 ›🚪 퇴실 청소당일 입실 ▶ 시작 🆕 새로 배정됨 · 10:201101기록 ›🚪 퇴실 청소당일 입실 ▶ 시작 1002기록 ›🛏 재실청소11:00~13:00 ▶ 시작 청소 X 1·끝난 방 01004 🚫 로그아웃버전 dev ⚠ 문제 알리기🗑 폐기 "
+ },
+ "phone-night-new": {
+  "ctl": 23,
+  "small": [],
+  "minContrast": 7.38,
+  "low": [],
+  "hOverflow": false,
+  "textOverflow": [],
+  "text": "가메이드본관dev 🔔 EN⏻ 근무 끝 🔁 새로 배정됨 1101OK🔔 새 내용 1002 · 1007 · 1101OK지금 할 일 ▶ 1001 퇴실 청소 · 기록 이어 하기 ▶린넨: 「청소 기록」에서 걷은 것 · 넣은 것을 셉니다남은 방 5·끝난 방 0⚠ 다른 동에 내 담당 방이 있습니다 2 · 부서장에게 확인해 주세요 1001기록 ›🚪 퇴실 청소당일 입실 기록 이어 하기 ▶＋ 린넨 1006기록 ›🚪 퇴실 청소당일 입실 ✔ 입실 가능＋ 린넨 1007기록 ›🚪 퇴실 청소당일 입실 ▶ 시작 🆕 새로 배정됨 · 10:201101기록 ›🚪 퇴실 청소당일 입실 ▶ 시작 1002기록 ›🛏 재실청소11:00~13:00 ▶ 시작 청소 X 1·끝난 방 01004 🚫 로그아웃버전 dev ⚠ 문제 알리기🗑 폐기 "
+ },
+ "phone-night-same": true,
+ "pc-day-now": {
+  "ctl": 23,
+  "small": [],
+  "minContrast": 5.07,
+  "low": [],
+  "hOverflow": false,
+  "textOverflow": [],
+  "text": "가메이드본관dev 🔔 EN⏻ 근무 끝 🔁 새로 배정됨 1101OK🔔 새 내용 1002 · 1007 · 1101OK지금 할 일 ▶ 1001 퇴실 청소 · 기록 이어 하기 ▶린넨: 「청소 기록」에서 걷은 것 · 넣은 것을 셉니다남은 방 5·끝난 방 0⚠ 다른 동에 내 담당 방이 있습니다 2 · 부서장에게 확인해 주세요 1001기록 ›🚪 퇴실 청소당일 입실 기록 이어 하기 ▶＋ 린넨 1006기록 ›🚪 퇴실 청소당일 입실 ✔ 입실 가능＋ 린넨 1007기록 ›🚪 퇴실 청소당일 입실 ▶ 시작 🆕 새로 배정됨 · 10:201101기록 ›🚪 퇴실 청소당일 입실 ▶ 시작 1002기록 ›🛏 재실청소11:00~13:00 ▶ 시작 청소 X 1·끝난 방 01004 🚫 로그아웃버전 dev ⚠ 문제 알리기🗑 폐기 "
+ },
+ "pc-day-new": {
+  "ctl": 23,
+  "small": [],
+  "minContrast": 4.63,
+  "low": [],
+  "hOverflow": false,
+  "textOverflow": [],
+  "text": "가메이드본관dev 🔔 EN⏻ 근무 끝 🔁 새로 배정됨 1101OK🔔 새 내용 1002 · 1007 · 1101OK지금 할 일 ▶ 1001 퇴실 청소 · 기록 이어 하기 ▶린넨: 「청소 기록」에서 걷은 것 · 넣은 것을 셉니다남은 방 5·끝난 방 0⚠ 다른 동에 내 담당 방이 있습니다 2 · 부서장에게 확인해 주세요 1001기록 ›🚪 퇴실 청소당일 입실 기록 이어 하기 ▶＋ 린넨 1006기록 ›🚪 퇴실 청소당일 입실 ✔ 입실 가능＋ 린넨 1007기록 ›🚪 퇴실 청소당일 입실 ▶ 시작 🆕 새로 배정됨 · 10:201101기록 ›🚪 퇴실 청소당일 입실 ▶ 시작 1002기록 ›🛏 재실청소11:00~13:00 ▶ 시작 청소 X 1·끝난 방 01004 🚫 로그아웃버전 dev ⚠ 문제 알리기🗑 폐기 "
+ },
+ "pc-day-same": true,
+ "pc-night-now": {
+  "ctl": 23,
+  "small": [],
+  "minContrast": 7.38,
+  "low": [],
+  "hOverflow": false,
+  "textOverflow": [],
+  "text": "가메이드본관dev 🔔 EN⏻ 근무 끝 🔁 새로 배정됨 1101OK🔔 새 내용 1002 · 1007 · 1101OK지금 할 일 ▶ 1001 퇴실 청소 · 기록 이어 하기 ▶린넨: 「청소 기록」에서 걷은 것 · 넣은 것을 셉니다남은 방 5·끝난 방 0⚠ 다른 동에 내 담당 방이 있습니다 2 · 부서장에게 확인해 주세요 1001기록 ›🚪 퇴실 청소당일 입실 기록 이어 하기 ▶＋ 린넨 1006기록 ›🚪 퇴실 청소당일 입실 ✔ 입실 가능＋ 린넨 1007기록 ›🚪 퇴실 청소당일 입실 ▶ 시작 🆕 새로 배정됨 · 10:201101기록 ›🚪 퇴실 청소당일 입실 ▶ 시작 1002기록 ›🛏 재실청소11:00~13:00 ▶ 시작 청소 X 1·끝난 방 01004 🚫 로그아웃버전 dev ⚠ 문제 알리기🗑 폐기 "
+ },
+ "pc-night-new": {
+  "ctl": 23,
+  "small": [],
+  "minContrast": 7.38,
+  "low": [],
+  "hOverflow": false,
+  "textOverflow": [],
+  "text": "가메이드본관dev 🔔 EN⏻ 근무 끝 🔁 새로 배정됨 1101OK🔔 새 내용 1002 · 1007 · 1101OK지금 할 일 ▶ 1001 퇴실 청소 · 기록 이어 하기 ▶린넨: 「청소 기록」에서 걷은 것 · 넣은 것을 셉니다남은 방 5·끝난 방 0⚠ 다른 동에 내 담당 방이 있습니다 2 · 부서장에게 확인해 주세요 1001기록 ›🚪 퇴실 청소당일 입실 기록 이어 하기 ▶＋ 린넨 1006기록 ›🚪 퇴실 청소당일 입실 ✔ 입실 가능＋ 린넨 1007기록 ›🚪 퇴실 청소당일 입실 ▶ 시작 🆕 새로 배정됨 · 10:201101기록 ›🚪 퇴실 청소당일 입실 ▶ 시작 1002기록 ›🛏 재실청소11:00~13:00 ▶ 시작 청소 X 1·끝난 방 01004 🚫 로그아웃버전 dev ⚠ 문제 알리기🗑 폐기 "
+ },
+ "pc-night-same": true,
+ "phone-day-en-now": {
+  "ctl": 23,
+  "small": [],
+  "minContrast": 5.07,
+  "low": [],
+  "hOverflow": false,
+  "textOverflow": [
+   "Check-out cl"
+  ],
+  "text": "가메이드Maindev 🔔 한국어⏻ End shift 🔁 Newly assigned 1101OK🔔 New 1002 · 1007 · 1101OKDo now ▶ 1001 Check-out cleaning · Continue record ▶Linen: count taken out · put in in Cleaning recordLeft 5·Done 0⚠ You have rooms in the other building 2 · Ask your team leader 1001Log ›🚪 Check-out cleaningSame-day check-in Continue record ▶+ Linen 1006Log ›🚪 Check-out cleaningSame-day check-in ✔ Room ready+ Linen"
+ },
+ "phone-day-en-new": {
+  "ctl": 23,
+  "small": [],
+  "minContrast": 4.63,
+  "low": [],
+  "hOverflow": false,
+  "textOverflow": [],
+  "text": "가메이드Maindev 🔔 한국어⏻ End shift 🔁 Newly assigned 1101OK🔔 New 1002 · 1007 · 1101OKDo now ▶ 1001 Check-out cleaning · Continue record ▶Linen: count taken out · put in in Cleaning recordLeft 5·Done 0⚠ You have rooms in the other building 2 · Ask your team leader 1001Log ›🚪 Check-out cleaningSame-day check-in Continue record ▶+ Linen 1006Log ›🚪 Check-out cleaningSame-day check-in ✔ Room ready+ Linen"
+ },
+ "phone-day-en-same": true
+}

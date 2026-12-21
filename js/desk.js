@@ -43,7 +43,7 @@
   const clean = (v, n) => OPS.mask(String(v == null ? "" : v).trim()).slice(0, n);
   const by = (actor, extra) => Object.assign({ at: Date.now(), by: actor.name || "", uid: actor.uid || "", role: actor.role }, extra || {});
   const qty = v => Math.max(0, Math.min(99, parseInt(v, 10) || 0));
-  const cnt = v => Math.max(0, Math.min(999, parseInt(v, 10) || 0));   // 린넨실 재고는 수백 장
+  const cnt = v => Math.max(0, Math.min(99999, parseInt(v, 10) || 0));   // 린넨실 재고 — 2026-12-21 999 → 99,999(재고 실사와 같은 범위, 결정 389 "천 장" · 0092 stock_moves qty)
 
   // 요청 내용을 한 줄로: "바스 타월 2 · 생수 4 · 쓰레기 수거"
   function line(d, en) {

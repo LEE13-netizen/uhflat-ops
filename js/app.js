@@ -19,7 +19,8 @@
     { id: "board", name: "배치도", grp: "운영판" },
     { id: "svc", name: "청소표", grp: "운영판" },   // 308 = 가: 운영판 안 세 번째 보기(키핑은 첫 보기)
     { id: "rooms", name: "보관함", grp: "보관함" },           // 끝난 기록을 찾고 증빙하는 곳(묶음 「보관함」의 본체)
-    { id: "desk", name: "린넨 · 세탁", grp: "보관함" },   // [web] 2026-12-17 대표 결정(업무 흐름 명확화 3번): 옛 「재고·분실물」 — 분실물은 보관함으로
+    { id: "desk", name: "재고", grp: "보관함" },   // [web] 2026-12-21 결정 397 = 가: 「린넨 · 세탁」을 「재고」로 넓힘(린넨 · 세탁은 그 안에 그대로)
+      // [web] 2026-12-17 대표 결정(업무 흐름 명확화 3번): 옛 「재고·분실물」 — 분실물은 보관함으로
     { id: "shift", name: "인수인계 기록", grp: "보관함" },
     { id: "nlog", name: "야간 기록", grp: "보관함", roles: ["FO", "MG", "MN"] },   // [web] 2026-12-02 예약 오류·시설·컴플레인을 직원이 직접 적는다(나이트 오딧 파일 전달 대신)
     { id: "dash", name: "통계", mg: true, grp: "보관함" },
@@ -778,6 +779,7 @@
     document.querySelectorAll("[data-tplx]").forEach(el => { const x = tplList()[+el.dataset.tplx]; if (x) el.textContent = tplFill(x.x, v); });
   }
   document.addEventListener("input", e => { if (e.target.closest && e.target.closest("#rcForm")) tplPaint(); });
+  document.addEventListener("input", e => { if (OPS.Stock && e.target.dataset && e.target.dataset.stkq != null) OPS.Stock.onInput(e.target); });   // [web] 2026-12-21 재고 실사 차이
   document.addEventListener("change", e => { if (e.target.closest && e.target.closest("#rcForm")) tplPaint(); });
   document.addEventListener("change", e => { if (e.target.id === "acdIn" && e.target.value) { const t = OPS.ymd(Date.now()); st.acd = e.target.value > t ? t : e.target.value; st.acr = null; st.chaMsg = ""; render(); } });   // 보관함 「업무 대화」 날짜 고르기
   document.addEventListener("click", async e => {
@@ -4527,16 +4529,22 @@
       ${lost.length ? `<div class="slist">${lost.map(lostRow).join("")}</div>` : `<div class="empty">${q || st.ld ? "찾는 분실물이 없습니다." : "등록된 분실물이 없습니다."}</div>`}</section>`;
     return lostCard.replace(/<\/section>\s*$/, csvBox("lost", "분실물 기록") + "</section>");   // [web] 2026-12-19 C3
   }
+  // [web] 2026-12-21 「재고」 카드(web/stock.js)에 넘길 값 — 이미 불러온 기록만(불출 · 확인된 폐기 · 하루 마감 기록). 새 읽기 없음
+  function stockH() {
+    return { render, ctx: () => ({ snaps: st.snaps || [], deliv: st.delivAll || [], lgOk: OPS.LinenLedger && st.lg && st.lg.rows ? OPS.LinenLedger.states(st.lg.rows).filter(x => x.st === "ok") : [] }),
+      setStockDoc: async (b, big, small) => { const cur = st.stock[b] || {}; if ((big == null && cur.big == null) || (small == null && cur.small == null)) throw new Error("오늘 린넨실 수는 바스 · 페이스를 함께 셀 때 맞춥니다"); await OPS.Desk.setStock(OPS.ymd(Date.now()), b, { big: big == null ? cur.big : big, small: small == null ? cur.small : small, dry: cur.dry || "" }, actor(), st.stock[b]); } };
+  }
   function deskView() {
     const M = boardM();
-    if (M === DEMO && st.store !== "db") return connCard("린넨 · 세탁");
-    if (M === DEMO) return `<section class="card later-box"><h2>린넨 · 세탁</h2><p class="sub">객실이 등록되어야 씁니다. 관리자 설정에서 객실을 등록하거나 예약표를 올려 주십시오.</p></section>`;
+    if (M === DEMO && st.store !== "db") return connCard("재고");
+    if (M === DEMO) return `<section class="card later-box"><h2>재고</h2><p class="sub">객실이 등록되어야 씁니다. 관리자 설정에서 객실을 등록하거나 예약표를 올려 주십시오.</p></section>`;
     const D = OPS.Desk, role = st.role, hk = role === "HK" || OPS.isMgr(role);
-    // 수건 재고
+    // 수건 재고 — 「재고」(0092)가 켜지면 입력은 [실사 적기] 한 곳(397 = 가, 원칙 4), 여기는 보기만
+    const stkOn = !!(OPS.Stock && OPS.Stock.S.on === true);
     const stockRow = b => {
       const x = st.stock[b.id];
       return `<div class="srow"><div class="sh"><b class="sn">${esc(b.name)}</b>${x ? `<span>바스 타월 <b>${x.big}</b>장 · 페이스 타월 <b>${x.small}</b>장</span>${x.dry ? `<span class="w" style="display:inline">${esc(x.dry)}</span>` : ""}<span class="w ${mins(x.at) > 180 ? "warnt" : ""}" style="display:inline">${esc(whoLine(x, { short: true }))} (${mins(x.at)}분 전)</span>` : `<span class="w" style="display:inline">오늘 아직 안 셈</span>`}</div>
-        ${hk ? `<form class="acts" data-keep data-stock="${esc(b.id)}" style="display:flex;align-items:center;gap:6px;margin:6px 0 0;flex-wrap:wrap"><label class="tw">바스(장)<input type="number" id="sb-${esc(b.id)}" min="0" max="999" style="width:64px" value="${x ? x.big : ""}"></label><label class="tw">페이스(장)<input type="number" id="ss-${esc(b.id)}" min="0" max="999" style="width:64px" value="${x ? x.small : ""}"></label><input id="sd-${esc(b.id)}" maxlength="40" placeholder="세탁·건조 중 (예: 203호 바스 10)" value="${esc(x && x.dry || "")}" style="flex:1;min-width:140px;max-width:100%;box-sizing:border-box"><button class="btn sm main" type="submit">저장</button></form>` : ""}</div>`;
+        ${hk && stkOn ? `<p class="sub hint">이 동 린넨실 수는 위 「재고」의 [실사 적기]에서 바스 · 페이스를 세면 함께 바뀝니다.</p>` : ""}${hk && !stkOn ? `<form class="acts" data-keep data-stock="${esc(b.id)}" style="display:flex;align-items:center;gap:6px;margin:6px 0 0;flex-wrap:wrap"><label class="tw">바스(장)<input type="number" id="sb-${esc(b.id)}" min="0" max="99999" style="width:64px" value="${x ? x.big : ""}"></label><label class="tw">페이스(장)<input type="number" id="ss-${esc(b.id)}" min="0" max="99999" style="width:64px" value="${x ? x.small : ""}"></label><input id="sd-${esc(b.id)}" maxlength="40" placeholder="세탁·건조 중 (예: 203호 바스 10)" value="${esc(x && x.dry || "")}" style="flex:1;min-width:140px;max-width:100%;box-sizing:border-box"><button class="btn sm main" type="submit">저장</button></form>` : ""}</div>`;
     };
     // [web] 2026-12-17 대표 결정(업무 흐름 명확화 3 · 5번): 숫자 두 칸을 나눠 보인다 — 린넨실 선반 수(직접 센 값) / 청소 기록 자동 합계. 단위(장) · 기준 글자를 늘 붙인다
     const P = lnCard(M, "parts");
@@ -4564,7 +4572,7 @@
       lgWait ? [true, `폐기 확인 대기 ${lgWait}건`] : null].filter(Boolean);
     const judN = jud.filter(x => x[0]).length;
     const judLine = jud.length ? `<p class="dfjud ${judN ? "s-warn" : "s-ok"}" role="status"><b>${judN ? `확인 필요 ${judN}` : "정상"}</b> <span>${jud.map(x => esc(x[1])).join(" · ")}</span></p>` : "";
-    const bar = steps.length > 1 && now ? `<section class="card deskflow" aria-label="이 화면 순서"><p class="sub"><b>이 화면: 린넨 · 세탁</b> — 린넨실 수를 세고, 세탁 업체 수와 맞추고, 폐기를 확인하는 곳</p>${judLine}
+    const bar = steps.length > 1 && now ? `<section class="card deskflow" aria-label="이 화면 순서"><p class="sub"><b>이 화면: 재고</b> — 린넨실 수를 세고, 세탁 업체 수와 맞추고, 폐기를 확인하는 곳</p>${judLine}
       <div class="chips">${steps.map(([id, n, v]) => `<button type="button" data-deskgo="${id}"${id === now[0] ? ` aria-current="step"` : ""}>${esc(n)} <small>${esc(v)}</small></button>`).join("")}</div>
       <p class="dfnow">지금 할 일 ▶ <button type="button" class="btn sm main" data-deskgo="${now[0]}">${esc(now[1])}</button> <span class="sub">→ 다음: ${esc(now[2])}</span></p></section>` : "";
     // [web] 불출 요청·처리는 작업대로 옮겼다. 분실물은 보관함으로(2026-12-17)
@@ -4574,7 +4582,10 @@
     // 기준 설정(가끔 · 부서장): 린넨 기준표 3칸 + 인스펙 항목 — 접어 둔다. 기준표가 없고 고칠 수 있는 사람이면 펼쳐 둔다
     const setOpen = foldOpen("lnset", !(st.lnCfg && lnHasSets()) && lnCan());
     const sets = `<details class="fsfold deskset" data-fold="lnset"${setOpen ? " open" : ""}><summary><span>기준 설정</span> <small>기본 수량 · 인실 · 인스펙 항목 — 가끔 · 부서장</small></summary>${lnCard(M, true)}${inspCard()}</details>`;
-    return bar + stock + lw + lg + usage + toHub + csvBox("deliv", "불출 기록") + sets;
+    // [web] 2026-12-21 결정 397 = 가: 맨 위 「재고」(전 품목 · 동별 · 일/주/월). 0092가 없는 DB면 카드가 비고 아래는 지금 그대로
+    const H = stockH(), stk = OPS.Stock ? OPS.Stock.card(Object.assign({ render: () => soon() }, H.ctx())) : "";
+    if (lgCan().see && OPS.LinenLedger && !(st.lg && st.lg.at)) lgLoad();   // 폐기(확인된 것)를 재고 셈에 쓰려고 — 폐기 칸을 보는 사람만
+    return bar + stk + stock + lw + lg + usage + toHub + csvBox("deliv", "불출 기록") + sets;
   }
   async function deskSubmit(f) {
     const D = OPS.Desk, a = actor();
@@ -10148,6 +10159,8 @@
     if (lsn) { lostSeen(lsn.dataset.lostseen, lsn); return; }
     const lun = e.target.closest("[data-lostunseen]");
     if (lun) { const x = st.lost.find(y => y.id === lun.dataset.lostunseen); if (x) OPS.Desk.unseenLost(x).then(() => toast("✓ 받았음을 취소했습니다 — 다시 「새 분실물」로 보입니다", "ok")).catch(err => flash(err.message)); return; }
+    const stk = e.target.closest("[data-stk]");   // [web] 2026-12-21 「재고」 카드(web/stock.js, 결정 389 · 390~397)
+    if (stk && OPS.Stock) { OPS.Stock.onClick(stk, stockH()); return; }
     const dg = e.target.closest("[data-deskgo]");   // [web] 2026-12-17 「린넨 · 세탁」 순서 칩 · 지금 할 일 → 그 칸으로
     if (dg) { const el = $(dg.dataset.deskgo); if (el) { if (el.scrollIntoView) el.scrollIntoView({ block: "start", behavior: "smooth" }); el.classList.add("flashed"); setTimeout(() => el.classList.remove("flashed"), 1600); } return; }
     if (e.target.closest("[data-lostgo]")) { st.tab = "rooms"; st.ak = "lost"; st.lq = ""; st.ld = ""; render(); const el = document.querySelector("#lostCard .srow.lnew") || $("lostCard"); if (el && el.scrollIntoView) el.scrollIntoView({ block: "center" }); return; }   // 등록 칸이 아니라 새 분실물 첫 줄이 화면 가운데 오게(위쪽 고정 줄에 가리지 않게)

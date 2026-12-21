@@ -679,8 +679,12 @@
   }
   document.addEventListener("submit", e => { if (e.target && e.target.id === "gIdForm") { e.preventDefault(); toPin(); } });
   function isChange() { return !!document.querySelector("#gate #cOut, #gate #cCancel"); }
+  // 2026-12-21 결정 417: PIN 숫자판(로그인 · 가입 · 잠금 뒤 로그인 · PIN 바꾸기)을 누르면 짧은 진동(안드로이드). js/app.js 길게 누르기 진동과 같은 방식.
+  // 기기 · 브라우저가 막거나 진동이 없으면(아이폰 Safari) 조용히 넘어간다. 화면 움직임이 아니라서 "움직임 줄이기"와 상관없이 같다.
+  const tick = () => { try { if (typeof navigator.vibrate === "function") navigator.vibrate(10); } catch (e) {} };
   document.addEventListener("click", e => {
     const g = $("gate"); if (!g || g.hidden || S.busy) return;
+    if (e.target.closest(".gpad [data-k]") && g.contains(e.target)) tick();
     if (e.target.closest("#gLang")) {   // 2026-12-07 영문 전환: 이 기기에 저장하고 지금 화면을 다시 그린다(적던 이름은 그대로)
       try { localStorage.setItem(LANG_KEY, gEn() ? "ko" : "en"); } catch (er) {}
       document.documentElement.lang = gEn() ? "en" : "ko";

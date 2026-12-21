@@ -62,7 +62,14 @@ async function boot(b, auth, opt) {
           if (window.__upFail > 0) { window.__upFail--; return { data: null, error: { message: 'Network error' } }; }
           if (window.__files[name]) return { data: null, error: { message: 'The resource already exists', statusCode: '409' } };
           window.__files[name] = 1; return { data: { path: name }, error: null }; },
-        async createSignedUrls(paths) { return { data: paths.map(p => ({ path: p, signedUrl: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' })), error: null }; } }; } },
+        // 2026-12-21: 화면은 서명 주소를 쓰지 않는다(0077 정책이 서명을 거절 — 운영에서 깨진 그림). 서명을 부르면 운영처럼 장마다 거절
+        async createSignedUrls(paths) { window.__signed = (window.__signed || 0) + 1; return { data: paths.map(p => ({ path: p, error: 'Either the object does not exist or you do not have access to it', signedURL: null, signedUrl: null })), error: null }; },
+        async createSignedUrl() { window.__signed = (window.__signed || 0) + 1; return { data: null, error: { message: 'Object not found' } }; },
+        async download(p) { window.__dl = (window.__dl || 0) + 1;
+          if (window.__dlFail > 0) { window.__dlFail--; return { data: null, error: { message: 'Object not found' } }; }
+          if (window.__dlBroken > 0) { window.__dlBroken--; return { data: new Blob(['not an image'], { type: 'image/jpeg' }), error: null }; }
+          const b = Uint8Array.from(atob('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'), c => c.charCodeAt(0));
+          return { data: new Blob([b], { type: 'image/gif' }), error: null }; } }; } },
       channel() { const c = { h: {}, on(ev, f, cb) { c.h[f.event] = cb; return c; }, subscribe(cb) { window.__ch = c; setTimeout(() => cb && cb('SUBSCRIBED'), 0); return c; } }; return c; }
     };
   }, [auth, ROWS, opt]);
@@ -165,6 +172,34 @@ const push = (page, row) => page.evaluate(r => { const x = Object.assign({ lang:
       const viewOn = await vis(page, '#chatView img');
       await page.locator('#chatView').click(); await page.waitForTimeout(200);
       rec('⑪ 사진 누름 → 크게 보기 → 누르면 닫힘', viewOn && (await page.locator('#chatView').isHidden()), String(viewOn));
+      // ⑪-b 보이기(2026-12-21 운영 깨진 그림): 서명 주소 없이 받기(download) → 기기 안 주소 · 받기 실패 · 그림 깨짐 · 1장
+      const imgs = () => page.$$eval('#chatFeed .chph img', L => L.map(i => ({ src: i.getAttribute('src'), ok: i.complete && i.naturalWidth > 0 })));
+      const im1 = await imgs(); const signed = await page.evaluate(() => window.__signed || 0);
+      rec('⑪-b 여러 장: 그림 = 기기 안 주소(blob) · 모두 실제로 읽힘 · 서명 주소 안 부름', im1.length === 2 && im1.every(x => /^blob:/.test(x.src) && x.ok) && signed === 0, JSON.stringify({ im1, signed }));
+      const one = async (body, setup) => { await page.evaluate(setup);
+        await page.evaluate(b => { const id = Math.max(...window.__rows.map(r => r.id)) + 1; const r = { id, at: new Date().toISOString(), uid: 'u-other', name: '다른', dept: 'HK', kind: 'user', body: b, rooms: [], bld: 'common', mention_uids: [], mention_depts: [], client_id: 'k' + id, lang: null, tr: null, parse: null, photos: ['SEOCHO/c/' + id + '-1.jpg'], deleted_at: null }; window.__rows.push(r); window.__ch.h.INSERT({ new: r }); }, body);
+        await page.waitForTimeout(700); return page.locator('#chatFeed .chmsg', { hasText: body }); };
+      const m1 = await one('사진 한 장', () => {});
+      rec('⑪-b 1장: 그림 1개 · 읽힘', (await m1.locator('.chph img').count()) === 1 && await m1.locator('.chph img').evaluate(i => /^blob:/.test(i.getAttribute('src')) && i.naturalWidth > 0), '');
+      const m2 = await one('받기 실패 사진', () => { window.__dlFail = 1; });
+      const t2 = await m2.locator('.chphs').innerText(); const bad2 = await page.$$eval('#chatFeed img', L => L.filter(i => i.getAttribute('src') === 'x' || (i.complete && !i.naturalWidth)).length);
+      rec('⑪-b 받기 실패 → 깨진 그림 대신 "사진을 불러오지 못했습니다 · 다시" · <img src="x"> 0', /사진을 불러오지 못했습니다/.test(t2) && /다시/.test(t2) && !(await m2.locator('img').count()) && bad2 === 0, JSON.stringify({ t2, bad2 }));
+      await m2.locator('[data-chphload]').click(); await page.waitForTimeout(600);
+      rec('⑪-b [다시] → 다시 받아 그림이 보임', (await m2.locator('.chph img').count()) === 1 && !(await m2.locator('[data-chphload]').count()), '');
+      const m3 = await one('깨진 파일 사진', () => { window.__dlBroken = 1; });
+      await page.waitForTimeout(400);
+      const t3 = await m3.locator('.chphs').innerText();
+      rec('⑪-b 받았지만 그림으로 못 읽음 → "사진을 불러오지 못했습니다 · 다시"(깨진 그림 0)', /사진을 불러오지 못했습니다/.test(t3) && !(await m3.locator('img').count()), t3);
+      // 크게 보기: 열어 둔 사이 그림을 못 받으면 창 안에 안내 + [다시]
+      await page.evaluate(() => { window.__dlFail = 1; });
+      await page.evaluate(() => { const b = document.querySelector('[data-chph]'); b.dataset.chph = 'SEOCHO/c/999999-1.jpg'; });   // 아직 안 받은 사진을 크게 보기
+      await page.locator('[data-chph="SEOCHO/c/999999-1.jpg"]').click(); await page.waitForTimeout(600);
+      const vt = await page.locator('#chatView').innerText(); const vImg = await page.locator('#chatView img').count();
+      rec('⑪-b 크게 보기 받기 실패 → 창 안 "사진을 불러오지 못했습니다" · [다시] · 깨진 그림 0', /사진을 불러오지 못했습니다/.test(vt) && /다시/.test(vt) && vImg === 0, vt.replace(/\s+/g, ' '));
+      await page.locator('#chatView [data-chphload]').click(); await page.waitForTimeout(600);
+      rec('⑪-b 크게 보기 [다시] → 그림이 보임(창은 열린 채)', (await page.locator('#chatView img').count()) === 1 && !(await page.locator('#chatView').isHidden()), '');
+      await page.locator('#chatView [data-chvclose]').click(); await page.waitForTimeout(150);
+      rec('⑪-b 크게 보기 [닫기]', await page.locator('#chatView').isHidden(), '');
       // 올리기 실패 → 다시 올리기
       await page.evaluate(() => { window.__upFail = 1; window.__up = []; });
       await page.setInputFiles('#chatFile', [mk('c'), mk('d')]); await page.waitForTimeout(600);

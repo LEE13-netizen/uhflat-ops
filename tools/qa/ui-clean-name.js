@@ -1,7 +1,7 @@
 // 2026-12-10 대표 결정 147 = 가: 계정마다 "청소표 이름" 칸(DB 규칙 0053 profiles.clean_name) — 부서장이 처음 한 번 맞춘다
 //   ① 룸메이드: 청소표 담당이 "내 청소표 이름"이면 내 방(단계 단추 그대로)
-//   ② 룸메이드: 청소표 담당이 "다른 키핑 계정의 청소표 이름"이면 남의 방([이 방 내가 할게요])
-//   ③ 어느 계정 이름 · 청소표 이름과도 안 맞으면 지금처럼 "담당 확인 안 됨"
+//   ② 룸메이드: 청소표 담당이 "다른 키핑 계정의 청소표 이름"이면 내 목록에 안 보임(2026-12-21 배정받은 방만)
+//   ③ 어느 계정 이름 · 청소표 이름과도 안 맞으면 내 목록에 안 보임("담당 확인 안 됨" 글자 없앰)
 //   ④ 키핑 부서장 「오늘 배정」의 "계정 없는 이름"에서 청소표 이름으로 맞춘 이름은 빠짐 + 맞추는 방법 한 줄
 //   ⑤ 직원 관리: 키핑 직원 [정보 수정]에만 "청소표 이름" 칸, 저장하면 서버 함수에 clean_name을 보냄 · 목록에 "청소표: ○○"
 //   ⑥ 프론트 직원 [정보 수정]에는 칸 없음 · clean_name을 보내지 않음
@@ -59,13 +59,12 @@ const P = (id, name, dept, o) => Object.assign({ user_id: id, login_id: name, na
   await page.locator('#fsView .fsduty [data-duty="start"][data-dutyb="main"]').click(); await page.waitForTimeout(800); await noDlg(page);
   // A = 내 청소표 이름 · B = 다른 키핑 계정의 청소표 이름 · C = 어느 계정과도 안 맞는 이름
   await prep(page, [A, B, C]);
-  // 먼저 B · C만(내 방이 없어야 [전체 방 보기]가 나옴)
+  // 먼저 B · C만 — 2026-12-21 대표 지시: 룸메이드는 배정받은 방만 보인다(전체 방 보기 · [이 방 내가 할게요] 없음)
   await sheetAssign(page, { [B]: 'Duri', [C]: '김없음' });
   await paint(page); await noDlg(page);
-  await page.locator('#fsView .fswait [data-fsall="1"]').click(); await page.waitForTimeout(500);
   let v = await rows(page); const row = id => v.find(r => r.id === id) || { t: '', acts: [] };
-  rec('② 청소표 담당 = 다른 키핑 계정의 청소표 이름 → 남의 방([이 방 내가 할게요])', row(B).acts.join() === 'takeover', `${row(B).acts} | ${row(B).t}`);
-  rec('③ 어느 계정과도 안 맞는 이름 → "담당 확인 안 됨" 꼬리표 + [할게요]만(결정 200 = 가)', /담당 확인 안 됨 · 김없음/.test(row(C).t) && !row(C).acts.includes('start') && row(C).acts.includes('takeover'), `${row(C).acts} | ${row(C).t}`);
+  rec('② 청소표 담당 = 다른 키핑 계정의 청소표 이름 → 내 목록에 안 보임', !v.some(r => r.id === B), v.map(r => r.id).join(',') || '줄 0');
+  rec('③ 어느 계정과도 안 맞는 이름 → 내 목록에 안 보임 · "담당 확인 안 됨" 글자 없음', !v.some(r => r.id === C) && !/담당 확인 안 됨/.test(await page.evaluate(() => document.body.innerText)), v.map(r => r.id).join(',') || '줄 0');
   // 그다음 A = 내 청소표 이름
   await sheetAssign(page, { [A]: '하나B' }); await paint(page); await noDlg(page);
   v = await rows(page);

@@ -2,7 +2,7 @@
 //   ① 기준표가 없을 때: 재고 화면 "인스펙 항목 없음" · 룸메이드 화면은 예전 그대로(인스펙 창 안 뜸)
 //   ② 기준표(키핑 부서장): 붙여넣기 → 한 줄 = 한 항목 · "청소 전" = 「퇴실 · 청소 시작 때」 미리 고름 · 구역 · 가는 곳이 비면 저장 막힘 → 저장 → [인스펙 켜기]
 //   ③ 프론트는 고칠 수 없음(칸 없음 · 서버 규칙 흉내 0031이 거절)
-//   ⑧-A 남의 방(결정 146): [인스펙 ▶] 숨김 · 화면 밖에서 눌러도 창 안 열림 · [이 방 내가 할게요] 뒤에는 나옴
+//   ⑧-A 남의 방(결정 146 · 2026-12-21): 목록에 없음 · 화면 밖에서 눌러도 창 안 열림 · 부서장 배정 뒤에는 나옴
 //   (2026-12-12 대표 지시 02:40:56 UTC — 청소 시작을 누르면 체크리스트 · 수건을 그 자리에서: ④⑤⑥은 「청소 기록」 작업 화면 기준. 재실 = [▶ 시작] → [청소 완료] 1번, 퇴실 = 결정 204로 [청소 완료] · [인스펙 완료] · [입실 가능] 따로)
 //   ④ (2026-12-19 대표 지시 "재실 정비나 전체정비에는 인스펙이 따로 안들어가도돼 기본 퇴실정비시에만") 재실 청소 = 인스펙 칸 없음 · [청소 완료]에 인스펙 기록 없음.
 //      인스펙 동작(시설 [X] · 취소 · 메모)은 퇴실 방(청소 단계 창)에서: [X] 시설 항목 = 바로 시설 수리 업무 → [취소] = 업무 취소 → 다시 [X] → [✔ 청소 완료] = 완료 + 점검이 한 번에 저장
@@ -289,7 +289,7 @@ const PASTE = ['번호\t점검 내역\t점검(O)', '1\t가짜 현관 신발장 �
   rec('⑧-1 [객실 기록으로] → 청소 줄: "… 인스펙 문제 1건(키핑 1) 보기"', /청소/.test(hist) && /인스펙 문제 1건\(키핑 1\)/.test(hist) && /보기/.test(hist), hist.slice(0, 160));
   await closeDlg(P);
 
-  // ⑧-A 남의 방(대표 결정 146 — 룸메이드는 담당이 정해진 남의 방은 보기만): [인스펙 ▶]도 숨기고, 화면 밖에서 눌러도 창이 안 열린다. [이 방 내가 할게요] 뒤에는 나온다
+  // ⑧-A 남의 방(대표 결정 146 — 룸메이드는 담당이 정해진 남의 방은 보기만): 목록에 없고(2026-12-21), 화면 밖에서 눌러도 창이 안 열린다. 부서장이 배정하면 나온다
   const O3 = info.out.filter(x => x.startsWith('main-') && ![O1, O2].includes(x))[0] || '';
   const ow = await open(b, { role: 'hk', mobile: true, time: D + 'T15:00:00+09:00' });
   const dataP = await P.evaluate(() => { const o = {}; ['roomSvc', 'linenCfg', 'property', 'tasks'].forEach(c => { o['opsFrame:v1:' + c] = localStorage.getItem('opsFrame:v1:' + c) || '{}'; }); return o; });
@@ -306,17 +306,16 @@ const PASTE = ['번호\t점검 내역\t점검(O)', '1\t가짜 현관 신발장 �
   await repaint();
   await tap(ow.page, '#fsView .fsduty [data-duty="start"][data-dutyb="main"]'); await ow.page.waitForTimeout(800); await closeDlg(ow.page);   // 개인 계정은 근무 동(본관)을 골라야 방이 보인다
   await repaint();   // 첫 그리기가 계정 목록을 불러오고, 그다음 그리기부터 남의 방 판정이 된다
-  const allO = ow.page.locator('[data-fsall="1"]'); if (await allO.count()) { await allO.first().click(); await ow.page.waitForTimeout(500); }
   const rowO = () => ow.page.evaluate(id => { const r = document.querySelector(`[data-fsrow="${id}"]`); return r ? { cls: r.className, t: r.innerText.replace(/\s+/g, ' ').trim(), acts: [...r.querySelectorAll('[data-svc]')].map(x => x.dataset.svc), insp: r.querySelectorAll('[data-insp], [data-work]').length } : null; }, O3);   // 2026-12-12: 룸메이드 화면의 [인스펙 ▶] = 청소 기록 창(data-work)
   let ro = await rowO();
-  rec('⑧-A1 남의 방(청소 끝 · 인스펙 대기): [인스펙 ▶] 없음 · [이 방 내가 할게요]만 · "최두리 담당"', !!O3 && ro && ro.insp === 0 && ro.acts.join() === 'takeover' && /최두리 담당/.test(ro.t), ro ? `${ro.acts} · 인스펙 단추 ${ro.insp} | ${ro.t.slice(0, 80)}` : `줄 없음(${O3})`);
+  rec('⑧-A1 남의 방(청소 끝 · 인스펙 대기)은 룸메이드 목록에 없음(2026-12-21 배정받은 방만)', !!O3 && !ro, ro ? `${ro.acts} | ${ro.t.slice(0, 80)}` : `줄 없음(${O3})`);
   await ow.page.evaluate(id => { const x = document.createElement('button'); x.type = 'button'; x.dataset.insp = id; x.id = 'qaInspX'; x.textContent = 'x'; document.getElementById('fsView').appendChild(x); x.click(); }, O3); await ow.page.waitForTimeout(400);
   const blkO = { open: (await dlgOf(ow.page).catch(() => ({ open: false }))).open, toast: await toastT(ow.page) };
-  rec('⑧-A2 화면 밖에서 남의 방 인스펙을 눌러도 창이 안 열림 + 안내("…님 담당입니다. [이 방 내가 할게요]를 먼저…")', !blkO.open && /최두리님 담당입니다/.test(blkO.toast) && /이 방 내가 할게요/.test(blkO.toast), JSON.stringify(blkO));
+  rec('⑧-A2 화면 밖에서 남의 방 인스펙을 눌러도 창이 안 열림 + 안내("…님 담당 방입니다 … 커맨드 센터로 요청")', !blkO.open && /최두리님 담당 방입니다/.test(blkO.toast) && /커맨드 센터/.test(blkO.toast), JSON.stringify(blkO));
   await ow.page.evaluate(() => { const x = document.getElementById('qaInspX'); if (x) x.remove(); });
-  await tap(ow.page, `[data-fsrow="${O3}"] [data-svc="takeover"]`); await ow.page.waitForTimeout(800); await closeDlg(ow.page);
+  await prep(ow.page, [['HK', 'setAsg', O3, '박하나', 'u-c']]); await repaint();   // 부서장이 배정을 바꿈(2026-12-21: [이 방 내가 할게요] 없음)
   ro = await rowO(); const dO = await svcDoc(ow.page, O3);
-  rec('⑧-A3 [이 방 내가 할게요] 1번 → 담당 = 나 → [인스펙 ▶]이 나옴', dO && dO.asg && dO.asg.to === 'u-c' && ro && ro.insp === 1 && !ro.acts.includes('takeover'), ro ? `asg=${dO && dO.asg && dO.asg.to} · 인스펙 단추 ${ro.insp} · ${ro.acts}` : '줄 없음');
+  rec('⑧-A3 부서장이 나에게 배정 → 내 목록에 들어오고 [인스펙 ▶]이 나옴', dO && dO.asg && dO.asg.to === 'u-c' && ro && ro.insp === 1 && !ro.acts.includes('takeover'), ro ? `asg=${dO && dO.asg && dO.asg.to} · 인스펙 단추 ${ro.insp} · ${ro.acts}` : '줄 없음');
   await tap(ow.page, `[data-fsrow="${O3}"] [data-insp], [data-fsrow="${O3}"] [data-work]`); await ow.page.waitForTimeout(500);
   const opO = await dlgOf(ow.page).catch(() => ({ open: false }));
   rec('⑧-A4 내 방이 된 뒤 [인스펙 ▶] → 청소 기록 창의 인스펙 단계가 열림', opO.open && /청소 기록|인스펙/.test(opO.h) && /인스펙 (완료|대기)/.test(opO.end) && opO.rows.length > 0, `${opO.h} · 항목 ${opO.rows ? opO.rows.length : 0}`);

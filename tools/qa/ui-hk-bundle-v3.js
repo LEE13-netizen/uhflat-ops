@@ -58,23 +58,16 @@ const show = a => a.cand + '곳 중 ' + a.bad + ' · ' + group(a.items).slice(0,
       if (SHOT && iw) { const c = P.locator('#inspWait'); await c.scrollIntoViewIfNeeded(); await c.screenshot({ path: `${SHOT}/${key}-inspwait-${sf}.png` }); }
       if (SHOT && mobile && key === 'head') { const c = P.locator('.minebar').first(); if (await c.count()) { await c.scrollIntoViewIfNeeded(); await c.screenshot({ path: `${SHOT}/${key}-minebar-${sf}.png` }); } }
     }
-    // ③ 룸메이드: [전체 방 보기] → 담당 없는 방 [이 방 내가 할게요]
+    // ③ 룸메이드(2026-12-21: 배정받은 방만)
     await P.evaluate(() => localStorage.setItem('opsFrameUi:fieldSimpleTest', '1')); await P.reload(); await P.waitForTimeout(900);
     { const k = P.locator('#lock button:visible', { hasText: '키핑' }).first(); if (await k.count()) { await k.click(); await P.waitForTimeout(500); } }
     await login(P, { uid: 'u-m', name: '가메이드', title: '룸메이드', homeB: 'main' }); await noDlg(P);
     { const ds = P.locator('#fsView .fsduty [data-duty="start"]'); if (await ds.count()) { await ds.first().click(); await P.waitForTimeout(800); await noDlg(P); } }
-    { const al = P.locator('#fsView [data-fsall="2"]'); if (await al.count()) { await al.first().click(); await P.waitForTimeout(500); } }
-    const tk = P.locator(`[data-fsrow="${ids[2]}"]`);
-    rec(`${tag} 룸메이드: 담당 없는 방 줄에 [이 방 내가 할게요]`, await P.locator(`[data-fsrow="${ids[2]}"] [data-svc="takeover"]`).count() === 1);
-    if (await tk.count()) {
-      await tk.scrollIntoViewIfNeeded();
-      const a = await audit(P, `[data-fsrow="${ids[2]}"]`);
-      rec(`${tag} [이 방 내가 할게요] 줄 v3 걸림 0`, a.cand > 0 && a.bad === 0, show(a));
-      if (SHOT) await tk.screenshot({ path: `${SHOT}/take-${sf}.png` });
-    }
-    const g3 = await geo(P); rec(`${tag} 룸메이드 전체 보기 옆 넘침 0 · 휴대폰 누르는 칸 44`, g3.ov <= 0 && !g3.small.length, JSON.stringify(g3));
+    // 2026-12-21 대표 지시: [이 방 내가 할게요] · [전체 방 보기] 없앰 — 룸메이드는 배정받은 방만
+    rec(`${tag} 룸메이드: 담당 없는 방 줄 · [이 방 내가 할게요] · [전체 방 보기] 없음`, !(await P.locator(`[data-fsrow="${ids[2]}"], [data-svc="takeover"], #fsView [data-fsall]`).count()));
+    { const a = await audit(P, '#fsView'); rec(`${tag} 룸메이드 화면 v3 걸림 0`, a.cand > 0 && a.bad === 0, show(a)); }
+    const g3 = await geo(P); rec(`${tag} 룸메이드 화면 옆 넘침 0 · 휴대폰 누르는 칸 44`, g3.ov <= 0 && !g3.small.length, JSON.stringify(g3));
     // ④ 분실물 등록: ⚠ 문제 알리기 → 분실물 발견
-    { const bk = P.locator('#fsView [data-fsall="0"]'); if (await bk.count()) { await bk.first().click(); await P.waitForTimeout(400); } }
     await P.locator('#fsView [data-fsopen="rep"]').first().click(); await P.waitForTimeout(500);
     const lostBtn = P.locator('#fsView [data-fsrep="lost"], #dlg [data-fsrep="lost"], [data-fsrk="lost"]').first();
     let lostOk = false;

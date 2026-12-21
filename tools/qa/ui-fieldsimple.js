@@ -60,18 +60,8 @@ const prep = (page, steps) => page.evaluate(async ([D, steps]) => {
     const pk = await page.evaluate(() => ({ b: [...document.querySelectorAll('#fsView .fsduty [data-duty="start"][data-dutyb]')].map(e => e.dataset.dutyb).join(','), h: Math.round(Math.min(...[...document.querySelectorAll('#fsView .fsduty button')].map(e => e.getBoundingClientRect().height))) }));
     rec('근무 동을 고르기 전: 방 줄 0 · "근무 동을 골라 주세요" · [본관 근무 시작] [신관 근무 시작](44px 이상) · [전체 방 보기] 없음', v.rows.length === 0 && /근무 동을 골라 주세요/.test(v.txt) && !/배정 대기/.test(v.txt) && pk.b === 'main,annex' && pk.h >= 44 && !(await page.locator('#fsView [data-fsall]').count()), `${v.txt.slice(0, 70)} · 단추 ${pk.b} ${pk.h}px`);
     await page.locator('#fsView .fsduty [data-duty="start"][data-dutyb="main"]').click(); await page.waitForTimeout(800); await noDlg(page); v = await view(page);
-    // 2026-12-07 배정이 없는 날(대표 답 12-06 · Ops 전달): "배정 대기" + [전체 방 보기] — 누르면 근무 동(본관)의 오늘 방 전체, [닫기]로 돌아감, 배정이 오면 저절로 내 방만
-    const wall = page.locator('#fsView .fswait [data-fsall="1"]');
-    const wb = await wall.count() ? await wall.evaluate(e => { const r = e.getBoundingClientRect(); return { h: Math.round(r.height), t: e.textContent.trim(), one: getComputedStyle(e).whiteSpace === 'nowrap' }; }) : {};
-    rec('담당이 하나도 없으면 "배정 대기" + [전체 방 보기] 단추(방 줄 0 · 56px · 한 줄)', v.rows.length === 0 && /배정 대기/.test(v.txt) && /부서장 배정 전입니다/.test(v.txt) && wb.t === '전체 방 보기' && wb.h >= 56 && wb.one && !(await page.locator('#fsView [data-hkmine]').count()), v.txt.slice(0, 80) + ' · ' + JSON.stringify(wb));
-    await wall.click(); await page.waitForTimeout(400); v = await view(page);
-    const allIds = v.rows.map(r => r.id), bar = await page.evaluate(() => { const b = document.querySelector('#fsView .fsallbar'); return b ? { t: b.textContent.replace(/\s+/g, ' ').trim(), h: Math.round(b.querySelector('button').getBoundingClientRect().height), tags: document.querySelectorAll('#fsView .fsrow .fsbd').length, news: !!document.querySelector('#fsView .fsnews'), over: document.documentElement.scrollWidth - innerWidth } : null; });
-    rec('[전체 방 보기] 1번 → 근무 동(본관)의 오늘 방 전체(신관 방 0) + 안내 줄 "배정 대기 · 본관 전체 방입니다" + [닫기] 44px', allIds.length >= mo.length && allIds.every(x => x.startsWith('main-')) && bar && /배정 대기 · 본관 전체 방입니다/.test(bar.t) && bar.h >= 44 && bar.tags === 0 && !bar.news && bar.over <= 0, `${allIds.length}줄 · ${bar ? bar.t : '안내 줄 없음'}`);
-    await page.reload(); await page.waitForTimeout(700); await login(page, { uid: 'u-c', name: '박하나', title: '룸메이드' }); await noDlg(page); v = await view(page);
-    rec('새로고침해도 전체 보기 유지(이번 접속 · 오늘)', v.rows.length === allIds.length && !!(await page.locator('#fsView .fsallbar').count()), `${v.rows.length}줄`);
-    await page.click('#fsView .fsallbar [data-fsall="0"]'); await page.waitForTimeout(300); v = await view(page);
-    rec('[닫기] → 다시 "배정 대기"(방 줄 0)', v.rows.length === 0 && /배정 대기/.test(v.txt) && !!(await wall.count()), v.txt.slice(0, 50));
-    await wall.click(); await page.waitForTimeout(300);   // 켜 둔 채 배정을 받는다 → 아래 "내 담당 방만"이 그대로 통과해야 한다
+    // 2026-12-21 대표 지시: 개인 계정 룸메이드는 배정받은 방만 — 배정이 없으면 "배정 대기" 한 줄, [전체 방 보기] 없음(12-07 · 12-17 결정을 바꿈)
+    rec('담당이 하나도 없으면 "배정 대기 — 부서장 · 하우스맨이 배정하면 여기에 뜹니다"(방 줄 0 · [전체 방 보기] 없음)', v.rows.length === 0 && /배정 대기/.test(v.txt) && /부서장 · 하우스맨이 배정하면 여기에 뜹니다/.test(v.txt) && !(await page.locator('#fsView [data-fsall]').count()), v.txt.slice(0, 80));
     rec('날짜 · 동 바꾸는 단추가 없음(오늘 일만)', !(await page.locator('#fsView [data-rdate], #fsView [data-svcb]').count()), '');
     // ---- 방 준비: A 퇴실 완료(당일 입실) · B 우선 14:00 + 퇴실 완료 · C 레이트 10:30 · E 퇴실 전 · F 판매 중지 · G 퇴실 전 · AN 신관(다른 동) 배정 · S1 재실 11~13(정비+수건, 메모) · S2 재실 09~10(수건만) · S3 요청 없음
     await prep(page, [['FO', 'checkout', A], ['FO', 'prio', B, '14:00'], ['FO', 'checkout', B], ['FO', 'late', C, '10:30'],
@@ -86,8 +76,7 @@ const prep = (page, steps) => page.evaluate(async ([D, steps]) => {
     rec('배정 전에 열어 둔 화면: 배정이 나오면 "새로 배정됨 9실" 카드(근무 동의 내 방만 셈) + 보이는 줄마다 표시 → OK 1번이면 모두 사라짐', /새로 배정됨 9실/.test(ac0.t) && ac0.n === ac0.rows && ac0.rows === 8 && !ac1.c && ac1.n === 0, `"${ac0.t}" · 표시 ${ac0.n}/${ac0.rows}줄 → OK 뒤 카드 ${ac1.c} · 표시 ${ac1.n}`);
     v = await view(page);
     const ids = v.rows.map(r => r.id), row = id => v.rows.find(r => r.id === id) || { cls: '', t: '', go: '', act: '' };
-    // 2026-12-17: 내 방 아래 [전체 방 보기](data-fsall="2", 담당 없는 방 맡기 — 결정 181 · 200)는 남는다. 배정 전 전체 보기(안내 줄 · data-fsall="1")만 사라짐
-    rec('전체 보기를 켠 채 배정을 받으면 저절로 내 방만(안내 줄 · 배정 전 전체 단추 없음)', !(await page.locator('#fsView .fsallbar, #fsView [data-fsall="1"], #fsView [data-fsall="0"]').count()) && ids.length === 8, `${ids.length}줄`);
+    rec('배정을 받으면 내 방만(전체 보기 단추 · 안내 줄 없음)', !(await page.locator('#fsView .fsallbar, #fsView [data-fsall]').count()) && ids.length === 8, `${ids.length}줄`);
     rec('내 담당 방만 보임(다른 사람 방 없음) · 근무 동(본관)만 — 신관에 배정된 방은 줄에 없고 "다른 동에 내 담당 방이 있습니다 1" 알림', ids.includes(A) && ids.includes(G) && !ids.includes(OTHER) && !ids.includes(AN) && ids.every(x => x.startsWith('main-')) && ids.length === 8 && /다른 동에 내 담당 방이 있습니다 1/.test(v.txt), `${ids.length}줄 ${ids.map(no).join(',')}`);
     rec('순서: 우선(14:00) → 당일 입실 퇴실 → 재실 시간순(09시 → 11시) → 기다림', ids.indexOf(B) === 0 && ids.indexOf(A) === 1 && ids.indexOf(S2) < ids.indexOf(S1) && ids.indexOf(S1) < ids.indexOf(E) && ids.indexOf(S1) < ids.indexOf(C), ids.map(no).join(' → '));
     rec('줄 = 큰 호수 + 청소 종류 꼬리표 + 시각 하나 + 큰 단추 1개', /퇴실 청소/.test(row(B).t) && /14:00 입실 우선/.test(row(B).t) && /시작/.test(row(B).go) && /재실청소/.test(row(S1).t) && /11:00~13:00/.test(row(S1).t) && /청소 완료/.test(row(S1).go), `${row(B).t} / ${row(S1).t}`);

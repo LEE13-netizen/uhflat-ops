@@ -171,6 +171,12 @@
       s = "룸체인지 " + (rn || "") + " → " + (roomName(a.target) || "?") + " · 사유: " + (w ? w.t : a.kind || "?") + (a.dept === "HK" ? " · 키핑에 알림" : a.dept === "FM" ? " · 시설에 알림" : " · 알림 없음");
       skip = ["kind", "room", "target", "dept"];
     }
+    else if (r.op === "note" && c === "warn_skip") {   // 2026-12-21 결정 420 · 424: 경고 창에서 [그래도 ○○]를 누름(경고 종류 · 동작만, 값 없음)
+      const K = { notready: "정비 전", cleaning: "청소 중", inspwait: "인스펙 대기", vipwait: "VIP 인스펙 전", ooo: "판매 중지", fmurgent: "긴급 시설 업무", fmopen: "시설 업무 남음", guestin: "손님 있음", ext: "연장 표시", noco: "퇴실 처리 전", started: "이미 청소 시작", insbad: "인스펙 문제 남음", taskgo: "이미 진행 중" };
+      const A = { ci: "입실", co: "퇴실", unco: "퇴실 취소", ext: "연장", start: "청소 시작", rcto: "룸체인지(새 방)", oooset: "판매 중지", oooff: "판매 중지 해제" };
+      s = R + String(a.kind || "").split(",").map(k => K[k] || k).join(" · ") + "인데 " + (A[a.target] || a.target || "진행") + " — 경고 무시";
+      skip = ["kind", "room", "target"];
+    }
     else if (r.op === "note") s = lab;
     else if (c === "roomSvc") s = R + lab;
     else if (c === "tasks") {

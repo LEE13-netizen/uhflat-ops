@@ -25,7 +25,7 @@
   // 시험 환경은 화면 맨 위에 늘 경고 띠를 보인다(운영과 헷갈리지 않게)
   if (CFG.env !== "prod") {
     const strip = document.createElement("div");
-    strip.className = "envstrip"; strip.textContent = "시험 환경 — 실제 운영 데이터가 아닙니다. 운영 주소: lee13-netizen.github.io/uhflat-ops";
+    strip.className = "envstrip"; strip.textContent = CFG.preview ? "미리 보기 · 시험 DB — 직원 업무용 아님. 다음 정기 배포에 나갈 화면입니다" : "시험 환경 — 실제 운영 데이터가 아닙니다. 운영 주소: lee13-netizen.github.io/uhflat-ops";   // 결정 422 ④
     document.body.prepend(strip); document.body.classList.add("has-envstrip");
   }
   const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

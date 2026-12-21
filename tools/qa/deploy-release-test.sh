@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# 배포 안전장치 시험(2026-12-21 대표 결정 422 = 가, docs/배포-안전장치-422.md) — 가짜 git 저장소만 씀(네트워크 · GitHub · DB 없음)
+#   처음 꼬리표 · 정기(run-all 통과한 최근 커밋, 바뀐 것 없으면 건너뜀, 도는 중 · 실패 커밋 건너뜀) · 긴급 · 되돌리기(두 번) · 되돌림 상태 정기 멈춤
+#   · 정기 다시 켜기 · 바뀐 것(PR 목록) · 사이트 묶기(/ = 꼬리표 판, 다시 묶어도 같은 파일 · /next/ = 최신 · noindex · 시험 DB 고정)
+#   · deploy.yml 모양(두 작업 · 정기 시각 두 줄 · pages 묶음 · 꼬리표만 추가)
+set -u
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"; R="$ROOT/tools/deploy/release.py"
+T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+F=0; ok(){ if eval "$1"; then echo "[PASS] $2"; else echo "[FAIL] $2"; F=1; fi; }
+G="$T/repo"; mkdir -p "$G/js"; cd "$G" || exit 1
+git init -q -b main . && git config user.email t@t && git config user.name t && git config tag.gpgSign false && git config commit.gpgSign false
+printf '<!doctype html><html><head><title>t</title></head><body><script>window.OPS_V="dev";window.OPS_REL="dev";</script><script src="js/a.js?v=dev"></script></body></html>\n' > index.html
+printf 'var a=1;\n' > js/a.js; printf '{"name":"UHC OPS","short_name":"OPS"}\n' > manifest.webmanifest
+mkdir -p tools docs && echo x > tools/big.txt && echo x > docs/d.md
+git add -A && git commit -qm init
+git init -q --bare "$T/remote.git" && git remote add origin "$T/remote.git"   # 꼬리표 올리기(push)도 실제로 해 본다
+pr(){ { git checkout -qb "b$1" && echo "$1" > "js/p$1.js" && git add -A && git commit -qm "c$1" && git checkout -q main && git merge -q --no-ff "b$1" -m "Merge pull request #$1 from x/b$1" -m "$2"; } >/dev/null 2>&1; git rev-parse HEAD; }
+RA="$T/runall.json"; echo '{}' > "$RA"; export DEPLOY_RUNALL_JSON="$RA" DEPLOY_WAIT_SEC=0
+st(){ python3 - "$RA" "$1" "$2" <<'PY'
+import json,sys; p,s,v=sys.argv[1:]; j=json.load(open(p)); j[s]=v; json.dump(j,open(p,"w"))
+PY
+}
+plan(){ DEPLOY_NOW="$1" python3 "$R" plan --repo "$G" --wait-min 0 --mode "$2" ${3:+--ref "$3"} --reason "시험" 2>/dev/null; }
+jq_(){ python3 -c 'import json,sys;j=json.load(sys.stdin);v=eval(sys.argv[1]);print("" if v is None else v)' "$1"; }
+tagit(){ printf '%s' "$1" > "$T/p.json"; ( cd "$G" && bash "$ROOT/tools/deploy/tag-push.sh" "$T/p.json" "$2" >/dev/null 2>&1 ) || echo "[FAIL] 꼬리표 올리기 실패"; }
+live(){ python3 "$R" live --repo "$G"; }
+kind(){ git -C "$G" for-each-ref "refs/tags/$1" --format='%(contents)' | jq_ 'j["kind"]'; }
+
+S1=$(pr 1 "첫 화면"); S2=$(pr 2 "둘째"); st "$S1" success; st "$S2" success
+P=$(plan 2026-12-22T10:00:00+09:00 push); ok '[ "$(echo "$P" | jq_ "j[\"new_tag\"]")" = rel/20261222-1000 ] && [ "$(echo "$P" | jq_ "j[\"msg\"][\"kind\"]")" = init ]' "꼬리표 없음 → 합치기 실행이 main 최신에 처음 꼬리표"
+tagit "$P" "해당 없음"; ok '[ "$(live)" = rel/20261222-1000 ] && [ "$(git rev-list -n1 rel/20261222-1000)" = "$S2" ]' "처음 꼬리표 = main 최신 커밋"
+P=$(plan 2026-12-22T10:05:00+09:00 push); ok '[ -z "$(echo "$P" | jq_ "j[\"new_tag\"]")" ] && [ "$(echo "$P" | jq_ "j[\"target\"]")" = "$S2" ]' "꼬리표가 있으면 합치기는 운영 판 그대로(새 꼬리표 없음)"
+P=$(plan 2026-12-22T14:00:00+09:00 schedule); ok '[ "$(echo "$P" | jq_ "j[\"action\"]")" = skip ]' "정기: 바뀐 것 없음 → 건너뜀"
+S3=$(pr 3 "셋째 고침"); st "$S3" success; S4=$(pr 4 "넷째 깨짐"); st "$S4" failure; S5=$(pr 5 "다섯째"); st "$S5" pending
+P=$(plan 2026-12-22T14:00:00+09:00 schedule); ok '[ "$(echo "$P" | jq_ "j[\"target\"]")" = "$S3" ] && [ "$(echo "$P" | jq_ "j[\"kind\"]")" = scheduled ]' "정기: 최신 도는 중 · 그 앞 실패 → run-all 통과한 #3 커밋"
+ok '[ "$(echo "$P" | jq_ "\",\".join(str(x[\"n\"]) for x in j[\"msg\"][\"prs\"])")" = 3 ] && [ "$(echo "$P" | jq_ "j[\"msg\"][\"prs\"][0][\"t\"]")" = "셋째 고침" ]' "바뀐 것 = #3 제목(합치기 커밋 2번째 줄)"
+ok '[ "$(echo "$P" | jq_ "j[\"msg\"][\"rel\"]")" = 0.03 ] && [ "$(echo "$P" | jq_ "j[\"msg\"][\"v\"]")" = "20261222-1400-${S3:0:7}" ]' "화면 번호 = 그 커밋까지 합친 횟수(rel.sh) · 배포 버전 = 꼬리표 시각 + 커밋"
+tagit "$P" "없음(시험 계정 비밀 미설정)"; ok '[ "$(live)" = rel/20261222-1400 ] && [ "$(git -C "$G" for-each-ref refs/tags/rel/20261222-1400 --format="%(contents)" | jq_ "j[\"flow\"]")" = "없음(시험 계정 비밀 미설정)" ]' "꼬리표 설명에 흐름 시험 결과"
+st "$S5" success
+P=$(plan 2026-12-22T15:10:00+09:00 urgent); ok '[ "$(echo "$P" | jq_ "j[\"kind\"]")" = urgent ] && [ "$(echo "$P" | jq_ "j[\"target\"]")" = "$S5" ] && [ "$(echo "$P" | jq_ "\",\".join(str(x[\"n\"]) for x in j[\"msg\"][\"prs\"])")" = 5,4 ]' "긴급: main 최신(#5) · 바뀐 것 #5 · #4"
+tagit "$P" "없음"; LIVE5=$(live)
+P=$(plan 2026-12-22T15:20:00+09:00 rollback); ok '[ "$(echo "$P" | jq_ "j[\"target\"]")" = "$S3" ] && [ "$(echo "$P" | jq_ "j[\"msg\"][\"rollbackFrom\"]")" = "$LIVE5" ]' "되돌리기(판 비움) → 바로 앞 판(#3)"
+tagit "$P" "해당 없음"; ok '[ "$(kind "$(live)")" = rollback ] && [ "$(git rev-list -n1 "$(live)")" = "$S3" ]' "되돌림도 새 꼬리표(앞 꼬리표는 그대로)"
+ok '[ "$(git -C "$G" tag -l "rel/*" | wc -l)" = 4 ] && [ "$(git -C "$T/remote.git" tag -l "rel/*" | wc -l)" = 4 ]' "꼬리표는 추가만(지운 것 없음) · 원격에도 올라감"
+P=$(plan 2026-12-22T23:30:00+09:00 schedule); ok '[ "$(echo "$P" | jq_ "j[\"action\"]")" = skip ] && echo "$P" | grep -q "되돌림 상태"' "되돌림 상태 → 정기 배포 멈춤"
+P=$(plan 2026-12-22T23:40:00+09:00 rollback); ok '[ "$(echo "$P" | jq_ "j[\"target\"]")" = "$S2" ]' "한 번 더 되돌리기 → 되돌리기 전 나쁜 판(#5)이 아니라 더 앞 판(처음)"
+P=$(plan 2026-12-22T23:41:00+09:00 rollback rel/20261222-1000); ok '[ "$(echo "$P" | jq_ "j[\"target\"]")" = "$S2" ]' "되돌리기 판 이름 지정"
+( plan 2026-12-22T23:42:00+09:00 rollback rel/없는판 >/dev/null ); ok '[ $? -ne 0 ]' "없는 판 이름 → 실패"
+P=$(plan 2026-12-22T23:50:00+09:00 resume); ok '[ "$(echo "$P" | jq_ "j[\"kind\"]")" = resume ] && [ "$(echo "$P" | jq_ "j[\"target\"]")" = "$S3" ]' "정기 다시 켜기 = 같은 커밋에 꼬리표(화면은 그대로)"
+tagit "$P" "해당 없음"
+P=$(plan 2026-12-23T14:00:00+09:00 schedule); ok '[ "$(echo "$P" | jq_ "j[\"target\"]")" = "$S5" ]' "다시 켠 뒤 정기 → main 최신(run-all 통과)"
+P=$(plan 2026-12-23T14:00:00+09:00 resume); ok '[ "$(echo "$P" | jq_ "j[\"action\"]")" = skip ]' "되돌림 상태가 아니면 다시 켜기는 건너뜀"
+
+# 사이트 묶기
+LT=$(live); git -C "$G" for-each-ref "refs/tags/$LT" --format='%(contents)' > "$T/live.json"
+python3 "$R" preview --repo "$G" --head "$S5" --v "20261223-1300-${S5:0:7}" --rel 0.05 --out "$T/next.json"
+ok '[ "$(jq_ "\",\".join(str(x[\"n\"]) for x in j[\"prs\"])" < "$T/next.json")" = 5,4 ]' "미리 보기 release.json = 다음 배포에 들어갈 PR(#5 · #4)"
+bash "$ROOT/tools/deploy/build-site.sh" "$G" "$S3" "$T/live.json" "$S5" "$T/next.json" "$T/s1" > "$T/b1.log" 2>&1; B1=$?
+ok '[ $B1 = 0 ]' "사이트 묶기 성공$( [ $B1 = 0 ] || tail -3 "$T/b1.log" | tr '\n' ' ')"
+V3="$(jq_ 'j["v"]' < "$T/live.json")"
+ok 'grep -q "OPS_V=\"$V3\"" "$T/s1/index.html" && [ ! -e "$T/s1/js/p4.js" ] && [ -e "$T/s1/js/p3.js" ]' "/ = 꼬리표 판(#3까지, #4 없음) · 꼬리표의 배포 버전"
+ok '[ -e "$T/s1/next/js/p5.js" ] && grep -q "OPS_REL=\"0.05\"" "$T/s1/next/index.html" && grep -q "noindex" "$T/s1/next/index.html" && [ ! -e "$T/s1/next/tools" ] && [ ! -e "$T/s1/next/docs" ] && [ ! -e "$T/s1/.git" ]' "/next/ = main 최신 · noindex · tools · docs 뺌"
+ok 'grep -q "미리 보기" "$T/s1/next/manifest.webmanifest" && grep -q "\"preview\": true" "$T/s1/next/release.json" && grep -q "\"kind\": \"resume\"" "$T/s1/release.json"' "미리 보기 설치 이름 · release.json 두 곳"
+python3 "$R" preview --repo "$G" --head "$S5" --v "20261223-1305-${S5:0:7}" --rel 0.05 --out "$T/next2.json"
+bash "$ROOT/tools/deploy/build-site.sh" "$G" "$S3" "$T/live.json" "$S5" "$T/next2.json" "$T/s2" >/dev/null 2>&1
+ok 'diff -rq --exclude=next "$T/s1" "$T/s2" >/dev/null' "같은 꼬리표로 다시 묶으면 / 파일이 한 글자도 같음(휴대폰 캐시 그대로)"
+ok '[ -z "$(git -C "$G" worktree list | sed 1d)" ]' "묶기 뒤 임시 작업 폴더 정리"
+python3 "$R" summary --live "$T/live.json" --next "$T/next.json" > "$T/sum.md"; ok 'grep -q "운영 판" "$T/sum.md" && grep -q "#5 다섯째" "$T/sum.md"' "배포 요약"
+
+# 미리 보기 = 시험 DB 고정(web/config.js)
+cfg(){ node -e '
+const vm=require("vm"),fs=require("fs");const [path,search,host]=process.argv.slice(1);
+const c={location:{pathname:path,search,hostname:host},URLSearchParams,window:{}};vm.createContext(c);
+vm.runInContext(fs.readFileSync(process.argv[4],"utf8"),c);console.log(c.window.OPS_CONFIG.env+(c.window.OPS_CONFIG.preview?"+p":""));' "$1" "$2" lee13-netizen.github.io "$ROOT/web/config.js"; }
+ok '[ "$(cfg /uhflat-ops/next/ "")" = "staging+p" ] && [ "$(cfg /uhflat-ops/next/index.html "?env=prod")" = "staging+p" ]' "/next/ = 시험 DB 고정(?env=prod도 안 들음)"
+ok '[ "$(cfg /uhflat-ops/ "")" = prod ] && [ "$(cfg /uhflat-ops/index.html "?env=staging")" = staging ] && [ "$(cfg /uhflat-ops/nextday/ "")" = prod ]' "운영 주소는 그대로(운영 · ?env=staging)"
+
+# deploy.yml 모양
+DY="$ROOT/.github/workflows/deploy.yml"
+ok 'grep -q "cron: '"'"'0 5 \* \* \*'"'"'" "$DY" && grep -q "cron: '"'"'30 14 \* \* \*'"'"'" "$DY"' "정기 시각 두 줄(14:00 · 23:30 KST)"
+ok 'python3 - "$DY" <<PY
+import re,sys
+s=open(sys.argv[1],encoding="utf-8").read()
+jobs=s[s.index("\\njobs:"):]
+names=re.findall(r"^  ([a-z-]+):\\s*$", jobs, re.M)
+assert names==["release","deploy"], names
+dep=jobs[jobs.index("\\n  deploy:"):]
+assert re.search(r"needs: release", dep) and re.search(r"group: pages\\s*$", dep, re.M)
+rel=jobs[:jobs.index("\\n  deploy:")]
+assert re.search(r"group: release\\s*$", rel, re.M) and "group: pages" not in rel
+assert "push --force" not in s and "push -f" not in s and "tag -d" not in s and ":refs/tags" not in s
+PY' "deploy.yml: release · deploy 두 작업 · pages 묶음 · 꼬리표 지우기 · 강제 올리기 없음"
+[ $F = 0 ] && echo "ALL PASS" || echo "SOME FAIL"
+exit $F

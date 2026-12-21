@@ -225,6 +225,8 @@ if mine base; then
 T_B2=$SECONDS
 say "6. 배포 버전(휴대폰 캐시)"
 bash "$QA/ops-v-check.sh" || FAIL=1
+say "6-1. 배포 안전장치(결정 422 — 운영 판 꼬리표 · 정기 · 긴급 · 되돌리기 · /next/ 미리 보기, 가짜 git 저장소)"
+bash "$QA/deploy-release-test.sh" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
 say "7. 야간 검수 저장 연결(나이트 오딧 2차, DB 규칙 0030 — 서버 모음 · 판 확인 · 로그인 없음 막기)"
 node "$QA/na-store-test.js" "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
 say "8. 정산 엔진 분리(청소 · DB 변환 · 예약표·플랫폼·월 매출 — na/ 원본과 글자 · 결과가 같은지. 월 매출 실제 대조는 화면 시험 ui-settle-month)"

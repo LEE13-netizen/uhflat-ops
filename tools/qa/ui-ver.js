@@ -83,6 +83,20 @@ async function openSt(b, { role, mobile, rel, v, lang }) {
     const c = await chip(page), t = await tap(page, '#verBtn'), svt = await page.evaluate(() => document.getElementById('sideVer').textContent);
     rec('⑤ 영어 화면: "v2.07" 그대로 · 누르면 영어 한 줄(한글 없음) · 메뉴 맨 아래 "Version v2.07"', !!c && c.t === 'v' + REL && /^v2\.07 · deployed 2026-12-09 10:12 KST · abcdef1$/.test(t) && !/[가-힣]/.test(t) && svt === 'Version v' + REL, t + ' · ' + svt);
     errs.push(...log.filter(x => /pageerror/.test(x))); await ctx.close(); }
+  // ⑥ (2026-12-21 결정 422 ③) 배포 판마다 바뀐 것: release.json(배포 때 찍힘)을 읽어 버전 한 줄 아래 최대 3줄 + "외 n건"
+  const PRS = [1, 2, 3, 4, 5].map(n => ({ n: 700 + n, t: '가짜 PR 제목 ' + n }));
+  for (const [label, j, want, lang] of [
+    ['정기 배포', { kind: 'scheduled', prs: PRS }, t => /^v2\.07 · 2026-12-09 10:12 배포 · abcdef1\n바뀐 것:\n· #701 가짜 PR 제목 1\n· #702 가짜 PR 제목 2\n· #703 가짜 PR 제목 3\n외 2건$/.test(t)],
+    ['미리 보기', { preview: true, prs: PRS.slice(0, 2) }, t => /\n다음 배포에 들어갈 것:\n· #701 가짜 PR 제목 1\n· #702 가짜 PR 제목 2$/.test(t)],
+    ['되돌림', { kind: 'rollback', prs: [] }, t => /\n앞 판으로 되돌린 판$/.test(t)],
+    ['영어', { kind: 'scheduled', prs: PRS }, t => /\nChanged:\n· #701 [\s\S]*\n\+2 more$/.test(t) && !/바뀐 것|외/.test(t), 'en'],
+    ['release.json 없음(옛 배포)', null, t => t === 'v2.07 · 2026-12-09 10:12 배포 · abcdef1']]) {
+    const { ctx, page, log } = await openSt(b, { role: 'fo', rel: REL, v: DEP, lang });
+    await page.route(/\/release\.json/, r => j ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(j) }) : r.fulfill({ status: 404, body: '' }));
+    await page.locator('#verBtn').first().click(); await page.waitForTimeout(700);
+    const t = await page.evaluate(() => { const e = document.getElementById('opsToast'); return e ? e.innerText : ''; }), cls = await page.evaluate(() => (document.getElementById('opsToast') || {}).className || '');
+    rec(`⑥ ${label}: 「버전」을 누르면 바뀐 것(최대 3줄)`, want(t) && (j && j.prs && j.prs.length || (j && j.kind === 'rollback') ? /verlog/.test(cls) : true), JSON.stringify(t) + ' · ' + cls);
+    errs.push(...log.filter(x => /pageerror/.test(x))); await ctx.close(); }
   rec('화면 오류 없음', !errs.length, errs.length ? errs.slice(0, 3).join(' / ') : '없음');
   const pass = R.filter(Boolean).length;
   console.log(`\n== 화면 위쪽 버전 번호: ${pass}/${R.length} 통과 ==`);

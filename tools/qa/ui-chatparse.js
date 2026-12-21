@@ -139,6 +139,19 @@ rec('⑤ 이미 한 불출 ' + DN.length + '문장(331)', !db.length, db.join(' 
   rec('⑥ 한 글 여러 건 ' + M.length + '문장(350) · 한 건은 parse와 같음 · 10건 넘으면 over', !mb.length && JSON.stringify(one) === JSON.stringify(oneP) && many.list.length === 10 && many.over === 2,
     mb.join(' | ') || '모두 맞음');
 }
+// ⑦ 재고(결정 389 · 390~397, DB 규칙 0092): 한글 수 · 묻는 글 · 답장 짝짓기 · 호수 있는 불출 그대로 · 단위가 시각 · 호수 · 원이면 재고 아님
+{
+  const RM = ['main-1203', 'main-1713', 'annex-1405'], ASK = { kind: 'stock', ask: true, lines: [{ id: 'large' }, { id: 'small' }] };
+  const S7 = (t, x) => { const g = P.parse(t, Object.assign({ rooms: RM, bld: 'main' }, x || {})); return g.kind === 'stock' ? (g.ask ? 'ask:' : '') + g.b + ':' + g.lines.map(l => l.id + (l.qty != null ? '=' + l.qty : '')).join(',') + (g.need ? '!' + g.need : '') : g.kind; };
+  const T = [['수건 전체 재고 확인 부탁드립니다', {}, 'ask:main:large,small'], ['천 장 7백 장', { replyTo: ASK }, 'main:large=1000,small=700'], ['천장 7백장', { replyTo: ASK }, 'main:large=1000,small=700'],
+    ['1,000 700', { replyTo: ASK }, 'main:large=1000,small=700'], ['천 장', { replyTo: ASK }, 'main:large=1000!check'],
+    ['바스 1000 페이스 700 재고', {}, 'main:large=1000,small=700'], ['신관 바스 재고 1,200장', {}, 'annex:large=1200'], ['생수 3박스 남았어요', {}, 'main:water=3'],
+    ['퀸 토퍼 커버 재고 1천2백', {}, 'main:tq=1200'], ['이불 커버 재고 천오백', {}, 'main:dc=1500'], ['이불 재고 몇 개?', {}, 'ask:main:blanket'],
+    ['샴푸 리필 재고 18통', { stockItems: [{ id: 'xa', name: '샴푸 리필' }] }, 'main:xa=18'], ['바스 재고 1000', { bld: '' }, ':large=1000!bld'],
+    ['1203 생수 2병', {}, 'deliv'], ['1713 수건 3장 부탁', {}, 'deliv'], ['오늘 매출 1000', {}, 'none'], ['바스 재고 1000원', {}, 'none'], ['1203호 재실 11~15', {}, 'clean']];
+  const bad = T.filter(([t, x, w]) => S7(t, x) !== w).map(([t, x, w]) => JSON.stringify(t) + ' → ' + S7(t, x) + ' (기대 ' + w + ')');
+  rec('⑦ 재고 ' + T.length + '문장(389) · 한글 수 ' + [P.stockNum('천'), P.stockNum('7백'), P.stockNum('1천2백'), P.stockNum('천오백'), P.stockNum('1만')].join('/'), !bad.length && P.stockNum('1천2백') === 1200 && P.stockNum('1만') === 10000, bad.join(' | ') || '모두 맞음');
+}
 const keys = Object.keys(P.parse('1713 생수 3병', { rooms, bld: 'main' })).sort().join(',');
 rec('③ 결과 칸(C와 같은 이름) · 원문 없음', keys === 'en,how,item,items,kind,ko,lang,ok,qty,rid,room,src,urgent' && !JSON.stringify(P.parse('1713 생수 3병 부탁', { rooms })).includes('부탁'), keys);
 const f = R.filter(x => !x).length;

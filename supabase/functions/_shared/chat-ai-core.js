@@ -8,9 +8,14 @@
   const OPS = G.OPS = G.OPS || {};
 
   // 종류 코드 = js/chatparse.js(세션 B)와 같음: deliv 불출 · defect 하자 · lost 분실물 · hand 인수인계(기록 안 만듦) · none
-  const KINDS = ["deliv", "defect", "lost", "hand", "chat", "clean", "none"];   // chat = 인사 · 잡담(0078이 받음) · clean = 청소 요청(결정 326, 0082)
+  const KINDS = ["deliv", "defect", "lost", "hand", "chat", "clean", "stock", "none"];   // stock = 재고(결정 389 · 0092)   // chat = 인사 · 잡담(0078이 받음) · clean = 청소 요청(결정 326, 0082)
   // 청소 요청 종류 = DB 규칙 0082 chat_parse_ok가 받는 5종(OPS.Svc.REQ_KINDS 중 "비품 전달"은 불출 deliv로 받음)
   const CLEAN_KINDS = ["정비", "전체 정비", "쓰레기 수거", "수건 교체", "침구 교체"];
+  // 재고 품목(결정 389 · 0092 stock_items 기본 18개와 같은 키) — 「기타」 품목은 부르는 쪽이 dict.stock으로 더함
+  const STOCK_BASE = [["large", "바스 타월"], ["small", "페이스 타월"], ["mq", "매트리스 커버 퀸(침대)"], ["tq", "매트리스 커버 퀸(토퍼)"], ["ms", "매트리스 커버 싱글(침대)"],
+    ["ts", "매트리스 커버 싱글(토퍼)"], ["pc", "베개 커버"], ["dc", "이불 커버"], ["water", "생수"], ["roll", "롤휴지"], ["tissue", "각티슈"], ["pillow", "베개"], ["blanket", "이불"],
+    ["topper", "토퍼"], ["detergent", "세제"], ["bag", "쓰레기봉투"], ["hanger", "옷걸이"], ["iron", "스팀다리미"]];
+  const stockList = extra => STOCK_BASE.concat((Array.isArray(extra) ? extra : []).filter(x => x && /^[a-z0-9_]{1,20}$/.test(String(x.id || "")) && x.name).slice(0, 80).map(x => [x.id, String(x.name).slice(0, 20)]));
   const NOT_TODAY = /(내일|모레|글피|다음\s?날|tomorrow|day after|next day|(?<![0-9])[0-9]{1,2}\s?(\/|월\s?)[0-9]{1,2}(?![0-9:])\s?일?)/i;
   const DAY_KINDS = ["deliv", "defect", "lost", "request"];
   const DEPTS = ["FO", "HK", "FM", "MG", "ALL"];
@@ -77,6 +82,7 @@
 - lost(분실물): 손님이 두고 간 물건 발견 · 분실 신고(예: "1207 충전기 두고 감").
 - hand(인수인계): 다음 근무자에게 넘기는 말(예: "야간에 1203 레이트 체크아웃 확인 부탁", "handover: ..."). 호수가 없어도 된다.
 - clean(청소 요청): 객실 청소 · 정비를 언제 · 어떻게 해 달라는 요청(예: "1203 재실 11~15", "1203 make up room after 3pm", "1405 수건만", "1405 청소 안 해도 돼요").
+- stock(재고): 린넨실 · 창고의 재고 수량을 묻거나 알리는 글(예: "수건 전체 재고 확인 부탁드립니다", "바스 1000 페이스 700", "생수 3박스 남았어요"). 호수가 없다. 손님 방에 가져다 달라는 요청은 deliv.
 - chat: 인사 · 잡담 · 짧은 대답 · 끝난 일 보고처럼 할 일이 아닌 글.
 - none: 요청 같지만 무엇인지 확실하지 않음.
 
@@ -91,13 +97,15 @@
 7. 한 글에 서로 다른 방의 요청이 여러 개면(대표 결정 350) 첫 요청은 위 칸에, 나머지는 more 배열에 방마다 하나씩(최대 9개, 칸 뜻은 위와 같음). 같은 방의 여러 품목은 한 요청(items에 모두). 요청이 하나뿐이면 more는 빈 배열. 방 번호 없이 "옆방도"처럼 쓴 요청은 짐작하지 말고 sure = false.
 8. 모르겠으면 none. 지어내지 않는다. sure: 종류 · 호수 · 품목을 확신하면 true, 요청 같지만 확실하지 않으면 false(사람이 확인하게 됨).
 9. urgent: 글에 "긴급", "급해요", "urgent", "asap"가 있으면 true.
+12. stock일 때만: ask = 재고를 묻는 글이면 true(수가 없음), 수를 알리는 글이면 false. b = 글에 쓴 동(본관 "main" · 신관 "annex", 없으면 ""). lines = 재고 품목 사전의 id와 수(qty, 0~99999 정수 — "천" 1000 · "7백" 700 · "1천2백" 1200, 묻는 글이면 0). stock이 아니면 ask = false, b = "", lines = [].
 10. lang: 글의 주 언어(ISO 639-1, 예: ko, en, zh, ja, vi). ko: 글을 자연스러운 한국어로(이미 한국어면 원문 그대로). en: 글을 자연스러운 영어로(이미 영어면 원문 그대로). 호수 · 숫자는 바꾸지 않는다.`;
 
-  function parseSchema(items, methods) {
+  function parseSchema(items, methods, stock) {
+    const stockIds = stockList(stock).map(x => x[0]);
     return {
       type: "object",
       additionalProperties: false,
-      required: ["kind", "sure", "room", "items", "how", "urgent", "lang", "ko", "en", "from", "to", "kinds", "only", "today", "more"],
+      required: ["kind", "sure", "room", "items", "how", "urgent", "lang", "ko", "en", "from", "to", "kinds", "only", "today", "ask", "b", "lines", "more"],
       properties: {
         kind: { type: "string", enum: KINDS },
         sure: { type: "boolean" },
@@ -115,6 +123,9 @@
         kinds: { type: "array", items: { type: "string", enum: CLEAN_KINDS } },
         only: { type: "string", enum: ["", "towel", "none"] },
         today: { type: "boolean" },
+        ask: { type: "boolean" },
+        b: { type: "string", enum: ["", "main", "annex"] },
+        lines: { type: "array", items: { type: "object", additionalProperties: false, required: ["id", "qty"], properties: { id: { type: "string", enum: stockIds }, qty: { type: "integer" } } } },
         urgent: { type: "boolean" },
         lang: { type: "string" },
         ko: { type: "string" },
@@ -145,9 +156,10 @@
   function parseRequest(text, dict) {
     const d = dictText(dict.items, dict.methods);
     return {
-      system: RULES + "\n\n품목 사전(id: 한국어 / 영어):\n" + d.it + "\n\n방법 사전(id: 한국어 / 영어):\n" + d.me + "\n\n청소 종류 사전: " + CLEAN_KINDS.join(", ") + hintText(dict.hints),
+      system: RULES + "\n\n품목 사전(id: 한국어 / 영어):\n" + d.it + "\n\n방법 사전(id: 한국어 / 영어):\n" + d.me + "\n\n청소 종류 사전: " + CLEAN_KINDS.join(", ")
+        + "\n\n재고 품목 사전(id: 이름):\n" + stockList(dict.stock).map(x => x[0] + ": " + x[1]).join("\n") + hintText(dict.hints),
       user: "<msg>" + fence(text) + "</msg>",
-      schema: parseSchema(dict.items, dict.methods),
+      schema: parseSchema(dict.items, dict.methods, dict.stock),
       maxTokens: 1024, cache: true   // 프롬프트 캐시(결정 361): 지시문 · 사전 · 스키마는 글마다 같음 → system 끝에 캐시 표시
     };
   }
@@ -227,6 +239,7 @@
   function normParse(out, text, ctx) {
     const o = out && typeof out === "object" ? out : {};
     const first = normOne(o, text, ctx);
+    if (first.kind === "stock") return first;   // 재고는 한 글 한 묶음(여러 건에 넣지 않음 — 0092)
     const more = (Array.isArray(o.more) ? o.more : []).slice(0, 9).map(x => normOne(Object.assign({}, x && typeof x === "object" ? x : {}, { urgent: o.urgent, lang: o.lang, ko: "", en: "" }), text, ctx));
     const REQ = ["deliv", "defect", "lost", "clean"], seen = new Set(), list = [];
     [first].concat(more).forEach(p => {
@@ -239,6 +252,16 @@
   }
   function normOne(out, text, ctx) {
     const o = out && typeof out === "object" ? out : {};
+    if (o.kind === "stock") {   // 재고(결정 389): 0092 chat_parse_one과 같은 모양 — { kind, ask?, b?, lines:[{id, qty?}], need? }
+      const ids = new Set(stockList(ctx.stock).map(x => x[0])), ask = o.ask === true;
+      const lines = (Array.isArray(o.lines) ? o.lines : []).filter(x => x && ids.has(x.id)).slice(0, 12)
+        .map(x => ask ? { id: x.id } : { id: x.id, qty: Math.max(0, Math.min(99999, Math.round(+x.qty) || 0)) });
+      const b = o.b === "main" || o.b === "annex" ? o.b : ctx.bld === "main" || ctx.bld === "annex" ? ctx.bld : "";
+      const lang = /^[a-z]{2}$/.test(String(o.lang || "")) ? o.lang : "";
+      if (!ask && !lines.length) return { ok: true, src: "ai", kind: "none", room: "", rid: "", items: [], item: "", qty: 0, how: "", urgent: !!o.urgent, lang, ko: s(o.ko, 2000), en: s(o.en, 2000), need: "check" };
+      return { ok: true, src: "ai", kind: "stock", room: "", rid: "", items: [], item: "", qty: 0, how: "", urgent: !!o.urgent, lang, ko: s(o.ko, 2000), en: s(o.en, 2000),
+        ...(ask ? { ask: true } : {}), b, lines, ...(!ask && !b ? { need: "bld" } : o.sure === false ? { need: "check" } : {}) };
+    }
     const itemIds = new Set(ctx.items.map(i => i.id)), mIds = new Set(ctx.methods.map(m => m.id));
     let kind = KINDS.includes(o.kind) ? o.kind : "none";
     const { room, rid } = pickRoom(o.room, text, ctx.rooms, ctx.bld);

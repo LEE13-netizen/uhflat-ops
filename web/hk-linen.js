@@ -76,15 +76,18 @@
     const add = (o, v) => { o.large += v.large; o.small += v.small; o.bed += bedSum(v); KEYS.forEach(k => { o.it[k] += v[k]; }); o.rooms++; if (v.mode === "edit") o.edit++; };
     let none = 0;
     const plus = (o, v) => { o.large += v.large; o.small += v.small; o.bed += bedSum(v); KEYS.forEach(k => { o.it[k] += v[k]; }); };   // 추가 기입: 방 수 · 고침 수는 세지 않음
+    // [web] 2026-12-21 재고 한 곳(결정 389 · 394): 동별 품목 합(bb = { 동: { ln: {품목: 장}, rc: {…} } }) — 「재고」 표의 동별 투입 · 회수. 그 전 날 기록에는 없음
+    const bb = {}, bOf = s => String((s && s.roomId) || "").split("-")[0], bv = (b, w) => { const o = bb[b] || (bb[b] = { ln: vec(null), rc: vec(null) }); return o[w]; };
+    const bAdd = (b, w, v) => { if (!b || !v) return; const o = bv(b, w); KEYS.forEach(k => { o[k] += N(v[k]); }); };
     (svc || []).forEach(s => {
-      const a = addSum(s); if (a) { plus(ln, a); plus(rc, a); ln.add = (ln.add || 0) + 1; }   // 추가 기입 = 걷고 넣음(교체) — 투입 · 걷음 둘 다
+      const a = addSum(s); if (a) { plus(ln, a); plus(rc, a); ln.add = (ln.add || 0) + 1; bAdd(bOf(s), "ln", a); bAdd(bOf(s), "rc", a); }   // 추가 기입 = 걷고 넣음(교체) — 투입 · 걷음 둘 다
       const st = s && (s.done || s.cleaned); if (!st) return;
       const l = lnStamp(s.done) || lnStamp(s.cleaned), r = ofStamp(s.done) || ofStamp(s.cleaned);
       if (!l) none++;
-      else add(ln, l);
-      if (r) add(rc, r);
+      else { add(ln, l); bAdd(bOf(s), "ln", l); }
+      if (r) { add(rc, r); bAdd(bOf(s), "rc", r); }
     });
-    return { hk: { v: 1, occ: oc ? oc.occ : null, sale: oc ? oc.sale : null, ln, rc, none } };
+    return { hk: { v: 1, occ: oc ? oc.occ : null, sale: oc ? oc.sale : null, ln, rc, none, bb } };
   }
   const lnStamp = s => (s && (s.ln === "std" || s.ln === "edit") ? Object.assign(vec(s), { mode: s.ln }) : null);
   // [린넨 추가 기입](결정 234) 합: 그 방 문서의 lnAdd 줄들 — 없으면 null

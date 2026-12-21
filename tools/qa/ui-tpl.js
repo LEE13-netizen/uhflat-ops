@@ -154,7 +154,7 @@ const closeDlg = async page => { await page.evaluate(() => { const d = document.
   await page.evaluate(() => { const d = document.querySelector('details[data-fold="tools"]'); if (d) d.open = true; }); await page.waitForTimeout(200);
   const multi = await page.locator('#rcFromB').count();
   if (multi) { await page.selectOption('#rcFromB', 'annex'); await page.selectOption('#rcToB', 'main'); }
-  await page.fill('#rcFromNo', '1004'); await page.fill('#rcToNo', '213'); await page.selectOption('#rcWhy', '소음');
+  await page.fill('#rcFromNo', '1004'); await page.fill('#rcToNo', '213'); await page.selectOption('#rcWhy', 'retouch');   // 399: 키핑 업무가 생기는 사유(리터치)만 새 객실 칸을 남김
   await page.click('[data-rc="save"]'); await page.waitForTimeout(500);
   const task = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:tasks') || '{}')).find(t => /^룸체인지 /.test(t.title)));
   rec('D2 룸체인지 등록에 새 객실 칸 저장', !!task && task.roomId === 'annex-1004' && task.toRoomId === 'main-213' && task.toRoom === '213', task ? `${task.roomId} → ${task.toRoomId}(${task.toRoom})` : '업무 없음');

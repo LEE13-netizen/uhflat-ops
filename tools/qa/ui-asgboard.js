@@ -184,7 +184,7 @@ const sayYes = page => page.evaluate(() => { const L = window.__no || []; if (wi
     rec(`⑤-1 아래 줄 "담당 없음 ${left}실 ›" → 첫 빈 방으로 이동(화면 안 · 그 칸에 초점)`, new RegExp(`담당 없음\\s*${left}\\s*실`).test(bb.foot) && !!foc && foc.none && foc.vis, JSON.stringify(foc));
     const close1 = await page.evaluate(() => [...document.querySelectorAll('#asgBoard [data-asgclose]')].map(x => x.textContent.trim()).join(','));
     await page.locator('#asgBoard .asgb-foot [data-asgclose]').click(); await page.waitForTimeout(500);
-    const e1 = await entry(page), rows = await page.locator('#view .srow').count();
+    const e1 = await entry(page), rows = await page.locator('#view .srow, #ctCard tr[data-ctrow]').count();   // 2026-12-21 키핑도 표 하나(아래 목록 없음)
     rec(`⑤-2 [배정 끝](끝내는 단추는 이 이름 하나) → 청소·재실 목록으로 · 맨 위 단추가 "담당 없음 ${left}실"로 줄어 있음`, close1 === '배정 끝' && !(await page.locator('#asgBoard').count()) && rows > 0 && !!e1 && new RegExp(`담당 없음\\s*${left}\\s*실`).test(e1.t), e1 ? e1.t : '');
     // 기존 기능은 그대로: 담당 바꾸기 → 줄의 고르기 칸 · 배정판(층 배정) · 담당별 진행
     const old = await page.evaluate(() => ({ edit: document.querySelectorAll('#view [data-asgedit]').length, prog: document.querySelectorAll('#view .asgc .asgp').length }));

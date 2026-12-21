@@ -332,6 +332,13 @@ body.cc-on.cc-both.cc-auto .ccwrap{grid-template-columns:minmax(560px,1fr) minma
 
 /* ---- 커맨드 센터 채팅 탭(결정 367 = 가): [업무 대화 | 공지 | 오늘 업무 | 알림] — 같은 단추 · 같은 저장, 자리만 ---- */
 .chtabs[hidden],.chtabp[hidden]{display:none}
+/* 2026-12-21 대표 지시("자동기록 칸이 상단 자리를 침범함"): 탭 줄 = 탭(옆으로 밀기) + 오른쪽 끝 [자동 기록 n] 자리 — 겹침 0, 탭은 잘리지 않고 밀어 봄 */
+.chtabrow{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line);background:var(--card)}
+.chtabrow[hidden]{display:none}
+.chtabrow>.chtabs{flex:1 1 auto;min-width:0;border-bottom:0}
+.chtabrow>#chatAutoBtn{flex:none;padding-right:8px}
+.chtabrow>#chatAutoBtn[hidden]{display:none}
+@media(min-width:601px){.chtabrow .chautot{min-height:36px}}
 .chtabs{display:flex;gap:2px;padding:0 10px;border-bottom:1px solid var(--line);background:var(--card);overflow-x:auto;scrollbar-width:none}
 .chtabs::-webkit-scrollbar{display:none}
 .chtabs button{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border:0;border-bottom:2px solid transparent;background:none;color:var(--muted);font:700 14px var(--font-ui);white-space:nowrap;cursor:pointer}
@@ -416,7 +423,6 @@ body.cc-full main{padding-top:10px}
   .chatpane.embed{position:relative}
   .chatpane.embed .chhead{position:absolute;top:0;right:0;z-index:2;padding:4px 8px;border:0;background:none}
   .chatpane.embed .chhead h2{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-  .chatpane.embed .chtabs{padding-right:132px}
   .chatpane.embed .chhint{margin:0;padding:2px 14px 6px;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }
 /* 2026-12-20 Ops 결정(가): 휴대폰 [대화]는 채팅 칸을 KPI 줄 위로 — 순서만(보기 단추 줄 → 채팅 → KPI · 근무 시작 줄). 같은 단추 · 숫자 */
@@ -435,6 +441,25 @@ body.cc-full main{padding-top:10px}
 .chatpane.embed .chmsg .who{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chatpane.embed .chmsg,.chatpane.embed .chmsg.me{max-width:calc(100% - 20px)}
 @media(max-width:600px){.chatpane.embed .chmsg,.chatpane.embed .chmsg.me{max-width:calc(100% - 16px)}}
+/* 2026-12-20 「금일 입실」 탭(js/app.js OPS.CCTabs.arr → arrCard cc): 칸 안 카드 테두리 없이 · 줄 먼저 */
+.ccarr{background:var(--card)}
+.ccarr .arrcard{margin:0;border:0;border-radius:0;box-shadow:none;background:none;padding:10px 12px}
+.ccarr .arrh{position:sticky;top:0;z-index:1;background:var(--card);padding:4px 0 8px}
+.ccarr .arrmore{margin-top:10px}
+.ccarr .arrmore>summary{min-height:40px;display:flex;align-items:center;color:var(--muted);font-weight:600;cursor:pointer}
+.ccarr .arr-r{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"no nm act" "mt rd act" "w w w";gap:2px 10px;padding:6px 0}
+.ccarr .arr-no{grid-area:no}.ccarr .arr-nm{grid-area:nm}.ccarr .arr-mt{grid-area:mt}.ccarr .arr-rd{grid-area:rd}.ccarr .arr-w{grid-area:w}.ccarr .arr-act{grid-area:act;flex-wrap:nowrap}
+.ccarr .arr-act .btn.main{min-width:72px}
+/* 2026-12-21 금일 입실 찾기 칸: 호수 · 성함 일부로 그 자리에서 거름(휴대폰 44px · × 1번 지우기) */
+.ccarr .arrfind{position:relative;display:flex;margin:2px 0 4px}
+.ccarr .arrfind input{flex:1;min-width:0;min-height:44px;padding:0 44px 0 12px;border:1px solid var(--line);border-radius:var(--r-ctl,10px);background:var(--card);color:var(--ink);font:500 15px var(--font-ui)}
+.ccarr .arrfind input::-webkit-search-cancel-button{display:none}
+.ccarr .arrqx{position:absolute;right:0;top:0;width:44px;height:44px;border:0;background:none;color:var(--muted);font-size:20px;cursor:pointer}
+.ccarr .arrqx[hidden]{display:none}
+.ccarr .arrqn:empty{display:none}
+.ccarr .arr-r[hidden]{display:none}
+@media(min-width:601px){.ccarr .arrfind input{min-height:40px}.ccarr .arrqx{height:40px}}
+@media(min-width:601px){.ccarr .arr-no{min-height:36px}.ccarr .arr-act .btn{min-height:36px}}
 /* 아직 서버에 없는 글(2026-12-20 채팅 글 사라짐 조사): 보낸 글과 헷갈리지 않게 점선 테두리 + 노랑 바탕 + "아직 안 보내짐". 실패 = 빨강. 상태 글자는 카드 맨 위 한 줄 */
 .chmsg.pend .meta .wait{color:var(--warn);font-weight:600}
 .chmsg.pend .bub,.chmsg.me.pend .bub{opacity:1;background:var(--warn-bg);color:var(--ink);border:1.5px dashed var(--warn-line)}

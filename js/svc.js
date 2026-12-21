@@ -297,6 +297,13 @@
     // [web] 2026-12-11 [입실](현황판 객실 판 ② · 결정 157, 서버 규칙 0054: 프론트 · 관리 · OWNER만 — 0021 프론트만 칸 ci). 누가 · 언제만, 손님 정보 없음
     checkin: (date, id, cur, actor) => write(date, id, cur, { ci: by(actor) }, actor, "입실", firstOnly("ci")),
     uncheckin: (date, id, cur, actor) => write(date, id, cur, { ci: null }, actor, "입실 취소"),
+    // [web] 2026-12-21 대표 결정 400 = 가: 룸체인지 등록 기록(옛 방 그날 문서 rmChg) — 사유와 상관없이 판 옛 방에 "룸체인지 · 예약표 반영 대기".
+    //   새 방 객실 번호 · 사유 코드 · 누가 · 언제 · 손님이 그 방에 있었는지(live)만. 손님 정보 없음. 알림 · 업무 없음(이력 글은 채팅 자동 글 규칙에 걸리지 않는 말)
+    roomChg: (date, id, cur, actor, to, why, live) => {
+      const t = /^[a-z][a-z0-9]{0,11}-\d{1,5}$/.test(String(to || "")) ? String(to) : "", w = /^[a-z]{2,12}$/.test(String(why || "")) ? String(why) : "";
+      if (!t) return Promise.reject(new Error("새 객실 번호가 맞지 않습니다."));
+      return write(date, id, cur, { rmChg: by(actor, { to: t, why: w, live: !!live }) }, actor, "룸체인지 등록(→ " + t.split("-")[1] + "호)");
+    },
     // [web] 2026-12-18 결정 284 · 288 = 가(DB 규칙 0073): [노쇼] = 그날 roomSvc ns(누가 · 언제). [입실]이 없을 때만(첫 기록), 서버가 손님 정보 노쇼 시각으로 옮겨 적는다
     noshow: (date, id, cur, actor) => write(date, id, cur, { ns: by(actor) }, actor, "노쇼", firstOnly("ns", { ci: null })),
     unnoshow: (date, id, cur, actor) => write(date, id, cur, { ns: null }, actor, "노쇼 취소"),

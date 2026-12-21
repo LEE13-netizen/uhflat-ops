@@ -23,8 +23,8 @@ const V = page => page.evaluate(() => {
   const { ctx, page, log } = await open(b, { role: 'hk', mobile: true, time: '2026-12-02T10:00:00+09:00' });
   await closeDlg(page); await go(page, 'desk'); await page.waitForTimeout(900);
   let v = await V(page);
-  rec('①-1 메뉴 이름 「린넨 · 세탁」(옛 「재고·분실물」 없음)', v.menu === '린넨 · 세탁' && !/재고·분실물/.test(v.t), v.menu);
-  rec('①-2 맨 위 "이 화면: 린넨 · 세탁" · 지금 할 일 ▶ ① 린넨실 수 적기 → 다음: ② 세탁 대조 · 순서 칩 ① ② ③', v.bar && /이 화면: 린넨 · 세탁/.test(v.t) && /지금 할 일 ▶\s*① 린넨실 수 적기/.test(v.now) && /다음: ② 세탁 대조/.test(v.now) && v.chips.slice(0, 3).join() === 'stockCard,lwCard,lgCard', v.now + ' | ' + v.chips.join());
+  rec('①-1 메뉴 이름 「재고」(결정 397 — 옛 「린넨 · 세탁」을 넓힘 · 옛 「재고·분실물」 없음)', v.menu === '재고' && !/재고·분실물/.test(v.t), v.menu);
+  rec('①-2 맨 위 "이 화면: 린넨 · 세탁" · 지금 할 일 ▶ ① 린넨실 수 적기 → 다음: ② 세탁 대조 · 순서 칩 ① ② ③', v.bar && /이 화면: 재고/.test(v.t) && /지금 할 일 ▶\s*① 린넨실 수 적기/.test(v.now) && /다음: ② 세탁 대조/.test(v.now) && v.chips.slice(0, 3).join() === 'stockCard,lwCard,lgCard', v.now + ' | ' + v.chips.join());
   rec('②-1 첫 카드 = ① 린넨실 수 적기 · "린넨실 선반에 지금 있는 수(직접 센 값 · 장)" · "청소 기록 자동 합계(장)" 두 칸', v.first === 'stockCard' && /린넨실 선반에 지금 있는 수\s*직접 센 값 · 장/.test(v.t) && /청소 기록 자동 합계\s*장 · 오늘 객실에 넣은 수/.test(v.t), v.first);
   rec('②-2 입력 칸 이름 = 바스(장) · 페이스(장) · 화면에 "큰수건 · 작은수건" 없음', v.lab.length >= 2 && v.lab.every((l, i) => l === (i % 2 ? '페이스(장)' : '바스(장)')) && !/큰수건|작은수건/.test(v.t), v.lab.join(','));
   rec('③-1 기준 설정은 접혀 있음(시험판 기준표 있음) · 안에 린넨 기준표 · 인스펙 항목', v.fold && v.inFold.includes('lnCard') && v.inFold.includes('inspCard'), JSON.stringify({ open: v.foldOpen, inFold: v.inFold }));
@@ -58,13 +58,13 @@ const V = page => page.evaluate(() => {
   const f = await open(b, { role: 'fo', time: '2026-12-02T10:00:00+09:00' });
   await closeDlg(f.page); await go(f.page, 'desk'); await f.page.waitForTimeout(800);
   const fv = await V(f.page);
-  rec('⑥-3 프론트: 메뉴 이름 「린넨 · 세탁」 · 분실물 카드 없음 · 보관함 링크', fv.menu === '린넨 · 세탁' && !fv.lost && fv.lostLink, fv.menu);
+  rec('⑥-3 프론트: 메뉴 이름 「재고」 · 분실물 카드 없음 · 보관함 링크', fv.menu === '재고' && !fv.lost && fv.lostLink, fv.menu);
   await go(f.page, 'rooms'); await f.page.click('#view [data-ak="lost"]'); await f.page.waitForTimeout(700);
   const fl = await f.page.evaluate(() => !!document.querySelector('#view #lostCard #lForm'));
   rec('⑥-4 프론트: 보관함 「분실물」 맨 위 등록 칸', fl, String(fl));
   await f.page.evaluate(() => { localStorage.setItem('opsFrameUi:lang', 'en'); }); await f.page.reload(); await f.page.waitForTimeout(900); await closeDlg(f.page);
   const en = await f.page.evaluate(() => { const s = document.querySelector('[data-tab="desk"]'); return s ? s.textContent.trim() : ''; });
-  rec('⑥-5 영어 화면 메뉴 "Linen & Laundry"', /Linen & Laundry/.test(en), en);
+  rec('⑥-5 영어 화면 메뉴 "Stock"(결정 397)', /\bStock\b/.test(en), en);
   rec('⑥-6 프론트 화면 오류 없음', !errs(f.log).length, errs(f.log).slice(0, 2).join(' | ') || '0');
   await f.ctx.close(); await b.close();
   const n = R.filter(x => !x).length; console.log(n ? `errors ${n}` : 'ALL PASS'); process.exit(n ? 1 : 0);

@@ -47,7 +47,16 @@
   class Bad extends Error { constructor(m) { super(m); this.code = "shape"; } }
   // f = 칸 이름(값이 아님) — 어느 칸이 모양 밖인지 오류 글에 남긴다(2026-12-09 시험 DB "칸 값 모양" 원인 찾기). 값 · 길이는 넣지 않는다
   const str = (v, n, re, f) => { if (v === undefined || v === null || v === "") return ""; v = String(v); if (v.length > n || (re && !re.test(v))) throw new Bad("칸 값 모양 " + (f || "?") + (v.length > n ? " 길이" : "형식")); return v; };
-  function cleanCell(x) {
+  // 예약번호(2026-12-21 대표 결정 388 = 가): 꼴(영문 · 숫자 · 하이픈 5~40자)이 틀리면 결과 전체를 거절하지 않고 그 예약번호만 비운다(카드번호 꼴 비우기와 같은 방식).
+  //   값은 저장 · 로그에 남기지 않고 버린 건수만 센다(drop.resNo). 계기: guestOf 표 꼴 메모 갈래(seocho-ct.js)가 꼴을 거르지 않아 한 건 때문에 연동 전체가 멈춤(12/21 01:28 KST~)
+  const RESNO = /^[A-Za-z0-9-]{5,40}$/;
+  function resNoOk(v, drop) {
+    if (v === undefined || v === null || v === "") return "";
+    if (typeof v === "string" && RESNO.test(v)) return v;
+    if (drop) drop.resNo = (drop.resNo || 0) + 1;
+    return "";
+  }
+  function cleanCell(x, drop) {
     if (!x || typeof x !== "object") throw new Bad("칸");
     const ok = new Set(["s", "e", "ch", "ext", "txt", "z", "a", "cci", "cco", "ids", "rc", "bf", "bl", "g"]);
     Object.keys(x).forEach(k => { if (!ok.has(k)) throw new Bad("모르는 칸 " + k.slice(0, 10)); });
@@ -61,7 +70,7 @@
     if (x.g !== undefined) {
       const g = x.g || {}; Object.keys(g).forEach(k => { if (!/^(name|resNo|phones|msg)$/.test(k)) throw new Bad("예약자 정보 칸"); });
       if (!Array.isArray(g.phones || []) || (g.phones || []).length > 2) throw new Bad("연락처");
-      o.g = { name: str(g.name, 60, null, "g.name"), resNo: str(g.resNo, 40, /^[A-Za-z0-9-]{5,40}$/, "g.resNo"), phones: (g.phones || []).map(v => str(v, 16, /^(01[016789]\d{7,8}|\+[1-9]\d{7,14})$/, "g.phones")) };   // 국내 휴대폰 또는 "+국가번호…" 해외 번호(2026-12-12, DB 칸 0028 check 안)
+      o.g = { name: str(g.name, 60, null, "g.name"), resNo: resNoOk(g.resNo, drop), phones: (g.phones || []).map(v => str(v, 16, /^(01[016789]\d{7,8}|\+[1-9]\d{7,14})$/, "g.phones")) };   // 국내 휴대폰 또는 "+국가번호…" 해외 번호(2026-12-12, DB 칸 0028 check 안)
       if (o.g.phones.some(v => v[0] === "+" && cardLike(v.slice(1)))) throw new Bad("연락처");   // 카드번호 꼴은 + 가 붙어도 거절
       if (o.g.resNo && cardLike(o.g.resNo)) o.g.resNo = "";   // 카드번호 꼴(플랫폼 모양 아님) → 버림(결과 전체는 받음)
       // 0062(결정 211): 메신저 아이디 · 종류 — DB 검사(private.guest_msg_ok) · Code.gs(msgOk_)와 같은 규칙. 모양이 틀리면 버림(null, 결과 전체는 받음)
@@ -72,7 +81,8 @@
   // 메신저 아이디: 영문자로 시작, 영문 · 숫자 · _ . - 3~30자, 숫자 8자리 이상 이어지면(전화 · 카드 꼴) 안 됨 · 종류는 넷 중 하나
   const MSG_KINDS = ["라인", "왓츠앱", "위챗", "카톡"];
   const msgOk = m => !!m && typeof m === "object" && Object.keys(m).every(k => k === "id" || k === "kind") && typeof m.id === "string" && /^[A-Za-z][A-Za-z0-9_.-]{2,29}$/.test(m.id) && !/[0-9]{8}/.test(m.id) && MSG_KINDS.includes(m.kind);
-  function clean(stays) {
+  // drop(선택) = { resNo: 버린 예약번호 수 } — 서버 함수가 응답 · 로그에 숫자로만 남긴다
+  function clean(stays, drop) {
     const out = {}; let nRooms = 0, nCells = 0;
     if (!stays || typeof stays !== "object") throw new Bad("예약표 결과 없음");
     Object.keys(stays).forEach(b => { if (b !== "main" && b !== "annex") throw new Bad("동"); });
@@ -83,7 +93,7 @@
       Object.keys(S.rooms).forEach(no => {
         if (!/^\d{3,4}$/.test(no) || ++nRooms > 3000) throw new Bad("호수");
         const R = S.rooms[no] || {}, cells = {};
-        Object.keys(R.cells || {}).forEach(d => { if (!DATE.test(d) || ++nCells > 200000) throw new Bad("칸 날짜"); cells[d] = cleanCell(R.cells[d]); if (cells[d].s !== d) throw new Bad("칸 날짜"); });
+        Object.keys(R.cells || {}).forEach(d => { if (!DATE.test(d) || ++nCells > 200000) throw new Bad("칸 날짜"); cells[d] = cleanCell(R.cells[d], drop); if (cells[d].s !== d) throw new Bad("칸 날짜"); });
         const rows = {}; Object.keys(R.rows || {}).forEach(t => { if (!/^\d{4}\((본관|신관)\)$/.test(t) || !Number.isInteger(R.rows[t])) throw new Bad("줄"); rows[t] = R.rows[t]; });
         o.rooms[no] = { dong: str(R.dong, 10, null, "dong"), label: str(R.label, 120, null, "label"), cells, rows };
       });

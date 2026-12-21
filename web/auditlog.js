@@ -166,7 +166,12 @@
     const has = k => P.some(p => p === k || p.indexOf(k + ".") === 0), on = k => has(k) && a[k] != null && a[k] !== false;
     const rn = roomName(r.room), R = rn ? rn + " " : "", lab = String(r.label || "").replace(/^되돌리기: /, "");
     let s = "", skip = [], m;
-    if (r.op === "note") s = lab;
+    if (r.op === "note" && c === "room_change") {   // 2026-12-21 결정 399: 룸체인지 기록(사유 · 옛 방 → 새 방). 사유 이름은 화면 표 한 곳(OPS.RC_WHY)
+      const w = ((G.OPS && G.OPS.RC_WHY) || []).find(x => x.k === a.kind);
+      s = "룸체인지 " + (rn || "") + " → " + (roomName(a.target) || "?") + " · 사유: " + (w ? w.t : a.kind || "?") + (a.dept === "HK" ? " · 키핑에 알림" : a.dept === "FM" ? " · 시설에 알림" : " · 알림 없음");
+      skip = ["kind", "room", "target", "dept"];
+    }
+    else if (r.op === "note") s = lab;
     else if (c === "roomSvc") s = R + lab;
     else if (c === "tasks") {
       if ((m = /^업무 만들기: ([\s\S]*)$/.exec(lab))) { s = R + "업무 등록: " + m[1]; skip = ["title", "status", "ack", "room"]; }

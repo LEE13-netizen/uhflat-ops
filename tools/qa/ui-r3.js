@@ -68,13 +68,13 @@ const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? '
     const rcBlank = await page.evaluate(() => [document.querySelector('#rcFromB').value, document.querySelector('#rcToB').value].join('|'));
     await page.fill('#rcFromNo', '305'); await page.fill('#rcToNo', '411'); await page.click('[data-rc="save"]'); await page.waitForTimeout(300);
     rec('룸체인지: 전체 보기에서 동 칸 비움 · 두 동에 다 있는 호수는 동을 골라야 등록', rcBlank === '|' && /305호는 .*모두 있습니다/.test(await page.locator('#rcMsg').textContent()), `동 칸 "${rcBlank}" · ${await page.locator('#rcMsg').textContent()}`);
-    await page.selectOption('#rcFromB', { label: '본관' }); await page.selectOption('#rcWhy', '시설 하자'); await page.fill('#rcMemo', '에어컨 소음');
+    await page.selectOption('#rcFromB', { label: '본관' }); await page.selectOption('#rcWhy', 'facility'); await page.fill('#rcMemo', '에어컨 소음');
     const pv = await page.locator('[data-tplx="0"]').textContent();
     await page.click('[data-rc="save"]'); await page.waitForTimeout(700);
     const clip = await page.evaluate(() => navigator.clipboard.readText()).catch(() => '');
     const ts = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:tasks') || '{}')).filter(t => /룸체인지/.test(t.title + t.detail)).map(t => t.toDept));
     const pv2 = await page.locator('[data-tplx="0"]').textContent();
-    rec('룸체인지: 키핑·시설 업무 + 요약 복사', ts.includes('HK') && ts.includes('FM') && /\[룸체인지\].*305호 → .*411호/.test(clip), `업무 ${ts.join(',')} · 복사 "${clip.slice(0, 50)}"`);
+    rec('룸체인지(399 시설 점검): 시설 업무만 · 키핑 업무 없음 + 요약 복사', !ts.includes('HK') && ts.includes('FM') && /\[룸체인지\].*305호 → .*411호/.test(clip), `업무 ${ts.join(',')} · 복사 "${clip.slice(0, 50)}"`);
     rec('템플릿 미리 보기(다시 그린 뒤에도)', /305호에서 411호/.test(pv) && /305호에서 411호/.test(pv2), pv2.slice(0, 50));
     await page.fill('#rcToNo', '9999'); await page.click('[data-rc="save"]'); await page.waitForTimeout(300);
     rec('룸체인지: 없는 호수 막기', /객실 목록에 없습니다/.test(await page.locator('#rcMsg').textContent()), await page.locator('#rcMsg').textContent());

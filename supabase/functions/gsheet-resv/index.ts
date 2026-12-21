@@ -46,9 +46,11 @@ async function dataStep(admin: any, b: any, now: number) {
   const T0 = CORE.kstDate(now);
   if (b.today !== T0) throw new SyncError("shape", "스크립트의 오늘 날짜가 서버와 다릅니다");
   let stays, hid;
-  try { stays = CORE.clean(b.stays); hid = CORE.cleanHid(b.hid); }
+  const drop = { resNo: 0 };   // 388: 꼴이 틀려 비운 예약번호 수(값 없음)
+  try { stays = CORE.clean(b.stays, drop); hid = CORE.cleanHid(b.hid); }
   catch (e) { throw new SyncError("shape", "보낸 예약표 결과의 모양이 올바르지 않습니다(" + String((e as Error).message).slice(0, 30) + ")"); }
   if (!stays.main && !stays.annex) throw new SyncError("head", "예약표에서 객실 줄을 찾지 못했습니다");
+  if (drop.resNo) console.log("resv resNoDrop " + drop.resNo);   // 숫자만 — 값 · 객실은 남기지 않음
   // 같은 계산에 필요한 것: 객실 정보 · 지난 62일 ~ 내일 객실 상태(청소 기록 · 프론트 확정) · 설정(전체재실 주기) · 오늘 진행 기록
   // ops_docs는 service_role이 직접 읽지 못한다(설계상 함수로만 — 운영에서 403이라 빈 값으로 계산하던 것, 2026-12-13 확인) →
   //   계산에 필요한 칸만 DB 규칙 0065 함수 한 번으로. 못 읽으면 빈 값으로 계산하지 않고 실패로 멈춘다(멈춤 장치 · 객실 정보를 지키기 위해)
@@ -71,7 +73,7 @@ async function dataStep(admin: any, b: any, now: number) {
     const { data: gr, error: ge } = await admin.rpc("guest_put_sync", { p_rows: rows, p_branch: BRANCH, p_seen: seen });
     g = ge ? { error: ge.code || "db" } : gr;
   }
-  return { status: ar && ar.hold ? "hold" : "ok", n: res.apply.n, hold: !!(ar && ar.hold), propSkip: !!(ar && ar.propSkip), added: res.added, guests: g };
+  return { status: ar && ar.hold ? "hold" : "ok", n: res.apply.n, hold: !!(ar && ar.hold), propSkip: !!(ar && ar.propSkip), added: res.added, guests: g, resNoDrop: drop.resNo };
 }
 
 Deno.serve(async (req) => {

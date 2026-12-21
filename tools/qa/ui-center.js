@@ -517,6 +517,30 @@ async function boot(b, auth, opt) {
       rec('⑥ 휴대폰 [배치도]: 층 줄 · 넘침 0', p.rows > 0 && p.ov <= 0, JSON.stringify(p));
       rec('오류 없음(휴대폰)', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
       await ctx.close(); }
+    // ㉔ 2026-12-21 시험 운영 리허설 R2: 「같이」 배치도가 처음 여는 동 = 담당 동 → 근무 동 → 이 기기에서 지난번 고른 동(할 일 많은 신관이 아니라)
+    { const pick = async (auth, pre) => { const { ctx, page } = await boot(b, auth);
+        await page.evaluate(async pre => { if (pre) localStorage.setItem('opsFrameUi:ccB', pre); const P = JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}'), R = Object.values((P.annex || {}).rooms || {}).slice(0, 3);
+          for (const r of R) await OPS.Core.createTask({ kind: 'issue', title: '센터 R2 ' + r.no, room: r.no, building: 'annex', toDept: 'FM', priority: '일반' }, { name: 'qa', uid: '', role: 'FO' }); }, pre || '');
+        await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
+        const on = await page.evaluate(() => { const c = [...document.querySelectorAll('.fpw.cc > .chips [data-ccfloor]')].find(x => x.getAttribute('aria-pressed') === 'true'); return c ? c.dataset.ccfloor.split('|')[0] : ''; });
+        let after = '';
+        if (!pre && !auth.homeB) { await page.evaluate(() => { const c = [...document.querySelectorAll('.fpw.cc > .chips [data-ccfloor]')].find(x => x.dataset.ccfloor.startsWith('main|')); if (c) c.click(); }); await page.waitForTimeout(300); after = await page.evaluate(() => localStorage.getItem('opsFrameUi:ccB')); }
+        await ctx.close(); return { on, after }; };
+      const k = await pick({ dept: 'HK', head: true, allowed: ['HK'], homeB: 'main', name: '시험키핑장' });
+      const f = await pick({ dept: 'FO', name: '시험프론트' }, 'main');
+      const n = await pick({ dept: 'FO', name: '시험프론트' });
+      rec('㉔ R2: 담당 동 본관 키핑 부서장 = 본관으로 열림 · 지난번 본관 고른 기기 = 본관 · 기억 없으면 할 일 많은 동 · 동 칩을 누르면 이 기기에 기억', k.on === 'main' && f.on === 'main' && n.on === 'annex' && n.after === 'main', JSON.stringify({ k, f, n })); }
+    // ㉕ R4: 하우스맨 「불출 대기 n」 칩 → 커맨드 센터 「오늘 업무」(할 단추가 있는 곳). 전에는 운영판 거르기(단추 없음)
+    { const { ctx, page, log } = await boot(b, { dept: 'HK', allowed: ['HK'], name: '시험하우스맨', title: '하우스맨', homeB: 'main' });
+      await page.evaluate(async () => { const P = JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}'), r = Object.values((P.main || {}).rooms || {})[0];
+        await OPS.Store.add('deliveries', { date: OPS.ymd(Date.now()), roomId: 'main-' + r.no, b: 'main', building: '본관', no: r.no, items: [{ k: 'water', n: 2 }], method: 'door', at: Date.now(), by: 'qa', role: 'FO', propertyId: OPS.CTX.propertyId }); });
+      await page.waitForTimeout(500); await shut(page); await go(page, 'board'); await page.waitForTimeout(500); await shut(page);
+      const chip = await page.evaluate(() => { const c = [...document.querySelectorAll('[data-gotab]')].find(e => /불출 대기/.test(e.textContent) && e.getBoundingClientRect().width > 0); if (!c) return null; const o = { tab: c.dataset.gotab, ct: c.dataset.ctabgo || '' }; c.click(); return o; });
+      await page.waitForTimeout(700);
+      const r4 = await page.evaluate(() => ({ tab: (document.querySelector('#tabs [aria-selected="true"]') || {}).dataset ? document.querySelector('#tabs [aria-selected="true"]').dataset.tab : '', ctab: (document.querySelector('[data-chtab][aria-selected="true"]') || {}).dataset ? document.querySelector('[data-chtab][aria-selected="true"]').dataset.chtab : '', btns: document.querySelectorAll('#chatTabP button').length }));
+      rec('㉕ R4: 「불출 대기」 칩 → 커맨드 센터 「오늘 업무」 탭(단추 있음)', chip && chip.tab === 'center' && chip.ct === 'todo' && r4.ctab === 'todo' && r4.btns > 0, JSON.stringify({ chip, r4 }));
+      rec('㉕ 오류 없음', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
+      await ctx.close(); }
   } finally { await b.close(); }
   const pass = R.every(Boolean); console.log(pass ? '결과: 통과' : '결과: 실패'); process.exit(pass ? 0 : 1);
 })().catch(e => { console.error(e); process.exit(1); });

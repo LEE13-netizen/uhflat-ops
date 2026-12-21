@@ -96,8 +96,15 @@ const dlg = p => p.evaluate(() => {
       rec('⑨ 399 리터치 → 키핑 업무 1건(옛 방 중간점검, 이 방 → 새 방) · 시설 업무 없음', h.add.length === 1 && h.add[0].toDept === 'HK' && /^룸체인지 .*중간점검\(리터치\)/.test(h.add[0].title) && h.add[0].roomId === ST && h.add[0].toRoomId === FREE, JSON.stringify(h.add.map(t => [t.title, t.toDept, t.roomId, t.toRoomId])));
       const f = await rc('facility');
       rec('⑨ 399 시설 점검 → 시설 업무 1건 · 키핑 업무 없음', f.add.length === 1 && f.add[0].toDept === 'FM' && f.add[0].roomId === ST, JSON.stringify(f.add.map(t => [t.title, t.toDept])));
+      // 2026-12-21 리허설 R8: 새 방이 오늘 퇴실 · 정비 전이면 결과 줄에 "정비 전 방 — 키핑 확인 필요"(막지는 않음). 빈 방이면 그 줄 없음
+      { const OUT = ids.find(k => /퇴실/.test(rooms[k].stay || '') && k !== ST);
+        await p.locator('#dlgBody [data-rcroom="open"]').click(); await p.waitForTimeout(500);
+        await p.evaluate(no => { const i = document.getElementById('rcRmToNo'); i.value = no; i.dispatchEvent(new Event('input', { bubbles: true })); const sb = document.getElementById('rcRmToB'); if (sb) { sb.value = 'main'; sb.dispatchEvent(new Event('change', { bubbles: true })); } document.getElementById('rcRmWhy').value = 'guest'; }, OUT.split('-')[1]);
+        await p.locator('#dlgBody [data-rcroom="save"]').click(); await p.waitForTimeout(1200);
+        const line8 = await p.evaluate(() => ((document.querySelector('#dlgBody .rcresv') || {}).innerText || ''));
+        rec('⑨ R8 정비 전 방(오늘 퇴실 · 입실 가능 전)으로 룸체인지 → 결과 줄 "정비 전 방 — 키핑 확인 필요" · 빈 방일 때는 그 줄 없음', /정비 전 방 — 키핑 확인 필요/.test(line8) && !/정비 전 방/.test(g.line), JSON.stringify({ line8, g: g.line })); }
       const notes = await p.evaluate(() => window.__rcNotes);
-      rec('⑨ 399 등록마다 감사 기록 한 줄(room_change · 사유 · 옛 방 → 새 방, 손님 정보 없음)', notes.length === 3 && notes.every(n => n[0] === 'room_change' && n[1].room === ST && n[1].target === FREE) && notes.map(n => n[1].kind).join() === 'guest,retouch,facility' && notes.every(n => Object.keys(n[1]).every(k => ['kind', 'room', 'target', 'dept'].includes(k))), JSON.stringify(notes));
+      rec('⑨ 399 등록마다 감사 기록 한 줄(room_change · 사유 · 옛 방 → 새 방, 손님 정보 없음)', notes.length === 4 && notes.slice(0, 3).every(n => n[0] === 'room_change' && n[1].room === ST && n[1].target === FREE) && notes.map(n => n[1].kind).join() === 'guest,retouch,facility,guest' && notes.every(n => Object.keys(n[1]).every(k => ['kind', 'room', 'target', 'dept'].includes(k))), JSON.stringify(notes));
       await closeDlg(p); }
     rec('② 「인수인계 정리」 칸 없음', !d.h4.some(t => /인수인계 정리/.test(t)), d.h4.join(' | '));
     rec('② 열린 업무 칸 = 업무가 있을 때만(제목과 목록이 함께)', d.h4.some(t => /^열린 업무/.test(t)) === d.openList, JSON.stringify({ h: d.h4.filter(t => /열린 업무/.test(t)), list: d.openList }));

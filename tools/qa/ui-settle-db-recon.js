@@ -58,7 +58,7 @@ const LIST = { full: true, lastSync: '2026-12-09T05:20:00Z', rows: [
   rec('판정 한 줄 = 틀린 줄 4건 + 종류별 수', /틀린 줄 4건/.test(v1.verdict) && /누락 1 · 날짜 · 박수 1 · 객실 1 · 상태 1/.test(v1.verdict), v1.verdict);
   rec('제목 · 기준 줄(목록 반영 시각 · 입실 범위 · 윙스 파일)', /② 틀린 줄\(윙스 ↔ 예약표\) · 12월/.test(v1.title) && /기준: 예약표\(OPS 반영 /.test(v1.base) && !/OPS 전체 고객 목록/.test(v1.base) && /wings-dec\.xlsx/.test(v1.base), v1.title + ' | ' + v1.base);
   rec('묶음 순서 = 누락 → 날짜 · 박수 → 객실 → 상태', v1.groups.join(',') === '누락,날짜 · 박수,객실,상태', v1.groups.join(','));
-  rec('줄 모양: 518호 · 12/20 …1234 / 예약표에 없음 ← WINGS 있음', /518호 · 12\/20 …1234/.test(v1.lines[0]) && /예약표에 없음 ← WINGS 있음/.test(v1.lines[0]), v1.lines[0]);
+  rec('줄 모양: 518호 · 12/20 …1234 / OPS 손님 목록에 없음 ← WINGS 있음 · 고칠 곳 = 메모 확인', /518호 · 12\/20 …1234/.test(v1.lines[0]) && /OPS 손님 목록에 없음 ← WINGS 있음/.test(v1.lines[0]) && /메모/.test(v1.lines[0]), v1.lines[0]);
   rec('박수 줄: 예약표 3박 ← WINGS 2박 · 고칠 곳 예약표 본관 412행', /박수: 예약표 3박 ← WINGS 2박/.test(v1.lines[1]) && /고칠 곳: 예약표 본관 412행/.test(v1.lines[1]), v1.lines[1]);
   rec('객실 · 상태 줄', /호수: 예약표 신관 306호 ← WINGS 신관 305호/.test(v1.lines[2]) && /상태: 예약표 투숙 ← WINGS 취소/.test(v1.lines[3]), v1.lines[2] + ' | ' + v1.lines[3]);
   rec('다음 할 일: 틀린 줄 4건 — 예약표 고치고 [확인함](예약표 파일 다시 올리기 안내 없음)', /틀린 줄 4건 — 예약표 고치고 \[확인함\]/.test(v1.steps) && !/예약표 파일도 함께 올리기/.test(v1.steps), v1.steps.slice(0, 120));

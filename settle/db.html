@@ -437,7 +437,7 @@ details.opt{margin-top:var(--sp-3)}
       const head = `<tr><th>객실</th><th>체크인~아웃</th><th>박</th><th>플랫폼</th><th>상태</th><th>예약번호</th><th>국적</th><th>연락처</th></tr>`;
       const body = rows.map(L => { const w = L.wi >= 0 ? st.wings.rows[L.wi] : null, n = L.co ? Math.round((Date.parse(L.co) - Date.parse(L.ci)) / 864e5) : "";
         const cls = L.marks.some(m => m.t === "bad") ? "dbad" : L.marks.length ? "dwarn" : "";
-        const room = L.wi >= 0 ? R().roomTxt(L.dong, L.no) : L.room;
+        const room = L.wi >= 0 && !L.bad ? R().roomTxt(L.dong, L.no) : L.room;
         const tr = `<tr class="${cls}"><td><b>${esc(room)}</b></td><td>${esc(R().md(L.ci))}${L.co ? "~" + esc(R().md(L.co)) : ""}</td><td>${esc(String(n))}</td><td>${esc(L.partner)}</td><td>${esc(L.status)}</td><td>${esc(w ? SettleDb.last4(w.resNo) : "")}</td><td>${esc(L.nat || (st.out ? "" : "—"))}</td><td>${L.tel === null ? "—" : L.tel ? "있음" : "없음"}</td></tr>`;
         const sub = L.marks.length ? `<tr class="dsub ${cls}"><td colspan="8"><div class="dsw">${L.marks.map(m => `<${m.id ? `button type="button" data-goto="${esc(m.id)}"` : "span"} class="mk ${m.t}">${m.t === "bad" ? "⚠" : "!"} ${esc(m.text)} <span class="fx">→ 고칠 곳: ${esc(m.fix)}</span></${m.id ? "button" : "span"}>`).join("")}</div></td></tr>` : "";
         return tr + sub; }).join("");

@@ -32,7 +32,7 @@ const g = (room, ci, out, last4, state, platform, extra) => Object.assign({ room
   const r = D.compare(W, L, {});
   const by = k => r.probs.filter(p => p.kind === k);
   rec('2-1 묶음 순서 = 누락 → 날짜 · 박수 → 객실 → 상태', r.probs.map(p => p.kind).join(',') === '0,1,2,3', r.probs.map(p => D.kindName(p.kind)).join(' / '));
-  rec('2-2 누락: 518호 · 예약표에 없음 ← WINGS 있음 · 뒤 4자리', by(0)[0].room === '518호' && by(0)[0].lines[0].s === '예약표에 없음' && by(0)[0].last4 === '1234', JSON.stringify(by(0)[0].lines));
+  rec('2-2 누락: 518호 · OPS 손님 목록에 없음 ← WINGS 있음 · 뒤 4자리', by(0)[0].room === '518호' && by(0)[0].lines[0].s === 'OPS 손님 목록에 없음' && by(0)[0].last4 === '1234', JSON.stringify(by(0)[0].lines));
   rec('2-3 박수: 예약표 3박 ← WINGS 2박 · 고칠 곳 시트 위치', by(1)[0].lines[0].f === '박수' && by(1)[0].lines[0].s === '3박' && by(1)[0].lines[0].w === '2박' && by(1)[0].fix === '예약표 본관 412행', JSON.stringify(by(1)[0]));
   rec('2-4 객실(뒤 4자리로 짝): 호수 신관 306호 ← 신관 305호', by(2)[0].lines[0].f === '호수' && by(2)[0].lines[0].s === '신관 306호' && by(2)[0].lines[0].w === '신관 305호' && by(2)[0].fix === '예약표 신관 88행', JSON.stringify(by(2)[0].lines));
   rec('2-5 상태: 예약표 투숙 ← WINGS 취소', by(3)[0].lines[0].s === '투숙' && by(3)[0].lines[0].w === '취소', JSON.stringify(by(3)[0].lines));
@@ -49,6 +49,23 @@ const g = (room, ci, out, last4, state, platform, extra) => Object.assign({ room
   rec('3-1 WINGS 취소 줄이 목록에 없어도 누락 아님', !r.probs.some(p => p.room === '403호'), r.probs.map(p => p.room).join(','));
   rec('3-2 예약표엔 있는데 WINGS 없음 = 범위 안 1건만', r.probs.length === 1 && r.probs[0].room === '404호' && r.probs[0].lines[0].w === 'WINGS 없음', r.probs.map(p => p.room + ':' + p.lines[0].s).join(','));
 }
+// 4b) 2026-12-21 운영 「DB 명단」(대표 지적 807 · 808 · 1406 · 1609, 가짜 값으로 재현)
+{
+  const W = [w('M0000808', 'main', '808', '2026-12-22', '2026-12-23'),                       // 예약표 연동이 앞 연박과 한 줄(12/19~24)로 합침
+    w('M0001406', 'main', '1406', '2026-12-22', '2026-12-23'),                                // 같은 방 · 입실일에 '사라짐' 줄이 남고 살아 있는 줄은 12/20~24
+    w('M0003307', 'annex', '33073507', '2026-12-22', '2026-12-24'),                           // 윙스 객실 칸에 방 두 개("3307, 3507")
+    w('M0000807', 'main', '807', '2026-12-22', '2026-12-24')];                                // 손님 목록에 없음(메모 빈 칸)
+  const L = [g('main-808', '2026-12-19', '2026-12-24', '1111'), g('main-1406', '2026-12-20', '2026-12-24', '2222'), g('main-1406', '2026-12-22', '2026-12-23', '1406', 'gone'),
+    g('annex-307', '2026-12-22', '2026-12-24', '3307'), g('annex-507', '2026-12-22', '2026-12-24', '3307')];
+  const r = D.compare(W, L, {});
+  const at = room => r.probs.filter(p => p.room === room);
+  rec('4b-1 연박으로 합쳐진 예약표 줄이 WINGS 기간을 덮으면 문제 아님(808)', !at('808호').length && r.nCovered >= 1, r.probs.map(p => p.room + ':' + p.lines.map(l => l.s).join('/')).join(' | '));
+  rec('4b-2 같은 방 · 입실일의 사라진 줄보다 살아 있는 연박 줄 먼저 — "사라짐 ↔ 예약" 안 뜸(1406)', !at('1406호').length, JSON.stringify(at('1406호').map(p => p.lines)));
+  rec('4b-3 윙스 객실 칸이 호수 꼴 아님 → 호수로 안 씀 · 예약번호 뒤 4자리로 두 방 모두 짝(호수 불일치 · 예약표에만 없음)', !r.probs.some(p => /3307350|윙스 객실 배정 전/.test(p.room) || p.lines.some(l => l.f === '호수')) && !r.probs.some(p => /307호|507호/.test(p.room)),
+    r.probs.map(p => p.room + ':' + p.lines.map(l => l.f + l.s + '/' + l.w).join(',')).join(' | '));
+  rec('4b-4 손님 목록에 없는 예약 = "OPS 손님 목록에 없음" + 메모 확인 안내(807)', at('807호').length === 1 && /메모/.test(at('807호')[0].fix), JSON.stringify(at('807호')[0] || {}).slice(0, 160));
+}
+
 // 4) 상태: 노쇼 · 사라짐은 서로 같은 쪽(묵지 않음), 플랫폼은 아는 채널끼리만
 {
   const W = [w('Z0000001', 'main', '501', '2026-12-01', '2026-12-02', 'No Show'), w('Z0000002', 'main', '502', '2026-12-01', '2026-12-02', 'RS', '(서초) 부킹닷컴'),

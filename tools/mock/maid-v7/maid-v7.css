@@ -1,0 +1,55 @@
+/* 룸메이드 단순 화면 v7 맞춤 — 시안 CSS(2026-12-21, Ops 11기 지시 · 대표 지적 원문 "메이드 버전만 조금 과거형 같음")
+   이 파일은 시안 그림에만 쓴다(tools/mock/maid-v7/capture.js가 실제 화면 위에 덧씌움). 2단계(대표 확인 뒤)에 web/ui-b.css 끝으로 옮긴다.
+   지키는 것: 기능 · 단추 이름 · 누름 수 · 순서 · 문구 그대로(CSS만, 단계 점은 아래 .fsstep — 2단계에서 fsRow가 ctDots와 같은 값으로 그림).
+   값은 web/tokens.css 토큰만. 색 뜻(결정 154) · 청소표 색(278, .kd) · 「새로 배정됨」 주황(--asgnew) 그대로. 누르는 칸 44 이상. */
+
+/* ① 알림 두 장(새로 배정됨 · 새 내용): 큰 카드 → v7 알림 한 줄(52px, 앞 점 = 뜻 색, [OK]는 보조 알약) */
+.fs.fshk .fsasgc,.fs.fshk .fsnews{min-height:52px;padding:4px 6px 4px 14px;margin-bottom:8px;border-radius:var(--r-ctl);border:1px solid var(--line);background:var(--card);box-shadow:none;font-size:15px;font-weight:600;gap:8px}
+.fs.fshk .fsasgc{border-color:var(--asgnew-line)}
+.fs.fshk .fsnews{border-color:var(--warn-line)}
+.fs.fshk .fsasgc .fsok,.fs.fshk .fsnews .fsok{min-height:44px;min-width:64px;padding:0 16px;border-radius:999px;background:var(--fill);color:var(--ink);font-size:15px;font-weight:700;box-shadow:none}
+
+/* ② 「지금 할 일 ▶」: 검정 꽉 찬 띠 → 다른 화면(처리 대기 S4 · 커맨드 센터)과 같은 흰 면 + 얇은 선 + 앞 점(브랜드) */
+.fs.fshk .nowl.fsnow{position:relative;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:var(--r-card);box-shadow:var(--shadow-1);padding:12px 14px 12px 32px;margin-bottom:8px}
+.fs.fshk .nowl.fsnow::before{content:"";position:absolute;left:14px;top:21px;width:8px;height:8px;border-radius:50%;background:var(--brand)}
+.fs.fshk .nowl.fsnow .nowl-n{font-size:16px;line-height:1.35}
+.fs.fshk .nowl.fsnow .nowl-n>b:first-child{font-weight:700}
+.fs.fshk .nowl.fsnow .nowl-w{display:block;margin-top:2px;opacity:1;color:var(--muted);font-size:13px}
+
+/* ③ 남은 방 · 끝난 방: 큰 숫자 칸 2개(높이 약 76) → 커맨드 센터 KPI 한 줄(52px, "이름  숫자") */
+.fs.fshk .fssum{grid-template-rows:52px;row-gap:0;column-gap:8px;align-items:center;margin:0 0 8px}
+.fs.fshk .fssum::before,.fs.fshk .fssum::after{grid-row:1;border:1px solid var(--line);border-radius:var(--r-ctl);background:var(--card)}
+.fs.fshk .fssum>span:not(.dot){grid-row:1!important;align-self:center;padding:0 0 0 14px;font-size:14px;font-weight:600;color:var(--ink)}
+.fs.fshk .fssum>b{grid-row:1!important;align-self:center;justify-self:end;padding:0 14px 0 0;font:300 26px/1 var(--font-num);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+
+/* ④ 「다른 동에 내 담당 방이 있습니다」: 노란 큰 상자 → 경고 한 줄(얇은 선 + 연한 면, 앞 ⚠ 그대로) */
+.fs.fshk .fsaway{margin:0 0 8px;padding:10px 14px;border:1px solid var(--warn-line);border-radius:var(--r-ctl);background:var(--warn-bg);box-shadow:none;font-size:14px;line-height:1.4}
+
+/* ⑤ 방 카드: 베이지 바탕(새 내용 · 새로 배정됨) → 모두 흰 면 + 얇은 선, 뜻 색은 선 · 앞 점 · 꼬리표로만 */
+.fs.fshk .fsrow{background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);box-shadow:var(--shadow-1);padding:12px 12px 12px 18px;gap:10px}
+.fs.fshk .fsrow.new{background:var(--card);border-color:var(--warn-line)}
+.fs.fshk .fsrow.asgnew{background:var(--card);border-color:var(--asgnew-line)}
+.fs.fshk .fsrow.no,.fs.fshk .fsrow.hot{background:var(--card);border-color:var(--hot-line)}
+.fs.fshk .fsrow::before{left:7px;top:22px;width:6px;height:6px}
+.fs.fshk .fsasg{display:inline-flex;width:max-content;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:var(--asgnew-bg);border:1px solid var(--asgnew-line);color:var(--ink);font-size:12px;font-weight:700}
+.fs.fshk .fsn{font:600 30px/1.05 var(--font-num);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.fs.fshk .fsk{min-width:0;max-width:100%}
+.fs.fshk .fsk .kd{border-radius:999px;padding:2px 10px;font-size:13px;white-space:normal;max-width:100%}   /* 영어 「Check-out cleaning」이 카드 밖으로 넘치던 것(지금 화면에도 있음)을 칸 안에서 줄바꿈 */
+.fs.fshk .fst.pri{font-size:14px}
+/* 단계 점(커맨드 센터 · 청소 · 재실 표 「진행」과 같은 5단계 · 같은 이름) */
+.fs.fshk .fsstep{display:flex;flex-wrap:wrap;row-gap:2px;white-space:nowrap;align-items:center;gap:8px;margin-top:2px;font-size:13px;font-weight:600;color:var(--muted)}
+.fs.fshk .fsstep .ctdots{margin:0}
+.fs.fshk .fsstep b{color:var(--ink);font-weight:700}
+
+/* ⑥ 주 단추: 검정 브랜드(▶ 시작 · 청소 기록 ▶ · 인스펙 ▶) · 끝내는 단추(✔ 입실 가능 · ✔ 청소 완료)만 초록(결정 154 "초록 = 끝") */
+.fs.fshk .fsgo,.fs.fshk .fsgo.ok,.fs.fshk .fsgo.wait{min-height:52px;border-radius:var(--r-ctl);background:var(--brand);color:var(--on-brand);font-size:17px;font-weight:700;box-shadow:none}
+.fs.fshk .fsgo[data-svc="done"]{background:var(--ok-line);color:var(--on-ok)}
+.fs.fshk .fs2{min-height:44px;border:1px solid var(--line);border-radius:var(--r-ctl);background:var(--card);color:var(--ink);font-size:15px;font-weight:600}
+.fs.fshk .fs2[data-svc="stillin"]{border-color:var(--hot-line);color:var(--hot)}
+
+/* ⑦ 아래 고정 줄: 회색 덩어리 3개 → 흰 면 + 얇은 선 알약(아이콘 + 글자 한 줄), 문제 알리기만 빨간 선 */
+.fshk .fsbar{gap:8px}
+.fshk .fsbar button{min-height:52px!important;border:1px solid var(--line)!important;background:var(--card)!important;color:var(--ink);border-radius:var(--r-ctl)!important;font-size:15px!important;box-shadow:var(--shadow-1)}
+.fshk .fsbar .fsrep{border-color:var(--hot-line)!important;color:var(--hot)!important}
+@media(min-width:700px){.fshk .fsbar{padding-left:calc(50% - 320px);padding-right:calc(50% - 320px)}.fshk .fsbar button{flex-direction:row!important;gap:6px!important}}   /* 휴대폰은 아이콘 위 · 글자 아래 그대로(영어 「Discard linen」 폭) */
+

@@ -1,0 +1,50 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{margin:0;font:15px/1.45 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;background:#F5F5F3;color:#202124}
+.wrap{max-width:980px;margin:0 auto;padding:16px}
+h2{font-size:20px;margin:0 0 4px}.sub{color:#6F6F6F;font-size:13px;margin:0 0 12px}
+.basis{background:#fff;border:1px solid #E8E8E5;border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:14px}
+.basis b{color:#1D1D1F}.basis .k{display:inline-block;background:#1D1D1F;color:#fff;border-radius:6px;padding:1px 8px;font-size:12px;margin-right:6px}
+.rows{background:#fff;border:1px solid #E8E8E5;border-radius:12px}
+.row{display:grid;grid-template-columns:140px 1fr 250px;gap:10px;align-items:center;padding:10px 12px;border-top:1px solid #E8E8E5}
+.row:first-child{border-top:0}.who b{display:block;font-size:16px}.who small{color:#6F6F6F;font-size:12px}
+.rooms{display:flex;flex-wrap:wrap;gap:6px}
+.rc{display:inline-flex;align-items:center;gap:4px;border:1px solid #D6D6D2;border-radius:8px;padding:4px 8px;font-variant-numeric:tabular-nums;font-weight:700;min-height:32px;box-sizing:border-box}
+.rc i{font-style:normal;font-size:11px;font-weight:600;color:#6F6F6F}.rc.out{border-left:4px solid #C83B43}.rc.full{border-left:4px solid #4A90C8}.rc.lite{border-left:4px solid #E3A23B}
+.rc .x{color:#6F6F6F;font-weight:400;margin-left:2px}
+.rc.chg{outline:2px solid #E3A23B}
+.inp{display:flex;gap:6px}.inp input{flex:1;min-height:44px;border:1px solid #CFCFCA;border-radius:10px;padding:0 10px;font-size:16px}
+.inp button{min-height:44px;border:0;border-radius:10px;background:#1D1D1F;color:#fff;font-weight:700;padding:0 14px;font-size:15px;white-space:nowrap}
+.none{margin-top:12px;background:#fff;border:1px solid #E8E8E5;border-radius:12px;padding:10px 12px}
+.none h3{margin:0 0 6px;font-size:15px}.none h3 b{color:#C83B43}
+.none .rc{background:#FBEDEE}
+.hint{font-size:13px;color:#6F6F6F;margin:6px 0 0}
+.toast{margin-top:10px;background:#E9F4EE;border-radius:10px;padding:8px 12px;font-size:14px;color:#1F5E40}
+.ask{margin-top:10px;background:#FFF6E5;border:1px solid #E3C27A;border-radius:10px;padding:8px 12px;font-size:14px}
+.ask button{margin-left:8px;min-height:36px;border-radius:8px;border:1px solid #1D1D1F;background:#fff;font-weight:700;padding:0 10px}
+.ask button.m{background:#1D1D1F;color:#fff}
+.foot{display:flex;justify-content:space-between;margin-top:12px}.foot button{min-height:44px;border-radius:10px;border:1px solid #CFCFCA;background:#fff;padding:0 14px;font-weight:700}
+.foot .m{background:#1D1D1F;color:#fff;border:0}
+.tag{font-size:11px;color:#9A6A12;font-weight:700}
+@media(max-width:600px){.wrap{padding:12px}.row{grid-template-columns:1fr;gap:6px}.who{display:flex;justify-content:space-between;align-items:baseline}.who b{display:inline}}
+</style></head><body><div class="wrap">
+<h2>오늘 배정 · 본관</h2><p class="sub">직원 줄에 호수를 치면 바로 그 직원에게 배정됩니다 · 예) 1203 1205 · 1203-1206</p>
+<div class="basis"><span class="k">지금 기준</span><b>구글 청소표</b> — 청소표에서 그 방 담당을 바꾸면 여기서 정한 담당은 청소표대로 돌아갑니다(시작한 방 빼고). <span class="tag">주황 테두리 = 청소표와 다름</span></div>
+<div class="rows">
+ <div class="row"><div class="who"><b>직원A</b><small>5실 · 퇴실 3 · 재실 2</small></div>
+  <div class="rooms"><span class="rc out">1203<i>퇴실</i><span class="x">×</span></span><span class="rc out">1205<i>퇴실</i><span class="x">×</span></span><span class="rc out">1206<i>퇴실</i><span class="x">×</span></span><span class="rc lite">1310<i>재실</i><span class="x">×</span></span><span class="rc full chg">1412<i>전체</i><span class="x">×</span></span></div>
+  <div class="inp"><input placeholder="호수 입력" value=""><button>배정</button></div></div>
+ <div class="row"><div class="who"><b>직원B</b><small>4실 · 퇴실 2 · 재실 2</small></div>
+  <div class="rooms"><span class="rc out">702<i>퇴실</i><span class="x">×</span></span><span class="rc out">705<i>퇴실</i><span class="x">×</span></span><span class="rc lite">812<i>재실</i><span class="x">×</span></span><span class="rc lite">815<i>재실</i><span class="x">×</span></span></div>
+  <div class="inp"><input value="1501-1503"><button>배정</button></div></div>
+ <div class="row"><div class="who"><b>직원C</b><small>0실</small></div>
+  <div class="rooms"><span class="hint" style="margin:0">아직 방 없음</span></div>
+  <div class="inp"><input placeholder="호수 입력"><button>배정</button></div></div>
+</div>
+<div class="ask">1501호는 <b>직원A</b>님 방입니다. 직원B님으로 옮길까요?<button class="m">옮김</button><button>건너뜀</button></div>
+<div class="toast">✓ 직원B · 1502 · 1503 배정 (1501은 물어봄) — 다음: 배정 안 된 방 6실</div>
+<div class="none"><h3>배정 안 된 방 <b>6</b>실</h3>
+ <div class="rooms"><span class="rc out">1601<i>퇴실</i></span><span class="rc out">1602<i>퇴실</i></span><span class="rc lite">1611<i>재실</i></span><span class="rc lite">1702<i>재실</i></span><span class="rc full">1708<i>전체</i></span><span class="rc lite">1715<i>재실 · 청소표 "직원9"</i></span></div>
+ <p class="hint">호수를 위 직원 줄에 치거나, 방을 누른 뒤 직원을 고르면 됩니다. 청소표 이름이 계정과 안 맞는 방도 여기에 모입니다.</p></div>
+<div class="foot"><button>방금 것 되돌리기</button><button class="m">배정 끝</button></div>
+</div></body></html>

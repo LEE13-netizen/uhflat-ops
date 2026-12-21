@@ -1432,7 +1432,7 @@
       rows = L.map(x => { const l = (x.log || [])[0]; return row(x.updatedAt || x.at, (x.building ? x.building + " " : "") + x.no, esc(x.item), `${esc(x.date ? x.date.slice(5).replace("-", "/") : "")} 발견 · ${esc(x.place)} · <span class="chip ${x.status === "폐기" ? "off" : "ok"}">${esc(x.status)}</span>${l ? ` · ${esc(whoLine(l))}` : ""}`); });
       note = "";   // 안내는 카드 위 한 줄(보관 중인 것은 바로 위 「분실물」 칸)
     } else if (k === "hand") {
-      const hv = (st.handovers || []).filter(h => h.at >= since && day(h.at) && (OPS.isMgr(st.role) || h.dept === st.role) && has(h.memo, h.why, h.by)).map(h => ({ at: h.at, h: row(h.at, OPS.deptName(h.dept), `인수인계 보냄${h.leftTotal ? ` · 남긴 일 ${h.leftTotal}건` : ""}`, `${esc(whoLine(h))}${h.memo ? ` · 메모: <span data-noi18n>${esc(h.memo)}</span>` : ""}${h.why ? ` · 이유: ${esc(h.why)}` : ""}`) }));
+      const hv = (st.handovers || []).filter(h => h.at >= since && day(h.at) && (OPS.isMgr(st.role) || h.dept === st.role) && has(h.memo, h.why, h.by)).map(h => ({ at: h.at, h: row(h.at, OPS.deptName(h.dept), `인수인계 보냄${h.leftTotal ? ` · 남긴 일 ${h.leftTotal}건` : ""}`, `${esc(whoLine(h))}${h.memo ? ` · <span data-noi18n>${esc(hvPartsTxt(h.memo))}</span>` : ""}${h.why ? ` · 이유: ${esc(h.why)}` : ""}`) }));
       const ho = (st.handoffs || []).filter(h => h.at >= since && day(h.at) && (OPS.isMgr(st.role) || h.dept === st.role) && has(h.by)).map(h => ({ at: h.at, h: row(h.at, OPS.deptName(h.dept), `${multiB() ? esc(hoBName(h.b)) + " " : ""}인수인계 받음${h.proxy ? " (대신 확인)" : ""}${Array.isArray(h.hv) && h.hv.length ? ` · 메모 ${h.hv.length}건` : ""} · 넘겨받은 일 ${(h.items || []).length}건`, esc(whoLine(h))) }));
       rows = hv.concat(ho).sort((a, b) => b.at - a.at).map(x => x.h);
       note = "인수인계를 보낸 기록(근무 끝)과 받은 기록(근무 시작)입니다. 고치거나 지울 수 없습니다.";
@@ -7960,13 +7960,14 @@
       <p class="sub">근무를 마칠 때 누릅니다. 남은 내 일과 메모가 다음 근무자에게 <b>인수인계</b>됩니다.${onD ? "" : " 근무 시작을 누르지 않았어도 인수인계를 남길 수 있습니다."}</p>
       <div class="acts"><button type="button" class="btn main" data-hvsend="1">근무 끝${tot ? ` · 남은 내 일 ${tot}건` : ""}</button></div></section>`;
     const list = `<section class="card"><h2>인수인계 기록 <span class="c">${hos.length}</span></h2>${hos.length ? `<div class="hvh">${hos.map(h => `<div class="hvr"><div class="sh"><b>${esc(hm(h.at))}</b> <span class="dc dc-${esc(h.dept)}">${icon(h.dept, 14)}${esc(OPS.deptName(h.dept))}</span> ${esc(nameOf(h.uid, h.by) || h.by || "")}${h.leftTotal ? ` · <span class="warnt">남긴 일 ${h.leftTotal}건</span>` : " · 남긴 일 없음"}${h.other && h.other.length ? ` · 따로 ${h.other.reduce((n, x) => n + (x.n || 0), 0)}건` : ""}${chatOn() && OPS.ChatData && h.shiftStart && h.at > h.shiftStart ? ` · <button type="button" class="lnk" data-chshift="${+h.shiftStart}|${+h.at}">이 근무 대화</button>` : ""}</div>
-        ${h.toAt ? `<div class="sx">받는 사람: ${esc(hvToText(h.dept, h.b || "", h.toAt))}</div>` : ""}${h.memo ? `<div class="sx">메모: <span data-noi18n>${esc(h.memo)}</span></div>` : ""}${h.why ? `<div class="sx">이유: ${esc(h.why)}</div>` : ""}${h.left && h.left.length ? `<div class="sx w">${h.left.map(x => esc(x.label) + " " + x.n + hvNos(x)).join(" · ")}</div>` : ""}${h.other && h.other.length ? `<div class="sx">따로: ${h.other.map(x => esc(x.label) + " " + x.n).join(" · ")}</div>` : ""}${hvStatus(h)}</div>`).join("")}</div>` : `<div class="empty">아직 인수인계 기록이 없습니다.</div>`}</section>`;
+        ${h.toAt ? `<div class="sx">받는 사람: ${esc(hvToText(h.dept, h.b || "", h.toAt))}</div>` : ""}${hvParts(h.memo)}${h.why ? `<div class="sx">이유: ${esc(h.why)}</div>` : ""}${h.left && h.left.length ? `<div class="sx w">${h.left.map(x => esc(x.label) + " " + x.n + hvNos(x)).join(" · ")}</div>` : ""}${h.other && h.other.length ? `<div class="sx">따로: ${h.other.map(x => esc(x.label) + " " + x.n).join(" · ")}</div>` : ""}${hvStatus(h)}</div>`).join("")}</div>` : `<div class="empty">아직 인수인계 기록이 없습니다.</div>`}</section>`;
     return `<div class="cols"><div>${dutyCard()}${leftCard}${form}</div><div>${list}${csvBox("hv", "인수인계 기록")}</div></div>`;
   }
   function closeShift() { return oneAtATime("closeShift", closeShiftNow); }
   async function closeShiftNow() {
     const r = st.role, P = leftParts(r), L = P.mine, tot = P.tot, a = actor();
-    const memo = OPS.mask(String(($("hvMemo") || {}).value || "").trim()).slice(0, 500), why = OPS.mask(String(($("hvWhy") || {}).value || "").trim()).slice(0, 300);
+    const memo = hvFormVal(), why = OPS.mask(String(($("hvWhy") || {}).value || "").trim()).slice(0, 300);
+    if (memo.length > HV_MAX) { flash(`메모가 ${memo.length - HV_MAX}자 넘습니다(네 칸 합계 ${HV_MAX}자). 줄여 주십시오.`); hvLeftPaint(); return; }
     if (tot && !why) { flash("남은 일이 있으면 넘기는 이유를 적어 주십시오."); if ($("hvWhy")) $("hvWhy").focus(); return; }
     try {
       const b = hvToB(), toAt = nextShiftStart(), onD = !!myDuty();
@@ -8008,7 +8009,7 @@
   // 받지 않은 인수인계 알림을 보는 사람: SYSTEM OWNER · 관리 · 그 부서 부서장. 로그인 없는 시험판은 staffTest=1(일반 직원 흉내)이면 안 보임(staffTestHead=1 이면 보임)
   const hvBoss = r => OPS.Auth ? !!(OPS.Auth.owner || OPS.isMgr(r) || OPS.headOf(r)) : (OPS.isMgr(r) || mem.get("staffTest", "") !== "1" || mem.get("staffTestHead", "") === "1");
   const hvStatus = h => { if (!(h.rule >= 3) || !hvHas(h)) return ""; const x = hvRecv(h); return x ? `<div class="sx hvst ok">받음: <span data-noi18n>${esc(nameOf(x.uid, x.by) || x.by || "")}</span> · ${esc(hm(x.at))}${x.proxy ? " (대신 확인)" : ""}</div>` : `<div class="sx hvst wait">아직 아무도 받지 않음</div>`; };
-  const hvMemoHtml = (h, status) => `<div class="hvin"><div class="sh"><b data-noi18n>${esc(nameOf(h.uid, h.by) || h.by || "")}</b> <span class="w" style="display:inline">${esc(hm(h.at))}${h.b && multiB() ? " · " + esc(bName(h.b)) : ""}</span>${h.leftTotal ? ` · <span class="warnt">남긴 일 ${h.leftTotal}건</span>` : ""}</div>${h.memo ? `<div class="sx">메모: <span data-noi18n>${esc(h.memo)}</span></div>` : ""}${h.why ? `<div class="sx">이유: ${esc(h.why)}</div>` : ""}${h.left && h.left.length ? `<div class="sx w">${h.left.map(x => esc(x.label) + " " + x.n + hvNos(x)).join(" · ")}</div>` : ""}${hvSent(h).map(x => `<div class="sx w hvsent">${esc(x.label)} ${x.n}${hvNos(x)}</div>`).join("")}${status ? hvStatus(h) : ""}</div>`;
+  const hvMemoHtml = (h, status) => `<div class="hvin"><div class="sh"><b data-noi18n>${esc(nameOf(h.uid, h.by) || h.by || "")}</b> <span class="w" style="display:inline">${esc(hm(h.at))}${h.b && multiB() ? " · " + esc(bName(h.b)) : ""}</span>${h.leftTotal ? ` · <span class="warnt">남긴 일 ${h.leftTotal}건</span>` : ""}</div>${hvParts(h.memo)}${h.why ? `<div class="sx">이유: ${esc(h.why)}</div>` : ""}${h.left && h.left.length ? `<div class="sx w">${h.left.map(x => esc(x.label) + " " + x.n + hvNos(x)).join(" · ")}</div>` : ""}${hvSent(h).map(x => `<div class="sx w hvsent">${esc(x.label)} ${x.n}${hvNos(x)}</div>`).join("")}${status ? hvStatus(h) : ""}</div>`;
   // 내가 받을 것 전체: 인수인계(메모) + 넘겨받은 일(이번 근무 시작 전에 생겨 아직 안 끝난 것)
   function hvInParts(r) {
     if (OPS.isMgr(r) || fieldSimple()) return { hv: [], T: [], D: [], n: 0 };
@@ -8052,6 +8053,29 @@
   }
   // 인수인계 창: [근무 끝]을 누르면 뜬다. 남은 내 일은 자동(ERR-037 내 몫) · 남은 일이 있으면 이유 필수(자주 쓰는 이유는 눌러서 채움) · 메모는 선택
   const HV_WHY = ["다음 근무에서 이어서", "손님 재실 · 외출 중", "부품 · 물품 대기", "시간 부족"];
+  // [web] 2026-12-21 결정 207 = 가(2026-12-12 대표 "인수인계 · 청소 · 시설 · 이슈", 설계 docs/템플릿바로찾기-인수인계칸-메모.md 3장) — 리허설 R12에서 구현이 빠진 것을 찾아 만듦.
+  //   화면은 네 칸, 저장은 지금 memo 한 칸에 "줄 맨 앞 머리표"로(Ops 11기 판단 가 — DB 변경 없음, 감사 기록 0039의 memo 가림(결정 88)이 그대로 적용).
+  //   머리표 글자는 여기 한 곳 · 언어와 상관없이 같은 저장 형식(보이는 칸 이름만 번역). 머리표 없는 옛 기록 = 「인수인계」 칸.
+  //   나(parts 칸 + 새 DB 규칙)는 하지 않음: 새 칸은 0039 감사 기록 가림 경로(memo · why) 밖이라 전화번호가 가려지지 않아 DB 규칙이 따로 필요했다.
+  const HV_PARTS = [["gen", "인수인계", "예) 1207호 23시 도착 예정"], ["clean", "청소", "예) 1504호 재실 요청 15시 이후"], ["fm", "시설", "예) 1504호 리모컨 교체 부품 내일 입고"], ["issue", "이슈", "예) 1203호 소음 불만 — 내일 아침 다시 확인"]];
+  const HV_TAG = { clean: "[청소]", fm: "[시설]", issue: "[이슈]" }, HV_MAX = 1000;
+  const hvTagOf = line => Object.keys(HV_TAG).find(k => line.startsWith(HV_TAG[k])) || "";
+  function hvJoin(o) {   // 칸 글 → 저장 글. 글 안의 줄이 머리표로 시작하면 앞에 빈칸 하나(칸이 잘못 나뉘지 않게)
+    const safe = t => String(t || "").trim().split("\n").map(l => (hvTagOf(l) ? " " + l : l)).join("\n");
+    return HV_PARTS.map(([k]) => { const t = safe(o[k]); return !t ? "" : k === "gen" ? t : HV_TAG[k] + " " + t; }).filter(Boolean).join("\n");
+  }
+  function hvSplit(memo) {   // 저장 글 → { gen, clean, fm, issue }(빈 칸은 "")
+    const o = { gen: [], clean: [], fm: [], issue: [] }; let cur = "gen";
+    String(memo || "").split("\n").forEach(l => { const k = hvTagOf(l); if (k) { cur = k; l = l.slice(HV_TAG[k].length).replace(/^ /, ""); } o[cur].push(l); });
+    const r = {}; Object.keys(o).forEach(k => { r[k] = o[k].join("\n").trim(); }); return r;
+  }
+  // 칸별 줄(빈 칸은 안 보임). cls = 줄 class
+  const hvParts = (memo, cls) => { if (!memo) return ""; const P = hvSplit(memo); return HV_PARTS.filter(([k]) => P[k]).map(([k, n]) => `<div class="${cls || "sx"} hvpart"><b class="hvpk">${esc(n)}</b> <span data-noi18n>${esc(P[k])}</span></div>`).join(""); };
+  const hvPartsTxt = memo => { if (!memo) return ""; const P = hvSplit(memo); return HV_PARTS.filter(([k]) => P[k]).map(([k, n]) => `${n}: ${P[k]}`).join(" · "); };
+  const hvId = k => (k === "gen" ? "hvMemo" : "hvMemo-" + k);   // 「인수인계」 칸은 예전 칸 id 그대로
+  const hvFormVal = () => { const o = {}; HV_PARTS.forEach(([k]) => { o[k] = OPS.mask(String(($(hvId(k)) || {}).value || "").trim()); }); return hvJoin(o); };
+  function hvLeftPaint() { const e = $("hvLeft"); if (!e) return; const n = hvFormVal().length; e.textContent = n > HV_MAX ? `${n - HV_MAX}자 넘음 — 줄여 주세요(합계 ${HV_MAX}자)` : `남은 글자 ${HV_MAX - n}자(네 칸 합계 ${HV_MAX}자)`; e.classList.toggle("warnt", n > HV_MAX); }
+  document.addEventListener("input", e => { if (e.target.id && e.target.id.indexOf("hvMemo") === 0) hvLeftPaint(); });
   function hvSendOpen() {
     if (st.locked || !st.store) return;
     if (document.body.classList.contains("drawer")) drawer(false);   // 메뉴에서 눌렀으면 메뉴를 닫고 창을 띄운다
@@ -8066,7 +8090,9 @@
         ${tot ? `<p class="hvq">남은 일 ${tot}건을 넘기는 이유(필수)</p>
         <div class="chips hvwhy" role="group" aria-label="자주 쓰는 이유">${HV_WHY.map(w => `<button type="button" data-hvwhy="${esc(w)}">${esc(w)}</button>`).join("")}</div>
         <label class="f"><textarea id="hvWhy" maxlength="300" required aria-label="남은 일을 넘기는 이유" placeholder="예) 부품 대기, 손님 외출 중, 다음 근무에서 이어서"></textarea></label>` : ""}
-        <label class="f">메모(선택)<textarea id="hvMemo" maxlength="500" placeholder="예) 1207호 23시 도착 예정, 1504호 리모컨 교체 부품 내일 입고"></textarea></label>
+        <p class="hvq">메모(모두 선택 · 빈 칸은 받는 사람에게 안 보임)</p>
+        ${HV_PARTS.map(([k, n, ph]) => `<label class="f hvmf">${esc(n)}<textarea id="${hvId(k)}" rows="2" maxlength="${HV_MAX}" placeholder="${esc(ph)}"></textarea></label>`).join("")}
+        <p class="sub hint" id="hvLeft" role="status">남은 글자 ${HV_MAX}자(네 칸 합계 ${HV_MAX}자)</p>
         <div class="acts dacts"><button type="submit" class="btn main">${onD ? "인수인계하고 근무 끝" : "인수인계 남기기"}</button></div></form>
       <p class="sub hint">누가 받는지는 미리 정해지지 않습니다. 다음 근무에서 근무 시작을 누른 사람이 받고, 받으면 인수인계 기록에 이름이 남습니다.</p>
       <p class="sub hint">인수인계 기록은 고치거나 지울 수 없습니다. 남은 일은 그대로 다음 근무자에게 넘어갑니다.</p>`;

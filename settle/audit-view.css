@@ -108,3 +108,51 @@ body{background:var(--bg-grid,none),var(--bg)}
 .sc-cov{margin:4px 0 10px}
 @media (max-width:760px){.sc-row .av-row{grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"a d r" "w w w" "f f f"}.sc-row .av-row .c2{display:block;grid-area:d;color:var(--muted)}}
 .sc-body .sc-flag{margin:0 14px 12px}
+/* 2026-12-21 플랫폼별 금액표(settle/ledger.js) — 일일 · 월 정산. 줄 = 플랫폼, 불일치 예약은 그 줄 아래로 펼침 */
+.pl-nav{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:0 14px 10px}
+.pl-nav input[type=date]{min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:var(--r-ctl);background:var(--card);font-size:16px}
+.pl-nav .btn{min-width:44px}
+.pl-days{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:var(--t-cap);color:var(--hot);font-weight:600}
+.pl-days .chip{min-height:44px;padding:0 10px;border:1px solid var(--hot);border-radius:999px;background:var(--hot-bg);color:var(--hot);font-weight:700;cursor:pointer}
+.av-list .probs.pl>li.av-grp.pl-h,.av-list .probs.pl>li.av-grp.pl-r{display:grid;grid-template-columns:minmax(0,1.3fr) 64px minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 130px;align-items:center;gap:10px}
+.av-list .probs.pl>li.av-grp.pl-h span:not(:first-child){text-align:right}
+.av-list .probs.pl>li.av-grp.pl-r{background:var(--card);color:var(--ink);font-size:var(--t-body);font-weight:500;padding:10px 14px!important;min-height:46px;font-variant-numeric:tabular-nums}
+.pl-r .pc{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl-r .pn,.pl-r .ps,.pl-r .pp,.pl-r .pd{text-align:right;white-space:nowrap}
+.pl-r .pd .x{color:var(--hot);font-weight:700}.pl-r .q{color:var(--muted)}
+.pl-r .pst{display:flex;align-items:center;gap:6px;justify-content:flex-end;font-size:var(--t-cap);font-weight:700;white-space:nowrap}
+.av-list .probs.pl>li.av-grp.pl-r.pl-bad{background:var(--hot-bg)}
+.pl-r.pl-bad .pst{color:var(--hot)}.pl-r.pl-ok .pst{color:var(--ok)}.pl-r.pl-noch .pst{color:var(--warn)}
+.pl-r.pl-nofile .pst,.pl-r.pl-wait .pst,.pl-r.pl-nonplat .pst{color:var(--muted);font-weight:600}
+.av-list .probs.pl>li.av-grp.pl-r.pl-t{background:var(--soft);font-weight:700;border-top:2px solid var(--line)!important}
+.av-list .probs.pl>li.pl-sub .av-row{padding-left:28px;background:var(--card)}
+.av-list .probs.pl>li.pl-sub .av-li-act{padding-left:28px}
+.av-list .probs.pl>li.pl-empty{padding:16px 14px!important;color:var(--muted);font-weight:500}
+.sc-sum{display:flex!important;flex-wrap:wrap;gap:4px 12px;align-items:center;padding:4px 14px;font-weight:700}
+.sc-sum .sub{font-weight:400}
+#scCard .sc-flag{margin:0 14px 12px}
+@media (max-width:760px){
+  .av-list .probs.pl>li.av-grp.pl-h{display:none!important}
+  .av-list .probs.pl>li.av-grp.pl-r{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"c st" "s s" "p p" "d d";row-gap:2px}
+  .pl-r .pc{grid-area:c}.pl-r .pst{grid-area:st}.pl-r .pn{display:none}
+  .pl-r .ps{grid-area:s}.pl-r .pp{grid-area:p}.pl-r .pd{grid-area:d}
+  .pl-r .ps,.pl-r .pp,.pl-r .pd{display:flex;justify-content:space-between;font-size:var(--t-cap)}
+  .pl-r .ps::before,.pl-r .pp::before,.pl-r .pd::before{content:attr(data-k);color:var(--muted);font-weight:400}
+  .av-list .probs.pl>li.pl-sub .av-row,.av-list .probs.pl>li.pl-sub .av-li-act{padding-left:14px}
+}
+/* 펼친 예약 줄은 한 줄로: 내용 · [특이사항 남기기] · 근거 보기(누르면 아래로) */
+.av-list .probs.pl>li.pl-sub{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:8px}
+.av-list .probs.pl>li.pl-sub .av-row{grid-template-columns:118px 124px 56px minmax(170px,1fr) 84px minmax(0,190px)}
+.av-list .probs.pl>li.pl-sub .av-row .why,.av-list .probs.pl>li.pl-sub .av-row .fix{white-space:normal}
+.av-list .probs.pl>li.pl-sub .av-li-act{display:flex;align-items:center;gap:8px;padding:0 14px 0 0;margin:0;flex-wrap:nowrap}
+.av-list .probs.pl>li.pl-sub .av-li-act details{margin:0;flex:0 0 auto}
+.av-list .probs.pl>li.pl-sub:has(details[open]){grid-template-columns:1fr}
+.av-list .probs.pl>li.pl-sub:has(details[open]) .av-li-act{flex-wrap:wrap;padding:0 14px 10px 28px}
+.av-list .probs.pl>li.pl-sub:has(details[open]) .av-li-act details{flex:1 1 100%}
+.av-list .probs.pl>li.pl-sub form{grid-column:1/-1;padding:0 14px 12px 28px}
+@media (max-width:760px){
+  .av-list .probs.pl>li.pl-sub{grid-template-columns:1fr}
+  .av-list .probs.pl>li.pl-sub .av-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"a r" "w w" "f f"}
+  .av-list .probs.pl>li.pl-sub .av-li-act{padding:0 14px 8px;flex-wrap:wrap}
+}
+.pl-cmp{padding:0 14px;margin:4px 0 10px}

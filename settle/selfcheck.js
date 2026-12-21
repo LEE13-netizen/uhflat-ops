@@ -10,6 +10,7 @@
   "use strict";
   // 결정 375 = 가: 처음 기준 — 바꿀 곳은 여기 한 곳(원칙 4). 서버 설정(settle_config)으로 옮기려면 새 DB 규칙이 필요해 Ops에 따로 물음.
   const CFG = { cap: 5000000, mult: 5 };
+  const NONPLAT = new Set(["VIP", "현장결제"]);
   const NAME = { amt: "⑦ 이상 금액", dup: "② 같은 예약 두 방", info: "⑧ 정보 누락" };
   const FIX = {
     amt: "예약표 그 칸 금액 확인(0 하나 더 · 합계를 1박 칸에 적음 등)",
@@ -60,7 +61,7 @@
     const infoG = new Map();
     all.filter(inRange).forEach(x => {
       if (x.a <= 0) return;
-      const noCh = !x.ch, noNo = !!x.ch && !x.tk && !x.nonOta; if (!noCh && !noNo) return;
+      const noCh = !x.ch, noNo = !!x.ch && !x.tk && !x.nonOta && !NONPLAT.has(x.ch);   // 2026-12-21: 현장결제 · VIP는 원래 예약번호 · 정산 파일이 없음(엔진 MM_NON_PLATFORM과 같은 목록) if (!noCh && !noNo) return;
       const k = x.room + "|" + x.ad, g = infoG.get(k) || { kind: "info", room: x.room, d: x.d, n: 0, amt: 0, noCh, ch: x.ch };
       g.n++; g.amt += x.a; if (x.d < g.d) g.d = x.d; infoG.set(k, g);
     });

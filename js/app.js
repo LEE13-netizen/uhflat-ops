@@ -1307,8 +1307,9 @@
           det = `<tr class="gdr"><td colspan="9"><div class="gdet">${!D ? `<p class="sub">불러오는 중…</p>` : D.err ? `<p class="rhwarn">${esc(D.err)}</p>` : !g ? `<p class="sub">이 예약의 정보가 지워졌거나 바뀌었습니다.</p>` : `
             <p>예약번호 <b data-noi18n>${esc(g.resNo || "-")}</b></p>${gTypeFull(x.room) ? `<p class="gdty">룸타입 <span data-noi18n>${esc(gTypeFull(x.room))}</span></p>` : ""}
             <p>연락처 ${g.phone1 ? [g.phone1, g.phone2].filter(Boolean).map(n => `<a href="${esc(G.tel(n))}" data-noi18n>${esc(G.show(n))}</a>`).join(" · ") : g.phoneGone ? "연락처 지움(퇴실 3개월)" : "없음"}</p>
+            ${g.note ? `<p class="gnote">특이사항 <span data-noi18n>${esc(g.note)}</span>${g.noteAt ? ` <span class="sub">${esc(rhAt(new Date(g.noteAt).getTime()))}</span>` : ""}</p>` : ""}
             <p class="sub">출처: ${x.sheetPos ? `예약표 · <span data-noi18n>${esc(x.sheetPos)}</span>` : "예약표 또는 직접 입력"}${x.state === "gone" ? " · 예약표에서 사라진 예약입니다. 취소인지 예약표 · 플랫폼에서 확인해 주십시오." : ""}</p>
-            <p><button type="button" class="lnk" data-room="${esc(x.room)}">객실 열기</button></p>`}</div></td></tr>`;
+            <p><button type="button" class="lnk" data-room="${esc(x.room)}">객실 열기</button></p>${gsStay(x, g, R.rows)}`}</div></td></tr>`;
         }
         const ty = gType(x.room);
         return `<tr class="grow" tabindex="0" data-gx="${esc(k)}" aria-expanded="${open}"><td class="gd">${esc(mdTxt(x.ci))}</td><td class="gd gd2">${esc(mdTxt(x.out))}</td><td class="gn">${x.nights}박</td><td class="gr">${esc(gRoomTxt(x.room))}</td><td class="gty${ty ? "" : " gnil"}">${ty ? `<span data-noi18n title="${esc(gTypeFull(x.room) || ty)}">${esc(ty)}</span>` : "—"}</td><td class="gnm"><span data-noi18n>${esc(x.name || "이름 없음")}</span></td><td class="grs">${x.resLast4 ? `…<span data-noi18n>${esc(x.resLast4)}</span>` : "—"}</td><td class="gpf">${x.platform ? `<span data-noi18n>${esc(x.platform)}</span>` : "—"}</td><td class="gst"><span class="chip ${s[1]}">${esc(s[0])}</span></td></tr>${det}`;
@@ -1332,6 +1333,104 @@
         ${body}
       </section>`;
   }
+  // [web] 2026-12-21 대표 결정 419 = 가(Ops 11기 전달, 대표 원문 "419 가"): 손님 장부 줄을 펼치면 「이 투숙 기간 기록」 — 손님 한 명 기준으로 모아 본다.
+  //   새 저장 · 새 서버 함수 · 새 CSV 없음: 지금 있는 객실 이력(rhItems · rhLoad)을 객실 + [입실, 퇴실] 시각으로 거른다(docs/손님장부-0050-설계.md 2-5).
+  //   · 경계일은 시각으로 나눈다: 입실일 = 그날 [입실] 기록 시각, 없으면 15:00 / 퇴실일 = 그날 퇴실 기록 시각, 없으면 11:00(OPS.CTX.ciTime · coTime이 있으면 그 값)
+  //   · 룸체인지: 같은 예약번호의 다른 방 줄(예약표가 나눈 것 — 이미 받은 장부 목록에서, 서버에 다시 묻지 않음) · 옛 방 movedFrom(0054) ·
+  //     OPS 룸체인지 등록(그날 객실 기록 rmChg — 그 시각에 옛 방 구간을 끊고 새 방 구간을 잇는다)
+  //   · 채팅은 글 안 호수(객실 id)로만 찾는다(손님 이름으로 찾지 않음). 목록 줄에는 손님 정보를 새로 넣지 않는다(0028 조건 3)
+  //   · 한계: 1년이 지나 지워진 기록 · 이 화면이 받아 두지 않은 기록은 빠진다
+  const GS_PAGE = 20, GS_CHAT_TTL = 60e3, gsChatC = new Map();
+  const gsT = (d, hm) => new Date(d + "T" + hm + ":00+09:00").getTime();
+  const gsCiT = () => (OPS.CTX && /^\d{2}:\d{2}$/.test(OPS.CTX.ciTime || "") ? OPS.CTX.ciTime : "15:00");
+  const gsCoT = () => (OPS.CTX && /^\d{2}:\d{2}$/.test(OPS.CTX.coTime || "") ? OPS.CTX.coTime : "11:00");
+  const gsDocs = rid => { const c = rhC.get(rid), m = new Map(); ((c && c.list) || []).forEach(x => { if (x && x.date) m.set(x.date, x); }); [st.svcPrev && st.svcPrev[rid], st.svc && st.svc[rid]].forEach(x => { if (x && x.date) m.set(x.date, x); }); return m; };
+  function gsWin(rid, ci, out) {
+    const D = gsDocs(rid), a = D.get(ci), b = D.get(out);
+    return { from: a && a.ci && a.ci.at ? a.ci.at : gsT(ci, gsCiT()), to: b && b.co && b.co.at ? b.co.at : gsT(out, gsCoT()) };
+  }
+  // 같은 예약번호의 다른 방 줄(예약표에서 룸체인지로 나뉜 줄) — 서버에 다시 묻지 않고, 이미 받은 장부 목록에서 고른다(Ops 11기: 펼침마다 손님 찾기가 결정 135 셈에 더해지지 않게).
+  //   조건 = 예약번호 뒤 4자리 · 플랫폼이 같고, 날짜가 이어지거나 겹침(앞 줄 퇴실 = 이 줄 입실 등). 한계: 지금 기간 · 쪽 목록 밖의 줄은 못 이음(OPS 룸체인지 등록 rmChg는 그대로 이음)
+  function gsSame(x, list) {
+    if (!x.resLast4) return [];
+    return (list || []).filter(r => r && r !== x && r.resLast4 === x.resLast4 && (r.platform || "") === (x.platform || "") && !(r.room === x.room && r.ci === x.ci) && r.state !== "gone" && r.ci <= x.out && r.out >= x.ci);
+  }
+  function gsSegs(x, g, same) {
+    const segs = [{ rid: x.room, ci: x.ci, out: x.out }];
+    same.forEach(r => { if (!segs.some(s => s.rid === r.room && s.ci === r.ci)) segs.push({ rid: r.room, ci: r.ci, out: r.out }); });
+    if (g.movedFrom && !segs.some(s => s.rid === g.movedFrom)) segs.push({ rid: g.movedFrom, ci: x.ci, out: x.out });
+    segs.forEach(s => { rhLoad(s.rid); Object.assign(s, gsWin(s.rid, s.ci, s.out)); });
+    for (let i = 0; i < segs.length && segs.length < 8; i++) {   // OPS 룸체인지 등록: 그 시각에 옛 방 구간을 끊고 새 방 구간을 잇는다(최대 8구간)
+      const s = segs[i], ch = [...gsDocs(s.rid).values()].filter(d => d.rmChg && d.rmChg.to && d.rmChg.at > s.from && d.rmChg.at < s.to).sort((a, b) => a.rmChg.at - b.rmChg.at)[0];
+      if (!ch) continue;
+      const t = ch.rmChg.to, end = s.to, o = segs.find(z => z.rid === t);
+      s.to = ch.rmChg.at;
+      if (o) o.from = Math.min(o.from, ch.rmChg.at); else { rhLoad(t); segs.push({ rid: t, ci: ch.date, out: s.out, from: ch.rmChg.at, to: Math.max(ch.rmChg.at, gsWin(t, ch.date, s.out).to || end) }); }
+    }
+    return segs;
+  }
+  function gsChat(rid, from, to) {
+    const CD = OPS.ChatData; if (!CD || typeof CD.room !== "function" || CD.on === false || !OPS.SB) return null;
+    const k = rid + "|" + from + "|" + to, c = gsChatC.get(k);
+    if (c && (c.busy || Date.now() - c.at < GS_CHAT_TTL)) return c;
+    const e = { at: Date.now(), busy: true, rows: c ? c.rows : null, err: false }; gsChatC.set(k, e);
+    let p; try { p = CD.room(rid, from, to); } catch (x) { p = Promise.reject(x); }
+    Promise.resolve(p).then(r => { e.rows = Array.isArray(r) ? r : []; e.err = false; }, () => { e.err = true; })
+      .then(() => { e.busy = false; e.at = Date.now(); if (st.tab === "rooms" && st.ak === "guest" && st.gx) soon(); });
+    return e;
+  }
+  const gsHvTxt = h => typeof h.memo === "string" ? h.memo : h.memo && typeof h.memo === "object" ? Object.values(h.memo).join(" ") : "";
+  function gsItems(segs) {
+    const out = [], seen = new Set(), M = boardM() || { rooms: {} };
+    let chatBusy = false, chatErr = false;
+    segs.forEach(s => {
+      const r = gRoom(s.rid) || {}, inW = at => at >= s.from && at <= s.to;
+      rhItems(s.rid, true).items.forEach(it => {
+        const at = it.c || it.at;   // 업무는 생긴 시각 기준(투숙 중 접수 · 퇴실 뒤 완료도 이 손님 것)
+        if (!inW(at)) return; const key = s.rid + "|" + it.k + "|" + at + "|" + it.h; if (seen.has(key)) return; seen.add(key);
+        const a = it.open ? { open: it.open } : it.lost ? { lost: (r.no || it.lost.no) + "|" + it.lost.date } : { room: s.rid };
+        out.push({ k: it.k, at, rid: s.rid, h: it.h, a });
+      });
+      // 인수인계(보낸 기록): 남긴 일 호수 · 메모에 이 방 번호가 있을 때(다른 동 인수인계는 뺌)
+      if (r.no) {
+        const re = new RegExp("(^|[^0-9])" + String(r.no).replace(/[^0-9A-Za-z-]/g, "") + "(?![0-9])");
+        (st.handovers || []).filter(h => h && inW(h.at) && (!h.b || !r.b || h.b === r.b) && ([...(h.left || []), ...(h.other || [])].some(z => (z.nos || []).some(n => re.test(String(n)))) || re.test(gsHvTxt(h))))
+          .forEach(h => { const key = "hv|" + h.id + "|" + s.rid; if (seen.has(key)) return; seen.add(key);
+            out.push({ k: "hand", at: h.at, rid: s.rid, h: `<b>인수인계</b> <span class="w" style="display:inline">${esc(OPS.deptName(h.dept))} · <span data-noi18n>${esc(h.by || "")}</span>${h.leftTotal ? ` · 남긴 일 ${h.leftTotal}건` : ""}</span>`, a: { tab: "shift" } }); });
+      }
+      const C = gsChat(s.rid, s.from, s.to);
+      if (C && C.busy && !C.rows) chatBusy = true; if (C && C.err) chatErr = true;
+      ((C && C.rows) || []).filter(m => m && m.kind === "user" && !m.deleted_at).forEach(m => {
+        const key = "ch|" + m.id; if (seen.has(key)) return; seen.add(key);
+        const body = String(m.body || ""), t = body.length > 60 ? body.slice(0, 60) + "…" : body;
+        out.push({ k: "chat", at: new Date(m.at).getTime(), rid: s.rid, h: `<b>채팅</b> <span data-noi18n>${esc(t)}</span> <span class="w" style="display:inline"><span data-noi18n>${esc(m.name || "")}</span>${m.ref_id ? ` · ${esc(CHA_COL[m.ref_col] || "기록")} 연결` : ""}</span>`, a: { chago: m.id } });
+      });
+    });
+    out.sort((a, b) => a.at - b.at);
+    return { L: out, chatBusy, chatErr };
+  }
+  const gsAttr = a => a.open ? `class="gsl rhl" data-open="${esc(a.open)}"` : a.lost ? `class="gsl" data-gslost="${esc(a.lost)}"` : a.chago ? `class="gsl" data-chago="${esc(String(a.chago))}"` : a.tab ? `class="gsl" data-tab="${esc(a.tab)}"` : `class="gsl" data-room="${esc(a.room)}"`;
+  function gsStay(x, g, list) {
+    const key = x.room + "|" + x.ci, same = { rows: gsSame(x, list) }, segs = gsSegs(x, g, same.rows), many = new Set(segs.map(s => s.rid)).size > 1;
+    const { L, chatBusy, chatErr } = gsItems(segs), n = Math.max(GS_PAGE, (st.gsN && st.gsN[key]) || GS_PAGE);
+    const busy = chatBusy || segs.some(s => { const c = rhC.get(s.rid); return c && c.busy && !c.list; });
+    const md = ms => { const d = new Date(ms); return (d.getMonth() + 1) + "/" + d.getDate() + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+    const roomsLine = many ? `<p class="sub gsrooms">룸체인지 포함: ${segs.slice().sort((a, b) => a.from - b.from).map(s => `<span data-noi18n>${esc(gRoomTxt(s.rid))} ${esc(md(s.from))}~${esc(md(s.to))}</span>`).join(" → ")}</p>` : "";
+    const li = it => `<li><div ${gsAttr(it.a)} tabindex="0" role="button"><span class="gsat" data-noi18n>${esc(md(it.at))}${many ? " · " + esc(gRoomTxt(it.rid)) : ""}</span> ${it.h}</div></li>`;
+    return `<section class="gstay" aria-label="이 투숙 기간 기록"><h4>이 투숙 기간 기록 <b data-noi18n>${L.length}</b>건</h4>
+      <p class="sub">업무 · 불출 · 시설 · 분실물 · 청소 · 인수인계 · 채팅을 시간순으로. 같은 날 퇴실 · 입실이 겹친 방은 시각으로 나눕니다(입실 처리 시각 또는 ${esc(gsCiT())} 뒤 · 퇴실 처리 시각 또는 ${esc(gsCoT())} 전). 1년이 지나 지워진 기록은 빠집니다.</p>
+      ${roomsLine}
+      ${L.length ? `<ol class="tl gstl">${L.slice(0, n).map(li).join("")}</ol>` : busy ? `<p class="sub" role="status">기록 불러오는 중…</p>` : `<p class="w gsnone">이 기간 기록 없음</p>`}
+      ${L.length > n ? `<button type="button" class="btn sm" data-gsmore="${esc(key)}">더 보기 <span data-noi18n>${L.length - n}</span></button>` : ""}
+      ${L.length && busy ? `<p class="sub" role="status">나머지 기록 불러오는 중…</p>` : ""}${chatErr ? `<p class="sub">채팅 글은 불러오지 못했습니다(나머지 기록은 그대로).</p>` : ""}</section>`;
+  }
+  document.addEventListener("click", e => {
+    const m = e.target.closest && e.target.closest("[data-gsmore]");
+    if (m) { st.gsN = st.gsN || {}; st.gsN[m.dataset.gsmore] = (st.gsN[m.dataset.gsmore] || GS_PAGE) + GS_PAGE; render(); return; }
+    const l = e.target.closest && e.target.closest("[data-gslost]");
+    if (l) { const [no, d] = l.dataset.gslost.split("|"); st.tab = "rooms"; st.ak = "lost"; st.lq = no || ""; st.ld = d || ""; render(); toTop(); }
+  });
+  document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches(".gsl:not(.rhl)")) { e.preventDefault(); e.target.click(); } });
   const durTxt = ms => { const m = Math.max(0, Math.round(ms / 60000)); if (m < 60) return m + "분"; const h = Math.floor(m / 60); if (h < 48) return h + "시간" + (m % 60 ? " " + (m % 60) + "분" : ""); return Math.round(h / 24) + "일"; };
   const roomTxt = t => (bTag(t) ? bTag(t) + " " : "") + (t.room || "위치 없음");
   // [web] 2026-12-19 보관함 「업무 대화」(설계 메모 9장 · Ops 10기: 날짜별 + CSV) — 채팅은 저장 단추 없이 늘 저장, 여기서 날짜를 골라 그날 전체 대화를 다시 본다
@@ -6895,7 +6994,7 @@
     const c = rhC.get(id);
     if (c && (c.busy || (!force && Date.now() - c.at < RH_TTL))) return;   // 못 읽은 것도 10분 안에는 저절로 다시 읽지 않는다([다시 읽기]만) — 실패 → 다시 그림 → 또 읽기가 맴돌지 않게
     const e = { at: Date.now(), list: c ? c.list : null, err: false, busy: true }; rhC.set(id, e);
-    const fin = (list, err) => { if (!e.busy) return; e.busy = false; e.at = Date.now(); if (list) e.list = list; e.err = !!err; rhPaint(id); };
+    const fin = (list, err) => { if (!e.busy) return; e.busy = false; e.at = Date.now(); if (list) e.list = list; e.err = !!err; rhPaint(id); if (st.tab === "rooms" && st.ak === "guest" && st.gx) soon(); };   // 손님 장부 「이 투숙 기간 기록」(419)도 다시 그림
     setTimeout(() => fin(null, true), RH_WAIT);
     let p; try { p = Store.listWhere ? Store.listWhere(COL.roomSvc, "roomId", id) : Promise.resolve(Store.all(COL.roomSvc)).then(L => (L || []).filter(x => x.roomId === id)); } catch (x) { p = Promise.reject(x); }
     Promise.resolve(p).then(L => fin(Array.isArray(L) ? L : []), () => fin(null, true));
@@ -6912,7 +7011,7 @@
       const fm = t.toDept === "FM", open = Core.isOpen(t), pe = ph[t.id], stTxt = fm ? fmPlanTxt(t) || t.status : t.status, rn = fm && rep[t.id] ? rep[t.id].note : "";
       const photo = !pe || pe.del ? "" : phOld(pe) || !phCan(pe) ? ` <span class="rhph" title="사진은 올린 사람 · 시설 · 부서장급만 볼 수 있습니다">📷 사진 있음</span>` : ` <button type="button" class="lnk rhph" data-phview="${esc(t.id)}">📷 사진 보기</button>`;
       const dn = (dm[t.id] || []).filter(x => !x.del && !phOld(x.e)).map(x => rhPhBtn(esc("t:" + t.id + "-" + x.n), "📷 완료 사진 보기")).join("");
-      items.push({ k: fm ? "fm" : "task", at: t.doneAt || t.updatedAt || t.createdAt, open: t.id, ph: !!((pe && !pe.del && !phOld(pe)) || dn), tail: photo + (photo && !/사진 있음/.test(photo) ? `<div class="phimg" id="phImg-${esc(t.id)}"></div>` : "") + dn,
+      items.push({ k: fm ? "fm" : "task", at: t.doneAt || t.updatedAt || t.createdAt, c: t.createdAt, open: t.id, ph: !!((pe && !pe.del && !phOld(pe)) || dn), tail: photo + (photo && !/사진 있음/.test(photo) ? `<div class="phimg" id="phImg-${esc(t.id)}"></div>` : "") + dn,
         h: `<b>${fm ? "시설" : esc(OPS.kindName(t.kind))}</b> <span data-noi18n>${esc(t.title)}</span>${t.category ? ` <span class="chip k" data-noi18n>${esc(t.category)}</span>` : ""} <span class="w" style="display:inline">${open ? "열림 · " : ""}${esc(stTxt)}${rn ? ` · <span data-noi18n>${esc(rn)}</span>` : ""}${t.doneAt ? ` · <span data-noi18n>${esc(rhDur(t.doneAt - t.createdAt))}</span>` : ""}</span>` });
     });
     // 청소: 받아 온 지난 기록 + 지금 화면이 받고 있는 날(오늘 · 어제)의 최신 값. 시작 · 청소 끝 · 완료 도장이 있는 날만(안내 · 요청만 있는 날은 청소 기록이 아니다)
@@ -6924,7 +7023,7 @@
       items.push({ k: "clean", at: sp.at, h: `<b>청소</b> ${kind ? kindChip(kind) : ""} <span class="w" style="display:inline">${x.done ? "완료" : x.cleaned ? "청소 끝 · 인스펙 대기" : "청소 중"}${who ? ` · <span data-noi18n>${esc(who)}</span>` : ""}${x.done && x.done.dirty ? " · 더티룸" : ""}</span>${inspHist(id, x)}` }); });
     (st.delivAll || []).filter(d => d.roomId === id).forEach(d => items.push({ k: "deliv", at: d.at, h: `<b>불출</b> <span data-noi18n>${esc(OPS.Desk.line(d, rhEn()))}</span> <span class="w" style="display:inline">${esc(OPS.Desk.status(d))}</span>` }));
     st.lost.filter(x => x.roomId === id).forEach(x => { const live = !!(x.photo && x.photoAt && !phOld({ at: x.photoAt }));
-      items.push({ k: "lost", at: x.at, ph: live, tail: live ? rhPhBtn(esc("l:" + x.id), "📷 사진 보기") : "", h: `<b>분실물</b> <span data-noi18n>${esc(x.item)}</span> <span class="w" style="display:inline">${esc(x.status)} · ${esc(x.place)}</span>` }); });
+      items.push({ k: "lost", at: x.at, ph: live, lost: { no: x.no || "", date: x.date || "" }, tail: live ? rhPhBtn(esc("l:" + x.id), "📷 사진 보기") : "", h: `<b>분실물</b> <span data-noi18n>${esc(x.item)}</span> <span class="w" style="display:inline">${esc(x.status)} · ${esc(x.place)}</span>` }); });
     items.sort((a, b) => b.at - a.at);
     return { items, all };
   }

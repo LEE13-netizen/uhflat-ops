@@ -55,6 +55,11 @@
       const { data, error } = await sb().from("chat_msgs").select(COLS).gte("at", new Date(fromMs).toISOString()).lt("at", new Date(toMs).toISOString()).order("id", { ascending: true }).limit(3000);
       if (error) throw error; return data || [];
     },
+    // 한 객실 · 시각 범위(ms)의 글 — 손님 장부 「이 투숙 기간 기록」(결정 419). 글 안 호수(rooms, 객실 id)로만 찾는다(손님 이름으로 찾지 않음). 읽기 권한은 서버 RLS 그대로
+    async room(rid, fromMs, toMs) {
+      const { data, error } = await sb().from("chat_msgs").select(COLS).contains("rooms", [rid]).gte("at", new Date(fromMs).toISOString()).lt("at", new Date(toMs).toISOString()).order("id", { ascending: true }).limit(500);
+      if (error) throw error; return data || [];
+    },
     async lastRead() {
       const a = A(); if (!a) return 0;
       if (a.kind !== "personal") { try { return +(localStorage.getItem("ops.chat.read." + a.uid) || 0); } catch (e) { return 0; } }

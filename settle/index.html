@@ -239,14 +239,14 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     const from = (range && range.from) || kd(-1), to = (range && range.to) || kd(0);
     const yms = []; for (let m = from.slice(0, 7); m <= to.slice(0, 7); m = SettleSheet.ymAdd(m, 1)) yms.push(m);
     const rs = yms.map(m => SC.check(st.sync.parts, m, { from, to, rooms: st.rooms }));
-    const r = rs.reduce((a, b) => ({ ym: a.ym, items: a.items.concat(b.items), count: { amt: a.count.amt + b.count.amt, dup: a.count.dup + b.count.dup, info: a.count.info + b.count.info }, flagAmt: a.flagAmt + b.flagAmt, nights: a.nights + b.nights, cfg: a.cfg, typed: a.typed }));
+    const r = rs.reduce((a, b) => ({ ym: a.ym, items: a.items.concat(b.items), count: { amt: a.count.amt + b.count.amt, dup: a.count.dup + b.count.dup, info: a.count.info + b.count.info }, flagAmt: a.flagAmt + b.flagAmt, flagBy: { main: { amt: a.flagBy.main.amt + b.flagBy.main.amt, dup: a.flagBy.main.dup + b.flagBy.main.dup }, annex: { amt: a.flagBy.annex.amt + b.flagBy.annex.amt, dup: a.flagBy.annex.dup + b.flagBy.annex.dup } }, nights: a.nights + b.nights, cfg: a.cfg, typed: a.typed }));
     st.self = r;
     $("scCard").hidden = false;
     const n = r.items.length;
     $("scSum").textContent = n ? `예약표 자체 점검 — 확인 필요 ${n}건 ▸` : "예약표 자체 점검 — 통과";
     $("scBody").innerHTML = SC.html(r, (from === to ? from : from + " ~ " + to) + " · 본관 · 신관");
     $("scFlag").hidden = !r.flagAmt;
-    $("scFlag").textContent = r.flagAmt ? `확인 필요 금액 ${A.won(r.flagAmt)}원 포함 — 위 예약표 금액에 그대로 들어가 있습니다(펼쳐서 확인)` : "";
+    $("scFlag").textContent = SC.flagLine(r, "all", "위 예약표 금액에 그대로 들어가 있습니다(펼쳐서 확인)");
   }
   // ---------- 플랫폼별 금액표(2026-12-21 대표 지시) — 파일 전 = 연동 자료, 파일 뒤 = 엔진 결과 ----------
   const chKey = c => { try { return OPS.Settle.recon.findChannelDef(c) || c; } catch (e) { return c; } };

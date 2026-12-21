@@ -228,10 +228,10 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     $("scSum").textContent = n ? `예약표 자체 점검 — 확인 필요 ${n}건 ▸` : "예약표 자체 점검 — 통과";
     $("scBody").innerHTML = SC.html(r, ym + " · 본관 · 신관");
     $("scFlag").hidden = !r.flagAmt;
-    $("scFlag").textContent = r.flagAmt ? `확인 필요 금액 ${won(r.flagAmt)} 포함 — 위 「예약표 금액」 월 합계에 그대로 들어가 있습니다(펼쳐서 확인)` : "";
-    const inSel = st.bld === "all" ? r.flagAmt : r.items.filter(x => x.kind === "amt" && (Number(x.room) >= 3000 ? "annex" : "main") === st.bld).reduce((a, x) => a + x.amt, 0);
-    $("amtFlag").hidden = !inSel;
-    $("amtFlag").textContent = inSel ? `확인 필요 금액 ${won(inSel)} 포함 — 맨 아래 「예약표 자체 점검」 ⑦ 이상 금액` : "";
+    $("scFlag").textContent = SC.flagLine(r, "all", "위 「예약표 금액」 월 합계에 그대로 들어가 있습니다(펼쳐서 확인)");
+    const fl = SC.flagLine(r, st.bld, "맨 아래 「예약표 자체 점검」");
+    $("amtFlag").hidden = !fl;
+    $("amtFlag").textContent = fl;
     const plat = st.res && st.res.M === ym ? { problems: (st.res.problems || []).length } : null;
     $("amtCov").textContent = "검사 범위: " + SC.coverage(r, plat, SA.misc.total);
   }

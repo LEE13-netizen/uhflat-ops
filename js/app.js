@@ -9994,7 +9994,8 @@
     R.classList.toggle("hd-tall", tall);
     R.style.setProperty("--hh", h + "px");
     const ob = $("openbar"), obh = ob && !ob.hidden ? ob.getBoundingClientRect().height + 8 : 0;
-    R.style.setProperty("--stk", Math.round((getComputedStyle(hd).position === "sticky" ? h : 0) + obh) + "px");
+    const rt = innerWidth > 600 ? document.querySelector(".resvtop") : null, rth = rt && getComputedStyle(rt).position === "sticky" ? rt.getBoundingClientRect().height : 0;   // 2026-12-21: PC 멈춤 경고도 붙음(web/web.css .resvtop)
+    R.style.setProperty("--stk", Math.round((getComputedStyle(hd).position === "sticky" ? h : 0) + obh + rth) + "px");
     // [web] 2026-12-19 청소 · 재실 표 PC: 표 머리 줄을 붙어 있는 머리줄 · 미마감 띠 · 시험 환경 띠 바로 아래에(web/ui-b.css) — 띠 뒤로 숨는 줄 0
     R.style.setProperty("--ctstk", Math.round((getComputedStyle(hd).position === "sticky" ? h : 0) + (ob && !ob.hidden ? ob.getBoundingClientRect().height : 0) + (document.body && document.body.classList.contains("has-envstrip") ? 32 : 0)) + "px");
   }

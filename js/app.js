@@ -4859,6 +4859,9 @@
   async function svcAct(act, id, el) {
     // [web] 2026-12-09 결정 146: 룸메이드는 남의 방 청소 단계를 누를 수 없다(화면). 서버 0053이 들어오면 서버에서도 막는다
     if (OWN_ACTS.has(act) && ownStop(id)) return;
+    // [web] 2026-12-21 시험 운영 리허설 R5(기록 누락): 룸메이드가 체크한 「인스펙 대기」 퇴실 방은 어디서 [인스펙 완료 → 입실 가능]을 누르든(객실 창 · 이어서 할 청소 · 청소 표)
+    //   「인스펙 대기」 카드의 [체크 보기 · 인스펙 ▶]와 같은 길로 간다 = 체크 목록 확인 → 인스펙 기록(insp) → 입실 가능(결정 217 · 223). 예전에는 입실 가능(done)만 저장되고 insp가 남지 않았다
+    if (act === "done" && !pastLock() && OPS.HkInsp) { const xw = svcRows().find(y => y.id === id); if (inspWait(xw)) { st.openId = null; st.openRoomId = null; inspFinOpen(id); return; } }
     // [web] 2026-12-09 린넨 직접 입력: 키핑이 청소 끝 · 완료를 누르면 먼저 세는 창(센 뒤 창의 [이대로 …]가 이 함수를 다시 부른다)
     if ((act === "cleaned" || act === "done") && !(st.lnIn || {})[id] && !pastBlock()) { const x0 = svcRows().find(y => y.id === id); if (lnCountOpen(x0, act)) return; }
     // [web] 2026-12-09 인스펙(대표 결정 136 = 나): 룸메이드가 완료를 누르면 린넨 세기 다음에 인스펙 창. 창의 맨 아래 단추가 이 함수를 다시 부른다

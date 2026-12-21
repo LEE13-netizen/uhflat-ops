@@ -93,7 +93,12 @@ window.__naGuard = function (op, c, id, data, staff) {
         for (let k = 0; k <= 1 && !ok; k++) ok = n.length - k <= o.length && n.length >= Math.min(o.length + k, 10) && same(n.slice(k), o.slice(0, n.length - k));
         if (!ok) return "템플릿 고친 이력을 고치거나 지움";
       }
-    } else if (c === "settings") return "설정 저장을 " + r + " 부서(부서장 아님)가 함";
+    } else if (c === "settings") {
+      // 0093(결정 410): 운영 제외 객실(excl)만은 프론트 부서장 개인 계정도. 그 밖의 칸 · 다른 계정은 지금처럼 거절(흉내는 요약)
+      const A = window.OPS && window.OPS.Auth, ks = Object.keys(Object.assign({}, old || {}, neu || {})).filter(k => !["updatedAt", "id"].includes(k) && !same((old || {})[k], (neu || {})[k]));
+      if (A && A.head && A.dept === "FO" && A.kind === "personal" && ks.length && ks.every(k => k === "excl")) return neu.excl == null || (typeof neu.excl === "object" && !Array.isArray(neu.excl)) ? null : "운영 제외 객실 형식이 올바르지 않음";
+      return "설정 저장을 " + r + " 부서(부서장 아님)가 함";
+    }
     else if (c === "staff") return "직원 목록 저장을 " + r + " 부서가 함";
     return null;
   }

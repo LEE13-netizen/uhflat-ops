@@ -1309,7 +1309,7 @@
             <p>연락처 ${g.phone1 ? [g.phone1, g.phone2].filter(Boolean).map(n => `<a href="${esc(G.tel(n))}" data-noi18n>${esc(G.show(n))}</a>`).join(" · ") : g.phoneGone ? "연락처 지움(퇴실 3개월)" : "없음"}</p>
             ${g.note ? `<p class="gnote">특이사항 <span data-noi18n>${esc(g.note)}</span>${g.noteAt ? ` <span class="sub">${esc(rhAt(new Date(g.noteAt).getTime()))}</span>` : ""}</p>` : ""}
             <p class="sub">출처: ${x.sheetPos ? `예약표 · <span data-noi18n>${esc(x.sheetPos)}</span>` : "예약표 또는 직접 입력"}${x.state === "gone" ? " · 예약표에서 사라진 예약입니다. 취소인지 예약표 · 플랫폼에서 확인해 주십시오." : ""}</p>
-            <p><button type="button" class="lnk" data-room="${esc(x.room)}">객실 열기</button></p>${gsStay(x, g)}`}</div></td></tr>`;
+            <p><button type="button" class="lnk" data-room="${esc(x.room)}">객실 열기</button></p>${gsStay(x, g, R.rows)}`}</div></td></tr>`;
         }
         const ty = gType(x.room);
         return `<tr class="grow" tabindex="0" data-gx="${esc(k)}" aria-expanded="${open}"><td class="gd">${esc(mdTxt(x.ci))}</td><td class="gd gd2">${esc(mdTxt(x.out))}</td><td class="gn">${x.nights}박</td><td class="gr">${esc(gRoomTxt(x.room))}</td><td class="gty${ty ? "" : " gnil"}">${ty ? `<span data-noi18n title="${esc(gTypeFull(x.room) || ty)}">${esc(ty)}</span>` : "—"}</td><td class="gnm"><span data-noi18n>${esc(x.name || "이름 없음")}</span></td><td class="grs">${x.resLast4 ? `…<span data-noi18n>${esc(x.resLast4)}</span>` : "—"}</td><td class="gpf">${x.platform ? `<span data-noi18n>${esc(x.platform)}</span>` : "—"}</td><td class="gst"><span class="chip ${s[1]}">${esc(s[0])}</span></td></tr>${det}`;
@@ -1336,7 +1336,7 @@
   // [web] 2026-12-21 대표 결정 419 = 가(Ops 11기 전달, 대표 원문 "419 가"): 손님 장부 줄을 펼치면 「이 투숙 기간 기록」 — 손님 한 명 기준으로 모아 본다.
   //   새 저장 · 새 서버 함수 · 새 CSV 없음: 지금 있는 객실 이력(rhItems · rhLoad)을 객실 + [입실, 퇴실] 시각으로 거른다(docs/손님장부-0050-설계.md 2-5).
   //   · 경계일은 시각으로 나눈다: 입실일 = 그날 [입실] 기록 시각, 없으면 15:00 / 퇴실일 = 그날 퇴실 기록 시각, 없으면 11:00(OPS.CTX.ciTime · coTime이 있으면 그 값)
-  //   · 룸체인지: 같은 예약번호의 다른 방 줄(예약표가 나눈 것 — 손님 찾기 guest_search 1번, 조회 기록은 서버가 지금처럼 남김) · 옛 방 movedFrom(0054) ·
+  //   · 룸체인지: 같은 예약번호의 다른 방 줄(예약표가 나눈 것 — 이미 받은 장부 목록에서, 서버에 다시 묻지 않음) · 옛 방 movedFrom(0054) ·
   //     OPS 룸체인지 등록(그날 객실 기록 rmChg — 그 시각에 옛 방 구간을 끊고 새 방 구간을 잇는다)
   //   · 채팅은 글 안 호수(객실 id)로만 찾는다(손님 이름으로 찾지 않음). 목록 줄에는 손님 정보를 새로 넣지 않는다(0028 조건 3)
   //   · 한계: 1년이 지나 지워진 기록 · 이 화면이 받아 두지 않은 기록은 빠진다
@@ -1349,14 +1349,11 @@
     const D = gsDocs(rid), a = D.get(ci), b = D.get(out);
     return { from: a && a.ci && a.ci.at ? a.ci.at : gsT(ci, gsCiT()), to: b && b.co && b.co.at ? b.co.at : gsT(out, gsCoT()) };
   }
-  const gsKey = v => String(v || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
-  // 같은 예약번호의 다른 방 줄(예약표에서 룸체인지로 나뉜 줄). 번호 4자리 미만이면 찾지 않음
-  function gsSame(x, g) {
-    const k = gsKey(g.resNo); if (k.length < 4 || !/\d{4}/.test(String(g.resNo || "").replace(/[^0-9]/g, ""))) return { rows: [] };
-    let from = dAdd(x.ci, -62), to = dAdd(x.out, 62); if (dDiff(from, to) > 365) { from = x.ci; to = x.out; }
-    const R = OPS.Guest.find(g.resNo, from, to, 0, "");
-    if (!R) return { rows: [], busy: true };
-    return { rows: (R.rows || []).filter(r => r && r.resLast4 === k.slice(-4) && !(r.room === x.room && r.ci === x.ci) && r.state !== "gone") };
+  // 같은 예약번호의 다른 방 줄(예약표에서 룸체인지로 나뉜 줄) — 서버에 다시 묻지 않고, 이미 받은 장부 목록에서 고른다(Ops 11기: 펼침마다 손님 찾기가 결정 135 셈에 더해지지 않게).
+  //   조건 = 예약번호 뒤 4자리 · 플랫폼이 같고, 날짜가 이어지거나 겹침(앞 줄 퇴실 = 이 줄 입실 등). 한계: 지금 기간 · 쪽 목록 밖의 줄은 못 이음(OPS 룸체인지 등록 rmChg는 그대로 이음)
+  function gsSame(x, list) {
+    if (!x.resLast4) return [];
+    return (list || []).filter(r => r && r !== x && r.resLast4 === x.resLast4 && (r.platform || "") === (x.platform || "") && !(r.room === x.room && r.ci === x.ci) && r.state !== "gone" && r.ci <= x.out && r.out >= x.ci);
   }
   function gsSegs(x, g, same) {
     const segs = [{ rid: x.room, ci: x.ci, out: x.out }];
@@ -1413,10 +1410,10 @@
     return { L: out, chatBusy, chatErr };
   }
   const gsAttr = a => a.open ? `class="gsl rhl" data-open="${esc(a.open)}"` : a.lost ? `class="gsl" data-gslost="${esc(a.lost)}"` : a.chago ? `class="gsl" data-chago="${esc(String(a.chago))}"` : a.tab ? `class="gsl" data-tab="${esc(a.tab)}"` : `class="gsl" data-room="${esc(a.room)}"`;
-  function gsStay(x, g) {
-    const key = x.room + "|" + x.ci, same = gsSame(x, g), segs = gsSegs(x, g, same.rows), many = new Set(segs.map(s => s.rid)).size > 1;
+  function gsStay(x, g, list) {
+    const key = x.room + "|" + x.ci, same = { rows: gsSame(x, list) }, segs = gsSegs(x, g, same.rows), many = new Set(segs.map(s => s.rid)).size > 1;
     const { L, chatBusy, chatErr } = gsItems(segs), n = Math.max(GS_PAGE, (st.gsN && st.gsN[key]) || GS_PAGE);
-    const busy = same.busy || chatBusy || segs.some(s => { const c = rhC.get(s.rid); return c && c.busy && !c.list; });
+    const busy = chatBusy || segs.some(s => { const c = rhC.get(s.rid); return c && c.busy && !c.list; });
     const md = ms => { const d = new Date(ms); return (d.getMonth() + 1) + "/" + d.getDate() + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
     const roomsLine = many ? `<p class="sub gsrooms">룸체인지 포함: ${segs.slice().sort((a, b) => a.from - b.from).map(s => `<span data-noi18n>${esc(gRoomTxt(s.rid))} ${esc(md(s.from))}~${esc(md(s.to))}</span>`).join(" → ")}</p>` : "";
     const li = it => `<li><div ${gsAttr(it.a)} tabindex="0" role="button"><span class="gsat" data-noi18n>${esc(md(it.at))}${many ? " · " + esc(gRoomTxt(it.rid)) : ""}</span> ${it.h}</div></li>`;

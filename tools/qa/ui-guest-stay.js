@@ -14,6 +14,8 @@ const ROWS = [
   { room: 'main-203', ci: '2026-12-05', out: '2026-12-06', nights: 1, name: '가짜짧은손님', resLast4: '0009', platform: null, state: 'out', hasPhone: false, sheetPos: null }
 ];
 const SAME = { room: 'main-301', ci: '2026-11-28', out: '2026-12-01', nights: 3, name: '가짜장기손님', resLast4: '0001', platform: '플랫폼가', state: 'out', hasPhone: false, sheetPos: '본관 40' };
+// 뒤 4자리는 같지만 플랫폼이 다른 줄 = 다른 예약(합치면 안 됨)
+const OTHER = { room: 'main-302', ci: '2026-12-10', out: '2026-12-12', nights: 2, name: '가짜다른손님', resLast4: '0001', platform: '플랫폼나', state: 'out', hasPhone: false, sheetPos: null };
 const FULL = {
   'main-201|2026-12-01': { room: 'main-201', ci: '2026-12-01', out: '2026-12-31', name: '가짜장기손님', resNo: 'ZZ-7000001', phone1: null, version: 1, state: 'stay', gone: false, phoneGone: false, note: '가짜 특이사항 — 엘리베이터 가까운 방 요청', noteAt: '2026-12-02T10:00:00+09:00' },
   'main-203|2026-12-05': { room: 'main-203', ci: '2026-12-05', out: '2026-12-06', name: '가짜짧은손님', resNo: 'ZZ-7000009', phone1: null, version: 1, state: 'out', gone: false, phoneGone: false, note: null }
@@ -39,12 +41,12 @@ function seedDocs() {
   return { tasks, deliveries: deliv, lostFound: lost, roomSvc: svc, handovers: hv };
 }
 const seedIn = async page => { await page.evaluate(docs => { for (const c in docs) { const cur = JSON.parse(localStorage.getItem('opsFrame:v1:' + c) || '{}'); localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(Object.assign(cur, docs[c]))); } }, seedDocs()); await page.reload(); await page.waitForTimeout(900); };
-const login = (page, o) => page.evaluate(([o, ROWS, FULL, SAME]) => {
+const login = (page, o) => page.evaluate(([o, ROWS, FULL, SAME, OTHER]) => {
   const q = { select() { return q; }, eq() { return Promise.resolve({ data: [{ user_id: o.uid, name: o.name, active: true, departments: { code: o.dept } }] }); }, order() { return Promise.resolve({ data: [] }); }, in() { return Promise.resolve({ data: [] }); } };
   const C = window.__rpc = [];
   window.OPS.SB = { from: () => q, async rpc(fn, args) {
     C.push({ fn, args });
-    if (fn === 'guest_search') { const rows = args.p_q ? (args.p_q === 'ZZ-7000001' ? [ROWS[0], SAME] : []) : ROWS; return { data: { rows, more: false, total: rows.length, offset: 0, stale: false }, error: null }; }
+    if (fn === 'guest_search') { const rows = args.p_q ? [] : [...ROWS, SAME, OTHER]; return { data: { rows, more: false, total: rows.length, offset: 0, stale: false }, error: null }; }
     if (fn === 'guest_get') return { data: { row: FULL[args.p_room + '|' + args.p_date] || null, stale: false, coFail: 0 }, error: null };
     return { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } };
   } };
@@ -55,7 +57,7 @@ const login = (page, o) => page.evaluate(([o, ROWS, FULL, SAME]) => {
     return all.filter(m => m.rooms.includes(rid) && new Date(m.at).getTime() >= f && new Date(m.at).getTime() < t); };
   window.OPS.Auth = Object.assign({ kind: 'personal', role: 'staff', owner: false, head: false, lead: false, admin: false, allowed: [o.dept], lock() {} }, o);
   if (window.OPS.Guest) window.OPS.Guest.clear();
-}, [o, ROWS, FULL, SAME]);
+}, [o, ROWS, FULL, SAME, OTHER]);
 const closeDlg = async page => { await page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); }); await page.waitForTimeout(150); };
 const toGuest = async page => { await go(page, 'rooms'); await closeDlg(page); await page.locator('#view [data-ak="guest"]').click(); await page.waitForTimeout(600); };
 const stay = page => page.evaluate(() => { const s = document.querySelector('#view .gstay'); const d = document.querySelector('#view .gdet');
@@ -88,7 +90,7 @@ const expand = async (page, k) => { await page.locator(`#view .grow[data-gx="${k
       rec('④ 채팅: 사람 글만(자동 글 빠짐) — 글 안 호수로 찾음', /201 수건 더 부탁\(가짜\)/.test(all) && !/자동 글/.test(all) && (await page.evaluate(() => window.__chatQ.every(q => /^main-/.test(q[0])))), '');
       rec('④ 목록 줄에 손님 이름 없음', !v.rows.some(r => /가짜장기손님/.test(r)), '');
       const C = await page.evaluate(() => window.__rpc.filter(c => c.fn === 'guest_search' && c.args.p_q).map(c => c.args));
-      rec('③ 같은 예약번호 찾기 = 손님 찾기 1번(입실 −62일 ~ 퇴실 +62일)', C.length === 1 && C[0].p_q === 'ZZ-7000001' && C[0].p_from === '2026-09-30' && C[0].p_to === '2027-03-03', JSON.stringify(C));
+      rec('③ 펼쳐도 손님 찾기를 다시 부르지 않음(받은 목록에서 같은 예약번호 줄을 고름) · 플랫폼 다른 302호는 안 합침', C.length === 0 && !/302호/.test(all), JSON.stringify(C));
       // ⑤ 누르면 기존 창
       await page.locator('#view .gstay .gsl[data-open="t-in1"]').click(); await page.waitForTimeout(500);
       const dlg = await page.evaluate(() => { const d = document.getElementById('dlg'); return d && d.open ? d.innerText : ''; });

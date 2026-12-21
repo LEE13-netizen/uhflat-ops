@@ -233,7 +233,7 @@
     if (!rl) { if (!on) return; rl = document.createElement("nav"); rl.id = "rail"; rl.className = "rail"; rl.setAttribute("aria-label", "메인 메뉴"); document.body.insertBefore(rl, document.body.firstChild); }
     rl.hidden = !on; document.body.classList.toggle("hasrail", on);
     document.body.classList.toggle("railwide", on && curTab === "svc");   // 청소 · 재실 표: 1100~1439px에서는 줄을 접고 머리줄 그대로(CSS)
-    if (!on) return;
+    if (!on) { fbPlace(); return; }
     const live = shown.filter(t => !t.later), grps = [];
     live.forEach(t => { const g = t.grp || t.name; let G = grps.find(x => x.g === g); if (!G) grps.push(G = { g, tabs: [] }); G.tabs.push(t); });
     const cur = grps.find(G => G.tabs.some(t => t.id === curTab));
@@ -247,6 +247,7 @@
     const A = OPS.Auth, me = OPS.DEPTS.find(d => d.id === st.role) || {};
     const who = A ? (A.kind === "personal" ? A.name : (A.label || "부서") + " 공용") : (me.name || "");
     const sub2 = A ? (A.owner ? "SYSTEM OWNER" : (A.deptName || me.name || "") + (A.head || A.role === "dept_admin" ? " · 부서장" : A.lead ? " · 책임자" : "")) : "";
+    { const fb = $("fbBtn"); if (fb && fb.parentNode === rl) fb.remove(); }   // 결정 421: 줄로 옮긴 「의견」 단추는 다시 그리기 전에 떼어 두고 아래 fbPlace가 다시 붙인다(지워지지 않게)
     rl.innerHTML = `<button type="button" class="rlg" data-home="1" aria-label="홈(커맨드 센터)으로"><b>UHC</b><small>OPERATION</small></button>
       ${items}
       <button type="button" class="rit rmenu" aria-label="전체 메뉴(부서 · 정산 · 준비 중)" aria-controls="side">${'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>'}<span>전체 메뉴</span></button>
@@ -255,8 +256,18 @@
       <div class="rst" id="railSt" role="status"><i></i><span></span></div>
       <div class="rck"><b id="railT">--:--</b><small id="railD"></small></div>
       <div class="rme"><span class="av" aria-hidden="true">${esc(String(who).slice(0, 1))}</span><span>${esc(who)}${sub2 ? `<small>${esc(sub2)}</small>` : ""}</span></div>`;
+    fbPlace();
     railTick();
   }
+  // [web] 2026-12-21 대표 결정 421 = 가: 「의견 보내기」 = 메뉴 줄이 보이는 PC는 줄 맨 아래(연결 점 위), 그 밖은 「내 계정 ▾」 안(web/feedback.js place). 단추는 하나
+  function fbPlace() {
+    const F = window.OPS_FEEDBACK; if (!F || typeof F.place !== "function") return;
+    const rl = $("rail"), b = document.body;
+    const on = !!rl && !rl.hidden && b.classList.contains("hasrail") && innerWidth >= 1100 && !(b.classList.contains("railwide") && innerWidth < 1440) && !b.classList.contains("cc-full") && !b.classList.contains("ctltv");
+    F.place(on ? rl : null);
+  }
+  OPS.fbPlace = fbPlace;
+  addEventListener("resize", () => fbPlace());
   function railTick() {
     const rl = $("rail"); if (!rl || rl.hidden) return;
     const d = new Date(), t = $("railT"), dd = $("railD"), cd = $("clockD");

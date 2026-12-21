@@ -172,6 +172,7 @@ span.stepn{display:inline-flex;align-items:center;justify-content:center;width:2
   .rail .rmenu{margin-top:8px;border-top:1px solid rgb(255 255 255/.10);border-radius:0;padding-top:4px}
   .rail .rduty{margin-top:6px;color:var(--rail-ink);border:1px solid rgb(255 255 255/.22)}   /* 2026-12-21 리허설 R1: 근무 중이면 [근무 끝]을 메뉴 줄에(누름 1번 — 전에는 [전체 메뉴] 서랍 안에만) */
   .rail .rduty small{display:block;margin-top:2px;font-size:12px;font-weight:500;color:var(--rail-mut)}
+  .rail .rfb{margin-top:4px}.rail .rfb .eis{width:18px;height:18px;flex:none}.rail .rfb .fbdot{margin-left:auto}   /* 2026-12-21 결정 421: 「의견」 = 줄 맨 아래 연결 점 바로 위(web/feedback.js place) */
   .rail .rsp{flex:1 1 12px}
   .rail .rst{display:flex;align-items:center;gap:8px;padding:0 10px;font-size:13px;color:var(--rail-mut)}
   .rail .rst i{width:8px;height:8px;border-radius:50%;background:#3DDC84;flex:none}
@@ -197,6 +198,7 @@ span.stepn{display:inline-flex;align-items:center;justify-content:center;width:2
   .rail .rsub{display:none}
   .rail .tbadge{position:absolute;top:4px;right:6px;margin:0;min-width:18px;padding:0 5px;font-size:11px;line-height:16px}
   .rail .rmenu{padding-top:8px}
+  .rail .rfb .fbdot{position:absolute;top:4px;right:6px;margin:0;min-width:18px;height:16px;font-size:11px}   /* 결정 421: 좁은 줄에서 숫자 점은 아이콘 위 모서리 */
   .rail .rst{justify-content:center;padding:0}.rail .rst span{display:none}
   .rail .rck{padding:8px 0;text-align:center}.rail .rck b{font-size:17px;font-weight:500}.rail .rck small{display:none}
   .rail .rme{justify-content:center;padding:8px 0 0}.rail .rme>span:not(.av){display:none}

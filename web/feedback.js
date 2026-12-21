@@ -55,13 +55,34 @@
 
   // 메뉴 점: 직원 = 새 답변, OWNER = 접수 상태 의견 수
   async function refreshDot() {
-    const b = $("fbBtn"); if (!b || !SB()) return;
+    const b = $("fbBtn") || fbEl; if (!b || !SB()) return;
     let n = 0;
     try {
       if (owner()) { const { count } = await SB().from("feedback").select("id", { count: "exact", head: true }).eq("status", "new"); n = count || 0; }
       else { await loadMine(); n = st.mine.filter(x => x.replied_at && Date.parse(x.replied_at) > getSeen()).length; }
     } catch (e) { n = 0; }
-    b.innerHTML = `의견 보내기${n ? ` <b class="fbdot" aria-label="${owner() ? "새 의견" : "새 답변"} ${n}건">${n}</b>` : ""}`;
+    b.dataset.n = String(n); paint(b);
+  }
+  // 2026-12-21 대표 결정 421 = 가(원문 "현재 프론트 3에있는 의견 보내기를 좌측하단 연결 됨 위쪽으로 빼둘까 ?"): PC 왼쪽 메뉴 줄이 보이면
+  //   단추 하나(#fbBtn)를 줄 맨 아래 연결 점 바로 위로 옮기고(아이콘 + 「의견」), 줄이 없으면(휴대폰 · 줄이 접힌 폭) 「내 계정 ▾」 안 제자리로 — 한 화면에 하나(원칙 6). 같은 창 · 같은 숫자 점
+  function paint(b) {
+    const n = +b.dataset.n || 0, dot = n ? ` <b class="fbdot" aria-label="${owner() ? "새 의견" : "새 답변"} ${n}건">${n}</b>` : "";
+    const ic = window.OPS && OPS.Icons ? OPS.Icons.svg("chat") : "";
+    b.innerHTML = b.classList.contains("rfb") ? `${ic}<span>의견</span>${dot}` : `의견 보내기${dot}`;
+    if (b.classList.contains("rfb")) { b.title = "의견 보내기(불편 · 오류 · 제안)"; b.setAttribute("aria-label", "의견 보내기" + (n ? ` · ${owner() ? "새 의견" : "새 답변"} ${n}건` : "")); } else { b.removeAttribute("aria-label"); b.title = ""; }
+  }
+  let fbEl = null;   // 메뉴 줄을 다시 그리는 동안 문서에서 떼어진 때에도 같은 단추를 다시 붙이려고 붙잡아 둠
+  function place(rail) {
+    const b = $("fbBtn") || fbEl; if (!b) return;
+    if (rail) {
+      if (!b.__home && b.parentNode) { const m = document.createComment("fbBtn"); b.parentNode.insertBefore(m, b); b.__home = m; }
+      const at = rail.querySelector(".rst");
+      if (b.parentNode !== rail || b.nextSibling !== at) rail.insertBefore(b, at || null);
+      if (!b.classList.contains("rfb")) { b.classList.remove("tgl"); b.classList.add("rit", "rfb"); paint(b); }
+    } else if (b.classList.contains("rfb")) {
+      const m = b.__home; if (m && m.parentNode) m.parentNode.insertBefore(b, m.nextSibling);
+      b.classList.remove("rit", "rfb"); b.classList.add("tgl"); paint(b);
+    }
   }
 
   function card(x, all) {
@@ -167,14 +188,16 @@
   });
 
   window.OPS_FEEDBACK = {
+    place,
     mount() {
       const me = document.querySelector(".me");
       if (!me) { setTimeout(() => this.mount(), 300); return; }
       if ($("fbBtn")) return;
-      const b = document.createElement("button"); b.type = "button"; b.className = "tgl"; b.id = "fbBtn"; b.textContent = "의견 보내기";
+      const b = document.createElement("button"); b.type = "button"; b.className = "tgl"; b.id = "fbBtn"; b.textContent = "의견 보내기"; fbEl = b;
       const lb = $("lockBtn");
       if (lb && lb.parentNode) lb.parentNode.insertBefore(b, lb); else me.appendChild(b);
       refreshDot();
+      if (window.OPS && typeof OPS.fbPlace === "function") OPS.fbPlace();   // 메뉴 줄이 먼저 그려졌으면 바로 그 자리로
       setInterval(() => { if (!document.hidden) refreshDot(); }, 5 * 60000);
     }
   };

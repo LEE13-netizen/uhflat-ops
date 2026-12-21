@@ -1,7 +1,7 @@
 // 2026-12-07 영어 표시 1차(CLAUDE.md 3단계 단톡 ① — 업체 키핑 직원 · 시설 단순 화면 영어 표시)
 //   처음부터 영어로 켠 기기에서 키핑 · 시설 일반 직원 단순 화면의 흐름을 끝까지 따라가며, 단계마다 화면 · 창 · 알림(토스트) · 단추 설명(aria · title)에
 //   사전 밖 한글이 남지 않는지 본다. 사람이 쓴 글(업무 제목 · 메모)과 사람 이름은 data-noi18n 또는 아래 DATA 목록으로 뺀다.
-//   ① 근무 동 고르기 → 근무 시작 창(이름이 번역되어 망가지지 않음) → 배정 대기 → 전체 방 보기
+//   ① 근무 동 고르기 → 근무 시작 창(이름이 번역되어 망가지지 않음) → 배정 대기(2026-12-21: 개인 계정 룸메이드는 전체 방 보기 없음)
 //   ② 배정이 나옴(새로 배정됨 카드) → 내 방 목록(우선 · 레이트 · 판매 중지 · 재실 요청 · 기다림) → 손님 있음 알림 → 청소 시작 · 끝 · 입실 가능 → 문제 알리기 · 분실물 · 도움 → 근무 끝
 //   ③ 시설: 근무 시작 → 새 업무 확인 → 시작 → 완료 보고 창 → 보류 창 → 다시 시작 → 방 못 씀 창 → 문제 알리기 · 도움
 //   이름 · 메모 · 업무 제목은 모두 지어낸 시험 값이다
@@ -79,8 +79,6 @@ const en = async page => { await page.evaluate(() => localStorage.setItem('opsFr
     await page.locator('#fsView .fsduty [data-duty="start"][data-dutyb="main"]').click(); await page.waitForTimeout(800);
     await check(page, '① 본관 근무 시작 뒤(알림 · 이름 그대로)'); await closeDlg(page); await page.waitForTimeout(300);
     await check(page, '① 배정 대기');
-    await page.locator('#fsView .fswait [data-fsall="1"]').click(); await page.waitForTimeout(400);
-    await check(page, '① 전체 방 보기(안내 줄 · 닫기)');
     await prep(page, [['FO', 'checkout', A], ['FO', 'prio', B, '14:00'], ['FO', 'checkout', B], ['FO', 'late', C, '10:30'],
       ['FO', 'request', S1, { from: '11:00', to: '13:00', kinds: ['정비', '수건 교체'], memo: '문 앞에 두기' }], ['FO', 'request', S2, { from: '09:00', to: '10:00', kinds: ['수건 교체'], memo: '' }],
       ...[A, B, C, E, F, G, S1, S2, S3].map(id => ['HK', 'asg', id, '정재실', 'u-c'])]);

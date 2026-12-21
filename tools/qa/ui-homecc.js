@@ -138,12 +138,9 @@ async function boot(b, auth, opt) {
       const s0 = await page.evaluate(() => ({ fs: document.body.classList.contains('fsimple'), hid: document.getElementById('homeFab').hidden, all: !!document.querySelector('[data-fsall="1"],[data-fsall="2"]') }));
       await page.evaluate(() => { const x = [...document.querySelectorAll('#view button')].find(b => /본관 근무 시작/.test(b.textContent)); x && x.click(); }); await page.waitForTimeout(500); await shut(page);
       const s0b = await page.evaluate(() => ({ hid: document.getElementById('homeFab').hidden, all: !!document.querySelector('[data-fsall="1"],[data-fsall="2"]') }));
-      await page.evaluate(() => { const x = document.querySelector('[data-fsall="1"],[data-fsall="2"]'); x && x.click(); }); await page.waitForTimeout(300);
-      const s1 = await page.evaluate(() => ({ hid: document.getElementById('homeFab').hidden, back: [...document.querySelectorAll('#view button')].filter(b => /뒤로/.test(b.textContent)).length }));
       if (SH) await page.screenshot({ path: SH + '/m-fs.png' });
-      await page.evaluate(() => [...document.querySelectorAll('#view button')].find(b => /뒤로/.test(b.textContent)).click()); await page.waitForTimeout(300);
-      const s2 = await page.evaluate(() => ({ hid: document.getElementById('homeFab').hidden, all: !!document.querySelector('[data-fsall="1"],[data-fsall="2"]') }));
-      rec('④ 룸메이드 단순 화면: 둥근 홈 단추 없음(같은 뜻 단추 하나) · [전체 방 보기] → [← 뒤로] 1번 → 첫 목록', s0.fs && s0.hid && s0b.hid && s0b.all && s1.hid && s1.back >= 1 && s2.hid && s2.all, JSON.stringify({ s0, s0b, s1, s2 }));
+      // 2026-12-21 대표 지시: 개인 계정 룸메이드는 [전체 방 보기]가 없다 → 첫 목록 하나뿐(뒤로 갈 곳 없음)
+      rec('④ 룸메이드 단순 화면: 둥근 홈 단추 없음 · [전체 방 보기] 없음(첫 목록 하나)', s0.fs && s0.hid && s0b.hid && !s0.all && !s0b.all, JSON.stringify({ s0, s0b }));
       await ctx.close(); }
   } finally { await b.close(); }
   const ok = R.every(Boolean); console.log(ok ? `ALL PASS (${R.length})` : 'FAIL'); process.exit(ok ? 0 : 1);

@@ -1,5 +1,5 @@
 // 2026-12-12 대표 지시(Ops 5기 채팅 02:4x UTC "모든 페이지에 뒤로가기 반영되어야해 지금 키핑에서 내 배정 객실을 볼려하니 뒤로 못돌아가서 못보고있어") — 룸메이드 단순 화면 뒤로가기 시험
-//   ① 배정 대기 → [전체 방 보기] ② 띠 "보기만" + [← 뒤로] ③ 휴대폰 뒤로가기 = 배정 대기로(앱 안 나감) ④ 앞으로 ⑤ 화면 [← 뒤로] ⑥ 객실 창 뒤로가기 = 창만 닫힘. 가짜 이름 · 가짜 계정만
+//   ① 배정 대기(2026-12-21: 개인 계정 룸메이드는 [전체 방 보기] 없음) ⑥ 객실 창 뒤로가기 = 창만 닫힘. 가짜 이름 · 가짜 계정만
 const { open, chromium } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
 const D = '2026-12-02';
@@ -44,15 +44,8 @@ const sheetAssign = (page, map) => page.evaluate(async ([D, map]) => {
   await prep(page, [['FO', 'checkout', A]]); await paint(page); await noDlg(page);
   const view = () => page.evaluate(() => ({ wait: !!document.querySelector('#fsView .fswait'), allBtn: !!document.querySelector('#fsView [data-fsall="1"]'), allBar: (document.querySelector('#fsView .fsallbar') || {}).innerText || '', rows: document.querySelectorAll('#fsView .fsrow').length, dlg: !!(document.getElementById('dlg') && document.getElementById('dlg').open) }));
   let v = await view();
-  rec('① 배정 대기 화면 · [전체 방 보기] 단추', v.wait && v.allBtn && !v.rows, JSON.stringify(v));
-  await page.locator('#fsView [data-fsall="1"]').click(); await page.waitForTimeout(600); v = await view();
-  rec('② [전체 방 보기] → 줄이 보임 · 위 띠 "보기만" + [← 뒤로]', v.rows > 0 && /보기만/.test(v.allBar) && /← 뒤로/.test(v.allBar), v.allBar.replace(/\s+/g, ' '));
-  await page.goBack(); await page.waitForTimeout(700); v = await view();
-  rec('③ 휴대폰 뒤로가기 → 배정 대기 화면으로(전체 방 보기 닫힘, 앱을 나가지 않음)', v.wait && !v.rows && !v.allBar && page.url().includes('local.html'), JSON.stringify(v));
-  await page.goForward(); await page.waitForTimeout(700); v = await view();
-  rec('④ 앞으로 → 다시 전체 방 보기', v.rows > 0 && !!v.allBar, JSON.stringify(v));
-  await page.locator('#fsView .fsallbar [data-fsall="0"]').click(); await page.waitForTimeout(600); v = await view();
-  rec('⑤ 화면 [← 뒤로] 단추 → 배정 대기 화면', v.wait && !v.rows, JSON.stringify(v));
+  // 2026-12-21 대표 지시: 개인 계정 룸메이드는 [전체 방 보기]가 없다(배정받은 방만) → ①~⑤(전체 방 보기 뒤로가기)는 "단추 없음 + 뒤로가기로 앱을 나가지 않음"으로 바꿈
+  rec('① 배정 대기 화면 · [전체 방 보기] 단추 없음', v.wait && !v.allBtn && !v.rows && !(await page.locator('#fsView [data-fsall]').count()), JSON.stringify(v));
   // ⑥ 내 방이 생긴 뒤: 객실 창(방 카드)을 열고 뒤로가기 → 창만 닫히고 내 방 목록 그대로
   await prep(page, [['HK', 'asg', A, '박하나', 'u-c']]); await paint(page); await noDlg(page);
   v = await view();

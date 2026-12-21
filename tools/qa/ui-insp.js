@@ -331,9 +331,10 @@ const PASTE = ['번호\t점검 내역\t점검(O)', '1\t가짜 현관 신발장 �
   const data1 = await page.evaluate(() => localStorage.getItem('opsFrame:v1:linenCfg'));
   await P.evaluate(v => localStorage.setItem('opsFrame:v1:linenCfg', v), data1); await P.reload(); await P.waitForTimeout(900); await closeDlg(P);
   const all3 = P.locator('[data-fsall="1"]'); if (await all3.count()) { await all3.first().click(); await P.waitForTimeout(500); }
+  await tap(P, `[data-fsrow="${S3}"] .fsgo[data-svc="start"]`); await P.waitForTimeout(700);   // 2026-12-21 결정 415: 재실도 [▶ 시작] 먼저
   await tap(P, `[data-fsrow="${S3}"] .fsgo[data-svc="done"]`); await P.waitForTimeout(700);
   d0 = await svcDoc(P, S3);
-  rec('⑨-2 꺼져 있으면 [청소 완료] 1번에 바로 완료(인스펙 창 없음 · insp 없음)', d0 && d0.done && !d0.insp && !(await dlgOf(P).catch(() => ({ open: false }))).open, d0 && d0.log[0].act);
+  rec('⑨-2 꺼져 있으면 [▶ 시작] → [청소 완료]로 바로 완료(인스펙 창 없음 · insp 없음)', d0 && d0.done && !d0.insp && !(await dlgOf(P).catch(() => ({ open: false }))).open, d0 && d0.log[0].act);
 
   const viol = await P.evaluate(() => (window.__guardViol || []).length);
   rec('룸메이드 화면의 저장 중 서버 규칙 흉내가 거절한 것 0건', viol === 0, `거절 ${viol}건`);

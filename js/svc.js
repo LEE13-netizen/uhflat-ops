@@ -33,6 +33,7 @@
     if (s.done && vipWait(s)) return "VIP 인스펙 대기";
     if (row.type === "stay") {
       if (s.done) return "청소 완료";   // [web] 2026-12-04 ERR-067 재실은 "청소 완료"(입실 가능이 아님)
+      if (s.start && hkTodo(row)) return "청소 중";   // [web] 2026-12-21 대표 결정 415 = 가: 재실도 [▶ 시작]
       if (!s.reply) return ruleSkip(row) ? (row.rule.mode === "days" ? "청소 없는 날" : "요청 시에만") : "요청 없음";
       if (s.reply.type === "time") return "시간 확정";
       if (s.reply.type === "refuse") return s.reply.items ? "쓰레기·수건만" : "청소 없음";

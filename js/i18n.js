@@ -25,7 +25,7 @@
     // 숙박·청소 상태
     ["퇴실·입실", "C/O + C/I"], ["퇴·입", "C/O+C/I"], ["퇴실→입실", "C/O→C/I"], ["전체 화면 끝내기", "Exit full screen"], ["전체 화면", "Full screen"], ["퇴→입", "C/O→C/I"], ["퇴실 완료·청소 대기", "Checked out · to clean"], ["손님 아직 있음", "Guest still in"], 
     ["무응답·청소 없음", "No reply · no cleaning"], ["쓰레기·수건만", "Trash/towels only"], ["입실 가능", "Inspected · ready"], ["청소 끝(인스펙 대기)", "Cleaned (to inspect)"],
-    ["인스펙 대기", "To inspect"], ["청소 대기", "To clean"], ["청소 중", "Cleaning"], ["청소 시작", "Start cleaning"], ["청소 완료", "Cleaned"], ["청소 없음", "No cleaning"],
+    ["인스펙 대기", "To inspect"], ["청소 대기", "To clean"], ["청소 중", "Cleaning"], ["청소 시작", "Start cleaning"], ["시작 없이 바로 청소 완료", "Done without start"], ["청소 완료", "Cleaned"], ["청소 없음", "No cleaning"],
     ["회신 대기", "Waiting reply"], ["발송 전", "Not sent"], ["시간 확정", "Time set"], ["요청만", "Requests only"],
     ["전체재실", "Full stay-over"], ["재실청소", "Stay-over service"], ["VIP 인스펙 대기", "VIP inspection pending"], ["VIP 인스펙", "VIP inspection"], ["전체 청소", "Full clean"], ["일반 청소", "Light service"], ["퇴실 완료", "Checked out"], ["객실청소", "Check-out cleaning"], ["당일 입실", "Same-day check-in"], ["퇴실 전", "Before check-out"], 
     ["입실 우선", "priority check-in"], ["우선 준비", "Priority"], ["레이트", "Late C/O"], ["연장", "Extended"], ["무응답", "No reply"], ["청소 X", "No cleaning"], ["청소 끝", "Cleaned"],

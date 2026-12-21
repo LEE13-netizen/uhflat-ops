@@ -1,0 +1,66 @@
+/* 정산 4화면 v7 — 커맨드 센터 계열(2026-12-22 대표 결정 433~436 = 가, 시안 docs/정산화면-v7-시안.md · tools/mock/settle-v7/)
+   - 공통 부품만: 머리줄 붙은 단추(433) · PC 왼쪽 메뉴 줄(434, settle/shell-v7.js가 그림) · 판정 줄 · KPI 칸 · 표 합계 줄.
+   - settle-v3.css · audit-view.css 다음에 불러 덮는다. 값은 web/tokens.css 한 곳(주간 #F7F7F7 결정 418 · 다크 남색 결정 367 · 검정 브랜드).
+   - 모양만: 계산 · 저장 · 권한 · 칸의 뜻 · 누름 수 그대로. 상태 색 뜻(154) 그대로, 왼쪽 굵은 띠는 쓰지 않음(디자인 기준 v2 4장). */
+body.sv7{background:var(--bg);background-image:var(--bg-grid,none);background-repeat:no-repeat;background-attachment:fixed}   /* 결정 368: 모눈 없음(settle-v3.css의 32px 모눈을 덮음) */
+.sv7 .wrap{max-width:1240px}
+.sv7-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* 머리줄: ← 커맨드 센터 · 「정산」 · [DB 명단 | 청소 정산 | 일일 정산 | 월 정산] */
+.sv7 .top{gap:14px;flex-wrap:wrap;padding:6px 0}
+.sv7 .top h1{display:inline-flex;align-items:center;gap:8px;font-size:22px;white-space:nowrap}
+.sv7 .top h1 svg{width:22px;height:22px}
+.sv7-tabs{display:inline-flex;background:var(--fill);border-radius:12px;padding:3px;gap:2px}
+.sv7-tabs a{display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border-radius:9px;color:var(--muted);font-size:14px;font-weight:500;text-decoration:none;white-space:nowrap}
+.sv7-tabs a:hover{color:var(--ink)}
+.sv7-tabs a[aria-current=page]{background:var(--seg-on);color:var(--ink);font-weight:700;box-shadow:0 1px 3px rgb(0 0 0/.12)}
+.sv7-tabs a:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
+@media (max-width:760px){
+  .sv7 .top .who{display:none}
+  .sv7 header{position:static}   /* 탭 줄이 더해져 머리줄이 높아짐 — 휴대폰에서는 위에 붙이지 않음(본문 가림 0) */
+  .sv7-tabs{order:3;width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr))}
+  .sv7-tabs a{justify-content:center;min-height:44px;padding:0 4px;font-size:13px}
+}
+/* PC 왼쪽 메뉴 줄(434) — 앱 .rail(web/ui-v2.css)과 같은 모양 · 같은 토큰 */
+.sv7-rail{display:none}
+@media (min-width:1100px){
+  body.sv7{padding-left:200px}
+  .sv7-rail{position:fixed;z-index:30;left:0;top:0;bottom:0;width:200px;display:flex;flex-direction:column;gap:2px;padding:18px 12px 12px;background:var(--rail);color:var(--rail-ink);overflow-y:auto}
+  .sv7-lg{display:block;margin:0 0 14px;padding:4px 10px;border:0;background:none;color:var(--rail-ink);text-align:left;cursor:pointer;border-radius:var(--r-ctl)}
+  .sv7-lg b{display:block;font:800 24px/1 var(--font-num);letter-spacing:.06em}
+  .sv7-lg small{display:block;margin-top:6px;font:600 10.5px/1 var(--font-num);letter-spacing:.22em;color:var(--rail-mut)}
+  .sv7-rit{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border:0;border-radius:var(--r-ctl);background:none;color:var(--rail-mut);font:600 15px/1.2 var(--font-ui);text-align:left;cursor:pointer}
+  .sv7-rit:hover{color:var(--rail-ink);background:var(--rail-on)}
+  .sv7-rit:focus-visible,.sv7-lg:focus-visible{outline:2px solid var(--rail-bar);outline-offset:-2px}
+  .sv7-rit.on{color:var(--rail-ink);background:var(--rail-on);font-weight:700;cursor:default}
+  .sv7-sp{flex:1 1 12px}
+  .sv7-me{display:flex;align-items:center;gap:10px;min-height:44px;padding:10px 10px 0;border-top:1px solid rgb(255 255 255/.10);font-size:13.5px;color:var(--rail-ink)}
+  .sv7-me .av{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--rail-on);font-weight:700}
+  .sv7 header{position:sticky}
+}
+@media print{.sv7-rail,.sv7-tabs{display:none!important}body.sv7{padding-left:0}}
+/* ② 판정 한 줄: 흰(남색) 카드 + 상태 색 테두리 + 앞 점(빛 고리) + 큰 글자, 차액은 가는 큰 숫자 */
+.sv7 .av-verdict{background:var(--card);border:1px solid var(--hair);padding:16px 20px}
+.sv7 .av-verdict.ok{background:var(--card);border-color:var(--ok-line)}
+.sv7 .av-verdict.bad{background:var(--card);border-color:var(--hot-line)}
+.sv7 .av-verdict.wait{background:var(--card);border-color:var(--warn-line)}
+.sv7 .av-verdict .vd{width:12px;height:12px;box-shadow:0 0 0 5px var(--soft)}
+.sv7 .av-verdict.ok .vd{box-shadow:0 0 0 5px var(--ok-bg)}.sv7 .av-verdict.bad .vd{box-shadow:0 0 0 5px var(--hot-bg)}.sv7 .av-verdict.wait .vd{box-shadow:0 0 0 5px var(--warn-bg)}
+.sv7 .av-verdict .vb{font-size:21px;letter-spacing:-.01em}
+.sv7 .av-amt b{font-family:var(--font-num);font-size:26px;font-weight:300;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+/* ③ KPI 칸(커맨드 센터 KPI 줄과 같은 모양): 작은 이름 · 가는 큰 숫자 · 상태는 테두리 색(아래 굵은 선 대신) */
+.sv7 .av-tile{border-radius:12px;padding:10px 14px 11px}
+.sv7 .av-tile b{font-weight:300;font-size:26px}
+.sv7 .av-tile.good,.sv7 .av-tile.bad,.sv7 .av-tile.chk{box-shadow:none}
+.sv7 .av-tile.bad{border-color:var(--hot-line)}.sv7 .av-tile.chk{border-color:var(--warn-line)}
+.sv7 .av-tile .k,.sv7 .av-tile>small{font-weight:600}
+/* ④ 표: 얇은 선 · 머리 연한 면 · 고정폭 숫자 · 합계 줄 굵게 + 위 굵은 선 */
+.sv7 .card{border-radius:14px}
+:root[data-theme=dark] .sv7 .card,:root[data-theme=dark] .sv7 .av-tile,:root[data-theme=dark] .sv7 .av-verdict{box-shadow:inset 0 1px 0 rgb(255 255 255/.04)}
+.sv7 table th{background:var(--soft);font-size:12px}
+.sv7 .av-list .probs.pl>li.av-grp.pl-h{background:var(--soft)}
+.sv7 .av-list .probs.pl>li.av-grp.pl-r.pl-t{background:var(--card);border-top:1.5px solid var(--ink)!important}
+.sv7 .av-list .probs.pl>li.av-grp.pl-r .pc{display:flex;align-items:center;gap:8px}
+.sv7 .av-list .probs.pl>li.av-grp.pl-r.pl-bad{background:color-mix(in srgb,var(--hot-bg) 55%,var(--card))}
+.sv7 .av-list .probs.pl>li.av-grp.pl-r.pl-bad .pc::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--hot-line)}
+.sv7 .av-list .probs.pl>li.pl-sub{background:var(--soft)}
+.sv7 .av-list .probs.pl>li.pl-sub .av-row{background:transparent}

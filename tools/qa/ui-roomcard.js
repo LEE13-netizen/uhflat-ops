@@ -140,7 +140,7 @@ const dlg = p => p.evaluate(() => {
   { const { ctx, p } = await start('mg', { uid: 'u-m', name: '김관리', dept: 'MG' });
     await openRoom(p, ST); let d = await dlg(p);
     const has = d.racts && d.racts.includes('판매 중지 지정');
-    if (has) { await p.evaluate(() => { window.prompt = () => '가짜 사유'; }); await p.locator('#dlgBody .racts [data-ooo="set"]').click(); await p.waitForTimeout(900); await openRoom(p, ST); d = await dlg(p); }
+    if (has) { await p.evaluate(() => { window.prompt = () => '가짜 사유'; }); await p.locator('#dlgBody .racts [data-ooo="set"]').click(); await p.waitForTimeout(400); if (await p.locator('#warnDlg[open] [data-warn="1"]').count()) await p.locator('#warnDlg [data-warn="1"]').click(); /* 결정 420 · 424: 손님 있는 방 판매 중지 = 경고 → [그래도 판매 중지] */ await p.waitForTimeout(900); await openRoom(p, ST); d = await dlg(p); }
     rec('⑤ 관리: [판매 중지 지정] 한 줄 단추 → 상태 칩 "판매 중지 · n일째" · [판매 중지 해제]', has && /판매 중지 · \d+일째/.test(d.rs) && d.racts.includes('판매 중지 해제'), JSON.stringify({ has, rs: d.rs, a: d.racts }));
     await closeDlg(p);
     await p.evaluate(() => { const t = document.querySelector('[data-tab="svc"]'); if (t) t.click(); }); await p.waitForTimeout(900);

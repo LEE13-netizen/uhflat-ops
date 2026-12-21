@@ -809,6 +809,7 @@
       if (from.roomId === to.roomId) { msg("기존 객실과 새 객실이 같습니다."); return; }
       const why = $("rcWhy").value, memo = ($("rcMemo").value || "").trim();
       if (!rcWhyOf(why)) { msg("사유를 골라 주십시오."); $("rcWhy").focus(); return; }
+      if (!(await warnGate(to.roomId, "rcto"))) { msg("룸체인지를 등록하지 않았습니다."); return; }   // 결정 420 · 424: 새 방이 정비 전 · 손님 있음 · 판매 중지 · 긴급 하자면 등록 전에 한 번 묻는다
       b.disabled = true;
       try { const r = await rcRegister(from, to, why, memo); st.rcResv = r.resv; msg(r.sum); render(); }
       catch (err) { msg(err.message || String(err)); }
@@ -4874,6 +4875,68 @@
   const doneSnapOf = (id, room) => { const x = svcRows().find(y => y.id === id); return { kind: x ? x.kind : "", rtype: sheetTypeOf(id) || (room && room.type) || "", ln: x ? lnPick(x) : null, rc: x && lnPick(x) ? rcPick(x) : null, lnc: x ? lncOf(x) : null, dirty: !!(x && x.type === "out" && (st.dirtyPick || {})[id]), insp: (st.inspIn || {})[id] || null }; };   // dirty = [더티룸](2026-12-08, 재실 방만)   // ln = 린넨 투입(기준표 기본값 또는 고친 값, 없으면 null)
   // 센 값(st.lnIn) → 도장의 lnc · 퇴실 방 완료는 청소 끝 도장의 lnc를 그대로
   const lncOf = x => { const i = (st.lnIn || {})[x.id]; if (i) return { m: i.m, dev: i.dev }; const c = x.type === "out" && x.s && x.s.cleaned && x.s.cleaned.lnc; return c || null; };
+  // ---------- [web] 2026-12-21 대표 결정 420 = 가 · 424 = 가: 중요 동작 상태 경고(설계 docs/중요동작-상태경고-420.md) ----------
+  //   정상 상태면 창 없음(누름 수 그대로). 상태가 맞지 않을 때만 "무엇이 문제 → 그래도 할지" 창 하나, 막지 않음(서버도 그대로).
+  //   [취소] · Esc · 바깥 누름 = 저장 0. [그래도 ○○] = 원래 저장 + 감사 기록 audit_note("warn_skip", 경고 종류 · 동작 · 객실 — 값 없음, 채팅 글 안 생김).
+  //   창은 객실 창(#dlg) 위에 따로 뜨는 #warnDlg(객실 창을 지우지 않음). 처음 초점 = [취소](연타 · 엔터가 저장 쪽으로 가지 않게)
+  const wEn = () => mem.get("lang", "ko") === "en";
+  function warnAsk(o) {   // o = { room: 객실 id, ws: roomWarn 결과[], act: 동작 키(감사 기록), go: [그래도 ○○]의 ○○, goEn, q: 묻는 줄, qEn }
+    const ws = (o && o.ws || []).filter(Boolean); if (!ws.length) return Promise.resolve(true);
+    const en = wEn();
+    return new Promise(res => {
+      let d = $("warnDlg"); if (!d) { d = document.createElement("dialog"); d.id = "warnDlg"; d.className = "warndlg"; d.setAttribute("data-noi18n", ""); document.body.appendChild(d); }
+      d.innerHTML = `<h3>⚠ ${en ? "Please check" : "확인해 주세요"}</h3><ul class="wl">${ws.map(w => `<li>${esc(en ? w.en : w.ko)}</li>`).join("")}</ul>
+        <p class="wq">${esc(en ? o.qEn || "Continue anyway?" : o.q || "그래도 진행할까요?")}</p>
+        <div class="acts"><button type="button" class="btn" data-warn="0">${en ? "Cancel" : "취소"}</button><button type="button" class="btn main wgo" data-warn="1">${esc(en ? "Continue: " + (o.goEn || o.go) : "그래도 " + o.go)}</button></div>`;
+      let done = false;
+      const end = v => { if (done) return; done = true; if (d.open) d.close(); res(v);
+        if (v && OPS.Audit) OPS.Audit.note("warn_skip", { kind: ws.map(w => w.k).join(",").slice(0, 60), target: String(o.act || "").slice(0, 30), room: o.room || "" }); };
+      d.onclick = e => { const b = e.target.closest("[data-warn]"); if (b) { e.stopPropagation(); end(b.dataset.warn === "1"); } else if (e.target === d) end(false); };
+      d.onclose = () => end(false);
+      d.showModal(); const c = d.querySelector('[data-warn="0"]'); if (c) c.focus();
+    });
+  }
+  OPS.Warn = { ask: warnAsk, room: (id, act, x) => roomWarn(id, act, x) };   // 다른 화면 파일(web/*)도 같은 창 하나를 쓴다(원칙 4)
+  // 한 방의 경고 목록(2장 기호). act = 동작 키, x = { to: 룸체인지 새 방 등 }. 판정은 이미 있는 값만(그날 객실 기록 · 판매 중지 · 시설 업무 · 판 상태) — 새 저장 없음
+  function roomWarn(id, act) {
+    const r = boardM().rooms[id], no = r ? rLabel(r) : String(id || "").split("-")[1] || "", out = [];
+    const W = (k, ko, en) => out.push({ k, ko, en });
+    const x = svcRows().find(y => y.id === id), s = (x && x.s) || st.svc[id] || {};
+    const ph = st.rdate ? roomPhase(id, roomState(id, st.rdate)) : null;
+    const stage = () => {   // W1~W4 — 그날 퇴실 줄이 있는 방만(입실만 있는 방은 그날 청소 기록이 없어 VIP만)
+      if (x && x.type === "out" && !s.ext) {
+        if (s.done) { if (OPS.Svc.vipWait(s)) W("vipwait", `${no}호는 VIP 인스펙 전입니다.`, `Room ${no}: VIP inspection not done yet.`); return; }
+        if (s.cleaned) return W("inspwait", `${no}호는 아직 인스펙 대기입니다.`, `Room ${no} is still waiting for inspection.`);
+        if (s.start) return W("cleaning", `${no}호는 지금 청소 중입니다.`, `Room ${no} is being cleaned now.`);
+        return W("notready", `${no}호는 아직 정비 전입니다(퇴실 · 청소 전).`, `Room ${no} is not cleaned yet.`);
+      }
+      if (vipDoc(id) && !(st.svc[id] || {}).vipOk) W("vipwait", `${no}호는 VIP 인스펙 전입니다.`, `Room ${no}: VIP inspection not done yet.`);
+    };
+    const ooo = () => { const o = oooOf(id); if (o) W("ooo", `${no}호는 판매 중지 중입니다${o.why ? "(사유: " + o.why + ")" : ""}.`, `Room ${no} is out of order.`); };
+    const fm = all => { const L = openFm(id), u = L.filter(t => t.priority === "긴급");
+      if (u.length) W("fmurgent", `${no}호에 끝나지 않은 긴급 시설 업무가 있습니다(${u[0].title}${u.length > 1 ? " 외 " + (u.length - 1) + "건" : ""}).`, `Room ${no} has an open urgent engineering task.`);
+      else if (all && L.length) W("fmopen", `${no}호에 끝나지 않은 시설 업무 ${L.length}건이 있습니다.`, `Room ${no} has ${L.length} open engineering task(s).`); };
+    const guest = () => { if (ph === "in" || ph === "stay" || ph === "ask") W("guestin", `${no}호에 투숙 중인 손님이 있습니다.`, `Room ${no} has a guest staying.`);
+      else if (ph === "arrive") W("guestin", `${no}호에 오늘 들어올 손님이 있습니다.`, `Room ${no} has a guest arriving today.`);
+      else if (ph === "due") W("guestin", `${no}호는 아직 퇴실 전입니다(손님 있음).`, `Room ${no}: guest has not checked out yet.`); };
+    if (act === "ci" || act === "rcto") { stage(); ooo(); fm(false); if (act === "rcto") guest(); }
+    else if (act === "co") { if (s.ext) W("ext", `${no}호는 오늘 연장으로 표시돼 있습니다.`, `Room ${no} is marked as extended today.`); }
+    else if (act === "unco" || act === "ext") { if (s.cleaned) W("inspwait", `${no}호는 이미 청소가 끝났습니다(인스펙 대기).`, `Room ${no} is already cleaned.`); else if (s.start) W("cleaning", `${no}호는 이미 청소가 시작됐습니다.`, `Room ${no}: cleaning has already started.`); }
+    else if (act === "start") { if (x && x.type === "out" && !s.co && !s.ext) W("noco", `${no}호는 프론트 퇴실 처리 전입니다${s.stillIn ? "(키핑이 '손님 아직 있음'을 알림)" : ""}. 손님이 나간 것을 확인했나요?`, `Room ${no}: Front has not checked the guest out yet. Did you confirm the guest left?`); }
+    else if (act === "oooset") guest();
+    else if (act === "oooff") fm(true);
+    return out;
+  }
+  // 동작별 묻는 줄 · 단추 이름(원칙 6 — 하는 일 그대로)
+  const WARN_ACT = {
+    ci: ["입실 처리할까요?", "입실", "Check the guest in anyway?", "check in"], co: ["퇴실 처리할까요?", "퇴실", "Check out anyway?", "check out"],
+    unco: ["퇴실을 취소할까요?", "퇴실 취소", "Undo check-out anyway?", "undo check-out"], ext: ["연장으로 바꿀까요?", "연장", "Mark as extended anyway?", "extend"],
+    start: ["청소를 시작할까요?", "시작", "Start cleaning anyway?", "start"], rcto: ["룸체인지를 등록할까요?", "등록", "Register the room change anyway?", "register"],
+    oooset: ["판매 중지할까요?", "판매 중지", "Set out of order anyway?", "set out of order"], oooff: ["판매 중지를 해제할까요?", "해제", "Release out of order anyway?", "release"]
+  };
+  const WARN_SVC = new Set(["co", "unco", "ext", "start"]);
+  const warnGate = (id, act, ws) => { const A = WARN_ACT[act] || ["진행할까요?", "진행", "Continue anyway?", "continue"]; ws = ws || roomWarn(id, act);
+    return warnAsk({ room: id, ws, act, q: "그래도 " + A[0], go: A[1], qEn: A[2], goEn: A[3] }); };
   async function svcAct(act, id, el) {
     // [web] 2026-12-09 결정 146: 룸메이드는 남의 방 청소 단계를 누를 수 없다(화면). 서버 0053이 들어오면 서버에서도 막는다
     if (OWN_ACTS.has(act) && ownStop(id)) return;
@@ -4900,6 +4963,8 @@
         if (!defWhy) { flash("사유가 없어 입실 가능으로 바꾸지 않았습니다."); return; }
       } else defFm = [];
     }
+    // [web] 2026-12-21 결정 420 · 424 · 426: 퇴실(연장 표시) · 퇴실 취소 · 연장(이미 청소 시작) · 청소 시작(프론트 퇴실 처리 전)은 상태가 맞지 않을 때만 한 번 묻는다
+    if (WARN_SVC.has(act) && !(await warnGate(id, act))) return;
     // [web] 2026-12-02 누른 결과가 바로 보이게: 저장하는 동안 버튼을 막고(두 번 누름 방지), 끝나면 화면 아래에 "저장됨" 문구
     const btn = el && el.tagName === "BUTTON" && act !== "edit" && act !== "close" ? el : null, btnTxt = btn ? btn.textContent : "";
     if (btn) { btn.disabled = true; btn.textContent = "저장 중…"; }
@@ -5050,8 +5115,9 @@
     const id = b.dataset.id, r = boardM().rooms[id] || {};
     if (!canOoo()) { flash("판매 중지는 시설·관리자가 지정합니다."); return; }
     try {
-      if (b.dataset.ooo === "set") { const w = prompt(`${r.no || ""}호 판매 중지(OOO) 사유(필수)\n예: 욕실 누수 수리 · 에어컨 교체 대기`); if (w == null) return; await oooSet(id, true, w); flash(`${r.no || ""}호 판매 중지`); }
-      else { if (!confirm(`${r.no || ""}호 판매 중지를 해제할까요? 판매 가능 객실로 돌아갑니다.`)) return; await oooSet(id, false, "직접 해제"); flash(`${r.no || ""}호 판매 중지 해제`); }
+      if (b.dataset.ooo === "set") { if (!(await warnGate(id, "oooset"))) return; const w = prompt(`${r.no || ""}호 판매 중지(OOO) 사유(필수)\n예: 욕실 누수 수리 · 에어컨 교체 대기`); if (w == null) return; await oooSet(id, true, w); flash(`${r.no || ""}호 판매 중지`); }
+      else { const ws = roomWarn(id, "oooff");   // 결정 420 · 424: 시설 업무가 아직 열려 있으면 그 줄을 보이는 경고 창, 없으면 지금 확인 창 그대로
+        if (ws.length ? !(await warnGate(id, "oooff", ws)) : !confirm(`${r.no || ""}호 판매 중지를 해제할까요? 판매 가능 객실로 돌아갑니다.`)) return; await oooSet(id, false, "직접 해제"); flash(`${r.no || ""}호 판매 중지 해제`); }
     } catch (err) { flash(err.message || String(err)); }
   });
   // [web] 2026-12-04 고정 청소 규칙 · 고정 메모(객실 상세의 상자 하나. 새 화면 없음)
@@ -6532,6 +6598,7 @@
     if (!ciCan()) return;
     const T = date || st.rdate, M = svcOn(T);
     if (!M || (T !== st.rdate && !arrNight())) { flash("어제 입실 줄은 06:00 전까지만 처리합니다 — 지금은 객실 창 · 예약표에서 확인하세요."); return; }
+    if (on && T === st.rdate && !(await warnGate(id, "ci"))) return;   // 2026-12-21 결정 420 · 424: 정비 전 · 청소 중 · 인스펙 대기 · VIP 전 · 판매 중지 · 긴급 하자면 한 번 묻는다(막지 않음)
     const S = OPS.Svc, a = actor(), cur = M[id] || null, r = boardM().rooms[id], no = r ? rLabel(r) + "호 " : "";
     try {
       const doc = on ? await S.checkin(T, id, cur, a) : await S.uncheckin(T, id, cur, a);

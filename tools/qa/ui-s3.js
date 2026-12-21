@@ -48,10 +48,10 @@ const answer = (page, text) => { page.removeAllListeners('dialog'); page.on('dia
     const sale0 = await page.evaluate(() => { const k = [...document.querySelectorAll('.ctl-kpi')].find(x => x.querySelector('span').textContent === '판매 가능'); return +k.querySelector('b').textContent; });
     await page.evaluate(id => document.querySelector(`.cw[data-room="${id}"]`).click(), rid); await page.waitForTimeout(400);
     answer(page, '');   // 사유 없이 → 지정 안 됨
-    await page.click('[data-ooo="set"]'); await page.waitForTimeout(300);
+    await page.click('[data-ooo="set"]'); await page.waitForTimeout(300); if (await page.locator('#warnDlg[open] [data-warn="1"]').count()) await page.click('#warnDlg [data-warn="1"]');   /* 결정 420 · 424: 손님 있는 방이면 경고 → [그래도 판매 중지] */ await page.waitForTimeout(300);
     const noWhy = await page.evaluate(id => { const d = JSON.parse(localStorage.getItem('opsFrame:v1:ooo') || '{}')[id]; return !!(d && d.on); }, rid);
     answer(page, '욕실 누수 수리');
-    await page.click('[data-ooo="set"]'); await page.waitForTimeout(400);
+    await page.click('[data-ooo="set"]'); await page.waitForTimeout(300); if (await page.locator('#warnDlg[open] [data-warn="1"]').count()) await page.click('#warnDlg [data-warn="1"]');   /* 결정 420 · 424: 손님 있는 방이면 경고 → [그래도 판매 중지] */ await page.waitForTimeout(400);
     const saved = await page.evaluate(id => JSON.parse(localStorage.getItem('opsFrame:v1:ooo') || '{}')[id] || null, rid);
     await page.keyboard.press('Escape'); await page.waitForTimeout(300);
     const sale1 = await page.evaluate(() => { const k = [...document.querySelectorAll('.ctl-kpi')].find(x => x.querySelector('span').textContent === '판매 가능'); return +k.querySelector('b').textContent; });

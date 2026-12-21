@@ -70,7 +70,10 @@ const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? '
     rec('룸체인지: 전체 보기에서 동 칸 비움 · 두 동에 다 있는 호수는 동을 골라야 등록', rcBlank === '|' && /305호는 .*모두 있습니다/.test(await page.locator('#rcMsg').textContent()), `동 칸 "${rcBlank}" · ${await page.locator('#rcMsg').textContent()}`);
     await page.selectOption('#rcFromB', { label: '본관' }); await page.selectOption('#rcWhy', 'facility'); await page.fill('#rcMemo', '에어컨 소음');
     const pv = await page.locator('[data-tplx="0"]').textContent();
-    await page.click('[data-rc="save"]'); await page.waitForTimeout(700);
+    await page.click('[data-rc="save"]'); await page.waitForTimeout(400);
+    const rcWarn = await page.evaluate(() => { const d = document.getElementById('warnDlg'); return d && d.open ? d.innerText.replace(/\s+/g, ' ') : ''; });   // 2026-12-21 결정 420 · 424: 새 방이 정비 전 · 손님 있음이면 경고 창 → [그래도 등록]
+    if (rcWarn) { await page.click('#warnDlg [data-warn="1"]'); }
+    await page.waitForTimeout(700);
     const clip = await page.evaluate(() => navigator.clipboard.readText()).catch(() => '');
     const ts = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:tasks') || '{}')).filter(t => /룸체인지/.test(t.title + t.detail)).map(t => t.toDept));
     const pv2 = await page.locator('[data-tplx="0"]').textContent();

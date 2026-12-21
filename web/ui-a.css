@@ -461,3 +461,13 @@ body.ctltv .ctl-st.bband .ctl-pill.ctl-pill{font-size:22px;padding:6px 16px 6px 
 #dlg .dlg .gsbox h4{border-top:0;padding-top:0}
 /* 2026-12-21 결정 399: 룸체인지 결과 줄 "예약표에서도 ○○호로 고쳐 주세요" — 크게 */
 .resvonly.rcresv{font-size:16px;line-height:1.45}
+/* [web] 2026-12-21 결정 420 · 424 중요 동작 상태 경고 창(#warnDlg — 객실 창 위에 따로 뜸). 문제 줄 = 위험 색 바탕, 단추 44px */
+dialog#warnDlg{border-radius:var(--r-sheet,22px);background:var(--card);color:var(--ink);border:1px solid var(--hot-line);box-shadow:var(--shadow-float,0 18px 48px rgb(0 0 0/.22));max-width:min(440px,calc(100vw - 24px));width:100%;padding:18px 18px 16px}
+dialog#warnDlg::backdrop{background:var(--scrim,rgb(0 0 0/.4))}
+#warnDlg h3{margin:0 0 10px;font-size:18px;color:var(--hot)}
+#warnDlg .wl{margin:0 0 10px;padding:0;list-style:none;display:grid;gap:6px}
+#warnDlg .wl li{background:var(--hot-bg);border-radius:10px;padding:10px 12px;font-size:15px;line-height:1.45;overflow-wrap:anywhere}
+#warnDlg .wq{margin:0 0 14px;font-size:15px;font-weight:600}
+#warnDlg .acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+#warnDlg .acts .btn{min-height:44px;padding:0 16px}
+@media (max-width:560px){#warnDlg .acts .btn{flex:1 1 40%}}

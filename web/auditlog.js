@@ -172,8 +172,8 @@
       skip = ["kind", "room", "target", "dept"];
     }
     else if (r.op === "note" && c === "warn_skip") {   // 2026-12-21 결정 420 · 424: 경고 창에서 [그래도 ○○]를 누름(경고 종류 · 동작만, 값 없음)
-      const K = { notready: "정비 전", cleaning: "청소 중", inspwait: "인스펙 대기", vipwait: "VIP 인스펙 전", ooo: "판매 중지", fmurgent: "긴급 시설 업무", fmopen: "시설 업무 남음", guestin: "손님 있음", ext: "연장 표시", noco: "퇴실 처리 전", started: "이미 청소 시작", insbad: "인스펙 문제 남음", taskgo: "이미 진행 중" };
-      const A = { ci: "입실", co: "퇴실", unco: "퇴실 취소", ext: "연장", start: "청소 시작", rcto: "룸체인지(새 방)", oooset: "판매 중지", oooff: "판매 중지 해제" };
+      const K = { notready: "정비 전", cleaning: "청소 중", inspwait: "인스펙 대기", vipwait: "VIP 인스펙 전", ooo: "판매 중지", fmurgent: "긴급 시설 업무", fmopen: "시설 업무 남음", guestin: "손님 있음", ext: "연장 표시", noco: "퇴실 처리 전", started: "이미 청소 시작", insbad: "인스펙 문제 남음", taskgo: "이미 진행 중", cidone: "이미 입실", taskstarted: "업무 이미 시작", dup: "같은 종류 열린 업무", going: "키핑 가는 중" };
+      const A = { ci: "입실", co: "퇴실", unco: "퇴실 취소", ext: "연장", start: "청소 시작", rcto: "룸체인지(새 방)", oooset: "판매 중지", oooff: "판매 중지 해제", cleaned: "청소 완료", done: "입실 가능", vipok: "VIP 인스펙 완료", undone: "완료 취소", excl: "운영 제외 등록", asg: "담당 바꿈", taskcx: "업무 취소", taskdup: "업무 등록", chatcx: "채팅 건 취소" };
       s = R + String(a.kind || "").split(",").map(k => K[k] || k).join(" · ") + "인데 " + (A[a.target] || a.target || "진행") + " — 경고 무시";
       skip = ["kind", "room", "target"];
     }

@@ -529,7 +529,12 @@
     const r0 = S.ref.get(key), r = one && m ? Object.assign({ col: m.ref_col, ref: m.ref_id }, r0 || {}) : r0;
     if (!r || !r.col || !r.ref || !m || !OPS.Store) return;
     const q = one ? (m.parse || {}) : (multiOf(m) || { list: [] }).list[+i] || {};
-    if (!G.confirm("이 건을 취소합니다.\n\n" + (KN[q.kind] || "") + " · " + (q.room || "") + (itemTxt(q) ? " · " + itemTxt(q) : "") + "\n\n" + (one ? "" : "다른 건은 그대로입니다. ") + "OPS 안의 기록만 바뀌고, 감사 기록에 남습니다.")) return;
+    const what = (KN[q.kind] || "") + " · " + (q.room || "") + (itemTxt(q) ? " · " + itemTxt(q) : "");
+    // [web] 2026-12-21 결정 420 · 424 C2: 받은 쪽이 이미 가는 중(진행 중)인 불출을 취소하면 공통 경고 창(문제 한 줄 + [그래도 취소]). 진행 중 업무는 원래 취소가 안 돼(서버 · Core) 그대로
+    if (r.state === "doing" && r.col === "deliveries" && OPS.Warn) {
+      const ws = [{ k: "going", ko: "키핑이 이미 가는 중입니다(진행 중) — " + what + ".", en: "Housekeeping is already on the way." }, { k: "", ko: (one ? "" : "다른 건은 그대로입니다. ") + "OPS 안의 기록만 바뀌고, 감사 기록에 남습니다.", en: "Only the OPS record changes; it stays in the audit log." }];
+      if (!(await OPS.Warn.ask({ room: q.room || "", ws, act: "chatcx", q: "그래도 이 건을 취소할까요?", go: "취소", qEn: "Cancel this item anyway?", goEn: "cancel item", no: "닫기", noEn: "Close" }))) return;
+    } else if (!G.confirm("이 건을 취소합니다.\n\n" + what + "\n\n" + (one ? "" : "다른 건은 그대로입니다. ") + "OPS 안의 기록만 바뀌고, 감사 기록에 남습니다.")) return;
     if (btn) btn.disabled = true;
     try {
       const doc = await OPS.Store.get(r.col, r.ref); if (!doc) throw new Error("기록을 찾지 못했습니다");

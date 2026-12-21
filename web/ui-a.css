@@ -471,3 +471,7 @@ dialog#warnDlg::backdrop{background:var(--scrim,rgb(0 0 0/.4))}
 #warnDlg .acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 #warnDlg .acts .btn{min-height:44px;padding:0 16px}
 @media (max-width:560px){#warnDlg .acts .btn{flex:1 1 40%}}
+/* [web] 2026-12-21 결정 424 2단계 ②: 경고 창 사유 칸(K4 하자 있는 채 입실 가능 — 사유 필수) */
+dialog#warnDlg .wwhy{display:block;font-weight:600;margin:8px 0 4px}
+dialog#warnDlg .wwhy textarea{display:block;width:100%;box-sizing:border-box;margin-top:6px;min-height:64px;font:inherit;font-weight:400;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
+dialog#warnDlg .wwerr{color:var(--hot);font-weight:600;margin:4px 0 0}

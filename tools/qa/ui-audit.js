@@ -15,12 +15,13 @@ const D = '2026-12-02';
     await page.fill('#fRoom', '209'); await page.fill('#fTitle', '느린 저장 두 번 누름');
     await page.locator('#newForm .btn.main', { hasText: '보내기' }).first().dblclick(); await page.waitForTimeout(1500);
     const n1 = Object.values(await col(page, 'tasks')).filter(x => x.title === '느린 저장 두 번 누름').length;
-    await page.fill('#fRoom', '209'); await page.fill('#fTitle', '느린 저장 엔터 뒤 클릭');
+    // 2026-12-21 결정 424 C7: 같은 방 · 같은 종류 열린 업무가 있으면 경고 창이 뜬다(전에는 브라우저 확인 창 — 시험이 저절로 "예") → 두 번 누름 시험은 다른 방으로
+    await page.fill('#fRoom', '211'); await page.fill('#fTitle', '느린 저장 엔터 뒤 클릭');
     await page.press('#fTitle', 'Enter'); await page.locator('#newForm .btn.main', { hasText: '보내기' }).first().click({ force: true }).catch(() => {}); await page.waitForTimeout(1500);
     const n2 = Object.values(await col(page, 'tasks')).filter(x => x.title === '느린 저장 엔터 뒤 클릭').length;
     rec('ERR-005 업무 보내기 두 번 누름(저장 0.4초)', n1 === 1 && n2 === 1, `더블클릭 ${n1}건 · Enter+클릭 ${n2}건`);
     // 저장이 끝나면 다시 보낼 수 있어야 한다(버튼이 잠긴 채 남지 않음)
-    await page.fill('#fRoom', '209'); await page.fill('#fTitle', '이어서 한 번 더');
+    await page.fill('#fRoom', '214'); await page.fill('#fTitle', '이어서 한 번 더');
     await page.locator('#newForm .btn.main', { hasText: '보내기' }).first().click(); await page.waitForTimeout(1200);
     const n3 = Object.values(await col(page, 'tasks')).filter(x => x.title === '이어서 한 번 더').length;
     rec('ERR-005 저장 끝난 뒤 다음 업무 보내기 가능', n3 === 1, `${n3}건`);

@@ -1,39 +1,136 @@
-# 배포 버전 자동(2026-12-08 대표 결정 20 · 22 = 가 — 화면 PR 대기 줄 개선 ①)
-#   main에 합칠 때(또는 손 실행) 저장소를 사이트 폴더로 복사하고, 표식 OPS_V="dev" · ?v=dev 를
-#   배포 버전(한국 시각 + 커밋 7자)으로 바꿔 GitHub Pages에 올린다. 검사가 하나라도 틀리면 배포하지 않는다(사이트는 직전 판 그대로).
-#   (2026-12-09 대표 지시) 화면 머리줄의 버전 번호 OPS_REL="dev"도 여기서 찍는다: main에 합친 횟수 ÷ 100(207번 → v2.07).
-#   run-all 자동 점검(run-all.yml)과 묶지 않는다(Ops 결정 (나): 합치면 바로 배포).
-# 비밀 키 없음: GitHub 기본 토큰의 pages · id-token 권한만.
-# 필요한 설정(대표가 한 번): 저장소 Settings → Pages → Build and deployment → Source = "GitHub Actions"
-#   (이 파일이 main에 들어간 직후. 그 전에는 Pages가 이 배포를 받지 않아 실패로 보일 수 있음 — 사이트는 브랜치 배포 그대로)
+# 배포(2026-12-21 대표 결정 422 = 가 — 배포 안전장치, 설계 docs/배포-안전장치-422.md)
+#   운영 판(/) = 가장 최근 git 꼬리표 rel/YYYYMMDD-HHMM. 하루 2번 정기(아래 schedule 두 줄 = 시각 설정 한 곳) · 긴급 · 되돌리기 때만 바뀐다.
+#   미리 보기(/next/) = main 최신(합칠 때마다), 시험 DB 고정.
+#   main에 합칠 때(push): 운영 판은 같은 꼬리표에서 같은 파일로 다시 묶고 /next/만 새로 올린다.
+#   정기(schedule): run-all이 성공한 가장 최근 main 커밋 → (② 흐름 시험 — 시험 계정 비밀이 들어오기 전에는 "흐름 시험 없음" 표시) → 새 꼬리표 · 배포.
+#                  바뀐 것이 없거나 되돌림 상태면 건너뜀.
+#   수동(workflow_dispatch): 긴급 배포 · 되돌리기 · 정기 다시 켜기 · 미리 보기만 새로.
+#   꼬리표는 추가만 한다(지우거나 옮기지 않음).
+#   두 작업으로 나눈다: release(판 정하기 → 꼬리표) · deploy(늘 "가장 최근 꼬리표 + main 최신"을 묶어 올림, pages 묶음에서 하나씩).
+#     → 같은 묶음에서 기다리던 배포가 더 새 배포에 밀려 취소돼도, 나중에 도는 배포가 최신 꼬리표를 그대로 올리므로 판이 뒤로 가지 않는다.
+#     → 꼬리표를 올린 뒤 배포가 실패하면: 그 판은 이미 시험을 통과한 판이라 다음 실행(합치기 · 다시 돌리기)이 그대로 올린다.
+# 이전 줄(2026-12-08 결정 20 · 22): 배포 버전 OPS_V · ?v= · 화면 버전 OPS_REL은 tools/deploy/stamp.sh가 찍는다(그대로).
+# 비밀 키 없음(② 흐름 시험 PR에서 시험 DB 계정 비밀만 더함): 기본 토큰의 contents(꼬리표) · pages · id-token · checks(run-all 결과 읽기).
 name: deploy
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: '0 5 * * *'      # 14:00 KST 정기 배포
+    - cron: '30 14 * * *'    # 23:30 KST 정기 배포
   workflow_dispatch:
+    inputs:
+      kind:
+        description: '종류'
+        type: choice
+        required: true
+        default: '미리 보기만 새로'
+        options: ['미리 보기만 새로', '긴급 배포', '되돌리기', '정기 다시 켜기']
+      ref:
+        description: '되돌리기: 판 이름(rel/…). 비우면 바로 앞 판'
+        required: false
+        default: ''
+      reason:
+        description: '사유 한 줄(긴급 = 대표 지시 요지)'
+        required: false
+        default: ''
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
-concurrency:
-  group: pages
-  cancel-in-progress: false
+  checks: read
 jobs:
-  deploy:
+  release:
+    # 판 정하기: 정기 · 긴급 · 되돌리기 · 정기 다시 켜기. 합치기(push) · "미리 보기만 새로"에는 돌지 않는다
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.kind != '미리 보기만 새로')
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    outputs:
+      tagged: ${{ steps.tag.outputs.tagged }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0   # 화면 버전 번호(합친 횟수) · 꼬리표 · run-all 후보 거슬러 올라가기
+      - name: 배포 계획
+        id: plan
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          IN_KIND: ${{ inputs.kind }}
+          IN_REF: ${{ inputs.ref }}
+          IN_REASON: ${{ inputs.reason }}
+        run: |
+          git fetch -q --tags --force origin
+          case "${{ github.event_name }}/$IN_KIND" in
+            schedule/*) M=schedule;;
+            "workflow_dispatch/긴급 배포") M=urgent;; "workflow_dispatch/되돌리기") M=rollback;;
+            "workflow_dispatch/정기 다시 켜기") M=resume;; *) echo "::error::모르는 종류"; exit 1;;
+          esac
+          python3 tools/deploy/release.py plan --mode "$M" --ref "$IN_REF" --reason "$IN_REASON" > "$RUNNER_TEMP/plan.json"
+          cat "$RUNNER_TEMP/plan.json"
+          python3 tools/deploy/release.py outputs --plan "$RUNNER_TEMP/plan.json" >> "$GITHUB_OUTPUT"
+      - name: 건너뜀
+        if: steps.plan.outputs.action == 'skip'
+        env:
+          WHY: ${{ steps.plan.outputs.skip }}
+        run: |
+          printf '### 배포 건너뜀\n%s\n' "$WHY" >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=배포 건너뜀::$WHY"
+      # ② 흐름 시험(시험 DB 직급별 하루) — 시험 계정 비밀이 들어온 뒤 PR B가 여기에 넣는다. 그 전에는 "흐름 시험 없음"(Ops 판단 Q2)
+      #    정기 = 실패하면 꼬리표 안 만듦(배포 안 함) · 긴급 = 실패해도 나가고 "흐름 시험 실패 · 긴급" 기록(Ops 판단 Q4)
+      - name: 흐름 시험
+        id: flow
+        if: steps.plan.outputs.action == 'deploy'
+        run: |
+          case "${{ steps.plan.outputs.kind }}" in
+            scheduled|urgent) echo "flow=없음(시험 계정 비밀 미설정)" >> "$GITHUB_OUTPUT";;
+            *) echo "flow=해당 없음(${{ steps.plan.outputs.kind }})" >> "$GITHUB_OUTPUT";;
+          esac
+      - name: 운영 판 꼬리표 올리기
+        id: tag
+        if: steps.plan.outputs.action == 'deploy'
+        env:
+          FLOW: ${{ steps.flow.outputs.flow }}
+        run: bash tools/deploy/tag-push.sh "$RUNNER_TEMP/plan.json" "$FLOW"
+  deploy:
+    # 늘 "가장 최근 꼬리표(운영 판) + main 최신(/next/)"을 묶어 올린다
+    needs: release
+    if: always() && (needs.release.result == 'skipped' || (needs.release.result == 'success' && needs.release.outputs.tagged == '1'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.pages.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0   # 화면 버전 번호 = main에 합친 횟수(전체 이력이 있어야 셀 수 있다 — tools/deploy/rel.sh)
-      - name: 배포 버전 찍기(표식 dev → 한국 시각 + 커밋 · 화면 버전 번호)
+          ref: main
+          fetch-depth: 0
+      - name: 지금 운영 판(처음이면 main 최신에 처음 꼬리표)
+        id: live
         run: |
-          V="$(TZ=Asia/Seoul date +%Y%m%d-%H%M)-${GITHUB_SHA::7}"
-          REL="$(bash tools/deploy/rel.sh --count "$GITHUB_WORKSPACE")"
-          echo "배포 버전: $V · 화면 버전: v$REL"
-          bash tools/deploy/stamp.sh "$GITHUB_WORKSPACE" "$RUNNER_TEMP/site" "$V" "$REL"
+          git fetch -q --tags --force origin
+          python3 tools/deploy/release.py plan --mode push > "$RUNNER_TEMP/plan.json"
+          python3 tools/deploy/release.py outputs --plan "$RUNNER_TEMP/plan.json" >> "$GITHUB_OUTPUT"
+          if [ -n "$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["new_tag"] or "")' "$RUNNER_TEMP/plan.json")" ]; then
+            bash tools/deploy/tag-push.sh "$RUNNER_TEMP/plan.json" "해당 없음(처음 꼬리표 — 결정 422 전 방식으로 이미 나간 판)"
+            git fetch -q --tags --force origin
+          fi
+      - name: 사이트 묶기(/ = 운영 판 · /next/ = main 최신)
+        run: |
+          LT="$(python3 tools/deploy/release.py live)"; LIVE="$(git rev-list -n 1 "$LT")"
+          git for-each-ref "refs/tags/$LT" --format='%(contents)' > "$RUNNER_TEMP/live.json"
+          HEAD="$(git rev-parse HEAD)"
+          NV="$(TZ=Asia/Seoul date +%Y%m%d-%H%M)-${HEAD::7}"; NR="$(bash tools/deploy/rel.sh --count "$GITHUB_WORKSPACE")"
+          python3 tools/deploy/release.py preview --head "$HEAD" --v "$NV" --rel "$NR" --out "$RUNNER_TEMP/next.json"
+          bash tools/deploy/build-site.sh . "$LIVE" "$RUNNER_TEMP/live.json" "$HEAD" "$RUNNER_TEMP/next.json" "$RUNNER_TEMP/site"
+          python3 tools/deploy/release.py summary --live "$RUNNER_TEMP/live.json" --next "$RUNNER_TEMP/next.json" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

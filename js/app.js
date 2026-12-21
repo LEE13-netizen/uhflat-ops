@@ -10162,7 +10162,17 @@
   const verLine = () => { const en = mem.get("lang", "ko") === "en", m = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})-([0-9a-f]{7})$/.exec(window.OPS_V || "");
     if (!m || OPS.VERSION === "dev") return en ? "Development page (not a deployed version)" : "개발용 화면입니다(배포한 판이 아님)";
     return en ? `${OPS.VERSION} · deployed ${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]} KST · ${m[6]}` : `${OPS.VERSION} · ${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]} 배포 · ${m[6]}`; };
-  document.addEventListener("click", e => { if (e.target.closest && e.target.closest("#verBtn, [data-ver]")) toast(verLine(), "ok"); });
+  // 2026-12-21 결정 422 ③: 배포 판마다 바뀐 것(PR 제목) 최대 3줄 + "외 n건". 배포 때 찍는 release.json을 처음 누를 때 1번 읽는다(없으면 한 줄만 — 개발 화면 · 옛 배포)
+  let relInfo = null;
+  const relGet = () => relInfo || (relInfo = fetch("release.json?v=" + encodeURIComponent(window.OPS_V || ""), { cache: "no-store" }).then(r => r.ok ? r.json() : null).catch(() => null));
+  const relLines = (j, en) => { const p = j && Array.isArray(j.prs) ? j.prs : []; if (!j) return "";
+    const head = j.preview ? (en ? "Next deploy will include:" : "다음 배포에 들어갈 것:") : j.kind === "rollback" ? (en ? "Rolled back to an earlier version" : "앞 판으로 되돌린 판") : (en ? "Changed:" : "바뀐 것:");
+    if (!p.length) return j.kind === "rollback" ? "\n" + head : "";
+    return "\n" + head + p.slice(0, 3).map(x => "\n· #" + x.n + " " + String(x.t || "").slice(0, 60)).join("") + (p.length > 3 ? (en ? `\n+${p.length - 3} more` : `\n외 ${p.length - 3}건`) : ""); };
+  document.addEventListener("click", e => { if (e.target.closest && e.target.closest("#verBtn, [data-ver]")) {
+    toast(verLine(), "ok");
+    relGet().then(j => { const add = relLines(j, mem.get("lang", "ko") === "en"); if (!add) return; toast(verLine() + add, "ok"); const t = $("opsToast"); if (t) t.classList.add("verlog"); });
+  } });
   // 단순 화면(머리줄 없음): 맨 위 오른쪽 구석에 글자로만 보이고(누르는 것이 아님 — 360px 영어 화면 머리줄에는 44px 단추 자리가 없다), 누르는 곳은 맨 아래 "버전 v2.07"(44px)
   function fsVer() { return `<span class="fsverl" data-noi18n>${esc(OPS.VERSION)}</span>`; }
   function fsVerBtn(en) { return `<p class="fsout fsvp"><button type="button" class="lnk fsver" data-ver="1" data-noi18n>${en ? "Version " : "버전 "}${esc(OPS.VERSION)}</button></p>`; }

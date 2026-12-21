@@ -29,7 +29,9 @@ self.addEventListener("notificationclick", e => {
   const url = new URL(self.registration.scope); url.search = q.toString();
   e.waitUntil((async () => {
     const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    const same = all.find(c => c.url.startsWith(self.registration.scope));
+    // 결정 422 ④: 운영 범위(/)의 알림이 같은 주소 아래 미리 보기 창(/next/)으로 가지 않게 뺀다
+    const sc = self.registration.scope, inNext = u => !/\/next\/$/.test(sc) && u.slice(sc.length).startsWith("next/");
+    const same = all.find(c => c.url.startsWith(sc) && !inNext(c.url));
     if (same) { same.postMessage({ opsPush: 1, l: d.l || 0, u: d.u || "" }); return same.focus(); }
     return self.clients.openWindow(url.href);
   })());

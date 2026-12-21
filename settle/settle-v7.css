@@ -64,3 +64,11 @@ body.sv7{background:var(--bg);background-image:var(--bg-grid,none);background-re
 .sv7 .av-list .probs.pl>li.av-grp.pl-r.pl-bad .pc::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--hot-line)}
 .sv7 .av-list .probs.pl>li.pl-sub{background:var(--soft)}
 .sv7 .av-list .probs.pl>li.pl-sub .av-row{background:transparent}
+/* 436: 접는 칸(청소 정산 세탁 비용 대조 · 단가 · 관리비 · 업체) — 제목 줄 전체가 누르는 곳(44px) */
+.sv7 details.sv7-fold>summary{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;list-style:none}
+.sv7 details.sv7-fold>summary::-webkit-details-marker{display:none}
+.sv7 details.sv7-fold>summary h2{margin:0}
+.sv7 details.sv7-fold>summary .sub{margin:0 0 0 auto}
+.sv7 details.sv7-fold>summary::after{content:"▾";color:var(--muted)}
+.sv7 details.sv7-fold[open]>summary::after{content:"▴"}
+.sv7 details.sv7-fold[open]>summary .sub{display:none}

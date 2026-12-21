@@ -6525,7 +6525,7 @@
     return W && W.at >= at.getTime() ? "" : last;
   }
   const ARR_DONE = new Set(["in", "noshow"]);
-  function arrRow(o, K, G, W) {
+  function arrRow(o, K, G, W, cc) {
     const g = G && G.map && G.map[o.id + "|" + o.date], nm = g && G.full && OPS.Guest.can() ? g.name || "" : "";
     const sp = staySpan(o.id, o.date), nights = g && g.nights != null ? +g.nights : sp ? OPS.Stays.dayN(sp.co) - OPS.Stays.dayN(sp.start) : null;
     const meta = [nights != null ? nights + "박" : "", g && g.platform ? g.platform : ""].filter(Boolean).join(" · ");
@@ -6540,7 +6540,9 @@
       : o.p === "due" ? `<span class="sub arr-wait">퇴실 처리 뒤 [입실]</span>`
       : !ok ? `<span class="sub arr-wait">확인 필요 — 객실 창 · 예약표</span>`
       : `<button type="button" class="btn main" data-cido="1" data-id="${esc(o.id)}"${da} aria-label="${esc(rLabel(o.r))}호 입실">입실</button><button type="button" class="btn sm" data-nsdo="1" data-id="${esc(o.id)}"${da} aria-label="${esc(rLabel(o.r))}호 노쇼">노쇼</button>`;
-    return `<div class="arr-r p-${o.p}" role="listitem">
+    // [web] 2026-12-21 대표 지시(Ops 11기 전달 "금일 입실 호수로 검색 가능하게 하거나 성함으로 검색 가능하게"): 찾기 열쇠 = 호수 + (성함을 볼 수 있을 때만) 성함 — 화면에 받은 목록 안에서만 거름
+    const qn = String(o.r.no || ""), qm = nm ? arrQn(nm) : "";
+    return `<div class="arr-r p-${o.p}" role="listitem"${cc ? ` data-arrno="${esc(qn)}" data-arrnm="${esc(qm)}"${arrHit(qn, qm) ? "" : " hidden"}` : ""}>
       <button type="button" class="arr-no" data-room="${esc(o.id)}" aria-label="${esc(rLabel(o.r))}호 객실 창 열기">${esc(rLabel(o.r))}</button>
       <span class="arr-nm" data-noi18n>${nm ? esc(nm) : `<span class="sub">${G && G.full === false ? "성함은 개인 계정에서" : "—"}</span>`}</span>
       <span class="arr-mt">${esc(meta || "—")}</span>
@@ -6549,6 +6551,25 @@
       <span class="arr-act">${act}</span>
     </div>`;
   }
+  // 금일 입실 찾기(2026-12-21): 숫자만 → 호수 일부, 그 밖 → 성함 일부(대소문자 · 띄어쓰기 무시) 또는 호수.
+  //   화면에 이미 받은 목록 안에서만 거름 — 서버를 다시 부르지 않음(결정 135 검색 횟수와 무관). 성함 열쇠는 성함을 볼 수 있는 계정의 줄에만 있음(0028 · 0050 · 229)
+  const arrQn = v => String(v || "").toLowerCase().replace(/\s+/g, "");
+  const arrHit = (no, nm, q0) => { const q = arrQn(q0 == null ? st.arrQ : q0); return !q || String(no).includes(q) || (!/^\d+$/.test(q) && !!nm && nm.includes(q)); };
+  function arrFindHtml(G) {
+    const nameOk = !!(G && G.full && OPS.Guest.can()), v = st.arrQ || "";
+    return `<div class="arrfind"><input type="search" id="arrQ" value="${esc(v)}" autocomplete="off" enterkeyhint="search" placeholder="${nameOk ? "호수 · 성함으로 찾기" : "호수로 찾기"}" aria-label="${nameOk ? "금일 입실 호수 또는 성함으로 찾기" : "금일 입실 호수로 찾기"}"><button type="button" class="arrqx" data-arrqx="1" aria-label="찾기 지우기"${v ? "" : " hidden"}>×</button></div><p class="sub arrqn" id="arrQn" role="status"></p>`;
+  }
+  function arrFilter() {
+    const box = document.querySelector(".arrcc"); if (!box) return;
+    const q = st.arrQ || "", R = [...box.querySelectorAll(".arr-r[data-arrno]")];
+    let n = 0; R.forEach(r => { const on = arrHit(r.dataset.arrno, r.dataset.arrnm, q); r.hidden = !on; if (on) n++; });
+    const dn = box.querySelector(".arrdone"); if (dn && arrQn(q)) dn.open = [...dn.querySelectorAll(".arr-r")].some(r => !r.hidden);
+    const x = box.querySelector("[data-arrqx]"); if (x) x.hidden = !q;
+    const m = $("arrQn"); if (m) m.textContent = arrQn(q) && !n ? `「${q.trim()}」에 맞는 오늘 입실 없음` : "";
+  }
+  OPS.arrFilter = arrFilter;   // web/chat.js 탭을 다시 그린 뒤 부름(0건 안내 · 처리함 펼침)
+  document.addEventListener("input", e => { if (e.target && e.target.id === "arrQ") { st.arrQ = e.target.value; arrFilter(); } });
+  document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-arrqx]"); if (!b) return; st.arrQ = ""; const i = $("arrQ"); if (i) { i.value = ""; i.focus(); } arrFilter(); });
   // 들어가는 곳: [입실 예정]으로 거를 때 + 06:00 전 어제 입실 처리가 남았으면 거르지 않아도 판 위에(결정 286 — 오늘 입실이 0이어도 닿게). 06:00 뒤 "확인 필요"는 [입실 예정] 카드 안 + 업무방 05:30 자동 글(B 0079)
   function arrCard(K, cc) {
     if (!ciCan() || !K) return "";
@@ -6565,9 +6586,11 @@
         ? `<div class="arryd"><h4>어제 입실 · 자정 넘어 도착 ${Y.length}실 <span class="sub">06:00까지 [입실] · [노쇼]</span></h4><div class="arrlist" role="list">${Y.map(o => arrRow(o, K, G, W)).join("")}</div></div>`
         : `<div class="arrun" role="alert"><b>어제 입실 처리 안 된 방 ${Y.length}실 — 확인 필요</b> → 객실 창 · 예약표에서 확인하세요<p class="sub">${Y.map(o => `<button type="button" class="lnk" data-room="${esc(o.id)}">${esc(rLabel(o.r))}</button>`).join(" · ")}</p></div>`) : ""}`, list: `<div class="arrlist" role="list">${todo.length ? todo.map(o => arrRow(o, K, G, W)).join("") : `<p class="sub">남은 입실이 없습니다.</p>`}</div>`, done: `${done.length ? `<details class="arrdone"><summary>처리함 ${done.length}</summary><div class="arrlist" role="list">${done.map(o => arrRow(o, K, G, W)).join("")}</div></details>` : ""}`, wo: `${W && W.wonlyT && W.wonlyT.length ? `<details class="arrwonly"><summary>윙스에만 있는 다른 날 예약 ${W.wonlyT.length}건 — ${esc(ARR_FIX.wonly)}</summary><p class="sub" data-noi18n>${esc(W.wonlyT.join(", "))}</p></details>` : ""}`, miss: `<div class="arrmiss"><button type="button" class="btn sm" data-arrmiss="1">목록에 없는 손님</button></div>` };
     // 2026-12-20 커맨드 센터 「금일 입실」(cc): 같은 조각을 줄 먼저 — 남은 입실 줄 → 처리함 → (알림) → [더 보기] 안에 윙스 파일 · 반영 시각 · 안내 · 어제 입실 · 다른 날 예약. 지운 것 없음
+    if (cc) { const rw = o => arrRow(o, K, G, W, true); pc.list = `<div class="arrlist" role="list">${todo.length ? todo.map(rw).join("") : `<p class="sub">남은 입실이 없습니다.</p>`}</div>`; pc.done = done.length ? `<details class="arrdone"><summary>처리함 ${done.length}</summary><div class="arrlist" role="list">${done.map(rw).join("")}</div></details>` : ""; }
     if (cc) return `<section class="card arrcard arrcc" aria-labelledby="arrHc">
       ${head.replace("오늘 입실 <b>", "금일 입실 <b>").replace('id="arrH"', 'id="arrHc"').replace('id="arrWf"', 'id="arrWfc"')}
       ${pc.due}${pc.un.replace("배정 안 된 오늘 입실", "배정 안 된 금일 입실")}${pc.err}
+      ${L.length ? arrFindHtml(G) : ""}
       ${pc.list}
       ${pc.done}
       ${pc.y}

@@ -70,12 +70,15 @@ const errs = log => log.filter(x => /^(error|pageerror)/.test(x));
     hk.log.length = 0;
     await finish(X);
     const dx = await svcDoc(p, X), barX = await p.locator('#undoBar').innerText().catch(() => '');
-    const askX = hk.log.filter(x => /끝나지 않은 시설 업무/.test(x));
+    const wOpen = () => p.evaluate(() => { const d = document.getElementById('warnDlg'); return d && d.open ? d.innerText.replace(/\s+/g, ' ') : ''; });   // 2026-12-21 결정 424 K4: 사유는 브라우저 prompt 대신 경고 창 안 사유 칸
+    const askX = hk.log.filter(x => /끝나지 않은 시설 업무/.test(x)).concat((await wOpen()) ? ['warnDlg'] : []);
     rec('ERR-026 비번 변경 객실: 인스펙 완료가 사유 창 없이 저장됨', !!(dx && dx.done) && !askX.length, `입실 가능 ${!!(dx && dx.done)} · 사유 창 ${askX.length}번`);
     rec('ERR-067 퇴실 객실 인스펙 완료 문구는 그대로("입실 가능으로 … 프론트에 바로 알림")', /입실 가능으로 바꿨습니다/.test(barX) && /프론트에 바로 알림/.test(barX), `"${barX.replace(/\s+/g, ' ').trim()}"`);
     hk.log.length = 0;
     await finish(Y);
-    const dy = await svcDoc(p, Y), askY = hk.log.filter(x => /끝나지 않은 시설 업무 1건/.test(x));
+    const wY = await wOpen(), whyY = await p.locator('#warnDlg[open] #warnWhy').count();
+    if (wY) { await p.locator('#warnDlg [data-warn="1"]').click(); await p.waitForTimeout(300); await p.locator('#warnDlg [data-warn="0"]').click(); await p.waitForTimeout(500); }   // 빈 사유로 [그래도 입실 가능] → 막힘 → [취소]
+    const dy = await svcDoc(p, Y), askY = (/끝나지 않은 시설 업무 1건/.test(wY) && whyY ? ['warnDlg'] : []).concat(hk.log.filter(x => /^dialog.*끝나지 않은 시설 업무/.test(x)));
     rec('ERR-026 진짜 시설 업무가 있는 객실은 지금처럼 사유를 묻고, 비우면 입실 가능으로 안 바뀜', askY.length === 1 && !(dy && dy.done), `사유 창 ${askY.length}번 · 입실 가능 ${!!(dy && dy.done)}`);
     // --- ERR-067 재실
     await p.evaluate(() => { const u = document.getElementById('undoBar'); if (u) u.hidden = true; });

@@ -38,6 +38,7 @@ const kick = async p => { await p.evaluate(async () => { const g = window.__guar
     rec('① 프론트 부서장: 설정 화면에 「운영 제외 객실」 카드', card === 1, 'card=' + card);
     if (await p.locator('#exB').count()) await p.selectOption('#exB', 'main');
     await p.fill('#exNo', NO); await p.fill('#exWhy', '위탁 종료'); await p.evaluate(() => { document.getElementById('exclForm').requestSubmit(); }); await p.waitForTimeout(800);
+    { const wd = p.locator('#warnDlg[open] [data-warn="1"]'); if (await wd.count()) { await wd.click(); await p.waitForTimeout(800); } }   // 2026-12-21 결정 424 A3: 오늘 손님이 있는 방이면 경고 창 — [그래도 제외]
     const e1 = await ex(p), msg = await p.evaluate(() => (document.getElementById('setMsg') || {}).textContent || '');
     rec('① 등록 → 저장(누가 · 언제 · 사유) · 결과 한 줄', e1[ID] && e1[ID].no === NO && e1[ID].why === '위탁 종료' && e1[ID].by === '시험프론트장' && e1[ID].at > 0 && /운영 제외로 등록/.test(msg), JSON.stringify({ e: e1[ID], msg }));
     const viol = await p.evaluate(() => (window.__guardViol || []).filter(v => /settings/.test(JSON.stringify(v))).length);

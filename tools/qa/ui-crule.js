@@ -214,6 +214,7 @@ const sumN = (p, key) => p.evaluate(k => { const e = document.querySelector('.sv
     const cBad = await cnt();
     rec('C3 없는 호수는 등록되지 않고 알려 줌', c0.card && cBad.li === 0 && /객실 목록에 없습니다/.test(cBad.msg), cBad.msg.slice(0, 60));
     await mg.selectOption('#exB', 'main'); await mg.fill('#exNo', '1301'); await mg.fill('#exWhy', '위탁 종료'); await mg.click('#exclForm button[type=submit]'); await mg.waitForTimeout(700);
+    { const wd = mg.locator('#warnDlg[open] [data-warn="1"]'); if (await wd.count()) { await wd.click(); await mg.waitForTimeout(700); } }   // 2026-12-21 결정 424 A3: 1301에 투숙이 적혀 있어 경고 창 — [그래도 제외](C6 "투숙이 적혀 있어도")
     const c1 = await cnt();
     rec('C4 운영 제외 등록 → 설정의 객실 수 1 줄고 목록에 보임', c1.li === 1 && c1.n === c0.n - 1 && /운영 제외로 등록/.test(c1.msg), `객실 수 ${c0.n} → ${c1.n} · 목록 ${c1.li}`);
     const store = await mg.evaluate(id => { const P = JSON.parse(localStorage.getItem('opsFrame:v1:property')), St = JSON.parse(localStorage.getItem('opsFrame:v1:settings')); return { room: !!P.main.rooms[id], n: Object.keys(P.main.rooms).length, ex: (St.main.excl || {})[id] || null, policy: St.main.stayPolicy }; }, E);

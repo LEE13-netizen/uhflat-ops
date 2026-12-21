@@ -57,6 +57,11 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
     // 2026-12-19 결정 371(검수 형식): 종류별 수 한 줄 → 불일치 목록이 종류별 묶음(머리 = 이름 · n건)
     const kinds = await B.pg.evaluate(() => [...document.querySelectorAll('#probs > li.av-grp')].map(e => e.textContent.replace(/\s+/g, ' ').trim()).join(' / '));
     rec('일일: 예외만 — 종류별 묶음(이름 · 건수)', /\d+건/.test(kinds), kinds.slice(0, 80));
+    // 2026-12-21 대표 지시: 플랫폼별 금액표 — 플랫폼 줄(예약표 · 파일 · 차이 · 상태) 아래로 그 플랫폼 불일치 예약
+    const pl = await B.pg.evaluate(() => { const li = [...document.querySelectorAll('#probs > li')]; let cur = null, wrong = 0, subs = 0;
+      li.forEach(e => { if (e.classList.contains('pl-r') && !e.classList.contains('pl-t')) cur = e.dataset.ch; else if (e.dataset.i != null) { subs++; const p = window.__settleRes && window.__settleRes.problems[+e.dataset.i]; if (p && (p.chKey || p.channel) !== cur) wrong++; } });
+      return { rows: document.querySelectorAll('#probs > li.pl-r:not(.pl-t)').length, subs, wrong, tot: !!document.querySelector('#probs > li.pl-t #tSheet') }; });
+    rec('일일: 플랫폼별 금액표 — 플랫폼 줄 · 합계 줄 · 불일치 예약은 자기 플랫폼 줄 바로 아래', pl.rows > 0 && pl.subs > 0 && !pl.wrong && pl.tot, JSON.stringify(pl));
     const bad = A.log.concat(B.log).filter(l => /pageerror|dialog/.test(l));
     rec('일일: 화면 오류 · 확인창 없음', !bad.length, bad.slice(0, 3).join(' | ') || '0');
     await A.c.close(); await B.c.close(); }

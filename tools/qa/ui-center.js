@@ -6,6 +6,7 @@
 //   ⑤ 다른 메뉴로 가면 채팅 칸이 빠지고(오른쪽 창으로 뜨지 않음) 돌아오면 그대로 · 머리줄 [업무 대화] = 커맨드 센터로
 //   ⑥ 휴대폰: [대화 | 배치도] · 넘침 0
 //   ⑮ KPI 한 줄(결정 367 = 가): 진행 · 업무 상태 · 열린 하자, 같은 숫자 한 번
+//   ㉔ 「열린 하자 n」을 누르면 정확히 그 n건(2026-12-21 대표 지적) — 프론트 · 관리 · 키핑 부서장 · 휴대폰 · 영어
 //   ㉓ [자동 기록 n] · 자동 기록 서랍이 채팅 탭 줄 · 거르기 칩과 겹침 0(2026-12-21 대표 "자동기록 칸이 상단 자리를 침범함") — PC 1280 · 1440 · 1920 · 휴대폰 390, 닫힘 · 열림
 //   ⑭ 가독성(결정 366 = 가): PC 위쪽 한 줄(미마감 · 진행 · 근무 시작) · 글 = 카드(본문 16px) · 번역 접기 · 배치도 칸 = 상태 글자 · 타 운영사 빗금 없음
 //   ⑪ 채팅 → 청소 요청(결정 326): 미리보기 · 오늘 그 방 재실 요청 · 결과 줄 · [되돌리기] · 수건만 · 오후로 봄 · 키핑은 단추 없음 · 청소표 「채팅」
@@ -392,6 +393,38 @@ async function boot(b, auth, opt) {
       rec('⑲ KPI 역할별: 키핑 부서장 칸 5개(누르면 그 목록) · 프론트는 그 칸 없음 · 매출 칸 없음 · 오류 0',
         ['인스펙 대기', '배정 안 된 방', '퇴실 · 정비 전', '시간 지난 청소'].every(k => r.hk.includes(k)) && r.hk.filter(k => k === '기한 지남').length <= 1 && ['인스펙 대기'].every(k => r.hk.includes(k)) && r.hkGo === true && !HK.some(k => r.fo.includes(k)) && !r.fo.includes('이번 달 매출') && !r.hk.includes('이번 달 매출') && !r.hkErr.length && !!r.mg && /1,300\s*만원/.test(r.mg.t) && r.mg.go === 'naudit' && !r.mgErr.length,
         JSON.stringify(r)); }
+    { // ㉔ 2026-12-21 대표 지적("열린하자 11개 뜨고 들어갈떄 뭐가 안보임"): KPI 「열린 하자 n」을 누르면 정확히 그 n건(시설 업무 · 수리, 긴급 → 오래된 순) — 프론트 · 관리(OWNER) · 키핑 부서장, PC 1440 · 휴대폰 390 · 영어 화면
+      const seed = page => page.evaluate(async () => { window.__guardRole = 'FO'; const a = { name: 'qa', uid: '', role: 'FO' }, M = JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}'), R = Object.values((M.main || {}).rooms || {});
+        const no = i => (R[i] || R[0]).no;
+        await OPS.Core.createTask({ kind: 'issue', title: '하자 시험 일반1', room: no(1), toDept: 'FM', priority: '일반' }, a);
+        await OPS.Core.createTask({ kind: 'issue', title: '하자 시험 긴급', room: no(2), toDept: 'FM', priority: '긴급' }, a);
+        await OPS.Core.createTask({ kind: 'repair', title: '하자 시험 수리', room: no(3), toDept: 'FM', priority: '주의' }, a);
+        await OPS.Core.createTask({ kind: 'issue', title: '프론트 몫 시험', room: no(4), toDept: 'FO', priority: '일반' }, a); window.__guardRole = ''; });   // 하자 아님 — 숫자 · 목록 모두 빠져야
+      const probe = page => page.evaluate(() => { const k = document.querySelector('.cckpi .kp[data-fxlist="1"]'); return k ? +k.querySelector('.num').textContent : -1; });
+      const after = page => page.evaluate(() => { const c = document.querySelector('.fxcard'), rows = c ? [...c.querySelectorAll('.task')] : [];
+        return { card: !!c, n: rows.length, head: c ? +(c.querySelector('h2 .c') || {}).textContent : -1, first: rows[0] ? rows[0].textContent.replace(/\s+/g, ' ') : '', other: rows.some(r => /프론트 몫 시험/.test(r.textContent)), ov: document.documentElement.scrollWidth - innerWidth }; });
+      const R = {};
+      for (const [key, auth, mob] of [['fo', { dept: 'FO' }, false], ['mg', { dept: 'MG', owner: true, allowed: ['FO', 'HK', 'FM', 'MG'] }, false], ['hk', { dept: 'HK', head: true, allowed: ['HK'], homeB: 'main' }, false], ['foPh', { dept: 'FO' }, true]]) {
+        const { ctx, page, log } = await boot(b, auth, { mobile: mob });
+        if (!mob) await page.setViewportSize({ width: 1440, height: 900 });
+        await seed(page);
+        if (key === 'mg') { await shut(page); await page.evaluate(() => { const x = document.getElementById('adminBtn'); if (x) x.click(); }); await page.waitForTimeout(500); }
+        await shut(page); await go(page, 'center'); await page.waitForTimeout(700); await shut(page);
+        const kp = await probe(page);
+        await page.locator('.cckpi .kp[data-fxlist="1"]').click(); await page.waitForTimeout(500); await shut(page);
+        const a = await after(page);
+        if (key === 'fo') { await page.locator('.fxcard .task').first().click(); await page.waitForTimeout(300); a.dlg = await page.evaluate(() => !!document.getElementById('dlg').open); await shut(page);
+          await page.click('#langBtn'); await page.waitForTimeout(400); a.en = await after(page);
+          await page.locator('.fxcard [data-fxlist="0"]').click(); await page.waitForTimeout(300); a.back = await page.evaluate(() => !document.querySelector('.fxcard') && !!document.querySelector('.lanes, .lanebar')); }
+        R[key] = Object.assign({ kp }, a, { err: log.filter(x => /pageerror/.test(x)).slice(0, 2) });
+        await ctx.close();
+      }
+      const ok = x => x.kp === 3 && x.card && x.n === 3 && x.head === 3 && /하자 시험 긴급/.test(x.first) && !x.other && x.ov <= 0 && !x.err.length;
+      rec('㉔ 「열린 하자 n」 → 정확히 그 n건(긴급 먼저 · 하자 아닌 업무 빠짐) — 프론트 · 관리 · 키핑 부서장 · 휴대폰 390, 넘침 0',
+        ok(R.fo) && ok(R.mg) && ok(R.hk) && ok(R.foPh), JSON.stringify(R));
+      rec('㉔ 줄 누르면 업무 창 · 영어 화면도 같은 n건 · [처리 대기 전체 보기] 1번 = 원래 처리 대기',
+        R.fo.dlg && R.fo.en && R.fo.en.n === 3 && R.fo.en.ov <= 0 && R.fo.back, JSON.stringify({ dlg: R.fo.dlg, en: R.fo.en, back: R.fo.back }));
+    }
     { // ⑳ 2026-12-20 대표 지적: 채팅 칸 잘림 · 짧음 · 보낸 사람 — 칸이 화면 남은 높이를 다 씀(입력 줄 처음 화면에 보임 · 글 목록 하한) · 「같이」 배치도 칸도 같은 높이(칸 안에서 밀기) · 내 글에도 보낸 사람 줄
       const R = {};
       for (const [w, h, min] of [[1440, 900, 560], [1280, 800, 460]]) {   // Ops 2026-12-20 하한

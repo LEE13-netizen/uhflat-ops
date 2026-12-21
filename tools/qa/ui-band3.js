@@ -39,7 +39,7 @@ const bar = page => page.evaluate(() => { const b = document.getElementById('ope
     await page.click('#openbar [data-obmore]'); await page.waitForTimeout(200); const B3 = await bar(page);
     rec('② [접기] → 다시 3개', B3.hot.length === 3, String(B3.hot.length));
   } else rec('② (+n 없음 — 긴급 3개 이하)', true, '');
-  const arr = B && B.prog.find(x => x.k === 'o-arrnot');
+  const arr = B && B.prog.find(x => x.k === 'o-arrleft');
   rec('③ 입실 준비 = 진행 막대 "입실 준비 n/전체"(15:30 · 남으면 15시 지남)', !!arr && /입실 준비 \d+\/\d+/.test(arr.t), arr && arr.t);
   const before = await page.evaluate(() => document.querySelectorAll('.rt[data-room]').length);
   await page.click('#openbar .obpg[data-bfset="pre"]'); await page.waitForTimeout(500);

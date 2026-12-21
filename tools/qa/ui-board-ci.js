@@ -75,7 +75,7 @@ const svcDoc = (p, id) => p.evaluate(([D, id]) => (JSON.parse(localStorage.getIt
     await p.evaluate(() => { const t = document.querySelector('[data-tab="work"]'); if (t) t.click(); }); await p.waitForTimeout(600);
     await p.evaluate(([a, c]) => { const f = document.querySelector('details[data-fold="tools"]'); if (f) f.open = true;
       const set = (id, v) => { const e = document.getElementById(id); if (e) { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); } };
-      set('rcFromB', 'main'); set('rcFromNo', a); set('rcToB', 'main'); set('rcToNo', c); }, [ST.split('-')[1], FREE.split('-')[1]]);
+      set('rcFromB', 'main'); set('rcFromNo', a); set('rcToB', 'main'); set('rcToNo', c); set('rcWhy', 'guest'); /* 399: 사유 필수 — 고객 변심(업무 · 알림 없음)에서도 [입실] 기록은 새 방으로 */ }, [ST.split('-')[1], FREE.split('-')[1]]);
     await p.evaluate(() => { const x = document.querySelector('[data-rc="save"]'); if (x) x.click(); });
     // 저장 · 손님 옮기기 · [입실] 옮기기가 다 끝나 결과 한 줄이 나올 때까지(시간 대신 조건으로 기다림)
     await p.waitForFunction(() => /\[입실\]/.test((document.getElementById('rcMsg') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});

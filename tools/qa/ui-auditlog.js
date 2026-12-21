@@ -40,7 +40,9 @@ const ROWS2 = [
   // 2026-12-09 프론트 [받았음] · 보관 위치 고침(인스펙 PR ②)
   base(207, { col: 'lostFound', label: '분실물 고침', room: 'main-518', paths: ['seen'], before: {}, after: { seen: stamp({ by: '시험프론트', uid: 'u-fo1', role: 'FO' }) } }),
   base(206, { col: 'lostFound', label: '분실물 고침', room: 'main-518', paths: ['place', 'placeFix'], before: { place: '린넨실 분실물 카트' }, after: { place: '본관 프론트', placeFix: stamp({ from: '린넨실 분실물 카트' }) } }),
-  base(205, { col: 'lostFound', label: '분실물 고침', room: 'main-518', paths: ['seen'], before: { seen: stamp({ by: '시험프론트', uid: 'u-fo1', role: 'FO' }) }, after: { seen: null } })
+  base(205, { col: 'lostFound', label: '분실물 고침', room: 'main-518', paths: ['seen'], before: { seen: stamp({ by: '시험프론트', uid: 'u-fo1', role: 'FO' }) }, after: { seen: null } }),
+  // 2026-12-21 결정 399: 룸체인지 기록(audit_note room_change — 업무가 없는 사유도 남음)
+  base(204, { tbl: 'screen', col: 'room_change', op: 'note', label: '화면 동작: room_change guest', room: 'main-1002', paths: ['kind', 'room', 'target', 'dept'], after: { kind: 'guest', room: 'main-1002', target: 'annex-1611', dept: 'FO' }, actor_dept: 'FO', actor_name: '시험프론트', actor_uid: 'u-fo1' })
 ];
 async function boot(b, auth, mode, rows0) {
   const { ctx, page, log } = await open(b, { role: auth.dept === 'HK' ? 'hk' : 'fo' });
@@ -143,6 +145,7 @@ async function boot(b, auth, mode, rows0) {
       && h(213) === '시험룸메이드 근무 시작(키핑)' && c(213) === '' && h(212) === '본관 518호 분실물 상태: 보관 → 고객 전달' && h(211) === '본관 701호 판매 중지 지정' && c(211) === '사유: “누수”', [h(216), c(216), h(215), c(215), h(214), h(213), h(212), h(211), c(211)].join(' / '));
     rec('⑦ 사전에 있는 설정 칸은 한국어 · 사전에 없는 칸은 "기타 변경(칸 이름)"으로 보임(숨기지 않음)', h(210) === '설정 고침' && c(210) === '주간 근무 시작: 07:00 → 08:00 | 기타 변경(zzNewField): abc', c(210));
     rec('⑦ 분실물 [받았음] · 받았음 취소 · 보관 위치 고침이 업무 문장으로(아래 줄에 내부 값 없음)', h(207) === '본관 518호 분실물 받음' && c(207) === '' && h(205) === '본관 518호 분실물 받았음 취소' && c(205) === '' && h(206) === '본관 518호 분실물 보관 위치: 린넨실 분실물 카트 → 본관 프론트' && c(206) === '', [h(207), c(207), h(205), c(205), h(206), c(206)].join(' / '));
+    rec('⑦ 399 룸체인지 기록: "본관 1002호 → 신관 1611호 · 사유: 고객 변심 · 요청 · 알림 없음"(아래 줄 없음)', h(204) === '룸체인지 본관 1002호 → 신관 1611호 · 사유: 고객 변심 · 요청 · 알림 없음' && c(204) === '', [h(204), c(204)].join(' / '));
     const hook = await page.evaluate(() => !!(window.OPS_ROOMS && typeof window.OPS_ROOMS.name === 'function' && Array.isArray(window.OPS_ROOMS.blds())));
     rec('⑦ 객실 이름 · 동 목록은 앱의 객실 정보 한 곳에서 받음(OPS_ROOMS)', hook, String(hook));
     if (process.env.AL_SHOT) { await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(200); await page.locator('#auditPanel ul.al').screenshot({ path: process.env.AL_SHOT }); }   // 눈으로 볼 때만(AL_SHOT=경로)

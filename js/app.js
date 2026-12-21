@@ -685,7 +685,7 @@
   async function rcGuestMove(from, to) {
     // [web] 2026-12-14 대표 결정 239 = 나(최신 예약표만, 예외 없음): 손님 정보(성함 · 예약번호 · 연락처)는 OPS에서 옮기지 않는다 —
     //   예약표에서 객실을 바꾸면 10분 안에 새 방으로 나온다. guest_move(0054) 함수 · OPS.Guest.move 코드는 지우지 않고 부르지만 않는다.
-    const T = OPS.ymd(Date.now()), S = OPS.Svc, a = actor(), parts = [RC_RESV_NOTE];
+    const T = OPS.ymd(Date.now()), S = OPS.Svc, a = actor(), parts = [];   // 예약표 안내는 결과 줄(rcResvLine)에 크게 — 여기서는 [입실] 옮김만
     const ci = (st.svc[from.roomId] || {}).ci;   // 그날 [입실] 기록도 새 방으로(옛 방은 공실)
     if (ci && st.rdate === T) {
       try { st.svc[to.roomId] = await S.checkin(T, to.roomId, st.svc[to.roomId] || null, a); st.svc[from.roomId] = await S.uncheckin(T, from.roomId, st.svc[from.roomId] || null, a); parts.push("[입실]도 새 방으로"); }
@@ -702,19 +702,39 @@
   // [web] 2026-12-14 대표 결정 239: 객실 변경 · 새 예약은 예약표가 원본(OPS에서 손님 정보를 옮기거나 넣지 않음)
   const RC_RESV_NOTE = "손님 정보(성함 · 예약번호 · 연락처)의 객실 변경은 예약표에서 → 10분 안에 OPS에 반영";
   const ADD_RESV_NOTE = "새 예약 · 워크인 · 연장은 예약표에 적으면 → 10분 안에 OPS에 나옵니다";
-  const RC_WHY = ["시설 하자", "소음", "고객 요청", "업그레이드", "청소 상태", "기타"];
+  // [web] 2026-12-21 대표 결정 399 = 가 + 사유별 알림: 사유는 꼭 고르고, 사유마다 보낼 곳을 이 표 한 곳에서 정한다(원칙 4).
+  //   to: "HK" = 키핑에 옛 방 중간점검(리터치) 업무 · 알림, "FM" = 시설에 옛 방 점검 업무 · 알림, "" = 업무 · 알림 없음(기록만 — 감사 기록 audit_note).
+  //   g = 손님 안내 문구 {사유}에 들어가는 말(직원용 이름과 따로). 손님 위치는 예약표로 옮긴다(결정 239 그대로).
+  const RC_WHY = [
+    { k: "retouch", t: "리터치(청소 상태)", g: "객실 청소 상태", to: "HK" },
+    { k: "facility", t: "시설 점검(하자)", g: "객실 시설 문제", to: "FM" },
+    { k: "guest", t: "고객 변심 · 요청", g: "고객님 요청", to: "" },
+    { k: "upgrade", t: "업그레이드", g: "객실 업그레이드", to: "" },
+    { k: "noise", t: "소음", g: "소음", to: "" },
+    { k: "etc", t: "기타", g: "", to: "" }
+  ];
+  const rcWhyOf = k => RC_WHY.find(w => w.k === k) || null;
+  OPS.RC_WHY = RC_WHY;   // 「감사 로그」 문장(web/auditlog.js)이 같은 사유 이름을 씀
+  const rcWhyOpts = () => `<option value="">사유를 고르세요</option>` + RC_WHY.map(w => `<option value="${esc(w.k)}">${esc(w.t)}${w.to ? " — " + (w.to === "HK" ? "키핑" : "시설") + "에 알림" : " — 알림 없음"}</option>`).join("");
+  const RC_ROUTE_NOTE = "리터치 → 키핑, 시설 점검 → 시설에 업무 · 알림. 그 밖 사유는 알림 없이 기록만 남습니다.";
+  const rcResvLine = to => `예약표에서도 ${to}호로 고쳐 주세요 → 10분 안에 OPS에 반영`;
   // 룸체인지 등록 한 곳(프론트 도구 카드 · 객실 창 [룸체인지]가 같이 씀 — 2026-12-20 대표 결정 377 = 가):
-  //   키핑 업무(옛 방 정비 · 새 방 입실 상태 확인) + 시설 하자면 시설 수리 업무 + 요약 글 복사 + [입실] 기록 옮김. 손님 정보는 옮기지 않음(결정 239)
-  async function rcRegister(from, to, why, memo) {
-    const ac = actor(), L = r => (multiB() ? r.building + " " : "") + r.no;
-    await Core.createTask({ kind: "clean", title: `룸체인지 ${L(from)}→${L(to)}: ${from.no} 정비 · ${to.no} 입실 상태 확인`, detail: `사유: ${why}${memo ? " / " + memo : ""}`, room: from.no, building: from.b, roomId: from.roomId, toRoom: to.no, toBuilding: to.b, toRoomId: to.roomId, toDept: "HK", priority: "주의" }, ac);   // [web] 2026-12-03 새 객실 칸(템플릿 자동 날짜: 룸체인지 직후 기존 객실 기간 제안)
-    if (why === "시설 하자") await Core.createTask({ kind: "repair", title: `${from.no} 수리(룸체인지로 비움)${memo ? ": " + memo : ""}`, detail: `손님은 ${L(to)}호로 이동`, room: from.no, building: from.b, roomId: from.roomId, toDept: "FM", priority: "주의" }, ac);
-    const sum = `[룸체인지] ${hm(Date.now())} ${L(from)}호 → ${L(to)}호 / 사유: ${why}${memo ? " (" + memo + ")" : ""} / 키핑: ${from.no} 정비·${to.no} 확인${why === "시설 하자" ? " / 시설: " + from.no + " 수리" : ""} / 등록: ${ac.name}`;
+  //   사유별 업무(위 표) + 감사 기록 한 줄 + 요약 글 복사 + [입실] 기록 옮김. 손님 정보는 옮기지 않음(결정 239)
+  //   돌려줌 { sum: 요약 · 결과 한 줄, resv: "예약표에서도 …" 크게 보일 줄 }
+  async function rcRegister(from, to, whyK, memo) {
+    const W = rcWhyOf(whyK); if (!W) throw new Error("사유를 골라 주십시오.");
+    const ac = actor(), L = r => (multiB() ? r.building + " " : "") + r.no, why = W.t;
+    // 키핑 업무는 제목을 "룸체인지 "로 시작하고 새 객실 칸을 둔다 — 판 덧씌우기(결정 357 · 358 rcMap) · 템플릿 자동 날짜가 이 업무를 읽음
+    if (W.to === "HK") await Core.createTask({ kind: "clean", title: `룸체인지 ${L(from)}→${L(to)}: ${from.no} 중간점검(리터치)`, detail: `사유: ${why}${memo ? " / " + memo : ""}`, room: from.no, building: from.b, roomId: from.roomId, toRoom: to.no, toBuilding: to.b, toRoomId: to.roomId, toDept: "HK", priority: "주의" }, ac);
+    if (W.to === "FM") await Core.createTask({ kind: "repair", title: `${from.no} 점검(룸체인지로 비움)${memo ? ": " + memo : ""}`, detail: `사유: ${why} / 손님은 ${L(to)}호로 이동`, room: from.no, building: from.b, roomId: from.roomId, toDept: "FM", priority: "주의" }, ac);
+    if (OPS.Audit) OPS.Audit.note("room_change", { kind: W.k, room: from.roomId, target: to.roomId, dept: W.to || "FO" });   // 업무가 없는 사유도 기록이 남게(누가 · 언제 · 어느 방 → 어느 방 · 사유)
+    const sent = W.to === "HK" ? ` / 키핑: ${from.no} 중간점검(리터치)` : W.to === "FM" ? ` / 시설: ${from.no} 점검` : " / 알림 없음(기록만)";
+    const sum = `[룸체인지] ${hm(Date.now())} ${L(from)}호 → ${L(to)}호 / 사유: ${why}${memo ? " (" + memo + ")" : ""}${sent} / 등록: ${ac.name}`;
     // [web] 2026-12-11 객실 변경 [옮기기](설계 3-4 · DB 규칙 0054 · 결정 158 = 가) → 2026-12-14 결정 239: 손님 정보는 옮기지 않고 [입실] 기록만 새 방으로
     const gl = await rcGuestMove(from, to);
     const ok = await copyText(sum);
     toast(ok ? "룸체인지 등록 · 요약 복사됨" : "룸체인지 등록됨(복사는 안 됨)");
-    return sum + (gl ? " / " + gl : "");
+    return { sum: sum + (gl ? " / " + gl : ""), resv: rcResvLine(L(to)) };
   }
   const TPL_DEFAULT = [
     { t: "룸체인지 안내", x: "안녕하세요, {호텔}입니다. {사유} 관련하여 객실을 {기존}호에서 {새}호로 변경해 드렸습니다. 짐 이동이 필요하시면 프론트로 연락 주십시오. 불편을 드려 죄송합니다." },
@@ -729,21 +749,21 @@
     try { await navigator.clipboard.writeText(text); return true; } catch (e) {}
     try { const ta = document.createElement("textarea"); ta.value = text; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;left:-9999px"; document.body.appendChild(ta); ta.select(); const ok = document.execCommand("copy"); ta.remove(); return ok; } catch (e) { return false; }
   }
-  function tplVals() { const g = id => ($(id) || {}).value || ""; return { 호텔: OPS.CTX.propertyName || "UH FLAT", 기존: g("rcFromNo"), 새: g("rcToNo"), 시간: g("rcTime"), 사유: g("rcWhy") === "기타" ? g("rcMemo") : g("rcWhy"), 이름: g("rcName") }; }
+  function tplVals() { const g = id => ($(id) || {}).value || ""; return { 호텔: OPS.CTX.propertyName || "UH FLAT", 기존: g("rcFromNo"), 새: g("rcToNo"), 시간: g("rcTime"), 사유: (w => !w ? "" : w.k === "etc" ? g("rcMemo") : w.g)(rcWhyOf(g("rcWhy"))), 이름: g("rcName") }; }
   function tplCard() {
     if (!(st.role === "FO" || OPS.isMgr(st.role))) return "";
     const M = boardM(); if (M === DEMO) return "";
     const edit = st.tplEdit && (OPS.isMgr(st.role) || (OPS.headOf && OPS.headOf(st.role)));
     return `<section class="card tplc" id="tplCard"><h2>룸체인지 · 안내 템플릿</h2>
-      <p class="sub hint">칸을 채우면 아래 안내 문구에 바로 들어갑니다. "전체 복사"는 문구 전부를, "룸체인지 등록"은 업무 등록 후 요약을 복사합니다.</p>
+      <p class="sub hint">칸을 채우면 아래 안내 문구에 바로 들어갑니다. "전체 복사"는 문구 전부를, "룸체인지 등록"은 기록 후 요약을 복사합니다. ${esc(RC_ROUTE_NOTE)}</p>
       <p class="resvonly" role="note">${esc(RC_RESV_NOTE)}</p>
       <form class="new" data-keep id="rcForm" onsubmit="return false">
         <div class="row2"><fieldset class="rcf"><legend>기존 객실</legend>${roomPick("rcFrom", M)}</fieldset><fieldset class="rcf"><legend>새 객실</legend>${roomPick("rcTo", M)}</fieldset></div>
-        <div class="row2"><label class="f">사유<select id="rcWhy">${RC_WHY.map(w => `<option>${esc(w)}</option>`).join("")}</select></label><label class="f">시간(안내용)<input id="rcTime" placeholder="예: 14:00" maxlength="12"></label></div>
+        <div class="row2"><label class="f">사유(꼭 고름)<select id="rcWhy" required>${rcWhyOpts()}</select></label><label class="f">시간(안내용)<input id="rcTime" placeholder="예: 14:00" maxlength="12"></label></div>
         <label class="f">메모(하자 내용 등)<input id="rcMemo" maxlength="80" placeholder="예: 에어컨 소음"></label>
         <label class="f">손님 호칭(복사할 때만, 저장 안 함)<input id="rcName" maxlength="20" autocomplete="off" placeholder="예: 고객님"></label>
         <div class="acts"><button type="button" class="btn main" data-rc="save">룸체인지 등록 + 요약 복사</button><button type="button" class="btn" data-rc="copyall">안내 문구 전체 복사</button></div>
-        <div class="msg" id="rcMsg">${esc(st.rcMsg || "")}</div>
+        ${st.rcResv ? `<p class="resvonly rcresv" role="status"><b>${esc(st.rcResv)}</b></p>` : ""}<div class="msg" id="rcMsg">${esc(st.rcMsg || "")}</div>
       </form>
       <div class="tpll">${tplList().map((x, i) => `<div class="tpli"><div class="sh"><b>${esc(x.t)}</b><button type="button" class="btn sm" data-tplcopy="${i}">복사</button></div><p class="tplx" data-tplx="${i}">${esc(x.x)}</p></div>`).join("")}</div>
       ${OPS.isMgr(st.role) || (OPS.headOf && OPS.headOf(st.role)) ? (edit ? `<label class="f">템플릿 고치기(한 줄에 하나: 제목 | 문구. 쓸 수 있는 칸: {호텔} {기존} {새} {시간} {사유} {이름})<textarea id="tplEditBox" style="height:180px">${esc(tplList().map(x => x.t + " | " + x.x).join("\n"))}</textarea></label><div class="acts"><button type="button" class="btn main" data-rc="tplsave">템플릿 저장</button><button type="button" class="btn" data-rc="tplcancel">취소</button><button type="button" class="lnk" data-rc="tpldef">기본 문구로</button></div>` : `<button type="button" class="lnk" data-rc="tpledit">템플릿 고치기(부서장·관리자)</button>`) : ""}
@@ -776,8 +796,9 @@
       try { from = readRoom("rcFrom"); to = readRoom("rcTo"); } catch (err) { msg(err.message); return; }
       if (from.roomId === to.roomId) { msg("기존 객실과 새 객실이 같습니다."); return; }
       const why = $("rcWhy").value, memo = ($("rcMemo").value || "").trim();
+      if (!rcWhyOf(why)) { msg("사유를 골라 주십시오."); $("rcWhy").focus(); return; }
       b.disabled = true;
-      try { const r = await rcRegister(from, to, why, memo); msg(r); }
+      try { const r = await rcRegister(from, to, why, memo); st.rcResv = r.resv; msg(r.sum); render(); }
       catch (err) { msg(err.message || String(err)); }
       finally { b.disabled = false; }
     }
@@ -6910,28 +6931,31 @@
     }
     // 2026-12-20 대표 결정 377 = 가: 객실 창 [룸체인지] — 프론트 도구와 같은 등록(rcRegister), 볼 사람도 같음(프론트 · 관리 · OWNER), 오늘만
     if (!pl && (st.role === "FO" || OPS.isMgr(st.role)) && today && boardM() !== DEMO) {
-      const on = st.rcOpen === id; B.push(`<button type="button" class="btn sm" data-rcroom="open" data-id="${esc(id)}" aria-expanded="${on}">룸체인지${on ? " ▴" : ""}</button>`);
+      const on = st.rcOpen === id;
+      if (!on && st.rcDone && st.rcDone.id === id) form += `<p class="resvonly rcresv" role="status"><b>✓ 룸체인지 등록됨 — ${esc(st.rcDone.resv)}</b></p>`;   // 399: 결과 줄을 크게(손님 위치는 예약표로)
+      B.push(`<button type="button" class="btn sm" data-rcroom="open" data-id="${esc(id)}" aria-expanded="${on}">룸체인지${on ? " ▴" : ""}</button>`);
       if (on) form += `<div class="sedit rcbox" data-id="${esc(id)}"><b>룸체인지 — ${esc(no)}호에서 새 객실로</b>
         <p class="resvonly" role="note">${esc(RC_RESV_NOTE)}</p>
         <fieldset class="rcf"><legend>새 객실</legend>${roomPick("rcRmTo", boardM())}</fieldset>
-        <div class="row2"><label class="f">사유<select id="rcRmWhy">${RC_WHY.map(w => `<option>${esc(w)}</option>`).join("")}</select></label><label class="f">메모(하자 내용 등)<input id="rcRmMemo" maxlength="80" placeholder="손님 이름 · 연락처는 적지 마세요"></label></div>
+        <div class="row2"><label class="f">사유(꼭 고름)<select id="rcRmWhy" required>${rcWhyOpts()}</select></label><label class="f">메모(하자 내용 등)<input id="rcRmMemo" maxlength="80" placeholder="손님 이름 · 연락처는 적지 마세요"></label></div>
         <div class="acts" style="margin:0"><button type="button" class="btn main" data-rcroom="save" data-id="${esc(id)}">룸체인지 등록</button><button type="button" class="btn" data-rcroom="cancel" data-id="${esc(id)}">취소</button></div>
-        <p class="sub" style="margin:0">등록하면 → 키핑에 옛 방 정비 · 새 방 입실 상태 확인 업무가 생기고(시설 하자면 시설 수리 업무도), 요약 글이 복사됩니다.</p></div>`;
+        <p class="sub" style="margin:0">등록하면 → ${esc(RC_ROUTE_NOTE)} 요약 글이 복사됩니다.</p></div>`;
     }
     return (B.length ? `<div class="racts" role="group" aria-label="객실 단추">${B.join("")}</div>` : "") + form;
   }
   document.addEventListener("click", async e => {
     const b = e.target.closest && e.target.closest("button[data-rcroom]"); if (!b) return; e.preventDefault();
     const id = b.dataset.id, a = b.dataset.rcroom;
-    if (a === "open") { st.rcOpen = st.rcOpen === id ? null : id; openRoom(id, true); return; }
+    if (a === "open") { st.rcOpen = st.rcOpen === id ? null : id; st.rcDone = null; openRoom(id, true); return; }
     if (a === "cancel") { st.rcOpen = null; openRoom(id, true); return; }
     if (!(st.role === "FO" || OPS.isMgr(st.role))) return;
     const M = boardM(), r = M && M.rooms[id]; if (!r) return;
     const from = { roomId: id, b: r.b, no: r.no, building: r.building || "" };
     let to; try { to = readRoom("rcRmTo"); } catch (err) { flash(err.message); return; }
     if (to.roomId === id) { flash("기존 객실과 새 객실이 같습니다."); return; }
+    const why = $("rcRmWhy").value; if (!rcWhyOf(why)) { flash("사유를 골라 주십시오."); $("rcRmWhy").focus(); return; }
     b.disabled = true;
-    try { const sum = await rcRegister(from, to, $("rcRmWhy").value, ($("rcRmMemo").value || "").trim()); st.rcOpen = null; flash("✓ " + sum); openRoom(id, true); render(); }
+    try { const r = await rcRegister(from, to, why, ($("rcRmMemo").value || "").trim()); st.rcOpen = null; st.rcDone = { id, resv: r.resv }; flash("✓ " + r.sum); openRoom(id, true); render(); }
     catch (err) { flash("룸체인지를 등록하지 못했습니다: " + ((err && err.message) || err)); }
     finally { b.disabled = false; }
   });

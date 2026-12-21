@@ -9,7 +9,7 @@
 //   2026-12-20 2차(대표 결정 373 · 377 · 378 · 379):
 //   ⑦ 378 객실 창에 고정 청소 규칙 칸 · 「요청 / 고정 메모」 줄 없음, 청소표 표 ✎ 창 안에 고정 청소 규칙 칸
 //   ⑧ 379 객실 이력 · 최근 내 기록은 접혀 있음(객실 이력 목록이 처음에 없음) → 펼치면 목록
-//   ⑨ 377 [룸체인지] → 새 객실 · 사유 → [룸체인지 등록] → 키핑 업무(옛 방 정비 · 새 방 확인) 1건
+//   ⑨ 377 [룸체인지] → 새 객실 · 사유 → [룸체인지 등록]. 2026-12-21 결정 399: 사유 필수 · 리터치 = 키핑 업무 1건 · 시설 점검 = 시설 업무 1건 · 고객 변심 = 업무 없음 + 결과 줄 "예약표에서도 …" · 감사 기록 한 줄
 //   ⑩ 373 청소표 화면 제목은 「청소표」 하나(전 「청소·재실」 + 「청소표」 두 제목)
 // 서버 함수(guest_*)는 화면 안에 가짜로 둔다(시험 DB · 운영 DB에 연결하지 않음). 이름은 모두 지어낸 값
 const { chromium } = require('playwright'); const fs = require('fs'); const S = process.env.S;
@@ -62,15 +62,36 @@ const dlg = p => p.evaluate(() => {
     await p.evaluate(() => { const s = document.querySelector('#dlgBody details[data-rfold="hist"] > summary'); if (s) s.click(); }); await p.waitForTimeout(700);
     { const d2 = await dlg(p); rec('⑧ 379 [객실 이력] 누르면 펼쳐지고 목록이 나옴', d2.foldHist === true && d2.rhBox, JSON.stringify({ f: d2.foldHist, rh: d2.rhBox }));
       await p.evaluate(() => { const s = document.querySelector('#dlgBody details[data-rfold="hist"] > summary'); if (s) s.click(); }); await p.waitForTimeout(300); }
-    // ⑨ 377 룸체인지
+    // ⑨ 377 룸체인지 → 2026-12-21 결정 399: 사유별 알림(리터치 = 키핑 · 시설 점검 = 시설 · 그 밖 = 업무 없음, 기록만)
     { const FREE = Object.keys(seed.property.main.rooms).filter(k => /^main-/.test(k) && !rooms[k]).sort()[0];
-      const n0 = await p.evaluate(() => JSON.parse(localStorage.getItem('opsFrame:v1:tasks') || '{}'));
-      await p.locator('#dlgBody [data-rcroom="open"]').click(); await p.waitForTimeout(500);
-      await p.evaluate(no => { const i = document.getElementById('rcRmToNo'); i.value = no; i.dispatchEvent(new Event('input', { bubbles: true })); const sb = document.getElementById('rcRmToB'); if (sb) { sb.value = 'main'; sb.dispatchEvent(new Event('change', { bubbles: true })); } const w = document.getElementById('rcRmWhy'); w.value = '소음'; }, FREE.split('-')[1]);
-      await p.locator('#dlgBody [data-rcroom="save"]').click(); await p.waitForTimeout(1200);
-      const n1 = await p.evaluate(() => JSON.parse(localStorage.getItem('opsFrame:v1:tasks') || '{}'));
-      const add = Object.values(n1).filter(t => !n0[t.id] && /^룸체인지 /.test(t.title || ''));
-      rec('⑨ 377 [룸체인지] 등록 → 키핑 업무 1건(옛 방 정비 · 새 방 확인, 이 방 → 새 방)', add.length === 1 && add[0].toDept === 'HK' && add[0].roomId === ST && add[0].toRoomId === FREE, JSON.stringify(add.map(t => [t.title, t.toDept, t.roomId, t.toRoomId]))); }
+      await p.evaluate(() => { window.__rcNotes = []; const A = window.OPS.Audit = window.OPS.Audit || {}; A.note = async (act, info) => { window.__rcNotes.push([act, info]); return 1; }; });
+      const seen = new Set(Object.keys(await p.evaluate(() => JSON.parse(localStorage.getItem('opsFrame:v1:tasks') || '{}'))));   // 앞 등록의 업무가 늦게 저장돼도 다음 등록에 섞이지 않게
+      const rc = async why => {
+        await p.locator('#dlgBody [data-rcroom="open"]').click(); await p.waitForTimeout(500);
+        const opts = await p.evaluate(() => [...document.querySelectorAll('#rcRmWhy option')].map(o => o.value + '=' + o.textContent.trim()));
+        await p.evaluate(([no, w]) => { const i = document.getElementById('rcRmToNo'); i.value = no; i.dispatchEvent(new Event('input', { bubbles: true })); const sb = document.getElementById('rcRmToB'); if (sb) { sb.value = 'main'; sb.dispatchEvent(new Event('change', { bubbles: true })); } document.getElementById('rcRmWhy').value = w; }, [FREE.split('-')[1], why]);
+        await p.locator('#dlgBody [data-rcroom="save"]').click(); await p.waitForTimeout(1200);
+        const n1 = await p.evaluate(() => JSON.parse(localStorage.getItem('opsFrame:v1:tasks') || '{}'));
+        let add = []; for (let k = 0; k < 8; k++) {   // 업무 저장이 늦게 닿을 수 있어 잠깐 기다려 봄(업무가 없는 사유는 끝까지 0이어야 함)
+          const n2 = await p.evaluate(() => JSON.parse(localStorage.getItem('opsFrame:v1:tasks') || '{}'));
+          const ks = Object.keys(Object.assign({}, n1, n2)).filter(k => !seen.has(k)); add = ks.map(k => Object.assign({ _k: k }, n2[k] || n1[k])); if (add.length) break; await p.waitForTimeout(400); }
+        add.forEach(t => seen.add(t._k));
+        const line = await p.evaluate(() => ((document.querySelector('#dlgBody .rcresv') || {}).innerText || ''));
+        const open = await p.evaluate(() => !!document.querySelector('#dlgBody .rcbox'));
+        return { add, line, open, opts };
+      };
+      const r0 = await rc('');
+      rec('⑨ 399 사유를 안 고르면 등록 안 됨(업무 0 · 창 그대로)', r0.add.length === 0 && r0.open && r0.opts[0] === '=사유를 고르세요', JSON.stringify({ n: r0.add.length, open: r0.open, o: r0.opts[0] }));
+      await p.locator('#dlgBody [data-rcroom="cancel"]').click(); await p.waitForTimeout(300);
+      const g = await rc('guest');
+      rec('⑨ 399 고객 변심 · 요청 → 업무 · 알림 없음 + 결과 줄 "예약표에서도 …호로 고쳐 주세요"', g.add.length === 0 && /예약표에서도 .*\d+호로 고쳐 주세요/.test(g.line), JSON.stringify({ n: g.add.length, line: g.line }));
+      const h = await rc('retouch');
+      rec('⑨ 399 리터치 → 키핑 업무 1건(옛 방 중간점검, 이 방 → 새 방) · 시설 업무 없음', h.add.length === 1 && h.add[0].toDept === 'HK' && /^룸체인지 .*중간점검\(리터치\)/.test(h.add[0].title) && h.add[0].roomId === ST && h.add[0].toRoomId === FREE, JSON.stringify(h.add.map(t => [t.title, t.toDept, t.roomId, t.toRoomId])));
+      const f = await rc('facility');
+      rec('⑨ 399 시설 점검 → 시설 업무 1건 · 키핑 업무 없음', f.add.length === 1 && f.add[0].toDept === 'FM' && f.add[0].roomId === ST, JSON.stringify(f.add.map(t => [t.title, t.toDept])));
+      const notes = await p.evaluate(() => window.__rcNotes);
+      rec('⑨ 399 등록마다 감사 기록 한 줄(room_change · 사유 · 옛 방 → 새 방, 손님 정보 없음)', notes.length === 3 && notes.every(n => n[0] === 'room_change' && n[1].room === ST && n[1].target === FREE) && notes.map(n => n[1].kind).join() === 'guest,retouch,facility' && notes.every(n => Object.keys(n[1]).every(k => ['kind', 'room', 'target', 'dept'].includes(k))), JSON.stringify(notes));
+      await closeDlg(p); }
     rec('② 「인수인계 정리」 칸 없음', !d.h4.some(t => /인수인계 정리/.test(t)), d.h4.join(' | '));
     rec('② 열린 업무 칸 = 업무가 있을 때만(제목과 목록이 함께)', d.h4.some(t => /^열린 업무/.test(t)) === d.openList, JSON.stringify({ h: d.h4.filter(t => /열린 업무/.test(t)), list: d.openList }));
     rec('③ 예약자 정보 단추 이름 [메모 수정]', d.gedit.includes('메모 수정') && !d.gedit.includes('고치기'), JSON.stringify(d.gedit));

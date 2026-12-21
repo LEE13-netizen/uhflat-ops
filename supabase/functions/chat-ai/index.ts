@@ -1,7 +1,7 @@
 // 서버 함수 chat-ai — 업무 채팅 AI 보조 · 번역 · 하루 끝 정리(대표 결정 294 = 라, 2026-12-18)
 //   설계: docs/업무채팅-웹푸시-설계메모.md 4-4 · 4-6장. 순수 부분(프롬프트 · 스키마 · 결과 검사) = _shared/chat-ai-core.js(node 시험 tools/qa/chat-ai-test.js)
 //   act:
-//     parse     { branch, msgId, text, bld? }  → { ok, src:"ai", kind(deliv · defect · lost · hand · clean · chat · none — js/chatparse.js와 같은 코드, clean이면 from · to · kinds · only), room, rid, items, item, qty, how, urgent, lang, ko, en }
+//     parse     { branch, msgId, text, bld? }  → { ok, src:"ai", kind(deliv · defect · lost · hand · clean · stock · chat · none — js/chatparse.js와 같은 코드, clean이면 from · to · kinds · only), room, rid, items, item, qty, how, urgent, lang, ko, en }
 //     translate { branch, msgId, text, to }    → { ok, src:"ai", to, lang, text }
 //     day       { branch, date, msgs:[{id, at, dept, text, made}] } 또는 0078 pg_cron { branch, day, shift, from, to }(서버가 그 사이 글을 읽고 chat_day에 upsert)
 //               → { ok, src:"ai", summary, handover, missed, arch }  (할 일을 만들지 않음 — 부서장 [할 일로 보내기]용)
@@ -68,7 +68,9 @@ async function dictFor(admin: any, branch: string) {
   if (c && Date.now() - c.at < 300e3) return c.d;
   const { data, error } = await admin.from("chat_dict").select("phrase, kind, item").eq("branch_id", branch).is("removed_at", null).order("id").limit(500);   // 순서 고정 = 프롬프트 글자가 같아 캐시가 맞음(결정 361)
   const m = CORE.mergeExtra(DICT.items, error ? [] : data);
-  const d = { items: m.items, methods: DICT.methods, hints: m.hints, chat: m.chat };
+  // 재고 「기타」 품목(0092 stock_items, 결정 389) — 표가 없으면(0092 전) 기본 18품목만
+  const { data: si } = await admin.from("stock_items").select("id, name").eq("branch_id", branch).eq("cat", "etc").eq("on_", true).order("id").limit(80);
+  const d = { items: m.items, methods: DICT.methods, hints: m.hints, chat: m.chat, stock: si || [] };
   dictCache.set(branch, { at: Date.now(), d });
   return d;
 }
@@ -97,7 +99,7 @@ async function writeBack(admin: any, b: any, out: any) {
   const id = Number(b.msgId);
   const tr = { ko: out.ko || "", en: out.en || "" };
   const { error: e1 } = await admin.from("chat_msgs").update({ lang: out.lang || null, tr }).eq("id", id).eq("branch_id", b.branch);
-  const one = (o: any) => ({ kind: o.kind, room: o.room || undefined, rid: o.rid || undefined, items: o.items, how: o.how || undefined, urgent: o.urgent || undefined, need: o.need || undefined,
+  const one = (o: any) => o.kind === "stock" ? { kind: "stock", ask: o.ask || undefined, b: o.b || undefined, lines: o.lines, urgent: o.urgent || undefined, need: o.need || undefined } : ({ kind: o.kind, room: o.room || undefined, rid: o.rid || undefined, items: o.items, how: o.how || undefined, urgent: o.urgent || undefined, need: o.need || undefined,
     ...(o.kind === "clean" ? { from: o.from || undefined, to: o.to || undefined, kinds: o.kinds, only: o.only || undefined } : {}) });   // 청소 요청 칸(0082)
   const parse = out.kind === "multi" ? { kind: "multi", urgent: out.urgent || undefined, list: (out.list || []).map(one) } : one(out);   // 한 글 여러 건(350, 0088)
   const { error: e2 } = await admin.from("chat_msgs").update({ parse, parse_src: "ai" }).eq("id", id).eq("branch_id", b.branch).is("parse", null);
@@ -265,7 +267,7 @@ async function handle(b: any, admin: any, user: any, viaTrigger: boolean, t0: nu
   const got = CORE.readJson(msg);
   await done(admin, lim.id, u, model, !got.err, got.err || null);
   if (got.err) { if (day) await putDay(admin, b, null); return json(200, { ok: false, code: got.err }); }
-  const out = b.act === "parse" ? CORE.normParse(got.val, b.text, { items: dict.items, methods: dict.methods, rooms: idx, bld: b.bld })
+  const out = b.act === "parse" ? CORE.normParse(got.val, b.text, { items: dict.items, methods: dict.methods, rooms: idx, bld: b.bld, stock: dict.stock })
     : b.act === "translate" ? CORE.normTranslate(got.val, b.to)
     : CORE.normDay(got.val, r, idx);
   if (day) await putDay(admin, b, out);

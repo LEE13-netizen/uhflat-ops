@@ -217,5 +217,17 @@ ok(C.CLEAN_KINDS.every(k => mig.includes("'" + k + "'")) && /'clean'/.test(mig),
   const fake = P(ai({ kind: "deliv", sure: true, room: "1713", items: [{ id: "water", qty: 1 }], more: [{ kind: "defect", sure: true, room: "1999", items: [], how: "", from: "", to: "", kinds: [], only: "", today: true }] }), "1713 생수", "main");
   eq(fake.kind, "deliv", "글에 없는 호수(지어낸 건)는 건이 되지 않음 → 한 건 그대로");
 }
+// ⑧ 재고(결정 389 · 0092): 스키마 · 사전 · 모양(0092 chat_parse_one과 같음) · 지어낸 품목 버림 · 동 없으면 bld · 묻는 글은 수 없음 · 여러 건에 안 넣음
+{
+  const rs = C.parseRequest("바스 1000 페이스 700", Object.assign({ stock: [{ id: "xa1", name: "샴푸 리필" }] }, DICT));
+  ok(rs.schema.properties.kind.enum.includes("stock") && rs.schema.properties.lines.items.properties.id.enum.includes("xa1") && rs.schema.properties.lines.items.properties.id.enum.includes("large"), "재고: 스키마 kind stock · 품목 id(기본 + 기타)");
+  ok(/재고 품목 사전/.test(rs.system) && /xa1: 샴푸 리필/.test(rs.system), "재고: 시스템 프롬프트에 재고 품목 사전");
+  const SC = b => Object.assign(ctx(b), { stock: [{ id: "xa1", name: "샴푸 리필" }] });
+  eq(C.normParse({ kind: "stock", sure: true, ask: false, b: "", lines: [{ id: "large", qty: 1000 }, { id: "fake", qty: 3 }, { id: "xa1", qty: 120000 }], urgent: false, lang: "ko", ko: "", en: "", more: [{ kind: "defect", room: "1405" }, { kind: "defect", room: "1713" }] }, "바스 1000", SC("main")),
+    { ok: true, src: "ai", kind: "stock", room: "", rid: "", items: [], item: "", qty: 0, how: "", urgent: false, lang: "ko", ko: "", en: "", b: "main", lines: [{ id: "large", qty: 1000 }, { id: "xa1", qty: 99999 }] }, "재고: 지어낸 품목 버림 · 99999 상한 · 근무 동 · 여러 건 무시");
+  eq(C.normParse({ kind: "stock", sure: true, ask: false, b: "", lines: [{ id: "large", qty: 10 }], lang: "ko" }, "바스 10", SC("")).need, "bld", "재고: 동 모르면 need bld");
+  eq(C.normParse({ kind: "stock", sure: true, ask: true, b: "annex", lines: [{ id: "large", qty: 5 }], lang: "ko" }, "바스 재고?", SC("main")).lines, [{ id: "large" }], "재고: 묻는 글은 수 없음");
+  eq(C.normParse({ kind: "stock", sure: true, ask: false, b: "main", lines: [], lang: "ko" }, "재고", SC("main")).kind, "none", "재고: 품목 없는 알림은 none + 확인 필요");
+}
 console.log(`결과: ${n - fail}/${n} ${fail ? "실패" : "통과"}`);
 process.exit(fail ? 1 : 0);

@@ -731,7 +731,11 @@
     const sent = W.to === "HK" ? ` / 키핑: ${from.no} 중간점검(리터치)` : W.to === "FM" ? ` / 시설: ${from.no} 점검` : " / 알림 없음(기록만)";
     const sum = `[룸체인지] ${hm(Date.now())} ${L(from)}호 → ${L(to)}호 / 사유: ${why}${memo ? " (" + memo + ")" : ""}${sent} / 등록: ${ac.name}`;
     // [web] 2026-12-11 객실 변경 [옮기기](설계 3-4 · DB 규칙 0054 · 결정 158 = 가) → 2026-12-14 결정 239: 손님 정보는 옮기지 않고 [입실] 기록만 새 방으로
+    const T0 = OPS.ymd(Date.now()), ph0 = st.rdate === T0 ? roomPhase(from.roomId, roomState(from.roomId, T0)) : null;
+    const live = !!(st.svc[from.roomId] || {}).ci || ph0 === "in" || ph0 === "stay";   // 손님이 옛 방에 있었나(입실 전 예약 변경은 판에 덧씌우지 않음 — 357 · 358과 같음)
     const gl = await rcGuestMove(from, to);
+    // 결정 400 = 가: 사유와 상관없이 옛 방 그날 문서에 등록 기록 → 판 옛 방 "룸체인지 · 예약표 반영 대기"(예약표가 손님을 옮기면 사라짐). 실패해도 등록은 된 것으로 둠
+    try { st.svc[from.roomId] = await OPS.Svc.roomChg(T0, from.roomId, st.svc[from.roomId] || null, ac, to.roomId, W.k, live); } catch (e) { toast("판 표시 기록은 남기지 못했습니다: " + ((e && e.message) || e), "hot"); }
     const ok = await copyText(sum);
     toast(ok ? "룸체인지 등록 · 요약 복사됨" : "룸체인지 등록됨(복사는 안 됨)");
     return { sum: sum + (gl ? " / " + gl : ""), resv: rcResvLine(L(to)) };
@@ -2050,12 +2054,19 @@
       if (!m.has(t.roomId)) m.set(t.roomId, { from: t });
       if (same && !live.includes(ph(t.toRoomId)) && !m.has(t.toRoomId)) m.set(t.toRoomId, { to: t, ci });
     });
+    // 2026-12-21 결정 400 = 가: 업무가 없는 사유(고객 변심 등) · 시설 점검도 옛 방에 "룸체인지 · 예약표 반영 대기" — 등록 기록(그날 객실 기록 rmChg)만 읽음.
+    //   손님이 그 방에 있었을 때(live)만, 예약표가 아직 옛 방에 손님을 두고 있는 동안만(옮겨지면 사라짐). 리터치 업무가 있는 방은 위 "정비 전" 그대로
+    Object.keys(st.svc || {}).forEach(id => {
+      const d = svcDay(id), x = d && d.rmChg; if (!x || !x.live || m.has(id)) return;
+      if (["in", "stay", "arrive", "ask"].includes(roomPhase(id, roomState(id, st.rdate)))) m.set(id, { reg: x });
+    });
     rcMemo = { t: st.tasks, d: st.rdate, at: Date.now(), m };
     return m;
   }
   function boardSt(id, s, x) {
     const rc = rcMap().get(id);
     if (rc && rc.from) return { k: "out", w: "정비 전", tag: "룸체인지", p: "rcout", ready: false, nm: "", rc };
+    if (rc && rc.reg) return { k: "out", w: "룸체인지", tag: "예약표 반영 대기", p: "rcout", ready: false, nm: "", rc };   // 결정 400(옛 성함은 보이지 않음 — 손님은 새 방)
     const p = roomPhase(id, s, x);
     if (rc && rc.to) return { k: "in", w: rc.ci ? "입실 완료" : "투숙 중", tag: "룸체인지", p: rc.ci ? "in" : "stay", ready: null, nm: RC_NAME, rc };
     if (!p) return null;
@@ -6447,6 +6458,7 @@
     const ci = ciOf(id), p = roomPhase(id, s), arrive = s.stay === "입실" || s.stay === "퇴실·입실";   // 2026-12-18 결정 284: 판정은 roomPhase 한 곳
     const rc = rcMap().get(id);   // 2026-12-19 결정 357: 룸체인지로 비운 방에는 [입실]을 두지 않는다(손님은 새 방, 예약표 반영 전)
     if (rc && rc.from && !ci) { const to = boardM().rooms[rc.from.toRoomId]; return `<div class="cibox" role="status"><span>룸체인지로 비운 방입니다 — 손님은 ${esc(to ? rLabel(to) : rc.from.toRoom || "새 방")}호. 예약표에서 객실을 바꾸면 10분 안에 반영됩니다. 정비가 끝날 때까지 판에 "정비 전"으로 보입니다.</span></div>`; }
+    if (rc && rc.reg && !ci) { const to = boardM().rooms[rc.reg.to]; return `<div class="cibox" role="status"><span>룸체인지로 비운 방입니다 — 손님은 ${esc(to ? rLabel(to) : String(rc.reg.to || "").split("-")[1] || "새 방")}호. 예약표에서 객실을 바꾸면 10분 안에 반영되고 이 표시는 사라집니다.</span></div>`; }   // 결정 400
     if (ci) return `<div class="cibox ok" role="status"><b>✓ 입실</b> <span data-noi18n>${esc(tAt(ci))}</span> · 판에 "입실 완료"(초록)로 보입니다 <button type="button" class="btn sm" data-cido="0" data-id="${esc(id)}">입실 취소</button></div>`;
     if (!arrive) return "";
     // [web] 2026-12-20 Ops 11기(대표 "이 카드안에 … 입 퇴실 기능"): [노쇼]도 객실 창에 — 「오늘 입실」 목록과 같은 nsDo · DB 규칙 0073 · 권한 ciCan

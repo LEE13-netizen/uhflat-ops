@@ -85,6 +85,13 @@ const dlg = p => p.evaluate(() => {
       await p.locator('#dlgBody [data-rcroom="cancel"]').click(); await p.waitForTimeout(300);
       const g = await rc('guest');
       rec('⑨ 399 고객 변심 · 요청 → 업무 · 알림 없음 + 결과 줄 "예약표에서도 …호로 고쳐 주세요"', g.add.length === 0 && /예약표에서도 .*\d+호로 고쳐 주세요/.test(g.line), JSON.stringify({ n: g.add.length, line: g.line }));
+      { await closeDlg(p); await kick(p);
+        const tl = await p.evaluate(id => { const e = document.querySelector(`.rt[data-room="${id}"]`); if (!e) return null; const q = s => (e.querySelector(s) || {}).textContent || ''; return { w: q('.bsw'), t: q('.bst'), txt: e.innerText.replace(/\s+/g, ' ') }; }, ST);
+        const svc = await p.evaluate(([D, id]) => window.OPS.Store.get('roomSvc', D + '__' + id), [D, ST]);
+        rec('⑨ 400 고객 변심도 판 옛 방 = "룸체인지 · 예약표 반영 대기"(업무 없이 등록 기록 rmChg만 읽음, 새 방 · 사유 · 누가만)', tl && /룸체인지/.test(tl.txt) && /예약표 반영 대기/.test(tl.txt) && svc && svc.rmChg && svc.rmChg.to === FREE && svc.rmChg.why === 'guest' && svc.rmChg.live === true && Object.keys(svc.rmChg).every(k => ['to', 'why', 'live', 'at', 'by', 'uid', 'role'].includes(k)), JSON.stringify({ tl, rm: svc && svc.rmChg }));
+        await openRoom(p, ST);
+        const cib = await p.evaluate(() => (document.querySelector('#dlgBody .cibox') || {}).innerText || '');
+        rec('⑨ 400 객실 창: "룸체인지로 비운 방 — 손님은 ○○호 · 예약표 반영되면 사라짐"', /룸체인지로 비운 방/.test(cib) && /사라집니다/.test(cib), cib.slice(0, 80)); }
       const h = await rc('retouch');
       rec('⑨ 399 리터치 → 키핑 업무 1건(옛 방 중간점검, 이 방 → 새 방) · 시설 업무 없음', h.add.length === 1 && h.add[0].toDept === 'HK' && /^룸체인지 .*중간점검\(리터치\)/.test(h.add[0].title) && h.add[0].roomId === ST && h.add[0].toRoomId === FREE, JSON.stringify(h.add.map(t => [t.title, t.toDept, t.roomId, t.toRoomId])));
       const f = await rc('facility');

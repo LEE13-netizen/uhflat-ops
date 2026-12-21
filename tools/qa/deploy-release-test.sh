@@ -90,5 +90,10 @@ rel=jobs[:jobs.index("\\n  deploy:")]
 assert re.search(r"group: release\\s*$", rel, re.M) and "group: pages" not in rel
 assert "push --force" not in s and "push -f" not in s and "tag -d" not in s and ":refs/tags" not in s
 PY' "deploy.yml: release · deploy 두 작업 · pages 묶음 · 꼬리표 지우기 · 강제 올리기 없음"
+# 흐름 시험 계정 신청(11장): 서버는 절대 부르지 않는다(FLOW_ACCOUNTS_DRY=1 + 모두 규칙 위반 PIN)
+#   PIN 규칙에 안 맞으면 실패 · PIN 값은 출력하지 않음 · 비밀 없으면 이름만
+O="$(FLOW_ACCOUNTS_DRY=1 STG_FLOW_FO_PIN=111111 STG_FLOW_MAID_PIN=123456 STG_FLOW_HKHEAD_PIN=98765 node "$ROOT/tools/qa/flow-staging/accounts.js" apply 2>&1)"; RC=$?
+ok '[ $RC -ne 0 ] && ! echo "$O" | grep -qE "111111|123456|98765" && echo "$O" | grep -q "STG_FLOW_FM_PIN 없음" && echo "$O" | grep -q "qaflow-maid: STG_FLOW_MAID_PIN가 PIN 규칙" && ! echo "$O" | grep -q "마른 실행"' "흐름 시험 계정 신청: PIN 값 출력 없음 · 규칙 위반 · 비밀 없음 표시(서버 안 부름)"
+ok 'grep -q "refs/heads/main" "$ROOT/.github/workflows/flow-accounts.yml" && ! grep -qE "SERVICE_ROLE|service_role|OWNER_PIN" "$ROOT/.github/workflows/flow-accounts.yml" && grep -q "vgdavojjtfchdlfzngtk.supabase.co" "$ROOT/tools/qa/flow-staging/accounts.js"' "흐름 시험 계정 신청: main에서만 · 관리 키 없음 · 시험 DB 주소 고정"
 [ $F = 0 ] && echo "ALL PASS" || echo "SOME FAIL"
 exit $F

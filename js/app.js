@@ -1982,7 +1982,8 @@
   //   - 객실 목록(저장된 자료) · 지난 기록 · 매출은 건드리지 않는다. 화면에 보여 줄 때와 객실 수를 셀 때만 뺀다 → 해제하면 바로 돌아온다
   //   - 숨긴 행 규칙과 달리 투숙이 적혀 있어도 뺀다(예약표의 숨김이 풀려도 흔들리지 않게). 그 대신 올리기 결과에 "운영 제외인데 투숙이 적혀 있음"을 알린다
   const exclOf = id => (st.excl && st.excl[id]) || null;
-  const exclOk = () => OPS.Auth ? !!OPS.Auth.owner : OPS.isMgr(st.role);   // 서버 규칙과 같은 기준: 설정의 이 칸은 SYSTEM OWNER만 저장
+  // 서버 규칙과 같은 기준(DB 규칙 0093 · 2026-12-21 대표 결정 410): 이 칸은 SYSTEM OWNER + 프론트 부서장(개인 계정)이 저장. 공용 PIN 계정은 막음
+  const exclOk = () => { const A = OPS.Auth; return A ? !!(A.owner || (A.head && A.dept === "FO" && A.kind === "personal")) : OPS.isMgr(st.role); };
   let bmMemo = null;
   const boardM = () => {
     const M = st.master;
@@ -7190,7 +7191,7 @@
     finally { c.disabled = false; render(); }
   });
   function settingsView() {
-    const ac = acctCard(), top = `<div class="cols"><div>${mySetCard()}</div><div>${ac || (st.role !== "MG" ? `<section class="card"><h2>지점 · 객실 · 분류</h2><p class="sub">지점·객실·이슈 분류·룸 믹스 설정은 SYSTEM OWNER 화면에서 합니다. 직원 계정은 부서장 또는 SYSTEM OWNER가 관리합니다.</p></section>` : "")}${bothCard()}</div></div>`;
+    const ac = acctCard(), top = `<div class="cols"><div>${mySetCard()}</div><div>${st.role !== "MG" && exclOk() ? exclCard() : ""}${ac || (st.role !== "MG" ? `<section class="card"><h2>지점 · 객실 · 분류</h2><p class="sub">지점·객실·이슈 분류·룸 믹스 설정은 SYSTEM OWNER 화면에서 합니다. 직원 계정은 부서장 또는 SYSTEM OWNER가 관리합니다.</p></section>` : "")}${bothCard()}</div></div>`;
     if (st.role !== "MG") return top;
     const S = st.settings || {}, M = st.master;
     const blds = M && M.buildings ? M.buildings : [];
@@ -7263,7 +7264,7 @@
     } catch (e) { say("룸 믹스를 읽지 못했습니다: " + eWhy(e)); }
     render();
   }
-  // [web] 2026-12-04 운영 제외 객실 카드(SYSTEM OWNER만 보이고 저장). 사유는 짧게(이름 · 연락처는 가리고 저장)
+  // [web] 2026-12-04 운영 제외 객실 카드(SYSTEM OWNER — 2026-12-21 결정 410부터 프론트 부서장 개인 계정도, 설정 윗부분). 사유는 짧게(이름 · 연락처는 가리고 저장)
   function exclCard() {
     if (!exclOk()) return "";
     const M = st.master, blds = M && M.buildings ? M.buildings : [], E = st.excl || {};
@@ -7276,10 +7277,10 @@
         <label class="f">객실 번호<input id="exNo" inputmode="numeric" maxlength="4" placeholder="예: 1611"></label></div>
         <label class="f">사유(선택)<input id="exWhy" maxlength="30" placeholder="예: 위탁 종료"></label>
         <button class="btn" type="submit" ${blds.length ? "" : "disabled"}>운영 제외로 등록</button>
-      </form></section>`;
+      </form>${st.role !== "MG" ? `<div class="msg" id="setMsg" aria-live="polite">${esc(st.setMsg)}</div>` : ""}</section>`;
   }
   async function exclSave(id, add) {
-    if (!exclOk()) throw new Error("운영 제외 객실은 SYSTEM OWNER만 바꿀 수 있습니다.");
+    if (!exclOk()) throw new Error("운영 제외 객실은 SYSTEM OWNER · 프론트 부서장만 바꿀 수 있습니다.");
     const E = Object.assign({}, st.excl || {});
     if (add) E[id] = add; else delete E[id];
     await saveSettings({ excl: E });

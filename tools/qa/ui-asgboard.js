@@ -1,6 +1,6 @@
 // 2026-12-07 오늘 배정(대표 결정: 키핑 부서장이 직접 배정 · 청소표 모양 · 시스템이 대신 정하지 않음) — docs/현장직원-단순화면-설계.md 4-1-1
 //   ① 들어가는 곳: 청소·재실 맨 위 「오늘 배정 · 담당 없음 n실」(1번 누름) · 미마감 줄 "배정 안 된 방"도 같은 화면
-//   ② 사람을 누르고 방을 누르면 바로 저장(1방 = 1번, 묻는 창 0) · 같은 사람 방을 다시 누르면 풀림 · 다른 사람 방은 한 번 물음
+//   ② 사람을 누르고 방을 누르면 바로 저장(1방 = 1번, 묻는 창 0) · 같은 사람 방을 다시 누르면 풀림 · 다른 사람 방도 묻지 않고 바꿈 + 되돌리기(2026-12-21 결정 425) · 이미 청소를 시작한 방만 경고 창
 //   ③ 묶음 머리(청소 종류 · 객실구분 · 층) = 그 묶음의 담당 없는 방을 한꺼번에(이미 담당 있는 방은 덮지 않음) · "어제처럼 채우기"는 빈 칸만
 //   ④ 방금 것 되돌리기(묶음이면 묶음 전체) · 두 기기가 같은 방을 동시에 바꾸면 나중 것은 저장하지 않고 알림(ops_merge_if)
 //   ⑤ 권한: 키핑 부서장 · OWNER · 책임 매니저. 동 이름이 든 팀장은 그 동만. 프론트 · 키핑 일반 직원에게는 없음. 룸메이드 화면에 바로 반영
@@ -97,14 +97,18 @@ const sayYes = page => page.evaluate(() => { const L = window.__no || []; if (wi
     await tap(page, o5);
     S = await svcDocs(page); bb = await board(page);
     rec('②-6 같은 사람 방을 다시 누르면 풀림(담당 없음) · 묻는 창 0', !asgOf(S, o5) && bb.tiles.find(t => t.id === o5).none && dlgs(log).length === d0, JSON.stringify(asgOf(S, o5)));
-    // 다른 사람 방: 한 번 묻는다 — 아니오 / 예
+    // 다른 사람 방(2026-12-21 결정 425 = 가): 묻지 않고 바로 바꿈 + 결과 줄 · [방금 것 되돌리기]. 이미 청소를 시작한 방만 경고 창
     await pickP(page, 'u:u-b');
-    await sayNo(page); await tap(page, o2); const no1 = await sayYes(page);
-    S = await svcDocs(page);
-    rec('②-7 다른 사람(김민) 방을 누르면 한 번 묻고, "아니오"면 그대로', no1.length === 1 && /김민님 담당입니다/.test(no1[0]) && /김민지님으로 바꿀까요/.test(no1[0]) && asgOf(S, o2).to === 'u-a', `"${(no1[0] || '').replace(/\n/g, ' ')}" → ${JSON.stringify(asgOf(S, o2))}`);
     const d1 = dlgs(log).length; await tap(page, o2);
+    S = await svcDocs(page); { const f7 = await flashT(page), bb7 = await board(page);
+      rec('②-7 결정 425: 다른 사람(김민) 방을 누르면 묻지 않고 김민지로 바뀜 · 결과 줄 "김민 → 김민지 바꿈 · 되돌리기" · [방금 것 되돌리기]', asgOf(S, o2).to === 'u-b' && asgOf(S, o2).n === '김민지' && dlgs(log).length === d1 && /김민 → 김민지 바꿈/.test(f7) && /되돌리기/.test(f7) && /방금 것 되돌리기/.test(bb7.undo), `${JSON.stringify(asgOf(S, o2))} · "${f7.slice(0, 80)}"`); }
+    await page.evaluate(async ([D, id]) => { const g = window.__guardRole; window.__guardRole = 'HK'; const cur = await window.OPS.Store.get('roomSvc', D + '__' + id); await window.OPS.Svc.start(D, id, cur, { role: 'HK', name: '김민지', uid: 'u-b' }); window.__guardRole = g; }, [D, o2]);
+    await page.waitForTimeout(700);
+    await pickP(page, 'u:u-a'); await tap(page, o2, 600);
+    const w8 = await page.evaluate(() => { const d = document.getElementById('warnDlg'); return d && d.open ? d.innerText.replace(/\s+/g, ' ') : null; });
+    if (w8) { await page.locator('#warnDlg [data-warn="0"]').click(); await page.waitForTimeout(400); }
     S = await svcDocs(page);
-    rec('②-8 "예"면 김민지로 바뀜(묻는 창 1번)', asgOf(S, o2).to === 'u-b' && asgOf(S, o2).n === '김민지' && dlgs(log).length === d1 + 1, JSON.stringify(asgOf(S, o2)));
+    rec('②-8 이미 청소를 시작한 방(김민지 · 시작)을 김민으로 바꾸려 하면 경고 창("김민지님이 이미 청소를 시작") · [취소]면 김민지 그대로', !!w8 && /김민지님이 이미 청소를 시작했습니다/.test(w8) && /그래도 김민님으로 바꿀까요/.test(w8) && asgOf(S, o2).to === 'u-b' && dlgs(log).length === d1, `"${(w8 || '').slice(0, 120)}" → ${JSON.stringify(asgOf(S, o2))}`);
 
     // ---- ③ 묶음 머리 · 어제처럼
     await pickP(page, 'u:u-c');
@@ -123,11 +127,13 @@ const sayYes = page => page.evaluate(() => { const L = window.__no || []; if (wi
     await page.locator('#asgBoard [data-asggrp="t|객실청소|A"]').click(); await page.waitForTimeout(400 + freeA.length * 120);
     S = await svcDocs(page);
     rec(`③-4 객실구분 묶음(객실청소 A): 담당 없는 ${freeA.length}실만 박하나 · 이미 담당 있는 ${heldA.length}실은 덮지 않음 · 묻는 창 0`, freeA.length > 0 && heldA.length > 0 && freeA.every(id => asgOf(S, id) && asgOf(S, id).to === 'u-c') && heldA.every(id => asgOf(S, id).to !== 'u-c') && dlgs(log).length === d3, `빈 방 ${freeA.length} · 담당 있던 방 ${heldA.map(id => asgOf(S, id).n).join(',')}`);
-    // 빈 방이 없는 묶음: 덮을지 한 번 묻는다 — 아니오
+    // 빈 방이 없는 묶음(결정 425): 그중 이미 청소를 시작한 방(o4)이 있으면 경고 창 — [취소]면 아무것도 바뀌지 않음(시작한 방이 없으면 묻지 않고 바꿈 + 되돌리기)
     await pickP(page, 'u:u-t2');
-    await sayNo(page); await page.locator('#asgBoard [data-asggrp="t|객실청소|A"]').click(); await page.waitForTimeout(500); const no2 = await sayYes(page);
+    const d5 = dlgs(log).length; await page.locator('#asgBoard [data-asggrp="t|객실청소|A"]').click(); await page.waitForTimeout(500);
+    const w5 = await page.evaluate(() => { const d = document.getElementById('warnDlg'); return d && d.open ? d.innerText.replace(/\s+/g, ' ') : null; });
+    if (w5) { await page.locator('#warnDlg [data-warn="0"]').click(); await page.waitForTimeout(400); }
     const S2 = await svcDocs(page);
-    rec('③-5 담당 없는 방이 없는 묶음을 누르면 덮을지 한 번 묻고, "아니오"면 아무것도 바뀌지 않음', no2.length === 1 && /모두 이미 담당이 있습니다/.test(no2[0]) && typeA.every(id => JSON.stringify(asgOf(S2, id)) === JSON.stringify(asgOf(S, id))), `"${(no2[0] || '').replace(/\n/g, ' ')}"`);
+    rec('③-5 담당 없는 방이 없는 묶음 + 그중 시작한 방 → 경고 창 "그중 1실은 이미 청소를 시작" · [취소]면 아무것도 바뀌지 않음 · 브라우저 확인 창 0', !!w5 && /그중 1실은 이미 청소를 시작했습니다/.test(w5) && dlgs(log).length === d5 && typeA.every(id => JSON.stringify(asgOf(S2, id)) === JSON.stringify(asgOf(S, id))), `"${(w5 || '').slice(0, 120)}"`);
     // 어제처럼 채우기: 빈 칸만. o0은 미리 김민에게 줌 → o1만 어제 담당으로
     await page.locator('#asgBoard [data-asgundo]').click(); await page.waitForTimeout(400 + freeA.length * 120);   // ③-4를 되돌려 o0를 비운다
     S = await svcDocs(page);

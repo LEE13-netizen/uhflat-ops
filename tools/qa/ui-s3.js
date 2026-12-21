@@ -92,11 +92,13 @@ const answer = (page, text) => { page.removeAllListeners('dialog'); page.on('dia
     await page.waitForTimeout(400);
     await page.evaluate(() => document.querySelector('[data-tab="svc"]').click()); await page.waitForTimeout(400);
     const btn = page.locator(`[data-svc="done"][data-id="${rid}"]`).first();
-    answer(page, '');
+    // 2026-12-21 결정 424 K4: 사유는 브라우저 prompt 대신 경고 창(#warnDlg) 안 사유 칸 — 빈 사유는 막히고 [취소]면 저장 0
     await btn.click(); await page.waitForTimeout(400);
+    await page.locator('#warnDlg [data-warn="1"]').click(); await page.waitForTimeout(200);
+    await page.locator('#warnDlg [data-warn="0"]').click(); await page.waitForTimeout(400);
     const s0 = await svc(page, rid);
-    answer(page, '수리 완료 구두 확인');
-    await page.locator(`[data-svc="done"][data-id="${rid}"]`).first().click(); await page.waitForTimeout(600);
+    await page.locator(`[data-svc="done"][data-id="${rid}"]`).first().click(); await page.waitForTimeout(400);
+    await page.fill('#warnWhy', '수리 완료 구두 확인'); await page.locator('#warnDlg [data-warn="1"]').click(); await page.waitForTimeout(600);
     const s1 = await svc(page, rid);
     const ev = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:taskEvents') || '{}')).filter(e => /하자 있는 채 입실 가능/.test(e.note || '')).length);
     await page.evaluate(() => (document.querySelector('[data-tab="ctl"]') || (document.querySelector('[data-tab="board"]').click(), document.querySelector('[data-tab="ctl"]'))).click()); await page.waitForTimeout(400);

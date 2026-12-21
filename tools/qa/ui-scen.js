@@ -97,8 +97,11 @@ async function step(id, fn) { if (process.env.ONLY && !new RegExp(process.env.ON
     await cur.fill('#fTitle', '305 욕실 물 안 내려감'); taps++;
     const warn = await cur.evaluate(() => (document.getElementById('newForm') || {}).innerText || '');
     await tap(cur.locator('#newForm .btn.main', { hasText: '보내기' }).first());
+    // 2026-12-21 결정 424 C7: 브라우저 확인 창 대신 경고 창(#warnDlg) — 시험에서는 그래도 보냄
+    const wd = await cur.evaluate(() => { const d = document.getElementById('warnDlg'); return d && d.open ? d.innerText : ''; });
+    if (wd) { await cur.locator('#warnDlg [data-warn="1"]').click(); await cur.waitForTimeout(800); }
     const n = Object.values(await col('tasks')).filter(x => x.roomId === 'main-305' || x.room === '305').length;
-    const w2 = LOG.some(l => /같은 종류의 열린 업무/.test(l));
+    const w2 = /같은 종류의 열린 업무/.test(wd) || LOG.some(l => /같은 종류의 열린 업무/.test(l));
     rec('B2 같은 고장 두 번 등록(다른 직원)', w2 ? 'PASS' : 'FAIL', `보내기 전 "같은 종류의 열린 업무" 확인창 ${w2 ? '뜸(시험에서는 그래도 보냄)' : '없음'} · 305호 수리 ${n}건`);
   });
   await step('B3 시설이 새 요청을 보고 처리', async () => {

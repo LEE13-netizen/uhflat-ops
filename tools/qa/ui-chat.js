@@ -59,6 +59,9 @@ async function boot(b, auth, opt) {
       storage: { from(bk) { return {
         async upload(name, blob) { window.__up = window.__up || []; window.__up.push([bk, name, blob.type, blob.size]);
           window.__files = window.__files || {};
+          window.__inflight = (window.__inflight || 0) + 1; window.__peak = Math.max(window.__peak || 0, window.__inflight);   // 동시에 올리는 장 수(결정 423: 최대 3)
+          await new Promise(r => setTimeout(r, window.__upMs || 0)); window.__inflight--;
+          if (window.__upFailNames && window.__upFailNames.includes(name)) { window.__upFailNames = window.__upFailNames.filter(x => x !== name); return { data: null, error: { message: 'Network error' } }; }
           if (window.__upFail > 0) { window.__upFail--; return { data: null, error: { message: 'Network error' } }; }
           if (window.__files[name]) return { data: null, error: { message: 'The resource already exists', statusCode: '409' } };
           window.__files[name] = 1; return { data: { path: name }, error: null }; },
@@ -209,10 +212,45 @@ const push = (page, row) => page.evaluate(r => { const x = Object.assign({ lang:
       const set2 = (await calls(page, 'chat_photo_set')).pop(); const up2 = await page.evaluate(() => window.__up.map(u => u[1]));
       rec('⑪ 올리기 실패 → "사진 다시 올리기" → 2장 모두 붙음 · 단추 사라짐', retryBtn === 1 && /사진/.test(msg1) && set2 && set2.p_names.length === 2 && !(await page.locator('[data-chphre]').count())
         && (await page.locator('#chatFeed .chmsg.me', { hasText: '1203 욕실 사진' }).locator('.chph img').count()) === 2, JSON.stringify({ retryBtn, msg1, set2, up2 }));
-      await page.setInputFiles('#chatFile', [1, 2, 3, 4, 5, 6].map(i => mk('x' + i))); await page.waitForTimeout(900);
-      rec('⑪ 6장 고르면 5장만 · "5장까지" 안내', (await page.locator('#chatAtt .chatt-i').count()) === 5 && /5장까지/.test(await page.locator('#chatMsg').innerText()), String(await page.locator('#chatAtt .chatt-i').count()));
+      await page.setInputFiles('#chatFile', Array.from({ length: 21 }, (_, i) => mk('x' + i))); await page.waitForTimeout(2500);
+      rec('⑪ 21장 고르면 20장만 · "20장까지" 안내 · "20/20장"(결정 423)', (await page.locator('#chatAtt .chatt-i').count()) === 20 && /20장까지/.test(await page.locator('#chatMsg').innerText()) && /20\/20장/.test(await page.locator('#chatAtt').innerText()), String(await page.locator('#chatAtt .chatt-i').count()));
       await page.locator('#chatAtt [data-chatrm]').first().click(); await page.waitForTimeout(150);
-      rec('⑪ [빼기] → 4장', (await page.locator('#chatAtt .chatt-i').count()) === 4, '');
+      rec('⑪ [빼기] → 19장', (await page.locator('#chatAtt .chatt-i').count()) === 19, '');
+      await page.locator('#chatAtt [data-chatrm]').first().click(); await page.waitForTimeout(150);   // 18장
+      await page.setInputFiles('#chatFile', [mk('y1'), mk('y2')]); await page.waitForTimeout(400);   // 다시 20장
+      // ⑪-c 20장 보내기: 동시에 최대 3장 · "n/20" 진행 · 일부(2장) 실패 → 그 2장만 다시 · 글 안 4열 접기 "+n" · 크게 보기 ‹ ›
+      const sendId = await page.evaluate(() => Math.max(...window.__rows.map(r => r.id)) + 1);
+      await page.evaluate(id => { window.__up = []; window.__peak = 0; window.__upMs = 120; window.__upFailNames = ['SEOCHO/c/' + id + '-4.jpg', 'SEOCHO/c/' + id + '-17.jpg']; }, sendId);
+      await page.locator('#chatIn').fill('1203 사진 20장'); await page.locator('#chatSend').click();
+      let progSeen = '';
+      for (let k = 0; k < 30 && !progSeen; k++) { await page.waitForTimeout(60); progSeen = await page.evaluate(() => { const e = document.querySelector('[data-chphprog]'); return e ? e.textContent : ''; }); }
+      await page.waitForTimeout(1800);
+      const up20 = await page.evaluate(() => ({ n: window.__up.length, peak: window.__peak })); const set20 = (await calls(page, 'chat_photo_set')).pop();
+      const msg20 = page.locator('#chatFeed .chmsg.me', { hasText: '1203 사진 20장' });
+      const failTxt = await msg20.innerText().catch(() => '');
+      rec('⑪-c 20장: 동시에 최대 3장 · "사진 올리는 중 n/20" · 실패 2장 빼고 18장 붙음 · "2장을 올리지 못했습니다" + [못 올린 사진 다시 올리기]',
+        up20.n === 20 && up20.peak <= 3 && up20.peak >= 2 && /사진 올리는 중 \d+\/20/.test(progSeen) && set20 && set20.p_names.length === 18 && !set20.p_names.some(x => /-(4|17)\.jpg$/.test(x))
+        && /2장을 올리지 못했습니다/.test(failTxt) && (await msg20.locator('[data-chphre]').count()) === 1, JSON.stringify({ up20, progSeen, set: set20 && set20.p_names.length, failTxt: failTxt.slice(-80) }));
+      await page.evaluate(() => { window.__up = []; window.__upMs = 0; });
+      await msg20.locator('[data-chphre]').click(); await page.waitForTimeout(800);
+      const upR = await page.evaluate(() => window.__up.map(u => u[1])); const setR = (await calls(page, 'chat_photo_set')).pop();
+      rec('⑪-c [못 올린 사진 다시 올리기] → 그 2장(4 · 17번)만 다시 올림 · 20장 붙음(번호 순) · 단추 사라짐',
+        upR.length === 2 && upR.every(x => /-(4|17)\.jpg$/.test(x)) && setR && setR.p_names.length === 20 && !(await msg20.locator('[data-chphre]').count()), JSON.stringify({ upR, set: setR && setR.p_names.length }));
+      const gridN = await msg20.locator('.chphs.grid .chph[data-chph]').count(), moreT = await msg20.locator('[data-chphmore]').innerText().catch(() => '');
+      const cols = await msg20.locator('.chphs.grid').evaluate(e => getComputedStyle(e).gridTemplateColumns.split(' ').length).catch(() => 0);
+      const dl0 = await page.evaluate(() => window.__dl || 0);
+      rec('⑪-c 글 안: 4열 · 사진 7칸 + "+13" · 받기는 보이는 칸만', gridN === 7 && moreT.trim() === '+13' && cols === 4, JSON.stringify({ gridN, moreT, cols, dl0 }));
+      await msg20.locator('[data-chphmore]').click(); await page.waitForTimeout(600);
+      const all20 = await msg20.locator('.chph img').count();
+      rec('⑪-c "+13" 누름 → 20장 모두 보임', all20 === 20 && !(await msg20.locator('[data-chphmore]').count()), String(all20));
+      await msg20.locator('.chph[data-chph]').first().click(); await page.waitForTimeout(300);
+      const v1 = await page.locator('#chatView .num').innerText().catch(() => '');
+      await page.locator('#chatView [data-chvstep="1"]').click(); await page.waitForTimeout(300);
+      const v2 = await page.locator('#chatView .num').innerText().catch(() => ''); const v2img = await page.locator('#chatView img').count();
+      await page.locator('#chatView [data-chvstep="-1"]').click(); await page.locator('#chatView [data-chvstep="-1"]').click(); await page.waitForTimeout(300);
+      const v3 = await page.locator('#chatView .num').innerText().catch(() => '');
+      await page.locator('#chatView [data-chvclose]').click(); await page.waitForTimeout(150);
+      rec('⑪-c 크게 보기 1/20 → › 2/20(그림) → ‹‹ 20/20 · [닫기]', v1 === '1/20' && v2 === '2/20' && v2img === 1 && v3 === '20/20' && (await page.locator('#chatView').isHidden()), JSON.stringify({ v1, v2, v3 }));
       const errs = log.filter(l => /pageerror/.test(l));
       rec('⑪ 오류 없음', !errs.length, errs.join(' | ') || '0');
       await ctx.close(); }

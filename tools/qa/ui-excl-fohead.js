@@ -49,6 +49,7 @@ const kick = async p => { await p.evaluate(async () => { const g = window.__guar
   // ② 막히는 계정
   for (const [nm, who] of [['프론트 일반 직원', { uid: 'u-f2', name: '시험프론트', dept: 'FO' }], ['프론트 공용 PIN', { uid: 'u-f3', name: '프론트', dept: 'FO', head: true, kind: 'dept' }]]) {
     const { ctx, p } = await start('fo', who);
+    await p.route('**/__guard*', r => r.fulfill({ status: 204, body: '' }));   // 일부러 막히는 저장(아래 억지 저장)이 전체 점검의 "서버 규칙에 걸린 저장" 집계에 들어가지 않게(ui-tpl과 같은 방식)
     await setTab(p);
     const card = await p.locator('#exclCard').count();
     const rej = await p.evaluate(async id => { const St = window.OPS.Store; try { const cur = (await St.get('settings', 'main')) || {}; const next = Object.assign({}, cur, { excl: { [id]: { b: 'main', no: id.split('-')[1] } } }); delete next.id; await St.set('settings', 'main', next); return 'saved'; } catch (e) { return 'rejected ' + (e.code || '') + ' ' + e.message; } }, ID);

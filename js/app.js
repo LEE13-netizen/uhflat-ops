@@ -3031,7 +3031,7 @@
     st.svcDate = st.rdate; st.svc = {}; st.svcGot = "";
     st.svcUnsub = Store.watchWhere(COL.roomSvc, "date", st.rdate, list => {
       const o = {}; list.forEach(x => { if (x.roomId) o[x.roomId] = x; }); st.svc = o; st.svcGot = st.svcDate;   // svcGot = 이 날짜 청소 기록을 한 번이라도 받았다(배정 변경 표시의 기준을 그 전에 만들지 않게)
-      if (st.tab === "svc" || st.tab === "board" || st.tab === "dash" || st.tab === "ctl" || st.openRoomId) soon();   // [web] 운영 상황판도
+      if (st.tab === "svc" || st.tab === "board" || st.tab === "dash" || st.tab === "ctl" || st.openRoomId || fieldSimple()) soon();   // [web] 운영 상황판도 · 2026-12-21 R7 단순 화면(불러오는 중 → 내 방)
     }, e => flash("청소 기록 동기화 오류: " + (e && e.message || e)));
     // [web] 어제 기록도 함께(어제 입실 가능까지 못 간 퇴실 객실을 오늘 화면에 띄우려고). 오늘을 볼 때만
     if (st.svcPrevUnsub) { try { st.svcPrevUnsub(); } catch (e) {} st.svcPrevUnsub = null; }
@@ -8961,6 +8961,7 @@
     return { L: all, all: true, any: all.length > 0, wb, away };
   };
   const fsRows = () => fsScope().L;
+  const fsReady = () => !Store.backend || (st.svcGot === st.rdate && !!st.daysGot);   // 오늘 청소 기록(roomSvc)과 객실 자료(roomDays)를 한 번이라도 받았나
   // ---------- [web] 2026-12-07 배정 변경 표시(룸메이드) — 업무 단톡 분석: 청소표 "바뀐 방 주황색 표시" 요청 ----------
   //   마지막으로 확인한 뒤 내 방 목록에 들어온 방 = "새로 배정됨 HH:MM", 빠진 방 = "다른 담당으로 바뀜" 한 줄. 방을 누르거나 OK를 누르면 사라진다.
   //   기준 = 이 기기에 적어 둔 "확인한 내 방"(오늘 · 사람별). 오늘 처음 목록을 볼 때 있던 방은 표시 없이 기준이 된다(첫 배정). 서버 저장 · DB 변경 없음.
@@ -9082,7 +9083,9 @@
     const hintTop = !nowNx && lnHint ? `<p class="fslnh">${lnHint}</p>` : "";
     const allBar = SC.all && L.length ? `<div class="fsallbar"><span><b>${SC.mineN ? "전체 방" : "배정 대기"}</b> · ${SC.wb ? esc(bName(SC.wb)) + " " : ""}전체 방입니다${OPS.Auth ? ` · <span>보기만</span>` : ""}</span><button type="button" data-fsall="0">← <span>뒤로</span></button></div>` : "";
     const awayNote = SC.away ? `<p class="fsaway" role="status">⚠ <span>다른 동에 내 담당 방이 있습니다</span> <b>${SC.away}</b> · <span>부서장에게 확인해 주세요</span></p>` : "";
+    // [web] 2026-12-21 시험 운영 리허설 R7: 오늘 청소 기록 · 객실 자료를 받기 전에는 "불러오는 중" — 받은 뒤에만 배정 대기 여부를 판단(로그인 직후 몇 초 "배정 대기"로 보이던 것)
     const body = SC.pick ? `<div class="fswait"><i>🏢</i><b>근무 동을 골라 주세요</b><span>고른 동의 방만 보입니다</span></div>`
+      : !fsReady() ? `<div class="fswait fsload" role="status" aria-busy="true"><i>⏳</i><b>내 방 불러오는 중</b><span>잠시만 기다려 주세요</span></div>`
       : !L.length ? `${awayNote}<div class="fswait"><i>⏳</i><b>배정 대기</b><span>${maidMe() ? "부서장 · 하우스맨이 배정하면 여기에 뜹니다" : "부서장 배정 전입니다"}</span>${SC.any && !SC.all && !maidMe() ? `<button type="button" class="fswall" data-fsall="1">전체 방 보기</button>` : ""}</div>`
       : `${awayNote}${allBar}${P.todo.map(x => fsRow(x, twoB, SC.all && !!OPS.Auth)).join("")}${P.wait.map(x => fsRow(x, twoB, SC.all && !!OPS.Auth)).join("")}
         ${!left && P.done.length ? `<p class="fsall">✔ 모두 끝났습니다</p>` : ""}
@@ -10646,6 +10649,6 @@
     Store.watch(COL.roomNotes, list => { const o = {}; list.forEach(x => { o[x.id] = x; }); st.notes = o; if (st.tab === "board" || st.openRoomId) soon(); }, err);
     Store.watch(COL.staff, list => { st.staff = list; soon(); }, err);
     Store.watch(COL.property, list => { const m = list.find(x => x.id === "main"); st.master = m && m.rooms ? m : null; st.mix = list.find(x => x.id === "mix") || null; st.crules = list.find(x => x.id === "cleanRules") || null; computeNS(); soon(); }, err);   // [web] mix = 룸 믹스(건물 전체 운영 현황)
-    Store.watch(COL.roomDays, list => { const o = {}; list.forEach(x => { o[x.id] = x; }); st.days = o; st.daysGot = true; if (st.tab === "rooms" || st.tab === "board" || st.tab === "dash" || st.tab === "ctl") soon(); setTimeout(snapTick, 1500); /* [web] 객실 자료가 온 뒤 마감 기록 확인 */ }, err);
+    Store.watch(COL.roomDays, list => { const o = {}; list.forEach(x => { o[x.id] = x; }); st.days = o; st.daysGot = true; if (st.tab === "rooms" || st.tab === "board" || st.tab === "dash" || st.tab === "ctl" || fieldSimple()) soon(); setTimeout(snapTick, 1500); /* [web] 객실 자료가 온 뒤 마감 기록 확인 */ }, err);
   })();
 }

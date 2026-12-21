@@ -291,33 +291,51 @@
     if (!S.phFail.has(id)) S.msg = "✓ 사진을 올렸습니다.";
     paint();
   }
+  // 사진 보이기(2026-12-21 고침): 서명 주소(createSignedUrls) 대신 업무 사진(0049)과 같은 download → 기기 안 주소(blob).
+  //   까닭: 0077 읽기 정책은 보기 · 받기만 허용하고 서명 동작은 허용하지 않아, 서명은 장마다 "Either the object does not exist…"(signedURL null)로 거절됐다.
+  //   그 실패 표시값 "x"가 그대로 <img src="x">로 그려져 깨진 그림이 됐다(운영 12/21 키핑 5장). 이제 S.purl 값 = blob 주소 · "" (받는 중) · "x"(못 받음).
+  const PH_KEEP = 120;   // 기기 안 주소는 쓰지 않을 때까지 남는다 — 이만큼 넘으면 오래된 것부터 놓음
+  const phOk = u => !!u && u !== "x";
   function photosHtml(m) {
     const L = Array.isArray(m.photos) ? m.photos : []; if (!L.length) return "";
     const want = L.filter(p => !S.purl.has(p)); if (want.length) loadUrls(want);
     return `<div class="chphs">${L.map((p, i) => { const u = S.purl.get(p);
-      return u ? `<button type="button" class="chph" data-chph="${esc(p)}" aria-label="사진 ${i + 1} 크게 보기"><img src="${esc(u)}" alt="사진 ${i + 1}" loading="lazy"></button>`
-        : `<span class="chph ld">${u === "x" ? "사진 없음" : "사진…"}</span>`; }).join("")}</div>`;
+      return phOk(u) ? `<button type="button" class="chph" data-chph="${esc(p)}" aria-label="사진 ${i + 1} 크게 보기"><img src="${esc(u)}" alt="사진 ${i + 1}" data-chimg="${esc(p)}"></button>`
+        : u === "x" ? `<button type="button" class="chph ld bad" data-chphload="${esc(p)}" aria-label="사진 ${i + 1} 다시 불러오기">사진을 불러오지 못했습니다<b>다시</b></button>`
+        : `<span class="chph ld">사진…</span>`; }).join("")}</div>`;
   }
+  function phDrop(p) { const u = S.purl.get(p); if (phOk(u)) { try { URL.revokeObjectURL(u); } catch (e) {} } S.purl.delete(p); }
   async function loadUrls(paths) {
     paths.forEach(p => S.purl.set(p, ""));
     const st = OPS.SB && OPS.SB.storage ? OPS.SB.storage.from("work-photos") : null;
-    if (!st) { paths.forEach(p => S.purl.set(p, "x")); return; }
-    try {
-      if (st.createSignedUrls) {
-        const { data } = await st.createSignedUrls(paths, 3600);
-        (data || []).forEach((d, i) => S.purl.set(d && d.path || paths[i], d && d.signedUrl || "x"));
-      } else for (const p of paths) { const { data } = await st.createSignedUrl(p, 3600); S.purl.set(p, data && data.signedUrl || "x"); }
-    } catch (e) { paths.forEach(p => S.purl.set(p, "x")); }
-    paths.forEach(p => { if (!S.purl.get(p)) S.purl.set(p, "x"); });
-    setTimeout(() => paths.forEach(p => S.purl.delete(p)), 50 * 60e3);   // 서명 주소는 1시간 — 50분 뒤 다시 받음
-    paint();
+    await Promise.all(paths.map(async p => {
+      let u = "x";
+      try { if (st) { const { data, error } = await st.download(p); if (!error && data && data.size) u = URL.createObjectURL(data); } } catch (e) {}
+      if (S.purl.has(p)) S.purl.set(p, u); else if (phOk(u)) URL.revokeObjectURL(u);   // 받는 사이 지워졌으면 놓음
+    }));
+    if (S.purl.size > PH_KEEP) [...S.purl.keys()].slice(0, S.purl.size - PH_KEEP).forEach(phDrop);
+    paint(); phViewFill();
   }
+  function phReload(p) { phDrop(p); loadUrls([p]); paint(); }
   function viewPhoto(p) {
-    const u = S.purl.get(p); if (!u || u === "x") return;
     let v = $("chatView");
     if (!v) { v = document.createElement("div"); v.id = "chatView"; v.className = "chview"; v.setAttribute("role", "dialog"); v.setAttribute("aria-label", "사진 크게 보기"); document.body.appendChild(v); }
-    v.innerHTML = `<img src="${esc(u)}" alt="사진"><button type="button" class="btn" data-chvclose="1">닫기</button>`; v.hidden = false;
+    v.dataset.p = p; v.hidden = false; phViewFill();
   }
+  function phViewFill() {
+    const v = $("chatView"); if (!v || v.hidden || !v.dataset.p) return;
+    const p = v.dataset.p, u = S.purl.get(p);
+    if (u === undefined) { loadUrls([p]); }
+    v.innerHTML = (phOk(u) ? `<img src="${esc(u)}" alt="사진" data-chimg="${esc(p)}">`
+      : u === "x" ? `<p class="chvmsg">사진을 불러오지 못했습니다</p><button type="button" class="btn" data-chphload="${esc(p)}">다시</button>`
+      : `<p class="chvmsg">사진 불러오는 중…</p>`) + `<button type="button" class="btn" data-chvclose="1">닫기</button>`;
+  }
+  // 그림 파일이 깨졌을 때(받았지만 그림으로 못 읽음): 깨진 그림 대신 "못 불러옴 · [다시]"
+  document.addEventListener("error", e => {
+    const im = e.target; if (!im || im.tagName !== "IMG" || !im.dataset || !im.dataset.chimg) return;
+    const p = im.dataset.chimg, u = S.purl.get(p); if (phOk(u)) { try { URL.revokeObjectURL(u); } catch (x) {} } S.purl.set(p, "x");
+    paint(); phViewFill();
+  }, true);
 
   // ---- 거르기 --------------------------------------------------------------
   const parsedAny = () => { for (const m of S.msgs.values()) if (m.parse && m.parse.kind) return true; return false; };
@@ -1050,6 +1068,7 @@
   });
   document.addEventListener("click", e => {
     const t = e.target;
+    const pl = t.closest("[data-chphload]"); if (pl) { e.stopPropagation(); phReload(pl.dataset.chphload); return; }   // 사진 못 불러옴 → [다시]
     if (t.closest("#chatView")) { $("chatView").hidden = true; return; }   // 사진 크게 보기: 아무 곳이나 누르면 닫힘
     const op = t.closest("[data-chopen]"); if (op) { e.preventDefault(); open(); return; }
     if (!S.open) return;

@@ -34,8 +34,9 @@ const T = '2026-12-02T10:00:00+09:00', D = '2026-12-02';
   const hk = await mk('hk', 360, 780, true); hk.page.on('pageerror', e => errs.push(e.message));
   await hk.page.evaluate(() => sessionStorage.setItem('ops.workB:HK', 'main')); await hk.page.reload(); await hk.page.waitForTimeout(800);   // 근무 동 = 본관
   await hk.page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); const e = document.querySelector('[data-tab="svc"]'); if (e) e.click(); }); await hk.page.waitForTimeout(700);
-  const h0 = await hk.page.evaluate(() => ({ ct: document.querySelectorAll('#ctCard').length, stay: (document.querySelector('#sv-stay h2') || {}).textContent || '', ack: document.querySelectorAll('#sv-stay [data-svc="done"], #sv-stay [data-svc="ack"]').length }));
-  rec('① 키핑 부서장: 청소표 카드 + 키핑 일 목록 「재실 청소」(확인 · 완료 · 린넨 수량)는 그대로 — 프론트 요청 목록이 아님', h0.ct === 1 && /^재실 청소/.test(h0.stay.trim()) && !/요청/.test(h0.stay.split('완료')[0]), JSON.stringify(h0));
+  // 2026-12-21 대표 지시(「청소 · 재실」 한 화면 = 청소표 표 하나): 키핑 부서장도 아래 「퇴실 청소 · 재실 청소」 목록 없음 — 재실 줄의 [청소 완료] 등은 표 줄에서(ui-ct-one)
+  const h0 = await hk.page.evaluate(() => ({ ct: document.querySelectorAll('#ctCard').length, stay: document.querySelectorAll('#sv-stay, #sv-out').length, done: document.querySelectorAll('#ctCard [data-svc]').length }));
+  rec('① 키핑 부서장: 청소표 카드 하나(아래 퇴실 · 재실 목록 없음) · 표 줄에 단계 단추', h0.ct === 1 && h0.stay === 0 && h0.done > 0, JSON.stringify(h0));
   const fm = await mk('fm'); fm.page.on('pageerror', e => errs.push(e.message));
   // 2026-12-12 대표 지시(청소 · 재실 폼 통일 · #379): 시설도 같은 청소표 표를 보기만 — 예전 재실 목록 없음 · 표 안 기록 단추(단계 · 메모 · 요청) 0
   const s0 = await fm.page.evaluate(() => { const c = document.getElementById('ctCard'); return { ct: c ? 1 : 0, rows: c ? c.querySelectorAll('tbody tr').length : 0, stay: document.querySelectorAll('#sv-stay .srow').length,

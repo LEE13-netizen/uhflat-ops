@@ -50,7 +50,7 @@ const flashT = page => page.evaluate(() => { const a = document.getElementById('
     rec('알림을 누르면 「오늘 배정」 화면이 열림(2026-12-07 배정하는 길을 하나로)', nb === 1, `배정 화면 ${nb}`);
     await page.locator('#asgBoard [data-asgclose]').first().click(); await page.waitForTimeout(400);
     await page.locator('#view [data-asgedit]').first().click(); await page.waitForTimeout(400);
-    const t1 = await tool(page), rows1 = await page.locator('#view .srow').count(), sel1 = await page.locator('#view select.asgsel').count();
+    const t1 = await tool(page), rows1 = await page.locator('#view .srow, #ctCard tr[data-ctrow]').count(), sel1 = await page.locator('#view select.asgsel').count();
     rec('[담당 바꾸기]를 누르면 청소·재실 줄에 고르기 칸 · 배정판이 열림(사람 고르기 전에는 층 단추 꺼짐)', !!t1 && rows1 > 0 && sel1 > 0 && t1.floors.length > 0 && t1.floors.every(f => f.off) && /한꺼번에 배정 · 본관/.test(t1.txt), t1 ? `${t1.txt.slice(0, 70)} · 줄 ${rows1} · 층 ${t1.floors.map(f => f.f).join(',')}` : '배정판 없음');
     rec('배정판의 사람 = 키핑 계정만(프론트 계정 없음)', !!t1 && t1.people.join(',') === ['김민', '김민지', '박하나', '오본관', '육신관'].sort((a, c) => a.localeCompare(c, 'ko')).join(','), t1 ? t1.people.join(',') : '');
     rec('"어제와 같게 2실"(어제 그 방의 담당이 있는 방만)', !!t1 && t1.prev && /어제와 같게\s*2\s*실/.test(t1.prevT), t1 ? t1.prevT : '');
@@ -91,7 +91,7 @@ const flashT = page => page.evaluate(() => { const a = document.getElementById('
     rec('배정이 끝나면 미마감 줄의 "배정 안 된 방" 사라짐', !/배정 안 된 방/.test(b5), b5.slice(0, 80));
     // 다른 동(신관) 근무를 고르면: 보기만(직함의 동이 아님)
     await setWB(page, 'annex'); await go(page, 'svc'); await page.waitForTimeout(300);
-    const t6 = await tool(page), sel6 = await page.locator('#view select.asgsel').count(), chip6 = await page.locator('#view .srow').count();
+    const t6 = await tool(page), sel6 = await page.locator('#view select.asgsel').count(), chip6 = await page.locator('#view .srow, #ctCard tr[data-ctrow]').count();
     rec('본관 팀장이 신관 근무를 고르면: 배정판 대신 "다른 팀장의 동" · 줄에 고르기 칸 없음', !!t6 && /다른 팀장의 동/.test(t6.txt) && t6.floors.length === 0 && sel6 === 0 && chip6 > 0, t6 ? `${t6.txt.slice(0, 50)} · 고르기 칸 ${sel6} · 줄 ${chip6}` : '');
     // 내 방: 계정으로 가림 (김민지 = u-b 가 받은 층. 이름이 겹치는 김민 = u-a 에게는 안 보여야 함)
     await setWB(page, 'main'); await go(page, 'svc'); await page.waitForTimeout(300);

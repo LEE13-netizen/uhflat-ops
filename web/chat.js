@@ -724,7 +724,11 @@
     const on = !!S.embed && !!(CT() || ntcList());
     tb.hidden = !on; if (!on) { S.ctab = "chat"; tp.hidden = true; P.classList.remove("tab-x"); return; }
     tb.innerHTML = tabsHtml();
+    // 2026-12-21: 탭을 다시 그려도 쓰던 찾기 칸(금일 입실 #arrQ 등)의 글자 · 커서를 그대로 — 다시 그린 뒤 금일 입실 거르기(OPS.arrFilter)
+    const ae = document.activeElement, keep = ae && tp.contains(ae) && ae.id ? { id: ae.id, a: ae.selectionStart, b: ae.selectionEnd } : null;
     const x = S.ctab !== "chat"; P.classList.toggle("tab-x", x); tp.hidden = !x; if (x) tp.innerHTML = tabBody();
+    if (x && S.ctab === "arr" && typeof OPS.arrFilter === "function") OPS.arrFilter();
+    if (keep) { const el = $(keep.id); if (el) { try { el.focus({ preventScroll: true }); if (keep.a != null) el.setSelectionRange(keep.a, keep.b); } catch (e) {} } }
   }
   document.addEventListener("ops:cctabs", () => { if (S.embed) paintTabs(); });
   addEventListener("ops:notices", () => { if (S.embed) paintTabs(); });

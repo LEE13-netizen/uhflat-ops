@@ -67,6 +67,17 @@ ok 'diff -rq --exclude=next "$T/s1" "$T/s2" >/dev/null' "같은 꼬리표로 다
 ok '[ -z "$(git -C "$G" worktree list | sed 1d)" ]' "묶기 뒤 임시 작업 폴더 정리"
 python3 "$R" summary --live "$T/live.json" --next "$T/next.json" > "$T/sum.md"; ok 'grep -q "운영 판" "$T/sum.md" && grep -q "#5 다섯째" "$T/sum.md"' "배포 요약"
 
+# 정기 배포 시작 전(2026-12-22 대표 지시 "다음주 월요일 부터"): DEPLOY_SCHEDULE_FROM 전에는 합치면 바로 · 정기는 건너뜀 · 지나면 저절로 정기만
+SF=2026-12-28T00:00:00+09:00
+pe(){ DEPLOY_SCHEDULE_FROM=$SF DEPLOY_NOW="$1" python3 "$R" plan --repo "$G" --wait-min 0 --mode "$2" --event "$3" 2>/dev/null; }
+P=$(pe 2026-12-23T10:00:00+09:00 push push); ok '[ "$(echo "$P" | jq_ "j[\"kind\"]")" = direct ] && [ "$(echo "$P" | jq_ "j[\"target\"]")" = "$S5" ] && [ "$(echo "$P" | jq_ "\",\".join(str(x[\"n\"]) for x in j[\"msg\"][\"prs\"])")" = 5,4 ]' "시작 전 · 합침(push) → main 최신을 바로 운영 판(direct) · 바뀐 것 #5 · #4"
+P=$(pe 2026-12-23T10:00:00+09:00 push workflow_dispatch); ok '[ -z "$(echo "$P" | jq_ "j[\"new_tag\"]")" ]' "시작 전 · 「미리 보기만 새로」(수동)는 운영 판 그대로"
+P=$(pe 2026-12-23T14:00:00+09:00 schedule schedule); ok '[ "$(echo "$P" | jq_ "j[\"action\"]")" = skip ] && echo "$P" | grep -q "정기 배포는 2026-12-28"' "시작 전 · 정기 실행은 건너뜀"
+P=$(pe 2026-12-28T00:00:00+09:00 push push); ok '[ -z "$(echo "$P" | jq_ "j[\"new_tag\"]")" ]' "시작 시각이 지나면 · 합쳐도 운영 판 그대로(정기만 — 저절로 바뀜)"
+P=$(pe 2026-12-28T14:00:00+09:00 schedule schedule); ok '[ "$(echo "$P" | jq_ "j[\"kind\"]")" = scheduled ] && [ "$(echo "$P" | jq_ "j[\"target\"]")" = "$S5" ]' "시작 시각이 지나면 · 정기 배포가 돈다"
+P=$(DEPLOY_NOW=2026-12-23T11:00:00+09:00 python3 "$R" plan --repo "$G" --mode rollback 2>/dev/null); tagit "$P" "해당 없음"
+P=$(pe 2026-12-23T11:10:00+09:00 push push); ok '[ -z "$(echo "$P" | jq_ "j[\"new_tag\"]")" ]' "시작 전이라도 되돌림 상태면 합쳐도 바로 내보내지 않음"
+
 # 미리 보기 = 시험 DB 고정(web/config.js)
 cfg(){ node -e '
 const vm=require("vm"),fs=require("fs");const [path,search,host]=process.argv.slice(1);
@@ -90,6 +101,7 @@ rel=jobs[:jobs.index("\\n  deploy:")]
 assert re.search(r"group: release\\s*$", rel, re.M) and "group: pages" not in rel
 assert "push --force" not in s and "push -f" not in s and "tag -d" not in s and ":refs/tags" not in s
 PY' "deploy.yml: release · deploy 두 작업 · pages 묶음 · 꼬리표 지우기 · 강제 올리기 없음"
+ok 'grep -q "DEPLOY_SCHEDULE_FROM: '"'"'2026-12-28T00:00:00+09:00'"'"'" "$DY" && grep -q -- "--mode push --event" "$DY"' "deploy.yml: 정기 배포 시작 시각 한 곳(env) · 합침 실행이 event를 넘김"
 # 흐름 시험 계정 신청(11장): 서버는 절대 부르지 않는다(FLOW_ACCOUNTS_DRY=1 + 모두 규칙 위반 PIN)
 #   PIN 규칙에 안 맞으면 실패 · PIN 값은 출력하지 않음 · 비밀 없으면 이름만
 O="$(FLOW_ACCOUNTS_DRY=1 STG_FLOW_FO_PIN=111111 STG_FLOW_MAID_PIN=123456 STG_FLOW_HKHEAD_PIN=98765 node "$ROOT/tools/qa/flow-staging/accounts.js" apply 2>&1)"; RC=$?

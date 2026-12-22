@@ -34,6 +34,10 @@ on:
         description: '사유 한 줄(긴급 = 대표 지시 요지)'
         required: false
         default: ''
+# 정기 배포 시작 시각(설정 한 곳, 2026-12-22 대표 지시 "다음주 월요일 부터 진행"): 이 시각 전에는 main에 합치면 바로 운영 배포(예전 방식),
+#   지나면 저절로 정기 배포만(사람이 다시 손대지 않음). 정기 시각 자체는 위 schedule 두 줄.
+env:
+  DEPLOY_SCHEDULE_FROM: '2026-12-28T00:00:00+09:00'
 permissions:
   contents: write
   pages: write
@@ -116,10 +120,12 @@ jobs:
         id: live
         run: |
           git fetch -q --tags --force origin
-          python3 tools/deploy/release.py plan --mode push > "$RUNNER_TEMP/plan.json"
+          python3 tools/deploy/release.py plan --mode push --event "${{ github.event_name }}" > "$RUNNER_TEMP/plan.json"
           python3 tools/deploy/release.py outputs --plan "$RUNNER_TEMP/plan.json" >> "$GITHUB_OUTPUT"
           if [ -n "$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["new_tag"] or "")' "$RUNNER_TEMP/plan.json")" ]; then
-            bash tools/deploy/tag-push.sh "$RUNNER_TEMP/plan.json" "해당 없음(처음 꼬리표 — 결정 422 전 방식으로 이미 나간 판)"
+            K="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["kind"])' "$RUNNER_TEMP/plan.json")"
+            [ "$K" = direct ] && F="해당 없음(정기 배포 시작 전 — 합치면 바로, PR run-all 통과 뒤 합침)" || F="해당 없음(처음 꼬리표 — 결정 422 전 방식으로 이미 나간 판)"
+            bash tools/deploy/tag-push.sh "$RUNNER_TEMP/plan.json" "$F"
             git fetch -q --tags --force origin
           fi
       - name: 사이트 묶기(/ = 운영 판 · /next/ = main 최신)

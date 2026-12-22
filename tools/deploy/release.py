@@ -21,7 +21,7 @@ from datetime import datetime, timedelta, timezone
 
 KST = timezone(timedelta(hours=9))
 TAG_RE = re.compile(r"^rel/\d{8}-\d{4}(-\d+)?$")
-KINDS = {"init": "처음 꼬리표", "scheduled": "정기", "urgent": "긴급", "rollback": "되돌림", "resume": "정기 다시 켬"}
+KINDS = {"init": "처음 꼬리표", "direct": "합치면 바로(정기 시작 전)", "scheduled": "정기", "urgent": "긴급", "rollback": "되돌림", "resume": "정기 다시 켬"}
 
 
 def git(repo, *a, check=True):
@@ -155,8 +155,22 @@ def cmd_plan(a):
         make("init", head, None, prs=[])
         log("rel/ 꼬리표가 없음 — main 최신에 처음 꼬리표")
         return plan
+    # 2026-12-22 대표 지시 "다음주 월요일 부터 진행": 정기 배포 시작 시각(DEPLOY_SCHEDULE_FROM, deploy.yml env 한 곳) 전에는
+    #   main에 합칠 때(push) 바로 운영 배포(예전 방식) · 정기 실행은 건너뜀. 그 시각이 지나면 저절로 정기 배포만.
+    start = os.environ.get("DEPLOY_SCHEDULE_FROM", "")
+    before = bool(start) and now < datetime.fromisoformat(start)
+    plan["scheduleFrom"] = start
     if a.mode == "push":
+        if before and a.event == "push" and head != live_sha:
+            if live_msg.get("kind") == "rollback":
+                log("되돌림 상태 — 합쳐도 바로 내보내지 않음(긴급 배포 · 정기 다시 켜기로 풂)")
+                return plan
+            make("direct", head, live_sha)
+            log(f"정기 배포 시작({start}) 전 — 합친 판을 바로 운영 판으로")
         return plan                                   # 운영 판 그대로 다시 묶고 /next/만 새로
+    if a.mode == "schedule" and before:
+        skip(f"정기 배포는 {start}부터 — 그 전에는 합치면 바로 배포")
+        return plan
     if a.mode == "schedule":
         if live_msg.get("kind") == "rollback":
             skip("되돌림 상태 — 고침이 합쳐진 뒤 Ops가 [정기 다시 켜기] 또는 [긴급 배포]로 풀 때까지 정기 배포 멈춤")
@@ -259,6 +273,7 @@ def main():
     pl.add_argument("--reason", default="")
     pl.add_argument("--repo", default=".")
     pl.add_argument("--head", default="")
+    pl.add_argument("--event", default="")
     pl.add_argument("--wait-min", type=float, default=30)
     fz = s.add_parser("finalize")
     fz.add_argument("--plan", required=True)

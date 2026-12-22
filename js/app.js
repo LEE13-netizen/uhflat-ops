@@ -2477,6 +2477,7 @@
     const all = blds.flatMap(bd => OPS.Layout.floors(M, bd.id).map(f => ({ b: bd.id, f, n: jobs(bd.id, f) })));
     // [web] 2026-12-21 시험 운영 리허설 R2: 처음 여는 동 = 계정 담당 동 → 근무 동(workB) → 이 기기에서 지난번 고른 동 → (없으면) 할 일 많은 층의 동. 전에는 늘 할 일 많은 쪽(대개 신관)으로 열렸다
     // [web] 2026-12-22 2차 리허설 R2: 고른 동이 없을 때 한 번 정한 동(st.ccB0)은 이 화면을 쓰는 동안 그대로 — 전에는 그릴 때마다 할 일 많은 동을 다시 골라, 채팅 · 업무로 건수가 바뀌면 보던 동이 저절로 바뀌었다(신관 → 본관)
+    // [web] 2026-12-22 Ops 판단(대표 결정 아님): 프론트(담당 동 없음)는 늘 본관으로 고정하지 않는다(신관 프론트도 있음) — 이 기기에서 마지막으로 고른 동(mem ccB) → 기억이 없을 때 한 번만 할 일 많은 동
     const pb = [workB(), mem.get("ccB", ""), st.ccB0].find(b => b && all.some(x => x.b === b)) || "";
     let cur = all.find(x => st.ccFloor && x.b + "|" + x.f === st.ccFloor) || all.filter(x => !pb || x.b === pb).sort((x, y) => y.n - x.n || +y.f - +x.f)[0];
     if (!cur) return `<section class="card">${head}</section>`;

@@ -39,15 +39,19 @@ const flashT = page => page.evaluate(() => { const a = document.getElementById('
     await page.evaluate(async ([Y, a, c]) => { for (const id of [a, c]) await window.OPS.Store.set('roomSvc', Y + '__' + id, { date: Y, roomId: id, asg: { name: '박하나', to: 'u-c', at: 1, by: '오본관', uid: 'u-t1', role: 'HK' } }); }, [Y, mainOut[0], mainOut[1]]);
     await go(page, 'svc'); await svcB(page, 'main');
     const b0 = await bar(page);
-    rec('처음(퇴실 확인 전 · 재실 요청 없음): 미마감 줄에 "배정 안 된 방" 없음', !/배정 안 된 방/.test(b0), b0.slice(0, 80) || '(미마감 줄 없음)');
+    rec('처음(퇴실 확인 전 · 재실 요청 없음): 미마감 줄에 "담당 없음 · 지금 할 방" 없음(2차 리허설 B6 — 옛 이름 "배정 안 된 방"도 없음)', !/담당 없음 · 지금 할 방|배정 안 된 방/.test(b0), b0.slice(0, 80) || '(미마감 줄 없음)');
     // 퇴실 확인 1실 → 지금 손댈 수 있는데 담당 없음
     await page.locator(`[data-svc="hkcostart"][data-id="${mainOut[2]}"]`).first().click(); await page.waitForTimeout(700);
-    const b1 = await bar(page), m1 = (b1.match(/배정 안 된 방 (\d+)/) || [])[1];
-    rec('퇴실 확인된 방에 담당이 없으면 미마감 줄에 "배정 안 된 방 1"', m1 === '1', b1.slice(0, 90));
+    const b1 = await bar(page), m1 = (b1.match(/담당 없음 · 지금 할 방 (\d+)/) || [])[1];
+    rec('퇴실 확인된 방에 담당이 없으면 미마감 줄에 "담당 없음 · 지금 할 방 1"(B6 — 이름 하나)', m1 === '1', b1.slice(0, 90));
     await page.locator('[data-asgnone]').first().click(); await page.waitForTimeout(600);
     // 2026-12-07 배정 간결화: 알림은 새 「오늘 배정」 화면으로 열린다(ui-asgboard가 그 화면을 본다). 예전 배정판은 [배정 끝] 뒤 [담당 바꾸기]로 연다 — 기능은 그대로
     const nb = await page.locator('#asgBoard').count();
     rec('알림을 누르면 「오늘 배정」 화면이 열림(2026-12-07 배정하는 길을 하나로)', nb === 1, `배정 화면 ${nb}`);
+    // 2026-12-22 2차 리허설 B6(Ops 판단 가): 배정판 = 「담당 없음 n실 · 지금 할 방 m」 — m = 미마감 칩 숫자, n = 퇴실 확인 전 방까지 센 전체(같은 이름 하나, 숫자 둘 나란히)
+    { const bh = await page.evaluate(() => { const e = document.querySelector('#asgBoard .asgb-none'), f = document.querySelector('#asgBoard .asgb-foot [data-asgnext]'); return { h: e ? e.innerText.replace(/\s+/g, ' ') : '', f: f ? f.innerText.replace(/\s+/g, ' ') : '' }; });
+      const hn = +(bh.h.match(/담당 없음 (\d+)실/) || [])[1], hm = (bh.h.match(/지금 할 방 (\d+)/) || [])[1];
+      rec('B6 배정판 머리: "담당 없음 n실 · 지금 할 방 1"(칩과 같은 숫자 · n ≥ 1) + 뜻 한 줄 · 아래 단추도 같은 두 숫자 · 옛 이름 "배정 안 된 방" 없음', hm === m1 && hn >= +m1 && /지금 할 방 = 재실 할 방 \+ 프론트가 퇴실 확인한/.test(bh.h) && new RegExp(`담당 없음 ${hn}실 · 지금 할 방 ${m1}`).test(bh.f) && !/배정 안 된 방/.test(await page.evaluate(() => document.body.innerText)), JSON.stringify(bh)); }
     await page.locator('#asgBoard [data-asgclose]').first().click(); await page.waitForTimeout(400);
     await page.locator('#view [data-asgedit]').first().click(); await page.waitForTimeout(400);
     const t1 = await tool(page), rows1 = await page.locator('#view .srow, #ctCard tr[data-ctrow]').count(), sel1 = await page.locator('#view select.asgsel').count();
@@ -88,7 +92,7 @@ const flashT = page => page.evaluate(() => { const a = document.getElementById('
     const leftMain = mainOut.filter(id => !((S1[D + '__' + id] || {}).asg || {}).name).length, annexTouched = annexOut.filter(id => (S1[D + '__' + id] || {}).asg).length, t5 = await tool(page);
     rec('"담당 없는 방 전부" → 본관의 남은 방이 모두 배정됨 · 신관 방은 건드리지 않음 · 단추 사라짐', !!noneBtn && leftMain === 0 && annexTouched === 0 && !!t5 && !t5.floors.some(f => f.f === '__none'), `단추 "${noneBtn && noneBtn.t}" · 본관 남음 ${leftMain} · 신관 바뀜 ${annexTouched}`);
     const b5 = await bar(page);
-    rec('배정이 끝나면 미마감 줄의 "배정 안 된 방" 사라짐', !/배정 안 된 방/.test(b5), b5.slice(0, 80));
+    rec('배정이 끝나면 미마감 줄의 "담당 없음 · 지금 할 방" 사라짐', !/담당 없음 · 지금 할 방/.test(b5), b5.slice(0, 80));
     // 다른 동(신관) 근무를 고르면: 보기만(직함의 동이 아님)
     await setWB(page, 'annex'); await go(page, 'svc'); await page.waitForTimeout(300);
     const t6 = await tool(page), sel6 = await page.locator('#view select.asgsel').count(), chip6 = await page.locator('#view .srow, #ctCard tr[data-ctrow]').count();

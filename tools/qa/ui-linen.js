@@ -116,7 +116,7 @@ const rowOf = (page, id) => page.evaluate(id => { const b = document.querySelect
   await tap(page, '[data-lgi="large"]'); await tap(page, '[data-lgw="torn"]'); await tap(page, '[data-lgsave]'); await page.waitForTimeout(500);
   const lg = await page.evaluate(() => JSON.parse(localStorage.getItem('opsFrame:v1:linenLog') || '[]').filter(r => r.kind === 'discard'));
   dg = await dlgT(page);
-  rec('③-4b 세기 창 안 [폐기 적기] → 창 제목에 이 방 · 저장 = 객실 · 동 채운 폐기 · 기록 창으로 돌아오고 고른 것 그대로', /폐기 적기/.test(dRoom) && dRoom.includes(no(S1)) && lg.length === 1 && lg[0].room === no(S1) && lg[0].b === 'main' && lg[0].item === 'large' && /린넨 기록/.test(dg.t) && dg.pick === 'std', `${JSON.stringify(lg[0] || {}).slice(0, 140)} · 기록 창 ${/린넨 기록/.test(dg.t)} · 고른 것 ${dg.pick}`);
+  rec('③-4b 세기 창 안 [폐기 적기] → 창 제목에 이 방 · 저장 = 객실 · 동 채운 폐기 · 기록 창으로 돌아오고 고른 것 그대로', /폐기 · 오염 · 분실 적기/.test(dRoom) && dRoom.includes(no(S1)) && lg.length === 1 && lg[0].room === no(S1) && lg[0].b === 'main' && lg[0].item === 'large' && /린넨 기록/.test(dg.t) && dg.pick === 'std', `${JSON.stringify(lg[0] || {}).slice(0, 140)} · 기록 창 ${/린넨 기록/.test(dg.t)} · 고른 것 ${dg.pick}`);
   await T1(page, '[data-lncok]'); await page.waitForTimeout(700);
   d = await svcDoc(page, S1);
   rec(`③-6 저장: 투입 std(2 · 2 · 0) · 회수(2 · 2 · 0) · lnc std(자동값 표시) · 사람이 정한 칸 0 — 한 방 누름 ${taps}번(완료 1 + 이상 없음 1 + 이대로 1, 바꾸기 전 5번)`, d && d.done && d.done.ln === 'std' && d.done.large === 2 && d.done.small === 2 && d.done.bed === undefined && d.done.mq === 0 && d.done.dc === 0 && d.done.rc && d.done.rc.large === 2 && d.done.rc.small === 2 && d.done.rc.pc === 0 && d.done.rc.m === 'std' && d.done.lnc && d.done.lnc.m === 'std' && d.done.lnc.dev.length === 0 && d.done.lnc.cnt.length === 0 && d.done.by && taps === 3, JSON.stringify(d && d.done));

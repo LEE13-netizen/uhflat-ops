@@ -156,6 +156,19 @@ body{background:var(--bg-grid,none),var(--bg)}
   .av-list .probs.pl>li.pl-sub .av-li-act{padding:0 14px 8px;flex-wrap:wrap}
 }
 .pl-cmp{padding:0 14px;margin:4px 0 10px}
+/* 2026-12-22 특이사항 되읽기(settle/issues.js): 줄 아래 「적음」 · 이 날 적은 특이사항 */
+.av-list .probs.pl>li.pl-sub .is-line{margin:0 14px 6px 28px}
+.is-line{padding:6px 10px;border:1px solid var(--line);border-left:3px solid var(--ok,#257C55);border-radius:8px;background:var(--card);font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.is-line+.is-line{margin-top:4px}
+.is-tag{display:inline-block;margin-right:6px;padding:0 6px;border-radius:6px;font-size:12px;font-weight:600;color:var(--ok,#257C55);border:1px solid currentColor}
+.is-box{margin:10px 0;display:grid;gap:4px}
+.is-box h3{margin:0 0 4px;font-size:15px}
+@media (max-width:600px){.av-list .probs.pl>li.pl-sub .is-line{margin-left:14px}}
+.is-n{font-size:12px;font-weight:600;color:var(--ok,#257C55);white-space:nowrap}
+/* 2026-12-22 대표 지시 C: 차이 풀이 한 줄(settle/explain.js) — 플랫폼 줄 바로 아래 첫 줄 */
+.av-list .probs.pl>li.pl-xp{display:grid;gap:2px;padding:6px 14px 6px 28px!important;background:var(--card);font-size:14px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;border-top:1px dashed var(--line)}
+.pl-xp .xp-rest{color:var(--hot)}
+@media (max-width:600px){.av-list .probs.pl>li.pl-xp{padding-left:14px!important}}
 /* 2026-12-22 대표 지시 B: 플랫폼 색 칸(예약표와 같은 색 — settle/ledger.js PLAT_COLORS 한 곳). 글자는 색 위에 쓰지 않음(대비는 기본 글자색) */
 .pl-r .pc .pl-sw{display:inline-block;flex:none;width:14px;height:14px;margin-right:6px;border-radius:3px;border:1px solid color-mix(in srgb,var(--ink) 35%,transparent);vertical-align:-2px}
 .pl-r .pc .pl-sw0{background:transparent;border-style:dashed}

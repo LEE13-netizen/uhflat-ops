@@ -18,7 +18,7 @@ function world(opt) {
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = String(v); } }) },
     CacheService: { getScriptCache: () => ({ get: k => (k in cache ? cache[k] : null), put: (k, v) => { cache[k] = v; } }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
-    Utilities: { getUuid: () => require('crypto').randomUUID(), formatDate: (d, tz, f) => (f === 'HHmm' ? '0130' : '2026-12-09'), DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
+    Utilities: { sleep: ms => { W.slept = (W.slept || 0) + ms; }, getUuid: () => require('crypto').randomUUID(), formatDate: (d, tz, f) => (f === 'HHmm' ? '0130' : '2026-12-09'), DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
       computeDigest: (a, v, c) => [...require('crypto').createHash(a).update(String(v), c).digest()].map(x => x > 127 ? x - 256 : x) },
     ScriptApp: {
       getOAuthToken: () => 'gtok',
@@ -126,6 +126,7 @@ function world(opt) {
           const rng = r => { const m = /!([A-Z]+\d+):([A-Z]+\d+)$/.exec(r); const [c1, r1] = ab(m[1]), [c2, r2] = ab(m[2]); return { c1, r1, c2, r2 }; };
           const shift = c => c - (opt.rvMove || 0);
           if (/values:batchGet/.test(url)) { const rs = decodeURIComponent(url).match(/ranges=[^&]+/g).map(x => x.slice(7)); return res(200, { valueRanges: rs.map(r => { const g = rng(r), values = []; for (let y = g.r1; y <= g.r2; y++) { const row = []; for (let x = g.c1; x <= g.c2; x++) { const v = cell(y, shift(x)); row.push(v === undefined ? '' : v); } values.push(row); } return { values }; }) }); }
+          if (opt.rvFail && opt.rvFail.length && /spreadsheets\/RS\?ranges=/.test(url)) return res(opt.rvFail.shift(), { error: { status: 'UNAVAILABLE' } });   // 2026-12-22 읽기 실패 흉내(앞에서부터 하나씩)
           if (/spreadsheets\/RS\?ranges=/.test(url)) {
             const rs = decodeURIComponent(url).match(/ranges=[^&]+/g).map(x => x.slice(7));
             return res(200, { sheets: [{ properties: { title: '2026(본관)' }, merges: [{ startRowIndex: 4, endRowIndex: 5, startColumnIndex: 48, endColumnIndex: 51 }], data: rs.map(r => { const g = rng(r), rowData = [];
@@ -257,6 +258,18 @@ ok(!w.google.some(g => /sheets\.googleapis/.test(g.url)) && !w.ops.some(o => o.b
 w.props.RESV_READ_AT = String(w.now - 11 * 60e3); w.ops.length = 0; w.google.length = 0; w.syncResv();
 ok(nHead === 1 && w.google.filter(g => /values:batchGet/.test(g.url)).length === 0 && w.google.filter(g => /spreadsheets\/RS\?ranges=/.test(g.url)).length === 1, '예약표: 머리 위치는 기억 — 두 번째 실행은 머리 줄을 다시 읽지 않음(시트 읽기 1번)');
 w.status(); ok(w.log.some(l => /예약표\(staging\): 최근 \d+번 평균/.test(l)), 'status: 예약표 실행 시간 따로 보여 줌');
+// 2026-12-22(Ops 11기 — 12/22 21:44 뒤 30분 멈춤): 읽기 실패 = 읽은 시각 되돌림(연속 2번까지) · 5xx · 429는 1번 더 · 실패 보낼 때 상태 번호
+{ let v = world({ rv: true, rvFail: [503] }); v.setup(); v.syncResv();
+  ok(v.ops.some(o => o.b.step === 'data') && v.slept === 2000 && v.props.RESV_FAILN === '0' && /다시 읽기/.test(v.props.RESV_LAST), '예약표 읽기 503 한 번 → 2초 쉬고 1번 더 읽어 보냄(data)');
+  v = world({ rv: true, rvFail: [429, 429] }); v.setup(); v.syncResv();
+  const f1 = v.ops.find(o => o.b.step === 'fail');
+  ok(v.slept === 5000 && f1 && f1.b.code === 'gapi' && f1.b.http === 429 && v.props.RESV_READ_AT === '0' && v.props.RESV_FAILN === '1', '429 두 번 → 5초 쉬고 다시 · 실패 보냄(gapi · http 429) · 읽은 시각 되돌림(다음 5분에 다시 읽음)');
+  v.now += 5 * 60e3; v.ops.length = 0; v.opt = null; v.syncResv();
+  ok(v.ops.some(o => o.b.step === 'data') && v.props.RESV_FAILN === '0', '되돌린 뒤 다음 실행(5분 뒤)에서 바로 다시 읽어 성공 · 연속 실패 수 0');
+  v = world({ rv: true, rvFail: [500, 500, 500, 500, 500, 500] }); v.setup();
+  for (let i = 0; i < 3; i++) { v.syncResv(); v.now += 5 * 60e3; v.props.RESV_RUN = '0'; }
+  ok(v.props.RESV_FAILN === '3' && v.props.RESV_READ_AT !== '0' && /연속 3 — 지금 간격/.test(v.props.RESV_LAST), '연속 실패 3번째부터는 되돌리지 않고 지금 간격을 기다림(하루 한도 보호)');
+}
 w = world({ rv: true, rvNochange: true }); w.setup(); w.syncResv();
 ok(!w.google.some(g => /sheets\.googleapis/.test(g.url)) && w.ops.map(o => o.b.step).join(',') === 'plan,file', '예약표 변경 없음: 시트를 열지 않음(드라이브 1번 + OPS 2번)');
 // 머리 위치가 바뀌면(칸이 하나 밀림) 기억을 지우고 멈춤 → 다음 실행이 다시 찾아 성공

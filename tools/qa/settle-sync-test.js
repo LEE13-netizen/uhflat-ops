@@ -283,6 +283,14 @@ ok(SH.ago(Date.UTC(2026, 11, 18, 5, 2), Date.UTC(2026, 11, 18, 5, 14)) === '예�
   const fxOld = parts.reduce((s, p) => s + Object.values(p.payload.memo).reduce((a, M) => a + M.t.length, 0), 0);
   console.log('       가짜 자료 메모 낱말 ' + Math.round(fxOld / 1024 * 10) / 10 + 'KB(줄인 뒤), 위 일일 · 월 대조 A = C는 줄인 낱말로 돈 결과');
 }
+// C(2026-12-22 대표 지시): 차이 풀이 — 이유별 합 + 설명 안 됨 = 그 줄 차이(숨기지 않음)
+{ const w = {}; vm.runInContext(fs.readFileSync(path.join(ROOT, 'settle/explain.js'), 'utf8'), vm.createContext({ window: w, console }));
+  const X = w.SettleExplain, a = { file: true, diff: 34000 };
+  const P = X.parts(a, [['금액 다름', 20000], ['금액 다름', 4000], ['플랫폼에만 있음', -10000], ['금액 같음 · 비고 확인', 0]]);
+  ok(P && P.list.length === 3 && P.list[0].n === 2 && P.list[0].v === 24000 && P.rest === 20000 && P.list.reduce((s, e) => s + e.v, 0) + P.rest === a.diff, 'C 이유별 합(24,000 − 10,000) + 설명 안 됨 20,000 = 차이 34,000');
+  ok(!X.parts({ file: true, diff: 0 }, []) && !X.parts({ file: false, diff: 5 }, []) && !X.parts({ file: true, diff: null }, []), 'C 차이 0 · 파일 없음 · 차이 모름이면 줄 없음');
+  ok(/설명 안 됨 \+10,000원/.test(X.line({ file: true, diff: 10000 }, [])) && !/설명 안 됨/.test(X.line({ file: true, diff: 10000 }, [['금액 다름', 10000]])), 'C 설명 못 한 차이는 「설명 안 됨」으로 보임 · 다 설명되면 안 보임');
+}
 // B(2026-12-22 대표 지시): 플랫폼 색 · 순서 = 엔진 기본 표(예약표 「플랫폼 색상」과 같은 값)와 같고, 금액이 아니라 그 순서로 고정
 { const w = {}; vm.runInContext(fs.readFileSync(path.join(ROOT, 'settle/ledger.js'), 'utf8'), vm.createContext({ window: w, console }));
   const LG = w.SettleLedger, src = fs.readFileSync(path.join(ROOT, 'js/settle/recon.js'), 'utf8');

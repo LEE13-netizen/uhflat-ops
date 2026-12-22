@@ -33,7 +33,8 @@
     let cardFix = 0;
     ["main", "annex"].forEach(b => r.res[b].forEach(x => {
       const c = String(x.row[14] == null ? "" : x.row[14]);
-      if (/(?:\d[ -]?){13,}/.test(c)) { x.row[14] = ""; cardFix++; r.issues.push({ b, w: x.w || {}, text: "연락처 칸에 카드번호처럼 보이는 숫자가 있어 비웠습니다 — 예약표 메모 확인" }); }
+      // 2026-12-22 Ops 후속: 카드번호 모양으로 비운 칸도 "못 구한 연락처" → 내보낼 때 객실 호수(sheetRow)
+      if (/(?:\d[ -]?){13,}/.test(c)) { x.row[14] = ""; x.src = Object.assign({}, x.src, { contact: "객실번호(카드번호 모양 비움)" }); cardFix++; r.issues.push({ b, w: x.w || {}, text: "연락처 칸에 카드번호처럼 보이는 숫자가 있어 객실 호수로 바꿨습니다 — 예약표 메모 확인" }); }
     }));
     return { r, cardFix };
   }

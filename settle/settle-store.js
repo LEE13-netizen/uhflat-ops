@@ -75,6 +75,12 @@
         const { data, error } = await T("settle_issues").select("*").eq("period", period).order("occurred_on");
         if (error) throw korErr(error); return data || [];
       },
+      // 2026-12-22 특이사항 되읽기: 적은 사람 이름(같은 지점 직원 — profiles 읽기 규칙 그대로). 못 읽으면 빈 칸(화면은 "직원")
+      async names(uids) {
+        const ids = [...new Set((uids || []).filter(Boolean))]; if (!ids.length) return {};
+        const { data, error } = await sb.from("profiles").select("user_id, name").in("user_id", ids);
+        if (error) return {}; const o = {}; (data || []).forEach(r => { o[r.user_id] = r.name; }); return o;
+      },
       async config() {
         const { data, error } = await T("settle_config").select("key, value");
         if (error) throw korErr(error); const o = {}; (data || []).forEach(r => { o[r.key] = r.value; }); return o;
@@ -164,9 +170,10 @@
         if (!me.result && !(HK_OPEN && me.hkHead)) deny("권한 없음");
         ["cause", "action", "evidence_note", "room"].forEach(f => { const v = x[f]; if (v && (String(v).replace(/\d{4}-\d{2}-\d{2}/g, " ").match(LONG) || []).some(r => r.replace(/\D/g, "").length >= 9)) { const e = new Error("긴 숫자"); e.code = "22023"; throw korErr(e); } });
         if (x.res_last4 && !/^[A-Za-z0-9]{1,4}$/.test(x.res_last4)) { const e = new Error("긴 숫자"); e.code = "22023"; throw korErr(e); }
-        const d = load(); const it = Object.assign({ id: "i" + Date.now().toString(36), version: 1, period: String(x.occurred_on).slice(0, 7), status: "미처리" }, x); d.issues.push(it); save(d); return { id: it.id, version: 1, period: it.period };
+        const d = load(); const it = Object.assign({ id: "i" + Date.now().toString(36), version: 1, period: String(x.occurred_on).slice(0, 7), status: "미처리", created_at: new Date().toISOString(), created_by: "local" }, x); d.issues.push(it); save(d); return { id: it.id, version: 1, period: it.period };
       },
       async listIssues(period) { return load().issues.filter(x => x.period === period); },
+      async names() { return {}; },
       async config() { return { expedia_rate: 82, tolerance: 0 }; },
       // 시험판: OPS 화면(web/laundry.js 시험판)이 쓰는 같은 기기 저장을 읽는다
       async laundry(since) {
@@ -241,7 +248,7 @@
       const owner = p.role === "super_admin", code = p.departments && p.departments.code;
       const dept = ["FO", "HK", "FM"].includes(code) ? code : (code === "MG" && owner ? "MG" : "FO");
       const manage = owner || (code === "MG" && p.role !== "staff");
-      S.me = { name: p.name, branch: p.branch_id, owner, result: owner || dept === "FO", manage, hkHead: dept === "HK" && p.role === "dept_admin",
+      S.me = { name: p.name, uid: user.id, branch: p.branch_id, owner, result: owner || dept === "FO", manage, hkHead: dept === "HK" && p.role === "dept_admin",
                detail: manage || (dept === "FO" && (p.role === "dept_admin" || (p.role === "staff" && p.lead === true))) };
     } else if (!p) {
       // 예전 공용 계정(프로필 없음): 로그인 정보의 부서 · 소유자 표시. 실제 허용은 서버가 정한다.

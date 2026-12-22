@@ -295,7 +295,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     $("srcLine").textContent = "OPS 청소 완료 기록을 불러오는 중…";
     const from = ym + "-01", to = (lastOf(ym) < kst() ? lastOf(ym) : kst());
     try {
-      const [svc, dels, M, P] = await Promise.all([S.api.opsRange("roomSvc", from, to), S.api.opsRange("deliveries", from, to), S.api.opsGet("property", "main"), S.api.cleanCfg()]);
+      const [svc, dels, M, P, days] = await Promise.all([S.api.opsRange("roomSvc", from, to), S.api.opsRange("deliveries", from, to), S.api.opsGet("property", "main"), S.api.cleanCfg(), (S.api.opsDays ? S.api.opsDays("roomDays", from, to) : Promise.resolve([])).catch(() => [])]);   // days = 청소표 연동 종류(결정 455 준비완료 가려내기, 못 읽으면 예전처럼)
       master = M; priceDoc = Object.assign({}, P.prices || {}, { vendor: P.vendor || "" });
       // 옮기기(#121 → #127): 기준값이 비어 있으면 예전 자리(ops_docs property "cleanPrices")를 읽기만 해서 보여 준다. 예전 값은 지우지 않는다
       legacy = null;
@@ -312,7 +312,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
       ob.ovr = opsLocal.ovr || {}; ob.delivery = opsLocal.delivery || {};
       ob.settle = file.settle;
       noRec = [];
-      for (let d = from; d <= to; d = new Date(Date.parse(d + "T00:00:00Z") + 864e5).toISOString().slice(0, 10)) { const r = C.fromOps(ob, d, svc, dels, master); if (!r.any) noRec.push(d); }
+      for (let d = from; d <= to; d = new Date(Date.parse(d + "T00:00:00Z") + 864e5).toISOString().slice(0, 10)) { const r = C.fromOps(ob, d, svc, dels, master, days); if (!r.any) noRec.push(d); }
       ob.allDays = []; for (let d = from; d <= to; d = new Date(Date.parse(d + "T00:00:00Z") + 864e5).toISOString().slice(0, 10)) ob.allDays.push(d);
       loadedYm = ym; curMon = ym; if (view === "ops") book = opsBook;
       if (!curDay || ymOf(curDay) !== ym) curDay = to;
@@ -577,7 +577,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     const runT = (n, nm) => n === null ? t6(nm, "기록 없음", "", "OPS 청소 완료 기록 없음 — 확인 필요", "chk") : t6(nm, String(n), "회", "OPS 청소 완료 기록");
     $("dayGrid").innerHTML = runT(tot.main, "본관 정비") + runT(tot.annex, "신관 정비")
       + t6("정산 탭과 다른 칸", book.settle ? (hasSd ? String(dfN) : "기입 전") : "탭 없음", book.settle && hasSd ? "칸" : "", (book.settle ? (hasSd ? "청소표 정산 탭과 비교" : "정산 탭에 이 날짜 값 없음") : "청소표에 정산 탭 없음") + (ovN ? ` · 객실 수 초과 ${ovN}줄` : ""), dfN || ovN ? "bad" : (book.settle && hasSd ? "good" : ""))
-      + t6("정비X", String(skips.length), "건", "횟수에서 뺌") + t6("배달(문앞)", String(dTot), "회", "불출 1건 = 1회") + t6("확인 필요", String(need.length), "건", need.length ? "아래 목록에서 확인" : "없음", need.length ? "chk" : "");
+      + t6("정비X", String(skips.length), "건", "횟수에서 뺌" + (skips.filter(x => x.ready).length ? " · 준비완료 " + skips.filter(x => x.ready).length + "실 · 청구 없음" : "")) + t6("배달(문앞)", String(dTot), "회", "불출 1건 = 1회") + t6("확인 필요", String(need.length), "건", need.length ? "아래 목록에서 확인" : "없음", need.length ? "chk" : "");
     const lab = { annexdirty: "신관 더티룸(배달 정산 꺼짐)", open: "완료 없음", nokind: "유형 없음", other: "정산 행 없음", notype: "객실구분 미연결", dup: "호수 중복", skipdone: "완료인데 시간 없음", xdone: "정비X인데 완료" };
     $("needs").innerHTML = need.length ? `<ul class="probs">${need.map(x => `<li><div class="t">${NAME[x.b]} ${esc(x.room)}호 <span class="sub">청소표 ${x.row}행 · ${esc(lab[x.code] || x.code)}</span></div><div class="r">${esc(x.text)}</div></li>`).join("")}</ul>` : '<p class="okline">✓ 확인 필요 항목 없음</p>';
     renderReview();

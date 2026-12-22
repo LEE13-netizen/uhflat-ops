@@ -875,6 +875,7 @@ function diagMemos(D) {
 }
 // ---- 예약번호 진단(2026-12-22 대표 결정 432 = 가) — 대표가 1번 실행 → 실행 기록에 건수만(값 · 메모 글 · 객실은 기록하지 않음). OPS로 아무것도 보내지 않는다 ----
 //   D(없으면 오늘)부터 7일 안에 묵는 칸 중 플랫폼별: 칸 수 · 예약번호 찾음(고치기 전 규칙) · 찾음(432 규칙) · 아직 못 찾음 · 못 찾은 칸 메모의 숫자 덩어리 길이(카드 꼴 뺌)
+var PLAT_RE_ = /아고다|agoda|부킹|booking|익스|expedia|트립|trip\.?com|ctrip|야놀자|yanolja|에어비앤비|airbnb|스테이션|여기어때|디다|웹베즈|트래블로카|네이버/i;
 function diagResNo(D) {
   D = /^\d{4}-\d{2}-\d{2}$/.test(String(D || '')) ? String(D) : kstDay_();
   var secret = P.getProperty('SYNC_SECRET');
@@ -888,14 +889,23 @@ function diagResNo(D) {
         var ci = CT_.stayStart(R, c), co = CT_.addDays(CT_.stayEnd(R, c), 1);
         if (!(ci < end && D < co)) return;
         CT_.otaOn(0); var a = !!CT_.guestOf(c._cm).resNo; CT_.otaOn(1); var b = !!CT_.guestOf(c._cm).resNo;
-        var ch = String(c.ch || '없음').slice(0, 12), x = by[ch] = by[ch] || { n: 0, a: 0, b: 0, len: {} };
+        var ch = String(c.ch || '없음').slice(0, 12), x = by[ch] = by[ch] || { n: 0, a: 0, b: 0, len: {}, hd: 0, lb: 0, pw: 0, only: 0, mix: 0 };
         x.n++; tot.n++; if (a) { x.a++; tot.a++; } if (b) { x.b++; tot.b++; }
-        if (!b) (String(c._cm).match(/\d[\d -]{3,24}\d/g) || []).forEach(function (m) { var d = m.replace(/\D/g, ''); if (d.length < 5 || CT_.cardLike(d) || /^01[016789]/.test(d)) return; x.len[d.length] = (x.len[d.length] || 0) + 1; });
+        if (!b) {   // 못 찾은 칸 — 메모 모양만 센다(값 · 글 없음): 머리줄 · 이름표 낱말 · 플랫폼 낱말 수 · 숫자 덩어리 길이(날짜 · 전화 · 카드 뺌) · 숫자만 줄인지
+          var L = String(c._cm).split(/\r?\n/).map(function (t) { return t.trim(); });
+          if (L.some(function (t) { return / - /.test(t) && t.length <= 30 && PLAT_RE_.test(t); })) x.hd++;
+          if (/(예약|주문|확인)\s*(번호|no)|booking|reservation|confirmation|order|itinerary/i.test(c._cm)) x.lb++;
+          if ((String(c._cm).match(new RegExp(PLAT_RE_.source, 'gi')) || []).filter(function (v, i, A) { return A.indexOf(v) === i; }).length) x.pw++;
+          L.forEach(function (t) { (t.match(/\d[\d -]{3,24}\d/g) || []).forEach(function (m) { var d = m.replace(/\D/g, '');
+            if (d.length < 5 || CT_.cardLike(d) || /^0/.test(d) || /^(19|20)\d\d[01]\d[0-3]\d/.test(d)) return;
+            x.len[d.length] = (x.len[d.length] || 0) + 1; if (t.replace(/[#\s-]/g, '') === d) x.only++; else x.mix++; }); });
+        }
       }); }); });
   CT_.otaOn(1);
   console.log('예약번호 진단 ' + D + ' ~ ' + end + ': 묵는 칸 ' + tot.n + ' · 예약번호 찾음 ' + tot.a + ' → ' + tot.b + '(432로 새로 ' + (tot.b - tot.a) + ')');
   Object.keys(by).sort(function (a, b) { return by[b].n - by[a].n; }).forEach(function (ch) { var x = by[ch];
-    console.log(ch + ': 칸 ' + x.n + ' · 찾음 ' + x.a + ' → ' + x.b + ' · 못 찾음 ' + (x.n - x.b) + (Object.keys(x.len).length ? ' · 못 찾은 칸 숫자 길이 ' + Object.keys(x.len).map(function (l) { return l + '자리 ' + x.len[l]; }).join(', ') : '')); });
+    var miss = x.n - x.b;
+    console.log(ch + ': 칸 ' + x.n + ' · 찾음 ' + x.a + ' → ' + x.b + ' · 못 찾음 ' + miss + (miss ? ' [머리줄 ' + x.hd + ' · 이름표 낱말 ' + x.lb + ' · 플랫폼 낱말 ' + x.pw + ' · 숫자만 줄 ' + x.only + ' · 글 섞인 줄 ' + x.mix + ']' : '') + (Object.keys(x.len).length ? ' · 못 찾은 칸 숫자 길이(날짜 · 전화 · 카드 뺌) ' + Object.keys(x.len).map(function (l) { return l + '자리 ' + x.len[l]; }).join(', ') : '')); });
 }
 // ---- 예약표 연동 준비: 크기 · 시간 재기(2026-12-09, 예약표 설계 10-4) ----
 // 대표가 1번 실행 → 실행 기록에 숫자만 나옴(탭 · 줄 · 칸 수, 메모 수, 합친 칸 수, 받은 크기, 걸린 시간). 칸 값 · 메모 글은 기록하지 않는다.
@@ -1157,11 +1167,31 @@ const RESNO_SHAPES = [ [ "야놀자", /^(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)\d{6}$/, 1
 // 2026-12-22 대표 결정 432 = 가: 익스피디아 · 부킹닷컴 · 트립닷컴 예약번호 꼴 — 「플랫폼 - 직원」 줄에 그 플랫폼이 적힌 메모에서만 쓴다(플랫폼을 모르면 카드 거르기 그대로).
 //   운영 OPS 손님 목록에 이미 잡힌 번호 모양(값 없이 길이만, 12/22): 익스 10자리 66 · 5자리 3 · 영숫자 17자리 1, 부킹 10 · 9 · 5자리, 트립 10 · 16자리.
 //   익스피디아 일정 번호(Itinerary)는 13자리까지 쓰여 8~14자리로 넓힌다. 트립닷컴 주문번호는 10~19자리. 카드 거르기(noCard)가 먼저 돈 뒤라 카드번호는 여기까지 오지 않고, 그래도 카드 꼴이면 받지 않는다.
-const OTA_RESNO = [ [ /익스|expedia/i, /^\d{8,14}$/ ], [ /부킹|booking/i, /^\d{8,10}$/ ], [ /트립|씨트립|trip\.?com|ctrip/i, /^\d{10,19}$/ ] ];
+const OTA_RESNO = [ [ /익스|expedia/i, /^\d{8,14}$/ ], [ /부킹|booking/i, /^\d{8,11}$/ ], [ /트립|씨트립|trip\.?com|ctrip/i, /^\d{10,19}$/ ],
+  // (2026-12-22 대표 "전부 읽게 해줘", Ops 11기 전달 — 432 범위 넓힘) 야놀자 · 에어비앤비 · 스테이션 등 모든 플랫폼. 길이는 진단(diagResNo) 못 찾은 칸 숫자 길이 기준
+  [ /야놀자|yanolja/i, /^\d{10,16}$/ ], [ /에어비앤비|비엔비|airbnb/i, /^HM[0-9A-Z]{8,10}$/ ], [ /스테이션/, /^\d{5,10}$/ ], [ /아고다|고다|agoda/i, /^\d{8,11}$/ ],
+  [ /여기어때/, /^[0-9A-Z]{10,20}$/ ], [ /디다|다트래블/, /^(DEB)?\d{10,20}$/ ], [ /웹베즈/, /^[0-9A-Z]{8,20}$/ ], [ /트래블로카/, /^\d{8,16}$/ ], [ /네이버/, /^\d{8,16}$/ ] ];
 let OTA_ON = 1;
 const otaOn = v => { OTA_ON = v ? 1 : 0; };   // 진단(diagResNo)이 고치기 전 · 뒤를 세려고만 끈다
-const otaResNo = (head, v) => { if (!OTA_ON || !head) return ""; const d = String(v || "").replace(/[\s-]/g, ""); if (/^0/.test(d) || /^20\d\d[01]\d[0-3]\d/.test(d)) return "";   // 전화(0으로 시작) · 날짜(20YYMMDD) 꼴은 아님
+// 그 플랫폼 꼴인가(head = 플랫폼 낱말이 든 글). 전화(0 · 82 시작) · 날짜(20YYMMDD · 19YYMMDD) · 카드 꼴은 아님
+const otaResNo = (head, v) => { if (!OTA_ON || !head) return ""; const d = String(v || "").replace(/[\s-]/g, "").toUpperCase(); if (!d || /^0|^82\d{8,}$/.test(d) || /^(19|20)\d\d[01]\d[0-3]\d/.test(d)) return "";
   for (const [ch, re] of OTA_RESNO) if (ch.test(head) && re.test(d) && !cardLike(d)) return d; return ""; };
+// 432 넓힘: 이름표 줄 — "Booking number: …" · "Order ID …" · "주문번호 …" · "예약 번호 #…" 등(어느 플랫폼이든). 값 = 숫자가 든 5~30자
+const RES_LBL = /^(?:[^\d]{0,20}?)(예약\s*번호|예약\s*no\.?|주문\s*번호|확인\s*번호|booking\s*(?:number|no\.?|id|code|reference|ref\.?)|reservation\s*(?:number|no\.?|id|code)|confirmation\s*(?:number|no\.?|code|#)|order\s*(?:number|no\.?|id|#)|itinerary\s*(?:number|no\.?|#)?|res\.?\s*(?:no\.?|#))\s*[:：#.]?\s*#?\s*([A-Za-z0-9][A-Za-z0-9-]{4,29})\s*$/i;
+const lblResNo = l => { if (!OTA_ON) return ""; const m = RES_LBL.exec(String(l || "")); if (!m) return ""; const v = m[2].replace(/-+$/, ""), d = v.replace(/-/g, "");
+  if (!/\d/.test(v) || /^0\d{8,}$/.test(d) || (/^\d+$/.test(d) && /^(19|20)\d\d[01]\d[0-3]\d$/.test(d)) || cardLike(d)) return ""; return v; };
+// (독립 검수 12/22, Ops 11기 전달) 해외 전화가 예약번호(1년 보관)로 저장되면 연락처 3개월 규칙을 벗어남 → 예약번호 판정보다 먼저 거른다
+//   PH_CC = 국가번호 + 휴대폰 꼴(1 북미 · 86 중국 · 81 일본 · 66 태국 · 84 베트남 · 82 한국 · 852/853 · 886 · 65 · 60 · 62 · 63 · 61 · 44 · 7). 이름표 없는 숫자에만 쓴다
+const PH_CC = /^(?:1[2-9]\d{9}|861[3-9]\d{9}|81[789]0\d{8}|66[689]\d{8}|84[35789]\d{8}|821\d{8,9}|85[23][5-9]\d{7}|8869\d{8}|65[89]\d{7}|601\d{8,9}|628\d{8,11}|639\d{9}|614\d{8}|447\d{9}|79\d{9})$/;
+const RES_W = /(예약|주문|확인\s*번호|booking|reservation|confirmation|order|itinerary)/i, AMT_W = /(금액|요금|결제|객실료|숙박비|판매가|입금|total|amount|price|rate|krw|usd|원\b|₩|\$)/i;
+// 메모 안에서 연락처로 읽히는 숫자(+ · 00 시작, 전화 낱말 줄, 전화 낱말 바로 다음 줄) — 예약번호 후보가 이것과 같으면(끝 9자리) 받지 않는다
+const memoPhones = L => { const out = [], put = d => { if (d.length >= 8 && out.indexOf(d) < 0) out.push(d); };
+  L.forEach((l, i) => { if (!l) return; let m; const re = /(\+|(?<!\d)00(?=[1-9]))?[\s(]*\d[\d\s().-]{6,22}\d/g;
+    let pj = i - 1; while (pj >= 0 && !L[pj]) pj--; const prevLb = pj >= 0 && PH_LB.test(L[pj]) && !RES_W.test(L[pj]) && !/\d/.test(L[pj]);   // 이전 줄 = 번호 없는 전화 이름표만
+    const lb = (PH_LB.test(l.replace(/\d[\d\s().-]+/g, " ")) && !RES_W.test(l)) || (prevLb && /^[+\d\s().-]+$/.test(l));
+    while ((m = re.exec(l))) { let d = m[0].replace(/\D/g, ""); if (m[1] === "00") d = d.slice(2); if (m[1] || lb) put(d); } });
+  return out; };
+const samePh = (d, ph) => !!d && ph.some(p => p === d || (d.length >= 9 && p.length >= 9 && p.slice(-9) === d.slice(-9)));
 function resNoKnown(v, nowMs) {
 const s = String(v || "").toUpperCase().replace(/[^0-9A-Z]/g, "");
 if (!s || s.length > 30) return "";
@@ -1183,6 +1213,8 @@ function guestOf(cm) {
 const out = { name: "", resNo: "", phones: [] };
 if (!cm) return out;
 const L = noCard(cm).split(/\r?\n/).map(x => x.trim());
+const PH = memoPhones(L), dg = v => String(v || "").replace(/[^0-9A-Za-z]/g, "").toUpperCase();
+const keep = (v, bare) => { const d = dg(v); if (!d || (/^\d+$/.test(d) && samePh(d, PH)) || (bare && PH_CC.test(d))) return ""; return v; };   // bare = 이름표 없는 숫자
 const next = i => { let j = i + 1; while (j < L.length && !L[j]) j++; return L[j] || ""; };
 const nm = v => { v = String(v || "").split(/[,;]/)[0].replace(/\s+/g, " ").trim(); return v && v.length <= 60 && !/\d{4}/.test(v) ? v : ""; };
 let first = "", last = "";
@@ -1206,19 +1238,28 @@ const p = l.match(/(?:^|[^\d])(01[016789])[\s-]?(\d{3,4})[\s-]?(\d{4})(?!\d)/);
 if (p && out.phones.length < 2) { const n = p[1] + p[2] + p[3]; if (out.phones.indexOf(n) < 0) out.phones.push(n); }
 });
 if (!out.name && (first || last)) out.name = nm((first + " " + last).trim());
+if (out.resNo && !keep(out.resNo, 0)) out.resNo = "";   // 이름표로 읽은 번호도 같은 메모의 연락처와 같으면 버림
 // 2026-12-16(diagMemos 못 찾음 81건 — 직원이 손으로 적은 메모): 「플랫폼 - 직원」 줄(idKeys와 같은 판단) 뒤 6줄 안에서
 //   이름 = 숫자 · 쌍점 · @ 없는 줄 중 영문 2~4낱말(트립 "성/이름" 포함) 또는 띄어쓰기 없는 한글 2~4자. 예약번호 = 플랫폼 모양에 맞는 줄만(resNoKnown)
 if (!out.name || !out.resNo) {
 const ci = L.findIndex(l => / - /.test(l) && CH_RE.test(l) && l.length <= 30);
 if (ci >= 0) L.slice(ci + 1).filter(Boolean).slice(0, 6).forEach(v0 => {
 const v = v0.replace(/\s*\(\d{4,12}\)\s*$/, "");   // 이름 뒤 "(숫자)" 꼬리는 떼고 본다(트래블로카)
-if (!out.resNo && /^[A-Za-z0-9-]{6,30}$/.test(v0) && /\d/.test(v0) && resNoKnown(v0)) out.resNo = v0;
-if (!out.resNo) { const o = otaResNo(L[ci], v0.replace(/^(?:#|no\.?|itinerary\s*#?|확인\s*번호|예약\s*번호)\s*[:：]?\s*/i, "")); if (o) out.resNo = o; }   // 432: 그 플랫폼 꼴(위)
+if (!out.resNo && /^[A-Za-z0-9-]{6,30}$/.test(v0) && /\d/.test(v0) && !/^\d{2,6}000$/.test(v0) && resNoKnown(v0)) out.resNo = keep(v0, 1);
+if (!out.resNo && !AMT_W.test(v0) && !/\d,\d{3}/.test(v0) && !/^\d{2,6}000$/.test(v0)) { const lab = /^(?:#|no\.?|itinerary\s*#?|확인\s*번호|예약\s*번호)\s*[:：]?\s*/i.test(v0), o = otaResNo(L[ci], v0.replace(/^(?:#|no\.?|itinerary\s*#?|확인\s*번호|예약\s*번호)\s*[:：]?\s*/i, "")); if (o) out.resNo = keep(o, !lab); }   // 432: 그 플랫폼 꼴(위). 금액 꼴(5~9자리 숫자만 · 끝 000)은 받지 않음
 if (out.name || /\d|[:：@]/.test(v)) return;
 const w = nm(v.replace(/\t.*/, ""));
 if (!w || !nameKey(w)) return;
 if (/[가-힣]/.test(w) ? /^[가-힣]{2,4}$/.test(w) : /^[A-Za-z][A-Za-z' .\/-]{2,58}$/.test(w)) out.name = w;
 });
+}
+// 432 넓힘(2026-12-22 대표 "전부 읽게 해줘"): 「플랫폼 - 직원」 머리줄이 없거나 꼴이 달라도 — 진단에서 부킹 10자리 31 · 트립 16자리 22가 못 잡힘
+//   ① 이름표 줄(어느 플랫폼이든) ② 플랫폼 낱말과 같은 줄의 번호("부킹 1234567890") ③ 메모의 플랫폼 낱말이 한 종류면 그 꼴에 맞는 숫자만인 줄
+//   카드 거르기(noCard)가 먼저 돌았고, 전화 · 날짜 · 카드 꼴은 받지 않는다
+if (!out.resNo && OTA_ON) {
+for (const l of L) { const v = keep(lblResNo(l), 0); if (v) { out.resNo = v; break; } }
+if (!out.resNo) for (const l of L) { const m = /(아고다|고다|agoda|부킹|booking(?:\.com)?|익스피디아|익스|expedia|트립닷컴|씨트립|트립|trip\.?com|ctrip|야놀자|yanolja|에어비앤비|airbnb|스테이션|여기어때|디다|웹베즈|트래블로카|네이버)\S*[\s:：#\-/]+#?\s*([A-Za-z]{0,3}\d[\d-]{3,22})\s*$/i.exec(l); if (m && !AMT_W.test(l) && !PH_LB.test(l.replace(m[1], " ")) && !/\d,\d{3}/.test(l)) { const o = keep(otaResNo(m[1], m[2]), 1); if (o) { out.resNo = o; break; } } }
+if (!out.resNo) { const ws = OTA_RESNO.filter(([ch]) => ch.test(L.join(" "))); if (ws.length === 1) for (const l of L) { if (!/^#?\s*[A-Za-z0-9][A-Za-z0-9]{3,23}$/.test(l) || !/\d/.test(l) || (/^\d{5,9}$/.test(l) && /000$/.test(l))) continue; const o = keep(otaResNo(L.join(" "), l.replace(/^#\s*/, "")), 1); if (o) { out.resNo = o; break; } } }   // 하이픈 든 숫자만 줄 · 금액 꼴(끝 000) 줄은 이름표가 있을 때만
 }
 return out;
 }

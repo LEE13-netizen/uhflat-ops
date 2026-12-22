@@ -78,6 +78,25 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
       const ib = await C.pg.evaluate(() => document.getElementById('issBox').hidden ? '' : document.getElementById('issBox').textContent.replace(/\s+/g, ' '));
       rec('특이사항 되읽기(일일): 파일을 올리기 전에도 그날 「이 날 적은 특이사항 1건」 · 원인 · 객실 · 뒤 4자리', /이 날 적은 특이사항 1건/.test(ib) && /야간 정리 시험 특이사항/.test(ib) && /101/.test(ib) && /…0001/.test(ib), ib.slice(0, 200));
       B.log.push(...C.log.filter(l => /pageerror|dialog/.test(l))); await C.c.close(); }
+    // #774 검토: 두 줄 양식을 열고 하나만 저장해도 다른 줄에 적던 글 · 펼친 근거가 남음 / 읽기 실패 = 1번만(자동 반복 없음) + [다시 불러오기]
+    { const two = await B.pg.evaluate(async () => {
+        const bs = [...document.querySelectorAll('#probs button[data-issue]')]; if (bs.length < 2) return { skip: bs.length };
+        bs[0].click(); bs[1].click();
+        const li1 = bs[1].closest('li'); li1.querySelector('form textarea').value = '두 번째 줄 적던 글'; const d = li1.querySelector('details'); if (d) d.open = true;
+        const i1 = li1.dataset.i;
+        bs[0].closest('li').querySelector('form textarea').value = '첫 줄 저장';
+        bs[0].closest('li').querySelector('form button[type=submit]').click();
+        await new Promise(r => setTimeout(r, 600));
+        const li = document.querySelector(`#probs li[data-i="${i1}"]`);
+        return { txt: li && li.querySelector('form textarea') ? li.querySelector('form textarea').value : '', open: !!(li && li.querySelector('details') && li.querySelector('details').open), saved: !!document.querySelector('#probs .is-line') };
+      });
+      rec('일일 #774: 한 줄 저장 뒤에도 다른 줄에 열어 둔 양식 · 적던 글 · 펼친 근거가 남음', two.txt === '두 번째 줄 적던 글' && two.open && two.saved, JSON.stringify(two)); }
+    { const fl = await B.pg.evaluate(async () => { const S = await SettleStore.ready(); let n = 0; S.api.listIssues = async () => { n++; throw new Error('망 끊김(시험)'); };
+        const p = document.getElementById('dPick'); p.value = '2025-06-10'; p.dispatchEvent(new Event('change')); await new Promise(r => setTimeout(r, 1500));
+        const n1 = n, box = document.getElementById('issBox'), err = !box.hidden && /불러오지 못했습니다/.test(box.textContent), btn = box.querySelector('[data-iss-retry]');
+        if (btn) btn.click(); await new Promise(r => setTimeout(r, 600));
+        return { n1, err, btn: !!btn, n2: n }; });
+      rec('일일 #774: 특이사항 읽기 실패 = 1번만(자동 반복 없음) · 오류 줄 + [다시 불러오기] → 누르면 1번 더', fl.n1 === 1 && fl.err && fl.btn && fl.n2 === 2, JSON.stringify(fl)); }
     const bad = A.log.concat(B.log).filter(l => /pageerror|dialog/.test(l));
     rec('일일: 화면 오류 · 확인창 없음', !bad.length, bad.slice(0, 3).join(' | ') || '0');
     await A.c.close(); await B.c.close(); }
@@ -118,6 +137,27 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
       await B.pg.waitForSelector('#resCard:not([hidden])', { timeout: 15000 }).catch(() => {}); await B.pg.selectOption('#monSel', M).catch(() => {}); await B.pg.waitForTimeout(500);
       const il = await B.pg.evaluate(() => { const li = [...document.querySelectorAll('#probs li.pl-sub')].find(x => x.querySelector('.is-line')); return li ? { t: li.querySelector('.is-line').textContent.replace(/\s+/g, ' '), b: li.querySelector('button[data-issue]').textContent } : null; });
       rec('특이사항 되읽기(월): 파일을 다시 올리면 그 예약 줄 아래 「적음」 · [특이사항 더 적기]', !!il && /월 정산 시험 특이사항/.test(il.t) && /더 적기/.test(il.b), JSON.stringify(il));
+      // #774 검토: 두 줄 양식을 열고 하나만 저장해도 다른 줄에 적던 글 · 펼친 근거가 남음 / 읽기 실패 = 1번만(자동 반복 없음) + [다시 불러오기]
+    { const two = await B.pg.evaluate(async () => {
+        const bs = [...document.querySelectorAll('#probs button[data-issue]')]; if (bs.length < 2) return { skip: bs.length };
+        bs[0].click(); bs[1].click();
+        const li1 = bs[1].closest('li'); li1.querySelector('form textarea').value = '두 번째 줄 적던 글'; const d = li1.querySelector('details'); if (d) d.open = true;
+        const i1 = li1.dataset.i;
+        bs[0].closest('li').querySelector('form textarea').value = '첫 줄 저장';
+        bs[0].closest('li').querySelector('form button[type=submit]').click();
+        await new Promise(r => setTimeout(r, 600));
+        const li = document.querySelector(`#probs li[data-i="${i1}"]`);
+        return { txt: li && li.querySelector('form textarea') ? li.querySelector('form textarea').value : '', open: !!(li && li.querySelector('details') && li.querySelector('details').open), saved: !!document.querySelector('#probs .is-line') };
+      });
+      rec('월 #774: 한 줄 저장 뒤에도 다른 줄에 열어 둔 양식 · 적던 글 · 펼친 근거가 남음', two.txt === '두 번째 줄 적던 글' && two.open && two.saved, JSON.stringify(two)); }
+      { const fl = await B.pg.evaluate(async () => { const S = await SettleStore.ready(); let n = 0; S.api.listIssues = async () => { n++; throw new Error('망 끊김(시험)'); };
+          const sel = document.getElementById('amtMon'), other = [...sel.options].map(o => o.value).find(v => v !== sel.value && v !== '2026-11'); if (!other) return { skip: true };
+          sel.value = other; sel.dispatchEvent(new Event('change')); await new Promise(r => setTimeout(r, 1500));
+          const n1 = n, box = document.getElementById('issMon'), err = !box.hidden && /불러오지 못했습니다/.test(box.textContent), btn = box.querySelector('[data-iss-retry]');
+          if (btn) btn.click(); await new Promise(r => setTimeout(r, 600));
+          sel.value = '2026-11'; sel.dispatchEvent(new Event('change')); await new Promise(r => setTimeout(r, 300));
+          return { n1, err, btn: !!btn, n2: n }; });
+        rec('월 #774: 특이사항 읽기 실패 = 1번만(자동 반복 없음) · 오류 줄 + [다시 불러오기] → 누르면 1번 더', fl.n1 === 1 && fl.err && fl.btn && fl.n2 === 2, JSON.stringify(fl)); }
     } else rec('특이사항 되읽기(월)(확인할 예약이 없어 건너뜀)', false, '가짜 자료에 확인할 예약 1건 이상이 있어야 함');
     await B.pg.setViewportSize({ width: 375, height: 800 }); await B.pg.waitForTimeout(300);
     const m = await B.pg.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, pf: getComputedStyle(document.querySelector('#amtD td.pf')).display, rows: document.querySelectorAll('#amtD tbody tr').length }));

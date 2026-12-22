@@ -233,24 +233,24 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   // ---------- 특이사항 되읽기(2026-12-22 대표 지시) — 일일 · 월에서 적은 것을 날짜별로(다시 입력 없음). 읽기 = 서버 규칙(daily 결과 · month 상세) ----------
   const I = window.SettleIssues;
   async function ensureIss(ym) {
-    if (!ym || st.iss.yms.has(ym) || st.iss.busy) return;
+    if (!ym || st.iss.yms.has(ym) || st.iss.busy || st.iss.err) return;   // 실패 뒤에는 [다시 불러오기]를 누를 때만
+    st.iss.yms.add(ym);   // 기다리기 전에 표시(같은 순간 두 번 부르지 않게)
     const S = await SettleStore.ready(); if (S.mode === "nologin") return;
-    st.iss.yms.add(ym);
     st.iss.busy = I.load(S, [ym + "-01"], ["daily", "month"]);
     const got = await st.iss.busy; st.iss.busy = null;
-    if (got.err) { st.iss.err = got.err; st.iss.yms.delete(ym); }
+    if (got.err) { st.iss.err = got.err; st.iss.yms.delete(ym); } else st.iss.err = null;
     const have = new Set(st.iss.rows.map(x => x.id).filter(Boolean));
     st.iss.rows = st.iss.rows.concat(got.rows.filter(x => !have.has(x.id))); Object.assign(st.iss.names, got.names);
     if (st.sync && st.sync.ok) drawAmounts($("amtMon").value); else { drawIss(ym); drawLedger(); }
   }
+  $("issMon").addEventListener("click", e => { if (e.target.closest("[data-iss-retry]")) { st.iss.err = null; if (st.sync && st.sync.ok) drawAmounts($("amtMon").value); else drawLedger(); } });
   function drawIss(ym) {
     const box = $("issMon");
-    if (st.iss.err) { box.hidden = false; box.innerHTML = `<p class="failed">! 적은 특이사항을 불러오지 못했습니다 — ${esc(st.iss.err.message || st.iss.err)}</p>`; return; }
-    const rows = st.iss.rows.filter(x => String(x.occurred_on).slice(0, 7) === ym);
-    box.hidden = !rows.length;
-    if (!rows.length) { box.innerHTML = ""; return; }
+    const rows = st.iss.rows.filter(x => String(x.occurred_on).slice(0, 7) === ym), er = st.iss.err ? I.errLine(st.iss.err) : "";
+    box.hidden = !rows.length && !er;
+    if (!rows.length) { box.innerHTML = er; return; }
     const by = {}; rows.forEach(x => { (by[x.occurred_on] = by[x.occurred_on] || []).push(x); });
-    box.innerHTML = `<h3>날짜별 특이사항 ${rows.length}건</h3><p class="sub">일일 · 월 정산에서 적은 것 그대로 · 날짜 = 그 예약 체크인(적은 날짜)${BLD() !== "all" ? " · 특이사항은 동 구분 없이 모두" : ""}</p>`
+    box.innerHTML = er + `<h3>날짜별 특이사항 ${rows.length}건</h3><p class="sub">일일 · 월 정산에서 적은 것 그대로 · 날짜 = 그 예약 체크인(적은 날짜)${BLD() !== "all" ? " · 특이사항은 동 구분 없이 모두" : ""}</p>`
       + Object.keys(by).sort().map(d => `<div id="is-${esc(d)}">${by[d].map(x => I.line(x, st.iss.names, st.me, { where: true, kind: true })).join("")}</div>`).join("");
   }
   const pKey = p => I.key(/^\d{4}-\d{2}-\d{2}$/.test(p.checkin || "") ? p.checkin : (st.res && st.res.M) + "-01", roomTxt(p.rooms), I.last4(p.resNo));
@@ -290,7 +290,9 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     const list = L.rows({ m: b }, ["m"], fileChs);
     const showP = r && (withFile || !SA);
     const after = a => showP ? r.problems.map((p, i) => [p, i]).filter(([p]) => inB(p) && chKey(p.ch || "채널 미확인") === a.ch).sort((x, y) => String(x[0].checkin).localeCompare(String(y[0].checkin))).map(([p, i]) => probLi(p, i, r)).join("") : "";
+    const keep = I.snap($("probs"), r);   // 열어 둔 양식 · 적던 글 · 펼친 근거
     $("probs").innerHTML = L.html(list, after, { total: "월 합계", unit: SA ? "박" : "건" }) + noneHtml(showP ? r : null, ym);
+    I.restore($("probs"), keep, r);
     $("period").textContent = `· ${ym}` + (B !== "all" ? " · " + SettleBld.label(B) : "") + (r && r.M !== ym ? ` · 올린 파일은 ${r.M} 달` : "") + (r ? ` · 허용차 ${st.tol.toLocaleString("ko-KR")}원 · 예약표 = ${st.loaded && st.loaded.source === "sync" ? "연동 자료" : "올린 파일"}` : " · 그 달 플랫폼 파일을 올리면 옆 칸이 채워집니다");
     $("okline").hidden = !(showP && !r.problems.filter(p => inB(p) || !p.bld).length);
     ensureIss(ym);
@@ -426,6 +428,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
         const row = { occurred_on: /^\d{4}-\d{2}-\d{2}$/.test(p.checkin || "") ? p.checkin : st.res.M + "-01", kind: "month", res_last4: last4, room, amount_before: Math.round(p.sheet || 0), amount_after: Math.round(p.plat || 0),
           cause: f.querySelector("#c" + i).value.trim(), action: f.querySelector("#a" + i).value.trim() || null, run_id: null };
         const got = await S.api.putIssue(row);
+        f.remove();   // 저장한 양식만 닫음(다른 줄에 적던 글은 다시 그려도 남음)
         st.iss.rows.push(Object.assign({ id: got && got.id, created_at: new Date().toISOString(), created_by: S.mode === "server" ? (st.me && st.me.uid) : "local", status: "미처리" }, row));
         if (st.sync && st.sync.ok) drawAmounts($("amtMon").value); else drawLedger();
         const o2 = $("is" + i); if (o2) { o2.className = "saved"; o2.textContent = "✓ 특이사항 저장됨 — 다시 열어도 이 줄 아래 · 날짜별 특이사항에 보입니다"; }

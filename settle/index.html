@@ -266,6 +266,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     if (r && r.range && st.sel === "all") return dayList(r.range);
     return [st.sel || kd(-1)];
   }
+  const I = window.SettleIssues;
   function drawLedger() {
     const L = window.SettleLedger, r = st.res;
     if (!r && !(st.sync && st.sync.ok)) { $("resCard").hidden = true; return; }
@@ -283,7 +284,9 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     const list = L.rows(byDate, dates, fileChs);
     const inSel = p => all || p.date === one;
     const after = a => r ? r.problems.map((p, i) => [p, i]).filter(([p]) => inSel(p) && inB(p) && (p.chKey || p.channel) === a.ch).map(([p, i]) => probLi(p, i, r)).join("") : "";
+    const keep = I.snap($("probs"), r);   // 열어 둔 양식 · 적던 글 · 펼친 근거(같은 결과일 때만 되살림)
     $("probs").innerHTML = (list.length ? L.html(list, after, { ids: r ? { s: "tSheet", p: "tPlat" } : null, total: all ? "기간 합계" : "합계" }) : `<li class="av-grp pl-empty">${esc(one)} 체크인 예약이 ${B === "all" ? "" : SettleBld.label(B) + " "}예약표에 없습니다</li>`) + noneHtml(r, dates, inSel);
+    I.restore($("probs"), keep, r);
     $("period").textContent = (all ? `· ${r.range.from} ~ ${r.range.to} 체크인` : `· ${one} 체크인`) + (r ? (r.source === "sync" ? " · 예약표 = 연동 자료" : " · 예약표 = 올린 파일") + ` · 허용차 ${st.tol.toLocaleString("ko-KR")}원` : " · 예약표 = 연동 자료 · 플랫폼 파일을 올리면 옆 칸이 채워집니다");
     const shownBad = r ? r.problems.filter(p => inSel(p) && (inB(p) || !p.bld)).length : 0;
     $("okline").hidden = !r || !!shownBad;
@@ -291,26 +294,25 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     ensureIss(dates);
   }
   // ---------- 특이사항 되읽기(2026-12-22 대표 지시) — 적은 것이 다시 열어도 보인다. 읽기 = 서버 규칙(daily = 결과 등급) ----------
-  const I = window.SettleIssues;
   const pKey = p => I.key(p.date || (st.res && st.res.period), p.roomText, I.last4(p.resNo));
   const issOf = p => { const k = pKey(p); return st.iss.rows.filter(x => x.kind === "daily" && I.keyOf(x) === k); };
   async function ensureIss(dates) {
-    const need = I.yms(dates).filter(m => !st.iss.yms.has(m)); if (!need.length || st.iss.busy) return;
+    const need = I.yms(dates).filter(m => !st.iss.yms.has(m)); if (!need.length || st.iss.busy || st.iss.err) return;   // 실패 뒤에는 [다시 불러오기]를 누를 때만
+    need.forEach(m => st.iss.yms.add(m));   // 기다리기 전에 표시(같은 순간 두 번 부르지 않게)
     const S = await SettleStore.ready(); if (S.mode === "nologin") return;
-    need.forEach(m => st.iss.yms.add(m));
     st.iss.busy = I.load(S, need.map(m => m + "-01"), ["daily"]);
     const got = await st.iss.busy; st.iss.busy = null;
-    if (got.err) { st.iss.err = got.err; need.forEach(m => st.iss.yms.delete(m)); }
+    if (got.err) { st.iss.err = got.err; need.forEach(m => st.iss.yms.delete(m)); } else st.iss.err = null;
     const have = new Set(st.iss.rows.map(x => x.id).filter(Boolean));
     st.iss.rows = st.iss.rows.concat(got.rows.filter(x => !have.has(x.id))); Object.assign(st.iss.names, got.names);
     drawLedger();
   }
+  $("issBox").addEventListener("click", e => { if (e.target.closest("[data-iss-retry]")) { st.iss.err = null; drawLedger(); } });
   function drawIss(dates, shown) {
     const box = $("issBox"), set = new Set(dates), keys = new Set(shown.map(pKey));
     const rest = st.iss.rows.filter(x => x.kind === "daily" && set.has(x.occurred_on) && !keys.has(I.keyOf(x)));
-    if (st.iss.err) { box.hidden = false; box.innerHTML = `<p class="failed">! 적은 특이사항을 불러오지 못했습니다 — ${esc(st.iss.err.message || st.iss.err)}</p>`; return; }
-    box.hidden = !rest.length;
-    box.innerHTML = rest.length ? `<h3>${shown.length ? "이 날 다른 특이사항" : "이 날 적은 특이사항"} ${rest.length}건</h3>` + rest.map(x => I.line(x, st.iss.names, st.me, { where: true })).join("") : "";
+    box.hidden = !rest.length && !st.iss.err;
+    box.innerHTML = (st.iss.err ? I.errLine(st.iss.err) : "") + (rest.length ? `<h3>${shown.length ? "이 날 다른 특이사항" : "이 날 적은 특이사항"} ${rest.length}건</h3>` + rest.map(x => I.line(x, st.iss.names, st.me, { where: true })).join("") : "");
   }
   // 결정 442: 동 화면의 「동 모름」 — 예약표와 맞추지 못한 플랫폼 줄(객실 없음 · 상품명에 동 없음) · 동을 못 나눈 기타 결제. 어느 동에서나 보인다
   function noneHtml(r, dates, inSel) {
@@ -438,6 +440,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
         const row = { occurred_on: p.date || st.res.period, kind: "daily", res_last4: last4, room, amount_before: p.sheetAmount == null ? null : Math.round(p.sheetAmount), amount_after: p.platformAmount == null ? null : Math.round(p.platformAmount),
           cause: f.querySelector("#c" + i).value.trim(), action: f.querySelector("#a" + i).value.trim() || null, run_id: S.mode === "server" ? st.runId : null };
         const got = await S.api.putIssue(row);
+        f.remove();   // 저장한 양식은 닫고(다시 그릴 때 되살리지 않음), 다른 줄에 열어 둔 양식은 그대로
         st.iss.rows.push(Object.assign({ id: got && got.id, created_at: new Date().toISOString(), created_by: S.mode === "server" ? (st.me && st.me.uid) : "local", status: "미처리" }, row));
         drawLedger();
         const o2 = $("is" + i); if (o2) { o2.className = "saved"; o2.textContent = "✓ 특이사항 저장됨 — 다시 열어도 이 줄 아래에 보입니다"; }

@@ -32,5 +32,26 @@
   }
   // 줄별 묶음: 열쇠 → [특이사항]
   function byKey(rows) { const m = new Map(); (rows || []).forEach(x => { const k = keyOf(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); }); return m; }
-  G.SettleIssues = { load, line, key, keyOf, byKey, last4, roomKey, yms, esc };
+  // 다시 그리기 전후로 열어 둔 [특이사항] 양식 · 적던 글 · 펼친 근거를 지킨다(#774 검토 ②) — 같은 결과(tok)일 때만 되살림
+  function snap(el, tok) {
+    const forms = [], open = [];
+    if (el) el.querySelectorAll("li[data-i]").forEach(li => {
+      const i = li.dataset.i, f = li.querySelector("form");
+      if (f) forms.push({ i, v: [...f.querySelectorAll("textarea")].map(t => t.value) });
+      li.querySelectorAll("details").forEach((d, k) => { if (d.open) open.push(i + ":" + k); });
+    });
+    return { tok, forms, open };
+  }
+  function restore(el, S, tok) {
+    if (!el || !S || S.tok !== tok) return;
+    S.open.forEach(x => { const [i, k] = x.split(":"); const li = el.querySelector(`li[data-i="${i}"]`), d = li && li.querySelectorAll("details")[+k]; if (d) d.open = true; });
+    S.forms.forEach(({ i, v }) => {
+      const li = el.querySelector(`li[data-i="${i}"]`), b = li && li.querySelector("button[data-issue]"); if (!b) return;
+      if (!li.querySelector("form")) b.click();   // 양식을 여는 처리는 누르는 즉시(기다림 없음) 끝난다
+      const ts = li.querySelectorAll("form textarea"); v.forEach((x, k) => { if (ts[k]) ts[k].value = x; });
+    });
+  }
+  // 오류 줄 + [다시 불러오기](자동으로 다시 부르지 않음 — #774 검토 ①)
+  const errLine = e => `<p class="failed">! 적은 특이사항을 불러오지 못했습니다 — ${esc((e && e.message) || e)} <button type="button" class="btn" data-iss-retry>다시 불러오기</button></p>`;
+  G.SettleIssues = { load, line, key, keyOf, byKey, last4, roomKey, yms, esc, snap, restore, errLine };
 })(typeof window !== "undefined" ? window : globalThis);

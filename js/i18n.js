@@ -144,7 +144,7 @@
     // 2026-12-22 린넨 = 기본대로 1번 + 다를 때만(web/hk-linen.js countDlg)
     ["린넨 기록", "Linen record"], ["이 방 기본", "Room default"], ["이상 없음 — 기본대로", "All normal — as default"], ["(이번 숙박에 더 드린 수건 포함)", "(includes extra towels given during this stay)"], ["걷은 것", "Taken out"],
     ["기본 수량 없음 — 이 품목은 센 수를 누릅니다(걷은 수 = 넣은 수)", "No default set — tap the number you counted (taken out = put in)"], ["다른 품목만 − / + 로 고칩니다.", "Change only the items that differ with − / +."],
-    ["걷은 수도 같이 바뀝니다.", "Taken out changes together."], ["걷은 수가 다름 ▸", "Taken out differs ▸"], ["기록할 값", "Will save"], ["넣은 것 = 걷은 것", "Put in = taken out"], ["린넨을 먼저 고르세요", "Choose linen first"],
+    ["걷은 수는 기본대로입니다.", "Taken out stays standard."], ["걷은 수는 넣은 수와 같습니다.", "Taken out = put in."], ["걷은 수도 다름 ▸", "Taken out differs too ▸"], ["기록할 값", "Will save"], ["넣은 것 = 걷은 것", "Put in = taken out"], ["린넨을 먼저 고르세요", "Choose linen first"],
     ["린넨: [이상 없음] 또는 [다르게 넣었음]을 누르세요", "Linen: tap [All normal] or [Put in a different number]"], ["기본 수량이 없는 품목을 누르세요: ", "Tap numbers for items with no default: "], ["다른 품목의 수를 고치세요(같으면 [이상 없음])", "Change the items that differ (same? tap [All normal])"],
     ["(기본대로)", "(as default)"], ["✔ 기록할 준비 됨", "✔ Ready"], ["고르기 전", "Not chosen"],
     ["걷은 수를 모두 누르세요", "Tap all taken-out numbers"], ["넣은 수를 모두 누르세요", "Tap all put-in numbers"], ["(기본과 다름)", "(differs from default)"],

@@ -133,13 +133,13 @@ const rowOf = (page, id) => page.evaluate(id => { const b = document.querySelect
   await tap(page, '[data-lnpick="diff"]'); dg = await dlgT(page);
   rec('④-3 [다르게 넣었음] → 품목마다 기본값이 채워진 −/+ 줄(44px 이상) · 아무것도 안 고치면 막힘("같으면 [이상 없음]") · 해당 없는 품목은 접힌 한 줄', dg.pick === 'diff' && dg.stp === (bed3 ? 5 : 2) && dg.h.every(h => h >= 44) && dg.ok.dis && dg.na === 1, `${dg.stp}줄 · ${dg.ok.t} · 접힌 줄 ${dg.na}`);
   await tap(page, '[data-lnst="ln.large.1"]'); await tap(page, '[data-lnst="ln.small.-1"]'); dg = await dlgT(page);
-  rec('④-3b 넣은 수 +1 / −1 → 걷은 수도 같이(3 · 1) — 두 값이 글로 보임', !dg.ok.dis && /기록할 값 — 넣은 것 = 걷은 것 바스 3 · 페이스 1/.test(dg.t), dg.t.slice(-260));
+  rec('④-3b 넣은 수 +1 / −1 → 걷은 수는 기본값 그대로(2 · 2) — 두 값이 글로 보임', !dg.ok.dis && /걷은 수는 기본대로입니다/.test(dg.t) && /기록할 값 — 넣은 것 바스 3 · 페이스 1.*걷은 것 바스 2 · 페이스 2/.test(dg.t), dg.t.slice(-260));
   await tap(page, '[data-lnsplit]'); for (let i = 0; i < 3; i++) await tap(page, '[data-lnst="rc.large.1"]');
   dg = await dlgT(page);
-  rec('④-3c [걷은 수가 다름] → 걷은 수만 따로(6) · 넣은 수 그대로(3)', /넣은 것 바스 3 · 페이스 1.*걷은 것 바스 6 · 페이스 1/.test(dg.t), dg.t.slice(-260));
+  rec('④-3c [걷은 수도 다름] → 걷은 수만 따로(5) · 넣은 수 그대로(3)', /넣은 것 바스 3 · 페이스 1.*걷은 것 바스 5 · 페이스 2/.test(dg.t), dg.t.slice(-260));
   await tap(page, '[data-lncok]'); await page.waitForTimeout(700);
   d = await svcDoc(page, S3);
-  rec('④-4 저장: 투입 edit(3 · 1) · 회수(6 · 1) · lnc diff · 사람이 정한 칸 = 바스 · 페이스 투입 · 회수 4칸(침구는 기본대로) · 기본과 2개 넘게 다른 칸 = 회수 큰수건', d && d.done && d.done.ln === 'edit' && d.done.large === 3 && d.done.small === 1 && d.done.mq === bed3 && d.done.pc === 2 * bed3 && d.done.rc.large === 6 && d.done.rc.small === 1 && d.done.lnc.m === 'diff' && d.done.lnc.cnt.join() === 'ln.large,ln.small,rc.large,rc.small' && JSON.stringify(d.done.lnc.dev) === '["rc.large"]', JSON.stringify(d && d.done));
+  rec('④-4 저장: 투입 edit(3 · 1) · 회수(5 · 2) · lnc diff · 사람이 정한 칸 = 바스 · 페이스 투입 + 바스 회수 3칸(침구는 기본대로) · 기본과 2개 넘게 다른 칸 = 회수 큰수건', d && d.done && d.done.ln === 'edit' && d.done.large === 3 && d.done.small === 1 && d.done.mq === bed3 && d.done.pc === 2 * bed3 && d.done.rc.large === 5 && d.done.rc.small === 2 && d.done.lnc.m === 'diff' && d.done.lnc.cnt.join() === 'ln.large,ln.small,rc.large' && JSON.stringify(d.done.lnc.dev) === '["rc.large"]', JSON.stringify(d && d.done));
   const rn = await page.evaluate(id => { const sw = document.querySelector('[data-rb="annex"], [data-rb="all"]'); return !!sw; }, N1);
   if (rn) { await page.locator('[data-rb="annex"]').first().click().catch(() => {}); await page.waitForTimeout(600); }
   let rN = await rowOf(page, N1);
@@ -160,20 +160,20 @@ const rowOf = (page, id) => page.evaluate(id => { const b = document.querySelect
   let tapsO = 0; const TO = async sel => { tapsO++; await tap(page, sel); };
   await TO('[data-lnpick="diff"]'); await TO('[data-lnst="ln.pc.1"]'); await TO('[data-lncok]'); await page.waitForTimeout(700);
   d = await svcDoc(page, O1);
-  rec(`⑤-2 [청소 끝] → 기록 창(더블 = 침구 3품목 들어감) → 베개만 +1 → 청소 끝 도장(베개 3 = 기본과 다름 edit, 나머지 기본) — 누름 ${tapsO + 1}번(청소 끝 1 + 다르게 1 + 베개 +1 1 + 이대로 1, 바꾸기 전 8번)`, /이 방 기본 바스 2 · 페이스 2 · 퀸 커버 1 · 베개 커버 2 · 이불 커버 1/.test(dg.t) && d && d.cleaned && d.cleaned.ln === 'edit' && d.cleaned.pc === 3 && d.cleaned.mq === 1 && d.cleaned.tq === 0 && d.cleaned.large === 2 && d.cleaned.rc.pc === 3 && d.cleaned.lnc.m === 'diff' && d.cleaned.lnc.cnt.join() === 'ln.pc,rc.pc' && tapsO === 3 && !d.done, JSON.stringify(d && d.cleaned));
+  rec(`⑤-2 [청소 끝] → 기록 창(더블 = 침구 3품목 들어감) → 베개만 +1 → 청소 끝 도장(넣은 베개 3 · 걷은 베개는 기본 2 그대로, 나머지 기본) — 누름 ${tapsO + 1}번(청소 끝 1 + 다르게 1 + 베개 +1 1 + 이대로 1, 바꾸기 전 8번)`, /이 방 기본 바스 2 · 페이스 2 · 퀸 커버 1 · 베개 커버 2 · 이불 커버 1/.test(dg.t) && d && d.cleaned && d.cleaned.ln === 'edit' && d.cleaned.pc === 3 && d.cleaned.mq === 1 && d.cleaned.tq === 0 && d.cleaned.large === 2 && d.cleaned.rc.pc === 2 && d.cleaned.lnc.m === 'diff' && d.cleaned.lnc.cnt.join() === 'ln.pc' && tapsO === 3 && !d.done, JSON.stringify(d && d.cleaned));
   ro = await rowOf(page, O1);
   rec('⑤-3 인스펙 대기 줄에 청소 끝 때 센 값이 그대로 보임', ro && /바스 2 · 페이스 2 · 퀸 커버 1 · 베개 커버 3 · 이불 커버 1 \(기본과 다름\)/.test(ro.ln), ro ? ro.ln : '');
   await page.locator(`.srow [data-svc="done"][data-id="${O1}"]`).click(); await page.waitForTimeout(700);
   const reopen = await page.evaluate(() => document.getElementById('dlg').open);
   d = await svcDoc(page, O1);
-  rec('⑤-4 [입실 가능] → 창 없이 완료 도장에 같은 값이 따라감(다시 세지 않음)', !reopen && d && d.done && d.done.ln === 'edit' && d.done.pc === 3 && d.done.large === 2 && d.done.small === 2 && d.done.lnc && d.done.lnc.m === 'diff' && d.done.lnc.cnt.length === 2, JSON.stringify(d && d.done));
+  rec('⑤-4 [입실 가능] → 창 없이 완료 도장에 같은 값이 따라감(다시 세지 않음)', !reopen && d && d.done && d.done.ln === 'edit' && d.done.pc === 3 && d.done.large === 2 && d.done.small === 2 && d.done.lnc && d.done.lnc.m === 'diff' && d.done.lnc.cnt.join() === 'ln.pc' && d.done.rc.pc === 2, JSON.stringify(d && d.done));
 
   // ⑦ 재고 화면 합계 · 권한
   await go(page, 'desk'); await page.waitForTimeout(500);
   const tot = await page.evaluate(() => (document.querySelector('#stockCard .lntot') || {}).textContent || '');
   rec('⑦-1 오늘 객실 투입 합계 = 센 4실의 합 · 기본과 다름(고침) 2실 · 미입력 1실(기준표 전 완료)', new RegExp(`바스 8 · 페이스 6 · 퀸 커버 ${1 + bed3} · 베개 커버 ${3 + 2 * bed3} · 이불 커버 ${1 + bed3} · 4실`).test(tot) && /고침 2실/.test(tot) && /미입력 1실/.test(tot), tot);
   const dev = await page.evaluate(() => { const e = document.querySelector('#stockCard .lndev'); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; });
-  rec('⑦-1b 부서장 화면 모음: "기본과 2개 넘게 다르게 센 방 1실" · 그 방 · 회수 큰수건 6', /기본과 2개 넘게 다르게 센 방 1실/.test(dev) && dev.includes(no(S3)) && /회수 바스 타월 6/.test(dev), dev);
+  rec('⑦-1b 부서장 화면 모음: "기본과 2개 넘게 다르게 센 방 1실" · 그 방 · 회수 큰수건 5', /기본과 2개 넘게 다르게 센 방 1실/.test(dev) && dev.includes(no(S3)) && /회수 바스 타월 5/.test(dev), dev);
   const viol0 = await page.evaluate(() => (window.__guardViol || []).length);
   const eHk = errs(log);
   const fo = await open(b, { role: 'fo', time: D + 'T13:30:00+09:00', keep: ctx });
@@ -205,7 +205,7 @@ const rowOf = (page, id) => page.evaluate(id => { const b = document.querySelect
   rec('⑥-2 「청소 기록」 창(휴대폰 · 영문, 인스펙 항목 없음 안내 + 수건 칸): 한글이 남지 않음 · 가로 넘침 없음', enD.open && enD.ko === '' && !enD.over, `남은 한글: ${enD.ko || '없음'} · 폭 ${enD.w}`);
   await tap(mb.page, '[data-lnpick="diff"]'); await tap(mb.page, '[data-lnsplit]'); await tap(mb.page, '[data-lncnaopen]'); await mb.page.waitForTimeout(200);
   const enF = await mb.page.evaluate(() => { const d = document.getElementById('dlg'); const k = d.cloneNode(true); k.querySelectorAll('[data-noi18n]').forEach(x => x.remove()); return { ko: (k.textContent.match(/[가-힣][가-힣 ·]*/g) || []).join(' | '), over: document.documentElement.scrollWidth > innerWidth + 1 || d.scrollWidth > d.clientWidth + 1 }; });
-  rec('⑥-2b [다르게 넣었음] · [걷은 수가 다름] · 해당 없음까지 모두 펼친 창(휴대폰 · 영문): 한글이 남지 않음 · 가로 넘침 없음', enF.ko === '' && !enF.over, enF.ko || '없음');
+  rec('⑥-2b [다르게 넣었음] · [걷은 수도 다름] · 해당 없음까지 모두 펼친 창(휴대폰 · 영문): 한글이 남지 않음 · 가로 넘침 없음', enF.ko === '' && !enF.over, enF.ko || '없음');
   await tap(mb.page, '[data-lnpick="std"]'); await tap(mb.page, '[data-workend]'); await mb.page.waitForTimeout(800);
   d = await svcDoc(mb.page, S2); tt = await toastT(mb.page);
   rec('⑥-3 [▶ 시작] → [이상 없음] → [청소 완료] = 3번 · 6품목 기본값 저장(std · 회수 같음)', d && d.done && d.done.ln === 'std' && d.done.large === 4 && d.done.small === 4 && d.done.ms === 2 && d.done.ts === 2 && d.done.mq === 0 && d.done.rc.dc === 2 && d.done.lnc.m === 'std', JSON.stringify(d && d.done));

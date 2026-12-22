@@ -67,8 +67,7 @@ const prep = (page, steps) => page.evaluate(async ([D, steps]) => {
   await page.locator(`.srow [data-svc="cleaned"][data-id="${O1}"]`).click(); await page.waitForTimeout(400);
   rf = await refs();
   rec('②-2 기록 창: 기본 2 · 2 · 1 + 걷은 것 = 기본 + 이번 숙박 불출(큰1 작1) = 3 · 3 · 1이 글로 보임(숙박 전 · 취소 불출은 빠짐)', rf === '바스 2 · 페이스 2 · 퀸 커버 1/바스 3 · 페이스 3 · 퀸 커버 1', rf);
-  await tap('[data-lnc="rc.large.3"]'); await tap('[data-lnc="rc.small.3"]'); await tap('[data-lnc="rc.mq.1"]');
-  await tap('[data-lnc="ln.large.2"]'); await tap('[data-lnc="ln.small.2"]'); await tap('[data-lnc="ln.mq.1"]'); await tap('[data-lncok]'); await page.waitForTimeout(600);
+  await tap('[data-lnpick="std"]'); await tap('[data-lncok]'); await page.waitForTimeout(600);
   d = await svcDoc(page, O1);
   rec('②-3 청소 끝 → rc 큰3 작3 침구1 · std(참고 기본과 같음) · 투입 2 · 2 · 1 std · lnc std([이상 없음] 1번)', d && d.cleaned && JSON.stringify(d.cleaned.rc) === R8({ large: 3, small: 3, mq: 1 }, 'std') && d.cleaned.ln === 'std' && d.cleaned.lnc.m === 'std' && !d.cleaned.lnc.cnt.length, JSON.stringify(d && d.cleaned));
   const rd = page.locator(`.srow [data-svc="done"][data-id="${O1}"]`);

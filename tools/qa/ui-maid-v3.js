@@ -35,6 +35,7 @@ const login = async P => { await P.evaluate(() => {
       c = H.zoneFrom(c, c.items[0].id, '가짜 구역 가'); c = H.zoneFrom(c, c.items[3].id, '가짜 구역 나');
       c.items.forEach((x, i) => { x.to = 'hk'; x.when = i === 5 ? 'out' : 'all'; });
       window.__guardRole = 'MG'; await window.OPS.Store.set('linenCfg', H.DOC, H.forSave(c, null, { on: true }, D));
+      const PM = JSON.parse(localStorage.getItem('opsFrame:v1:property')).main; Object.keys(PM.rooms).forEach(id => { if (!PM.rooms[id].type && !PM.rooms[id].sheetType) PM.rooms[id].sheetType = '가짜 2인'; }); await window.OPS.Store.set('property', 'main', PM);   // 타입 → 2인실(수건 기본값만 있음)
       const types = {}; Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:property')).main.rooms).forEach(r => { const t = (r.sheetType || r.type || '').replace(/\s+/g, ' ').trim(); if (t) types[t] = 2; });
       await window.OPS.Store.set('linenCfg', 'main', { sets: { 2: { large: 2, small: 2, bed: 1 }, 3: { large: 3, small: 3, bed: 2 } }, types, short: {} }); window.__guardRole = '';
     }, D);
@@ -94,4 +95,4 @@ const login = async P => { await P.evaluate(() => {
   const f = R.filter(x => !x).length;
   console.log(f ? `결과: 실패 ${f} / ${R.length}` : `결과: 통과 ${R.length}`);
   process.exit(f ? 1 : 0);
-})().catch(e => { console.log('[FAIL] 시험 중단 — ' + (e && e.message || e)); process.exit(1); });
+})().catch(e => { console.log('[FAIL] 시험 중단 — ' + String(e && e.stack || e).split('\n').slice(0, 14).join(' ⏎ ')); process.exit(1); });

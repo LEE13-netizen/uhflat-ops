@@ -419,6 +419,7 @@
     return [over.length ? over.map(x => nm(x) + " " + Number(x.n).toLocaleString("ko-KR") + (x.unit || "")).join(" · ") + " — 99를 넘어 확인 필요" : "",
       un.length ? un.map(x => nm(x) + (x.raw ? ` "${x.raw}"` : "")).join(" · ") + " — 수를 못 읽어 확인 필요" : ""].filter(Boolean).join(" / ");
   }
+  const AMB = "어느 방 것인지 몰라 기록 안 만듦 — 방마다 따로 적어 다시 보내 주세요";   // 호수가 나란한 글("1203 1204 생수 2병") — 짐작하지 않음(원칙 8)
   const NOREC = " · 불출은 안 만들어짐(잘못 적었으면 고쳐서 다시 보내기)";
   function prevLine(text) {
     const D = CD(); const rp = replyHead(); if (!D || !text.trim()) return rp;
@@ -429,7 +430,7 @@
     }
     if (p && p.kind === "multi") {   // 한 글 여러 건(결정 350): "이 글에서 n건: 1203 불출 · 1507 불출 · 1810 시설"
       const nd = p.list.filter(q => q.need).length;
-      return `<span class="chpv${nd || p.over ? " need" : ""}">→ 이 글에서 ${p.list.length}건: ${esc(p.list.map(q => (q.room || "?") + " " + (KN[q.kind] || (q.kind === "clean" ? "청소" : "확인"))).join(" · "))}${nd ? ` · 확인 필요 ${nd}` : ""}${esc(p.list.map((q, i) => { const w = qtyWarn(q, "", i); return w ? ` · ${q.room} ${w}` : ""; }).join(""))}${p.over ? ` · ⚠ 10건 넘음 — 나머지 ${p.over}건은 나눠 보내 주세요` : ""}</span>`;
+      return `<span class="chpv${nd || p.over ? " need" : ""}">→ 이 글에서 ${p.list.length}건: ${esc(p.list.map(q => (q.room || "?") + " " + (KN[q.kind] || (q.kind === "clean" ? "청소" : "확인"))).join(" · "))}${nd ? ` · 확인 필요 ${nd}` : ""}${esc(p.list.map((q, i) => { const w = qtyWarn(q, "", i); return w ? ` · ${q.room} ${w}` : ""; }).join(""))}${p.list.some(q => q.amb) ? " · " + p.list.filter(q => q.amb).map(q => esc(q.room)).join(" · ") + " " + AMB : ""}${p.over ? ` · ⚠ 10건 넘음 — 나머지 ${p.over}건은 나눠 보내 주세요` : ""}</span>`;
     }
     if (p && p.kind === "clean") {
       if (p.need === "check") return `<span class="chpv need">→ 청소 요청 · 오늘 것만 청소표에 넣습니다 — 확인 필요</span>`;
@@ -516,6 +517,7 @@
     const mine = m.uid === me() && personal();
     const rows = mp.list.map((q, i) => {
       const k = m.id + "|" + i, head = `${i + 1}. ${KN[q.kind] || (q.kind === "clean" ? "청소" : "확인")} · ${esc(roomTxt(q) || q.room || "")}`;
+      if (q.need && CD() && CD().ambRoom && CD().ambRoom(q, m.body, i)) return `<li class="need">${head}${itemTxt(q) ? " · " + esc(itemTxt(q)) : ""} · ${AMB}</li>`;
       if (q.kind === "clean") {
         if (q.need) return `<li class="need">${head} · ${esc(NEED[q.need] || "확인 필요")}</li>`;
         const c = S.cst.get(m.id + ":" + i);

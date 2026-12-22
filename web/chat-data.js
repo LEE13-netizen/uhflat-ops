@@ -170,6 +170,12 @@
       const g = D.parse(body), q = g && g.kind === "multi" ? g.list[idx || 0] : g;
       return q && q.qx && q.room === pz.room ? q.qx : null;
     },
+    // 어느 방 것인지 모르는 건("1203 1204 생수 2병", 2026-12-22): 규칙 해석의 amb는 서버에 없음 → 이 기기에서 같은 글을 다시 읽음(호수가 같을 때만)
+    ambRoom(pz, body, idx) {
+      if (!pz || pz.need !== "check") return false; if (pz.amb) return true; if (!body) return false;
+      const g = D.parse(body), q = g && g.kind === "multi" ? g.list[idx || 0] : null;
+      return !!(q && q.amb && q.room === pz.room);
+    },
     // 해석 결과로 기록 만들기 → 연결. 이미 연결됐으면 그대로
     //   idx = 여러 건 글의 몇 번째 건(결정 350, DB 규칙 0088) — 없으면 한 건 글(지금과 같음)
     async make(msgId, body, pz, idx) {

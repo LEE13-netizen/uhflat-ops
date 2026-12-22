@@ -116,4 +116,32 @@ const g = (room, ci, out, last4, state, platform, extra) => Object.assign({ room
   const txt = JSON.stringify(r.probs.map(p => ({ room: p.room, ci: p.ci, last4: p.last4, lines: p.lines, fix: p.fix, id: p.id })));
   rec('6-3 결과 줄 · id에 이름 · 전체 예약번호 없음(뒤 4자리만)', !/SecretName|WSECRET|SECRET9999/.test(txt) && /1234/.test(txt), txt.slice(0, 160));
 }
+// 7) 2026-12-22(대표 "208호가 0329 인데 예약번호가 8913" · "302호도 8926이 시트안에 들어가있지도 않은데"): 비교 번호 = 윙스 「OTA번호」, 윙스 자체 번호 아님
+{
+  const ow = (resNo, ota, room, ci, co) => Object.assign(w(resNo, 'main', room, ci, co), { ota });
+  // 7-1 방을 옮긴(룸체인지) 예약: 윙스 자체 번호(…8913)로는 못 맞추고 OTA번호(…0329)로 맞춤 → 호수 다름 한 줄
+  const W1 = [ow('WS0008913', '1500000329', '208', '2026-12-22', '2026-12-24')];
+  const L1 = [g('main-210', '2026-12-22', '2026-12-24', '0329', 'future', '아고다', { resKey: '1500000329' })];
+  const r1 = D.compare(W1, L1, { full: true });
+  rec('7-1 OTA번호로 짝(룸체인지) — 누락 2줄이 아니라 호수 1줄 · 화면 번호 = OTA번호 · 예약표 번호', r1.probs.length === 1 && r1.probs[0].kind === 2 && r1.probs[0].wNo === '1500000329' && r1.probs[0].lNo === '1500000329' && r1.stat.ota === 1,
+    JSON.stringify(r1.probs.map(p => [p.room, D.kindName(p.kind), p.wNo, p.lNo])) + ' ' + JSON.stringify(r1.stat));
+  // 7-2 OTA번호 없으면(옛 동작) 같은 경우가 누락 두 줄 — 고치기 전 거짓 경고의 꼴
+  const r2 = D.compare([w('WS0008913', 'main', '208', '2026-12-22', '2026-12-24')], L1, { full: true });
+  rec('7-2 (비교) OTA번호가 없으면 윙스 자체 번호라 못 맞춤 = 누락 2줄', r2.probs.length === 2 && r2.probs.every(p => p.kind === 0), r2.probs.map(p => p.lines[0].s).join(','));
+  // 7-3 같은 방 · 입실일은 번호가 달라도 맞고(방 · 입실일만으로 셈), 끝자리 표시는 OTA
+  const r3 = D.compare([ow('WS0008926', '9988770001', '302', '2026-12-22', '2026-12-23')], [g('main-302', '2026-12-22', '2026-12-24', '0001', 'future', '아고다')], {});
+  rec('7-3 같은 방 · 입실일 = OTA번호 같으면 OTA 근거, 끝자리 = OTA번호 끝(…0001), 예약표 쪽은 끝 4자리(상세 등급 아님)', r3.stat.ota === 1 && r3.probs.length === 1 && r3.probs[0].last4 === '0001' && r3.probs[0].lNo === '…0001' && r3.probs[0].wNo === '9988770001',
+    JSON.stringify(r3.probs.map(p => [p.last4, p.wNo, p.lNo, p.lines.map(x => x.f)])));
+  // 7-4 접미번호 "-1" · 앞 글자 붙은 OTA번호 → 열쇠
+  const k1 = D.otaKeys('1234567890-1'), k2 = D.otaKeys('AGODA-1234567890');
+  rec('7-4 OTA 접미번호 · 앞 글자는 떼고 맞춤(옛 야간 검수와 같은 규칙)', k1[0] === '1234567890' && k2.includes('1234567890') && D.resKeysOf({ ota: '', resNo: 'W-01' })[0] === 'W01', JSON.stringify([k1, k2]));
+  // 7-5 윙스 파일에서 OTA번호 칸 읽기(가짜 파일)
+  let XLSX = null; for (const c of [process.env.XLSX_PATH, path.join(process.cwd(), 'node_modules', 'xlsx'), 'xlsx']) { if (XLSX || !c) continue; try { XLSX = require(c); } catch (e) {} }
+  if (XLSX) {
+    const mk = head => { const ws = XLSX.utils.aoa_to_sheet([['전체 고객 목록'], [], head, ['RS', 'WS0008913', '208', '1500000329-1'], ['RS', 'WS0008914', '209', '']]); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'a'); return wb; };
+    const rows = [{ resNo: 'WS0008913' }, { resNo: 'WS0008914' }], a = D.addOta(rows, mk(['상태', '예약번호', '객실번호', 'OTA번호']), XLSX);
+    const rows2 = [{ resNo: 'WS0008913' }], b = D.addOta(rows2, mk(['Status', 'Rsvn No', 'Room No', 'OTA No']), XLSX), c = D.addOta([{ resNo: 'X' }], mk(['상태', '예약번호', '객실번호', '메모']), XLSX);
+    rec('7-5 윙스 파일 「OTA번호」 · 「OTA No」 칸 읽기 · 빈 칸 = 없음 · 칸이 없으면 has=false', a.has && a.n === 1 && rows[0].ota === '1500000329-1' && rows[1].ota === '' && b.has && rows2[0].ota === '1500000329-1' && !c.has, JSON.stringify([a, b, c]));
+  } else rec('7-5 (xlsx 없음 — 건너뜀)', true, 'XLSX 모듈 없음');
+}
 const f = R.filter(x => !x).length; console.log(f ? `SOME FAIL ${f}` : 'ALL PASS'); process.exit(f ? 1 : 0);

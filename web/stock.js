@@ -17,8 +17,8 @@
   const DELIV_KEY = { big: "large", small: "small" };   // 불출 품목 키 → 재고 키(바스 · 페이스는 린넨 키로 묶음)
   // 폐기 장부(0042, 품목 5개) → 8품목 키. 이불 · 베개 커버는 1:1. 매트리스 커버(cover_m)는 장부에 퀸 · 싱글 / 침대 · 토퍼 구분이 없어 어느 품목에서도 빼지 않고 따로 밝힌다(원칙 8)
   const LG_KEY = { large: "large", small: "small", cover_d: "dc", cover_p: "pc" }, MATT = ["mq", "tq", "ms", "ts"];
-  // 마지막 실사가 이보다 오래되면 맨 위에서 먼저 알린다(2026-12-22 대표 결정 "실사 주기적으로 유지" — 14일은 작업 세션 제안, 대표 확인 전). 바꾸는 곳은 여기 한 곳
-  const CHECK_DAYS = 14;
+  // 마지막 실사가 이보다 오래되면 맨 위에서 먼저 알린다(2026-12-22 대표 결정 "실사 주기적으로 유지" — 7일은 Ops 정리: 투입 · 회수가 자동값이라 실사가 유일한 확인 수단, 시험 운영 동안 짧게 — 대표 결정 아님). 바꾸는 곳은 여기 한 곳
+  const CHECK_DAYS = 7;
   const S = { on: null, b: "main", view: "w", off: 0, cat: "all", items: [], moves: [], base: [], from: "", to: "", at: 0, busy: false, err: "", form: null, msg: "", draft: {} };
 
   const pad2 = x => String(x).padStart(2, "0"), ymdOf = d => d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());

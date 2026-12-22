@@ -9,7 +9,9 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
 const C = [
   ['✔ 체크 끝 · 인스펙 대기', '✔ Check done · wait for inspection'],
   ['✓ 본관 1101 체크 저장 · 문제 없음 → 인스펙 대기(부서장 · 하우스맨이 확인)', '✓ Main 1101 Checklist saved · no problems → waiting for inspection (team lead or houseman checks)'],
-  ['인스펙 대기 — 부서장 · 하우스맨 확인', 'To inspect — team lead or houseman checks']
+  ['인스펙 대기 — 부서장 · 하우스맨 확인', 'To inspect — team lead or houseman checks'],
+  ['담당 없음 · 지금 할 방', 'Unassigned · ready now'],
+  ['담당 없음 29실 · 지금 할 방 7', 'Unassigned 29 rooms · ready now 7']
 ];
 C.forEach(([ko, en]) => { const t = tr(ko); rec('영어: ' + ko, t === en && !HAS_KO.test(t) && !/체크 To|To inspect\(/.test(t), t); });
 // 바뀌지 말아야 할 기존 문장(같은 낱말을 쓰는 것)

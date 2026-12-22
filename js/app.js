@@ -4653,9 +4653,10 @@
     if (!OPS.LinenLedger || !lgCan().see) return;
     const g = st.lg || (st.lg = { rows: [], at: 0 }), who = lgMe().uid;
     if (g.who !== who) { g.who = who; g.at = 0; g.rows = []; force = true; }   // 계정이 바뀌면 그 계정이 볼 수 있는 줄로 다시
+    if (OPS.Stock && lgCan().review && !g.err && g.at && OPS.Stock.needDays() > (g.dd || 45)) force = true;   // 2026-12-22 「재고」 총재고 = 마지막 실사 뒤 폐기를 모두 빼야 맞음 — 45일보다 오래면 그만큼 더 읽음
     if (g.loading || (!force && Date.now() - g.at < 60000)) return;
     g.loading = true;
-    try { g.rows = await lgApi().list(new Date(Date.now() - 45 * 864e5).toISOString()); g.ph = await lgPhotos(); g.at = Date.now(); g.err = ""; }
+    try { const dd = OPS.Stock && lgCan().review ? OPS.Stock.needDays() : 45; g.rows = await lgApi().list(new Date(Date.now() - dd * 864e5).toISOString()); g.dd = dd; g.ph = await lgPhotos(); g.at = Date.now(); g.err = ""; }
     catch (e) { g.err = (e && e.message) || String(e); g.at = Date.now(); }
     finally { g.loading = false; soon(); }
   }
@@ -4781,7 +4782,10 @@
   }
   // [web] 2026-12-21 「재고」 카드(web/stock.js)에 넘길 값 — 이미 불러온 기록만(불출 · 확인된 폐기 · 하루 마감 기록). 새 읽기 없음
   function stockH() {
-    return { render, ctx: () => ({ snaps: st.snaps || [], deliv: st.delivAll || [], lgOk: OPS.LinenLedger && st.lg && st.lg.rows ? OPS.LinenLedger.states(st.lg.rows).filter(x => x.st === "ok") : [] }),
+    return { render, ctx: () => ({ snaps: st.snaps || [], deliv: st.delivAll || [], lgOk: OPS.LinenLedger && st.lg && st.lg.rows ? OPS.LinenLedger.states(st.lg.rows).filter(x => x.st === "ok") : [],
+      // 폐기 장부를 다 읽었나(확인하는 사람만 모든 줄을 봄 · 서버가 한 번에 2000줄까지) · 오늘 지금까지의 투입 · 회수(하루 마감과 같은 계산)
+      lgFull: !!(OPS.LinenLedger && lgCan().review && st.lg && st.lg.at && !st.lg.err && (st.lg.dd || 45) >= OPS.Stock.needDays() && st.lg.rows.length < 2000),
+      live: OPS.HkLinen && st.svcDate === OPS.ymd(Date.now()) ? { date: st.svcDate, bb: OPS.HkLinen.snapFields(Object.values(st.svc || {}), null).hk.bb } : null }),
       setStockDoc: async (b, big, small) => { const cur = st.stock[b] || {}; if ((big == null && cur.big == null) || (small == null && cur.small == null)) throw new Error("오늘 린넨실 수는 바스 · 페이스를 함께 셀 때 맞춥니다"); await OPS.Desk.setStock(OPS.ymd(Date.now()), b, { big: big == null ? cur.big : big, small: small == null ? cur.small : small, dry: cur.dry || "" }, actor(), st.stock[b]); } };
   }
   function deskView() {
@@ -4815,7 +4819,8 @@
     const L7 = lwOk && st.lw.rows ? OPS.Laundry.sumDays(OPS.Laundry.latest(st.lw.rows.filter(r => r.period.length === 10)), 7, OPS.ymd(Date.now())) : null;
     const sg = n => (n > 0 ? "+" + n : "−" + Math.abs(n));
     const lwDiff = L7 && L7.filled ? OPS.Laundry.K3.filter(k => L7.dq[k]).map(k => `${OPS.Laundry.NAME[k]} ${sg(L7.dq[k])}장`) : [];
-    const jud = [hk ? [!!noCount, noCount ? `오늘 안 센 동 ${noCount}` : "오늘 린넨실 수 다 셈"] : null,
+    const old = hk && stkOn ? OPS.Stock.stale() : [];   // 2026-12-22 실사가 오래된 동(실사는 기본값 자동 기록의 빠진 것을 잡는 수단)
+    const jud = [old.length ? [true, old.map(OPS.Stock.staleTxt).join(" / ")] : null, hk ? [!!noCount, noCount ? `오늘 안 센 동 ${noCount}` : "오늘 린넨실 수 다 셈"] : null,
       L7 ? [!!lwDiff.length || !L7.filled, !L7.filled ? "세탁: 최근 7일 업체 숫자 없음" : lwDiff.length ? `세탁 7일 누적 차이(업체 − 우리) ${lwDiff.join(" · ")}` : "세탁 7일 누적 일치"] : null,
       lwBad ? [true, "세탁 기록을 불러오지 못함 — 아래 ② 세탁 대조 확인"] : null,
       L7 && L7.filled && L7.missing.length ? [true, `업체 숫자 안 적은 날 ${L7.missing.length}일`] : null,
@@ -4834,7 +4839,7 @@
     const sets = `<details class="fsfold deskset" data-fold="lnset"${setOpen ? " open" : ""}><summary><span>기준 설정</span> <small>기본 수량 · 인실 · 인스펙 항목 — 가끔 · 부서장</small></summary>${lnCard(M, true)}${inspCard()}</details>`;
     // [web] 2026-12-21 결정 397 = 가: 맨 위 「재고」(전 품목 · 동별 · 일/주/월). 0092가 없는 DB면 카드가 비고 아래는 지금 그대로
     const H = stockH(), stk = OPS.Stock ? OPS.Stock.card(Object.assign({ render: () => soon() }, H.ctx())) : "";
-    if (lgCan().see && OPS.LinenLedger && !(st.lg && st.lg.at)) lgLoad();   // 폐기(확인된 것)를 재고 셈에 쓰려고 — 폐기 칸을 보는 사람만
+    if (lgCan().see && OPS.LinenLedger && (!(st.lg && st.lg.at) || (stkOn && lgCan().review && !st.lg.err && OPS.Stock.needDays() > (st.lg.dd || 45)))) lgLoad();   // 폐기(확인된 것)를 재고 셈에 쓰려고 — 폐기 칸을 보는 사람만
     return bar + stk + stock + lw + lg + usage + toHub + csvBox("deliv", "불출 기록") + sets;
   }
   async function deskSubmit(f) {

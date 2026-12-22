@@ -461,8 +461,15 @@ header .mark[data-home]:focus-visible{outline:3px solid var(--accent);outline-of
 .stkcard .stktbl th{font-size:12px;color:var(--muted);font-weight:500}
 .stkcard .stktbl td:first-child,.stkcard .stktbl th:first-child{text-align:left}
 .stkcard .stktbl tr.grp td{background:var(--fill);font-weight:600;text-align:left}
+.stkcard .stktbl tr.gh th{border-bottom:0;padding-bottom:0;text-align:left;font-weight:600}
+.stkcard .stktbl tr.gh th+th{border-left:1px solid var(--line)}
+.stkcard .stktbl tr.sum td{background:var(--fill);font-weight:600}
+.stkcard .stktbl td:first-child,.stkcard .stktbl th:first-child{position:sticky;left:0;background:var(--card);z-index:1}
+.stkcard .stktbl tr.grp td:first-child,.stkcard .stktbl tr.sum td:first-child{background:var(--fill)}
 .stkcard .stktbl input{width:96px;text-align:right}
 .stkcard .tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:6px;border:1px solid var(--line);color:var(--muted)}
 .stkcard .bad{color:var(--hot);font-weight:600}
 .stkcard .stkform{border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 12px}
 .stkcard .stkform h3{margin:0 0 6px;font-size:16px}
+.stkcard .stkslide{display:none}
+@media (max-width:760px){.stkcard .stkslide{display:block;margin:8px 0 4px}}

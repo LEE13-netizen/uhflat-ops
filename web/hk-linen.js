@@ -87,7 +87,7 @@
       const a = addSum(s); if (a) { plus(ln, a); plus(rc, a); ln.add = (ln.add || 0) + 1; bAdd(bOf(s), "ln", a); bAdd(bOf(s), "rc", a); }   // 추가 기입 = 걷고 넣음(교체) — 투입 · 걷음 둘 다
       const st = s && (s.done || s.cleaned); if (!st) return;
       const l = lnStamp(s.done) || lnStamp(s.cleaned), r = ofStamp(s.done) || ofStamp(s.cleaned);
-      if (!l) none++;
+      if (!l) { none++; const B = bOf(s); if (B) { const o = bb[B] || (bb[B] = { ln: vec(null), rc: vec(null) }), n = o.n || (o.n = { all: 0, std: 0 }); n.none = (n.none || 0) + 1; } }   // 2026-12-22 린넨을 안 적은 방(동별) — 「재고」가 합계에서 빠졌다고 밝힘
       else { add(ln, l); bAdd(bOf(s), "ln", l); bAuto(bOf(s), lnStamp(s.done) ? s.done : s.cleaned); }
       if (r) { add(rc, r); bAdd(bOf(s), "rc", r); }
     });

@@ -25,7 +25,7 @@ const FAKE = () => {
 };
 const V = page => page.evaluate(() => {
   const v = document.getElementById('view'), c = document.getElementById('stkCard'), side = document.querySelector('[data-tab="desk"]');
-  const row = n => { const tr = [...(c ? c.querySelectorAll('.stktbl tr') : [])].find(r => r.cells[0] && r.cells[0].textContent.trim().startsWith(n)); return tr ? [...tr.cells].map(x => x.textContent.trim()) : null; };
+  const row = n => { const tr = [...(c ? c.querySelectorAll('.stktbl tr') : [])].find(r => r.dataset.stkrow && r.cells[0] && r.cells[0].textContent.trim().startsWith(n)); return tr ? [...tr.cells].map(x => x.textContent.trim()) : null; };
   return { menu: side ? side.textContent.trim() : '', card: !!c, t: c ? c.innerText : '', grp: c ? [...c.querySelectorAll('tr.grp')].map(r => r.textContent.trim()) : [],
     large: row('바스 타월'), water: row('생수'), over: document.documentElement.scrollWidth - innerWidth, stockCard: !!v.querySelector('#stockCard'),
     stockForm: !!v.querySelector('form[data-stock]') };
@@ -41,8 +41,8 @@ const V = page => page.evaluate(() => {
   await go(page, 'board'); await go(page, 'desk'); await page.waitForTimeout(1200);
   v = await V(page);
   rec('②-1 가짜 서버: 카드 보임 · 묶음 린넨 8 · 비품 · 기타', v.card && v.grp.join('|') === '린넨 8|비품|기타', v.grp.join('|'));
-  rec('②-2 바스 타월 = 마지막 실사 1,200 · 지금 계산 1,200', v.large && v.large[1] === '1,200' && v.large[5] === '1,200', JSON.stringify(v.large));
-  rec('②-3 생수 지금 계산 = 360 + 입고 240 − 그 뒤 불출(시험판 기록) — 600 이하', v.water && +v.water[5].replace(/,/g, '') <= 600 && +v.water[5].replace(/,/g, '') > 0, JSON.stringify(v.water));
+  rec('②-2 바스 타월 = 총재고 1,200 · 마지막 실사 1,200(날짜)', v.large && /^1,200 /.test(v.large[2]) && v.large[1] === '1,200', JSON.stringify(v.large));
+  rec('②-3 생수 지금 계산 = 360 + 입고 240 − 그 뒤 불출(시험판 기록) — 600 이하', v.water && +v.water[1].replace(/,/g, '') <= 600 && +v.water[1].replace(/,/g, '') > 0, JSON.stringify(v.water));
   rec('②-4 아래 린넨실 수 칸은 보기만(입력은 [실사 적기] 한 곳)', v.stockCard && !v.stockForm && /실사 적기/.test(await page.evaluate(() => document.getElementById('stockCard').innerText)), String(v.stockForm));
   // ③ 실사
   await page.click('#stkCard [data-stk="form|count"]'); await page.waitForTimeout(400);
@@ -72,6 +72,30 @@ const V = page => page.evaluate(() => {
   rec('④-4 CSV 내려받기(UHC_stock-ledger_…csv)', f && /UHC_stock-ledger_2026-12-01~2026-12-31_.*\.csv$/.test(f.suggestedFilename()), f ? f.suggestedFilename() : 'none');
   v = await V(page);
   rec('④-5 휴대폰 넘침 0(표는 안에서 옆으로)', v.over <= 2, v.over);
+  rec('④-5b 휴대폰: 옆으로 밀면 나머지 칸이 나온다는 한 줄이 보임', await page.locator('#stkCard .stkslide').isVisible(), '');
+  // ⑥ (2026-12-22) 품목 한 줄: 총 투입 · 회수 · 차이 · 폐기 · 폐기율 · 실사 차이 · 기본대로 비율 · 자료 없는 날 · 오래된 실사 — 지어낸 수로 손 계산과 맞춤
+  const K = await page.evaluate(() => {
+    const T = OPS.Stock, S = T.S, d = n => { const t = new Date(Date.now() + n * 864e5); return OPS.ymd(t.getTime()); }, iso = n => new Date(Date.now() + n * 864e5).toISOString(), keep = Object.assign({}, S);
+    const it = (id, name) => ({ id, name, cat: 'linen', unit: '장', on: true });
+    Object.assign(S, { on: true, busy: true, at: Date.now(), b: 'main', view: 'd', off: 0, cat: 'all', from: d(-3), to: d(0), form: null, msg: '', err: '', items: [it('large', '바스 타월'), it('mq', '매트리스 커버 퀸(침대)'), it('dc', '이불 커버')],
+      base: [{ b: 'main', item: 'large', qty: 480, at: iso(-20), in_after: 50 }, { b: 'main', item: 'dc', qty: 100, at: iso(-2), in_after: 0 }], moves: [], recent: [{ id: 5, b: 'main', item: 'large', kind: 'count', qty: 480, calc: 500, at: iso(-20), by: '가부장', src: 'hand' }] });
+    const day = (n, ln, rc, dl, dr) => ({ kind: 'auto', date: d(n), hk: { bb: { main: Object.assign({ ln: { large: ln, dc: 10, bed: 0 }, rc: { large: rc, dc: 10, bed: 0 } }, dl == null ? {} : { dl: { large: dl, dc: 0 }, dr: { large: dr, dc: 0 }, n: { all: 9, std: 7, none: 2 } }) } } });
+    const lg = (item, qty, n, why) => ({ st: 'ok', row: { b: 'main', item, qty, at: iso(n), why } });
+    const ctx = { snaps: [day(-3, 100, 90), day(-1, 100, 95, 80, 65)], deliv: [], lgOk: [lg('large', 4, -1, 'dirty'), lg('large', 6, -10, 'torn'), lg('cover_d', 2, -1, 'torn'), lg('cover_m', 3, -1, 'torn')], lgFull: true, live: { date: d(0), bb: {} } };
+    const c = T.calc(ctx), html = T.card(Object.assign({ render() {} }, ctx)), box = document.createElement('div'); box.innerHTML = html;
+    const no = T.calc(Object.assign({}, ctx, { snaps: [], live: null })), part = T.calc(Object.assign({}, ctx, { lgFull: false }));
+    const o = { L: c.rows[0], M: c.rows[1], D: c.rows[2], sum: c.sum, auto: c.auto, days: c.days, bb: c.bbDays, none: c.none, t: box.textContent.replace(/\s+/g, ' '), noLn: no.rows[0].ln, noPct: no.sum.disPct, partDis: part.rows[0].disP, partSum: part.sum.dis, stale: T.stale().map(T.staleTxt), need: T.needDays() };
+    Object.assign(S, keep); return o; });
+  rec('⑥-1 총재고 = 실사 480 + 입고 50 − 그 뒤 폐기 10 = 520 · 투입 200 · 회수 185 · 차이 15 · 기간 폐기 4 · 폐기율 4÷200 = 2%', K.L.now === 520 && K.L.ln === 200 && K.L.rc === 185 && K.L.gap === 15 && K.L.disP === 4 && K.L.disPct === 0.02, JSON.stringify(K.L));
+  rec('⑥-2 실사 차이 = 480 − 그때 장부 500 = −20(4%)', K.L.diff === -20 && K.L.diffPct === -0.04 && /−20 \(4%\)/.test(K.t), String(K.L.diffPct));
+  rec('⑥-3 이불 커버 폐기 2 → 총재고 98 · 매트리스 커버 폐기 3은 "구분 안 됨"으로 품목에서 안 빼고 합계(4 + 2 + 3 = 9)에만 · 밝힘', K.D.now === 98 && K.M.disP === null && K.sum.dis === 9 && K.sum.matt === 3 && /매트리스 커버 폐기 3장은/.test(K.t) && /구분 안 됨/.test(K.t), JSON.stringify(K.sum));
+  rec('⑥-4 린넨 합계: 투입 바스 200 + 이불 20 = 220 · 회수 205 · 총재고는 안 센 품목이 있어 비움 · 오염 사유 4장', K.sum.ln === 220 && K.sum.rc === 205 && K.sum.now === null && K.sum.dirty === 4, JSON.stringify(K.sum));
+  rec('⑥-5 기본대로 비율 = 표시 있는 1일만: (80 + 65) ÷ (110 + 105) = 67.4% · "실제로 센 수가 아님"', K.auto.days === 1 && Math.abs(K.auto.pct - 145 / 215) < 1e-9 && /67\.4%/.test(K.t) && /실제로 센 수가 아님/.test(K.t), JSON.stringify(K.auto));
+  rec('⑥-6 4일 중 마감 기록 없는 날 1일(오늘은 지금까지로 셈) = "자료 없는 날 1일 … 0이 아님" · 린넨 안 적은 방 2실', K.days === 4 && K.bb === 3 && K.none === 2 && /자료 없는 날 1일\(4일 중\)/.test(K.t) && /안 적고 끝낸 방 2실/.test(K.t), `${K.bb}/${K.days}`);
+  rec('⑥-7 기록이 하나도 없으면 0이 아니라 빈 값 · 폐기를 다 못 보는 계정은 폐기 칸 비움', K.noLn === null && K.noPct === null && K.partDis === null && K.partSum === null, JSON.stringify([K.noLn, K.noPct, K.partDis]));
+  rec('⑥-8 실사 알림: 본관 20일 지남 · 안 센 품목 1개 · 신관 아직 없음(14일 기준) · 폐기 장부는 20일 전까지 필요하면 45일 그대로', /본관 린넨 실사 안 센 품목 1개 · 20일 지남/.test(K.stale[0]) && /신관 린넨 실사 아직 없음/.test(K.stale[1]) && K.need === 45 && /14일마다/.test(K.t), K.stale.join(' / '));
+  rec('⑥-9 비율의 분모를 글로 밝힘', /폐기율 = 이 기간 폐기 ÷ 이 기간 투입/.test(K.t) && /괄호 = 차이 ÷ 그때 장부/.test(K.t), '');
+
   // ⑤ 서버 오류(함수 있음 · 다른 오류) → 끝없이 다시 부르지 않음 · 단추가 그대로 남아 누를 수 있음(12/21 ui-homecc 중단 원인)
   const loop = await page.evaluate(async () => {
     const S = OPS.Stock.S; let n = 0;

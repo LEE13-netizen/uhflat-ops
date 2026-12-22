@@ -71,6 +71,10 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
       li.forEach(e => { if (e.classList.contains('pl-r') && !e.classList.contains('pl-t')) cur = e.dataset.ch; else if (e.dataset.i != null) { subs++; const p = window.__settleRes && window.__settleRes.problems[+e.dataset.i]; if (p && (p.chKey || p.channel) !== cur) wrong++; } });
       return { rows: document.querySelectorAll('#probs > li.pl-r:not(.pl-t)').length, subs, wrong, tot: !!document.querySelector('#probs > li.pl-t #tSheet') }; });
     rec('일일: 플랫폼별 금액표 — 플랫폼 줄 · 합계 줄 · 불일치 예약은 자기 플랫폼 줄 바로 아래', pl.rows > 0 && pl.subs > 0 && !pl.wrong && pl.tot, JSON.stringify(pl));
+    const po = await B.pg.evaluate(() => { const L = window.SettleLedger, li = [...document.querySelectorAll('#probs > li.pl-r:not(.pl-t)')], ch = li.map(e => e.dataset.ch);
+      const plat = ch.filter(c => !L.isNonPlat(c) && !L.isNoCh(c) && c !== '채널 미확인'), want = plat.slice().sort((a, b) => L.orderOf(a) - L.orderOf(b) || (a < b ? -1 : 1));
+      return { ch, same: JSON.stringify(plat) === JSON.stringify(want), sw: li.filter(e => e.querySelector('.pl-sw')).length, n: li.length }; });
+    rec('일일 B: 플랫폼 줄 = 예약표 플랫폼 순서(금액 순 아님) · 줄마다 색 칸', po.n > 0 && po.same && po.sw === po.n, JSON.stringify(po));
     const bad = A.log.concat(B.log).filter(l => /pageerror|dialog/.test(l));
     rec('일일: 화면 오류 · 확인창 없음', !bad.length, bad.slice(0, 3).join(' | ') || '0');
     await A.c.close(); await B.c.close(); }

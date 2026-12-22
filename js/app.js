@@ -3757,11 +3757,11 @@
     const s = lnSetOf(n); if (!s) return { why: "set", cap: n };
     return { cap: n, v: { large: w.tw ? s.large : 0, small: w.tw ? s.small : 0 } };
   }
-  const lnSame = (a, b) => !!a && !!b && LNH.ALL.every(k => lnNum(a[k]) === lnNum(b[k]));
+  const lnSame = (v, d) => LNH.sameDef(v, d);   // 기본값을 아는 품목만 비교
   const lnTxt = v => LNH.txt(v);
   const lnOfStamp = s => (s && (s.ln === "std" || s.ln === "edit") ? Object.assign(LNH.vec(s), { mode: s.ln }) : null);
   // 지금 누르면 남을 값: 고친 값 > (퇴실 방) 청소 끝 때 남긴 값 > 기준표 기본값. 없으면 null(자동 기록 안 함)
-  //   (2026-12-09 대표 지시 "린넨 투입량을 실제로 룸메이드가 직접 기입하는 걸로 전체 변경") 기준표 기본값을 자동으로 남기지 않는다 — 센 값(st.lnIn)만.
+  //   (2026-12-22 대표 결정) 기본값은 룸메이드가 [이상 없음]을 누른 때만 남는다(st.lnIn, lnc.m = std) — 아무도 안 눌렀으면 미입력(이상 없음과 구분).
   //   std = 센 값이 기본값과 같음 · edit = 다름. 센 값이 없으면 null(미입력, 예: 프론트 · 관리자가 대신 누른 완료)
   function lnPick(x) {
     const d = lnDef(x), i = (st.lnIn || {})[x.id], e = i ? i.ln : (st.lnEdit || {})[x.id], c = x.type === "out" ? lnOfStamp(x.s && x.s.cleaned) : null;
@@ -3798,7 +3798,7 @@
   function lnMake(x, act) {
     const n = lnNeed(x, act); if (!n) return null;
     const nul = () => Object.fromEntries(LN_KEYS.map(k => [k, null]));
-    return Object.assign({ id: x.id, act, title: rLabel(x.r), rc: nul(), ln: nul(), same: OPS.HkLinen.IN_MODE === "same" ? false : false }, n,
+    return Object.assign({ id: x.id, act, title: rLabel(x.r), rc: nul(), ln: nul(), pick: null, split: false }, n,
       { act: act === "cleaned" ? "청소 끝" : "완료", svcAct: act, room: x.r ? { no: x.r.no, b: x.r.b } : null, canDisc: !!(OPS.LinenLedger && lgCan().write) });
   }
   function lnCountOpen(x, act) {
@@ -3836,10 +3836,10 @@
     const d = lnDef(x), p = lnPick(x);
     if (d.why === "cfg" && !p) return "";
     if (d.why === "na" && !p) return "";
-    if (!p) { const w = lnWant(x); return d.why === "na" || (!w.tw && !w.bed) ? "" : `<span class="lnl no">${workOn() && !(x.s && x.s.start) ? "린넨: [▶ 시작]을 누르면 걷은 것 · 넣은 것을 셉니다" : workOn() ? "린넨: 「청소 기록」에서 걷은 것 · 넣은 것을 셉니다" : x.type === "out" ? "린넨: [청소 끝]을 누르면 걷은 것 · 넣은 것을 셉니다" : "린넨: [완료]를 누르면 걷은 것 · 넣은 것을 셉니다"}${d.v ? ` <span class="sub">(<span>기본</span> <span data-noi18n>${esc(lnTxt(d.v))}</span>)</span>` : ""}</span>`; }   // 2026-12-09 직접 입력: 미리 채우지 않음
+    if (!p) { const w = lnWant(x); return d.why === "na" || (!w.tw && !w.bed) ? "" : `<span class="lnl no">${workOn() && !(x.s && x.s.start) ? "린넨: [▶ 시작]을 누르고 [이상 없음] 1번, 다르면 고칩니다" : workOn() ? "린넨: 「청소 기록」에서 [이상 없음] 1번, 다르면 고칩니다" : x.type === "out" ? "린넨: [청소 끝]을 누르고 [이상 없음] 1번, 다르면 고칩니다" : "린넨: [완료]를 누르고 [이상 없음] 1번, 다르면 고칩니다"}${d.v ? ` <span class="sub">(<span>기본</span> <span data-noi18n>${esc(lnTxt(d.v))}</span>)</span>` : ""}</span>`; }   // 2026-12-09 직접 입력: 미리 채우지 않음
     return `<span class="lnl">린넨 <b data-noi18n>${esc(lnTxt(p))}</b>${p.mode === "edit" ? " (기본과 다름)" : ""}${rcHas() ? esc(OPS.HkLinen.lineTxt(rcPick(x), rcExtra(x))) : ""}</span>`;
   }
-  const lnDoneTxt = s => { const l = lnOfStamp(s); return l ? ` · 린넨 ${lnTxt(l)}${l.mode === "edit" ? (s.lnc ? " (기본과 다름)" : " (고침)") : ""}${rcHas() ? OPS.HkLinen.lineTxt(OPS.HkLinen.ofStamp(s)) : ""}` : ""; };
+  const lnDoneTxt = s => { const l = lnOfStamp(s); return l ? ` · 린넨 ${lnTxt(l)}${l.mode === "edit" ? (s.lnc ? " (기본과 다름)" : " (고침)") : s.lnc && s.lnc.m === "std" ? " (기본대로)" : ""}${rcHas() ? OPS.HkLinen.lineTxt(OPS.HkLinen.ofStamp(s)) : ""}` : ""; };
   // [수량 고치기] 창: 품목마다 − 숫자 +. [이대로]를 눌러도 아직 저장되지 않는다 — 청소 끝 · 완료를 누를 때 도장과 함께 남는다
   function lnOpen(id) {
     const x = svcRows().find(y => y.id === id); if (!x) return;
@@ -3858,14 +3858,14 @@
   document.addEventListener("click", e => {
     const t = e.target.closest ? e.target : null; if (!t) return;
     const ed = t.closest("[data-lnedit]"); if (ed) { e.stopPropagation(); lnOpen(ed.dataset.lnedit); return; }
-    // [web] 2026-12-09 린넨 세기 창: 숫자 한 번 누르기 · 해당 없음 품목 [넣었음] · [회수와 같음] · [이대로 청소 끝/완료]
+    // [web] 2026-12-09 린넨 기록 창 → 2026-12-22 기본값 + 다를 때만: [이상 없음] · [다르게] · −/+ · 기본 없는 품목 숫자 · [이대로 청소 끝/완료]
     if (st.lnCnt && t.closest("#dlg")) {
       const C = st.lnCnt, H = OPS.HkLinen, redraw = () => { if (st.work) workDraw(); else $("dlgBody").innerHTML = H.countDlg(C); };
       const pc = t.closest("[data-lnc]"); if (pc) { const [w, k, v] = pc.dataset.lnc.split("."); C[w][k] = +v; redraw(); return; }
-      const na = t.closest("[data-lncna]"); if (na) { const k = na.dataset.lncna.split(".")[1]; C.want[k] = true; redraw(); return; }
+      const pk = t.closest("[data-lnpick]"); if (pk) { H.choose(C, pk.dataset.lnpick); redraw(); return; }   // 2026-12-22 [이상 없음 — 기본대로] / [다르게 넣었음]
+      const sp = t.closest("[data-lnst]"); if (sp) { const [w, k, v] = sp.dataset.lnst.split("."); H.step(C, w, k, +v); redraw(); return; }
+      if (t.closest("[data-lnsplit]")) { C.split = true; redraw(); return; }   // 걷은 수를 넣은 수와 따로
       if (t.closest("[data-lncnaopen]")) { C.naOpen = true; redraw(); return; }   // 2026-12-14 접은 "해당 없음" 품목 펼치기
-      const sm = t.closest("[data-lncsame]"); if (sm) { C.same = sm.dataset.lncsame === "1"; if (!C.same) C.diff = true; redraw(); return; }
-      if (t.closest("[data-lncdiff]")) { C.diff = true; redraw(); return; }   // 2026-12-13 청소 기록 화면: 넣은 수 숫자 칸 펼치기
       if (t.closest("[data-lncok]")) { const v = H.countVal(C); (st.lnIn || (st.lnIn = {}))[C.id] = v; const id = C.id, act = C.svcAct; st.lnCnt = null; $("dlg").close(); svcAct(act, id); return; }
     }
     const pm = t.closest("[data-lnpm]"); if (pm && st.lnDraft) { const k = pm.dataset.lnpm; st.lnDraft[k] = lnNum(st.lnDraft[k] + (+pm.dataset.d)); const b = $("lnv-" + k); if (b) b.textContent = st.lnDraft[k]; return; }
@@ -3919,13 +3919,13 @@
     const tsLeft = TS.filter(y => !tsOf(y.t)).reduce((a, y) => a + y.n, 0);
     const tsBox = !TS.length ? `<p class="sub">객실 타입이 아직 없습니다. 예약표를 올리면 타입이 채워집니다.</p>`
       : `<form id="lnTSetForm" data-keep autocomplete="off"><div class="lntw"><table class="lnt lnts"><thead><tr><th scope="col">객실 타입</th>${LN_ITEMS.map(([, name]) => `<th scope="col">${esc(name)}</th>`).join("")}</tr></thead><tbody>${tsRows}</tbody></table></div>
-        ${tsLeft ? `<p class="lnwarn" role="status">8품목 기본 수량을 정하지 않은 타입의 방 <b>${tsLeft}</b>실 — 이 방들은 수건만 기본값이 있고, 침구는 룸메이드가 센 수만 남습니다.</p>` : ""}
+        ${tsLeft ? `<p class="lnwarn" role="status">8품목 기본 수량을 정하지 않은 타입의 방 <b>${tsLeft}</b>실 — 이 방들은 [이상 없음] 1번으로 끝나지 않고, 룸메이드가 침구 품목을 매번 세어 눌러야 합니다.</p>` : ""}
         ${can ? `<div class="acts"><button type="submit" class="btn main">타입별 기본 수량 저장</button></div><p class="sub hint">그 타입 방 하나에 넣는 수입니다. 그 방에 없는 침대 · 토퍼는 0 — 청소 때 "해당 없음 · 0"으로 미리 채워집니다. 줄을 모두 비우면 그 타입은 아래 인실별 표(수건만)를 씁니다.</p>` : ""}</form>`;
     const tyBox = !TY.length ? `<p class="sub">객실 타입이 아직 없습니다. 예약표를 올리면 타입이 채워집니다.</p>`
       : `<form id="lnTypeForm" data-keep autocomplete="off"><div class="lntw"><table class="lnt lnty"><thead><tr><th scope="col">객실 타입</th><th scope="col">방 수</th><th scope="col">인실</th><th scope="col">짧은 이름</th></tr></thead><tbody>${tyRows}</tbody></table></div>
         ${can ? `<div class="acts"><button type="submit" class="btn main">타입별 인실 저장</button></div><p class="sub hint">예약표에 적힌 객실 타입마다 한 번만 정합니다. 타입 이름에 "2인"처럼 숫자가 있으면 미리 채워 두었습니다 — 확인하고 저장해야 적용됩니다. 짧은 이름(${LN_SHORT_MAX}자까지)은 청소표의 타입 칸에 보이고, 비워 두면 앞 4글자가 보입니다.</p>` : ""}</form>`;
     return `<section class="card lncard" id="lnCard"><h2>린넨 기준표</h2>
-      <p class="sub hint">룸메이드가 청소 때 센 수를 기록합니다. 여기 기본 수량은 참고 · 차이 표시용입니다(바스 · 페이스 타월, 매트리스 커버 퀸 · 싱글 × 침대 · 토퍼, 베개 커버, 이불 커버). 고치는 사람: 키핑 부서장 · SYSTEM OWNER.</p>
+      <p class="sub hint">룸메이드가 [이상 없음]을 누르면 여기 기본 수량이 그대로 투입 · 회수로 기록됩니다 — 틀리면 재고 합계가 모두 틀리니 정확히 넣습니다(바스 · 페이스 타월, 매트리스 커버 퀸 · 싱글 × 침대 · 토퍼, 베개 커버, 이불 커버). 고치는 사람: 키핑 부서장 · SYSTEM OWNER.</p>
       ${bare ? "" : tot + warn}
       <h3 class="hvoh">객실 타입별 기본 수량 <small>8품목</small></h3>${tsBox}
       <h3 class="hvoh">인실별 기본 수량 <small>수건만 · 타입별 표가 없는 타입에 씀</small></h3>
@@ -4199,7 +4199,7 @@
     const act = out ? "cleaned" : "done", phase = out && s.cleaned ? "insp" : "clean";
     const keep = (st.workLn || {})[id];
     st.work = { id, act, title: rLabel(x.r), type: x.type, phase, busy: false };
-    st.lnCnt = phase === "insp" ? null : keep && keep.id === id ? keep : lnMake(x, act);
+    st.lnCnt = phase === "insp" ? null : keep && keep.id === id ? Object.assign(keep, lnNeed(x, act) || {}) : lnMake(x, act);   // 이어 할 때 기본값은 지금 값으로(그사이 불출이 끝났을 수 있음)
     st.insp = insp;
     st.openId = null; st.openRoomId = null; phClear("ip");
     $("dlgBody").scrollTop = 0;   // 2026-12-19 결정 360(P3): 새로 열 때는 맨 위(= ① 수건 · 린넨)부터 — 지난 방의 밀린 자리가 남지 않게
@@ -4230,7 +4230,7 @@
       if (bad) { D.open = bad.z; workDraw(); workFlash(document.querySelector(`#dlgBody [data-iprow="${CSS.escape(bad.id)}"]`)); }
       return;
     }
-    workFlash(document.querySelector("#dlgBody .wkln .lncr.need") || document.querySelector("#dlgBody .wkln [data-lncsame=\"1\"]") || document.querySelector("#dlgBody .wkln"));
+    workFlash((st.lnCnt && !st.lnCnt.pick && document.querySelector("#dlgBody .wkln .lnpick")) || document.querySelector("#dlgBody .wkln .lncr.need") || document.querySelector("#dlgBody .wkln .lncr.stp") || document.querySelector("#dlgBody .wkln"));
   }
   function workDraw() {
     const W = st.work; if (!W) return;
@@ -4243,17 +4243,17 @@
     const none = t => `<p class="lnwarn" role="status">${t}</p>`;
     // [web] 2026-12-19 대표 결정 360 = 가(P4): 단계 번호를 실제 순서대로 — ① 수건 · 린넨 → ② 인스펙(예전엔 ② 린넨이 먼저인데 ① 인스펙 묶음이 위였다). 재실도 같은 순서 · 같은 이름
     const lead = ip ? (fin ? `청소 끝을 저장했습니다. 이제 ② 인스펙을 모두 누르고 [${inspReadyLbl(W.id)}]${openFm(W.id).length ? " → 시설 업무가 끝나면 부서장이 입실 가능" : " 1번이면 끝."}` : "청소 끝을 저장했습니다. 이제 ② 인스펙 항목을 모두 체크하고 [✔ 체크 끝 · 인스펙 대기] → 부서장 · 하우스맨이 확인합니다.")
-      : out ? (fin ? `① 수건 · 린넨을 세고 [✔ 청소 완료] → ② 인스펙을 마치고 [${inspReadyLbl(W.id)}]. 창을 닫아도 누른 것은 남습니다.` : "① 수건 · 린넨을 세고 [✔ 청소 완료] → ② 인스펙 체크 → [✔ 체크 끝 · 인스펙 대기]. 창을 닫아도 누른 것은 남습니다.")
-      : "수건 · 린넨을 세고 [✔ 청소 완료]. 창을 닫아도 누른 것은 남습니다.";   // 2026-12-19 재실 · 전체재실 = 인스펙 없음
+      : out ? (fin ? `① 수건 · 린넨을 고르고 [✔ 청소 완료] → ② 인스펙을 마치고 [${inspReadyLbl(W.id)}]. 창을 닫아도 누른 것은 남습니다.` : "① 수건 · 린넨을 고르고 [✔ 청소 완료] → ② 인스펙 체크 → [✔ 체크 끝 · 인스펙 대기]. 창을 닫아도 누른 것은 남습니다.")
+      : "수건 · 린넨을 고르고 [✔ 청소 완료]. 창을 닫아도 누른 것은 남습니다.";   // 2026-12-19 재실 · 전체재실 = 인스펙 없음
     const lw0 = st.lnCnt ? OPS.HkLinen.countWhy(st.lnCnt) : "";
-    const lnSec = ip ? `<p class="okline">✓ 청소 끝 · 수건 · 린넨 기록함</p>` : st.lnCnt ? OPS.HkLinen.countDlg(st.lnCnt, true) : none("이 방은 린넨 기본 수량이 없어 세지 않습니다. 키핑 부서장이 「재고」 화면 린넨 기준표에서 넣습니다.");
+    const lnSec = ip ? `<p class="okline">✓ 청소 끝 · 수건 · 린넨 기록함</p>` : st.lnCnt ? OPS.HkLinen.countDlg(st.lnCnt, true) : none("이 방은 린넨 기본 수량이 없어 기록하지 않습니다. 키핑 부서장이 「재고」 화면 린넨 기준표에서 넣습니다.");
     // [web] 2026-12-19 v3(결정 359 = 가): 맨 위 단계 표시(누르는 단추 아님) — 지금 단계 = 흰 칸, 끝난 단계 = ✓. 아래 두 묶음과 같은 번호 · 이름
     const lnFin = ip || !!(st.lnCnt && !lw0), inFin = !!(P && P.done), lnNow = !ip && !lnFin, inNow = (!out || ip) && !inFin;
     const step = (cls, on, fin, label, cnt) => `<div class="wkst ${cls}${on ? " on" : ""}${fin ? " fin" : ""}">${fin ? "✓" : ""} ${label}${cnt ? ` <span data-noi18n>${cnt}</span>` : ""}</div>`;
     b.innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>청소 기록 <span class="ipc" data-noi18n>${esc(W.title)}</span></h3>
       ${out ? `<div class="wksteps" aria-hidden="true">${step("ln", lnNow, lnFin, "① 수건 · 린넨", "")}${step("in", inNow, inFin, "② 인스펙", P ? `${P.n}/${P.total}` : "")}</div>` : ""}
       <p class="sub">${lead}</p>
-      <section class="wksec wkln${lnFin ? " fin" : ""}"><h4>${out ? "① " : ""}수건 · 린넨${!ip && st.lnCnt ? ` <span class="ipc">${lw0 ? "세는 중" : "✔ 다 셈"}</span>` : ""}</h4>${lnSec}</section>
+      <section class="wksec wkln${lnFin ? " fin" : ""}"><h4>${out ? "① " : ""}수건 · 린넨${!ip && st.lnCnt ? ` <span class="ipc">${lw0 ? "고르기 전" : "✔ 기록할 준비 됨"}</span>` : ""}</h4>${lnSec}</section>
       ${out ? `<section class="wksec wkin${inFin ? " fin" : ""}"><h4>② 인스펙${P ? ` <span class="ipc" data-noi18n>${P.n} / ${P.total}</span>` : ""}</h4>${D ? OPS.HkInsp.dlg(c, D, rhEn(), true) : none("인스펙 항목이 아직 없습니다. 키핑 부서장이 「재고」 화면에서 넣으면 여기에 나옵니다.")}</section>` : ""}
       ${D && D.fmOpen && out ? `<p class="sub hint">끝나지 않은 시설 업무 <b data-noi18n>${D.fmOpen}</b>건 — 입실 가능은 부서장이 확인합니다.</p>` : ""}
       ${out && !ip && OPS.HkLinen ? `<p class="sub wkdirty">${OPS.HkLinen.dirtyBtn(W.id, !!(st.dirtyPick || {})[W.id])} <span>아주 더러운 방(더티룸)일 때만 · 청소 정산에 배달 1이 더해집니다</span></p>` : ""}
@@ -5104,7 +5104,7 @@
   //   청소 대상 목록에 없는 방은 종류를 추측하지 않고 비운다. 업체는 지점에 한 곳이라 여기 남기지 않는다(정산 화면이 설정에서 읽음)
   const doneSnapOf = (id, room) => { const x = svcRows().find(y => y.id === id); return { kind: x ? x.kind : "", rtype: sheetTypeOf(id) || (room && room.type) || "", ln: x ? lnPick(x) : null, rc: x && lnPick(x) ? rcPick(x) : null, lnc: x ? lncOf(x) : null, dirty: !!(x && x.type === "out" && (st.dirtyPick || {})[id]), insp: (st.inspIn || {})[id] || null }; };   // dirty = [더티룸](2026-12-08, 재실 방만)   // ln = 린넨 투입(기준표 기본값 또는 고친 값, 없으면 null)
   // 센 값(st.lnIn) → 도장의 lnc · 퇴실 방 완료는 청소 끝 도장의 lnc를 그대로
-  const lncOf = x => { const i = (st.lnIn || {})[x.id]; if (i) return { m: i.m, dev: i.dev }; const c = x.type === "out" && x.s && x.s.cleaned && x.s.cleaned.lnc; return c || null; };
+  const lncOf = x => { const i = (st.lnIn || {})[x.id]; if (i) return { m: i.m, dev: i.dev, cnt: i.cnt }; const c = x.type === "out" && x.s && x.s.cleaned && x.s.cleaned.lnc; return c || null; };
   // ---------- [web] 2026-12-21 대표 결정 420 = 가 · 424 = 가: 중요 동작 상태 경고(설계 docs/중요동작-상태경고-420.md) ----------
   //   정상 상태면 창 없음(누름 수 그대로). 상태가 맞지 않을 때만 "무엇이 문제 → 그래도 할지" 창 하나, 막지 않음(서버도 그대로).
   //   [취소] · Esc · 바깥 누름 = 저장 0. [그래도 ○○] = 원래 저장 + 감사 기록 audit_note("warn_skip", 경고 종류 · 동작 · 객실 — 값 없음, 채팅 글 안 생김).

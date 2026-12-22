@@ -73,8 +73,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   // 퇴실 방 O1 시작 → 청소 기록 창(린넨 단계)
   await P.locator(`[data-fsrow="${O1}"] [data-svc="start"], [data-fsrow="${O1}"] [data-work]`).first().click(); await wait(700);
   await shot('04-work-linen-top');
-  for (const kk of ['large', 'small', 'mq', 'tq', 'ms', 'ts', 'pc', 'dc']) { const l = P.locator(`#dlg [data-lnc="rc.${kk}.${kk === 'large' || kk === 'small' ? 2 : 1}"]`); if (await l.count()) await l.first().click(); }
-  await P.locator('#dlg [data-lncsame="1"]').first().click(); await wait(150);
+  for (const kk of ['large', 'small', 'mq', 'tq', 'ms', 'ts', 'pc', 'dc']) { const l = P.locator(`#dlg [data-lnc="ln.${kk}.1"]`); if (await l.count()) await l.first().click(); }
+  await P.locator('#dlg [data-lnpick="std"]').click(); await wait(150);
   const dirty = P.locator('#dlg [data-hkdirty]'); if (await dirty.count()) await dirty.first().click();
   await P.evaluate(() => { const d = document.getElementById('dlg'); [d, d.querySelector('.dlgb, #dlgBody')].forEach(x => { if (x) x.scrollTop = 99999; }); }); await shot('05-work-linen-filled');
   await P.locator('#dlg .wkend').click(); await wait(1000);

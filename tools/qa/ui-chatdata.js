@@ -74,7 +74,7 @@ OPS.SB = { from: q, async rpc(fn, a) { calls.push([fn, JSON.parse(JSON.stringify
   // ⑦ 2026-12-22 큰 수("생수 100병 → 1병"으로 기록되던 것): 불출 0 · 서버로 틀린 수(1 · 99)를 안 보냄 · 실제 수는 화면이 다시 읽음 · 사람이 눌러도 줄여 만들지 않음
   { const i0 = calls.length, body = '1713호 생수 100병이요', r9 = await D.send(body), s9 = last('chat_send')[1].p_parse, w = D.badQty(s9, body);
     let e9 = ''; try { await D.make(r9.id, body, s9); } catch (e) { e9 = e.message; }
-    let ea = ''; try { await D.make(r9.id, 'x', { kind: 'deliv', rid: 'main-1713', room: '1713', items: [{ id: 'water', qty: 100 }] }); } catch (e) { ea = e.message; }
+    let ea = ''; try { await D.make(r9.id, 'x', { kind: 'deliv', rid: 'main-1713', room: '1713', items: [{ id: 'water', qty: 1000 }] }); } catch (e) { ea = e.message; }
     rec('⑦ "생수 100병" = need check · 품목 비움 · 불출 0 · 실제 수 100 · 눌러도 안 만듦(규칙 · AI)', s9.need === 'check' && !s9.items.length && !('qx' in s9) && !r9.made && w && w[0].n === 100 && /99까지/.test(e9) && /99까지/.test(ea) && !calls.slice(i0).some(c => c[0] === 'request'), JSON.stringify({ s9, w, e9 }));
     const i1 = calls.length, b2 = '1713 생수 100병, 1207 생수 2병', r10 = await D.send(b2), s10 = last('chat_send')[1].p_parse, rq2 = calls.slice(i1).filter(c => c[0] === 'request');
     rec('⑦ 여러 건: 큰 수인 건만 안 만들고 나머지는 만듦', s10.list[0].need === 'check' && !s10.list[0].items.length && rq2.length === 1 && rq2[0][1].no === '1207' && rq2[0][1].items.water === 2 && D.badQty(s10.list[0], b2, 0)[0].n === 100 && !D.badQty(s10.list[1], b2, 1), JSON.stringify(s10.list)); }

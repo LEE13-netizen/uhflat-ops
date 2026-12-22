@@ -4562,7 +4562,7 @@
   // [web] 불출 칸(작업대 보내기 안). 품목·수량·방법은 한/영으로 키핑 화면에 뜬다
   function delivForm(M) {
     const D = OPS.Desk;
-    const num = (id, label, en) => `<label class="qcell" title="${esc(en)}"><span>${esc(label)}</span><input type="number" id="${id}" min="0" max="99" value="" placeholder="0" inputmode="numeric"></label>`;
+    const num = (id, label, en) => `<label class="qcell" title="${esc(en)}"><span>${esc(label)}</span><input type="number" id="${id}" min="0" max="${D.qcap()}" value="" placeholder="0" inputmode="numeric"></label>`;
     return `<p class="sub hint">객실 → 품목·수량 → 방법. 키핑 화면에 한/영으로 뜨고, 키핑이 완료를 누르면 보관함으로 갑니다.</p>
       <form id="dForm" class="new" data-keep autocomplete="off">
         <div class="row2">${roomPick("dq", M, st.sendRoom || null, true)}</div>

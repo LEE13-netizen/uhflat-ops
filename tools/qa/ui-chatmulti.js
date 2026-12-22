@@ -58,7 +58,7 @@ async function boot(b, auth, opt) {
         if (fn === 'chat_pin') { window.__pins = window.__pins || []; const p = window.__pins.find(x => x.msg_id === args.p_id);
           if (args.p_on) { if (p) p.off_at = null; else window.__pins.push({ msg_id: args.p_id, by_name: OPS.Auth.name, at: new Date().toISOString(), off_at: null }); } else if (p) p.off_at = new Date().toISOString();
           return { data: { id: args.p_id, on: !!args.p_on }, error: null }; }
-        if (fn === 'chat_parse_edit') { const r = window.__rows.find(x => x.id === args.p_id); r.parse = args.p_parse; return { data: { id: r.id }, error: null }; }
+        if (fn === 'chat_parse_edit') { const r = window.__rows.find(x => x.id === args.p_id); r.parse = JSON.parse(JSON.stringify(args.p_parse)); if (window.__cap) (r.parse.list || [r.parse]).forEach(q => (q.items || []).forEach(x => { x.qty = Math.min(x.qty, window.__cap); })); return { data: r.parse, error: null }; }   // 서버처럼 저장한 해석을 돌려줌. __cap = 99 → 0097 전 서버
         if (fn === 'chat_need') return { data: (window.__need || []).filter(n => { const r = window.__rows.find(x => x.id === n.id); return r && !r.ref_id; }), error: null };   // 서버 0076처럼 기록에 연결된 글은 빠짐
         if (fn === 'chat_link') { const r = window.__rows.find(x => x.id === args.p_id); r.ref_col = args.p_col; r.ref_id = args.p_ref; return { data: { id: r.id }, error: null }; }
         if (fn === 'chat_ref_status') return { data: window.__rows.filter(r => args.p_ids.includes(r.id) && r.ref_id).map(r => ({ id: r.id, col: r.ref_col, ref: r.ref_id, state: (window.__state || {})[r.ref_id] || (() => { const d = JSON.parse(localStorage.getItem('opsFrame:v1:' + r.ref_col) || '{}')[r.ref_id] || {}; return r.ref_col === 'lostFound' ? (d.seen ? 'done' : 'open') : r.ref_col === 'deliveries' ? (d.cancel ? 'cancel' : d.fail ? 'fail' : d.done ? 'done' : d.go ? 'doing' : 'open') : /완료/.test(d.status || '') ? 'done' : 'open'; })(), gone: false })), error: null };   // 기록 상태 = 이 기기 저장소(서버 0076과 같은 판정)
@@ -164,9 +164,26 @@ async function withLinks(page) {
       await page.evaluate(n => { const r = window.__rows[window.__rows.length - 1]; r.rooms = ['main-' + n]; window.__need = [{ id: r.id, why: 'check', rooms: r.rooms, kind: 'deliv' }]; }, n);
       await page.evaluate(() => OPS.Chat.refresh()); await page.waitForTimeout(700);
       const x = await page.evaluate(() => { const id = window.__rows[window.__rows.length - 1].id, m = document.querySelector(`#chatPane .chmsg[data-cid="${id}"]`); return { res: (m.querySelector('.chres') || {}).textContent || '', make: !!m.querySelector('[data-chfix$="|make"]') }; });
-      const W = /생수 100병 — 99를 넘어 확인 필요 · 불출은 안 만들어짐/;
-      rec('⑦ "생수 100병" = 미리보기 · 결과 줄에 100병 · 불출 안 만들어짐 · [이대로] 없음', W.test(pv) && W.test(x.res) && !x.make && (await cnt()) === c0, JSON.stringify({ pv, x, c0 }));
+      const W = /생수 100병 — 99를 넘어 확인 필요 — 보낸 뒤 단추 1번이면 그 수로 기록/, W2 = /생수 100병 맞나요\? 생수 100병 불출/;
+      rec('⑦ "생수 100병" = 미리보기 · 결과 줄에 100병 · 불출 안 만들어짐 · [이대로] 없음', W.test(pv) && W2.test(x.res) && !x.make && (await cnt()) === c0, JSON.stringify({ pv, x, c0 }));
       if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '/chat-qty100.png' });
+      // 결정 465: 0097 전 서버(99로 줄여 돌려줌) = 기록 0 · 알림 · 해석 원래대로 → 0097 서버 = 1번에 100 그대로
+      const ok = async cap => { await page.evaluate(c => { window.__cap = c; }, cap); await page.evaluate(() => { const L = [...document.querySelectorAll('#chatPane [data-chqok]')]; L[L.length - 1].click(); }); await page.waitForTimeout(900);
+        return page.evaluate(() => { const r = window.__rows[window.__rows.length - 1], d = (JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}'))[r.ref_id] || null, m = document.querySelector(`#chatPane .chmsg[data-cid="${r.id}"]`);
+          return { parse: r.parse, d, res: (m.querySelector('.chres') || {}).textContent || '', msg: document.getElementById('chatPane').textContent.match(/서버가 아직[^다]*다/) }; }); };
+      const o1 = await ok(99), n1 = await cnt();
+      rec('⑦ [생수 100병 불출] · 0097 전 서버 = 기록 0 · 99로 저장 안 함 · 알림', n1 === c0 && !o1.d && o1.parse.need === 'check' && !o1.parse.items.length && !!o1.msg, JSON.stringify(o1));
+      const o2 = await ok(0), n2 = await cnt();
+      const see = await page.evaluate(d => ({ line: OPS.Desk.line(d), csv: OPS.CsvSets && OPS.CsvSets.delivRows ? OPS.CsvSets.delivRows([d], d.date, d.date)[0].i_water : null }), o2.d);
+      rec('⑦ [생수 100병 불출] 1번 = 불출 100 그대로 · 결과 줄 접수 · 키핑 한 줄 "생수 100" · CSV 100', n2 === c0 + 1 && o2.d.items.water === 100 && /생수 100 · 접수/.test(o2.res) && /생수 100/.test(see.line) && see.csv === 100, JSON.stringify({ o2, see }));
+      const big = await page.evaluate(async rid => { try { await OPS.Desk.request({ roomId: rid, b: 'main', no: '1', items: { water: 1000 } }, { name: 'q', uid: 'u', role: 'FO' }); return ''; } catch (e) { return e.message; } }, rid[0]);
+      rec('⑦ 불출 저장은 1,000을 줄이지 않고 거절', /999까지/.test(big), big);
+      await page.fill('#chatIn', ''); await page.type('#chatIn', `${n} 휴지 1,000개`); await page.click('#chatSend'); await page.waitForTimeout(900); await page.evaluate(() => OPS.Chat.refresh()); await page.waitForTimeout(400);
+      const k = await page.evaluate(() => { const r = window.__rows[window.__rows.length - 1], m = document.querySelector(`#chatPane .chmsg[data-cid="${r.id}"]`); return { t: m.querySelector('.chres').textContent, b: !!m.querySelector('[data-chqok]') }; });
+      rec('⑦ 1,000 이상 = 단추 없이 확인 필요만', /롤휴지 1,000개 — 99를 넘어 확인 필요/.test(k.t) && !k.b, JSON.stringify(k));
+      await page.fill('#chatIn', ''); await page.type('#chatIn', `${n} 옷걸이 120개, ${rid[1].split('-')[1]} 이불 3개`); await page.click('#chatSend'); await page.waitForTimeout(900); await page.evaluate(() => OPS.Chat.refresh()); await page.waitForTimeout(400);
+      const o3 = await page.evaluate(async () => { const L = [...document.querySelectorAll('#chatPane [data-chqok]')], t = L.length && L[L.length - 1].textContent; if (t) L[L.length - 1].click(); await new Promise(r => setTimeout(r, 900)); return { t, q: Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')).map(x => x.items.hanger).filter(x => x === 120) }; });
+      rec('⑦ 여러 건 글의 그 건도 단추 1번에 120', /옷걸이 120개 불출/.test(o3.t) && o3.q.length === 1, JSON.stringify(o3));
       await page.evaluate(() => { window.__need = []; }); }
     // ⑧ 쉼표 없이 방이 둘(2026-12-22 — 1204 수건이 1203으로 가던 오류): 방마다 제 물건 · 호수가 나란하면 기록 0 + 두 호수 · 안내
     { const [n1, n2] = rid.map(x => x.split('-')[1]), D = () => page.evaluate(() => Object.entries(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')).map(([id, x]) => ({ id, r: x.roomId, i: x.items })));
@@ -177,6 +194,14 @@ async function withLinks(page) {
       rec('⑧ 쉼표 없는 두 방 = 방마다 제 물건', x.made.length === 2 && of(rid[0]) === '{"roll":2}' && of(rid[1]) === '{"detergent":3}', JSON.stringify(x));
       const y = await send(`${n1} ${n2} 이불 2개`), W = /방마다 따로 적어 다시 보내 주세요/;
       rec('⑧ 호수가 나란한 글 = 불출 0 · 두 호수 모두 + 안내(미리보기 · 결과 줄)', !y.made.length && [y.pv, y.res].every(t => t.includes(n1) && t.includes(n2) && W.test(t)), JSON.stringify(y));
+      const y2 = await send(`${n1}, ${n2} 담요 2개`);
+      rec('⑧ 쉼표로 나란한 호수도 같음(불출 0 · 두 호수)', !y2.made.length && y2.res.includes(n1) && y2.res.includes(n2) && W.test(y2.res), JSON.stringify(y2));
+      // ⑨ 한 방 글에 하자 + 물건 = 시설 업무 1 + 불출 1, 한 마디에 섞였으면 물건은 결과 줄에 "기록 안 만듦"
+      const T = () => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:tasks') || '{}')).filter(x => x.kind === 'repair').length), t0 = await T();
+      const z = await send(`${n1} 따뜻한 물이 안 나와요 토퍼 1개도 주세요`), t1 = await T();
+      rec('⑨ 하자 + 물건 한 글 = 시설 업무 1 · 불출 1(예전에는 물건이 표시 없이 빠짐)', t1 === t0 + 1 && z.made.length === 1 && JSON.stringify(z.made[0].i) === '{"topper":1}' && z.made[0].r === rid[0], JSON.stringify({ z, t0, t1 }));
+      const z2 = await send(`${n2} 베개 3개 에어컨 고장`), t2 = await T();
+      rec('⑨ 한 마디에 섞인 물건 = 시설 업무는 만들고 물건은 "기록 안 만듦 — 이 건만 따로"', t2 === t1 + 1 && !z2.made.length && /베개 3 · 기록 안 만듦 — 이 건만 따로 적어 다시 보내 주세요/.test(z2.res), JSON.stringify({ z2, t1, t2 }));
       if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '/chat-room2.png' }); }
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '/chat-multi.png' });
     rec('오류 없음', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');

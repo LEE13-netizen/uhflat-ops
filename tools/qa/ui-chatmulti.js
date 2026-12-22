@@ -156,6 +156,18 @@ async function withLinks(page) {
       await page.evaluate(() => { const L = [...document.querySelectorAll('#chatPane .chmulti')]; const b = L[L.length - 1].querySelectorAll('li')[1].querySelector('[data-chcx]'); if (b) b.click(); }); await page.waitForTimeout(700);
       const after = await page.evaluate(id => ({ cancel: !!(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')[id] || {}).cancel, msg: document.getElementById('chatPane').textContent }), other);
       rec('⑥ 남이 먼저 올린 불출에 연결 → 이름 "다른직원님이" · 그 건 [취소]는 그 불출을 취소하지 않음 + 안내', /이미 다른직원님이 올린 불출에 연결함/.test(msg) && !after.cancel && /다른직원님이 먼저 올린 불출에 연결된 것이라/.test(after.msg), JSON.stringify({ cancel: after.cancel, m1: (msg.match(/✓ 이미[^—]*/) || [''])[0], m2: (after.msg.match(/이 건은[^—]*/) || [''])[0] })); }
+    // ⑦ 큰 수(2026-12-22 "생수 100병 → 1병"): 미리보기 · 결과 줄에 실제로 읽은 수, 불출 0, [이대로 …] 단추 없음
+    { const n = rid[0].split('-')[1], cnt = () => page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')).length), c0 = await cnt();
+      await page.fill('#chatIn', ''); await page.type('#chatIn', `${n}호 생수 100병이요`); await page.waitForTimeout(250);
+      const pv = await page.evaluate(() => document.getElementById('chatPrev').textContent);
+      await page.click('#chatSend'); await page.waitForTimeout(900);
+      await page.evaluate(n => { const r = window.__rows[window.__rows.length - 1]; r.rooms = ['main-' + n]; window.__need = [{ id: r.id, why: 'check', rooms: r.rooms, kind: 'deliv' }]; }, n);
+      await page.evaluate(() => OPS.Chat.refresh()); await page.waitForTimeout(700);
+      const x = await page.evaluate(() => { const id = window.__rows[window.__rows.length - 1].id, m = document.querySelector(`#chatPane .chmsg[data-cid="${id}"]`); return { res: (m.querySelector('.chres') || {}).textContent || '', make: !!m.querySelector('[data-chfix$="|make"]') }; });
+      const W = /생수 100병 — 99를 넘어 확인 필요 · 불출은 안 만들어짐/;
+      rec('⑦ "생수 100병" = 미리보기 · 결과 줄에 100병 · 불출 안 만들어짐 · [이대로] 없음', W.test(pv) && W.test(x.res) && !x.make && (await cnt()) === c0, JSON.stringify({ pv, x, c0 }));
+      if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '/chat-qty100.png' });
+      await page.evaluate(() => { window.__need = []; }); }
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '/chat-multi.png' });
     rec('오류 없음', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
     await ctx.close();

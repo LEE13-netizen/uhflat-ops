@@ -131,7 +131,7 @@
       if (opt.parse === undefined) await D.roomsWait();
       const pz = opt.parse !== undefined ? opt.parse : D.parse(body, { replyTo: opt.replyParse || null });
       // 규칙이 못 잡은 글(kind none, need 없음)은 해석을 싣지 않는다 → 서버가 AI에 보낼지 정한다(0075 · 0078). 대화(chat) · 호수 없음(need)은 싣는다
-      const slim = q => q.kind === "stock" ? { kind: "stock", ask: q.ask || undefined, b: q.b || undefined, lines: q.lines, urgent: q.urgent, need: q.need } : Object.assign({ kind: q.kind, room: q.room, rid: q.rid, items: q.items, how: q.how, urgent: q.urgent, need: q.need },
+      const slim = q => q.kind === "stock" ? { kind: "stock", ask: q.ask || undefined, b: q.b || undefined, lines: q.lines, urgent: q.urgent, need: q.need } : Object.assign({ kind: q.kind, room: q.room, rid: q.rid, items: q.qx ? [] : q.items, how: q.how, urgent: q.urgent, need: q.need },   // qx(99 초과 · 못 읽은 수): 서버가 99로 자르므로(0092 chat_parse_one) 틀린 수를 남기지 않게 품목을 비워 보냄 — 결과 줄은 글을 다시 읽어 실제 수를 보임(badQty)
         q.kind === "clean" ? { from: q.from, to: q.to, kinds: q.kinds, only: q.only, pm: q.pm } : {});   // 청소 요청 칸(결정 326) — 서버는 DB 규칙 0082부터 받음, 그 전에는 서버가 해석을 비움
       // 여러 건(350): 건마다 같은 칸만(조각 글 frag는 보내지 않음 — 원문은 글 본문에만). 서버 0088 전에는 서버가 해석을 비움 → 화면이 글을 다시 읽어 결과 줄을 보임
       const sendParse = !pz || (pz.kind === "none" && !pz.need) ? null : pz.kind === "multi" ? { kind: "multi", urgent: pz.urgent, list: pz.list.map(slim) } : slim(pz);
@@ -159,6 +159,17 @@
       return out;
     },
 
+    // 자동으로 기록하면 안 되는 수(2026-12-22 "생수 100병 → 1병" 고침): [{ id, n(실제로 읽은 수) | null(못 읽음), unit, raw }] 또는 null
+    //   AI 해석 = 품목 수가 그대로 100 이상, 규칙 해석 = 서버에 품목이 비어 있음 → 이 기기에서 같은 글을 다시 읽음(idx = 여러 건 글의 그 건, 호수가 같을 때만)
+    badQty(pz, body, idx) {
+      if (!pz || pz.kind !== "deliv") return null;
+      if (pz.qx) return pz.qx;
+      const max = OPS.ChatParse && OPS.ChatParse.QMAX || 99, big = (pz.items || []).filter(x => x.qty > max).map(x => ({ id: x.id, n: x.qty, unit: "", raw: "" }));
+      if (big.length) return big;
+      if (pz.need !== "check" || (pz.items || []).length || !body) return null;
+      const g = D.parse(body), q = g && g.kind === "multi" ? g.list[idx || 0] : g;
+      return q && q.qx && q.room === pz.room ? q.qx : null;
+    },
     // 해석 결과로 기록 만들기 → 연결. 이미 연결됐으면 그대로
     //   idx = 여러 건 글의 몇 번째 건(결정 350, DB 규칙 0088) — 없으면 한 건 글(지금과 같음)
     async make(msgId, body, pz, idx) {
@@ -171,6 +182,7 @@
       let made;
       if (pz.kind === "deliv") {
         if (!OPS.Desk) throw new Error("불출 기능을 불러오지 못했습니다");
+        if (D.badQty(pz, body, idx)) throw new Error("수량을 그대로 기록할 수 없어 불출을 만들지 않았습니다(한 번에 99까지) — 수를 확인해 주세요");   // 1 · 99로 줄여 기록하지 않음
         const items = {}, tasks = {};
         (pz.items || []).forEach(x => { if (OPS.Desk.TASKS.some(t => t.id === x.id)) tasks[x.id] = true; else if (OPS.Desk.ITEMS.some(t => t.id === x.id)) items[x.id] = x.qty || 1; });
         // 같은 불출 겹침 막기(대표 결정 354 = 가, 50명 동시 사용 점검 2): 오늘 같은 방 · 같은 품목(할 일 포함)의 열린 불출이 있으면 새로 만들지 않고 거기에 연결

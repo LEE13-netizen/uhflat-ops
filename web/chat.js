@@ -412,6 +412,14 @@
   const itemTxt = p => (p.items || []).map(x => { const D = OPS.Desk, it = D && (D.ITEMS.concat(D.TASKS || [])).find(i => i.id === x.id); return (it ? it.ko : x.id) + (x.qty > 1 ? " " + x.qty : ""); }).join(" · ");
   const roomTxt = p => p.rid ? (BN[String(p.rid).split("-")[0]] || "") + " " + (p.room || String(p.rid).split("-").slice(1).join("-")) : "";
   const NEED = { room: "호수를 넣으면 기록으로 보냅니다", bld: "본관 · 신관 — 보낸 뒤 1번 고르기", check: "확인 필요" };
+  // 99를 넘거나 못 읽은 수(2026-12-22 대표 지적 "생수 100병 → 1병"): 실제로 읽은 수를 그대로 보이고 불출은 만들지 않음(원칙 8)
+  function qtyWarn(p, body, i) {
+    const D = CD(), L = D && D.badQty ? D.badQty(p, body, i) : null; if (!L || !L.length) return "";
+    const over = L.filter(x => x.n != null), un = L.filter(x => x.n == null), nm = x => itemTxt({ items: [{ id: x.id, qty: 1 }] });
+    return [over.length ? over.map(x => nm(x) + " " + Number(x.n).toLocaleString("ko-KR") + (x.unit || "")).join(" · ") + " — 99를 넘어 확인 필요" : "",
+      un.length ? un.map(x => nm(x) + (x.raw ? ` "${x.raw}"` : "")).join(" · ") + " — 수를 못 읽어 확인 필요" : ""].filter(Boolean).join(" / ");
+  }
+  const NOREC = " · 불출은 안 만들어짐(잘못 적었으면 고쳐서 다시 보내기)";
   function prevLine(text) {
     const D = CD(); const rp = replyHead(); if (!D || !text.trim()) return rp;
     const rq = replyParseFor(text), p = D.parse(text, { replyTo: rq ? rq.parse : null });
@@ -421,7 +429,7 @@
     }
     if (p && p.kind === "multi") {   // 한 글 여러 건(결정 350): "이 글에서 n건: 1203 불출 · 1507 불출 · 1810 시설"
       const nd = p.list.filter(q => q.need).length;
-      return `<span class="chpv${nd || p.over ? " need" : ""}">→ 이 글에서 ${p.list.length}건: ${esc(p.list.map(q => (q.room || "?") + " " + (KN[q.kind] || (q.kind === "clean" ? "청소" : "확인"))).join(" · "))}${nd ? ` · 확인 필요 ${nd}` : ""}${p.over ? ` · ⚠ 10건 넘음 — 나머지 ${p.over}건은 나눠 보내 주세요` : ""}</span>`;
+      return `<span class="chpv${nd || p.over ? " need" : ""}">→ 이 글에서 ${p.list.length}건: ${esc(p.list.map(q => (q.room || "?") + " " + (KN[q.kind] || (q.kind === "clean" ? "청소" : "확인"))).join(" · "))}${nd ? ` · 확인 필요 ${nd}` : ""}${esc(p.list.map((q, i) => { const w = qtyWarn(q, "", i); return w ? ` · ${q.room} ${w}` : ""; }).join(""))}${p.over ? ` · ⚠ 10건 넘음 — 나머지 ${p.over}건은 나눠 보내 주세요` : ""}</span>`;
     }
     if (p && p.kind === "clean") {
       if (p.need === "check") return `<span class="chpv need">→ 청소 요청 · 오늘 것만 청소표에 넣습니다 — 확인 필요</span>`;
@@ -429,7 +437,8 @@
       return `<span class="chpv${p.pm ? " need" : ""}">→ ${esc(cleanTxt(p))}${D.canClean() ? "" : " · 프론트가 청소표에 넣음"}</span>`;
     }
     if (!p || !KN[p.kind]) return "";
-    if (p.need) return `<span class="chpv need">→ ${KN[p.kind]} · ${esc(NEED[p.need] || "확인 필요")}</span>`;
+    const qw = qtyWarn(p, text);
+    if (p.need) return `<span class="chpv need">→ ${KN[p.kind]} · ${qw ? esc(p.room + " · " + qw + NOREC) : esc(NEED[p.need] || "확인 필요")}</span>`;
     if (p.kind === "deliv" && p.done) return `<span class="chpv">→ ${esc(roomTxt(p))}${itemTxt(p) ? " · " + esc(itemTxt(p)) : ""} · 불출 <b>완료로 기록</b>(키핑 할 일에 안 올림)</span>`;
     return `<span class="chpv">→ ${KN[p.kind]} · ${esc(roomTxt(p))}${itemTxt(p) ? " · " + esc(itemTxt(p)) : ""}${p.urgent ? " · 긴급" : ""}</span>`;
   }
@@ -513,7 +522,7 @@
         return `<li>${esc("→ " + cleanTxt(q))}${c ? ` · <b>${c.mine ? (c.done ? "✓ 청소 끝" : "✓ 청소표에 넣음") : c.other ? "청소표에서 다른 값으로 바뀜" : "아직 청소표에 없음"}</b>` : ""}</li>`;
       }
       if (!KN[q.kind]) return `<li class="need">${head} · ${esc(NEED[q.need] || "무슨 일인지 못 알아봄 — 확인 필요")}</li>`;
-      if (q.need) return `<li class="need">${head} · ${esc(NEED[q.need] || "확인 필요")}</li>`;
+      if (q.need) { const w = qtyWarn(q, m.body, i); return `<li class="need">${head} · ${esc(w ? w + NOREC : NEED[q.need] || "확인 필요")}</li>`; }
       const r = S.ref.get(m.id + ":" + i);
       if (!r) return `<li class="need">${head}${itemTxt(q) ? " · " + esc(itemTxt(q)) : ""} · 기록 없음${mine || isHead() ? ` <button type="button" class="btn sm" data-chmk="${k}">다시 만들기</button>` : ""}</li>`;
       const st = r.gone ? "cancel" : r.state, open = st === "open" || st === "doing";
@@ -652,7 +661,7 @@
     const cp = cleanOf(m); if (cp) return cleanLine(m, cp);
     const p = m.parse; if (!p || !KN[p.kind]) return "";
     if (!m.ref_id && p.need === "bld" && m.uid === me() && personal() && p.room) return `<div class="chres need">→ ${KN[p.kind]} · ${esc(p.room)}호는 어느 동? <span class="chbld">${["main", "annex"].map(b => `<button type="button" class="btn sm" data-chbld="${m.id}|${b}">${BN[b]} ${esc(p.room)}</button>`).join("")}</span></div>`;   // 두 동 같은 호수 → 1번 고르면 기록으로
-    if (!m.ref_id) return p.need ? `<div class="chres need">→ ${KN[p.kind]} · ${esc(NEED[p.need] || "확인 필요")}</div>` : "";
+    if (!m.ref_id) { const w = p.need ? qtyWarn(p, m.body) : ""; return p.need ? `<div class="chres need">→ ${KN[p.kind]} · ${esc(w ? (roomTxt(p).trim() || p.room || "") + " · " + w + NOREC : NEED[p.need] || "확인 필요")}</div>` : ""; }
     const r = S.ref.get(m.id), st = r ? (r.gone ? "cancel" : r.state) : "open";
     if (p.kind === "deliv" && doneOf(m) && (st === "done" || st === "cancel")) return st === "done"   // 이미 한 불출(331): 완료로 기록 · 글 쓴 사람만 [되돌리기]
       ? `<div class="chres s-done">✓ ${esc(roomTxt(p).trim())}${itemTxt(p) ? " " + esc(itemTxt(p)) : ""} 불출 완료로 기록${m.uid === me() && personal() ? ` <button type="button" class="btn sm" data-chdundo="${m.id}">되돌리기</button>` : ""}</div>`
@@ -736,7 +745,7 @@
     const n = S.need.get(m.id); if (!n || !personal() || m.ref_id || multiOf(m)) return "";   // 여러 건 글은 결과 줄에서 건마다
     if (n.why === "bld" || n.why === "stock") return "";   // 결과 줄의 [본관 | 신관] · 재고 [확정]으로(결정 389)
     const rid = (m.rooms || [])[0] || (m.parse && m.parse.rid) || "", btn = (k, t) => `<button type="button" class="btn sm" data-chfix="${m.id}|${k}">${t}</button>`;
-    const p = m.parse || {}, asIs = n.why === "check" && KN[p.kind] && p.rid ? btn("make", "이대로 " + KN[p.kind] + (p.kind === "deliv" && itemTxt(p) ? " · " + esc(itemTxt(p)) : "")) : "";   // 2026-12-22 리허설 B4: "수건 셋"처럼 해석은 됐지만 확실하지 않은 글 = 그 해석 그대로 1번에(틀리면 그냥 대화 · 다른 칸)
+    const p = m.parse || {}, asIs = n.why === "check" && KN[p.kind] && p.rid && !qtyWarn(p, m.body) ? btn("make", "이대로 " + KN[p.kind] + (p.kind === "deliv" && itemTxt(p) ? " · " + esc(itemTxt(p)) : "")) : "";   // 2026-12-22 리허설 B4: "수건 셋"처럼 해석은 됐지만 확실하지 않은 글 = 그 해석 그대로 1번에(틀리면 그냥 대화 · 다른 칸)
     const acts = n.why === "noroom" ? "" : n.why === "unlinked" ? btn("make", "다시 만들기") : rid ? asIs + (p.kind === "defect" && asIs ? "" : btn("defect", "시설로")) + (p.kind === "lost" && asIs ? "" : btn("lost", "분실물로")) + btn("none", "그냥 대화") : btn("none", "그냥 대화");
     return `<div class="chneed"><span>확인 필요 · ${esc(WHY[n.why] || "")}</span>${acts ? `<span class="chneeda">${acts}</span>` : ""}</div>`;
   }

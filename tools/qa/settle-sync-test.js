@@ -126,8 +126,8 @@ const s1 = CORE.stampLedger(L0, null, 'T1'), s2 = CORE.stampLedger([L0[0], Objec
 const s3 = CORE.stampLedger([L0[0]], s2, 'T3');
 ok(s1.every(l => l.t === 'T1') && s2.find(l => l.id === 'A').t === 'T1' && s2.find(l => l.id === 'B').t === 'T2' && s2.find(l => l.id === 'C').t === 'T2' && s3.find(l => l.id === 'B').gone && s3.find(l => l.id === 'B').t === 'T3' && CORE.stampLedger([L0[0]], s3, 'T4').find(l => l.id === 'B').t === 'T3', '장부 바뀐 시각: 같은 줄 = 이전 시각 · 바뀐 줄 · 새 줄 = 지금 · 사라진 줄 = gone(처음 사라진 시각 유지)');
 // D) 화면 계산 묶음(settle/daily.js · month-calc.js · sheet-mode.js): 파일 방식 vs 연동 자료 방식이 같은 결과, 화면에 가짜 번호가 보이지 않음
-const DLY = fs.readFileSync(path.join(ROOT, 'settle/daily.js'), 'utf8'), MON = fs.readFileSync(path.join(ROOT, 'settle/month-calc.js'), 'utf8'), SMD = fs.readFileSync(path.join(ROOT, 'settle/sheet-mode.js'), 'utf8');
-const scr = () => { const w = { XLSX: X }; const c = vm.createContext({ XLSX: X, console, window: w, TextEncoder }); c.globalThis = c; [REC, SYNC, SMD, DLY, MON].forEach(t => vm.runInContext(t, c)); return w; };
+const LGR = fs.readFileSync(path.join(ROOT, 'settle/ledger.js'), 'utf8'), DLY = fs.readFileSync(path.join(ROOT, 'settle/daily.js'), 'utf8'), MON = fs.readFileSync(path.join(ROOT, 'settle/month-calc.js'), 'utf8'), SMD = fs.readFileSync(path.join(ROOT, 'settle/sheet-mode.js'), 'utf8');
+const scr = () => { const w = { XLSX: X }; const c = vm.createContext({ XLSX: X, console, window: w, TextEncoder }); c.globalThis = c; [REC, SYNC, SMD, LGR, DLY, MON].forEach(t => vm.runInContext(t, c)); return w; };   // 화면처럼 ledger.js도(일일 「예약표」 금액 = 장부)
 const files = names => names.map(n => ({ name: n, bytes: bytes(n), sha256: n }));
 const sync = { parts: parts.map(p => ({ ym: p.ym, bld: p.bld, payload: p.payload })), salt: SALT };
 const wF = scr(), dF = wF.SettleDaily.run(files([SHEET].concat(PLATS)), 0);
@@ -151,6 +151,16 @@ ok(dF.source === 'file' && dS.source === 'sync' && !dS.errors.length && sumP(dF)
   const dE = wE.SettleDaily.run(files(PLATS), 0, sync), pe = dE.problems.find(p => /오기입/.test(p.reason));
   ok(pe && dE.totals.sheet === dS.totals.sheet && JSON.stringify(dE.byDate) !== '' && !ledDiff(dE).length && / · /.test(pe.roomText) && !/\d{5,}/.test(pe.roomText.replace(/\D+/g, ' ').split(' ').find(x => x.length >= 5) || ''),
     '엔진 덧붙임 「예약번호 오기입」 줄: 불일치 목록에는 남고(호수 ' + (pe && pe.roomText) + ') 예약표 합계 · 날짜별 금액은 그대로(이중 계산 없음, ' + dS.totals.sheet + ' → ' + dE.totals.sheet + ')'); }
+// 형제 칸 이중 계산(2026-12-22 독립 검수, Ops 11기): 2차 대조가 이름 · 전화로 찾은 칸 + 같은 메모 형제 칸을 합산한 줄(fromSheet: false, 「일치」)을 덧붙이고 형제 칸의 원래 줄은 남는 경우
+//   (재현 꼴: 501 · 502 같은 날 같은 메모 각 100,000 / 플랫폼 200,000 → 예전 그날 예약표 300,000, 장부 200,000) → 그날 · 그 동 「예약표」 금액이 장부를 넘지 않음
+{ const w5 = scr(), E5 = w5.OPS.Settle.recon, rd = E5.runDay; let dk5 = '', add5 = 0;
+  E5.runDay = o => { const d = rd(o), c = d.reconciled.find(r => r.fromSheet && r.status === '일치' && Number(r.sheetAmount) > 0 && r.room != null);
+    if (c) { add5 = Number(c.sheetAmount); dk5 = (c.date && c.date.toISOString ? c.date.toISOString() : String(c.date)).slice(0, 10);
+      d.reconciled.push(Object.assign({}, c, { status: '일치', sheetAmount: add5 * 2, platformAmount: add5 * 2, diff: 0, note: '', basis: '[예약번호 누락] 시트 ' + c.room + '호에 이름이 일치하는 셀이 있어 식별 — 시험', fromSheet: false, secondPass: true, resNo: 'Z1' })); }
+    return d; };
+  const d5 = w5.SettleDaily.run(files(PLATS), 0, sync), sum = r => Object.values(r.byDate[dk5] || {}).reduce((a, e) => a + (e.sheet || 0), 0);
+  const sb = r => ['main', 'annex'].map(b => Object.values((r.byDateB[b] || {})[dk5] || {}).reduce((a, e) => a + (e.sheet || 0), 0)).join('/');
+  ok(add5 > 0 && sum(d5) === sum(dS) && sb(d5) === sb(dS) && d5.totals.sheet === dS.totals.sheet, '2차 대조 형제 칸 합산 줄(+' + add5 * 2 + '원) — 그날 예약표 ' + sum(dS) + ' → ' + sum(d5) + ' · 동별 ' + sb(dS) + ' → ' + sb(d5) + ' · 합계 그대로(장부 상한)'); }
 const fakeAll = Object.keys(parts.reduce((o, p) => Object.assign(o, p.payload.r4), {})).filter(t => !EA.state().platformFilesData.some(e => e.rows.some(r => String(r.resNo) === t)));
 const showsFake = list => list.some(p => fakeAll.some(t => t.length >= 6 && (String(p.resNo).includes(t) || String(p.reason || p.why || '').includes(t))));
 ok(!showsFake(dS.problems) && dS.problems.every(p => !/[!#$%&()*+:;<=>?@]{12,}/.test(p.reason)), '일일 정산 화면: 불일치 줄에 가짜 예약번호 · 대신 메모 기호가 보이지 않음');

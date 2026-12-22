@@ -36,3 +36,8 @@
 .ctm-tbl th,.ctm-tbl td{border-bottom:1px solid var(--hair);padding:5px 8px;text-align:left;white-space:nowrap}
 .ctm-tbl td.m{white-space:normal;min-width:160px;color:var(--muted)}
 @media (max-width:760px){.ctm-src{grid-template-columns:repeat(2,minmax(0,1fr))}.ctm-src>div:nth-child(2){border-right:0}.ctm-src>div:nth-child(-n+2){border-bottom:1px solid var(--hair)}.ctm-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.ctm-det{overflow-x:auto}}
+/* 2026-12-22 결정 445~447: 붙여넣기 종류 꼬리표 · 선택 단계 · 연락처 안내 */
+.ctm-key{display:inline-block;padding:1px 8px;border-radius:6px;font-size:12px;font-weight:700;background:var(--soft);color:var(--ink);margin-left:4px}
+.ctm-key.f{background:var(--warn-bg);color:var(--warn)}
+.ctm-steps .ctm-opt{color:var(--muted)}
+.ctm-cnote{margin:4px 0 8px}

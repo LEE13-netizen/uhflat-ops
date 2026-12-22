@@ -111,4 +111,54 @@ ok(!/010|비번/.test(CM.copyText(C.rows, 'main') + CM.copyText(C.rows, 'annex',
   ok(kOf(R5.rows.main) === kOf(g.main) && kOf(R5.rows.annex) === kOf(g.annex), '⑤ 방마다 청소 종류 = na/와 같음(빠진 방 · 더한 방 0)');
 }
 
-console.log(fail ? 'SOME FAIL' : 'ALL PASS'); process.exit(fail ? 1 : 0);
+// ⑦ 연락처 · 연락수단 · 발송확인 · 색(결정 445 · 446 · 447 = 가) — na/index.html 안 contactFor · copyContactHtml · copyKindHtml을 그대로 떼어 돌려 비교(가짜 연락처만)
+(async () => {
+  const html = fs.readFileSync(ROOT + '/na/index.html', 'utf8'), L = html.split('\n');
+  const at = re => L.findIndex(l => re.test(l));
+  const a1 = at(/^const MSG_STD_CT = \{/), a2 = at(/^function contactPlan\(/), b1 = at(/^const KIND_BG = \{/), b2 = at(/^function kindRows\(/), c1 = at(/^function copyKindHtml\(/);
+  const c2 = L.findIndex((l, i) => i > c1 && /^function /.test(l));
+  ok(a1 > 0 && a2 > a1 && b1 > a2 && b2 > b1 && c1 > b2 && c2 > c1, '⑦ na/ 연락처 · 색 함수를 찾음');
+  const src = [L.slice(a1, a2), L.slice(b1, b2), L.slice(c1, c2)].map(x => x.join('\n')).join('\n');
+  const T7 = '2026-12-23', Y7 = '2026-12-22', cap = [];
+  class ClipboardItem { constructor(o) { this.o = o; } }
+  const nav = { clipboard: { write: items => { cap.push(items[0].o['text/html']); return Promise.resolve(); } } };
+  // 가짜 손님: 본관 3실 · 신관 3실(전화 · 해외 전화 · 메신저 · 연락처 없음), 퇴실 1실
+  const G = { 'main-101': { phone: '010-1234-5678', p1: '01012345678' }, 'main-102': { phone: '+8613912345678', p1: '+8613912345678' }, 'main-103': { msg: '왓츠앱 fakeid_01', mid: 'fakeid_01', mk: '왓츠앱' },
+    'annex-201': { msg: '카톡 kakao_fake', mid: 'kakao_fake', mk: '카톡' }, 'annex-202': { phone: '010-9999-0000', p1: '01099990000' }, 'annex-203': {} };
+  const rows7 = { main: [{ id: 'main-101', room: '101', kind: '재실청소' }, { id: 'main-102', room: '102', kind: '전체재실' }, { id: 'main-103', room: '103', kind: '재실청소' }, { id: 'main-104', room: '104', kind: '객실청소' }],
+    annex: [{ id: 'annex-201', room: '201', kind: '재실청소' }, { id: 'annex-202', room: '202', kind: '전체재실' }, { id: 'annex-203', room: '203', kind: '재실청소' }] };
+  const yAnnex = {}; for (let i = 0; i < 12; i++) yAnnex['9' + i] = { id: 'x', type: '카톡2' };   // 어제 신관 연락수단 대부분 끝 숫자 2 → na/ typeSuffix = "2"
+  const resMats = {}; ['main', 'annex'].forEach(b => { resMats[b] = { commentAt: (room) => { const g = G[b + '-' + room]; return g ? { comment: JSON.stringify(g) } : null; } }; });
+  const SDB = { extractGuest: cm => { const g = JSON.parse(cm); return { phone: g.phone || '', messenger: g.msg || '' }; } };
+  const NAF = new Function('esc', 'contacts', 'st', 'resMats', 'SDB', 'CT', 'T', 'navigator', 'ClipboardItem', 'document', 'contactPlan', 'tsvFor', 'kindRows', 'setTimeout',
+    src + '\nreturn { contactFor, typeSuffix, contactBg, KIND_BG, CONTACT_BG, copyContactHtml, copyKindHtml };');
+  let plan = null, kr = null;
+  const na = NAF(v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
+    { [Y7]: { main: {}, annex: yAnnex } }, { hist: { [Y7]: { main: {}, annex: {} } } }, resMats, SDB, { addDays: MK.addDays }, T7, nav, ClipboardItem, {},
+    () => plan, () => '', () => kr, () => {});
+  // OPS 쪽: 같은 손님을 guest_contacts 줄로(입실일 = 내일 − day)
+  const inp7 = { date: T7, rooms: {} }, gc = [];
+  Object.keys(G).forEach((id, i) => { inp7.rooms[id] = { day: 2 + i }; const g = G[id]; if (g.p1 || g.mid) gc.push({ room: id, ci: MK.addDays(T7, -(2 + i)), phone1: g.p1 || null, msgId: g.mid || null, msgKind: g.mk || null }); });
+  inp7.rooms['main-104'] = {};
+  gc.push({ room: 'main-101', ci: MK.addDays(T7, -30), phone1: '01000000000' });   // 같은 방 예전 손님 — 고르면 안 됨
+  const svcY = { 'main-101': { sent: { at: 1 } }, 'annex-202': { sent: { at: 1 } }, 'main-104': { sent: { at: 1 } } };
+  for (const b of ['main', 'annex']) {
+    const suf = na.typeSuffix(b, Y7), mine = CM.contactRows(rows7[b], b, inp7, gc, svcY);
+    const naR = rows7[b].map(x => na.contactFor(b, x, Y7, suf));
+    ok(mine.every((c, i) => c.id === naR[i].id && c.type === naR[i].type), `⑦ ${b === 'main' ? '본관' : '신관'} 연락처 · 연락수단 = na/ contactFor(줄마다): ` + mine.map(c => (c.type || '-')).join(' '));
+    plan = { rows: mine, cols: { id: 'P', type: 'Q', sent: 'R' } }; cap.length = 0; na.copyContactHtml(b, { textContent: '' }); await new Promise(r => setTimeout(r, 0));
+    const naHtml = cap[0] ? await cap[0].text() : '';
+    ok(naHtml && naHtml === CM.contactCopy(mine, b).html, `⑦ ${b === 'main' ? '본관' : '신관'} 연락처 복사 html(글꼴 · 테두리 · 연락수단 색 · 발송완료 색) = na/ copyContactHtml`);
+    kr = rows7[b]; cap.length = 0; na.copyKindHtml(b, { textContent: '' }); await new Promise(r => setTimeout(r, 0));
+    const naK = cap[0] ? await cap[0].text() : '';
+    ok(naK && naK === CM.kindCopy(rows7[b]).html, `⑦ ${b === 'main' ? '본관' : '신관'} 청소 칸 색 html = na/ copyKindHtml`);
+  }
+  const m7 = CM.contactRows(rows7.main, 'main', inp7, gc, svcY), a7 = CM.contactRows(rows7.annex, 'annex', inp7, gc, svcY);
+  ok(m7[0].id === '010-1234-5678' && m7[0].type === '문자' && m7[1].type === '문자' && m7[2].type === '왓츠앱' && m7[3].id === '' && a7[0].type === '카톡2' && a7[1].type === '문자2' && a7[2].src === 'none',
+    '⑦ 규칙(446): 전화(해외도) → 문자 · 없으면 메신저 종류 · 신관 끝 2 · 퇴실 빈칸 · 연락처 없음 = 빈칸(예전 손님 번호 안 씀)');
+  ok(m7[0].sent === '발송완료' && a7[1].sent === '발송완료' && m7[3].sent === '' && m7[2].sent === '', '⑦ 발송확인(447): 어제 OPS [보냄] 기록 = "발송완료" · 퇴실 줄 · 기록 없는 줄 = 빈칸');
+  ok(JSON.stringify(na.KIND_BG) === JSON.stringify(CM.KIND_BG) && JSON.stringify(na.CONTACT_BG) === JSON.stringify(CM.CONTACT_BG), '⑦ 색표(청소 3색 · 연락수단 11색) = na/');
+  const cc = CM.contactCopy(m7, 'main').text.split('\n');
+  ok(cc.length === 4 && cc.every(l => l.split('\t').length === 3), '⑦ 연락처 복사 글 = 줄 수 그대로 · 3칸(연락처 · 연락수단 · 발송확인)');
+  console.log(fail ? 'SOME FAIL' : 'ALL PASS'); process.exit(fail ? 1 : 0);
+})();

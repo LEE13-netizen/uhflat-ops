@@ -17,7 +17,7 @@ const seed = page => page.evaluate(([D, T]) => {
   days[T] = { id: T, rooms }; days[D] = Object.assign({}, days[D] || {}, { cleanSheet: sheet });
   delete days['2026-12-04'];   // ⑤ 자료 없는 날
   localStorage.setItem('opsFrame:v1:roomDays', JSON.stringify(days));
-  return { a: a.map(id => m.rooms[id].no), n: n.map(id => m.rooms[id].no) };
+  return { a: a.map(id => m.rooms[id].no), n: n.map(id => m.rooms[id].no), ids: a };
 }, [D, T]);
 const AU = { fo: { dept: 'FO', allowed: ['FO'] }, owner: { dept: 'MG', owner: true, admin: true, allowed: ['FO', 'HK', 'FM', 'MG'] }, mg: { dept: 'MG', allowed: ['MG'] },
   hk: { dept: 'HK', head: true, allowed: ['HK'] }, fm: { dept: 'FM', head: true, allowed: ['FM'] }, legacy: { dept: 'FO', kind: 'legacy', allowed: ['FO'] } };
@@ -61,6 +61,21 @@ const ROLE = { fo: 'fo', owner: 'mg', mg: 'mg', hk: 'hk', fm: 'fm', legacy: 'fo'
     await page.click('[data-ctm-copy="annex|1"]'); await page.waitForTimeout(400);
     const a1 = await page.evaluate(async () => { try { return await navigator.clipboard.readText(); } catch (e) { return ''; } });
     rec('④ [신관 B~D 복사] = 3줄 · 3칸(당일 · UH · 호수)', a1.split('\n').length === 3 && a1.split('\n').every(l => l.split('\t').length === 3), JSON.stringify(a1.slice(0, 60)));
+    // ⑦ 연락처 · 색(결정 445~447) — 가짜 연락처 1건(본관 둘째 방 = 연박 2일째 → 입실일 = 내일 − 2)
+    await page.click('[data-ctm="close"]'); await page.waitForTimeout(300);
+    await page.evaluate(([id, ci]) => { window.__ctmFakeGc = [{ room: id, ci, phone1: '01012345678' }]; }, [S.ids[1], '2026-12-01']);
+    await page.click('[data-ctm="open"]'); await page.waitForTimeout(1200);
+    const steps = await page.evaluate(() => [...document.querySelectorAll('#ctmCard [data-ctm-copy]')].map(x => x.dataset.ctmCopy).join(','));
+    rec('⑦ 복사 단추 7개(본관 B~I · 연락처 P~R · 신관 B~D · F~H · 연락처 O~Q · 청소 칸 색 H · G)', steps === 'main|0,main|CT,annex|1,annex|2,annex|CT,main|CL,annex|CL', steps);
+    await page.click('[data-ctm-copy="main|CT"]'); await page.waitForTimeout(500);
+    const ct = await page.evaluate(async () => { try { return await navigator.clipboard.readText(); } catch (e) { return ''; } });
+    const ctl = ct.split('\n');
+    rec('⑦ [본관 연락처 P~R 복사] = 4줄 · 3칸 · 퇴실 줄 빈칸 · 연박 손님 번호 → "문자"', ctl.length === 4 && ctl.every(l => l.split('\t').length === 3) && ctl[0] === '\t\t' && ctl.filter(l => l.startsWith('010-1234-5678\t문자')).length === 1, JSON.stringify(ct.slice(0, 80)));
+    await page.click('[data-ctm-copy="main|CL"]'); await page.waitForTimeout(500);
+    const cl = await page.evaluate(async () => { try { const it = await navigator.clipboard.read(); const h = it[0] && it[0].types.includes('text/html') ? await (await it[0].getType('text/html')).text() : ''; return h; } catch (e) { return 'ERR ' + e.message; } });
+    rec('⑦ [본관 H열 색 복사] = 색이 들어간 표(객실청소 #CFE2F3 · 재실 #F7CAAC · 전체 #00FFFF)', /background-color:#CFE2F3/.test(cl) && /background-color:#F7CAAC/.test(cl) && /background-color:#00FFFF/.test(cl), cl.slice(0, 120));
+    const note = await page.evaluate(() => (document.querySelector('#ctmCard .ctm-cnote') || {}).textContent || '');
+    rec('⑦ 안내 한 줄: 연락처 없는 연박 방 = 빈칸 · 시트에서 직접', /연락처가 없어 빈칸인 연박 방/.test(note), note);
     await page.click('[data-ctm="next"]'); await page.waitForTimeout(1000);
     const nx = await page.evaluate(() => (document.querySelector('#ctmCard .ctm-vd b') || {}).textContent || '');
     rec('⑤ › 다음 날(12/4, 자료 없음) = "객실 자료가 아직 없습니다"', /12\/4\(금\)/.test(nx) && /객실 자료가 아직 없습니다/.test(nx), nx);

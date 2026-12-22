@@ -463,6 +463,5 @@ table.ct tr.ck-lite td.ctsent .lnk,table.ct tr.ck-full td.ctsent .lnk{color:#000
 .fshk .fsbar button{min-height:52px!important;border:1px solid var(--line)!important;background:var(--card)!important;color:var(--ink);border-radius:var(--r-ctl)!important;font-size:15px!important;box-shadow:var(--shadow-1)}
 .fshk .fsbar .fsrep{border-color:var(--hot-line)!important;color:var(--hot)!important}
 .fshk .fsbar button.fslg{flex-grow:1.4;padding:7px 4px;white-space:normal;word-break:keep-all;text-align:center}   /* 「폐기 · 오염 · 분실」이 좁으면 두 줄(말줄임 없음) · 글꼴이 넓은 기기에서도 두 줄이게 옆 단추보다 넓게 */
-body.fsimple main:has(.fslg){padding-bottom:calc(124px + env(safe-area-inset-bottom))}   /* 글자를 크게 써 세 줄이 돼도 마지막 내용이 안 가림 */
 @media(min-width:700px){.fshk .fsbar{padding-left:calc(50% - 320px);padding-right:calc(50% - 320px)}.fshk .fsbar button{flex-direction:row!important;gap:6px!important}}   /* 휴대폰은 아이콘 위 · 글자 아래 그대로(영어 「Discard linen」 폭) */
 

@@ -10210,6 +10210,7 @@
     const cc = !fsOn && st.tab === "center" && chatOn();
     ccPaint(cc, bGate);
     $("view").innerHTML = cc ? (bGate ? "" : centerMap()) : fsOn ? fsView() : dropMsgHtml() + resvTop() + back + (bGate ? bGateView() : (st.tab === "svc" ? asgEntry() + (inOps && viewSw ? viewSw : "") : "") + incomingBar() + (st.tab === "svc" && st.asgBoard && asgUi() ? "" : deptTop()) + barSum([dutyBar(), hvBar(), noteBar(), lostBar(), lgOwnerBar()])) + (bGate ? "" : st.tab === "ctl" ? ctlView() : st.tab === "dash" ? dashView() : st.tab === "naudit" ? naView() : st.tab === "nlog" ? nlView() : st.tab === "board" ? boardView() : st.tab === "svc" ? svcView() : st.tab === "desk" ? deskView() : st.tab === "work" ? hubView() : st.tab === "tpl" ? tplView() : st.tab === "log" ? logView() : st.tab === "rooms" ? archView() : st.tab === "settings" ? settingsView() : st.tab === "shift" ? shiftView() : laterView(st.tab));
+    fitBar(fsOn ? $("view").querySelector(".fsbar") : null);
     // [web] 2026-12-17 흐름 명확화 1: "이 화면 · 지금 할 일" 줄은 작업대 맨 위(제목 줄 바로 아래, 띠들보다 위)로 — 띠는 hubView보다 먼저 그려지므로 그린 뒤 옮긴다
     if (!fsOn && st.tab === "work") { const nl = $("view").querySelector(".hub .nowl"), bb = $("view").querySelector(".backbar"); if (nl) { if (bb) bb.after(nl); else $("view").prepend(nl); } }
     // [web] 2026-12-14 UHC 디자인 기준 v1 적용 2번(결정 246 = 가 "분류 칩 → 맨 위 요약 카드"): 현황판의 분류(.cats)를 화면 맨 위(보기 전환 바로 아래)로 옮겨 요약 카드로 보인다.
@@ -10618,6 +10619,14 @@
     R.style.setProperty("--ctstk", Math.round((getComputedStyle(hd).position === "sticky" ? h : 0) + (ob && !ob.hidden ? ob.getBoundingClientRect().height : 0) + (document.body && document.body.classList.contains("has-envstrip") ? 32 : 0)) + "px");
   }
   window.addEventListener("resize", fitHead);
+  // [web] 2026-12-22 단순 화면 아래 단추 줄의 실제 높이 → --fsbar-h(화면 아래 여백 · 커맨드 센터 단추 자리). 글꼴이 넓거나 글자를 크게 쓰는 기기에서 줄이 높아져도 마지막 내용이 가리지 않게
+  let barRo = null;
+  function fitBar(bar) {
+    const R = document.documentElement, set = () => { if (bar && bar.isConnected) R.style.setProperty("--fsbar-h", Math.ceil(bar.getBoundingClientRect().height) + "px"); };
+    if (barRo) { barRo.disconnect(); barRo = null; }
+    if (!bar) { R.style.removeProperty("--fsbar-h"); return; }
+    set(); try { barRo = new ResizeObserver(set); barRo.observe(bar, { box: "border-box" }); } catch (e) {}
+  }
   try { const ro = new ResizeObserver(fitHead); ro.observe(document.querySelector("header")); const ob = $("openbar"); if (ob) ro.observe(ob); } catch (e) {}
   // [web] 2026-12-07 업무 검색 단추가 머리 줄에 들어오면서: 휴대폰 폭에서 워드마크(UHC)가 제 칸에 다 안 들어가면 숨긴다(시계 위로 겹쳐 그려지지 않게). 자리가 나면 다시 보인다
   // 버전 번호를 누르면: 지금 보는 판이 언제 배포된 것인지 한 줄(문의 · 오류 신고 때 "몇 버전"인지 바로 말할 수 있게). 배포 시각 · 커밋은 OPS_V(배포 때 찍힘)에서 읽는다

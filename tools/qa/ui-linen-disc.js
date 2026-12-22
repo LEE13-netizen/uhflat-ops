@@ -52,7 +52,7 @@ async function write(p, item, qty, why) {
   L = await logRows(page); tt = await toastT(page);
   rec('②-1 키핑 일반: 적기만(확인 줄 없음) · 누른 뒤 한 줄 "… 폐기를 적었습니다. 부서장이 확인하면 반영됩니다."', L.length === 4 && L.slice(2).every(r => r.kind === 'discard' && r.by_uid === 'u-hk1') && /부서장이 확인하면 반영됩니다/.test(tt), tt);
   let m = await mineT(page);
-  rec('②-2 키핑 일반: 확인 단추 없음 · "내가 적은 폐기 확인 대기 2" · 확인 전 [취소] 2개(남의 기록 · 부서장 확인 줄은 안 보임)', m && /내가 적은 폐기 확인 대기 2/.test(m.t) && m.voids === 2 && !(await page.$('[data-lgall]')), m && m.t.slice(0, 200));
+  rec('②-2 키핑 일반: 확인 단추 없음 · "내가 적은 폐기 · 오염 · 분실 확인 대기 2" · 확인 전 [취소] 2개(남의 기록 · 부서장 확인 줄은 안 보임)', m && /내가 적은 폐기 · 오염 · 분실 확인 대기 2/.test(m.t) && m.voids === 2 && !(await page.$('[data-lgall]')), m && m.t.slice(0, 200));
   // 확인 창(confirm)은 ui-common이 받아들인다
   await page.locator('.lgmine [data-lgvoid]').first().click(); await page.waitForTimeout(500);
   L = await logRows(page);
@@ -67,13 +67,13 @@ async function write(p, item, qty, why) {
   const fsb = await mb.page.evaluate(() => { const x = document.querySelector('.fsbar [data-lgnew]'); return x ? { t: x.textContent.trim(), h: Math.round(x.getBoundingClientRect().height), over: document.documentElement.scrollWidth > innerWidth + 1 } : null; });
   rec('②-5 단순 화면(휴대폰) 아래 [🗑 폐기 · 오염 · 분실](여는 창과 같은 낱말) · 44px 이상 · 가로 넘침 없음', fsb && /폐기 · 오염 · 분실/.test(fsb.t) && fsb.h >= 44 && !fsb.over, JSON.stringify(fsb));
   // 넓은 글꼴 = 기기마다 글자 폭이 달라 글자 사이를 1px 벌려 흉내(2026-12-22 GitHub 글꼴에서 영어 360px 세 줄 → 마지막 내용 13px 가림)
-  for (const wide of [0, 1]) for (const lang of ['ko', 'en']) for (const w of [360, 390]) {
+  for (const wide of [0, 1, 2]) for (const lang of ['ko', 'en']) for (const w of [360, 390]) {
     await mb.page.setViewportSize({ width: w, height: 780 }); await mb.page.evaluate(l => localStorage.setItem('opsFrameUi:lang', l), lang); await mb.page.reload(); await mb.page.waitForTimeout(900); await closeDlg(mb.page);
-    if (wide) await mb.page.addStyleTag({ content: '.fsbar button{letter-spacing:1px!important}' });
+    if (wide) { await mb.page.addStyleTag({ content: wide === 1 ? '.fsbar button{letter-spacing:1px!important}' : '.fsbar button.fslg{font-size:30px!important}' }); await mb.page.waitForTimeout(150); }
     const br = await mb.page.evaluate(() => { const bar = document.querySelector('.fsbar'), B = [...bar.querySelectorAll('button')]; scrollTo(0, 1e6); const last = [...document.querySelectorAll('#fsView > *')].filter(x => x !== bar && !bar.contains(x) && x.getBoundingClientRect().height).pop();
       return { t: B.map(x => x.textContent.trim()), h: B.map(x => Math.round(x.getBoundingClientRect().height)), rows: new Set(B.map(x => Math.round(x.getBoundingClientRect().top))).size,
         cut: B.filter(x => { const r = document.createRange(); r.selectNodeContents(x); const a = r.getBoundingClientRect(), c = x.getBoundingClientRect(); return a.left < c.left - 1 || a.right > c.right + 1 || a.top < c.top - 1 || a.bottom > c.bottom + 1; }).length, over: document.documentElement.scrollWidth > innerWidth + 1, hid: Math.round(last.getBoundingClientRect().bottom - bar.getBoundingClientRect().top) }; });
-    rec(`②-5b ${lang} ${w}px${wide ? ' 넓은 글꼴' : ''}: 아래 단추 3개 — 글자 잘림 없음 · 44px 이상 · 넘침 없음 · 마지막 내용이 단추에 안 가림`, br.t.length === 3 && (lang === 'ko' ? /폐기 · 오염 · 분실/ : /Discard · soiled · lost/).test(br.t[1]) && !br.cut && !br.over && br.h.every(h => h >= 44 && h <= 76) && br.hid <= 0, JSON.stringify(br));
+    rec(`②-5b ${lang} ${w}px${['', ' 넓은 글꼴', ' 아주 큰 글자'][wide]}: 아래 단추 3개 — 글자 잘림 없음 · 44px 이상 · 넘침 없음 · 마지막 내용이 단추에 안 가림`, br.t.length === 3 && (lang === 'ko' ? /폐기 · 오염 · 분실/ : /Linen issue/).test(br.t[1]) && !br.cut && !br.over && br.h.every(h => h >= 44 && (wide === 2 || h <= 76)) && br.hid <= 0, JSON.stringify(br));
     //SHOT
   }
   await mb.page.evaluate(() => localStorage.setItem('opsFrameUi:lang', 'ko'));

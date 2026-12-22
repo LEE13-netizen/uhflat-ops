@@ -1619,7 +1619,7 @@ html,body{overscroll-behavior-y:contain}
 /* [web] 2026-12-06 3단계 ② 키핑 일반 직원(룸메이드) 단순 화면 — js/app.js fsView · docs/현장직원-단순화면-설계.md 3 · 4 · 6장
    메뉴 없이 한 화면. 색의 뜻은 하나씩: 빨강 = 들어가지 마세요 · 노랑 = 새 내용 · 초록 = 끝 · 회색 = 기다림 · 수리 중. 단추는 48px 이상 */
 body.fsimple>header,body.fsimple .side,body.fsimple #scrim,body.fsimple>footer,body.fsimple #openbar{display:none!important}
-body.fsimple main{padding-top:0;padding-bottom:calc(104px + env(safe-area-inset-bottom))}
+body.fsimple main{padding-top:0;padding-bottom:calc(var(--fsbar-h,calc(92px + env(safe-area-inset-bottom))) + 12px)}   /* --fsbar-h = 아래 단추 줄의 실제 높이(js/app.js fitBar) — 글꼴 · 글자 크기가 달라도 마지막 내용이 안 가림 */
 body.fsimple .undobar{bottom:calc(92px + env(safe-area-inset-bottom))}
 body.fsimple .opstoast{top:max(12px,env(safe-area-inset-top));bottom:auto;transform:translate(-50%,-160%)}
 body.fsimple .opstoast.on{transform:translate(-50%,0)}

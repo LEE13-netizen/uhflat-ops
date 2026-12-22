@@ -7,7 +7,7 @@
 .chbadge[hidden]{display:none}
 /* 단순 화면(머리줄이 숨는 키핑 · 시설 일반 직원)만 둥근 단추 */
 .chatfab{display:none}
-body.fsimple .chatfab{display:grid;place-items:center;position:fixed;right:14px;bottom:calc(112px + env(safe-area-inset-bottom));z-index:40;width:56px;height:56px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);box-shadow:var(--shadow-float)}
+body.fsimple .chatfab{display:grid;place-items:center;position:fixed;right:14px;bottom:calc(var(--fsbar-h,calc(92px + env(safe-area-inset-bottom))) + 20px);z-index:40;width:56px;height:56px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);box-shadow:var(--shadow-float)}
 body.fsimple .chatfab svg{width:24px;height:24px}
 body.chat-on .chatfab{display:none}
 

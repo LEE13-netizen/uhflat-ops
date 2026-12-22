@@ -276,7 +276,7 @@ function syncResv() {
     var need = {}, file = null, same = 0;
     targets.forEach(function (k) {
       try {
-        if (found.fail) { post_(RESV_URLS[k], secret, { step: 'fail', code: found.fail === 'gperm' ? 'gperm' : 'gapi' }); last.push(k + ':구글 ' + found.fail + '(' + GERR + ')'); return; }
+        if (found.fail) { post_(RESV_URLS[k], secret, { step: 'fail', code: found.fail === 'gperm' ? 'gperm' : 'gapi', http: httpOf_() }); last.push(k + ':구글 ' + found.fail + '(' + GERR + ')'); return; }
         var r = post_(RESV_URLS[k], secret, { step: 'file', files: found.files });
         if (r.status === 'need') { need[k] = 1; file = r.file; } else { if (r.status === 'nochange') same++; last.push(k + ':' + r.status + (r.code ? '(' + r.code + ')' : '')); }
       } catch (e) { last.push(k + ':오류'); console.error('예약표 보내기 실패(' + k + '): ' + String(e && e.message || e).slice(0, 120)); }
@@ -288,11 +288,17 @@ function syncResv() {
     if (lastRead && Date.now() - lastRead < gap) { last.push('바뀜 · 읽기 대기(마지막 읽기 ' + Math.round((Date.now() - lastRead) / 6e4) + '분 전, 간격 ' + gap / 6e4 + '분)'); return; }
     P.setProperty('RESV_READ_AT', String(Date.now()));
     var got = google_(function () { return resvRead_(file.id, plan); });
+    // 2026-12-22(Ops 11기 — 12/22 21:44 뒤 30분 멈춤): 구글이 5xx · 429면 잠깐 쉬고 1번 더 읽음
+    if (got.fail === 'google' || got.fail === 'gquota') { var h1 = httpOf_(); Utilities.sleep(got.fail === 'gquota' || h1 === 429 ? 5000 : 2000); last.push('다시 읽기(' + GERR + ')'); got = google_(function () { return resvRead_(file.id, plan); }); }
+    // 읽기가 실패하면 읽은 시각을 되돌려 다음 5분 실행에서 다시 읽음 — 연속 2번까지만(그 뒤는 지금 간격, 하루 실행 한도를 갉아먹지 않게)
+    var failN = got.fail ? +(P.getProperty('RESV_FAILN') || 0) + 1 : 0;
+    P.setProperty('RESV_FAILN', String(failN));
+    if (got.fail) { if (failN <= RESV_FAIL_FAST) { P.setProperty('RESV_READ_AT', String(lastRead || 0)); last.push('읽기 실패 — 다음 실행에서 다시 읽음(연속 ' + failN + ')'); } else last.push('읽기 실패 연속 ' + failN + ' — 지금 간격(' + gap / 6e4 + '분) 대기'); }
     var out = got.fail ? null : resvParse_(got.api, plan.today, plan.gDays, !!plan.borders);
     var body = out ? JSON.stringify({ step: 'data', files: found.files, file: file, today: plan.today, stays: out.stays, hid: out.hid }) : '';
     Object.keys(need).forEach(function (k) {
       try {
-        if (got.fail) { post_(RESV_URLS[k], secret, { step: 'fail', code: got.fail === 'head' ? 'head' : got.fail === 'gperm' ? 'gperm' : 'gapi' }); last.push(k + ':' + got.fail + '(' + GERR + ')'); return; }
+        if (got.fail) { post_(RESV_URLS[k], secret, { step: 'fail', code: got.fail === 'head' ? 'head' : got.fail === 'gperm' ? 'gperm' : 'gapi', http: httpOf_() }); last.push(k + ':' + got.fail + '(' + GERR + ')'); return; }
         var d = postRaw_(RESV_URLS[k], secret, body);
         last.push(k + ':' + d.status + (d.code ? '(' + d.code + ')' : '') + (d.n !== undefined ? ' 바뀐 방 ' + d.n : ''));
       } catch (e) { last.push(k + ':오류'); console.error('예약표 보내기 실패(' + k + '): ' + String(e && e.message || e).slice(0, 120)); }
@@ -748,6 +754,9 @@ function resvRead_(fileId, plan) {
 // ---- 구글 읽기(스크립트 계정의 읽기 권한 토큰) ----
 // 구글 오류는 종류만 OPS로 보낸다. 어디서(단계) · 응답 번호 · 구글이 붙인 이유 낱말(예: accessNotConfigured)은 이 스크립트의 실행 기록 · status에만 남긴다(시트 값 없음)
 var GERR = '';
+// 구글 응답 상태 번호(값 없음) — 서버 실패 기록(sync_runs msg)에 붙여 500 · 503 · 429를 구분한다. 없으면 null
+function httpOf_() { var m = String(GERR || '').match(/(?:^|\s)([1-5]\d\d)(?:\s|$)/); return m ? +m[1] : null; }
+var RESV_FAIL_FAST = 2;   // 읽기 실패 뒤 바로 다시 읽는 횟수(연속)
 function gfetch_(url, stage) {
   var res = UrlFetchApp.fetch(url, { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
   var c = res.getResponseCode();

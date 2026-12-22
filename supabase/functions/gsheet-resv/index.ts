@@ -93,13 +93,21 @@ Deno.serve(async (req) => {
   if (b.step === "plan") return json(200, Object.assign({ status: "plan" }, CORE.plan(now)));
   if (b.step === "fail") {
     const code = Object.prototype.hasOwnProperty.call(CORE.PUSH_FAIL, b.code) ? b.code : "script";
-    await admin.rpc("gsheet_resv_mark", { p: { status: "fail", code, msg: CORE.PUSH_FAIL[code], why: "push" } });
+    const http = Number.isInteger(b.http) && b.http >= 100 && b.http <= 599 ? b.http : null;   // 2026-12-22: 구글 응답 상태 번호만(값 없음)
+    await admin.rpc("gsheet_resv_mark", { p: { status: "fail", code, msg: CORE.PUSH_FAIL[code] + (http ? " (구글 응답 " + http + ")" : ""), why: "push" } });
     return json(200, { status: "fail", code });
   }
   if (b.step !== "file" && b.step !== "data") return json(400, { error: "step = plan · file · data · fail" });
   if (b.step === "file") {
-    const { data: go } = await admin.rpc("gsheet_resv_try_start");
-    if (!go) return json(200, { status: "skip" });
+    // 2026-12-22(Ops 11기): 연결 실패(게이트웨이 522 등)를 "겹침 skip"과 구분 — 1번 다시, 그래도 실패면 code db + 실패 기록
+    let st = await admin.rpc("gsheet_resv_try_start");
+    if (st.error) { await new Promise(r => setTimeout(r, 1500)); st = await admin.rpc("gsheet_resv_try_start"); }
+    if (st.error) {
+      const msg = "OPS 연결 실패(" + String(st.error.code || (st.error as any).status || "").replace(/[^0-9A-Za-z]/g, "").slice(0, 8) + ")";
+      try { await admin.rpc("gsheet_resv_mark", { p: { status: "fail", code: "db", msg, why: "push" } }); } catch { /* 기록도 실패하면 응답만 */ }
+      return json(200, { status: "fail", code: "db", msg });
+    }
+    if (!st.data) return json(200, { status: "skip" });
   }
   try {
     return json(200, b.step === "file" ? await fileStep(admin, b, now) : await dataStep(admin, b, now));

@@ -66,6 +66,10 @@ ok(CM.copyText(C.rows, 'main') === tab(plan[0].values), '④ 본관 복사 글 =
 ok(CM.copyText(C.rows, 'annex', 1) === tab(plan[1].values) && CM.copyText(C.rows, 'annex', 2) === tab(plan[2].values), '④ 신관 B~D · F~H = writePlan 두 덩어리');
 ok(CM.copyText(C.rows, 'main').split('\n')[0].split('\t').length === 8 && CM.copyText(C.rows, 'annex', 1).split('\n')[0].split('\t').length === 3 && CM.copyText(C.rows, 'annex', 2).split('\n')[0].split('\t').length === 3, '④ 칸 수 본관 8 · 신관 3 + 3(E 비번 칸 없음)');
 ok(!/010|비번/.test(CM.copyText(C.rows, 'main') + CM.copyText(C.rows, 'annex', 2)), '④ 복사 글에 연락처 · 비번 없음');
+// 2026-12-22 결정 448(Ops 조건): 신관 B~E = B~D 글자 그대로 + E(그 호수 OPS 비번, 없으면 빈칸) — 줄 순서가 바뀌어도 비번이 같은 호수 줄에
+{ const A = C.rows.annex || [], pw = {}; if (A[0]) pw[A[0].id] = '0000#';
+  const e = CM.copyTextPw(C.rows, pw).split('\n'), d = CM.copyText(C.rows, 'annex', 1).split('\n');
+  ok(A.length > 0 && e.length === d.length && e.every((l, i) => l === d[i] + '\t' + (i === 0 ? '0000#' : '')), '④ 신관 B~E = B~D + 같은 호수 비번(없으면 빈칸) · 4칸'); }
 
 // ⑥ ※확인(결정 439 = 가 — OPS 자료로 만들 수 있는 것만)
 {

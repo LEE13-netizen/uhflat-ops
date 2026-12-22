@@ -69,7 +69,7 @@ const FAKE = (o) => {
   // ③ 키핑, 0091 있음
   { const { ctx, p } = await open('hk', { auth: { dept: 'HK', role: 'dept_admin', head: true, allowed: ['HK'] }, board: [{ room: X, k: 'in', note: '침구 추가 요청' }] });
     const g = await roomWin(p);
-    const fns = await p.evaluate(() => [...new Set(window.__g.calls.map(c => c.fn))].join());
+    const fns = await p.evaluate(() => [...new Set(window.__g.calls.map(c => c.fn))].filter(f => /^guest_/.test(f)).join());   // 손님 정보 함수만 셈(2026-12-22 0095 door_pw_can은 손님 정보가 아님 — 키핑 부서장은 비번을 봄)
     rec('③ 키핑 객실 창: 「객실 특이사항 침구 추가 요청」 한 줄 · 이름 없음', !!g && g.id === 'gStay' && /객실 특이사항\s*침구 추가 요청/.test(g.txt) && !/FAKENOTE/.test(g.txt), g ? (g.txt || g.dbg || '').slice(0, 300) : '없음');
     rec('③ 키핑이 부른 함수 = guest_note_board만(손님 정보 guest_get 0번)', fns === 'guest_note_board', fns);
     await ctx.close(); }

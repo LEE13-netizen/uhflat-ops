@@ -122,6 +122,8 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
     // 2026-12-21 대표 지시("세로 표로 진행"): 일자별 = 날짜 줄(30일) + 월 합계 줄, 날짜를 누르면 그날 일일 정산 · 플랫폼별 월 합계 표
     const head = await B.pg.evaluate(() => ({ rows: document.querySelectorAll('#amtD tbody tr').length, foot: document.querySelector('#amtD tfoot').textContent.slice(0, 20), link: (document.querySelector('#amtD tbody a') || {}).getAttribute ? document.querySelector('#amtD tbody a').getAttribute('href') : '', pl: document.querySelectorAll('#probs > li.pl-r:not(.pl-t)').length }));
     rec('월: 「예약표 금액 · 일자별」 = 날짜 세로 줄(30일) · 월 합계 줄 · 날짜 → 일일 정산 · 아래 플랫폼별 월 합계 표', head.rows === 30 && /월 합계/.test(head.foot) && /index\.html\?d=2026-11-01/.test(head.link) && head.pl > 0, JSON.stringify(head));
+    const dm = await B.pg.evaluate(() => { const e = document.getElementById('dmLine'); return e && !e.hidden ? e.textContent.replace(/\s+/g, ' ') : ''; });
+    rec('월 462: 「일일 합계(이 달 체크인 · 예약 전체) − 월 합계(이 달 밤)」 한 줄 · 달을 걸친 밤으로 풀이', /일일 합계\(이 달 체크인 · 예약 전체\) [\d,]+원 − 월 합계\(이 달 밤\) [\d,]+원 = /.test(dm) && /다음 달로 넘어간 밤 \d+건/.test(dm) && !/설명 안 됨/.test(dm), dm.slice(0, 200));
     const A = await mk('month.html', '?grade=detail', false);
     await A.pg.evaluate(async fs2 => { await window.__settleMonthTake(fs2.map(([n, b]) => new File([new Uint8Array(b)], n))); }, files([D.sheet].concat(D.plats)));
     await A.pg.waitForSelector('#resCard:not([hidden])', { timeout: 15000 }).catch(() => {});

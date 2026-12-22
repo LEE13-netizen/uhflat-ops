@@ -156,6 +156,8 @@ body{background:var(--bg-grid,none),var(--bg)}
   .av-list .probs.pl>li.pl-sub .av-li-act{padding:0 14px 8px;flex-wrap:wrap}
 }
 .pl-cmp{padding:0 14px;margin:4px 0 10px}
+/* 2026-12-22 결정 462: 일일 합계 ↔ 월 합계 다른 이유 한 줄 */
+.dm-line{margin:0 0 8px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.dm-line .xp-rest{color:var(--hot)}
 /* 2026-12-22 특이사항 되읽기(settle/issues.js): 줄 아래 「적음」 · 이 날 적은 특이사항 */
 .av-list .probs.pl>li.pl-sub .is-line{margin:0 14px 6px 28px}
 .is-line{padding:6px 10px;border:1px solid var(--line);border-left:3px solid var(--ok,#257C55);border-radius:8px;background:var(--card);font-size:14px;line-height:1.5;overflow-wrap:anywhere}

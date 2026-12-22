@@ -7353,6 +7353,7 @@
     let to; try { to = readRoom("rcRmTo"); } catch (err) { flash(err.message); return; }
     if (to.roomId === id) { flash("기존 객실과 새 객실이 같습니다."); return; }
     const why = $("rcRmWhy").value; if (!rcWhyOf(why)) { flash("사유를 골라 주십시오."); $("rcRmWhy").focus(); return; }
+    if (!(await warnGate(to.roomId, "rcto"))) { flash("룸체인지를 등록하지 않았습니다."); return; }   // 2026-12-22 리허설 B1: 객실 창 길도 옛 도구 길(결정 420 · 424 F6)과 같은 경고 — 새 방이 정비 전 · 손님 있음 · 판매 중지 · 긴급 하자면 등록 전에 한 번 묻는다
     b.disabled = true;
     try { const r = await rcRegister(from, to, why, ($("rcRmMemo").value || "").trim()); st.rcOpen = null; st.rcDone = { id, resv: r.resv }; flash("✓ " + r.sum); openRoom(id, true); render(); }
     catch (err) { flash("룸체인지를 등록하지 못했습니다: " + ((err && err.message) || err)); }

@@ -138,7 +138,8 @@
       const r = await D.rpcT("chat_send", { p_body: body, p_client_id: k, p_mentions: opt.mentions || [], p_reply: opt.reply || null, p_parse: sendParse }, "보내지 못했습니다. 연결을 확인하고 다시 보내 주세요.", D.SEND_MS);
       const out = { id: r && r.id, dup: !!(r && r.dup), key: k, parse: pz };
       // 다시 보내기로 이미 있던 줄(dup)이 와도 기록 만들기는 한다 — 첫 요청이 글만 남기고 끊겼을 수 있음. make는 이미 연결된 글이면 그대로 돌려줌(겹침 없음)
-      if (out.id && pz && REC[pz.kind]) {
+      // 2026-12-22 리허설 B4: 확인 필요(need — "수건 셋" 같은 애매한 수 · 두 동 같은 호수 등)인 한 건 글은 여러 건 글과 같이 기록을 바로 만들지 않는다(결정 411 · 293 ③ — 사람이 결과 줄 · 「확인 필요」에서 1번 정리)
+      if (out.id && pz && REC[pz.kind] && !pz.need) {
         try { out.made = await D.make(out.id, body, pz); } catch (e) { out.err = e.message; }
       }
       if (out.id && pz && pz.kind === "multi") {   // 건마다 기록 → 연결(한 건이 실패해도 나머지는 만듦 — 실패한 건은 「확인 필요」 · 결과 줄 [다시 만들기])

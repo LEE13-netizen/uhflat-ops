@@ -66,6 +66,11 @@ OPS.SB = { from: q, async rpc(fn, a) { calls.push([fn, JSON.parse(JSON.stringify
     rec('⑤ 요청 말투는 완료 안 함', r6.made && !r6.made.done && !calls.slice(i1).some(c => c[0] === 'done'), JSON.stringify(r6.made));
     await D.undoDoneDeliv(r5.id); const cn = calls.filter(c => c[0] === 'cancel').pop();
     rec('⑤ 되돌리기 = 그 불출 기록 「취소」(글 쓴 사람)', cn && cn[1] === r5.made.id && cn[2].uid === 'u-me', JSON.stringify(cn)); }
+  // ⑥ 2026-12-22 리허설 B4: 확인 필요(need)인 한 건 글은 기록을 바로 만들지 않음(결정 411 "수건 셋" = 바스 3 + 「확인 필요」) — 여러 건 글과 같은 규칙
+  { const i0 = calls.length; const r7 = await D.send('본관 1713 수건 셋'); const s7 = last('chat_send')[1];
+    rec('⑥ B4 "1713 수건 셋" = 해석 실음(바스 3 · need check) · 불출 기록 0 · 연결 0', s7.p_parse && s7.p_parse.kind === 'deliv' && s7.p_parse.need === 'check' && !calls.slice(i0).some(c => c[0] === 'request' || c[0] === 'chat_link') && !r7.made, JSON.stringify({ p: s7.p_parse, made: r7.made }));
+    const i1 = calls.length; const r8 = await D.send('본관 1713 수건 2셋');
+    rec('⑥ B4 "1713 수건 2셋"(확인 필요 아님) = 지금처럼 바로 불출(바스 2 + 페이스 2)', r8.made && r8.made.col === 'deliveries' && calls.slice(i1).some(c => c[0] === 'request'), JSON.stringify(r8.made)); }
   // ④
   noTable = true; let on = null; try { await D.latest(); } catch (e) { on = D.on; }
   rec('④ 0074 없음 = on false', on === false, String(on));

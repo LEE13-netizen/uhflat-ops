@@ -100,10 +100,21 @@ const dlg = p => p.evaluate(() => {
       { const OUT = ids.find(k => /퇴실/.test(rooms[k].stay || '') && k !== ST);
         await p.locator('#dlgBody [data-rcroom="open"]').click(); await p.waitForTimeout(500);
         await p.evaluate(no => { const i = document.getElementById('rcRmToNo'); i.value = no; i.dispatchEvent(new Event('input', { bubbles: true })); const sb = document.getElementById('rcRmToB'); if (sb) { sb.value = 'main'; sb.dispatchEvent(new Event('change', { bubbles: true })); } document.getElementById('rcRmWhy').value = 'guest'; }, OUT.split('-')[1]);
-        await p.locator('#dlgBody [data-rcroom="save"]').click(); await p.waitForTimeout(1200);
+        const wInfo = () => p.evaluate(() => { const d = document.getElementById('warnDlg'); return d && d.open ? { t: d.innerText.replace(/\s+/g, ' '), go: (d.querySelector('[data-warn="1"]') || {}).textContent || '' } : null; });
+        // 2026-12-22 리허설 B1: 객실 창 길도 등록 전에 결정 420 경고 창(옛 도구 길과 같은 문구) — [취소] = 등록 0 · 업무 0, [그래도 등록] = 등록
+        const nT0 = Object.keys(await p.evaluate(() => JSON.parse(localStorage.getItem('opsFrame:v1:tasks') || '{}'))).length;
+        await p.locator('#dlgBody [data-rcroom="save"]').click(); await p.waitForTimeout(600);
+        const wb1 = await wInfo(p); if (wb1) { await p.locator('#warnDlg [data-warn="0"]').click(); await p.waitForTimeout(500); }
+        const nb1 = (await p.evaluate(() => window.__rcNotes.length)), stillOpen = await p.evaluate(() => !!document.querySelector('#dlgBody .rcbox'));
+        const nT1 = Object.keys(await p.evaluate(() => JSON.parse(localStorage.getItem('opsFrame:v1:tasks') || '{}'))).length;
+        rec('⑨ B1 객실 창 [룸체인지 등록] → 새 방이 정비 전이면 등록 전 경고 창("룸체인지를 등록할까요?" · [그래도 등록]) · [취소] = 등록 0(감사 기록 · 업무 그대로, 창 그대로)', wb1 && /룸체인지를 등록할까요/.test(wb1.t) && /그래도 등록/.test(wb1.go) && nb1 === 3 && nT1 === nT0 && stillOpen, JSON.stringify({ wb1, nb1, nT0, nT1, stillOpen }));
+        await p.locator('#dlgBody [data-rcroom="save"]').click(); await p.waitForTimeout(600);
+        const wb2 = await wInfo(p); if (wb2) { await p.locator('#warnDlg [data-warn="1"]').click(); }
+        await p.waitForTimeout(1200);
         const line8 = await p.evaluate(() => ((document.querySelector('#dlgBody .rcresv') || {}).innerText || ''));
-        rec('⑨ R8 정비 전 방(오늘 퇴실 · 입실 가능 전)으로 룸체인지 → 결과 줄 "정비 전 방 — 키핑 확인 필요" · 빈 방일 때는 그 줄 없음', /정비 전 방 — 키핑 확인 필요/.test(line8) && !/정비 전 방/.test(g.line), JSON.stringify({ line8, g: g.line })); }
-      const notes = await p.evaluate(() => window.__rcNotes);
+        rec('⑨ R8 정비 전 방(오늘 퇴실 · 입실 가능 전)으로 [그래도 등록] → 결과 줄 "정비 전 방 — 키핑 확인 필요" · 빈 방일 때는 경고 창 · 그 줄 없음', !!wb2 && /정비 전 방 — 키핑 확인 필요/.test(line8) && !/정비 전 방/.test(g.line), JSON.stringify({ wb2: !!wb2, line8, g: g.line })); }
+      const notesAll = await p.evaluate(() => window.__rcNotes), notes = notesAll.filter(n => n[0] === 'room_change'), skips = notesAll.filter(n => n[0] === 'warn_skip');
+      rec('⑨ B1 [그래도 등록] = 경고 무시 기록 warn_skip 1번(target rcto · 새 방)', skips.length === 1 && skips[0][1].target === 'rcto' && /notready/.test(skips[0][1].kind), JSON.stringify(skips));
       rec('⑨ 399 등록마다 감사 기록 한 줄(room_change · 사유 · 옛 방 → 새 방, 손님 정보 없음)', notes.length === 4 && notes.slice(0, 3).every(n => n[0] === 'room_change' && n[1].room === ST && n[1].target === FREE) && notes.map(n => n[1].kind).join() === 'guest,retouch,facility,guest' && notes.every(n => Object.keys(n[1]).every(k => ['kind', 'room', 'target', 'dept'].includes(k))), JSON.stringify(notes));
       await closeDlg(p); }
     rec('② 「인수인계 정리」 칸 없음', !d.h4.some(t => /인수인계 정리/.test(t)), d.h4.join(' | '));

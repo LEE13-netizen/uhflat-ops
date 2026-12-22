@@ -89,6 +89,11 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
     await pg.click('#probs form button[type=submit]'); await pg.waitForTimeout(300);
     const ok = await pg.evaluate(() => ({ t: document.getElementById('is0').textContent, it: (JSON.parse(localStorage.getItem('opsSettleLocal:v1')).issues || [])[0] }));
     rec('특이사항: 저장됨, 예약번호는 뒤 4자리 · 객실 · 금액 자동', /저장됨/.test(ok.t) && ok.it && /^[A-Za-z0-9]{1,4}$/.test(ok.it.res_last4 || '') && ok.it.kind === 'daily' && !!ok.it.occurred_on, JSON.stringify(ok.it || {}).slice(0, 220));
+    // 2026-12-22 특이사항 되읽기: 다시 열고 같은 파일을 올리면 그 줄 아래에 「적음」 · 원인 · 단추 = 더 적기
+    await pg.reload(); await pg.waitForTimeout(1000); await put(files);
+    await pg.waitForSelector('#resCard:not([hidden])', { timeout: 15000 }).catch(() => {}); await pg.waitForTimeout(600);
+    const rr = await pg.evaluate(() => { const li = document.querySelector('#probs li.pl-sub'); return { line: li && li.querySelector('.is-line') ? li.querySelector('.is-line').textContent.replace(/\s+/g, ' ') : '', btn: li && li.querySelector('button[data-issue]') ? li.querySelector('button[data-issue]').textContent : '' }; });
+    rec('특이사항 되읽기(일일): 다시 열어도 그 줄 아래 「적음」 · 원인 · [특이사항 더 적기]', /적음/.test(rr.line) && /1만원 적음/.test(rr.line) && /이 기기/.test(rr.line) && /더 적기/.test(rr.btn), JSON.stringify(rr));
   } else rec('특이사항(불일치 줄이 없어 건너뜀)', false, '가짜 자료에 불일치 1건이 있어야 함');
 
   // 예약표 없이

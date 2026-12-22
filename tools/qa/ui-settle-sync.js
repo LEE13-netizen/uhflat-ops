@@ -71,6 +71,13 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
       li.forEach(e => { if (e.classList.contains('pl-r') && !e.classList.contains('pl-t')) cur = e.dataset.ch; else if (e.dataset.i != null) { subs++; const p = window.__settleRes && window.__settleRes.problems[+e.dataset.i]; if (p && (p.chKey || p.channel) !== cur) wrong++; } });
       return { rows: document.querySelectorAll('#probs > li.pl-r:not(.pl-t)').length, subs, wrong, tot: !!document.querySelector('#probs > li.pl-t #tSheet') }; });
     rec('일일: 플랫폼별 금액표 — 플랫폼 줄 · 합계 줄 · 불일치 예약은 자기 플랫폼 줄 바로 아래', pl.rows > 0 && pl.subs > 0 && !pl.wrong && pl.tot, JSON.stringify(pl));
+    // 2026-12-22 특이사항 되읽기(일일, 파일 올리기 전): 그날 적은 특이사항이 표 아래 「이 날 적은 특이사항」에
+    { const C = await mk('index.html', '?grade=detail&d=2026-11-03', true);
+      await C.pg.evaluate(() => { const k = 'opsSettleLocal:v1', d = JSON.parse(localStorage.getItem(k) || '{"files":{},"runs":[],"results":[],"issues":[]}'); d.issues = (d.issues || []).concat([{ id: 'iD1', kind: 'daily', occurred_on: '2026-11-03', period: '2026-11', room: '101', res_last4: '0001', cause: '야간 정리 시험 특이사항', created_at: new Date().toISOString(), created_by: 'local', status: '미처리', version: 1 }]); localStorage.setItem(k, JSON.stringify(d)); });
+      await C.pg.reload(); await C.pg.waitForTimeout(1500);
+      const ib = await C.pg.evaluate(() => document.getElementById('issBox').hidden ? '' : document.getElementById('issBox').textContent.replace(/\s+/g, ' '));
+      rec('특이사항 되읽기(일일): 파일을 올리기 전에도 그날 「이 날 적은 특이사항 1건」 · 원인 · 객실 · 뒤 4자리', /이 날 적은 특이사항 1건/.test(ib) && /야간 정리 시험 특이사항/.test(ib) && /101/.test(ib) && /…0001/.test(ib), ib.slice(0, 200));
+      B.log.push(...C.log.filter(l => /pageerror|dialog/.test(l))); await C.c.close(); }
     const bad = A.log.concat(B.log).filter(l => /pageerror|dialog/.test(l));
     rec('일일: 화면 오류 · 확인창 없음', !bad.length, bad.slice(0, 3).join(' | ') || '0');
     await A.c.close(); await B.c.close(); }
@@ -100,6 +107,18 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
       `${got.s} / ${got.p} / ${got.d} · ${got.n}건 (파일 방식 ${want.s} / ${want.p} / ${want.d} · ${want.n}건)`);
     const fk = await fakeShown(B.pg);
     rec('월: 화면에 가짜 예약번호 · 대신 메모 기호 없음', !fk.length, fk.join(',') || '없음');
+    // 2026-12-22 특이사항 되읽기(월): 월에서 적은 것 + 일일에서 적은 것(다시 입력 없음)이 「날짜별 특이사항」 · 일자별 표 · 그 줄 아래에
+    if (got.n > 0) {
+      await B.pg.click('#probs button[data-issue]'); await B.pg.fill('#probs form textarea', '월 정산 시험 특이사항'); await B.pg.click('#probs form button[type=submit]'); await B.pg.waitForTimeout(400);
+      await B.pg.evaluate(M => { const k = 'opsSettleLocal:v1', d = JSON.parse(localStorage.getItem(k)); d.issues.push({ id: 'iDaily', kind: 'daily', occurred_on: M + '-03', period: M, room: '101', res_last4: '0001', cause: '일일 시험 특이사항', created_at: new Date().toISOString(), created_by: 'local', status: '미처리', version: 1 }); localStorage.setItem(k, JSON.stringify(d)); }, M);
+      await B.pg.reload(); await B.pg.waitForTimeout(1200); await B.pg.selectOption('#amtMon', M); await B.pg.waitForTimeout(600);
+      const im = await B.pg.evaluate(() => ({ box: document.getElementById('issMon').hidden ? '' : document.getElementById('issMon').textContent.replace(/\s+/g, ' '), n: [...document.querySelectorAll('#amtD .is-n')].map(a => a.textContent) }));
+      rec('특이사항 되읽기(월): 다시 열어도 「날짜별 특이사항 2건」 = 월에서 적은 것 + 일일에서 적은 것(일일 꼬리표) · 일자별 표 그 날짜에 「특이 n」', /날짜별 특이사항 2건/.test(im.box) && /월 정산 시험 특이사항/.test(im.box) && /일일 시험 특이사항/.test(im.box) && /일일/.test(im.box) && im.n.length >= 1, JSON.stringify(im).slice(0, 300));
+      await B.pg.evaluate(async fs2 => { await window.__settleMonthTake(fs2.map(([n, b]) => new File([new Uint8Array(b)], n))); }, files(D.plats));
+      await B.pg.waitForSelector('#resCard:not([hidden])', { timeout: 15000 }).catch(() => {}); await B.pg.selectOption('#monSel', M).catch(() => {}); await B.pg.waitForTimeout(500);
+      const il = await B.pg.evaluate(() => { const li = [...document.querySelectorAll('#probs li.pl-sub')].find(x => x.querySelector('.is-line')); return li ? { t: li.querySelector('.is-line').textContent.replace(/\s+/g, ' '), b: li.querySelector('button[data-issue]').textContent } : null; });
+      rec('특이사항 되읽기(월): 파일을 다시 올리면 그 예약 줄 아래 「적음」 · [특이사항 더 적기]', !!il && /월 정산 시험 특이사항/.test(il.t) && /더 적기/.test(il.b), JSON.stringify(il));
+    } else rec('특이사항 되읽기(월)(확인할 예약이 없어 건너뜀)', false, '가짜 자료에 확인할 예약 1건 이상이 있어야 함');
     await B.pg.setViewportSize({ width: 375, height: 800 }); await B.pg.waitForTimeout(300);
     const m = await B.pg.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, pf: getComputedStyle(document.querySelector('#amtD td.pf')).display, rows: document.querySelectorAll('#amtD tbody tr').length }));
     rec('월 휴대폰 폭(375): 「예약표 금액」 날짜 세로표 · 가로로 밀리지 않음', m.sw <= m.cw && m.pf === 'none' && m.rows > 0, JSON.stringify(m));

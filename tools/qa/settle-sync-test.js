@@ -134,6 +134,16 @@ const wF = scr(), dF = wF.SettleDaily.run(files([SHEET].concat(PLATS)), 0);
 const wS = scr(), dS = wS.SettleDaily.run(files(PLATS), 0, sync);
 const sumP = r => JSON.stringify({ st: r.status, t: r.totals, n: r.problems.length, ch: r.channels.map(c => [c.channel, c.sheet_total, c.platform_total, c.n_all, c.n_ok, c.n_mismatch, c.n_missing]) });
 ok(dF.source === 'file' && dS.source === 'sync' && !dS.errors.length && sumP(dF) === sumP(dS), '일일 정산 화면 계산: 파일 방식 = 연동 방식(판정 · 합계 · 채널별 · 불일치 ' + dS.problems.length + '건)' + (sumP(dF) === sumP(dS) ? '' : '\n  F ' + sumP(dF) + '\n  S ' + sumP(dS)));
+// ① 연동 자료 밖 달(2026-12-22 독립 검수, Ops 11기): 파일 기간의 달이 연동 묶음에 없으면(일부만 겹쳐도) 「정상 완료」가 아니라 「범위 밖」 · 불일치 · 합계 없음
+{ const ms = [...new Set(sync.parts.map(p => p.payload.ym || p.ym))].sort(), rg = dS.range, inRg = [...new Set([rg.from.slice(0, 7), rg.to.slice(0, 7)])];
+  const only = keep => ({ parts: sync.parts.filter(p => keep.includes(p.payload.ym || p.ym)), salt: SALT });
+  const noneIn = ms.filter(m => !inRg.includes(m)), oneIn = ms.filter(m => m !== inRg[inRg.length - 1]);
+  const rA = noneIn.length ? wS.SettleDaily.run(files(PLATS), 0, only(noneIn)) : null, rB = wS.SettleDaily.run(files(PLATS), 0, only(oneIn));
+  ok(!dS.outRange && dS.status !== '범위 밖', '연동 자료가 파일 달을 모두 가짐 → 지금처럼 판정(' + dS.status + ')');
+  ok((!rA || (rA.status === '범위 밖' && !rA.problems.length && /연동 자료\(.+\) 밖입니다 → 그 달 예약표 파일을 함께 올리면 대조됩니다$/.test(rA.outRange.text))) && rB.status === '범위 밖' && rB.status !== '정상 완료' && !rB.problems.length && rB.totals.sheet === 0,
+    '연동 자료 밖 달 파일 → 「범위 밖」(정상 완료 아님) · 일부만 겹쳐도 막음: ' + (rA ? rA.outRange.text : '(모두 밖 경우 없음)') + ' / ' + rB.outRange.text);
+  const fF = wF.SettleDaily.run(files([SHEET].concat(PLATS)), 0, only(noneIn.length ? noneIn : oneIn));
+  ok(fF.source === 'file' && !fF.outRange, '예약표 파일을 함께 올리면 연동 달과 상관없이 지금처럼 대조'); }
 const fakeAll = Object.keys(parts.reduce((o, p) => Object.assign(o, p.payload.r4), {})).filter(t => !EA.state().platformFilesData.some(e => e.rows.some(r => String(r.resNo) === t)));
 const showsFake = list => list.some(p => fakeAll.some(t => t.length >= 6 && (String(p.resNo).includes(t) || String(p.reason || p.why || '').includes(t))));
 ok(!showsFake(dS.problems) && dS.problems.every(p => !/[!#$%&()*+:;<=>?@]{12,}/.test(p.reason)), '일일 정산 화면: 불일치 줄에 가짜 예약번호 · 대신 메모 기호가 보이지 않음');

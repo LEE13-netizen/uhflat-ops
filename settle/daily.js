@@ -27,6 +27,14 @@
     return t.toISOString().slice(0, 10);
   }
 
+  const ymNext = m => { const y = +m.slice(0, 4), mo = +m.slice(5, 7); return mo === 12 ? (y + 1) + "-01" : y + "-" + String(mo + 1).padStart(2, "0"); };
+  // "이 파일은 9월이라 연동 자료(11~1월) 밖입니다 → 그 달 예약표 파일을 함께 올리면 대조됩니다"(Ops 11기 문구, 원칙 6 — 다음 할 일 하나)
+  function outRangeText(miss, have) {
+    const yrs = new Set(miss.concat(have).map(m => m.slice(0, 4))), mt = m => (yrs.size > 1 && have.length && !have.some(h => h.slice(0, 4) === m.slice(0, 4)) ? m.slice(0, 4) + "년 " : "") + (+m.slice(5, 7)) + "월";
+    const hv = have.length ? (+have[0].slice(5, 7)) + (have.length > 1 ? "~" + (+have[have.length - 1].slice(5, 7)) : "") + "월" : "없음";
+    return `이 파일은 ${miss.map(mt).join(" · ")}이라 연동 자료(${hv}) 밖입니다 → 그 달 예약표 파일을 함께 올리면 대조됩니다`;
+  }
+
   // 한 줄을 "불일치 / 대조 안 함 / 정상"으로
   //   불일치: 값불일치 · 시트미기재 · 예약정보 오류, 그리고 엔진이 "확인 필요" 비고를 단 줄(채널 오기입 · 기간 안 플랫폼 누락 · 취소인데 매출 남음 등)
   //   대조 안 함: 플랫폼미확인인데 비고가 없는 줄(그 채널 파일이 없거나 파일 기간 밖 · 파일 뒤 예약 — 엔진 근거 글에 이유가 있음)
@@ -84,6 +92,10 @@
     if (d.notice) out.notices.push(shown(d.notice));
     const rg = d.reconAutoRange ? { from: d.reconAutoRange.from, to: d.reconAutoRange.to } : null;
     out.range = rg; out.period = rg ? rg.to : bizDate(); out.noPlatform = !plats.length;
+    // 2026-12-22 독립 검수 ①(Ops 11기): 연동 자료(예약표 연동 묶음)에 없는 달의 파일이면 예약표 쪽이 비어 「정상 완료」가 되던 것을 막는다 — 파일 기간이 연동 달 밖이면(일부만 겹쳐도) 판정하지 않음
+    if (useSync && rg) { const have = [...new Set(sync.parts.map(p => String((p.payload && p.payload.ym) || p.ym || "").slice(0, 7)).filter(Boolean))].sort(), miss = [];
+      for (let m = rg.from.slice(0, 7); m <= rg.to.slice(0, 7) && miss.length < 24; m = ymNext(m)) if (have.indexOf(m) < 0) miss.push(m);
+      if (miss.length) { out.outRange = { miss, have, text: outRangeText(miss, have) }; out.status = "범위 밖"; out.problems = []; out.channels = []; out.byDate = {}; out.byDateB = null; out.skipped = []; out.totals = { sheet: 0, platform: 0, diff: 0 }; out.fileChs = []; out.engine_ver = ENGINE_VER; return out; } }
 
     // 4) 채널별 합계 — na/ buildChannelDateAgg(취소건 제외 · 자동 기간 안)와 같은 방식
     const useSrc = Array.isArray(d.reconPlatformSource) && d.reconPlatformSource.length > 0;

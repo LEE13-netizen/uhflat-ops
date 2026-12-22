@@ -134,6 +134,23 @@ const wF = scr(), dF = wF.SettleDaily.run(files([SHEET].concat(PLATS)), 0);
 const wS = scr(), dS = wS.SettleDaily.run(files(PLATS), 0, sync);
 const sumP = r => JSON.stringify({ st: r.status, t: r.totals, n: r.problems.length, ch: r.channels.map(c => [c.channel, c.sheet_total, c.platform_total, c.n_all, c.n_ok, c.n_mismatch, c.n_missing]) });
 ok(dF.source === 'file' && dS.source === 'sync' && !dS.errors.length && sumP(dF) === sumP(dS), '일일 정산 화면 계산: 파일 방식 = 연동 방식(판정 · 합계 · 채널별 · 불일치 ' + dS.problems.length + '건)' + (sumP(dF) === sumP(dS) ? '' : '\n  F ' + sumP(dF) + '\n  S ' + sumP(dS)));
+// ② 이중 계산 막기(2026-12-22 독립 검수, Ops 11기): 일일 「예약표」 금액(날짜 × 플랫폼 합) = 같은 날 예약표 장부(SettleLedger.sheetByCheckin) 합 — 기타 결제 빼고
+{ vm.runInContext(fs.readFileSync(path.join(ROOT, 'settle/ledger.js'), 'utf8'), vm.createContext({ window: wS, console }));
+  const LG = wS.SettleLedger, EW = wS.OPS.Settle.recon, kOf = c => String(EW.findChannelDef(c) || c);
+  const ledDiff = r => { const rg = r.range || {}, led = LG.sheetByCheckin(sync.parts, rg.from, rg.to, kOf), bad = [];
+    const sum = o => Object.entries(o || {}).filter(([k]) => k !== '기타 결제').reduce((a, [, e]) => a + (e.sheet || 0), 0);
+    new Set(Object.keys(r.byDate).concat(Object.keys(led))).forEach(dk => { if (rg.from && (dk < rg.from || dk > rg.to)) return; const a = sum(r.byDate[dk]), b = sum(led[dk]); if (Math.abs(a - b) >= 1) bad.push(dk + ' 일일 ' + a + ' ≠ 장부 ' + b); });
+    return bad; };
+  const b0 = ledDiff(dS);
+  ok(!b0.length, '일일 예약표 금액(날짜별) = 예약표 장부 합(기타 결제 뺌)' + (b0.length ? ' — ' + b0.slice(0, 4).join(' / ') : ''));
+  // 엔진이 「예약번호 오기입」 줄(fromSheet: false · 이미 있는 두 칸 금액 · room "504·505" 꼴)을 덧붙인 경우를 흉내 → 합계 그대로 · 호수 글자 칸마다
+  const wE = scr(), RE = wE.OPS.Settle.recon, run0 = RE.runDay;
+  RE.runDay = o => { const d = run0(o); const c = d.reconciled.find(r => r.fromSheet && r.status === '일치' && Number(r.sheetAmount) > 0 && r.room != null);
+    if (c) d.reconciled.push({ status: '예약정보 오류', errKind: '예약번호 오기입', date: c.date, room: c.room + '·' + (Number(c.room) + 1), channel: c.channel, sheetAmount: Number(c.sheetAmount) * 2, platformAmount: Number(c.sheetAmount),
+      diff: Number(c.sheetAmount), resNo: '9900000001', note: '예약번호 오기입 — 확인 필요', basis: '[예약번호 오기입] 이 아고다 예약(9900000001, -, 1원)은 시트에 번호가 없음 — 시험', fromSheet: false, secondPass: true }); return d; };
+  const dE = wE.SettleDaily.run(files(PLATS), 0, sync), pe = dE.problems.find(p => /오기입/.test(p.reason));
+  ok(pe && dE.totals.sheet === dS.totals.sheet && JSON.stringify(dE.byDate) !== '' && !ledDiff(dE).length && / · /.test(pe.roomText) && !/\d{5,}/.test(pe.roomText.replace(/\D+/g, ' ').split(' ').find(x => x.length >= 5) || ''),
+    '엔진 덧붙임 「예약번호 오기입」 줄: 불일치 목록에는 남고(호수 ' + (pe && pe.roomText) + ') 예약표 합계 · 날짜별 금액은 그대로(이중 계산 없음, ' + dS.totals.sheet + ' → ' + dE.totals.sheet + ')'); }
 const fakeAll = Object.keys(parts.reduce((o, p) => Object.assign(o, p.payload.r4), {})).filter(t => !EA.state().platformFilesData.some(e => e.rows.some(r => String(r.resNo) === t)));
 const showsFake = list => list.some(p => fakeAll.some(t => t.length >= 6 && (String(p.resNo).includes(t) || String(p.reason || p.why || '').includes(t))));
 ok(!showsFake(dS.problems) && dS.problems.every(p => !/[!#$%&()*+:;<=>?@]{12,}/.test(p.reason)), '일일 정산 화면: 불일치 줄에 가짜 예약번호 · 대신 메모 기호가 보이지 않음');

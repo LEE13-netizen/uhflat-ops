@@ -185,7 +185,7 @@
     const cnt = S.form === "count", bn = (BLDS.find(x => x[0] === S.b) || [])[1];
     const rowIn = r => `<tr><td>${esc(r.name)} <small class="sub">${esc(r.unit)}</small></td>${cnt ? `<td>${fmt(r.now)}</td>` : ""}<td><input type="number" inputmode="numeric" min="0" max="99999" data-stkq="${esc(r.id)}" value="${esc(S.draft[r.id] == null ? "" : S.draft[r.id])}" aria-label="${esc(r.name)} 수"></td>${cnt ? `<td data-stkd="${esc(r.id)}"></td>` : ""}</tr>`;
     return `<div class="stkform" data-keep><h3>${cnt ? "실사 적기" : "입고 적기"} · ${esc(bn)} · ${esc(today().slice(5).replace("-", "/"))}</h3>
-      <p class="sub">${cnt ? "선반에서 센 값을 넣은 품목만 저장합니다. 옆에 지금 계산 값이 보이고, 다르면 차이가 남습니다." : "새로 들어온 수만 넣습니다(구매 · 세탁에서 돌아온 것)."}</p>
+      <p class="sub">${cnt ? "선반에서 센 값을 넣은 품목만 저장합니다. 옆에 지금 계산 값이 보이고, 다르면 차이가 남습니다." : "새로 산 것만 넣습니다(세탁에서 돌아온 것은 적지 않음 — 원래 우리 재고라 두 번 세어집니다)."}</p>
       <div class="tscroll"><table class="stktbl"><tr><th>품목</th>${cnt ? "<th>지금 계산</th>" : ""}<th>${cnt ? "센 값" : "들어온 수"}</th>${cnt ? "<th>차이</th>" : ""}</tr>${C.rows.map(rowIn).join("")}</table></div>
       <label class="f">메모(선택, 40자 · 손님 정보 · 긴 숫자 안 됨)<input id="stkNote" maxlength="40"></label>
       <div class="acts"><button type="button" class="btn main" data-stk="save|${cnt ? "count" : "in"}">${cnt ? "실사 저장" : "입고 저장"}</button><button type="button" class="btn" data-stk="form|">닫기</button></div></div>`;

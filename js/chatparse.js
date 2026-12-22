@@ -378,7 +378,7 @@
   //   · 호수 없는 조각에 요청 낱말(품목 · 하자 · 분실물 · 청소)이 있으면 앞 건에 붙임(앞 건이 없으면 다음 건) — "1203 생수 2병, 수건 3장"
   //   · 호수 없는 조각이 "급해요" · "11~15"처럼 누구 것인지 모르는 말이면 → 모든 건에 「확인 필요」(need check), 급함은 글 전체(urgent)
   //   · 호수만 있고 요청이 없는 건("1203 퇴실, …") → kind none + need check. 쉼표로 나란한 호수("1203, 1204 생수 2병")는 아래 나란한 호수와 같음
-  //   · 한 방 글에 하자 + 물건 요청 → 두 건(하자 · 불출, withItems)
+  //   · 한 방 글에 하자 + 물건 요청 → 두 건(하자 · 불출, withRest)
   //   · 쉼표 없이 한 조각에 호수가 둘 이상(2026-12-22 — 1204 수건이 1203으로 가던 오류) → cutRooms: 호수마다 건을 나눔("1203 생수 2병 1204 수건 3장").
   //     호수가 나란하거나("1203 1204 생수 2병") 어느 방 것인지 모르면 그 방들 모두 같은 요청 + need check + amb(이 기기 표시용 칸, 서버로 보내지 않음) — 기록 안 만듦
   //   · 최대 10건, 넘으면 over = 남은 건 수(화면이 "나눠 보내 주세요")
@@ -412,25 +412,42 @@
     if (tail(last)) out.forEach(x => { if (!tail(x)) x.chk = true; });   // "… 드렸어요" · "… 취소"가 앞 방에도 걸리는 말인지 모름
     return out;
   }
-  // 하자 글에 물건 요청이 같이 있으면 둘로("따뜻한 물이 안 나와요 생수 2병도 주세요" — 예전에는 생수가 표시 없이 빠짐, 2026-12-22)
-  //   하자 말과 따로 떨어진 마디에 물건 + (수 · 요청 말)이 있으면 그 물건 = 불출 한 건. 한 마디에 섞였으면("수건 3장 에어컨 고장") 짐작하지 않고 불출을 need check로
-  //   물건 이름만 있고 수 · 요청 말이 없으면("다리미 고장 났어요 교체해 주세요") 고장 난 물건으로 보고 하자 하나 그대로
-  const CLAUSE = /(?<=[요음함됨고데네]|(?<!갖|져)다|(?<!에)서)\s+|[\n,;/，、.!?]+\s*(?![0-9])|\s그리고\s|\s+and\s+/i;
-  function withItems(p, body, ctx) {
-    if (p.kind !== "defect" || !p.room || p.need === "check") return [p];
-    const one = Object.assign({}, ctx, { txtBld: textBld(lower(body), p.room) || ctx.txtBld || "", noStock: true });
-    const cut = x => { const d = parse(p.room + " " + x, one); return d.kind === "deliv" && !d.done ? d : null; };
+  // 한 방 글에 다른 종류 요청이 같이 있으면 빠뜨리지 않음(2026-12-22 — "물이 안 나와요 생수 2병도 주세요"의 생수가 표시 없이 빠지던 것).
+  //   원칙 8 한 곳: 글에 있는 품목 · 분실물 · 청소 말이 만든 건(p)에 쓰이지 않고 남으면 반드시 건 하나를 더 돌려준다
+  //   · 다른 말과 따로 떨어진 마디의 분명한 요청(물건은 수 · 요청 말이 있을 때, 청소 글의 "생수 2병도") = 기록할 건
+  //   · 한 마디에 섞였거나 이미 한 일("수건 갖다 놨어요")이면 짐작하지 않고 need check = 결과 줄에 "기록 안 만듦"
+  //   · 물건 이름만 있고 수 · 요청 말이 없으면("다리미 고장 났어요 교체해 주세요") 고장 난 물건으로 봄 · "문 앞에 두고 가 주세요"는 분실물이 아님
+  const CLAUSE = /(?<=[요음함됨데네]|(?<!두|놓)고|(?<!갖|져)다|(?<!에)서|(?:두|놓)고 ?감)\s+|[\n,;/，、.!?]+\s*(?![0-9])|\s그리고\s|\s+and\s+/i;
+  const LOSTW = /(?:두고|놓고) ?(?:감(?!사)|갔|가셨|가신|간 )|분실|습득|잃어버|left behind/i, LOSTSURE = new RegExp("분실|습득|잃어버|" + DICT.lostThings.join("|"), "i");
+  const CLEANW = new RegExp(DICT.clean.full.concat(DICT.clean.towelOnly, DICT.clean.none, ["재실 ?(?:정비|청소)", "청소(?!기)", "make ?up"]).join("|"), "i");
+  function withRest(p, body, ctx) {
+    if (!p.room || !["deliv", "defect", "lost", "clean"].includes(p.kind)) return [p];
+    const t = lower(body).replace(/\s+/g, " "), one = Object.assign({}, ctx, { txtBld: textBld(t, p.room) || ctx.txtBld || "", noStock: true }), read = x => parse(p.room + " " + x, one);
     const L = body.split(CLAUSE).map(x => (x || "").replace(new RegExp("(?:" + BLDW + "\\s*-?\\s*)?(?<![0-9])" + p.room + "(?![0-9])\\s*호?", "gi"), " ").trim()).filter(Boolean);
-    const ask = L.filter(x => { const d = !isDefectText(lower(x)) && cut(x); return d && (HASQ.test(lower(x)) || any(lower(x), DICT.request) || /좀|도(?![가-힣])|please|need/i.test(x) || x.length <= 6); });
-    if (ask.length) { const f = ask.join(", "), d = cut(f); if (d) return [Object.assign({}, p, { frag: L.filter(x => !ask.includes(x)).join(", ") || body }), Object.assign(d, { rid: p.rid, urgent: p.urgent, frag: f }, p.need ? { need: p.need } : {})]; }
-    const m = lower(body).replace(/\s+/g, " ").match(MIXED), mix = m && !any(lower(body), DICT.doneDeliv) && cut(m.join(", "));
-    return mix ? [p, Object.assign(mix, { rid: p.rid, need: "check", frag: body })] : [p];
+    const out = [], used = new Set();
+    const add = (kind, x, d, sure) => out.push(Object.assign(d.kind === kind ? d : Object.assign(d, { kind, items: [], item: "", qty: 0 }), { room: p.room, rid: p.rid, urgent: p.urgent, frag: x }, p.amb ? { amb: true } : {}, !sure ? { need: "check" } : p.need && !p.qx && !d.qx ? { need: p.need } : {}));
+    const pick = (kind, ok, whole) => {   // 분명한 마디가 있으면 그것, 없으면 whole(need check)
+      const M = L.filter(ok); if (M.length) { const f = M.join(", "), d = read(f); if (d.kind === kind) { M.forEach(x => used.add(x)); add(kind, f, d, true); return; } }
+      if (whole) add(kind, body, read(whole), false);
+    };
+    if (p.kind === "defect" || p.kind === "clean") {
+      const C = DICT.clean, inClean = x => p.kind === "clean" && (any(x, C.trash) || any(x, C.towel) || any(x, C.bed) || any(x, C.stay) || any(x, C.full) || any(x, C.towelOnly));   // 청소 요청의 종류로 이미 들어감
+      const m = t.match(MIXED), done = any(t, DICT.doneDeliv);
+      const isAsk = x => { const l = lower(x); if (isDefectText(l) || inClean(l)) return false; const d = read(x); return d.kind === "deliv" && !d.done && (HASQ.test(l) || any(l, DICT.request) || /좀|도(?![가-힣])|please|need/.test(l) || x.length <= 6); };
+      const clear = L.some(isAsk), its = !clear && done && L.filter(x => !inClean(lower(x)) && !isDefectText(lower(x))).find(x => { const d = read(x); return d.items.length && DICT.doneDeliv.some(q => new RegExp(q, "i").test(t)); });
+      if (clear || !m || done) pick("deliv", isAsk, its || (done && m ? m.join(", ") : ""));
+      else { const d = read(m.join(", ")); if (d.kind === "deliv") add("deliv", m.join(", "), d, p.kind === "clean"); }
+    }
+    if (p.kind !== "lost" && LOSTW.test(t)) pick("lost", x => LOSTW.test(x) && LOSTSURE.test(x) && !isDefectText(lower(x)) && read(x).kind === "lost", "분실물");
+    if ((p.kind === "defect" || p.kind === "lost") && CLEANW.test(t)) pick("clean", x => { const l = lower(x); return CLEANW.test(l) && !isDefectText(l) && !LOSTW.test(l); }, "청소");
+    if (used.size && !p.amb) p = Object.assign({}, p, { frag: L.filter(x => !used.has(x)).join(", ") || body });
+    return [p].concat(out);
   }
   const HASQ = new RegExp("[0-9]+(?!\\s*(?:시|분|층|호))|(?:" + KO1 + ")\\s*" + QUNIT, "i");
-  // 하자와 한 마디에 섞인 물건: 수 + 단위 또는 요청 말이 바로 붙어 있는 것만("생수 2병 에어컨 고장" · "세탁기 고장 세제 필요")
+  // 한 마디에 섞인 물건: 수 + 단위 또는 요청 말이 바로 붙어 있는 것만("생수 2병 에어컨 고장" · "세탁기 고장 세제 필요")
   const MIXED = new RegExp("(?:" + DICT.items.water.concat(["big", "small", "roll", "tissue", "pillow", "blanket", "topper", "detergent", "bag", "hanger", "iron"].flatMap(k => DICT.items[k]), DICT.towelFallback).join("|") + ")(?:\\s*(?:[0-9]{1,5}|" + KO1 + ")\\s*" + QUNIT + "|(?:도|좀|을|를)?\\s*(?:좀\\s*)?(?:필요|주세요|부탁|갖다 ?주|가져다 ?주))", "gi");
   function single(t0, ctx) {
-    const p = parse(t0, ctx), list = withItems(p, t0, ctx);
+    const p = parse(t0, ctx), list = withRest(p, t0, ctx);
     return list.length < 2 ? p : { ok: true, src: "rule", kind: "multi", list: list.map(q => Object.assign({ frag: t0 }, q)), urgent: p.urgent, lang: p.lang, ko: "", en: "", room: "", rid: "", items: [] };
   }
   function parseMany(text, ctx) {
@@ -481,7 +498,7 @@
       if (g.amb) { p.need = "check"; p.amb = true; }
       if ((shared || g.chk) && !p.need) p.need = "check";
       if (sharedUrg) p.urgent = true;   // 건 안의 "급해요"는 그 건만(parse가 봄), 따로 떨어진 "급해요"는 모든 건
-      return withItems(Object.assign(p, { frag }), frag, ctx);
+      return withRest(Object.assign(p, { frag }), frag, ctx);
     })), list = full.slice(0, 10);
     const lang = /[가-힣]/.test(t0) ? "ko" : /[a-z]{2,}/i.test(t0) ? "en" : "";
     const out = { ok: true, src: "rule", kind: "multi", list, urgent: sharedUrg, lang, ko: "", en: "", room: "", rid: "", items: [] };

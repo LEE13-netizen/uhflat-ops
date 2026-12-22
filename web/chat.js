@@ -519,7 +519,7 @@
       const k = m.id + "|" + i, head = `${i + 1}. ${KN[q.kind] || (q.kind === "clean" ? "청소" : "확인")} · ${esc(roomTxt(q) || q.room || "")}`;
       if (q.need && CD() && CD().ambRoom && CD().ambRoom(q, m.body, i)) return `<li class="need">${head}${itemTxt(q) ? " · " + esc(itemTxt(q)) : ""} · ${AMB}</li>`;
       if (q.kind === "clean") {
-        if (q.need) return `<li class="need">${head} · ${esc(NEED[q.need] || "확인 필요")}</li>`;
+        if (q.need) return `<li class="need">${head} · ${esc(q.need === "check" ? "청소표에 안 넣음 — 확인해서 이 건만 따로 보내 주세요(오늘 것만)" : NEED[q.need] || "확인 필요")}</li>`;
         const c = S.cst.get(m.id + ":" + i);
         return `<li>${esc("→ " + cleanTxt(q))}${c ? ` · <b>${c.mine ? (c.done ? "✓ 청소 끝" : "✓ 청소표에 넣음") : c.other ? "청소표에서 다른 값으로 바뀜" : "아직 청소표에 없음"}</b>` : ""}</li>`;
       }

@@ -404,7 +404,7 @@ details.opt{margin-top:var(--sp-3)}
       $("rcVerdict").innerHTML = `<div class="verdict ok">✓ 정상 완료<small>윙스 ${r.nWLive}건 · 예약표 ${r.nL}건 모두 맞음${done}</small></div>` + basisLine(r);
       $("rcList").innerHTML = ""; $("rcHelp").textContent = ""; return;
     }
-    const cnt = []; [0, 1, 2, 3, 4].forEach(k => { const n = probs.filter(p => p.kind === k).length; if (n) cnt.push(R().kindName(k) + " " + n); });
+    const cnt = []; [0, 1, 2, 3, 4, 5].forEach(k => { const n = probs.filter(p => p.kind === k).length; if (n) cnt.push(R().kindName(k) + " " + n); });
     const okN = Math.max(0, r.nPairs - probs.filter(p => p.wi >= 0 && p.li >= 0).length);
     $("rcVerdict").innerHTML = `<div class="verdict bad">⚠ 틀린 줄 ${probs.length}건<small>${esc(cnt.join(" · "))} — 윙스 ${r.nWLive}건 중 ${okN}건은 맞음</small></div>` + basisLine(r);
     let html = "", last = -1;

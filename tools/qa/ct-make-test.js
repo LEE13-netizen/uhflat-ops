@@ -138,6 +138,13 @@ ok(!/010|비번/.test(CM.copyText(C.rows, 'main') + CM.copyText(C.rows, 'annex',
   ok(fxN > 0 && fxIn === fxN && R8.rows.annex.every(x => !/요청 \d/.test(x.memo)), `⑧ ★고정 메모 ${fxN}실 = 같은 호수 메모 칸 · 그날 요청 글은 안 들어감`);
   const rdM = CM.readSheet('\t\t\t\t9999\t\t\t\n\t\t\t\t0\t\t\t', 'main', { rooms: { 'main-1001': { b: 'main', no: '1001' } } });
   ok(rdM.n === 0 && rdM.unknown.join() === '9999', '⑧ OPS에 없는 호수 = 못 맞춘 호수로 알림(화면이 그 동 복사를 막음)');
+  const rdA = CM.readSheet(sheet, 'main', prop);
+  ok(rdA.n === 0, '⑧ 신관 표를 본관으로 읽음 = 0줄(화면은 안 붙인 것과 같게 막음)');
+  const ys = {}; R8.rows.annex.forEach((x, i) => { ys[x.id] = i < 120 ? '재실청소' : '전체재실'; });
+  const m8 = CM.sheetMatch(rd, ys);
+  ok(m8 && m8.n === 137 && m8.same === 120 && Math.abs(m8.rate - 120 / 137) < 1e-9 && CM.sheetMatch(rd, {}) === null, '⑧ 어제 청소표 대조 = 청소 칸 같은 비율(자료 없으면 null → 경고만)');
+  const rd0 = CM.readSheet('\t\t1001\t0123\t\t재실청소\t', 'annex', { rooms: { 'annex-1001': { b: 'annex', no: '1001' } } });
+  ok(rd0.pw0.join() === '1001' && rd0.pw['annex-1001'] === '0123', '⑧ 0으로 시작하는 비번 = 호수만 따로(값은 그대로 같은 호수)');
 }
 
 // ⑦ 연락처 · 연락수단 · 발송확인 · 색(결정 445 · 446 · 447 = 가) — na/index.html 안 contactFor · copyContactHtml · copyKindHtml을 그대로 떼어 돌려 비교(가짜 연락처만)

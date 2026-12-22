@@ -90,24 +90,32 @@
     if (i < 0) return "";
     return [L[i].trim()].concat(L.slice(i + 1).map(l => l.trim()).filter(Boolean)).join("\n");
   }
-  //   b = "main" | "annex", prop = property(rooms { id: { b, no } }) → { n, memos: { id: 고정 메모 }, pw: { id: 비번 }(신관), unknown: [호수], dup: [호수], susp: [호수] }
+  //   b = "main" | "annex", prop = property(rooms { id: { b, no } }) → { n, ids, kinds: { id: 청소 칸 }, pw0: [0으로 시작하는 비번 호수], memos: { id: 고정 메모 }, pw: { id: 비번 }(신관), unknown: [호수], dup: [호수], susp: [호수] }
   function readSheet(text, b, prop) {
     const R = (prop && prop.rooms) || {}, byNo = {};
     Object.entries(R).forEach(([id, r]) => { if (r && r.b === b) byNo[String(r.no)] = id; });
-    const ix = b === "main" ? { room: 4, memo: 7 } : { room: 2, pw: 3, memo: 6 };
-    const out = { n: 0, memos: {}, pw: {}, unknown: [], dup: [], susp: [] }, seen = {};
+    const ix = b === "main" ? { room: 4, kind: 6, memo: 7 } : { room: 2, pw: 3, kind: 5, memo: 6 };
+    const out = { n: 0, ids: [], kinds: {}, memos: {}, pw: {}, pw0: [], unknown: [], dup: [], susp: [] }, seen = {};
     parseTsv(text).forEach(c => {
       const m = String(c[ix.room] == null ? "" : c[ix.room]).trim().match(/^(\d{3,4})\s*호?$/);
       if (!m) return;
       const id = byNo[String(+m[1])];
       if (!id) { out.unknown.push(m[1]); return; }
       if (seen[id]) { out.dup.push(m[1]); return; }
-      seen[id] = 1; out.n++;
+      seen[id] = 1; out.n++; out.ids.push(id);
+      const k = String(c[ix.kind] == null ? "" : c[ix.kind]).trim(); if (k) out.kinds[id] = k;
       const fx = fixedOf(c[ix.memo]);
       if (fx) { out.memos[id] = fx; if ((CT().fixedSusp ? CT().fixedSusp(fx) : []).length) out.susp.push(m[1]); }
-      if (ix.pw != null) { const p = String(c[ix.pw] == null ? "" : c[ix.pw]).trim(); if (p) out.pw[id] = p; }
+      if (ix.pw != null) { const p = String(c[ix.pw] == null ? "" : c[ix.pw]).trim(); if (p) { out.pw[id] = p; if (/^0/.test(p)) out.pw0.push(m[1]); } }
     });
     return out;
+  }
+
+  // 붙인 표가 어제 것인지: 붙인 줄의 청소 칸과 OPS 어제 cleanSheet가 같은 비율. 비교할 줄이 없으면 null
+  function sheetMatch(rd, ySheet) {
+    let n = 0, same = 0;
+    Object.entries((rd && rd.kinds) || {}).forEach(([id, k]) => { const y = (ySheet || {})[id]; if (!y) return; n++; if (String(y) === k) same++; });
+    return n ? { n, same, rate: same / n } : null;
   }
 
   // ※확인(결정 439 = 가): OPS 자료로 만들 수 있는 것만. 예약표 코멘트 · 테두리 · 손님 이름으로 보던 것(재예약 · 방 이동 · 성함 다름 · 같은 예약번호 · 월말 분할)은 없음 — 화면에 한 줄로 밝힌다.
@@ -172,5 +180,5 @@
     return { html: `<meta charset="utf-8"><table style="border-collapse:collapse;"><tbody>${(rows || []).map(x => `<tr>${td(x.kind)}</tr>`).join("")}</tbody></table>`, text: (rows || []).map(x => x.kind || "").join("\n") };
   }
 
-  OPS.CtMake = { inputFrom, build, copyText, copyTextPw, parseTsv, readSheet, fixedOf, checks, tally, contactRows, contactCopy, kindCopy, contactBg, KIND_BG, CONTACT_BG, SENT_BG, ANNEX_SUF };
+  OPS.CtMake = { inputFrom, build, copyText, copyTextPw, parseTsv, readSheet, fixedOf, sheetMatch, checks, tally, contactRows, contactCopy, kindCopy, contactBg, KIND_BG, CONTACT_BG, SENT_BG, ANNEX_SUF };
 })(typeof window !== "undefined" ? window : globalThis);

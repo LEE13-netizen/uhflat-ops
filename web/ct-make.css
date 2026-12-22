@@ -62,3 +62,4 @@
 .ctm-ps-in{width:180px;min-height:36px;resize:none;font-size:13px}
 .ctm-ps-st{font-size:13px;color:var(--muted,#6F6F6F)}
 .ctm-ps-st.ok{color:var(--good-fg,#257C55);font-weight:600}
+.ctm-ack{margin-top:6px;display:flex;flex-wrap:wrap;gap:6px}

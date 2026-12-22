@@ -57,3 +57,4 @@
 .dp-next{font-weight:600;margin:4px 0 8px}
 .dp-bad{margin:6px 0 0;padding-left:1.2em}
 .ctm-warn{display:inline-block;margin-top:4px;color:var(--warn);font-weight:600}
+.ctm-cp:disabled{opacity:.45;cursor:not-allowed}

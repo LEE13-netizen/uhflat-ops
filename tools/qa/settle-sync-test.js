@@ -134,6 +134,29 @@ const wF = scr(), dF = wF.SettleDaily.run(files([SHEET].concat(PLATS)), 0);
 const wS = scr(), dS = wS.SettleDaily.run(files(PLATS), 0, sync);
 const sumP = r => JSON.stringify({ st: r.status, t: r.totals, n: r.problems.length, ch: r.channels.map(c => [c.channel, c.sheet_total, c.platform_total, c.n_all, c.n_ok, c.n_mismatch, c.n_missing]) });
 ok(dF.source === 'file' && dS.source === 'sync' && !dS.errors.length && sumP(dF) === sumP(dS), '일일 정산 화면 계산: 파일 방식 = 연동 방식(판정 · 합계 · 채널별 · 불일치 ' + dS.problems.length + '건)' + (sumP(dF) === sumP(dS) ? '' : '\n  F ' + sumP(dF) + '\n  S ' + sumP(dS)));
+// ③(2026-12-22 독립 검수 · Ops 11기 = 가): 부킹 · 익스를 메모 「결제 − 계좌이체」로 맞춘 「일치」 줄이 있는 날 · 플랫폼은 일일 표 차이도 0(플랫폼 금액 = 메모 지불금 __netSB)
+//   재현: 가짜 부킹 줄의 파일 정산액만 525,000(파일 수수료 12.5%)으로 — 메모 지불금 510,000 = 시트 510,000(「✓ 맞음」), 예전엔 표 차이 −15,000이 함께 보였음
+{ const w3 = scr(), EW3 = w3.OPS.Settle.recon, rd0 = EW3.runDay, ap0 = EW3.addPlatform; let cap = null;
+  EW3.addPlatform = (b, n) => { const r = ap0(b, n), e = EW3.state().platformFilesData.slice(-1)[0]; if (e && e.channelType === '부킹닷컴') e.rows.forEach(x => { if (String(x.resNo) === '4123450001') x.amount = 525000; }); return r; };
+  EW3.runDay = o => (cap = rd0(o)); const d3 = w3.SettleDaily.run(files(PLATS), 0, sync);
+  const dk = r => (r.date && typeof r.date.toISOString === 'function' ? r.date.toISOString() : String(r.date)).slice(0, 10);
+  const cmOk = cap.reconciled.filter(r => /^\[코멘트 기준\]/.test(r.basis || '') && r.status === '일치' && r.platformAmount != null);
+  const days = cmOk.map(r => { const ch = String(EW3.findChannelDef(r.channel) || r.channel), e = (d3.byDate[dk(r)] || {})[ch]; return { d: dk(r), ch, e }; });
+  const bk = days.find(x => x.ch === '부킹닷컴');
+  ok(bk && days.every(x => x.e && !x.e.n_bad && Math.abs(x.e.sheet - x.e.platform) < 1), '메모 계좌이체 기준 「일치」(부킹 · 익스) → 일일 표 차이 0(파일 수수료가 달라도): ' + days.map(x => x.ch + ' ' + x.d + ' 차이 ' + (x.e ? x.e.sheet - x.e.platform : '?')).join(' · '));
+  w3.SettleMonth.load(files(PLATS), sync); const mo = w3.SettleMonth.month('2026-11', 0), bp = mo.problems.filter(p => p.ch === '부킹닷컴' && p.status === 'AMT');
+  ok(bp.length && bp.some(p => /일일 정산은 메모 계좌이체\(실제 수수료\) 기준 — 그 기준으로는 맞음/.test(p.why)) && mo.problems.filter(p => p.ch !== '부킹닷컴' && p.ch !== '익스피디아').every(p => !/메모 계좌이체/.test(p.why)),
+    '월 정산 부킹 금액 차이 줄(파일 수수료 기준 그대로)에 "일일은 메모 계좌이체 기준 — 그 기준으로는 맞음" 한 줄: ' + bp.map(p => p.diff + ' / ' + String(p.why).slice(-40)).join(' | ')); }
+  // 검수 재검토: 연동 방식에서 시트 줄의 예약번호를 못 찾는 경우(번호 오기입 · 뒤섞인 값) — 같은 방 · 숙박 기간 · 플랫폼 시트 줄로 찾아 같은 한 줄이 붙어야 함
+  { const w4 = scr(), E4 = w4.OPS.Settle.recon, ap = E4.addPlatform;
+    E4.addPlatform = (b, n) => { const r = ap(b, n), e = E4.state().platformFilesData.slice(-1)[0]; if (e && e.channelType === '부킹닷컴') e.rows.forEach(x => { if (String(x.resNo) === '4123450001') x.amount = 525000; }); return r; };
+    w4.SettleMonth.load(files(PLATS), sync); const st4 = E4.state(); const cl4 = st4.sheetCells || []; let n4 = 0; cl4.forEach(g => { if (E4.findChannelDef(g.channel) === '부킹닷컴' && String(g.room).includes('504')) { g.reservationNo = 'ZZ999'; n4++; } });
+    const m4 = w4.SettleMonth.month('2026-11', 0); const b4 = m4.problems.filter(p => p.ch === '부킹닷컴' && p.status === 'AMT');
+    ok(!b4.length || b4.some(p => /일일 정산은 메모 계좌이체\(실제 수수료\) 기준/.test(p.why)), '연동 방식(시트 줄 없음 · 칸만) — 예약번호로 · 번호를 못 찾으면 방 · 숙박 기간으로 부킹 금액 차이 줄에 메모 기준 한 줄(바꾼 칸 ' + n4 + '): ' + b4.map(p => p.rooms + ' ' + p.diff + ' ' + /메모 계좌이체/.test(p.why)).join(' | ') + (b4.length ? '' : '(AMT 줄 없음)')); }
+  { const w6 = scr(), E6 = w6.OPS.Settle.recon, ap = E6.addPlatform;   // 파일 방식도 같은 한 줄
+    E6.addPlatform = (b, n) => { const r = ap(b, n), e = E6.state().platformFilesData.slice(-1)[0]; if (e && e.channelType === '부킹닷컴') e.rows.forEach(x => { if (String(x.resNo) === '4123450001') x.amount = 525000; }); return r; };
+    w6.SettleMonth.load(files([SHEET].concat(PLATS))); const b6 = w6.SettleMonth.month('2026-11', 0).problems.filter(p => p.ch === '부킹닷컴' && p.status === 'AMT');
+    ok(b6.length && b6.some(p => /그 기준으로는 맞음/.test(p.why)), '파일 방식도 부킹 금액 차이 줄에 메모 기준 한 줄: ' + b6.map(p => p.rooms + ' ' + p.diff).join(' | ')); }
 // ② 이중 계산 막기(2026-12-22 독립 검수, Ops 11기): 일일 「예약표」 금액(날짜 × 플랫폼 합) = 같은 날 예약표 장부(SettleLedger.sheetByCheckin) 합 — 기타 결제 빼고
 { vm.runInContext(fs.readFileSync(path.join(ROOT, 'settle/ledger.js'), 'utf8'), vm.createContext({ window: wS, console }));
   const LG = wS.SettleLedger, EW = wS.OPS.Settle.recon, kOf = c => String(EW.findChannelDef(c) || c);

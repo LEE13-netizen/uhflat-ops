@@ -51,11 +51,14 @@
         const a = Number(n[3]) || 0, ch = n[4] || "(채널 없음)", r = rows[ch] || (rows[ch] = { ch, by: {}, total: 0, nights: 0 });
         r.by[d] = (r.by[d] || 0) + a; r.total += a; r.nights++; dayTotal[d] = (dayTotal[d] || 0) + a; total += a; nights++;
       });
-      if (p.bld === "main" && (bld === "all" || bld === "main")) (p.payload.misc || []).forEach(m => {
+      if (!G.SettleBld && p.bld === "main" && (bld === "all" || bld === "main")) (p.payload.misc || []).forEach(m => {
         const d = String(m[0]), a = Number(m[1]) || 0; if (d.slice(0, 7) !== ym || !a) return;
         misc.by[d] = (misc.by[d] || 0) + a; misc.total += a; dayTotal[d] = (dayTotal[d] || 0) + a; total += a;
       });
     });
+    // 기타 결제(결정 443): 전체 = 지금 값(본관 묶음 misc) 그대로, 본관 · 신관 = 동별 장부 칸(settle/bld.js — 화면에 있을 때)
+    if (G.SettleBld) { const M = G.SettleBld.misc(parts.filter(p => p.ym === ym), d => d.slice(0, 7) === ym)[bld === "main" || bld === "annex" ? bld : "all"];
+      Object.keys(M).forEach(d => { const a = M[d]; if (!a) return; misc.by[d] = (misc.by[d] || 0) + a; misc.total += a; dayTotal[d] = (dayTotal[d] || 0) + a; total += a; }); }
     const list = Object.values(rows).sort((a, b) => b.total - a.total || (a.ch < b.ch ? -1 : 1));
     return { ym, bld, days, rows: list, misc, dayTotal, total, nights };
   }

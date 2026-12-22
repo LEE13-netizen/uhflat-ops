@@ -5,6 +5,8 @@
 //   ④ 본관 화면: 판정 = 본관 불일치 수, 펼친 예약은 본관이거나 「동 모름」 묶음 안, 「동 모름」 줄 건수 = 동 없는 불일치 수
 //   ⑤ 기타 결제(443): 동별 장부 칸에서 — 본관 + 신관 = 전체(가짜 예약표 두 동 각 30,000원)
 //   ⑥ 휴대폰 폭(375) 가로로 밀리지 않음 · 칩 누르는 칸 44px 이상 · 화면 오류 없음
+//   ⑦ 월: 칩은 맨 위 하나(예전 카드 단추 합침) · 「예약표 금액」 본관 + 신관 = 전체
+//   ⑧ 월 파일 뒤: 플랫폼별 본관 + 신관 + 동 모름 = 전체 · 동 화면 판정 · 파일을 올려도 고른 동 그대로
 //   가짜 자료만(settle-sync-fixture.py → settle-sync-test.js 묶음). 연동 자료는 이 기기 저장(opsSettleLocal:sheetSync).
 const path = require('path'), fs = require('fs'), cp = require('child_process');
 const { chromium } = require('playwright');
@@ -84,6 +86,32 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
   rec('⑥ 휴대폰 폭(375): 가로로 밀리지 않음 · 칩 높이 44px 이상', m.sw <= m.cw && m.h >= 44, JSON.stringify(m));
   await pg2.screenshot({ path: path.join(W, 'shots', 'settle-bld-daily-375.png'), fullPage: true }).catch(() => {});
   await pick(pg2, 'all');
+
+  // ---- 월 정산(같은 칩) ----
+  const mp = await go('month.html', '?grade=detail');
+  await mp.selectOption('#amtMon', '2026-11'); await mp.waitForTimeout(200);
+  const segs = await mp.evaluate(() => ({ chips: document.querySelectorAll('.seg[aria-label="동"]').length, inCard: document.querySelectorAll('#amtCard .seg').length }));
+  rec('⑦ 월: 동 칩은 맨 위 하나(「예약표 금액」 카드의 예전 「합계 | 본관 | 신관」 단추 없음)', segs.chips === 1 && !segs.inCard, JSON.stringify(segs));
+  const at = {}; for (const k of ['all', 'main', 'annex']) { await pick(mp, k); at[k] = num((await mp.evaluate(() => document.getElementById('amtTot').textContent)).split('·')[0]); }
+  await pick(mp, 'all');
+  rec('⑦ 월 「예약표 금액」: 본관 + 신관 = 전체(기타 결제 동별 포함)', at.all > 0 && at.main + at.annex === at.all, JSON.stringify(at));
+  await mp.evaluate(async fs2 => { await window.__settleMonthTake(fs2.map(([n, b]) => new File([new Uint8Array(b)], n))); }, files(D.plats));
+  await mp.waitForSelector('#resCard:not([hidden])', { timeout: 15000 }).catch(() => {});
+  await mp.selectOption('#monSel', '2026-11').catch(() => {}); await mp.waitForTimeout(500);
+  const mv = await mp.evaluate(() => { const r = window.__settleMonthRes; return r ? r : null; });
+  const vA = await mp.evaluate(() => document.getElementById('verdict').textContent.replace(/\s+/g, ' ').trim());
+  await pick(mp, 'annex');
+  const mvb = await mp.evaluate(() => { const r = window.__settleMonthRes; if (!r || !r.channelsB) return { err: 'channelsB 없음' };
+    let bad = 0; const f = ['sheet_total', 'platform_total', 'n_all']; r.channels.forEach(c => f.forEach(k => { const s = ['main', 'annex', 'none'].reduce((a, b) => a + ((r.channelsB[b].find(x => x.channel === c.channel) || {})[k] || 0), 0); if (Math.abs(s - c[k]) > 0.5) bad++; }));
+    let wrong = 0, seenNone = false; [...document.querySelectorAll('#probs > li')].forEach(e => { if (e.classList.contains('pl-none')) { seenNone = true; return; } if (e.dataset.i == null) return; const p = r.problems[+e.dataset.i]; if (!p) return; if (seenNone ? p.bld : p.bld !== 'annex') wrong++; });
+    return { bad, wrong, pa: r.problems.filter(p => p.bld === 'annex').length, pn: r.problems.filter(p => !p.bld).length, n: r.problems.length, v: document.getElementById('verdict').textContent.replace(/\s+/g, ' ').trim(), plat: !!document.querySelector('#probs > li.pl-t') }; });
+  rec('⑧ 월 파일 뒤: 플랫폼별 본관 + 신관 + 동 모름 = 전체 · 신관 화면 = 신관 확인할 예약 수 · 펼친 예약 = 신관 또는 「동 모름」', !mvb.err && !mvb.bad && !mvb.wrong && new RegExp('신관 확인할 예약 ' + (mvb.pa ? mvb.pa + '건' : '없음')).test(mvb.v) && /전체 판정은 \[전체\]에서/.test(mvb.v),
+    `${(mvb.v || mvb.err || '').slice(0, 60)} · 어긋남 ${mvb.bad} · 잘못 ${mvb.wrong} (신관 ${mvb.pa} · 동 모름 ${mvb.pn} / ${mvb.n})`);
+  const kept2 = await mp.evaluate(() => (document.querySelector('#bldBar button[aria-pressed="true"]') || {}).textContent);
+  await pick(mp, 'all');
+  const vB = await mp.evaluate(() => document.getElementById('verdict').textContent.replace(/\s+/g, ' ').trim());
+  rec('⑧ 월: 파일을 올려도 고른 동 그대로 · [전체]로 돌아오면 판정 그대로(엔진 결과)', kept2 === '신관' && vA === vB && vA.length > 0, `${kept2} · ${vA.slice(0, 50)}`);
+  void mv;
   const bad = log.filter(l => /pageerror|dialog/.test(l));
   rec('⑥ 화면 오류 · 확인창 없음', !bad.length, bad.slice(0, 3).join(' | ') || '0');
   await b.close();

@@ -72,6 +72,7 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
     await B.pg.selectOption('#amtMon', M); await B.pg.waitForTimeout(200);
     const wn = n => Math.round(n).toLocaleString('ko-KR') + '원';
     const amt = {}; for (const k of ['all', 'main', 'annex']) { await B.pg.click(`.seg button[data-b="${k}"]`); await B.pg.waitForTimeout(100); amt[k] = await B.pg.evaluate(() => document.getElementById('amtTot').textContent); }
+    await B.pg.click('.seg button[data-b="all"]'); await B.pg.waitForTimeout(100);   // 결정 442: 파일을 올려도 고른 동이 그대로라 큰 숫자 비교는 [전체]로
     const vis = await B.pg.evaluate(() => !document.getElementById('amtCard').hidden);
     rec('월: 맨 위 「예약표 금액」 — 월 합계 · 본관 · 신관이 계산 묶음과 같음', vis && amt.all.includes(wn(T[0])) && amt.main.includes(wn(T[1])) && amt.annex.includes(wn(T[2])), `${amt.all} | ${amt.main} | ${amt.annex} (기대 ${T.map(wn).join(' / ')})`);
     // 2026-12-21 대표 지시("세로 표로 진행"): 일자별 = 날짜 줄(30일) + 월 합계 줄, 날짜를 누르면 그날 일일 정산 · 플랫폼별 월 합계 표

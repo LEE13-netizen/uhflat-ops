@@ -146,7 +146,10 @@ MONTHS.slice(1).forEach(M => {
   ok(sm(a) === sm(c) && !showsFake(c.problems), '월 정산 화면 ' + M + ': 파일 = 연동(판정 · 합계 · 채널 · 예외 ' + c.problems.length + '건), 가짜 번호 안 보임' + (sm(a) === sm(c) ? '' : '\n  F ' + sm(a) + '\n  S ' + sm(c)));
 });
 // 「예약표 금액」 표: 밤 단위 원장(유상) 합 + 기타 결제 = 표 합계, 동 나눠 보기 합 = 합계
+vm.runInContext(fs.readFileSync(path.join(ROOT, 'settle/bld.js'), 'utf8'), vm.createContext({ window: wS, console }));   // 결정 443: 기타 결제 동별(화면처럼 bld.js가 있을 때)
 const SH = wS.SettleSheet;
+{ const mn = SH.amounts(sync.parts, '2026-11', 'main').misc.total, an = SH.amounts(sync.parts, '2026-11', 'annex').misc.total, al = SH.amounts(sync.parts, '2026-11', 'all').misc.total;
+  ok(mn > 0 && an > 0 && mn + an === al, '기타 결제 동별(결정 443): 2026-11 본관 ' + mn + ' + 신관 ' + an + ' = 전체 ' + al + '(장부 칸에서, 예전엔 본관에 두 동이 합쳐짐)'); }
 MONTHS.slice(1).forEach(M => {
   const all = SH.amounts(sync.parts, M, 'all'), mn = SH.amounts(sync.parts, M, 'main'), an = SH.amounts(sync.parts, M, 'annex');
   const ns = EA.state().sheetNights.filter(n => String(n.d).slice(0, 7) === M && n.k === 'sold'), want = ns.reduce((s, n) => s + n.a, 0) + (EA.state().miscFeeRows || []).filter(r => fd(r.date).slice(0, 7) === M).reduce((s, r) => s + (Number(r.amount) || 0), 0);

@@ -174,6 +174,15 @@ const NAME = ['HongSecretGuest', 'KimSecretGuest'], PHONE = ['010-2345-6789', '0
       const st4 = await p4.evaluate(() => document.getElementById('steps').textContent.replace(/\s+/g, ' '));
       rec('(12/22) 다음 할 일 = 복사가 먼저, 틀린 줄은 "확인"', /날짜별 DB 복사/.test(st4) && !/고치고 \[확인함\]/.test(st4), st4.slice(0, 120));
     }
+    if (vw.nm === 'PC') {   // 2026-12-22 Ops 후속: ① 새 파일이 틀리면 옛 날짜 단추가 남지 않음 ② 카드번호 모양으로 비운 연락처도 호수
+      const badF = await p4.evaluate(() => { const X = XLSX, wb = X.utils.book_new(); X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['아무', '머리'], ['1', '2']]), 'Sheet1'); return Array.from(new Uint8Array(X.write(wb, { type: 'array', bookType: 'xlsx' }))); });
+      await p4.evaluate(async f => { await window.__settleDbTake([new File([new Uint8Array(f)], 'not-wings.xlsx')]); }, badF); await p4.waitForTimeout(800);
+      const q2 = await p4.evaluate(() => ({ hidden: document.getElementById('qcCard').hidden, n: document.querySelectorAll('#qcList [data-qcopy]').length }));
+      rec('(12/22 후속) 틀린 새 파일을 올리면 옛 「날짜별 DB 복사」 단추가 남지 않음', q2.hidden && q2.n === 0, JSON.stringify(q2));
+      const cf = await p4.evaluate(() => { const row = Array.from({ length: 16 }, () => 'x'); row[14] = ''; return SettleDb.sheetRow({ row, src: { contact: '객실번호(카드번호 모양 비움)' }, w: { room: '101', wingsRoom: '3101' } })[14]; });
+      const code = await p4.evaluate(() => fetch('db-calc.js').then(r => r.text()));
+      rec('(12/22 후속) 카드번호 모양으로 비운 연락처 = 못 구한 연락처 → 객실 호수(신관 3101 → 101)', cf === '101' && /cardFix\+\+/.test(code) && /contact: "객실번호\(카드번호 모양 비움\)"/.test(code), cf);
+    }
     rec(`(12/22) ${vw.nm}: 화면 오류 없음`, !l4.length, l4.slice(0, 2).join(' | ') || '0');
     await c4.close();
   }

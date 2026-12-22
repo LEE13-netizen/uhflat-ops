@@ -283,4 +283,18 @@ ok(SH.ago(Date.UTC(2026, 11, 18, 5, 2), Date.UTC(2026, 11, 18, 5, 14)) === '예�
   const fxOld = parts.reduce((s, p) => s + Object.values(p.payload.memo).reduce((a, M) => a + M.t.length, 0), 0);
   console.log('       가짜 자료 메모 낱말 ' + Math.round(fxOld / 1024 * 10) / 10 + 'KB(줄인 뒤), 위 일일 · 월 대조 A = C는 줄인 낱말로 돈 결과');
 }
+// 462(2026-12-22 대표 결정 = 가): 월 「일일 합계 − 월 합계」 = 달 경계 넘는 밤으로 원 단위까지(나머지는 설명 안 됨)
+{ const w = {}; const c = vm.createContext({ window: w, console }); c.globalThis = c;
+  ['settle/sheet-mode.js', 'settle/bld.js', 'settle/ledger.js', 'settle/daymon.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), c));
+  const out = [];
+  [...new Set(parts.map(p => p.ym))].sort().forEach(ym => ['all', 'main', 'annex'].forEach(b => {
+    const SA = w.SettleSheet.amounts(parts, ym, b), X = w.SettleDayMon.explain(parts, ym, b, SA.total, x => x);
+    out.push({ ym, b, d: X.diff, o: X.outA, i: X.inA, r: X.rest, ok: X.day - X.month === X.diff && X.diff === X.outA - X.inA + X.rest });
+  }));
+  ok(out.length && out.every(x => x.ok), '462 일일 합 − 월 합 = 다음 달로 넘어간 밤 − 앞 달 체크인 밤 + 설명 안 됨(달 · 동마다) — ' + out.map(x => `${x.ym}/${x.b} ${x.d}=${x.o}-${x.i}+${x.r}`).join(' · '));
+  const all = out.filter(x => x.b === 'all');
+  ok(all.some(x => x.o || x.i), '462 가짜 자료에 달을 걸친 예약이 있어 풀이가 실제로 돎');
+  const X0 = w.SettleDayMon.explain(parts, all[0].ym, 'all', w.SettleSheet.amounts(parts, all[0].ym, 'all').total + 1234, x => x);
+  ok(X0.rest === all[0].r - 1234 && /설명 안 됨/.test(w.SettleDayMon.line(X0)), '462 맞지 않는 나머지는 「설명 안 됨」으로 보임');
+}
 console.log(fail ? 'SOME FAIL' : 'ALL PASS'); process.exit(fail ? 1 : 0);

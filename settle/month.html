@@ -109,7 +109,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
 <script src="../web/csv.js?v=dev"></script><script src="../web/audit.js?v=dev"></script>
 <script src="audit-view.js?v=dev"></script><link rel="stylesheet" href="audit-view.css?v=dev"><!-- 2026-12-19 검수 형식(결정 371) 공통 부품 -->
 <link rel="stylesheet" href="settle-v7.css?v=dev"><script src="shell-v7.js?v=dev"></script><!-- 2026-12-22 결정 433~436: v7 머리줄 탭 · PC 왼쪽 메뉴 줄 · 판정 · KPI · 표(모양만) -->
-<script src="selfcheck.js?v=dev"></script><script src="bld.js?v=dev"></script><script src="ledger.js?v=dev"></script><!-- 2026-12-22 결정 442 · 443: [전체 | 본관 | 신관] --><!-- 2026-12-21 플랫폼별 금액표 --><!-- 2026-12-20 예약표 자체 점검(결정 374~376) -->
+<script src="daymon.js?v=dev"></script><!-- 2026-12-22 결정 462 --><script src="selfcheck.js?v=dev"></script><script src="bld.js?v=dev"></script><script src="ledger.js?v=dev"></script><!-- 2026-12-22 결정 442 · 443: [전체 | 본관 | 신관] --><!-- 2026-12-21 플랫폼별 금액표 --><!-- 2026-12-20 예약표 자체 점검(결정 374~376) -->
 </head>
 <body>
 <header><div class="wrap top">
@@ -150,6 +150,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     <div class="row"><h2>예약표 금액 · 일자별</h2><label class="sel">월 <select id="amtMon"></select></label></div>
     <p class="sub" id="amtSub"></p>
     <div class="row" style="margin-bottom:8px"><b class="num" id="amtTot"></b></div>
+    <p class="sub dm-line" id="dmLine" hidden></p><!-- 2026-12-22 결정 462: 일일 합계와 월 합계가 다른 이유 -->
     <p class="sc-flag" id="amtFlag" hidden></p>
     <p class="sub sc-cov" id="amtCov"></p>
     <table class="amt amtD" id="amtD"></table>
@@ -212,6 +213,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     $("amtCard").hidden = false;
     $("amtSub").textContent = SettleSheet.ago(st.sync.synced) + " · 시트 칸 금액 그대로(1박 = 칸 금액 ÷ 박수) · 날짜 = 투숙일 · 날짜를 누르면 그날 일일 정산";
     $("amtTot").textContent = `월 합계 ${won(SA.total)} · ${SA.nights.toLocaleString("ko-KR")}박`;
+    { const X = SettleDayMon.explain(st.sync.parts, ym, BLD(), SA.total, chKey); st.dm = X; $("dmLine").hidden = !X; $("dmLine").innerHTML = SettleDayMon.line(X); }   // 결정 462
     drawSelf(ym, SA);
     const rows = SA.rows.concat(SA.misc.total ? [{ ch: "기타 결제", by: SA.misc.by, total: SA.misc.total }] : []);
     // 날짜마다 확인할 것: 자체 점검 줄(그 밤) + 월 정산 확인할 예약(체크인 날)

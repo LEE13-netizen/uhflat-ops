@@ -727,7 +727,7 @@
     paint();
   }
   // 「확인 필요」(0076 chat_need, Ops 10기 정리문 ①): 규칙 · AI가 기록으로 못 만든 글 → 1번으로 정리. 그냥 두면 하루 끝 "놓친 것"
-  const WHY = { noroom: "호수가 없음 — 호수를 적어 다시 보내 주세요", bld: "두 동에 같은 호수", check: "AI가 확실하지 않음", stock: "재고 확정 대기", unlinked: "기록을 만들지 못함", unknown: "무슨 일인지 못 알아봄" };
+  const WHY = { noroom: "호수가 없음 — 호수를 적어 다시 보내 주세요", bld: "두 동에 같은 호수", check: "확실하지 않음 — 해석을 확인해 주세요", stock: "재고 확정 대기", unlinked: "기록을 만들지 못함", unknown: "무슨 일인지 못 알아봄" };
   async function refreshNeed() {
     const D = CD(); if (!D || !personal()) return;
     try { const L = await D.need(); S.need = new Map((L || []).map(x => [x.id, x])); paint(); } catch (e) {}
@@ -736,7 +736,8 @@
     const n = S.need.get(m.id); if (!n || !personal() || m.ref_id || multiOf(m)) return "";   // 여러 건 글은 결과 줄에서 건마다
     if (n.why === "bld" || n.why === "stock") return "";   // 결과 줄의 [본관 | 신관] · 재고 [확정]으로(결정 389)
     const rid = (m.rooms || [])[0] || (m.parse && m.parse.rid) || "", btn = (k, t) => `<button type="button" class="btn sm" data-chfix="${m.id}|${k}">${t}</button>`;
-    const acts = n.why === "noroom" ? "" : n.why === "unlinked" ? btn("make", "다시 만들기") : rid ? btn("defect", "시설로") + btn("lost", "분실물로") + btn("none", "그냥 대화") : btn("none", "그냥 대화");
+    const p = m.parse || {}, asIs = n.why === "check" && KN[p.kind] && p.rid ? btn("make", "이대로 " + KN[p.kind] + (p.kind === "deliv" && itemTxt(p) ? " · " + esc(itemTxt(p)) : "")) : "";   // 2026-12-22 리허설 B4: "수건 셋"처럼 해석은 됐지만 확실하지 않은 글 = 그 해석 그대로 1번에(틀리면 그냥 대화 · 다른 칸)
+    const acts = n.why === "noroom" ? "" : n.why === "unlinked" ? btn("make", "다시 만들기") : rid ? asIs + (p.kind === "defect" && asIs ? "" : btn("defect", "시설로")) + (p.kind === "lost" && asIs ? "" : btn("lost", "분실물로")) + btn("none", "그냥 대화") : btn("none", "그냥 대화");
     return `<div class="chneed"><span>확인 필요 · ${esc(WHY[n.why] || "")}</span>${acts ? `<span class="chneeda">${acts}</span>` : ""}</div>`;
   }
   async function fixNeed(v, btn) {
@@ -748,6 +749,7 @@
       else {
         const rid = (m.rooms || [])[0] || (m.parse && m.parse.rid) || "";
         const pz = k === "make" ? Object.assign({}, m.parse) : { kind: k, rid, room: String(rid).split("-").slice(1).join("-"), items: [] };
+        if (k === "make" && pz.need === "check") { delete pz.need; await D.edit(+id, pz); }   // 사람이 「이대로」 확인 = 확인 필요 표시를 걷음(B4)
         if (k !== "make") await D.edit(+id, pz);
         await D.make(+id, m.body, pz);
       }

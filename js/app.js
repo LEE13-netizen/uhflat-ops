@@ -3560,6 +3560,74 @@
     if (dDiff(a, b) > 366) { st.gMsg = "기간은 1년까지 볼 수 있습니다."; render(); return; }
     st.agp = "custom"; st.gf = a; st.gt = b; st.gx = ""; st.gpg = 0; st.gMsg = ""; render(); });
 
+  // ---------- [web] 2026-12-22 대표 결정 437 = 가 · 438~441 = 가: 「내일 청소표 만들기」(docs/내일청소표-OPS화면-437-메모.md) ----------
+  //   야간 프론트가 야간 검수(na/) 「청소표 만들기」 대신 OPS 안에서: 예약표 파일 · 전날 청소표 파일을 올리지 않는다(연동 · OPS 기록에서).
+  //   규칙 = 0056 자동 생성과 같은 엔진(js/clean-make-core.js, 438 = 가) · ※확인은 OPS 자료로 만들 수 있는 것만(439 = 가) · 볼 사람 = 프론트 · OWNER 개인 계정(440 = 가)
+  //   · 붙여 넣기 = 13행부터 새로 채우기 + 연락처 칸 지우기 안내(441 = 가). 저장하는 것 없음(복사마다 감사 기록 한 줄, 값 없음). 손님 이름 · 연락처 · 비번 · 예약번호 없음
+  const ctmOk = () => !pastLock() && (OPS.Auth ? (OPS.Auth.kind !== "legacy" && !!(OPS.Auth.owner || OPS.Auth.dept === "FO")) : (st.role === "FO" || st.role === "MG"));
+  const ctmDef = () => OPS.CleanMakeCore.targetDate(Date.now());
+  const CTM_WD = ["일", "월", "화", "수", "목", "금", "토"];
+  const ctmMd = d => `${+d.slice(5, 7)}/${+d.slice(8, 10)}(${CTM_WD[new Date(d + "T00:00:00Z").getUTCDay()]})`;
+  async function ctmLoad(T) {
+    const C = st.ctm; if (!C || C.busy) return;
+    C.busy = true; C.err = ""; soon();
+    try {
+      const ds = []; for (let i = 1; i <= 14; i++) ds.push(OPS.Rooms.addDays(T, -i));
+      const per = await Promise.all(ds.map(d => loadDayStrict(COL.roomSvc, d, `${d} 청소 기록`)));
+      let refs = [];
+      if (OPS.SB) { const { data, error } = await OPS.SB.from("clean_room_ref").select("room_id, c, u, fixed_memo, full_ok"); if (error) throw new Error("청소표 기준(고정 메모 · UH기준)을 읽지 못했습니다"); refs = data || []; }
+      if (st.ctm !== C) return;
+      Object.assign(C, { svc: [].concat.apply([], per), refs, at: Date.now(), for: T });
+    } catch (e) { if (st.ctm === C) C.err = (e && e.message) || String(e); }
+    if (st.ctm === C) { C.busy = false; soon(); }
+  }
+  function ctmCard() {
+    if (!ctmOk() || !OPS.CtMake || !OPS.CleanMakeCore) return "";
+    const C = st.ctm;
+    if (!C || !C.open) return `<section class="card ctm-bar"><button type="button" class="ctm-go" data-ctm="open">내일 청소표 만들기 ▶</button><span class="sub">예약표 연동 + OPS 청소 기록으로 만들고, 시트 13행부터 붙여 넣습니다</span></section>`;
+    const T = C.T, Y = OPS.Rooms.addDays(T, -1);
+    const nav = `<div class="ctm-h"><h2>내일 청소표 만들기</h2><div class="ctm-nav"><button type="button" class="ghost" data-ctm="prev" aria-label="하루 앞">‹</button><b>${esc(ctmMd(T))}</b><button type="button" class="ghost" data-ctm="next" aria-label="하루 뒤">›</button></div><button type="button" class="lnk" data-ctm="close">닫기</button></div>`;
+    if (C.for !== T && !C.busy && !C.err) ctmLoad(T);
+    if (C.err) return `<section class="card ctm" id="ctmCard">${nav}<div class="ctm-vd bad"><i class="vd"></i><b>${esc(C.err)}</b><button type="button" data-ctm="reload">다시 읽기</button></div></section>`;
+    if (C.busy || C.for !== T) return `<section class="card ctm" id="ctmCard" aria-busy="true">${nav}<div class="ctm-vd wait"><i class="vd"></i><b>OPS 청소 기록 · 청소표 기준 읽는 중</b></div></section>`;
+    const dT = (st.days || {})[T];
+    if (!dT || !dT.rooms || !Object.keys(dT.rooms).length) return `<section class="card ctm" id="ctmCard">${nav}<div class="ctm-vd bad"><i class="vd"></i><b>${esc(ctmMd(T))} 객실 자료가 아직 없습니다</b><span>예약표 연동이 그 날짜를 반영한 뒤 다시 여세요</span></div></section>`;
+    const CM = OPS.CtMake, inp = CM.inputFrom(T, st.days, C.svc, st.master), R = CM.build(inp, C.refs);
+    const ySheetN = Object.keys(((st.days || {})[Y] || {}).cleanSheet || {}).length;
+    const K = CM.checks(R, inp, { nowMs: Date.now(), resv: st.resvSync, ySheetN });
+    const nM = R.rows.main.length, nA = R.rows.annex.length, nK = K.checks.length;
+    const tm = CM.tally(R.rows.main.concat(R.rows.annex)), today = R.rows.main.concat(R.rows.annex).filter(x => x.today === "당일").length;
+    const rv = st.resvSync, rvAt = rv && rv.last_ok_at ? new Date(Date.parse(rv.last_ok_at)).toTimeString().slice(0, 5) : "—";
+    const svcN = (C.svc || []).filter(x => x && x.done && x.done.kind).length, fixN = Object.keys(R.memos || {}).length;
+    const src = `<div class="ctm-src"><div><span class="k">예약표 연동</span><span class="v">${esc(rvAt)} 기준</span></div><div><span class="k">어제(${esc(ctmMd(Y))}) 청소표 연동</span><span class="v">${ySheetN}실</span></div><div><span class="k">OPS 완료 기록(14일)</span><span class="v">${svcN}건</span></div><div><span class="k">고정 메모</span><span class="v">${fixN}실</span></div></div>`;
+    const vd = `<div class="ctm-vd ${nK ? "wait" : "ok"}"><i class="vd"></i><b>${esc(ctmMd(T))} 본관 ${nM}실 · 신관 ${nA}실</b><span>${nK ? `※확인 ${nK}건 먼저 보세요 → 그다음 아래 순서대로 붙여 넣기` : "※확인 없음 — 아래 순서대로 붙여 넣으세요"}</span></div>`;
+    const tile = (k, n) => `<div class="ctm-tile"><span class="k">${esc(k)}</span><b class="num">${n}</b></div>`;
+    const tiles = `<div class="ctm-tiles">${tile("객실청소(당일 " + today + ")", tm.객실청소)}${tile("재실청소", tm.재실청소)}${tile("전체재실", tm.전체재실)}${tile("준비완료", tm.준비완료)}${tile("넘긴 전체재실", R.carried.length)}</div>`;
+    const li = x => `<li><b>${esc(x.t)}</b>${x.rooms.length ? ` <span class="ctm-rooms" data-noi18n>${esc(x.rooms.join(" · "))}</span>` : ""}</li>`;
+    const chk = `${nK ? `<div class="ctm-chk"><h3>※확인 ${nK}건</h3><ul>${K.checks.map(li).join("")}</ul></div>` : ""}
+      <p class="sub ctm-nocm">예약표 코멘트 확인(같은 손님 재예약 · 방 이동 · 성함 다름 · 같은 예약번호 · 월말 분할)은 이 화면에 없습니다 — 필요하면 메뉴 「야간 검수」 → 청소 정산 탭.</p>
+      ${K.info.length ? `<details class="ctm-info"><summary>참고 ${K.info.length}건(주기 다시 잡음 · 넘김)</summary><ul>${K.info.map(li).join("")}</ul></details>` : ""}`;
+    const cp = (C.copied || {}), cpb = (key, lab, b, part) => `<button type="button" class="ctm-cp" data-ctm-copy="${b}|${part}">${esc(lab)}</button>${cp[key] ? `<span class="ctm-done">✓ 복사함 ${esc(cp[key])}</span>` : ""}`;
+    const steps = `<ol class="ctm-steps">
+        <li>시트 「청소표(본관)」 <b>13행부터</b> B~I 값과 연락처 칸 <b>P~R</b>을 지웁니다(머리글 · 합계 · 서식은 그대로).</li>
+        <li><b>B13</b>을 누르고 붙여 넣기 ${cpb("main", "본관 B~I 복사", "main", 0)}</li>
+        <li>「청소표(신관)」 <b>13행부터</b> B~D · F~H 값과 연락처 칸 <b>O~Q</b>를 지웁니다(E 비번 칸은 손대지 않음).</li>
+        <li><b>B13</b>에 ${cpb("annex1", "신관 B~D 복사", "annex", 1)} · <b>F13</b>에 ${cpb("annex2", "신관 F~H 복사", "annex", 2)}</li>
+        <li>연락처 · 연락수단은 이 화면이 넣지 않습니다(손님 정보 — 지금처럼 시트에서).</li></ol>`;
+    const tbl = b => `<table class="ctm-tbl"><thead><tr><th>호수</th>${b === "main" ? "<th>동</th>" : ""}<th>객실구분</th><th>청소</th><th>메모</th></tr></thead><tbody>${R.rows[b].map(x => `<tr><td data-noi18n>${esc(x.room)}</td>${b === "main" ? `<td>${esc(x.dong || "")}</td>` : ""}<td>${esc(x.label || "")}</td><td>${kindChip(x.kind)}${x.today ? " 당일" : ""}</td><td class="m">${esc(String(x.memo || "").replace(/\n/g, " / "))}</td></tr>`).join("")}</tbody></table>`;
+    const det = `<details class="ctm-det"><summary>줄 보기 — 본관 ${nM} · 신관 ${nA}</summary><h3>본관</h3>${tbl("main")}<h3>신관</h3>${tbl("annex")}</details>`;
+    C.last = R;
+    return `<section class="card ctm" id="ctmCard">${nav}${src}${vd}${tiles}${chk}${steps}${det}</section>`;
+  }
+  async function ctmCopy(b, part) {
+    const C = st.ctm, R = C && C.last; if (!R) return;
+    const txt = OPS.CtMake.copyText(R.rows, b, +part), key = b === "main" ? "main" : "annex" + part, n = (R.rows[b] || []).length;
+    if (!n) { flash("붙여 넣을 줄이 없습니다."); return; }
+    if (!(await copyText(txt))) { flash("복사하지 못했습니다. 다시 눌러 주세요."); return; }
+    (C.copied = C.copied || {})[key] = new Date().toTimeString().slice(0, 5);
+    if (OPS.Audit) OPS.Audit.note("clean_copy", { kind: key, target: C.T, rows: n });
+    flash(`✓ ${b === "main" ? "본관 B~I" : part === "1" ? "신관 B~D" : "신관 F~H"} ${n}줄 복사 — 시트 ${b === "main" || part === "1" ? "B13" : "F13"}에 붙여 넣으세요`); render();
+  }
   function svcView() {
     const M = boardM();
     if (M === DEMO && st.store !== "db") return connCard("청소표");
@@ -3617,7 +3685,7 @@
     }   // [web] 키핑은 "내 방" 줄을 맨 위에
     // [web] 2026-12-12 대표 지시(청소 · 재실 폼 통일): 시설 부서장도 같은 청소표 표(보기만). 예전 「재실 청소 요청」 긴 목록은 없앰(12/9 대표 지시와 같은 방향)
     if (st.role === "FM") return head + `<p class="sub hint">시설은 보기만 합니다. 청소 중 발견한 시설 이상은 키핑이 객실에서 업무로 등록합니다.</p>` + ctCard(list, ctTop) + ctSum;
-    return head + inspWaitCard() + inspBossCard() + ctCard(list, ctTop) + ctSum + asgCard(listAllB) + prevCard() + vipSection() + (ctOn ? "" : foView(list, false, ctOn)) + tools + csvBox("clean", "청소 완료 기록") + inspCsvBox();   // [web] 2026-12-08 CSV
+    return head + inspWaitCard() + inspBossCard() + ctmCard() + ctCard(list, ctTop) + ctSum + asgCard(listAllB) + prevCard() + vipSection() + (ctOn ? "" : foView(list, false, ctOn)) + tools + csvBox("clean", "청소 완료 기록") + inspCsvBox();   // [web] 2026-12-08 CSV
   }
 
   // ---------- [web] 2026-12-07 린넨 투입 자동 기록(2026-12-06 대표 결정 · docs/린넨-재고-설계.md 3-1 · 3-2 ① · 3-4) ----------
@@ -10521,6 +10589,10 @@
     if (ctf) { st.ctF = st.ctF === ctf.dataset.ctf ? "" : ctf.dataset.ctf; st.ctMemo = null; st.cruleEdit = null; render(); return; }   // 2026-12-20 378: 거르기를 바꾸면 열린 ✎ 창은 닫는다(저장 뒤 거르기 밖으로 나간 줄만 ✎ 창과 함께 남김)
     const ctv = e.target.closest("[data-ctv]");
     if (ctv) { mem.set("ctView", ctv.dataset.ctv); render(); return; }
+    const ctmB = e.target.closest("[data-ctm]");
+    if (ctmB) { const a = ctmB.dataset.ctm, C = st.ctm; if (a === "open") st.ctm = { open: true, T: ctmDef() }; else if (a === "close") st.ctm = null; else if (C && (a === "prev" || a === "next")) st.ctm = { open: true, T: OPS.Rooms.addDays(C.T, a === "prev" ? -1 : 1) }; else if (C && a === "reload") st.ctm = { open: true, T: C.T }; render(); return; }
+    const ctmC = e.target.closest("[data-ctm-copy]");
+    if (ctmC) { const [b, part] = ctmC.dataset.ctmCopy.split("|"); ctmCopy(b, part); return; }
     const sg = e.target.closest("[data-svgo]");
     if (sg) { st.ctMemo = null; st.cruleEdit = null; svGo(sg.dataset.svgo); return; }   // 378: 요약 숫자로 거를 때도 열린 ✎ 창은 닫음
     const bm = e.target.closest("[data-bmode]");

@@ -106,6 +106,11 @@
         }
         return out;
       },
+      // 날짜가 문서 번호인 모음(roomDays = 날짜별 객실 상태 · 청소표 종류)을 기간으로 읽기 — 2026-12-22 결정 455(준비완료 청구 없음). 읽기 규칙은 ops_docs 그대로
+      async opsDays(col, from, to) {
+        const { data, error } = await T("ops_docs").select("id, data").eq("col", col).gte("id", from).lte("id", to).order("id").limit(62);
+        if (error) throw korErr(error); return (data || []).map(r => Object.assign({ id: r.id }, r.data));
+      },
       async opsGet(col, id) {
         const { data, error } = await T("ops_docs").select("id, data").eq("col", col).eq("id", id).maybeSingle();
         if (error) throw korErr(error); return data ? Object.assign({ id: data.id }, data.data) : null;
@@ -177,6 +182,7 @@
         let o = {}; try { o = JSON.parse(localStorage.getItem(K + ":cfg") || "{}") || {}; } catch (e) {} o[key] = JSON.parse(JSON.stringify(value)); localStorage.setItem(K + ":cfg", JSON.stringify(o));
       },
       // 시험판: 같은 기기의 OPS 시험 자료(js/store.js 이 기기 저장 opsFrame:v1:<묶음>)를 읽는다
+      async opsDays(col, from, to) { let o = {}; try { o = JSON.parse(localStorage.getItem("opsFrame:v1:" + col) || "{}") || {}; } catch (e) {} return Object.keys(o).filter(id => id >= from && id <= to).map(id => Object.assign({ id }, o[id])); },
       async opsRange(col, from, to) { let o = {}; try { o = JSON.parse(localStorage.getItem("opsFrame:v1:" + col) || "{}") || {}; } catch (e) {} return Object.keys(o).map(id => Object.assign({ id }, o[id])).filter(x => x.date >= from && x.date <= to); },
       async opsGet(col, id) { let o = {}; try { o = JSON.parse(localStorage.getItem("opsFrame:v1:" + col) || "{}") || {}; } catch (e) {} return o[id] ? Object.assign({ id }, o[id]) : null; },
       // 시험판: 가짜 고객 목록(시험이 opsSettleLocal:guestList에 넣음). 없으면 빈 목록

@@ -72,3 +72,11 @@ body.sv7{background:var(--bg);background-image:var(--bg-grid,none);background-re
 .sv7 details.sv7-fold>summary::after{content:"▾";color:var(--muted)}
 .sv7 details.sv7-fold[open]>summary::after{content:"▴"}
 .sv7 details.sv7-fold[open]>summary .sub{display:none}
+/* 2026-12-22 대표 결정 442 = 가: [전체 | 본관 | 신관] 칩 하나(일일 · 월 같게) — 기준 줄 위, 고른 동 · "전체 판정은 [전체]에서" 한 줄 */
+.sv7-bld{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px}
+.sv7-bld .seg{display:inline-flex}
+.sv7-bld .seg .btn{min-height:36px;min-width:64px;font-weight:600}
+.sv7-bld-note{color:var(--muted)}
+.av-list .probs>li.av-grp.pl-none{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;color:var(--ink);font-weight:600}
+.av-list .probs>li.av-grp.pl-none .sub{font-weight:400}
+@media (max-width:760px){.sv7-bld .seg{display:flex;width:100%}.sv7-bld .seg .btn{flex:1;min-height:44px}}

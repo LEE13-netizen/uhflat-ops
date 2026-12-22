@@ -74,7 +74,8 @@
     const ord = { amt: 0, dup: 1, info: 2 };
     items.sort((a, b) => ord[a.kind] - ord[b.kind] || (a.d < b.d ? -1 : a.d > b.d ? 1 : Number(a.room) - Number(b.room)));
     const count = { amt: 0, dup: 0, info: 0 }; items.forEach(x => { count[x.kind]++; });
-    return { ym, items, count, flagAmt, flagBy, nights: all.filter(inRange).length, cfg: C, typed: !!rooms };
+    const nightsBy = { main: 0, annex: 0 }; all.filter(inRange).forEach(x => { nightsBy[bldOf(x.room)]++; });   // 결정 442: 동 화면의 "n박 검사"
+    return { ym, items, count, flagAmt, flagBy, nights: all.filter(inRange).length, nightsBy, cfg: C, typed: !!rooms };
   }
 
   // 그리기: 카드 안쪽(판정 + 묶음 목록). A = SettleAudit

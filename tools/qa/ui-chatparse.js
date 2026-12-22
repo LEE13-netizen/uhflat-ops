@@ -164,6 +164,33 @@ rec('⑤ 이미 한 불출 ' + DN.length + '문장(331)', !db.length, db.join(' 
   const bad = T.filter(([t, w]) => S9(t) !== w).map(([t, w]) => JSON.stringify(t) + ' → ' + S9(t) + ' (기대 ' + w + ')');
   rec('⑨ 수건 세트 ' + T.length + '문장(411)', !bad.length, bad.join(' | ') || '모두 맞음');
 }
+// ⑩ 큰 수 · 못 읽은 수(2026-12-22 대표 지적 "생수100병이라 적은거 인식 오류" — 문장은 가짜): 99 초과 = 읽은 수 그대로 + 확인 필요, 못 읽으면 1로 하지 않고 확인 필요, 숫자 없으면 1
+{
+  const RT = ['main-1317', 'main-1203', 'main-1204', 'main-205', 'main-913'];
+  const one = g => (g.room || '-') + ':' + g.kind + ':' + (g.items || []).map(i => i.id + '=' + i.qty).join(',') + (g.need ? '!' + g.need : '') + (g.qx ? '{' + g.qx.map(x => x.id + ':' + (x.n == null ? '?' : x.n)).join(',') + '}' : '');
+  const S10 = t => { const g = P.parseMany(t, { rooms: RT, bld: 'main' }); return g.kind === 'multi' ? g.list.map(one).join(' | ') : g.kind === 'stock' ? 'stock:' + g.lines.map(l => l.id + '=' + l.qty).join(',') : one(g); };
+  const W100 = '1317:deliv:water=100!check{water:100}';
+  const T = [
+    ['1317호 생수 100병', W100], ['1317호 생수 100병이요', W100], ['1317호 생수100병', W100], ['생수 100병 1317호', W100], ['1317호 100병 생수', W100], ['1317 생수 x100', W100], ['1317 생수 x 100', W100],
+    ['1317호 생수 백 병', W100], ['1317호 생수 백병', W100], ['1317 100 bottles water', W100], ['1317 생수를 100병 부탁', W100],
+    ['1317호 생수 1,000병', '1317:deliv:water=1000!check{water:1000}'], ['1317 생수 이백 병', '1317:deliv:water=200!check{water:200}'], ['1203 수건 100장', '1203:deliv:big=100!check{big:100}'],
+    ['1203 수건 205매', '1203:deliv:big=205!check{big:205}'], ['1203 수건 100세트', '1203:deliv:big=100,small=100!check{big:100,small:100}'], ['1203 생수 100병 남겼어요', '1203:deliv:water=100!check{water:100}'],
+    ['1203 바스 1000 페이스 700', '1203:deliv:small=700,big=1000!check{small:700,big:1000}'], ['1203 생수 100병 수건 2장', '1203:deliv:water=100,big=2!check{water:100}'],
+    ['1203 생수 99병', '1203:deliv:water=99'], ['1203 생수 2', '1203:deliv:water=2'], ['1203 생수', '1203:deliv:water=1'], ['생수 1203호', '1203:deliv:water=1'], ['생수 1203', '1203:deliv:water=1'],
+    ['1203 생수 열두 병', '1203:deliv:water=12'], ['1203 생수 세병', '1203:deliv:water=3'], ['1203 생수 이십 병', '1203:deliv:water=20'], ['1203 생수 500ml 2병', '1203:deliv:water=2'], ['1203 생수 14시까지', '1203:deliv:water=1'],
+    ['1203 수건 3장 생수', '1203:deliv:water=1,big=3'], ['1203 3장 수건 2병 생수', '1203:deliv:water=2,big=3'], ['1203 수건 2 시트 2', '1203:deliv:big=2'],
+    ['1203 생수 여러 병', '1203:deliv:water=1!check{water:?}'], ['1203 생수 2~3병', '1203:deliv:water=1!check{water:?}'], ['1203 생수 차가운 걸로 100병', '1203:deliv:water=1!check{water:?}'], ['1203 water a hundred bottles', '1203:deliv:water=1!check{water:?}'],
+    ['1203, 1204 생수 2병', '1203:none:!check | 1204:deliv:water=2'], ['1203 생수 1,000병, 1204 수건 2장', '1203:deliv:water=1000!check{water:1000} | 1204:deliv:big=2'],
+    ['1203 생수 100병, 1204 수건 2장, 1317 에어컨 안 돼요', '1203:deliv:water=100!check{water:100} | 1204:deliv:big=2 | 1317:defect:'],
+    ['1203 내선 5000 생수 2', '1203:deliv:water=2'], ['1203 bottle water 2', '1203:deliv:water=2'], ['1203 롤휴지', '1203:deliv:roll=1'], ['1203 수건 1,000세트', '1203:deliv:big=1000,small=1000!check{big:1000,small:1000}'], ['1203 생수 1.5L 6병', '1203:deliv:water=6'],
+    ['1203 생수 하나 부탁', '1203:deliv:water=1'], ['1203 생수백병', '1203:deliv:water=100!check{water:100}'], ['1203 생수 99999999999병', '1203:deliv:water=99999999999!check{water:99999999999}'], ['1203 생수 0병', '1203:deliv:water=1!check{water:?}'],
+    ['본관 재고 바스 1000 페이스 700', 'stock:large=1000,small=700'], ['생수 100병', '-:none:!room']
+  ];
+  const bad = T.filter(([t, w]) => S10(t) !== w).map(([t, w]) => JSON.stringify(t) + ' → ' + S10(t) + ' (기대 ' + w + ')');
+  const both = P.parse('1317 생수 100병', { rooms: ['main-1317', 'annex-1317'] });
+  if (both.need !== 'check') bad.push('두 동 같은 호수 + 큰 수 → ' + both.need + ' (기대 check: 동을 골라도 기록을 만들지 않음)');
+  rec('⑩ 큰 수 · 못 읽은 수 ' + (T.length + 1) + '문장', !bad.length, bad.join('\n   ') || '모두 맞음');
+}
 const keys = Object.keys(P.parse('1713 생수 3병', { rooms, bld: 'main' })).sort().join(',');
 rec('③ 결과 칸(C와 같은 이름) · 원문 없음', keys === 'en,how,item,items,kind,ko,lang,ok,qty,rid,room,src,urgent' && !JSON.stringify(P.parse('1713 생수 3병 부탁', { rooms })).includes('부탁'), keys);
 const f = R.filter(x => !x).length;

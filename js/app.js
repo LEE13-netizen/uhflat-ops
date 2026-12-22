@@ -3620,13 +3620,17 @@
     const noC = b => R.rows[b].filter((x, i) => CR[b][i].src === "none").map(x => x.room);
     C.cr = CR;
     const vk = `<span class="ctm-key">값만 Ctrl+Shift+V</span>`, fk = `<span class="ctm-key f">일반 Ctrl+V</span>`;
+    // [web] 2026-12-22 결정 448(Ops 조건): 신관 E열 비번을 같은 호수 줄에 — 줄 순서가 바뀌어 비번이 다른 호수로 밀리던 것을 막음. OPS 비번을 못 읽으면(0095 없음 · 권한 없음) 예전처럼 E는 손대지 않음. 본관은 비번 칸 위치 확인 뒤
+    const dpm = dpOn() ? OPS.DoorPw.map() : null, dpNo = dpm ? R.rows.annex.filter(x => !(dpm[x.id] && dpm[x.id].pw)).map(x => x.room) : [];
+    C.dpm = dpm;
     const miss = ["main", "annex"].map(b => noC(b).length ? `${b === "main" ? "본관" : "신관"} ${noC(b).length}실(${esc(noC(b).join(" · "))})` : "").filter(Boolean).join(" · ");
     const steps = `<ol class="ctm-steps">
         <li>시트 「청소표(본관)」 <b>13행부터</b> B~I 값과 연락처 칸 <b>P~R</b>을 지웁니다(머리글 · 합계는 그대로).</li>
         <li><b>B13</b> → ${cpb("main", "본관 B~I 복사", "main", 0)} ${vk}</li>
         <li><b>P13</b> → ${cpb("mainCT", "본관 연락처 P~R 복사(색 포함)", "main", "CT")} ${fk}</li>
-        <li>「청소표(신관)」 <b>13행부터</b> B~D · F~H 값과 연락처 칸 <b>O~Q</b>를 지웁니다(E 비번 칸은 손대지 않음).</li>
-        <li><b>B13</b> → ${cpb("annex1", "신관 B~D 복사", "annex", 1)} ${vk} · <b>F13</b> → ${cpb("annex2", "신관 F~H 복사", "annex", 2)} ${vk}</li>
+        ${dpm ? `<li>「청소표(신관)」 <b>13행부터</b> B~H 값과 연락처 칸 <b>O~Q</b>를 지웁니다(E 비번 칸도 — OPS 비번을 같은 호수 줄에 다시 넣습니다).</li>
+        <li><b>B13</b> → ${cpb("annex1E", "신관 B~E 복사(비번 포함)", "annex", "1E")} ${vk} · <b>F13</b> → ${cpb("annex2", "신관 F~H 복사", "annex", 2)} ${vk}${dpNo.length ? `<br><span class="ctm-warn">OPS에 비번이 없는 신관 방 ${dpNo.length}실(${esc(dpNo.join(" · "))}) — E 칸이 빈칸으로 들어갑니다. 먼저 [도어락 비번 붙여 넣기]로 넣거나 시트에서 직접.</span>` : ""}</li>` : `<li>「청소표(신관)」 <b>13행부터</b> B~D · F~H 값과 연락처 칸 <b>O~Q</b>를 지웁니다(E 비번 칸은 손대지 않음).</li>
+        <li><b>B13</b> → ${cpb("annex1", "신관 B~D 복사", "annex", 1)} ${vk} · <b>F13</b> → ${cpb("annex2", "신관 F~H 복사", "annex", 2)} ${vk}</li>`}
         <li><b>O13</b> → ${cpb("annexCT", "신관 연락처 O~Q 복사(색 포함)", "annex", "CT")} ${fk}</li>
         <li class="ctm-opt">청소 칸 색(선택 — 시트에 색 규칙이 있으면 건너뜀): <b>H13</b> → ${cpb("mainCL", "본관 H열 색 복사", "main", "CL")} · <b>G13</b> → ${cpb("annexCL", "신관 G열 색 복사", "annex", "CL")} ${fk}</li></ol>
       <p class="sub ctm-cnote">연락처 = OPS 손님 목록(예약표 연동). 퇴실 · 준비완료 줄은 빈칸, 발송확인 = 어제 OPS [보냄] 기록.${C.gcErr ? ` <b>${esc(C.gcErr)}</b>` : miss ? ` 손님 목록에 연락처가 없어 빈칸인 연박 방: ${miss} — 시트에서 직접.` : ""}</p>`;
@@ -3647,6 +3651,7 @@
     let ok, key, what, cell;
     if (part === "CT") { const c = CM.contactCopy((C.cr || {})[b] || [], b); ok = await copyRich(c.html, c.text); key = b + "CT"; what = bn + " 연락처"; cell = b === "main" ? "P13" : "O13"; }
     else if (part === "CL") { const c = CM.kindCopy(R.rows[b]); ok = await copyRich(c.html, c.text); key = b + "CL"; what = bn + " 청소 칸 색"; cell = b === "main" ? "H13" : "G13"; }
+    else if (part === "1E") { if (!C.dpm) { flash("OPS 비번을 읽지 못했습니다 — 다시 열어 주세요."); return; } const pw = {}; Object.entries(C.dpm).forEach(([k, v]) => { pw[k] = v.pw; }); ok = await copyText(CM.copyTextPw(R.rows, pw)); key = "annex1E"; what = "신관 B~E"; cell = "B13"; }
     else { ok = await copyText(CM.copyText(R.rows, b, +part)); key = b === "main" ? "main" : "annex" + part; what = b === "main" ? "본관 B~I" : part === "1" ? "신관 B~D" : "신관 F~H"; cell = b === "main" || part === "1" ? "B13" : "F13"; }
     if (!ok) { flash("복사하지 못했습니다. 다시 눌러 주세요."); return; }
     (C.copied = C.copied || {})[key] = new Date().toTimeString().slice(0, 5);
@@ -3710,7 +3715,7 @@
     }   // [web] 키핑은 "내 방" 줄을 맨 위에
     // [web] 2026-12-12 대표 지시(청소 · 재실 폼 통일): 시설 부서장도 같은 청소표 표(보기만). 예전 「재실 청소 요청」 긴 목록은 없앰(12/9 대표 지시와 같은 방향)
     if (st.role === "FM") return head + `<p class="sub hint">시설은 보기만 합니다. 청소 중 발견한 시설 이상은 키핑이 객실에서 업무로 등록합니다.</p>` + ctCard(list, ctTop) + ctSum;
-    return head + inspWaitCard() + inspBossCard() + ctmCard() + ctCard(list, ctTop) + ctSum + asgCard(listAllB) + prevCard() + vipSection() + (ctOn ? "" : foView(list, false, ctOn)) + tools + csvBox("clean", "청소 완료 기록") + inspCsvBox();   // [web] 2026-12-08 CSV
+    return head + inspWaitCard() + inspBossCard() + ctmCard() + dpPasteCard() + ctCard(list, ctTop) + ctSum + asgCard(listAllB) + prevCard() + vipSection() + (ctOn ? "" : foView(list, false, ctOn)) + tools + csvBox("clean", "청소 완료 기록") + inspCsvBox();   // [web] 2026-12-08 CSV
   }
 
   // ---------- [web] 2026-12-07 린넨 투입 자동 기록(2026-12-06 대표 결정 · docs/린넨-재고-설계.md 3-1 · 3-2 ① · 3-4) ----------
@@ -7101,6 +7106,81 @@
     if (OPS.Audit) OPS.Audit.note("arrival_missing", { kind: "arrivals", n: 1 });
     flash(`목록에 없는 손님 — 예약표에 먼저 적으세요 → 10분 안에 OPS 「${b.closest(".arrcc") ? "금일 입실" : "오늘 입실"}」에 나옵니다. 그다음 [입실]을 누르세요.`);   // 커맨드 센터 탭 안에서는 그 화면 이름(원칙 6, Ops 2026-12-20)
   });
+  // ---------- [web] 2026-12-22 객실 도어락 비번(DB 규칙 0095, 대표 결정 448 = 나 · 449 = 가 · 450 = 다 · 451 = 가 · 452 = 가) ----------
+  //   객실 창 한 줄 "도어락 비번 ○○○○ [고치기]". 볼 사람 · 고칠 사람은 서버(door_pw_can)가 정한다 — 룸메이드 · 공용 PIN · 0095 없는 서버 = 줄 자체가 없음.
+  //   번호는 화면 메모리에만(1분). 업무 · 인수인계 · 채팅 · 감사 기록에는 옮기지 않는다(감사에는 "○○호 비번 바뀜 · 누가 · 언제"만, 서버가 남김)
+  const dpOn = () => !!(OPS.DoorPw && OPS.DoorPw.can());
+  const dpWhen = t => { const d = t ? new Date(t) : null; return d && !isNaN(d) ? `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}` : ""; };
+  function doorBox(id) {
+    const D = OPS.DoorPw, c = D && D.can(); if (!c) return "";
+    const M = boardM(), r = M && M.rooms[id]; if (!r || (c.b && r.b !== c.b)) return "";
+    const m = D.map(), x = m && m[id];
+    if (st.dpEdit === id && c.edit) return `<form class="dpbox" id="dpForm" data-id="${esc(id)}"><label class="dpk" for="dpIn">도어락 비번</label><input id="dpIn" inputmode="numeric" maxlength="16" autocomplete="off" value="${esc((x && x.pw) || "")}" data-noi18n aria-describedby="dpHint"><button class="btn sm main" type="submit">저장</button><button type="button" class="btn sm" data-dp="cancel">취소</button><span class="sub dphint" id="dpHint">숫자 · * · # · - 16자까지. 비우고 저장하면 지웁니다. 옛 번호는 남지 않습니다.</span></form>`;
+    const val = !m ? `<span class="w" style="display:inline">${esc(D.err() || "불러오는 중…")}</span>` : x ? `<b class="dpv num" data-noi18n>${esc(x.pw)}</b><span class="sub dpby" data-noi18n>${esc([dpWhen(x.at), x.by].filter(Boolean).join(" · "))}</span>` : `<span class="w" style="display:inline">OPS에 없음</span>`;
+    return `<div class="dpbox" id="dpBox"><span class="dpk">도어락 비번</span>${val}${c.edit && m ? `<button type="button" class="btn sm" data-dp="edit" data-id="${esc(id)}">${x ? "고치기" : "넣기"}</button>` : ""}</div>`;
+  }
+  async function dpSave(form) {
+    const id = form.dataset.id, v = String(($("dpIn") || {}).value || ""), M = boardM(), r = M && M.rooms[id], no = r ? rLabel(r) + "호 " : "";
+    try {
+      const k = (await OPS.DoorPw.set(id, v)).kind;
+      st.dpEdit = null;
+      flash(k === "same" || k === "none" ? `${no}비번이 그대로입니다 — 바뀐 것 없음.` : k === "cleared" ? `✓ ${no}도어락 비번을 지웠습니다.` : `✓ ${no}도어락 비번 저장 — 감사 기록에는 "바뀜"만 남습니다.`);
+      if ($("dlg").open && st.openRoomId === id) openRoom(id, true);
+    } catch (e) { flash("비번을 저장하지 못했습니다: " + ((e && e.message) || e)); }
+  }
+  // 붙여 넣기(결정 450 = 다): 청소표에서 호수 칸 + 비번 칸을 복사 → 여기에 붙여 넣기 → 미리보기(새로 · 바뀜 · 같음 · 못 읽음) → [저장]
+  function dpPasteCard() {
+    const D = OPS.DoorPw, c = D && D.can(); if (!c || !c.edit) return "";
+    const P = st.dpP;
+    if (!P) return `<section class="card dp-bar"><button type="button" class="ctm-go" data-dp="open">도어락 비번 붙여 넣기 ▶</button><span class="sub">청소표의 호수 칸 + 비번 칸을 복사해 붙여 넣으면 OPS 객실별 비번이 바뀝니다</span></section>`;
+    const M = boardM(), bl = (M.buildings || []).filter(x => !c.b || x.id === c.b), b = bl.some(x => x.id === P.b) ? P.b : (bl[0] || {}).id;
+    P.b = b;
+    const m = D.map() || {}, cur = {}; Object.entries(m).forEach(([k, v]) => { cur[k] = v.pw; });
+    const R = P.text ? D.parse(P.text, b, M.rooms, cur) : null; P.R = R;
+    const bName = (bl.find(x => x.id === b) || {}).name || "";
+    const seg = bl.length > 1 ? `<div class="seg" role="group" aria-label="동">${bl.map(x => `<button type="button" class="${x.id === b ? "on" : ""}" data-dp-b="${esc(x.id)}" aria-pressed="${x.id === b}">${esc(x.name)}</button>`).join("")}</div>` : `<b>${esc(bName)}</b>`;
+    const col = b === "annex" ? "D(호수) · E(비번)" : "호수 칸 · 비번 칸";
+    const nl = R ? `<div class="dp-n"><span>새로 <b class="num">${R.n.new}</b></span><span>바뀜 <b class="num">${R.n.changed}</b></span><span>같음 <b class="num">${R.n.same}</b></span><span class="${R.n.bad ? "bad" : ""}">못 읽음 <b class="num">${R.n.bad}</b>줄</span></div>` : "";
+    const ch = R ? R.rows.filter(x => x.kind !== "same") : [];
+    const det = R && (ch.length || R.bad.length) ? `<details class="dp-det"${R.n.bad ? " open" : ""}><summary>줄 보기</summary>${ch.length ? `<p><b>저장될 방</b> <span data-noi18n>${esc(ch.map(x => x.no + (x.kind === "new" ? "(새로)" : "(바뀜)")).join(" · "))}</span></p>` : ""}${R.bad.length ? `<ul class="dp-bad">${R.bad.map(x => `<li>${x.line}줄 — ${esc(x.why)}</li>`).join("")}</ul>` : ""}</details>` : "";
+    const can = R && (R.n.new + R.n.changed) > 0 && !P.busy;
+    const next = !R ? "청소표에서 두 칸을 골라 복사(Ctrl+C) → 아래 칸에 붙여 넣기(Ctrl+V)" : can ? `저장하면 ${bName} ${R.n.new + R.n.changed}실이 바뀝니다${R.n.bad ? ` — 못 읽은 ${R.n.bad}줄은 저장하지 않습니다` : ""}` : "바뀔 방이 없습니다";
+    return `<section class="card dp" id="dpCard"><div class="ctm-h"><h2>도어락 비번 붙여 넣기</h2>${seg}<button type="button" class="lnk" data-dp="close">닫기</button></div>
+      <p class="sub">청소표 「${esc(bName)}」 13행부터 <b>${col}</b> 두 칸을 골라 복사해 붙여 넣으세요. 빈 비번 줄은 건너뜁니다(지우기는 객실 창에서).</p>
+      <textarea id="dpTxt" rows="5" autocomplete="off" spellcheck="false" data-noi18n placeholder="1203	0000#">${esc(P.text || "")}</textarea>
+      ${nl}<p class="dp-next">${esc(next)}</p>${det}
+      <div class="acts"><button type="button" class="btn main" data-dp="save" ${can ? "" : "disabled"}>${P.busy ? "저장 중…" : "저장"}</button></div></section>`;
+  }
+  async function dpBulk() {
+    const P = st.dpP, R = P && P.R; if (!R || P.busy) return;
+    const rows = R.rows.filter(x => x.kind !== "same").map(x => ({ room: x.id, pw: x.pw }));
+    if (!rows.length) return;
+    P.busy = true; render();
+    try {
+      const r = await OPS.DoorPw.bulk(rows), M = boardM(), bn = ((M.buildings || []).find(x => x.id === P.b) || {}).name || "";
+      st.dpP = null;
+      flash(`✓ ${bn} 비번 저장 — 새로 ${+r.new || 0} · 바뀜 ${+r.changed || 0}${R.n.bad ? ` · 못 읽은 ${R.n.bad}줄은 건너뜀` : ""}. 객실 창에서 확인할 수 있습니다.`);
+    } catch (e) { P.busy = false; flash("비번을 저장하지 못했습니다(하나도 저장하지 않음): " + ((e && e.message) || e)); }
+    render();
+  }
+  document.addEventListener("click", e => {
+    const b = e.target.closest && e.target.closest("[data-dp],[data-dp-b]"); if (!b) return;
+    if (b.dataset.dpB) { if (st.dpP) { st.dpP.b = b.dataset.dpB; } render(); return; }
+    const a = b.dataset.dp;
+    if (a === "edit") { st.dpEdit = b.dataset.id; openRoom(b.dataset.id, true); const i = $("dpIn"); if (i) { i.focus(); i.select(); } return; }
+    if (a === "cancel") { const id = st.dpEdit; st.dpEdit = null; if (id && $("dlg").open) openRoom(id, true); return; }
+    if (a === "open") { st.dpP = { b: "", text: "" }; render(); const t = $("dpTxt"); if (t) t.focus(); return; }
+    if (a === "close") { st.dpP = null; render(); return; }
+    if (a === "save") { dpBulk(); return; }
+  });
+  document.addEventListener("submit", e => { if (e.target && e.target.id === "dpForm") { e.preventDefault(); dpSave(e.target); } });
+  document.addEventListener("input", e => {
+    if (!e.target || e.target.id !== "dpTxt" || !st.dpP) return;
+    st.dpP.text = e.target.value;
+    const t = e.target, a = t.selectionStart, z = t.selectionEnd; render();
+    const n = $("dpTxt"); if (n) { n.focus(); try { n.setSelectionRange(a, z); } catch (er) {} }
+  });
+
   function guestBox(id) {
     if (!OPS.Guest || !OPS.Guest.can()) return stayOnlyBox(id);
     const x = OPS.Guest.peek(id, st.rdate);
@@ -7175,6 +7255,7 @@
       ${pl ? pastNote() : demo ? "" : stayFixBox(id, s)}
       ${pl || demo ? "" : ciBox(id, s)}
       ${demo ? "" : guestBox(id)}
+      ${demo ? "" : doorBox(id)}
       <div class="acts">
         ${!demo ? `<button type="button" class="btn" id="roomNew">이 객실로 보내기</button>` : ""}
         ${tpSee() && !demo ? `<button type="button" class="btn" id="roomTpl">안내 보내기</button>` : ""}
@@ -8524,6 +8605,7 @@
   let soonId = 0;
   function soon() { if (soonId) return; const f = () => { soonId = 0; render(); }; soonId = (window.requestAnimationFrame || (fn => setTimeout(fn, 16)))(f); }
   // [web] 2026-12-08 0028 예약자 정보가 서버에서 오면: 열린 객실 창(고치는 중이 아니면)과 재실 안내 카드를 다시 그린다
+  if (OPS.DoorPw) OPS.DoorPw.onChange = () => { const d = $("dlg"); if (d && d.open && st.openRoomId && !st.dpEdit) openRoom(st.openRoomId, true); if (!(document.activeElement && document.activeElement.id === "dpTxt")) soon(); };   // 0095 비번(고치는 중 · 붙여 넣는 중이면 그 칸을 다시 그리지 않음)
   if (OPS.Guest) OPS.Guest.onChange = () => { const d = $("dlg"); if (d && d.open && st.openRoomId && !st.gEdit && ($("gBox") || $("gStay"))) openRoom(st.openRoomId, true); soon(); };
   function switchRole(r) { if (!canRole(r)) { flash(OPS.deptName(OPS.Auth.dept) + " 로그인은 다른 부서로 바꿀 수 없습니다. 잠금 후 해당 부서 계정으로 들어오십시오."); return; } st.role = r;   /* [web] */ fitTab(); mem.set("role", st.role); history.replaceState(history.state, "", "#" + st.role.toLowerCase()); st.formTo = null; render(); toTop(); }
 

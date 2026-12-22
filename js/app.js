@@ -7065,6 +7065,7 @@
       if (rd.error) { flash(rd.error); return; }
       const live = (ci, co) => ci === T || (ci < T && co > T);
       const Wf = rd.rows.filter(w => live(w.ci, w.co)), pre = arrWingsNoRoom(wb, SDB).filter(w => live(w.ci, w.co));   // pre = 윙스 객실번호 빈칸(배정 전)
+      R.addOta(Wf, wb, window.XLSX); R.addOta(pre, wb, window.XLSX);   // 2026-12-22: 비교 번호 = 윙스 「OTA번호」(플랫폼 번호), 없으면 윙스 자체 번호 — DB 명단과 같은 함수(settle/db-recon.js)
       if (!Wf.length && !pre.length) { flash(`윙스 파일에 ${T.slice(5).replace("-", "/")} 입실 · 투숙 예약이 없습니다. 날짜를 확인해 주십시오.`); return; }
       const kind = Wf.concat(pre).every(w => w.ci === T) ? "today" : "all";
       const day = (iso, n) => new Date(Date.parse(iso + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
@@ -7075,7 +7076,8 @@
       const Lf = Lr.filter(g => g.state !== "gone" && live(g.ci, g.out));
       const res = R.compare(Wf, Lf);
       const k4 = v => String(v || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(-4);
-      const preHit = l => pre.find(w => w.ci === l.ci && k4(w.resNo) && k4(w.resNo) === (l.resLast4 || k4(l.resKey)));
+      const wk4 = w => R.resKeysOf(w).map(k4).filter(Boolean), sameNo = (w, l) => { const a = l.resLast4 || k4(l.resKey); return !!a && wk4(w).includes(a); };
+      const preHit = l => pre.find(w => w.ci === l.ci && sameNo(w, l));
       const marks = {}, bad = new Set(), unT = [];
       const put = (id, fix, t) => { const m = marks[id]; marks[id] = m && m.fix ? { fix: m.fix === fix ? fix : ARR_FIX.other, t: [m.t, t].filter(Boolean).join(" / ") } : { fix, t }; };
       res.probs.forEach(p => {
@@ -7090,7 +7092,7 @@
         else if (preHit(g)) marks[g.room] = { pre: 1 };   // 윙스 파일 입실일 범위 밖이지만 객실 배정 전 줄로 있음
       });
       // 객실 배정 전 윙스 줄이 예약표에도 없으면 = 배정 안 된 오늘 입실(호수 모름 → 예약번호 뒤 4자리로만 보임)
-      pre.filter(w => w.ci === T && !Lf.some(l => l.ci === w.ci && k4(w.resNo) && (l.resLast4 || k4(l.resKey)) === k4(w.resNo))).forEach(w => unT.push("호수 없음 · 예약번호 …" + k4(w.resNo)));
+      pre.filter(w => w.ci === T && !Lf.some(l => l.ci === w.ci && sameNo(w, l))).forEach(w => unT.push("호수 없음 · 예약번호 …" + (wk4(w)[0] || "")));   // 끝 4자리 = OTA번호 끝(453 전체 표시는 DB 명단 비교 화면만)
       const wonlyT = res.probs.filter(p => p.li < 0 && p.ci !== T).map(p => p.room + " " + R.md(p.ci));
       const W = { at: Date.now(), kind, n: Wf.length + pre.length, diff: Object.values(marks).filter(m => m.fix).length, unT, wonlyT, marks };
       try { sessionStorage.setItem(AR_WK + T, JSON.stringify(W)); } catch (e) {}

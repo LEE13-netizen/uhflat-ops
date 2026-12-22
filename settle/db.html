@@ -56,6 +56,7 @@ main{padding:var(--sp-4) 0 var(--sp-6)}
 .probs{list-style:none;margin:var(--sp-3) 0 0;padding:0;display:grid;gap:var(--sp-2)}
 .probs li{border:1px solid var(--line);border-left:4px solid var(--hot-line);border-radius:var(--r-s);padding:var(--sp-3)}
 .probs .t{font-weight:700}
+.rcb{color:var(--muted);font-size:var(--fs-sub);margin:var(--sp-1) 0 0}
 .probs .a{font-variant-numeric:tabular-nums;margin-top:var(--sp-1)}
 .probs .a .x{color:var(--c-danger);font-weight:700}
 .probs .r{color:var(--muted);font-size:var(--fs-sub);margin-top:var(--sp-1)}
@@ -248,7 +249,7 @@ details.opt{margin-top:var(--sp-3)}
     if (st.dsel !== ci) return;
     const rows = (d.rows || []).filter(g => g.ci === ci && g.state !== "gone"), sp = g => R().splitRoom(g.room);
     const tbl = (t, list) => list.length ? `<h3>${esc(t)} ${list.length}</h3><div class="scroll"><table class="dtab">${head}${list.sort((a, b) => (+sp(a).no || 0) - (+sp(b).no || 0)).map(g => { const r = sp(g), n = g.out ? Math.round((Date.parse(g.out) - Date.parse(g.ci)) / 864e5) : "";
-      return `<tr><td><b>${esc(R().roomTxt(r.dong, r.no))}</b></td><td>${esc(R().md(g.ci))}${g.out ? "~" + esc(R().md(g.out)) : ""}</td><td>${esc(String(n))}</td><td>${esc(g.platform || "")}</td><td>${esc(R().L_TXT[g.state] || g.state || "")}</td><td>${g.resLast4 ? "…" + esc(g.resLast4) : ""}</td></tr>`; }).join("")}</table></div>` : "";
+      return `<tr><td><b>${esc(R().roomTxt(r.dong, r.no))}</b></td><td>${esc(R().md(g.ci))}${g.out ? "~" + esc(R().md(g.out)) : ""}</td><td>${esc(String(n))}</td><td>${esc(g.platform || "")}</td><td>${esc(R().L_TXT[g.state] || g.state || "")}</td><td>${g.resKey ? esc(g.resKey) : g.resLast4 ? "…" + esc(g.resLast4) : ""}</td></tr>`; }).join("")}</table></div>` : "";
     const m = rows.filter(g => sp(g).dong === "main"), a = rows.filter(g => sp(g).dong === "annex"), o = rows.filter(g => !sp(g).dong);
     $("dVerdict").innerHTML = `<div class="verdict">${esc(dlab(ci))} 체크인 ${rows.length}건 — WINGS 파일 범위 밖 · 예약표만(OPS 손님 목록)<small>메모에 손님 정보가 있는 예약표 칸만 목록에 있습니다 · 16칸 복사 · 엑셀은 이 날짜가 든 윙스 파일을 올리면 됩니다</small></div>`;
     $("dBody").innerHTML = tbl("본관", m) + tbl("신관", a) + tbl("동 모름", o) || '<p class="sub">이 날짜 체크인 예약이 OPS 손님 목록에 없습니다.</p>';
@@ -400,21 +401,27 @@ details.opt{margin-top:var(--sp-3)}
     }
     if (!probs.length) {
       const done = r.probs.length ? ` · 확인함 ${r.probs.length}건` : "";
-      $("rcVerdict").innerHTML = `<div class="verdict ok">✓ 정상 완료<small>윙스 ${r.nWLive}건 · 예약표 ${r.nL}건 모두 맞음${done}</small></div>`;
+      $("rcVerdict").innerHTML = `<div class="verdict ok">✓ 정상 완료<small>윙스 ${r.nWLive}건 · 예약표 ${r.nL}건 모두 맞음${done}</small></div>` + basisLine(r);
       $("rcList").innerHTML = ""; $("rcHelp").textContent = ""; return;
     }
     const cnt = []; [0, 1, 2, 3, 4].forEach(k => { const n = probs.filter(p => p.kind === k).length; if (n) cnt.push(R().kindName(k) + " " + n); });
     const okN = Math.max(0, r.nPairs - probs.filter(p => p.wi >= 0 && p.li >= 0).length);
-    $("rcVerdict").innerHTML = `<div class="verdict bad">⚠ 틀린 줄 ${probs.length}건<small>${esc(cnt.join(" · "))} — 윙스 ${r.nWLive}건 중 ${okN}건은 맞음</small></div>`;
+    $("rcVerdict").innerHTML = `<div class="verdict bad">⚠ 틀린 줄 ${probs.length}건<small>${esc(cnt.join(" · "))} — 윙스 ${r.nWLive}건 중 ${okN}건은 맞음</small></div>` + basisLine(r);
     let html = "", last = -1;
     probs.forEach(p => {
       if (p.kind !== last) { if (last >= 0) html += "</ul>"; html += `<h3 class="rcg">${esc(R().kindName(p.kind))}</h3><ul class="rcl">`; last = p.kind; }
       const ln = p.lines.map(x => `<div class="rcv">${x.f ? esc(x.f) + ": 예약표 " : ""}<span class="x">${esc(x.s)}</span> ← ${x.f ? "WINGS " : ""}${esc(x.w)}</div>`).join("");
-      html += `<li data-rc="${esc(p.id)}"><button type="button" class="rch" aria-expanded="false"><b>${esc(p.room)} · ${esc(R().md(p.ci))}</b>${p.last4 ? `<span class="k4">…${esc(p.last4)}</span>` : ""}<span class="tw">▸ 양쪽 값</span></button>${ln}`
+      html += `<li data-rc="${esc(p.id)}"><button type="button" class="rch" aria-expanded="false"><b>${esc(p.room)} · ${esc(R().md(p.ci))}</b>${p.wNo || p.lNo ? `<span class="k4">${p.wNo ? "윙스 " + esc(p.wNo.replace(/^윙스 /, "자체 ")) : ""}${p.wNo && p.lNo ? " · " : ""}${p.lNo ? "예약표 " + esc(p.lNo) : ""}</span>` : ""}<span class="tw">▸ 양쪽 값</span></button>${ln}`
         + `<div class="rca"><span>고칠 곳: ${esc(p.fix)}</span><button type="button" class="btn" data-ack>확인함</button></div><div class="rcd" hidden></div></li>`;
     });
     $("rcList").innerHTML = html + "</ul>";
-    $("rcHelp").textContent = C.full ? "" : "예약자 이름 · 전체 예약번호는 프론트 · 관리 · OWNER(서약 판 3 동의)만 봅니다";
+    $("rcHelp").textContent = C.full ? "" : "예약표 쪽 예약번호는 끝 4자리만 보입니다 — 예약자 이름 · 전체 번호는 프론트 · 관리 · OWNER(서약 판 3 동의)만 봅니다. 윙스 쪽은 올린 파일 번호 전체";
+  }
+  // 2026-12-22(대표 "전체 해석이 왜이렇게 발생되는지 전체 검수"): 짝 맞춘 근거 · OTA번호 칸 여부 한 줄 — 파일을 다시 올리면 원인별 숫자가 바로 나옴
+  function basisLine(r) {
+    const s = r.stat || {}, o = (st.wings && st.wings.ota) || null;
+    const head = o && !o.has ? "윙스 파일에 「OTA번호」 칸이 없어 윙스 자체 번호로만 맞췄습니다 · " : o ? `OTA번호 있는 줄 ${o.n}/${o.rows} · ` : "";
+    return `<p class="rcb" id="rcBasis">${esc(head + `짝 맞춘 근거: OTA번호 같음 ${s.ota || 0} · 윙스 자체 번호 같음 ${s.wings || 0} · 방 · 입실일만 ${s.room || 0}`)}</p>`;
   }
   // 펼치기: 누를 때만 그리고, 접으면 지운다(이름 · 전체 번호가 화면에 남지 않게)
   function detail(li, p) {
@@ -425,7 +432,7 @@ details.opt{margin-top:var(--sp-3)}
     const gl = g ? [RR.roomTxt(RR.splitRoom(g.room).dong, RR.splitRoom(g.room).no), `${RR.md(g.ci)} ~ ${RR.md(g.out)} ${nts(g.ci, g.out)}`, g.platform || "", RR.L_TXT[g.state] || g.state || "",
       C.full && g.name ? "예약자 " + g.name : "", C.full && g.resKey ? "예약번호 " + g.resKey : g.resLast4 ? "예약번호 …" + g.resLast4 : "", g.sheetPos ? "시트 " + g.sheetPos : ""].filter(Boolean).join(" · ") : "없음";
     const wl = w ? [RR.roomTxt(w.dong, String(+w.room || w.room)), `${RR.md(w.ci)} ~ ${RR.md(w.co)} ${nts(w.ci, w.co)}`, w.partner || "", w.status ? "상태 " + w.status : "",
-      C.full && w.name ? "예약자 " + w.name : "", C.full ? "예약번호 " + w.resNo : "예약번호 …" + String(w.resNo || "").replace(/[^A-Za-z0-9]/g, "").slice(-4)].filter(Boolean).join(" · ") : "없음";
+      C.full && w.name ? "예약자 " + w.name : "", w.ota ? "OTA번호 " + w.ota : "OTA번호 없음", w.resNo ? "윙스 예약번호 " + w.resNo : ""].filter(Boolean).join(" · ") : "없음";   // 결정 453: 윙스 쪽 번호는 올린 파일 값 전체
     box.innerHTML = `<div><b>예약표</b> ${esc(gl)}</div><div><b>WINGS</b> ${esc(wl)}</div>`;
     box.hidden = false; btn.setAttribute("aria-expanded", "true");
   }
@@ -472,7 +479,7 @@ details.opt{margin-top:var(--sp-3)}
       const body = rows.map(L => { const w = L.wi >= 0 ? st.wings.rows[L.wi] : null, n = L.co ? Math.round((Date.parse(L.co) - Date.parse(L.ci)) / 864e5) : "";
         const cls = L.marks.some(m => m.t === "bad") ? "dbad" : L.marks.length ? "dwarn" : "";
         const room = L.wi >= 0 && !L.bad ? R().roomTxt(L.dong, L.no) : L.room;
-        const tr = `<tr class="${cls}"><td><b>${esc(room)}</b></td><td>${esc(R().md(L.ci))}${L.co ? "~" + esc(R().md(L.co)) : ""}</td><td>${esc(String(n))}</td><td>${esc(L.partner)}</td><td>${esc(L.status)}</td><td>${esc(w ? SettleDb.last4(w.resNo) : "")}</td><td>${esc(L.nat || (st.out ? "" : "—"))}</td><td>${L.tel === null ? "—" : L.tel ? "있음" : "없음"}</td></tr>`;
+        const tr = `<tr class="${cls}"><td><b>${esc(room)}</b></td><td>${esc(R().md(L.ci))}${L.co ? "~" + esc(R().md(L.co)) : ""}</td><td>${esc(String(n))}</td><td>${esc(L.partner)}</td><td>${esc(L.status)}</td><td>${esc(w ? R().resShow(w) : "")}</td><td>${esc(L.nat || (st.out ? "" : "—"))}</td><td>${L.tel === null ? "—" : L.tel ? "있음" : "없음"}</td></tr>`;
         const sub = L.marks.length ? `<tr class="dsub ${cls}"><td colspan="8"><div class="dsw">${L.marks.map(m => `<${m.id ? `button type="button" data-goto="${esc(m.id)}"` : "span"} class="mk ${m.t}">${m.t === "bad" ? "⚠" : "!"} ${esc(m.text)} <span class="fx">→ 고칠 곳: ${esc(m.fix)}</span></${m.id ? "button" : "span"}>`).join("")}</div></td></tr>` : "";
         return tr + sub; }).join("");
       return `<h3>${esc(title)} ${rows.length}</h3><div class="scroll"><table class="dtab">${head}${body}</table></div>`; };

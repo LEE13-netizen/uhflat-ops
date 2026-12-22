@@ -18,7 +18,7 @@
     try { names = X.read(bytes, { type: "array", bookSheets: true }).SheetNames; } catch (e) { return { kind: "bad" }; }
     const nm = D().pickSheet({ SheetNames: names }, "본관"), na = D().pickSheet({ SheetNames: names }, "신관");
     if (nm && na) return { kind: "sheet", nm, na };
-    try { const w = D().readWings(X.read(bytes, { type: "array" })); if (!w.error) return { kind: "wings", w }; return { kind: "bad", msg: w.error }; } catch (e) { return { kind: "bad" }; }
+    try { const wb = X.read(bytes, { type: "array" }), w = D().readWings(wb); if (!w.error) { const R = G.SettleDbRecon; w.ota = R ? R.addOta(w.rows, wb, X) : { has: false, n: 0 }; return { kind: "wings", w }; } return { kind: "bad", msg: w.error }; } catch (e) { return { kind: "bad" }; }   // 2026-12-22: 「OTA번호」 칸도(db-recon addOta)
   }
   function readSheet(bytes, k) {
     const wb = G.XLSX.read(bytes, { type: "array", sheets: [k.nm, k.na] });
@@ -60,7 +60,7 @@
     (list || []).forEach(g => { const s = String(g.room || ""), i = s.lastIndexOf("-"), b = s.slice(0, i), no = s.slice(i + 1); if (i < 0 || !(g.phone1 || msgOf(g))) return; map.set(b + "|" + String(+no || no) + "|" + g.ci, g); });
     ["main", "annex"].forEach(b => { const S = out.r.stats[b];
       out.r.res[b].forEach(x => { const w = x.w || {}, g = map.get(b + "|" + String(+w.room || w.room) + "|" + w.ci); if (!g) return;
-        const wk = keyOf(w.resNo); if (g.resKey && wk && g.resKey !== wk) return;
+        const R = G.SettleDbRecon, wks = R ? R.resKeysOf(w) : [keyOf(w.resNo)]; if (g.resKey && wks.length && !wks.includes(g.resKey)) return;   // 2026-12-22: 윙스 자체 번호가 아니라 OTA번호로 비교
         const kind = g.phone1 ? "휴대폰" : "메신저", old = x.src.contact; x.row[14] = g.phone1 ? fmtPhone(g.phone1) : msgOf(g); x.src.contact = kind; n++;
         S["연락처:" + old] = Math.max(0, (S["연락처:" + old] || 0) - 1); S["연락처:" + kind] = (S["연락처:" + kind] || 0) + 1; }); });
     return n;

@@ -142,6 +142,15 @@ const g = (room, ci, out, last4, state, platform, extra) => Object.assign({ room
     const rows = [{ resNo: 'WS0008913' }, { resNo: 'WS0008914' }], a = D.addOta(rows, mk(['상태', '예약번호', '객실번호', 'OTA번호']), XLSX);
     const rows2 = [{ resNo: 'WS0008913' }], b = D.addOta(rows2, mk(['Status', 'Rsvn No', 'Room No', 'OTA No']), XLSX), c = D.addOta([{ resNo: 'X' }], mk(['상태', '예약번호', '객실번호', '메모']), XLSX);
     rec('7-5 윙스 파일 「OTA번호」 · 「OTA No」 칸 읽기 · 빈 칸 = 없음 · 칸이 없으면 has=false', a.has && a.n === 1 && rows[0].ota === '1500000329-1' && rows[1].ota === '' && b.has && rows2[0].ota === '1500000329-1' && !c.has, JSON.stringify([a, b, c]));
+    // 7-6 숫자 칸의 긴 OTA번호(12 · 13 · 16자리) — 글자 그대로("1.23457E+11" 아님). 칸 서식 General = 엑셀이 지수로 보이는 꼴
+    const ws6 = XLSX.utils.aoa_to_sheet([['상태', '예약번호', '객실번호', 'OTA번호'], ['RS', 'WS1', '208', 123456789012], ['RS', 'WS2', '209', 7123456789012], ['RS', 'WS3', '210', 1234567890123456]]);
+    for (const c of ['D2', 'D3', 'D4']) { ws6[c].z = 'General'; delete ws6[c].w; }
+    const wb6 = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb6, ws6, 'a');
+    const wb6r = XLSX.read(XLSX.write(wb6, { type: 'buffer', bookType: 'xlsx' }), { type: 'buffer' });
+    const r6 = [{ resNo: 'WS1' }, { resNo: 'WS2' }, { resNo: 'WS3' }]; D.addOta(r6, wb6r, XLSX);
+    rec('7-6 숫자 칸 긴 OTA번호 = 글자 그대로(지수 꼴 아님)', r6[0].ota === '123456789012' && r6[1].ota === '7123456789012' && r6[2].ota === '1234567890123456' && !r6.some(w => /E\+/i.test(w.ota)), JSON.stringify(r6.map(w => w.ota)));
+    const wsx = wb6r.Sheets[wb6r.SheetNames[0]], shown = XLSX.utils.sheet_to_json(wsx, { header: 1, raw: false })[1][3];
+    rec('7-6b (고치기 전 꼴 확인) raw:false로 읽으면 지수 꼴', /E\+/i.test(String(shown)), String(shown));
   } else rec('7-5 (xlsx 없음 — 건너뜀)', true, 'XLSX 모듈 없음');
 }
 const f = R.filter(x => !x).length; console.log(f ? `SOME FAIL ${f}` : 'ALL PASS'); process.exit(f ? 1 : 0);

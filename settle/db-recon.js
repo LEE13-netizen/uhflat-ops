@@ -47,8 +47,8 @@
     X = X || G.XLSX;
     const out = { has: false, map: new Map() };
     try {
-      const ws = wb.Sheets[wb.SheetNames[0]], aoa = X.utils.sheet_to_json(ws, { header: 1, raw: false, defval: null });
-      const t = v => (v == null ? "" : String(v)).trim(), hk = v => t(v).replace(/\s+/g, "").toLowerCase();
+      const ws = wb.Sheets[wb.SheetNames[0]], aoa = X.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null });   // raw: true — 숫자 칸의 12자리 넘는 OTA번호가 보이는 글자("1.23457E+11")로 읽히지 않게(독립 검수 12/22). readWings도 raw: true
+      const t = v => (v == null ? "" : typeof v === "number" ? (Number.isInteger(v) && Math.abs(v) < 1e21 ? v.toFixed(0) : String(v)) : String(v)).trim(), hk = v => t(v).replace(/\s+/g, "").toLowerCase();
       const R0 = H_RES.map(hk), O0 = H_OTA.map(hk);
       for (let i = 0; i < Math.min(aoa.length, 15); i++) {
         const r = (aoa[i] || []).map(hk), cr = r.findIndex(x => R0.includes(x)), co = r.findIndex(x => O0.includes(x));

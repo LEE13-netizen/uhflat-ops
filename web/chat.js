@@ -524,7 +524,7 @@
         return `<li>${esc("→ " + cleanTxt(q))}${c ? ` · <b>${c.mine ? (c.done ? "✓ 청소 끝" : "✓ 청소표에 넣음") : c.other ? "청소표에서 다른 값으로 바뀜" : "아직 청소표에 없음"}</b>` : ""}</li>`;
       }
       if (!KN[q.kind]) return `<li class="need">${head} · ${esc(NEED[q.need] || "무슨 일인지 못 알아봄 — 확인 필요")}</li>`;
-      if (q.need) { const w = qtyWarn(q, m.body, i); return `<li class="need">${head} · ${esc(w ? w + NOREC : NEED[q.need] || "확인 필요")}</li>`; }
+      if (q.need) { const w = qtyWarn(q, m.body, i); return `<li class="need">${head}${!w && itemTxt(q) ? " · " + esc(itemTxt(q)) : ""} · ${esc(w ? w + NOREC : q.need === "check" ? "기록 안 만듦 — 이 건만 따로 적어 다시 보내 주세요" : NEED[q.need] || "확인 필요")}</li>`; }
       const r = S.ref.get(m.id + ":" + i);
       if (!r) return `<li class="need">${head}${itemTxt(q) ? " · " + esc(itemTxt(q)) : ""} · 기록 없음${mine || isHead() ? ` <button type="button" class="btn sm" data-chmk="${k}">다시 만들기</button>` : ""}</li>`;
       const st = r.gone ? "cancel" : r.state, open = st === "open" || st === "doing";

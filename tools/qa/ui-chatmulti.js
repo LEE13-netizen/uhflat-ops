@@ -177,6 +177,14 @@ async function withLinks(page) {
       rec('⑧ 쉼표 없는 두 방 = 방마다 제 물건', x.made.length === 2 && of(rid[0]) === '{"roll":2}' && of(rid[1]) === '{"detergent":3}', JSON.stringify(x));
       const y = await send(`${n1} ${n2} 이불 2개`), W = /방마다 따로 적어 다시 보내 주세요/;
       rec('⑧ 호수가 나란한 글 = 불출 0 · 두 호수 모두 + 안내(미리보기 · 결과 줄)', !y.made.length && [y.pv, y.res].every(t => t.includes(n1) && t.includes(n2) && W.test(t)), JSON.stringify(y));
+      const y2 = await send(`${n1}, ${n2} 담요 2개`);
+      rec('⑧ 쉼표로 나란한 호수도 같음(불출 0 · 두 호수)', !y2.made.length && y2.res.includes(n1) && y2.res.includes(n2) && W.test(y2.res), JSON.stringify(y2));
+      // ⑨ 한 방 글에 하자 + 물건 = 시설 업무 1 + 불출 1, 한 마디에 섞였으면 물건은 결과 줄에 "기록 안 만듦"
+      const T = () => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:tasks') || '{}')).filter(x => x.kind === 'repair').length), t0 = await T();
+      const z = await send(`${n1} 따뜻한 물이 안 나와요 토퍼 1개도 주세요`), t1 = await T();
+      rec('⑨ 하자 + 물건 한 글 = 시설 업무 1 · 불출 1(예전에는 물건이 표시 없이 빠짐)', t1 === t0 + 1 && z.made.length === 1 && JSON.stringify(z.made[0].i) === '{"topper":1}' && z.made[0].r === rid[0], JSON.stringify({ z, t0, t1 }));
+      const z2 = await send(`${n2} 베개 3개 에어컨 고장`), t2 = await T();
+      rec('⑨ 한 마디에 섞인 물건 = 시설 업무는 만들고 물건은 "기록 안 만듦 — 이 건만 따로"', t2 === t1 + 1 && !z2.made.length && /베개 3 · 기록 안 만듦 — 이 건만 따로 적어 다시 보내 주세요/.test(z2.res), JSON.stringify({ z2, t1, t2 }));
       if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '/chat-room2.png' }); }
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '/chat-multi.png' });
     rec('오류 없음', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');

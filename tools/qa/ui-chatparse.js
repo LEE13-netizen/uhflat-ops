@@ -126,7 +126,7 @@ rec('⑤ 이미 한 불출 ' + DN.length + '문장(331)', !db.length, db.join(' 
     ['1203 생수 2병 그리고 1507 다리미 하나 그리고 1810 TV 안 켜져요', '1203:deliv(water×2) | 1507:deliv(iron×1) | 1810:defect'],
     ['1309 베개 2개, 1310 옷걸이 5개, 1311 쓰레기 수거, 1312 tissue 2', '1309:deliv(pillow×2) | 1310:deliv(hanger×5) | 1311:deliv(trash×1) | 1312:deliv(tissue×2)'],
     ['1203 생수 2, 1203 수건 2 부탁해요', '1203:deliv(water×2+big×2)'],   // 같은 방 = 1건(지금 모양)
-    ['1203, 1204 생수 2병씩', '1203:none[check] | 1204:deliv(water×2)'],   // 호수만 있는 건 = 확인 필요(짐작하지 않음)
+    ['1203, 1204 생수 2병씩', '1203:deliv(water×2)[check] | 1204:deliv(water×2)[check]'],   // 쉼표로 나란한 호수도 둘 다 확인 필요(2026-12-22 Ops 11기 판단 — 한 방만 기록하면 다른 방이 빠짐)
     ['1203 생수 2병, 1204 수건 2장 11~15 사이', '1203:deliv(water×2) | 1204:deliv(big×2)'],
     ['1203 생수 2병, 1204 수건 2장, 11~15 사이에', '1203:deliv(water×2)[check] | 1204:deliv(big×2)[check]'],   // 누구 것인지 모르는 시각 = 건마다 확인 필요
     ['1203 생수 2병, 1204 수건 2장, 급해요', '1203:deliv(water×2)[check]! | 1204:deliv(big×2)[check]!'],   // 따로 떨어진 "급해요" = 모든 건 긴급 + 확인 필요
@@ -180,7 +180,7 @@ rec('⑤ 이미 한 불출 ' + DN.length + '문장(331)', !db.length, db.join(' 
     ['1203 생수 열두 병', '1203:deliv:water=12'], ['1203 생수 세병', '1203:deliv:water=3'], ['1203 생수 이십 병', '1203:deliv:water=20'], ['1203 생수 500ml 2병', '1203:deliv:water=2'], ['1203 생수 14시까지', '1203:deliv:water=1'],
     ['1203 수건 3장 생수', '1203:deliv:water=1,big=3'], ['1203 3장 수건 2병 생수', '1203:deliv:water=2,big=3'], ['1203 수건 2 시트 2', '1203:deliv:big=2'],
     ['1203 생수 여러 병', '1203:deliv:water=1!check{water:?}'], ['1203 생수 2~3병', '1203:deliv:water=1!check{water:?}'], ['1203 생수 차가운 걸로 100병', '1203:deliv:water=1!check{water:?}'], ['1203 water a hundred bottles', '1203:deliv:water=1!check{water:?}'],
-    ['1203, 1204 생수 2병', '1203:none:!check | 1204:deliv:water=2'], ['1203 생수 1,000병, 1204 수건 2장', '1203:deliv:water=1000!check{water:1000} | 1204:deliv:big=2'],
+    ['1203, 1204 생수 2병', '1203:deliv:water=2!check | 1204:deliv:water=2!check'], ['1203 생수 1,000병, 1204 수건 2장', '1203:deliv:water=1000!check{water:1000} | 1204:deliv:big=2'],
     ['1203 생수 100병, 1204 수건 2장, 1317 에어컨 안 돼요', '1203:deliv:water=100!check{water:100} | 1204:deliv:big=2 | 1317:defect:'],
     ['1203 내선 5000 생수 2', '1203:deliv:water=2'], ['1203 bottle water 2', '1203:deliv:water=2'], ['1203 롤휴지', '1203:deliv:roll=1'], ['1203 수건 1,000세트', '1203:deliv:big=1000,small=1000!check{big:1000,small:1000}'], ['1203 생수 1.5L 6병', '1203:deliv:water=6'],
     ['1203 생수 하나 부탁', '1203:deliv:water=1'], ['1203 생수백병', '1203:deliv:water=100!check{water:100}'], ['1203 생수 99999999999병', '1203:deliv:water=99999999999!check{water:99999999999}'], ['1203 생수 0병', '1203:deliv:water=1!check{water:?}'],
@@ -214,7 +214,8 @@ rec('⑤ 이미 한 불출 ' + DN.length + '문장(331)', !db.length, db.join(' 
     // 룸체인지 · 수량 · 재고는 그대로
     ['1203에서 1204로 옮겨 주세요', 'main-1203:none:!check | 1204:none:!check'], ['1203에서 1204로 옮기고 생수 2병', AB('deliv:water=2')], ['1203 에어컨 고장 나서 1204로 옮김', `${A}:defect: | 1204:none:!check`],
     ['1203에서 1204로 옮겼어요, 1204 생수 2병', `main-1203:none:!check | ${B}:deliv:water=2`], ['1317 생수 100병', 'main-1317:deliv:water=100!check'], ['1317 생수 205병', 'main-1317:deliv:water=205!check'], ['1317 205 bottles water', 'main-1317:deliv:water=205!check'],
-    ['본관 재고 바스 1203 페이스 1204', 'stock:large=1203,small=1204'], ['1203, 1204 생수 2병', `main-1203:none:!check | ${B}:deliv:water=2`],
+    ['본관 재고 바스 1203 페이스 1204', 'stock:large=1203,small=1204'], ['1203, 1204 생수 2병', AB('deliv:water=2')], ['1203\n1204\n생수 2병', AB('deliv:water=2')], ['1203/1204 생수 2병', AB('deliv:water=2')], ['1203 생수 2병, 1204', AB('deliv:water=2')], ['1203, 1204 생수 2병, 1205 수건 1장', AB('deliv:water=2') + ' | main-1205:deliv:big=1'],
+    ['1203, 생수 2병, 1204 수건 3장', `${A}:deliv:water=2 | ${B}:deliv:big=3`], ['1203, 1204', '1203:none:!check | 1204:none:!check'.replace(/(120[34]):n/g, 'main-$1:n')],
     // 3. "물" 하자
     ['1810 에어컨 물 떨어져요', 'main-1810:defect:'], ['1810 천장에서 물이 떨어집니다', 'main-1810:defect:'], ['1810 물이 뚝뚝 떨어져요', 'main-1810:defect:'], ['1810 물이 안 나오네요', 'main-1810:defect:'], ['1810 샤워기 물 안나옴', 'main-1810:defect:'],
     ['1810 화장실 물이 차요', 'main-1810:defect:'], ['1810 바닥에 물이 고여 있어요', 'main-1810:defect:'], ['1810 물이 샙니다', 'main-1810:defect:'], ['1810 물 새요', 'main-1810:defect:'], ['1810 물이 잘 안 빠져요', 'main-1810:defect:'], ['1810 water dripping from aircon', 'main-1810:defect:'],
@@ -225,10 +226,29 @@ rec('⑤ 이미 한 불출 ' + DN.length + '문장(331)', !db.length, db.join(' 
     ['1810 바닥에 물이 차 있어요', 'main-1810:defect:'], ['1810 물티슈 2', 'main-1810:deliv:tissue=2'],
     ['1203 생수 2병 1810 에어컨 물 떨어져요', `${A}:deliv:water=2 | main-1810:defect:`]
   ];
-  T.find(x => x[0].startsWith('1203 and'))[1] = `main-1203:none:!check | ${B}:deliv:water=2`;   // " and "는 쉼표와 같은 자름(예전 그대로)
+  T.find(x => x[0].startsWith('1203 and'))[1] = AB('deliv:water=2');
   T.find(x => x[0].startsWith('수건 1203'))[1] = `${A}:deliv:big=2!check~ | ${B}:deliv:big=3!check~`;
   const bad = T.filter(([t, w]) => S11(t) !== w).map(([t, w]) => JSON.stringify(t) + ' → ' + S11(t) + ' (기대 ' + w + ')');
   rec('⑪ 방이 둘인 글 · "물" 하자 ' + T.length + '문장', !bad.length, bad.join('\n   ') || '모두 맞음');
+}
+// ⑫ 한 방 글에 하자와 물건이 같이(2026-12-22 Ops 11기 — 문장은 가짜): 물건이 아무 표시 없이 빠지지 않게. 따로 떨어진 요청 = 둘 다, 한 말에 섞였으면 물건은 확인 필요, 고장 난 물건 이름은 요청이 아님
+{
+  const RT = ['main-1203', 'main-1204', 'annex-1203'];
+  const one = g => (g.rid || g.room || '-') + ':' + g.kind + ':' + (g.items || []).map(i => i.id + '=' + i.qty).join(',') + (g.need ? '!' + g.need : '') + (g.urgent ? '^' : '');
+  const S12 = t => { const g = P.parseMany(t, { rooms: RT, bld: 'main' }); return g.kind === 'multi' ? g.list.map(one).join(' | ') : one(g); };
+  const D = 'main-1203:defect:', W = q => D + ' | main-1203:deliv:' + q;
+  const T = [
+    ['1203 따뜻한 물이 안 나와요 생수 2병도 주세요', W('water=2')], ['1203 에어컨 안 돼요, 수건 3장 부탁드려요', W('big=3')], ['1203 에어컨 안 돼요 그리고 수건 좀 갖다 주세요', W('big=1')], ['1203 생수 2병 주세요 에어컨도 고장이에요', W('water=2')],
+    ['1203 변기 막혔는데 휴지 2개도 부탁', W('roll=2')], ['1203 에어컨 안 돼요, 수건', W('big=1')], ['1203 aircon not working, water 2 please', W('water=2')], ['1203 에어컨 고장\n생수 100병', W('water=100!check')],
+    ['신관 1203 에어컨 안 돼요 수건 2장 주세요', 'annex-1203:defect: | annex-1203:deliv:big=2'], ['1203 에어컨 안 돼요 수건 2장 주세요 급해요', 'main-1203:defect:^ | main-1203:deliv:big=2^'],
+    ['1203 생수 2병 에어컨 고장', W('water=2!check')], ['1203 에어컨 고장 수건 3장', W('big=3!check')],
+    ['1203 에어컨 안 돼요 수건 2장 주세요 1204 생수 1병', W('big=2') + ' | main-1204:deliv:water=1'],
+    ['1203, 에어컨 안 돼요, 생수 2병', W('water=2')], ['1203 에어컨 안 돼요 수건은 있어요', D], ['1203 세탁기 고장 세제 필요', W('detergent=1!check')], ['1203 다리미 고장 교체 부탁', D],
+    // 고장 난 물건 · 이미 한 일 · 수 없는 말 = 하자 하나 그대로
+    ['1203 다리미 고장 났어요 교체해 주세요', D], ['1203 이불에서 냄새나요 바꿔 주세요', D], ['1203 수건걸이 파손', D], ['1203 변기 막혔어요 수건 갖다 놨어요', D], ['1203 물이 안 나와요 확인 부탁드려요', D], ['1203 에어컨 물 떨어져요 빨리 부탁', D + '^'], ['1203 세면대 물이 안 내려가요 봐 주세요', D]
+  ];
+  const bad = T.filter(([t, w]) => S12(t) !== w).map(([t, w]) => JSON.stringify(t) + ' → ' + S12(t) + ' (기대 ' + w + ')');
+  rec('⑫ 하자 + 물건 한 글 ' + T.length + '문장', !bad.length, bad.join('\n   ') || '모두 맞음');
 }
 const keys = Object.keys(P.parse('1713 생수 3병', { rooms, bld: 'main' })).sort().join(',');
 rec('③ 결과 칸(C와 같은 이름) · 원문 없음', keys === 'en,how,item,items,kind,ko,lang,ok,qty,rid,room,src,urgent' && !JSON.stringify(P.parse('1713 생수 3병 부탁', { rooms })).includes('부탁'), keys);

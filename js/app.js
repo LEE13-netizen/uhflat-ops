@@ -3574,10 +3574,13 @@
     try {
       const ds = []; for (let i = 1; i <= 14; i++) ds.push(OPS.Rooms.addDays(T, -i));
       const per = await Promise.all(ds.map(d => loadDayStrict(COL.roomSvc, d, `${d} 청소 기록`)));
-      let refs = [];
+      let refs = [], gc = [], gcErr = "";
       if (OPS.SB) { const { data, error } = await OPS.SB.from("clean_room_ref").select("room_id, c, u, fixed_memo, full_ok"); if (error) throw new Error("청소표 기준(고정 메모 · UH기준)을 읽지 못했습니다"); refs = data || []; }
+      // [web] 2026-12-22 결정 445 = 가: 연락처 = OPS 손님 목록(guest_contacts 0071 · 0083 — 프론트 · 관리 · OWNER 개인 계정, 부를 때마다 조회 기록 1번). 실패해도 청소표는 만든다(연락처 칸만 빈칸 + 안내)
+      if (OPS.SB) { try { const { data, error } = await OPS.SB.rpc("guest_contacts", { p_from: OPS.Rooms.addDays(T, -60), p_to: T }); if (error) throw error; gc = (data && data.rows) || []; } catch (e) { gcErr = "손님 연락처를 읽지 못했습니다 — 연락처 칸은 시트에서 직접"; } }
+      else gc = window.__ctmFakeGc || [];   // 로그인 없는 시험판(가짜 자료)만
       if (st.ctm !== C) return;
-      Object.assign(C, { svc: [].concat.apply([], per), refs, at: Date.now(), for: T });
+      Object.assign(C, { svc: [].concat.apply([], per), refs, gc, gcErr, at: Date.now(), for: T });
     } catch (e) { if (st.ctm === C) C.err = (e && e.message) || String(e); }
     if (st.ctm === C) { C.busy = false; soon(); }
   }
@@ -3608,25 +3611,44 @@
       <p class="sub ctm-nocm">예약표 코멘트 확인(같은 손님 재예약 · 방 이동 · 성함 다름 · 같은 예약번호 · 월말 분할)은 이 화면에 없습니다 — 필요하면 메뉴 「야간 검수」 → 청소 정산 탭.</p>
       ${K.info.length ? `<details class="ctm-info"><summary>참고 ${K.info.length}건(주기 다시 잡음 · 넘김)</summary><ul>${K.info.map(li).join("")}</ul></details>` : ""}`;
     const cp = (C.copied || {}), cpb = (key, lab, b, part) => `<button type="button" class="ctm-cp" data-ctm-copy="${b}|${part}">${esc(lab)}</button>${cp[key] ? `<span class="ctm-done">✓ 복사함 ${esc(cp[key])}</span>` : ""}`;
+    // [web] 2026-12-22 결정 445 · 446 · 447 = 가: 연락처 · 연락수단 · 발송확인을 na/와 같은 규칙 · 같은 색으로, 청소 칸 색은 따로 단계(시트에 색 규칙이 있으면 건너뜀 — Ops 판단)
+    const svcY = {}; (C.svc || []).forEach(x => { if (x && x.date === Y && x.roomId) svcY[x.roomId] = x; });
+    const CR = { main: CM.contactRows(R.rows.main, "main", inp, C.gc, svcY), annex: CM.contactRows(R.rows.annex, "annex", inp, C.gc, svcY) };
+    const noC = b => R.rows[b].filter((x, i) => CR[b][i].src === "none").map(x => x.room);
+    C.cr = CR;
+    const vk = `<span class="ctm-key">값만 Ctrl+Shift+V</span>`, fk = `<span class="ctm-key f">일반 Ctrl+V</span>`;
+    const miss = ["main", "annex"].map(b => noC(b).length ? `${b === "main" ? "본관" : "신관"} ${noC(b).length}실(${esc(noC(b).join(" · "))})` : "").filter(Boolean).join(" · ");
     const steps = `<ol class="ctm-steps">
-        <li>시트 「청소표(본관)」 <b>13행부터</b> B~I 값과 연락처 칸 <b>P~R</b>을 지웁니다(머리글 · 합계 · 서식은 그대로).</li>
-        <li><b>B13</b>을 누르고 붙여 넣기 ${cpb("main", "본관 B~I 복사", "main", 0)}</li>
+        <li>시트 「청소표(본관)」 <b>13행부터</b> B~I 값과 연락처 칸 <b>P~R</b>을 지웁니다(머리글 · 합계는 그대로).</li>
+        <li><b>B13</b> → ${cpb("main", "본관 B~I 복사", "main", 0)} ${vk}</li>
+        <li><b>P13</b> → ${cpb("mainCT", "본관 연락처 P~R 복사(색 포함)", "main", "CT")} ${fk}</li>
         <li>「청소표(신관)」 <b>13행부터</b> B~D · F~H 값과 연락처 칸 <b>O~Q</b>를 지웁니다(E 비번 칸은 손대지 않음).</li>
-        <li><b>B13</b>에 ${cpb("annex1", "신관 B~D 복사", "annex", 1)} · <b>F13</b>에 ${cpb("annex2", "신관 F~H 복사", "annex", 2)}</li>
-        <li>연락처 · 연락수단은 이 화면이 넣지 않습니다(손님 정보 — 지금처럼 시트에서).</li></ol>`;
+        <li><b>B13</b> → ${cpb("annex1", "신관 B~D 복사", "annex", 1)} ${vk} · <b>F13</b> → ${cpb("annex2", "신관 F~H 복사", "annex", 2)} ${vk}</li>
+        <li><b>O13</b> → ${cpb("annexCT", "신관 연락처 O~Q 복사(색 포함)", "annex", "CT")} ${fk}</li>
+        <li class="ctm-opt">청소 칸 색(선택 — 시트에 색 규칙이 있으면 건너뜀): <b>H13</b> → ${cpb("mainCL", "본관 H열 색 복사", "main", "CL")} · <b>G13</b> → ${cpb("annexCL", "신관 G열 색 복사", "annex", "CL")} ${fk}</li></ol>
+      <p class="sub ctm-cnote">연락처 = OPS 손님 목록(예약표 연동). 퇴실 · 준비완료 줄은 빈칸, 발송확인 = 어제 OPS [보냄] 기록.${C.gcErr ? ` <b>${esc(C.gcErr)}</b>` : miss ? ` 손님 목록에 연락처가 없어 빈칸인 연박 방: ${miss} — 시트에서 직접.` : ""}</p>`;
     const tbl = b => `<table class="ctm-tbl"><thead><tr><th>호수</th>${b === "main" ? "<th>동</th>" : ""}<th>객실구분</th><th>청소</th><th>메모</th></tr></thead><tbody>${R.rows[b].map(x => `<tr><td data-noi18n>${esc(x.room)}</td>${b === "main" ? `<td>${esc(x.dong || "")}</td>` : ""}<td>${esc(x.label || "")}</td><td>${kindChip(x.kind)}${x.today ? " 당일" : ""}</td><td class="m">${esc(String(x.memo || "").replace(/\n/g, " / "))}</td></tr>`).join("")}</tbody></table>`;
     const det = `<details class="ctm-det"><summary>줄 보기 — 본관 ${nM} · 신관 ${nA}</summary><h3>본관</h3>${tbl("main")}<h3>신관</h3>${tbl("annex")}</details>`;
     C.last = R;
     return `<section class="card ctm" id="ctmCard">${nav}${src}${vd}${tiles}${chk}${steps}${det}</section>`;
   }
+  // 색이 같이 가는 복사(na/ copyContactHtml · copyKindHtml과 같은 방식): text/html + text/plain, 안 되면 숨은 칸을 골라 복사
+  async function copyRich(html, text) {
+    try { if (navigator.clipboard && navigator.clipboard.write && typeof ClipboardItem !== "undefined") { await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([text], { type: "text/plain" }) })]); return true; } } catch (e) {}
+    try { const box = document.createElement("div"); box.contentEditable = "true"; box.style.cssText = "position:fixed;left:-9999px"; box.innerHTML = html; document.body.appendChild(box); const rg = document.createRange(); rg.selectNodeContents(box); const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(rg); const ok = document.execCommand("copy"); sel.removeAllRanges(); box.remove(); return !!ok; } catch (e) { return false; }
+  }
   async function ctmCopy(b, part) {
     const C = st.ctm, R = C && C.last; if (!R) return;
-    const txt = OPS.CtMake.copyText(R.rows, b, +part), key = b === "main" ? "main" : "annex" + part, n = (R.rows[b] || []).length;
+    const CM = OPS.CtMake, n = (R.rows[b] || []).length, bn = b === "main" ? "본관" : "신관";
     if (!n) { flash("붙여 넣을 줄이 없습니다."); return; }
-    if (!(await copyText(txt))) { flash("복사하지 못했습니다. 다시 눌러 주세요."); return; }
+    let ok, key, what, cell;
+    if (part === "CT") { const c = CM.contactCopy((C.cr || {})[b] || [], b); ok = await copyRich(c.html, c.text); key = b + "CT"; what = bn + " 연락처"; cell = b === "main" ? "P13" : "O13"; }
+    else if (part === "CL") { const c = CM.kindCopy(R.rows[b]); ok = await copyRich(c.html, c.text); key = b + "CL"; what = bn + " 청소 칸 색"; cell = b === "main" ? "H13" : "G13"; }
+    else { ok = await copyText(CM.copyText(R.rows, b, +part)); key = b === "main" ? "main" : "annex" + part; what = b === "main" ? "본관 B~I" : part === "1" ? "신관 B~D" : "신관 F~H"; cell = b === "main" || part === "1" ? "B13" : "F13"; }
+    if (!ok) { flash("복사하지 못했습니다. 다시 눌러 주세요."); return; }
     (C.copied = C.copied || {})[key] = new Date().toTimeString().slice(0, 5);
     if (OPS.Audit) OPS.Audit.note("clean_copy", { kind: key, target: C.T, rows: n });
-    flash(`✓ ${b === "main" ? "본관 B~I" : part === "1" ? "신관 B~D" : "신관 F~H"} ${n}줄 복사 — 시트 ${b === "main" || part === "1" ? "B13" : "F13"}에 붙여 넣으세요`); render();
+    flash(`✓ ${what} ${n}줄 복사 — 시트 ${cell}에 붙여 넣으세요${part === "CT" || part === "CL" ? "(일반 Ctrl+V)" : "(값만 Ctrl+Shift+V)"}`); render();
   }
   function svcView() {
     const M = boardM();

@@ -80,5 +80,47 @@
   }
   const tally = rows => { const n = { 객실청소: 0, 재실청소: 0, 전체재실: 0, 준비완료: 0 }; (rows || []).forEach(x => { if (x.kind in n) n[x.kind]++; }); return n; };
 
-  OPS.CtMake = { inputFrom, build, copyText, checks, tally };
+  // ---- 연락처 · 연락수단 · 발송확인 · 색(결정 445 · 446 · 447 = 가, 2026-12-22) — 야간 검수(na/) 「청소표 만들기」 contactFor · copyContactHtml · copyKindHtml과 같은 값 · 같은 색 ----
+  //   연락처 출처 = OPS 손님 목록(guest_contacts 0071 · 0083, 화면이 부를 때마다 조회 기록 1번). 저장하지 않는다(화면 · 클립보드에만)
+  //   고르기(446 = na/와 같게): 퇴실 · 준비완료(새 손님) 줄 = 빈칸 / 전화번호가 있으면(해외 번호도) 번호 → "문자" / 없으면 메신저 아이디 → 종류 / 신관은 끝 숫자(카톡2) / 이메일 · "연락처 없음" 넣지 않음
+  //   발송확인(447): 어제(만들 날짜 전날) OPS 재실 안내 [보냄] 기록이 있고 그 손님이 어제 전부터 묵던 손님이면 "발송완료"
+  const KIND_BG = { "객실청소": "#CFE2F3", "전체재실": "#00FFFF", "재실청소": "#F7CAAC" };   // na/ KIND_BG 그대로(준비완료는 na/에 없음 → 흰색)
+  const CONTACT_BG = { "문자": "#999999", "왓츠앱": "#93C47D", "위챗": "#A2C4C9", "카톡": "#FFFF00", "라인": "#00FF00", "아고다": "#EA9999", "트립": "#45818E", "익스피디아": "#FFF2CC", "부킹": "#A4C2F4", "에어비엔비": "#C6E0B4", "이메일": "#F4CCCC" };
+  const SENT_BG = "#F7CAAC", ANNEX_SUF = "2";   // 신관 연락수단 끝 숫자(실제 청소표 "카톡2" — 결정 192 무렵 연동 2 확인)
+  const contactBg = t => CONTACT_BG[String(t || "").trim().replace(/\d+$/, "")] || "";
+  const fmtPhone = p => { const s = String(p || ""); if (/^01\d{9}$/.test(s)) return `${s.slice(0, 3)}-${s.slice(3, 7)}-${s.slice(7)}`; if (/^0\d{9}$/.test(s)) return `${s.slice(0, 3)}-${s.slice(3, 6)}-${s.slice(6)}`; return s; };   // settle/db-calc.js fmtPhone과 같음
+  // rows = build().rows[b] · inp = inputFrom() · gc = guest_contacts 줄 [{ room, ci, phone1, msgId, msgKind }] · svcY = { 객실 id: 어제 roomSvc 문서 }
+  function contactRows(rows, b, inp, gc, svcY) {
+    const T = inp.date, Y = MK().addDays(T, -1), map = new Map();
+    (gc || []).forEach(g => { if (g && g.room && g.ci) map.set(String(g.room) + "|" + String(g.ci).slice(0, 10), g); });
+    return (rows || []).map(x => {
+      const blank = { id: "", type: "", sent: "", src: "out" };
+      if (!x.kind || x.kind === "객실청소" || x.kind === "준비완료") return blank;
+      const day = +(((inp.rooms || {})[x.id] || {}).day || 0);
+      if (!(day > 0)) return { id: "", type: "", sent: "", src: "none" };
+      const ci = MK().addDays(T, -day), g = map.get(x.id + "|" + ci);
+      let id = "", type = "";
+      if (g && g.phone1) { id = fmtPhone(g.phone1); type = "문자"; }
+      else if (g && g.msgId) { id = String(g.msgId); type = String(g.msgKind || ""); }
+      if (type && b === "annex") type += ANNEX_SUF;
+      const sv = (svcY || {})[x.id], sent = sv && sv.sent && ci < Y ? "발송완료" : "";
+      return { id, type, sent, src: id ? "ops" : "none" };
+    });
+  }
+  const cellTxt = v => { const t = v === undefined || v === null ? "" : String(v); return /[\t\n"]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  const escH = v => String(v === undefined || v === null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  // na/ copyContactHtml과 같은 글꼴 · 테두리 · 색(본관 Arial 왼쪽 · 신관 Calibri 가운데, 14pt 굵게)
+  function contactCopy(cr, b) {
+    const main = b === "main", base = `font-family:${main ? "Arial" : "Calibri"},sans-serif;font-size:14pt;font-weight:bold;color:#000000;text-align:${main ? "left" : "center"};vertical-align:middle;border:1px solid #000000;`;
+    const td = (v, bg) => `<td style="${base}${bg ? "background-color:" + bg + ";" : ""}">${escH(v)}</td>`;
+    return { html: `<meta charset="utf-8"><table style="border-collapse:collapse;"><tbody>${cr.map(c => `<tr>${td(c.id)}${td(c.type, contactBg(c.type))}${td(c.sent, /발송완료/.test(c.sent) ? SENT_BG : "")}</tr>`).join("")}</tbody></table>`,
+      text: cr.map(c => [c.id, c.type, c.sent].map(cellTxt).join("\t")).join("\n") };
+  }
+  // na/ copyKindHtml과 같음(청소 칸 하나, 본관 H · 신관 G)
+  function kindCopy(rows) {
+    const td = k => `<td style="background-color:${KIND_BG[k] || "#FFFFFF"};font-family:Calibri,Arial,sans-serif;font-size:14pt;font-weight:bold;color:#000000;text-align:center;vertical-align:middle;border:1px solid #000000;">${escH(k || "")}</td>`;
+    return { html: `<meta charset="utf-8"><table style="border-collapse:collapse;"><tbody>${(rows || []).map(x => `<tr>${td(x.kind)}</tr>`).join("")}</tbody></table>`, text: (rows || []).map(x => x.kind || "").join("\n") };
+  }
+
+  OPS.CtMake = { inputFrom, build, copyText, checks, tally, contactRows, contactCopy, kindCopy, contactBg, KIND_BG, CONTACT_BG, SENT_BG, ANNEX_SUF };
 })(typeof window !== "undefined" ? window : globalThis);

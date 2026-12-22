@@ -7714,11 +7714,16 @@
     return n ? { personal: false, uid: "", name: n, dept: st.role } : null;
   }
   const myDuty = () => { const me = dutyMe(); if (!me) return null; const k = dutyKey(me); return onDuty().find(sp => sp.key === k) || null; };
+  // [web] 2026-12-22 리허설 B3: 오늘 · 어제 근무 기록을 아직 받지 못했으면 "근무 중인지"를 모른다 → [근무 시작]을 그리지 않고 누름도 받지 않는다(새로고침 직후 근무 중인 사람이 [근무 시작]을 다시 눌러 근무 기록이 겹치던 것)
+  const dutyReady = () => !!st.dutyBy && [OPS.ymd(Date.now() - 864e5), OPS.ymd(Date.now())].every(d => st.dutyBy[d] !== undefined);
+  // [web] 2026-12-22 리허설 B2: 이번 근무(근무 시작 시각 뒤)에 이 사람의 근무 시작 · 끝 기록이 이미 있는가 — 근무 끝을 누른 사람에게 근무 시작 창을 다시 띄우지 않는다
+  const dutyDoneThisShift = () => { const me = dutyMe(); if (!me) return false; const k = dutyKey(me), S0 = shiftStart(); return dutyEvents().some(e => dutyKey(e) === k && e.at >= S0); };
   function dutyMark(type, who, b) { return oneAtATime("duty:" + type + ":" + (who ? who.uid || who.name : "me"), () => dutyMarkNow(type, who, b)); }
   async function dutyMarkNow(type, who, b) {   // b: 근무 건물(본관·신관, 근무 시작 때)
     const a = actor(), me = who || dutyMe();
     if (!me || !me.name) { flash("이름을 먼저 골라 주십시오."); return false; }
     // [web] 2026-12-21 시험 운영 리허설 R3(결정 283): 이미 근무 중이면 근무 시작을 다시 쓰지 않는다(다시 로그인 · 두 번 누름에 근무 시작 줄이 늘던 것) · 담당 동이 있으면 그 동을 함께
+    if (type === "start" && !dutyReady()) { flash("근무 기록을 불러오는 중입니다. 잠시 뒤 다시 눌러 주십시오."); return false; }   // B3: 근무 중인지 모를 때는 근무 시작을 쓰지 않는다
     if (type === "start" && !who) { const cur = myDuty(); if (cur) { flash(`이미 근무 중입니다 · ${hm(cur.start).split(" ")[1]}부터`); return true; } if (!b && homeB()) b = homeB(); }
     try {
       const ev = { type, dept: me.dept, name: me.name, uid: me.uid || "", personal: !!me.personal, ...(b ? { b } : {}), at: Date.now(), date: OPS.ymd(Date.now()), by: a.name || "", byUid: a.uid || "", propertyId: OPS.CTX.propertyId };
@@ -7865,7 +7870,7 @@
   function dutyPrompt() {
     if (!st.store || st.locked || OPS.isMgr(st.role) || st.tab === "shift" || $("dlg").open) return;
     if (!(OPS.Auth || mem.get("dutyAskTest", "") === "1")) return;   // 실제 로그인(시험은 dutyAskTest)
-    if (!st.dutyBy || st.dutyBy[OPS.ymd(Date.now())] === undefined) return;
+    if (!dutyReady()) return;   // B3: 어제 기록(밤샘 근무)까지 받은 뒤에 판단
     if (!st.master || !(st.master.buildings || []).length) return;   // R3: 건물 목록을 받기 전에 물으면 동 없는 [근무 시작]이 나와 근무 동이 빠진 기록이 생겼다
     const mine = myDuty();
     if (mine) {   // [web] 2026-12-03 이미 근무 중(퇴근 전): 근무 시작은 다시 묻지 않고, 다시 로그인했을 때 근무 건물만 고른다(이 로그인에서 한 번)
@@ -7879,9 +7884,10 @@
         <div class="acts dacts">${st.master.buildings.map(b => `<button type="button" class="btn ${b.id === mine.b ? "main" : ""}" data-workb="${esc(b.id)}">${esc(b.name)} 근무${b.id === mine.b ? " <small>(근무 시작 때)</small>" : ""}</button>`).join("")}</div>`;
       $("dlg").showModal(); return;
     }
-    const k = "dutyAsk:" + st.role, ss = String(shiftStart());
-    if (mem.get(k, "") === ss || mem.get("dutyHide", "") === ss) return;
-    mem.set(k, ss);
+    // B2: "이번 근무에 이미 물었음"은 물은 시각으로 비교한다(예전에는 근무 시작 시각 글자가 같은지 — 로그인 직후 기본값 07:00, 설정을 받은 뒤 08:00으로 바뀌면 근무 끝 뒤에 창이 다시 떴다) · 예전에 적힌 값(근무 시작 시각)도 그대로 맞음
+    const k = "dutyAsk:" + st.role, S0 = shiftStart();
+    if ((+mem.get(k, "") || 0) >= S0 || dutyHidden(S0) || dutyDoneThisShift()) return;
+    mem.set(k, String(Date.now()));
     // 2026-11-29 사용자 요청: 이름을 고르지 않고 로그인한 이름 그대로 "근무 시작합니다" 한 화면. 이름을 모를 때(시험 모드 등)만 고르기
     const me = dutyMe();
     $("dlgBody").innerHTML = me && me.name ? `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>근무 시작</h3>
@@ -7906,11 +7912,13 @@
   // [web] 2026-12-17 흐름 명확화 2: 작업대에서 띠가 둘 이상이면 한 상자(.barsum)로 묶어 한 줄씩 붙인다 — 띠 안 단추 · 글 · 동작은 그대로(펼치려고 더 누를 것 없음)
   document.addEventListener("toggle", e => { if (e.target && e.target.classList && e.target.classList.contains("hubmore")) st.hubMore = e.target.open; }, true);   // [더 거르기]를 연 채로 두면 다시 그려도 열려 있다(이 화면을 쓰는 동안)
   function barSum(L) { const a = L.filter(Boolean); return st.tab === "work" && a.length > 1 ? `<div class="barsum">${a.join("")}</div>` : a.join(""); }
+  function dutyHidden(S0) { return (+mem.get("dutyHide", "") || 0) >= S0; }   // 근무 시작 알림을 이 근무에서 닫았는가(닫은 시각 ≥ 이번 근무 시작 · 예전 값 = 근무 시작 시각도 맞음)
   function dutyBar() {
     if (st.locked || OPS.isMgr(st.role) || st.tab === "shift" || !st.store) return "";
     if (myDuty()) return "";
     const must = bScoped() && !workB();   // 근무 건물이 있는 직원은 건물을 고를 때까지 닫지 못한다
-    if (!must && mem.get("dutyHide", "") === String(shiftStart())) return "";
+    if (!must && dutyHidden(shiftStart())) return "";
+    if (!dutyReady()) return "";   // B3: 근무 기록을 받기 전에는 "근무 시작 전입니다 [근무 시작]"을 그리지 않는다
     const me = dutyMe();
     return `<div class="dutybar"><span>근무 시작 전입니다${me ? ` (${esc(me.name)})` : ""}.${must ? " 근무 건물을 고르면 그 건물 화면만 보입니다." : ""}</span>${me ? dutyStartBtns("sm") : `<button type="button" class="btn sm main" data-tab="shift">근무 시작(이름 고르기)</button>`}${must ? "" : `<button type="button" class="lnk" data-duty="hide">닫기</button>`}</div>`;
   }
@@ -7919,7 +7927,7 @@
     if (be) { const sp = onDuty().find(x => x.key === be.dataset.dutyend); if (sp && confirm(`${sp.name} 근무를 끝낼까요?`)) await dutyMark("end", { personal: sp.key.startsWith("u:"), uid: sp.uid, name: sp.name, dept: sp.dept }); render(); return; }
     if (!b) return;
     const a = b.dataset.duty;
-    if (a === "hide") { mem.set("dutyHide", String(shiftStart())); render(); return; }
+    if (a === "hide") { mem.set("dutyHide", String(Date.now())); render(); return; }   // B2와 같이 닫은 시각으로(설정을 받아 근무 시작 시각이 바뀌어도 이 근무 안이면 닫힌 그대로)
     if (a === "start") {
       const sel = $("dutyName");
       if (sel) { let v = sel.value; if (v === "__new") v = (prompt("이름") || "").trim().slice(0, 20); if (!v) { flash("이름을 골라 주십시오."); return; } mem.set("dutyMe:" + st.role, v); }
@@ -9425,8 +9433,8 @@
     const head = `<div class="fsh"><div class="fswho"><b class="fsme" data-noi18n>${esc(me || "")}</b>${wb ? `<span class="fssub"><span class="fswb">${esc(wb)}</span></span>` : ""}</div>${fsVer()}<span class="fssp"></span>
         ${Snd.can ? `<button type="button" class="fshb snd" data-fssnd="1" data-noi18n aria-pressed="${Snd.on()}" aria-label="${Snd.on() ? "알림 소리 켜짐. 누르면 끔" : "알림 소리 꺼짐. 누르면 켬"}">${Snd.on() ? "🔔" : "🔕"}</button>` : ""}
         <button type="button" class="fshb" data-fslang="1" data-noi18n aria-label="English / 한국어">${en ? "한국어" : "EN"}</button>${duty ? `<button type="button" class="fshb end" data-duty="end">⏻ 근무 끝</button>` : ""}</div>
-      ${!duty && dutyMe() ? `<div class="nowl fsnow" role="status"><span class="nowl-n"><b>지금 할 일 ▶</b> <span>근무 시작을 누르세요</span></span><span class="nowl-w">다음: 부서장이 방을 주면 「내 방」에 나옵니다</span></div>` : ""}
-      ${(duty && !SC.pick) || !(dutyMe() || duty) ? "" : `<div class="fsduty">${bPickBtns()}</div>${multiB() && !hkAutoB() ? bPickNote() : ""}`}${hbAsk() ? hbAskMsg() : ""}`;
+      ${!duty && dutyMe() && dutyReady() ? `<div class="nowl fsnow" role="status"><span class="nowl-n"><b>지금 할 일 ▶</b> <span>근무 시작을 누르세요</span></span><span class="nowl-w">다음: 부서장이 방을 주면 「내 방」에 나옵니다</span></div>` : ""}
+      ${(duty && !SC.pick) || !(dutyMe() || duty) || (!duty && !dutyReady()) ? "" : `<div class="fsduty">${bPickBtns()}</div>${multiB() && !hkAutoB() ? bPickNote() : ""}`}${hbAsk() ? hbAskMsg() : ""}`;
     const card = news.length ? `<div class="fsnews" role="alert"><span>🔔 새 내용 <b data-noi18n>${esc(news.map(x => x.r.no).join(" · "))}</b></span><button type="button" class="fsok" data-fsack="1">OK</button></div>` : "";
     const sum = `<div class="fssum${!duty && dutyMe() ? " dim" : ""}"><span>남은 방</span> <b>${left}</b><span class="dot">·</span><span>끝난 방</span> <b>${P.done.length}</b></div>`;
     // [web] 2026-12-19 대표 결정 360 = 가(P1 · P2, 시안 docs/룸메이드화면-v3-시안.md 5장): 누름 수 · 단추는 그대로, 글자만 줄이고 다음 할 일을 하나로 보인다
@@ -9921,7 +9929,7 @@
     const head = `<div class="fsh"><b class="fsme" data-noi18n>${esc(me || "")}</b>${fsVer()}<span class="fssp"></span>
         ${Snd.can ? `<button type="button" class="fshb snd" data-fssnd="1" data-noi18n aria-pressed="${Snd.on()}" aria-label="${Snd.on() ? "알림 소리 켜짐. 누르면 끔" : "알림 소리 꺼짐. 누르면 켬"}">${Snd.on() ? "🔔" : "🔕"}</button>` : ""}
         <button type="button" class="fshb" data-fslang="1" data-noi18n aria-label="English / 한국어">${en ? "한국어" : "EN"}</button>${duty ? `<button type="button" class="fshb end" data-duty="end">⏻ 근무 끝</button>` : ""}</div>
-      ${duty || !dutyMe() ? "" : `<div class="fsduty">${dutyStartBtns()}</div>`}`;
+      ${duty || !dutyMe() || !dutyReady() ? "" : `<div class="fsduty">${dutyStartBtns()}</div>`}`;
     const card = news.length ? `<div class="fsnews" role="alert"><span>🔔 새 업무 <b>${news.length}</b></span><button type="button" class="fsok" data-fsack="1">OK</button></div>` : "";
     const sum = `<div class="fssum"><span>남은 일</span> <b>${todo.length}</b><span class="dot">·</span><span>확인 기다림</span> <b>${P.sent.length}</b></div>`;
     return `<div class="fs" id="fsView">${head}${phBar()}${card}${sum}${evWarn()}<div class="fslist">${todo.length ? todo.map(t => fmRow(t, P)).join("") : `<p class="fsall">✔ 지금 할 일이 없습니다</p>`}</div>

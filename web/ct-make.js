@@ -53,11 +53,18 @@
   }
 
   // 복사 글(머리 줄 없음, 13행부터) — 야간 검수 「청소표 만들기」 CT.tsv와 같은 칸:
-  //   본관 B~I(당일 · C · UH · 동 · 호수 · 객실구분 · 청소 · 메모), 신관 B~D(당일 · UH · 호수) + F~H(객실구분 · 청소 · 메모). 신관 E(비번)는 건드리지 않음
+  //   본관 B~I(당일 · C · UH · 동 · 호수 · 객실구분 · 청소 · 메모), 신관 B~D(당일 · UH · 호수) + F~H(객실구분 · 청소 · 메모). 신관 E(비번)는 copyTextPw(OPS 비번을 읽을 수 있을 때)
   function copyText(rows, b, part) {
     const L = (rows && rows[b]) || [], memo = {};
     L.forEach(x => { if (x.memo) memo[x.room] = x.memo; });
     return CT().tsv(L, b, b === "main" ? 0 : part, memo);
+  }
+
+  // [web] 2026-12-22 결정 448(Ops 조건): 신관 B~E = B~D(당일 · UH · 호수) + E(그 호수의 OPS 도어락 비번, 없으면 빈칸). pw = { 객실 id: 비번 }.
+  //   B~D는 copyText(annex, 1)과 같은 글자(시험이 비교). 비번은 이 복사 글(클립보드)에만 — 저장 · 감사 기록 · 로그에는 넣지 않는다
+  function copyTextPw(rows, pw) {
+    const L = (rows && rows.annex) || [], P = pw || {}, base = CT().tsv(L, "annex", 1, {}).split("\n");
+    return L.map((x, i) => base[i] + "\t" + cellTxt(P[x.id] || "")).join("\n");
   }
 
   // ※확인(결정 439 = 가): OPS 자료로 만들 수 있는 것만. 예약표 코멘트 · 테두리 · 손님 이름으로 보던 것(재예약 · 방 이동 · 성함 다름 · 같은 예약번호 · 월말 분할)은 없음 — 화면에 한 줄로 밝힌다.
@@ -122,5 +129,5 @@
     return { html: `<meta charset="utf-8"><table style="border-collapse:collapse;"><tbody>${(rows || []).map(x => `<tr>${td(x.kind)}</tr>`).join("")}</tbody></table>`, text: (rows || []).map(x => x.kind || "").join("\n") };
   }
 
-  OPS.CtMake = { inputFrom, build, copyText, checks, tally, contactRows, contactCopy, kindCopy, contactBg, KIND_BG, CONTACT_BG, SENT_BG, ANNEX_SUF };
+  OPS.CtMake = { inputFrom, build, copyText, copyTextPw, checks, tally, contactRows, contactCopy, kindCopy, contactBg, KIND_BG, CONTACT_BG, SENT_BG, ANNEX_SUF };
 })(typeof window !== "undefined" ? window : globalThis);

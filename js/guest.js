@@ -189,3 +189,93 @@
   };
   OPS.Guest = Guest;
 })(typeof window !== "undefined" ? window : globalThis);
+
+// [web] 2026-12-22 객실 도어락 비번(DB 규칙 0095, 대표 결정 448 = 나 · 449 = 가 · 450 = 다 · 451 = 가 · 452 = 가 — CLAUDE.md 개인정보 줄 아래)
+//   서버 함수(door_pw_can · door_pw_list · door_pw_set · door_pw_bulk)로만 읽고 쓴다. 이 기기 저장(localStorage) · 로그 · 감사 기록에는 번호를 넣지 않는다.
+//   볼 사람 = 프론트 · 시설 · 관리(보기만) · 키핑 부서장 · 하우스맨(담당 동) · OWNER 개인 계정. 룸메이드 · 공용 PIN은 부르지도 않는다(서버가 한 번 더 막음).
+//   0095가 없는 서버(운영 적용 전)에서는 조용히 꺼진다(off) — 화면에 비번 자리가 나오지 않는다. 받은 값은 화면 메모리에만 1분
+(function (G) {
+  const OPS = G.OPS = G.OPS || {};
+  const TTL = 60e3, SHAPE = /^[0-9*#-]{1,16}$/;
+  const S = { off: false, can: null, canFor: "", canBusy: false, map: null, at: 0, busy: false, err: "" };
+  const sb = () => (OPS.SB && typeof OPS.SB.rpc === "function" ? OPS.SB : null);
+  const fake = () => (!sb() && G.__doorFake) || null;   // 로그인 없는 시험판(가짜 자료)만 — tools/qa/ui-door-pw.js
+  const changed = () => { try { if (typeof D.onChange === "function") D.onChange(); } catch (e) {} };
+  const isOff = e => { const c = e && e.code, m = (e && e.message) || ""; return c === "PGRST202" || c === "42883" || (e && e.status === 404) || /Could not find the function|does not exist/i.test(m); };
+  const msg = (e, d) => { const m = (e && e.message) || ""; return /[가-힣]/.test(m) ? m : d; };
+  async function rpc(fn, args) {
+    const F = fake(); if (F) return F.rpc(fn, args || {});
+    const c = sb(); if (!c || S.off) throw Object.assign(new Error("이 서버에는 아직 도어락 비번 기능이 없습니다."), { off: true });
+    const { data, error } = await c.rpc(fn, args || {});
+    if (error) { if (isOff(error)) { S.off = true; S.can = null; S.map = null; changed(); throw Object.assign(new Error("이 서버에는 아직 도어락 비번 기능이 없습니다."), { off: true }); } throw Object.assign(new Error(msg(error, "도어락 비번을 저장하지 못했습니다.")), { code: error.code }); }
+    return data;
+  }
+  const who = () => { const A = OPS.Auth; return A && A.kind === "personal" ? String(A.uid || "") : fake() ? "fake" : ""; };
+  // 호수 글자 → 숫자만("1203호" · " 1203 " → "1203"). 숫자가 아니면 ""
+  const roomNo = v => { const t = String(v == null ? "" : v).replace(/\s+/g, "").replace(/호$/, ""); return /^[0-9]{2,5}[A-Za-z]?$/.test(t) ? t : ""; };
+  const pwNorm = v => String(v == null ? "" : v).replace(/\s+/g, "");
+
+  const D = {
+    onChange: null,
+    off() { return S.off; },
+    // {view, edit, b} 또는 null(아직 모름 · 못 봄). 계정이 바뀌면 다시 묻는다
+    can() {
+      const u = who();
+      if (!u || S.off || (!sb() && !fake())) return null;
+      if (S.canFor !== u && !S.canBusy) {
+        S.canBusy = true; S.can = null; S.map = null; S.at = 0;
+        rpc("door_pw_can").then(d => { S.can = d && d.view ? { view: true, edit: !!d.edit, b: d.b || null } : null; S.canFor = u; S.canBusy = false; changed(); },
+          () => { S.canFor = u; S.canBusy = false; changed(); });
+      }
+      return S.canFor === u ? S.can : null;
+    },
+    // { 객실 id: { pw, at, by } } — 볼 수 있을 때만. 1분마다 다시
+    map() {
+      const c = D.can(); if (!c) return null;
+      if (!S.busy && Date.now() - S.at > TTL) {
+        S.busy = true;
+        rpc("door_pw_list").then(d => { const m = {}; (Array.isArray(d) ? d : []).forEach(r => { if (r && r.room) m[r.room] = { pw: r.pw, at: r.at, by: r.by }; }); S.map = m; S.err = ""; S.at = Date.now(); S.busy = false; changed(); },
+          e => { S.err = e.off ? "" : (e.message || ""); S.at = Date.now(); S.busy = false; changed(); });
+      }
+      return S.map;
+    },
+    err() { return S.err; },
+    get(room) { const m = D.map(); return m && m[room] ? m[room].pw : ""; },
+    // 한 방 저장(빈 값 = 지움) → { kind: new | changed | same | cleared | none }
+    async set(room, pw) { const r = await rpc("door_pw_set", { p_room: room, p_pw: pwNorm(pw) }); S.at = 0; changed(); return r || {}; },
+    // 붙여 넣기 저장 [{ room, pw }] → { new, changed, same }
+    async bulk(rows) { const r = await rpc("door_pw_bulk", { p_rows: rows }); S.at = 0; changed(); return r || {}; },
+    clear() { S.map = null; S.at = 0; S.can = null; S.canFor = ""; },
+    // 붙여 넣은 글 읽기(서버에 보내기 전 미리보기). text = 청소표에서 복사한 "호수 [탭] 비번" 줄들(사이 칸이 더 있어도 첫 칸 = 호수, 마지막 칸 = 비번)
+    //   b = 동(main | annex), rooms = 객실 표 { id: {b, no} }, cur = 지금 비번 { id: pw } → { rows: [{ id, no, pw, kind }], bad: [{ line, why }], n: {new, changed, same, bad} }
+    parse(text, b, rooms, cur) {
+      const byNo = {}; Object.entries(rooms || {}).forEach(([id, r]) => { if (r && r.b === b && !r.hid) byNo[String(r.no)] = id; });
+      const seen = new Map(), bad = [], conflict = new Set();
+      String(text || "").split(/\r?\n/).forEach((ln, i) => {
+        if (!ln.trim()) return;
+        const cells = ln.split("\t").map(s => s.trim());
+        const parts = cells.length > 1 ? cells : ln.trim().split(/\s{2,}|\s+(?=\S+$)/);   // 탭이 없으면 마지막 띄어쓰기로 나눔
+        const no = roomNo(parts[0]), pw = parts.length > 1 ? pwNorm(parts[parts.length - 1]) : "";
+        const L = i + 1;
+        if (!no) { if (!seen.size && !bad.length && !/\d/.test(parts[0] || "")) return; bad.push({ line: L, why: "호수를 읽지 못함" }); return; }   // 맨 위 머리글 줄(호수 · 비번)은 건너뜀
+        const id = byNo[no];
+        if (!id) { bad.push({ line: L, why: no + "호 — " + (b === "main" ? "본관" : "신관") + " 객실 아님" }); return; }
+        if (!pw) { bad.push({ line: L, why: no + "호 — 비번 빈칸(붙여 넣기로는 지우지 않음)" }); return; }
+        if (!SHAPE.test(pw)) { bad.push({ line: L, why: no + "호 — 비번은 숫자 · * · # · - 16자까지" }); return; }
+        const was = seen.get(id);
+        if (was && was.pw !== pw) { conflict.add(id); bad.push({ line: L, why: no + "호 — 같은 호수가 다른 비번으로 두 번" }); return; }
+        if (!was) seen.set(id, { id, no, pw, line: L });
+      });
+      const rows = [], n = { new: 0, changed: 0, same: 0, bad: 0 };
+      seen.forEach(x => {
+        if (conflict.has(x.id)) { bad.push({ line: x.line, why: x.no + "호 — 같은 호수가 다른 비번으로 두 번" }); return; }
+        const c = (cur || {})[x.id], kind = !c ? "new" : c === x.pw ? "same" : "changed";
+        n[kind]++; rows.push(Object.assign({ kind }, x));
+      });
+      bad.sort((a, c) => a.line - c.line); n.bad = bad.length;
+      rows.sort((a, c) => a.line - c.line);
+      return { rows, bad, n };
+    }
+  };
+  OPS.DoorPw = D;
+})(typeof window !== "undefined" ? window : globalThis);

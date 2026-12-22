@@ -41,3 +41,19 @@
 .ctm-key.f{background:var(--warn-bg);color:var(--warn)}
 .ctm-steps .ctm-opt{color:var(--muted)}
 .ctm-cnote{margin:4px 0 8px}
+/* 2026-12-22 객실 도어락 비번(DB 규칙 0095, 결정 448~452) — 객실 창 한 줄 · 「청소 · 재실」 [도어락 비번 붙여 넣기] */
+.dpbox{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin:10px 0;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-ctl,10px);background:var(--card)}
+.dpbox .dpk{font-weight:600;min-width:6em}
+.dpbox .dpv{font-size:18px;letter-spacing:.04em}
+.dpbox .dpby{margin:0}
+.dpbox input{width:10em;max-width:100%;font-variant-numeric:tabular-nums}
+.dpbox .dphint{flex-basis:100%;margin:0}
+.dp-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.dp-bar .sub{margin:0}
+.dp textarea{width:100%;box-sizing:border-box;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:14px}
+.dp-n{display:flex;gap:8px 16px;flex-wrap:wrap;margin:10px 0 4px}
+.dp-n span{white-space:nowrap}
+.dp-n .bad b{color:var(--hot)}
+.dp-next{font-weight:600;margin:4px 0 8px}
+.dp-bad{margin:6px 0 0;padding-left:1.2em}
+.ctm-warn{display:inline-block;margin-top:4px;color:var(--warn);font-weight:600}

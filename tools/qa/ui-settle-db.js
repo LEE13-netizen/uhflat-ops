@@ -149,8 +149,9 @@ const NAME = ['HongSecretGuest', 'KimSecretGuest'], PHONE = ['010-2345-6789', '0
   rec('내려받기 파일: 본관 · 신관 DB · 확인 필요 시트에 성함 · 연락처가 들어감(대표 결정 4)', dlText.includes(NAME[0]) && dlText.includes(PHONE[0]), dlText.includes(NAME[0]) ? '성함 · 연락처 있음' : '없음');
   rec('카드번호: 내려받기 파일 · 행 복사에도 없음', !CARD.some(x => dlText.includes(x) || myCopy.main.includes(x) || myCopy.annex.includes(x)), '없음');
   rec('저장: 파일 지문 · 건수만', /기록 저장됨/.test(mine.save), mine.save);
-  const leak = await pg.evaluate(S => { const all = Object.keys(localStorage).map(k => localStorage.getItem(k)).join('\n') + '\n' + document.body.innerText + '\n' + document.body.innerHTML; return S.filter(x => all.includes(x)); }, NAME.concat(PHONE, CARD, ['secretkakao', 'R12345678', 'R23456789']));
-  rec('개인정보: 성함 · 전화 · 메신저 · 카드번호 · 예약번호 전체가 화면 글자 · 이 기기 저장 · 서버 기록에 없음', leak.length === 0, leak.join(',') || '없음');
+  // 2026-12-22 결정 453: 비교 · 날짜별 명단 화면의 예약번호는 전체로 보임(윙스 = 올린 파일 번호) — 예약번호는 이 기기 저장에만 없으면 됨
+  const leak = await pg.evaluate(([S, N]) => { const st = Object.keys(localStorage).map(k => localStorage.getItem(k)).join('\n'), all = st + '\n' + document.body.innerText + '\n' + document.body.innerHTML; return S.filter(x => all.includes(x)).concat(N.filter(x => st.includes(x))); }, [NAME.concat(PHONE, CARD, ['secretkakao']), ['R12345678', 'R23456789']]);
+  rec('개인정보: 성함 · 전화 · 메신저 · 카드번호는 화면 글자 · 이 기기 저장 · 서버 기록에 없음, 예약번호 전체(453 화면 표시)는 이 기기 저장에 없음', leak.length === 0, leak.join(',') || '없음');
   const conLeak = NAME.concat(PHONE, CARD, ['secretkakao']).filter(x => log.join('\n').includes(x));
   rec('개인정보: console에도 없음', conLeak.length === 0, conLeak.join(',') || '없음');
   const runs0 = await pg.evaluate(() => (JSON.parse(localStorage.getItem('opsSettleLocal:v1') || '{}').runs || []).filter(r => r.kind === 'sdb').length);

@@ -4,6 +4,9 @@
    - 기본 가정: WINGS가 맞을 가능성이 높다 → 고칠 곳 기본 = 예약표, 늘 "확인 필요", 자동으로 고치지 않는다(설계 8-1).
    - 맞추는 순서: ① 동 · 객실 · 입실일 같음 → ② 예약번호 뒤 4자리 같고 입실일 ±7일 안(옮김 · 날짜 바뀜).
      이름만으로는 같은 예약이라 하지 않는다(설계 7-2). 정산만 볼 수 있는 사람은 목록에 이름 · 전체 예약번호가 없으므로 ① · ②만 쓴다.
+   - 2026-12-22(대표 지적 "208호가 0329 인데 예약번호가 8913으로 뜨는지" · "302호도 8926이 시트안에 들어가있지도 않은데", Ops 11기 전달):
+     sdb readWings(원본 그대로)는 윙스가 매긴 자체 「예약번호」만 읽어 플랫폼 번호와 끝자리가 달랐다. 윙스 파일의 「OTA번호」 칸(플랫폼 번호)을
+     여기서 따로 읽어(addOta) 맞추기 · 끝자리 · 화면 번호를 그 번호로 한다. OTA번호가 빈 줄만 윙스 번호로 맞추고 따로 센다(stat.wings).
    - 화면(DOM) · 저장을 쓰지 않는 순수 계산. 쓰는 곳: settle/db.html, 시험 tools/qa/settle-db-recon-test.js */
 (function (G) {
   "use strict";
@@ -36,13 +39,50 @@
     ["trip", /씨트립|트립닷컴|trip\.com|ctrip|트립/i], ["yanolja", /야놀자|yanolja/i], ["yeogi", /여기어때|yeogi/i], ["naver", /네이버|naver/i]];
   const chan = t => { const s = String(t || ""); const x = CH.find(([, re]) => re.test(s)); return x ? x[0] : ""; };
 
+  // ---- 윙스 「OTA번호」(플랫폼 예약번호) — sdb readWings가 읽지 않는 칸. 쓰는 곳: settle/db.html · 16칸 연락처 짝(db-calc) · 커맨드 센터 「오늘 입실」(js/app.js)
+  const norm = v => String(v || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+  const H_RES = ["예약번호", "Rsvn No", "RsvnNo", "Rsvn No."], H_OTA = ["OTA번호", "OTA No", "OTA No.", "OTA 번호", "OTA예약번호", "채널예약번호", "외부예약번호", "OtaNo"];
+  // 윙스 파일 → { has(칸 있음), map: 윙스 예약번호(norm) → OTA번호 글자 그대로 }
+  function otaMap(wb, X) {
+    X = X || G.XLSX;
+    const out = { has: false, map: new Map() };
+    try {
+      const ws = wb.Sheets[wb.SheetNames[0]], aoa = X.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null });   // raw: true — 숫자 칸의 12자리 넘는 OTA번호가 보이는 글자("1.23457E+11")로 읽히지 않게(독립 검수 12/22). readWings도 raw: true
+      const t = v => (v == null ? "" : typeof v === "number" ? (Number.isInteger(v) && Math.abs(v) < 1e21 ? v.toFixed(0) : String(v)) : String(v)).trim(), hk = v => t(v).replace(/\s+/g, "").toLowerCase();
+      const R0 = H_RES.map(hk), O0 = H_OTA.map(hk);
+      for (let i = 0; i < Math.min(aoa.length, 15); i++) {
+        const r = (aoa[i] || []).map(hk), cr = r.findIndex(x => R0.includes(x)), co = r.findIndex(x => O0.includes(x));
+        if (cr < 0) continue;
+        if (co < 0) return out;
+        out.has = true;
+        aoa.slice(i + 1).forEach(x => { const k = norm((x || [])[cr]), o = t((x || [])[co]); if (k && o && !out.map.has(k)) out.map.set(k, o); });
+        return out;
+      }
+    } catch (e) {}
+    return out;
+  }
+  // readWings 줄마다 .ota(글자 그대로, 없으면 "")를 붙인다. 돌려줌 = { has, n(OTA번호 있는 줄) }
+  function addOta(rows, wb, X) {
+    const m = otaMap(wb, X); let n = 0;
+    (rows || []).forEach(w => { w.ota = m.map.get(norm(w.resNo)) || ""; if (w.ota) n++; });
+    return { has: m.has, n, rows: (rows || []).length };
+  }
+  // OTA번호 → 맞출 열쇠들(전체 + 6자리 넘는 조각 — 윙스 접미번호 "-1" 등은 버림, 옛 야간 검수 na/와 같은 규칙)
+  const otaKeys = v => { const f = norm(v); if (!f) return []; const parts = String(v).split(/[-_\s/]+/).map(norm).filter(p => p.length >= 6 && p !== f); return parts.concat([f]); };
+  // 한 윙스 줄의 비교 번호 = OTA번호(있으면) · 없으면 윙스 자체 번호. 16칸 짝 · 오늘 입실 대조도 이것 하나를 쓴다(원칙 4)
+  const resKeysOf = w => { const ks = w && w.ota ? otaKeys(w.ota) : []; return ks.length ? ks : (w && norm(w.resNo) ? [norm(w.resNo)] : []); };
+  const resShow = w => w && w.ota ? String(w.ota).trim() : w && w.resNo ? "윙스 " + String(w.resNo).trim() : "";
+
   // 목록 줄 { room, ci, out, nights, platform, state, sheetPos, resLast4, resKey?, name?, src } · WINGS 줄(sdb readWings) { resNo, status, dong, room, wingsRoom, name, ci, co, partner }
   function compare(wings, list, opts) {
     opts = opts || {};
     // 2026-12-21(대표 지적 "807 윙스보니. 있고 시트도있는데 왜뜰까", Ops 11기 전달): WINGS 객실 칸에 방이 여러 개("3307, 3507")거나 배정 전이면
     //   sdb readWings가 숫자를 이어 붙여 "33073507"처럼 읽는다(sdb.js는 원본 그대로라 여기서 막음) → 호수 꼴(3~4자리)이 아니면 호수로 쓰지 않는다(결정 284 문구 "윙스 배정 전")
     const W = (wings || []).map((w, i) => { const no = String(+w.room || w.room || ""), bad = !/^\d{3,4}$/.test(no);
-      return { i, w, dong: bad ? "" : w.dong, no: bad ? "" : no, bad, ci: w.ci, co: w.co, k4: key4(w.resNo), st: wState(w.status), ch: chan(w.partner) }; });
+      const ks = resKeysOf(w).map(key4).filter(Boolean);
+      return { i, w, dong: bad ? "" : w.dong, no: bad ? "" : no, bad, ci: w.ci, co: w.co, k4: ks[0] || "", k4s: ks, byOta: !!w.ota, st: wState(w.status), ch: chan(w.partner) }; });
+    const same = (w, l) => !!(l.k4 && w.k4s.includes(l.k4));
+    const stat = { ota: 0, wings: 0, room: 0 };   // 짝 맞춘 근거: OTA번호 같음 · 윙스 자체 번호 같음 · 번호는 다르거나 없고 방 · 입실일만
     const wRoom = w => w.bad ? "윙스 객실 배정 전" : roomTxt(w.dong, w.no);
     const L = (list || []).map((g, i) => { const r = splitRoom(g.room); return { i, g, dong: r.dong, no: r.no, ci: g.ci, co: g.out, k4: g.resLast4 || key4(g.resKey), st: g.state, ch: chan(g.platform) }; });
     const usedL = new Set(), pairs = [], loneW = [];
@@ -62,13 +102,13 @@
       if (w.bad) { rest.push(w); return; }
       const c = (byRC.get(w.no + "|" + w.ci) || []).filter(l => !usedL.has(l.i) && (!l.dong || !w.dong || l.dong === w.dong))
         .sort((a, b) => (lGone(a.st) ? 1 : 0) - (lGone(b.st) ? 1 : 0));   // 같은 방 · 입실일이면 살아 있는 줄 먼저
-      let hit = c.find(l => w.k4 && l.k4 === w.k4 && !lGone(l.st)) || c.find(l => !lGone(l.st)) || c.find(l => w.k4 && l.k4 === w.k4) || c[0];
+      let hit = c.find(l => same(w, l) && !lGone(l.st)) || c.find(l => !lGone(l.st)) || c.find(l => same(w, l)) || c[0];
       if (hit && lGone(hit.st) && !wGone(w.st)) { const cv = cover(w); if (cv) { usedL.add(hit.i); usedL.add(cv.i); covered.push([w, cv]); return; } }   // 사라진 줄 대신 연박 줄
       if (hit) { usedL.add(hit.i); pairs.push([w, hit]); } else rest.push(w);
     });
     // ② 예약번호 뒤 4자리 + 입실일 ±7일(룸체인지 · 날짜 변경). 윙스 객실 배정 전 · 여러 객실 줄은 같은 예약번호 줄을 모두 가져간다
     rest.forEach(w => {
-      const cand = w.k4 ? L.filter(l => !usedL.has(l.i) && l.k4 === w.k4 && Math.abs(dayN(l.ci) - dayN(w.ci)) <= 7)
+      const cand = w.k4s.length ? L.filter(l => !usedL.has(l.i) && same(w, l) && Math.abs(dayN(l.ci) - dayN(w.ci)) <= 7)
         .sort((a, b) => (lGone(a.st) ? 1 : 0) - (lGone(b.st) ? 1 : 0) || Math.abs(dayN(a.ci) - dayN(w.ci)) - Math.abs(dayN(b.ci) - dayN(w.ci))) : [];
       const hit = cand[0];
       if (hit) { usedL.add(hit.i); pairs.push([w, hit]); if (w.bad) cand.slice(1).filter(l => l.ci === hit.ci).forEach(l => usedL.add(l.i)); return; }
@@ -77,9 +117,11 @@
     });
 
     const probs = [];
+    const lNo = l => l && l.g.resKey ? String(l.g.resKey) : l && l.k4 ? "…" + l.k4 : "";   // 예약표 쪽 = 상세 등급만 전체(guest_recon full), 그 밖은 끝 4자리
     const fixOf = l => l && l.g.sheetPos ? "예약표 " + l.g.sheetPos + "행" : "예약표 · 확인 필요";
     // 짝 맞은 줄: 다른 칸마다 한 줄(시트 값 ← WINGS 값). 묶음 = 처음 다른 칸
     pairs.forEach(([w, l]) => {
+      if (same(w, l)) stat[w.byOta ? "ota" : "wings"]++; else stat.room++;
       const lines = [];
       if (l.ci !== w.ci) lines.push({ f: "입실일", s: md(l.ci), w: md(w.ci), kind: 1 });
       const sc = l.ci === w.ci && !w.bad && inSh(w.ci) ? shOf(w.dong, w.no, w.ci) : null, lco = sc ? sc.co : l.co;   // 예약표 칸이 있으면 그 칸의 퇴실(목록은 연박을 합쳐 길 수 있음)
@@ -94,22 +136,22 @@
       const sb = !w.bad && inSh(w.ci) ? shOf(w.dong, w.no, w.ci) : null;
       if (sb && sb.co === w.co) { const n0 = lines.length; for (let j = lines.length - 1; j >= 0; j--) if (lines[j].kind === 1 || (lines[j].kind === 3 && !wGone(w.st))) lines.splice(j, 1); if (n0 !== lines.length && !lines.length) quiet++; }
       if (!lines.length) return;
-      probs.push({ kind: Math.min(...lines.map(x => x.kind)), room: w.bad ? roomTxt(l.dong, l.no) : roomTxt(w.dong, w.no), ci: w.ci, last4: w.k4 || l.k4, lines, fix: fixOf(l),
+      probs.push({ kind: Math.min(...lines.map(x => x.kind)), room: w.bad ? roomTxt(l.dong, l.no) : roomTxt(w.dong, w.no), ci: w.ci, last4: w.k4 || l.k4, wNo: resShow(w.w), lNo: lNo(l), numSame: same(w, l), lines, fix: fixOf(l),
         id: ["p", w.dong, w.no, w.ci, w.k4].join("|"), wi: w.i, li: l.i, roomId: l.g.room });
     });
     // WINGS엔 있는데 예약표(목록)에 없음 — WINGS에서 취소 · 노쇼인 줄은 빼고
     //   OPS 손님 목록은 예약표 칸 메모에 손님 정보(이름 · 예약번호 · 연락처)가 있는 칸만 받는다(예약표 연동 guestRows) — 메모가 빈 칸은 예약표에 있어도 여기 "없음"으로 나온다
-    loneW.filter(w => !wGone(w.st)).filter(w => { if (!w.bad && inSh(w.ci) && shOf(w.dong, w.no, w.ci)) { quiet++; return false; } return true; }).forEach(w => probs.push({ kind: 0, room: wRoom(w), ci: w.ci, last4: w.k4,
+    loneW.filter(w => !wGone(w.st)).filter(w => { if (!w.bad && inSh(w.ci) && shOf(w.dong, w.no, w.ci)) { quiet++; return false; } return true; }).forEach(w => probs.push({ kind: 0, room: wRoom(w), ci: w.ci, last4: w.k4, wNo: resShow(w.w), lNo: "",
       lines: [{ f: "", s: "OPS 손님 목록에 없음", w: "WINGS 있음" }], fix: w.bad ? "윙스 객실 배정 · 예약표 확인" : "예약표에 있으면 그 칸 메모에 이름 · 예약번호 적기(없으면 예약표에 적기)", id: ["w", w.dong, w.no, w.ci, w.k4].join("|"), wi: w.i, li: -1, roomId: "" }));
     // 예약표엔 있는데 WINGS에 없음 — WINGS 파일 입실일 범위 안 · 예약표에서 사라짐 · 노쇼가 아닌 줄만
     const ws = W.map(w => w.ci).sort(), lo = ws[0], hi = ws[ws.length - 1];
-    if (lo) L.filter(l => !usedL.has(l.i) && !lGone(l.st) && l.ci >= lo && l.ci <= hi).forEach(l => probs.push({ kind: 0, room: roomTxt(l.dong, l.no), ci: l.ci, last4: l.k4,
+    if (lo) L.filter(l => !usedL.has(l.i) && !lGone(l.st) && l.ci >= lo && l.ci <= hi).forEach(l => probs.push({ kind: 0, room: roomTxt(l.dong, l.no), ci: l.ci, last4: l.k4, wNo: "", lNo: lNo(l),
       lines: [{ f: "", s: "예약표 있음", w: "WINGS 없음" }], fix: "확인 필요(WINGS 반영 · 취소 여부)", id: ["l", l.dong, l.no, l.ci, l.k4].join("|"), wi: -1, li: l.i, roomId: l.g.room }));
 
     probs.sort((a, b) => a.kind - b.kind || (a.ci < b.ci ? -1 : a.ci > b.ci ? 1 : 0) || (a.room < b.room ? -1 : 1));
     const counts = KIND.map((name, k) => ({ name, n: probs.filter(p => p.kind === k).length })).filter(x => x.n);
     const wLive = W.filter(w => !wGone(w.st)).length;
-    return { probs, counts, nW: W.length, nWLive: wLive, nCovered: covered.length, nQuiet: quiet, sheetUsed: shOn, nL: L.filter(l => !lGone(l.st) && lo && l.ci >= lo && l.ci <= hi).length, nPairs: pairs.length, from: lo || "", to: hi || "" };
+    return { probs, counts, nW: W.length, nWLive: wLive, nCovered: covered.length, nQuiet: quiet, sheetUsed: shOn, nL: L.filter(l => !lGone(l.st) && lo && l.ci >= lo && l.ci <= hi).length, nPairs: pairs.length, stat, nOtaRows: W.filter(w => w.byOta).length, from: lo || "", to: hi || "" };
   }
 
   // 서버 guest_recon은 한 번에 입실일 62일까지 → 나눠 부른다. 앞뒤 7일은 ② 맞추기(날짜 바뀜)용
@@ -135,5 +177,5 @@
     return [...by.values()];
   }
   const kindName = k => KIND[k];
-  G.SettleDbRecon = { compare, chunks, sheetBookings, kindName, wState, chan, splitRoom, roomTxt, md, W_TXT, L_TXT, BN };
+  G.SettleDbRecon = { compare, otaMap, addOta, otaKeys, resKeysOf, resShow, chunks, sheetBookings, kindName, wState, chan, splitRoom, roomTxt, md, W_TXT, L_TXT, BN };
 })(typeof window !== "undefined" ? window : globalThis);

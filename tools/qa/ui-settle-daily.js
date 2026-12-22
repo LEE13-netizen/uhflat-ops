@@ -58,7 +58,7 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
   await pg.waitForSelector('#resCard:not([hidden])', { timeout: 15000 }).catch(() => {});
   const got = await pg.evaluate(() => ({
     sheet: document.getElementById('tSheet').textContent, plat: document.getElementById('tPlat').textContent, diff: document.getElementById('tDiff').textContent,
-    verdict: document.getElementById('verdict').textContent.trim(), probs: document.querySelectorAll('#probs > li:not(.av-grp)').length,
+    verdict: document.getElementById('verdict').textContent.trim(), probs: document.querySelectorAll('#probs > li:not(.av-grp):not(.pl-xp)').length,
     period: document.getElementById('period').textContent, save: document.getElementById('save').textContent.trim(),
     files: [...document.querySelectorAll('#files li')].map(l => l.textContent.trim())
   }));

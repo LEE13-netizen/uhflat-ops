@@ -1,0 +1,23 @@
+/* 정산 차이 풀이 한 줄(2026-12-22 대표 지시 C, Ops 11기 전달) — 플랫폼 줄에 차이가 있으면 그 아래 첫 줄에
+   "차이 n원 = 금액 다름 a건 x원 + 플랫폼에만 있음 b건 y원 + … (+ 설명 안 됨 z원)". 합이 그 줄 차이와 맞는다.
+   계산하지 않는다: 줄 차이(a.diff = 예약표 − 플랫폼 파일)와 엔진이 낸 확인 줄의 양쪽 금액(예약표 − 파일)을 묶어 더하기만.
+   엔진이 줄로 설명하지 못한 나머지(허용차 안 작은 차이 · 대조 안 한 줄 등)는 숨기지 않고 「설명 안 됨」. */
+(function (G) {
+  "use strict";
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const sign = n => (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(Math.round(n)).toLocaleString("ko-KR") + "원";
+  // a = 플랫폼 줄(SettleLedger.rows), items = [[이유 이름, 그 예약의 (예약표 − 파일) 금액]] — 그 플랫폼 · 그 화면 범위의 확인 줄
+  function parts(a, items) {
+    if (!a || !a.file || a.diff == null || !Math.round(a.diff)) return null;
+    const by = new Map();
+    (items || []).forEach(([k, v]) => { const e = by.get(k) || { k, n: 0, v: 0 }; e.n++; e.v += Number(v) || 0; by.set(k, e); });
+    const list = [...by.values()].filter(e => e.n), sum = list.reduce((s, e) => s + e.v, 0), rest = Math.round(a.diff - sum);
+    return { diff: Math.round(a.diff), list, rest };
+  }
+  function line(a, items) {
+    const P = parts(a, items); if (!P) return "";
+    const segs = P.list.map(e => `${esc(e.k)} ${e.n}건 ${sign(e.v)}`).concat(P.rest ? [`<b class="xp-rest">설명 안 됨 ${sign(P.rest)}</b>`] : []);
+    return `<li class="pl-xp"><span>차이 ${sign(P.diff)} = ${segs.join(" + ") || "—"}</span>${P.rest ? `<span class="sub">설명 안 됨 = 엔진이 예약 줄로 보이지 못한 차이(허용차 안 작은 차이 · 대조하지 않은 줄 등) — 아래 예약 근거 · 플랫폼 파일 확인</span>` : ""}</li>`;
+  }
+  G.SettleExplain = { parts, line, sign };
+})(typeof window !== "undefined" ? window : globalThis);

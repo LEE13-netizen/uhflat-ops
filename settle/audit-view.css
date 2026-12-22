@@ -165,3 +165,7 @@ body{background:var(--bg-grid,none),var(--bg)}
 .is-box h3{margin:0 0 4px;font-size:15px}
 @media (max-width:600px){.av-list .probs.pl>li.pl-sub .is-line{margin-left:14px}}
 .is-n{font-size:12px;font-weight:600;color:var(--ok,#257C55);white-space:nowrap}
+/* 2026-12-22 대표 지시 C: 차이 풀이 한 줄(settle/explain.js) — 플랫폼 줄 바로 아래 첫 줄 */
+.av-list .probs.pl>li.pl-xp{display:grid;gap:2px;padding:6px 14px 6px 28px!important;background:var(--card);font-size:14px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;border-top:1px dashed var(--line)}
+.pl-xp .xp-rest{color:var(--hot)}
+@media (max-width:600px){.av-list .probs.pl>li.pl-xp{padding-left:14px!important}}

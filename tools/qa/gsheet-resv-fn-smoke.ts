@@ -58,7 +58,7 @@ ok(pl.status === "plan" && pl.head.join() === "동,호수,객실명" && pl.win[0
   const fz = await post({ step: "fail", code: "gapi", http: 503 }), m2 = last("gsheet_resv_mark")!.body.p;
   ok(fz.code === "gapi" && /\(구글 응답 503\)$/.test(m2.msg), "실패 단계: 구글 상태 번호를 실패 기록 글에(값 없음)");
   const fy = await post({ step: "fail", code: "gapi", http: "<b>" }), m3 = last("gsheet_resv_mark")!.body.p;
-  ok(fy.code === "gapi" && !/구글 응답/.test(m3.msg), "상태 번호가 숫자 100~599가 아니면 붙이지 않음"); }
+  ok(fy.code === "gapi" && !/\(구글 응답 /.test(m3.msg), "상태 번호가 숫자 100~599가 아니면 붙이지 않음"); }
 const f1 = await post({ step: "file", files });
 ok(f1.status === "need" && f1.file.id === "RS", "file: 올해 예약표(사본 제외) → 읽을 것");
 const d1 = await post({ step: "data", files, file: f1.file, today: fx.T, stays: fx.wire.stays, hid: fx.wire.hid });

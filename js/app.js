@@ -4639,14 +4639,15 @@
   //   화면에서 막은 것은 서버(0042 트리거 · 정책)에서도 막는다. 계정 없는 시험판은 키핑 · 관리자 역할 = 부서장 권한(다른 시험판 화면과 같음)
   function lgMe() {
     const A = OPS.Auth;
-    if (A) return { uid: A.uid || "", name: A.name || myName() || "", dept: A.dept, owner: !!A.owner, head: !!A.head, lead: !!A.lead, personal: A.kind === "personal" };
+    if (A) return { uid: A.uid || "", name: A.name || myName() || "", dept: A.dept, owner: !!A.owner, head: !!A.head, lead: !!A.lead, personal: A.kind === "personal", out: !!(OPS.Stock && OPS.Stock.canMgr()) };
     return { uid: "local:" + (myName() || st.role), name: myName() || OPS.deptName(st.role) + " 근무자", dept: st.role, local: st.role === "HK" || OPS.isMgr(st.role) };
   }
   function lgCan() {
     const A = OPS.Auth, P = A && A.kind === "personal";
-    if (!A) { const ok = st.role === "HK" || OPS.isMgr(st.role); return { write: ok, review: ok, cfg: ok, see: ok }; }
+    if (!A) { const ok = st.role === "HK" || OPS.isMgr(st.role); return { write: ok, review: ok, cfg: ok, see: ok, out: ok }; }
     const write = !!(A.owner || (P && A.dept === "HK")), review = !!(A.owner || (P && A.dept === "HK" && A.head) || (P && A.dept === "FO" && A.lead)), cfg = !!(A.owner || (A.dept === "HK" && A.head));
-    return { write, review, cfg, see: write || review };
+    const out = !!(OPS.Stock && OPS.Stock.canMgr());   // 타지점 불출(0096) = 재고 관리자(391). 동마다 되는지는 고를 때 다시 봄
+    return { write, review, cfg, out, see: write || review || out };
   }
   const lgApi = () => OPS.LinenLedger.api(lgMe());
   async function lgLoad(force) {
@@ -4694,7 +4695,7 @@
   function useExt() {
     if (st.hkView !== "w" && st.hkView !== "m") return null;
     const o = {}, ymd = t => OPS.ymd(new Date(t).getTime());
-    if (OPS.LinenLedger && lgCan().see && st.lg && st.lg.rows && st.lg.at) { o.disc = {}; OPS.LinenLedger.states(st.lg.rows).filter(x => x.st === "ok").forEach(x => { const d = ymd(x.row.at); o.disc[d] = (o.disc[d] || 0) + x.row.qty; }); }
+    if (OPS.LinenLedger && lgCan().see && st.lg && st.lg.rows && st.lg.at) { o.disc = {}; OPS.LinenLedger.states(st.lg.rows).filter(x => x.st === "ok" && OPS.LinenLedger.flowOf(x.row) === "discard").forEach(x => { const d = ymd(x.row.at); o.disc[d] = (o.disc[d] || 0) + x.row.qty; }); }
     else if (OPS.LinenLedger && lgCan().see) lgLoad();
     if (OPS.Laundry && lwCan().see && st.lw && st.lw.at && !st.lw.err) {
       const L = OPS.Laundry, last = L.latest((st.lw.rows || []).filter(r => r.period.length === 10)); o.cost = {};
@@ -4709,32 +4710,39 @@
   async function lgAdd(rows) {
     const g = st.lg || (st.lg = { rows: [], at: 0 }), out = [];
     for (const x of rows) { const r = await lgApi().add(x); out.push(r); g.rows = (g.rows || []).concat(r); }
+    if (OPS.Stock) OPS.Stock.S.at = 0;   // 「재고」 총재고를 다시 읽게
     return out;
   }
   document.addEventListener("click", async e => {
-    const t = e.target.closest && e.target.closest("[data-lgnew],[data-lgi],[data-lgq],[data-lgw],[data-lgsave],[data-lgall],[data-lgback],[data-lgvoid]");
+    const t = e.target.closest && e.target.closest("[data-lgnew],[data-lgf],[data-lgb],[data-lgi],[data-lgq],[data-lgw],[data-lgsave],[data-lgall],[data-lgback],[data-lgvoid]");
     if (!t || !OPS.LinenLedger) return;
     const LL = OPS.LinenLedger, can = lgCan();
     if (t.dataset.lgnew) {
-      if (!can.write) return;
-      st.lgD = { item: mem.get("lgLast", "") || null, qty: 1, why: null, last: mem.get("lgLast", "") }; phClear("lg");
+      const isOut = t.dataset.lgnew === "out"; if (isOut ? !(can.out && LL.flowOn()) : !can.write) return;
+      const lastI = mem.get("lgLast", ""), known = LL.items().some(x => x[0] === lastI) ? lastI : "";
+      // 동: 두 동을 다 적을 수 있는 사람은 창에서 고른다(근무 동이 "전체"일 때 본관으로 몰래 적히지 않게)
+      const A = OPS.Auth, blds = [["main", "본관"], ["annex", "신관"]].filter(([b]) => (isOut && A ? OPS.Stock.canMgr(b) : !(A && A.dept === "HK" && A.homeB) || A.homeB === b));
+      const b0 = isOut && OPS.Stock ? OPS.Stock.S.b : st.rb && st.rb !== "all" ? st.rb : "main";
+      st.lgD = { flow: isOut ? "out" : "discard", item: known || null, qty: 1, why: null, dest: "", last: known, b: blds.some(x => x[0] === b0) ? b0 : (blds[0] || ["main"])[0], blds: LL.flowOn() && blds.length > 1 ? blds : null }; phClear("lg");
       // [web] 2026-12-09 린넨 세기 창에서 연 폐기(설계 2-2 "방 줄의 [폐기]"): 객실 · 동을 그 방으로 채우고, 저장하면 세기 창으로 돌아간다(센 값은 그대로)
       const C = t.dataset.lgroom && st.lnCnt && st.lnCnt.room;
       if (C) Object.assign(st.lgD, { room: /^[0-9A-Za-z\-]{1,10}$/.test(String(C.no || "")) ? String(C.no) : null, b: C.b, roomTxt: st.lnCnt.title, back: true });
       lgDraw(); if (!$("dlg").open) $("dlg").showModal(); return;
     }
     if (t.dataset.lgi && st.lgD) { st.lgD.item = t.dataset.lgi; lgDraw(); return; }
-    if (t.dataset.lgq && st.lgD) { st.lgD.qty = Math.max(1, Math.min(50, st.lgD.qty + (+t.dataset.lgq))); lgDraw(); return; }
+    if (t.dataset.lgf && st.lgD) { st.lgD.flow = t.dataset.lgf; st.lgD.qty = Math.min(st.lgD.qty, LL.qMax(st.lgD)); lgDraw(); return; }
+    if (t.dataset.lgb && st.lgD) { st.lgD.b = t.dataset.lgb; lgDraw(); return; }
+    if (t.dataset.lgq && st.lgD) { const s = +t.dataset.lgq, q = st.lgD.qty; st.lgD.qty = Math.max(1, Math.min(LL.qMax(st.lgD), s === 10 && q === 1 ? 10 : q + s)); lgDraw(); return; }
     if (t.dataset.lgw && st.lgD) { st.lgD.why = t.dataset.lgw; lgDraw(); return; }
     try {
       if (t.dataset.lgsave && st.lgD) {
         const D = st.lgD, b = D.b || (st.rb && st.rb !== "all" ? st.rb : "main");
-        const [r] = await lgAdd([Object.assign({ b, kind: "discard", item: D.item, qty: D.qty, why: D.why }, D.room ? { room: D.room } : {})]);
-        if (can.review) await lgAdd([{ b, kind: "ok", ref: r.id }]);   // 부서장이 자기가 적은 폐기는 바로 확인(설계 2-3)
+        const [r] = await lgAdd([LL.rowOf(D, b)]), done = can.review && D.flow !== "soil";
+        if (done) await lgAdd([{ b, kind: "ok", ref: r.id }]);   // 부서장이 자기가 적은 폐기는 바로 확인(설계 2-3)
         mem.set("lgLast", D.item); st.lgD = null;
-        const ph = st.lgPhoto, pr = ph ? await phAttachW("d", r.id, ph, (D.room ? D.room + " " : "") + LL.NAME[D.item] + " 폐기") : null; phClear("lg");   // 폐기를 먼저 저장하고 사진을 올린다(사진 때문에 막히지 않게)
+        const ph = D.flow === "lost" || D.flow === "out" ? null : st.lgPhoto, pr = ph ? await phAttachW("d", r.id, ph, (D.room ? D.room + " " : "") + LL.itemName(D.item) + " " + LL.FN[D.flow || "discard"]) : null; phClear("lg");   // 폐기를 먼저 저장하고 사진을 올린다(사진 때문에 막히지 않게)
         if (D.back && st.lnCnt) { if (st.work) workDraw(); else $("dlgBody").innerHTML = OPS.HkLinen.countDlg(st.lnCnt); } else $("dlg").close();   // 세기 창에서 왔으면 세기 창으로(센 값 그대로)
-        toast("✓ " + (can.review ? `${LL.NAME[D.item]} ${D.qty}장 폐기를 적고 확인했습니다(폐기 합계에 들어감).` : LL.savedTxt(D)) + phSaid(pr), pr === false ? "hot" : "ok"); render(); return;
+        toast("✓ " + LL.savedTxt(D, done) + phSaid(pr), pr === false ? "hot" : "ok"); render(); return;
       }
       if (t.dataset.lgall) {
         const W = lgWait(); if (!W.length) return;
@@ -4758,6 +4766,11 @@
       }
     } catch (err) { flash((err && err.message) || String(err)); }
     finally { if (st.lg) st.lg.busy = false; if (t.dataset.lgall || t.dataset.lgback || t.dataset.lgvoid) render(); }
+  });
+  // 받는 곳(타지점 불출) — 글자를 치는 동안 창을 다시 그리지 않고 [저장]만 켜고 끈다(한글 입력이 끊기지 않게)
+  document.addEventListener("input", e => {
+    if (!st.lgD || !e.target.matches || !e.target.matches("[data-lgdest]")) return;
+    st.lgD.dest = e.target.value; const w = OPS.LinenLedger.dlgWhy(st.lgD), k = document.querySelector("#dlg [data-lgsave]"); if (k) { k.disabled = !!w; k.textContent = w || "저장"; }
   });
   // [web] 2026-12-17 대표 결정(업무 흐름 명확화 3번): 분실물은 보관함 한 곳 — 보관 중 목록 · 등록 칸은 보관함 「분실물」 맨 위(끝난 것은 그 아래)
   function lostCardHtml(M) {
@@ -9734,7 +9747,7 @@
       if (box) { box.innerHTML = `<img src="${u}" alt="사진">`; }
       else { const K = phKey(id), t = K.k === "l" || K.k === "d" ? null : K.k === "t" ? st.tasks.find(x => x.id === K.id.replace(/-\d$/, "")) : fmT(id), L = K.k === "l" ? st.lost.find(x => x.id === K.id) : null;
         const D = K.k === "d" && st.lg ? (st.lg.rows || []).find(x => String(x.id) === K.id) : null, LL = OPS.LinenLedger;
-        const ttl = D && LL ? `<p class="fsttl">${D.room ? `<b data-noi18n>${esc(D.room)}</b> ` : ""}<span>폐기</span> <span>${esc(LL.NAME[D.item] || D.item)}</span> <b data-noi18n>${D.qty}</b><span>장</span></p>` : t ? `<p class="fsttl">${t.room ? `<b data-noi18n>${esc(t.room)}</b> ` : ""}<span data-noi18n>${esc(t.title)}</span></p>` : L ? `<p class="fsttl"><b data-noi18n>${esc(L.no)}</b> <span>분실물</span> <span data-noi18n>${esc(L.item)}</span></p>` : "";
+        const ttl = D && LL ? `<p class="fsttl">${D.room ? `<b data-noi18n>${esc(D.room)}</b> ` : ""}<span>${LL.FN[LL.flowOf(D)]}</span> <span>${esc(LL.itemName(D.item))}</span> <b data-noi18n>${D.qty}</b><span>장</span></p>` : t ? `<p class="fsttl">${t.room ? `<b data-noi18n>${esc(t.room)}</b> ` : ""}<span data-noi18n>${esc(t.title)}</span></p>` : L ? `<p class="fsttl"><b data-noi18n>${esc(L.no)}</b> <span>분실물</span> <span data-noi18n>${esc(L.item)}</span></p>` : "";
         $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>📷 사진</h3>${ttl}<div class="phimg"><img src="${u}" alt="사진"></div>`; st.openId = null; st.openRoomId = null; if (!$("dlg").open) $("dlg").showModal(); }
     } catch (e) { toast(e && e.message || String(e), "hot"); }
     finally { if (b && b.isConnected) b.disabled = false; }

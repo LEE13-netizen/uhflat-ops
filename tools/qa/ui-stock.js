@@ -96,6 +96,20 @@ const V = page => page.evaluate(() => {
   rec('⑥-8 실사 알림: 본관 20일 지남 · 안 센 품목 1개 · 신관 아직 없음(7일 기준) · 폐기 장부는 20일 전까지 필요하면 45일 그대로', /본관 린넨 실사 안 센 품목 1개 · 20일 지남/.test(K.stale[0]) && /신관 린넨 실사 아직 없음/.test(K.stale[1]) && K.need === 45 && /7일마다/.test(K.t), K.stale.join(' / '));
   rec('⑥-9 비율의 분모를 글로 밝힘', /폐기율 = 이 기간 폐기 ÷ 이 기간 투입/.test(K.t) && /괄호 = 차이 ÷ 그때 장부/.test(K.t), '');
 
+  // ⑦ (0096) 서버 합계가 있으면: 총재고 = 서버 값 · 로스율 = (폐기 + 분실) ÷ 기간 시작 재고 · 오염률 = 오염 ÷ 회수 — 폐기 장부를 못 보는 계정도 같음
+  const W = await page.evaluate(() => {
+    const T = OPS.Stock, S = T.S, d = n => OPS.ymd(Date.now() + n * 864e5), keep = Object.assign({}, S), it = (id, name) => ({ id, name, cat: 'linen', unit: '장', on: true });
+    const L = (item, flow, qty, n, b) => ({ d: d(n), b: b || 'main', item, flow, qty });
+    Object.assign(S, { on: true, busy: true, at: Date.now(), b: 'main', view: 'd', off: 0, cat: 'all', from: d(-3), to: d(0), form: null, msg: '', err: '', items: [it('large', '바스 타월'), it('mq', '매트리스 커버 퀸(침대)'), { id: 'water', name: '생수', cat: 'supply', unit: '병', on: true }], base: [], moves: [], recent: [],
+      loss: { days: [L('large', 'discard', 4, -1), L('large', 'lost', 6, -1), L('large', 'out', 30, -2), L('large', 'soil', 9, -1), L('large', 'lost', 50, -1, 'annex'), L('mq', 'discard', 1, -1), L('cover_m', 'discard', 2, -1)], start: [{ b: 'main', item: 'large', qty: 500 }, { b: 'main', item: 'mq', qty: 100 }], now: [{ b: 'main', item: 'large', qty: 460 }, { b: 'main', item: 'mq', qty: 99 }] } });
+    const ctx = { snaps: [{ kind: 'auto', date: d(-1), hk: { bb: { main: { ln: { large: 200, mq: 20 }, rc: { large: 180, mq: 20 } } } } }], deliv: [], lgOk: [], lgFull: false, live: null };
+    const c = T.calc(ctx), box = document.createElement('div'); box.innerHTML = T.card(Object.assign({ render() {} }, ctx)); const tr = [...box.querySelectorAll('.stktbl tr')];
+    const o = { L: c.rows[0], M: c.rows[1], sum: c.sum, t: box.textContent.replace(/\s+/g, ' '), cells: tr.filter(r => !r.classList.contains('gh') && !r.classList.contains('grp')).map(r => r.cells.length).join(), need: T.needDays() };
+    S.loss.start = []; o.noStart = T.calc(ctx).rows[0].lossPct; Object.keys(S).forEach(k => { if (!(k in keep)) delete S[k]; }); Object.assign(S, keep, { loss: keep.loss || null }); return o; });
+  rec('⑦-1 바스: 총재고 460(서버) · 로스율 (4 + 6) ÷ 500 = 2% · 타지점 불출 30은 로스가 아님 · 오염률 9 ÷ 180 = 5% · 신관 분실 안 섞임', W.L.now === 460 && W.L.lossPct === 0.02 && W.L.outP === 30 && W.L.soilPct === 0.05 && W.L.lost === 6, JSON.stringify(W.L));
+  rec('⑦-2 매트리스 커버도 품목별 폐기 1 · 옛 구분 없는 2장은 합계에만(로스율 (4 + 1 + 2 + 6) ÷ 600)', W.M.disP === 1 && W.sum.dis === 7 && W.sum.matt === 2 && Math.abs(W.sum.lossPct - 13 / 600) < 1e-9, JSON.stringify(W.sum));
+  rec('⑦-3 기간 시작 재고가 없으면 로스율 빈 값 · 모든 줄 칸 수 같음(15) · 폐기 장부 못 본다는 안내 없음 · 분모 글', W.noStart === null && /^15(,15)+$/.test(W.cells) && !/모두 읽지 못했습니다/.test(W.t) && /로스율 = 이 기간 \(폐기 \+ 분실\) ÷ 기간 시작 장부재고/.test(W.t) && /오염률 = 이 기간 오염 ÷ 이 기간 회수/.test(W.t) && W.need === 45, `${W.cells} ${W.noStart}`);
+
   // ⑤ 서버 오류(함수 있음 · 다른 오류) → 끝없이 다시 부르지 않음 · 단추가 그대로 남아 누를 수 있음(12/21 ui-homecc 중단 원인)
   const loop = await page.evaluate(async () => {
     const S = OPS.Stock.S; let n = 0;
@@ -106,7 +120,7 @@ const V = page => page.evaluate(() => {
     const el = document.getElementById('stkCard'); await new Promise(r => setTimeout(r, 1000));
     return { n, same: !!el && el.isConnected, t: (document.getElementById('stkCard') || {}).innerText || '' };
   });
-  rec('⑤ 서버 오류 때 2.5초 동안 다시 부름 ≤ 2번 · 화면 다시 그리기 멈춤 · "불러오지 못했습니다" 안내', loop.n <= 2 && loop.same && /불러오지 못했습니다/.test(loop.t), JSON.stringify(loop));
+  rec('⑤ 서버 오류 때 2.5초 동안 부름 ≤ 3번(한 번 불러오기 = 3개, 되풀이 없음) · 화면 다시 그리기 멈춤 · "불러오지 못했습니다" 안내', loop.n <= 3 && loop.same && /불러오지 못했습니다/.test(loop.t), JSON.stringify(loop));
   rec('④-6 화면 오류 없음', !errs(log).length, errs(log).slice(0, 2).join(' | ') || '0');
   await b.close();
   const ok = R.every(Boolean); console.log(`결과: ${ok ? '통과' : '실패'} (${R.filter(Boolean).length}/${R.length})`); process.exit(ok ? 0 : 1);

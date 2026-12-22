@@ -64,7 +64,7 @@ const LIST = { full: true, lastSync: '2026-12-09T05:20:00Z', rows: [
   rec('줄 모양: 518호 · 12/20 윙스 AGD70001234(OTA번호 전체, 결정 453) / OPS 손님 목록에 없음 ← WINGS 있음 · 고칠 곳 = 메모 확인', /518호 · 12\/20 윙스 AGD70001234/.test(v1.lines[0]) && !/WS00089/.test(v1.lines[0]) && /OPS 손님 목록에 없음 ← WINGS 있음/.test(v1.lines[0]) && /메모/.test(v1.lines[0]), v1.lines[0]);
   rec('박수 줄: 예약표 3박 ← WINGS 2박 · 고칠 곳 예약표 본관 412행', /박수: 예약표 3박 ← WINGS 2박/.test(v1.lines[1]) && /고칠 곳: 예약표 본관 412행/.test(v1.lines[1]), v1.lines[1]);
   rec('객실 · 상태 줄', /호수: 예약표 신관 306호 ← WINGS 신관 305호/.test(v1.lines[2]) && /상태: 예약표 투숙 ← WINGS 취소/.test(v1.lines[3]), v1.lines[2] + ' | ' + v1.lines[3]);
-  rec('다음 할 일: 틀린 줄 4건 — 예약표 고치고 [확인함](예약표 파일 다시 올리기 안내 없음)', /틀린 줄 4건 — 예약표 고치고 \[확인함\]/.test(v1.steps) && !/예약표 파일도 함께 올리기/.test(v1.steps), v1.steps.slice(0, 120));
+  rec('다음 할 일: 복사가 먼저 → 틀린 줄 4건 확인(2026-12-22 대표 지시, 예약표 파일 다시 올리기 안내 없음)', /날짜별 DB 복사/.test(v1.steps) && /틀린 줄 4건 확인/.test(v1.steps) && !/예약표 파일도 함께 올리기/.test(v1.steps), v1.steps.slice(0, 120));
   // [2026-12-17 진단 6 · 7] 맨 위 검정 한 줄 · 이름("예약표" · "틀린 줄") · 카드 순서 = 단계 순서(① 올리기 → ② 틀린 줄 → ③ 날짜별 · 복사)
   { const L = await pg.evaluate(() => { const vis = e => e && !e.hidden && e.offsetParent !== null; const lead = document.querySelector('main .lead');
       const cards = [...document.querySelectorAll('main > section.card')].filter(vis).map(e => (e.querySelector('h2') || {}).textContent || '');

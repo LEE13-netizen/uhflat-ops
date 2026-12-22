@@ -147,6 +147,33 @@ ok(dF.source === 'file' && dS.source === 'sync' && !dS.errors.length && sumP(dF)
   w3.SettleMonth.load(files(PLATS), sync); const mo = w3.SettleMonth.month('2026-11', 0), bp = mo.problems.filter(p => p.ch === '부킹닷컴' && p.status === 'AMT');
   ok(bp.length && bp.some(p => /일일 정산은 메모 계좌이체\(실제 수수료\) 기준 — 그 기준으로는 맞음/.test(p.why)) && mo.problems.filter(p => p.ch !== '부킹닷컴' && p.ch !== '익스피디아').every(p => !/메모 계좌이체/.test(p.why)),
     '월 정산 부킹 금액 차이 줄(파일 수수료 기준 그대로)에 "일일은 메모 계좌이체 기준 — 그 기준으로는 맞음" 한 줄: ' + bp.map(p => p.diff + ' / ' + String(p.why).slice(-40)).join(' | ')); }
+  // 검수 재검토: 연동 방식에서 시트 줄의 예약번호를 못 찾는 경우(번호 오기입 · 뒤섞인 값) — 같은 방 · 숙박 기간 · 플랫폼 시트 줄로 찾아 같은 한 줄이 붙어야 함
+  { const w4 = scr(), E4 = w4.OPS.Settle.recon, ap = E4.addPlatform;
+    E4.addPlatform = (b, n) => { const r = ap(b, n), e = E4.state().platformFilesData.slice(-1)[0]; if (e && e.channelType === '부킹닷컴') e.rows.forEach(x => { if (String(x.resNo) === '4123450001') x.amount = 525000; }); return r; };
+    w4.SettleMonth.load(files(PLATS), sync); const st4 = E4.state(); const cl4 = st4.sheetCells || []; let n4 = 0; cl4.forEach(g => { if (E4.findChannelDef(g.channel) === '부킹닷컴' && String(g.room).includes('504')) { g.reservationNo = 'ZZ999'; n4++; } });
+    const m4 = w4.SettleMonth.month('2026-11', 0); const b4 = m4.problems.filter(p => p.ch === '부킹닷컴' && p.status === 'AMT');
+    ok(!b4.length || b4.some(p => /일일 정산은 메모 계좌이체\(실제 수수료\) 기준/.test(p.why)), '연동 방식(시트 줄 없음 · 칸만) — 예약번호로 · 번호를 못 찾으면 방 · 숙박 기간으로 부킹 금액 차이 줄에 메모 기준 한 줄(바꾼 칸 ' + n4 + '): ' + b4.map(p => p.rooms + ' ' + p.diff + ' ' + /메모 계좌이체/.test(p.why)).join(' | ') + (b4.length ? '' : '(AMT 줄 없음)')); }
+  { const w6 = scr(), E6 = w6.OPS.Settle.recon, ap = E6.addPlatform;   // 파일 방식도 같은 한 줄
+    E6.addPlatform = (b, n) => { const r = ap(b, n), e = E6.state().platformFilesData.slice(-1)[0]; if (e && e.channelType === '부킹닷컴') e.rows.forEach(x => { if (String(x.resNo) === '4123450001') x.amount = 525000; }); return r; };
+    w6.SettleMonth.load(files([SHEET].concat(PLATS))); const b6 = w6.SettleMonth.month('2026-11', 0).problems.filter(p => p.ch === '부킹닷컴' && p.status === 'AMT');
+    ok(b6.length && b6.some(p => /그 기준으로는 맞음/.test(p.why)), '파일 방식도 부킹 금액 차이 줄에 메모 기준 한 줄: ' + b6.map(p => p.rooms + ' ' + p.diff).join(' | ')); }
+// ② 이중 계산 막기(2026-12-22 독립 검수, Ops 11기): 일일 「예약표」 금액(날짜 × 플랫폼 합) = 같은 날 예약표 장부(SettleLedger.sheetByCheckin) 합 — 기타 결제 빼고
+{ vm.runInContext(fs.readFileSync(path.join(ROOT, 'settle/ledger.js'), 'utf8'), vm.createContext({ window: wS, console }));
+  const LG = wS.SettleLedger, EW = wS.OPS.Settle.recon, kOf = c => String(EW.findChannelDef(c) || c);
+  const ledDiff = r => { const rg = r.range || {}, led = LG.sheetByCheckin(sync.parts, rg.from, rg.to, kOf), bad = [];
+    const sum = o => Object.entries(o || {}).filter(([k]) => k !== '기타 결제').reduce((a, [, e]) => a + (e.sheet || 0), 0);
+    new Set(Object.keys(r.byDate).concat(Object.keys(led))).forEach(dk => { if (rg.from && (dk < rg.from || dk > rg.to)) return; const a = sum(r.byDate[dk]), b = sum(led[dk]); if (Math.abs(a - b) >= 1) bad.push(dk + ' 일일 ' + a + ' ≠ 장부 ' + b); });
+    return bad; };
+  const b0 = ledDiff(dS);
+  ok(!b0.length, '일일 예약표 금액(날짜별) = 예약표 장부 합(기타 결제 뺌)' + (b0.length ? ' — ' + b0.slice(0, 4).join(' / ') : ''));
+  // 엔진이 「예약번호 오기입」 줄(fromSheet: false · 이미 있는 두 칸 금액 · room "504·505" 꼴)을 덧붙인 경우를 흉내 → 합계 그대로 · 호수 글자 칸마다
+  const wE = scr(), RE = wE.OPS.Settle.recon, run0 = RE.runDay;
+  RE.runDay = o => { const d = run0(o); const c = d.reconciled.find(r => r.fromSheet && r.status === '일치' && Number(r.sheetAmount) > 0 && r.room != null);
+    if (c) d.reconciled.push({ status: '예약정보 오류', errKind: '예약번호 오기입', date: c.date, room: c.room + '·' + (Number(c.room) + 1), channel: c.channel, sheetAmount: Number(c.sheetAmount) * 2, platformAmount: Number(c.sheetAmount),
+      diff: Number(c.sheetAmount), resNo: '9900000001', note: '예약번호 오기입 — 확인 필요', basis: '[예약번호 오기입] 이 아고다 예약(9900000001, -, 1원)은 시트에 번호가 없음 — 시험', fromSheet: false, secondPass: true }); return d; };
+  const dE = wE.SettleDaily.run(files(PLATS), 0, sync), pe = dE.problems.find(p => /오기입/.test(p.reason));
+  ok(pe && dE.totals.sheet === dS.totals.sheet && JSON.stringify(dE.byDate) !== '' && !ledDiff(dE).length && / · /.test(pe.roomText) && !/\d{5,}/.test(pe.roomText.replace(/\D+/g, ' ').split(' ').find(x => x.length >= 5) || ''),
+    '엔진 덧붙임 「예약번호 오기입」 줄: 불일치 목록에는 남고(호수 ' + (pe && pe.roomText) + ') 예약표 합계 · 날짜별 금액은 그대로(이중 계산 없음, ' + dS.totals.sheet + ' → ' + dE.totals.sheet + ')'); }
 const fakeAll = Object.keys(parts.reduce((o, p) => Object.assign(o, p.payload.r4), {})).filter(t => !EA.state().platformFilesData.some(e => e.rows.some(r => String(r.resNo) === t)));
 const showsFake = list => list.some(p => fakeAll.some(t => t.length >= 6 && (String(p.resNo).includes(t) || String(p.reason || p.why || '').includes(t))));
 ok(!showsFake(dS.problems) && dS.problems.every(p => !/[!#$%&()*+:;<=>?@]{12,}/.test(p.reason)), '일일 정산 화면: 불일치 줄에 가짜 예약번호 · 대신 메모 기호가 보이지 않음');

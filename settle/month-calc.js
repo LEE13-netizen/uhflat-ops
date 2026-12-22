@@ -81,8 +81,15 @@
     //   「결제 − 계좌이체」 실제 수수료 기준, 엔진 cmCompare)과 같은 예약이 다르게 보일 수 있다 → 금액 차이 줄에 "그 기준으로는 맞음/다름" 한 줄(엔진 cmPayOf를 부르기만)
     const st = E.state(), nk = E.normKey, memoNote = r => {
       if (r.status !== "AMT" || (r.ch !== "부킹닷컴" && r.ch !== "익스피디아") || !r.resNo) return "";
-      const k = nk(r.resNo), gs = (st.sheetRows || []).filter(g => nk(g.reservationNo) === k); if (!gs.length) return "";
-      let cm = null; for (const g of gs) { cm = E.cmPayOf(g.comment, r.ch); if (cm) break; } if (!cm) return "";
+      const k = nk(r.resNo), fd = d => (d && d.toISOString ? d.toISOString().slice(0, 10) : String(d || "").slice(0, 10));
+      // 시트 쪽 = 칸(sheetCells — 파일 · 연동 방식 모두 있음, 월 대조가 쓰는 것). 연동 방식은 sheetRows가 비어 있어 칸으로 찾는다(검수 재검토)
+      const cells = (st.sheetCells && st.sheetCells.length ? st.sheetCells : st.sheetRows) || [], memo = g => g.rawComment || g.comment || "";
+      let gs = cells.filter(g => g.reservationNo && nk(g.reservationNo) === k);
+      // 번호로 못 찾으면(오기입 · 뒤섞인 값): 같은 방 · 숙박 기간 · 같은 플랫폼 칸 — 엔진 월 대조가 이미 이 칸들을 이 예약에 붙였음
+      if (!gs.length && r.rooms && r.rooms.length && r.checkin) { const nr = x => String(E.normRoom ? E.normRoom(x) : x), rs = r.rooms.map(nr), co = r.checkout || r.checkin;
+        gs = cells.filter(g => rs.includes(nr(g.room)) && fd(g.date) >= r.checkin && (fd(g.date) < co || fd(g.date) === r.checkin) && (E.findChannelDef(g.channel) || g.channel) === r.ch); }
+      if (!gs.length) return "";
+      let cm = null; for (const g of gs) { cm = E.cmPayOf(memo(g), r.ch); if (cm) break; } if (!cm) return "";
       let raw = 0; (st.platformFilesData || []).forEach(e => { if (e.channelType === r.ch) (e.rows || []).forEach(x => { if (!x.cancelled && (nk(x.resNo) === k || nk(x.resNoFull) === k)) raw += Number(x.rawAmount) || 0; }); });
       const net = cm.f !== null && raw ? Math.round(raw) - cm.f : cm.n, sh = gs.reduce((a, g) => a + (Number(g.amount) || 0), 0);
       if (net === null || net === undefined) return "";

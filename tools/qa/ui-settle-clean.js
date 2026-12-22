@@ -243,12 +243,14 @@ function makeBook(day) {
     put(d1, 'main-1205', { done: { at: 1, by: '시험', uid: 'u1', role: 'HK' } }); // 종류 칸 없음(기록 형식 전) → 확인 필요
     put(d1, 'main-1206', { done: st('', 'C') });                              // 종류 "" → 확인 필요
     put(d1, 'main-1207', { co: { at: 1 } });                                  // 퇴실만, 완료 없음 → 확인 필요
+    put(d1, 'main-1208', { done: st('', 'A') });                              // 결정 455 = 가: 그날 청소표 종류 준비완료 → 정비X "준비완료 · 청구 없음"(확인 필요 아님, 0원)
     put(d1, 'annex-101', { done: Object.assign(st('전체재실', 'FS(4인실)'), { dirty: true }) });   // 신관 더티룸 → 신관 배달 1(신관 배달 정산이 꺼져 있으면 확인 필요)
     put(d2, 'main-1201', { done: st('객실청소', 'A') });
     const dels = { x1: { date: d1, roomId: 'main-1203', b: 'main', done: { at: 1 } }, x2: { date: d1, roomId: 'main-1201', b: 'main', cancel: { at: 1 } }, x3: { date: d1, roomId: 'annex-101', b: 'annex', done: { at: 1 } } };
-    const rooms = {}; ['1201', '1202', '1203', '1204', '1205', '1206', '1207'].forEach(n => { rooms['main-' + n] = { b: 'main', no: n, type: '' }; }); rooms['annex-101'] = { b: 'annex', no: '101', type: 'FS' };
+    const rooms = {}; ['1201', '1202', '1203', '1204', '1205', '1206', '1207', '1208'].forEach(n => { rooms['main-' + n] = { b: 'main', no: n, type: '' }; }); rooms['annex-101'] = { b: 'annex', no: '101', type: 'FS' };
     localStorage.setItem('opsFrame:v1:roomSvc', JSON.stringify(svc));
     localStorage.setItem('opsFrame:v1:deliveries', JSON.stringify(dels));
+    localStorage.setItem('opsFrame:v1:roomDays', JSON.stringify({ [d1]: { cleanSheet: { 'main-1208': '준비완료', 'main-1206': '객실청소' } } }));   // 청소표 연동 종류(1206은 준비완료 아님 → 그대로 확인 필요)
     localStorage.setItem('opsFrame:v1:property', JSON.stringify({ main: { rooms } }));
     // 단가 · 업체 = 정산 기준값 한 곳(서버 settle_config, 시험판은 이 기기 opsSettleLocal:v1:cfg)
     localStorage.setItem('opsSettleLocal:v1:cfg', JSON.stringify({ clean_vendor: '가짜업체', clean_prices: { hist: [{ from: d2, prices: { main: { A: { 청소: 30000, 재실: 15000 } } }, by: '시험', at: 1 }], delivOn: { main: true, annex: false } } }));
@@ -261,13 +263,14 @@ function makeBook(day) {
       amt1: C.dayAmount(B, d1, 'main'), hand1: 2 * D.main.A.청소 + 3 * D.main.D.재실,     // A 청소 2 + D 재실 3(재실 청소 1 + 더티룸 배달 2(재실 1203 · 퇴실 1202) = D 재실 단가, 불출 완료는 안 셈) — d1은 새 단가 전(기본 단가)
       amt2: C.dayAmount(B, d2, 'main'), hand2: 30000,                                     // d2부터 새 판(A 청소 30,000)
       amtA: C.dayAmount(B, d1, 'annex'), handA: D.annex['Family Suite'].청소,              // 신관 배달은 기본 꺼짐
-      need: C.needs(B, d1).map(x => x.code).sort().join(','), x: B.days[d1].main.list.filter(x => x.status === 'skip').length,
+      need: C.needs(B, d1).map(x => x.code).sort().join(','), x: B.days[d1].main.list.filter(x => x.status === 'skip').length, ready: B.days[d1].main.list.filter(x => x.ready).map(x => x.room + ':' + x.reason).join(','), tile: document.getElementById('dayGrid') ? document.getElementById('dayGrid').textContent : '',
       d3: !B.days[d3], src: document.getElementById('srcLine').textContent, vendor: document.getElementById('vendor').textContent };
   }, [d1, d2, d3]);
   rec('OPS 자동: 완료 기록으로 건수(퇴실 cleaned만 있어도 인정, 퇴실 더티룸(청소 끝 도장) = 객실청소 1 + 배달 1 · 예전 재실 더티룸 = D 재실 2회, 불출 완료는 안 셈)', auto.mA === 2 && auto.mD === 3 && auto.aFS === 1 && auto.m2A === 1, JSON.stringify({ A: auto.mA, D: auto.mD, FS: auto.aFS, d2A: auto.m2A }));
   rec('OPS 자동: 금액 = 손 계산(그날 단가 × 건수)', auto.amt1 === auto.hand1 && auto.amtA === auto.handA, `${auto.amt1} = ${auto.hand1} · 신관 ${auto.amtA} = ${auto.handA}`);
   rec('단가 바뀐 날 경계: 새 판 적용 시작일부터만 새 단가', auto.amt2 === auto.hand2 && auto.amt1 !== auto.amt2 * 2, `${d1} ${auto.amt1} · ${d2} ${auto.amt2}`);
-  rec('추측 안 함: 종류 없는 완료 · 종류 "" · 완료 없는 퇴실 · 신관 더티룸(신관 배달 정산 꺼짐) = 확인 필요, 청소 X = 정비X', auto.need === 'annexdirty,nokind,nokind,open' && auto.x === 1, `${auto.need} · 정비X ${auto.x}`);
+  rec('추측 안 함: 종류 없는 완료 · 종류 "" · 완료 없는 퇴실 · 신관 더티룸(신관 배달 정산 꺼짐) = 확인 필요, 청소 X = 정비X', auto.need === 'annexdirty,nokind,nokind,open' && auto.x === 2, `${auto.need} · 정비X ${auto.x}`);
+  rec('결정 455: 준비완료 방 완료 = 확인 필요 아님 · 정비X "준비완료 · 청구 없음" · 금액 0(위 손 계산 그대로)', auto.ready === '1208:준비완료 · 청구 없음' && auto.x === 2 && auto.amt1 === auto.hand1, `${auto.ready} · 정비X ${auto.x}`);
   const dv = await p5.evaluate(d1 => { const B = window.__settleCleanOps(), C = SettleClean, D = OPS.Settle.clean.DEFAULT_PRICES; const auto = C.delivery(B, d1, 'main'), annOff = C.delivery(B, d1, 'annex'), amtOff = C.dayAmount(B, d1, 'annex');
     B.delivOn.annex = true; const annOn = C.delivery(B, d1, 'annex'), amtOn = C.dayAmount(B, d1, 'annex'), want = D.annex['Family Suite'].청소 + D.annex.배달; B.delivOn.annex = false;
     B.delivery[d1] = { main: 3 }; const man = C.delivery(B, d1, 'main'); delete B.delivery[d1]; return { auto, annOff, amtOff, annOn, amtOn, want, man }; }, d1);

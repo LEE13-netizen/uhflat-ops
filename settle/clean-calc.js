@@ -194,8 +194,11 @@
   }
   function bOf(id, master) { const r = master && master.rooms && master.rooms[id]; const b = (r && r.b) || String(id || "").split("-")[0]; return b === "main" || b === "annex" ? b : null; }
   function noOf(id, master) { const r = master && master.rooms && master.rooms[id]; return String((r && r.no) || String(id || "").split("-").slice(1).join("-")); }
-  function fromOps(book, day, svc, dels, master) {
-    const recs = { main: null, annex: null }, mk = b => recs[b] || (recs[b] = { src: "ops", counts: CL().emptyCounts(b), noShow: CL().emptyCounts(b), skipped: CL().emptyCounts(b), list: [], hasDelivCol: false, delivSum: 0, dirty: 0, rows: 0, other: {}, issues: [] });
+  function fromOps(book, day, svc, dels, master, days) {
+    // 2026-12-22 대표 결정 455 = 가: 「준비완료」 방(오늘 입실만 · 어제 청소를 마친 방, 청소표 종류 = 준비완료)의 완료는 업체 청소비로 청구하지 않음 → 확인 필요에서 빼고 0원(정비X "준비완료 · 청구 없음")
+    //   OPS 완료 도장에는 준비완료 종류가 없어(종류 "") 그날 청소표 연동 종류(roomDays[날짜].cleanSheet[객실])로 가려낸다. 못 읽으면 예전처럼 확인 필요
+    const ready = id => { const dd = (days || []).find(x => x && x.id === day); return !!(dd && dd.cleanSheet && dd.cleanSheet[id] === "준비완료"); };
+    const recs = { main: null, annex: null }, mk = b => recs[b] || (recs[b] = { src: "ops", ready: 0, counts: CL().emptyCounts(b), noShow: CL().emptyCounts(b), skipped: CL().emptyCounts(b), list: [], hasDelivCol: false, delivSum: 0, dirty: 0, rows: 0, other: {}, issues: [] });
     let unknownB = 0;
     (svc || []).filter(d => d.date === day).forEach(d => {
       const id = d.roomId || String(d.id || "").split("__")[1] || "", b = bOf(id, master);
@@ -207,6 +210,7 @@
       if (st) {
         if (!("kind" in st)) { issue("nokind", "완료 기록에 청소 종류가 없음(기록 형식이 들어오기 전 완료) — 청소표로 확인"); return; }
         const kind = OPS_KIND[st.kind];
+        if (!kind && ready(id)) { R.ready = (R.ready || 0) + 1; R.list.push({ room, row: "", type: mapType(b, st.rtype || rt) || "", kind: "", status: "skip", reason: "준비완료 · 청구 없음", review: false, opt: "", done: true, memo: false, deliv: 0, ready: true }); return; }
         if (!kind) { issue("nokind", "청소 대상 목록에 없던 객실을 완료함(종류 없음) — 종류 확인"); return; }
         const type = mapType(b, st.rtype || rt);
         if (!type) { issue("notype", `객실구분 "${sv(st.rtype || rt) || "(빈칸)"}"을 정산 줄에 맞추지 못함 — 객실 마스터 확인`); return; }

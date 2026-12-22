@@ -6,5 +6,7 @@ drop function if exists public.door_pw_list();
 drop function if exists public.door_pw_can();
 drop function if exists private.door_norm(text);
 drop function if exists private.door_put(jsonb, text, text);
+drop function if exists private.door_note(jsonb, text, jsonb, text);
+drop function if exists private.door_write(jsonb, text, text);
 drop function if exists private.door_room_ok(jsonb, text);
 drop function if exists private.door_who();

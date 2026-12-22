@@ -3579,6 +3579,7 @@
       const per = await Promise.all(ds.map(d => loadDayStrict(COL.roomSvc, d, `${d} 청소 기록`)));
       let refs = [], gc = [], gcErr = "";
       if (OPS.SB) { const { data, error } = await OPS.SB.from("clean_room_ref").select("room_id, c, u, fixed_memo, full_ok"); if (error) throw new Error("청소표 기준(고정 메모 · UH기준)을 읽지 못했습니다"); refs = data || []; }
+      else refs = window.__ctmFakeRefs || [];   // 로그인 없는 시험판(가짜 자료)만
       // [web] 2026-12-22 결정 445 = 가: 연락처 = OPS 손님 목록(guest_contacts 0071 · 0083 — 프론트 · 관리 · OWNER 개인 계정, 부를 때마다 조회 기록 1번). 실패해도 청소표는 만든다(연락처 칸만 빈칸 + 안내)
       if (OPS.SB) { try { const { data, error } = await OPS.SB.rpc("guest_contacts", { p_from: OPS.Rooms.addDays(T, -60), p_to: T }); if (error) throw error; gc = (data && data.rows) || []; } catch (e) { gcErr = "손님 연락처를 읽지 못했습니다 — 연락처 칸은 시트에서 직접"; } }
       else gc = window.__ctmFakeGc || [];   // 로그인 없는 시험판(가짜 자료)만
@@ -3613,7 +3614,7 @@
     const chk = `${nK ? `<div class="ctm-chk"><h3>※확인 ${nK}건</h3><ul>${K.checks.map(li).join("")}</ul></div>` : ""}
       <p class="sub ctm-nocm">예약표 코멘트 확인(같은 손님 재예약 · 방 이동 · 성함 다름 · 같은 예약번호 · 월말 분할)은 이 화면에 없습니다 — 필요하면 메뉴 「야간 검수」 → 청소 정산 탭.</p>
       ${K.info.length ? `<details class="ctm-info"><summary>참고 ${K.info.length}건(주기 다시 잡음 · 넘김)</summary><ul>${K.info.map(li).join("")}</ul></details>` : ""}`;
-    const cp = (C.copied || {}), cpb = (key, lab, b, part) => `<button type="button" class="ctm-cp" data-ctm-copy="${b}|${part}">${esc(lab)}</button>${cp[key] ? `<span class="ctm-done">✓ 복사함 ${esc(cp[key])}</span>` : ""}`;
+    const cp = (C.copied || {}), cpb = (key, lab, b, part) => `<button type="button" class="ctm-cp" data-ctm-copy="${b}|${part}"${C.stop && C.stop[b] ? " disabled" : ""}>${esc(lab)}</button>${cp[key] ? `<span class="ctm-done">✓ 복사함 ${esc(cp[key])}</span>` : ""}`;
     // [web] 2026-12-22 결정 445 · 446 · 447 = 가: 연락처 · 연락수단 · 발송확인을 na/와 같은 규칙 · 같은 색으로, 청소 칸 색은 따로 단계(시트에 색 규칙이 있으면 건너뜀 — Ops 판단)
     const svcY = {}; (C.svc || []).forEach(x => { if (x && x.date === Y && x.roomId) svcY[x.roomId] = x; });
     const CR = { main: CM.contactRows(R.rows.main, "main", inp, C.gc, svcY), annex: CM.contactRows(R.rows.annex, "annex", inp, C.gc, svcY) };
@@ -3623,13 +3624,24 @@
     // [web] 2026-12-22 결정 448(Ops 조건): 신관 E열 비번을 같은 호수 줄에 — 줄 순서가 바뀌어 비번이 다른 호수로 밀리던 것을 막음. OPS 비번을 못 읽으면(0095 없음 · 권한 없음) 예전처럼 E는 손대지 않음. 본관은 비번 칸 위치 확인 뒤
     const dpm = dpOn() ? OPS.DoorPw.map() : null, dpNo = dpm ? R.rows.annex.filter(x => !(dpm[x.id] && dpm[x.id].pw)).map(x => x.room) : [];
     C.dpm = dpm;
+    // [web] 2026-12-23 Ops 긴급(대표 "본관 고정메모 신관 비밀번호 등 다. 날라간다는데"): 어제 시트에만 있던 ★고정 메모 · 신관 비번을 OPS가 모르면
+    //   13행부터 새로 붙일 때 둘 다 사라진다 → 그 동 복사를 막는다(화면 + ctmCopy). 신관은 줄 순서가 바뀌어 B~D만 붙여도 E 비번이 다른 호수로 밀리므로 비번이 모든 방에 있을 때만
+    const NA_GO = "메뉴 「야간 검수」 → 청소 정산 탭에서 만드세요";
+    C.stop = {
+      main: fixN ? "" : `고정 메모 자료가 OPS에 없습니다(0실) — 이대로 붙이면 어제 청소표의 ★고정 메모가 사라집니다.`,
+      annex: !dpm ? `신관 도어락 비번을 OPS에서 읽지 못했습니다 — 이대로 붙이면 E 비번이 사라지거나 다른 호수로 밀립니다.`
+        : dpNo.length ? `OPS에 비번이 없는 신관 방 ${dpNo.length}실(${dpNo.join(" · ")}) — 이대로 붙이면 E 비번이 사라집니다.`
+        : fixN ? "" : `고정 메모 자료가 OPS에 없습니다(0실) — 이대로 붙이면 어제 청소표의 ★고정 메모가 사라집니다.`
+    };
+    const stopBox = (C.stop.main || C.stop.annex) ? `<div class="ctm-vd bad ctm-stop" role="alert"><i class="vd"></i><b>${C.stop.main && C.stop.annex ? "어제 청소표의 고정메모 · 비번이 OPS에 없어 지금은 이 화면으로 만들 수 없습니다" : (C.stop.main ? "본관" : "신관") + "은 지금 이 화면으로 만들 수 없습니다"}</b><span>${esc([C.stop.main && "본관: " + C.stop.main, C.stop.annex && "신관: " + C.stop.annex].filter(Boolean).join(" / "))} → ${NA_GO}. 어제 파일은 지우지 마세요.</span></div>` : "";
     const miss = ["main", "annex"].map(b => noC(b).length ? `${b === "main" ? "본관" : "신관"} ${noC(b).length}실(${esc(noC(b).join(" · "))})` : "").filter(Boolean).join(" · ");
     const steps = `<ol class="ctm-steps">
+        <li>먼저 어제 파일을 복사해 새 파일을 만드세요 — <b>어제 파일은 지우지 마세요</b>.</li>
         <li>시트 「청소표(본관)」 <b>13행부터</b> B~I 값과 연락처 칸 <b>P~R</b>을 지웁니다(머리글 · 합계는 그대로).</li>
         <li><b>B13</b> → ${cpb("main", "본관 B~I 복사", "main", 0)} ${vk}</li>
         <li><b>P13</b> → ${cpb("mainCT", "본관 연락처 P~R 복사(색 포함)", "main", "CT")} ${fk}</li>
         ${dpm ? `<li>「청소표(신관)」 <b>13행부터</b> B~H 값과 연락처 칸 <b>O~Q</b>를 지웁니다(E 비번 칸도 — OPS 비번을 같은 호수 줄에 다시 넣습니다).</li>
-        <li><b>B13</b> → ${cpb("annex1E", "신관 B~E 복사(비번 포함)", "annex", "1E")} ${vk} · <b>F13</b> → ${cpb("annex2", "신관 F~H 복사", "annex", 2)} ${vk}${dpNo.length ? `<br><span class="ctm-warn">OPS에 비번이 없는 신관 방 ${dpNo.length}실(${esc(dpNo.join(" · "))}) — E 칸이 빈칸으로 들어갑니다. 먼저 [도어락 비번 붙여 넣기]로 넣거나 시트에서 직접.</span>` : ""}</li>` : `<li>「청소표(신관)」 <b>13행부터</b> B~D · F~H 값과 연락처 칸 <b>O~Q</b>를 지웁니다(E 비번 칸은 손대지 않음).</li>
+        <li><b>B13</b> → ${cpb("annex1E", "신관 B~E 복사(비번 포함)", "annex", "1E")} ${vk} · <b>F13</b> → ${cpb("annex2", "신관 F~H 복사", "annex", 2)} ${vk}${dpNo.length ? `<br><span class="ctm-warn">OPS에 비번이 없는 신관 방 ${dpNo.length}실(${esc(dpNo.join(" · "))}) — 신관 복사를 막았습니다. 먼저 [도어락 비번 붙여 넣기]로 모든 방 비번을 넣으세요.</span>` : ""}</li>` : `<li>「청소표(신관)」 <b>13행부터</b> B~D · F~H 값과 연락처 칸 <b>O~Q</b>를 지웁니다(E 비번 칸은 손대지 않음).</li>
         <li><b>B13</b> → ${cpb("annex1", "신관 B~D 복사", "annex", 1)} ${vk} · <b>F13</b> → ${cpb("annex2", "신관 F~H 복사", "annex", 2)} ${vk}</li>`}
         <li><b>O13</b> → ${cpb("annexCT", "신관 연락처 O~Q 복사(색 포함)", "annex", "CT")} ${fk}</li>
         <li class="ctm-opt">청소 칸 색(선택 — 시트에 색 규칙이 있으면 건너뜀): <b>H13</b> → ${cpb("mainCL", "본관 H열 색 복사", "main", "CL")} · <b>G13</b> → ${cpb("annexCL", "신관 G열 색 복사", "annex", "CL")} ${fk}</li></ol>
@@ -3637,7 +3649,7 @@
     const tbl = b => `<table class="ctm-tbl"><thead><tr><th>호수</th>${b === "main" ? "<th>동</th>" : ""}<th>객실구분</th><th>청소</th><th>메모</th></tr></thead><tbody>${R.rows[b].map(x => `<tr><td data-noi18n>${esc(x.room)}</td>${b === "main" ? `<td>${esc(x.dong || "")}</td>` : ""}<td>${esc(x.label || "")}</td><td>${kindChip(x.kind)}${x.today ? " 당일" : ""}</td><td class="m">${esc(String(x.memo || "").replace(/\n/g, " / "))}</td></tr>`).join("")}</tbody></table>`;
     const det = `<details class="ctm-det"><summary>줄 보기 — 본관 ${nM} · 신관 ${nA}</summary><h3>본관</h3>${tbl("main")}<h3>신관</h3>${tbl("annex")}</details>`;
     C.last = R;
-    return `<section class="card ctm" id="ctmCard">${nav}${src}${vd}${tiles}${chk}${steps}${det}</section>`;
+    return `<section class="card ctm" id="ctmCard">${nav}${src}${stopBox}${vd}${tiles}${chk}${steps}${det}</section>`;
   }
   // 색이 같이 가는 복사(na/ copyContactHtml · copyKindHtml과 같은 방식): text/html + text/plain, 안 되면 숨은 칸을 골라 복사
   async function copyRich(html, text) {
@@ -3648,6 +3660,7 @@
     const C = st.ctm, R = C && C.last; if (!R) return;
     const CM = OPS.CtMake, n = (R.rows[b] || []).length, bn = b === "main" ? "본관" : "신관";
     if (!n) { flash("붙여 넣을 줄이 없습니다."); return; }
+    if (C.stop && C.stop[b]) { flash(`${bn}: ${C.stop[b]} → 메뉴 「야간 검수」 → 청소 정산 탭에서 만드세요.`); return; }
     let ok, key, what, cell;
     if (part === "CT") { const c = CM.contactCopy((C.cr || {})[b] || [], b); ok = await copyRich(c.html, c.text); key = b + "CT"; what = bn + " 연락처"; cell = b === "main" ? "P13" : "O13"; }
     else if (part === "CL") { const c = CM.kindCopy(R.rows[b]); ok = await copyRich(c.html, c.text); key = b + "CL"; what = bn + " 청소 칸 색"; cell = b === "main" ? "H13" : "G13"; }

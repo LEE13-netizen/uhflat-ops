@@ -3,6 +3,7 @@
 //   ② 열면: 출처 한 줄 · 판정 한 줄(본관 n실 · 신관 m실) · 숫자 칸 5 · "예약표 코멘트 확인은 이 화면에 없음" 한 줄(439) · 13행부터 + 연락처 칸 지우기 안내(441)
 //   ③ ※확인: 예약표 연동 상태 모름 · 고정 메모 방이 내일 연박 아님
 //   ④ [본관 B~I 복사] = 화면 계산(OPS.CtMake)과 같은 글 · 8칸 · 비번 · 연락처 없음 · "✓ 복사함" · [신관 B~D] 3칸
+//   ⑧ (2026-12-23 Ops 긴급) 고정 메모 0실 · 신관 비번 없음(지금 운영 그대로) = 복사 단추가 안 눌림 + 「야간 검수」 안내, 비번 하나라도 빠지면 신관만 막힘
 //   ⑤ ‹ › 날짜 바꾸기 · 자료 없는 날 = "객실 자료가 아직 없습니다" ⑥ 휴대폰 390 · PC 1440 넘침 0 · 화면 오류 0
 const { open, chromium, go } = require('./ui-common.js');
 const D = '2026-12-02', T = '2026-12-03';
@@ -17,7 +18,7 @@ const seed = page => page.evaluate(([D, T]) => {
   days[T] = { id: T, rooms }; days[D] = Object.assign({}, days[D] || {}, { cleanSheet: sheet });
   delete days['2026-12-04'];   // ⑤ 자료 없는 날
   localStorage.setItem('opsFrame:v1:roomDays', JSON.stringify(days));
-  return { a: a.map(id => m.rooms[id].no), n: n.map(id => m.rooms[id].no), ids: a };
+  return { a: a.map(id => m.rooms[id].no), n: n.map(id => m.rooms[id].no), ids: a, nIds: n };
 }, [D, T]);
 const AU = { fo: { dept: 'FO', allowed: ['FO'] }, owner: { dept: 'MG', owner: true, admin: true, allowed: ['FO', 'HK', 'FM', 'MG'] }, mg: { dept: 'MG', allowed: ['MG'] },
   hk: { dept: 'HK', head: true, allowed: ['HK'] }, fm: { dept: 'FM', head: true, allowed: ['FM'] }, legacy: { dept: 'FO', kind: 'legacy', allowed: ['FO'] } };
@@ -46,27 +47,49 @@ const ROLE = { fo: 'fo', owner: 'mg', mg: 'mg', hk: 'hk', fm: 'fm', legacy: 'fo'
     rec('① 프론트: [내일 청소표 만들기 ▶]가 「청소 · 재실」 표 위', await page.evaluate(() => { const x = document.querySelector('[data-ctm="open"]'), c = document.getElementById('ctCard'); return !!(x && c && x.getBoundingClientRect().top < c.getBoundingClientRect().top); }), '');
     await page.click('[data-ctm="open"]'); await page.waitForTimeout(1200);
     const v = await page.evaluate(() => { const c = document.getElementById('ctmCard'); if (!c) return null; const t = c.textContent;
-      return { t, vd: (c.querySelector('.ctm-vd b') || {}).textContent || '', tiles: c.querySelectorAll('.ctm-tile').length, src: c.querySelectorAll('.ctm-src > div').length, chk: [...c.querySelectorAll('.ctm-chk li')].map(x => x.textContent) }; });
+      return { t, vd: (c.querySelector('.ctm-vd:not(.ctm-stop) b') || {}).textContent || '', tiles: c.querySelectorAll('.ctm-tile').length, src: c.querySelectorAll('.ctm-src > div').length, chk: [...c.querySelectorAll('.ctm-chk li')].map(x => x.textContent) }; });
     rec('② 열림: 판정 한 줄 = 12/3 본관 n실 · 신관 m실', v && /12\/3\(목\) 본관 4실 · 신관 3실/.test(v.vd), v && v.vd);
     rec('② 출처 4칸 · 숫자 칸 5', v && v.src === 4 && v.tiles === 5, v && `${v.src} · ${v.tiles}`);
     rec('② "예약표 코멘트 확인은 이 화면에 없음" 한 줄(439) · 13행부터 + 연락처 칸 P~R / O~Q 지우기 안내(441)', v && /예약표 코멘트 확인/.test(v.t) && /13행부터/.test(v.t) && /P~R/.test(v.t) && /O~Q/.test(v.t) && /E 비번 칸은 손대지 않음/.test(v.t), '');
     rec('③ ※확인: 예약표 연동 상태 모름(시험판 = 서버 없음)', v && v.chk.some(x => /예약표 연동/.test(x)), v && v.chk.join(' | '));
+    // ⑧ 지금 운영 상태(고정 메모 0 · 비번 못 읽음) = 모든 복사 단추가 막힘
+    const st0 = await page.evaluate(async () => { try { await navigator.clipboard.writeText('BEFORE'); } catch (e) {}
+      const bs = [...document.querySelectorAll('#ctmCard [data-ctm-copy]')]; bs.forEach(x => x.click()); await new Promise(r => setTimeout(r, 400));
+      let clip = ''; try { clip = await navigator.clipboard.readText(); } catch (e) {}
+      return { n: bs.length, dis: bs.filter(x => x.disabled).length, clip, stop: (document.querySelector('#ctmCard .ctm-stop') || {}).textContent || '' }; });
+    rec('⑧ 고정 메모 0실 · 비번 없음: 복사 단추 모두 막힘 · 눌러도 복사 안 됨', st0.n >= 6 && st0.dis === st0.n && st0.clip === 'BEFORE', `${st0.dis}/${st0.n} · ${st0.clip}`);
+    rec('⑧ 큰 안내: 고정메모 · 비번이 OPS에 없음 → 「야간 검수」 → 청소 정산 탭 · 어제 파일 지우지 마세요', /고정메모 · 비번이 OPS에 없어/.test(st0.stop) && /야간 검수/.test(st0.stop) && /청소 정산 탭/.test(st0.stop) && /어제 파일은 지우지 마세요/.test(st0.stop), st0.stop);
+    // ⑧ 고정 메모 있음 + 신관 비번 한 방 빠짐 = 본관만 열림, 신관 막힘
+    const FAKE_PW = ['1111', '2222', '3333'];
+    await page.click('[data-ctm="close"]'); await page.waitForTimeout(300);
+    await page.evaluate(([mid, nIds, pws]) => { window.__ctmFakeRefs = [{ room_id: mid, fixed_memo: '★고정메모★ 가짜' }];
+      const map = {}; nIds.slice(1).forEach((id, i) => { map[id] = { pw: pws[i + 1] }; });
+      window.OPS.DoorPw = { can: () => true, map: () => map, bulk: async () => {}, set: async () => {} }; }, [S.ids[1], S.nIds, FAKE_PW]);
+    await page.click('[data-ctm="open"]'); await page.waitForTimeout(1200);
+    const st1 = await page.evaluate(() => { const bs = [...document.querySelectorAll('#ctmCard [data-ctm-copy]')]; return { m: bs.filter(x => /^main/.test(x.dataset.ctmCopy)).every(x => !x.disabled), a: bs.filter(x => /^annex/.test(x.dataset.ctmCopy)).every(x => x.disabled), stop: (document.querySelector('#ctmCard .ctm-stop') || {}).textContent || '' }; });
+    rec('⑧ 신관 비번 1실 빠짐: 본관 단추 열림 · 신관 단추 모두 막힘 · 빠진 호수 안내', st1.m && st1.a && /신관은 지금 이 화면으로 만들 수 없습니다/.test(st1.stop) && /비번이 없는 신관 방 1실/.test(st1.stop), st1.stop);
+    await page.click('[data-ctm="close"]'); await page.waitForTimeout(300);
+    await page.evaluate(([nIds, pws]) => { const map = {}; nIds.forEach((id, i) => { map[id] = { pw: pws[i] }; }); window.OPS.DoorPw.map = () => map; }, [S.nIds, FAKE_PW]);
+    await page.click('[data-ctm="open"]'); await page.waitForTimeout(1200);
+    const st2 = await page.evaluate(() => ({ dis: document.querySelectorAll('#ctmCard [data-ctm-copy]:disabled').length, stop: !!document.querySelector('#ctmCard .ctm-stop') }));
+    rec('⑧ 고정 메모 있음 · 신관 비번 모두 있음 = 막힘 없음', st2.dis === 0 && !st2.stop, JSON.stringify(st2));
     await page.click('[data-ctm-copy="main|0"]'); await page.waitForTimeout(500);
     const cp = await page.evaluate(async T => { let clip = ''; try { clip = await navigator.clipboard.readText(); } catch (e) {}
       const st = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays')), P = JSON.parse(localStorage.getItem('opsFrame:v1:property')), m = P.main || Object.values(P).find(x => x && x.rooms);
-      const CM = window.OPS.CtMake, R = CM.build(CM.inputFrom(T, st, [], m), []);
+      const CM = window.OPS.CtMake, R = CM.build(CM.inputFrom(T, st, [], m), window.__ctmFakeRefs || []);
       return { clip, want: CM.copyText(R.rows, 'main'), done: !!document.querySelector('#ctmCard .ctm-done') }; }, T);
     rec('④ [본관 B~I 복사] = 화면 계산과 같은 글 · 4줄 · 8칸 · "✓ 복사함"', cp.clip && cp.clip === cp.want && cp.clip.split('\n').length === 4 && cp.clip.split('\n').every(l => l.split('\t').length === 8) && cp.done, JSON.stringify(cp.clip.slice(0, 80)));
     rec('④ 복사 글에 비번 · 연락처 없음', !/비번|010-?\d/.test(cp.clip), '');
-    await page.click('[data-ctm-copy="annex|1"]'); await page.waitForTimeout(400);
+    await page.click('[data-ctm-copy="annex|1E"]'); await page.waitForTimeout(400);
     const a1 = await page.evaluate(async () => { try { return await navigator.clipboard.readText(); } catch (e) { return ''; } });
-    rec('④ [신관 B~D 복사] = 3줄 · 3칸(당일 · UH · 호수)', a1.split('\n').length === 3 && a1.split('\n').every(l => l.split('\t').length === 3), JSON.stringify(a1.slice(0, 60)));
+    const a1l = a1.split('\n');
+    rec('④ [신관 B~E 복사] = 3줄 · 4칸(당일 · UH · 호수 · 비번) · 비번 3칸 모두 채움', a1l.length === 3 && a1l.every(l => l.split('\t').length === 4 && /^\d{4}$/.test(l.split('\t')[3])), `${a1l.length}줄`);
     // ⑦ 연락처 · 색(결정 445~447) — 가짜 연락처 1건(본관 둘째 방 = 연박 2일째 → 입실일 = 내일 − 2)
     await page.click('[data-ctm="close"]'); await page.waitForTimeout(300);
     await page.evaluate(([id, ci]) => { window.__ctmFakeGc = [{ room: id, ci, phone1: '01012345678' }]; }, [S.ids[1], '2026-12-01']);
     await page.click('[data-ctm="open"]'); await page.waitForTimeout(1200);
     const steps = await page.evaluate(() => [...document.querySelectorAll('#ctmCard [data-ctm-copy]')].map(x => x.dataset.ctmCopy).join(','));
-    rec('⑦ 복사 단추 7개(본관 B~I · 연락처 P~R · 신관 B~D · F~H · 연락처 O~Q · 청소 칸 색 H · G)', steps === 'main|0,main|CT,annex|1,annex|2,annex|CT,main|CL,annex|CL', steps);
+    rec('⑦ 복사 단추 7개(본관 B~I · 연락처 P~R · 신관 B~E · F~H · 연락처 O~Q · 청소 칸 색 H · G)', steps === 'main|0,main|CT,annex|1E,annex|2,annex|CT,main|CL,annex|CL', steps);
     await page.click('[data-ctm-copy="main|CT"]'); await page.waitForTimeout(500);
     const ct = await page.evaluate(async () => { try { return await navigator.clipboard.readText(); } catch (e) { return ''; } });
     const ctl = ct.split('\n');
@@ -77,10 +100,10 @@ const ROLE = { fo: 'fo', owner: 'mg', mg: 'mg', hk: 'hk', fm: 'fm', legacy: 'fo'
     const note = await page.evaluate(() => (document.querySelector('#ctmCard .ctm-cnote') || {}).textContent || '');
     rec('⑦ 안내 한 줄: 연락처 없는 연박 방 = 빈칸 · 시트에서 직접', /연락처가 없어 빈칸인 연박 방/.test(note), note);
     await page.click('[data-ctm="next"]'); await page.waitForTimeout(1000);
-    const nx = await page.evaluate(() => (document.querySelector('#ctmCard .ctm-vd b') || {}).textContent || '');
+    const nx = await page.evaluate(() => (document.querySelector('#ctmCard .ctm-vd:not(.ctm-stop) b') || {}).textContent || '');
     rec('⑤ › 다음 날(12/4, 자료 없음) = "객실 자료가 아직 없습니다"', /12\/4\(금\)/.test(nx) && /객실 자료가 아직 없습니다/.test(nx), nx);
     await page.click('[data-ctm="prev"]'); await page.waitForTimeout(1000);
-    const pv = await page.evaluate(() => (document.querySelector('#ctmCard .ctm-vd b') || {}).textContent || '');
+    const pv = await page.evaluate(() => (document.querySelector('#ctmCard .ctm-vd:not(.ctm-stop) b') || {}).textContent || '');
     rec('⑤ ‹ 되돌아오면 다시 12/3 판정', /12\/3\(목\) 본관 4실/.test(pv), pv);
     const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     rec('⑥ PC 1440 넘침 0 · 오류 0', over <= 0 && !log.some(l => /pageerror/.test(l)), `넘침 ${over} · ${log.filter(l => /pageerror/.test(l)).join(' ')}`);

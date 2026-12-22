@@ -284,7 +284,7 @@ details.opt{margin-top:var(--sp-3)}
     if (!list.length) return;
     const S = await SettleStore.ready(); if (S.mode === "nologin") return;
     keep = !!(keep && st.wings);   // 예약표만 더 올림: 윙스 · 대조 결과는 그대로
-    $("errs").innerHTML = ""; $("pw").innerHTML = ""; $("resCard").hidden = true; $("needCard").hidden = true; $("dateCard").hidden = true; st.dsel = st.dfil = ""; st.issOpen = false; st.master = undefined; st.contacts = undefined; if (!keep) st.rcOpen = false; if (!keep) { $("rcCard").hidden = true; st.rc = null; } $("files").innerHTML = '<li><span class="k">파일 읽는 중… (큰 예약표는 수십 초 걸릴 수 있습니다)</span></li>';
+    $("errs").innerHTML = ""; $("pw").innerHTML = ""; $("resCard").hidden = true; $("needCard").hidden = true; $("dateCard").hidden = true; $("qcCard").hidden = true; $("qcList").innerHTML = ""; $("qcMsg").textContent = ""; st.dsel = st.dfil = ""; st.issOpen = false; st.master = undefined; st.contacts = undefined; if (!keep) st.rcOpen = false; if (!keep) { $("rcCard").hidden = true; st.rc = null; } $("files").innerHTML = '<li><span class="k">파일 읽는 중… (큰 예약표는 수십 초 걸릴 수 있습니다)</span></li>';
     if (keep) { st.files = st.files.filter(f => f.kind === "sdb"); st.lines = st.lines.filter(l => l.wings); st.mats = st.out = null; }
     else { st.files = []; st.lines = []; st.wings = st.mats = st.out = null; }
     const rows = [];
@@ -597,7 +597,7 @@ details.opt{margin-top:var(--sp-3)}
       + tile(`${t.phone} / ${t.msg} / ${t.room}`, `${t.name} 연락처 휴대폰 / 메신저 / 못 찾음(호수)`)
       + tile(`${v.noSheet ? t.natWings : t.natSheet} / ${t.natDef}`, `${t.name} 국적 ${v.noSheet ? "윙스" : "예약표"} / 못 찾음(빈칸)${t.natWarn ? ` (그중 윙스 외국 ${t.natWarn})` : ""}`, t.natWarn ? "warn" : "")).join("")
       + tile(v.issues.length + "건", "확인 필요", v.issues.length ? "warn" : "")
-      + (v.cardFix ? tile(v.cardFix + "건", "연락처 칸 카드번호 모양 → 비움", "warn") : "");
+      + (v.cardFix ? tile(v.cardFix + "건", "연락처 칸 카드번호 모양 → 호수", "warn") : "");
     $("issN").textContent = v.issues.length + "건"; st.issN = v.issues.length; foldIss(v.issues.length); drawTiles();
     $("iss").innerHTML = v.issues.length ? v.issues.map(i => `<li><div class="t">${esc(i.b)} ${esc(i.room)} · 체크인 ${esc(i.ci)}${i.res ? " · 예약 " + esc(i.res) : ""}</div><div class="r">${esc(i.text)}</div></li>`).join("") : '<li class="okline">✓ 없음</li>';
   }

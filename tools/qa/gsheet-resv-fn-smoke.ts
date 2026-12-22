@@ -13,7 +13,7 @@ for (const [k, v] of Object.entries(env)) Deno.env.set(k, v);
 
 const state: any = { file_id: null, file_modified: null, hold_at: null };
 const calls: { rpc: string; body: any; url: string }[] = [], reads: string[] = [];
-let tryOk = true, curRooms: any = null, other = false, inputFail = false;
+let tryOk = true, curRooms: any = null, other = false, inputFail = false, tryErr = 0;   // tryErr = 앞에서 이만큼 try_start가 522(게이트웨이)
 const J = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "Content-Type": "application/json" } });
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const req = new Request(input, init), u = new URL(req.url);
@@ -24,7 +24,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const m = /^\/rest\/v1\/rpc\/(\w+)$/.exec(u.pathname);
   if (m) {
     const body = await req.json(); calls.push({ rpc: m[1], body, url: u.origin });
-    if (m[1] === "gsheet_resv_try_start") return J(tryOk);
+    if (m[1] === "gsheet_resv_try_start") { if (tryErr > 0) { tryErr--; return new Response("error code: 522", { status: 522 }); } return J(tryOk); }
     if (m[1] === "gsheet_resv_input") {   // 0065 흉내(실제 SQL은 tools/qa/sql/0065-resv-input-test.sql)
       if (inputFail) return J({ code: "42501", message: "permission denied" }, 403);
       return J({ today: body.p_today, prop: { buildings: [{ id: "main", name: "본관" }, { id: "annex", name: "신관" }], rooms: { "main-201": { b: "main", no: "201" }, "main-999": { b: "main", no: "999", keep: 1 } }, extra: "그대로" },
@@ -50,6 +50,15 @@ const files = [{ id: "RS", name: "01. " + fx.T.slice(0, 4) + " [가짜] 예약�
 ok((await post({ step: "plan" }, {}))._status === 401 && (await post({ step: "plan" }, { "x-sync-secret": "nope" }))._status === 401, "비밀 머리글이 없거나 틀리면 401");
 const pl = await post({ step: "plan" });
 ok(pl.status === "plan" && pl.head.join() === "동,호수,객실명" && pl.win[0] === -45 && pl.win[1] === 91 && /userEnteredFormat/.test(pl.mask) && !/비밀/.test(JSON.stringify(pl)), "plan: 머리 칸 이름(비밀번호 칸 없음) · 날짜 범위 · 받을 필드");
+// 2026-12-22(Ops 11기): try_start 연결 실패 = 1번 다시 · 그래도 실패면 code db + 실패 기록(겹침 skip과 구분) · 실패 단계의 구글 상태 번호
+{ tryErr = 1; const a = await post({ step: "file", files });
+  ok(a.status === "need" && tryErr === 0, "try_start 522 한 번 → 다시 불러 계속(need)");
+  tryErr = 2; const n0 = calls.filter(c => c.rpc === "gsheet_resv_mark").length, b2 = await post({ step: "file", files }), mk = last("gsheet_resv_mark")!.body.p;
+  ok(b2.status === "fail" && b2.code === "db" && calls.filter(c => c.rpc === "gsheet_resv_mark").length === n0 + 1 && mk.code === "db" && /OPS 연결 실패/.test(mk.msg), "try_start 두 번 다 실패 → status fail · code db · 실패 기록(skip 아님)");
+  const fz = await post({ step: "fail", code: "gapi", http: 503 }), m2 = last("gsheet_resv_mark")!.body.p;
+  ok(fz.code === "gapi" && /\(구글 응답 503\)$/.test(m2.msg), "실패 단계: 구글 상태 번호를 실패 기록 글에(값 없음)");
+  const fy = await post({ step: "fail", code: "gapi", http: "<b>" }), m3 = last("gsheet_resv_mark")!.body.p;
+  ok(fy.code === "gapi" && !/\(구글 응답 /.test(m3.msg), "상태 번호가 숫자 100~599가 아니면 붙이지 않음"); }
 const f1 = await post({ step: "file", files });
 ok(f1.status === "need" && f1.file.id === "RS", "file: 올해 예약표(사본 제외) → 읽을 것");
 const d1 = await post({ step: "data", files, file: f1.file, today: fx.T, stays: fx.wire.stays, hid: fx.wire.hid });

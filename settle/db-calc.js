@@ -33,7 +33,8 @@
     let cardFix = 0;
     ["main", "annex"].forEach(b => r.res[b].forEach(x => {
       const c = String(x.row[14] == null ? "" : x.row[14]);
-      if (/(?:\d[ -]?){13,}/.test(c)) { x.row[14] = ""; cardFix++; r.issues.push({ b, w: x.w || {}, text: "연락처 칸에 카드번호처럼 보이는 숫자가 있어 비웠습니다 — 예약표 메모 확인" }); }
+      // 2026-12-22 Ops 후속: 카드번호 모양으로 비운 칸도 "못 구한 연락처" → 내보낼 때 객실 호수(sheetRow)
+      if (/(?:\d[ -]?){13,}/.test(c)) { x.row[14] = ""; x.src = Object.assign({}, x.src, { contact: "객실번호(카드번호 모양 비움)" }); cardFix++; r.issues.push({ b, w: x.w || {}, text: "연락처 칸에 카드번호처럼 보이는 숫자가 있어 객실 호수로 바꿨습니다 — 예약표 메모 확인" }); }
     }));
     return { r, cardFix };
   }
@@ -105,11 +106,12 @@
     const first = out.r.res.main[0] || out.r.res.annex[0];
     return { bytes: X.write(wb, { type: "array", bookType: "xlsx" }), name: `서초_DB변환_${first ? E.isoOfSerial(first.row[0]) : ""}.xlsx` };
   }
-  // [2026-12-17 대표 결정 271 = 가 "모두 권장안"] 못 구한 칸은 내보낼 때 빈칸: 연락처를 못 찾아 객실번호로 채운 칸 · 국적을 못 찾아 KOR로 채운 칸.
+  // [2026-12-17 대표 결정 271 = 가 "모두 권장안"] 못 구한 칸은 내보낼 때 빈칸: 국적을 못 찾아 KOR로 채운 칸(연락처는 2026-12-22부터 호수 — 아래).
   //   엔진(js/settle/sdb.js, na/ 그대로)의 기본값 채우기는 건드리지 않고, 시트로 나가는 모든 길(행 복사 · 날짜 복사 · 엑셀)이 이 함수 하나를 거친다. 화면 노란 "16열 확인"은 그대로
   function sheetRow(x) {
     const r = x.row.slice(), s = x.src || {};
-    if (/^객실번호/.test(String(s.contact || ""))) r[14] = "";
+    // [2026-12-22 대표 지시 — 결정 271 중 연락처만 바꿈] 못 구한 연락처 = 빈칸 → 객실 호수(본관 · 신관 모두, 윙스 표기 "3xxx"가 아니라 실제 호수)
+    if (/^객실번호/.test(String(s.contact || ""))) r[14] = x.w && x.w.room ? String(x.w.room) : String(r[14] == null ? "" : r[14]).replace(/^3(\d{3,4})$/, (m, d) => String(+d));
     if (s.nation === "기본값") r[11] = "";
     return r;
   }
@@ -152,6 +154,14 @@
   }
   // 이 날짜(체크인)만 행 복사 — tsv와 같은 모양
   function tsvDate(out, b, ci) { return rowsDate(out, b, ci).map(r => r.join("\t")).join("\n"); }
+  // [2026-12-22 대표 지시] 날짜별 DB 복사: 변환 결과의 체크인 날짜마다 본관 · 신관 줄 수(날짜 순)
+  function copyDays(out) {
+    const m = new Map(); if (!out) return [];
+    ["main", "annex"].forEach(b => out.r.res[b].forEach(x => { const ci = x.w && x.w.ci; if (!ci) return; const e = m.get(ci) || { ci, main: 0, annex: 0 }; e[b]++; m.set(ci, e); }));
+    return [...m.values()].sort((a, b) => (a.ci < b.ci ? -1 : 1));
+  }
+  // 여러 날짜 한 번에: 체크인 날짜 순으로 이어 붙임
+  function rowsDates(out, b, cis) { return cis.slice().sort().reduce((a, ci) => a.concat(rowsDate(out, b, ci)), []); }
   const HEAD16 = () => D().HEAD.slice();
-  G.SettleDb = { kindOf, readSheet, convert, convertNoSheet, matsFromMaster, view, xlsx, tsv, tsvDate, rowsDate, sheetRow, HEAD16, byDate, last4, maskLong, ENGINE_VER };
+  G.SettleDb = { kindOf, readSheet, convert, convertNoSheet, matsFromMaster, view, xlsx, tsv, tsvDate, rowsDate, rowsDates, copyDays, sheetRow, HEAD16, byDate, last4, maskLong, ENGINE_VER };
 })(typeof window !== "undefined" ? window : globalThis);

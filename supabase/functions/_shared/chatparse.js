@@ -10,7 +10,8 @@
        "11~15" · "11:00~18:00" = from · to, "15~" · "15시부터" = from만, 시간 없음 = 화면이 기본 정비 시간대(설정 한 곳). "내일" 등 오늘이 아니면 need "check"
      need = "room": 품목 · 하자 · 분실물 낱말은 있는데 호수가 없음 → 화면이 "호수를 넣으면 …으로 보냅니다" 한 줄
      need = "bld": 같은 호수가 본관 · 신관 둘 다 있고 ctx.bld(근무 동) · ctx.home(소속 동)으로 못 정함 → 결과 줄 [본관 | 신관] 1번(rid 빔)
-     need = "check": AI가 확실하지 않음(chat-ai가 씀 — 규칙은 쓰지 않음)
+     need = "check": AI가 확실하지 않음(chat-ai) · 규칙이 수를 믿을 수 없음("수건 셋", 아래 qx)
+     qx = [{ id, n, unit, raw }](이 기기 화면에서만, 서버로 보내지 않음): 자동으로 기록하면 안 되는 수(2026-12-22 대표 지적 "생수 100병 → 1병") — n = 실제로 읽은 수(99 초과) | null = 숫자 같은 것이 있는데 못 읽음. 1 · 99로 줄이지 않는다
    - 엄격하게 시작(4-4): 호수 + 낱말 + 부정 · 해결 표현 없음일 때만. 한 글에 하나(불출 > 하자 > 분실물). 인수인계는 호수가 없어도 됨(기록을 만들지 않음).
    - 낱말 사전은 아래 DICT 한 곳(원칙 4). 품목 id = OPS.Desk.ITEMS · TASKS id 그대로, 부르는 쪽이 ctx.items로 넘기면 그 이름(ko · en)도 낱말로 씀.
    - 손님 정보: 글을 해석만 하고 저장 · 전송하지 않는다(결과에 원문 없음). */
@@ -19,11 +20,11 @@
   const DICT = {
     items: {   // 품목 id → 다른 말(정규식 조각, 소문자 비교)
       // "물" 앞이 한글이면 생수가 아님(분실물 · 세탁물 · 음식물 · 우편물 · 건물 — 단톡 재생 F1, 2026-12-20), 뒤가 "건 · 품 · 들"이어도 아님(물건 · 물품 · 물들다)
-      water: ["생수", "(?<![가-힣])물(?![건품들])", "water", "bottled water", "mineral water"],
+      water: ["생수", "(?<![가-힣])물(?![건품들]|티슈)", "water", "bottled water", "mineral water"],
       // 현장 줄임(단톡 대조 2026-12-19): "큰2 · 큰수 2 · 작수 · 작 3 · 페이스2장 · 바스 2장 · big 2 · 2large · 4small" — 숫자가 붙은 "큰 · 작 · 바스 · 페이스 · big · large · small"만(혼자 쓴 "big!"은 대화)
       big: ["바스 ?타월", "바스 ?수건", "큰 ?수건", "대 ?수건", "bath ?towels?", "large towels?", "big towels?", "큰 ?수(?![가-힣])", "큰(?= ?[0-9])", "바스(?= ?[0-9])", "(?<![a-z])big(?= ?[0-9])", "(?<=[0-9] ?)big(?![a-z])", "(?<![a-z])large(?= ?[0-9])", "(?<=[0-9] ?)large(?![a-z])"],
       small: ["페이스 ?타월", "페이스 ?수건", "작은 ?수건", "소 ?수건", "핸드 ?타월", "face ?towels?", "hand ?towels?", "small towels?", "작 ?수(?![가-힣])", "작(?= ?[0-9])", "페이스(?= ?[0-9])", "(?<![a-z])small(?= ?[0-9])", "(?<=[0-9] ?)small(?![a-z])"],
-      roll: ["롤 ?휴지", "두루마리", "화장지", "휴지(?!통)", "toilet ?paper", "toilet ?roll"],
+      roll: ["롤 ?휴지", "두루마리", "화장지", "(?<!롤 ?)휴지(?!통)", "toilet ?paper", "toilet ?roll"],
       tissue: ["각 ?티슈", "티슈", "tissues?"],
       pillow: ["베개", "pillows?"],
       blanket: ["이불", "담요", "duvet", "blankets?"],
@@ -38,8 +39,8 @@
     },
     // 수건만 말하면 바스 타월로 본다(가장 흔한 요청). 결과 줄에서 1번 고칠 수 있음
     towelFallback: ["수건", "타월", "towels?"],
-    defect: ["고장", "안 ?돼", "안 ?됨", "안 ?나와", "안 ?나옴", "안 ?켜", "안 ?꺼", "안 ?열려", "안 ?잠겨", "누수", "물이? ?(조금씩 ?)?(새|세)", "안 ?내려(가|갑|감)", "안 ?빠져", "넘쳐", "새요", "샌다", "막힘", "막혔", "역류", "깨짐", "깨졌", "파손", "곰팡이", "냄새", "소음", "고쳐", "수리", "점검 ?필요",
-             "broken", "leak", "not working", "doesn'?t work", "won'?t", "clogged", "no hot water", "smell", "noisy", "repair"],
+    defect: ["고장", "안 ?돼", "안 ?됨", "안 ?나와", "안 ?나옴", "안 ?켜", "안 ?꺼", "안 ?열려", "안 ?잠겨", "누수", "안 ?내려(가|갑|감)", "안 ?빠져", "넘쳐", "새요", "샌다", "막힘", "막혔", "역류", "깨짐", "깨졌", "파손", "곰팡이", "냄새", "소음", "고쳐", "수리", "점검 ?필요",
+             "broken", "leak", "not working", "doesn'?t work", "won'?t", "clogged", "no hot water", "dripping", "smell", "noisy", "repair"],
     lost: ["두고 ?감", "두고 ?가", "놓고 ?감", "놓고 ?가", "분실", "습득", "잃어버", "lost", "left behind", "forgot", "found (a |an |the )?"],
     lostThings: ["지갑", "여권", "충전기", "휴대폰", "핸드폰", "안경", "시계", "반지", "목걸이", "귀걸이", "카드", "wallet", "passport", "charger", "phone", "glasses", "watch", "ring"],
     hand: ["다음 ?근무", "인수인계", "야간에", "주간에", "내일 ?아침", "handover", "next shift"],
@@ -77,24 +78,93 @@
     stockTowel: ["수건", "타월", "towels?"],   // 묻는 글에서 "수건" = 바스 · 페이스 두 품목
     // 호수 뒤에 오면 호수가 아닌 단위(시각 · 수량 · 가격 · 층 등)
     // "분실물 · 시계"는 단위가 아님("본관 610 분실물" — 단톡 재생 2026-12-20)
-    notRoomAfter: "(?:시(?!계)|분(?!실)|개|병|원|명|박|장|층|일|월|년|%|번째|회|만|천|롤(?!\\s*휴지)|세트|pcs|ml|kg|g\\b)"
+    notRoomAfter: "(?:시(?!계)|분(?!실)|개|병|원|명|박|장|층|일|월|년|%|번째|회|만|천(?![장정])|롤(?!\\s*휴지)|세트|pcs|ml|kg|g\\b|매(?![가-힣])|통(?![가-힣]))"
   };
+  // "물" + 새다 · 떨어지다 · 안 나오다 · 안 내려가다 · 차다 … = 생수가 아니라 하자(2026-12-22: "에어컨 물 떨어져요"가 생수 1병 불출이 됨). "물 세 병" · "차가운 물 2병"은 생수
+  const WADV = "(?:이|도|은)? ?(?:(?:조금씩|계속|자꾸|뚝뚝|똑똑|많이|좀|막|가득|잘|또|너무) ?)*";
+  const WLEAK = new RegExp("물" + WADV + "(?:새(?! ?(?:걸|것|거|로|병))|세(?! ?(?:병|개|박스|세트|셋트|통|트|팩|묶음))|샘|샙|샜|안 ?(?:나오|나옴|나옵|나와|내려|빠|뜨거|따뜻)|못 ?내려|뜨겁지|따뜻하지|미지근|차가워|차갑(?!게)|차(?=요|고|서|네|오|올| ?있|는|습)|찼|고여|고이|고임|고였|넘치|넘침|넘쳐|넘칩|흘러|흐르|역류)"
+    + "|water.{0,15}(?:drip|not (?:coming|draining|running)|overflow)", "i");
+  const WDROP = new RegExp("물" + WADV + "(?:다 ?)?떨어", "i"), WPLACE = /에어컨|천장|천정|벽|배관|파이프|세면대|싱크|수전|수도|샤워|욕실|화장실|변기|세탁기|스타일러|보일러|창문|실외기|환풍|전등|조명|aircon|ceiling/i, WADROP = /물(?:이|도|은)? ?(?:(?:많이|좀|막|또) ?)*(?:조금씩|계속|자꾸|뚝뚝|똑똑)|에서 ?물/;
+  const WVAGUE = new RegExp("(?<![가-힣])" + WDROP.source + "|(?<![가-힣])물" + WADV + "(?:쏟|엎|흘렸|흘림)", "i");   // "물 떨어졌어요"(다 마심? 샘?) · "물 쏟았어요" = 짐작하지 않고 「확인 필요」
+  const isDefectText = t => any(t, DICT.defect) || WLEAK.test(t) || (WDROP.test(t) && (WPLACE.test(t) || WADROP.test(t)));
   const ROOM_ONLY = /^\s*(?:본관|신관|본|신|main|new|annex)?\s*-?\s*[0-9]{3,4}\s*호?\s*(?:입니다|이에요|예요|요)?[\s.!~]*$/i;
   const TASK_IDS = ["trash", "swap", "collect"];   // 수량이 아니라 할 일(OPS.Desk.TASKS)
   const KNUM = { "하나": 1, "한": 1, "둘": 2, "두": 2, "셋": 3, "세": 3, "넷": 4, "네": 4, "다섯": 5, "여섯": 6, "일곱": 7, "여덟": 8, "아홉": 9, "열": 10,
                  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
-  const UNIT = "(?:\\s*(?:개|병|장|롤|세트|박스|통|매|ea|pcs|bottles?|rolls?|pieces?))?";
+  // ---- 품목 수량(2026-12-22 고침: 예전에는 두 자리까지만 읽고 못 읽으면 조용히 1 — "생수 100병"이 1병으로 기록됨) ----
+  // 불출 수 상한은 여기 한 곳(원칙 4): QMAX = 글만 보고 바로 기록하는 가장 큰 수, QCAP = 사람이 1번 확인하면 기록하는 가장 큰 수(대표 결정 465 = 가)
+  //   QCAP을 쓰는 곳: web/chat-data.js · js/desk.js(불출 저장 · 입력 칸) · chat-ai-core는 QMAX. 서버 = DB 규칙 0097 chat_parse_one(999) — 바꾸면 같이
+  const QMAX = 99, QCAP = 999;
+  const QUNIT = "(?:개(?!월)|병|장|롤(?!\\s*휴지)|세트|셋트|박스|통(?!화)|매(?![가-힣]*(?:트|일))|팩|묶음|ea(?![a-z])|pcs|bottles?|rolls?|pieces?|sheets?|sets?(?![a-z]))";
+  const KT = { 열: 10, 스물: 20, 스무: 20, 서른: 30, 마흔: 40, 쉰: 50, 예순: 60, 일흔: 70, 여든: 80, 아흔: 90 };
+  const KO1 = Object.keys(KNUM).filter(k => /[가-힣]/.test(k) && k !== "열").sort((a, b) => b.length - a.length).join("|"), EN1 = Object.keys(KNUM).filter(k => /[a-z]/.test(k)).join("|");
+  const KEND = "(?=\\s*" + QUNIT + "|[^가-힣a-z]|$)";   // 한글 수 뒤 = 단위 · 띄어쓰기 · 끝("세병" · "세 병")
+  // 수처럼 보이는 것 하나하나(앞의 꼴이 먼저). v(m) = 수 | null(숫자 같은데 못 읽음) | undefined(수량이 아님 — 시각 · 층 · 값 · 날짜)
+  const QT = [
+    ["[0-9]+(?:\\.[0-9]+)?\\s*(?:~|-|–)\\s*[0-9]+\\s*" + QUNIT, () => null],   // "2~3병"
+    ["[0-9]+\\.[0-9]+\\s*" + QUNIT, () => null],
+    ["(?:몇|여러|수십|수백|수천)(?=\\s*" + QUNIT + ")", () => null],
+    ["(?:(?:a|" + EN1 + ")\\s+)?(?:hundreds?|thousands?|dozens?|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|several)(?![a-z])", () => null],
+    ["(?:[0-9]*[일이삼사오육칠팔구]?[십백천만])+[0-9일이삼사오육칠팔구]?" + KEND, m => /^[십백천만]$/.test(m) ? undefined : stockNum(m)],
+    ["[일이삼사오육칠팔구](?=\\s*(?:병|장|롤|박스|통|개(?!월)|세트))", m => KD[m]],
+    ["(?:" + Object.keys(KT).join("|") + ")(?:" + KO1 + ")?" + KEND, m => { const k = Object.keys(KT).find(x => m.startsWith(x)); return KT[k] + (KNUM[m.slice(k.length)] || 0); }],
+    ["(?:" + KO1 + ")" + KEND, m => KNUM[m]],
+    ["(?:" + EN1 + ")(?![a-z])", m => KNUM[m]],
+    ["(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?![0-9])", m => +m.replace(/,/g, "")]
+  ].map(x => [new RegExp(x[0], "iy"), x[1]]);
+  // 바로 뒤가 이것이면 수량이 아님(시각 · 층 · 값 · 날짜 · 번호). "시트 · 시계 · 분실 · 호텔"은 낱말이라 빼 줌
+  const NOTQ = /^(?:\s?시(?!트|계|설|작)|분(?!실)|호(?!텔)|층|원|%|일(?!회)|월|년|박|[.:/][0-9]|\s*[~\-–]\s*[0-9]|\s?(?:am|pm)(?![a-z]))/i;
+  const SIZE = /[0-9]+(?:\.[0-9]+)?\s*(?:(?:ml|l|cc|kg|g|oz|cm)(?![a-z])|리터|인치|미리)/gi;   // "500ml 생수 2병"의 500은 크기
+  // ends = 품목 낱말이 끝나는 자리("생수백병"처럼 붙여 쓴 한글 수는 품목 바로 뒤일 때만)
+  function qtyTokens(t, rooms, ends) {
+    const L = [];
+    for (let i = 0; i < t.length; i++) {
+      const pv = t[i - 1] || "", dig = /[0-9]/.test(t[i]);
+      if (dig ? /[0-9]/.test(pv) || /[0-9][.,:/\-–~]$/.test(t.slice(0, i)) : !/[가-힣a-z]/.test(t[i]) || (/[0-9가-힣a-z]/.test(pv) && !ends.includes(i))) continue;
+      for (const [re, val] of QT) {
+        re.lastIndex = i; const m = re.exec(t); if (!m) continue;
+        const end0 = i + m[0].length, u = new RegExp("^\\s*(" + QUNIT + ")", "i").exec(t.slice(end0));
+        let n = val(m[0]);
+        if (n === undefined && u) n = stockNum(m[0]);   // "백 병" · "천 장" — 혼자 쓴 "천" · "만"은 단위가 있을 때만 수
+        const room = rooms.includes(m[0]) && (!u || m[0] === rooms[0]);   // 둘째부터 단위가 붙은 수("1317 205 bottles water")는 호수로 넘기지 않고 큰 수로 봄 → 확인 필요
+        const end = u ? end0 + u[0].length : end0;
+        if (n !== undefined && !room && !(dig && !u && NOTQ.test(t.slice(end0)))) L.push({ at: i, end, n, unit: u ? u[1] : "", raw: t.slice(i, end).trim(), used: false });
+        i = end - 1; break;
+      }
+    }
+    return L;
+  }
+  // 품목(at · end · pat이 있는 것)마다 수를 붙임: 바로 뒤("생수 3병" · "water x3") 또는 바로 앞("3병 생수" · "3 water"). 글이 수로 시작하면 앞의 수가 먼저("3장 수건 2병 생수")
+  //   수가 없으면 1. 다만 단위까지 쓴 수가 어느 품목에도 안 붙고 남았으면("생수 차가운 걸로 100병") 1로 짐작하지 않고 못 읽음(n null)
+  const JA = /^\s*(?:(?:을|를|은|는|도|좀|총|약)(?![가-힣]))?[\s:=(]*(?:[x×*]\s*)?$/, JB = /^\s*(?:(?:of|짜리|의)\s*)?(?:[x×*]\s*)?$/;
+  function setQty(t, its, rooms, taken) {
+    const occ = its.map(x => { const L = [], re = new RegExp(x.pat, "gi"); let m; while ((m = re.exec(t))) { if (!m[0].length) { re.lastIndex++; continue; } const e = m.index + m[0].length; if (!taken.some(([a, b]) => m.index < b && e > a && !(m.index >= x.at && e <= x.end)) || m.index === x.at) L.push([m.index, e]); } return L; });
+    t = t.replace(SIZE, m => " ".repeat(m.length));   // 자리는 그대로
+    const toks = qtyTokens(t, rooms, [].concat(...occ).map(o => o[1])).filter(k => !taken.some(([a, b]) => k.at < b && k.end > a));
+    const after = o => toks.find(k => !k.used && k.at >= o[1] && JA.test(t.slice(o[1], k.at))), before = o => toks.slice().reverse().find(k => !k.used && k.end <= o[0] && JB.test(t.slice(k.end, o[0])));
+    const order = its.map((x, i) => i).sort((a, b) => its[a].at - its[b].at);
+    const o0 = order.length ? occ[order[0]][0] : null, b0 = o0 && before(o0), lead = b0 && !(b0.n > QMAX && !b0.unit && after(o0));   // "내선 5000 생수 2"의 5000은 수량이 아님
+    for (const f of lead ? [before, after] : [after, before]) order.forEach(i => {
+      if (its[i].tok) return;
+      for (const o of occ[i]) { const k = f(o); if (k) { k.used = true; its[i].tok = k; return; } }
+    });
+    const left = toks.find(k => !k.used && k.unit);
+    its.forEach(x => { const k = x.tok || (left ? { n: null, unit: "", raw: left.raw } : null); x.qty = k && k.n ? k.n : 1; x.unit = k ? k.unit : ""; if (k && !k.n) x.bad = { id: x.id, n: null, unit: "", raw: k.raw }; });
+  }
   const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const any = (t, L) => L.some(p => new RegExp(p, "i").test(t));
   const lower = s => String(s || "").toLowerCase();
 
   // 호수: 3~4자리 숫자 중 객실 목록에 있는 것(앞뒤 숫자 · 쉼표 · 점 · 쌍점 아님, 뒤에 단위 아님). 서버 0074 chat_rooms와 같은 규칙
-  function findRooms(text, roomIds) {
+  function roomHits(text, roomIds) {   // 나온 자리마다 { no, at, end }
     const re = new RegExp("(?:^|[^0-9,.:])([0-9]{3,4})(?![0-9]|[,.:][0-9])(?!\\s*" + DICT.notRoomAfter + ")", "g");   // 뒤 쉼표 · 점은 숫자가 이어질 때만 막음("1,203" · "12.50") — "1203, 1507"은 호수(결정 350)
-    const nums = []; let m;
-    while ((m = re.exec(text))) { if (!nums.includes(m[1])) nums.push(m[1]); }
+    const L = [], ids = roomIds || [], ok = no => !ids.length || ids.some(id => String(id).split("-").slice(1).join("-") === no); let m;
+    while ((m = re.exec(text))) { const end = m.index + m[0].length; if (ok(m[1])) L.push({ no: m[1], at: end - m[1].length, end }); }
+    return L;
+  }
+  function findRooms(text, roomIds) {
     const ids = roomIds || [];
-    return nums.map(n => ({ no: n, ids: ids.filter(id => String(id).split("-").slice(1).join("-") === n) })).filter(x => x.ids.length || !ids.length);
+    return [...new Set(roomHits(text, ids).map(o => o.no))].map(n => ({ no: n, ids: ids.filter(id => String(id).split("-").slice(1).join("-") === n) }));
   }
   // 글에 쓴 동: 호수(no) 바로 앞에서 가장 가까운 동 낱말 → 없으면 글 전체에 한 동만 나오면 그 동 → 없으면 ""
   function textBld(t, no) {
@@ -107,15 +177,6 @@
     const kinds = [...new Set(hits.map(h => h[1]))];
     return kinds.length === 1 ? kinds[0] : "";
   }
-  function qtyNear(t, pat) {
-    // "생수 3병" · "생수 세 병" · "3병 생수" · "water x3" · "3 water"
-    const p = "(?:" + pat + ")";
-    const after = new RegExp(p + "\\s*(?:x|×)?\\s*([0-9]{1,2}(?![0-9])|(?:" + Object.keys(KNUM).join("|") + ")(?![가-힣a-z]))" + UNIT, "i").exec(t);
-    if (after) return toNum(after[1]);
-    const before = new RegExp("(?<![0-9가-힣a-z])([0-9]{1,2}|" + Object.keys(KNUM).join("|") + ")" + UNIT + "\\s*(?:x|×)?\\s*" + p, "i").exec(t);
-    if (before) return toNum(before[1]);
-    return 1;
-  }
   // 시각: "11~15" · "11:00~18:00" · "11시~15시" · "15~" · "15시부터" · "3시 이후"(1~7시는 오후로 봄 — 청소 시간대 10~18시, pm 표시)
   function cleanTime(t) {
     const H = "([0-9]{1,2})(?:[:시]\\s*([0-9]{2}))?\\s*(?:시|분)?";
@@ -127,7 +188,6 @@
     if (m) { const a = hm(m[1], m[2]); if (a) return { from: a.v, to: "", pm: a.pm }; }
     return null;
   }
-  const toNum = v => { const n = /^[0-9]+$/.test(v) ? +v : KNUM[lower(v)] || 1; return Math.max(1, Math.min(99, n)); };
   // 수건 세트(대표 결정 411 = 가, 2026-12-21): 1세트 = 바스 1 + 페이스 1. "수건 2셋 · 수건 2세트 · 수건 두 세트 · towel 2 sets · 2 sets of towels"
   //   → { n, at, end, amb }. "수건 셋"처럼 숫자 없이 "셋"만 쓰면 3개인지 3세트(또는 1세트)인지 애매 → amb(지금처럼 바스 3 + 「확인 필요」)
   //   숫자 없는 "수건 세트"는 1세트. 세트 없이 "수건"만 쓰면 지금처럼 바스(towelFallback) — 이 함수는 null
@@ -237,14 +297,14 @@
     if (rs.length === 1 && ROOM_ONLY.test(t)) return Object.assign(out, { kind: "chat", room, rid });
     // 재고(결정 389): 호수 없는 재고 글 · 재고 물음에 단 답장. 하자 · 분실물 낱말이 있으면 그쪽
     //   호수처럼 보이는 수("바스 1000")가 모두 재고 수량으로 쓰였으면 재고
-    if (!ctx.noStock && !any(t, DICT.defect) && !any(t, DICT.lost)) { const sk = stockOf(t, ctx);   // noStock = 서버에 0092가 없음(부르는 쪽이 정함)
+    if (!ctx.noStock && !isDefectText(t) && !any(t, DICT.lost)) { const sk = stockOf(t, ctx);   // noStock = 서버에 0092가 없음(부르는 쪽이 정함)
       if (sk && (!rs.length || (ctx.replyTo && ctx.replyTo.kind === "stock") || (any(t, DICT.stock) && rs.every(r => sk.lines.some(l => l.qty === +r.no))))) return Object.assign(out, sk); }
     const nb = room && !rid ? { need: "bld" } : {};
     // 품목(사전 + 부르는 쪽이 준 품목 이름)
     const names = {};
     Object.keys(DICT.items).forEach(id => { names[id] = DICT.items[id].slice(); });
     (ctx.items || []).forEach(x => { if (!x || !x.id) return; names[x.id] = (names[x.id] || []).concat([x.ko, x.en].filter(Boolean).map(s => esc(lower(s)))); });
-    const items = [];
+    const items = [], near = [];   // near = 글에서 수를 찾아 붙일 품목(할 일 · 수건 세트는 아님)
     const taken = [];
     // 긴 말부터(“수건 교체”가 “수건”보다 먼저)
     const pairs = [];
@@ -256,27 +316,34 @@
       if (!m) return;
       if (taken.some(([a, b]) => m.index < b && m.index + m[0].length > a)) return;   // 이미 잡힌 말의 일부
       taken.push([m.index, m.index + m[0].length]);
-      items.push({ id, qty: TASK_IDS.includes(id) ? 1 : qtyNear(t, p) });
+      const x = { id, qty: 1 }; items.push(x);
+      if (!TASK_IDS.includes(id)) near.push(Object.assign(x, { pat: names[id].slice().sort((a, b) => b.length - a.length).join("|"), at: m.index, end: m.index + m[0].length }));
     });
     // 수건 n세트(결정 411) = 바스 n + 페이스 n. "바스 타월 2세트"처럼 이미 잡힌 말과 겹치면 건너뜀. "수건 셋"(숫자 없음)은 바스 3 + 「확인 필요」
-    let setNeed = "";
+    let setNeed = ""; const setAt = [];
     const ts = towelSet(t);
     if (ts && !taken.some(([a, b]) => ts.at < b && ts.end > a)) {
       taken.push([ts.at, ts.end]);
-      const q = Math.max(1, Math.min(99, ts.n));
-      if (ts.amb) { if (!items.some(x => x.id === "big")) items.push({ id: "big", qty: q }); setNeed = "check"; }
-      else ["big", "small"].forEach(id => { const x = items.find(i => i.id === id); if (x) x.qty = Math.min(99, x.qty + q); else items.push({ id, qty: q }); });
+      if (ts.amb) { if (!items.some(x => x.id === "big")) items.push({ id: "big", qty: ts.n }); setNeed = "check"; }
+      else ["big", "small"].forEach(id => { const x = items.find(i => i.id === id); if (x) setAt.push([x, ts.n]); else items.push({ id, qty: ts.n, unit: "세트" }); });
     }
     // "수건"만 말하면 바스 타월(이미 잡힌 말 · 바스 타월이 있으면 건너뜀)
     if (!items.some(x => x.id === "big")) DICT.towelFallback.some(p => {
       const m = new RegExp(p, "i").exec(t);
       if (!m || taken.some(([a, b]) => m.index < b && m.index + m[0].length > a)) return false;
-      items.push({ id: "big", qty: qtyNear(t, p) }); return true;
+      const x = { id: "big", qty: 1, pat: p, at: m.index, end: m.index + m[0].length, towel: true }; items.push(x); near.push(x); return true;
     });
-    extra.forEach(x => { if (x.kind === "deliv" && x.item && !items.some(i => i.id === x.item)) items.push({ id: x.item, qty: qtyNear(t, esc(lower(x.phrase))) }); });
+    extra.forEach(x => { if (x.kind === "deliv" && x.item && !items.some(i => i.id === x.item)) { const p = esc(lower(x.phrase)), at = t.indexOf(lower(x.phrase)), y = { id: x.item, qty: 1 }; items.push(y); if (!TASK_IDS.includes(x.item)) near.push(Object.assign(y, { pat: p, at, end: at + x.phrase.length })); } });
+    setQty(t, near, rs.map(r => r.no), taken);
+    { const tw = items.find(x => x.towel && x.tok && /^(세트|셋트|sets?)$/i.test(x.unit)); if (tw && !items.some(x => x.id === "small")) items.push({ id: "small", qty: tw.qty, unit: tw.unit, bad: tw.bad && Object.assign({}, tw.bad, { id: "small" }) }); }   // "수건 1,000세트" · "수건 열두 세트"도 바스 + 페이스(411)
+    setAt.forEach(([x, n]) => { x.qty += n; });
+    // 99를 넘거나 못 읽은 수: 자동으로 기록하지 않음(줄이지도 않음) — 읽은 수는 qx로 결과 줄에
+    if (WVAGUE.test(t) && items.some(x => x.id === "water" && !x.tok)) setNeed = "check";
+    const qx = items.map(x => x.bad || (x.qty > QMAX ? { id: x.id, n: x.qty, unit: x.unit || "", raw: "" } : null)).filter(Boolean);
+    items.forEach((x, i) => { items[i] = { id: x.id, qty: x.qty }; });
     const xk = k => extra.some(x => x.kind === k);
     const how = Object.keys(DICT.how).find(k => any(t, DICT.how[k])) || "";
-    const isDefect = any(t, DICT.defect) || xk("defect"), isLost = any(t, DICT.lost) || xk("lost") || (any(t, DICT.lostThings) && /(두고|놓고|있어요|있습니다|발견|found|left)/.test(t)), isHand = any(t, DICT.hand) || xk("hand");
+    const isDefect = isDefectText(t) || xk("defect"), isLost = any(t, DICT.lost) || xk("lost") || (any(t, DICT.lostThings) && /(두고|놓고|있어요|있습니다|발견|found|left)/.test(t)), isHand = any(t, DICT.hand) || xk("hand");
     // 대화: 호수 · 품목 · 하자 · 분실물 · 요청 낱말이 없고(이것들이 먼저), 인사 · 짧은 답이거나 아주 짧은 글(5자 이하, 숫자 없음)
     const plain = !rs.length && !items.length && !isDefect && !isLost && !isHand && !any(t, DICT.request);
     if (plain && (xk("chat") || DICT.chat.some(p => new RegExp("^[\\s.!~,·]*" + p + "[\\s.!~,·^]*$", "i").test(t) || new RegExp("(^|\\s)" + p + "($|[\\s.!~,])", "i").test(t) && t.length <= 20) || (t.replace(/\s/g, "").length <= 5 && !/[0-9]/.test(t))))
@@ -299,7 +366,7 @@
     }
     if (items.length && !isDefect) {
       if (!room) return Object.assign(out, { need: "room" }, doneD ? { done: true } : {});
-      return Object.assign(out, { kind: "deliv", room, rid, items: items.slice(0, 10), item: items[0].id, qty: items[0].qty, how }, doneD ? { done: true } : {}, nb, setNeed && !nb.need ? { need: setNeed } : {});
+      return Object.assign(out, { kind: "deliv", room, rid, items: items.slice(0, 10), item: items[0].id, qty: items[0].qty, how }, doneD ? { done: true } : {}, nb, setNeed && !nb.need ? { need: setNeed } : {}, qx.length ? { need: "check", qx } : {});   // 수가 문제면 동 고르기(bld)보다 먼저 — 동을 골라도 기록을 만들 수 없음
     }
     if (isDefect) return room ? Object.assign(out, { kind: "defect", room, rid }, nb) : Object.assign(out, { need: "room" });
     if (isLost) return room ? Object.assign(out, { kind: "lost", room, rid }, nb) : Object.assign(out, { need: "room" });
@@ -312,53 +379,135 @@
   //   · 호수 있는 조각 → 새 건. 같은 호수가 다시 나오면 그 건에 붙임(같은 방 여러 품목 = 1건)
   //   · 호수 없는 조각에 요청 낱말(품목 · 하자 · 분실물 · 청소)이 있으면 앞 건에 붙임(앞 건이 없으면 다음 건) — "1203 생수 2병, 수건 3장"
   //   · 호수 없는 조각이 "급해요" · "11~15"처럼 누구 것인지 모르는 말이면 → 모든 건에 「확인 필요」(need check), 급함은 글 전체(urgent)
-  //   · 호수만 있고 요청이 없는 건("1203, 1204 생수 2병"의 1203) → kind none + need check(옆 건을 짐작해 붙이지 않음 — 원칙 8)
+  //   · 호수만 있고 요청이 없는 건("1203 퇴실, …") → kind none + need check. 쉼표로 나란한 호수("1203, 1204 생수 2병")는 아래 나란한 호수와 같음
+  //   · 한 방 글에 하자 + 물건 요청 → 두 건(하자 · 불출, withRest)
+  //   · 쉼표 없이 한 조각에 호수가 둘 이상(2026-12-22 — 1204 수건이 1203으로 가던 오류) → cutRooms: 호수마다 건을 나눔("1203 생수 2병 1204 수건 3장").
+  //     호수가 나란하거나("1203 1204 생수 2병") 어느 방 것인지 모르면 그 방들 모두 같은 요청 + need check + amb(이 기기 표시용 칸, 서버로 보내지 않음) — 기록 안 만듦
   //   · 최대 10건, 넘으면 over = 남은 건 수(화면이 "나눠 보내 주세요")
   //   결과: { ok, src:"rule", kind:"multi", list:[parse 결과 + frag(그 조각 글 — 화면 안에서만, 서버로 보내지 않음)], urgent, lang, over? }
-  const SPLIT = /\s*(?:[,\n;/，、]|\s그리고\s|\sand\s|\.(?=\s)|\s+\+\s+)\s*/i;
+  const SPLIT = /\s*(?:,(?![0-9]{3}\s*(?:개|병|장|롤|세트|매|통|박스|ea|pcs|bottles?|rolls?|pieces?)|[0-9]00(?![0-9]|\s*호))|[\n;/，、]|\s그리고\s|\sand\s|\.(?=\s)|\s+\+\s+)\s*/i;
+  const BLDW = "(?:본관|신관|(?<![가-힣])[본신]|(?<![a-z])(?:main|new)(?: ?building)?|(?<![a-z])annex)";
+  const LEAD = new RegExp(BLDW + "\\s*-?\\s*$", "i");   // 호수 바로 앞 동 낱말은 그 호수 것
+  const JOIN = new RegExp("^(?:\\s|호(?!텔)|실|하고|이?랑|[와과및&~\\-–+→>·(),]|에서|방|둘 ?다|to(?![a-z])|" + BLDW + ")*$", "i");   // 호수와 호수 사이가 이것뿐이면 나란한 호수
+  const MOVE = /^\s*(?:호(?!텔))?\s*(?:으로|로|에(?!어))(?![가-힣])/;   // "1203 수건 1204로 갖다 주세요"
+  // 한 조각 안의 호수마다 나눔 → [{ no, txt, amb? }]. req = 요청 낱말이 있는지
+  function cutRooms(sg, occ, req) {
+    const at = occ.map((o, i) => { const L = LEAD.exec(sg.slice(i ? occ[i - 1].end : 0, o.at)); return { no: o.no, end: o.end, from: L ? o.at - L[0].length : o.at }; });
+    const head = sg.slice(0, at[0].from), n = at.length;
+    const c = at.map((o, i) => { const to = i < n - 1 ? at[i + 1].from : sg.length; return { no: o.no, name: sg.slice(o.from, o.end), rest: sg.slice(o.end, to) }; });
+    c.forEach(x => { x.req = req(x.rest); x.bare = !x.req && JOIN.test(x.rest); });
+    if (req(head)) {   // 요청이 호수보다 먼저: "생수 2병 1203 수건 3장 1204"처럼 마지막 호수 뒤에만 요청이 없을 때만 짝이 맞음
+      if (!c[n - 1].req && c.slice(0, -1).every(x => x.req)) return c.map((x, i) => ({ no: x.no, txt: (i ? c[i - 1].rest : head).trim() + " " + x.name + (i === n - 1 ? x.rest : "") }));
+      return c.map(x => ({ no: x.no, txt: x.name + " " + head.trim() + x.rest, amb: true }));   // "생수 2병 1203 1204" · "수건 1203 2장 1204 3장"
+    }
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      let j = i; while (j < n - 1 && c[j].bare) j++;
+      if (j > i && c[j].req) { for (let k = i; k <= j; k++) out.push({ no: c[k].no, txt: c[k].name + " " + c[j].rest.trim(), amb: true }); }
+      else if (j > i) for (let k = i; k <= j; k++) out.push({ no: c[k].no, txt: c[k].name + (k === j ? c[k].rest : ""), run: true });
+      else if (i === n - 1 && i && !c[i].req && c[i - 1].req && (c[i].bare || (MOVE.test(c[i].rest) && !isDefectText(lower(c[i - 1].rest))))) { const w = c[i - 1].rest; out[out.length - 1].amb = true; out.push({ no: c[i].no, txt: c[i].name + " " + w.trim(), amb: true }); }   // "1203 생수 2병 1204" · "1203 수건 1204로": 어느 방?
+      else out.push({ no: c[i].no, txt: c[i].name + c[i].rest });
+      i = j;
+    }
+    if (head.trim()) out.forEach(x => { x.txt = head.trim() + " " + x.txt; });
+    const last = out[n - 1], tail = x => { const t = lower(x.txt); return any(t, DICT.negate) || any(t, DICT.doneDeliv); };
+    if (tail(last)) out.forEach(x => { if (!tail(x)) x.chk = true; });   // "… 드렸어요" · "… 취소"가 앞 방에도 걸리는 말인지 모름
+    return out;
+  }
+  // 한 방 글에 다른 종류 요청이 같이 있으면 빠뜨리지 않음(2026-12-22 — "물이 안 나와요 생수 2병도 주세요"의 생수가 표시 없이 빠지던 것).
+  //   원칙 8 한 곳: 글에 있는 품목 · 분실물 · 청소 말이 만든 건(p)에 쓰이지 않고 남으면 반드시 건 하나를 더 돌려준다
+  //   · 다른 말과 따로 떨어진 마디의 분명한 요청(물건은 수 · 요청 말이 있을 때, 청소 글의 "생수 2병도") = 기록할 건
+  //   · 한 마디에 섞였거나 이미 한 일("수건 갖다 놨어요")이면 짐작하지 않고 need check = 결과 줄에 "기록 안 만듦"
+  //   · 물건 이름만 있고 수 · 요청 말이 없으면("다리미 고장 났어요 교체해 주세요") 고장 난 물건으로 봄 · "문 앞에 두고 가 주세요"는 분실물이 아님
+  const CLAUSE = /(?<=[요음함됨데네]|(?<!두|놓)고|(?<!갖|져)다|(?<!에)서|(?:두|놓)고 ?감)\s+|[\n,;/，、.!?]+\s*(?![0-9])|\s그리고\s|\s+and\s+/i;
+  const LOSTW = /(?:두고|놓고) ?(?:감(?!사)|갔|가셨|가신|간 )|분실|습득|잃어버|left behind/i, LOSTSURE = new RegExp("분실|습득|잃어버|" + DICT.lostThings.join("|"), "i");
+  const CLEANW = new RegExp(DICT.clean.full.concat(DICT.clean.towelOnly, DICT.clean.none, ["재실 ?(?:정비|청소)", "청소(?!기)", "make ?up"]).join("|"), "i");
+  function withRest(p, body, ctx) {
+    if (!p.room || !["deliv", "defect", "lost", "clean"].includes(p.kind)) return [p];
+    const t = lower(body).replace(/\s+/g, " "), one = Object.assign({}, ctx, { txtBld: textBld(t, p.room) || ctx.txtBld || "", noStock: true }), read = x => parse(p.room + " " + x, one);
+    const L = body.split(CLAUSE).map(x => (x || "").replace(new RegExp("(?:" + BLDW + "\\s*-?\\s*)?(?<![0-9])" + p.room + "(?![0-9])\\s*호?", "gi"), " ").trim()).filter(Boolean);
+    const out = [], used = new Set();
+    const add = (kind, x, d, sure) => out.push(Object.assign(d.kind === kind ? d : Object.assign(d, { kind, items: [], item: "", qty: 0 }), { room: p.room, rid: p.rid, urgent: p.urgent, frag: x }, p.amb ? { amb: true } : {}, !sure ? { need: "check" } : p.need && !p.qx && !d.qx ? { need: p.need } : {}));
+    const pick = (kind, ok, whole) => {   // 분명한 마디가 있으면 그것, 없으면 whole(need check)
+      const M = L.filter(ok); if (M.length) { const f = M.join(", "), d = read(f); if (d.kind === kind) { M.forEach(x => used.add(x)); add(kind, f, d, true); return; } }
+      if (whole) add(kind, body, read(whole), false);
+    };
+    if (p.kind === "defect" || p.kind === "clean") {
+      const C = DICT.clean, inClean = x => p.kind === "clean" && (any(x, C.trash) || any(x, C.towel) || any(x, C.bed) || any(x, C.stay) || any(x, C.full) || any(x, C.towelOnly));   // 청소 요청의 종류로 이미 들어감
+      const m = t.match(MIXED), done = any(t, DICT.doneDeliv);
+      const isAsk = x => { const l = lower(x); if (isDefectText(l) || inClean(l)) return false; const d = read(x); return d.kind === "deliv" && !d.done && (HASQ.test(l) || any(l, DICT.request) || /좀|도(?![가-힣])|please|need/.test(l) || x.length <= 6); };
+      const clear = L.some(isAsk), its = !clear && done && L.filter(x => !inClean(lower(x)) && !isDefectText(lower(x))).find(x => { const d = read(x); return d.items.length && DICT.doneDeliv.some(q => new RegExp(q, "i").test(t)); });
+      if (clear || !m || done) pick("deliv", isAsk, its || (done && m ? m.join(", ") : ""));
+      else { const d = read(m.join(", ")); if (d.kind === "deliv") add("deliv", m.join(", "), d, p.kind === "clean"); }
+    }
+    if (p.kind !== "lost" && LOSTW.test(t)) pick("lost", x => LOSTW.test(x) && LOSTSURE.test(x) && !isDefectText(lower(x)) && read(x).kind === "lost", "분실물");
+    if ((p.kind === "defect" || p.kind === "lost") && CLEANW.test(t)) pick("clean", x => { const l = lower(x); return CLEANW.test(l) && !isDefectText(l) && !LOSTW.test(l); }, "청소");
+    if (used.size && !p.amb) p = Object.assign({}, p, { frag: L.filter(x => !used.has(x)).join(", ") || body });
+    return [p].concat(out);
+  }
+  const HASQ = new RegExp("[0-9]+(?!\\s*(?:시|분|층|호))|(?:" + KO1 + ")\\s*" + QUNIT, "i");
+  // 한 마디에 섞인 물건: 수 + 단위 또는 요청 말이 바로 붙어 있는 것만("생수 2병 에어컨 고장" · "세탁기 고장 세제 필요")
+  const MIXED = new RegExp("(?:" + DICT.items.water.concat(["big", "small", "roll", "tissue", "pillow", "blanket", "topper", "detergent", "bag", "hanger", "iron"].flatMap(k => DICT.items[k]), DICT.towelFallback).join("|") + ")(?:\\s*(?:[0-9]{1,5}|" + KO1 + ")\\s*" + QUNIT + "|(?:도|좀|을|를)?\\s*(?:좀\\s*)?(?:필요|주세요|부탁|갖다 ?주|가져다 ?주))", "gi");
+  function single(t0, ctx) {
+    const p = parse(t0, ctx), list = withRest(p, t0, ctx);
+    return list.length < 2 ? p : { ok: true, src: "rule", kind: "multi", list: list.map(q => Object.assign({ frag: t0 }, q)), urgent: p.urgent, lang: p.lang, ko: "", en: "", room: "", rid: "", items: [] };
+  }
   function parseMany(text, ctx) {
     ctx = ctx || {};
     const t0 = String(text || "");
-    const all = findRooms(lower(t0), ctx.rooms);
-    if (all.length < 2) return parse(t0, ctx);
+    // 둘째부터 단위가 붙은 수("1317 205 bottles water")는 호수로 나누지 않음
+    const QU = new RegExp("^\\s*" + QUNIT, "i"), occOf = x => { const L = roomHits(x, ctx.rooms); return L.filter((o, i) => !i || !QU.test(x.slice(o.end))); };
+    const all = [...new Set(occOf(lower(t0)).map(o => o.no))];
+    if (all.length < 2) return single(t0, ctx);
+    if (any(lower(t0), DICT.stock)) { const p = parse(t0, ctx); if (p.kind === "stock" && all.every(no => (p.lines || []).some(l => l.qty === +no))) return p; }   // "재고 바스 1203 페이스 1204"
     // 글 전체에 한 동만 쓰였으면("신관 1203, 1204 생수") 동 낱말이 없는 조각에도 그 동(조각에 동 낱말이 있으면 그것이 먼저)
     const tb = textBld(lower(t0), ""); if (tb) ctx = Object.assign({}, ctx, { txtBld: tb });
-    const segs = t0.split(SPLIT).map(x => x.trim()).filter(Boolean);
-    const groups = []; let shared = false, sharedUrg = false; const pend = [];
-    const reqWords = x => { const t = lower(x); return any(t, DICT.defect) || any(t, DICT.lost) || any(t, DICT.clean.stay) || any(t, DICT.clean.full) || any(t, DICT.clean.towelOnly)
+    const segs = [], bareSeg = x => { const o = occOf(lower(x)); return o.length > 0 && JOIN.test(x.split(new RegExp(o.map(k => k.no).join("|"))).join(" ")); };
+    // 쉼표 · 줄바꿈으로 나란한 호수("1203, 1204 생수 2병" · "1203 생수 2병, 1204")도 빈칸으로 쓴 것과 같게(Ops 11기 판단 — 한 방만 기록하면 다른 방이 빠짐)
+    t0.split(SPLIT).map(x => x.trim()).filter(Boolean).forEach((x, i, L) => {
+      const k = segs.length - 1, has = findRooms(lower(x), ctx.rooms).length > 0;
+      if (k >= 0 && has && (bareSeg(segs[k]) || (bareSeg(x) && i === L.length - 1 && findRooms(lower(segs[k]), ctx.rooms).length))) segs[k] += " " + x; else segs.push(x);
+    });
+    const groups = []; let shared = false, sharedUrg = false, run = []; const pend = [];
+    const reqWords = x => { const t = lower(x); return isDefectText(t) || any(t, DICT.lost) || any(t, DICT.clean.stay) || any(t, DICT.clean.full) || any(t, DICT.clean.towelOnly)
       || any(t, DICT.clean.none) || DICT.towelFallback.some(p => new RegExp(p, "i").test(t)) || Object.keys(DICT.items).some(id => any(t, DICT.items[id]))
-      || (ctx.items || []).some(it => it && [it.ko, it.en].filter(Boolean).some(n => t.includes(lower(n)))); };
+      || (ctx.items || []).some(it => it && [it.ko, it.en].filter(Boolean).some(n => t.includes(lower(n)))) || (ctx.extra || []).some(e => e && e.phrase && t.includes(lower(e.phrase))); };
+    const share = x => { const t = lower(x), u = any(t, DICT.urgent); if (u || cleanTime(t)) { shared = true; if (u) sharedUrg = true; } };
     segs.forEach(sg => {
-      const rs = findRooms(lower(sg), ctx.rooms);
-      if (rs.length) {
-        // 조각 하나에 호수 둘 이상("1203 1204 생수") — 앞 호수들은 요청 없는 건(확인 필요), 마지막 호수가 조각 글을 가짐
-        rs.forEach((r, i) => {
-          const txt = i === rs.length - 1 ? sg : r.no;
-          const g = groups.find(x => x.no === r.no);
-          if (g) g.txt.push(txt); else groups.push({ no: r.no, txt: pend.splice(0).concat([txt]) });
+      const lw = lower(sg), src = lw.length === sg.length ? sg : lw, occ = occOf(lw);
+      if (occ.length) {
+        const L = occ.length > 1 ? cutRooms(src, occ, reqWords) : [{ no: occ[0].no, txt: sg }];
+        if (occ.length > 1) { const h = src.slice(0, occ[0].at); if (!reqWords(h)) share(h); }   // "긴급 1203 … 1204 …"
+        run = [];
+        L.forEach(r => {
+          let g = groups.find(x => x.no === r.no);
+          if (g) g.txt.push(r.txt); else groups.push(g = { no: r.no, txt: pend.splice(0).concat([r.txt]) });
+          if (r.amb) g.amb = true; if (r.chk) g.chk = true; if (r.run) run.push(g);
         });
       } else if (reqWords(sg)) {
-        if (groups.length) groups[groups.length - 1].txt.push(sg); else pend.push(sg);
-      } else if (any(lower(sg), DICT.urgent) || cleanTime(lower(sg))) { shared = true; if (any(lower(sg), DICT.urgent)) sharedUrg = true; }
+        if (run.length) run.forEach(g => { g.txt.push(sg); g.amb = true; });   // "1203 1204, 생수 2병"
+        else if (groups.length) groups[groups.length - 1].txt.push(sg); else pend.push(sg);
+      } else share(sg);
       // 그 밖("부탁해요" · "감사합니다")은 건에 붙이지 않는다
     });
     if (pend.length && groups.length) groups[0].txt = pend.concat(groups[0].txt);
-    if (groups.length < 2) return parse(t0, ctx);
-    const list = groups.slice(0, 10).map(g => {
+    if (groups.length < 2) return single(t0, ctx);
+    const full = [].concat(...groups.map(g => {
       const frag = g.txt.join(", ");
       let p = parse(frag, ctx);
       if (p.kind === "chat") p = Object.assign(p, { kind: "none" });
       if (p.kind === "none" && !p.need) p = Object.assign(p, { room: p.room || g.no, need: "check" });   // 호수만 있고 요청을 못 읽음
-      if (shared && !p.need) p.need = "check";
+      if (g.amb) { p.need = "check"; p.amb = true; }
+      if ((shared || g.chk) && !p.need) p.need = "check";
       if (sharedUrg) p.urgent = true;   // 건 안의 "급해요"는 그 건만(parse가 봄), 따로 떨어진 "급해요"는 모든 건
-      return Object.assign(p, { frag });
-    });
+      return withRest(Object.assign(p, { frag }), frag, ctx);
+    })), list = full.slice(0, 10);
     const lang = /[가-힣]/.test(t0) ? "ko" : /[a-z]{2,}/i.test(t0) ? "en" : "";
     const out = { ok: true, src: "rule", kind: "multi", list, urgent: sharedUrg, lang, ko: "", en: "", room: "", rid: "", items: [] };
-    if (groups.length > 10) out.over = groups.length - 10;
+    if (full.length > 10) out.over = full.length - 10;
     return out;
   }
   const NAME = { stock: "재고", clean: "청소 요청", deliv: "키핑 불출", defect: "시설 하자", lost: "분실물", hand: "인수인계", chat: "대화", multi: "여러 건", none: "" };
-  OPS.ChatParse = { parse, parseMany, findRooms, cleanTime, textBld, stockNum, stockOf, DICT, NAME };
+  OPS.ChatParse = { QMAX, QCAP, parse, parseMany, findRooms, cleanTime, textBld, stockNum, stockOf, DICT, NAME };
   if (typeof module !== "undefined" && module.exports) module.exports = OPS.ChatParse;
 })(typeof window !== "undefined" ? window : globalThis);

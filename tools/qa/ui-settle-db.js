@@ -72,20 +72,21 @@ const NAME = ['HongSecretGuest', 'KimSecretGuest'], PHONE = ['010-2345-6789', '0
   rec('새 화면: 건수 타일(행 · 연락처 출처 · 국적)이 원본과 같음', JSON.stringify(mine.grid) === JSON.stringify(naV.grid), `원본 ${naV.grid.join(' | ')} / 새 ${mine.grid.join(' | ')}`);
   { const s1 = await pg.evaluate(() => { const e = document.getElementById('steps'); return { t: e.textContent.replace(/\s+/g, ' ').trim(), now: (e.querySelector('.now') || {}).textContent || '' }; });
     const n = Number(mine.iss.replace(/\D/g, '')) || 0;
-    rec('다음 할 일 줄(DB 명단): 결과 뒤 확인 필요가 있으면 ② 확인 필요 N건 보기(지금) → ③ 날짜 골라 16칸 복사(또는 엑셀)', (n ? new RegExp('확인 필요 ' + n + '건 보기').test(s1.now) : /16칸 복사/.test(s1.now)) && /③ 날짜 골라 16칸 복사\(또는 엑셀\)/.test(s1.t), `${s1.t.slice(0, 110)} | now: ${s1.now}`); }
+    // 2026-12-22 대표 지시: 복사가 먼저(② 지금 = 「날짜별 DB 복사」), 확인 필요 · 틀린 줄은 ③ "확인"
+    rec('다음 할 일 줄(DB 명단): 결과 뒤 ② 맨 위 「날짜별 DB 복사」(지금) → ③ 확인 필요 N건 보기', /날짜별 DB 복사/.test(s1.now) && (n ? new RegExp('③ .*확인 필요 ' + n + '건 보기').test(s1.t) : /③/.test(s1.t)), `${s1.t.slice(0, 140)} | now: ${s1.now}`); }
   { const f = await pg.evaluate(() => ({ btn: !document.getElementById('issMore').hidden, txt: document.getElementById('issMore').textContent, fold: document.getElementById('issFold').hidden, copy: !!document.querySelector('[data-copy="main"]:not([hidden])') }));
     const n = Number(mine.iss.replace(/\D/g, '')) || 0;
     rec('(12/16 대표 지적) 확인 필요 목록은 기본 접힘 · 복사 단추는 그대로 보임', n ? f.btn && f.fold && new RegExp('펼치기 \\(' + n + '건').test(f.txt) && f.copy : !f.btn && f.copy, JSON.stringify(Object.assign({ n }, f))); }
   rec('새 화면: 확인 필요 수가 원본과 같음', naV.iss.replace(/\D/g, '') === mine.iss.replace(/\D/g, ''), `${naV.iss} / ${mine.iss}`);
   const myCopy = {};
   for (const bb of ['main', 'annex']) { await pg.click(`[data-copy="${bb}"]`); await pg.waitForTimeout(300); myCopy[bb] = await pg.evaluate(() => navigator.clipboard.readText()); }
-  // [2026-12-17 결정 271 = 가] 못 구한 연락처(객실번호로 채운 칸) · 국적(KOR 기본값)은 빈칸으로 복사 — 나머지 14칸은 원본(na/)과 글자까지 같음
+  // [2026-12-17 결정 271 = 가] 못 구한 국적(KOR 기본값)은 빈칸 · [2026-12-22 대표 지시] 못 구한 연락처 = 객실 호수(원본 na/의 객실번호 칸, 신관은 윙스 앞 3을 뗀 실제 호수) — 나머지 칸은 원본과 글자까지 같음
   { const cmp = (mine, na) => { const A = mine.split('\n'), B = na.split('\n'); if (A.length !== B.length) return { ok: false, why: 'rows' };
-      let blank = 0; for (let i = 0; i < A.length; i++) { const a = A[i].split('\t'), b = B[i].split('\t'); if (a.length !== 16 || b.length !== 16) return { ok: false, why: 'cols' };
-        for (let c = 0; c < 16; c++) { if (a[c] === b[c]) continue; if ((c === 14 || c === 11) && a[c] === '') { blank++; continue; } return { ok: false, why: `줄 ${i} 칸 ${c}` }; } }
-      return { ok: true, blank }; };
+      let blank = 0, room = 0; for (let i = 0; i < A.length; i++) { const a = A[i].split('\t'), b = B[i].split('\t'); if (a.length !== 16 || b.length !== 16) return { ok: false, why: 'cols' };
+        for (let c = 0; c < 16; c++) { if (c === 14 && /^\d{3,5}$/.test(b[c]) && a[c] === b[c].replace(/^3(\d{3,4})$/, (x, d) => String(+d))) { room++; continue; } if (a[c] === b[c]) continue; if (c === 11 && a[c] === '') { blank++; continue; } return { ok: false, why: `줄 ${i} 칸 ${c}` }; } }
+      return { ok: true, blank, room }; };
     const m = cmp(myCopy.main, naCopy.main), a = cmp(myCopy.annex, naCopy.annex);
-    rec('행 복사(본관 · 신관 16열): 못 구한 연락처 · 국적만 빈칸(271), 나머지 칸은 원본과 글자까지 같음', m.ok && a.ok && m.blank + a.blank > 0, JSON.stringify({ m, a })); }
+    rec('행 복사(본관 · 신관 16열): 못 구한 연락처 = 객실 호수 · 국적만 빈칸, 나머지 칸은 원본과 글자까지 같음', m.ok && a.ok && m.room + a.room > 0, JSON.stringify({ m, a })); }
   // 2026-12-15 대표 지적 "DB 명단 정리 프로그램이 사라졌네?" — 윙스만 올리면 「16열 DB 명단 만들기」 카드가 보이고, 그 카드로 예약표만 더 올리면(윙스 다시 안 고름) 한 번에 올린 것과 같은 16열이 나온다
   { const p2 = await c2.newPage(); await p2.goto(BASE + 'settle/db.html?grade=detail'); await p2.waitForTimeout(1000);
     const take = (one, keep) => p2.evaluate(async ([f, k]) => { await window.__settleDbTake([new File([new Uint8Array(f[1])], f[0])], k); }, [one, keep]);
@@ -97,7 +98,7 @@ const NAME = ['HongSecretGuest', 'KimSecretGuest'], PHONE = ['010-2345-6789', '0
       const pick = (t, cols) => t.split('\n').filter(Boolean).map(l => { const c = l.split('\t'); return cols.map(i => c[i]).join('|'); }).sort().join('\n');
       const C = [0, 1, 4, 6, 7, 8, 9, 10];
       const sameRows = w1.split('\n').filter(Boolean).length === myCopy.main.split('\n').filter(Boolean).length, sameCols = pick(w1, C) === pick(myCopy.main, C);
-      rec('윙스만 16열: 행 수 · 윙스 칸(체크인 · 체크아웃 · 성함 · 예약날짜 · 리드타임 · 숙박일 · 숙박비 · ADR)이 예약표를 함께 올린 결과와 같음 + 빈 칸 안내(연락처 · 국적)', sameRows && sameCols && /빈 칸: 연락처\(못 찾음 — 빈칸으로 복사/.test(note), JSON.stringify({ sameRows, sameCols, note: note.slice(0, 60) })); }
+      rec('윙스만 16열: 행 수 · 윙스 칸(체크인 · 체크아웃 · 성함 · 예약날짜 · 리드타임 · 숙박일 · 숙박비 · ADR)이 예약표를 함께 올린 결과와 같음 + 빈 칸 안내(연락처 · 국적)', sameRows && sameCols && /연락처: 못 찾음 — 객실 호수로 복사/.test(note), JSON.stringify({ sameRows, sameCols, note: note.slice(0, 60) })); }
     await take(files[1], true); await p2.waitForSelector('#resCard:not([hidden])', { timeout: 15000 }).catch(() => {});
     const a2 = await p2.evaluate(() => ({ need: !document.getElementById('needCard').hidden, res: !document.getElementById('resCard').hidden, files: [...document.querySelectorAll('#files li')].length }));
     let c3 = ''; if (a2.res) { await p2.click('[data-copy="main"]'); await p2.waitForTimeout(300); c3 = await p2.evaluate(() => navigator.clipboard.readText()); }
@@ -133,8 +134,8 @@ const NAME = ['HongSecretGuest', 'KimSecretGuest'], PHONE = ['010-2345-6789', '0
     const cp = {}; for (const bb of ['main', 'annex']) { await p3.click(`[data-copy="${bb}"]`); await p3.waitForTimeout(300); cp[bb] = await p3.evaluate(() => navigator.clipboard.readText()); }
     const v3 = await p3.evaluate(() => ({ note: document.getElementById('fillNote').textContent, body: document.body.innerText, tile: [...document.querySelectorAll('#grid > div > b')].map(x => x.textContent.trim()) }));
     const row1201 = cp.main.split('\n').find(l => l.includes(NAME[0])) || '', rowAn = cp.annex.split('\n')[0] || '';
-    rec('(결정 258) 윙스만: 연락처 칸 = OPS 손님 목록 번호(본관 1201 → 010-2345-6789), 예약번호가 다른 줄은 채우지 않고 빈칸(271), 안내 "OPS 손님 목록 2건"(메신저 줄 포함)',
-      row1201.split('\t')[14] === PHONE[0] && rowAn.split('\t')[14] === '' && /OPS 손님 목록 2건/.test(v3.note),
+    rec('(결정 258) 윙스만: 연락처 칸 = OPS 손님 목록 번호(본관 1201 → 010-2345-6789), 예약번호가 다른 줄은 채우지 않고 객실 호수(신관 윙스 3101 → 101, 2026-12-22), 안내 "OPS 손님 목록 2건"(메신저 줄 포함)',
+      row1201.split('\t')[14] === PHONE[0] && rowAn.split('\t')[14] === '101' && /OPS 손님 목록 2건/.test(v3.note),
       JSON.stringify({ c: row1201.split('\t')[14], an: rowAn.split('\t')[14] === '010-9999-8888', note: v3.note.slice(0, 40), tile: v3.tile[1] }));
     { const row1299 = cp.main.split('\n').find(l => l.split('\t')[14] && l.split('\t')[14].includes('secretwhats')) || '';
       rec('(결정 329 · 0083) 윙스만: 번호 없는 손님(본관 1299) = 메신저 "왓츠앱 아이디" · 안내 "OPS 손님 목록 2건" · 타일에 메신저 1',
@@ -142,6 +143,49 @@ const NAME = ['HongSecretGuest', 'KimSecretGuest'], PHONE = ['010-2345-6789', '0
         JSON.stringify({ c: row1299.split('\t')[14], note: v3.note.slice(0, 40), tile: v3.tile[1], onScreen: v3.body.includes('secretwhats') })); }
     rec('(결정 258) 연락처 번호는 화면 글자 · console에 없음(행 복사 · 내려받기에만)', !PHONE.some(x => v3.body.includes(x)) && !l3.join('\n').includes(PHONE[1]) && !v3.body.includes('01099998888'), '없음');
     await c3.close(); }
+  // [2026-12-22 대표 지시 "17일, 18일 … 딱 정해 가지고 DB 명단 복사"] 6일 · 600줄 넘는 윙스: 맨 위 「날짜별 DB 복사」 — 모든 날짜 단추가 첫 화면~한 번 내린 안 · 날짜 복사 = 그 체크인만 · 여러 날짜 · 연락처 = 호수
+  for (const vw of [{ width: 1440, height: 900, nm: 'PC' }, { width: 390, height: 844, nm: '휴대폰' }]) {
+    const c4 = await b.newContext({ viewport: { width: vw.width, height: vw.height }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
+    await libs(c4); await c4.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net\/npm\/@supabase/, r => r.abort());
+    await c4.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://127.0.0.1:8765' });
+    const p4 = await c4.newPage(); const l4 = []; p4.on('pageerror', e => l4.push(e.message));
+    await p4.goto(BASE + 'settle/db.html?grade=detail'); await p4.waitForTimeout(800);
+    const big = await p4.evaluate(() => { const X = XLSX, days = ['2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22'], rows = [['전체 고객 목록'], ['UH FLAT 서초'], [], ['상태', '예약번호', '객실번호', '고객명', '입실일자', '퇴실일자', '박수', '객실타입', '총금액', '예약일자', '거래처', '국적']];
+      let k = 0; days.forEach((d, di) => { for (let i = 0; i < 107; i++) { const an = i % 3 === 0, fl = 2 + (i % 15), rm = an ? '3' + fl + String(1 + (i % 20)).padStart(2, '0') : String(fl) + String(1 + (i % 14)).padStart(2, '0'); k++;
+        const co = new Date(Date.parse(d) + 864e5).toISOString().slice(0, 10); rows.push(['RS', 'WS' + String(100000 + k), rm, '손님' + k, d, co, 1, 'A', 100000, '2026-12-01', '아고다', 'KOR']); } });
+      const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(rows), 'Sheet1'); return { bytes: Array.from(new Uint8Array(X.write(wb, { type: 'array', bookType: 'xlsx' }))), n: rows.length - 4 }; });
+    await p4.evaluate(async f => { await window.__settleDbTake([new File([new Uint8Array(f)], 'wings-big.xlsx')]); }, big.bytes);
+    await p4.waitForSelector('#qcCard:not([hidden])', { timeout: 15000 }).catch(() => {}); await p4.waitForTimeout(800);
+    const pos = await p4.evaluate(() => { const bs = [...document.querySelectorAll('#qcList [data-qcopy]')]; return { n: document.querySelectorAll('#qcList .qc-r').length, maxY: Math.max(...bs.map(x => x.getBoundingClientRect().bottom + scrollY)), vh: innerHeight, rc: (document.getElementById('rcCard').getBoundingClientRect().top + scrollY), qc: document.getElementById('qcCard').getBoundingClientRect().top + scrollY }; });
+    rec(`(12/22) ${vw.nm}: 윙스 ${big.n}줄 · 6일 → 맨 위 「날짜별 DB 복사」 6줄, 모든 날짜 복사 단추가 첫 화면~한 번 내린 안(아래 끝 ≤ 화면 2장) · ② 틀린 줄보다 위`, big.n > 600 && pos.n === 6 && pos.maxY <= pos.vh * 2 && pos.qc < pos.rc, JSON.stringify(pos));
+    if (vw.nm === 'PC') {
+      await p4.click('#qcList [data-qcopy="main"][data-ci="2026-12-19"]'); await p4.waitForTimeout(300);
+      const t1 = await p4.evaluate(() => navigator.clipboard.readText()), L1 = t1.split('\n').filter(Boolean);
+      const b1 = await p4.evaluate(() => ({ btn: document.querySelector('#qcList [data-qcopy="main"][data-ci="2026-12-19"]').textContent, ok: document.getElementById('qcOk-2026-12-19').textContent }));
+      rec('(12/22) 날짜 줄 [본관 n줄 복사] 1번 = 그 체크인(12/19)만 · 단추 "✓ 복사함 hh:mm" · 그 줄 옆 결과 한 줄', L1.length > 0 && L1.every(l => l.startsWith('2026-12-19\t')) && /^✓ 복사함 \d\d:\d\d · 본관 \d+줄 복사/.test(b1.btn) && /12\/19 \d+줄/.test(b1.ok), JSON.stringify({ n: L1.length, b1 }));
+      rec('(12/22) 연락처 칸 = 객실 호수(본관)', L1.every(l => /^\d{3,4}$/.test(l.split('\t')[14]) && !/^3\d{4}$/.test(l.split('\t')[14])), L1.slice(0, 2).map(l => l.split('\t')[14]).join(','));
+      await p4.click('#qcList [data-qcopy="annex"][data-ci="2026-12-17"]'); await p4.waitForTimeout(300);
+      const tA = (await p4.evaluate(() => navigator.clipboard.readText())).split('\n').filter(Boolean);
+      rec('(12/22) 연락처 칸 = 객실 호수(신관 — 윙스 3xxx가 아니라 실제 호수)', tA.length > 0 && tA.every(l => l.startsWith('2026-12-17\t') && /^\d{3,4}$/.test(l.split('\t')[14]) && !l.split('\t')[14].startsWith('3')), tA.slice(0, 3).map(l => l.split('\t')[14]).join(','));
+      await p4.check('[data-qpick="2026-12-21"]'); await p4.check('[data-qpick="2026-12-18"]'); await p4.click('[data-qmulti="annex"]'); await p4.waitForTimeout(300);
+      const tm = (await p4.evaluate(() => navigator.clipboard.readText())).split('\n').filter(Boolean), msg = await p4.evaluate(() => document.getElementById('qcMsg').textContent);
+      const ds = tm.map(l => l.split('\t')[0]), sorted = ds.every((d, i) => !i || ds[i - 1] <= d);
+      rec('(12/22) 여러 날짜(12/21 · 12/18 체크) [고른 날짜 신관 복사] = 그 두 날짜만 · 체크인 순 · 결과에 날짜 · 줄 수', tm.length > 0 && ds.every(d => d === '2026-12-18' || d === '2026-12-21') && sorted && ds[0] === '2026-12-18' && /12\/18 \d+줄 · 12\/21 \d+줄 = \d+줄 복사/.test(msg), msg.slice(0, 120));
+      const st4 = await p4.evaluate(() => document.getElementById('steps').textContent.replace(/\s+/g, ' '));
+      rec('(12/22) 다음 할 일 = 복사가 먼저, 틀린 줄은 "확인"', /날짜별 DB 복사/.test(st4) && !/고치고 \[확인함\]/.test(st4), st4.slice(0, 120));
+    }
+    if (vw.nm === 'PC') {   // 2026-12-22 Ops 후속: ① 새 파일이 틀리면 옛 날짜 단추가 남지 않음 ② 카드번호 모양으로 비운 연락처도 호수
+      const badF = await p4.evaluate(() => { const X = XLSX, wb = X.utils.book_new(); X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['아무', '머리'], ['1', '2']]), 'Sheet1'); return Array.from(new Uint8Array(X.write(wb, { type: 'array', bookType: 'xlsx' }))); });
+      await p4.evaluate(async f => { await window.__settleDbTake([new File([new Uint8Array(f)], 'not-wings.xlsx')]); }, badF); await p4.waitForTimeout(800);
+      const q2 = await p4.evaluate(() => ({ hidden: document.getElementById('qcCard').hidden, n: document.querySelectorAll('#qcList [data-qcopy]').length }));
+      rec('(12/22 후속) 틀린 새 파일을 올리면 옛 「날짜별 DB 복사」 단추가 남지 않음', q2.hidden && q2.n === 0, JSON.stringify(q2));
+      const cf = await p4.evaluate(() => { const row = Array.from({ length: 16 }, () => 'x'); row[14] = ''; return SettleDb.sheetRow({ row, src: { contact: '객실번호(카드번호 모양 비움)' }, w: { room: '101', wingsRoom: '3101' } })[14]; });
+      const code = await p4.evaluate(() => fetch('db-calc.js').then(r => r.text()));
+      rec('(12/22 후속) 카드번호 모양으로 비운 연락처 = 못 구한 연락처 → 객실 호수(신관 3101 → 101)', cf === '101' && /cardFix\+\+/.test(code) && /contact: "객실번호\(카드번호 모양 비움\)"/.test(code), cf);
+    }
+    rec(`(12/22) ${vw.nm}: 화면 오류 없음`, !l4.length, l4.slice(0, 2).join(' | ') || '0');
+    await c4.close();
+  }
   const [dl] = await Promise.all([pg.waitForEvent('download'), pg.click('#dl')]);
   const dlPath = path.join(W, 'shots', 'db-out.xlsx'); await dl.saveAs(dlPath);
   const dlText = await pg.evaluate(bytes => { const wb = XLSX.read(new Uint8Array(bytes), { type: 'array' }); return wb.SheetNames.map(n => XLSX.utils.sheet_to_csv(wb.Sheets[n])).join('\n'); }, Array.from(fs.readFileSync(dlPath)));

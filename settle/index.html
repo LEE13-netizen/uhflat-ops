@@ -91,7 +91,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
 <script src="../web/csv.js?v=dev"></script><script src="../web/audit.js?v=dev"></script>
 <script src="audit-view.js?v=dev"></script><link rel="stylesheet" href="audit-view.css?v=dev"><!-- 2026-12-19 검수 형식(결정 371) 공통 부품 -->
 <link rel="stylesheet" href="settle-v7.css?v=dev"><script src="shell-v7.js?v=dev"></script><!-- 2026-12-22 결정 433~436: v7 머리줄 탭 · PC 왼쪽 메뉴 줄 · 판정 · KPI · 표(모양만) -->
-<script src="selfcheck.js?v=dev"></script><script src="bld.js?v=dev"></script><script src="ledger.js?v=dev"></script><!-- 2026-12-22 결정 442 · 443: [전체 | 본관 | 신관] --><!-- 2026-12-21 플랫폼별 금액표 --><!-- 2026-12-20 예약표 자체 점검(결정 374~376) -->
+<script src="issues.js?v=dev"></script><!-- 2026-12-22 특이사항 되읽기 --><script src="explain.js?v=dev"></script><!-- 2026-12-22 차이 풀이 한 줄 --><script src="selfcheck.js?v=dev"></script><script src="bld.js?v=dev"></script><script src="ledger.js?v=dev"></script><!-- 2026-12-22 결정 442 · 443: [전체 | 본관 | 신관] --><!-- 2026-12-21 플랫폼별 금액표 --><!-- 2026-12-20 예약표 자체 점검(결정 374~376) -->
 </head>
 <body>
 <header><div class="wrap top">
@@ -126,6 +126,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     <div id="verdict"></div>
     <div id="notes"></div>
     <ul class="probs pl" id="probs"></ul>
+    <div class="is-box" id="issBox" hidden></div><!-- 2026-12-22 이 날 적은 특이사항(표 줄과 맞지 않은 것 · 파일을 올리기 전) -->
     <div class="av-okline" id="okline" hidden><b>✓ 이 날짜 · 플랫폼 파일 범위에서 틀린 줄이 없습니다</b>파일이 없는 플랫폼은 「파일 없음」 — 그 플랫폼 파일을 올리면 다시 계산합니다</div>
     <div class="save" id="save"></div>
     <div class="av-foot"><span>금액 = 그날 체크인한 예약의 예약표 금액(숙박 전체) · 예약번호는 뒤 4자리만 · 손님 이름 · 연락처 없음</span><span class="sp"></span><span>같은 파일 묶음은 다시 저장하지 않음(지문)</span></div>
@@ -146,7 +147,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   const won = n => (n == null ? "—" : Math.round(n).toLocaleString("ko-KR") + "원");
   const signWon = n => (n > 0 ? "+" : "") + won(n);
   const A = window.SettleAudit;
-  const st = { tol: 0, files: [], res: null, run: null, saveState: "", saveErr: null, runId: null, sync: null };
+  const st = { tol: 0, files: [], res: null, run: null, saveState: "", saveErr: null, runId: null, sync: null, iss: { yms: new Set(), rows: [], names: {}, err: null, busy: null } };
 
   // ---------- 시작 ----------
   SettleStore.ready().then(async S => {
@@ -158,6 +159,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     // 결정 270: 예약표는 연동 자료(구글 예약표 → 정산 줄, 0072)로 읽는다 — 지난달 · 이번 달 · 다음 달
     const ym = SettleSheet.kstYm();
     st.sync = await SettleSheet.fetch(S, [SettleSheet.ymAdd(ym, -1), ym, SettleSheet.ymAdd(ym, 1)]);
+    if (st.sync && st.sync.ok) SettleLedger.colorsFrom(st.sync.parts);   // B: 시트 「플랫폼 색상」이 연동에 오면 그 색 · 순서(없으면 엔진 기본 표)
     try { const P = await S.api.opsGet("property", "main"); st.rooms = (P && P.rooms) || null; } catch (e) { st.rooms = null; }   // 객실 타입(없으면 동 평균)
     syncLine();
     SettleBld.mount($("bldBar"), () => { drawSelf(st.res && st.res.range); if (st.res) drawVerdict(st.res); drawLedger(); });
@@ -265,6 +267,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     if (r && r.range && st.sel === "all") return dayList(r.range);
     return [st.sel || kd(-1)];
   }
+  const I = window.SettleIssues;
   function drawLedger() {
     const L = window.SettleLedger, r = st.res;
     if (!r && !(st.sync && st.sync.ok)) { $("resCard").hidden = true; return; }
@@ -281,11 +284,36 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     $("dBad").innerHTML = badDays.length ? "⚠ 확인 있는 날: " + badDays.slice(0, 8).map(d => `<button type="button" class="chip" data-d="${esc(d)}">${esc(d.slice(5).replace("-", "/"))}</button>`).join("") + (badDays.length > 8 ? ` 외 ${badDays.length - 8}일` : "") : "";
     const list = L.rows(byDate, dates, fileChs);
     const inSel = p => all || p.date === one;
-    const after = a => r ? r.problems.map((p, i) => [p, i]).filter(([p]) => inSel(p) && inB(p) && (p.chKey || p.channel) === a.ch).map(([p, i]) => probLi(p, i, r)).join("") : "";
+    const after = a => { if (!r) return ""; const ps = r.problems.map((p, i) => [p, i]).filter(([p]) => inSel(p) && inB(p) && (p.chKey || p.channel) === a.ch); return SettleExplain.line(a, ps.map(([p]) => [kindOf(p)[0], (p.sheetAmount || 0) - (p.platformAmount || 0)])) + ps.map(([p, i]) => probLi(p, i, r)).join(""); };   // C: 차이 풀이 한 줄이 맨 앞
+    const keep = I.snap($("probs"), r);   // 열어 둔 양식 · 적던 글 · 펼친 근거(같은 결과일 때만 되살림)
     $("probs").innerHTML = (list.length ? L.html(list, after, { ids: r ? { s: "tSheet", p: "tPlat" } : null, total: all ? "기간 합계" : "합계" }) : `<li class="av-grp pl-empty">${esc(one)} 체크인 예약이 ${B === "all" ? "" : SettleBld.label(B) + " "}예약표에 없습니다</li>`) + noneHtml(r, dates, inSel);
+    I.restore($("probs"), keep, r);
     $("period").textContent = (all ? `· ${r.range.from} ~ ${r.range.to} 체크인` : `· ${one} 체크인`) + (r ? (r.source === "sync" ? " · 예약표 = 연동 자료" : " · 예약표 = 올린 파일") + ` · 허용차 ${st.tol.toLocaleString("ko-KR")}원` : " · 예약표 = 연동 자료 · 플랫폼 파일을 올리면 옆 칸이 채워집니다");
     const shownBad = r ? r.problems.filter(p => inSel(p) && (inB(p) || !p.bld)).length : 0;
     $("okline").hidden = !r || !!shownBad;
+    drawIss(dates, r ? r.problems.filter(p => inSel(p) && (inB(p) || !p.bld)) : []);
+    ensureIss(dates);
+  }
+  // ---------- 특이사항 되읽기(2026-12-22 대표 지시) — 적은 것이 다시 열어도 보인다. 읽기 = 서버 규칙(daily = 결과 등급) ----------
+  const pKey = p => I.key(p.date || (st.res && st.res.period), p.roomText, I.last4(p.resNo));
+  const issOf = p => { const k = pKey(p); return st.iss.rows.filter(x => x.kind === "daily" && I.keyOf(x) === k); };
+  async function ensureIss(dates) {
+    const need = I.yms(dates).filter(m => !st.iss.yms.has(m)); if (!need.length || st.iss.busy || st.iss.err) return;   // 실패 뒤에는 [다시 불러오기]를 누를 때만
+    need.forEach(m => st.iss.yms.add(m));   // 기다리기 전에 표시(같은 순간 두 번 부르지 않게)
+    const S = await SettleStore.ready(); if (S.mode === "nologin") return;
+    st.iss.busy = I.load(S, need.map(m => m + "-01"), ["daily"]);
+    const got = await st.iss.busy; st.iss.busy = null;
+    if (got.err) { st.iss.err = got.err; need.forEach(m => st.iss.yms.delete(m)); } else st.iss.err = null;
+    const have = new Set(st.iss.rows.map(x => x.id).filter(Boolean));
+    st.iss.rows = st.iss.rows.concat(got.rows.filter(x => !have.has(x.id))); Object.assign(st.iss.names, got.names);
+    drawLedger();
+  }
+  $("issBox").addEventListener("click", e => { if (e.target.closest("[data-iss-retry]")) { st.iss.err = null; drawLedger(); } });
+  function drawIss(dates, shown) {
+    const box = $("issBox"), set = new Set(dates), keys = new Set(shown.map(pKey));
+    const rest = st.iss.rows.filter(x => x.kind === "daily" && set.has(x.occurred_on) && !keys.has(I.keyOf(x)));
+    box.hidden = !rest.length && !st.iss.err;
+    box.innerHTML = (st.iss.err ? I.errLine(st.iss.err) : "") + (rest.length ? `<h3>${shown.length ? "이 날 다른 특이사항" : "이 날 적은 특이사항"} ${rest.length}건</h3>` + rest.map(x => I.line(x, st.iss.names, st.me, { where: true })).join("") : "");
   }
   // 결정 442: 동 화면의 「동 모름」 — 예약표와 맞추지 못한 플랫폼 줄(객실 없음 · 상품명에 동 없음) · 동을 못 나눈 기타 결제. 어느 동에서나 보인다
   function noneHtml(r, dates, inSel) {
@@ -314,7 +342,8 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     return `<li data-i="${i}" class="pl-sub">
         <div class="av-row"><span class="c c1">└ ${esc(p.date.slice(5).replace("-", "/"))} · ${esc(p.roomText || "—")}</span><span class="c c2">${esc(kindOf(p)[0])}</span><span class="c c3">${esc(A.last4(p.resNo))}</span>
           <span class="c why">예약표 ${won(p.sheetAmount)} ↔ 파일 ${won(p.platformAmount)}</span><span class="c r">${p.diff == null ? '<span class="q">—</span>' : p.diff ? `<span class="x">${signWon(p.diff)}</span>` : "0"}</span><span class="c fix">고칠 곳 <b>${esc(fix)}</b></span></div>
-        <div class="av-li-act"><button type="button" class="btn" data-issue="${i}">특이사항 남기기</button><span class="st" id="is${i}"></span><details><summary>근거 보기(양쪽 값)</summary>${ev}</details></div>
+        ${issOf(p).map(x => I.line(x, st.iss.names, st.me)).join("")}
+        <div class="av-li-act"><button type="button" class="btn" data-issue="${i}">${issOf(p).length ? "특이사항 더 적기" : "특이사항 남기기"}</button><span class="st" id="is${i}"></span><details><summary>근거 보기(양쪽 값)</summary>${ev}</details></div>
       </li>`;
   }
   function drawResult(r) {
@@ -409,9 +438,13 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
       const last4 = (String(p.resNo || "").replace(/[^A-Za-z0-9]/g, "").slice(-4)) || null;
       out.className = "saving"; out.textContent = "저장 중…";
       try {
-        await S.api.putIssue({ occurred_on: p.date || st.res.period, kind: "daily", res_last4: last4, room, amount_before: p.sheetAmount == null ? null : Math.round(p.sheetAmount), amount_after: p.platformAmount == null ? null : Math.round(p.platformAmount),
-          cause: f.querySelector("#c" + i).value.trim(), action: f.querySelector("#a" + i).value.trim() || null, run_id: S.mode === "server" ? st.runId : null });
-        out.className = "saved"; out.textContent = "✓ 특이사항 저장됨"; f.remove(); b.disabled = true;
+        const row = { occurred_on: p.date || st.res.period, kind: "daily", res_last4: last4, room, amount_before: p.sheetAmount == null ? null : Math.round(p.sheetAmount), amount_after: p.platformAmount == null ? null : Math.round(p.platformAmount),
+          cause: f.querySelector("#c" + i).value.trim(), action: f.querySelector("#a" + i).value.trim() || null, run_id: S.mode === "server" ? st.runId : null };
+        const got = await S.api.putIssue(row);
+        f.remove();   // 저장한 양식은 닫고(다시 그릴 때 되살리지 않음), 다른 줄에 열어 둔 양식은 그대로
+        st.iss.rows.push(Object.assign({ id: got && got.id, created_at: new Date().toISOString(), created_by: S.mode === "server" ? (st.me && st.me.uid) : "local", status: "미처리" }, row));
+        drawLedger();
+        const o2 = $("is" + i); if (o2) { o2.className = "saved"; o2.textContent = "✓ 특이사항 저장됨 — 다시 열어도 이 줄 아래에 보입니다"; }
       } catch (err) { out.className = "failed"; out.textContent = "! " + err.message + " — 고친 뒤 [저장]을 다시 누르세요"; }
     };
   });

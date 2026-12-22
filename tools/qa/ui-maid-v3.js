@@ -3,11 +3,11 @@
 //   ① 머리줄 이름이 잘리지 않음(결함 3) · 근무 동은 아래 작은 줄
 //   ② P2 "지금 할 일 ▶" 한 줄 = 목록 첫 카드의 호수 · 큰 단추 글자와 같음(누르는 단추 아님)
 //   ③ P1 카드마다 있던 린넨 안내 줄(lnl no) = 카드 안 0 · 위에 한 번
-//   ④ 아래 줄 [문제 알리기] · [폐기 적기] · [도움] 글자 한 줄(결함 4) · 44px 이상
+//   ④ 아래 줄 [문제 알리기] · [폐기 · 오염 · 분실] · [도움] 글자 한 줄(결함 4) · 44px 이상
 //   ⑤ 「청소 기록」 창: 맨 위 단계 표시 2칸 · 묶음 순서 = ① 수건 · 린넨 → ② 인스펙(P4) · 왼쪽 굵은 띠 없음 · [✔ 청소 완료]가 밀지 않아도 보임 · 맨 위부터(P3)
 //   ⑥ [✔ 청소 완료] 뒤 같은 창 = ② 인스펙 단계(단계 표시: 린넨 ✓ · 인스펙 지금) · 인스펙 묶음이 창 위쪽에(P3)
 //   ⑦ 재실 방: 인스펙 칸 없음(2026-12-19 퇴실 정비만) · 침구 "해당 없음" 줄 글자가 세로로 쪼개지지 않음(결함 2)
-//   ⑧ 누름 수 그대로(퇴실 방: 시작 1 · 린넨 걷음 8 · [회수와 같음] 1 · [청소 완료] 1) · 화면 오류 0 · 가로 넘침 0
+//   ⑧ 누름 수(퇴실 방: 시작 1 · [이상 없음] 1 · 기본값 없는 침구 6 · [청소 완료] 1) · 화면 오류 0 · 가로 넘침 0
 //   시험 자료 · 이름 · 항목은 지어낸 값. 로컬 저장 + 서버 규칙 흉내 — 운영 DB는 보지 않는다
 const { open, chromium } = require('./ui-common.js');
 const D = '2026-12-02';
@@ -35,6 +35,7 @@ const login = async P => { await P.evaluate(() => {
       c = H.zoneFrom(c, c.items[0].id, '가짜 구역 가'); c = H.zoneFrom(c, c.items[3].id, '가짜 구역 나');
       c.items.forEach((x, i) => { x.to = 'hk'; x.when = i === 5 ? 'out' : 'all'; });
       window.__guardRole = 'MG'; await window.OPS.Store.set('linenCfg', H.DOC, H.forSave(c, null, { on: true }, D));
+      const PM = JSON.parse(localStorage.getItem('opsFrame:v1:property')).main; Object.keys(PM.rooms).forEach(id => { if (!PM.rooms[id].type && !PM.rooms[id].sheetType) PM.rooms[id].sheetType = '가짜 2인'; }); await window.OPS.Store.set('property', 'main', PM);   // 타입 → 2인실(수건 기본값만 있음)
       const types = {}; Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:property')).main.rooms).forEach(r => { const t = (r.sheetType || r.type || '').replace(/\s+/g, ' ').trim(); if (t) types[t] = 2; });
       await window.OPS.Store.set('linenCfg', 'main', { sets: { 2: { large: 2, small: 2, bed: 1 }, 3: { large: 3, small: 3, bed: 2 } }, types, short: {} }); window.__guardRole = '';
     }, D);
@@ -62,7 +63,7 @@ const login = async P => { await P.evaluate(() => {
     rec(`③ ${theme}: P1 린넨 안내 줄 = 카드 안 0 · 위에 1`, lst.inCard === 0 && lst.top === 1, JSON.stringify({ inCard: lst.inCard, top: lst.top }));
     // ④ 아래 줄
     const bar = await P.evaluate(() => [...document.querySelectorAll('#fsView .fsbar button')].map(e => { const r = e.getBoundingClientRect(); const t = [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim(); const rg = document.createRange(); const tn = [...e.childNodes].find(n => n.nodeType === 3 && n.textContent.trim()); let lines = 0; if (tn) { rg.selectNodeContents(tn); lines = new Set([...rg.getClientRects()].filter(x => x.width > 1).map(x => Math.round(x.top))).size; } return { t, h: Math.round(r.height), lines }; }));
-    rec(`④ ${theme}: 아래 줄 단추 글자 한 줄 · 44px 이상(결함 4)`, bar.length >= 2 && bar.every(x => x.lines === 1 && x.h >= 44), JSON.stringify(bar));
+    rec(`④ ${theme}: 아래 줄 단추 글자 한 줄(「폐기 · 오염 · 분실」만 두 줄까지) · 44px 이상(결함 4)`, bar.length >= 2 && bar.every(x => x.lines >= 1 && x.lines <= (/오염/.test(x.t) ? 2 : 1) && x.h >= 44), JSON.stringify(bar));
     // ⑤ 「청소 기록」 창
     let taps = 0; const tap = async sel => { await P.locator(sel).first().click(); taps++; await P.waitForTimeout(150); };
     await tap(`[data-fsrow="${O1}"] [data-svc="start"]`); await P.waitForTimeout(600);
@@ -70,10 +71,10 @@ const login = async P => { await P.evaluate(() => {
       return { open: document.getElementById('dlg').open, steps: [...b.querySelectorAll('.wksteps .wkst')].map(e => (e.classList.contains('on') ? '*' : '') + e.textContent.trim()), secs: secs.join(), h4: [...b.querySelectorAll('.wksec h4')].map(e => e.textContent.replace(/\s+/g, ' ').trim().slice(0, 12)), band: Math.max(...[...b.querySelectorAll('.wksec')].map(e => parseFloat(getComputedStyle(e).borderLeftWidth))), endIn: end.bottom <= innerHeight + 1 && end.top >= 0, top: b.scrollTop }; });
     rec(`⑤ ${theme}: 창 맨 위 단계 표시 2칸(지금 = ① 수건 · 린넨) · 묶음 순서 ① 수건 · 린넨 → ② 인스펙(P4) · 띠 없음`, w1.open && w1.steps.length === 2 && /^\*① 수건/.test(w1.steps[0]) && /② 인스펙/.test(w1.steps[1]) && w1.secs === 'ln,in' && /^① 수건/.test(w1.h4[0]) && /^② 인스펙/.test(w1.h4[1]) && w1.band <= 1, JSON.stringify(w1));
     rec(`⑤ ${theme}: [✔ 청소 완료]가 밀지 않아도 보임 · 창은 맨 위부터(P3)`, w1.endIn && w1.top === 0, JSON.stringify({ endIn: w1.endIn, top: w1.top }));
-    for (const kk of ['large', 'small', 'mq', 'tq', 'ms', 'ts', 'pc', 'dc']) { const l = P.locator(`#dlg [data-lnc="rc.${kk}.${kk === 'large' || kk === 'small' ? 2 : 1}"]`); if (await l.count()) await tap(`#dlg [data-lnc="rc.${kk}.${kk === 'large' || kk === 'small' ? 2 : 1}"]`); }
-    await tap('#dlg [data-lncsame="1"]');
+    if (await P.locator('#dlg [data-lnpick="std"]').count()) await tap('#dlg [data-lnpick="std"]');
+    const pre = taps - 1; for (const kk of ['mq', 'tq', 'ms', 'ts', 'pc', 'dc']) { const l = P.locator(`#dlg [data-lnc="ln.${kk}.1"]`); if (await l.count()) await tap(`#dlg [data-lnc="ln.${kk}.1"]`); }
     await tap('#dlg .wkend'); await P.waitForTimeout(900);
-    rec(`⑧ ${theme}: 퇴실 방 누름 = 시작 1 + 린넨 걷음 8 + [회수와 같음] 1 + [청소 완료] 1 = 11(바꾸기 전과 같음)`, taps === 11, taps);
+    rec(`⑧ ${theme}: 퇴실 방(수건만 기본값 있는 방) 누름 = 시작 1 + [이상 없음] 1 + 기본값 없는 침구 6 + [청소 완료] 1 = 9(바꾸기 전 11)`, pre === 1 && taps === 9, taps);
     // ⑥ 인스펙 단계
     const w2 = await P.evaluate(() => { const d = document.getElementById('dlg'), b = document.getElementById('dlgBody'), sec = b.querySelector('.wksec.wkin'); const st = [...b.querySelectorAll('.wksteps .wkst')];
       return { open: d.open, end: (b.querySelector('.wkend') || {}).textContent, ln: st[0] ? st[0].className : '', inn: st[1] ? st[1].className : '', secTop: sec ? Math.round(sec.getBoundingClientRect().top - b.getBoundingClientRect().top) : 9999, bh: Math.round(b.clientHeight) }; });
@@ -83,6 +84,7 @@ const login = async P => { await P.evaluate(() => {
     await P.locator(`[data-fsrow="${S1}"] [data-svc="start"], [data-fsrow="${S1}"] [data-work]`).first().click(); await P.waitForTimeout(700);
     const sw = await P.evaluate(() => ({ in: document.querySelectorAll('#dlgBody .wksec.wkin, #dlgBody [data-inspa]').length, steps: document.querySelectorAll('#dlgBody .wksteps').length, h4: [...document.querySelectorAll('#dlgBody .wksec h4')].map(e => e.textContent.replace(/\s+/g, ' ').trim().slice(0, 8)) }));
     rec(`⑦ ${theme}: 재실 방 「청소 기록」 = 수건 · 린넨만(인스펙 칸 · 단계 표시 없음 — 2026-12-19 인스펙은 퇴실 정비만)`, sw.in === 0 && sw.steps === 0 && sw.h4.length === 1 && /^수건/.test(sw.h4[0]), JSON.stringify(sw));
+    const df = P.locator('#dlg [data-lnpick="diff"]'); if (await df.count()) { await df.click(); await P.waitForTimeout(150); }   // 해당 없음 줄은 [다르게 넣었음]일 때만
     const na = await P.evaluate(() => { const e = document.querySelector('#dlgBody .lncr.lncnas .sub'); if (!e) return null; const r = e.getBoundingClientRect(), lh = parseFloat(getComputedStyle(e).lineHeight) || 20; return { w: Math.round(r.width), lines: Math.round(r.height / lh), t: e.textContent.slice(0, 30) }; });
     rec(`⑦ ${theme}: 재실 방 침구 "해당 없음" 품목 이름 줄 = 넓게(세로로 쪼개지지 않음, 결함 2)`, na && na.w >= 200 && na.lines <= 3, JSON.stringify(na));
     await noDlg(P);
@@ -93,4 +95,4 @@ const login = async P => { await P.evaluate(() => {
   const f = R.filter(x => !x).length;
   console.log(f ? `결과: 실패 ${f} / ${R.length}` : `결과: 통과 ${R.length}`);
   process.exit(f ? 1 : 0);
-})().catch(e => { console.log('[FAIL] 시험 중단 — ' + (e && e.message || e)); process.exit(1); });
+})().catch(e => { console.log('[FAIL] 시험 중단 — ' + String(e && e.stack || e).split('\n').slice(0, 14).join(' ⏎ ')); process.exit(1); });

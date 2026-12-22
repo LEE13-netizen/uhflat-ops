@@ -1619,7 +1619,7 @@ html,body{overscroll-behavior-y:contain}
 /* [web] 2026-12-06 3단계 ② 키핑 일반 직원(룸메이드) 단순 화면 — js/app.js fsView · docs/현장직원-단순화면-설계.md 3 · 4 · 6장
    메뉴 없이 한 화면. 색의 뜻은 하나씩: 빨강 = 들어가지 마세요 · 노랑 = 새 내용 · 초록 = 끝 · 회색 = 기다림 · 수리 중. 단추는 48px 이상 */
 body.fsimple>header,body.fsimple .side,body.fsimple #scrim,body.fsimple>footer,body.fsimple #openbar{display:none!important}
-body.fsimple main{padding-top:0;padding-bottom:calc(104px + env(safe-area-inset-bottom))}
+body.fsimple main{padding-top:0;padding-bottom:calc(var(--fsbar-h,calc(92px + env(safe-area-inset-bottom))) + 12px)}   /* --fsbar-h = 아래 단추 줄의 실제 높이(js/app.js fitBar) — 글꼴 · 글자 크기가 달라도 마지막 내용이 안 가림 */
 body.fsimple .undobar{bottom:calc(92px + env(safe-area-inset-bottom))}
 body.fsimple .opstoast{top:max(12px,env(safe-area-inset-top));bottom:auto;transform:translate(-50%,-160%)}
 body.fsimple .opstoast.on{transform:translate(-50%,0)}
@@ -2136,8 +2136,6 @@ table.ct tr.ctsub{display:none}.ctmo{display:none}.ctgoc{white-space:nowrap}
 .lnpads{display:grid;grid-template-columns:repeat(6,minmax(44px,1fr));gap:6px}
 .lnpad{min-height:44px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:18px;font-weight:700;cursor:pointer}
 .lnpad.on{border-width:3px;border-color:var(--accent);background:var(--accent-bg)}
-.lncsame{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px;border:1px dashed var(--line);border-radius:10px}
-.lncsame p{flex:1;margin:0}
 .lndev ul{margin:4px 0 8px;padding-left:18px;font-size:14px}
 /* [web] 2026-12-09 인스펙(룸메이드 청소 인스펙션) — 인스펙 창: 구역 접기 · 줄마다 큰 단추 2개(O · X), 다 누르기 전에는 맨 아래 단추가 꺼져 있다 */
 .ipc{margin-left:6px;font-size:15px;font-weight:700;color:var(--muted)}
@@ -2362,11 +2360,25 @@ table.ct td.ctmemoc .ctx{margin:0 0 2px}
 .wksec.wkln>h4{background:color-mix(in srgb,var(--gold,#a87a2a) 22%,var(--card))}
 .wksec.fin>h4{background:color-mix(in srgb,var(--c-ok,#2e8b57) 14%,var(--card))}
 .wksec .lncr{padding:8px 6px}
-.lncsame1{width:100%;min-height:48px!important;font-weight:700}
 .wksec>h4 .ipc{margin-left:auto}
 .wksec.fin>h4 .ipc{color:var(--c-ok,#2e8b57)}
 .lnblk{margin:10px 0 0}
 .lnbh{margin:0 0 6px;padding:4px 10px;display:inline-block;border-radius:999px;background:var(--soft);font-size:15px;font-weight:700}
+/* 2026-12-22 린넨 = 기본대로 1번([이상 없음]) + 다를 때만 −/+ (web/hk-linen.js countDlg) */
+.lndef{padding:4px 0 0}
+.lndef .lndl{margin:0 0 6px;font-size:16px;overflow-wrap:anywhere}
+.lnpick{display:grid;grid-template-columns:3fr 2fr;gap:8px;margin:8px 0;border-radius:12px}
+.lnpick .btn{min-height:56px;font-size:16px;font-weight:700;white-space:normal}
+#dlgBody .lnpick .btn.on,#dlgBody .lnpick .btn.on:hover{background:var(--brand);color:var(--on-brand);border-color:var(--brand)}   /* 휴대폰은 누른 뒤 :hover가 남아 흰 글자가 안 보이던 것 막음 */
+.lncr.stp{flex-direction:row;align-items:center;gap:8px}
+.lncr.stp .lnci{flex:1;min-width:0}
+#dlgBody .lncr.stp.chg{border-color:var(--warn-line);background:var(--warn-bg)}
+.lnstp{display:inline-flex;align-items:center;gap:4px}
+.lnstp .btn{min-width:48px;min-height:44px;padding:0;font-size:22px;font-weight:700}
+.lnstp b{min-width:32px;text-align:center;font-size:20px;font-variant-numeric:tabular-nums}
+.lnstp .btn:disabled{opacity:.35}
+.lnsum{overflow-wrap:anywhere}
+#dlgBody .lnk[data-lnsplit]{min-height:44px}
 .lnpads.one{grid-template-columns:repeat(8,minmax(0,1fr));gap:4px}
 .lnpads.one .lnpad{font-size:17px;padding:0}
 .lnpad.more{font-size:15px;color:var(--muted)}

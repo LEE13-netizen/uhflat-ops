@@ -15,7 +15,11 @@
   const VIEWS = [["d", "일자별"], ["w", "주간"], ["m", "월간"]];
   const BLDS = [["main", "본관"], ["annex", "신관"]];
   const DELIV_KEY = { big: "large", small: "small" };   // 불출 품목 키 → 재고 키(바스 · 페이스는 린넨 키로 묶음)
-  const LG_KEY = { large: "large", small: "small" };     // 폐기 장부(0042, 품목 5개) — 커버 묶음 3개는 8품목과 키가 달라 2차
+  // 폐기 장부(0042, 품목 5개) → 8품목 키. 이불 · 베개 커버는 1:1. 매트리스 커버(cover_m)는 장부에 퀸 · 싱글 / 침대 · 토퍼 구분이 없어 어느 품목에서도 빼지 않고 따로 밝힌다(원칙 8)
+  const LG_KEY = { large: "large", small: "small", cover_d: "dc", cover_p: "pc" }, MATT = ["mq", "tq", "ms", "ts"];
+  const lgKey = k => (k === "cover_m" ? null : LG_KEY[k] || k);   // 0096부터는 8품목 키 그대로 적힌다
+  // 마지막 실사가 이보다 오래되면 맨 위에서 먼저 알린다(2026-12-22 대표 결정 "실사 주기적으로 유지" — 7일은 Ops 정리: 투입 · 회수가 자동값이라 실사가 유일한 확인 수단, 시험 운영 동안 짧게 — 대표 결정 아님). 바꾸는 곳은 여기 한 곳
+  const CHECK_DAYS = 7;
   const S = { on: null, b: "main", view: "w", off: 0, cat: "all", items: [], moves: [], base: [], from: "", to: "", at: 0, busy: false, err: "", form: null, msg: "", draft: {} };
 
   const pad2 = x => String(x).padStart(2, "0"), ymdOf = d => d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
@@ -46,7 +50,10 @@
     S.busy = true; S.from = p.from; S.to = p.to;   // 오류가 나도 같은 기간은 60초 안에 다시 부르지 않음(그리기 → 불러오기 끝없는 반복 막음)
     try {
       const t1 = addDays(today(), 1);
-      const [a, b] = await Promise.all([rpc("stock_moves_list", { p_from: p.from, p_to: p.to }), rpc("stock_moves_list", { p_from: t1, p_to: t1 })]);
+      // 폐기 · 분실 · 타지점 불출 · 오염 합계 + 기간 시작 · 지금 장부재고(0096, 서버 계산 — 폐기 장부를 못 보는 계정도 총재고가 맞음). 0096이 없는 서버면 null → 예전처럼 화면이 폐기 장부로 셈
+      const loss = rpc("linen_loss_list", { p_from: p.from, p_to: p.to }).catch(e => { if (missingFn(e)) return null; throw e; });
+      const [a, b, L0] = await Promise.all([rpc("stock_moves_list", { p_from: p.from, p_to: p.to }), rpc("stock_moves_list", { p_from: t1, p_to: t1 }), loss]);
+      S.loss = L0 && Array.isArray(L0.days) ? L0 : null;
       Object.assign(S, { on: true, items: a.items || [], moves: a.moves || [], base: b.base || [], since: b, from: p.from, to: p.to, at: Date.now(), err: "" });
       // "지금" 계산에 쓰는, 기준 뒤 사건(고침 · 취소)은 기간 밖일 수 있어 지금까지 범위를 한 번 더 읽는다(기준이 있는 품목만, 최대 1년)
       const oldest = (S.base || []).reduce((m, x) => (!m || x.at < m ? x.at : m), "");
@@ -55,6 +62,17 @@
     } catch (e) { if (missingFn(e)) S.on = false; else { S.err = e.message || String(e); S.at = Date.now(); } }
     finally { S.busy = false; if (done) done(); }
   }
+  // 동마다 린넨 실사가 오래된 정도(원칙 3): { b, name, never: 한 번도 안 센 린넨 품목 수, days: 가장 오래된 마지막 실사 뒤 날 수 }. 서버 자료가 없으면 []
+  const ageDays = at => Math.round((new Date(today() + "T00:00:00") - new Date(dayOf(at) + "T00:00:00")) / 864e5);
+  function stale(only) {
+    if (S.on !== true) return [];
+    const L = (S.items || []).filter(it => it.on && it.cat === "linen"); if (!L.length) return [];
+    return BLDS.filter(([b]) => !only || b === only).map(([b, name]) => { const B = L.map(it => (S.base || []).find(x => x.b === b && x.item === it.id)), ok = B.filter(Boolean);
+      return { b, name, n: L.length, never: B.length - ok.length, days: ok.length ? Math.max(...ok.map(x => ageDays(x.at))) : null }; }).filter(x => x.never || x.days >= CHECK_DAYS);
+  }
+  const staleTxt = x => `${x.name} 린넨 실사 ${[x.never ? (x.never === x.n ? "아직 없음" : `안 센 품목 ${x.never}개`) : "", x.days >= CHECK_DAYS ? `${x.days}일 지남` : ""].filter(Boolean).join(" · ")}`;
+  // 폐기 장부를 며칠 전까지 읽어야 총재고가 맞는가(가장 오래된 실사 · 보고 있는 기간) — 화면(app.js lgLoad)이 씀, 최대 400일
+  function needDays() { if (S.loss) return 45; const a = (S.base || []).map(x => ageDays(x.at)).concat(S.from ? [ageDays(S.from + "T00:00:00")] : []); return Math.min(400, Math.max(45, ...a.map(n => n + 2))); }
   // 사건 정리: count · in · note 줄마다 고침(fix) 마지막 값 · 취소(void) 반영
   function settle(moves) {
     const refs = {}; (moves || []).forEach(m => { if (m.ref) (refs[m.ref] || (refs[m.ref] = [])).push(m); });
@@ -63,30 +81,55 @@
       return Object.assign({}, m, { qty: fx ? fx.qty : m.qty, fixed: !!fx, void: v });
     }).filter(m => !m.void);
   }
-  // ctx = { snaps, deliv, lgStates(확인된 폐기 [{row}]) }
+  // ctx = { snaps, deliv, lgOk(확인된 폐기 [{row}]), lgFull(이 계정이 폐기 장부를 다 보고, 필요한 날까지 읽었나), live(오늘 지금까지 = { date, bb } — 하루 마감 전) }
   function calc(ctx) {
     const b = S.b, P = settle(S.moves).filter(m => m.b === b), R = settle(S.recent || []).filter(m => m.b === b);
     const inP = (m, f, t) => { const d = dayOf(m.at); return d >= f && d <= t; };
     const deliv = (ctx.deliv || []).filter(d => d && d.done && !d.cancel && (d.b || String(d.roomId || "").split("-")[0]) === b);
-    const disc = (ctx.lgOk || []).filter(s => s.row && s.row.b === b);
-    const snapDays = (ctx.snaps || []).filter(s => s && s.kind !== "manual" && s.date >= S.from && s.date <= S.to);
-    const bbDays = snapDays.filter(s => s.hk && s.hk.bb && s.hk.bb[b]);
+    const disc = (ctx.lgOk || []).filter(s => s.row && s.row.b === b), L0 = S.loss || null;
+    // 이 기간 구분별 합(서버 합계): f = discard | soil | lost | out
+    const lq = (k, f) => L0.days.filter(x => x.b === b && x.flow === f && (k ? lgKey(x.item) === k : x.item === "cover_m")).reduce((n, x) => n + (+x.qty || 0), 0);
+    const lb = (w, k) => { const x = (L0[w] || []).find(y => y.b === b && y.item === k); return x ? +x.qty : null; };
+    const bbDays = bbOf(ctx, b, S.from, S.to), live = bbDays.some(s => s.live);
+    const last = S.to < today() ? S.to : today(); let days = 0; for (let d = S.from; d <= last; d = addDays(d, 1)) days++;
     const rows = (S.items || []).filter(it => it.on && (S.cat === "all" || it.cat === S.cat)).map(it => {
       const k = it.id, lin = it.cat === "linen";
       const base = (S.base || []).find(x => x.b === b && x.item === k) || null;
       const delQ = (f, t, after) => deliv.reduce((n, d) => { const at = d.done.at; if ((after != null ? at > after : true) && (f ? dayOf(at) >= f && dayOf(at) <= t : true))
         Object.keys(d.items || {}).forEach(x => { if ((DELIV_KEY[x] || x) === k) n += +d.items[x] || 0; }); return n; }, 0);
-      const disQ = (f, t, after) => disc.reduce((n, s) => (LG_KEY[s.row.item] === k && (after != null ? Date.parse(s.row.at) > after : true) && (f ? dayOf(s.row.at) >= f && dayOf(s.row.at) <= t : true) ? n + (+s.row.qty || 0) : n), 0);
+      const disQ = (f, t, after) => disc.reduce((n, s) => (lgKey(s.row.item) === k && (after != null ? Date.parse(s.row.at) > after : true) && (f ? dayOf(s.row.at) >= f && dayOf(s.row.at) <= t : true) ? n + (+s.row.qty || 0) : n), 0);
       // 지금 계산 값 = 기준(마지막 실사 + 그 뒤 입고, 서버) − 그 뒤 폐기(린넨) / 불출(비품)
       const bAt = base ? Date.parse(base.at) : null;
-      const now = base ? base.qty + (base.in_after || 0) - (lin ? disQ(null, null, bAt) : delQ(null, null, bAt)) : null;
+      const now = lin && L0 ? lb("now", k) : base ? base.qty + (base.in_after || 0) - (lin ? disQ(null, null, bAt) : delQ(null, null, bAt)) : null;
       const lastC = R.filter(m => m.item === k && m.kind === "count").sort((a, c) => (a.at < c.at ? 1 : -1))[0] || null;
       const pin = P.filter(m => m.item === k && m.kind === "in" && inP(m, S.from, S.to)).reduce((n, m) => n + m.qty, 0);
       const pc = P.filter(m => m.item === k && (m.kind === "count" || m.kind === "note") && inP(m, S.from, S.to)).sort((a, c) => (a.at < c.at ? 1 : -1))[0] || null;
-      const ln = lin ? bbDays.reduce((n, s) => n + (+((s.hk.bb[b].ln || {})[k]) || 0), 0) : null, rc = lin ? bbDays.reduce((n, s) => n + (+((s.hk.bb[b].rc || {})[k]) || 0), 0) : null;
-      return { id: k, name: it.name, unit: it.unit, cat: it.cat, base, last: lastC, now, inP: pin, cntP: pc, disP: lin && LG_KEY[k] ? disQ(S.from, S.to) : null, delP: delQ(S.from, S.to), ln, rc, gap: lin && bbDays.length ? ln - rc : null };
+      const ln = lin ? bbDays.reduce((n, s) => n + (+((s.bb.ln || {})[k]) || 0), 0) : null, rc = lin ? bbDays.reduce((n, s) => n + (+((s.bb.rc || {})[k]) || 0), 0) : null;
+      const disP = lin && L0 ? lq(k, "discard") : lin && !MATT.includes(k) && ctx.lgFull !== false ? disQ(S.from, S.to) : null, has = lin && bbDays.length > 0;
+      // 로스율 = (폐기 + 분실) ÷ 기간 시작 장부재고(청소표 「린넨」 탭과 같은 식) · 오염률 = 오염 ÷ 이 기간 회수
+      const lost = lin && L0 ? lq(k, "lost") : null, outP = lin && L0 ? lq(k, "out") : null, soil = lin && L0 ? lq(k, "soil") : null, start = lin && L0 ? lb("start", k) : null;
+      // 실사 차이 = 센 값 − 그때 장부(저장할 때 함께 남긴 계산 값). 그때 계산 값이 없으면(첫 실사) 비교 없음
+      const cd = lastC && lastC.calc != null ? lastC.qty - lastC.calc : null;
+      return { id: k, name: it.name, unit: it.unit, cat: it.cat, base, last: lastC, now, inP: pin, cntP: pc, disP, delP: delQ(S.from, S.to), ln: has ? ln : null, rc: has ? rc : null, gap: has ? ln - rc : null,
+        diff: cd, diffPct: cd != null && lastC.calc ? cd / lastC.calc : null, disPct: disP != null && has && ln ? disP / ln : null,
+        lost, outP, soil, start, lossPct: start > 0 ? (disP + lost) / start : null, soilPct: soil != null && has && rc ? soil / rc : null };
     });
-    return { rows, days: snapDays.length, bbDays: bbDays.length };
+    // 린넨 합계 · 기본대로(자동값) 비율: 분모 = 표시(dl · dr)가 있는 날의 투입 + 회수 장 수
+    const LR = rows.filter(r => r.cat === "linen"), add = f => LR.reduce((n, r) => n + (r[f] || 0), 0);
+    const inR = r => (r.flow || "discard") === "discard" && (() => { const d = dayOf(r.at); return d >= S.from && d <= S.to; })(), matt = L0 ? lq(null, "discard") : ctx.lgFull === false ? 0 : disc.filter(s => s.row.item === "cover_m" && inR(s.row)).reduce((n, s) => n + (+s.row.qty || 0), 0);
+    const dirty = L0 || ctx.lgFull === false ? 0 : disc.filter(s => s.row.why === "dirty" && inR(s.row)).reduce((n, s) => n + (+s.row.qty || 0), 0);
+    const tl = bbDays.length ? add("ln") : null, tr = bbDays.length ? add("rc") : null, td = !L0 && ctx.lgFull === false ? null : add("disP") + matt;
+    const sum = LR.length ? { now: LR.every(r => r.now != null) ? add("now") : null, ln: tl, rc: tr, gap: tl == null ? null : tl - tr, dis: td, disPct: td != null && tl ? td / tl : null, inP: add("inP"), delP: add("delP"), matt, dirty } : null;
+    if (sum && L0) { const st = LR.every(r => r.start != null) ? add("start") : null, soil = add("soil"), lost = add("lost"); Object.assign(sum, { start: st, lost, outP: add("outP"), soil, lossPct: st ? (td + lost) / st : null, soilPct: tr ? soil / tr : null }); }
+    const aD = bbDays.filter(s => s.bb.dl), sv = o => Object.keys(o || {}).reduce((n, k) => n + (k === "bed" ? 0 : +o[k] || 0), 0);
+    const aAll = aD.reduce((n, s) => n + sv(s.bb.ln) + sv(s.bb.rc), 0), auto = aAll ? { pct: aD.reduce((n, s) => n + sv(s.bb.dl) + sv(s.bb.dr), 0) / aAll, days: aD.length } : null;
+    return { rows, days, bbDays: bbDays.length, live, sum, auto, none: bbDays.reduce((n, s) => n + (+((s.bb.n || {}).none) || 0), 0) };
+  }
+  // 그 동의 투입 · 회수가 있는 날들: 하루 마감 기록 + 오늘(아직 마감 전이면 지금까지). [{ date, bb, live }]
+  function bbOf(ctx, b, from, to) {
+    const L = (ctx.snaps || []).filter(s => s && s.kind !== "manual" && s.date >= from && s.date <= to && s.hk && s.hk.bb).map(s => ({ date: s.date, bb: s.hk.bb[b] || {} })), v = ctx.live;
+    if (v && v.bb && v.date >= from && v.date <= to && !L.some(s => s.date === v.date)) L.push({ date: v.date, bb: v.bb[b] || {}, live: true });   // 그 동 칸이 없음 = 그날 그 동 청소 기록 0
+    return L;
   }
   // 재고 관리자(391 = 가) — 화면에서 단추를 보일지만(서버가 다시 막음)
   function canMgr(b) {
@@ -106,16 +149,35 @@
     const lastAny = C.rows.map(r => r.last).filter(Boolean).sort((a, c) => (a.at < c.at ? 1 : -1))[0];
     const top = `<p class="sub stkwhere">${esc(bn)} · 마지막 실사 ${lastAny ? `<b data-noi18n>${esc(dayOf(lastAny.at).slice(5).replace("-", "/"))}</b> ${esc(lastAny.by || "")}` : "<b>아직 없음</b> — [실사 적기]로 처음 센 값을 넣어 주세요"} · 투입 · 회수 · 불출 · 폐기는 이미 있는 기록에서 저절로 셉니다</p>`;
     const bar = `<div class="stkbar">${seg("b", BLDS, S.b)}${seg("view", VIEWS, S.view)}<span class="seg" role="group" aria-label="기간 옮기기"><button type="button" data-stk="off|-1" aria-label="이전">◀</button><button type="button" data-stk="off|0" aria-pressed="${S.off === 0}" data-noi18n>${esc(p.label)}</button><button type="button" data-stk="off|1" aria-label="다음"${S.off >= 0 ? " disabled" : ""}>▶</button></span>${seg("cat", CATS, S.cat)}</div>
-      <div class="acts stkacts">${mgr ? `<button type="button" class="btn main" data-stk="form|count">실사 적기</button><button type="button" class="btn" data-stk="form|in">입고 적기</button><button type="button" class="btn" data-stk="form|item">기타 품목 더하기</button>` : ""}${OPS.Csv && OPS.Csv.allowed() ? `<button type="button" class="btn" data-stk="csv|1">CSV</button>` : ""}</div>`;
-    const th = `<tr><th>품목</th><th>마지막 실사</th><th>+ 입고</th><th>− 폐기</th><th>− 불출</th><th>= 지금 계산</th><th>투입</th><th>회수</th><th>투입−회수</th></tr>`;
-    const grp = c => `<tr class="grp"><td colspan="9">${esc((CATS.find(x => x[0] === c) || [])[1])}</td></tr>`;
+      <div class="acts stkacts">${mgr ? `<button type="button" class="btn main" data-stk="form|count">실사 적기</button><button type="button" class="btn" data-stk="form|in">입고 적기</button>${S.loss && OPS.LinenLedger && OPS.LinenLedger.flowOn() ? `<button type="button" class="btn" data-lgnew="out">타지점 불출 적기</button>` : ""}<button type="button" class="btn" data-stk="form|item">기타 품목 더하기</button>` : ""}${OPS.Csv && OPS.Csv.allowed() ? `<button type="button" class="btn" data-stk="csv|1">CSV</button>` : ""}</div>`;
+    // 품목 한 줄(대표: 청소표 「린넨」 탭처럼 한눈에) — 왼쪽 = 지금 재고(실사 · 장부 · 차이), 오른쪽 = 고른 기간에 움직인 수
+    const pct = x => (x == null ? "—" : (Math.round(x * 1000) / 10).toLocaleString("ko-KR") + "%"), sg = n => (n == null ? "—" : (n > 0 ? "+" : n < 0 ? "−" : "") + fmt(Math.abs(n)));
+    // 0096이 있으면 폐기율 자리에 로스율 · 분실 · 타지점 불출 · 오염
+    const L0 = !!S.loss, soilTd = r => (r.soil ? `${fmt(r.soil)}${r.soilPct == null ? "" : ` <small>(${pct(r.soilPct)})</small>`}` : fmt(r.soil));
+    const LH = L0 ? ["폐기", "분실", "타지점 불출", "로스율", "오염(오염률)"] : ["폐기", "폐기율"];
+    const lossTds = r => (L0 ? (r.cat && r.cat !== "linen" ? "<td>—</td>".repeat(5) : `<td>${fmt(r.disP)}</td><td>${fmt(r.lost)}</td><td>${fmt(r.outP)}</td><td><b>${r.lossPct == null ? `<small class="sub">시작 재고 없음</small>` : pct(r.lossPct)}</b></td><td>${soilTd(r)}</td>`)
+      : `<td>${r.cat && r.cat !== "linen" ? "—" : MATT.includes(r.id) ? `<small class="sub">구분 안 됨</small>` : fmt(r.disP)}</td><td>${pct(r.disPct)}</td>`);
+    const th = `<tr class="gh"><th></th><th colspan="4">지금 재고</th><th colspan="${5 + LH.length}">${esc(p.label)} 합계</th></tr><tr><th>품목</th><th>총재고</th><th>실사</th><th>그때 장부</th><th>차이</th><th>투입</th><th>회수</th><th>투입−회수</th>${LH.map(h => `<th>${h}</th>`).join("")}<th>입고</th><th>불출</th></tr>`;
+    const grp = c => `<tr class="grp"><td colspan="${10 + LH.length}">${esc((CATS.find(x => x[0] === c) || [])[1])}</td></tr>`;
     let lastCat = "";
-    const tr = r => (S.cat === "all" && r.cat !== lastCat ? (lastCat = r.cat, grp(r.cat)) : "") + `<tr><td>${esc(r.name)}${r.cat === "etc" ? ` <span class="tag">기타</span>` : ""} <small class="sub">${esc(r.unit)}</small></td>
-      <td>${r.last ? `${fmt(r.last.qty)}${r.last.src === "chat" ? ` <span class="tag">채팅</span>` : ""}` : "—"}</td><td>${fmt(r.inP || null)}</td><td>${r.cat === "linen" ? (r.disP == null ? `<small class="sub">2차</small>` : fmt(r.disP || null)) : "—"}</td>
-      <td>${fmt(r.delP || null)}</td><td><b>${fmt(r.now)}</b></td><td>${r.ln == null ? "—" : fmt(r.ln)}</td><td>${r.rc == null ? "—" : fmt(r.rc)}</td><td>${r.gap == null ? "—" : fmt(r.gap)}</td></tr>`;
-    const tbl = C.rows.length ? `<div class="tscroll"><table class="stktbl">${th}${C.rows.map(tr).join("")}</table></div>` : `<div class="empty">품목이 없습니다.</div>`;
-    const note = `<p class="sub hint">지금 계산 = 마지막 실사 + 그 뒤 입고 − 그 뒤 폐기(린넨, 확인된 것) / 불출(비품). 입고 · 폐기 · 불출 칸은 고른 기간 합. 투입 · 회수는 하루 마감 기록의 동별 칸(${C.bbDays}/${C.days}일 있음${C.days > C.bbDays ? " — 없는 날은 이 기능 전" : ""}). 커버 폐기는 폐기 장부 품목이 달라 2차.</p>`;
-    return `<section class="card stkcard" id="stkCard"><h2>재고 <small>${esc(bn)} · ${esc(p.label)}</small></h2>${top}${bar}${S.form ? form(C) : ""}${S.msg ? `<p class="msg" role="status">${esc(S.msg)}</p>` : ""}${S.err ? `<p class="msg err">${esc(S.err)}</p>` : ""}${tbl}${note}</section>`;
+    const nd = C.bbDays ? "—" : `<small class="sub">자료 없음</small>`;
+    const tr = r => (S.cat === "all" && r.cat !== lastCat ? (lastCat = r.cat, grp(r.cat)) : "") + `<tr data-stkrow="${esc(r.id)}"><td>${esc(r.name)}${r.cat === "etc" ? ` <span class="tag">기타</span>` : ""} <small class="sub">${esc(r.unit)}</small></td>
+      <td><b>${r.now == null ? `<small class="sub">실사 전</small>` : fmt(r.now)}</b></td><td>${r.last ? `${fmt(r.last.qty)} <small class="sub">${esc(dayOf(r.last.at).slice(5).replace("-", "/"))}</small>${r.last.src === "chat" ? ` <span class="tag">채팅</span>` : ""}` : "—"}</td><td>${r.last && r.last.calc != null ? fmt(r.last.calc) : "—"}</td>
+      <td${r.diff ? ` class="bad"` : ""}>${sg(r.diff)}${r.diffPct ? ` <small>(${pct(Math.abs(r.diffPct))})</small>` : ""}</td>
+      <td>${r.cat !== "linen" ? "—" : r.ln == null ? nd : fmt(r.ln)}</td><td>${r.cat !== "linen" ? "—" : r.rc == null ? nd : fmt(r.rc)}</td><td>${r.gap == null ? "—" : sg(r.gap)}</td>
+      ${lossTds(r)}<td>${fmt(r.inP || null)}</td><td>${fmt(r.delP || null)}</td></tr>`;
+    const Z = C.sum, sumRow = !Z ? "" : `<tr class="sum"><td>린넨 합계</td><td><b>${fmt(Z.now)}</b></td><td>—</td><td>—</td><td>—</td><td><b>${Z.ln == null ? nd : fmt(Z.ln)}</b></td><td><b>${Z.rc == null ? nd : fmt(Z.rc)}</b></td><td>${sg(Z.gap)}</td>${lossTds(Object.assign({}, Z, { disP: Z.dis }))}<td>${fmt(Z.inP || null)}</td><td>${fmt(Z.delP || null)}</td></tr>`;
+    const LN = C.rows.filter(r => r.cat === "linen"), ET = C.rows.filter(r => r.cat !== "linen");
+    const tbl = C.rows.length ? `<p class="sub stkslide">표를 옆으로 밀면 차이 · 투입 · 회수 · ${L0 ? "로스율이" : "폐기율이"} 나옵니다 →</p><div class="tscroll"><table class="stktbl">${th}${LN.map(tr).join("")}${sumRow}${ET.map(tr).join("")}</table></div>` : `<div class="empty">품목이 없습니다.</div>`;
+    // 먼저 알릴 것(원칙 3 · 8): 실사가 오래됨 · 자료 없는 날 · 자동값 비율 · 폐기를 못 보는 계정
+    const ST = stale(S.b), miss = C.days - C.bbDays;
+    const warn = (ST.length ? `<p class="lnwarn stkold" role="status"><b>${esc(ST.map(staleTxt).join(" · "))}</b> — 총재고가 맞는지 [실사 적기]로 세어 주세요(${CHECK_DAYS}일마다).</p>` : "")
+      + (Z && miss ? `<p class="lnwarn stkmiss" role="status">투입 · 회수 자료 없는 날 <b>${miss}</b>일(${C.days}일 중) — 그날 하루 마감 기록이 없어 합계에서 빠졌습니다(0이 아님).</p>` : "")
+      + (Z && C.none ? `<p class="lnwarn" role="status">린넨을 안 적고 끝낸 방 <b>${C.none}</b>실 — 투입 · 회수 합계에 없습니다.</p>` : "")
+      + (Z && !L0 && ctx.lgFull === false ? `<p class="sub hint stknolg">폐기 기록을 모두 읽지 못했습니다 — 총재고에서 폐기가 덜 빠졌을 수 있습니다(폐기 장부는 키핑 부서장 · 책임 매니저 · OWNER 등만 봅니다).</p>` : "");
+    const autoL = Z && C.auto ? `<p class="stkauto">투입 · 회수 가운데 <b data-noi18n>${pct(C.auto.pct)}</b>는 룸메이드가 [이상 없음]으로 남긴 <b>기본값</b>(실제로 센 수가 아님) — 맞는지는 실사 차이로 확인합니다.${C.auto.days < C.bbDays ? ` <span class="sub">표시가 있는 ${C.auto.days}일 기준</span>` : ""}</p>` : "";
+    const note = `<p class="sub hint">총재고 = 마지막 실사 + 그 뒤 입고 − 그 뒤 ${L0 ? "확인된 폐기 · 분실 · 타지점 불출(린넨)" : "폐기(린넨, 확인된 것)"} / 불출(비품). 투입 · 회수는 도는 양이라 총재고에서 빼지 않습니다. <b>차이</b> = 센 값 − 그때 장부, 괄호 = 차이 ÷ 그때 장부. ${L0 ? "<b>로스율</b> = 이 기간 (폐기 + 분실) ÷ 기간 시작 장부재고(확인된 것만). <b>오염률</b> = 이 기간 오염 ÷ 이 기간 회수 — 오염은 세탁해 다시 쓰므로 총재고에서 빼지 않습니다." : "<b>폐기율</b> = 이 기간 폐기 ÷ 이 기간 투입(확인된 폐기만)."}${C.live ? " 오늘은 지금까지의 청소 기록입니다." : ""}${Z && Z.matt ? ` 매트리스 커버 폐기 ${fmt(Z.matt)}장은 폐기 장부에 퀸 · 싱글 구분이 없어 합계에만 넣고 품목 총재고에서는 빼지 못했습니다.` : ""}${Z && Z.dirty ? ` 폐기 가운데 오염 사유 ${fmt(Z.dirty)}장.` : ""}</p>`;
+    return `<section class="card stkcard" id="stkCard"><h2>재고 <small>${esc(bn)} · ${esc(p.label)}</small></h2>${top}${bar}${S.form ? form(C) : ""}${S.msg ? `<p class="msg" role="status">${esc(S.msg)}</p>` : ""}${S.err ? `<p class="msg err">${esc(S.err)}</p>` : ""}${S.form ? "" : warn}${autoL}${tbl}${note}</section>`;
   }
   function form(C) {
     if (S.form === "item") return `<div class="stkform" data-keep><h3>기타 품목 더하기</h3><div class="row2"><label class="f">이름(2~20자)<input id="stkName" maxlength="20" placeholder="예: 샴푸 리필"></label><label class="f">단위<select id="stkUnit">${UNITS.map(u => `<option>${u}</option>`).join("")}</select></label></div>
@@ -123,7 +185,7 @@
     const cnt = S.form === "count", bn = (BLDS.find(x => x[0] === S.b) || [])[1];
     const rowIn = r => `<tr><td>${esc(r.name)} <small class="sub">${esc(r.unit)}</small></td>${cnt ? `<td>${fmt(r.now)}</td>` : ""}<td><input type="number" inputmode="numeric" min="0" max="99999" data-stkq="${esc(r.id)}" value="${esc(S.draft[r.id] == null ? "" : S.draft[r.id])}" aria-label="${esc(r.name)} 수"></td>${cnt ? `<td data-stkd="${esc(r.id)}"></td>` : ""}</tr>`;
     return `<div class="stkform" data-keep><h3>${cnt ? "실사 적기" : "입고 적기"} · ${esc(bn)} · ${esc(today().slice(5).replace("-", "/"))}</h3>
-      <p class="sub">${cnt ? "선반에서 센 값을 넣은 품목만 저장합니다. 옆에 지금 계산 값이 보이고, 다르면 차이가 남습니다." : "새로 들어온 수만 넣습니다(구매 · 세탁에서 돌아온 것)."}</p>
+      <p class="sub">${cnt ? "선반에서 센 값을 넣은 품목만 저장합니다. 옆에 지금 계산 값이 보이고, 다르면 차이가 남습니다." : "새로 산 것만 넣습니다(세탁에서 돌아온 것은 적지 않음 — 원래 우리 재고라 두 번 세어집니다)."}</p>
       <div class="tscroll"><table class="stktbl"><tr><th>품목</th>${cnt ? "<th>지금 계산</th>" : ""}<th>${cnt ? "센 값" : "들어온 수"}</th>${cnt ? "<th>차이</th>" : ""}</tr>${C.rows.map(rowIn).join("")}</table></div>
       <label class="f">메모(선택, 40자 · 손님 정보 · 긴 숫자 안 됨)<input id="stkNote" maxlength="40"></label>
       <div class="acts"><button type="button" class="btn main" data-stk="save|${cnt ? "count" : "in"}">${cnt ? "실사 저장" : "입고 저장"}</button><button type="button" class="btn" data-stk="form|">닫기</button></div></div>`;
@@ -168,21 +230,24 @@
       const ctx = h.ctx(), b = S.b, bn = (BLDS.find(x => x[0] === b) || [])[1], P = settle(S.moves).filter(m => m.b === b), rows = [];
       const items = (S.items || []).filter(it => it.on && (S.cat === "all" || it.cat === S.cat));
       for (let d = S.from; d <= S.to && d <= today(); d = addDays(d, 1)) {
-        const sn = (ctx.snaps || []).find(s => s && s.kind !== "manual" && s.date === d), bb = sn && sn.hk && sn.hk.bb && sn.hk.bb[b];
+        const bb = (bbOf(ctx, b, d, d)[0] || {}).bb;
         items.forEach(it => {
           const k = it.id, lin = it.cat === "linen";
           const cnt = P.filter(m => m.item === k && m.kind === "count" && dayOf(m.at) === d).pop(), inn = P.filter(m => m.item === k && m.kind === "in" && dayOf(m.at) === d).reduce((n, m) => n + m.qty, 0);
           const del = (ctx.deliv || []).filter(x => x && x.done && !x.cancel && (x.b || String(x.roomId || "").split("-")[0]) === b && dayOf(x.done.at) === d).reduce((n, x) => { Object.keys(x.items || {}).forEach(y => { if ((DELIV_KEY[y] || y) === k) n += +x.items[y] || 0; }); return n; }, 0);
-          const dis = (ctx.lgOk || []).filter(s => s.row && s.row.b === b && LG_KEY[s.row.item] === k && dayOf(s.row.at) === d).reduce((n, s) => n + (+s.row.qty || 0), 0);
-          rows.push({ date: d, bld: bn, item: it.name, unit: it.unit, count: cnt ? cnt.qty : "", inq: inn || "", del: del || "", dis: lin && LG_KEY[k] ? dis || "" : "", ln: lin && bb ? (bb.ln || {})[k] || 0 : "", rc: lin && bb ? (bb.rc || {})[k] || 0 : "" });
+          const lf = f => S.loss.days.filter(x => x.b === b && x.d === d && x.flow === f && lgKey(x.item) === k).reduce((n, x) => n + (+x.qty || 0), 0);
+          const dis = S.loss ? lf("discard") : (ctx.lgOk || []).filter(s => s.row && s.row.b === b && lgKey(s.row.item) === k && dayOf(s.row.at) === d).reduce((n, s) => n + (+s.row.qty || 0), 0);
+          rows.push({ date: d, bld: bn, item: it.name, unit: it.unit, count: cnt ? cnt.qty : "", inq: inn || "", del: del || "", dis: lin && (S.loss || (!MATT.includes(k) && ctx.lgFull !== false)) ? dis || "" : "", lost: lin && S.loss ? lf("lost") || "" : "", out: lin && S.loss ? lf("out") || "" : "", soil: lin && S.loss ? lf("soil") || "" : "", ln: lin && bb ? (bb.ln || {})[k] || 0 : "", rc: lin && bb ? (bb.rc || {})[k] || 0 : "",
+            dl: lin && bb && bb.dl ? bb.dl[k] || 0 : "", dr: lin && bb && bb.dr ? bb.dr[k] || 0 : "", st: !lin ? "" : bb ? "" : "자료 없음" });
         });
       }
       const r = OPS.Csv.download({ kind: "stock-ledger", title: "재고", from: S.from, to: S.to, rows,
         cols: [{ k: "date", h: "날짜" }, { k: "bld", h: "동" }, { k: "item", h: "품목" }, { k: "unit", h: "단위" }, { k: "count", h: "실사(센 값)", num: true }, { k: "inq", h: "입고", num: true },
-          { k: "del", h: "불출", num: true }, { k: "dis", h: "폐기(확인)", num: true }, { k: "ln", h: "투입", num: true }, { k: "rc", h: "회수", num: true }] });
+          { k: "del", h: "불출", num: true }, { k: "dis", h: "폐기(확인)", num: true }, { k: "ln", h: "투입", num: true }, { k: "rc", h: "회수", num: true },
+          { k: "dl", h: "투입 중 기본대로", num: true }, { k: "dr", h: "회수 중 기본대로", num: true }, { k: "st", h: "투입 · 회수 자료" }, { k: "lost", h: "분실(확인)", num: true }, { k: "out", h: "타지점 불출(확인)", num: true }, { k: "soil", h: "오염", num: true }] });
       S.msg = `✓ 재고 CSV ${r.n}줄 내려받음(${S.from} ~ ${S.to})`;
     } catch (e) { S.err = e.message || String(e); }
     h.render();
   }
-  OPS.Stock = { S, period, settle, calc, card, onClick, onInput, load, canMgr, DELIV_KEY, LG_KEY };
+  OPS.Stock = { S, period, settle, calc, card, onClick, onInput, load, canMgr, stale, staleTxt, needDays, CHECK_DAYS, DELIV_KEY, LG_KEY };
 })(typeof window !== "undefined" ? window : globalThis);

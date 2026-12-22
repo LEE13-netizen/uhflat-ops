@@ -42,7 +42,8 @@
 
   const clean = (v, n) => OPS.mask(String(v == null ? "" : v).trim()).slice(0, n);
   const by = (actor, extra) => Object.assign({ at: Date.now(), by: actor.name || "", uid: actor.uid || "", role: actor.role }, extra || {});
-  const qty = v => Math.max(0, Math.min(99, parseInt(v, 10) || 0));
+  const qcap = () => (OPS.ChatParse && OPS.ChatParse.QCAP) || 999;   // 불출 한 품목 상한(결정 465) — 값은 js/chatparse.js QCAP 한 곳
+  const qty = v => { const n = Math.max(0, parseInt(v, 10) || 0); if (n > qcap()) throw new Error(`한 품목은 한 번에 ${qcap()}까지입니다 — ${n.toLocaleString("ko-KR")}을(를) 줄여 저장하지 않았습니다. 수를 확인해 주십시오.`); return n; };
   const cnt = v => Math.max(0, Math.min(99999, parseInt(v, 10) || 0));   // 린넨실 재고 — 2026-12-21 999 → 99,999(재고 실사와 같은 범위, 결정 389 "천 장" · 0092 stock_moves qty)
 
   // 요청 내용을 한 줄로: "바스 타월 2 · 생수 4 · 쓰레기 수거"
@@ -164,6 +165,6 @@
     return S().update(C().lostFound, d.id, { place, placeFix: by(actor, { from: d.place || "" }) });   // log(상태 이력 — 보관함이 마지막 줄을 "끝난 상태"로 읽는다)에는 넣지 않는다
   }
 
-  OPS.Desk = { ITEMS, TASKS, METHODS, PLACES, LOST_ST, itemName, methodName, line, status, isOpen, openFor, sortOpen,
+  OPS.Desk = { qcap, ITEMS, TASKS, METHODS, PLACES, LOST_ST, itemName, methodName, line, status, isOpen, openFor, sortOpen,
     request, go, done, fail, reopen, cancel, setStock, addLost, setLost, lostPhoto, lostNew, seenLost, unseenLost, placeLost };
 })(typeof window !== "undefined" ? window : globalThis);

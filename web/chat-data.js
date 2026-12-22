@@ -131,7 +131,7 @@
       if (opt.parse === undefined) await D.roomsWait();
       const pz = opt.parse !== undefined ? opt.parse : D.parse(body, { replyTo: opt.replyParse || null });
       // 규칙이 못 잡은 글(kind none, need 없음)은 해석을 싣지 않는다 → 서버가 AI에 보낼지 정한다(0075 · 0078). 대화(chat) · 호수 없음(need)은 싣는다
-      const slim = q => q.kind === "stock" ? { kind: "stock", ask: q.ask || undefined, b: q.b || undefined, lines: q.lines, urgent: q.urgent, need: q.need } : Object.assign({ kind: q.kind, room: q.room, rid: q.rid, items: q.items, how: q.how, urgent: q.urgent, need: q.need },
+      const slim = q => q.kind === "stock" ? { kind: "stock", ask: q.ask || undefined, b: q.b || undefined, lines: q.lines, urgent: q.urgent, need: q.need } : Object.assign({ kind: q.kind, room: q.room, rid: q.rid, items: q.qx ? [] : q.items, how: q.how, urgent: q.urgent, need: q.need },   // qx(99 초과 · 못 읽은 수): 서버가 99로 자르므로(0092 chat_parse_one) 틀린 수를 남기지 않게 품목을 비워 보냄 — 결과 줄은 글을 다시 읽어 실제 수를 보임(badQty)
         q.kind === "clean" ? { from: q.from, to: q.to, kinds: q.kinds, only: q.only, pm: q.pm } : {});   // 청소 요청 칸(결정 326) — 서버는 DB 규칙 0082부터 받음, 그 전에는 서버가 해석을 비움
       // 여러 건(350): 건마다 같은 칸만(조각 글 frag는 보내지 않음 — 원문은 글 본문에만). 서버 0088 전에는 서버가 해석을 비움 → 화면이 글을 다시 읽어 결과 줄을 보임
       const sendParse = !pz || (pz.kind === "none" && !pz.need) ? null : pz.kind === "multi" ? { kind: "multi", urgent: pz.urgent, list: pz.list.map(slim) } : slim(pz);
@@ -159,6 +159,45 @@
       return out;
     },
 
+    // 자동으로 기록하면 안 되는 수(2026-12-22 "생수 100병 → 1병" 고침): [{ id, n(실제로 읽은 수) | null(못 읽음), unit, raw }] 또는 null
+    //   AI 해석 = 품목 수가 그대로 100 이상, 규칙 해석 = 서버에 품목이 비어 있음 → 이 기기에서 같은 글을 다시 읽음(idx = 여러 건 글의 그 건, 호수가 같을 때만)
+    badQty(pz, body, idx) {
+      if (!pz || pz.kind !== "deliv") return null;
+      if (pz.qx) return pz.qx;
+      const P = OPS.ChatParse || {}, max = pz.need ? P.QMAX || 99 : P.QCAP || 999, big = (pz.items || []).filter(x => x.qty > max).map(x => ({ id: x.id, n: x.qty, unit: "", raw: "" }));
+      if (big.length) return big;
+      if (pz.need !== "check" || (pz.items || []).length || !body) return null;
+      const g = D.parse(body), q = g && g.kind === "multi" ? g.list[idx || 0] : g;
+      return q && q.qx && q.room === pz.room ? q.qx : null;
+    },
+    // 100~999(대표 결정 465 = 가): 사람이 1번 확인하면 그 수 그대로 기록. 돌려줌 = 확인할 품목 [{id, qty, unit}] 또는 null(1,000 이상 · 못 읽은 수 · 동이나 방을 모르는 글)
+    okQty(pz, body, idx) {
+      const L = pz && pz.need === "check" && pz.rid ? D.badQty(pz, body, idx) : null, cap = OPS.ChatParse && OPS.ChatParse.QCAP || 999;
+      if (!L || L.some(x => x.n == null || x.n > cap)) return null;
+      let src = pz; if (!(pz.items || []).length || pz.qx) { const g = pz.qx ? pz : D.parse(body), q = g && g.kind === "multi" ? g.list[idx || 0] : g; if (!q || q.amb || q.room !== pz.room) return null; src = q; }
+      return (src.items || []).map(x => ({ id: x.id, qty: x.qty, unit: (L.find(y => y.id === x.id) || {}).unit || "" }));
+    },
+    // [생수 100병 불출] 1번: 해석을 그 수로 고쳐 저장 → 서버가 돌려준 수가 같을 때만 기록. 0097 전 서버는 99로 줄여 돌려줌 → 원래대로 두고 기록하지 않음
+    async confirmQty(msgId, body, idx) {
+      const cur = await D.one(msgId), whole = cur && cur.parse, multi = !!(whole && whole.kind === "multi"), pz = multi ? (whole.list || [])[idx || 0] : whole;
+      const items = pz && D.okQty(pz, body, multi ? idx || 0 : undefined); if (!items) throw new Error("이미 정리됐거나 확인할 수 없는 글입니다 — 화면을 새로 확인해 주세요");
+      const fix = Object.assign({}, pz, { items: items.map(x => ({ id: x.id, qty: x.qty })) }); delete fix.need; delete fix.qx;
+      const next = multi ? Object.assign({}, whole, { list: whole.list.map((q, i) => i === (idx || 0) ? fix : q) }) : fix;
+      const got = await D.edit(msgId, next), g = got && got.kind === "multi" ? (got.list || [])[idx || 0] : got;
+      const key = L => (L || []).map(x => x.id + "=" + x.qty).sort().join();
+      if (!g || g.need || key(g.items) !== key(fix.items)) {
+        try { await D.edit(msgId, whole); } catch (e) {}
+        throw new Error("서버가 아직 100개 이상을 받지 못해 기록하지 않았습니다 — 99까지로 나눠 적어 주세요");
+      }
+      const loc = multi ? D.parse(body) : null, lq = loc && loc.kind === "multi" ? loc.list[idx || 0] : null;
+      return D.make(msgId, lq && lq.room === fix.room && lq.frag || body, Object.assign({}, fix, (multi ? lq && lq.done : (D.parse(body) || {}).done) ? { done: true } : {}), multi ? idx || 0 : undefined);
+    },
+    // 어느 방 것인지 모르는 건("1203 1204 생수 2병", 2026-12-22): 규칙 해석의 amb는 서버에 없음 → 이 기기에서 같은 글을 다시 읽음(호수가 같을 때만)
+    ambRoom(pz, body, idx) {
+      if (!pz || pz.need !== "check") return false; if (pz.amb) return true; if (!body) return false;
+      const g = D.parse(body), q = g && g.kind === "multi" ? g.list[idx || 0] : null;
+      return !!(q && q.amb && q.room === pz.room);
+    },
     // 해석 결과로 기록 만들기 → 연결. 이미 연결됐으면 그대로
     //   idx = 여러 건 글의 몇 번째 건(결정 350, DB 규칙 0088) — 없으면 한 건 글(지금과 같음)
     async make(msgId, body, pz, idx) {
@@ -171,11 +210,12 @@
       let made;
       if (pz.kind === "deliv") {
         if (!OPS.Desk) throw new Error("불출 기능을 불러오지 못했습니다");
+        if (D.badQty(pz, body, idx)) throw new Error("수량을 그대로 기록할 수 없어 불출을 만들지 않았습니다(확인 없이 99까지, 확인하면 999까지) — 수를 확인해 주세요");   // 1 · 99로 줄여 기록하지 않음
         const items = {}, tasks = {};
         (pz.items || []).forEach(x => { if (OPS.Desk.TASKS.some(t => t.id === x.id)) tasks[x.id] = true; else if (OPS.Desk.ITEMS.some(t => t.id === x.id)) items[x.id] = x.qty || 1; });
         // 같은 불출 겹침 막기(대표 결정 354 = 가, 50명 동시 사용 점검 2): 오늘 같은 방 · 같은 품목(할 일 포함)의 열린 불출이 있으면 새로 만들지 않고 거기에 연결
         //   한계: 거의 같은 순간(서로 저장 전)이면 못 막는다 — 그래도 기록은 사라지지 않음. 이미 한 불출(331)은 그대로 새 기록
-        const same = !pz.done ? await D.openSameDeliv(pz.rid, items, tasks) : null;
+        const same = !pz.done ? await D.openSameDeliv(pz.rid, items, tasks) : null;   // 확인한 큰 수(100 이상)는 수까지 같을 때만 연결
         if (same) {
           await D.rpc("chat_link", idx != null ? { p_id: msgId, p_col: col, p_ref: same.id, p_idx: idx } : { p_id: msgId, p_col: col, p_ref: same.id });
           return { col, id: same.id, joined: true, by: same.by || "" };
@@ -234,7 +274,7 @@
       let L; try { L = St.listWhere ? await St.listWhere("deliveries", "roomId", rid) : (await St.all("deliveries")).filter(x => x.roomId === rid); } catch (e) { return null; }
       const key = (it, tk) => Object.keys(it || {}).filter(k => it[k]).sort().join(",") + "|" + Object.keys(tk || {}).filter(k => tk[k]).sort().join(",");
       const want = key(items, tasks), today = OPS.ymd(Date.now());
-      return (L || []).filter(x => x && x.date === today && Dk.isOpen(x) && key(x.items, x.tasks) === want).sort((a, b) => (a.at || 0) - (b.at || 0))[0] || null;
+      return (L || []).filter(x => x && x.date === today && Dk.isOpen(x) && key(x.items, x.tasks) === want && !Object.keys(items || {}).some(k => items[k] > (OPS.ChatParse && OPS.ChatParse.QMAX || 99) && (x.items || {})[k] !== items[k])).sort((a, b) => (a.at || 0) - (b.at || 0))[0] || null;
     },
     // 여러 건 글의 그 건 연결(0088 chat_links). 표가 없으면(0088 전) null
     async linkOf(msgId, idx) {

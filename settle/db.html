@@ -113,6 +113,13 @@ details.opt{margin-top:var(--sp-3)}
 .rcd{margin-top:var(--sp-2);padding:var(--sp-2) var(--sp-3);background:var(--bg);border-radius:var(--r-s);font-size:var(--fs-sub);display:grid;gap:var(--sp-1)}
 .rcd b{font-weight:700}
 /* [2026-12-15 결정 248~250] 날짜별 명단 */
+/* [2026-12-22] 날짜별 DB 복사(맨 위) */
+.qc{display:grid;gap:6px}
+.qc-r{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);padding:6px 0;border-bottom:1px solid var(--hair)}
+.qc-d{display:inline-flex;align-items:center;gap:8px;min-width:118px;min-height:44px;font-variant-numeric:tabular-nums}
+.qc-d input{width:20px;height:20px}
+.qc-ok{flex-basis:100%;margin:0}.qc-ok:empty{display:none}
+.qc-multi{margin-top:var(--sp-2)}
 .dpick{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);margin:var(--sp-2) 0 0}
 .dpick label{font-weight:700}
 .dpick input{min-height:44px;font-size:16px;padding:0 var(--sp-2);border:1px solid var(--line);border-radius:var(--r-s);background:var(--card)}
@@ -172,6 +179,15 @@ details.opt{margin-top:var(--sp-3)}
       <div class="row2"><label class="sel">트립닷컴 표기 <select id="optTrip"><option value="씨트립">씨트립</option><option value="트립닷컴">트립닷컴</option></select></label>
       <label class="sel">에어비앤비 표기 <select id="optAirbnb"><option value="비엔비">비엔비</option><option value="에어비앤비">에어비앤비</option></select></label></div>
     </details>
+  </section>
+
+  <!-- [2026-12-22 대표 지시 "17일, 18일, 19일, 20일, 21일 딱 정해 가지고 DB 명단 복사"] 파일을 올리면 맨 위 — 날짜마다 [본관 n줄 복사] [신관 n줄 복사] 누름 1번, 여러 날짜는 체크 → [고른 날짜 …] -->
+  <section class="card" id="qcCard" hidden>
+    <h2>날짜별 DB 복사</h2>
+    <p class="sub" style="margin:0 0 var(--sp-2)">체크인 날짜마다 단추 1번 → DB 시트 「YYYY년 서초(본관/신관) DB」 탭 맨 아래에 붙여 넣기. 여러 날짜는 체크하고 아래 [고른 날짜 …]. 틀린 줄은 아래 ②에서 확인합니다(복사는 지금 해도 됩니다).</p>
+    <div class="qc" id="qcList" role="list"></div>
+    <div class="act qc-multi"><button type="button" class="btn" id="qcAll">모두 고르기</button><button type="button" class="btn main" data-qmulti="main" disabled>고른 날짜 본관 복사</button><button type="button" class="btn main" data-qmulti="annex" disabled>고른 날짜 신관 복사</button></div>
+    <p class="sub" id="qcMsg" role="status" aria-live="polite" style="margin:0"></p>
   </section>
 
   <section class="card" id="rcCard" hidden>
@@ -256,7 +272,7 @@ details.opt{margin-top:var(--sp-3)}
     $("dBody").innerHTML = tbl("본관", m) + tbl("신관", a) + tbl("동 모름", o) || '<p class="sub">이 날짜 체크인 예약이 OPS 손님 목록에 없습니다.</p>';
   }
   // 다음 할 일(맨 위 검정 줄 안): ① 윙스 파일 올리기 → ② 틀린 줄 고치기 → ③ 날짜 골라 16칸 복사
-  function steps(cur, one, two, three) { SettleStore.steps($("steps"), [one || "윙스 파일 올리기", two || "틀린 줄 고치기(윙스 / 예약표)", three || "날짜 골라 16칸 복사(또는 엑셀)"], cur); }
+  function steps(cur, one, two, three) { SettleStore.steps($("steps"), [one || "윙스 파일 올리기", two || "맨 위 「날짜별 DB 복사」에서 날짜마다 [복사]", three || "틀린 줄 확인(윙스 / 예약표)"], cur); }
   const drop = $("upCard");   // 끌어다 놓기 = 기준 줄 카드 전체
   $("pick").addEventListener("change", e => { take(Array.from(e.target.files || [])); e.target.value = ""; });
   ["dragenter", "dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("on"); }));
@@ -268,7 +284,7 @@ details.opt{margin-top:var(--sp-3)}
     if (!list.length) return;
     const S = await SettleStore.ready(); if (S.mode === "nologin") return;
     keep = !!(keep && st.wings);   // 예약표만 더 올림: 윙스 · 대조 결과는 그대로
-    $("errs").innerHTML = ""; $("pw").innerHTML = ""; $("resCard").hidden = true; $("needCard").hidden = true; $("dateCard").hidden = true; st.dsel = st.dfil = ""; st.issOpen = false; st.master = undefined; st.contacts = undefined; if (!keep) st.rcOpen = false; if (!keep) { $("rcCard").hidden = true; st.rc = null; } $("files").innerHTML = '<li><span class="k">파일 읽는 중… (큰 예약표는 수십 초 걸릴 수 있습니다)</span></li>';
+    $("errs").innerHTML = ""; $("pw").innerHTML = ""; $("resCard").hidden = true; $("needCard").hidden = true; $("dateCard").hidden = true; $("qcCard").hidden = true; $("qcList").innerHTML = ""; $("qcMsg").textContent = ""; st.dsel = st.dfil = ""; st.issOpen = false; st.master = undefined; st.contacts = undefined; if (!keep) st.rcOpen = false; if (!keep) { $("rcCard").hidden = true; st.rc = null; } $("files").innerHTML = '<li><span class="k">파일 읽는 중… (큰 예약표는 수십 초 걸릴 수 있습니다)</span></li>';
     if (keep) { st.files = st.files.filter(f => f.kind === "sdb"); st.lines = st.lines.filter(l => l.wings); st.mats = st.out = null; }
     else { st.files = []; st.lines = []; st.wings = st.mats = st.out = null; }
     const rows = [];
@@ -359,11 +375,12 @@ details.opt{margin-top:var(--sp-3)}
   // 다음 할 일 한 줄: 틀린 줄(윙스 ↔ 예약표) + 확인 필요(16칸 빈 값)를 함께(윙스만 올려도 16열이 바로 나오므로)
   function stepsNow() {
     if (!st.out) return;
-    if (!st.okAll) { steps(1, "윙스 파일 올림", "윙스 건수와 행 수가 다른 이유 확인"); return; }
+    // 2026-12-22 대표 지시: 복사가 먼저(틀린 줄을 고쳐야 복사할 수 있는 것처럼 읽히지 않게) → 틀린 줄은 "확인"
+    if (!st.okAll) { steps(1, "윙스 파일 올림", "맨 위 「날짜별 DB 복사」에서 날짜마다 [복사]", "윙스 건수와 행 수가 다른 이유 확인"); return; }
     const left = st.rc ? st.rc.left || 0 : 0, n = st.issN || 0, two = [];
-    if (left) two.push(`틀린 줄 ${left}건 — 예약표 고치고 [확인함]`);
+    if (left) two.push(`틀린 줄 ${left}건 확인`);
     if (n) two.push(`확인 필요 ${n}건 보기`);
-    if (two.length) steps(1, "윙스 파일 올림", two.join(" · ")); else steps(2, "윙스 파일 올림", "✓ 틀린 줄 · 확인 필요 없음");
+    steps(1, "윙스 파일 올림", "맨 위 「날짜별 DB 복사」에서 날짜마다 [복사]", two.length ? two.join(" · ") : "✓ 틀린 줄 · 확인 필요 없음");
   }
   // 전체 목록 접기(기본 접힘): 판정 한 줄 · [확인함] 수는 위에 그대로, 줄 목록만 [펼치기]
   function foldRc() {
@@ -507,7 +524,7 @@ details.opt{margin-top:var(--sp-3)}
     const c = e.target.closest("[data-dcopy]"); if (c && st.out && !c.disabled) {
       const b = c.dataset.dcopy, ci = st.dsel, rows = SettleDb.rowsDate(st.out, b, ci), text = rows.map(r => r.join("\t")).join("\n"), bn = b === "main" ? "본관" : "신관";
       const key = ci + "|" + b, before = copiedGet()[key], md = `${+ci.slice(5, 7)}/${+ci.slice(8, 10)}`, tab = `「${ci.slice(0, 4)}년 서초(${bn}) DB」`;
-      const ok = () => { copiedPut(key, Date.now()); drawDate();
+      const ok = () => { copiedPut(key, Date.now()); drawDate(); drawQuick();
         $("dMsg").textContent = `✓ 서초(${bn}) ${md} ${rows.length}줄 복사 — DB 시트 ${tab} 탭 맨 아래에 붙여 넣으세요.` + (before ? ` (이 날짜는 ${hhmm(before)}에 이미 복사했습니다 — 시트에 두 번 붙이지 않았는지 확인)` : "");
         SettleStore.ready().then(S => S.api.note("export", { kind: "sdb-day", target: b, from: ci, rows: rows.length, fmt: "copy" })).catch(() => {}); };
       const fail = () => { $("dMsg").textContent = "복사하지 못했습니다 — 브라우저가 복사를 막았습니다. 다시 눌러 주세요."; };
@@ -517,6 +534,7 @@ details.opt{margin-top:var(--sp-3)}
   });
   async function run() {
     const opts = { tripLabel: $("optTrip").value, airbnbLabel: $("optAirbnb").value, seoulDefault: true };
+    st.qsel = new Set();   // 새 파일이면 고른 날짜를 비움
     if (!st.mats && st.master === undefined) { const S = await SettleStore.ready(); st.master = await S.api.opsGet("property", "main").catch(() => null); }   // OPS 객실 정보(예약표 연동이 저장) — 객실타입 · 인원
     if (!st.mats && st.contacts === undefined) st.contacts = await loadContacts();   // 윙스 한 번 올리면 한 번만 부름(조회 기록 1줄 — 결정 258)
     try { st.out = st.mats ? SettleDb.convert(st.wings, st.mats, opts) : SettleDb.convertNoSheet(st.wings, st.master, opts, st.contacts); }
@@ -533,12 +551,42 @@ details.opt{margin-top:var(--sp-3)}
     catch (e) { return { err: String((e && e.message) || "읽기 실패").slice(0, 80) }; }
   }
   ["optTrip", "optAirbnb"].forEach(id => $(id).addEventListener("change", () => { if (st.wings) run(); }));
+  // ---------- 날짜별 DB 복사(2026-12-22 대표 지시) — 맨 위, 날짜마다 누름 1번 ----------
+  st.qsel = st.qsel || new Set();
+  function drawQuick() {
+    const days = SettleDb.copyDays(st.out); $("qcCard").hidden = !days.length; if (!days.length) return;
+    const cp = copiedGet();
+    const btn = (ci, b, n) => { const at = cp[ci + "|" + b], nm = b === "main" ? "본관" : "신관";
+      return `<button type="button" class="btn${at ? "" : " main"}" data-qcopy="${b}" data-ci="${esc(ci)}" ${n ? "" : "disabled"}>${at ? `✓ 복사함 ${hhmm(at).split(" ")[1]} · ` : ""}${nm} ${n}줄 복사</button>`; };
+    $("qcList").innerHTML = days.map(d => `<div class="qc-r" role="listitem"><label class="qc-d"><input type="checkbox" data-qpick="${esc(d.ci)}"${st.qsel.has(d.ci) ? " checked" : ""}> <b>${esc(dlab(d.ci))}</b></label>${btn(d.ci, "main", d.main)}${btn(d.ci, "annex", d.annex)}<span class="qc-ok sub" id="qcOk-${esc(d.ci)}"></span></div>`).join("");
+    document.querySelectorAll("[data-qmulti]").forEach(b => { b.disabled = !st.qsel.size; });
+    $("qcAll").textContent = st.qsel.size === days.length ? "모두 풀기" : "모두 고르기";
+  }
+  // 복사 한 번(날짜 하나 또는 여러 개) — 기존 날짜 복사와 같은 줄(rowsDate) · 같은 기록(이 기기 · 감사 기록 sdb-day)
+  function copyRows(b, cis, done) {
+    const rows = SettleDb.rowsDates(st.out, b, cis), text = rows.map(r => r.join("\t")).join("\n"), bn = b === "main" ? "본관" : "신관";
+    if (!rows.length) { done(`서초(${bn}) 고른 날짜에 체크인 줄이 없습니다.`); return; }
+    const before = cis.map(ci => copiedGet()[ci + "|" + b]).filter(Boolean), tab = `「${cis[0].slice(0, 4)}년 서초(${bn}) DB」`;
+    const ok = () => { const t = Date.now(); cis.forEach(ci => copiedPut(ci + "|" + b, t)); drawQuick(); drawDate();
+      const per = cis.slice().sort().map(ci => `${+ci.slice(5, 7)}/${+ci.slice(8, 10)} ${SettleDb.rowsDate(st.out, b, ci).length}줄`).join(" · ");
+      done(`✓ 서초(${bn}) ${per} = ${rows.length}줄 복사 — DB 시트 ${tab} 탭 맨 아래에 붙여 넣으세요.` + (before.length ? " (이미 복사한 날짜가 있습니다 — 시트에 두 번 붙이지 않았는지 확인)" : ""));
+      SettleStore.ready().then(S => cis.forEach(ci => S.api.note("export", { kind: "sdb-day", target: b, from: ci, rows: SettleDb.rowsDate(st.out, b, ci).length, fmt: "copy" }))).catch(() => {}); };
+    const fail = () => done("복사하지 못했습니다 — 브라우저가 복사를 막았습니다. 다시 눌러 주세요.");
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, fail);
+    else { const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.appendChild(ta); ta.select(); let r = false; try { r = document.execCommand("copy"); } catch (x) {} ta.remove(); r ? ok() : fail(); }
+  }
+  $("qcCard").addEventListener("click", e => {
+    const c = e.target.closest("[data-qcopy]"); if (c && st.out && !c.disabled) { const ci = c.dataset.ci; copyRows(c.dataset.qcopy, [ci], m => { const o = document.getElementById("qcOk-" + ci); if (o) o.textContent = m; $("qcMsg").textContent = m; }); return; }
+    const mu = e.target.closest("[data-qmulti]"); if (mu && st.out && st.qsel.size) { copyRows(mu.dataset.qmulti, [...st.qsel], m => { $("qcMsg").textContent = m; }); return; }
+    if (e.target.closest("#qcAll")) { const days = SettleDb.copyDays(st.out); if (st.qsel.size === days.length) st.qsel.clear(); else days.forEach(d => st.qsel.add(d.ci)); drawQuick(); }
+  });
+  $("qcCard").addEventListener("change", e => { const k = e.target.closest("[data-qpick]"); if (!k) return; k.checked ? st.qsel.add(k.dataset.qpick) : st.qsel.delete(k.dataset.qpick); drawQuick(); });
   function draw(v) {
-    $("resCard").hidden = false; setTimeout(drawDate, 0);
+    $("resCard").hidden = false; setTimeout(drawDate, 0); drawQuick();
     $("needCard").hidden = !v.noSheet;
     const fn = $("fillNote"); fn.hidden = !v.noSheet;
     if (v.noSheet) { const c = v.contacts || {}, got = c.filled || 0;
-      const ct = got ? `연락처: OPS 손님 목록 ${got}건, 나머지는 빈칸` : `빈 칸: 연락처(못 찾음 — 빈칸으로 복사${c.err ? " · " + c.err : ""})`;
+      const ct = got ? `연락처: OPS 손님 목록 ${got}건, 나머지는 객실 호수` : `연락처: 못 찾음 — 객실 호수로 복사${c.err ? " · " + c.err : ""}`;
       fn.textContent = `${ct} · 국적(윙스 국적, 없으면 빈칸)${v.masterRooms ? "" : " · 객실타입 · 인원(OPS 객실 정보 없음)"}`; }
     const okAll = v.tiles.every(t => t.rows === t.wings);
     $("src16").innerHTML = `<span class="av-dot ${okAll ? (v.issues.length ? "w" : "") : "h"}"></span>${v.tiles.reduce((n, t) => n + t.rows, 0)}줄 · 확인 필요 ${v.issues.length}`;
@@ -546,10 +594,10 @@ details.opt{margin-top:var(--sp-3)}
     $("verdict").innerHTML = !v.issues.length && okAll ? '<div class="verdict ok">✓ 변환 완료 — 확인 필요 없음</div>' : `<div class="verdict ${okAll ? "wait" : "bad"}">! ${okAll ? "변환 완료 — 확인 필요 " + v.issues.length + "건" : "윙스 건수와 행 수가 다릅니다"}</div>`;
     const tile = (n, l, tone) => `<div class="${tone || ""}"><b>${n}</b><small>${l}</small></div>`;
     $("grid").innerHTML = v.tiles.map(t => tile(t.rows + "행", `${t.name} — 윙스 ${t.wings}건과 ${t.rows === t.wings ? "같음" : "다름"}`, t.rows === t.wings ? "" : "bad")
-      + tile(`${t.phone} / ${t.msg} / ${t.room}`, `${t.name} 연락처 휴대폰 / 메신저 / 못 찾음(빈칸)`)
+      + tile(`${t.phone} / ${t.msg} / ${t.room}`, `${t.name} 연락처 휴대폰 / 메신저 / 못 찾음(호수)`)
       + tile(`${v.noSheet ? t.natWings : t.natSheet} / ${t.natDef}`, `${t.name} 국적 ${v.noSheet ? "윙스" : "예약표"} / 못 찾음(빈칸)${t.natWarn ? ` (그중 윙스 외국 ${t.natWarn})` : ""}`, t.natWarn ? "warn" : "")).join("")
       + tile(v.issues.length + "건", "확인 필요", v.issues.length ? "warn" : "")
-      + (v.cardFix ? tile(v.cardFix + "건", "연락처 칸 카드번호 모양 → 비움", "warn") : "");
+      + (v.cardFix ? tile(v.cardFix + "건", "연락처 칸 카드번호 모양 → 호수", "warn") : "");
     $("issN").textContent = v.issues.length + "건"; st.issN = v.issues.length; foldIss(v.issues.length); drawTiles();
     $("iss").innerHTML = v.issues.length ? v.issues.map(i => `<li><div class="t">${esc(i.b)} ${esc(i.room)} · 체크인 ${esc(i.ci)}${i.res ? " · 예약 " + esc(i.res) : ""}</div><div class="r">${esc(i.text)}</div></li>`).join("") : '<li class="okline">✓ 없음</li>';
   }

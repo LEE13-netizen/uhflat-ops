@@ -91,7 +91,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
 <script src="../web/csv.js?v=dev"></script><script src="../web/audit.js?v=dev"></script>
 <script src="audit-view.js?v=dev"></script><link rel="stylesheet" href="audit-view.css?v=dev"><!-- 2026-12-19 검수 형식(결정 371) 공통 부품 -->
 <link rel="stylesheet" href="settle-v7.css?v=dev"><script src="shell-v7.js?v=dev"></script><!-- 2026-12-22 결정 433~436: v7 머리줄 탭 · PC 왼쪽 메뉴 줄 · 판정 · KPI · 표(모양만) -->
-<script src="selfcheck.js?v=dev"></script><script src="bld.js?v=dev"></script><script src="ledger.js?v=dev"></script><!-- 2026-12-22 결정 442 · 443: [전체 | 본관 | 신관] --><!-- 2026-12-21 플랫폼별 금액표 --><!-- 2026-12-20 예약표 자체 점검(결정 374~376) -->
+<script src="explain.js?v=dev"></script><!-- 2026-12-22 차이 풀이 한 줄 --><script src="selfcheck.js?v=dev"></script><script src="bld.js?v=dev"></script><script src="ledger.js?v=dev"></script><!-- 2026-12-22 결정 442 · 443: [전체 | 본관 | 신관] --><!-- 2026-12-21 플랫폼별 금액표 --><!-- 2026-12-20 예약표 자체 점검(결정 374~376) -->
 </head>
 <body>
 <header><div class="wrap top">
@@ -281,7 +281,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     $("dBad").innerHTML = badDays.length ? "⚠ 확인 있는 날: " + badDays.slice(0, 8).map(d => `<button type="button" class="chip" data-d="${esc(d)}">${esc(d.slice(5).replace("-", "/"))}</button>`).join("") + (badDays.length > 8 ? ` 외 ${badDays.length - 8}일` : "") : "";
     const list = L.rows(byDate, dates, fileChs);
     const inSel = p => all || p.date === one;
-    const after = a => r ? r.problems.map((p, i) => [p, i]).filter(([p]) => inSel(p) && inB(p) && (p.chKey || p.channel) === a.ch).map(([p, i]) => probLi(p, i, r)).join("") : "";
+    const after = a => { if (!r) return ""; const ps = r.problems.map((p, i) => [p, i]).filter(([p]) => inSel(p) && inB(p) && (p.chKey || p.channel) === a.ch); return SettleExplain.line(a, ps.map(([p]) => [kindOf(p)[0], (p.sheetAmount || 0) - (p.platformAmount || 0)])) + ps.map(([p, i]) => probLi(p, i, r)).join(""); };   // C: 차이 풀이 한 줄이 맨 앞
     $("probs").innerHTML = (list.length ? L.html(list, after, { ids: r ? { s: "tSheet", p: "tPlat" } : null, total: all ? "기간 합계" : "합계" }) : `<li class="av-grp pl-empty">${esc(one)} 체크인 예약이 ${B === "all" ? "" : SettleBld.label(B) + " "}예약표에 없습니다</li>`) + noneHtml(r, dates, inSel);
     $("period").textContent = (all ? `· ${r.range.from} ~ ${r.range.to} 체크인` : `· ${one} 체크인`) + (r ? (r.source === "sync" ? " · 예약표 = 연동 자료" : " · 예약표 = 올린 파일") + ` · 허용차 ${st.tol.toLocaleString("ko-KR")}원` : " · 예약표 = 연동 자료 · 플랫폼 파일을 올리면 옆 칸이 채워집니다");
     const shownBad = r ? r.problems.filter(p => inSel(p) && (inB(p) || !p.bld)).length : 0;

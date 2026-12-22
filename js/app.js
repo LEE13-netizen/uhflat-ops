@@ -9590,7 +9590,7 @@
     return `<div class="fs fshk" id="fsView">${head}${phBar()}${asgCardHtml(AD)}${card}${nowNx}${sum}${hintTop}<div class="fslist">${body}</div>
       ${mineHtml({}, "최근 내 기록")}
       ${OPS.Auth ? `<p class="fsout"><button type="button" class="lnk" data-fslogout="1">로그아웃</button></p>` : ""}${fsVerBtn(en)}
-      ${lgMineFs()}<div class="fsbar"><button type="button" class="fsrep" data-fsopen="rep">⚠ 문제 알리기</button>${OPS.LinenLedger && lgCan().write ? `<button type="button" class="fshelp" data-lgnew="1">🗑 폐기 적기</button>` : ""}<button type="button" class="fshelp" data-fsopen="help">🙋 도움</button></div></div>`;
+      ${lgMineFs()}<div class="fsbar"><button type="button" class="fsrep" data-fsopen="rep">⚠ 문제 알리기</button>${OPS.LinenLedger && lgCan().write ? `<button type="button" class="fshelp fslg" data-lgnew="1">${OPS.LinenLedger.btnName()}</button>` : ""}<button type="button" class="fshelp" data-fsopen="help">🙋 도움</button></div></div>`;
   }
   // ---------- [web] 2026-12-07 고장 신고 사진 1장(대표 결정 ② · DB 규칙 0038) ----------
   //   [문제 알리기]로 시설 수리 업무를 만들 때 사진 1장을 붙일 수 있다(선택 — 안 붙이면 지금처럼 바로 보냄). 분실물 · 도움에는 붙지 않는다.

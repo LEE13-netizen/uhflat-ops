@@ -24,6 +24,7 @@
   }
   const NAME = Object.fromEntries(ITEMS.concat(WHYS));
   const itemName = k => NAME[k] || (items().find(x => x[0] === k) || [])[1] || (OPS.HkLinen && OPS.HkLinen.IT[k]) || k;
+  const btnName = () => (flowOn() ? "🗑 폐기 · 오염 · 분실" : "🗑 폐기 적기");   // 룸메이드 아래 줄 · 청소 기록 창 단추 = 여는 창과 같은 낱말(원칙 6)
   const whyName = k => (k === "dirty" && flowOn() ? "오염(못 씀)" : NAME[k] || k || "");   // 구분 「오염(다시 씀)」과 헷갈리지 않게
   const LATE_H = 24;   // 확인 없이 24시간 넘으면 붉게(설계 2-3)
   const K = "opsFrame:v1:linenLog";
@@ -204,5 +205,5 @@
     if (f === "discard") return done ? `${q} 폐기를 적고 확인했습니다(폐기 합계에 들어감).` : `${q} 폐기를 적었습니다. 부서장이 확인하면 반영됩니다.`;
     return done ? `${q} ${FN[f]}을 적고 확인했습니다(총재고에서 빠짐).` : `${q} ${FN[f]}을 적었습니다. 부서장이 확인하면 총재고에서 빠집니다.`;
   }
-  OPS.LinenLedger = { CSV_COLS, csvRows, ITEMS, WHYS, NAME, FLOWS, FN, flowOf, flowOn, items, itemName, dlgWhy, rowOf, qMax, LATE_H, states, api, card, mine, dlg, savedTxt, longDigits, hoursSince };
+  OPS.LinenLedger = { btnName, CSV_COLS, csvRows, ITEMS, WHYS, NAME, FLOWS, FN, flowOf, flowOn, items, itemName, dlgWhy, rowOf, qMax, LATE_H, states, api, card, mine, dlg, savedTxt, longDigits, hoursSince };
 })(typeof window !== "undefined" ? window : globalThis);

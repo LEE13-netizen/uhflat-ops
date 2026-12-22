@@ -255,7 +255,7 @@
     // 기록할 값: [이상 없음]만 고른 방은 위 "이 방 기본" 줄이 곧 기록할 값이라 다시 쓰지 않는다. 두 값이 같으면 한 번만
     const lt = shTxt(T, k => lnOf(d, k)), rt = shTxt(T, k => rcOf(d, k));
     const sum = ok && (diff || U.length) ? `<p class="okline lnsum"><span>기록할 값</span> — ${lt === rt ? `<span>넣은 것 = 걷은 것</span> <b data-noi18n>${esc(lt)}</b>` : `<span>넣은 것</span> <b data-noi18n>${esc(lt)}</b> / <span>걷은 것</span> <b data-noi18n>${esc(rt)}</b>`}</p>` : "";
-    const disc = d.canDisc ? `<p class="sub lncdisc">찢어지거나 못 쓰는 린넨이 있으면 <button type="button" class="lnk" data-lgnew="1" data-lgroom="1">🗑 폐기 적기</button>(이 방으로 적히고, 저장하면 여기로 돌아옵니다)</p>` : "";
+    const disc = d.canDisc ? `<p class="sub lncdisc">${OPS.LinenLedger && OPS.LinenLedger.flowOn() ? "못 쓰거나 더럽거나 없어진 린넨이 있으면" : "찢어지거나 못 쓰는 린넨이 있으면"} <button type="button" class="lnk" data-lgnew="1" data-lgroom="1">${OPS.LinenLedger ? OPS.LinenLedger.btnName() : "🗑 폐기 적기"}</button>(이 방으로 적히고, 저장하면 여기로 돌아옵니다)</p>` : "";
     const body = head + dif + un + spl + sum;
     if (embed) return body + disc;
     return `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>린넨 기록</h3>

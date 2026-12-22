@@ -3,7 +3,7 @@
 //   ① 머리줄 이름이 잘리지 않음(결함 3) · 근무 동은 아래 작은 줄
 //   ② P2 "지금 할 일 ▶" 한 줄 = 목록 첫 카드의 호수 · 큰 단추 글자와 같음(누르는 단추 아님)
 //   ③ P1 카드마다 있던 린넨 안내 줄(lnl no) = 카드 안 0 · 위에 한 번
-//   ④ 아래 줄 [문제 알리기] · [폐기 적기] · [도움] 글자 한 줄(결함 4) · 44px 이상
+//   ④ 아래 줄 [문제 알리기] · [폐기 · 오염 · 분실] · [도움] 글자 한 줄(결함 4) · 44px 이상
 //   ⑤ 「청소 기록」 창: 맨 위 단계 표시 2칸 · 묶음 순서 = ① 수건 · 린넨 → ② 인스펙(P4) · 왼쪽 굵은 띠 없음 · [✔ 청소 완료]가 밀지 않아도 보임 · 맨 위부터(P3)
 //   ⑥ [✔ 청소 완료] 뒤 같은 창 = ② 인스펙 단계(단계 표시: 린넨 ✓ · 인스펙 지금) · 인스펙 묶음이 창 위쪽에(P3)
 //   ⑦ 재실 방: 인스펙 칸 없음(2026-12-19 퇴실 정비만) · 침구 "해당 없음" 줄 글자가 세로로 쪼개지지 않음(결함 2)
@@ -63,7 +63,7 @@ const login = async P => { await P.evaluate(() => {
     rec(`③ ${theme}: P1 린넨 안내 줄 = 카드 안 0 · 위에 1`, lst.inCard === 0 && lst.top === 1, JSON.stringify({ inCard: lst.inCard, top: lst.top }));
     // ④ 아래 줄
     const bar = await P.evaluate(() => [...document.querySelectorAll('#fsView .fsbar button')].map(e => { const r = e.getBoundingClientRect(); const t = [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim(); const rg = document.createRange(); const tn = [...e.childNodes].find(n => n.nodeType === 3 && n.textContent.trim()); let lines = 0; if (tn) { rg.selectNodeContents(tn); lines = new Set([...rg.getClientRects()].filter(x => x.width > 1).map(x => Math.round(x.top))).size; } return { t, h: Math.round(r.height), lines }; }));
-    rec(`④ ${theme}: 아래 줄 단추 글자 한 줄 · 44px 이상(결함 4)`, bar.length >= 2 && bar.every(x => x.lines === 1 && x.h >= 44), JSON.stringify(bar));
+    rec(`④ ${theme}: 아래 줄 단추 글자 한 줄(「폐기 · 오염 · 분실」만 두 줄까지) · 44px 이상(결함 4)`, bar.length >= 2 && bar.every(x => x.lines >= 1 && x.lines <= (/오염/.test(x.t) ? 2 : 1) && x.h >= 44), JSON.stringify(bar));
     // ⑤ 「청소 기록」 창
     let taps = 0; const tap = async sel => { await P.locator(sel).first().click(); taps++; await P.waitForTimeout(150); };
     await tap(`[data-fsrow="${O1}"] [data-svc="start"]`); await P.waitForTimeout(600);

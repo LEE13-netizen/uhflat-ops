@@ -96,7 +96,16 @@
     const rg = d.reconAutoRange ? { from: d.reconAutoRange.from, to: d.reconAutoRange.to } : null;
     out.range = rg; out.period = rg ? rg.to : bizDate(); out.noPlatform = !plats.length;
 
-    // 4) 채널별 합계 — na/ buildChannelDateAgg(취소건 제외 · 자동 기간 안)와 같은 방식
+    // 4) 채널별 합계 — na/ buildChannelDateAgg(취소건 제외 · 자동 기간 안)와 같은 방식.
+    //   플랫폼 금액(2026-12-22 독립 검수 ③ = 가, Ops 11기): 엔진 reconPlatformSource는 파일 금액(수수료율 반영)만 담아, 부킹 · 익스피디아를 메모 「결제 − 계좌이체」(실제 수수료)로
+    //   판정한 줄(cmCompare, 「일치」)도 표 차이가 수수료 차만큼 남았다 → na/ 원래 합계(recon.js platTotal)처럼 줄에 __netSB(메모 지불금)가 있으면 그 값, 없으면 파일 금액.
+    //   걸러 내는 줄은 reconPlatformSource와 같다(취소 · 금액 없음 · 겹친 파일 줄 · 예약표 기간 밖)
+    const platEach = fn => E.state().platformFilesData.forEach(en => { if (en.needsPassword || !en.byResNo || !en.rows) return; const sr = String(en.sheetRangeTxt || "").split(" ~ "); (en.rows || []).forEach(row => {
+      if (row.cancelled || row.amount === null || row.amount === undefined || row.__dupOf) return;
+      if (sr.length === 2 && row.checkin && (row.checkin < sr[0] || row.checkin > sr[1])) return;
+      const dk = fmtD(row.checkin ? E.excelSerialToDate(row.checkin) : null); if (!inRange(dk, rg)) return;
+      fn(row, dk, String(en.channelType || "(미인식)").slice(0, 60), Number(row.__netSB !== undefined && row.__netSB !== null ? row.__netSB : row.amount) || 0);
+    }); });
     const useSrc = Array.isArray(d.reconPlatformSource) && d.reconPlatformSource.length > 0;
     const ch = {}, B = k => ch[k] || (ch[k] = { channel: k, sheet_total: 0, platform_total: 0, n_all: 0, n_ok: 0, n_mismatch: 0, n_missing: 0, n_dup: 0 });
     const bad = [], skip = {};
@@ -119,7 +128,7 @@
       if (sheetAmt(r) !== null) { b.sheet_total += sheetAmt(r); e.sheet += sheetAmt(r); }
       if (!useSrc && num(r.platformAmount) !== null) { b.platform_total += num(r.platformAmount); e.platform += num(r.platformAmount); }
     });
-    if (useSrc) d.reconPlatformSource.forEach(p => { const dk = fmtD(p.date); if (!inRange(dk, rg)) return; const k = String(p.channel || "(미인식)").slice(0, 60), b = B(k); if (num(p.amount) !== null) { b.platform_total += num(p.amount); D2(dk, k).platform += num(p.amount); } });
+    if (useSrc) platEach((row, dk, k, a) => { B(k).platform_total += a; D2(dk, k).platform += a; });
     out.byDate = byDate;
     // 2026-12-22 대표 결정 442 = 가(본관 · 신관 구분): 같은 합계를 동으로도 나눈다 — 계산은 위와 같고 줄마다 동만 붙인다.
     //   동 = 엔진이 붙인 동(r.bld: 예약표 객실, 없으면 플랫폼 상품명 글자). 플랫폼 파일 쪽은 "예약표와 맞춘 예약의 동",
@@ -141,13 +150,7 @@
       if (sheetAmt(r) !== null) e.sheet += sheetAmt(r);
       if (!useSrc && num(r.platformAmount) !== null) e.platform += num(r.platformAmount);
     });
-    if (useSrc) E.state().platformFilesData.forEach(en => { if (en.needsPassword || !en.byResNo || !en.rows) return; const sr = String(en.sheetRangeTxt || "").split(" ~ "); (en.rows || []).forEach(row => {   // 엔진 reconPlatformSource와 같은 줄만(취소 · 금액 없음 · 겹친 파일 줄 · 예약표 기간 밖 뺌)
-      if (row.cancelled || row.amount === null || row.amount === undefined || row.__dupOf) return;
-      if (sr.length === 2 && row.checkin && (row.checkin < sr[0] || row.checkin > sr[1])) return;
-      const dk = fmtD(row.checkin ? E.excelSerialToDate(row.checkin) : null); if (!inRange(dk, rg)) return;
-      const b = row.bld || resB[E.normKey(row.resNo)] || resB[E.normKey(row.resNoFull)] || ""; if (!b) return;
-      D3(b, dk, String(en.channelType || "(미인식)").slice(0, 60)).platform += Number(row.amount) || 0;
-    }); });
+    if (useSrc) platEach((row, dk, k, a) => { const b = row.bld || resB[E.normKey(row.resNo)] || resB[E.normKey(row.resNoFull)] || ""; if (b) D3(b, dk, k).platform += a; });
     Object.entries(byDate).forEach(([dk, o]) => Object.entries(o).forEach(([k, a]) => {
       const m = (BD.main[dk] || {})[k] || {}, x = (BD.annex[dk] || {})[k] || {}, z = {};
       ["sheet", "platform", "n_all", "n_ok", "n_bad"].forEach(f => { z[f] = (a[f] || 0) - (m[f] || 0) - (x[f] || 0); });

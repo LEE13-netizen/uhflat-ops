@@ -101,6 +101,15 @@ begin
   ok := s = '020,001,0011,ERR 22023,ERR 22023' and (select pw from private.door_pw where branch_id = BR and room_id = rm) = '0020';
   out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 6 붙여 넣기 · 거절이면 저장 0 — ' || s || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
 
+  -- 6-2 붙여 넣기 감사(Ops 11기 답 (b)): 첫 묶음만 한 줄(kind bulk · 호수 2개 · 2실 바뀜), 둘째(바뀐 것 없음) · 거절 = 줄 없음, 방마다 줄 없음, 비번 값 없음
+  s := (select count(*) from private.biz_audit where tbl = 'door_pw' and doc_id = 'bulk')::text || '|'
+       || coalesce((select (after ->> 'kind') || ',' || jsonb_array_length(after -> 'rooms') || ',' || (label like '도어락 비번 2실 바뀜(붙여 넣기)%')::text
+                      from private.biz_audit where tbl = 'door_pw' and doc_id = 'bulk' order by id desc limit 1), '') || '|'
+       || (select count(*) from private.biz_audit where tbl = 'door_pw' and doc_id = 'bulk' and (coalesce(after::text, '') || coalesce(label, '')) ~ '00(20|11|30|31)\y')::text || '|'
+       || (select count(*) from private.biz_audit where tbl = 'door_pw' and doc_id = ra)::text;
+  ok := s = '1|bulk,2,true|0|1';
+  out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 6-2 붙여 넣기 감사 한 줄 · 호수 목록 · 값 없음 — ' || s || E'\n'; if ok then npass := npass + 1; else fails := fails + 1; end if;
+
   -- 7 지우기(빈 값) = cleared, 감사 라벨 "지움"
   perform pg_temp.who((acc ->> 'fo')::uuid); s := public.door_pw_set(ra, '') ->> 'kind'; perform pg_temp.who(null);
   s := s || ',' || (not exists (select 1 from private.door_pw where branch_id = BR and room_id = ra))::text || ','

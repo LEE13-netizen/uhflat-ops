@@ -134,6 +134,20 @@ const wF = scr(), dF = wF.SettleDaily.run(files([SHEET].concat(PLATS)), 0);
 const wS = scr(), dS = wS.SettleDaily.run(files(PLATS), 0, sync);
 const sumP = r => JSON.stringify({ st: r.status, t: r.totals, n: r.problems.length, ch: r.channels.map(c => [c.channel, c.sheet_total, c.platform_total, c.n_all, c.n_ok, c.n_mismatch, c.n_missing]) });
 ok(dF.source === 'file' && dS.source === 'sync' && !dS.errors.length && sumP(dF) === sumP(dS), '일일 정산 화면 계산: 파일 방식 = 연동 방식(판정 · 합계 · 채널별 · 불일치 ' + dS.problems.length + '건)' + (sumP(dF) === sumP(dS) ? '' : '\n  F ' + sumP(dF) + '\n  S ' + sumP(dS)));
+// ④ · #16(2026-12-22 독립 검수): 엔진이 합계 확인으로 「일치」로 바꾼 줄(합산 확인됨 · 월경계 분할 입력 확인됨)의 남은 분할 · 다객실 · 중복 기입 비고는 불일치로 세지 않음, 다른 비고는 그대로
+{ const w4 = scr(), E4 = w4.OPS.Settle.recon, rd = E4.runDay; let n0 = 0;
+  E4.runDay = o => { const d = rd(o), base = d.reconciled.find(r => r.fromSheet && r.status === '일치' && r.room != null);
+    if (base) { const mk = (note, basis, room) => Object.assign({}, base, { room, note, basis, resNo: 'X' + room });
+      d.reconciled.push(mk('월경계 분할 — 확인 필요', '월경계 분할 입력 확인됨(11-30 1원 + 12-01 1원 = 합계 2원) — 시험', 9101),
+        mk('월경계 분할 의심(합계 불일치) — 확인 필요', '같은 예약 2개 셀 합산 확인됨(9102호 1원 + 9103호 1원 = 2원) — 시험', 9102),
+        mk('월경계 분할 — 확인 필요 / 채널 오기입 의심 — 확인 필요', '같은 예약 2개 셀 합산 확인됨(…) — 시험', 9104),
+        mk('월경계 분할 의심(합계 불일치) — 확인 필요', '월경계 분할로 추정되나 합계가 다름 — 시험', 9105),
+        mk('시트 중복 의심 — 같은 예약번호·같은 금액(100,000원)이 같은 날짜에 서로 다른 방 2곳(502호·503호)에 입력됨 — 시험', '연결객실 2실 합산 확인됨(502호 100,000원 + 503호 100,000원 = 200,000원) — 시험', 9106),
+        Object.assign(mk('시트 중복 의심 — 같은 예약번호·같은 금액이 서로 다른 방 2곳(504호·505호)에 입력됨 — 시험', '같은 예약번호가 2칸에 각각 전액 — 시험', 9107), { status: '값불일치' })); n0 = 6; }
+    return d; };
+  const d4 = w4.SettleDaily.run(files(PLATS), 0, sync), has = rm => d4.problems.some(p => p.room === String(rm));
+  ok(n0 && !has(9101) && !has(9102) && !has(9106) && has(9104) && has(9105) && has(9107) && d4.problems.length === dS.problems.length + 3,
+    '합계 확인된 「일치」 줄의 분할 · 다객실 비고 = 정상(9101 · 9102), 다른 비고가 같이 있으면 · 합계 확인 근거가 없으면 불일치(9104 · 9105), 연결객실 합산 확인된 「시트 중복 의심」 = 정상(9106) · 값불일치 중복은 불일치(9107): 불일치 ' + dS.problems.length + ' → ' + d4.problems.length); }
 // ① 연동 자료 밖(2026-12-22 독립 검수, Ops 11기 · 검수 2차): 체크인 날짜 기준. 플랫폼 줄이 모두 밖 → 「범위 밖」(판정 안 함), 일부만 밖 → 그 줄만 「범위 밖 n건」 · 나머지는 대조
 { const ms = [...new Set(sync.parts.map(p => p.payload.ym || p.ym))].sort(), rg = dS.range, inRg = [...new Set([rg.from.slice(0, 7), rg.to.slice(0, 7)])];
   const only = keep => ({ parts: sync.parts.filter(p => keep.includes(p.payload.ym || p.ym)), salt: SALT });

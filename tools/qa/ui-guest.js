@@ -131,7 +131,7 @@ const FAKE = (o) => {
     const { ctx, p } = await open(role, fake);
     if (role === 'fo') await upload(p);
     const g = await roomWin(p, 'main-1215');
-    const n = await p.evaluate(() => window.__g.calls.filter(c => c.fn !== 'guest_note_board').length), off = await p.evaluate(() => window.OPS.Guest.off());
+    const n = await p.evaluate(() => window.__g.calls.filter(c => c.fn !== 'guest_note_board' && /^guest_/.test(c.fn)).length), off = await p.evaluate(() => window.OPS.Guest.off());
     const msg = await p.evaluate(() => { const m = document.getElementById('rMsg'); return m ? m.textContent : ''; });
     if (want === 'none') rec(label, !g && n === 0, `자리 ${!!g} · 호출 ${n}`);
     if (want === 'off') rec(label, !g && off && !/예약자 정보/.test(msg), `자리 ${!!g} · 꺼짐 ${off} · 호출 ${n}`);

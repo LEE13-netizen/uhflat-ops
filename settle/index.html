@@ -326,13 +326,15 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     const V = r.status === "정상 완료" ? ["ok", "정상 완료", `올린 파일 범위 ${nAll}건 모두 일치` + (skipN ? ` · 대조 안 함 ${skipN}건(파일 없음 · 기간 밖)` : "")]
       : r.status === "확인 대기" ? ["wait", "대조하지 못했습니다", "플랫폼 파일이 없어 금액을 비교하지 못했습니다 — 플랫폼 파일을 함께 올려 주세요."]
       : ["bad", `불일치 ${r.problems.length}건`, `맞음 ${nOk}건 · 표에서 ⚠ 플랫폼 줄 아래 펼친 예약을 확인하고 [특이사항 남기기]로 기록하세요`];
-    if (r.status === "정상 완료") steps(-1, "파일 올림", "✓ 정상 완료", "할 일 없음");
+    if (r.outRows) V[2] += " · " + r.outRows.text;   // 독립 검수 ①: 정상 완료여도 범위 밖 n건은 판정 줄에
+    if (r.status === "정상 완료") (r.outRows ? steps(1, "파일 올림", "그 달 예약표 파일을 함께 올리기", "결과 확인") : steps(-1, "파일 올림", "✓ 정상 완료", "할 일 없음"));
     else if (r.status === "확인 대기") steps(0, "플랫폼 파일을 함께 다시 올리기", "결과 확인");
     else steps(2, "파일 올림", `불일치 ${r.problems.length}건 확인`, "줄마다 [특이사항 남기기]로 원인 · 조치 적기");
     st.V = V;
     drawVerdict(r);
     const notes = [];
     if (r.skipped.length) notes.push("대조하지 않은 예약(그 플랫폼 파일이 없거나 파일 기간 밖): " + r.skipped.map(s => `${s.channel} ${s.n}건`).join(" · ") + " — 정상 완료는 올린 파일의 범위만 뜻합니다.");
+    if (r.outRows) notes.unshift(r.outRows.text + " — " + r.outRows.list.map(o => `${o.ch} …${o.r4} ${o.date.slice(5).replace("-", "/")}`).join(" · ") + (r.outRows.n > r.outRows.list.length ? ` 외 ${r.outRows.n - r.outRows.list.length}건` : ""));   // 정상 완료여도 보임(독립 검수 ①)
     r.notices.forEach(n => notes.push(n));
     $("notes").innerHTML = notes.map(n => `<div class="note">${esc(n)}</div>`).join("");
     $("csvBtn").hidden = !r.problems.length || !!(st.me && st.me.legacy);

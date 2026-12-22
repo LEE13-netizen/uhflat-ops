@@ -134,16 +134,32 @@ const wF = scr(), dF = wF.SettleDaily.run(files([SHEET].concat(PLATS)), 0);
 const wS = scr(), dS = wS.SettleDaily.run(files(PLATS), 0, sync);
 const sumP = r => JSON.stringify({ st: r.status, t: r.totals, n: r.problems.length, ch: r.channels.map(c => [c.channel, c.sheet_total, c.platform_total, c.n_all, c.n_ok, c.n_mismatch, c.n_missing]) });
 ok(dF.source === 'file' && dS.source === 'sync' && !dS.errors.length && sumP(dF) === sumP(dS), '일일 정산 화면 계산: 파일 방식 = 연동 방식(판정 · 합계 · 채널별 · 불일치 ' + dS.problems.length + '건)' + (sumP(dF) === sumP(dS) ? '' : '\n  F ' + sumP(dF) + '\n  S ' + sumP(dS)));
-// ① 연동 자료 밖 달(2026-12-22 독립 검수, Ops 11기): 파일 기간의 달이 연동 묶음에 없으면(일부만 겹쳐도) 「정상 완료」가 아니라 「범위 밖」 · 불일치 · 합계 없음
+// ① 연동 자료 밖(2026-12-22 독립 검수, Ops 11기 · 검수 2차): 체크인 날짜 기준. 플랫폼 줄이 모두 밖 → 「범위 밖」(판정 안 함), 일부만 밖 → 그 줄만 「범위 밖 n건」 · 나머지는 대조
 { const ms = [...new Set(sync.parts.map(p => p.payload.ym || p.ym))].sort(), rg = dS.range, inRg = [...new Set([rg.from.slice(0, 7), rg.to.slice(0, 7)])];
   const only = keep => ({ parts: sync.parts.filter(p => keep.includes(p.payload.ym || p.ym)), salt: SALT });
   const noneIn = ms.filter(m => !inRg.includes(m)), oneIn = ms.filter(m => m !== inRg[inRg.length - 1]);
   const rA = noneIn.length ? wS.SettleDaily.run(files(PLATS), 0, only(noneIn)) : null, rB = wS.SettleDaily.run(files(PLATS), 0, only(oneIn));
-  ok(!dS.outRange && dS.status !== '범위 밖', '연동 자료가 파일 달을 모두 가짐 → 지금처럼 판정(' + dS.status + ')');
-  ok((!rA || (rA.status === '범위 밖' && !rA.problems.length && /연동 자료\(.+\) 밖입니다 → 그 달 예약표 파일을 함께 올리면 대조됩니다$/.test(rA.outRange.text))) && rB.status === '범위 밖' && rB.status !== '정상 완료' && !rB.problems.length && rB.totals.sheet === 0,
-    '연동 자료 밖 달 파일 → 「범위 밖」(정상 완료 아님) · 일부만 겹쳐도 막음: ' + (rA ? rA.outRange.text : '(모두 밖 경우 없음)') + ' / ' + rB.outRange.text);
+  ok(!dS.outRange && !dS.outRows && dS.status !== '범위 밖', '연동 자료가 파일 달을 모두 가짐 → 지금처럼 판정(' + dS.status + ') · 범위 밖 줄 없음');
+  ok(!rA || (rA.status === '범위 밖' && !rA.problems.length && /연동 자료\(.+\) 밖입니다 → 그 달 예약표 파일을 함께 올리면 대조됩니다$/.test(rA.outRange.text)), '플랫폼 줄이 모두 연동 달 밖 → 「범위 밖」: ' + (rA ? rA.outRange.text : '(모두 밖 경우 없음)'));
+  ok(rB.status !== '범위 밖' && !rB.outRange && rB.outRows && rB.outRows.n > 0 && rB.outRows.list.every(o => /^\d{4}-\d{2}-\d{2}$/.test(o.date) && o.date.slice(0, 7) === inRg[inRg.length - 1] && /^[0-9A-Za-z]{0,4}$/.test(o.r4)) && /^범위 밖 \d+건\(체크인 .+\)은 대조하지 않았습니다 → 그 달 예약표 파일을 함께 올리면 대조됩니다$/.test(rB.outRows.text),
+    '일부만 밖 → 그 줄만 「범위 밖 n건」(끝 4자리 · 체크인), 나머지는 대조(' + rB.status + '): ' + (rB.outRows ? rB.outRows.text : '-'));
+  // 재현: 장기 투숙(체크인은 연동 달 안, 체크아웃은 밖) · 체크인 경계(연동 첫 달 전날)
+  const ymd = v => String(v).slice(0, 10), addD = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);   // 엔진 플랫폼 줄 checkin · checkout = 'YYYY-MM-DD'
+  const tweak = f => { const w = scr(), RE = w.OPS.Settle.recon, a0 = RE.addPlatform; RE.addPlatform = (b, n) => { const r = a0(b, n); const e = RE.state().platformFilesData.slice(-1)[0]; if (e && e.rows) f(e); return r; }; return w; };
+  let longIn = '';
+  const wL = tweak(e => { if (longIn) return; const x = e.rows.find(r => !r.cancelled && r.checkin && ymd(r.checkin).slice(0, 7) === ms[ms.length - 1]); if (x) { longIn = ymd(x.checkin); x.checkout = addD(ymd(x.checkin), 62); } });
+  const rL = wL.SettleDaily.run(files(PLATS), 0, sync);
+  ok(longIn && !rL.outRange && !rL.outRows && rL.status === dS.status, '장기 투숙(체크인 ' + longIn + ' · 체크아웃이 연동 달 밖) 1건이 그날 대조를 막지 않음(' + rL.status + ')');
+  const first = ms[0], prev = (() => { const t = new Date(Date.parse(first + '-01T00:00:00Z') - 864e5); return t.toISOString().slice(0, 10); })();
+  let moved = 0; const wP = tweak(e => { if (moved) return; const x = e.rows.find(r => !r.cancelled && r.checkin); if (x) { x.checkin = prev; moved = 1; } });
+  const rP = wP.SettleDaily.run(files(PLATS), 0, sync);
+  ok(moved && rP.status !== '범위 밖' && rP.outRows && rP.outRows.n === 1 && rP.outRows.list[0].date === prev, '체크인 경계(' + prev + ', 연동 첫 달 전날) 1건 → 그 줄만 「범위 밖 1건」, 나머지는 대조(' + rP.status + ')');
+  // 칸 없는 연동 묶음 + 플랫폼 파일 → 「정상 완료」가 아니라 대조하지 않음
+  const emp = { parts: sync.parts.map(p => ({ ym: p.ym, bld: p.bld, payload: Object.assign({}, p.payload, { cells: [], nights: [], misc: [] }) })), salt: SALT };
+  let rE = null; try { rE = wS.SettleDaily.run(files(PLATS), 0, emp); } catch (e) { rE = { err: String(e.message || e) }; }
+  ok(rE && (rE.status === '범위 밖' && /대조할 칸이 없습니다/.test(rE.outRange.text) || (rE.errors || []).length) && rE.status !== '정상 완료', '칸 없는 연동 묶음 + 플랫폼 파일 → 「정상 완료」 아님: ' + (rE && (rE.outRange ? rE.outRange.text : (rE.errors || [rE.err]).join(' '))));
   const fF = wF.SettleDaily.run(files([SHEET].concat(PLATS)), 0, only(noneIn.length ? noneIn : oneIn));
-  ok(fF.source === 'file' && !fF.outRange, '예약표 파일을 함께 올리면 연동 달과 상관없이 지금처럼 대조'); }
+  ok(fF.source === 'file' && !fF.outRange && !fF.outRows, '예약표 파일을 함께 올리면 연동 달과 상관없이 지금처럼 대조'); }
 const fakeAll = Object.keys(parts.reduce((o, p) => Object.assign(o, p.payload.r4), {})).filter(t => !EA.state().platformFilesData.some(e => e.rows.some(r => String(r.resNo) === t)));
 const showsFake = list => list.some(p => fakeAll.some(t => t.length >= 6 && (String(p.resNo).includes(t) || String(p.reason || p.why || '').includes(t))));
 ok(!showsFake(dS.problems) && dS.problems.every(p => !/[!#$%&()*+:;<=>?@]{12,}/.test(p.reason)), '일일 정산 화면: 불일치 줄에 가짜 예약번호 · 대신 메모 기호가 보이지 않음');

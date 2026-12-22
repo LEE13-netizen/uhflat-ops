@@ -134,6 +134,18 @@ const wF = scr(), dF = wF.SettleDaily.run(files([SHEET].concat(PLATS)), 0);
 const wS = scr(), dS = wS.SettleDaily.run(files(PLATS), 0, sync);
 const sumP = r => JSON.stringify({ st: r.status, t: r.totals, n: r.problems.length, ch: r.channels.map(c => [c.channel, c.sheet_total, c.platform_total, c.n_all, c.n_ok, c.n_mismatch, c.n_missing]) });
 ok(dF.source === 'file' && dS.source === 'sync' && !dS.errors.length && sumP(dF) === sumP(dS), '일일 정산 화면 계산: 파일 방식 = 연동 방식(판정 · 합계 · 채널별 · 불일치 ' + dS.problems.length + '건)' + (sumP(dF) === sumP(dS) ? '' : '\n  F ' + sumP(dF) + '\n  S ' + sumP(dS)));
+// ④ · #16(2026-12-22 독립 검수): 엔진이 합계 확인으로 「일치」로 바꾼 줄(합산 확인됨 · 월경계 분할 입력 확인됨)의 남은 분할 · 다객실 · 중복 기입 비고는 불일치로 세지 않음, 다른 비고는 그대로
+{ const w4 = scr(), E4 = w4.OPS.Settle.recon, rd = E4.runDay; let n0 = 0;
+  E4.runDay = o => { const d = rd(o), base = d.reconciled.find(r => r.fromSheet && r.status === '일치' && r.room != null);
+    if (base) { const mk = (note, basis, room) => Object.assign({}, base, { room, note, basis, resNo: 'X' + room });
+      d.reconciled.push(mk('월경계 분할 — 확인 필요', '월경계 분할 입력 확인됨(11-30 1원 + 12-01 1원 = 합계 2원) — 시험', 9101),
+        mk('월경계 분할 의심(합계 불일치) — 확인 필요', '같은 예약 2개 셀 합산 확인됨(9102호 1원 + 9103호 1원 = 2원) — 시험', 9102),
+        mk('월경계 분할 — 확인 필요 / 채널 오기입 의심 — 확인 필요', '같은 예약 2개 셀 합산 확인됨(…) — 시험', 9104),
+        mk('월경계 분할 의심(합계 불일치) — 확인 필요', '월경계 분할로 추정되나 합계가 다름 — 시험', 9105)); n0 = 4; }
+    return d; };
+  const d4 = w4.SettleDaily.run(files(PLATS), 0, sync), has = rm => d4.problems.some(p => p.room === String(rm));
+  ok(n0 && !has(9101) && !has(9102) && has(9104) && has(9105) && d4.problems.length === dS.problems.length + 2,
+    '합계 확인된 「일치」 줄의 분할 · 다객실 비고 = 정상(9101 · 9102), 다른 비고가 같이 있으면 · 합계 확인 근거가 없으면 불일치(9104 · 9105): 불일치 ' + dS.problems.length + ' → ' + d4.problems.length); }
 const fakeAll = Object.keys(parts.reduce((o, p) => Object.assign(o, p.payload.r4), {})).filter(t => !EA.state().platformFilesData.some(e => e.rows.some(r => String(r.resNo) === t)));
 const showsFake = list => list.some(p => fakeAll.some(t => t.length >= 6 && (String(p.resNo).includes(t) || String(p.reason || p.why || '').includes(t))));
 ok(!showsFake(dS.problems) && dS.problems.every(p => !/[!#$%&()*+:;<=>?@]{12,}/.test(p.reason)), '일일 정산 화면: 불일치 줄에 가짜 예약번호 · 대신 메모 기호가 보이지 않음');

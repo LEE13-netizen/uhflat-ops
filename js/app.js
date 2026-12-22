@@ -7074,7 +7074,7 @@
       const Lr = [];
       for (let a = lo; a <= T;) { const b0 = day(a, 30), b = b0 < T ? b0 : T; const d = await OPS.Guest.reconNow(a, b); Lr.push(...d.rows); a = day(b, 1); }   // 서버는 한 번에 62일 · 5000줄 → 31일씩
       const Lf = Lr.filter(g => g.state !== "gone" && live(g.ci, g.out));
-      const res = R.compare(Wf, Lf);
+      const res = R.compare(Wf, Lf, { short: true });   // 예약번호 글은 끝 4자리만(결정 453 전체 표시는 DB 명단 화면만)
       const k4 = v => String(v || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(-4);
       const wk4 = w => R.resKeysOf(w).map(k4).filter(Boolean), sameNo = (w, l) => { const a = l.resLast4 || k4(l.resKey); return !!a && wk4(w).includes(a); };
       const preHit = l => pre.find(w => w.ci === l.ci && sameNo(w, l));

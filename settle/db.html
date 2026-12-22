@@ -139,6 +139,7 @@ details.opt{margin-top:var(--sp-3)}
 <script src="../js/settle/sdb.js?v=dev"></script>
 <script>window.SETTLE_MENU = "db";</script><script src="settle-store.js?v=dev"></script>
 <script src="db-calc.js?v=dev"></script>
+<script src="sheet-sync.js?v=dev"></script><!-- 메모 번호 비교(뒤섞은 값) -->
 <script src="db-recon.js?v=dev"></script>
 <script src="audit-view.js?v=dev"></script><link rel="stylesheet" href="settle-v3.css?v=dev"><!-- 2026-12-17 v3 모양(테크 + 아이폰) — 맨 끝에 둬서 덮음 -->
 <link rel="stylesheet" href="audit-view.css?v=dev"><!-- 2026-12-19 검수 형식(결정 371) 공통 부품 -->
@@ -341,15 +342,17 @@ details.opt{margin-top:var(--sp-3)}
       $("rcRetry").onclick = () => recon(); st.rc = null; return;
     }
     // 2026-12-21: 예약표 칸 그대로의 정산 연동 자료로 목록 쪽 거짓 경고를 거른다(볼 권한이 없거나 자료가 없으면 지금처럼 목록만)
-    let sheet = null, sheetFrom = "", sheetTo = "", sheetAt = 0;
+    let sheet = null, sheetFrom = "", sheetTo = "", sheetAt = 0, memoHas = null;
     try {
       const yms = []; for (let m = from.slice(0, 7); m <= to.slice(0, 7) && yms.length < 14; m = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 1)).toISOString().slice(0, 7)) yms.push(m);
       const ps = [];
       for (const ym of yms) { const rows = await S.api.sheetRead(ym); (rows || []).forEach(r => { if (r && r.payload) { ps.push({ ym, bld: r.bld, payload: r.payload }); const t = Date.parse(r.synced_at || "") || 0; if (t > sheetAt) sheetAt = t; } }); }
       const got = [...new Set(ps.map(p => p.ym))].sort();
       if (got.length) { sheet = R().sheetBookings(ps); sheetFrom = got[0] + "-01"; const z = got[got.length - 1]; sheetTo = new Date(Date.UTC(+z.slice(0, 4), +z.slice(5, 7), 0)).toISOString().slice(0, 10); }
+      // 연장을 새 번호로 받은 손님 = 「같은 방 겹침」 아님 — 예약표 칸 메모 번호(뒤섞은 값)와 윙스 번호 비교. 열쇠를 못 읽으면 이 확인 없이(겹침으로 남음)
+      if (got.length && S.api.sheetSalt && window.SettleSync) { try { memoHas = R().memoIndex(ps, await S.api.sheetSalt(), window.SettleSync); } catch (e) { memoHas = null; } }
     } catch (e) { sheet = null; }
-    st.rc = { res: R().compare(W, list, { full, sheet, sheetFrom, sheetTo }), list, full, lastSync, from, to, sheetAt, name: (st.files.find(f => f.kind === "sdb") || {}).name || "" };
+    st.rc = { res: R().compare(W, list, { full, sheet, sheetFrom, sheetTo, memoHas }), list, full, lastSync, from, to, sheetAt, name: (st.files.find(f => f.kind === "sdb") || {}).name || "" };
     drawRc();
   }
   function drawRc() { drawRc0(); foldRc(); drawDate(); stepsNow(); }
@@ -404,7 +407,7 @@ details.opt{margin-top:var(--sp-3)}
       $("rcVerdict").innerHTML = `<div class="verdict ok">✓ 정상 완료<small>윙스 ${r.nWLive}건 · 예약표 ${r.nL}건 모두 맞음${done}</small></div>` + basisLine(r);
       $("rcList").innerHTML = ""; $("rcHelp").textContent = ""; return;
     }
-    const cnt = []; [0, 1, 2, 3, 4].forEach(k => { const n = probs.filter(p => p.kind === k).length; if (n) cnt.push(R().kindName(k) + " " + n); });
+    const cnt = []; [0, 1, 2, 3, 4, 5].forEach(k => { const n = probs.filter(p => p.kind === k).length; if (n) cnt.push(R().kindName(k) + " " + n); });
     const okN = Math.max(0, r.nPairs - probs.filter(p => p.wi >= 0 && p.li >= 0).length);
     $("rcVerdict").innerHTML = `<div class="verdict bad">⚠ 틀린 줄 ${probs.length}건<small>${esc(cnt.join(" · "))} — 윙스 ${r.nWLive}건 중 ${okN}건은 맞음</small></div>` + basisLine(r);
     let html = "", last = -1;

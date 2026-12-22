@@ -153,4 +153,45 @@ const g = (room, ci, out, last4, state, platform, extra) => Object.assign({ room
     rec('7-6b (고치기 전 꼴 확인) raw:false로 읽으면 지수 꼴', /E\+/i.test(String(shown)), String(shown));
   } else rec('7-5 (xlsx 없음 — 건너뜀)', true, 'XLSX 모듈 없음');
 }
+// 9) 2026-12-22 이중점검 #9 · #10 · #11 — 번호를 보지 않고 넘기던 3가지(가짜 자료)
+{
+  const wo = (ota, dong, room, ci, co) => Object.assign(w('WS' + room, dong, room, ci, co), { ota });   // 윙스 OTA번호 있는 줄
+  // #9 같은 방 · 입실일, 번호 다름(OTA 있음) → 「예약번호」 줄
+  const r9 = D.compare([wo('1500002222', 'main', '807', '2026-12-22', '2026-12-23')], [g('main-807', '2026-12-22', '2026-12-23', '9999')], {});
+  const p9 = r9.probs[0] || {};
+  rec('9-1 #9 같은 방 · 입실일인데 예약번호 끝 9999 ↔ OTA 2222 → 「예약번호」 줄 1건', r9.probs.length === 1 && p9.kind === 5 && D.kindName(5) === '예약번호' && p9.lines.some(l => l.f === '예약번호' && /9999/.test(l.s) && /2222/.test(l.w)), JSON.stringify(p9.lines || []));
+  const r9s = D.compare([wo('1500009999', 'main', '807', '2026-12-22', '2026-12-23')], [g('main-807', '2026-12-22', '2026-12-23', '9999')], {});
+  rec('9-2 번호가 같으면 지금처럼 문제 0 · OTA 근거 1', !r9s.probs.length && r9s.stat.ota === 1, JSON.stringify(r9s.stat));
+  const r9w = D.compare([w('WS0002222', 'main', '807', '2026-12-22', '2026-12-23')], [g('main-807', '2026-12-22', '2026-12-23', '9999')], {});
+  rec('9-3 윙스 OTA번호 없는 줄(윙스 자체 번호만)은 「예약번호」 줄 안 생김(거짓 경고 막음)', !r9w.probs.length && r9w.stat.room === 1, JSON.stringify(r9w.probs.map(p => p.lines)));
+  const r9t = D.compare([wo('1500002222', 'main', '807', '2026-12-22', '2026-12-23')], [g('main-807', '2026-12-22', '2026-12-23', '9999', 'future', '아고다', { resKey: 'AG12349999' })], { short: true });
+  rec('9-4 「오늘 입실」(short) = 양쪽 끝 4자리만', r9t.probs[0] && r9t.probs[0].lines.every(l => !/AG1234|150000/.test(l.s + l.w)), JSON.stringify(r9t.probs[0] && r9t.probs[0].lines));
+  // #10 긴 연박 줄 안의 다른 번호 윙스 예약 → 덮음 아님, 「같은 방 겹침」
+  const L10 = [g('main-808', '2026-12-01', '2026-12-31', '9999')];
+  const r10 = D.compare([wo('1500002222', 'main', '808', '2026-12-10', '2026-12-12')], L10, {});
+  const p10 = r10.probs.find(p => p.lines.some(l => l.f === '같은 방 겹침'));
+  rec('10-1 #10 목록 808 12/1~31(…9999) 안 윙스 808 12/10~12(…2222) → 덮음 0 · 「같은 방 겹침」 1', r10.nCovered === 0 && !!p10 && p10.kind === 5 && /12\/1~12\/31/.test(p10.lines[0].s) && /12\/10~12\/12/.test(p10.lines[0].w), JSON.stringify(r10.probs.map(p => [p.room, p.lines])));
+  rec('10-2 겹침 줄은 「손님 목록에 없음」으로 또 나오지 않음', !r10.probs.some(p => p.lines.some(l => /손님 목록에 없음/.test(l.s))), String(r10.probs.length));
+  const r10s = D.compare([wo('1500009999', 'main', '808', '2026-12-10', '2026-12-12')], L10, {});
+  const r10w = D.compare([w('WS0002222', 'main', '808', '2026-12-10', '2026-12-12')], L10, {});
+  rec('10-3 번호가 같거나(OTA) 윙스 번호가 없으면 지금처럼 덮음(문제 0)', !r10s.probs.length && r10s.nCovered === 1 && !r10w.probs.length && r10w.nCovered === 1, [r10s.nCovered, r10w.nCovered].join('/'));
+  // #10 예외(Ops 11기): 연장을 새 번호로 받은 손님 — 예약표는 한 줄(메모에 두 번호), 윙스는 두 예약 → 메모에 윙스 번호가 있으면 덮음(경고 없음)
+  require(path.join(ROOT, 'settle', 'sheet-sync.js')); const SS = globalThis.SettleSync, SALT = 'test-salt-not-real';
+  const mac = SS.hmacFn(SALT), K = v => SS.tk(mac, 'K', v);
+  const memoParts = toksOf => [{ ym: '2026-12', bld: 'main', payload: { memo: { g1: { t: toksOf.map(K).join('') } }, cells: [['2026-12-01', 808, 100, '아고다', '', 0, 0, 'g1'], ['2026-12-10', 808, 100, '아고다', '', 0, 0, '']] } }];
+  const mhExt = D.memoIndex(memoParts(['AG00009999', '1500002222']), SALT, SS), mhNo = D.memoIndex(memoParts(['AG00009999', '1500003333']), SALT, SS);
+  const r10e = D.compare([wo('1500002222', 'main', '808', '2026-12-10', '2026-12-12')], L10, { memoHas: mhExt });
+  const r10n = D.compare([wo('1500002222', 'main', '808', '2026-12-10', '2026-12-12')], L10, { memoHas: mhNo });
+  rec('10-4 연장 손님(예약표 메모에 두 번호, 윙스 번호 포함) → 덮음 · 경고 0 / 메모에 없으면 「같은 방 겹침」 그대로', !r10e.probs.length && r10e.nCovered === 1 && r10n.probs.length === 1 && r10n.probs[0].kind === 5 && /메모에 윙스 번호/.test(r10n.probs[0].fix),
+    [r10e.probs.length, r10e.nCovered, r10n.probs.length, r10n.probs[0] && r10n.probs[0].fix].join(' / '));
+  rec('10-5 다른 방 · 기간 밖 칸의 메모는 보지 않음', !mhExt('main-809', '2026-12-01', '2026-12-31', ['1500002222']) && !mhExt('main-808', '2026-12-02', '2026-12-09', ['1500002222']) && mhExt('main-808', '2026-12-01', '2026-12-31', ['1500002222']), 'ok');
+  // #11 예약표 칸이 객실보수(ooo) · 하드블럭(hb)이면 예약으로 세지 않음
+  const P11 = [{ ym: '2026-12', bld: 'main', payload: { nights: [['2026-12-15', 809, 'ooo', 0, '', 0, '2026-12-15', 1, ''], ['2026-12-16', 810, 'hb', 0, '', 0, '2026-12-16', 1, ''],
+    ['2026-12-17', 811, 'comp', 0, '아고다', 0, '2026-12-17', 1, 't'], ['2026-12-18', 812, 'sold', 1, '아고다', 0, '2026-12-18', 1, 't']] } }];
+  const SB11 = D.sheetBookings(P11);
+  rec('11-1 #11 예약 칸 = 유상 · 무상만(보수 809 · 하드블럭 810 빠짐)', SB11.length === 2 && SB11.every(b => b.room === 'main-811' || b.room === 'main-812'), SB11.map(b => b.room).join(','));
+  const r11 = D.compare([w('WS809', 'main', '809', '2026-12-15', '2026-12-16'), w('WS812', 'main', '812', '2026-12-18', '2026-12-19')], [], { sheet: SB11, sheetFrom: '2026-12-01', sheetTo: '2026-12-31' });
+  rec('11-2 예약표 809 보수 칸 + 윙스 809 예약 → 「손님 목록에 없음」 경고 남음(거름 0), 812(유상 칸)는 거름', r11.probs.length === 1 && r11.probs[0].room === '809호' && r11.nQuiet === 1, r11.probs.map(p => p.room).join(',') + ' · 거름 ' + r11.nQuiet);
+}
+
 const f = R.filter(x => !x).length; console.log(f ? `SOME FAIL ${f}` : 'ALL PASS'); process.exit(f ? 1 : 0);

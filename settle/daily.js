@@ -99,17 +99,24 @@
     // 2026-12-21 대표 지시(일일 정산 = 플랫폼별 금액표): 같은 합계를 날짜(체크인) × 플랫폼으로도 나눠 둔다 — 화면 표 · 펼침용, 계산은 위와 같음
     const byDate = {}, D2 = (dk, k) => { const o = byDate[dk] || (byDate[dk] = {}); return o[k] || (o[k] = { sheet: 0, platform: 0, n_all: 0, n_ok: 0, n_bad: 0 }); };
     const keyOf = c => String(((useSrc ? (E.findChannelDef(c) || c) : c) || "(미인식)")).slice(0, 60);
-    // 2026-12-22 독립 검수(Ops 11기 · 검수 권장 "장부 기준"): 엔진 2차 대조는 이미 센 시트 칸 금액을 다른 줄(fromSheet: false)에 다시 붙이는 경로가 있다
-    //   (strayPool 「예약번호 오기입」 · 이름 · 전화로 찾은 칸의 같은 메모 형제 칸 합산 sib — 찾은 칸 하나의 원래 줄만 지움). 연동 자료로 대조할 때는
-    //   날짜(· 동)마다 「예약표」 금액이 예약표 장부(SettleLedger.sheetByCheckin — 시트 칸을 한 번씩, 기타 결제 뺌)를 넘지 않게: 시트에서 온 줄(fromSheet)을 먼저 다 세고,
-    //   2차 대조 줄은 장부까지 남은 만큼만 더한다(넘는 만큼 = 이중 계산). 채널 · 건수 · 불일치 목록 · 플랫폼 금액은 엔진 줄 그대로.
-    //   장부에서 바로 채널을 내면 장부에 채널이 없는 예약(소유주 · 자체 예약 등)이 「채널 미확인」으로 빠져 그 플랫폼 줄에 거짓 차이가 생겨서 이렇게 한다. 예약표 파일 방식은 장부가 없어 지금처럼
-    const LG = G.SettleLedger, LT = { all: null, main: null, annex: null };
-    if (useSync && LG && rg) ["all", "main", "annex"].forEach(b => { const t = LT[b] = {}; Object.entries(LG.sheetByCheckin(sync.parts, rg.from, rg.to, c => String(E.findChannelDef(c) || c).slice(0, 60), b)).forEach(([dk, o]) => { t[dk] = Object.entries(o).filter(([k]) => !LG.isNonPlat(k)).reduce((a, [, e]) => a + (e.sheet || 0), 0); }); });
-    const clipOn = !!LT.all, later = { all: [], main: [], annex: [] }, used = { all: {}, main: {}, annex: {} };
-    // 줄의 시트 금액을 더할지: 시트에서 온 줄 = 지금 더함, 2차 대조 줄 = 나중에(장부까지 남은 만큼) — add(금액)을 부름
-    const takeSheet = (r, dk, b, add) => { const a = sheetAmt(r); if (a === null) return; if (!clipOn || r.fromSheet !== false) { used[b][dk] = (used[b][dk] || 0) + a; add(a); return; } later[b].push([dk, a, add]); };
-    const flushSheet = b => { later[b].forEach(([dk, a, add]) => { const left = Math.max(0, ((LT[b] || {})[dk] || 0) - (used[b][dk] || 0)), x = Math.min(a, left); used[b][dk] = (used[b][dk] || 0) + x; if (x) add(x); }); later[b] = []; };
+    // 2026-12-22 독립 검수(Ops 11기 · 검수 권장 2안 중 Ops 선택 "이중이 확실한 몫만 빼기"): 엔진 2차 대조 줄(fromSheet: false)은 찾은 칸 하나의 원래 줄만 지우고,
+    //   같은 예약번호로 나뉜 칸(45일 안 · 같은 방 extra)과 같은 코멘트 형제 칸(같은 날 sib)의 금액을 sheetAmount에 더해 온다 — 그 칸들의 원래 줄은 남아 있어 두 번 셈.
+    //   그래서 2차 줄 금액이 "찾은 칸 금액"을 넘는 몫 가운데, 원래 줄(fromSheet)이 아직 남아 있는 같은 예약 칸의 금액만큼만 뺀다(남은 줄이 없는 칸 = 이 줄만 세므로 그대로).
+    //   날짜 한도로 자르지 않아 같은 날 다른 플랫폼 · FLAT 자체 · 소유주 · 연박 이어지는 날짜 줄은 건드리지 않음. 예약표 파일 · 연동 모두 같음. strayPool 덧붙임 줄은 위 echoSheet로 0
+    const cellsAll = (E.state().sheetCells || []).filter(c => c && !c.noComment && c.rawComment), ckOf = (room, dt) => E.normRoom(room) + "|" + fmtD(dt);
+    const cellAt = {}, rowLeft = new Set(), bodyOf = x => String(x.rawComment || "").replace(/\s+/g, " ").trim();
+    cellsAll.forEach(c => { cellAt[ckOf(c.room, c.date)] = c; });
+    d.reconciled.forEach(r => { if (r.fromSheet) rowLeft.add(ckOf(r.room, r.date)); });
+    const dblOf = r => {   // 이 2차 줄 금액 중 이미 다른 줄로 센 몫(원)
+      if (!r || r.fromSheet !== false) return 0; const a = num(r.sheetAmount), c = cellAt[ckOf(r.room, r.date)]; if (a === null || !c) return 0;
+      const ex = a - (Number(c.amount) || 0); if (ex <= 0) return 0;
+      const rk = E.normKey(c.reservationNo), h = bodyOf(c), d0 = Date.parse(fmtD(c.date)), rm = E.normRoom(c.room); let s = 0;
+      cellsAll.forEach(o => { if (o === c || E.normKey(o.reservationNo) !== rk) return; const od = Date.parse(fmtD(o.date));
+        const ext = !!rk && E.normRoom(o.room) === rm && od - d0 >= 0 && od - d0 <= 45 * 864e5, sib = fmtD(o.date) === fmtD(c.date) && bodyOf(o) === h;
+        if ((ext || sib) && rowLeft.has(ckOf(o.room, o.date))) s += Number(o.amount) || 0; });
+      return Math.min(ex, s);
+    };
+    const sheetCnt = r => { const a = sheetAmt(r); return a === null ? null : a - dblOf(r); };
     d.reconciled.forEach(r => {
       const dk = fmtD(r.date);
       if (!inRange(dk, rg)) return;
@@ -123,11 +130,10 @@
       if (k === "ok") { b.n_ok++; e.n_ok++; }
       if (k === "bad") { e.n_bad++; if (r.status === "시트미기재" || r.status === "플랫폼미확인") b.n_missing++; else b.n_mismatch++; }
       if (/중복/.test(r.note || "")) b.n_dup++;
-      takeSheet(r, dk, "all", a => { b.sheet_total += a; e.sheet += a; });
+      { const a = sheetCnt(r); if (a !== null) { b.sheet_total += a; e.sheet += a; } }
       if (!useSrc && num(r.platformAmount) !== null) { b.platform_total += num(r.platformAmount); e.platform += num(r.platformAmount); }
     });
     if (useSrc) d.reconPlatformSource.forEach(p => { const dk = fmtD(p.date); if (!inRange(dk, rg)) return; const k = String(p.channel || "(미인식)").slice(0, 60), b = B(k); if (num(p.amount) !== null) { b.platform_total += num(p.amount); D2(dk, k).platform += num(p.amount); } });
-    flushSheet("all");
     out.byDate = byDate;
     // 2026-12-22 대표 결정 442 = 가(본관 · 신관 구분): 같은 합계를 동으로도 나눈다 — 계산은 위와 같고 줄마다 동만 붙인다.
     //   동 = 엔진이 붙인 동(r.bld: 예약표 객실, 없으면 플랫폼 상품명 글자). 플랫폼 파일 쪽은 "예약표와 맞춘 예약의 동",
@@ -146,10 +152,9 @@
       const e = D3(b, dk, key); e.n_all++;
       if (k === "ok") e.n_ok++;
       if (k === "bad") e.n_bad++;
-      takeSheet(r, dk, b, a => { e.sheet += a; });
+      { const a = sheetCnt(r); if (a !== null) e.sheet += a; }
       if (!useSrc && num(r.platformAmount) !== null) e.platform += num(r.platformAmount);
     });
-    flushSheet("main"); flushSheet("annex");
     if (useSrc) E.state().platformFilesData.forEach(en => { if (en.needsPassword || !en.byResNo || !en.rows) return; const sr = String(en.sheetRangeTxt || "").split(" ~ "); (en.rows || []).forEach(row => {   // 엔진 reconPlatformSource와 같은 줄만(취소 · 금액 없음 · 겹친 파일 줄 · 예약표 기간 밖 뺌)
       if (row.cancelled || row.amount === null || row.amount === undefined || row.__dupOf) return;
       if (sr.length === 2 && row.checkin && (row.checkin < sr[0] || row.checkin > sr[1])) return;
@@ -166,7 +171,7 @@
     out.fileChs = out.files.filter(f => f.kind === "platform" && f.channel).map(f => keyOf(f.channel));
     out.channels = Object.keys(ch).sort().map(k => Object.assign(ch[k], { diff: ch[k].sheet_total - ch[k].platform_total }));
     const T = out.channels.reduce((a, c) => ({ sheet: a.sheet + c.sheet_total, platform: a.platform + c.platform_total }), { sheet: 0, platform: 0 });
-    const noFile = out.channels.filter(c => LG && LG.isNonPlat(c.channel)).reduce((a, c) => a + c.sheet_total, 0);   // 기타 결제 등 플랫폼 파일이 원래 없는 줄은 차이에 넣지 않음(표와 같음)
+    const LG = G.SettleLedger, noFile = out.channels.filter(c => LG && LG.isNonPlat(c.channel)).reduce((a, c) => a + c.sheet_total, 0);   // 기타 결제 등 플랫폼 파일이 원래 없는 줄은 차이에 넣지 않음(표와 같음)
     out.totals = { sheet: T.sheet, platform: T.platform, diff: T.sheet - noFile - T.platform };
 
     // 5) 불일치 목록(대상 · 금액 · 차액 · 이유) — 예약번호는 화면에서만, 저장할 때는 뒤 4자리

@@ -143,6 +143,13 @@ ok(dF.source === 'file' && dS.source === 'sync' && !dS.errors.length && sumP(dF)
     return bad; };
   const b0 = ledDiff(dS);
   ok(!b0.length, '일일 예약표 금액(날짜별) = 예약표 장부 합(기타 결제 뺌)' + (b0.length ? ' — ' + b0.slice(0, 4).join(' / ') : ''));
+  { const rg = dS.range || {}, led = LG.sheetByCheckin(sync.parts, rg.from, rg.to, kOf), bad = [];   // 날짜 × 플랫폼(채널 미확인 · 기타 결제 뺌)
+    new Set(Object.keys(dS.byDate).concat(Object.keys(led))).forEach(dk => { if (rg.from && (dk < rg.from || dk > rg.to)) return;
+      //   장부가 채널을 못 읽은 칸(「채널 미확인」)은 엔진이 메모 · 플랫폼 파일로 채널을 정해 그 채널 줄에 들어감 → 그날 채널마다 일일 ≥ 장부, 넘는 몫의 합 ≤ 장부 「채널 미확인」
+      const unk = ((led[dk] || {})['채널 미확인'] || {}).sheet || 0; let over = 0;
+      new Set(Object.keys(dS.byDate[dk] || {}).concat(Object.keys(led[dk] || {}))).forEach(k => { if (LG.isNonPlat(k) || k === '채널 미확인') return; const a = ((dS.byDate[dk] || {})[k] || {}).sheet || 0, b = ((led[dk] || {})[k] || {}).sheet || 0; if (a < b) bad.push(dk + ' ' + k + ' 일일 ' + a + ' < 장부 ' + b); else over += a - b; });
+      if (over > unk) bad.push(dk + ' 장부보다 많은 몫 ' + over + ' > 채널 미확인 ' + unk); });
+    ok(!bad.length, '일일 예약표 금액(날짜 × 플랫폼) = 예약표 장부(장부가 채널 못 읽은 칸만 엔진 채널로 옮김)' + (bad.length ? ' — ' + bad.length + '곳: ' + bad.slice(0, 5).join(' / ') : '')); }
   // 엔진이 「예약번호 오기입」 줄(fromSheet: false · 이미 있는 두 칸 금액 · room "504·505" 꼴)을 덧붙인 경우를 흉내 → 합계 그대로 · 호수 글자 칸마다
   const wE = scr(), RE = wE.OPS.Settle.recon, run0 = RE.runDay;
   RE.runDay = o => { const d = run0(o); const c = d.reconciled.find(r => r.fromSheet && r.status === '일치' && Number(r.sheetAmount) > 0 && r.room != null);
@@ -151,16 +158,25 @@ ok(dF.source === 'file' && dS.source === 'sync' && !dS.errors.length && sumP(dF)
   const dE = wE.SettleDaily.run(files(PLATS), 0, sync), pe = dE.problems.find(p => /오기입/.test(p.reason));
   ok(pe && dE.totals.sheet === dS.totals.sheet && JSON.stringify(dE.byDate) !== '' && !ledDiff(dE).length && / · /.test(pe.roomText) && !/\d{5,}/.test(pe.roomText.replace(/\D+/g, ' ').split(' ').find(x => x.length >= 5) || ''),
     '엔진 덧붙임 「예약번호 오기입」 줄: 불일치 목록에는 남고(호수 ' + (pe && pe.roomText) + ') 예약표 합계 · 날짜별 금액은 그대로(이중 계산 없음, ' + dS.totals.sheet + ' → ' + dE.totals.sheet + ')'); }
-// 형제 칸 이중 계산(2026-12-22 독립 검수, Ops 11기): 2차 대조가 이름 · 전화로 찾은 칸 + 같은 메모 형제 칸을 합산한 줄(fromSheet: false, 「일치」)을 덧붙이고 형제 칸의 원래 줄은 남는 경우
-//   (재현 꼴: 501 · 502 같은 날 같은 메모 각 100,000 / 플랫폼 200,000 → 예전 그날 예약표 300,000, 장부 200,000) → 그날 · 그 동 「예약표」 금액이 장부를 넘지 않음
-{ const w5 = scr(), E5 = w5.OPS.Settle.recon, rd = E5.runDay; let dk5 = '', add5 = 0;
-  E5.runDay = o => { const d = rd(o), c = d.reconciled.find(r => r.fromSheet && r.status === '일치' && Number(r.sheetAmount) > 0 && r.room != null);
-    if (c) { add5 = Number(c.sheetAmount); dk5 = (c.date && c.date.toISOString ? c.date.toISOString() : String(c.date)).slice(0, 10);
-      d.reconciled.push(Object.assign({}, c, { status: '일치', sheetAmount: add5 * 2, platformAmount: add5 * 2, diff: 0, note: '', basis: '[예약번호 누락] 시트 ' + c.room + '호에 이름이 일치하는 셀이 있어 식별 — 시험', fromSheet: false, secondPass: true, resNo: 'Z1' })); }
+// 형제 칸 이중 계산(2026-12-22 독립 검수, Ops 11기 — Ops 선택 "이중이 확실한 몫만 빼기"): 2차 대조 줄(fromSheet: false)의 금액 중 "찾은 칸 금액"을 넘는 몫 가운데,
+//   원래 줄이 남아 있는 같은 예약 칸 몫만 뺀다. 재현(11/10 꼴): 아고다 형제 501 · 502 같은 메모 각 100,000(플랫폼 200,000, 502 원래 줄 남음) + 아고다 511 70,000(2차, 형제 없음)
+//   + 여기어때 510 60,000(이름 2차) + 연박 이어지는 날짜 칸(다음 날 칸 원래 줄 없음) 50,000 × 2 → 아고다 +270,000 · 여기어때 +60,000 · 야놀자 +100,000(예전 날짜 상한 방식은 511 · 510을 0으로 자름)
+{ const w5 = scr(), E5 = w5.OPS.Settle.recon, rd = E5.runDay; let dk5 = '';
+  const iso = x => (x && x.toISOString ? x.toISOString() : String(x)).slice(0, 10);
+  E5.runDay = o => { const d = rd(o), c = d.reconciled.find(r => r.fromSheet && r.date && r.room != null); if (!c) return d;
+    dk5 = iso(c.date); const D = new Date(dk5 + 'T00:00:00Z'), D1 = new Date(D.getTime() + 864e5), cells = E5.state().sheetCells;
+    const cell = (room, dt, amount, rawComment, reservationNo) => cells.push({ room, date: dt, amount, rawComment, reservationNo, channel: '' });
+    cell(1991, D, 100000, '아고다 시험메모 형제', 'AGX1'); cell(1992, D, 100000, '아고다 시험메모 형제', 'AGX1');
+    cell(1993, D, 70000, '아고다 시험메모 단독', 'AGX2'); cell(1994, D, 60000, '여기어때 시험메모', 'YGX1');
+    cell(1995, D, 50000, '야놀자 시험메모 연박', 'YNX1'); cell(1995, D1, 50000, '야놀자 시험메모 연박', 'YNX1');
+    const row = (room, channel, sheetAmount, fromSheet, status) => d.reconciled.push({ status, date: D, room, channel, sheetAmount, platformAmount: status === '일치' ? sheetAmount : null, diff: status === '일치' ? 0 : null, note: '', basis: '시험', fromSheet, secondPass: !fromSheet, resNo: '' });
+    row(1992, '아고다', 100000, true, '플랫폼미확인');   // 형제 칸 원래 줄(엔진이 지우지 않음)
+    row(1991, '아고다', 200000, false, '일치'); row(1993, '아고다', 70000, false, '일치'); row(1994, '여기어때', 60000, false, '일치'); row(1995, '야놀자', 100000, false, '일치');
     return d; };
-  const d5 = w5.SettleDaily.run(files(PLATS), 0, sync), sum = r => Object.values(r.byDate[dk5] || {}).reduce((a, e) => a + (e.sheet || 0), 0);
-  const sb = r => ['main', 'annex'].map(b => Object.values((r.byDateB[b] || {})[dk5] || {}).reduce((a, e) => a + (e.sheet || 0), 0)).join('/');
-  ok(add5 > 0 && sum(d5) === sum(dS) && sb(d5) === sb(dS) && d5.totals.sheet === dS.totals.sheet, '2차 대조 형제 칸 합산 줄(+' + add5 * 2 + '원) — 그날 예약표 ' + sum(dS) + ' → ' + sum(d5) + ' · 동별 ' + sb(dS) + ' → ' + sb(d5) + ' · 합계 그대로(장부 상한)'); }
+  const d5 = w5.SettleDaily.run(files(PLATS), 0, sync), kd = k => String(E5.findChannelDef(k) || k), at = (r, k) => (((r.byDate[dk5] || {})[kd(k)]) || {}).sheet || 0;
+  const dl = k => at(d5, k) - at(dS, k), tot = r => Object.values(r.byDate[dk5] || {}).reduce((a, e) => a + (e.sheet || 0), 0);
+  ok(dk5 && dl('아고다') === 270000 && dl('여기어때') === 60000 && dl('야놀자') === 100000 && tot(d5) - tot(dS) === 430000 && d5.totals.sheet - dS.totals.sheet === 430000,
+    '2차 대조 줄: 원래 줄이 남은 형제 몫만 뺌 — ' + dk5 + ' 아고다 +' + dl('아고다') + '(270000) · 여기어때 +' + dl('여기어때') + '(60000) · 연박 이어짐 야놀자 +' + dl('야놀자') + '(100000) · 그날 +' + (tot(d5) - tot(dS)) + ' · 합계 +' + (d5.totals.sheet - dS.totals.sheet)); }
 const fakeAll = Object.keys(parts.reduce((o, p) => Object.assign(o, p.payload.r4), {})).filter(t => !EA.state().platformFilesData.some(e => e.rows.some(r => String(r.resNo) === t)));
 const showsFake = list => list.some(p => fakeAll.some(t => t.length >= 6 && (String(p.resNo).includes(t) || String(p.reason || p.why || '').includes(t))));
 ok(!showsFake(dS.problems) && dS.problems.every(p => !/[!#$%&()*+:;<=>?@]{12,}/.test(p.reason)), '일일 정산 화면: 불일치 줄에 가짜 예약번호 · 대신 메모 기호가 보이지 않음');

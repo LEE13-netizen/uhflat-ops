@@ -400,9 +400,9 @@ async function boot(b, auth, opt) {
         await go(page, 'center'); await page.waitForTimeout(900); await shut(page);
         r.mg = await page.evaluate(() => { const x = [...document.querySelectorAll('.cckpi .kp')].find(k => /이번 달 매출/.test(k.textContent)); return x ? { t: x.textContent.replace(/\s+/g, ' ').trim(), go: x.dataset.gotab } : null; });
         r.mgErr = log.filter(x => /pageerror/.test(x)).slice(0, 2); await ctx.close(); }
-      const HK = ['청소 진행', '인스펙 대기', '배정 안 된 방', '퇴실 · 정비 전', '시간 지난 청소'];
+      const HK = ['청소 진행', '인스펙 대기', '담당 없음 · 지금 할 방', '퇴실 · 정비 전', '시간 지난 청소'];   // 2차 리허설 B6: 「배정 안 된 방」 → 「담당 없음 · 지금 할 방」
       rec('⑲ KPI 역할별: 키핑 부서장 칸 5개(누르면 그 목록) · 프론트는 그 칸 없음 · 매출 칸 없음 · 오류 0',
-        ['인스펙 대기', '배정 안 된 방', '퇴실 · 정비 전', '시간 지난 청소'].every(k => r.hk.includes(k)) && r.hk.filter(k => k === '기한 지남').length <= 1 && ['인스펙 대기'].every(k => r.hk.includes(k)) && r.hkGo === true && !HK.some(k => r.fo.includes(k)) && !r.fo.includes('이번 달 매출') && !r.hk.includes('이번 달 매출') && !r.hkErr.length && !!r.mg && /1,300\s*만원/.test(r.mg.t) && r.mg.go === 'naudit' && !r.mgErr.length,
+        ['인스펙 대기', '담당 없음 · 지금 할 방', '퇴실 · 정비 전', '시간 지난 청소'].every(k => r.hk.includes(k)) && r.hk.filter(k => k === '기한 지남').length <= 1 && ['인스펙 대기'].every(k => r.hk.includes(k)) && r.hkGo === true && !HK.some(k => r.fo.includes(k)) && !r.fo.includes('이번 달 매출') && !r.hk.includes('이번 달 매출') && !r.hkErr.length && !!r.mg && /1,300\s*만원/.test(r.mg.t) && r.mg.go === 'naudit' && !r.mgErr.length,
         JSON.stringify(r)); }
     { // ㉔ 2026-12-21 대표 지적("열린하자 11개 뜨고 들어갈떄 뭐가 안보임"): KPI 「열린 하자 n」을 누르면 정확히 그 n건(시설 업무 · 수리, 긴급 → 오래된 순) — 프론트 · 관리(OWNER) · 키핑 부서장, PC 1440 · 휴대폰 390 · 영어 화면
       const seed = page => page.evaluate(async () => { window.__guardRole = 'FO'; const a = { name: 'qa', uid: '', role: 'FO' }, M = JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}'), R = Object.values((M.main || {}).rooms || {});
@@ -574,6 +574,15 @@ async function boot(b, auth, opt) {
       const f = await pick({ dept: 'FO', name: '시험프론트' }, 'main');
       const n = await pick({ dept: 'FO', name: '시험프론트' });
       rec('㉔ R2: 담당 동 본관 키핑 부서장 = 본관으로 열림 · 지난번 본관 고른 기기 = 본관 · 기억 없으면 할 일 많은 동 · 동 칩을 누르면 이 기기에 기억', k.on === 'main' && f.on === 'main' && n.on === 'annex' && n.after === 'main', JSON.stringify({ k, f, n })); }
+    // ㉔-2 2026-12-22 2차 리허설 R2: 고른 동이 없어 할 일 많은 동(신관)으로 열린 뒤, 본관 할 일이 더 많아져도(채팅 · 업무) 보던 동이 저절로 바뀌지 않음
+    { const { ctx, page } = await boot(b, { dept: 'FO', name: '시험프론트' });
+      const mk = (bld, n, tag) => page.evaluate(async ([bld, n, tag]) => { const P = JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}'), R = Object.values((P[bld] || {}).rooms || {}).slice(0, n);
+        for (const r of R) await OPS.Core.createTask({ kind: 'issue', title: '센터 R2b ' + tag + r.no, room: r.no, building: bld, toDept: 'FM', priority: '일반' }, { name: 'qa', uid: '', role: 'FO' }); }, [bld, n, tag]);
+      await mk('annex', 3, 'a'); await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
+      const onB = () => page.evaluate(() => { const c = [...document.querySelectorAll('.fpw.cc > .chips [data-ccfloor]')].find(x => x.getAttribute('aria-pressed') === 'true'); return c ? c.dataset.ccfloor.split('|')[0] : ''; });
+      const b0 = await onB(); await mk('main', 8, 'm'); await page.waitForTimeout(900); const b1 = await onB();
+      rec('㉔-2 R2: 처음 연 동(할 일 많은 신관)은 본관 할 일이 늘어도 그대로 — 저절로 동이 바뀌지 않음', b0 === 'annex' && b1 === 'annex', JSON.stringify({ b0, b1 }));
+      await ctx.close(); }
     // ㉕ R4: 하우스맨 「불출 대기 n」 칩 → 커맨드 센터 「오늘 업무」(할 단추가 있는 곳). 전에는 운영판 거르기(단추 없음)
     { const { ctx, page, log } = await boot(b, { dept: 'HK', allowed: ['HK'], name: '시험하우스맨', title: '하우스맨', homeB: 'main' });
       await page.evaluate(async () => { const P = JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}'), r = Object.values((P.main || {}).rooms || {})[0];

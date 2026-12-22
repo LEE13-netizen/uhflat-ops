@@ -19,7 +19,8 @@
 --    public.door_pw_set(방, 비번)        → 한 방 저장(빈 값 = 지움). 같으면 아무것도 안 함
 --    public.door_pw_bulk(줄들)           → 붙여 넣기 저장 [{room, pw}] 최대 400줄 → {new, changed, same, cleared}
 --    비번 모양 = 숫자 · * · # · - 1~16자. 방 = 그 지점 property.main rooms에 있는 id만
--- 4) 감사 기록: 바뀐 방마다 biz_audit에 op 'note' 한 줄 — 라벨 "1203호 도어락 비번 바뀜"(새로 · 지움), after = {kind, room}만. 번호 값은 어디에도 없다
+-- 4) 감사 기록(값 없음): 한 방 고침 = biz_audit op 'note' 한 줄 "1203호 도어락 비번 바뀜"(새로 · 지움), after = {kind, room}.
+--    붙여 넣기 = 한 줄 "도어락 비번 n실 바뀜(붙여 넣기) · 1203 · 1204 …", after = {kind 'bulk', new, changed, rooms(호수)}. 번호 값은 어디에도 없다. 조회 기록 없음(Ops 답 (b))
 -- 되돌리기: supabase/rollback/0095_door_pw.down.sql. 여러 번 돌려도 같다(if not exists · create or replace).
 -- 시험: tools/qa/sql/0095-door-pw-test.sql(시험 DB, 끝에서 되돌림) · tools/qa/sql/local-pg.sh로 로컬 PG에서도 같은 시험
 
@@ -69,28 +70,44 @@ returns boolean language sql stable security definer set search_path = '' as $f$
 $f$;
 revoke execute on function private.door_room_ok(jsonb, text) from public, anon, authenticated;
 
--- 한 방 저장(검사 끝난 값). 돌려줌 'new' · 'changed' · 'same' · 'cleared' · 'none'
-create or replace function private.door_put(w jsonb, rid text, v text)
+-- 한 방 쓰기(검사 끝난 값, 감사 없음). 돌려줌 'new' · 'changed' · 'same' · 'cleared' · 'none'
+create or replace function private.door_write(w jsonb, rid text, v text)
 returns text language plpgsql security definer set search_path = '' as $f$
-declare cur text; k text; no text := split_part(rid, '-', 2);
+declare cur text;
 begin
   select d.pw into cur from private.door_pw d where d.branch_id = w ->> 'branch' and d.room_id = rid for update;
   if v is null then
     if cur is null then return 'none'; end if;
-    delete from private.door_pw d where d.branch_id = w ->> 'branch' and d.room_id = rid; k := 'cleared';
+    delete from private.door_pw d where d.branch_id = w ->> 'branch' and d.room_id = rid; return 'cleared';
   elsif cur is null then
-    insert into private.door_pw (branch_id, room_id, pw, updated_by, updated_name) values (w ->> 'branch', rid, v, (w ->> 'uid')::uuid, w ->> 'name'); k := 'new';
+    insert into private.door_pw (branch_id, room_id, pw, updated_by, updated_name) values (w ->> 'branch', rid, v, (w ->> 'uid')::uuid, w ->> 'name'); return 'new';
   elsif cur = v then return 'same';
-  else
-    update private.door_pw d set pw = v, updated_by = (w ->> 'uid')::uuid, updated_name = w ->> 'name', updated_at = now()
-     where d.branch_id = w ->> 'branch' and d.room_id = rid; k := 'changed';
   end if;
-  -- 감사(값 없음): 방 · 종류만
+  update private.door_pw d set pw = v, updated_by = (w ->> 'uid')::uuid, updated_name = w ->> 'name', updated_at = now()
+   where d.branch_id = w ->> 'branch' and d.room_id = rid;
+  return 'changed';
+end $f$;
+revoke execute on function private.door_write(jsonb, text, text) from public, anon, authenticated;
+
+-- 감사 한 줄(값 없음). 한 방 = doc_id 방 · room 방, 붙여 넣기 = doc_id 'bulk' · room 없음 · after.rooms = 호수 목록(Ops 11기 답 "일괄은 'n실 바뀜' 한 줄 + 호수 목록")
+create or replace function private.door_note(w jsonb, rid text, after jsonb, label text)
+returns void language sql security definer set search_path = '' as $f$
   insert into private.biz_audit (branch_id, actor_uid, actor_name, actor_kind, actor_dept, actor_grade, tbl, col, doc_id, op, paths, after, depts, room, label)
-  values (w ->> 'branch', (w ->> 'uid')::uuid, w ->> 'name', 'personal', w ->> 'dept', w ->> 'grade', 'door_pw', 'door_pw', rid, 'note',
-          array['pw'], jsonb_build_object('kind', k, 'room', no),
-          array(select distinct x from unnest(array[w ->> 'dept', 'FO', 'HK', 'FM']) x where x in ('FO', 'HK', 'FM', 'MG')), rid,
-          no || '호 도어락 비번 ' || case k when 'new' then '새로 넣음' when 'cleared' then '지움' else '바뀜' end);
+  values (w ->> 'branch', (w ->> 'uid')::uuid, w ->> 'name', 'personal', w ->> 'dept', w ->> 'grade', 'door_pw', 'door_pw', coalesce(rid, 'bulk'), 'note',
+          array['pw'], after,
+          array(select distinct x from unnest(array[w ->> 'dept', 'FO', 'HK', 'FM']) x where x in ('FO', 'HK', 'FM', 'MG')), rid, label)
+$f$;
+revoke execute on function private.door_note(jsonb, text, jsonb, text) from public, anon, authenticated;
+
+-- 한 방 저장 + 감사(바뀐 때만)
+create or replace function private.door_put(w jsonb, rid text, v text)
+returns text language plpgsql security definer set search_path = '' as $f$
+declare k text := private.door_write(w, rid, v); no text := split_part(rid, '-', 2);
+begin
+  if k in ('new', 'changed', 'cleared') then
+    perform private.door_note(w, rid, jsonb_build_object('kind', k, 'room', no),
+      no || '호 도어락 비번 ' || case k when 'new' then '새로 넣음' when 'cleared' then '지움' else '바뀜' end);
+  end if;
   return k;
 end $f$;
 revoke execute on function private.door_put(jsonb, text, text) from public, anon, authenticated;
@@ -144,7 +161,7 @@ grant execute on function public.door_pw_set(text, text) to authenticated;
 create or replace function public.door_pw_bulk(p_rows jsonb)
 returns jsonb language plpgsql security definer set search_path = '' as $f$
 declare w jsonb := private.door_who(); r jsonb; rid text; v text; k text; seen text[] := '{}';
-  n_new int := 0; n_ch int := 0; n_same int := 0;
+  n_new int := 0; n_ch int := 0; n_same int := 0; nos text[] := '{}';
 begin
   if not coalesce((w ->> 'edit')::boolean, false) then raise exception '도어락 비번을 고칠 권한이 없습니다' using errcode = '42501'; end if;
   if jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) = 0 then raise exception '저장할 줄이 없습니다' using errcode = '22023'; end if;
@@ -156,9 +173,14 @@ begin
     seen := seen || rid;
     v := private.door_norm(r ->> 'pw');
     continue when v is null;
-    k := private.door_put(w, rid, v);
+    k := private.door_write(w, rid, v);
     if k = 'new' then n_new := n_new + 1; elsif k = 'changed' then n_ch := n_ch + 1; else n_same := n_same + 1; end if;
+    if k in ('new', 'changed') then nos := nos || split_part(rid, '-', 2); end if;
   end loop;
+  if n_new + n_ch > 0 then
+    perform private.door_note(w, null, jsonb_build_object('kind', 'bulk', 'new', n_new, 'changed', n_ch, 'rooms', to_jsonb(nos)),
+      '도어락 비번 ' || (n_new + n_ch) || '실 바뀜(붙여 넣기) · ' || array_to_string(nos[1:30], ' · ') || case when cardinality(nos) > 30 then ' 외 ' || (cardinality(nos) - 30) || '실' else '' end);
+  end if;
   return jsonb_build_object('new', n_new, 'changed', n_ch, 'same', n_same);
 end $f$;
 revoke execute on function public.door_pw_bulk(jsonb) from public, anon;

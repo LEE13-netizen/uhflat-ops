@@ -145,12 +145,12 @@
       const sb = !w.bad && inSh(w.ci) ? shOf(w.dong, w.no, w.ci) : null;
       if (sb && sb.co === w.co) { const n0 = lines.length; for (let j = lines.length - 1; j >= 0; j--) if (lines[j].kind === 1 || (lines[j].kind === 3 && !wGone(w.st))) lines.splice(j, 1); if (n0 !== lines.length && !lines.length) quiet++; }
       if (!lines.length) return;
-      probs.push({ kind: Math.min(...lines.map(x => x.kind)), room: w.bad ? roomTxt(l.dong, l.no) : roomTxt(w.dong, w.no), ci: w.ci, last4: w.k4 || l.k4, wNo: resShow(w.w), lNo: lNo(l), numSame: same(w, l), lines, fix: fixOf(l),
+      probs.push({ kind: Math.min(...lines.map(x => x.kind)), room: w.bad ? roomTxt(l.dong, l.no) : roomTxt(w.dong, w.no), ci: w.ci, last4: w.k4 || l.k4, wNo: wShow(w), lNo: lNo(l), numSame: same(w, l), lines, fix: fixOf(l),
         id: ["p", w.dong, w.no, w.ci, w.k4].join("|"), wi: w.i, li: l.i, roomId: l.g.room });
     });
     // WINGS엔 있는데 예약표(목록)에 없음 — WINGS에서 취소 · 노쇼인 줄은 빼고
     //   OPS 손님 목록은 예약표 칸 메모에 손님 정보(이름 · 예약번호 · 연락처)가 있는 칸만 받는다(예약표 연동 guestRows) — 메모가 빈 칸은 예약표에 있어도 여기 "없음"으로 나온다
-    loneW.filter(w => !wGone(w.st)).filter(w => { if (!w.bad && inSh(w.ci) && shOf(w.dong, w.no, w.ci)) { quiet++; return false; } return true; }).forEach(w => probs.push({ kind: 0, room: wRoom(w), ci: w.ci, last4: w.k4, wNo: resShow(w.w), lNo: "",
+    loneW.filter(w => !wGone(w.st)).filter(w => { if (!w.bad && inSh(w.ci) && shOf(w.dong, w.no, w.ci)) { quiet++; return false; } return true; }).forEach(w => probs.push({ kind: 0, room: wRoom(w), ci: w.ci, last4: w.k4, wNo: wShow(w), lNo: "",
       lines: [{ f: "", s: "OPS 손님 목록에 없음", w: "WINGS 있음" }], fix: w.bad ? "윙스 객실 배정 · 예약표 확인" : "예약표에 있으면 그 칸 메모에 이름 · 예약번호 적기(없으면 예약표에 적기)", id: ["w", w.dong, w.no, w.ci, w.k4].join("|"), wi: w.i, li: -1, roomId: "" }));
     // 예약표엔 있는데 WINGS에 없음 — WINGS 파일 입실일 범위 안 · 예약표에서 사라짐 · 노쇼가 아닌 줄만
     const ws = W.map(w => w.ci).sort(), lo = ws[0], hi = ws[ws.length - 1];
@@ -158,7 +158,7 @@
       lines: [{ f: "", s: "예약표 있음", w: "WINGS 없음" }], fix: "확인 필요(WINGS 반영 · 취소 여부)", id: ["l", l.dong, l.no, l.ci, l.k4].join("|"), wi: -1, li: l.i, roomId: l.g.room }));
 
     // 같은 방 겹침(#10): 목록의 긴 연박 줄 안에 번호가 다른 윙스 예약 — 같은 방에 두 예약이 겹침 또는 예약표 배정 · 번호 잘못
-    overlap.filter(([w]) => !wGone(w.st)).forEach(([w, l]) => probs.push({ kind: 5, room: roomTxt(w.dong, w.no), ci: w.ci, last4: w.k4, wNo: resShow(w.w), lNo: lNo(l), numSame: false,
+    overlap.filter(([w]) => !wGone(w.st)).forEach(([w, l]) => probs.push({ kind: 5, room: roomTxt(w.dong, w.no), ci: w.ci, last4: w.k4, wNo: wShow(w), lNo: lNo(l), numSame: false,
       lines: [{ f: "같은 방 겹침", s: md(l.ci) + "~" + md(l.co) + " " + lNo(l), w: md(w.ci) + "~" + md(w.co) + " " + wShow(w), kind: 5 }],
       fix: fixOf(l) + " — 이 방 이 기간 배정 확인(연장 손님이면 그 칸 메모에 윙스 번호 적기)", id: ["o", w.dong, w.no, w.ci, w.k4].join("|"), wi: w.i, li: l.i, roomId: l.g.room }));
     probs.sort((a, b) => a.kind - b.kind || (a.ci < b.ci ? -1 : a.ci > b.ci ? 1 : 0) || (a.room < b.room ? -1 : 1));

@@ -169,3 +169,8 @@ body{background:var(--bg-grid,none),var(--bg)}
 .av-list .probs.pl>li.pl-xp{display:grid;gap:2px;padding:6px 14px 6px 28px!important;background:var(--card);font-size:14px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;border-top:1px dashed var(--line)}
 .pl-xp .xp-rest{color:var(--hot)}
 @media (max-width:600px){.av-list .probs.pl>li.pl-xp{padding-left:14px!important}}
+/* 2026-12-22 대표 지시 B: 플랫폼 색 칸(예약표와 같은 색 — settle/ledger.js PLAT_COLORS 한 곳). 글자는 색 위에 쓰지 않음(대비는 기본 글자색) */
+.pl-r .pc .pl-sw{display:inline-block;flex:none;width:14px;height:14px;margin-right:6px;border-radius:3px;border:1px solid color-mix(in srgb,var(--ink) 35%,transparent);vertical-align:-2px}
+.pl-r .pc .pl-sw0{background:transparent;border-style:dashed}
+.sv7 .av-list .probs.pl>li.av-grp.pl-r .pc .pl-sw{margin-right:0}
+.amtD .pf .pf-i{white-space:nowrap}.amtD .pf .pl-sw{display:inline-block;width:10px;height:10px;margin-right:3px;border-radius:2px;border:1px solid color-mix(in srgb,var(--ink) 35%,transparent);vertical-align:-1px}

@@ -159,6 +159,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     // 결정 270: 예약표는 연동 자료(구글 예약표 → 정산 줄, 0072)로 읽는다 — 지난달 · 이번 달 · 다음 달
     const ym = SettleSheet.kstYm();
     st.sync = await SettleSheet.fetch(S, [SettleSheet.ymAdd(ym, -1), ym, SettleSheet.ymAdd(ym, 1)]);
+    if (st.sync && st.sync.ok) SettleLedger.colorsFrom(st.sync.parts);   // B: 시트 「플랫폼 색상」이 연동에 오면 그 색 · 순서(없으면 엔진 기본 표)
     try { const P = await S.api.opsGet("property", "main"); st.rooms = (P && P.rooms) || null; } catch (e) { st.rooms = null; }   // 객실 타입(없으면 동 평균)
     syncLine();
     SettleBld.mount($("bldBar"), () => { drawSelf(st.res && st.res.range); if (st.res) drawVerdict(st.res); drawLedger(); });

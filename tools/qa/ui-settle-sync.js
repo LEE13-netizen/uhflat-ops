@@ -76,6 +76,10 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
         const ok = !!n && n.classList.contains('pl-xp'); const segs = ok ? n.querySelector('span').textContent.split('=')[1].split(' + ') : [];
         out.push({ ch: r.dataset.ch, diff: num(d.textContent), first: ok, sum: segs.reduce((s, x) => s + num(x), 0) }); }); return out; });
     rec('일일 C: 차이 있는 플랫폼 줄 바로 아래 차이 풀이 한 줄 · 이유별 합(+ 설명 안 됨) = 그 줄 차이', xp.length > 0 && xp.every(x => x.first && x.sum === x.diff), JSON.stringify(xp).slice(0, 300));
+    const po = await B.pg.evaluate(() => { const L = window.SettleLedger, li = [...document.querySelectorAll('#probs > li.pl-r:not(.pl-t)')], ch = li.map(e => e.dataset.ch);
+      const plat = ch.filter(c => !L.isNonPlat(c) && !L.isNoCh(c) && c !== '채널 미확인'), want = plat.slice().sort((a, b) => L.orderOf(a) - L.orderOf(b) || (a < b ? -1 : 1));
+      return { ch, same: JSON.stringify(plat) === JSON.stringify(want), sw: li.filter(e => e.querySelector('.pl-sw')).length, n: li.length }; });
+    rec('일일 B: 플랫폼 줄 = 예약표 플랫폼 순서(금액 순 아님) · 줄마다 색 칸', po.n > 0 && po.same && po.sw === po.n, JSON.stringify(po));
     // 2026-12-22 특이사항 되읽기(일일, 파일 올리기 전): 그날 적은 특이사항이 표 아래 「이 날 적은 특이사항」에
     { const C = await mk('index.html', '?grade=detail&d=2026-11-03', true);
       await C.pg.evaluate(() => { const k = 'opsSettleLocal:v1', d = JSON.parse(localStorage.getItem(k) || '{"files":{},"runs":[],"results":[],"issues":[]}'); d.issues = (d.issues || []).concat([{ id: 'iD1', kind: 'daily', occurred_on: '2026-11-03', period: '2026-11', room: '101', res_last4: '0001', cause: '야간 정리 시험 특이사항', created_at: new Date().toISOString(), created_by: 'local', status: '미처리', version: 1 }]); localStorage.setItem(k, JSON.stringify(d)); });

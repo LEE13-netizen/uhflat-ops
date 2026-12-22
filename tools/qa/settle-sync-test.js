@@ -291,4 +291,16 @@ ok(SH.ago(Date.UTC(2026, 11, 18, 5, 2), Date.UTC(2026, 11, 18, 5, 14)) === '예�
   ok(!X.parts({ file: true, diff: 0 }, []) && !X.parts({ file: false, diff: 5 }, []) && !X.parts({ file: true, diff: null }, []), 'C 차이 0 · 파일 없음 · 차이 모름이면 줄 없음');
   ok(/설명 안 됨 \+10,000원/.test(X.line({ file: true, diff: 10000 }, [])) && !/설명 안 됨/.test(X.line({ file: true, diff: 10000 }, [['금액 다름', 10000]])), 'C 설명 못 한 차이는 「설명 안 됨」으로 보임 · 다 설명되면 안 보임');
 }
+// B(2026-12-22 대표 지시): 플랫폼 색 · 순서 = 엔진 기본 표(예약표 「플랫폼 색상」과 같은 값)와 같고, 금액이 아니라 그 순서로 고정
+{ const w = {}; vm.runInContext(fs.readFileSync(path.join(ROOT, 'settle/ledger.js'), 'utf8'), vm.createContext({ window: w, console }));
+  const LG = w.SettleLedger, src = fs.readFileSync(path.join(ROOT, 'js/settle/recon.js'), 'utf8');
+  const eng = [...src.match(/const PLATFORM_COLORS_DEFAULT = \{([\s\S]*?)\};/)[1].matchAll(/"?([^":\n]+)"?: "(#[0-9A-F]{6})"/g)].map(m => [m[1].trim(), m[2]]);
+  ok(eng.length > 10 && JSON.stringify(eng) === JSON.stringify(LG.PLAT_COLORS), 'B 화면 플랫폼 색 표 = 엔진 PLATFORM_COLORS_DEFAULT(값 · 순서 같음, ' + eng.length + '개)');
+  const by = { d: { '부킹닷컴': { sheet: 900000, n_all: 3 }, '네이버': { sheet: 10000, n_all: 1 }, '아고다': { sheet: 500000, n_all: 2 }, '채널 미확인': { sheet: 9e6, n_all: 1 }, '기타 결제': { sheet: 1, n_all: 1 } } };
+  const ord = LG.rows(by, ['d'], null).map(a => a.ch);
+  ok(JSON.stringify(ord) === JSON.stringify(['네이버', '아고다', '부킹닷컴', '채널 미확인', '기타 결제']), 'B 플랫폼 줄 순서 = 예약표 순서(금액 순 아님) · 채널 모름 · 대조 파일 없음은 뒤 — ' + ord.join(','));
+  const h = LG.html(LG.rows(by, ['d'], null));
+  ok(/data-ch="아고다" style="--pl-c:#EA9999"/.test(h) && /class="pl-sw" style="background:#EA9999"/.test(h) && /data-ch="기타 결제" style="--pl-c:#4A86E8"/.test(h), 'B 플랫폼 줄에 색 칸(아고다 #EA9999 · 기타 결제 = 기타비용 색)');
+  ok(LG.useSheetColors({ '아고다': '#112233', '네이버': 'ABCDEF' }) && LG.rows(by, ['d'], null)[0].ch === '아고다' && LG.colorOf('네이버') === '#ABCDEF' && LG.colorOf('부킹닷컴') === '#6D9EEB', 'B 연동에 시트 색이 오면 그 순서 · 값이 먼저(없는 플랫폼은 기본 값)');
+}
 console.log(fail ? 'SOME FAIL' : 'ALL PASS'); process.exit(fail ? 1 : 0);

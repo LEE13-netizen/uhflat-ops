@@ -184,6 +184,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     // 결정 270: 예약표는 연동 자료로 — 지지난달 ~ 다음 달(월 경계 숙박 때문에 앞달도)
     const ym = SettleSheet.kstYm();
     st.sync = await SettleSheet.fetch(S, [-2, -1, 0, 1].map(n => SettleSheet.ymAdd(ym, n)));
+    if (st.sync && st.sync.ok) SettleLedger.colorsFrom(st.sync.parts);   // B: 시트 「플랫폼 색상」이 연동에 오면 그 색 · 순서(없으면 엔진 기본 표)
     try { const P = await S.api.opsGet("property", "main"); st.rooms = (P && P.rooms) || null; } catch (e) { st.rooms = null; }   // 객실 타입(없으면 동 평균)
     syncLine();
     SettleBld.mount($("bldBar"), () => { if (st.res) drawVerdict(st.res); if (st.sync && st.sync.ok) drawAmounts($("amtMon").value); else drawLedger(); });
@@ -223,7 +224,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     const issN = {}; st.iss.rows.forEach(x => { if (String(x.occurred_on).slice(0, 7) === ym) issN[x.occurred_on] = (issN[x.occurred_on] || 0) + 1; });
     $("amtD").innerHTML = `<thead><tr><th>날짜</th><th>일 합계</th><th class="pf">플랫폼별(천 원)</th><th>확인</th></tr></thead>
       <tbody>${SA.days.map(d => { const w = new Date(d + "T00:00:00Z").getUTCDay(), t = SA.dayTotal[d] || 0;
-        const pf = rows.filter(r => r.by[d]).sort((x, y) => y.by[d] - x.by[d]).map(r => `${esc(r.ch)} ${man(r.by[d])}`).join(" · ");
+        const pf = rows.filter(r => r.by[d]).sort((x, y) => SettleLedger.orderOf(chKey(x.ch)) - SettleLedger.orderOf(chKey(y.ch)) || (x.ch < y.ch ? -1 : 1)).map(r => { const c = SettleLedger.colorOf(chKey(r.ch)); return `<span class="pf-i">${c ? `<i class="pl-sw" style="background:${c}" aria-hidden="true"></i>` : ""}${esc(r.ch)} ${man(r.by[d])}</span>`; }).join(" · ");   // B: 예약표 플랫폼 순서 · 색
         return `<tr class="${w === 0 ? "wk" : ""}"><td><a href="${dLink(d)}">${+d.slice(5, 7)}/${+d.slice(8)} (${WD[w]})</a></td><td>${t ? won(t) : '<span class="q">—</span>'}</td><td class="pf">${pf}</td><td class="st">${flag[d] ? `<a href="${dLink(d)}">⚠ ${flag[d]}</a>` : ""}${issN[d] ? ` <a href="#is-${d}" class="is-n">특이 ${issN[d]}</a>` : ""}</td></tr>`; }).join("")}</tbody>
       <tfoot><tr><th>월 합계</th><td>${won(SA.total)}</td><td class="pf">${SA.nights.toLocaleString("ko-KR")}박</td><td></td></tr></tfoot>`;
     drawIss(ym);

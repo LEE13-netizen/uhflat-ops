@@ -27,7 +27,7 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
   const mk = async (page, q, withSync, vw) => {
     const c = await b.newContext({ viewport: vw || { width: 1280, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
     await libs(c); await c.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net\/npm\/@supabase/, r => r.abort());
-    if (withSync) await c.addInitScript(s => { try { localStorage.setItem('opsSettleLocal:sheetSync', s); } catch (e) {} }, SYNC);
+    if (withSync) await c.addInitScript(s => { try { localStorage.setItem('opsSettleLocal:sheetSync', s); } catch (e) {} }, typeof withSync === 'string' ? withSync : SYNC);
     const pg = await c.newPage(), log = [];
     pg.on('console', m => log.push(m.text())); pg.on('pageerror', e => log.push('pageerror: ' + e.message.slice(0, 200)));
     pg.on('dialog', d => { log.push('dialog: ' + d.message()); d.dismiss(); });
@@ -52,6 +52,15 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
     const got = await big(B.pg);
     rec('일일: 플랫폼 파일만 올려도 결과 — 예약표 + 플랫폼 파일 방식과 큰 숫자 · 판정 · 불일치 수가 같음', want.n > 0 && got.s === want.s && got.p === want.p && got.d === want.d && got.v === want.v && got.n === want.n && /연동 자료/.test(got.per) && /올린 파일/.test(want.per),
       `${got.s} / ${got.p} / ${got.d} · ${got.n}건 (파일 방식 ${want.s} / ${want.p} / ${want.d} · ${want.n}건)`);
+    // 2026-12-22 독립 검수 ①(2차): 연동 자료에 마지막 달이 없으면 그 달 체크인 줄만 「범위 밖 n건」 — 판정 줄 · 알림에 한 줄, 나머지는 대조(모두 밖인 경우는 settle-sync-test)
+    { const ks = Object.keys(months).sort(), m2 = {}; ks.slice(0, -1).forEach(k => { m2[k] = months[k]; });   // 마지막 달을 뺀 연동 자료(화면이 읽는 달 안)
+      const C = await mk('index.html', '?grade=detail', JSON.stringify({ salt: D.salt, months: m2 }));
+      await C.pg.evaluate(async fs2 => { await window.__settleTake(fs2.map(([n, b]) => new File([new Uint8Array(b)], n))); }, files(D.plats));
+      await C.pg.waitForTimeout(1500);
+      const o = await C.pg.evaluate(() => ({ v: document.getElementById('verdict').textContent.replace(/\s+/g, ' ').trim(), n: document.getElementById('notes').textContent.replace(/\s+/g, ' '), err: document.getElementById('errs').textContent }));
+      const L = /범위 밖 \d+건\(체크인 .+\)은 대조하지 않았습니다 → 그 달 예약표 파일을 함께 올리면 대조됩니다/;
+      rec('일일: 연동 자료 밖 달 줄 → 판정 줄 · 알림에 「범위 밖 n건 … 그 달 예약표 파일」, 나머지는 대조(정상 완료로 숨지 않음)', L.test(o.v) && L.test(o.n) && /…[0-9A-Za-z]{1,4} \d\d\/\d\d/.test(o.n) && !o.err.trim(), o.v.slice(0, 120) + ' | ' + o.err.slice(0, 80));
+      await C.c.close(); }
     const fk = await fakeShown(B.pg);
     rec('일일: 화면에 가짜 예약번호 · 대신 메모 기호 없음', !fk.length, fk.join(',') || '없음');
     // 2026-12-19 결정 371(검수 형식): 종류별 수 한 줄 → 불일치 목록이 종류별 묶음(머리 = 이름 · n건)

@@ -28,6 +28,13 @@
     return t.toISOString().slice(0, 10);
   }
 
+  const ymNext = m => { const y = +m.slice(0, 4), mo = +m.slice(5, 7); return mo === 12 ? (y + 1) + "-01" : y + "-" + String(mo + 1).padStart(2, "0"); };
+  // "이 파일은 9월이라 연동 자료(11~1월) 밖입니다 → 그 달 예약표 파일을 함께 올리면 대조됩니다"(Ops 11기 문구, 원칙 6 — 다음 할 일 하나)
+  function outRangeText(miss, have) {
+    const yrs = new Set(miss.concat(have).map(m => m.slice(0, 4))), mt = m => (yrs.size > 1 && have.length && !have.some(h => h.slice(0, 4) === m.slice(0, 4)) ? m.slice(0, 4) + "년 " : "") + (+m.slice(5, 7)) + "월";
+    const hv = have.length ? (+have[0].slice(5, 7)) + (have.length > 1 ? "~" + (+have[have.length - 1].slice(5, 7)) : "") + "월" : "없음";
+    return `이 파일은 ${miss.map(mt).join(" · ")}이라 연동 자료(${hv}) 밖입니다 → 그 달 예약표 파일을 함께 올리면 대조됩니다`;
+  }
   // 2026-12-22 독립 검수 ②(Ops 11기): 엔진 2차 대조(recon.js strayPool)가 덧붙이는 「예약번호 오기입」 줄(fromSheet: false)은 이미 있는 시트 칸들의 금액을
   //   sheetAmount로 다시 들고 온다(원래 칸 줄은 엔진이 지우지 않음) → 합계에 더하면 같은 금액이 두 번. 불일치 목록 · 플랫폼 금액 · 건수에는 그대로 두고 시트 금액만 합계에서 뺀다
   //   가려내기: 같은 「예약번호 오기입」이라도 원래 칸 줄을 지우고 대신 들어오는 줄(replacedUnconfirmed — 금액을 세야 함)과 구별해야 해서, strayPool 줄만 쓰는 근거 글("은 시트에 번호가 없음 — ")로 본다(엔진은 na/ 원본 그대로라 글이 고정)
@@ -91,6 +98,22 @@
     if (d.notice) out.notices.push(shown(d.notice));
     const rg = d.reconAutoRange ? { from: d.reconAutoRange.from, to: d.reconAutoRange.to } : null;
     out.range = rg; out.period = rg ? rg.to : bizDate(); out.noPlatform = !plats.length;
+    // 2026-12-22 독립 검수 ①(Ops 11기, 검수 2차 고침): 연동 자료 밖 예약이 조용히 「정상 완료」가 되던 것을 막는다.
+    //   달 판정 = 체크인 날짜(엔진 "예약표 기간 밖" outOfSheet와 같은 기준 — 장기 투숙의 체크아웃이 밖이어도 대조함).
+    //   플랫폼 줄이 모두 밖이면 「범위 밖」(판정 안 함), 일부만 밖이면 그 줄만 outRows로 따로 세고 나머지는 지금처럼 대조.
+    //   플랫폼 파일이 있는데 엔진 기간이 비었거나 "먼저 구글시트 매출표" 경고가 있으면(칸 없는 연동 묶음) 역시 판정 안 함.
+    const blank = r => { r.status = "범위 밖"; r.problems = []; r.channels = []; r.byDate = {}; r.byDateB = null; r.skipped = []; r.totals = { sheet: 0, platform: 0, diff: 0 }; r.fileChs = []; r.engine_ver = ENGINE_VER; return r; };
+    if (useSync) {
+      const have = [...new Set(sync.parts.map(p => String((p.payload && p.payload.ym) || p.ym || "").slice(0, 7)).filter(Boolean))].sort(), rows = [], outs = [];
+      E.state().platformFilesData.forEach(en => { if (en.needsPassword || !en.rows) return; en.rows.forEach(row => { if (row.cancelled || row.__dupOf || !row.checkin) return;
+        const dk = fmtD(E.excelSerialToDate(row.checkin)); rows.push(dk); if (have.indexOf(dk.slice(0, 7)) < 0) outs.push({ date: dk, r4: String(row.resNoFull || row.resNo || "").replace(/[^0-9A-Za-z]/g, "").slice(-4), ch: en.channelType || "" }); }); });
+      const miss = [...new Set(outs.map(o => o.date.slice(0, 7)))].sort();
+      if (rows.length && outs.length === rows.length) { out.outRange = { miss, have, text: outRangeText(miss, have) }; return blank(out); }
+      if (outs.length) out.outRows = { n: outs.length, miss, list: outs.sort((a, b) => (a.date < b.date ? -1 : 1)).slice(0, 20),
+        text: `범위 밖 ${outs.length}건(체크인 ${miss.map(m => +m.slice(5, 7) + "월").join(" · ")})은 대조하지 않았습니다 → 그 달 예약표 파일을 함께 올리면 대조됩니다` };
+    }
+    if (plats.length && (!rg || (d.alerts || []).some(a => /먼저 구글시트 매출표/.test(a)))) {
+      out.outRange = { miss: [], have: [], text: "예약표 " + (useSync ? "연동 자료" : "파일") + "에 대조할 칸이 없습니다 → 그 기간 예약표 파일을 함께 올리면 대조됩니다" }; return blank(out); }
 
     // 4) 채널별 합계 — na/ buildChannelDateAgg(취소건 제외 · 자동 기간 안)와 같은 방식.
     //   플랫폼 금액(2026-12-22 독립 검수 ③ = 가, Ops 11기): 엔진 reconPlatformSource는 파일 금액(수수료율 반영)만 담아, 부킹 · 익스피디아를 메모 「결제 − 계좌이체」(실제 수수료)로

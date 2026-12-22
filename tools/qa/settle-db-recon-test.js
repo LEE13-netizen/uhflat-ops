@@ -175,6 +175,16 @@ const g = (room, ci, out, last4, state, platform, extra) => Object.assign({ room
   const r10s = D.compare([wo('1500009999', 'main', '808', '2026-12-10', '2026-12-12')], L10, {});
   const r10w = D.compare([w('WS0002222', 'main', '808', '2026-12-10', '2026-12-12')], L10, {});
   rec('10-3 번호가 같거나(OTA) 윙스 번호가 없으면 지금처럼 덮음(문제 0)', !r10s.probs.length && r10s.nCovered === 1 && !r10w.probs.length && r10w.nCovered === 1, [r10s.nCovered, r10w.nCovered].join('/'));
+  // #10 예외(Ops 11기): 연장을 새 번호로 받은 손님 — 예약표는 한 줄(메모에 두 번호), 윙스는 두 예약 → 메모에 윙스 번호가 있으면 덮음(경고 없음)
+  require(path.join(ROOT, 'settle', 'sheet-sync.js')); const SS = globalThis.SettleSync, SALT = 'test-salt-not-real';
+  const mac = SS.hmacFn(SALT), K = v => SS.tk(mac, 'K', v);
+  const memoParts = toksOf => [{ ym: '2026-12', bld: 'main', payload: { memo: { g1: { t: toksOf.map(K).join('') } }, cells: [['2026-12-01', 808, 100, '아고다', '', 0, 0, 'g1'], ['2026-12-10', 808, 100, '아고다', '', 0, 0, '']] } }];
+  const mhExt = D.memoIndex(memoParts(['AG00009999', '1500002222']), SALT, SS), mhNo = D.memoIndex(memoParts(['AG00009999', '1500003333']), SALT, SS);
+  const r10e = D.compare([wo('1500002222', 'main', '808', '2026-12-10', '2026-12-12')], L10, { memoHas: mhExt });
+  const r10n = D.compare([wo('1500002222', 'main', '808', '2026-12-10', '2026-12-12')], L10, { memoHas: mhNo });
+  rec('10-4 연장 손님(예약표 메모에 두 번호, 윙스 번호 포함) → 덮음 · 경고 0 / 메모에 없으면 「같은 방 겹침」 그대로', !r10e.probs.length && r10e.nCovered === 1 && r10n.probs.length === 1 && r10n.probs[0].kind === 5 && /메모에 윙스 번호/.test(r10n.probs[0].fix),
+    [r10e.probs.length, r10e.nCovered, r10n.probs.length, r10n.probs[0] && r10n.probs[0].fix].join(' / '));
+  rec('10-5 다른 방 · 기간 밖 칸의 메모는 보지 않음', !mhExt('main-809', '2026-12-01', '2026-12-31', ['1500002222']) && !mhExt('main-808', '2026-12-02', '2026-12-09', ['1500002222']) && mhExt('main-808', '2026-12-01', '2026-12-31', ['1500002222']), 'ok');
   // #11 예약표 칸이 객실보수(ooo) · 하드블럭(hb)이면 예약으로 세지 않음
   const P11 = [{ ym: '2026-12', bld: 'main', payload: { nights: [['2026-12-15', 809, 'ooo', 0, '', 0, '2026-12-15', 1, ''], ['2026-12-16', 810, 'hb', 0, '', 0, '2026-12-16', 1, ''],
     ['2026-12-17', 811, 'comp', 0, '아고다', 0, '2026-12-17', 1, 't'], ['2026-12-18', 812, 'sold', 1, '아고다', 0, '2026-12-18', 1, 't']] } }];

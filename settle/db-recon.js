@@ -100,7 +100,9 @@
     const numDiff = (w, l) => !!(w.byOta && l.k4 && !same(w, l));
     const coverAll = w => w.bad ? [] : L.filter(l => !lGone(l.st) && l.no === w.no && (!l.dong || !w.dong || l.dong === w.dong) && l.ci <= w.ci && w.co <= l.co && l.ci !== w.ci);
     const overlap = [];
-    const cover = w => { const all = coverAll(w), ok = all.find(l => !numDiff(w, l)); if (!ok && all.length) overlap.push([w, all[0]]); return ok || null; };
+    //   연장을 새 예약번호로 받은 손님(예약표는 한 줄로 이어 적고 메모에 두 번호, 윙스는 두 예약) = 덮음 — 그 방 그 기간 예약표 칸 메모에 윙스 번호가 있으면(opts.memoHas, Ops 11기 2026-12-22)
+    const inMemo = (w, l) => !!(opts.memoHas && opts.memoHas((l.dong || w.dong || "main") + "-" + w.no, l.ci, l.co, resKeysOf(w.w)));
+    const cover = w => { const all = coverAll(w), ok = all.find(l => !numDiff(w, l) || inMemo(w, l)); if (!ok && all.length) overlap.push([w, all[0]]); return ok || null; };
     const covered = [];
     W.forEach(w => {
       if (w.bad) { rest.push(w); return; }
@@ -158,7 +160,7 @@
     // 같은 방 겹침(#10): 목록의 긴 연박 줄 안에 번호가 다른 윙스 예약 — 같은 방에 두 예약이 겹침 또는 예약표 배정 · 번호 잘못
     overlap.filter(([w]) => !wGone(w.st)).forEach(([w, l]) => probs.push({ kind: 5, room: roomTxt(w.dong, w.no), ci: w.ci, last4: w.k4, wNo: resShow(w.w), lNo: lNo(l), numSame: false,
       lines: [{ f: "같은 방 겹침", s: md(l.ci) + "~" + md(l.co) + " " + lNo(l), w: md(w.ci) + "~" + md(w.co) + " " + wShow(w), kind: 5 }],
-      fix: fixOf(l) + " — 그 방 그 기간 배정 · 예약번호 확인", id: ["o", w.dong, w.no, w.ci, w.k4].join("|"), wi: w.i, li: l.i, roomId: l.g.room }));
+      fix: fixOf(l) + " — 이 방 이 기간 배정 확인(연장 손님이면 그 칸 메모에 윙스 번호 적기)", id: ["o", w.dong, w.no, w.ci, w.k4].join("|"), wi: w.i, li: l.i, roomId: l.g.room }));
     probs.sort((a, b) => a.kind - b.kind || (a.ci < b.ci ? -1 : a.ci > b.ci ? 1 : 0) || (a.room < b.room ? -1 : 1));
     const counts = KIND.map((name, k) => ({ name, n: probs.filter(p => p.kind === k).length })).filter(x => x.n);
     const wLive = W.filter(w => !wGone(w.st)).length;
@@ -188,6 +190,28 @@
     }));
     return [...by.values()];
   }
+  // 예약표 칸 메모 안 예약번호 찾기(정산 연동 자료 · 열쇠 salt — 원문 없이 같은 열쇠로 뒤섞은 값끼리 비교, settle/sheet-sync.js와 같은 꼴)
+  //   parts = [{ym, bld, payload}], SS = SettleSync → memoHas("main-808", 칸 시작일, 끝(제외), [번호 norm…]) — 그 방 그 기간 칸의 메모 낱말 · 칸 번호 중 하나라도 같으면 true
+  function memoIndex(parts, salt, SS) {
+    if (!SS || !salt || !parts || !parts.length) return null;
+    const mac = SS.hmacFn(salt), H = {}, h = (t, v) => { const k = t + "|" + v; return H[k] || (H[k] = SS.tk(mac, t, v)); };
+    const byRoom = new Map(), rmap = {};
+    parts.forEach(p => {
+      const P = p.payload || {}; Object.assign(rmap, P.rmap || {});
+      const memo = P.memo || {}, annex = p.bld === "annex";
+      (P.cells || []).forEach(c => {
+        const raw = String(c[1] || ""), no = annex ? String(+raw.slice(1)) : String(+raw), key = (annex ? "annex-" : "main-") + no, M = c[7] ? memo[c[7]] : null;
+        const toks = M ? (P.tk && SS.unpack ? SS.unpack(M, P.tk) : M.t || "") : "";
+        if (!byRoom.has(key)) byRoom.set(key, []);
+        byRoom.get(key).push({ d: String(c[0]).slice(0, 10), toks, rt: c[4] || "" });
+      });
+    });
+    return (room, from, to, keys) => {
+      const cs = (byRoom.get(room) || []).filter(c => c.d >= from && c.d < to); if (!cs.length || !keys || !keys.length) return false;
+      return keys.filter(Boolean).some(k => { const kt = h("K", k), rt = rmap[h("R", k)];
+        return cs.some(c => (rt && c.rt === rt) || (() => { for (let i = 0; i + 9 <= c.toks.length; i += 9) if (c.toks.slice(i, i + 9) === kt) return true; return false; })()); });
+    };
+  }
   const kindName = k => KIND[k];
-  G.SettleDbRecon = { compare, otaMap, addOta, otaKeys, resKeysOf, resShow, chunks, sheetBookings, kindName, wState, chan, splitRoom, roomTxt, md, W_TXT, L_TXT, BN };
+  G.SettleDbRecon = { compare, memoIndex, otaMap, addOta, otaKeys, resKeysOf, resShow, chunks, sheetBookings, kindName, wState, chan, splitRoom, roomTxt, md, W_TXT, L_TXT, BN };
 })(typeof window !== "undefined" ? window : globalThis);

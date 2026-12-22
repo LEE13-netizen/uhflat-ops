@@ -270,7 +270,7 @@
       if (!x || !itemIds.has(x.id)) return;
       const n = Math.round(+x.qty); if (!(n >= 1)) qbad = true;
       merged[x.id] = (merged[x.id] || 0) + (n >= 1 ? n : 1);
-      if (merged[x.id] > 99) qbad = true;
+      if (merged[x.id] > ((G.OPS && G.OPS.ChatParse && G.OPS.ChatParse.QMAX) || 99)) qbad = true;
     });
     let items = Object.entries(merged).map(([id, qty]) => ({ id, qty }));
     if (kind !== "deliv") { items = []; qbad = false; }

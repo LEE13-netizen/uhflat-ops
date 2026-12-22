@@ -92,7 +92,9 @@
   const KNUM = { "하나": 1, "한": 1, "둘": 2, "두": 2, "셋": 3, "세": 3, "넷": 4, "네": 4, "다섯": 5, "여섯": 6, "일곱": 7, "여덟": 8, "아홉": 9, "열": 10,
                  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
   // ---- 품목 수량(2026-12-22 고침: 예전에는 두 자리까지만 읽고 못 읽으면 조용히 1 — "생수 100병"이 1병으로 기록됨) ----
-  const QMAX = 99;   // 자동으로 기록하는 가장 큰 수(서버 chat_parse_one · OPS.Desk.request 상한과 같음). 넘으면 줄이지 않고 「확인 필요」
+  // 불출 수 상한은 여기 한 곳(원칙 4): QMAX = 글만 보고 바로 기록하는 가장 큰 수, QCAP = 사람이 1번 확인하면 기록하는 가장 큰 수(대표 결정 465 = 가)
+  //   QCAP을 쓰는 곳: web/chat-data.js · js/desk.js(불출 저장 · 입력 칸) · chat-ai-core는 QMAX. 서버 = DB 규칙 0097 chat_parse_one(999) — 바꾸면 같이
+  const QMAX = 99, QCAP = 999;
   const QUNIT = "(?:개(?!월)|병|장|롤(?!\\s*휴지)|세트|셋트|박스|통(?!화)|매(?![가-힣]*(?:트|일))|팩|묶음|ea(?![a-z])|pcs|bottles?|rolls?|pieces?|sheets?|sets?(?![a-z]))";
   const KT = { 열: 10, 스물: 20, 스무: 20, 서른: 30, 마흔: 40, 쉰: 50, 예순: 60, 일흔: 70, 여든: 80, 아흔: 90 };
   const KO1 = Object.keys(KNUM).filter(k => /[가-힣]/.test(k) && k !== "열").sort((a, b) => b.length - a.length).join("|"), EN1 = Object.keys(KNUM).filter(k => /[a-z]/.test(k)).join("|");
@@ -506,6 +508,6 @@
     return out;
   }
   const NAME = { stock: "재고", clean: "청소 요청", deliv: "키핑 불출", defect: "시설 하자", lost: "분실물", hand: "인수인계", chat: "대화", multi: "여러 건", none: "" };
-  OPS.ChatParse = { QMAX, parse, parseMany, findRooms, cleanTime, textBld, stockNum, stockOf, DICT, NAME };
+  OPS.ChatParse = { QMAX, QCAP, parse, parseMany, findRooms, cleanTime, textBld, stockNum, stockOf, DICT, NAME };
   if (typeof module !== "undefined" && module.exports) module.exports = OPS.ChatParse;
 })(typeof window !== "undefined" ? window : globalThis);

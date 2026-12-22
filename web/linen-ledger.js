@@ -24,6 +24,8 @@
   }
   const NAME = Object.fromEntries(ITEMS.concat(WHYS));
   const itemName = k => NAME[k] || (items().find(x => x[0] === k) || [])[1] || (OPS.HkLinen && OPS.HkLinen.IT[k]) || k;
+  const btnName = () => (flowOn() ? "🗑 폐기 · 오염 · 분실" : "🗑 폐기 적기");   // 룸메이드 아래 줄 · 청소 기록 창 단추 = 여는 창과 같은 낱말(원칙 6)
+  const mineName = () => (flowOn() ? "내가 적은 폐기 · 오염 · 분실" : "내가 적은 폐기");
   const whyName = k => (k === "dirty" && flowOn() ? "오염(못 씀)" : NAME[k] || k || "");   // 구분 「오염(다시 씀)」과 헷갈리지 않게
   const LATE_H = 24;   // 확인 없이 24시간 넘으면 붉게(설계 2-3)
   const K = "opsFrame:v1:linenLog";
@@ -145,7 +147,7 @@
       ${c.can.write || (fl && c.can.out) ? `<div class="acts">${c.can.write ? `<button type="button" class="btn main" data-lgnew="1">${fl ? "폐기 · 오염 · 분실 적기" : "폐기 적기"}</button>` : ""}${fl && c.can.out ? `<button type="button" class="btn" data-lgnew="out">타지점 불출 적기</button>` : ""}</div>` : ""}
       ${reviewBox}
       <p class="lgmon">이번 달 확인된 폐기: <b data-noi18n>${esc(monthTxt)}</b>${mfTxt ? ` / <b data-noi18n>${esc(mfTxt)}</b>` : ""}</p>
-      ${recent.length ? `<details class="hfold"><summary>${c.can.review ? "최근 처리" : "내가 적은 폐기"} ${recent.length}건</summary><ul class="lglist">${recent.map(s => row(s, canVoid(s) ? `<button type="button" class="btn sm" data-lgvoid="${esc(s.row.id)}">취소</button>` : "")).join("")}</ul></details>` : ""}
+      ${recent.length ? `<details class="hfold"><summary>${c.can.review ? "최근 처리" : mineName()} ${recent.length}건</summary><ul class="lglist">${recent.map(s => row(s, canVoid(s) ? `<button type="button" class="btn sm" data-lgvoid="${esc(s.row.id)}">취소</button>` : "")).join("")}</ul></details>` : ""}
     </section>`;
   }
   // 단순 화면(키핑 직원)용 "내 폐기" 한 묶음: 확인 대기 · 돌려보냄이 있을 때만(빈 묶음 금지). 돌려보냄 사유를 적은 사람에게 보인다(설계 2-3)
@@ -153,7 +155,7 @@
     const S = states(c.rows).filter(s => s.row.by_uid === c.uid && (s.st === "wait" || s.st === "back" || (s.st === "soil" && hoursSince(s.row.at, Date.now()) < 24))).slice(-8).reverse();
     if (!S.length) return "";
     const back = S.filter(s => s.st === "back").length, wait = S.filter(s => s.st === "wait").length;
-    return `<details class="fsfold lgmine"${back ? " open" : ""}><summary><span>내가 적은 폐기</span>${wait ? ` <span>확인 대기</span> <b>${wait}</b>` : ""}${back ? ` <span class="warnt">돌려보냄 ${back}</span>` : ""}</summary><ul class="lglist">${S.map(s => `<li class="lgrow"><span>${line(s.row, c.roomNo)}${phTag(s.row, c.ph)}${s.st === "back" && s.by ? ` <span class="warnt">돌려보냄: ${esc(s.by.note || "")}</span>` : s.st === "soil" ? ` <span class="sub">재고 그대로</span>` : ` <span class="sub">확인 대기</span>`}</span>${s.st !== "back" ? `<button type="button" class="btn sm" data-lgvoid="${esc(s.row.id)}">취소</button>` : ""}</li>`).join("")}</ul></details>`;
+    return `<details class="fsfold lgmine"${back ? " open" : ""}><summary><span>${mineName()}</span>${wait ? ` <span>확인 대기</span> <b>${wait}</b>` : ""}${back ? ` <span class="warnt">돌려보냄 ${back}</span>` : ""}</summary><ul class="lglist">${S.map(s => `<li class="lgrow"><span>${line(s.row, c.roomNo)}${phTag(s.row, c.ph)}${s.st === "back" && s.by ? ` <span class="warnt">돌려보냄: ${esc(s.by.note || "")}</span>` : s.st === "soil" ? ` <span class="sub">재고 그대로</span>` : ` <span class="sub">확인 대기</span>`}</span>${s.st !== "back" ? `<button type="button" class="btn sm" data-lgvoid="${esc(s.row.id)}">취소</button>` : ""}</li>`).join("")}</ul></details>`;
   }
   // 적기 창. d = { flow, item, qty, why, dest, b, room, roomTxt, last, photo, out(타지점 불출을 적을 수 있나), blds([[id, 이름]] — 동을 고를 수 있을 때) } — photo = 사진 고르기 칸 HTML(화면이 넘김, 0055 · 선택)
   const qMax = d => (d.flow === "out" ? 500 : 50);
@@ -204,5 +206,5 @@
     if (f === "discard") return done ? `${q} 폐기를 적고 확인했습니다(폐기 합계에 들어감).` : `${q} 폐기를 적었습니다. 부서장이 확인하면 반영됩니다.`;
     return done ? `${q} ${FN[f]}을 적고 확인했습니다(총재고에서 빠짐).` : `${q} ${FN[f]}을 적었습니다. 부서장이 확인하면 총재고에서 빠집니다.`;
   }
-  OPS.LinenLedger = { CSV_COLS, csvRows, ITEMS, WHYS, NAME, FLOWS, FN, flowOf, flowOn, items, itemName, dlgWhy, rowOf, qMax, LATE_H, states, api, card, mine, dlg, savedTxt, longDigits, hoursSince };
+  OPS.LinenLedger = { btnName, CSV_COLS, csvRows, ITEMS, WHYS, NAME, FLOWS, FN, flowOf, flowOn, items, itemName, dlgWhy, rowOf, qMax, LATE_H, states, api, card, mine, dlg, savedTxt, longDigits, hoursSince };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -52,7 +52,7 @@ async function write(p, item, qty, why) {
   L = await logRows(page); tt = await toastT(page);
   rec('②-1 키핑 일반: 적기만(확인 줄 없음) · 누른 뒤 한 줄 "… 폐기를 적었습니다. 부서장이 확인하면 반영됩니다."', L.length === 4 && L.slice(2).every(r => r.kind === 'discard' && r.by_uid === 'u-hk1') && /부서장이 확인하면 반영됩니다/.test(tt), tt);
   let m = await mineT(page);
-  rec('②-2 키핑 일반: 확인 단추 없음 · "내가 적은 폐기 확인 대기 2" · 확인 전 [취소] 2개(남의 기록 · 부서장 확인 줄은 안 보임)', m && /내가 적은 폐기 확인 대기 2/.test(m.t) && m.voids === 2 && !(await page.$('[data-lgall]')), m && m.t.slice(0, 200));
+  rec('②-2 키핑 일반: 확인 단추 없음 · "내가 적은 폐기 · 오염 · 분실 확인 대기 2" · 확인 전 [취소] 2개(남의 기록 · 부서장 확인 줄은 안 보임)', m && /내가 적은 폐기 · 오염 · 분실 확인 대기 2/.test(m.t) && m.voids === 2 && !(await page.$('[data-lgall]')), m && m.t.slice(0, 200));
   // 확인 창(confirm)은 ui-common이 받아들인다
   await page.locator('.lgmine [data-lgvoid]').first().click(); await page.waitForTimeout(500);
   L = await logRows(page);
@@ -65,7 +65,18 @@ async function write(p, item, qty, why) {
   const pk = mb.page.locator('#lock button:visible', { hasText: '키핑' }).first(); if (await pk.count()) { await pk.click(); await mb.page.waitForTimeout(500); }
   await closeDlg(mb.page);
   const fsb = await mb.page.evaluate(() => { const x = document.querySelector('.fsbar [data-lgnew]'); return x ? { t: x.textContent.trim(), h: Math.round(x.getBoundingClientRect().height), over: document.documentElement.scrollWidth > innerWidth + 1 } : null; });
-  rec('②-5 단순 화면(휴대폰) 아래 [🗑 폐기 적기] · 44px 이상 · 가로 넘침 없음', fsb && /폐기 적기/.test(fsb.t) && fsb.h >= 44 && !fsb.over, JSON.stringify(fsb));
+  rec('②-5 단순 화면(휴대폰) 아래 [🗑 폐기 · 오염 · 분실](여는 창과 같은 낱말) · 44px 이상 · 가로 넘침 없음', fsb && /폐기 · 오염 · 분실/.test(fsb.t) && fsb.h >= 44 && !fsb.over, JSON.stringify(fsb));
+  // 넓은 글꼴 = 기기마다 글자 폭이 달라 글자 사이를 1px 벌려 흉내(2026-12-22 GitHub 글꼴에서 영어 360px 세 줄 → 마지막 내용 13px 가림)
+  for (const wide of [0, 1, 2]) for (const lang of ['ko', 'en']) for (const w of [360, 390]) {
+    await mb.page.setViewportSize({ width: w, height: 780 }); await mb.page.evaluate(l => localStorage.setItem('opsFrameUi:lang', l), lang); await mb.page.reload(); await mb.page.waitForTimeout(900); await closeDlg(mb.page);
+    if (wide) { await mb.page.addStyleTag({ content: wide === 1 ? '.fsbar button{letter-spacing:1px!important}' : '.fsbar button.fslg{font-size:30px!important}' }); await mb.page.waitForTimeout(150); }
+    const br = await mb.page.evaluate(() => { const bar = document.querySelector('.fsbar'), B = [...bar.querySelectorAll('button')]; scrollTo(0, 1e6); const last = [...document.querySelectorAll('#fsView > *')].filter(x => x !== bar && !bar.contains(x) && x.getBoundingClientRect().height).pop();
+      return { t: B.map(x => x.textContent.trim()), h: B.map(x => Math.round(x.getBoundingClientRect().height)), rows: new Set(B.map(x => Math.round(x.getBoundingClientRect().top))).size,
+        cut: B.filter(x => { const r = document.createRange(); r.selectNodeContents(x); const a = r.getBoundingClientRect(), c = x.getBoundingClientRect(); return a.left < c.left - 1 || a.right > c.right + 1 || a.top < c.top - 1 || a.bottom > c.bottom + 1; }).length, over: document.documentElement.scrollWidth > innerWidth + 1, hid: Math.round(last.getBoundingClientRect().bottom - bar.getBoundingClientRect().top) }; });
+    rec(`②-5b ${lang} ${w}px${['', ' 넓은 글꼴', ' 아주 큰 글자'][wide]}: 아래 단추 3개 — 글자 잘림 없음 · 44px 이상 · 넘침 없음 · 마지막 내용이 단추에 안 가림`, br.t.length === 3 && (lang === 'ko' ? /폐기 · 오염 · 분실/ : /Linen issue/).test(br.t[1]) && !br.cut && !br.over && br.h.every(h => h >= 44 && (wide === 2 || h <= 76)) && br.hid <= 0, JSON.stringify(br));
+    //SHOT
+  }
+  await mb.page.evaluate(() => localStorage.setItem('opsFrameUi:lang', 'ko'));
 
   // ③ 프론트 책임 계정(프론트 창)
   const fo = await open(b, { role: 'fo', time: D + 'T15:00:00+09:00', keep: ctx }); const fp = fo.page;
@@ -155,9 +166,9 @@ async function write(p, item, qty, why) {
   const old = await page.evaluate(async () => { const LL = OPS.LinenLedger, keep = OPS.SB, sel = []; let ins = null;
     const q = cols => { sel.push(cols); const res = /flow/.test(cols) ? { data: null, error: { code: '42703', message: 'column linen_log.flow does not exist' } } : { data: [{ id: 'o1', b: 'main', kind: 'discard', item: 'cover_d', qty: 1, why: 'torn', by_uid: 'x', at: new Date().toISOString() }], error: null }; const o = { gte: () => o, order: () => o, limit: async () => res, single: async () => ({ data: ins, error: null }) }; return o; };
     OPS.SB = { from: () => ({ select: q, insert: x => { ins = x; return { select: q }; } }) };
-    const rows = await LL.api({ uid: 'x' }).list('2020-01-01'), on = LL.flowOn(), html = LL.dlg({ flow: 'discard', item: null, qty: 1 }), row = LL.rowOf({ flow: 'discard', item: 'cover_d', qty: 1, why: 'torn' }, 'main'); await LL.api({ uid: 'x' }).add(row);
-    OPS.SB = keep; return { n: rows.length, on, items: (html.match(/data-lgi=/g) || []).length, f: /data-lgf/.test(html), ins: Object.keys(ins).join(), sel: sel.map(x => /flow/.test(x)).join() }; });
-  rec('⑧-7 0096 없는 서버: 새 칸 읽기가 거절되면 예전 칸으로 다시 읽음 · 품목 5 · 구분 없음 · 새 칸 안 보냄', old.n === 1 && !old.on && old.items === 5 && !old.f && old.ins === 'b,kind,item,qty,why' && old.sel === 'true,false,false', JSON.stringify(old));
+    const rows = await LL.api({ uid: 'x' }).list('2020-01-01'), on = LL.flowOn(), btn = LL.btnName(), html = LL.dlg({ flow: 'discard', item: null, qty: 1 }), row = LL.rowOf({ flow: 'discard', item: 'cover_d', qty: 1, why: 'torn' }, 'main'); await LL.api({ uid: 'x' }).add(row);
+    OPS.SB = keep; return { n: rows.length, on, btn, items: (html.match(/data-lgi=/g) || []).length, f: /data-lgf/.test(html), ins: Object.keys(ins).join(), sel: sel.map(x => /flow/.test(x)).join() }; });
+  rec('⑧-7 0096 없는 서버: 새 칸 읽기가 거절되면 예전 칸으로 다시 읽음 · 품목 5 · 구분 없음 · 새 칸 안 보냄 · 단추 이름도 그대로', /폐기 적기/.test(old.btn) && old.n === 1 && !old.on && old.items === 5 && !old.f && old.ins === 'b,kind,item,qty,why' && old.sel === 'true,false,false', JSON.stringify(old));
   const E = errs(log).concat(errs(mb.log), errs(fo.log), errs(mg.log));
   rec('화면 오류 없음', E.length === 0, E.slice(0, 3).join(' | '));
   await b.close();

@@ -34,7 +34,7 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
     await pg.goto(BASE + 'settle/' + page + (q || '')); await pg.waitForTimeout(1200);
     return { c, pg, log };
   };
-  const big = pg => pg.evaluate(() => ({ s: document.getElementById('tSheet').textContent, p: document.getElementById('tPlat').textContent, d: document.getElementById('tDiff').textContent, v: document.getElementById('verdict').textContent.trim().slice(0, 30), n: document.querySelectorAll('#probs > li:not(.av-grp)').length, per: (document.getElementById('period') || {}).textContent || '' }));
+  const big = pg => pg.evaluate(() => ({ s: document.getElementById('tSheet').textContent, p: document.getElementById('tPlat').textContent, d: document.getElementById('tDiff').textContent, v: document.getElementById('verdict').textContent.trim().slice(0, 30), n: document.querySelectorAll('#probs > li:not(.av-grp):not(.pl-xp)').length, per: (document.getElementById('period') || {}).textContent || '' }));
   const fakeShown = pg => pg.evaluate(F => { document.querySelectorAll('details').forEach(x => { x.open = true; }); const t = document.body.innerText; return F.filter(f => t.includes(f)).concat(/[!#$%&()*+:;<=>?@]{12,}/.test(t) ? ['기호 줄'] : []); }, D.fake);
 
   // ---- 일일 정산 ----
@@ -71,6 +71,11 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
       li.forEach(e => { if (e.classList.contains('pl-r') && !e.classList.contains('pl-t')) cur = e.dataset.ch; else if (e.dataset.i != null) { subs++; const p = window.__settleRes && window.__settleRes.problems[+e.dataset.i]; if (p && (p.chKey || p.channel) !== cur) wrong++; } });
       return { rows: document.querySelectorAll('#probs > li.pl-r:not(.pl-t)').length, subs, wrong, tot: !!document.querySelector('#probs > li.pl-t #tSheet') }; });
     rec('일일: 플랫폼별 금액표 — 플랫폼 줄 · 합계 줄 · 불일치 예약은 자기 플랫폼 줄 바로 아래', pl.rows > 0 && pl.subs > 0 && !pl.wrong && pl.tot, JSON.stringify(pl));
+    const xp = await B.pg.evaluate(() => { const num = t => { const m = String(t).match(/([+−-]?)([\d,]+)원/); return m ? (m[1] === '−' || m[1] === '-' ? -1 : 1) * +m[2].replace(/,/g, '') : 0; };
+      const out = []; document.querySelectorAll('#probs > li.pl-r:not(.pl-t)').forEach(r => { const d = r.querySelector('.pd .x'); if (!d) return; const n = r.nextElementSibling;
+        const ok = !!n && n.classList.contains('pl-xp'); const segs = ok ? n.querySelector('span').textContent.split('=')[1].split(' + ') : [];
+        out.push({ ch: r.dataset.ch, diff: num(d.textContent), first: ok, sum: segs.reduce((s, x) => s + num(x), 0) }); }); return out; });
+    rec('일일 C: 차이 있는 플랫폼 줄 바로 아래 차이 풀이 한 줄 · 이유별 합(+ 설명 안 됨) = 그 줄 차이', xp.length > 0 && xp.every(x => x.first && x.sum === x.diff), JSON.stringify(xp).slice(0, 300));
     const po = await B.pg.evaluate(() => { const L = window.SettleLedger, li = [...document.querySelectorAll('#probs > li.pl-r:not(.pl-t)')], ch = li.map(e => e.dataset.ch);
       const plat = ch.filter(c => !L.isNonPlat(c) && !L.isNoCh(c) && c !== '채널 미확인'), want = plat.slice().sort((a, b) => L.orderOf(a) - L.orderOf(b) || (a < b ? -1 : 1));
       return { ch, same: JSON.stringify(plat) === JSON.stringify(want), sw: li.filter(e => e.querySelector('.pl-sw')).length, n: li.length }; });
@@ -102,6 +107,10 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
     const got = await big(B.pg);
     rec('월: 플랫폼 파일만 올려도 결과 — 예약표 + 플랫폼 파일 방식과 큰 숫자 · 판정 · 확인할 예약 수가 같음(' + M + ')', got.s === want.s && got.p === want.p && got.d === want.d && got.v === want.v && got.n === want.n && /연동 자료/.test(got.per),
       `${got.s} / ${got.p} / ${got.d} · ${got.n}건 (파일 방식 ${want.s} / ${want.p} / ${want.d} · ${want.n}건)`);
+    const xm = await B.pg.evaluate(() => { const num = t => { const m = String(t).match(/([+−-]?)([\d,]+)원/); return m ? (m[1] === '−' || m[1] === '-' ? -1 : 1) * +m[2].replace(/,/g, '') : 0; };
+      const out = []; document.querySelectorAll('#probs > li.pl-r:not(.pl-t)').forEach(r => { const d = r.querySelector('.pd .x'); if (!d) return; const n = r.nextElementSibling, ok = !!n && n.classList.contains('pl-xp');
+        out.push({ ch: r.dataset.ch, diff: num(d.textContent), first: ok, sum: ok ? n.querySelector('span').textContent.split('=')[1].split(' + ').reduce((s, x) => s + num(x), 0) : null, txt: ok ? n.querySelector('span').textContent.slice(0, 90) : '' }); }); return out; });
+    rec('월 C: 차이 있는 플랫폼 줄 아래 차이 풀이 · 합 = 그 줄 차이', xm.every(x => x.first && x.sum === x.diff), JSON.stringify(xm).slice(0, 400));
     const fk = await fakeShown(B.pg);
     rec('월: 화면에 가짜 예약번호 · 대신 메모 기호 없음', !fk.length, fk.join(',') || '없음');
     await B.pg.setViewportSize({ width: 375, height: 800 }); await B.pg.waitForTimeout(300);

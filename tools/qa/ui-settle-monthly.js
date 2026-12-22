@@ -47,7 +47,7 @@ const SECRET = ['HongSecretGuest', '010-2222-3333', '01022223333', '411111111111
   const files = [sheet, agPath].map(p => [path.basename(p), Array.from(fs.readFileSync(p))]);
   const put = () => pg.evaluate(async fs2 => { await window.__settleMonthTake(fs2.map(([n, b]) => new File([new Uint8Array(b)], n))); }, files);
   await put(); await pg.waitForSelector('#resCard:not([hidden])', { timeout: 15000 }).catch(() => {});
-  const got = await pg.evaluate(() => ({ s: document.getElementById('tSheet').textContent, p: document.getElementById('tPlat').textContent, d: document.getElementById('tDiff').textContent, v: document.getElementById('verdict').textContent.trim(), n: document.querySelectorAll('#probs > li:not(.av-grp)').length, m: document.getElementById('monSel').value, save: document.getElementById('save').textContent.trim() }));
+  const got = await pg.evaluate(() => ({ s: document.getElementById('tSheet').textContent, p: document.getElementById('tPlat').textContent, d: document.getElementById('tDiff').textContent, v: document.getElementById('verdict').textContent.trim(), n: document.querySelectorAll('#probs > li:not(.av-grp):not(.pl-xp)').length, m: document.getElementById('monSel').value, save: document.getElementById('save').textContent.trim() }));
   const wn = n => Math.round(n).toLocaleString('ko-KR') + '원';
   { const s1 = await pg.evaluate(() => { const e = document.getElementById('steps'); return { t: e.textContent.replace(/\s+/g, ' ').trim(), now: (e.querySelector('.now') || {}).textContent || '' }; });
     const ok = /정상 완료/.test(got.v) ? /할 일 없음/.test(s1.t) : /확인할 예약 \d+건 보기|노란 줄/.test(s1.now) && /다시 올리기/.test(s1.t);

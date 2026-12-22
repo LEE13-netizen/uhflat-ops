@@ -210,7 +210,8 @@
       if (st) {
         if (!("kind" in st)) { issue("nokind", "완료 기록에 청소 종류가 없음(기록 형식이 들어오기 전 완료) — 청소표로 확인"); return; }
         const kind = OPS_KIND[st.kind];
-        if (!kind && ready(id)) { R.ready = (R.ready || 0) + 1; R.list.push({ room, row: "", type: mapType(b, st.rtype || rt) || "", kind: "", status: "skip", reason: "준비완료 · 청구 없음", review: false, opt: "", done: true, memo: false, deliv: 0, ready: true }); return; }
+        const dirtyMark = !!((d.done && d.done.dirty === true) || (d.cleaned && d.cleaned.dirty === true));   // 준비완료인데 더티룸 표시 = 청구 판단을 사람이(아래 확인 필요로)
+        if (!kind && ready(id) && !dirtyMark) { R.ready = (R.ready || 0) + 1; R.list.push({ room, row: "", type: mapType(b, st.rtype || rt) || "", kind: "", status: "skip", reason: "준비완료 · 청구 없음", review: false, opt: "", done: true, memo: false, deliv: 0, ready: true }); return; }
         if (!kind) { issue("nokind", "청소 대상 목록에 없던 객실을 완료함(종류 없음) — 종류 확인"); return; }
         const type = mapType(b, st.rtype || rt);
         if (!type) { issue("notype", `객실구분 "${sv(st.rtype || rt) || "(빈칸)"}"을 정산 줄에 맞추지 못함 — 객실 마스터 확인`); return; }

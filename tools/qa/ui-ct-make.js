@@ -50,7 +50,7 @@ const ROLE = { fo: 'fo', owner: 'mg', mg: 'mg', hk: 'hk', fm: 'fm', legacy: 'fo'
       return { t, vd: (c.querySelector('.ctm-vd:not(.ctm-stop) b') || {}).textContent || '', tiles: c.querySelectorAll('.ctm-tile').length, src: c.querySelectorAll('.ctm-src > div').length, chk: [...c.querySelectorAll('.ctm-chk li')].map(x => x.textContent) }; });
     rec('② 열림: 판정 한 줄 = 12/3 본관 n실 · 신관 m실', v && /12\/3\(목\) 본관 4실 · 신관 3실/.test(v.vd), v && v.vd);
     rec('② 출처 4칸 · 숫자 칸 5', v && v.src === 4 && v.tiles === 5, v && `${v.src} · ${v.tiles}`);
-    rec('② "예약표 코멘트 확인은 이 화면에 없음" 한 줄(439) · 13행부터 + 연락처 칸 P~R / O~Q 지우기 안내(441)', v && /예약표 코멘트 확인/.test(v.t) && /13행부터/.test(v.t) && /P~R/.test(v.t) && /O~Q/.test(v.t) && /E 비번 칸은 손대지 않음/.test(v.t), '');
+    rec('② "예약표 코멘트 확인은 이 화면에 없음" 한 줄(439) · 13행부터 + 연락처 칸 P~R / O~Q 지우기 안내(441)', v && /예약표 코멘트 확인/.test(v.t) && /13행부터/.test(v.t) && /P~R/.test(v.t) && /O~Q/.test(v.t) && /E 비번 칸도/.test(v.t) && /어제 파일은 지우지 마세요/.test(v.t) && /어제\(.+\) 시트를 그대로 복사해 붙여 넣기/.test(v.t), '');
     rec('③ ※확인: 예약표 연동 상태 모름(시험판 = 서버 없음)', v && v.chk.some(x => /예약표 연동/.test(x)), v && v.chk.join(' | '));
     // ⑧ 지금 운영 상태(고정 메모 0 · 비번 못 읽음) = 모든 복사 단추가 막힘
     const st0 = await page.evaluate(async () => { try { await navigator.clipboard.writeText('BEFORE'); } catch (e) {}
@@ -58,21 +58,61 @@ const ROLE = { fo: 'fo', owner: 'mg', mg: 'mg', hk: 'hk', fm: 'fm', legacy: 'fo'
       let clip = ''; try { clip = await navigator.clipboard.readText(); } catch (e) {}
       return { n: bs.length, dis: bs.filter(x => x.disabled).length, clip, stop: (document.querySelector('#ctmCard .ctm-stop') || {}).textContent || '' }; });
     rec('⑧ 고정 메모 0실 · 비번 없음: 복사 단추 모두 막힘 · 눌러도 복사 안 됨', st0.n >= 6 && st0.dis === st0.n && st0.clip === 'BEFORE', `${st0.dis}/${st0.n} · ${st0.clip}`);
-    rec('⑧ 큰 안내: 고정메모 · 비번이 OPS에 없음 → 「야간 검수」 → 청소 정산 탭 · 어제 파일 지우지 마세요', /고정메모 · 비번이 OPS에 없어/.test(st0.stop) && /야간 검수/.test(st0.stop) && /청소 정산 탭/.test(st0.stop) && /어제 파일은 지우지 마세요/.test(st0.stop), st0.stop);
-    // ⑧ 고정 메모 있음 + 신관 비번 한 방 빠짐 = 본관만 열림, 신관 막힘
-    const FAKE_PW = ['1111', '2222', '3333'];
+    rec('⑧ 큰 안내: 고정메모 · 비번이 OPS에 없음 → 「야간 검수」 → 청소 정산 탭 · 어제 파일 지우지 마세요', /고정메모 · 비번을 아직 몰라/.test(st0.stop) && /야간 검수/.test(st0.stop) && /청소 정산 탭/.test(st0.stop) && /어제 파일은 지우지 마세요/.test(st0.stop), st0.stop);
+    // ⑨ (② 고침) 어제 청소표 붙여 넣기 — 호수 기준 ★고정 메모 · 신관 비번, 칸에 글이 남지 않음, 막힘이 풀림
+    const FAKE_PW = ['1111', '0222', '3333'];
+    const paste = (b, txt) => page.evaluate(([b, txt]) => { const el = document.querySelector(`[data-ctm-paste="${b}"]`); const dt = new DataTransfer(); dt.setData('text/plain', txt); el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, [b, txt]);
+    const view = () => page.evaluate(() => { const c = document.getElementById('ctmCard'), bs = [...c.querySelectorAll('[data-ctm-copy]')]; return { m: bs.filter(x => /^main/.test(x.dataset.ctmCopy)).every(x => x.disabled), a: bs.filter(x => /^annex/.test(x.dataset.ctmCopy)).every(x => x.disabled), dis: bs.filter(x => x.disabled).length, stop: (c.querySelector('.ctm-stop') || {}).textContent || '', st: [...c.querySelectorAll('.ctm-ps-st')].map(x => x.textContent).join(' | '), vals: [...c.querySelectorAll('[data-ctm-paste]')].map(x => x.value).join(''), txt: c.innerText }; });
+    const mRow = (no, i, kind, memo) => ['', '', '', '', no, '', kind, memo].join('\t');
+    const mTxt = (rooms, kind, fx) => rooms.map((no, i) => mRow(no, i, kind, fx && i === 1 ? '"★고정 메모★ 가짜 고정\n12/2 15~18"' : '그날 요청')).join('\n');
+    const aTxt = S.n.slice().reverse().map((no, i) => ['', '', no, FAKE_PW[S.n.length - 1 - i], '', '재실청소', ''].join('\t')).join('\n');   // 어제 줄 순서 = 거꾸로
+    // 1. 신관 표를 본관 칸에 붙임(0줄) = 안 붙인 것과 같음
+    await paste('main', aTxt); await page.waitForTimeout(400);
+    let v9 = await view();
+    rec('⑨-1 신관 표를 본관 칸에 붙임 = 0줄 → 본관 계속 막힘 · "호수를 하나도 찾지 못했습니다"', v9.m && /본관 호수를 하나도 찾지 못했습니다/.test(v9.stop), v9.stop);
+    // 2. 일부만(2줄) = 막고 빠진 호수 → [확인했습니다] 1번으로 풀림
+    await paste('main', mTxt(S.a.slice(0, 2), '재실청소', true)); await page.waitForTimeout(400);
+    v9 = await view();
+    rec('⑨-2 본관 2줄만 붙임 = 막힘 · 빠진 호수 2실 보임 · [확인했습니다] 단추', v9.m && v9.stop.includes('붙인 어제 표에 없는 호수 2실(') && S.a.slice(2).every(no => v9.stop.includes(no)) && !S.a.slice(0, 2).some(no => v9.stop.includes(no + ' ·') || v9.stop.includes(no + ')')) && !!(await page.$('[data-ctm-ack="main"]')), v9.stop);
+    await page.click('[data-ctm-ack="main"]'); await page.waitForTimeout(400);
+    v9 = await view();
+    rec('⑨-2 [확인했습니다] 뒤 본관 열림(신관은 아직 막힘)', !v9.m && v9.a, v9.stop);
+    // 4. 다른 날 표(청소 칸이 어제 청소표와 0% 같음) = 막힘
+    await paste('main', mTxt(S.a, '객실청소', true)); await page.waitForTimeout(400);
+    v9 = await view();
+    rec('⑨-4 청소 칸이 OPS 어제 청소표와 80% 미만 = "어제 청소표가 아닌 것 같습니다"로 막힘(다시 붙이면 확인도 다시)', v9.m && /어제 청소표가 아닌 것 같습니다/.test(v9.stop) && /0%만 같습니다\(0\/4\)/.test(v9.stop), v9.stop);
+    // 맞는 표
+    await paste('main', mTxt(S.a, '재실청소', true)); await page.waitForTimeout(400); await paste('annex', aTxt); await page.waitForTimeout(500);
+    const ps = await view();
+    rec('⑨ 붙여 넣기 뒤: 막힘 풀림 · "본관 4줄 · 고정메모 1실" · "신관 3줄 · 비번 3/3실"', ps.dis === 0 && !ps.stop && /4줄 읽음 · 고정메모 1실/.test(ps.st) && /3줄 읽음 · 고정메모 0실 · 비번 3\/3실/.test(ps.st), ps.st + ' / ' + ps.stop);
+    rec('⑨ 붙인 글 · 비번이 화면에 남지 않음(칸 비움 · 비번 글자 없음)', ps.vals === '' && !FAKE_PW.some(x => ps.txt.includes(x)), '');
+    rec('⑨-5 0으로 시작하는 비번 = 호수만 · "앞자리 0이 남았는지 확인"', ps.txt.includes(`0으로 시작하는 비번 방 ${S.n[1]}`) && /앞자리 0이 남았는지 확인/.test(ps.txt), '');
+    rec('⑨ 한 번짜리로 보이는 고정 메모 줄 = ※확인(호수만)', ps.txt.includes('한 번짜리로 보이는 줄') && ps.txt.includes(S.a[1]), '');
+    await page.click('[data-ctm-copy="annex|1E"]'); await page.waitForTimeout(400);
+    const pe = await page.evaluate(async () => { try { return await navigator.clipboard.readText(); } catch (e) { return ''; } });
+    const want = {}; S.n.forEach((no, i) => { want[no] = FAKE_PW[i]; });
+    rec('⑨ [신관 B~E] = 어제 줄 순서와 달라도 비번이 같은 호수 줄에', pe.split('\n').length === S.n.length && pe.split('\n').every(l => { const c = l.split('\t'); return want[c[2]] === c[3]; }), '');
+    await page.click('[data-ctm-copy="main|0"]'); await page.waitForTimeout(400);
+    const pm = await page.evaluate(async () => { try { return await navigator.clipboard.readText(); } catch (e) { return ''; } });
+    rec('⑨ [본관 B~I] 메모 칸에 ★고정 메모(같은 호수) · 그날 요청은 안 들어감', pm.includes('★고정 메모★ 가짜 고정') && !pm.includes('그날 요청'), '');
+    // 3. OPS 고정 메모(한 동에 1개)가 있어도 붙이지 않으면 두 동 모두 막힘 + OPS 비번 1실 빠짐
     await page.click('[data-ctm="close"]'); await page.waitForTimeout(300);
     await page.evaluate(([mid, nIds, pws]) => { window.__ctmFakeRefs = [{ room_id: mid, fixed_memo: '★고정메모★ 가짜' }];
       const map = {}; nIds.slice(1).forEach((id, i) => { map[id] = { pw: pws[i + 1] }; });
       window.OPS.DoorPw = { can: () => true, map: () => map, bulk: async () => {}, set: async () => {} }; }, [S.ids[1], S.nIds, FAKE_PW]);
     await page.click('[data-ctm="open"]'); await page.waitForTimeout(1200);
-    const st1 = await page.evaluate(() => { const bs = [...document.querySelectorAll('#ctmCard [data-ctm-copy]')]; return { m: bs.filter(x => /^main/.test(x.dataset.ctmCopy)).every(x => !x.disabled), a: bs.filter(x => /^annex/.test(x.dataset.ctmCopy)).every(x => x.disabled), stop: (document.querySelector('#ctmCard .ctm-stop') || {}).textContent || '' }; });
-    rec('⑧ 신관 비번 1실 빠짐: 본관 단추 열림 · 신관 단추 모두 막힘 · 빠진 호수 안내', st1.m && st1.a && /신관은 지금 이 화면으로 만들 수 없습니다/.test(st1.stop) && /비번이 없는 신관 방 1실/.test(st1.stop), st1.stop);
-    await page.click('[data-ctm="close"]'); await page.waitForTimeout(300);
+    const st1 = await view();
+    rec('⑨-3 OPS 고정 메모 1실 있어도 붙이지 않으면 본관 · 신관 모두 막힘', st1.m && st1.a && /어제 청소표\(본관\)를 아직 붙여 넣지 않아/.test(st1.stop) && /어제 청소표\(신관\)를 아직 붙여 넣지 않아/.test(st1.stop), st1.stop);
+    // 본관만 붙이고(고정 메모 없는 표 — OPS 값만 남음) · 신관은 OPS 비번 1실 빠진 채 붙임(비번 칸 비움) = 신관만 막힘
+    await paste('main', mTxt(S.a, '재실청소', false)); await page.waitForTimeout(400);
+    await paste('annex', S.n.map(no => ['', '', no, '', '', '재실청소', ''].join('\t')).join('\n')); await page.waitForTimeout(400);
+    const st1b = await view();
+    rec('⑧ 신관 비번 1실 모름: 본관 열림 · 신관 막힘 · 빠진 호수 안내', !st1b.m && st1b.a && /신관은 지금 붙여 넣을 수 없습니다/.test(st1b.stop) && /비번을 모르는 신관 방 1실/.test(st1b.stop), st1b.stop);
     await page.evaluate(([nIds, pws]) => { const map = {}; nIds.forEach((id, i) => { map[id] = { pw: pws[i] }; }); window.OPS.DoorPw.map = () => map; }, [S.nIds, FAKE_PW]);
-    await page.click('[data-ctm="open"]'); await page.waitForTimeout(1200);
-    const st2 = await page.evaluate(() => ({ dis: document.querySelectorAll('#ctmCard [data-ctm-copy]:disabled').length, stop: !!document.querySelector('#ctmCard .ctm-stop') }));
-    rec('⑧ 고정 메모 있음 · 신관 비번 모두 있음 = 막힘 없음', st2.dis === 0 && !st2.stop, JSON.stringify(st2));
+    await page.click('[data-ctm-paste-clr="annex"]'); await page.waitForTimeout(300);
+    await paste('annex', S.n.map(no => ['', '', no, '', '', '재실청소', ''].join('\t')).join('\n')); await page.waitForTimeout(400);
+    const st2 = await view();
+    rec('⑧ 붙여 넣기 + OPS 비번 모두 있음 = 막힘 없음', st2.dis === 0 && !st2.stop, st2.stop);
     await page.click('[data-ctm-copy="main|0"]'); await page.waitForTimeout(500);
     const cp = await page.evaluate(async T => { let clip = ''; try { clip = await navigator.clipboard.readText(); } catch (e) {}
       const st = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays')), P = JSON.parse(localStorage.getItem('opsFrame:v1:property')), m = P.main || Object.values(P).find(x => x && x.rooms);
@@ -88,6 +128,7 @@ const ROLE = { fo: 'fo', owner: 'mg', mg: 'mg', hk: 'hk', fm: 'fm', legacy: 'fo'
     await page.click('[data-ctm="close"]'); await page.waitForTimeout(300);
     await page.evaluate(([id, ci]) => { window.__ctmFakeGc = [{ room: id, ci, phone1: '01012345678' }]; }, [S.ids[1], '2026-12-01']);
     await page.click('[data-ctm="open"]'); await page.waitForTimeout(1200);
+    await paste('main', mTxt(S.a, '재실청소', false)); await page.waitForTimeout(300); await paste('annex', S.n.map(no => ['', '', no, '', '', '재실청소', ''].join('\t')).join('\n')); await page.waitForTimeout(400);
     const steps = await page.evaluate(() => [...document.querySelectorAll('#ctmCard [data-ctm-copy]')].map(x => x.dataset.ctmCopy).join(','));
     rec('⑦ 복사 단추 7개(본관 B~I · 연락처 P~R · 신관 B~E · F~H · 연락처 O~Q · 청소 칸 색 H · G)', steps === 'main|0,main|CT,annex|1E,annex|2,annex|CT,main|CL,annex|CL', steps);
     await page.click('[data-ctm-copy="main|CT"]'); await page.waitForTimeout(500);

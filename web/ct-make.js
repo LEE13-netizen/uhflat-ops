@@ -30,11 +30,12 @@
 
   // makeStep(supabase/functions/gsheet-sync/index.ts)의 "refs 읽은 뒤 ~ rowsOf"와 같은 순서 — 바꾸면 서버도 같이(시험이 잡음)
   //   refs = clean_room_ref 줄 [{ room_id, c, u, fixed_memo, full_ok }]
-  function build(inp, refs) {
+  function build(inp, refs, extraMemos) {
     const M = MK(), date = inp.date, rooms = inp.rooms || {};
     const P = JSON.parse(JSON.stringify(inp.prop || {})), memos = {};
     P.rooms = P.rooms || {};
     (refs || []).forEach(r => { if (P.rooms[r.room_id]) { P.rooms[r.room_id].c = r.c == null ? undefined : r.c; P.rooms[r.room_id].u = r.u == null ? undefined : r.u; } if (r.fixed_memo) memos[r.room_id] = r.fixed_memo; });
+    Object.entries(extraMemos || {}).forEach(([id, m]) => { if (P.rooms[id] && m) memos[id] = m; });   // 어제 청소표 붙여 넣기(화면 안에서만) — 서버 makeStep에는 없음
     const y = M.addDays(date, -1), svc = inp.svc || {}, yd = inp.y || {}, y2 = inp.y2 || {};
     const yDone = {};
     Object.entries(svc).forEach(([id, k]) => { if (k && id.startsWith(y + "__")) yDone[id.slice(y.length + 2)] = String(k); });
@@ -65,6 +66,56 @@
   function copyTextPw(rows, pw) {
     const L = (rows && rows.annex) || [], P = pw || {}, base = CT().tsv(L, "annex", 1, {}).split("\n");
     return L.map((x, i) => base[i] + "\t" + cellTxt(P[x.id] || "")).join("\n");
+  }
+
+
+  // [web] 2026-12-23 Ops 긴급 ②: 「어제 청소표 붙여 넣기」 — 어제 시트 본관 B~I · 신관 B~H(13행부터)를 복사해 붙이면 호수 기준으로 ★고정 메모 · 신관 비번을 찾는다.
+  //   값은 이 화면(메모리) 안에서만 쓴다 — 저장 · 감사 기록 · 로그 · 서버로 보내지 않는다(결정 69 · 448 조건). 칸 위치: 본관 F(호수) · I(메모), 신관 D(호수) · E(비번) · H(메모)
+  function parseTsv(text) {
+    const t = String(text || "").replace(/\r\n?/g, "\n"), out = []; let row = [], cell = "", q = false;
+    for (let i = 0; i < t.length; i++) {
+      const ch = t[i];
+      if (q) { if (ch === '"') { if (t[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; continue; }
+      if (ch === '"' && cell === "") { q = true; continue; }
+      if (ch === "\t") { row.push(cell); cell = ""; continue; }
+      if (ch === "\n") { row.push(cell); out.push(row); row = []; cell = ""; continue; }
+      cell += ch;
+    }
+    if (cell !== "" || row.length) { row.push(cell); out.push(row); }
+    return out;
+  }
+  const FIXED_MARK = /★\s*고정|고정\s*메모|고정\s*★|\[\s*고정\s*\]|<\s*고정\s*>|\*\s*청소\s*고정/;
+  function fixedOf(memo) {   // na/ fixedBlock과 같은 규칙(표시 줄부터 아래 줄 모두) + "*청소고정" 표기
+    const L = String(memo || "").split("\n"), i = L.findIndex(l => FIXED_MARK.test(l));
+    if (i < 0) return "";
+    return [L[i].trim()].concat(L.slice(i + 1).map(l => l.trim()).filter(Boolean)).join("\n");
+  }
+  //   b = "main" | "annex", prop = property(rooms { id: { b, no } }) → { n, ids, kinds: { id: 청소 칸 }, pw0: [0으로 시작하는 비번 호수], memos: { id: 고정 메모 }, pw: { id: 비번 }(신관), unknown: [호수], dup: [호수], susp: [호수] }
+  function readSheet(text, b, prop) {
+    const R = (prop && prop.rooms) || {}, byNo = {};
+    Object.entries(R).forEach(([id, r]) => { if (r && r.b === b) byNo[String(r.no)] = id; });
+    const ix = b === "main" ? { room: 4, kind: 6, memo: 7 } : { room: 2, pw: 3, kind: 5, memo: 6 };
+    const out = { n: 0, ids: [], kinds: {}, memos: {}, pw: {}, pw0: [], unknown: [], dup: [], susp: [] }, seen = {};
+    parseTsv(text).forEach(c => {
+      const m = String(c[ix.room] == null ? "" : c[ix.room]).trim().match(/^(\d{3,4})\s*호?$/);
+      if (!m) return;
+      const id = byNo[String(+m[1])];
+      if (!id) { out.unknown.push(m[1]); return; }
+      if (seen[id]) { out.dup.push(m[1]); return; }
+      seen[id] = 1; out.n++; out.ids.push(id);
+      const k = String(c[ix.kind] == null ? "" : c[ix.kind]).trim(); if (k) out.kinds[id] = k;
+      const fx = fixedOf(c[ix.memo]);
+      if (fx) { out.memos[id] = fx; if ((CT().fixedSusp ? CT().fixedSusp(fx) : []).length) out.susp.push(m[1]); }
+      if (ix.pw != null) { const p = String(c[ix.pw] == null ? "" : c[ix.pw]).trim(); if (p) { out.pw[id] = p; if (/^0/.test(p)) out.pw0.push(m[1]); } }
+    });
+    return out;
+  }
+
+  // 붙인 표가 어제 것인지: 붙인 줄의 청소 칸과 OPS 어제 cleanSheet가 같은 비율. 비교할 줄이 없으면 null
+  function sheetMatch(rd, ySheet) {
+    let n = 0, same = 0;
+    Object.entries((rd && rd.kinds) || {}).forEach(([id, k]) => { const y = (ySheet || {})[id]; if (!y) return; n++; if (String(y) === k) same++; });
+    return n ? { n, same, rate: same / n } : null;
   }
 
   // ※확인(결정 439 = 가): OPS 자료로 만들 수 있는 것만. 예약표 코멘트 · 테두리 · 손님 이름으로 보던 것(재예약 · 방 이동 · 성함 다름 · 같은 예약번호 · 월말 분할)은 없음 — 화면에 한 줄로 밝힌다.
@@ -129,5 +180,5 @@
     return { html: `<meta charset="utf-8"><table style="border-collapse:collapse;"><tbody>${(rows || []).map(x => `<tr>${td(x.kind)}</tr>`).join("")}</tbody></table>`, text: (rows || []).map(x => x.kind || "").join("\n") };
   }
 
-  OPS.CtMake = { inputFrom, build, copyText, copyTextPw, checks, tally, contactRows, contactCopy, kindCopy, contactBg, KIND_BG, CONTACT_BG, SENT_BG, ANNEX_SUF };
+  OPS.CtMake = { inputFrom, build, copyText, copyTextPw, parseTsv, readSheet, fixedOf, sheetMatch, checks, tally, contactRows, contactCopy, kindCopy, contactBg, KIND_BG, CONTACT_BG, SENT_BG, ANNEX_SUF };
 })(typeof window !== "undefined" ? window : globalThis);

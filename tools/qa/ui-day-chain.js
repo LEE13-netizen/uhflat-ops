@@ -92,8 +92,8 @@ const body = page => page.evaluate(() => document.body.innerText.replace(/\s+/g,
   const dlgEnd = () => K.evaluate(() => { const d = document.getElementById('dlg'), b = d.querySelector('.wkend'); return { open: d.open, end: b ? b.textContent.replace(/\s+/g, ' ').trim() : '', dis: b ? b.disabled : null, why: ((d.querySelector('.wkwhy') || {}).textContent || '').replace(/\s+/g, ' ').trim() }; });
   const cleanRoom = async (id, bad) => {
     await K.locator(`[data-fsrow="${id}"] [data-svc="start"], [data-fsrow="${id}"] [data-work]`).first().click(); await K.waitForTimeout(700);
-    for (const k of ['large', 'small', 'mq', 'tq', 'ms', 'ts', 'pc', 'dc']) { const l = K.locator(`#dlg [data-lnc="rc.${k}.1"]`); if (await l.count()) await l.first().click(); }
-    const same = K.locator('#dlg [data-lncsame="1"]'); if (await same.count()) { await same.first().click(); await K.waitForTimeout(200); }
+    for (const k of ['large', 'small', 'mq', 'tq', 'ms', 'ts', 'pc', 'dc']) { const l = K.locator(`#dlg [data-lnc="ln.${k}.1"]`); if (await l.count()) await l.first().click(); }
+    const std = K.locator('#dlg [data-lnpick="std"]'); if (await std.count()) { await std.click(); await K.waitForTimeout(200); }
     const g0 = await dlgEnd();
     await K.locator('#dlg .wkend').click(); await K.waitForTimeout(1000);
     if (process.env.CHAIN_DEBUG) console.log('DBG', JSON.stringify(g0), await K.evaluate(() => { const d = document.getElementById('dlg'); return d.open + ' ' + d.innerText.replace(/\s+/g, ' ').slice(0, 400) + ' | ' + [...d.querySelectorAll('[data-inspa]')].slice(0, 4).map(x => x.dataset.inspa).join(','); }));
@@ -107,7 +107,7 @@ const body = page => page.evaluate(() => document.body.innerText.replace(/\s+/g,
   const r1 = await cleanRoom(O1, cfg.fm), r2 = await cleanRoom(O2, []);
   const d1 = await svcDoc(K, O1), d2 = await svcDoc(K, O2);
   const fmT = (await col(K, 'tasks')).filter(t => t.toDept === 'FM' && String(t.room) === no(O1));
-  rec('⑤ [▶ 시작] → 린넨 8품목 + [회수와 같음] → [✔ 청소 완료] 켜짐', r1.g0.dis === false && r2.g0.dis === false, `${r1.g0.end} · ${r1.g0.why}`);
+  rec('⑤ [▶ 시작] → 린넨 [이상 없음] + 기본값 없는 품목 → [✔ 청소 완료] 켜짐', r1.g0.dis === false && r2.g0.dis === false, `${r1.g0.end} · ${r1.g0.why}`);
   rec('⑥ 청소 완료 · 인스펙 체크(inspM) 저장 · 시설 문제 [X] 1번 = 시설 업무 1건(그 방)', d1 && d1.cleaned && d1.inspM && d1.inspM.bad.length === 1 && d2 && d2.cleaned && d2.inspM && fmT.length === 1, `시설 업무 ${fmT.length} · ${r1.g1.end}`);
 
   // ⑦ 하우스맨: 「인스펙 대기」 → O2 [✔ 인스펙 완료 · 입실 가능] / O1(시설 업무 남음) = [✔ 인스펙 완료]만

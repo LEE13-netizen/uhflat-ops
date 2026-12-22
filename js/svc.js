@@ -260,7 +260,7 @@
   const LN_K = ["large", "small", "mq", "tq", "ms", "ts", "pc", "dc"], LN_SH = { large: "바스", small: "페이스", mq: "퀸커버", tq: "퀸토퍼", ms: "싱글커버", ts: "싱글토퍼", pc: "베개", dc: "이불", bed: "침구" };
   const lnVals = l => { const v = {}; LN_K.forEach(k => { v[k] = lnN(l[k]); }); if (lnN(l.bed)) v.bed = lnN(l.bed); return v; };   // 예전 침구 세트(bed): 값이 있을 때만(새 화면은 보내지 않음)
   const lnSnap = o => { const l = o && o.ln; return l && (l.mode === "std" || l.mode === "edit") ? Object.assign(lnVals(l), { ln: l.mode }) : {}; };
-  const lnLog = o => { const l = lnSnap(o); return l.ln ? ` (린넨 ${LN_K.concat("bed").filter(k => k === "large" || k === "small" || l[k]).map(k => LN_SH[k] + l[k]).join(" ")}${l.ln === "edit" ? " 고침" : ""})` : ""; };
+  const lnLog = o => { const l = lnSnap(o); return l.ln ? ` (린넨 ${LN_K.concat("bed").filter(k => k === "large" || k === "small" || l[k]).map(k => LN_SH[k] + l[k]).join(" ")}${l.ln === "edit" ? " 고침" : o.lnc && o.lnc.m === "std" ? " 기본대로" : ""})` : ""; };
   // [web] 2026-12-08 걷음(회수) — 그 청소에서 걷어 낸 수건 · 침구(설계 docs/키핑-린넨세탁-고도화-설계.md 3장). 계산은 web/hk-linen.js, 여기는 도장에 남기기만.
   //   rc = { large, small, bed, m }(m = "std" 기본값 · "edit" 고침). rc가 없는 도장 = 미입력. DB 변경 없음(도장 안 칸)
   // [web] 2026-12-08 더티룸 표시: 완료 도장 done.dirty === true(정산 #167이 읽는 키). 없으면 칸을 만들지 않는다
@@ -286,7 +286,9 @@
   const inspLog = o => { const i = inspClean(o && o.insp); if (!i) return ""; const n = i.bad.filter(b => !b.x).length; return " · 인스펙" + (n ? `(문제 ${n}건)` : ""); };
   const rcSnap = o => { const r = o && o.rc; return r && (r.mode === "std" || r.mode === "edit") ? { rc: Object.assign(lnVals(r), { m: r.mode }) } : {}; };
   // [web] 2026-12-09 린넨 직접 입력(대표 지시): 룸메이드가 센 값이면 lnc = { m: "same"(투입 = 회수와 같음) | "each", dev: [기본과 ±2 넘게 다른 칸] }
-  const lncSnap = o => { const c = o && o.lnc; return c && (c.m === "same" || c.m === "each") ? { lnc: { m: c.m, dev: (Array.isArray(c.dev) ? c.dev : []).filter(x => /^(rc|ln)\.(large|small|mq|tq|ms|ts|pc|dc|bed)$/.test(x)).slice(0, 18) } } : {}; };
+  //   2026-12-22 대표 결정(기본값 + 다를 때만): m = "std"([이상 없음 — 기본대로], 자동값) | "diff"([다르게 넣었음]) + cnt = 사람이 정한 칸(나머지 칸은 기본값 그대로) — 센 값과 자동값을 나중에 구분
+  const lncCells = a => (Array.isArray(a) ? a : []).filter(x => /^(rc|ln)\.(large|small|mq|tq|ms|ts|pc|dc|bed)$/.test(x)).slice(0, 18);
+  const lncSnap = o => { const c = o && o.lnc; return c && ["same", "each", "std", "diff"].includes(c.m) ? { lnc: Object.assign({ m: c.m, dev: lncCells(c.dev) }, c.m === "std" || c.m === "diff" ? { cnt: lncCells(c.cnt) } : {}) } : {}; };
 
   // [web] 2026-12-18 결정 326 = 가: 채팅 글로 넣은 재실 요청은 그 글 번호(cm)를 함께 남긴다 — 청소표 「채팅」 표시 · 누르면 그 글. 숫자만(글 본문 · 손님 정보 없음)
   const chatRef = v => { const n = Number(v); return Number.isInteger(n) && n > 0 ? { cm: n } : {}; };

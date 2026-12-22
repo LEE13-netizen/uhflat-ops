@@ -29,7 +29,7 @@ const nextTxt = p => p.evaluate(() => { const c = document.querySelector('.nextc
   let c = await card(page);
   const gi = c ? c.head.indexOf('투입 − 회수') : -1, w23 = c && c.rows.find(r => r[0] === '11-23~11-29'), w16 = c && c.rows.find(r => r[0] === '11-16~11-22');
   rec('①-1 [주] 표에 "투입 − 회수" 칸 · 11-23 주 70 · 11-16 주 14', gi > 0 && w23 && w23[gi] === '70' && w16 && w16[gi] === '14', `칸 ${gi} · ${JSON.stringify(w23)} · ${JSON.stringify(w16)}`);
-  rec('①-2 최근 4주 투입 − 회수 합 · "창고에 실제로 남은 수량과는 대조하지 않습니다"', c && /최근 4주 투입 − 회수\(룸메이드가 센 값, 돌아오지 않은 수건\) \d+장/.test(c.t) && /창고에 실제로 남은 수량과는 대조하지 않습니다/.test(c.t), (c && (c.t.match(/최근 4주.{0,80}/) || [''])[0]));
+  rec('①-2 최근 4주 투입 − 회수 합 · "창고에 실제로 남은 수량과는 대조하지 않습니다"', c && /최근 4주 투입 − 회수\(청소 기록 합계, 돌아오지 않은 수건 — \[이상 없음\] 방은 기본값\) \d+장/.test(c.t) && /창고에 실제로 남은 수량과는 대조하지 않습니다/.test(c.t), (c && (c.t.match(/최근 4주.{0,80}/) || [''])[0]));
   rec('②-1 카드 맨 위 경고: "수건이 덜 돌아온 주 — 11-23~11-29 투입 − 회수 70장(앞 4주 평균 14장보다 많음)"', c && /수건이 덜 돌아온 주 — 11-23~11-29 투입 − 회수 70장\(앞 4주 평균 14장보다 많음\)/.test(c.warn), c && c.warn);
   await go(page, 'svc'); await page.waitForTimeout(500);
   let t = await nextTxt(page);

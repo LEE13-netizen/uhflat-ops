@@ -13,6 +13,26 @@
   const won = n => (n == null ? "—" : Math.round(n).toLocaleString("ko-KR") + "원");
   const sign = n => (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(Math.round(n)).toLocaleString("ko-KR") + "원";
   const isNonPlat = ch => NONPLAT.has(ch);
+  // 2026-12-22 대표 지시 B: 플랫폼 색 · 순서 = 예약표와 같게(한 곳). 기본 = 엔진 PLATFORM_COLORS_DEFAULT(js/settle/recon.js)와 같은 값 · 같은 순서
+  //   (예약표 「플랫폼 색상」 칸과 같은 표 — 엔진이 칸 색으로 플랫폼을 가리는 기준). 연동 자료에 시트 색(payload.colors)이 오면 그 값 · 그 순서가 먼저.
+  //   시험(settle-sync-test)이 엔진 표와 값 · 순서가 같은지 본다. 글자는 색 위에 쓰지 않는다(색 칸 · 띠만 — 글자 대비는 화면 기본 글자색).
+  const PLAT_COLORS = [["네이버", "#6AA84F"], ["에어비앤비", "#B6D7A8"], ["야놀자", "#FFFF00"], ["여기어때", "#EAD1DC"], ["아고다", "#EA9999"], ["익스피디아", "#F6B26B"],
+    ["부킹닷컴", "#6D9EEB"], ["트립닷컴", "#45818E"], ["스테이션", "#00FFFF"], ["링크페이", "#00FFFF"], ["디다트래블", "#8E7CC3"], ["다다트래블", "#8E7CC3"], ["트립토파즈", "#B45F06"],
+    ["쿠팡", "#980000"], ["현장결제", "#999999"], ["소유주", "#A64D79"], ["B2B", "#9900FF"], ["VIP", "#00FF00"], ["기타비용", "#4A86E8"]];
+  const ALIAS = { "기타 결제": "기타비용", "워크인·소유주 등": "소유주" };
+  let order = PLAT_COLORS.map(x => x[0]), color = Object.fromEntries(PLAT_COLORS);
+  // 연동 자료의 시트 색(있으면): { 플랫폼: "#RRGGBB" } — 시트에 적힌 순서로 앞에, 시트에 없는 기본 플랫폼은 그 뒤 기본 순서
+  function useSheetColors(obj) {
+    if (!obj || typeof obj !== "object") return false;
+    const ks = Object.keys(obj).filter(k => /^#?[0-9A-F]{6}$/i.test(String(obj[k])));
+    if (!ks.length) return false;
+    order = ks.concat(PLAT_COLORS.map(x => x[0]).filter(k => !ks.includes(k)));
+    color = Object.assign(Object.fromEntries(PLAT_COLORS), Object.fromEntries(ks.map(k => [k, "#" + String(obj[k]).replace("#", "").toUpperCase()])));
+    return true;
+  }
+  const nameOf = ch => ALIAS[ch] || ch;
+  const colorOf = ch => color[nameOf(ch)] || null;
+  const orderOf = ch => { const i = order.indexOf(nameOf(ch)); return i < 0 ? 999 : i; };
   const isNoCh = ch => NOCH.test(ch || "");
 
   // 예약표 연동 자료 → 체크인 날짜 × 플랫폼 { sheet(원), n_all(예약 수) } — 일일 정산의 "파일 올리기 전" 표
@@ -54,7 +74,7 @@
       return a;
     });
     const rank = a => (a.state === "nonplat" ? 2 : a.state === "noch" ? 1 : 0);
-    return list.sort((x, y) => rank(x) - rank(y) || y.sheet - x.sheet || (x.ch < y.ch ? -1 : 1));
+    return list.sort((x, y) => rank(x) - rank(y) || orderOf(x.ch) - orderOf(y.ch) || (x.ch < y.ch ? -1 : 1));   // B: 예약표 플랫폼 순서로 고정(금액 순 아님 — 날마다 같은 자리)
   }
 
   const STATE = { ok: ["ok", "✓ 맞음"], wait: ["n", "파일 전"], nofile: ["n", "파일 없음"], nonplat: ["n", "대조 파일 없음"], noch: ["w", "채널 모름"] };
@@ -64,7 +84,8 @@
     const s = a.state === "bad" ? ["h", `⚠ 확인 ${a.n_bad}건`] : STATE[a.state];
     const file = a.file ? won(a.platform) : `<span class="q">—</span>`;
     const diff = a.diff == null ? `<span class="q">—</span>` : Math.round(a.diff) ? `<span class="x">${sign(a.diff)}</span>` : "0원";
-    return `<li class="av-grp pl-r pl-${a.state}" data-ch="${esc(a.ch)}"><span class="pc">${esc(a.ch)}</span><span class="pn">${a.n_all}${u || "건"}</span><span class="ps" data-k="예약표">${won(a.sheet)}</span><span class="pp" data-k="파일">${file}</span><span class="pd" data-k="차이">${diff}</span><span class="pst"><span class="av-dot ${s[0]}"></span>${esc(s[1])}</span></li>`;
+    const c = colorOf(a.ch), sw = c ? `<i class="pl-sw" style="background:${c}" aria-hidden="true"></i>` : `<i class="pl-sw pl-sw0" aria-hidden="true"></i>`;
+    return `<li class="av-grp pl-r pl-${a.state}" data-ch="${esc(a.ch)}"${c ? ` style="--pl-c:${c}"` : ""}><span class="pc">${sw}${esc(a.ch)}</span><span class="pn">${a.n_all}${u || "건"}</span><span class="ps" data-k="예약표">${won(a.sheet)}</span><span class="pp" data-k="파일">${file}</span><span class="pd" data-k="차이">${diff}</span><span class="pst"><span class="av-dot ${s[0]}"></span>${esc(s[1])}</span></li>`;
   }
   function foot(list, ids, label, u) {
     const S = list.reduce((s, a) => s + a.sheet, 0), F = list.filter(a => a.file), P = list.reduce((s, a) => s + a.platform, 0), N = list.reduce((s, a) => s + a.n_all, 0), Dt = F.reduce((s, a) => s + (a.diff || 0), 0);   // 차이 합 = 줄마다 차이(월은 엔진이 대조한 예약 기준)
@@ -76,5 +97,7 @@
     return head(o.unit) + list.map(a => line(a, o.unit) + (after ? after(a) : "")).join("") + foot(list, o.ids, o.total, o.unit);
   }
 
-  G.SettleLedger = { sheetByCheckin, rows, html, isNonPlat, isNoCh, won, sign, NONPLAT };
+  // 연동 묶음(parts)에서 시트 색을 찾아 쓴다(본관 묶음 payload.colors — Settle.gs). 없으면 기본 표 그대로
+  function colorsFrom(parts) { const p = (parts || []).find(x => x.bld === "main" && x.payload && x.payload.colors); return p ? useSheetColors(p.payload.colors) : false; }
+  G.SettleLedger = { sheetByCheckin, rows, html, isNonPlat, isNoCh, won, sign, NONPLAT, PLAT_COLORS, colorOf, orderOf, useSheetColors, colorsFrom };
 })(typeof window !== "undefined" ? window : globalThis);

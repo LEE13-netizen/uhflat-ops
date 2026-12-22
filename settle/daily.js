@@ -20,19 +20,26 @@
   // 화면 · 특이사항에 옮길 때 긴 숫자(예약번호 전체 · 전화)는 뒤 4자리만 남긴다(서버도 거절)
   const maskLong = s => String(s || "").replace(/\d[\d\- ]{7,}\d/g, m => { const d = m.replace(/\D/g, ""); return d.length >= 9 ? "…" + d.slice(-4) : m; });
   // 호수 표시(na/ roomDisp와 같은 규칙: 신관은 앞에 3을 붙여 구분해 둔 것을 되돌림)
-  function roomText(x) { if (x === null || x === undefined || x === "") return ""; const n = parseInt(String(x).replace(/[^0-9]/g, ""), 10); if (isNaN(n)) return String(x); return n >= 3000 ? "신관 " + (+String(n).slice(1)) : String(x); }
+  function roomText(x) { if (x === null || x === undefined || x === "") return ""; if (/[·,]/.test(String(x))) return String(x).split(/\s*[·,]\s*/).filter(Boolean).map(roomText).join(" · ");   // 여러 칸("504·505")은 칸마다(예전: 숫자만 이어 "신관 4505")
+    const n = parseInt(String(x).replace(/[^0-9]/g, ""), 10); if (isNaN(n)) return String(x); return n >= 3000 ? "신관 " + (+String(n).slice(1)) : String(x); }
   // 영업일(06:00 넘어가기) — 플랫폼 파일이 없을 때만 쓴다
   function bizDate(now) {
     const t = new Date((now || Date.now()) + 9 * 3600e3 - 6 * 3600e3);
     return t.toISOString().slice(0, 10);
   }
 
+  // 2026-12-22 독립 검수 ②(Ops 11기): 엔진 2차 대조(recon.js strayPool)가 덧붙이는 「예약번호 오기입」 줄(fromSheet: false)은 이미 있는 시트 칸들의 금액을
+  //   sheetAmount로 다시 들고 온다(원래 칸 줄은 엔진이 지우지 않음) → 합계에 더하면 같은 금액이 두 번. 불일치 목록 · 플랫폼 금액 · 건수에는 그대로 두고 시트 금액만 합계에서 뺀다
+  //   가려내기: 같은 「예약번호 오기입」이라도 원래 칸 줄을 지우고 대신 들어오는 줄(replacedUnconfirmed — 금액을 세야 함)과 구별해야 해서, strayPool 줄만 쓰는 근거 글("은 시트에 번호가 없음 — ")로 본다(엔진은 na/ 원본 그대로라 글이 고정)
+  const echoSheet = r => !!r && r.fromSheet === false && r.errKind === "예약번호 오기입" && /은 시트에 번호가 없음 — /.test(r.basis || "");
+  const sheetAmt = r => (echoSheet(r) ? null : num(r.sheetAmount));
+
   // 한 줄을 "불일치 / 대조 안 함 / 정상"으로
   //   불일치: 값불일치 · 시트미기재 · 예약정보 오류, 그리고 엔진이 "확인 필요" 비고를 단 줄(채널 오기입 · 기간 안 플랫폼 누락 · 취소인데 매출 남음 등)
   //   대조 안 함: 플랫폼미확인인데 비고가 없는 줄(그 채널 파일이 없거나 파일 기간 밖 · 파일 뒤 예약 — 엔진 근거 글에 이유가 있음)
   // ④ · #16(2026-12-22 독립 검수, Ops 11기): 엔진이 합계를 확인해 「일치」로 바꾼 줄(근거 "… 합산 확인됨" · "월경계 분할 입력 확인됨")에 남은 분할 · 다객실 · 중복 기입 비고는
   //   옛 판정(합치기 전)의 비고라 문제로 세지 않는다(엔진 recon.js 2차 합산은 "연결객실(2R)" 비고만 지움). 다른 비고(채널 오기입 · 수수료율 범위 밖 · 취소 매출 등)는 그대로 불일치
-  const SUM_OK = /합산 확인됨|월경계 분할 입력 확인됨/, STALE = /^(월경계 분할|월경계 분할 의심|같은 예약 두 방 중복 기입|같은 예약번호 중복 기입 의심|다객실 합계 불일치|플랫폼 다행 합계 불일치)/;
+  const SUM_OK = /합산 확인됨|월경계 분할 입력 확인됨/, STALE = /^(월경계 분할|월경계 분할 의심|같은 예약 두 방 중복 기입|같은 예약번호 중복 기입 의심|다객실 합계 불일치|플랫폼 다행 합계 불일치|시트 중복 의심)/;   // 시트 중복 의심 = recon.js dupGroups(같은 번호 · 같은 금액 · 같은 날 두 방) — 연결객실 합계가 맞았으면 옛 의심
   const liveNote = r => { const n = String(r.note || ""); if (!n || r.status !== "일치" || !SUM_OK.test(r.basis || "")) return n; return n.split(" / ").filter(x => x && !STALE.test(x)).join(" / "); };
   function kindOf(r) {
     if (liveNote(r)) return "bad";
@@ -109,7 +116,7 @@
       if (k === "ok") { b.n_ok++; e.n_ok++; }
       if (k === "bad") { e.n_bad++; if (r.status === "시트미기재" || r.status === "플랫폼미확인") b.n_missing++; else b.n_mismatch++; }
       if (/중복/.test(r.note || "")) b.n_dup++;
-      if (num(r.sheetAmount) !== null) { b.sheet_total += num(r.sheetAmount); e.sheet += num(r.sheetAmount); }
+      if (sheetAmt(r) !== null) { b.sheet_total += sheetAmt(r); e.sheet += sheetAmt(r); }
       if (!useSrc && num(r.platformAmount) !== null) { b.platform_total += num(r.platformAmount); e.platform += num(r.platformAmount); }
     });
     if (useSrc) d.reconPlatformSource.forEach(p => { const dk = fmtD(p.date); if (!inRange(dk, rg)) return; const k = String(p.channel || "(미인식)").slice(0, 60), b = B(k); if (num(p.amount) !== null) { b.platform_total += num(p.amount); D2(dk, k).platform += num(p.amount); } });
@@ -117,7 +124,9 @@
     // 2026-12-22 대표 결정 442 = 가(본관 · 신관 구분): 같은 합계를 동으로도 나눈다 — 계산은 위와 같고 줄마다 동만 붙인다.
     //   동 = 엔진이 붙인 동(r.bld: 예약표 객실, 없으면 플랫폼 상품명 글자). 플랫폼 파일 쪽은 "예약표와 맞춘 예약의 동",
     //   맞추지 못한 금액 = 전체 − 본관 − 신관 → 「동 모름」(none). 그래서 전체 = 본관 + 신관 + 동 모름이 늘 맞는다.
-    const bOf = r => r.bld || (r.room !== null && r.room !== undefined && r.room !== "" ? E.roomBld(r.room) : "") || "";
+    const bOf = r => { if (r.bld) return r.bld; if (r.room === null || r.room === undefined || r.room === "") return "";
+      const bs = String(r.room).split(/\s*[·,]\s*/).filter(Boolean).map(x => E.roomBld(x) || "");   // 여러 칸 = 모두 같은 동일 때만 그 동
+      return bs.length && bs.every(x => x && x === bs[0]) ? bs[0] : ""; };
     const BD = { main: {}, annex: {}, none: {} }, D3 = (b, dk, k) => { const o = BD[b][dk] || (BD[b][dk] = {}); return o[k] || (o[k] = { sheet: 0, platform: 0, n_all: 0, n_ok: 0, n_bad: 0 }); };
     const resB = {};
     d.reconciled.forEach(r => {
@@ -129,7 +138,7 @@
       const e = D3(b, dk, key); e.n_all++;
       if (k === "ok") e.n_ok++;
       if (k === "bad") e.n_bad++;
-      if (num(r.sheetAmount) !== null) e.sheet += num(r.sheetAmount);
+      if (sheetAmt(r) !== null) e.sheet += sheetAmt(r);
       if (!useSrc && num(r.platformAmount) !== null) e.platform += num(r.platformAmount);
     });
     if (useSrc) E.state().platformFilesData.forEach(en => { if (en.needsPassword || !en.byResNo || !en.rows) return; const sr = String(en.sheetRangeTxt || "").split(" ~ "); (en.rows || []).forEach(row => {   // 엔진 reconPlatformSource와 같은 줄만(취소 · 금액 없음 · 겹친 파일 줄 · 예약표 기간 밖 뺌)

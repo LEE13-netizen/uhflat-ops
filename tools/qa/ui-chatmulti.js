@@ -168,6 +168,16 @@ async function withLinks(page) {
       rec('⑦ "생수 100병" = 미리보기 · 결과 줄에 100병 · 불출 안 만들어짐 · [이대로] 없음', W.test(pv) && W.test(x.res) && !x.make && (await cnt()) === c0, JSON.stringify({ pv, x, c0 }));
       if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '/chat-qty100.png' });
       await page.evaluate(() => { window.__need = []; }); }
+    // ⑧ 쉼표 없이 방이 둘(2026-12-22 — 1204 수건이 1203으로 가던 오류): 방마다 제 물건 · 호수가 나란하면 기록 0 + 두 호수 · 안내
+    { const [n1, n2] = rid.map(x => x.split('-')[1]), D = () => page.evaluate(() => Object.entries(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')).map(([id, x]) => ({ id, r: x.roomId, i: x.items })));
+      const send = async t => { const b0 = (await D()).map(x => x.id); await page.fill('#chatIn', ''); await page.type('#chatIn', t); await page.waitForTimeout(250); const pv = await page.evaluate(() => document.getElementById('chatPrev').textContent);
+        await page.click('#chatSend'); await page.waitForTimeout(1200); await page.evaluate(() => OPS.Chat.refresh()); await page.waitForTimeout(500);
+        return { pv, made: (await D()).filter(x => !b0.includes(x.id)), res: await page.evaluate(() => { const L = [...document.querySelectorAll('#chatPane .chmulti')]; return (L[L.length - 1] || {}).textContent || ''; }) }; };
+      const x = await send(`${n1} 휴지 2개 ${n2} 세제 3개`), of = r => x.made.filter(y => y.r === r).map(y => JSON.stringify(y.i)).join();
+      rec('⑧ 쉼표 없는 두 방 = 방마다 제 물건', x.made.length === 2 && of(rid[0]) === '{"roll":2}' && of(rid[1]) === '{"detergent":3}', JSON.stringify(x));
+      const y = await send(`${n1} ${n2} 이불 2개`), W = /방마다 따로 적어 다시 보내 주세요/;
+      rec('⑧ 호수가 나란한 글 = 불출 0 · 두 호수 모두 + 안내(미리보기 · 결과 줄)', !y.made.length && [y.pv, y.res].every(t => t.includes(n1) && t.includes(n2) && W.test(t)), JSON.stringify(y));
+      if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '/chat-room2.png' }); }
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '/chat-multi.png' });
     rec('오류 없음', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
     await ctx.close();

@@ -79,7 +79,7 @@ const prep = (page, steps) => page.evaluate(async ([D, steps]) => {
   await page.locator(`.srow [data-svc="done"][data-id="${S2}"]`).click(); await page.waitForTimeout(400);
   await tap('[data-lnpick="diff"]'); await tap('[data-lnst="ln.large.-1"]'); await tap('[data-lncok]'); await page.waitForTimeout(600);
   d = await svcDoc(page, S2); l = await page.evaluate(id => { const x = [...document.querySelectorAll('.srow')].find(r => r.querySelector(`[data-id="${id}"]`)); return x ? x.textContent.replace(/\s+/g, ' ') : ''; }, S2);
-  rec('③ 걷음 큰수건 1(기본 2) → rc = 큰1 · edit · 투입도 같이 1 · 2 edit · 1개 차이는 "크게 다름" 아님', d && d.done && JSON.stringify(d.done.rc) === R8({ large: 1, small: 2 }, 'edit') && d.done.ln === 'edit' && d.done.large === 1 && d.done.lnc.dev.length === 0, `${JSON.stringify(d && d.done)}`);
+  rec('③ 바스를 1장 덜 넣음(기본 2) → 투입 1 · 2 edit · 걷은 수는 그대로 2 · 2 std · 사람이 정한 칸 = 투입 바스만 · 1개 차이는 "크게 다름" 아님', d && d.done && JSON.stringify(d.done.rc) === R8({ large: 2, small: 2 }, 'std') && d.done.ln === 'edit' && d.done.large === 1 && d.done.lnc.cnt.join() === 'ln.large' && d.done.lnc.dev.length === 0, `${JSON.stringify(d && d.done)}`);
 
   // ④ 인실 모르는 방
   await page.locator(`.srow [data-svc="done"][data-id="${U1}"]`).click(); await page.waitForTimeout(400);

@@ -217,9 +217,10 @@
   }
   const known = (d, k) => !!(d.def && d.def[k] != null);
   const lnBase = (d, k) => (known(d, k) ? N(d.def[k]) : 0), rcBase = (d, k) => (known(d, k) && d.rcDef && d.rcDef[k] != null ? N(d.rcDef[k]) : lnBase(d, k));
-  // 지금 남을 값(null = 아직 안 셈). 걷은 수를 따로 누르지 않았으면 넣은 수가 바뀐 만큼 같이 바뀐다(1:1 교체)
+  // 지금 남을 값(null = 아직 안 셈). 걷은 수는 따로 누르지 않으면 기본값 그대로(덜 넣는 흔한 까닭 = 부족이라 걷은 수는 그대로, 같이 움직이면 투입 − 회수가 늘 0이 됨 — Ops 정리).
+  // 기본값이 없는 품목 · 이번 청소에 해당 없는데 갈아 넣은 품목만 걷은 수 = 넣은 수
   const lnOf = (d, k) => (d.ln[k] != null ? N(d.ln[k]) : d.want[k] && !known(d, k) ? null : lnBase(d, k));
-  const rcOf = (d, k) => { if (d.rc[k] != null) return N(d.rc[k]); const l = lnOf(d, k); return l == null ? null : N(rcBase(d, k) + l - lnBase(d, k)); };
+  const rcOf = (d, k) => { if (d.rc[k] != null) return N(d.rc[k]); return d.want[k] && known(d, k) ? rcBase(d, k) : lnOf(d, k); };
   const groups = d => ({ K: KEYS.filter(k => d.want[k] && known(d, k)), U: KEYS.filter(k => d.want[k] && !known(d, k)), NA: KEYS.filter(k => !d.want[k]) });
   // 사람이 정한 칸(기본값과 다르거나 기본값이 없어 센 칸) — 나머지는 "기본대로" 남은 자동값(집계에서 비율로 밝힘, 원칙 8)
   const byHand = (d, w, k, v) => (known(d, k) ? v !== (w === "rc" ? rcBase(d, k) : lnBase(d, k)) : !!d.want[k] || v > 0);
@@ -249,7 +250,7 @@
     const dif = diff || naB ? `<div class="lnblk">${diff ? `<p class="lnbh">넣은 것</p><p class="sub">다른 품목만 − / + 로 고칩니다.</p>` : ""}<div class="lncrs">${(diff ? K.map(k => stp("ln", k)).join("") : "") + naB}</div></div>` : "";
     const R = KEYS.filter(k => (d.want[k] && (known(d, k) ? diff : lnOf(d, k) != null)) || lnOf(d, k) > 0), canSplit = diff || (U.length && !U.some(k => lnOf(d, k) == null));
     const spl = !canSplit ? "" : d.split ? `<div class="lnblk"><p class="lnbh">걷은 것(세탁으로 나감)</p><div class="lncrs">${R.map(k => stp("rc", k)).join("")}</div></div>`
-      : `<p class="sub"><span>걷은 수도 같이 바뀝니다.</span> <button type="button" class="lnk" data-lnsplit="1">걷은 수가 다름 ▸</button></p>`;
+      : `<p class="sub"><span>${diff ? "걷은 수는 기본대로입니다." : "걷은 수는 넣은 수와 같습니다."}</span> <button type="button" class="lnk" data-lnsplit="1">걷은 수도 다름 ▸</button></p>`;
     const ok = !countWhy(d), T = KEYS.filter(k => d.want[k] || lnOf(d, k) > 0 || rcOf(d, k) > 0);
     // 기록할 값: [이상 없음]만 고른 방은 위 "이 방 기본" 줄이 곧 기록할 값이라 다시 쓰지 않는다. 두 값이 같으면 한 번만
     const lt = shTxt(T, k => lnOf(d, k)), rt = shTxt(T, k => rcOf(d, k));

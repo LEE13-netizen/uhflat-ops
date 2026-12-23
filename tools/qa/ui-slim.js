@@ -111,9 +111,10 @@ if (require.main !== module) return;
     for (const w of [390, 360]) { const { ctx, page } = await boot(b, { w, h: 760, time: D + 'T12:30:00+09:00' }); await goTab(page, 'center');
       const i = await page.evaluate(() => { const e = document.getElementById('chatIn'), c = document.createElement('canvas').getContext('2d'), g = getComputedStyle(e); c.font = g.font; return { h: e.clientHeight, sh: e.scrollHeight, t: Math.round(c.measureText(e.placeholder).width), w: Math.round(e.clientWidth - parseFloat(g.paddingLeft) - parseFloat(g.paddingRight)) }; });
       rec(`${w} 채팅 입력 안내 글이 한 줄에 다 보임`, i.sh <= i.h && i.t <= i.w, JSON.stringify(i));
-      await goTab(page, 'board'); await page.evaluate(() => scrollTo(0, 500)); await page.waitForTimeout(300);
-      const o = await page.evaluate(() => { const a = document.getElementById('openbar').getBoundingClientRect(), t = document.getElementById('fpTop').getBoundingClientRect(); return { band: [Math.round(a.top), Math.round(a.bottom)], sum: Math.round(t.top) }; });
-      rec(`${w} 배치도를 내려도 상태 숫자가 미마감 띠를 덮지 않음`, o.band[0] >= -1 && o.sum >= o.band[1] - 1, JSON.stringify(o)); await ctx.close(); }
+      await goTab(page, 'board'); await page.evaluate(() => scrollTo(0, 700)); await page.waitForTimeout(300);
+      const o = await page.evaluate(() => { const a = document.getElementById('openbar').getBoundingClientRect(), t = document.getElementById('fpTop').getBoundingClientRect(); const pin = [...document.querySelectorAll('header,#openbar,#view *')].filter(e => ['sticky', 'fixed'].includes(getComputedStyle(e).position)).map(e => e.getBoundingClientRect()).filter(r => r.height > 0 && r.width > innerWidth / 2 && r.top < 130 && r.bottom > 0).reduce((m, r) => Math.max(m, r.bottom), 0);
+        return { band: [Math.round(a.top), Math.round(a.bottom)], sum: Math.round(t.bottom), pin: Math.round(pin) }; });
+      rec(`${w} 배치도를 내리면 미마감 띠만 붙음(상태 숫자는 같이 올라감) · 붙는 높이 120px 이하`, o.band[0] >= -1 && o.band[1] > 40 && o.sum <= o.band[0] + 1 && o.pin >= o.band[1] - 1 && o.pin <= 120, JSON.stringify(o)); await ctx.close(); }
     { // 급한 것이 숨지 않음(12:10 — 퇴실 시간 지남) · 옮긴 칸이 모두 있음
       const { ctx, page } = await boot(b, { time: D + 'T12:10:00+09:00' });
       const look = () => page.evaluate(() => { const v = e => !!e && !!e.offsetParent, T = q => [...document.querySelectorAll(q)].filter(v).map(e => e.textContent.replace(/\s+/g, ' ').trim());

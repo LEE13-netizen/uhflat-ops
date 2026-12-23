@@ -2,6 +2,7 @@
 //   정답표 = tools/qa/sql/0103-chat-sos-local-test.sql 안 $cases$ … $cases$(서버 쪽은 그 SQL 시험이 같은 문장으로 본다)
 //   판정은 서버 · 화면 어느 한쪽이라도 sos면 울리므로(Ops 판단), 이 시험은 두 규칙이 어긋나 한쪽만 조용해지는 문장을 미리 찾는다.
 //   사용: node tools/qa/chat-sos-same-test.js [저장소 자리]
+//   run-all에는 화면 규칙 고침(채팅 세션 64d0f6f1 — 탄내 · "어제 ~났던" · "괜찮아지셨어요")이 main에 들어간 뒤 넣는다(그 전에는 이 3문장에서 멈춤, 2026-12-23).
 const fs = require('fs'), path = require('path');
 const ROOT = path.resolve(process.argv[2] || path.join(__dirname, '..', '..')), rd = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const P = require(path.join(ROOT, 'js/chatparse.js'));

@@ -35,7 +35,7 @@ declare b text := lower(coalesce(p_body, '')); f boolean; p boolean;
 begin
   if b = '' then return null; end if;
   f := b ~ '(불이 ?(났|나(요|서|는|고|$)|붙)|불 ?났|불이야|불 ?붙|불길|화재|연기(가|도)? ?(나|자욱|많|차|냄새)|탄 ?내|타는 ?냄새|가스 ?(냄새|누출|새|샘|샌)|경보기(가)? ?(울|작동)|스프링클러|소화기 ?(써|썼|사용했|뿌)|\mfire\M|smoke|burning smell|gas (leak|smell)|smells? (of |like )?gas)';
-  p := b ~ '(다쳤|다치셨|다침|다친 ?(분|사람|손님|직원)|부상|피가 ?(나|많이)|출혈|쓰러|기절|실신|의식(이)? ?(없|잃)|숨(을)? ?(안|못) ?(쉬|쉼)|호흡(이)? ?(곤란|없|이상)|자해|자살|갇혔|갇히|갇혀|갇힘|침입|위협|폭행|감전|구급(차|대)|(^|[^0-9])119([^0-9]|$)|injur|hurt|bleed|unconscious|faint|collaps|not breathing|can''?t breathe|trapped|stuck in|intruder|self.?harm|suicide|assault|ambulance|electric shock)';
+  p := b ~ '(다쳤|다치셨|다침|다친 ?(분|사람|손님|직원)|부상|피가 ?(나|많이)|출혈|쓰러|기절|실신|의식(이)? ?(없|잃)|숨(을)? ?(안|못) ?(쉬|쉼)|호흡(이)? ?(곤란|없|이상)|자해|자살|갇혔|갇히|갇혀|갇힘|침입|위협|폭행|감전|구급(차|대)|(^|[^0-9])119([^0-9호동]|$)|injur|hurt|bleed|unconscious|faint|collaps|not breathing|can''?t breathe|trapped|stuck in|intruder|self.?harm|suicide|assault|ambulance|electric shock)';
   if not (f or p) then return null; end if;
   if b !~ '(다시|또 |또$|아직|계속|again|still)'
      and b ~ '(점검 ?(끝|완료|했|함|예정|일정)|소방 ?(점검|훈련)|이상 ?(없|무)|괜찮아(졌|짐|지셨)|껐(습니다|어요|음)|꺼졌|(어제|아까|지난번|지난 ?주|며칠 ?전)[^.!?]{0,15}(났던|었던|였던|했던|있었)|사용법|하는 ?법|방법(이|은)? ?(뭐|어떻게|알려))' then

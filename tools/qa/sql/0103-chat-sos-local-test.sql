@@ -26,7 +26,7 @@ begin
     ["다친 손님 있고 연기도 나요", "fire"], ["Guest collapsed in the lobby", "person"], ["There is smoke in room 1203", "fire"],
     ["화재경보기 점검 끝났습니다 이상 없음", null], ["어제 1203 불났던 거 보고서 올렸어요", null], ["소화기 사용법 알려 주세요", null],
     ["가스 껐습니다", null], ["화재경보기 또 울려요 아까 점검 끝났는데", "fire"], ["1503 불이 나갔어요 전구 교체 부탁", null],
-    ["체크인 연기가 가능한가요", null], ["1119호 수건 3장", null], ["1203 생수 2병", null], ["1207 변기 막혔어요", null],
+    ["체크인 연기가 가능한가요", null], ["1119호 수건 3장", null], ["119호 수건 2장", null], ["119동 앞 택시", null], ["119에 신고했어요 손님이 쓰러졌어요", "person"], ["1203 생수 2병", null], ["1207 변기 막혔어요", null],
     ["화재경보기 점검 예정입니다 내일 10시", null], ["소방 훈련 오후 3시", null], ["쓰러졌던 손님 괜찮아지셨어요", null]
 ]$cases$;
   for e in select * from jsonb_array_elements(cases) loop

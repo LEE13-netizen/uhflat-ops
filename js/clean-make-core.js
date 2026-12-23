@@ -102,9 +102,9 @@
   //      몇 건이라도 적은 동에서 이렇게 본 방은 unsure로 돌려준다(화면 ※확인).
   //   어제도 준비완료였고 어젯밤 빈방(stay "입실" = 퇴실 없이 입실만) · 오늘 입실인 방 = 오늘도 준비완료(2026-12-23 Ops 11기 지시 — 12/23 대조에서 1실이 표에서 빠졌음).
   //   어제 객실청소였는데 못 마친 입실 방 = 오늘 객실청소(빠지지 않게). 그 밖의 입실 방(오래 빈방)은 지금처럼 넣지 않는다.
-  //   ySheet = { 동 id: { 객실 id: 1(완료 칸 있음) } } — 붙인 동만. → { rooms(사본), ready: [id], redo: [id], unsure: [id] }
+  //   ySheet = { 동 id: { 객실 id: 1(완료 칸 있음) } } — 붙인 동만. → { rooms(사본), ready: [id], redo: [id], unsure: [id], norec: [id](③에서 기록이 없어 객실청소로 본 방 — redo의 일부) }
   function readyRooms(rooms, yKinds, yDone, ySheet) {
-    const out = {}, ready = [], redo = [], unsure = [], D = yDone || {}, bOf = id => String(id).slice(0, String(id).indexOf("-")), B = {};
+    const out = {}, ready = [], redo = [], unsure = [], norec = [], D = yDone || {}, bOf = id => String(id).slice(0, String(id).indexOf("-")), B = {};
     Object.keys(D).forEach(id => { const b = B[bOf(id)] = B[bOf(id)] || { n: 0, k: 0, any: 0 }; b.any++; });
     Object.keys(yKinds || {}).forEach(id => { if (yKinds[id] !== "객실청소") return; const b = B[bOf(id)] = B[bOf(id)] || { n: 0, k: 0, any: 0 }; b.n++; if (D[id]) b.k++; });
     Object.keys(rooms || {}).forEach(id => {
@@ -114,11 +114,11 @@
       if ((yKinds || {})[id] !== "객실청소") return;
       const b = B[bOf(id)], sh = (ySheet || {})[bOf(id)];
       const done = D[id] ? D[id] === "객실청소" : sh ? !!sh[id] : b.k * 2 < b.n;
-      if (done && !D[id] && !sh && b.any) unsure.push(id);
+      if (!D[id] && !sh) { if (!done) norec.push(id); else if (b.any) unsure.push(id); }
       out[id] = Object.assign({}, x, { clean: done ? "준비완료" : "객실청소" });
       (done ? ready : redo).push(id);
     });
-    return { rooms: out, ready, redo, unsure };
+    return { rooms: out, ready, redo, unsure, norec };
   }
 
   // carryFull는 anchorFull이 정한 방(anchor 있음)은 건드리지 않는다 — 마지막 실제 날짜를 알면 그쪽이 맞음(결정 199)

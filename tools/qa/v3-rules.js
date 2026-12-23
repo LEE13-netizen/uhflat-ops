@@ -18,7 +18,7 @@ function auditInPage(scopeSel) {
   const probe = document.createElement('div'); document.body.appendChild(probe);
   const tok = new Set(['none']);
   ['--shadow-1', '--shadow-float'].forEach(v => { probe.style.boxShadow = 'var(' + v + ')'; tok.add(getComputedStyle(probe).boxShadow); });
-  // 2026-12-19 결정 367 = 가: 다크 = 남색 — 면 토큰(바탕 · 카드 · 연한 면)은 남색이라 채도가 높아도 '꽉 찬 진한 바탕'이 아니다(토큰 그 자체)
+  // 2026-12-19 결정 367 = 가: (2026-12-23부터 다크 = 검정, docs/야간모드-검정.md) 다크 = 남색 — 면 토큰(바탕 · 카드 · 연한 면)은 남색이라 채도가 높아도 '꽉 찬 진한 바탕'이 아니다(토큰 그 자체)
   const surf = new Set(); ['--bg', '--card', '--soft', '--brand-soft', '--accent-bg', '--seg-on', '--ok-bg', '--warn-bg', '--hot-bg'].forEach(v => { probe.style.backgroundColor = 'var(' + v + ')'; surf.add(getComputedStyle(probe).backgroundColor); });
   probe.remove();
   const EMO = /\p{Extended_Pictographic}/u, OKSYM = /[▶◀▸◂►◄↔↕✔✓™©®‼⁉⏱⏳⌛←→↑↓·]/gu;

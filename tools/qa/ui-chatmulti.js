@@ -232,6 +232,10 @@ async function withLinks(page) {
       rec('⑧ 호수가 나란한 글 = 불출 0 · 두 호수 모두 + 안내(미리보기 · 결과 줄)', !y.made.length && [y.pv, y.res].every(t => t.includes(n1) && t.includes(n2) && W.test(t)), JSON.stringify(y));
       const y2 = await send(`${n1}, ${n2} 담요 2개`);
       rec('⑧ 쉼표로 나란한 호수도 같음(불출 0 · 두 호수)', !y2.made.length && y2.res.includes(n1) && y2.res.includes(n2) && W.test(y2.res), JSON.stringify(y2));
+      const y3 = await send(`${n1},${n2} 옷걸이 7개씩`);
+      rec('⑧ "씩" = 방마다 바로 불출(쉼표 붙임)', y3.made.length === 2 && y3.made.every(m => JSON.stringify(m.i) === '{"hanger":7}'), JSON.stringify(y3));
+      const y4 = await send(`${n1} 12/31 재실 청소, ${n2} 세제 7개`);
+      rec('⑧ 다른 날짜 청소 = 오늘 것만 안내 · 나머지 건은 만듦', y4.made.length === 1 && /오늘 것만 청소표에 넣습니다/.test(y4.res), JSON.stringify(y4));
       // ⑨ 한 방 글에 하자 + 물건 = 시설 업무 1 + 불출 1, 한 마디에 섞였으면 물건은 결과 줄에 "기록 안 만듦"
       const T = () => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:tasks') || '{}')).filter(x => x.kind === 'repair').length), t0 = await T();
       const z = await send(`${n1} 따뜻한 물이 안 나와요 토퍼 1개도 주세요`), t1 = await T();

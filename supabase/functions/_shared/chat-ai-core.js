@@ -231,6 +231,7 @@
     //   AI 불출 · 하자 · 분실물 61 중 27이 rid 없음, 그중 24는 글에 동이 있었음) ② 부른 쪽이 준 동(글의 bld) ③ 못 정하면 rid 빔(「확인 필요」 · [본관 | 신관])
     const pick = b => b ? ids.filter(x => x.split("-")[0] === b) : [];
     const P = OPS.ChatParse, said = P && P.textBld ? P.textBld(String(text || "").toLowerCase().replace(/\s+/g, " "), no) : "";
+    if (P && P.roomBlds && P.roomBlds(text, no).length > 1) return { room: no, rid: "" };   // 한 글에 본관 · 신관 같은 호수 → 짐작하지 않음(normParse가 나온 순서로 나눔)
     let hit = pick(said); if (hit.length !== 1) hit = pick(bld);
     return { room: no, rid: hit.length === 1 ? hit[0] : "" };
   }
@@ -244,8 +245,12 @@
     const REQ = ["deliv", "defect", "lost", "clean"], seen = new Set(), list = [];
     [first].concat(more).forEach(p => {
       if (!REQ.includes(p.kind) && !(p.kind === "none" && p.need === "check" && p !== first)) return;
-      const key = p.room || "?" + list.length; if (seen.has(key)) return; seen.add(key);
-      const q = Object.assign({}, p); delete q.ko; delete q.en; delete q.lang; delete q.ok; delete q.src; list.push(q);
+      // 한 글에 본관 1203 · 신관 1203: AI 결과에는 동 칸이 없어 둘째 건이 "같은 방"으로 빠졌다 → 글에 나온 순서로 동을 붙이고 「확인 필요」(순서가 틀릴 수 있어 바로 기록하지 않음)
+      const P = G.OPS && G.OPS.ChatParse, bl = p.room && P && P.roomBlds ? P.roomBlds(text, p.room) : [];
+      let key = p.room || "?" + list.length, fix = null;
+      if (bl.length > 1) { const b = bl.find(b => !seen.has(p.room + b)); if (!b) return; key = p.room + b; const id = (ctx.rooms[p.room] || []).find(x => x.split("-")[0] === b); fix = { rid: id || "", need: "check" }; }
+      if (seen.has(key)) return; seen.add(key);
+      const q = Object.assign({}, p, fix); delete q.ko; delete q.en; delete q.lang; delete q.ok; delete q.src; list.push(q);
     });
     if (more.length && list.length >= 2) return { ok: true, src: "ai", kind: "multi", list: list.slice(0, 10), urgent: !!o.urgent, lang: first.lang, ko: first.ko, en: first.en, room: "", rid: "", items: [] };
     return first;
@@ -281,8 +286,9 @@
     // 청소 요청(결정 326): 내일 · 다른 날짜면 clean으로 내지 않고 「확인 필요」(AI가 today를 true라 해도 글에 날짜 낱말이 있으면 같음)
     let cl = null, tbad = false;
     if (kind === "clean") {
-      if (o.today === false || NOT_TODAY.test(String(text || ""))) kind = "none";
-      else { cl = cleanFields(o); const P = OPS.ChatParse, tm = P && P.cleanTime ? P.cleanTime(String(text || "")) : null; tbad = !!(tm && tm.bad && !cl.only && !cl.from && !cl.to); }   // 글에 시각 말이 있는데 AI도 못 읽었으면 기본 시간대로 넣지 않음(재검수 A4)
+      const P0 = OPS.ChatParse;
+      if (o.today === false || (P0 && P0.otherDay ? P0.otherDay(text, ctx.today) : NOT_TODAY.test(String(text || "")))) kind = "none";
+      else { cl = cleanFields(o); const P = OPS.ChatParse, tm = P && P.cleanTime ? P.cleanTime(String(text || "")) : null; tbad = !!(tm && tm.bad && !cl.only && !cl.from && !cl.to) || !!(P && P.cleanLate && P.cleanLate(cl, ctx.now, text)); }   // 글에 시각 말이 있는데 AI도 못 읽었으면 기본 시간대로 넣지 않음(재검수 A4)
     }
     if (kind === "none") items = [];
     const how = kind === "deliv" && mIds.has(o.how) ? o.how : "";

@@ -116,13 +116,14 @@
     // 지금(시험이 시각을 고정할 수 있게 한 곳) · 한국 시각 "HH:MM"
     now: () => Date.now(),
     hm(at) { const t = at == null ? D.now() : new Date(at).getTime(); return new Date((isFinite(t) ? t : D.now()) + 9 * 3600e3).toISOString().slice(11, 16); },
+    ymd(at) { const t = at == null ? D.now() : new Date(at).getTime(); return new Date((isFinite(t) ? t : D.now()) + 9 * 3600e3).toISOString().slice(0, 10); },
     // opt.replyTo = 답장한 글의 해석(재고 물음이면 그 품목 순서로 짝짓기) · opt.at = 글을 쓴 시각(이미 올린 글을 다시 읽을 때 — "오늘은 지난 시간"은 쓴 때 기준)
     parse(text, opt) {
       const P = OPS.ChatParse; if (!P) return null;
       const items = OPS.Desk ? OPS.Desk.ITEMS.concat(OPS.Desk.TASKS) : [];
       const a = A();
       const ctx = { rooms: D.rooms, bld: OPS.chatWorkB ? OPS.chatWorkB() : "", home: a && a.homeB || "", items, extra: D.extra,
-        stockItems: (D.stockItems || []).filter(x => x.cat === "etc"), now: D.hm(opt && opt.at), replyTo: opt && opt.replyTo || null, noStock: !(D.stockItems || []).length };   // 0092 전(재고 품목 표 없음)이면 재고로 읽지 않음 — 지금과 같음
+        stockItems: (D.stockItems || []).filter(x => x.cat === "etc"), now: D.hm(opt && opt.at), today: D.ymd(opt && opt.at), replyTo: opt && opt.replyTo || null, noStock: !(D.stockItems || []).length };   // 0092 전(재고 품목 표 없음)이면 재고로 읽지 않음 — 지금과 같음
       return P.parseMany ? P.parseMany(text, ctx) : P.parse(text, ctx);   // 호수가 둘 이상이면 건마다 나눔(결정 350 = 가) — 하나면 parse와 같음
     },
 
@@ -252,6 +253,7 @@
       if (!pz || pz.rid || !pz.room) return pz;
       const ids = (D.rooms || []).filter(id => String(id).split("-").slice(1).join("-") === String(pz.room)); if (!ids.length) return pz;
       const P = OPS.ChatParse, a = A();
+      if (P && P.roomBlds && P.roomBlds(body, String(pz.room)).length > 1) return pz;   // 한 글에 본관 · 신관 같은 호수 — 근무 동으로 짐작하지 않음
       const pick = b => b && ids.find(id => String(id).split("-")[0] === b);
       const said = P && P.textBld ? P.textBld(String(body || "").toLowerCase().replace(/\s+/g, " "), String(pz.room)) : "";
       const rid = pick(said) || (ids.length === 1 ? ids[0] : (pick(OPS.chatWorkB ? OPS.chatWorkB() : "") || pick(a && a.homeB) || ""));

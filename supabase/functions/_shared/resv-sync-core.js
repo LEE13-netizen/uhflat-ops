@@ -80,7 +80,7 @@
     if (pick.py >= y || (two && hasNew)) return "";
     const m = Date.parse(pick.file.modifiedTime), h = m ? Math.floor((nowMs - m) / HOUR) : 0;
     if (!m || h < (hasNew ? STALE_NEW_H : STALE_H)) return "";
-    return pick.py + "년 예약표가 " + h + "시간째 바뀌지 않았습니다 — " + (hasNew ? y + "년 파일로 옮겼는지 확인해 주세요(새 파일은 아직 읽지 않음)" : y + "년 예약표가 따로 생겼는지, 이름이 맞는지 확인해 주세요");
+    return pick.py + "년 예약표가 " + h + "시간째 바뀌지 않았습니다 — " + (hasNew ? y + "년 파일로 옮겼는지 확인해 주세요(새 파일은 아직 읽지 않음)" : y + "년 예약표가 따로 생겼는지, 이름이 맞는지 확인해 주세요. 새 예약표가 아직 없고 그동안 고친 것이 없으면 그대로 두셔도 됩니다");
   }
 
   // 두 해 파일을 하나로: 동 × 달마다 원본(주인)을 한 파일로 정한다 → 같은 밤이 두 파일에 있어도 한 번만 센다. 취소 · 방 이동도 주인 파일 그대로(빈칸을 다른 파일로 채우지 않음).

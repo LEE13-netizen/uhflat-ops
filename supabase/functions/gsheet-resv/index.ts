@@ -33,7 +33,8 @@ async function fileStep(admin: any, b: any, now: number) {
   const { data: st } = await admin.from("sync_state").select("file_id, file_modified, hold_at").eq("source", "resv").maybeSingle();
   const stale = st && st.hold_at && Date.parse(st.hold_at) < now - 25 * 60e3;   // 큰 변화 대기가 오래되면 다시 읽어 새로 판단
   const two = b.v === 2 && pick.parts.length > 1, tag = two ? pick.tag2 : pick.tag;   // v 2 = 두 해 파일을 함께 읽는 스크립트(없으면 지금처럼 파일 하나)
-  if (st && !stale && st.file_id === pick.file.id && st.file_modified === tag) {
+  // 멈춤(hold)으로 저장한 표식은 끝에 "|h": 프론트가 [확인하고 반영]을 누른 뒤(hold_at 비움)에는 파일이 그대로여도 한 번 더 읽어 손님 줄까지 넣는다
+  if (st && !stale && st.file_id === pick.file.id && (st.file_modified === tag || (st.file_modified === tag + "|h" && st.hold_at))) {
     const old = CORE.staleMsg(pick, now, two);   // 해 넘김: 앞 해 파일이 오래 안 바뀜 — "변경 없음(성공)"으로 두면 아무도 모른다
     await admin.rpc("gsheet_resv_mark", { p: old ? { status: "fail", code: "oldyear", msg: old, why: "push" } : { status: "nochange", why: "push" } });
     return { status: "nochange" };
@@ -89,6 +90,7 @@ async function dataStep(admin: any, b: any, now: number) {
   const yr = year > pick.py || warn.length ? { src: pick.py, two, warn: warn.slice(0, 6) } : null;
   const res = CORE.compute({ stays, hid, nowMs: now, prop: inp.prop || null, days, busy, yRooms, yr, file: { id: pick.file.id, name: pick.file.name, modified: b.v === 2 && hasNew ? pick.tag2 : pick.tag }, ROOMS, CT });
   const p = Object.assign({}, res.apply, { ms: Date.now() - now, why: "push" });
+  if (p.hold) p.file = Object.assign({}, p.file, { modified: p.file.modified + "|h" });
   const { data: ar, error } = await admin.rpc("gsheet_apply_resv", { p });
   if (error) throw new SyncError("db", "저장 실패(" + (error.code || "") + ")");
   let g: any = null;

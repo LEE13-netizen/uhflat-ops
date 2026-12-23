@@ -11,7 +11,7 @@ globalThis.fetch = (async (i: any, n?: any) => {
   const f = u.pathname.split("/").pop()!, b = await r.json(); calls.push({ f, b });
   if (f === "gsheet_resv_try_start") return J(true);
   if (f === "gsheet_resv_input") return J({ prop: { buildings: [], rooms: {} }, days: boards[b.p_today] ? { [b.p_today]: { rooms: boards[b.p_today] } } : {}, settings: {}, busy: [] });
-  if (f === "gsheet_apply_resv") { state.file_id = b.p.file.id; state.file_modified = b.p.file.modified; if (!b.p.hold) Object.assign(boards, b.p.days); return J(b.p.hold ? { hold: true } : { n: b.p.n }); }
+  if (f === "gsheet_apply_resv") { state.file_id = b.p.file.id; state.file_modified = b.p.file.modified; state.hold_at = b.p.hold ? new Date(NOW).toISOString() : null; if (!b.p.hold) Object.assign(boards, b.p.days); return J(b.p.hold ? { hold: true } : { n: b.p.n }); }
   if (f === "guest_put_sync") return J({ ok: b.p_rows.length });
   return J(null);
 }) as typeof fetch;
@@ -52,6 +52,11 @@ ok(r.d.status === "hold" && !last("guest_put_sync"), "크게 줄면 멈춤 · �
 r = await go("2027-01-04T00:10:00", [B("2027-01-03T14:00:00Z"), A()], parts({ stays: mk(2026, [DEC, JAN], 4), hid: HID(2026) }, { fail: "head" }));
 state.file_modified = null; r = await go("2027-01-04T00:20:00", [B("2027-01-03T14:00:00Z"), A()], parts({ stays: mk(2026, [DEC, JAN], 4), hid: HID(2026) }, { fail: "head" }));
 ok(r.d.status === "hold" && last("gsheet_apply_resv").p.diff.before.stay === 20, "멈춤이 자정을 넘겨 오늘 판이 없어도 어제 판과 비교해 계속 멈춤");
+// [확인하고 반영] 전: 같은 파일은 다시 읽지 않음 → 누른 뒤(멈춘 판이 저장되고 hold_at 비움): 파일이 그대로여도 한 번 더 읽어 손님 줄까지
+NOW = kst("2027-01-04T00:25:00"); const again = async () => (await post({ step: "file", v: 2, files: [B("2027-01-03T14:00:00Z"), A()] })).status;
+const before = await again(); Object.assign(boards, last("gsheet_apply_resv").p.days); state.hold_at = null; const after = await again();
+r = await go("2027-01-04T00:30:00", [B("2027-01-03T14:00:00Z"), A()], parts({ stays: mk(2026, [DEC, JAN], 4), hid: HID(2026) }, { fail: "head" }));
+ok(before === "nochange" && after === "need" && r.d.status === "ok" && last("guest_put_sync").p_rows.length === 4 && await again() === "nochange", "[확인하고 반영] 뒤: 파일이 그대로여도 다음 실행에서 손님 줄까지 넣고, 그다음은 변경 없음");
 // 4) 평소(6월)는 그대로
 Object.assign(state, { file_id: null, file_modified: null }); boards = {}; r = await go("2026-06-10T09:00:00", [A("2026-06-10T00:00:00Z")], { stays: mk(2026, [["2026-06-08", "2026-06-12"]]), hid: HID(2026) });
 ok(r.d.status === "ok" && !("yr" in last("gsheet_apply_resv").p.stayIndex) && last("gsheet_apply_resv").p.file.modified === "2026-06-10T00:00:00Z", "6월: 예전과 같은 저장(해 넘김 표시 없음)");

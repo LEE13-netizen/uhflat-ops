@@ -19,6 +19,7 @@
 | `index.html`, `js/` | 업무 화면과 엔진 (`app.js` 화면 · `rooms.js`·`seocho-ct.js`·`stays.js` 예약표·청소표 해석 · `svc.js` 청소 · `desk.js` 불출·재고 · `naudit.js` 나이트 오딧 · `sales.js` 월 매출 · `tpl.js` 고객 응대 템플릿 · `i18n.js` 언어) |
 | `web/config.js` | 운영/시험 Supabase 주소·공개 키(공개되어도 되는 키), 부서 공용 계정 목록(지금은 쓰지 않음, 아래 "로그인") |
 | `web/auth.js` | 로그인 화면(개인 아이디 + PIN), 가입 신청, 첫 로그인 PIN 변경, 잠금, 자동 로그아웃 |
+| `web/space-intro.js` | 로그인 화면의 우주 공간 그림 · 인트로(장식만, 로그인 동작과 분리 — `docs/로그인-우주인트로.md`) |
 | `web/header.js`, `web/presence.js`, `web/feedback.js` | 머리글, 접속 중 표시, 의견 보내기 |
 | `web/roommix.js`, `web/plan-seocho.js` | 룸 믹스(건물 전체 운영 현황) 올리기, 서초 층 배치도 |
 | `web/staff.js` | 직원·권한 창, 일반 설정, 감사 로그 |

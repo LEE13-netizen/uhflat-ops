@@ -48,7 +48,7 @@ rec('④ 영어는 낱말 단위로("fixture"는 fix가 아님 · "ost"는 lost�
   rec('⑥ 모든 항목: 한국어 낱말과 영어 낱말이 함께 있음', lang.length === 0, lang.join(',') || '모두 맞음');
   rec('⑥ 시험이 아는 메뉴 · 보관함 종류 · 보내기 종류가 app.js에 그대로 있음', inApp.length === TABS.length && AK.length >= 8 && SEND.length >= 7 && BF.length >= 6, `메뉴 ${inApp.length}/${TABS.length} · 보관함 ${AK.join(',')} · 보내기 ${SEND.join(',')}`);
   const dest = E.filter(e => { const t = e.to || {};
-    const kinds = ['tab', 'ext', 'guide'].filter(k => t[k]).length;
+    const kinds = ['tab', 'ext', 'guide', 'audit'].filter(k => t[k]).length;
     if (kinds !== 1) return true;
     if (t.tab && !TABS.includes(t.tab)) return true;
     if (t.guide && !['start', 'terms'].includes(t.guide)) return true;
@@ -60,8 +60,10 @@ rec('④ 영어는 낱말 단위로("fixture"는 fix가 아님 · "ost"는 lost�
     if (t.ctab && (t.tab !== 'center' || !['chat', 'arr', 'ntc', 'todo', 'alert'].includes(t.ctab))) return true;
     if (t.tq && t.tab !== 'tpl') return true;
     if (t.ctm && t.tab !== 'svc') return true;
+    if (t.dp && t.tab !== 'board') return true;   // 도어락 비번 = 운영판에서 객실 누르기
+    if (t.audit && !app.includes('$("auditBtn")')) return true;
     if (t.at && (!t.tab || !app.includes('id="' + t.at + '"'))) return true;   // 2026-12-12 검수 ⑥ 옮긴 뒤 내려 갈 칸 id(app.js에 그 칸이 있어야 함)
-    return Object.keys(t).some(k => !['tab', 'ext', 'guide', 'ak', 'send', 'bf', 'nl', 'at', 'ctab', 'tq', 'ctm'].includes(k));
+    return Object.keys(t).some(k => !['tab', 'ext', 'guide', 'ak', 'send', 'bf', 'nl', 'at', 'ctab', 'tq', 'ctm', 'dp', 'audit'].includes(k));
   }).map(e => e.id);
   rec('⑥ 모든 항목의 가는 곳이 실제 화면(메뉴 id · 보관함 종류 · 보내기 종류 · 현황판 거르기 · 야간 기록 종류 · 안내 창 · 정산 링크)', dest.length === 0, dest.join(',') || '모두 맞음');
   const en = Object.keys(S.TAB_EN).filter(k => !TABS.includes(k)), noEn = TABS.filter(k => !S.TAB_EN[k]);

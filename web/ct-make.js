@@ -51,7 +51,7 @@
     const rr = M.readyRooms(cf.rooms, yd.cleanSheet || {}, yDone, ySheet);
     const labels = Object.assign({}, y2.cleanType || {}, yd.cleanType || {});
     const rows = M.rowsOf(rr.rooms, P, { memos, labels });
-    return { date, rows, carried: cf.carried, carrySrc: cf.src, anchored: af.anchored, cycled: af.changed, ready: rr.ready, unsure: rr.unsure, memos };
+    return { date, rows, carried: cf.carried, carrySrc: cf.src, anchored: af.anchored, cycled: af.changed, ready: rr.ready, unsure: rr.unsure, norec: rr.norec, memos };
   }
 
   // 복사 글(머리 줄 없음, 13행부터) — 야간 검수 「청소표 만들기」 CT.tsv와 같은 칸:
@@ -168,6 +168,7 @@
     // 어제 청소표에 없던 빈방이 내일 입실(이틀 넘게 빈 방 — Miss가 이어진 방 포함): 표에 넣지 않고 확인만(2026-12-23 Ops 11기, 매니저 확인 전)
     const yk = (inp.y && inp.y.cleanSheet) || {}, idle = ctx && ctx.ySheetN ? Object.keys(inp.rooms || {}).filter(id => { const x = inp.rooms[id] || {}; return x.stay === "입실" && !x.clean && !yk[id] && P[id] && !P[id].hid; }) : [];
     if (idle.length) c.push({ k: "idle", t: "이틀 넘게 비어 있다가 내일 입실인 방 — 표에 넣지 않았습니다. 청소 줄이 필요하면 시트에 직접 더하세요", rooms: idle.map(no) });
+    if ((res.norec || []).length) c.push({ k: "norec", t: "어제 청소를 마쳤다는 OPS 기록이 없어 「객실청소」로 넣은 방 — 이미 마친 방이면 어제 청소표(12행 머리글부터)를 붙여 넣으면 완료 칸으로 다시 판단합니다", rooms: res.norec.map(no) });
     const inRows = new Set(rows.map(x => x.id)), lost = Object.keys(fixed).filter(id => !inRows.has(id) && P[id]).map(no);
     if (lost.length) c.push({ k: "memo-lost", t: "고정 메모가 있는데 내일 청소 줄이 없는 방 — 필요하면 시트에 직접 옮기세요", rooms: lost });
     if (res.cycled.length) info.push({ k: "cycle", t: "전체재실 주기를 마지막 실제 전체재실 날 기준으로 다시 잡음(결정 199)", rooms: res.cycled.map(no) });

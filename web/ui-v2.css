@@ -175,7 +175,7 @@ span.stepn{display:inline-flex;align-items:center;justify-content:center;width:2
   .rail .rsub{display:grid;gap:0;margin:2px 0 6px 20px;padding-left:10px;border-left:1px solid rgb(255 255 255/.14)}
   .rail .rs{min-height:40px;font-size:14px;font-weight:500}
   .rail .rs[aria-current=page]{color:var(--rail-ink);font-weight:700}
-  .rail .tbadge{margin-left:auto;min-width:22px;padding:1px 7px;border-radius:999px;background:var(--hot);color:#fff;font:700 12px/18px var(--font-num,inherit);text-align:center}
+  .rail .tbadge{margin-left:auto;min-width:22px;padding:1px 7px;border-radius:999px;background:var(--hot);color:var(--on-hot,#fff);font:700 12px/18px var(--font-num,inherit);text-align:center}
   .rail .rmenu{margin-top:8px;border-top:1px solid rgb(255 255 255/.10);border-radius:0;padding-top:4px}
   .rail .rduty{margin-top:6px;color:var(--rail-ink);border:1px solid rgb(255 255 255/.22)}   /* 2026-12-21 리허설 R1: 근무 중이면 [근무 끝]을 메뉴 줄에(누름 1번 — 전에는 [전체 메뉴] 서랍 안에만) */
   .rail .rduty small{display:block;margin-top:2px;font-size:12px;font-weight:500;color:var(--rail-mut)}
@@ -247,3 +247,11 @@ html .fpscroll{background-image:none}
 @media(max-width:600px){.opsline{gap:6px 8px;margin-bottom:8px}.opsline>.opsx.opsx{flex:1 1 100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.opsline>.opsx::-webkit-scrollbar{display:none}.opsline>.opsx>*{flex:none}.opsline .opsgo{flex-wrap:nowrap;margin-left:0}.cthead>.svqrow input{width:112px}.cthead>.ctchips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;flex:1 1 100%;gap:6px}.cthead>.ctchips::-webkit-scrollbar{display:none}.cthead>.ctchips>*{flex:none}#catBtn{margin-left:0}}
 /* 다크에서 못 누르는 주 단추: 흰 면을 흐리게 하면 회색 덩어리로 도드라짐 → 어두운 면 */
 :root[data-theme=dark] .btn.main:is(:disabled,[disabled]){background:#2C2C2F;border-color:#2C2C2F;color:var(--ink)}
+
+/* 2026-12-23 재검수 N1 · N2: 미마감 띠 = 들어가는 만큼만 보이고 나머지는 오른쪽 끝 [+n](js/app.js obFit). 빨강이 한 줄에 안 들어가면 PC는 두 줄(ob2), [+n]을 누르면 전부(obopen) */
+.openbar .ob[hidden],.openbar .obsep[hidden]{display:none!important}
+.openbar .obr{flex-wrap:nowrap;overflow-x:hidden}
+.openbar .obr>*{flex:none;white-space:nowrap}
+.openbar .ob.more{order:2;margin-left:auto}.openbar .ob.more.hot{color:var(--hot);border-style:solid}
+@media(max-width:600px){.openbar:not(.obopen) .ob:not(.more){max-width:calc(100% - 64px);overflow:hidden}}
+.openbar.ob2 .obr.obr,.openbar.obopen .obr.obr{flex-wrap:wrap;row-gap:4px;overflow:visible}

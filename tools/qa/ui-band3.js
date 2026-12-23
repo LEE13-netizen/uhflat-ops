@@ -1,6 +1,6 @@
-// 2026-12-18 대표 결정 289(Ops 정리 — 설계 docs/업무채팅-웹푸시-설계메모.md 7장): 미마감 띠 = 긴급(빨강) 최대 3개 + [+n] 펼치기 · 상태 숫자는 진행 막대
+// 2026-12-18 대표 결정 289(Ops 정리 — 설계 docs/업무채팅-웹푸시-설계메모.md 7장): 미마감 띠 = 긴급(빨강) 먼저 · 폭에 안 들어가면 [+n](2026-12-23 재검수 N1에서 '최대 3개'를 바꿈) · 상태 숫자는 진행 막대
 //   ① 퇴실 처리는 띠의 빨간 숫자가 아니라 진행 막대 "퇴실 처리 n/전체"(11시 지나 남으면 끝이 빨강 · "퇴실 시간 지남 n") · 누르면 남은 방만
-//   ② 긴급이 3개를 넘으면 3개 + [+n], 누르면 모두 · [접기]
+//   ② PC에서 긴급은 모두 보임, 못 들어간 것만 [+n] · 누르면 모두 · [접기]
 //   ③ 입실 준비 = 진행 막대 "입실 준비 n/전체", 긴급(15시 지남 등)일 때만 띠에도 · ④ 휴대폰 360: 옆 넘침 0 · 막대 44px
 const { open, chromium } = require('./ui-common.js');
 const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${String(note == null ? '' : note).replace(/\s+/g, ' ').slice(0, 260)}`); };
@@ -31,14 +31,14 @@ const bar = page => page.evaluate(() => { const b = document.getElementById('ope
   const pre = B && B.prog.find(x => x.k === 'pre');
   rec('① 퇴실 처리 = 진행 막대 "퇴실 처리 n/전체" · 띠에 빨간 "퇴실 시간 지남" 칩 없음', !!pre && /퇴실 처리 \d+\/\d+/.test(pre.t) && !B.chips.includes('pre'), B ? JSON.stringify({ prog: B.prog.map(x => x.t), chips: B.chips }) : '띠 없음');
   rec('① 11시 지나 남은 퇴실 → 막대 끝 빨강 + "퇴실 시간 지남 n"', !!pre && (/퇴실 처리 (\d+)\/\1/.test(pre.t) ? !pre.late : pre.late && /퇴실 시간 지남 \d+/.test(pre.t)), pre && pre.t);
-  const all = B ? B.hot.length + (+(B.more.trim().match(/^\+(\d+)$/) || [0, 0])[1]) : 0;   // 숨긴 긴급은 화면에 그리지 않으므로 [+n]의 n을 더함
-  rec('② 긴급이 3개를 넘으면 처음에 3개 + [+n]', B && all > 3 && B.hot.length === 3 && /^\+\d+$/.test(B.more.trim()), B && `보임 ${B.hot.length} · 전체 ${all} · ${B.more} · ${B.hot.join(',')}`);
-  if (/^\+/.test((B && B.more.trim()) || '')) {
-    await page.click('#openbar [data-obmore]'); await page.waitForTimeout(200); const B2 = await bar(page);
-    rec('② [+n] 누르면 긴급 모두 · [접기]', B2.hot.length === all && /접기/.test(B2.more), `${B2.hot.length}/${all} · ${B2.more}`);
-    await page.click('#openbar [data-obmore]'); await page.waitForTimeout(200); const B3 = await bar(page);
-    rec('② [접기] → 다시 3개', B3.hot.length === 3, String(B3.hot.length));
-  } else rec('② (+n 없음 — 긴급 3개 이하)', true, '');
+  // 2026-12-23 재검수 N1: 3개로 자르지 않고 띠 폭만큼 — 넓은 화면에서는 긴급(빨강)이 [+n] 뒤로 숨지 않는다. 못 들어간 상태 숫자만 [+n](PC · 휴대폰 여러 폭은 ui-slim)
+  const red = () => page.evaluate(() => { const A = [...document.querySelectorAll('#openbar .obr .ob.hot:not(.more)')], m = document.querySelector('#openbar .ob.more'); return { all: A.length, off: A.filter(e => !e.getBoundingClientRect().width).length, chips: document.querySelectorAll('#openbar .obr .ob[hidden]:not(.more)').length, more: m && !m.hidden ? m.textContent.trim() : '' }; });
+  const r1 = await red();
+  rec('② PC: 긴급이 3개를 넘어도 모두 보임 · 숨은 것이 있으면 [+그 수]', r1.all > 3 && r1.off === 0 && r1.more === (r1.chips ? '+' + r1.chips : ''), JSON.stringify(r1));
+  await page.setViewportSize({ width: 620, height: 900 }); await page.waitForTimeout(300);
+  if ((await red()).more) { await page.click('#openbar [data-obmore]'); await page.waitForTimeout(200); const r2 = await red(); rec('② [+n] 누르면 모두 · [접기]', r2.chips === 0 && r2.off === 0 && r2.more === '접기', JSON.stringify(r2));
+    await page.click('#openbar [data-obmore]'); await page.waitForTimeout(200); const r3 = await red(); rec('② [접기] → 다시 [+n]', /^\+\d+$/.test(r3.more), JSON.stringify(r3)); } else rec('② 좁히면(620) [+n]이 생김', false, JSON.stringify(await red()));
+  await page.setViewportSize({ width: 1280, height: 900 }); await page.waitForTimeout(300);
   const arr = B && B.prog.find(x => x.k === 'o-arrleft');
   rec('③ 입실 준비 = 진행 막대 "입실 준비 n/전체"(15:30 · 남으면 15시 지남)', !!arr && /입실 준비 \d+\/\d+/.test(arr.t), arr && arr.t);
   const before = await page.evaluate(() => document.querySelectorAll('.rt[data-room]').length);
@@ -56,8 +56,9 @@ const bar = page => page.evaluate(() => { const b = document.getElementById('ope
       return { h: Math.round(o.getBoundingClientRect().height), over: document.documentElement.scrollWidth - innerWidth, tog: v(t) ? t.textContent.trim() : '', togH: v(t) ? Math.round(t.getBoundingClientRect().height) : 0,
         pg: [...o.querySelectorAll('.obpg')].filter(v).map(e => { const r = e.getBoundingClientRect(); return { t: e.textContent.replace(/\s+/g, ' ').trim(), h: Math.round(r.height), in: r.left >= 0 && r.right <= innerWidth + 1 }; }) }; });
     const m1 = await m();
-    rec('④ 휴대폰(긴급 있음): 띠 60px 이하 · 진행 막대는 접힘 · [퇴실 n/전체 · 입실 n/전체 ▾] 44px', m1.h <= 60 && m1.over <= 0 && !m1.pg.length && /퇴실 \d+\/\d+/.test(m1.tog) && /입실 준비 \d+\/\d+/.test(m1.tog) && m1.togH >= 44, JSON.stringify(m1));
-    await page.click('#openbar [data-obprog]'); await page.waitForTimeout(200); const m2 = await m();
+    const mo = await page.evaluate(() => { const e = document.querySelector('#openbar .ob.more'); return e && !e.hidden ? { t: e.textContent, hot: e.classList.contains('hot'), title: e.title } : null; });
+    rec('④ 휴대폰(긴급 있음): 띠 60px 이하 · 진행 막대는 접힘 · 진행 숫자는 [퇴실 n/전체 …] 또는 [+n] 안', m1.h <= 60 && m1.over <= 0 && !m1.pg.length && (/퇴실 \d+\/\d+/.test(m1.tog) || (mo && /퇴실 \d+\/\d+/.test(mo.title))), JSON.stringify({ m1, mo }));
+    await page.click(m1.tog ? '#openbar [data-obprog]' : '#openbar [data-obmore]'); await page.waitForTimeout(200); const m2 = await m();
     rec('④ 펼치면 막대가 옆으로 밀지 않고 모두 화면 안 · 44px · 짧은 이름("퇴실 32/114")', m2.pg.length >= 2 && m2.pg.every(x => x.in && x.h >= 44 && /^(퇴실( 처리)?|입실( 준비)?|재실 안내) \d+\/\d+/.test(x.t)) && m2.over <= 0, JSON.stringify(m2.pg));
     await ctx.close(); }
   { const { ctx, page } = await open(b, { role: 'fo', mobile: true, time: '2026-12-02T10:30:00+09:00' });
@@ -74,7 +75,7 @@ const bar = page => page.evaluate(() => { const b = document.getElementById('ope
     const P = () => page.evaluate(() => { const o = document.getElementById('openbar'), v = e => e.getBoundingClientRect().width > 0;
       return o && !o.hidden ? { hot: [...o.querySelectorAll('.obr .ob.hot:not(.obf)')].filter(v).map(e => e.dataset.pinopen ? 'pin:' + e.dataset.pinopen : (e.dataset.bfset || 'x')), more: ((o.querySelector('[data-obmore]') || {}).textContent || '').trim(), t: (o.querySelector('[data-pinopen="12"]') || {}).title || '' } : null; });
     const p1 = await P();
-    rec('⑤ 「중요」 고정 = 띠 맨 앞 긴급 · 최근 고정 먼저(12 → 13 → 11) · 합쳐 3개 + [+n]', p1 && p1.hot.join() === 'pin:12,pin:13,pin:11' && /^\+\d+$/.test(p1.more), JSON.stringify(p1));
+    rec('⑤ 「중요」 고정 = 띠 맨 앞 긴급 · 최근 고정 먼저(12 → 13 → 11) · 다른 긴급도 뒤에 그대로 보임', p1 && p1.hot.slice(0, 3).join() === 'pin:12,pin:13,pin:11' && p1.hot.length > 3, JSON.stringify(p1));
     rec('⑤ 툴팁 = 내용 · 고정한 사람', p1 && /욕실 천장/.test(p1.t) && /부서장B 님이 고정/.test(p1.t), p1 && p1.t);
     const lk = await page.evaluate(() => { const o = document.getElementById('openbar'); return !!o.querySelector('[data-pinopen="13"]'); });
     rec('⑤ 다른 동(b) 고정: 근무 동 고정 안 된 프론트에게는 보임', lk || (p1 && p1.more), String(lk));

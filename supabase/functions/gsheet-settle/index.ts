@@ -14,6 +14,7 @@ const BRANCH = Deno.env.get("OPS_BRANCH") || "SEOCHO";
 const FAIL: Record<string, string> = {
   gapi: "구글 시트 읽기 실패", gperm: "구글 권한 없음", nofile: "예약표 파일을 찾지 못함", head: "예약표에서 날짜 · 객실 칸을 찾지 못함",
   engine: "구글 안 정산 계산 오류", big: "보낼 묶음이 너무 큼", script: "스크립트 오류",
+  year: "그 해 예약표(본관 · 신관 탭)를 찾지 못해 그 해 달은 보내지 않음", tab: "본관 · 신관 탭 중 하나가 없거나 숨겨져 보내지 않음",
 };
 
 function same(a: string, b: string) {
@@ -62,6 +63,14 @@ Deno.serve(async (req) => {
   const P = part.payload, fp = await sha(JSON.stringify(P));
   const { data: old, error: oe } = await admin.rpc("settle_sheet_srv", { p_branch: BRANCH, p_ym: part.ym, p_bld: part.bld });
   if (oe) { await fail(admin, "db", "이전 장부 읽기 실패(" + (oe.code || "") + ")"); return json(200, { status: "fail", code: "db" }); }
+  // 2026-12-23: 칸 0 · 크게 줄어든 묶음은 저장하지 않고 옛 자료 유지(해가 바뀌어 새 예약표가 비었을 때 12월이 덮이는 것 막기)
+  const g = CORE.guardPart(part, old);
+  if (g.code === "skip") return json(200, { status: "skip", ym: part.ym, bld: part.bld });
+  if (g.code) {
+    const msg = part.ym + " " + (part.bld === "main" ? "본관" : "신관") + (g.code === "empty" ? " 칸 0 — 옛 자료 유지" : " 장부 " + g.was + " → " + g.now + "줄(절반 미만) — 옛 자료 유지, 예약표 확인");
+    await fail(admin, g.code, msg);
+    return json(200, { status: "hold", code: g.code, ym: part.ym, bld: part.bld, msg });
+  }
   if (old && old.fp === fp) {   // 같은 묶음 — 장부 시각을 다시 붙이지 않고 "받음"만 남김
     const { error } = await admin.rpc("settle_sheet_put", { p: { branch: BRANCH, ym: part.ym, bld: part.bld, fp, payload: { v: 1 }, src_modified: String(b.src_modified || "").slice(0, 40), cells: part.cells | 0, nights: part.nights | 0 } });
     return json(200, error ? { status: "fail", code: "db" } : { status: "nochange", ym: part.ym, bld: part.bld });

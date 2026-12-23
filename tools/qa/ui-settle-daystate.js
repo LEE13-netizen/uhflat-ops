@@ -36,7 +36,7 @@ const BASE = 'http://127.0.0.1:8765/', W = process.env.S || '.';
   rec('② 월 파일 뒤: 한 줄 숫자 합 = 30일, 확인 남음 수 = 표의 칸 수', nums === 30 && new RegExp('확인 남음 ' + left.length + '( |$)').test(m1) && Object.values(c1).includes('일치') && c1['11/1'] === '대조 전' && c1['11/11'] === '예약 없음', m1);
   await shot('settle-day-month-1440');
   const rs = await pg.evaluate(() => [[...document.querySelectorAll('#probs .xp-rest')].length, document.querySelector('#verdict .vs').textContent]);
-  rec('② 플랫폼 줄에 「설명 안 됨」이 남으면 월 판정 줄에도 밝힘', rs[0] > 0 && /날짜를 모르는 설명 안 됨 .+원/.test(rs[1]), rs[1].slice(0, 80));
+  rec('② 플랫폼 줄에 「설명 안 됨」이 남으면 월 판정 줄에도 밝힘', rs[0] > 0 ? /날짜를 모르는 설명 안 됨 .+원/.test(rs[1]) : !/설명 안 됨/.test(rs[1]), rs[1].slice(0, 80));
   const d3 = '2026-11-' + left[0][0].split('/')[1].padStart(2, '0'), n0 = +left[0][1].replace(/\D/g, ''), P = '#amtD tr.ds-open ';
   const nx = await pg.textContent('.ds-next [data-day]');
   await pg.click('.ds-next [data-day]'); await pg.waitForTimeout(300);

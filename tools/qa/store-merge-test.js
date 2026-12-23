@@ -10,11 +10,11 @@ require(path.join(ROOT, 'js/store.js')); require(path.join(ROOT, 'web/store-supa
 
 function fakeSb(mode) {   // mode: before(알림 먼저) | after(응답 먼저) | none(알림 없음 — 실시간 끊김)
   const server = {}; let rt = [];
-  const q = c => { const o = { select: () => o, eq: () => o, range: async () => ({ data: Object.entries(server).filter(([k]) => k.startsWith(c + '|')).map(([k, d]) => ({ id: k.split('|')[1], data: d })), error: null }) }; return o; };
+  const q = c => { const o = { select: () => o, eq: () => o, order: () => o, range: async () => ({ data: Object.entries(server).filter(([k]) => k.startsWith(c + '|')).map(([k, d]) => ({ id: k.split('|')[1], data: d })), error: null }) }; return o; };
   let col = '';
   const sb = {
     server,
-    from: () => ({ select: () => { const o = { eq: (f, v) => { if (f === 'col') col = v; return o; }, range: async () => q(col).range() }; return o; } }),
+    from: () => ({ select: () => { const o = { eq: (f, v) => { if (f === 'col') col = v; return o; }, order: () => o, range: async () => q(col).range() }; return o; } }),
     channel: () => { const ch = { on: (t, f, h) => { if (f.event === '*') rt.push(h); return ch; }, subscribe: cb => { setTimeout(() => cb('SUBSCRIBED'), 0); return ch; } }; return ch; },
     removeChannel() {},
     rpc: async (fn, a) => {

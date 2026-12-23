@@ -93,5 +93,44 @@ ok(Object.keys(pay.set).sort().join() === 'assign,cleanSheet,cleanType,memoFlag,
    '묶음 모양: set · del은 다섯 칸만(cleanType = 0051 · memoFlag = 0060) · 요청은 from/to만 · 객실 id 모양(DB 검사와 같음)');
 ok(pay.changes.every(c => Object.keys(c).sort().join() === 'fields,room'), '바뀐 방 목록은 방 · 칸 이름만(값 없음)');
 
+// D2(2026-12-23): 청소표 줄이 비었거나 크게 줄면 저장하지 않는다(동별). 줄 수는 운영 실측(신관 137 · 본관 95, 가장 적은 날 신관 122)
+{ const BM = { main: 'main', annex: 'annex' }, NOW = Date.parse('2026-12-24T00:05:00Z');   // 한국 09:05
+  const rooms = (b, n, v) => Object.fromEntries(Array.from({ length: n }, (_, i) => [b + '-' + (201 + i), v]));
+  const K = (m, a) => Object.assign(rooms('main', m, '재실청소'), rooms('annex', a, '객실청소'));
+  const P = (m, a) => Object.assign(rooms('main', m, { k: 'x', a: 'y' }), rooms('annex', a, { k: 'x', a: 'y' }));
+  const R = (m, a) => Object.assign(rooms('main', m, { clean: '재실청소' }), rooms('annex', a, { clean: '객실청소' }));
+  const G = o => C.rowGuard(Object.assign({ prev: P(95, 137), kinds: K(95, 137), resvRooms: R(95, 137), bm: BM, date: '2026-12-24', last: null, nowMs: NOW }, o));
+  const held = r => r.ok === false && r.code === 'shrunk';
+  let r = G({ kinds: {} });
+  ok(held(r) && /비었거나 줄었습니다 — 시트를 확인하세요/.test(r.msg) && /본관 95→0실/.test(r.msg) && /신관 137→0실/.test(r.msg) && r.msg.length <= 140, '빈 시트 → 멈춤: ' + r.msg);
+  r = G({ kinds: K(95, 0) }); ok(held(r) && /신관 137→0실/.test(r.msg) && !/본관/.test(r.msg), '신관만 빔 → 멈춤(그 동만 알림): ' + r.msg);
+  ok(held(G({ kinds: K(0, 137) })), '본관만 빔 → 멈춤');
+  r = G({ kinds: K(48, 137) }); ok(held(r) && r.msg.length <= 140, '본관 절반만 있음 → 멈춤: ' + r.msg);
+  ok(G({}).ok && G({ kinds: K(95, 122) }).ok && G({ kinds: K(90, 126) }).ok, '정상(그대로 · 신관 122 · 90/126) → 반영');
+  ok(G({ kinds: K(95, 111) }).ok, '신관 26줄 줄어듦(준비완료가 가장 많았던 날만큼, 81%) → 반영');
+  ok(G({ prev: P(12, 12), kinds: K(5, 12), resvRooms: {} }).ok, '줄 수가 적은 동에서 10실 미만 감소 → 반영');
+  ok(G({ kinds: K(95, 137) }).ok, '담당 칸만 통째로 비움(줄 · 청소 종류는 그대로) → 반영');
+  // 새 날짜: 직전 값 없음 → 예약표 쪽 방 수와 비교
+  ok(G({ prev: null }).ok, '새 날짜 · 줄 온전함 → 반영');
+  r = G({ prev: null, kinds: K(95, 0) }); ok(held(r) && /신관 예약표 137→0실/.test(r.msg), '새 날짜 · 신관 빔 → 멈춤: ' + r.msg);
+  ok(held(G({ prev: null, kinds: K(40, 137) })) && held(G({ prev: {}, kinds: K(40, 137) })), '새 날짜 · 본관 일부만 → 멈춤(직전 값이 빈 묶음이어도)');
+  ok(held(G({ prev: null, resvRooms: null, kinds: {} })) && G({ prev: null, resvRooms: null, kinds: K(40, 137) }).ok, '비교할 값이 전혀 없음: 빈 동은 멈춤, 줄이 있으면 반영');
+  // 여러 번에 나눠 조금씩 지워도(95 → 80 → 70) 예약표 방 수로 잡는다
+  ok(G({ kinds: K(80, 137) }).ok && held(G({ prev: P(80, 137), kinds: K(70, 137) })), '조금씩 지움(95→80→70) → 예약표 95와 비교해 멈춤');
+  // 풀림: 시트가 채워지면 바로 / 같은 줄 수가 1시간 이어지면 줄인 것으로 보고 반영 / 빈 동은 저절로 받지 않음
+  const h1 = G({ kinds: K(48, 137) }), last = { last_code: 'shrunk', last_msg: h1.msg };
+  ok(G({ last, nowMs: NOW + 15 * 60e3 }).ok, '다음 확인 때 채워짐 → 저절로 풀림');
+  const h2 = G({ kinds: K(48, 137), last, nowMs: NOW + 45 * 60e3 }); ok(held(h2) && h2.msg === h1.msg, '같은 줄 수 45분째 → 아직 멈춤(시작 시각 그대로)');
+  ok(G({ kinds: K(48, 137), last, nowMs: NOW + 60 * 60e3 }).ok, '같은 줄 수 1시간 → 사람이 줄인 것으로 보고 반영');
+  const h3 = G({ kinds: K(60, 137), last, nowMs: NOW + 60 * 60e3 }); ok(held(h3) && /10:05부터/.test(h3.msg), '줄 수가 계속 바뀌는 중 → 시간을 다시 셈');
+  ok(held(G({ kinds: K(48, 137), last: { last_code: 'google', last_msg: h1.msg }, nowMs: NOW + 90 * 60e3 })), '사이에 다른 오류가 끼면 시간을 다시 셈');
+  const z = G({ kinds: K(95, 0) }); ok(held(G({ kinds: K(95, 0), last: { last_code: 'shrunk', last_msg: z.msg }, nowMs: NOW + 10 * 3600e3 })), '한 동이 통째로 빔 → 10시간이 지나도 저절로 지우지 않음');
+  ok(held(G({ date: '2026-12-25', kinds: K(48, 137), last, nowMs: NOW + 86400e3 })), '날짜가 다르면 어제 멈춘 시간을 이어 세지 않음');
+  const ny = Date.parse('2026-12-31T14:50:00Z'), n1 = G({ date: '2026-12-31', kinds: K(48, 137), nowMs: ny });   // 한국 23:50
+  ok(G({ date: '2026-12-31', kinds: K(48, 137), nowMs: ny + 65 * 60e3, last: { last_code: 'shrunk', last_msg: n1.msg } }).ok, '해를 넘겨도 1시간을 바르게 셈');
+  ok(G({ prev: P(48, 137), kinds: K(47, 137) }).ok, '받아들인 뒤 한 줄 더 바뀜 → 다시 멈추지 않음');
+  ok(held(G({ bm: { main: 'B1', annex: 'B2' }, kinds: {}, prev: Object.assign(rooms('B1', 95, { k: 'x' }), rooms('B2', 137, { k: 'x' })), resvRooms: null })), '동 id가 달라도 동별로 셈');
+}
+
 console.log(fail ? '구글 청소표 연동 판단: 실패 ' + fail : '구글 청소표 연동 판단: 통과');
 process.exit(fail ? 1 : 0);

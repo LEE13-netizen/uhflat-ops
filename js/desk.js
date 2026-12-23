@@ -67,6 +67,10 @@
   // 같은 객실의 아직 안 끝난 요청(중복 요청 확인용)
   const openFor = (list, roomId) => list.filter(d => d.roomId === roomId && isOpen(d));
 
+  // 같은 방에 먼저 온 열린 불출 중 물건 · 할 일이 겹치는 것(대표 결정 472 = 가: 수가 다르거나 "더"면 새 불출 → 키핑이 겹친 것을 알아보게). d = 이 불출
+  const shares = (a, b) => ["items", "tasks"].some(k => Object.keys((a || {})[k] || {}).some(i => a[k][i] && ((b || {})[k] || {})[i]));
+  const sameOpen = (list, d) => openFor(list || [], d.roomId).filter(x => x.id !== d.id && (x.at < d.at || (x.at === d.at && String(x.id) < String(d.id))) && shares(x, d));
+
   function sortOpen(list) {
     const due = d => (d.due && /^\d{1,2}:\d{2}$/.test(d.due)) ? +d.due.slice(0, 2) * 60 + +d.due.slice(3) : 24 * 60;
     return list.slice().sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0) || due(a) - due(b) || a.at - b.at);
@@ -165,6 +169,6 @@
     return S().update(C().lostFound, d.id, { place, placeFix: by(actor, { from: d.place || "" }) });   // log(상태 이력 — 보관함이 마지막 줄을 "끝난 상태"로 읽는다)에는 넣지 않는다
   }
 
-  OPS.Desk = { qcap, ITEMS, TASKS, METHODS, PLACES, LOST_ST, itemName, methodName, line, status, isOpen, openFor, sortOpen,
+  OPS.Desk = { qcap, ITEMS, TASKS, METHODS, PLACES, LOST_ST, itemName, methodName, line, status, isOpen, openFor, sameOpen, sortOpen,
     request, go, done, fail, reopen, cancel, setStock, addLost, setLost, lostPhoto, lostNew, seenLost, unseenLost, placeLost };
 })(typeof window !== "undefined" ? window : globalThis);

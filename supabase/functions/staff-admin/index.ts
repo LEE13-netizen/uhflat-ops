@@ -10,6 +10,14 @@ const PUBLIC = "user_id, login_id, name, title, clean_name, home_b, dept_id, rol
 const DELETE_DAYS = 30;   // [2026-12-08 대표 결정 67 = 가] 직원 삭제 = 비활성 + 30일 뒤 실제 삭제(DB 예약 작업 private.staff_purge). 그 사이 되돌리기
 const ID_MSG = "아이디는 이름(한글)·영문·숫자로 2~20자입니다. 같은 이름이 있으면 '홍길동2'처럼 붙여 주십시오.";
 const ID_DUP = "같은 아이디가 이미 있습니다. 같은 이름이면 아이디를 '홍길동2'처럼 따로 적어 주십시오.";
+const SAVE_FAIL = "저장하지 못했습니다. 잠시 뒤 다시 눌러 주십시오.";
+// 그 계정의 로그인된 기기 끊기(DB 규칙 0101 staff_sessions_end, service_role만). 못 끊으면 숨기지 않고 화면 · 기록에 남긴다
+const CUT_FAIL = "로그인 끊기 실패 — 이미 로그인된 기기가 남아 있을 수 있습니다. SYSTEM OWNER에게 알려 주십시오.";
+async function cutSessions(admin: ReturnType<typeof adminClient>, uid: string): Promise<{ sessions: number | "fail"; warn?: { warn: string } }> {
+  const { data, error } = await admin.rpc("staff_sessions_end", { p_uid: uid });
+  if (error || typeof data !== "number") { console.error("staff_sessions_end", error?.code); return { sessions: "fail", warn: { warn: CUT_FAIL } }; }
+  return { sessions: data };
+}
 const clean = (v: unknown, n: number) => String(v ?? "").trim().slice(0, n);
 // 0061 담당 동(대표 결정 200): 건물 id(객실 마스터 property/main의 buildings) 하나 또는 빈 값(= 지움, 201). 그 밖 = 오류
 async function homeB(admin: ReturnType<typeof adminClient>, v: unknown): Promise<string | null | Error> {
@@ -70,7 +78,8 @@ Deno.serve(async (req) => {
     let q = admin.from("profiles").select(PUBLIC).eq("branch_id", BRANCH).order("created_at");
     if (!isSuper) q = q.eq("dept_id", me.dept_id);
     if (hkHeadB) q = q.or(`home_b.eq.${hkHeadB},home_b.is.null,user_id.eq.${me.user_id}`);   // 0061: 자기 동 + 담당 동 없음 + 본인(home_b 형식은 DB 검사로 [a-z0-9_]만)
-    const { data: list } = await q;
+    const { data: list, error: le } = await q;
+    if (le) return json(500, { error: "직원 목록을 읽지 못했습니다. 잠시 뒤 다시 열어 주십시오." });
     const ids = (list || []).map((x: { user_id: string }) => x.user_id);
     const { data: guards } = ids.length ? await admin.from("auth_guard").select("user_id, failed_count, locked_until, admin_lock, last_login_at").in("user_id", ids) : { data: [] };
     const gm = new Map((guards || []).map((g: { user_id: string }) => [g.user_id, g]));
@@ -111,7 +120,8 @@ Deno.serve(async (req) => {
     }
     if (!Object.keys(patch).length) return json(400, { error: "바꿀 내용이 없습니다." });
     patch.updated_at = new Date().toISOString();
-    await admin.from("profiles").update(patch).eq("user_id", t.user_id);
+    const up = await admin.from("profiles").update(patch).eq("user_id", t.user_id);
+    if (up.error) return up.error.code === "23505" ? json(409, { error: ID_DUP }) : json(500, { error: SAVE_FAIL });
     await audit(admin, { actor_id: me.user_id, action: "staff_update", target_type: "profile", target_id: t.user_id, before: { name: t.name, title: t.title, login_id: t.login_id, clean_name: t.clean_name ?? null, home_b: t.home_b ?? null }, after: patch });
     return json(200, { ok: true });
   }
@@ -121,15 +131,19 @@ Deno.serve(async (req) => {
     const pin = randomPin();
     const { error } = await admin.auth.admin.updateUserById(t.user_id, { password: await derivePassword(admin, t.user_id, pin, PEPPER_VERSION) });
     if (error) return json(500, { error: "PIN을 초기화하지 못했습니다." });
-    await admin.from("profiles").update({ must_change_pin: true, pepper_version: PEPPER_VERSION, updated_at: new Date().toISOString() }).eq("user_id", t.user_id);
-    await admin.from("auth_guard").upsert({ user_id: t.user_id, failed_count: 0, locked_until: null, admin_lock: false });
-    await audit(admin, { actor_id: me.user_id, action: "pin_reset", target_type: "profile", target_id: t.user_id });
-    return json(200, { ok: true, temp_pin: pin });
+    // 비밀번호(PIN)는 위에서 이미 바뀌었다 → 아래 저장이 실패해도 기록은 남기고, 한 번 더 누르게 안내한다
+    const up = await admin.from("profiles").update({ must_change_pin: true, pepper_version: PEPPER_VERSION, updated_at: new Date().toISOString() }).eq("user_id", t.user_id);
+    const gu = await admin.from("auth_guard").upsert({ user_id: t.user_id, failed_count: 0, locked_until: null, admin_lock: false });
+    const cut = await cutSessions(admin, t.user_id);
+    await audit(admin, { actor_id: me.user_id, action: "pin_reset", target_type: "profile", target_id: t.user_id, after: { sessions: cut.sessions } });
+    if (up.error || gu.error) return json(500, { error: "PIN 초기화를 끝까지 저장하지 못했습니다. [PIN 초기화]를 한 번 더 눌러 주십시오." });
+    return json(200, { ok: true, temp_pin: pin, ...cut.warn });
   }
 
   if (action === "unlock") {
     const t = await target(b.user_id); if (t instanceof Response) return t;
-    await admin.from("auth_guard").upsert({ user_id: t.user_id, failed_count: 0, locked_until: null, admin_lock: false });
+    const gu = await admin.from("auth_guard").upsert({ user_id: t.user_id, failed_count: 0, locked_until: null, admin_lock: false });
+    if (gu.error) return json(500, { error: "잠금을 풀지 못했습니다. 잠시 뒤 다시 눌러 주십시오." });
     await audit(admin, { actor_id: me.user_id, action: "unlock", target_type: "profile", target_id: t.user_id });
     return json(200, { ok: true });
   }
@@ -167,12 +181,13 @@ Deno.serve(async (req) => {
     if (t.user_id === me.user_id) return json(400, { error: "본인 계정은 비활성화할 수 없습니다." });
     const active = b.active === true;
     // 다시 쓰게 하면 삭제 예정도 함께 풀린다(삭제 되돌리기와 같은 결과)
-    await admin.from("profiles").update({ active, deactivated_at: active ? null : new Date().toISOString(), deactivated_by: active ? null : me.user_id, updated_at: new Date().toISOString(), ...(active ? { delete_at: null, delete_by: null } : {}) }).eq("user_id", t.user_id);
+    const up = await admin.from("profiles").update({ active, deactivated_at: active ? null : new Date().toISOString(), deactivated_by: active ? null : me.user_id, updated_at: new Date().toISOString(), ...(active ? { delete_at: null, delete_by: null } : {}) }).eq("user_id", t.user_id);
+    if (up.error) return json(500, { error: active ? "다시 쓰게 바꾸지 못했습니다. 잠시 뒤 다시 눌러 주십시오." : "비활성화하지 못했습니다. 이 직원은 아직 로그인할 수 있습니다. 다시 눌러 주십시오." });
     if (active && t.delete_at) await audit(admin, { actor_id: me.user_id, action: "staff_delete_cancelled", target_type: "profile", target_id: t.user_id, before: { delete_at: t.delete_at }, after: null });
     // 비활성화 시 이미 로그인된 기기도 끊는다
-    if (!active) await admin.auth.admin.signOut(t.user_id, "global").catch(() => {});
-    await audit(admin, { actor_id: me.user_id, action: active ? "staff_activate" : "staff_deactivate", target_type: "profile", target_id: t.user_id, before: { active: t.active }, after: { active } });
-    return json(200, { ok: true });
+    const cut = active ? null : await cutSessions(admin, t.user_id);
+    await audit(admin, { actor_id: me.user_id, action: active ? "staff_activate" : "staff_deactivate", target_type: "profile", target_id: t.user_id, before: { active: t.active }, after: { active, ...(cut ? { sessions: cut.sessions } : {}) } });
+    return json(200, { ok: true, ...cut?.warn });
   }
 
   // 직원 삭제(0039, 결정 67 = 가): 바로 지우지 않고 비활성 + 30일 뒤 삭제 예정. 로그인된 기기는 끊는다.
@@ -187,10 +202,10 @@ Deno.serve(async (req) => {
     const now = new Date(), at = new Date(now.getTime() + DELETE_DAYS * 86400000).toISOString();
     const up = await admin.from("profiles").update({ active: false, deactivated_at: now.toISOString(), deactivated_by: me.user_id, delete_at: at, delete_by: me.user_id, updated_at: now.toISOString() }).eq("user_id", t.user_id);
     if (up.error) return json(500, { error: "삭제 예정으로 바꾸지 못했습니다." });
-    await admin.auth.admin.signOut(t.user_id, "global").catch(() => {});
+    const cut = await cutSessions(admin, t.user_id);
     const d = (await admin.from("departments").select("code").eq("id", t.dept_id).maybeSingle()).data;
-    await audit(admin, { actor_id: me.user_id, action: "staff_delete_scheduled", target_type: "profile", target_id: t.user_id, before: { login_id: t.login_id, name: t.name, title: t.title, dept: d?.code, role: t.role, active: t.active }, after: { delete_at: at } });
-    return json(200, { ok: true, delete_at: at });
+    await audit(admin, { actor_id: me.user_id, action: "staff_delete_scheduled", target_type: "profile", target_id: t.user_id, before: { login_id: t.login_id, name: t.name, title: t.title, dept: d?.code, role: t.role, active: t.active }, after: { delete_at: at, sessions: cut.sessions } });
+    return json(200, { ok: true, delete_at: at, ...cut.warn });
   }
   // 삭제 되돌리기: 삭제 예정(30일 안)인 직원을 다시 쓰게 한다. 권한은 삭제와 같다(OWNER · 그 부서 부서장)
   if (action === "undelete") {
@@ -210,7 +225,8 @@ Deno.serve(async (req) => {
     if (action === "move_dept") { const d = await dept(clean(b.dept_code, 8)); if (!d) return json(400, { error: "부서를 찾지 못했습니다." }); patch = { dept_id: d.id }; }
     else { if (!["staff", "dept_admin"].includes(String(b.role))) return json(400, { error: "권한 값이 올바르지 않습니다." }); patch = { role: b.role }; }
     if (t.lead) patch.lead = false;   // 0025: 부서장이 되거나 다른 부서로 가면 책임 매니저 표시를 끈다(새 부서에서 다시 지정)
-    await admin.from("profiles").update({ ...patch, updated_at: new Date().toISOString() }).eq("user_id", t.user_id);
+    const up = await admin.from("profiles").update({ ...patch, updated_at: new Date().toISOString() }).eq("user_id", t.user_id);
+    if (up.error) return json(500, { error: SAVE_FAIL });
     await audit(admin, { actor_id: me.user_id, action: action === "move_dept" ? "staff_move_dept" : "staff_set_role", target_type: "profile", target_id: t.user_id, before: action === "move_dept" ? { dept_id: t.dept_id } : { role: t.role }, after: patch });
     return json(200, { ok: true });
   }
@@ -235,7 +251,8 @@ Deno.serve(async (req) => {
     if (b.otp_required !== undefined) patch.otp_required = b.otp_required === true;
     if (b.legacy_dept_login !== undefined) patch.legacy_dept_login = b.legacy_dept_login === true;
     if (!Object.keys(patch).length) return json(400, { error: "바꿀 내용이 없습니다." });
-    await admin.from("app_settings").update({ ...patch, updated_at: new Date().toISOString(), updated_by: me.user_id }).eq("branch_id", BRANCH);
+    const up = await admin.from("app_settings").update({ ...patch, updated_at: new Date().toISOString(), updated_by: me.user_id }).eq("branch_id", BRANCH);
+    if (up.error) return json(500, { error: SAVE_FAIL });
     await audit(admin, { actor_id: me.user_id, action: "settings_update", target_type: "app_settings", target_id: BRANCH, before: set, after: patch });
     return json(200, { ok: true });
   }

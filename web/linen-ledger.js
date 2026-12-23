@@ -57,20 +57,21 @@
   }
   // me = { uid, name, dept, owner, head, lead, personal } (화면이 넘김). 시험판의 규칙 흉내에만 쓴다 — 서버에서는 서버가 정한다
   const COLS = "id, b, kind, ref, item, qty, why, room, note, by_uid, by_name, by_dept, at";
+  const old1st = L => (L || []).slice().sort((a, b) => (String(a.at) < String(b.at) ? -1 : String(a.at) > String(b.at) ? 1 : 0));
   function api(me) {
     const SB = OPS.SB;
     if (SB && typeof SB.from === "function") return {
       mode: "server",
       async list(sinceIso) {
-        const get = cols => SB.from("linen_log").select(cols).gte("at", sinceIso).order("at").limit(2000);
+        const get = cols => SB.from("linen_log").select(cols).gte("at", sinceIso).order("at", { ascending: false }).limit(2000);   // 2026-12-23 B17: 줄이 한도를 넘으면 최신이 아니라 가장 오래된 줄이 빠지게(받은 뒤 오래된 순으로)
         if (FLOW !== false) {
           const { data, error } = await get(COLS + ", flow, dest");
-          if (!error) { FLOW = true; return data || []; }
+          if (!error) { FLOW = true; return old1st(data); }
           if (error.code !== "42703" && !/column .*(flow|dest).* does not exist/i.test(error.message || "")) throw korErr(error);
           FLOW = false;   // 0096 적용 전 서버
         }
         const { data, error } = await get(COLS);
-        if (error) throw korErr(error); return data || [];
+        if (error) throw korErr(error); return old1st(data);
       },
       async add(x) {
         const { data, error } = await SB.from("linen_log").insert(x).select(FLOW ? COLS + ", flow, dest" : COLS).single();
@@ -128,8 +129,9 @@
   // c = { rows, now, can: { write, review, cfg }, uid, roomNo, busy, msg, ph }
   function card(c) {
     const S = states(c.rows), now = c.now, wait = S.filter(s => s.st === "wait"), mine = S.filter(s => s.row.by_uid === c.uid);
-    const ym = new Date(now).toISOString().slice(0, 7), month = {}, mf = {};
-    S.filter(s => (s.st === "ok" || s.st === "soil") && String(s.row.at).slice(0, 7) === ym).forEach(s => { const f = flowOf(s.row); if (f === "discard") month[s.row.item] = (month[s.row.item] || 0) + s.row.qty; else mf[f] = (mf[f] || 0) + s.row.qty; });
+    const ymOf = v => { const t = new Date(v).getTime(); return t > 0 ? new Date(t + 324e5).toISOString().slice(0, 7) : ""; };   // 2026-12-23 B17: 한국 시각의 달(매월 1일 00~09시에 지난달로 보이던 것)
+    const ym = ymOf(now), month = {}, mf = {};
+    S.filter(s => (s.st === "ok" || s.st === "soil") && ymOf(s.row.at) === ym).forEach(s => { const f = flowOf(s.row); if (f === "discard") month[s.row.item] = (month[s.row.item] || 0) + s.row.qty; else mf[f] = (mf[f] || 0) + s.row.qty; });
     const monthTxt = Object.keys(month).map(k => `${itemName(k)} ${month[k]}`).join(" · ") || "없음", fl = flowOn();
     const mfTxt = FLOWS.filter(([k]) => mf[k]).map(([k, n]) => `${n} ${mf[k]}장`).join(" · ");
     const late = wait.filter(s => hoursSince(s.row.at, now) > LATE_H).length;

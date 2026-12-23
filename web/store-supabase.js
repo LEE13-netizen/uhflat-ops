@@ -11,10 +11,11 @@
     const fail = (e, what) => OPS.saveErr({ message: String(e && e.message || e), code: e && e.code }, what);
     const RT = { CHANNEL_ERROR: "연결 오류", TIMED_OUT: "시간 초과" };
     let maxAt = 0; const seenAt = t => { const v = Date.parse(t); if (v > maxAt) maxAt = v; };   // 받은 줄 중 가장 늦은 서버 시각(바뀐 줄만 받기의 시작점)
+    // 1,000줄씩 나눠 받을 때 빠지거나 겹치지 않게 문서 id 순서로 고정(2026-12-23)
     async function fetchAll(c) {
       const out = []; const N = 1000;
       for (let from = 0; ; from += N) {
-        const { data, error } = await sb.from(T).select("id,data,updated_at").eq("col", c).range(from, from + N - 1);
+        const { data, error } = await sb.from(T).select("id,data,updated_at").eq("col", c).order("id").range(from, from + N - 1);
         if (error) throw fail(error, "불러오기");
         data.forEach(r => r.updated_at && seenAt(r.updated_at)); out.push(...data.map(row));
         if (data.length < N) break;
@@ -25,7 +26,7 @@
     async function fetchWhere(c, field, value) {
       const out = []; const N = 1000;
       for (let from = 0; ; from += N) {
-        const { data, error } = await sb.from(T).select("id,data,updated_at").eq("col", c).eq("data->>" + field, value).range(from, from + N - 1);
+        const { data, error } = await sb.from(T).select("id,data,updated_at").eq("col", c).eq("data->>" + field, value).order("id").range(from, from + N - 1);
         if (error) throw fail(error, "불러오기");
         data.forEach(r => r.updated_at && seenAt(r.updated_at)); out.push(...data.map(row));
         if (data.length < N) break;

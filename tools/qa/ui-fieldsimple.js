@@ -107,11 +107,11 @@ const prep = (page, steps) => page.evaluate(async ([D, steps]) => {
     rec('청소 중에 추가 내용이 오면 줄이 노랗게(새 내용) · 글은 원문 그대로', /\bnew\b/.test(row(A).cls) && /침대 옆 얼룩 확인/.test(row(A).t), row(A).cls);
     await page.locator(`[data-fsrow="${A}"] .fsgo`).click(); await page.waitForTimeout(800);
     a1 = await svcDoc(page, A); v = await view(page);
-    rec('② ✔ 끝 1번 → 청소 끝 기록 + 새 내용 확인도 같이(노란 줄 풀림) · 다음 단추 "입실 가능"', !!(a1 && a1.cleaned) && a1.hkAck.at >= a1.memo.at && !/\bnew\b/.test(row(A).cls) && row(A).act === 'done', `${row(A).go} · ${row(A).cls}`);
-    await page.locator(`[data-fsrow="${A}"] .fsgo`).click(); await page.waitForTimeout(800);
+    rec('② ✔ 끝 1번 → 청소 끝 기록 + 새 내용 확인도 같이(노란 줄 풀림) · 2026-12-23 B8: 입실 가능은 부서장 · 하우스맨(결정 217) → 룸메이드 단추 없음 · "인스펙 대기"', !!(a1 && a1.cleaned) && a1.hkAck.at >= a1.memo.at && !/\bnew\b/.test(row(A).cls) && !row(A).act && /인스펙 대기 — 부서장 · 하우스맨 확인/.test(row(A).t), `${row(A).go} · ${row(A).cls}`);
+    await prep(page, [['HK', 'done', A, 0, 0, { kind: '객실청소', rtype: '' }]]); await paint(page); await page.waitForTimeout(500);   // 부서장이 [✔ 입실 가능]을 누른 것과 같은 저장
     a1 = await svcDoc(page, A); v = await view(page);
     rec('②③-1 단순 화면도 같은 한 번으로: 청소 끝 · 완료 도장에 그 순간의 청소 종류(객실청소) · 객실구분 칸이 같이 남음(2026-12-07 청소 정산 자동)', !!(a1 && a1.cleaned && a1.done) && a1.cleaned.kind === '객실청소' && a1.done.kind === '객실청소' && typeof a1.cleaned.rtype === 'string' && typeof a1.done.rtype === 'string' && !('vendor' in a1.done), JSON.stringify(a1 && a1.done && { kind: a1.done.kind, rtype: a1.done.rtype }));
-    rec('③ ✔ 입실 가능 1번 → 완료 기록 · 줄은 접은 "끝난 방"으로 · 남은 방 숫자 줄어듦', !!(a1 && a1.done) && !v.rows.some(r => r.id === A) && /끝난 방\s*1/.test(v.fold) && /남은 방\s*6/.test(v.txt), `${v.fold} · ${(v.txt.match(/남은 방\s*\d+/) || [''])[0]}`);
+    rec('③ 부서장 [✔ 입실 가능] → 완료 기록 · 줄은 접은 "끝난 방"으로 · 남은 방 숫자 줄어듦', !!(a1 && a1.done) && !v.rows.some(r => r.id === A) && /끝난 방\s*1/.test(v.fold) && /남은 방\s*6/.test(v.txt), `${v.fold} · ${(v.txt.match(/남은 방\s*\d+/) || [''])[0]}`);
     // ---- 재실 2번(2026-12-21 결정 415 = 가: [▶ 시작] → [✔ 청소 완료])
     await page.locator(`[data-fsrow="${S2}"] .fsgo[data-svc="start"]`).click(); await page.waitForTimeout(800);
     const s2a = await svcDoc(page, S2);

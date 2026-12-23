@@ -179,6 +179,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     </div>
   </section>
   <!-- ② 판정 · ③ 타일(고른 달 기준) -->
+  <div id="locBox" hidden></div><!-- 2026-12-23 재검수 C18: 이 기기에서 바꾼 값 -->
   <section id="avRes" hidden>
     <div id="avVerdict"></div>
     <div class="av-tiles" id="avTiles"></div>
@@ -281,7 +282,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
   const tlT = t => ABBR[t] ? `${ABBR[t]} (${t})` : String(t || "");
   // 두 장부: book = OPS 청소 완료 기록으로 만든 것(기본, 화면 표 · 금액), file = 청소표 파일(대조용, 이 기기 저장)
   const LS = "opsSettleClean:v1", LSO = "opsSettleCleanOps:v1";
-  let file = C.emptyBook(), opsBook = C.emptyBook(), book = opsBook, view = "ops", curDay = null, curMon = null, priceDoc = null, canPrice = false, canRun = false, legacy = null, master = null, loadedYm = null, noRec = [];
+  let file = C.emptyBook(), opsBook = C.emptyBook(), book = opsBook, view = "ops", curDay = null, curMon = null, priceDoc = null, canPrice = false, canRun = false, legacy = null, master = null, loadedYm = null, noRec = { main: [], annex: [] }, unk = 0, daysErr = "";
   try { const raw = localStorage.getItem(LS); if (raw) file = Object.assign(file, JSON.parse(raw)); } catch (e) {}
   let opsLocal = { ovr: {}, delivery: {} };   // OPS 장부의 직접 지정 · 배달 직접 입력(이 기기)
   try { opsLocal = Object.assign(opsLocal, JSON.parse(localStorage.getItem(LSO) || "{}")); } catch (e) {}
@@ -294,8 +295,9 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     const S = await SettleStore.ready(); if (S.mode === "nologin") return;
     $("srcLine").textContent = "OPS 청소 완료 기록을 불러오는 중…";
     const from = ym + "-01", to = (lastOf(ym) < kst() ? lastOf(ym) : kst());
+    daysErr = "";
     try {
-      const [svc, dels, M, P, days] = await Promise.all([S.api.opsRange("roomSvc", from, to), S.api.opsRange("deliveries", from, to), S.api.opsGet("property", "main"), S.api.cleanCfg(), (S.api.opsDays ? S.api.opsDays("roomDays", from, to) : Promise.resolve([])).catch(() => [])]);   // days = 청소표 연동 종류(결정 455 준비완료 가려내기, 못 읽으면 예전처럼)
+      const [svc, dels, M, P, days] = await Promise.all([S.api.opsRange("roomSvc", from, to), S.api.opsRange("deliveries", from, to), S.api.opsGet("property", "main"), S.api.cleanCfg(), (S.api.opsDays ? S.api.opsDays("roomDays", from, to) : Promise.resolve([])).catch(e => { daysErr = e.message || String(e) || "읽기 실패"; return null; })]);   // days = 청소표 연동 종류(결정 455 준비완료 가려내기, 못 읽으면 예전처럼)
       master = M; priceDoc = Object.assign({}, P.prices || {}, { vendor: P.vendor || "" });
       // 옮기기(#121 → #127): 기준값이 비어 있으면 예전 자리(ops_docs property "cleanPrices")를 읽기만 해서 보여 준다. 예전 값은 지우지 않는다
       legacy = null;
@@ -311,16 +313,16 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
       ob.delivOn = Object.assign(C.DELIV_DEFAULT(), priceDoc.delivOn || {});
       ob.ovr = opsLocal.ovr || {}; ob.delivery = opsLocal.delivery || {};
       ob.settle = file.settle;
-      noRec = [];
-      for (let d = from; d <= to; d = new Date(Date.parse(d + "T00:00:00Z") + 864e5).toISOString().slice(0, 10)) { const r = C.fromOps(ob, d, svc, dels, master, days); if (!r.any) noRec.push(d); }
+      noRec = { main: [], annex: [] }; unk = 0;   // 기록 없는 날은 동별로(재검수 C5 — 본관만 있어도 기록 있는 날로 세던 것)
+      for (let d = from; d <= to; d = new Date(Date.parse(d + "T00:00:00Z") + 864e5).toISOString().slice(0, 10)) { const r = C.fromOps(ob, d, svc, dels, master, days, kst()); unk += r.unknownB; BL.forEach(b => { if ((ob.gaps[d] || {})[b]) noRec[b].push(d); }); }
       ob.allDays = []; for (let d = from; d <= to; d = new Date(Date.parse(d + "T00:00:00Z") + 864e5).toISOString().slice(0, 10)) ob.allDays.push(d);
       loadedYm = ym; curMon = ym; if (view === "ops") book = opsBook;
       if (!curDay || ymOf(curDay) !== ym) curDay = to;
-      $("loadMsg").innerHTML = "";
+      $("loadMsg").innerHTML = daysErr ? `<div class="err">! 청소표 자료를 읽지 못해 빠진 방을 맞춰 보지 못했습니다 — ${esc(daysErr)}</div>` : "";
     } catch (e) { $("loadMsg").innerHTML = `<div class="err">! OPS 기록을 불러오지 못했습니다 — ${esc(e.message || e)}</div>`; }
     render();
     loadIssues(ym);
-    await saveOps(S);
+    if (!daysErr) await saveOps(S);   // 청소표를 못 읽은 채 센 결과는 저장하지 않음
   };
 
   SettleStore.ready().then(S => {
@@ -412,16 +414,16 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
   async function saveRuns(S, saved, retry) {
     if (!canRun) return;
     if (!saved.length) return;
-    lastSaved = saved; setSave("saving");
+    lastSaved = saved; setSave("saving"); const rf = C.rawBook(file);   // 이 기기에서 바꾼 값은 서버 기록에 넣지 않음(C18)
     try {
       for (const f of saved) {
         await S.api.putFile({ kind: "clean", sha256: f.sha256, name: f.name, rows: f.days.reduce((a, d) => a + BL.reduce((q, b) => q + ((file.days[d][b] || {}).rows || 0), 0), 0), total: null });
         for (const d of f.days) {
           const key = await SettleStore.sha256(new TextEncoder().encode(f.sha256 + "|" + d));
           const res = BL.filter(b => file.days[d][b]).map(b => {
-            const c = C.dayCounts(file, d, b), n = KINDS.reduce((a, k) => a + E().BLDG[b].types.reduce((q, t) => q + c[t][k], 0), 0);
-            const sd = C.settleDay(file, b, d), diff = C.dayDiff(file, d, b), need = C.needs(file, d).filter(x => x.b === b).length;
-            const sAmt = sd ? sheetDayAmount(b, sd, d) : 0, tAmt = C.dayAmount(file, d, b);
+            const c = C.dayCounts(rf, d, b), n = KINDS.reduce((a, k) => a + E().BLDG[b].types.reduce((q, t) => q + c[t][k], 0), 0);
+            const sd = C.settleDay(file, b, d), diff = C.dayDiff(rf, d, b), need = C.needs(rf, d).filter(x => x.b === b).length;
+            const sAmt = sd ? sheetDayAmount(b, sd, d) : 0, tAmt = C.dayAmount(rf, d, b);
             return { channel: NAME[b], sheet_total: Math.round(tAmt), platform_total: Math.round(sAmt), diff: Math.round(tAmt - sAmt), n_all: n, n_ok: 0, n_mismatch: diff.cells.length, n_missing: need, n_dup: 0 };
           });
           const bad = res.some(x => x.n_mismatch || x.n_missing);
@@ -436,18 +438,19 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
   // OPS 자동 기록 저장(0033): 지난 날(오늘 제외)만, 결과가 같으면 다시 저장하지 않음(멱등). 이름 · 객실별 자료 없음 — 동별 건수 · 금액만
   async function saveOps(S) {
     if (!canRun) return;   // 키핑 부서장(보기 전용)은 정산 실행 기록을 저장하지 않는다(설계 2-3 ③ — 서버도 막음)
-    const t = kst(), ds = (opsBook.allDays || []).filter(d => d < t && opsBook.days[d]);
-    if (!ds.length) return;
+    const t = kst(), ds = (opsBook.allDays || []).filter(d => d < t && opsBook.days[d]), gap = (d, b) => (opsBook.gaps[d] || {})[b];
+    if (!ds.length) return; const rb = C.rawBook(opsBook);   // 이 기기에서 바꾼 값은 서버 기록에 넣지 않음(C18) — 바꾼 날은 「확인 대기」로만
     try {
       for (const d of ds) {
-        const res = BL.filter(b => opsBook.days[d][b]).map(b => {
-          const c = C.dayCounts(opsBook, d, b), n = KINDS.reduce((a, k) => a + E().BLDG[b].types.reduce((q, t2) => q + c[t2][k], 0), 0), need = C.needs(opsBook, d).filter(x => x.b === b).length;
-          const sd = C.settleDay(opsBook, b, d), sAmt = sd ? sheetDayAmount(b, sd, d) : 0, tAmt = C.dayAmount(opsBook, d, b);
-          return { channel: NAME[b], sheet_total: Math.round(tAmt), platform_total: Math.round(sAmt), diff: Math.round(sd ? tAmt - sAmt : 0), n_all: n, n_ok: 0, n_mismatch: C.dayDiff(opsBook, d, b).cells.length, n_missing: need, n_dup: 0 };
+        const res = BL.filter(b => opsBook.days[d][b] || gap(d, b)).map(b => {
+          if (!opsBook.days[d][b]) return { channel: NAME[b], sheet_total: 0, platform_total: 0, diff: 0, n_all: 0, n_ok: 0, n_mismatch: 0, n_missing: gap(d, b).planned || 1, n_dup: 0 };   // 그 동 기록 없음 — 「정상 완료」로 저장하지 않음
+          const c = C.dayCounts(rb, d, b), n = KINDS.reduce((a, k) => a + E().BLDG[b].types.reduce((q, t2) => q + c[t2][k], 0), 0), need = C.needCount(C.needs(rb, d).filter(x => x.b === b));
+          const sd = C.settleDay(opsBook, b, d), sAmt = sd ? sheetDayAmount(b, sd, d) : 0, tAmt = C.dayAmount(rb, d, b);
+          return { channel: NAME[b], sheet_total: Math.round(tAmt), platform_total: Math.round(sAmt), diff: Math.round(sd ? tAmt - sAmt : 0), n_all: n, n_ok: 0, n_mismatch: C.dayDiff(rb, d, b).cells.length, n_missing: need, n_dup: 0 };
         });
-        const key = await SettleStore.sha256(new TextEncoder().encode("ops|" + d + "|" + JSON.stringify(res)));
+        const noP = C.priceGap(rb, d), loc = C.localEdits(opsBook, [d]).n, key = await SettleStore.sha256(new TextEncoder().encode("ops|" + d + "|" + JSON.stringify(res) + (noP ? "|기본단가" : "") + (loc ? "|기기수정" : "")));   // 단가 판 없는 날은 「정상 완료」로 저장하지 않음(C17)
         if (await S.api.findRun("clean", d, key)) continue;
-        await S.api.putRun({ kind: "clean", period: d, files_key: key, engine_ver: C.ENGINE_VER + "+ops", status: res.some(x => x.n_missing || x.n_mismatch) ? "확인 대기" : "정상 완료" }, res);
+        await S.api.putRun({ kind: "clean", period: d, files_key: key, engine_ver: C.ENGINE_VER + "+ops", status: noP || loc || res.some(x => x.n_missing || x.n_mismatch) ? "확인 대기" : "정상 완료" }, res);
       }
     } catch (e) { setSave("failed", e); }
   }
@@ -464,15 +467,35 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
   }
 
   // ---------- 그리기 ----------
+  // 기록 없는 날(동별): 두 동이 같으면 한 번만
+  function noRecText(f) { const n = BL.map(b => noRec[b].filter(d => !f || f(d)).length), same = BL.every(b => String(noRec[b]) === String(noRec.main)); return !n[0] && !n[1] ? "" : same ? `기록 없는 날 ${n[0]}일` : "기록 없는 날 " + BL.map((b, i) => n[i] ? `${NAME[b]} ${n[i]}일` : "").filter(Boolean).join(" · "); }
+  // 이 기기에서 바꾼 값(C18): 고른 달
+  let locUndo = null; const monDays = () => days().filter(d => d.slice(0, 7) === curMon);
+  const locTxt = L => `이 기기에서 바꾼 값 ${L.n}건 · 원래 계산 ${won(L.raw)} → 지금 ${won(L.now)}`;
+  function renderLocal() {
+    const L = C.localEdits(book, monDays()), box = $("locBox"), u = locUndo && locUndo.ym === curMon && locUndo.view === view ? locUndo : null; box.hidden = !L.n && !u;
+    box.innerHTML = L.n ? `<div class="note"><b id="locTxt">! ${esc(locTxt(L))}</b> — 다른 기기와 서버 기록에는 들어가지 않습니다(관리비 뺀 금액).
+        <details class="opt"><summary>바꾼 것 보기</summary><p class="sub" id="locList">${L.list.map(x => esc(`${x.day.slice(5)} ${NAME[x.b]} ${x.room ? x.room + "호 " : ""}${x.t}`)).join("<br>")}</p></details>
+        <button type="button" class="btn sm" id="locReset">${esc(curMon)} 바꾼 값 ${L.n}건 원래 계산으로</button></div>`
+      : u ? `<p class="okline">✓ ${u.n}건을 원래 계산으로 되돌렸습니다 <button type="button" class="btn sm" id="locBack">다시 적용</button></p>` : "";
+  }
+  function locReset() {
+    const L = C.localEdits(book, monDays()); if (!L.n) return; const u = { ym: curMon, view, n: L.n, ovr: {}, deliv: [] };
+    L.list.forEach(x => { if (x.k) { u.ovr[x.k] = book.ovr[x.k]; delete book.ovr[x.k]; } else { u.deliv.push([x.day, x.b, book.delivery[x.day][x.b]]); delete book.delivery[x.day][x.b]; } });
+    locUndo = u; keep(); render();
+  }
+  function locBack() { const u = locUndo; if (!u) return; Object.assign(book.ovr, u.ovr); u.deliv.forEach(([d, b, v]) => { (book.delivery[d] = book.delivery[d] || {})[b] = v; }); locUndo = null; keep(); render(); }
+  const gapDays = ds => ds.filter(d => C.priceGap(book, d));   // 단가 판이 없어 기본값으로 센 날(C17)
+  const GAP_FIX = () => canPrice ? "아래 「단가」에서 적용 시작일을 이 날짜 이전으로 고르고 [새 단가 저장]" : "부서장 · 책임 매니저에게 그 날짜 단가 저장을 요청";
   const days = () => view === "ops" ? (opsBook.allDays || []).slice() : Object.keys(file.days).filter(d => file.days[d].main || file.days[d].annex).sort();
   function setView(v) { view = v; book = v === "ops" ? opsBook : file; curDay = null; render(); }
   function render() {
     const ds = days(), rec = ds.filter(d => book.days[d]);
     $("vendor").textContent = priceDoc && priceDoc.vendor ? "· 업체 " + priceDoc.vendor : "· 업체 이름 미설정";
-    $("srcLine").innerHTML = view === "file" ? `자료: <b>청소표 파일</b>(대조 보기) ${ds.length}일 — <button type="button" class="btn sm" data-view="ops">OPS 자동으로 돌아가기</button>` : loadedYm ? `자료: <b>OPS 청소 완료 기록(자동)</b> ${esc(loadedYm)} · 기록 있는 날 ${rec.length}일 / ${ds.length}일${noRec.length ? ` · <span class="badt">기록 없는 날 ${noRec.length}일 = 확인 필요</span>` : ""}${book.settle ? ` · 정산 탭 대조: ${esc(book.settle.file)}` : ""}` : "";
+    $("srcLine").innerHTML = view === "file" ? `자료: <b>청소표 파일</b>(대조 보기) ${ds.length}일 — <button type="button" class="btn sm" data-view="ops">OPS 자동으로 돌아가기</button>` : loadedYm ? `자료: <b>OPS 청소 완료 기록(자동)</b> ${esc(loadedYm)} · 기록 있는 날 ${rec.length}일 / ${ds.length}일${noRecText() ? ` · <span class="badt">${noRecText()} = 확인 필요</span>` : ""}${book.settle ? ` · 정산 탭 대조: ${esc(book.settle.file)}` : ""}` : "";
     const fd = Object.keys(file.days).sort();
     $("cmpLine").innerHTML = fd.length ? `청소표 파일 ${fd.length}일(${esc(fd[0])} ~ ${esc(fd[fd.length - 1])}) · ${streakText()} ${view === "ops" ? '<button type="button" class="btn sm" data-view="file">청소표 파일 숫자로 보기</button>' : ""}` : "올린 청소표 없음";
-    renderDay(); renderMonth(); renderCheck(); renderPrices(); renderSteps(); renderAudit();
+    renderDay(); renderMonth(); renderCheck(); renderPrices(); renderSteps(); renderAudit(); renderLocal();
   }
   // ①~③ 검수 형식(결정 371): 계산은 clean-calc.js 그대로 — 고른 달의 기록 · 정산 탭 · 청소표 파일 대조 숫자를 모아 보이기만
   function streakN() {
@@ -482,23 +505,23 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
   }
   function renderAudit() {
     const AV = window.SettleAudit, ds = days(), rec = ds.filter(d => book.days[d]), fd = Object.keys(file.days).sort(), sk = streakN();
-    $("srcOps").innerHTML = loadedYm ? `<span class="av-dot ${noRec.length ? "w" : ""}"></span>${AV.esc(loadedYm)} · 기록 ${rec.length}일 / ${ds.length}일` : `<span class="av-dot n"></span>불러오는 중…`;
+    $("srcOps").innerHTML = loadedYm ? `<span class="av-dot ${noRecText() ? "w" : ""}"></span>${AV.esc(loadedYm)} · 기록 ${rec.length}일 / ${ds.length}일` : `<span class="av-dot n"></span>불러오는 중…`;
     $("srcPrice").innerHTML = `<span class="av-dot ${priceDoc && priceDoc.hist && priceDoc.hist.length ? "" : "w"}"></span>${priceDoc && priceDoc.hist && priceDoc.hist.length ? AV.esc(priceDoc.hist.slice().sort((a, b) => (a.from < b.from ? 1 : -1))[0].from) + " 판 · 설정 한 곳" : "기본값(저장한 판 없음)"}`;
     $("srcFile").innerHTML = fd.length ? `<span class="av-dot"></span>${fd.length}일 · ${AV.esc(fd[0].slice(5))} ~ ${AV.esc(fd[fd.length - 1].slice(5))}` : `<span class="av-dot n"></span>올린 청소표 없음(선택)`;
     $("srcStreak").innerHTML = `<span class="av-dot ${sk.n >= 7 ? "" : sk.both ? "w" : "n"}"></span>${sk.n}일 / 7일${sk.n >= 7 ? " — 파일 대조 끝내도 됨" : ""}`;
     if (!curMon || view !== "ops") { $("avRes").hidden = true; return; }
     const M = C.month(book, curMon), mDays = ds.filter(d => d.slice(0, 7) === curMon);
-    const recM = mDays.filter(d => book.days[d]), needN = recM.reduce((a, d) => a + C.needs(book, d).length, 0);
+    const inM = d => mDays.includes(d), recM = mDays.filter(d => book.days[d]), fullM = mDays.filter(d => !BL.some(b => noRec[b].includes(d))), needN = recM.reduce((a, d) => a + C.needCount(C.needs(book, d).filter(x => x.code !== "norecb")), 0) + unk;
     const cmpDays = mDays.filter(d => file.days[d] && opsBook.days[d]), fileDiff = cmpDays.reduce((a, d) => a + C.compareDay(opsBook, file, d).length, 0);
     let tabDiff = 0; BL.forEach(b => { tabDiff += gridHtml(b, M).diffCells; });
-    const diffN = fileDiff + tabDiff, missN = mDays.length - recM.length, total = BL.reduce((a, b) => a + (M[b].total || 0), 0);
-    const kind = diffN ? "bad" : (needN || missN) ? "wait" : "ok";
-    const sub = [`${curMon} · OPS 기록 ${recM.length}일 / ${mDays.length}일`, tabDiff ? `정산 탭과 다른 칸 ${tabDiff}` : "", fileDiff ? `청소표 파일과 다른 칸 ${fileDiff}` : cmpDays.length ? `청소표 파일 ${cmpDays.length}일 모두 같음` : "청소표 파일 대조 없음(선택)", missN ? `기록 없는 날 ${missN}일` : ""].filter(Boolean).join(" · ");
+    const diffN = fileDiff + tabDiff, missN = mDays.length - fullM.length, missT = noRecText(inM), total = BL.reduce((a, b) => a + (M[b].total || 0), 0);
+    const gapN = gapDays(mDays).length, LE = C.localEdits(book, mDays), locN = LE.n, kind = diffN ? "bad" : (needN || missN || daysErr || gapN || locN) ? "wait" : "ok";
+    const sub = [`${curMon} · OPS 기록 ${recM.length}일 / ${mDays.length}일`, tabDiff ? `정산 탭과 다른 칸 ${tabDiff}` : "", fileDiff ? `청소표 파일과 다른 칸 ${fileDiff}` : cmpDays.length ? `청소표 파일 ${cmpDays.length}일 모두 같음` : "청소표 파일 대조 없음(선택)", missT, unk ? `동을 모르는 기록 ${unk}건` : "", diffN && gapN ? `단가 판 없는 날 ${gapN}일(기본값으로 계산)` : ""].filter(Boolean).join(" · ");
     $("avRes").hidden = false;
-    $("avVerdict").innerHTML = AV.verdict(kind, kind === "ok" ? "정상 완료" : diffN ? `다른 칸 ${diffN}개` : [needN ? `확인 필요 ${needN}건` : "", missN ? `기록 없는 날 ${missN}일` : ""].filter(Boolean).join(" · "), sub);
+    $("avVerdict").innerHTML = AV.verdict(kind, kind === "ok" ? "정상 완료" : diffN ? `다른 칸 ${diffN}개` : [needN ? `확인 필요 ${needN}건` : "", missT, daysErr ? "청소표와 맞춰 보지 못함" : "", gapN ? `단가 판 없는 날 ${gapN}일(기본값으로 계산)` : "", locN ? `이 기기에서 바꾼 값 ${locN}건` : ""].filter(Boolean).join(" · "), sub + (locN ? " · " + locTxt(LE) : ""));
     $("avTiles").innerHTML = AV.tiles([
       { k: "OPS 청소비(" + curMon + ")", v: AV.won(BL.reduce((a, b) => a + (M[b].amount || 0), 0)), u: "원", d: "기록 " + recM.length + "일분 · 관리비 " + AV.won(BL.reduce((a, b) => a + (M[b].mgmt || 0), 0)) + "원 별도 · 월 " + AV.won(total) + "원" },
-      { k: "기록 있는 날", v: recM.length + " / " + mDays.length, u: "일", d: missN ? "빠진 날은 숫자를 만들지 않음" : "빠진 날 없음", c: missN ? "chk" : "" },
+      { k: "기록 있는 날", v: fullM.length + " / " + mDays.length, u: "일", d: missN ? missT + " · 숫자를 만들지 않음" : "빠진 날 없음", c: missN ? "chk" : "" },
       { k: "청소표 파일과 같은 날", v: String(cmpDays.length - cmpDays.filter(d => C.compareDay(opsBook, file, d).length).length) + " / " + cmpDays.length, u: "일", d: cmpDays.length ? "올린 청소표와 비교" : "올린 청소표 없음", c: cmpDays.length && !fileDiff ? "good" : "" },
       { k: "다른 칸", v: String(diffN), u: "개", d: `정산 탭 ${tabDiff} · 청소표 파일 ${fileDiff}`, c: diffN ? "bad" : "" },
       { k: "확인 필요", v: String(needN), u: "건", d: "날짜를 골라 아래에서 보기", c: needN ? "chk" : "" }]);
@@ -507,8 +530,8 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
   // 다음 할 일(UI 명확성 규칙 12-07): ① 날짜 → ② 확인 필요 → ③ 열 복사
   function renderSteps() {
     const el = $("steps"); el.hidden = view !== "ops" || !curDay; if (el.hidden) return;
-    const n = book.days[curDay] ? C.needs(book, curDay).length : null;
-    el.innerHTML = `다음 할 일: <b>① 날짜 고르기</b>(지금 ${esc(curDay)}) → <b>② ${n === null ? "기록 없는 날 — 청소표로 확인" : n ? `확인 필요 ${n}건 보기` : "확인 필요 없음 ✓"}</b> → <b>③ [본관 열 복사] · [신관 열 복사]로 정산 탭에 붙이기</b>`;
+    const n = book.days[curDay] ? C.needCount(C.needs(book, curDay)) : null;
+    el.innerHTML = `다음 할 일: <b>① 날짜 고르기</b>(지금 ${esc(curDay)}) → <b>② ${n === null ? "기록 없는 날 — 청소표로 확인" : n ? `확인 필요 ${n}건 보기` : "확인 필요 없음 ✓"}${C.priceGap(book, curDay) ? " · 단가 판 없음" : ""}</b> → <b>③ [본관 열 복사] · [신관 열 복사]로 정산 탭에 붙이기</b>`;
   }
   // 청소표 파일과 나란히: 마지막 비교한 날부터 거꾸로 차이 0인 날 수
   function streakText() {
@@ -525,7 +548,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     let dfN = 0, ovN = 0;
     BL.forEach(b => {
       const c = C.dayCounts(book, curDay, b), rec = (book.days[curDay] || {})[b];
-      if (!c) { out.push(`<h3>${NAME[b]}</h3><p class="note">이 날짜의 ${NAME[b]} OPS 청소 완료 기록이 없습니다 — 확인 필요(기록 시작 전이거나 청소가 없던 날). 숫자를 만들지 않았습니다.</p>`); tot[b] = null; return; }
+      if (!c) { out.push(`<h3>${NAME[b]}</h3><p class="note">이 날짜의 ${NAME[b]} OPS 청소 완료 기록이 없습니다 — 확인 필요(기록 시작 전이거나 청소가 없던 날). 숫자를 만들지 않았습니다.${((book.gaps || {})[curDay] || {})[b] && book.gaps[curDay][b].planned ? ` 청소표에는 ${book.gaps[curDay][b].planned}실 — 청소표로 정산하세요.` : ""}</p>`); tot[b] = null; return; }
       const sd = C.settleDay(book, b, curDay), xBy = {};
       (rec.list || []).forEach(x => { if (x.type && C.finalStatus(book, curDay, b, x) === "skip") xBy[x.type] = (xBy[x.type] || 0) + 1; });
       const sumK = { 청소: 0, 전체: 0, 재실: 0 }; let sumX = 0, rows = "";
@@ -561,13 +584,15 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
         <button type="button" class="btn" data-copy="${b}">${NAME[b]} 열 복사</button></div>
         <div class="scroll"><table><thead><tr><th>객실구분</th><th>청소</th><th>전체</th><th>재실</th><th title="노쇼 · 청소 거부 · 시간 미기입 등 정비가 안 들어가 뺀 행">정비X</th><th>정비 계</th></tr></thead>
         <tbody>${rows}<tr class="sum"><td>합계</td>${KINDS.map(k => `<td>${sumK[k]}</td>`).join("")}<td class="mut">${sumX}</td><td>${tot[b]}</td></tr></tbody></table></div>
-        <p class="sub">이 날 청소비(단가 × 건수${b === "annex" ? " + 배달" : ""}): <b>${won(amt)}</b></p>`);
+        <p class="sub">이 날 청소비(단가 × 건수${b === "annex" ? " + 배달" : ""}): <b>${won(amt)}</b>${rec.noReq ? ` · 재실 요청 시간 없음 ${rec.noReq}실(청소 없는 방 — 확인 필요 아님)` : ""}</p>`);
     });
     $("dayTables").innerHTML = out.join("");
     // 청소표 파일과 나란히(그날 파일이 있을 때만)
     const fd = view === "ops" && file.days[curDay];
     if (!fd) $("cmpDay").innerHTML = "";
     else { const df = C.compareDay(opsBook, file, curDay); $("cmpDay").innerHTML = df.length ? `<div class="note">청소표 파일과 다른 칸 ${df.length}개: ${esc(df.map(x => `${NAME[x.b]} ${x.t ? tlT(x.t) + " " : ""}${x.k} OPS ${x.ops} / 청소표 ${x.file}`).join(" · "))}</div>` : '<p class="okline">✓ 청소표 파일과 같음(이 날)</p>'; }
+    { const L = C.localEdits(book, [curDay]); if (L.n) $("dayTables").insertAdjacentHTML("afterbegin", `<div class="note" id="locDay">! 이날 ${esc(locTxt(L))}</div>`); }
+    if (C.priceGap(book, curDay)) $("dayTables").insertAdjacentHTML("afterbegin", `<div class="note" id="priceGapMsg">! 이 날짜는 단가 판이 없어 기본값으로 계산했습니다 — ${GAP_FIX()}</div>`);
     const need = C.needs(book, curDay);
     const skips = BL.flatMap(b => (((book.days[curDay] || {})[b] || {}).list || []).filter(x => C.finalStatus(book, curDay, b, x) === "skip"));
     const dTot = BL.reduce((a, b) => a + C.delivery(book, curDay, b), 0);
@@ -577,9 +602,10 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     const runT = (n, nm) => n === null ? t6(nm, "기록 없음", "", "OPS 청소 완료 기록 없음 — 확인 필요", "chk") : t6(nm, String(n), "회", "OPS 청소 완료 기록");
     $("dayGrid").innerHTML = runT(tot.main, "본관 정비") + runT(tot.annex, "신관 정비")
       + t6("정산 탭과 다른 칸", book.settle ? (hasSd ? String(dfN) : "기입 전") : "탭 없음", book.settle && hasSd ? "칸" : "", (book.settle ? (hasSd ? "청소표 정산 탭과 비교" : "정산 탭에 이 날짜 값 없음") : "청소표에 정산 탭 없음") + (ovN ? ` · 객실 수 초과 ${ovN}줄` : ""), dfN || ovN ? "bad" : (book.settle && hasSd ? "good" : ""))
-      + t6("정비X", String(skips.length), "건", "횟수에서 뺌" + (skips.filter(x => x.ready).length ? " · 준비완료 " + skips.filter(x => x.ready).length + "실 · 청구 없음" : "")) + t6("배달(문앞)", String(dTot), "회", "불출 1건 = 1회") + t6("확인 필요", String(need.length), "건", need.length ? "아래 목록에서 확인" : "없음", need.length ? "chk" : "");
-    const lab = { annexdirty: "신관 더티룸(배달 정산 꺼짐)", open: "완료 없음", nokind: "유형 없음", other: "정산 행 없음", notype: "객실구분 미연결", dup: "호수 중복", skipdone: "완료인데 시간 없음", xdone: "정비X인데 완료" };
-    $("needs").innerHTML = need.length ? `<ul class="probs">${need.map(x => `<li><div class="t">${NAME[x.b]} ${esc(x.room)}호 <span class="sub">청소표 ${x.row}행 · ${esc(lab[x.code] || x.code)}</span></div><div class="r">${esc(x.text)}</div></li>`).join("")}</ul>` : '<p class="okline">✓ 확인 필요 항목 없음</p>';
+      + t6("정비X", String(skips.length), "건", "횟수에서 뺌" + (skips.filter(x => x.ready).length ? " · 준비완료 " + skips.filter(x => x.ready).length + "실 · 청구 없음" : "")) + t6("배달(문앞)", String(dTot), "회", C.delivWhy(book, curDay)) + t6("확인 필요", String(C.needCount(need)), "건", need.length ? "아래 목록에서 확인" : "없음", need.length ? "chk" : "");
+    const lab = { norecb: "기록 없음", nosheet: "청소표 자료 없음", sparse: "완료 기록 거의 없음", today: "진행 중", annexdirty: "신관 더티룸(배달 정산 꺼짐)", open: "완료 없음", nokind: "유형 없음", other: "정산 행 없음", notype: "객실구분 미연결", dup: "호수 중복", skipdone: "완료인데 시간 없음", xdone: "정비X인데 완료" };
+    $("needs").innerHTML = need.length ? `<ul class="probs">${need.map(x => x.rooms ? `<li><div class="t">${NAME[x.b]} ${x.code === "nodone" ? "청소표에 있는데 완료 없음" : "청소표와 종류 다름"} ${x.n}실</div><div class="r">${esc(x.text)}</div><details class="ndr"><summary>호수 보기</summary><div class="r">${esc(x.rooms.map(r => r.no + "호 " + r.t).join(" · "))}</div></details></li>`
+      : `<li><div class="t">${NAME[x.b]} ${x.room ? esc(x.room) + "호" : ""} <span class="sub">${x.row ? `청소표 ${x.row}행 · ` : ""}${esc(lab[x.code] || x.code)}</span></div><div class="r">${esc(x.text)}</div></li>`).join("")}</ul>` : '<p class="okline">✓ 확인 필요 항목 없음</p>';
     renderReview();
   }
   function renderReview() {
@@ -685,6 +711,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     });
     document.querySelectorAll("[data-shb]").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.shb === shB)));
     $("shDiff").innerHTML = diffAll ? `<span class="badt">정산 탭과 다른 칸 ${diffAll}개 ◆</span> ` : book.settle ? "정산 탭과 다른 칸 없음 ✓ — 다음 할 일: [인쇄]로 업체에 1장" : "다음 할 일: [인쇄]로 업체에 1장";
+    { const g = gapDays(M.days); if (g.length) $("shDiff").innerHTML = `<span class="badt">! 단가 판 없는 날 ${g.length}일(${esc(g[0].slice(5))} ~ ${esc(g[g.length - 1].slice(5))}) — 기본값으로 계산한 금액이 들어 있습니다. 업체에 보내기 전에 단가를 저장하세요.</span> ` + $("shDiff").innerHTML; }
     const tile = (n, l, tone) => `<div class="${tone || ""}"><b>${n}</b><small>${l}</small></div>`;
     $("monGrid").innerHTML = BL.map(b => tile(won(M[b].total), `${NAME[b]} 청소비(OPS 기록 ${M[b].days}일분 ${won(M[b].amount)} + 관리비 ${won(M[b].mgmt)})` + (M[b].days < M[b].of ? " · 빠진 날 있음" : ""), M[b].days < M[b].of ? "warn" : "")).join("")
       + BL.filter(b => M[b].check && M[b].check.sheet !== null).map(b => tile(won(M[b].check.sheet), `${NAME[b]} 정산 탭 금액(시트)`)).join("");
@@ -702,17 +729,18 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
       R.rows.forEach(x => rows2.push({ bl: NAME[b], label: x.label, n: x.n, amt: Math.round(x.amt), price: x.prices.size > 1 ? [...x.prices].join(" · ") : x.price }));
       rows2.push({ bl: NAME[b], label: "관리비", n: "", amt: Math.round(R.mgmt), price: "" }, { bl: NAME[b], label: "금액", n: "", amt: Math.round(R.sum), price: "" }, { bl: NAME[b], label: "합계", n: "", amt: Math.round(R.total), price: "" });
     });
+    BL.forEach(b => { const L = C.localEdits(book, M.days, b); if (!L.n) return; const t = `이 기기에서 바꾼 값 ${L.n}건(관리비 뺀 원래 계산 금액)`; rows2.push({ bl: NAME[b], label: t, n: "", amt: Math.round(L.raw), price: "" }); rows.push({ bl: NAME[b], label: `이 기기에서 바꾼 값 ${L.n}건 포함` }); });   // C18
     const from = curMon + "-01", to = lastOf(curMon);
     const c1 = [{ k: "bl", h: "동" }, { k: "label", h: "객실구분(종류)" }].concat(M.days.map(d => ({ k: "d" + d.slice(8), h: String(+d.slice(8)), num: true }))).concat([{ k: "tot", h: "계", num: true }]);
     const c2 = [{ k: "bl", h: "동" }, { k: "label", h: "구분" }, { k: "n", h: "건수", num: true }, { k: "amt", h: "금액", num: true }, { k: "price", h: "단가" }];
     OPS.Csv.download({ kind: "clean-count", title: "청소 건수표", from, to, cols: c1, rows });
     OPS.Csv.download({ kind: "clean-cost", title: "청소비", from, to, cols: c2, rows: rows2 });
-    $("shMsg").textContent = `CSV 2개(건수표 · 청소비, ${curMon}) — 엑셀에서 바로 열립니다`;
+    $("shMsg").textContent = `CSV 2개(건수표 · 청소비, ${curMon}) — 엑셀에서 바로 열립니다${(L => L.n ? " · " + locTxt(L) : "")(C.localEdits(book, M.days))}`;
   }
   function sheetPrint() {
     const M = C.month(book, curMon), me = SM(), now = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 16).replace("T", " ");
     $("printSheet").innerHTML = BL.map((b, i) => `<div class="${i < BL.length - 1 ? "pb" : ""}"><h2>청소 정산 ${esc(curMon)} — ${NAME[b]}${priceDoc && priceDoc.vendor ? " · " + esc(priceDoc.vendor) : ""}</h2>
-      <p>자료: OPS 청소 완료 기록(자동) · 인쇄 ${esc(now)}${me && me.name ? " · " + esc(me.name) : ""}</p>${gridHtml(b, M, true).html}${costHtml(b, M)}</div>`).join("");
+      <p>자료: OPS 청소 완료 기록(자동) · 인쇄 ${esc(now)}${me && me.name ? " · " + esc(me.name) : ""}${gapDays(M.days).length ? ` · 단가 판 없는 날 ${gapDays(M.days).length}일은 기본값으로 계산` : ""}${(L => L.n ? " · " + esc(locTxt(L)) : "")(C.localEdits(book, M.days, b))}</p>${gridHtml(b, M, true).html}${costHtml(b, M)}</div>`).join("");
     document.body.classList.add("prsheet");
     const off = () => { document.body.classList.remove("prsheet"); window.removeEventListener("afterprint", off); };
     window.addEventListener("afterprint", off);
@@ -732,7 +760,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
   function renderPrices() {
     const P = C.prices(opsBook, curDay || kst()), H = (opsBook.priceHist || []).slice().sort((x, y) => (x.from < y.from ? 1 : -1));
     const cur = H.find(h => !curDay || h.from <= curDay);
-    $("priceSrc").textContent = cur ? `${curDay} 적용 단가: ${cur.from}부터의 판` : `${curDay || ""} 적용 단가: 기본값(na/ 청소 정산 단가) — 아직 저장한 판이 없습니다`;
+    $("priceSrc").textContent = cur ? `${curDay} 적용 단가: ${cur.from}부터의 판` : `${curDay || ""} 적용 단가: 기본값(na/ 청소 정산 단가) — ${H.length ? `이 날짜에 맞는 판이 없습니다(첫 판은 ${H[H.length - 1].from}부터)` : "아직 저장한 판이 없습니다"}`;
     // [web] 2026-12-08 DB 규칙 0043: 청소 정산은 프론트 전원이 보지만 단가 · 업체 고치기는 상세 등급만 → 그 밖에는 숫자만 보인다(입력 칸 · 저장 단추 없음)
     const inp = (path, v) => canPrice ? `<input type="number" min="0" step="500" inputmode="numeric" data-price="${path}" value="${v || 0}">` : `<span>${won(v)}</span>`;
     $("prices").innerHTML = BL.map(b => `<h3>${NAME[b]}</h3><div class="scroll"><table><thead><tr><th>객실구분</th><th>청소 · 전체 단가</th><th>재실 단가</th></tr></thead><tbody>${E().BLDG[b].types.map(t => `<tr><td>${tl(t)}</td><td>${inp(b + "|" + t + "|청소", (P[b][t] || {}).청소)}</td><td>${inp(b + "|" + t + "|재실", (P[b][t] || {}).재실)}</td></tr>`).join("")}
@@ -784,7 +812,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
 
   // ---------- 누름 ----------
   $("daySel").addEventListener("change", e => { curDay = e.target.value; render(); });
-  $("monSel").addEventListener("change", e => { curMon = e.target.value; renderMonth(); });
+  $("monSel").addEventListener("change", e => { curMon = e.target.value; renderMonth(); renderLocal(); });
   document.addEventListener("change", e => {
     const dv = e.target.closest("[data-dv]");
     if (dv) { const b = dv.dataset.dv; book.delivery[curDay] = book.delivery[curDay] || {}; book.delivery[curDay][b] = dv.value === "" ? "" : Math.max(0, Math.round(+dv.value || 0)); keep(); render(); return; }
@@ -799,13 +827,14 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     const md = e.target.closest("[data-mday]"); if (md) { const M = C.month(book, curMon), i = M.days.indexOf(mDay) + +md.dataset.mday; if (M.days[i]) { mDay = M.days[i]; renderMonth(); } return; }
     if (e.target.closest("#shCsv")) { try { sheetCsv(); } catch (er) { $("shMsg").textContent = "! " + (er.message || er); } return; }
     if (e.target.closest("#shPrint")) { sheetPrint(); return; }
+    if (e.target.closest("#locReset")) { locReset(); return; } if (e.target.closest("#locBack")) { locBack(); return; }
     const ov = e.target.closest("[data-ovr]");
     if (ov) { const s = ov.dataset.ovr, i = s.lastIndexOf("|"), k = s.slice(0, i), v = s.slice(i + 1); if (v) book.ovr[k] = v; else delete book.ovr[k]; keep(); render(); $("revWrap").open = true; return; }
     const cp = e.target.closest("[data-copy]");
     if (cp && curDay) {
       const b = cp.dataset.copy, c = C.dayCounts(book, curDay, b); if (!c) return;
       const text = E().pasteColumn(b, c, b === "main" ? 0 : C.delivery(book, curDay, b)), o = cp.textContent;
-      const done = () => { cp.textContent = "복사됨 — 정산 탭 첫 칸에 붙여넣기"; setTimeout(() => { cp.textContent = o; }, 2200); };
+      const done = () => { const L = C.localEdits(book, [curDay], b); cp.textContent = "복사됨 — 정산 탭 첫 칸에 붙여넣기" + (L.n ? ` · 이 기기에서 바꾼 값 ${L.n}건 포함` : ""); setTimeout(() => { cp.textContent = o; }, 2200); };
       const fb = () => { const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); done(); } catch (x) {} ta.remove(); };
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fb); else fb();
       window.__lastCopy = text; return;

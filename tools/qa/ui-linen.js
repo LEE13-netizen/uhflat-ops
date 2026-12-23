@@ -210,6 +210,22 @@ const rowOf = (page, id) => page.evaluate(id => { const b = document.querySelect
   d = await svcDoc(mb.page, S2); tt = await toastT(mb.page);
   rec('⑥-3 [▶ 시작] → [이상 없음] → [청소 완료] = 3번 · 6품목 기본값 저장(std · 회수 같음)', d && d.done && d.done.ln === 'std' && d.done.large === 4 && d.done.small === 4 && d.done.ms === 2 && d.done.ts === 2 && d.done.mq === 0 && d.done.rc.dc === 2 && d.done.lnc.m === 'std', JSON.stringify(d && d.done));
   rec('⑥-4 누른 뒤 한 줄에 무엇이 기록됐는지(영문)', /Cleaned|Done/.test(tt) && /Linen Bath 4 · Face 4 · Single cover 2 · Single topper cover 2 · Pillow cover 2 · Duvet cover 2/.test(tt), tt);
+  // ⑧ 2026-12-23 재검수 B1: 타입별 표에서 일부 칸만 넣으면 빈칸 = "안 정함"(0이 아님) → 그 품목만 룸메이드에게 묻는다. 0은 사람이 0을 넣었을 때만
+  await page.bringToFront(); await closeDlg(page); await go(page, 'desk'); await page.waitForTimeout(500);
+  const N2 = as[1];
+  await tsSet(TYA, { large: 2, small: 2, mq: 0 }); await page.click('#lnTSetForm button[type=submit]'); await page.waitForTimeout(500);
+  c = await cfg(page); tt = await toastT(page);
+  const zr = await page.evaluate(t => { const i = document.querySelector(`#lnTSetForm input[data-lnts="${t}"]`), r = i.closest('tr'); return { z: (r.querySelector('.lnz') || {}).textContent || '', pc: r.querySelector('[data-k="pc"]').value, w: (document.querySelector('#lnTSetForm .lnwarn') || {}).textContent || '' }; }, TYA);
+  rec('⑧-1 바스 2 · 페이스 2 · 퀸 커버 0만 넣고 저장 → 그 3칸만 저장(빈칸은 0이 되지 않음) · 화면에도 빈칸 · "0으로 기록: 퀸 커버" · 안 정한 타입 경고', JSON.stringify(c.tsets[TYA]) === JSON.stringify({ large: 2, small: 2, mq: 0 }) && zr.pc === '' && /0으로 기록: 퀸 커버$/.test(zr.z) && /정하지 않은 타입의 방/.test(zr.w) && /빈칸이 있는 타입 1개/.test(tt), JSON.stringify([c.tsets[TYA], zr, tt]));
+  await prep(page, [['FO', 'request', N2, { from: '11:00', to: '13:00', kinds: ['전체 정비'], memo: '' }]]);
+  await go(page, 'svc'); await page.waitForTimeout(500); await page.locator('[data-rb="annex"]').first().click().catch(() => {}); await page.waitForTimeout(600);
+  await page.locator(`.srow [data-svc="done"][data-id="${N2}"]`).click(); await page.waitForTimeout(400);
+  dg = await dlgT(page);
+  rec('⑧-2 그 타입 전체 청소: 바스 · 페이스는 기본, 안 정한 침구 5품목은 "기본 수량 없음"으로 센다 · [이상 없음]만으로는 못 끝냄 · 퀸 커버(0)는 묻지 않음', /이 방 기본 바스 2 · 페이스 2/.test(dg.t) && /기본 수량 없음/.test(dg.t) && dg.pads === 40 && dg.ok.dis, `${dg.pads}칸 · ${dg.t.slice(0, 200)}`);
+  await tap(page, '[data-lnpick="std"]'); dg = await dlgT(page); const stillDis = dg.ok.dis;
+  for (const [k, n] of [['tq', 0], ['ms', 0], ['ts', 0], ['pc', 2], ['dc', 1]]) await tap(page, `[data-lnc="ln.${k}.${n}"]`);
+  await tap(page, '[data-lncok]'); await page.waitForTimeout(700); d = await svcDoc(page, N2);
+  rec('⑧-3 [이상 없음] 뒤에도 막혀 있다가 5품목을 세면 완료 · 베개 2 · 이불 1이 실제로 센 값으로 남음', stillDis && d && d.done && d.done.large === 2 && d.done.pc === 2 && d.done.dc === 1 && d.done.rc.pc === 2 && d.done.lnc.cnt.includes('ln.pc') && !d.done.lnc.cnt.includes('ln.large'), JSON.stringify(d && d.done));
   const E = eHk.concat(errs(fo.log).filter(x => !/린넨 기준표 저장을 FO 부서/.test(x)), errs(mb.log));   // 프론트의 저장 시도는 일부러 낸 거절(⑦-3)
   rec('화면 오류 없음(키핑 · 프론트 · 단순 화면)', E.length === 0, E.slice(0, 3).join(' / ') || '0건');
   await b.close();

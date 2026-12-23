@@ -126,7 +126,7 @@ const tab = async (p, t) => { await p.evaluate(t => { const x = document.querySe
     await tab(p, 'svc'); await p.waitForTimeout(600);
     await p.click('[data-ctm="open"]'); await p.waitForTimeout(1400);
     const st6 = await p.evaluate(() => { const c = document.getElementById('ctmCard'); return c ? { t: c.innerText, btn: [...c.querySelectorAll('[data-ctm-copy]')].map(x => x.dataset.ctmCopy).join(',') } : null; });
-    rec('⑥ 신관 단계: [신관 B~E 복사(비번 포함)] · "E 비번 칸도" 안내 · 비번 없는 방 안내(1실)', st6 && /annex\|1E/.test(st6.btn) && !/annex\|1,/.test(st6.btn + ',') && /E 비번 칸도/.test(st6.t) && /비번을 모르는 신관 방 1실/.test(st6.t), st6 && st6.btn);
+    rec('⑥ 신관 단계: [신관 B~E 복사(비번 포함)] · "E 비번 칸도" 안내 · 비번 없는 방 안내(1실)', st6 && /annex\|1E/.test(st6.btn) && !/annex\|1,/.test(st6.btn + ',') && /E 비번도/.test(st6.t) && /비번을 모르는 신관 방 1실/.test(st6.t), st6 && st6.btn);
     // [2026-12-23 Ops 긴급] 비번이 한 방이라도 없으면 신관 복사는 막힘(빈칸 · 다른 호수로 밀림 방지)
     const dis6 = await p.evaluate(() => [...document.querySelectorAll('#ctmCard [data-ctm-copy^="annex"]')].every(x => x.disabled));
     rec('⑥ 비번 없는 방 1실 = 신관 복사 단추 모두 막힘', dis6, String(dis6));

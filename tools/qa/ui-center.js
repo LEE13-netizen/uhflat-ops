@@ -273,6 +273,21 @@ async function boot(b, auth, opt) {
       await page.fill('#chatIn', ''); await page.type('#chatIn', no + ' 청소 3시부터'); await page.waitForTimeout(150);
       const pv2 = await page.evaluate(() => document.getElementById('chatPrev').textContent);
       rec('⑪ "3시부터" = 15:00~(복귀 모름) · ⚠ 오후로 봄', /15:00~\(복귀 모름\)/.test(pv2) && /오후로 봄/.test(pv2), pv2);
+      // 재검수(2026-12-23) A5 두 동 같은 호수 청소 → [신관 n] 1번 → 신관 청소표 · A4 저장한 시간 보임 · 시각 없는 다음 글은 그 시간 그대로 · A11 지난 시간은 저장 안 함
+      { const n2 = await page.evaluate(() => { const K = Object.keys((JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}').main || {}).rooms || {}); const k = K.filter(k => /^main-/.test(k) && K.includes('annex-' + k.split('-')[1]))[3]; return k && k.split('-')[1]; });
+        const T = h => page.evaluate(h => { const d = OPS.ymd(Date.now()); OPS.ChatData.now = () => Date.parse(d + 'T' + h + ':00+09:00'); }, h);
+        const rep = b => page.evaluate(k => { const D = JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}'); const x = Object.keys(D).find(y => y.endsWith(k)); return x && D[x].reply || null; }, b + '-' + n2);
+        const say = async t => { await page.fill('#chatIn', ''); await page.type('#chatIn', t); await page.waitForTimeout(150); const pv = await page.evaluate(() => document.getElementById('chatPrev').textContent); await page.click('#chatSend'); await page.waitForTimeout(900); return pv; };
+        const line = () => page.evaluate(() => { const L = [...document.querySelectorAll('#chatPane .chres')]; return L.length ? L[L.length - 1].textContent : ''; });
+        await T('09:30'); await say(n2 + ' 14:00 재실정비'); const l0 = await line(), before = await rep('main') || await rep('annex');
+        const bt = page.locator('#chatPane [data-chbld$="|annex"]').last(), has = await bt.count(); if (has) { await bt.click(); await page.waitForTimeout(1000); }
+        const r = await rep('annex'), l1 = await line();
+        rec('⑪ A5 두 동 같은 호수 청소 = "어느 동?" · 저장 0 → [신관] 1번 → 신관만 저장 · 결과 줄에 저장한 시간', /어느 동/.test(l0) && !before && has >= 1 && r && r.window === '14:00~20:00' && r.noRet && !(await rep('main')) && /✓ 청소표에 넣음 · 저장 14:00~20:00\(복귀 모름\)/.test(l1), JSON.stringify({ l0, r, l1 }));
+        await say('신관 ' + n2 + ' 재실정비 + 쓰레기 수거'); const r2 = await rep('annex'), l2 = await line();
+        rec('⑪ A4 시각 없는 다음 글 = 넣어 둔 시간 그대로', r2 && r2.window === '14:00~20:00' && r2.kinds.includes('쓰레기 수거') && /저장 14:00~20:00/.test(l2), JSON.stringify({ r2, l2 }));
+        await T('22:40'); const pv = await say('본관 ' + n2 + ' 재실 11~13'), r3 = await rep('main');
+        rec('⑪ A11 22:40에 "11~13" = 미리보기 "오늘은 지난 시간 — 내일 요청인가요?" · 저장 0', /오늘은 지난 시간 — 내일 요청인가요\?/.test(pv) && !r3, JSON.stringify({ pv, r3 }));
+        await page.evaluate(() => { OPS.ChatData.now = () => Date.now(); }); }
       await page.fill('#chatIn', '');
       // 청소표 「채팅」 표시 → 누르면 그 글
       const cg = await page.evaluate(() => { let hit = null; const o = OPS.Chat.open; OPS.Chat.open = id => { hit = id; }; const b = document.createElement('button'); b.dataset.chatgo = '12'; document.body.appendChild(b); b.click(); OPS.Chat.open = o; b.remove(); return hit; });

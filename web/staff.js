@@ -201,7 +201,7 @@
 
   async function act(fn, okMsg) {
     st.msg = "처리 중…"; st.err = false; render();
-    try { const r = await fn(); st.msg = okMsg || "처리했습니다."; await load(); paintBadge(); if (st.tab === "audit") await loadLogs(); return r; }
+    try { const r = await fn(); st.msg = (okMsg || "처리했습니다.") + (r && r.warn ? " 다만 " + r.warn : ""); st.err = !!(r && r.warn); await load(); paintBadge(); if (st.tab === "audit") await loadLogs(); return r; }
     catch (e) { st.msg = e.message; st.err = true; }
     finally { render(); }
   }

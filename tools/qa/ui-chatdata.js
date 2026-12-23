@@ -78,6 +78,30 @@ OPS.SB = { from: q, async rpc(fn, a) { calls.push([fn, JSON.parse(JSON.stringify
     rec('⑦ "생수 100병" = need check · 품목 비움 · 불출 0 · 실제 수 100 · 눌러도 안 만듦(규칙 · AI)', s9.need === 'check' && !s9.items.length && !('qx' in s9) && !r9.made && w && w[0].n === 100 && /99까지/.test(e9) && /99까지/.test(ea) && !calls.slice(i0).some(c => c[0] === 'request'), JSON.stringify({ s9, w, e9 }));
     const i1 = calls.length, b2 = '1713 생수 100병, 1207 생수 2병', r10 = await D.send(b2), s10 = last('chat_send')[1].p_parse, rq2 = calls.slice(i1).filter(c => c[0] === 'request');
     rec('⑦ 여러 건: 큰 수인 건만 안 만들고 나머지는 만듦', s10.list[0].need === 'check' && !s10.list[0].items.length && rq2.length === 1 && rq2[0][1].no === '1207' && rq2[0][1].items.water === 2 && D.badQty(s10.list[0], b2, 0)[0].n === 100 && !D.badQty(s10.list[1], b2, 1), JSON.stringify(s10.list)); }
+  // ⑧ 청소 요청 저장(2026-12-23 재검수 A4 · A5 · A11): 시각 하나 = 복귀 모름 · "전까지" = 정비 시간대 시작부터 · 시각 없는 요청은 넣어 둔 시간을 덮지 않음 · 지난 시간은 저장 0 · 동 고르기
+  { const svc = {}, days = {}, W = [], K = h => Date.parse('2026-12-02T' + h + ':00+09:00'), DAY = '2026-12-02', id = 'main-1207'; let doc = null;
+    const g0 = OPS.Store.get; OPS.ymd = () => DAY; OPS.CTX = { stayWin: '10:00~16:00' };
+    OPS.Store.get = async (c, k) => c === 'roomSvc' ? (svc[k] || null) : c === 'roomDays' ? (days[k] || null) : g0(c, k);
+    OPS.Svc = { sid: (d, r) => d + '__' + r, reqPick: (s, q, at) => { const r = s && s.reply; return !r ? 'sheet' : !q || !(at > 0) ? 'ops' : at > (r.at || 0) ? 'sheet' : 'ops'; },
+      async request(d, r, cur, me, o) { const to = o.noRet ? '20:00' : o.to; doc = svc[d + '__' + r] = { reply: Object.assign({ type: 'time', window: o.from + '~' + to, from: o.from, to, kinds: o.kinds, items: o.memo, cm: o.cm, at: K('09:00') }, o.noRet ? { noRet: true } : {}) }; W.push(doc.reply.window); return doc; },
+      async replyRefuse(d, r, cur, me, items, cm) { doc = svc[d + '__' + r] = { reply: { type: 'refuse', items, cm } }; W.push('X' + items); return doc; } };
+    const say = async (t, h, clear) => { if (clear) { delete svc[DAY + '__' + id]; delete days[DAY]; } D.now = () => K(h || '09:30'); W.length = 0; const r = await D.send(t); return { r, w: W.join(), p: last('chat_send')[1].p_parse }; };
+    const a1 = await say('1207 14:00 재실정비', '', true), a2 = await say('1207 청소 15시 전까지', '', true), a3 = await say('1207 재실정비', '', true);
+    rec('⑧ A4 "14:00 재실정비" = 14:00~20:00(복귀 모름) · "15시 전까지" = 10:00~15:00 · 시각 없음 = 기본', a1.w === '14:00~20:00' && doc && a2.w === '10:00~15:00' && a3.w === '10:00~16:00' && a3.r.clean.dflt, [a1.w, a2.w, a3.w].join(' / '));
+    const b1 = await say('1207 재실 11~13', '', true), b2 = await say('1207 쓰레기 수거 재실정비'); days[DAY] = { requests: { [id]: { from: '12:00', to: '14:00' } }, requestsAt: { [id]: K('09:10') } }; const b3 = await say('1207 재실정비');
+    rec('⑧ A4 시각 없는 요청은 넣어 둔 시간 그대로(OPS 11~13 · 더 나중에 바뀐 청소표 12~14)', b1.w === '11:00~13:00' && b2.w === '11:00~13:00' && b2.r.clean.kept && b3.w === '12:00~14:00', [b1.w, b2.w, b3.w].join(' / '));
+    { const f1 = await say('1207 재실 11~13', '', true); doc.reply.items = '생수 2 놓기'; const f2 = await say('1207 쓰레기 수거 청소 14~16'), r2 = doc.reply, f3 = await say('1207 청소 안하셔도 돼요'), f4 = await say('1207 재실 11~13');
+      rec('⑧ 새 청소 요청 = 먼저 넣은 종류 · 메모에 더함(시간은 새 값) · "안 함" 뒤에는 새로', !f1.r.clean.add && f2.w === '14:00~16:00' && r2.kinds.includes('정비') && r2.kinds.includes('쓰레기 수거') && r2.items === '생수 2 놓기' && f2.r.clean.add && f3.w === 'X' && f4.w === '11:00~13:00' && !doc.reply.items && !f4.r.clean.add, JSON.stringify([r2, doc.reply]));
+      const g1 = await say('1207 청소 말고 수건만 2장', '', true), id1 = g1.r.id; await D.applyClean(id1, { kind: 'clean', room: '1207', rid: id, only: 'towel', kinds: [] });
+      rec('⑧ "수건만 2장" 장수가 청소표 글에 남음(나중에 누른 [청소표에 넣기]도 · 서버 해석에는 안 보냄)', g1.w.startsWith('X수건만 2장') && W[W.length - 1] === 'X수건만 2장' && !('tq' in g1.p), JSON.stringify([W, g1.p])); }
+    const c1 = await say('1207 오후에 청소'), c2 = await say('1207 재실 11~13', '22:40'), n0 = W.length; let ce = ''; try { await D.applyClean(1, { kind: 'clean', room: '1207', rid: id, from: '11:00', to: '13:00', kinds: ['정비'] }); } catch (e) { ce = e.message; }
+    rec('⑧ A4 못 읽은 시각 · A11 22:40의 "11~13" = 저장 0 · 서버에 need check(까닭 칸은 안 보냄) · AI · 늦게 누른 것도 저장 안 함', !c1.w && c1.p.need === 'check' && !c2.w && c2.p.need === 'check' && !('why' in c2.p) && /지난 시간/.test(ce) && W.length === n0 && D.cleanWhy(c2.p, '1207 재실 11~13', K('22:40')) === 'past', JSON.stringify({ c1: c1.w, c2: c2.w, ce }));
+    const d1 = await say('1207 청소 안하셔도 돼요', '', true), i0 = calls.length, d2 = await say('1713 생수 필요없대요');
+    rec('⑧ A3 "청소 안하셔도 돼요" = 청소 X · "생수 필요없대요" = 불출 0', d1.w === 'X' && !calls.slice(i0).some(c => c[0] === 'request') && d2.p.kind === 'chat', JSON.stringify({ d1: d1.w, d2: d2.p.kind }));
+    const R0 = D.rooms; D.rooms = R0.concat(['annex-1207']); const e1 = await say('1207 재실 11~13', '', true), q = await D.pickBld(5, e1.p, 'annex'), ed = last('chat_parse_edit')[1].p_parse;
+    await D.pickBld(5, { kind: 'multi', list: [{ kind: 'deliv', room: '1713', rid: 'main-1713', items: [] , frag: '비밀' }, { kind: 'clean', room: '1207', need: 'bld', kinds: [] }] }, 'annex', 1); const em = last('chat_parse_edit')[1].p_parse; D.rooms = R0;
+    rec('⑧ A5 두 동 같은 호수 청소: 고르기 전 저장 0(need bld) · 동을 고르면 rid 채움 · 여러 건 글은 그 건만(조각 글 안 보냄)', !e1.w && e1.p.need === 'bld' && q.rid === 'annex-1207' && ed.rid === 'annex-1207' && !ed.need && em.list[1].rid === 'annex-1207' && !em.list[1].need && !JSON.stringify(em).includes('비밀'), JSON.stringify({ e1: e1.p, ed, em }));
+    OPS.Store.get = g0; D.now = () => Date.now(); }
   // ④
   noTable = true; let on = null; try { await D.latest(); } catch (e) { on = D.on; }
   rec('④ 0074 없음 = on false', on === false, String(on));

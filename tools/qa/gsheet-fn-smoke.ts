@@ -182,6 +182,21 @@ ok(r.status === "skip", "1분 안에 다시 오면 건너뜀(DB가 판단)");
 r = await post("{not json"); const r2 = await post({ step: "x" }); const r3 = await post({ step: "data", values: "x".repeat(2_100_000) });
 ok(r._status === 400 && r2._status === 400 && r3._status === 413, "JSON 아님 · 모르는 단계 → 400, 2MB 넘음 → 413");
 
+// 10-1) D2: 줄이 사라진 청소표는 저장하지 않고 멈춤 → 채워지면 저절로 풀림(가짜 청소표는 방이 적어 예약표 쪽 방 수를 크게 둔다)
+{
+  const keep = MKS.rooms, keepSeen = seen, kinds = Object.keys(seen || {}).filter(id => seen[id].k), big: any = {};
+  for (let i = 0; i < 30; i++) { big["main-" + (301 + i)] = { clean: "재실청소" }; big["annex-" + (301 + i)] = { clean: "재실청소" }; }
+  const blank = (vals: any[]) => vals.map((v: any, i: number) => i < 4 ? v : { values: [] });
+  MKS.rooms = big; seen = null; nApply = count("gsheet_apply_clean"); const nRef = count("gsheet_ref_put"); modified = "2026-12-08T03:20:00Z"; s = await script(blank);
+  const m1 = last("gsheet_sync_mark")?.body.p;
+  ok(kinds.length > 0 && s.data?.status === "fail" && s.data.code === "shrunk" && m1.status === "fail" && m1.code === "shrunk" && count("gsheet_apply_clean") === nApply && count("gsheet_ref_put") === nRef, "빈 청소표 → 저장 0 · 멈춤 기록: " + s.data?.msg);
+  Object.assign(state, { last_code: m1.code, last_msg: m1.msg }); s = await script(blank);
+  ok(s.file.status === "need" && s.data?.code === "shrunk", "멈춘 동안에도 다음 확인 때 시트를 다시 읽음(수정 시각이 같아도)");
+  MKS.rooms = keep; seen = keepSeen; s = await script();
+  ok(/^(ok|nochange)$/.test(s.data?.status) && count("gsheet_apply_clean") === nApply + 1, "시트가 채워짐 → 저절로 반영");
+  Object.assign(state, { last_code: null, last_msg: null });
+}
+
 const outs = calls.filter(c => c.rpc === "gsheet_sync_mark").map(c => JSON.stringify(c.body));
 ok(outs.every(o => !Object.values(fx.secret).some((v: any) => o.includes(String(v))) && !/정비 부탁|수건 4장|문자 주세요|박가짜|김가짜/.test(o)), "모든 실패 · 변경 없음 기록에 비번 · 연락처 · 메모 · 이름 0");
 

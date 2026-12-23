@@ -109,6 +109,39 @@
   }
 
 
+  // ---- D2(2026-12-23): 청소표 줄이 비었거나 크게 줄었을 때(지우고 다시 붙여 넣는 중간 · 실수) 저장하지 않는다 ----
+  //   줄 수 = 청소 종류가 있는 방 수(동별). 담당 칸만 비운 것은 줄이 그대로라 걸리지 않는다(정상 — 어제 담당을 지운 새 청소표).
+  //   비교 기준 = 직전에 읽은 줄 수, 그 날짜 첫 읽기면 예약표 쪽 방 수(roomDays.rooms).
+  //   운영 실측(12/9~12/23, 방 수만): 청소표는 날마다 모든 방을 담아 신관 137 · 본관 95로 고정, 가장 적은 날이 신관 122(89%) → 80% 미만 + 10실 이상 감소면 멈춤.
+  //   풀림: 시트가 채워지면 다음 확인 때 바로 / 같은 줄 수가 HOLD_MS 동안 이어지면 사람이 줄인 것으로 보고 반영 / 한 동이 0줄이면 저절로 반영하지 않는다.
+  const ROWS_MIN = 0.8, ROWS_DROP = 10, HOLD_MS = 3600e3;
+  const BLD = [["main", "본관"], ["annex", "신관"]];
+  const kstMD = ms => new Date(ms + KST).toISOString().slice(5, 16).replace("-", "/").replace("T", " ");   // "12/24 09:05"
+  // prev = gsheet_seen_get 결과 · kinds = cleanFrom kinds · resvRooms = gsheet_make_input rooms · bm = 동 id · last = sync_state 줄(last_code · last_msg — 언제부터 멈췄는지를 여기서 읽음)
+  //   → { ok:true, accepted? } | { ok:false, code:"shrunk", msg } — msg는 숫자 · 시각만, 화면이 140자까지 보임
+  function rowGuard(o) {
+    const cnt = (m, b, has) => Object.keys(m || {}).filter(id => id.startsWith(o.bm[b] + "-") && has(m[id])).length;
+    const low = [];
+    BLD.forEach(([b, name]) => {
+      const now = cnt(o.kinds, b, v => !!v), p = cnt(o.prev, b, v => !!(v && v.k)), rv = cnt(o.resvRooms, b, v => !!(v && v.clean));
+      // 직전 값이 온전했으면 예약표 쪽과 큰 값을 기준으로(조금씩 나눠 지워도 잡음). 이미 줄인 것으로 받아들인 뒤면 직전 값만
+      const byResv = !p || (p >= rv * ROWS_MIN && rv > p), base = byResv ? rv : p;
+      const bad = base ? now < base * ROWS_MIN && base - now >= ROWS_DROP && (!p || now < p) : !now;
+      if (bad) low.push({ now, text: name + (byResv && base ? " 예약표 " : " ") + base + "→" + now + "실" });
+    });
+    if (!low.length) return { ok: true };
+    const sig = o.date.slice(5).replace("-", "/") + " " + low.map(x => x.text).join(" · ");
+    let since = kstMD(o.nowMs);
+    const m = o.last && o.last.last_code === "shrunk" ? /\((.+) · (\d\d)\/(\d\d) (\d\d:\d\d)부터\)/.exec(String(o.last.last_msg || "")) : null;
+    if (m && m[1] === sig) {
+      const y = +kstDate(o.nowMs).slice(0, 4), at = yy => Date.parse(yy + "-" + m[2] + "-" + m[3] + "T" + m[4] + ":00+09:00");
+      const t = at(y) > o.nowMs ? at(y - 1) : at(y);   // 글에는 해가 없다(12/31 → 1/1)
+      since = kstMD(t);
+      if (low.every(x => x.now) && o.nowMs - t >= HOLD_MS) return { ok: true, accepted: true };
+    }
+    return { ok: false, code: "shrunk", msg: "청소표가 비었거나 줄었습니다 — 시트를 확인하세요(" + sig + " · " + since + "부터). " + (low.every(x => x.now) ? "줄인 것이 맞으면 1시간 뒤 저절로 반영됩니다" : "반영하지 않고 앞의 값을 그대로 둡니다") };
+  }
+
   // ---- 보내기 방식(2026-12-09 방식 변경, 설계 14장): 스크립트가 보낸 값을 서버가 다시 검사 ----
   // 파일이 정해 둔 폴더 아래인가. chain = 파일의 상위 폴더 사슬 [월 폴더, 연도 폴더, 맨 위, …](ID만). 3단계까지 본다(맨 위 폴더를 설정 값으로 써도 됨)
   function rootOk(file, chain, root) {
@@ -151,7 +184,7 @@
              file: { id: meta.fileId, name: meta.fileName, modified: meta.modified }, ms: meta.ms || 0, why: meta.why || "" };
   }
 
-  const API = { kstDate, kstHour, addDays, fileNameOf, driveQuery, pickFile, checkDate, contentMatch, judgeDateDiff, CONTENT_MIN, diff, applyPayload, fnv, EARLY_HOUR, rootOk, boundsOf, fitRanges, PUSH_FAIL };
+  const API = { kstDate, kstHour, addDays, fileNameOf, driveQuery, pickFile, checkDate, contentMatch, judgeDateDiff, CONTENT_MIN, rowGuard, ROWS_MIN, ROWS_DROP, HOLD_MS, diff, applyPayload, fnv, EARLY_HOUR, rootOk, boundsOf, fitRanges, PUSH_FAIL };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   G.OPS = G.OPS || {}; G.OPS.CleanSyncCore = API;
 })(typeof window !== "undefined" ? window : globalThis);

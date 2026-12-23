@@ -113,13 +113,17 @@
     stockConfirm(id) { return D.rpc("stock_chat_confirm", { p_msg: id }, "확정하지 못했습니다. 다시 눌러 주세요."); },
     stockUndo(id) { return D.rpc("stock_chat_undo", { p_msg: id }, "되돌리지 못했습니다."); },
     async stockStatus(ids) { try { return (await D.rpc("stock_chat_status", { p_ids: ids })) || {}; } catch (e) { return {}; } },
-    // opt.replyTo = 답장한 글의 해석(재고 물음이면 그 품목 순서로 짝짓기)
+    // 지금(시험이 시각을 고정할 수 있게 한 곳) · 한국 시각 "HH:MM"
+    now: () => Date.now(),
+    hm(at) { const t = at == null ? D.now() : new Date(at).getTime(); return new Date((isFinite(t) ? t : D.now()) + 9 * 3600e3).toISOString().slice(11, 16); },
+    ymd(at) { const t = at == null ? D.now() : new Date(at).getTime(); return new Date((isFinite(t) ? t : D.now()) + 9 * 3600e3).toISOString().slice(0, 10); },
+    // opt.replyTo = 답장한 글의 해석(재고 물음이면 그 품목 순서로 짝짓기) · opt.at = 글을 쓴 시각(이미 올린 글을 다시 읽을 때 — "오늘은 지난 시간"은 쓴 때 기준)
     parse(text, opt) {
       const P = OPS.ChatParse; if (!P) return null;
       const items = OPS.Desk ? OPS.Desk.ITEMS.concat(OPS.Desk.TASKS) : [];
       const a = A();
       const ctx = { rooms: D.rooms, bld: OPS.chatWorkB ? OPS.chatWorkB() : "", home: a && a.homeB || "", items, extra: D.extra,
-        stockItems: (D.stockItems || []).filter(x => x.cat === "etc"), replyTo: opt && opt.replyTo || null, noStock: !(D.stockItems || []).length };   // 0092 전(재고 품목 표 없음)이면 재고로 읽지 않음 — 지금과 같음
+        stockItems: (D.stockItems || []).filter(x => x.cat === "etc"), now: D.hm(opt && opt.at), today: D.ymd(opt && opt.at), replyTo: opt && opt.replyTo || null, noStock: !(D.stockItems || []).length };   // 0092 전(재고 품목 표 없음)이면 재고로 읽지 않음 — 지금과 같음
       return P.parseMany ? P.parseMany(text, ctx) : P.parse(text, ctx);   // 호수가 둘 이상이면 건마다 나눔(결정 350 = 가) — 하나면 parse와 같음
     },
 
@@ -140,21 +144,21 @@
       // 다시 보내기로 이미 있던 줄(dup)이 와도 기록 만들기는 한다 — 첫 요청이 글만 남기고 끊겼을 수 있음. make는 이미 연결된 글이면 그대로 돌려줌(겹침 없음)
       // 2026-12-22 리허설 B4: 확인 필요(need — "수건 셋" 같은 애매한 수 · 두 동 같은 호수 등)인 한 건 글은 여러 건 글과 같이 기록을 바로 만들지 않는다(결정 411 · 293 ③ — 사람이 결과 줄 · 「확인 필요」에서 1번 정리)
       if (out.id && pz && REC[pz.kind] && !pz.need) {
-        try { out.made = await D.make(out.id, body, pz); } catch (e) { out.err = e.message; }
+        try { out.made = await D.make(out.id, body, pz); } catch (e) { out.err = e.message; out.errs = [{ msg: e.message }]; }   // errs = 어느 건이 왜 안 됐는지 → 화면이 그 글 결과 줄에 보임(재검수 A18)
       }
       if (out.id && pz && pz.kind === "multi") {   // 건마다 기록 → 연결(한 건이 실패해도 나머지는 만듦 — 실패한 건은 「확인 필요」 · 결과 줄 [다시 만들기])
-        out.made = []; const errs = [];
+        out.made = []; out.errs = []; const errs = [];
         for (let i = 0; i < pz.list.length; i++) {
           const q = pz.list[i]; if (q.need) continue;
           try {
             if (REC[q.kind]) out.made.push(Object.assign({ idx: i }, await D.make(out.id, q.frag || body, q, i)));
             else if (q.kind === "clean" && q.rid && D.canClean()) await D.applyClean(out.id, q);
-          } catch (e) { errs.push((q.room || "") + " " + e.message); }
+          } catch (e) { errs.push((q.room || "") + " " + e.message); out.errs.push({ idx: i, msg: e.message }); }
         }
         if (errs.length) out.err = errs.join(" / ");
       }
       if (out.id && !out.dup && pz && pz.kind === "clean" && !pz.need && pz.rid && D.canClean()) {
-        try { out.clean = await D.applyClean(out.id, pz); } catch (e) { out.err = e.message; }
+        try { out.clean = await D.applyClean(out.id, pz); } catch (e) { out.err = e.message; out.errs = [{ msg: e.message }]; }
       }
       return out;
     },
@@ -200,6 +204,7 @@
     },
     // 해석 결과로 기록 만들기 → 연결. 이미 연결됐으면 그대로
     //   idx = 여러 건 글의 몇 번째 건(결정 350, DB 규칙 0088) — 없으면 한 건 글(지금과 같음)
+    half: new Map(),
     async make(msgId, body, pz, idx) {
       const col = REC[pz && pz.kind]; if (!col) return null;
       const me = my(); if (!me || !A() || A().kind !== "personal") throw new Error("개인 계정만 기록을 만듭니다");
@@ -207,21 +212,24 @@
       else { const cur = await D.one(msgId); if (cur && cur.ref_id) return { col: cur.ref_col, id: cur.ref_id, already: true }; }
       if (!pz.rid) throw new Error("→ 호수를 넣으면 " + (pz.kind === "deliv" ? "불출" : pz.kind === "defect" ? "시설 업무" : "분실물") + "로 보냅니다");
       const b = String(pz.rid).split("-")[0], no = String(pz.rid).split("-").slice(1).join("-");
-      let made;
-      if (pz.kind === "deliv") {
+      // 기록은 만들었는데 글에 연결만 못 한 건 → [다시 만들기]는 새로 만들지 않고 그 기록에 연결만(재검수 A18, 두 번 만들어지지 않게)
+      const hk = msgId + ":" + (idx != null ? idx : "") + ":" + col + ":" + pz.rid, half = D.half.get(hk);
+      let made = half || null;
+      if (half) { if (half.todo) { await OPS.Desk.done(Object.assign({}, half), me); half.todo = false; half.doneNow = true; } }
+      else if (pz.kind === "deliv") {
         if (!OPS.Desk) throw new Error("불출 기능을 불러오지 못했습니다");
         if (D.badQty(pz, body, idx)) throw new Error("수량을 그대로 기록할 수 없어 불출을 만들지 않았습니다(확인 없이 99까지, 확인하면 999까지) — 수를 확인해 주세요");   // 1 · 99로 줄여 기록하지 않음
         const items = {}, tasks = {};
         (pz.items || []).forEach(x => { if (OPS.Desk.TASKS.some(t => t.id === x.id)) tasks[x.id] = true; else if (OPS.Desk.ITEMS.some(t => t.id === x.id)) items[x.id] = x.qty || 1; });
         // 같은 불출 겹침 막기(대표 결정 354 = 가, 50명 동시 사용 점검 2): 오늘 같은 방 · 같은 품목(할 일 포함)의 열린 불출이 있으면 새로 만들지 않고 거기에 연결
         //   한계: 거의 같은 순간(서로 저장 전)이면 못 막는다 — 그래도 기록은 사라지지 않음. 이미 한 불출(331)은 그대로 새 기록
-        const same = !pz.done ? await D.openSameDeliv(pz.rid, items, tasks) : null;   // 확인한 큰 수(100 이상)는 수까지 같을 때만 연결
+        const same = !pz.done ? await D.openSameDeliv(pz.rid, items, tasks, D.askHint(pz, body)) : null;   // 결정 472 = 가: 수까지 같고 "더 · 추가 · 또"가 없을 때만 연결
         if (same) {
           await D.rpc("chat_link", idx != null ? { p_id: msgId, p_col: col, p_ref: same.id, p_idx: idx } : { p_id: msgId, p_col: col, p_ref: same.id });
           return { col, id: same.id, joined: true, by: same.by || "" };
         }
         made = await OPS.Desk.request({ roomId: pz.rid, b, building: BN[b] || b, no, items, tasks, method: pz.how || "hang", urgent: !!pz.urgent }, me);
-        if (pz.done) { await OPS.Desk.done(Object.assign({}, made), me); made.doneNow = true; }   // 이미 한 불출(결정 331 = 가): 누가 · 언제 = 글 쓴 사람 · 지금, 연결 전에 완료 → 키핑 할 일에 안 올라감
+        if (pz.done && made && made.id) { D.half.set(hk, Object.assign({}, made, { todo: true })); await OPS.Desk.done(Object.assign({}, made), me); made.doneNow = true; }   // 이미 한 불출(결정 331 = 가): 누가 · 언제 = 글 쓴 사람 · 지금, 연결 전에 완료 → 키핑 할 일에 안 올라감
       } else if (pz.kind === "defect") {
         if (!OPS.Core) throw new Error("업무 기능을 불러오지 못했습니다");
         made = await OPS.Core.createTask({ kind: "repair", toDept: "FM", title: String(body || "").replace(/\s+/g, " ").trim().slice(0, 40) || (no + " 하자"), detail: "채팅에서 자동",
@@ -231,7 +239,9 @@
         made = await OPS.Desk.addLost({ item: String(body || "").replace(/\s+/g, " ").trim().slice(0, 80), roomId: pz.rid, b, building: BN[b] || b, no, place: "기타" }, me);
       }
       if (!made || !made.id) throw new Error("기록을 만들지 못했습니다");
-      await D.rpc("chat_link", idx != null ? { p_id: msgId, p_col: col, p_ref: made.id, p_idx: idx } : { p_id: msgId, p_col: col, p_ref: made.id });
+      D.half.set(hk, Object.assign({}, made, { todo: false }));
+      await D.rpc("chat_link", idx != null ? { p_id: msgId, p_col: col, p_ref: made.id, p_idx: idx } : { p_id: msgId, p_col: col, p_ref: made.id }, "기록은 만들었는데 이 글에 연결하지 못했습니다. 다시 눌러 주세요.");
+      D.half.delete(hk);
       return { col, id: made.id, done: !!made.doneNow };
     },
     // AI 결과로 기록 만들기(단톡 재생 F3, 2026-12-20 — 설계 메모 4-1-2 "AI 결과가 늦게 오면 보낸 사람 화면이 같은 길").
@@ -243,6 +253,7 @@
       if (!pz || pz.rid || !pz.room) return pz;
       const ids = (D.rooms || []).filter(id => String(id).split("-").slice(1).join("-") === String(pz.room)); if (!ids.length) return pz;
       const P = OPS.ChatParse, a = A();
+      if (P && P.roomBlds && P.roomBlds(body, String(pz.room)).length > 1) return pz;   // 한 글에 본관 · 신관 같은 호수 — 근무 동으로 짐작하지 않음
       const pick = b => b && ids.find(id => String(id).split("-")[0] === b);
       const said = P && P.textBld ? P.textBld(String(body || "").toLowerCase().replace(/\s+/g, " "), String(pz.room)) : "";
       const rid = pick(said) || (ids.length === 1 ? ids[0] : (pick(OPS.chatWorkB ? OPS.chatWorkB() : "") || pick(a && a.homeB) || ""));
@@ -257,24 +268,33 @@
       const fixed = L.map(q => D.fillRid(q, m.body)), changed = fixed.some((q, i) => q !== L[i]);
       const todo = fixed.map((q, i) => ({ q, i })).filter(({ q }) => !q.need && q.rid && (REC[q.kind] || (q.kind === "clean" && D.canClean())));
       if (!todo.length) return null;
-      const out = { made: [] }, errs = [];
+      const out = { made: [], errs: [] }, errs = [];
       if (changed) { const np = multi ? Object.assign({}, p0, { list: fixed }) : fixed[0]; try { await D.edit(m.id, np); } catch (e) {} }
       for (const { q, i } of todo) {
         try {
           if (REC[q.kind]) out.made.push(Object.assign({ idx: multi ? i : null }, await D.make(m.id, m.body, q, multi ? i : undefined)));
           else { await D.applyClean(m.id, q); out.made.push({ idx: multi ? i : null, clean: true }); }
-        } catch (e) { errs.push((q.room || "") + " " + e.message); }
+        } catch (e) { errs.push((q.room || "") + " " + e.message); out.errs.push({ idx: multi ? i : undefined, msg: e.message }); }
       }
       if (errs.length) out.err = errs.join(" / ");
       return out;
     },
-    // 오늘 같은 방 · 같은 품목 · 할 일의 열린 불출(354). 수량은 보지 않음(같은 품목 = 같은 요청으로 봄, 수가 다르면 키핑이 그 불출에서 확인). 못 읽으면 null(새로 만듦)
-    async openSameDeliv(rid, items, tasks) {
+    // 연결할지 새로 만들지 볼 단서(472): more = "더 · 추가 · 또", nq = 수를 안 쓴 품목. 서버 · AI 해석에는 없는 칸이라 이 기기에서 글을 다시 읽음(글을 못 읽으면 1이고 글에 수가 없는 것만 "안 씀")
+    askHint(pz, body) {
+      const P = OPS.ChatParse || {}, more = !!pz.more || !!(P.hasMore && P.hasMore(body)); if (pz.nq) return { more, nq: pz.nq };
+      const g = body ? D.parse(body) : null, q = g && (g.kind === "multi" ? g.list : [g]).find(x => x.kind === "deliv" && x.room === pz.room);
+      if (q) return { more: g.kind === "multi" ? !!(pz.more || q.more) : more, nq: q.nq || [] };
+      const num = /[0-9]/.test(String(body || "").split(pz.room || "-").join(" "));
+      return { more, nq: num ? [] : (pz.items || []).filter(x => x.qty === 1).map(x => x.id) };
+    },
+    // 오늘 같은 방 · 같은 품목 · 할 일 · 같은 수의 열린 불출(354 + 472). 하나라도 수가 다르거나 "더"가 있으면 null(새로 만듦 — 빠지는 것보다 겹치는 쪽이 안전). 수를 안 쓴 품목은 수를 보지 않음. 못 읽으면 null
+    async openSameDeliv(rid, items, tasks, hint) {
+      const h = hint || {}; if (h.more) return null; const nq = h.nq || [];
       const St = OPS.Store, Dk = OPS.Desk; if (!St || !Dk) return null;
       let L; try { L = St.listWhere ? await St.listWhere("deliveries", "roomId", rid) : (await St.all("deliveries")).filter(x => x.roomId === rid); } catch (e) { return null; }
       const key = (it, tk) => Object.keys(it || {}).filter(k => it[k]).sort().join(",") + "|" + Object.keys(tk || {}).filter(k => tk[k]).sort().join(",");
       const want = key(items, tasks), today = OPS.ymd(Date.now());
-      return (L || []).filter(x => x && x.date === today && Dk.isOpen(x) && key(x.items, x.tasks) === want && !Object.keys(items || {}).some(k => items[k] > (OPS.ChatParse && OPS.ChatParse.QMAX || 99) && (x.items || {})[k] !== items[k])).sort((a, b) => (a.at || 0) - (b.at || 0))[0] || null;
+      return (L || []).filter(x => x && x.date === today && Dk.isOpen(x) && key(x.items, x.tasks) === want && !Object.keys(items || {}).some(k => !nq.includes(k) && (x.items || {})[k] !== items[k])).sort((a, b) => (a.at || 0) - (b.at || 0))[0] || null;
     },
     // 여러 건 글의 그 건 연결(0088 chat_links). 표가 없으면(0088 전) null
     async linkOf(msgId, idx) {
@@ -296,24 +316,58 @@
     canClean() { const a = A(); return !!(a && a.kind === "personal" && (a.owner || ["FO", "MG"].includes(a.dept))); },
     cleanWin(pz) {
       const win = String((OPS.CTX && OPS.CTX.stayWin) || "10:00~16:00").split("~");
+      if (!pz.from && pz.to) {   // "15시 전까지" = 정비 시간대 시작부터 그 시각까지
+        if (pz.to <= win[0]) throw new Error(pz.to + " 전까지는 정비 시간대(" + win.join("~") + ")보다 일러 넣지 않았습니다 — 청소표에서 시간을 직접 넣어 주세요");
+        return { from: win[0], to: pz.to };
+      }
       if (!pz.from) return { from: win[0], to: win[1], dflt: true };
       return pz.to ? { from: pz.from, to: pz.to } : { from: pz.from, noRet: true };
+    },
+    // 이미 넣어 둔 오늘 그 방의 청소 시간(재검수 A4): 화면이 보이는 값과 같은 규칙(reqPick — OPS 값과 청소표 값 중 더 나중 쪽). 없으면 null
+    async keptWin(date, rid, cur) {
+      const day = await OPS.Store.get("roomDays", date), q = day && day.requests && day.requests[rid], qAt = day && day.requestsAt && day.requestsAt[rid];
+      const r = cur && cur.reply, x = OPS.Svc.reqPick && OPS.Svc.reqPick(cur, q, qAt) === "sheet" ? q : r && r.type === "time" ? r : null;
+      return x && x.from && x.to ? Object.assign({ from: x.from, to: x.to, kept: true }, x.noRet ? { noRet: true } : {}) : null;
+    },
+    // 수건만 요청 글: 장수를 썼으면 "수건만 2장"(서버 해석에는 장수 칸이 없어 이 기기에서 글을 다시 읽음)
+    async towelTxt(msgId, pz) {
+      if (pz.tq) return pz.tq;
+      try { const m = await D.one(msgId), g = m && m.body ? D.parse(m.body, { at: m.at }) : null, q = g && (g.kind === "multi" ? g.list : [g]).find(x => x.kind === "clean" && x.only === "towel" && x.room === pz.room && x.tq); return q ? q.tq : "수건만"; } catch (e) { return "수건만"; }
     },
     async applyClean(msgId, pz) {
       if (!OPS.Svc || !OPS.Store) throw new Error("청소 요청 기능을 불러오지 못했습니다");
       const me = my(); if (!me || !D.canClean()) throw new Error("청소 요청 반영은 프론트 · 관리가 합니다");
       if (!pz.rid) throw new Error("→ 호수를 넣으면 청소 요청으로 넣습니다");
       const date = OPS.ymd(Date.now()), sid = OPS.Svc.sid(date, pz.rid);
+      const P = OPS.ChatParse; if (P && P.cleanPast && P.cleanPast(pz, D.hm())) throw new Error("오늘은 지난 시간 — 내일 요청인가요? 청소표에 넣지 않았습니다");   // 재검수 A11(AI 해석 · 나중에 누른 [청소표에 넣기]도 같은 곳에서)
       const cur = await OPS.Store.get("roomSvc", sid);
       if (cur && cur.done) throw new Error("이 방은 오늘 청소가 끝났습니다 — 청소표에서 확인해 주세요");
-      let doc;
+      let doc, w = null, add = false;
       if (pz.only === "none") doc = await OPS.Svc.replyRefuse(date, pz.rid, cur || null, me, "", msgId);
-      else if (pz.only === "towel") doc = await OPS.Svc.replyRefuse(date, pz.rid, cur || null, me, "수건만", msgId);
+      else if (pz.only === "towel") doc = await OPS.Svc.replyRefuse(date, pz.rid, cur || null, me, await D.towelTxt(msgId, pz), msgId);
       else {
-        const w = D.cleanWin(pz);
-        doc = await OPS.Svc.request(date, pz.rid, cur || null, me, Object.assign({ kinds: (pz.kinds || []).length ? pz.kinds : ["정비"], memo: "", cm: msgId }, w));
+        w = (!pz.from && !pz.to && await D.keptWin(date, pz.rid, cur)) || D.cleanWin(pz);   // 시각을 안 쓴 요청은 넣어 둔 시간을 덮지 않음
+        // 먼저 넣은 요청의 종류 · 메모는 지우지 않고 더함(2026-12-23 — "11~15 정비" 뒤에 "쓰레기도 수거"를 쓰면 정비가 사라지던 것). 청소 안 함 · 수건만이었으면 새 요청으로 바뀜
+        const r0 = cur && cur.reply && cur.reply.type === "time" ? cur.reply : null, k0 = r0 && r0.kinds || [], k1 = (pz.kinds || []).length ? pz.kinds : k0.length ? [] : ["정비"], memo = r0 && r0.items || "";
+        add = !!r0 && (!!memo || k0.some(k => !k1.includes(k)));
+        doc = await OPS.Svc.request(date, pz.rid, cur || null, me, Object.assign({ kinds: [...new Set(k0.concat(k1))], memo, cm: msgId }, { from: w.from, to: w.to, noRet: !!w.noRet }));
       }
-      return { date, rid: pz.rid, sid, reply: doc && doc.reply, dflt: !pz.from && pz.only !== "none" && pz.only !== "towel" };
+      return { date, rid: pz.rid, sid, reply: doc && doc.reply, dflt: !!(w && w.dflt), kept: !!(w && w.kept), add };
+    },
+    // 청소 요청이 「확인 필요」인 까닭(chatparse why): 서버에는 없음 → 이 기기에서 같은 글을 다시 읽음(호수가 같을 때만)
+    cleanWhy(pz, body, at, idx) {
+      if (!pz || pz.need !== "check") return ""; if (pz.why) return pz.why; if (!body) return "";
+      const g = D.parse(body, { at }), q = g && g.kind === "multi" ? g.list[idx || 0] : g;
+      return q && q.kind === "clean" && q.room === pz.room && q.why || "";
+    },
+    // [본관 | 신관] 고르기(두 동에 같은 호수): 해석에 동을 채워 저장. idx = 여러 건 글의 그 건(DB 규칙 0088). 돌려줌 = 채운 그 건
+    async pickBld(msgId, whole, b, idx) {
+      const slim = q => { const o = Object.assign({}, q); ["frag", "qx", "why", "amb", "nq", "more", "tq"].forEach(k => delete o[k]); return o; };
+      const multi = idx != null, q0 = multi ? (whole.list || [])[idx] : whole; if (!q0 || !q0.room) throw new Error("고를 건을 찾지 못했습니다");
+      const rid = b + "-" + q0.room; if (D.rooms.length && !D.rooms.includes(rid)) throw new Error("그 동에 없는 호수입니다");
+      const q = Object.assign(slim(q0), { rid }); delete q.need;
+      await D.edit(msgId, multi ? { kind: "multi", urgent: whole.urgent, list: whole.list.map((x, i) => i === idx ? q : slim(x)) } : q);
+      return q;
     },
     // 결과 줄 상태: 오늘 그 방 reply가 이 글에서 온 것인지(cm) · 다른 값으로 바뀌었는지
     async cleanState(msgId, pz) {

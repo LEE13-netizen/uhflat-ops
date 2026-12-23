@@ -267,7 +267,8 @@ async function handle(b: any, admin: any, user: any, viaTrigger: boolean, t0: nu
   const got = CORE.readJson(msg);
   await done(admin, lim.id, u, model, !got.err, got.err || null);
   if (got.err) { if (day) await putDay(admin, b, null); return json(200, { ok: false, code: got.err }); }
-  const out = b.act === "parse" ? CORE.normParse(got.val, b.text, { items: dict.items, methods: dict.methods, rooms: idx, bld: b.bld, stock: dict.stock })
+  const kst = new Date(Date.now() + 9 * 3600e3).toISOString();   // 오늘 · 지금(한국) — 다른 날짜 · 늦은 청소 요청을 오늘로 넣지 않게
+  const out = b.act === "parse" ? CORE.normParse(got.val, b.text, { items: dict.items, methods: dict.methods, rooms: idx, bld: b.bld, stock: dict.stock, today: kst.slice(0, 10), now: kst.slice(11, 16) })
     : b.act === "translate" ? CORE.normTranslate(got.val, b.to)
     : CORE.normDay(got.val, r, idx);
   if (day) await putDay(admin, b, out);

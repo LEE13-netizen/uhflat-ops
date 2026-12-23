@@ -126,7 +126,7 @@ rec('⑤ 이미 한 불출 ' + DN.length + '문장(331)', !db.length, db.join(' 
     ['1203 생수 2병 그리고 1507 다리미 하나 그리고 1810 TV 안 켜져요', '1203:deliv(water×2) | 1507:deliv(iron×1) | 1810:defect'],
     ['1309 베개 2개, 1310 옷걸이 5개, 1311 쓰레기 수거, 1312 tissue 2', '1309:deliv(pillow×2) | 1310:deliv(hanger×5) | 1311:deliv(trash×1) | 1312:deliv(tissue×2)'],
     ['1203 생수 2, 1203 수건 2 부탁해요', '1203:deliv(water×2+big×2)'],   // 같은 방 = 1건(지금 모양)
-    ['1203, 1204 생수 2병씩', '1203:deliv(water×2)[check] | 1204:deliv(water×2)[check]'],   // 쉼표로 나란한 호수도 둘 다 확인 필요(2026-12-22 Ops 11기 판단 — 한 방만 기록하면 다른 방이 빠짐)
+    ['1203, 1204 생수 2병씩', '1203:deliv(water×2) | 1204:deliv(water×2)'],   // 쉼표로 나란한 호수도 둘 다 확인 필요(2026-12-22 Ops 11기 판단 — 한 방만 기록하면 다른 방이 빠짐)
     ['1203 생수 2병, 1204 수건 2장 11~15 사이', '1203:deliv(water×2) | 1204:deliv(big×2)'],
     ['1203 생수 2병, 1204 수건 2장, 11~15 사이에', '1203:deliv(water×2)[check] | 1204:deliv(big×2)[check]'],   // 누구 것인지 모르는 시각 = 건마다 확인 필요
     ['1203 생수 2병, 1204 수건 2장, 급해요', '1203:deliv(water×2)[check]! | 1204:deliv(big×2)[check]!'],   // 따로 떨어진 "급해요" = 모든 건 긴급 + 확인 필요
@@ -254,6 +254,93 @@ rec('⑤ 이미 한 불출 ' + DN.length + '문장(331)', !db.length, db.join(' 
   ];
   const bad = T.filter(([t, w]) => S12(t) !== w).map(([t, w]) => JSON.stringify(t) + ' → ' + S12(t) + ' (기대 ' + w + ')');
   rec('⑫ 하자 + 물건 한 글 ' + T.length + '문장', !bad.length, bad.join('\n   ') || '모두 맞음');
+}
+// ⑬ 거절 · 취소 말(2026-12-23 재검수 A3 — 문장은 가짜): 거절을 요청으로 기록하지 않음. 반대 뜻("안 했어요 · 안 주셨대요")은 거절이 아님
+// ⑭ 청소 시각(A4) · 이미 지난 시간(A11): 시각 하나 = from만, "전까지" = to만, 못 읽으면 확인 필요. now = 보낸 시각
+{
+  const RT = ['main-1203', 'main-1204', 'annex-1405', 'main-1405'];
+  const one = g => g.kind + ':' + (g.kind === 'clean' ? [g.from + '~' + g.to + (g.pm ? 'pm' : ''), g.only || g.kinds.join('+')].join(' ') : (g.items || []).map(i => i.id + '=' + i.qty).join(',')) + (g.done ? '+done' : '') + (g.need ? '!' + g.need : '') + (g.why ? '/' + g.why : '');
+  const S13 = (t, now) => { const g = P.parseMany('1203 ' + t, { rooms: RT, bld: 'main', now: now || '09:00' }); return g.kind === 'multi' ? g.list.map(one).join(' | ') : one(g); };
+  const run = T => T.filter(([t, w, n]) => S13(t, n) !== w).map(([t, w, n]) => JSON.stringify(t) + (n ? ' @' + n : '') + ' → ' + S13(t, n) + ' (기대 ' + w + ')');
+  const NO = 'clean:~ none', CL = 'clean:~ 정비', MIX = CL + '!check/mixed', TB = CL + '!check/time';
+  const A3 = [
+    ...['청소 안하셔도 돼요', '청소 안 하셔도 된대요', '정비 거부', '청소는 괜찮대요', '청소 괜찮다고 하십니다', '오늘 청소 필요없대요', '청소는 오늘 필요 없다고 하십니다', '재실 정비 안 하신대요', '청소 안 해 주셔도 됩니다', '청소 하지 말아 주세요', '청소 빼 주세요', '정비 원치 않으십니다', '재실 거부', 'no cleaning today', "don't clean the room", 'no need to clean', 'DND', '청소 X'].map(t => [t, NO]),
+    ['청소 필요없고 수건만 2장', 'clean:~ towel'], ['청소는 괜찮고 수건 2장 주세요', NO + ' | deliv:big=2'], ['청소 말고 수건 2장', NO + ' | deliv:big=2'], ['청소 안 하셔도 되고 쓰레기만 버려 주세요', NO + ' | deliv:trash=1'],
+    // 반대 뜻 · 애매함
+    ['청소 부탁드려요', CL], ['정비 필요하대요', CL], ['청소 안 했어요', MIX], ['청소 안 해줬대요', MIX], ['청소가 안 돼 있대요', MIX], ['청소 빼먹었대요', MIX], ['청소 괜찮을까요?', MIX], ['11시에 청소 괜찮대요', NO + '!check/mixed'], ['오전 청소 말고 오후 2시에 청소해 주세요', NO + '!check/mixed'], ['14시까지 dnd', NO + '!check/mixed'],
+    ...['생수 필요없대요', '생수는 필요 없다고 하십니다', '수건 그만 주세요', '수건은 괜찮습니다', '생수 2병 필요없대요', '생수랑 수건 필요 없대요', '수건 안 주셔도 돼요', '생수 안 갖다 주셔도 된대요', '수건 거절', '수건 교체 안 하셔도 돼요', 'no more towels please', "don't need water", "don't need water and towels", '생수 넣지 말아 주세요', '수건 빼 주세요'].map(t => [t, 'chat:']),
+    ['생수 말고 수건 2장', 'deliv:big=2'], ['생수 대신 수건 2장 주세요', 'deliv:big=2'], ['생수는 필요없고 수건 2장이요', 'deliv:big=2'], ['수건 2장 주시고 생수는 괜찮대요', 'deliv:big=2'], ['생수 2병, 수건은 필요없대요', 'deliv:water=2'], ['water instead of towels', 'deliv:water=1'],
+    ['에어컨 고장이고 생수는 필요없대요', 'defect:'], ['에어컨 고장이에요 생수 말고 수건 2장 주세요', 'defect: | deliv:big=2'], ['재실 정비, 생수는 필요 없대요', CL],
+    ['생수 2병 수건 필요없대요', 'deliv:water=2!check'], ['생수 2병 말고 3병 주세요', 'none:!check'], ['수건 2장 갖다 줄 필요 없대요', 'deliv:big=2!check'],
+    ['수건 안 주셨대요', 'deliv:big=1'], ['수건 안 갖다 줬대요', 'deliv:big=1'], ['수건이 없대요', 'deliv:big=1'], ['생수 필요하대요', 'deliv:water=1'], ['수건 2장이면 괜찮대요', 'deliv:big=2'], ['생수 2병 괜찮을까요?', 'deliv:water=2'], ['생수 그만큼 더 주세요', 'deliv:water=1'], ['수건 2장 대신 전달했어요', 'deliv:big=2+done'],
+    ['생수 못 드렸어요', 'deliv:water=1!check'], ['생수 안 넣었어요', 'deliv:water=1!check']
+  ];
+  const b3 = run(A3);
+  rec('⑬ 거절 · 취소 말 ' + A3.length + '문장(A3) · 반대 뜻 포함', !b3.length, b3.join('\n   ') || '모두 맞음');
+  const f = w => 'clean:' + w + ' 정비', PAST = '!check/past';
+  const A4 = [
+    ['14:00 재실정비', f('14:00~')], ['오후 2시 청소', f('14:00~')], ['청소 2시 반에', f('14:30~pm')], ['14시30분 정비', f('14:30~')], ['14시 전체재실', 'clean:14:00~ 전체 정비'], ['오전 9시 청소', f('09:00~')], ['2pm cleaning', f('14:00~')], ['cleaning after 3pm', f('15:00~')],
+    ['15시 전까지 청소', f('~15:00')], ['청소 3시까지', f('~15:00pm')], ['오후 3시 이전 청소', f('~15:00')], ['clean by 3pm', f('~15:00')], ['15시 복귀 청소 부탁', f('~15:00')],
+    ['오전 11시~오후 2시 재실', f('11:00~14:00')], ['오후 2~4시 청소', f('14:00~16:00')], ['11시부터 청소, 15시까지 끝내 주세요', f('11:00~15:00')], ['재실 11 ~ 15', f('11:00~15:00')], ['재실 11:30~13:30', f('11:30~13:30')], ['재실 11~13', f('11:00~13:00')],
+    ...['11시 또는 14시 청소', '2시간 뒤 청소', '오후에 청소', '이따 청소', '3시 입실이라 청소 부탁', '25시 청소', '재실 15~11'].map(t => [t, TB]),
+    ['지금 청소해 주세요', CL], ['재실정비 수건 2장', CL + ' | deliv:big=2'], ['재실 정비 생수 2~3병', CL],
+    // A11: 22:40에 "11~13" = 지난 시간. 끝 시각 전이면 그대로, 시각 하나는 1시간 지나면 지난 것, 시간 없는 요청은 20:00부터 오늘 것인지 모름(PR 3)
+    ['재실 11~13', f('11:00~13:00') + PAST, '22:40'], ['재실 11~13', f('11:00~13:00'), '12:50'], ['재실 11~13', f('11:00~13:00') + PAST, '13:00'], ['청소 15시부터', f('15:00~'), '16:30'], ['청소 15시부터', f('15:00~') + PAST, '20:00'], ['청소 15시 전까지', f('~15:00') + PAST, '15:10'],
+    ['14:00 재실정비', f('14:00~'), '14:20'], ['14:00 재실정비', f('14:00~') + PAST, '15:00'], ['재실정비', CL + '!check/late', '22:40'], ['청소 안 함', NO + '!check/late', '22:40'], ['오늘 재실정비', CL, '22:40'], ['재실 11~13', f('11:00~13:00'), '01:10']
+  ];
+  const b4 = run(A4), bb = P.parse('1405 재실 11~13', { rooms: RT, now: '09:00' }), bp = P.parse('1405 재실 11~13', { rooms: RT, now: '22:40' }), sh = P.parseMany('1203 재실, 1204 수건 2장, 14시까지', { rooms: RT, bld: 'main', now: '09:00' });
+  if (bb.need !== 'bld' || bp.need !== 'check') b4.push('두 동 같은 호수 → ' + bb.need + ' / 지난 시간이면 ' + bp.need);
+  if (sh.list.map(x => x.need || '-').join() !== 'check,-') b4.push('누구 시각인지 모르는 "14시까지" → ' + JSON.stringify(sh.list.map(x => x.need)));
+  rec('⑭ 청소 시각 · 지난 시간 ' + (A4.length + 2) + '문장(A4 · A11)', !b4.length, b4.join('\n   ') || '모두 맞음');
+  // 긴 글에서 느려지지 않음(물건 · 시각 · 거절 말이 길게 이어진 1,000자)
+  const t0 = Date.now(); ['수건 '.repeat(300), '수건 생수 '.repeat(150), '재실 '.repeat(300), '11:00 '.repeat(150), '수건 필요 없 '.repeat(60), 'towel '.repeat(160), '생수' + ' '.repeat(900) + 'x'].forEach(x => P.parseMany('1203 ' + x, { rooms: RT, bld: 'main' }));
+  rec('⑮ 긴 글 7개 해석 시간 1초 안', Date.now() - t0 < 1000, (Date.now() - t0) + 'ms');
+}
+// ⑯ 흔한 하자 말(재검수 A9 — 문장은 가짜)과 반대 뜻 · ⑰ 쉼표 뒤를 안 띄운 호수 · 한 글에 두 동 같은 호수(A10)
+{
+  const ctx = { rooms: ['main-302', 'main-304', 'main-305', 'main-1203', 'annex-1203', 'main-1204'], bld: 'main', now: '09:00' }, L = g => g.kind === 'multi' ? g.list : [g];
+  const D9 = `안됩니다|TV 안됩니다|에어컨 작동 안합니다|에어컨 작동이 안 돼요|리모컨 작동 불량|온수 안 나온대요|물이 아직 안 나와요|온수가 안 나왔대요|문 안 열린대요|문이 안 잠긴대요|창문이 안 닫힙니다|전등 나감|화장실 불 나갔어요|불이 나갔대요|전기 나갔어요|바퀴벌레 나왔대요|벌레 있어요|옆방 시끄럽대요|위층이 시끄러워요|와이파이 안 된대요|TV 안 나옵니다|불 안 켜진대요|버튼 안 눌린대요|의자 다리 부러졌어요|에어컨 안되네요|인터넷 안되고 있어요|세탁기가 안 되는데요`.split('|');
+  const N9 = `아직 안 나왔어요|손님 아직 안 나와요|손님이 안 나오세요|게스트 안 나옴|손님 나감|나감|외출 나가셨어요|퇴실 안 됨|아직 퇴실 안 했어요|결제 안 돼요|레이트 체크아웃 안 됩니다|주차 안됩니다|문제 안 돼요|수건 더 주시면 안 되나요?|안되면 말씀해 주세요|온수 안 나오면 연락 주세요|시끄러울 수 있어요|벌레 잡았어요|이제 물 잘 나와요|안 나오던 물 이제 나와요|TV 잘 됩니다|준비 안 됐어요|손님이 불러서 나갔어요|등산 나가심|에어컨 고쳤어요|들어가면 안 됩니다|확인 안 됩니다`.split('|');
+  const bd = D9.filter(x => { const g = P.parseMany('1203 ' + x, ctx); return g.kind !== 'defect' || g.need || g.rid !== 'main-1203'; });
+  rec('⑯ 흔한 하자 말 ' + D9.length + '문장 = 시설(확인 필요 없음)', !bd.length, bd.join(' / ') || '모두 맞음');
+  const bn = N9.filter(x => L(P.parseMany('1203 ' + x, ctx)).some(q => q.kind === 'defect' || (q.kind === 'deliv' && !q.need && !/수건/.test(x))));
+  rec('⑯ 반대 뜻 ' + N9.length + '문장(손님이 안 나옴 · 퇴실 안 됨 · 고침 · 부탁)은 시설로 안 감 · 불출도 저절로 안 만듦', !bn.length, bn.join(' / ') || '모두 맞음');
+  const one = q => q.kind + ' ' + (q.rid || q.room) + ((q.items || []).length ? ' ' + q.items.map(i => i.id + i.qty).join('+') : '') + (q.need ? '!' + q.need : '');
+  const M10 = [
+    ['302,304,305 생수 2병씩', ['302', '304', '305'].map(n => 'deliv main-' + n + ' water2')], ['302,304,305 생수 2병', ['302', '304', '305'].map(n => 'deliv main-' + n + ' water2!check')], ['302,304 에어컨 안됩니다', ['defect main-302!check', 'defect main-304!check']],
+    ['302 생수 2병,304 수건 1장', ['deliv main-302 water2', 'deliv main-304 big1']],
+    ['본관 1203 생수 2병, 신관 1203 수건 3장', ['deliv main-1203 water2', 'deliv annex-1203 big3']], ['본관 1203 생수 2병 신관 1203 수건 3장', ['deliv main-1203 water2', 'deliv annex-1203 big3']],
+    ['본관 1203 신관 1203 생수 2병', ['deliv main-1203 water2!check', 'deliv annex-1203 water2!check']], ['본관 1203 생수 2병, 수건 1장, 신관 1203 휴지 2개', ['deliv main-1203 water2+big1', 'deliv annex-1203 roll2']],
+    ['본관 1203 생수 2, 본관 1203 수건 1', ['deliv main-1203 water2+big1']], ['신관 1203 생수 2, 1203 수건 2', ['deliv annex-1203 water2+big2']],
+    ['302,304개', ['none ']], ['302,000원', ['none ']]
+  ];
+  const bm = M10.filter(([t, w]) => L(P.parseMany(t, ctx)).map(one).join(' | ') !== w.join(' | ')).map(([t]) => t + ' → ' + L(P.parseMany(t, ctx)).map(one).join(' | '));
+  // ⑲ 오늘이 아닌 날 · 늦은 요청(결정 326 "오늘 날짜만") · "씩" · 고쳐진 물(PR 3). 오늘 = 2026-12-23(수)
+  const C19 = (t, now) => L(P.parseMany(t, Object.assign({}, ctx, { today: '2026-12-23', now: now || '09:00' }))).map(q => q.kind + (q.need ? '!' + q.need : '') + (q.why ? '/' + q.why : '')).join(' | '), DAY = 'clean!check/day';
+  const M19 = [...['12/24 청소', '24일 청소', '12월 24일 재실 11~15', '12.24 청소', '다음주 청소', '토요일 청소', 'dec 24 cleaning', 'Saturday cleaning', '내일 청소', '12/24 청소 안 해도 돼요'].map(t => ['1203 ' + t, DAY]),
+    ...['12/23 청소', '23일 청소', '수요일 청소', '24일 퇴실 오늘 청소', '24일까지 연박 청소', '매일 청소', '3일마다 청소', '11-15 청소'].map(t => ['1203 ' + t, 'clean']),
+    ['내일 302 청소, 304 청소', DAY + ' | ' + DAY], ['302 오늘 청소, 304 내일 청소', 'clean | ' + DAY], ['12/24 1203 생수 2병', 'deliv'],
+    ['1203 청소', 'clean!check/late', '20:30'], ['1203 수건만', 'clean!check/late', '23:10'], ['1203 오늘 청소', 'clean', '20:30'], ['1203 청소', 'clean', '19:50'], ['1203 청소', 'clean', '01:00'],
+    ['302, 304 수건 2장씩 생수 1병', 'deliv!check | deliv!check'], ['302 304 조금씩 물 새요', 'defect!check | defect!check'], ['302, 304 각각 생수 2병', 'deliv | deliv'], ['302, 304, 305 water 2 each', 'deliv | deliv | deliv'],
+    ['1203 크리스마스 청소', DAY], ['1203 크리스마스 이브 청소', DAY], ['1203 christmas cleaning', DAY], ['1203 설날에 청소', DAY], ['1203 크리스마스 장식 옆 청소', 'clean'],
+    ['12/24 1203 청소', DAY], ['1203 생수 필요없이 수건만 2장', 'deliv'], ['1203 수건만 2장', 'deliv'], ['1203 수건만', 'clean'], ['1203 수건만 교체해 주세요', 'clean'], ['1203 청소 말고 수건만 2장', 'clean'], ['1203 생수 없이 수건 2장', 'deliv'],
+    ['1203 물 이제 잘 나옵니다', 'none'], ['1203 안 나오던 물 이제 나와요', 'none'], ['1203 물 이제 잘 나와요 수건 2장 주세요', 'deliv'], ['1203 물이 잘 안 나와요', 'defect']];
+  { const tq = t => (L(P.parseMany(t, ctx)).find(q => q.kind === 'clean') || {}).tq; const T = [['1203 청소 말고 수건만 2장', '수건만 2장'], ['1203 재실 수건만 3장', '수건만 3장'], ['1203 수건만', undefined]].filter(([t, w]) => tq(t) !== w).map(([t]) => t + ' → ' + tq(t)); rec('⑲ 수건만의 장수를 남김', !T.length, T.join(' / ') || '모두 맞음');
+    const e = P.parseMany('1203 크리스마스 청소', Object.assign({}, ctx, { today: '2026-12-25' })); rec('⑲ 크리스마스 당일에는 오늘 청소', !e.need, String(e.need)); }
+  const b19 = M19.filter(([t, w, n]) => C19(t, n) !== w).map(([t, w, n]) => t + (n ? ' @' + n : '') + ' → ' + C19(t, n));
+  rec('⑲ 다른 날짜 · 늦은 청소 · "씩" · 고쳐진 물 ' + M19.length + '문장', !b19.length, b19.join(' / ') || '모두 맞음');
+  { const g = P.parseMany('1203 물 이제 잘 나옵니다', Object.assign({}, ctx, { bld: '' })), h = P.parseMany('1203 화장실 물 필요없이 계속 나와요', Object.assign({}, ctx, { bld: '' }));
+    rec('⑲ 두 동에 있는 호수로도 불출 아님(동 모름)', g.kind === 'none' && h.kind === 'defect' && h.need === 'bld', JSON.stringify([g.kind, h.kind, h.need])); }
+  const M18 = [   // Ops 검토 문장 + 결정 472(더 · 추가 · 또 · 수를 안 씀)
+    ['1203 침구 교체 안하고 수건만', 'clean/towel/'], ['1203 침구 교체하고 수건만', 'clean/towel/침구 교체'], ['1203 침구 안 갈아 줬어요 청소 요청', 'clean//정비,침구 교체'], ['1203 침구 교체 필요없고 정비만', 'clean//정비'],
+    ['1203 화장실 물 필요없이 계속 나와요', 'defect'], ['1203 변기 물이 안 멈추고 흘러요', 'defect'], ['1203 화장실에 물 좀 주세요', 'deliv water1!'], ['1203 물 2병 주세요', 'deliv water2'], ['1203 화장실에 생수 놔주세요', 'deliv water1 nq'], ['1203 청소 취소 아니고 진행해 주세요', 'clean//정비!'],
+    ['1203 생수 5병 더', 'deliv water5 more'], ['1203 생수 2병더주세요', 'deliv water2 more'], ['1203 생수 추가로 3병', 'deliv water3 more'], ['1203 생수 또 주세요', 'deliv water1 nq more'], ['1203 2 more towels', 'deliv big2 more'], ['1203 생수 주세요', 'deliv water1 nq'],
+    ['302 304 생수 각각 2병', 'deliv water2 | deliv water2'], ['302 304 수건 방마다 3장', 'deliv big3 | deliv big3'], ['1203 생수 각각 2병', 'deliv water2'],
+    ['1203 더블 이불 1개', 'deliv blanket1'], ['1203 추가 요금 없이 생수 1병', 'deliv water1'], ['1203 no more towels', 'chat']
+  ], s18 = t => L(P.parseMany(t, ctx)).map(g => g.kind + (g.kind === 'clean' ? '/' + g.only + '/' + g.kinds.join(',') : g.kind === 'deliv' ? ' ' + g.items.map(i => i.id + i.qty).join('+') + (g.nq && !g.need ? ' nq' : '') + (g.more ? ' more' : '') : '') + (g.need ? '!' : '')).join(' | ');
+  const b18 = M18.filter(([t, w]) => s18(t) !== w).map(([t]) => t + ' → ' + s18(t));
+  rec('⑱ 안 하겠다는 청소 종류 · 안 잠기는 물 · 더/추가/또(472) ' + M18.length + '문장', !b18.length, b18.join(' / ') || '모두 맞음');
+  rec('⑰ 쉼표 붙인 호수 · 두 동 같은 호수 ' + M10.length + '문장(금액 · 수량 쉼표는 호수 아님)', !bm.length, bm.join(' / ') || '모두 맞음');
 }
 const keys = Object.keys(P.parse('1713 생수 3병', { rooms, bld: 'main' })).sort().join(',');
 rec('③ 결과 칸(C와 같은 이름) · 원문 없음', keys === 'en,how,item,items,kind,ko,lang,ok,qty,rid,room,src,urgent' && !JSON.stringify(P.parse('1713 생수 3병 부탁', { rooms })).includes('부탁'), keys);

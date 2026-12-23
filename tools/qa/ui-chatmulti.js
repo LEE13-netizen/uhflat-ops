@@ -4,7 +4,7 @@
 //   ③ 결과 줄 = 건마다 상태 · 한 건 [취소] → 그 기록만 「취소」, 다른 건 그대로
 //   ④ 한 건 글은 지금과 같음(p_idx 없이 연결)
 //   ④-2 결정 387 = 가(2026-12-21): 한 건 글 결과 줄에도 [취소] — 글 쓴 본인 · 접수/진행 중만 → 그 불출 「취소」 · 남의 한 건 글(일반 직원)은 단추 없음
-//   ⑤ 같은 방 · 같은 품목 열린 불출이 있으면 연결(결정 354) · 다른 품목은 새로
+//   ⑤ 같은 방 · 같은 품목 · 같은 수 열린 불출이 있으면 연결(결정 354) · 수가 다르거나 "더"면 새로(472)
 //   ⑥ 남이 먼저 올린 불출에 연결된 건의 [취소]는 그 불출을 취소하지 않음 · 이름 = 기록의 by
 //   서버는 화면 안 가짜(0088 규칙 요약) — 실제 권한 · 거절은 tools/qa/sql/0088-work-chat-multi-local-test.sql
 const { open, chromium, go } = require('./ui-common.js');
@@ -142,14 +142,50 @@ async function withLinks(page) {
       const b3 = await res(l2.p_id);
       await page.evaluate(() => { OPS.Auth.uid = window.__uid0; }); await page.evaluate(() => OPS.Chat.refresh()); await page.waitForTimeout(400);
       rec('④-2 남의 한 건 글(일반 직원) = 접수여도 [취소] 없음', b3 && /접수/.test(b3.t) && !b3.cx, JSON.stringify(b3)); }
-    // ⑤ 같은 불출 겹침 막기(결정 354): 같은 방 · 같은 품목 열린 불출이 있으면 새로 안 만들고 연결 + 한 줄 · 다른 품목은 새로
-    { const cnt = () => page.evaluate(rid => Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')).filter(x => x.roomId === rid).length, rid[0]);
-      const n0 = await cnt();
-      await page.fill('#chatIn', ''); await page.type('#chatIn', `${a} 생수 3병 부탁해요`); await page.click('#chatSend'); await page.waitForTimeout(900);
-      const n1 = await cnt(), msg = await page.evaluate(() => (document.querySelector('#chatPane .chmsg, #chatPane [role=status]') || {}).textContent || document.getElementById('chatPane').textContent);
-      await page.fill('#chatIn', ''); await page.type('#chatIn', `${a} 다리미 1개`); await page.click('#chatSend'); await page.waitForTimeout(900);
-      const n2 = await cnt();
-      rec('⑤ 같은 방 · 같은 품목 열린 불출 = 연결(새로 안 만듦) · "이미 …님이 올린 불출에 연결함" · 다른 품목 = 새로', n1 === n0 && /이미 시험프론트님이 올린 불출에 연결함/.test(msg) && n2 === n0 + 1, JSON.stringify({ n0, n1, n2, msg: (msg.match(/✓ 이미[^—]*—[^.]*/) || [''])[0] })); }
+    // ④-3 재검수 A5: 여러 건 글에서 두 동 같은 호수인 건 → 그 건만 [본관 | 신관] → 고른 동 불출 · 그 건에 연결
+    { const n2 = await page.evaluate(() => { const K = Object.keys((JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}').main || {}).rooms || {}); const k = K.filter(k => /^main-/.test(k) && K.includes('annex-' + k.split('-')[1]))[2]; return k && k.split('-')[1]; });
+      await page.fill('#chatIn', ''); await page.type('#chatIn', `${c} 옷걸이 2개, ${n2} 다리미 1개`); await page.click('#chatSend'); await page.waitForTimeout(1300);
+      const bt = page.locator('#chatPane .chmulti [data-chbld$="|1|annex"]').last(), has = await bt.count(); if (has) { await bt.click(); await page.waitForTimeout(1000); }
+      const x = await page.evaluate(n => ({ d: Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')).filter(v => v.no === n).map(v => v.roomId), l: window.__calls.filter(q => q[0] === 'chat_link').slice(-1)[0][1] }), n2);
+      rec('④-3 여러 건 글의 두 동 같은 호수 건 → [신관] 1번 → 신관 불출 · 그 건(p_idx 1)에 연결', has === 1 && x.d.join() === 'annex-' + n2 && x.l.p_idx === 1, JSON.stringify(x)); }
+    // ④-4 재검수 A18: 기록 저장 실패 = 그 글(그 건) 결과 줄에 까닭 + 단추, 다른 안내가 떠도 남음 → 다시 누르면 기록 1개
+    { const d3 = rid[2].split('-')[1], n = col => page.evaluate(c => Object.keys(JSON.parse(localStorage.getItem('opsFrame:v1:' + c) || '{}')).length, col);
+      const breakIt = (o, f, msg) => page.evaluate(([o, f, msg]) => { const T = o === 'rpc' ? OPS.SB : OPS[o], g = T[o === 'rpc' ? 'rpc' : f], k = o === 'rpc' ? 'rpc' : f; T[k] = async (...a) => { if (o === 'rpc' && a[0] !== f) return g.apply(T, a); T[k] = g; if (o === 'rpc') return { data: null, error: { code: 'XX000', message: 'net' } }; throw new Error(msg); }; }, [o, f, msg]);
+      const put = async t => { await page.fill('#chatIn', ''); await page.type('#chatIn', t); await page.click('#chatSend'); await page.waitForTimeout(1200); return page.evaluate(() => window.__rows[window.__rows.length - 1].id); };
+      const line = id => page.evaluate(id => { const m = document.querySelector(`#chatPane .chmsg[data-cid="${id}"]`), r = m && m.querySelector('.chres'); return r ? { t: r.textContent, need: !!m.querySelector('.chneed'), b: [...r.querySelectorAll('button')].map(x => x.textContent) } : null; }, id);
+      const hit = async (id, sel) => { await page.click(`#chatPane .chmsg[data-cid="${id}"] ${sel}`); await page.waitForTimeout(900); await page.evaluate(() => OPS.Chat.refresh()); await page.waitForTimeout(400); };
+      let n0 = await n('deliveries'); await breakIt('Desk', 'request', '불출 요청은 프론트만 보낼 수 있습니다.');
+      const i1 = await put(`${d3} 다리미 1개`); await page.evaluate(id => { window.__need = [{ id, why: 'unlinked', rooms: [], kind: 'deliv' }]; }, i1); await put('네 확인했습니다'); await page.evaluate(() => OPS.Chat.refresh()); await page.waitForTimeout(400);
+      const x1 = await line(i1), m1 = await n('deliveries'); if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '/chat-fail.png' });
+      await hit(i1, '[data-chfix$="|make"]'); const y1 = await line(i1);
+      rec('④-4 한 건 저장 실패 = 결과 줄에 "기록 안 됨 — 까닭 [다시 만들기]"(다음 글을 보내도 남음 · 확인 필요 줄 겹침 없음) → 1번에 기록', x1 && /기록 안 됨 — 불출 요청은 프론트만 보낼 수 있습니다/.test(x1.t) && x1.b.join() === '다시 만들기' && !x1.need && m1 === n0 && y1 && /접수/.test(y1.t) && !/안 됨/.test(y1.t) && (await n('deliveries')) === n0 + 1, JSON.stringify({ x1, y1 }));
+      await page.evaluate(() => { window.__need = []; });
+      n0 = await n('deliveries'); await breakIt('Desk', 'request', '저장 자리가 없습니다'); const i2 = await put(`${c} 각티슈 1개, ${d3} 세제 2개`), x2 = await line(i2), m2 = await n('deliveries');
+      await hit(i2, '[data-chmk]'); const y2 = await line(i2);
+      rec('④-4 여러 건 = 실패한 그 건에만 까닭 · 나머지는 만들어짐 → [다시 만들기] 뒤 둘 다 접수', x2 && (x2.t.match(/기록 안 됨/g) || []).length === 1 && /저장 자리가 없습니다/.test(x2.t) && m2 === n0 + 1 && y2 && (y2.t.match(/접수/g) || []).length === 2 && (await n('deliveries')) === n0 + 2, JSON.stringify({ x2, y2 }));
+      n0 = await n('lostFound'); await breakIt('rpc', 'chat_link'); const i3 = await put(`${d3} 분실물 우산 발견`), x3 = await line(i3), m3 = await n('lostFound');
+      await hit(i3, '[data-chfix$="|make"]'); const y3 = await line(i3);
+      rec('④-4 기록은 됐는데 연결만 실패 → [다시 만들기]는 그 기록에 연결만(분실물 두 번 안 생김)', x3 && /연결하지 못했습니다/.test(x3.t) && m3 === n0 + 1 && (await n('lostFound')) === n0 + 1 && y3 && !/안 됨/.test(y3.t), JSON.stringify({ x3, y3, n0, m3 }));
+      await breakIt('Svc', 'request', '저장하지 못했습니다'); const i4 = await put(`${c} 재실 11~15`), x4 = await line(i4);
+      const btn4 = x4 && x4.b.length; if (btn4) await hit(i4, '[data-chcput]'); const y4 = await line(i4);
+      rec('④-4 청소 요청 저장 실패 = "청소표에 못 넣음 — 까닭 [다시 넣기]" → 1번에 넣음', x4 && /청소표에 못 넣음 — 저장하지 못했습니다/.test(x4.t) && x4.b.join() === '다시 넣기' && y4 && /청소표에 넣음/.test(y4.t), JSON.stringify({ x4, y4 })); }
+    // ⑤ 결정 354 + 472 = 가(2026-12-23): 같은 방 · 같은 물건 · 같은 수(또는 수를 안 씀) = 연결, 수가 다르거나 "더" = 새 불출. 결과 줄에 어느 쪽인지 + 키핑 줄에 "같은 방 열린 불출 있음"
+    { const n = () => page.evaluate(rid => Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')).filter(x => x.roomId === rid).length, rid[0]);
+      const put = async t => { const n0 = await n(); await page.fill('#chatIn', ''); await page.type('#chatIn', t); await page.click('#chatSend'); await page.waitForTimeout(900);
+        const txt = await page.evaluate(() => document.getElementById('chatPane').textContent); await page.evaluate(() => OPS.Chat.refresh()); await page.waitForTimeout(400);
+        return { add: (await n()) - n0, txt, res: await page.evaluate(() => { const m = document.querySelector(`#chatPane .chmsg[data-cid="${window.__rows[window.__rows.length - 1].id}"] .chres`); return m ? m.textContent : ''; }) }; };
+      const o1 = await put(`${a} 다리미 1개`), o2 = await put(`${a} 다리미 1개`), o3 = await put(`${a} 다리미 부탁해요`), o4 = await put(`${a} 다리미 2개`), o5 = await put(`${a} 다리미 2개 더`), o6 = await put(`${a} 다리미 1개 수건 3장`);
+      const join = x => x.add === 0 && /이미 있는 불출에 연결/.test(x.res) && /이미 시험프론트님이 올린 불출에 연결함/.test(x.txt), fresh = x => x.add === 1 && /새 불출/.test(x.res);
+      rec('⑤ 같은 수 · 수를 안 씀 = 연결 · 수가 다름 · "더" · 다른 품목 섞임 = 새 불출(결과 줄에 어느 쪽인지)', fresh(o1) && join(o2) && join(o3) && fresh(o4) && fresh(o5) && fresh(o6), JSON.stringify([o1, o2, o3, o4, o5, o6].map(x => [x.add, x.res])));
+      const k = await page.evaluate(rid => { const L = Object.entries(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')).map(([id, x]) => Object.assign({ id }, x)).filter(x => x.roomId === rid && (x.items || {}).iron).sort((p, q) => p.at - q.at); return L.map(d => OPS.Desk.sameOpen(L, d).map(x => OPS.Desk.line(x)).join('/')); }, rid[0]);
+      rec('⑤ 키핑이 볼 겹침 = 먼저 온 열린 불출만(첫 불출은 없음)', k.length === 4 && k[0] === '' && k[1] === '스팀다리미 1' && k[2] === '스팀다리미 1/스팀다리미 2', JSON.stringify(k)); }
+    { const { ctx: c2, page: p2 } = await open(b, { role: 'hk' });   // 키핑 화면의 불출 줄
+      await p2.evaluate(async () => { const K = Object.keys((JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}').main || {}).rooms || {}).filter(k => /^main-/.test(k)), who = { name: '프론트직원', uid: 'u-f', role: 'FO' };
+        const mk = (r, items) => OPS.Desk.request({ roomId: r, b: 'main', building: '본관', no: r.split('-')[1], items }, who); await mk(K[0], { water: 2 }); await new Promise(r => setTimeout(r, 20)); await mk(K[0], { water: 5 }); await mk(K[0], { iron: 1 }); });
+      await p2.waitForTimeout(500); await shut(p2); await go(p2, 'work'); await p2.waitForTimeout(900); await shut(p2);
+      const w = await p2.evaluate(() => [...document.querySelectorAll('.srow')].filter(x => /생수|다리미/.test(x.textContent)).map(x => (x.textContent.match(/생수 \d|스팀다리미 \d/) || [''])[0] + (/같은 방 열린 불출 있음\(생수 2\)/.test(x.textContent) ? ' ⚠생수 2' : /같은 방/.test(x.textContent) ? ' ?' : '')));
+      if (process.env.SHOT) { await p2.locator('.srow', { hasText: '같은 방 열린 불출' }).first().screenshot({ path: process.env.SHOT + '/deliv-dup.png' }).catch(() => {}); }
+      rec('⑤ 키핑 불출 줄 = 나중 불출에만 "같은 방 열린 불출 있음(생수 2)"', w.length >= 3 && w.includes('생수 2') && w.includes('생수 5 ⚠생수 2') && w.includes('스팀다리미 1'), JSON.stringify(w)); await c2.close(); }
     // ⑥ 남이 먼저 올린 불출에 연결된 건의 [취소] = 그 불출을 취소하지 않음(Ops 11 #633 검토 1) · 이름은 실제 기록 칸 by
     { const c = rid[1], cn = c.split('-')[1];
       const other = await page.evaluate(c => OPS.Desk.request({ roomId: c, b: 'main', building: '본관', no: c.split('-')[1], items: { pillow: 1 }, method: 'hang' }, { name: '다른직원', uid: 'u-other', role: 'HK' }).then(x => x.id), c);
@@ -178,7 +214,7 @@ async function withLinks(page) {
       rec('⑦ [생수 100병 불출] · 0097 전 서버 = 기록 0 · 99로 저장 안 함 · 알림', n1 === c0 && !o1.d && o1.parse.need === 'check' && !o1.parse.items.length && !!o1.msg, JSON.stringify(o1));
       const o2 = await ok(0), n2 = await cnt();
       const see = await page.evaluate(d => ({ line: OPS.Desk.line(d), csv: OPS.CsvSets && OPS.CsvSets.delivRows ? OPS.CsvSets.delivRows([d], d.date, d.date)[0].i_water : null }), o2.d);
-      rec('⑦ [생수 100병 불출] 1번 = 불출 100 그대로 · 결과 줄 접수 · 키핑 한 줄 "생수 100" · CSV 100', n2 === c0 + 1 && o2.d.items.water === 100 && /생수 100 · 접수/.test(o2.res) && /생수 100/.test(see.line) && see.csv === 100, JSON.stringify({ o2, see }));
+      rec('⑦ [생수 100병 불출] 1번 = 불출 100 그대로 · 결과 줄 접수 · 키핑 한 줄 "생수 100" · CSV 100', n2 === c0 + 1 && o2.d.items.water === 100 && /생수 100 · 새 불출 · 접수/.test(o2.res) && /생수 100/.test(see.line) && see.csv === 100, JSON.stringify({ o2, see }));
       const big = await page.evaluate(async rid => { try { await OPS.Desk.request({ roomId: rid, b: 'main', no: '1', items: { water: 1000 } }, { name: 'q', uid: 'u', role: 'FO' }); return ''; } catch (e) { return e.message; } }, rid[0]);
       rec('⑦ 불출 저장은 1,000을 줄이지 않고 거절', /999까지/.test(big), big);
       await page.fill('#chatIn', ''); await page.type('#chatIn', `${n} 휴지 1,000개`); await page.click('#chatSend'); await page.waitForTimeout(900); await page.evaluate(() => OPS.Chat.refresh()); await page.waitForTimeout(400);
@@ -199,6 +235,10 @@ async function withLinks(page) {
       rec('⑧ 호수가 나란한 글 = 불출 0 · 두 호수 모두 + 안내(미리보기 · 결과 줄)', !y.made.length && [y.pv, y.res].every(t => t.includes(n1) && t.includes(n2) && W.test(t)), JSON.stringify(y));
       const y2 = await send(`${n1}, ${n2} 담요 2개`);
       rec('⑧ 쉼표로 나란한 호수도 같음(불출 0 · 두 호수)', !y2.made.length && y2.res.includes(n1) && y2.res.includes(n2) && W.test(y2.res), JSON.stringify(y2));
+      const y3 = await send(`${n1},${n2} 옷걸이 7개씩`);
+      rec('⑧ "씩" = 방마다 바로 불출(쉼표 붙임)', y3.made.length === 2 && y3.made.every(m => JSON.stringify(m.i) === '{"hanger":7}'), JSON.stringify(y3));
+      const y4 = await send(`${n1} 12/31 재실 청소, ${n2} 세제 7개`);
+      rec('⑧ 다른 날짜 청소 = 오늘 것만 안내 · 나머지 건은 만듦', y4.made.length === 1 && /오늘 것만 청소표에 넣습니다/.test(y4.res), JSON.stringify(y4));
       // ⑨ 한 방 글에 하자 + 물건 = 시설 업무 1 + 불출 1, 한 마디에 섞였으면 물건은 결과 줄에 "기록 안 만듦"
       const T = () => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:tasks') || '{}')).filter(x => x.kind === 'repair').length), t0 = await T();
       const z = await send(`${n1} 따뜻한 물이 안 나와요 토퍼 1개도 주세요`), t1 = await T();

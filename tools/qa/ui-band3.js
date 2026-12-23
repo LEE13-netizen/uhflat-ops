@@ -7,7 +7,7 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
 const T = '2026-12-02';
 const bar = page => page.evaluate(() => { const b = document.getElementById('openbar'); if (!b || b.hidden) return null;
   const vis = e => e.getBoundingClientRect().width > 0;
-  return { hot: [...b.querySelectorAll('.obr .ob.hot')].filter(vis).map(e => e.dataset.bfset || e.textContent.trim()), more: (b.querySelector('[data-obmore]') || {}).textContent || '',
+  return { hot: [...b.querySelectorAll('.obr .ob.hot:not(.obf)')].filter(vis).map(e => e.dataset.bfset || e.textContent.trim()), more: (b.querySelector('[data-obmore]') || {}).textContent || '',
     prog: [...b.querySelectorAll('.obpg')].map(e => ({ k: e.dataset.bfset, t: e.textContent.replace(/\s+/g, ' ').trim(), late: e.classList.contains('late'), h: Math.round(e.getBoundingClientRect().height) })),
     chips: [...b.querySelectorAll('.obr .ob')].map(e => e.dataset.bfset || '') }; });
 (async () => {
@@ -72,7 +72,7 @@ const bar = page => page.evaluate(() => { const b = document.getElementById('ope
       window.__opened = []; OPS.ChatPins = { list: () => window.__pins.slice(), open: id => window.__opened.push(id) }; document.dispatchEvent(new Event('ops:chatpins')); });
     await page.waitForTimeout(300);
     const P = () => page.evaluate(() => { const o = document.getElementById('openbar'), v = e => e.getBoundingClientRect().width > 0;
-      return o && !o.hidden ? { hot: [...o.querySelectorAll('.obr .ob.hot')].filter(v).map(e => e.dataset.pinopen ? 'pin:' + e.dataset.pinopen : (e.dataset.bfset || 'x')), more: ((o.querySelector('[data-obmore]') || {}).textContent || '').trim(), t: (o.querySelector('[data-pinopen="12"]') || {}).title || '' } : null; });
+      return o && !o.hidden ? { hot: [...o.querySelectorAll('.obr .ob.hot:not(.obf)')].filter(v).map(e => e.dataset.pinopen ? 'pin:' + e.dataset.pinopen : (e.dataset.bfset || 'x')), more: ((o.querySelector('[data-obmore]') || {}).textContent || '').trim(), t: (o.querySelector('[data-pinopen="12"]') || {}).title || '' } : null; });
     const p1 = await P();
     rec('⑤ 「중요」 고정 = 띠 맨 앞 긴급 · 최근 고정 먼저(12 → 13 → 11) · 합쳐 3개 + [+n]', p1 && p1.hot.join() === 'pin:12,pin:13,pin:11' && /^\+\d+$/.test(p1.more), JSON.stringify(p1));
     rec('⑤ 툴팁 = 내용 · 고정한 사람', p1 && /욕실 천장/.test(p1.t) && /부서장B 님이 고정/.test(p1.t), p1 && p1.t);

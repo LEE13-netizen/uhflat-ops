@@ -129,11 +129,12 @@ async function look(page) {
       rec(`④ ${tag}: 대비 4.5 이상([자동 기록] ${cb.toFixed(2)} · 꼬리표 최소 ${cl.toFixed(2)})${mob ? ' · [자동 기록] 44px' : ''} · 넘침 0`, cb >= 4.5 && cl >= 4.5 && (!mob || a.bh >= 44) && a.docW <= a.vw && a.over === 0, JSON.stringify({ bh: a.bh, docW: a.docW, vw: a.vw, over: a.over }));
       // ⑤ 상태 띠 · 업무 카드
       const st = await page.evaluate(() => { const B = [...document.querySelectorAll('#ccKpiChat .chst')].filter(e => e.offsetParent); const J = [...document.querySelectorAll('#chatFeed .chmsg.job')];
-        return { tiles: B.map(b => b.textContent.replace(/\s+/g, ' ').trim()), h: Math.min(...B.map(b => b.getBoundingClientRect().height)), jobs: J.map(e => (e.querySelector('.chrm') || {}).textContent || ''), band: J.length ? getComputedStyle(J[0], '::before').width : '' }; });
-      rec(`⑤ ${tag}: 상태 띠 4칸(진행 중 1) · 업무 카드 2(1713 · 1405, 왼쪽 색 띠)${mob ? ' · 칸 44px 이상' : ''}`, st.tiles.length === 4 && /^진행 중 1$/.test(st.tiles[0]) && /^확인 필요/.test(st.tiles[1]) && /^기한 지남/.test(st.tiles[2]) && /^오늘 완료/.test(st.tiles[3]) && st.jobs.join(',') === '1713,1405' && st.band === '4px' && (!mob || st.h >= 44), JSON.stringify(st));
-      await page.locator('#ccKpiChat [data-chstf="doing"]').click(); await page.waitForTimeout(200);
-      const f1 = await page.evaluate(() => ({ n: document.querySelectorAll('#chatFeed .chmsg').length, on: document.querySelector('#ccKpiChat [data-chstf="doing"]').getAttribute('aria-pressed') }));
-      await page.locator('#ccKpiChat [data-chstf="doing"]').click(); await page.waitForTimeout(200);
+        const C = [...document.querySelectorAll('#chatChips .chstc')].filter(e => e.offsetParent);
+        return { chips: C.map(b => b.textContent.replace(/\s+/g, ' ').trim()), tiles: B.map(b => b.textContent.replace(/\s+/g, ' ').trim()), h: Math.min(...B.map(b => b.getBoundingClientRect().height)), jobs: J.map(e => (e.querySelector('.chrm') || {}).textContent || ''), band: J.length ? getComputedStyle(J[0], '::before').width : '' }; });
+      rec(`⑤ ${tag}: 위 칸 = 「20분 넘은 업무」 하나 · 거르기 칩에 진행 중 1(결정 473) · 업무 카드 2(1713 · 1405, 왼쪽 색 띠)${mob ? ' · 칸 44px 이상' : ''}`, st.tiles.length === 1 && /^20분 넘은 업무/.test(st.tiles[0]) && st.chips.includes('진행 중 1') && !st.chips.some(x => / 0$/.test(x)) && st.jobs.join(',') === '1713,1405' && st.band === '4px' && (!mob || st.h >= 44), JSON.stringify(st));
+      await page.locator('#chatChips [data-chstf="doing"]').click(); await page.waitForTimeout(200);
+      const f1 = await page.evaluate(() => ({ n: document.querySelectorAll('#chatFeed .chmsg').length, on: document.querySelector('#chatChips [data-chstf="doing"]').getAttribute('aria-pressed') }));
+      await page.locator('#chatChips [data-chstf="doing"]').click(); await page.waitForTimeout(200);
       const f2 = await page.evaluate(() => document.querySelectorAll('#chatFeed .chmsg').length);
       rec(`⑤ ${tag}: [진행 중] 1번 = 그 업무 1건만 · 다시 누르면 전체(사람 글 3)`, f1.n === 1 && f1.on === 'true' && f2 === 3, JSON.stringify({ f1, f2 }));
       const sc = await page.evaluate(src => { const bgOf = new Function('return ' + src)(); const b = document.querySelector('#ccKpiChat .chst b'), r = document.querySelector('#chatFeed .chrm'); return [b, r].map(e => ({ fg: getComputedStyle(e).color, bg: bgOf(e) })); }, bgOf.toString());

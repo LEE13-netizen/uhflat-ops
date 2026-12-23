@@ -41,7 +41,8 @@ const files = page => page.evaluate(() => Object.keys(window.__fakeSt.files).fil
 const photo = async page => Buffer.from(await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 1600; c.height = 1200; const x = c.getContext('2d'); for (let i = 0; i < 120; i++) { x.fillStyle = `hsl(${i * 37 % 360} 70% ${30 + i % 40}%)`; x.fillRect((i * 97) % 1600, (i * 61) % 1200, 300, 220); } return c.toDataURL('image/png').split(',')[1]; }), 'base64');
 const dlgRow = (page, id) => page.evaluate(id => { const r = document.querySelector(`#dlg [data-iprow="${id}"]`); if (!r) return null; const sel = r.querySelector('[data-inspplace]'), l = r.querySelector('.ipl');
   return { tail: l ? l.textContent.replace(/\s+/g, ' ').trim() : '', note: !!r.querySelector('[data-inspnote]'), place: sel ? sel.value : null, places: sel ? [...sel.options].map(o => o.textContent) : [], photo: !!r.querySelector('#ipPhotoIn'), img: !!r.querySelector('.fsphs img'), warn: (r.querySelector('.fsphn') || {}).textContent || '', reg: !!r.querySelector('[data-insplost]') }; }, id);
-const bar = page => page.evaluate(() => { const b = document.querySelector('.lostbar'); if (!b) return null;
+const bar = page => page.evaluate(() => { const c = document.querySelector('[data-obfold="lost"][aria-expanded="false"]'); if (c) c.click();   // 결정 473: 카드 대신 띠 칩 「새 분실물 n ▾」 → 누르면 펼침
+  const b = document.querySelector('.lostbar'); if (!b) return null;
   return { head: (b.querySelector('.lbh b') || {}).textContent || '', go: !!b.querySelector('[data-lostgo]'), rows: [...b.querySelectorAll('.lbr')].map(r => ({ t: r.textContent.replace(/\s+/g, ' ').trim(), id: (r.querySelector('[data-lostseen]') || { dataset: {} }).dataset.lostseen || '' })), h: [...b.querySelectorAll('button')].map(x => Math.round(x.getBoundingClientRect().height)) }; });
 const hangul = (page, sel) => page.evaluate(sel => { const e = document.querySelector(sel); if (!e) return ['(없음)']; const c = e.cloneNode(true); c.querySelectorAll('[data-noi18n], option').forEach(x => x.remove()); return (c.textContent.match(/[가-힣][가-힣 ·]*/g) || []).slice(0, 5); }, sel);
 const PASTE = ['가짜 이전 손님 물건 유무 (청소 전일 때만 확인)', '가짜 두고 간 물건 확인', '가짜 손님 물건 서랍 확인', '가짜 수건 채움'].join('\n');
@@ -180,7 +181,7 @@ const PASTE = ['가짜 이전 손님 물건 유무 (청소 전일 때만 확인)
   B = await bar(F); C = await card(); t0 = await toastT(F);
   rec('⑤-5 카드에서 남은 것을 모두 [받았음] → 맨 위 줄 사라짐 · 꼬리표 없음 · 마지막 안내에는 "남은" 글 없음 · 누른 줄이 자리를 옮기지 않음', B === null && C.rows.every(x => !x.nw) && /분실물 받았습니다/.test(t0) && !/남은 새 분실물|옮겨졌습니다/.test(t0), t0);
   await tap(F, `#lostCard [data-lostunseen="${first}"]`); await F.waitForTimeout(500);
-  lost = await lostOf(F); y = lost.find(x => x.id === first); B = await bar(F); t0 = await toastT(F);
+  lost = await lostOf(F); y = lost.find(x => x.id === first); t0 = await toastT(F); await F.evaluate(() => document.querySelector('#tabs [data-tab="board"]').click()); await F.waitForTimeout(400); B = await bar(F);   // 결정 473: 칩은 일하는 화면(운영판)에서
   rec('⑤-6 [받았음 취소] → 받은 기록 지움 · 다시 「새 분실물 1건」 · 한 줄 안내', y && !y.seen && B && /새 분실물 1건/.test(B.head) && /받았음을 취소했습니다/.test(t0), `${t0} · ${B && B.head}`);
   // 고객 전달로 끝내면 새 분실물에서 빠진다(받지 않았어도)
   await F.evaluate(async id => { const x = (await window.OPS.Store.get('lostFound', id)); await window.OPS.Desk.setLost(Object.assign({ id }, x), '고객 전달', { role: 'FO', name: '이프론', uid: 'u-f' }); }, first);
@@ -189,7 +190,7 @@ const PASTE = ['가짜 이전 손님 물건 유무 (청소 전일 때만 확인)
   // 영문 화면
   await F.evaluate(async id => { await window.OPS.Desk.setLost(Object.assign({ id }, await window.OPS.Store.get('lostFound', id)), '보관', { role: 'FO', name: '이프론', uid: 'u-f' }); }, first);
   await F.evaluate(() => localStorage.setItem('opsFrameUi:lang', 'en')); await F.reload(); await F.waitForTimeout(900); await closeDlg(F);
-  const hb = await hangul(F, '.lostbar');
+  await bar(F); const hb = (await hangul(F, '.lostbar')).concat(await hangul(F, '#openbar .obf'));
   rec('⑤-8 영문 화면: 「새 분실물」 줄에 한글이 남지 않음(호수 · 물건 글 · 사람 이름 제외)', (await bar(F)) !== null && hb.filter(t => !/오본관|박하나|본관|신관/.test(t)).length === 0, hb.join(' | '));
   rec('⑤-9 프론트 화면: 오류 없음 · 서버 규칙 흉내 거절 0건', errs(fo.log).length === 0 && (await F.evaluate(() => (window.__guardViol || []).length)) === 0, errs(fo.log).slice(0, 2).join(' | '));
 

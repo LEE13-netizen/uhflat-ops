@@ -566,7 +566,7 @@ details.hfold[open]>summary{margin-bottom:8px}
   .obpg .obl{font-size:0}.obpg .obl::before{content:attr(data-s);font-size:12.5px}   /* 휴대폰: 짧은 이름(퇴실 · 입실) — 글자는 그대로 두고 보이는 것만 */
   .ob.obpgt,.ob.obnote{min-height:44px}
   .obpg em,.obpg .obdue{display:none}   /* 휴대폰: "· 15시 지남" 글은 숨기고 빨간 막대로만(숫자가 잘리지 않게) */
-  .openbar.pgfold .ob.obpgt{order:-1}   /* 펼침 단추를 긴급 칩 앞에 — 옆으로 밀지 않아도 보이게 */
+  .openbar.pgfold .ob.obpgt{order:1}   /* 2026-12-23 결정 473: 진행 숫자는 급한 칩 뒤로 — 급한 것이 옆으로 밀려 안 보이지 않게 */
   .openbar .obh{display:none}
 }
 /* [web] VIP 객실(인스펙 필요) — 밝은/어두운 화면 모두 대비 */

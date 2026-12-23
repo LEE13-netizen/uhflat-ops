@@ -32,8 +32,8 @@ const answer = (page, text) => { page.removeAllListeners('dialog'); page.on('dia
     rec('③⑥ 운영 요약 칸: 툴팁 기호 · "퇴실 시간 지남" 글(테두리 없음)', cw && /⇄ 퇴실→입실/.test(cw.t) && /퇴실 시간 지남/.test(cw.t) && !cw.late, cw ? cw.t : '없음');
     // ② 미마감 줄: 예측 없이 실제 숫자 (12:30)
     await page.clock.setSystemTime(new Date('2026-12-02T12:30:00+09:00')); await page.evaluate(() => document.querySelector('[data-tab="board"]').click()); await page.waitForTimeout(500);
-    const bar = (await page.locator('#openbar').innerText().catch(() => '')).replace(/\s+/g, ' ');
-    rec('② 미마감 줄 = 필요 시간당 N실 · 최근 1시간 M실(예측 문구 없음)', /필요 시간당 \d+실 · 최근 1시간 \d+실/.test(bar) && !/부족 예상/.test(bar), bar.slice(0, 120));
+    const bar = await page.evaluate(() => { const e = document.querySelector('#openbar [data-bfset="o-arrnot"]'); return e ? e.textContent.replace(/\s+/g, ' ').trim() + ' / ' + e.title : ''; });   // 결정 473: 칩은 짧게, 자세한 숫자는 올려 두면(title)
+    rec('② 미마감 줄 = 「입실 준비 안 됨 n」 · 자세히(title) = 시간당 N실 필요 · 최근 1시간 M실(예측 문구 없음)', /^입실 준비 안 됨 \d+ \//.test(bar) && /시간당 \d+실이 필요/.test(bar) && /최근 1시간에 실제로 \d+실/.test(bar) && !/부족 예상/.test(bar), bar.slice(0, 120));
     // ⑦ 대응표
     await page.evaluate(() => document.querySelector('[data-tab="work"]').click()); await page.waitForTimeout(400);
     const pm = await page.locator('.pmap').first().textContent().catch(() => '');

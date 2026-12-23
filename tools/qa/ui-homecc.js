@@ -90,10 +90,10 @@ async function boot(b, auth, opt) {
       const miss = [];
       for (const t of tabs) {
         await page.evaluate(t => { const x = document.querySelector(`#tabs [data-tab="${t}"]`) || document.querySelector(`#view [data-tab="${t}"]`); if (x) x.click(); else { OPS.homeGo(); document.querySelector('#view [data-tab="board"], #tabs [data-tab="board"]').click(); document.querySelector(`#view [data-tab="${t}"]`).click(); } }, t); await page.waitForTimeout(250); await shut(page);
-        const h = await page.evaluate(() => { const x = document.querySelector('#view .backbar.ccback .home[data-home]'); return x ? Math.round(x.getBoundingClientRect().height) : 0; });
-        if (h < 44) { miss.push(t + ':' + h); continue; }
+        const h = await page.evaluate(() => { const x = [...document.querySelectorAll('#view .backbar.ccback .home[data-home], #rail .rm[data-tab="center"]')].filter(e => e.offsetParent); document.querySelectorAll('[data-qahome]').forEach(e => e.removeAttribute('data-qahome')); if (x.length !== 1) return 'n' + x.length; x[0].dataset.qahome = '1'; return true ? Math.round(x[0].getBoundingClientRect().height) : 0; });   // 결정 473: 왼쪽 메뉴 줄이 보이면 그 단추, 없으면 제목 앞 단추 — 늘 하나
+        if (!(h >= 44)) { miss.push(t + ':' + h); continue; }
         if (SH && t === 'rooms') await page.screenshot({ path: SH + '/pc-rooms.png' });
-        await page.click('#view .backbar.ccback .home[data-home]'); await page.waitForTimeout(250);
+        await page.click('[data-qahome]'); await page.waitForTimeout(250);
         if (!(await onC(page))) miss.push(t + ':notcenter');
       }
       rec('② 모든 화면 위 [커맨드 센터](44px 이상) 1번 → 커맨드 센터 · 빠진 화면 0', miss.length === 0 && tabs.length >= 8, JSON.stringify({ tabs, miss }));

@@ -159,8 +159,10 @@
   }
   // 확인 필요(na/와 같은 묶음: 배달 후보 · 정비 미실시 설명은 따로)
   function needs(book, day) {
-    return BL.flatMap(b => (((book.days[day] || {})[b] || {}).issues || []).filter(x => x.code !== "delivery" && x.code !== "skip" && !(x.code === "skipdone" && book.ovr[rkey(day, b, x.room)])).map(x => Object.assign({ b }, x)));
+    return BL.flatMap(b => (((book.days[day] || {})[b] || {}).issues || []).filter(x => x.code !== "delivery" && x.code !== "skip" && !(x.code === "skipdone" && book.ovr[rkey(day, b, x.room)])).map(x => Object.assign({ b }, x)).concat(((book.gaps || {})[day] || {})[b] ? [Object.assign({ b, code: "norecb", room: "", row: "" }, book.gaps[day][b])] : []));
   }
+  // 확인 필요 "실 · 건" 수: 묶은 줄(호수 여러 개)은 방 수만큼 센다
+  const needCount = list => (list || []).reduce((a, x) => a + (x.n || 1), 0);
 
   // 월 합계(청소비 = 날마다 엔진 dayAmount 합 + 관리비) · 정산 탭 검산(엔진 checkSettle)
   function month(book, ym) {
@@ -194,7 +196,37 @@
   }
   function bOf(id, master) { const r = master && master.rooms && master.rooms[id]; const b = (r && r.b) || String(id || "").split("-")[0]; return b === "main" || b === "annex" ? b : null; }
   function noOf(id, master) { const r = master && master.rooms && master.rooms[id]; return String((r && r.no) || String(id || "").split("-").slice(1).join("-")); }
-  function fromOps(book, day, svc, dels, master, days) {
+  // [2026-12-22 재검수 C5] 청소표(그날 cleanSheet)와 맞춰 보기 — 완료 기록만 세면 기록이 빠진 방은 아무 데도 안 나와 「정상 완료」가 됐다.
+  //   해야 할 방 = 객실청소 + 요청 시간이 있는 재실 · 전체재실(시간이 없는 재실은 엔진 · 청소표 규칙대로 청소 없는 방 → 수만 따로, 확인 필요 아님). 준비완료(455)는 대상 아님
+  //   ① 완료 없음 n실(호수) ② 종류 다름 · 청소표에 없는 방 n실 ③ 그 동 기록이 거의 없으면(0실, 또는 10실 이상 중 30% 미만) 방마다 대신 한 줄 ④ 오늘은 진행 중 한 줄 ⑤ 그 동 기록이 아예 없으면 book.gaps
+  //   건수 · 금액에는 손대지 않는다(확인 필요만 더함)
+  function checkSheet(book, day, b, R, seen, ctx) {
+    const { sheet, reqs, svcBy, master, today } = ctx, short = { "객실청소": "퇴실", "전체재실": "전체", "재실청소": "재실" };
+    const ids = Object.keys(sheet || {}).filter(id => bOf(id, master) === b), no = id => noOf(id, master), byNo = (x, y) => (+x.no || 0) - (+y.no || 0);
+    const hasTime = id => { const q = reqs[id], s = svcBy[id]; return !!((q && (q.from || q.to)) || (s && (s.start || (s.reply && s.reply.type === "time")))); };
+    const plan = ids.filter(id => OPS_KIND[sheet[id]]), due = plan.filter(id => sheet[id] === "객실청소" || hasTime(id) || (seen[id] && seen[id].done));
+    const doneN = due.filter(id => seen[id] && seen[id].done).length, m = due.length;
+    if (!R) {
+      if (plan.length && !m) return;   // 청소표에도 할 청소가 없던 날(요청 없는 재실뿐)
+      book.gaps[day] = book.gaps[day] || {};
+      book.gaps[day][b] = { planned: m, text: m ? `이 날은 OPS 완료 기록이 없음(0/${m}실) — 청소표로 정산하세요` : "이 날은 OPS 완료 기록이 없음 — 청소가 없던 날인지 청소표로 확인" };
+      return;
+    }
+    R.planned = m; R.noReq = plan.filter(id => !due.includes(id) && !seen[id]).length;
+    if (ctx.unread) return;   // 청소표 자료를 아예 못 읽음(days = null) — 날마다 되풀이하지 않고 화면이 한 번 알린다
+    const add = (code, text, rooms) => R.issues.push(Object.assign({ code, room: "", row: "", text }, rooms ? { rooms, n: rooms.length } : {}));
+    if (!ids.length) { add("nosheet", "이 날 청소표 자료가 OPS에 없어 빠진 방이 있는지 맞춰 보지 못함 — 청소표로 확인"); return; }
+    const miss = due.filter(id => !seen[id]), sparse = m > 0 && (doneN === 0 || (m >= 10 && doneN / m < .3)), left = due.filter(id => !seen[id] || seen[id].open).length;
+    const dropOpen = () => { const s = new Set(due.map(no)); R.issues = R.issues.filter(x => !(x.code === "open" && s.has(x.room))); };
+    if (day === today && left > 0) { dropOpen(); add("today", `오늘은 아직 진행 중 — 완료 ${doneN}/${m}실. 끝난 뒤 다시 확인`); }
+    else if (sparse) { dropOpen(); add("sparse", `이 날은 OPS 완료 기록이 거의 없음(${doneN}/${m}실) — 청소표로 정산하세요`); }
+    else if (miss.length) add("nodone", "청소표에 있는데 OPS 완료 기록이 없음 — 완료를 안 눌렀는지, 청소를 안 했는지 확인", miss.map(id => ({ no: no(id), t: short[sheet[id]] })).sort(byNo));
+    const diff = Object.keys(seen).filter(id => seen[id].done && OPS_KIND[seen[id].kind] && seen[id].b === b && sheet[id] !== seen[id].kind);
+    if (diff.length) add("kinddiff", "OPS 완료 기록과 청소표의 청소 종류가 다름 — 어느 쪽이 맞는지 확인(금액은 OPS 기록대로)", diff.map(id => ({ no: no(id), t: `OPS ${short[seen[id].kind]} / 청소표 ${short[sheet[id]] || sheet[id] || "없음"}` })).sort(byNo));
+  }
+  function fromOps(book, day, svc, dels, master, days, today) {
+    const dayDoc = (days || []).find(x => x && x.id === day) || {}, seen = {}, svcBy = {};
+    book.gaps = book.gaps || {}; if (book.gaps[day]) delete book.gaps[day];
     // 2026-12-22 대표 결정 455 = 가: 「준비완료」 방(오늘 입실만 · 어제 청소를 마친 방, 청소표 종류 = 준비완료)의 완료는 업체 청소비로 청구하지 않음 → 확인 필요에서 빼고 0원(정비X "준비완료 · 청구 없음")
     //   OPS 완료 도장에는 준비완료 종류가 없어(종류 "") 그날 청소표 연동 종류(roomDays[날짜].cleanSheet[객실])로 가려낸다. 못 읽으면 예전처럼 확인 필요
     const ready = id => { const dd = (days || []).find(x => x && x.id === day); return !!(dd && dd.cleanSheet && dd.cleanSheet[id] === "준비완료"); };
@@ -203,11 +235,13 @@
     (svc || []).filter(d => d.date === day).forEach(d => {
       const id = d.roomId || String(d.id || "").split("__")[1] || "", b = bOf(id, master);
       if (!b) { unknownB++; return; }
+      svcBy[id] = d;
       const R = mk(b), room = noOf(id, master), rt = master && master.rooms && master.rooms[id] && master.rooms[id].type;
       R.rows++;
       const st = d.done || d.cleaned || null;
       const issue = (code, text) => R.issues.push({ code, room, row: "", text });
       if (st) {
+        seen[id] = { b, done: true, kind: st.kind };
         if (!("kind" in st)) { issue("nokind", "완료 기록에 청소 종류가 없음(기록 형식이 들어오기 전 완료) — 청소표로 확인"); return; }
         const kind = OPS_KIND[st.kind];
         const dirtyMark = !!((d.done && d.done.dirty === true) || (d.cleaned && d.cleaned.dirty === true));   // 준비완료인데 더티룸 표시 = 청구 판단을 사람이(아래 확인 필요로)
@@ -224,12 +258,14 @@
         return;
       }
       const type = mapType(b, rt);
-      const skip = reason => R.list.push({ room, row: "", type: type || "", kind: "", status: "skip", reason, review: false, opt: "", done: false, memo: false, deliv: 0 });
+      const skip = reason => { seen[id] = { b }; return R.list.push({ room, row: "", type: type || "", kind: "", status: "skip", reason, review: false, opt: "", done: false, memo: false, deliv: 0 }); };
       if (d.ext) return skip("연장(OPS)");
       if (d.reply && d.reply.type === "refuse") return skip("청소 X(OPS 손님 거부)");
       if (d.reply && d.reply.type === "none") return skip("무응답 · 완료 없음(OPS)");
+      if (d.co || d.start) seen[id] = { b, open: true };
       if (d.co || d.start) issue("open", "청소를 시작했거나 퇴실했는데 완료 기록이 없음 — 완료 누락인지 확인");
     });
+    BL.forEach(b => checkSheet(book, day, b, recs[b], seen, { sheet: dayDoc.cleanSheet, reqs: dayDoc.requests || {}, svcBy, master, today, unread: days === null }));
     BL.forEach(b => {
       const R = recs[b]; if (!R) return;
       // 배달(문앞) = 더티룸 표시 건수(본관). 불출 완료는 정산 기준이 아님(12-08 대표 결정 49 — 더티룸은 청소표의 배달 기입과 같음). 직접 입력("실제")이 있으면 그것이 우선(delivery())
@@ -245,12 +281,14 @@
   function compareDay(a, f, day) {
     const out = [];
     BL.forEach(b => {
-      const x = dayCounts(a, day, b), y = dayCounts(f, day, b); if (!x || !y) return;
+      const x = dayCounts(a, day, b), y = dayCounts(f, day, b);
+      if (!x && y) { out.push({ b, t: null, k: "완료 기록", ops: "없음", file: "있음" }); return; }   // 재검수 C5: 한 동 기록이 통째로 없는데 "모두 같음"으로 세던 것
+      if (!x || !y) return;
       CL().BLDG[b].types.forEach(t => KINDS.forEach(k => { if (x[t][k] !== y[t][k]) out.push({ b, t, k, ops: x[t][k], file: y[t][k] }); }));
       const dx = delivery(a, day, b), dy = delivery(f, day, b); if (dx !== dy) out.push({ b, t: null, k: "배달", ops: dx, file: dy });
     });
     return out;
   }
 
-  G.SettleClean = { DELIV_DEFAULT, emptyBook, readFile, scrub, fromOps, compareDay, mapType, OPS_KIND, finalStatus, delivOn, delivery, dayCounts, dayCountsBase, dayAmount, settleDay, roomsOf, doneInfo, dayDiff, needs, month, rkey, prices, BL, KINDS, DV_TYPE, ENGINE_VER };
+  G.SettleClean = { DELIV_DEFAULT, emptyBook, readFile, scrub, fromOps, compareDay, mapType, OPS_KIND, finalStatus, delivOn, delivery, dayCounts, dayCountsBase, dayAmount, settleDay, roomsOf, doneInfo, dayDiff, needs, needCount, month, rkey, prices, BL, KINDS, DV_TYPE, ENGINE_VER };
 })(typeof window !== "undefined" ? window : globalThis);

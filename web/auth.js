@@ -164,6 +164,7 @@
 
   // ---------- 앱 시작 ----------
   let started = false;
+  const outMark = () => { if (started) try { sessionStorage.setItem("ops.intro", "out"); } catch (e) {} };   // 쓰다가 로그인 화면으로 돌아감 → 인트로(web/space-intro.js, 결정 491)
   function startApp() {
     if (started) return; started = true;
     try { TAB.setItem(LAST_KEY, String(Date.now())); } catch (e) {}   // 들어온 시각 = 마지막 사용(화면 파일을 불러오는 중 새로고침해도 로그인 유지)
@@ -365,6 +366,7 @@
     try { TAB.removeItem(AUTH_KEY); TAB.removeItem(LAST_KEY); localStorage.removeItem(AUTH_KEY); localStorage.removeItem("opsFrameUi:role"); localStorage.removeItem("opsNA:v1"); } catch (e) {}   // 2026-12-06 야간 검수(na/) 출입 표도 지운다
     try { sessionStorage.removeItem("ops.view"); sessionStorage.removeItem("ops.phDraft"); sessionStorage.removeItem("ops.phNoCap"); } catch (e) {}   // ERR-068: 잠그면 "보던 자리"도 지운다(다음 사람은 자기 부서 첫 화면부터)
     try { Object.keys(sessionStorage).filter(k => k.indexOf("ops.find:") === 0).forEach(k => sessionStorage.removeItem(k)); } catch (e) {}   // 2026-12-07 업무 검색 "최근에 찾은 것"도 지운다(js/app.js findForget과 같은 칸)
+    outMark();
     window.OPS_LEAVING = true;   // 잠금으로 나가는 중에는 "적던 글" 경고를 띄우지 않는다(로그인 정보를 이미 지웠다)
     location.replace(location.pathname + location.search);
   }
@@ -597,7 +599,7 @@
   window.addEventListener("pageshow", e => {
     if (!e.persisted || !started) return;
     let has = false; try { has = !!TAB.getItem(AUTH_KEY); } catch (x) {}
-    if (!has) { window.OPS_LEAVING = true; location.replace(location.pathname + location.search); }
+    if (!has) { outMark(); window.OPS_LEAVING = true; location.replace(location.pathname + location.search); }
   });
 
   // ---------- 가입 신청 ----------
@@ -787,5 +789,5 @@
     } catch (e) {}
     renderGate();
   })();
-  sb.auth.onAuthStateChange(ev => { if (ev === "SIGNED_OUT" && started) { window.OPS_LEAVING = true; location.replace(location.pathname + location.search); } });
+  sb.auth.onAuthStateChange(ev => { if (ev === "SIGNED_OUT" && started) { outMark(); window.OPS_LEAVING = true; location.replace(location.pathname + location.search); } });
 })();

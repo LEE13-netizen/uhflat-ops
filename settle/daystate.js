@@ -47,6 +47,7 @@
         n += e.n_ok || 0;
         const file = files.has(ch) || !!e.platform;
         if (e.n_skip > 0) { miss.push(L.isNoCh(ch) || ch === "채널 미확인" ? `채널 모름 ${e.n_skip}건` : file ? `${ch} 파일 기간 밖 ${e.n_skip}건` : `${ch} 파일 없음`); return; }   // 대조 안 한 예약의 금액이 섞여 있어 나머지를 말할 수 없음
+        if (!file && e.n_all > 0 && !e.n_ok && !e.n_bad) { miss.push(L.isNoCh(ch) || ch === "채널 미확인" ? `채널 모름 ${e.n_all}건` : `${ch} 파일 없음`); return; }   // 장부에는 예약이 있는데 파일이 없어 대조하지 않음(C8 뒤로 n_skip에 안 잡힘) — 「일치」가 아니다
         if (e.n_miss) miss.push(`${ch} 예약표에 있는데 대조 못 함 ${e.n_miss}건`);
         const P = X.parts({ file, diff: file ? e.sheet - e.platform : null }, all.filter(p => p.ch === ch && mine(p)).map(p => ["", p.v]).concat((r.items || []).filter(x => x.d === d && x.ch === ch && mine(x)).map(x => ["", x.v])));
         if (P && P.rest) rest.push({ ch, v: P.rest });

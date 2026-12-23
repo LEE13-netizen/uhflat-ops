@@ -28,4 +28,13 @@ const B8 = { main: [r1, [502, d, 1, 88000, COL['에어비앤비'], '에어비앤
   const { m } = L.month({ main: [[501, '2026-12-31', 2, 200000, AG, memo('1800000001')]] }, [file('아고다.xlsx', [['1800000001', 200000, '2026-12-31', '2027-01-02']])]); ok(m.items.some(i => /달을 넘는 칸/.test(i.k) && i.v === -100000), '월: 달을 넘는 병합 칸의 나눔 차이도 풀이됨 — ' + JSON.stringify(m.items)); }
 { const w = L.scr(), a = { ch: '아고다', state: 'ok', file: true, diff: 5000 }, b = Object.assign({}, a); w.SettleExplain.mark(a, []); w.SettleExplain.mark(b, [['x', 5000]]);
   ok(a.state === 'rest' && b.state === 'ok' && /설명 안 됨/.test(w.SettleLedger.html([Object.assign({ sheet: 1, platform: 1, n_all: 1 }, a)])), 'C12 풀이가 안 되는 차이가 남은 줄은 「맞음」이 아니라 「설명 안 됨」'); }
+// 날짜 상태: 파일이 없는 플랫폼의 예약이 있는 날은 「일치」가 아니다
+{ const D1 = '2026-12-10', D2 = '2026-12-11', D3 = '2026-12-12', b = { main: [[501, D1, 1, 100000, AG, memo('1800000001')], [502, D1, 1, 85000, null, memo('4123450001', '부킹닷컴')], [503, D2, 1, 50000, AG, memo('1800000002')], [504, D2, 1, 77000, null, '현장결제 - 시험'], [501, D3, 1, 88000, COL['에어비앤비'], '에어비앤비 - 시험\n\nHMABCD1234']], annex: [[302, D3, 1, 40000, AG, memo('1800000003')]] };
+  const ag = L.file('아고다.xlsx', [['1800000001', 100000, D1, D2], ['1800000002', 50000, D2, D3], ['1800000003', 40000, D3, '2026-12-13']]), bk = L.file('부킹닷컴.xlsx', [{ raw: ['4123450001', 'X Y', D1, D2, 100000, '15%', 15000, 'ok'] }], ['예약 번호', '예약자', '체크인', '체크아웃', '요금', '수수료율', '수수료 금액', '예약 상태']);
+  const one = L.day(b, [ag]), two = L.day(b, [ag, bk]), st = (x, d, B) => x.w.SettleDayState.of({ d, r: x.r, bld: B || 'all', issues: [] }), t = s => s.text + (s.why.length ? '(' + s.why.join(' / ') + ')' : '');
+  ok(st(one, D1).k === 'pre' && /부킹닷컴 파일 없음/.test(t(st(one, D1))), '날짜 상태: 두 플랫폼 중 한 파일만 올린 날 = 대조 전 · ' + t(st(one, D1)));
+  ok(st(two, D1).k === 'ok', '날짜 상태: 두 플랫폼 파일을 모두 올린 날 = 일치 · ' + t(st(two, D1)));
+  ok(st(two, D3).k === 'pre' && /에어비앤비 파일 없음/.test(t(st(two, D3))) && st(two, D3, 'annex').k === 'ok', '날짜 상태: 에어비앤비 예약이 있는 날 = 대조 전, 그 예약이 없는 신관만 보면 일치');
+  ok(st(two, D2).k === 'ok', '날짜 상태: 대조 파일이 원래 없는 현장결제만 더 있는 날 = 일치');
+  ok(one.w.SettleDayState.of({ d: D1, r: null, bld: 'all', issues: [] }).k === 'pre' && st(two, '2026-12-20').k === 'pre', '날짜 상태: 파일을 하나도 올리지 않은 날 · 파일 기간 밖 = 대조 전'); }
 console.log(fail ? 'SOME FAIL' : 'ALL PASS'); process.exit(fail ? 1 : 0);

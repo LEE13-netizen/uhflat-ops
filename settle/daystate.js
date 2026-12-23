@@ -47,7 +47,8 @@
         n += e.n_ok || 0;
         const file = files.has(ch) || !!e.platform;
         if (e.n_skip > 0) { miss.push(L.isNoCh(ch) || ch === "채널 미확인" ? `채널 모름 ${e.n_skip}건` : file ? `${ch} 파일 기간 밖 ${e.n_skip}건` : `${ch} 파일 없음`); return; }   // 대조 안 한 예약의 금액이 섞여 있어 나머지를 말할 수 없음
-        const P = X.parts({ file, diff: file ? e.sheet - e.platform : null }, all.filter(p => p.ch === ch && mine(p)).map(p => ["", p.v]));
+        if (e.n_miss) miss.push(`${ch} 예약표에 있는데 대조 못 함 ${e.n_miss}건`);
+        const P = X.parts({ file, diff: file ? e.sheet - e.platform : null }, all.filter(p => p.ch === ch && mine(p)).map(p => ["", p.v]).concat((r.items || []).filter(x => x.d === d && x.ch === ch && mine(x)).map(x => ["", x.v])));
         if (P && P.rest) rest.push({ ch, v: P.rest });
       }));
       // 예약표 장부에는 있는데 대조 결과에 없는 예약 · 금액이 있으면 다 대조한 날이 아니다

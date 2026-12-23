@@ -13,9 +13,9 @@
 
   // 파일 읽기(엔진) — files: [{name, bytes, sha256}]
   // sync(결정 270): { parts, salt } = 예약표 연동 자료(settle/sheet-mode.js fetch). 있으면 예약표 파일 없이 계산(파일을 함께 올리면 파일이 우선 — 예비)
-  let B = null, HAVE = null;   // HAVE = 연동 자료에 칸이 있는 달(재검수 ③), 예약표 파일이면 null
+  let B = null, HAVE = null, PARTS = null, FCH = [];   // HAVE = 연동 자료에 칸이 있는 달(재검수 ③), 예약표 파일이면 null
   function load(files, sync) {
-    B = null; HAVE = null;
+    B = null; HAVE = null; PARTS = null; FCH = [];
     const E = R(), out = { files: [], errors: [], months: [] };
     const sheets = [], plats = [];
     files.forEach(f => {
@@ -48,7 +48,9 @@
     });
     if (out.errors.length) return out;
     // 연동 자료: 플랫폼 파일을 읽은 뒤(대신 메모가 플랫폼 값으로 만들어짐) 엔진 입력을 넣는다 — settle/sheet-sync.js
-    if (useSync) { B = G.SettleSync.apply(E, sync.parts, sync.salt, G); out.syncStats = B.stats; HAVE = G.SettleSync.monthsOf(sync.parts); }
+    if (useSync) { B = G.SettleSync.apply(E, sync.parts, sync.salt, G); out.syncStats = B.stats; HAVE = G.SettleSync.monthsOf(sync.parts); PARTS = sync.parts; }
+    else if (G.SettleCover) { const p = G.SettleCover.partsOf(E); PARTS = p.length ? p : null; }
+    FCH = out.files.filter(f => f.kind === "platform" && f.channel).map(f => E.findChannelDef(f.channel) || f.channel);
     E.setInputs({ mmSettleFiles: [] });      // 지급 내역은 이번 판에 없음
     out.months = Object.keys(months).sort();
     out.monthCount = months;
@@ -111,11 +113,13 @@
         sheet: r.S_M || 0, plat: r.C_M || 0, why: r.blank ? `연동 자료에 ${+M.slice(5, 7)}월 예약표 칸이 없습니다` : maskLong((B ? B.clean : String)(is.msg || "")) }; });
     rows.filter(r => r.blank).forEach(r => { let g = lack.find(x => x.ch === r.ch && x.kind === "sheet"); if (!g) lack.push(g = { ch: r.ch, kind: "sheet", n: 0, amt: 0, from: r.checkin, to: r.checkin }); g.n++; if (r.checkin < g.from) g.from = r.checkin; if (r.checkin > g.to) g.to = r.checkin; });
     lack.forEach(g => { if (g.kind === "sheet") g.amt = lacks.filter(x => x.kind === "sheet" && x.ch === g.ch).reduce((a, x) => a + x.plat, 0); });   // 예약표 자료가 없는 예약의 금액 = 플랫폼 파일 금액
+    // C8 · C12(settle/cover.js): 표의 「예약표」(그 달 밤 금액 전체)와 엔진이 대조한 금액의 차이 풀이 · 대조 못 한 예약표 예약
+    const CV = PARTS && G.SettleCover ? G.SettleCover.month({ parts: PARTS, M, chKey: c => E.findChannelDef(c) || c, fileChs: FCH, rows: rows.map(r => Object.assign({ bldOf: bldOf(r) }, r)) }) : { miss: [], items: [], moves: [] };
     // 공통 판정(settle/judge.js): 올린 파일의 이 달 예약 = 대조 + 못 함
     const U = rows.filter(r => r.kind === "unit"), lines = { n: U.length, no: U.filter(r => r.status === "LACK").length }; lines.ok = lines.n - lines.no;
-    const verdict = m.verdict === "ok" && G.SettleJudge.status(Object.assign({ problems: problems.length, compared: nCmp }, lines)) === "정상 완료" ? "ok" : "bad";
+    const verdict = m.verdict === "ok" && G.SettleJudge.status(Object.assign({ problems: problems.length, compared: nCmp }, lines, { miss: CV.miss.length })) === "정상 완료" ? "ok" : "bad";
     return {
-      M, verdict, s1: blank ? !problems.length : m.s1, s2: m.s2, s3: blank ? Object.assign({}, m.stage3, { diffOk: true, lackOk: false }) : m.stage3, nCmp, blank, lines, lacks,
+      M, verdict, s1: blank ? !problems.length : m.s1, s2: m.s2, s3: blank ? Object.assign({}, m.stage3, { diffOk: true, lackOk: false }) : m.stage3, nCmp, blank, lines, lacks, miss: CV.miss, items: CV.items, moves: CV.moves, book: PARTS,
       totals: { sheet: T.sheetCmp, platform: T.platC, diff: T.diff, sheetAll: T.sheetAllM, tol: T.tolTotal, coverPct: T.coverPct, book: T.book ? { formula: T.book.formula, gap: T.book.gap } : null, identityGap: T.identityGap },
       channels, problems, lack, nRows: rows.length,
       channelsB: Object.fromEntries(Object.entries(chB).map(([b, T]) => [b, Object.keys(T).sort().map(k => Object.assign(T[k], { diff: T[k].sheet_total - T[k].platform_total }))])),

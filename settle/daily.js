@@ -139,10 +139,10 @@
     //   플랫폼 금액(2026-12-22 독립 검수 ③ = 가, Ops 11기): 엔진 reconPlatformSource는 파일 금액(수수료율 반영)만 담아, 부킹 · 익스피디아를 메모 「결제 − 계좌이체」(실제 수수료)로
     //   판정한 줄(cmCompare, 「일치」)도 표 차이가 수수료 차만큼 남았다 → na/ 원래 합계(recon.js platTotal)처럼 줄에 __netSB(메모 지불금)가 있으면 그 값, 없으면 파일 금액.
     //   걸러 내는 줄은 reconPlatformSource와 같다(취소 · 금액 없음 · 겹친 파일 줄 · 예약표 기간 밖)
-    const platEach = fn => E.state().platformFilesData.forEach(en => { if (en.needsPassword || !en.byResNo || !en.rows) return; const sr = String(en.sheetRangeTxt || "").split(" ~ "); (en.rows || []).forEach(row => {
+    const platEach = (fn, anyDay) => E.state().platformFilesData.forEach(en => { if (en.needsPassword || !en.byResNo || !en.rows) return; const sr = String(en.sheetRangeTxt || "").split(" ~ "); (en.rows || []).forEach(row => {
       if (row.cancelled || row.amount === null || row.amount === undefined || row.__dupOf || outSet.has(row)) return;
       if (sr.length === 2 && row.checkin && (row.checkin < sr[0] || row.checkin > sr[1])) return;
-      const dk = fmtD(row.checkin ? E.excelSerialToDate(row.checkin) : null); if (!inRange(dk, rg)) return;
+      const dk = fmtD(row.checkin ? E.excelSerialToDate(row.checkin) : null); if (!anyDay && !inRange(dk, rg)) return;
       fn(row, dk, String(en.channelType || "(미인식)").slice(0, 60), Number(row.__netSB !== undefined && row.__netSB !== null ? row.__netSB : row.amount) || 0);
     }); });
     const useSrc = Array.isArray(d.reconPlatformSource) && d.reconPlatformSource.length > 0;
@@ -209,9 +209,21 @@
       if (!useSrc && num(r.platformAmount) !== null) e.platform += num(r.platformAmount);
     });
     if (useSrc) platEach((row, dk, k, a) => { const b = row.bld || resB[E.normKey(row.resNo)] || resB[E.normKey(row.resNoFull)] || ""; if (b) D3(b, dk, k).platform += a; });
+    // 재검수 ③ C8: 「예약표」 칸 · 예약 수는 늘 장부 값(파일 올리기 전과 같음) — settle/cover.js
+    out.miss = []; out.items = [];
+    const book = G.SettleCover && G.SettleLedger ? (useSync ? sync.parts : G.SettleCover.partsOf(E)) : null;   // 예약표 파일 방식도 같은 장부로(두 방식의 숫자가 같게)
+    if (book && book.length) {
+      out.book = book;
+      const fc = out.files.filter(f => f.kind === "platform" && f.channel).map(f => keyOf(f.channel)), pl = [];
+      platEach((row, dk, k, a) => pl.push({ res: [row.resNo, row.resNoFull].filter(Boolean).map(E.normKey), d: dk, ch: k, a, bld: row.bld || resB[E.normKey(row.resNo)] || resB[E.normKey(row.resNoFull)] || "" }), true);
+      const C = G.SettleCover.daily({ parts: book, recon, rg, chKey: c => E.findChannelDef(c) || c, kindOf, plat: pl, fileChs: fc, tol: tolerance || 0, normKey: E.normKey });
+      out.miss = C.miss; out.items = C.items;
+      const M = (e, b) => G.SettleCover.merge(e, C.led[b], C.miss.filter(x => b === "all" || x.bld === b), fc);
+      const all = M(byDate, "all"); Object.keys(byDate).forEach(d => delete byDate[d]); Object.assign(byDate, all); BD.main = M(BD.main, "main"); BD.annex = M(BD.annex, "annex");
+    }
     Object.entries(byDate).forEach(([dk, o]) => Object.entries(o).forEach(([k, a]) => {
       const m = (BD.main[dk] || {})[k] || {}, x = (BD.annex[dk] || {})[k] || {}, z = {};
-      ["sheet", "platform", "n_all", "n_ok", "n_bad", "n_skip"].forEach(f => { z[f] = (a[f] || 0) - (m[f] || 0) - (x[f] || 0); });
+      ["sheet", "platform", "n_all", "n_ok", "n_bad", "n_skip", "n_lack"].forEach(f => { z[f] = (a[f] || 0) - (m[f] || 0) - (x[f] || 0); });
       if (Math.abs(z.sheet) >= 1 || Math.abs(z.platform) >= 1 || z.n_all || z.n_bad) { const t = BD.none[dk] || (BD.none[dk] = {}); t[k] = z; }
     }));
     out.byDateB = BD;
@@ -231,7 +243,7 @@
     out.skipped = Object.keys(skip).sort().map(c => ({ channel: c, n: skip[c] }));
     // 재검수 ③: 대조한 예약이 0건이면 절대 「정상 완료」가 아니다
     out.nCompared = out.noPlatform ? 0 : out.channels.reduce((a, c) => a + c.n_ok, 0) + out.problems.length;
-    out.status = G.SettleJudge.status(Object.assign({ problems: out.problems.length, compared: out.nCompared }, out.lines));   // 일부만 대조됐어도 「확인 대기」(settle/judge.js — 월 정산과 같은 판정)
+    out.status = G.SettleJudge.status(Object.assign({ problems: out.problems.length, compared: out.nCompared }, out.lines, { miss: out.miss.length }));   // 일부만 대조됐어도 「확인 대기」(settle/judge.js — 월 정산과 같은 판정)
     out.engine_ver = ENGINE_VER;
     return out;
   }

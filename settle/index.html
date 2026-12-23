@@ -86,7 +86,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
 <script src="../js/settle/recon.js?v=dev"></script>
 <script>window.SETTLE_MENU = "daily";</script><script src="settle-store.js?v=dev"></script>
 <script src="sheet-sync.js?v=dev"></script><script src="sheet-mode.js?v=dev"></script>
-<script src="judge.js?v=dev"></script><!-- 재검수 ③ 공통 판정 --><script src="daily.js?v=dev"></script>
+<script src="judge.js?v=dev"></script><script src="cover.js?v=dev"></script><!-- 재검수 ③ 공통 판정 --><script src="daily.js?v=dev"></script>
 <link rel="stylesheet" href="settle-v3.css?v=dev"><!-- 2026-12-17 v3 모양(테크 + 아이폰) — 맨 끝에 둬서 덮음 -->
 <script src="../web/csv.js?v=dev"></script><script src="../web/audit.js?v=dev"></script>
 <script src="audit-view.js?v=dev"></script><link rel="stylesheet" href="audit-view.css?v=dev"><!-- 2026-12-19 검수 형식(결정 371) 공통 부품 -->
@@ -273,15 +273,19 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     $("dPick").value = all ? "" : one;
     $("dAll").hidden = !(r && dayList(r.range).length > 1);
     $("dAll").classList.toggle("main", all);
-    st.led = r && r.source === "sync" && r.range ? L.sheetByCheckin(st.sync.parts, r.range.from, r.range.to, chKey, B) : null;   // 예약표 장부(대조에서 빠진 금액 · 예약 없는 날 확인용)
+    st.led = r && r.book && r.range ? L.sheetByCheckin(r.book, r.range.from, r.range.to, chKey, B) : null;   // 예약표 장부(대조에서 빠진 금액 · 예약 없는 날 확인용)
     st.days = (r && r.range ? dayList(r.range) : dates).map(dayState);   // D: 날짜별 완료 상태(settle/daystate.js — 월 정산과 같은 함수)
     const badDays = r ? st.days.filter(s => s.k === "left").map(s => s.d) : [];
     $("dBad").innerHTML = badDays.length ? "⚠ 확인 남은 날: " + badDays.slice(0, 8).map(d => `<button type="button" class="chip" data-d="${esc(d)}">${esc(d.slice(5).replace("-", "/"))}</button>`).join("") + (badDays.length > 8 ? ` 외 ${badDays.length - 8}일` : "") : "";
     const list = L.rows(byDate, dates, fileChs);
     const inSel = p => all || p.date === one;
-    const after = a => { if (!r) return ""; const ps = r.problems.map((p, i) => [p, i]).filter(([p]) => inSel(p) && inB(p) && (p.chKey || p.channel) === a.ch); return SettleExplain.line(a, ps.map(([p]) => V.gap(p))) + ps.map(([p, i]) => probLi(p, i, r)).join(""); };   // C: 차이 풀이 한 줄이 맨 앞
+    // 재검수 ③ C8 · C12: 풀이 = 불일치 예약 + 대조 못 한 예약표 예약 + 합계는 맞는데 날짜로 나뉜 차이
+    const mine = x => (all || x.d === one) && (B === "all" || x.bld === B), missOf = a => (r && r.miss || []).filter(x => mine(x) && x.ch === a.ch);
+    const why = a => (r ? r.problems.filter(p => inSel(p) && inB(p) && (p.chKey || p.channel) === a.ch).map(p => V.gap(p)).concat((r.items || []).filter(x => mine(x) && x.ch === a.ch).map(x => [x.k, x.v])) : []);
+    if (r) list.forEach(a => SettleExplain.mark(a, why(a)));
+    const after = a => { if (!r) return ""; const ps = r.problems.map((p, i) => [p, i]).filter(([p]) => inSel(p) && inB(p) && (p.chKey || p.channel) === a.ch); return SettleExplain.line(a, why(a)) + ps.map(([p, i]) => probLi(p, i, r)).join("") + SettleExplain.missLi(missOf(a)); };   // C: 차이 풀이 한 줄이 맨 앞
     const keep = I.snap($("probs"), r);   // 열어 둔 양식 · 적던 글 · 펼친 근거(같은 결과일 때만 되살림)
-    $("probs").innerHTML = (list.length ? L.html(list, after, { ids: r ? { s: "tSheet", p: "tPlat" } : null, total: all ? "기간 합계" : "합계" }) : `<li class="av-grp pl-empty">${esc(one)} 체크인 예약이 ${B === "all" ? "" : SettleBld.label(B) + " "}예약표에 없습니다</li>`) + noneHtml(r, dates, inSel);
+    $("probs").innerHTML = (list.length ? L.html(list, after, { ids: r ? { s: "tSheet", p: "tPlat" } : null, total: all ? "기간 합계" : "합계" }) : `<li class="av-grp pl-empty">${esc(one)} 체크인 예약이 ${B === "all" ? "" : SettleBld.label(B) + " "}예약표에 없습니다</li>`) + noneHtml(r, dates, inSel) + ((r ? r.book : st.sync && st.sync.ok) ? L.unsortedHtml(L.unsorted(r ? r.book : st.sync.parts, d => d >= dates[0] && d <= dates[dates.length - 1], B, "ci")) : "");
     I.restore($("probs"), keep, r);
     $("period").textContent = (all ? `· ${r.range.from} ~ ${r.range.to} 체크인` : `· ${one} 체크인`) + (r ? (r.source === "sync" ? " · 예약표 = 연동 자료" : " · 예약표 = 올린 파일") + ` · 허용차 ${st.tol.toLocaleString("ko-KR")}원` : " · 예약표 = 연동 자료 · 플랫폼 파일을 올리면 옆 칸이 채워집니다");
     const shownBad = r ? r.problems.filter(p => inSel(p) && (inB(p) || !p.bld)).length : 0;
@@ -343,14 +347,14 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     const LN = r.lines, lineTxt = SettleJudge.text(LN);   // 재검수 ③: 대조하지 못한 파일 줄을 늘 밝힘
     st.lineTxt = lineTxt;
     const V = r.status === "정상 완료" ? ["ok", "정상 완료", `올린 파일 범위 ${nAll}건 모두 일치` + (skipN ? ` · 대조 안 함 ${skipN}건(파일 없음 · 기간 밖)` : "")]
-      : r.status === "확인 대기" && r.nCompared ? ["wait", "확인 대기", `대조한 ${nOk}건은 일치 — 대조하지 못한 줄이 남아 정상 완료가 아닙니다` + (skipN ? ` · 대조 안 함 ${skipN}건(파일 없음 · 기간 밖)` : "")]
+      : r.status === "확인 대기" && r.nCompared ? ["wait", "확인 대기", `대조한 ${nOk}건은 일치 — 대조하지 못한 것이 남아 정상 완료가 아닙니다` + (r.miss.length ? ` · 예약표에 있는데 대조 못 함 ${r.miss.length}건` : "") + (skipN ? ` · 대조 안 함 ${skipN}건(파일 없음 · 기간 밖)` : "")]
       : r.status === "확인 대기" && !r.noPlatform ? ["wait", "대조한 예약 0건 — 확인 대기", "맞춰 본 예약이 없어 판정하지 않았습니다" + (skipN ? ` · 대조 안 함 ${skipN}건(파일 없음 · 기간 밖)` : "")]
       : r.status === "확인 대기" ? ["wait", "대조하지 못했습니다", "플랫폼 파일이 없어 금액을 비교하지 못했습니다 — 플랫폼 파일을 함께 올려 주세요."]
       : ["bad", `불일치 ${r.problems.length}건`, `맞음 ${nOk}건 · 표에서 ⚠ 플랫폼 줄 아래 펼친 예약을 확인하고 [특이사항 남기기]로 기록하세요`];
     if (lineTxt) V[2] += " · " + lineTxt;
     if (r.outRows) V[2] += " · " + r.outRows.text;   // 독립 검수 ①: 범위 밖 n건은 판정 줄에
     if (r.status === "정상 완료") steps(-1, "파일 올림", "✓ 정상 완료", "할 일 없음");
-    else if (r.status === "확인 대기") steps(r.nCompared ? 1 : 0, ...(r.nCompared ? ["파일 올림"] : []), r.noPlatform ? "플랫폼 파일을 함께 다시 올리기" : LN && LN.no ? "그 달 예약표 파일을 함께 올리기" : "날짜 · 파일이 맞는지 보고 다시 올리기", "결과 확인");
+    else if (r.status === "확인 대기") steps(r.nCompared ? 1 : 0, ...(r.nCompared ? ["파일 올림"] : []), r.noPlatform ? "플랫폼 파일을 함께 다시 올리기" : LN && LN.no ? "그 달 예약표 파일을 함께 올리기" : r.miss.length ? "예약표 메모에 예약번호 적기(「대조 못 함」 예약)" : "날짜 · 파일이 맞는지 보고 다시 올리기", "결과 확인");
     else steps(2, "파일 올림", `불일치 ${r.problems.length}건 확인`, "줄마다 [특이사항 남기기]로 원인 · 조치 적기");
     st.V = V;
     const notes = [];
@@ -367,10 +371,10 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     const r = st.res, B = SettleBld.get(), V = st.V, one = cur.length === 1 ? cur[0] : null, T = D.sum(cur), nm = B === "all" ? "" : SettleBld.label(B);
     let whole = "", diff, label;
     if (r && V) {
-      if (B === "all" || !r.byDateB || !r.nCompared) { whole = V[1] + " · " + V[2]; if (r.nCompared) { diff = r.totals.diff; label = "금액 차 합(예약표 − 플랫폼)"; } }
+      if (B === "all" || !r.byDateB || !r.nCompared) { whole = V[1] + " · " + V[2]; if (r.nCompared) { diff = list.filter(a => a.file).reduce((a, x) => a + (x.diff || 0), 0); label = "금액 차 합(예약표 − 플랫폼)"; } }
       else {
         const pb = r.problems.filter(p => p.bld === B).length, pn = r.problems.filter(p => !p.bld).length;
-        diff = 0; Object.values(r.byDateB[B]).forEach(o => Object.values(o).forEach(e => { diff += (e.sheet || 0) - (e.platform || 0); })); label = `${nm} 금액 차 합(예약표 − 플랫폼)`;
+        diff = list.filter(a => a.file).reduce((a, x) => a + (x.diff || 0), 0); label = `${nm} 금액 차 합(예약표 − 플랫폼)`;
         whole = `${nm} 불일치 ${pb ? pb + "건" : "없음"}` + (pn ? ` · 동 모름 ${pn}건은 표 아래` : "") + (st.lineTxt ? " · 파일 전체 " + st.lineTxt : "") + " · 전체 판정은 [전체]에서";
       }
       if (one && st.days.length > 1) { whole = "올린 파일 전체: " + whole; if (diff !== undefined) { diff = list.filter(a => a.file).reduce((a, x) => a + (x.diff || 0), 0); label = `${D.md(one.d)}${nm ? " " + nm : ""} 금액 차 합(예약표 − 플랫폼)`; } }   // 하루만 볼 때는 그날 표 합계와 같은 차이

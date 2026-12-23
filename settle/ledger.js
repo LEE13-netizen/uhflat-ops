@@ -35,20 +35,43 @@
   const orderOf = ch => { const i = order.indexOf(nameOf(ch)); return i < 0 ? 999 : i; };
   const isNoCh = ch => NOCH.test(ch || "");
 
-  // 예약표 연동 자료 → 체크인 날짜 × 플랫폼 { sheet(원), n_all(예약 수) } — 일일 정산의 "파일 올리기 전" 표
-  //   한 예약의 금액 = 그 예약 밤들의 칸 금액 합(엔진 일일 대조의 예약표 금액과 같은 기준: 체크인 날짜에 예약 전체 금액)
-  //   chKey: 플랫폼 이름 맞추기(엔진 findChannelDef) — 없으면 그대로
-  //   bld(결정 442): "all"(기본) | "main" | "annex" — 그 동 묶음만, 기타 결제는 SettleBld.misc(동별 장부 칸)
-  function sheetByCheckin(parts, from, to, chKey, bld) {
-    const K = chKey || (x => x), res = new Map(), out = {}, B = bld && bld !== "all" ? bld : null;
+  // 예약표 장부의 예약 하나하나 { ad 체크인, ch, a 예약 전체 금액, bld, rooms, tok 가짜 번호 } — 표(sheetByCheckin)와 대조 빠짐 확인(settle/cover.js)이 같은 묶음을 쓴다
+  function bookings(parts, from, to, chKey, bld) {
+    const K = chKey || (x => x), res = new Map(), B = bld && bld !== "all" ? bld : null;
     (parts || []).forEach(p => (B && p.bld !== B ? [] : p.payload.nights || []).forEach(n => {
       if (n[2] !== "sold") return;
       const ad = String(n[6] || n[0]).slice(0, 10); if ((from && ad < from) || (to && ad > to)) return;
       const ch0 = String(n[4] || "").trim(), ch = isNoCh(ch0) || !ch0 ? "채널 미확인" : K(ch0);
       const key = (n[8] ? "t" + n[8] : "r" + n[1] + "|" + ad) + "|" + ad;
-      const g = res.get(key) || { ad, ch, a: 0 }; g.a += Number(n[3]) || 0; res.set(key, g);
+      const g = res.get(key) || { ad, ch, a: 0, bld: p.bld, rooms: [], tok: n[8] || "" }, rm = String(n[1]); g.a += Number(n[3]) || 0; if (!g.rooms.includes(rm)) g.rooms.push(rm); res.set(key, g);
     }));
-    res.forEach(g => { const o = out[g.ad] || (out[g.ad] = {}), e = o[g.ch] || (o[g.ch] = { sheet: 0, platform: 0, n_all: 0, n_ok: 0, n_bad: 0 }); e.sheet += g.a; e.n_all++; });
+    return [...res.values()];
+  }
+  // C13(재검수 ③): 금액이 적혔는데 플랫폼 색도 메모도 없어 매출로 읽지 않는 칸 — 합계에는 넣지 않고(계산 기준 그대로) 따로 보인다. by = "ci" 체크인 날짜(일일) | "night" 밤(월)
+  function unsorted(parts, inR, bld, by) {
+    const g = new Map();
+    (parts || []).forEach(p => (bld && bld !== "all" && p.bld !== bld ? [] : p.payload.nights || []).forEach(n => { const a = Number(n[3]) || 0, ad = String(n[6] || n[0]).slice(0, 10); if (n[2] !== "hb" || a <= 0 || !inR(by === "ci" ? ad : String(n[0]).slice(0, 10))) return;
+      const k = n[1] + "|" + ad, e = g.get(k) || { room: String(n[1]), d: ad, a: 0 }; e.a += a; g.set(k, e); }));
+    const list = [...g.values()].sort((x, y) => (x.d < y.d ? -1 : x.d > y.d ? 1 : x.room - y.room));
+    return { n: list.length, a: list.reduce((s, e) => s + e.a, 0), list };
+  }
+  const roomTxt = r => { const n = Number(r); return n >= 3000 ? "신관 " + String(n).slice(1) : "본관 " + r; };
+  function unsortedHtml(U) {
+    if (!U || !U.n) return "";
+    return `<li class="av-grp pl-none"><span><b>구분 없는 금액</b> ${U.n}칸 · ${won(U.a)}</span><span class="sub">플랫폼 색도 메모도 없어 위 합계에 넣지 않았습니다 → 예약표에 색이나 메모를 넣으면 들어갑니다 · ${esc(U.list.slice(0, 10).map(e => `${+e.d.slice(5, 7)}/${+e.d.slice(8)} ${roomTxt(e.room)} ${won(e.a)}`).join(" · "))}${U.n > 10 ? ` 외 ${U.n - 10}칸` : ""}</span></li>`;
+  }
+
+  // 예약표 연동 자료 → 체크인 날짜 × 플랫폼 { sheet(원), n_all(예약 수) } — 일일 정산의 "파일 올리기 전" 표
+  //   한 예약의 금액 = 그 예약 밤들의 칸 금액 합(엔진 일일 대조의 예약표 금액과 같은 기준: 체크인 날짜에 예약 전체 금액)
+  //   chKey: 플랫폼 이름 맞추기(엔진 findChannelDef) — 없으면 그대로
+  //   bld(결정 442): "all"(기본) | "main" | "annex" — 그 동 묶음만, 기타 결제는 SettleBld.misc(동별 장부 칸)
+  function sheetByCheckin(parts, from, to, chKey, bld) {
+    return tally(bookings(parts, from, to, chKey, bld), parts, from, to, bld);
+  }
+  // 예약 묶음 list + 기타 결제 → 날짜 × 플랫폼
+  function tally(list, parts, from, to, bld) {
+    const out = {}, B = bld && bld !== "all" ? bld : null;
+    list.forEach(g => { const o = out[g.ad] || (out[g.ad] = {}), e = o[g.ch] || (o[g.ch] = { sheet: 0, platform: 0, n_all: 0, n_ok: 0, n_bad: 0 }); e.sheet += g.a; e.n_all++; });
     const inR = d => !((from && d < from) || (to && d > to));
     const mis = G.SettleBld ? G.SettleBld.misc(parts, inR)[B || "all"] : null;
     if (mis) Object.keys(mis).forEach(d => { const a = mis[d]; if (!a) return; const o = out[d] || (out[d] = {}), e = o["기타 결제"] || (o["기타 결제"] = { sheet: 0, platform: 0, n_all: 0, n_ok: 0, n_bad: 0 }); e.sheet += a; e.n_all++; });
@@ -81,7 +104,7 @@
   // 머리 · 플랫폼 줄 · 합계 줄(<li>) — 불일치 줄은 부르는 쪽이 플랫폼 줄 뒤에 붙인다(after(row) → html)
   function head(u) { return `<li class="av-grp pl-h" aria-hidden="true"><span>플랫폼</span><span>${u === "박" ? "박수" : "예약"}</span><span>예약표</span><span>플랫폼 파일</span><span>차이</span><span>상태</span></li>`; }
   function line(a, u) {
-    const s = a.state === "bad" ? ["h", `⚠ 확인 ${a.n_bad}건` + (a.n_lack ? ` · 못 함 ${a.n_lack}` : "")] : a.state === "lack" ? ["w", `대조 못 함 ${a.n_lack}건`] : STATE[a.state];
+    const s = a.state === "rest" ? ["w", "설명 안 됨"] : a.state === "bad" ? ["h", `⚠ 확인 ${a.n_bad}건` + (a.n_lack ? ` · 못 함 ${a.n_lack}` : "")] : a.state === "lack" ? ["w", `대조 못 함 ${a.n_lack}건`] : STATE[a.state];
     const file = a.file ? won(a.platform) : `<span class="q">—</span>`;
     const diff = a.diff == null ? `<span class="q">—</span>` : Math.round(a.diff) ? `<span class="x">${sign(a.diff)}</span>` : "0원";
     const c = colorOf(a.ch), sw = c ? `<i class="pl-sw" style="background:${c}" aria-hidden="true"></i>` : `<i class="pl-sw pl-sw0" aria-hidden="true"></i>`;
@@ -99,5 +122,5 @@
 
   // 연동 묶음(parts)에서 시트 색을 찾아 쓴다(본관 묶음 payload.colors — Settle.gs). 없으면 기본 표 그대로
   function colorsFrom(parts) { const p = (parts || []).find(x => x.bld === "main" && x.payload && x.payload.colors); return p ? useSheetColors(p.payload.colors) : false; }
-  G.SettleLedger = { sheetByCheckin, rows, html, isNonPlat, isNoCh, won, sign, NONPLAT, PLAT_COLORS, colorOf, orderOf, useSheetColors, colorsFrom };
+  G.SettleLedger = { bookings, tally, unsorted, unsortedHtml, roomTxt, sheetByCheckin, rows, html, isNonPlat, isNoCh, won, sign, NONPLAT, PLAT_COLORS, colorOf, orderOf, useSheetColors, colorsFrom };
 })(typeof window !== "undefined" ? window : globalThis);

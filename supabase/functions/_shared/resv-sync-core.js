@@ -115,6 +115,7 @@
   function compute(ctx) {
     const R = ctx.ROOMS, T0 = kstDate(ctx.nowMs), T1 = addDays(T0, 1), stays = ctx.stays;
     R.hiddenFrom(ctx.hid, stays);                                  // 숨긴 행(readFile 안에서 하던 것) — masterFrom 전에
+    R.dropMiss(stays);                                             // 결정 475: Miss = 그날 밤 빈방(파일 올리기와 같은 함수)
     const bm = R.bmapOf(ctx.prop), lm = { main: {}, annex: {} };
     const days = ctx.days || {}, history = {}, breaks = {};
     const srcOf = b => (bm.main === b ? "main" : bm.annex === b ? "annex" : b);

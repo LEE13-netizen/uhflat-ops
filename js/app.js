@@ -6776,10 +6776,15 @@
   //   PC: 왼쪽 층 막대 + 동마다 실제 배치, 성함은 칸 안 짧게(263 · 규칙은 bsName 그대로). 휴대폰: 층 목록 → 누른 층만 펼침, 복도를 세로로(262), 성함은 방을 누르면.
   //   타 운영사(우리 객실 목록에 없는 칸) = 점선 자리 · 흐린 호수(264). 배치 자료가 없는 동(다른 지점)은 끝자리 순서 두 줄로 그린다.
   const FP_STARTED = new Set(["청소 중", "인스펙 대기", "VIP 인스펙 대기"]);
-  const FP_KEYS = ["out", "ing", "rdy", "cin", "stay", "vac"], FP_LBL = { out: "퇴실 · 정비 전", ing: "정비 중", rdy: "입실 대기", cin: "오늘 입실 완료", stay: "투숙 중", vac: "공실" }, FP_SHORT = { out: "퇴실", ing: "정비", rdy: "입실대기", cin: "입실", stay: "투숙", vac: "공실" };   // cin = 결정 357 = 가(초록)
+  const FP_KEYS = ["out", "ing", "rdy", "cin", "stay", "vac"], FP_LBL = { out: "퇴실 · 정비 전", ing: "정비 중", rdy: "입실 대기", cin: "오늘 입실 완료", stay: "투숙 중", vac: "공실", ooo: "판매 중지" }, FP_SHORT = { out: "퇴실", ing: "정비", rdy: "입실대기", cin: "입실", stay: "투숙", vac: "공실" };   // cin = 결정 357 = 가(초록)
   const fpStack = () => innerWidth < 1100;   // 2026-12-23 재검수 N3: 좁은 창(태블릿 · 반 창)은 두 동을 나란히 두지 않고 한 동씩 위아래로 — 전에는 신관이 오른쪽 밖으로 밀려 첫 화면이 비었다. 1100px부터는 나란히(결정 321 · 330) 그대로
   const fpPhone = () => !!(window.matchMedia && matchMedia("(max-width:600px)").matches);
+  // 2026-12-23 재검수 ⑤ B1: 판매 중지(OOO)는 팔 수 있는 방처럼 보이면 안 된다 — 비어 있는 방은 상태 이름 자체를 「판매 중지」(회색, 공실 · 입실 대기로 세지 않음), 손님이 있거나 정비가 남은 방은 그 상태 + 꼬리표
   function fpSt(id, x) {
+    const S = fpSt0(id, x); if (!oooOf(id)) return S;
+    return ["vac", "rdy", "none"].includes(S.k) && !(S.bs && S.bs.nsc) ? Object.assign({}, S, { k: "ooo", w: "판매 중지", arr: S.k === "rdy" }) : Object.assign({}, S, { ooo: true });
+  }
+  function fpSt0(id, x) {
     const bs = boardSt(id, roomState(id, st.rdate), x);
     if (!bs) return { k: "none", w: "기록 없음", bs };   // 그날 예약표 줄이 없는 방
     if (bs.k === "in") return { k: bsCin(bs) ? "cin" : "stay", w: bs.tag === "확인 필요" ? bs.tag : bs.w, bs };
@@ -6815,19 +6820,19 @@
     const no = f + sfx, id = OPS.Rooms.roomId(b, no), r = C.M.rooms[id];
     if (!r) return `<div class="fpc other" style="${pos}" aria-hidden="true"><span class="fpn">${esc(no)}</span>${C.ops ? `<span class="fpoth">타 운영사</span>` : ""}</div>`;   // 우리 객실 = OPS 객실 목록(property) 한 곳. 운영판은 흐린 호수 + 「타 운영사」(264 · 2026-12-18 대표 지시 — 우리 공실과 헷갈리지 않게)
     const S = C.stOf(id), ts = C.by.get(id) || [], hot = C.hotIds.has(id), need = C.needIds.has(id);
-    const nm = fpName(bsName(id, S.bs)), flag = hot ? "긴급" : need ? "미확인" : oooOf(id) ? "판매 중지" : nsOf(id) ? "비판매" : "";
+    const nm = fpName(bsName(id, S.bs)), flag = hot ? "긴급" : need ? "미확인" : S.ooo ? "판매 중지" : nsOf(id) ? "비판매" : "", oooT = S.k === "ooo" || S.ooo ? `<span class="fpstg">${S.ooo && C.hkStg && C.hkStg(id) ? esc(C.hkStg(id)) + " · " : ""}판매 중지</span>` : "";
     const prevK = fpSeen.get(id); fpSeen.set(id, S.k);
-    const cls = ["fpc", "s-" + S.k, prevK && prevK !== S.k && fpSeenDate === st.rdate ? "chg" : "", st.fpK && st.fpK !== S.k ? "dim" : "", hot ? "hot" : "", need ? "need" : "", C.meHK && isMine(id, C.meHK) ? "mine" : "", C.q && no.startsWith(C.q) ? "hit" : ""].filter(Boolean).join(" ");
+    const cls = ["fpc", "s-" + S.k, prevK && prevK !== S.k && fpSeenDate === st.rdate ? "chg" : "", st.fpK && st.fpK !== S.k ? "dim" : "", S.ooo ? "ooot" : "", hot ? "hot" : "", need ? "need" : "", C.meHK && isMine(id, C.meHK) ? "mine" : "", C.q && no.startsWith(C.q) ? "hit" : ""].filter(Boolean).join(" ");
     const stg = C.hkStg ? C.hkStg(id) : "";
-    const say = [no + "호", S.w, stg, r.type, flag, ts.length ? "열린 업무 " + ts.length + "건" : ""].filter(Boolean).join(", ");
-    if (C.alive && C.phone) return `<button type="button" class="fpc ops s-${S.k}${ts.length ? " job" : ""}${hot ? " hot" : ""}${need ? " need" : ""}" style="${pos}" data-room="${esc(id)}" aria-label="${esc(say)}"><span class="fpn">${esc(no)}</span>${ts.length ? `<b class="ccbdg num" aria-hidden="true">${ts.length}</b>` : ""}</button>`;   // 커맨드 센터: 할 일 있는 방만 살아 있음(테두리 + 숫자), 누르면 객실 창(휴대폰도 바로)
+    const say = [no + "호", S.w, S.arr ? "오늘 입실 예약 있음" : "", S.ooo && flag !== "판매 중지" ? "판매 중지" : "", stg, r.type, flag, ts.length ? "열린 업무 " + ts.length + "건" : ""].filter(Boolean).join(", ");
+    if (C.alive && C.phone) return `<button type="button" class="fpc ops s-${S.k}${ts.length ? " job" : ""}${hot ? " hot" : ""}${need ? " need" : ""}" style="${pos}" data-room="${esc(id)}" aria-label="${esc(say)}"><span class="fpn">${esc(no)}</span>${oooT}${ts.length ? `<b class="ccbdg num" aria-hidden="true">${ts.length}</b>` : ""}</button>`;   // 커맨드 센터: 할 일 있는 방만 살아 있음(테두리 + 숫자), 누르면 객실 창(휴대폰도 바로)
     if (C.ops && !C.phone) {   // 2026-12-18 대표 결정 328 = 가: PC 운영판 칸 = 블록처럼 — 바탕 상태 색 + 호수 + 상태 글자(투숙 중 · 퇴실 · 퇴실 완료 · 공실) + 성함(성함 규칙 0028 · 0050 · 229 · 263 그대로), 누르면 객실 창. 업무 · 긴급은 테두리 색(315)
-      const bs = S.bs, word = !bs ? S.w : bs.k === "free" && bs.ready === false ? "퇴실 완료" : bs.w, tg = bs && bs.tag ? bs.tag : "";
+      const bs = S.bs, word = !bs || S.k === "ooo" ? S.w : bs.k === "free" && bs.ready === false ? "퇴실 완료" : bs.w, tg = S.k === "ooo" ? (S.arr ? "오늘 입실" : "") : S.ooo ? "판매 중지" : bs && bs.tag ? bs.tag : "";
       const sub = C.typ ? (r.type ? `<span class="fpnm fptyv">${esc(r.type)}</span>` : "") : C.hkStg ? (stg ? `<span class="fpnm fpstg">${esc(stg)}</span>` : "") : nm ? `<span class="fpnm" data-noi18n>${esc(nm)}</span>` : "";
       // 커맨드 센터(C.alive, 결정 366 = 가 · 328): 같은 칸 + 건수 숫자, 흐리게 하지 않음(349)
       return `<button type="button" class="${C.alive ? cls.replace(/ dim\b/, "") : cls} ops blk${ts.length ? " job" : ""}" style="${pos}" data-room="${esc(id)}" aria-label="${esc(say)}"><span class="fpn">${esc(no)}</span><span class="fpw2">${esc(word)}${tg ? `<em>${esc(tg)}</em>` : ""}</span>${sub}${C.alive && ts.length ? `<b class="ccbdg num" aria-hidden="true">${ts.length}</b>` : ""}</button>`;
     }
-    if (C.ops) return `<button type="button" class="${cls} ops${ts.length ? " job" : ""}" style="${pos}" ${C.phone ? `data-fps="${esc(id)}" aria-haspopup="dialog"` : `data-room="${esc(id)}"`} aria-label="${esc(say)}"><span class="fpn">${esc(no)}</span>${C.typ && r.type ? `<span class="fptyv">${esc(r.type)}</span>` : stg ? `<span class="fpstg">${esc(stg)}</span>` : ""}</button>`;   // 운영판(307 · 314 · 315 = 가): 호수 + 상태 색, [타입 보기]면 호수 + 타입, 업무 · 긴급은 테두리 색(숫자는 누르면)
+    if (C.ops) return `<button type="button" class="${cls} ops${ts.length ? " job" : ""}" style="${pos}" ${C.phone ? `data-fps="${esc(id)}" aria-haspopup="dialog"` : `data-room="${esc(id)}"`} aria-label="${esc(say)}"><span class="fpn">${esc(no)}</span>${C.typ && r.type ? `<span class="fptyv">${esc(r.type)}</span>` : oooT || (stg ? `<span class="fpstg">${esc(stg)}</span>` : "")}</button>`;   // 운영판(307 · 314 · 315 = 가): 호수 + 상태 색, [타입 보기]면 호수 + 타입, 업무 · 긴급은 테두리 색(숫자는 누르면)
     return `<button type="button" class="${cls}" style="${pos}" ${C.phone ? `data-fps="${esc(id)}" aria-haspopup="dialog"` : `data-room="${esc(id)}"`} aria-label="${esc(say)}"><span class="fpn">${esc(no)}</span>${ts.length ? `<b class="fpbdg num" aria-hidden="true">${ts.length}</b>` : ""}<span class="fpt"><i class="fpd" aria-hidden="true"></i><span>${esc(S.w || "—")}</span></span>${C.typ ? (r.type ? `<span class="fpnm fptyv">${esc(r.type)}</span>` : "") : nm ? `<span class="fpnm" data-noi18n>${esc(nm)}</span>` : ""}${flag ? `<span class="fpf"><b class="${hot ? "hot" : need ? "need" : ""}">${esc(flag)}</b></span>` : ""}</button>`;
   }
   function fpGrid(b, f, wg, C, rot) {
@@ -6885,7 +6890,7 @@
   }
   function fpBar(M, b, f, C) {
     const n = {}; fpRoomsOn(M, b, f).forEach(r => { const k = C.stOf(OPS.Rooms.roomId(b, r.no)).k; n[k] = (n[k] || 0) + 1; });
-    return FP_KEYS.filter(k => n[k]).map(k => `<span class="s-${k}" style="flex:${n[k]}"></span>`).join("");
+    return FP_KEYS.concat("ooo").filter(k => n[k]).map(k => `<span class="s-${k}" style="flex:${n[k]}"></span>`).join("");
   }
   // 살아 있는 상태등 줄(시안 v3.1): "● 예약표 반영 n분 전 · 연동 정상" — 값은 기존 반영 시각(예약표 연동 last_ok_at → 없으면 올린 예약표 시각) · 연결 상태 그대로
   const fpSeen = new Map(); let fpSeenDate = "";   // 방금 상태가 바뀐 방 = 테두리가 3번 은은히 깜빡(같은 날짜를 보는 동안만)
@@ -6932,7 +6937,7 @@
     const cnt = {}; blds.forEach(b => Object.values(M.rooms).filter(r => r.b === b.id).forEach(r => { const k = C.stOf(OPS.Rooms.roomId(b.id, r.no)).k; cnt[k] = (cnt[k] || 0) + 1; }));
     const left = b => Object.values(M.rooms).filter(r => r.b === b && ["out", "ing"].includes(C.stOf(OPS.Rooms.roomId(b, r.no)).k)).length;   // 남은 방 = 퇴실 · 정비 전 + 정비 중
     const oldV = st.tab === "board" ? `<span class="fpold sub">예전 보기 <button type="button" class="lnk" data-bmode="grid" aria-pressed="false">블록</button> · <button type="button" class="lnk" data-bmode="plan" aria-pressed="false">층</button> · <button type="button" class="lnk" data-bmode="stack" aria-pressed="false">건물 전체</button></span>` : "";   // 예전 보기(블록 · 층 · 건물 전체) — 기능 그대로, 자리만
-    const legend = `<div class="fpsum" role="group" aria-label="상태 — 누르면 그 상태 방만 진하게">${FP_KEYS.map(k => `<button type="button" class="s-${k}" data-fpk="${k}" aria-pressed="${st.fpK === k}" aria-label="${FP_LBL[k]} ${cnt[k] || 0}실"><span class="fpsl"><i></i><span class="fpll">${FP_LBL[k]}</span><span class="fpls">${FP_SHORT[k]}</span></span><b class="num">${cnt[k] || 0}</b></button>`).join("")}</div>${st.fpK ? `<p class="sub fpkon">흐린 칸 = 「${esc(FP_LBL[st.fpK] || "")}」이 아닌 방 · <button type="button" class="lnk" data-fpk="${esc(st.fpK)}">거르기 풀기</button></p>` : ""}<div class="fpline">${fpLamp()}${phone ? "" : `<span class="fpedge sub">${FP_EDGE}</span>${oldV}`}${fpTypeOk() && !phone ? `<button type="button" class="fptype" data-fptype aria-pressed="${fpTypeOn()}">타입 보기</button>` : ""}</div>`;
+    const legend = `<div class="fpsum" role="group" aria-label="상태 — 누르면 그 상태 방만 진하게">${FP_KEYS.map(k => `<button type="button" class="s-${k}" data-fpk="${k}" aria-pressed="${st.fpK === k}" aria-label="${FP_LBL[k]} ${cnt[k] || 0}실"><span class="fpsl"><i></i><span class="fpll">${FP_LBL[k]}</span><span class="fpls">${FP_SHORT[k]}</span></span><b class="num">${cnt[k] || 0}</b></button>`).join("")}</div>${st.fpK ? `<p class="sub fpkon">흐린 칸 = 「${esc(FP_LBL[st.fpK] || "")}」이 아닌 방 · <button type="button" class="lnk" data-fpk="${esc(st.fpK)}">거르기 풀기</button></p>` : ""}<div class="fpline">${fpLamp()}${cnt.ooo ? `<button type="button" class="lnk fpoooN" data-fpk="ooo" aria-pressed="${st.fpK === "ooo"}"><span>판매 중지 <b class="num">${cnt.ooo}</b>실</span></button>` : ""/* B1: 위 6칸에 세지 않는 방 */}${phone ? "" : `<span class="fpedge sub">${FP_EDGE}</span>${oldV}`}${fpTypeOk() && !phone ? `<button type="button" class="fptype" data-fptype aria-pressed="${fpTypeOn()}">타입 보기</button>` : ""}</div>`;
     if (phone) {
       // 322 = 가: 휴대폰 = 보기 전용 축소판 — 층 줄(번호 없는 작은 배치도 + 정비 끝 n/m), 누르면 그 층이 펼쳐짐(펼친 모양 = 결정 262). 판 위에 상태 바꾸는 단추 없음, 방을 누르면 아래 카드 → 객실 창
       return `<section class="card fpw ops"><div class="fptop" id="fpTop">${legend}</div>${blds.map(bd => {

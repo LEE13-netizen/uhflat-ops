@@ -21,7 +21,7 @@ dialog{border-radius:var(--r-card);box-shadow:0 18px 48px rgb(0 0 0/.22)}
 /* 상태 색 = 토큰 v2 --st-*(web/tokens.css) — 뒤 값은 토큰이 없을 때만 */
 .fpw,.fpsh{--fp-out:var(--st-out,var(--hot-line));--fp-ing:var(--st-ing,var(--warn-line));--fp-rdy:var(--st-rdy,var(--ok-line));--fp-stay:var(--st-stay,light-dark(#00727A,hsl(184 42% 52%)));--fp-vac:var(--st-vac,light-dark(#9A9A9E,#7A7A80))}
 .fpw,.fpsh{--fp-cin:var(--st-cin,var(--ok-line))}.fpw .s-cin,.fpsh.s-cin{--sc:var(--fp-cin)}   /* 2026-12-19 결정 357 = 가: 오늘 입실 완료 = 초록 칸, 입실 대기(s-rdy) = 흰 칸 + 초록 테두리(아래 ops-board.css) */
-.fpw .s-out,.fpsh.s-out{--sc:var(--fp-out)}.fpw .s-ing,.fpsh.s-ing{--sc:var(--fp-ing)}.fpw .s-rdy,.fpsh.s-rdy{--sc:var(--fp-rdy)}.fpw .s-stay,.fpsh.s-stay{--sc:var(--fp-stay)}.fpw .s-vac,.fpw .s-none,.fpsh.s-vac,.fpsh.s-none{--sc:var(--fp-vac)}
+.fpw .s-out,.fpsh.s-out{--sc:var(--fp-out)}.fpw .s-ing,.fpsh.s-ing{--sc:var(--fp-ing)}.fpw .s-rdy,.fpsh.s-rdy{--sc:var(--fp-rdy)}.fpw .s-stay,.fpsh.s-stay{--sc:var(--fp-stay)}.fpw .s-vac,.fpw .s-none,.fpw .s-ooo,.fpsh.s-vac,.fpsh.s-none,.fpsh.s-ooo{--sc:var(--fp-vac)}
 .fpw .num,.fpc .fpn,.fpsh .num{font-family:var(--font-num,inherit);font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
 .fpleg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--muted);margin:0 0 10px}
 .fpleg span{display:inline-flex;align-items:center;gap:6px}.fpleg b{color:var(--ink);font-weight:600}
@@ -229,7 +229,7 @@ dialog#dlg[open]{animation:dlgIn var(--dur-in,.32s) var(--ease-out,ease)}
 .viewsw{border:0;border-radius:var(--r-ctl,10px);background:var(--fill);padding:2px;gap:2px}
 .viewsw button{border-radius:var(--r-tag,6px);color:var(--muted);transition:background var(--dur-seg,.25s) var(--ease-out,ease),box-shadow var(--dur-seg,.25s)}
 .viewsw button+button{border-left:0}
-.viewsw button[aria-pressed=true]{background:var(--seg-on,var(--card));color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0/.12),0 0 0 .5px rgb(0 0 0/.04)}
+.viewsw button[aria-pressed=true]{background:var(--seg-on,var(--card));color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0/.12),inset 0 0 0 1px var(--seg-ln)}
 /* 블록 칸 안 ⇄ · ↓ 기호: 기기 기본 글꼴 */
 .smk{font-family:var(--font-ui,inherit)}
 /* 템플릿 목록: 흰 면 + 얇은 선 + 옅은 그림자, 자주 쓰는 것 = 연한 채움 + 이름 앞 점(색 뜻 대신 "자주 쓰는" 제목 그대로) */

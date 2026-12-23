@@ -1,17 +1,28 @@
 /* 로그인 화면의 우주 공간(2026-12-23 대표 지시 — 시안 7, 원문 "너무 좋아 이거 ops 반영할수잇어 ?" · docs/로그인-우주인트로.md)
    - 별이 모여 3개 층 객실 도면이 되고 궤도가 그 둘레를 돈다. 도면 · 점은 장식이고 실제 객실 · 손님 값이 아니다.
    - 이 파일은 그림과 인트로만 맡는다. 로그인 · 가입 · PIN 동작은 web/auth.js가 그대로 하고, 여기서 오류가 나도 로그인은 막히지 않는다.
-   - 인트로 6초는 이 기기에서 처음 한 번(opsFrameUi:intro). [건너뛰기] · 화면 누르기 · Esc로 바로 끝난다. 기기 "움직임 줄이기"면 멈춘 그림만.
+   - 인트로 6초는 로그인 화면이 새로 뜰 때마다(2026-12-23 대표 결정 491 = 나: 접속 · 로그아웃 뒤 · 로그인이 풀렸을 때). [건너뛰기] · 화면 누르기 · Esc로 바로 끝난다. 기기 "움직임 줄이기"면 멈춘 그림만.
+     같은 로그인 화면 안(부서 ↔ PIN · 뒤로 · 언어 · PIN 틀림)에서는 다시 나오지 않는다 = 페이지를 연 뒤 한 번.
+   - 알림을 눌러 들어온 접속(?push= · ?chat=)은 급한 일일 수 있어 건너뛴다(Ops 정리).
    - 입력이 90초 없거나 창이 가려지면 그리기를 멈춘다. 느린 PC에서는 해상도 · 별 수를 줄이고 그래도 느리면 멈춘 그림으로 둔다. */
 (function () {
   "use strict";
-  const KEY = "opsFrameUi:intro", D = 6000, END = 6, REST = 90000;
+  const OFF = "opsFrameUi:introOff", NAV = "ops.intro", D = 6000, END = 6, REST = 90000;
   const TAU = Math.PI * 2, BG = "#030406";
   const cl = v => v < 0 ? 0 : v > 1 ? 1 : v, at = (t, a, b) => cl((t - a) / (b - a)), mix = (a, b, v) => a + (b - a) * v;
   const io = v => v * v * v * (v * (6 * v - 15) + 10), out = v => 1 - (1 - v) ** 3;
   const h = (i, n) => { const v = Math.sin(i * 127.1 + n * 311.7) * 43758.5453; return v - Math.floor(v); };   // 늘 같은 배치(난수 아님)
   const wht = a => `rgba(236,240,246,${a})`;
   const reduced = matchMedia("(prefers-reduced-motion:reduce)");
+  // 알림으로 들어왔는지 = 이 페이지를 연 주소로 본다(web/push.js가 push= 를 먼저 지운다). 오래된 로그인이라 한 번 더 새로고침돼도 이 창에서 기억한다.
+  // 쓰다가 로그아웃한 것(web/auth.js가 "out"을 남김)이면 주소에 chat= 이 남아 있어도 보통 접속으로 본다.
+  let urgent = false;
+  try {
+    localStorage.removeItem("opsFrameUi:intro");   // 예전 "이 기기 처음 한 번" 값
+    const n = performance.getEntriesByType("navigation")[0], u = (n && n.name) || location.href, v = sessionStorage.getItem(NAV);
+    urgent = v !== "out" && (v === "go" || /[?&](push|chat)=/.test(u));
+    if (urgent) sessionStorage.setItem(NAV, "go"); else sessionStorage.removeItem(NAV);
+  } catch (e) {}
 
   // ---------- 그림 자료: 모든 점은 (x,y,z) 좌표를 갖고 카메라 하나로 원근을 준다 ----------
   let M = null;
@@ -101,7 +112,7 @@
 
   // ---------- 화면에 붙이기 ----------
   let host = null, cv = null, gate = null, box = null, raf = 0, dead = false;
-  let list = [], timer = 0, skip = null, want = 0, dive = 0, base = 0, last = 0, seen = 0, slow = 0, gap = 16, prev = 0, still = false;
+  let list = [], later = false, timer = 0, skip = null, want = 0, dive = 0, base = 0, last = 0, seen = 0, slow = 0, gap = 16, prev = 0, still = false;
   const Q = { k: 1, step: 1 };
   const supported = () => { if (dead) return false; try { return !!(Element.prototype.animate && document.createElement("canvas").getContext("2d")); } catch (e) { return false; } };
   function measure() {   // 건물 자리 = 왼쪽 판의 빈 칸(.gb-fac). 글자 배치가 바뀌면 그림도 따라간다
@@ -132,7 +143,7 @@
     if (!supported()) return false;
     try {
       gate = g; if (list.length) finish();
-      const first = !host;
+      const first = !host; if (form) later = false;
       if (first) { M = M || model(); Q.k = Math.min(devicePixelRatio || 1, 2); host = document.createElement("div"); host.className = "gsky"; host.setAttribute("aria-hidden", "true"); cv = document.createElement("canvas"); host.appendChild(cv); }
       g.prepend(host); want = form ? 1 : 0;
       const keep = box; measure(); if (form && keep && box.phone) Object.assign(box, { x: keep.x, y: keep.y, z: keep.z });   // 휴대폰 PIN 화면에는 건물 칸이 없다 → 있던 자리에서 흐려진다
@@ -141,16 +152,17 @@
     } catch (e) { fail(); return false; }
   }
 
-  // ---------- 인트로(이 기기 처음 한 번) ----------
+  // ---------- 인트로(로그인 화면이 새로 뜰 때마다, 결정 491) ----------
   function track(el, keys) {
     if (!el) return; const f = keys.map(([t, p, e]) => Object.assign({}, p, { offset: t / D, easing: e || "linear" }));
     if (f[0].offset > 0) f.unshift(Object.assign({}, f[0], { offset: 0, easing: "linear" })); if (f[f.length - 1].offset < 1) f.push(Object.assign({}, f[f.length - 1], { offset: 1 }));
     list.push(el.animate(f, { duration: D, fill: "both" }));
   }
   function intro() {
-    let done = "1"; try { done = localStorage.getItem(KEY); } catch (e) {}
-    if (done || reduced.matches || document.hidden) return;
-    try { localStorage.setItem(KEY, "1"); } catch (e) { return; }   // 기억하지 못하는 기기에서는 매번 6초를 기다리게 하지 않는다
+    let off = null; try { off = localStorage.getItem(OFF); } catch (e) {}   // 자동 시험용 끄기(화면에는 없음)
+    if (urgent) { urgent = false; try { sessionStorage.removeItem(NAV); } catch (e) {} return; }
+    if (off || reduced.matches) return;
+    if (document.hidden) { later = true; return; }   // 창이 가려진 동안 자동 잠금된 경우 → 화면을 다시 볼 때
     const q = s => gate.querySelector(s), lk = q(".gb-lk"), mn = q(".gmain"); if (!lk || !mn) return;
     try {
       const s = host.getBoundingClientRect(), b = lk.getBoundingClientRect(), S = Math.min(1.45, s.width * .84 / b.width), soft = "cubic-bezier(.2,.7,.2,1)";
@@ -176,7 +188,7 @@
   addEventListener("keydown", e => { if (list.length && e.key !== "Tab" && e.key !== "Shift" && !(e.target === skip && (e.key === "Enter" || e.key === " "))) { if (e.key === "Enter" || e.key === " " || e.key === "Escape") e.preventDefault(); finish(); } else if (host) wake(); }, true);
   addEventListener("pointermove", () => { if (host && !raf) wake(); }, { passive: true });
   addEventListener("resize", () => { if (!host || !host.isConnected) return; if (list.length) finish(); try { const keep = box, form = want === 1; measure(); if (form && box.phone && keep) Object.assign(box, { x: box.W / 2, y: keep.y, z: keep.z }); last = 0; wake(); } catch (e) { fail(); } });
-  document.addEventListener("visibilitychange", () => { if (document.hidden) { if (list.length) finish(); } else if (host) wake(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) { if (list.length) finish(); return; } if (!host) return; if (later) { later = false; if (host.isConnected && !gate.hidden && !want) try { measure(); intro(); } catch (e) { fail(); return; } } wake(); });
 
   window.OPS_SPACE = { supported, mount, finish, state: () => ({ on: !!(host && host.isConnected), intro: !!list.length, drawing: !!raf, still, step: Q.step, k: Q.k }) };
 })();

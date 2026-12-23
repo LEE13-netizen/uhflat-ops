@@ -76,5 +76,23 @@ async function login(page) {
     const page = await ctx.newPage(); await page.goto(URL); await page.waitForTimeout(2000);
     const s = await page.evaluate(() => !document.getElementById('gate').hidden);
     rec('8 휴대폰: 저장된 로그인이 있어도 첫 화면 = 로그인', s, String(s)); await ctx.close(); }
+  { // 9 결정 491 = 나: 로그인 화면이 새로 뜰 때마다 인트로 — 실제 로그인 · 로그아웃 길(주소의 intro=1은 시험 사본의 인트로 끄기를 푸는 표시)
+    const ctx = await ctxNew(b), page = await ctx.newPage(), I = () => page.evaluate(() => !!(window.OPS_SPACE && OPS_SPACE.state().intro)), to = async u => { await page.goto(u); await page.waitForSelector('[data-gdept]', { state: 'attached' }); await page.waitForTimeout(400); };
+    const gateUp = async () => { await page.waitForSelector('[data-gdept]', { state: 'attached', timeout: 12000 }); await page.waitForTimeout(400); }, skip = () => page.keyboard.press('Escape');
+    await to(URL + '?intro=1'); const a = await I(); await skip(); await login(page); const inA = !(await state(page)).gate;
+    await page.reload(); await settle(page, 2500); const re = [(await state(page)).gate, await I()];
+    await page.evaluate(() => document.getElementById('lockBtn').click()); await gateUp(); const out1 = await I(); await skip(); await login(page); const inB = !(await state(page)).gate;
+    await page.evaluate(() => document.getElementById('lockBtn').click()); await gateUp(); const out2 = await I();
+    rec('9-1 접속 = 인트로 → 로그인된 채 새로고침 = 없음 → 로그아웃 = 인트로 → 다시 로그인 · 로그아웃 = 인트로', a && inA && !re[0] && !re[1] && out1 && inB && out2, JSON.stringify({ a, inA, re, out1, inB, out2 }));
+    // 안 써서 자동 잠금된 경우(startIdle이 부르는 것과 같은 lock(true))
+    await skip(); await login(page); await page.evaluate(() => { sessionStorage.setItem('ops-last-staging', String(Date.now() - 2 * 3600e3)); }); await page.evaluate(() => { window.OPS.Auth.lock(true); }); await gateUp(); const auto = await I();
+    rec('9-2 자동 잠금으로 로그인이 풀림 = 인트로', auto, String(auto));
+    // 알림으로 들어온 접속은 건너뜀. 그 주소로 쓰다가 로그아웃하면 보통 접속처럼 인트로
+    const c3 = await ctxNew(b), q = await c3.newPage(), J = () => q.evaluate(() => !!OPS_SPACE.state().intro), up = async () => { await q.waitForSelector('[data-gdept]', { state: 'attached', timeout: 12000 }); await q.waitForTimeout(400); };
+    await q.goto(URL + '?intro=1&chat=12&push=7'); await up(); const p1 = await J(); await login(q); const inC = !(await state(q)).gate; await q.evaluate(() => document.getElementById('lockBtn').click()); await up(); const p2 = await J(), left = await q.evaluate(() => location.search);
+    rec('9-3 알림을 눌러 접속 = 인트로 없음 → 쓰다가 로그아웃 = 인트로', !p1 && inC && p2, JSON.stringify({ p1, inC, p2, left })); await c3.close(); await ctx.close();
+    const c4 = await ctxNew(b); await c4.addInitScript(([k, v]) => { if (!sessionStorage.getItem('__s')) { sessionStorage.setItem('__s', '1'); sessionStorage.setItem(k, v); sessionStorage.setItem('ops-last-staging', String(Date.now() - 5 * 3600e3)); } }, ['ops-auth-staging', JSON.stringify({ access_token: jwt(), refresh_token: 'old', expires_at: Math.floor(Date.now() / 1000) + 3600, expires_in: 3600, token_type: 'bearer', user: USER })]);
+    const z = await c4.newPage(); let loads = 0; z.on('load', () => loads++); await z.goto(URL + '?intro=1&push=7'); await z.waitForSelector('[data-gdept]', { state: 'attached', timeout: 12000 }); await z.waitForTimeout(500);
+    const st = await z.evaluate(() => ({ i: !!OPS_SPACE.state().intro, s: location.search })); rec('9-4 오래된 로그인이 남은 창에서 알림을 누름(한 번 더 새로고침됨) = 인트로 없음', !st.i && loads === 2, JSON.stringify({ ...st, loads })); await c4.close(); }
   await b.close(); process.exitCode = R.every(Boolean) ? 0 : 1;
 })();

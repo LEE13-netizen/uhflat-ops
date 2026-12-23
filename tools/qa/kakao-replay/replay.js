@@ -28,7 +28,7 @@ async function login(b, id) {
   const ctx = await b.newContext({ locale: "ko-KR", timezoneId: "Asia/Seoul", ignoreHTTPSErrors: true, viewport: { width: 1366, height: 900 } });
   await ctx.route(/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js/, r => r.fulfill({ path: process.env.SBJS, contentType: "application/javascript" }));
   await ctx.route(u => { const s = String(u); return !s.startsWith("http://127.0.0.1") && !s.includes("vgdavojjtfchdlfzngtk.supabase.co") && !s.includes("cdn.jsdelivr.net"); }, r => r.abort());
-  await ctx.addInitScript(() => { try { ["FO", "HK", "FM", "MG"].forEach(r => localStorage.setItem("opsFrameUi:guided:" + r, "1")); } catch (e) {} });
+  await ctx.addInitScript(() => { try { ["FO", "HK", "FM", "MG"].forEach(r => localStorage.setItem("opsFrameUi:guided:" + r, "1"));  localStorage.setItem('opsFrameUi:introOff', '1'); } catch (e) {} });
   const page = await ctx.newPage(); const log = [];
   page.on("pageerror", e => log.push(e.message.slice(0, 200)));
   page.on("dialog", d => d.accept());

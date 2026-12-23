@@ -144,7 +144,7 @@
   function delivWhy(book, day) {
     const w = [...new Set(BL.filter(b => ((book.days[day] || {})[b])).map(b => {
       if (!delivOn(book, b)) return "꺼짐"; const m = (book.delivery[day] || {})[b], d = book.days[day][b];
-      return m !== undefined && m !== null && m !== "" ? "직접 입력" : d.src === "ops" || (d.src === "sheet" && d.delivSrc === "dirty" && d.hasDelivCol) ? "더티룸 표시" : d.delivSrc === "tab" ? "정산 탭" : d.hasDelivCol ? "청소표 배달 칸" : "미입력"; }))];
+      return m !== undefined && m !== null && m !== "" ? "직접 입력" : d.src === "ops" ? "더티룸 표시" : d.delivNeg ? "◆ 다름" : d.delivSrc === "tab" ? (d.delivEst ? "정산 탭에서 계산(추정)" : "정산 탭") : d.hasDelivCol ? "청소표 배달 칸" : "미입력"; }))];
     const on = w.filter(x => x !== "꺼짐"); return on.length ? on.join(" + ") : w.length ? "배달 정산 꺼짐" : "기록 없음";
   }
   function finalStatus(book, day, b, x) { const o = book.ovr[rkey(day, b, x.room)]; if (o) return o; return x.status === "noshow" ? "skip" : x.status; }
@@ -341,16 +341,21 @@
     // 정산 탭: 가장 최근까지 적힌 파일의 것(파일 올리기 readFile과 같은 기준). 금액 · 단가는 오지 않아 검산 카드는 없음
     book.settle = null; const extra = [];
     if (tab) { const T = { main: {}, annex: {} }; BL.forEach(b => { const P = (by[tab.day + "|" + b] || {}).payload; Object.entries((P && P.tab) || {}).forEach(([d, o]) => { const m = Object.entries(o).filter(([k]) => k !== "extra"); if (o.extra) extra.push([d, b]); if (m.length) T[b][d] = Object.fromEntries(m.map(([k, v]) => { const [t, kd] = k.split("|"); return [kd ? (SH_TYPE[t] || t) + "|" + kd : t, v]; })); }); }); book.settle = { days: T, prices: { main: {}, annex: {} }, sheetAmount: {}, sheetCounts: { main: [], annex: [] }, file: tab.day.slice(5, 7) + tab.day.slice(8) + " 청소표", auto: true }; }
-    // 배달(2026-12-23 Ops 판단): 「정산」 탭 → OPS 더티룸 표시 → 둘 다 없으면 0으로 정하지 않고 확인 필요. 청소표에 배달 칸이 있으면 그 칸이 먼저, 직접 입력은 늘 맨 앞(delivery)
-    //   본관은 사람이 배달을 따로 적지 않고 D 재실에 합쳐 적는다(결정 49) → 탭 D 재실 − 방별로 센 D 재실
+    // 배달(2026-12-23 Ops 판단): 「정산」 탭에 사람이 적은 수. 그 날 탭이 비어 있으면 0으로 정하지 않고 「배달 안 적힘」 — OPS 더티룸 표시는 참고로만 보이고 더하지 않는다.
+    //   청소표에 배달 칸이 있으면 그 칸이 먼저, 직접 입력은 늘 맨 앞(delivery)
+    //   본관은 사람이 배달을 따로 적지 않고 D 재실에 합쳐 적는다(결정 49) → 탭 D 재실 − 방별로 센 D 재실 = 계산한 값(추정 delivEst). 탭이 더 적으면 셈할 수 없음(delivNeg) → ◆ 다름
     days.forEach(day => BL.forEach(b => {
       const r = (book.days[day] || {})[b]; if (!r) return;
       const add = (code, text) => r.issues.push({ code, room: "", row: "", text }), t = book.settle && book.settle.days[b][day];
       if (extra.some(x => x[0] === day && x[1] === b)) add("extra", "정산 탭의 「나이트」 · 「청소 차감」 줄에 값이 있음 — 계산에 안 들어간 줄(결정 484)");
       if (r.delivSrc === "col") return;
-      if (t) { r.hasDelivCol = true; r.delivSrc = "tab"; r.delivSum = b === "main" && !t["배달"] ? Math.max(0, (t["D|재실"] || 0) - r.counts.D.재실) : t["배달"] || 0; if (r.dirty && r.dirty !== r.delivSum) add("delivdiff", `배달: 정산 탭 ${r.delivSum} · OPS 더티룸 표시 ${r.dirty} — 정산 탭 값으로 계산`); }
-      else if (r.dirty) { r.hasDelivCol = true; r.delivSrc = "dirty"; r.delivSum = r.dirty; }
-      else if (day !== today) add("nodeliv", "배달 안 적힘 — 정산 탭의 이 날짜가 비어 있고 OPS 더티룸 표시도 없음. 있으면 「실제」 칸에 넣기(없으면 0)");
+      const ref = r.dirty ? ` · OPS 더티룸 표시 ${r.dirty}(참고)` : "";
+      if (t) {
+        r.delivSrc = "tab";
+        if (b === "main" && !t["배달"]) { r.delivEst = { tab: t["D|재실"] || 0, rooms: r.counts.D.재실 }; r.delivSum = r.delivEst.tab - r.delivEst.rooms; } else r.delivSum = t["배달"] || 0;
+        if (r.delivSum < 0) { r.delivSum = 0; r.delivNeg = true; return add("delivdiff", `배달을 셀 수 없음 — 정산 탭 D 재실 ${r.delivEst.tab}이 방별로 센 ${r.delivEst.rooms}보다 적음${ref}`); }
+        r.hasDelivCol = true; if (r.dirty && r.dirty !== r.delivSum) add("delivdiff", `배달: 정산 탭 ${r.delivSum}${r.delivEst ? "(추정)" : ""}${ref} — 정산 탭 값으로 계산`);
+      } else if (day !== today) add("nodeliv", `배달 안 적힘 — 정산 탭의 이 날짜가 비어 있음${ref}. 있으면 「실제」 칸에 넣기(없으면 0)`);
     }));
     return { any: Object.keys(book.days).length > 0 };
   }

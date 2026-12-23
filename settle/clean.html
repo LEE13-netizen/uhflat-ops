@@ -586,7 +586,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
         const cells = KINDS.map(k => {
           sumK[k] += cc[k]; const sv = sd ? sd[t + "|" + k] || 0 : null, diff = sd && sv !== cc[k]; if (diff) dfN++;
           const dvIn = b === "main" && t === C.DV_TYPE && k === "재실" ? C.delivery(book, curDay, b) : 0;
-          return `<td class="${diff ? "bad" : ""}">${cc[k] || ""}${dvIn ? `<small>배달 ${dvIn} 포함</small>` : ""}${diff ? `<small>정산 탭 ${sv || 0}</small>` : ""}</td>`;
+          return `<td class="${diff ? "bad" : ""}">${cc[k] || ""}${dvIn ? `<small>배달${rec.delivEst && !(book.delivery[curDay] || {})[b] ? "(추정)" : ""} ${dvIn} 포함</small>` : ""}${diff ? `<small>정산 탭 ${sv || 0}</small>` : ""}</td>`;
         }).join("");
         const xn = xBy[t] || 0; sumX += xn;
         rows += `<tr class="${over ? "over" : ""}"><td>${tl(t)}${over ? `<small>정산 탭 이 유형 합계 ${sTot} &gt; 객실 ${cap}실 — 다른 줄과 바뀌었는지 확인</small>` : ""}</td>${cells}<td class="mut">${xn || ""}</td><td><b>${cc.청소 + cc.전체 + cc.재실 || ""}</b></td></tr>`;
@@ -596,11 +596,11 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
       else {
         const dv = C.delivery(book, curDay, b), man = (book.delivery[curDay] || {})[b], hasM = man !== undefined && man !== null && man !== "";
         const guess = (rec.issues || []).filter(x => x.code === "delivery");
-        const sdv = sd ? sd["배달"] || 0 : null;
+        const sdv = sd ? sd["배달"] || 0 : null, estOff = rec.delivEst && C.dayDiff(book, curDay, b).cells.some(x => !(x.t === C.DV_TYPE && x.k === "재실"));
         if (b !== "main" && sd && sdv !== dv) dfN++;
         rows += `<tr><td>배달(문앞) <span class="pill">켜짐</span></td><td colspan="4" class="l">
           <label class="dv">실제 <input type="number" min="0" step="1" inputmode="numeric" data-dv="${b}" value="${hasM ? +man : rec.hasDelivCol ? dv : ""}" placeholder="0"> 회</label>
-          <span class="mut">${hasM ? "직접 입력" : rec.src === "ops" || (rec.src === "sheet" && rec.delivSrc === "dirty" && rec.hasDelivCol) ? `더티룸 표시 ${rec.delivSum || 0}실(퇴실 청소 완료 때 [더티룸]) → ${b === "main" ? "D 재실" : "신관 배달"}` : rec.delivSrc === "tab" ? (b === "main" ? `정산 탭 D 재실에 합쳐 적은 배달 ${rec.delivSum}회` : `정산 탭 배달 줄 ${rec.delivSum}회`) : rec.hasDelivCol ? "청소표 배달 칸" : rec.src === "sheet" ? "배달 안 적힘 — 정산 탭도 비어 있음" : "미입력"}</span>
+          <span class="mut">${hasM ? "직접 입력" : rec.src === "ops" ? `더티룸 표시 ${rec.delivSum || 0}실(퇴실 청소 완료 때 [더티룸]) → ${b === "main" ? "D 재실" : "신관 배달"}` : rec.delivNeg ? `◆ 다름 — 배달을 셀 수 없음(정산 탭 D 재실 ${rec.delivEst.tab} · 방별 ${rec.delivEst.rooms})` : rec.delivEst ? `정산 탭에서 계산한 배달(추정) ${rec.delivSum}회 = 정산 탭 D 재실 ${rec.delivEst.tab} − 방별 ${rec.delivEst.rooms}${estOff ? ` · <span class="badt">이 날은 다른 칸도 다름</span>` : ""}` : rec.delivSrc === "tab" ? `정산 탭 배달 줄 ${rec.delivSum}회` : rec.hasDelivCol ? "청소표 배달 칸" : rec.src === "sheet" ? "배달 안 적힘 — 정산 탭이 비어 있음" + (rec.dirty ? ` · OPS 더티룸 표시 ${rec.dirty}(참고)` : "") : "미입력"}</span>
           ${guess.length ? `<span class="pill warn">메모로 본 후보 ${guess.length}회: ${esc(guess.map(g => g.room + " " + (g.kw || "")).join(" · "))}</span>` : ""}
           ${b !== "main" && sd && sdv !== dv ? `<span class="badt">정산 탭 ${sdv}</span>` : ""}
           <button type="button" class="btn sm" data-dvon="${b}:0">${NAME[b]} 배달 정산 끄기</button></td><td><b>${b === "main" ? (dv ? "→ D 재실" : "") : (dv || "")}</b></td></tr>`;

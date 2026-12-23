@@ -285,24 +285,31 @@ var CS_VER = 'c1', CS_HOURS = [9, 22], CS_FIRST = ['2026-12', '2026-11', '2026-1
 // 대표가 누르는 함수: 지금 이어서 채우기(처음 채우기 + 이번 달). 4분 안에 못 끝내면 다음 시간에 저절로 이어진다
 function cleanSettleNow() { csRun_(true); console.log('청소 정산: ' + (P.getProperty('CS_LAST') || '')); }
 // 보내지 않고 읽어 보기만: 이번 달 날짜마다 "청소표에서 센 건수 / 정산 탭 건수 · 다른 칸 수"(값 · 이름 · 금액 없음)
+// 편집기의 [실행]은 값을 넣을 수 없어 11월 · 10월 · 9월은 이름이 다른 함수로 누른다
+function cleanDry11() { cleanSettleDry('2026-11'); }
+function cleanDry10() { cleanSettleDry('2026-10'); }
+function cleanDry09() { cleanSettleDry('2026-09'); }
 function cleanSettleDry(ym) {
   ym = typeof ym === 'string' ? ym : kstDay_().slice(0, 7);
-  var t0 = Date.now(), L = csList_(ym), out = [], tab = null, days = Object.keys(L.files).sort();
+  var t0 = Date.now(), L = csList_(ym), out = [], S = {}, sum = { skip: 0, extra: 0, time: 0, empty: 0, neg: 0 }, tab = null, days = Object.keys(L.files).sort();
   if (L.fail) { console.log('드라이브 읽기 실패: ' + GERR); return; }
-  var rows = days.map(function (d) { if (Date.now() - t0 > CS_RUN_MS) return null; var r = csFile_(L.files[d], d); if (!r.fail) tab = r; return { d: d, r: r }; }).filter(Boolean);
+  var rows = days.map(function (d) { if (Date.now() - t0 > 5 * 60e3) return null; var r = csFile_(L.files[d], d); if (!r.fail) tab = r; return { d: d, r: r }; }).filter(Boolean);
   rows.forEach(function (x) { ['main', 'annex'].forEach(function (b) {
     var p = x.r.parts && x.r.parts[b], T = tab && tab.parts[b] && tab.parts[b].tab[x.d]; if (!p) { out.push(x.d + ' ' + b + ': 읽지 못함 ' + (x.r.fail || (x.r.codes || {})[b])); return; }
     var c = csCount_(p), n = 0, diff = 0; Object.keys(c).forEach(function (k) { n += c[k]; });
     var ex = T && T.extra, why = [], dv = 0, filled = T && Object.keys(T).some(function (k) { return k !== 'extra'; });
     if (filled) {
-      if (b === 'main') { dv = Math.max(0, (T['D|재실'] || 0) - (c['D|재실'] || 0)); c['D|재실'] = (c['D|재실'] || 0) + dv; } else dv = T['배달'] || 0;   // 본관은 사람이 배달을 D 재실에 합쳐 적음
+      if (b === 'main' && !T['배달']) { dv = (T['D|재실'] || 0) - (c['D|재실'] || 0); if (dv >= 0) c['D|재실'] = (c['D|재실'] || 0) + dv; else sum.neg++; } else dv = T['배달'] || 0;   // 본관은 사람이 배달을 D 재실에 합쳐 적음
       var K = {}; Object.keys(c).concat(Object.keys(T)).forEach(function (k) { if (k !== '배달' && k !== 'extra') K[k] = 1; });
-      Object.keys(K).sort().forEach(function (k) { if ((c[k] || 0) !== (T[k] || 0)) { diff++; why.push(k + ' ' + (c[k] || 0) + '→' + (T[k] || 0)); } });
+      Object.keys(K).sort().forEach(function (k) { var d1 = (c[k] || 0) - (T[k] || 0), z = S[b + ' ' + k] = S[b + ' ' + k] || { ok: 0, no: 0, more: 0, less: 0 }; if (d1) { z.no++; if (d1 > 0) z.more += d1; else z.less -= d1; } else z.ok++; if (d1) { diff++; why.push(k + ' ' + (c[k] || 0) + '→' + (T[k] || 0)); } });
     }
-    var sk = p.iss.filter(function (i) { return i[0] === 'skipdone'; }).length;
-    out.push(x.d + ' ' + b + ': 청소표 ' + n + (filled ? ' · 다른 칸 ' + diff + (diff ? ' [' + why.join(', ') + ']' : '') + ' · 배달 ' + dv : ' · 정산 탭 비어 있음') + (sk ? ' · 완료인데 제외 ' + sk : '') + (ex ? ' · 안 들어간 줄 ' + ex : '') + ' · 시각 메모 ' + p.iss.filter(function (i) { return i[0] === 'timeval'; }).length + (p.dm ? ' · 날짜 칸 다름' : ''));
+    var sk = p.iss.filter(function (i) { return i[0] === 'skipdone'; }).length; sum.skip += sk; if (ex) sum.extra++; if (!filled) sum.empty++; sum.time += p.iss.filter(function (i) { return i[0] === 'timeval'; }).length;
+    out.push(x.d + ' ' + b + ': 청소표 ' + n + (filled ? ' · 다른 칸 ' + diff + (diff ? ' [' + why.join(', ') + ']' : '') + ' · 배달' + (b === 'main' && !T['배달'] ? '(추정) ' : ' ') + (dv < 0 ? '셀 수 없음' : dv) : ' · 정산 탭 비어 있음') + (sk ? ' · 완료인데 제외 ' + sk : '') + (ex ? ' · 안 들어간 줄 ' + ex : '') + ' · 시각 메모 ' + p.iss.filter(function (i) { return i[0] === 'timeval'; }).length + (p.dm ? ' · 날짜 칸 다름' : ''));
   }); });
-  console.log(out.join('\n')); console.log('파일 ' + rows.length + ' / ' + days.length + '개 · ' + Math.round((Date.now() - t0) / 1000) + '초' + (L.dup.length ? ' · 같은 이름 2개라 건너뜀 ' + L.dup.length + '일' : ''));
+  for (var i = 0; i < out.length; i += 20) console.log(out.slice(i, i + 20).join('\n'));   // 기록 한 칸이 길면 잘려서 나눠 찍음
+  console.log('[' + ym + ' 비교표] 동 · 구분 · 종류: 같은 날 / 다른 날(청소표가 많음 · 적음)\n' + Object.keys(S).sort().map(function (k) { var z = S[k]; return k + ': ' + z.ok + ' / ' + z.no + (z.no ? ' (+' + z.more + ' · -' + z.less + ')' : ''); }).join('\n')
+    + '\n완료인데 제외된 방 ' + sum.skip + '실 · 나이트/청소 차감 줄에 값 있는 날 ' + sum.extra + ' · 시각 값 메모 ' + sum.time + '실 · 정산 탭이 빈 날(동마다) ' + sum.empty + ' · 본관 배달을 셀 수 없는 날 ' + sum.neg);
+  console.log('파일 ' + rows.length + ' / ' + days.length + '개 · ' + Math.round((Date.now() - t0) / 1000) + '초' + (L.dup.length ? ' · 같은 이름 2개라 건너뜀 ' + L.dup.length + '일' : ''));
 }
 function csCount_(p) { var c = {}; p.list.forEach(function (x) { if (x[3] === 1 && x[1]) { var k = x[1] + '|' + x[2]; c[k] = (c[k] || 0) + 1; } }); return c; }
 function csTick_() {

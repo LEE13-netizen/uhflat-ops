@@ -127,11 +127,13 @@
 
     const recon = missM.size ? d.reconciled.filter(r => !(missM.has(fmtD(r.date).slice(0, 7)) && num(r.sheetAmount) === null)) : d.reconciled;
     // 재검수 ③: 올린 파일 줄(취소 · 겹친 줄 제외) 중 실제로 대조한 줄 · 못 한 줄 — 판정 줄에 늘 보인다. 못 함 = 예약표 기간 밖 · 칸 없는 달 · 체크인 날짜를 못 읽음
-    out.lines = { n: 0, ok: 0, no: 0, days: {} };
+    //   범위 밖(out) = 연동 자료가 원래 다루지 않는 다른 달 · 올린 예약표 기간 밖 → 따로 세고 판정에서 뺀다(정상 하루 파일이 늘 「확인 대기」로 남지 않게). 묶음은 있는데 칸이 0인 달은 못 함(no)
+    out.lines = { n: 0, ok: 0, no: 0, out: 0, days: {} };
+    const known = useSync ? new Set(sync.parts.map(p => String((p.payload && p.payload.ym) || p.ym || "").slice(0, 7))) : null, otherM = (dk, en, row) => !!dk && (known ? !known.has(dk.slice(0, 7)) : offSheet(en, row));
     E.state().platformFilesData.forEach(en => { if (en.needsPassword || !en.rows) return; en.rows.forEach(row => { if (row.cancelled || row.__dupOf) return;
       const dk = fmtD(row.checkin ? E.excelSerialToDate(row.checkin) : null); out.lines.n++;
       if (dk && inRange(dk, rg) && !outSet.has(row) && !offSheet(en, row)) out.lines.ok++;
-      else { out.lines.no++; if (dk) out.lines.days[dk] = (out.lines.days[dk] || 0) + 1; } }); });
+      else { if (otherM(dk, en, row)) out.lines.out++; else out.lines.no++; if (dk) out.lines.days[dk] = (out.lines.days[dk] || 0) + 1; } }); });
 
     // 4) 채널별 합계 — na/ buildChannelDateAgg(취소건 제외 · 자동 기간 안)와 같은 방식.
     //   플랫폼 금액(2026-12-22 독립 검수 ③ = 가, Ops 11기): 엔진 reconPlatformSource는 파일 금액(수수료율 반영)만 담아, 부킹 · 익스피디아를 메모 「결제 − 계좌이체」(실제 수수료)로

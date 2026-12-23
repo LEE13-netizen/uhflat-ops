@@ -366,7 +366,13 @@ ok(SH.ago(Date.UTC(2026, 11, 18, 5, 2), Date.UTC(2026, 11, 18, 5, 14)) === '예�
   // 4) 예약표 파일 방식: 예약표 기간 밖 파일 줄도 셈 · 그 날짜는 「예약 없음」이 아니라 「대조 전」
   let mv = 0; const wT = scr(), ET = wT.OPS.Settle.recon, t0 = ET.addPlatform; ET.addPlatform = (b, n) => { const r = t0(b, n), e = ET.state().platformFilesData.slice(-1)[0]; if (!mv && e && e.rows) { const x = e.rows.find(q => !q.cancelled && q.checkin); if (x) { x.checkin = '2027-02-10'; x.checkout = '2027-02-11'; mv = 1; } } return r; };
   const r4 = wT.SettleDaily.run(files([SHEET].concat(PLATS)), 0, null), s4 = DS.of({ d: '2027-02-10', r: r4, bld: 'all', issues: [] });
-  ok(mv && r4.lines.no === 1 && r4.lines.days['2027-02-10'] === 1 && s4.k === 'pre', '③ 예약표 파일 기간 밖 1줄 → ' + r4.lines.no + '줄 못 함 · 그날 「' + s4.text + '」');
+  ok(mv && r4.lines.out === 1 && r4.lines.no === 0 && r4.lines.days['2027-02-10'] === 1 && s4.k === 'pre', '③ 예약표 파일 기간 밖 1줄 → ' + r4.lines.out + '줄 범위 밖 · 그날 「' + s4.text + '」');
+  // 4-2) 다른 달(연동이 다루지 않는 달) 줄만 섞이고 나머지가 모두 맞으면 「정상 완료」 그대로, 줄 수는 밝힘. 취소 줄은 원래 안 셈
+  { const w2 = scr(), E2 = w2.OPS.Settle.recon, z0 = E2.addPlatform, good = new Set(); let odd = 0;
+    r3.byDate && Object.entries(r3.byDate).forEach(([d, o]) => { if (!r3.problems.some(p => p.date === d) && (o['아고다'] || {}).n_ok) good.add(d); });
+    E2.addPlatform = (b, n) => { const r = z0(b, n), e = E2.state().platformFilesData.slice(-1)[0]; if (e && e.rows) { const g = e.rows.filter(x => good.has(String(x.checkin).slice(0, 10))); if (g.length) { odd = 1; e.rows = g.concat(Object.assign({}, g[0], { resNo: '1899999999', resNoFull: '1899999999', checkin: '2027-08-01', checkout: '2027-08-02' })); } } return r; };
+    const rr = w2.SettleDaily.run(files(['아고다.xlsx']), 0, sync);
+    ok(odd && rr.lines.out === 1 && rr.lines.no === 0 && (rr.problems.length ? rr.status === '불일치 있음' : rr.status === '정상 완료') && /1줄은 범위 밖/.test(w2.SettleJudge.text(rr.lines)), '정상 파일에 다른 달 1줄이 섞여도 ' + rr.status + ' · ' + w2.SettleJudge.text(rr.lines) + ' · 불일치 ' + rr.problems.length); }
   // 5) 취소 줄뿐인 파일(대조할 예약 0건) → 확인 대기
   const wC = scr(), EC = wC.OPS.Settle.recon, c0 = EC.addPlatform; EC.addPlatform = (b, n) => { const r = c0(b, n), e = EC.state().platformFilesData.slice(-1)[0]; if (e && e.rows) e.rows = e.rows.slice(0, 0); return r; };
   const r5 = wC.SettleDaily.run(files(['아고다.xlsx']), 0, sync); ok(r5.status !== '정상 완료', '③ 대조한 예약 0건 → 「정상 완료」 아님(' + (r5.outRange ? '범위 밖' : r5.status) + ')');

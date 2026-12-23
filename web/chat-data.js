@@ -196,6 +196,26 @@
       const loc = multi ? D.parse(body) : null, lq = loc && loc.kind === "multi" ? loc.list[idx || 0] : null;
       return D.make(msgId, lq && lq.room === fix.room && lq.frag || body, Object.assign({}, fix, (multi ? lq && lq.done : (D.parse(body) || {}).done) ? { done: true } : {}), multi ? idx || 0 : undefined);
     },
+    // 기록에 안 쓰인 요청 토막(재검수 2026-12-23 N3 · N6 · N7, chatparse left): 서버에는 없는 글이라 이 기기에서 같은 글을 다시 읽음(호수가 같을 때만). 없으면 ""
+    leftC: new Map(),
+    leftTxt(m, idx) {
+      if (!m || !m.body || m.parse_src === "ai" || (m.parse && !m.parse.kind)) return "";
+      const ck = m.id + "|" + m.at + "|" + m.body + "|" + (D.rooms || []).length + "|" + (OPS.chatWorkB ? OPS.chatWorkB() : ""); let g = D.leftC.get(ck);   // 화면을 그릴 때마다 다시 읽지 않게(글 하나 약 2ms)
+      if (g === undefined) { if (D.leftC.size > 400) D.leftC.clear(); g = D.parse(m.body, { at: m.at }); D.leftC.set(ck, g); }
+      const q = g && (g.kind === "multi" ? g.list[idx == null ? -1 : idx] : idx == null ? g : null), s = m.parse && (idx == null ? m.parse : (m.parse.list || [])[idx]);
+      return q && q.left && (!s || (s.kind === "none" && s.need === "check" && (s.room || "") === (q.room || ""))) ? q.left : "";
+    },
+    // [불출로 · 시설로 · 그냥 대화] 1번: 그 건 해석을 고쳐 저장 → 기록 → 연결. 불출은 품목 목록에 없는 물건이라 글을 「기타」 칸에
+    async fixLeft(m, idx, kind, txt) {
+      const cur = await D.one(m.id), whole = cur && cur.parse || null, multi = idx != null, L = multi ? whole && whole.kind === "multi" ? whole.list : (D.parse(m.body, { at: m.at }) || {}).list || [] : null;
+      const s = multi ? L[idx] : whole; if (multi && !s) throw new Error("고칠 건을 찾지 못했습니다 — 화면을 새로 확인해 주세요");
+      if (multi ? s.kind !== "none" : (cur && cur.ref_id) || (whole && whole.kind !== "none")) throw new Error("이미 정리된 글입니다");
+      const rid = (s && s.rid) || (D.parse(m.body, { at: m.at }) || {}).rid || (!multi && (m.rooms || []).length === 1 ? m.rooms[0] : ""), room = String(rid).split("-").slice(1).join("-") || (s && s.room) || "";
+      if (kind !== "none" && !rid) throw new Error("어느 동인지 몰라 기록하지 않았습니다 — 본관 · 신관을 붙여 다시 보내 주세요");
+      const q = { kind, room, rid, items: [] }, slim = x => { const o = Object.assign({}, x); ["frag", "qx", "why", "amb", "nq", "more", "tq", "left", "done"].forEach(k => delete o[k]); return o; };
+      await D.edit(m.id, multi ? { kind: "multi", urgent: whole && whole.urgent, list: L.map((x, i) => i === idx ? q : slim(x)) } : q);
+      return kind === "none" ? null : D.make(m.id, txt || m.body, Object.assign({}, q, kind === "deliv" ? { other: String(txt || "").replace(/\s+/g, " ").trim().slice(0, 80) } : {}), multi ? idx : undefined);
+    },
     // 어느 방 것인지 모르는 건("1203 1204 생수 2병", 2026-12-22): 규칙 해석의 amb는 서버에 없음 → 이 기기에서 같은 글을 다시 읽음(호수가 같을 때만)
     ambRoom(pz, body, idx) {
       if (!pz || pz.need !== "check") return false; if (pz.amb) return true; if (!body) return false;
@@ -223,12 +243,12 @@
         (pz.items || []).forEach(x => { if (OPS.Desk.TASKS.some(t => t.id === x.id)) tasks[x.id] = true; else if (OPS.Desk.ITEMS.some(t => t.id === x.id)) items[x.id] = x.qty || 1; });
         // 같은 불출 겹침 막기(대표 결정 354 = 가, 50명 동시 사용 점검 2): 오늘 같은 방 · 같은 품목(할 일 포함)의 열린 불출이 있으면 새로 만들지 않고 거기에 연결
         //   한계: 거의 같은 순간(서로 저장 전)이면 못 막는다 — 그래도 기록은 사라지지 않음. 이미 한 불출(331)은 그대로 새 기록
-        const same = !pz.done ? await D.openSameDeliv(pz.rid, items, tasks, D.askHint(pz, body)) : null;   // 결정 472 = 가: 수까지 같고 "더 · 추가 · 또"가 없을 때만 연결
+        const same = !pz.done && !pz.other ? await D.openSameDeliv(pz.rid, items, tasks, D.askHint(pz, body)) : null;   // 결정 472 = 가: 수까지 같고 "더 · 추가 · 또"가 없을 때만 연결
         if (same) {
           await D.rpc("chat_link", idx != null ? { p_id: msgId, p_col: col, p_ref: same.id, p_idx: idx } : { p_id: msgId, p_col: col, p_ref: same.id });
           return { col, id: same.id, joined: true, by: same.by || "" };
         }
-        made = await OPS.Desk.request({ roomId: pz.rid, b, building: BN[b] || b, no, items, tasks, method: pz.how || "hang", urgent: !!pz.urgent }, me);
+        made = await OPS.Desk.request({ roomId: pz.rid, b, building: BN[b] || b, no, items, tasks, other: pz.other || "", method: pz.how || "hang", urgent: !!pz.urgent }, me);
         if (pz.done && made && made.id) { D.half.set(hk, Object.assign({}, made, { todo: true })); await OPS.Desk.done(Object.assign({}, made), me); made.doneNow = true; }   // 이미 한 불출(결정 331 = 가): 누가 · 언제 = 글 쓴 사람 · 지금, 연결 전에 완료 → 키핑 할 일에 안 올라감
       } else if (pz.kind === "defect") {
         if (!OPS.Core) throw new Error("업무 기능을 불러오지 못했습니다");
@@ -364,7 +384,7 @@
     },
     // [본관 | 신관] 고르기(두 동에 같은 호수): 해석에 동을 채워 저장. idx = 여러 건 글의 그 건(DB 규칙 0088). 돌려줌 = 채운 그 건
     async pickBld(msgId, whole, b, idx) {
-      const slim = q => { const o = Object.assign({}, q); ["frag", "qx", "why", "amb", "nq", "more", "tq"].forEach(k => delete o[k]); return o; };
+      const slim = q => { const o = Object.assign({}, q); ["frag", "qx", "why", "amb", "nq", "more", "tq", "left", "done"].forEach(k => delete o[k]); return o; };
       const multi = idx != null, q0 = multi ? (whole.list || [])[idx] : whole; if (!q0 || !q0.room) throw new Error("고를 건을 찾지 못했습니다");
       const rid = b + "-" + q0.room; if (D.rooms.length && !D.rooms.includes(rid)) throw new Error("그 동에 없는 호수입니다");
       const q = Object.assign(slim(q0), { rid }); delete q.need;

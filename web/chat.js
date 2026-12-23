@@ -464,13 +464,14 @@
     }
     if (p && p.kind === "multi") {   // 한 글 여러 건(결정 350): "이 글에서 n건: 1203 불출 · 1507 불출 · 1810 시설"
       const nd = p.list.filter(q => q.need).length;
-      return `<span class="chpv${nd || p.over ? " need" : ""}">→ 이 글에서 ${p.list.length}건: ${esc(p.list.map(q => (q.room || "?") + " " + (KN[q.kind] || (q.kind === "clean" ? "청소" : "확인"))).join(" · "))}${nd ? ` · 확인 필요 ${nd}` : ""}${esc(p.list.map((q, i) => { const w = qtyWarn(q, "", i); return w ? ` · ${q.room} ${w}` : ""; }).join(""))}${p.list.some(q => q.amb) ? " · " + p.list.filter(q => q.amb).map(q => esc(q.room)).join(" · ") + " " + AMB : ""}${p.over ? ` · ⚠ 10건 넘음 — 나머지 ${p.over}건은 나눠 보내 주세요` : ""}</span>`;
+      return `<span class="chpv${nd || p.over ? " need" : ""}">→ 이 글에서 ${p.list.length}건: ${esc(p.list.map(q => (q.room || "?") + " " + (KN[q.kind] || (q.kind === "clean" ? "청소" : "확인"))).join(" · "))}${nd ? ` · 확인 필요 ${nd}` : ""}${esc(p.list.map((q, i) => { const w = qtyWarn(q, "", i); return w ? ` · ${q.room} ${w}` : ""; }).join(""))}${p.list.some(q => q.amb) ? " · " + p.list.filter(q => q.amb).map(q => esc(q.room)).join(" · ") + " " + AMB : ""}${p.list.some(q => q.left) ? ` · 이 부분은 기록 안 됨: ${esc(p.list.filter(q => q.left).map(q => q.left).join(" · "))} — 보낸 뒤 1번 고르기` : ""}${p.over ? ` · ⚠ 10건 넘음 — 나머지 ${p.over}건은 나눠 보내 주세요` : ""}</span>`;
     }
     if (p && p.kind === "clean") {
       if (p.need === "check") return `<span class="chpv need">→ 청소 요청 · ${esc(CWHY[p.why] || CWHY.day)}</span>`;
       if (p.need === "bld") return `<span class="chpv need">→ 청소 요청 · 본관 · 신관 — 보낸 뒤 1번 고르기</span>`;
       return `<span class="chpv${p.pm ? " need" : ""}">→ ${esc(cleanTxt(p))}${D.canClean() ? "" : " · 프론트가 청소표에 넣음"}</span>`;
     }
+    if (p && p.left) return `<span class="chpv need">→ 이 부분은 기록 안 됨: ${esc(p.left)} — 보낸 뒤 1번 고르기</span>`;
     if (!p || !KN[p.kind]) return "";
     const qw = qtyWarn(p, text);
     if (p.need) return `<span class="chpv need">→ ${KN[p.kind]} · ${qw ? esc(p.room + " · " + qw + (D.okQty && D.okQty(p, text) ? " — 보낸 뒤 단추 1번이면 그 수로 기록" : norec(p))) : esc(NEED[p.need] || "확인 필요")}</span>`;
@@ -563,6 +564,8 @@
         if (fw) return `<li class="need">${esc("→ " + cleanTxt(q))} · <b>청소표에 못 넣음</b> — ${esc(fw)}${CD() && CD().canClean() && !(c && c.done) ? ` <button type="button" class="btn sm" data-chmk="${k}">다시 넣기</button>` : ""}</li>`;
         return `<li>${esc("→ " + cleanTxt(q))}${c ? ` · <b>${c.mine ? (c.done ? "✓ 청소 끝" : "✓ 청소표에 넣음") + esc(savedTxt(c.reply)) : c.other ? "청소표에서 다른 값으로 바뀜" : "아직 청소표에 없음"}</b>` : ""}</li>`;
       }
+      if (!KN[q.kind] && !q.need) return `<li>${head.replace("확인 ·", "대화 ·")} · 기록 없이 둠</li>`;
+      { const lt = !KN[q.kind] && CD() && CD().leftTxt ? CD().leftTxt(m, i) : ""; if (lt) return `<li class="need">${i + 1}. ${esc(roomTxt(q) || q.room || "")} · <b>이 부분은 기록 안 됨: ${esc(lt)}</b>${mine || isHead() ? leftBtns(m, i, q.rid) : " — 글 쓴 사람이 고르면 기록합니다"}</li>`; }
       if (!KN[q.kind]) return `<li class="need">${head} · ${esc(NEED[q.need] || "무슨 일인지 못 알아봄 — 확인 필요")}</li>`;
       if (q.need) { const w = qtyWarn(q, m.body, i), ask = w && qtyAsk(m, q, i); if (ask) return `<li class="need">${head} · ${ask}</li>`; return `<li class="need">${head}${!w && itemTxt(q) ? " · " + esc(itemTxt(q)) : ""} · ${esc(w ? w + norec(q) : q.need === "check" ? "기록 안 만듦 — 이 건만 따로 적어 다시 보내 주세요" : NEED[q.need] || "확인 필요")}</li>`; }
       const r = S.ref.get(m.id + ":" + i);
@@ -572,6 +575,16 @@
       const hw = howTxt(m, i); return `<li class="s-${esc(st)}">${head}${itemTxt(q) ? " · " + esc(itemTxt(q)) : ""}${hw ? " · " + hw : ""} · <b>${esc(ST[st] || st)}</b>${can ? ` <button type="button" class="btn sm chdone" data-chdone="${k}">${r.col === "lostFound" ? "받았음" : "완료"}</button>` : ""}${cx ? ` <button type="button" class="btn sm" data-chcx="${k}">취소</button>` : ""}</li>`;
     }).join("");
     return `<div class="chres chmulti">→ 이 글에서 ${mp.list.length}건${mp.over ? ` · ⚠ 10건 넘음 — 나머지 ${mp.over}건은 다시 보내 주세요` : ""}<ol>${rows}</ol></div>`;
+  }
+  // 기록에 안 쓰인 요청 토막(재검수 2026-12-23): [불출로 · 시설로 · 그냥 대화] 1번. v = 글|건("" = 한 건 글)|종류
+  const leftBtns = (m, i, rid) => ` <span class="chneeda">${(rid ? [["deliv", "불출로"], ["defect", "시설로"]] : []).concat([["none", "그냥 대화"]]).map(([k, t]) => `<button type="button" class="btn sm" data-chleft="${m.id}|${i == null ? "" : i}|${k}">${t}</button>`).join("")}</span>`;
+  async function fixLeft(v, btn) {
+    const D = CD(), [id, i, k] = v.split("|"), m = S.msgs.get(+id), idx = i === "" ? null : +i; if (!m || !D) return;
+    if (btn) btn.disabled = true;
+    try { const txt = D.leftTxt(m, idx), r = await D.fixLeft(m, idx, k, txt); if (r) setHow(id, idx, r); S.fail.delete(failKey(id, idx)); S.need.delete(+id); S.msg = k === "none" ? "그냥 대화로 두었습니다" : "✓ " + (k === "deliv" ? "키핑 불출로" : "시설 업무로") + " 보냈습니다 — 결과 줄에서 상태를 봅니다"; }
+    catch (e) { S.msg = koErr(e, "정리하지 못했습니다. 다시 눌러 주세요."); if (btn) btn.disabled = false; }
+    try { const row = await D.one(+id); if (row) put([row]); } catch (e) {}
+    paint(); refreshRefs();
   }
   // 그 건 취소 = 만든 기록을 「취소」로(지우지 않음 · 0039 감사 기록) — 글 쓴 사람 · 부서장 · OWNER(서버 규칙이 다시 판정)
   //   [web] 2026-12-21 결정 387 = 가: 한 건짜리 글 결과 줄에도 같은 [취소](v = 글 번호만, "|" 없음) — 기록 = 글의 ref_col · ref_id, 누를 수 있는 사람 · 막는 규칙 그대로
@@ -794,7 +807,10 @@
     try { const L = await D.need(); S.need = new Map((L || []).map(x => [x.id, x])); paint(); } catch (e) {}
   }
   function needLine(m) {
-    const n = S.need.get(m.id); if (!n || !personal() || m.ref_id || multiOf(m)) return "";   // 여러 건 글은 결과 줄에서 건마다
+    if (!personal() || m.ref_id || m.deleted_at || m.kind !== "user" || multiOf(m)) return "";
+    // 규칙이 못 알아본 글(재검수): AI 답을 기다리지 않고 바로 보임 — AI가 읽으면 결과 줄로 바뀌고, AI가 멈춰도 사라지지 않음
+    { const lt = m.parse_src !== "edit" && !(Date.now() - Date.parse(m.at) > 12 * 3600e3) && CD() && CD().leftTxt ? CD().leftTxt(m, null) : ""; if (lt) { const g = CD().parse(m.body, { at: m.at }) || {}; return `<div class="chneed"><span>확인 필요 · 이 부분은 기록 안 됨: ${esc(lt)}</span>${m.uid === me() || isHead() ? leftBtns(m, null, (m.parse && m.parse.rid) || g.rid || ((m.rooms || []).length === 1 ? m.rooms[0] : "")) : ""}</div>`; } }
+    const n = S.need.get(m.id); if (!n) return "";   // 여러 건 글은 결과 줄에서 건마다
     if (n.why === "unlinked" && failOf(m.id)) return "";   // 결과 줄에 까닭 + [다시 만들기]가 이미 있음(A18)
     if (n.why === "bld" || n.why === "stock") return "";   // 결과 줄의 [본관 | 신관] · 재고 [확정]으로(결정 389)
     const rid = (m.rooms || [])[0] || (m.parse && m.parse.rid) || "", btn = (k, t) => `<button type="button" class="btn sm" data-chfix="${m.id}|${k}">${t}</button>`;
@@ -1220,6 +1236,7 @@
     const pr = t.closest("[data-chphre]"); if (pr) { e.stopPropagation(); phRetry(+pr.dataset.chphre, pr); return; }
     const ph = t.closest("[data-chph]"); if (ph) { e.stopPropagation(); viewPhoto(ph.dataset.chph, ph.dataset.chphm); return; }
     const pm = t.closest("[data-chphmore]"); if (pm) { e.stopPropagation(); S.phOpen.add(+pm.dataset.chphmore); paint(); return; }   // "+n" → 이 글 사진 모두
+    const lf = t.closest("[data-chleft]"); if (lf) { e.stopPropagation(); fixLeft(lf.dataset.chleft, lf); return; }
     const fx = t.closest("[data-chfix]"); if (fx) { e.stopPropagation(); fixNeed(fx.dataset.chfix, fx); return; }
     const nd = t.closest("[data-chneed]"); if (nd) { S.needOnly = !S.needOnly; if (S.needOnly) S.stf = null; paint(true); return; }
     const tb = t.closest("[data-chtab]"); if (tb) { S.ctab = tb.dataset.chtab; paintTabs(); return; }   // 결정 367 = 가: 커맨드 센터 채팅 탭

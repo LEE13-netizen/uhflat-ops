@@ -169,6 +169,20 @@ async function withLinks(page) {
       await breakIt('Svc', 'request', '저장하지 못했습니다'); const i4 = await put(`${c} 재실 11~15`), x4 = await line(i4);
       const btn4 = x4 && x4.b.length; if (btn4) await hit(i4, '[data-chcput]'); const y4 = await line(i4);
       rec('④-4 청소 요청 저장 실패 = "청소표에 못 넣음 — 까닭 [다시 넣기]" → 1번에 넣음', x4 && /청소표에 못 넣음 — 저장하지 못했습니다/.test(x4.t) && x4.b.join() === '다시 넣기' && y4 && /청소표에 넣음/.test(y4.t), JSON.stringify({ x4, y4 })); }
+    // ④-5 재검수 N6(2026-12-23): 일부만 기록된 글 = 「이 부분은 기록 안 됨: 슬리퍼」 + [불출로 · 시설로 · 그냥 대화] · 통째로 못 알아본 글도 AI를 기다리지 않고 바로
+    { const n1 = rid[2].split('-')[1], docs = () => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')));
+      const put = async t => { await page.fill('#chatIn', ''); await page.type('#chatIn', t); await page.waitForTimeout(200); const pv = await page.evaluate(() => document.getElementById('chatPrev').textContent); await page.click('#chatSend'); await page.waitForTimeout(1200); return { pv, id: await page.evaluate(() => window.__rows[window.__rows.length - 1].id) }; };
+      const line = id => page.evaluate(id => { const m = document.querySelector(`#chatPane .chmsg[data-cid="${id}"]`); return { t: m.textContent, b: [...m.querySelectorAll('[data-chleft]')].map(x => x.textContent).join(), p: window.__rows.find(r => r.id === id).parse }; }, id);
+      const hit = async (id, k) => { await page.click(`#chatPane .chmsg[data-cid="${id}"] [data-chleft$="|${k}"]`); await page.waitForTimeout(900); await page.evaluate(() => OPS.Chat.refresh()); await page.waitForTimeout(500); };
+      const c0 = (await docs()).length, m1 = await put(`${n1} 수건 두 장이랑 슬리퍼 부탁드려요`), l1 = await line(m1.id), c1 = (await docs()).length;
+      if (process.env.SHOT) await page.locator(`#chatPane .chmsg[data-cid="${m1.id}"]`).screenshot({ path: process.env.SHOT + '/chat-left.png' });
+      await hit(m1.id, 'deliv'); const l2 = await line(m1.id), D2 = await docs();
+      rec('④-5 "수건 두 장이랑 슬리퍼" = 수건 불출 + 「이 부분은 기록 안 됨: 슬리퍼」 → [불출로] 1번에 슬리퍼 불출(그 건에 연결)', /이 부분은 기록 안 됨: 슬리퍼/.test(m1.pv) && /이 부분은 기록 안 됨: 슬리퍼/.test(l1.t) && l1.b === '불출로,시설로,그냥 대화' && c1 === c0 + 1 && D2.length === c0 + 2 && D2.some(d => d.other === '슬리퍼') && !/기록 안 됨/.test(l2.t) && !('left' in l1.p.list[1]) && !('frag' in l1.p.list[1]), JSON.stringify({ m1, l1, l2: l2.t, c0, c1, n: D2.length }));
+      const m3 = await put(`${n1} 세제 하나 주시고 우산 빌려달래요`); await hit(m3.id, 'none'); const l3 = await line(m3.id);
+      rec('④-5 [그냥 대화] = 기록 없이 둠(다른 건은 그대로)', !/기록 안 됨/.test(l3.t) && /기록 없이 둠/.test(l3.t) && /세제/.test(l3.t) && !l3.b, l3.t);
+      const m4 = await put(`${n1} 우산 빌려달래요`), l4 = await line(m4.id), c4 = (await docs()).length; await hit(m4.id, 'deliv'); const D5 = await docs(), l5 = await line(m4.id);
+      rec('④-5 통째로 못 알아본 글 = 서버로는 해석 없이(AI 몫) · 화면은 바로 확인 필요 → [불출로]', l4.p == null && /확인 필요 · 이 부분은 기록 안 됨: 우산 빌려달래요/.test(l4.t) && D5.length === c4 + 1 && D5.some(d => d.other === '우산 빌려달래요') && !/기록 안 됨/.test(l5.t), JSON.stringify({ l4, l5: l5.t }));
+      await page.evaluate(id => { const r = window.__rows.find(x => x.id === id); r.parse = null; r.parse_src = null; r.ref_id = null; r.ref_col = null; r.uid = 'other-user'; }, m4.id); }
     // ⑤ 결정 354 + 472 = 가(2026-12-23): 같은 방 · 같은 물건 · 같은 수(또는 수를 안 씀) = 연결, 수가 다르거나 "더" = 새 불출. 결과 줄에 어느 쪽인지 + 키핑 줄에 "같은 방 열린 불출 있음"
     { const n = () => page.evaluate(rid => Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')).filter(x => x.roomId === rid).length, rid[0]);
       const put = async t => { const n0 = await n(); await page.fill('#chatIn', ''); await page.type('#chatIn', t); await page.click('#chatSend'); await page.waitForTimeout(900);

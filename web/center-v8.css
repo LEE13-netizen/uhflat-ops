@@ -74,8 +74,8 @@ html .chatpane.embed .chmsg.job.job::before{border-radius:2px;top:14px;bottom:14
 /* ---- 위쪽 띠: 상자 · 알약 → 한 줄, 급한 것만 색 점 + 색 숫자. 순서 · 접기 · 폭 재기(obFit)는 그대로 ---- */
 @media(min-width:601px){
   html .openbar.openbar.openbar{border-color:transparent;background:var(--bg);box-shadow:none;padding-left:0}
-  html .openbar.openbar .ob:not(.more){border-color:transparent;background:none;box-shadow:none;color:var(--ink);font-weight:500}
-  html .openbar.openbar .ob:not(.more)::before{content:"";display:inline-block;flex:none;width:7px;height:7px;border-radius:2px;margin-right:7px;background:light-dark(#9A9A9E,#6E6F75);vertical-align:1px}
+  html .openbar.openbar .ob:not(.more){border-color:transparent;padding-inline:3px;background:none;box-shadow:none;color:var(--ink);font-weight:500}
+  html .openbar.openbar .ob:not(.more)::before{content:"";display:inline-block;flex:none;width:7px;height:7px;border-radius:2px;margin-right:4px;background:light-dark(#9A9A9E,#6E6F75);vertical-align:1px}
   html .openbar.openbar .ob.hot:not(.more)::before{background:var(--hot-line)}
   html .openbar.openbar .ob.warn:not(.more)::before{background:var(--warn-line)}
   html .openbar.openbar .ob.hot:not(.more) b{color:var(--hot)}

@@ -27,6 +27,8 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
     rec(`③ ${tag}: 긴급 = 상태와 상관없이 한 가지 꽉 찬 빨강, 다른 칸에는 없는 색`, new Set(hot.map(k => o[k].g)).size === 1 && !Object.keys(o).some(k => !/ hot$/.test(k) && o[k].g === o[hot[0]].g), o[hot[0]].g);
     rec(`④ ${tag}: 미확인 = 2px 테두리 · 손이 가야 할 방 = 아래쪽 두께, 할 일 없는 방은 없음`, /2px inset/.test(o['s-stay need'].sh) && /-3px 0px 0px inset/.test(o['s-out '].sh) && /-3px 0px 0px inset/.test(o['s-stay job'].sh) && !/-3px/.test(o['s-stay '].sh), o['s-stay need'].sh);
     rec(`⑤ ${tag}: 칸 크기는 상태와 상관없이 같음 · 칸 글자 대비 4.5 이상(42가지)`, new Set(Object.values(o).map(x => x.wh)).size === 1 && !r.low.length, r.low.slice(0, 6).join(' / ') || o['s-stay '].wh);
+    if (!mobile) { const wd = () => page.evaluate(() => [...document.querySelectorAll('#openbar .obr .ob')].map(e => { const h = e.hidden; e.hidden = false; const w = e.getBoundingClientRect().width; e.hidden = h; return w; })), sh = v => page.evaluate(v => { document.querySelector('link[href*="center-v8"]').disabled = v; }, v);
+      const nw = await wd(); await sh(true); await page.waitForTimeout(150); const od = await wd(); await sh(false); rec(`⑥ ${tag}: 띠 칩이 새 모양에서 더 넓어지지 않음(넓어지면 [+n]으로 밀려 안 보임)`, nw.length > 0 && nw.every((x, i) => x <= od[i] + .6), nw.map((x, i) => Math.round(x) + '/' + Math.round(od[i])).join(' ')); }
     if (mobile) rec(`⑥ ${tag}: 상태 글자가 없는 칸 = 왼쪽 선 색으로 투숙 중 · 입실 완료 · 공실이 다름(결정 328)`, new Set(['s-stay ', 's-cin ', 's-vac '].map(k => o[k].sh)).size === 3 && ['s-stay ', 's-cin ', 's-vac '].every(k => / 5px 0px 0px 0px inset/.test(o[k].sh)), o['s-stay '].sh);
     await ctx.close();
   }

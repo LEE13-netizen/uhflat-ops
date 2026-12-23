@@ -94,3 +94,5 @@ body.sv7{background:var(--bg);background-image:var(--bg-grid,none);background-re
 :root[data-theme=dark] .lead{background:#2C2C2F;color:var(--ink);box-shadow:inset 0 0 0 1px #6B6C72}   /* DB 명단 맨 위 단계 줄: 하얀 띠 대신 */
 /* 휴대폰 탭: 「청소 · 세탁 정산」이 칸을 넘던 것 — 글자 길이만큼 칸을 나눔 */
 @media (max-width:760px){.sv7-tabs{display:flex}.sv7-tabs a{flex:1 1 auto}}
+:root[data-theme=dark] .dt[aria-pressed=true]{background:#3A3A3E;border-color:#6B6C72;color:var(--ink)}   /* 고른 날짜: 다크에서 흰 칸 대신(흰 면은 주 단추에만) */
+:root[data-theme=dark] .dt[aria-pressed=true] :is(.x,.y,.o){color:var(--ink)}

@@ -40,22 +40,32 @@
     if (r.error || !r.data || !r.data.pub) throw new Error("알림 서버에 연결하지 못했습니다. 잠시 뒤 다시 눌러 주세요.");
     return b64uToU8(r.data.pub);
   }
+  // 이 기기에서 [알림 받기]를 켠 계정(계정 id만). 로그아웃으로 꺼져도 남겨 두어, 같은 사람이 다시 로그인하면 누르지 않아도 다시 켠다
+  const OWN = "ops.pushOwn";
+  const own = v => { try { if (v === undefined) return localStorage.getItem(OWN) || ""; v ? localStorage.setItem(OWN, v) : localStorage.removeItem(OWN); } catch (e) {} return ""; };
+  const phone = () => isIOS() || /Android/.test(ua());
   async function save(sub) {
     const j = sub.toJSON(), k = j.keys || {};
     const { error } = await SB().rpc("push_subscribe", { p_endpoint: j.endpoint, p_p256dh: k.p256dh, p_auth: k.auth, p_device: device() });
     if (error) throw new Error(/[가-힣]/.test(error.message || "") ? error.message : "알림 받기를 저장하지 못했습니다.");
   }
-  async function turnOn() {
-    const perm = await Notification.requestPermission();
-    if (perm !== "granted") throw new Error(perm === "denied" ? "알림이 막혀 있습니다. 기기 설정에서 이 앱(브라우저)의 알림을 허용해 주세요." : "알림 허용을 누르지 않았습니다. 다시 [알림 받기]를 눌러 주세요.");
+  async function connect() {
     const r = await reg(); await navigator.serviceWorker.ready;
     const key = await serverKey();
     let sub = await r.pushManager.getSubscription();
     if (sub && !sameKey(sub, key)) { try { await sub.unsubscribe(); } catch (e) {} sub = null; }   // 시험 DB ↔ 운영처럼 서버 키가 다르면 새로
     if (!sub) sub = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-    await save(sub);
+    await save(sub); own(A().uid || "");
   }
-  async function turnOff() {
+  async function turnOn() {
+    const perm = await Notification.requestPermission();
+    if (perm !== "granted") throw new Error(perm === "denied" ? "알림이 막혀 있습니다. 기기 설정에서 이 앱(브라우저)의 알림을 허용해 주세요." : "알림 허용을 누르지 않았습니다. 다시 [알림 받기]를 눌러 주세요.");
+    await connect();
+  }
+  async function turnOff() { own(""); await drop(); }
+  // 이 기기 구독 풀기(브라우저 + 서버 줄)
+  async function drop() {
+    if (!("serviceWorker" in navigator)) return;
     const r = await navigator.serviceWorker.getRegistration(), sub = r && await r.pushManager.getSubscription();
     if (sub) { const ep = sub.endpoint; try { await sub.unsubscribe(); } catch (e) {} await SB().rpc("push_unsubscribe", { p_endpoint: ep }); }
   }
@@ -137,12 +147,19 @@
   async function refresh() {
     try {
       if (A().kind !== "personal" || !supported() || Notification.permission !== "granted") return;
-      const r = await navigator.serviceWorker.getRegistration(); const sub = r && await r.pushManager.getSubscription();
-      if (sub) await save(sub);
+      const r = await navigator.serviceWorker.getRegistration(); const sub = r && await r.pushManager.getSubscription(), o = own(), me = A().uid || "";
+      if (o && o !== me) { if (sub) await sub.unsubscribe(); return; }   // 다른 사람이 켠 기기: 앞사람 알림을 풀고, 이 사람은 [알림 받기]를 눌러야 받는다
+      if (sub) { await save(sub); own(me); }
+      else if (o) await connect();                                        // 로그아웃 때 꺼진 것을 같은 사람이 돌아와 다시 켬
     } catch (e) {}
+  }
+  // 나갈 때(web/auth.js lock): [로그아웃]이면 이 기기 알림을 끈다. 자동 잠금(auto)은 PC만 끈다 — 휴대폰은 잠겨 있어도 알림을 받는 것이 이 기능의 목적
+  async function leave(auto) {
+    try { if (auto && phone()) return; await drop(); } catch (e) {}
   }
 
   window.OPS_PUSH = {
+    leave,
     mount() {
       const me = document.querySelector(".me");
       if (!me) { setTimeout(() => this.mount(), 300); return; }

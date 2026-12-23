@@ -24,7 +24,7 @@ function fakeSb() {
       if (m === 'ok' || m === 'lostAfter') server[k] = r.data;
       return m === 'ok' ? { error: null } : m === 'lostAfter' ? { error: NET } : { error: m }; },
     upsert: async r => sb.mode === 'ok' ? (server[r.col + '|' + r.id] = r.data, { error: null }) : { error: sb.mode === 'lostBefore' ? NET : sb.mode },
-    select: () => { const f = {}; const o = { eq: (k, v) => { f[k] = v; return o; }, maybeSingle: async () => { sb.reads++; if (sb.readFail) return { data: null, error: NET }; const d = server[f.col + '|' + f.id]; return { data: d ? { id: f.id, data: d } : null, error: null }; }, range: async () => ({ data: [], error: null }) }; return o; },
+    select: () => { const f = {}; const o = { eq: (k, v) => { f[k] = v; return o; }, maybeSingle: async () => { sb.reads++; if (sb.readFail) return { data: null, error: NET }; const d = server[f.col + '|' + f.id]; return { data: d ? { id: f.id, data: d } : null, error: null }; }, order: () => o, range: async () => ({ data: [], error: null }) }; return o; },
     delete: () => { const o = { eq: () => o, then: r => r({ error: sb.mode === 'ok' ? null : sb.mode }) }; return o; }
   });
   sb.channel = () => { const ch = { on: () => ch, subscribe: cb => { setTimeout(() => cb('SUBSCRIBED'), 0); return ch; } }; return ch; };

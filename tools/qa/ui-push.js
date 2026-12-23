@@ -68,6 +68,18 @@ const calls = p => p.evaluate(() => window.__calls.map(c => c[0] + (typeof c[1] 
     const op = await p.evaluate(() => (window.__calls.find(x => x[0] === 'push_opened') || [])[1]), u = p.url();
     rec('④ 알림을 눌러 연 주소 ?push=42 → push_opened(42) · 주소에서 push 지움(env 남음)', op && op.p_id === 42 && !/push=/.test(u) && /env=staging/.test(u), JSON.stringify(op) + ' ' + u);
     await ctx.close(); }
+  // ⑥ 나갈 때 · 다시 들어올 때(2026-12-23): [로그아웃] = 이 기기 알림 끔 · 자동 잠금 = PC만 끔 · 같은 사람은 다시 켜짐 · 다른 사람은 앞사람 것을 풀기만
+  for (const c of [{ n: 'PC [로그아웃]', o: {}, auto: false, off: true }, { n: 'PC 자동 잠금', o: {}, auto: true, off: true },
+    { n: '휴대폰 [로그아웃]', o: { ua: 'Mozilla/5.0 (Linux; Android 14) Chrome/120 Mobile', mobile: true }, auto: false, off: true }, { n: '휴대폰 자동 잠금', o: { ua: 'Mozilla/5.0 (Linux; Android 14) Chrome/120 Mobile', mobile: true }, auto: true, off: false }]) {
+    const { ctx, p, errs } = await page(b, c.o);
+    await p.click('#pushBtn'); await p.waitForTimeout(150); await p.click('[data-ps=on]'); await p.waitForTimeout(250);
+    const r = await p.evaluate(async a => { window.__calls.length = 0; await window.OPS_PUSH.leave(a); return { sub: !!window.__sub, un: window.__calls.filter(x => x[0] === 'push_unsubscribe').length }; }, c.auto);
+    rec(`⑥ ${c.n} → 알림 ${c.off ? '꺼짐(브라우저 · 서버)' : '그대로'}`, r.sub === !c.off && r.un === (c.off ? 1 : 0), JSON.stringify(r));
+    const back = await p.evaluate(async who => { window.__calls.length = 0; window.OPS.Auth.uid = who; document.getElementById('pushBtn').remove(); window.OPS_PUSH.mount(); await new Promise(z => setTimeout(z, 3300)); return { sub: !!window.__sub, save: window.__calls.filter(x => x[0] === 'push_subscribe').length }; }, 'u1');
+    rec('⑥ 같은 사람이 다시 로그인 → 누르지 않아도 알림 켜짐', back.sub && back.save >= 1, JSON.stringify(back));
+    const oth = await p.evaluate(async () => { window.__calls.length = 0; window.OPS.Auth.uid = 'u2'; document.getElementById('pushBtn').remove(); window.OPS_PUSH.mount(); await new Promise(z => setTimeout(z, 3300)); return { sub: !!window.__sub, save: window.__calls.filter(x => x[0] === 'push_subscribe').length }; });
+    rec('⑥ 다른 사람이 로그인 → 앞사람 알림 풀림 · 이 사람 것으로 저장하지 않음', !oth.sub && oth.save === 0 && !errs.length, JSON.stringify(oth) + errs.join('|'));
+    await ctx.close(); }
   { const { ctx, p } = await page(b, { mobile: true });
     await p.click('#pushBtn'); await p.waitForTimeout(200);
     const m = await p.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, h: Math.round(document.querySelector('[data-ps=on]').getBoundingClientRect().height) }));

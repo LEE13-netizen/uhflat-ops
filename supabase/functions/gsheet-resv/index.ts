@@ -36,7 +36,7 @@ async function fileStep(admin: any, b: any, now: number) {
     await admin.rpc("gsheet_resv_mark", { p: { status: "nochange", why: "push" } });
     return { status: "nochange" };
   }
-  return { status: "need", file: pick.file };
+  return { status: "need", file: pick.file, extra: pick.extra || [] };
 }
 
 async function dataStep(admin: any, b: any, now: number) {

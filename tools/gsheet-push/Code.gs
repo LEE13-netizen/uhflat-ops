@@ -273,12 +273,12 @@ function syncResv() {
     var found = google_(function () { return { files: (gfetch_('https://www.googleapis.com/drive/v3/files?' + qs_({ q: plan.q, fields: plan.fields, pageSize: '20', corpora: 'allDrives', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true' }), '예약표 찾기').files || []) }; });
     var fp = found.fail ? '' : [kstDay_(), targets.join(','), filesKey_(found.files)].join('|');
     if (fp && quiet_('RESV_QUIET', fp)) { last.push('변경 없음 — 서버 안 부름'); return; }   // A: 예약표 파일 수정 시각이 그대로면 약 10분에 1번만 알림
-    var need = {}, file = null, same = 0;
+    var need = {}, file = null, extra = [], same = 0;
     targets.forEach(function (k) {
       try {
         if (found.fail) { post_(RESV_URLS[k], secret, { step: 'fail', code: found.fail === 'gperm' ? 'gperm' : 'gapi', http: httpOf_() }); last.push(k + ':구글 ' + found.fail + '(' + GERR + ')'); return; }
         var r = post_(RESV_URLS[k], secret, { step: 'file', files: found.files });
-        if (r.status === 'need') { need[k] = 1; file = r.file; } else { if (r.status === 'nochange') same++; last.push(k + ':' + r.status + (r.code ? '(' + r.code + ')' : '')); }
+        if (r.status === 'need') { need[k] = 1; file = r.file; extra = r.extra || extra; } else { if (r.status === 'nochange') same++; last.push(k + ':' + r.status + (r.code ? '(' + r.code + ')' : '')); }
       } catch (e) { last.push(k + ':오류'); console.error('예약표 보내기 실패(' + k + '): ' + String(e && e.message || e).slice(0, 120)); }
     });
     quietSet_('RESV_QUIET', fp && same === targets.length ? fp : '');   // 모든 곳이 "변경 없음"일 때만 기억(읽은 실행은 다음 확인에서 "변경 없음"을 받고 기억)
@@ -290,11 +290,22 @@ function syncResv() {
     var got = google_(function () { return resvRead_(file.id, plan); });
     // 2026-12-22(Ops 11기 — 12/22 21:44 뒤 30분 멈춤): 구글이 5xx · 429면 잠깐 쉬고 1번 더 읽음
     if (got.fail === 'google' || got.fail === 'gquota') { var h1 = httpOf_(); Utilities.sleep(got.fail === 'gquota' || h1 === 429 ? 5000 : 2000); last.push('다시 읽기(' + GERR + ')'); got = google_(function () { return resvRead_(file.id, plan); }); }
+    // 2026-12-23: 새해 파일이 비어 있어 칸을 못 찾으면(head) 다른 해 예약표를 대신 읽음(재실이 갑자기 사라지지 않게)
+    if (got.fail === 'head' && extra.length) { var alt = extra.shift(), g3 = google_(function () { return resvRead_(alt.id, plan); }); if (!g3.fail) { got = g3; last.push('올해 예약표에 칸 없음 — 다른 해 예약표로 읽음'); } else extra.unshift(alt); }
     // 읽기가 실패하면 읽은 시각을 되돌려 다음 5분 실행에서 다시 읽음 — 연속 2번까지만(그 뒤는 지금 간격, 하루 실행 한도를 갉아먹지 않게)
     var failN = got.fail ? +(P.getProperty('RESV_FAILN') || 0) + 1 : 0;
     P.setProperty('RESV_FAILN', String(failN));
     if (got.fail) { if (failN <= RESV_FAIL_FAST) { P.setProperty('RESV_READ_AT', String(lastRead || 0)); last.push('읽기 실패 — 다음 실행에서 다시 읽음(연속 ' + failN + ')'); } else last.push('읽기 실패 연속 ' + failN + ' — 지금 간격(' + gap / 6e4 + '분) 대기'); }
     var out = got.fail ? null : resvParse_(got.api, plan.today, plan.gDays, !!plan.borders);
+    // 2026-12-23(Ops 11기 — 해 바뀜): 서버가 다른 해 예약표(extra)도 알려 주면 같이 읽어 빠진 날짜 칸만 더함(올해 파일이 먼저).
+    //   12/31 ~ 1/1 투숙이 끊기지 않게 · 새해 파일이 비었거나 일부만 채워져도 재실이 사라지지 않게. extra를 못 읽으면 올해 파일만(기록에 남김)
+    if (out) extra.forEach(function (xf) {
+      if (!xf || !xf.id || xf.id === file.id) return;
+      var g2 = google_(function () { return resvRead_(xf.id, plan); });
+      if (g2.fail) { last.push('다른 해 예약표 못 읽음(' + g2.fail + ')'); return; }
+      var o2 = resvParse_(g2.api, plan.today, plan.gDays, !!plan.borders), n0 = resvCells_(out.stays);
+      resvMerge_(out, o2); last.push('다른 해 예약표 더함(칸 +' + (resvCells_(out.stays) - n0) + ')');
+    });
     var body = out ? JSON.stringify({ step: 'data', files: found.files, file: file, today: plan.today, stays: out.stays, hid: out.hid }) : '';
     Object.keys(need).forEach(function (k) {
       try {
@@ -1093,6 +1104,24 @@ var MSG_KINDS_ = ['라인', '왓츠앱', '위챗', '카톡'];
 function msgOk_(id, kind) { return typeof id === 'string' && /^[A-Za-z][A-Za-z0-9_.-]{2,29}$/.test(id) && !/[0-9]{8}/.test(id) && MSG_KINDS_.indexOf(kind) >= 0; }
 // 서버 검사(resv-sync-core.js clean)의 길이 · 모양 제한을 넘는 칸을 칸 이름별로 센다 — 값은 남기지 않음.
 // 서버는 첫 칸에서 멈추므로, 이 수를 RESV_LAST에 남겨 한 번 실행으로 원인 칸을 모두 본다(2026-12-09).
+// 다른 해 예약표 결과 더하기 = supabase/functions/_shared/resv-sync-core.js mergeStays와 같은 규칙(시험이 둘을 맞대 봄) + 숨긴 행은 빠진 탭만
+function resvMerge_(out, add) {
+  ['main', 'annex'].forEach(function (b) {
+    var A = add.stays && add.stays[b]; if (!A || !A.rooms) return;
+    var B = out.stays[b] || (out.stays[b] = { rooms: {} });
+    if (A.borders && !B.borders) B.borders = A.borders;
+    Object.keys(A.rooms).forEach(function (no) {
+      var ra = A.rooms[no], rb = B.rooms[no];
+      if (!rb) { B.rooms[no] = ra; return; }
+      rb.cells = rb.cells || {}; Object.keys(ra.cells || {}).forEach(function (d) { if (!rb.cells[d]) rb.cells[d] = ra.cells[d]; });
+      rb.rows = rb.rows || {}; Object.keys(ra.rows || {}).forEach(function (t) { if (rb.rows[t] === undefined) rb.rows[t] = ra.rows[t]; });
+      if (!rb.label && ra.label) rb.label = ra.label; if (!rb.dong && ra.dong) rb.dong = ra.dong;
+    });
+  });
+  out.hid = out.hid || {}; Object.keys(add.hid || {}).forEach(function (t) { if (!out.hid[t]) out.hid[t] = add.hid[t]; });
+  return out;
+}
+function resvCells_(stays) { var n = 0; ['main', 'annex'].forEach(function (b) { var S = stays && stays[b]; if (S) Object.keys(S.rooms).forEach(function (no) { n += Object.keys(S.rooms[no].cells || {}).length; }); }); return n; }
 function resvOver_(stays) {
   var n = {}, add = function (f) { n[f] = (n[f] || 0) + 1; }, L = function (v, m) { return v !== undefined && v !== null && String(v).length > m; };
   ['main', 'annex'].forEach(function (b) { var S = stays[b]; if (!S) return;

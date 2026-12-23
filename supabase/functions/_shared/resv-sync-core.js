@@ -28,15 +28,44 @@
       fields: "files(id,name,modifiedTime)", head: PLAN.head, win: PLAN.win, gDays: PLAN.gDays, borders: PLAN.borders,
       mask: fieldsMask(PLAN.borders), vmask: fieldsMask(false), bmask: PLAN.borders ? BMASK : "", today: kstDate(nowMs) };
   }
-  // files = [{id, name, modifiedTime}] → { ok, file } | { ok:false, code, msg }
+  // files = [{id, name, modifiedTime}] → { ok, file, extra } | { ok:false, code, msg }
+  // 2026-12-23(Ops 11기 — 해 바뀜): 읽는 날짜(−45 ~ +91일)가 다른 해에 걸치면 그 해 예약표도 extra로 돌려준다(10~12월 = 다음 해, 1 · 2월 = 앞 해).
+  //   스크립트가 extra 파일도 읽어 같은 객실의 빠진 날짜 칸만 더한다(올해 파일이 먼저). 올해 파일이 아직 없으면(1 · 2월) 앞 해 파일을 올해 파일 자리에 쓴다.
+  //   file.modifiedTime = 쓰는 파일들 중 가장 늦은 수정 시각(어느 파일이 바뀌어도 "바뀜"). 옛 스크립트는 extra를 보지 않아 지금처럼 한 파일만 읽는다.
   function pickFile(files, nowMs) {
-    const y = kstDate(nowMs).slice(0, 4);
+    const T = kstDate(nowMs), y = +T.slice(0, 4), mo = +T.slice(5, 7);
     const c = (Array.isArray(files) ? files : []).filter(f => f && f.id && NAME_RE.test(String(f.name || "").trim()) && !COPY_RE.test(f.name));
-    const mine = c.filter(f => String(f.name).trim().match(NAME_RE)[1] === y);
+    const ofYear = yy => c.filter(f => +String(f.name).trim().match(NAME_RE)[1] === yy);
+    const slim = f => ({ id: String(f.id).slice(0, 100), name: String(f.name).trim().slice(0, 100), modifiedTime: String(f.modifiedTime || "").slice(0, 40) });
+    const newest = L => L.slice().sort((a, b) => String(b.modifiedTime || "").localeCompare(String(a.modifiedTime || "")))[0];
+    let mine = ofYear(y), py = y;
+    if (!mine.length && mo <= 2 && ofYear(y - 1).length === 1) { mine = ofYear(y - 1); py = y - 1; }   // 새해 파일이 아직 없음 — 앞 해 파일로 계속
     if (!mine.length) return { ok: false, code: "nofile", msg: "올해 예약표를 찾지 못했습니다(이름 \"NN. " + y + " … 예약표\")" };
     if (mine.length > 1) return { ok: false, code: "dup", msg: "올해 예약표로 보이는 파일이 " + mine.length + "개입니다" };
-    const f = mine[0];
-    return { ok: true, file: { id: String(f.id).slice(0, 100), name: String(f.name).trim().slice(0, 100), modifiedTime: String(f.modifiedTime || "").slice(0, 40) } };
+    const extra = [];
+    [mo >= 10 ? y + 1 : 0, mo <= 2 ? y - 1 : 0].forEach(yy => { if (!yy || yy === py) return; const f = newest(ofYear(yy)); if (f && f.id !== mine[0].id) extra.push(slim(f)); });
+    const file = slim(mine[0]);
+    extra.forEach(f => { if (f.modifiedTime > file.modifiedTime) file.modifiedTime = f.modifiedTime; });
+    return { ok: true, file, extra };
+  }
+
+  // 2026-12-23: 다른 해 파일에서 읽은 stays를 올해 stays에 더한다 — 같은 객실의 빠진 날짜 칸만(올해 파일 칸이 먼저), 없는 객실은 통째로.
+  //   rows(탭 이름 → 줄)도 빠진 탭만. 스크립트(Code.gs syncResv)와 시험이 같은 규칙을 쓴다(스크립트는 이 함수를 그대로 복사해 씀).
+  function mergeStays(base, add) {
+    base = base || {};
+    ["main", "annex"].forEach(b => {
+      const A = add && add[b]; if (!A || !A.rooms) return;
+      const B = base[b] || (base[b] = { rooms: {} });
+      if (A.borders && !B.borders) B.borders = A.borders;
+      Object.keys(A.rooms).forEach(no => {
+        const ra = A.rooms[no], rb = B.rooms[no];
+        if (!rb) { B.rooms[no] = ra; return; }
+        Object.keys(ra.cells || {}).forEach(d => { if (!(rb.cells = rb.cells || {})[d]) rb.cells[d] = ra.cells[d]; });
+        Object.keys(ra.rows || {}).forEach(t => { if ((rb.rows = rb.rows || {})[t] === undefined) rb.rows[t] = ra.rows[t]; });
+        if (!rb.label && ra.label) rb.label = ra.label; if (!rb.dong && ra.dong) rb.dong = ra.dong;
+      });
+    });
+    return base;
   }
 
   // ---- 받은 결과 검사: 아는 칸만 · 길이 제한. 모르는 칸이나 긴 글이 있으면 거절(메모 원문이 섞였을 수 있음) ----
@@ -169,6 +198,6 @@
   }
   const PUSH_FAIL = { gperm: "구글 권한이 없습니다(스크립트 계정이 예약표를 못 봄)", gapi: "구글 응답 오류", head: "예약표 머리 칸(동 · 호수 · 객실명 · 날짜 줄)이 바뀌어 읽지 못했습니다", nofile: "올해 예약표를 찾지 못했습니다", big: "예약표 결과가 너무 큽니다", script: "스크립트 오류" };
   G.OPS = G.OPS || {};
-  G.OPS.ResvSyncCore = { plan, pickFile, clean, cleanHid, compute, daysFromInput, fakeGuests, fieldsMask, kstDate, addDays, cardLike, msgOk, MSG_KINDS, PLAN, PUSH_FAIL, Bad };
+  G.OPS.ResvSyncCore = { plan, pickFile, mergeStays, clean, cleanHid, compute, daysFromInput, fakeGuests, fieldsMask, kstDate, addDays, cardLike, msgOk, MSG_KINDS, PLAN, PUSH_FAIL, Bad };
   if (typeof module !== "undefined") module.exports = G.OPS.ResvSyncCore;
 })(typeof window !== "undefined" ? window : globalThis);

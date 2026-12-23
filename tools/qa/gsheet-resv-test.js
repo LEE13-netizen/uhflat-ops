@@ -15,7 +15,7 @@ const addD = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(
 const src = fs.readFileSync(ROOT + '/tools/gsheet-push/Code.gs', 'utf8');
 const stub = { getProperty: () => null, setProperty: () => {} };
 const GS = new Function('PropertiesService', 'CacheService', 'LockService', 'Utilities', 'ScriptApp', 'console', 'UrlFetchApp',
-  src.replace(/^var XLSX = /m, 'var XLSX_GS = ').replace(/XLSX\.utils/g, 'XLSX_GS.utils') + '\nreturn { resvParse_: resvParse_, resvWb_: resvWb_, resvOver_: resvOver_, msgOk_: msgOk_ };')(
+  src.replace(/^var XLSX = /m, 'var XLSX_GS = ').replace(/XLSX\.utils/g, 'XLSX_GS.utils') + '\nreturn { resvParse_: resvParse_, resvWb_: resvWb_, resvOver_: resvOver_, msgOk_: msgOk_, resvMerge_: resvMerge_, resvCells_: resvCells_ };')(
   { getScriptProperties: () => stub }, {}, {}, {}, {}, { log() {} }, {});
 
 // ---- 가짜 예약표: 4행 = 날짜, 3행 = 동 · 호수 · 객실명, A~K 머리 칸, L부터 날짜(11/1 ~ 12/31) ----
@@ -162,6 +162,26 @@ bad(() => CORE.clean(w4.stays), '검사: 연락처 모양이 아니면 거절(�
 // 파일 고르기
 const pf = CORE.pickFile([{ id: 'a', name: '01. 2026 [가짜] 예약표' }, { id: 'b', name: '01. 2026 [가짜] 예약표 사본' }, { id: 'c', name: '01. 2025 [가짜] 예약표' }], NOW);
 ok(pf.ok && pf.file.id === 'a' && CORE.pickFile([{ id: 'a', name: '01. 2026 가 예약표' }, { id: 'd', name: '02. 2026 나 예약표' }], NOW).code === 'dup' && CORE.pickFile([], NOW).code === 'nofile', '파일 고르기: 올해 · 사본 제외 · 둘이면 멈춤');
+
+// 해 바뀜(2026-12-23 Ops 11기): 읽는 날짜가 다른 해에 걸치면 그 해 예약표도 extra로 · 새해 파일이 아직 없으면 앞 해 파일로 계속
+{ const F26 = { id: 'a26', name: '01. 2026 서초 예약표', modifiedTime: '2026-12-20T00:00:00Z' }, F27 = { id: 'b27', name: '02. 2027 서초 예약표', modifiedTime: '2026-12-27T00:00:00Z' };
+  const at = d => Date.parse(d + 'T03:00:00Z'), P1 = CORE.pickFile([F27, F26], at('2026-12-28')), P2 = CORE.pickFile([F27, F26], at('2027-01-02')), P3 = CORE.pickFile([F26], at('2027-01-02')), P4 = CORE.pickFile([F27, F26], at('2026-06-10'));
+  ok(P1.ok && P1.file.id === 'a26' && P1.extra.length === 1 && P1.extra[0].id === 'b27' && P1.file.modifiedTime === F27.modifiedTime, '해 바뀜: 12/28 = 올해(2026) 파일 + 다음 해 파일 extra, 수정 시각은 둘 중 늦은 것(어느 쪽이 바뀌어도 읽음)');
+  ok(P2.ok && P2.file.id === 'b27' && P2.extra.map(f => f.id).join() === 'a26', '해 바뀜: 1/2 = 2027 파일 + 앞 해(2026) 파일 extra');
+  ok(P3.ok && P3.file.id === 'a26' && !P3.extra.length && P4.ok && P4.file.id === 'a26' && !P4.extra.length, '해 바뀜: 1/2에 2027 파일이 아직 없으면 2026 파일로 계속(멈추지 않음) · 6월엔 extra 없음');
+  // 해를 넘는 투숙: 2026 탭 12/30 ~ 31 + 2027 탭 1/1 ~ 2(같은 채널) — 합치면 1/1은 연박, 2027 파일만 읽으면 입실(전에 생기던 틀림)
+  const cell = (s, e) => ({ s, e, ch: '아고다', ext: false, txt: '', z: false, a: 100000, cci: '', cco: '', ids: [] });
+  const s26 = { main: { rooms: { '501': { dong: 'A', label: '스탠다드', cells: { '2026-12-30': cell('2026-12-30', '2026-12-31') }, rows: { '2026(본관)': 5 } }, '502': { dong: 'A', label: '스탠다드', cells: { '2026-12-20': cell('2026-12-20', '2026-12-21') }, rows: { '2026(본관)': 6 } } } } };
+  const s27 = { main: { rooms: { '501': { dong: 'A', label: '스탠다드', cells: { '2027-01-01': cell('2027-01-01', '2027-01-02') }, rows: { '2027(본관)': 5 } } } } };
+  const cp = x => JSON.parse(JSON.stringify(x)), M1 = CORE.mergeStays(cp(s27), cp(s26)), M2 = GS.resvMerge_({ stays: cp(s27), hid: { '2027(본관)': { rows: [], filter: false } } }, { stays: cp(s26), hid: { '2026(본관)': { rows: [9], filter: false }, '2027(본관)': { rows: [3], filter: false } } });
+  ok(JSON.stringify(M1) === JSON.stringify(M2.stays) && Object.keys(M1.main.rooms['501'].cells).sort().join() === '2026-12-30,2027-01-01' && M1.main.rooms['502'] && M1.main.rooms['501'].rows['2026(본관)'] === 5, '해 바뀜: 다른 해 결과 더하기 = 빠진 날짜 칸 · 빠진 객실 · 빠진 탭 줄만(서버 mergeStays = 스크립트 resvMerge_)');
+  ok(M2.hid['2026(본관)'].rows[0] === 9 && M2.hid['2027(본관)'].rows.length === 0 && GS.resvCells_(M2.stays) === 3, '해 바뀜: 숨긴 행도 빠진 탭만 더함(올해 탭 값이 먼저)');
+  const keep = CORE.mergeStays({ main: { rooms: { '501': { cells: { '2027-01-01': Object.assign(cell('2027-01-01', '2027-01-02'), { a: 1 }) } } } } }, { main: { rooms: { '501': { cells: { '2027-01-01': cell('2027-01-01', '2027-01-02') } } } } });
+  ok(keep.main.rooms['501'].cells['2027-01-01'].a === 1, '해 바뀜: 같은 날짜 칸이 두 파일에 다 있으면 올해 파일 칸이 이김');
+  const d1 = RM.dayFrom(cp(M1), '2027-01-01', null, null, {}, {}), d0 = RM.dayFrom(cp(s27), '2027-01-01', null, null, {}, {});
+  ok(d1['main-501'] && d1['main-501'].stay === '연박' && d0['main-501'].stay === '입실', '해 바뀜: 12/30 ~ 1/2 투숙은 두 해를 합쳐 읽으면 1/1에 연박(' + d1['main-501'].stay + ') — 새해 파일만이면 입실(' + d0['main-501'].stay + ')로 틀림');
+  ok(/extra: pick\.extra/.test(fs.readFileSync(ROOT + '/supabase/functions/gsheet-resv/index.ts', 'utf8')) && /extra = r\.extra \|\| extra/.test(src) && /resvMerge_\(out, o2\)/.test(src) && /got\.fail === 'head' && extra\.length/.test(src), '해 바뀜: 서버 file 단계가 extra를 주고, 스크립트가 받아 읽어 더함 · 새해 파일에 칸이 없으면 다른 해 파일로 대신 읽음');
+}
 
 // ⑤ 카드번호 꼴(대표 질문 "카드번호 안 가져오지?"): 메모에 카드번호 · 유효기간 · CVC가 섞여도 예약번호 · 연락처로 나오지 않음, 휴대폰은 그대로
 const cardMemos = ['예약번호: 4111-1111-1111-1111\n휴대폰 010-1234-5678\n유효기간 12/29 CVC 123', 'booking number\t4111111111111111\nCVC: 737', '예약번호\n5500 0000 0000 0004\n연락처 010 9876 5432', '카드 1234 010 1234 5678', 'Amex 3782 822463 10005\n예약번호: AG12345'];

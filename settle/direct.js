@@ -42,6 +42,18 @@
   const open = L => L.filter(b => b.s.k !== "ok").length;
   // 저장 열쇠: 확인 상태가 다르면 다른 실행(같은 파일이어도)
   const sign = L => (L.length ? ["direct:" + L.map(b => [b.d, b.room, b.l4, b.amt, b.s.k, (b.s.row && b.s.row.id) || ""].join("/")).join(",")] : []);
+  // 파일 없이 끝낼 수 있는 날(477 뒤 고침): 그날 체크인이 대조 방법 없는 플랫폼(+ 현장결제 · VIP · 기타 결제)뿐인 날 → { 날짜: [예약 + 상태] }.
+  //   대조할 수 있는 플랫폼 · 채널 모름 · 구분 없는 금액이 하나라도 있으면 아님(파일이 있어야 끝남). 연동 자료가 없거나 오래됐으면(C16) 아님. 아직 오지 않은 날도 아님(예약이 더 들어올 수 있음)
+  //   o = { sync, from, to, led: 그 기간 장부(sheetByCheckin), bld, chKey, issues, today }
+  function solo(o) {
+    const out = {}, L = G.SettleLedger, B = o.bld || "all", okM = {}; if (!o.sync || !o.sync.ok) return out;
+    const today = o.today || new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), fresh = m => (m in okM ? okM[m] : (okM[m] = !G.SettleSheet.fresh(o.sync, [m], B).cls));
+    const un = new Set(L.unsorted(o.sync.parts, d => d >= o.from && d <= o.to, B, "ci").list.map(x => x.d));
+    const days = Object.keys(o.led || {}).filter(d => { const c = Object.keys(o.led[d]); return d >= o.from && d <= o.to && d <= today && !un.has(d) && c.some(noMethod) && c.every(x => noMethod(x) || L.isNonPlat(x)) && fresh(d.slice(0, 7)); });
+    if (days.length) state(list(o.sync.parts, { from: o.from, to: o.to }, o.chKey), o.issues).filter(b => B === "all" || b.bld === B).forEach(b => { if (days.includes(b.d)) (out[b.d] = out[b.d] || []).push(b); });
+    return out;
+  }
+  const flat = S => [].concat(...Object.keys(S).sort().map(d => S[d]));
   // 플랫폼 줄 상태(「파일 없음」이라고 하면 파일을 찾게 되므로 다르게 말함)
   function mark(rows, L) {
     rows.forEach(a => { if (!noMethod(a.ch) || a.n_bad) return; const M = L ? L.filter(b => b.ch === a.ch) : [], o = open(M); a.state = !L || !M.length ? "nomethod" : o ? "direct" : "directok"; a.dx = o || M.length; });
@@ -71,5 +83,5 @@
     })();
     return true;
   }
-  G.SettleDirect = { noMethod, list, state, open, sign, mark, html, click, isDirect };
+  G.SettleDirect = { noMethod, list, state, solo, flat, open, sign, mark, html, click, isDirect };
 })(typeof window !== "undefined" ? window : globalThis);

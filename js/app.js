@@ -5828,9 +5828,9 @@
       const me = myName(), mineLeft = me ? svcRows().filter(x => inRbId(x.id) && isMine(x.id, me) && !(x.s && (x.s.done || x.s.ext)) && (x.type === "out" || OPS.Svc.hkTodo(x))).length : 0;
       const myB = asgMyB(), waitN = asgBoss() ? svcRows().filter(x => inRbId(x.id) && (!myB || x.r.b === myB) && asgWait(x)).length : 0;
       L = [waitN ? { k: "", id: "asgwait", label: ASG_NOW, tone: "hot", n: waitN, tab: "svc", asg: 1, title: "퇴실이 확인됐거나 재실 청소를 할 방인데 담당이 없습니다(" + ASG_NOW_TIP + "). 누르면 배정판 — 퇴실 확인 전 방까지 센 전체 「담당 없음」은 배정판에." } : null,
-        me ? { k: "", label: "내 방 남음", tone: "acc", n: mineLeft, tab: "svc" } : null, it("o-vipwait", "VIP 인스펙 대기", "hot"), it("c-prev", "어제 미완료", "hot"), it("o-staylate", "요청 시간 지난 재실", "hot"), arrIt(),
+        me ? { k: "", id: "mine", label: "내 방 남음", tone: "acc", n: mineLeft, tab: "svc" } : null, it("o-vipwait", "VIP 인스펙 대기", "hot"), it("c-prev", "어제 미완료", "hot"), it("o-staylate", "요청 시간 지난 재실", "hot"), arrIt(),
         nowMin >= 11 * 60 ? it("o-chk", "연박 확인 대기(프론트)", "warn", "board", "프론트가 실제 퇴실인지 연박인지 확정하기 전이라 정비 목록에 없는 객실입니다.") : null,
-        it("need", "새로 온 것", "acc"), it("todo", "할 청소", "acc", "svc"), it("c-insp", "인스펙 대기", "warn"), chatOn() ? Object.assign(it("deliv", "불출 대기", "warn", "center", "누르면 커맨드 센터 「오늘 업무」 — 불출마다 [가는 중] · [완료]"), { ctab: "todo", k: "", n: n("deliv") }) : it("deliv", "불출 대기", "warn")];   // [web] 2026-12-21 리허설 R4: 운영판 거르기(단추 없음) 대신 할 단추가 있는 「오늘 업무」로
+        it("need", "새로 온 것", "acc"), it("todo", "할 청소", "acc", "svc"), it("c-insp", "인스펙 대기", "warn"), chatOn() ? Object.assign(it("deliv", "불출 대기", "warn", "center", "누르면 커맨드 센터 「오늘 업무」 — 불출마다 [가는 중] · [완료]"), { ctab: "todo", k: "", id: "deliv", n: n("deliv") }) : it("deliv", "불출 대기", "warn")];   // [web] 2026-12-21 리허설 R4: 운영판 거르기(단추 없음) 대신 할 단추가 있는 「오늘 업무」로
     } else if (r === "FM") L = [it("o-indefect", "오늘 입실 객실 하자", "hot"), it("hot", "긴급", "hot"), it("late", "기한 초과", "hot"), { k: "", label: "열린 시설 업무", tone: "acc", n: fmOpen, tab: "work", fx: 1 }, it("need", "미확인 객실", "acc")];
     else L = [chkIt(), it("o-vipwait", "VIP 인스펙 대기", "hot"), it("c-prev", "어제 미완료", "hot"), it("o-indefect", "입실 예정 객실 하자", "hot"), arrIt(), it("o-staylate", "요청 시간 지난 재실", "warn"), nowMin >= 11 * 60 ? it("pre", "퇴실 시간 지남", "warn") : null, { k: "", label: "열린 시설 업무", tone: "acc", n: fmOpen, tab: "work", fx: 1 }];
     if (hvBoss(r)) { const lateN = hvLate(r).length; if (lateN) L.push({ k: "", id: "hvlate", label: "받지 않은 인수인계", tone: "warn", n: lateN, tab: "shift", title: "다음 근무가 시작되고 1시간이 지났는데 아무도 받지 않은 인수인계입니다. 누르면 인수인계 기록으로 갑니다." }); }   // [web] 2026-12-07 인수인계 정리
@@ -5841,9 +5841,10 @@
   // [web] 2026-12-18 대표 결정 289(Ops 정리 — 설계 docs/업무채팅-웹푸시-설계메모.md 7장): 띠 = "지금 손대야 하고 기한이 지난 것"(긴급)만 빨강, 한 번에 최대 3개(+n 누르면 나머지).
   //   상태 숫자(퇴실 처리 · 입실 준비)는 진행 막대(예: 퇴실 처리 32/114)로 — 남은 숫자를 빨간 알림으로 보이지 않는다. 긴급 판정은 OB_URGENCY 그대로(결정 279).
   // 2026-12-23 재검수 N1 · N2(Ops 11기): 개수(3개)로 자르지 않고 띠 폭에 들어가는 만큼, 급한 순서로 — 빨강이 새 분실물 · 공지에 밀려 「+n」 뒤로 숨지 않게.
-  //   순서 = ① 「중요」 고정(공지 전) · 시간 지남 · 긴급 ② 프론트가 답할 것 · 다른 부서 ③ 나머지 급한 것 ④ 공지 ⑤ 새 분실물 ⑥ 상태 숫자
+  //   순서 = ① 「중요」 고정(공지 전) · 시간 지남 · 긴급 ② 프론트가 답할 것 · 다른 부서 ③ 나머지 급한 것 ④ 급하지 않은 내 할 일(OB_DO) ⑤ 공지 ⑥ 새 분실물 ⑦ 그 밖의 상태 숫자
   const OB_LATER = ["o-indefect", "o-vipwait", "asgwait"];
-  const obRank = x => x.fold ? (x.fold === "lost" ? 5 : x.urg ? 0 : 1) : x.ntc ? 4 : !x.urg ? 6 : (x.k || x.id) === "reply" ? 1 : OB_LATER.includes(x.k || x.id) ? 2 : 0;
+  const OB_DO = ["asgwait", "mine", "o-vipwait", "o-indefect", "need", "todo", "c-insp", "deliv"];
+  const obRank = x => x.fold ? (x.fold === "lost" ? 5 : x.crit ? 0 : 1) : x.ntc ? 4 : !x.urg ? (OB_DO.includes(x.k || x.id) ? 3 : 6) : (x.k || x.id) === "reply" ? 1 : OB_LATER.includes(x.k || x.id) ? 2 : 0;
   // 못 들어간 칩은 오른쪽 끝 [+n]으로(누르면 전부). 601px부터는 빨강이 한 줄에 다 안 들어가면 두 줄까지 쓰고, 그래도 남으면 [+n]이 빨강
   function obFit() {
     const bar = $("openbar"), row = bar && bar.querySelector(".obr"); if (!row || !row.clientWidth) return;
@@ -5852,10 +5853,12 @@
     more.hidden = true; const V = C.filter(e => e.offsetWidth), room = () => row.scrollWidth <= row.clientWidth + 1;
     if (!V.length || room()) return;
     const red = e => e.classList.contains("hot");
+    let long = true;   // 「급함 2 · 전체 7」 = 숨은 것 7개 중 급한 것 2개. 폭이 모자라 칩이 덜 보이게 되면 「급 2 · +7」
     const show = n => { V.forEach((e, i) => { e.hidden = i >= n; }); if (sep) sep.hidden = !V.slice(0, n).some(e => !red(e)); const H = V.slice(n);
-      more.hidden = !H.length; more.textContent = "+" + H.length; more.classList.toggle("hot", H.some(red)); more.title = "안 보이는 알림: " + H.map(e => e.textContent.replace(/[▾▴]/g, "").replace(/\s+/g, " ").trim()).join(" · "); return H; };
+      more.hidden = !H.length; const hr = H.filter(red).length; more.textContent = !hr ? "+" + H.length : long ? `급함 ${hr} · 전체 ${H.length}` : `급 ${hr} · +${H.length}`; more.classList.toggle("hot", H.some(red)); more.title = "안 보이는 알림: " + H.map(e => e.textContent.replace(/[▾▴]/g, "").replace(/\s+/g, " ").trim()).join(" · "); return H; };
     const fit = ok => { let a = 1, b = V.length; while (a < b) { const m = (a + b + 1) >> 1; show(m); if (ok()) a = m; else b = m - 1; } return show(a); };
-    if (fit(room).some(red) && innerWidth > 600) { bar.classList.add("ob2"); const h = V[0].offsetHeight; fit(() => row.scrollHeight <= h * 2 + 14); }
+    let H = fit(room); if (H.some(red)) { long = false; const h2 = fit(room); if (h2.length === H.length) { long = true; show(V.length - H.length); if (!room()) { long = false; show(V.length - H.length); } } H = h2; }
+    if (H.some(red) && innerWidth > 600) { bar.classList.add("ob2"); const h = V[0].offsetHeight; fit(() => row.scrollHeight <= h * 2 + 14); }
   }
   // [web] 2026-12-18 대표 결정 298 = 가: 「중요」 고정(부서장이 채팅 글을 고정)은 이 띠와 한 묶음 — 긴급으로 맨 앞(최근 고정 먼저), 기존 긴급과 합쳐 최대 3개(+n).
   //   고정 저장 · 볼 사람 · 끝나면 자동 내림은 채팅(0074, 「업무 채팅 B」) 쪽 OPS.ChatPins.list()가 정한다. 없으면(채팅 전) 아무것도 안 함.
@@ -5905,7 +5908,7 @@
   function obFolds() {
     if (!OB_TABS.includes(st.tab) || bNeedPick()) return [];   // 근무 동을 고르기 전에는 전처럼 없음
     const L = [], inL = incomingList(), lost = st.role === "FO" && st.store ? lostNewList() : [];
-    if (inL.length) L.push({ k: "in", label: "다른 부서", n: inL.length, hot: inL.some(t => t.priority === "긴급"), ids: inL.map(t => t.id), html: incomingBar, title: "다른 부서에서 온 업무 · 완료 확인. 누르면 목록이 펼쳐집니다." });
+    if (inL.length) L.push({ k: "in", label: "다른 부서", n: inL.length, crit: inL.some(t => t.priority === "긴급"), hot: inL.some(t => t.priority === "긴급" || (st.role === "FO" && t.toDept === "FO" && t.status !== "완료 대기")), ids: inL.map(t => t.id), html: incomingBar, title: "다른 부서에서 온 업무 · 완료 확인. 누르면 목록이 펼쳐집니다." });
     if (lost.length) L.push({ k: "lost", label: "새 분실물", n: lost.length, ids: lost.map(x => x.id), html: lostBar, title: "다른 부서가 등록한 분실물. 누르면 펼쳐서 [받았음]을 누릅니다." });
     const seen = st.obSeen || (st.obSeen = {}), nw = st.obNew || (st.obNew = {});
     ["in", "lost"].forEach(k => { const x = L.find(y => y.k === k), ids = x ? x.ids : []; if (ids.some(i => !(seen[k] || []).includes(i))) nw[k] = Date.now(); seen[k] = ids; });
@@ -5927,12 +5930,14 @@
     const NP = P.find(x => x.note); if (NP && NP.late) L.push(noteLate(NP));
     const P0 = P; P = ccL || noP ? [] : P0;   // 결정 367 = 가: 커맨드 센터는 진행 막대를 위 KPI 한 줄(ccKpi)에서 보이므로 띠에서는 뺌(같은 숫자 두 번 안 보이게)
     const F = off ? [] : obFolds(), U = L.filter(x => x.urg);
-    const A = L.concat(F.map(x => ({ fold: x.k, urg: !!x.hot, f: x }))).map((x, i) => [obRank(x), i, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]), split = A.findIndex(x => obRank(x) === 6);
+    const A = L.concat(F.map(x => ({ fold: x.k, urg: !!x.hot, crit: !!x.crit, f: x }))).map((x, i) => [obRank(x), i, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]), inAt = A.findIndex(x => x.fold === "in" && x.urg);
+    if (fpPhone() && inAt > 1) A.splice(1, 0, A.splice(inAt, 1)[0]);   // 휴대폰은 두세 개만 보이므로 답이 필요한 다른 부서 일은 가장 급한 것 바로 뒤(재검수 P2)
+    const split = A.findIndex(x => !x.urg);
     L.sort((x, y) => obRank(x) - obRank(y));
     const hot = L.reduce((a, x) => a + (x.urg || x.ntc ? x.n : 0), 0), tot = L.reduce((a, x) => a + x.n, 0);
     bar.hidden = !L.length && !P.length && !ex && !F.length;
     bar.className = "openbar" + (U.length || F.some(x => x.hot) ? " hot" : "") + (L.length && P.length ? " pgfold" : "") + (st.obProg || st.obMore ? " pgopen" : "") + (st.obMore ? " obopen" : "") + (ccL ? " ccline" : !fpPhone() ? " obline" : "");   // #649 C3(2026-12-19): 커맨드 센터 밖 PC 화면도 같은 한 줄(칩 | 진행 막대) — 2단 카드 대신
-    const btn = x => x.pin ? `<button type="button" class="ob ${x.ntc ? "warn" : "hot"} obpin" data-pinopen="${esc(x.pin)}" title="${esc(x.title)}">${esc(x.label)}</button>` : `<button type="button" class="ob ${x.urg ? "hot" : "n"}" ${x.note ? `data-notego="1"` : `data-gotab="${x.tab}"`} ${x.ctab ? `data-ctabgo="${x.ctab}"` : ""} ${x.k ? `data-bfset="${x.k}"` : ""} ${x.fx ? `data-fxlist="1"` : ""} ${x.asg ? `data-asgnone="1"` : ""} ${x.title ? `title="${esc(x.title)}"` : ""}>${esc(x.label)} <b>${x.n}</b></button>`;
+    const btn = x => x.pin ? `<button type="button" class="ob ${x.ntc ? "warn" : "hot"} obpin" data-pinopen="${esc(x.pin)}" title="${esc(x.title)}">${esc(x.label)}</button>` : `<button type="button" class="ob ${x.urg ? "hot" : "n"}" ${x.note ? `data-notego="1"` : `data-gotab="${x.tab}"`} ${x.ctab ? `data-ctabgo="${x.ctab}"` : ""} ${x.k ? `data-bfset="${x.k}"` : ""} ${x.fx ? `data-fxlist="1"` : ""} ${x.asg ? `data-asgnone="1"` : ""} ${x.title ? `title="${esc(x.title)}"` : ""}>${esc(x.label).replace(/ · \d+시 지남$/, `<span class="obsub">$&</span>`)} <b>${x.n}</b></button>`;
     const foldB = x => `<button type="button" class="ob obf ${x.hot ? "hot" : "warn"}${Date.now() - ((st.obNew || {})[x.k] || 0) < 8000 ? " obnew" : ""}" data-obfold="${x.k}" aria-expanded="${st.obFold === x.k}" aria-controls="obPanel" title="${esc(x.title)}">${esc(x.label)} <b>${x.n}</b> <span aria-hidden="true">${st.obFold === x.k ? "▴" : "▾"}</span></button>`;
     const prog = P.length ? `<div class="obp">${P.map(x => { const pc = Math.round(100 * x.done / x.all);
       return `<button type="button" class="obpg${x.late ? " late" : ""}" ${x.note ? `data-notego="1"` : `data-gotab="board" data-bfset="${x.bf || x.k}"`} title="${esc(x.title)}"><span class="obpt"><span class="obl" data-s="${esc(x.short || x.label)}">${esc(x.label)}</span> <b>${x.done}/${x.all}</b>${x.late ? `<em> · ${esc(x.late)}</em>` : x.due ? `<span class="obdue"> · ${esc(x.due)}</span>` : ""}</span><i class="obbar" aria-hidden="true"><u style="width:${pc}%"></u></i></button>`; }).join("")}</div>` : "";

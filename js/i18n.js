@@ -285,6 +285,7 @@
   const RULES = [
     [/남은 항목 (\d+)개/g, "$1 left"], [/문제 (\d+)건/g, "$1 problem(s)"],   // 2026-12-09 인스펙
     [/^To (\d+)실 · /g, "$1 done · "], [/Rooms not inspected (\d+)실 보기/g, "Rooms not inspected: $1 · view"], [/최근 (\d+) days: /g, "Last $1 days: "],   // 2026-12-09 인스펙 PR ③(낱말 바꾸기가 먼저 돈 뒤의 모양)
+    [/급함 (\d+) · 전체 (\d+)/g, "urgent $1 · all $2"], [/급 (\d+) · \+(\d+)/g, "urg $1 · +$2"],   // 미마감 띠 [+n]
     [/외 (\d+)건 — see \[View\]/g, "+$1 more — see [View]"],   // 「새 분실물」 줄(낱말 바꾸기가 먼저 돈 뒤의 모양)
     [/메모 (\d+)건/g, "memo $1"],
     [/남은 일 (\d+)건을 넘기는 이유\(필수\)/g, "Why $1 item(s) are left (required)"], [/남은 글자 (\d+)자\(네 칸 합계 (\d+)자\)/g, "$1 characters left ($2 total, four boxes)"], [/(\d+)자 넘음 — 줄여 주세요\(합계 (\d+)자\)/g, "$1 characters over — please shorten ($2 total)"], [/Left (\d+)건을 넘기는 이유\(필수\)/g, "Why $1 item(s) are left (required)"], [/\((\d{1,2}:\d{2})부터\)/g, "(from $1)"], [/(\d{1,2}:\d{2})부터/g, "from $1"],

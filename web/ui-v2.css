@@ -244,7 +244,8 @@ html .fpscroll{background-image:none}
 .openbar .obr{flex-wrap:nowrap;overflow-x:hidden}
 .openbar .obr>*{flex:none;white-space:nowrap}
 .openbar .ob.more{order:2;margin-left:auto}.openbar .ob.more.hot{color:var(--hot);border-style:solid}
-@media(max-width:600px){.openbar:not(.obopen) .ob:not(.more){max-width:calc(100% - 64px);overflow:hidden}}
+@media(max-width:600px){.openbar:not(.obopen) .ob:not(.more){max-width:calc(100% - 96px);overflow:hidden}.openbar:not(.obopen) .obsub{display:none}}
+@media(max-width:380px){.openbar .obr{gap:4px}.openbar .obr .ob.ob{padding-inline:7px;gap:3px}}   /* 360px: 급한 것 1개 + 다른 부서 + [급 n · +m]이 한 줄에 */
 .openbar.ob2 .obr.obr,.openbar.obopen .obr.obr{flex-wrap:wrap;row-gap:4px;overflow:visible}
 
 /* 2026-12-23 재검수 N3 · N6 · N7: 좁은 폭 */

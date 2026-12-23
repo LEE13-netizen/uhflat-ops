@@ -185,6 +185,15 @@
   }
   // 여러 날짜 한 번에: 체크인 날짜 순으로 이어 붙임
   function rowsDates(out, b, cis) { return cis.slice().sort().reduce((a, ci) => a.concat(rowsDate(out, b, ci)), []); }
+  // [2026-12-22 재검수 C7] 윙스에서 취소 · 노쇼인 줄(엔진은 상태를 보지 않고 16칸에 「체크인」 + 금액으로 넣음 — sdb.js는 원본 복사라 그대로).
+  //   시트에 어떻게 적을지는 대표 질문 470 답을 기다리는 중 → 지금은 어느 줄인지 찾아 화면에 보이기만 하고, 복사 내용은 바꾸지 않는다. 답이 오면 sheetRow · rowsDate 한 곳에서 처리
+  const goneOf = w => { const R = G.SettleDbRecon, s = R ? R.wState(w && w.status) : "live"; return s === "cancel" ? "취소" : s === "noshow" ? "노쇼" : ""; };
+  function goneRows(out, b, ci) {
+    if (!out) return [];
+    return (b ? [b] : ["main", "annex"]).flatMap(k => out.r.res[k].filter(x => goneOf(x.w) && (ci == null || x.w.ci === ci)).map(x => ({ b: k, no: String(x.w.room), ci: x.w.ci, what: goneOf(x.w) })));
+  }
+  // 윙스 상태 글자마다 건수 — 취소를 뜻하는 모르는 글자가 있으면 사람이 알아볼 수 있게(질문 133)
+  function statusWords(rows) { const m = {}; (rows || []).forEach(w => { const k = w.status || "(빈칸)"; m[k] = (m[k] || 0) + 1; }); return Object.entries(m).sort((a, b) => b[1] - a[1]); }
   const HEAD16 = () => D().HEAD.slice();
-  G.SettleDb = { kindOf, mergeWings, readSheet, convert, convertNoSheet, matsFromMaster, view, xlsx, tsv, tsvDate, rowsDate, rowsDates, copyDays, sheetRow, HEAD16, byDate, last4, maskLong, ENGINE_VER };
+  G.SettleDb = { kindOf, mergeWings, readSheet, convert, convertNoSheet, matsFromMaster, view, xlsx, tsv, tsvDate, rowsDate, rowsDates, copyDays, goneOf, goneRows, statusWords, sheetRow, HEAD16, byDate, last4, maskLong, ENGINE_VER };
 })(typeof window !== "undefined" ? window : globalThis);

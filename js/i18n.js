@@ -270,7 +270,7 @@
     ["세탁 기록을 불러오지 못함 — 아래 ② 세탁 대조 확인", "Could not load laundry records — see ② Laundry check below"],
     ["세탁 7일 누적 차이(업체 − 우리)", "Laundry 7-day diff (vendor − ours):"], ["세탁: 최근 7일 업체 숫자 없음", "Laundry: no vendor counts in the last 7 days"],
     ["세탁 7일 누적 일치", "Laundry 7-day totals match"], ["오늘 린넨실 수 다 셈", "Linen room counted today"], ["오늘 안 센 동", "Buildings not counted today:"],
-    ["업체 숫자 안 적은 날", "Days without vendor count:"], ["폐기 확인 대기", "Discards to confirm:"],
+    ["업체 숫자 안 적은 날", "Days without vendor count:"], ["업체 품목을 일부만 적은 날", "Days with some items left blank:"], ["세탁: 적은 품목은 7일 누적 같음", "Laundry: entered items match over 7 days"], ["폐기 확인 대기", "Discards to confirm:"],
     ["보내는 중…", "Sending…"], ["지운 글", "Deleted message"], ["나를 부름", "mentions you"], ["내 부서", "My dept"], ["내 동", "My building"],
   ];
   const RULES = [

@@ -43,13 +43,20 @@ const auth = async (p, o) => { await p.evaluate(o => { window.OPS.Auth = Object.
   let rows = await page.evaluate(() => JSON.parse(localStorage.getItem('opsFrame:v1:laundry') || '[]'));
   c = await card(page); let tt = await toastT(page);
   const r0 = rows[0] || {};
-  rec('②-2 [저장] → 판 1 · 업체 비운 침구는 비교 안 함 · 차이 바스 −2 · 금액 −200원 · 누른 뒤 한 줄', rows.length === 1 && r0.rev === 1 && JSON.stringify(r0.diff_qty) === '{"large":-2,"small":0}' && r0.diff_amt === -200 && r0.ops_amt === 8500 && /차이 바스 −2/.test(c.r1201.t) && /−200원/.test(c.r1201.t) && /차이가 있습니다/.test(tt), `${JSON.stringify(r0).slice(0, 200)} / ${tt}`);
+  rec('②-2 [저장] → 판 1 · 업체 비운 침구는 비교 안 함 · 차이 바스 −2 · 금액 −200원 · 누른 뒤 한 줄', rows.length === 1 && r0.rev === 1 && JSON.stringify(r0.diff_qty) === '{"large":-2,"small":0}' && r0.diff_amt === -200 && r0.ops_amt === 8500 && /차이 바스 −2/.test(c.r1201.t) && /안 적음 6품목/.test(c.r1201.t) && /−200원/.test(c.r1201.t) && /차이가 있습니다/.test(tt), `${JSON.stringify(r0).slice(0, 200)} / ${tt}`);
   // ③ 다시 저장 → 새 판
-  await page.fill('#lwv-2026-12-01-large', '40'); await page.click('#lwCard [data-lwsave="2026-12-01"]'); await page.waitForTimeout(600);
+  await page.fill('#lwv-2026-12-01-large', '40'); for (const [k, v] of [['mq', 4], ['tq', 0], ['ms', 2], ['ts', 2], ['pc', 2], ['dc', 0]]) await page.fill('#lwv-2026-12-01-' + k, String(v));
+  await page.click('#lwCard [data-lwsave="2026-12-01"]'); await page.waitForTimeout(600);
   rows = await page.evaluate(() => JSON.parse(localStorage.getItem('opsFrame:v1:laundry') || '[]')); c = await card(page);
-  rec('③-1 같은 날 다시 저장 = 새 판(rev 2, 앞 판 남음) · "일치" · "고침 1회"', rows.length === 2 && rows[1].rev === 2 && /일치/.test(c.r1201.t) && /고침 1회/.test(c.r1201.t), c.r1201.t);
+  rec('③-1 같은 날 다시 저장 = 새 판(rev 2, 앞 판 남음) · 8품목 모두 적음 = "일치" · "고침 1회"', rows.length === 2 && rows[1].rev === 2 && /일치/.test(c.r1201.t) && !/안 적음/.test(c.r1201.t) && /고침 1회/.test(c.r1201.t), c.r1201.t);
+  // 재검수 C11: 하나만 적고 같아도 「일치」가 아니다 — 0을 적은 품목은 적은 것
+  const c11 = await page.evaluate(() => { const L = OPS.Laundry, K = L.K3, ops = Object.fromEntries(K.map((k, i) => [k, i === 3 ? 0 : 5])), d = L.addDays(OPS.ymd(Date.now()), -1), see = v => { const r = L.compute({ period: d, rev: 1, ops, vendor: v }, []), x = document.createElement('div');
+    x.innerHTML = L.card({ snaps: [], rows: [r], hist: [], today: OPS.ymd(Date.now()), can: { see: true } }); return { res: x.querySelector(`tr[data-lwday="${d}"]`).textContent, part: !!x.querySelector('#lwPart'), sum: x.querySelector('.lwsum').textContent }; };
+    return { one: see({ [K[0]]: 5 }), all: see(ops), noZero: see(Object.assign({}, ops, { [K[3]]: null })) }; });
+  rec('③-1b (C11) 1품목만 적고 같음 = 「일치」 아님 · "안 적음 7품목" · 누적도 "안 적음 7품목" / 8품목 = 「일치」 / 우리 0인 품목도 비우면 안 적음', !/일치/.test(c11.one.res) && /안 적음 7품목/.test(c11.one.res) && c11.one.part && /안 적음 7품목/.test(c11.one.sum) && /일치/.test(c11.all.res) && !c11.all.part && !/안 적음/.test(c11.all.sum) && /안 적음 1품목/.test(c11.noZero.res), JSON.stringify(c11));
+
   await page.fill('#lwv-2026-11-30-large', '43'); await page.click('#lwCard [data-lwsave="2026-11-30"]'); await page.waitForTimeout(600); c = await card(page);
-  rec('③-2 7일 누적 차이 = 큰수건 +3장 · +300원 · "업체 숫자를 안 적은 날 5일"', /7일 누적 차이\(업체 − 우리\): 바스 \+3장 · 페이스 0장 · 퀸 커버 0장 · 퀸 토퍼 커버 0장 · 싱글 커버 0장 · 싱글 토퍼 커버 0장 · 베개 커버 0장 · 이불 커버 0장 · 300원/.test(c.t) && /업체 숫자를 안 적은 날 5일/.test(c.t), c.t.slice(0, 260));
+  rec('③-2 7일 누적 차이 = 큰수건 +3장 · +300원 · "업체 숫자를 안 적은 날 5일" · 일부만 적은 날 1일', /7일 누적 차이\(업체 − 우리\): 바스 \+3장 · 페이스 0장 · 퀸 커버 0장 · 퀸 토퍼 커버 0장 · 싱글 커버 0장 · 싱글 토퍼 커버 0장 · 베개 커버 0장 · 이불 커버 0장 · 300원/.test(c.t) && /업체 숫자를 안 적은 날 5일/.test(c.t) && /일부 품목만 적은 날 1일/.test(c.t), c.t.slice(0, 260));
   // ④ 월 합계(지난달 11월: 30일 × 8,500 = 255,000)
   await page.fill('#lwm-amt', '250000'); await page.click('#lwCard [data-lwmon]'); await page.waitForTimeout(600); c = await card(page);
   rec('④ 지난달 월 합계: 우리 예상 255,000원 · 업체 250,000원 · 차이 −5,000원', /우리 예상 255,000원 · 업체 250,000원 · 차이\(업체 − 우리\) −5,000원/.test(c.t), (c.t.match(/지난달.{0,120}/) || [''])[0]);

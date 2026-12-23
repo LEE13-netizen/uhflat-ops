@@ -4675,7 +4675,7 @@
       for (const k of LW.K3) { const x = ($(`lwv-${d}-${k}`) || {}).value; if (x === "" || x == null) { v[k] = null; continue; } if (!(+x >= 0) || +x > 9999) { flash("업체 수량은 0~9999 숫자로 적습니다."); return; } v[k] = Math.round(+x); any = true; }
       if (!any) { flash("업체 명세의 수량을 한 칸 이상 적어 주십시오(모르는 품목은 비워 둡니다)."); return; }
       lwDo(async () => { const r = await LW.api(lwMe()).add({ period: d, b: "all", ops: Object.fromEntries(LW.K3.map(k => [k, o[k]])), vendor: v }); g.rows = (g.rows || []).concat(r); LW.K3.forEach(k => delete g.draft[`lwv-${d}-${k}`]);
-        g.last = r; }, () => `${d.slice(5)} 세탁 대조를 저장했습니다 → ${g.last && g.last.diff_qty && LW.K3.some(k => g.last.diff_qty[k]) ? "차이가 있습니다(표의 결과 칸)." : "일치합니다."}`);
+        g.last = r; }, () => `${d.slice(5)} 세탁 대조를 저장했습니다 → ${g.last && g.last.diff_qty && LW.K3.some(k => g.last.diff_qty[k]) ? "차이가 있습니다(표의 결과 칸)." : LW.blank(g.last).length ? `적은 품목은 같습니다 · 안 적은 품목 ${LW.blank(g.last).length}개(명세에 없으면 0).` : "일치합니다."}`);
       return;
     }
     if (t.dataset.lwmon) {
@@ -4884,9 +4884,10 @@
     const lwDiff = L7 && L7.filled ? OPS.Laundry.K3.filter(k => L7.dq[k]).map(k => `${OPS.Laundry.NAME[k]} ${sg(L7.dq[k])}장`) : [];
     const old = hk && stkOn ? OPS.Stock.stale() : [];   // 2026-12-22 실사가 오래된 동(실사는 기본값 자동 기록의 빠진 것을 잡는 수단)
     const jud = [old.length ? [true, old.map(OPS.Stock.staleTxt).join(" / ")] : null, hk ? [!!noCount, noCount ? `오늘 안 센 동 ${noCount}` : "오늘 린넨실 수 다 셈"] : null,
-      L7 ? [!!lwDiff.length || !L7.filled, !L7.filled ? "세탁: 최근 7일 업체 숫자 없음" : lwDiff.length ? `세탁 7일 누적 차이(업체 − 우리) ${lwDiff.join(" · ")}` : "세탁 7일 누적 일치"] : null,
+      L7 ? [!!lwDiff.length || !L7.filled, !L7.filled ? "세탁: 최근 7일 업체 숫자 없음" : lwDiff.length ? `세탁 7일 누적 차이(업체 − 우리) ${lwDiff.join(" · ")}` : L7.part.length ? "세탁: 적은 품목은 7일 누적 같음" : "세탁 7일 누적 일치"] : null,
       lwBad ? [true, "세탁 기록을 불러오지 못함 — 아래 ② 세탁 대조 확인"] : null,
       L7 && L7.filled && L7.missing.length ? [true, `업체 숫자 안 적은 날 ${L7.missing.length}일`] : null,
+      L7 && L7.part.length ? [true, `업체 품목을 일부만 적은 날 ${L7.part.length}일`] : null,
       lgWait ? [true, `폐기 확인 대기 ${lgWait}건`] : null].filter(Boolean);
     const judN = jud.filter(x => x[0]).length;
     const judLine = jud.length ? `<p class="dfjud ${judN ? "s-warn" : "s-ok"}" role="status"><b>${judN ? `확인 필요 ${judN}` : "정상"}</b> <span>${jud.map(x => esc(x[1])).join(" · ")}</span></p>` : "";

@@ -74,12 +74,18 @@ function syncSettle() { syncSettle_(false); }
 function settleDry() {
   var t0 = Date.now(), r = settleRead_();
   if (r.fail) { console.log('읽기 실패: ' + r.fail + ' ' + (r.why || GERR)); return; }
-  var t1 = Date.now(), E = ST_(stWb_(r.api)), ls = E.loadSheet(null, '예약표'), t2 = Date.now();
-  var out = stPayload_(E, { mac: stMac_(Utilities.getUuid()), months: r.months }), t3 = Date.now();
-  console.log('읽기 ' + (t1 - t0) + 'ms · 응답 ' + r.kb + 'KB · 엔진 ' + (t2 - t1) + 'ms(칸 ' + ls.cells + ' · 대조 대상 ' + ls.rows + ') · 묶음 ' + (t3 - t2) + 'ms');
-  out.parts.forEach(function (p) { console.log('  ' + p.ym + ' ' + p.bld + ': 칸 ' + p.cells + ' · 밤 ' + p.nights + ' · 메모 ' + Object.keys(p.payload.memo).length + ' · 장부 ' + p.payload.ledger.length + ' · 점검 ' + p.payload.checks.length + ' · ' + Math.round(JSON.stringify(p.payload).length / 1024) + 'KB'); console.log('    ' + settleKb_(p.payload)); });
+  console.log('읽기 ' + (Date.now() - t0) + 'ms · 응답 ' + r.kb + 'KB' + settleSkipTxt_(r.skips));
+  var mac = stMac_(Utilities.getUuid());
+  r.reads.forEach(function (rd) {
+    var t1 = Date.now(), E = ST_(stWb_(rd.api)), ls = E.loadSheet(null, '예약표'), t2 = Date.now();
+    var out = stPayload_(E, { mac: mac, months: rd.months }), t3 = Date.now();
+    console.log(rd.year + '년(' + rd.months.join(' · ') + '): 엔진 ' + (t2 - t1) + 'ms(칸 ' + ls.cells + ' · 대조 대상 ' + ls.rows + ') · 묶음 ' + (t3 - t2) + 'ms');
+    out.parts.forEach(function (p) { console.log('  ' + p.ym + ' ' + p.bld + ': 칸 ' + p.cells + ' · 밤 ' + p.nights + ' · 메모 ' + Object.keys(p.payload.memo).length + ' · 장부 ' + p.payload.ledger.length + ' · 점검 ' + p.payload.checks.length + ' · ' + Math.round(JSON.stringify(p.payload).length / 1024) + 'KB' + (p.cells ? '' : ' — 칸 0, 보내지 않음')); console.log('    ' + settleKb_(p.payload)); });
+  });
   console.log('전체 ' + (Date.now() - t0) + 'ms');
 }
+// 보내지 않은 해(값 없음): " · 2027년 보내지 않음(그 해 탭 있는 파일 없음)"
+function settleSkipTxt_(skips) { return (skips || []).map(function (k) { return ' · ' + k.year + '년 보내지 않음(' + k.why + ')'; }).join(''); }
 // 묶음 항목별 크기(KB, 값 없음). 메모는 한 메모에만 있는 낱말(t) · 낱말 번호(x) 몫, 따로 낱말 사전(tk, v2)
 function settleKb_(pl) {
   var kb = function (v) { return Math.round(JSON.stringify(v === undefined ? null : v).length / 1024); }, t = 0, x = 0, n = 0;
@@ -106,30 +112,37 @@ function syncSettle_(force) {
     if (!targets.length) return;
     var r = settleRead_();
     if (r.fail) { targets.forEach(function (k) { try { post_(SETTLE_URLS[k], secret, { step: 'fail', code: r.fail }); } catch (e) {} }); last.push('읽기 실패 ' + r.fail + ' ' + (r.why || GERR)); return; }
-    var key = targets.join(',') + '|' + r.file.id + '|' + r.file.modifiedTime + '|' + r.months.join(',');
+    var key = targets.join(',') + '|' + r.reads.map(function (rd) { return rd.year + '@' + rd.file.id + '@' + rd.file.modifiedTime; }).join(';') + '|' + r.months.join(',') + '|' + r.skips.map(function (k) { return k.year + k.code; }).join(',');
     if (!force && P.getProperty('SETTLE_DONE') === key) { last.push('변경 없음 — 서버 안 부름'); return; }
-    var E = ST_(stWb_(r.api)), ls = E.loadSheet(null, '예약표');
-    if (!ls.cells) { targets.forEach(function (k) { try { post_(SETTLE_URLS[k], secret, { step: 'fail', code: 'head' }); } catch (e) {} }); last.push('예약표 칸 없음'); return; }
-    var okAll = true, sent = settleSent_(force), skip = 0;
+    // 2026-12-23: 해마다 엔진을 따로 돌린다. 칸이 없는 해 · 칸 0 묶음은 보내지 않는다(서버도 막음 — 옛 자료 유지)
+    var runs = [], noCells = [];
+    r.reads.forEach(function (rd) { var E = ST_(stWb_(rd.api)), ls = E.loadSheet(null, '예약표'); if (ls.cells) runs.push({ rd: rd, E: E }); else noCells.push(rd.year); });
+    if (!runs.length) { targets.forEach(function (k) { try { post_(SETTLE_URLS[k], secret, { step: 'fail', code: 'head' }); } catch (e) {} }); last.push('예약표 칸 없음(' + noCells.join(' · ') + ')'); return; }
+    var okAll = true, sent = settleSent_(force), skip = 0, empty = 0;
     targets.forEach(function (k) {
       try {
         var salt = post_(SETTLE_URLS[k], secret, { step: 'salt' }).salt;
         if (!salt) throw new Error('열쇠 없음');
-        var out = stPayload_(E, { mac: stMac_(salt), months: r.months }), got = [], mine = sent.t[k] || (sent.t[k] = {});
-        out.parts.forEach(function (p) {
-          // 바뀐 묶음만 보냄(2026-12-18 Ops 9기): 오늘 이미 같은 묶음을 보냈으면 건너뜀. 하루 첫 실행 · syncSettleNow는 모두 보냄
-          var id = p.ym + '|' + p.bld, fp = settleFp_(p.payload);
-          if (mine[id] === fp) { got.push(p.ym.slice(5) + p.bld.charAt(0) + ':same'); skip++; return; }
-          var d = post_(SETTLE_URLS[k], secret, { step: 'put', src_modified: r.file.modifiedTime, part: p });
-          got.push(p.ym.slice(5) + p.bld.charAt(0) + ':' + d.status);
-          if (d.status === 'fail') { okAll = false; delete mine[id]; } else mine[id] = fp;
+        var mac = stMac_(salt), got = [], mine = sent.t[k] || (sent.t[k] = {});
+        r.skips.forEach(function (sk) { try { post_(SETTLE_URLS[k], secret, { step: 'fail', code: sk.code === 'tab' ? 'tab' : 'year' }); } catch (e) {} got.push(sk.year + ':skip'); });
+        runs.forEach(function (run) {
+          stPayload_(run.E, { mac: mac, months: run.rd.months }).parts.forEach(function (p) {
+            if (run.rd.months.indexOf(p.ym) < 0) return;
+            if (!p.cells) { got.push(p.ym.slice(5) + p.bld.charAt(0) + ':empty'); empty++; return; }   // 칸 0 — 보내지 않음(옛 자료 유지)
+            // 바뀐 묶음만 보냄(2026-12-18 Ops 9기): 오늘 이미 같은 묶음을 보냈으면 건너뜀. 하루 첫 실행 · syncSettleNow는 모두 보냄
+            var id = p.ym + '|' + p.bld, fp = settleFp_(p.payload);
+            if (mine[id] === fp) { got.push(p.ym.slice(5) + p.bld.charAt(0) + ':same'); skip++; return; }
+            var d = post_(SETTLE_URLS[k], secret, { step: 'put', src_modified: run.rd.file.modifiedTime, part: p });
+            got.push(p.ym.slice(5) + p.bld.charAt(0) + ':' + d.status);
+            if (d.status === 'fail') { okAll = false; delete mine[id]; } else mine[id] = fp;
+          });
         });
         last.push(k + ' ' + got.join(' '));
       } catch (e) { okAll = false; last.push(k + ':오류'); console.error('정산 보내기 실패(' + k + '): ' + String(e && e.message || e).slice(0, 120)); }
     });
     P.setProperty('SETTLE_DONE', okAll ? key : '');
     P.setProperty('SETTLE_SENT', JSON.stringify(sent));
-    last.push('읽기 ' + r.ms + 'ms · ' + r.kb + 'KB' + (skip ? ' · 같은 묶음 ' + skip + '개 안 보냄' : ''));
+    last.push('읽기 ' + r.ms + 'ms · ' + r.kb + 'KB' + (skip ? ' · 같은 묶음 ' + skip + '개 안 보냄' : '') + (empty ? ' · 칸 0 묶음 ' + empty + '개 안 보냄' : '') + (noCells.length ? ' · 칸 없는 해 ' + noCells.join(' · ') : '') + settleSkipTxt_(r.skips));
   } catch (e) {
     last.push('전체 오류: ' + String(e && e.message || e).slice(0, 120));
     console.error(last[last.length - 1]);
@@ -152,38 +165,67 @@ function settleFp_(payload) {
 }
 // 예약표 읽기(정산용): 연도 탭(본관 · 신관)의 A~K + (지난달 1일 − 15일 ~ 다음 달 말일) 날짜 칸을 값 · 수식 · 메모 · 칸 색 · 숫자 서식 · 합친 칸으로,
 //   「플랫폼 색상」 탭은 A1:T200. 앞 15일은 지난달 1일에 걸친 숙박(합친 칸)을 온전히 읽기 위해서 — 보내는 달은 지난달 · 이번 달 · 다음 달만.
+// 2026-12-23(Ops 11기 — 해가 바뀌면 12월이 빈 자료로 덮이던 것): 보낼 달을 해마다 나눠 그 해 예약표를 따로 고른다.
+//   그 해 파일 = 이름의 연도가 그 해인 파일(가장 최근 수정) → 없으면 그 해 탭(YYYY(본관) · YYYY(신관))이 있는 다른 예약표 파일. 읽는 탭은 그 해 탭만
+//   (한 파일에 두 해 탭이 있어도 해마다 따로 읽음 — 엔진은 한 번에 한 해만 읽기 때문). 그 해를 못 찾거나 신관 탭만 보이면(본관 숨김 · 이름 바뀜)
+//   그 해 달은 보내지 않는다(skips — 서버는 옛 자료를 그대로 둠). 돌려줌: { reads: [{ year, file, api, months, kb }], skips: [{ year, code, why }], months, ms, kb }
+var ST_FILE_RE = /^\d+\.\s*(\d{4})\s.*예약표$/;
 function settleRead_(D) {
-  var t0 = Date.now(), tok = { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true };
+  var t0 = Date.now();
   var q = "name contains '예약표' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false";
   var found = google_(function () { return { files: gfetch_('https://www.googleapis.com/drive/v3/files?' + qs_({ q: q, fields: 'files(id,name,modifiedTime)', pageSize: '20', corpora: 'allDrives', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true', orderBy: 'modifiedTime desc' }), '예약표 찾기').files || [] }; });
   if (found.fail) return { fail: found.fail === 'gperm' ? 'gperm' : 'gapi' };
-  var f = found.files.filter(function (x) { return /^\d+\.\s*\d{4}\s.*예약표$/.test(x.name) && !/사본|복사본/.test(x.name); })[0];
-  if (!f) return { fail: 'nofile', why: '후보 ' + found.files.length + '개' };
-  var base = 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(f.id), nm = function (t) { return "'" + t.replace(/'/g, "''") + "'"; };
-  var meta = google_(function () { return gfetch_(base + '?fields=' + encodeURIComponent('sheets.properties(title,hidden,gridProperties)'), '탭 보기'); });
-  if (meta.fail) return { fail: meta.fail === 'gperm' ? 'gperm' : 'gapi' };
-  var all = (meta.sheets || []).map(function (x) { return x.properties; });
-  var tabs = all.filter(function (p) { return /^\d{4}\((본관|신관)\)$/.test(p.title) && !p.hidden; }), legendTab = all.filter(function (p) { return /플랫폼\s*색상/.test(p.title); })[0];
-  if (!tabs.length) return { fail: 'head', why: '연도 탭 없음' };
-  var T = D || kstDay_(), y = +T.slice(0, 4), m = +T.slice(5, 7), ser = function (yy, mm, dd) { return Math.round((Date.UTC(yy, mm - 1, dd) - Date.UTC(1899, 11, 30)) / 864e5); };
-  var lo = ser(y, m - 1, 1) - 15, hi = ser(y, m + 2, 0), ym = function (k) { return new Date(Date.UTC(y, m - 1 + k, 1)).toISOString().slice(0, 7); };
-  var heads = UrlFetchApp.fetch(base + '/values:batchGet?' + tabs.map(function (p) { return 'ranges=' + encodeURIComponent(nm(p.title) + '!A1:' + colL_(p.gridProperties.columnCount) + '6'); }).join('&') + '&valueRenderOption=UNFORMATTED_VALUE', tok);
-  if (heads.getResponseCode() !== 200) return { fail: heads.getResponseCode() === 403 ? 'gperm' : 'gapi', why: '머리 줄 ' + heads.getResponseCode() };
-  var hv = (JSON.parse(heads.getContentText()).valueRanges || []).map(function (x) { return x.values || []; }), ranges = [];
-  tabs.forEach(function (p, i) {
-    var rows = hv[i] || [], dr = -1, best = 0, c1 = -1, c2 = -1;
-    rows.forEach(function (row, r) { var n = row.filter(function (v) { return typeof v === 'number' && v > 4e4 && v < 6e4; }).length; if (n > best) { best = n; dr = r; } });
-    if (dr >= 0) (rows[dr] || []).forEach(function (v, c) { if (typeof v === 'number' && v >= lo && v <= hi) { if (c1 < 0) c1 = c; c2 = c; } });
-    if (c1 < 0) return;
-    ranges.push(nm(p.title) + '!A1:K' + p.gridProperties.rowCount, nm(p.title) + '!' + colL_(c1 + 1) + '1:' + colL_(c2 + 1) + p.gridProperties.rowCount);
-  });
-  if (!ranges.length) return { fail: 'head', why: '날짜 칸 없음' };
-  if (legendTab) ranges.push(nm(legendTab.title) + '!A1:T200');
-  var fields = 'sheets(properties(title),merges,data(startRow,startColumn,rowData(values(effectiveValue,userEnteredValue.formulaValue,note,userEnteredFormat(backgroundColor,numberFormat)))))';
-  var res = UrlFetchApp.fetch(base + '?' + ranges.map(function (x) { return 'ranges=' + encodeURIComponent(x); }).join('&') + '&fields=' + encodeURIComponent(fields), tok);
-  if (res.getResponseCode() !== 200) return { fail: res.getResponseCode() === 403 ? 'gperm' : 'gapi', why: '읽기 ' + res.getResponseCode() };
-  var txt = res.getContentText();
-  return { file: f, api: JSON.parse(txt), months: [ym(-1), ym(0), ym(1)], ms: Date.now() - t0, kb: Math.round(txt.length / 1024) };
+  var cands = found.files.filter(function (x) { return ST_FILE_RE.test(x.name) && !/사본|복사본/.test(x.name); });
+  if (!cands.length) return { fail: 'nofile', why: '후보 ' + found.files.length + '개' };
+  var T = D || kstDay_(), y = +T.slice(0, 4), m = +T.slice(5, 7), ym = function (k) { return new Date(Date.UTC(y, m - 1 + k, 1)).toISOString().slice(0, 7); };
+  var months = [ym(-1), ym(0), ym(1)], years = [], reads = [], skips = [], kb = 0;
+  months.forEach(function (x) { if (years.indexOf(x.slice(0, 4)) < 0) years.push(x.slice(0, 4)); });
+  for (var i = 0; i < years.length; i++) {
+    var Y = years[i], ms = months.filter(function (x) { return x.slice(0, 4) === Y; }), r = settleReadYear_(cands, Y, ms);
+    if (r.fail === 'gperm' || r.fail === 'gapi') return { fail: r.fail, why: r.why };
+    if (r.fail) { skips.push({ year: Y, code: r.fail, why: r.why || '', months: ms }); continue; }
+    kb += r.kb; reads.push(r);
+  }
+  if (!reads.length) return { fail: skips[0].code === 'tab' ? 'head' : 'nofile', why: skips.map(function (k) { return k.year + ' ' + k.why; }).join(' · '), skips: skips };
+  return { reads: reads, skips: skips, months: months, file: reads[0].file, ms: Date.now() - t0, kb: kb };
+}
+// 한 해 읽기: 후보 파일 순서 = 이름의 연도가 Y인 것(가장 최근 수정 먼저) → 나머지(가장 최근 수정 먼저). 최대 3개 파일의 탭 목록만 보고 그 해 탭이 있는 첫 파일
+function settleReadYear_(cands, Y, ms) {
+  var tok = { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true };
+  var yOf = function (f) { return (ST_FILE_RE.exec(f.name) || [])[1]; };
+  var order = cands.filter(function (f) { return yOf(f) === Y; }).concat(cands.filter(function (f) { return yOf(f) !== Y; })).slice(0, 3), why = '그 해 탭 있는 파일 없음';
+  for (var i = 0; i < order.length; i++) {
+    var f = order[i], base = 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(f.id), nm = function (t) { return "'" + t.replace(/'/g, "''") + "'"; };
+    var meta = google_(function () { return gfetch_(base + '?fields=' + encodeURIComponent('sheets.properties(title,hidden,gridProperties)'), '탭 보기'); });
+    if (meta.fail) return { fail: meta.fail === 'gperm' ? 'gperm' : 'gapi' };
+    var all = (meta.sheets || []).map(function (x) { return x.properties; });
+    var tabs = all.filter(function (p) { return p.title.trim() === Y + '(본관)' || p.title.trim() === Y + '(신관)'; });
+    var shown = tabs.filter(function (p) { return !p.hidden; }), mainOk = shown.some(function (p) { return /본관/.test(p.title); });
+    if (!tabs.length) continue;   // 이 파일엔 그 해 탭이 없음 — 다음 후보
+    // 신관 탭만 보이면 엔진이 신관 방을 본관 묶음으로 읽음 → 보내지 않음. 본관만 보이면 본관 묶음만 나오고 신관은 옛 자료 유지
+    if (!mainOk) return { fail: 'tab', why: Y + '(본관) 탭 ' + (tabs.length > shown.length ? '숨김' : '없음') };
+    var legendTab = all.filter(function (p) { return /플랫폼\s*색상/.test(p.title); })[0];
+    var ser = function (yy, mm, dd) { return Math.round((Date.UTC(yy, mm - 1, dd) - Date.UTC(1899, 11, 30)) / 864e5); };
+    var a = ms[0], z = ms[ms.length - 1], lo = ser(+a.slice(0, 4), +a.slice(5, 7), 1) - 15, hi = ser(+z.slice(0, 4), +z.slice(5, 7) + 1, 0);
+    var heads = UrlFetchApp.fetch(base + '/values:batchGet?' + shown.map(function (p) { return 'ranges=' + encodeURIComponent(nm(p.title) + '!A1:' + colL_(p.gridProperties.columnCount) + '6'); }).join('&') + '&valueRenderOption=UNFORMATTED_VALUE', tok);
+    if (heads.getResponseCode() !== 200) return { fail: heads.getResponseCode() === 403 ? 'gperm' : 'gapi', why: '머리 줄 ' + heads.getResponseCode() };
+    var hv = (JSON.parse(heads.getContentText()).valueRanges || []).map(function (x) { return x.values || []; }), ranges = [];
+    shown.forEach(function (p, j) {
+      var rows = hv[j] || [], dr = -1, best = 0, c1 = -1, c2 = -1;
+      rows.forEach(function (row, r) { var n = row.filter(function (v) { return typeof v === 'number' && v > 4e4 && v < 6e4; }).length; if (n > best) { best = n; dr = r; } });
+      if (dr >= 0) (rows[dr] || []).forEach(function (v, c) { if (typeof v === 'number' && v >= lo && v <= hi) { if (c1 < 0) c1 = c; c2 = c; } });
+      if (c1 < 0) return;
+      ranges.push(nm(p.title) + '!A1:K' + p.gridProperties.rowCount, nm(p.title) + '!' + colL_(c1 + 1) + '1:' + colL_(c2 + 1) + p.gridProperties.rowCount);
+    });
+    if (!ranges.length) return { fail: 'year', why: Y + ' 탭에 그 달 날짜 칸 없음' };
+    if (legendTab) ranges.push(nm(legendTab.title) + '!A1:T200');
+    var fields = 'sheets(properties(title),merges,data(startRow,startColumn,rowData(values(effectiveValue,userEnteredValue.formulaValue,note,userEnteredFormat(backgroundColor,numberFormat)))))';
+    var res = UrlFetchApp.fetch(base + '?' + ranges.map(function (x) { return 'ranges=' + encodeURIComponent(x); }).join('&') + '&fields=' + encodeURIComponent(fields), tok);
+    if (res.getResponseCode() !== 200) return { fail: res.getResponseCode() === 403 ? 'gperm' : 'gapi', why: '읽기 ' + res.getResponseCode() };
+    var txt = res.getContentText();
+    return { year: Y, file: f, api: JSON.parse(txt), months: ms, kb: Math.round(txt.length / 1024) };
+  }
+  return { fail: 'year', why: Y + ' ' + why };
 }
 function status() {
   var u = useToday_();

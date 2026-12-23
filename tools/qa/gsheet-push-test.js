@@ -70,6 +70,22 @@ function world(opt) {
           if (b.step === 'put') return res(200, { status: 'ok', ym: b.part.ym, bld: b.part.bld });
           if (b.step === 'fail') return res(200, { status: 'fail', code: b.code });
         }
+        if (opt.yr) {   // 해 바뀜 시험(2026-12-23): 여러 예약표 파일 · 해마다 탭. opt.yr = { files, tabs: { 파일: [{ title, hidden }] }, data: { 탭: { start, n, book: [[줄, 날짜, 금액, 합친 칸 수]] } } }
+          const Y = opt.yr, du = decodeURIComponent(url), ser = d => Math.round((Date.parse(d + 'T00:00:00Z') - Date.UTC(1899, 11, 30)) / 864e5);
+          const grid = t => { const D = Y.data[t.trim()] || {}, n = D.n || 0, s0 = D.start ? ser(D.start) : 0, cells = {};
+            cells['3|3'] = { effectiveValue: { stringValue: '호수' } };
+            for (let c = 0; c < n; c++) cells['3|' + (11 + c)] = { effectiveValue: { numberValue: s0 + c }, userEnteredFormat: { numberFormat: { type: 'DATE', pattern: 'yyyy-mm-dd' } } };
+            const base = /신관/.test(t) ? 100 : 500; for (let r = 5; r <= 7; r++) cells[r + '|3'] = { effectiveValue: { stringValue: String(base + r - 4) } };
+            const merges = []; (D.book || []).forEach(([r, d, a, span], i) => { const c = 11 + ser(d) - s0; cells[r + '|' + c] = { effectiveValue: { numberValue: a }, note: '아고다 - 시험\n예약 번호\n18000002' + String(10 + i) + '\n가짜손님', userEnteredFormat: { backgroundColor: { red: 234 / 255, green: 153 / 255, blue: 153 / 255 } } }; if (span > 1) merges.push({ startRowIndex: r, endRowIndex: r + 1, startColumnIndex: c, endColumnIndex: c + span }); });
+            return { cells, merges, cols: 11 + n }; };
+          if (/drive\/v3\/files\?/.test(url)) return res(200, { files: Y.files });
+          const id = (/spreadsheets\/([^/?]+)/.exec(url) || [])[1]; W.yrRead = W.yrRead || [];
+          if (/\?fields=/.test(url) && !/ranges=/.test(url)) return res(200, { sheets: (Y.tabs[id] || []).map(t => ({ properties: { title: t.title, hidden: !!t.hidden, gridProperties: { rowCount: 10, columnCount: grid(t.title).cols } } })) });
+          const want = [...new Set((du.match(/ranges=[^&]+/g) || []).map(x => x.slice(7).replace(/^'|'!.*$/g, '').replace(/''/g, "'")))];
+          if (/values:batchGet/.test(url)) return res(200, { valueRanges: want.map(t => { const G = grid(t), vals = []; for (let r = 0; r < 6; r++) { const row = []; for (let c = 0; c < G.cols; c++) { const x = G.cells[r + '|' + c]; row.push(x ? (x.effectiveValue.numberValue !== undefined ? x.effectiveValue.numberValue : x.effectiveValue.stringValue) : ''); } vals.push(row); } return { values: vals }; }) });
+          W.yrRead.push(id + ':' + want.join(','));
+          return res(200, { sheets: want.map(t => { const G = grid(t), rowData = []; for (let r = 0; r < 10; r++) { const values = []; for (let c = 0; c < G.cols; c++) values.push(G.cells[r + '|' + c] || {}); rowData.push({ values }); } return { properties: { title: t }, merges: G.merges, data: [{ startRow: 0, startColumn: 0, rowData }] }; }) });
+        }
         if (opt.st) {   // 가짜 예약표(정산): 4행 = 날짜(L열부터 2026-11-01 ~ 12-31, 날짜 서식), D열 호수 501 · 502 · 503, 12/3 501호 = 아고다 칸(메모에 가짜 이름 · 전화 · 번호)
           const ser = d => Math.round((Date.parse(d) - Date.UTC(1899, 11, 30)) / 864e5), s0 = ser('2026-11-01T00:00:00Z');
           const cellOf = (r, c) => {
@@ -233,6 +249,42 @@ ok(thrown && w.log.some(l => /SYNC_CALL_SECRET/.test(l)) && /오류/.test(w.prop
     ws.stMod = 'm5'; ws.now = Date.parse('2026-12-11T23:03:00+09:00'); ws.syncSettle();
     ok(ws.ops.length === n4 && ws.google.length === g4 && /건너뜀 — 오늘 실행 81분/.test(ws.props.SETTLE_LAST), '하루 예산: 오늘 실행 81분(80분 이상)이면 23시 정산 건너뜀 · 기록에 남김'); }
   const wd = world({ st: true }); wd.settleDry(); ok(wd.ops.length === 0 && wd.log.some(l => /묶음 \d+ms/.test(l)) && wd.log.some(l => /항목 KB: 칸 \d+ · 밤 \d+ .*메모 \d+\(한 메모 낱말 \d+ · 낱말 번호 \d+\) · 낱말 사전 \d+\(\d+개\)/.test(l)) && !/김가짜|010-1234|1800000101/.test(wd.log.join('\n')), 'settleDry: 서버로 보내지 않고 걸린 시간 · 크기 · 항목별 KB만 기록(값 없음)'); }
+// ---- 해 바뀜(2026-12-23 Ops 11기): 해마다 예약표 파일 · 탭을 따로 고르고, 빈 해 · 칸 0 · 신관 탭만은 보내지 않음(11 · 12월이 빈 자료로 덮이지 않게) ----
+{ const F26 = { id: 'A26', name: '01. 2026 서초 예약표', modifiedTime: 'a1' }, F27 = { id: 'B27', name: '02. 2027 서초 예약표', modifiedTime: 'b1' };
+  const T26 = [{ title: '2026(본관)' }, { title: '2026(신관)' }], T27 = [{ title: '2027(본관)' }, { title: '2027(신관)' }];
+  const D26 = { start: '2026-10-15', n: 78, book: [[5, '2026-11-20', 90000, 2], [6, '2026-12-10', 120000, 3], [5, '2026-12-30', 200000, 2]] }, D26a = { start: '2026-10-15', n: 78, book: [[6, '2026-12-05', 80000, 1]] };
+  const D27 = { start: '2027-01-01', n: 59, book: [[5, '2027-01-01', 210000, 2], [7, '2027-01-15', 70000, 1]] }, D27a = { start: '2027-01-01', n: 59, book: [] };
+  const run = (yr, day) => { const w = world({ yr, st: true }); w.props.SYNC_SECRET = 's'; w.props.SETTLE_TARGETS = 'staging'; w.now = Date.parse(day + 'T13:00:00+09:00'); w.syncSettleNow();
+    const puts = w.ops.filter(o => o.b.step === 'put').map(o => o.b.part), fails = w.ops.filter(o => o.b.step === 'fail').map(o => o.b.code);
+    return { w, puts, fails, has: (ym, b) => puts.find(p => p.ym === ym && p.bld === b), sig: puts.map(p => p.ym.slice(2) + p.bld[0] + p.cells).sort().join(' ') }; };
+  // 2027 파일이 아직 없음(지금): 11 · 12월은 2026 파일, 2027-01은 보내지 않음
+  let R = run({ files: [F26], tabs: { A26: T26 }, data: { '2026(본관)': D26, '2026(신관)': D26a } }, '2026-12-28');
+  ok(R.has('2026-11', 'main') && R.has('2026-12', 'main') && R.has('2026-12', 'annex') && !R.puts.some(p => p.ym === '2027-01') && R.fails.includes('year') && /2027년 보내지 않음/.test(R.w.props.SETTLE_LAST), '해 바뀜: 2027 파일이 없으면 11 · 12월만 보내고 2027-01은 보내지 않음(실패 기록 year) — ' + R.sig);
+  const base = R.sig;
+  // 새 2027 파일(가장 최근 수정)이 비어 있음: 11 · 12월은 그대로 2026 파일에서(전에는 새 파일만 골라 칸 0으로 덮음)
+  R = run({ files: [F27, F26], tabs: { A26: T26, B27: T27 }, data: { '2026(본관)': D26, '2026(신관)': D26a } }, '2026-12-28');
+  ok(R.sig === base && R.w.yrRead.some(x => /^A26:2026/.test(x)) && R.puts.every(p => p.cells > 0), '해 바뀜: 새 2027 파일이 비어 있어도 11 · 12월은 2026 파일에서 같은 묶음 · 칸 0 묶음 안 보냄 — ' + R.sig);
+  // 새 2027 파일에 1월만: 12/28에 01월은 2027 파일, 11 · 12월은 2026 파일 / 1/2에 12월은 2026 파일, 1 · 2월은 2027 파일
+  const yrJan = { files: [F27, F26], tabs: { A26: T26, B27: T27 }, data: { '2026(본관)': D26, '2026(신관)': D26a, '2027(본관)': D27, '2027(신관)': D27a } };
+  R = run(yrJan, '2026-12-28');
+  ok(base.split(' ').every(x => R.sig.split(' ').includes(x)), '해 바뀜: 2027 파일에 1월만 있어도 11 · 12월은 2026 파일에서 같은 칸 수 — ' + R.sig);
+  ok(R.has('2027-01', 'main') && R.has('2027-01', 'main').cells === 2 && R.w.yrRead.some(x => /^B27:2027/.test(x)) && R.w.yrRead.some(x => /^A26:2026/.test(x)), '해 바뀜: 2027-01은 2027 파일에서(칸 ' + (R.has('2027-01', 'main') || {}).cells + ')');
+  const R2 = run(yrJan, '2027-01-02');
+  ok(R2.has('2026-12', 'main') && R2.has('2026-12', 'main').cells === R.has('2026-12', 'main').cells && R2.has('2027-01', 'main') && !R2.puts.some(p => p.ym === '2027-02' && !p.cells), '해 바뀜(1/2): 12월은 2026 파일에서 그대로 · 1월은 2027 파일 · 칸 0인 2월은 안 보냄 — ' + R2.sig);
+  // 연말연시 투숙: 12/30 ~ 1/2(2026 탭 12/30 · 31 + 2027 탭 1/1 · 2) — 12월 밤 2 · 1월 밤 2가 각 달에
+  const n12 = (R2.has('2026-12', 'main').payload.nights || []).filter(n => n[0] >= '2026-12-30').length, n01 = (R2.has('2027-01', 'main').payload.nights || []).filter(n => n[0] <= '2027-01-02').length;
+  ok(n12 === 2 && n01 === 2, '해 바뀜: 연말연시에 걸친 투숙은 12월 밤 ' + n12 + ' · 1월 밤 ' + n01 + '으로 각 달에(빠지거나 두 번 세지 않음)');
+  // 한 파일에 2026 · 2027 탭이 같이: 해마다 따로 읽음(같은 파일 두 번, 탭만 다름)
+  R = run({ files: [F26], tabs: { A26: T26.concat(T27) }, data: { '2026(본관)': D26, '2026(신관)': D26a, '2027(본관)': D27, '2027(신관)': D27a } }, '2026-12-28');
+  ok(R.has('2026-12', 'main') && R.has('2027-01', 'main') && R.w.yrRead.filter(x => /^A26:/.test(x)).length === 2 && R.w.yrRead.every(x => !/2026.*2027|2027.*2026/.test(x)), '해 바뀜: 한 파일에 두 해 탭 — 해마다 그 해 탭만 따로 읽어 둘 다 보냄');
+  // 본관 탭 숨김: 그 해는 보내지 않음(신관 방이 본관 묶음으로 들어가지 않게) / 탭 이름 바뀜: 그 해 탭 없음 → 보내지 않음
+  R = run({ files: [F26], tabs: { A26: [{ title: '2026(본관)', hidden: true }, { title: '2026(신관)' }] }, data: { '2026(본관)': D26, '2026(신관)': D26a } }, '2026-12-28');
+  ok(!R.puts.length && R.fails.includes('head') && /본관\) 탭 숨김/.test(R.w.props.SETTLE_LAST), '해 바뀜: 본관 탭이 숨겨지면 그 해는 아무것도 보내지 않음(옛 자료 유지)');
+  R = run({ files: [F26], tabs: { A26: [{ title: '2026 (본관)' }, { title: '2026 (신관)' }] }, data: { '2026 (본관)': D26, '2026 (신관)': D26a } }, '2026-12-28');
+  ok(!R.puts.length && R.fails.includes('nofile'), '해 바뀜: 탭 이름이 바뀌면(2026 (본관)) 그 해 탭을 못 찾아 보내지 않음');
+  R = run({ files: [F26], tabs: { A26: [{ title: '2026(본관)' }, { title: '2026(신관)', hidden: true }] }, data: { '2026(본관)': D26, '2026(신관)': D26a } }, '2026-12-28');
+  ok(R.has('2026-12', 'main') && !R.has('2026-12', 'annex'), '해 바뀜: 신관 탭만 숨기면 본관 묶음만 보내고 신관은 옛 자료 유지');
+}
 w.status(); ok(/평균 \d+ms/.test(w.log[w.log.length - 1]), 'status: 최근 실행 평균 시간 보여 줌(트리거 한도 확인용)');
 
 w = world({ resv: true }); w.measureResv();

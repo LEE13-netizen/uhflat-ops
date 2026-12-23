@@ -70,6 +70,8 @@ const libs = ctx => ctx.route(/cdn\.jsdelivr\.net\/npm\/xlsx@/, r => { const f =
   rec('새 화면: 큰 숫자(예약표 · 플랫폼 합계)가 원본 채널별 집계와 같음', got.sheet === wn(want.s) && got.plat === wn(want.p), `${got.sheet} / ${got.plat} (원본 ${wn(want.s)} / ${wn(want.p)})`);
   rec('새 화면: 불일치 건수가 원본(기간 안 불일치 · 확인 필요 줄)과 같음', got.probs === want.bad && (want.bad ? /불일치 \d+건/.test(got.verdict) : /정상 완료/.test(got.verdict)), `${got.probs}건 · ${got.verdict}`);
   rec('새 화면: 기간은 파일에서(입력 칸 0)', got.period.includes(want.from) && got.period.includes(want.to), got.period);
+  { const dc = await pg.evaluate(async () => { const q = () => [...document.querySelectorAll('#dBad .chip')], b = q(); if (!b.length) return null; const i = b.length > 1 ? 1 : 0, want = b[i].dataset.d; b[i].click(); await new Promise(r => setTimeout(r, 300)); return { want, cur: q().filter(x => x.getAttribute('aria-current') === 'date').map(x => x.dataset.d), day: (document.querySelector('.card input[type=date]') || {}).value }; });
+    rec('「확인 남은 날」: 지금 보는 날 하나만 표시(2026-12-23 결정 481 묶음)', !!dc && dc.cur.length === 1 && dc.cur[0] === dc.want, JSON.stringify(dc)); }
   rec('저장: 지문 · 실행 · 채널 요약이 남음', /결과 저장됨/.test(got.save), got.save);
   const store = await pg.evaluate(() => JSON.parse(localStorage.getItem('opsSettleLocal:v1') || '{}'));
   rec('저장 내용: 원본 파일 없음(지문 · 이름 · 행 수 · 합계만), 실행 1개', Object.keys(store.files || {}).length === 2 && store.runs.length === 1 && !JSON.stringify(store).includes('1800000001') && Object.values(store.files).every(f => !('bytes' in f)),

@@ -146,9 +146,10 @@
     dl.innerHTML = st.staff.filter(x => x.active && x.dept === st.role).map(x => `<option value="${esc(x.name)}">`).join("");
   }
   // 야간 모드: 자동이면 야간 파트 시간(설정의 야간 시작~주간 시작)에 어둡게. 주간/야간으로 고정할 수도 있다.
-  // 2026-12-17 대표 결정(원문 "자동변경말고 다크모드로 주간모드 이렇게 두자"): 시간 · 기기 설정으로 자동 바꾸지 않음. [주간 모드] ↔ [다크 모드] 둘만, 기본 주간.
-  //   이 기기에만 저장(opsFrameUi:theme = day | night). 예전에 저장된 auto는 주간으로 본다
-  const THEME_NEXT = { auto: "night", day: "night", night: "day" };
+  // 2026-12-17 대표 결정(원문 "자동변경말고 다크모드로 주간모드 이렇게 두자"): 시간 · 기기 설정으로 자동 바꾸지 않음. [주간 모드] ↔ [다크 모드] 둘만.
+  //   이 기기에만 저장(opsFrameUi:theme = day | night). 
+  // 2026-12-23 대표 결정(원문 "둘다 블랙앤 그레이 느낌을 기본으로두고 주간 모두 변경할수있께"): 고르지 않은 기기는 다크로 시작(옛 값 auto 포함), 이미 [주간 모드]를 고른 기기는 그대로
+  const themeDay = () => mem.get("theme", "") === "day";
   const SUN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>`;
   const MOON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>`;
   function applyLang() {
@@ -157,8 +158,7 @@
     placeFind();   // 2026-12-07 업무 검색: 머리 단추 글자도 언어에 맞춘다
   }
   function applyTheme() {
-    const mode = mem.get("theme", "day") === "night" ? "night" : "day";
-    const dark = mode === "night";
+    const dark = !themeDay();
     document.documentElement.dataset.theme = dark ? "dark" : "light";
     mem.set("themeNow", dark ? "dark" : "light");   // [web] 2026-12-14 정산 화면(settle/theme.js)이 같은 밝기를 따르게 — 자동일 때 지금 정해진 값
     const b = $("themeBtn");
@@ -171,6 +171,9 @@
     document.documentElement.dataset.size = big ? "lg" : "";
     if ($("sizeBtn")) { $("sizeBtn").setAttribute("aria-pressed", String(big)); $("sizeBtn").textContent = big ? "가-" : "가+"; $("sizeBtn").title = big ? "글자 보통" : "글자 크게"; }
   }
+
+  // 단순 화면(룸메이드 · 시설)은 머리줄이 없어 모드 단추를 맨 아래 「로그아웃」 옆에 둔다(위 줄에 넣으면 긴 이름을 가림). 머리줄 단추와 같은 이름 · 동작 · 저장 칸
+  const fsThemeBtn = () => { const d = !themeDay(); return `<button type="button" class="lnk fsth" data-fstheme="1">${d ? MOON : SUN}<span>${d ? "다크 모드" : "주간 모드"}</span></button>`; };
 
   function renderHead() {
     applyTheme();
@@ -2501,7 +2504,7 @@
     if (st.role === "FO" && !demo) svcRows().forEach(x => { if (foSvcNeed(x)) needIds.add(x.id); });   // [web] 입실 가능·키핑 퇴실 확인 미확인
     return { needIds, hotIds };
   }
-  const FP_EDGE = "테두리: 빨강 = 긴급 · 주황 = 미확인 · 진한 선 = 열린 업무";
+  const FP_EDGE = "꽉 찬 빨강 = 긴급 · 주황 테두리 = 미확인 · 색이 찬 칸 = 열린 업무 · 퇴실 · 정비 중";
   function centerMap() {
     const m = ccMode(); if (m === "chat") return "";
     if (boardM() === DEMO && st.store !== "db") return connCard("운영판");
@@ -2510,7 +2513,7 @@
     const jobs = (b, f) => fpRoomsOn(M, b, f).reduce((a, r) => a + ((by.get(OPS.Rooms.roomId(b, r.no)) || []).length ? 1 : 0), 0);
     const total = blds.reduce((a, bd) => a + OPS.Layout.floors(M, bd.id).reduce((x, f) => x + jobs(bd.id, f), 0), 0);
     // 결정 366 = 가: 범례 = 색 칩 4개(긴 회색 문장 대신). 뜻은 같음(315 테두리 · 264 타 운영사)
-    const head = `<div class="ccmh"><b>할 일 있는 방 <span class="num">${total}</span>실</b><ul class="cclg" aria-label="${esc(FP_EDGE)} · 숫자 = 건수 · 방을 누르면 객실 창"><li><i class="e-hot"></i>긴급</li><li><i class="e-need"></i>미확인</li><li title="칸의 숫자 = 열린 업무 건수"><i class="e-job"></i>열린 업무</li><li><i class="e-oth"></i>타 운영사</li></ul></div>`;   // 결정 473: 범례는 짧게(한 줄) — 「같이」에서는 동 칩과 같은 줄
+    const head = `<div class="ccmh"><b>열린 업무 있는 방 <span class="num">${total}</span>실</b><ul class="cclg" aria-label="${esc(FP_EDGE)} · 숫자 = 건수 · 방을 누르면 객실 창"><li><i class="e-hot"></i>긴급</li><li><i class="e-need"></i>미확인</li><li title="칸의 숫자 = 열린 업무 건수"><i class="e-job"></i>열린 업무</li><li><i class="e-oth"></i>타 운영사</li></ul></div>`;   // 결정 473: 범례는 짧게(한 줄) — 「같이」에서는 동 칩과 같은 줄
     if (m === "map" || fpPhone()) {
       // 「현황판 크게」(PC) · 휴대폰 [현황판]: 모든 층, 할 일 있는 층이 맨 위(324)
       const fl = Array.from(new Set(blds.flatMap(bd => OPS.Layout.floors(M, bd.id)))).sort((x, y) => +y - +x);
@@ -9915,7 +9918,7 @@
         ${P.off.length + P.done.length ? `<details class="fsfold" data-fold="hk"${foldOpen("hk", false) ? " open" : ""}><summary><span>청소 X</span> <b>${P.off.length}</b><span class="dot">·</span><span>끝난 방</span> <b>${P.done.length}</b></summary><div class="fsms">${P.off.concat(P.done).map(x => fsMini(x, twoB)).join("")}</div></details>` : ""}`;
     return `<div class="fs fshk" id="fsView">${head}${phBar()}${asgCardHtml(AD)}${yBar}${card}${nowNx}${SC.y ? "" : sum}${hintTop}<div class="fslist">${body}</div>
       ${mineHtml({}, "최근 내 기록")}
-      ${OPS.Auth ? `<p class="fsout"><button type="button" class="lnk" data-fslogout="1">로그아웃</button></p>` : ""}${fsVerBtn(en)}
+      <p class="fsout">${fsThemeBtn()}${OPS.Auth ? `<button type="button" class="lnk" data-fslogout="1">로그아웃</button>` : ""}</p>${fsVerBtn(en)}
       ${lgMineFs()}<div class="fsbar"><button type="button" class="fsrep" data-fsopen="rep">⚠ 문제 알리기</button>${OPS.LinenLedger && lgCan().write ? `<button type="button" class="fshelp fslg" data-lgnew="1">${OPS.LinenLedger.btnName()}</button>` : ""}<button type="button" class="fshelp" data-fsopen="help">🙋 도움</button>${chatBar(true)}</div></div>`;
   }
   // ---------- [web] 2026-12-07 고장 신고 사진 1장(대표 결정 ② · DB 규칙 0038) ----------
@@ -10393,7 +10396,7 @@
       ${P.sent.length ? `<details class="fsfold" data-fold="fmsent"${foldOpen("fmsent", false) ? " open" : ""}><summary><span>확인 기다림</span> <b>${P.sent.length}</b></summary><div class="fsms">${P.sent.map(fmMini).join("")}</div></details>` : ""}
       ${(F => F.n ? `<details class="fsfold fofold" data-fold="fofold"${foldOpen("fofold", false) ? " open" : ""}><summary><span>프론트가 대신 처리한 일</span> <b>${F.n}</b></summary><p class="sub hint">${FO_HINT}</p><div class="folist">${foRows(F)}</div></details>` : "")(foDoneFor("FM"))}
       ${mineHtml({}, "최근 내 기록")}
-      ${OPS.Auth ? `<p class="fsout"><button type="button" class="lnk" data-fslogout="1">로그아웃</button></p>` : ""}${fsVerBtn(en)}
+      <p class="fsout">${fsThemeBtn()}${OPS.Auth ? `<button type="button" class="lnk" data-fslogout="1">로그아웃</button>` : ""}</p>${fsVerBtn(en)}
       <div class="fsbar"><button type="button" class="fsrep" data-fsopen="rep">⚠ 문제 알리기</button><button type="button" class="fshelp" data-fsopen="help">🙋 도움</button>${chatBar(false)}</div></div>`;
   }
   async function fmMove(t, to, note, okMsg, el, extra) {
@@ -10486,7 +10489,7 @@
   document.addEventListener("pointerdown", e => { const r = e.target.closest && e.target.closest("[data-fsrow]"); if (r) st.fsRoom = r.dataset.fsrow; }, true);
   document.addEventListener("change", e => { const t = e.target; if (t && t.id === "fsEta" && /^\d{4}-\d{2}-\d{2}$/.test(t.value || "")) fmPick("eta", t.value, t.dataset.id, null); });   // [web] 2026-12-07 예정일 날짜 고르기
   document.addEventListener("click", e => {
-    const t = e.target.closest && e.target.closest("[data-fsy], [data-fssnd], [data-fslang], [data-fsopen], [data-fssend], [data-fsack], [data-fslogout], [data-fsall], [data-fmact], [data-fmopen], [data-fmpick], [data-fsb]"); if (!t) return;
+    const t = e.target.closest && e.target.closest("[data-fsy], [data-fssnd], [data-fslang], [data-fstheme], [data-fsopen], [data-fssend], [data-fsack], [data-fslogout], [data-fsall], [data-fmact], [data-fmopen], [data-fmpick], [data-fsb]"); if (!t) return;
     if (t.dataset.fsy) { fsYSet(t.dataset.fsy === "1"); return; }
     if (t.dataset.fsall) { const v = t.dataset.fsall; tabMem.set(v === "2" ? "fsAllM" : "fsAll", v !== "0" ? OPS.ymd(Date.now()) : ""); if (v === "0") tabMem.set("fsAllM", ""); render(); window.scrollTo(0, 0); return; }   // 배정이 없는 날 전체 방 보기 · 닫기
     if (t.dataset.fmact) { fmAct(t.dataset.fmact, t.dataset.id, t); return; }
@@ -10494,6 +10497,7 @@
     if (t.dataset.fmpick) { fmPick(t.dataset.fmpick, t.dataset.code, t.dataset.id, t); return; }
     if (t.dataset.fsb) { st.fsB = t.dataset.fsb; t.parentNode.querySelectorAll("[data-fsb]").forEach(x => x.setAttribute("aria-pressed", String(x === t))); return; }
     if (t.dataset.fssnd) { sndSet(!Snd.on()); render(); return; }   // 2026-12-07 알림 소리 켬 · 끔(이 기기)
+    if (t.dataset.fstheme) { $("themeBtn").click(); render(); return; }   // 머리줄 화면 모드 단추와 같은 동작
     if (t.dataset.fslang) { $("langBtn").click(); render(); return; }   // 머리줄 언어 단추와 같은 동작(기기에 저장)
     if (t.dataset.fsopen) { fsSheet(t.dataset.fsopen); return; }
     if (t.dataset.fssend) { fsSend(t.dataset.fskind, t.dataset.fssend, t); return; }
@@ -11025,7 +11029,7 @@
     if (e.target.closest("[data-fxlist='0']")) { st.fxList = false; render(); toTop(); return; }   // 「열린 하자」 목록(fxView) → 처리 대기 전체
     const bfb = e.target.closest("[data-bf]");
     if (bfb) { if (bfb.disabled) return; const k = bfb.dataset.bf; st.bf = st.bf === k ? "" : k; render(); return; }
-    if (e.target.closest("#themeBtn")) { mem.set("theme", THEME_NEXT[mem.get("theme", "day")] || "day"); applyTheme(); return; }
+    if (e.target.closest("#themeBtn")) { mem.set("theme", themeDay() ? "night" : "day"); applyTheme(); return; }
     if (e.target.closest("#langBtn")) {
       // 영문 화면: 기기마다 저장. 한국어로 돌아갈 때는 새로 그려야 원래 글자가 돌아오므로 다시 불러온다
       const en = mem.get("lang", "ko") !== "en";

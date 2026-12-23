@@ -86,7 +86,9 @@ const V = {}; const out = (k, id, v) => { V[k] = v; console.log(`${k} ${id}: ${v
   // 운영판 칸 색: 입실 대기 = 흰 칸 + 초록 테두리, 입실 완료 = 초록 바탕
   await p.evaluate(() => { const b = document.querySelector('[data-bmode="fp"]'); if (b) b.click(); }); await p.waitForTimeout(500);
   const col = await p.evaluate(() => { const g = s => { const e = document.querySelector('.fpc.' + s + ':not(.job):not(.need):not(.hot)'); if (!e) return null; const c = getComputedStyle(e); return { bg: c.backgroundColor, sh: c.boxShadow }; }; const card = (() => { const i = document.createElement('i'); i.style.color = 'var(--card)'; document.body.appendChild(i); const v = getComputedStyle(i).color; i.remove(); return v; })(); return { rdy: g('s-rdy'), cin: g('s-cin'), card }; });
-  rec('④ 운영판: 입실 대기 칸 = 흰(카드) 바탕 + 테두리 · 입실 완료 칸 = 색 바탕', col.rdy && col.rdy.bg === col.card && /inset/.test(col.rdy.sh) && col.cin && col.cin.bg !== col.card, JSON.stringify(col));
+  // 2026-12-23 결정 481 · 490 = 가: 할 일 없는 방은 모두 같은 회색 칸 — 입실 대기만 초록 테두리로 구분, 입실 완료는 상태 글자로(357의 "초록 칸 · 흰 칸"을 이만큼 바꿈)
+  const grn = s => { const m = (s.match(/color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)|rgb\((\d+), (\d+), (\d+)\)/) || []).slice(1).filter(Boolean).map(Number); return m[1] > m[0] * 1.15; };
+  rec('④ 운영판: 입실 대기 칸 = 초록 테두리 · 입실 완료 칸 = 같은 회색 바탕에 초록 테두리 없음', col.rdy && col.cin && col.rdy.bg === col.cin.bg && grn(col.rdy.sh) && !grn(col.cin.sh), JSON.stringify(col));
   const lg = await p.evaluate(() => [...document.querySelectorAll('.fpsum [data-fpk]')].map(b => b.dataset.fpk + ':' + b.innerText.replace(/\s+/g, ' ')).join(' | '));
   rec('④ 요약 칸에 "오늘 입실 완료"(cin) · "입실 대기"(rdy) 글자', /cin:[^|]*오늘 입실 완료/.test(lg) && /rdy:[^|]*입실 대기/.test(lg), lg);
   rec('화면 오류 없음', errs.length === 0, errs.slice(0, 3).join(' | ') || '0');

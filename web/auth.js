@@ -16,8 +16,8 @@
     const m = {}; return { getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: k => { delete m[k]; } }; })();   // 저장 불가 브라우저는 메모리(새로고침하면 다시 로그인)
   const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: AUTH_KEY, storage: TAB } });
   OPS.SB = sb;
-  // 로그인 화면도 이 기기에서 고른 모드를 따른다(2026-12-17 대표 결정 — [주간 모드 | 다크 모드], 기본 주간, 기기 설정 자동 아님)
-  document.documentElement.dataset.theme = (() => { try { return localStorage.getItem("opsFrameUi:theme") === "night" ? "dark" : "light"; } catch (e) { return "light"; } })();
+  // 로그인 화면도 이 기기에서 고른 모드를 따른다(2026-12-17 대표 결정 — [주간 모드 | 다크 모드], 기기 설정 자동 아님. 2026-12-23 대표 결정: 처음 화면 = 다크, [주간 모드]를 고른 기기만 밝게)
+  document.documentElement.dataset.theme = (() => { try { return localStorage.getItem("opsFrameUi:theme") === "day" ? "light" : "dark"; } catch (e) { return "dark"; } })();
   const FN = CFG.supabaseUrl + "/functions/v1/";
   const APP_SCRIPTS = window.OPS_APP_SCRIPTS || [];
   // 앱 부서: 프론트·키핑·시설 + SYSTEM OWNER(MG = 프로그램 관리자 전용). 각 부서의 부서장 = 부서 관리자(dept_admin)

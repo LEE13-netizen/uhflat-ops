@@ -65,6 +65,7 @@ const contrastFn = () => {
   { // 4) 업무 화면: 머리 워드마크 · 기존 .mark small 유지(app.js가 씀) · 틀은 먹색 · 신호등·부서 색은 그대로
     const { ctx, page, log } = await open(b, { role: 'hk', time: '2026-12-02T10:00:00+09:00' });
     await page.addScriptTag({ content: `(${contrastFn})()` });
+    await page.evaluate(() => { if (document.documentElement.dataset.theme !== 'light') document.getElementById('themeBtn').click(); }); await page.waitForTimeout(500);   // 아래 값은 주간에서 잰다(처음 화면은 다크)
     const h = await page.evaluate(() => {
       const wm = document.querySelector('.mark .wm'), sm = document.querySelector('.mark small'), bm = document.querySelector('#view .btn.main'), tab = document.querySelector('nav.tabs button[aria-selected=true]');
       const cs = ['--cs-pre-b', '--cs-wait-b', '--cs-ing-b', '--cs-chk-b', '--cs-ok-b'].map(n => getComputedStyle(document.documentElement).getPropertyValue(n).trim().toUpperCase());
@@ -72,7 +73,11 @@ const contrastFn = () => {
         cr: { ink: __cr(__tok('--ink'), __tok('--bg')), muted: __cr(__tok('--muted'), __tok('--bg')), mutedCard: __cr(__tok('--muted'), __tok('--card')), onBrand: __cr(__tok('--on-brand'), __tok('--brand')), gold: __cr(__tok('--gold-ink'), __tok('--card')) } };
     });
     rec('머리: UHC 워드마크 + 기존 작은 글자(.mark small) 유지', h.wm === 'UHC' && h.small, `워드마크 ${h.wm} · small ${h.small}`);
-    rec('틀(주 단추·선택 탭) = 먹색(--brand)', h.btn === h.brand && (!h.tab || h.tab === h.brand), `단추 ${h.btn} · 탭 ${h.tab || '(서랍 안)'} · 먹색 ${h.brand}`);
+// 2026-12-23 결정 481: 처음 화면 = 다크. 다크에서 흰 면(--brand)은 주 단추에만, 고른 탭은 밝은 회색 면 + 글자 대비 4.5 — 주간은 전처럼 둘 다 먹색
+    const fr = () => page.evaluate(() => { const bm = document.querySelector('#view .btn.main'), tab = document.querySelector('nav.tabs button[aria-selected=true]'), g = e => e ? getComputedStyle(e).backgroundColor : ''; return { th: document.documentElement.dataset.theme, btn: g(bm), tab: g(tab), brand: __tok('--brand'), cr: tab ? __cr(getComputedStyle(tab).color, g(tab)) : 0 }; });
+    const fDy = await fr(); await page.evaluate(() => document.getElementById('themeBtn').click()); await page.waitForTimeout(500); const fDk = await fr();
+    rec('틀: 다크 = 주 단추만 밝은 면(--brand) · 고른 탭은 회색 면(주 단추와 다름, 글자 대비 4.5)', fDk.th === 'dark' && fDk.btn === fDk.brand && !!fDk.tab && fDk.tab === 'rgb(58, 58, 62)' && fDk.cr >= 4.5, JSON.stringify(fDk));
+    rec('틀: 주간 = 주 단추 · 고른 탭 모두 먹색(--brand)', fDy.th === 'light' && fDy.btn === fDy.brand && fDy.tab === fDy.brand, JSON.stringify(fDy));
     rec('신호등 색 그대로(#D6D6D2 · #E0262B · #FFD60A · #FF9A1F · #39FF6A)', h.cs.join() === '#D6D6D2,#E0262B,#FFD60A,#FF9A1F,#39FF6A', h.cs.join(' '));
     const low = Object.entries(h.cr).filter(([k, v]) => v < 4.5);
     rec('주간 글자 대비 4.5 이상(본문 · 흐린 글자 · 먹색 단추 · 금색 글자)', !low.length, Object.entries(h.cr).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(' · '));

@@ -84,6 +84,12 @@ footer{border-top:1px solid var(--hair);color:var(--muted)}
 .chips button{border-radius:999px;border-color:transparent;background:var(--fill);color:var(--ink);font-weight:500;transition:background var(--dur-seg) var(--ease-out),color .15s}
 .chips button:hover:not([aria-pressed=true]):not(:disabled){background:var(--key)}
 .chips button[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:var(--on-brand);font-weight:600}
+/* 2026-12-23 결정 481(블랙 · 그레이 시안): 다크에서 고른 칩 = 흰 알약 대신 밝은 회색 면 + 테두리(하얀 면은 누를 주 단추에만) */
+:root[data-theme=dark] :is(.chips,.chchips,.seg,.sp-tabs,.fprule,.fpleg,.side .roles) button[aria-pressed=true],
+:root[data-theme=dark] :is(.ctc,.asgpp,.cat,.ctl-tvb,.minebar .btn,.adminbtn)[aria-pressed=true],
+:root[data-theme=dark] :is(#side,.side) nav.tabs button[aria-selected=true]{background:#3A3A3E;border-color:#6B6C72;color:var(--ink)}
+/* 지금 할 일 줄: 다크에서 화면을 가로지르는 하얀 띠 대신 밝은 회색 면 + 테두리 */
+:root[data-theme=dark] .nowl{background:#2C2C2F;color:var(--ink);box-shadow:inset 0 0 0 1px #6B6C72}
 /* 붙은 단추(둘 중 하나 · 보기 바꾸기) = 연한 틀 + 고른 칸이 떠 있음 */
 .seg2{border:0;border-radius:var(--r-ctl);background:var(--fill);padding:2px;gap:2px;overflow:visible}
 .seg2 button{border-radius:var(--r-ctl);background:transparent;color:var(--muted);transition:background var(--dur-seg) var(--ease-out),box-shadow var(--dur-seg)}
@@ -158,6 +164,7 @@ span.stepn{display:inline-flex;align-items:center;justify-content:center;width:2
 @media(min-width:1100px){
   body.hasrail{padding-left:200px}
   body.hasrail .rail:not([hidden]){position:fixed;z-index:30;left:0;top:0;bottom:0;width:200px;display:flex;flex-direction:column;gap:2px;padding:18px 12px 12px;background:var(--rail);color:var(--rail-ink);overflow-y:auto;scrollbar-width:thin}
+  :root[data-theme=dark] body.hasrail .rail{border-right:1px solid var(--hair)}   /* 2026-12-23 결정 481: 줄 바탕 = 화면 바탕이라 경계는 얇은 선으로 */
   .rail .rlg{display:block;margin:0 0 14px;padding:4px 10px;border:0;background:none;color:var(--rail-ink);text-align:left;cursor:pointer;border-radius:var(--r-ctl)}
   .rail .rlg b{display:block;font:800 24px/1 var(--font-num,inherit);letter-spacing:.06em}
   .rail .rlg small{display:block;margin-top:6px;font:600 10.5px/1 var(--font-num,inherit);letter-spacing:.22em;color:var(--rail-mut)}
@@ -238,6 +245,8 @@ html .fpscroll{background-image:none}
 .fpline .fpold{width:auto}
 @media(min-width:601px){.fpw.ops:not(.cc) .fpsum button{flex:1 1 112px;flex-direction:row;align-items:center;justify-content:space-between;gap:8px;min-height:56px;padding:6px 14px}.fpw.ops:not(.cc) .fpsum b{font-size:28px}}
 @media(max-width:600px){.opsline{gap:6px 8px;margin-bottom:8px}.opsline>.opsx.opsx{flex:1 1 100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.opsline>.opsx::-webkit-scrollbar{display:none}.opsline>.opsx>*{flex:none}.opsline .opsgo{flex-wrap:nowrap;margin-left:0}.cthead>.svqrow input{width:112px}.cthead>.ctchips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;flex:1 1 100%;gap:6px}.cthead>.ctchips::-webkit-scrollbar{display:none}.cthead>.ctchips>*{flex:none}#catBtn{margin-left:0}}
+/* 다크에서 못 누르는 주 단추: 흰 면을 흐리게 하면 회색 덩어리로 도드라짐 → 어두운 면 */
+:root[data-theme=dark] .btn.main:is(:disabled,[disabled]){background:#2C2C2F;border-color:#2C2C2F;color:var(--ink)}
 
 /* 2026-12-23 재검수 N1 · N2: 미마감 띠 = 들어가는 만큼만 보이고 나머지는 오른쪽 끝 [+n](js/app.js obFit). 빨강이 한 줄에 안 들어가면 PC는 두 줄(ob2), [+n]을 누르면 전부(obopen) */
 .openbar .ob[hidden],.openbar .obsep[hidden]{display:none!important}

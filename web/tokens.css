@@ -2,36 +2,37 @@
    - v1(docs/UHC-디자인기준-v1.md, 결정 241 = 가 · 244 = 나)을 이어받는다. 이 파일만 고친다(2026-12-17부터 「UI 적용 C」 세션, Ops 9기 지시). 화면마다 :root를 따로 두지 않는다(원칙 4).
    - 옛 이름(--bg · --card · --ink · --muted · --line · --hair · --soft · --hot · --warn · --ok · --brand · --on-brand · --brand-soft · --gold)은 계속 쓸 수 있다 — 값만 새 기준.
    - 불러오는 순서: 다른 스타일 뒤에 둔다(index.html은 web/web.css 다음, settle/ 화면은 자기 <style> 다음).
-   - 모드: 기본 주간. 직원이 고른 [다크 모드]일 때만 data-theme=dark → light-dark()의 뒤 값(기기 설정 자동 아님, 2026-12-17 대표 결정). */
+   - 모드: 처음 화면 = 다크(2026-12-23 대표 결정), 직원이 [주간 모드]를 고른 기기만 밝게. data-theme=dark일 때 → light-dark()의 뒤 값(기기 설정 자동 아님, 2026-12-17 대표 결정). */
 /* 2026-12-19 대표 지시(Ops 10기 전달, 원문 "모바일 두번 터치되면 확대되는거 없애줄래? 그냥 손가락 벌려서 확대하는기능은 냅둬도되는데"):
    두 번 누르기 확대만 끈다(manipulation = 밀기 · 두 손가락 확대는 그대로). viewport에 user-scalable=no · maximum-scale은 넣지 않는다(손가락 확대 · 접근성).
    사진 크게 보기(index.html .pv)처럼 손가락 동작을 직접 다루는 곳은 자기 touch-action(none)을 그대로 쓴다 — 이 값은 html에만, 물려받지 않는다 */
 html{touch-action:manipulation}
-:root{color-scheme:light}   /* 2026-12-17 대표 결정 "자동변경말고 다크모드로 주간모드 이렇게": 기본 주간, 어둡게는 직원이 고른 [다크 모드](data-theme=dark)일 때만 */
+:root{color-scheme:light}   /* 실제 모드는 index.html 첫 줄이 정한다(data-theme) */
 :root[data-theme=dark]{color-scheme:dark}:root[data-theme=light]{color-scheme:light}
 /* 2026-12-19 결정 367 = 가(Ops 판단, 대표 원문 "둘중에 더 가독성+ 완성도가 높아보이는걸로 너판단하에 하자"): 다크 = 남색 관제 톤(시안 tools/mock/command-center-v7/navy.html).
    주간은 그대로. 다크 바탕 위쪽에 은은한 남색 빛 한 겹(--bg-grid 자리 — 368로 모눈은 없음, 움직임 없음). 강조 = 하늘색(--accent · 다크 --brand)
    2026-12-23 대표 지시(로그인 시안 7 작업 채팅 원문 "야간모드를 이 버전으로 구현해줄수도 있나 ?"): 다크 = 남색 → 로그인 우주 화면과 같은 중립 검정 + 은백색. 367의 남색 부분만 바꿈(배치 · 주간 · 상태 색 뜻은 그대로).
-   다크 주 단추 · 고른 칩(--brand) = 은백 바탕 + 검은 글자(주간의 검정을 뒤집은 것), 링크(--accent)는 하늘색 유지 — 투숙 청록(--st-stay)과 구분 */
-:root{--rail:light-dark(#18191C,#050607);--rail-ink:#F2F4F8;--rail-mut:#AEB6C4;--rail-on:light-dark(rgb(255 255 255/.10),rgb(255 255 255/.12));--rail-bar:light-dark(#F2F4F8,#F3F2EE)}   /* 2026-12-19 결정 367 왼쪽 메뉴 줄(주간 = 검정 브랜드 줄 · 다크 = 검정) */
-:root[data-theme=dark]{--bg-grid:radial-gradient(1200px 600px at 70% -10%,#151A22 0%,transparent 60%);--accent:#7CC7F7;--on-accent:#0B0C0E;--accent-bg:#1B2833;--accent-on-bg:#EEF0F2;--shadow-1:0 1px 0 rgb(255 255 255/.04) inset;--shadow-float:0 1px 0 rgb(255 255 255/.04) inset,0 28px 60px -24px rgb(0 0 0/.8)}
+   다크 주 단추 · 고른 칩(--brand) = 은백 바탕 + 검은 글자(주간의 검정을 뒤집은 것), 링크(--accent)는 하늘색 유지 — 투숙 청록(--st-stay)과 구분
+   2026-12-23 대표 결정 481 = 가(원문 "481 가 그림대로", 시안 claude/mock-479-black3d): 다크 = 블랙 · 그레이. 바탕 #0C0C0D · 카드 #121213 · 선 #262628, 위쪽 빛 없음, 하늘색 → 은회색(누를 수 있다는 표시는 밑줄 · 테두리가 맡음). 상태 색 뜻(154)은 그대로 */
+:root{--rail:light-dark(#18191C,#0C0C0D);--rail-ink:light-dark(#F2F4F8,#EDEDEE);--rail-mut:light-dark(#AEB6C4,#A0A1A6);--rail-on:light-dark(rgb(255 255 255/.10),#1C1C1F);--rail-bar:light-dark(#F2F4F8,#EDEDEE)}   /* 2026-12-19 결정 367 왼쪽 메뉴 줄(주간 = 검정 브랜드 줄 · 다크 = 검정) */
+:root[data-theme=dark]{--bg-grid:none;--accent:#D8DADD;--on-accent:#0C0C0D;--accent-bg:#262629;--accent-on-bg:#EDEDEE;--shadow-1:0 0 0 0 transparent;--shadow-float:0 24px 60px -20px #000}
 :root{
   /* v2(2026-12-17): 바탕 · 면 · 글자를 배치도 시안 v3.1 값으로 — 주간 = 연회색 바탕 · 흰 면, 다크 = 거의 검정(차 화면). 대비: 보조 글자 #62626A는 밝은 바탕 모두 5.1 이상, 다크 #A0A0A8은 6.3 이상 */
-  --bg:light-dark(#F7F7F7,#07080A);   /* 2026-12-21 결정 418 = 나(B): 주간 바탕 아이보리 #F2F2F0 → 중립 회백 #F7F7F7(누런 기 없음, 흰 카드와 구분 유지) */
-  --card:light-dark(#FFFFFF,#121417);
-  --ink:light-dark(#1D1D1F,#EEF0F2);
-  --muted:light-dark(#62626A,#A6ABB3);   /* 2026-12-17 D 점검: #6F6F6F는 옅은 칩 바탕(#EFEFEC 4.36) · 긴급 카드(#FBEDEE 4.41)에서 4.5 미달 → #686868(모든 밝은 바탕 4.71 이상, 241 규칙 그대로) */
-  --line:light-dark(#E3E3DF,#30353C);
-  --hair:light-dark(#E8E8E5,rgb(255 255 255/.12));
-  --soft:light-dark(#EDEDEA,#1D2024);
+  --bg:light-dark(#F7F7F7,#0C0C0D);   /* 2026-12-21 결정 418 = 나(B): 주간 바탕 아이보리 #F2F2F0 → 중립 회백 #F7F7F7(누런 기 없음, 흰 카드와 구분 유지) */
+  --card:light-dark(#FFFFFF,#121213);
+  --ink:light-dark(#1D1D1F,#EDEDEE);
+  --muted:light-dark(#62626A,#A0A1A6);   /* 2026-12-17 D 점검: #6F6F6F는 옅은 칩 바탕(#EFEFEC 4.36) · 긴급 카드(#FBEDEE 4.41)에서 4.5 미달 → #686868(모든 밝은 바탕 4.71 이상, 241 규칙 그대로) */
+  --line:light-dark(#E3E3DF,#262628);
+  --hair:light-dark(#E8E8E5,#202022);
+  --soft:light-dark(#EDEDEA,#1B1B1D);
   --hot:light-dark(#C1363E,#FF8F8A);--hot-bg:light-dark(#FBEDEE,#2F1A1C);--hot-line:light-dark(#C83B43,#FF6B66);
   --warn:light-dark(#86602A,#F2BE6B);--warn-bg:light-dark(#FBF4E8,#2B2418);--warn-line:light-dark(#B98536,#E8A94A);
   --ok:light-dark(#247953,#7EE0A8);--ok-bg:light-dark(#EAF4EE,#14271D);--ok-line:light-dark(#27845A,#4FD08A);
   /* 브랜드 = 검정 계열(2026-12-15 대표 지시 "칸을 브라운으로 바꾼건 진짜 별로이듯 검정색으로 다시 원복" — 결정 244 = 나(딥 브론즈)를 바꿈).
      흰 글자 대비 16.83 · 어두운 화면은 밝은 회백(#ECEAE6, 검정 글자 15.33). 장식 선도 브라운 대신 중립 회색 */
-  --brand:light-dark(#1D1D1F,#F3F2EE);--on-brand:light-dark(#FFFFFF,#0B0C0E);
-  --brand-soft:light-dark(#ECECEA,#2B2F35);
-  --gold:light-dark(#B5B5B0,#5C616A);
+  --brand:light-dark(#1D1D1F,#EDEDEE);--on-brand:light-dark(#FFFFFF,#0C0C0D);
+  --brand-soft:light-dark(#ECECEA,#262629);
+  --gold:light-dark(#B5B5B0,#5E5F64);
   /* 「새로 배정됨」(배정 변경) — 키핑 현장이 "주황"으로 알아보는 표시(12/7 단톡 "주황색 표시" 요청 38회). 노랑(--warn = 새 내용)과 다른 뜻이라 따로 둔다.
      띠 · 테두리 · 연한 바탕 전용(글자는 --ink). 시설 부서 색 #C46A12와 가까우므로 점 · 부서 표시에는 쓰지 않는다. 2026-12-14 「UI 적용 B」 요청 */
   --asgnew-line:light-dark(#E8730C,#F29A4A);--asgnew-bg:light-dark(#FFF1E5,hsl(28 30% 17%));
@@ -45,22 +46,28 @@ html{touch-action:manipulation}
   --font-num:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue","Noto Sans KR",system-ui,sans-serif;   /* 숫자는 font-variant-numeric:tabular-nums와 함께, 큰 숫자는 굵기 200~300 */
   --grid-line:light-dark(rgb(0 0 0/.04),rgb(255 255 255/.04));   /* 도면 격자(32px) — 바탕에만 */
   --bg-grid:none;   /* 2026-12-19 결정 368 = 가: 앱 전체 배경 모눈 없앰(로그인 · 잠금 판 장식은 ui-c.css 따로 — 그대로) */
-  --glass:light-dark(rgb(255 255 255/.68),rgb(18 20 23/.72));          /* 흐림 유리 면(backdrop-filter:blur(24px) saturate(180%)와 함께) */
+  --glass:light-dark(rgb(255 255 255/.68),rgb(18 18 19/.72));          /* 흐림 유리 면(backdrop-filter:blur(24px) saturate(180%)와 함께) */
   --glass-edge:light-dark(rgb(255 255 255/.85),rgb(255 255 255/.08));
-  --head-glass:light-dark(rgb(255 255 255/.72),rgb(7 8 10/.82));     /* 위에 붙는 반투명 머리줄 */
-  --fill:light-dark(rgb(0 0 0/.045),rgb(255 255 255/.07));            /* 입력칸 · 알약 · 붙은 단추 틀 */
+  --head-glass:light-dark(rgb(255 255 255/.72),rgb(12 12 13/.86));     /* 위에 붙는 반투명 머리줄 */
+  --fill:light-dark(rgb(0 0 0/.045),#1A1A1C);            /* 입력칸 · 알약 · 붙은 단추 틀 */
   --key:light-dark(rgb(0 0 0/.055),rgb(255 255 255/.10));--key-on:light-dark(rgb(0 0 0/.13),rgb(255 255 255/.22));   /* 숫자 키 · 누른 순간 */
-  --seg-on:light-dark(#FFFFFF,#3A3F47);   /* 붙은 단추(알약 선택)에서 고른 칸 — 연한 틀 위에 떠 있는 칸(아이폰 쪽) */
+  --seg-on:light-dark(#FFFFFF,#2C2C2F);   /* 붙은 단추(알약 선택)에서 고른 칸 — 연한 틀 위에 떠 있는 칸(아이폰 쪽) */
   --shadow-1:0 1px 2px rgb(0 0 0/.04);                                   /* 그림자는 light-dark()에 못 넣어 다크는 아래 [data-theme=dark]에서 */
   --shadow-float:0 1px 2px rgb(0 0 0/.04),0 24px 56px -20px rgb(0 0 0/.20);
   --live:#3DDC84;   /* 살아 있는 상태 점(연결됨) — 점 · 빛에만, 글자 아님 */
   /* 객실 상태 색(2026-12-17 「UI 디자인 다듬기」 요청 — 배치도 · 아래 카드 · 숫자 칸). 점 · 면 · 띠용, 글자 색 아님(--st-other만 자리 표시 글자). 뜻 = 결정 154 */
   --st-out:var(--hot-line);--st-ing:var(--warn-line);--st-rdy:var(--ok-line);--st-cin:var(--ok-line);   /* 퇴실 · 정비 전 / 정비 중 / 입실 대기(흰 칸 + 이 색 테두리) / 오늘 입실 완료(이 색 칸) — 결정 357 = 가 */
   --st-stay:light-dark(#00727A,#3FC4B8);   /* 투숙 중(청록 — 다크의 --accent가 황갈색이라 따로) */
-  --st-vac:light-dark(#9A9A9E,#8B9098);--st-other:light-dark(#B4B4B8,#6A6F77);   /* 공실 / 타 운영사 흐린 호수(결정 264, 대비 시험 제외) */
+  --st-vac:light-dark(#9A9A9E,#8D8E93);--st-other:light-dark(#B4B4B8,#6E6F75);   /* 공실 / 타 운영사 흐린 호수(결정 264, 대비 시험 제외) */
   --scrim:rgb(0 0 0/.32);   /* 아래 카드 · 창 뒤 어둡게 */
   --dur-press:.22s;--dur-in:.32s;--dur-seg:.25s;--ease-out:cubic-bezier(.2,.8,.2,1);--ease-spring:cubic-bezier(.34,1.56,.64,1);   /* 기기 "움직임 줄이기"면 움직임을 끈다 */
 }
+
+/* 휴대폰: 밝은 곳(창가 · 복도)에서 작은 보조 글자가 묻히지 않게 한 단계 밝게(검정 바탕 7.3 → 10.9) */
+@media screen and (max-width:760px){:root[data-theme=dark]{--muted:#C4C5CA;--rail-mut:#C4C5CA}}
+
+/* 인쇄는 화면 모드와 상관없이 늘 주간 색(2026-12-23: 처음 화면이 다크가 되어, 다크에서 [인쇄]하면 흰 종이에 밝은 글자가 찍히던 것). light-dark()는 color-scheme을 따르므로 밝은 값이 쓰인다 */
+@media print{:root[data-theme=dark]{color-scheme:light;--accent:#00727A;--on-accent:#FFFFFF;--accent-bg:#DDF0F0;--accent-on-bg:#00727A}}
 
 /* 시설 부서 꼬리표(흰 글자): #C46A12는 흰 글자 3.88 → 꼬리표 바탕만 조금 진하게 #B0600E(4.64). 띠 · 점 · 글자 색(.dc-t-FM)은 그대로. 2026-12-17 D 점검 */
 :root[data-theme=light] .dc-FM,:root[data-theme=light] .dct.dc-FM{background:#B0600E}

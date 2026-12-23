@@ -156,5 +156,9 @@
     return b;
   }
 
-  G.SettleSync = { build, apply, hmacFn, sha256, tk, platformValues, unpack };
+  // 칸이 있는 달만(재검수 ③) — 묶음은 있는데 칸이 0인 달은 대조할 예약표가 없는 것과 같다
+  const monthsOf = parts => { const has = p => { const P = (p && p.payload) || {}; return !!((P.cells || []).length || (P.nights || []).length); };
+    return [...new Set((parts || []).filter(has).map(p => String((p.payload && p.payload.ym) || p.ym || "").slice(0, 7)).filter(Boolean))].sort(); };
+
+  G.SettleSync = { monthsOf, build, apply, hmacFn, sha256, tk, platformValues, unpack };
 })(typeof window !== "undefined" ? window : globalThis);

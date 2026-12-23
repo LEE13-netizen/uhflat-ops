@@ -13,9 +13,9 @@
 
   // 파일 읽기(엔진) — files: [{name, bytes, sha256}]
   // sync(결정 270): { parts, salt } = 예약표 연동 자료(settle/sheet-mode.js fetch). 있으면 예약표 파일 없이 계산(파일을 함께 올리면 파일이 우선 — 예비)
-  let B = null;
+  let B = null, HAVE = null;   // HAVE = 연동 자료에 칸이 있는 달(재검수 ③), 예약표 파일이면 null
   function load(files, sync) {
-    B = null;
+    B = null; HAVE = null;
     const E = R(), out = { files: [], errors: [], months: [] };
     const sheets = [], plats = [];
     files.forEach(f => {
@@ -48,7 +48,7 @@
     });
     if (out.errors.length) return out;
     // 연동 자료: 플랫폼 파일을 읽은 뒤(대신 메모가 플랫폼 값으로 만들어짐) 엔진 입력을 넣는다 — settle/sheet-sync.js
-    if (useSync) { B = G.SettleSync.apply(E, sync.parts, sync.salt, G); out.syncStats = B.stats; }
+    if (useSync) { B = G.SettleSync.apply(E, sync.parts, sync.salt, G); out.syncStats = B.stats; HAVE = G.SettleSync.monthsOf(sync.parts); }
     E.setInputs({ mmSettleFiles: [] });      // 지급 내역은 이번 판에 없음
     out.months = Object.keys(months).sort();
     out.monthCount = months;
@@ -58,11 +58,14 @@
   // 한 달 계산(엔진 runMonth) → 화면용
   function month(M, tol) {
     const E = R(), m = E.runMonth(M, tol || 0), T = m.T, L = E.MM_LABEL;
+    // 재검수 ③(Ops 11기): 그 달 연동 자료에 칸이 하나도 없으면 「플랫폼에만 있음」은 틀린 예약이 아니라 자료 부족(대조하지 못함)이다
+    const blank = !!HAVE && !HAVE.includes(M), rows = blank ? m.rows.map(r => (r.status === "SHEET_MISS" ? Object.assign({}, r, { status: "LACK", blank: true }) : r)) : m.rows;
+    const nCmp = rows.filter(r => r.status !== "LACK").length;   // 실제로 대조한 예약
     const ch = {};
     // 2026-12-22 대표 결정 442: 같은 줄을 동으로도 나눔(계산은 그대로) — 동 = 예약표 객실(3000번대 = 신관) · 없으면 엔진 r.bld · 그래도 없으면 none(동 모름)
     const bldOf = r => { const rm = (r.rooms || []).find(x => x !== null && x !== undefined && x !== ""); if (rm !== undefined) { const n = parseInt(String(rm).replace(/[^0-9]/g, ""), 10); if (!isNaN(n)) return n >= 3000 ? "annex" : "main"; } return r.bld === "main" || r.bld === "annex" ? r.bld : "none"; };
     const chB = { main: {}, annex: {}, none: {} };
-    m.rows.forEach(r => {
+    rows.forEach(r => {
       const k = String(r.ch || "(채널 없음)").slice(0, 60);
       [ch, chB[bldOf(r)]].forEach(T => {
       const b = T[k] || (T[k] = { channel: k, sheet_total: 0, platform_total: 0, n_all: 0, n_ok: 0, n_mismatch: 0, n_missing: 0, n_dup: 0 });
@@ -95,18 +98,21 @@
       if (net === null || net === undefined) return "";
       return Math.abs(sh - net) <= Math.max(1, tol || 0) ? "일일 정산은 메모 계좌이체(실제 수수료) 기준 — 그 기준으로는 맞음" : `일일 정산은 메모 계좌이체(실제 수수료) 기준 — 그 기준으로도 다름(시트 ${Math.round(sh).toLocaleString("ko-KR")}원 ↔ 메모 지불금 ${Math.round(net).toLocaleString("ko-KR")}원)`;
     };
-    const problems = m.rows.filter(r => r.status !== "OK" && r.status !== "LACK").map(r => ({
+    const problems = rows.filter(r => r.status !== "OK" && r.status !== "LACK").map(r => ({
       status: r.status, label: L[r.status] || r.status, ch: r.ch || "", bld: bldOf(r) === "none" ? "" : bldOf(r), resNo: B ? B.disp(r.resNo || "") : (r.resNo || ""), rooms: (r.rooms || []).join("·"),
       checkin: r.checkin || "", checkout: r.checkout || "", sheet: r.S_M || 0, plat: r.C_M || 0, diff: r.diff || 0, boundary: !!r.boundary,
       why: maskLong((B ? B.clean : String)((r.issues || []).map(i => i.msg).filter(Boolean).concat(memoNote(r) || []).join(" · ")))
     }));
     const lack = (m.lackGroups || []).map(g => ({ ch: g.ch, kind: g.kind, n: g.n, amt: g.amt, from: g.minIn, to: g.maxIn }));
+    rows.filter(r => r.blank).forEach(r => { let g = lack.find(x => x.ch === r.ch && x.kind === "sheet"); if (!g) lack.push(g = { ch: r.ch, kind: "sheet", n: 0, amt: 0, from: r.checkin, to: r.checkin }); g.n++; g.amt += r.C_M || 0; if (r.checkin < g.from) g.from = r.checkin; if (r.checkin > g.to) g.to = r.checkin; });
+    const cs = channels.reduce((a, c) => ({ s: a.s + c.sheet_total, p: a.p + c.platform_total }), { s: 0, p: 0 });
+    const verdict = nCmp && !blank ? m.verdict : "bad";   // 대조 0건은 「정상 완료」가 아님
     return {
-      M, verdict: m.verdict, s1: m.s1, s2: m.s2, s3: m.stage3,
-      totals: { sheet: T.sheetCmp, platform: T.platC, diff: T.diff, sheetAll: T.sheetAllM, tol: T.tolTotal, coverPct: T.coverPct, book: T.book ? { formula: T.book.formula, gap: T.book.gap } : null, identityGap: T.identityGap },
-      channels, problems, lack, nRows: m.rows.length,
+      M, verdict, s1: blank ? !problems.length : m.s1, s2: m.s2, s3: blank ? Object.assign({}, m.stage3, { diffOk: true, lackOk: false }) : m.stage3, nCmp, blank,
+      totals: { sheet: blank ? cs.s : T.sheetCmp, platform: blank ? cs.p : T.platC, diff: blank ? cs.s - cs.p : T.diff, sheetAll: T.sheetAllM, tol: T.tolTotal, coverPct: T.coverPct, book: T.book ? { formula: T.book.formula, gap: T.book.gap } : null, identityGap: T.identityGap },
+      channels, problems, lack, nRows: rows.length,
       channelsB: Object.fromEntries(Object.entries(chB).map(([b, T]) => [b, Object.keys(T).sort().map(k => Object.assign(T[k], { diff: T[k].sheet_total - T[k].platform_total }))])),
-      status: m.verdict === "ok" ? "정상 완료" : (problems.length ? "불일치 있음" : "확인 대기"),
+      status: verdict === "ok" ? "정상 완료" : (problems.length ? "불일치 있음" : "확인 대기"),
       engine_ver: ENGINE_VER
     };
   }

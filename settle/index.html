@@ -286,7 +286,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     $("period").textContent = (all ? `· ${r.range.from} ~ ${r.range.to} 체크인` : `· ${one} 체크인`) + (r ? (r.source === "sync" ? " · 예약표 = 연동 자료" : " · 예약표 = 올린 파일") + ` · 허용차 ${st.tol.toLocaleString("ko-KR")}원` : " · 예약표 = 연동 자료 · 플랫폼 파일을 올리면 옆 칸이 채워집니다");
     const shownBad = r ? r.problems.filter(p => inSel(p) && (inB(p) || !p.bld)).length : 0;
     const cur = dates.map(d => st.days.find(s => s.d === d) || dayState(d));
-    $("okline").hidden = !r || !!shownBad || !cur.every(s => s.k === "ok" || s.k === "none");   // 대조하지 않은 날 · 설명 안 됨이 남은 날에는 「틀린 줄이 없습니다」를 보이지 않음
+    $("okline").hidden = !r || r.status === "확인 대기" || !!shownBad || !cur.every(s => s.k === "ok" || s.k === "none");   // 대조하지 않은 날 · 설명 안 됨이 남은 날에는 「틀린 줄이 없습니다」를 보이지 않음
     drawVerdict(cur, list);
     drawIss(dates, r ? r.problems.filter(p => inSel(p) && (inB(p) || !p.bld)) : []);
     ensureIss(dates);
@@ -340,12 +340,16 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     $("srcRule").innerHTML = `<span class="av-dot"></span>허용차 <span id="tolTxt">${st.tol.toLocaleString("ko-KR")}</span>원 · 플랫폼 비교 기준 = 코드 기본값(설정 plat_rules · expedia_rate는 아직 계산에 안 씀) · 엔진 ${A.esc(r.engine_ver || "")}`;
     // 판정 한 줄(기간 전체)
     const skipN = r.skipped.reduce((s, x) => s + x.n, 0);
+    const LN = r.lines, lineTxt = LN && LN.n ? `올린 ${LN.n}줄(취소 제외) 중 ${LN.ok}줄 대조` + (LN.no ? ` · ${LN.no}줄 못 함` : "") : "";   // 재검수 ③: 대조하지 못한 파일 줄을 늘 밝힘
+    st.lineTxt = lineTxt;
     const V = r.status === "정상 완료" ? ["ok", "정상 완료", `올린 파일 범위 ${nAll}건 모두 일치` + (skipN ? ` · 대조 안 함 ${skipN}건(파일 없음 · 기간 밖)` : "")]
+      : r.status === "확인 대기" && !r.noPlatform ? ["wait", "대조한 예약 0건 — 확인 대기", "맞춰 본 예약이 없어 판정하지 않았습니다" + (skipN ? ` · 대조 안 함 ${skipN}건(파일 없음 · 기간 밖)` : "")]
       : r.status === "확인 대기" ? ["wait", "대조하지 못했습니다", "플랫폼 파일이 없어 금액을 비교하지 못했습니다 — 플랫폼 파일을 함께 올려 주세요."]
       : ["bad", `불일치 ${r.problems.length}건`, `맞음 ${nOk}건 · 표에서 ⚠ 플랫폼 줄 아래 펼친 예약을 확인하고 [특이사항 남기기]로 기록하세요`];
+    if (lineTxt) V[2] += " · " + lineTxt;
     if (r.outRows) V[2] += " · " + r.outRows.text;   // 독립 검수 ①: 정상 완료여도 범위 밖 n건은 판정 줄에
-    if (r.status === "정상 완료") (r.outRows ? steps(1, "파일 올림", "그 달 예약표 파일을 함께 올리기", "결과 확인") : steps(-1, "파일 올림", "✓ 정상 완료", "할 일 없음"));
-    else if (r.status === "확인 대기") steps(0, "플랫폼 파일을 함께 다시 올리기", "결과 확인");
+    if (r.status === "정상 완료") (LN && LN.no ? steps(1, "파일 올림", "그 달 예약표 파일을 함께 올리기", "결과 확인") : steps(-1, "파일 올림", "✓ 정상 완료", "할 일 없음"));
+    else if (r.status === "확인 대기") steps(0, r.noPlatform ? "플랫폼 파일을 함께 다시 올리기" : LN && LN.no ? "그 달 예약표 파일을 함께 올리기" : "날짜 · 파일이 맞는지 보고 다시 올리기", "결과 확인");
     else steps(2, "파일 올림", `불일치 ${r.problems.length}건 확인`, "줄마다 [특이사항 남기기]로 원인 · 조치 적기");
     st.V = V;
     const notes = [];
@@ -366,12 +370,12 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
       else {
         const pb = r.problems.filter(p => p.bld === B).length, pn = r.problems.filter(p => !p.bld).length;
         diff = 0; Object.values(r.byDateB[B]).forEach(o => Object.values(o).forEach(e => { diff += (e.sheet || 0) - (e.platform || 0); })); label = `${nm} 금액 차 합(예약표 − 플랫폼)`;
-        whole = `${nm} 불일치 ${pb ? pb + "건" : "없음"}` + (pn ? ` · 동 모름 ${pn}건은 표 아래` : "") + " · 전체 판정은 [전체]에서";
+        whole = `${nm} 불일치 ${pb ? pb + "건" : "없음"}` + (pn ? ` · 동 모름 ${pn}건은 표 아래` : "") + (st.lineTxt ? " · 파일 전체 " + st.lineTxt : "") + " · 전체 판정은 [전체]에서";
       }
       if (one && st.days.length > 1) { whole = "올린 파일 전체: " + whole; if (diff !== undefined) { diff = list.filter(a => a.file).reduce((a, x) => a + (x.diff || 0), 0); label = `${D.md(one.d)}${nm ? " " + nm : ""} 금액 차 합(예약표 − 플랫폼)`; } }   // 하루만 볼 때는 그날 표 합계와 같은 차이
     }
     const why = one ? one.why.join(" · ") : T.miss.length ? T.miss.join(" · ") : "";
-    $("verdict").innerHTML = A.verdict(one ? D.vkind(one) : T.kind, (nm ? nm + " · " : "") + (one ? one.text : T.text), [why, whole].filter(Boolean).join(" · "), diff, label)
+    $("verdict").innerHTML = A.verdict((k => (k === "ok" && r && r.status === "확인 대기" ? "wait" : k))(one ? D.vkind(one) : T.kind), (nm ? nm + " · " : "") + (one ? one.text : T.text), [why, whole].filter(Boolean).join(" · "), diff, label)
       + (!one && T.next ? `<div class="ds-next">다음: <button type="button" class="btn main" data-d="${T.next.d}">${D.md(T.next.d)} 확인 ▶</button></div>` : "");
   }
   // CSV(보이는 칸 그대로, 예약번호 뒤 4자리 · 손님 이름 없음 · 개인 계정만 — web/csv.js)

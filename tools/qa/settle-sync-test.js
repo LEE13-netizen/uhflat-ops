@@ -154,7 +154,7 @@ ok(dF.source === 'file' && dS.source === 'sync' && !dS.errors.length && sumP(dF)
   const noneIn = ms.filter(m => !inRg.includes(m)), oneIn = ms.filter(m => m !== inRg[inRg.length - 1]);
   const rA = noneIn.length ? wS.SettleDaily.run(files(PLATS), 0, only(noneIn)) : null, rB = wS.SettleDaily.run(files(PLATS), 0, only(oneIn));
   ok(!dS.outRange && !dS.outRows && dS.status !== '범위 밖', '연동 자료가 파일 달을 모두 가짐 → 지금처럼 판정(' + dS.status + ') · 범위 밖 줄 없음');
-  ok(!rA || (rA.status === '범위 밖' && !rA.problems.length && /연동 자료\(.+\) 밖입니다 → 그 달 예약표 파일을 함께 올리면 대조됩니다$/.test(rA.outRange.text)), '플랫폼 줄이 모두 연동 달 밖 → 「범위 밖」: ' + (rA ? rA.outRange.text : '(모두 밖 경우 없음)'));
+  ok(!rA || (rA.status === '범위 밖' && !rA.problems.length && /연동 자료\(.+\) 밖입니다 → 그 달 예약표 파일을 함께 올리면 대조됩니다$|대조할 칸이 없습니다 → /.test(rA.outRange.text)), '플랫폼 줄이 모두 연동 달 밖 → 「범위 밖」: ' + (rA ? rA.outRange.text : '(모두 밖 경우 없음)'));
   ok(rB.status !== '범위 밖' && !rB.outRange && rB.outRows && rB.outRows.n > 0 && rB.outRows.list.every(o => /^\d{4}-\d{2}-\d{2}$/.test(o.date) && o.date.slice(0, 7) === inRg[inRg.length - 1] && /^[0-9A-Za-z]{0,4}$/.test(o.r4)) && /^범위 밖 \d+건\(체크인 .+\)은 대조하지 않았습니다 → 그 달 예약표 파일을 함께 올리면 대조됩니다$/.test(rB.outRows.text),
     '일부만 밖 → 그 줄만 「범위 밖 n건」(끝 4자리 · 체크인), 나머지는 대조(' + rB.status + '): ' + (rB.outRows ? rB.outRows.text : '-'));
   // 재현: 장기 투숙(체크인은 연동 달 안, 체크아웃은 밖) · 체크인 경계(연동 첫 달 전날)
@@ -347,5 +347,34 @@ ok(SH.ago(Date.UTC(2026, 11, 18, 5, 2), Date.UTC(2026, 11, 18, 5, 14)) === '예�
   const blank = [2, 3].map(i => ({ i, date: '2026-11-15', room: '', l4: '', bld: '' })), nb = [{ occurred_on: '2026-11-15', room: null, res_last4: null }];
   ok(of('2026-11-15', { extra: blank, issues: nb }).n === 1 && of('2026-11-15', { extra: blank, issues: nb.concat(nb.map(x => Object.assign({}, x))) }).k === 'done', 'D 번호 · 방 없는 예약 둘은 특이사항 둘이 있어야 정리됨');
   const T = DS.sum([{ k: 'ok', miss: [] }, { k: 'left', d: 'x', miss: [] }, { k: 'pre', miss: [] }]); ok(T.text === '3일 중 일치 1 · 확인 남음 1 · 대조 전 1' && T.kind === 'bad' && T.next.d === 'x' && DS.sum([{ k: 'ok', miss: [] }, { k: 'pre', miss: [] }]).kind === 'wait', 'D 월 한 줄 · 대조 전이 하나라도 있으면 끝난 것으로 보이지 않음');
+}
+// 재검수 ③(Ops 11기): 묶음은 있는데 칸이 0인 달 — 대조하지 않은 것을 「정상 완료」 · 「통과」로 보이지 않는다
+{ const w = scr(), RE = w.OPS.Settle.recon; ['settle/daystate.js', 'settle/selfcheck.js'].forEach(f => { if (!w[f.includes('day') ? 'SettleDayState' : 'SettleSelfCheck']) { const g = vm.createContext({ console, window: w }); vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), g); } });
+  const empty = (ms, keepDates) => ({ salt: SALT, parts: sync.parts.map(p => (ms.includes(p.payload.ym || p.ym) ? { ym: p.ym, bld: p.bld, payload: Object.assign({}, p.payload, { cells: [], nights: [], spans: [], book: null, dates: keepDates ? p.payload.dates : [] }) } : p)) });
+  const N = '2026-11', a0 = RE.addPlatform; let only = null;
+  RE.addPlatform = (b, n) => { const r = a0(b, n), e = RE.state().platformFilesData.slice(-1)[0]; if (only && e && e.rows) { e.rows = e.rows.filter(x => String(x.checkin).slice(0, 7) === only); } return r; };
+  // 1) 그 달 줄뿐인 파일 + 그 달 칸 0(다른 달은 있음) → 판정하지 않음
+  only = N; const has = PLATS.filter(n => n !== '익스피디아.xlsx');
+  const r1 = w.SettleDaily.run(files(has), 0, empty(['2026-10', N])), r1b = w.SettleDaily.run(files(has), 0, empty(['2026-10', N], true)); only = null;
+  ok([r1, r1b].every(r => !r.errors.length && r.status !== '정상 완료' && !r.problems.length), '③ 칸 0 묶음의 달 파일만 올리면 「정상 완료」도 거짓 불일치도 아님(' + r1.status + ' · ' + r1b.status + '): ' + (r1.outRange ? r1.outRange.text : '대조 ' + r1.nCompared + '건'));
+  // 2) 일부 달만: 그 달 줄은 「대조 못 함」으로 세고 시트미기재로 만들지 않음, 나머지는 대조
+  const r2 = w.SettleDaily.run(files(PLATS), 0, empty([N], true)), L = r2.lines, DS = w.SettleDayState;
+  ok(L.n === L.ok + L.no && L.ok > 0 && L.no > 0 && r2.outRows.n === L.no && !r2.problems.some(p => p.status === '시트미기재' && p.date.slice(0, 7) === N), '③ 한 달만 칸 0 → 올린 ' + L.n + '줄 중 ' + L.ok + '줄 대조 · ' + L.no + '줄 못 함(' + r2.status + ', 불일치 ' + r2.problems.length + ')');
+  const s2 = DS.of({ d: '2026-11-15', r: r2, bld: 'all', issues: [] }); ok(s2.k === 'pre' && /예약표 자료가 없어/.test(s2.why.join()), '③ 그 달 날짜는 「대조 전」: ' + s2.why.join());
+  // 3) 모두 있으면 전부 대조 · 판정 그대로
+  const r3 = w.SettleDaily.run(files(PLATS), 0, sync); ok(r3.lines.no === 0 && r3.lines.n === r3.lines.ok && r3.status === dS.status && r3.problems.length === dS.problems.length && r3.nCompared > 0, '③ 칸이 모두 있으면 ' + r3.lines.n + '줄 모두 대조 · 판정 그대로');
+  // 4) 예약표 파일 방식: 예약표 기간 밖 파일 줄도 셈 · 그 날짜는 「예약 없음」이 아니라 「대조 전」
+  let mv = 0; const wT = scr(), ET = wT.OPS.Settle.recon, t0 = ET.addPlatform; ET.addPlatform = (b, n) => { const r = t0(b, n), e = ET.state().platformFilesData.slice(-1)[0]; if (!mv && e && e.rows) { const x = e.rows.find(q => !q.cancelled && q.checkin); if (x) { x.checkin = '2027-02-10'; x.checkout = '2027-02-11'; mv = 1; } } return r; };
+  const r4 = wT.SettleDaily.run(files([SHEET].concat(PLATS)), 0, null), s4 = DS.of({ d: '2027-02-10', r: r4, bld: 'all', issues: [] });
+  ok(mv && r4.lines.no === 1 && r4.lines.days['2027-02-10'] === 1 && s4.k === 'pre', '③ 예약표 파일 기간 밖 1줄 → ' + r4.lines.no + '줄 못 함 · 그날 「' + s4.text + '」');
+  // 5) 취소 줄뿐인 파일(대조할 예약 0건) → 확인 대기
+  const wC = scr(), EC = wC.OPS.Settle.recon, c0 = EC.addPlatform; EC.addPlatform = (b, n) => { const r = c0(b, n), e = EC.state().platformFilesData.slice(-1)[0]; if (e && e.rows) e.rows = e.rows.slice(0, 0); return r; };
+  const r5 = wC.SettleDaily.run(files(['아고다.xlsx']), 0, sync); ok(r5.status !== '정상 완료', '③ 대조한 예약 0건 → 「정상 완료」 아님(' + (r5.outRange ? '범위 밖' : r5.status) + ')');
+  // 6) 월 정산: 칸 0인 달 · 예약 0건인 달 = 확인 대기, 플랫폼에만 있음으로 만들지 않음, 「통과」 글 없음
+  w.SettleMonth.load(files(PLATS), empty([N], true)); const m = w.SettleMonth.month(N, 0); w.SettleMonth.load(files(PLATS), sync); const m0 = w.SettleMonth.month('2026-10', 0), mF = w.SettleMonth.month(N, 0);
+  const cov = x => w.SettleSelfCheck.coverage({ items: [] }, { problems: x.problems.length, compared: x.nCmp, lack: x.lack.reduce((a, g) => a + g.n, 0) }, 0);
+  ok(m.verdict !== 'ok' && m.status !== '정상 완료' && !m.problems.some(p => p.status === 'SHEET_MISS') && m.lack.some(g => g.kind === 'sheet') && !/통과$/.test(cov(m)), '③ 월: 칸 0인 달 → ' + m.status + ' · 자료 부족 ' + m.lack.reduce((a, g) => a + g.n, 0) + '건');
+  ok(m0.nCmp === 0 && m0.status === '확인 대기' && m0.verdict !== 'ok' && /대조 못 함/.test(cov(m0)), '③ 월: 대조한 예약 0건 → 확인 대기 · ' + cov(m0));
+  ok(!mF.blank && mF.nCmp === mF.nRows && mF.problems.length > 0 && /불일치/.test(cov(mF)) && /통과$/.test(w.SettleSelfCheck.coverage({ items: [] }, { problems: 0, compared: 3, lack: 0 }, 0)), '③ 월: 칸이 있는 달은 판정 그대로(확인할 예약 ' + mF.problems.length + '건)');
 }
 console.log(fail ? 'SOME FAIL' : 'ALL PASS'); process.exit(fail ? 1 : 0);

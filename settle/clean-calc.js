@@ -122,6 +122,20 @@
     if (H.length ? H.some(x => x.from <= day) : book.prices) return false;
     return BL.some(b => dayAmount(book, day, b));
   }
+  // 2026-12-23 재검수 C18: [인정 · 제외] · 배달 직접 입력은 이 기기에만 저장된다 → 서버 기록은 손대지 않은 계산(rawBook)만, 화면은 바뀐 것을 밝힌다(localEdits)
+  const rawBook = book => Object.assign({}, book, { ovr: {}, delivery: {} });
+  // 고른 날짜들에서 계산을 실제로 바꾼 것만 → { n, raw, now(원, 관리비 빼고), list: [{ day, b, room, t }], keys: 저장 열쇠 }
+  function localEdits(book, days, only) {
+    const R = rawBook(book), o = { n: 0, raw: 0, now: 0, list: [] };
+    days.forEach(day => (only ? [only] : BL).forEach(b => {
+      const D = (book.days[day] || {})[b]; if (!D) return;
+      o.raw += dayAmount(R, day, b) || 0; o.now += dayAmount(book, day, b) || 0;
+      const seen = new Set();
+      (D.list || []).forEach(x => { const k = rkey(day, b, x.room), f = finalStatus(book, day, b, x); if (seen.has(k) || f === finalStatus(R, day, b, x)) return; seen.add(k); o.list.push({ day, b, room: x.room, k, t: f === "count" ? "인정" : "제외" }); });
+      const a = delivery(R, day, b), m = delivery(book, day, b); if (a !== m) o.list.push({ day, b, room: "", t: `배달 ${a} → ${m}회` });
+    }));
+    o.n = o.list.length; return o;
+  }
   // 배달(문앞) 횟수가 어디서 왔나(재검수 C23 — 불출 완료는 정산 기준이 아님, 결정 49)
   function delivWhy(book, day) {
     const w = [...new Set(BL.filter(b => ((book.days[day] || {})[b])).map(b => {
@@ -303,5 +317,5 @@
     return out;
   }
 
-  G.SettleClean = { DELIV_DEFAULT, emptyBook, readFile, scrub, fromOps, compareDay, mapType, OPS_KIND, finalStatus, delivOn, delivery, dayCounts, dayCountsBase, dayAmount, settleDay, roomsOf, doneInfo, dayDiff, needs, needCount, month, rkey, prices, priceGap, delivWhy, BL, KINDS, DV_TYPE, ENGINE_VER };
+  G.SettleClean = { DELIV_DEFAULT, emptyBook, readFile, scrub, fromOps, compareDay, mapType, OPS_KIND, finalStatus, delivOn, delivery, dayCounts, dayCountsBase, dayAmount, settleDay, roomsOf, doneInfo, dayDiff, needs, needCount, month, rkey, prices, priceGap, delivWhy, rawBook, localEdits, BL, KINDS, DV_TYPE, ENGINE_VER };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -32,11 +32,13 @@ async function fileStep(admin: any, b: any, now: number) {
   if (!pick.ok) throw new SyncError(pick.code, pick.msg);
   const { data: st } = await admin.from("sync_state").select("file_id, file_modified, hold_at").eq("source", "resv").maybeSingle();
   const stale = st && st.hold_at && Date.parse(st.hold_at) < now - 25 * 60e3;   // 큰 변화 대기가 오래되면 다시 읽어 새로 판단
-  if (st && !stale && st.file_id === pick.file.id && st.file_modified === pick.file.modifiedTime) {
-    await admin.rpc("gsheet_resv_mark", { p: { status: "nochange", why: "push" } });
+  const two = b.v === 2 && pick.parts.length > 1, tag = two ? pick.tag2 : pick.tag;   // v 2 = 두 해 파일을 함께 읽는 스크립트(없으면 지금처럼 파일 하나)
+  if (st && !stale && st.file_id === pick.file.id && st.file_modified === tag) {
+    const old = CORE.staleMsg(pick, now, two);   // 해 넘김: 앞 해 파일이 오래 안 바뀜 — "변경 없음(성공)"으로 두면 아무도 모른다
+    await admin.rpc("gsheet_resv_mark", { p: old ? { status: "fail", code: "oldyear", msg: old, why: "push" } : { status: "nochange", why: "push" } });
     return { status: "nochange" };
   }
-  return { status: "need", file: pick.file };
+  return two ? { status: "need", file: pick.file, parts: pick.parts } : { status: "need", file: pick.file };
 }
 
 async function dataStep(admin: any, b: any, now: number) {
@@ -45,11 +47,29 @@ async function dataStep(admin: any, b: any, now: number) {
   if (!b.file || b.file.id !== pick.file.id) throw new SyncError("shape", "보낸 파일이 고른 예약표와 다릅니다");
   const T0 = CORE.kstDate(now);
   if (b.today !== T0) throw new SyncError("shape", "스크립트의 오늘 날짜가 서버와 다릅니다");
-  let stays, hid;
+  let stays: any, hid: any, two = false;
+  const warn: string[] = pick.warn.slice(), hasNew = pick.parts.length > 1, year = +T0.slice(0, 4);
   const drop = { resNo: 0 };   // 388: 꼴이 틀려 비운 예약번호 수(값 없음)
-  try { stays = CORE.clean(b.stays, drop); hid = CORE.cleanHid(b.hid); }
-  catch (e) { throw new SyncError("shape", "보낸 예약표 결과의 모양이 올바르지 않습니다(" + String((e as Error).message).slice(0, 30) + ")"); }
+  try {
+    if (b.v === 2 && hasNew) {   // 두 해: parts = [{ id, stays, hid } | { id, fail }] — 앞 해 파일을 못 읽었으면 저장하지 않고, 새해 파일만 못 읽었으면 앞 해 파일로 계속
+      const of = (role: string) => { const f = pick.parts.find((x: any) => x.role === role).file; return { f, p: (Array.isArray(b.parts) ? b.parts : []).find((x: any) => x && x.id === f.id) }; };
+      const o = of("old"), n = of("new"), ny = +n.f.name.match(/\d{4}/)[0];
+      if (!o.p || o.p.fail) throw new SyncError(o.p && o.p.fail === "gperm" ? "gperm" : "gapi", (ny - 1) + "년 예약표를 읽지 못해 이번에는 반영하지 않았습니다");
+      stays = CORE.clean(o.p.stays, drop); hid = CORE.cleanHid(o.p.hid); two = true;
+      let neu: any = null, nh: any = null;
+      if (n.p && !n.p.fail) { try { neu = CORE.clean(n.p.stays, drop); nh = CORE.cleanHid(n.p.hid); } catch (_e) { neu = null; } }
+      if (neu && (neu.main || neu.annex)) {
+        const m = CORE.mergeYears({ old: stays, neu, oldHid: hid, newHid: nh, newYear: ny, oldMod: o.f.modifiedTime, newMod: n.f.modifiedTime, nowMs: now, CT });
+        stays = m.stays; hid = m.hid; warn.push(...m.warn);
+      } else warn.push(ny + "년 예약표를 읽지 못해(탭 이름 · 날짜 줄 · 호수 칸 확인) " + (ny - 1) + "년 예약표로 반영합니다");
+    } else {
+      stays = CORE.clean(b.stays, drop); hid = CORE.cleanHid(b.hid);
+      if (hasNew && year > pick.py) warn.push(year + "년 예약표가 생겼지만 스크립트가 아직 함께 읽지 못해 " + pick.py + "년 예약표로 반영합니다");
+    }
+  }
+  catch (e) { if (e instanceof SyncError) throw e; throw new SyncError("shape", "보낸 예약표 결과의 모양이 올바르지 않습니다(" + String((e as Error).message).slice(0, 30) + ")"); }
   if (!stays.main && !stays.annex) throw new SyncError("head", "예약표에서 객실 줄을 찾지 못했습니다");
+  if (CORE.noPast(stays, now)) throw new SyncError("nopast", "지난해 12월 예약을 읽지 못해 이어 묵는 손님을 확인할 수 없습니다 — " + (year - 1) + "년 예약표가 있는지 확인해 주세요");
   if (drop.resNo) console.log("resv resNoDrop " + drop.resNo);   // 숫자만 — 값 · 객실은 남기지 않음
   // 같은 계산에 필요한 것: 객실 정보 · 지난 62일 ~ 내일 객실 상태(청소 기록 · 프론트 확정) · 설정(전체재실 주기) · 오늘 진행 기록
   // ops_docs는 service_role이 직접 읽지 못한다(설계상 함수로만 — 운영에서 403이라 빈 값으로 계산하던 것, 2026-12-13 확인) →
@@ -60,7 +80,14 @@ async function dataStep(admin: any, b: any, now: number) {
   OPS.CTX = Object.assign(OPS.CTX || {}, { stayCycle: +S.stayCycle || 3, forceDays: +S.forceDays || 7 });   // 화면 app.js와 같은 설정값
   const days = CORE.daysFromInput(inp.days);
   const busy = Array.isArray(inp.busy) ? inp.busy.map(String) : [];
-  const res = CORE.compute({ stays, hid, nowMs: now, prop: inp.prop || null, days, busy, file: { id: pick.file.id, name: pick.file.name, modified: pick.file.modifiedTime }, ROOMS, CT });
+  let yRooms: any = null;   // 오늘 판이 아직 없으면(멈춤이 자정을 넘김) 어제 판으로 비교 — 같은 함수(0065)에 어제 날짜
+  if (!(days[T0] && days[T0].rooms)) {
+    const Y = CORE.addDays(T0, -1), { data: yi, error: ye } = await admin.rpc("gsheet_resv_input", { p_today: Y });
+    if (ye) throw new SyncError("db", "OPS 자료 읽기 실패(" + (ye.code || "") + ")");
+    const yd = CORE.daysFromInput(yi && yi.days)[Y]; yRooms = (yd && yd.rooms && Object.keys(yd.rooms).length) ? yd.rooms : null;
+  }
+  const yr = year > pick.py || warn.length ? { src: pick.py, two, warn: warn.slice(0, 6) } : null;
+  const res = CORE.compute({ stays, hid, nowMs: now, prop: inp.prop || null, days, busy, yRooms, yr, file: { id: pick.file.id, name: pick.file.name, modified: b.v === 2 && hasNew ? pick.tag2 : pick.tag }, ROOMS, CT });
   const p = Object.assign({}, res.apply, { ms: Date.now() - now, why: "push" });
   const { data: ar, error } = await admin.rpc("gsheet_apply_resv", { p });
   if (error) throw new SyncError("db", "저장 실패(" + (error.code || "") + ")");
@@ -68,7 +95,8 @@ async function dataStep(admin: any, b: any, now: number) {
   // 238(DB 규칙 0068): 읽은 숙박 목록(p_seen)도 보내 예약표에서 사라진 줄을 '사라짐' 표시. 예약표가 크게 줄어 멈춘 때(결정 92 · ERR-029)는
   //   읽기가 잘못됐을 수 있으므로 보내지 않는다(넣기 · 합치기만).
   const seen = ar && ar.hold ? null : res.seen;
-  if (res.guests.length || seen) {   // 예약자 정보(0028): 대기와 상관없이 넣는다(덮어쓰기 없이 합치기만 — 0028 guest_upsert)
+  if (hasNew && ar && ar.hold) g = { skip: "hold" };   // 두 해 파일이 있을 때 멈췄으면 손님 줄도 넣지 않는다(틀린 입실일 1/1 줄이 생기지 않게)
+  else if (res.guests.length || seen) {   // 예약자 정보(0028): 대기와 상관없이 넣는다(덮어쓰기 없이 합치기만 — 0028 guest_upsert)
     const rows = isProd() ? res.guests : CORE.fakeGuests(res.guests);
     const { data: gr, error: ge } = await admin.rpc("guest_put_sync", { p_rows: rows, p_branch: BRANCH, p_seen: seen });
     g = ge ? { error: ge.code || "db" } : gr;

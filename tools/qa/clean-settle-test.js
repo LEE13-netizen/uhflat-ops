@@ -131,7 +131,7 @@ const leak = W1.flatMap(({ f, asked }) => asked.filter(a => a[3] >= 13).flatMap(
 ok(!leak.length && W1.every(x => x.asked.some(a => a[3] === 13)), '③ 본문에서 비번 · 연락처 · 연락수단 · 발송확인 칸은 요청하지 않음', leak);
 const sent = JSON.stringify(W.posts.filter(p => p.b.step === 'clean-put').map(p => [p.b.parts, p.b.codes]));
 ok(!/비밀|9911|010|5678|침실|화장실|꼼꼼|이불|문고리|확인함|객실점검|모름|45678|메모|1C/.test(sent), '③ 보낸 묶음에 이름 · 비번 · 전화 · 메모 · 모르는 종류의 글자 · 금액이 없음', sent.match(/비밀|9911|010|5678|침실|화장실|이불|객실점검|45678|1C/));
-ok(W1.every(x => !x.posts.length) && /청소표 \d+ · 다른 칸 0/.test(W1[0].log.join()) && /비교표\][\s\S]*annex FS\|청소: \d+ \/ 0/.test(W1[0].log.join()), '③ cleanSettleDry는 보내지 않고 건수만 찍음', W1[0].log);
+ok(W1.every(x => !x.posts.length) && /청소표 \d+ · 다른 칸 0/.test(W1[0].log.join()) && /비교표\][\s\S]*annex FS\|청소: \d+ \/ 0/.test(W1[0].log.join()) && /^▶ 합계 2026-12: 같은 날 2\/2\(날짜 × 동\) · 다른 칸 0$/.test(W1[0].log[W1[0].log.length - 1]), '③ cleanSettleDry는 보내지 않고 건수만 찍음', W1[0].log);
 ok(W.google.every(g => g.m === 'get'), '③ 구글에는 읽기 요청만(쓰기 0)');
 { const f = JSON.parse(JSON.stringify(files[1])), H = f.sheets['청소표(신관)'][11]; H[8] = '연락처'; const w = world({ files: [f] }); w.props.CS_QUEUE = ''; w.ctx.cleanSettleNow(); const r = w.srv.staging[DAY(2)]; ok(r[1].code === 'header' && !r[1].payload && r[0].payload, '③ 완료 자리에 연락처가 오면 그 동은 읽지 않고 멈춤(다른 동은 저장)', r.map(x => x.code)); }
 

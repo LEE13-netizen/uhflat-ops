@@ -353,7 +353,7 @@
       if (t) {
         r.delivSrc = "tab";
         if (b === "main" && !t["배달"]) { r.delivEst = { tab: t["D|재실"] || 0, rooms: r.counts.D.재실 }; r.delivSum = r.delivEst.tab - r.delivEst.rooms; } else r.delivSum = t["배달"] || 0;
-        if (r.delivSum < 0) { r.delivSum = 0; r.delivNeg = true; return add("delivdiff", `배달을 셀 수 없음 — 정산 탭 D 재실 ${r.delivEst.tab}이 방별로 센 ${r.delivEst.rooms}보다 적음${ref}`); }
+        if (r.delivSum < 0) { r.delivSum = 0; r.delivNeg = true; return add("delivdiff", `배달을 셀 수 없음 — 정산 탭 D 재실이 방별보다 ${r.delivEst.rooms - r.delivEst.tab} 적음(탭 ${r.delivEst.tab} · 방별 ${r.delivEst.rooms})${ref}`); }
         r.hasDelivCol = true; if (r.dirty && r.dirty !== r.delivSum) add("delivdiff", `배달: 정산 탭 ${r.delivSum}${r.delivEst ? "(추정)" : ""}${ref} — 정산 탭 값으로 계산`);
       } else if (day !== today) add("nodeliv", `배달 안 적힘 — 정산 탭의 이 날짜가 비어 있음${ref}. 있으면 「실제」 칸에 넣기(없으면 0)`);
     }));

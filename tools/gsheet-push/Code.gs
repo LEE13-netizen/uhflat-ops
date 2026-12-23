@@ -293,8 +293,14 @@ function cleanSettleDry(ym) {
   rows.forEach(function (x) { ['main', 'annex'].forEach(function (b) {
     var p = x.r.parts && x.r.parts[b], T = tab && tab.parts[b] && tab.parts[b].tab[x.d]; if (!p) { out.push(x.d + ' ' + b + ': 읽지 못함 ' + (x.r.fail || (x.r.codes || {})[b])); return; }
     var c = csCount_(p), n = 0, diff = 0; Object.keys(c).forEach(function (k) { n += c[k]; });
-    if (T) { var K = {}; Object.keys(c).concat(Object.keys(T)).forEach(function (k) { if (k !== '배달') K[k] = 1; }); Object.keys(K).forEach(function (k) { if ((c[k] || 0) !== (T[k] || 0)) diff++; }); }
-    out.push(x.d + ' ' + b + ': 청소표 ' + n + (T ? ' · 다른 칸 ' + diff : ' · 정산 탭 비어 있음') + ' · 시각 메모 ' + p.iss.filter(function (i) { return i[0] === 'timeval'; }).length + (p.dm ? ' · 날짜 칸 다름' : ''));
+    var ex = T && T.extra, why = [], dv = 0, filled = T && Object.keys(T).some(function (k) { return k !== 'extra'; });
+    if (filled) {
+      if (b === 'main') { dv = Math.max(0, (T['D|재실'] || 0) - (c['D|재실'] || 0)); c['D|재실'] = (c['D|재실'] || 0) + dv; } else dv = T['배달'] || 0;   // 본관은 사람이 배달을 D 재실에 합쳐 적음
+      var K = {}; Object.keys(c).concat(Object.keys(T)).forEach(function (k) { if (k !== '배달' && k !== 'extra') K[k] = 1; });
+      Object.keys(K).sort().forEach(function (k) { if ((c[k] || 0) !== (T[k] || 0)) { diff++; why.push(k + ' ' + (c[k] || 0) + '→' + (T[k] || 0)); } });
+    }
+    var sk = p.iss.filter(function (i) { return i[0] === 'skipdone'; }).length;
+    out.push(x.d + ' ' + b + ': 청소표 ' + n + (filled ? ' · 다른 칸 ' + diff + (diff ? ' [' + why.join(', ') + ']' : '') + ' · 배달 ' + dv : ' · 정산 탭 비어 있음') + (sk ? ' · 완료인데 제외 ' + sk : '') + (ex ? ' · 안 들어간 줄 ' + ex : '') + ' · 시각 메모 ' + p.iss.filter(function (i) { return i[0] === 'timeval'; }).length + (p.dm ? ' · 날짜 칸 다름' : ''));
   }); });
   console.log(out.join('\n')); console.log('파일 ' + rows.length + ' / ' + days.length + '개 · ' + Math.round((Date.now() - t0) / 1000) + '초' + (L.dup.length ? ' · 같은 이름 2개라 건너뜀 ' + L.dup.length + '일' : ''));
 }

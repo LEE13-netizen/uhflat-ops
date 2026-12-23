@@ -38,7 +38,7 @@ function tab(days, cnt) {   // 정산 탭: 본관 · 신관 표 두 개(날짜 �
   const G = [[], [], []];
   ['main', 'annex'].forEach(b => { G.push(['', '', ''].concat(days.map(d => ({ d }))), ['', '12월', ''].concat(days.map(() => '화')));
     E.BLDG[b].types.forEach(t => ['청소', '전체', '재실'].forEach(kd => G.push(['', '', `${t}(${kd})`].concat(days.map(d => ((cnt[d] || {})[b] || {})[t + '|' + kd] || '')))));
-    G.push(['', '', '배달(문앞)'].concat(days.map(d => ((cnt[d] || {})[b] || {})['배달'] || ''))); G.push(['', '', '나이트'], [], []); });
+    G.push(['', '', '배달(문앞)'].concat(days.map(d => ((cnt[d] || {})[b] || {})['배달'] || ''))); G.push(['', '', '나이트'].concat(days.map(d => (((cnt[d] || {})[b] || {}).night || ''))), [], []); });
   const pad = Array(36).fill(''); G.push(pad.concat(['[본관 청소비]']), pad.concat(['A(청소)', 3, 45678, 45679])); return G;
 }
 const val = v => v && typeof v === 'object' ? serial(v.d) : v;
@@ -88,6 +88,7 @@ const price = { hist: [{ from: '2026-01-01', prices: E.DEFAULT_PRICES }] };
 const upload = C.emptyBook(); upload.delivOn = { main: true, annex: true };
 files.forEach(f => C.readFile(upload, toXlsx(f.sheets), f.name));
 files.slice(0, 4).forEach(f => { cnt[f.day] = {}; ['main', 'annex'].forEach(b => { const c = C.dayCounts(upload, f.day, b), o = cnt[f.day][b] = {}; E.BLDG[b].types.forEach(t => ['청소', '전체', '재실'].forEach(k => { if (c[t][k]) o[t + '|' + k] = c[t][k]; })); const dv = C.delivery(upload, f.day, b); if (b === 'annex' && dv) o['배달'] = dv; }); });
+cnt[DAY(4)].annex.night = 2;   // 484: 계산에 안 들어가는 줄
 cnt[DAY(3)].main['A|청소'] = (cnt[DAY(3)].main['A|청소'] || 0) + 1;
 files.forEach(f => { f.sheets['정산'] = tab(['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06'], cnt); });
 const old = { id: 'OLDFILE1', name: '1201 청소표', c: iso('2025-12-01', -1), m: iso('2025-12-01', 20), sheets: files[0].sheets };
@@ -103,10 +104,20 @@ const amt = B => files.reduce((a, f) => a + ['main', 'annex'].reduce((q, b) => q
 ok(amt(auto) === amt(upload) && nAll > 300, '② 금액(기본 단가)도 같음 · 인정 ' + nAll + '건');
 const per = (B, d, b) => B.days[d][b].list.filter(x => !x.ready).map(x => [x.room, x.type, x.kind, x.status, x.reason, x.review, x.done, x.deliv].join('|')).join('\n');
 ok(files.every(f => ['main', 'annex'].every(b => per(auto, f.day, b) === per(upload, f.day, b))), '② 방마다 종류 · 판정 · 까닭 · 완료 · 배달까지 같음');
-const codes = (B, d, b) => B.days[d][b].issues.map(x => x.code + x.room).filter(x => !/^(timeval|dmark|other)/.test(x)).sort().join();
+const codes = (B, d, b) => B.days[d][b].issues.map(x => x.code + x.room).filter(x => !/^(dmark|other|nodeliv|extra)/.test(x)).sort().join();
 ok(files.every(f => ['main', 'annex'].every(b => codes(auto, f.day, b) === codes(upload, f.day, b))), '② 확인 필요 종류 · 호수도 같음');
 ok(auto.days[DAY(2)].annex.issues.some(x => x.code === 'dmark') && upload.days[DAY(2)].annex, '② 시트 날짜 칸이 어제인 신관: 파일 이름 날짜로 넣고 "날짜 칸 다름"을 밝힘');
-ok(files.some(f => auto.days[f.day].main.issues.some(x => /시각 값/.test(x.text))), '② 메모가 글자가 아니라 시각 값인 줄은 확인 필요로 밝힘');
+{ const n = []; files.forEach(f => ['main', 'annex'].forEach(b => { const G = f.sheets[b === 'main' ? '청소표(본관)' : '청소표(신관)'], H = G[11], k = H.indexOf('청소'); G.slice(12).forEach((r, i) => { if (r[k + 1] === 0.5 && /재실/.test(r[k])) [auto, upload].forEach(B => { const x = B.days[f.day][b].list.find(y => y.row === i + 13); if (x) n.push(x.reason !== '시간 기입 없음'); }); }); }));
+  ok(n.length > 10 && n.every(Boolean), '② 메모가 글자가 아니라 시각 값(12:00)인 재실도 시간으로 읽음 — 자동 · 파일 올리기 모두(' + n.length / 2 + '실)'); }
+ok(auto.days[DAY(4)].annex.issues.some(x => x.code === 'extra') && files.flatMap(f => C.needs(auto, f.day)).filter(x => x.code === 'extra').length === 1 && !JSON.stringify(auto.settle.days).includes('extra'), '② (484) 「나이트」 줄에 값이 있는 날: 계산에 넣지 않고 「안 들어간 줄」로 알림');
+// 배달: 정산 탭 → 더티룸 표시 → 안 적힘
+{ const P = (list, tab) => ({ v: 1, rows: list.length, dcol: 0, dsum: 0, dm: 0, list, iss: [], tab }), T = {}, A = {}; T[DAY(1)] = { 'D|재실': 12 }; T[DAY(2)] = { 'A|청소': 1, 'D|재실': 1 }; A[DAY(1)] = { '배달': 3 }; A[DAY(2)] = { 'FS|청소': 1 };
+  const m = [['201', 'D', '재실', 1, '', 0, 1, 0, 13], ['202', 'A', '청소', 1, '', 0, 1, 0, 14]], a = [['301', 'FS', '청소', 1, '', 0, 1, 0, 13]], days = [1, 2, 3, 4].map(DAY), rows = days.flatMap(d => [{ date: d, bld: 'main', payload: P(m, T), src_modified: 'x', code: null }, { date: d, bld: 'annex', payload: P(a, A), src_modified: 'x', code: null }]);
+  const B = C.emptyBook(); B.delivOn = { main: true, annex: true }; B.priceHist = price.hist; C.fromSheet(B, { list: { days, dup: [], checked_at: '' }, rows }, '2026-12', days, (d, b) => (d === DAY(2) || d === DAY(3)) && b === 'annex' ? 2 : 0, '2026-12-20');
+  const dv = days.map(d => [C.delivery(B, d, 'main'), C.delivery(B, d, 'annex')].join()).join(' '), nd = d => C.needs(B, d).map(x => x.b + ':' + x.code).join();
+  ok(dv === '11,3 0,0 0,2 0,0' && C.dayCounts(B, DAY(1), 'main').D['재실'] === 12, '⑤ 배달: 본관 = 탭 D 재실 − 방별(12 − 1) · 신관 = 탭 배달 줄 · 탭이 빈 날 = 더티룸 표시', dv);
+  ok(nd(DAY(1)) === '' && nd(DAY(2)) === 'annex:delivdiff' && nd(DAY(3)) === 'main:nodeliv' && nd(DAY(4)) === 'main:nodeliv,annex:nodeliv', '⑤ 탭에 다른 줄은 적혔는데 배달만 빈칸 = 0건 / 탭이 통째로 빈 날 = 「배달 안 적힘」 · 둘이 다르면 표시', days.map(nd));
+  B.delivery[DAY(4)] = { main: 2, annex: 0 }; ok(nd(DAY(4)) === '' && C.delivery(B, DAY(4), 'main') === 2, '⑤ 직접 입력(0 포함)이 늘 먼저'); }
 const ready = files.flatMap(f => ['main', 'annex'].flatMap(b => auto.days[f.day][b].list.filter(x => x.ready)));
 ok(ready.length > 5 && ready.every(x => x.status === 'skip') && !files.some(f => C.needs(auto, f.day).some(x => /준비완료/.test(x.text))), '② 준비완료(결정 455): 0원 · 확인 필요 아님(' + ready.length + '실)');
 const td = files.map(f => ['main', 'annex'].map(b => C.dayDiff(auto, f.day, b).cells.length));

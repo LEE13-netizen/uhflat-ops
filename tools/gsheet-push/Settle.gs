@@ -4923,6 +4923,8 @@ function csBody_(p, cols) {
   return runs.map(function (r) { return { c: r[0], range: csNm_(p.title) + '!' + stCol_(r[0]) + (CS_HDR + 1) + ':' + stCol_(r[1]) + last }; });
 }
 function csCell_(v) { return typeof v === 'number' ? { t: 'n', v: v } : typeof v === 'boolean' ? { t: 'b', v: v } : { t: 's', v: String(v) }; }
+// 시트의 시각 값(하루 = 1) → 14:00
+function csHm_(v) { var m = Math.round(v * 1440) % 1440; return ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + m % 60).slice(-2); }
 function csBlank_(v) { return v === '' || v === null || v === undefined; }
 // 한 동 → 엔진이 읽는 시트. body = [{ c, values }]
 function csSheet_(cols, headRow, dates, body) {
@@ -4935,7 +4937,7 @@ function csSheet_(cols, headRow, dates, body) {
     var c = b.c + j, r = CS_HDR + i, x = csCell_(v);
     if (c >= cols.col.kind + 3 && c <= cols.col.kind + 5 && c !== cols.col.deliv && c !== cols.col.room && c !== cols.col.type && !/^\s*추가\s*(건|청소|정비|요청)?\s*$/.test(csS_(v))) return;
     if (x.t === 's' && (c === memo || c === cols.col.kind)) x.v = csMask_(x.v);
-    if (c === memo && typeof v === 'number' && v > 0 && v < 1) timeval[r + 1] = 1;   // 메모가 글자가 아니라 시각 값 — 엔진은 시간을 못 알아봄(파일도 같음)
+    if (c === memo && x.t === 'n' && v > 0 && v < 1) { timeval[r + 1] = 1; x = { t: 's', v: csHm_(v) }; }   // 메모에 시각 값(글자 아님)을 넣은 방 — 사람이 보는 대로 14:00으로 읽음(파일 올리기 scrub과 같은 식)
     put(r, c, x);
   }); }); });
   ws['!ref'] = 'A1:' + stCell_(mr, mc);
@@ -4948,7 +4950,7 @@ function csPack_(d, day, timeval) {
   var iss = d.issues.map(function (x) { var code = x.code === 'other' && /^"준비\s*완료"/.test(x.text) ? 'ready' : x.code; return [code, x.room, x.row]; });
   var list = d.list.map(function (x) {
     var why = CS_WHY[x.reason]; if (why === undefined) throw new Error('모르는 까닭');
-    if (why === 'time' && timeval[x.row]) iss.push(['timeval', x.room, x.row]);
+    if (timeval[x.row]) iss.push(['timeval', x.room, x.row]);
     return [x.room, x.type ? CS_TYPE[x.type] || x.type : '', x.kind, x.status === 'count' ? 1 : x.status === 'skip' ? 0 : 2, why, x.review ? 1 : 0, x.done ? 1 : 0, x.deliv || 0, x.row];
   });
   return { v: 1, rows: d.rows, dcol: d.hasDelivCol ? 1 : 0, dsum: d.delivSum || 0, dm: d.date === day ? 0 : 1, list: list, iss: iss, tab: {} };
@@ -4968,6 +4970,14 @@ function csTab_(CL, values, ym) {
     Object.keys(days[b][d]).forEach(function (k) { var p = k.split('|'), n = days[b][d][k]; if (n > 0 && n < 1000 && n === Math.floor(n)) o[(CS_TYPE[p[0]] || p[0]) + (p[1] ? '|' + p[1] : '')] = n; });
     if (Object.keys(o).length) out[b][d] = o;
   }); });
+  // 「나이트」 · 「청소 차감」 줄(대표 결정 484: 계산에 넣지 않음) — 값이 적힌 날이면 줄 수만 남겨 화면이 알린다
+  var hdr = null, bld = null;
+  for (var r = 0; r <= mr; r++) {
+    var ds = {}, n = 0, c, lab = ''; for (c = 0; c <= mc; c++) { var x = ws[stCell_(r, c)]; if (x && x.z) { ds[c] = new Date(Date.UTC(1899, 11, 30) + x.v * 864e5).toISOString().slice(0, 10); n++; } }
+    if (n >= 5) { hdr = ds; continue; } if (!hdr) continue;
+    for (c = 0; c <= 5; c++) { var y = ws[stCell_(r, c)]; if (!y || y.t !== 's') continue; if (/^(A|B-1|B|C|D)\s*\(/.test(y.v.trim())) bld = 'main'; else if (/^(Family|Standard|Studio)/.test(y.v.trim())) bld = 'annex'; if (/나이트|차감/.test(y.v)) lab = y.v; }
+    if (lab && bld) Object.keys(hdr).forEach(function (cc) { var z = ws[stCell_(r, +cc)], d = hdr[cc]; if (z && z.t === 'n' && z.v && d.slice(0, 7) === ym) { var o = out[bld][d] = out[bld][d] || {}; o.extra = (o.extra || 0) + 1; } });
+  }
   return out;
 }
 // 파일 하나 읽기. get(범위들) → [{ values }], props = 탭 목록. → { parts: { main, annex }, codes: { main, annex } }

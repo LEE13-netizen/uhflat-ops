@@ -35,10 +35,10 @@
     Object.keys(p.tab).forEach(d => {
       need(realDay(d) && d.slice(0, 7) === date.slice(0, 7), "정산 탭 날짜");
       const D = p.tab[d]; need(D && typeof D === "object" && !Array.isArray(D), "정산 탭 줄");
-      Object.keys(D).forEach(k => { const [t, kd, z] = k.split("|"); need(z === undefined && (k === "배달" || (TYPES[b].includes(t) && KINDS.includes(kd))) && int(D[k], 1, 999), "정산 탭 줄"); });
+      Object.keys(D).forEach(k => { const [t, kd, z] = k.split("|"); need(z === undefined && (k === "배달" || (k === "extra" && D[k] <= 9) || (TYPES[b].includes(t) && KINDS.includes(kd))) && int(D[k], 1, 999), "정산 탭 줄"); });
     });
     const n = f => p.list.filter(f).length;
-    return { payload: p, rows: p.rows, counted: n(x => x[3] === 1), skipped: n(x => x[3] === 0), deliv: p.dsum, checks: p.iss.filter(x => !["ready", "skip", "delivery"].includes(x[0])).length };
+    return { payload: p, rows: p.rows, counted: n(x => x[3] === 1), skipped: n(x => x[3] === 0), deliv: p.dsum, checks: p.iss.filter(x => !["ready", "skip", "delivery", "timeval"].includes(x[0])).length };
   }
   // 하루(두 동). root = 청소표 맨 위 폴더 — 상위 폴더 사슬에 없으면 거절
   function checkDay(b, now, root) {

@@ -50,7 +50,10 @@ const ROLE = { fo: 'fo', owner: 'mg', mg: 'mg', hk: 'hk', fm: 'fm', legacy: 'fo'
       return { t, vd: (c.querySelector('.ctm-vd:not(.ctm-stop) b') || {}).textContent || '', tiles: c.querySelectorAll('.ctm-tile').length, src: c.querySelectorAll('.ctm-src > div').length, chk: [...c.querySelectorAll('.ctm-chk li')].map(x => x.textContent) }; });
     rec('② 열림: 판정 한 줄 = 12/3 본관 n실 · 신관 m실', v && /12\/3\(목\) 본관 4실 · 신관 3실/.test(v.vd), v && v.vd);
     rec('② 출처 4칸 · 숫자 칸 5', v && v.src === 4 && v.tiles === 5, v && `${v.src} · ${v.tiles}`);
-    rec('② "예약표 코멘트 확인은 이 화면에 없음" 한 줄(439) · 13행부터 + 연락처 칸 P~R / O~Q 지우기 안내(441)', v && /예약표 코멘트 확인/.test(v.t) && /13행부터/.test(v.t) && /P~R/.test(v.t) && /O~Q/.test(v.t) && /E 비번 칸도/.test(v.t) && /어제 파일은 지우지 마세요/.test(v.t) && /어제\(.+\) 시트를 그대로 복사해 붙여 넣기/.test(v.t), '');
+    rec('② "예약표 코멘트 확인은 이 화면에 없음" 한 줄(439) · 13행부터 B~O / B~N 한 번에 지우기(완료 · 담당 · 확인 · 연락처 M~O / L~N 포함) · 파일 이름 · C2 날짜 안내(Ops 긴급 2)', v && /예약표 코멘트 확인/.test(v.t) && /13행부터 B~O 값을 한 번에/.test(v.t) && /13행부터 B~N 값을 한 번에/.test(v.t) && /완료 J · 담당 K · 확인 L · 연락처 M~O/.test(v.t) && /완료 I · 담당 J · 확인 K · 연락처 L~N/.test(v.t) && /안 지워지는 칸이 있으면 멈추고 알려 주세요/.test(v.t) && /1203 청소표/.test(v.t) && /C2 날짜 = 2026-12-03/.test(v.t) && /B12\(머리글\)~O/.test(v.t) && /B12\(머리글\)~N/.test(v.t) && !/P~R|O~Q|P13|O13/.test(v.t) && /E 비번도/.test(v.t) && /어제 파일은 지우지 마세요/.test(v.t) && /어제\(.+\) 시트를 그대로 복사해 붙여 넣기/.test(v.t), '');
+    for (const [k, want] of [['fname', '1203 청소표'], ['fdate', '2026-12-03']]) { await page.click(`[data-ctm-txt="${k}"]`); await page.waitForTimeout(300);
+      const got = await page.evaluate(async () => { try { return await navigator.clipboard.readText(); } catch (e) { return ''; } });
+      rec(`② [${k === 'fname' ? '이름' : '날짜'} 복사] = "${want}"(계산한 값 그대로)`, got === want, got); }
     rec('③ ※확인: 예약표 연동 상태 모름(시험판 = 서버 없음)', v && v.chk.some(x => /예약표 연동/.test(x)), v && v.chk.join(' | '));
     // ⑧ 지금 운영 상태(고정 메모 0 · 비번 못 읽음) = 모든 복사 단추가 막힘
     const st0 = await page.evaluate(async () => { try { await navigator.clipboard.writeText('BEFORE'); } catch (e) {}
@@ -85,8 +88,21 @@ const ROLE = { fo: 'fo', owner: 'mg', mg: 'mg', hk: 'hk', fm: 'fm', legacy: 'fo'
     await paste('main', mTxt(S.a, '재실청소', true)); await page.waitForTimeout(400); await paste('annex', aTxt); await page.waitForTimeout(500);
     const ps = await view();
     rec('⑨ 붙여 넣기 뒤: 막힘 풀림 · "본관 4줄 · 고정메모 1실" · "신관 3줄 · 비번 3/3실"', ps.dis === 0 && !ps.stop && /4줄 읽음 · 고정메모 1실/.test(ps.st) && /3줄 읽음 · 고정메모 0실 · 비번 3\/3실/.test(ps.st), ps.st + ' / ' + ps.stop);
+    rec('⑨ 머리글 없이 13행부터 붙임 = "머리글 없음 — 칸 위치 확인 못 함" 경고(막지는 않음) · 실제 칸 M~O · L~N', /머리글 없음 — 칸 위치 확인 못 함: 본관\(연락처 M~O · 완료 J · 담당 K\) · 신관\(연락처 L~N · 완료 I · 담당 J\)/.test(ps.txt), '');
     rec('⑨ 붙인 글 · 비번이 화면에 남지 않음(칸 비움 · 비번 글자 없음)', ps.vals === '' && !FAKE_PW.some(x => ps.txt.includes(x)), '');
     rec('⑨-5 0으로 시작하는 비번 = 호수만 · "앞자리 0이 남았는지 확인"', ps.txt.includes(`0으로 시작하는 비번 방 ${S.n[1]}`) && /앞자리 0이 남았는지 확인/.test(ps.txt), '');
+    { const H = ['당일', '청소기준', 'UH기준', '동', '호수', '객실구분', '청소', '메모', '완료', '담당', '확인', '연락처', '연락수단', '발송확인'];
+      const body = mTxt(S.a, '재실청소', true).split('\n').map(l => l + '\t완료\t가짜직원\tv\t010-9999-0000\t카톡\t발송완료').join('\n');
+      await paste('main', H.join('\t') + '\n' + body); await page.waitForTimeout(400);
+      const h1 = await view();
+      rec('⑨ 12행 머리글부터 B~O 붙임 = 본관 칸 확인됨(머리글 없음 경고에서 본관 빠짐) · 막힘 없음 · 연락처 · 담당 글자 화면에 없음', h1.dis === 0 && /머리글 없음 — 칸 위치 확인 못 함: 신관/.test(h1.txt) && !/본관\(연락처/.test(h1.txt) && !/가짜직원|010-9999/.test(h1.txt), h1.stop);
+      await paste('main', ['', ...H].join('\t') + '\n' + body.split('\n').map(l => '\t' + l).join('\n')); await page.waitForTimeout(400);
+      const h2 = await view();
+      rec('⑨ A열부터 복사(머리글 칸이 한 칸 밀림) = 본관 막힘 · "B열부터 복사했는지"', h2.m && /B열부터 복사했는지/.test(h2.stop), h2.stop);
+      await paste('main', H.slice(0, 8).join('\t') + '\n' + mTxt(S.a, '재실청소', true)); await page.waitForTimeout(400);
+      const h3 = await view();
+      rec('⑨ 머리글은 있는데 연락처 칸 없이(B~I만) = 본관 막힘 · "연락처 · 연락수단 · 발송확인"', h3.m && /연락처 · 연락수단 · 발송확인 세 칸/.test(h3.stop), h3.stop);
+      await paste('main', mTxt(S.a, '재실청소', true)); await page.waitForTimeout(400); }
     rec('⑨ 한 번짜리로 보이는 고정 메모 줄 = ※확인(호수만)', ps.txt.includes('한 번짜리로 보이는 줄') && ps.txt.includes(S.a[1]), '');
     await page.click('[data-ctm-copy="annex|1E"]'); await page.waitForTimeout(400);
     const pe = await page.evaluate(async () => { try { return await navigator.clipboard.readText(); } catch (e) { return ''; } });
@@ -130,11 +146,11 @@ const ROLE = { fo: 'fo', owner: 'mg', mg: 'mg', hk: 'hk', fm: 'fm', legacy: 'fo'
     await page.click('[data-ctm="open"]'); await page.waitForTimeout(1200);
     await paste('main', mTxt(S.a, '재실청소', false)); await page.waitForTimeout(300); await paste('annex', S.n.map(no => ['', '', no, '', '', '재실청소', ''].join('\t')).join('\n')); await page.waitForTimeout(400);
     const steps = await page.evaluate(() => [...document.querySelectorAll('#ctmCard [data-ctm-copy]')].map(x => x.dataset.ctmCopy).join(','));
-    rec('⑦ 복사 단추 7개(본관 B~I · 연락처 P~R · 신관 B~E · F~H · 연락처 O~Q · 청소 칸 색 H · G)', steps === 'main|0,main|CT,annex|1E,annex|2,annex|CT,main|CL,annex|CL', steps);
+    rec('⑦ 복사 단추 7개(본관 B~I · 연락처 M~O · 신관 B~E · F~H · 연락처 L~N · 청소 칸 색 H · G)', steps === 'main|0,main|CT,annex|1E,annex|2,annex|CT,main|CL,annex|CL', steps);
     await page.click('[data-ctm-copy="main|CT"]'); await page.waitForTimeout(500);
     const ct = await page.evaluate(async () => { try { return await navigator.clipboard.readText(); } catch (e) { return ''; } });
     const ctl = ct.split('\n');
-    rec('⑦ [본관 연락처 P~R 복사] = 4줄 · 3칸 · 퇴실 줄 빈칸 · 연박 손님 번호 → "문자"', ctl.length === 4 && ctl.every(l => l.split('\t').length === 3) && ctl[0] === '\t\t' && ctl.filter(l => l.startsWith('010-1234-5678\t문자')).length === 1, JSON.stringify(ct.slice(0, 80)));
+    rec('⑦ [본관 연락처 M~O 복사] = 4줄 · 3칸 · 퇴실 줄 빈칸 · 연박 손님 번호 → "문자"', ctl.length === 4 && ctl.every(l => l.split('\t').length === 3) && ctl[0] === '\t\t' && ctl.filter(l => l.startsWith('010-1234-5678\t문자')).length === 1, JSON.stringify(ct.slice(0, 80)));
     await page.click('[data-ctm-copy="main|CL"]'); await page.waitForTimeout(500);
     const cl = await page.evaluate(async () => { try { const it = await navigator.clipboard.read(); const h = it[0] && it[0].types.includes('text/html') ? await (await it[0].getType('text/html')).text() : ''; return h; } catch (e) { return 'ERR ' + e.message; } });
     rec('⑦ [본관 H열 색 복사] = 색이 들어간 표(객실청소 #CFE2F3 · 재실 #F7CAAC · 전체 #00FFFF)', /background-color:#CFE2F3/.test(cl) && /background-color:#F7CAAC/.test(cl) && /background-color:#00FFFF/.test(cl), cl.slice(0, 120));

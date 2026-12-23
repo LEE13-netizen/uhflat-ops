@@ -1669,7 +1669,7 @@
   }
 
   // [web] 2026-11-30(3단계-7) P1~P4는 결정 대기 — 단계는 그대로 두고 대응표만 표시
-  const PMAP = `<p class="pmap">P1 = 긴급 · P2 = 주의 · P3 = 일반 <span>(P4는 결정 전)</span></p>`;
+  const PMAP = `<p class="pmap">P1 = 긴급 · P2 = 주의 · P3 = 일반</p>`;
   function formHtml(o) {
     o = o || {};
     const kind = st.formKind;
@@ -2517,8 +2517,11 @@
       const has = f => blds.some(bd => OPS.Layout.floors(M, bd.id).includes(f) && jobs(bd.id, f));
       const order = fl.filter(has).concat(fl.filter(f => !has(f)));
       if (fpPhone()) return `<section class="card fpw ops cc">${head}${blds.map(bd => `<div class="opsbh"><b>${esc(bd.name)}</b></div>${order.filter(f => OPS.Layout.floors(M, bd.id).includes(f)).map(f => { const n = jobs(bd.id, f), on = st.ccOpen === bd.id + "|" + f; return `<div class="fpfl"><button type="button" class="fph" data-ccfl="${esc(bd.id + "|" + f)}" aria-expanded="${on}"><b class="num">${esc(f)}F</b>${opsThumb(M, bd.id, f, C)}<span class="fpn2 num">${n ? `<em class="ccjn">일 ${n}</em>` : ""} ${on ? "▴" : "▾"}</span></button>${on ? `<div class="fpx">${fpWings(M, bd.id, f).map(w => `${w.name ? `<p class="fpcap">${esc(w.name)}</p>` : ""}${fpGrid(bd.id, f, w, C, true)}`).join("")}</div>` : ""}</div>`; }).join("")}`).join("")}</section>`;
-      const cols = `46px ${blds.map(bd => `minmax(0,${(OPS.PlanGeo && OPS.PlanGeo[bd.name] || { w: 1100 }).w}fr)`).join(" ")}`;
-      return `<section class="card fpw ops cc">${head}<div class="opsscroll"><div class="opsgrid" style="min-width:${Math.round(blds.reduce((a, bd) => a + (OPS.PlanGeo && OPS.PlanGeo[bd.name] || { w: 1100 }).w * 0.42, 46))}px">${order.map(f => `<div class="opsr${has(f) ? "" : " quiet"}" style="grid-template-columns:${cols}"><span class="opsfn num">${esc(f)}F</span>${blds.map(bd => OPS.Layout.floors(M, bd.id).includes(f) ? `<div class="opsc">${fpGeoPlan(bd.id, f, fpWings(M, bd.id, f), C, true) || ""}</div>` : `<div class="opsc"></div>`).join("")}</div>`).join("")}</div></div></section>`;
+      const gw = bd => (OPS.PlanGeo && OPS.PlanGeo[bd.name] || { w: 1100 }).w, stack = fpStack() && blds.length > 1, cols = stack ? "46px minmax(0,1fr)" : `46px ${blds.map(bd => `minmax(0,${gw(bd)}fr)`).join(" ")}`;
+      const on = (bd, f) => OPS.Layout.floors(M, bd.id).includes(f), cell = (bd, f) => `<div class="opsc">${on(bd, f) ? fpGeoPlan(bd.id, f, fpWings(M, bd.id, f), C, true) || "" : ""}</div>`;
+      const rows = !stack ? order.map(f => `<div class="opsr${has(f) ? "" : " quiet"}" style="grid-template-columns:${cols}"><span class="opsfn num">${esc(f)}F</span>${blds.map(bd => cell(bd, f)).join("")}</div>`)
+        : fl.flatMap(f => blds.filter(bd => on(bd, f)).map(bd => ({ bd, f, n: jobs(bd.id, f) }))).sort((a, b) => !!b.n - !!a.n).map(x => opsOne(x.bd, x.f, cols, cell(x.bd, x.f), !x.n));
+      return `<section class="card fpw ops cc">${head}<div class="opsscroll"><div class="opsgrid" style="min-width:${Math.round(stack ? Math.max(...blds.map(gw)) * 0.62 + 60 : blds.reduce((a, bd) => a + gw(bd) * 0.42, 46))}px">${rows.join("")}</div></div></section>`;
     }
     // 「같이」(PC): 2026-12-19 결정 370 = 가 — 고른 동의 층을 할 일 있는 층부터 위에서 아래로 쌓음(324와 같은 방식) · 층 칩 = 그 층으로 내려감 · 칸은 72px 이상(넘치면 옆으로)
     const all = blds.flatMap(bd => OPS.Layout.floors(M, bd.id).map(f => ({ b: bd.id, f, n: jobs(bd.id, f) })));
@@ -2530,12 +2533,28 @@
     if (!cur) return `<section class="card">${head}</section>`;
     if (!pb && !st.ccFloor) st.ccB0 = cur.b;
     const bn = (M.buildings.find(x => x.id === cur.b) || {}).name || "";
-    const chipsB = blds.length > 1 ? `<div class="chips">${blds.map(bd => `<button type="button" data-ccfloor="${esc(bd.id + "|" + (all.filter(x => x.b === bd.id).sort((x, y) => y.n - x.n)[0] || { f: "" }).f)}" aria-pressed="${bd.id === cur.b}">${esc(bd.name)}</button>`).join("")}</div>` : "";
+    const ordOf = b => { const L = all.filter(x => x.b === b); return L.filter(x => x.n).sort((x, y) => +y.f - +x.f).concat(L.filter(x => !x.n).sort((x, y) => +y.f - +x.f)); }, order = ordOf(cur.b);
+    if (!st.ccFloor) cur = order[0];   // 고른 층이 없으면 맨 위에 그린 층의 칩을 켠다(전에는 칩은 5F, 그림은 9F부터였다)
+    const chipsB = blds.length > 1 ? `<div class="chips">${blds.map(bd => `<button type="button" data-ccfloor="${esc(bd.id + "|" + (ordOf(bd.id)[0] || { f: "" }).f)}" aria-pressed="${bd.id === cur.b}">${esc(bd.name)}</button>`).join("")}</div>` : "";
     const chipsF = `<div class="chips ccfl">${all.filter(x => x.b === cur.b).map(x => `<button type="button" data-ccfloor="${esc(x.b + "|" + x.f)}" aria-pressed="${x.f === cur.f}"><span class="num">${esc(x.f)}F</span>${x.n ? ` <em class="ccjn">${x.n}</em>` : ""}</button>`).join("")}</div>`;
-    const fl = all.filter(x => x.b === cur.b), order = fl.filter(x => x.n).sort((x, y) => +y.f - +x.f).concat(fl.filter(x => !x.n).sort((x, y) => +y.f - +x.f));
     C.cellMin = 72;
-    const floorH = x => { const wings = fpWings(M, x.b, x.f); return `<div class="ccflr${x.n ? "" : " quiet"}" id="ccf-${esc(x.b + "-" + x.f)}"><h3 class="cch3">${esc(bn)} <span class="num">${esc(x.f)}F</span>${x.n ? ` <em class="ccjn">${x.n}</em>` : ""}</h3><div class="opsc one ccfx">${fpGeoPlan(x.b, x.f, wings, C, true) || `<div class="fpwings">${wings.map(w => fpGrid(x.b, x.f, w, C, false)).join("")}</div>`}</div></div>`; };
-    return `<section class="card fpw ops cc">${head.replace('<ul class="cclg"', chipsB + '<ul class="cclg"')}${chipsF}${order.map(floorH).join("")}</section>`;
+    const floorH = x => { const wings = fpWings(M, x.b, x.f); return `<div class="ccflr${x.n ? "" : " quiet"}" id="ccf-${esc(x.b + "-" + x.f)}"><h3 class="cch3">${esc(bn)} <span class="num">${esc(x.f)}F</span>${x.n ? ` <em class="ccjn">${x.n}</em>` : ""}</h3><div class="opsc one ccfx" data-ccx="${esc(x.b + "|" + x.f)}">${fpGeoPlan(x.b, x.f, wings, C, true) || `<div class="fpwings">${wings.map(w => fpGrid(x.b, x.f, w, C, false)).join("")}</div>`}</div></div>`; };
+    return `<section class="card fpw ops cc"><div class="cctopb">${head.replace('<ul class="cclg"', chipsB + '<ul class="cclg"')}${chipsF}</div>${order.map(floorH).join("")}</section>`;
+  }
+  // 「같이」 배치도의 처음 자리(재검수 N3): 도면은 그대로 두고, 우리 객실이 밖에 있으면 첫 객실로 옮겨 놓는다. 가로는 층마다(직원이 민 자리는 기억), 세로는 동이 바뀌거나 층 칩을 눌렀을 때만
+  function ccSeat(force) {
+    const V = $("view"), top = V && V.querySelector(".cctopb"); if (!top) return;
+    const X = st.ccX || (st.ccX = {});
+    V.querySelectorAll(".ccfx").forEach(e => { const k = e.dataset.ccx, R = [...e.querySelectorAll(".fpc:not(.other)")]; if (e.scrollWidth <= e.clientWidth + 1 || !R.length) return;
+      const L = e.getBoundingClientRect().left - e.scrollLeft, x0 = Math.min(...R.map(c => c.getBoundingClientRect().left)) - L, seat = x0 + 72 > e.clientWidth ? Math.round(x0 - 8) : 0;
+      e.scrollLeft = X[k] != null ? X[k] : seat; e.addEventListener("scroll", () => { X[k] = e.scrollLeft; }, { passive: true }); });
+    const fl = V.querySelector('[data-ccfloor][aria-pressed="true"]:not(.ccmh *)'), key = fl ? fl.dataset.ccfloor : "", b = key.split("|")[0];
+    if (!key || (!force && st.ccSeatB === b)) return; st.ccSeatB = b;
+    const box = document.getElementById("ccf-" + key.replace("|", "-")); if (!box) return;
+    const own = V.scrollHeight > V.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(V).overflowY); if (!own) { if (force) box.scrollIntoView({ block: "start" }); return; }
+    const V0 = V.getBoundingClientRect(), hh = top.getBoundingClientRect().height, y = e => e.getBoundingClientRect().top - V0.top + V.scrollTop, R = [...box.querySelectorAll(".fpc:not(.other)")];
+    const y0 = y(box), r0 = R.length ? Math.min(...R.map(y)) : y0, rh = R.length ? R[0].getBoundingClientRect().height : 0;
+    V.scrollTop = r0 + rh - y0 > V.clientHeight - hh ? r0 - hh - 8 : force || y0 > V.clientHeight ? y0 - hh - 4 : 0;
   }
   function boardView() {
     if (boardM() === DEMO && st.store !== "db") return connCard("운영판");
@@ -6622,7 +6641,7 @@
   });
   addEventListener("scroll", () => closeCm(), true);
   addEventListener("resize", () => closeCm());
-  { let ph = null; addEventListener("resize", () => { const p = fpPhone(); if (ph !== null && p !== ph && st.tab === "board" && st.bMode === "fp") render(); ph = p; }); }
+  { let ph = null; addEventListener("resize", () => { const p = fpPhone() + "|" + fpStack(); if (ph !== null && p !== ph && ((st.tab === "board" && st.bMode === "fp") || st.tab === "center")) render(); ph = p; }); }
   addEventListener("resize", () => { if (st.ctFoSub !== undefined && document.querySelector("table.ct") && fpPhone() !== st.ctFoSub) render(); });   // 청소 · 재실 표: 프론트 퇴실 단추 자리(PC 같은 줄 ↔ 휴대폰 둘째 줄)가 폭에 따라 바뀜   // 배치도: PC ↔ 휴대폰 폭이 바뀌면 다시 그림
 
   let undoT = 0;
@@ -6741,6 +6760,7 @@
   //   타 운영사(우리 객실 목록에 없는 칸) = 점선 자리 · 흐린 호수(264). 배치 자료가 없는 동(다른 지점)은 끝자리 순서 두 줄로 그린다.
   const FP_STARTED = new Set(["청소 중", "인스펙 대기", "VIP 인스펙 대기"]);
   const FP_KEYS = ["out", "ing", "rdy", "cin", "stay", "vac"], FP_LBL = { out: "퇴실 · 정비 전", ing: "정비 중", rdy: "입실 대기", cin: "오늘 입실 완료", stay: "투숙 중", vac: "공실" }, FP_SHORT = { out: "퇴실", ing: "정비", rdy: "입실대기", cin: "입실", stay: "투숙", vac: "공실" };   // cin = 결정 357 = 가(초록)
+  const fpStack = () => innerWidth < 1100;   // 2026-12-23 재검수 N3: 좁은 창(태블릿 · 반 창)은 두 동을 나란히 두지 않고 한 동씩 위아래로 — 전에는 신관이 오른쪽 밖으로 밀려 첫 화면이 비었다. 1100px부터는 나란히(결정 321 · 330) 그대로
   const fpPhone = () => !!(window.matchMedia && matchMedia("(max-width:600px)").matches);
   function fpSt(id, x) {
     const bs = boardSt(id, roomState(id, st.rdate), x);
@@ -6880,9 +6900,10 @@
     document.addEventListener("keydown", fpSheetKey, true);
     requestAnimationFrame(() => { w.classList.add("on"); const c = w.querySelector("[data-fpgo]"); if (c) c.focus(); });
   }
+  const opsOne = (bd, f, cols, html, q) => `<div class="opsr${q ? " quiet" : ""}" style="grid-template-columns:${cols}"><span class="opsfn num">${esc(f)}F<br><small>${esc(bd.name)}</small></span>${html}</div>`;   // 좁은 창: 한 줄 = 한 층 한 동
   function fpTopWatch() {   // 큰 제목 → 위로 밀면 작은 흐림 머리줄
     const t = document.getElementById("fpTop"); if (!t) return;
-    const on = () => { const el = document.getElementById("fpTop"); if (!el) { removeEventListener("scroll", on); return; } el.classList.toggle("small", el.getBoundingClientRect().top <= 0.5); };
+    const on = () => { const el = document.getElementById("fpTop"); if (!el) { removeEventListener("scroll", on); return; } el.classList.toggle("small", el.getBoundingClientRect().top <= (parseFloat(getComputedStyle(el).top) || 0) + 0.5); };
     removeEventListener("scroll", fpTopWatch._h || on); fpTopWatch._h = on; addEventListener("scroll", on, { passive: true }); on();
   }
   function fpView(M, by, needIds, hotIds, q, blds) {
@@ -6912,12 +6933,15 @@
     const fl = Array.from(new Set(blds.flatMap(bd => OPS.Layout.floors(M, bd.id)))).sort((x, y) => +y - +x);
     const wOf = bd => { const G = OPS.PlanGeo && OPS.PlanGeo[bd.name]; return G ? G.w : 1100; };
     // 328 = 가(블록식 칸): 도면 1칸 단위 = 최소 0.62px — 가장 좁은 우리 방(본관 02 · 03 = 80)도 약 50px, 상태 글자는 낱말 단위로 줄바꿈. 대표 화면(창 약 1840px)은 옆으로 밀지 않음. 좁은 창은 옆으로 밀어 봄(321 = 가), 대가 = 한 화면 층 수가 줄어듦
-    const cols = `46px ${blds.map(bd => `minmax(0,${wOf(bd)}fr)`).join(" ")}`, minW = Math.round(blds.reduce((a, bd) => a + wOf(bd) * 0.62, 46 + 14 * (blds.length - 1)));
+    const stack = fpStack() && blds.length > 1;   // 좁은 창 · 두 동: 층마다 본관 · 신관을 위아래로(층 순서는 PC와 같음)
     const cell = (bd, f) => { const b = bd.id; if (!OPS.Layout.floors(M, b).includes(f)) return `<div class="opsc"></div>`; const wings = fpWings(M, b, f);
       return `<div class="opsc">${fpGeoPlan(b, f, wings, C, true) || `<div class="fpwings">${wings.map(w => `<div>${w.name ? `<p class="fpcap">${esc(w.name)}</p>` : ""}${fpGrid(b, f, w, C, false)}</div>`).join("")}</div>`}${fpStray(M, b, f, wings, C)}</div>`; };
+    const cols = stack ? "46px minmax(0,1fr)" : `46px ${blds.map(bd => `minmax(0,${wOf(bd)}fr)`).join(" ")}`, minW = Math.round(stack ? Math.max(...blds.map(wOf)) * 0.62 + 60 : blds.reduce((a, bd) => a + wOf(bd) * 0.62, 46 + 14 * (blds.length - 1)));
+    const nmL = bd => `<span><b>${esc(bd.name)}</b> <span class="sub num">남은 방 ${left(bd.id)}</span></span>`;
     return `<section class="card fpw ops">${legend}<div class="opsscroll"><div class="opsgrid" style="grid-template-columns:${cols};min-width:${minW}px">
-      <div class="opsr hd" style="grid-template-columns:${cols}"><span></span>${blds.map(bd => `<span><b>${esc(bd.name)}</b> <span class="sub num">남은 방 ${left(bd.id)}</span></span>`).join("")}</div>
-      ${fl.map(f => `<div class="opsr" style="grid-template-columns:${cols}"><span class="opsfn num">${esc(f)}F</span>${blds.map(bd => cell(bd, f)).join("")}</div>`).join("")}
+      <div class="opsr hd" style="grid-template-columns:${cols}"><span></span>${stack ? `<span>${blds.map(nmL).join(" · ")}</span>` : blds.map(nmL).join("")}</div>
+      ${stack ? fl.flatMap(f => blds.filter(bd => OPS.Layout.floors(M, bd.id).includes(f)).map(bd => opsOne(bd, f, cols, cell(bd, f)))).join("")
+        : fl.map(f => `<div class="opsr" style="grid-template-columns:${cols}"><span class="opsfn num">${esc(f)}F</span>${blds.map(bd => cell(bd, f)).join("")}</div>`).join("")}
     </div></div></section>`;
   }
   // 휴대폰 층 줄의 작은 배치도(번호 없음): PlanGeo 좌표 그대로 줄여 칸마다 상태 색. 도면이 없는 동은 점 줄
@@ -10557,6 +10581,7 @@
     if (rqFocus && $(rqFocus)) { const i = $(rqFocus); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
     if (st.tab === "board" && st.bMode === "plan" && !st.bf) initPlan();
     if (st.tab === "board" && st.bMode === "fp") fpTopWatch(); else fpSheetClose();
+    if (cc && !bGate) ccSeat(); else st.ccSeatB = "";
     if ($("dlg").open && st.openId) openTask(st.openId, true);
     else if ($("dlg").open && st.openRoomId) openRoom(st.openRoomId, true);
     if (st.prefill && st.tab === "work" && ($("fRoom") || $("dqNo"))) {
@@ -11112,7 +11137,7 @@
     if (fpf) { const [b, f] = fpf.dataset.fpf.split("|"); st.pFloor[b] = f; render(); return; }
     const ccm = e.target.closest("[data-ccmode]"); if (ccm) { mem.set("ccmode", ccm.dataset.ccmode); render(); return; }   // 커맨드 센터 보기
     const ccf = e.target.closest("[data-ccfloor]"); if (ccf) { const v = ccf.dataset.ccfloor, sameB = st.ccFloor && st.ccFloor.split("|")[0] === v.split("|")[0]; st.ccFloor = v; mem.set("ccB", v.split("|")[0]); render();   // R2: 고른 동은 이 기기에 기억   // 370 = 가: 같은 동 층 칩 = 그 층으로 내려감, 다른 동 = 그 동 층 쌓기
-      if (sameB || ccf.closest(".ccfl")) { const el = document.getElementById("ccf-" + v.replace("|", "-")); if (el) el.scrollIntoView({ block: "start" }); } return; }
+      if (sameB || ccf.closest(".ccfl")) ccSeat(true); return; }
     const ccl = e.target.closest("[data-ccfl]"); if (ccl) { st.ccOpen = st.ccOpen === ccl.dataset.ccfl ? "" : ccl.dataset.ccfl; render(); return; }
     const fpo = e.target.closest("[data-fpo]");
     if (fpo) { const [b, f] = fpo.dataset.fpo.split("|"); st.fpOpen = st.fpOpen || {}; st.fpOpen[b] = st.fpOpen[b] === f || (st.fpOpen[b] == null && fpo.getAttribute("aria-expanded") === "true") ? "" : f; render(); return; }

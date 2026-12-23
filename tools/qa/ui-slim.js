@@ -89,6 +89,21 @@ if (require.main !== module) return;
           for (const k in E) { const e = E[k]; if (!e) continue; let g = e; while (g && px(getComputedStyle(g).backgroundColor)[3] === 0) g = g.parentElement; const x = L(getComputedStyle(e).color), y = L(getComputedStyle(g).backgroundColor); out[k] = +((Math.max(x, y) + .05) / (Math.min(x, y) + .05)).toFixed(2); e.remove(); } document.documentElement.style.colorScheme = ''; return out; }, th);
         rec(`${th} 배지(왼쪽 메뉴 · 채팅) · 고른 층 칩 숫자 대비 4.5 이상`, Object.keys(c).length === 3 && Object.values(c).every(v => v >= 4.5), JSON.stringify(c)); }
       rec(`${w} 오류 없음`, !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).join('|') || '0'); await ctx.close(); }
+    // 재검수 N3 · N6 · N7 · N8: 좁은 폭
+    for (const [w, h] of [[1280, 800], [1024, 768], [768, 1024]]) { const { ctx, page, log } = await boot(b, { w, h, time: D + 'T12:30:00+09:00' }), bad = [];
+      await goTab(page, 'center'); for (const nm of ['본관', '신관', '본관']) { await page.locator('.ccmh .chips button', { hasText: nm }).click(); await page.waitForTimeout(350); const m = await rooms(page), c = await page.evaluate(() => { const V = document.getElementById('view'), T = V.querySelector('.cctopb').getBoundingClientRect(), v = V.getBoundingClientRect(), on = V.querySelector('.ccfl [aria-pressed="true"]').dataset.ccfloor, f = [...V.querySelectorAll('.ccflr')].find(e => e.getBoundingClientRect().bottom > T.bottom + 4); return { top: T.top >= v.top - 1, same: !!f && f.id === 'ccf-' + on.replace('|', '-') }; }); if (!m.n || !c.top || !c.same) bad.push(nm + JSON.stringify([m, c])); }
+      rec(`${w} 커맨드 센터 [같이]: 본관 · 신관 어느 쪽이든 처음에 객실이 보임 · 켜진 층 칩 = 보이는 층`, !bad.length, bad.join(' | ') || '0');
+      await page.locator('[data-ccmode="map"]').click(); await page.waitForTimeout(400); const mp = await rooms(page); rec(`${w} 커맨드 센터 [현황판 크게]: 첫 화면에 객실`, mp.n > 0 && mp.over <= 1, JSON.stringify(mp));
+      await goTab(page, 'board'); const bd = await rooms(page); rec(`${w} 배치도(전체): 첫 화면에 객실`, bd.n > 0 && bd.over <= 1, JSON.stringify(bd));
+      await goTab(page, 'svc'); const tb = await page.evaluate(() => { const W = document.querySelector('.ctwrap'), t = W.querySelector('table').getBoundingClientRect(); document.querySelectorAll('td.ctph').forEach(e => { e.innerHTML = '<a>+82 10-0000-0000</a> <small>보조 010-0000-0000</small>'; }); const t2 = W.querySelector('table').getBoundingClientRect(), c = W.closest('.card').getBoundingClientRect(), scr = /auto|scroll/.test(getComputedStyle(W).overflowX); return { r: Math.round(t.right - c.right), r2: Math.round(t2.right - c.right), scr }; });
+      rec(`${w} 청소표: 연락처가 있어도 표가 카드 밖으로 안 넘침(좁으면 칸 안에서 밀기)`, tb.scr || (tb.r <= 0 && tb.r2 <= 0), JSON.stringify(tb));
+      rec(`${w} 좁은 폭 오류 없음`, !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).join('|') || '0'); await ctx.close(); }
+    for (const w of [390, 360]) { const { ctx, page } = await boot(b, { w, h: 760, time: D + 'T12:30:00+09:00' }); await goTab(page, 'center');
+      const i = await page.evaluate(() => { const e = document.getElementById('chatIn'), c = document.createElement('canvas').getContext('2d'), g = getComputedStyle(e); c.font = g.font; return { h: e.clientHeight, sh: e.scrollHeight, t: Math.round(c.measureText(e.placeholder).width), w: Math.round(e.clientWidth - parseFloat(g.paddingLeft) - parseFloat(g.paddingRight)) }; });
+      rec(`${w} 채팅 입력 안내 글이 한 줄에 다 보임`, i.sh <= i.h && i.t <= i.w, JSON.stringify(i));
+      await goTab(page, 'board'); await page.evaluate(() => scrollTo(0, 500)); await page.waitForTimeout(300);
+      const o = await page.evaluate(() => { const a = document.getElementById('openbar').getBoundingClientRect(), t = document.getElementById('fpTop').getBoundingClientRect(); return { band: [Math.round(a.top), Math.round(a.bottom)], sum: Math.round(t.top) }; });
+      rec(`${w} 배치도를 내려도 상태 숫자가 미마감 띠를 덮지 않음`, o.band[0] >= -1 && o.sum >= o.band[1] - 1, JSON.stringify(o)); await ctx.close(); }
     { // 급한 것이 숨지 않음(12:10 — 퇴실 시간 지남) · 옮긴 칸이 모두 있음
       const { ctx, page } = await boot(b, { time: D + 'T12:10:00+09:00' });
       const look = () => page.evaluate(() => { const v = e => !!e && !!e.offsetParent, T = q => [...document.querySelectorAll(q)].filter(v).map(e => e.textContent.replace(/\s+/g, ' ').trim());

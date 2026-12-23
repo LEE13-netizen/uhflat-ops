@@ -569,6 +569,10 @@ details.hfold[open]>summary{margin-bottom:8px}
   .openbar.pgfold .ob.obpgt{order:-1}   /* 펼침 단추를 긴급 칩 앞에 — 옆으로 밀지 않아도 보이게 */
   .openbar .obh{display:none}
 }
+/* 2026-12-23 재검수 A17: 휴대폰 위 띠에서 남은 수가 잘리지 않게 — "지금 손댈 것" 글을 빼고(빨간 칩이 같은 뜻), 칩은 수를 앞에(글이 길어 잘려도 수는 보임) */
+@media(max-width:600px){.openbar .obk{display:none}.openbar .ob:not(.obpgt):not(.obpin){display:inline-flex;align-items:center;gap:5px}.openbar .ob:not(.obpgt) b{order:-1}}
+/* 재검수 A21: 예약표 멈춤 경고 안 단추 */
+.stale [data-resvgo]{margin:4px 0 0;vertical-align:middle}
 /* [web] VIP 객실(인스펙 필요) — 밝은/어두운 화면 모두 대비 */
 :root{--vip:light-dark(#6b4e16,#d9ad55);--on-vip:light-dark(#fff,#1d1606)}
 .chip.vip,.tf.vip{background:var(--vip);color:var(--on-vip);font-weight:800;letter-spacing:.02em}
@@ -1367,6 +1371,8 @@ body.ctltv .viewsw{display:none!important}
 .top>.whead-theme{flex:none}
 @media(min-width:601px){.top>.whead-theme{margin-left:auto}.top>.whead-theme~.me{margin-left:0}.top>#connDot~.whead-theme{margin-left:0}}
 @media(max-width:600px){.top>.whead-theme{width:38px;height:38px;padding:0;justify-content:center}.top>.whead-theme span{display:none}.top>.whead-theme svg{width:18px;height:18px}body.webhead .top{column-gap:6px}body.webhead .top .whoami{padding:0 4px}}
+/* 2026-12-23 E7(재검수): SYSTEM OWNER 휴대폰 머리줄은 단추가 하나 더 있어 합이 400px → 화면이 옆으로 늘고 밝기 단추가 잘림. 그 폭에서만 시계를 뺀다(휴대폰 맨 위에 시각이 있음, 단추는 모두 그대로) */
+@media(max-width:419px){.top:has(#adminBtn:not([hidden])) .clock{display:none}.top:has(#adminBtn:not([hidden]))>#connDot{margin-left:auto}}
 /* [web] 2026-12-02 야간 기록(직원이 직접 적는 예약 오류·시설·컴플레인) */
 .nl-head{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:center}
 .nl-k{margin:0;font-size:13px;font-weight:700;color:var(--muted)}
@@ -2663,3 +2669,4 @@ body:has(.viewsw) .hstrip .hs-go{display:none}
 .gsbox .gnote{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;background:var(--soft);font-size:13px;font-weight:400;line-height:1.5;color:var(--ink);overflow-wrap:anywhere;max-width:100%}
 .gsbox .gnotel .gnote{margin:0 6px 2px 0}
 .gsbox #gNote{width:100%;box-sizing:border-box;font:inherit;min-height:44px}
+.hvnosd{margin:2px 0 0}.hvnosd>summary{display:inline-flex;align-items:center;min-height:44px;cursor:pointer;color:var(--muted);font-size:13px}   /* 2026-12-23 재검수 A23 */

@@ -40,6 +40,9 @@ const files = {
   '_shared/seocho-ct.js': trimSeocho(rd(path.join(SH, 'seocho-ct.js'))),
   '_shared/settle-clean.js': rd(path.join(ROOT, 'js/settle/clean.js')),   // 저장소 원본 그대로(_shared/settle-clean.js는 저장소 안 연결용 껍데기)
 };
+// 배포 도구에 파일 내용을 그대로 옮겨 넣어야 해서 주석만 있는 줄 · 파일 맨 앞 설명 덩어리 · 빈 줄을 뺀다(코드 줄은 글자 그대로 — 2026-12-23)
+const lean = t => t.replace(/^\/\*[\s\S]*?\*\/\n/, '').split('\n').filter(l => l.trim() && !/^\s*\/\//.test(l)).join('\n') + '\n';
+Object.keys(files).forEach(n => { files[n] = lean(files[n]); });
 const all = crypto.createHash('sha256');
 Object.keys(files).sort().forEach(n => {
   const p = path.join(OUT, 'supabase/functions', n);

@@ -50,6 +50,9 @@ const win = P => P.evaluate(() => { const d = document.getElementById('dlg'), b 
     for (const [nm, id] of [['퇴실', O[0]], ['재실', S1]]) { const v = await look(id);
       rec(`① ${nm} 방 영어 「청소 기록」 창: 한글 0(제목 · 기본 수량 · 품목 · 기록할 값)`, v.ko.length === 0 && /Main/.test(v.h3) && /Bath/.test(v.t), v.ko.length ? v.ko.join(' | ') : v.h3 + ' / ' + v.t.slice(60, 220));
       rec(`② ${nm} 방 영어 폭 360: 린넨 단추 2개 글자가 단추 안에 · 가로 넘침 0`, v.btn.length === 2 && v.btn.every(x => x.in && x.sr >= 0) && v.over <= 0, JSON.stringify(v.btn) + v.over); }
+    await P.locator(`[data-fsrow="${O[0]}"] .fsgo`).click(); await P.waitForTimeout(400); const nb = P.locator('#dlg [data-lnpick="diff"]'); if (await nb.count()) await nb.click(); await P.waitForTimeout(150); const db = P.locator('#dlg [data-lgnew]'); const has = await db.count(); if (has) { await db.first().click(); await P.waitForTimeout(250); }
+    const dt = await P.evaluate(() => (document.querySelector('#dlgBody') || {}).textContent.replace(/\s+/g, ' ')); const dk = [...new Set(dt.match(/[가-힣][가-힣 ·]*/g) || [])];
+    rec('① 영어 폐기 창(기록 창에서 엶): 방 이름까지 한글 0', has > 0 && /Main/.test(dt) && !dk.length, dk.join(' | ') || dt.slice(0, 160)); await noDlg(P);
     const row = await P.evaluate(() => { const c = document.querySelector('#fsView').cloneNode(true); c.querySelectorAll('[data-noi18n]').forEach(e => e.remove()); return (c.textContent.match(/[가-힣]+/g) || []).slice(0, 5); });
     rec('① 목록(기록 이어 하기 · 린넨 줄)에도 한글 0', !row.length, row.join());
     rec('① ② 화면 오류 0', !log.filter(x => /pageerror/.test(x)).length, log.filter(x => /pageerror/.test(x)).join()); await ctx.close();

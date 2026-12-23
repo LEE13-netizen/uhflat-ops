@@ -56,7 +56,7 @@ if (require.main !== module) return;
     }
     for (const [w, h] of [[1440, 900], [390, 780]]) {   // 띠 칩에서 뺀 「필요 시간당 · 최근 1시간」 = 칩을 누르면 첫 화면 안에 글자로
       const { ctx, page } = await boot(b, { w, h, time: D + 'T12:30:00+09:00' }); await goTab(page, 'board');
-      if (await page.locator('[data-obmore][aria-expanded="false"]').count()) await page.click('[data-obmore]');
+      if (await page.locator('[data-obmore][aria-expanded="false"]:not([hidden])').count()) await page.click('[data-obmore]');
       await page.click('#openbar .ob[data-bfset="o-arrnot"]'); await page.waitForTimeout(500);
       const m = await page.evaluate(() => { const e = document.querySelector('.bfline .bfpace'); if (!e) return null; const r = e.getBoundingClientRect(); return { t: e.textContent, y: Math.round(r.top), in: r.width > 0 && r.top > 0 && r.bottom <= innerHeight && r.right <= innerWidth }; });
       rec(`${w}: 「입실 준비 안 됨」 칩 1번 → 필요 · 실제 속도가 첫 화면에 보임`, !!m && m.in && /필요 시간당 \d+실 · 최근 1시간 \d+실/.test(m.t), JSON.stringify(m));
@@ -66,6 +66,29 @@ if (require.main !== module) return;
       const { ctx, page } = await boot(b, { role, auth: { dept, role: 'staff', head: dept !== 'FO', allowed: [dept], homeB: 'main', hbKnown: true }, w: 390, h: 780, busy: false }); await goTab(page, 'svc');
       const t = await page.evaluate(() => [...document.querySelectorAll('#view .viewsw [aria-pressed="true"],#view h2')].filter(x => { const r = x.getBoundingClientRect(); return r.width > 0 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; }).map(x => x.textContent.trim()).filter(x => x === '청소표'));
       rec(`${nm} 휴대폰: 지금 화면이 「청소표」임이 첫 화면에 보임`, t.length >= 1, JSON.stringify(t)); await ctx.close(); }
+    // 재검수 N1 · N2 · N4 · N5: 급한 것 5종(퇴실 시간 지남 · 재실 안내 · 입실 준비 · 답할 것 · 어제 미완료) + 분실물 10 + 공지 + 다른 부서가 겹쳐도 빨강이 숨지 않음
+    for (const [w, h] of [[1440, 900], [1280, 800], [768, 1024], [390, 780], [360, 740]]) {
+      const { ctx, page, log } = await boot(b, { w, h, time: D + 'T12:30:00+09:00' });
+      await page.evaluate(async D => { const Y = '2026-12-01', R = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays')), m = JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}'), hk = { role: 'HK', name: '시험메이드', uid: 'u-2', dept: 'HK' }; window.__guardRole = 'HK';
+        for (let i = 3; i < 10; i++) await OPS.Desk.addLost({ date: D, b: 'main', building: '본관', no: '12' + (10 + i), roomId: 'main-12' + (10 + i), item: '가짜 물건 ' + i, place: '린넨실' }, hk);
+        await OPS.Svc.stillIn(D, Object.entries(R[D].rooms).find(([, s]) => /퇴실/.test(s.stay))[0], null, hk);
+        for (const [id] of Object.entries(R[Y].rooms).filter(([, s]) => /퇴실/.test(s.stay)).slice(0, 2)) { window.__guardRole = 'FO'; await OPS.Svc.checkout(Y, id, null, { name: '시험직원', uid: 'u-me', role: 'FO' }); } window.__guardRole = ''; }, D).catch(e => console.log('[NOTE] ' + String(e).slice(0, 160)));
+      await page.waitForTimeout(500);
+      const see = () => page.evaluate(() => { const o = document.getElementById('openbar'), bx = o.querySelector('.obr').getBoundingClientRect(), A = [...o.querySelectorAll('.obr .ob')].filter(e => getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0);
+        const T = e => e.textContent.replace(/\s+/g, ' ').trim(), red = e => e.classList.contains('hot'), full = e => { const r = e.getBoundingClientRect(); return r.left >= bx.left - 1 && r.right <= Math.min(bx.right, innerWidth) + 1 && r.top >= 0 && r.bottom <= innerHeight; };
+        const all = [...o.querySelectorAll('.obr .ob:not(.more)')], mo = o.querySelector('.ob.more');
+        return { on: A.map(T), cut: A.filter(e => !full(e)).map(T), red: all.filter(red).length, redOn: A.filter(e => red(e) && !e.matches('.more')).length, more: mo && A.includes(mo) ? T(mo) : '', moreRed: !!mo && red(mo), firstRed: !!A[0] && red(A[0]), n: all.filter(e => e.hidden).length, h: Math.round(o.getBoundingClientRect().height) }; });
+      for (const t of ['center', 'board', 'svc']) { await goTab(page, t); const m = await see();
+        rec(`${w} ${t}: 급한 것 ${m.red}종 + 분실물 10 + 공지 — 빨강 먼저 · 잘린 칩 0 · ${w > 600 ? '빨강 모두 보임' : '숨은 빨강이 있으면 [+n]이 빨강'}`, m.red >= 5 && m.firstRed && !m.cut.length && (w > 600 ? m.redOn === m.red : m.redOn >= 1 && (m.redOn === m.red || m.moreRed)) && (m.n ? m.more === '+' + m.n : !m.more), JSON.stringify(m));
+        if (SHOT) await page.screenshot({ path: `${SHOT}/n1-${w}-${t}.png` });
+        if (m.n && t === 'board') { await page.click('[data-obmore]'); await page.waitForTimeout(150); const o = await see(); rec(`${w} [+n] 한 번 = 전부`, o.n === 0 && !o.cut.length && /접기/.test(o.more), JSON.stringify(o)); await page.click('[data-obmore]'); await page.waitForTimeout(150); } }
+      if (w === 1440) for (const th of ['light', 'dark']) { await goTab(page, 'center'); // 배지 · 고른 층 칩 글자 대비
+        const c = await page.evaluate(th => { document.documentElement.style.colorScheme = th; const cv = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), px = c => { cv.clearRect(0, 0, 1, 1); cv.fillStyle = c; cv.fillRect(0, 0, 1, 1); return [...cv.getImageData(0, 0, 1, 1).data]; }, L = c => px(c).slice(0, 3).map(v => (v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((a, v, i) => a + v * [.2126, .7152, .0722][i], 0);
+          const mk = (host, cls, tag) => { const e = document.createElement(tag); e.className = cls; e.textContent = '2'; host.appendChild(e); return e; }, rail = document.getElementById('rail') || document.body, chip = document.querySelector('.ccfl button[aria-pressed="true"]');
+          const E = { rail: mk(rail, 'tbadge', 'span'), chat: mk(document.body, 'chbadge', 'em'), chip: chip && mk(chip, 'ccjn', 'em') }, out = {};
+          for (const k in E) { const e = E[k]; if (!e) continue; let g = e; while (g && px(getComputedStyle(g).backgroundColor)[3] === 0) g = g.parentElement; const x = L(getComputedStyle(e).color), y = L(getComputedStyle(g).backgroundColor); out[k] = +((Math.max(x, y) + .05) / (Math.min(x, y) + .05)).toFixed(2); e.remove(); } document.documentElement.style.colorScheme = ''; return out; }, th);
+        rec(`${th} 배지(왼쪽 메뉴 · 채팅) · 고른 층 칩 숫자 대비 4.5 이상`, Object.keys(c).length === 3 && Object.values(c).every(v => v >= 4.5), JSON.stringify(c)); }
+      rec(`${w} 오류 없음`, !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).join('|') || '0'); await ctx.close(); }
     { // 급한 것이 숨지 않음(12:10 — 퇴실 시간 지남) · 옮긴 칸이 모두 있음
       const { ctx, page } = await boot(b, { time: D + 'T12:10:00+09:00' });
       const look = () => page.evaluate(() => { const v = e => !!e && !!e.offsetParent, T = q => [...document.querySelectorAll(q)].filter(v).map(e => e.textContent.replace(/\s+/g, ' ').trim());
@@ -78,7 +101,7 @@ if (require.main !== module) return;
       rec('공지 탭에서 [공지 쓰기 · 지난 공지]로 공지 창에 감', (await page.locator('#chatTabP .chntcw [data-ntcopen]').count()) === 1 && (await page.locator('#ccBar .ntcbtn').count()) === 0, '');
       await goTab(page, 'board'); const o = await look();
       rec('배치도: 진행 막대 없음 · 기한 지난 것은 빨간 칩(최대 3 + n)', o.bars === 0 && [/^퇴실 시간 지남 \d/, /^재실 안내 안 보냄 \d/, /^입실 준비 안 됨 \d/].some(r => o.hot.some(t => r.test(t))), JSON.stringify(o.hot));
-      if (await page.locator('[data-obmore][aria-expanded="false"]').count()) await page.click('[data-obmore]'); const o2 = await look();
+      if (await page.locator('[data-obmore][aria-expanded="false"]:not([hidden])').count()) await page.click('[data-obmore]'); const o2 = await look();
       rec('배치도: [+n]까지 펴면 기한 지난 셋이 모두 있음', [/^퇴실 시간 지남 \d/, /^재실 안내 안 보냄 \d/, /^입실 준비 안 됨 \d/].every(r => o2.hot.some(t => r.test(t))), JSON.stringify(o2.hot));
       rec('배치도: 다른 부서 · 새 분실물 = 칩 2개, 카드 0 · 커맨드 센터로 가는 단추 하나(왼쪽 메뉴)', o.fold.length === 2 && /^다른 부서 1/.test(o.fold[0]) && /^새 분실물 3/.test(o.fold[1]) && o.card === 0 && o.home === 1, JSON.stringify({ f: o.fold, home: o.home }));
       await page.click('[data-obfold="lost"]'); await page.waitForTimeout(200); await page.click('#obPanel [data-lostseen]'); await page.waitForTimeout(500);

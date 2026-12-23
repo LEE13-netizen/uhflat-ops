@@ -301,7 +301,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     st.led = r && r.book && r.range ? L.sheetByCheckin(r.book, r.range.from, r.range.to, chKey, B) : null;   // 예약표 장부(대조에서 빠진 금액 · 예약 없는 날 확인용)
     st.days = (r && r.range ? dayList(r.range) : dates).map(dayState);   // D: 날짜별 완료 상태(settle/daystate.js — 월 정산과 같은 함수)
     const badDays = r ? st.days.filter(s => s.k === "left").map(s => s.d) : [];
-    $("dBad").innerHTML = badDays.length ? "⚠ 확인 남은 날: " + badDays.slice(0, 8).map(d => `<button type="button" class="chip" data-d="${esc(d)}">${esc(d.slice(5).replace("-", "/"))}</button>`).join("") + (badDays.length > 8 ? ` 외 ${badDays.length - 8}일` : "") : "";
+    $("dBad").innerHTML = badDays.length ? "⚠ 확인 남은 날: " + badDays.slice(0, 8).map(d => `<button type="button" class="chip" data-d="${esc(d)}"${!all && d === one ? ` aria-current="date"` : ""}>${esc(d.slice(5).replace("-", "/"))}</button>`).join("") + (badDays.length > 8 ? ` 외 ${badDays.length - 8}일` : "") : "";
     const list = L.rows(byDate, dates, fileChs);
     const inSel = p => all || p.date === one;
     // 재검수 ③ C8 · C12: 풀이 = 불일치 예약 + 대조 못 한 예약표 예약 + 합계는 맞는데 날짜로 나뉜 차이
@@ -403,7 +403,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   //   결정 442: 동 화면이면 그 동 불일치 수 · 그 동 금액 차, 전체 판정(파일 범위 · 대조 안 함)은 [전체]에서
   function drawVerdict(cur, list) {
     const r = st.res, B = SettleBld.get(), V = st.V, one = cur.length === 1 ? cur[0] : null, T = D.sum(cur), nm = B === "all" ? "" : SettleBld.label(B);
-    $("memUse").innerHTML = SettleInfile.memHtml(r ? r.files : []);
+    $("memUse").innerHTML = SettleInfile.memHtml(r ? r.files : []) + (r && r.source !== "sync" ? SettleLedger.textNote(null) : st.sync && st.sync.ok ? SettleLedger.textNote(st.sync.parts, cur.map(x => x.d.slice(0, 7))) : "");
     let whole = "", diff, label;
     if (r && V) {
       if (B === "all" || !r.byDateB || !r.nCompared) { whole = V[1] + " · " + V[2]; if (r.nCompared) { diff = list.filter(a => a.file).reduce((a, x) => a + (x.diff || 0), 0); label = "금액 차 합(예약표 − 플랫폼)"; } }

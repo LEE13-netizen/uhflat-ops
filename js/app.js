@@ -146,9 +146,10 @@
     dl.innerHTML = st.staff.filter(x => x.active && x.dept === st.role).map(x => `<option value="${esc(x.name)}">`).join("");
   }
   // 야간 모드: 자동이면 야간 파트 시간(설정의 야간 시작~주간 시작)에 어둡게. 주간/야간으로 고정할 수도 있다.
-  // 2026-12-17 대표 결정(원문 "자동변경말고 다크모드로 주간모드 이렇게 두자"): 시간 · 기기 설정으로 자동 바꾸지 않음. [주간 모드] ↔ [다크 모드] 둘만, 기본 주간.
-  //   이 기기에만 저장(opsFrameUi:theme = day | night). 예전에 저장된 auto는 주간으로 본다
-  const THEME_NEXT = { auto: "night", day: "night", night: "day" };
+  // 2026-12-17 대표 결정(원문 "자동변경말고 다크모드로 주간모드 이렇게 두자"): 시간 · 기기 설정으로 자동 바꾸지 않음. [주간 모드] ↔ [다크 모드] 둘만.
+  //   이 기기에만 저장(opsFrameUi:theme = day | night). 
+  // 2026-12-23 대표 결정(원문 "둘다 블랙앤 그레이 느낌을 기본으로두고 주간 모두 변경할수있께"): 고르지 않은 기기는 다크로 시작(옛 값 auto 포함), 이미 [주간 모드]를 고른 기기는 그대로
+  const themeDay = () => mem.get("theme", "") === "day";
   const SUN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>`;
   const MOON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>`;
   function applyLang() {
@@ -157,8 +158,7 @@
     placeFind();   // 2026-12-07 업무 검색: 머리 단추 글자도 언어에 맞춘다
   }
   function applyTheme() {
-    const mode = mem.get("theme", "day") === "night" ? "night" : "day";
-    const dark = mode === "night";
+    const dark = !themeDay();
     document.documentElement.dataset.theme = dark ? "dark" : "light";
     mem.set("themeNow", dark ? "dark" : "light");   // [web] 2026-12-14 정산 화면(settle/theme.js)이 같은 밝기를 따르게 — 자동일 때 지금 정해진 값
     const b = $("themeBtn");
@@ -171,6 +171,9 @@
     document.documentElement.dataset.size = big ? "lg" : "";
     if ($("sizeBtn")) { $("sizeBtn").setAttribute("aria-pressed", String(big)); $("sizeBtn").textContent = big ? "가-" : "가+"; $("sizeBtn").title = big ? "글자 보통" : "글자 크게"; }
   }
+
+  // 단순 화면(룸메이드 · 시설)은 머리줄이 없어 모드 단추를 맨 아래 「로그아웃」 옆에 둔다(위 줄에 넣으면 긴 이름을 가림). 머리줄 단추와 같은 이름 · 동작 · 저장 칸
+  const fsThemeBtn = () => { const d = !themeDay(); return `<button type="button" class="lnk fsth" data-fstheme="1">${d ? MOON : SUN}<span>${d ? "다크 모드" : "주간 모드"}</span></button>`; };
 
   function renderHead() {
     applyTheme();
@@ -2501,7 +2504,7 @@
     if (st.role === "FO" && !demo) svcRows().forEach(x => { if (foSvcNeed(x)) needIds.add(x.id); });   // [web] 입실 가능·키핑 퇴실 확인 미확인
     return { needIds, hotIds };
   }
-  const FP_EDGE = "테두리: 빨강 = 긴급 · 주황 = 미확인 · 진한 선 = 열린 업무";
+  const FP_EDGE = "꽉 찬 빨강 = 긴급 · 주황 테두리 = 미확인 · 색이 찬 칸 = 열린 업무 · 퇴실 · 정비 중";
   function centerMap() {
     const m = ccMode(); if (m === "chat") return "";
     if (boardM() === DEMO && st.store !== "db") return connCard("운영판");
@@ -2510,7 +2513,7 @@
     const jobs = (b, f) => fpRoomsOn(M, b, f).reduce((a, r) => a + ((by.get(OPS.Rooms.roomId(b, r.no)) || []).length ? 1 : 0), 0);
     const total = blds.reduce((a, bd) => a + OPS.Layout.floors(M, bd.id).reduce((x, f) => x + jobs(bd.id, f), 0), 0);
     // 결정 366 = 가: 범례 = 색 칩 4개(긴 회색 문장 대신). 뜻은 같음(315 테두리 · 264 타 운영사)
-    const head = `<div class="ccmh"><b>할 일 있는 방 <span class="num">${total}</span>실</b><ul class="cclg" aria-label="${esc(FP_EDGE)} · 숫자 = 건수 · 방을 누르면 객실 창"><li><i class="e-hot"></i>긴급</li><li><i class="e-need"></i>미확인</li><li title="칸의 숫자 = 열린 업무 건수"><i class="e-job"></i>열린 업무</li><li><i class="e-oth"></i>타 운영사</li></ul></div>`;   // 결정 473: 범례는 짧게(한 줄) — 「같이」에서는 동 칩과 같은 줄
+    const head = `<div class="ccmh"><b>열린 업무 있는 방 <span class="num">${total}</span>실</b><ul class="cclg" aria-label="${esc(FP_EDGE)} · 숫자 = 건수 · 방을 누르면 객실 창"><li><i class="e-hot"></i>긴급</li><li><i class="e-need"></i>미확인</li><li title="칸의 숫자 = 열린 업무 건수"><i class="e-job"></i>열린 업무</li><li><i class="e-oth"></i>타 운영사</li></ul></div>`;   // 결정 473: 범례는 짧게(한 줄) — 「같이」에서는 동 칩과 같은 줄
     if (m === "map" || fpPhone()) {
       // 「현황판 크게」(PC) · 휴대폰 [현황판]: 모든 층, 할 일 있는 층이 맨 위(324)
       const fl = Array.from(new Set(blds.flatMap(bd => OPS.Layout.floors(M, bd.id)))).sort((x, y) => +y - +x);
@@ -3969,11 +3972,11 @@
     const t = e.target.closest ? e.target : null; if (!t) return;
     const ob = t.closest("[data-lnadd]"); if (ob) { e.stopPropagation(); lnAddOpen(ob.dataset.lnadd); return; }
     const D = st.lnAddD; if (!D || D.busy || !t.closest("#dlg")) return;
-    const pn = t.closest("[data-lnadd-n]"); if (pn) { const [k, v] = pn.dataset.lnaddN.split("."); D.v[k] = +v; $("dlgBody").innerHTML = OPS.HkLinen.addDlg(D); return; }
+    const pn = t.closest("[data-lnadd-n]"); if (pn) { const [k, v] = pn.dataset.lnaddN.split("."); if ((D.v[k] || 0) !== +v) D.at = 0; D.v[k] = +v; $("dlgBody").innerHTML = OPS.HkLinen.addDlg(D); return; }
     if (t.closest("[data-lnadd-ok]")) {
       const id = D.id, T = st.svcDate, cur = st.svc[id] || null, ok = t.closest("[data-lnadd-ok]");
-      D.busy = true; ok.disabled = true; ok.textContent = "저장 중…";   // 두 번 누르면 추가 기입이 두 줄
-      try { const doc = await OPS.Svc.lnAdd(T, id, cur, actor(), D.v); st.svc[id] = Object.assign({ id: OPS.Svc.sid(T, id) }, doc); st.lnAddD = null; $("dlg").close(); render();
+      D.busy = true; if (!D.at) D.at = Date.now(); ok.disabled = true; ok.textContent = "저장 중…";   // 두 번 누르면 추가 기입이 두 줄
+      try { const doc = await OPS.Svc.lnAdd(T, id, cur, actor(), D.v, D.at); st.svc[id] = Object.assign({ id: OPS.Svc.sid(T, id) }, doc); st.lnAddD = null; $("dlg").close(); render();
         toast(`✓ ${D.title} 린넨 추가 기입 · ${OPS.HkLinen.txt(OPS.HkLinen.vec(D.v))} → 오늘 투입 · 걷음 합계에 더해졌습니다`, "ok"); }
       catch (err) { flash(err.message || String(err)); if (st.lnAddD === D) $("dlgBody").innerHTML = OPS.HkLinen.addDlg(D); }
       finally { D.busy = false; }
@@ -4743,7 +4746,7 @@
         <div class="sa"><span class="w ${slow ? "warnt" : ""}">요청 ${esc(whoLine(d, { short: true }))} (${age < 60 ? age + "분" : durTxt(age * 60000)} 전)${d.go ? ` · 출발 ${esc(whoLine(d.go, { short: true }))}` : ""}${d.done ? ` · 완료 ${esc(whoLine(d.done, { short: true }))}${d.done.note ? " (" + esc(d.done.note) + ")" : ""}` : ""}${d.fail ? ` · 불가(${esc(whoLine(d.fail, { short: true }))}): ${esc(d.fail.why)}` : ""}</span>
           ${D.isOpen(d) && hk ? `${d.go ? "" : `<button type="button" class="btn sm" data-desk="go" data-id="${esc(d.id)}">가는 중</button>`}<button type="button" class="btn sm main" data-desk="done" data-id="${esc(d.id)}">완료</button><button type="button" class="btn sm" data-desk="part" data-id="${esc(d.id)}">일부만</button><button type="button" class="btn sm" data-desk="fail" data-id="${esc(d.id)}">못 함</button>` : ""}
           ${D.isOpen(d) && role === "FO" ? `<button type="button" class="btn sm main" data-desk="fodone" data-id="${esc(d.id)}" title="하우스맨이 없는 시간에 프론트가 직접 갖다 드렸을 때 누릅니다">프론트가 처리 완료</button>` : ""}
-          ${D.isOpen(d) && fo ? `<button type="button" class="lnk" data-desk="cancel" data-id="${esc(d.id)}">취소</button>` : ""}
+          ${D.canCancel(d, deskWho()) ? `<button type="button" class="lnk" data-desk="cancel" data-id="${esc(d.id)}">취소</button>` : ""}
           ${!D.isOpen(d) && !d.cancel && fo ? `<button type="button" class="lnk" data-desk="reopen" data-id="${esc(d.id)}">다시 요청</button>` : ""}</div>
         ${st.dNote === d.id ? `<div class="sedit"><input id="dn-${esc(d.id)}" maxlength="80" placeholder="${st.dNoteKind === "fail" ? "이유 예: 바스 타월 재고 없음 / no bath towel" : "한 것 예: 바스 타월 대신 페이스 타월 4"}"><div class="acts" style="margin:0"><button type="button" class="btn sm main" data-desk="${st.dNoteKind === "fail" ? "failok" : "partok"}" data-id="${esc(d.id)}">저장</button><button type="button" class="btn sm" data-desk="noteclose" data-id="${esc(d.id)}">닫기</button></div></div>` : ""}
       </div>`;
@@ -5089,6 +5092,7 @@
     }
     return false;
   }
+  const deskWho = () => { const A = OPS.Auth || {}; return { uid: st.me ? st.me.id : "", dept: OPS.isMgr(st.role) ? "MG" : st.role, head: !!(A.kind === "personal" && A.head), owner: !!A.owner }; };
   async function deskAct(act, id) {
     const D = OPS.Desk, a = actor(), d = st.deliv.find(x => x.id === id);
     try {
@@ -5104,7 +5108,11 @@
       else if (act === "noteclose") { st.dNote = null; render(); return; }
       else if (act === "partok") { const v = $("dn-" + id).value.trim(); if (!v) throw new Error("실제로 한 것을 적어 주십시오."); await D.done(d, a, v); st.dNote = null; }
       else if (act === "failok") { await D.fail(d, a, $("dn-" + id).value); st.dNote = null; }
-      else if (act === "cancel") await D.cancel(d, a);
+      else if (act === "cancel") {
+        if (!D.canCancel(d, deskWho())) return;
+        if (d.uid && d.uid !== a.uid && !confirm(`${D.whose(d)}입니다.\n\n${d.no}호 · ${D.line(d)}\n\n취소할까요? 누가 취소했는지 기록에 남습니다.`)) return;   // 결정 489: 남이 올린 것은 누가 올렸는지 보고 한 번 더
+        await D.cancel(d, a);
+      }
       else if (act === "reopen") await D.reopen(d, a);
     } catch (e) { flash(e.message || String(e)); }
   }
@@ -5821,7 +5829,23 @@
   let baseTitle = "";
   // [web] 2026-12-18 대표 결정 289(Ops 정리 — 설계 docs/업무채팅-웹푸시-설계메모.md 7장): 띠 = "지금 손대야 하고 기한이 지난 것"(긴급)만 빨강, 한 번에 최대 3개(+n 누르면 나머지).
   //   상태 숫자(퇴실 처리 · 입실 준비)는 진행 막대(예: 퇴실 처리 32/114)로 — 남은 숫자를 빨간 알림으로 보이지 않는다. 긴급 판정은 OB_URGENCY 그대로(결정 279).
-  const OB_MAX = 3;
+  // 2026-12-23 재검수 N1 · N2(Ops 11기): 개수(3개)로 자르지 않고 띠 폭에 들어가는 만큼, 급한 순서로 — 빨강이 새 분실물 · 공지에 밀려 「+n」 뒤로 숨지 않게.
+  //   순서 = ① 「중요」 고정(공지 전) · 시간 지남 · 긴급 ② 프론트가 답할 것 · 다른 부서 ③ 나머지 급한 것 ④ 공지 ⑤ 새 분실물 ⑥ 상태 숫자
+  const OB_LATER = ["o-indefect", "o-vipwait", "asgwait"];
+  const obRank = x => x.fold ? (x.fold === "lost" ? 5 : x.urg ? 0 : 1) : x.ntc ? 4 : !x.urg ? 6 : (x.k || x.id) === "reply" ? 1 : OB_LATER.includes(x.k || x.id) ? 2 : 0;
+  // 못 들어간 칩은 오른쪽 끝 [+n]으로(누르면 전부). 601px부터는 빨강이 한 줄에 다 안 들어가면 두 줄까지 쓰고, 그래도 남으면 [+n]이 빨강
+  function obFit() {
+    const bar = $("openbar"), row = bar && bar.querySelector(".obr"); if (!row || !row.clientWidth) return;
+    const more = row.querySelector(".ob.more"), C = [...row.querySelectorAll(".ob:not(.more)")], sep = row.querySelector(".obsep");
+    bar.classList.remove("ob2"); C.forEach(e => { e.hidden = false; }); if (sep) sep.hidden = false; if (!more || st.obMore) return;
+    more.hidden = true; const V = C.filter(e => e.offsetWidth), room = () => row.scrollWidth <= row.clientWidth + 1;
+    if (!V.length || room()) return;
+    const red = e => e.classList.contains("hot");
+    const show = n => { V.forEach((e, i) => { e.hidden = i >= n; }); if (sep) sep.hidden = !V.slice(0, n).some(e => !red(e)); const H = V.slice(n);
+      more.hidden = !H.length; more.textContent = "+" + H.length; more.classList.toggle("hot", H.some(red)); more.title = "안 보이는 알림: " + H.map(e => e.textContent.replace(/[▾▴]/g, "").replace(/\s+/g, " ").trim()).join(" · "); return H; };
+    const fit = ok => { let a = 1, b = V.length; while (a < b) { const m = (a + b + 1) >> 1; show(m); if (ok()) a = m; else b = m - 1; } return show(a); };
+    if (fit(room).some(red) && innerWidth > 600) { bar.classList.add("ob2"); const h = V[0].offsetHeight; fit(() => row.scrollHeight <= h * 2 + 14); }
+  }
   // [web] 2026-12-18 대표 결정 298 = 가: 「중요」 고정(부서장이 채팅 글을 고정)은 이 띠와 한 묶음 — 긴급으로 맨 앞(최근 고정 먼저), 기존 긴급과 합쳐 최대 3개(+n).
   //   고정 저장 · 볼 사람 · 끝나면 자동 내림은 채팅(0074, 「업무 채팅 B」) 쪽 OPS.ChatPins.list()가 정한다. 없으면(채팅 전) 아무것도 안 함.
   //   근무 동이 고정된 직원은 다른 동 고정을 숨긴다. 누르면 OPS.ChatPins.open(id)(그 글 · 연결 업무).
@@ -5832,8 +5856,8 @@
     const lk = bScoped();
     return A.filter(x => x && x.id != null && x.label && (!lk || !x.b || x.b === st.rb))
       .sort((x, y) => (y.at || 0) - (x.at || 0))
-      .map(x => x.notice ? { k: "", id: "pin", pin: String(x.id), label: "공지 · " + String(x.label).slice(0, 24), n: 1, urg: true, title: String(x.title || "") }
-        : ({ k: "", id: "pin", pin: String(x.id), label: (OPS.Notices && OPS.Notices.state && OPS.Notices.state().on ? "공지 · " : "중요 · ") + String(x.label).slice(0, 24), n: 1, urg: true,   // 공지가 켜지면 옛 「중요」 고정도 「공지」 이름 하나(결정 345, 원칙 6)
+      .map(x => x.notice ? { k: "", id: "pin", pin: String(x.id), label: "공지 · " + String(x.label).slice(0, 24), n: 1, ntc: true, title: String(x.title || "") }
+        : ({ k: "", id: "pin", pin: String(x.id), label: (OPS.Notices && OPS.Notices.state && OPS.Notices.state().on ? "공지 · " : "중요 · ") + String(x.label).slice(0, 24), n: 1, ...(OPS.Notices && OPS.Notices.state && OPS.Notices.state().on ? { ntc: true } : { urg: true }),   // 공지가 켜지면 옛 「중요」 고정도 「공지」 이름 하나(결정 345, 원칙 6)
         title: (x.title ? String(x.title).slice(0, 120) + " — " : "") + (x.by ? x.by + " 님이 고정" : "고정됨") + ". 누르면 그 글로 갑니다." }));
   }
   function openProg() {
@@ -5891,23 +5915,24 @@
     const L = off ? [] : chatPins().concat(openItems().filter(x => !(inProg.has(x.k) && (noP ? !x.urg : x.k === "pre" || !x.urg))));
     const NP = P.find(x => x.note); if (NP && NP.late) L.push(noteLate(NP));
     const P0 = P; P = ccL || noP ? [] : P0;   // 결정 367 = 가: 커맨드 센터는 진행 막대를 위 KPI 한 줄(ccKpi)에서 보이므로 띠에서는 뺌(같은 숫자 두 번 안 보이게)
-    const U = L.filter(x => x.urg), N = L.filter(x => !x.urg), more = U.length > OB_MAX && !st.obMore ? U.length - OB_MAX : 0;
-    const hot = U.reduce((a, x) => a + x.n, 0), tot = L.reduce((a, x) => a + x.n, 0);
-    const F = off ? [] : obFolds();
+    const F = off ? [] : obFolds(), U = L.filter(x => x.urg);
+    const A = L.concat(F.map(x => ({ fold: x.k, urg: !!x.hot, f: x }))).map((x, i) => [obRank(x), i, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]), split = A.findIndex(x => obRank(x) === 6);
+    L.sort((x, y) => obRank(x) - obRank(y));
+    const hot = L.reduce((a, x) => a + (x.urg || x.ntc ? x.n : 0), 0), tot = L.reduce((a, x) => a + x.n, 0);
     bar.hidden = !L.length && !P.length && !ex && !F.length;
-    bar.className = "openbar" + (hot ? " hot" : "") + (L.length && P.length ? " pgfold" : "") + (st.obProg ? " pgopen" : "") + (ccL ? " ccline" : !fpPhone() ? " obline" : "");   // #649 C3(2026-12-19): 커맨드 센터 밖 PC 화면도 같은 한 줄(칩 | 진행 막대) — 2단 카드 대신
-    const btn = x => x.pin ? `<button type="button" class="ob hot obpin" data-pinopen="${esc(x.pin)}" title="${esc(x.title)}">${esc(x.label)}</button>` : `<button type="button" class="ob ${x.urg ? "hot" : "n"}" ${x.note ? `data-notego="1"` : `data-gotab="${x.tab}"`} ${x.ctab ? `data-ctabgo="${x.ctab}"` : ""} ${x.k ? `data-bfset="${x.k}"` : ""} ${x.fx ? `data-fxlist="1"` : ""} ${x.asg ? `data-asgnone="1"` : ""} ${x.title ? `title="${esc(x.title)}"` : ""}>${esc(x.label)} <b>${x.n}</b></button>`;
-    const shownU = more ? U.slice(0, OB_MAX) : U;
-    const foldB = F.map(x => `<button type="button" class="ob obf ${x.hot ? "hot" : "warn"}${Date.now() - ((st.obNew || {})[x.k] || 0) < 8000 ? " obnew" : ""}" data-obfold="${x.k}" aria-expanded="${st.obFold === x.k}" aria-controls="obPanel" title="${esc(x.title)}">${esc(x.label)} <b>${x.n}</b> <span aria-hidden="true">${st.obFold === x.k ? "▴" : "▾"}</span></button>`).join("");
+    bar.className = "openbar" + (U.length || F.some(x => x.hot) ? " hot" : "") + (L.length && P.length ? " pgfold" : "") + (st.obProg || st.obMore ? " pgopen" : "") + (st.obMore ? " obopen" : "") + (ccL ? " ccline" : !fpPhone() ? " obline" : "");   // #649 C3(2026-12-19): 커맨드 센터 밖 PC 화면도 같은 한 줄(칩 | 진행 막대) — 2단 카드 대신
+    const btn = x => x.pin ? `<button type="button" class="ob ${x.ntc ? "warn" : "hot"} obpin" data-pinopen="${esc(x.pin)}" title="${esc(x.title)}">${esc(x.label)}</button>` : `<button type="button" class="ob ${x.urg ? "hot" : "n"}" ${x.note ? `data-notego="1"` : `data-gotab="${x.tab}"`} ${x.ctab ? `data-ctabgo="${x.ctab}"` : ""} ${x.k ? `data-bfset="${x.k}"` : ""} ${x.fx ? `data-fxlist="1"` : ""} ${x.asg ? `data-asgnone="1"` : ""} ${x.title ? `title="${esc(x.title)}"` : ""}>${esc(x.label)} <b>${x.n}</b></button>`;
+    const foldB = x => `<button type="button" class="ob obf ${x.hot ? "hot" : "warn"}${Date.now() - ((st.obNew || {})[x.k] || 0) < 8000 ? " obnew" : ""}" data-obfold="${x.k}" aria-expanded="${st.obFold === x.k}" aria-controls="obPanel" title="${esc(x.title)}">${esc(x.label)} <b>${x.n}</b> <span aria-hidden="true">${st.obFold === x.k ? "▴" : "▾"}</span></button>`;
     const prog = P.length ? `<div class="obp">${P.map(x => { const pc = Math.round(100 * x.done / x.all);
       return `<button type="button" class="obpg${x.late ? " late" : ""}" ${x.note ? `data-notego="1"` : `data-gotab="board" data-bfset="${x.bf || x.k}"`} title="${esc(x.title)}"><span class="obpt"><span class="obl" data-s="${esc(x.short || x.label)}">${esc(x.label)}</span> <b>${x.done}/${x.all}</b>${x.late ? `<em> · ${esc(x.late)}</em>` : x.due ? `<span class="obdue"> · ${esc(x.due)}</span>` : ""}</span><i class="obbar" aria-hidden="true"><u style="width:${pc}%"></u></i></button>`; }).join("")}</div>` : "";
-    bar.innerHTML = (L.length || F.length ? `<div class="obr obscroll">${L.length ? `<b class="obh">${esc(OPS.deptName(st.role))} 미마감</b>` : ""}${U.length ? `<span class="obk">지금 손댈 것</span>` : ""}${foldB}${shownU.map(btn).join("")}${more ? `<button type="button" class="ob more" data-obmore="1" aria-expanded="false" title="긴급 ${U.length}개 중 ${OB_MAX}개만 보입니다">+${more}</button>` : U.length > OB_MAX ? `<button type="button" class="ob more" data-obmore="1" aria-expanded="true">접기</button>` : ""}${N.length && U.length ? `<span class="obsep" aria-hidden="true"></span>` : ""}${N.map(btn).join("")}${NP && !NP.late && !ccL && !noP ? `<button type="button" class="ob n obnote" data-notego="1" title="${esc(NP.title)}">재실 안내 <b>${NP.done}/${NP.all}</b></button>` : ""}${P.some(x => !x.note) ? `<button type="button" class="ob obpgt" data-obprog="1" aria-expanded="${!!st.obProg}">${esc(P.filter(x => !x.note).map(x => (x.short || x.label) + " " + x.done + "/" + x.all).join(" · "))} ${st.obProg ? "▴" : "▾"}</button>` : ""}</div>` : "") + prog + (ex ? `<div class="obx">${ex}</div>` : "");
+    bar.innerHTML = (L.length || F.length ? `<div class="obr obscroll">${L.length ? `<b class="obh">${esc(OPS.deptName(st.role))} 미마감</b>` : ""}${U.length ? `<span class="obk">지금 손댈 것</span>` : ""}${A.map((x, i) => (i && i === split ? `<span class="obsep" aria-hidden="true"></span>` : "") + (x.fold ? foldB(x.f) : btn(x))).join("")}${NP && !NP.late && !ccL && !noP ? `<button type="button" class="ob n obnote" data-notego="1" title="${esc(NP.title)}">재실 안내 <b>${NP.done}/${NP.all}</b></button>` : ""}${P.some(x => !x.note) ? `<button type="button" class="ob obpgt" data-obprog="1" aria-expanded="${!!st.obProg}">${esc(P.filter(x => !x.note).map(x => (x.short || x.label) + " " + x.done + "/" + x.all).join(" · "))} ${st.obProg ? "▴" : "▾"}</button>` : ""}<button type="button" class="ob more" data-obmore="1" aria-expanded="${!!st.obMore}"${st.obMore ? ">접기" : " hidden>"}</button></div>` : "") + prog + (ex ? `<div class="obx">${ex}</div>` : "");
     const pn = obPanel(bar), cur = F.find(x => x.k === st.obFold);
     if (!cur) st.obFold = "";
     pn.hidden = !cur; pn.innerHTML = cur ? cur.html() : "";   // 접기 = 같은 칩을 한 번 더
     if (!baseTitle) baseTitle = document.title;
     document.title = (tot ? `(${tot}) ` : "") + baseTitle;
     st.openSummary = { hot, tot, text: L.slice(0, 3).map(x => x.label + " " + x.n).join(" · ") };
+    obFit(); if (!bar.ro && window.ResizeObserver) { bar.ro = new ResizeObserver(() => { const w = bar.clientWidth; if (w !== bar.obw) { bar.obw = w; obFit(); fitHead(); } }); bar.ro.observe(bar); }
     if (typeof fitHead === "function") fitHead();   // [web] 2026-12-14 v3.76: 띠가 생기고 없어질 때 붙은 높이(--stk) 다시
   }
   document.addEventListener("ops:chatpins", () => paintOpenBar());
@@ -9898,7 +9923,7 @@
         ${P.off.length + P.done.length ? `<details class="fsfold" data-fold="hk"${foldOpen("hk", false) ? " open" : ""}><summary><span>청소 X</span> <b>${P.off.length}</b><span class="dot">·</span><span>끝난 방</span> <b>${P.done.length}</b></summary><div class="fsms">${P.off.concat(P.done).map(x => fsMini(x, twoB)).join("")}</div></details>` : ""}`;
     return `<div class="fs fshk" id="fsView">${head}${phBar()}${asgCardHtml(AD)}${yBar}${card}${nowNx}${SC.y ? "" : sum}${hintTop}<div class="fslist">${body}</div>
       ${mineHtml({}, "최근 내 기록")}
-      ${OPS.Auth ? `<p class="fsout"><button type="button" class="lnk" data-fslogout="1">로그아웃</button></p>` : ""}${fsVerBtn(en)}
+      <p class="fsout">${fsThemeBtn()}${OPS.Auth ? `<button type="button" class="lnk" data-fslogout="1">로그아웃</button>` : ""}</p>${fsVerBtn(en)}
       ${lgMineFs()}<div class="fsbar"><button type="button" class="fsrep" data-fsopen="rep">⚠ 문제 알리기</button>${OPS.LinenLedger && lgCan().write ? `<button type="button" class="fshelp fslg" data-lgnew="1">${OPS.LinenLedger.btnName()}</button>` : ""}<button type="button" class="fshelp" data-fsopen="help">🙋 도움</button>${chatBar(true)}</div></div>`;
   }
   // ---------- [web] 2026-12-07 고장 신고 사진 1장(대표 결정 ② · DB 규칙 0038) ----------
@@ -10376,7 +10401,7 @@
       ${P.sent.length ? `<details class="fsfold" data-fold="fmsent"${foldOpen("fmsent", false) ? " open" : ""}><summary><span>확인 기다림</span> <b>${P.sent.length}</b></summary><div class="fsms">${P.sent.map(fmMini).join("")}</div></details>` : ""}
       ${(F => F.n ? `<details class="fsfold fofold" data-fold="fofold"${foldOpen("fofold", false) ? " open" : ""}><summary><span>프론트가 대신 처리한 일</span> <b>${F.n}</b></summary><p class="sub hint">${FO_HINT}</p><div class="folist">${foRows(F)}</div></details>` : "")(foDoneFor("FM"))}
       ${mineHtml({}, "최근 내 기록")}
-      ${OPS.Auth ? `<p class="fsout"><button type="button" class="lnk" data-fslogout="1">로그아웃</button></p>` : ""}${fsVerBtn(en)}
+      <p class="fsout">${fsThemeBtn()}${OPS.Auth ? `<button type="button" class="lnk" data-fslogout="1">로그아웃</button>` : ""}</p>${fsVerBtn(en)}
       <div class="fsbar"><button type="button" class="fsrep" data-fsopen="rep">⚠ 문제 알리기</button><button type="button" class="fshelp" data-fsopen="help">🙋 도움</button>${chatBar(false)}</div></div>`;
   }
   async function fmMove(t, to, note, okMsg, el, extra) {
@@ -10469,7 +10494,7 @@
   document.addEventListener("pointerdown", e => { const r = e.target.closest && e.target.closest("[data-fsrow]"); if (r) st.fsRoom = r.dataset.fsrow; }, true);
   document.addEventListener("change", e => { const t = e.target; if (t && t.id === "fsEta" && /^\d{4}-\d{2}-\d{2}$/.test(t.value || "")) fmPick("eta", t.value, t.dataset.id, null); });   // [web] 2026-12-07 예정일 날짜 고르기
   document.addEventListener("click", e => {
-    const t = e.target.closest && e.target.closest("[data-fsy], [data-fssnd], [data-fslang], [data-fsopen], [data-fssend], [data-fsack], [data-fslogout], [data-fsall], [data-fmact], [data-fmopen], [data-fmpick], [data-fsb]"); if (!t) return;
+    const t = e.target.closest && e.target.closest("[data-fsy], [data-fssnd], [data-fslang], [data-fstheme], [data-fsopen], [data-fssend], [data-fsack], [data-fslogout], [data-fsall], [data-fmact], [data-fmopen], [data-fmpick], [data-fsb]"); if (!t) return;
     if (t.dataset.fsy) { fsYSet(t.dataset.fsy === "1"); return; }
     if (t.dataset.fsall) { const v = t.dataset.fsall; tabMem.set(v === "2" ? "fsAllM" : "fsAll", v !== "0" ? OPS.ymd(Date.now()) : ""); if (v === "0") tabMem.set("fsAllM", ""); render(); window.scrollTo(0, 0); return; }   // 배정이 없는 날 전체 방 보기 · 닫기
     if (t.dataset.fmact) { fmAct(t.dataset.fmact, t.dataset.id, t); return; }
@@ -10477,6 +10502,7 @@
     if (t.dataset.fmpick) { fmPick(t.dataset.fmpick, t.dataset.code, t.dataset.id, t); return; }
     if (t.dataset.fsb) { st.fsB = t.dataset.fsb; t.parentNode.querySelectorAll("[data-fsb]").forEach(x => x.setAttribute("aria-pressed", String(x === t))); return; }
     if (t.dataset.fssnd) { sndSet(!Snd.on()); render(); return; }   // 2026-12-07 알림 소리 켬 · 끔(이 기기)
+    if (t.dataset.fstheme) { $("themeBtn").click(); render(); return; }   // 머리줄 화면 모드 단추와 같은 동작
     if (t.dataset.fslang) { $("langBtn").click(); render(); return; }   // 머리줄 언어 단추와 같은 동작(기기에 저장)
     if (t.dataset.fsopen) { fsSheet(t.dataset.fsopen); return; }
     if (t.dataset.fssend) { fsSend(t.dataset.fskind, t.dataset.fssend, t); return; }
@@ -10997,6 +11023,7 @@
     if (tb) { st.tab = tb.dataset.tab; st.bf = ""; st.fxList = false; render(); toTop(); return; }
     const cj = e.target.closest("[data-ctljump]");   // [web] 2026-12-07 운영 요약 큰 숫자 → 같은 화면의 손볼 곳 · 객실 칸으로
     if (cj) { const z = document.querySelector(".ctl-" + cj.dataset.ctljump); if (z) z.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth", block: "start" }); return; }
+    if (st.obMore && e.target.closest("#openbar :is([data-gotab],[data-notego],[data-pinopen])")) st.obMore = false;   // 펼친 띠에서 하나를 고르면 다시 접힘 — 고른 목록이 첫 화면에 보이게
     if (e.target.closest("[data-obprog]")) { st.obProg = !st.obProg; paintOpenBar(); return; }   // [web] 2026-12-18 휴대폰: 긴급 칩이 있을 때 진행 막대 줄은 눌러서 펼침(띠 높이 60px)
     { const cg = e.target.closest("[data-chatgo]"); if (cg) { e.preventDefault(); e.stopPropagation(); if (OPS.Chat && typeof OPS.Chat.open === "function") OPS.Chat.open(+cg.dataset.chatgo); return; } }   // [web] 2026-12-18 결정 326: 청소표 「채팅」 → 그 글
     { const pe = e.target.closest("[data-pinopen]"); if (pe) { const v = pe.dataset.pinopen; if (/^n:/.test(v)) { if (OPS.Notices) OPS.Notices.open(v.slice(2)); return; } const CP = OPS.ChatPins; if (CP && typeof CP.open === "function") CP.open(v); return; } }   // 공지(n:번호)는 공지 창   // [web] 2026-12-18 결정 298 「중요」 고정 → 그 채팅 글
@@ -11007,7 +11034,7 @@
     if (e.target.closest("[data-fxlist='0']")) { st.fxList = false; render(); toTop(); return; }   // 「열린 하자」 목록(fxView) → 처리 대기 전체
     const bfb = e.target.closest("[data-bf]");
     if (bfb) { if (bfb.disabled) return; const k = bfb.dataset.bf; st.bf = st.bf === k ? "" : k; render(); return; }
-    if (e.target.closest("#themeBtn")) { mem.set("theme", THEME_NEXT[mem.get("theme", "day")] || "day"); applyTheme(); return; }
+    if (e.target.closest("#themeBtn")) { mem.set("theme", themeDay() ? "night" : "day"); applyTheme(); return; }
     if (e.target.closest("#langBtn")) {
       // 영문 화면: 기기마다 저장. 한국어로 돌아갈 때는 새로 그려야 원래 글자가 돌아오므로 다시 불러온다
       const en = mem.get("lang", "ko") !== "en";

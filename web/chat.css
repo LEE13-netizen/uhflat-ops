@@ -3,7 +3,7 @@
 .chatbtn svg{width:19px;height:19px}
 @media(min-width:601px){.top>.chatbtn{margin-left:auto}.top>.chatbtn~.findbtn{margin-left:0}}
 @media(max-width:1279px){.chatbtn span{display:none}.chatbtn{padding:0;width:44px;justify-content:center}}
-.chbadge{position:absolute;top:2px;right:2px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--hot);color:#fff;font:700 11px/18px var(--font-num);font-style:normal;text-align:center}
+.chbadge{position:absolute;top:2px;right:2px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--hot);color:var(--on-hot,#fff);font:700 11px/18px var(--font-num);font-style:normal;text-align:center}
 .chbadge[hidden]{display:none}
 /* 단순 화면(룸메이드 · 시설) 아래 단추 줄의 [커맨드 센터] · [업무 대화] 칸 — 2026-12-23 E2: 떠 있던 둥근 단추를 줄 안으로(아래 단추를 가리지 않게) */
 .fsbar .fscc{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;line-height:1.15}
@@ -114,10 +114,10 @@ body.cc-on #view{grid-area:view;min-width:0}
 .fpw.cc .ccmh b{font-size:15px}
 .fpw.cc .cch3{margin:8px 0 6px;font-size:15px;font-weight:600}
 .fpw.cc .ccfl button{min-width:52px}
-.ccjn{font-style:normal;font-weight:700;color:var(--hot)}
+.ccjn{font-style:normal;font-weight:700;color:var(--hot)}.chips button[aria-pressed=true] .ccjn{color:inherit}   /* 고른 칩은 검정 바탕(다크 흰 바탕)이라 칩 글자색으로 — 재검수 N5 */
 .fpw.cc .fpc.ops.job{z-index:2}
 .fpw.cc .ccbdg{position:absolute;bottom:calc(100% - 4px);right:-6px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--ink);color:var(--card);font:700 10px/16px var(--font-num);text-align:center;box-shadow:0 0 0 2px var(--card);pointer-events:none}
-.fpw.cc .fpc.ops.hot .ccbdg{background:var(--hot-line);color:#fff}
+.fpw.cc .fpc.ops.hot .ccbdg{background:var(--hot-line);color:var(--on-hot,#fff)}
 .fpw.cc .fpc.ops{overflow:visible}
 /* 해석 미리보기 · 결과 줄(2차-나) */
 .chprev{position:absolute;left:14px;right:70px;bottom:100%;pointer-events:none}

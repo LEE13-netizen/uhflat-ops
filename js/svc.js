@@ -379,14 +379,14 @@
     //   한 줄 = 교체한 수(걷은 수 = 넣은 수) 8품목. 앞에 덧붙이기만(최근 20줄), 누가 · 언제 남음. 청소 단계 칸이 아니라 0053 · 0059 담당 검사 밖 — DB 변경 없음
     //   2026-12-23 재검수 B9: "내가 본 줄들이 그대로일 때만" 저장하고(0012 ops_merge_if), 그 사이 다른 사람이 적었으면 새 줄들을 읽어 그 위에 다시 붙인다 — 예전에는 늦은 사람이 앞 사람 줄을 덮어썼다.
     //   20줄이 넘으면 오래된 줄이 합계에서 조용히 빠지던 것 → 60줄까지 모두 두고, 넘으면 저장하지 않고 알린다
-    lnAdd: async (date, id, cur, actor, v) => {
+    lnAdd: async (date, id, cur, actor, v, at) => {   // at(선택) = 이 창에서 처음 누른 시각. 응답을 잃고 같은 수로 다시 누르면 같은 값이 와서 이미 들어간 줄을 알아본다
       const x = lnVals(v || {}); delete x.bed;
       const n = LN_K.reduce((a, k) => a + x[k], 0);
       if (!n) throw new Error("더 갈은 린넨 수를 하나 이상 눌러 주십시오.");
-      const row = by(actor, x), act = "린넨 추가 기입 (" + LN_K.filter(k => x[k]).map(k => LN_SH[k] + x[k]).join(" ") + ")", store = S();
+      const row = Object.assign(by(actor, x), at ? { at } : {}), act = "린넨 추가 기입 (" + LN_K.filter(k => x[k]).map(k => LN_SH[k] + x[k]).join(" ") + ")", store = S();
       for (let i = 0, base = cur; ; i++) {
         const had = Array.isArray(base && base.lnAdd) ? base.lnAdd : [];
-        if (i > 0 && had.some(z => z && z.at === row.at && z.uid === row.uid && sameStamp(z, row))) { const d = Object.assign({}, base); delete d.id; return d; }   // 응답만 못 받고 이미 들어간 줄
+        if ((i > 0 || at) && had.some(z => z && z.at === row.at && (z.uid || "") === row.uid && LN_K.every(k => (z[k] || 0) === (row[k] || 0)))) { const d = Object.assign({}, base); delete d.id; return d; }   // 응답만 못 받고 이미 들어간 줄
         if (had.length >= 60) throw new Error("이 방의 추가 기입이 60번을 넘었습니다. 키핑 부서장에게 알려 주십시오.");
         try { return await write(date, id, base, { lnAdd: [row].concat(had) }, actor, act, { lnAdd: base && base.lnAdd !== undefined ? base.lnAdd : null }); }
         catch (e) { if (!e || !e.conflict || i >= 4 || !store.get) throw e; base = await store.get(OPS.COL.roomSvc, sid(date, id)); }

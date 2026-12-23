@@ -77,7 +77,8 @@ const hangul = (page, sel) => page.evaluate(sel => { const e = document.querySel
   await page.locator('[data-fsopen="rep"]').click(); await page.waitForTimeout(400);
   await page.selectOption('#fsRoom', B); await pick(page, png);
   const pv = await page.evaluate(() => { const s = document.getElementById('fsPhS'); return { t: s ? s.textContent.replace(/\s+/g, ' ').trim() : '', img: !!(s && s.querySelector('img')), drop: s && s.querySelector('[data-phdrop]') ? Math.round(s.querySelector('[data-phdrop]').getBoundingClientRect().height) : 0 }; });
-  const hl = await page.evaluate(() => { const g = document.querySelector('#dlg .fsgrid'), on = e => getComputedStyle(e).boxShadow !== 'none'; return { cls: g.classList.contains('hasph'), fault: [...g.querySelectorAll('button:not([data-fssend="lost"])')].filter(on).length, lost: on(g.querySelector('[data-fssend="lost"]')), lostOp: +getComputedStyle(g.querySelector('[data-fssend="lost"]')).opacity }; });
+  const hl = await page.evaluate(() => { const g = document.querySelector('#dlg .fsgrid'), on = e => /\b2px\b/.test(getComputedStyle(e).boxShadow);   // 2px 테두리(옅은 그림자를 강조로 잘못 세지 않게)
+    return { cls: g.classList.contains('hasph'), fault: [...g.querySelectorAll('button:not([data-fssend="lost"])')].filter(on).length, lost: on(g.querySelector('[data-fssend="lost"]')), lostOp: +getComputedStyle(g.querySelector('[data-fssend="lost"]')).opacity }; });
   rec('③-1 사진을 고르면 그 자리에 작은 그림 + "✓ 사진 1장" + [빼기](44px 이상)', pv.img && /✓ 사진 1장/.test(pv.t) && /빼기/.test(pv.t) && pv.drop >= 44, JSON.stringify(pv));
   const hl2 = async () => page.evaluate(() => document.querySelector('#dlg .fsgrid').classList.contains('hasph'));
   rec('③-1b 사진을 고른 상태: 그림 6칸 모두 강조(2026-12-09 결정 106: 분실물에도 사진이 붙음 — 흐리게 하지 않음) + "↓ 그림을 누르면 사진과 함께 보냅니다"', hl.cls && hl.fault === 5 && hl.lost && hl.lostOp === 1 && /↓ 그림을 누르면 사진과 함께 보냅니다/.test(pv.t), JSON.stringify(hl));

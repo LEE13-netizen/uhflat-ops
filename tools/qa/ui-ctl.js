@@ -57,6 +57,8 @@ const num = (page, sel) => page.evaluate(s => { const e = document.querySelector
     rec('연결 끊김 → 마지막 갱신 시각 표시', /연결 끊김.*마지막 갱신/.test(down), down.slice(0, 40));
     await page.evaluate(() => { delete window.OPS.Conn; dispatchEvent(new Event('ops-conn')); }); await page.waitForTimeout(200);
     // 2026-12-03 운영 요약 색: 검정 관제 화면 → 앱 밝은 화면 + 숫자 칸 종류 색 · 단추 이름 "전체 화면"
+    // 2026-12-23 처음 화면이 다크라 [주간 모드]를 고른 상태에서 잰다(운영 요약만 따로 검정이 아니라 앱 모드를 따르는지)
+    await page.evaluate(() => { if (document.documentElement.dataset.theme === 'dark') document.getElementById('themeBtn').click(); }); await page.waitForTimeout(150);
     const col = await page.evaluate(() => { const lum = c => { const m = c.match(/[\d.]+/g).map(Number); return (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255; };
       // 2026-12-19 디자인 교정 B(전수표 S1 · v7 숫자 타일): 종류 색은 숫자 글자가 아니라 칸 오른쪽 위 점(::before)에 — 숫자는 글자색. 바탕은 .ctl 판을 없애 앱 바탕이 보이므로 처음 칠해진 조상 바탕으로 잰다
       const ks = [...document.querySelectorAll('.ctl-ov .ctl-kpi')].map(b => getComputedStyle(b, '::before').backgroundColor);

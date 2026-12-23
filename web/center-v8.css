@@ -1,0 +1,88 @@
+/* 커맨드 센터 · 운영판 모양(2026-12-23 대표 결정 481 = 가 "그림대로"). 모양만 — 기능 · 자리 · 누르는 칸 · 상태 글자 · 색 뜻(154)은 그대로.
+   원리: 할 일 없는 방은 회색으로 가라앉고, 손이 가야 할 방(퇴실 · 정비 중 · 열린 업무)만 색이 찬다. 꽉 찬 밝은 빨강 = 긴급 하나뿐.
+   띠의 순서 · [+n] 접기(js/app.js obFit)는 건드리지 않는다 — 여기는 색 · 선만. index.html에서 맨 뒤에 부른다. */
+:root{
+  --sunk:light-dark(#F3F3F4,#1C1C1E);--sunk-ln:light-dark(#DEDEE1,#2B2B2E);--sunk-ink:light-dark(#2A2A2D,#C8C9CD);--sunk-mut:light-dark(#5C5D63,#9FA0A6);
+  --a-hot:light-dark(#D0342C,#FF6B62);--a-hot-ink:light-dark(#FFFFFF,#1C0503);
+  --a-out:light-dark(#F4C0BB,#8A3230);--a-out-ink:light-dark(#5A1210,#FFE9E7);
+  --a-ing:light-dark(#F3D9A2,#6E4F1B);--a-ing-ink:light-dark(#472E04,#FFEBC9);
+  --a-job:light-dark(#AEDCD6,#1F5C57);--a-job-ink:light-dark(#0C3B37,#DDF7F3);--a-grn:light-dark(#C3E5CF,#22583A);--a-vac:light-dark(#DCDCDF,#3A3B40);
+  --a-rdy:light-dark(#27845A,#4FD08A);--a-rdy-ink:light-dark(#1E6B47,#7EE0A8);--a-lip:light-dark(rgb(0 0 0/.2),rgb(0 0 0/.42))}
+
+/* ---- 배치도 칸 ---- */
+html .fpw.ops.ops .fpc.ops{--f:var(--sunk);--i:var(--sunk-ink);--m:var(--sunk-mut);--e:inset 0 0 0 1px var(--sunk-ln);--lip:0 0 0 0 transparent}
+html .fpw.ops.ops .fpc.ops.s-rdy{--e:inset 0 0 0 1.5px color-mix(in srgb,var(--a-rdy) 65%,var(--sunk))}
+html .fpw.ops.ops .fpc.ops:not(.blk,.job,.need,.hot):is(.s-stay,.s-cin,.s-vac){--e:inset 0 0 0 1px var(--sunk-ln),inset 5px 0 0 var(--sc)}   /* 상태 글자가 없는 칸(휴대폰): 왼쪽 선에 상태 색 — 호수 + 색(결정 328) */
+html .fpw.ops.ops .fpc.ops:is(.job,.need){--f:var(--a-job);--i:var(--a-job-ink);--m:var(--a-job-ink)}
+html .fpw.ops.ops .fpc.ops:is(.job,.need):is(.s-rdy,.s-cin){--f:var(--a-grn)}
+html .fpw.ops.ops .fpc.ops:is(.job,.need):is(.s-vac,.s-none){--f:var(--a-vac)}
+html .fpw.ops.ops .fpc.ops.s-out{--f:var(--a-out);--i:var(--a-out-ink);--m:var(--a-out-ink)}
+html .fpw.ops.ops .fpc.ops.s-ing{--f:var(--a-ing);--i:var(--a-ing-ink);--m:var(--a-ing-ink)}
+html .fpw.ops.ops .fpc.ops:is(.job,.need,.s-out,.s-ing){--e:0 0 0 0 transparent;--lip:inset 0 -3px 0 var(--a-lip)}   /* 손이 가야 할 방 = 아래쪽 두께 3px로 살짝 떠 보임 */
+html .fpw.ops.ops .fpc.ops.need{--e:inset 0 0 0 2px var(--warn-line)}
+html .fpw.ops.ops .fpc.ops.hot.hot.hot{--f:var(--a-hot);--i:var(--a-hot-ink);--m:var(--a-hot-ink);--e:0 0 0 0 transparent;--lip:inset 0 -3px 0 var(--a-lip)}
+html .fpw.ops.ops.ops .fpgeo .fpc.ops.ops.ops.ops,html .fpw.ops.ops.ops .fpg .fpc.ops.ops.ops.ops{background:var(--f);color:var(--i);box-shadow:var(--e),var(--lip)}
+html .fpw.ops.ops .fpgeo .fpc.ops.blk{border-color:transparent;border-radius:5px;padding:4px 5px}
+html .fpw.ops.ops .fpc.ops.ops .fpn.fpn{color:var(--i)}
+html .fpw.ops.ops.ops .fpc.ops.ops.ops :is(.fpw2,.fpw2 em,.fpnm,.fptyv,.fpstg){color:var(--m)}
+html .fpw.ops.ops.ops .fpgeo .fpc.ops.ops.s-rdy:not(.job,.need,.hot) .fpw2{color:var(--a-rdy-ink)}
+html .fpw.ops.ops.ops .fpgeo .fpc.ops.ops.s-rdy:not(.job,.need,.hot) .fpw2 em{color:var(--sunk-mut)}
+html .fpw.ops.ops .fpgeo .fpc.ops:not(.job,.need,.hot,.s-out,.s-ing) :is(.fpw2,.fpnm){font-weight:500}
+html .fpw.ops.ops .fpgeo .fpc.ops:is(.job,.need,.hot,.s-out,.s-ing) :is(.fpn,.fpw2){font-weight:700}
+html .fpw.ops.ops .fpc.ops.hit{outline:2px solid var(--ink)}
+html .fpw.ops.cc .fpc.ops .ccbdg.ccbdg{background:#0C0C0D;color:#fff;box-shadow:0 0 0 1px rgb(255 255 255/.28)}
+html .fpw.ops.ops .fpgeo .fpc.other.other{background:none;border:1px dashed light-dark(#C4C4C9,#37373B);box-shadow:none}
+html .fpw.ops.ops .fpgeo .fpc.other::after{content:none}
+html .fpw.ops.ops .fpc.other :is(.fpn,.fpoth){color:light-dark(#85868C,#6E6F75)}
+html .fpw.ops.ops .fpwall rect.ow{stroke:light-dark(#8C8D93,#4A4B50);stroke-width:3;opacity:1}
+html .fpw.ops.ops .fpwall rect.rm{stroke:none}
+html .fpw.ops.ops .fpwall :is(rect.cor,rect.core){fill:light-dark(#ECECEE,#161617);stroke:var(--sunk-ln)}
+html .fpw.ops .fpgl:not(.top){color:var(--sunk-mut)}
+/* 휴대폰: 층 줄의 작은 그림도 같은 규칙 · 위쪽 숫자 묶음 바탕이 카드보다 어두운 네모로 보이던 것 */
+html .fpw.ops .opsth i:not(.other){background:var(--sunk)}html .fpw.ops .opsth i.s-out{background:var(--a-out)}html .fpw.ops .opsth i.s-ing{background:var(--a-ing)}
+html .fpw.ops .opsth i.s-rdy{background:var(--sunk);box-shadow:inset 0 0 0 1px var(--a-rdy)}
+@media(max-width:600px){html .fpw.ops .fptop{background:var(--card)}}
+/* 범례는 칸 모양과 같게: 긴급 = 꽉 찬 빨강 · 미확인 = 주황 테두리 · 열린 업무 = 색이 찬 칸 */
+html .fpw.ops.cc .cclg i.e-hot{background:var(--a-hot);box-shadow:none}
+html .fpw.ops.cc .cclg i.e-need{background:var(--a-job);box-shadow:inset 0 0 0 2px var(--warn-line)}
+html .fpw.ops.cc .cclg i.e-job{background:var(--a-job);box-shadow:inset 0 -2px 0 var(--a-lip)}
+html .fpw.ops.cc .cclg i.e-oth{background:none}
+
+/* ---- 숫자 칸: 상자 다섯 개 → 얇은 선으로 나눈 한 줄(PC) ---- */
+@media(min-width:601px){
+  html .cckpi.cckpi{gap:0;margin:12px 0 2px;border-block:1px solid var(--hair)}
+  html .cckpi.cckpi :is(.kp,.chst){border:0;border-right:1px solid var(--hair);border-radius:0;background:none;box-shadow:none;padding:4px 14px;row-gap:2px}
+  html .cckpi.cckpi>:last-child:is(.kp,.chst){border-right:0}
+  html .cckpi.cckpi :is(.kp .kn,.chst span){color:var(--muted);font-weight:500}
+  html .cckpi.cckpi :is(.kp,.chst) b{font-size:24px;font-weight:400}
+  html .cckpi.cckpi :is(.kp,.chst)[aria-pressed="true"]{background:var(--soft);box-shadow:inset 0 -2px 0 var(--ink)}
+}
+html .cckpi.cckpi .kp.late b,html .cckpi.cckpi .chst.hot:not(.zero) b{color:var(--hot)}
+html .cckpi.cckpi .kp.late b small{color:var(--muted)}
+html .cckpi.cckpi .kb{height:3px;background:light-dark(#E3E3E6,#2A2A2D)}
+html .cckpi.cckpi .kp:not(.late) .kb u{background:light-dark(#6E6F75,#8C8D93)}
+@media(min-width:601px){html .fpw.ops.ops .fpsum{gap:0;border-bottom:1px solid var(--hair)}html .fpw.ops.ops .fpsum button{border:0;border-right:1px solid var(--hair);border-radius:0;background:none;box-shadow:none}html .fpw.ops.ops .fpsum button:last-child{border-right:0}html .fpw.ops.ops .fpsum button[aria-pressed="true"]{background:var(--soft);box-shadow:inset 0 -2px 0 var(--ink)}}
+
+/* ---- 채팅: 글마다 상자 → 얇은 선, 호수가 먼저 읽히게 ---- */
+html .chatpane.embed .chfeed{background:var(--card)}
+html .chatpane.embed .chmsg.chmsg{max-width:calc(100% - 28px);margin:0 14px;padding:12px 0 13px;border:0;border-bottom:1px solid var(--hair);border-radius:0}
+html .chatpane.embed .chmsg.chmsg:not(.hit,.sel,.pend){background:none;box-shadow:none}   /* 찾은 글 · 고른 글 · 보내는 중 표시는 그대로 */
+html .chatpane.embed .chmsg.chmsg:is(.hit,.sel,.pend){padding-inline:10px;border-radius:8px}
+html .chatpane.embed .chmsg.job.job.job{padding-left:12px}
+html .chatpane.embed .chmsg.job.job::before{border-radius:2px;top:14px;bottom:14px}
+
+/* ---- 위쪽 띠: 상자 · 알약 → 한 줄, 급한 것만 색 점 + 색 숫자. 순서 · 접기 · 폭 재기(obFit)는 그대로 ---- */
+@media(min-width:601px){
+  html .openbar.openbar.openbar{border-color:transparent;background:var(--bg);box-shadow:none;padding-left:0}
+  html .openbar.openbar .ob:not(.more){border-color:transparent;padding-inline:3px;background:none;box-shadow:none;color:var(--ink);font-weight:500}
+  html .openbar.openbar .ob:not(.more)::before{content:"";display:inline-block;flex:none;width:7px;height:7px;border-radius:2px;margin-right:4px;background:light-dark(#9A9A9E,#6E6F75);vertical-align:1px}
+  html .openbar.openbar .ob.hot:not(.more)::before{background:var(--hot-line)}
+  html .openbar.openbar .ob.warn:not(.more)::before{background:var(--warn-line)}
+  html .openbar.openbar .ob.hot:not(.more) b{color:var(--hot)}
+  html .openbar.openbar .ob.warn:not(.more) b{color:var(--warn)}
+  html .openbar.openbar .ob.obnew{animation:none}
+  html .openbar.openbar .ob.obnew::before{animation:v8new 1s ease-in-out 6}
+  html .openbar.openbar .ob:not(.more):hover{background:var(--soft)}
+}
+@keyframes v8new{50%{transform:scale(1.7)}}
+@media(prefers-reduced-motion:reduce){html .openbar.openbar .ob.obnew::before{animation:none}}

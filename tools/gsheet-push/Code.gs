@@ -70,7 +70,7 @@ function settleOff() {
 function settleUseProd() { P.setProperty('SETTLE_TARGETS', 'staging,prod'); P.setProperty('SETTLE_DONE', ''); console.log('정산 보낼 곳: staging,prod'); }   // 운영 DB 0072 적용 뒤에만
 function settleStagingOff() { P.setProperty('SETTLE_TARGETS', 'prod'); console.log('정산 보낼 곳: prod'); }
 function syncSettleNow() { syncSettle_(true); }   // 대표가 지금 한 번(시간 · 바뀜 여부와 상관없이)
-function syncSettle() { syncSettle_(false); }
+function syncSettle() { try { syncSettle_(false); } finally { csTick_(); } }   // 청소 정산(0102)은 같은 1시간 트리거에 얹음 — 새 트리거 없음
 // 보내지 않고 재기만: 읽기 · 계산 · 묶음 크기 · 걸린 시간(값 · 메모 글은 기록하지 않음). 열쇠는 이 실행 안에서 만든 임시 값(OPS 열쇠 아님)
 function settleDry() {
   var t0 = Date.now(), r = settleRead_();
@@ -97,7 +97,7 @@ function syncSettle_(force) {
   if (!force && (SETTLE_HOURS.indexOf(h) < 0 || P.getProperty('SETTLE_SLOT') === slot)) return;
   if (!force) {
     P.setProperty('SETTLE_SLOT', slot);
-    var u = useToday_(), used = Math.round(((u.clean || 0) + (u.resv || 0) + (u.settle || 0)) / 60000);
+    var u = useToday_(), used = Math.round(((u.clean || 0) + (u.resv || 0) + (u.settle || 0) + (u.cs || 0)) / 60000);
     if (used >= SETTLE_BUDGET_MIN) { P.setProperty('SETTLE_LAST', new Date().toISOString() + ' 건너뜀 — 오늘 실행 ' + used + '분(한도 아낌 ' + SETTLE_BUDGET_MIN + '분)'); console.log('정산 건너뜀: 오늘 실행 ' + used + '분'); return; }
   }
   var run = +(P.getProperty('SETTLE_RUN') || 0);
@@ -277,10 +277,118 @@ function settleMerge_(r) {
     cells: st.sheetCells.length, rows: lo.rows + ln.rows, months: r.months, hold: false, mod: function (b, m) { return own(b, m) === 'n' ? n.file.modifiedTime : r.file.modifiedTime; },
     note: ' · 두 해 파일: ' + txt.join(' · ') + (diff ? ' · 해를 넘는 한 칸이 두 파일에서 다름 ' + diff + '건' : '') };
 }
+// ---- 청소 정산: 드라이브의 청소표 → OPS(DB 규칙 0102, docs/청소정산-드라이브자동-설계.md) ----
+// 구글은 읽기만 한다(파일을 만들거나 고치지 않음). 방마다 판정 결과만 보내고 비번 · 연락처 칸은 읽지 않으며 메모 · 담당 이름은 보내지 않는다(Settle 파일 csRead_).
+// 처음: CS_QUEUE의 달을 차례로 모두 읽음(4분씩 나눠 이어서). 그 뒤: 하루 2번(09시 · 22시) 이번 달(10일까지는 지난달도)에서 수정 시각이 바뀐 파일만.
+// 어디까지 읽었는지는 서버가 가진 원본 수정 시각으로 안다 → 스크립트 기록이 지워져도, 보낼 곳이 늘어도(settleUseProd) 빠진 날짜만 저절로 채운다. 보낼 곳 = 정산과 같음(SETTLE_TARGETS).
+var CS_VER = 'c1', CS_HOURS = [9, 22], CS_FIRST = ['2026-12', '2026-11', '2026-10', '2026-09'], CS_RUN_MS = 4 * 60e3, CS_BUDGET_MIN = 75;
+// 대표가 누르는 함수: 지금 이어서 채우기(처음 채우기 + 이번 달). 4분 안에 못 끝내면 다음 시간에 저절로 이어진다
+function cleanSettleNow() { csRun_(true); console.log('청소 정산: ' + (P.getProperty('CS_LAST') || '')); }
+// 보내지 않고 읽어 보기만: 이번 달 날짜마다 "청소표에서 센 건수 / 정산 탭 건수 · 다른 칸 수"(값 · 이름 · 금액 없음)
+// 편집기의 [실행]은 값을 넣을 수 없어 11월 · 10월 · 9월은 이름이 다른 함수로 누른다
+function cleanDry11() { cleanSettleDry('2026-11'); }
+function cleanDry10() { cleanSettleDry('2026-10'); }
+function cleanDry09() { cleanSettleDry('2026-09'); }
+function cleanSettleDry(ym) {
+  ym = typeof ym === 'string' ? ym : kstDay_().slice(0, 7);
+  var t0 = Date.now(), L = csList_(ym), out = [], S = {}, sum = { skip: 0, extra: 0, time: 0, empty: 0, neg: 0, same: 0, cmp: 0, diff: 0 }, tab = null, days = Object.keys(L.files).sort();
+  if (L.fail) { console.log('드라이브 읽기 실패: ' + GERR); return; }
+  var rows = days.map(function (d) { if (Date.now() - t0 > 5 * 60e3) return null; var r = csFile_(L.files[d], d); if (!r.fail) tab = r; return { d: d, r: r }; }).filter(Boolean);
+  rows.forEach(function (x) { ['main', 'annex'].forEach(function (b) {
+    var p = x.r.parts && x.r.parts[b], T = tab && tab.parts[b] && tab.parts[b].tab[x.d]; if (!p) { out.push(x.d + ' ' + b + ': 읽지 못함 ' + (x.r.fail || (x.r.codes || {})[b])); return; }
+    var c = csCount_(p), n = 0, diff = 0; Object.keys(c).forEach(function (k) { n += c[k]; });
+    var ex = T && T.extra, why = [], dv = 0, filled = T && Object.keys(T).some(function (k) { return k !== 'extra'; });
+    if (filled) {
+      if (b === 'main' && !T['배달']) { dv = (T['D|재실'] || 0) - (c['D|재실'] || 0); if (dv >= 0) c['D|재실'] = (c['D|재실'] || 0) + dv; else sum.neg++; } else dv = T['배달'] || 0;   // 본관은 사람이 배달을 D 재실에 합쳐 적음
+      var K = {}; Object.keys(c).concat(Object.keys(T)).forEach(function (k) { if (k !== '배달' && k !== 'extra') K[k] = 1; });
+      Object.keys(K).sort().forEach(function (k) { var d1 = (c[k] || 0) - (T[k] || 0), z = S[b + ' ' + k] = S[b + ' ' + k] || { ok: 0, no: 0, more: 0, less: 0 }; if (d1) { z.no++; if (d1 > 0) z.more += d1; else z.less -= d1; } else z.ok++; if (d1) { diff++; why.push(k + ' ' + (c[k] || 0) + '→' + (T[k] || 0)); } });
+    }
+    if (filled) { sum.cmp++; sum.diff += diff; if (!diff) sum.same++; }
+    var sk = p.iss.filter(function (i) { return i[0] === 'skipdone'; }).length; sum.skip += sk; if (ex) sum.extra++; if (!filled) sum.empty++; sum.time += p.iss.filter(function (i) { return i[0] === 'timeval'; }).length;
+    out.push(x.d + ' ' + b + ': 청소표 ' + n + (filled ? ' · 다른 칸 ' + diff + (diff ? ' [' + why.join(', ') + ']' : '') + ' · 배달' + (b === 'main' && !T['배달'] ? '(추정) ' : ' ') + (dv < 0 ? '셀 수 없음' : dv) : ' · 정산 탭 비어 있음') + (sk ? ' · 완료인데 제외 ' + sk : '') + (ex ? ' · 안 들어간 줄 ' + ex : '') + ' · 시각 메모 ' + p.iss.filter(function (i) { return i[0] === 'timeval'; }).length + (p.dm ? ' · 날짜 칸 다름' : ''));
+  }); });
+  for (var i = 0; i < out.length; i += 20) console.log(out.slice(i, i + 20).join('\n'));   // 기록 한 칸이 길면 잘려서 나눠 찍음
+  console.log('[' + ym + ' 비교표] 동 · 구분 · 종류: 같은 날 / 다른 날(청소표가 많음 · 적음)\n' + Object.keys(S).sort().map(function (k) { var z = S[k]; return k + ': ' + z.ok + ' / ' + z.no + (z.no ? ' (+' + z.more + ' · -' + z.less + ')' : ''); }).join('\n')
+    + '\n완료인데 제외된 방 ' + sum.skip + '실 · 나이트/청소 차감 줄에 값 있는 날 ' + sum.extra + ' · 시각 값 메모 ' + sum.time + '실 · 정산 탭이 빈 날(동마다) ' + sum.empty + ' · 본관 배달을 셀 수 없는 날 ' + sum.neg);
+  console.log('파일 ' + rows.length + ' / ' + days.length + '개 · ' + Math.round((Date.now() - t0) / 1000) + '초' + (L.dup.length ? ' · 같은 이름 2개라 건너뜀 ' + L.dup.length + '일' : ''));
+  console.log('▶ 합계 ' + ym + ': 같은 날 ' + sum.same + '/' + sum.cmp + '(날짜 × 동) · 다른 칸 ' + sum.diff + (rows.length < days.length ? ' · 시간이 모자라 ' + (days.length - rows.length) + '일은 못 읽음' : ''));
+}
+function csCount_(p) { var c = {}; p.list.forEach(function (x) { if (x[3] === 1 && x[1]) { var k = x[1] + '|' + x[2]; c[k] = (c[k] || 0) + 1; } }); return c; }
+function csTick_() {
+  try {
+    var h = new Date(Date.now() + 9 * 3600e3).getUTCHours(), slot = kstDay_() + ' ' + h, q = csQueue_();
+    if (!q.length && (CS_HOURS.indexOf(h) < 0 || P.getProperty('CS_SLOT') === slot)) return;
+    var u = useToday_(), used = Math.round(((u.clean || 0) + (u.resv || 0) + (u.settle || 0) + (u.cs || 0)) / 6e4);
+    if (used >= CS_BUDGET_MIN) { P.setProperty('CS_LAST', new Date().toISOString() + ' 건너뜀 — 오늘 실행 ' + used + '분'); return; }
+    if (CS_HOURS.indexOf(h) >= 0) P.setProperty('CS_SLOT', slot);
+    csRun_(false);
+  } catch (e) { console.error('청소 정산 실패: ' + String(e && e.message || e).slice(0, 120)); }   // 정산 · 청소표 · 예약표 연동에 영향 없음
+}
+function csQueue_() { var v = P.getProperty('CS_QUEUE'); return v === null ? CS_FIRST.slice() : v.split(',').filter(Boolean); }
+function csRun_(force) {
+  var run = +(P.getProperty('CS_RUN') || 0); if (run && Date.now() - run < 10 * 60e3) { P.setProperty('CS_LAST', '앞 실행이 아직 도는 중 — 끝난 뒤 다시'); return; }
+  P.setProperty('CS_RUN', String(Date.now()));
+  var t0 = Date.now(), last = [], left = function () { return Date.now() - t0 < CS_RUN_MS; };
+  try {
+    var secret = P.getProperty('SYNC_SECRET'); if (!secret) throw new Error('setup을 먼저 실행하세요');
+    var targets = (P.getProperty('SETTLE_TARGETS') || 'staging').split(',').filter(function (k) { return SETTLE_URLS[k]; }), t = kstDay_(), cur = t.slice(0, 7), h = new Date(Date.now() + 9 * 3600e3).getUTCHours();
+    var q = csQueue_(), now = force || CS_HOURS.indexOf(h) >= 0 ? [cur] : [];
+    if (now.length && +t.slice(8) <= 10) now.push(new Date(Date.UTC(+cur.slice(0, 4), +cur.slice(5) - 2, 1)).toISOString().slice(0, 7));
+    now.concat(q.filter(function (m) { return now.indexOf(m) < 0; })).forEach(function (ym) {
+      if (!left()) return;
+      var r = csMonth_(ym, targets, secret, left); last.push(ym.slice(2) + ' ' + r.note);
+      if (r.done && q.indexOf(ym) >= 0) { q = q.filter(function (m) { return m !== ym; }); P.setProperty('CS_QUEUE', q.join(',')); }
+    });
+    if (q.length) last.push('남은 달 ' + q.join(' ') + ' — 다음 시간에 이어서');
+  } catch (e) { last.push('오류 ' + String(e && e.message || e).slice(0, 100)); console.error(last[last.length - 1]); }
+  finally { var ms = Date.now() - t0; useAdd_('cs', ms); P.setProperty('CS_LAST', new Date().toISOString() + ' ' + Math.round(ms / 1000) + '초 · ' + last.join(' / ')); P.setProperty('CS_RUN', '0'); }
+}
+// 한 달: 목록 → 서버가 가진 것과 비교 → 바뀐 파일만 읽어 보냄. done = 모든 보낼 곳이 그 달을 다 가짐(읽지 못한 파일은 까닭을 남기고 다음 정기 때 다시)
+function csMonth_(ym, targets, secret, left) {
+  var L = csList_(ym); if (L.fail) return { note: '드라이브 ' + L.fail, done: false };
+  var days = Object.keys(L.files).sort(), need = {}, bad = [], done = true, n = 0, fails = 0;
+  targets.forEach(function (k) {
+    try {
+      var r = post_(SETTLE_URLS[k], secret, { step: 'clean-list', ym: ym, days: days, dup: L.dup }); if (r.status !== 'ok') throw new Error(r.code || r.status);
+      days.forEach(function (d) { if ((r.known || {})[d] !== csMark_(L.files[d])) (need[d] = need[d] || []).push(k); });
+    } catch (e) { bad.push(k); done = false; }   // 그 보낼 곳만 건너뜀(운영 DB 적용 전 등)
+  });
+  Object.keys(need).sort().reverse().forEach(function (d) {   // 최근 날짜 먼저
+    if (!left()) { done = false; return; }
+    var f = L.files[d], r = csFile_(f, d); if (r.fail === 'gquota' || r.fail === 'google') { done = false; fails++; return; }   // 잠깐 오류 — 다음에 다시
+    var codes = r.fail ? { main: r.fail, annex: r.fail } : r.codes; if (codes.main || codes.annex) fails++;
+    need[d].forEach(function (k) {
+      try { var a = post_(SETTLE_URLS[k], secret, { step: 'clean-put', date: d, chain: f.chain, mark: csMark_(f), modified: f.modifiedTime, parts: r.parts || {}, codes: codes }); if (a.status !== 'ok') { done = false; if (bad.indexOf(k + ' ' + a.code) < 0) bad.push(k + ' ' + a.code); } }
+      catch (e) { done = false; if (bad.indexOf(k) < 0) bad.push(k); }
+    });
+    n++;
+  });
+  return { done: done, note: '파일 ' + days.length + ' · 읽음 ' + n + (fails ? ' · 읽지 못한 것 ' + fails : '') + (L.dup.length ? ' · 같은 이름 ' + L.dup.length : '') + (bad.length ? ' · 보내기 실패 ' + bad.join(',') : '') };
+}
+function csMark_(f) { return CS_VER + '|' + f.modifiedTime; }
+// 그 달 "MMDD 청소표" 목록. 이름에 해가 없어 만든 날이 그 날짜 앞뒤 5일 안인 것만(작년 같은 이름 파일 거르기). 같은 날짜가 2개면 읽지 않음
+function csList_(ym) {
+  var n = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5), 0)).getUTCDate(), t = kstDay_(), names = [], by = {}, out = { files: {}, dup: [] }, i, d;
+  for (i = 1; i <= n; i++) { d = ym + '-' + (i < 10 ? '0' : '') + i; if (d <= t) names.push(cleanName_(d)); }
+  if (!names.length) return out;
+  var q = '(' + names.map(function (x) { return "name = '" + x + "'"; }).join(' or ') + ") and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false", tok = '';
+  var r = google_(function () { var all = []; do { var g = gfetch_('https://www.googleapis.com/drive/v3/files?' + qs_({ q: q, fields: 'nextPageToken,files(id,name,createdTime,modifiedTime,parents)', pageSize: '100', corpora: 'allDrives', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true' }) + (tok ? '&pageToken=' + encodeURIComponent(tok) : ''), '청소표 목록'); all = all.concat(g.files || []); tok = g.nextPageToken || ''; } while (tok);
+    all.forEach(function (f) { var m = /^(\d\d)(\d\d) 청소표$/.exec(String(f.name).trim()); if (!m || m[1] !== ym.slice(5)) return; var day = ym + '-' + m[2]; if (Math.abs(Date.parse(f.createdTime) - Date.parse(day + 'T00:00:00+09:00')) > 5 * 864e5) return; (by[day] = by[day] || []).push(f); });
+    Object.keys(by).forEach(function (x) { if (by[x].length > 1) { out.dup.push(x); return; } by[x][0].chain = chainOf_((by[x][0].parents || [])[0]); out.files[x] = by[x][0]; }); return {}; });
+  if (r.fail) out.fail = r.fail;
+  return out;
+}
+function csFile_(f, day) {
+  return google_(function () {
+    var meta = gfetch_('https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(f.id) + '?fields=' + encodeURIComponent('sheets.properties(title,gridProperties(rowCount))'), '청소표 탭');
+    return csRead_((meta.sheets || []).map(function (x) { return x.properties; }), function (ranges) { return batchGet_(f.id, ranges).values; }, day);
+  });
+}
 function status() {
   var u = useToday_();
-  console.log('오늘(서울) 실행 시간: 청소표 ' + Math.round(u.clean / 6e4) + '분 · 예약표 ' + Math.round(u.resv / 6e4) + '분 · 정산 ' + Math.round((u.settle || 0) / 6e4) + '분 · 합계 ' + Math.round((u.clean + u.resv + (u.settle || 0)) / 6e4) + '분(하루 한도 90분, 목표 75분 이하) · 예약표 읽기 간격 지금 ' + resvGap_() / 6e4 + '분');
+  console.log('오늘(서울) 실행 시간: 청소표 ' + Math.round(u.clean / 6e4) + '분 · 예약표 ' + Math.round(u.resv / 6e4) + '분 · 정산 ' + Math.round((u.settle || 0) / 6e4) + '분 · 청소 정산 ' + Math.round((u.cs || 0) / 6e4) + '분 · 합계 ' + Math.round((u.clean + u.resv + (u.settle || 0) + (u.cs || 0)) / 6e4) + '분(하루 한도 90분, 목표 75분 이하) · 예약표 읽기 간격 지금 ' + resvGap_() / 6e4 + '분');
   if (P.getProperty('SETTLE_LAST')) console.log('정산(' + (P.getProperty('SETTLE_TARGETS') || 'staging') + '): ' + P.getProperty('SETTLE_LAST'));
+  if (P.getProperty('CS_LAST')) console.log('청소 정산: ' + P.getProperty('CS_LAST'));
   var rm = JSON.parse(P.getProperty('RESV_MS') || '[]');
   if (rm.length) console.log('예약표(' + (P.getProperty('RESV_TARGETS') || 'staging') + '): 최근 ' + rm.length + '번 평균 ' + Math.round(rm.reduce(function (a, b) { return a + b; }, 0) / rm.length) + 'ms · 최대 ' + Math.max.apply(null, rm) + 'ms · 마지막 ' + (P.getProperty('RESV_LAST') || '-'));
   var ms = JSON.parse(P.getProperty('RUN_MS') || '[]');
@@ -807,7 +915,7 @@ function useAdd_(k, ms) { var u = useToday_(); u[k] = (u[k] || 0) + ms; P.setPro
 //   70분을 넘을 것 같으면 10분, 78분이면 15분, 85분이면 20분(청소표는 그대로)
 function resvGap_() {
   var u = useToday_(), now = new Date(Date.now() + 9 * 3600e3), mins = Math.max(60, now.getUTCHours() * 60 + now.getUTCMinutes());
-  var proj = (u.clean + u.resv + (u.settle || 0)) / 6e4 * 1440 / mins;
+  var proj = (u.clean + u.resv + (u.settle || 0) + (u.cs || 0)) / 6e4 * 1440 / mins;
   return (proj > 85 ? 20 : proj > 78 ? 15 : proj > 70 ? 10 : 5) * 6e4;
 }
 // 머리(날짜 줄 · 머리 칸 위치) 찾기 — 두 탭 머리 6줄을 호출 1번에. 값은 숫자 위치 · 칸 이름만 기억한다

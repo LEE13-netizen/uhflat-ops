@@ -280,6 +280,8 @@ table.ct tr.ck-lite td.ctsent .lnk,table.ct tr.ck-full td.ctsent .lnk{color:#000
 .fshk .fswb::before{content:"";display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;background:var(--live);box-shadow:0 0 6px var(--live);vertical-align:1px}
 .fshk .fshb{min-height:44px;min-width:44px;border:0;border-radius:22px;background:var(--fill);font-size:14px;padding:0 12px}
 .fshk .fshb.snd{min-width:44px;padding:0}
+/* 2026-12-23 단순 화면(룸메이드 · 시설) 화면 모드 단추 — 맨 아래 「로그아웃」 옆 */
+.fsout{display:flex;flex-wrap:wrap;justify-content:center;gap:0 8px}.fsout .fsth{display:inline-flex;align-items:center;gap:7px;margin:0}.fsout .lnk{margin:0}.fsth svg{width:18px;height:18px;flex:none}
 .fshk .fshb.end{padding:0 14px;font-size:15px}
 /* 새 내용 · 배정 변경 카드: 노랑 · 주황 넓은 칠 → 흰 면 + 앞 점(뜻은 그대로) */
 .fshk .fsnews,.fshk .fsasgc{background:var(--card);border:1px solid var(--hair);box-shadow:var(--shadow-1);font-size:15px;font-weight:600}

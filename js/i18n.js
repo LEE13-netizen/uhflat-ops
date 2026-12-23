@@ -52,6 +52,9 @@
     ["청소 기록 자동 합계", "Auto total from cleaning records"], ["장 · 오늘 객실에 넣은 수 · 따로 적지 않음", "pcs · put in rooms today · nothing to enter"], ["오늘 아직 청소 기록이 없습니다.", "No cleaning records yet today."],
     ["키핑이 린넨실 선반을 세어 적으면 모두에게 보입니다. 3시간 넘게 갱신이 없으면 시간이 붉게 보입니다.", "Housekeeping counts the linen room shelf; everyone sees it. Time turns red after 3 hours without update."],
     ["오늘 아직 안 셈", "Not counted today"], ["바스(장)", "Bath (pcs)"], ["페이스(장)", "Face (pcs)"], ["세탁·건조 중 (예: 203호 바스 10)", "Washing/drying (e.g. rm 203 bath 10)"],
+    ["연결이 끊겨 저장됐는지 모릅니다 — 그대로 다시 저장을 눌러 주세요. 이미 저장됐어도 두 번 저장되지 않습니다.", "Connection lost — not sure if it was saved. Press Save again as is. It will not be saved twice."],
+    ["연결이 끊겨 저장됐는지 모릅니다 — 그대로 다시 [저장]을 눌러 주세요. 이미 저장됐어도 두 번 저장되지 않습니다.", "Connection lost — not sure if it was saved. Press [Save] again as is. It will not be saved twice."],
+    ["연결이 끊겨 저장됐는지 모릅니다 — 그대로 다시 [취소]를 눌러 주세요. 이미 저장됐어도 두 번 저장되지 않습니다.", "Connection lost — not sure if it was saved. Press [Cancel] again as is. It will not be saved twice."],
     ["이 화면: 린넨 · 세탁", "This screen: Linen & Laundry"], ["이 화면: 재고", "This screen: Stock"], ["재고", "Stock"], ["실사 적기", "Count stock"], ["입고 적기", "Record incoming"], ["기타 품목 더하기", "Add other item"], ["실사 저장", "Save count"], ["입고 저장", "Save incoming"], ["본관에 실사 저장", "Save count · Main"], ["신관에 실사 저장", "Save count · New wing"], ["본관에 입고 저장", "Save incoming · Main"], ["신관에 입고 저장", "Save incoming · New wing"],
     ["최근 실사 · 입고", "Recent counts · incoming"], ["잘못 적었으면 그 줄에서 [고치기] · [취소] — 지워지지 않고 고친 사람이 남습니다.", "Wrong entry? Tap [Edit] or [Cancel] on that line — nothing is deleted; who changed it stays on record."], ["0으로 기록:", "Recorded as 0:"], ["— 린넨실 수를 세고, 세탁 업체 수와 맞추고, 폐기를 확인하는 곳", "— count the linen room, match the laundry company's numbers, confirm discards"],
     // [web] 2026-12-18 결정 280 잠금 화면 접속 줄

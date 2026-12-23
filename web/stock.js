@@ -20,7 +20,7 @@
   const lgKey = k => (k === "cover_m" ? null : LG_KEY[k] || k);   // 0096부터는 8품목 키 그대로 적힌다
   // 마지막 실사가 이보다 오래되면 맨 위에서 먼저 알린다(2026-12-22 대표 결정 "실사 주기적으로 유지" — 7일은 Ops 정리: 투입 · 회수가 자동값이라 실사가 유일한 확인 수단, 시험 운영 동안 짧게 — 대표 결정 아님). 바꾸는 곳은 여기 한 곳
   const CHECK_DAYS = 7;
-  const S = { on: null, b: "main", view: "w", off: 0, cat: "all", items: [], moves: [], base: [], from: "", to: "", at: 0, busy: false, err: "", form: null, msg: "", draft: {}, note: "", saving: false, edit: null, logN: 5, uid: null };
+  const S = { on: null, b: "main", view: "w", off: 0, cat: "all", items: [], moves: [], base: [], from: "", to: "", at: 0, busy: false, err: "", form: null, msg: "", draft: {}, note: "", saving: false, edit: null, logN: 5, uid: null, req: null };
 
   const pad2 = x => String(x).padStart(2, "0"), ymdOf = d => d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
   const addDays = (s, n) => { const t = new Date(s + "T00:00:00"); t.setDate(t.getDate() + n); return ymdOf(t); };
@@ -42,9 +42,20 @@
     if (error) { const x = new Error(error.message && /[가-힣]/.test(error.message) ? error.message : "저장하지 못했습니다 — 잠시 뒤 다시 눌러 주세요"); x.code = error.code; x.raw = error.message; throw x; }
     return data;
   }
-  // 응답을 못 받은 실패(연결 끊김)는 서버에 저장됐을 수도 있다 — "다시 누르세요"라고 하면 두 번 저장된다. 서버가 같은 저장인지 가리는 번호를 받지 않아(0092 stock_put) 화면이 기록을 먼저 보게 한다
+  // 저장 요청 번호(DB 규칙 0101 stock_put · stock_fix의 p_req, 대표 결정 474 = 가): 같은 번호는 서버가 한 번만 저장한다.
+  //   같은 내용을 다시 누르면 같은 번호, 내용이 바뀌었거나 저장에 성공했거나 창을 새로 열었으면 새 번호(S.req = 마지막 하나만 — 예전 값으로 되돌아온 저장이 옛 결과로 묶이지 않게)
+  const newId = () => (G.crypto && G.crypto.randomUUID ? G.crypto.randomUUID() : Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 12));
+  const reqOf = sig => { const k = JSON.stringify(sig); if (!S.req || S.req.k !== k) S.req = { k, id: newId() }; return S.req.id; };
+  // 0101이 없는 서버는 p_req를 몰라 "함수 없음"으로 답한다(저장 안 됨) → 번호 없이 한 번 더 부른다. 그때 끊기면(e.noReq) 두 번 저장을 서버가 못 막으므로 안내가 다르다
+  async function rpcReq(fn, args, sig) {
+    try { return await rpc(fn, Object.assign({}, args, { p_req: reqOf(sig) })); }
+    catch (e) { if (e.code !== "PGRST202" || !OPS.SB) throw e; }
+    try { return await rpc(fn, args); } catch (e) { e.noReq = true; throw e; }
+  }
+  // 응답을 못 받은 실패(연결 끊김)는 서버에 저장됐을 수도 있다 — 번호를 보냈으면 그대로 다시 눌러도 한 번만 저장되고, 못 보냈으면 기록을 먼저 보게 한다
   const netErr = e => !(e && e.code) && /fetch|network|load failed|timeout|abort/i.test(String((e && (e.raw || e.message)) || ""));
   const LOST_NET = "연결이 끊겨 저장됐는지 모릅니다 — 아래 「최근 실사 · 입고」에 없을 때만 다시 저장해 주세요(적은 수는 그대로 있습니다).";
+  const LOST_REQ = "연결이 끊겨 저장됐는지 모릅니다 — 그대로 다시 저장을 눌러 주세요. 이미 저장됐어도 두 번 저장되지 않습니다.";
   // 불러오기: 기간 사건 + "지금" 기준(내일부터 본 기준 = 지금까지 마지막 실사 + 그 뒤 입고)
   async function load(force, done) {
     if (S.busy || S.on === false) return;
@@ -227,13 +238,13 @@
     if (S.saving) return true;   // 저장 중 — 두 번 누름 · 저장 도중 동 바꾸기로 다른 값이 섞이지 않게
     if (k === "b" && x !== S.b) {   // 적던 수는 그 동에서 센 값 — 다른 동으로 옮겨 가지 않게 먼저 묻고 비운다
       if (S.form && S.form !== "item" && (typed().length || S.note.trim()) && !G.confirm(`${bNm(S.b)}에 적던 수가 있습니다(${typed().length}품목). ${bNm(x)}으로 바꾸면 지워집니다. 바꿀까요?`)) return true;
-      S.draft = {}; S.note = ""; S.edit = null; S.logN = 5;
+      S.draft = {}; S.note = ""; S.edit = null; S.logN = 5; S.req = null;
     }
     if (k === "b" || k === "view" || k === "cat") { S[k] = x; if (k !== "cat") { S.off = 0; S.at = 0; } S.msg = ""; h.render(); return true; }
     if (k === "off") { S.off = x === "0" ? 0 : Math.min(0, S.off + +x); S.at = 0; h.render(); return true; }
-    if (k === "form") { S.form = x || null; S.draft = {}; S.note = ""; S.msg = ""; S.err = ""; h.render(); return true; }
+    if (k === "form") { S.form = x || null; S.req = null; S.draft = {}; S.note = ""; S.msg = ""; S.err = ""; h.render(); return true; }
     if (k === "more") { S.logN += 15; h.render(); return true; }
-    if (k === "edit") { const m = x && logRows().find(y => String(y.id) === x); S.edit = m ? { id: m.id, v: String(m.fx ? m.fx.qty : m.qty) } : null; S.err = ""; h.render(); return true; }
+    if (k === "edit") { S.req = null; const m = x && logRows().find(y => String(y.id) === x); S.edit = m ? { id: m.id, v: String(m.fx ? m.fx.qty : m.qty) } : null; S.err = ""; h.render(); return true; }
     if (k === "fix" || k === "void") {
       const m = logRows().find(y => String(y.id) === x); if (!m || m.vd) return true;
       const it = itOf(m.item), chat = k === "void" && m.src === "chat" && m.msg, same = chat ? logRows().filter(y => y.msg === m.msg && !y.vd) : [m], raw = k === "fix" ? String(S.edit && S.edit.v || "").trim() : "";
@@ -243,7 +254,7 @@
       if (k === "void" && !G.confirm(`${bNm(m.b)} ${KN[m.kind]} — ${same.map(y => `${itOf(y.item).name} ${fmt(y.fx ? y.fx.qty : y.qty)}`).join(" · ")} 기록을 취소할까요?${chat ? " 채팅 글의 확정도 함께 취소됩니다." : ""} 지워지지 않고 "취소됨"으로 남습니다.`)) return true;
       S.saving = true; S.err = ""; S.msg = ""; h.render();
       try {
-        if (chat) await rpc("stock_chat_undo", { p_msg: m.msg }); else await rpc("stock_fix", { p_id: m.id, p_qty: k === "fix" ? +raw : null, p_note: null });
+        if (chat) await rpc("stock_chat_undo", { p_msg: m.msg }); else await rpcReq("stock_fix", { p_id: m.id, p_qty: k === "fix" ? +raw : null, p_note: null }, ["fix", m.id, k === "fix" ? +raw : null]);
         // 오늘 센 바스 · 페이스를 고쳤으면 오늘 린넨실 수(397 = 가)도 같은 값으로. 그 뒤에 다시 센 기록이 있으면 그대로
         const later = logRows().some(y => y.kind === "count" && !y.vd && y.item === m.item && (y.at > m.at || (y.at === m.at && y.id > m.id)));
         let also = "";
@@ -251,9 +262,9 @@
           if (k === "fix") { try { await h.setStockDoc(m.b, m.item === "large" ? +raw : null, m.item === "small" ? +raw : null); also = " · 린넨실 수도 맞춤"; } catch (e) { also = " · 린넨실 수는 못 맞춤(" + (e.message || e) + ")"; } }
           else also = " · 오늘 린넨실 수는 그대로(다시 세면 바뀝니다)";
         }
-        S.edit = null; S.at = 0; await load(true);
+        S.edit = null; S.req = null; S.at = 0; await load(true);
         S.msg = k === "fix" ? `✓ ${KN[m.kind]} ${it.name} ${fmt(+raw)}(으)로 고쳤습니다${also} → 총재고가 다시 계산됩니다` : `✓ ${KN[m.kind]} ${same.length}품목을 취소했습니다${also} → 총재고에서 빠집니다`;
-      } catch (e) { S.err = netErr(e) ? "연결이 끊겨 저장됐는지 모릅니다 — 아래 줄이 바뀌었는지 먼저 확인해 주세요." : e.message || String(e); S.at = 0; }
+      } catch (e) { const lost = netErr(e); S.at = 0; if (lost) await load(true); S.err = lost ? !chat && !e.noReq ? LOST_REQ.replace("저장을", k === "fix" ? "[저장]을" : "[취소]를") : "연결이 끊겨 저장됐는지 모릅니다 — 아래 줄이 바뀌었는지 먼저 확인해 주세요." : e.message || String(e); }
       S.saving = false; h.render(); return true;
     }
     if (k === "csv") { csv(h); return true; }
@@ -270,16 +281,16 @@
         } else {
           const C = calc(h.ctx(), "all"), lines = keys.map(id => { const r = C.rows.find(y => y.id === id);
             return Object.assign({ item: id, qty: Math.max(0, Math.min(99999, parseInt(D[id], 10) || 0)) }, x === "count" && r && r.now != null ? { calc: r.now } : {}, note ? { note } : {}); });
-          await rpc("stock_put", { p_kind: x, p_b: b, p_lines: lines });
+          await rpcReq("stock_put", { p_kind: x, p_b: b, p_lines: lines }, ["put", x, b, keys.map((id, i) => [id, lines[i].qty]), note]);   // 「지금 계산」 값은 다시 읽으면 바뀌므로 같은 저장인지 볼 때 빼고 본다(서버도 같음)
           // 397 = 가: 린넨실 수 적기를 실사에 합침 — 바스 · 페이스를 셌으면 오늘 린넨실 수(기존 기록)도 같은 값으로
           const big = lines.find(l => l.item === "large"), small = lines.find(l => l.item === "small");
           let also = "";
           if (x === "count" && (big || small) && h.setStockDoc) { try { await h.setStockDoc(b, big ? big.qty : null, small ? small.qty : null); also = " · 린넨실 수도 맞춤"; } catch (e) { also = " · 린넨실 수는 못 맞춤(" + (e.message || e) + ")"; } }
           msg = `✓ ${bNm(b)} ${x === "count" ? "실사" : "입고"} ${lines.length}품목 저장${also} → 표의 「총재고」가 새 값으로 바뀝니다 · 잘못 적었으면 아래 「최근 실사 · 입고」에서 고칩니다`;
         }
-        S.form = null; S.draft = {}; S.note = "";
+        S.form = null; S.draft = {}; S.note = ""; S.req = null;
         S.at = 0; await load(true); S.msg = msg;
-      } catch (e) { const lost = netErr(e); if (lost) { S.at = 0; await load(true); } S.err = lost ? LOST_NET : e.message || String(e); }
+      } catch (e) { const lost = netErr(e); if (lost) { S.at = 0; await load(true); } S.err = lost ? x !== "item" && !e.noReq ? LOST_REQ : LOST_NET : e.message || String(e); }
       S.saving = false; h.render(); return true;
     }
     return false;

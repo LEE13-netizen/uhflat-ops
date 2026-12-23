@@ -173,7 +173,7 @@
     const why = dlgWhy(d), FL = FLOWS.filter(([k]) => k !== "out" || d.out), F = FLOWS.find(x => x[0] === f);
     let n = 0; const no = () => "①②③④⑤⑥"[n++];
     return `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>${f === "out" ? "타지점 불출 적기" : fl ? "폐기 · 오염 · 분실 적기" : "폐기 적기"}</h3>
-      ${d.roomTxt ? `<p class="fsttl"><b data-noi18n>${esc(d.roomTxt)}</b></p>` : f === "out" ? "" : `<p class="sub">객실 밖(린넨실 등)에서 발견했으면 객실 없이 적습니다.</p>`}
+      ${d.roomTxt ? `<p class="fsttl"><b>${esc(d.roomTxt)}</b></p>` : f === "out" ? "" : `<p class="sub">객실 밖(린넨실 등)에서 발견했으면 객실 없이 적습니다.</p>`}
       ${fl && f !== "out" ? `<div class="chips lgchips" role="group" aria-label="구분">${chip("data-lgf", FL.filter(([k]) => k !== "out"), f)}</div><p class="sub">${F[2]}</p>` : ""}
       ${d.blds && !d.room ? `<div class="chips lgchips" role="group" aria-label="동">${chip("data-lgb", d.blds, d.b)}</div>` : ""}
       <p class="fsttl">${no()} 품목</p><div class="chips lgchips" role="group" aria-label="품목">${chip("data-lgi", order, d.item)}</div>

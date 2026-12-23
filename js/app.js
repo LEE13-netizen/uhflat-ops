@@ -3591,8 +3591,10 @@
   function ctmCard() {
     if (!ctmOk() || !OPS.CtMake || !OPS.CleanMakeCore) return "";
     const C = st.ctm;
-    if (!C || !C.open) return `<section class="card ctm-bar"><button type="button" class="ctm-go" data-ctm="open">내일 청소표 만들기 ▶</button><span class="sub">예약표 연동 + OPS 청소 기록으로 만들고, 시트 13행부터 붙여 넣습니다</span></section>`;
+    if (!C || !C.open) return `<section class="card ctm-bar"><button type="button" class="ctm-go" data-ctm="open">내일 청소표 만들기 ▶</button><span class="sub">예약표 연동 + OPS 청소 기록으로 만들고, 시트 13행부터 새로 붙여 넣습니다</span></section>`;
     const T = C.T, Y = OPS.Rooms.addDays(T, -1);
+    // 2026-12-23 재검수 A22: 안내의 "어제" = 만들 날짜의 전날. 밤(자정 전)에 만들면 그 파일은 오늘 것이라 실제 날짜에 맞는 말로 바꾼다(다른 날짜를 고르면 "전날")
+    const yw = C.yw = Y === OPS.ymd(Date.now()) ? "오늘" : Y === OPS.Rooms.addDays(OPS.ymd(Date.now()), -1) ? "어제" : "전날", W = s => String(s || "").replace(/어제/g, yw);
     const nav = `<div class="ctm-h"><h2>내일 청소표 만들기</h2><div class="ctm-nav"><button type="button" class="ghost" data-ctm="prev" aria-label="하루 앞">‹</button><b>${esc(ctmMd(T))}</b><button type="button" class="ghost" data-ctm="next" aria-label="하루 뒤">›</button></div><button type="button" class="lnk" data-ctm="close">닫기</button></div>`;
     if (C.for !== T && !C.busy && !C.err) ctmLoad(T);
     if (C.err) return `<section class="card ctm" id="ctmCard">${nav}<div class="ctm-vd bad"><i class="vd"></i><b>${esc(C.err)}</b><button type="button" data-ctm="reload">다시 읽기</button></div></section>`;
@@ -3600,11 +3602,12 @@
     const dT = (st.days || {})[T];
     if (!dT || !dT.rooms || !Object.keys(dT.rooms).length) return `<section class="card ctm" id="ctmCard">${nav}<div class="ctm-vd bad"><i class="vd"></i><b>${esc(ctmMd(T))} 객실 자료가 아직 없습니다</b><span>예약표 연동이 그 날짜를 반영한 뒤 다시 여세요</span></div></section>`;
     const CM = OPS.CtMake, inp = CM.inputFrom(T, st.days, C.svc, st.master), PS = C.paste || {};
-    const R = CM.build(inp, C.refs, Object.assign({}, (PS.main || {}).memos, (PS.annex || {}).memos));   // [web] 12-23 ②: 어제 청소표에서 읽은 ★고정 메모(호수 기준)
+    const ySh = {}; ["main", "annex"].forEach(b => { const x = PS[b]; if (x && x.n && x.hdr && !x.colErr && Object.keys(x.done).length) ySh[b] = x.done; });   // 재검수 A12: 붙인 표의 완료 칸(하나도 없으면 안 쓰는 칸으로 보고 넘어감)
+    const R = CM.build(inp, C.refs, Object.assign({}, (PS.main || {}).memos, (PS.annex || {}).memos), ySh);   // [web] 12-23 ②: 어제 청소표에서 읽은 ★고정 메모(호수 기준)
     const ySheetN = Object.keys(((st.days || {})[Y] || {}).cleanSheet || {}).length;
     const K = CM.checks(R, inp, { nowMs: Date.now(), resv: st.resvSync, ySheetN });
     const susp = [].concat((PS.main || {}).susp || [], (PS.annex || {}).susp || []);
-    if (susp.length) K.checks.push({ k: "memo-susp", t: "어제 ★고정 메모에 한 번짜리로 보이는 줄(날짜 · 시간 · 오늘 등)이 있습니다 — 메모를 통째로 넣었으니 오늘도 필요한지 보고 지우세요", rooms: susp });
+    if (susp.length) K.checks.push({ k: "memo-susp", t: "어제 ★고정 메모에 한 번짜리로 보이는 줄(날짜 · 시간 · 오늘 등)이 있습니다 — 메모를 통째로 넣었으니 새 청소표에도 필요한지 보고 지우세요", rooms: susp });
     const nM = R.rows.main.length, nA = R.rows.annex.length, nK = K.checks.length;
     const tm = CM.tally(R.rows.main.concat(R.rows.annex)), today = R.rows.main.concat(R.rows.annex).filter(x => x.today === "당일").length;
     const rv = st.resvSync, rvAt = rv && rv.last_ok_at ? new Date(Date.parse(rv.last_ok_at)).toTimeString().slice(0, 5) : "—";
@@ -3638,45 +3641,54 @@
     // [web] 12-23 Ops 검토: 여는 조건 = "그 동의 어제 청소표를 붙여 넣어 호수별로 맞췄나"만(OPS 고정 메모 수는 보태기만). 0줄 · 일부만 · 다른 날 표 = 막음
     const bn = b => b === "main" ? "본관" : "신관", yCS = (((st.days || {})[Y] || {}).cleanSheet) || {};
     const ok0 = b => PS[b] && PS[b].n > 0;
-    const noPaste = b => ok0(b) ? "" : PS[b] ? `붙인 글에서 ${bn(b)} 호수를 하나도 찾지 못했습니다 — ${b === "main" ? "본관 B~I" : "신관 B~H"}를 13행부터 복사했는지 확인하세요.` : `어제 청소표(${bn(b)})를 아직 붙여 넣지 않아 ★고정 메모를 모릅니다 — 이대로 붙이면 고정 메모가 사라집니다.`;
-    const unk = b => ok0(b) && (PS[b].unknown.length || PS[b].dup.length) ? `어제 청소표에서 맞추지 못한 호수 ${PS[b].unknown.concat(PS[b].dup).join(" · ")} — 붙인 범위(본관 B~I · 신관 B~H)를 확인하세요.` : "";
+    // [web] 12-23 Ops 긴급 2: 어제 시트는 12행 머리글부터 본관 B~O · 신관 B~N으로 받아 칸 위치를 머리글에서 확인(다르면 막음) — 안내의 칸 이름도 거기서
+    const rng = b => b === "main" ? "본관 B12~O" : "신관 B12~N";
+    const noPaste = b => PS[b] && PS[b].colErr ? PS[b].colErr + "." : ok0(b) ? "" : PS[b] ? `붙인 글에서 ${bn(b)} 호수를 하나도 찾지 못했습니다 — ${rng(b)} 끝까지(12행 머리글부터) 복사했는지 확인하세요.` : `어제 청소표(${bn(b)})를 아직 붙여 넣지 않아 ★고정 메모를 모릅니다 — 이대로 붙이면 고정 메모가 사라집니다.`;
+    const unk = b => ok0(b) && (PS[b].unknown.length || PS[b].dup.length) ? `어제 청소표에서 맞추지 못한 호수 ${PS[b].unknown.concat(PS[b].dup).join(" · ")} — 붙인 범위(${rng(b)})를 확인하세요.` : "";
     const mt = {}, notY = b => { if (!ok0(b)) return ""; const ys = {}; Object.entries(yCS).forEach(([id, k]) => { if (String(id).startsWith(b + "-")) ys[id] = k; }); mt[b] = CM.sheetMatch(PS[b], ys);
       return mt[b] && mt[b].rate < 0.8 ? `붙인 표의 청소 칸이 OPS 어제(${ctmMd(Y)}) 청소표와 ${Math.round(mt[b].rate * 100)}%만 같습니다(${mt[b].same}/${mt[b].n}) — 어제 청소표가 아닌 것 같습니다.` : ""; };
     const lack = {}, ack = C.ack || {};
     ["main", "annex"].forEach(b => { if (ok0(b)) { const has = new Set(PS[b].ids); lack[b] = R.rows[b].filter(x => !has.has(x.id)).map(x => x.room); } else lack[b] = []; });
-    const miss2 = b => lack[b].length && !ack[b] ? `오늘 줄 가운데 붙인 어제 표에 없는 호수 ${lack[b].length}실(${lack[b].join(" · ")}) — 일부만 붙였으면 다시 붙이세요. 어제 표에 원래 없던 방이면 [확인했습니다].` : "";
+    const miss2 = b => lack[b].length && !ack[b] ? `만들 줄 가운데 붙인 어제 표에 없는 호수 ${lack[b].length}실(${lack[b].join(" · ")}) — 일부만 붙였으면 다시 붙이세요. 어제 표에 원래 없던 방이면 [확인했습니다].` : "";
     C.stop = {
       main: noPaste("main") || unk("main") || notY("main") || miss2("main"),
       annex: noPaste("annex") || unk("annex") || notY("annex") || miss2("annex") || (dpNo.length ? `비번을 모르는 신관 방 ${dpNo.length}실(${dpNo.join(" · ")}) — 이대로 붙이면 E 비번이 사라지거나 다른 호수로 밀립니다.` : "")
     };
-    const ackBtn = ["main", "annex"].filter(b => ok0(b) && lack[b].length && !ack[b] && C.stop[b] === miss2(b)).map(b => `<button type="button" class="ghost" data-ctm-ack="${b}">${bn(b)} ${esc(lack[b].join(" · "))} — 어제 표에 없던 방, 확인했습니다</button>`).join(" ");
+    C.stop.main = W(C.stop.main); C.stop.annex = W(C.stop.annex);
+    const ackBtn = ["main", "annex"].filter(b => ok0(b) && lack[b].length && !ack[b] && C.stop[b] === W(miss2(b))).map(b => `<button type="button" class="ghost" data-ctm-ack="${b}">${bn(b)} ${esc(lack[b].join(" · "))} — 어제 표에 없던 방, 확인했습니다</button>`).join(" ");
     const yWarn = ["main", "annex"].filter(b => ok0(b) && !mt[b]).map(bn);
+    const CO = { main: CM.sheetCols("main"), annex: CM.sheetCols("annex") };
+    const noHdr = ["main", "annex"].filter(b => ok0(b) && !PS[b].hdr).map(b => `${bn(b)}(연락처 ${CO[b].contact}~${CO[b].contactEnd} · 완료 ${CO[b].done} · 담당 ${CO[b].who})`);
     const stopBox = (C.stop.main || C.stop.annex) ? `<div class="ctm-vd bad ctm-stop" role="alert"><i class="vd"></i><b>${C.stop.main && C.stop.annex ? "어제 청소표의 고정메모 · 비번을 아직 몰라 지금은 붙여 넣을 수 없습니다" : (C.stop.main ? "본관" : "신관") + "은 지금 붙여 넣을 수 없습니다"}</b><span>${esc([C.stop.main && "본관: " + C.stop.main, C.stop.annex && "신관: " + C.stop.annex].filter(Boolean).join(" / "))} → ${NA_GO}. 어제 파일은 지우지 마세요.</span>${ackBtn ? `<div class="ctm-ack">${ackBtn}</div>` : ""}</div>` : "";
     const psLine = b => { const x = PS[b]; if (!x) return `<span class="ctm-ps-st">아직 안 붙임</span>`;
       const fx = Object.keys(x.memos).length, pwN = b === "annex" ? R.rows.annex.filter(r => (x.pw || {})[r.id]).length : 0;
       return `<span class="ctm-ps-st ok">✓ ${x.n}줄 읽음 · 고정메모 ${fx}실${b === "annex" ? ` · 비번 ${pwN}/${R.rows.annex.length}실` : ""}</span><button type="button" class="lnk" data-ctm-paste-clr="${b}">다시</button>`; };
     const pasteLi = `<li class="ctm-ps">어제(${esc(ctmMd(Y))}) 시트를 그대로 복사해 붙여 넣기 — 값은 이 화면 안에서만 쓰고 저장하지 않습니다(비번 · 메모 글은 화면에 나오지 않음)
-        <div class="ctm-ps-r"><b>본관</b> B13~I 끝까지 복사 → <textarea class="ctm-ps-in" data-ctm-paste="main" rows="1" aria-label="어제 본관 청소표 붙여 넣기" placeholder="여기에 붙여 넣기(Ctrl+V)"></textarea> ${psLine("main")}</div>
-        <div class="ctm-ps-r"><b>신관</b> B13~H 끝까지 복사 → <textarea class="ctm-ps-in" data-ctm-paste="annex" rows="1" aria-label="어제 신관 청소표 붙여 넣기" placeholder="여기에 붙여 넣기(Ctrl+V)"></textarea> ${psLine("annex")}</div>
+        <div class="ctm-ps-r"><b>본관</b> <b>B12</b>(머리글)~<b>O</b> 끝까지 복사 → <textarea class="ctm-ps-in" data-ctm-paste="main" rows="1" aria-label="어제 본관 청소표 붙여 넣기" placeholder="여기에 붙여 넣기(Ctrl+V)"></textarea> ${psLine("main")}</div>
+        <div class="ctm-ps-r"><b>신관</b> <b>B12</b>(머리글)~<b>N</b> 끝까지 복사 → <textarea class="ctm-ps-in" data-ctm-paste="annex" rows="1" aria-label="어제 신관 청소표 붙여 넣기" placeholder="여기에 붙여 넣기(Ctrl+V)"></textarea> ${psLine("annex")}</div>
+        ${noHdr.length ? `<span class="ctm-warn">머리글 없음 — 칸 위치 확인 못 함: ${esc(noHdr.join(" · "))} 칸이 맞는지 시트에서 직접 보세요(12행 머리글부터 다시 붙이면 확인합니다).</span>` : ""}
         ${yWarn.length ? `<span class="ctm-warn">${esc(yWarn.join(" · "))}: OPS에 어제 청소표 연동 자료가 없어 붙인 표가 어제 것인지 확인하지 못했습니다 — 날짜를 직접 확인하세요.</span>` : ""}
         ${PS.annex && PS.annex.pw0.length ? `<span class="ctm-warn">0으로 시작하는 비번 방 ${esc(PS.annex.pw0.join(" · "))} — 새 시트에 붙인 뒤 E 칸 앞자리 0이 남았는지 확인하세요.</span>` : ""}
         ${pwDiff.length ? `<span class="ctm-warn">어제 청소표 비번과 OPS 저장 비번이 다른 방 ${pwDiff.length}실(${esc(pwDiff.join(" · "))}) — 청소표 값을 씁니다. OPS 비번도 고쳐 주세요.</span>` : ""}</li>`;
     const miss = ["main", "annex"].map(b => noC(b).length ? `${b === "main" ? "본관" : "신관"} ${noC(b).length}실(${esc(noC(b).join(" · "))})` : "").filter(Boolean).join(" · ");
+    const fname = `${T.slice(5, 7)}${T.slice(8, 10)} 청소표`, txb = (k, v, lab) => `<button type="button" class="ctm-cp" data-ctm-txt="${esc(k)}">${esc(lab)}</button>${cp[k] ? `<span class="ctm-done">✓ 복사함 ${esc(cp[k])}</span>` : ""}`;
+    C.txt = { fname, fdate: T };
+    const lastY = b => (PS[b] && PS[b].last) || 0, clr = (b, sn) => `<li>「${sn}」 <b>13행부터 어제 끝 줄${lastY(b) ? `(${lastY(b)}행)` : ""}까지 B~${CO[b].end}</b> 값을 <b>한 번에</b> 지웁니다(완료 ${CO[b].done} · 담당 ${CO[b].who} · 확인 ${CO[b].chk} · 연락처 ${CO[b].contact}~${CO[b].contactEnd} 포함${b === "annex" ? " · E 비번도 — 같은 호수 줄에 다시 넣습니다" : ""}). 12행 위는 그대로. <b>안 지워지는 칸이 있으면 멈추고 알려 주세요.</b></li>`;
     const steps = `<ol class="ctm-steps">
-        <li>먼저 어제 파일을 복사해 새 파일을 만드세요 — <b>어제 파일은 지우지 마세요</b>.</li>
+        <li>먼저 <b>어제(${esc(ctmMd(Y))}) 파일</b>을 복사해 새 파일을 만드세요 — <b>어제 파일은 지우지 마세요</b>. 새 파일 이름 = <b data-noi18n>${esc(fname)}</b> ${txb("fname", fname, "이름 복사")} · 두 시트(본관 · 신관) <b>C2</b> 날짜 = <b data-noi18n>${esc(T)}</b> ${txb("fdate", T, "날짜 복사")} ${vk}</li>
         ${pasteLi}
-        <li>시트 「청소표(본관)」 <b>13행부터</b> B~I 값과 연락처 칸 <b>P~R</b>을 지웁니다(머리글 · 합계는 그대로).</li>
+        ${clr("main", "청소표(본관)")}
         <li><b>B13</b> → ${cpb("main", "본관 B~I 복사", "main", 0)} ${vk}</li>
-        <li><b>P13</b> → ${cpb("mainCT", "본관 연락처 P~R 복사(색 포함)", "main", "CT")} ${fk}</li>
-        <li>「청소표(신관)」 <b>13행부터</b> B~H 값과 연락처 칸 <b>O~Q</b>를 지웁니다(E 비번 칸도 — 비번을 같은 호수 줄에 다시 넣습니다).</li>
+        <li><b>${CO.main.contact}13</b> → ${cpb("mainCT", `본관 연락처 ${CO.main.contact}~${CO.main.contactEnd} 복사(색 포함)`, "main", "CT")} ${fk}</li>
+        ${clr("annex", "청소표(신관)")}
         <li><b>B13</b> → ${cpb("annex1E", "신관 B~E 복사(비번 포함)", "annex", "1E")} ${vk} · <b>F13</b> → ${cpb("annex2", "신관 F~H 복사", "annex", 2)} ${vk}${dpNo.length ? `<br><span class="ctm-warn">비번을 모르는 신관 방 ${dpNo.length}실(${esc(dpNo.join(" · "))}) — 신관 복사를 막았습니다. 위에 어제 신관 청소표를 붙여 넣으세요.</span>` : ""}</li>
-        <li><b>O13</b> → ${cpb("annexCT", "신관 연락처 O~Q 복사(색 포함)", "annex", "CT")} ${fk}</li>
+        <li><b>${CO.annex.contact}13</b> → ${cpb("annexCT", `신관 연락처 ${CO.annex.contact}~${CO.annex.contactEnd} 복사(색 포함)`, "annex", "CT")} ${fk}</li>
         <li class="ctm-opt">청소 칸 색(선택 — 시트에 색 규칙이 있으면 건너뜀): <b>H13</b> → ${cpb("mainCL", "본관 H열 색 복사", "main", "CL")} · <b>G13</b> → ${cpb("annexCL", "신관 G열 색 복사", "annex", "CL")} ${fk}</li></ol>
       <p class="sub ctm-cnote">연락처 = OPS 손님 목록(예약표 연동). 퇴실 · 준비완료 줄은 빈칸, 발송확인 = 어제 OPS [보냄] 기록.${C.gcErr ? ` <b>${esc(C.gcErr)}</b>` : miss ? ` 손님 목록에 연락처가 없어 빈칸인 연박 방: ${miss} — 시트에서 직접.` : ""}</p>`;
     const tbl = b => `<table class="ctm-tbl"><thead><tr><th>호수</th>${b === "main" ? "<th>동</th>" : ""}<th>객실구분</th><th>청소</th><th>메모</th></tr></thead><tbody>${R.rows[b].map(x => `<tr><td data-noi18n>${esc(x.room)}</td>${b === "main" ? `<td>${esc(x.dong || "")}</td>` : ""}<td>${esc(x.label || "")}</td><td>${kindChip(x.kind)}${x.today ? " 당일" : ""}</td><td class="m">${esc(String(x.memo || "").replace(/\n/g, " / "))}</td></tr>`).join("")}</tbody></table>`;
     const det = `<details class="ctm-det"><summary>줄 보기 — 본관 ${nM} · 신관 ${nA}</summary><h3>본관</h3>${tbl("main")}<h3>신관</h3>${tbl("annex")}</details>`;
     C.last = R;
-    return `<section class="card ctm" id="ctmCard">${nav}${src}${stopBox}${vd}${tiles}${chk}${steps}${det}</section>`;
+    return `<section class="card ctm" id="ctmCard">${nav}${W(src)}${W(stopBox)}${vd}${tiles}${W(chk)}${W(steps)}${det}</section>`;
   }
   // 색이 같이 가는 복사(na/ copyContactHtml · copyKindHtml과 같은 방식): text/html + text/plain, 안 되면 숨은 칸을 골라 복사
   async function copyRich(html, text) {
@@ -3688,7 +3700,7 @@
     const C = st.ctm, b = el && el.dataset.ctmPaste; el.value = "";
     if (!C || !b || !OPS.CtMake || !String(text || "").trim()) return;
     (C.paste = C.paste || {})[b] = OPS.CtMake.readSheet(text, b, st.master); if (C.ack) delete C.ack[b];   // 다시 붙이면 확인도 다시
-    const x = C.paste[b]; flash(x.n ? `✓ 어제 ${b === "main" ? "본관" : "신관"} 청소표 ${x.n}줄 읽음` : `호수를 찾지 못했습니다 — ${b === "main" ? "본관 B~I" : "신관 B~H"}를 13행부터 복사했는지 확인하세요.`);
+    const x = C.paste[b]; flash(x.n ? `✓ ${C.yw || "어제"} ${b === "main" ? "본관" : "신관"} 청소표 ${x.n}줄 읽음` : x.colErr ? `${b === "main" ? "본관" : "신관"}: ${x.colErr.replace(/어제/g, C.yw || "어제")}` : `호수를 찾지 못했습니다 — ${b === "main" ? "본관 B12~O" : "신관 B12~N"}(12행 머리글부터) 복사했는지 확인하세요.`);
     render();
   }
   document.addEventListener("paste", e => { const el = e.target && e.target.closest && e.target.closest("[data-ctm-paste]"); if (!el) return; e.preventDefault(); ctmPaste(el, (e.clipboardData || window.clipboardData).getData("text")); });
@@ -3699,7 +3711,7 @@
     if (!n) { flash("붙여 넣을 줄이 없습니다."); return; }
     if (C.stop && C.stop[b]) { flash(`${bn}: ${C.stop[b]} → 메뉴 「야간 검수」 → 청소 정산 탭에서 만드세요.`); return; }
     let ok, key, what, cell;
-    if (part === "CT") { const c = CM.contactCopy((C.cr || {})[b] || [], b); ok = await copyRich(c.html, c.text); key = b + "CT"; what = bn + " 연락처"; cell = b === "main" ? "P13" : "O13"; }
+    if (part === "CT") { const c = CM.contactCopy((C.cr || {})[b] || [], b); ok = await copyRich(c.html, c.text); key = b + "CT"; what = bn + " 연락처"; cell = CM.sheetCols(b).contact + "13"; }
     else if (part === "CL") { const c = CM.kindCopy(R.rows[b]); ok = await copyRich(c.html, c.text); key = b + "CL"; what = bn + " 청소 칸 색"; cell = b === "main" ? "H13" : "G13"; }
     else if (part === "1E") { ok = await copyText(CM.copyTextPw(R.rows, C.pwm || {})); key = "annex1E"; what = "신관 B~E"; cell = "B13"; }
     else { ok = await copyText(CM.copyText(R.rows, b, +part)); key = b === "main" ? "main" : "annex" + part; what = b === "main" ? "본관 B~I" : part === "1" ? "신관 B~D" : "신관 F~H"; cell = b === "main" || part === "1" ? "B13" : "F13"; }
@@ -10794,6 +10806,8 @@
     const ckB = e.target.closest("[data-ctm-ack]");
     if (ckB && st.ctm) { (st.ctm.ack = st.ctm.ack || {})[ckB.dataset.ctmAck] = true; render(); return; }
     if (ctmB) { const a = ctmB.dataset.ctm, C = st.ctm; if (a === "open") st.ctm = { open: true, T: ctmDef() }; else if (a === "close") st.ctm = null; else if (C && (a === "prev" || a === "next")) st.ctm = { open: true, T: OPS.Rooms.addDays(C.T, a === "prev" ? -1 : 1) }; else if (C && a === "reload") st.ctm = { open: true, T: C.T }; render(); return; }
+    const ctmT = e.target.closest("[data-ctm-txt]");   // [web] 12-23 Ops 긴급 2: 새 파일 이름 · C2 날짜(계산한 값 그대로 복사)
+    if (ctmT && st.ctm && st.ctm.txt) { const k = ctmT.dataset.ctmTxt, v = st.ctm.txt[k]; if (v) copyText(v).then(ok => { if (!ok) { flash("복사하지 못했습니다. 다시 눌러 주세요."); return; } (st.ctm.copied = st.ctm.copied || {})[k] = new Date().toTimeString().slice(0, 5); flash(k === "fname" ? `✓ 「${v}」 복사 — 새 파일 이름에 붙여 넣으세요` : `✓ ${v} 복사 — 본관 · 신관 C2에 값만 붙여 넣으세요`); render(); }); return; }
     const ctmC = e.target.closest("[data-ctm-copy]");
     if (ctmC) { const [b, part] = ctmC.dataset.ctmCopy.split("|"); ctmCopy(b, part); return; }
     const sg = e.target.closest("[data-svgo]");

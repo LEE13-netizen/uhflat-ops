@@ -30,7 +30,8 @@
 
   // makeStep(supabase/functions/gsheet-sync/index.ts)의 "refs 읽은 뒤 ~ rowsOf"와 같은 순서 — 바꾸면 서버도 같이(시험이 잡음)
   //   refs = clean_room_ref 줄 [{ room_id, c, u, fixed_memo, full_ok }]
-  function build(inp, refs, extraMemos) {
+  //   ySheet = 붙여 넣은 어제 청소표의 완료 칸 { 동 id: { 객실 id: 1 } }(붙인 동만, 화면 안에서만 — 서버 makeStep에는 없음)
+  function build(inp, refs, extraMemos, ySheet) {
     const M = MK(), date = inp.date, rooms = inp.rooms || {};
     const P = JSON.parse(JSON.stringify(inp.prop || {})), memos = {};
     P.rooms = P.rooms || {};
@@ -47,10 +48,10 @@
     Object.entries(svc).forEach(([id, k]) => { const i = id.indexOf("__"); if (k === "전체재실" && i > 0) keep(id.slice(i + 2), id.slice(0, i)); });
     const af = M.anchorFull(rooms, date, lastFull, yd.cleanSheet || {}, y2.cleanSheet || {});
     const cf = M.carryFull(af.rooms, yd.cleanSheet || {}, yDone, yOk);
-    const rr = M.readyRooms(cf.rooms, yd.cleanSheet || {}, yDone);
+    const rr = M.readyRooms(cf.rooms, yd.cleanSheet || {}, yDone, ySheet);
     const labels = Object.assign({}, y2.cleanType || {}, yd.cleanType || {});
     const rows = M.rowsOf(rr.rooms, P, { memos, labels });
-    return { date, rows, carried: cf.carried, carrySrc: cf.src, anchored: af.anchored, cycled: af.changed, ready: rr.ready, memos };
+    return { date, rows, carried: cf.carried, carrySrc: cf.src, anchored: af.anchored, cycled: af.changed, ready: rr.ready, unsure: rr.unsure, memos };
   }
 
   // 복사 글(머리 줄 없음, 13행부터) — 야간 검수 「청소표 만들기」 CT.tsv와 같은 칸:
@@ -91,12 +92,44 @@
     return [L[i].trim()].concat(L.slice(i + 1).map(l => l.trim()).filter(Boolean)).join("\n");
   }
   //   b = "main" | "annex", prop = property(rooms { id: { b, no } }) → { n, ids, kinds: { id: 청소 칸 }, pw0: [0으로 시작하는 비번 호수], memos: { id: 고정 메모 }, pw: { id: 비번 }(신관), unknown: [호수], dup: [호수], susp: [호수] }
+  // [web] 2026-12-23 Ops 긴급 2: 실제 1222 · 1223 청소표 칸(Ops 확인). 붙인 글의 첫 칸 = B열(0번)
+  //   본관 B 당일 · C 청소기준 · D UH기준 · E 동 · F 호수 · G 객실구분 · H 청소 · I 메모 · J 완료 · K 담당 · L 확인 · M 연락처 · N 연락수단 · O 발송확인
+  //   신관 B 당일 · C UH기준 · D 호수 · E 비번 · F 객실구분 · G 청소 · H 메모 · I 완료 · J 담당 · K 확인 · L 연락처 · M 연락수단 · N 발송확인
+  //   12행 머리글에 당일 · 메모 · 완료 · 담당 · 확인 글자는 없다(빈칸) → 이 넷은 "청소 바로 오른쪽부터 연락처 바로 앞까지 네 칸"이라는 간격으로 확인. 글자가 있으면 그 자리여야 함
+  const SHEET_COLS = {
+    main: { 호수: 4, 객실구분: 5, 청소: 6, 메모: 7, 완료: 8, 담당: 9, 확인: 10, 연락처: 11, 연락수단: 12, 발송확인: 13 },
+    annex: { 호수: 2, 비번: 3, 객실구분: 4, 청소: 5, 메모: 6, 완료: 7, 담당: 8, 확인: 9, 연락처: 10, 연락수단: 11, 발송확인: 12 } };
+  const colL = i => String.fromCharCode(66 + i);   // 붙인 글 0번 칸 = B
+  // 안내에 쓰는 시트 열 글자 { contact, contactEnd, end, done, who, chk } — headerOf가 자리를 모두 확인하므로 확인된 표 = 위 칸 그대로
+  function sheetCols(b) { const E = SHEET_COLS[b]; return { contact: colL(E.연락처), contactEnd: colL(E.발송확인), end: colL(E.발송확인), done: colL(E.완료), who: colL(E.담당), chk: colL(E.확인) }; }
+  const GAP = ["메모", "완료", "담당", "확인"];
+  // 머리글 줄(12행)에서 칸을 확인 → { hdr: 붙인 글 안 머리글 줄 번호 | -1, colErr: 막을 까닭 | "" }
+  function headerOf(cells, b) {
+    const E = SHEET_COLS[b], norm = v => String(v == null ? "" : v).replace(/\s+/g, "");
+    const hr = cells.findIndex(c => c.some(v => norm(v) === "호수"));
+    if (hr < 0) return { hdr: -1, colErr: "" };
+    const h = {}; cells[hr].forEach((v, i) => { let k = norm(v); if (k === "비고") k = "메모"; if (k === "비밀번호") k = "비번"; if (k && h[k] == null) h[k] = i; });
+    const L = k => h[k] == null ? "없음" : colL(h[k]) + "열", bad = ks => ks.filter(k => h[k] !== E[k]), say = ks => ks.map(k => `${k} ${L(k)} → ${colL(E[k])}열이어야 함`).join(" · "), fail = t => ({ hdr: hr, colErr: t });
+    if (h.호수 !== E.호수) return fail(`머리글의 호수 칸이 ${L("호수")}입니다(${colL(E.호수)}열이어야 함) — B열부터 복사했는지 확인하세요`);
+    const core = bad(b === "main" ? ["객실구분", "청소"] : ["비번", "객실구분", "청소"]);
+    if (core.length) return fail(`어제 시트 칸이 예상과 다릅니다(${say(core)})`);
+    const ct = ["연락처", "연락수단", "발송확인"];
+    if (ct.some(k => h[k] == null)) return fail(`머리글에서 연락처 · 연락수단 · 발송확인 세 칸을 찾지 못했습니다 — ${b === "main" ? "본관 B12~O" : "신관 B12~N"} 끝까지 복사했는지 확인하세요`);
+    if (bad(ct).length) return fail(`청소와 연락처 사이가 네 칸(메모 · 완료 · 담당 · 확인)이 아니거나 연락처 칸이 다른 자리입니다(${say(bad(ct))})`);
+    const mid = GAP.filter(k => h[k] != null && h[k] !== E[k]);
+    if (mid.length) return fail(`어제 시트 칸이 예상과 다릅니다(${say(mid)})`);
+    return { hdr: hr, colErr: "" };
+  }
+  //   머리글(12행)부터 붙이면 칸 위치를 확인하고(colErr), 13행부터 붙이면 hdr = -1(칸 위치 확인 못 함 — 화면 경고). 연락처 · 담당 값은 읽지 않는다. 완료 칸은 머리글로 자리를 확인한 때만 "완료"가 있는지(참/거짓)만 — 준비완료 판단(재검수 A12)
   function readSheet(text, b, prop) {
     const R = (prop && prop.rooms) || {}, byNo = {};
     Object.entries(R).forEach(([id, r]) => { if (r && r.b === b) byNo[String(r.no)] = id; });
-    const ix = b === "main" ? { room: 4, kind: 6, memo: 7 } : { room: 2, pw: 3, kind: 5, memo: 6 };
-    const out = { n: 0, ids: [], kinds: {}, memos: {}, pw: {}, pw0: [], unknown: [], dup: [], susp: [] }, seen = {};
-    parseTsv(text).forEach(c => {
+    const ix = b === "main" ? { room: 4, kind: 6, memo: 7, done: SHEET_COLS.main.완료 } : { room: 2, pw: 3, kind: 5, memo: 6, done: SHEET_COLS.annex.완료 };
+    const cells = parseTsv(text), H = headerOf(cells, b);
+    const out = { n: 0, ids: [], kinds: {}, done: {}, memos: {}, pw: {}, pw0: [], unknown: [], dup: [], susp: [], hdr: H.hdr >= 0, colErr: H.colErr, last: 0 }, seen = {};
+    if (H.colErr) return out;
+    cells.slice(H.hdr + 1).forEach((c, i) => {
+      if (c.some(v => String(v == null ? "" : v).trim())) out.last = 13 + i;   // 어제 시트에서 값이 있는 끝 줄(지우는 안내용)
       const m = String(c[ix.room] == null ? "" : c[ix.room]).trim().match(/^(\d{3,4})\s*호?$/);
       if (!m) return;
       const id = byNo[String(+m[1])];
@@ -104,6 +137,7 @@
       if (seen[id]) { out.dup.push(m[1]); return; }
       seen[id] = 1; out.n++; out.ids.push(id);
       const k = String(c[ix.kind] == null ? "" : c[ix.kind]).trim(); if (k) out.kinds[id] = k;
+      if (H.hdr >= 0 && /완료/.test(String(c[ix.done] == null ? "" : c[ix.done]))) out.done[id] = 1;
       const fx = fixedOf(c[ix.memo]);
       if (fx) { out.memos[id] = fx; if ((CT().fixedSusp ? CT().fixedSusp(fx) : []).length) out.susp.push(m[1]); }
       if (ix.pw != null) { const p = String(c[ix.pw] == null ? "" : c[ix.pw]).trim(); if (p) { out.pw[id] = p; if (/^0/.test(p)) out.pw0.push(m[1]); } }
@@ -126,10 +160,11 @@
     if (!r) c.push({ k: "resv", t: "예약표 연동 상태를 읽지 못했습니다 — 최신 예약표가 반영됐는지 확인한 뒤 붙여 넣으세요", rooms: [] });
     else if (r.hold_at) c.push({ k: "resv", t: "예약표가 크게 바뀌어 반영을 멈춘 상태입니다 — 「청소 · 재실」에서 [확인하고 반영] 뒤 다시 만드세요", rooms: [] });
     else if ((r.fail_streak || 0) > 0 || !ok || now - ok > M.FRESH_MS) c.push({ k: "resv", t: "예약표 마지막 반영이 30분을 넘었거나 실패 중입니다 — 결과가 최신 예약표와 다를 수 있습니다", rooms: [] });
-    if (!(ctx && ctx.ySheetN)) c.push({ k: "ysheet", t: "어제 청소표 연동 자료가 없습니다 — 전체재실 넘김 · 준비완료는 OPS 완료 기록만으로 판단했습니다", rooms: [] });
+    if (!(ctx && ctx.ySheetN)) c.push({ k: "ysheet", t: "어제 청소표 연동 자료가 없습니다 — 전체재실 넘김 · 준비완료를 판단하지 못한 방이 있을 수 있습니다", rooms: [] });
     const rows = (res.rows.main || []).concat(res.rows.annex || []), fixed = res.memos || {};
     const notStay = rows.filter(x => fixed[x.id] && (x.kind === "객실청소" || x.kind === "준비완료")).map(x => x.room);
     if (notStay.length) c.push({ k: "memo-out", t: "고정 메모가 있는 방인데 내일 연박이 아닙니다(손님이 바뀜) — 메모를 그대로 둘지 확인", rooms: notStay });
+    if ((res.unsure || []).length) c.push({ k: "ready", t: "어제 청소를 마쳤는지 OPS 기록이 없어 「준비완료」로 넣은 방 — 어제 청소표(12행 머리글부터)를 붙여 넣으면 완료 칸으로 다시 판단합니다", rooms: res.unsure.map(no) });
     const inRows = new Set(rows.map(x => x.id)), lost = Object.keys(fixed).filter(id => !inRows.has(id) && P[id]).map(no);
     if (lost.length) c.push({ k: "memo-lost", t: "고정 메모가 있는데 내일 청소 줄이 없는 방 — 필요하면 시트에 직접 옮기세요", rooms: lost });
     if (res.cycled.length) info.push({ k: "cycle", t: "전체재실 주기를 마지막 실제 전체재실 날 기준으로 다시 잡음(결정 199)", rooms: res.cycled.map(no) });
@@ -180,5 +215,5 @@
     return { html: `<meta charset="utf-8"><table style="border-collapse:collapse;"><tbody>${(rows || []).map(x => `<tr>${td(x.kind)}</tr>`).join("")}</tbody></table>`, text: (rows || []).map(x => x.kind || "").join("\n") };
   }
 
-  OPS.CtMake = { inputFrom, build, copyText, copyTextPw, parseTsv, readSheet, fixedOf, sheetMatch, checks, tally, contactRows, contactCopy, kindCopy, contactBg, KIND_BG, CONTACT_BG, SENT_BG, ANNEX_SUF };
+  OPS.CtMake = { inputFrom, build, copyText, copyTextPw, parseTsv, readSheet, sheetCols, SHEET_COLS, fixedOf, sheetMatch, checks, tally, contactRows, contactCopy, kindCopy, contactBg, KIND_BG, CONTACT_BG, SENT_BG, ANNEX_SUF };
 })(typeof window !== "undefined" ? window : globalThis);

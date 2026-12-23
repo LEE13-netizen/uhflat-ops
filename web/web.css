@@ -712,7 +712,7 @@ body.nohint .hint{display:none!important}
 .inl{display:flex;flex-wrap:wrap;gap:8px}
 .inb{min-height:44px;padding:6px 14px;border:1.5px solid var(--hot);border-radius:10px;background:var(--card);color:var(--ink);font-weight:700;font-size:15px;text-align:left;cursor:pointer;max-width:100%;overflow-wrap:anywhere}
 .inb small{color:var(--hot);font-weight:700;margin-right:2px}
-.inb.hot{background:var(--hot);color:var(--on-hot)}.inb.hot small{color:#fff}
+.inb.hot{background:var(--hot);color:var(--on-hot)}.inb.hot small{color:var(--on-hot)}
 .inb.more{border-style:dashed;color:var(--hot)}
 @media(prefers-reduced-motion:no-preference){.inbar{animation:opsInPulse 2s ease-in-out 3}}
 @keyframes opsInPulse{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--hot) 25%,transparent)}}

@@ -115,6 +115,7 @@ node "$QA/settle-sync-test.js" "$ROOT" "$W/node_modules/xlsx" "$W/ssfx" | grep -
 node "$QA/settle-same-sheet-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
 node "$QA/settle-infile-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
 node "$QA/settle-two-files-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
+node "$QA/settle-direct-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
 T_BASE=$((SECONDS-T_BASE))
 fi
 UI_MINE=$(printf '%s\n' "$MINE" | grep -x 'ui-.*')

@@ -100,11 +100,11 @@
     return list.sort((x, y) => rank(x) - rank(y) || orderOf(x.ch) - orderOf(y.ch) || (x.ch < y.ch ? -1 : 1));   // B: 예약표 플랫폼 순서로 고정(금액 순 아님 — 날마다 같은 자리)
   }
 
-  const STATE = { ok: ["ok", "✓ 맞음"], wait: ["n", "파일 전"], nofile: ["n", "파일 없음"], nonplat: ["n", "대조 파일 없음"], noch: ["w", "채널 모름"] };
+  const STATE = { ok: ["ok", "✓ 맞음"], wait: ["n", "파일 전"], nofile: ["n", "파일 없음"], nonplat: ["n", "대조 파일 없음"], noch: ["w", "채널 모름"], nomethod: ["n", "대조 방법 없음"] };
   // 머리 · 플랫폼 줄 · 합계 줄(<li>) — 불일치 줄은 부르는 쪽이 플랫폼 줄 뒤에 붙인다(after(row) → html)
   function head(u) { return `<li class="av-grp pl-h" aria-hidden="true"><span>플랫폼</span><span>${u === "박" ? "박수" : "예약"}</span><span>예약표</span><span>플랫폼 파일</span><span>차이</span><span>상태</span></li>`; }
   function line(a, u) {
-    const s = a.state === "rest" ? ["w", "설명 안 됨"] : a.state === "bad" ? ["h", `⚠ 확인 ${a.n_bad}건` + (a.n_lack ? ` · 못 함 ${a.n_lack}` : "")] : a.state === "lack" ? ["w", `대조 못 함 ${a.n_lack}건`] : STATE[a.state];
+    const s = a.state === "direct" ? ["w", `직접 확인 ${a.dx}건`] : a.state === "directok" ? ["ok", `✓ 직접 확인함 ${a.dx}건`] : a.state === "rest" ? ["w", "설명 안 됨"] : a.state === "bad" ? ["h", `⚠ 확인 ${a.n_bad}건` + (a.n_lack ? ` · 못 함 ${a.n_lack}` : "")] : a.state === "lack" ? ["w", `대조 못 함 ${a.n_lack}건`] : STATE[a.state];
     const file = a.file ? won(a.platform) : `<span class="q">—</span>`;
     const diff = a.diff == null ? `<span class="q">—</span>` : Math.round(a.diff) ? `<span class="x">${sign(a.diff)}</span>` : "0원";
     const c = colorOf(a.ch), sw = c ? `<i class="pl-sw" style="background:${c}" aria-hidden="true"></i>` : `<i class="pl-sw pl-sw0" aria-hidden="true"></i>`;

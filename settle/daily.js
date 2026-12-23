@@ -251,7 +251,7 @@
       diff: num(r.diff) !== null ? num(r.diff) : (num(r.sheetAmount) !== null && num(r.platformAmount) !== null ? num(r.sheetAmount) - num(r.platformAmount) : null),   // 한쪽 금액이 없으면 차액을 지어내지 않는다(이유 글에 설명)
       reason: shown(r.note ? r.note + (r.basis ? " — " + r.basis : "") : (r.basis || r.status))
     })).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-    out.skipped = Object.keys(skip).sort().map(c => ({ channel: c, n: skip[c] }));
+    out.skipped = Object.keys(skip).sort().filter(c => !(G.SettleDirect && G.SettleDirect.noMethod(E.findChannelDef(c) || c))).map(c => ({ channel: c, n: skip[c] }));
     // 재검수 ③: 대조한 예약이 0건이면 절대 「정상 완료」가 아니다
     out.nCompared = out.noPlatform ? 0 : out.channels.reduce((a, c) => a + c.n_ok, 0) + out.problems.length;
     if (useSync && rg) { const y = []; for (let m = rg.from.slice(0, 7); m <= rg.to.slice(0, 7) && y.length < 24; m = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 1)).toISOString().slice(0, 7)) y.push(m); out.lines.noBld = G.SettleSync.noBld(sync.parts, y); }

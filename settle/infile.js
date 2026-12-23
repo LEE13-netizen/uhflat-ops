@@ -15,7 +15,7 @@
     const ws = wb.Sheets[wb.SheetNames[0]]; if (!ws || !ws["!ref"]) return { kind: "bad", msg: "내용이 없는 파일입니다 — 플랫폼에서 기간을 골라 다시 받아 주세요" };
     let rows = G.XLSX.utils.sheet_to_json(ws, { header: 1, raw: false });
     try { if (bytes[0] !== 0x50 && bytes[0] !== 0xD0) rows = rows.concat(new TextDecoder("utf-8").decode(bytes.slice(0, 4000)).split(/\r?\n/).slice(0, 5).map(l => l.split(",").map(x => x.replace(/^"|"$/g, "")))); } catch (e) {}   // 한글 CSV는 글자표 표시가 없을 수 있음
-    return rows.some(r => AIR(Array.from(r || [], x => String(x == null ? "" : x).replace(/^\uFEFF/, "").trim()))) ? { kind: "nomethod", channel: "에어비앤비", msg: "에어비앤비는 대조 방법이 없어 이 파일만 계산에서 뺍니다 — 에어비앤비 예약은 「파일 없음」으로 남습니다" } : null;
+    return rows.some(r => AIR(Array.from(r || [], x => String(x == null ? "" : x).replace(/^\uFEFF/, "").trim()))) ? { kind: "nomethod", channel: "에어비앤비", msg: "에어비앤비는 대조 방법이 없어 이 파일만 계산에서 뺍니다 — 에어비앤비 예약은 표에서 [직접 확인함]으로 끝냅니다" } : null;
   }
   const FXT = /\$|€|£|¥|￥|\b(USD|EUR|JPY|CNY|RMB|GBP|HKD|TWD|SGD|THB|AUD|CAD|VND|PHP|MYR|IDR)\b/i;   // 원화가 아닌 돈 글자(C21) — 엔진은 숫자만 읽어 「USD 75.50」을 75.5원으로 계산한다
   // E = OPS.Settle.recon, e = platformFilesData 항목 → { got, read, unread:[{ row, why }], other(다른 지점), sheets:[{ name, n }] }

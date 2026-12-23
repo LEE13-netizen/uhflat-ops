@@ -53,5 +53,5 @@
   }
   // 오류 줄 + [다시 불러오기](자동으로 다시 부르지 않음 — #774 검토 ①)
   const errLine = e => `<p class="failed">! 적은 특이사항을 불러오지 못했습니다 — ${esc((e && e.message) || e)} <button type="button" class="btn" data-iss-retry>다시 불러오기</button></p>`;
-  G.SettleIssues = { load, line, key, keyOf, byKey, last4, roomKey, yms, esc, snap, restore, errLine };
+  G.SettleIssues = { load, line, key, keyOf, byKey, last4, roomKey, yms, esc, snap, restore, errLine, who: whoOf, when: whenOf };
 })(typeof window !== "undefined" ? window : globalThis);

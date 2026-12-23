@@ -3969,11 +3969,11 @@
     const t = e.target.closest ? e.target : null; if (!t) return;
     const ob = t.closest("[data-lnadd]"); if (ob) { e.stopPropagation(); lnAddOpen(ob.dataset.lnadd); return; }
     const D = st.lnAddD; if (!D || D.busy || !t.closest("#dlg")) return;
-    const pn = t.closest("[data-lnadd-n]"); if (pn) { const [k, v] = pn.dataset.lnaddN.split("."); D.v[k] = +v; $("dlgBody").innerHTML = OPS.HkLinen.addDlg(D); return; }
+    const pn = t.closest("[data-lnadd-n]"); if (pn) { const [k, v] = pn.dataset.lnaddN.split("."); D.v[k] = +v; D.at = 0; $("dlgBody").innerHTML = OPS.HkLinen.addDlg(D); return; }
     if (t.closest("[data-lnadd-ok]")) {
       const id = D.id, T = st.svcDate, cur = st.svc[id] || null, ok = t.closest("[data-lnadd-ok]");
-      D.busy = true; ok.disabled = true; ok.textContent = "저장 중…";   // 두 번 누르면 추가 기입이 두 줄
-      try { const doc = await OPS.Svc.lnAdd(T, id, cur, actor(), D.v); st.svc[id] = Object.assign({ id: OPS.Svc.sid(T, id) }, doc); st.lnAddD = null; $("dlg").close(); render();
+      D.busy = true; if (!D.at) D.at = Date.now(); ok.disabled = true; ok.textContent = "저장 중…";   // 두 번 누르면 추가 기입이 두 줄
+      try { const doc = await OPS.Svc.lnAdd(T, id, cur, actor(), D.v, D.at); st.svc[id] = Object.assign({ id: OPS.Svc.sid(T, id) }, doc); st.lnAddD = null; $("dlg").close(); render();
         toast(`✓ ${D.title} 린넨 추가 기입 · ${OPS.HkLinen.txt(OPS.HkLinen.vec(D.v))} → 오늘 투입 · 걷음 합계에 더해졌습니다`, "ok"); }
       catch (err) { flash(err.message || String(err)); if (st.lnAddD === D) $("dlgBody").innerHTML = OPS.HkLinen.addDlg(D); }
       finally { D.busy = false; }

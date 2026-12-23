@@ -222,7 +222,7 @@
         (pz.items || []).forEach(x => { if (OPS.Desk.TASKS.some(t => t.id === x.id)) tasks[x.id] = true; else if (OPS.Desk.ITEMS.some(t => t.id === x.id)) items[x.id] = x.qty || 1; });
         // 같은 불출 겹침 막기(대표 결정 354 = 가, 50명 동시 사용 점검 2): 오늘 같은 방 · 같은 품목(할 일 포함)의 열린 불출이 있으면 새로 만들지 않고 거기에 연결
         //   한계: 거의 같은 순간(서로 저장 전)이면 못 막는다 — 그래도 기록은 사라지지 않음. 이미 한 불출(331)은 그대로 새 기록
-        const same = !pz.done ? await D.openSameDeliv(pz.rid, items, tasks) : null;   // 확인한 큰 수(100 이상)는 수까지 같을 때만 연결
+        const same = !pz.done ? await D.openSameDeliv(pz.rid, items, tasks, D.askHint(pz, body)) : null;   // 결정 472 = 가: 수까지 같고 "더 · 추가 · 또"가 없을 때만 연결
         if (same) {
           await D.rpc("chat_link", idx != null ? { p_id: msgId, p_col: col, p_ref: same.id, p_idx: idx } : { p_id: msgId, p_col: col, p_ref: same.id });
           return { col, id: same.id, joined: true, by: same.by || "" };
@@ -277,13 +277,22 @@
       if (errs.length) out.err = errs.join(" / ");
       return out;
     },
-    // 오늘 같은 방 · 같은 품목 · 할 일의 열린 불출(354). 수량은 보지 않음(같은 품목 = 같은 요청으로 봄, 수가 다르면 키핑이 그 불출에서 확인). 못 읽으면 null(새로 만듦)
-    async openSameDeliv(rid, items, tasks) {
+    // 연결할지 새로 만들지 볼 단서(472): more = "더 · 추가 · 또", nq = 수를 안 쓴 품목. 서버 · AI 해석에는 없는 칸이라 이 기기에서 글을 다시 읽음(글을 못 읽으면 1이고 글에 수가 없는 것만 "안 씀")
+    askHint(pz, body) {
+      const P = OPS.ChatParse || {}, more = !!pz.more || !!(P.hasMore && P.hasMore(body)); if (pz.nq) return { more, nq: pz.nq };
+      const g = body ? D.parse(body) : null, q = g && (g.kind === "multi" ? g.list : [g]).find(x => x.kind === "deliv" && x.room === pz.room);
+      if (q) return { more: g.kind === "multi" ? !!(pz.more || q.more) : more, nq: q.nq || [] };
+      const num = /[0-9]/.test(String(body || "").split(pz.room || "-").join(" "));
+      return { more, nq: num ? [] : (pz.items || []).filter(x => x.qty === 1).map(x => x.id) };
+    },
+    // 오늘 같은 방 · 같은 품목 · 할 일 · 같은 수의 열린 불출(354 + 472). 하나라도 수가 다르거나 "더"가 있으면 null(새로 만듦 — 빠지는 것보다 겹치는 쪽이 안전). 수를 안 쓴 품목은 수를 보지 않음. 못 읽으면 null
+    async openSameDeliv(rid, items, tasks, hint) {
+      const h = hint || {}; if (h.more) return null; const nq = h.nq || [];
       const St = OPS.Store, Dk = OPS.Desk; if (!St || !Dk) return null;
       let L; try { L = St.listWhere ? await St.listWhere("deliveries", "roomId", rid) : (await St.all("deliveries")).filter(x => x.roomId === rid); } catch (e) { return null; }
       const key = (it, tk) => Object.keys(it || {}).filter(k => it[k]).sort().join(",") + "|" + Object.keys(tk || {}).filter(k => tk[k]).sort().join(",");
       const want = key(items, tasks), today = OPS.ymd(Date.now());
-      return (L || []).filter(x => x && x.date === today && Dk.isOpen(x) && key(x.items, x.tasks) === want && !Object.keys(items || {}).some(k => items[k] > (OPS.ChatParse && OPS.ChatParse.QMAX || 99) && (x.items || {})[k] !== items[k])).sort((a, b) => (a.at || 0) - (b.at || 0))[0] || null;
+      return (L || []).filter(x => x && x.date === today && Dk.isOpen(x) && key(x.items, x.tasks) === want && !Object.keys(items || {}).some(k => !nq.includes(k) && (x.items || {})[k] !== items[k])).sort((a, b) => (a.at || 0) - (b.at || 0))[0] || null;
     },
     // 여러 건 글의 그 건 연결(0088 chat_links). 표가 없으면(0088 전) null
     async linkOf(msgId, idx) {
@@ -343,7 +352,7 @@
     },
     // [본관 | 신관] 고르기(두 동에 같은 호수): 해석에 동을 채워 저장. idx = 여러 건 글의 그 건(DB 규칙 0088). 돌려줌 = 채운 그 건
     async pickBld(msgId, whole, b, idx) {
-      const slim = q => { const o = Object.assign({}, q); ["frag", "qx", "why", "amb"].forEach(k => delete o[k]); return o; };
+      const slim = q => { const o = Object.assign({}, q); ["frag", "qx", "why", "amb", "nq", "more"].forEach(k => delete o[k]); return o; };
       const multi = idx != null, q0 = multi ? (whole.list || [])[idx] : whole; if (!q0 || !q0.room) throw new Error("고를 건을 찾지 못했습니다");
       const rid = b + "-" + q0.room; if (D.rooms.length && !D.rooms.includes(rid)) throw new Error("그 동에 없는 호수입니다");
       const q = Object.assign(slim(q0), { rid }); delete q.need;

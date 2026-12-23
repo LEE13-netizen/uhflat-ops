@@ -93,15 +93,23 @@
   const WLEAK = new RegExp("물" + WADV + "(?:새(?! ?(?:걸|것|거|로|병))|세(?! ?(?:병|개|박스|세트|셋트|통|트|팩|묶음))|샘|샙|샜|안 ?(?:나오|나옴|나옵|나와|내려|빠|뜨거|따뜻)|못 ?내려|뜨겁지|따뜻하지|미지근|차가워|차갑(?!게)|차(?=요|고|서|네|오|올| ?있|는|습)|찼|고여|고이|고임|고였|넘치|넘침|넘쳐|넘칩|흘러|흐르|역류)"
     + "|water.{0,15}(?:drip|not (?:coming|draining|running)|overflow)", "i");
   const WDROP = new RegExp("물" + WADV + "(?:다 ?)?떨어", "i"), WPLACE = /에어컨|천장|천정|벽|배관|파이프|세면대|싱크|수전|수도|샤워|욕실|화장실|변기|세탁기|스타일러|보일러|창문|실외기|환풍|전등|조명|aircon|ceiling/i, WADROP = /물(?:이|도|은)? ?(?:(?:많이|좀|막|또) ?)*(?:조금씩|계속|자꾸|뚝뚝|똑똑)|에서 ?물/;
+  // "화장실 물 (필요 없이) 계속 나와요" = 안 잠기는 물 → 하자. "세면대 물"처럼 자리에 붙은 물은 수를 안 썼으면 생수로 짐작하지 않음(재검수 추가, 2026-12-23)
+  const WRUN = /물(?:이|도|은)?[^.,!?\n]{0,10}?(?:계속|자꾸|멈추지 ?않고|안 ?멈추고) ?(?:나와|나옵|나옴|나온|나오(?!면)|흐|흘)/i;
+  const WAT = /(?:화장실|세면대|변기|싱크대?|샤워기?|욕실|욕조|수전|수도|배수구|천장|천정|에어컨|세탁기|벽)(?:에서|에|의|쪽)? ?물/i;
+  // 또 달라는 말(대표 결정 472 = 가): 같은 방 · 같은 물건이라도 새 불출. "더블 · 더러워 · 또는 · 추가 요금"은 아님
+  const MORE = /(?<![가-힣])(?:(?:조금|좀|하나|한 ?개) ?)?더(?![가-힣])|(?:[병개장롤팩통매]|좀|하나|박스|세트) ?더(?![블러])|(?<![가-힣])더 ?(?:요|주|부탁|갖|가져|필요|넣|드|보내|있)|(?<![가-힣])또(?![는한가-힣])|(?<![가-힣])또 ?(?:주|부탁|갖|가져|필요|보내)|추가(?! ?(?:요금|비|결제|금액|차지|로 ?필요 ?없))|(?<!no )(?<![a-z])(?:more|extra|another|additional)(?![a-z])/i;
+  const hasMore = s => MORE.test(lower(s));
   const WVAGUE = new RegExp("(?<![가-힣])" + WDROP.source + "|(?<![가-힣])물" + WADV + "(?:이제 ?)?(?:잘 ?)?(?:나와|나옵|나옴|나온)|(?<![가-힣])물" + WADV + "(?:쏟|엎|흘렸|흘림)", "i");   // "물 떨어졌어요"(다 마심? 샘?) · "물 쏟았어요" = 짐작하지 않고 「확인 필요」
   // "청소 안 했어요 · 청소가 안 돼 있어요" = 거절도 시설 하자도 아님(청소를 못 받았다는 말) → 「확인 필요」
+  const NOTCANCEL = /(?:청소|정비)(?:를|는|은|도)? ?(?:취소|거부|거절)(?:가|는|건|한 ?(?:게|거|것))? ?(?:아니|말고|아님)/;   // "청소 취소 아니고 진행해 주세요" → 확인 필요
   const NOTCLEANED = /(?:청소|정비)(?:가|이|를|도|는|은)? ?(?:(?:아직|지금은?|오늘은?) ?)*(?:안|덜) ?(?:했|하셨|하고(?! ?싶)|돼|되|된|됨|됐|해 ?(?:줬|주셨|놨|져))|(?:청소|정비)(?:를|도)? ?빼 ?먹/;
   //   "퇴실 안 됨 · 결제 안 돼요 · 주차 안 됩니다 · 문제 안 돼요" = 설비가 아니라 일 처리 · 안내, "손님이 (아직) 안 나와요" = 사람(물 · 온수 · TV처럼 물건이 있으면 하자) — 재검수 A9
   const NOTFAULT = /(?:퇴실|입실|체크 ?(?:인|아웃)|레이트|얼리|결제|예약|준비|확인|연락|통화|정리|세팅|정산|연장|할인|환불|취소|변경|주차|흡연|취사|출입|전달|배정|문제)(?:이|가|은|는|도)? ?(?:(?:아직|지금은?|오늘은?|더) ?)*(?:안|못) ?(?:돼|됨|됩|된|되)/g;
   const THING = "물|온수|냉수|티비|tv|화면|채널|영상|바람|소리|전기|불|신호|와이파이|wi-?fi|인터넷|에어컨|난방|히터|가스|샤워|수도|수압|water|제습|환풍";
   const PERSONOUT = /(?:손님|고객|게스트|투숙객|일행|분들?|guest|퇴실|체크 ?아웃|아직)(?:이|가|은|는|께서)? ?(?:(?:아직|방에서|객실에서|안에서|밖으로) ?)*안 ?나[가-힣]*/g, THINGOUT = new RegExp("(?:" + THING + ")(?:이|가|은|는|도)? ?(?:(?:아직|잘|아예|전혀|계속|하나도) ?)*안 ?나(?:와|왔|옴|옵|온|오(?!면|던))", "i");
   const isDefectText = t0 => { const t = t0.replace(new RegExp(NOTCLEANED.source, "g"), " ").replace(NOTFAULT, " "); return THINGOUT.test(t) || isDefectOf(t.replace(PERSONOUT, " ")); };
-  const isDefectOf = t => any(t, DICT.defect) || WLEAK.test(t) || (WDROP.test(t) && (WPLACE.test(t) || WADROP.test(t)));
+  const isDefectOf = t => any(t, DICT.defect) || WLEAK.test(t) || WRUN.test(t) || (WDROP.test(t) && (WPLACE.test(t) || WADROP.test(t)));
+  const NOKIND = " ?(?:교체|교환|갈이|수거|정리|커버)?(?:는|은|도|를|을)? ?(?:안 ?(?:하고|해도|하셔도|하구|함|갈아도|갈고|바꿔도|바꾸고|버려도)|말고|빼고|제외|필요 ?없|하지 ?(?:말|마|않)|그대로 ?두|괜찮)";
   const ROOM_ONLY = /^\s*(?:본관|신관|본|신|main|new|annex)?\s*-?\s*[0-9]{3,4}\s*호?\s*(?:입니다|이에요|예요|요)?[\s.!~]*$/i;
   const TASK_IDS = ["trash", "swap", "collect"];   // 수량이 아니라 할 일(OPS.Desk.TASKS)
   const KNUM = { "하나": 1, "한": 1, "둘": 2, "두": 2, "셋": 3, "세": 3, "넷": 4, "네": 4, "다섯": 5, "여섯": 6, "일곱": 7, "여덟": 8, "아홉": 9, "열": 10,
@@ -151,7 +159,7 @@
   }
   // 품목(at · end · pat이 있는 것)마다 수를 붙임: 바로 뒤("생수 3병" · "water x3") 또는 바로 앞("3병 생수" · "3 water"). 글이 수로 시작하면 앞의 수가 먼저("3장 수건 2병 생수")
   //   수가 없으면 1. 다만 단위까지 쓴 수가 어느 품목에도 안 붙고 남았으면("생수 차가운 걸로 100병") 1로 짐작하지 않고 못 읽음(n null)
-  const JA = /^\s*(?:(?:을|를|은|는|도|좀|총|약)(?![가-힣]))?[\s:=(]*(?:[x×*]\s*)?$/, JB = /^\s*(?:(?:of|짜리|의)\s*)?(?:[x×*]\s*)?$/;
+  const JA = /^\s*(?:(?:을|를|은|는|도|좀|총|약)(?![가-힣]))?\s*(?:(?:조금 ?|좀 ?)?(?:더|또|추가(?:로)?)(?![가-힣]))?[\s:=(]*(?:[x×*]\s*)?$/, JB = /^\s*(?:(?:of|짜리|의|(?:more|extra|additional)(?![a-z]))\s*)?(?:[x×*]\s*)?$/;
   function setQty(t, its, rooms, taken) {
     const occ = its.map(x => { const L = [], re = new RegExp(x.pat, "gi"); let m; while ((m = re.exec(t))) { if (!m[0].length) { re.lastIndex++; continue; } const e = m.index + m[0].length; if (!taken.some(([a, b]) => m.index < b && e > a && !(m.index >= x.at && e <= x.end)) || m.index === x.at) L.push([m.index, e]); } return L; });
     t = t.replace(SIZE, m => " ".repeat(m.length));   // 자리는 그대로
@@ -408,8 +416,9 @@
     { const tw = items.find(x => x.towel && x.tok && /^(세트|셋트|sets?)$/i.test(x.unit)); if (tw && !items.some(x => x.id === "small")) items.push({ id: "small", qty: tw.qty, unit: tw.unit, bad: tw.bad && Object.assign({}, tw.bad, { id: "small" }) }); }   // "수건 1,000세트" · "수건 열두 세트"도 바스 + 페이스(411)
     setAt.forEach(([x, n]) => { x.qty += n; });
     // 99를 넘거나 못 읽은 수: 자동으로 기록하지 않음(줄이지도 않음) — 읽은 수는 qx로 결과 줄에
-    if (WVAGUE.test(t) && items.some(x => x.id === "water" && !x.tok)) setNeed = "check";
+    if ((WVAGUE.test(t) || WAT.test(t)) && items.some(x => x.id === "water" && !x.tok)) setNeed = "check";
     const qx = items.map(x => x.bad || (x.qty > QMAX ? { id: x.id, n: x.qty, unit: x.unit || "", raw: "" } : null)).filter(Boolean);
+    const nq = near.filter(x => !x.tok).map(x => x.id).filter(id => !setAt.some(([x]) => x.id === id));   // 수를 안 쓴 품목(1로 읽음) — 이미 있는 불출에 연결할지 볼 때만 씀(472)
     const items0 = items.slice(); items.forEach((x, i) => { items[i] = { id: x.id, qty: x.qty }; });
     const xk = k => extra.some(x => x.kind === k);
     const how = Object.keys(DICT.how).find(k => any(t, DICT.how[k])) || "";
@@ -420,17 +429,19 @@
       return Object.assign(out, { kind: "chat" });
     const notDone = items.length > 0 && NOTDONE.test(t), doneD = items.length > 0 && !isDefect && !notDone && !NOTGIVEN.test(t) && any(t, DICT.doneDeliv);   // 이미 한 불출(331) — "드렸어요"는 부정 낱말이기도 해서 먼저 본다
     if (items.length && (ref.unsure || notDone || (() => { const at = Math.min(...items0.map(x => x.at)); return isFinite(at) && LEFTREF.test(t.slice(at)); })())) setNeed = "check";
-    const C = DICT.clean, notCleaned = !!room && NOTCLEANED.test(t) && !isDefect && !isLost;
+    const C = DICT.clean, notCleaned = !!room && (NOTCLEANED.test(t) || NOTCANCEL.test(t)) && !isDefect && !isLost;
     if (neg && !doneD && !notDone && !notCleaned) return out;
     // 청소 요청(결정 326): 호수 + 청소 낱말이 있으면 불출보다 먼저(“재실정비 + 쓰레기 수거” · “수건만”이 불출로 가지 않게). 하자 낱말이 있으면 하자
     //   "청소 안 하셔도 돼요 · 정비 거부" = 청소 안 함. 거절 말을 지운 나머지(tc)에 "수건만"이 있으면 수건만, 청소 말이 또 있거나 시각이 있으면 말라는 뜻인지 모름 → 확인 필요
     const tc = C.none.reduce((x, p) => x.replace(new RegExp(p, "gi"), m => " ".repeat(m.length)), t), no = tc !== t, only = any(tc, C.towelOnly) ? "towel" : no ? "none" : "";
     if (room && !isDefect && !isLost && (only || any(t, C.full) || any(t, C.stay))) {
       const kinds = [];
-      if (any(t, C.full)) kinds.push("전체 정비"); else if (any(t, C.stay) && !only) kinds.push("정비");
-      if (any(t, C.trash)) kinds.push("쓰레기 수거");
-      if (any(t, C.towel)) kinds.push("수건 교체");
-      if (any(t, C.bed)) kinds.push("침구 교체");
+      // 안 하겠다는 종류는 뺌("침구 교체 안 하고 수건만" = 수건만) — "침구 안 갈아 줬어요"(불만)는 그대로
+      const ask = L => any(L.reduce((x, p) => x.replace(new RegExp("(?:" + p + ")" + NOKIND, "gi"), m => " ".repeat(m.length)), t), L);
+      if (ask(C.full)) kinds.push("전체 정비"); else if (any(t, C.stay) && !only) kinds.push("정비");
+      if (ask(C.trash)) kinds.push("쓰레기 수거");
+      if (ask(C.towel)) kinds.push("수건 교체");
+      if (ask(C.bed)) kinds.push("침구 교체");
       const tm0 = cleanTime(t), tm = only || !tm0 || tm0.bad ? null : tm0;
       const c = { kind: "clean", room, rid, from: tm ? tm.from : "", to: tm ? tm.to : "", kinds: only === "none" ? [] : kinds, only };
       if (tm && tm.pm) c.pm = true;
@@ -441,7 +452,7 @@
     }
     if (items.length && !isDefect) {
       if (!room) return Object.assign(out, { need: "room" }, doneD ? { done: true } : {});
-      return Object.assign(out, { kind: "deliv", room, rid, items: items.slice(0, 10), item: items[0].id, qty: items[0].qty, how }, doneD ? { done: true } : {}, nb, setNeed && !nb.need ? { need: setNeed } : {}, qx.length ? { need: "check", qx } : {});   // 수가 문제면 동 고르기(bld)보다 먼저 — 동을 골라도 기록을 만들 수 없음
+      return Object.assign(out, { kind: "deliv", room, rid, items: items.slice(0, 10), item: items[0].id, qty: items[0].qty, how }, doneD ? { done: true } : {}, nb, setNeed && !nb.need ? { need: setNeed } : {}, qx.length ? { need: "check", qx } : {}, !doneD && nq.length ? { nq } : {}, !doneD && MORE.test(t) ? { more: true } : {});   // 수가 문제면 동 고르기(bld)보다 먼저 — 동을 골라도 기록을 만들 수 없음
     }
     if (isDefect) return room ? Object.assign(out, { kind: "defect", room, rid }, nb) : Object.assign(out, { need: "room" });
     if (isLost) return room ? Object.assign(out, { kind: "lost", room, rid }, nb) : Object.assign(out, { need: "room" });
@@ -501,6 +512,7 @@
   const CLEANW = new RegExp(DICT.clean.full.concat(DICT.clean.towelOnly, DICT.clean.none, ["재실 ?(?:정비|청소)", "청소(?!기)", "make ?up"]).join("|"), "i");
   function withRest(p, body, ctx) {
     if (!p.room || !["deliv", "defect", "lost", "clean"].includes(p.kind)) return [p];
+    body = body.replace(/필요 ?없이(?= ?(?:계속|자꾸))/g, m => " ".repeat(m.length));   // "물 필요없이 계속 나와요"는 한 마디(하자)
     const lb = lower(body); if (lb.length === body.length) { const bl = blankRefuse(lb).t; if (bl !== lb) body = body.split("").map((c, i) => bl[i] === " " ? " " : c).join(""); }   // 거절한 물건("생수는 필요없대요")은 남은 요청이 아님
     const t = lower(body).replace(/\s+/g, " "), one = Object.assign({}, ctx, { txtBld: textBld(t, p.room) || ctx.txtBld || "", noStock: true }), read = x => parse(p.room + " " + x, one);
     const L = body.split(CLAUSE).map(x => (x || "").replace(new RegExp("(?:" + BLDW + "\\s*-?\\s*)?(?<![0-9])" + p.room + "(?![0-9])\\s*호?", "gi"), " ").trim()).filter(Boolean);
@@ -594,6 +606,6 @@
     return out;
   }
   const NAME = { stock: "재고", clean: "청소 요청", deliv: "키핑 불출", defect: "시설 하자", lost: "분실물", hand: "인수인계", chat: "대화", multi: "여러 건", none: "" };
-  OPS.ChatParse = { QMAX, QCAP, parse, parseMany, findRooms, cleanTime, cleanPast, textBld, stockNum, stockOf, DICT, NAME };
+  OPS.ChatParse = { QMAX, QCAP, hasMore, parse, parseMany, findRooms, cleanTime, cleanPast, textBld, stockNum, stockOf, DICT, NAME };
   if (typeof module !== "undefined" && module.exports) module.exports = OPS.ChatParse;
 })(typeof window !== "undefined" ? window : globalThis);

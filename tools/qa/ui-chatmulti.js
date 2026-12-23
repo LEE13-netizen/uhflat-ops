@@ -4,7 +4,7 @@
 //   ③ 결과 줄 = 건마다 상태 · 한 건 [취소] → 그 기록만 「취소」, 다른 건 그대로
 //   ④ 한 건 글은 지금과 같음(p_idx 없이 연결)
 //   ④-2 결정 387 = 가(2026-12-21): 한 건 글 결과 줄에도 [취소] — 글 쓴 본인 · 접수/진행 중만 → 그 불출 「취소」 · 남의 한 건 글(일반 직원)은 단추 없음
-//   ⑤ 같은 방 · 같은 품목 열린 불출이 있으면 연결(결정 354) · 다른 품목은 새로
+//   ⑤ 같은 방 · 같은 품목 · 같은 수 열린 불출이 있으면 연결(결정 354) · 수가 다르거나 "더"면 새로(472)
 //   ⑥ 남이 먼저 올린 불출에 연결된 건의 [취소]는 그 불출을 취소하지 않음 · 이름 = 기록의 by
 //   서버는 화면 안 가짜(0088 규칙 요약) — 실제 권한 · 거절은 tools/qa/sql/0088-work-chat-multi-local-test.sql
 const { open, chromium, go } = require('./ui-common.js');
@@ -166,14 +166,23 @@ async function withLinks(page) {
       await breakIt('Svc', 'request', '저장하지 못했습니다'); const i4 = await put(`${c} 재실 11~15`), x4 = await line(i4);
       const btn4 = x4 && x4.b.length; if (btn4) await hit(i4, '[data-chcput]'); const y4 = await line(i4);
       rec('④-4 청소 요청 저장 실패 = "청소표에 못 넣음 — 까닭 [다시 넣기]" → 1번에 넣음', x4 && /청소표에 못 넣음 — 저장하지 못했습니다/.test(x4.t) && x4.b.join() === '다시 넣기' && y4 && /청소표에 넣음/.test(y4.t), JSON.stringify({ x4, y4 })); }
-    // ⑤ 같은 불출 겹침 막기(결정 354): 같은 방 · 같은 품목 열린 불출이 있으면 새로 안 만들고 연결 + 한 줄 · 다른 품목은 새로
-    { const cnt = () => page.evaluate(rid => Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')).filter(x => x.roomId === rid).length, rid[0]);
-      const n0 = await cnt();
-      await page.fill('#chatIn', ''); await page.type('#chatIn', `${a} 생수 3병 부탁해요`); await page.click('#chatSend'); await page.waitForTimeout(900);
-      const n1 = await cnt(), msg = await page.evaluate(() => (document.querySelector('#chatPane .chmsg, #chatPane [role=status]') || {}).textContent || document.getElementById('chatPane').textContent);
-      await page.fill('#chatIn', ''); await page.type('#chatIn', `${a} 다리미 1개`); await page.click('#chatSend'); await page.waitForTimeout(900);
-      const n2 = await cnt();
-      rec('⑤ 같은 방 · 같은 품목 열린 불출 = 연결(새로 안 만듦) · "이미 …님이 올린 불출에 연결함" · 다른 품목 = 새로', n1 === n0 && /이미 시험프론트님이 올린 불출에 연결함/.test(msg) && n2 === n0 + 1, JSON.stringify({ n0, n1, n2, msg: (msg.match(/✓ 이미[^—]*—[^.]*/) || [''])[0] })); }
+    // ⑤ 결정 354 + 472 = 가(2026-12-23): 같은 방 · 같은 물건 · 같은 수(또는 수를 안 씀) = 연결, 수가 다르거나 "더" = 새 불출. 결과 줄에 어느 쪽인지 + 키핑 줄에 "같은 방 열린 불출 있음"
+    { const n = () => page.evaluate(rid => Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')).filter(x => x.roomId === rid).length, rid[0]);
+      const put = async t => { const n0 = await n(); await page.fill('#chatIn', ''); await page.type('#chatIn', t); await page.click('#chatSend'); await page.waitForTimeout(900);
+        const txt = await page.evaluate(() => document.getElementById('chatPane').textContent); await page.evaluate(() => OPS.Chat.refresh()); await page.waitForTimeout(400);
+        return { add: (await n()) - n0, txt, res: await page.evaluate(() => { const m = document.querySelector(`#chatPane .chmsg[data-cid="${window.__rows[window.__rows.length - 1].id}"] .chres`); return m ? m.textContent : ''; }) }; };
+      const o1 = await put(`${a} 다리미 1개`), o2 = await put(`${a} 다리미 1개`), o3 = await put(`${a} 다리미 부탁해요`), o4 = await put(`${a} 다리미 2개`), o5 = await put(`${a} 다리미 2개 더`), o6 = await put(`${a} 다리미 1개 수건 3장`);
+      const join = x => x.add === 0 && /이미 있는 불출에 연결/.test(x.res) && /이미 시험프론트님이 올린 불출에 연결함/.test(x.txt), fresh = x => x.add === 1 && /새 불출/.test(x.res);
+      rec('⑤ 같은 수 · 수를 안 씀 = 연결 · 수가 다름 · "더" · 다른 품목 섞임 = 새 불출(결과 줄에 어느 쪽인지)', fresh(o1) && join(o2) && join(o3) && fresh(o4) && fresh(o5) && fresh(o6), JSON.stringify([o1, o2, o3, o4, o5, o6].map(x => [x.add, x.res])));
+      const k = await page.evaluate(rid => { const L = Object.entries(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')).map(([id, x]) => Object.assign({ id }, x)).filter(x => x.roomId === rid && (x.items || {}).iron).sort((p, q) => p.at - q.at); return L.map(d => OPS.Desk.sameOpen(L, d).map(x => OPS.Desk.line(x)).join('/')); }, rid[0]);
+      rec('⑤ 키핑이 볼 겹침 = 먼저 온 열린 불출만(첫 불출은 없음)', k.length === 4 && k[0] === '' && k[1] === '스팀다리미 1' && k[2] === '스팀다리미 1/스팀다리미 2', JSON.stringify(k)); }
+    { const { ctx: c2, page: p2 } = await open(b, { role: 'hk' });   // 키핑 화면의 불출 줄
+      await p2.evaluate(async () => { const K = Object.keys((JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}').main || {}).rooms || {}).filter(k => /^main-/.test(k)), who = { name: '프론트직원', uid: 'u-f', role: 'FO' };
+        const mk = (r, items) => OPS.Desk.request({ roomId: r, b: 'main', building: '본관', no: r.split('-')[1], items }, who); await mk(K[0], { water: 2 }); await new Promise(r => setTimeout(r, 20)); await mk(K[0], { water: 5 }); await mk(K[0], { iron: 1 }); });
+      await p2.waitForTimeout(500); await shut(p2); await go(p2, 'work'); await p2.waitForTimeout(900); await shut(p2);
+      const w = await p2.evaluate(() => [...document.querySelectorAll('.srow')].filter(x => /생수|다리미/.test(x.textContent)).map(x => (x.textContent.match(/생수 \d|스팀다리미 \d/) || [''])[0] + (/같은 방 열린 불출 있음\(생수 2\)/.test(x.textContent) ? ' ⚠생수 2' : /같은 방/.test(x.textContent) ? ' ?' : '')));
+      if (process.env.SHOT) { await p2.locator('.srow', { hasText: '같은 방 열린 불출' }).first().screenshot({ path: process.env.SHOT + '/deliv-dup.png' }).catch(() => {}); }
+      rec('⑤ 키핑 불출 줄 = 나중 불출에만 "같은 방 열린 불출 있음(생수 2)"', w.length >= 3 && w.includes('생수 2') && w.includes('생수 5 ⚠생수 2') && w.includes('스팀다리미 1'), JSON.stringify(w)); await c2.close(); }
     // ⑥ 남이 먼저 올린 불출에 연결된 건의 [취소] = 그 불출을 취소하지 않음(Ops 11 #633 검토 1) · 이름은 실제 기록 칸 by
     { const c = rid[1], cn = c.split('-')[1];
       const other = await page.evaluate(c => OPS.Desk.request({ roomId: c, b: 'main', building: '본관', no: c.split('-')[1], items: { pillow: 1 }, method: 'hang' }, { name: '다른직원', uid: 'u-other', role: 'HK' }).then(x => x.id), c);
@@ -202,7 +211,7 @@ async function withLinks(page) {
       rec('⑦ [생수 100병 불출] · 0097 전 서버 = 기록 0 · 99로 저장 안 함 · 알림', n1 === c0 && !o1.d && o1.parse.need === 'check' && !o1.parse.items.length && !!o1.msg, JSON.stringify(o1));
       const o2 = await ok(0), n2 = await cnt();
       const see = await page.evaluate(d => ({ line: OPS.Desk.line(d), csv: OPS.CsvSets && OPS.CsvSets.delivRows ? OPS.CsvSets.delivRows([d], d.date, d.date)[0].i_water : null }), o2.d);
-      rec('⑦ [생수 100병 불출] 1번 = 불출 100 그대로 · 결과 줄 접수 · 키핑 한 줄 "생수 100" · CSV 100', n2 === c0 + 1 && o2.d.items.water === 100 && /생수 100 · 접수/.test(o2.res) && /생수 100/.test(see.line) && see.csv === 100, JSON.stringify({ o2, see }));
+      rec('⑦ [생수 100병 불출] 1번 = 불출 100 그대로 · 결과 줄 접수 · 키핑 한 줄 "생수 100" · CSV 100', n2 === c0 + 1 && o2.d.items.water === 100 && /생수 100 · 새 불출 · 접수/.test(o2.res) && /생수 100/.test(see.line) && see.csv === 100, JSON.stringify({ o2, see }));
       const big = await page.evaluate(async rid => { try { await OPS.Desk.request({ roomId: rid, b: 'main', no: '1', items: { water: 1000 } }, { name: 'q', uid: 'u', role: 'FO' }); return ''; } catch (e) { return e.message; } }, rid[0]);
       rec('⑦ 불출 저장은 1,000을 줄이지 않고 거절', /999까지/.test(big), big);
       await page.fill('#chatIn', ''); await page.type('#chatIn', `${n} 휴지 1,000개`); await page.click('#chatSend'); await page.waitForTimeout(900); await page.evaluate(() => OPS.Chat.refresh()); await page.waitForTimeout(400);

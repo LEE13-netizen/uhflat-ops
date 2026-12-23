@@ -4597,10 +4597,12 @@
   function delivRow(d) {
     const D = OPS.Desk, role = st.role, fo = role === "FO" || OPS.isMgr(role), hk = role === "HK" || OPS.isMgr(role);
     const lbl = x => (multiB() ? (x.building || "") + " " : "") + x.no;
+      const dup = D.isOpen(d) && D.sameOpen ? D.sameOpen(st.delivAll, d) : [];   // 472: 같은 방에 먼저 온 열린 불출(겹친 물건)
       const stt = D.status(d), age = mins(d.at), slow = D.isOpen(d) && age >= 30;
       return `<div class="srow ${D.isOpen(d) && hk && !d.go ? "pend" : ""}">
         <div class="sh"><b class="sn">${esc(lbl(d))}</b>${D.isOpen(d) ? carryChip(d.at) : ""}<span class="chip ${D_CLS[stt] || ""}">${esc(stt)}</span>${foDChip(d)}${d.urgent ? `<span class="chip warn">긴급</span>` : ""}${d.due ? `<span class="chip k">${esc(d.due)}까지</span>` : ""}<span>${esc(D.line(d))}</span></div>
         <div class="sx">${esc(D.methodName(d.method))}${d.guestIn ? " · 손님 객실 안" : ""}${hk ? ` <span class="w" style="display:inline">/ ${esc(D.line(d, true))} · ${esc(D.methodName(d.method, true))}${d.guestIn ? " · guest in room" : ""}</span>` : ""}</div>
+        ${dup.length ? `<div class="sx warnt">같은 방 열린 불출 있음(${esc(dup.map(x => D.line(x)).join(" / "))})${hk ? ` <span class="w" style="display:inline">/ also open for this room: ${esc(dup.map(x => D.line(x, true)).join(" / "))}</span>` : ""}</div>` : ""}
         <div class="sa"><span class="w ${slow ? "warnt" : ""}">요청 ${esc(whoLine(d, { short: true }))} (${age < 60 ? age + "분" : durTxt(age * 60000)} 전)${d.go ? ` · 출발 ${esc(whoLine(d.go, { short: true }))}` : ""}${d.done ? ` · 완료 ${esc(whoLine(d.done, { short: true }))}${d.done.note ? " (" + esc(d.done.note) + ")" : ""}` : ""}${d.fail ? ` · 불가(${esc(whoLine(d.fail, { short: true }))}): ${esc(d.fail.why)}` : ""}</span>
           ${D.isOpen(d) && hk ? `${d.go ? "" : `<button type="button" class="btn sm" data-desk="go" data-id="${esc(d.id)}">가는 중</button>`}<button type="button" class="btn sm main" data-desk="done" data-id="${esc(d.id)}">완료</button><button type="button" class="btn sm" data-desk="part" data-id="${esc(d.id)}">일부만</button><button type="button" class="btn sm" data-desk="fail" data-id="${esc(d.id)}">못 함</button>` : ""}
           ${D.isOpen(d) && role === "FO" ? `<button type="button" class="btn sm main" data-desk="fodone" data-id="${esc(d.id)}" title="하우스맨이 없는 시간에 프론트가 직접 갖다 드렸을 때 누릅니다">프론트가 처리 완료</button>` : ""}

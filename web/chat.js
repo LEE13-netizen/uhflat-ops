@@ -37,7 +37,7 @@
   const S = {
     on: false, ready: false, off: false, msgs: new Map(), order: [], minId: null, maxId: 0, more: true,
     lastRead: 0, readSent: 0, unread: 0, chip: null, open: false, pending: new Map(), people: [], mentions: new Set(),
-    ch: null, focus: null, msg: "", busyOld: false, sel: null, ref: new Map(), aiDone: new Set(), refSeen: new Map(), dirty: new Set(), dirtyT: null, readT: null, refBusy: false, refAgain: false, fail: new Map(), need: new Map(), needOnly: false,
+    ch: null, focus: null, msg: "", busyOld: false, sel: null, ref: new Map(), aiDone: new Set(), refSeen: new Map(), dirty: new Set(), dirtyT: null, readT: null, refBusy: false, refAgain: false, fail: new Map(), how: new Map(), need: new Map(), needOnly: false,
     pins: new Map(), pinMsg: new Map(), pinOff: false,
     att: [], purl: new Map(), phFail: new Map(), phProg: new Map(), phOpen: new Set(),   // 사진: 보낼 사진(줄인 것) · 글 사진 주소(잠깐 쓰는 서명 주소) · 글은 갔는데 사진을 못 올린 글 번호 → 사진
     autoOpen: new Set(),   // 펼친 자동 글 묶음(묶음 첫 글 번호)
@@ -159,7 +159,7 @@
     D.makeAi(m).then(async r => {
       if (!r) return;
       const ok = r.made.filter(x => x && (x.id || x.clean)).length;
-      failsIn(m.id, r);
+      failsIn(m.id, r); (r.made || []).forEach(x => setHow(m.id, x && x.idx, x));
       S.msg = r.err ? r.err : ok ? "✓ AI 해석으로 " + (ok > 1 ? ok + "건 " : "") + "기록을 만들었습니다 — 결과 줄에서 확인 · 틀리면 [취소]" : S.msg;
       const row = await D.one(m.id).catch(() => null); if (row) put([row]); soon(m.id); refreshNeed(); if (S.open) paint();
     }).catch(() => {});
@@ -188,6 +188,10 @@
   const failKey = (id, idx) => idx == null || idx === "" ? String(id) : id + ":" + idx;
   const setFail = (id, idx, e) => S.fail.set(failKey(id, idx), String(koErr(e, "연결이 불안정해 저장하지 못했습니다")).replace(/[.\s]+$/, ""));
   const failOf = (id, idx) => S.fail.get(failKey(id, idx)) || "";
+  // 새 불출인지 이미 있는 불출에 연결됐는지(대표 결정 472 = 가) — 결과 줄에 분명히. 이 기기가 만든 것은 기억, 그 밖은 앞선 글이 같은 불출을 가리키면 연결
+  const setHow = (id, idx, r) => { if (r && r.col === "deliveries" && !r.already && !r.done) S.how.set(failKey(id, idx), r.joined ? "join" : "new"); };
+  const howTxt = (m, idx) => { const h = S.how.get(failKey(m.id, idx)); if (h) return h === "join" ? "이미 있는 불출에 연결" : "새 불출";
+    return idx == null && m.ref_col === "deliveries" && m.ref_id && S.order.some(i => { const x = i < m.id && S.msgs.get(i); return x && x.ref_id === m.ref_id; }) ? "이미 있는 불출에 연결" : ""; };
   const failsIn = (id, r) => (r && r.errs || []).forEach(x => setFail(id, x.idx, { message: x.msg }));
   const cid = () => "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
   async function send(text, keyId) {
@@ -208,7 +212,7 @@
         const rq = old ? old.rq || null : replyParseFor(body); if (!old) { S.replyTo = null; } const pw = S.pending.get(k); if (pw) pw.rq = rq;
         const r = await CD().send(body, { key: k, mentions: ment, reply: rq ? rq.id : null, replyParse: rq ? rq.parse : null });
         data = { id: r.id, dup: r.dup }; made = r;
-        if (r.err) S.msg = r.err; if (r.id != null) failsIn(r.id, r);
+        if (r.err) S.msg = r.err; if (r.id != null) { failsIn(r.id, r); [].concat(r.made || []).forEach(x => setHow(r.id, x && x.idx, x)); }
       } else {
         const x = await withTO(OPS.SB.rpc("chat_send", { p_body: body, p_client_id: k, p_mentions: ment }), SEND_MS);
         if (x.error) throw x.error; data = x.data;
@@ -444,7 +448,7 @@
   async function qtyOk(v, btn) {
     const D = CD(), [id, i] = v.split("|"), m = S.msgs.get(+id); if (!m || !D) return;
     if (btn) btn.disabled = true;
-    try { const r = await D.confirmQty(+id, m.body, i == null ? undefined : +i); S.need.delete(+id); S.msg = r && r.joined ? "✓ 이미 " + (r.by ? r.by + "님이 " : "") + "올린 불출에 연결함 — 결과 줄에서 상태를 봅니다" : "✓ 불출로 기록했습니다 — 결과 줄에서 상태를 봅니다"; }
+    try { const r = await D.confirmQty(+id, m.body, i == null ? undefined : +i); setHow(id, i, r); S.need.delete(+id); S.msg = r && r.joined ? "✓ 이미 " + (r.by ? r.by + "님이 " : "") + "올린 불출에 연결함 — 결과 줄에서 상태를 봅니다" : "✓ 불출로 기록했습니다 — 결과 줄에서 상태를 봅니다"; }
     catch (e) { setFail(id, i, e); S.msg = koErr(e, "기록하지 못했습니다. 다시 눌러 주세요."); if (btn) btn.disabled = false; }
     try { const row = await D.one(+id); if (row) put([row]); } catch (e) {}
     paint(); refreshRefs();
@@ -565,7 +569,7 @@
       if (!r) return `<li class="need">${head}${itemTxt(q) ? " · " + esc(itemTxt(q)) : ""} · ${failOf(m.id, i) ? "<b>기록 안 됨</b> — " + esc(failOf(m.id, i)) : "기록 없음"}${mine || isHead() ? ` <button type="button" class="btn sm" data-chmk="${k}">다시 만들기</button>` : ""}</li>`;
       const st = r.gone ? "cancel" : r.state, open = st === "open" || st === "doing";
       const can = open && canDone(r.col), cx = open && (mine || isHead()) && (r.col === "deliveries" || r.col === "tasks");
-      return `<li class="s-${esc(st)}">${head}${itemTxt(q) ? " · " + esc(itemTxt(q)) : ""} · <b>${esc(ST[st] || st)}</b>${can ? ` <button type="button" class="btn sm chdone" data-chdone="${k}">${r.col === "lostFound" ? "받았음" : "완료"}</button>` : ""}${cx ? ` <button type="button" class="btn sm" data-chcx="${k}">취소</button>` : ""}</li>`;
+      const hw = howTxt(m, i); return `<li class="s-${esc(st)}">${head}${itemTxt(q) ? " · " + esc(itemTxt(q)) : ""}${hw ? " · " + hw : ""} · <b>${esc(ST[st] || st)}</b>${can ? ` <button type="button" class="btn sm chdone" data-chdone="${k}">${r.col === "lostFound" ? "받았음" : "완료"}</button>` : ""}${cx ? ` <button type="button" class="btn sm" data-chcx="${k}">취소</button>` : ""}</li>`;
     }).join("");
     return `<div class="chres chmulti">→ 이 글에서 ${mp.list.length}건${mp.over ? ` · ⚠ 10건 넘음 — 나머지 ${mp.over}건은 다시 보내 주세요` : ""}<ol>${rows}</ol></div>`;
   }
@@ -601,7 +605,7 @@
     if (btn) btn.disabled = true;
     try {
       if (q.kind === "clean") { S.msg = cleanMsg(q, await D.applyClean(+id, q)); await refreshClean(); }
-      else { await D.make(+id, frag, q, +i); S.msg = "기록으로 보냈습니다 — " + (q.room || "") + " " + (KN[q.kind] || ""); }
+      else { setHow(id, i, await D.make(+id, frag, q, +i)); S.msg = "기록으로 보냈습니다 — " + (q.room || "") + " " + (KN[q.kind] || ""); }
       S.fail.delete(failKey(id, i));
     }
     catch (e) { setFail(id, i, e); S.msg = koErr(e, "만들지 못했습니다. 다시 눌러 주세요."); if (btn) btn.disabled = false; }
@@ -711,7 +715,7 @@
       : `<div class="chres s-cancel">→ ${esc(roomTxt(p).trim())}${itemTxt(p) ? " " + esc(itemTxt(p)) : ""} 불출 · <b>되돌림(취소)</b></div>`;
     const open = st === "open" || st === "doing", can = open && canDone(m.ref_col);
     const cx = open && ((m.uid === me() && personal()) || isHead()) && (m.ref_col === "deliveries" || m.ref_col === "tasks");   // 결정 387 = 가: 여러 건 줄과 같은 조건
-    return `<div class="chres s-${esc(st)}">→ ${KN[p.kind]} · ${esc(roomTxt(p))}${itemTxt(p) ? " · " + esc(itemTxt(p)) : ""} · <b>${esc(ST[st] || st)}</b>${can ? ` <button type="button" class="btn sm chdone" data-chdone="${m.id}">${m.ref_col === "lostFound" ? "받았음" : "완료"}</button>` : ""}${cx ? ` <button type="button" class="btn sm" data-chcx="${m.id}">취소</button>` : ""}</div>`;
+    const hw = howTxt(m); return `<div class="chres s-${esc(st)}">→ ${KN[p.kind]} · ${esc(roomTxt(p))}${itemTxt(p) ? " · " + esc(itemTxt(p)) : ""}${hw ? " · " + hw : ""} · <b>${esc(ST[st] || st)}</b>${can ? ` <button type="button" class="btn sm chdone" data-chdone="${m.id}">${m.ref_col === "lostFound" ? "받았음" : "완료"}</button>` : ""}${cx ? ` <button type="button" class="btn sm" data-chcx="${m.id}">취소</button>` : ""}</div>`;
   }
   // 이미 한 불출(결정 331 = 가): 글에 한 일을 쓴 말이 있으면(서버는 done 칸을 남기지 않음 → 이 기기에서 같은 규칙으로 다시 읽음)
   const doneOf = m => !!(m && m.kind === "user" && CD() && (m.parse && m.parse.done || (CD().parse(m.body || "") || {}).done));
@@ -777,7 +781,7 @@
     try {
       const q = await D.pickBld(+id, whole, b, idx); let msg = "";
       if (q.kind === "clean") { if (D.canClean()) msg = cleanMsg(q, await D.applyClean(+id, q)); else msg = BN[b] + " " + q.room + "로 골랐습니다 → 다음: 프론트가 청소표에 넣음"; }
-      else { const loc = idx == null ? null : D.parse(m.body || ""), lq = loc && loc.kind === "multi" ? loc.list[idx] : null; await D.make(+id, lq && lq.room === q.room && lq.frag || m.body, q, idx); }
+      else { const loc = idx == null ? null : D.parse(m.body || ""), lq = loc && loc.kind === "multi" ? loc.list[idx] : null; setHow(id, idx, await D.make(+id, lq && lq.room === q.room && lq.frag || m.body, q, idx)); }
       S.fail.delete(failKey(id, idx)); const row = await D.one(+id); if (row) put([row]); S.msg = msg; await refreshRefs(); await refreshClean();
     }
     catch (e) { setFail(id, idx, e); S.msg = koErr(e, "기록을 만들지 못했습니다. 다시 눌러 주세요."); try { const row = await D.one(+id); if (row) put([row]); } catch (x) {} if (btn) btn.disabled = false; }
@@ -809,7 +813,7 @@
         const pz = k === "make" ? Object.assign({}, m.parse) : { kind: k, rid, room: String(rid).split("-").slice(1).join("-"), items: [] };
         if (k === "make" && pz.need === "check") { delete pz.need; await D.edit(+id, pz); }   // 사람이 「이대로」 확인 = 확인 필요 표시를 걷음(B4)
         if (k !== "make") await D.edit(+id, pz);
-        await D.make(+id, m.body, pz);
+        setHow(id, null, await D.make(+id, m.body, pz));
       }
       const row = await D.one(+id); if (row) put([row]);
       S.need.delete(+id); S.fail.delete(failKey(id)); S.msg = k === "none" ? "그냥 대화로 두었습니다" : "기록으로 보냈습니다 — 결과 줄에서 상태를 봅니다";

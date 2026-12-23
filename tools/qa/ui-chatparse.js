@@ -315,6 +315,14 @@ rec('⑤ 이미 한 불출 ' + DN.length + '문장(331)', !db.length, db.join(' 
     ['302,304개', ['none ']], ['302,000원', ['none ']]
   ];
   const bm = M10.filter(([t, w]) => L(P.parseMany(t, ctx)).map(one).join(' | ') !== w.join(' | ')).map(([t]) => t + ' → ' + L(P.parseMany(t, ctx)).map(one).join(' | '));
+  const M18 = [   // Ops 검토 문장 + 결정 472(더 · 추가 · 또 · 수를 안 씀)
+    ['1203 침구 교체 안하고 수건만', 'clean/towel/'], ['1203 침구 교체하고 수건만', 'clean/towel/침구 교체'], ['1203 침구 안 갈아 줬어요 청소 요청', 'clean//정비,침구 교체'], ['1203 침구 교체 필요없고 정비만', 'clean//정비'],
+    ['1203 화장실 물 필요없이 계속 나와요', 'defect'], ['1203 변기 물이 안 멈추고 흘러요', 'defect'], ['1203 화장실에 물 좀 주세요', 'deliv water1!'], ['1203 물 2병 주세요', 'deliv water2'], ['1203 화장실에 생수 놔주세요', 'deliv water1 nq'], ['1203 청소 취소 아니고 진행해 주세요', 'clean//정비!'],
+    ['1203 생수 5병 더', 'deliv water5 more'], ['1203 생수 2병더주세요', 'deliv water2 more'], ['1203 생수 추가로 3병', 'deliv water3 more'], ['1203 생수 또 주세요', 'deliv water1 nq more'], ['1203 2 more towels', 'deliv big2 more'], ['1203 생수 주세요', 'deliv water1 nq'],
+    ['1203 더블 이불 1개', 'deliv blanket1'], ['1203 추가 요금 없이 생수 1병', 'deliv water1'], ['1203 no more towels', 'chat']
+  ], s18 = t => L(P.parseMany(t, ctx)).map(g => g.kind + (g.kind === 'clean' ? '/' + g.only + '/' + g.kinds.join(',') : g.kind === 'deliv' ? ' ' + g.items.map(i => i.id + i.qty).join('+') + (g.nq && !g.need ? ' nq' : '') + (g.more ? ' more' : '') : '') + (g.need ? '!' : '')).join(' | ');
+  const b18 = M18.filter(([t, w]) => s18(t) !== w).map(([t]) => t + ' → ' + s18(t));
+  rec('⑱ 안 하겠다는 청소 종류 · 안 잠기는 물 · 더/추가/또(472) ' + M18.length + '문장', !b18.length, b18.join(' / ') || '모두 맞음');
   rec('⑰ 쉼표 붙인 호수 · 두 동 같은 호수 ' + M10.length + '문장(금액 · 수량 쉼표는 호수 아님)', !bm.length, bm.join(' / ') || '모두 맞음');
 }
 const keys = Object.keys(P.parse('1713 생수 3병', { rooms, bld: 'main' })).sort().join(',');

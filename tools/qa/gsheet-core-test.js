@@ -132,5 +132,13 @@ ok(pay.changes.every(c => Object.keys(c).sort().join() === 'fields,room'), '바�
   ok(held(G({ bm: { main: 'B1', annex: 'B2' }, kinds: {}, prev: Object.assign(rooms('B1', 95, { k: 'x' }), rooms('B2', 137, { k: 'x' })), resvRooms: null })), '동 id가 달라도 동별로 셈');
 }
 
+// 전체재실 마침 날짜는 그날 09:00(한국)부터만 올린다(어제 표를 복사한 새 파일을 새벽에 읽는 경우)
+{
+  const at = t => Date.parse(t + '+09:00'), D = '2026-12-21';
+  ok(!C.doneOk(at('2026-12-21T00:16:00'), D) && !C.doneOk(at('2026-12-21T07:01:00'), D) && !C.doneOk(at('2026-12-21T08:59:59'), D), '마침: 00:16 · 07:01 · 08:59 읽기 → 올리지 않음');
+  ok(C.doneOk(at('2026-12-21T09:00:00'), D) && C.doneOk(at('2026-12-21T17:01:00'), D) && C.doneOk(at('2026-12-22T00:10:00'), D), '마침: 09:00부터 · 자정 넘겨 어제 표를 읽어도 올림');
+  ok(!C.doneOk(at('2026-12-20T23:30:00'), D) && !C.doneOk(at('2026-12-31T23:30:00'), '2027-01-01'), '마침: 전날 밤 · 해 바뀜 전 → 올리지 않음');
+}
+
 console.log(fail ? '구글 청소표 연동 판단: 실패 ' + fail : '구글 청소표 연동 판단: 통과');
 process.exit(fail ? 1 : 0);

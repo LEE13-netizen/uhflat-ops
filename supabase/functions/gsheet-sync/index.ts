@@ -118,11 +118,12 @@ async function runPull(admin: any, why: string) {
 
 // ======== 내일 청소표 자동 생성(DB 규칙 0056, 설계 docs/내일청소표-자동생성-설계.md) ========
 // 방별 청소기준 · UH기준(청소표 C · D열)을 저장 — 새 청소표 줄 순서 · 칸에 쓴다. 숫자만(손님 정보 없음). 실패해도 청소표 반영은 그대로
-async function refPut(admin: any, learned: any, prop: any, date: string) {
+async function refPut(admin: any, learned: any, prop: any, date: string, nowMs: number) {
   try {
+    const doneOk = CORE.doneOk(nowMs, date);   // 09:00 전에 읽은 표의 완료 표시는 올리지 않음(어제 표 복사본일 수 있음) — 기준 숫자는 그대로 올림
     const bm = ROOMS.bmapOf(prop), rooms: Record<string, { c?: number; u?: number; ok?: boolean }> = {};
     ["main", "annex"].forEach(src => Object.entries((learned.master || {})[src] || {}).forEach(([no, m]: [string, any]) => {
-      const ok = MK.fullOk(learned, src, no);   // 결정 177 = 다 · 180 = 가: 전체재실 + 완료 칸 + 정산에서 전체재실 인정(메모 '청소 안 함'이면 아님)
+      const ok = doneOk && MK.fullOk(learned, src, no);   // 결정 177 = 다 · 180 = 가: 전체재실 + 완료 칸 + 정산에서 전체재실 인정(메모 '청소 안 함'이면 아님)
       if (m && (typeof m.c === "number" || typeof m.u === "number" || ok)) rooms[ROOMS.roomId(bm[src], no)] = Object.assign({ c: m.c, u: m.u }, ok ? { ok: true } : {});
     }));
     if (Object.keys(rooms).length) await admin.rpc("gsheet_ref_put", { p: { date, rooms } });
@@ -306,7 +307,7 @@ async function run(admin: any, b: any, t0: number) {
   const learned = CT.learnFromCleanSheet(wb);
   // 4) · 5) 객실 id → 확인 → 비교 → 저장
   const r = await saveClean(admin, st, learned, pick, t0, "push");
-  await refPut(admin, learned, r.prop, pick.date);
+  await refPut(admin, learned, r.prop, pick.date, t0);
   return r.out;
 }
 

@@ -20,7 +20,7 @@
   // 영어 화면(문서 lang = en): 띠 글자도 영어(결정 486 Ops 판단 ③)
   const E = () => document.documentElement.lang === "en";
   const W = (ko, en) => E() ? en : ko;
-  const kindW = k => k === "person" ? W("사람 위험", "Person in danger") : W("화재 · 가스", "Fire · gas");
+  const kindW = k => k === "person" ? W("사람이 다침 · 갇힘", "Person hurt or trapped") : W("불 · 연기 · 가스", "Fire, smoke, gas");   // [긴급] 단추와 같은 말(원칙 6, Ops 2026-12-23)
   const placeW = rid => rid ? place(rid).replace("본관", W("본관", "Main")).replace("신관", W("신관", "Annex")) : W("위치는 글 확인", "Location: see message");
   const agoW = t => { const a = ago(t); return E() ? a.replace("방금", "just now").replace(/(\d+)분 전/, "$1 min ago").replace(/(\d+)시간 전/, "$1 h ago") : a; };
 
@@ -44,14 +44,20 @@
     if (!bar) { bar = document.createElement("div"); bar.id = "sosbar"; bar.setAttribute("role", "alert"); bar.setAttribute("aria-live", "assertive"); document.body.insertBefore(bar, document.body.firstChild); }
     document.body.classList.toggle("sos-on", open.length > 0);
     const acks = x => (x.acks || []).map(a => a.name).filter(Boolean);
+    const call = `<a class="btn sos119b" href="tel:119">${W("119 전화", "Call 119")}</a>`;   // 휴대폰만(누르면 전화 화면 — 자동으로 걸지 않음), PC는 글만(sos.css)
     const row = x => {
       const mine = (x.acks || []).some(a => a.uid === me()), n = 1 + (x.msgs || []).length, A = acks(x);
+      const where = x.rid ? `<span class="sosp">${esc(placeW(x.rid))}</span>` : `<span class="sosp sosw">${esc(W(`${x.by_name || "낸 사람"}에게 전화`, `Call ${x.by_name || "the sender"}`))}</span>`;   // 호수 없으면 낸 사람이 위치를 가장 빨리 앎
+      const ackL = A.length ? `${W("확인", "Confirmed")}: ${esc(A.join(" · "))}` : `<span class="sosno">${W("아직 아무도 확인하지 않았습니다", "No one has confirmed yet")}</span>`;
+      if (mine) return `<div class="sosrow sosthin" data-sos="${x.id}"><span><b class="sosk">${W("긴급", "Emergency")} · ${esc(kindW(x.kind))}</b> · ${x.rid ? esc(placeW(x.rid)) : esc(W(`위치는 ${x.by_name || "낸 사람"}에게`, `Ask ${x.by_name || "sender"} for location`))} · ✓ ${W("확인함", "Confirmed")} · ${ackL}</span>
+        <button type="button" class="btn" data-sosmsg="${x.msg_id}">${W("글 보기", "View message")}</button>
+        <button type="button" class="btn" data-sosend="${x.id}" data-why="end">${W("상황 끝", "Situation over")}</button></div>`;   // 내가 확인한 뒤 = 한 줄로 얇게(일하는 화면을 가리지 않게)
       return `<div class="sosrow" data-sos="${x.id}">
-        <div class="sosh"><b class="sosk">${W("긴급", "Emergency")} · ${esc(kindW(x.kind))}</b> <span class="sosp">${esc(placeW(x.rid))}</span>
+        <div class="sosh"><b class="sosk">${W("긴급", "Emergency")} · ${esc(kindW(x.kind))}</b> ${where}
           <span class="sosm">${esc(x.by_name || "")} · ${esc(agoW(x.armed_at || x.at))}${n > 1 ? ` · ${W("글", "messages")} ${n}${W("개", "")}` : ""}</span></div>
-        <div class="sos119">${W("119 · 전화가 먼저입니다. OPS 알림은 보조입니다.", "Call 119 and phone first. OPS alert is a backup.")}</div>
-        <div class="sosa">${A.length ? `${W("확인", "Confirmed")}: ${esc(A.join(" · "))}` : `<span class="sosno">${W("아직 아무도 확인하지 않았습니다", "No one has confirmed yet")}</span>`}${(x.reopened || []).length ? ` · ${W("다시 알림", "Re-alerted by")}: ${esc(x.reopened[x.reopened.length - 1].name)}` : ""}${x.limited ? ` · ${W("같은 사람 글이 많아 휴대폰 알림은 보내지 않았습니다", "Too many alerts from one person — no phone push")}` : ""}</div>
-        <div class="sosb">${mine ? `<span class="sosok">✓ ${W("확인함", "Confirmed")}</span>` : `<button type="button" class="btn sosgo" data-sosack="${x.id}">${W("확인했습니다", "I see it")}</button>`}
+        <div class="sos119"><span>${W("119 · 전화가 먼저입니다. OPS 알림은 보조입니다.", "Call 119 and phone first. OPS alert is a backup.")}</span> ${call}</div>
+        <div class="sosa">${ackL}${(x.reopened || []).length ? ` · ${W("다시 알림", "Re-alerted by")}: ${esc(x.reopened[x.reopened.length - 1].name)}` : ""}${x.limited ? ` · ${W("같은 사람 글이 많아 휴대폰 알림은 보내지 않았습니다", "Too many alerts from one person — no phone push")}` : ""}</div>
+        <div class="sosb"><button type="button" class="btn sosgo" data-sosack="${x.id}">${W("확인했습니다", "I see it")}</button>
           <button type="button" class="btn" data-sosmsg="${x.msg_id}">${W("글 보기", "View message")}</button>
           <button type="button" class="btn" data-sosend="${x.id}" data-why="end">${W("상황 끝", "Situation over")}</button>
           <button type="button" class="btn" data-sosend="${x.id}" data-why="false">${W("잘못 울림", "False alarm")}</button></div></div>`;
@@ -98,7 +104,7 @@
   function pick() {
     let d = $("sospick"); if (d) d.remove();
     d = document.createElement("div"); d.id = "sospick"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true"); d.setAttribute("aria-label", T("title"));
-    d.innerHTML = `<div class="sospk"><b class="sospt">${esc(T("title"))}</b><div class="sos119">${esc(T("call"))}</div>
+    d.innerHTML = `<div class="sospk"><b class="sospt">${esc(T("title"))}</b><div class="sos119"><span>${esc(T("call"))}</span> <a class="btn sos119b" href="tel:119">${esc(en() ? "Call 119" : "119 전화")}</a></div>
       <button type="button" class="btn sospx" data-sospk="person">${esc(T("person"))}</button>
       <button type="button" class="btn sospx" data-sospk="fire">${esc(T("fire"))}</button>
       <p class="sosnote">${esc(T("note"))}</p><div class="sospr" aria-live="assertive"></div>

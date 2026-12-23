@@ -17,7 +17,7 @@ const now = Date.now(), iso = t => new Date(t).toISOString();
 window.OPS = { Auth: { kind: 'personal', uid: 'u-me', name: en ? 'Maid A' : '메이드A' }, Snd: { play() {} }, Chat: { open() {} },
   SB: { channel: () => ({ on() { return this; }, subscribe() { return this; } }), rpc: async n => ({ data: n === 'chat_sos_list' && q.get('band') ? [
     { id: 7, msg_id: 301, kind: 'person', rid: 'main-1713', by_name: en ? 'Front B' : '프론트B', at: iso(now - 120000), armed_at: iso(now - 120000),
-      acks: q.get('band') === 'acked' ? [{ uid: 'x1', name: en ? 'Head C' : '키핑장C' }, { uid: 'x2', name: en ? 'Facility D' : '시설D' }] : [], msgs: [302], reopened: [] },
+      acks: q.get('band') === 'acked' || q.get('band') === 'mine' ? [{ uid: 'x1', name: en ? 'Head C' : '키핑장C' }, { uid: 'x2', name: en ? 'Facility D' : '시설D' }].concat(q.get('band') === 'mine' ? [{ uid: 'u-me', name: en ? 'Maid A' : '메이드A' }] : []) : [], msgs: [302], reopened: [] },
     ...(q.get('band') === 'two' ? [{ id: 8, msg_id: 320, kind: 'fire', rid: null, by_name: en ? 'Maid E' : '메이드E', at: iso(now - 30000), armed_at: iso(now - 30000), acks: [], msgs: [], reopened: [] }] : []),
     ...(q.get('band') === 'acked' ? [{ id: 5, msg_id: 280, kind: 'fire', rid: 'annex-1405', by_name: '', at: iso(now - 3600e3), armed_at: iso(now - 3600e3), acks: [], msgs: [], reopened: [], ended_at: iso(now - 1200e3), ended_name: en ? 'Front B' : '프론트B', end_why: 'false' }] : [])
   ] : [] }) } };

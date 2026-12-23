@@ -84,7 +84,7 @@ begin
          max(body ->> 'title') filter (where body ->> 'kind' = 'sos'), max(body ->> 'body') filter (where body ->> 'kind' = 'sos')
     into n, sid, s, bad from private.chat_out where msg_id = m1 and fn = 'push-send';
   ok := (j ->> 'sos') = 'true' and r.kind = 'person' and r.src = 'server' and r.rid = 'main-1713' and n = 1 and sid = 0
-        and s = '긴급 — 사람 위험 · 본관 1713 · 확인' and bad = '' and position('쓰러' in s) = 0;
+        and s = '긴급 — 사람이 다침 · 갇힘 · 본관 1713 · 확인' and bad = '' and position('쓰러' in s) = 0;
   out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 3 보냄 → 긴급 1건 · 푸시 1(본문 없음) · 일반 푸시 0 — ' || coalesce(s, 'null') || E'\n';
   if ok then npass := npass + 1; else fails := fails + 1; end if;
   bad := '';
@@ -110,8 +110,8 @@ begin
   j := pg_temp.tryj($q$select public.chat_send('연기 점점 많아요', 'cid-sos-0005')$q$);
   perform pg_temp.who(null);
   select count(*) into n from public.chat_sos where kind = 'fire';
-  ok := n = 2 and (select title from (select body ->> 'title' title from private.chat_out where body ->> 'kind' = 'sos' order by id desc limit 1) z) like '%위치는 글 확인%';
-  out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 5 호수 없는 다른 사람 글은 따로 · 같은 사람 3분은 묶음 · "위치는 글 확인" — 화재 ' || n || '건' || E'\n';
+  ok := n = 2 and (select title from (select body ->> 'title' title from private.chat_out where body ->> 'kind' = 'sos' order by id desc limit 1) z) like '%에게 전화%';
+  out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 5 호수 없는 다른 사람 글은 따로 · 같은 사람 3분은 묶음 · "○○에게 전화" — 화재 ' || n || '건' || E'\n';
   if ok then npass := npass + 1; else fails := fails + 1; end if;
 
   -- 6) 공용 PIN(legacy, 프로필 없음): 보통 글은 거절, 긴급 글은 보냄(이름 = 프론트 공용, 서약 없이)
@@ -227,6 +227,23 @@ begin
   perform pg_temp.who(null);
   ok := s = '42501|42501|42501|22023|42501|ok';
   out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 14 비활성 · 로그아웃 거절 · 틀린 종류 거절 · 서약 없는 보통 글 거절 · 공용 PIN 단추 됨 — ' || s || E'\n';
+  if ok then npass := npass + 1; else fails := fails + 1; end if;
+
+  -- 15) 알림 켠 직원(결정 487): OWNER 전체 · 키핑 부서장(담당 동 main) = 키핑 본관만 · 일반 직원 거절 · 담당 동 없는 키핑 부서장 = 키핑 전체 + noHomeB · 기기 정보 없음
+  insert into public.push_subs (branch_id, uid, endpoint, p256dh, auth, device) values
+    ('SEOCHO', hk, 'https://push.example.test/sos-cov-1', repeat('P', 87), repeat('A', 22), '안드로이드 · 크롬');
+  perform pg_temp.who(own); j := pg_temp.tryj('select public.push_coverage()');
+  perform pg_temp.who(hkh); e := pg_temp.tryj('select public.push_coverage()');
+  perform pg_temp.who(fo); s := coalesce(pg_temp.tryj('select public.push_coverage()') ->> '_err', 'ok');
+  perform pg_temp.who(null);
+  update public.profiles set home_b = null where user_id = hkh;
+  perform pg_temp.who(hkh); cases := pg_temp.tryj('select public.push_coverage()');
+  perform pg_temp.who(null);
+  ok := (j ->> 'scope') = 'all' and (j ->> 'on')::int >= 1 and (j ->> 'total')::int >= 7
+        and (e ->> 'total')::int = 2 and (e ->> 'on')::int = 1 and s = '42501'
+        and (cases ->> 'noHomeB') = 'true' and (cases ->> 'total')::int = 3
+        and position('안드로이드' in j::text) = 0 and position('push.example' in j::text) = 0;
+  out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 15 알림 켠 직원: OWNER 전체 · 키핑 본관 부서장 ' || coalesce(e ->> 'on', '?') || '/' || coalesce(e ->> 'total', '?') || ' · 일반 거절 · 담당 동 없음 = 키핑 전체 · 기기 정보 없음 — ' || s || E'\n';
   if ok then npass := npass + 1; else fails := fails + 1; end if;
 
   raise exception E'\n%통과 % · 실패 %', out, npass, fails;

@@ -11,13 +11,14 @@
 --   3) public.chat_sos: 긴급 한 건(첫 글 · 묶인 글 · 확인한 사람 · 끝 · 다시 알리기). 본문 없음. 같은 지점 로그인 직원 읽기(실시간).
 --      묶음: 같은 방 · 같은 종류 10분, 또는 같은 사람 · 같은 종류 3분. 둘 다 호수 없는 다른 사람 글은 묶지 않음. 닫힌 건에는 묶지 않음.
 --   4) 받는 사람 = 근무 중 전 부서 + 모든 부서장 · 책임 매니저 · OWNER + 근무 중 0명인 부서는 그 부서 활성 전원 + 글에서 부른 사람. 동 구분 없음 · 쓴 사람 · 비활성 제외.
---   5) 푸시 = 종류 · 위치만("긴급 — 사람 위험 · 본관 1503 · 확인", 호수 없으면 "위치는 글 확인"). 글 본문 · 손님 정보 없음. 누르면 그 글.
+--   5) 푸시 = 종류 · 위치만("긴급 — 사람이 다침 · 갇힘 · 본관 1503 · 확인", 호수 없으면 "○○에게 전화" — 낸 사람이 위치를 가장 빨리 앎). 글 본문 · 손님 정보 없음. 누르면 그 글.
 --      아무도 [확인했습니다]를 안 누르면 ring1u(3분) · ring2u(6분)에 다시 울림. 한 사람 10분 5건(sos_user_min · sos_user_max)을 넘으면 화면 띠만.
 --      지점 하루 sos_day_warn(10)건째에 OWNER에게 "잘못 울림이 많음" 1번. 지점 하루 한도는 두지 않음(진짜가 조용해지지 않게).
 --   6) chat_sos_ack · chat_sos_end('end' | 'false') · chat_sos_reopen([다시 알리기]) · chat_sos_list — 개인 · 공용 PIN 모두. 끝 · 다시 알리기는 받은 사람에게 1번 더.
 --   7) chat_send: 공용 PIN 계정은 긴급 글(서버 또는 화면 sos)만 보낼 수 있음(그 밖은 지금처럼 읽기만). 긴급 글은 서약 확인으로 막지 않음.
 --      chat_parse_ok: sos 칸(바깥 · 여러 건 안)을 남김.
 --   8) chat-ai가 늦게 sos를 넣으면(parse_src 'ai') 같은 길로.
+--   10) 휴대폰 알림 켠 직원(대표 결정 487 = 가): push_coverage() — OWNER 전체 · 부서장 자기 부서, 이름과 켬/안 켬만.
 --   9) [긴급] 단추(대표 결정 486 = 가, 같은 PR): chat_sos_send(종류, 글, 보내기 번호) — 본문 판정 없이 울림(src 'button'), 글이 없으면 "긴급 — 사람 · 위치 확인 중".
 --      AI로 위험 글을 한 번 더 보는 것은 하지 않음(결정 356 그대로).
 -- 그대로인 것: 시설 업무 만들기(호수가 있을 때만 — 화면 규칙) · 다른 채팅 푸시 · 표 권한. 긴급 글은 일반 채팅 푸시를 따로 보내지 않음(같은 사람에게 두 번 울리지 않게).
@@ -111,11 +112,11 @@ begin
   select * into m from public.chat_msgs where id = s.msg_id;
   u := private.chat_sos_targets(s.branch_id, s.by_uid, coalesce(m.mention_uids, '{}'));
   if cardinality(u) = 0 then return; end if;
-  lbl := case s.kind when 'person' then '사람 위험' else '화재 · 가스' end;
+  lbl := case s.kind when 'person' then '사람이 다침 · 갇힘' else '불 · 연기 · 가스' end;   -- [긴급] 단추와 같은 말(원칙 6)
   perform private.chat_out_put('push-send', s.msg_id, jsonb_build_object('act', 'send', 'branch', s.branch_id, 'uids', to_jsonb(u), 'kind', 'sos',
     'ref', s.msg_id::text,
-    'title', case when p_tag in ('상황 끝', '잘못 울림') then p_tag || ' — ' || lbl || ' · ' || private.chat_sos_place(s.rid)
-                  else '긴급 — ' || lbl || ' · ' || private.chat_sos_place(s.rid) || ' · ' || case when p_tag <> '' then p_tag else '확인' end end,
+    'title', case when p_tag in ('상황 끝', '잘못 울림') then p_tag || ' — ' || lbl || ' · ' || case when s.rid is null and coalesce(s.by_name, '') <> '' then s.by_name || '에게 전화' else private.chat_sos_place(s.rid) end
+                  else '긴급 — ' || lbl || ' · ' || case when s.rid is null and coalesce(s.by_name, '') <> '' then s.by_name || '에게 전화' else private.chat_sos_place(s.rid) end || ' · ' || case when p_tag <> '' then p_tag else '확인' end end,
     'body', '', 'url', '?chat=' || s.msg_id, 'tag', 'sos-' || s.id, 'urgent', p_tag not in ('상황 끝', '잘못 울림')));
   update public.chat_sos set pushes = pushes + 1 where id = s.id;
 end $f$;
@@ -377,6 +378,35 @@ returns jsonb language sql stable security definer set search_path = '' as $f$
 $f$;
 revoke execute on function public.chat_sos_ack(bigint), public.chat_sos_end(bigint, text), public.chat_sos_reopen(bigint), public.chat_sos_list() from public, anon;
 grant execute on function public.chat_sos_ack(bigint), public.chat_sos_end(bigint, text), public.chat_sos_reopen(bigint), public.chat_sos_list() to authenticated;
+
+-- 8-1) 휴대폰 알림 켠 직원(대표 결정 487 = 가): OWNER = 전체, 부서장 = 자기 부서(키핑 부서장은 담당 동 — 담당 동이 비면 키핑 전체 + "담당 동 없음")
+--   켬 = 최근 30일 안에 이 직원의 기기가 알림을 켠 상태(push_subs 꺼지지 않음 · seen_at 30일 안). 기기 정보 · 주소 · 키 없음. 개인 계정만(공용 PIN 없음)
+create or replace function public.push_coverage()
+returns jsonb language plpgsql stable security definer set search_path = '' as $f$
+declare a jsonb := private.ops_actor(); br text := private.fb_branch(); own boolean; dcode text; hb text; nohb boolean := false;
+begin
+  if a is null or a ->> 'kind' <> 'personal' or br is null then raise exception '개인 계정으로 들어와 주십시오' using errcode = '42501'; end if;
+  own := coalesce((a ->> 'owner')::boolean, false);
+  if not own and not coalesce((a ->> 'head')::boolean, false) then raise exception 'OWNER와 부서장만 볼 수 있습니다' using errcode = '42501'; end if;
+  select dp.code, nullif(p.home_b, '') into dcode, hb from public.profiles p left join public.departments dp on dp.id = p.dept_id where p.user_id = auth.uid();
+  if not own and dcode = 'HK' and hb is null then nohb := true; end if;
+  return (
+    with ppl as (
+      select p.user_id, p.name, dp.code as dept, nullif(p.home_b, '') as b,
+             exists (select 1 from public.push_subs s where s.uid = p.user_id and s.off_at is null and s.seen_at > now() - interval '30 days') as on_
+        from public.profiles p left join public.departments dp on dp.id = p.dept_id
+       where p.branch_id = br and p.active
+         and (own or (dp.code = dcode and (dcode <> 'HK' or hb is null or coalesce(p.home_b, '') = hb)))
+    )
+    select jsonb_build_object('scope', case when own then 'all' else 'dept' end, 'dept', dcode, 'b', hb, 'noHomeB', nohb,
+      'on', (select count(*) from ppl where on_), 'total', (select count(*) from ppl),
+      'byDept', coalesce((select jsonb_agg(jsonb_build_object('dept', d.dept, 'on', d.n_on, 'total', d.n) order by d.dept)
+                            from (select dept, count(*) filter (where on_) n_on, count(*) n from ppl group by dept) d), '[]'::jsonb),
+      'people', coalesce((select jsonb_agg(jsonb_build_object('name', x.name, 'dept', x.dept, 'b', x.b, 'on', x.on_) order by x.on_, x.dept, x.name) from ppl x), '[]'::jsonb))
+  );
+end $f$;
+revoke execute on function public.push_coverage() from public, anon;
+grant execute on function public.push_coverage() to authenticated;
 
 -- 9) 다시 울림(아무도 확인 안 함): ring1u · ring2u(0075 긴급 값) -------------------------------------------
 create or replace function private.chat_sos_tick()

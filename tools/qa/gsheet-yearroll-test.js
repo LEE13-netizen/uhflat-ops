@@ -69,6 +69,11 @@ t('주인 고르기', () => {
   const m = mg(o, S(fill(20, ['2027-01']), 't'), '2027-01-20T09:00:00'); ok(m.own.main['2027-02'] === 'old' && overlap(m.stays) === 0 && spans(m.stays, 301) === '[["2026-12-01","2027-03-01"]]', '1월만 새 파일 · 2월은 앞 해: 두 번 바뀌어도 한 숙박');
   const m2 = mg(o, S(fill(19, ['2027-01', '2027-02']), 't'), '2027-02-15T09:00:00'); ok(m2.stays.main.rooms['301'].cells['2027-02-01'] && Object.keys(m2.hid).sort().join() === '2026(본관),2027(본관)' && m2.stays.main.rooms['301'].rows.t !== undefined, '2/15: 새 파일이 원본 · 숨긴 행 판정에 두 탭');
 });
+t('숨긴 방', () => {   // 새 파일의 탭 이름이 앞 해 그대로이고, 새 파일에만 있는 방의 줄 번호가 앞 해 파일의 숨긴 줄과 같음
+  const T = '2026(본관)', o = S(fill(20, ['2026-12', '2027-01', '2027-02']), T), n = S(Object.assign({ 999: [cell('2027-01-01', '2027-01-31')] }, fill(20, ['2027-01'])), T);
+  const m = mg(o, n, '2026-12-31T12:00:00', { oldHid: { [T]: { rows: [6, n.main.rooms['999'].rows[T] + 1], filter: false } }, newHid: { [T]: { rows: [], filter: false } } }); RM.hiddenFrom(m.hid, m.stays);
+  ok(m.stays.main.rooms['999'] && m.stays.main.rooms['999'].hid === false && m.stays.main.rooms['301'].hid === true, '새 파일에만 있는 방은 앞 해 파일의 줄 번호로 "숨긴 방"이 되지 않음(앞 해 파일의 진짜 숨긴 방은 그대로)');
+});
 t('이어 묵는 손님', () => {
   const base = fill(20, ['2026-12', '2027-01']), old = x => S(Object.assign({}, base, x), '2026(본관)'), neu = x => S(Object.assign(fill(20, ['2027-01']), x), '2027(본관)');
   const o = old({ 501: [cell('2026-12-28', '2026-12-31', { ids: ['bK'] }), cell('2027-01-01', '2027-01-05', { ids: ['bK'] })] });

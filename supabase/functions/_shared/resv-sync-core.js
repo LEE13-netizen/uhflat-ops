@@ -33,7 +33,9 @@
   //   → 새해 파일이 없거나 덜 채워졌어도 앞 해 파일이 계속 원본이다. 12월은 늘 앞 해 파일.
   // season(12/20 ~ 2월 말) = 두 해 파일을 함께 보는 기간. 읽는 날짜가 −45일부터라 2/14까지는 12월 칸이 필요하다
   const inSeason = T => { const m = T.slice(5); return m >= "12-20" || m < "03-01"; };
-  const HOUR = 3600e3, STALE_H = 24, STALE_NEW_H = 6;
+  // 해 넘김 기준값(여기 한 곳) — 작업 세션이 고른 값, 대표 결정 아님(Ops 11기 판단으로 유지):
+  //   STALE_H · STALE_NEW_H = 앞 해 파일이 이만큼(시간) 그대로면 알림(새 파일이 없을 때 · 있을 때) / OWN = 새 파일로 넘어가는 그 달 밤 수 비율 / OWN_MOVED = 앞 해 파일이 멈춘 뒤의 비율
+  const HOUR = 3600e3, STALE_H = 24, STALE_NEW_H = 6, OWN = 0.95, OWN_MOVED = 0.5;
   const yearOf = f => +String(f.name).trim().match(NAME_RE)[1];
   const slim = f => ({ id: String(f.id).slice(0, 100), name: String(f.name).trim().slice(0, 100), modifiedTime: String(f.modifiedTime || "").slice(0, 40) });
   // files = [{id, name, modifiedTime}] → { ok, file, parts: [{ role: "old" | "new", file }], tag, py, warn } | { ok:false, code, msg }
@@ -87,7 +89,6 @@
   //   주인이 바뀌는 날(1일)에 걸친 칸은 그날로 자른다 → stayStart가 1일 칸을 앞 칸과 이어 원래 입실일을 지킨다.
   //   이어 묵는 손님이 바뀐 뒤 파일에 없으면(그 방이 비었고 같은 예약이 다른 방에도 없음) 앞 파일의 퇴실일까지 남기고 알린다.
   // old · neu = clean한 stays, hid = cleanHid한 것 → { stays, hid, warn, own: { main: {달: "old"|"new"}, annex } }
-  const OWN = 0.95, OWN_MOVED = 0.5;
   function mergeYears(o) {
     const CT = o.CT, T0 = kstDate(o.nowMs), y1 = o.newYear + "-01-01", stays = {}, hid = {}, warn = [], own = { main: {}, annex: {} };
     const mo = Date.parse(o.oldMod), mn = Date.parse(o.newMod), moved = mo && mn && o.nowMs - mo > STALE_H * HOUR && mn > mo;
@@ -127,7 +128,7 @@
           let n = 0; Object.values(R.cells).forEach(c => { if (c.e < d1 || c.s > lim) return; const x = cut(c, d1, lim); cells[x.s] = x; n = 1; });
           if (n && !last.txt && lim >= T0) kept++;
         });
-        out.rooms[no] = { dong: r0.dong, label: r0.label, cells, rows: Object.assign({}, base === B && A && A.rooms[no] ? A.rooms[no].rows : {}, base && base.rooms[no] ? base.rooms[no].rows : r0.rows) };
+        out.rooms[no] = { dong: r0.dong, label: r0.label, cells, rows: Object.assign({}, base === B && A && A.rooms[no] ? A.rooms[no].rows : {}, base && base.rooms[no] ? base.rooms[no].rows : {}) };   // 줄 번호는 숨긴 행 표(hid)와 같은 파일 것만 — 새 파일 탭 이름이 앞 해 그대로("2026(본관)")여도 남의 줄 번호로 "숨긴 방"이 되지 않게
       });
       if (kept) warn.push(nm + " " + kept + "실: 해를 넘겨 묵는 손님이 " + o.newYear + "년 예약표에 없어 앞 해 예약표의 퇴실일까지 둡니다");
       // 오늘 밤 앞 해 파일에는 손님이 있는데 새 파일에는 빈 방(앞 해 파일을 아직 고치는 중일 때만)

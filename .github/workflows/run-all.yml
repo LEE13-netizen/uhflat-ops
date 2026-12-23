@@ -37,15 +37,26 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: 브라우저 캐시(판 고정)
+        # 판 · 브라우저가 이름에 들어 있어 playwright 판을 올리면 새로 받는다(아래 1.63.0과 같이 고침). 캐시가 없거나 못 읽어도 아래 단계가 그대로 내려받는다.
+        uses: actions/cache@v4
+        timeout-minutes: 5
+        continue-on-error: true
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-1.63.0-ubuntu-24.04-chromium
       - name: 시험 도구(판 고정)
         # 내려받기가 잠깐 끊겨 조각 하나가 시험 전에 실패하는 일이 있어(12/12 #362 조각 3/5, 실패한 조각만 다시 돌리니 통과) 3번까지 다시 시도한다.
+        # 멈춘 설치도 끊고 다시 한다(2026-12-23 #846 webkit 설치가 60분 멈춤): 명령마다 timeout(평소 단계 전체 약 20~75초).
+        # apt 설치(install-deps)는 root로 돌아 밖에서 끊지 못하므로 sudo 안쪽에 timeout을 두고 브라우저 내려받기와 나눈다. dpkg --configure -a = 끊긴 설치 마무리.
         # 판은 그대로 고정 · 시험 항목은 바꾸지 않음. 3번 모두 실패하면 이 단계가 실패한다(→ run-all 실패).
         run: |
-          retry(){ for i in 1 2 3; do "$@" && return 0; echo "::warning title=시험 도구::실패($i/3): $* — $((i*20))초 뒤 다시"; [ $i -lt 3 ] && sleep $((i*20)); done; echo "::error title=시험 도구::3번 모두 실패: $*"; return 1; }
-          retry pip install openpyxl==3.1.5
-          retry npm i -g playwright@1.63.0
+          retry(){ for i in 1 2 3; do "$@" && return 0; echo "::warning title=시험 도구::실패 또는 시간 넘김($i/3): $* — $((i*20))초 뒤 다시"; [ $i -lt 3 ] && sleep $((i*20)); done; echo "::error title=시험 도구::3번 모두 실패: $*"; return 1; }
+          retry timeout -k 15 180 pip install openpyxl==3.1.5
+          retry timeout -k 15 180 npm i -g playwright@1.63.0
           echo "NODE_PATH=$(npm root -g)" >> "$GITHUB_ENV"
-          retry npx -y playwright@1.63.0 install --with-deps chromium
+          retry sudo env "PATH=$PATH" timeout -k 15 300 sh -c 'dpkg --configure -a && playwright install-deps chromium'
+          retry timeout -k 15 300 playwright install chromium
       - name: run-all 조각 ${{ matrix.shard }}/5
         env:
           QA_DONE: ${{ github.workspace }}/done-${{ matrix.shard }}.list
@@ -129,13 +140,22 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: 브라우저 캐시(판 고정)
+        # 판 · 브라우저가 이름에 들어 있어 playwright 판을 올리면 새로 받는다(아래 1.63.0과 같이 고침). 캐시가 없거나 못 읽어도 아래 단계가 그대로 내려받는다.
+        uses: actions/cache@v4
+        timeout-minutes: 5
+        continue-on-error: true
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-1.63.0-ubuntu-24.04-${{ matrix.browser }}
       - name: 시험 도구(판 고정, ${{ matrix.browser }})
         run: |
-          retry(){ for i in 1 2 3; do "$@" && return 0; echo "::warning title=시험 도구::실패($i/3): $* — $((i*20))초 뒤 다시"; [ $i -lt 3 ] && sleep $((i*20)); done; echo "::error title=시험 도구::3번 모두 실패: $*"; return 1; }
-          retry pip install openpyxl==3.1.5
-          retry npm i -g playwright@1.63.0
+          retry(){ for i in 1 2 3; do "$@" && return 0; echo "::warning title=시험 도구::실패 또는 시간 넘김($i/3): $* — $((i*20))초 뒤 다시"; [ $i -lt 3 ] && sleep $((i*20)); done; echo "::error title=시험 도구::3번 모두 실패: $*"; return 1; }
+          retry timeout -k 15 180 pip install openpyxl==3.1.5
+          retry timeout -k 15 180 npm i -g playwright@1.63.0
           echo "NODE_PATH=$(npm root -g)" >> "$GITHUB_ENV"
-          retry npx -y playwright@1.63.0 install --with-deps ${{ matrix.browser }}
+          retry sudo env "PATH=$PATH" timeout -k 15 300 sh -c 'dpkg --configure -a && playwright install-deps ${{ matrix.browser }}'
+          retry timeout -k 15 300 playwright install ${{ matrix.browser }}
       - name: 전체 자동 점검(버튼 누르기)
         env:
           QA_BROWSER: ${{ matrix.browser }}

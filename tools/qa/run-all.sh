@@ -68,6 +68,7 @@ print('시드 $sd: 비번 변경 업무',pw,'· 모순 상태',bad3,'· 지난 �
 done
 say "3. 청소 기록 불러오기(서버 거르기·자동 전환)"
 node "$QA/ww-test.js" "$ROOT" || FAIL=1
+node "$QA/store-page-test.js" "$ROOT" || FAIL=1   # 2026-12-23 1,000줄 넘는 목록이 빠지거나 겹치지 않음
 say "3-0a. 실시간 허브: 구독 준비 틈 · 서버 구독 오류 · 받기 중 알림 · 바뀐 줄만 받기(50명 점검 11-3)"
 node "$QA/hub-rt-test.js" "$ROOT" || FAIL=1
 say "3-0b. 불출 동시 처리: [완료] ↔ [불가] 하나만(50명 점검 11-2 X3)"
@@ -97,7 +98,7 @@ say "3-4. 외부 스크립트 무결성(SRI): jsDelivr(npm 원본) 주소 · 판
 mkdir -p "$W/sri" && node "$QA/sri-test.js" "$ROOT" "$W/sri" > "$W/sri-test.log" 2>&1 || FAIL=1
 grep -E "FAIL|ALL PASS" "$W/sri-test.log"
 say "4. 청소표 담당 읽기"
-if (cd "$W" && npm i https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz jszip@3.10.1 --silent >/dev/null 2>&1); then (cd "$W" && cp "$QA/clean-sheet-parse-test.js" . && node clean-sheet-parse-test.js "$ROOT") || FAIL=1; say "4-00. 구글 청소표 연동(0041) 어댑터: 파일 올리기와 같은 결과 · 받지 않는 칸"; (cd "$W" && cp "$QA/gsheet-adapter-test.js" . && node gsheet-adapter-test.js "$ROOT") || FAIL=1; (cd "$W" && cp "$QA/gsheet-core-test.js" . && node gsheet-core-test.js "$ROOT") || FAIL=1; node "$QA/gsheet-push-test.js" "$ROOT" || FAIL=1; node "$QA/gsheet-invoice-test.js" "$ROOT" || FAIL=1; node "$QA/clean-make-test.js" "$ROOT" || FAIL=1; node "$QA/ct-make-test.js" "$ROOT" || FAIL=1; node "$ROOT/tools/deploy/gsheet-push-build.js" "$ROOT" --check || FAIL=1; (cd "$W" && cp "$QA/gsheet-resv-test.js" . && node gsheet-resv-test.js "$ROOT") || FAIL=1; say "4-0. 정산 계산(월 매출 · 나이트 오딧 가져오기)"; (cd "$W" && cp "$QA/settle-test.js" . && node settle-test.js "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; exit ${PIPESTATUS[0]}) || FAIL=1; say "4-01. 트립닷컴 파일 한 개에 체크인 여러 날 = OPS 월 정산 날짜별 대조(12/15 대표 지적)"; (cd "$W" && cp "$QA/settle-trip-days-test.js" . && node settle-trip-days-test.js "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; exit ${PIPESTATUS[0]}) || FAIL=1; else echo "건너뜀: xlsx 설치 불가"; fi
+if (cd "$W" && npm i https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz jszip@3.10.1 --silent >/dev/null 2>&1); then (cd "$W" && cp "$QA/clean-sheet-parse-test.js" . && node clean-sheet-parse-test.js "$ROOT") || FAIL=1; say "4-00. 구글 청소표 연동(0041) 어댑터: 파일 올리기와 같은 결과 · 받지 않는 칸"; (cd "$W" && cp "$QA/gsheet-adapter-test.js" . && node gsheet-adapter-test.js "$ROOT") || FAIL=1; (cd "$W" && cp "$QA/gsheet-core-test.js" . && node gsheet-core-test.js "$ROOT") || FAIL=1; node "$QA/gsheet-push-test.js" "$ROOT" || FAIL=1; node "$QA/gsheet-push-year-test.js" "$ROOT" | grep -E "FAIL|해 넘김 시험"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1; node "$QA/gsheet-invoice-test.js" "$ROOT" || FAIL=1; node "$QA/gsheet-yearroll-test.js" "$ROOT" | grep -E "FAIL|해 넘김 시험"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1; node "$QA/clean-make-test.js" "$ROOT" || FAIL=1; node "$QA/ct-make-test.js" "$ROOT" || FAIL=1; node "$ROOT/tools/deploy/gsheet-push-build.js" "$ROOT" --check || FAIL=1; (cd "$W" && cp "$QA/gsheet-resv-test.js" . && node gsheet-resv-test.js "$ROOT") || FAIL=1; say "4-0. 정산 계산(월 매출 · 나이트 오딧 가져오기)"; (cd "$W" && cp "$QA/settle-test.js" . && node settle-test.js "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; exit ${PIPESTATUS[0]}) || FAIL=1; say "4-01. 트립닷컴 파일 한 개에 체크인 여러 날 = OPS 월 정산 날짜별 대조(12/15 대표 지적)"; (cd "$W" && cp "$QA/settle-trip-days-test.js" . && node settle-trip-days-test.js "$ROOT" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; exit ${PIPESTATUS[0]}) || FAIL=1; else echo "건너뜀: xlsx 설치 불가"; fi
 say "4-1. 당일 입실 판정(예약표 → 청소 목록)"
 node "$QA/sameday-test.js" "$ROOT" || FAIL=1
 say "4-2. 성함이 다른 연박 = 확인 필요(예약표 → 확정 → 다시 올리기)"
@@ -111,6 +112,10 @@ node "$QA/gsheet-settle-test.js" "$ROOT" "$W/node_modules/xlsx" "$W/stfx/예약�
 say "4-5. 정산 연동(결정 270 · 272): 예약표 파일 대신 구글이 보낸 정산 줄로 일일 · 월 대조 = 파일 올리기(가짜 예약표 + 플랫폼 5종) · 묶음에 손님 값 없음 · 서버 검사"
 python3 "$QA/settle-sync-fixture.py" "$W/ssfx" >/dev/null 2>&1 || { echo "[FAIL] 가짜 자료를 만들지 못함"; FAIL=1; }
 node "$QA/settle-sync-test.js" "$ROOT" "$W/node_modules/xlsx" "$W/ssfx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
+# 재검수 ③: 파일을 올리기 전 · 뒤 예약표 금액이 같은지, 빠진 예약 · 나뉜 차이가 풀이되는지(지어낸 값)
+node "$QA/settle-same-sheet-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
+node "$QA/settle-infile-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
+node "$QA/settle-two-files-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
 T_BASE=$((SECONDS-T_BASE))
 fi
 UI_MINE=$(printf '%s\n' "$MINE" | grep -x 'ui-.*')

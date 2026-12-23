@@ -13,9 +13,10 @@
 
   // 파일 읽기(엔진) — files: [{name, bytes, sha256}]
   // sync(결정 270): { parts, salt } = 예약표 연동 자료(settle/sheet-mode.js fetch). 있으면 예약표 파일 없이 계산(파일을 함께 올리면 파일이 우선 — 예비)
-  let B = null;
-  function load(files, sync) {
-    B = null;
+  let B = null, HAVE = null, PARTS = null, FCH = [], INF = {};   // INF = 올린 파일 전체의 받은 · 읽은 · 못 읽은 줄
+  //   // HAVE = 연동 자료에 칸이 있는 달(재검수 ③), 예약표 파일이면 null
+  function load(files, sync, picks) {
+    B = null; HAVE = null; PARTS = null; FCH = []; INF = {};
     const E = R(), out = { files: [], errors: [], months: [] };
     const sheets = [], plats = [];
     files.forEach(f => {
@@ -43,12 +44,17 @@
       const a = E.addPlatform(f.bytes, f.name), e = E.state().platformFilesData.slice(-1)[0];
       if (a.alerts.length || !a.entry) { info.kind = "bad"; info.msg = maskLong(a.alerts.join(" ")) || "읽지 못했습니다"; out.errors.push(info.name + ": " + info.msg); return; }
       if (!a.entry.channel) { info.kind = "bad"; info.msg = "어느 플랫폼 파일인지 알아보지 못했습니다 — 플랫폼 사이트에서 받은 원본 파일인지 확인해 주세요"; out.errors.push(info.name + ": " + info.msg); return; }
-      info.channel = a.entry.channel; info.rows = a.entry.rows;
+      info.channel = a.entry.channel; info.rows = a.entry.rows; info.inf = G.SettleInfile ? G.SettleInfile.check(E, e, picks && picks.say) : null;
       (e && e.rows || []).forEach(r => { const m = String(r.checkin || "").slice(0, 7); if (/^\d{4}-\d{2}$/.test(m)) months[m] = (months[m] || 0) + 1; });
     });
     if (out.errors.length) return out;
+    // 재검수 ③ C3: 같은 예약이 파일마다 다르면 사람이 고를 때까지 계산하지 않는다
+    { const p = G.SettleFilePick && plats.length > 1 ? G.SettleFilePick.apply(E, plats.map(x => Object.assign(x[1], { at: x[0].at })), picks) : null; if (p && p.ask) { out.ask = p.ask; return out; } if (p) out.pick = p; }
     // 연동 자료: 플랫폼 파일을 읽은 뒤(대신 메모가 플랫폼 값으로 만들어짐) 엔진 입력을 넣는다 — settle/sheet-sync.js
-    if (useSync) { B = G.SettleSync.apply(E, sync.parts, sync.salt, G); out.syncStats = B.stats; }
+    if (useSync) { B = G.SettleSync.apply(E, sync.parts, sync.salt, G); out.syncStats = B.stats; HAVE = G.SettleSync.monthsOf(sync.parts); PARTS = sync.parts; }
+    else if (G.SettleCover) { const p = G.SettleCover.partsOf(E); PARTS = p.length ? p : null; }
+    INF = G.SettleInfile ? G.SettleInfile.sum(out.files) : {};
+    FCH = out.files.filter(f => f.kind === "platform" && f.channel).map(f => E.findChannelDef(f.channel) || f.channel);
     E.setInputs({ mmSettleFiles: [] });      // 지급 내역은 이번 판에 없음
     out.months = Object.keys(months).sort();
     out.monthCount = months;
@@ -58,17 +64,21 @@
   // 한 달 계산(엔진 runMonth) → 화면용
   function month(M, tol) {
     const E = R(), m = E.runMonth(M, tol || 0), T = m.T, L = E.MM_LABEL;
+    // 재검수 ③(Ops 11기): 그 달 연동 자료에 칸이 하나도 없으면 「플랫폼에만 있음」은 틀린 예약이 아니라 자료 부족(대조하지 못함)이다
+    const blank = !!HAVE && !HAVE.includes(M), rows = blank ? m.rows.map(r => (r.status === "SHEET_MISS" ? Object.assign({}, r, { status: "LACK", blank: true }) : r)) : m.rows;
+    const nCmp = rows.filter(r => r.status !== "LACK").length;   // 실제로 대조한 예약
     const ch = {};
     // 2026-12-22 대표 결정 442: 같은 줄을 동으로도 나눔(계산은 그대로) — 동 = 예약표 객실(3000번대 = 신관) · 없으면 엔진 r.bld · 그래도 없으면 none(동 모름)
     const bldOf = r => { const rm = (r.rooms || []).find(x => x !== null && x !== undefined && x !== ""); if (rm !== undefined) { const n = parseInt(String(rm).replace(/[^0-9]/g, ""), 10); if (!isNaN(n)) return n >= 3000 ? "annex" : "main"; } return r.bld === "main" || r.bld === "annex" ? r.bld : "none"; };
     const chB = { main: {}, annex: {}, none: {} };
-    m.rows.forEach(r => {
+    rows.forEach(r => {
       const k = String(r.ch || "(채널 없음)").slice(0, 60);
       [ch, chB[bldOf(r)]].forEach(T => {
-      const b = T[k] || (T[k] = { channel: k, sheet_total: 0, platform_total: 0, n_all: 0, n_ok: 0, n_mismatch: 0, n_missing: 0, n_dup: 0 });
+      const b = T[k] || (T[k] = { channel: k, sheet_total: 0, platform_total: 0, n_all: 0, n_ok: 0, n_mismatch: 0, n_missing: 0, n_dup: 0, n_lack: 0 });
       b.n_all++;
-      if (r.status === "LACK") { b.n_missing++; return; }
-      b.sheet_total += r.S_M || 0; b.platform_total += r.C_M || 0;
+      // 플랫폼 파일에서 온 예약은 대조 못 했어도 금액을 넣는다(카드 합계 = 표 합계, C15). 예약표에만 있는 자료 부족은 엔진 합계(sheetCmp)에도 없음
+      if (r.kind === "unit" || r.status !== "LACK") { b.sheet_total += r.S_M || 0; b.platform_total += r.C_M || 0; }
+      if (r.status === "LACK") { b.n_missing++; b.n_lack++; return; }
       if (r.status === "OK") b.n_ok++;
       else if (r.status === "SET_DUP") b.n_dup++;
       else if (r.status === "SHEET_MISS" || r.status === "PLAT_MISS") b.n_missing++;
@@ -95,18 +105,29 @@
       if (net === null || net === undefined) return "";
       return Math.abs(sh - net) <= Math.max(1, tol || 0) ? "일일 정산은 메모 계좌이체(실제 수수료) 기준 — 그 기준으로는 맞음" : `일일 정산은 메모 계좌이체(실제 수수료) 기준 — 그 기준으로도 다름(시트 ${Math.round(sh).toLocaleString("ko-KR")}원 ↔ 메모 지불금 ${Math.round(net).toLocaleString("ko-KR")}원)`;
     };
-    const problems = m.rows.filter(r => r.status !== "OK" && r.status !== "LACK").map(r => ({
+    const problems = rows.filter(r => r.status !== "OK" && r.status !== "LACK").map(r => ({
       status: r.status, label: L[r.status] || r.status, ch: r.ch || "", bld: bldOf(r) === "none" ? "" : bldOf(r), resNo: B ? B.disp(r.resNo || "") : (r.resNo || ""), rooms: (r.rooms || []).join("·"),
       checkin: r.checkin || "", checkout: r.checkout || "", sheet: r.S_M || 0, plat: r.C_M || 0, diff: r.diff || 0, boundary: !!r.boundary,
       why: maskLong((B ? B.clean : String)((r.issues || []).map(i => i.msg).filter(Boolean).concat(memoNote(r) || []).join(" · ")))
     }));
     const lack = (m.lackGroups || []).map(g => ({ ch: g.ch, kind: g.kind, n: g.n, amt: g.amt, from: g.minIn, to: g.maxIn }));
+    // 대조하지 못한 예약 하나하나(C15 — 펼쳤을 때 빈칸이 되지 않게). kind: nofile 파일 없음 / range 파일 기간 밖 / after 파일 받은 뒤 예약 / sheet 예약표 자료 없음
+    const lacks = rows.filter(r => r.status === "LACK").map(r => { const is = (r.issues || []).find(i => i.code === "LACK") || {}, b = bldOf(r);
+      return { ch: r.ch || "", bld: b === "none" ? "" : b, kind: r.kind === "unit" ? "sheet" : is.lack || "nofile", unit: r.kind === "unit", resNo: B ? B.disp(r.resNo || "") : (r.resNo || ""), rooms: (r.rooms || []).join("·"), checkin: r.checkin || "", checkout: r.checkout || "",
+        sheet: r.S_M || 0, plat: r.C_M || 0, why: r.blank ? `연동 자료에 ${+M.slice(5, 7)}월 예약표 칸이 없습니다` : maskLong((B ? B.clean : String)(is.msg || "")) }; });
+    rows.filter(r => r.blank).forEach(r => { let g = lack.find(x => x.ch === r.ch && x.kind === "sheet"); if (!g) lack.push(g = { ch: r.ch, kind: "sheet", n: 0, amt: 0, from: r.checkin, to: r.checkin }); g.n++; if (r.checkin < g.from) g.from = r.checkin; if (r.checkin > g.to) g.to = r.checkin; });
+    lack.forEach(g => { if (g.kind === "sheet") g.amt = lacks.filter(x => x.kind === "sheet" && x.ch === g.ch).reduce((a, x) => a + x.plat, 0); });   // 예약표 자료가 없는 예약의 금액 = 플랫폼 파일 금액
+    // C8 · C12(settle/cover.js): 표의 「예약표」(그 달 밤 금액 전체)와 엔진이 대조한 금액의 차이 풀이 · 대조 못 한 예약표 예약
+    const CV = PARTS && G.SettleCover ? G.SettleCover.month({ parts: PARTS, M, chKey: c => E.findChannelDef(c) || c, fileChs: FCH, rows: rows.map(r => Object.assign({ bldOf: bldOf(r) }, r)) }) : { miss: [], items: [], moves: [] };
+    // 공통 판정(settle/judge.js): 올린 파일의 이 달 예약 = 대조 + 못 함
+    const U = rows.filter(r => r.kind === "unit"), lines = { n: U.length, no: U.filter(r => r.status === "LACK").length }; Object.assign(lines, INF); if (HAVE) lines.noBld = G.SettleSync.noBld(PARTS, [M]); lines.ok = lines.n - lines.no;
+    const verdict = m.verdict === "ok" && G.SettleJudge.status(Object.assign({ problems: problems.length, compared: nCmp }, lines, { miss: CV.miss.length })) === "정상 완료" ? "ok" : "bad";
     return {
-      M, verdict: m.verdict, s1: m.s1, s2: m.s2, s3: m.stage3,
+      M, verdict, s1: blank ? !problems.length : m.s1, s2: m.s2, s3: blank ? Object.assign({}, m.stage3, { diffOk: true, lackOk: false }) : m.stage3, nCmp, blank, lines, lacks, miss: CV.miss, items: CV.items, moves: CV.moves, book: PARTS,
       totals: { sheet: T.sheetCmp, platform: T.platC, diff: T.diff, sheetAll: T.sheetAllM, tol: T.tolTotal, coverPct: T.coverPct, book: T.book ? { formula: T.book.formula, gap: T.book.gap } : null, identityGap: T.identityGap },
-      channels, problems, lack, nRows: m.rows.length,
+      channels, problems, lack, nRows: rows.length,
       channelsB: Object.fromEntries(Object.entries(chB).map(([b, T]) => [b, Object.keys(T).sort().map(k => Object.assign(T[k], { diff: T[k].sheet_total - T[k].platform_total }))])),
-      status: m.verdict === "ok" ? "정상 완료" : (problems.length ? "불일치 있음" : "확인 대기"),
+      status: verdict === "ok" ? "정상 완료" : (problems.length ? "불일치 있음" : "확인 대기"),
       engine_ver: ENGINE_VER
     };
   }

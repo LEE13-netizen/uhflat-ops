@@ -175,6 +175,29 @@ const SEED = () => [{ id: 1, scope: 'ALL', title: '12/20 1층 로비 공사', bo
         shown: [...document.querySelectorAll('#ntcDlg .ntc b')].map(e => e.textContent) }));
       rec('⑧ 판 확인: 읽은 판을 보냄 → 그 사이 고쳐졌으면 거절 · 이름 안내 · 덮어쓰지 않음 · 새 내용 다시 읽음', x.put.length === 1 && x.put[0] === '2026-12-01T23:00:00Z' && /그 사이 시설부서장님이 고쳤습니다/.test(x.msg) && x.srv === '시설부서장이 먼저 고침' && x.shown.includes('시설부서장이 먼저 고침'), JSON.stringify(x));
       await ctx.close(); }
+    // ⑨ 2026-12-23 재검수 A8: 쓰던 글 지키기 — 목록 다시 읽기 · 칸 바꾸기 · 닫았다 열기 · 저장 실패 → [다시 보내기] · 남이 먼저 고침 → 새 판으로 다시 보내기
+    { const { ctx, page } = await boot(b, { dept: 'HK', head: true, name: '키핑부서장' });
+      await withNotices(page, { seed: SEED() }); await shut(page);
+      const val = () => page.evaluate(() => ({ t: (document.getElementById('ntcTitle') || {}).value, b: (document.getElementById('ntcBody') || {}).value, foc: (document.activeElement || {}).id, btn: (document.querySelector('#ntcForm [type=submit]') || {}).textContent, msg: document.querySelector('#ntcDlg .msg').textContent }));
+      await page.evaluate(() => OPS.Notices.open()); await page.click('#ntcDlg [data-ntcnew]'); await page.fill('#ntcTitle', '쓰던 제목'); await page.fill('#ntcBody', '쓰던 내용'); await page.click('#ntcPer');
+      await page.focus('#ntcBody'); await page.evaluate(() => OPS.Notices.load()); await page.waitForTimeout(200);
+      let v = await val(); rec('⑨ 목록 다시 읽기 뒤에도 제목 · 내용 · 커서 그대로', v.t === '쓰던 제목' && v.b === '쓰던 내용' && v.foc === 'ntcBody', JSON.stringify(v));
+      await page.click('#ntcDlg [data-ntctab="mine"]'); await page.click('#ntcDlg [data-ntcx]'); await page.evaluate(() => OPS.Notices.open()); await page.waitForTimeout(200);
+      v = await val(); rec('⑨ 칸 바꾸기 · 닫았다 열어도 쓰던 글 그대로', v.t === '쓰던 제목' && v.b === '쓰던 내용', JSON.stringify(v));
+      await page.evaluate(() => { window.__r0 = OPS.SB.rpc; OPS.SB.rpc = async (fn, a) => fn === 'notice_put' ? { data: null, error: { message: 'Failed to fetch' } } : window.__r0(fn, a); });
+      await page.click('#ntcForm [type=submit]'); await page.waitForTimeout(400);
+      v = await val(); rec('⑨ 저장 실패 = 쓰던 글 그대로 · "저장 안 됨" · [다시 보내기]', v.t === '쓰던 제목' && v.b === '쓰던 내용' && /저장 안 됨/.test(v.msg) && v.btn === '다시 보내기', JSON.stringify(v));
+      await page.evaluate(() => { OPS.SB.rpc = window.__r0; }); await page.click('#ntcForm [type=submit]'); await page.waitForTimeout(400);
+      const ok = await page.evaluate(() => ({ n: window.__ntc.filter(x => x.title === '쓰던 제목' && x.body === '쓰던 내용').length, form: !!document.getElementById('ntcForm') }));
+      rec('⑨ [다시 보내기] → 한 건 저장 · 칸 닫힘', ok.n === 1 && !ok.form, JSON.stringify(ok));
+      await page.click('#ntcDlg [data-ntctab="all"]'); await page.click('#ntcDlg [data-ntcedit="1"]'); await page.fill('#ntcTitle', '내가 고친 제목');
+      await page.evaluate(() => { Object.assign(window.__ntc.find(x => x.id === 1), { title: '남이 고친 제목', edited: new Date(Date.now() + 1000).toISOString(), editor: '시설부서장' }); return OPS.Notices.load(); }); await page.waitForTimeout(200);
+      await page.click('#ntcForm [type=submit]'); await page.waitForTimeout(400); v = await val();
+      const s1 = await page.evaluate(() => window.__ntc.find(x => x.id === 1).title);
+      await page.click('#ntcForm [type=submit]'); await page.waitForTimeout(400);
+      const s2 = await page.evaluate(() => window.__ntc.find(x => x.id === 1).title);
+      rec('⑨ 쓰는 동안 남이 고침 = 먼저 거절(덮어쓰지 않음 · 쓰던 글 그대로) → [다시 보내기]로 내 글', s1 === '남이 고친 제목' && v.t === '내가 고친 제목' && v.btn === '다시 보내기' && s2 === '내가 고친 제목', JSON.stringify({ v, s1, s2 }));
+      await ctx.close(); }
     { const { ctx, page } = await boot(b, { dept: 'FO', kind: 'pin', name: '프론트 공용' });
       await withNotices(page, { seed: SEED() }); await shut(page);
       await page.evaluate(() => OPS.Notices.open()); await page.waitForTimeout(200);

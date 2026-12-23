@@ -14,10 +14,19 @@
     const list = [...by.values()].filter(e => e.n), sum = list.reduce((s, e) => s + e.v, 0), rest = Math.round(a.diff - sum);
     return { diff: Math.round(a.diff), list, rest };
   }
+  // 엔진이 맞다고 했지만 풀이가 안 되는 차이가 남은 줄은 「맞음」이라고 하지 않는다(C12)
+  function mark(a, items) { if (a.state === "ok" || a.state === "lack") { const P = parts(a, items); if (P && P.rest) a.state = "rest"; } return a; }
   function line(a, items) {
     const P = parts(a, items); if (!P) return "";
     const segs = P.list.map(e => `${esc(e.k)} ${e.n}건 ${sign(e.v)}`).concat(P.rest ? [`<b class="xp-rest">설명 안 됨 ${sign(P.rest)}</b>`] : []);
     return `<li class="pl-xp"><span>차이 ${sign(P.diff)} = ${segs.join(" + ") || "—"}</span>${P.rest ? `<span class="sub">설명 안 됨 = 엔진이 예약 줄로 보이지 못한 차이(허용차 안 작은 차이 · 대조하지 않은 줄 등) — 아래 예약 근거 · 플랫폼 파일 확인</span>` : ""}</li>`;
   }
-  G.SettleExplain = { parts, line, sign };
+  // 대조하지 못한 예약을 하나씩(접힘). L = [{ d, room, l4, sheet, plat, why }] (금액 null = 그쪽에 없음), head = 앞말
+  function lackLi(L, head) {
+    if (!L.length) return "";
+    const won = n => (n == null ? "—" : Math.round(n).toLocaleString("ko-KR") + "원");
+    return `<li class="pl-xp"><details class="lk"><summary>${esc(head)}</summary>${L.map(x => `<div class="lk-r"><b>${esc(x.d ? x.d.slice(5).replace("-", "/") : "—")} · ${esc(x.room || "—")}</b>${x.l4 ? " " + esc(x.l4) : ""} · 예약표 ${won(x.sheet)} ↔ 파일 ${won(x.plat)}<span class="sub">${esc(x.why)}</span></div>`).join("")}</details></li>`;
+  }
+  const missLi = (M) => lackLi(M.map(x => ({ d: x.d, room: G.SettleLedger.roomTxt(x.room) + (x.n > 1 ? ` 외 ${x.n - 1}실` : ""), sheet: x.amt, plat: null, why: x.why })), `예약표에 있는데 대조 못 함 ${M.length}건 · ${Math.round(M.reduce((a, x) => a + x.amt, 0)).toLocaleString("ko-KR")}원`);
+  G.SettleExplain = { mark, lackLi, missLi, parts, line, sign };
 })(typeof window !== "undefined" ? window : globalThis);

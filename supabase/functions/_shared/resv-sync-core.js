@@ -1,7 +1,7 @@
 /* 구글 예약표 자동 연동(DB 규칙 0045) — 서버 함수 gsheet-resv의 판단 부분(구글 · DB 호출 없음, Node 시험 가능).
    설계: docs/구글연동-예약표-설계.md 10 · 11장. 대표 결정 91 = 나: 메모는 스크립트가 해석하고 결과만 온다(원문 없음).
    1) 계획: 스크립트가 읽을 것(파일 검색식 · 머리 칸 이름 · 날짜 범위 · 받을 필드)
-   2) 파일 고르기: 이름 "NN. YYYY … 예약표"(사본 제외), 올해 것 하나
+   2) 파일 고르기: 이름 "NN. YYYY … 예약표"(사본 제외), 올해 것 하나. 해가 바뀔 때(12/20 ~ 2월 말)는 앞 해 파일 + 새해 파일(mergeYears)
    3) 받은 결과 검사(clean): 정한 칸 · 정한 모양만 남기고 나머지는 버림(긴 글 · 모르는 칸 = 메모가 섞였을 수 있음 → 거절)
    4) 계산(compute): 파일 올리기 importFiles(예약표만 올린 경우)와 같은 함수 — dayFrom · dayDiff(ERR-029) · masterFrom · spansFrom · guestRows
    값(손님 이름 · 예약번호 · 연락처)은 guests에만 있고 로그로 내보내지 않는다. 오류 글은 종류 코드만. */
@@ -28,15 +28,121 @@
       fields: "files(id,name,modifiedTime)", head: PLAN.head, win: PLAN.win, gDays: PLAN.gDays, borders: PLAN.borders,
       mask: fieldsMask(PLAN.borders), vmask: fieldsMask(false), bmask: PLAN.borders ? BMASK : "", today: kstDate(nowMs) };
   }
-  // files = [{id, name, modifiedTime}] → { ok, file } | { ok:false, code, msg }
+  // ---- 해 넘김(재검수 467, 2026-12-23) ----
+  // 사실: 2026 예약표 탭의 날짜 줄은 2027-12-31까지 이어져 있고, 새해 파일은 본사가 새해 들어 만든다(2026 파일은 2026-01-12에 생김).
+  //   → 새해 파일이 없거나 덜 채워졌어도 앞 해 파일이 계속 원본이다. 12월은 늘 앞 해 파일.
+  // season(12/20 ~ 2월 말) = 두 해 파일을 함께 보는 기간. 읽는 날짜가 −45일부터라 2/14까지는 12월 칸이 필요하다
+  const inSeason = T => { const m = T.slice(5); return m >= "12-20" || m < "03-01"; };
+  // 해 넘김 기준값(여기 한 곳) — 작업 세션이 고른 값, 대표 결정 아님(Ops 11기 판단으로 유지):
+  //   STALE_H · STALE_NEW_H = 앞 해 파일이 이만큼(시간) 그대로면 알림(새 파일이 없을 때 · 있을 때) / OWN = 새 파일로 넘어가는 그 달 밤 수 비율 / OWN_MOVED = 앞 해 파일이 멈춘 뒤의 비율
+  const HOUR = 3600e3, STALE_H = 24, STALE_NEW_H = 6, OWN = 0.95, OWN_MOVED = 0.5;
+  const yearOf = f => +String(f.name).trim().match(NAME_RE)[1];
+  const slim = f => ({ id: String(f.id).slice(0, 100), name: String(f.name).trim().slice(0, 100), modifiedTime: String(f.modifiedTime || "").slice(0, 40) });
+  // files = [{id, name, modifiedTime}] → { ok, file, parts: [{ role: "old" | "new", file }], tag, py, warn } | { ok:false, code, msg }
+  //   file = 파일 하나만 읽는 스크립트(지금 판)가 읽을 것. parts = 두 해를 함께 읽는 스크립트(data v: 2)가 읽을 것. py = file의 해. warn = 화면에 보일 글(값 없음)
   function pickFile(files, nowMs) {
-    const y = kstDate(nowMs).slice(0, 4);
-    const c = (Array.isArray(files) ? files : []).filter(f => f && f.id && NAME_RE.test(String(f.name || "").trim()) && !COPY_RE.test(f.name));
-    const mine = c.filter(f => String(f.name).trim().match(NAME_RE)[1] === y);
-    if (!mine.length) return { ok: false, code: "nofile", msg: "올해 예약표를 찾지 못했습니다(이름 \"NN. " + y + " … 예약표\")" };
-    if (mine.length > 1) return { ok: false, code: "dup", msg: "올해 예약표로 보이는 파일이 " + mine.length + "개입니다" };
-    const f = mine[0];
-    return { ok: true, file: { id: String(f.id).slice(0, 100), name: String(f.name).trim().slice(0, 100), modifiedTime: String(f.modifiedTime || "").slice(0, 40) } };
+    const T = kstDate(nowMs), y = +T.slice(0, 4), season = inSeason(T), jan = +T.slice(5, 7) <= 2;
+    const all = (Array.isArray(files) ? files : []).filter(f => f && f.id && !COPY_RE.test(f.name));
+    const c = all.filter(f => NAME_RE.test(String(f.name || "").trim()));
+    const of = yy => c.filter(f => yearOf(f) === yy);
+    const dup = (yy, n) => ({ ok: false, code: "dup", msg: (yy === y ? "올해" : yy + "년") + " 예약표로 보이는 파일이 " + n + "개입니다" });
+    const none = { ok: false, code: "nofile", msg: "올해 예약표를 찾지 못했습니다(이름 \"NN. " + y + " … 예약표\")" };
+    const one = f => ({ ok: true, file: slim(f), parts: [{ role: "old", file: slim(f) }], tag: String(f.modifiedTime || "").slice(0, 40), py: yearOf(f), warn: [] });
+    if (!season) {
+      const mine = of(y), prev = of(y - 1);
+      if (mine.length > 1) return dup(y, mine.length);
+      if (mine.length) return one(mine[0]);
+      return prev.length === 1 ? one(prev[0]) : none;   // 새해 파일이 아직 없음 — 앞 해 파일의 날짜 줄이 이어지는 동안 계속
+    }
+    const oy = jan ? y - 1 : y, ny = oy + 1, olds = of(oy);
+    let news = of(ny); const warn = [];
+    if (olds.length > 1) return dup(oy, olds.length);
+    if (news.length > 1 && olds.length) {   // 새 파일이 둘 이상: 앞 해 파일과 이름이 해만 다른 것 하나로, 못 고르면 앞 해 파일로 계속하고 알림
+      const same = news.filter(f => String(f.name).trim() === String(olds[0].name).trim().replace(String(oy), String(ny)));
+      if (same.length === 1) news = same; else { warn.push(ny + "년 예약표로 보이는 파일이 " + news.length + "개라 고르지 못했습니다"); news = []; }
+    }
+    if (news.length > 1) return dup(ny, news.length);
+    if (!olds.length && !news.length) return none;
+    if (!olds.length) { const r = one(news[0]); r.parts[0].role = "new"; return r; }
+    const r = one(olds[0]);
+    if (news.length) {
+      r.parts.push({ role: "new", file: slim(news[0]) });
+      const nm = String(news[0].modifiedTime || "");
+      // 두 파일을 읽을 때의 "바뀜" 표식: 더 늦은 수정 시각 + 새 파일 표시(스크립트를 바꾸거나 새 파일이 생기면 다시 읽게). 40자 안
+      r.tag2 = (nm > r.tag ? nm : r.tag).slice(0, 30) + "|" + String(news[0].id).slice(-6);
+    } else if (all.some(f => String(f.name || "").indexOf(String(ny)) >= 0 && /예약표/.test(f.name))) warn.push(ny + "년 예약표로 보이는 파일이 있는데 이름이 정한 꼴(\"NN. " + ny + " … 예약표\")과 달라 읽지 않았습니다");
+    r.warn = warn;
+    return r;
+  }
+  // 앞 해 파일로 이어 가는 중인데 그 파일이 오래 안 바뀜 = 본사가 다른 파일로 옮겼을 수 있음 → 조용히 "변경 없음"으로 두지 않고 알린다. 글 또는 ""
+  function staleMsg(pick, nowMs, two) {
+    const y = +kstDate(nowMs).slice(0, 4), hasNew = pick.parts.length > 1;
+    if (pick.py >= y || (two && hasNew)) return "";
+    const m = Date.parse(pick.file.modifiedTime), h = m ? Math.floor((nowMs - m) / HOUR) : 0;
+    if (!m || h < (hasNew ? STALE_NEW_H : STALE_H)) return "";
+    return pick.py + "년 예약표가 " + h + "시간째 바뀌지 않았습니다 — " + (hasNew ? y + "년 파일로 옮겼는지 확인해 주세요(새 파일은 아직 읽지 않음)" : y + "년 예약표가 따로 생겼는지, 이름이 맞는지 확인해 주세요. 새 예약표가 아직 없고 그동안 고친 것이 없으면 그대로 두셔도 됩니다");
+  }
+
+  // 두 해 파일을 하나로: 동 × 달마다 원본(주인)을 한 파일로 정한다 → 같은 밤이 두 파일에 있어도 한 번만 센다. 취소 · 방 이동도 주인 파일 그대로(빈칸을 다른 파일로 채우지 않음).
+  //   12월까지 = 늘 앞 해 파일. 1월부터 = 새 파일의 그 달 숙박 밤이 앞 해 파일의 95% 이상일 때만 새 파일
+  //   (앞 해 파일이 하루 넘게 안 바뀌고 새 파일은 바뀌는 중 = 옮긴 것으로 보고 50% 이상). 그 밖에는 앞 해 파일 + 알림.
+  //   주인이 바뀌는 날(1일)에 걸친 칸은 그날로 자른다 → stayStart가 1일 칸을 앞 칸과 이어 원래 입실일을 지킨다.
+  //   이어 묵는 손님이 바뀐 뒤 파일에 없으면(그 방이 비었고 같은 예약이 다른 방에도 없음) 앞 파일의 퇴실일까지 남기고 알린다.
+  // old · neu = clean한 stays, hid = cleanHid한 것 → { stays, hid, warn, own: { main: {달: "old"|"new"}, annex } }
+  function mergeYears(o) {
+    const CT = o.CT, T0 = kstDate(o.nowMs), y1 = o.newYear + "-01-01", stays = {}, hid = {}, warn = [], own = { main: {}, annex: {} };
+    const mo = Date.parse(o.oldMod), mn = Date.parse(o.newMod), moved = mo && mn && o.nowMs - mo > STALE_H * HOUR && mn > mo;
+    const nights = S => { const m = {}; if (S) Object.values(S.rooms).forEach(R => Object.values(R.cells).forEach(c => { if (c.txt) return; for (let d = c.s, k = 0; d <= c.e && k < 400; d = addDays(d, 1), k++) m[d.slice(0, 7)] = (m[d.slice(0, 7)] || 0) + 1; })); return m; };
+    const at = (R, d) => R && Object.values(R.cells).find(c => c.s <= d && d <= c.e) || null;
+    const cut = (c, s, e) => { const x = Object.assign({}, c, { s: c.s < s ? s : c.s, e: c.e > e ? e : c.e }); if (x.s !== c.s) delete x.bf; if (x.e !== c.e) delete x.bl; return x; };   // 자른 쪽 테두리는 "모름"
+    const books = c => (c.ids || []).filter(k => k[0] === "b");
+    ["main", "annex"].forEach(b => {
+      const A = o.old[b], B = o.neu[b], nm = b === "main" ? "본관" : "신관";
+      if (!A && !B) return;
+      const na = nights(A), nb = nights(B), months = [...new Set(Object.keys(na).concat(Object.keys(nb)))].sort();
+      months.forEach(m => {
+        const x = na[m] || 0, y = nb[m] || 0;
+        own[b][m] = m >= y1.slice(0, 7) && y > 0 && y >= x * (moved ? OWN_MOVED : OWN) ? "new" : "old";
+        if (m === T0.slice(0, 7) && m >= y1.slice(0, 7) && own[b][m] === "old" && y > 0) warn.push(o.newYear + "년 예약표의 " + nm + " " + +m.slice(5) + "월이 덜 채워져(" + y + "박 / " + x + "박) 앞 해 예약표로 반영합니다");
+      });
+      // 이어진 달을 주인별 구간으로: [시작일, 끝날, 파일]
+      const segs = [];
+      months.forEach(m => { const l = segs[segs.length - 1], w = own[b][m]; if (l && l.w === w) l.m = m; else segs.push({ w, m0: m, m }); });
+      segs.forEach((g, i) => { g.s = i ? g.m0 + "-01" : "0000-01-01"; g.S = g.w === "new" ? B : A; });
+      segs.forEach((g, i) => { g.e = i + 1 < segs.length ? addDays(segs[i + 1].s, -1) : "9999-12-31"; });
+      const now = segs.filter(g => g.s <= T0 && T0 <= g.e)[0] || segs[0], base = now && now.S || A || B, other = base === A ? B : A;
+      const out = stays[b] = { rooms: {} }; if ((A && A.borders) || (B && B.borders)) out.borders = true;
+      const nos = [...new Set(Object.keys((base || {}).rooms || {}).concat(Object.keys((A || {}).rooms || {}), segs.some(g => g.w === "new") ? Object.keys((B || {}).rooms || {}) : []))];
+      let kept = 0;
+      nos.forEach(no => {
+        const r0 = (base && base.rooms[no]) || (other && other.rooms[no]), cells = {};
+        segs.forEach(g => { const R = g.S && g.S.rooms[no]; if (R) Object.values(R.cells).forEach(c => { if (c.e < g.s || c.s > g.e) return; const x = cut(c, g.s, g.e); cells[x.s] = x; }); });
+        // 이어 묵는 손님이 바뀐 뒤 파일에 없음
+        segs.slice(1).forEach((g, i) => {
+          const P = segs[i].S, R = P && P.rooms[no], d1 = g.s, last = at(R, addDays(d1, -1));
+          if (!last || at({ cells }, d1)) return;
+          const end = CT.stayEnd(R, last); if (end < d1) return;
+          const ks = new Set(); Object.values(R.cells).forEach(c => { if (c.e >= last.s && c.s <= end) books(c).forEach(k => ks.add(k)); });
+          if (ks.size && g.S && Object.entries(g.S.rooms).some(([n2, R2]) => n2 !== no && Object.values(R2.cells).some(c => c.e >= d1 && books(c).some(k => ks.has(k))))) return;   // 방 이동
+          const nx = Object.keys(cells).filter(k => k >= d1).sort()[0], lim = nx && addDays(nx, -1) < end ? addDays(nx, -1) : end;
+          let n = 0; Object.values(R.cells).forEach(c => { if (c.e < d1 || c.s > lim) return; const x = cut(c, d1, lim); cells[x.s] = x; n = 1; });
+          if (n && !last.txt && lim >= T0) kept++;
+        });
+        out.rooms[no] = { dong: r0.dong, label: r0.label, cells, rows: Object.assign({}, base === B && A && A.rooms[no] ? A.rooms[no].rows : {}, base && base.rooms[no] ? base.rooms[no].rows : {}) };   // 줄 번호는 숨긴 행 표(hid)와 같은 파일 것만 — 새 파일 탭 이름이 앞 해 그대로("2026(본관)")여도 남의 줄 번호로 "숨긴 방"이 되지 않게
+      });
+      if (kept) warn.push(nm + " " + kept + "실: 해를 넘겨 묵는 손님이 " + o.newYear + "년 예약표에 없어 앞 해 예약표의 퇴실일까지 둡니다");
+      // 오늘 밤 앞 해 파일에는 손님이 있는데 새 파일에는 빈 방(앞 해 파일을 아직 고치는 중일 때만)
+      if (now && now.w === "new" && !moved && A) { const tn = new Set(); Object.values(out.rooms).forEach(R => { const c = at(R, T0); if (c) books(c).forEach(k => tn.add(k)); }); const n = Object.keys(A.rooms).filter(no => { const c = at(A.rooms[no], T0); return c && !c.txt && !at(out.rooms[no], T0) && !books(c).some(k => tn.has(k)); }).length; if (n) warn.push(nm + " " + n + "실: 두 예약표가 다릅니다(앞 해 예약표에만 오늘 손님이 있음)"); }
+      const tag = "(" + nm + ")", put = H => Object.keys(H || {}).forEach(t => { if (t.slice(-4) === tag) hid[t] = H[t]; });
+      if (base === B) put(o.oldHid); put(base === B ? o.newHid : o.oldHid);
+    });
+    return { stays, hid, warn, own };
+  }
+  // 1/1 ~ 2/14: 12월부터 이어 묵는 손님을 확인할 12월 칸이 하나도 없는 자료(새해 파일만 읽힘)인가 — 그대로 저장하면 입실일이 1/1로 바뀌고 원래 손님 줄이 "사라짐"이 된다
+  function noPast(stays, nowMs) {
+    const T = kstDate(nowMs), y1 = T.slice(0, 4) + "-01-01";
+    if (addDays(T, PLAN.win[0]) >= y1) return false;
+    return !["main", "annex"].some(b => stays[b] && Object.values(stays[b].rooms).some(R => Object.keys(R.cells).some(d => d < y1)));
   }
 
   // ---- 받은 결과 검사: 아는 칸만 · 길이 제한. 모르는 칸이나 긴 글이 있으면 거절(메모 원문이 섞였을 수 있음) ----
@@ -115,6 +221,7 @@
   function compute(ctx) {
     const R = ctx.ROOMS, T0 = kstDate(ctx.nowMs), T1 = addDays(T0, 1), stays = ctx.stays;
     R.hiddenFrom(ctx.hid, stays);                                  // 숨긴 행(readFile 안에서 하던 것) — masterFrom 전에
+    R.dropMiss(stays);                                             // 결정 475: Miss = 그날 밤 빈방(파일 올리기와 같은 함수)
     const bm = R.bmapOf(ctx.prop), lm = { main: {}, annex: {} };
     const days = ctx.days || {}, history = {}, breaks = {};
     const srcOf = b => (bm.main === b ? "main" : bm.annex === b ? "annex" : b);
@@ -126,6 +233,9 @@
     const cur0 = (days[T0] || {}).rooms;
     let diff = null, hold = false;
     if (cur0) { diff = R.dayDiff(cur0, next0, ctx.busy || []); hold = !!(diff.big || diff.lost.length); }
+    else if (ctx.yRooms) {   // 해 넘김: 멈춤이 자정을 넘겨 오늘 판이 없음 → 어제 판과 "어제 날짜로" 계산한 것을 비교(비교 없이 저장하지 않게)
+      diff = R.dayDiff(ctx.yRooms, R.dayFrom(stays, addDays(T0, -1), lm, bm, history, breaks), []); hold = !!diff.big;
+    }
     const next1 = R.dayFrom(stays, T1, lm, bm, history, breaks);
     const before = new Set(Object.keys((ctx.prop && ctx.prop.rooms) || {}));
     const m = R.masterFrom(stays, lm, ctx.prop);
@@ -133,6 +243,7 @@
     delete prop.id;
     const sFrom = addDays(T0, -30), sTo = addDays(T0, 90);
     const stayIndex = { from: sFrom, to: sTo, borders: !!((stays.main && stays.main.borders) || (stays.annex && stays.annex.borders)), rooms: R.spansFrom(stays, bm, sFrom, sTo) };
+    if (ctx.yr) stayIndex.yr = ctx.yr;   // 해 넘김 알림(화면 resvLine) — 어느 해 예약표로 반영했는지 · 확인할 것. 손님 값 없음
     const changes = [];
     Object.keys(Object.assign({}, cur0 || {}, next0)).forEach(id => {
       const a = (cur0 || {})[id] || {}, b = next0[id] || {}, f = ["stay", "clean"].filter(k => (a[k] || "") !== (b[k] || ""));
@@ -169,6 +280,6 @@
   }
   const PUSH_FAIL = { gperm: "구글 권한이 없습니다(스크립트 계정이 예약표를 못 봄)", gapi: "구글 응답 오류", head: "예약표 머리 칸(동 · 호수 · 객실명 · 날짜 줄)이 바뀌어 읽지 못했습니다", nofile: "올해 예약표를 찾지 못했습니다", big: "예약표 결과가 너무 큽니다", script: "스크립트 오류" };
   G.OPS = G.OPS || {};
-  G.OPS.ResvSyncCore = { plan, pickFile, clean, cleanHid, compute, daysFromInput, fakeGuests, fieldsMask, kstDate, addDays, cardLike, msgOk, MSG_KINDS, PLAN, PUSH_FAIL, Bad };
+  G.OPS.ResvSyncCore = { plan, pickFile, staleMsg, mergeYears, noPast, clean, cleanHid, compute, daysFromInput, fakeGuests, fieldsMask, kstDate, addDays, cardLike, msgOk, MSG_KINDS, PLAN, PUSH_FAIL, Bad };
   if (typeof module !== "undefined") module.exports = G.OPS.ResvSyncCore;
 })(typeof window !== "undefined" ? window : globalThis);

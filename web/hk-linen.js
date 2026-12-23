@@ -42,7 +42,7 @@
     if (!def) return null;
     const x = out && extra ? extra : { large: 0, small: 0 };
     const v = {}; ALL.forEach(k => { if (def[k] != null) v[k] = N(def[k]); });   // 기본값을 모르는 품목은 칸을 만들지 않는다(참고 표시 없음)
-    v.large = N(def.large) + N(x.large); v.small = N(def.small) + N(x.small);
+    TW.forEach(k => { if (def[k] != null) v[k] = N(def[k]) + N(x[k]); });
     return v;
   }
   // 기본값과 같은가 — 기본값을 아는 품목만 비교(타입별 표가 없는 방의 침구 6품목은 비교할 것이 없음)
@@ -60,8 +60,8 @@
     if (c) return c;
     return d ? Object.assign({ mode: "std" }, d) : null;
   }
-  // 한 줄 글: 수건 2품목은 늘 · 침구류는 0이 아닌 것만(8품목이 다 나오면 줄이 너무 길다)
-  const txt = v => TW.concat(BEDK.filter(k => N(v && v[k])), N(v && v.bed) ? ["bed"] : []).map(k => `${SH[k]} ${N(v && v[k])}`).join(" · ");
+  // 한 줄 글: 수건 2품목은 늘 · 침구류는 0이 아닌 것만(8품목이 다 나오면 줄이 너무 길다) · null(기본 수량을 안 정한 수건)은 0으로 쓰지 않고 뺀다
+  const txt = v => TW.filter(k => !(v && v[k] === null)).concat(BEDK.filter(k => N(v && v[k])), N(v && v.bed) ? ["bed"] : []).map(k => `${SH[k]} ${N(v && v[k])}`).join(" · ");
   // 청소 줄 · 누른 뒤 한 줄에 붙일 글(앞에 " · " 포함). 불출 더한 것이 있으면 밝힌다(자동값이 어디서 왔는지 — 원칙 8)
   function lineTxt(v, extra) {
     if (!v) return "";
@@ -99,8 +99,8 @@
   // 추가 기입 창: 품목마다 0~10 한 줄, 하나라도 누르면 [저장]. d = { id, title, v: { 품목: 수 } }
   function addDlg(d) {
     const pad = k => { let h = ""; for (let i = 0; i <= PAD; i++) h += `<button type="button" class="lnpad${N(d.v[k]) === i ? " on" : ""}" data-lnadd-n="${k}.${i}" aria-pressed="${N(d.v[k]) === i}">${i}</button>`; return h; };
-    const n = KEYS.reduce((a, k) => a + N(d.v[k]), 0), prev = d.prev ? `<p class="sub">이 방 오늘 추가 기입 <b data-noi18n>${d.prev.n}</b>번 — <span data-noi18n>${esc(txt(d.prev))}</span></p>` : "";
-    return `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>린넨 추가 기입 <span class="ipc" data-noi18n>${esc(d.title)}</span></h3>
+    const n = KEYS.reduce((a, k) => a + N(d.v[k]), 0), prev = d.prev ? `<p class="sub">이 방 오늘 추가 기입 <b data-noi18n>${d.prev.n}</b>번 — <span>${esc(txt(d.prev))}</span></p>` : "";
+    return `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>린넨 추가 기입 <span class="ipc">${esc(d.title)}</span></h3>
       <p class="sub">정비 중 더 갈은 수만 누릅니다(걷은 수 = 넣은 수). 청소 때 센 수에 더해집니다.</p>${prev}
       <div class="lncrs">${KEYS.map(k => `<div class="lncr${N(d.v[k]) ? "" : " na0"}"><span class="lnci">${IT[k]}</span><div class="lnpads" role="group" aria-label="${IT[k]}">${pad(k)}</div></div>`).join("")}</div>
       <div class="acts dacts"><button type="button" class="btn main" data-lnadd-ok="1"${n ? "" : " disabled"}>${n ? `저장 (${n}장)` : "더 갈은 수를 누르세요"}</button></div>`;
@@ -241,12 +241,12 @@
     const pad = k => { const cur = lnOf(d, k), top = cur > 6 ? PAD : 6; let h = ""; for (let i = 0; i <= top; i++) h += `<button type="button" class="lnpad${cur === i ? " on" : ""}" data-lnc="ln.${k}.${i}" aria-pressed="${cur === i}">${i}</button>`; if (top < PAD) h += `<button type="button" class="lnpad more" data-lnc="ln.${k}.7" aria-label="7 이상">7+</button>`; return h; };
     const cnt = k => `<div class="lncr${lnOf(d, k) == null ? " need" : ""}"><span class="lnci">${IT[k]}</span><div class="lnpads one" role="group" aria-label="${IT[k]}">${pad(k)}</div></div>`;
     const rcDiff = K.some(k => rcBase(d, k) !== lnBase(d, k));
-    const head = !K.length ? "" : `<div class="lndef"><p class="lndl"><span>이 방 기본</span> <b data-noi18n>${esc(shTxt(K, k => lnBase(d, k)))}</b></p>
-      ${rcDiff ? `<p class="sub"><span>걷은 것</span> <b data-noi18n>${esc(shTxt(K, k => rcBase(d, k)))}</b> <span>(이번 숙박에 더 드린 수건 포함)</span></p>` : ""}
+    const head = !K.length ? "" : `<div class="lndef"><p class="lndl"><span>이 방 기본</span> <b>${esc(shTxt(K, k => lnBase(d, k)))}</b></p>
+      ${rcDiff ? `<p class="sub"><span>걷은 것</span> <b>${esc(shTxt(K, k => rcBase(d, k)))}</b> <span>(이번 숙박에 더 드린 수건 포함)</span></p>` : ""}
       <div class="lnpick" role="group" aria-label="린넨 기록"><button type="button" class="btn lnstd${d.pick === "std" ? " on" : ""}" data-lnpick="std" aria-pressed="${d.pick === "std"}">${d.pick === "std" ? "✓ " : ""}<span>이상 없음 — 기본대로</span></button><button type="button" class="btn lndiff${diff ? " on" : ""}" data-lnpick="diff" aria-pressed="${diff}">${diff ? "✓ " : ""}<span>다르게 넣었음</span></button></div></div>`;
     const un = !U.length ? "" : `<div class="lnblk"><p class="lnwarn">기본 수량 없음 — 이 품목은 센 수를 누릅니다(걷은 수 = 넣은 수)</p><div class="lncrs">${U.map(cnt).join("")}</div></div>`;
     const naB = !NA.length || (!diff && K.length) ? "" : d.naOpen ? NA.map(k => stp("ln", k)).join("")
-      : `<div class="lncr na lncnas"><span class="lnci">이번 청소 해당 없음 · 0</span><span class="sub" data-noi18n>${esc(NA.map(k => SH[k]).join(" · "))}</span><button type="button" class="btn sm" data-lncnaopen="1">바꿨으면 펼치기</button></div>`;
+      : `<div class="lncr na lncnas"><span class="lnci">이번 청소 해당 없음 · 0</span><span class="sub">${esc(NA.map(k => SH[k]).join(" · "))}</span><button type="button" class="btn sm" data-lncnaopen="1">바꿨으면 펼치기</button></div>`;
     const dif = diff || naB ? `<div class="lnblk">${diff ? `<p class="lnbh">넣은 것</p><p class="sub">다른 품목만 − / + 로 고칩니다.</p>` : ""}<div class="lncrs">${(diff ? K.map(k => stp("ln", k)).join("") : "") + naB}</div></div>` : "";
     const R = KEYS.filter(k => (d.want[k] && (known(d, k) ? diff : lnOf(d, k) != null)) || lnOf(d, k) > 0), canSplit = diff || (U.length && !U.some(k => lnOf(d, k) == null));
     const spl = !canSplit ? "" : d.split ? `<div class="lnblk"><p class="lnbh">걷은 것(세탁으로 나감)</p><div class="lncrs">${R.map(k => stp("rc", k)).join("")}</div></div>`
@@ -254,13 +254,14 @@
     const ok = !countWhy(d), T = KEYS.filter(k => d.want[k] || lnOf(d, k) > 0 || rcOf(d, k) > 0);
     // 기록할 값: [이상 없음]만 고른 방은 위 "이 방 기본" 줄이 곧 기록할 값이라 다시 쓰지 않는다. 두 값이 같으면 한 번만
     const lt = shTxt(T, k => lnOf(d, k)), rt = shTxt(T, k => rcOf(d, k));
-    const sum = ok && (diff || U.length) ? `<p class="okline lnsum"><span>기록할 값</span> — ${lt === rt ? `<span>넣은 것 = 걷은 것</span> <b data-noi18n>${esc(lt)}</b>` : `<span>넣은 것</span> <b data-noi18n>${esc(lt)}</b> / <span>걷은 것</span> <b data-noi18n>${esc(rt)}</b>`}</p>` : "";
+    const sum = ok && (diff || U.length) ? `<p class="okline lnsum"><span>기록할 값</span> — ${lt === rt ? `<span>넣은 것 = 걷은 것</span> <b>${esc(lt)}</b>` : `<span>넣은 것</span> <b>${esc(lt)}</b> / <span>걷은 것</span> <b>${esc(rt)}</b>`}</p>` : "";
     const disc = d.canDisc ? `<p class="sub lncdisc">${OPS.LinenLedger && OPS.LinenLedger.flowOn() ? "못 쓰거나 더럽거나 없어진 린넨이 있으면" : "찢어지거나 못 쓰는 린넨이 있으면"} <button type="button" class="lnk" data-lgnew="1" data-lgroom="1">${OPS.LinenLedger ? OPS.LinenLedger.btnName() : "🗑 폐기 적기"}</button>(이 방으로 적히고, 저장하면 여기로 돌아옵니다)</p>` : "";
     const body = head + dif + un + spl + sum;
     if (embed) return body + disc;
     return `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>린넨 기록</h3>
-      <p class="fsttl"><b data-noi18n>${esc(d.title)}</b></p>${body}
-      <div class="acts dacts"><button type="button" class="btn main" data-lncok="1"${ok ? "" : " disabled"}>${ok ? "이대로 " + esc(d.act) : "린넨을 먼저 고르세요"}</button></div>${disc}`;
+      <p class="fsttl"><b>${esc(d.title)}</b></p>${body}
+      ${d.fail ? `<p class="lnwarn wkfail" role="alert"><b>저장 안 됨</b> · <span>고른 것은 그대로 있습니다.</span> <span>${esc(d.fail)}</span></p>` : ""}
+      <div class="acts dacts"><button type="button" class="btn main" data-lncok="1"${ok ? "" : " disabled"}>${ok ? d.fail ? "저장 안 됨 · 다시 보내기" : "이대로 " + esc(d.act) : "린넨을 먼저 고르세요"}</button></div>${disc}`;
   }
   // 다 골랐는가(작업 화면의 [청소 완료]를 켜는 조건): "" = 다 됨, 아니면 안내 한 줄(빠진 품목 이름까지 — 2026-12-14 대표 지적)
   function countWhy(d) {

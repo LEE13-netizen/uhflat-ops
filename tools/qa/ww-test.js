@@ -8,7 +8,7 @@ function fakeSb(failFilter) {
     queries: [],
     channel(name) { const ch = { name, on(e, f, h) { ch.f = f; ch.h = h; return ch; }, subscribe(cb) { setTimeout(() => cb('SUBSCRIBED'), 0); chans.push(ch); return ch; } }; return ch; },
     removeChannel(ch) { ch.removed = true; },
-    from() { const q = { f: {}, select() { return q; }, eq(k, v) { q.f[k] = v; return q; }, range() { sb.queries.push(Object.assign({}, q.f)); const jf = Object.keys(q.f).find(k => k.includes('->>'));
+    from() { const q = { f: {}, select() { return q; }, eq(k, v) { q.f[k] = v; return q; }, order() { return q; }, range() { sb.queries.push(Object.assign({}, q.f)); const jf = Object.keys(q.f).find(k => k.includes('->>'));
       if (jf && failFilter) return Promise.resolve({ data: null, error: { message: 'filter not supported', code: 'PGRST100' } });
       return Promise.resolve({ data: rows.filter(r => !jf || r.data[jf.split('->>')[1]] === q.f[jf]), error: null }); } }; return q; },
     rpc() { return Promise.resolve({ error: null }); }, chans

@@ -41,6 +41,7 @@ async function srv(q) {
       if (f === 'id') rows = rows.filter(r => r.id === v);
       else if (f.startsWith('data->>')) { const n = f.slice(7); rows = rows.filter(r => r.data && String(r.data[n]) === v); }
     }
+    if (q.order) rows.sort((x, y) => (String(x[q.order]) < String(y[q.order]) ? -1 : 1));
     if (q.single) return { data: rows[0] || null, error: null };
     return { data: rows.slice(q.from || 0, (q.to == null ? 1e9 : q.to) + 1), error: null };
   }
@@ -82,6 +83,7 @@ const SHIM = `<script src="web/store-supabase.js"></script><script>(function(){
       upsert(row) { q.op = 'upsert'; q.row = row; return b; },
       delete() { q.op = 'delete'; return b; },
       eq(f, v) { if (f !== 'col') q.f[f] = v; return b; },
+      order(f) { q.order = f; return b; },   // 2026-12-23: 저장 창구가 id 순서로 나눠 받음(#829) — 가짜 서버에도 있어야 자료를 읽는다
       range(a, z) { q.from = a; q.to = z; return run(); },
       maybeSingle() { q.single = true; return run(); },
       then(res, rej) { return run().then(res, rej); }
@@ -192,9 +194,10 @@ const kind = p => p.evaluate(() => window.OPS.Store.backend && window.OPS.Store.
   rec('L2-b 메모 저장 기록(이력 "추가 내용")이 한 번만 늘어남(감사 기록 0039 = 서버 쓰기 1번)', memoLog(m1) === memoLog(mPre) + 1, `이력 "추가 내용" ${memoLog(mPre)} → ${memoLog(m1)}`);
   // 화면 그대로: 프론트가 청소표 메모 칸을 열어 쓰는 동안(실시간 끊김) 키핑 부서장이 먼저 저장 → 프론트 [저장]
   A.delay = -1;
-  await A.page.evaluate(async () => { const t = document.querySelector('[data-tab="svc"]'); if (t) t.click(); await new Promise(r => setTimeout(r, 600)); });
+  await A.page.evaluate(async () => { const t = document.querySelector('[data-tab="svc"]'); if (t) t.click(); });
+  await A.page.waitForSelector('[data-ctmemo]', { state: 'attached', timeout: 10000 }).catch(() => {});   // 2026-12-23: 고정 600ms 대신 메모 단추가 그려질 때까지(최대 10초) — 컴퓨터가 바쁘면 표가 늦게 그려져 가끔 실패했음
   const mid = await A.page.evaluate(id => { const e = document.querySelector(`[data-ctmemo="${CSS.escape(id)}"]`) || document.querySelector('[data-ctmemo]'); if (!e) return null; e.click(); return e.dataset.ctmemo; }, MR);
-  await A.page.waitForTimeout(400);
+  await A.page.waitForSelector('#ctmi', { timeout: 10000 }).catch(() => {});
   const hasF = mid && await A.page.locator('#ctmi').count();
   rec('L2-c 준비: 프론트 청소표 메모 칸 열림', !!hasF, `방 ${mid}`);
   if (hasF) {

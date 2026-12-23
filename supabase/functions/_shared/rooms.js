@@ -71,7 +71,34 @@
       // [web] 2026-12-04 숨긴 행: 올리는 사람 권한과 상관없이 항상 읽는다(파일 원문에서 줄 표시만 읽어 빠르다). 못 읽으면 전에 저장된 표시를 그대로 둔다
       let hidden = null;
       try { await need("jszip"); hidden = await this.readHidden(bytes, stays); } catch (e) { hidden = null; }
+      this.dropMiss(stays);   // 결정 475: Miss = 빈방
       return { kind: "reservation", fileName: file.name, stays, borders, hidden, wb: styles ? wb : undefined };
+    },
+
+    // [web] 2026-12-23 대표 결정 475 = 가(원문 "475 빈방"): 예약표 칸에 "Miss"라고 적힌 밤 = 그날 못 판 빈방.
+    //   전에는 묵은 밤으로 읽어 다음 날이 "퇴실·입실"이나 연박이 되고, 뒤 칸이 "연장"이면 손님 입실일이 하루 당겨졌다.
+    //   → 읽은 숙박(stays)에서 Miss 칸을 지운다. 객실 상태 · 투숙 기간 · 손님 줄 · 오늘 밤 공실이 모두 이 값에서 나온다.
+    //   부르는 곳 = 예약표 파일 읽기(readFile) · 예약표 연동 서버(resv-sync-core compute) 두 곳. 여러 번 불러도 같다.
+    //   예외: Miss(이어진 Miss 포함) 바로 앞 칸과 바로 뒤 칸이 같은 예약번호 = 묵는 중간에 낀 것 → 지우지 않는다(지금처럼 "실제 투숙 · 빈방 확인" 표시).
+    //   UHC · VIP 등 다른 표기는 그대로. 돌려주는 값: { main|annex: { drop: 지운 칸 수, keep: 남긴 칸 수 } }
+    dropMiss(stays) {
+      const out = {}, isMiss = c => /^miss$/i.test(String((c && c.txt) || "").trim());   // 글자가 정확히 Miss인 칸만("Miss Kim" 같은 글은 지금처럼 확인 표시) — 운영 12/9~23의 Miss 칸은 모두 이 꼴
+      const books = c => (c.ids || []).filter(k => k[0] === "b").concat(c.g && c.g.resNo ? ["r" + c.g.resNo] : []);
+      ["main", "annex"].forEach(src => {
+        const S = stays && stays[src], n = out[src] = { drop: 0, keep: 0 }; if (!S) return;
+        Object.values(S.rooms).forEach(R => {
+          const L = Object.keys(R.cells || {}).map(k => [k, R.cells[k]]).sort((a, b) => a[1].s.localeCompare(b[1].s));
+          for (let i = 0; i < L.length; i++) {
+            if (!isMiss(L[i][1])) continue;
+            let j = i; while (j + 1 < L.length && isMiss(L[j + 1][1]) && L[j + 1][1].s === this.addDays(L[j][1].e, 1)) j++;
+            const a = i > 0 && this.addDays(L[i - 1][1].e, 1) === L[i][1].s ? L[i - 1][1] : null, b = j + 1 < L.length && L[j + 1][1].s === this.addDays(L[j][1].e, 1) ? L[j + 1][1] : null;
+            const mid = !!(a && b) && books(a).some(k => books(b).indexOf(k) >= 0);
+            for (; i <= j; i++) { if (mid) n.keep++; else { delete R.cells[L[i][0]]; n.drop++; } }
+            i = j;
+          }
+        });
+      });
+      return out;
     },
 
     // [web] 2026-12-04 예약표에서 숨긴 행(본사 사용 · 판매하지 않는 호수 등)을 읽어 stays[동].rooms[호수].hid 에 적는다.
@@ -208,7 +235,7 @@
             const k = st0 + "|" + co;
             if (seen.has(k) || co < from || st0 > to) return;
             seen.add(k);
-            list.push(c.txt ? [st0, co, 1] : [st0, co]);   // 1 = 예약이 아니라 표기만 있는 칸(UHC·Miss 등)
+            list.push(c.txt ? [st0, co, 1] : [st0, co]);   // 1 = 예약이 아니라 표기만 있는 칸(UHC·VIP 등, 결정 475 뒤 Miss는 빈방이라 없음)
           });
           // [web] 표기 칸(UHC·Miss 등)은 이어진 날마다 기간이 하나씩 생겨 겹친다(실데이터: 한 객실 188건) → 겹치거나 맞닿은 것을 하나로 합친다
           const res = list.filter(x => x.length === 2), mk = list.filter(x => x.length === 3).sort((a, c) => a[0].localeCompare(c[0]) || a[1].localeCompare(c[1]));

@@ -47,12 +47,19 @@
         n += e.n_ok || 0;
         const file = files.has(ch) || !!e.platform;
         if (e.n_skip > 0) { miss.push(L.isNoCh(ch) || ch === "채널 미확인" ? `채널 모름 ${e.n_skip}건` : file ? `${ch} 파일 기간 밖 ${e.n_skip}건` : `${ch} 파일 없음`); return; }   // 대조 안 한 예약의 금액이 섞여 있어 나머지를 말할 수 없음
-        const P = X.parts({ file, diff: file ? e.sheet - e.platform : null }, all.filter(p => p.ch === ch && mine(p)).map(p => ["", p.v]));
+        if (!file && e.n_all > 0 && !e.n_ok && !e.n_bad) { miss.push(L.isNoCh(ch) || ch === "채널 미확인" ? `채널 모름 ${e.n_all}건` : `${ch} 파일 없음`); return; }   // 장부에는 예약이 있는데 파일이 없어 대조하지 않음(C8 뒤로 n_skip에 안 잡힘) — 「일치」가 아니다
+        if (e.n_miss) miss.push(`${ch} 예약표에 있는데 대조 못 함 ${e.n_miss}건`);
+        const P = X.parts({ file, diff: file ? e.sheet - e.platform : null }, all.filter(p => p.ch === ch && mine(p)).map(p => ["", p.v]).concat((r.items || []).filter(x => x.d === d && x.ch === ch && mine(x)).map(x => ["", x.v])));
         if (P && P.rest) rest.push({ ch, v: P.rest });
       }));
       // 예약표 장부에는 있는데 대조 결과에 없는 예약 · 금액이 있으면 다 대조한 날이 아니다
       const lk = Object.keys(o.led || {}).filter(ch => ch !== "기타 결제"), lost = Math.round(lk.reduce((a, ch) => a + (o.led[ch].sheet || 0), 0) - sheet), ln = lk.filter(ch => !L.isNonPlat(ch)).reduce((a, ch) => a + (o.led[ch].n_all || 0), 0);
       if (lost >= 1) miss.push(`예약표에 대조 안 된 금액 ${lost.toLocaleString("ko-KR")}원`); else if (ln && !n && !all.length && !miss.length && !np) miss.push(`예약표 예약 ${ln}건 대조 안 됨`);
+      const nl = r.lines && r.lines.days[d]; if (nl) miss.push(`플랫폼 파일 ${nl}줄 대조 못 함(예약표 기간 밖)`);   // 재검수 ③
+      if (r.lines && r.lines.unread) miss.push(`플랫폼 파일에 못 읽은 줄 ${r.lines.unread} — 어느 날 예약인지 모름`);   // 재검수 ③ C4: 고치기 전에는 어느 날도 「일치」라고 할 수 없음
+      ((r.lines && r.lines.noBld) || []).forEach(x => { if (parseInt(x.split(" ")[1], 10) === +d.slice(5, 7) && (!B || x.indexOf(B === "annex" ? "신관" : "본관") === 0)) miss.push(x + " 예약표 자료 없음"); });   // 재검수 ③ C16
+      if (r.lines && r.lines.noCol) miss.push("상태 칸을 못 찾은 플랫폼 파일 있음 — 취소를 가릴 수 없음");   // 재검수 ③ C3
+      { const u = r.lines && r.lines.unkD ? (r.lines.unkD[d] || 0) : 0; if (u) miss.push(`모르는 상태 예약 ${u}건 — 취소인지 확인`); }
       if (o.led) np += o.led["기타 결제"] ? 1 : 0;
     }
     const bad = all.length + extra.length, left = leftD.length + leftM.length + rest.length, why = [];
@@ -60,7 +67,7 @@
     rest.forEach(x => why.push(`${x.ch} 설명 안 됨 ${X.sign(x.v)}`));
     [...new Set(miss)].forEach(t => why.push(t));
     const k = left ? "left" : !cover || miss.length ? "pre" : bad ? "done" : n ? "ok" : "none";
-    if (k === "pre" && !why.length) why.push(r && r.outRange ? r.outRange.text : r ? "올린 플랫폼 파일 기간 밖입니다" : "그날 플랫폼 파일을 올리면 대조합니다");
+    if (k === "pre" && !why.length) why.push(r && r.outRange ? r.outRange.text : r && r.outRows && r.outRows.miss.includes(d.slice(0, 7)) ? "그 달 예약표 자료가 없어 대조하지 않았습니다" : r ? "올린 플랫폼 파일 기간 밖입니다" : "그날 플랫폼 파일을 올리면 대조합니다");
     if (k === "none") why.push(np ? "그날 체크인은 대조할 플랫폼 파일이 원래 없는 결제뿐입니다" : "그날 체크인하는 예약이 없습니다");
     return { d, k, n: left, text: (k === "none" && np ? "대조할 예약 없음" : NAME[k]) + (k === "left" ? ` ${left}건` : ""), why, miss, rest, daily: leftD.length + rest.length, month: leftM };
   }

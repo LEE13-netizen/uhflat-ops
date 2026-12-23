@@ -360,7 +360,7 @@ body.cc-on.cc-both.cc-auto .ccwrap{grid-template-columns:minmax(560px,1fr) minma
 .chtabrow{align-items:flex-start}
 .chtabrow>.chtabs{flex-wrap:wrap;overflow:visible}
 .chtabrow>.chtabs button{padding:0 9px}
-@media(min-width:601px){.chtabrow>.chtabs button{min-height:36px}.chtabrow .chautot{margin-top:2px;min-height:32px}}
+@media(min-width:601px){.chtabrow>.chtabs{row-gap:0}.chtabrow>.chtabs button{min-height:30px}.chtabrow .chautot{margin-top:1px;min-height:28px}}
 .chatpane.embed.tab-x .chtabrow>#chatAutoBtn:not([hidden]){display:block!important;visibility:hidden}
 .chtabp{flex:1;min-height:0;overflow-y:auto;padding:10px;background:var(--bg)}
 .chtabp .chempty{margin:16px 6px;color:var(--muted)}

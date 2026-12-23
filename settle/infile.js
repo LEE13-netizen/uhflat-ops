@@ -7,13 +7,13 @@
   const TOTAL = /^\s*(총\s*합\s*계|합\s*계|총\s*계|소\s*계|((sub|grand)[\s-]*)?total(?![a-z])|sum(?![a-z]))/i, DATE = /\d{1,4}\s*[-./년]\s*\d{1,2}\s*[-./월]\s*\d{1,4}/;
   // 상태 글자(C3): 엔진은 플랫폼마다 정해 둔 취소 낱말만 안다. 영어 Cancelled · Canceled는 어느 플랫폼이든 취소로 고치고, 아는 정상 낱말도 취소 낱말도 아니면 「모르는 상태」로 알린다(뜻을 짐작하지 않음)
   // N1 · F4(재검수 ③ 2차): 정상으로 보는 것은 글자 전체가 아는 정상 말일 때만(빈칸 · 밑줄 · 붙임표 · 대소문자는 무시, 「확정 / 결제완료」는 나눠서 모두 맞아야 함). 모르는 말은 짐작하지 않고 한 번 묻는다([취소 아님] 1번)
-  const GOOD = new RegExp("^(" + ["(예약)?확정(완료|됨)?", "(예약|결제|입금|정산|이용|사용|투숙|숙박|체크인|체크아웃|입실|퇴실|방문|판매|구매|승인|변경|수정)완료(됨)?", "(예약|변경|수정|완료)됨", "예약|신규(예약)?|정상(예약)?|완료|승인|체크인|체크아웃|입실|퇴실|투숙|노쇼|(투숙|이용|숙박)중",
-    "(booking|reservation)?(confirmed|completed?|accepted|approved|modified|amended|changed)", "confirmed(booking|reservation)", "ok|new|active|booked|reserved|guaranteed|(fully)?paid|charged|stayed|staying|inhouse|departed|arrived|success(ful)?|reconciled|settled|payathotel|hotelcollect|check(ed)?(in|out)|noshow"].join("|") + ")$");
-  const FREE = /^(무료취소(가능)?|freecancell?ation)$/;   // 「확정 (무료취소)」의 덧붙는 말 — 엔진은 「취소」 글자만 보고 취소로 읽는다
+  const GOOD = new RegExp("^(" + ["(예약)?확정(완료|됨)?", "(예약|결제|입금|정산|이용|사용|투숙|숙박|체크인|체크아웃|입실|퇴실|방문|판매|구매|승인|변경|수정)완료(됨)?", "(예약|변경|수정|완료)됨", "예약|예약확인(됨|완료)?|확정예약|(이용|투숙|방문|숙박|입실|체크인)예정|변경|지급완료|신규(예약)?|정상(예약)?|완료|승인|체크인|체크아웃|입실|퇴실|투숙|노쇼|(투숙|이용|숙박)중",
+    "(booking|reservation)?(confirmed|completed?|accepted|approved|modified|amended|changed)", "confirmed(booking|reservation)", "ok|new|active|booked|reserved|guaranteed|(fully)?paid|charged|stayed|staying|inhouse|departed|arrived|success(ful)?|reconciled|settled|payathotel|hotelcollect|prepaid|check(ed)?(in|out)|noshow"].join("|") + ")$");
+  const FREE = /^(무료취소(가능)?|freecancell?ation|instant|카드|현금|계좌이체)$/;   // 「확정 (무료취소)」 · 「Confirmed (Instant)」 · 「결제완료 (카드)」의 덧붙는 말(이것만 있으면 정상이 아님) — 엔진은 「취소」 글자만 보고 취소로 읽는다
   const EMPTY = "(빈칸)", MIX = "확정 줄과 취소 줄이 함께 ";
   const fine = s => { const P = String(s).toLowerCase().split(/[\/·,|+&()[\]]|\s[-–]\s/).map(x => x.replace(/[\s_\-.]/g, "")).filter(Boolean); return P.some(x => GOOD.test(x)) && P.every(x => GOOD.test(x) || FREE.test(x)); };
   // 엔진은 금액 글자에서 숫자만 읽는다(N5 · F5): (30,000) · △30,000 · 30,000- · 30,000 환불 · 30,000 CR → 모두 +30,000. 쉼표 · 원 · ₩ · KRW · 빈칸을 뺀 나머지가 (앞 부호 하나 +) 숫자만이 아니면 「확인할 줄」로
-  const oddAmt = x => typeof x === "string" && /\d/.test(x) && !/^[+-]?\d+(\.\d+)?$/.test(x.replace(/KRW|[,\s원₩￦]/gi, ""));
+  const oddAmt = x => typeof x === "string" && /\d/.test(x) && !/^[+-]?\d+(\.\d+)?$/.test(x.replace(/KRW|won|[,\s원₩￦\\]/gi, ""));
   const CXL = /^\s*(cancell?ed|cancell?ation)\b/i;
   const short = v => String(v).replace(/\s+/g, " ").trim().slice(0, 20);
   // 엔진에 넣기 전에(재검수 ③ C19 · C23): 대조 방법이 없는 플랫폼(에어비앤비) = 그 파일만 뺌, 내용이 없는 파일 = 읽지 못함

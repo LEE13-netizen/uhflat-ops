@@ -87,10 +87,14 @@
   //   이 창(브라우저 탭)에만 기억한다 — 새로 열면 지금처럼 부서 첫 화면. 부서가 다르면 쓰지 않고, 날짜는 같은 날에 저장한 것만 되살린다(자정이 지나면 오늘).
   const VIEW_KEY = "ops.view";
   const viewLoad = () => { try { const v = JSON.parse(sessionStorage.getItem(VIEW_KEY) || "null"); return v && v.r === st.role ? v : null; } catch (e) { return null; } };
-  const viewSave = () => { try { if (!st.locked) sessionStorage.setItem(VIEW_KEY, JSON.stringify({ r: st.role, t: st.tab, d: st.rdate, td: st.today, rb: st.rb, sb: st.svcB || "", pb: st.pb || "" })); } catch (e) {} };
+  // 2026-12-23 재검수 B4: 채팅에 붙는 순간(ops-chat-on) 옮길 화면 — 처음 들어온 첫 화면이거나, 커맨드 센터를 보다 새로고침한 때만. 보던 다른 화면을 되살린 것이면 "" = 옮기지 않음.
+  //   h = 1: 채팅에 붙기 전 임시 첫 화면에서 저장한 자리(직원이 고른 화면이 아니라 다음에도 첫 화면으로 본다)
+  let chatWant = "", navved = false;
+  const viewSave = () => { try { if (!st.locked) sessionStorage.setItem(VIEW_KEY, JSON.stringify({ r: st.role, t: st.tab, d: st.rdate, td: st.today, rb: st.rb, sb: st.svcB || "", pb: st.pb || "", h: chatWant && !navved && st.tab === (HOME[st.role] || "board") ? 1 : 0 })); } catch (e) {} };
   {
-    const t0 = mem.get("tab", ""), v0 = viewLoad(), has = t => !!t && TABS.some(x => x.id === t);
-    st.tab = has(t0) ? t0 : v0 && has(v0.t) ? v0.t : homeTab(st.role); mem.set("tab", "");
+    const t0 = mem.get("tab", ""), v0 = viewLoad(), has = t => !!t && TABS.some(x => x.id === t && (x.chat || tabOk(x)));   // 없는 메뉴 · 볼 수 없는 메뉴면 처음 들어온 것처럼 첫 화면
+    const back = has(t0) ? t0 : v0 && !(v0.h && v0.t === (HOME[st.role] || "board")) && has(v0.t) ? v0.t : "", wait = !!back && TABS.some(x => x.id === back && x.chat) && !chatOn();   // wait = 채팅에 붙어야 열리는 화면(커맨드 센터)
+    st.tab = wait || !back ? homeTab(st.role) : back; chatWant = wait ? back : back ? "" : "home"; mem.set("tab", "");
     if (v0) {
       if (v0.td === st.today && /^\d{4}-\d{2}-\d{2}$/.test(v0.d || "")) st.rdate = v0.d;
       // 동: 현황판(rb) · 청소표(svcB) · 배치도(pb). 없는 동 · 볼 수 없는 동은 그릴 때 바로잡는다(rbFix · 각 화면의 기본값)
@@ -393,8 +397,8 @@
   function setWorkB(id) { if (!bOk(id)) return; tabMem.set("workB:" + st.role, id); setRb(id, false); }
   OPS.chatWorkB = () => workB() || "";
   // 업무 채팅 서버에 붙으면(web/chat.js가 알림): 메뉴에 커맨드 센터, 아직 첫 화면 그대로면 커맨드 센터로(295 = 가). 다른 화면으로 옮긴 뒤면 그대로 둠
-  let navved = false; document.addEventListener("click", e => { if (e.target.closest && e.target.closest("[data-tab],[data-gotab]")) navved = true; }, true);
-  addEventListener("ops-chat-on", () => { if (!navved && !st.locked && st.tab === (HOME[st.role] || "board") && homeTab(st.role) === "center") st.tab = "center"; render(); });
+  document.addEventListener("click", e => { if (e.target.closest && e.target.closest("[data-tab],[data-gotab]")) navved = true; }, true);
+  addEventListener("ops-chat-on", () => { const to = chatWant === "home" ? homeTab(st.role) : chatWant; if (to && !navved && !st.locked && st.tab === (HOME[st.role] || "board")) st.tab = to; if (!st.locked) chatWant = ""; render(); });
   // [web] 2026-12-19 대표 지시(원문 "메인 화면을 커맨드센터로 두고 홈으로 돌아가기를 모든 화면에 반영해서 돌아갈수있께 둬야할듯 … 아이콘도 좀 넣어줘 커맨드센터용으로")
   //   홈 = 커맨드 센터(채팅 서버 0074가 있을 때) · 단순 화면(룸메이드 · 시설)은 자기 첫 목록 · 0074 전에는 지금처럼 운영판
   //   들어가는 곳: 모든 화면 위 돌아가기 줄 · 머리줄 UHC 로고 · 휴대폰 왼쪽 아래 둥근 단추 · 띄운 창 머리(×옆). 누름 1번
@@ -2892,7 +2896,7 @@
     const flowZ = `<section class="ctl-z ctl-flow" aria-label="업무 흐름"><h2>업무 흐름</h2>${K.hasDay ? `<h3>퇴실 객실 정비 ${D.outRows.length}실</h3>${pipe}` : ""}
       <h3>부서별 업무</h3><table class="ctl-t"><thead><tr><th>부서</th><th class="num">근무</th><th class="num">대기</th><th class="num">진행</th><th class="num">확인 대기</th><th class="num">보류</th><th class="num">기한 초과</th></tr></thead><tbody>
       ${["FO", "HK", "FM"].map(d => { const o = Lo[d] || {}; return `<tr><th><span class="dc dc-${d}">${icon(d, 14)}${esc(OPS.deptName(d))}</span></th><td class="num">${C[d] ? C[d].on.length : 0}</td><td class="num">${o.wait || 0}</td><td class="num">${o.doing || 0}</td><td class="num">${o.confirm || 0}</td><td class="num">${o.hold || 0}</td><td class="num ${o.late ? "c-a" : ""}">${o.late || 0}</td></tr>`; }).join("")}
-      </tbody></table><p class="ctl-note">우선순위 P1 긴급 ${pc.긴급} · P2 주의 ${pc.주의} · P3 일반 ${pc.일반} (P1 = 긴급 · P2 = 주의 · P3 = 일반, P4는 결정 전) · 넘어온 업무 ${carried}건 · 근무는 "근무 시작"을 누른 사람</p></section>`;
+      </tbody></table><p class="ctl-note">우선순위 P1 긴급 ${pc.긴급} · P2 주의 ${pc.주의} · P3 일반 ${pc.일반} (P1 = 긴급 · P2 = 주의 · P3 = 일반) · 넘어온 업무 ${carried}건 · 근무는 "근무 시작"을 누른 사람</p></section>`;
     // 시설·이슈
     const fm = Core.sort(st.tasks.filter(t => Core.isOpen(t) && t.toDept === "FM"));
     const P = OPS.Dash.repeats(st.tasks, now, M, 30, 10);
@@ -8974,7 +8978,7 @@
   function enterAs(r) {
     if (r === "MG" && !adminOk()) { flash("관리자 화면은 이 시스템 소유자만 들어갈 수 있습니다."); return; }
     st.locked = false; mem.set("locked", ""); try { sessionStorage.setItem("opsEntered", "1"); } catch (e) {}
-    st.tab = homeTab(r); lockView(); switchRole(r); guideOnce();
+    st.tab = homeTab(r); chatWant = chatOn() ? "" : "home"; navved = false; lockView(); switchRole(r); guideOnce();
   }
   // 실시간 수신이 한꺼번에 여러 번 와도 화면은 한 프레임에 한 번만 다시 그린다(v0.20). 숨긴 탭에서는 돌아올 때 그린다.
   let soonId = 0;

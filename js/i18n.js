@@ -273,7 +273,7 @@
     ["공용 계정은 읽기만 합니다. 글은 개인 계정으로 보내 주세요.", "Shared accounts can only read. Please send from your personal account."],
     ["아직 글이 없습니다. 아래 칸에 쓰고 [보내기]를 누르면 지점 전체가 봅니다.", "No messages yet. Type below and tap [Send] — everyone at this property will see it."],
     ["이 거르기에 맞는 글이 없습니다. [전체]를 눌러 보세요.", "No messages match this filter. Tap [All]."],
-    ["지점 전체 방 · 글은 1년 보관", "Whole-property room · kept for 1 year"], ["자동 기록", "Auto records"], ["글 쓰기 · @이름", "Message · @name"], ["글 쓰기 · @이름으로 부르기", "Write a message · @name to call someone"],
+    ["지점 전체 방 · 글은 1년 보관", "Whole-property room · kept for 1 year"], ["자동 기록", "Auto records"], ["글 쓰기 · @이름", "Message · @name"], 
     ["업무 대화", "Work chat"], ["이전 글 더 보기", "Show earlier messages"], ["여기부터 새 글", "New messages"], ["이 글 지우기", "Delete this message"],
     // 2026-12-19 린넨 · 세탁 맨 위 판정 한 줄(디자인 교정 C, Ops 요청 — 영어 화면 쓰는 부서장 · 업체 책임자)
     ["세탁 기록을 불러오지 못함 — 아래 ② 세탁 대조 확인", "Could not load laundry records — see ② Laundry check below"],

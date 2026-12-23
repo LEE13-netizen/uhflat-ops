@@ -88,8 +88,8 @@ const theme = (page, t) => page.evaluate(t => { localStorage.setItem('opsFrameUi
       if (SHOT) await page.screenshot({ path: `${SHOT}/fp-phone-sheet-${t}.png` });
       await page.keyboard.press('Escape'); await page.waitForTimeout(150);
       await page.evaluate(() => window.scrollBy(0, 900)); await page.waitForTimeout(400);
-      const sm = await page.evaluate(() => { const e = document.getElementById('fpTop'); return e && e.classList.contains('small') && Math.abs(e.getBoundingClientRect().top) <= 1; });
-      rec(tag + ' 위로 밀면 머리줄이 작아지고 위에 붙음', sm);
+      const sm = await page.evaluate(() => { const e = document.getElementById('fpTop'); const o = document.getElementById('openbar'), y = o && !o.hidden ? Math.max(0, o.getBoundingClientRect().bottom) : 0; return e && e.classList.contains('small') && Math.abs(e.getBoundingClientRect().top - y) <= 1; });   // 2026-12-23 재검수 N6: 미마감 띠가 있으면 그 바로 아래
+      rec(tag + ' 위로 밀면 머리줄이 작아지고 위(미마감 띠 아래)에 붙음', sm);
       if (SHOT) await page.screenshot({ path: `${SHOT}/fp-phone-scrolled-${t}.png` });
       await page.locator('.fpw .fpc[data-fps]').first().scrollIntoViewIfNeeded(); await page.locator('.fpw .fpc[data-fps]').first().click(); await page.waitForTimeout(500);
       await page.keyboard.press('Escape'); await page.waitForTimeout(200);

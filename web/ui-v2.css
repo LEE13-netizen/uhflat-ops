@@ -248,7 +248,7 @@ html .fpscroll{background-image:none}
 .openbar.ob2 .obr.obr,.openbar.obopen .obr.obr{flex-wrap:wrap;row-gap:4px;overflow:visible}
 
 /* 2026-12-23 재검수 N3 · N6 · N7: 좁은 폭 */
-@media(max-width:600px){.fpw .fptop{top:calc(var(--stk,0px) - 8px);z-index:14}}   /* 상태 숫자는 미마감 띠 바로 아래에 붙음(전에는 띠를 덮음) */
+@media(max-width:600px){.fpw .fptop{top:max(0px,calc(var(--stk,0px) - 8px));z-index:14}}   /* 상태 숫자는 미마감 띠 바로 아래에 붙음(전에는 띠를 덮음) */
 @media(min-width:601px) and (max-width:1099px){.fpw.ops:not(.cc) .fpsum{flex-wrap:nowrap;gap:6px}.fpw.ops:not(.cc) .fpsum button{flex:1 1 0;min-width:0;flex-direction:column;align-items:flex-start;gap:0;padding:6px 10px}.fpw.ops:not(.cc) .fpsum b{font-size:22px}}
 @media(min-width:1024px) and (max-width:1279px){table.ct th.ctmemoc,table.ct td.ctmemoc{min-width:7em}table.ct :is(th,td){padding-inline:5px}table.ct td.ctph{white-space:normal;min-width:7.5em}}   /* 메모 칸이 줄을 바꿔 표가 카드 밖으로 넘치지 않게 */
 .fpw.cc .cctopb{position:sticky;top:0;z-index:4;background:var(--card);padding-bottom:4px}   /* 「같이」: 동 · 층 고르기는 배치도를 내려도 위에 */

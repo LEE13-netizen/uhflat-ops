@@ -46,6 +46,10 @@ if (require.main !== module) return;
         await page.evaluate(() => { const d = document.getElementById('dlg'); if (d.open) d.close(); }); await tap(page, 'board'); await page.evaluate(() => { const x = document.querySelector('.fpc[data-room],.fpc[data-rid],.fpc'); if (x) x.click(); }); await page.waitForTimeout(400); await look(page, 'fo 객실 창'); }
       await ctx.close(); }
     const c = await b.newContext({ viewport: { width: 1366, height: 900 }, locale: 'ko-KR' }), p = await c.newPage(); await c.route(/fonts\.|cdn\./, r => r.abort());
-    for (const f of ['clean', 'db', 'index', 'month']) { await p.goto(`http://127.0.0.1:8765/settle/${f}.html?grade=detail`); await p.waitForTimeout(700); await look(p, '정산 ' + f); }
+    const sg = [];   // 재검수 C1: 정산의 붙은 단추(위쪽 탭 · 동 고르기)에서 고른 칸 = 틀 바탕과 3:1 이상인 테두리
+    for (const f of ['clean', 'db', 'index', 'month']) { await p.goto(`http://127.0.0.1:8765/settle/${f}.html?grade=detail`); await p.waitForTimeout(700); await look(p, '정산 ' + f);
+      sg.push(...await p.evaluate(f => { const cv = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), L = c => { cv.clearRect(0, 0, 1, 1); cv.fillStyle = c; cv.fillRect(0, 0, 1, 1); return [...cv.getImageData(0, 0, 1, 1).data].slice(0, 3).map(v => (v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((a, v, i) => a + v * [.2126, .7152, .0722][i], 0); };
+        return [...document.querySelectorAll('.sv7-tabs a[aria-current=page],.seg .btn[aria-pressed=true],.dseg .btn[aria-pressed=true]')].map(e => { const m = getComputedStyle(e).boxShadow.match(/((?:rgba?|color|oklab)\([^)]*\)) 0px 0px 0px 1px inset/), a = m && L(m[1]), b = L(getComputedStyle(e.parentElement).backgroundColor); return { k: f + ' ' + (e.closest('.seg,.dseg') ? '동' : '탭'), v: m ? +((Math.max(a, b) + .05) / (Math.min(a, b) + .05)).toFixed(2) : 0 }; }); }, f)); }
+    rec(`${th} 정산 붙은 단추: 고른 칸 테두리 3:1 이상(탭 4 · 동 고르기)`, sg.filter(x => /탭/.test(x.k)).length === 4 && sg.some(x => /동/.test(x.k)) && sg.every(x => x.v >= 3), JSON.stringify(sg));
     await c.close(); rec(`${th} 적는 칸 테두리 3:1 이상(앱 · 정산)`, N > 60 && !bad.length, `칸 ${N}개 · 약한 것 ${bad.length}: ${[...new Set(bad)].slice(0, 25).join(' | ')}`); }
   await b.close(); console.log(R.every(Boolean) ? 'ALL PASS' : 'SOME FAIL'); process.exit(R.every(Boolean) ? 0 : 1); })();

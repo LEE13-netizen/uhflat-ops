@@ -5865,14 +5865,12 @@
     more.hidden = true; const V = C.filter(e => e.offsetWidth), room = () => { const R = row.getBoundingClientRect().right + .5; return [...V, more].every(e => e.hidden || e.getBoundingClientRect().right <= R); };   // 소수점까지 잰다 — scrollWidth는 정수로 반올림해 글꼴에 따라 [+n]이 1~2px 밖으로 나갔다
     if (!V.length || room()) return;
     const red = e => e.classList.contains("hot");
-    let long = true;   // 「급함 2 · 전체 7」 = 숨은 것 7개 중 급한 것 2개. 폭이 모자라 칩이 덜 보이게 되면 「급 2 · +7」
     const show = n => { V.forEach((e, i) => { e.hidden = i >= n; }); if (sep) sep.hidden = !V.slice(0, n).some(e => !red(e)); const H = V.slice(n);
-      more.hidden = !H.length; const hr = H.filter(red).length; more.textContent = !hr ? "+" + H.length : long ? `급함 ${hr} · 전체 ${H.length}` : `급 ${hr} · +${H.length}`; more.classList.toggle("hot", H.some(red)); more.title = "안 보이는 알림: " + H.map(e => e.textContent.replace(/[▾▴]/g, "").replace(/\s+/g, " ").trim()).join(" · "); return H; };
+      more.hidden = !H.length; const hr = H.filter(red).length; more.textContent = hr ? `급 ${hr} · +${H.length}` : "+" + H.length;   /* 「급 2 · +7」 = 안 보이는 것 7개 중 급한 것 2개 — 글은 이 한 가지(재검수 C3) */ more.classList.toggle("hot", H.some(red)); more.title = "안 보이는 알림: " + H.map(e => e.textContent.replace(/[▾▴]/g, "").replace(/\s+/g, " ").trim()).join(" · "); return H; };
     const fit = ok => { let a = 1, b = V.length; while (a < b) { const m = (a + b + 1) >> 1; show(m); if (ok()) a = m; else b = m - 1; } return show(a); };
-    let H = fit(room);   // 급한 것이 숨으면 차례로: 짧은 [급 n · +m] → 휴대폰은 칩 여백까지 줄임(obtight). 칩이 더 보일 때만 바꾼다
-    if (H.some(red)) for (const [l, t] of innerWidth > 600 ? [[false, false]] : [[false, false], [false, true]]) {
-      const was = [long, bar.classList.contains("obtight")], n = H.length, set = (a, b) => { long = a; bar.classList.toggle("obtight", b); };
-      const ok = room(); set(l, t); const h2 = fit(room); if (h2.length < n || (!ok && room())) H = h2; else { set(...was); H = show(V.length - n); } }
+    let H = fit(room);
+    if (H.some(red) && innerWidth <= 600) {   // 급한 것이 숨으면 휴대폰은 칩 여백을 줄여 본다(obtight) — 칩이 더 보이거나 넘치던 것이 들어갈 때만
+      const n = H.length, ok = room(); bar.classList.add("obtight"); const h2 = fit(room); if (h2.length < n || (!ok && room())) H = h2; else { bar.classList.remove("obtight"); H = show(V.length - n); } }
     if (!room()) bar.classList.add("ob1");   // 그래도 넘치면 [+n]은 그대로 두고 칩이 줄어든다
     if (H.some(red) && innerWidth > 600) { bar.classList.add("ob2"); bar.classList.remove("ob1"); const h = V[0].offsetHeight; fit(() => row.scrollHeight <= h * 2 + 14); }
   }
@@ -10593,6 +10591,7 @@
     ccPaint(cc, bGate);
     $("view").innerHTML = cc ? (bGate ? "" : centerMap()) : fsOn ? fsView() : dropMsgHtml() + resvTop() + (st.tab === "svc" && !bGate ? asgEntry() : "") + back + (bGate ? bGateView() : (st.tab === "svc" && st.asgBoard && asgUi() ? "" : deptTop()) + barSum([dutyBar(), hvBar(), noteBar(), lgOwnerBar()])) + (bGate ? "" : st.tab === "ctl" ? ctlView() : st.tab === "dash" ? dashView() : st.tab === "naudit" ? naView() : st.tab === "nlog" ? nlView() : st.tab === "board" ? boardView() : st.tab === "svc" ? svcView() : st.tab === "desk" ? deskView() : st.tab === "work" ? hubView() : st.tab === "tpl" ? tplView() : st.tab === "log" ? logView() : st.tab === "rooms" ? archView() : st.tab === "settings" ? settingsView() : st.tab === "shift" ? shiftView() : laterView(st.tab));
     fitBar(fsOn ? $("view").querySelector(".fsbar") : null);
+    ctFit();
     // [web] 2026-12-17 흐름 명확화 1: "이 화면 · 지금 할 일" 줄은 작업대 맨 위(제목 줄 바로 아래, 띠들보다 위)로 — 띠는 hubView보다 먼저 그려지므로 그린 뒤 옮긴다
     if (!fsOn && st.tab === "work") { const nl = $("view").querySelector(".hub .nowl"), bb = $("view").querySelector(".backbar"); if (nl) { if (bb) bb.after(nl); else $("view").prepend(nl); } }
     // [web] 2026-12-14 UHC 디자인 기준 v1 적용 2번(결정 246 = 가 "분류 칩 → 맨 위 요약 카드"): 현황판의 분류(.cats)를 화면 맨 위(보기 전환 바로 아래)로 옮겨 요약 카드로 보인다.
@@ -11005,7 +11004,15 @@
   // 사이드바가 머리 바로 아래 붙도록 머리 높이를 잰다(글자 크게·줄바꿈에 따라 바뀜)
   // [web] 2026-12-14 UI 다듬기 v3.76 ①: 머리줄이 두 줄 이상(좁은 창 · Safari 확대 · 가+ · English)이면 따라오지 않게(html.hd-tall, web/web.css) — 붙은 머리줄 + 미마감 띠가 화면을 20~30% 덮던 것.
   //   --stk = 지금 화면 위에 붙어 있는 높이(머리줄 · 미마감 띠) → html scroll-padding-top(화면 안 이동이 그 밑으로 숨지 않게)
+  // 청소표가 카드보다 넓으면(재검수 C4): ① 칸을 좁힘(cttight) ② 그래도 넓으면 표만 카드 안에서 옆으로 밂(ctslide) — 화면 전체는 밀리지 않는다
+  function ctFit() {
+    const w = document.querySelector("#view .ctwrap"); if (!w) return;
+    const wide = () => w.scrollWidth > w.clientWidth + 1;
+    w.classList.remove("cttight", "ctslide"); if (innerWidth < 1024 || !wide()) return;
+    w.classList.add("cttight"); if (wide()) w.classList.add("ctslide");
+  }
   function fitHead() {
+    ctFit();
     const hd = document.querySelector("header"), R = document.documentElement; if (!hd) return;
     const top = hd.querySelector(".top"), h = hd.getBoundingClientRect().height;
     const tall = innerWidth > 600 && !!top && (() => { const T = top.getBoundingClientRect().top; return [...top.children].some(c => { const r = c.getBoundingClientRect(); return r.height > 0 && r.top - T > 30; }); })();

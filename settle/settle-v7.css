@@ -25,6 +25,7 @@ body.sv7{background:var(--bg);background-image:var(--bg-grid,none);background-re
 @media (min-width:1100px){
   body.sv7{padding-left:200px}
   .sv7-rail{position:fixed;z-index:30;left:0;top:0;bottom:0;width:200px;display:flex;flex-direction:column;gap:2px;padding:18px 12px 12px;background:var(--rail);color:var(--rail-ink);overflow-y:auto}
+  :root[data-theme=dark] .sv7-rail{border-right:1px solid var(--hair)}   /* 2026-12-23 결정 481: 줄 바탕 = 화면 바탕이라 경계는 얇은 선으로 */
   .sv7-lg{display:block;margin:0 0 14px;padding:4px 10px;border:0;background:none;color:var(--rail-ink);text-align:left;cursor:pointer;border-radius:var(--r-ctl)}
   .sv7-lg b{display:block;font:800 24px/1 var(--font-num);letter-spacing:.06em}
   .sv7-lg small{display:block;margin-top:6px;font:600 10.5px/1 var(--font-num);letter-spacing:.22em;color:var(--rail-mut)}

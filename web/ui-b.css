@@ -280,6 +280,8 @@ table.ct tr.ck-lite td.ctsent .lnk,table.ct tr.ck-full td.ctsent .lnk{color:#000
 .fshk .fswb::before{content:"";display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;background:var(--live);box-shadow:0 0 6px var(--live);vertical-align:1px}
 .fshk .fshb{min-height:44px;min-width:44px;border:0;border-radius:22px;background:var(--fill);font-size:14px;padding:0 12px}
 .fshk .fshb.snd{min-width:44px;padding:0}
+/* 2026-12-23 단순 화면(룸메이드 · 시설) 화면 모드 단추 — 머리줄이 없어 [EN] 앞에. 소리 단추와 같은 크기 */
+.fshb.fsth{min-width:44px;padding:0;display:inline-grid;place-items:center}.fshb.fsth svg{width:20px;height:20px;display:block}
 .fshk .fshb.end{padding:0 14px;font-size:15px}
 /* 새 내용 · 배정 변경 카드: 노랑 · 주황 넓은 칠 → 흰 면 + 앞 점(뜻은 그대로) */
 .fshk .fsnews,.fshk .fsasgc{background:var(--card);border:1px solid var(--hair);box-shadow:var(--shadow-1);font-size:15px;font-weight:600}

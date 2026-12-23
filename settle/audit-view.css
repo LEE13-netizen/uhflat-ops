@@ -208,3 +208,8 @@ body{background:var(--bg-grid,none),var(--bg)}
 .pl-r .pl-tag { flex: 1 0 100%; text-align: right; color: var(--warn); font-weight: 700; white-space: normal; }
 .fp-s { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .fp-s .btn { min-height: 44px; }
+/* 결정 477: 직접 확인 */
+.pl-r.pl-direct .pst { color: var(--warn); } .pl-r.pl-directok .pst { color: var(--ok); } .pl-r.pl-nomethod .pst { color: var(--muted); font-weight: 600; }
+.dx .dx-ok { color: var(--ok); font-weight: 700; } .dx .btn { min-height: 44px; }
+/* 풀이 · 안내 줄은 틀린 줄이 아니므로 빨간 점을 붙이지 않음(휴대폰에서는 글자를 가렸음) */
+.av-list .probs.pl > li.pl-xp::before { content: none; }

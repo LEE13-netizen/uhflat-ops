@@ -2616,7 +2616,7 @@
         ${""/* 2026-12-18 결정 307 = 가: 운영판 객실 그림은 배치도 하나 — [블록] · 이전 도면은 큰 단추에서 빼고 「예전 보기」 작은 줄로만(실제 코드 삭제는 남는 쪽에 기능이 다 있는지 시험한 뒤 마지막 PR) */}<span class="fpold sub">${mode === "fp" ? "" : `<button type="button" class="lnk" data-bmode="fp" aria-pressed="false">← 배치도로</button> · `}예전 보기 <button type="button" class="lnk" data-bmode="grid" aria-pressed="${mode === "grid"}">블록</button> · <button type="button" class="lnk" data-bmode="plan" aria-pressed="${mode === "plan"}">층</button> · <button type="button" class="lnk" data-bmode="stack" aria-pressed="${mode === "stack"}">건물 전체</button></span>
       </div>
       ${!demo ? catStrip(K) : ""}
-      ${fset ? `<p class="bfline">「${esc(K.label[st.bf] || "")}」 객실 ${countIn(fset)}실만 보는 중 <button type="button" class="lnk" data-bf="${esc(st.bf)}">전체 보기</button></p>` : ""}
+      ${fset ? `<p class="bfline">「${esc(K.label[st.bf] || "")}」 객실 ${countIn(fset)}실만 보는 중 <button type="button" class="lnk" data-bf="${esc(st.bf)}">전체 보기</button>${(x => x && x.pace ? `<br><b class="bfpace">${esc(x.pace)}</b>` : "")(st.bf === "o-arrnot" && openItems().find(i => i && i.k === "o-arrnot"))}</p>` : ""}
       ${!demo && (st.bf === "c-in" || (!st.bf && arrNight() && arrYesterday().length)) ? arrCard(K) : ""}
       ${bAway ? `<p class="bfline bawayl">찾는 객실은 ${esc(bAway)}에 있습니다. ${esc(bName(st.rb))} 근무 화면에서는 ${esc(bName(st.rb))}만 보입니다.</p>` : ""}
       <div class="rbar bfil${mode === "fp" ? " fpone" : ""}">
@@ -5797,7 +5797,8 @@
     // [web] 2026-11-30(3단계-2) 예측("15시 N실 부족 예상") 대신 실제 숫자: 필요 시간당 N실(남은 당일 입실 ÷ 남은 시간) · 최근 1시간 실제 M실.
     //   빨강 = 12시 이후 필요 > 실제, 또는 15시 지남
     const rk = !lk ? K.risk || {} : (() => { const now = Date.now(), left = n("o-arrnot"), doneHr = svcRows().filter(x => x.r && x.r.b === st.rb && (x.type === "out" || K.sets["c-in"].has(x.id)) && x.s && x.s.done && x.s.done.at && now - x.s.done.at <= 3600000).length; return { left, doneHr, minsLeft: 15 * 60 - nowMin }; })(), needHr = rk.left && rk.minsLeft > 0 ? Math.ceil(rk.left / (rk.minsLeft / 60)) : 0;
-    const arrIt = () => it("o-arrnot", nowMin >= 15 * 60 ? "입실 준비 안 됨 · 15시 지남" : "입실 준비 안 됨", nowMin >= 15 * 60 || (nowMin >= 12 * 60 && needHr > (rk.doneHr || 0)) ? "hot" : "warn", "board", `15시까지 남은 오늘 입실 ${rk.left || 0}실을 끝내려면 시간당 ${needHr}실이 필요합니다. 최근 1시간에 실제로 ${rk.doneHr || 0}실을 입실 가능으로 바꿨습니다.`);
+    const arrIt = () => Object.assign(it("o-arrnot", nowMin >= 15 * 60 ? "입실 준비 안 됨 · 15시 지남" : "입실 준비 안 됨", nowMin >= 15 * 60 || (nowMin >= 12 * 60 && needHr > (rk.doneHr || 0)) ? "hot" : "warn", "board", `15시까지 남은 오늘 입실 ${rk.left || 0}실을 끝내려면 시간당 ${needHr}실이 필요합니다. 최근 1시간에 실제로 ${rk.doneHr || 0}실을 입실 가능으로 바꿨습니다.`), { pace });
+    const pace = nowMin >= 12 * 60 && rk.minsLeft > 0 && rk.left ? `필요 시간당 ${needHr}실 · 최근 1시간 ${rk.doneHr || 0}실` : "";   // 결정 473: 띠 칩에서 뺀 숫자 — 칩을 누르면 거른 화면 안내 줄(.bfline)에 보인다(휴대폰은 title이 안 보임)
     const fmOpen = fxTasks().length;   // 2026-12-21: 커맨드 센터 「열린 하자」와 같은 함수 · 누르면 같은 목록(data-fxlist)
     let L = [];
     const chkIt = () => it("o-chk", nowMin >= 11 * 60 ? "연박 확인 안 됨 · 11시 지남" : "연박 확인 필요", r === "FO" || nowMin >= 11 * 60 ? "hot" : "warn", "board", "앞뒤 예약의 성함이 다른 연박입니다. 프론트가 실제 퇴실 / 연박 맞음으로 확정하기 전에는 정비 목록에 올라가지 않습니다.");

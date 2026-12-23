@@ -1,6 +1,7 @@
 // 긴급 알림 띠(결정 485 · DB 규칙 0103, web/sos.js) 화면 시험 — 서버는 흉내(가짜 chat_sos 목록, 밖으로 보내지 않음)
 //   ① 띠 = 종류 · 위치 · "119 · 전화가 먼저" · 아직 아무도 확인 안 함 · 글 본문 없음 · 단추 44px
 //   ② [확인했습니다] → chat_sos_ack · "✓ 확인함" · 확인한 이름  ③ [잘못 울림] → chat_sos_end(false) → 작은 줄 + [다시 알리기] → chat_sos_reopen
+//   ⑩ 0103 없는 서버 = [긴급] 단추 숨김(화면이 먼저 배포되는 동안)
 //   ⑨ 한 사람 제한(0103 limited) → 고르는 창에 "전화하세요"
 //   ④ [글 보기] → OPS.Chat.open(글 번호)  ⑤ 새 긴급이 오면 긴급 소리(처음 불러올 때는 안 남)  ⑥ 0103 없는 서버 = 띠 없음 · 오류 없음  ⑦ 휴대폰 360 옆 넘침 0
 // 이 시험이 보지 못하는 것: 실제 실시간 연결 · 실제 휴대폰 잠금 화면 푸시(대표 확인 목록) · 서버 판정(tools/qa/sql/0103-chat-sos-local-test.sql)
@@ -62,7 +63,14 @@ const calls = p => p.evaluate(() => window.__calls.map(c => c[0]).join(','));
     rec('오류 없음', !errs.length, errs.join(' | '));
     await ctx.close(); }
   { const { ctx, p, errs } = await page(b, { old: true }); const B = await bar(p);
-    rec('⑥ 0103 없는 서버 → 띠 없음 · 오류 없음', B === null && !errs.length, JSON.stringify(B) + errs.join('|')); await ctx.close(); }
+    rec('⑥ 0103 없는 서버 → 띠 없음 · 오류 없음', B === null && !errs.length, JSON.stringify(B) + errs.join('|'));
+    const nb = await p.evaluate(() => { document.body.insertAdjacentHTML('beforeend', '<div class="chin ro"><button type="button" class="sosbtn">긴급</button><span>공용 계정은 읽기만 합니다. <span class="sosro">[긴급]</span></span></div>');
+      const bt = document.querySelector('.chin .sosbtn'), ro = document.querySelector('.chin .sosro');
+      return { btn: getComputedStyle(bt).display, ro: getComputedStyle(ro).display, html: window.OPS_SOS.btnHtml(), on: window.OPS_SOS.state().on }; });
+    rec('⑩ 0103 없는 서버 → [긴급] 단추 · 공용 계정 "[긴급]" 글 숨김(새로 그려도 없음)', nb.btn === 'none' && nb.ro === 'none' && nb.html === '' && nb.on === false, JSON.stringify(nb));
+    await ctx.close(); }
+  { const { ctx, p } = await page(b, {}); const v = await p.evaluate(() => { document.body.insertAdjacentHTML('beforeend', window.OPS_SOS.btnHtml()); return getComputedStyle(document.querySelector('.sosbtn')).display; });
+    rec('⑩ 0103 있는 서버 → [긴급] 단추 보임', v !== 'none', v); await ctx.close(); }
   { const { ctx, p } = await page(b, { none: true }); const B = await bar(p);
     rec('⑥ 긴급이 없으면 띠 없음', B === null, JSON.stringify(B)); await ctx.close(); }
   { const { ctx, p, errs } = await page(b, { mobile: true }); let B = await bar(p);

@@ -28,7 +28,7 @@
   async function load() {
     if (!sb() || S.on === false) return;
     try { S.list = (await rpc("chat_sos_list")) || []; S.on = true; }
-    catch (e) { if (missing(e)) { S.on = false; paint(); return; } return; }
+    catch (e) { if (missing(e)) { S.on = false; noSos(); paint(); return; } return; }
     // 새로 열린 긴급(처음 불러올 때는 소리 없이 — 이미 본 것으로)
     const fresh = S.list.filter(x => !x.ended_at && !S.seen.has(x.id + ":" + (x.armed_at || x.at)));
     S.list.forEach(x => S.seen.add(x.id + ":" + (x.armed_at || x.at)));
@@ -86,8 +86,12 @@
     if (S.ch || !sb() || !sb().channel) return;
     try { S.ch = sb().channel("chat:sos").on("postgres_changes", { event: "*", schema: "public", table: "chat_sos" }, () => load()).subscribe(); } catch (e) {}
   }
+  // 서버에 0103이 없다고 확인되면 [긴급] 단추 · 공용 계정 안내의 "[긴급]" 글을 숨김(누르면 못 보내므로, Ops 11기).
+  // 모르는 동안(null)은 보임. 다음 접속(mount)에서 다시 확인 → 적용됐으면 다시 나타남
+  function noSos() { document.documentElement.classList.toggle("nosos", S.on === false); }
   function mount() {
     if (!sb() || !OPS.Auth) return;
+    if (S.on === false) { S.on = null; noSos(); }
     load().then(() => { if (S.on) subscribe(); });
     setInterval(() => { if (!document.hidden && S.on !== false) load(); else if (S.on) paint(); }, 30000);   // 실시간이 끊겨도 30초 안에 · "n분 전" 새로
   }
@@ -101,7 +105,7 @@
     ok: ["✓ 긴급 알림을 보냈습니다 — 호수 · 상황을 글로 더 적어 주세요.", "✓ Emergency alert sent — add the room and details in a message."],
     lim: ["채팅에는 올렸지만 휴대폰 알림은 나가지 않았습니다(짧은 시간에 여러 번 보냄) — 전화하세요", "Posted to chat, but no phone alert was sent (too many in a short time) — call by phone"],
     fail: ["못 보냈습니다 — 전화하세요", "Not sent — call by phone"], again: ["다시", "Retry"] }[k][en() ? 1 : 0]);
-  function btnHtml() { return `<button type="button" class="sosbtn" data-sosbtn="1" aria-haspopup="dialog">${esc(T("btn"))}</button>`; }
+  function btnHtml() { if (S.on === false) return ""; return `<button type="button" class="sosbtn" data-sosbtn="1" aria-haspopup="dialog">${esc(T("btn"))}</button>`; }
   function pick() {
     let d = $("sospick"); if (d) d.remove();
     d = document.createElement("div"); d.id = "sospick"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true"); d.setAttribute("aria-label", T("title"));

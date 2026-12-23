@@ -1111,7 +1111,7 @@
   }
   function inputHtml() {
     const sosB = G.OPS_SOS && G.OPS_SOS.btnHtml ? G.OPS_SOS.btnHtml() : "";   // [긴급] 단추(결정 486, web/sos.js) — 공용 계정도
-    if (!personal()) return `<div class="chin ro">${sosB}<span>공용 계정은 읽기만 합니다. 글은 개인 계정으로 보내 주세요. 사람이 위험하거나 불이 나면 [긴급].</span></div>`;
+    if (!personal()) return `<div class="chin ro">${sosB}<span>공용 계정은 읽기만 합니다. 글은 개인 계정으로 보내 주세요. <span class="sosro">사람이 위험하거나 불이 나면 [긴급].</span></span></div>`;
     return `<div class="chatt" id="chatAtt" hidden></div><div class="chin">
       <div class="chpick" id="chatPick" hidden></div>
       <div class="chprev" id="chatPrev" aria-live="polite"></div>

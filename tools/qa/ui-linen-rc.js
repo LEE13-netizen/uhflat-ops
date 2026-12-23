@@ -51,7 +51,7 @@ const prep = (page, steps) => page.evaluate(async ([D, steps]) => {
   await go(page, 'svc'); await page.waitForTimeout(700);
 
   const tap = sel => page.locator('#dlg ' + sel).click();
-  const refs = () => page.evaluate(() => [...document.querySelectorAll('#dlg .lndef p > b[data-noi18n]')].map(x => x.textContent).join('/'));   // 이 방 기본 / (다르면) 걷은 것 기본
+  const refs = () => page.evaluate(() => [...document.querySelectorAll('#dlg .lndef p > b')].map(x => x.textContent).join('/'));   // 이 방 기본 / (다르면) 걷은 것 기본
   // ① 재실 일반 청소
   let l = await lnOf(page, S1);
   rec('①-1 재실 줄: 미리 채운 걷음 없음 · "린넨: [완료]를 누르고 [이상 없음] 1번"', l && /린넨: \[완료\]를 누르고/.test(l) && !/걷음 큰수건/.test(l), l);

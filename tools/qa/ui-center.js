@@ -23,6 +23,13 @@ const ROWS = [
   { id: 13, at: '2026-12-02T00:12:00Z', uid: null, name: null, dept: null, kind: 'auto', body: '▶ 1203 청소 시작 · 김메이드', rooms: ['main-1203'], bld: 'main', mention_uids: [], mention_depts: [] },
   { id: 14, at: '2026-12-02T00:20:00Z', uid: 'u-hk1', name: '시험메이드', dept: 'HK', kind: 'user', body: '1405 수건 확인했어요', rooms: ['annex-1405'], bld: 'annex', mention_uids: [], mention_depts: [] }
 ];
+const OOO = async (page, ph) => {   // ㉕ 재검수 ⑤ B1: 판매 중지 방은 커맨드 센터 배치도에서도 글자 「판매 중지」(공실 · 입실 대기로 보이지 않음)
+  const put = on => page.evaluate(async on => { const g = window.__guardRole; window.__guardRole = 'MG'; await OPS.Store.set('ooo', window.__oo, { on, roomId: window.__oo, why: '시험', at: Date.now(), by: '시험', role: 'MG' }); window.__guardRole = g; }, on);
+  if (ph) { await page.evaluate(() => { const i = document.querySelector('.fpw.cc .fph .opsth i.s-rdy'); if (i) i.closest('.fph').click(); }); await page.waitForTimeout(400); }
+  const id = await page.evaluate(() => { const L = [...document.querySelectorAll('.fpw.cc .fpc.ops.s-rdy[data-room]')], e = L.find(x => !/\b(job|need|hot)\b/.test(x.className)) || L[0]; return window.__oo = e ? e.dataset.room : null; }); if (!id) return { id };
+  await put(true); await page.waitForTimeout(700);
+  const r = await page.evaluate(id => { const e = document.querySelector(`.fpw.cc .fpc.ops[data-room="${id}"]`); return { t: e.innerText.replace(/\s+/g, ' '), ooo: e.classList.contains('s-ooo'), over: e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1 }; }, id); await put(false); await page.waitForTimeout(500);
+  return { id, ...r, ok: r.ooo && /판매 중지/.test(r.t) && !r.over }; };
 async function boot(b, auth, opt) {
   opt = opt || {};
   const { ctx, page, log } = await open(b, { role: auth.dept === 'HK' ? 'hk' : auth.dept === 'FM' ? 'fm' : 'fo', mobile: !!opt.mobile });
@@ -148,6 +155,7 @@ async function boot(b, auth, opt) {
         return { rows: rows.length, chat: !document.getElementById('ccChat').hidden, order: firstQuiet === -1 || lastLive < firstQuiet, mem: localStorage.getItem('opsFrameUi:ccmode') }; });
       if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '/center-map.png' });
       rec('④ [현황판 크게] = 모든 층 · 할 일 있는 층이 맨 위(324) · 채팅 칸 숨김 · 고른 보기 기억', mp.rows > 1 && !mp.chat && mp.order && /map/.test(mp.mem || ''), JSON.stringify(mp));
+      { const o = await OOO(page); rec('㉕ [현황판 크게]: 판매 중지 방 = 「판매 중지」 칸 · 넘침 없음', !!o.ok, JSON.stringify(o)); }
       await page.click('[data-ccmode="both"]'); await page.waitForTimeout(400);
       await shut(page); await go(page, 'board'); await page.waitForTimeout(500);
       const o = await page.evaluate(() => ({ on: document.body.classList.contains('cc-on'), pane: (() => { const p = document.getElementById('chatPane'); return p ? { hidden: p.hidden, inCc: document.getElementById('ccChat').contains(p) } : null; })(), ccHidden: document.getElementById('ccChat').hidden }));
@@ -577,6 +585,7 @@ async function boot(b, auth, opt) {
       await page.click('[data-ccmode="map"]'); await page.waitForTimeout(400);
       const p = await page.evaluate(() => ({ rows: document.querySelectorAll('.fpw.cc .fph').length, ov: document.documentElement.scrollWidth - innerWidth }));
       rec('⑥ 휴대폰 [배치도]: 층 줄 · 넘침 0', p.rows > 0 && p.ov <= 0, JSON.stringify(p));
+      { const o = await OOO(page, true); rec('㉕ 휴대폰 [배치도] 펼친 층: 판매 중지 방 = 「판매 중지」 칸 · 넘침 없음', !!o.ok, JSON.stringify(o)); }
       rec('오류 없음(휴대폰)', !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).slice(0, 2).join(' | ') || '없음');
       await ctx.close(); }
     // ㉔ 2026-12-21 시험 운영 리허설 R2: 「같이」 배치도가 처음 여는 동 = 담당 동 → 근무 동 → 이 기기에서 지난번 고른 동(할 일 많은 신관이 아니라)

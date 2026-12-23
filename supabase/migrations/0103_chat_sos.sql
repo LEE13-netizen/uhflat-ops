@@ -9,7 +9,9 @@
 --      "~였어요 · ~했어요" 말끝은 빼지 않는다(진짜 신고 말끝: 쓰러지셨어요 · 불이 났어요 · 다치셨어요 · 갇히셨어요).
 --   2) 판정 = 서버 또는 화면(규칙 · AI) 어느 한쪽이라도 sos면 울림. 어긋난 건은 chat_sos.srv_kind · scr_kind에 남는다(글 번호 · 종류만).
 --   3) public.chat_sos: 긴급 한 건(첫 글 · 묶인 글 · 확인한 사람 · 끝 · 다시 알리기). 본문 없음. 같은 지점 로그인 직원 읽기(실시간).
---      묶음: 같은 방 · 같은 종류 10분, 또는 같은 사람 · 같은 종류 3분. 둘 다 호수 없는 다른 사람 글은 묶지 않음. 닫힌 건에는 묶지 않음.
+--      묶음: 같은 방 · 같은 종류 10분, 또는 같은 사람 · 같은 종류 3분(한쪽에 호수가 없거나 호수가 같을 때만). 둘 다 호수 없는 다른 사람 글은 묶지 않음. 닫힌 건에는 묶지 않음.
+--      첫 글에 호수가 없었는데 묶인 글이 호수를 알려 주면 위치를 채우고 "위치: 본관 1503" 알림을 한 번 더.
+--      울리기에서 오류가 나도 글은 저장되고 보통 채팅 푸시(긴급 표시)로 나감, 오류는 private.chat_sos_err. 한 사람 제한은 개인 계정만.
 --   4) 받는 사람 = 근무 중 전 부서 + 모든 부서장 · 책임 매니저 · OWNER + 근무 중 0명인 부서는 그 부서 활성 전원 + 글에서 부른 사람. 동 구분 없음 · 쓴 사람 · 비활성 제외.
 --   5) 푸시 = 종류 · 위치만("긴급 — 사람이 다침 · 갇힘 · 본관 1503 · 확인", 호수 없으면 "○○에게 전화" — 낸 사람이 위치를 가장 빨리 앎). 글 본문 · 손님 정보 없음. 누르면 그 글.
 --      아무도 [확인했습니다]를 안 누르면 ring1u(3분) · ring2u(6분)에 다시 울림. 한 사람 10분 5건(sos_user_min · sos_user_max)을 넘으면 화면 띠만.
@@ -35,11 +37,14 @@ returns text language plpgsql immutable set search_path = '' as $f$
 declare b text := lower(coalesce(p_body, '')); f boolean; p boolean;
 begin
   if b = '' then return null; end if;
-  f := b ~ '(불이 ?(났|나(요|서|는|고|$)|붙)|불 ?났|불이야|불 ?붙|불길|화재|연기(가|도)? ?(나|자욱|많|차|냄새)|탄 ?내|타는 ?냄새|가스 ?(냄새|누출|새|샘|샌)|경보기(가)? ?(울|작동)|스프링클러|소화기 ?(써|썼|사용했|뿌)|\mfire\M|smoke|burning smell|gas (leak|smell)|smells? (of |like )?gas)';
-  p := b ~ '(다쳤|다치셨|다침|다친 ?(분|사람|손님|직원)|부상|피가 ?(나|많이)|출혈|쓰러|기절|실신|의식(이)? ?(없|잃)|숨(을)? ?(안|못) ?(쉬|쉼)|호흡(이)? ?(곤란|없|이상)|자해|자살|갇혔|갇히|갇혀|갇힘|침입|위협|폭행|감전|구급(차|대)|(^|[^0-9])119([^0-9호동]|$)|injur|hurt|bleed|unconscious|faint|collaps|not breathing|can''?t breathe|trapped|stuck in|intruder|self.?harm|suicide|assault|ambulance|electric shock)';
+  f := b ~ '(불이 ?(났|나(요|서|는|고|$)|붙)|불 ?났|불이야|불 ?붙|불길|불 ?타|불꽃(?! ?놀이)|화재(?! ?(보험|훈련|예방|안전 ?교육))|연기(가|도)? ?(나(요|서|는|고|네|와|옵|$|[ .!?~])|자욱|많|차|냄새|보여|보이|올라|피어|퍼져|가득)|탄 ?내|타는 ?냄새|그을|(방|복도|실내|객실|거실)[^.!?]{0,6}뿌(예|옇)|가스 ?(냄새|누출|새|샘|샌|소리)|경보기(가)? ?(울|작동)|스파크|스프링클러|소화기 ?(써|썼|사용했|뿌)|\mfire\M(?! ?(extinguisher|exit|escape|drill|insurance))|smoke|spark|burning smell|gas (leak|smell)|smells? (of |like )?gas)'
+       or b ~ '^[^가-힣a-z]*((본관|신관) ?)?([0-9]+ ?(층|호)? ?)?(복도|계단|방|객실)?(에서|에)? ?연기[ !.~?]*$';   -- "4층 연기"처럼 짧은 말(Ops 11기 3)
+  -- 담배 연기는 불이 아님(단 "불이 · 화재 · fire"가 함께 있으면 울림)
+  if f and b ~ '(담배|흡연|cigarette|smoking|vape)' and b !~ '(불이|불 ?났|불 ?붙|불길|불꽃|화재|\mfire\M)' then f := false; end if;
+  p := b ~ '(다쳤|다치셨|다침|다친 ?(분|사람|손님|직원)|부상|피가 ?(나|많이)|피(를)? ?흘리|출혈|쓰러|기절|실신|의식(이)? ?(없|잃)|숨(을)? ?(안|못) ?(쉬|쉼)|호흡(이)? ?(곤란|없|이상)|안 ?일어나(세요|셔|요|신|시)|깨워도|반응(이)? ?(없|안)|(머리|얼굴|사람|손님)[^.!?]{0,8}부딪|부딪히셨|계단에서 ?(굴|구르|넘어|떨어)|(엘리베이터|엘베|승강기)[^.!?]{0,15}(사람|갇)|안에 사람 ?(있|갇)|(모르는|낯선) ?사람[^.!?]{0,12}(들어|있)|칼(을)? ?(들|휘두)|흉기|며칠째|비상 ?벨|자해|자살|갇혔|갇히|갇혀|갇힘|침입|위협|폭행|감전|구급(차|대)|(^|[^0-9])119([^0-9호동]|$)|injur|hurt|bleed|unconscious|faint|collaps|not breathing|can''?t breathe|trapped|stuck (in|inside) (the |an? )?(elevator|lift|room|bathroom|toilet)|fell (down|over)|has fallen|intruder|self.?harm|suicide|assault|ambulance|electric shock)';
   if not (f or p) then return null; end if;
   if b !~ '(다시|또 |또$|아직|계속|again|still)'
-     and b ~ '(점검 ?(끝|완료|했|함|예정|일정)|소방 ?(점검|훈련)|이상 ?(없|무)|괜찮아(졌|짐|지셨)|껐(습니다|어요|음)|꺼졌|(어제|아까|지난번|지난 ?주|며칠 ?전)[^.!?]{0,15}(났던|었던|였던|했던|있었)|사용법|하는 ?법|방법(이|은)? ?(뭐|어떻게|알려))' then
+     and b ~ '(점검 ?(끝|완료|했|함|예정|일정)|소방 ?(점검|훈련)|이상 ?(없|무)|괜찮아(졌|짐|지셨)|(지금은|이제는?|현재는?) ?(괜찮|이상 ?없|정상|안 ?나)|껐(습니다|어요|음)|꺼졌|(어제|아까|지난번|지난 ?주|며칠 ?전)[^.!?]{0,15}(났던|었던|였던|했던|있었)|사용법|하는 ?법|방법(이|은)? ?(뭐|어떻게|알려))' then
     return null;
   end if;
   return case when f then 'fire' else 'person' end;
@@ -77,6 +82,13 @@ drop policy if exists "chat sos same branch" on public.chat_sos;
 create policy "chat sos same branch" on public.chat_sos for select to authenticated
   using (branch_id = (select private.fb_branch()));
 comment on table public.chat_sos is '긴급 알림(0103, 결정 485). 글 본문 없음. 함수로만 씀';
+-- 울리기 오류 기록(글 번호 · 오류 코드 · 오류 글만, 본문 없음). 직원 접근 없음
+create table if not exists private.chat_sos_err (
+  id bigint generated always as identity primary key,
+  at timestamptz not null default now(),
+  msg_id bigint, state text, err text
+);
+revoke all on table private.chat_sos_err from public, anon, authenticated;
 
 -- 3) 받는 사람 ------------------------------------------------------------------------------
 create or replace function private.chat_sos_targets(p_branch text, p_except uuid, p_extra uuid[])
@@ -104,7 +116,7 @@ returns text language sql immutable set search_path = '' as $f$
 $f$;
 revoke execute on function private.chat_sos_place(text) from public, anon, authenticated;
 
--- 푸시 한 번(본문 없음). p_tag = '' · '다시 알림' · '응답 없음 n분' · '상황 끝' · '잘못 울림'
+-- 푸시 한 번(본문 없음). p_tag = '' · '위치'(나중에 호수가 옴) · '다시 알림' · '응답 없음 n분' · '상황 끝' · '잘못 울림'
 create or replace function private.chat_sos_push(s public.chat_sos, p_tag text)
 returns void language plpgsql security definer set search_path = '' as $f$
 declare u uuid[]; m public.chat_msgs; lbl text;
@@ -116,6 +128,7 @@ begin
   perform private.chat_out_put('push-send', s.msg_id, jsonb_build_object('act', 'send', 'branch', s.branch_id, 'uids', to_jsonb(u), 'kind', 'sos',
     'ref', s.msg_id::text,
     'title', case when p_tag in ('상황 끝', '잘못 울림') then p_tag || ' — ' || lbl || ' · ' || case when s.rid is null and coalesce(s.by_name, '') <> '' then s.by_name || '에게 전화' else private.chat_sos_place(s.rid) end
+                  when p_tag = '위치' then '긴급 — ' || lbl || ' · 위치: ' || private.chat_sos_place(s.rid)
                   else '긴급 — ' || lbl || ' · ' || case when s.rid is null and coalesce(s.by_name, '') <> '' then s.by_name || '에게 전화' else private.chat_sos_place(s.rid) end || ' · ' || case when p_tag <> '' then p_tag else '확인' end end,
     'body', '', 'url', '?chat=' || s.msg_id, 'tag', 'sos-' || s.id, 'urgent', p_tag not in ('상황 끝', '잘못 울림')));
   update public.chat_sos set pushes = pushes + 1 where id = s.id;
@@ -137,13 +150,21 @@ begin
   select * into s from public.chat_sos x
    where x.branch_id = m.branch_id and x.kind = k and x.ended_at is null
      and ((v_rid is not null and x.rid = v_rid and x.at > m.at - make_interval(mins => gr))
-          or (m.uid is not null and x.by_uid = m.uid and x.at > m.at - make_interval(mins => gu)))
+          or (m.uid is not null and x.by_uid = m.uid and x.at > m.at - make_interval(mins => gu)
+              and (x.rid is null or v_rid is null or x.rid = v_rid)))   -- 같은 사람이라도 다른 방이면 따로 울림(Ops 11기 1)
    order by x.at desc limit 1;
   if found then
-    update public.chat_sos set msgs = msgs || m.id where id = s.id;
+    if s.rid is null and v_rid is not null then   -- [긴급] 단추 → 나중에 호수: 위치를 채우고 위치 알림 한 번 더
+      update public.chat_sos set msgs = msgs || m.id, rid = v_rid where id = s.id returning * into s;
+      if not s.limited then perform private.chat_sos_push(s, '위치'); end if;
+    else
+      update public.chat_sos set msgs = msgs || m.id where id = s.id;
+    end if;
     return;
   end if;
-  select count(*) into n from public.chat_sos x where m.uid is not null and x.by_uid = m.uid and x.at > now() - make_interval(mins => um);
+  -- 한 사람 제한은 개인 계정만(공용 PIN 계정은 여러 사람이 씀 — Ops 11기 4)
+  select count(*) into n from public.chat_sos x where m.uid is not null and x.by_uid = m.uid and x.at > now() - make_interval(mins => um)
+     and exists (select 1 from public.profiles pr where pr.user_id = m.uid);
   insert into public.chat_sos (branch_id, msg_id, kind, srv_kind, scr_kind, src, rid, by_uid, by_name, limited)
   values (m.branch_id, m.id, k, p_srv, p_scr, p_src, v_rid, m.uid, m.name, n >= ux)
   returning * into s;
@@ -193,8 +214,21 @@ begin
   ks := private.chat_sos_kind(new.body);
   kc := case when (new.parse ->> 'sos') in ('person', 'fire') then new.parse ->> 'sos' end;
   if ks is not null or kc is not null then
-    perform private.chat_sos_raise(new, case when new.parse ->> 'btn' = 'true' then null else ks end, kc,
-      case when new.parse ->> 'btn' = 'true' then 'button' when ks is not null and kc is not null then 'both' when ks is not null then 'server' else 'screen' end);
+    begin   -- 울리기에서 오류가 나도 글은 남기고 보통 채팅 푸시(긴급 표시)로라도 보냄. 오류는 chat_sos_err에(Ops 11기 2)
+      perform private.chat_sos_raise(new, case when new.parse ->> 'btn' = 'true' then null else ks end, kc,
+        case when new.parse ->> 'btn' = 'true' then 'button' when ks is not null and kc is not null then 'both' when ks is not null then 'server' else 'screen' end);
+    exception when others then
+      insert into private.chat_sos_err (msg_id, state, err) values (new.id, sqlstate, left(sqlerrm, 300));
+      begin   -- 받는 사람은 긴급과 같게, 그것도 안 되면 보통 채팅 받는 사람
+        u := private.chat_sos_targets(new.branch_id, new.uid, coalesce(new.mention_uids, '{}'));
+      exception when others then
+        u := private.chat_targets(new);
+      end;
+      if cardinality(u) > 0 then
+        perform private.chat_out_put('push-send', new.id, jsonb_build_object('act', 'send', 'branch', new.branch_id, 'uids', to_jsonb(u), 'kind', 'chat',
+          'ref', new.id::text, 'title', '긴급 — ' || coalesce(new.name, ''), 'body', '', 'url', '?chat=' || new.id, 'tag', 'chat-' || new.id, 'urgent', true));
+      end if;
+    end;
   else
     u := private.chat_targets(new);
     urg := new.body ~* '(긴급|급해요|급합니다|urgent|asap)';
@@ -224,7 +258,11 @@ begin
                  (select e ->> 'sos' from jsonb_array_elements(case when jsonb_typeof(new.parse -> 'list') = 'array' then new.parse -> 'list' else '[]'::jsonb end) e
                    where (e ->> 'sos') in ('person', 'fire') order by (e ->> 'sos') = 'fire' desc limit 1));
   if kc is not null and (old.parse is null or old.parse ->> 'sos' is distinct from kc) then
-    perform private.chat_sos_raise(new, private.chat_sos_kind(new.body), kc, 'ai');
+    begin
+      perform private.chat_sos_raise(new, private.chat_sos_kind(new.body), kc, 'ai');
+    exception when others then
+      insert into private.chat_sos_err (msg_id, state, err) values (new.id, sqlstate, left(sqlerrm, 300));
+    end;
   end if;
   return null;
 end $f$;
@@ -310,7 +348,8 @@ begin
     return jsonb_build_object('id', r.id, 'at', r.at, 'dup', true, 'sos', true);
   end if;
   return jsonb_build_object('id', r.id, 'at', r.at, 'dup', false, 'sos', true,
-    'sosId', (select x.id from public.chat_sos x where x.msg_id = r.id or r.id = any(x.msgs) limit 1));
+    'sosId', (select x.id from public.chat_sos x where x.msg_id = r.id or r.id = any(x.msgs) limit 1),
+    'limited', coalesce((select x.limited from public.chat_sos x where x.msg_id = r.id limit 1), false));   -- 한 사람 제한 → 화면이 "휴대폰 알림은 나가지 않았습니다 — 전화하세요"(Ops 11기 5)
 end $f$;
 revoke execute on function public.chat_sos_send(text, text, text) from public, anon;
 grant execute on function public.chat_sos_send(text, text, text) to authenticated;

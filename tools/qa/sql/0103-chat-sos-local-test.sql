@@ -27,7 +27,8 @@ begin
     ["화재경보기 점검 끝났습니다 이상 없음", null], ["어제 1203 불났던 거 보고서 올렸어요", null], ["소화기 사용법 알려 주세요", null],
     ["가스 껐습니다", null], ["화재경보기 또 울려요 아까 점검 끝났는데", "fire"], ["1503 불이 나갔어요 전구 교체 부탁", null],
     ["체크인 연기가 가능한가요", null], ["1119호 수건 3장", null], ["119호 수건 2장", null], ["119동 앞 택시", null], ["119에 신고했어요 손님이 쓰러졌어요", "person"], ["1203 생수 2병", null], ["1207 변기 막혔어요", null],
-    ["화재경보기 점검 예정입니다 내일 10시", null], ["소방 훈련 오후 3시", null], ["쓰러졌던 손님 괜찮아지셨어요", null]
+    ["화재경보기 점검 예정입니다 내일 10시", null], ["소방 훈련 오후 3시", null], ["쓰러졌던 손님 괜찮아지셨어요", null],
+    ["청소 연기 나중에 해주세요", null], ["담배 연기 나요 1203", null], ["가스 냄새 났었는데 지금은 괜찮습니다", null], ["key card stuck in the door", null], ["fire extinguisher location?", null], ["화재보험 서류 어디 있어요", null], ["화재 훈련 내일 오전", null], ["4층 연기", "fire"], ["복도에 연기가 보여요", "fire"], ["비상벨 울려요", "person"], ["1203 콘센트에서 불꽃이 튀어요", "fire"], ["쓰레기통이 불타요", "fire"], ["스파크 튀어요 1507", "fire"], ["손님이 안 일어나세요", "person"], ["깨워도 반응이 없어요", "person"], ["손님이 머리를 부딪히셨어요", "person"], ["피 흘리고 계세요 1203", "person"], ["엘리베이터 안에 사람 있어요", "person"], ["모르는 사람이 방에 들어왔어요", "person"], ["칼 들고 있는 사람이 있어요", "person"], ["Guest fell down in the bathroom", "person"], ["콘센트 그을림 있어요", "fire"], ["방이 뿌예요", "fire"], ["가스 소리 나요", "fire"], ["계단에서 구르셨어요", "person"], ["1203 며칠째 문을 안 열어요", "person"], ["guest stuck in the elevator", "person"], ["담배 피우다 불이 났어요", "fire"]
 ]$cases$;
   for e in select * from jsonb_array_elements(cases) loop
     s := private.chat_sos_kind(e ->> 0);
@@ -244,6 +245,52 @@ begin
         and (cases ->> 'noHomeB') = 'true' and (cases ->> 'total')::int = 3
         and position('안드로이드' in j::text) = 0 and position('push.example' in j::text) = 0;
   out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 15 알림 켠 직원: OWNER 전체 · 키핑 본관 부서장 ' || coalesce(e ->> 'on', '?') || '/' || coalesce(e ->> 'total', '?') || ' · 일반 거절 · 담당 동 없음 = 키핑 전체 · 기기 정보 없음 — ' || s || E'\n';
+  if ok then npass := npass + 1; else fails := fails + 1; end if;
+
+  -- 16) 같은 사람이라도 다른 방이면 따로 울림(Ops 11기 1)
+  update public.chat_sos set ended_at = now(), end_why = 'end' where ended_at is null;
+  perform pg_temp.who(hkh);
+  j := pg_temp.tryj($q$select public.chat_send('1203 불났어요', 'cid-sos-g16a')$q$);
+  e := pg_temp.tryj($q$select public.chat_send('1713 불났어요', 'cid-sos-g16b')$q$);
+  perform pg_temp.who(null);
+  ok := (select count(*) from public.chat_sos where ended_at is null and kind = 'fire' and rid in ('main-1203', 'main-1713')) = 2
+        and (select count(*) from private.chat_out where msg_id = (e ->> 'id')::bigint and body ->> 'kind' = 'sos') = 1;
+  out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 16 같은 사람 · 다른 방 = 따로 울림' || coalesce(' ' || (e ->> '_err'), '') || E'\n';
+  if ok then npass := npass + 1; else fails := fails + 1; end if;
+
+  -- 17) [긴급] 단추(호수 없음) → 같은 사람이 3분 안 호수를 적음 = 묶음 · 위치 채움 · "위치: 본관 1503" 알림 1번 · 단추 답에 limited
+  perform pg_temp.who(hkh);
+  j := pg_temp.tryj($q$select public.chat_sos_send('person', '', 'cid-sos-g17a')$q$);
+  e := pg_temp.tryj($q$select public.chat_send('1503 손님 쓰러지셨어요', 'cid-sos-g17b')$q$);
+  perform pg_temp.who(null);
+  select * into r from public.chat_sos where id = (j ->> 'sosId')::bigint;
+  ok := r.rid = 'main-1503' and (e ->> 'id')::bigint = any(r.msgs) and (j ->> 'limited') = 'false'
+        and (select count(*) from private.chat_out where msg_id = r.msg_id and body ->> 'kind' = 'sos' and body ->> 'title' like '%위치: 본관 1503%') = 1
+        and (select count(*) from public.chat_sos where msg_id = (e ->> 'id')::bigint) = 0;
+  out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 17 단추 → 나중에 호수: 묶음 · 위치 채움 · 위치 알림 1번 — ' || coalesce(r.rid, 'null') || E'\n';
+  if ok then npass := npass + 1; else fails := fails + 1; end if;
+
+  -- 18) 공용 PIN은 한 사람 제한(10분 5건)에서 빠짐(여러 사람이 씀, Ops 11기 4)
+  for n in 1..5 loop
+    insert into public.chat_msgs (branch_id, uid, name, dept, kind, body) values ('SEOCHO', pin, '키핑 공용', 'HK', 'user', 'x') returning id into m2;
+    insert into public.chat_sos (branch_id, msg_id, kind, src, by_uid, at, ended_at) values ('SEOCHO', m2, 'person', 'server', pin, now() - interval '5 minutes', now());
+  end loop;
+  perform pg_temp.who(pin, '{"dept":"HK"}');
+  j := pg_temp.tryj($q$select public.chat_sos_send('fire', '1405 연기 나요', 'cid-sos-g18')$q$);
+  perform pg_temp.who(null);
+  ok := (j ->> 'limited') = 'false' and (select count(*) from private.chat_out where msg_id = (j ->> 'id')::bigint and body ->> 'kind' = 'sos') = 1;
+  out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 18 공용 PIN은 한 사람 제한 없음 — limited ' || coalesce(j ->> 'limited', j ->> '_err', 'null') || E'\n';
+  if ok then npass := npass + 1; else fails := fails + 1; end if;
+
+  -- 19) 울리기 오류 → 글은 저장 · 보통 채팅 푸시(긴급 표시) · 오류 기록(Ops 11기 2)
+  execute $x$create or replace function private.chat_sos_raise(m public.chat_msgs, p_srv text, p_scr text, p_src text) returns void language plpgsql as $y$ begin raise exception 'boom'; end $y$$x$;
+  perform pg_temp.who(hkh);
+  j := pg_temp.tryj($q$select public.chat_send('신관 1405 가스 냄새 나요', 'cid-sos-g19')$q$);
+  perform pg_temp.who(null);
+  ok := (j ->> 'id') is not null and exists (select 1 from public.chat_msgs where id = (j ->> 'id')::bigint)
+        and (select count(*) from private.chat_sos_err where msg_id = (j ->> 'id')::bigint and err = 'boom') = 1
+        and (select count(*) from private.chat_out where msg_id = (j ->> 'id')::bigint and body ->> 'kind' = 'chat' and body ->> 'urgent' = 'true') = 1;
+  out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 19 울리기 오류 → 글 남음 · 긴급 표시 채팅 푸시 · 오류 기록' || coalesce(' ' || (j ->> '_err'), '') || ' err=' || (select count(*) from private.chat_sos_err) || ' out=' || (select coalesce(string_agg(body ->> 'kind' || ':' || (body ->> 'urgent'), ','), '-') from private.chat_out where msg_id = (j ->> 'id')::bigint) || E'\n';
   if ok then npass := npass + 1; else fails := fails + 1; end if;
 
   raise exception E'\n%통과 % · 실패 %', out, npass, fails;

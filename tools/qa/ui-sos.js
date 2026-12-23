@@ -1,6 +1,7 @@
 // 긴급 알림 띠(결정 485 · DB 규칙 0103, web/sos.js) 화면 시험 — 서버는 흉내(가짜 chat_sos 목록, 밖으로 보내지 않음)
 //   ① 띠 = 종류 · 위치 · "119 · 전화가 먼저" · 아직 아무도 확인 안 함 · 글 본문 없음 · 단추 44px
 //   ② [확인했습니다] → chat_sos_ack · "✓ 확인함" · 확인한 이름  ③ [잘못 울림] → chat_sos_end(false) → 작은 줄 + [다시 알리기] → chat_sos_reopen
+//   ⑨ 한 사람 제한(0103 limited) → 고르는 창에 "전화하세요"
 //   ④ [글 보기] → OPS.Chat.open(글 번호)  ⑤ 새 긴급이 오면 긴급 소리(처음 불러올 때는 안 남)  ⑥ 0103 없는 서버 = 띠 없음 · 오류 없음  ⑦ 휴대폰 360 옆 넘침 0
 // 이 시험이 보지 못하는 것: 실제 실시간 연결 · 실제 휴대폰 잠금 화면 푸시(대표 확인 목록) · 서버 판정(tools/qa/sql/0103-chat-sos-local-test.sql)
 const { chromium } = require('playwright');
@@ -23,6 +24,7 @@ function stub(opt) {
           if (n === 'chat_sos_ack') x.acks.push({ uid: 'u-me', name: '시험메이드', at: iso(Date.now()) });
           if (n === 'chat_sos_end') Object.assign(x, { ended_at: iso(Date.now()), ended_name: '시험메이드', end_why: a.p_why });
           if (n === 'chat_sos_reopen') { x.reopened.push({ name: '시험메이드', was: x.end_why }); Object.assign(x, { ended_at: null, end_why: null, acks: [], armed_at: iso(Date.now()) }); }
+          if (n === 'chat_sos_send') return { data: { id: 900, sos: true, limited: !!o.lim } };
           return { data: n === 'chat_sos_list' ? JSON.parse(JSON.stringify(L)) : {} };
         } } };
   })(opt);
@@ -74,6 +76,11 @@ const calls = p => p.evaluate(() => window.__calls.map(c => c[0]).join(','));
     await ctx.close(); }
   { const { ctx, p } = await page(b, {}); const tel = await p.evaluate(() => { const a = document.querySelector('#sosbar a[href="tel:119"]'); return a ? getComputedStyle(a).display : 'none'; });
     rec('⑦ PC: [119 전화] 숨김(글만)', tel === 'none', tel); await ctx.close(); }
+  { const { ctx, p, errs } = await page(b, { mobile: true, lim: true });
+    await p.evaluate(() => window.OPS_SOS.pick()); await p.click('#sospick [data-sospk="fire"]'); await p.waitForTimeout(150);
+    const pk = await p.evaluate(() => { const d = document.getElementById('sospick'); return d ? { t: d.innerText, tel: !!d.querySelector('a[href="tel:119"]'), kinds: d.querySelectorAll('[data-sospk=fire],[data-sospk=person]').length } : null; });
+    rec('⑨ 한 사람 제한에 걸린 단추 → 창 그대로 "휴대폰 알림은 나가지 않았습니다 — 전화하세요" · [119 전화]', pk && /휴대폰 알림은 나가지 않았습니다/.test(pk.t) && /전화하세요/.test(pk.t) && pk.tel && pk.kinds === 0 && !errs.length, pk && pk.t + errs.join('|'));
+    await ctx.close(); }
   await b.close();
   console.log(R.every(Boolean) ? '결과: 통과' : '결과: 실패'); process.exit(R.every(Boolean) ? 0 : 1);
 })();

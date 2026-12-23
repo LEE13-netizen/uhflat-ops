@@ -99,6 +99,7 @@
     fire: ["불 · 연기 · 가스", "Fire, smoke, gas"], cancel: ["취소", "Cancel"], call: ["119 · 전화가 먼저입니다. OPS 알림은 보조입니다.", "Call 119 and phone first. OPS alert is a backup."],
     note: ["고르면 바로 근무 중 전 부서와 부서장에게 알립니다. 잘못 보냈으면 [잘못 울림].", "Choosing sends it right away to all on-duty staff and heads. Sent by mistake? Tap [False alarm]."],
     ok: ["✓ 긴급 알림을 보냈습니다 — 호수 · 상황을 글로 더 적어 주세요.", "✓ Emergency alert sent — add the room and details in a message."],
+    lim: ["채팅에는 올렸지만 휴대폰 알림은 나가지 않았습니다(짧은 시간에 여러 번 보냄) — 전화하세요", "Posted to chat, but no phone alert was sent (too many in a short time) — call by phone"],
     fail: ["못 보냈습니다 — 전화하세요", "Not sent — call by phone"], again: ["다시", "Retry"] }[k][en() ? 1 : 0]);
   function btnHtml() { return `<button type="button" class="sosbtn" data-sosbtn="1" aria-haspopup="dialog">${esc(T("btn"))}</button>`; }
   function pick() {
@@ -119,9 +120,14 @@
     if (pr) pr.textContent = "…";
     try {
       const q = sb().rpc("chat_sos_send", { p_kind: kind, p_body: body, p_client_id: id });
-      const { error } = await Promise.race([q, new Promise((_, no) => setTimeout(() => no({ message: "timeout" }), 15000))]);
+      const { data, error } = await Promise.race([q, new Promise((_, no) => setTimeout(() => no({ message: "timeout" }), 15000))]);
       if (error) throw error;
       if (inp) { inp.value = ""; try { inp.dispatchEvent(new Event("input")); } catch (e) {} }
+      if (data && data.limited) {   // 한 사람 제한(0103) — 창을 닫지 않고 119 단추와 함께 "전화하세요"(Ops 11기 5)
+        if (pr) pr.innerHTML = `<b class="sosfail">${esc(T("lim"))}</b>`;
+        d.querySelectorAll("[data-sospk=person],[data-sospk=fire]").forEach(x => x.remove());
+        await load(); return;
+      }
       if (d) d.remove(); S.msg = T("ok"); await load();
     } catch (e) {
       if (pr) pr.innerHTML = `<b class="sosfail">${esc(T("fail"))}</b> <button type="button" class="btn" data-sosretry="${esc(kind)}" data-cid="${esc(id)}">${esc(T("again"))}</button>`;

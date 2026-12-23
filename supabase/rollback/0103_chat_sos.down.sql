@@ -1,4 +1,4 @@
--- 0103 되돌리기: 긴급 알림을 끈다. chat_sos 표(기록)는 남긴다(지우지 않음 — 감사 기록과 맞춤). 여러 번 돌려도 같다.
+-- 0103 되돌리기: 긴급 알림을 끈다. chat_sos 표(기록) · private.chat_sos_err(오류 기록)는 남긴다(지우지 않음 — 감사 기록과 맞춤). 여러 번 돌려도 같다.
 --   chat_after_insert = 0092 판 · chat_send = 0075 판(공용 PIN은 다시 읽기만) · chat_parse_ok = 0088 판(sos 칸 버림)
 do $d$ begin
   perform cron.unschedule('chat_sos_tick') where exists (select 1 from cron.job where jobname = 'chat_sos_tick');

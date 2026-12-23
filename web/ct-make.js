@@ -91,43 +91,44 @@
     return [L[i].trim()].concat(L.slice(i + 1).map(l => l.trim()).filter(Boolean)).join("\n");
   }
   //   b = "main" | "annex", prop = property(rooms { id: { b, no } }) → { n, ids, kinds: { id: 청소 칸 }, pw0: [0으로 시작하는 비번 호수], memos: { id: 고정 메모 }, pw: { id: 비번 }(신관), unknown: [호수], dup: [호수], susp: [호수] }
-  // [web] 2026-12-23 Ops 긴급 2: 실제 1222 · 1223 청소표 12행 머리글(Ops 확인). 붙인 글의 첫 칸 = B열(0번)
+  // [web] 2026-12-23 Ops 긴급 2: 실제 1222 · 1223 청소표 칸(Ops 확인). 붙인 글의 첫 칸 = B열(0번)
   //   본관 B 당일 · C 청소기준 · D UH기준 · E 동 · F 호수 · G 객실구분 · H 청소 · I 메모 · J 완료 · K 담당 · L 확인 · M 연락처 · N 연락수단 · O 발송확인
   //   신관 B 당일 · C UH기준 · D 호수 · E 비번 · F 객실구분 · G 청소 · H 메모 · I 완료 · J 담당 · K 확인 · L 연락처 · M 연락수단 · N 발송확인
+  //   12행 머리글에 당일 · 메모 · 완료 · 담당 · 확인 글자는 없다(빈칸) → 이 넷은 "청소 바로 오른쪽부터 연락처 바로 앞까지 네 칸"이라는 간격으로 확인. 글자가 있으면 그 자리여야 함
   const SHEET_COLS = {
     main: { 호수: 4, 객실구분: 5, 청소: 6, 메모: 7, 완료: 8, 담당: 9, 확인: 10, 연락처: 11, 연락수단: 12, 발송확인: 13 },
     annex: { 호수: 2, 비번: 3, 객실구분: 4, 청소: 5, 메모: 6, 완료: 7, 담당: 8, 확인: 9, 연락처: 10, 연락수단: 11, 발송확인: 12 } };
   const colL = i => String.fromCharCode(66 + i);   // 붙인 글 0번 칸 = B
-  // 머리글 없이 붙였을 때 쓰는 칸(위 실제 칸) — { contact, contactEnd, end, done, who, chk } 시트 열 글자
-  function sheetCols(b, h) {
-    const E = SHEET_COLS[b], x = h || E;
-    return { contact: colL(x.연락처), contactEnd: colL(x.발송확인), end: colL(x.발송확인), done: colL(x.완료 != null ? x.완료 : E.완료), who: colL(x.담당 != null ? x.담당 : E.담당), chk: colL(x.확인 != null ? x.확인 : E.확인) };
-  }
-  // 머리글 줄(12행)에서 칸을 찾는다 → { hdr: 머리글 줄 번호 | -1, cols, colErr: 막을 까닭 | "" }
+  // 안내에 쓰는 시트 열 글자 { contact, contactEnd, end, done, who, chk } — headerOf가 자리를 모두 확인하므로 확인된 표 = 위 칸 그대로
+  function sheetCols(b) { const E = SHEET_COLS[b]; return { contact: colL(E.연락처), contactEnd: colL(E.발송확인), end: colL(E.발송확인), done: colL(E.완료), who: colL(E.담당), chk: colL(E.확인) }; }
+  const GAP = ["메모", "완료", "담당", "확인"];
+  // 머리글 줄(12행)에서 칸을 확인 → { hdr: 붙인 글 안 머리글 줄 번호 | -1, colErr: 막을 까닭 | "" }
   function headerOf(cells, b) {
     const E = SHEET_COLS[b], norm = v => String(v == null ? "" : v).replace(/\s+/g, "");
     const hr = cells.findIndex(c => c.some(v => norm(v) === "호수"));
-    if (hr < 0) return { hdr: -1, cols: sheetCols(b), colErr: "" };
-    const h = {}; cells[hr].forEach((v, i) => { let k = norm(v); if (k === "비고" && b === "annex") k = "메모"; if (k === "비밀번호") k = "비번"; if (k && h[k] == null) h[k] = i; });
-    const L = k => h[k] == null ? "없음" : colL(h[k]) + "열";
-    const need = b === "main" ? ["호수", "객실구분", "청소", "메모"] : ["호수", "비번", "객실구분", "청소", "메모"];
-    const bad = need.filter(k => h[k] !== E[k]);
-    if (h.호수 != null && h.호수 !== E.호수) return { hdr: hr, cols: null, colErr: `머리글의 호수 칸이 ${L("호수")}입니다(${colL(E.호수)}열이어야 함) — B열부터 복사했는지 확인하세요` };
-    if (bad.length) return { hdr: hr, cols: null, colErr: `어제 시트 칸이 예상과 다릅니다(${bad.map(k => k + " " + L(k) + " → " + colL(E[k]) + "열이어야 함").join(" · ")}) — 이 화면 복사 칸과 맞지 않아 막았습니다` };
-    if (h.연락처 == null || h.연락수단 !== h.연락처 + 1 || h.발송확인 !== h.연락처 + 2) return { hdr: hr, cols: null, colErr: `머리글에서 연락처 · 연락수단 · 발송확인 세 칸을 나란히 찾지 못했습니다(연락처 ${L("연락처")} · 연락수단 ${L("연락수단")} · 발송확인 ${L("발송확인")}) — ${b === "main" ? "본관 B~O" : "신관 B~N"}까지 복사했는지 확인하세요` };
-    const late = ["완료", "담당", "확인"].filter(k => h[k] != null && h[k] > h.발송확인);
-    if (late.length) return { hdr: hr, cols: null, colErr: `${late.join(" · ")} 칸이 발송확인 오른쪽에 있어 지우는 범위에 들어가지 않습니다 — 막았습니다` };
-    return { hdr: hr, cols: sheetCols(b, h), colErr: "" };
+    if (hr < 0) return { hdr: -1, colErr: "" };
+    const h = {}; cells[hr].forEach((v, i) => { let k = norm(v); if (k === "비고") k = "메모"; if (k === "비밀번호") k = "비번"; if (k && h[k] == null) h[k] = i; });
+    const L = k => h[k] == null ? "없음" : colL(h[k]) + "열", bad = ks => ks.filter(k => h[k] !== E[k]), say = ks => ks.map(k => `${k} ${L(k)} → ${colL(E[k])}열이어야 함`).join(" · "), fail = t => ({ hdr: hr, colErr: t });
+    if (h.호수 !== E.호수) return fail(`머리글의 호수 칸이 ${L("호수")}입니다(${colL(E.호수)}열이어야 함) — B열부터 복사했는지 확인하세요`);
+    const core = bad(b === "main" ? ["객실구분", "청소"] : ["비번", "객실구분", "청소"]);
+    if (core.length) return fail(`어제 시트 칸이 예상과 다릅니다(${say(core)})`);
+    const ct = ["연락처", "연락수단", "발송확인"];
+    if (ct.some(k => h[k] == null)) return fail(`머리글에서 연락처 · 연락수단 · 발송확인 세 칸을 찾지 못했습니다 — ${b === "main" ? "본관 B12~O" : "신관 B12~N"} 끝까지 복사했는지 확인하세요`);
+    if (bad(ct).length) return fail(`청소와 연락처 사이가 네 칸(메모 · 완료 · 담당 · 확인)이 아니거나 연락처 칸이 다른 자리입니다(${say(bad(ct))})`);
+    const mid = GAP.filter(k => h[k] != null && h[k] !== E[k]);
+    if (mid.length) return fail(`어제 시트 칸이 예상과 다릅니다(${say(mid)})`);
+    return { hdr: hr, colErr: "" };
   }
-  //   머리글(12행)부터 붙이면 칸 위치를 확인하고(cols · colErr), 13행부터 붙이면 hdr = -1(칸 위치 확인 못 함 — 화면 경고). 연락처 · 담당 · 완료 값은 읽지 않는다
+  //   머리글(12행)부터 붙이면 칸 위치를 확인하고(colErr), 13행부터 붙이면 hdr = -1(칸 위치 확인 못 함 — 화면 경고). 연락처 · 담당 · 완료 값은 읽지 않는다
   function readSheet(text, b, prop) {
     const R = (prop && prop.rooms) || {}, byNo = {};
     Object.entries(R).forEach(([id, r]) => { if (r && r.b === b) byNo[String(r.no)] = id; });
     const ix = b === "main" ? { room: 4, kind: 6, memo: 7 } : { room: 2, pw: 3, kind: 5, memo: 6 };
     const cells = parseTsv(text), H = headerOf(cells, b);
-    const out = { n: 0, ids: [], kinds: {}, memos: {}, pw: {}, pw0: [], unknown: [], dup: [], susp: [], hdr: H.hdr >= 0, cols: H.cols, colErr: H.colErr }, seen = {};
+    const out = { n: 0, ids: [], kinds: {}, memos: {}, pw: {}, pw0: [], unknown: [], dup: [], susp: [], hdr: H.hdr >= 0, colErr: H.colErr, last: 0 }, seen = {};
     if (H.colErr) return out;
-    cells.slice(H.hdr + 1).forEach(c => {
+    cells.slice(H.hdr + 1).forEach((c, i) => {
+      if (c.some(v => String(v == null ? "" : v).trim())) out.last = 13 + i;   // 어제 시트에서 값이 있는 끝 줄(지우는 안내용)
       const m = String(c[ix.room] == null ? "" : c[ix.room]).trim().match(/^(\d{3,4})\s*호?$/);
       if (!m) return;
       const id = byNo[String(+m[1])];

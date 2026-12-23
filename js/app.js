@@ -3653,7 +3653,7 @@
     };
     const ackBtn = ["main", "annex"].filter(b => ok0(b) && lack[b].length && !ack[b] && C.stop[b] === miss2(b)).map(b => `<button type="button" class="ghost" data-ctm-ack="${b}">${bn(b)} ${esc(lack[b].join(" · "))} — 어제 표에 없던 방, 확인했습니다</button>`).join(" ");
     const yWarn = ["main", "annex"].filter(b => ok0(b) && !mt[b]).map(bn);
-    const CO = { main: (PS.main && PS.main.cols) || CM.sheetCols("main"), annex: (PS.annex && PS.annex.cols) || CM.sheetCols("annex") }; C.co = CO;
+    const CO = { main: CM.sheetCols("main"), annex: CM.sheetCols("annex") };
     const noHdr = ["main", "annex"].filter(b => ok0(b) && !PS[b].hdr).map(b => `${bn(b)}(연락처 ${CO[b].contact}~${CO[b].contactEnd} · 완료 ${CO[b].done} · 담당 ${CO[b].who})`);
     const stopBox = (C.stop.main || C.stop.annex) ? `<div class="ctm-vd bad ctm-stop" role="alert"><i class="vd"></i><b>${C.stop.main && C.stop.annex ? "어제 청소표의 고정메모 · 비번을 아직 몰라 지금은 붙여 넣을 수 없습니다" : (C.stop.main ? "본관" : "신관") + "은 지금 붙여 넣을 수 없습니다"}</b><span>${esc([C.stop.main && "본관: " + C.stop.main, C.stop.annex && "신관: " + C.stop.annex].filter(Boolean).join(" / "))} → ${NA_GO}. 어제 파일은 지우지 마세요.</span>${ackBtn ? `<div class="ctm-ack">${ackBtn}</div>` : ""}</div>` : "";
     const psLine = b => { const x = PS[b]; if (!x) return `<span class="ctm-ps-st">아직 안 붙임</span>`;
@@ -3669,7 +3669,7 @@
     const miss = ["main", "annex"].map(b => noC(b).length ? `${b === "main" ? "본관" : "신관"} ${noC(b).length}실(${esc(noC(b).join(" · "))})` : "").filter(Boolean).join(" · ");
     const fname = `${T.slice(5, 7)}${T.slice(8, 10)} 청소표`, txb = (k, v, lab) => `<button type="button" class="ctm-cp" data-ctm-txt="${esc(k)}">${esc(lab)}</button>${cp[k] ? `<span class="ctm-done">✓ 복사함 ${esc(cp[k])}</span>` : ""}`;
     C.txt = { fname, fdate: T };
-    const endRow = b => 12 + R.rows[b].length, clr = (b, sn) => `<li>「${sn}」 <b>13행부터 B~${CO[b].end}</b> 값을 <b>한 번에</b> 지웁니다(완료 ${CO[b].done} · 담당 ${CO[b].who} · 확인 ${CO[b].chk} · 연락처 ${CO[b].contact}~${CO[b].contactEnd} 포함${b === "annex" ? " · E 비번도 — 같은 호수 줄에 다시 넣습니다" : ""}). 맨 아래 합계 줄은 그대로. <b>안 지워지는 칸이 있으면 멈추고 알려 주세요.</b> 이번에 붙일 줄 = 13~${endRow(b)}행(${R.rows[b].length}줄) — 합계 줄이 그 안에 있으면 붙이기 전에 줄을 넣으세요.</li>`;
+    const lastY = b => (PS[b] && PS[b].last) || 0, clr = (b, sn) => `<li>「${sn}」 <b>13행부터 어제 끝 줄${lastY(b) ? `(${lastY(b)}행)` : ""}까지 B~${CO[b].end}</b> 값을 <b>한 번에</b> 지웁니다(완료 ${CO[b].done} · 담당 ${CO[b].who} · 확인 ${CO[b].chk} · 연락처 ${CO[b].contact}~${CO[b].contactEnd} 포함${b === "annex" ? " · E 비번도 — 같은 호수 줄에 다시 넣습니다" : ""}). 12행 위는 그대로. <b>안 지워지는 칸이 있으면 멈추고 알려 주세요.</b></li>`;
     const steps = `<ol class="ctm-steps">
         <li>먼저 어제 파일을 복사해 새 파일을 만드세요 — <b>어제 파일은 지우지 마세요</b>. 새 파일 이름 = <b data-noi18n>${esc(fname)}</b> ${txb("fname", fname, "이름 복사")} · 두 시트(본관 · 신관) <b>C2</b> 날짜 = <b data-noi18n>${esc(T)}</b> ${txb("fdate", T, "날짜 복사")} ${vk}</li>
         ${pasteLi}
@@ -3707,7 +3707,7 @@
     if (!n) { flash("붙여 넣을 줄이 없습니다."); return; }
     if (C.stop && C.stop[b]) { flash(`${bn}: ${C.stop[b]} → 메뉴 「야간 검수」 → 청소 정산 탭에서 만드세요.`); return; }
     let ok, key, what, cell;
-    if (part === "CT") { const c = CM.contactCopy((C.cr || {})[b] || [], b); ok = await copyRich(c.html, c.text); key = b + "CT"; what = bn + " 연락처"; cell = (((C.co || {})[b]) || OPS.CtMake.sheetCols(b)).contact + "13"; }
+    if (part === "CT") { const c = CM.contactCopy((C.cr || {})[b] || [], b); ok = await copyRich(c.html, c.text); key = b + "CT"; what = bn + " 연락처"; cell = CM.sheetCols(b).contact + "13"; }
     else if (part === "CL") { const c = CM.kindCopy(R.rows[b]); ok = await copyRich(c.html, c.text); key = b + "CL"; what = bn + " 청소 칸 색"; cell = b === "main" ? "H13" : "G13"; }
     else if (part === "1E") { ok = await copyText(CM.copyTextPw(R.rows, C.pwm || {})); key = "annex1E"; what = "신관 B~E"; cell = "B13"; }
     else { ok = await copyText(CM.copyText(R.rows, b, +part)); key = b === "main" ? "main" : "annex" + part; what = b === "main" ? "본관 B~I" : part === "1" ? "신관 B~D" : "신관 F~H"; cell = b === "main" || part === "1" ? "B13" : "F13"; }

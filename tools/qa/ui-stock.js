@@ -53,7 +53,7 @@ const V = page => page.evaluate(() => {
   const call = await page.evaluate(() => window.__stk.calls.filter(c => c[0] === 'stock_put').pop());
   rec('③-2 서버: stock_put count · 본관 · 바스 1180(계산 값 1200) · 페이스 700(기준 없음 → 계산 값 없음)', call && call[1].p_kind === 'count' && call[1].p_b === 'main' && call[1].p_lines.length === 2 && call[1].p_lines[0].qty === 1180 && call[1].p_lines[0].calc === 1200 && call[1].p_lines[1].item === 'small' && !('calc' in call[1].p_lines[1]), JSON.stringify(call));
   const after = await page.evaluate(() => ({ msg: (document.querySelector('#stkCard .msg') || {}).textContent || '', sc: document.getElementById('stockCard').innerText }));
-  rec('③-3 한 줄 결과 "✓ 실사 2품목 저장 · 린넨실 수도 맞춤" · 린넨실 수 칸 바스 1180 · 페이스 700(999 넘어도 그대로)', /✓ 실사 2품목 저장 · 린넨실 수도 맞춤/.test(after.msg) && /바스 타월\s*1180장 · 페이스 타월\s*700장/.test(after.sc), after.msg + ' / ' + after.sc.slice(80, 400));
+  rec('③-3 한 줄 결과 "✓ 본관 실사 2품목 저장 · 린넨실 수도 맞춤" · 린넨실 수 칸 바스 1180 · 페이스 700(999 넘어도 그대로)', /✓ 본관 실사 2품목 저장 · 린넨실 수도 맞춤/.test(after.msg) && /바스 타월\s*1180장 · 페이스 타월\s*700장/.test(after.sc), after.msg + ' / ' + after.sc.slice(80, 400));
   // ④ 입고 · 기타 · 전환
   await page.click('#stkCard [data-stk="form|in"]'); await page.waitForTimeout(300);
   await page.fill('#stkCard [data-stkq="water"]', '120'); await page.click('#stkCard [data-stk="save|in"]'); await page.waitForTimeout(900);

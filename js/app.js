@@ -813,7 +813,7 @@
     document.querySelectorAll("[data-tplx]").forEach(el => { const x = tplList()[+el.dataset.tplx]; if (x) el.textContent = tplFill(x.x, v); });
   }
   document.addEventListener("input", e => { if (e.target.closest && e.target.closest("#rcForm")) tplPaint(); });
-  document.addEventListener("input", e => { if (OPS.Stock && e.target.dataset && e.target.dataset.stkq != null) OPS.Stock.onInput(e.target); });   // [web] 2026-12-21 재고 실사 차이
+  document.addEventListener("input", e => { if (OPS.Stock && e.target.closest && e.target.closest("#stkCard")) OPS.Stock.onInput(e.target); });   // [web] 2026-12-21 재고 실사 차이
   document.addEventListener("change", e => { if (e.target.closest && e.target.closest("#rcForm")) tplPaint(); });
   document.addEventListener("change", e => { if (e.target.id === "acdIn" && e.target.value) { const t = OPS.ymd(Date.now()); st.acd = e.target.value > t ? t : e.target.value; st.acr = null; st.chaMsg = ""; render(); } });   // 보관함 「업무 대화」 날짜 고르기
   document.addEventListener("click", async e => {
@@ -3182,7 +3182,7 @@
     if (st.rdate === OPS.ymd(Date.now())) {
       st.svcPrevUnsub = Store.watchWhere(COL.roomSvc, "date", OPS.Rooms.addDays(st.rdate, -1), list => {
         const o = {}; list.forEach(x => { if (x.roomId) o[x.roomId] = x; }); st.svcPrev = o;
-        if (st.tab === "svc" || st.tab === "board" || st.tab === "ctl") soon();
+        if (st.tab === "svc" || st.tab === "board" || st.tab === "ctl" || fieldSimple()) soon();
       }, () => {});
     }
   }
@@ -3498,7 +3498,7 @@
       const lnL = s.done || s.ext || (x.type === "out" && !s.co) ? "" : lnLine(x) || `<label class="tw">페이스<select id="ts-${esc(x.id)}">${n8.map(v => `<option>${v}</option>`).join("")}</select></label><label class="tw">바스<select id="tl-${esc(x.id)}">${n8.map(v => `<option>${v}</option>`).join("")}</select></label>`;
       const dirty = !H || x.type !== "out" && !H.isDirty(s) ? "" : x.type === "out" && s.start && !s.cleaned && !s.done ? H.dirtyBtn(x.id, !!(st.dirtyPick || {})[x.id]) : s.cleaned || s.done ? (dirtyFix() ? H.dirtyBtn(x.id, H.isDirty(s), "lnk") : H.isDirty(s) ? `<span class="chip">더티룸</span>` : "") : "";
       const pre = x.type === "out" && !s.co && !s.ext && !s.done ? (s.stillIn && OPS.Svc.foNeeds(x) ? `<span class="w warnt">프론트 답 기다리는 중 (${esc(tAt(s.stillIn))} 알림)</span>` : `<button type="button" class="lnk" data-svc="stillin" data-id="${esc(x.id)}">아직 손님 있음 → 프론트에 알림</button>`) : "";
-      return `${vipChip(x.id)}${fmChip(x.id)}${ack ? `<button type="button" class="btn sm main" data-svc="ack" data-id="${esc(x.id)}">확인</button>` : ""}${pre}${lnL}${dirty}${lnAddBtn(x, "lnk")}${s.done ? `<button type="button" class="lnk" data-svc="undone" data-id="${esc(x.id)}">완료 취소</button>` : ""}`; };
+      return `${redoTxt(s)}${vipChip(x.id)}${fmChip(x.id)}${ack ? `<button type="button" class="btn sm main" data-svc="ack" data-id="${esc(x.id)}">확인</button>` : ""}${pre}${lnL}${dirty}${lnAddBtn(x, "lnk")}${s.done ? `<button type="button" class="lnk" data-svc="undone" data-id="${esc(x.id)}">완료 취소</button>` : ""}`; };
     const axO = x => foO(x) || hkO(x), axAct = x => foO(x) ? foAct(x) : hkAct(x);
     const foPend = x => foNeed(x) || foA(x) || foC(x) || (hkO(x) && OPS.Svc.hkNeedsAck(x));
     // [web] 2026-12-19 퇴실 줄 PC 한 줄(대표 지시 "퇴실 줄 높이도 같이 고쳐줘", Ops 11기 전달): 프론트 단추(꼬리표 · 퇴실 완료 · 레이트·연장·우선 · 비번 제공 · 청소 단계)를 PC는 메모 칸 안 같은 줄에, 휴대폰(600px 이하)은 지금처럼 방 줄 아래 둘째 줄에. 단추는 한 벌만 그린다(폭이 바뀌면 다시 그림)
@@ -3788,6 +3788,7 @@
   // [web] 2026-12-13 린넨 8품목(대표 지시 — 품목 목록은 web/hk-linen.js ITEMS 한 곳). 인실별 기본 수량(예전 표)은 수건 2품목만 — 침구는 타입마다 침대 · 토퍼가 달라 타입별 표(tsets)에서
   const LNH = OPS.HkLinen, LN_ITEMS = LNH.ITEMS.map(([k, n]) => [k, n]), LN_KEYS = LNH.KEYS, LN_TW = LNH.TW, LN_CAP_ITEMS = LN_ITEMS.filter(([k]) => LN_TW.includes(k));
   const lnNum = v => OPS.Svc.lnN(v);
+  const lnOr = v => (v == null || String(v).trim() === "" ? null : lnNum(v));   // 빈칸은 0이 아니라 "안 정함"(null)
   const lnCan = () => (OPS.Auth ? !!(OPS.Auth.owner || (OPS.headOf("HK") && OPS.Auth.kind === "personal")) : (OPS.isMgr(st.role) || st.role === "HK"));
   // (2026-12-08 대표 결정) 인실은 객실마다 따로 정하지 않고 객실 타입(예약표 시트의 타입)으로 안다: 기준표의 "타입 → 인실" 연결표.
   //   타입이 빈 방 · 인실을 정하지 않은 타입의 방 = 인실 모르는 방(자동 기록 안 함). 열쇠는 예약표 타입(sheetType) 우선 — 청소표를 올렸는지에 따라 바뀌는 type보다 흔들리지 않는다
@@ -3796,9 +3797,9 @@
   const lnTypeRaw = t => { const c = st.lnCfg, n = t && c && c.types && Object.prototype.hasOwnProperty.call(c.types, t) ? c.types[t] : undefined; return n === 0 || LN_CAPS.includes(n) ? n : null; };   // null = 아직 안 정함
   const lnShortRaw = t => { const sh = st.lnCfg && st.lnCfg.short; return t && sh && Object.prototype.hasOwnProperty.call(sh, t) ? String(sh[t] || "") : ""; };   // [web] 2026-12-09 짧은 이름(없으면 "")
   const lnCapRaw = id => lnTypeRaw(lnTypeOf((boardM().rooms || {})[id]));
-  const lnSetOf = n => { const c = st.lnCfg, s = c && c.sets && c.sets[n]; return s && typeof s === "object" ? { large: lnNum(s.large), small: lnNum(s.small) } : null; };
+  const lnSetOf = n => { const c = st.lnCfg, s = c && c.sets && c.sets[n]; return s && typeof s === "object" ? { large: lnOr(s.large), small: lnOr(s.small) } : null; };
   // [web] 2026-12-13 타입별 기본 수량(8품목): linenCfg/main의 tsets = { 타입: { large, small, mq, tq, ms, ts, pc, dc } }. 있으면 인실별 표보다 먼저 쓴다
-  const lnTSetOf = t => { const c = st.lnCfg, s = t && c && c.tsets && Object.prototype.hasOwnProperty.call(c.tsets, t) ? c.tsets[t] : null; if (!s || typeof s !== "object") return null; const v = {}; LN_KEYS.forEach(k => { v[k] = lnNum(s[k]); }); return v; };
+  const lnTSetOf = t => { const c = st.lnCfg, s = t && c && c.tsets && Object.prototype.hasOwnProperty.call(c.tsets, t) ? c.tsets[t] : null; if (!s || typeof s !== "object") return null; const v = {}; LN_KEYS.forEach(k => { v[k] = lnOr(s[k]); }); return v; };   // null = 그 품목은 안 정함(룸메이드에게 묻는다). 0 = 사람이 0을 넣음(그 방에 없는 품목)
   const lnHasSets = () => LN_CAPS.some(n => !!lnSetOf(n)) || !!(st.lnCfg && st.lnCfg.tsets && Object.keys(st.lnCfg.tsets).length);
   // 이 청소에 무엇을 넣는가(설계 3-4): 퇴실 · 전체 청소 = 수건 + 침구 / 일반 청소 = 수건만 / 요청만 = 고른 것(수건 교체 · 침구 교체)만
   function lnWant(x) {
@@ -3854,17 +3855,29 @@
     const w = lnWant(x); if (!w.tw && !w.bed) return null;
     const def = d.v || null, rcDef = def ? OPS.HkLinen.rcDefault(def, x.type === "out", rcExtra(x)) : null;
     // 품목마다 이번 청소에 들어가는가: 수건 = 수건 교체 · 침구 = 침구 교체, 타입별 표가 있으면 그 표에서 0인 침구 품목(그 방에 없는 침대 · 토퍼)은 "해당 없음 · 0"(결정 123)
-    const want = {}; LN_KEYS.forEach(k => { want[k] = LN_TW.includes(k) ? w.tw : (w.bed && (!d.ts || d.ts[k] > 0)); });
+    const want = {}; LN_KEYS.forEach(k => { want[k] = LN_TW.includes(k) ? w.tw : (w.bed && (!d.ts || d.ts[k] == null || d.ts[k] > 0)); });
     return { want, def, rcDef };
   }
   function lnMake(x, act) {
     const n = lnNeed(x, act); if (!n) return null;
     const nul = () => Object.fromEntries(LN_KEYS.map(k => [k, null]));
-    return Object.assign({ id: x.id, act, title: rLabel(x.r), rc: nul(), ln: nul(), pick: null, split: false }, n,
+    return Object.assign({ id: x.id, act, title: rLabel(x.r), date: st.rdate, rc: nul(), ln: nul(), pick: null, split: false }, n,
       { act: act === "cleaned" ? "청소 끝" : "완료", svcAct: act, room: x.r ? { no: x.r.no, b: x.r.b } : null, canDisc: !!(OPS.LinenLedger && lgCan().write) });
   }
+  // 2026-12-23 재검수 B11: 린넨을 고른 뒤 저장이 안 됐으면(서버 · 인터넷 실패, 경고 창에서 [취소]) 고른 값을 되돌려 놓는다 — 예전에는 창이 닫히고 값이 st.lnIn에만 남아
+  //   줄에 "린넨 n"으로 기록된 것처럼 보였다. 실패면 같은 창을 다시 열고 "저장 안 됨 · 다시 보내기"(누름 1번으로 같은 저장을 다시)
+  const svcFailOf = (id, act) => { const f = st.svcFail; return f && f.id === id && f.act === act ? f : null; };
+  const lnKeep = (id, C) => { if (st.lnIn) delete st.lnIn[id]; if (C) (st.workLn || (st.workLn = {}))[id] = C; };
+  const lnKept = (id, act) => { const k = (st.workLn || {})[id]; return k && k.id === id && k.svcAct === act && k.date === st.rdate ? k : null; };   // 다른 날짜 · 다른 단계에서 고른 값은 쓰지 않는다
+  function lnBack(id, act, C) {
+    if ((st.svc[id] || {})[act]) { if (st.workLn) delete st.workLn[id]; return; }
+    const f = svcFailOf(id, act), no = st.wNo && st.wNo.id === id && st.wNo.act === act; if (!f && !no && st.insp) return;   // 아직 진행 중(인스펙 창이 이어서 열림)
+    lnKeep(id, C); render();
+    if (!f || $("dlg").open || C.date !== st.rdate) return;
+    C.fail = f.m; const x = svcRows().find(y => y.id === id); if (x) { toastOff(); lnCountOpen(x, act); }
+  }
   function lnCountOpen(x, act) {
-    const C = lnMake(x, act); if (!C) return false;
+    const kept = lnKept(x.id, act), n = kept && lnNeed(x, act), C = kept && n ? Object.assign(kept, n) : lnMake(x, act); if (!C) return false;
     st.lnCnt = C;
     $("dlgBody").innerHTML = OPS.HkLinen.countDlg(st.lnCnt);
     if (!$("dlg").open) $("dlg").showModal();
@@ -3883,13 +3896,15 @@
   document.addEventListener("click", async e => {
     const t = e.target.closest ? e.target : null; if (!t) return;
     const ob = t.closest("[data-lnadd]"); if (ob) { e.stopPropagation(); lnAddOpen(ob.dataset.lnadd); return; }
-    const D = st.lnAddD; if (!D || !t.closest("#dlg")) return;
+    const D = st.lnAddD; if (!D || D.busy || !t.closest("#dlg")) return;
     const pn = t.closest("[data-lnadd-n]"); if (pn) { const [k, v] = pn.dataset.lnaddN.split("."); D.v[k] = +v; $("dlgBody").innerHTML = OPS.HkLinen.addDlg(D); return; }
     if (t.closest("[data-lnadd-ok]")) {
-      const id = D.id, T = st.svcDate, cur = st.svc[id] || null;
+      const id = D.id, T = st.svcDate, cur = st.svc[id] || null, ok = t.closest("[data-lnadd-ok]");
+      D.busy = true; ok.disabled = true; ok.textContent = "저장 중…";   // 두 번 누르면 추가 기입이 두 줄
       try { const doc = await OPS.Svc.lnAdd(T, id, cur, actor(), D.v); st.svc[id] = Object.assign({ id: OPS.Svc.sid(T, id) }, doc); st.lnAddD = null; $("dlg").close(); render();
         toast(`✓ ${D.title} 린넨 추가 기입 · ${OPS.HkLinen.txt(OPS.HkLinen.vec(D.v))} → 오늘 투입 · 걷음 합계에 더해졌습니다`, "ok"); }
-      catch (err) { flash(err.message || String(err)); }
+      catch (err) { flash(err.message || String(err)); if (st.lnAddD === D) $("dlgBody").innerHTML = OPS.HkLinen.addDlg(D); }
+      finally { D.busy = false; }
     }
   });
   const lnWhy = d => (d.why === "cap" ? "인실 모르는 방 — 린넨 자동 기록 안 함" : d.why === "set" ? `${d.cap}인실 기본 수량 없음 — 린넨 자동 기록 안 함` : "");
@@ -3898,8 +3913,8 @@
     const d = lnDef(x), p = lnPick(x);
     if (d.why === "cfg" && !p) return "";
     if (d.why === "na" && !p) return "";
-    if (!p) { const w = lnWant(x); return d.why === "na" || (!w.tw && !w.bed) ? "" : `<span class="lnl no">${workOn() && !(x.s && x.s.start) ? "린넨: [▶ 시작]을 누르고 [이상 없음] 1번, 다르면 고칩니다" : workOn() ? "린넨: 「청소 기록」에서 [이상 없음] 1번, 다르면 고칩니다" : x.type === "out" ? "린넨: [청소 끝]을 누르고 [이상 없음] 1번, 다르면 고칩니다" : "린넨: [완료]를 누르고 [이상 없음] 1번, 다르면 고칩니다"}${d.v ? ` <span class="sub">(<span>기본</span> <span data-noi18n>${esc(lnTxt(d.v))}</span>)</span>` : ""}</span>`; }   // 2026-12-09 직접 입력: 미리 채우지 않음
-    return `<span class="lnl">린넨 <b data-noi18n>${esc(lnTxt(p))}</b>${p.mode === "edit" ? " (기본과 다름)" : ""}${rcHas() ? esc(OPS.HkLinen.lineTxt(rcPick(x), rcExtra(x))) : ""}</span>`;
+    if (!p) { const w = lnWant(x); return d.why === "na" || (!w.tw && !w.bed) ? "" : `<span class="lnl no">${workOn() && !(x.s && x.s.start) ? "린넨: [▶ 시작]을 누르고 [이상 없음] 1번, 다르면 고칩니다" : workOn() ? "린넨: 「청소 기록」에서 [이상 없음] 1번, 다르면 고칩니다" : x.type === "out" ? "린넨: [청소 끝]을 누르고 [이상 없음] 1번, 다르면 고칩니다" : "린넨: [완료]를 누르고 [이상 없음] 1번, 다르면 고칩니다"}${d.v && lnTxt(d.v) ? ` <span class="sub">(<span>기본</span> <span>${esc(lnTxt(d.v))}</span>)</span>` : ""}</span>`; }   // 2026-12-09 직접 입력: 미리 채우지 않음
+    return `<span class="lnl">린넨 <b>${esc(lnTxt(p))}</b>${p.mode === "edit" ? " (기본과 다름)" : ""}${rcHas() ? esc(OPS.HkLinen.lineTxt(rcPick(x), rcExtra(x))) : ""}</span>`;
   }
   const lnDoneTxt = s => { const l = lnOfStamp(s); return l ? ` · 린넨 ${lnTxt(l)}${l.mode === "edit" ? (s.lnc ? " (기본과 다름)" : " (고침)") : s.lnc && s.lnc.m === "std" ? " (기본대로)" : ""}${rcHas() ? OPS.HkLinen.lineTxt(OPS.HkLinen.ofStamp(s)) : ""}` : ""; };
   // [수량 고치기] 창: 품목마다 − 숫자 +. [이대로]를 눌러도 아직 저장되지 않는다 — 청소 끝 · 완료를 누를 때 도장과 함께 남는다
@@ -3910,8 +3925,8 @@
     const rp = rcHas() ? rcPick(x) : null; if (rcHas()) LN_KEYS.forEach(k => { st.lnDraft["r" + k] = rp ? lnNum(rp[k]) : 0; });   // [web] 2026-12-08 걷음 줄(web/hk-linen.js)
     const row = ([k, name]) => `<div class="lnr"><span>${name}</span><button type="button" class="btn lnpm" data-lnpm="${k}" data-d="-1" aria-label="${name} 하나 줄이기">−</button><b id="lnv-${k}" data-noi18n>${st.lnDraft[k]}</b><button type="button" class="btn lnpm" data-lnpm="${k}" data-d="1" aria-label="${name} 하나 늘리기">+</button></div>`;
     $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>린넨 수량 고치기</h3>
-      <p class="fsttl"><b data-noi18n>${esc(rLabel(x.r))}</b></p>
-      <p class="sub">${d.v ? `기본값: <span data-noi18n>${esc(lnTxt(d.v))}</span> (${d.cap}인실)` : esc(lnWhy(d) || "기준표가 없어 기본값이 없습니다.")}. 실제로 넣은 수와 다를 때만 고칩니다.</p>
+      <p class="fsttl"><b>${esc(rLabel(x.r))}</b></p>
+      <p class="sub">${d.v ? `기본값: <span>${esc(lnTxt(d.v))}</span> (${d.cap}인실)` : esc(lnWhy(d) || "기준표가 없어 기본값이 없습니다.")}. 실제로 넣은 수와 다를 때만 고칩니다.</p>
       <div class="lnrs">${LN_ITEMS.map(row).join("")}</div>${rcHas() ? `<p class="fsttl">걷음(세탁으로 나감)</p><div class="lnrs">${LN_ITEMS.map(([k, name]) => row(["r" + k, name])).join("")}</div>` : ""}
       <div class="acts dacts"><button type="button" class="btn main" data-lnok="1">이대로</button>${d.v ? `<button type="button" class="btn" data-lnreset="1">기본값으로</button>` : ""}</div>
       <p class="sub hint">청소 끝 · 완료를 누를 때 이 수량이 함께 기록됩니다.</p>`;
@@ -3928,7 +3943,7 @@
       const sp = t.closest("[data-lnst]"); if (sp) { const [w, k, v] = sp.dataset.lnst.split("."); H.step(C, w, k, +v); redraw(); return; }
       if (t.closest("[data-lnsplit]")) { C.split = true; redraw(); return; }   // 걷은 수를 넣은 수와 따로
       if (t.closest("[data-lncnaopen]")) { C.naOpen = true; redraw(); return; }   // 2026-12-14 접은 "해당 없음" 품목 펼치기
-      if (t.closest("[data-lncok]")) { const v = H.countVal(C); (st.lnIn || (st.lnIn = {}))[C.id] = v; const id = C.id, act = C.svcAct; st.lnCnt = null; $("dlg").close(); svcAct(act, id); return; }
+      if (t.closest("[data-lncok]")) { const v = H.countVal(C); (st.lnIn || (st.lnIn = {}))[C.id] = v; const id = C.id, act = C.svcAct; delete C.fail; st.lnCnt = null; $("dlg").close(); svcAct(act, id).then(() => lnBack(id, act, C)); return; }
     }
     const pm = t.closest("[data-lnpm]"); if (pm && st.lnDraft) { const k = pm.dataset.lnpm; st.lnDraft[k] = lnNum(st.lnDraft[k] + (+pm.dataset.d)); const b = $("lnv-" + k); if (b) b.textContent = st.lnDraft[k]; return; }
     if (t.closest("[data-lnok]") && st.lnDraft) { const D = st.lnDraft; (st.lnEdit || (st.lnEdit = {}))[D.id] = Object.fromEntries(LN_KEYS.map(k => [k, D[k]])); if (D.rlarge != null) (st.rcEdit || (st.rcEdit = {}))[D.id] = Object.fromEntries(LN_KEYS.map(k => [k, D["r" + k]])); st.lnDraft = null; $("dlg").close(); render(); toast("수량을 고쳤습니다. 청소 끝 · 완료를 누르면 함께 기록됩니다.", "ok"); return; }
@@ -3977,12 +3992,14 @@
         : `<span data-noi18n>${y.sh ? esc(y.sh) : "—"}</span>`}</td></tr>`; }).join("");
     // [web] 2026-12-13 타입별 기본 수량(8품목) — 해당 없음(0인실)으로 정한 타입은 뺀다. 줄을 모두 비우면 그 타입 표를 지움(인실별 표로 돌아감)
     const TS = TY.filter(y => y.cur !== 0), tsOf = t => lnTSetOf(t);
-    const tsRows = TS.map((y, i) => { const v = tsOf(y.t) || {}; return `<tr${tsOf(y.t) ? "" : ` class="lnty-no"`}><th scope="row" data-noi18n>${esc(y.t)}</th>${LN_ITEMS.map(([k, name]) => `<td>${can ? `<input type="number" inputmode="numeric" min="0" max="20" id="lnts-${i}-${k}" data-lnts="${esc(y.t)}" data-k="${k}" value="${v[k] == null ? "" : v[k]}" aria-label="${esc(y.t)} ${name}">` : `<span data-noi18n>${v[k] == null ? "—" : v[k]}</span>`}</td>`).join("")}</tr>`; }).join("");
-    const tsLeft = TS.filter(y => !tsOf(y.t)).reduce((a, y) => a + y.n, 0);
+    // 예전에는 빈칸도 0으로 저장됐다(2026-12-23 고침) — 어느 0이 "없음"이고 어느 0이 "안 정함"이었는지 기록에 없어, 0인 품목을 타입마다 보여 사람이 확인하게 한다
+    const zeros = t => { const v = tsOf(t); return v ? LN_KEYS.filter(k => v[k] === 0).map(k => LNH.SH[k]) : []; };
+    const tsRows = TS.map((y, i) => { const v = tsOf(y.t) || {}; return `<tr${tsOf(y.t) ? "" : ` class="lnty-no"`}><th scope="row"><span data-noi18n>${esc(y.t)}</span>${zeros(y.t).length ? `<small class="lnz">0으로 기록: <span>${esc(zeros(y.t).join(" · "))}</span></small>` : ""}</th>${LN_ITEMS.map(([k, name]) => `<td>${can ? `<input type="number" inputmode="numeric" min="0" max="20" id="lnts-${i}-${k}" data-lnts="${esc(y.t)}" data-k="${k}" value="${v[k] == null ? "" : v[k]}" aria-label="${esc(y.t)} ${name}">` : `<span data-noi18n>${v[k] == null ? "—" : v[k]}</span>`}</td>`).join("")}</tr>`; }).join("");
+    const tsLeft = TS.filter(y => { const v = tsOf(y.t); return !v || LN_KEYS.some(k => v[k] == null); }).reduce((a, y) => a + y.n, 0);
     const tsBox = !TS.length ? `<p class="sub">객실 타입이 아직 없습니다. 예약표를 올리면 타입이 채워집니다.</p>`
       : `<form id="lnTSetForm" data-keep autocomplete="off"><div class="lntw"><table class="lnt lnts"><thead><tr><th scope="col">객실 타입</th>${LN_ITEMS.map(([, name]) => `<th scope="col">${esc(name)}</th>`).join("")}</tr></thead><tbody>${tsRows}</tbody></table></div>
         ${tsLeft ? `<p class="lnwarn" role="status">8품목 기본 수량을 정하지 않은 타입의 방 <b>${tsLeft}</b>실 — 이 방들은 [이상 없음] 1번으로 끝나지 않고, 룸메이드가 침구 품목을 매번 세어 눌러야 합니다.</p>` : ""}
-        ${can ? `<div class="acts"><button type="submit" class="btn main">타입별 기본 수량 저장</button></div><p class="sub hint">그 타입 방 하나에 넣는 수입니다. 그 방에 없는 침대 · 토퍼는 0 — 청소 때 "해당 없음 · 0"으로 미리 채워집니다. 줄을 모두 비우면 그 타입은 아래 인실별 표(수건만)를 씁니다.</p>` : ""}</form>`;
+        ${can ? `<div class="acts"><button type="submit" class="btn main">타입별 기본 수량 저장</button></div><p class="sub hint">그 타입 방 하나에 넣는 수입니다. <b>그 방에 없는 침대 · 토퍼만 0</b> — 룸메이드에게 묻지 않고 0으로 기록됩니다. <b>아직 모르는 품목은 빈칸</b> — 룸메이드가 세어 누릅니다. 전에 비워 두고 저장한 칸도 0으로 남아 있을 수 있으니, "0으로 기록" 줄이 맞는지 보고 틀린 칸은 수를 넣거나 지운 뒤 저장해 주세요. 줄을 모두 비우면 그 타입은 아래 인실별 표(수건만)를 씁니다.</p>` : ""}</form>`;
     const tyBox = !TY.length ? `<p class="sub">객실 타입이 아직 없습니다. 예약표를 올리면 타입이 채워집니다.</p>`
       : `<form id="lnTypeForm" data-keep autocomplete="off"><div class="lntw"><table class="lnt lnty"><thead><tr><th scope="col">객실 타입</th><th scope="col">방 수</th><th scope="col">인실</th><th scope="col">짧은 이름</th></tr></thead><tbody>${tyRows}</tbody></table></div>
         ${can ? `<div class="acts"><button type="submit" class="btn main">타입별 인실 저장</button></div><p class="sub hint">예약표에 적힌 객실 타입마다 한 번만 정합니다. 타입 이름에 "2인"처럼 숫자가 있으면 미리 채워 두었습니다 — 확인하고 저장해야 적용됩니다. 짧은 이름(${LN_SHORT_MAX}자까지)은 청소표의 타입 칸에 보이고, 비워 두면 앞 4글자가 보입니다.</p>` : ""}</form>`;
@@ -4005,7 +4022,7 @@
     const b = e.target.closest && e.target.closest("[data-hkdirty]"); if (!b) return;
     e.preventDefault(); e.stopPropagation();
     const id = b.dataset.hkdirty, T = st.svcDate, cur = st.svc[id] || null;
-    if (!(cur && (cur.done || cur.cleaned))) { const p = st.dirtyPick || (st.dirtyPick = {}); if (p[id]) delete p[id]; else p[id] = true; if (st.work) workDraw(); else render(); toast(p[id] ? "더티룸으로 표시했습니다 → 다음: [청소 완료]를 누르면 함께 기록됩니다(다시 누르면 꺼짐)." : "더티룸 표시를 껐습니다.", "ok"); return; }
+    if (!(cur && (cur.done || cur.cleaned))) { const p = st.dirtyPick || (st.dirtyPick = {}); p[id] = !p[id]; if (st.work) workDraw(); else render(); toast(p[id] ? "더티룸으로 표시했습니다 → 다음: [청소 완료]를 누르면 함께 기록됩니다(다시 누르면 꺼짐)." : "더티룸 표시를 껐습니다.", "ok"); return; }
     if (!dirtyFix()) { toast("완료한 방의 더티룸 표시는 키핑 부서장 · 책임 매니저가 고칩니다."); return; }
     const on = !OPS.HkLinen.isDirty(cur);
     try { const doc = await OPS.Svc.setDirty(T, id, cur, actor(), on); if (doc) st.svc[id] = Object.assign({ id: OPS.Svc.sid(T, id) }, doc); render(); toast(on ? "더티룸으로 기록했습니다 · 청소 정산에 배달 1이 더해집니다(객실청소 1 + 배달 1)." : "더티룸 표시를 취소했습니다 · 청소 정산에서 배달 1이 빠집니다.", "ok"); }
@@ -4075,7 +4092,7 @@
   async function lnSetSave() {
     if (!lnCan()) return;
     const doc = lnBase(), sets = {};
-    LN_CAPS.forEach(n => { const v = LN_CAP_ITEMS.map(([k]) => ($(`lns-${n}-${k}`) || {}).value); if (v.every(x => x == null || String(x).trim() === "")) return; sets[n] = Object.assign({}, (doc.sets || {})[n] || {}); LN_CAP_ITEMS.forEach(([k], i) => { sets[n][k] = lnNum(v[i]); }); });   // 예전 칸(침구 세트)은 지우지 않고 둔다
+    LN_CAPS.forEach(n => { const v = LN_CAP_ITEMS.map(([k]) => ($(`lns-${n}-${k}`) || {}).value); if (v.every(x => x == null || String(x).trim() === "")) return; sets[n] = Object.assign({}, (doc.sets || {})[n] || {}); LN_CAP_ITEMS.forEach(([k], i) => { const q = lnOr(v[i]); if (q == null) delete sets[n][k]; else sets[n][k] = q; }); });   // 예전 칸(침구 세트)은 지우지 않고 둔다
     doc.sets = sets;
     try { if (!(await saveIfSame(COL.linenCfg, LN_DOC, doc, { at: (st.lnCfg || {}).at }))) { flash(FIRST_MSG); toast(FIRST_MSG, "hot"); return; } st.lnCfg = Object.assign({ id: LN_DOC }, doc); st.lnMsg = ""; render(); toast(Object.keys(sets).length ? `✓ 인실별 기본 수량을 저장했습니다(${Object.keys(sets).map(n => n + "인실").join(" · ")}). 지금부터 청소 완료에 자동으로 기록됩니다.` : "기본 수량을 모두 비웠습니다. 린넨이 자동으로 기록되지 않습니다.", "ok"); }
     catch (e) { flash(e.message || String(e)); }
@@ -4083,10 +4100,10 @@
   // [web] 2026-12-13 타입별 기본 수량(8품목) 저장: 표에 보이는 타입만 바꾼다(줄을 모두 비움 = 지움). 지금 객실에 없는 타입의 예전 값은 그대로
   async function lnTSetSave() {
     if (!lnCan()) return;
-    const doc = lnBase(), rows = {}; let set = 0;
+    const doc = lnBase(), rows = {}; let set = 0, part = 0;
     document.querySelectorAll("#lnTSetForm input[data-lnts]").forEach(el => { const t = el.dataset.lnts; (rows[t] || (rows[t] = {}))[el.dataset.k] = el.value; });
-    Object.keys(rows).forEach(t => { const r = rows[t]; if (LN_KEYS.every(k => r[k] == null || String(r[k]).trim() === "")) { delete doc.tsets[t]; return; } doc.tsets[t] = Object.fromEntries(LN_KEYS.map(k => [k, lnNum(r[k])])); set++; });
-    try { if (!(await saveIfSame(COL.linenCfg, LN_DOC, doc, { at: (st.lnCfg || {}).at }))) { flash(FIRST_MSG); toast(FIRST_MSG, "hot"); return; } st.lnCfg = Object.assign({ id: LN_DOC }, doc); st.lnMsg = ""; render(); toast(`✓ 타입별 기본 수량을 저장했습니다(타입 ${set}개). 다음 청소부터 참고 수량으로 보입니다.`, "ok"); }
+    Object.keys(rows).forEach(t => { const r = rows[t]; if (LN_KEYS.every(k => r[k] == null || String(r[k]).trim() === "")) { delete doc.tsets[t]; return; } doc.tsets[t] = Object.fromEntries(LN_KEYS.map(k => [k, lnOr(r[k])]).filter(x => x[1] != null)); if (Object.keys(doc.tsets[t]).length < LN_KEYS.length) part++; set++; });
+    try { if (!(await saveIfSame(COL.linenCfg, LN_DOC, doc, { at: (st.lnCfg || {}).at }))) { flash(FIRST_MSG); toast(FIRST_MSG, "hot"); return; } st.lnCfg = Object.assign({ id: LN_DOC }, doc); st.lnMsg = ""; render(); toast(`✓ 타입별 기본 수량을 저장했습니다(타입 ${set}개). 다음 청소부터 [이상 없음]을 누르면 이 수량이 그대로 기록됩니다.${part ? ` 빈칸이 있는 타입 ${part}개는 그 품목만 룸메이드가 셉니다.` : ""}`, "ok"); }
     catch (e) { flash(e.message || String(e)); }
   }
   // 타입별 인실 저장: 표에 보이는 타입만 바꾼다("정하지 않음" = 지움). 지금 객실에 없는 타입의 예전 값은 그대로 둔다(예약표를 다시 올리면 돌아올 수 있음)
@@ -4115,6 +4132,9 @@
   const inspWait = x => !!(x && x.type === "out" && OPS.HkInsp && OPS.HkInsp.waitFor(x.s || {}));
   // [web] 2026-12-19 대표 지시(Ops 11기 전달, 원문 "룸메이드 재실 정비나 전체정비에는 인스펙이 따로 안들어가도돼 기본 퇴실정비시에만 인스펙 체크리스트 들어가는거야"): 인스펙은 퇴실 정비만(x.type === "out")
   const inspNeed = x => !!(x && x.type === "out" && st.role === "HK" && fieldSimple() && inspOn() && !pastLock() && !OPS.HkInsp.doneFor(x.s || {}) && !inspWait(x) && OPS.HkInsp.itemsFor(inspCfg(), inspKind(x)).length);
+  // 2026-12-23 재검수 B8(결정 217 · 223): 인스펙 항목이 비었거나 꺼져 있어도 퇴실 방 [입실 가능]은 부서장 · 하우스맨. 개인 계정 룸메이드는 [청소 완료]까지(체크할 항목이 있으면 그것까지)
+  const inspNoList = x => !!(x && x.type === "out" && x.s && x.s.cleaned && !x.s.done && !x.s.ext && OPS.HkInsp && !inspWait(x) && !OPS.HkInsp.doneFor(x.s) && !(inspOn() && OPS.HkInsp.itemsFor(inspCfg(), "out").length));
+  const maidEnd = x => !!(maidMe() && !inspFinal() && x && x.type === "out" && x.s && x.s.cleaned && !x.s.done && !inspNeed(x));
   const inspPre = id => { const x = svcRows().find(y => y.id === id); return !!(x && x.type === "out" && inspNeed(x) && OPS.HkInsp.itemsFor(inspCfg(), "out", "pre").length); };
   // 누른 답은 이 기기에 둔다(화면이 꺼지거나 새로 고쳐도 이어짐). 서버에는 끝낼 때 1번 — 항목마다 저장하면 방 하나에 기록이 수십 줄 생긴다
   const inspKey = id => "insp:" + st.rdate + ":" + id;
@@ -4259,9 +4279,10 @@
     const out = x.type === "out", insp = inspNeed(x) ? inspMake(x) : null;
     if (out && s.cleaned && !insp) return false;   // 청소 끝 · 인스펙도 끝(또는 인스펙 없음) → 줄의 [✔ 입실 가능]
     const act = out ? "cleaned" : "done", phase = out && s.cleaned ? "insp" : "clean";
-    const keep = (st.workLn || {})[id];
-    st.work = { id, act, title: rLabel(x.r), type: x.type, phase, busy: false };
-    st.lnCnt = phase === "insp" ? null : keep && keep.id === id ? Object.assign(keep, lnNeed(x, act) || {}) : lnMake(x, act);   // 이어 할 때 기본값은 지금 값으로(그사이 불출이 끝났을 수 있음)
+    const keep = lnKept(id, act);
+    if (phase === "clean" && s.redo && s.redo.dirty) { const dp = st.dirtyPick || (st.dirtyPick = {}); if (dp[id] === undefined) dp[id] = true; }   // B13: 다시 청소여도 더티룸 표시는 이어진다(정산)
+    st.work = { id, act, date: st.rdate, title: rLabel(x.r), type: x.type, phase, busy: false };
+    st.lnCnt = phase === "insp" ? null : keep ? Object.assign(keep, lnNeed(x, act) || {}) : lnMake(x, act);   // 이어 할 때 기본값은 지금 값으로(그사이 불출이 끝났을 수 있음)
     st.insp = insp;
     st.openId = null; st.openRoomId = null; phClear("ip");
     $("dlgBody").scrollTop = 0;   // 2026-12-19 결정 360(P3): 새로 열 때는 맨 위(= ① 수건 · 린넨)부터 — 지난 방의 밀린 자리가 남지 않게
@@ -4301,36 +4322,41 @@
     if (D) { D.fmOpen = inspFmOpen(D); const lp = inspLostPick(D); D.lostUi = { id: lp, places: OPS.Desk.PLACES, def: FS_LOST_PLACE, photo: lp ? phPickHtml("ip", "↓ [등록]을 누르면 사진과 함께 기록합니다", "form") : "" }; }
     const P = D ? OPS.HkInsp.progress(c, OPS.HkInsp.itemsFor(c, D.kind), D.ans) : null;
     const why = workWhy(), whyZ = D && why && P && !P.done && (!out || ip) ? P.zones.find(v => v.n < v.total) : null;   // 인스펙이 남았으면 그 구역 이름도(인스펙 창과 같게)
-    const fin = inspFinal(), end = W.busy ? "저장 중…" : ip ? (fin ? inspReadyLbl(W.id) : "✔ 체크 끝 · 인스펙 대기") : "✔ 청소 완료";
+    const fin = inspFinal(), end = W.busy ? "저장 중…" : W.fail ? "저장 안 됨 · 다시 보내기" : ip ? (fin ? inspReadyLbl(W.id) : "✔ 체크 끝 · 인스펙 대기") : "✔ 청소 완료";
     const none = t => `<p class="lnwarn" role="status">${t}</p>`;
     // [web] 2026-12-19 대표 결정 360 = 가(P4): 단계 번호를 실제 순서대로 — ① 수건 · 린넨 → ② 인스펙(예전엔 ② 린넨이 먼저인데 ① 인스펙 묶음이 위였다). 재실도 같은 순서 · 같은 이름
     const lead = ip ? (fin ? `청소 끝을 저장했습니다. 이제 ② 인스펙을 모두 누르고 [${inspReadyLbl(W.id)}]${openFm(W.id).length ? " → 시설 업무가 끝나면 부서장이 입실 가능" : " 1번이면 끝."}` : "청소 끝을 저장했습니다. 이제 ② 인스펙 항목을 모두 체크하고 [✔ 체크 끝 · 인스펙 대기] → 부서장 · 하우스맨이 확인합니다.")
       : out ? (fin ? `① 수건 · 린넨을 고르고 [✔ 청소 완료] → ② 인스펙을 마치고 [${inspReadyLbl(W.id)}]. 창을 닫아도 누른 것은 남습니다.` : "① 수건 · 린넨을 고르고 [✔ 청소 완료] → ② 인스펙 체크 → [✔ 체크 끝 · 인스펙 대기]. 창을 닫아도 누른 것은 남습니다.")
-      : "수건 · 린넨을 고르고 [✔ 청소 완료]. 창을 닫아도 누른 것은 남습니다.";   // 2026-12-19 재실 · 전체재실 = 인스펙 없음
+      : "수건 · 린넨을 고르고 [✔ 청소 완료]. 창을 닫아도 누른 것은 남습니다.";
+    const lead2 = out && !ip && !D && !fin ? "수건 · 린넨을 고르고 [✔ 청소 완료] → 부서장 · 하우스맨이 확인합니다. 창을 닫아도 누른 것은 남습니다." : lead;   // B8   // 2026-12-19 재실 · 전체재실 = 인스펙 없음
     const lw0 = st.lnCnt ? OPS.HkLinen.countWhy(st.lnCnt) : "";
     const lnSec = ip ? `<p class="okline">✓ 청소 끝 · 수건 · 린넨 기록함</p>` : st.lnCnt ? OPS.HkLinen.countDlg(st.lnCnt, true) : none("이 방은 린넨 기본 수량이 없어 기록하지 않습니다. 키핑 부서장이 「재고」 화면 린넨 기준표에서 넣습니다.");
     // [web] 2026-12-19 v3(결정 359 = 가): 맨 위 단계 표시(누르는 단추 아님) — 지금 단계 = 흰 칸, 끝난 단계 = ✓. 아래 두 묶음과 같은 번호 · 이름
     const lnFin = ip || !!(st.lnCnt && !lw0), inFin = !!(P && P.done), lnNow = !ip && !lnFin, inNow = (!out || ip) && !inFin;
     const step = (cls, on, fin, label, cnt) => `<div class="wkst ${cls}${on ? " on" : ""}${fin ? " fin" : ""}">${fin ? "✓" : ""} ${label}${cnt ? ` <span data-noi18n>${cnt}</span>` : ""}</div>`;
-    b.innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>청소 기록 <span class="ipc" data-noi18n>${esc(W.title)}</span></h3>
+    b.innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>청소 기록 <span class="ipc">${esc(W.title)}</span></h3>
       ${out ? `<div class="wksteps" aria-hidden="true">${step("ln", lnNow, lnFin, "① 수건 · 린넨", "")}${step("in", inNow, inFin, "② 인스펙", P ? `${P.n}/${P.total}` : "")}</div>` : ""}
-      <p class="sub">${lead}</p>
+      <p class="sub">${lead2}</p>
       <section class="wksec wkln${lnFin ? " fin" : ""}"><h4>${out ? "① " : ""}수건 · 린넨${!ip && st.lnCnt ? ` <span class="ipc">${lw0 ? "고르기 전" : "✔ 기록할 준비 됨"}</span>` : ""}</h4>${lnSec}</section>
-      ${out ? `<section class="wksec wkin${inFin ? " fin" : ""}"><h4>② 인스펙${P ? ` <span class="ipc" data-noi18n>${P.n} / ${P.total}</span>` : ""}</h4>${D ? OPS.HkInsp.dlg(c, D, rhEn(), true) : none("인스펙 항목이 아직 없습니다. 키핑 부서장이 「재고」 화면에서 넣으면 여기에 나옵니다.")}</section>` : ""}
+      ${out ? `<section class="wksec wkin${inFin ? " fin" : ""}"><h4>② 인스펙${P ? ` <span class="ipc" data-noi18n>${P.n} / ${P.total}</span>` : ""}</h4>${D ? OPS.HkInsp.dlg(c, D, rhEn(), true) : none("인스펙 항목이 아직 없습니다. [✔ 청소 완료]까지만 누르면 부서장 · 하우스맨이 방을 확인합니다.")}</section>` : ""}
       ${D && D.fmOpen && out ? `<p class="sub hint">끝나지 않은 시설 업무 <b data-noi18n>${D.fmOpen}</b>건 — 입실 가능은 부서장이 확인합니다.</p>` : ""}
       ${out && !ip && OPS.HkLinen ? `<p class="sub wkdirty">${OPS.HkLinen.dirtyBtn(W.id, !!(st.dirtyPick || {})[W.id])} <span>아주 더러운 방(더티룸)일 때만 · 청소 정산에 배달 1이 더해집니다</span></p>` : ""}
-      <div class="wkdock"><p class="sub hint wkwhy" role="status">${why ? esc(why) + (whyZ ? ` — <span data-noi18n>${esc(whyZ.name)}</span>` : "") : "모두 기록했습니다."}</p>
+      <div class="wkdock">${W.fail ? `<p class="lnwarn wkfail" role="alert"><b>저장 안 됨</b> · <span>고른 것은 그대로 있습니다.</span> <span>${esc(W.fail)}</span></p>` : ""}<p class="sub hint wkwhy" role="status">${why ? esc(why) + (whyZ ? ` — <span data-noi18n>${esc(whyZ.name)}</span>` : "") : W.fail ? "" : "모두 기록했습니다."}</p>
       <div class="acts dacts wkacts"><button type="button" class="btn main wkend" data-workend="1"${why || W.busy ? " disabled" : ""}>${end}</button></div></div>`;   // 2026-12-19 v3: 끝 단추를 창 아래에 붙여 둔다(끝까지 밀지 않아도 보임) — 이름 · 꺼짐 조건 그대로
     b.scrollTop = sc;
     if (nk) { const el = b.querySelector(`[data-inspnote="${CSS.escape(nk)}"]`); if (el) { el.focus(); try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) {} } }
     if (st.ipPhoto) phPickShow("ip");
   }
   // 글을 적는 동안(다시 그리지 않고) 맨 아래 단추 · 안내만 고친다
-  function workFoot() { const w = document.querySelector("#dlgBody .wkwhy"), bt = document.querySelector("#dlgBody .wkend"), why = workWhy(); if (bt) bt.disabled = !!why || !!(st.work && st.work.busy); if (w) w.textContent = why || "모두 기록했습니다."; }
+  function workFoot() { const w = document.querySelector("#dlgBody .wkwhy"), bt = document.querySelector("#dlgBody .wkend"), why = workWhy(); if (bt) bt.disabled = !!why || !!(st.work && st.work.busy); if (w) w.textContent = why || (st.work && st.work.fail ? "" : "모두 기록했습니다."); }
   // 창을 닫을 때(× · 바깥): 린넨 센 값은 이 화면 기억에 둔다(인스펙 답은 누를 때마다 이미 기기에 저장됨)
   function workKeep() { const W = st.work; if (!W) return; if (st.lnCnt && st.lnCnt.id === W.id) (st.workLn || (st.workLn = {}))[W.id] = st.lnCnt; if (st.insp) inspKeep(st.insp); st.work = null; soon(); }   // 2026-12-19: 재실은 인스펙 답(기기 저장)이 없어 줄 단추가 [기록 이어 하기 ▶]로 바로 안 바뀌던 것 — 닫으면 다시 그림
   async function workEnd() {
     const W = st.work; if (!W || W.busy || workWhy()) return;
+    const C0 = st.lnCnt; if (C0) delete C0.fail;
+    // 저장이 안 됐으면 고른 값(린넨 · 더티룸 · 인스펙 답)을 그대로 두고 같은 창을 다시 연다(B11). 경고 창에서 [취소]했으면 값만 두고 목록에 있는다("기록 이어 하기 ▶")
+    const back = act => { if ((st.svc[W.id] || {})[act]) return false; const f = svcFailOf(W.id, act); lnKeep(W.id, C0); if (st.inspIn) delete st.inspIn[W.id]; render();
+      if (f && W.date === st.rdate && !$("dlg").open && workOpen(W.id)) { toastOff(); st.work.fail = f.m; workDraw(); } return true; };
     const id = W.id, x = svcRows().find(y => y.id === id); if (!x) return;
     const c = inspCfg(), H = OPS.HkInsp, D = st.insp, out = W.type === "out";
     // 퇴실 · 청소 단계: 청소 끝만(린넨 센 값과 함께). 인스펙 답은 기기에 남겨 같은 창의 인스펙 단계로 이어 간다
@@ -4340,7 +4366,7 @@
       if (st.workLn) delete st.workLn[id];
       st.work = null; st.lnCnt = null; st.insp = null; $("dlg").close();
       await svcAct("cleaned", id);
-      if (!(st.svc[id] || {}).cleaned) return;   // 저장 실패(안내는 svcAct가 띄움)
+      if (back("cleaned")) return;
       if (inspNeed(svcRows().find(y => y.id === id))) workOpen(id);   // 같은 창에서 인스펙 단계로
       return;
     }
@@ -4372,7 +4398,8 @@
     st.work = null; st.lnCnt = null; st.insp = null; $("dlg").close();
     if (i) (st.inspIn || (st.inspIn = {}))[id] = i;
     await svcAct("done", id);
-    if (i && st.svc[id] && st.svc[id].done) inspDrop(id);
+    if (back("done")) return;
+    if (i) inspDrop(id);
   }
   const inspHist = (rid, doc, bare) => { const i = OPS.HkInsp && OPS.HkInsp.ofStamp(doc); return i ? ` <span class="w rhip" style="display:inline">· ${bare ? "" : "인스펙 "}${esc(OPS.HkInsp.sumTxt(i))}</span>${i.bad.length ? ` <button type="button" class="lnk" data-inspview="${esc(rid)}|${esc(doc.date)}">보기</button>` : ""}` : ""; };
   function inspDoc(rid, date) { const c = rhC.get(rid), L = [(st.svc || {})[rid], (st.svcPrev || {})[rid]].concat((c && c.list) || []); return L.find(x => x && x.date === date && x.insp) || null; }
@@ -4432,13 +4459,16 @@
   const inspSec = i => { const t = OPS.HkInsp.took(i); return t == null ? "" : t < 60000 ? Math.max(1, Math.round(t / 1000)) + "초" : Math.round(t / 60000) + "분"; };
   // [web] 2026-12-12 결정 217 · ②(b): 「인스펙 대기」 — 룸메이드가 청소하며 체크한 퇴실 방. 키핑 부서장 · 하우스맨(+ 책임자 · OWNER)이 체크 목록을 보고 [✔ 인스펙 완료]
   function inspWaitCard() {
-    if (!OPS.HkInsp || !inspOn() || !inspFinal() || pastLock() || !(st.role === "HK" || OPS.isMgr(st.role))) return "";
+    if (!OPS.HkInsp || !inspFinal() || pastLock() || !(st.role === "HK" || OPS.isMgr(st.role))) return "";
     const M = boardM(), H = OPS.HkInsp;
-    const L = svcRows().filter(x => (!multiB() || !st.svcB || x.r.b === st.svcB || st.role !== "HK") && inspWait(x)).map(x => ({ x, m: H.waitFor(x.s) }))
+    const inB = x => !multiB() || !st.svcB || x.r.b === st.svcB || st.role !== "HK", N = OPS.Auth ? svcRows().filter(x => inB(x) && inspNoList(x)) : [];   // B8: 체크 목록 없이 청소가 끝난 방(항목이 비어 있을 때)
+    const L = svcRows().filter(x => inB(x) && inspWait(x)).map(x => ({ x, m: H.waitFor(x.s) }))
       .sort((a, b) => (H.count(b.m).bad - H.count(a.m).bad) || (a.m.at - b.m.at));
-    if (!L.length) return "";
-    return `<section class="card ipwait" id="inspWait"><h2>인스펙 대기 <b data-noi18n>${L.length}</b>실</h2>
-      <p class="sub hint">룸메이드가 청소하며 체크한 퇴실 방입니다. 줄을 눌러 체크 목록을 보고 [✔ 인스펙 완료 · 입실 가능] 1번(끝나지 않은 시설 업무가 있으면 입실 가능은 따로).</p>
+    if (!L.length && !N.length) return "";
+    return `<section class="card ipwait" id="inspWait"><h2>인스펙 대기 <b data-noi18n>${L.length + N.length}</b>실</h2>
+      ${N.length ? `<p class="sub hint">인스펙 항목이 비어 있어 체크 목록이 없는 방은 방을 직접 확인하고 [✔ 입실 가능]을 누르세요. 항목은 SYSTEM OWNER가 넣습니다.</p>${N.map(x => `<div class="srow"><div class="sh"><b class="sn" data-noi18n>${esc(rLabel(x.r))}</b><span>체크 목록 없음</span></div>
+        <div class="sa"><span class="w"><span data-noi18n>${esc(whoLine(x.s.cleaned, { short: true }))}</span></span><button type="button" class="btn sm" data-reask="${esc(x.id)}">다시 청소</button><button type="button" class="btn sm main" data-svc="done" data-id="${esc(x.id)}">✔ 입실 가능</button></div></div>`).join("")}` : ""}
+      ${L.length ? `<p class="sub hint">룸메이드가 청소하며 체크한 퇴실 방입니다. 줄을 눌러 체크 목록을 보고 [✔ 인스펙 완료 · 입실 가능] 1번(끝나지 않은 시설 업무가 있으면 입실 가능은 따로).</p>` : ""}
       ${L.map(({ x, m }) => `<div class="srow"><div class="sh"><b class="sn" data-noi18n>${esc(rLabel(x.r))}</b><span>${esc(H.sumTxt(m))}</span>${H.fast(m) ? `<span class="chip wait">너무 빠름</span>` : ""}</div>
         <div class="sa"><span class="w"><span data-noi18n>${esc(whoLine(m, { short: true }))}</span></span><button type="button" class="btn sm main" data-inspfin="${esc(x.id)}">체크 보기 · 인스펙 ▶</button></div></div>`).join("")}</section>`;
   }
@@ -4457,10 +4487,31 @@
     st.inspFin = { id, date: st.rdate, busy: false };
     $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>인스펙 — 룸메이드 체크</h3><p class="fsttl"><b data-noi18n>${esc(rLabel(x.r))} · ${esc(st.rdate.slice(5).replace("-", "/"))}</b></p>
       ${OPS.HkInsp.resultHtml(inspCfg(), m, false, nameOf(m.uid, m.by))}
-      <p class="sub hint">방을 확인한 뒤 [${inspReadyLbl(id)}]를 누르면 체크 목록이 그대로 인스펙 결과가 되고${openFm(id).length ? "" : " 입실 가능이 함께 저장되며"}, 누른 사람이 기록됩니다.${openFm(id).length ? " 끝나지 않은 시설 업무가 있어 입실 가능은 따로 확인합니다." : ""} 다시 청소가 필요하면 담당에게 알려 주세요.</p>
-      <div class="acts dacts"><button type="button" class="btn main" data-inspfinok="1">${inspReadyLbl(id)}</button><button type="button" class="btn" data-rh="${esc(id)}">객실 기록으로</button></div>`;
+      <p class="sub hint">방을 확인한 뒤 [${inspReadyLbl(id)}]를 누르면 체크 목록이 그대로 인스펙 결과가 되고${openFm(id).length ? "" : " 입실 가능이 함께 저장되며"}, 누른 사람이 기록됩니다.${openFm(id).length ? " 끝나지 않은 시설 업무가 있어 입실 가능은 따로 확인합니다." : ""} 다시 청소해야 하면 [다시 청소] — 담당의 「내 방」에 새 내용으로 올라가고 기록이 남습니다.</p>
+      ${reWhyBox()}
+      <div class="acts dacts"><button type="button" class="btn main" data-inspfinok="1">${inspReadyLbl(id)}</button><button type="button" class="btn" data-recl="${esc(id)}">다시 청소</button><button type="button" class="btn" data-rh="${esc(id)}">객실 기록으로</button></div>`;
     if (!$("dlg").open) $("dlg").showModal();
   }
+  // [web] 2026-12-23 재검수 B13 [다시 청소]: 인스펙에서 되돌릴 때 말로만 전하던 것 → 누름 1번으로 담당에게 보이고 기록이 남는다. 다시 할 곳은 선택
+  const reWhyBox = () => `<label class="f rewhy"><span>다시 할 곳(선택)</span><input id="reWhy" maxlength="60" autocomplete="off" placeholder="예: 욕실 바닥, 침대 밑"><small class="sub">손님 이름 · 연락처는 적지 마세요</small></label>`;
+  function reAsk(id) {
+    const x = svcRows().find(y => y.id === id); if (!x) return;
+    $("dlgBody").innerHTML = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button><h3>다시 청소</h3><p class="fsttl"><b>${esc(rLabel(x.r))}</b>${asgOf(id) ? ` · <span data-noi18n>${esc(asgOf(id))}</span>` : ""}</p>${reWhyBox()}
+      <div class="acts dacts"><button type="button" class="btn main" data-recl="${esc(id)}">다시 청소 보내기</button></div>`;
+    if (!$("dlg").open) $("dlg").showModal();
+  }
+  async function reClean(id, el) {
+    if (st.reBusy || pastBlock() || !inspFinal()) return;
+    const x = svcRows().find(y => y.id === id), T = st.rdate; if (!x) return;
+    st.reBusy = true; if (el) el.disabled = true;
+    try {
+      const doc = await OPS.Svc.reclean(T, id, st.svc[id] || null, actor(), ($("reWhy") || {}).value);
+      st.svc[id] = Object.assign({ id: OPS.Svc.sid(T, id) }, doc); st.inspFin = null; if ($("dlg").open) $("dlg").close(); render();
+      toast(`✓ ${rLabel(x.r)} 다시 청소 → ${asgOf(id) ? asgOf(id) + "님 「내 방」에 올라갔습니다" : "담당이 없습니다. 담당을 정해 주세요"}`, asgOf(id) ? "ok" : "hot");
+    } catch (e) { if (el && el.isConnected) el.disabled = false; toast(e.message || String(e), "hot"); }
+    finally { st.reBusy = false; }
+  }
+  const redoTxt = s => s && s.redo && !s.cleaned && !s.done ? `<b class="redo">🔁 다시 청소</b>${s.redo.why ? ` <span data-noi18n>${esc(s.redo.why)}</span>` : ""} <small data-noi18n>${esc(tAt(s.redo))}${s.redo.by ? " · " + esc(s.redo.by) : ""}</small>` : "";
   async function inspFinSave(el) {
     const F = st.inspFin; if (!F || F.busy) return;
     const x = svcRows().find(y => y.id === F.id), m = x && OPS.HkInsp.waitFor(x.s || {}); if (!x || !m || F.date !== st.rdate) { toast("인스펙 대기 방이 아닙니다 — 창을 닫고 다시 열어 주세요", "hot"); return; }
@@ -4550,6 +4601,8 @@
     const wk = t.closest("[data-work]"); if (wk) { e.stopPropagation(); workOpen(wk.dataset.work); return; }   // 2026-12-12 청소 작업 화면 다시 열기
     if (st.work && t.closest("[data-workend]")) { workEnd(); return; }
     if (st.work && t.closest(".wkacts, .wkwhy")) { workGo(); return; }   // 2026-12-14 꺼진 [청소 완료](누름이 통과함) · 안내 줄을 누르면 빠진 곳으로
+    const rq = t.closest("[data-reask]"); if (rq) { reAsk(rq.dataset.reask); return; }
+    const rc0 = t.closest("[data-recl]"); if (rc0) { reClean(rc0.dataset.recl, rc0); return; }
     const fo0 = t.closest("[data-inspfin]"); if (fo0) { inspFinOpen(fo0.dataset.inspfin); return; }
     if (t.closest("[data-inspfinok]")) { inspFinSave(t.closest("[data-inspfinok]")); return; }
     const vw = t.closest("[data-inspview]"); if (vw) { const [rid, date] = vw.dataset.inspview.split("|"); inspView(rid, date); return; }
@@ -4799,7 +4852,17 @@
     try {
       if (t.dataset.lgsave && st.lgD) {
         const D = st.lgD, b = D.b || (st.rb && st.rb !== "all" ? st.rb : "main");
-        const [r] = await lgAdd([LL.rowOf(D, b)]), done = can.review && D.flow !== "soil";
+        if (D.busy) return;
+        D.busy = true; t.disabled = true; t.textContent = "저장 중…";
+        if (!D.id && window.crypto && crypto.randomUUID) D.id = crypto.randomUUID();   // 이 창의 저장 번호 = 줄 id(서버 기본 열쇠) — 연결이 끊겨 다시 눌러도 한 줄
+        let r;
+        try { [r] = await lgAdd([Object.assign(LL.rowOf(D, b), D.id ? { id: D.id } : {})]); }
+        catch (e) {   // 앞 누름이 서버에는 저장되고 응답만 못 받은 경우: 같은 번호라 두 번 저장되지 않음 → 저장된 줄을 읽어 이어 감
+          if (!D.id || e.code !== "23505") throw e;
+          await lgLoad(true); r = (st.lg.rows || []).find(y => y.id === D.id); if (!r) throw e;
+          if (r.item !== D.item || r.qty !== D.qty || (r.flow || "discard") !== (D.flow || "discard")) { D.id = null; throw new Error(`방금 누른 ${LL.itemName(r.item)} ${r.qty}장이 이미 저장되어 있습니다. 바꾸려면 창을 닫고 그 기록을 [취소]한 뒤 다시 적어 주세요.`); }
+        } finally { D.busy = false; if (t.isConnected) { t.disabled = false; t.textContent = "저장"; } }
+        const done = can.review && D.flow !== "soil";
         if (done) await lgAdd([{ b, kind: "ok", ref: r.id }]);   // 부서장이 자기가 적은 폐기는 바로 확인(설계 2-3)
         mem.set("lgLast", D.item); st.lgD = null;
         const ph = D.flow === "lost" || D.flow === "out" ? null : st.lgPhoto, pr = ph ? await phAttachW("d", r.id, ph, (D.room ? D.room + " " : "") + LL.itemName(D.item) + " " + LL.FN[D.flow || "discard"]) : null; phClear("lg");   // 폐기를 먼저 저장하고 사진을 올린다(사진 때문에 막히지 않게)
@@ -4807,7 +4870,7 @@
         toast("✓ " + LL.savedTxt(D, done) + phSaid(pr), pr === false ? "hot" : "ok"); render(); return;
       }
       if (t.dataset.lgall) {
-        const W = lgWait(); if (!W.length) return;
+        const W = lgWait(); if (!W.length || (st.lg && st.lg.busy)) return;
         st.lg.busy = true; render();
         await lgAdd(W.map(s => ({ b: s.row.b, kind: "ok", ref: s.row.id })));
         toast(`✓ 폐기 ${W.length}건을 확인했습니다 → 이번 달 폐기 합계에 들어갔습니다.`, "ok"); return;
@@ -4870,10 +4933,11 @@
     const D = OPS.Desk, role = st.role, hk = role === "HK" || OPS.isMgr(role);
     // 수건 재고 — 「재고」(0092)가 켜지면 입력은 [실사 적기] 한 곳(397 = 가, 원칙 4), 여기는 보기만
     const stkOn = !!(OPS.Stock && OPS.Stock.S.on === true);
+    const myDong = b => !homeB() || homeB() === b;
     const stockRow = b => {
       const x = st.stock[b.id];
       return `<div class="srow"><div class="sh"><b class="sn">${esc(b.name)}</b>${x ? `<span>바스 타월 <b>${x.big}</b>장 · 페이스 타월 <b>${x.small}</b>장</span>${x.dry ? `<span class="w" style="display:inline">${esc(x.dry)}</span>` : ""}<span class="w ${mins(x.at) > 180 ? "warnt" : ""}" style="display:inline">${esc(whoLine(x, { short: true }))} (${mins(x.at)}분 전)</span>` : `<span class="w" style="display:inline">오늘 아직 안 셈</span>`}</div>
-        ${hk && stkOn ? `<p class="sub hint">이 동 린넨실 수는 위 「재고」의 [실사 적기]에서 바스 · 페이스를 세면 함께 바뀝니다.</p>` : ""}${hk && !stkOn ? `<form class="acts" data-keep data-stock="${esc(b.id)}" style="display:flex;align-items:center;gap:6px;margin:6px 0 0;flex-wrap:wrap"><label class="tw">바스(장)<input type="number" id="sb-${esc(b.id)}" min="0" max="99999" style="width:64px" value="${x ? x.big : ""}"></label><label class="tw">페이스(장)<input type="number" id="ss-${esc(b.id)}" min="0" max="99999" style="width:64px" value="${x ? x.small : ""}"></label><input id="sd-${esc(b.id)}" maxlength="40" placeholder="세탁·건조 중 (예: 203호 바스 10)" value="${esc(x && x.dry || "")}" style="flex:1;min-width:140px;max-width:100%;box-sizing:border-box"><button class="btn sm main" type="submit">저장</button></form>` : ""}</div>`;
+        ${hk && stkOn && myDong(b.id) ? `<p class="sub hint">이 동 린넨실 수는 위 「재고」의 [실사 적기]에서 바스 · 페이스를 세면 함께 바뀝니다.</p>` : ""}${hk && !stkOn && myDong(b.id) ? `<form class="acts" data-keep data-stock="${esc(b.id)}" style="display:flex;align-items:center;gap:6px;margin:6px 0 0;flex-wrap:wrap"><label class="tw">바스(장)<input type="number" id="sb-${esc(b.id)}" min="0" max="99999" style="width:64px" value="${x ? x.big : ""}"></label><label class="tw">페이스(장)<input type="number" id="ss-${esc(b.id)}" min="0" max="99999" style="width:64px" value="${x ? x.small : ""}"></label><input id="sd-${esc(b.id)}" maxlength="40" placeholder="세탁·건조 중 (예: 203호 바스 10)" value="${esc(x && x.dry || "")}" style="flex:1;min-width:140px;max-width:100%;box-sizing:border-box"><button class="btn sm main" type="submit">저장</button></form>` : ""}</div>`;
     };
     // [web] 2026-12-17 대표 결정(업무 흐름 명확화 3 · 5번): 숫자 두 칸을 나눠 보인다 — 린넨실 선반 수(직접 센 값) / 청소 기록 자동 합계. 단위(장) · 기준 글자를 늘 붙인다
     const P = lnCard(M, "parts");
@@ -4884,7 +4948,7 @@
       ${autoLine}${csvBox("stock", "린넨실 수 기록")}</section>`;   // [web] 2026-12-19 C2
     // 하루 순서 ① 수 적기 → ② 세탁 대조 → ③ 폐기 확인 — 지금 할 일 하나를 맨 위에(원칙 6)
     const lw = lwCard(), lg = lgCard();
-    const noCount = (M.buildings || []).filter(b => !st.stock[b.id]).length;
+    const noCount = (M.buildings || []).filter(b => !st.stock[b.id] && myDong(b.id)).length;   // 못 적는 다른 동(키핑은 담당 동만, 결정 200)은 내 할 일로 세지 않는다
     const lgWait = OPS.LinenLedger && st.lg && st.lg.rows && lgCan().review ? OPS.LinenLedger.states(st.lg.rows).filter(x => x.st === "wait").length : 0;
     const steps = [hk ? ["stockCard", "① 수 적기", noCount ? `${noCount}동 남음` : "끝"] : null, lw ? ["lwCard", "② 세탁 대조", "명세 올 때"] : null, lg ? ["lgCard", "③ 폐기 확인", lgWait ? `${lgWait}건 대기` : "없음"] : null].filter(Boolean);
     const now = hk && noCount ? ["stockCard", `① 린넨실 수 적기 (${noCount}동)`, "② 세탁 대조"] : lgWait ? ["lgCard", `③ 폐기 확인 ${lgWait}건`, "끝 — 내일 아침 ① 수 적기"] : lw ? ["lwCard", "② 세탁 대조 (업체 명세가 왔으면)", "③ 폐기 확인"] : null;
@@ -4894,7 +4958,7 @@
     const L7 = lwOk && st.lw.rows ? OPS.Laundry.sumDays(OPS.Laundry.latest(st.lw.rows.filter(r => r.period.length === 10)), 7, OPS.ymd(Date.now())) : null;
     const sg = n => (n > 0 ? "+" + n : "−" + Math.abs(n));
     const lwDiff = L7 && L7.filled ? OPS.Laundry.K3.filter(k => L7.dq[k]).map(k => `${OPS.Laundry.NAME[k]} ${sg(L7.dq[k])}장`) : [];
-    const old = hk && stkOn ? OPS.Stock.stale() : [];   // 2026-12-22 실사가 오래된 동(실사는 기본값 자동 기록의 빠진 것을 잡는 수단)
+    const old = hk && stkOn ? OPS.Stock.stale(homeB()) : [];   // 2026-12-22 실사가 오래된 동(실사는 기본값 자동 기록의 빠진 것을 잡는 수단)
     const jud = [old.length ? [true, old.map(OPS.Stock.staleTxt).join(" / ")] : null, hk ? [!!noCount, noCount ? `오늘 안 센 동 ${noCount}` : "오늘 린넨실 수 다 셈"] : null,
       L7 ? [!!lwDiff.length || !L7.filled, !L7.filled ? "세탁: 최근 7일 업체 숫자 없음" : lwDiff.length ? `세탁 7일 누적 차이(업체 − 우리) ${lwDiff.join(" · ")}` : L7.part.length ? "세탁: 적은 품목은 7일 누적 같음" : "세탁 7일 누적 일치"] : null,
       lwBad ? [true, "세탁 기록을 불러오지 못함 — 아래 ② 세탁 대조 확인"] : null,
@@ -5140,6 +5204,7 @@
         : `<label class="f mpick">내 이름을 고르면 내 방만 봅니다<select id="hkMeSel"><option value="">이름 고르기</option>${names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("")}</select></label>`}
         ${canAssign() ? `<button type="button" class="btn sm" data-asgedit="1" aria-pressed="${!!st.asgEdit}">${st.asgEdit ? "담당 바꾸기 끝" : "담당 바꾸기"}</button>` : ""}</div>
       ${!anyAsg ? `<p class="sub hint">오늘 청소표에 담당이 없습니다. 청소표 담당 칸에 이름을 적어 올리거나${canAssign() ? " \"담당 바꾸기\"로 정하십시오." : " 부서장에게 요청하십시오."}</p>`
+        : me && !myN && inspFinal() ? `<p class="sub">배정된 방이 없습니다. 하우스맨 · 부서장은 보통 배정이 없습니다 — 동 전체는 [전체]를 누르세요.</p>`   // 2026-12-23 B16: 이름 표기 문제가 아닌데 확인하라고 하던 것
         : me && !myN ? `<p class="sub warnt">${esc(me)} 이름으로 배정된 방이 없습니다. 청소표의 이름 표기를 확인하거나 "전체"를 보십시오.</p>`
         : canAssign() && noAsg ? `<p class="sub">담당이 없는 방 ${noAsg}실</p>` : ""}
       ${st.asgEdit ? asgTool() + `<p class="sub hint">방마다 담당을 고르면 바로 저장됩니다. "청소표대로"를 고르면 청소표 담당으로 돌아갑니다.</p>` : ""}</section>`;
@@ -5214,7 +5279,7 @@
   }
   OPS.Warn = { ask: warnAsk, room: (id, act, x) => roomWarn(id, act, x) };   // 다른 화면 파일(web/*)도 같은 창 하나를 쓴다(원칙 4)
   // 한 방의 경고 목록(2장 기호). act = 동작 키, x = { to: 룸체인지 새 방 등 }. 판정은 이미 있는 값만(그날 객실 기록 · 판매 중지 · 시설 업무 · 판 상태) — 새 저장 없음
-  function roomWarn(id, act) {
+  function roomWarn(id, act, o0) {   // o0.left = 완료 보고한(완료 대기) 시설 업무는 남은 수리로 세지 않음(B14 — 완료 보고 뒤 판매 중지 풀기)
     const r = boardM().rooms[id], no = r ? rLabel(r) : String(id || "").split("-")[1] || "", out = [];
     const W = (k, ko, en) => out.push({ k, ko, en });
     const x = svcRows().find(y => y.id === id), s = (x && x.s) || st.svc[id] || {};
@@ -5229,7 +5294,7 @@
       if (vipDoc(id) && !(st.svc[id] || {}).vipOk) W("vipwait", `${no}호는 VIP 인스펙 전입니다.`, `Room ${no}: VIP inspection not done yet.`);
     };
     const ooo = () => { const o = oooOf(id); if (o) W("ooo", `${no}호는 판매 중지 중입니다${o.why ? "(사유: " + o.why + ")" : ""}.`, `Room ${no} is out of order.`); };
-    const fm = all => { const L = openFm(id), u = L.filter(t => t.priority === "긴급");
+    const fm = all => { const L = openFm(id).filter(t => !(o0 && o0.left && t.status === "완료 대기")), u = L.filter(t => t.priority === "긴급");
       if (u.length) W("fmurgent", `${no}호에 끝나지 않은 긴급 시설 업무가 있습니다(${u[0].title}${u.length > 1 ? " 외 " + (u.length - 1) + "건" : ""}).`, `Room ${no} has an open urgent engineering task.`);
       else if (all && L.length) W("fmopen", `${no}호에 끝나지 않은 시설 업무 ${L.length}건이 있습니다.`, `Room ${no} has ${L.length} open engineering task(s).`); };
     const guest = () => { if (ph === "in" || ph === "stay" || ph === "ask") W("guestin", `${no}호에 투숙 중인 손님이 있습니다.`, `Room ${no} has a guest staying.`);
@@ -5270,7 +5335,9 @@
     return warnAsk({ room: id, ws, act, why, q: "그래도 " + A[0], go: A[1], qEn: A[2], goEn: A[3], no: act === "undone" ? "닫기" : "", noEn: act === "undone" ? "Close" : "" }); };
   async function svcAct(act, id, el) {
     // [web] 2026-12-09 결정 146: 룸메이드는 남의 방 청소 단계를 누를 수 없다(화면). 서버 0053이 들어오면 서버에서도 막는다
+    st.svcFail = null; st.wNo = null;   // 이번 누름의 결과만(B11: 실패 · 경고 취소를 부른 쪽이 읽는다)
     if (OWN_ACTS.has(act) && ownStop(id)) return;
+    if (act === "done" && maidMe()) { const xm = svcRows().find(y => y.id === id); if (xm && xm.type === "out") { flash("퇴실 방 입실 가능은 부서장 · 하우스맨이 방을 확인하고 누릅니다."); toast("퇴실 방 입실 가능은 부서장 · 하우스맨이 방을 확인하고 누릅니다.", "hot"); return; } }   // B8
     // [web] 2026-12-21 시험 운영 리허설 R5(기록 누락): 룸메이드가 체크한 「인스펙 대기」 퇴실 방은 어디서 [인스펙 완료 → 입실 가능]을 누르든(객실 창 · 이어서 할 청소 · 청소 표)
     //   「인스펙 대기」 카드의 [체크 보기 · 인스펙 ▶]와 같은 길로 간다 = 체크 목록 확인 → 인스펙 기록(insp) → 입실 가능(결정 217 · 223). 예전에는 입실 가능(done)만 저장되고 insp가 남지 않았다
     if (act === "done" && !pastLock() && OPS.HkInsp) { const xw = svcRows().find(y => y.id === id); if (inspWait(xw)) { st.openId = null; st.openRoomId = null; inspFinOpen(id); return; } }
@@ -5359,7 +5426,7 @@
         if ((act === "start" || act === "hkcostart") && doc.start && workOn()) workOpen(id);   // [web] 2026-12-12 청소 시작 → 작업 화면(인스펙 · 수건 · 완료 한 화면)
         else if ((act === "start" || act === "hkcostart") && doc.start && inspPre(id)) inspOpen(id, "pre");   // [web] 2026-12-09 인스펙: 「청소 시작 때」 항목(이전 손님 물건 등)은 시작 직후에 묻는다
       }
-    } catch (e) { const m = e.message || String(e); flash(m); toast(m, "hot"); }
+    } catch (e) { const m = e.message || String(e); st.svcFail = { id, act, m, at: Date.now() }; flash(m); toast(m, "hot"); }
     finally { if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = btnTxt; } }
   }
   // [web] 2026-12-02 청소표 저장 확인 문구: "214호 재실 요청 10:00~12:00 정비 — 저장됨 · 키핑 화면에 올라갔습니다"
@@ -5798,10 +5865,13 @@
   // [web] 2026-12-21 대표 지시: [이 방 내가 할게요]를 없앴다(결정 146 · 181 · 200 ④를 바꿈) — 룸메이드는 배정받은 방만. 담당은 부서장 · 하우스맨이 바꾼다(배정 화면 · 청소표)
   const ownMsg = o => `${o.k === "none" ? "배정 안 된 방입니다" : `${o.who || "다른 직원"}님 담당 방입니다`}. 담당은 부서장 · 하우스맨이 정합니다 — 맡아야 하면 커맨드 센터로 요청해 주세요.`;
   // 키핑 부서장 알림(148 = 가, 설계 4-4): 오늘 청소표 담당 이름 중 어느 활성 키핑 계정과도 안 맞는 이름 · 오늘 청소표에 없는 키핑 계정
+  //   2026-12-23 재검수 B5: 담당 이름이 적혀 있어도 어느 키핑 계정과도 안 맞으면(계정으로 정한 방 제외) 그 방은 룸메이드 화면에 나오지 않는다 → 배정 끝으로 세지 않는다
+  const asgLost = id => { if (!OPS.Auth || asgTo(id)) return false; const L = splitNames(asgOf(id)), acc = L.length ? hkAccts() : null; return !!acc && !L.some(n => acc.some(a => acctHas(a, n))); };
   function asgNameGap() {
     const acc = hkAccts(); if (!acc) return null;
     const dd = dayDoc(st.rdate), sheet = new Set(); Object.values((dd && dd.assign) || {}).forEach(v => splitNames(v).forEach(n => sheet.add(n)));
-    const noAcc = [...sheet].filter(n => !acc.some(a => acctHas(a, n))), noSheetA = acc.filter(a => ![...sheet].some(n => acctHas(a, n)));
+    const typed = new Set(); if (st.rdate === OPS.ymd(Date.now())) asgAllRows().filter(x => asgLost(x.id)).forEach(x => splitNames(asgOf(x.id)).forEach(n => typed.add(n)));   // OPS에서 글자로 적은 담당 이름도
+    const noAcc = [...new Set([...sheet, ...typed])].filter(n => !acc.some(a => acctHas(a, n))), noSheetA = acc.filter(a => ![...sheet].some(n => acctHas(a, n)));
     return { noAcc, noSheet: noSheetA.map(a => a.name), noSheetA, sheetN: sheet.size };
   }
   function asgNames() {
@@ -5920,13 +5990,15 @@
     const none = W.filter(x => !asgOf(x.id)).length, ppl = new Set(); W.forEach(x => splitNames(asgOf(x.id)).forEach(n => ppl.add(normName(n))));
     const day = st.rdate === OPS.ymd(Date.now()) ? "오늘" : st.rdate.slice(5).replace("-", "/");
     const diffN = W.filter(x => sheetDiff(x.id)).length;
-    return `<button type="button" class="asge ${none ? "need" : "ok"}" data-asgopen="1">${none ? `<b>${esc(day)} 배정</b><span>담당 없음 <b class="n">${none}</b>실${asgNowTxt(W)}</span>` : `<b>${esc(day)} 배정 완료</b><span>${ppl.size}명 · ${W.length}실</span>`}<i aria-hidden="true">›</i></button>`
+    const gap = asgGapLine(), lost = W.filter(x => asgLost(x.id)).length, lostT = lost ? `계정과 안 맞는 담당 <b class="n">${lost}</b>실` : "";   // B5
+    return `<button type="button" class="asge ${none || lost ? "need" : "ok"}" ${!none && lost && gap ? `data-asggo="1"` : `data-asgopen="1"`}>${none ? `<b>${esc(day)} 배정</b><span>담당 없음 <b class="n">${none}</b>실${asgNowTxt(W)}${lost ? " · " + lostT : ""}</span>` : lost ? `<b>${esc(day)} 배정</b><span>${lostT} — ${gap ? "맞추기" : "룸메이드 화면에 안 나옴"}</span>` : `<b>${esc(day)} 배정 완료</b><span>${ppl.size}명 · ${W.length}실</span>`}<i aria-hidden="true">›</i></button>`
       // [web] 2026-12-09 같은 화면에 두 번 뜨던 "오늘 청소표 아직 안 올림": 배정 단추를 보는 사람(asgUi)은 늘 청소표 카드(ctCard)도 보므로 카드의 연동 줄(ctSync) 하나만 남긴다
       + (sheetMissing() && !ctShow() ? `<p class="asge-w" role="status"><b>오늘 청소표 아직 안 올림</b> · 배정을 끝낸 청소표를 올리면 담당이 그대로 들어옵니다</p>` : "")
       + (diffN ? `<button type="button" class="asgsd" data-asgopen="diff"><b>청소표와 다름</b><span><b class="n">${diffN}</b>실</span><i aria-hidden="true">›</i></button>` : "")
-      + asgGapLine();
+      + gap;
   }
   // [web] 2026-12-09 결정 148 = 가: 청소표 담당 이름 ↔ 키핑 계정이 안 맞는 수(부서장 · OWNER만). 이름 맞추기 방법(질문 147)은 답 뒤에 [맞추기]를 붙인다
+  const asgBoardLnk = ` · <button type="button" class="lnk" data-asgopen="1">배정 화면 열기 ›</button>`;   // B5: 위 단추가 [맞추기]로 갈 때도 배정 화면에 갈 수 있게
   function asgGapLine() {
     if (!asgBoss() || st.rdate !== OPS.ymd(Date.now())) return "";
     const g = asgNameGap(); if (!g || !g.noAcc.length) return "";
@@ -5938,9 +6010,9 @@
     if (asgMatchOk() && g.noSheetA.some(a => a.uid)) {
       const opts = g.noSheetA.filter(a => a.uid).map(a => `<option value="${esc(a.uid)}">${esc(a.name)}${a.clean ? ` (지금 청소표 이름: ${esc(a.clean)})` : ""}</option>`).join("");
       const rows = g.noAcc.map(n => `<label class="asgmatch"><span data-noi18n>${esc(n)}</span> → <select data-asgmatch="${esc(n)}"><option value="">계정 고르기</option>${opts}</select></label>`).join("");
-      return `<div class="asgap" role="status">${head}<br>아래에서 이름마다 그 사람의 계정을 고르면 바로 맞춰집니다(다음 청소표부터도 자동). 계정이 없는 사람은 「직원 관리」에서 계정을 만든 뒤 고릅니다.<div class="asgmatchs">${rows}</div></div>`;
+      return `<div class="asgap" id="asgGap" role="status">${head}${asgBoardLnk}<br>아래에서 이름마다 그 사람의 계정을 고르면 바로 맞춰집니다(다음 청소표부터도 자동). 계정이 없는 사람은 「직원 관리」에서 계정을 만든 뒤 고릅니다.<div class="asgmatchs">${rows}</div></div>`;
     }
-    return `<p class="asgap" role="status">${head}<br><span data-noi18n>${show}</span> — 이 이름의 방은 룸메이드 화면에 "담당 확인 안 됨"으로 보이고 누구나 누를 수 있습니다. 맞추기: 「직원 관리」 → 그 직원 [정보 수정] → <b>청소표 이름</b>에 위 이름 그대로 적기</p>`;
+    return `<p class="asgap" id="asgGap" role="status">${head}${asgBoardLnk}<br><span data-noi18n>${show}</span> — 이 이름의 방은 맞출 때까지 룸메이드 화면에 나오지 않습니다. 맞추기: 「직원 관리」 → 그 직원 [정보 수정] → <b>청소표 이름</b>에 위 이름 그대로 적기</p>`;
   }
   // [맞추기] 저장은 staff-admin을 부를 수 있는 사람만(OWNER · 키핑 부서장). 그 밖(관리자 등)은 지금처럼 안내 글
   const asgMatchOk = () => !!(OPS.Auth && OPS.callFn && OPS.Auth.kind === "personal" && (OPS.Auth.owner || OPS.headOf("HK")));
@@ -5985,7 +6057,7 @@
       <div class="asgb-t"><div class="chips" role="group" aria-label="방 묶는 순서"><button type="button" data-asgsort="sheet" aria-pressed="${sort === "sheet"}">청소표 순서</button><button type="button" data-asgsort="floor" aria-pressed="${sort === "floor"}">층별 보기</button></div>
         ${ok && prevN ? `<button type="button" class="btn" data-asgprev="1" title="담당이 없는 방만 어제 그 방의 담당으로 채웁니다">어제처럼 채우기 <b>${prevN}</b>실</button>` : ""}</div>
       ${body}${chgHtml}
-      <div class="asgb-foot">${none.length ? `<button type="button" class="btn asgnx" data-asgnext="1">담당 없음 <b>${none.length}</b>실${asgNowTxt(none)} ›</button>` : ob ? `<button type="button" class="btn asgnx" data-svcb="${esc(ob)}">${esc(bName(ob))} 담당 없음 <b>${obN}</b>실 ›</button>` : `<span class="asgb-ok">모두 배정했습니다 · ${W.length}실</span>`}
+      <div class="asgb-foot">${none.length ? `<button type="button" class="btn asgnx" data-asgnext="1">담당 없음 <b>${none.length}</b>실${asgNowTxt(none)} ›</button>` : ob ? `<button type="button" class="btn asgnx" data-svcb="${esc(ob)}">${esc(bName(ob))} 담당 없음 <b>${obN}</b>실 ›</button>` : W.some(x => asgLost(x.id)) ? `<span class="sub warnt">계정과 안 맞는 담당 <b>${W.filter(x => asgLost(x.id)).length}</b>실 — [배정 끝]을 누르고 맞추기</span>` : `<span class="asgb-ok">모두 배정했습니다 · ${W.length}실</span>`}
         ${un ? `<button type="button" class="btn" data-asgundo="1" aria-label="방금 것 되돌리기${un.items.length > 1 ? ` ${un.items.length}실` : ""}"><span class="asgw-l">방금 것 </span>되돌리기${un.items.length > 1 ? ` (${un.items.length}실)` : ""}</button>` : ""}<button type="button" class="btn main" data-asgclose="1">배정 끝</button></div>`}</section>`;
   }
   // 2026-12-08 결정 28 · 33(배정 기준 = 구글 청소표): "청소표와 다름" = 이 날짜 청소표에 담당 칸이 있고, OPS에서 바꾼 담당(asg)이 청소표 담당과 다른 방.
@@ -6082,6 +6154,7 @@
   }
   document.addEventListener("click", e => {
     const t = e.target.closest ? e.target : null; if (!t) return;
+    if (t.closest("[data-asggo]")) { const g = $("asgGap"); if (g) { try { g.scrollIntoView({ block: "center" }); } catch (e) {} const q = g.querySelector("select"); if (q) q.focus({ preventScroll: true }); } return; }   // B5 [맞추기]
     if (t.closest("[data-asgopen]")) { st.asgDiffOpen = t.closest("[data-asgopen]").dataset.asgopen === "diff"; asgOpen(false); if (st.asgDiffOpen) setTimeout(() => { const d = $("asgDiff"); if (d) try { d.scrollIntoView({ block: "center" }); } catch (e) {} }, 120); return; }
     if (t.closest("[data-asgclose]")) { st.asgBoard = false; render(); return; }
     const so = t.closest("[data-asgsort]"); if (so) { mem.set("asgSort", so.dataset.asgsort); render(); return; }
@@ -6166,7 +6239,7 @@
     return { v: tp2(h) + ":" + tp2(m) };
   }
   // [web] 2026-12-05 여러 실 한꺼번에 입력 줄(.bulkbar)도: 시간을 치는 중에 화면이 다시 그려져도 친 숫자와 틀린 값 알림이 남는다
-  const KEEP_SEL = "form[data-keep], .sedit, .bulkbar";
+  const KEEP_SEL = "form[data-keep], .sedit, .bulkbar, .stkform";
   const tpkW = i => { const w = i && i.nextElementSibling; return w && w.classList.contains("tpkw") ? w : null; };
   const tpkErr = (w, msg, show) => { const e = w.querySelector(".tpke"), t = w.querySelector(".tpkt"); w.classList.toggle("bad", !!msg); w.dataset.err = msg || ""; t.setAttribute("aria-invalid", msg ? "true" : "false"); e.textContent = msg && show ? msg : ""; e.hidden = !(msg && show); };
   // 숨긴 칸의 값 → 고르기 칸(시·분)과 숫자 칸. keepText = 치고 있는 글자는 건드리지 않는다
@@ -9501,6 +9574,17 @@
   const maidMe = () => ownGate() && !!(OPS.Auth && OPS.Auth.kind === "personal");
   const fsAllOn = () => !maidMe() && tabMem.get("fsAll") === OPS.ymd(Date.now());
   const fsAllMOn = () => !maidMe() && tabMem.get("fsAllM") === OPS.ymd(Date.now());   // 2026-12-17 내 방이 있을 때 [전체 방 보기](따로 기억 — 배정 전 전체 보기가 배정 뒤까지 남지 않게)
+  // [web] 2026-12-23 재검수 B12: 청소를 시작한 채 자정이 지난 내 방 — 단순 화면은 오늘 방만 보여 끝낼 길이 없었다.
+  //   오늘 화면 위 「어제 시작한 방」 카드 → [이어서 끝내기] = 어제 날짜로 그 방만 열어 지금과 같은 단추로 끝낸다(기록은 어제 날짜 그대로) → 다 끝나면 저절로 오늘로.
+  //   이틀 전부터는 보기만(결정 96 그대로). 서버 규칙(0021 · 0053 · 0059 · 0061)은 그날 기록의 담당만 봐서 막지 않는다
+  const fsYd = () => OPS.Rooms.addDays(OPS.ymd(Date.now()), -1);
+  const fsYLeft = (d, id) => !!(d && d.start && !d.done && !d.ext && !(d.cleaned && (openFm(id).length || (OPS.HkInsp && (OPS.HkInsp.waitFor(d) || OPS.HkInsp.doneFor(d) || (maidMe() && inspNoList({ type: "out", s: d })))))));   // 체크까지 끝낸 방은 부서장 · 하우스맨 몫(217)
+  const fsYRows = () => {
+    const me = myName(), A = OPS.Auth, M = boardM(), wb = multiB() ? workB() : ""; if (!me || st.fsY || st.rdate !== OPS.ymd(Date.now())) return [];
+    const mineY = id => { const a = asgPrev(id); if (a.to && A && A.kind === "personal") return a.to === A.uid; const al = nameAlias(me); return splitNames(a.name).some(n => al.some(m => sameName(n, m))); };
+    return Object.keys(st.svcPrev || {}).filter(id => M.rooms[id] && fsYLeft(st.svcPrev[id], id) && (!wb || M.rooms[id].b === wb) && mineY(id)).map(id => ({ id, r: M.rooms[id] })).sort((a, b) => +a.r.no - +b.r.no);
+  };
+  const fsYSet = on => { st.fsY = on ? fsYd() : ""; render(); window.scrollTo(0, 0); };
   const fsScope = () => {
     if (bNeedPick()) return { L: [], all: false, any: false, pick: true };   // 2026-12-07 근무 동을 고르기 전에는 방을 보이지 않는다
     const wb = multiB() ? workB() : "", inWb = x => !wb || x.r.b === wb;
@@ -9510,6 +9594,7 @@
     //   개인 계정은 부서장이 계정으로 정한 배정(asg.to = 내 계정)만 센다 = 실제 잘못 배정. 공용 PIN · 시험판은 계정이 없어 지금처럼 이름으로
     const A0 = OPS.Auth, awayL = mine0.filter(x => !inWb(x) && (!(A0 && A0.kind === "personal") || asgTo(x.id) === A0.uid)), away = awayL.length;
     // 2026-12-17 전체 점검: 내 방이 있어도 [전체 방 보기]로 담당 없는 방을 맡을 수 있게(결정 181 · 200 [이 방 내가 할게요]) — 전에는 내 방이 하나라도 있으면 그 길이 없었다
+    if (st.fsY) return { L: mine.filter(x => fsYLeft(x.s, x.id)), all: false, any: true, wb, away: 0, awayL: [], y: true };
     if (mine.length && fsAllMOn()) return { L: all, all: true, any: true, wb, away, awayL, mineN: mine.length };
     if (mine.length) return { L: mine, all: false, any: true, wb, away, awayL };
     if (!fsAllOn()) return { L: [], all: false, any: all.length > 0, wb, away, awayL };
@@ -9583,7 +9668,7 @@
       : r && r.type === "time" ? `<b class="fst">${esc(r.window || "")}</b>` : !r ? `<b class="fst">시간 미정</b>` : "";
     const extra = only ? [] : kinds.filter(k => !FS_WORK.has(k));
     // 사람이 쓴 글(요청 사항 · 추가 내용 · 고정 메모)은 원문 그대로 보인다(번역하지 않음, 설계 7-1)
-    const notes = [r && r.noRet ? `<span>복귀 모름</span>` : "", extra.length ? `<span>+ ${esc(extra.join(" + "))}</span>` : "", r && r.items ? `<span data-noi18n>${esc(r.items)}</span>` : "",
+    const notes = [redoTxt(s), r && r.noRet ? `<span>복귀 모름</span>` : "", extra.length ? `<span>+ ${esc(extra.join(" + "))}</span>` : "", r && r.items ? `<span data-noi18n>${esc(r.items)}</span>` : "",
       s.memo && s.memo.text ? `<span data-noi18n>✎ ${esc(s.memo.text)}</span>` : "", x.fmemo ? `<span class="fspin" data-noi18n>📌 ${esc(x.fmemo)}</span>` : "",
       ""].filter(Boolean).join("");
     const B = (act, label, cls) => `<button type="button" class="fsgo ${cls || ""}" data-svc="${act}" data-id="${id}">${label}</button>`;
@@ -9597,7 +9682,7 @@
     else if (blk) { cls = blk.k === "fix" ? "fix" : "no"; state = `<b class="fsst">${blk.k === "fix" ? "🔧" : "⛔"} ${esc(blk.t)}${blk.at ? ` · <span data-noi18n>${esc(blk.at)}</span> 이후 가능` : ""}</b>`; btn = blk.k === "no" && !blk.sent ? still : ""; }
     else if (x.type === "out" && !s.co) { cls = cls || "wait"; state = `<b class="fsst">⏳ 기다림</b>`; btn = B("hkcostart", "손님 나감 ▶ 시작", "wait") + still; }
     else if (x.type === "out") btn = !s.start ? B("start", "▶ 시작") : !s.cleaned ? (workOn() ? WB() : (OPS.HkLinen ? OPS.HkLinen.dirtyBtn(x.id, !!(st.dirtyPick || {})[x.id], "fs2") : "") + B("cleaned", "✔ 끝"))   // [web] 2026-12-12 시작한 방 = 청소 작업 화면(인스펙 · 수건 · 완료)
-      : inspWait(x) && !inspFinal() ? (state = `<b class="fsst">🔎 <span>인스펙 대기 — 부서장 · 하우스맨 확인</span></b>`, "")   // 결정 217
+      : (inspWait(x) && !inspFinal()) || (maidEnd(x) && !fm) ? (state = `<b class="fsst">🔎 <span>인스펙 대기 — 부서장 · 하우스맨 확인</span></b>`, "")   // 결정 217
       : inspNeed(x) ? (workOn() ? `<button type="button" class="fsgo ok" data-work="${id}">인스펙 ▶</button>` : `<button type="button" class="fsgo ok" data-insp="${id}">인스펙 ▶</button>`)   // [web] 2026-12-12 결정 204: 청소 끝 뒤 = 청소 기록 창의 인스펙 단계   // [web] 2026-12-09 인스펙: 청소 끝 → 점검(항목 하나씩) → 창 맨 아래 [입실 가능]
       : fm ? `<b class="fsst">🔧 수리 중 · 부서장 확인</b>` : B("done", "✔ 입실 가능", "ok");   // 끝나지 않은 시설 업무가 있으면 입실 가능은 사유가 필요 → 부서장이 전체 화면에서
     else btn = !s.start ? B("start", "▶ 시작") : !workOn() ? B("done", "✔ 청소 완료", "ok") : WB();   // [web] 2026-12-21 대표 결정 415 = 가: 재실 · 전체재실도 [▶ 시작] → [✔ 청소 완료](큰 단추 하나 · 줄 높이 120 규칙). 시작 없이 완료는 객실 창 · 표 단계 메뉴에서(막지 않음 — 시간 없음)   // [web] 2026-12-12 재실 방도 [▶ 시작] → 작업 화면   // [web] 2026-12-08 [더티룸](재실 방, 더티룸일 때만 누름)
@@ -9617,6 +9702,8 @@
   };
   function fsView() {
     if (st.role === "FM") return fmView();
+    if (st.fsY && fsReady() && !$("dlg").open && !fsScope().L.length) { st.fsY = ""; st.rdate = st.today; svcSubscribe(); }   // 어제 방을 다 끝냄 → 오늘로
+    const yL = fsYRows();
     const me = myName(), SC = fsScope(), L = SC.L, P = fsParts(L), duty = myDuty(), en = mem.get("lang", "ko") === "en";
     const twoB = multiB() && new Set(L.map(x => x.r.b)).size > 1, wb = duty && multiB() ? bName(workB() || duty.b) : "";
     const AD0 = SC.pick ? { fresh: [], gone: [] } : asgDiff(), inWb = x => !SC.wb || x.r.b === SC.wb, AD = { fresh: AD0.fresh.filter(inWb), gone: AD0.gone.filter(inWb) };   // 보이는 목록과 같은 범위(근무 동)만 알린다 — 다른 동의 내 방은 아래 "다른 동에 내 담당 방이 있습니다"가 알린다
@@ -9641,6 +9728,8 @@
     const nowNx = nx && nxGo ? `<div class="nowl fsnow fsnx" role="status"><span class="nowl-n"><b>지금 할 일 ▶</b> <span><b data-noi18n>${esc((twoB ? bName(nx.r.b) + " " : "") + nx.r.no)}</b> ${nx.type === "out" ? "퇴실 청소" : "재실 청소"} · <span>${esc(nxGo.trim())}</span></span></span>${lnHint ? `<span class="nowl-w">${lnHint}</span>` : ""}</div>` : "";
     const hintTop = !nowNx && lnHint ? `<p class="fslnh">${lnHint}</p>` : "";
     const allBar = SC.all && L.length ? `<div class="fsallbar"><span><b>${SC.mineN ? "전체 방" : "배정 대기"}</b> · ${SC.wb ? esc(bName(SC.wb)) + " " : ""}전체 방입니다${OPS.Auth ? ` · <span>보기만</span>` : ""}</span><button type="button" data-fsall="0">← <span>뒤로</span></button></div>` : "";
+    const yBar = SC.y ? `<div class="fsallbar"><span><b>어제 시작한 방</b> · <span>끝내면 오늘 방으로 돌아갑니다</span></span><button type="button" data-fsy="0">← <span>오늘 방</span></button></div>`
+      : yL.length ? `<div class="fsnews fsyc" role="status"><span><span>어제 시작한 방</span> <b data-noi18n>${esc(yL.map(x => x.r.no).join(" · "))}</b></span><button type="button" class="fsok" data-fsy="1">이어서 끝내기</button></div>` : "";
     const awayNote = SC.away ? `<p class="fsaway" role="status">⚠ <span>다른 동에 내 계정으로 배정된 방</span> <b ${(SC.awayL || []).length > 6 ? "" : "data-noi18n"}>${esc(asgNos(SC.awayL || []))}</b> · <span>부서장에게 이 번호를 알려 주세요</span></p>` : "";   // 2026-12-21 430: 무엇을 할지(원칙 6) — 호수(6실 넘으면 n실)를 보이고 부서장에게 알림
     // [web] 2026-12-21 시험 운영 리허설 R7: 오늘 청소 기록 · 객실 자료를 받기 전에는 "불러오는 중" — 받은 뒤에만 배정 대기 여부를 판단(로그인 직후 몇 초 "배정 대기"로 보이던 것)
     const body = SC.pick ? `<div class="fswait"><i>🏢</i><b>근무 동을 골라 주세요</b><span>고른 동의 방만 보입니다</span></div>`
@@ -9650,7 +9739,7 @@
         ${!left && P.done.length ? `<p class="fsall">✔ 모두 끝났습니다</p>` : ""}
         ${!SC.all && !maidMe() && P.wait.length + P.todo.length + P.done.length && svcRows().some(x => x.r.b === (SC.wb || x.r.b) && !isMine(x.id, me)) ? `<p class="fsall"><button type="button" class="fswall" data-fsall="2">전체 방 보기</button></p>` : ""}
         ${P.off.length + P.done.length ? `<details class="fsfold" data-fold="hk"${foldOpen("hk", false) ? " open" : ""}><summary><span>청소 X</span> <b>${P.off.length}</b><span class="dot">·</span><span>끝난 방</span> <b>${P.done.length}</b></summary><div class="fsms">${P.off.concat(P.done).map(x => fsMini(x, twoB)).join("")}</div></details>` : ""}`;
-    return `<div class="fs fshk" id="fsView">${head}${phBar()}${asgCardHtml(AD)}${card}${nowNx}${sum}${hintTop}<div class="fslist">${body}</div>
+    return `<div class="fs fshk" id="fsView">${head}${phBar()}${asgCardHtml(AD)}${yBar}${card}${nowNx}${SC.y ? "" : sum}${hintTop}<div class="fslist">${body}</div>
       ${mineHtml({}, "최근 내 기록")}
       ${OPS.Auth ? `<p class="fsout"><button type="button" class="lnk" data-fslogout="1">로그아웃</button></p>` : ""}${fsVerBtn(en)}
       ${lgMineFs()}<div class="fsbar"><button type="button" class="fsrep" data-fsopen="rep">⚠ 문제 알리기</button>${OPS.LinenLedger && lgCan().write ? `<button type="button" class="fshelp fslg" data-lgnew="1">${OPS.LinenLedger.btnName()}</button>` : ""}<button type="button" class="fshelp" data-fsopen="help">🙋 도움</button></div></div>`;
@@ -10149,6 +10238,7 @@
     const grid = (L, k) => `<div class="fsgrid ${L.length === 4 ? "two" : ""}">${L.map(v => `<button type="button" data-fmpick="${k}" data-code="${v[0]}" data-id="${tid}"><i>${v[1]}</i><span>${esc(v[2])}</span></button>`).join("")}</div>`;
     const X = `<button type="button" class="x" id="dlgX" aria-label="닫기">×</button>`, memo = `<label class="f fsmemo"><span>메모(선택)</span><input id="fsMemo" maxlength="80" autocomplete="off"></label>`;
     const ttl = `<p class="fsttl">${fmBd(t)}${t.room ? `<b data-noi18n>${esc(t.room)}</b> ` : ""}<span data-noi18n>${esc(t.title)}</span></p>`;
+    const oleft = (kind === "ooo" || kind === "oooask") && ooo ? roomWarn(rid, "oooff", { left: true }) : [], owarn = oleft.length ? `<p class="lnwarn oooleft" role="alert"><b>아직 풀지 마세요</b> · <span>이 방에 끝나지 않은 시설 업무가 있습니다</span> <b data-noi18n>${openFm(rid).filter(z => z.status !== "완료 대기").length}</b></p>` : "";   // 2026-12-23 B14
     const one = (code, ic, label) => `<button type="button" data-fmpick="ooo" data-code="${code}" data-id="${tid}"><i>${ic}</i><span>${label}</span></button>`;
     if (kind !== "eta" || t.status === "보류") st.fmHold = null;   // 예정일만 바꾸는 중이면 앞에서 고른 이유를 잊는다
     const etaBtns = `<div class="fsgrid two fseta">${ETA_CHIPS.map(([n, l]) => `<button type="button" data-fmpick="eta" data-code="${etaAdd(n)}" data-id="${tid}"><i>📅</i><span>${l}</span><small data-noi18n>${etaTxt(etaAdd(n))}</small></button>`).join("")}</div>
@@ -10156,8 +10246,8 @@
     const h = kind === "eta" ? `${X}<h3>📅 예정일</h3>${ttl}<p class="sub">${t.status === "보류" ? "바뀐 예정일을 고르면 저장됩니다." : "언제 다시 할 수 있는지 고르면 저장됩니다."}</p>${etaBtns}`
       : kind === "done" ? `${X}<h3>✔ 완료 보고</h3>${ttl}<p class="sub">어떻게 했는지 고르면 저장됩니다.</p>${phDoneN(id) < PHW_MAX ? phPickHtml("fs", "↓ 그림을 누르면 사진과 함께 완료 보고합니다") : ""}${grid(FM_DONE, "done")}${memo}`
       : kind === "hold" ? `${X}<h3>⛔ 조치 불가</h3>${ttl}<p class="sub">오늘 못 하는 이유를 고르면 저장됩니다.</p>${grid(FM_HOLD, "hold")}${memo}`
-      : kind === "ooo" && r ? `${X}<h3>${ooo ? "✔ 판매 중지 풀기" : "🚫 방 못 씀"}</h3>${ttl}<p class="sub">${ooo ? "이 객실을 다시 팔 수 있게 합니다." : "이 객실을 판매 중지로 바꿉니다. 프론트 운영판에 바로 보입니다."}</p><div class="fsgrid one">${ooo ? one("off", "✔", "판매 중지 풀기") : one("on", "🚫", "판매 중지")}</div>`
-      : kind === "oooask" && r ? `${X}<h3>🚫 판매 중지 중</h3>${ttl}<p class="sub">이 객실은 판매 중지 중입니다. 수리가 끝났으면 풀어 주세요.</p><div class="fsgrid two">${one("off", "✔", "판매 중지 풀기")}<button type="button" data-fmpick="close"><i>⏳</i><span>그대로 두기</span></button></div>` : "";
+      : kind === "ooo" && r ? `${X}<h3>${ooo ? "✔ 판매 중지 풀기" : "🚫 방 못 씀"}</h3>${ttl}<p class="sub">${ooo ? "이 객실을 다시 팔 수 있게 합니다." : "이 객실을 판매 중지로 바꿉니다. 프론트 운영판에 바로 보입니다."}</p>${owarn}<div class="fsgrid one">${ooo ? one("off", "✔", "판매 중지 풀기") : one("on", "🚫", "판매 중지")}</div>`
+      : kind === "oooask" && r ? `${X}<h3>🚫 판매 중지 중</h3>${ttl}${owarn || `<p class="sub">이 객실은 판매 중지 중입니다. 수리가 끝났으면 풀어 주세요.</p>`}<div class="fsgrid two">${(a => oleft.length ? a.reverse() : a)([one("off", "✔", "판매 중지 풀기"), `<button type="button" data-fmpick="close"><i>⏳</i><span>그대로 두기</span></button>`]).join("")}</div>` : "";
     if (!h) return;
     $("dlgBody").innerHTML = h; st.openId = null; st.openRoomId = null; phClear();
     if (!$("dlg").open) $("dlg").showModal();
@@ -10184,7 +10274,9 @@
       catch (e) { const m = e && e.message || String(e); if ($("dlg").open) $("dlg").close(); render(); toast(m, "hot"); }
       finally { if (el && el.isConnected) el.disabled = false; }
       return; }
-    if (kind === "ooo") { const r = rid && boardM().rooms[rid]; if (!r || !canOoo()) return; const on = code === "on"; if (el) el.disabled = true;
+    if (kind === "ooo") { const r = rid && boardM().rooms[rid]; if (!r || !canOoo()) return; const on = code === "on";
+      if (!on) { const ws = roomWarn(rid, "oooff", { left: true }); if (ws.length && !(await warnGate(rid, "oooff", ws))) return; }   // 2026-12-23 B14: 전체 화면과 같은 경고 창(결정 420)
+      if (el) el.disabled = true;
       try { await oooSet(rid, on, on ? t.title : "시설 직원 해제: " + t.title); if ($("dlg").open) $("dlg").close(); render(); toast(`✓ ${r.no} ${on ? "판매 중지" : "판매 중지 풀림"}`, "ok"); }
       catch (e) { toast(e && e.message || String(e), "hot"); }
       finally { if (el && el.isConnected) el.disabled = false; } }
@@ -10216,11 +10308,12 @@
   }
   // 저장 뒤 한 줄 알림(단순 화면): 호수 + 짧은 말. 사전에 있는 말만 쓴다
   const FS_OK = { start: "청소 시작", cleaned: "청소 끝", hkcostart: "손님 나감 · 청소 시작", stillin: "프론트에 알렸습니다", ack: "확인했습니다" };
-  const fsOkText = (act, id, room) => `✓ ${room ? room.no + " " : ""}${act === "done" ? ((svcRows().find(y => y.id === id) || {}).type === "stay" ? "청소 완료" : "입실 가능") : FS_OK[act] || "저장됨"}`;
+  const fsOkText = (act, id, room) => act === "cleaned" && inspNoList(svcRows().find(y => y.id === id)) && maidMe() ? `✓ ${room ? room.no + " " : ""}청소 완료 → 부서장 · 하우스맨이 확인합니다` : `✓ ${room ? room.no + " " : ""}${act === "done" ? ((svcRows().find(y => y.id === id) || {}).type === "stay" ? "청소 완료" : "입실 가능") : FS_OK[act] || "저장됨"}`;
   document.addEventListener("pointerdown", e => { const r = e.target.closest && e.target.closest("[data-fsrow]"); if (r) st.fsRoom = r.dataset.fsrow; }, true);
   document.addEventListener("change", e => { const t = e.target; if (t && t.id === "fsEta" && /^\d{4}-\d{2}-\d{2}$/.test(t.value || "")) fmPick("eta", t.value, t.dataset.id, null); });   // [web] 2026-12-07 예정일 날짜 고르기
   document.addEventListener("click", e => {
-    const t = e.target.closest && e.target.closest("[data-fssnd], [data-fslang], [data-fsopen], [data-fssend], [data-fsack], [data-fslogout], [data-fsall], [data-fmact], [data-fmopen], [data-fmpick], [data-fsb]"); if (!t) return;
+    const t = e.target.closest && e.target.closest("[data-fsy], [data-fssnd], [data-fslang], [data-fsopen], [data-fssend], [data-fsack], [data-fslogout], [data-fsall], [data-fmact], [data-fmopen], [data-fmpick], [data-fsb]"); if (!t) return;
+    if (t.dataset.fsy) { fsYSet(t.dataset.fsy === "1"); return; }
     if (t.dataset.fsall) { const v = t.dataset.fsall; tabMem.set(v === "2" ? "fsAllM" : "fsAll", v !== "0" ? OPS.ymd(Date.now()) : ""); if (v === "0") tabMem.set("fsAllM", ""); render(); window.scrollTo(0, 0); return; }   // 배정이 없는 날 전체 방 보기 · 닫기
     if (t.dataset.fmact) { fmAct(t.dataset.fmact, t.dataset.id, t); return; }
     if (t.dataset.fmopen) { fmOpen(t.dataset.fmopen, t.dataset.id); return; }
@@ -10241,7 +10334,8 @@
     if (pastLock()) st.asgBoard = false;   // [web] 2026-12-09 결정 96: 이틀 전 날짜에는 배정 화면 없음
     const fsOn = fieldSimple();   // [web] 2026-12-06 키핑 일반 직원 단순 화면: 머리 · 메뉴 · 미마감 줄을 숨기고(CSS body.fsimple) 오늘 내 방 목록만 그린다
     document.body.classList.toggle("fsimple", fsOn);
-    if (fsOn) { st.tab = st.role === "FM" ? "work" : "svc"; if (st.today && st.rdate !== st.today) st.rdate = st.today; }
+    if (!fsOn || st.role !== "HK" || (st.fsY && st.fsY !== fsYd())) st.fsY = "";   // 2026-12-23 B12: 어제 시작한 내 방을 끝내는 동안만 어제 날짜
+    if (fsOn) { st.tab = st.role === "FM" ? "work" : "svc"; const want = st.fsY || st.today; if (want && st.rdate !== want) st.rdate = want; }
     // [web] 2026-12-02 TV 보기(머리·메뉴·알림 숨김)는 운영 상황판에서만. 켠 채로 다른 화면(청소표 등)으로 가면 상단 메뉴가 통째로 사라지던 문제
     if (st.tab !== "ctl" && document.body.classList.contains("ctltv")) document.body.classList.remove("ctltv");
     renderHead();
@@ -10547,7 +10641,8 @@
     const rid = t.roomId || OPS.Rooms.resolve(t, boardM());
     if ((to === "완료 대기" || to === "완료") && t.toDept === "FM" && rid && oooOf(rid) && canOoo()) {
       const r = boardM().rooms[rid] || {};
-      if (confirm(`${r.no || ""}호는 판매 중지(OOO) 중입니다.\n사유: ${oooOf(rid).why}\n\n이 업무가 끝났으니 판매 중지를 해제할까요?`)) { await oooSet(rid, false, "시설 업무 완료: " + t.title); flash(`${r.no || ""}호 판매 중지 해제`); }
+      const ws = roomWarn(rid, "oooff", { left: true }); if (ws.length && !(await warnGate(rid, "oooff", ws))) return;   // 2026-12-23 B14: 같은 방에 다른 수리가 남았으면 그 경고부터
+      if (ws.length || confirm(`${r.no || ""}호는 판매 중지(OOO) 중입니다.\n사유: ${oooOf(rid).why}\n\n이 업무가 끝났으니 판매 중지를 해제할까요?`)) { await oooSet(rid, false, "시설 업무 완료: " + t.title); flash(`${r.no || ""}호 판매 중지 해제`); }
     }
   }
   // ---------- [web] 2026-12-05 ERR-068 ② 휴대폰 뒤로가기 ----------
@@ -11252,7 +11347,8 @@
     Store.watch(COL_HV, list => { st.handovers = OPS.liveDocs(list); if (st.tab === "work" || st.tab === "shift") soon(); }, err);   // [web] 근무 마감·인수인계   // [web] 인수 확인 기록
     setInterval(() => {
       const t = OPS.ymd(Date.now());
-      if (t !== st.today) { const old = st.today; st.today = t; if (st.rdate === old) st.rdate = t; dayFilter(); render(); }
+      if (t !== st.today) { const old = st.today; st.today = t; if (fieldSimple() && st.role === "HK" && (st.work || st.lnCnt || st.insp)) st.fsY = old;   // 2026-12-23 B12: 기록 창을 연 채 자정이 지나면 그 방은 시작한 날짜로 끝낸다(오늘 기록으로 섞이지 않게)
+        if (st.rdate === old && !st.fsY) st.rdate = t; dayFilter(); render(); }
       else if (st.tab === "work") soon();   // "넘어온 것"은 근무 시작 시각이 지나면 바뀐다
     }, 60000);
     Store.watch(COL.lostFound, list => { st.lost = list; try { incomingLost(list); } catch (e) {} if (st.tab === "desk" || st.tab === "rooms" || st.tab === "dash" || st.openRoomId || st.role === "FO") soon(); }, err);

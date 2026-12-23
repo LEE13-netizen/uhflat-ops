@@ -1,0 +1,113 @@
+// 2026-12-23 전체 재검수(대표 결정 467 = 가) B2 · B3 · B4 · B10 — 「재고」 숫자가 조용히 틀리던 것
+//   가짜 서버가 줄을 실제로 쌓는다(stock_put · stock_fix · stock_chat_undo · stock_moves_list, 저장 0.5초 걸림)
+//   ① 저장을 두 번 눌러도 1번 · 저장 단추에 동 이름 ② 동을 바꾸면 묻고 비움(다른 동으로 안 넘어감) · 다른 묶음에 적은 수도 저장
+//   ③ [고치기] · [취소](기록 남음) · 채팅에서 온 줄은 글 확정까지 함께 ④ 관리자가 아니면 단추 없음 ⑤ 신관 부서장 = 신관으로 열림 · 지금 할 일은 신관만
+//   ⑥ 폐기 저장 두 번 = 1건 · 응답만 잃고 다시 눌러도 1건 · 린넨 추가 기입 두 번 = 1건 ⑦ 연결 끊김 안내
+const { open, chromium, go } = require('./ui-common.js');
+const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${String(note == null ? '' : note).replace(/\s+/g, ' ').slice(0, 300)}`); };
+const FAKE = () => {
+  const items = [['large', 'linen', '바스 타월', '장', 10], ['small', 'linen', '페이스 타월', '장', 20], ['water', 'supply', '생수', '병', 110]].map(([id, cat, name, unit, sort]) => ({ id, cat, name, unit, sort, on: true }));
+  const now = () => new Date(Date.now()).toISOString(), ago = d => new Date(Date.now() - d * 864e5).toISOString();
+  const K = window.__k = { calls: [], net: false, L: [{ id: 1, b: 'main', item: 'large', kind: 'count', qty: 1200, src: 'hand', by: '시험부서장', at: ago(1) }, { id: 2, b: 'main', item: 'water', kind: 'note', qty: 30, src: 'chat', msg: 77, by: '시험직원', at: ago(1) }, { id: 3, b: 'main', item: 'small', kind: 'note', qty: 40, src: 'chat', msg: 77, by: '시험직원', at: ago(1) }] };
+  let n = 10; const add = x => K.L.push(Object.assign({ id: ++n, at: now(), by: '나', src: 'hand' }, x)), of = (id, k) => K.L.filter(x => x.ref === id && x.kind === k), day = at => OPS.ymd(Date.parse(at));
+  OPS.SB = { rpc: async (fn, a) => {
+    a = JSON.parse(JSON.stringify(a || {})); K.calls.push([fn, a]);
+    if (fn === 'stock_moves_list') {
+      const base = []; ['main', 'annex'].forEach(b => items.forEach(it => { const c = K.L.filter(x => x.b === b && x.item === it.id && x.kind === 'count' && day(x.at) < a.p_from && !of(x.id, 'void').length).pop(); if (!c) return;
+        const q = x => { const f = of(x.id, 'fix').pop(); return f ? f.qty : x.qty; };
+        base.push({ b, item: it.id, qty: q(c), at: c.at, in_after: K.L.filter(x => x.b === b && x.item === it.id && x.kind === 'in' && x.at > c.at && !of(x.id, 'void').length).reduce((s, x) => s + q(x), 0) }); }));
+      return { data: { items, moves: K.L.filter(x => day(x.at) >= a.p_from && day(x.at) <= a.p_to), base }, error: null };
+    }
+    await new Promise(r => setTimeout(r, 500));
+    if (K.net) { if (K.net === 'after' && fn === 'stock_put') a.p_lines.forEach(l => add({ b: a.p_b, item: l.item, kind: a.p_kind, qty: l.qty })); K.net = false; return { data: null, error: { message: 'TypeError: Failed to fetch', code: '' } }; }
+    if (fn === 'stock_put') { a.p_lines.forEach(l => add({ b: a.p_b, item: l.item, kind: a.p_kind, qty: l.qty, calc: l.calc, note: l.note })); return { data: { n: a.p_lines.length }, error: null }; }
+    if (fn === 'stock_fix') { const m = K.L.find(x => x.id === a.p_id); add(a.p_qty == null ? { b: m.b, item: m.item, kind: 'void', ref: m.id } : { b: m.b, item: m.item, kind: 'fix', qty: a.p_qty, ref: m.id }); return { data: { id: n }, error: null }; }
+    if (fn === 'stock_chat_undo') { K.L.filter(x => x.msg === a.p_msg && !x.ref).forEach(m => add({ b: m.b, item: m.item, kind: 'void', ref: m.id, msg: m.msg })); return { data: {}, error: null }; }
+    return { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } };
+  } };
+  window.__cm = OPS.Stock.canMgr; OPS.Stock.canMgr = () => window.__mgr !== false; OPS.Stock.S.on = null; OPS.Stock.S.at = 0;
+  window.__conf = []; window.__say = true; window.confirm = t => { window.__conf.push(t); return window.__say; };
+};
+const C = '#stkCard ';
+const calls = (p, fn) => p.evaluate(fn => window.__k.calls.filter(c => c[0] === fn).map(c => c[1]), fn);
+const card = p => p.evaluate(() => { const c = document.getElementById('stkCard'); const row = id => { const r = c.querySelector(`[data-stkrow="${id}"]`); return r ? [...r.cells].map(x => x.textContent.trim()) : null; };
+  return { t: c.innerText.replace(/\s+/g, ' '), msg: [...c.querySelectorAll('.msg')].map(x => x.textContent).join(' / '), large: (row('large') || [])[1], water: (row('water') || [])[1], b: (c.querySelector('[data-stk^="b|"][aria-pressed="true"]') || {}).textContent, save: (c.querySelector('[data-stk^="save|"]') || {}).textContent || '',
+    log: [...c.querySelectorAll('[data-stklog]')].map(x => x.textContent.replace(/\s+/g, ' ').trim()), btn: c.querySelectorAll('[data-stk^="edit|"],[data-stk^="void|"]').length, over: document.documentElement.scrollWidth - innerWidth }; });
+const twice = (p, sel) => p.evaluate(sel => { const f = () => { const e = document.querySelector(sel); if (e) e.click(); }; f(); f(); setTimeout(f, 120); }, sel);
+(async () => {
+  const b = await chromium.launch();
+  const { page, log } = await open(b, { role: 'hk', mobile: true, time: '2026-12-21T10:00:00+09:00' });
+  page.setDefaultTimeout(6000);
+  await page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });
+  await page.evaluate(FAKE); await go(page, 'desk'); await page.waitForTimeout(1200);
+  // ① 두 번 누름
+  await page.click(C + '[data-stk="form|in"]'); await page.fill(C + '[data-stkq="large"]', '50'); await page.waitForTimeout(150);
+  let v = await card(page); const lbl = v.save;
+  await twice(page, C + '[data-stk="save|in"]'); await page.waitForTimeout(250);
+  const mid = await page.evaluate(() => { const e = document.querySelector('#stkCard [data-stk="save|in"]'); return e ? [e.disabled, e.textContent, document.querySelector('#stkCard [data-stkq="large"]').value] : null; });
+  await page.waitForTimeout(1500); let P = await calls(page, 'stock_put'); v = await card(page);
+  rec('①-1 [본관에 입고 저장] 3번 연달아 누름 → 서버 저장 1번 · 저장하는 동안 단추 꺼짐 · 적은 수는 보임', P.length === 1 && lbl === '본관에 입고 저장' && mid && mid[0] === true && mid[1] === '저장 중…' && mid[2] === '50', JSON.stringify([P.length, lbl, mid]));
+  rec('①-2 총재고 = 1200 + 50 · 결과 한 줄에 동 이름', v.large === '1,250' && /✓ 본관 입고 1품목 저장/.test(v.msg), v.large + ' ' + v.msg);
+  // ② 동 바꾸기 · 다른 묶음
+  await page.click(C + '[data-stk="form|count"]'); await page.fill(C + '[data-stkq="large"]', '999'); await page.fill('[data-stknote]', '오전 실사');
+  await page.evaluate(() => { window.__say = false; }); await page.click(C + '[data-stk="b|annex"]'); await page.waitForTimeout(300); v = await card(page);
+  const keep = await page.evaluate(() => [document.querySelector('#stkCard [data-stkq="large"]').value, document.querySelector('[data-stknote]').value, window.__conf.slice(-1)[0]]);
+  rec('②-1 적는 중 [신관] → 묻고, 아니오면 본관 그대로 · 적은 수 · 메모 그대로', v.b === '본관' && keep[0] === '999' && keep[1] === '오전 실사' && /본관에 적던 수가 있습니다\(1품목\)/.test(keep[2]), JSON.stringify(keep));
+  await page.evaluate(() => { window.__say = true; }); await page.click(C + '[data-stk="b|annex"]'); await page.waitForTimeout(900); v = await card(page);
+  const emp = await page.evaluate(() => [document.querySelector('#stkCard [data-stkq="large"]').value, document.querySelector('[data-stknote]').value]);
+  rec('②-2 네 → 신관 칸이 비어 있음(본관에서 센 수가 넘어오지 않음) · 단추 "신관에 실사 저장"', v.b === '신관' && emp.join('') === '' && v.save === '신관에 실사 저장', JSON.stringify([emp, v.save]));
+  await page.fill(C + '[data-stkq="large"]', '300'); await page.click(C + '[data-stk="cat|supply"]'); await page.waitForTimeout(300); await page.fill(C + '[data-stkq="water"]', '24'); await page.waitForTimeout(150); v = await card(page);
+  await page.click(C + '[data-stk="save|count"]'); await page.waitForTimeout(1500); P = await calls(page, 'stock_put'); const last = P[P.length - 1];
+  rec('②-3 [린넨] 묶음에 적고 [비품]으로 바꿔도 둘 다 저장 · "다른 묶음에 적은 수도 함께" 안내', /다른 묶음에 적은 수도 함께 저장됩니다: 바스 타월 300/.test(v.t) && last.p_b === 'annex' && last.p_lines.map(l => l.item + l.qty).sort().join() === 'large300,water24', JSON.stringify(last));
+  await page.click(C + '[data-stk="cat|all"]'); await page.click(C + '[data-stk="b|main"]'); await page.waitForTimeout(900);
+  // ③ 고치기 · 취소
+  v = await card(page); rec('③-1 최근 실사 · 입고: 본관 4줄(신관 줄 없음) · 줄마다 [고치기] · [취소] · 넘침 0', v.log.length === 4 && v.btn === 8 && v.over <= 0, JSON.stringify(v.log));
+  const inId = await page.evaluate(() => window.__k.L.find(x => x.kind === 'in').id);
+  await page.click(C + `[data-stk="edit|${inId}"]`); await page.fill(`#stkFix-${inId}`, '5'); await twice(page, C + `[data-stk="fix|${inId}"]`); await page.waitForTimeout(1600);
+  v = await card(page); let F = await calls(page, 'stock_fix');
+  rec('③-2 입고 50 → 5로 고침(두 번 눌러도 1번) → 총재고 1,205 · 줄에 "고침 50 → 5 · 나"', F.length === 1 && F[0].p_qty === 5 && v.large === '1,205' && v.log.some(x => /고침 50 → 5 · 나/.test(x)), JSON.stringify([F, v.large]));
+  await page.click(C + `[data-stk="void|${inId}"]`); await page.waitForTimeout(1600); v = await card(page); F = await calls(page, 'stock_fix');
+  rec('③-3 [취소] → 묻고 총재고 1,200 · 줄은 "취소됨"으로 남음(지우지 않음)', F.length === 2 && F[1].p_qty === null && v.large === '1,200' && v.log.length === 4 && v.log.some(x => /취소됨 나/.test(x)), JSON.stringify([F, v.large, v.log[0]]));
+  await page.click(C + '[data-stk="void|2"]'); await page.waitForTimeout(1600); const U = await calls(page, 'stock_chat_undo'), cf = await page.evaluate(() => window.__conf.slice(-1)[0]); v = await card(page);
+  rec('③-4 채팅에서 온 줄 취소 = 그 글의 품목 모두 · 글 확정도 함께(stock_chat_undo)', U.length === 1 && U[0].p_msg === 77 && /생수 30 · 페이스 타월 40|페이스 타월 40 · 생수 30/.test(cf) && /채팅 글의 확정도/.test(cf) && v.log.filter(x => /취소됨/.test(x)).length === 3, cf);
+  await page.evaluate(() => { const L = window.__k.L; L.push({ id: 90, b: 'main', item: 'large', kind: 'count', qty: 700, src: 'hand', by: '가', at: new Date(Date.now() - 8 * 864e5).toISOString() }, { id: 91, b: 'main', item: 'large', kind: 'fix', qty: 710, ref: 90, src: 'hand', by: '가', at: new Date().toISOString() }); });
+  await page.click(C + '[data-stk="off|-1"]'); await page.waitForTimeout(1200);
+  const old = await page.evaluate(() => { const S = OPS.Stock.S; return OPS.Stock.settle(S.moves).find(m => m.id === 90); });
+  rec('③-5 지난주 실사를 오늘 고친 것 → 지난주를 봐도 고친 값(710)', old && old.qty === 710, JSON.stringify(old)); await page.click(C + '[data-stk="off|0"]'); await page.waitForTimeout(900);
+  // ⑦ 연결 끊김: 저장은 됐는데 응답만 못 받음
+  await page.click(C + '[data-stk="form|in"]'); await page.fill(C + '[data-stkq="water"]', '7'); await page.evaluate(() => { window.__k.net = 'after'; }); await page.click(C + '[data-stk="save|in"]'); await page.waitForTimeout(1500); v = await card(page);
+  const w7 = await page.evaluate(() => document.querySelector('#stkCard [data-stkq="water"]').value);
+  rec('⑦ 응답을 못 받으면 "저장됐는지 모릅니다 — 아래 기록에 없을 때만" · 적은 수 그대로 · 기록 칸에 그 줄이 보임', /저장됐는지 모릅니다/.test(v.msg) && w7 === '7' && /생수 7/.test(v.log[0]), v.msg + ' / ' + v.log[0]);
+  await page.click(C + '.stkform [data-stk="form|"]');
+  // ④ 관리자 아님
+  await page.evaluate(() => { window.__mgr = false; }); await page.click(C + '[data-stk="view|d"]'); await page.waitForTimeout(900); v = await card(page);
+  rec('④ 재고 관리자가 아니면 기록은 보이고 [고치기] · [취소] 없음', v.log.length > 0 && v.btn === 0, v.btn);
+  // ⑤ 신관 부서장
+  await page.evaluate(() => { window.__mgr = undefined; OPS.Stock.canMgr = window.__cm; OPS.Auth = { kind: 'personal', uid: 'u-annex', name: '신관부서장', dept: 'HK', role: 'dept_admin', head: true, homeB: 'annex', hbKnown: true, lead: false, owner: false, admin: true, allowed: ['HK'], lock() {} }; });
+  await page.evaluate(() => document.querySelector('[data-tab="desk"]').click()); await page.waitForTimeout(1500);
+  v = await card(page); const flow = await page.evaluate(() => (document.querySelector('.deskflow') || {}).innerText || '');
+  rec('⑤ 신관 부서장: 「재고」가 신관으로 열림 · 지금 할 일 · 판정 줄은 신관만(1동 남음, 본관 실사 알림 없음)', v.b === '신관' && /1동/.test(flow) && !/2동|본관/.test(flow), flow.replace(/\s+/g, ' ').slice(0, 220));
+  await page.evaluate(() => { OPS.Auth = undefined; });
+  // ⑥ 폐기 · 추가 기입 두 번
+  const { page: p2, log: log2 } = await open(b, { role: 'hk', time: '2026-12-02T13:00:00+09:00' });
+  p2.setDefaultTimeout(6000);
+  await p2.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); const A = OPS.LinenLedger.api; window.__n = 0; window.__lose = false;
+    OPS.LinenLedger.api = me => { const a = A(me), add = a.add; a.add = async x => { window.__n++; await new Promise(r => setTimeout(r, 400));
+      if (x.id && JSON.parse(localStorage.getItem('opsFrame:v1:linenLog') || '[]').some(r => r.id === x.id)) throw Object.assign(new Error('duplicate key'), { code: '23505' });
+      const r = await add.call(a, x); if (window.__lose && x.kind === 'discard') { window.__lose = false; throw new Error('저장하지 못했습니다 — 인터넷 연결을 확인한 뒤 다시 눌러 주세요.'); } return r; }; return a; }; });
+  await go(p2, 'desk'); await p2.waitForTimeout(700);
+  const lg = () => p2.evaluate(() => JSON.parse(localStorage.getItem('opsFrame:v1:linenLog') || '[]').map(r => r.kind + ':' + (r.qty || '')));
+  const newLg = async () => { await p2.locator('[data-lgnew="1"]:visible').first().click(); await p2.waitForTimeout(200); await p2.click('#dlg [data-lgi="large"]'); await p2.click('#dlg [data-lgw="torn"]'); };
+  await newLg(); await twice(p2, '#dlg [data-lgsave]'); await p2.waitForTimeout(1500); let L = await lg();
+  rec('⑥-1 폐기 [저장] 3번 연달아 → 폐기 1건(+ 부서장 확인 1줄)', L.join() === 'discard:1,ok:', L.join());
+  await newLg(); await p2.evaluate(() => { window.__lose = true; }); await p2.click('#dlg [data-lgsave]'); await p2.waitForTimeout(900);
+  const st1 = await p2.evaluate(() => { const e = document.querySelector('#dlg [data-lgsave]'); return document.getElementById('dlg').open && e && !e.disabled && e.textContent; });
+  await p2.click('#dlg [data-lgsave]'); await p2.waitForTimeout(1500); L = await lg();
+  rec('⑥-2 저장은 됐는데 응답만 잃음 → 창이 남아 다시 누름 → 같은 번호라 1건만 늘고 확인까지 이어짐', st1 === '저장' && L.join() === 'discard:1,ok:,discard:1,ok:' && !(await p2.evaluate(() => document.getElementById('dlg').open)), JSON.stringify([st1, L]));
+  const rid = await p2.evaluate(async () => { const D = '2026-12-02', r = JSON.parse(localStorage.getItem('opsFrame:v1:roomDays'))[D].rooms, id = Object.keys(r).filter(k => r[k].stay === '연박' && k.startsWith('main-')).sort()[0], w = { role: 'HK', name: '오본관', uid: 'u-t1' }; window.__guardRole = 'FO'; await OPS.Svc.request(D, id, (await OPS.Store.get('roomSvc', D + '__' + id)) || null, { role: 'FO', name: '이프론', uid: 'u-f' }, { from: '11:00', to: '13:00', kinds: ['정비'], memo: '' }); window.__guardRole = 'HK'; await OPS.Svc.start(D, id, (await OPS.Store.get('roomSvc', D + '__' + id)) || null, w); window.__guardRole = ''; const f = OPS.Svc.lnAdd; OPS.Svc.lnAdd = async (...a) => { await new Promise(r => setTimeout(r, 300)); return f(...a); }; return id; });
+  await go(p2, 'svc'); await p2.waitForTimeout(700); await p2.locator(`[data-lnadd="${rid}"]:visible`).first().click(); await p2.click('#dlg [data-lnadd-n="large.1"]'); await twice(p2, '#dlg [data-lnadd-ok]'); await p2.waitForTimeout(1300);
+  const ad = await p2.evaluate(id => ((JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc'))['2026-12-02__' + id] || {}).lnAdd || []).length, rid);
+  rec('⑥-3 [린넨 추가 기입] 저장 3번 연달아 → 1줄', ad === 1, ad);
+  const E = log.concat(log2).filter(x => /pageerror/.test(x)); rec('화면 오류 없음', !E.length, E.slice(0, 2).join(' | ') || '0');
+  await b.close(); const ok = R.every(Boolean); console.log(`결과: ${ok ? '통과' : '실패'} (${R.filter(Boolean).length}/${R.length})`); process.exit(ok ? 0 : 1);
+})().catch(e => { console.log('[FAIL] 시험 중단 — ' + (e && e.stack || e)); process.exit(1); });

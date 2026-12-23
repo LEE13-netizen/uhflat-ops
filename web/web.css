@@ -2368,7 +2368,12 @@ table.ct td.ctmemoc .ctx{margin:0 0 2px}
 .lndef{padding:4px 0 0}
 .lndef .lndl{margin:0 0 6px;font-size:16px;overflow-wrap:anywhere}
 .lnpick{display:grid;grid-template-columns:3fr 2fr;gap:8px;margin:8px 0;border-radius:12px}
-.lnpick .btn{min-height:56px;font-size:16px;font-weight:700;white-space:normal}
+.lnpick .btn{min-width:0;min-height:56px;font-size:16px;font-weight:700;white-space:normal;overflow-wrap:anywhere}
+:root[lang=en] .lnpick{grid-template-columns:1fr 1fr}
+:root[lang=en] .lnpick .btn{padding-left:8px;padding-right:8px;font-size:15px;line-height:1.25}   /* 2026-12-23 B7 영어 글이 길어 폭 360에서 단추 밖으로 나가던 것 */
+.redo{color:var(--danger,#C83B43)}
+.rewhy{display:grid;gap:4px;margin:8px 0}.rewhy input{min-height:44px}
+.wkfail{margin:0 0 6px;border-color:var(--danger,#C83B43)}
 #dlgBody .lnpick .btn.on,#dlgBody .lnpick .btn.on:hover{background:var(--brand);color:var(--on-brand);border-color:var(--brand)}   /* 휴대폰은 누른 뒤 :hover가 남아 흰 글자가 안 보이던 것 막음 */
 .lncr.stp{flex-direction:row;align-items:center;gap:8px}
 .lncr.stp .lnci{flex:1;min-width:0}

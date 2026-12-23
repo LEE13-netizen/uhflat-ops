@@ -65,7 +65,7 @@
     if (s.done) return false;
     const ackAt = (s.hkAck && s.hkAck.at) || 0;
     if (row.type === "stay") return stayWork(s) && s.reply.at > ackAt;
-    if (row.type === "out") return !s.ext && Math.max(s.co ? s.co.at : 0, s.co && s.memo ? s.memo.at : 0, s.prio ? s.prio.at : 0, s.late ? s.late.at : 0) > ackAt && (!!s.co || !!s.late || !!s.prio);
+    if (row.type === "out") return !s.ext && Math.max(s.co ? s.co.at : 0, s.co && s.memo ? s.memo.at : 0, s.prio ? s.prio.at : 0, s.late ? s.late.at : 0, s.redo && !s.cleaned ? s.redo.at : 0) > ackAt && (!!s.co || !!s.late || !!s.prio);
     return false;
   }
 
@@ -376,12 +376,20 @@
     cleaned: (date, id, cur, actor, snap) => write(date, id, cur, { cleaned: by(actor, Object.assign(doneSnap(snap), lnSnap(snap), rcSnap(snap), lncSnap(snap), dirtySnap(snap))) }, actor, "청소 끝·인스펙 대기" + (dirtySnap(snap).dirty ? " · 더티룸" : "") + lnLog(snap), firstOnly("cleaned")),   // [web] 2026-12-14 결정 231: 퇴실 더티룸 = 청소 끝 도장
     // [web] 2026-12-14 대표 결정 234 = 가 [린넨 추가 기입]: 정비 중 린넨을 더 갈았을 때 키핑 전원(메이드 · 하우스맨 · 부서장)이 그 방에 더 적는다.
     //   한 줄 = 교체한 수(걷은 수 = 넣은 수) 8품목. 앞에 덧붙이기만(최근 20줄), 누가 · 언제 남음. 청소 단계 칸이 아니라 0053 · 0059 담당 검사 밖 — DB 변경 없음
-    lnAdd: (date, id, cur, actor, v) => {
+    //   2026-12-23 재검수 B9: "내가 본 줄들이 그대로일 때만" 저장하고(0012 ops_merge_if), 그 사이 다른 사람이 적었으면 새 줄들을 읽어 그 위에 다시 붙인다 — 예전에는 늦은 사람이 앞 사람 줄을 덮어썼다.
+    //   20줄이 넘으면 오래된 줄이 합계에서 조용히 빠지던 것 → 60줄까지 모두 두고, 넘으면 저장하지 않고 알린다
+    lnAdd: async (date, id, cur, actor, v) => {
       const x = lnVals(v || {}); delete x.bed;
       const n = LN_K.reduce((a, k) => a + x[k], 0);
       if (!n) throw new Error("더 갈은 린넨 수를 하나 이상 눌러 주십시오.");
-      const L = [by(actor, x)].concat(Array.isArray(cur && cur.lnAdd) ? cur.lnAdd : []).slice(0, 20);
-      return write(date, id, cur, { lnAdd: L }, actor, "린넨 추가 기입 (" + LN_K.filter(k => x[k]).map(k => LN_SH[k] + x[k]).join(" ") + ")");
+      const row = by(actor, x), act = "린넨 추가 기입 (" + LN_K.filter(k => x[k]).map(k => LN_SH[k] + x[k]).join(" ") + ")", store = S();
+      for (let i = 0, base = cur; ; i++) {
+        const had = Array.isArray(base && base.lnAdd) ? base.lnAdd : [];
+        if (i > 0 && had.some(z => z && z.at === row.at && z.uid === row.uid && sameStamp(z, row))) { const d = Object.assign({}, base); delete d.id; return d; }   // 응답만 못 받고 이미 들어간 줄
+        if (had.length >= 60) throw new Error("이 방의 추가 기입이 60번을 넘었습니다. 키핑 부서장에게 알려 주십시오.");
+        try { return await write(date, id, base, { lnAdd: [row].concat(had) }, actor, act, { lnAdd: base && base.lnAdd !== undefined ? base.lnAdd : null }); }
+        catch (e) { if (!e || !e.conflict || i >= 4 || !store.get) throw e; base = await store.get(OPS.COL.roomSvc, sid(date, id)); }
+      }
     },
     setPwGiven: (date, id, cur, actor, on) => write(date, id, cur, { pwGiven: !!on }, actor, on ? "비번 제공 표시" : "비번 제공 해제"),
     // [web] 담당 바꾸기(청소표 담당보다 우선). name "" = 담당 없음, null = 청소표 담당으로 되돌리기
@@ -412,6 +420,13 @@
     // [web] 2026-12-12 대표 결정 217(퇴실 [인스펙 완료] = 키핑 부서장 · 하우스맨): 룸메이드가 청소하며 체크한 결과는 inspM 칸(인스펙 대기). 최종 인스펙(insp)은 부서장 · 하우스맨이 이 목록을 보고 남긴다. DB 변경 없음(0021 · 0053 막지 않는 칸)
     inspM: (date, id, cur, actor, i) => { const c = inspClean(i); if (!c) throw new Error("인스펙 체크가 비어 있습니다."); const n = c.bad.filter(b => !b.x).length; return write(date, id, cur, { inspM: by(actor, c) }, actor, "청소 중 인스펙 체크" + (n ? `(문제 ${n}건)` : "") + " → 인스펙 대기"); },
     insp: (date, id, cur, actor, i, act) => { const s = inspSnap({ insp: i }, actor); if (!s.insp) throw new Error("인스펙 결과가 비어 있습니다."); if (act && cur && cur.insp && cur.insp.at) { s.insp.at = cur.insp.at; s.insp.by = cur.insp.by || ""; s.insp.uid = cur.insp.uid || ""; s.insp.role = cur.insp.role || s.insp.role; } return write(date, id, cur, s, actor, act || ("인스펙 끝" + inspLog({ insp: i }).replace(" · 인스펙", ""))); },
+    // [web] 2026-12-23 재검수 B13 [다시 청소](부서장 · 하우스맨 인스펙): 시작 · 청소 끝 · 룸메이드 체크를 비워 담당의 할 일로 되돌리고, 누가 · 언제 · 어디(선택)를 redo 칸에 남긴다.
+    //   지운 청소 끝 값(린넨 수 포함)은 이력 글과 감사 기록에 남고, 다시 끝낼 때 린넨을 다시 적는다(같은 방을 두 번 세지 않게). 더티룸 표시는 redo.dirty로 이어진다. DB 변경 없음
+    reclean: (date, id, cur, actor, why) => {
+      if (!cur || !cur.cleaned || cur.done) throw new Error("인스펙 대기 방이 아닙니다(이미 끝났거나 다시 청소 중).");
+      const w = clean(String(why || "").replace(INSP_TEL, "[번호 가림]"), 60);
+      return write(date, id, cur, { start: null, cleaned: null, inspM: null, redo: by(actor, Object.assign(w ? { why: w } : {}, cur.cleaned.dirty ? { dirty: true } : {})) }, actor, "다시 청소" + (w ? " — " + w : ""), { cleaned: cur.cleaned, done: null });
+    },
     undoDone: (date, id, cur, actor) => write(date, id, cur, { done: null, vipOk: null }, actor, "완료 취소"),
     // [web] VIP 객실 지정(인스펙 필요) / 해제, VIP 인스펙 완료 / 취소. 메모에 투숙객 이름·연락처는 적지 않는다
     setVip: (date, id, cur, actor, note) => write(date, id, cur, note === null ? { vip: null, vipOk: null } : { vip: by(actor, { note: clean(note, 60) }) }, actor, note === null ? "VIP 해제" : "VIP 지정(인스펙 필요)" + (note ? " / " + clean(note, 60) : "")),

@@ -345,7 +345,7 @@
       if (!m || m.ref_col !== "deliveries" || !m.ref_id) throw new Error("되돌릴 불출 기록이 없습니다");
       const doc = await OPS.Store.get("deliveries", m.ref_id); if (!doc) throw new Error("불출 기록을 찾지 못했습니다");
       if (doc.cancel) return true;
-      await OPS.Desk.cancel(Object.assign({ id: m.ref_id }, doc), my());
+      await OPS.Desk[doc.done && OPS.Desk.undoDone ? "undoDone" : "cancel"](Object.assign({ id: m.ref_id }, doc), my());
       return true;
     },
     // ---- 청소 요청(결정 326 = 가) ----------------------------------------------------------

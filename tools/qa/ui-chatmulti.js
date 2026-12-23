@@ -5,7 +5,7 @@
 //   ④ 한 건 글은 지금과 같음(p_idx 없이 연결)
 //   ④-2 결정 387 = 가(2026-12-21): 한 건 글 결과 줄에도 [취소] — 글 쓴 본인 · 접수/진행 중만 → 그 불출 「취소」 · 남의 한 건 글(일반 직원)은 단추 없음
 //   ⑤ 같은 방 · 같은 품목 · 같은 수 열린 불출이 있으면 연결(결정 354) · 수가 다르거나 "더"면 새로(472)
-//   ⑥ 남이 먼저 올린 불출에 연결된 건의 [취소]는 그 불출을 취소하지 않음 · 이름 = 기록의 by
+//   ⑥ 남이 먼저 올린 불출에 연결된 건의 [취소]: 프론트는 확인 창에 올린 사람을 보고 취소(결정 489 = 가), 키핑 일반 직원은 취소하지 않음 · 이름 = 기록의 by
 //   서버는 화면 안 가짜(0088 규칙 요약) — 실제 권한 · 거절은 tools/qa/sql/0088-work-chat-multi-local-test.sql
 const { open, chromium, go } = require('./ui-common.js');
 const shut = page => page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); });   // 근무 시작 자동 창 등
@@ -139,9 +139,9 @@ async function withLinks(page) {
       // 남의 한 건 글(일반 직원 = 부서장 아님): 같은 화면에서 계정만 다른 사람으로 보면 접수여도 [취소] 없음
       const l2 = await send1(`${dn} 수건 1장`);
       await page.evaluate(() => { window.__uid0 = OPS.Auth.uid; OPS.Auth.uid = 'u-other2'; }); await page.evaluate(() => OPS.Chat.refresh()); await page.waitForTimeout(500);
-      const b3 = await res(l2.p_id);
-      await page.evaluate(() => { OPS.Auth.uid = window.__uid0; }); await page.evaluate(() => OPS.Chat.refresh()); await page.waitForTimeout(400);
-      rec('④-2 남의 한 건 글(일반 직원) = 접수여도 [취소] 없음', b3 && /접수/.test(b3.t) && !b3.cx, JSON.stringify(b3)); }
+      const b3 = await res(l2.p_id); await page.evaluate(() => { OPS.Auth.dept = 'HK'; }); await page.evaluate(() => OPS.Chat.refresh()); await page.waitForTimeout(500); const b3h = await res(l2.p_id);
+      await page.evaluate(() => { OPS.Auth.uid = window.__uid0; OPS.Auth.dept = 'FO'; }); await page.evaluate(() => OPS.Chat.refresh()); await page.waitForTimeout(400);
+      rec('④-2 남의 불출 글 = 프론트는 [취소] 있음(결정 489 = 가) · 키핑 일반 직원은 없음(387)', b3 && /접수/.test(b3.t) && b3.cx && b3h && /접수/.test(b3h.t) && !b3h.cx, JSON.stringify([b3, b3h])); }
     // ④-3 재검수 A5: 여러 건 글에서 두 동 같은 호수인 건 → 그 건만 [본관 | 신관] → 고른 동 불출 · 그 건에 연결
     { const n2 = await page.evaluate(() => { const K = Object.keys((JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}').main || {}).rooms || {}); const k = K.filter(k => /^main-/.test(k) && K.includes('annex-' + k.split('-')[1]))[2]; return k && k.split('-')[1]; });
       await page.fill('#chatIn', ''); await page.type('#chatIn', `${c} 옷걸이 2개, ${n2} 다리미 1개`); await page.click('#chatSend'); await page.waitForTimeout(1300);
@@ -212,6 +212,25 @@ async function withLinks(page) {
       await page.evaluate(async r => { const d = (await OPS.Store.all('deliveries')).find(x => x.roomId === r && (x.items || {}).pillow === 3); await OPS.Desk.cancel(d, { name: '시험프론트', uid: 'u-fo', role: 'FO' }); }, rm);
       const i2 = await say(`본관 ${no} 베개 1개 취소해 주세요`), p2 = await press(i2), a3 = await st();
       rec('④-9 "베개 취소요" = 새 기록 없음 · 열린 불출이 둘이면 안내만 · 하나면 [불출 취소]로 취소', a0.join() === '2,0' && a1.join() === '2,0' && p1.n === 1 && a2.join() === '2,0' && /열린 불출이 2건/.test(p1.msg) && p2.n === 1 && a3.join() === '2,2' && /불출을 취소했습니다/.test(p2.msg), JSON.stringify({ a0, a1, a2, a3, n: [p1.n, p2.n], m: (p2.msg.match(/.{0,30}취소.{0,30}/) || [''])[0] })); }
+    // ④-10 [불출 취소] 막는 장치(재검수 ① X1~X5): 물건이 여럿 · 그사이 완료 · 다른 사람이 올림 = 취소하지 않고 까닭 · "취소하고 … 주세요" = 두 건 다 보임 · 없으면 [그냥 대화]로 정리
+    { const free = await page.evaluate(() => { const L = Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')).map(d => d.roomId); return OPS.ChatData.rooms.filter(r => /^main-/.test(r) && !L.includes(r)).slice(-5); }), n = r => r.split('-')[1];
+      const mk = (r, items, uid, by) => page.evaluate(([r, items, uid, by]) => OPS.Desk.request({ roomId: r, b: 'main', building: '본관', no: r.split('-')[1], items, method: 'hang' }, { name: by, uid, role: 'FO' }).then(x => x.id), [r, items, uid, by]);
+      const doc = id => page.evaluate(id => JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')[id], id), uid = await page.evaluate(() => window.__rows[window.__rows.length - 1].uid);
+      const say = async t => { await page.fill('#chatIn', ''); await page.type('#chatIn', t); await page.click('#chatSend'); await page.waitForTimeout(1000); return page.evaluate(() => window.__rows[window.__rows.length - 1].id); };
+      const tap = async (id, sel) => { const b = page.locator(`#chatPane .chmsg[data-cid="${id}"] ${sel}`), c = await b.count(); if (c) { await b.first().click(); await page.waitForTimeout(900); } return { c, all: await page.evaluate(() => document.getElementById('chatPane').textContent) }; };
+      const x1 = await mk(free[0], { water: 2, big: 3 }, uid, '시험프론트'), r1 = await tap(await say(`본관 ${n(free[0])} 생수 취소요`), '[data-chcxl]'), d1 = await doc(x1);
+      rec('④-10 X1 물건이 여럿인 불출 = 취소하지 않고 "바스 타월 3도 같이" 안내', r1.c === 1 && !d1.cancel && /바스 타월 3도 같이 있는 불출/.test(r1.all), JSON.stringify({ c: r1.c, cancel: d1.cancel }));
+      const x3 = await mk(free[1], { water: 1 }, 'u-other', '다른직원'); await page.evaluate(() => { window.__c0 = window.confirm; window.__ask = []; window.confirm = t => { window.__ask.push(t); return true; }; });
+      const r3 = await tap(await say(`본관 ${n(free[1])} 생수 취소요`), '[data-chcxl]'), d3 = await doc(x3), q3 = await page.evaluate(() => { window.confirm = window.__c0; return window.__ask.join(); });
+      const can = await page.evaluate(() => { const o = { uid: 'u-other' }, C = a => OPS.Desk.canCancel(o, a); return [C({ uid: 'x', dept: 'FO' }), C({ uid: 'x', dept: 'HK' }), C({ uid: 'x', dept: 'FM' }), C({ uid: 'u-other', dept: 'HK' }), C({ uid: 'x', dept: 'HK', head: true }), C({ uid: 'x', dept: 'HK', owner: true }), OPS.Desk.canCancel({ uid: 'x', done: {} }, { uid: 'x', dept: 'FO' }), OPS.Desk.canCancel({}, { uid: '', dept: 'HK' })].map(x => x ? 1 : 0).join(''); });
+      rec('④-10 X3 · 결정 489 = 가: 프론트는 남의 불출도 취소(확인 창에 올린 사람 · 시각) · 키핑 · 시설 일반 직원은 자기 것만 · 끝난 불출은 안 됨', r3.c === 1 && !!d3.cancel && /다른직원님이 \d\d:\d\d에 올린 불출/.test(q3) && can === '10011100', JSON.stringify({ c: r3.c, cancel: !!d3.cancel, q3, can }));
+      const x2 = await mk(free[2], { water: 1 }, uid, '시험프론트'); await page.evaluate(id => { const c0 = window.confirm; window.__undo2 = () => { window.confirm = c0; }; window.confirm = () => { OPS.Store.update('deliveries', id, { done: { at: Date.now(), by: '키핑직원', uid: 'u-hk' } }); return true; }; }, x2);   // 창이 떠 있는 사이 키핑이 완료
+      const r2 = await tap(await say(`본관 ${n(free[2])} 생수 취소요`), '[data-chcxl]'), d2 = await doc(x2); await page.evaluate(() => window.__undo2());
+      rec('④-10 X2 확인 창이 뜬 사이 완료됨 = 취소가 남지 않고 "이미 키핑직원님이 완료했습니다"', r2.c === 1 && !!d2.done && !d2.cancel && /이미 키핑직원님이 완료했습니다/.test(r2.all), JSON.stringify({ c: r2.c, d2: [!!d2.done, !!d2.cancel] }));
+      const i4 = await say(`본관 ${n(free[3])} 생수 취소하고 수건 2장 주세요`), t4 = await page.evaluate(id => document.querySelector(`#chatPane .chmsg[data-cid="${id}"]`).textContent, i4), b4 = await page.locator(`#chatPane .chmsg[data-cid="${i4}"] [data-chcxl]`).count(), k4 = await page.evaluate(r => Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries'))).filter(d => d.roomId === r).map(d => JSON.stringify(d.items)).join(), free[3]);
+      rec('④-10 X4 "생수 취소하고 수건 2장 주세요" = 수건 불출 + 생수 취소 줄', k4 === '{"big":2}' && b4 === 1 && /생수 취소/.test(t4), JSON.stringify({ k4, b4, t4: t4.slice(0, 200) }));
+      const i5 = await say(`본관 ${n(free[4])} 베개 취소요`), r5 = await tap(i5, '[data-chcxl]'), t5 = await page.evaluate(id => document.querySelector(`#chatPane .chmsg[data-cid="${id}"] .chneed`).textContent, i5), z5 = await tap(i5, '[data-chleft$="|none"]'), g5 = await page.locator(`#chatPane .chmsg[data-cid="${i5}"] .chneed`).count();
+      rec('④-10 X5 취소할 불출이 없으면 알리고 [그냥 대화]로 치움 · 문구에 동 이름이 섞이지 않음', /취소할 열린 불출이 없습니다/.test(r5.all) && z5.c === 1 && g5 === 0 && /기록 안 됨: 베개 취소요/.test(t5), JSON.stringify({ t5, z: z5.c, g5 })); }
     // ⑤ 결정 354 + 472 = 가(2026-12-23): 같은 방 · 같은 물건 · 같은 수(또는 수를 안 씀) = 연결, 수가 다르거나 "더" = 새 불출. 결과 줄에 어느 쪽인지 + 키핑 줄에 "같은 방 열린 불출 있음"
     { const n = () => page.evaluate(rid => Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')).filter(x => x.roomId === rid).length, rid[0]);
       const put = async t => { const n0 = await n(); await page.fill('#chatIn', ''); await page.type('#chatIn', t); await page.click('#chatSend'); await page.waitForTimeout(900);
@@ -229,15 +248,17 @@ async function withLinks(page) {
       const w = await p2.evaluate(() => [...document.querySelectorAll('.srow')].filter(x => /생수|다리미/.test(x.textContent)).map(x => (x.textContent.match(/생수 \d|스팀다리미 \d/) || [''])[0] + (/같은 방 열린 불출 있음\(생수 2\)/.test(x.textContent) ? ' ⚠생수 2' : /같은 방/.test(x.textContent) ? ' ?' : '')));
       if (process.env.SHOT) { await p2.locator('.srow', { hasText: '같은 방 열린 불출' }).first().screenshot({ path: process.env.SHOT + '/deliv-dup.png' }).catch(() => {}); }
       rec('⑤ 키핑 불출 줄 = 나중 불출에만 "같은 방 열린 불출 있음(생수 2)"', w.length >= 3 && w.includes('생수 2') && w.includes('생수 5 ⚠생수 2') && w.includes('스팀다리미 1'), JSON.stringify(w)); await c2.close(); }
-    // ⑥ 남이 먼저 올린 불출에 연결된 건의 [취소] = 그 불출을 취소하지 않음(Ops 11 #633 검토 1) · 이름은 실제 기록 칸 by
+    // ⑥ 남이 먼저 올린 불출에 연결된 건의 [취소]: 키핑 일반 직원 = 취소하지 않음(Ops 11 #633 검토 1) · 프론트 = 올린 사람을 보고 취소(결정 489 = 가) · 이름은 실제 기록 칸 by
     { const c = rid[1], cn = c.split('-')[1];
       const other = await page.evaluate(c => OPS.Desk.request({ roomId: c, b: 'main', building: '본관', no: c.split('-')[1], items: { pillow: 1 }, method: 'hang' }, { name: '다른직원', uid: 'u-other', role: 'HK' }).then(x => x.id), c);
       await page.fill('#chatIn', ''); await page.type('#chatIn', `${a} 옷걸이 1개, ${cn} 베개 1개`); await page.click('#chatSend'); await page.waitForTimeout(1200);
       const msg = await page.evaluate(() => document.getElementById('chatPane').textContent);
       await page.evaluate(() => OPS.Chat.refresh()); await page.waitForTimeout(500);
-      await page.evaluate(() => { const L = [...document.querySelectorAll('#chatPane .chmulti')]; const b = L[L.length - 1].querySelectorAll('li')[1].querySelector('[data-chcx]'); if (b) b.click(); }); await page.waitForTimeout(700);
-      const after = await page.evaluate(id => ({ cancel: !!(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')[id] || {}).cancel, msg: document.getElementById('chatPane').textContent }), other);
-      rec('⑥ 남이 먼저 올린 불출에 연결 → 이름 "다른직원님이" · 그 건 [취소]는 그 불출을 취소하지 않음 + 안내', /이미 다른직원님이 올린 불출에 연결함/.test(msg) && !after.cancel && /다른직원님이 먼저 올린 불출에 연결된 것이라/.test(after.msg), JSON.stringify({ cancel: after.cancel, m1: (msg.match(/✓ 이미[^—]*/) || [''])[0], m2: (after.msg.match(/이 건은[^—]*/) || [''])[0] })); }
+      const clk = () => page.evaluate(() => { const L = [...document.querySelectorAll('#chatPane .chmulti')]; const b = L[L.length - 1].querySelectorAll('li')[1].querySelector('[data-chcx]'); if (b) b.click(); });
+      const seen = () => page.evaluate(id => ({ cancel: !!(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')[id] || {}).cancel, msg: document.getElementById('chatPane').textContent }), other);
+      await page.evaluate(() => { window.__c0 = window.confirm; window.__ask = []; window.confirm = t => { window.__ask.push(t); return true; }; OPS.Auth.dept = 'HK'; }); await clk(); await page.waitForTimeout(700); const after = await seen();   // 글 쓴 본인이지만 키핑 일반 직원
+      await page.evaluate(() => { OPS.Auth.dept = 'FO'; }); await page.evaluate(() => OPS.Chat.refresh()); await page.waitForTimeout(400); await clk(); await page.waitForTimeout(700); const afterF = await seen(), askF = await page.evaluate(() => { window.confirm = window.__c0; return window.__ask.pop() || ''; });
+      rec('⑥ 남이 먼저 올린 불출에 연결 → 이름 "다른직원님이" · 키핑 일반 직원의 [취소]는 그 불출을 취소하지 않음 + 안내 · 프론트는 올린 사람을 보고 취소', /이미 다른직원님이 올린 불출에 연결함/.test(msg) && !after.cancel && afterF.cancel && /다른직원님이 \d\d:\d\d에 올린 불출/.test(askF) && /다른직원님이 먼저 올린 불출에 연결된 것이라/.test(after.msg), JSON.stringify({ cancel: after.cancel, m1: (msg.match(/✓ 이미[^—]*/) || [''])[0], m2: (after.msg.match(/이 건은[^—]*/) || [''])[0] })); }
     // ⑦ 큰 수(2026-12-22 "생수 100병 → 1병"): 미리보기 · 결과 줄에 실제로 읽은 수, 불출 0, [이대로 …] 단추 없음
     { const n = rid[0].split('-')[1], cnt = () => page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')).length), c0 = await cnt();
       await page.fill('#chatIn', ''); await page.type('#chatIn', `${n}호 생수 100병이요`); await page.waitForTimeout(250);

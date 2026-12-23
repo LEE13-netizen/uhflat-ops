@@ -51,11 +51,11 @@ const contrastFn = () => {
     rec('서버 응답 없음 → OFFLINE(꾸밈 글자 아님)', s && s.st === 'down' && /OFFLINE/.test(s.t) && !/CONNECTED/.test(s.t), s ? `${s.st} · ${s.t}` : '없음');
     await ctx.close();
   }
-  { // 3) 휴대폰: 위쪽 짧은 브랜드 띠 → 부서, 건물 그림 숨김, PIN 화면에서 띠가 찌그러지지 않고 키패드 첫 줄이 화면 안
+  { // 3) 휴대폰: 위쪽 짧은 브랜드 띠 → 부서, PIN 화면에서 띠가 찌그러지지 않고 키패드 첫 줄이 화면 안
     const { ctx, page } = await gate(b, { mobile: true });
     const m = await page.evaluate(() => { const br = document.querySelector('.gbrand').getBoundingClientRect(), d = document.querySelector('[data-gdept]').getBoundingClientRect();
       return { band: Math.round(br.height), order: br.bottom <= d.top, fac: getComputedStyle(document.querySelector('.gb-fac')).display, over: document.documentElement.scrollWidth > innerWidth + 1 }; });
-    rec('휴대폰: 브랜드 띠(240px 이하) → 부서 · 건물 그림 숨김 · 넘침 없음', m.band > 60 && m.band <= 240 && m.order && m.fac === 'none' && !m.over, JSON.stringify(m));
+    rec('휴대폰: 브랜드 띠(260px 이하, 2026-12-23부터 건물 자리 포함) → 부서 · 넘침 없음', m.band > 60 && m.band <= 260 && m.order && m.fac === 'block' && !m.over, JSON.stringify(m));
     await page.click('[data-gdept="FO"]'); await page.waitForTimeout(300);
     const p = await page.evaluate(() => { const br = document.querySelector('.gbrand'), wm = document.querySelector('.gb-wm').getBoundingClientRect(), k = document.querySelector('.gpad button').getBoundingClientRect();
       return { band: Math.round(br.getBoundingClientRect().height), wm: Math.round(wm.height), key1: Math.round(k.bottom), vh: innerHeight, sc: document.getElementById('gate').scrollTop }; });

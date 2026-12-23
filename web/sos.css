@@ -1,0 +1,19 @@
+/* [web] 2026-12-23 긴급 알림 띠(결정 485 · DB 규칙 0103) — 모든 화면 맨 위, 접히지 않음. 색 뜻 = 위험(빨강) 그대로(결정 154 · 241) */
+#sosbar{position:sticky;top:0;z-index:950;display:flex;flex-direction:column;gap:6px;padding:8px 12px;background:var(--hot-bg);border-bottom:2px solid var(--hot-line)}
+#sosbar .sosrow{display:flex;flex-direction:column;gap:4px;padding:8px 10px;border:2px solid var(--hot-line);border-radius:10px;background:var(--card,#fff)}
+#sosbar .sosh{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+#sosbar .sosk{color:var(--hot);font-size:18px;font-weight:800}
+#sosbar .sosp{font-size:18px;font-weight:700}
+#sosbar .sosm,#sosbar .sosa{font-size:13px;color:var(--ink2,inherit)}
+#sosbar .sosno{color:var(--hot);font-weight:700}
+#sosbar .sos119{font-size:14px;font-weight:700}
+#sosbar .sosb{display:flex;flex-wrap:wrap;gap:6px}
+#sosbar .sosb .btn{min-height:44px;flex:1 1 120px}
+#sosbar .sosgo{background:var(--hot);border-color:var(--hot);color:#fff;font-weight:800}
+#sosbar .sosok{align-self:center;font-weight:700;color:var(--hot);min-width:96px}
+#sosbar .sosdone{flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px;border-width:1px;font-size:13px}
+#sosbar .sosdone span{flex:1 1 200px}
+#sosbar .sosdone .btn{min-height:44px}
+#sosbar .sosmsg{font-size:13px}
+#sosbar:not(.open){background:transparent;border-bottom-color:var(--hot-line)}
+@media (max-width:600px){#sosbar{padding:6px 8px}#sosbar .sosk,#sosbar .sosp{font-size:17px}#sosbar .sosb .btn{flex:1 1 calc(50% - 6px)}}

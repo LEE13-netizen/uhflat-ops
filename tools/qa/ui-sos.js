@@ -1,0 +1,70 @@
+// 긴급 알림 띠(결정 485 · DB 규칙 0103, web/sos.js) 화면 시험 — 서버는 흉내(가짜 chat_sos 목록, 밖으로 보내지 않음)
+//   ① 띠 = 종류 · 위치 · "119 · 전화가 먼저" · 아직 아무도 확인 안 함 · 글 본문 없음 · 단추 44px
+//   ② [확인했습니다] → chat_sos_ack · "✓ 확인함" · 확인한 이름  ③ [잘못 울림] → chat_sos_end(false) → 작은 줄 + [다시 알리기] → chat_sos_reopen
+//   ④ [글 보기] → OPS.Chat.open(글 번호)  ⑤ 새 긴급이 오면 긴급 소리(처음 불러올 때는 안 남)  ⑥ 0103 없는 서버 = 띠 없음 · 오류 없음  ⑦ 휴대폰 360 옆 넘침 0
+// 이 시험이 보지 못하는 것: 실제 실시간 연결 · 실제 휴대폰 잠금 화면 푸시(대표 확인 목록) · 서버 판정(tools/qa/sql/0103-chat-sos-local-test.sql)
+const { chromium } = require('playwright');
+const BASE = 'http://127.0.0.1:8765';
+const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${String(note == null ? '' : note).replace(/\s+/g, ' ').slice(0, 300)}`); };
+const HTML = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/web/tokens.css"><link rel="stylesheet" href="/web/web.css"><link rel="stylesheet" href="/web/sos.css"></head><body><div id="view">본문</div>
+<script src="/web/sos.js"></script></body></html>`;
+function stub(opt) {
+  return (o => {
+    window.__calls = []; window.__snd = [];
+    const now = Date.now(), iso = t => new Date(t).toISOString();
+    window.__list = o.none ? [] : [{ id: 7, msg_id: 301, kind: 'person', rid: 'main-1713', by_name: '시험프론트', at: iso(now - 120000), armed_at: iso(now - 120000), acks: [], msgs: [302], reopened: [] }];
+    window.OPS = { Auth: { kind: 'personal', uid: 'u-me', name: '시험메이드' }, Snd: { play: k => window.__snd.push(k) }, Chat: { open: id => window.__calls.push(['open', id]) },
+      SB: { channel: () => ({ on() { return this; }, subscribe() { return this; } }),
+        rpc: async (n, a) => {
+          window.__calls.push([n, a]);
+          if (o.old) return { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.chat_sos_list' } };
+          const L = window.__list, x = L.find(y => a && y.id === a.p_id);
+          if (n === 'chat_sos_ack') x.acks.push({ uid: 'u-me', name: '시험메이드', at: iso(Date.now()) });
+          if (n === 'chat_sos_end') Object.assign(x, { ended_at: iso(Date.now()), ended_name: '시험메이드', end_why: a.p_why });
+          if (n === 'chat_sos_reopen') { x.reopened.push({ name: '시험메이드', was: x.end_why }); Object.assign(x, { ended_at: null, end_why: null, acks: [], armed_at: iso(Date.now()) }); }
+          return { data: n === 'chat_sos_list' ? JSON.parse(JSON.stringify(L)) : {} };
+        } } };
+  })(opt);
+}
+async function page(b, opt) {
+  const ctx = await b.newContext({ viewport: opt.mobile ? { width: 360, height: 760 } : { width: 1280, height: 800 } });
+  await ctx.route(BASE + '/sos-test.html*', r => r.fulfill({ contentType: 'text/html', body: HTML }));
+  await ctx.addInitScript(stub, opt);
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.goto(BASE + '/sos-test.html');
+  await p.evaluate(() => window.OPS_SOS.mount()); await p.waitForTimeout(200);
+  return { ctx, p, errs };
+}
+const bar = p => p.evaluate(() => { const b = document.getElementById('sosbar'); return b ? { t: b.innerText, top: Math.round(b.getBoundingClientRect().top),
+  hs: [...b.querySelectorAll('button')].map(x => Math.round(x.getBoundingClientRect().height)), over: document.documentElement.scrollWidth - innerWidth } : null; });
+const calls = p => p.evaluate(() => window.__calls.map(c => c[0]).join(','));
+(async () => {
+  const b = await chromium.launch();
+  { const { ctx, p, errs } = await page(b, {});
+    let B = await bar(p);
+    rec('① 띠: 종류 · 위치 · 119 한 줄 · 아직 아무도 확인 안 함 · 글 2개 · 본문 없음 · 맨 위', B && /긴급 · 사람 위험/.test(B.t) && /본관 1713/.test(B.t) && /119 · 전화가 먼저/.test(B.t) && /아직 아무도 확인하지 않았습니다/.test(B.t) && /글 2개/.test(B.t) && !/쓰러/.test(B.t) && B.top <= 8, B && (B.top + ' ' + B.t));
+    rec('① 단추 모두 44px 이상', B && B.hs.length >= 4 && B.hs.every(h => h >= 44), B && B.hs.join(','));
+    rec('⑤ 처음 불러올 때는 소리 없음', (await p.evaluate(() => window.__snd.length)) === 0, '');
+    await p.click('#sosbar [data-sosack]'); await p.waitForTimeout(150); B = await bar(p);
+    rec('② [확인했습니다] → chat_sos_ack · ✓ 확인함 · 이름', /chat_sos_ack/.test(await calls(p)) && /✓ 확인함/.test(B.t) && /확인: 시험메이드/.test(B.t), B.t);
+    await p.click('#sosbar [data-sosmsg]'); await p.waitForTimeout(50);
+    rec('④ [글 보기] → OPS.Chat.open(301)', (await p.evaluate(() => JSON.stringify(window.__calls.filter(c => c[0] === 'open')))) === '[["open",301]]', await calls(p));
+    await p.click('#sosbar [data-sosend][data-why="false"]'); await p.waitForTimeout(150); B = await bar(p);
+    rec('③ [잘못 울림] → chat_sos_end(false) · 작은 줄 "잘못 울림 · … 시험메이드" + [다시 알리기]', /chat_sos_end/.test(await calls(p)) && /잘못 울림 · 사람 위험 · 본관 1713 · 시험메이드/.test(B.t) && /다시 알리기/.test(B.t) && !/119/.test(B.t), B.t);
+    await p.click('#sosbar [data-sosre]'); await p.waitForTimeout(150); B = await bar(p);
+    rec('③ [다시 알리기] → chat_sos_reopen · 다시 큰 띠 · "다시 알림: 시험메이드"', /chat_sos_reopen/.test(await calls(p)) && /119/.test(B.t) && /다시 알림: 시험메이드/.test(B.t), B.t);
+    await p.evaluate(() => { window.__list.push({ id: 8, msg_id: 310, kind: 'fire', rid: null, by_name: '시험시설', at: new Date().toISOString(), armed_at: new Date().toISOString(), acks: [], msgs: [], reopened: [] }); return window.OPS_SOS.load(); });
+    await p.waitForTimeout(100); B = await bar(p);
+    rec('⑤ 새 긴급(화재 · 호수 없음) → 긴급 소리 · "위치는 글 확인"', (await p.evaluate(() => window.__snd.join(','))).includes('urgent') && /화재 · 가스/.test(B.t) && /위치는 글 확인/.test(B.t), await p.evaluate(() => window.__snd.join(',')));
+    rec('오류 없음', !errs.length, errs.join(' | '));
+    await ctx.close(); }
+  { const { ctx, p, errs } = await page(b, { old: true }); const B = await bar(p);
+    rec('⑥ 0103 없는 서버 → 띠 없음 · 오류 없음', B === null && !errs.length, JSON.stringify(B) + errs.join('|')); await ctx.close(); }
+  { const { ctx, p } = await page(b, { none: true }); const B = await bar(p);
+    rec('⑥ 긴급이 없으면 띠 없음', B === null, JSON.stringify(B)); await ctx.close(); }
+  { const { ctx, p, errs } = await page(b, { mobile: true }); const B = await bar(p);
+    rec('⑦ 휴대폰 360: 옆 넘침 0 · 단추 44px', B && B.over <= 0 && B.hs.every(h => h >= 44), B && (B.over + ' · ' + B.hs.join(','))); await ctx.close(); }
+  await b.close();
+  console.log(R.every(Boolean) ? '결과: 통과' : '결과: 실패'); process.exit(R.every(Boolean) ? 0 : 1);
+})();

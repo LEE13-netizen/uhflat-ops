@@ -3160,7 +3160,7 @@
     try {
       const { data, error } = await OPS.SB.rpc("gsheet_resv_confirm");
       if (error) { flash("반영 안 됨: " + (error.message || "다시 눌러 주십시오")); if (btn) btn.disabled = false; return; }
-      flash(`예약표를 반영했습니다 · 바뀐 방 ${+(data && data.n) || 0}실 — 다음은 객실 상태를 확인하세요`);
+      flash(`예약표를 반영했습니다 · 바뀐 방 ${+(data && data.n) || 0}실${data && data.note ? ` · ${data.note}` : ""} — 다음은 객실 상태를 확인하세요`);
       st.resvSync = null; st.sync = null; loadSync();
     } catch (e) { flash("반영 안 됨: 연결을 확인하고 다시 눌러 주십시오"); if (btn) btn.disabled = false; }
   }

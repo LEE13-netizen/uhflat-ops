@@ -353,10 +353,13 @@
   }
   // 잠금: 이 기기의 로그인 정보를 즉시 지운다(서버 응답을 기다리다 로그인이 남는 일이 없게)
   let locking = false;
-  async function lock() {
+  async function lock(auto) {   // auto = 미사용 자동 잠금
     if (locking) return; locking = true;
+    // 2026-12-23 이 기기 알림 끄기(web/push.js leave) — 안 되거나 느려도 로그아웃은 된다(1.5초까지만 기다림)
+    const pushOff = window.OPS_PUSH && window.OPS_PUSH.leave ? Promise.race([window.OPS_PUSH.leave(auto === true), new Promise(r => setTimeout(r, 1500))]).catch(() => {}) : null;
     // 2026-12-19 결정 334 · DB 규칙 0086: 개인 계정 로그아웃을 「로그인 기록」에 한 줄(기기 종류만). 서버에 함수가 없거나 느리면 기다리지 않고 나간다(0.8초)
     if (OPS.Auth && OPS.Auth.kind === "personal") try { await Promise.race([sb.rpc("audit_logout", { p_dev: devOf() }), new Promise(r => setTimeout(r, 800))]); } catch (e) {}
+    if (pushOff) await pushOff;
     try { await Promise.race([sb.auth.signOut({ scope: "local" }), new Promise(r => setTimeout(r, 1500))]); } catch (e) {}
     plForget();   // 2026-12-17 다음 로그인에서 서약을 다시 받는다
     try { TAB.removeItem(AUTH_KEY); TAB.removeItem(LAST_KEY); localStorage.removeItem(AUTH_KEY); localStorage.removeItem("opsFrameUi:role"); localStorage.removeItem("opsNA:v1"); } catch (e) {}   // 2026-12-06 야간 검수(na/) 출입 표도 지운다
@@ -378,7 +381,7 @@
     mark();
     ["pointerdown", "keydown", "touchstart", "scroll"].forEach(ev => document.addEventListener(ev, () => { last = Date.now(); }, { passive: true, capture: true }));
     document.addEventListener("visibilitychange", () => { if (document.hidden) mark(); });
-    setInterval(() => { if (Date.now() - last > min * 60000) lock(); else mark(); }, 30000);
+    setInterval(() => { if (Date.now() - last > min * 60000) lock(true); else mark(); }, 30000);
   }
 
   // ---------- 로그인 화면 ----------
@@ -772,7 +775,7 @@
       const { data } = await sb.auth.getSession();
       const u = data && data.session && data.session.user;
       const t = +TAB.getItem(LAST_KEY) || 0, im = +TAB.getItem(IDLE_KEY) || 60;
-      if (u && (!t || Date.now() - t > im * 60000)) { await lock(); return; }   // [web] 탭 복원 등으로 남은 오래된 로그인 → 로그인 화면
+      if (u && (!t || Date.now() - t > im * 60000)) { await lock(true); return; }   // [web] 탭 복원 등으로 남은 오래된 로그인 → 로그인 화면
       if (u && await setSession(u)) {
         if (OPS.Auth.mustChangePin) { showChangePin(true); return; }
         await enter(); return;

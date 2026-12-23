@@ -110,7 +110,16 @@
   // [2026-12-23 대표 결정 470 = 가] 시트로 나가는 모든 길(날짜 복사 · 행 복사 · 엑셀)에서 윙스 취소 줄은 빼고, 노쇼는 투숙/취소 칸 「노쇼」 + 금액 그대로.
   //   모르는 상태 글자는 「체크인」으로 단정하지 않고 그 칸을 비워 둠(화면이 "모르는 상태 n건"). 상태 칸이 없는 파일은 예전처럼 「체크인」(화면이 "취소 확인 못 함").
   //   판정은 대조 카드와 같은 함수(db-recon wState · wKnown, 원칙 4). 엔진(sdb.js, 원본 복사)은 상태를 보지 않으므로 여기서 처리
-  function stOf(w) { const R = G.SettleDbRecon; if (!R || !w || w.noSts) return "nosts"; const s = R.wState(w.status); return s !== "live" ? s : R.wKnown(w.status) ? "live" : "unknown"; }
+  function stOf(w) { const R = G.SettleDbRecon; if (!R || !w || w.noSts) return "nosts"; const s = R.wState(w.status); return s !== "live" ? s : w.stsOk || R.wKnown(w.status) ? "live" : "unknown"; }
+  // 2026-12-23 Ops 검토(#804): 실제 윙스 상태 글자를 아직 확인하지 못했다(질문 133) — 정상 예약 글자가 아는 목록에 없으면 모든 줄의 칸이 비므로,
+  //   모르는 글자(빈칸 포함)라도 취소 · 노쇼로 읽힐 말이 없고 상태 칸이 있는 줄의 30% 이상이면 정상 예약으로 보고(stsOk) 화면이 한 줄로 밝힌다. 10줄보다 적으면 비율을 믿을 수 없어 그대로 모름.
+  const BAD_STS = /취소|cancel|cxl|cncl|노쇼|no[\s_-]?show|미도착|void|무효|환불|refund|삭제|delete|거절|거부|reject|decline|denied|철회|만료|expire|실패|fail|보류|대기|wait|pending|미확정/i;
+  function commonSts(rows) {
+    const L = (rows || []).filter(w => !w.noSts), R = G.SettleDbRecon, m = new Map(); L.forEach(w => { w.stsOk = false; const k = String(w.status || "").trim(); m.set(k, (m.get(k) || 0) + 1); });
+    const ok = !R || L.length < 10 ? [] : [...m].filter(([k, n]) => !R.wKnown(k) && !BAD_STS.test(k) && n >= L.length * 0.3);
+    L.forEach(w => { w.stsOk = ok.some(([k]) => k === String(w.status || "").trim()); });
+    return ok.sort((a, b) => b[1] - a[1]).map(([k, n]) => [k || "(빈칸)", n]);
+  }
   const outRows = (out, b, ci, year) => out.r.res[b].filter(x => stOf(x.w) !== "cancel" && (ci == null || x.w.ci === ci) && (!year || String(x.w.ci).slice(0, 4) === year));
   // 상태별 줄(취소 · 노쇼 · 모름) — 화면 안내용(이름 없음)
   function stateRows(out, kind, ci, b) { return !out ? [] : ["main", "annex"].filter(k => !b || k === b).flatMap(k => out.r.res[k].filter(x => stOf(x.w) === kind && (ci == null || x.w.ci === ci)).map(x => ({ b: k, no: String(x.w.room), ci: x.w.ci, status: x.w.status || "(빈칸)" }))); }
@@ -201,5 +210,5 @@
   // 윙스 상태 글자마다 건수 — 취소를 뜻하는 모르는 글자가 있으면 사람이 알아볼 수 있게(질문 133)
   function statusWords(rows) { const m = {}; (rows || []).forEach(w => { const k = w.status || "(빈칸)"; m[k] = (m[k] || 0) + 1; }); return Object.entries(m).sort((a, b) => b[1] - a[1]); }
   const HEAD16 = () => D().HEAD.slice();
-  G.SettleDb = { kindOf, mergeWings, readSheet, convert, convertNoSheet, matsFromMaster, view, xlsx, tsv, tsvDate, rowsDate, rowsDates, copyDays, stOf, stateRows, years, statusWords, sheetRow, HEAD16, byDate, last4, maskLong, ENGINE_VER };
+  G.SettleDb = { kindOf, mergeWings, readSheet, convert, convertNoSheet, matsFromMaster, view, xlsx, tsv, tsvDate, rowsDate, rowsDates, copyDays, stOf, stateRows, years, commonSts, statusWords, sheetRow, HEAD16, byDate, last4, maskLong, ENGINE_VER };
 })(typeof window !== "undefined" ? window : globalThis);

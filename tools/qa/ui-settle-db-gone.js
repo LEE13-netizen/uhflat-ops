@@ -41,6 +41,17 @@ const w = (st, no, room, ci, co) => [st, no, room, 'GuestSecret', ci, co, 1, 'A'
   rec('④ 모르는 상태(QZ): 「체크인」으로 넣지 않고 칸 비움 · 정상 완료 아님(판정 · 대조 · 저장)', u.length === 1 && u[0][13] === '' && /모르는 상태 1건/.test(v.box) && /상태 "QZ"/.test(v.box) && !/확인 필요 없음/.test(v.verdict + v.steps) && !/정상 완료/.test(v.rc) && v.status === '확인 대기', JSON.stringify({ v, u: u[0] && u[0][13] }));
   v = await go([A], true); const ns = await clip('[data-copy="main"]');
   rec('⑤ 상태 칸이 없는 파일: 예전처럼 「체크인」 + "취소 확인 못 함" · 정상 완료 아님', ns.length === 1 && ns[0][13] === '체크인' && /상태 칸 없음\(1줄\) — 취소 확인 못 함/.test(v.box) && !/정상 완료/.test(v.rc) && v.status === '확인 대기', JSON.stringify(v));
+  // 뜻밖의 정상 글자(실제 윙스 글자는 아직 모름 — 질문 133): 30% 이상이면 체크인 + 안내 한 줄
+  const many = (st, n, o) => Array.from({ length: n }, (_, i) => w(st, 'AGD7100' + (1000 + i + (o || 0)), String(801 + i + (o || 0)), '2026-12-10', '2026-12-11')), col = L => L.map(l => l[13]), cnt = (L, t) => col(L).filter(x => x === t).length;
+  v = await go(many('In-House', 12)); let q = await clip('[data-copy="main"]');
+  rec('⑦ 정상 글자가 뜻밖의 말(In-House 12줄): 모두 「체크인」 + 안내 1줄, 정상 완료는 막지 않음', cnt(q, '체크인') === 12 && (v.box.match(/체크인으로 봤습니다/g) || []).length === 1 && /「In-House」 12건/.test(v.box) && !/모르는/.test(v.box + v.verdict) && /정상 완료/.test(v.rc) && v.status === '정상 완료', JSON.stringify(v));
+  v = await go(many('In-House', 10).concat(many('취소', 1, 10), many('QZ', 1, 11))); q = await clip('[data-copy="main"]');
+  rec('⑦ 그 속의 취소 1줄은 빠지고, 드문 모르는 글자 1줄은 칸 비움 + 확인', q.length === 11 && cnt(q, '체크인') === 10 && cnt(q, '') === 1 && /취소 1건 뺐음/.test(v.box) && /모르는 상태 1건/.test(v.box) && /「In-House」 10건/.test(v.box) && !/정상 완료/.test(v.rc), JSON.stringify(v));
+  v = await go(many('', 12)); q = await clip('[data-copy="main"]'); const bl = cnt(q, '체크인') === 12 && /「\(빈칸\)」 12건/.test(v.box);
+  v = await go(many('환불 완료', 6).concat(many('RR', 6, 6))); q = await clip('[data-copy="main"]');
+  rec('⑦ 빈칸도 같은 규칙 · 환불처럼 취소로 읽힐 말은 많아도 체크인으로 넣지 않음', bl && cnt(q, '') === 6 && cnt(q, '체크인') === 6 && /모르는 상태 6건/.test(v.box) && !/체크인으로 봤/.test(v.box), JSON.stringify(v));
+  v = await go(many('In-House', 9)); q = await clip('[data-copy="main"]');
+  rec('⑦ 10줄보다 적으면 비율을 믿지 않고 칸 비움 + 확인', cnt(q, '') === 9 && /모르는 상태 9건/.test(v.box), v.box);
   // A26: 12/31 · 1/1
   v = await go([w('RR', 'AGD70000011', '801', '2026-12-31', '2027-01-01'), w('RR', 'AGD70000012', '802', '2027-01-01', '2027-01-02')]);
   await pg.click('#qcAll'); await pg.waitForTimeout(100);

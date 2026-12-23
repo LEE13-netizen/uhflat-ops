@@ -229,7 +229,7 @@
     out.skipped = Object.keys(skip).sort().map(c => ({ channel: c, n: skip[c] }));
     // 재검수 ③: 대조한 예약이 0건이면 절대 「정상 완료」가 아니다
     out.nCompared = out.noPlatform ? 0 : out.channels.reduce((a, c) => a + c.n_ok, 0) + out.problems.length;
-    out.status = out.problems.length ? "불일치 있음" : out.nCompared ? "정상 완료" : "확인 대기";
+    out.status = G.SettleJudge.status(Object.assign({ problems: out.problems.length, compared: out.nCompared }, out.lines));   // 일부만 대조됐어도 「확인 대기」(settle/judge.js — 월 정산과 같은 판정)
     out.engine_ver = ENGINE_VER;
     return out;
   }

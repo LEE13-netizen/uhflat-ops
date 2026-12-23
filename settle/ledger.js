@@ -63,13 +63,13 @@
   function rows(byDate, dates, fileChs) {
     const acc = {};
     dates.forEach(d => Object.entries(byDate[d] || {}).forEach(([ch, e]) => {
-      const a = acc[ch] || (acc[ch] = { ch, sheet: 0, platform: 0, n_all: 0, n_ok: 0, n_bad: 0 });
-      a.sheet += e.sheet || 0; a.platform += e.platform || 0; a.n_all += e.n_all || 0; a.n_ok += e.n_ok || 0; a.n_bad += e.n_bad || 0;
+      const a = acc[ch] || (acc[ch] = { ch, sheet: 0, platform: 0, n_all: 0, n_ok: 0, n_bad: 0, n_lack: 0 });
+      a.sheet += e.sheet || 0; a.n_lack += e.n_lack || 0; a.platform += e.platform || 0; a.n_all += e.n_all || 0; a.n_ok += e.n_ok || 0; a.n_bad += e.n_bad || 0;
     }));
     const has = fileChs ? new Set(fileChs) : null;
     const list = Object.values(acc).map(a => {
       a.file = !!(has && (has.has(a.ch) || a.platform));
-      a.state = a.n_bad ? "bad" : isNonPlat(a.ch) ? "nonplat" : isNoCh(a.ch) || a.ch === "채널 미확인" ? "noch" : !has ? "wait" : a.file ? "ok" : "nofile";
+      a.state = a.n_bad ? "bad" : isNonPlat(a.ch) ? "nonplat" : isNoCh(a.ch) || a.ch === "채널 미확인" ? "noch" : !has ? "wait" : !a.file ? "nofile" : a.n_lack ? "lack" : "ok";   // lack = 대조 못 한 예약이 남음(맞음 아님)
       a.diff = a.file ? a.sheet - a.platform : null;
       return a;
     });
@@ -81,7 +81,7 @@
   // 머리 · 플랫폼 줄 · 합계 줄(<li>) — 불일치 줄은 부르는 쪽이 플랫폼 줄 뒤에 붙인다(after(row) → html)
   function head(u) { return `<li class="av-grp pl-h" aria-hidden="true"><span>플랫폼</span><span>${u === "박" ? "박수" : "예약"}</span><span>예약표</span><span>플랫폼 파일</span><span>차이</span><span>상태</span></li>`; }
   function line(a, u) {
-    const s = a.state === "bad" ? ["h", `⚠ 확인 ${a.n_bad}건`] : STATE[a.state];
+    const s = a.state === "bad" ? ["h", `⚠ 확인 ${a.n_bad}건` + (a.n_lack ? ` · 못 함 ${a.n_lack}` : "")] : a.state === "lack" ? ["w", `대조 못 함 ${a.n_lack}건`] : STATE[a.state];
     const file = a.file ? won(a.platform) : `<span class="q">—</span>`;
     const diff = a.diff == null ? `<span class="q">—</span>` : Math.round(a.diff) ? `<span class="x">${sign(a.diff)}</span>` : "0원";
     const c = colorOf(a.ch), sw = c ? `<i class="pl-sw" style="background:${c}" aria-hidden="true"></i>` : `<i class="pl-sw pl-sw0" aria-hidden="true"></i>`;

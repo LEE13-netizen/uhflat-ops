@@ -122,7 +122,7 @@ body{background:var(--bg-grid,none),var(--bg)}
 .pl-r .pd .x{color:var(--hot);font-weight:700}.pl-r .q{color:var(--muted)}
 .pl-r .pst{display:flex;align-items:center;gap:6px;justify-content:flex-end;font-size:var(--t-cap);font-weight:700;white-space:nowrap}
 .av-list .probs.pl>li.av-grp.pl-r.pl-bad{background:var(--hot-bg)}
-.pl-r.pl-bad .pst{color:var(--hot)}.pl-r.pl-ok .pst{color:var(--ok)}.pl-r.pl-noch .pst{color:var(--warn)}
+.pl-r.pl-bad .pst{color:var(--hot)}.pl-r.pl-ok .pst{color:var(--ok)}.pl-r.pl-noch .pst,.pl-r.pl-lack .pst{color:var(--warn)}
 .pl-r.pl-nofile .pst,.pl-r.pl-wait .pst,.pl-r.pl-nonplat .pst{color:var(--muted);font-weight:600}
 .av-list .probs.pl>li.av-grp.pl-r.pl-t{background:var(--soft);font-weight:700;border-top:2px solid var(--line)!important}
 .av-list .probs.pl>li.pl-sub .av-row{padding-left:28px;background:var(--card)}
@@ -197,3 +197,6 @@ body{background:var(--bg-grid,none),var(--bg)}
 .ds-day .probs{margin:0}
 .ds-go{margin:0;padding:4px 14px 8px}.ds-go a{display:inline-flex;align-items:center;min-height:44px}
 @media (max-width:760px){.amtD td.st .ds{min-height:44px}}
+/* C15(재검수 ③): 대조하지 못한 예약 — 플랫폼 줄 아래 접힘 */
+.lk>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--warn);font-weight:600}
+.lk-r{padding:6px 0;border-top:1px solid var(--line)}.lk-r .sub{display:block}

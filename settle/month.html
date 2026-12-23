@@ -104,7 +104,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
 <script src="../js/settle/recon.js?v=dev"></script>
 <script>window.SETTLE_MENU = "month";</script><script src="settle-store.js?v=dev"></script>
 <script src="sheet-sync.js?v=dev"></script><script src="sheet-mode.js?v=dev"></script>
-<script src="month-calc.js?v=dev"></script>
+<script src="judge.js?v=dev"></script><!-- 재검수 ③ 공통 판정 --><script src="month-calc.js?v=dev"></script>
 <link rel="stylesheet" href="settle-v3.css?v=dev"><!-- 2026-12-17 v3 모양(테크 + 아이폰) — 맨 끝에 둬서 덮음 -->
 <script src="../web/csv.js?v=dev"></script><script src="../web/audit.js?v=dev"></script>
 <script src="audit-view.js?v=dev"></script><link rel="stylesheet" href="audit-view.css?v=dev"><!-- 2026-12-19 검수 형식(결정 371) 공통 부품 -->
@@ -319,12 +319,12 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     const chs = r ? (B === "all" || !r.channelsB ? r.channels : r.channelsB[B]) : [];
     const b = {}, E = k => b[k] || (b[k] = { sheet: 0, platform: 0, n_all: 0, n_ok: 0, n_bad: 0 });
     if (SA) { SA.rows.forEach(x => { const e = E(chKey(x.ch === "(채널 없음)" ? "채널 미확인" : x.ch)); e.sheet += x.total; e.n_all += x.nights; }); if (SA.misc.total) { const e = E("기타 결제"); e.sheet += SA.misc.total; } }
-    if (withFile || (!SA && r)) chs.forEach(c => { const k = chKey(c.channel); const e = E(k); if (!SA) { e.sheet += c.sheet_total; e.n_all += c.n_all; } e.platform += c.platform_total; e.n_bad += c.n_mismatch + c.n_missing + c.n_dup; });
+    if (withFile || (!SA && r)) chs.forEach(c => { const k = chKey(c.channel); const e = E(k); if (!SA) { e.sheet += c.sheet_total; e.n_all += c.n_all; } e.platform += c.platform_total; e.n_lack = (e.n_lack || 0) + (c.n_lack || 0); e.n_bad += c.n_mismatch + c.n_missing + c.n_dup - (c.n_lack || 0); });
     if (r && (withFile || !SA)) r.problems.filter(inB).forEach(p => E(chKey(p.ch || "채널 미확인")));
     const fileChs = r && (withFile || !SA) ? ((st.loaded && st.loaded.files) || []).filter(f => f.kind === "platform" && f.channel).map(f => chKey(f.channel)) : null;
     const list = L.rows({ m: b }, ["m"], fileChs);
     const showP = r && (withFile || !SA);
-    const after = a => { if (!showP) return ""; const ps = r.problems.map((p, i) => [p, i]).filter(([p]) => inB(p) && chKey(p.ch || "채널 미확인") === a.ch).sort((x, y) => String(x[0].checkin).localeCompare(String(y[0].checkin))); return SettleExplain.line(a, ps.map(([p]) => [kindOf(p)[0], (p.sheet || 0) - (p.plat || 0)])) + ps.map(([p, i]) => probLi(p, i, r)).join(""); };   // C: 차이 풀이 한 줄이 맨 앞
+    const after = a => { if (!showP) return ""; const ps = r.problems.map((p, i) => [p, i]).filter(([p]) => inB(p) && chKey(p.ch || "채널 미확인") === a.ch).sort((x, y) => String(x[0].checkin).localeCompare(String(y[0].checkin))); return SettleExplain.line(a, ps.map(([p]) => [kindOf(p)[0], (p.sheet || 0) - (p.plat || 0)]).concat(lackGap(r, a.ch, inB))) + ps.map(([p, i]) => probLi(p, i, r)).join("") + lackLi(r, a.ch, inB); };   // C: 차이 풀이 한 줄이 맨 앞
     const keep = I.snap($("probs"), r);   // 열어 둔 양식 · 적던 글 · 펼친 근거
     $("probs").innerHTML = L.html(list, after, { total: "월 합계", unit: SA ? "박" : "건" }) + noneHtml(showP ? r : null, ym);
     I.restore($("probs"), keep, r);
@@ -332,9 +332,18 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     // 재검수 ③: 대조한 예약이 있고, 자료 부족이 「파일 없음」뿐이고, 합계 검산도 맞을 때만 — 대조하지 못한 것을 「확인할 예약 없음」으로 보이지 않게
     $("okline").hidden = !(showP && !r.problems.filter(p => inB(p) || !p.bld).length && chs.some(c => c.n_ok) && r.lack.every(g => g.kind === "nofile") && r.s3.identityOk && r.s3.bookOk !== false);
     // 플랫폼 줄에 「설명 안 됨」이 남았으면(월 합계라 날짜를 모름) 판정 줄에 밝히고 끝난 것으로 보이지 않게
-    st.rest = showP ? list.map(a => ({ ch: a.ch, P: SettleExplain.parts(a, r.problems.filter(p => inB(p) && chKey(p.ch || "채널 미확인") === a.ch).map(p => ["", (p.sheet || 0) - (p.plat || 0)])) })).filter(x => x.P && x.P.rest) : [];
+    st.rest = showP ? list.map(a => ({ ch: a.ch, P: SettleExplain.parts(a, r.problems.filter(p => inB(p) && chKey(p.ch || "채널 미확인") === a.ch).map(p => ["", (p.sheet || 0) - (p.plat || 0)]).concat(lackGap(r, a.ch, inB))) })).filter(x => x.P && x.P.rest) : [];
     drawVerdict(ym);
     ensureIss(ym);
+  }
+  // C15(재검수 ③): 대조하지 못한 예약도 플랫폼 줄 아래 하나씩 — 「못 함 n건」을 펼쳤을 때 빈칸이 되지 않게. 많으면 접어 둠
+  const LACKN = { nofile: "플랫폼 파일 없음", range: "플랫폼 파일 기간 밖", after: "파일을 받은 뒤 들어온 예약", sheet: "예약표 자료 없음" };
+  const lacksOf = (r, ch, inB) => (r.lacks || []).filter(x => chKey(x.ch || "채널 미확인") === ch && inB(x));
+  const lackGap = (r, ch, inB) => lacksOf(r, ch, inB).filter(x => x.unit).map(x => ["대조 못 함", x.sheet - x.plat]);
+  function lackLi(r, ch, inB) {
+    const L = lacksOf(r, ch, inB); if (!L.length) return "";
+    const k = [...new Set(L.map(x => LACKN[x.kind] || x.kind))].map(n => `${n} ${L.filter(x => (LACKN[x.kind] || x.kind) === n).length}건`).join(" · ");
+    return `<li class="pl-xp"><details class="lk"><summary>대조 못 함 ${L.length}건 — ${esc(k)}</summary>${L.map(x => `<div class="lk-r"><b>${esc((x.checkin || "—").slice(5).replace("-", "/"))} · ${esc(roomTxt(x.rooms) || "—")}</b> ${esc(A.last4(x.resNo))} · 예약표 ${x.unit && !x.sheet ? "—" : won(x.sheet)} ↔ 파일 ${x.unit ? won(x.plat) : "—"}<span class="sub">${esc(x.why)}</span></div>`).join("")}</details></li>`;
   }
   // 결정 442: 동 화면의 「동 모름」 — 예약표에 객실이 없는 플랫폼 줄(플랫폼에만 있음 등) · 동을 못 나눈 기타 결제. 어느 동에서나 보인다
   function noneHtml(r, ym) {
@@ -436,7 +445,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
       if (!cs) {
         if (r.nCmp) { diff = r.totals.diff; label = "금액 차 합(예약표 − 플랫폼)"; }   // 대조 0건이면 「차이 0원」이라고 하지 않음
         sub = r.verdict === "ok" ? `월 대조 정상 완료 · 대조 예약 ${r.nRows}건 · 판정 3단계(예약 · 월 경계 · 합계) 모두 통과` : "월 대조 " + (r.problems.length ? "확인할 예약 " + r.problems.length + "건" : "확인 필요") + (st.why ? " · " + st.why : "");
-        { const ln = r.lack.reduce((a, g) => a + g.n, 0); if (r.verdict !== "ok") sub += ` · 예약 ${r.nCmp + ln}건 중 ${r.nCmp}건 대조` + (ln ? ` · ${ln}건 못 함` : ""); }
+        { const t = SettleJudge.text(r.lines, "예약"), ln = r.lacks.filter(x => !x.unit).length; sub += (t ? " · " + t : "") + (ln ? ` · 예약표에만 있어 대조 못 함 ${ln}건` : ""); }
         if (kind === "ok" && (!r.nCmp || !r.s3.identityOk || r.s3.bookOk === false || !r.s3.lackOk)) kind = "wait";   // 날짜는 다 끝났어도 합계 역검산 · 월 집계 칸 · 자료 부족이 남음
       } else {
         const pb = r.problems.filter(p => p.bld === B).length, pn = r.problems.filter(p => !p.bld).length;

@@ -68,10 +68,11 @@
     rows.forEach(r => {
       const k = String(r.ch || "(채널 없음)").slice(0, 60);
       [ch, chB[bldOf(r)]].forEach(T => {
-      const b = T[k] || (T[k] = { channel: k, sheet_total: 0, platform_total: 0, n_all: 0, n_ok: 0, n_mismatch: 0, n_missing: 0, n_dup: 0 });
+      const b = T[k] || (T[k] = { channel: k, sheet_total: 0, platform_total: 0, n_all: 0, n_ok: 0, n_mismatch: 0, n_missing: 0, n_dup: 0, n_lack: 0 });
       b.n_all++;
-      if (r.status === "LACK") { b.n_missing++; return; }
-      b.sheet_total += r.S_M || 0; b.platform_total += r.C_M || 0;
+      // 플랫폼 파일에서 온 예약은 대조 못 했어도 금액을 넣는다(카드 합계 = 표 합계, C15). 예약표에만 있는 자료 부족은 엔진 합계(sheetCmp)에도 없음
+      if (r.kind === "unit" || r.status !== "LACK") { b.sheet_total += r.S_M || 0; b.platform_total += r.C_M || 0; }
+      if (r.status === "LACK") { b.n_missing++; b.n_lack++; return; }
       if (r.status === "OK") b.n_ok++;
       else if (r.status === "SET_DUP") b.n_dup++;
       else if (r.status === "SHEET_MISS" || r.status === "PLAT_MISS") b.n_missing++;
@@ -104,12 +105,18 @@
       why: maskLong((B ? B.clean : String)((r.issues || []).map(i => i.msg).filter(Boolean).concat(memoNote(r) || []).join(" · ")))
     }));
     const lack = (m.lackGroups || []).map(g => ({ ch: g.ch, kind: g.kind, n: g.n, amt: g.amt, from: g.minIn, to: g.maxIn }));
-    rows.filter(r => r.blank).forEach(r => { let g = lack.find(x => x.ch === r.ch && x.kind === "sheet"); if (!g) lack.push(g = { ch: r.ch, kind: "sheet", n: 0, amt: 0, from: r.checkin, to: r.checkin }); g.n++; g.amt += r.C_M || 0; if (r.checkin < g.from) g.from = r.checkin; if (r.checkin > g.to) g.to = r.checkin; });
-    const cs = channels.reduce((a, c) => ({ s: a.s + c.sheet_total, p: a.p + c.platform_total }), { s: 0, p: 0 });
-    const verdict = nCmp && !blank ? m.verdict : "bad";   // 대조 0건은 「정상 완료」가 아님
+    // 대조하지 못한 예약 하나하나(C15 — 펼쳤을 때 빈칸이 되지 않게). kind: nofile 파일 없음 / range 파일 기간 밖 / after 파일 받은 뒤 예약 / sheet 예약표 자료 없음
+    const lacks = rows.filter(r => r.status === "LACK").map(r => { const is = (r.issues || []).find(i => i.code === "LACK") || {}, b = bldOf(r);
+      return { ch: r.ch || "", bld: b === "none" ? "" : b, kind: r.kind === "unit" ? "sheet" : is.lack || "nofile", unit: r.kind === "unit", resNo: B ? B.disp(r.resNo || "") : (r.resNo || ""), rooms: (r.rooms || []).join("·"), checkin: r.checkin || "", checkout: r.checkout || "",
+        sheet: r.S_M || 0, plat: r.C_M || 0, why: r.blank ? `연동 자료에 ${+M.slice(5, 7)}월 예약표 칸이 없습니다` : maskLong((B ? B.clean : String)(is.msg || "")) }; });
+    rows.filter(r => r.blank).forEach(r => { let g = lack.find(x => x.ch === r.ch && x.kind === "sheet"); if (!g) lack.push(g = { ch: r.ch, kind: "sheet", n: 0, amt: 0, from: r.checkin, to: r.checkin }); g.n++; if (r.checkin < g.from) g.from = r.checkin; if (r.checkin > g.to) g.to = r.checkin; });
+    lack.forEach(g => { if (g.kind === "sheet") g.amt = lacks.filter(x => x.kind === "sheet" && x.ch === g.ch).reduce((a, x) => a + x.plat, 0); });   // 예약표 자료가 없는 예약의 금액 = 플랫폼 파일 금액
+    // 공통 판정(settle/judge.js): 올린 파일의 이 달 예약 = 대조 + 못 함
+    const U = rows.filter(r => r.kind === "unit"), lines = { n: U.length, no: U.filter(r => r.status === "LACK").length }; lines.ok = lines.n - lines.no;
+    const verdict = m.verdict === "ok" && G.SettleJudge.status(Object.assign({ problems: problems.length, compared: nCmp }, lines)) === "정상 완료" ? "ok" : "bad";
     return {
-      M, verdict, s1: blank ? !problems.length : m.s1, s2: m.s2, s3: blank ? Object.assign({}, m.stage3, { diffOk: true, lackOk: false }) : m.stage3, nCmp, blank,
-      totals: { sheet: blank ? cs.s : T.sheetCmp, platform: blank ? cs.p : T.platC, diff: blank ? cs.s - cs.p : T.diff, sheetAll: T.sheetAllM, tol: T.tolTotal, coverPct: T.coverPct, book: T.book ? { formula: T.book.formula, gap: T.book.gap } : null, identityGap: T.identityGap },
+      M, verdict, s1: blank ? !problems.length : m.s1, s2: m.s2, s3: blank ? Object.assign({}, m.stage3, { diffOk: true, lackOk: false }) : m.stage3, nCmp, blank, lines, lacks,
+      totals: { sheet: T.sheetCmp, platform: T.platC, diff: T.diff, sheetAll: T.sheetAllM, tol: T.tolTotal, coverPct: T.coverPct, book: T.book ? { formula: T.book.formula, gap: T.book.gap } : null, identityGap: T.identityGap },
       channels, problems, lack, nRows: rows.length,
       channelsB: Object.fromEntries(Object.entries(chB).map(([b, T]) => [b, Object.keys(T).sort().map(k => Object.assign(T[k], { diff: T[k].sheet_total - T[k].platform_total }))])),
       status: verdict === "ok" ? "정상 완료" : (problems.length ? "불일치 있음" : "확인 대기"),

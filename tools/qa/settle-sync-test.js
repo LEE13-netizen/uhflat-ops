@@ -127,7 +127,7 @@ const s3 = CORE.stampLedger([L0[0]], s2, 'T3');
 ok(s1.every(l => l.t === 'T1') && s2.find(l => l.id === 'A').t === 'T1' && s2.find(l => l.id === 'B').t === 'T2' && s2.find(l => l.id === 'C').t === 'T2' && s3.find(l => l.id === 'B').gone && s3.find(l => l.id === 'B').t === 'T3' && CORE.stampLedger([L0[0]], s3, 'T4').find(l => l.id === 'B').t === 'T3', '장부 바뀐 시각: 같은 줄 = 이전 시각 · 바뀐 줄 · 새 줄 = 지금 · 사라진 줄 = gone(처음 사라진 시각 유지)');
 // D) 화면 계산 묶음(settle/daily.js · month-calc.js · sheet-mode.js): 파일 방식 vs 연동 자료 방식이 같은 결과, 화면에 가짜 번호가 보이지 않음
 const LGR = fs.readFileSync(path.join(ROOT, 'settle/ledger.js'), 'utf8'), DLY = fs.readFileSync(path.join(ROOT, 'settle/daily.js'), 'utf8'), MON = fs.readFileSync(path.join(ROOT, 'settle/month-calc.js'), 'utf8'), SMD = fs.readFileSync(path.join(ROOT, 'settle/sheet-mode.js'), 'utf8');
-const scr = () => { const w = { XLSX: X }; const c = vm.createContext({ XLSX: X, console, window: w, TextEncoder }); c.globalThis = c; [REC, SYNC, SMD, LGR, DLY, MON].forEach(t => vm.runInContext(t, c)); return w; };   // 화면처럼 ledger.js도(일일 「예약표」 금액 = 장부)
+const scr = () => { const w = { XLSX: X }; const c = vm.createContext({ XLSX: X, console, window: w, TextEncoder }); c.globalThis = c; [REC, SYNC, SMD, LGR, fs.readFileSync(path.join(ROOT, 'settle/judge.js'), 'utf8'), DLY, MON].forEach(t => vm.runInContext(t, c)); return w; };   // 화면처럼 ledger.js도(일일 「예약표」 금액 = 장부)
 const files = names => names.map(n => ({ name: n, bytes: bytes(n), sha256: n }));
 const sync = { parts: parts.map(p => ({ ym: p.ym, bld: p.bld, payload: p.payload })), salt: SALT };
 const wF = scr(), dF = wF.SettleDaily.run(files([SHEET].concat(PLATS)), 0);
@@ -374,6 +374,14 @@ ok(SH.ago(Date.UTC(2026, 11, 18, 5, 2), Date.UTC(2026, 11, 18, 5, 14)) === '예�
   w.SettleMonth.load(files(PLATS), empty([N], true)); const m = w.SettleMonth.month(N, 0); w.SettleMonth.load(files(PLATS), sync); const m0 = w.SettleMonth.month('2026-10', 0), mF = w.SettleMonth.month(N, 0);
   const cov = x => w.SettleSelfCheck.coverage({ items: [] }, { problems: x.problems.length, compared: x.nCmp, lack: x.lack.reduce((a, g) => a + g.n, 0) }, 0);
   ok(m.verdict !== 'ok' && m.status !== '정상 완료' && !m.problems.some(p => p.status === 'SHEET_MISS') && m.lack.some(g => g.kind === 'sheet') && !/통과$/.test(cov(m)), '③ 월: 칸 0인 달 → ' + m.status + ' · 자료 부족 ' + m.lack.reduce((a, g) => a + g.n, 0) + '건');
+  // C15: 카드 합계 = 플랫폼 표 합계(대조 못 한 예약이 있어도), 못 한 예약은 하나씩 있고 이유가 있음, 그 플랫폼 줄은 「맞음」이 아님 · 일부만 대조 = 확인 대기(공통 판정)
+  ok(r2.status === '확인 대기' && r2.nCompared > 0, 'C2 일부만 대조(불일치 0)도 「정상 완료」가 아니라 ' + r2.status);
+  w.SettleMonth.load(files(PLATS), sync); const mD = w.SettleMonth.month('2026-12', 0), tot = (x, k) => x.channels.reduce((a, c) => a + c[k], 0);
+  ok([m, mD].every(x => Math.abs(tot(x, 'sheet_total') - x.totals.sheet) < 1 && Math.abs(tot(x, 'platform_total') - x.totals.platform) < 1), 'C15 월 카드 금액 = 플랫폼 표 합계(자료 부족이 있는 달): ' + [m, mD].map(x => Math.round(x.totals.platform)).join(' · '));
+  ok([m, mD].every(x => x.lacks.length === x.lack.reduce((a, g) => a + g.n, 0) && x.lacks.length && x.lacks.every(l => l.why && l.ch) && tot(x, 'n_lack') === x.lacks.length) && m.lack.filter(g => g.kind === 'sheet').every(g => g.amt > 0), 'C15 대조 못 한 예약 줄 = 묶음 수(' + m.lacks.length + ' · ' + mD.lacks.length + '), 이유 · 금액 있음');
+  const LR = w.SettleLedger.rows({ x: { '아고다': { sheet: 1, platform: 1, n_all: 2, n_ok: 1, n_bad: 0, n_lack: 1 }, '야놀자': { sheet: 1, platform: 1, n_all: 1, n_ok: 1, n_bad: 0 } } }, ['x'], ['아고다', '야놀자']);
+  ok(LR.find(x => x.ch === '아고다').state === 'lack' && LR.find(x => x.ch === '야놀자').state === 'ok' && !/맞음/.test(w.SettleLedger.html([LR.find(x => x.ch === '아고다')])), 'C15 대조 못 한 예약이 있는 플랫폼은 「맞음」이 아니라 「대조 못 함 n건」');
+  const J = w.SettleJudge; ok(J.status({ n: 3, ok: 3, no: 0, problems: 0, compared: 3 }) === '정상 완료' && J.status({ n: 3, ok: 2, no: 1, problems: 0, compared: 2 }) === '확인 대기' && J.status({ n: 0, ok: 0, no: 0, problems: 0, compared: 0 }) === '확인 대기' && J.status({ n: 3, ok: 2, no: 1, problems: 1, compared: 2 }) === '불일치 있음', '공통 판정(settle/judge.js): 다 읽고 다 대조했을 때만 「정상 완료」');
   ok(m0.nCmp === 0 && m0.status === '확인 대기' && m0.verdict !== 'ok' && /대조 못 함/.test(cov(m0)), '③ 월: 대조한 예약 0건 → 확인 대기 · ' + cov(m0));
   ok(!mF.blank && mF.nCmp === mF.nRows && mF.problems.length > 0 && /불일치/.test(cov(mF)) && /통과$/.test(w.SettleSelfCheck.coverage({ items: [] }, { problems: 0, compared: 3, lack: 0 }, 0)), '③ 월: 칸이 있는 달은 판정 그대로(확인할 예약 ' + mF.problems.length + '건)');
 }

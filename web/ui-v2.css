@@ -93,7 +93,7 @@ footer{border-top:1px solid var(--hair);color:var(--muted)}
 /* 붙은 단추(둘 중 하나 · 보기 바꾸기) = 연한 틀 + 고른 칸이 떠 있음 */
 .seg2{border:0;border-radius:var(--r-ctl);background:var(--fill);padding:2px;gap:2px;overflow:visible}
 .seg2 button{border-radius:var(--r-ctl);background:transparent;color:var(--muted);transition:background var(--dur-seg) var(--ease-out),box-shadow var(--dur-seg)}
-.seg2 button[aria-pressed=true]{background:var(--seg-on);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0/.12),0 0 0 .5px rgb(0 0 0/.04)}
+.seg2 button[aria-pressed=true]{background:var(--seg-on);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0/.12),inset 0 0 0 1px var(--seg-ln)}   /* 재검수 ⑤ B5: 면 차이(1.25:1)만으로는 고른 칸이 안 보여 고른 칩과 같은 테두리 */
 /* 칸 나눠 고르기(업무 긴급도 등) — 고른 칸만 브랜드 색. 긴급 칸의 빨강(두 단계 선택자)은 그대로 */
 .seg button{border-color:transparent;background:var(--fill);border-radius:var(--r-ctl);font-weight:500;transition:background var(--dur-seg) var(--ease-out)}
 .seg button[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:var(--on-brand);font-weight:600}

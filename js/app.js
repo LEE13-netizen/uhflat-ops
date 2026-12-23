@@ -4746,7 +4746,7 @@
         <div class="sa"><span class="w ${slow ? "warnt" : ""}">요청 ${esc(whoLine(d, { short: true }))} (${age < 60 ? age + "분" : durTxt(age * 60000)} 전)${d.go ? ` · 출발 ${esc(whoLine(d.go, { short: true }))}` : ""}${d.done ? ` · 완료 ${esc(whoLine(d.done, { short: true }))}${d.done.note ? " (" + esc(d.done.note) + ")" : ""}` : ""}${d.fail ? ` · 불가(${esc(whoLine(d.fail, { short: true }))}): ${esc(d.fail.why)}` : ""}</span>
           ${D.isOpen(d) && hk ? `${d.go ? "" : `<button type="button" class="btn sm" data-desk="go" data-id="${esc(d.id)}">가는 중</button>`}<button type="button" class="btn sm main" data-desk="done" data-id="${esc(d.id)}">완료</button><button type="button" class="btn sm" data-desk="part" data-id="${esc(d.id)}">일부만</button><button type="button" class="btn sm" data-desk="fail" data-id="${esc(d.id)}">못 함</button>` : ""}
           ${D.isOpen(d) && role === "FO" ? `<button type="button" class="btn sm main" data-desk="fodone" data-id="${esc(d.id)}" title="하우스맨이 없는 시간에 프론트가 직접 갖다 드렸을 때 누릅니다">프론트가 처리 완료</button>` : ""}
-          ${D.isOpen(d) && fo ? `<button type="button" class="lnk" data-desk="cancel" data-id="${esc(d.id)}">취소</button>` : ""}
+          ${D.canCancel(d, deskWho()) ? `<button type="button" class="lnk" data-desk="cancel" data-id="${esc(d.id)}">취소</button>` : ""}
           ${!D.isOpen(d) && !d.cancel && fo ? `<button type="button" class="lnk" data-desk="reopen" data-id="${esc(d.id)}">다시 요청</button>` : ""}</div>
         ${st.dNote === d.id ? `<div class="sedit"><input id="dn-${esc(d.id)}" maxlength="80" placeholder="${st.dNoteKind === "fail" ? "이유 예: 바스 타월 재고 없음 / no bath towel" : "한 것 예: 바스 타월 대신 페이스 타월 4"}"><div class="acts" style="margin:0"><button type="button" class="btn sm main" data-desk="${st.dNoteKind === "fail" ? "failok" : "partok"}" data-id="${esc(d.id)}">저장</button><button type="button" class="btn sm" data-desk="noteclose" data-id="${esc(d.id)}">닫기</button></div></div>` : ""}
       </div>`;
@@ -5092,6 +5092,7 @@
     }
     return false;
   }
+  const deskWho = () => { const A = OPS.Auth || {}; return { uid: st.me ? st.me.id : "", dept: OPS.isMgr(st.role) ? "MG" : st.role, head: !!(A.kind === "personal" && A.head), owner: !!A.owner }; };
   async function deskAct(act, id) {
     const D = OPS.Desk, a = actor(), d = st.deliv.find(x => x.id === id);
     try {
@@ -5107,7 +5108,11 @@
       else if (act === "noteclose") { st.dNote = null; render(); return; }
       else if (act === "partok") { const v = $("dn-" + id).value.trim(); if (!v) throw new Error("실제로 한 것을 적어 주십시오."); await D.done(d, a, v); st.dNote = null; }
       else if (act === "failok") { await D.fail(d, a, $("dn-" + id).value); st.dNote = null; }
-      else if (act === "cancel") await D.cancel(d, a);
+      else if (act === "cancel") {
+        if (!D.canCancel(d, deskWho())) return;
+        if (d.uid && d.uid !== a.uid && !confirm(`${D.whose(d)}입니다.\n\n${d.no}호 · ${D.line(d)}\n\n취소할까요? 누가 취소했는지 기록에 남습니다.`)) return;   // 결정 489: 남이 올린 것은 누가 올렸는지 보고 한 번 더
+        await D.cancel(d, a);
+      }
       else if (act === "reopen") await D.reopen(d, a);
     } catch (e) { flash(e.message || String(e)); }
   }

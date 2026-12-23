@@ -89,6 +89,7 @@
       if (a.alerts.length || !a.entry) { info.kind = "bad"; info.msg = maskLong(a.alerts.join(" ")) || "읽지 못했습니다"; out.errors.push(info.name + ": " + info.msg); return; }
       if (!a.entry.channel) { info.kind = "bad"; info.msg = "어느 플랫폼 파일인지 알아보지 못했습니다 — 플랫폼 사이트에서 받은 원본 파일인지 확인해 주세요"; out.errors.push(info.name + ": " + info.msg); return; }
       info.channel = a.entry.channel; info.rows = a.entry.rows;
+      info.inf = G.SettleInfile ? G.SettleInfile.check(E, e) : null;   // 재검수 ③ C4: 받은 줄 · 읽은 줄 · 못 읽은 줄
       info.total = (e && e.rows || []).reduce((s, r) => s + (r.cancelled ? 0 : (num(r.amount) || 0)), 0);
     });
     if (out.errors.length) return out;      // 읽지 못한 파일이 있으면 계산하지 않는다(일부만 대조해 "정상"으로 보이는 것을 막음)
@@ -128,10 +129,11 @@
     const recon = missM.size ? d.reconciled.filter(r => !(missM.has(fmtD(r.date).slice(0, 7)) && num(r.sheetAmount) === null)) : d.reconciled;
     // 재검수 ③: 올린 파일 줄(취소 · 겹친 줄 제외) 중 실제로 대조한 줄 · 못 한 줄 — 판정 줄에 늘 보인다. 못 함 = 예약표 기간 밖 · 칸 없는 달 · 체크인 날짜를 못 읽음
     //   범위 밖(out) = 연동 자료가 원래 다루지 않는 다른 달 · 올린 예약표 기간 밖 → 따로 세고 판정에서 뺀다(정상 하루 파일이 늘 「확인 대기」로 남지 않게). 묶음은 있는데 칸이 0인 달은 못 함(no)
-    out.lines = { n: 0, ok: 0, no: 0, out: 0, days: {} };
+    out.lines = Object.assign({ n: 0, ok: 0, no: 0, out: 0, days: {} }, G.SettleInfile ? G.SettleInfile.sum(out.files) : {});
     const known = useSync ? new Set(sync.parts.map(p => String((p.payload && p.payload.ym) || p.ym || "").slice(0, 7))) : null, otherM = (dk, en, row) => !!dk && (known ? !known.has(dk.slice(0, 7)) : offSheet(en, row));
     E.state().platformFilesData.forEach(en => { if (en.needsPassword || !en.rows) return; en.rows.forEach(row => { if (row.cancelled || row.__dupOf) return;
-      const dk = fmtD(row.checkin ? E.excelSerialToDate(row.checkin) : null); out.lines.n++;
+      const dk = fmtD(row.checkin ? E.excelSerialToDate(row.checkin) : null); if (!dk && G.SettleInfile) return;   // 날짜를 못 읽은 줄은 「못 읽은 줄」로 셈
+      out.lines.n++;
       if (dk && inRange(dk, rg) && !outSet.has(row) && !offSheet(en, row)) out.lines.ok++;
       else { if (otherM(dk, en, row)) out.lines.out++; else out.lines.no++; if (dk) out.lines.days[dk] = (out.lines.days[dk] || 0) + 1; } }); });
 

@@ -113,6 +113,7 @@ python3 "$QA/settle-sync-fixture.py" "$W/ssfx" >/dev/null 2>&1 || { echo "[FAIL]
 node "$QA/settle-sync-test.js" "$ROOT" "$W/node_modules/xlsx" "$W/ssfx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
 # 재검수 ③: 파일을 올리기 전 · 뒤 예약표 금액이 같은지, 빠진 예약 · 나뉜 차이가 풀이되는지(지어낸 값)
 node "$QA/settle-same-sheet-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
+node "$QA/settle-infile-test.js" "$ROOT" "$W/node_modules/xlsx" | grep -E "^\[FAIL\]|ALL PASS|SOME FAIL"; [ ${PIPESTATUS[0]} -eq 0 ] || FAIL=1
 T_BASE=$((SECONDS-T_BASE))
 fi
 UI_MINE=$(printf '%s\n' "$MINE" | grep -x 'ui-.*')

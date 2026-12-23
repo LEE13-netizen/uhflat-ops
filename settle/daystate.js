@@ -55,6 +55,7 @@
       const lk = Object.keys(o.led || {}).filter(ch => ch !== "기타 결제"), lost = Math.round(lk.reduce((a, ch) => a + (o.led[ch].sheet || 0), 0) - sheet), ln = lk.filter(ch => !L.isNonPlat(ch)).reduce((a, ch) => a + (o.led[ch].n_all || 0), 0);
       if (lost >= 1) miss.push(`예약표에 대조 안 된 금액 ${lost.toLocaleString("ko-KR")}원`); else if (ln && !n && !all.length && !miss.length && !np) miss.push(`예약표 예약 ${ln}건 대조 안 됨`);
       const nl = r.lines && r.lines.days[d]; if (nl) miss.push(`플랫폼 파일 ${nl}줄 대조 못 함(예약표 기간 밖)`);   // 재검수 ③
+      if (r.lines && r.lines.unread) miss.push(`플랫폼 파일에 못 읽은 줄 ${r.lines.unread} — 어느 날 예약인지 모름`);   // 재검수 ③ C4: 고치기 전에는 어느 날도 「일치」라고 할 수 없음
       if (o.led) np += o.led["기타 결제"] ? 1 : 0;
     }
     const bad = all.length + extra.length, left = leftD.length + leftM.length + rest.length, why = [];

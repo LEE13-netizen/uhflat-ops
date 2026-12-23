@@ -86,7 +86,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
 <script src="../js/settle/recon.js?v=dev"></script>
 <script>window.SETTLE_MENU = "daily";</script><script src="settle-store.js?v=dev"></script>
 <script src="sheet-sync.js?v=dev"></script><script src="sheet-mode.js?v=dev"></script>
-<script src="judge.js?v=dev"></script><script src="cover.js?v=dev"></script><!-- 재검수 ③ 공통 판정 --><script src="daily.js?v=dev"></script>
+<script src="judge.js?v=dev"></script><script src="infile.js?v=dev"></script><script src="cover.js?v=dev"></script><!-- 재검수 ③ 공통 판정 --><script src="daily.js?v=dev"></script>
 <link rel="stylesheet" href="settle-v3.css?v=dev"><!-- 2026-12-17 v3 모양(테크 + 아이폰) — 맨 끝에 둬서 덮음 -->
 <script src="../web/csv.js?v=dev"></script><script src="../web/audit.js?v=dev"></script>
 <script src="audit-view.js?v=dev"></script><link rel="stylesheet" href="audit-view.css?v=dev"><!-- 2026-12-19 검수 형식(결정 371) 공통 부품 -->
@@ -222,10 +222,10 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
       const bad = f.kind === "locked" || f.kind === "bad";
       const what = f.kind === "platform" && f.channel ? f.channel + " " + f.rows + "건" : f.kind === "sheet" ? "예약표 금액 대조 대상 " + f.rows + "건" : (KIND[f.kind] || "");
       const old = seen[i] ? ' · <span class="k">전에 올린 파일과 같음</span>' : "";
-      return `<li class="${bad ? "bad" : ""}"><span class="n">${bad ? "! " : "✓ "}${esc(f.name)}</span><span class="k">${esc(what)} · 지문 ${esc(String(f.sha256 || "").slice(0, 4))}…${esc(String(f.sha256 || "").slice(-4))}</span>${old}${f.msg ? `<span>${esc(f.msg)}</span>` : ""}</li>`;
+      return `<li class="${bad ? "bad" : ""}"><span class="n">${bad || f.inf && f.inf.k ? "! " : "✓ "}${esc(f.name)}</span><span class="k">${esc(what)} · 지문 ${esc(String(f.sha256 || "").slice(0, 4))}…${esc(String(f.sha256 || "").slice(-4))}</span>${SettleInfile.html(f.inf)}${old}${f.msg ? `<span>${esc(f.msg)}</span>` : ""}</li>`;
     }).join("");
     const pl = res.files.filter(f => f.kind === "platform"), badN = res.files.filter(f => f.kind === "locked" || f.kind === "bad").length;
-    $("srcPlat").innerHTML = `<span class="av-dot ${badN ? "h" : pl.length ? "" : "w"}"></span>${pl.length ? pl.length + "개 · " + A.esc(pl.map(f => f.channel || "?").join(" · ")) : "없음"}${badN ? " · 못 읽음 " + badN : ""}`;
+    $("srcPlat").innerHTML = `<span class="av-dot ${badN ? "h" : pl.length && !pl.some(f => f.inf && f.inf.k) ? "" : "w"}"></span>${pl.length ? pl.length + "개 · " + A.esc(pl.map(f => f.channel || "?").join(" · ")) : "없음"}${badN ? " · 못 읽음 " + badN : ""}`;
   }
   function showErr(list) { $("errs").innerHTML = list.map(m => `<div class="err">! ${esc(m)}</div>`).join(""); }
 
@@ -347,14 +347,14 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     const LN = r.lines, lineTxt = SettleJudge.text(LN);   // 재검수 ③: 대조하지 못한 파일 줄을 늘 밝힘
     st.lineTxt = lineTxt;
     const V = r.status === "정상 완료" ? ["ok", "정상 완료", `올린 파일 범위 ${nAll}건 모두 일치` + (skipN ? ` · 대조 안 함 ${skipN}건(파일 없음 · 기간 밖)` : "")]
-      : r.status === "확인 대기" && r.nCompared ? ["wait", "확인 대기", `대조한 ${nOk}건은 일치 — 대조하지 못한 것이 남아 정상 완료가 아닙니다` + (r.miss.length ? ` · 예약표에 있는데 대조 못 함 ${r.miss.length}건` : "") + (skipN ? ` · 대조 안 함 ${skipN}건(파일 없음 · 기간 밖)` : "")]
+      : r.status === "확인 대기" && r.nCompared ? ["wait", "확인 대기", `대조한 ${nOk}건은 일치 — ${LN && LN.unread ? "읽지 못한 줄이" : "대조하지 못한 것이"} 남아 정상 완료가 아닙니다` + (r.miss.length ? ` · 예약표에 있는데 대조 못 함 ${r.miss.length}건` : "") + (skipN ? ` · 대조 안 함 ${skipN}건(파일 없음 · 기간 밖)` : "")]
       : r.status === "확인 대기" && !r.noPlatform ? ["wait", "대조한 예약 0건 — 확인 대기", "맞춰 본 예약이 없어 판정하지 않았습니다" + (skipN ? ` · 대조 안 함 ${skipN}건(파일 없음 · 기간 밖)` : "")]
       : r.status === "확인 대기" ? ["wait", "대조하지 못했습니다", "플랫폼 파일이 없어 금액을 비교하지 못했습니다 — 플랫폼 파일을 함께 올려 주세요."]
       : ["bad", `불일치 ${r.problems.length}건`, `맞음 ${nOk}건 · 표에서 ⚠ 플랫폼 줄 아래 펼친 예약을 확인하고 [특이사항 남기기]로 기록하세요`];
     if (lineTxt) V[2] += " · " + lineTxt;
     if (r.outRows) V[2] += " · " + r.outRows.text;   // 독립 검수 ①: 범위 밖 n건은 판정 줄에
     if (r.status === "정상 완료") steps(-1, "파일 올림", "✓ 정상 완료", "할 일 없음");
-    else if (r.status === "확인 대기") steps(r.nCompared ? 1 : 0, ...(r.nCompared ? ["파일 올림"] : []), r.noPlatform ? "플랫폼 파일을 함께 다시 올리기" : LN && LN.no ? "그 달 예약표 파일을 함께 올리기" : r.miss.length ? "예약표 메모에 예약번호 적기(「대조 못 함」 예약)" : "날짜 · 파일이 맞는지 보고 다시 올리기", "결과 확인");
+    else if (r.status === "확인 대기") steps(r.nCompared ? 1 : 0, ...(r.nCompared ? ["파일 올림"] : []), r.noPlatform ? "플랫폼 파일을 함께 다시 올리기" : LN && LN.unread ? "플랫폼 파일의 못 읽은 줄 고쳐 다시 올리기" : LN && LN.no ? "그 달 예약표 파일을 함께 올리기" : r.miss.length ? "예약표 메모에 예약번호 적기(「대조 못 함」 예약)" : "날짜 · 파일이 맞는지 보고 다시 올리기", "결과 확인");
     else steps(2, "파일 올림", `불일치 ${r.problems.length}건 확인`, "줄마다 [특이사항 남기기]로 원인 · 조치 적기");
     st.V = V;
     const notes = [];

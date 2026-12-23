@@ -99,7 +99,7 @@
   function coverage(r, plat, misc) {
     const A = G.SettleAudit, parts = [];
     parts.push(r.items.length ? `자체 점검 확인 필요 ${r.items.length}건` : "자체 점검 통과");
-    parts.push(!plat ? "플랫폼 대조 전" : plat.problems ? `플랫폼 대조 불일치 ${plat.problems}건` : plat.compared === 0 ? "플랫폼 대조 못 함(대조한 예약 0건)" : plat.lack ? `플랫폼 대조 일부만(자료 부족 ${plat.lack}건)` : "플랫폼 대조까지 통과");
+    parts.push(!plat ? "플랫폼 대조 전" : plat.problems ? `플랫폼 대조 불일치 ${plat.problems}건` : plat.compared === 0 ? "플랫폼 대조 못 함(대조한 예약 0건)" : plat.unread ? `플랫폼 파일 못 읽은 줄 ${plat.unread}` : plat.lack ? `플랫폼 대조 일부만(자료 부족 ${plat.lack}건)` : "플랫폼 대조까지 통과");
     if (misc) parts.push(`기타 결제 ${A.won(misc)}원 = 대조할 파일 없음`);
     return parts.join(" · ");
   }

@@ -1,0 +1,31 @@
+// 재검수 ③ C4 — 화면: 파일마다 「받은 줄 n · 읽음 n · 못 읽음 n」이 늘 보이고, 못 읽은 줄이 있으면 정상 완료 · 「틀린 줄이 없습니다」가 아니며 펼치면 줄 번호와 이유(손님 이름 없음). 정상 파일은 경고 없음(일일 · 월). 지어낸 값만
+const path = require('path'), fs = require('fs'), cp = require('child_process'), { chromium } = require('playwright');
+const R = [], rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${note}`); };
+const BASE = process.env.BASE || 'http://127.0.0.1:8765/', W = process.env.S || '.';
+(async () => {
+  const ROOT = path.dirname(fs.realpathSync(path.join(W, 'site', 'js'))), XM = path.resolve(W, 'node_modules', 'xlsx');
+  if (!fs.existsSync(XM)) { try { cp.execSync('npm i https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz --silent', { cwd: W, stdio: 'ignore' }); } catch (e) {} }
+  const L = require(path.join(ROOT, 'tools/qa/settle-case-lib.js'))(ROOT, require(XM)), { AG, memo, HEAD } = L, d = '2026-12-10', d2 = '2026-12-11';
+  const S = L.sync({ main: [[501, d, 1, 100000, AG, memo('1800000001')]] }), months = {}, g = ['1800000001', 100000, d, d2];
+  S.parts.forEach(p => { (months[p.ym] = months[p.ym] || []).push({ bld: p.bld, payload: p.payload, synced_at: new Date(Date.now() - 6e5).toISOString(), fp: 'fp' + p.ym + p.bld }); });
+  const good = L.file('아고다.xlsx', [g]), bad = L.file('아고다.xlsx', [g, ['', 55000, d, d2], ['1800000009', 55000, '12/11/2026', '12/12/2026']], null, [[HEAD, ['1800000010', 55000, 'X Y', 55000, d, d2, '확정']]]);
+  const b = await chromium.launch(), c = await b.newContext({ viewport: { width: 1440, height: 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
+  await c.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net/, r => r.abort());
+  await c.addInitScript(s => { try { localStorage.setItem('opsSettleLocal:sheetSync', s); } catch (e) {} }, JSON.stringify({ salt: S.salt, months }));
+  await c.clock.setFixedTime(new Date('2026-12-18T03:00:00Z'));
+  const log = [], pg = await c.newPage(); pg.on('pageerror', e => log.push(e.message.slice(0, 200)));
+  const run = async (u, fn, f) => { await pg.goto(BASE + 'settle/' + u); await pg.waitForTimeout(900); await pg.evaluate(async ([fn, n, a]) => { await window[fn]([new File([new Uint8Array(a)], n)]); }, [fn, f.name, Array.from(f.bytes)]); await pg.waitForTimeout(500);
+    if (u.startsWith('month')) await pg.selectOption('#monSel', '2026-12').catch(() => {}); await pg.waitForTimeout(200);
+    return pg.evaluate(() => ({ f: document.querySelector('#files').textContent.replace(/\s+/g, ' '), all: document.body.innerText.replace(/\s+/g, ' ') })); };
+  for (const [id, u, fn] of [['일일', 'index.html?grade=detail&d=' + d, '__settleTake'], ['월', 'month.html?grade=detail', '__settleMonthTake']]) {
+    const x = await run(u, fn, good), y = await run(u, fn, bad);
+    rec(id + ' 정상 파일: 줄 수가 보이고 못 읽은 줄 경고 없음', /받은 줄 1 · 읽음 1 · 못 읽음 0/.test(x.f) && !/못 읽은 줄 [1-9]/.test(x.all) && !/고쳐 다시 올리기/.test(x.all), x.f.slice(0, 120));
+    rec(id + ' 못 읽은 줄 3: 파일 줄 · 판정에 보이고 정상 완료 아님', /받은 줄 4 · 읽음 1 · 못 읽음 3/.test(y.f) && /못 읽은 줄 3/.test(y.all) && /못 읽은 줄 고쳐 다시 올리기/.test(y.all) && !/정상 완료(?!가)|틀린 줄이 없습니다|✓ 일치|일치 1\b/.test(y.all) && /대조 전/.test(y.all) && !/✓ 아고다/.test(y.f), (y.all.match(/.{60}못 읽은 줄 3.{60}/) || [''])[0]);
+    await pg.evaluate(() => document.querySelectorAll('#files details').forEach(x => { x.open = true; })); const t = (await pg.innerText('#files')).replace(/\s+/g, ' ');
+    rec(id + ' 펼치면 줄 번호 · 이유 · 고칠 곳(손님 이름 없음)', /3째 줄 예약번호가 비어 있음/.test(t) && /4째 줄 체크인 날짜 「12\/11\/2026」/.test(t) && /시트 「Sheet2」.*따로 저장/.test(t) && !/X Y/.test(t), t.slice(-170));
+    const w = {}; for (const v of [1440, 390]) { await pg.setViewportSize({ width: v, height: 844 }); await pg.waitForTimeout(200); w[v] = await pg.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth); await pg.screenshot({ path: path.join(W, 'shots', `settle-unread-${id === '월' ? 'month' : 'day'}-${v}.png`) }).catch(() => {}); }
+    rec(id + ' 가로 밀림 없음(1440 · 390)', w[1440] && w[390], JSON.stringify(w)); await pg.setViewportSize({ width: 1440, height: 900 });
+  }
+  rec('화면 오류 없음', !log.length, log.slice(0, 2).join(' | ') || '0');
+  await b.close(); const n = R.filter(x => !x).length; console.log(n ? `errors ${n}` : 'ALL PASS'); process.exit(n ? 1 : 0);
+})().catch(e => { console.log('[FAIL] 시험 중단 — ' + e.message); process.exit(1); });

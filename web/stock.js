@@ -20,7 +20,7 @@
   const lgKey = k => (k === "cover_m" ? null : LG_KEY[k] || k);   // 0096부터는 8품목 키 그대로 적힌다
   // 마지막 실사가 이보다 오래되면 맨 위에서 먼저 알린다(2026-12-22 대표 결정 "실사 주기적으로 유지" — 7일은 Ops 정리: 투입 · 회수가 자동값이라 실사가 유일한 확인 수단, 시험 운영 동안 짧게 — 대표 결정 아님). 바꾸는 곳은 여기 한 곳
   const CHECK_DAYS = 7;
-  const S = { on: null, b: "main", view: "w", off: 0, cat: "all", items: [], moves: [], base: [], from: "", to: "", at: 0, busy: false, err: "", form: null, msg: "", draft: {}, note: "", saving: false, edit: null, logN: 5, uid: null, req: null };
+  const S = { on: null, b: "main", view: "w", off: 0, cat: "all", items: [], moves: [], base: [], from: "", to: "", at: 0, busy: false, err: "", form: null, msg: "", draft: {}, note: "", saving: false, edit: null, logN: 5, uid: null, req: null, lost: null };
 
   const pad2 = x => String(x).padStart(2, "0"), ymdOf = d => d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
   const addDays = (s, n) => { const t = new Date(s + "T00:00:00"); t.setDate(t.getDate() + n); return ymdOf(t); };
@@ -56,6 +56,10 @@
   const netErr = e => !(e && e.code) && /fetch|network|load failed|timeout|abort/i.test(String((e && (e.raw || e.message)) || ""));
   const LOST_NET = "연결이 끊겨 저장됐는지 모릅니다 — 아래 「최근 실사 · 입고」에 없을 때만 다시 저장해 주세요(적은 수는 그대로 있습니다).";
   const LOST_REQ = "연결이 끊겨 저장됐는지 모릅니다 — 그대로 다시 저장을 눌러 주세요. 이미 저장됐어도 두 번 저장되지 않습니다.";
+  // 창을 닫으면 번호를 버린다(진짜 두 번째 입고가 막히지 않게) → 닫았다 다시 열면 기록을 먼저 보라고 10분 동안 알린다. 저장에 성공하면 지움
+  const LOST_OPEN = "조금 전 연결이 끊겨 저장됐는지 모릅니다 — 아래 「최근 실사 · 입고」 맨 위를 먼저 보세요.";
+  const LOST_ITEM = "연결이 끊겨 저장됐는지 모릅니다 — 위 품목 표에 없을 때만 다시 더해 주세요.";
+  const lostOn = () => !!(S.lost && S.lost.b === S.b && Date.now() - S.lost.at < 600000);
   // 불러오기: 기간 사건 + "지금" 기준(내일부터 본 기준 = 지금까지 마지막 실사 + 그 뒤 입고)
   async function load(force, done) {
     if (S.busy || S.on === false) return;
@@ -242,7 +246,7 @@
     }
     if (k === "b" || k === "view" || k === "cat") { S[k] = x; if (k !== "cat") { S.off = 0; S.at = 0; } S.msg = ""; h.render(); return true; }
     if (k === "off") { S.off = x === "0" ? 0 : Math.min(0, S.off + +x); S.at = 0; h.render(); return true; }
-    if (k === "form") { S.form = x || null; S.req = null; S.draft = {}; S.note = ""; S.msg = ""; S.err = ""; h.render(); return true; }
+    if (k === "form") { S.form = x || null; S.req = null; S.draft = {}; S.note = ""; S.msg = ""; S.err = x !== "item" && lostOn() ? LOST_OPEN : ""; h.render(); return true; }
     if (k === "more") { S.logN += 15; h.render(); return true; }
     if (k === "edit") { S.req = null; const m = x && logRows().find(y => String(y.id) === x); S.edit = m ? { id: m.id, v: String(m.fx ? m.fx.qty : m.qty) } : null; S.err = ""; h.render(); return true; }
     if (k === "fix" || k === "void") {
@@ -254,7 +258,11 @@
       if (k === "void" && !G.confirm(`${bNm(m.b)} ${KN[m.kind]} — ${same.map(y => `${itOf(y.item).name} ${fmt(y.fx ? y.fx.qty : y.qty)}`).join(" · ")} 기록을 취소할까요?${chat ? " 채팅 글의 확정도 함께 취소됩니다." : ""} 지워지지 않고 "취소됨"으로 남습니다.`)) return true;
       S.saving = true; S.err = ""; S.msg = ""; h.render();
       try {
-        if (chat) await rpc("stock_chat_undo", { p_msg: m.msg }); else await rpcReq("stock_fix", { p_id: m.id, p_qty: k === "fix" ? +raw : null, p_note: null }, ["fix", m.id, k === "fix" ? +raw : null]);
+        try { if (chat) await rpc("stock_chat_undo", { p_msg: m.msg }); else await rpcReq("stock_fix", { p_id: m.id, p_qty: k === "fix" ? +raw : null, p_note: null }, ["fix", m.id, k === "fix" ? +raw : null]); }
+        catch (e) {   // 응답만 끊긴 것이면 다시 읽어 이미 들어갔는지 본다 — 들어갔으면 끝난 것으로 이어 간다(취소된 줄에는 다시 누를 단추가 없음)
+          S.at = 0; await load(true); const z = logRows().find(y => y.id === m.id);   // 서버가 거절한 것도 여기서 읽어 둔다(그리기가 다시 읽으면서 안내를 지우지 않게)
+          if (!netErr(e) || !z || !(k === "void" ? z.vd : z.fx && z.fx.qty === +raw)) throw e;
+        }
         // 오늘 센 바스 · 페이스를 고쳤으면 오늘 린넨실 수(397 = 가)도 같은 값으로. 그 뒤에 다시 센 기록이 있으면 그대로
         const later = logRows().some(y => y.kind === "count" && !y.vd && y.item === m.item && (y.at > m.at || (y.at === m.at && y.id > m.id)));
         let also = "";
@@ -264,7 +272,7 @@
         }
         S.edit = null; S.req = null; S.at = 0; await load(true);
         S.msg = k === "fix" ? `✓ ${KN[m.kind]} ${it.name} ${fmt(+raw)}(으)로 고쳤습니다${also} → 총재고가 다시 계산됩니다` : `✓ ${KN[m.kind]} ${same.length}품목을 취소했습니다${also} → 총재고에서 빠집니다`;
-      } catch (e) { const lost = netErr(e); S.at = 0; if (lost) await load(true); S.err = lost ? !chat && !e.noReq ? LOST_REQ.replace("저장을", k === "fix" ? "[저장]을" : "[취소]를") : "연결이 끊겨 저장됐는지 모릅니다 — 아래 줄이 바뀌었는지 먼저 확인해 주세요." : e.message || String(e); }
+      } catch (e) { S.err = netErr(e) ? !chat && !e.noReq ? LOST_REQ.replace("저장을", k === "fix" ? "[저장]을" : "[취소]를") : "연결이 끊겨 저장됐는지 모릅니다 — 아래 줄이 바뀌었는지 먼저 확인해 주세요." : e.message || String(e); }
       S.saving = false; h.render(); return true;
     }
     if (k === "csv") { csv(h); return true; }
@@ -288,9 +296,9 @@
           if (x === "count" && (big || small) && h.setStockDoc) { try { await h.setStockDoc(b, big ? big.qty : null, small ? small.qty : null); also = " · 린넨실 수도 맞춤"; } catch (e) { also = " · 린넨실 수는 못 맞춤(" + (e.message || e) + ")"; } }
           msg = `✓ ${bNm(b)} ${x === "count" ? "실사" : "입고"} ${lines.length}품목 저장${also} → 표의 「총재고」가 새 값으로 바뀝니다 · 잘못 적었으면 아래 「최근 실사 · 입고」에서 고칩니다`;
         }
-        S.form = null; S.draft = {}; S.note = ""; S.req = null;
+        S.form = null; S.draft = {}; S.note = ""; S.req = null; if (x !== "item") S.lost = null;
         S.at = 0; await load(true); S.msg = msg;
-      } catch (e) { const lost = netErr(e); if (lost) { S.at = 0; await load(true); } S.err = lost ? x !== "item" && !e.noReq ? LOST_REQ : LOST_NET : e.message || String(e); }
+      } catch (e) { const lost = netErr(e); if (lost) { S.at = 0; await load(true); } if (lost && x !== "item") S.lost = { b, at: Date.now() }; S.err = lost ? x === "item" ? LOST_ITEM : e.noReq ? LOST_NET : LOST_REQ : e.message || String(e); }
       S.saving = false; h.render(); return true;
     }
     return false;

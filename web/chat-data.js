@@ -113,13 +113,16 @@
     stockConfirm(id) { return D.rpc("stock_chat_confirm", { p_msg: id }, "확정하지 못했습니다. 다시 눌러 주세요."); },
     stockUndo(id) { return D.rpc("stock_chat_undo", { p_msg: id }, "되돌리지 못했습니다."); },
     async stockStatus(ids) { try { return (await D.rpc("stock_chat_status", { p_ids: ids })) || {}; } catch (e) { return {}; } },
-    // opt.replyTo = 답장한 글의 해석(재고 물음이면 그 품목 순서로 짝짓기)
+    // 지금(시험이 시각을 고정할 수 있게 한 곳) · 한국 시각 "HH:MM"
+    now: () => Date.now(),
+    hm(at) { const t = at == null ? D.now() : new Date(at).getTime(); return new Date((isFinite(t) ? t : D.now()) + 9 * 3600e3).toISOString().slice(11, 16); },
+    // opt.replyTo = 답장한 글의 해석(재고 물음이면 그 품목 순서로 짝짓기) · opt.at = 글을 쓴 시각(이미 올린 글을 다시 읽을 때 — "오늘은 지난 시간"은 쓴 때 기준)
     parse(text, opt) {
       const P = OPS.ChatParse; if (!P) return null;
       const items = OPS.Desk ? OPS.Desk.ITEMS.concat(OPS.Desk.TASKS) : [];
       const a = A();
       const ctx = { rooms: D.rooms, bld: OPS.chatWorkB ? OPS.chatWorkB() : "", home: a && a.homeB || "", items, extra: D.extra,
-        stockItems: (D.stockItems || []).filter(x => x.cat === "etc"), replyTo: opt && opt.replyTo || null, noStock: !(D.stockItems || []).length };   // 0092 전(재고 품목 표 없음)이면 재고로 읽지 않음 — 지금과 같음
+        stockItems: (D.stockItems || []).filter(x => x.cat === "etc"), now: D.hm(opt && opt.at), replyTo: opt && opt.replyTo || null, noStock: !(D.stockItems || []).length };   // 0092 전(재고 품목 표 없음)이면 재고로 읽지 않음 — 지금과 같음
       return P.parseMany ? P.parseMany(text, ctx) : P.parse(text, ctx);   // 호수가 둘 이상이면 건마다 나눔(결정 350 = 가) — 하나면 parse와 같음
     },
 
@@ -296,24 +299,50 @@
     canClean() { const a = A(); return !!(a && a.kind === "personal" && (a.owner || ["FO", "MG"].includes(a.dept))); },
     cleanWin(pz) {
       const win = String((OPS.CTX && OPS.CTX.stayWin) || "10:00~16:00").split("~");
+      if (!pz.from && pz.to) {   // "15시 전까지" = 정비 시간대 시작부터 그 시각까지
+        if (pz.to <= win[0]) throw new Error(pz.to + " 전까지는 정비 시간대(" + win.join("~") + ")보다 일러 넣지 않았습니다 — 청소표에서 시간을 직접 넣어 주세요");
+        return { from: win[0], to: pz.to };
+      }
       if (!pz.from) return { from: win[0], to: win[1], dflt: true };
       return pz.to ? { from: pz.from, to: pz.to } : { from: pz.from, noRet: true };
+    },
+    // 이미 넣어 둔 오늘 그 방의 청소 시간(재검수 A4): 화면이 보이는 값과 같은 규칙(reqPick — OPS 값과 청소표 값 중 더 나중 쪽). 없으면 null
+    async keptWin(date, rid, cur) {
+      const day = await OPS.Store.get("roomDays", date), q = day && day.requests && day.requests[rid], qAt = day && day.requestsAt && day.requestsAt[rid];
+      const r = cur && cur.reply, x = OPS.Svc.reqPick && OPS.Svc.reqPick(cur, q, qAt) === "sheet" ? q : r && r.type === "time" ? r : null;
+      return x && x.from && x.to ? Object.assign({ from: x.from, to: x.to, kept: true }, x.noRet ? { noRet: true } : {}) : null;
     },
     async applyClean(msgId, pz) {
       if (!OPS.Svc || !OPS.Store) throw new Error("청소 요청 기능을 불러오지 못했습니다");
       const me = my(); if (!me || !D.canClean()) throw new Error("청소 요청 반영은 프론트 · 관리가 합니다");
       if (!pz.rid) throw new Error("→ 호수를 넣으면 청소 요청으로 넣습니다");
       const date = OPS.ymd(Date.now()), sid = OPS.Svc.sid(date, pz.rid);
+      const P = OPS.ChatParse; if (P && P.cleanPast && P.cleanPast(pz, D.hm())) throw new Error("오늘은 지난 시간 — 내일 요청인가요? 청소표에 넣지 않았습니다");   // 재검수 A11(AI 해석 · 나중에 누른 [청소표에 넣기]도 같은 곳에서)
       const cur = await OPS.Store.get("roomSvc", sid);
       if (cur && cur.done) throw new Error("이 방은 오늘 청소가 끝났습니다 — 청소표에서 확인해 주세요");
-      let doc;
+      let doc, w = null;
       if (pz.only === "none") doc = await OPS.Svc.replyRefuse(date, pz.rid, cur || null, me, "", msgId);
       else if (pz.only === "towel") doc = await OPS.Svc.replyRefuse(date, pz.rid, cur || null, me, "수건만", msgId);
       else {
-        const w = D.cleanWin(pz);
-        doc = await OPS.Svc.request(date, pz.rid, cur || null, me, Object.assign({ kinds: (pz.kinds || []).length ? pz.kinds : ["정비"], memo: "", cm: msgId }, w));
+        w = (!pz.from && !pz.to && await D.keptWin(date, pz.rid, cur)) || D.cleanWin(pz);   // 시각을 안 쓴 요청은 넣어 둔 시간을 덮지 않음
+        doc = await OPS.Svc.request(date, pz.rid, cur || null, me, Object.assign({ kinds: (pz.kinds || []).length ? pz.kinds : ["정비"], memo: "", cm: msgId }, { from: w.from, to: w.to, noRet: !!w.noRet }));
       }
-      return { date, rid: pz.rid, sid, reply: doc && doc.reply, dflt: !pz.from && pz.only !== "none" && pz.only !== "towel" };
+      return { date, rid: pz.rid, sid, reply: doc && doc.reply, dflt: !!(w && w.dflt), kept: !!(w && w.kept) };
+    },
+    // 청소 요청이 「확인 필요」인 까닭(chatparse why): 서버에는 없음 → 이 기기에서 같은 글을 다시 읽음(호수가 같을 때만)
+    cleanWhy(pz, body, at, idx) {
+      if (!pz || pz.need !== "check") return ""; if (pz.why) return pz.why; if (!body) return "";
+      const g = D.parse(body, { at }), q = g && g.kind === "multi" ? g.list[idx || 0] : g;
+      return q && q.kind === "clean" && q.room === pz.room && q.why || "";
+    },
+    // [본관 | 신관] 고르기(두 동에 같은 호수): 해석에 동을 채워 저장. idx = 여러 건 글의 그 건(DB 규칙 0088). 돌려줌 = 채운 그 건
+    async pickBld(msgId, whole, b, idx) {
+      const slim = q => { const o = Object.assign({}, q); ["frag", "qx", "why", "amb"].forEach(k => delete o[k]); return o; };
+      const multi = idx != null, q0 = multi ? (whole.list || [])[idx] : whole; if (!q0 || !q0.room) throw new Error("고를 건을 찾지 못했습니다");
+      const rid = b + "-" + q0.room; if (D.rooms.length && !D.rooms.includes(rid)) throw new Error("그 동에 없는 호수입니다");
+      const q = Object.assign(slim(q0), { rid }); delete q.need;
+      await D.edit(msgId, multi ? { kind: "multi", urgent: whole.urgent, list: whole.list.map((x, i) => i === idx ? q : slim(x)) } : q);
+      return q;
     },
     // 결과 줄 상태: 오늘 그 방 reply가 이 글에서 온 것인지(cm) · 다른 값으로 바뀌었는지
     async cleanState(msgId, pz) {

@@ -222,7 +222,7 @@
         if (J.length) S.msg = "✓ 이미 " + (J[0].by ? J[0].by + "님이" : "다른 분이") + " 올린 불출에 연결함" + (J.length > 1 ? ` 외 ${J.length - 1}건` : "") + " — 새로 만들지 않았습니다"; }
       if (made && made.made && made.made.done) S.msg = "✓ " + roomTxt(made.parse).trim() + (itemTxt(made.parse) ? " " + itemTxt(made.parse) : "") + " 불출 완료로 기록 — 키핑 할 일에는 올리지 않았습니다";
       if (made && made.made && data && data.id != null) { const row = await (CD() ? CD().one(data.id) : null); if (row) put([row]); refreshRefs(); }
-      if (made && made.clean) { S.msg = "✓ " + cleanTxt(made.parse) + " — 청소표에 넣었습니다" + (made.clean.dflt ? "(기본 정비 시간대)" : ""); await refreshClean(); }
+      if (made && made.clean) { S.msg = cleanMsg(made.parse, made.clean); await refreshClean(); }
       paint(true); markRead();
     } catch (e) {
       const p = S.pending.get(k); if (p) { p.err = errText(e); p.busy = false; } unsentSave();
@@ -399,15 +399,23 @@
   function cleanOf(m) {
     if (!m || m.kind !== "user" || m.deleted_at) return null;
     let p = m.parse && m.parse.kind === "clean" ? m.parse : null;
-    if (!p && !(m.parse && m.parse.kind && m.parse.kind !== "none") && CD()) { const q = CD().parse(m.body || ""); if (q && q.kind === "clean") p = q; }
+    if (!p && !(m.parse && m.parse.kind && m.parse.kind !== "none") && CD()) { const q = CD().parse(m.body || "", { at: m.at }); if (q && q.kind === "clean") p = q; }
     if (!p) return null;
     if (dayKey(m.at) !== todayKey()) return Object.assign({ old: true }, p);   // 오늘 것만 청소표에 넣음
     return p;
   }
   function cleanTxt(p) {
-    const w = p.only === "none" ? "청소 안 함" : p.only === "towel" ? "수건만(청소 X)" : (p.from ? (p.to ? p.from + "~" + p.to : p.from + "~(복귀 모름)") : "시간 없음 → 기본 정비 시간대") + " · " + ((p.kinds || []).length ? p.kinds.join(" + ") : "정비");
+    const w = p.only === "none" ? "청소 안 함" : p.only === "towel" ? "수건만(청소 X)" : (p.from ? (p.to ? p.from + "~" + p.to : p.from + "~(복귀 모름)") : p.to ? p.to + " 전까지" : "시간 없음 → 넣어 둔 시간(없으면 기본 정비 시간대)") + " · " + ((p.kinds || []).length ? p.kinds.join(" + ") : "정비");
     return "청소 요청 · " + roomTxt(p) + " · " + w + (p.pm ? " · ⚠ 오후로 봄" : "");
   }
+  // 실제로 저장된 시간(재검수 A4) — 청소표에 들어간 값 그대로
+  const savedTxt = r => r && r.type === "time" && r.window ? " · 저장 " + r.window + (r.noRet ? "(복귀 모름)" : "") : "";
+  // 청소 요청이 「확인 필요」인 까닭(재검수 A3 · A4 · A11)
+  const CWHY = { past: "오늘은 지난 시간 — 내일 요청인가요? 확인 필요(청소표에 넣지 않음)", time: "청소 시각을 못 읽음 — \"11~15\"처럼 적어 다시 보내 주세요(청소표에 넣지 않음)",
+    mixed: "청소를 하라는 말인지 하지 말라는 말인지 모름 — 다시 적어 주세요(청소표에 넣지 않음)", day: "오늘 것만 청소표에 넣습니다 — 확인 필요" };
+  const cleanWhyTxt = (p, m, i) => CWHY[CD() && CD().cleanWhy ? CD().cleanWhy(p, m && m.body, m && m.at, i) : ""] || CWHY.day;
+  const bldAsk = p => !!p.room && !p.rid && (p.need === "bld" || (!p.need && p.kind === "clean"));   // 두 동에 같은 호수라 동을 골라야 하는 건
+  const bldBtns = (m, p, i) => `<span class="chbld">${["main", "annex"].map(b => `<button type="button" class="btn sm" data-chbld="${m.id}${i == null ? "" : "|" + i}|${b}">${BN[b]} ${esc(p.room)}</button>`).join("")}</span>`;
   const ST = { open: "접수", doing: "진행 중", done: "✓ 완료", cancel: "취소", fail: "못 함" };
   const itemTxt = p => (p.items || []).map(x => { const D = OPS.Desk, it = D && (D.ITEMS.concat(D.TASKS || [])).find(i => i.id === x.id); return (it ? it.ko : x.id) + (x.qty > 1 ? " " + x.qty : ""); }).join(" · ");
   const roomTxt = p => p.rid ? (BN[String(p.rid).split("-")[0]] || "") + " " + (p.room || String(p.rid).split("-").slice(1).join("-")) : "";
@@ -448,7 +456,7 @@
       return `<span class="chpv${nd || p.over ? " need" : ""}">→ 이 글에서 ${p.list.length}건: ${esc(p.list.map(q => (q.room || "?") + " " + (KN[q.kind] || (q.kind === "clean" ? "청소" : "확인"))).join(" · "))}${nd ? ` · 확인 필요 ${nd}` : ""}${esc(p.list.map((q, i) => { const w = qtyWarn(q, "", i); return w ? ` · ${q.room} ${w}` : ""; }).join(""))}${p.list.some(q => q.amb) ? " · " + p.list.filter(q => q.amb).map(q => esc(q.room)).join(" · ") + " " + AMB : ""}${p.over ? ` · ⚠ 10건 넘음 — 나머지 ${p.over}건은 나눠 보내 주세요` : ""}</span>`;
     }
     if (p && p.kind === "clean") {
-      if (p.need === "check") return `<span class="chpv need">→ 청소 요청 · 오늘 것만 청소표에 넣습니다 — 확인 필요</span>`;
+      if (p.need === "check") return `<span class="chpv need">→ 청소 요청 · ${esc(CWHY[p.why] || CWHY.day)}</span>`;
       if (p.need === "bld") return `<span class="chpv need">→ 청소 요청 · 본관 · 신관 — 보낸 뒤 1번 고르기</span>`;
       return `<span class="chpv${p.pm ? " need" : ""}">→ ${esc(cleanTxt(p))}${D.canClean() ? "" : " · 프론트가 청소표에 넣음"}</span>`;
     }
@@ -460,17 +468,19 @@
   }
   function cleanLine(m, p) {
     if (p.old) return `<div class="chres s-cancel">→ ${esc(cleanTxt(p))} · <b>지난 날짜 — 청소표에 넣지 않음</b></div>`;
-    if (p.need === "check") return `<div class="chres need">→ 청소 요청 · 오늘 것만 청소표에 넣습니다 — 확인 필요</div>`;
+    if (p.need === "check") return `<div class="chres need">→ 청소 요청 · ${esc(roomTxt(p) || p.room || "")} · ${esc(cleanWhyTxt(p, m))}</div>`;
+    if (bldAsk(p)) return `<div class="chres need">→ 청소 요청 · ${esc(p.room)}호는 어느 동? ${personal() && (m.uid === me() || (CD() && CD().canClean())) ? bldBtns(m, p) : "글 쓴 사람이나 프론트가 고르면 청소표에 넣습니다"}</div>`;   // 재검수 A5: 불출 · 하자와 같은 [본관 | 신관]
     const c = S.cst.get(m.id), can = CD() && CD().canClean() && p.rid;
     const st = !c ? "" : c.mine ? (c.done ? "✓ 청소 끝" : "✓ 청소표에 넣음") : c.other ? "청소표에서 다른 값으로 바뀜" : "아직 청소표에 없음";
     const btn = !c ? "" : c.mine && !c.done && m.uid === me() ? `<button type="button" class="btn sm" data-chcundo="${m.id}">되돌리기</button>`
       : !c.mine && !c.done && can ? `<button type="button" class="btn sm" data-chcput="${m.id}">${c.other ? "이 글대로 다시 넣기" : "청소표에 넣기"}</button>` : "";
-    return `<div class="chres s-${c && c.mine ? "done" : "open"}">→ ${esc(cleanTxt(p))}${st ? ` · <b>${esc(st)}</b>` : ""}${btn ? " " + btn : ""}</div>`;
+    return `<div class="chres s-${c && c.mine ? "done" : "open"}">→ ${esc(cleanTxt(p))}${st ? ` · <b>${esc(st + (c.mine ? savedTxt(c.reply) : ""))}</b>` : ""}${btn ? " " + btn : ""}</div>`;
   }
+  const cleanMsg = (p, r) => "✓ " + cleanTxt(p) + " — 청소표에 넣었습니다" + savedTxt(r.reply) + (r.kept ? "(넣어 둔 시간 그대로)" : r.dflt ? "(기본 정비 시간대)" : "");
   async function cleanPut(id, btn) {
     const m = S.msgs.get(+id), p = cleanOf(m); if (!p || !CD()) return;
     if (btn) btn.disabled = true;
-    try { const r = await CD().applyClean(m.id, p); S.msg = "✓ " + cleanTxt(p) + " — 청소표에 넣었습니다" + (r.dflt ? "(기본 정비 시간대)" : ""); }
+    try { const r = await CD().applyClean(m.id, p); S.msg = cleanMsg(p, r); }
     catch (e) { S.msg = e && e.message && /[가-힣]/.test(e.message) ? e.message : "청소표에 넣지 못했습니다. 다시 눌러 주세요."; if (btn) btn.disabled = false; }
     await refreshClean(); paint();
   }
@@ -524,7 +534,7 @@
   function multiOf(m) {
     if (!m || m.kind !== "user" || m.deleted_at) return null;
     if (m.parse && m.parse.kind === "multi") return m.parse;
-    if (!m.parse && CD()) { const q = CD().parse(m.body || ""); if (q && q.kind === "multi") return q; }
+    if (!m.parse && CD()) { const q = CD().parse(m.body || "", { at: m.at }); if (q && q.kind === "multi") return q; }
     return null;
   }
   const isHead = () => { const a = A(); return !!(a && (a.owner || a.head)); };
@@ -533,10 +543,11 @@
     const rows = mp.list.map((q, i) => {
       const k = m.id + "|" + i, head = `${i + 1}. ${KN[q.kind] || (q.kind === "clean" ? "청소" : "확인")} · ${esc(roomTxt(q) || q.room || "")}`;
       if (q.need && CD() && CD().ambRoom && CD().ambRoom(q, m.body, i)) return `<li class="need">${head}${itemTxt(q) ? " · " + esc(itemTxt(q)) : ""} · ${AMB}</li>`;
+      if (bldAsk(q)) return `<li class="need">${head}${itemTxt(q) ? " · " + esc(itemTxt(q)) : ""} · 어느 동? ${personal() && (mine || (q.kind === "clean" && CD() && CD().canClean())) ? bldBtns(m, q, i) : "글 쓴 사람이 고르면 기록합니다"}</li>`;
       if (q.kind === "clean") {
-        if (q.need) return `<li class="need">${head} · ${esc(q.need === "check" ? "청소표에 안 넣음 — 확인해서 이 건만 따로 보내 주세요(오늘 것만)" : NEED[q.need] || "확인 필요")}</li>`;
+        if (q.need) return `<li class="need">${head} · ${esc(q.need === "check" ? cleanWhyTxt(q, m, i) : NEED[q.need] || "확인 필요")}</li>`;
         const c = S.cst.get(m.id + ":" + i);
-        return `<li>${esc("→ " + cleanTxt(q))}${c ? ` · <b>${c.mine ? (c.done ? "✓ 청소 끝" : "✓ 청소표에 넣음") : c.other ? "청소표에서 다른 값으로 바뀜" : "아직 청소표에 없음"}</b>` : ""}</li>`;
+        return `<li>${esc("→ " + cleanTxt(q))}${c ? ` · <b>${c.mine ? (c.done ? "✓ 청소 끝" : "✓ 청소표에 넣음") + esc(savedTxt(c.reply)) : c.other ? "청소표에서 다른 값으로 바뀜" : "아직 청소표에 없음"}</b>` : ""}</li>`;
       }
       if (!KN[q.kind]) return `<li class="need">${head} · ${esc(NEED[q.need] || "무슨 일인지 못 알아봄 — 확인 필요")}</li>`;
       if (q.need) { const w = qtyWarn(q, m.body, i), ask = w && qtyAsk(m, q, i); if (ask) return `<li class="need">${head} · ${ask}</li>`; return `<li class="need">${head}${!w && itemTxt(q) ? " · " + esc(itemTxt(q)) : ""} · ${esc(w ? w + norec(q) : q.need === "check" ? "기록 안 만듦 — 이 건만 따로 적어 다시 보내 주세요" : NEED[q.need] || "확인 필요")}</li>`; }
@@ -745,10 +756,15 @@
   }
   async function pickBld(v, btn) {
     const D = CD(); if (!D) return;
-    const [id, b] = v.split("|"), m = S.msgs.get(+id); if (!m || !m.parse) return;
-    const pz = Object.assign({}, m.parse, { rid: b + "-" + m.parse.room, need: null });
+    const x = v.split("|"), id = x[0], b = x[x.length - 1], idx = x.length > 2 ? +x[1] : undefined, m = S.msgs.get(+id); if (!m) return;   // "글|동" · 여러 건 글 = "글|건|동"
+    const whole = idx != null ? multiOf(m) : m.parse && m.parse.kind !== "none" ? m.parse : cleanOf(m); if (!whole) return;
     if (btn) btn.disabled = true;
-    try { await D.edit(+id, pz); await D.make(+id, m.body, pz); const row = await D.one(+id); if (row) put([row]); S.msg = ""; await refreshRefs(); }
+    try {
+      const q = await D.pickBld(+id, whole, b, idx); let msg = "";
+      if (q.kind === "clean") { if (D.canClean()) msg = cleanMsg(q, await D.applyClean(+id, q)); else msg = BN[b] + " " + q.room + "로 골랐습니다 → 다음: 프론트가 청소표에 넣음"; }
+      else { const loc = idx == null ? null : D.parse(m.body || ""), lq = loc && loc.kind === "multi" ? loc.list[idx] : null; await D.make(+id, lq && lq.room === q.room && lq.frag || m.body, q, idx); }
+      const row = await D.one(+id); if (row) put([row]); S.msg = msg; await refreshRefs(); await refreshClean();
+    }
     catch (e) { S.msg = e && e.message && /[가-힣]/.test(e.message) ? e.message : "기록을 만들지 못했습니다. 다시 눌러 주세요."; if (btn) btn.disabled = false; }
     paint();
   }

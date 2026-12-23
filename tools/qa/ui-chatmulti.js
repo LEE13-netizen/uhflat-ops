@@ -139,6 +139,12 @@ async function withLinks(page) {
       const b3 = await res(l2.p_id);
       await page.evaluate(() => { OPS.Auth.uid = window.__uid0; }); await page.evaluate(() => OPS.Chat.refresh()); await page.waitForTimeout(400);
       rec('④-2 남의 한 건 글(일반 직원) = 접수여도 [취소] 없음', b3 && /접수/.test(b3.t) && !b3.cx, JSON.stringify(b3)); }
+    // ④-3 재검수 A5: 여러 건 글에서 두 동 같은 호수인 건 → 그 건만 [본관 | 신관] → 고른 동 불출 · 그 건에 연결
+    { const n2 = await page.evaluate(() => { const K = Object.keys((JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}').main || {}).rooms || {}); const k = K.filter(k => /^main-/.test(k) && K.includes('annex-' + k.split('-')[1]))[2]; return k && k.split('-')[1]; });
+      await page.fill('#chatIn', ''); await page.type('#chatIn', `${c} 옷걸이 2개, ${n2} 다리미 1개`); await page.click('#chatSend'); await page.waitForTimeout(1300);
+      const bt = page.locator('#chatPane .chmulti [data-chbld$="|1|annex"]').last(), has = await bt.count(); if (has) { await bt.click(); await page.waitForTimeout(1000); }
+      const x = await page.evaluate(n => ({ d: Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')).filter(v => v.no === n).map(v => v.roomId), l: window.__calls.filter(q => q[0] === 'chat_link').slice(-1)[0][1] }), n2);
+      rec('④-3 여러 건 글의 두 동 같은 호수 건 → [신관] 1번 → 신관 불출 · 그 건(p_idx 1)에 연결', has === 1 && x.d.join() === 'annex-' + n2 && x.l.p_idx === 1, JSON.stringify(x)); }
     // ⑤ 같은 불출 겹침 막기(결정 354): 같은 방 · 같은 품목 열린 불출이 있으면 새로 안 만들고 연결 + 한 줄 · 다른 품목은 새로
     { const cnt = () => page.evaluate(rid => Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')).filter(x => x.roomId === rid).length, rid[0]);
       const n0 = await cnt();

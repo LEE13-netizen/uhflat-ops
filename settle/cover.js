@@ -42,7 +42,7 @@
   // 엔진 날짜표(eng) + 장부(led) → 예약표 · 예약 수는 장부, 파일 · 맞음 · 불일치는 엔진. 못 함(n_lack) = 번호 없는 칸 + 파일 기간 밖
   function merge(eng, led, miss, files) {
     const out = {}, F = new Set(files || []), cell = (d, ch) => { const o = out[d] || (out[d] = {}); return o[ch] || (o[ch] = { sheet: 0, platform: 0, n_all: 0, n_ok: 0, n_bad: 0, n_skip: 0, n_miss: 0, n_lack: 0 }); };
-    Object.keys(led).forEach(d => Object.keys(led[d]).forEach(ch => { const e = cell(d, ch); e.sheet = led[d][ch].sheet; e.n_all = led[d][ch].n_all; }));
+    Object.keys(led).forEach(d => Object.keys(led[d]).forEach(ch => { const e = cell(d, ch); e.sheet = led[d][ch].sheet; e.n_all = led[d][ch].n_all; if (led[d][ch].n_zero) e.n_zero = led[d][ch].n_zero; }));
     Object.keys(eng).forEach(d => Object.keys(eng[d]).forEach(ch => { const x = eng[d][ch]; if (!x.platform && !x.n_bad && !x.n_ok && !x.n_skip && !((led[d] || {})[ch])) return; const e = cell(d, ch); e.platform = x.platform; e.n_ok = x.n_ok; e.n_bad = x.n_bad; e.n_skip = x.n_skip || 0; if (F.has(ch)) e.n_lack += e.n_skip; }));
     miss.forEach(m => { const e = cell(m.d, m.ch); e.n_miss++; e.n_lack++; });
     return out;

@@ -121,7 +121,10 @@
     const blank = r => { r.status = "범위 밖"; r.problems = []; r.channels = []; r.byDate = {}; r.byDateB = null; r.skipped = []; r.totals = { sheet: 0, platform: 0, diff: 0 }; r.fileChs = []; r.engine_ver = ENGINE_VER; return r; };
     // 재검수 ③(Ops 11기): 달 = 칸이 있는 묶음만(칸 0 묶음도 「밖」). 그 달 플랫폼 줄은 엔진이 「시트미기재」로 돌려줘도 판정에 넣지 않는다(예약표가 비어 있는 것이지 빠뜨린 것이 아님).
     //   달 경계 예약처럼 다른 달 칸과 번호로 이미 맞춰진 줄(예약표 날짜 범위 안)은 그대로 대조한 것으로 본다. outSet = 대조하지 않은 파일 줄
-    const noCells = () => { out.outRange = { miss: [], have: [], text: "예약표 " + (useSync ? "연동 자료" : "파일") + "에 대조할 칸이 없습니다 → 그 기간 예약표 파일을 함께 올리면 대조됩니다" }; return blank(out); };
+    const noCells = () => {
+      // F1: 새 파일(0줄)을 최신으로 골라 남은 예약이 없음 — 예약표 탓이 아니다
+      if (out.pick && !E.state().platformFilesData.some(e => (e.rows || []).length)) { out.outRange = { miss: [], have: [], text: "최신으로 고르신 파일에 예약이 없어 옛 파일의 예약을 모두 취소로 봤습니다 → 예약표에 그 예약이 남아 있으면 고쳐 주세요(월 정산에서는 「시트에만 있음」으로 보입니다)", fix: "예약표에서 취소된 예약 고치기" }; return blank(out); }
+      out.outRange = { miss: [], have: [], text: "예약표 " + (useSync ? "연동 자료" : "파일") + "에 대조할 칸이 없습니다 → 그 기간 예약표 파일을 함께 올리면 대조됩니다" }; return blank(out); };
     if (plats.length && (d.alerts || []).some(a => /먼저 구글시트 매출표/.test(a))) return noCells();   // 엔진이 대조하지 않고 앞 결과(reconciled)를 그대로 돌려주는 경우라 줄을 읽기 전에 끝낸다
     const outSet = new Set(), missM = new Set(), offSheet = (en, row) => { const sr = String(en.sheetRangeTxt || "").split(" ~ "); return sr.length === 2 && !!row.checkin && (row.checkin < sr[0] || row.checkin > sr[1]); };   // 엔진 outOfSheet와 같은 기준
     if (useSync) {

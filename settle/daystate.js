@@ -45,6 +45,7 @@
       (B && r.byDateB ? [[r.byDateB[B][d], p => p.bld === B], [r.byDateB.none[d], p => !p.bld]] : [[r.byDate[d], () => true]]).forEach(([row, mine]) => Object.keys(row || {}).forEach(ch => {
         const e = row[ch]; sheet += e.sheet || 0; if (L.isNonPlat(ch)) { np += e.n_all || 0; return; }   // 현장결제 · VIP · 기타 결제 = 대조할 파일이 원래 없음
         if (o.direct && G.SettleDirect && G.SettleDirect.noMethod(ch) && !e.n_bad) return;   // 대조 방법이 없는 플랫폼 = 직접 확인(결정 477, 아래에서 셈)
+        if ((L.isNoCh(ch) || ch === "채널 미확인") && e.n_zero && e.n_zero >= Math.max(e.n_skip || 0, (e.n_all || 0) - (e.n_ok || 0) - (e.n_bad || 0))) return;   // 0원이고 메모뿐인 칸(점검 등)은 대조할 것이 없음(F9)
         n += e.n_ok || 0;
         const file = files.has(ch) || !!e.platform;
         if (e.n_skip > 0) { miss.push(L.isNoCh(ch) || ch === "채널 미확인" ? `채널 모름 ${e.n_skip}건` : file ? `${ch} 파일 기간 밖 ${e.n_skip}건` : `${ch} 파일 없음`); return; }   // 대조 안 한 예약의 금액이 섞여 있어 나머지를 말할 수 없음
@@ -61,7 +62,7 @@
       ((r.lines && r.lines.noBld) || []).forEach(x => { if (parseInt(x.split(" ")[1], 10) === +d.slice(5, 7) && (!B || x.indexOf(B === "annex" ? "신관" : "본관") === 0)) miss.push(x + " 예약표 자료 없음"); });   // 재검수 ③ C16
       if (r.lines && r.lines.noCol) miss.push("상태 칸을 못 찾은 플랫폼 파일 있음 — 취소를 가릴 수 없음");   // 재검수 ③ C3
       { const x = r.lines && r.lines.fxD ? (r.lines.fxD[d] || 0) : 0; if (x) miss.push(`원화가 아닌 금액 ${x}줄`); }   // C21
-      { const x = r.lines && r.lines.negD ? (r.lines.negD[d] || 0) : 0; if (x) miss.push(`빼는 금액처럼 적힌 ${x}줄`); }   // N5
+      { const x = r.lines && r.lines.negD ? (r.lines.negD[d] || 0) : 0; if (x) miss.push(`금액 글자를 확실히 읽지 못한 ${x}줄`); }   // N5
       { const U = (r.uns || []).filter(x => x.d === d && (!B || (Number(x.room) >= 3000 ? "annex" : "main") === B)); if (U.length) miss.push(`구분 없는 금액 ${U.length}칸 ${Math.round(U.reduce((a, x) => a + x.a, 0)).toLocaleString("ko-KR")}원`); }   // N3: 색도 메모도 없어 합계에 못 넣은 칸
       { const u = r.lines && r.lines.unkD ? (r.lines.unkD[d] || 0) : 0; if (u) miss.push(`모르는 상태 예약 ${u}건 — 취소인지 확인`); }
       if (o.led) np += o.led["기타 결제"] ? 1 : 0;

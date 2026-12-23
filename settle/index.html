@@ -211,8 +211,8 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     if (res.ask) { $("errs").innerHTML = SettleFilePick.html(res.ask); steps(0, "어느 파일이 최신인지 고르기", "결과 확인"); $("errs").onclick = e => { const b = e.target.closest("button[data-pick]"); if (!b) return; $("errs").onclick = null; $("errs").innerHTML = ""; st.picks[res.ask.set] = b.dataset.pick; calc(S); }; return; }
     if (res.errors.length) { showErr(res.errors); steps(0, "파일 다시 올리기(위 빨간 줄 확인)"); return; }
     if (res.outRange) {   // 연동 자료 밖 달(독립 검수 ①): 판정 · 특이사항 · 저장 없음, 할 일 한 줄
-      st.res = null; st.V = null; st.out = res; steps(0, "그 달 예약표 파일을 함께 올리기", "결과 확인");
-      $("srcRange").innerHTML = `<span class="av-dot w"></span>연동 자료 밖(${A.esc(res.outRange.miss.join(" · "))})`; drawLedger(); return;
+      st.res = null; st.V = null; st.out = res; steps(0, res.outRange.fix || "그 달 예약표 파일을 함께 올리기", "결과 확인");
+      $("srcRange").innerHTML = `<span class="av-dot w"></span>${res.outRange.miss.length ? "연동 자료 밖(" + A.esc(res.outRange.miss.join(" · ")) + ")" : "대조할 예약 없음"}`; drawLedger(); return;
     }
     // 결정 477: 적은 특이사항(직접 확인)을 먼저 읽고 판정 — 다시 올려도 확인한 것이 그대로
     while (st.iss.busy) await st.iss.busy; await ensureIss(dayList(res.range));
@@ -440,7 +440,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     const r = st.res; if (!r) return;
     setSave("saving");
     try {
-      const hashes = r.files.map(f => f.sha256).concat(r.source === "sync" && st.sync ? st.sync.fps : []).concat(r.pick ? [r.pick.sign] : []).concat(SettleInfile.sign(st.picks.say), SettleDirect.sign(st.dx)).sort();   // 연동 자료면 그 묶음 지문도(예약표가 바뀌면 새 실행)
+      const hashes = r.files.map(f => f.sha256).concat(r.source === "sync" && st.sync ? st.sync.fps : []).concat(r.pick && r.pick.sign ? [r.pick.sign] : []).concat(SettleInfile.sign(st.picks.say), SettleDirect.sign(st.dx)).sort();   // 연동 자료면 그 묶음 지문도(예약표가 바뀌면 새 실행)
       const key = await SettleStore.sha256(new TextEncoder().encode(hashes.join(",")));
       const prev = !retry && await S.api.findRun("daily", r.period, key);
       if (prev) { st.runId = prev.id; setSave("dup", prev); return; }

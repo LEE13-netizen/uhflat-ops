@@ -20,6 +20,29 @@
     if (nm && na) return { kind: "sheet", nm, na };
     try { const wb = X.read(bytes, { type: "array" }), w = D().readWings(wb); if (!w.error) { const R = G.SettleDbRecon; w.ota = R ? R.addOta(w.rows, wb, X) : { has: false, n: 0 }; return { kind: "wings", w }; } return { kind: "bad", msg: w.error }; } catch (e) { return { kind: "bad" }; }   // 2026-12-22: 「OTA번호」 칸도(db-recon addOta)
   }
+  // [2026-12-22 재검수 C6] 윙스 파일 여러 개 = 합쳐서 하나로(예전에는 마지막 파일만 남고 앞 파일이 조용히 사라짐). list = [{ name, w: readWings 결과 }]
+  //   같은 예약번호가 두 파일에 있으면: 줄이 모두 같음 = 한 번만(dup) / 하나라도 다름 = 어느 쪽이 맞는지 모르므로 clash로 돌려주고 화면이 멈춘다.
+  //   돌려줌 = { w, dup: [파일마다 겹친 줄 수], clash: [{ dong, no, ci, what, a, b }] } — 이름 · 금액 값은 clash에 넣지 않는다
+  const CMP = [["status", "상태"], ["dong", "객실"], ["room", "객실"], ["ci", "입실일"], ["co", "퇴실일"], ["name", "고객명"], ["amount", "금액"], ["partner", "거래처"], ["guests", "인원"], ["type", "객실타입"], ["nation", "국적"], ["booked", "예약일자"], ["ota", "OTA번호"]];
+  function mergeWings(list) {
+    if (list.length === 1) return { w: list[0].w, dup: [0], clash: [] };
+    const seen = new Map(), rows = [], dup = [], clash = [], sig = w => CMP.map(([k]) => String(w[k] == null ? "" : w[k])).join("\t");
+    list.forEach(({ name, w }) => {
+      const by = new Map(); w.rows.forEach(x => { const k = keyOf(x.resNo) || String(x.resNo); if (!by.has(k)) by.set(k, []); by.get(k).push(x); });
+      let d = 0;
+      by.forEach((mine, k) => {
+        const old = seen.get(k); if (!old) { seen.set(k, { name, rows: mine }); return; }
+        const A = old.rows.map(sig).sort(), B = mine.map(sig).sort();
+        if (A.join("\n") === B.join("\n")) { d += mine.length; mine.forEach(x => { x.dupOut = true; }); return; }
+        const q = mine[0], what = old.rows.length !== mine.length ? ["줄 수"] : [...new Set(CMP.filter(([f]) => old.rows.map(x => String(x[f])).sort().join("\t") !== mine.map(x => String(x[f])).sort().join("\t")).map(x => x[1]))];
+        clash.push({ dong: q.dong, no: q.room, ci: q.ci, what: (what.length ? what : ["줄 짝"]).join(" · "), a: old.name, b: name });
+      });
+      w.rows.forEach(x => { if (!x.dupOut) rows.push(x); else delete x.dupOut; }); dup.push(d);
+    });
+    rows.forEach((x, i) => { x.order = i; });
+    const o = list.map(x => x.w.ota || {});
+    return { w: { rows, prop: list[0].w.prop, isSeocho: list.every(x => x.w.isSeocho), ota: { has: o.some(x => x.has), n: rows.filter(x => x.ota).length, rows: rows.length } }, dup, clash };
+  }
   function readSheet(bytes, k) {
     const wb = G.XLSX.read(bytes, { type: "array", sheets: [k.nm, k.na] });
     const m = { main: D().readMatrix(wb.Sheets[k.nm]), annex: D().readMatrix(wb.Sheets[k.na]) };
@@ -163,5 +186,5 @@
   // 여러 날짜 한 번에: 체크인 날짜 순으로 이어 붙임
   function rowsDates(out, b, cis) { return cis.slice().sort().reduce((a, ci) => a.concat(rowsDate(out, b, ci)), []); }
   const HEAD16 = () => D().HEAD.slice();
-  G.SettleDb = { kindOf, readSheet, convert, convertNoSheet, matsFromMaster, view, xlsx, tsv, tsvDate, rowsDate, rowsDates, copyDays, sheetRow, HEAD16, byDate, last4, maskLong, ENGINE_VER };
+  G.SettleDb = { kindOf, mergeWings, readSheet, convert, convertNoSheet, matsFromMaster, view, xlsx, tsv, tsvDate, rowsDate, rowsDates, copyDays, sheetRow, HEAD16, byDate, last4, maskLong, ENGINE_VER };
 })(typeof window !== "undefined" ? window : globalThis);

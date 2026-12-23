@@ -251,7 +251,7 @@ details.opt{margin-top:var(--sp-3)}
   "use strict";
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-  const st = { wings: null, mats: null, out: null, files: [], rc: null };
+  const st = { wings: null, parts: [], unread: 0, blank: 0, mats: null, out: null, files: [], rc: null };
 
   SettleStore.ready().then(S => { if (S.mode === "nologin") return; $("who").textContent = (S.me.name || "") + (S.mode === "local" ? " · 시험판(이 기기 저장)" : ""); steps(0); pickInit(); });
   // ---------- 날짜 고르기(2026-12-21): 1년 전 ~ 90일 뒤. 윙스 파일 날짜면 그 날짜 띠로, 아니면 OPS 손님 목록만(guest_recon, 16칸 복사는 윙스 값이 있어야 함) ----------
@@ -285,8 +285,9 @@ details.opt{margin-top:var(--sp-3)}
     const S = await SettleStore.ready(); if (S.mode === "nologin") return;
     keep = !!(keep && st.wings);   // 예약표만 더 올림: 윙스 · 대조 결과는 그대로
     $("errs").innerHTML = ""; $("pw").innerHTML = ""; $("resCard").hidden = true; $("needCard").hidden = true; $("dateCard").hidden = true; $("qcCard").hidden = true; $("qcList").innerHTML = ""; $("qcMsg").textContent = ""; st.dsel = st.dfil = ""; st.issOpen = false; st.master = undefined; st.contacts = undefined; if (!keep) st.rcOpen = false; if (!keep) { $("rcCard").hidden = true; st.rc = null; } $("files").innerHTML = '<li><span class="k">파일 읽는 중… (큰 예약표는 수십 초 걸릴 수 있습니다)</span></li>';
-    if (keep) { st.files = st.files.filter(f => f.kind === "sdb"); st.lines = st.lines.filter(l => l.wings); st.mats = st.out = null; }
-    else { st.files = []; st.lines = []; st.wings = st.mats = st.out = null; }
+    if (keep) { st.files = st.files.filter(f => f.kind === "sdb"); st.lines = st.lines.filter(l => l.wings || (l.unread && !list.some(f => f.name === l.name)));   // 못 읽은 파일 표시는 같은 이름을 다시 올릴 때까지 남김
+      st.mats = st.out = null; }
+    else { st.files = []; st.lines = []; st.parts = []; st.wings = st.mats = st.out = null; }
     const rows = [];
     for (const f of list) {
       try {
@@ -300,24 +301,33 @@ details.opt{margin-top:var(--sp-3)}
     await place(rows, keep);
   }
   async function place(rows, keep) {
-    const out = st.lines;
+    const out = st.lines, had = st.parts.length;
     for (const x of rows) {
       if (x.done) continue;
       if (x.enc) { if (!x.asked) { x.asked = true; askPw(x, rows); } continue; }
       x.done = true;
-      if (x.kind === "wings") { st.wings = x.w; st.files.push({ kind: "sdb", name: x.f.name, sha256: x.sha, rows: x.w.rows.length }); out.push({ wings: true, name: x.f.name, txt: `윙스 ${x.w.rows.length}건${x.w.isSeocho ? "" : " — 서초 프로퍼티가 아닌 것으로 보입니다(속초 파일 등). 확인해 주세요"}`, bad: !x.w.isSeocho }); }
-      else if (x.kind === "sheet") { const r = SettleDb.readSheet(x.bytes, x); if (r.error) out.push({ name: x.f.name, txt: r.error, bad: true }); else { st.mats = r.mats; st.files.push({ kind: "sheet", name: x.f.name, sha256: x.sha, rows: 0 }); out.push({ name: x.f.name, txt: "예약표 " + r.label }); } }
-      else out.push({ name: x.f.name, txt: SettleDb.maskLong(x.msg) || "윙스 전체 고객 목록이나 예약표가 아닙니다", bad: true });
+      if (x.kind === "wings") { const part = { name: x.f.name, w: x.w }; st.parts.push(part); if (!st.files.some(f => f.sha256 === x.sha)) st.files.push({ kind: "sdb", name: x.f.name, sha256: x.sha, rows: x.w.rows.length }); out.push({ wings: true, name: x.f.name, txt: `윙스 ${x.w.rows.length}건${x.w.isSeocho ? "" : " — 서초 프로퍼티가 아닌 것으로 보입니다(속초 파일 등). 확인해 주세요"}`, bad: !x.w.isSeocho, blank: Math.max(0, ((x.w.ota && x.w.ota.total) || 0) - x.w.rows.length) }); part.line = out[out.length - 1]; }
+      else if (x.kind === "sheet") { const r = SettleDb.readSheet(x.bytes, x); if (r.error) out.push({ name: x.f.name, txt: r.error, bad: true, unread: true }); else { st.mats = r.mats; st.files.push({ kind: "sheet", name: x.f.name, sha256: x.sha, rows: 0 }); out.push({ name: x.f.name, txt: "예약표 " + r.label }); } }
+      else out.push({ name: x.f.name, txt: SettleDb.maskLong(x.msg) || "윙스 전체 고객 목록이나 예약표가 아닙니다", bad: true, unread: true });
       x.bytes = null;   // 원본 바이트는 바로 놓아 준다
     }
+    // [2026-12-22 재검수 C6] 윙스 파일이 여러 개면 합친다(겹친 예약 한 번만). 내용이 다르면 어느 쪽이 맞는지 모르므로 멈춤
+    const mg = st.parts.length ? SettleDb.mergeWings(st.parts) : null;
+    if (mg) { st.wings = mg.w; st.parts.forEach((p, n) => { p.line.dup = mg.dup[n]; }); }
+    st.unread = out.filter(o => o.unread).length; st.blank = out.reduce((n, o) => n + (o.blank || 0), 0);
     const waiting = rows.filter(x => x.enc).map(x => ({ name: x.f.name, txt: "비밀번호가 걸린 파일 — 아래에 비밀번호를 넣어 주세요", bad: true }));
-    $("files").innerHTML = out.concat(waiting).map(o => `<li class="${o.bad ? "bad" : ""}"><span class="n">${o.bad ? "! " : "✓ "}${esc(o.name)}</span><span class="k">${esc(o.txt)}</span></li>`).join("");
+    $("files").innerHTML = out.concat(waiting).map(o => `<li class="${o.bad ? "bad" : ""}"><span class="n">${o.bad ? "! " : "✓ "}${esc(o.name)}</span><span class="k">${esc(o.txt + (o.dup ? ` · 앞 파일과 겹친 예약 ${o.dup}건은 한 번만` : "") + (o.blank ? ` · 객실 · 날짜가 비어 빠진 줄 ${o.blank}건` : ""))}</span></li>`).join("");
     { const wf = st.files.filter(f => f.kind === "sdb"), sh = wf.map(f => String(f.sha256 || "")).join(" ");
-      $("srcW").innerHTML = wf.length ? `<span class="av-dot"></span>${wf.reduce((n, f) => n + (f.rows || 0), 0)}줄 · 지문 ${esc(sh.slice(0, 4))}…${esc(sh.slice(-4))}` : `<span class="av-dot ${waiting.length || out.some(o => o.bad) ? "h" : "n"}"></span>${waiting.length ? "비밀번호 필요" : "없음"}`; }
+      $("srcW").innerHTML = wf.length ? `<span class="av-dot"></span>${mg ? mg.w.rows.length : 0}줄 · 지문 ${esc(sh.slice(0, 4))}…${esc(sh.slice(-4))}` : `<span class="av-dot ${waiting.length || out.some(o => o.bad) ? "h" : "n"}"></span>${waiting.length ? "비밀번호 필요" : "없음"}`; }
     if (rows.some(x => x.enc)) return;
+    if (mg && mg.clash.length) {
+      const c = mg.clash, L = c.slice(0, 8).map(x => `${R().roomTxt(x.dong, x.no)} · 입실 ${R().md(x.ci)} — ${x.what} 다름`);
+      st.wings = null; st.rc = null; $("rcCard").hidden = true;
+      showErr([`두 윙스 파일에 같은 예약이 다르게 적혀 있어 멈췄습니다(${c.length}건) — 「${c[0].a}」 · 「${c[0].b}」. 받은 시각이 다른 파일이면 최신 파일만 다시 올려 주세요.`].concat(L, c.length > 8 ? [`외 ${c.length - 8}건`] : [])); return;
+    }
     if (!st.wings) { showErr(["윙스 전체 고객 목록 파일이 필요합니다 — 예약표만으로는 틀린 줄 찾기 · 16칸 명단을 만들 수 없습니다."]); return; }
     $("errs").innerHTML = "";
-    if (!(keep && st.rc)) await recon();   // 대조는 윙스만으로(132 = 가 · 목록 기준 자동 검수). 예약표만 더 올렸으면 대조는 다시 하지 않음
+    if (!(keep && st.rc) || st.parts.length !== had) await recon(); else drawRc();   // 대조는 윙스만으로(132 = 가 · 목록 기준 자동 검수). 예약표만 더 올렸으면 대조는 다시 하지 않음
     await run();     // 16열: 예약표 파일이 있으면 메모로(지금 그대로), 없으면 윙스 + OPS 객실 정보로 바로(2026-12-17 대표 지시)
   }
   $("pick2").addEventListener("change", e => { take(Array.from(e.target.files || []), true); e.target.value = ""; });
@@ -368,7 +378,7 @@ details.opt{margin-top:var(--sp-3)}
       // 연장을 새 번호로 받은 손님 = 「같은 방 겹침」 아님 — 예약표 칸 메모 번호(뒤섞은 값)와 윙스 번호 비교. 열쇠를 못 읽으면 이 확인 없이(겹침으로 남음)
       if (got.length && S.api.sheetSalt && window.SettleSync) { try { memoHas = R().memoIndex(ps, await S.api.sheetSalt(), window.SettleSync); } catch (e) { memoHas = null; } }
     } catch (e) { sheet = null; }
-    st.rc = { res: R().compare(W, list, { full, sheet, sheetFrom, sheetTo, memoHas }), list, full, lastSync, from, to, sheetAt, name: (st.files.find(f => f.kind === "sdb") || {}).name || "" };
+    st.rc = { res: R().compare(W, list, { full, sheet, sheetFrom, sheetTo, memoHas }), list, full, lastSync, from, to, sheetAt, name: st.parts.map(p => p.name).join(" + ") };
     drawRc();
   }
   function drawRc() { drawRc0(); foldRc(); drawDate(); stepsNow(); }
@@ -420,7 +430,11 @@ details.opt{margin-top:var(--sp-3)}
       $("rcList").innerHTML = ""; $("rcHelp").textContent = ""; return;
     }
     if (!probs.length) {
-      const done = r.probs.length ? ` · 확인함 ${r.probs.length}건` : "";
+      const done = (r.probs.length ? ` · 확인함 ${r.probs.length}건` : "") + (st.blank ? ` · 객실 · 날짜가 비어 대조에서 빠진 줄 ${st.blank}건` : "");
+      if (st.unread) {   // 다 읽고 다 맞춰 봤을 때만 「정상 완료」
+        $("rcVerdict").innerHTML = `<div class="verdict wait">! 읽지 못한 파일 ${st.unread}개 — 위 빨간 파일 줄 확인<small>읽은 윙스 ${r.nWLive}건 · 예약표 ${r.nL}건은 모두 맞음${done}</small></div>` + basisLine(r);
+        $("rcList").innerHTML = ""; $("rcHelp").textContent = ""; return;
+      }
       $("rcVerdict").innerHTML = `<div class="verdict ok">✓ 정상 완료<small>윙스 ${r.nWLive}건 · 예약표 ${r.nL}건 모두 맞음${done}</small></div>` + basisLine(r);
       $("rcList").innerHTML = ""; $("rcHelp").textContent = ""; return;
     }
@@ -611,7 +625,7 @@ details.opt{margin-top:var(--sp-3)}
       if (await S.api.findRun("sdb", period, key)) { box.innerHTML = '<span class="saved">✓ 이미 기록된 변환입니다(같은 파일 · 같은 표기)</span>'; return; }
       for (const f of st.files) await S.api.putFile({ kind: f.kind, sha256: f.sha256, name: f.name, rows: f.rows, total: null });
       const v = SettleDb.view(out);
-      await S.api.putRun({ kind: "sdb", period, files_key: key, engine_ver: SettleDb.ENGINE_VER, status: v.issues.length || v.tiles.some(t => t.rows !== t.wings) ? "확인 대기" : "정상 완료" },
+      await S.api.putRun({ kind: "sdb", period, files_key: key, engine_ver: SettleDb.ENGINE_VER, status: st.unread || v.issues.length || v.tiles.some(t => t.rows !== t.wings) ? "확인 대기" : "정상 완료" },
         v.tiles.map(t => ({ channel: t.name, sheet_total: 0, platform_total: 0, diff: 0, n_all: t.rows, n_ok: t.rows === t.wings ? t.rows : 0, n_mismatch: v.issues.filter(i => i.b === t.name).length, n_missing: Math.abs(t.wings - t.rows), n_dup: 0 })));
       box.innerHTML = '<span class="saved">✓ 기록 저장됨(파일 지문 · 건수만)</span>';
     } catch (e) { box.innerHTML = `<span class="failed">! ${esc(e.message)}</span><button type="button" class="btn" id="retry">다시 보내기</button>`; $("retry").onclick = async () => save(await SettleStore.ready()); }

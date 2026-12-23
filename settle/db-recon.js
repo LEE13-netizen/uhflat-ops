@@ -53,6 +53,7 @@
       for (let i = 0; i < Math.min(aoa.length, 15); i++) {
         const r = (aoa[i] || []).map(hk), cr = r.findIndex(x => R0.includes(x)), co = r.findIndex(x => O0.includes(x));
         if (cr < 0) continue;
+        out.total = aoa.slice(i + 1).filter(x => t((x || [])[cr])).length;   // 2026-12-22 재검수: 예약번호가 있는 줄 수(readWings가 객실 · 날짜 빈 줄을 말없이 빼서 비교용)
         if (co < 0) return out;
         out.has = true;
         aoa.slice(i + 1).forEach(x => { const k = norm((x || [])[cr]), o = t((x || [])[co]); if (k && o && !out.map.has(k)) out.map.set(k, o); });
@@ -65,7 +66,7 @@
   function addOta(rows, wb, X) {
     const m = otaMap(wb, X); let n = 0;
     (rows || []).forEach(w => { w.ota = m.map.get(norm(w.resNo)) || ""; if (w.ota) n++; });
-    return { has: m.has, n, rows: (rows || []).length };
+    return { has: m.has, n, rows: (rows || []).length, total: m.total == null ? (rows || []).length : m.total };
   }
   // OTA번호 → 맞출 열쇠들(전체 + 6자리 넘는 조각 — 윙스 접미번호 "-1" 등은 버림, 옛 야간 검수 na/와 같은 규칙)
   const otaKeys = v => { const f = norm(v); if (!f) return []; const parts = String(v).split(/[-_\s/]+/).map(norm).filter(p => p.length >= 6 && p !== f); return parts.concat([f]); };

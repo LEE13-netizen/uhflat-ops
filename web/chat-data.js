@@ -210,6 +210,9 @@
     // 기록에 안 쓰인 요청 토막(재검수 2026-12-23 N3 · N6 · N7, chatparse left): 서버에는 없는 글이라 이 기기에서 같은 글을 다시 읽음(호수가 같을 때만). 없으면 ""
     doneSay: t => !!(OPS.ChatParse && OPS.ChatParse.doneSay && OPS.ChatParse.doneSay(t)),   // "입실 완료 · 갖다 드렸어요"처럼 알리기만 하는 글
     leftC: new Map(),
+    // "1203 생수 취소요": 그 방 · 그 물건의 오늘 열린 불출 찾기 → 하나면 취소. 여럿 · 없음 = 하지 않고 까닭을 알림. 저장 = 지금 취소 함수(서버 규칙이 다시 판정)
+    cxlOf(m, idx) { if (!m || !m.body || m.parse_src === "ai" || m.parse_src === "edit") return null; const g = D.parse(m.body, { at: m.at }), q = g && (g.kind === "multi" ? g.list[idx == null ? -1 : idx] : idx == null ? g : null); return q && q.cxl && q.rid ? { rid: q.rid, ids: q.cxl } : null; },
+    async cxlFind(c) { const Dk = OPS.Desk, L = (await OPS.Store.all("deliveries")).filter(x => x && x.roomId === c.rid && x.date === OPS.ymd(Date.now()) && Dk.isOpen(x) && c.ids.some(k => (x.items || {})[k])); return L; },
     leftTxt(m, idx) {
       if (!m || !m.body || m.parse_src === "ai" || (m.parse && !m.parse.kind)) return "";
       const ck = m.id + "|" + m.at + "|" + m.body + "|" + (D.rooms || []).length + "|" + (OPS.chatWorkB ? OPS.chatWorkB() : ""); let g = D.leftC.get(ck);   // 화면을 그릴 때마다 다시 읽지 않게(글 하나 약 2ms)
@@ -224,7 +227,7 @@
       if (multi ? s.kind !== "none" : (cur && cur.ref_id) || (whole && whole.kind !== "none")) throw new Error("이미 정리된 글입니다");
       const rid = (s && s.rid) || (D.parse(m.body, { at: m.at }) || {}).rid || (!multi && !D.noBld(m) && (m.rooms || []).length === 1 ? m.rooms[0] : ""), room = String(rid).split("-").slice(1).join("-") || (s && s.room) || "";
       if (kind !== "none" && !rid) throw new Error("어느 동인지 몰라 기록하지 않았습니다 — 본관 · 신관을 붙여 다시 보내 주세요");
-      const q = { kind, room, rid, items: [] }, slim = x => { const o = Object.assign({}, x); ["frag", "qx", "why", "amb", "nq", "more", "tq", "left", "done", "nobld", "nbx", "sos"].forEach(k => delete o[k]); return o; };
+      const q = { kind, room, rid, items: [] }, slim = x => { const o = Object.assign({}, x); ["frag", "qx", "why", "amb", "nq", "more", "tq", "left", "done", "nobld", "nbx", "sos", "cxl"].forEach(k => delete o[k]); return o; };
       await D.edit(m.id, multi ? { kind: "multi", urgent: whole && whole.urgent, list: L.map((x, i) => i === idx ? q : slim(x)) } : q);
       return kind === "none" ? null : D.make(m.id, txt || m.body, Object.assign({}, q, kind === "deliv" ? { other: String(txt || "").replace(/\s+/g, " ").trim().slice(0, 80) } : {}), multi ? idx : undefined);
     },
@@ -342,7 +345,7 @@
       if (!m || m.ref_col !== "deliveries" || !m.ref_id) throw new Error("되돌릴 불출 기록이 없습니다");
       const doc = await OPS.Store.get("deliveries", m.ref_id); if (!doc) throw new Error("불출 기록을 찾지 못했습니다");
       if (doc.cancel) return true;
-      await OPS.Desk.cancel(Object.assign({ id: m.ref_id }, doc), my());
+      await OPS.Desk[doc.done && OPS.Desk.undoDone ? "undoDone" : "cancel"](Object.assign({ id: m.ref_id }, doc), my());
       return true;
     },
     // ---- 청소 요청(결정 326 = 가) ----------------------------------------------------------
@@ -400,7 +403,7 @@
     },
     // [본관 | 신관] 고르기(두 동에 같은 호수): 해석에 동을 채워 저장. idx = 여러 건 글의 그 건(DB 규칙 0088). 돌려줌 = 채운 그 건
     async pickBld(msgId, whole, b, idx) {
-      const slim = q => { const o = Object.assign({}, q); ["frag", "qx", "why", "amb", "nq", "more", "tq", "left", "done", "nobld", "nbx", "sos"].forEach(k => delete o[k]); return o; };
+      const slim = q => { const o = Object.assign({}, q); ["frag", "qx", "why", "amb", "nq", "more", "tq", "left", "done", "nobld", "nbx", "sos", "cxl"].forEach(k => delete o[k]); return o; };
       const multi = idx != null, q0 = multi ? (whole.list || [])[idx] : whole; if (!q0 || !q0.room) throw new Error("고를 건을 찾지 못했습니다");
       const rid = b + "-" + q0.room; if (D.rooms.length && !D.rooms.includes(rid)) throw new Error("그 동에 없는 호수입니다");
       const q = Object.assign(slim(q0), { rid }); delete q.need;

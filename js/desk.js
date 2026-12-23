@@ -118,7 +118,14 @@
   const done = (d, actor, note) => patchOpen(d, { done: by(actor, { partial: !!note, note: clean(note, 80) }) });
   const fail = (d, actor, why) => { const w = clean(why, 80); if (!w) throw new Error("못 하는 이유를 적어 주십시오. 예: 바스 타월 재고 없음"); return patchOpen(d, { fail: by(actor, { why: w }) }); };
   const reopen = (d, actor) => patch(d, { done: null, fail: null, go: null, reopened: by(actor) });
-  const cancel = (d, actor) => patch(d, { cancel: by(actor) });
+  // [web] 2026-12-23 재검수 ① X2: 확인 창이 떠 있는 사이 키핑이 완료하면 완료 · 취소가 함께 남았다 → 취소도 "아직 끝나지 않은 불출"일 때만
+  const cancel = (d, actor) => patchOpen(d, { cancel: by(actor) });
+  // 불출 취소를 누를 수 있는 사람 — 여기 한 곳(대표 결정 387 + 489 = 가, 2026-12-23): 올린 본인 · 부서장 · OWNER · 프론트(관리) 누구나. 끝나지 않은 불출만. a = { uid, dept, head, owner }
+  const canCancel = (d, a) => !!(d && a && isOpen(d) && (a.owner || a.head || a.dept === "FO" || a.dept === "MG" || (!!a.uid && d.uid === a.uid)));
+  // 확인 창에 보일 말: "○○님이 14:02에 올린 불출"
+  const whose = d => { const t = d && d.at ? new Date(d.at) : null; return `${d && d.by ? d.by + "님이 " : ""}${t ? String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0") + "에 " : ""}올린 불출`; };
+  // 이미 한 불출(채팅 "남겼어요", 결정 331)을 되돌릴 때만: 완료된 기록을 「취소」로
+  const undoDone = (d, actor) => patch(d, { cancel: by(actor) });
 
   // 수건 재고: 동마다 하루 한 문서, 마지막 값만 의미가 있다
   async function setStock(date, b, input, actor, cur) {
@@ -170,5 +177,5 @@
   }
 
   OPS.Desk = { qcap, ITEMS, TASKS, METHODS, PLACES, LOST_ST, itemName, methodName, line, status, isOpen, openFor, sameOpen, sortOpen,
-    request, go, done, fail, reopen, cancel, setStock, addLost, setLost, lostPhoto, lostNew, seenLost, unseenLost, placeLost };
+    request, go, done, fail, reopen, cancel, canCancel, whose, undoDone, setStock, addLost, setLost, lostPhoto, lostNew, seenLost, unseenLost, placeLost };
 })(typeof window !== "undefined" ? window : globalThis);

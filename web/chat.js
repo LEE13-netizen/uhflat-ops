@@ -556,6 +556,9 @@
     return null;
   }
   const isHead = () => { const a = A(); return !!(a && (a.owner || a.head)); };
+  const deskMe = () => { const a = A() || {}; return { uid: a.uid, dept: a.dept, head: a.head, owner: a.owner }; };
+  // 결과 줄 [취소]: 불출 = 결정 489(프론트 누구나, OPS.Desk.canCancel 한 곳) · 시설 업무 = 결정 387 그대로(글 쓴 본인 · 부서장 · OWNER)
+  const cxOk = (m, col) => personal() && (col === "deliveries" ? !!OPS.Desk && OPS.Desk.canCancel({ uid: m.uid }, deskMe()) : col === "tasks" && (m.uid === me() || isHead()));
   function multiLine(m, mp) {
     const mine = m.uid === me() && personal();
     const rows = mp.list.map((q, i) => {
@@ -570,19 +573,35 @@
         return `<li>${esc("→ " + cleanTxt(q))}${c ? ` · <b>${c.mine ? (c.done ? "✓ 청소 끝" : "✓ 청소표에 넣음") + esc(savedTxt(c.reply)) : c.other ? "청소표에서 다른 값으로 바뀜" : "아직 청소표에 없음"}</b>` : ""}</li>`;
       }
       if (!KN[q.kind] && !q.need) return `<li>${head.replace("확인 ·", "대화 ·")} · 기록 없이 둠</li>`;
-      { const lt = !KN[q.kind] && CD() && CD().leftTxt ? CD().leftTxt(m, i) : ""; if (lt) return `<li class="need">${i + 1}. ${esc(roomTxt(q) || q.room || "")} · <b>이 부분은 기록 안 됨: ${esc(lt)}</b>${mine || isHead() ? leftBtns(m, i, q.rid) : " — 글 쓴 사람이 고르면 기록합니다"}</li>`; }
+      { const lt = !KN[q.kind] && CD() && CD().leftTxt ? CD().leftTxt(m, i) : ""; if (lt) return `<li class="need">${i + 1}. ${esc(roomTxt(q) || q.room || "")} · <b>이 부분은 기록 안 됨: ${esc(lt)}</b>${cxlBtn(m, i) || mine || isHead() ? cxlBtn(m, i) || leftBtns(m, i, q.rid) : " — 글 쓴 사람이 고르면 기록합니다"}</li>`; }
       if (!KN[q.kind]) return `<li class="need">${head} · ${esc(NEED[q.need] || "무슨 일인지 못 알아봄 — 확인 필요")}</li>`;
       if (q.need) { const w = qtyWarn(q, m.body, i), ask = w && qtyAsk(m, q, i); if (ask) return `<li class="need">${head} · ${ask}</li>`; return `<li class="need">${head}${!w && itemTxt(q) ? " · " + esc(itemTxt(q)) : ""} · ${esc(w ? w + norec(q) : q.need === "check" ? "기록 안 만듦 — 이 건만 따로 적어 다시 보내 주세요" : NEED[q.need] || "확인 필요")}</li>`; }
       const r = S.ref.get(m.id + ":" + i);
       if (!r) return `<li class="need">${head}${itemTxt(q) ? " · " + esc(itemTxt(q)) : ""} · ${failOf(m.id, i) ? "<b>기록 안 됨</b> — " + esc(failOf(m.id, i)) : "기록 없음"}${mine || isHead() ? ` <button type="button" class="btn sm" data-chmk="${k}">다시 만들기</button>` : ""}</li>`;
       const st = r.gone ? "cancel" : r.state, open = st === "open" || st === "doing";
-      const can = open && canDone(r.col), cx = open && (mine || isHead()) && (r.col === "deliveries" || r.col === "tasks");
+      const can = open && canDone(r.col), cx = open && cxOk(m, r.col);
       const hw = howTxt(m, i); return `<li class="s-${esc(st)}">${head}${itemTxt(q) ? " · " + esc(itemTxt(q)) : ""}${hw ? " · " + hw : ""} · <b>${esc(ST[st] || st)}</b>${can ? ` <button type="button" class="btn sm chdone" data-chdone="${k}">${r.col === "lostFound" ? "받았음" : "완료"}</button>` : ""}${cx ? ` <button type="button" class="btn sm" data-chcx="${k}">취소</button>` : ""}</li>`;
     }).join("");
     return `<div class="chres chmulti">→ 이 글에서 ${mp.list.length}건${mp.over ? ` · ⚠ 10건 넘음 — 나머지 ${mp.over}건은 다시 보내 주세요` : ""}<ol>${rows}</ol></div>`;
   }
   // 기록에 안 쓰인 요청 토막(재검수 2026-12-23): [불출로 · 시설로 · 그냥 대화] 1번. v = 글|건("" = 한 건 글)|종류
   const leftBtns = (m, i, rid) => ` <span class="chneeda">${(rid ? [["deliv", "불출로"], ["defect", "시설로"]] : []).concat([["none", "그냥 대화"]]).map(([k, t]) => `<button type="button" class="btn sm" data-chleft="${m.id}|${i == null ? "" : i}|${k}">${t}</button>`).join("")}</span>`;
+  const cxlBtn = (m, i) => personal() && (m.uid === me() || isHead() || OPS.Desk.canCancel({}, deskMe())) && CD() && CD().cxlOf && CD().cxlOf(m, i) ? ` <button type="button" class="btn sm" data-chcxl="${m.id}|${i == null ? "" : i}">불출 취소</button>${leftBtns(m, i, "")}` : "";   // 취소할 것이 없으면 [그냥 대화]로 정리
+  async function cancelAsked(v, btn) {
+    const D = CD(), [id, i] = v.split("|"), m = S.msgs.get(+id), idx = i === "" ? null : +i, c = D && D.cxlOf(m, idx); if (!c) return;
+    if (btn) btn.disabled = true;
+    try {
+      const L = await D.cxlFind(c), no = c.rid.split("-")[1];
+      const d = L[0], more = d ? Object.keys(d.items || {}).filter(k => d.items[k] && !c.ids.includes(k)).map(k => OPS.Desk.itemName(k) + " " + d.items[k]).concat(Object.keys(d.tasks || {}).filter(k => d.tasks[k]).map(k => OPS.Desk.itemName(k)), d.other ? [d.other] : []) : [];
+      if (L.length === 1 && !OPS.Desk.canCancel(d, deskMe())) S.msg = `${d.by ? d.by + "님이" : "다른 분이"} 올린 불출입니다 — 그분이나 프론트 · 부서장이 취소할 수 있습니다`;   // 결정 387 · 489
+      else if (L.length === 1 && more.length) S.msg = `${more.join(" · ")}도 같이 있는 불출이라 취소하지 않았습니다 — 통째로 취소한 뒤 남길 물건만 다시 올려 주세요(그 불출의 결과 줄 [취소])`;   // 재검수 X1
+      else if (L.length !== 1) S.msg = L.length ? `${no}호에 열린 불출이 ${L.length}건입니다 — 취소할 불출의 결과 줄에서 [취소]를 눌러 주세요` : `${no}호에 취소할 열린 불출이 없습니다(이미 끝났거나 취소됨)`;
+      else if (G.confirm(`${OPS.Desk.whose(L[0])}을 취소합니다.\n\n${no}호 · ${OPS.Desk.line(L[0])}\n\nOPS 안의 기록만 바뀌고, 감사 기록에 남습니다.`)) { await OPS.Desk.cancel(L[0], actor()); await D.fixLeft(m, idx, "none", ""); S.need.delete(+id); S.msg = `✓ ${no}호 · ${OPS.Desk.line(L[0])} 불출을 취소했습니다`; }
+      if (btn) btn.disabled = false;
+    } catch (e) { S.msg = koErr(e, "취소하지 못했습니다. 다시 눌러 주세요."); if (btn) btn.disabled = false; }
+    try { const row = await D.one(+id); if (row) put([row]); } catch (e) {}
+    paint(); refreshRefs();
+  }
   async function fixLeft(v, btn) {
     const D = CD(), [id, i, k] = v.split("|"), m = S.msgs.get(+id), idx = i === "" ? null : +i; if (!m || !D) return;
     if (btn) btn.disabled = true;
@@ -600,16 +619,17 @@
     const q = one ? (m.parse || {}) : (multiOf(m) || { list: [] }).list[+i] || {};
     const what = (KN[q.kind] || "") + " · " + (q.room || "") + (itemTxt(q) ? " · " + itemTxt(q) : "");
     // [web] 2026-12-21 결정 420 · 424 C2: 받은 쪽이 이미 가는 중(진행 중)인 불출을 취소하면 공통 경고 창(문제 한 줄 + [그래도 취소]). 진행 중 업무는 원래 취소가 안 돼(서버 · Core) 그대로
+    const dv = r.col === "deliveries" ? await OPS.Store.get(r.col, r.ref).catch(() => null) : null;
     if (r.state === "doing" && r.col === "deliveries" && OPS.Warn) {
       const ws = [{ k: "going", ko: "키핑이 이미 가는 중입니다(진행 중) — " + what + ".", en: "Housekeeping is already on the way." }, { k: "", ko: (one ? "" : "다른 건은 그대로입니다. ") + "OPS 안의 기록만 바뀌고, 감사 기록에 남습니다.", en: "Only the OPS record changes; it stays in the audit log." }];
       if (!(await OPS.Warn.ask({ room: q.room || "", ws, act: "chatcx", q: "그래도 이 건을 취소할까요?", go: "취소", qEn: "Cancel this item anyway?", goEn: "cancel item", no: "닫기", noEn: "Close" }))) return;
-    } else if (!G.confirm("이 건을 취소합니다.\n\n" + what + "\n\n" + (one ? "" : "다른 건은 그대로입니다. ") + "OPS 안의 기록만 바뀌고, 감사 기록에 남습니다.")) return;
+    } else if (!G.confirm((dv ? OPS.Desk.whose(dv) + "을" : "이 건을") + " 취소합니다.\n\n" + what + "\n\n" + (one ? "" : "다른 건은 그대로입니다. ") + "OPS 안의 기록만 바뀌고, 감사 기록에 남습니다.")) return;
     if (btn) btn.disabled = true;
     try {
       const doc = await OPS.Store.get(r.col, r.ref); if (!doc) throw new Error("기록을 찾지 못했습니다");
       const d = Object.assign({ id: r.ref }, doc), who = actor();
       // 같은 불출 겹침 막기(354)로 남이 먼저 올린 불출에 연결된 건이면 취소하지 않음 — 그 사람의 불출까지 취소되기 때문(연결만 푸는 서버 길은 아직 없음)
-      if (r.col === "deliveries" && doc.uid && m.uid && doc.uid !== m.uid) throw new Error(`이 건은 ${doc.by ? doc.by + "님이" : "다른 분이"} 먼저 올린 불출에 연결된 것이라 여기서 취소하면 그 불출까지 취소됩니다 — 취소하지 않았습니다. 필요 없으면 그 불출을 올린 분이나 키핑에 알려 주세요`);
+      if (r.col === "deliveries" && !OPS.Desk.canCancel(d, deskMe()) && OPS.Desk.isOpen(d)) throw new Error(`이 건은 ${doc.by ? doc.by + "님이" : "다른 분이"} 먼저 올린 불출에 연결된 것이라 여기서 취소하면 그 불출까지 취소됩니다 — 취소하지 않았습니다. 필요 없으면 그 불출을 올린 분이나 프론트에 알려 주세요`);
       if (r.col === "deliveries") await OPS.Desk.cancel(d, who);
       else { if (!OPS.Core.canMove(d, "취소", who.role)) throw new Error("이미 시작한 업무라 여기서 취소할 수 없습니다 — 담당 부서에 알려 주세요"); await OPS.Core.move(d, "취소", who); }
       S.ref.set(key, Object.assign({}, r, { state: "cancel" })); S.msg = "✓ " + (q.room || "") + " 건 취소" + (one ? " — 처리 대기 · 현황판에서도 빠집니다" : " — 다른 건은 그대로입니다");
@@ -732,7 +752,7 @@
       ? `<div class="chres s-done">✓ ${esc(roomTxt(p).trim())}${itemTxt(p) ? " " + esc(itemTxt(p)) : ""} 불출 완료로 기록${m.uid === me() && personal() ? ` <button type="button" class="btn sm" data-chdundo="${m.id}">되돌리기</button>` : ""}</div>`
       : `<div class="chres s-cancel">→ ${esc(roomTxt(p).trim())}${itemTxt(p) ? " " + esc(itemTxt(p)) : ""} 불출 · <b>되돌림(취소)</b></div>`;
     const open = st === "open" || st === "doing", can = open && canDone(m.ref_col);
-    const cx = open && ((m.uid === me() && personal()) || isHead()) && (m.ref_col === "deliveries" || m.ref_col === "tasks");   // 결정 387 = 가: 여러 건 줄과 같은 조건
+    const cx = open && cxOk(m, m.ref_col);   // 결정 387 = 가: 여러 건 줄과 같은 조건
     const hw = howTxt(m); return `<div class="chres s-${esc(st)}">→ ${KN[p.kind]} · ${esc(roomTxt(p))}${itemTxt(p) ? " · " + esc(itemTxt(p)) : ""}${hw ? " · " + hw : ""} · <b>${esc(ST[st] || st)}</b>${can ? ` <button type="button" class="btn sm chdone" data-chdone="${m.id}">${m.ref_col === "lostFound" ? "받았음" : "완료"}</button>` : ""}${cx ? ` <button type="button" class="btn sm" data-chcx="${m.id}">취소</button>` : ""}</div>`;
   }
   // 이미 한 불출(결정 331 = 가): 글에 한 일을 쓴 말이 있으면(서버는 done 칸을 남기지 않음 → 이 기기에서 같은 규칙으로 다시 읽음)
@@ -815,7 +835,7 @@
     if (!personal() || m.ref_id || m.deleted_at || m.kind !== "user" || multiOf(m)) return "";
     { const nb = m.parse_src !== "edit" && CD() && CD().noBld ? CD().noBld(m, null) : ""; if (nb) { const g = CD().parse(m.body, { at: m.at }) || {}; return `<div class="chneed"><span>${g.urgent ? "긴급 · " : ""}확인 필요 · ${esc(noBldTxt(nb, g.room))}</span>${noBldBtn(m, null, g.room)}</div>`; } }
     // 규칙이 못 알아본 글(재검수): AI 답을 기다리지 않고 바로 보임 — AI가 읽으면 결과 줄로 바뀌고, AI가 멈춰도 사라지지 않음
-    { const lt = m.parse_src !== "edit" && !(Date.now() - Date.parse(m.at) > 12 * 3600e3) && CD() && CD().leftTxt ? CD().leftTxt(m, null) : ""; if (lt) { const g = CD().parse(m.body, { at: m.at }) || {}; return `<div class="chneed"><span>확인 필요 · 이 부분은 기록 안 됨: ${esc(lt)}</span>${m.uid === me() || isHead() ? leftBtns(m, null, (m.parse && m.parse.rid) || g.rid || ((m.rooms || []).length === 1 ? m.rooms[0] : "")) : ""}</div>`; } }
+    { const lt = m.parse_src !== "edit" && !(Date.now() - Date.parse(m.at) > 12 * 3600e3) && CD() && CD().leftTxt ? CD().leftTxt(m, null) : ""; if (lt) { const g = CD().parse(m.body, { at: m.at }) || {}; return `<div class="chneed"><span>확인 필요 · 이 부분은 기록 안 됨: ${esc(lt)}</span>${cxlBtn(m, null) || m.uid === me() || isHead() ? cxlBtn(m, null) || leftBtns(m, null, (m.parse && m.parse.rid) || g.rid || ((m.rooms || []).length === 1 ? m.rooms[0] : "")) : ""}</div>`; } }
     // AI 답이 3분 넘게 없는 글(호수 있음): AI가 멈춰도 사라지지 않게 — AI가 "모르겠음"이라 한 글과 같은 단추
     const age = Date.now() - Date.parse(m.at), slow = !m.parse && !m.parse_src && (m.rooms || []).length && String(m.body || "").trim() && age > 3 * 60e3 && age < 12 * 3600e3 && !(CD() && CD().doneSay && CD().doneSay(m.body));
     const n = S.need.get(m.id) || (slow ? { id: m.id, why: "slow" } : null); if (!n) return "";   // 여러 건 글은 결과 줄에서 건마다
@@ -1095,7 +1115,7 @@
       <div class="chpick" id="chatPick" hidden></div>
       <div class="chprev" id="chatPrev" aria-live="polite"></div>
       <button type="button" class="chcam" id="chatCam" aria-label="사진 찍기 · 앨범에서 고르기">${CAM}</button><input type="file" id="chatFile" accept="image/*" multiple hidden>
-      <textarea id="chatIn" rows="1" maxlength="2000" placeholder="글 쓰기 · @이름으로 부르기" aria-label="업무 대화 글"></textarea>
+      <textarea id="chatIn" rows="1" maxlength="2000" placeholder="글 쓰기 · @이름" aria-label="업무 대화 글"></textarea>
       <button type="button" class="chsend" id="chatSend" aria-label="보내기">${SEND}<span>보내기</span></button>
     </div><p class="chhint">손님 연락처 · 카드 정보는 올리지 마세요. 보내면 지점 전체가 봅니다.</p>`;
   }
@@ -1258,6 +1278,7 @@
       stockAct(d.chsok ? "ok" : d.chsundo ? "undo" : d.chsnot ? "not" : d.chsbld ? "bld" : "save", d.chsok || d.chsundo || d.chsnot || d.chsbld || d.chssave, sk); return; }
     const du = t.closest("[data-chdundo]"); if (du) { e.stopPropagation(); doneUndo(du.dataset.chdundo, du); return; }
     const dn = t.closest("[data-chdone]"); if (dn) { e.stopPropagation(); doneClick(dn.dataset.chdone, dn); return; }
+    const cl = t.closest("[data-chcxl]"); if (cl) { e.stopPropagation(); cancelAsked(cl.dataset.chcxl, cl); return; }
     const cx = t.closest("[data-chcx]"); if (cx) { e.stopPropagation(); cancelItem(cx.dataset.chcx, cx); return; }   // 여러 건의 그 건 취소(350)
     const qk = t.closest("[data-chqok]"); if (qk) { e.stopPropagation(); qtyOk(qk.dataset.chqok, qk); return; }
     const mk = t.closest("[data-chmk]"); if (mk) { e.stopPropagation(); remakeItem(mk.dataset.chmk, mk); return; }

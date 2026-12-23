@@ -183,6 +183,11 @@ async function withLinks(page) {
       const m4 = await put(`${n1} 우산 빌려달래요`), l4 = await line(m4.id), c4 = (await docs()).length; await hit(m4.id, 'deliv'); const D5 = await docs(), l5 = await line(m4.id);
       rec('④-5 통째로 못 알아본 글 = 서버로는 해석 없이(AI 몫) · 화면은 바로 확인 필요 → [불출로]', l4.p == null && /확인 필요 · 이 부분은 기록 안 됨: 우산 빌려달래요/.test(l4.t) && D5.length === c4 + 1 && D5.some(d => d.other === '우산 빌려달래요') && !/기록 안 됨/.test(l5.t), JSON.stringify({ l4, l5: l5.t }));
       await page.evaluate(id => { const r = window.__rows.find(x => x.id === id); r.parse = null; r.parse_src = null; r.ref_id = null; r.ref_col = null; r.uid = 'other-user'; }, m4.id); }
+    // ④-6 AI 답이 3분 넘게 없는 글(호수 있음)은 규칙이 이름을 못 짚어도 「확인 필요」에 남음 · "입실 완료"처럼 알리는 글 · 방금 쓴 글은 아님
+    { const x = await page.evaluate(async no => { const mk = (id, body, min) => window.__rows.push({ id, at: new Date(Date.now() - min * 60e3).toISOString(), uid: 'u-x', name: '다른직원', dept: 'HK', kind: 'user', body, rooms: ['main-' + no], bld: 'main', parse: null, parse_src: null, ref_id: null, photos: [], mention_uids: [], mention_depts: [] });
+        const m0 = Math.max(...window.__rows.map(r => +r.id)); mk(m0 + 1, no + ' 어쩌고저쩌고', 5); mk(m0 + 2, no + ' 입실 완료했습니다', 5); mk(m0 + 3, no + ' 어쩌고저쩌고', 0); await OPS.Chat.refresh(); await new Promise(r => setTimeout(r, 600));
+        return [1, 2, 3].map(i => { const m = document.querySelector(`#chatPane .chmsg[data-cid="${m0 + i}"]`), n = m && m.querySelector('.chneed'); return m ? (n ? n.textContent : '') : '없음'; }); }, rid[2].split('-')[1]);
+      rec('④-6 AI가 멈춰도 「확인 필요」에 남음(3분 뒤) · 알리는 글 · 방금 쓴 글은 아님', /아직 해석하지 못함/.test(x[0]) && x[1] === '' && x[2] === '', JSON.stringify(x)); }
     // ⑤ 결정 354 + 472 = 가(2026-12-23): 같은 방 · 같은 물건 · 같은 수(또는 수를 안 씀) = 연결, 수가 다르거나 "더" = 새 불출. 결과 줄에 어느 쪽인지 + 키핑 줄에 "같은 방 열린 불출 있음"
     { const n = () => page.evaluate(rid => Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')).filter(x => x.roomId === rid).length, rid[0]);
       const put = async t => { const n0 = await n(); await page.fill('#chatIn', ''); await page.type('#chatIn', t); await page.click('#chatSend'); await page.waitForTimeout(900);

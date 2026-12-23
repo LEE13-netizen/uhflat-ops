@@ -423,7 +423,7 @@
   const savedTxt = r => r && r.type === "time" && r.window ? " · 저장 " + r.window + (r.noRet ? "(복귀 모름)" : "") + (r.items ? " · 메모 " + r.items : "") : r && r.type === "refuse" && r.items && r.items !== "수건만" ? " · " + r.items : "";
   // 청소 요청이 「확인 필요」인 까닭(재검수 A3 · A4 · A11)
   const CWHY = { past: "오늘은 지난 시간 — 내일 요청인가요? 확인 필요(청소표에 넣지 않음)", time: "청소 시각을 못 읽음 — \"11~15\"처럼 적어 다시 보내 주세요(청소표에 넣지 않음)",
-    mixed: "청소를 하라는 말인지 하지 말라는 말인지 모름 — 다시 적어 주세요(청소표에 넣지 않음)", late: "정비가 끝난 시각 — 오늘이면 \"오늘\"을 넣어, 내일 것이면 내일 다시 보내 주세요(청소표에 넣지 않음)", day: "오늘 것만 청소표에 넣습니다 — 확인 필요" };
+    delay: "청소를 미루라는 말 — 몇 시인지 적어 다시 보내 주세요(청소표에 넣지 않음)", mixed: "청소를 하라는 말인지 하지 말라는 말인지 모름 — 다시 적어 주세요(청소표에 넣지 않음)", late: "정비가 끝난 시각 — 오늘이면 \"오늘\"을 넣어, 내일 것이면 내일 다시 보내 주세요(청소표에 넣지 않음)", day: "오늘 것만 청소표에 넣습니다 — 확인 필요" };
   const cleanWhyTxt = (p, m, i) => CWHY[CD() && CD().cleanWhy ? CD().cleanWhy(p, m && m.body, m && m.at, i) : ""] || CWHY.day;
   const bldAsk = p => !!p.room && !p.rid && (p.need === "bld" || (!p.need && p.kind === "clean"));   // 두 동에 같은 호수라 동을 골라야 하는 건
   const bldBtns = (m, p, i) => `<span class="chbld">${["main", "annex"].map(b => `<button type="button" class="btn sm" data-chbld="${m.id}${i == null ? "" : "|" + i}|${b}">${BN[b]} ${esc(p.room)}</button>`).join("")}</span>`;
@@ -801,7 +801,7 @@
     paint();
   }
   // 「확인 필요」(0076 chat_need, Ops 10기 정리문 ①): 규칙 · AI가 기록으로 못 만든 글 → 1번으로 정리. 그냥 두면 하루 끝 "놓친 것"
-  const WHY = { noroom: "호수가 없음 — 호수를 적어 다시 보내 주세요", bld: "두 동에 같은 호수", check: "확실하지 않음 — 해석을 확인해 주세요", stock: "재고 확정 대기", unlinked: "기록을 만들지 못함", unknown: "무슨 일인지 못 알아봄" };
+  const WHY = { noroom: "호수가 없음 — 호수를 적어 다시 보내 주세요", bld: "두 동에 같은 호수", check: "확실하지 않음 — 해석을 확인해 주세요", stock: "재고 확정 대기", unlinked: "기록을 만들지 못함", unknown: "무슨 일인지 못 알아봄", slow: "아직 해석하지 못함 — 무슨 일인지 골라 주세요" };
   async function refreshNeed() {
     const D = CD(); if (!D || !personal()) return;
     try { const L = await D.need(); S.need = new Map((L || []).map(x => [x.id, x])); paint(); } catch (e) {}
@@ -810,7 +810,9 @@
     if (!personal() || m.ref_id || m.deleted_at || m.kind !== "user" || multiOf(m)) return "";
     // 규칙이 못 알아본 글(재검수): AI 답을 기다리지 않고 바로 보임 — AI가 읽으면 결과 줄로 바뀌고, AI가 멈춰도 사라지지 않음
     { const lt = m.parse_src !== "edit" && !(Date.now() - Date.parse(m.at) > 12 * 3600e3) && CD() && CD().leftTxt ? CD().leftTxt(m, null) : ""; if (lt) { const g = CD().parse(m.body, { at: m.at }) || {}; return `<div class="chneed"><span>확인 필요 · 이 부분은 기록 안 됨: ${esc(lt)}</span>${m.uid === me() || isHead() ? leftBtns(m, null, (m.parse && m.parse.rid) || g.rid || ((m.rooms || []).length === 1 ? m.rooms[0] : "")) : ""}</div>`; } }
-    const n = S.need.get(m.id); if (!n) return "";   // 여러 건 글은 결과 줄에서 건마다
+    // AI 답이 3분 넘게 없는 글(호수 있음): AI가 멈춰도 사라지지 않게 — AI가 "모르겠음"이라 한 글과 같은 단추
+    const age = Date.now() - Date.parse(m.at), slow = !m.parse && !m.parse_src && (m.rooms || []).length && String(m.body || "").trim() && age > 3 * 60e3 && age < 12 * 3600e3 && !(CD() && CD().doneSay && CD().doneSay(m.body));
+    const n = S.need.get(m.id) || (slow ? { id: m.id, why: "slow" } : null); if (!n) return "";   // 여러 건 글은 결과 줄에서 건마다
     if (n.why === "unlinked" && failOf(m.id)) return "";   // 결과 줄에 까닭 + [다시 만들기]가 이미 있음(A18)
     if (n.why === "bld" || n.why === "stock") return "";   // 결과 줄의 [본관 | 신관] · 재고 [확정]으로(결정 389)
     const rid = (m.rooms || [])[0] || (m.parse && m.parse.rid) || "", btn = (k, t) => `<button type="button" class="btn sm" data-chfix="${m.id}|${k}">${t}</button>`;

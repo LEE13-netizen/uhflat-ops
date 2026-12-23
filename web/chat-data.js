@@ -197,6 +197,7 @@
       return D.make(msgId, lq && lq.room === fix.room && lq.frag || body, Object.assign({}, fix, (multi ? lq && lq.done : (D.parse(body) || {}).done) ? { done: true } : {}), multi ? idx || 0 : undefined);
     },
     // 기록에 안 쓰인 요청 토막(재검수 2026-12-23 N3 · N6 · N7, chatparse left): 서버에는 없는 글이라 이 기기에서 같은 글을 다시 읽음(호수가 같을 때만). 없으면 ""
+    doneSay: t => !!(OPS.ChatParse && OPS.ChatParse.doneSay && OPS.ChatParse.doneSay(t)),   // "입실 완료 · 갖다 드렸어요"처럼 알리기만 하는 글
     leftC: new Map(),
     leftTxt(m, idx) {
       if (!m || !m.body || m.parse_src === "ai" || (m.parse && !m.parse.kind)) return "";

@@ -223,7 +223,7 @@ rec('⑤ 이미 한 불출 ' + DN.length + '문장(331)', !db.length, db.join(' 
     ['1810 물 떨어졌어요', 'main-1810:deliv:water=1!check'], ['1810 물 다 떨어졌어요', 'main-1810:deliv:water=1!check'], ['1810 물 쏟았어요', 'main-1810:deliv:water=1!check'],
     ['1810 물 떨어져서 2병 주세요', 'main-1810:deliv:water=1!check'], ['1810 생수 떨어졌어요', 'main-1810:deliv:water=1'], ['1810 물 2병', 'main-1810:deliv:water=2'], ['1810 물 세 병', 'main-1810:deliv:water=3'], ['1810 물 세병 부탁', 'main-1810:deliv:water=3'],
     ['1810 차가운 물 2병', 'main-1810:deliv:water=2'], ['1810 물 차가운 걸로 2병', 'main-1810:deliv:water=1!check'], ['1810 물 좀 주세요', 'main-1810:deliv:water=1'], ['1810 냉장고 물 떨어졌어요', 'main-1810:deliv:water=1!check'],
-    ['1810 바닥에 물이 차 있어요', 'main-1810:defect:'], ['1810 물티슈 2', 'main-1810:deliv:tissue=2'],
+    ['1810 바닥에 물이 차 있어요', 'main-1810:defect:'], ['1810 티슈 2', 'main-1810:deliv:tissue=2'],
     ['1203 생수 2병 1810 에어컨 물 떨어져요', `${A}:deliv:water=2 | main-1810:defect:`]
   ];
   T.find(x => x[0].startsWith('1203 and'))[1] = AB('deliv:water=2');
@@ -340,7 +340,10 @@ rec('⑤ 이미 한 불출 ' + DN.length + '문장(331)', !db.length, db.join(' 
       ['수건 2장 회수해주세요', 'deliv collect1'], ['수건 가져가 주세요', 'deliv collect1'], ['이불 회수해 주세요', 'deliv blanket1!check'], ['수건 2장 가져다 주세요', 'deliv big2'], ['수건 수거하고 새 수건 2장 주세요', 'deliv collect1+big2'], ['방해금지라 청소 못 했어요', 'chat'], ['청소 못 받았대요 해 주세요', 'clean//정비'], ['청소는 됐대요 침대 시트만 교체', 'clean/none/침구 교체'], ['침대 시트 갈아주세요', 'clean//침구 교체'],
       ['수건은 됐고 생수만 2병', 'deliv water2'], ['수건 2장 줬는데 베개도 달래요', 'deliv pillow1'], ['수건 2장 줬는데 하나 더 달래요', 'deliv big2!check'], ['생수 추가 요금 있나요', 'chat'], ['생수 추가 부탁해요', 'deliv water1'], ['오늘 청소 되는지 물어보세요', 'chat'], ['수건 있는지 확인해 주시고 생수 2병 주세요', 'deliv water2'], ['지갑 두고 가셨고 청소 완료했어요', 'lost'], ['청소 다 했어요 인스펙 부탁드려요', 'chat'], ['청소 다 했어요', 'chat'], ['청소 했나요 안 했으면 해 주세요', 'clean//정비'],
       ['쓰레기가 많아요 치워주세요', 'deliv trash1'], ['쓰레기 많이 있어요 수거해주세요', 'deliv trash1'], ['인터넷이 너무 느려요', 'defect'], ['현관 센서등 계속 켜져 있어요', 'defect'], ['샴푸랑 바디워시 없대요', 'none[샴푸랑 바디워시 없대요]'], ['샴푸는 필요없대요', 'none'], ['우산 빌려달래요', 'none[우산 빌려달래요]'], ['체크아웃 2시로 해주세요', 'none[체크아웃 2시로 해주세요]'],
-      ['전자레인지 안에 불꽃 튀어요', 'defect^'], ['콘센트에서 연기 나요', 'defect^'], ['타는 냄새 나요 수건도 2장 주세요', 'defect^ | deliv big2'], ['가스 냄새 나는지 확인 부탁', 'defect^'], ['누전된 것 같아요', 'defect^'], ['천장에서 물이 쏟아져요', 'defect^'], ['청소 연기해 주세요', 'clean//정비'], ['불꽃놀이 언제 해요', 'none']];
+      ['전자레인지 안에 불꽃 튀어요', 'defect^'], ['콘센트에서 연기 나요', 'defect^'], ['타는 냄새 나요 수건도 2장 주세요', 'defect^ | deliv big2'], ['가스 냄새 나는지 확인 부탁', 'defect^'], ['누전된 것 같아요', 'defect^'], ['천장에서 물이 쏟아져요', 'defect^'], ['청소 연기해 주세요', 'clean//정비!check'], ['청소 3시로 미뤄 주세요', 'clean//정비 15:00'], ['불꽃놀이 언제 해요', 'none'],
+      ['비데 물이 안 멈춰요 샴푸도 떨어졌대요', 'defect | none!check[샴푸도 떨어졌대요]'], ['생수 줬어요', 'deliv✓ water1'], ['생수 안 줬어요', 'deliv water1'], ['생수 줬으면 좋겠대요', 'deliv water1'], ['수건 10장 불출 완료', 'deliv✓ big10'], ['수건 2장 불출 부탁', 'deliv big2'], ['수건 2장 갖다드림', 'deliv✓ big2'], ['수건 2장 갖다드려 주세요', 'deliv big2'], ['청소 끝났고 생수 2병 채워놨어요', 'deliv✓ water2'],
+      ['발수건 두장만 더', 'none[발수건 두장만 더]'], ['발수건이랑 수건 2장', 'deliv big2 | none!check[발수건]'], ['물티슈 하나 주세요', 'none[물티슈 하나 주세요]'], ['문이 안 잠겨요 그리고 슬리퍼 두 켤레요', 'defect | none!check[슬리퍼 두 켤레요]'], ['가습기 있는지 물어보셔서 하나 올려주세요', 'none[가습기 하나 올려주세요]'], ['생수 있는지 물어보셔서 2병 올려주세요', 'deliv water2'], ['가습기 있는지 물어보세요', 'chat'],
+      ['아기침대 넣어주세요', 'none[아기침대 넣어주세요]'], ['침대 시트에 피 묻어있어요', 'none[침대 시트에 피 묻어있어요]'], ['온수가 미지근하대요', 'defect'], ['온수 잘 나와요', 'none'], ['손님 화나셨어요', 'none[손님 화나셨어요]'], ['손님 방금 들어가셨어요', 'none']];
     const b = T.filter(([t, w]) => K(t) !== w).map(([t, w]) => t + ' → ' + K(t) + ' (기대 ' + w + ')'); rec('㉑ 재검수 N3~N14 ' + T.length + '문장', !b.length, b.join(' / ') || '모두 맞음');
     const g = P.parseMany('1203 생수 2병, 샴푸도 주세요, 1204 수건 3장', ctx).list || []; rec('㉑ 방이 둘인 글에서도 남은 토막이 그 방에', g.map(q => q.room + q.kind + (q.left || '')).join() === '1203deliv,1203none샴푸도 주세요,1204deliv', JSON.stringify(g.map(q => [q.room, q.kind, q.left])));
     // 잘못 뜨는 비율: 기록할 것이 다 기록됐거나 요청이 아닌 글(NO)에 「기록 안 됨」이 뜨면 아무도 안 봄 → 5% 아래로 지킴 · 놓침(YES)도 5% 아래

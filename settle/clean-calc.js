@@ -116,6 +116,19 @@
     }
     return book.prices || D;
   }
+  // 2026-12-22 재검수 C17: 그 날짜에 맞는 단가 판이 없어(첫 판보다 앞 날짜 · 판이 하나도 없음) 코드 기본 단가로 센 날. 금액이 있는 날만
+  function priceGap(book, day) {
+    const H = (book.priceHist || []).filter(x => x && x.from);
+    if (H.length ? H.some(x => x.from <= day) : book.prices) return false;
+    return BL.some(b => dayAmount(book, day, b));
+  }
+  // 배달(문앞) 횟수가 어디서 왔나(재검수 C23 — 불출 완료는 정산 기준이 아님, 결정 49)
+  function delivWhy(book, day) {
+    const w = [...new Set(BL.filter(b => ((book.days[day] || {})[b])).map(b => {
+      if (!delivOn(book, b)) return "꺼짐"; const m = (book.delivery[day] || {})[b], d = book.days[day][b];
+      return m !== undefined && m !== null && m !== "" ? "직접 입력" : d.src === "ops" ? "더티룸 표시" : d.hasDelivCol ? "청소표 배달 칸" : "미입력"; }))];
+    const on = w.filter(x => x !== "꺼짐"); return on.length ? on.join(" + ") : w.length ? "배달 정산 꺼짐" : "기록 없음";
+  }
   function finalStatus(book, day, b, x) { const o = book.ovr[rkey(day, b, x.room)]; if (o) return o; return x.status === "noshow" ? "skip" : x.status; }
   const delivOn = (book, b) => b === "main" ? book.delivOn.main !== false : !!book.delivOn.annex;
   function delivery(book, day, b) {
@@ -290,5 +303,5 @@
     return out;
   }
 
-  G.SettleClean = { DELIV_DEFAULT, emptyBook, readFile, scrub, fromOps, compareDay, mapType, OPS_KIND, finalStatus, delivOn, delivery, dayCounts, dayCountsBase, dayAmount, settleDay, roomsOf, doneInfo, dayDiff, needs, needCount, month, rkey, prices, BL, KINDS, DV_TYPE, ENGINE_VER };
+  G.SettleClean = { DELIV_DEFAULT, emptyBook, readFile, scrub, fromOps, compareDay, mapType, OPS_KIND, finalStatus, delivOn, delivery, dayCounts, dayCountsBase, dayAmount, settleDay, roomsOf, doneInfo, dayDiff, needs, needCount, month, rkey, prices, priceGap, delivWhy, BL, KINDS, DV_TYPE, ENGINE_VER };
 })(typeof window !== "undefined" ? window : globalThis);

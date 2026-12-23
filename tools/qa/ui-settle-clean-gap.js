@@ -25,6 +25,7 @@ const BASE = process.env.QA_BASE || 'http://127.0.0.1:8765/', fs = require('fs')
       days[d] = { cleanSheet: S, requests: Q };
     }
     const D = ym + '-10', kill = (d, f) => Object.keys(svc).filter(k => k.startsWith(d) && f(svc[k].roomId)).forEach(k => delete svc[k]);
+    localStorage.setItem('opsSettleLocal:v1:cfg', JSON.stringify({ clean_prices: { hist: [{ from: ym.slice(0, 5) + '01-01', prices: OPS.Settle.clean.DEFAULT_PRICES }] } }));
     new Function('svc', 'days', 'D', 'kill', 'today', 'st', src)(svc, days, D, kill, today, st);
     localStorage.setItem('opsFrame:v1:roomSvc', JSON.stringify(svc)); localStorage.setItem('opsFrame:v1:roomDays', JSON.stringify(days)); localStorage.setItem('opsFrame:v1:property', JSON.stringify({ main: { rooms } }));
     await window.__settleCleanLoad(ym);
@@ -52,6 +53,18 @@ const BASE = process.env.QA_BASE || 'http://127.0.0.1:8765/', fs = require('fs')
   rec('⑦ 동을 모르는 기록: 말없이 빼지 않고 건수로', /동을 모르는 기록 1건/.test(r.v) && !/정상 완료/.test(r.v), r.v);
   r = await run("kill(today, id => id !== 'main-1201' && id !== 'annex-101');", true);
   rec('⑧ 오늘은 진행 중 한 줄(동별)', r.li === 2 && /오늘은 아직 진행 중 — 완료 1\/13실/.test(r.needs), r.needs);
+  // 재검수 C17: 단가 판이 없는 날짜 = 기본값으로 센다고 밝히고 정상 완료 아님
+  const H = "const c = JSON.parse(localStorage.getItem('opsSettleLocal:v1:cfg'));", P1 = "OPS.Settle.clean.DEFAULT_PRICES";
+  const extra = () => pg.evaluate(() => ({ gap: (document.getElementById('priceGapMsg') || {}).textContent || '', ps: document.getElementById('priceSrc').textContent, sh: document.getElementById('shDiff').textContent, deliv: [...document.querySelectorAll('#dayGrid .av-tile')].map(x => x.textContent).find(x => /배달/.test(x)) }));
+  r = await run(H + `c.clean_prices.hist = [{ from: D.slice(0, 8) + '15', prices: ${P1} }]; localStorage.setItem('opsSettleLocal:v1:cfg', JSON.stringify(c));`); let x = await extra();
+  rec('⑩ (C17) 첫 판이 15일부터: 앞 14일 = "단가 판 없는 날 14일(기본값으로 계산)" · 그날 안내 · 첫 판 날짜 · 업체 인쇄 앞 경고 · 그 14일만 확인 대기로 저장, 금액은 그대로', /단가 판 없는 날 14일\(기본값으로 계산\)/.test(r.v) && !/정상 완료/.test(r.v) && /단가 판이 없어 기본값으로 계산했습니다/.test(x.gap) && /첫 판은 .{8}15부터/.test(x.ps) && /단가 판 없는 날 14일/.test(x.sh) && r.saved === '확인 대기' && r.savedAll.filter(s => s === '확인 대기').length === 14 && r.savedAll.filter(s => s === '정상 완료').length === r.n - 14 && r.amt === ok.amt, JSON.stringify({ v: r.v, x, s: r.saved }));
+  r = await run("localStorage.removeItem('opsSettleLocal:v1:cfg');"); x = await extra();
+  rec('⑩ 저장한 판이 하나도 없음: 한 달 모두 기본값이라고 밝힘', new RegExp('단가 판 없는 날 ' + r.n + '일').test(r.v) && /아직 저장한 판이 없습니다/.test(x.ps) && !r.savedAll.includes('정상 완료'), r.v);
+  // 재검수 C23: 배달 타일 설명 = 실제 기준
+  r = await run("svc[D + '__main-1201'].done.dirty = true;"); x = await extra(); const d1 = x.deliv;
+  await pg.evaluate(() => { const i = document.querySelector('[data-dv="main"]'); i.value = '3'; i.dispatchEvent(new Event('change', { bubbles: true })); }); x = await extra();
+  rec('⑪ (C23) 배달 타일: "불출 1건 = 1회"가 아니라 더티룸 표시 · 직접 입력', /1회더티룸 표시$/.test(d1) && /3회직접 입력 \+ 더티룸 표시$/.test(x.deliv) && !/불출/.test(d1 + x.deliv), d1 + ' / ' + x.deliv);
+  await pg.reload(); await pg.waitForFunction(() => window.__settleCleanLoad);
   // 청소표 읽기 실패
   await pg.evaluate(async () => { const S = await SettleStore.ready(); S.api.opsDays = () => Promise.reject(new Error('읽기 실패')); });
   r = await run('');

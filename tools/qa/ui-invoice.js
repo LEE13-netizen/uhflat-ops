@@ -169,7 +169,14 @@ const FAKE = (o) => {
     await upload(p); const id = await id15of(p);
     await p.evaluate(() => { window.__g.mode = 'ok'; window.__cap = []; window.__dl = [];
       window.html2canvas = async el => { const h = document.documentElement, was = h.dataset.theme; h.dataset.theme = 'dark'; const V = c => c.match(/[\d.]+/g).map(Number);
-        const bad = [el, ...el.querySelectorAll('*')].filter(e => { const s = getComputedStyle(e), g = V(s.backgroundColor), c = V(s.color); return (g[3] !== 0 && (Math.min(...g.slice(0, 3)) < 150 || Math.max(...g.slice(0, 3)) - Math.min(...g.slice(0, 3)) > 6)) || Math.max(...c.slice(0, 3)) > 120; }).map(e => e.tagName + '.' + e.className); h.dataset.theme = was; window.__cap.push({ bad, html: el.outerHTML, inDoc: document.body.contains(el) }); return { width: 700, height: 900, toDataURL: () => 'data:image/jpeg;base64,AA' }; };
+        const bad = [el, ...el.querySelectorAll('*')].filter(e => { const s = getComputedStyle(e), g = V(s.backgroundColor), c = V(s.color); return (g[3] !== 0 && (Math.min(...g.slice(0, 3)) < 150 || Math.max(...g.slice(0, 3)) - Math.min(...g.slice(0, 3)) > 6)) || Math.max(...c.slice(0, 3)) > 120; }).map(e => e.tagName + '.' + e.className); 
+        // 이름 겹침: 같은 문서를 앱 CSS가 없는 빈 페이지에 그린 것과 모든 칸의 모양이 같아야 함(앱의 .nb · .note가 새어 들어온 결함, 2026-12-23)
+        const box = document.getElementById('invPdf'), f = document.createElement('iframe'); f.style.cssText = 'position:fixed;left:-20000px;top:0;width:1200px;height:1400px'; document.body.appendChild(f);
+        f.contentDocument.open(); f.contentDocument.write('<!doctype html><html><body style="margin:0"><div id="invPdf" style="' + box.style.cssText + '">' + box.innerHTML + '</div></body></html>'); f.contentDocument.close(); await new Promise(r => setTimeout(r, 200));
+        const KS = ['color', 'background-color', 'border-top', 'border-right', 'border-bottom', 'border-left', 'border-radius', 'padding', 'margin', 'font-family', 'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing', 'text-align', 'vertical-align', 'white-space', 'word-break', 'overflow-wrap', 'display', 'min-width', 'max-width', 'height', 'width', 'font-variant-numeric', 'text-transform', 'opacity', 'box-shadow', 'position'];
+        const A = [...box.querySelectorAll('*')], F = [...f.contentDocument.getElementById('invPdf').querySelectorAll('*')], leak = [];
+        A.forEach((e, i) => { if (e.tagName === 'STYLE' || !F[i]) return; const x = getComputedStyle(e), y = f.contentWindow.getComputedStyle(F[i]), d = KS.filter(k => { const m = x.getPropertyValue(k), n = y.getPropertyValue(k); return m !== n && !(/px$/.test(m) && Math.abs(parseFloat(m) - parseFloat(n)) < .6); }); if (d.length) leak.push(e.tagName + '.' + e.className + ' ' + d.map(k => k + ' ' + x.getPropertyValue(k) + '≠' + y.getPropertyValue(k)).join('; ')); });
+        f.remove(); h.dataset.theme = was; window.__cap.push({ bad, leak: A.length === F.length ? leak : ['칸 수 다름'], html: el.outerHTML, inDoc: document.body.contains(el) }); return { width: 700, height: 900, toDataURL: () => 'data:image/jpeg;base64,AA' }; };
       window.jspdf = { jsPDF: function (o) { window.__pdfOpt = o; this.addImage = (...a) => { window.__img = a.slice(1); }; this.output = () => new Blob(['%PDF-1.3 fake'], { type: 'application/pdf' }); } };
       window.print = () => { window.__printed = true; };
       HTMLAnchorElement.prototype.click = function () { if (this.download) window.__dl.push({ n: this.download, inDlg: !!this.closest('#invDlg') }); }; });
@@ -196,6 +203,7 @@ const FAKE = (o) => {
     rec('⑧ PDF 내용 = 로고 · 발행처 · 손님 · KRW 150,000', /<img src="data:image\/png/.test(c0) && c0.includes('FAKE HOTEL PDF') && c0.includes(NM[0]) && c0.includes('<span class="tc">KRW</span><span class="ta">150,000</span>'), '');
     rec('⑧ 파일 1개 내려받기 = Invoice_1215_20261129.pdf(손님 이름 없음) · 열린 창 안 링크 · 인쇄 창 안 열림', r.dl.length === 1 && r.dl[0].n === 'Invoice_1215_20261129.pdf' && r.dl[0].inDlg && !r.printed, JSON.stringify(r.dl));
     rec('⑧ 다크 모드에서 [PDF 저장]해도 흰 바탕 · 검은 글자(책임 문구 · 손님 성함 포함)', !!r.cap.length && r.cap.every(c => !c.bad.length), JSON.stringify(r.cap.map(c => c.bad)));
+    rec('⑧ 앱 화면 CSS가 인보이스에 새어 들어오지 않음(빈 페이지에 그린 것과 모든 칸 모양이 같음)', !!r.cap.length && r.cap.every(c => !c.leak.length), JSON.stringify(r.cap.map(c => [c.leak.length, c.leak.slice(0, 3)])));
     rec('⑧ 다음 할 일 한 줄 + 감사 기록 pdf 1줄(손님 값 없음)', /PDF 파일을 받았습니다\(Invoice_1215_20261129\.pdf\)/.test(r.msg) && r.notes.filter(n => n.p.fmt === 'pdf').length === 1 && !JSON.stringify(r.notes).includes(NM[0]), r.msg);
     // 도구를 못 불러오면 [인쇄]로 안내
     await p.evaluate(() => { delete window.html2canvas; window.__cap = []; });

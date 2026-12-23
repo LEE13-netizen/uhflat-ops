@@ -167,7 +167,9 @@
   const PAGE_W = +(TW.reduce((a, b) => a + b, 0) * 25.4 / 1440).toFixed(2);   // 192.6mm (Word처럼 오른쪽 여백 쪽으로 조금 나감)
   const PDF_X = 10.8;   // 왼쪽 여백 10mm + 표 들여쓰기(45 twips)
   function docCss(R) {
-    return `${R}{font-family:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo","Noto Sans KR",Arial,sans-serif;color:#000;font-size:10pt;line-height:1.25;margin:0;background:#fff}
+    // 앱 화면 CSS(숫자 배지 .nb · 안내 .note · 표 칸 여백 · 자간)가 양식에 섞이지 않게 먼저 모두 되돌린 뒤 양식 값만 넣는다(2026-12-23). Word 파일은 앱 CSS가 없어 필요 없음
+    const cut = R === "body" ? "" : `${R}{all:initial;display:block}${R} *{all:revert}`;
+    return cut + `${R}{font-family:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo","Noto Sans KR",Arial,sans-serif;color:#000;font-size:10pt;line-height:1.25;margin:0;background:#fff}
       ${R} .pg{width:${PAGE_W}mm;padding:1px;box-sizing:content-box;background:#fff}
       ${R} table.wd{width:${PAGE_W}mm;border-collapse:collapse;table-layout:fixed}
       ${R} table.wd td{padding:0 1.9mm;vertical-align:top;text-align:left;color:#000;overflow-wrap:anywhere;word-break:break-word}

@@ -87,7 +87,7 @@ async function runPull(admin: any, why: string) {
   const t0 = Date.now();
   const root = Deno.env.get("GDRIVE_CLEAN_FOLDER") || "";
   if (!root) throw new SyncError("nofolder", "청소표 상위 폴더가 설정되지 않았습니다");
-  const { data: st } = await admin.from("sync_state").select("file_id, file_modified, layout").eq("source", "clean").maybeSingle();
+  const { data: st } = await admin.from("sync_state").select("file_id, file_modified, layout, last_code, last_msg").eq("source", "clean").maybeSingle();
   const tok = await googleToken();
   // 1) 오늘 파일 찾기(이름 · 시각만)
   const list = await gget(tok, DRIVE + "?" + new URLSearchParams({
@@ -112,31 +112,18 @@ async function runPull(admin: any, why: string) {
   if (!hc.ok) throw new SyncError("header", "청소표 칸 위치가 바뀌었습니다: " + hc.why.slice(0, 3).join(" / "));
   const wb = AD.toWorkbook(await batchGet(tok, f.id, AD.dataRanges(layout, { memo: true })), XLSX, layout);
   const learned = CT.learnFromCleanSheet(wb);
-  // 4) 객실 id(동 이름 → 지점 객실 정보의 동 id) — 파일 올리기와 같은 bmapOf
-  //   ops_docs 표는 service_role이 직접 읽지 못한다(운영 403) — 객실 정보(동 id)는 DB 규칙 0064 함수의 prop.buildings로(2026-12-14, 236 배포 뒤 확인한 숨은 403).
-  //   읽기 실패면 지금처럼 기본 동 id(main · annex)로 간다(bmapOf(null)).
-  const inp = await opsInput(admin, pick.date);
-  const prop = { data: inp && inp.prop ? inp.prop : null };
-  const cf = ROOMS.cleanFrom(learned, ROOMS.bmapOf(prop.data));
-  const dw = await dateGuard(admin, learned, cf, pick.date, inp);
-  const patch = AD.patchOf(cf);
-  if (AD.fakeNamesOn({ SUPABASE_URL: Deno.env.get("SUPABASE_URL"), OPS_FAKE_NAMES: Deno.env.get("OPS_FAKE_NAMES") })) patch.assign = AD.fakeAssign(patch.assign);
-  // 5) 직전 청소표와 비교 → DB 함수 한 번
-  const { data: seen } = await admin.rpc("gsheet_seen_get", { p_date: pick.date });
-  const d = CORE.diff(seen || null, patch);
-  const p = CORE.applyPayload(d, { date: pick.date, fileId: f.id, fileName: f.name, modified: f.modifiedTime, ms: Date.now() - t0, why });
-  const { data: res, error } = await admin.rpc("gsheet_apply_clean", { p });
-  if (error) throw new SyncError("db", "저장 실패(" + (error.code || "") + ")");
-  return Object.assign({ status: d.changed ? "ok" : "nochange", why }, res || {}, await markWarn(admin, dw, why));
+  // 4) · 5) 객실 id → 확인 → 비교 → 저장
+  return (await saveClean(admin, st, learned, pick, t0, why)).out;
 }
 
 // ======== 내일 청소표 자동 생성(DB 규칙 0056, 설계 docs/내일청소표-자동생성-설계.md) ========
 // 방별 청소기준 · UH기준(청소표 C · D열)을 저장 — 새 청소표 줄 순서 · 칸에 쓴다. 숫자만(손님 정보 없음). 실패해도 청소표 반영은 그대로
-async function refPut(admin: any, learned: any, prop: any, date: string) {
+async function refPut(admin: any, learned: any, prop: any, date: string, nowMs: number) {
   try {
+    const doneOk = CORE.doneOk(nowMs, date);   // 09:00 전에 읽은 표의 완료 표시는 올리지 않음(어제 표 복사본일 수 있음) — 기준 숫자는 그대로 올림
     const bm = ROOMS.bmapOf(prop), rooms: Record<string, { c?: number; u?: number; ok?: boolean }> = {};
     ["main", "annex"].forEach(src => Object.entries((learned.master || {})[src] || {}).forEach(([no, m]: [string, any]) => {
-      const ok = MK.fullOk(learned, src, no);   // 결정 177 = 다 · 180 = 가: 전체재실 + 완료 칸 + 정산에서 전체재실 인정(메모 '청소 안 함'이면 아님)
+      const ok = doneOk && MK.fullOk(learned, src, no);   // 결정 177 = 다 · 180 = 가: 전체재실 + 완료 칸 + 정산에서 전체재실 인정(메모 '청소 안 함'이면 아님)
       if (m && (typeof m.c === "number" || typeof m.u === "number" || ok)) rooms[ROOMS.roomId(bm[src], no)] = Object.assign({ c: m.c, u: m.u }, ok ? { ok: true } : {});
     }));
     if (Object.keys(rooms).length) await admin.rpc("gsheet_ref_put", { p: { date, rooms } });
@@ -272,10 +259,34 @@ async function markWarn(admin: any, dw: any, why: string) {
   return { warn: dw.warn };
 }
 
+// 해석한 청소표를 저장하는 한 곳 — 보내기(run) · 끌어오기(runPull)가 함께 쓴다(원칙 4)
+async function saveClean(admin: any, st: any, learned: any, pick: any, t0: number, why: string) {
+  // 4) 객실 id(동 이름 → 지점 객실 정보의 동 id) — 파일 올리기와 같은 bmapOf
+  //   ops_docs 표는 service_role이 직접 읽지 못한다(운영 403) — 객실 정보(동 id)는 DB 규칙 0064 함수의 prop.buildings로(2026-12-14, 236 배포 뒤 확인한 숨은 403).
+  //   읽기 실패면 지금처럼 기본 동 id(main · annex)로 간다(bmapOf(null)).
+  const f = pick.file, inp = await opsInput(admin, pick.date), prop = inp && inp.prop ? inp.prop : null, bm = ROOMS.bmapOf(prop);
+  const cf = ROOMS.cleanFrom(learned, bm);
+  const dw = await dateGuard(admin, learned, cf, pick.date, inp);
+  const { data: seen, error: seenErr } = await admin.rpc("gsheet_seen_get", { p_date: pick.date });
+  if (seenErr) throw new SyncError("db", "직전 청소표 읽기 실패(" + (seenErr.code || "") + ")");   // 못 읽은 것을 "첫 읽기"로 보지 않는다
+  // D2(2026-12-23): 줄이 비었거나 크게 줄면 저장하지 않는다(숫자만 기록)
+  const g = CORE.rowGuard({ prev: seen || null, kinds: cf.kinds, resvRooms: inp && inp.rooms, bm, date: pick.date, last: st, nowMs: t0 });
+  if (!g.ok) throw new SyncError(g.code, g.msg);
+  if (g.accepted) console.log(JSON.stringify({ guard: "shrunk", accepted: true, date: pick.date }));
+  const patch = AD.patchOf(cf);
+  if (AD.fakeNamesOn({ SUPABASE_URL: Deno.env.get("SUPABASE_URL"), OPS_FAKE_NAMES: Deno.env.get("OPS_FAKE_NAMES") })) patch.assign = AD.fakeAssign(patch.assign);
+  // 5) 직전 청소표와 비교 → DB 함수 한 번
+  const d = CORE.diff(seen || null, patch);
+  const p = CORE.applyPayload(d, { date: pick.date, fileId: f.id, fileName: f.name, modified: f.modifiedTime, ms: Date.now() - t0, why });
+  const { data: res, error } = await admin.rpc("gsheet_apply_clean", { p });
+  if (error) throw new SyncError("db", "저장 실패(" + (error.code || "") + ")");
+  return { prop, out: Object.assign({ status: d.changed ? "ok" : "nochange", why }, res || {}, await markWarn(admin, dw, why)) };
+}
+
 async function run(admin: any, b: any, t0: number) {
   const root = Deno.env.get("GDRIVE_CLEAN_FOLDER") || "";
   if (!root) throw new SyncError("nofolder", "청소표 폴더가 설정되지 않았습니다");
-  const { data: st } = await admin.from("sync_state").select("file_id, file_modified, layout").eq("source", "clean").maybeSingle();
+  const { data: st } = await admin.from("sync_state").select("file_id, file_modified, layout, last_code, last_msg").eq("source", "clean").maybeSingle();
   const layout = (st && st.layout) || AD.LAYOUT;
   const pick = chooseFile(b, root, t0);
   const f = pick.file;
@@ -294,23 +305,10 @@ async function run(admin: any, b: any, t0: number) {
   if (!hc.ok) throw new SyncError("header", "청소표 칸 위치가 바뀌었습니다: " + hc.why.slice(0, 3).join(" / "));
   const wb = AD.toWorkbook({ valueRanges: vr.slice(head.length) }, XLSX, layout);
   const learned = CT.learnFromCleanSheet(wb);
-  // 4) 객실 id(동 이름 → 지점 객실 정보의 동 id) — 파일 올리기와 같은 bmapOf
-  //   ops_docs 표는 service_role이 직접 읽지 못한다(운영 403) — 객실 정보(동 id)는 DB 규칙 0064 함수의 prop.buildings로(2026-12-14, 236 배포 뒤 확인한 숨은 403).
-  //   읽기 실패면 지금처럼 기본 동 id(main · annex)로 간다(bmapOf(null)).
-  const inp = await opsInput(admin, pick.date);
-  const prop = { data: inp && inp.prop ? inp.prop : null };
-  const cf = ROOMS.cleanFrom(learned, ROOMS.bmapOf(prop.data));
-  const dw = await dateGuard(admin, learned, cf, pick.date, inp);
-  const patch = AD.patchOf(cf);
-  if (AD.fakeNamesOn({ SUPABASE_URL: Deno.env.get("SUPABASE_URL"), OPS_FAKE_NAMES: Deno.env.get("OPS_FAKE_NAMES") })) patch.assign = AD.fakeAssign(patch.assign);
-  // 5) 직전 청소표와 비교 → DB 함수 한 번
-  const { data: seen } = await admin.rpc("gsheet_seen_get", { p_date: pick.date });
-  const d = CORE.diff(seen || null, patch);
-  const p = CORE.applyPayload(d, { date: pick.date, fileId: f.id, fileName: f.name, modified: f.modifiedTime, ms: Date.now() - t0, why: "push" });
-  const { data: res, error } = await admin.rpc("gsheet_apply_clean", { p });
-  if (error) throw new SyncError("db", "저장 실패(" + (error.code || "") + ")");
-  await refPut(admin, learned, prop && prop.data, pick.date);
-  return Object.assign({ status: d.changed ? "ok" : "nochange" }, res || {}, await markWarn(admin, dw, "push"));
+  // 4) · 5) 객실 id → 확인 → 비교 → 저장
+  const r = await saveClean(admin, st, learned, pick, t0, "push");
+  await refPut(admin, learned, r.prop, pick.date, t0);
+  return r.out;
 }
 
 Deno.serve(async (req) => {

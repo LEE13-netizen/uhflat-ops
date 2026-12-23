@@ -111,6 +111,16 @@ ok(!googleCalled, "서버는 구글을 부르지 않음(보내기 방식)");
 let nApply = count("gsheet_apply_clean"); s = await script();
 ok(s.file.status === "nochange" && !s.data && count("gsheet_apply_clean") === nApply && last("gsheet_sync_mark")?.body.p.status === "nochange", "수정 시각 같음 → 읽을 칸을 주지 않고 \"변경 없음\"(성공으로 표시)");
 
+// 2-1) 전체재실 마침(ok)은 그날 09:00(한국)부터만 올림 — 새벽에 읽은 어제 표 복사본의 완료 표시가 오늘 완료로 굳지 않게(2026-12-23)
+{
+  const real = Date.now, at = (h: string) => Date.parse(today + "T" + h + ":00+09:00");
+  const oks = () => Object.values(last("gsheet_ref_put")!.body.p.rooms).filter((v: any) => v.ok).length, us = () => Object.values(last("gsheet_ref_put")!.body.p.rooms).filter((v: any) => typeof v.u === "number").length;
+  const keep = [state.file_id, state.file_modified], keepSeen = seen, R: number[][] = [];
+  for (const h of ["00:16", "08:59", "09:00"]) { Date.now = () => at(h); state.file_modified = null; const n = count("gsheet_ref_put"); s = await script(); R.push([oks(), us(), count("gsheet_ref_put") - n]); }
+  Date.now = real; [state.file_id, state.file_modified] = keep; seen = keepSeen;
+  ok(R.every(x => x[2] === 1) && R[0][0] === 0 && R[1][0] === 0 && R[2][0] > 0 && R[0][1] > 0 && R[0][1] === R[2][1], "00:16 · 08:59 읽기 = 마침 0건(기준 숫자는 그대로), 09:00 읽기 = 마침 " + R[2][0] + "건");
+}
+
 // 3) 부르는 사람 확인
 const heads: Record<string, string>[] = [{}, { "x-sync-secret": "wrong" }, { "x-sync-secret": "push-secre" }, { "x-sync-secret": "push-secret-x" }, { "x-sync-secret": "" }, { Authorization: "Bearer tok-fo" }];
 const bad = []; for (const h of heads) bad.push(await post({ step: "plan" }, h));
@@ -181,6 +191,21 @@ tryOk = false; r = await post({ step: "file", files: files(), chains: { FILE1: c
 ok(r.status === "skip", "1분 안에 다시 오면 건너뜀(DB가 판단)");
 r = await post("{not json"); const r2 = await post({ step: "x" }); const r3 = await post({ step: "data", values: "x".repeat(2_100_000) });
 ok(r._status === 400 && r2._status === 400 && r3._status === 413, "JSON 아님 · 모르는 단계 → 400, 2MB 넘음 → 413");
+
+// 10-1) D2: 줄이 사라진 청소표는 저장하지 않고 멈춤 → 채워지면 저절로 풀림(가짜 청소표는 방이 적어 예약표 쪽 방 수를 크게 둔다)
+{
+  const keep = MKS.rooms, keepSeen = seen, kinds = Object.keys(seen || {}).filter(id => seen[id].k), big: any = {};
+  for (let i = 0; i < 30; i++) { big["main-" + (301 + i)] = { clean: "재실청소" }; big["annex-" + (301 + i)] = { clean: "재실청소" }; }
+  const blank = (vals: any[]) => vals.map((v: any, i: number) => i < 4 ? v : { values: [] });
+  MKS.rooms = big; seen = null; nApply = count("gsheet_apply_clean"); const nRef = count("gsheet_ref_put"); modified = "2026-12-08T03:20:00Z"; s = await script(blank);
+  const m1 = last("gsheet_sync_mark")?.body.p;
+  ok(kinds.length > 0 && s.data?.status === "fail" && s.data.code === "shrunk" && m1.status === "fail" && m1.code === "shrunk" && count("gsheet_apply_clean") === nApply && count("gsheet_ref_put") === nRef, "빈 청소표 → 저장 0 · 멈춤 기록: " + s.data?.msg);
+  Object.assign(state, { last_code: m1.code, last_msg: m1.msg }); s = await script(blank);
+  ok(s.file.status === "need" && s.data?.code === "shrunk", "멈춘 동안에도 다음 확인 때 시트를 다시 읽음(수정 시각이 같아도)");
+  MKS.rooms = keep; seen = keepSeen; s = await script();
+  ok(/^(ok|nochange)$/.test(s.data?.status) && count("gsheet_apply_clean") === nApply + 1, "시트가 채워짐 → 저절로 반영");
+  Object.assign(state, { last_code: null, last_msg: null });
+}
 
 const outs = calls.filter(c => c.rpc === "gsheet_sync_mark").map(c => JSON.stringify(c.body));
 ok(outs.every(o => !Object.values(fx.secret).some((v: any) => o.includes(String(v))) && !/정비 부탁|수건 4장|문자 주세요|박가짜|김가짜/.test(o)), "모든 실패 · 변경 없음 기록에 비번 · 연락처 · 메모 · 이름 0");

@@ -83,7 +83,7 @@
   const cleanType = t => { t = String(t || "").trim(); const i = t.lastIndexOf("["); return i > 0 && t.indexOf("]", i) < 0 ? t.slice(0, i).trim() : t; };
   function btn(id, sp, info) {
     if (!can()) return "";
-    return `<button type="button" class="btn sm" data-inv="${esc(id)}" data-ci="${esc((sp && sp.start) || "")}" data-out="${esc((sp && sp.co) || "")}" data-no="${esc((info && info.no) || "")}" data-type="${esc((info && info.type) || "")}" data-date="${esc((info && info.date) || "")}">인보이스</button>`;
+    return `<button type="button" class="btn sm" data-inv="${esc(id)}" data-ci="${esc((sp && sp.start) || "")}" data-out="${esc((sp && sp.co) || "")}" data-no="${esc((info && info.no) || "")}" data-type="${esc((info && info.type) || "")}" data-date="${esc((info && info.date) || "")}" data-qd="${esc((info && (info.qd || info.date)) || "")}">인보이스</button>`;
   }
 
   function dlg() {
@@ -94,7 +94,8 @@
   function open(b) {
     if (!can()) return;
     const id = b.dataset.inv, date = b.dataset.date;
-    const x = OPS.Guest.peek(id, date), r = (x && x.row) || {};
+    // [web] 2026-12-23 재검수 A6: 객실 창에 보이던 그 손님 줄만(qd = 그 줄을 부른 날짜). 입실일이 다르면 다른 손님이므로 쓰지 않는다
+    const x = OPS.Guest.peek(id, b.dataset.qd || date), r = (x && x.row && (!b.dataset.ci || x.row.ci === b.dataset.ci) && x.row) || {};
     const ci = r.ci || b.dataset.ci || "", co = r.out || b.dataset.out || "", n = nights(ci, co);
     S.d = {
       room: id, date: date || "", no: b.dataset.no || "", type: cleanType(b.dataset.type || ""), rooms: b.dataset.no || "",

@@ -115,6 +115,9 @@ async function withLinks(page) {
     await page.evaluate(() => OPS.Chat.refresh()); await page.waitForTimeout(500);
     const r1 = await page.evaluate(() => { const L = [...document.querySelectorAll('#chatPane .chmulti')]; const x = L[L.length - 1]; return x ? { t: x.textContent, li: x.querySelectorAll('li').length, cx: x.querySelectorAll('[data-chcx]').length } : null; });
     rec('③ 결과 줄 = 이 글에서 3건 · 건마다 접수 · 건마다 [취소]', r1 && /이 글에서 3건/.test(r1.t) && r1.li === 3 && (r1.t.match(/접수/g) || []).length === 3 && r1.cx === 3, JSON.stringify(r1));
+    // 2026-12-23 재검수 A15: 「진행 중」 = 글 수가 아니라 업무 수(한 글 3건 = 3). 커맨드 센터 칸(embed)에 붙였을 때만 숫자가 있음
+    { const k = await page.evaluate(() => { const h = document.createElement('div'); h.style.width = '700px'; document.body.appendChild(h); OPS.Chat.attach(h); const t = OPS.Chat.kpi(); OPS.Chat.detach(); h.remove(); if (OPS.Chat.open) OPS.Chat.open(); return t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '); }); await page.waitForTimeout(300);
+      rec('③ 「진행 중」 숫자 = 업무 3건(글 1개)', /진행 중 3 /.test(k), k); }
     await page.evaluate(() => { const L = [...document.querySelectorAll('#chatPane .chmulti')]; L[L.length - 1].querySelectorAll('[data-chcx]')[1].click(); }); await page.waitForTimeout(800);
     const r2 = await page.evaluate(() => { const L = [...document.querySelectorAll('#chatPane .chmulti')]; const x = L[L.length - 1]; return [...x.querySelectorAll('li')].map(l => (l.querySelector('b') || {}).textContent); });
     rec('③ 둘째 건 [취소] → 그 기록만 취소 · 나머지 접수 그대로', r2.join() === '접수,취소,접수', JSON.stringify(r2));

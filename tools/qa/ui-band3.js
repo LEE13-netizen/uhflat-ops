@@ -56,7 +56,7 @@ const bar = page => page.evaluate(() => { const b = document.getElementById('ope
       return { h: Math.round(o.getBoundingClientRect().height), over: document.documentElement.scrollWidth - innerWidth, tog: v(t) ? t.textContent.trim() : '', togH: v(t) ? Math.round(t.getBoundingClientRect().height) : 0,
         pg: [...o.querySelectorAll('.obpg')].filter(v).map(e => { const r = e.getBoundingClientRect(); return { t: e.textContent.replace(/\s+/g, ' ').trim(), h: Math.round(r.height), in: r.left >= 0 && r.right <= innerWidth + 1 }; }) }; });
     const m1 = await m();
-    rec('④ 휴대폰(긴급 있음): 띠 60px 이하 · 진행 막대는 접힘 · [퇴실 n/전체 · 입실 n/전체 ▾] 44px', m1.h <= 60 && m1.over <= 0 && !m1.pg.length && /퇴실 \d+\/\d+/.test(m1.tog) && /입실 \d+\/\d+/.test(m1.tog) && m1.togH >= 44, JSON.stringify(m1));
+    rec('④ 휴대폰(긴급 있음): 띠 60px 이하 · 진행 막대는 접힘 · [퇴실 n/전체 · 입실 n/전체 ▾] 44px', m1.h <= 60 && m1.over <= 0 && !m1.pg.length && /퇴실 \d+\/\d+/.test(m1.tog) && /입실 준비 \d+\/\d+/.test(m1.tog) && m1.togH >= 44, JSON.stringify(m1));
     await page.click('#openbar [data-obprog]'); await page.waitForTimeout(200); const m2 = await m();
     rec('④ 펼치면 막대가 옆으로 밀지 않고 모두 화면 안 · 44px · 짧은 이름("퇴실 32/114")', m2.pg.length >= 2 && m2.pg.every(x => x.in && x.h >= 44 && /^(퇴실( 처리)?|입실( 준비)?|재실 안내) \d+\/\d+/.test(x.t)) && m2.over <= 0, JSON.stringify(m2.pg));
     await ctx.close(); }

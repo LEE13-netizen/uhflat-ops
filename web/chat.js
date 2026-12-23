@@ -871,6 +871,13 @@
     if (!m.ref_id) return [];
     const r = S.ref.get(m.id); return [r ? (r.gone ? "cancel" : r.state) : "open"];
   }
+  // 글에 연결된 업무마다 [같은 기록이면 같은 열쇠, 상태]
+  function jobKeys(m) {
+    if (!m || m.kind !== "user" || m.deleted_at) return [];
+    const mp = multiOf(m), one = (k, r, d) => { const st = r ? (r.gone ? "cancel" : r.state) : d; return st ? [[r && r.ref ? (r.col || "") + "|" + r.ref : k, st]] : []; };
+    if (mp) return (mp.list || []).flatMap((q, i) => one(m.id + ":" + i, S.ref.get(m.id + ":" + i), null));
+    return m.ref_id ? one((m.ref_col || "") + "|" + m.ref_id, S.ref.get(m.id), "open") : [];
+  }
   function jobOf(m) {
     const L = jobStates(m); if (!L.length) return null;
     const open = L.some(x => x === "open" || x === "doing");
@@ -921,7 +928,10 @@
   addEventListener("ops:notices", () => { if (S.embed) paintTabs(); });
   function statHtml() {
     let doing = 0, late = 0, done = 0;
-    S.order.forEach(id => { const j = jobOf(S.msgs.get(id)); if (!j) return; if (j.open) doing++; if (j.late) late++; if (j.done) done++; });
+    // 2026-12-23 재검수 A15: 글 수가 아니라 업무 수 — 한 글에 3건이면 3, 두 글이 같은 불출에 연결됐으면(결정 354) 1. 거르기는 지금처럼 그 업무가 있는 글
+    const J = new Map();
+    S.order.forEach(id => { const m = S.msgs.get(id), at = m ? new Date(m.at).getTime() : 0; jobKeys(m).forEach(([k, s]) => { const o = J.get(k); if (!o || at < o.at) J.set(k, { s, at, day: o ? o.day || dayKey(m.at) === todayKey() : dayKey(m.at) === todayKey() }); else if (dayKey(m.at) === todayKey()) o.day = true; }); });
+    J.forEach(o => { if (o.s === "open" || o.s === "doing") { doing++; if (Date.now() - o.at > LATE_MIN * 60000) late++; } else if (o.s === "done" && o.day) done++; });
     const t = (k, nm, n, cls, extra) => `<button type="button" class="chst${cls ? " " + cls : ""}${n ? "" : " zero"}" ${extra || `data-chstf="${k}"`} aria-pressed="${k === "need" ? S.needOnly : S.stf === k}"><span>${nm}</span> <b>${n}</b></button>`;
     return t("doing", "진행 중", doing, "") + t("need", "확인 필요", S.need.size, "warn", `data-chneed="1"`) + t("late", "기한 지남", late, "hot") + t("done", "오늘 완료", done, "ok");
   }

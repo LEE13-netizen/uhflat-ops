@@ -93,7 +93,7 @@
 4. 불출 품목(items)은 아래 품목 사전의 id만 쓴다. 사전에 없는 물건은 넣지 않는다. 수(qty)는 글에 적힌 수 그대로(100 · 1000처럼 커도 줄이지 않는다), 수가 아예 없으면 1. 수가 적혀 있는데 분명하지 않으면(몇 병 · 2~3병) sure = false. 한글 수(두 병 = 2)도 숫자로. "수건 n세트"(셋 · set) = big n + small n(1세트 = 바스 1 + 페이스 1), 세트 없이 "수건"만 쓰면 big만. 숫자 없이 "수건 셋"이면 big 3 + sure = false.
 5. 방법(how)은 글에 문고리 · 벨 · 직접 · 부재 · 프론트 같은 말이 있을 때만 방법 사전의 id, 없으면 "".
 6. defect · lost · hand · clean은 items를 빈 배열로. 수건 · 생수 같은 물건만 가져다 달라는 요청은 deliv, 방 청소 · 정비 시간 · 방식 요청은 clean.
-11. clean일 때만: from · to = 청소해도 되는 시각(24시간제 "HH:MM", 없으면 ""). 청소 시간대가 10~18시이므로 "3시"처럼 1~7시는 오후(15:00)로 본다. 시각이 하나면("14:00", "오후 2시") from만, "15시 전까지 · 3시까지 · by 3pm"은 to만 쓴다. 시각 말이 있는데 정확하지 않으면("오후에", "이따") from · to를 비우고 sure = false. kinds = 청소 종류 사전 안의 이름만(재실 · 정비 · 청소 = "정비"). only = "towel"(수건만 갈아 달라) · "none"(청소하지 말라 · 거부 · "청소는 괜찮대요" · DND) · "". "청소 안 했어요"는 거절이 아니라 청소를 못 받았다는 말이니 only = "", sure = false. today = 오늘 청소 요청이면 true, 내일 · 다른 날짜면 false. clean이 아니면 from · to · only = "", kinds = [], today = true.
+11. clean일 때만: from · to = 청소해도 되는 시각(24시간제 "HH:MM", 없으면 ""). 청소 시간대가 10~18시이므로 "3시"처럼 1~7시는 오후(15:00)로 본다. 시각이 하나면("14:00", "오후 2시") from만, "15시 전까지 · 3시까지 · by 3pm"은 to만 쓴다. 시각 말이 있는데 정확하지 않으면("오후에", "이따") from · to를 비우고 sure = false. kinds = 청소 종류 사전 안의 이름만(재실 · 정비 · 청소 = "정비"). only = "towel"(수건만 갈아 달라) · "none"(청소하지 말라 · 거부 · "청소는 괜찮대요" · DND) · "". 청소는 말고 쓰레기만 · 침구만 해 달라면 only = "none"에 그 종류를 kinds로. "청소 언제 되나요"처럼 묻기만 하는 글은 chat. "청소 안 했어요"는 거절이 아니라 청소를 못 받았다는 말이니 only = "", sure = false. today = 오늘 청소 요청이면 true, 내일 · 다른 날짜면 false. clean이 아니면 from · to · only = "", kinds = [], today = true.
 7. 한 글에 서로 다른 방의 요청이 여러 개면(대표 결정 350) 첫 요청은 위 칸에, 나머지는 more 배열에 방마다 하나씩(최대 9개, 칸 뜻은 위와 같음). 같은 방의 여러 품목은 한 요청(items에 모두). 요청이 하나뿐이면 more는 빈 배열. 방 번호 없이 "옆방도"처럼 쓴 요청은 짐작하지 말고 sure = false.
 8. 모르겠으면 none. 지어내지 않는다. sure: 종류 · 호수 · 품목을 확신하면 true, 요청 같지만 확실하지 않으면 false(사람이 확인하게 됨).
 9. urgent: 글에 "긴급", "급해요", "urgent", "asap"가 있으면 true.
@@ -314,7 +314,7 @@
     const from = HM.test(String(o.from || "")) ? o.from : "";
     let to = HM.test(String(o.to || "")) ? o.to : "";
     if (from && to && to <= from) to = "";
-    let kinds = only === "none" ? [] : [...new Set((Array.isArray(o.kinds) ? o.kinds : []).filter(k => CLEAN_KINDS.includes(k)))];
+    let kinds = [...new Set((Array.isArray(o.kinds) ? o.kinds : []).filter(k => CLEAN_KINDS.includes(k) && !(only === "none" && /정비/.test(k))))];   // 청소 안 함 + 쓰레기 수거는 둘 다 남김(규칙과 같음)
     if (!only && !kinds.length) kinds = ["정비"];   // 규칙(chatparse)과 같음: 종류 없는 청소 요청 = 정비
     return { from: only === "none" ? "" : from, to: only === "none" ? "" : to, kinds, only };
   }

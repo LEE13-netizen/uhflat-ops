@@ -221,6 +221,7 @@ ok(C.CLEAN_KINDS.every(k => mig.includes("'" + k + "'")) && /'clean'/.test(mig),
   eq(go({ items: [{ id: 'water', qty: 2 }] }, [mo({ items: [{ id: 'big', qty: 3 }] })]), 'deliv:main-1713:water2+big3', '같은 방 불출 둘 = 하나로 합침(물건 안 빠짐)');
   eq(go({ items: [{ id: 'water', qty: 2 }] }, [mo({ items: [{ id: 'water', qty: 5 }] })]), 'deliv:main-1713:water2!check', '같은 물건의 수가 다르면 확인 필요');
   eq(go({ kind: 'chat', room: '' }, [mo({ items: [{ id: 'water', qty: 2 }] })]), 'deliv:main-1713:water2', '첫 칸이 인사여도 요청이 남음'); }
+x = P(cn({ room: '1405', only: 'none', kinds: ['정비', '쓰레기 수거'] }), '1405 no cleaning, trash only', 'main'); eq([x.only, x.kinds], ['none', ['쓰레기 수거']], '청소 안 함 + 쓰레기 수거를 함께 남김(N1)');
 // ⑩ 한 글 여러 요청(결정 350 = 가, 0088): more → kind multi · 방마다 하나 · 인사 · 같은 방 다시는 빠짐 · more 없으면 지금 모양
 {
   const rq = C.parseRequest("1713 생수 2병, 1405 에어컨 안 돼요", DICT);

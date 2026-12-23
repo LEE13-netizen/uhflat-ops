@@ -329,6 +329,8 @@
       const r = cur && cur.reply, x = OPS.Svc.reqPick && OPS.Svc.reqPick(cur, q, qAt) === "sheet" ? q : r && r.type === "time" ? r : null;
       return x && x.from && x.to ? Object.assign({ from: x.from, to: x.to, kept: true }, x.noRet ? { noRet: true } : {}) : null;
     },
+    // 청소는 안 해도 쓰레기 · 침구는 해 달라는 글(재검수 N1): 청소 X의 글 칸에 함께("쓰레기 수거" → 키핑 화면은 「쓰레기·수건만」으로 보임)
+    withKinds: (txt, pz) => [txt].concat((pz.kinds || []).filter(k => k !== "정비" && k !== "전체 정비" && !(txt && k === "수건 교체"))).filter(Boolean).join(" + "),
     // 수건만 요청 글: 장수를 썼으면 "수건만 2장"(서버 해석에는 장수 칸이 없어 이 기기에서 글을 다시 읽음)
     async towelTxt(msgId, pz) {
       if (pz.tq) return pz.tq;
@@ -343,8 +345,8 @@
       const cur = await OPS.Store.get("roomSvc", sid);
       if (cur && cur.done) throw new Error("이 방은 오늘 청소가 끝났습니다 — 청소표에서 확인해 주세요");
       let doc, w = null, add = false;
-      if (pz.only === "none") doc = await OPS.Svc.replyRefuse(date, pz.rid, cur || null, me, "", msgId);
-      else if (pz.only === "towel") doc = await OPS.Svc.replyRefuse(date, pz.rid, cur || null, me, await D.towelTxt(msgId, pz), msgId);
+      if (pz.only === "none") doc = await OPS.Svc.replyRefuse(date, pz.rid, cur || null, me, D.withKinds("", pz), msgId);
+      else if (pz.only === "towel") doc = await OPS.Svc.replyRefuse(date, pz.rid, cur || null, me, D.withKinds(await D.towelTxt(msgId, pz), pz), msgId);
       else {
         w = (!pz.from && !pz.to && await D.keptWin(date, pz.rid, cur)) || D.cleanWin(pz);   // 시각을 안 쓴 요청은 넣어 둔 시간을 덮지 않음
         // 먼저 넣은 요청의 종류 · 메모는 지우지 않고 더함(2026-12-23 — "11~15 정비" 뒤에 "쓰레기도 수거"를 쓰면 정비가 사라지던 것). 청소 안 함 · 수건만이었으면 새 요청으로 바뀜

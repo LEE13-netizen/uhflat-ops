@@ -416,7 +416,7 @@
     return p;
   }
   function cleanTxt(p) {
-    const w = p.only === "none" ? "청소 안 함" : p.only === "towel" ? "수건만(청소 X)" : (p.from ? (p.to ? p.from + "~" + p.to : p.from + "~(복귀 모름)") : p.to ? p.to + " 전까지" : "시간 없음 → 넣어 둔 시간(없으면 기본 정비 시간대)") + " · " + ((p.kinds || []).length ? p.kinds.join(" + ") : "정비");
+    const w = p.only ? (p.only === "none" ? "청소 안 함" : "수건만(청소 X)") + ((p.kinds || []).some(k => k !== "정비" && k !== "전체 정비") ? " + " + p.kinds.filter(k => k !== "정비" && k !== "전체 정비").join(" + ") : "") : (p.from ? (p.to ? p.from + "~" + p.to : p.from + "~(복귀 모름)") : p.to ? p.to + " 전까지" : "시간 없음 → 넣어 둔 시간(없으면 기본 정비 시간대)") + " · " + ((p.kinds || []).length ? p.kinds.join(" + ") : "정비");
     return "청소 요청 · " + roomTxt(p) + " · " + w + (p.pm ? " · ⚠ 오후로 봄" : "");
   }
   // 실제로 저장된 시간(재검수 A4) — 청소표에 들어간 값 그대로

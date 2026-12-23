@@ -39,7 +39,7 @@ const setup = async (b, { lang = 'ko', time }) => {
 };
 const start = async (P, id) => { await P.locator(`[data-fsrow="${id}"] [data-svc="start"]`).click(); await P.waitForTimeout(700); };
 const win = P => P.evaluate(() => { const d = document.getElementById('dlg'), b = document.getElementById('dlgBody'); if (!d.open) return { open: false }; const e = b.querySelector('.wkend'), t = document.getElementById('opsToast');
-  return { open: true, end: e ? e.textContent.trim() : '', off: e ? e.disabled : null, fail: (b.querySelector('.wkfail') || {}).textContent || '', on: (b.querySelector('.lnpick .on') || {}).dataset ? b.querySelector('.lnpick .on').dataset.lnpick : '', sum: (b.querySelector('.lnsum') || {}).textContent || '', dirty: [...b.querySelectorAll('.wkdirty button')].map(x => x.getAttribute('aria-pressed') || x.className).join(), toast: t && /\bon\b/.test(t.className) ? t.textContent : '', over: b.scrollWidth - b.clientWidth }; });
+  return { open: true, end: e ? e.textContent.trim() : '', off: e ? e.disabled : null, okTxt: /모두 기록했습니다/.test(b.textContent), fail: (b.querySelector('.wkfail') || {}).textContent || '', on: (b.querySelector('.lnpick .on') || {}).dataset ? b.querySelector('.lnpick .on').dataset.lnpick : '', sum: (b.querySelector('.lnsum') || {}).textContent || '', dirty: [...b.querySelectorAll('.wkdirty button')].map(x => x.getAttribute('aria-pressed') || x.className).join(), toast: t && /\bon\b/.test(t.className) ? t.textContent : '', over: b.scrollWidth - b.clientWidth }; });
 (async () => {
   const b = await chromium.launch();
   { // ① ② 영어
@@ -61,7 +61,7 @@ const win = P => P.evaluate(() => { const d = document.getElementById('dlg'), b 
       if (dirty) { await P.locator('#dlg .wkdirty button').first().click(); await P.waitForTimeout(150); }
       const v0 = await win(P); await P.evaluate(() => { window.__fail = true; window.__failN = 0; });
       await P.locator('#dlg .wkend').click(); await P.waitForTimeout(1500); const v = await win(P), d1 = await doc(P, D, id);
-      rec(`③ ${nm} 저장 실패: 창이 그대로 열려 있고 "저장 안 됨 · 다시 보내기" · 고른 값 그대로${dirty ? ' · 더티룸 표시 그대로' : ''} · 서버 기록 없음`, v.open && v.end === '저장 안 됨 · 다시 보내기' && v.off === false && /고른 것은 그대로/.test(v.fail) && v.on === 'diff' && v.sum === v0.sum && !!v.sum && v.dirty === v0.dirty && !d1[act] && !/Failed to fetch/.test(v.fail) && !v.toast, JSON.stringify(v));
+      rec(`③ ${nm} 저장 실패: 창이 그대로 열려 있고 "저장 안 됨 · 다시 보내기" · 고른 값 그대로${dirty ? ' · 더티룸 표시 그대로' : ''} · 서버 기록 없음`, v.open && v.end === '저장 안 됨 · 다시 보내기' && v.off === false && /고른 것은 그대로/.test(v.fail) && v.on === 'diff' && v.sum === v0.sum && !!v.sum && v.dirty === v0.dirty && !d1[act] && !/Failed to fetch/.test(v.fail) && !v.toast && !v.okTxt, JSON.stringify(v));
       await P.locator('#dlgX').click(); await P.waitForTimeout(400);
       const ln = await P.evaluate(id => { const r = document.querySelector(`[data-fsrow="${id}"]`); return { t: r.textContent.replace(/\s+/g, ' '), ln: [...r.querySelectorAll('.lnl:not(.no)')].map(x => x.textContent).join() }; }, id);
       rec(`③ ${nm} 닫으면 줄 = [기록 이어 하기 ▶] · "린넨 n"으로 기록된 것처럼 보이지 않음`, /기록 이어 하기/.test(ln.t) && !ln.ln, JSON.stringify(ln));

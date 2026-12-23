@@ -5849,16 +5849,20 @@
   function obFit() {
     const bar = $("openbar"), row = bar && bar.querySelector(".obr"); if (!row || !row.clientWidth) return;
     const more = row.querySelector(".ob.more"), C = [...row.querySelectorAll(".ob:not(.more)")], sep = row.querySelector(".obsep");
-    bar.classList.remove("ob2"); C.forEach(e => { e.hidden = false; }); if (sep) sep.hidden = false; if (!more || st.obMore) return;
-    more.hidden = true; const V = C.filter(e => e.offsetWidth), room = () => row.scrollWidth <= row.clientWidth + 1;
+    bar.classList.remove("ob2", "obtight", "ob1"); C.forEach(e => { e.hidden = false; }); if (sep) sep.hidden = false; if (!more || st.obMore) return;
+    more.hidden = true; const V = C.filter(e => e.offsetWidth), room = () => { const R = row.getBoundingClientRect().right + .5; return [...V, more].every(e => e.hidden || e.getBoundingClientRect().right <= R); };   // 소수점까지 잰다 — scrollWidth는 정수로 반올림해 글꼴에 따라 [+n]이 1~2px 밖으로 나갔다
     if (!V.length || room()) return;
     const red = e => e.classList.contains("hot");
     let long = true;   // 「급함 2 · 전체 7」 = 숨은 것 7개 중 급한 것 2개. 폭이 모자라 칩이 덜 보이게 되면 「급 2 · +7」
     const show = n => { V.forEach((e, i) => { e.hidden = i >= n; }); if (sep) sep.hidden = !V.slice(0, n).some(e => !red(e)); const H = V.slice(n);
       more.hidden = !H.length; const hr = H.filter(red).length; more.textContent = !hr ? "+" + H.length : long ? `급함 ${hr} · 전체 ${H.length}` : `급 ${hr} · +${H.length}`; more.classList.toggle("hot", H.some(red)); more.title = "안 보이는 알림: " + H.map(e => e.textContent.replace(/[▾▴]/g, "").replace(/\s+/g, " ").trim()).join(" · "); return H; };
     const fit = ok => { let a = 1, b = V.length; while (a < b) { const m = (a + b + 1) >> 1; show(m); if (ok()) a = m; else b = m - 1; } return show(a); };
-    let H = fit(room); if (H.some(red)) { long = false; const h2 = fit(room); if (h2.length === H.length) { long = true; show(V.length - H.length); if (!room()) { long = false; show(V.length - H.length); } } H = h2; }
-    if (H.some(red) && innerWidth > 600) { bar.classList.add("ob2"); const h = V[0].offsetHeight; fit(() => row.scrollHeight <= h * 2 + 14); }
+    let H = fit(room);   // 급한 것이 숨으면 차례로: 짧은 [급 n · +m] → 휴대폰은 칩 여백까지 줄임(obtight). 칩이 더 보일 때만 바꾼다
+    if (H.some(red)) for (const [l, t] of innerWidth > 600 ? [[false, false]] : [[false, false], [false, true]]) {
+      const was = [long, bar.classList.contains("obtight")], n = H.length, set = (a, b) => { long = a; bar.classList.toggle("obtight", b); };
+      const ok = room(); set(l, t); const h2 = fit(room); if (h2.length < n || (!ok && room())) H = h2; else { set(...was); H = show(V.length - n); } }
+    if (!room()) bar.classList.add("ob1");   // 그래도 넘치면 [+n]은 그대로 두고 칩이 줄어든다
+    if (H.some(red) && innerWidth > 600) { bar.classList.add("ob2"); bar.classList.remove("ob1"); const h = V[0].offsetHeight; fit(() => row.scrollHeight <= h * 2 + 14); }
   }
   // [web] 2026-12-18 대표 결정 298 = 가: 「중요」 고정(부서장이 채팅 글을 고정)은 이 띠와 한 묶음 — 긴급으로 맨 앞(최근 고정 먼저), 기존 긴급과 합쳐 최대 3개(+n).
   //   고정 저장 · 볼 사람 · 끝나면 자동 내림은 채팅(0074, 「업무 채팅 B」) 쪽 OPS.ChatPins.list()가 정한다. 없으면(채팅 전) 아무것도 안 함.
@@ -5948,7 +5952,7 @@
     if (!baseTitle) baseTitle = document.title;
     document.title = (tot ? `(${tot}) ` : "") + baseTitle;
     st.openSummary = { hot, tot, text: L.slice(0, 3).map(x => x.label + " " + x.n).join(" · ") };
-    obFit(); if (!bar.ro && window.ResizeObserver) { bar.ro = new ResizeObserver(() => { const w = bar.clientWidth; if (w !== bar.obw) { bar.obw = w; obFit(); fitHead(); } }); bar.ro.observe(bar); }
+    obFit(); if (!bar.ro && window.ResizeObserver) { bar.ro = new ResizeObserver(() => { const w = bar.clientWidth; if (w !== bar.obw) { bar.obw = w; obFit(); fitHead(); } }); bar.ro.observe(bar); if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", () => { obFit(); fitHead(); }); }   // 글꼴이 늦게 와 글자 폭이 바뀌면 다시 맞춤
     if (typeof fitHead === "function") fitHead();   // [web] 2026-12-14 v3.76: 띠가 생기고 없어질 때 붙은 높이(--stk) 다시
   }
   document.addEventListener("ops:chatpins", () => paintOpenBar());

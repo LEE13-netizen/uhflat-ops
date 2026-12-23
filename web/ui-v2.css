@@ -246,6 +246,8 @@ html .fpscroll{background-image:none}
 .openbar .ob.more{order:2;margin-left:auto}.openbar .ob.more.hot{color:var(--hot);border-style:solid}
 @media(max-width:600px){.openbar:not(.obopen) .ob:not(.more){max-width:calc(100% - 96px);overflow:hidden}.openbar:not(.obopen) .obsub{display:none}}
 @media(max-width:380px){.openbar .obr{gap:4px}.openbar .obr .ob.ob{padding-inline:7px;gap:3px}}   /* 360px: 급한 것 1개 + 다른 부서 + [급 n · +m]이 한 줄에 */
+@media(max-width:600px){.openbar.obtight .obr{gap:3px}.openbar.obtight .obr .ob.ob{padding-inline:4px;gap:2px;letter-spacing:-.2px}}   /* 글꼴이 넓은 휴대폰: 여백을 줄여 급한 칩을 하나라도 더 */
+.openbar.ob1 .ob:not(.more){flex-shrink:1;min-width:0;overflow:hidden}
 .openbar.ob2 .obr.obr,.openbar.obopen .obr.obr{flex-wrap:wrap;row-gap:4px;overflow:visible}
 
 /* 2026-12-23 재검수 N3 · N6 · N7: 좁은 폭 */

@@ -137,6 +137,12 @@
         const { data, error } = await sb.rpc("settle_sheet_read", { p_ym: ym });
         if (error) throw korErr(error); return data || [];
       },
+      // [web] 2026-12-23 DB 규칙 0102: 구글 청소표에서 온 청소 정산 자료(달마다). 볼 사람은 서버가 막음(0043 · 0046). 규칙 적용 전(함수 없음)이면 null → 화면은 예전 방식(OPS 완료 기록)
+      async cleanRead(ym) {
+        const { data, error } = await sb.rpc("settle_clean_read", { p_ym: ym });
+        if (error) { if (error.code === "PGRST202" || error.code === "42883") return null; throw korErr(error); }
+        return data || null;
+      },
       async sheetSalt() {
         const { data, error } = await sb.rpc("settle_sheet_salt");
         if (error) throw korErr(error); return data || "";
@@ -204,6 +210,7 @@
         const rows = ((o && o.rows) || []).filter(r => r.ci >= from && r.ci <= to); return { rows, n: rows.length };
       },
       // 시험판: 가짜 정산 줄(시험이 opsSettleLocal:sheetSync에 { salt, months: { "YYYY-MM": [{bld, payload, synced_at, changed_at, fp}] } }로 넣음). 없으면 빈 목록
+      async cleanRead(ym) { if (!me.result && !me.hkHead) deny("권한 없음"); try { return (JSON.parse(localStorage.getItem("opsSettleLocal:cleanDrive") || "null") || {})[ym] || null; } catch (e) { return null; } },
       async sheetRead(ym) { if (!me.result) deny("권한 없음"); let o = null; try { o = JSON.parse(localStorage.getItem("opsSettleLocal:sheetSync") || "null"); } catch (e) { o = null; } return ((o && o.months) || {})[ym] || []; },
       async sheetSalt() { if (!me.result) deny("권한 없음"); let o = null; try { o = JSON.parse(localStorage.getItem("opsSettleLocal:sheetSync") || "null"); } catch (e) { o = null; } return (o && o.salt) || ""; },
       async note(act, p) { const d = load(); (d.notes = d.notes || []).push({ act, p, at: new Date().toISOString() }); save(d); }

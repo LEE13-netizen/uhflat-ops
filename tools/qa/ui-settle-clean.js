@@ -166,7 +166,7 @@ function makeBook(day) {
   // 인쇄: 두 동 모두 · 자료 · 시각 줄 · 날짜 단추 없음
   await pg.evaluate(() => { window.__printed = 0; window.print = () => { window.__printed++; window.__prCls = document.body.classList.contains('prsheet'); }; });
   await pg.click('#shPrint'); await pg.waitForTimeout(300);
-  const pr = await pg.evaluate(() => { const e = document.getElementById('printSheet'); return { n: window.__printed, cls: window.__prCls, h: [...e.querySelectorAll('h2')].map(x => x.textContent), src: /자료: OPS 청소 완료 기록/.test(e.textContent), btn: e.querySelectorAll('button').length, pb: e.querySelectorAll('.pb').length, sum: /합계\(관리비 포함\)/.test(e.textContent) }; });
+  const pr = await pg.evaluate(() => { const e = document.getElementById('printSheet'); return { n: window.__printed, cls: window.__prCls, h: [...e.querySelectorAll('h2')].map(x => x.textContent), src: /자료: 청소표 파일/.test(e.textContent), btn: e.querySelectorAll('button').length, pb: e.querySelectorAll('.pb').length, sum: /합계\(관리비 포함\)/.test(e.textContent) }; });
   rec('[인쇄]: 본관 · 신관 한 장씩(쪽 나눔) · 자료 · 인쇄 시각 줄 · 청소비 합계 · 누르는 단추 없음', pr.n === 1 && pr.cls && pr.h.length === 2 && /본관/.test(pr.h[0]) && /신관/.test(pr.h[1]) && pr.src && pr.btn === 0 && pr.pb === 1 && pr.sum, JSON.stringify(pr));
   // 휴대폰: 날짜 하나씩 세로표 + ◀ ▶
   await pg.setViewportSize({ width: 375, height: 800 }); await pg.waitForTimeout(300);

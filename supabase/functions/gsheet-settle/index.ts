@@ -3,12 +3,16 @@
 //   예약표 메모는 스크립트 안에서만 읽고(결정 91), 여기에는 정산 값 · 가짜 예약번호 · 뒤섞은 낱말만 온다(272 = 가). 서버는 모양을 검사하고
 //   (settle-sync-core checkPart — 글자 칸에 전화 · 긴 번호가 있으면 거절) 장부 줄에 바뀐 시각을 붙여 settle_sheet_month에 넣는다.
 //   단계(본문 JSON step): salt → 뒤섞기 열쇠(지점마다 하나, DB에만 있음) / put → 달 × 동 묶음 하나 저장 / fail → 스크립트 쪽 오류 종류만
+//     청소 정산(DB 규칙 0102): clean-list → 그 달 드라이브 파일 날짜 목록을 받고 서버가 가진 원본 수정 시각(known)을 돌려줌 /
+//       clean-put → 하루(두 동) 판정 결과 저장(clean-settle-core checkDay — 정해 둔 코드 · 숫자만). 폴더 확인 = 함수 비밀 GDRIVE_CLEAN_FOLDER(청소표 연동과 같은 값)
 //   부르는 곳: 스크립트만(머리글 x-sync-secret = 함수 비밀 SYNC_CALL_SECRET, 청소표 · 예약표 연동과 같은 값).
 //   로그 · 오류 글에 시트 값을 넣지 않는다 — 종류 코드만. 배포: verify_jwt 끔. 묶음: node tools/deploy/gsheet-settle-bundle.js
 import { adminClient, json, cors } from "../_shared/common.ts";
 
 await import("../_shared/settle-sync-core.js");
 const CORE = (globalThis as any).OPS.SettleSyncCore;
+await import("../_shared/clean-settle-core.js");
+const CLEAN = (globalThis as any).OPS.CleanSettleCore;
 const MAX_BODY = CORE.MAX_PART + 200_000;
 const BRANCH = Deno.env.get("OPS_BRANCH") || "SEOCHO";
 const FAIL: Record<string, string> = {
@@ -51,7 +55,19 @@ Deno.serve(async (req) => {
     await fail(admin, code);
     return json(200, { status: "fail", code });
   }
-  if (b.step !== "put") return json(400, { error: "step = salt · put · fail" });
+  if (b.step === "clean-list" || b.step === "clean-put") {   // 예약표 정산 연동 상태(sync_state 'settle')와 섞지 않는다 — 실패는 날짜 줄 · 스크립트 기록에만
+    try {
+      if (b.step === "clean-list") {
+        const L = CLEAN.checkList(b, Date.now());
+        const { data, error } = await admin.rpc("settle_clean_list_put", { p: { branch: BRANCH, ...L } });
+        return json(200, error ? { status: "fail", code: "db" } : { status: "ok", known: data || {} });
+      }
+      const rows = CLEAN.checkDay(b, Date.now(), Deno.env.get("GDRIVE_CLEAN_FOLDER") || "");
+      const { data, error } = await admin.rpc("settle_clean_put", { p: { branch: BRANCH, rows } });
+      return json(200, error ? { status: "fail", code: "db" } : { status: "ok", result: data });
+    } catch (e) { return json(200, { status: "fail", code: (e as any).code || "shape", msg: String((e as Error).message).slice(0, 40) }); }
+  }
+  if (b.step !== "put") return json(400, { error: "step = salt · put · fail · clean-list · clean-put" });
   const now = Date.now();
   let part: any;
   try { part = CORE.checkPart(b.part, now); }

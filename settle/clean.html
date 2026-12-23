@@ -143,6 +143,7 @@ table.mon th,table.mon td{padding:6px}
 .pill{display:inline-block;padding:2px 8px;border-radius:var(--r-tag);background:var(--soft);font-size:12px}
 .pill.warn{background:var(--c-warn-bg);color:var(--c-warn)}.pill.bad{background:var(--c-danger-bg);color:var(--c-danger)}.pill.ok{background:var(--c-ok-bg);color:var(--c-ok)}
 .badt{color:var(--c-danger);font-weight:700}
+.nofile{color:var(--c-danger);font-size:20px;font-weight:700}
 .btn.sm{min-height:var(--h-tap);padding:0 var(--sp-3);font-size:var(--fs-sub)}
 .dv input,td input[type=number]{width:96px;min-height:var(--h-tap);font-size:var(--fs-input);text-align:right;border:1px solid var(--line);border-radius:var(--r-s);background:var(--card);padding:0 var(--sp-2)}
 .okline{color:var(--c-ok);font-weight:600;margin:var(--sp-2) 0}.src{font-size:var(--fs-sub);margin:var(--sp-3) 0 0}
@@ -171,10 +172,10 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
   <!-- ① 기준 줄(검수 형식, 결정 371): OPS 청소 기록 · 단가 · 청소표 파일(대조) · 연속 차이 0 + [청소표 올리기] -->
   <section class="card av-base" id="avBase" aria-label="기준">
     <div class="av-src">
-      <div><span class="av-k">OPS 청소 완료 기록</span><span class="av-v" id="srcOps"><span class="av-dot n"></span>불러오는 중…</span></div>
+      <div><span class="av-k" id="srcMainK">OPS 청소 완료 기록</span><span class="av-v" id="srcOps"><span class="av-dot n"></span>불러오는 중…</span></div>
       <div><span class="av-k">단가</span><span class="av-v" id="srcPrice"><span class="av-dot n"></span>—</span></div>
       <div><span class="av-k">청소표 파일(대조)</span><span class="av-v" id="srcFile"><span class="av-dot n"></span>올린 청소표 없음</span></div>
-      <div><span class="av-k">연속 차이 0</span><span class="av-v" id="srcStreak"><span class="av-dot n"></span>— / 7일</span></div>
+      <div><span class="av-k" id="srcStreakK">연속 차이 0</span><span class="av-v" id="srcStreak"><span class="av-dot n"></span>— / 7일</span></div>
       <div class="av-upload"><button type="button" class="btn main" id="upBtn">청소표 올리기</button></div>
     </div>
   </section>
@@ -189,7 +190,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     <p class="src" id="srcLine">OPS 청소 완료 기록을 불러오는 중…</p>
     <p class="steps" id="steps" hidden></p>
     <div id="loadMsg"></div>
-    <div class="note">노쇼 · 정비X 표기는 아직 OPS에 기록이 없어(6단계 전) 셀 수 없습니다 — 노쇼 객실은 청소표로 확인하세요. 기록이 없는 날은 숫자를 만들지 않고 "확인 필요"로 둡니다.</div>
+    <div class="note" id="opsNote">노쇼 · 정비X 표기는 아직 OPS에 기록이 없어(6단계 전) 셀 수 없습니다 — 노쇼 객실은 청소표로 확인하세요. 기록이 없는 날은 숫자를 만들지 않고 "확인 필요"로 둡니다.</div>
   </section>
 
   <section class="card" id="dayCard" hidden>
@@ -280,6 +281,11 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
   const ABBR = { "Family Suite": "FS", "Family Twin": "FT", "Standard Twin": "ST", "Studio Double": "SD" };
   const tl = t => ABBR[t] ? `<b>${ABBR[t]}</b> <span class="mut">(${esc(t)})</span>` : esc(t || "객실구분 없음");
   const tlT = t => ABBR[t] ? `${ABBR[t]} (${t})` : String(t || "");
+  // [web] 2026-12-23 DB 규칙 0102: 기본 장부 = 구글 청소표(자동) sheetBook. 그 자료가 아직 없으면(규칙 적용 전 · 그 달을 아직 안 읽음) 예전처럼 opsBook. OPS 완료 기록은 비교로만
+  let sheetBook = null, drive = null, driveErr = "";
+  const isSheet = () => view === "sheet", mainBook = () => sheetBook || opsBook, SRC = () => isSheet() ? "청소표" : "OPS 기록";
+  const hm = t => { const d = new Date(Date.parse(t) + 9 * 3600e3); return isNaN(d) ? "" : `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${d.toISOString().slice(11, 16)}`; };
+  const setNoRec = B => { noRec = { main: [], annex: [] }; (B.allDays || []).forEach(d => BL.forEach(b => { if (((B.gaps || {})[d] || {})[b]) noRec[b].push(d); })); };
   // 두 장부: book = OPS 청소 완료 기록으로 만든 것(기본, 화면 표 · 금액), file = 청소표 파일(대조용, 이 기기 저장)
   const LS = "opsSettleClean:v1", LSO = "opsSettleCleanOps:v1";
   let file = C.emptyBook(), opsBook = C.emptyBook(), book = opsBook, view = "ops", curDay = null, curMon = null, priceDoc = null, canPrice = false, canRun = false, legacy = null, master = null, loadedYm = null, noRec = { main: [], annex: [] }, unk = 0, daysErr = "";
@@ -293,9 +299,10 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
   // ---------- OPS 기록 불러오기(한 달) ----------
   async function loadMonth(ym) {
     const S = await SettleStore.ready(); if (S.mode === "nologin") return;
-    $("srcLine").textContent = "OPS 청소 완료 기록을 불러오는 중…";
+    $("srcLine").textContent = "청소 자료를 불러오는 중…";
     const from = ym + "-01", to = (lastOf(ym) < kst() ? lastOf(ym) : kst());
-    daysErr = "";
+    daysErr = ""; driveErr = "";
+    const driveP = (S.api.cleanRead ? S.api.cleanRead(ym) : Promise.resolve(null)).catch(e => { driveErr = e.message || String(e) || "읽기 실패"; return null; });
     try {
       const [svc, dels, M, P, days] = await Promise.all([S.api.opsRange("roomSvc", from, to), S.api.opsRange("deliveries", from, to), S.api.opsGet("property", "main"), S.api.cleanCfg(), (S.api.opsDays ? S.api.opsDays("roomDays", from, to) : Promise.resolve([])).catch(e => { daysErr = e.message || String(e) || "읽기 실패"; return null; })]);   // days = 청소표 연동 종류(결정 455 준비완료 가려내기, 못 읽으면 예전처럼)
       master = M; priceDoc = Object.assign({}, P.prices || {}, { vendor: P.vendor || "" });
@@ -314,15 +321,21 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
       ob.ovr = opsLocal.ovr || {}; ob.delivery = opsLocal.delivery || {};
       ob.settle = file.settle;
       noRec = { main: [], annex: [] }; unk = 0;   // 기록 없는 날은 동별로(재검수 C5 — 본관만 있어도 기록 있는 날로 세던 것)
-      for (let d = from; d <= to; d = new Date(Date.parse(d + "T00:00:00Z") + 864e5).toISOString().slice(0, 10)) { const r = C.fromOps(ob, d, svc, dels, master, days, kst()); unk += r.unknownB; BL.forEach(b => { if ((ob.gaps[d] || {})[b]) noRec[b].push(d); }); }
+      for (let d = from; d <= to; d = new Date(Date.parse(d + "T00:00:00Z") + 864e5).toISOString().slice(0, 10)) { const r = C.fromOps(ob, d, svc, dels, master, days, kst()); unk += r.unknownB; }
       ob.allDays = []; for (let d = from; d <= to; d = new Date(Date.parse(d + "T00:00:00Z") + 864e5).toISOString().slice(0, 10)) ob.allDays.push(d);
-      loadedYm = ym; curMon = ym; if (view === "ops") book = opsBook;
+      drive = await driveP; sheetBook = null;
+      if (drive && ((drive.rows || []).length || drive.list)) {
+        const sb = sheetBook = C.emptyBook(); sb.priceHist = ob.priceHist; sb.delivOn = ob.delivOn; sb.ovr = ob.ovr; sb.delivery = ob.delivery; sb.allDays = ob.allDays;
+        C.fromSheet(sb, drive, ym, ob.allDays, (d, b) => ((ob.days[d] || {})[b] || {}).dirty || 0, kst()); if (!sb.settle) sb.settle = file.settle;
+      }
+      loadedYm = ym; curMon = ym; if (view !== "file") { view = sheetBook ? "sheet" : "ops"; book = mainBook(); }
+      setNoRec(mainBook());
       if (!curDay || ymOf(curDay) !== ym) curDay = to;
-      $("loadMsg").innerHTML = daysErr ? `<div class="err">! 청소표 자료를 읽지 못해 빠진 방을 맞춰 보지 못했습니다 — ${esc(daysErr)}</div>` : "";
+      $("loadMsg").innerHTML = driveErr ? `<div class="err">! 구글 청소표 자료를 읽지 못해 OPS 완료 기록으로 보이는 중입니다 — ${esc(driveErr)}</div>` : daysErr && !sheetBook ? `<div class="err">! 청소표 자료를 읽지 못해 빠진 방을 맞춰 보지 못했습니다 — ${esc(daysErr)}</div>` : "";
     } catch (e) { $("loadMsg").innerHTML = `<div class="err">! OPS 기록을 불러오지 못했습니다 — ${esc(e.message || e)}</div>`; }
     render();
     loadIssues(ym);
-    if (!daysErr) await saveOps(S);   // 청소표를 못 읽은 채 센 결과는 저장하지 않음
+    if (sheetBook ? !driveErr : !daysErr && !driveErr) await saveOps(S);   // 청소표를 못 읽은 채 센 결과는 저장하지 않음
   };
 
   SettleStore.ready().then(S => {
@@ -337,7 +350,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     $("lauCard").hidden = !(S.me && (S.me.detail || S.me.hkHead));      // 세탁 대조: 키핑 부서장 + 상세 등급(결정 66)
     if (!$("lauCard").hidden) loadLaundry(S);
     $("issDate").value = t0();
-    const t = kst(), yms = [0, 1, 2].map(i => { const d = new Date(Date.parse(t.slice(0, 7) + "-01T00:00:00Z")); d.setUTCMonth(d.getUTCMonth() - i); return d.toISOString().slice(0, 7); });
+    const t = kst(), yms = [0, 1, 2, 3, 4, 5].map(i => { const d = new Date(Date.parse(t.slice(0, 7) + "-01T00:00:00Z")); d.setUTCMonth(d.getUTCMonth() - i); return d.toISOString().slice(0, 7); });
     $("monPick").innerHTML = yms.map(m => `<option value="${m}">${m}</option>`).join("");
     $("priceFrom").value = t;
     loadMonth(yms[0]);
@@ -438,19 +451,19 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
   // OPS 자동 기록 저장(0033): 지난 날(오늘 제외)만, 결과가 같으면 다시 저장하지 않음(멱등). 이름 · 객실별 자료 없음 — 동별 건수 · 금액만
   async function saveOps(S) {
     if (!canRun) return;   // 키핑 부서장(보기 전용)은 정산 실행 기록을 저장하지 않는다(설계 2-3 ③ — 서버도 막음)
-    const t = kst(), ds = (opsBook.allDays || []).filter(d => d < t && opsBook.days[d]), gap = (d, b) => (opsBook.gaps[d] || {})[b];
-    if (!ds.length) return; const rb = C.rawBook(opsBook);   // 이 기기에서 바꾼 값은 서버 기록에 넣지 않음(C18) — 바꾼 날은 「확인 대기」로만
+    const mb = mainBook(), sh = mb === sheetBook, t = kst(), ds = (mb.allDays || []).filter(d => d < t && mb.days[d]), gap = (d, b) => (mb.gaps[d] || {})[b];
+    if (!ds.length) return; const rb = C.rawBook(mb);   // 이 기기에서 바꾼 값은 서버 기록에 넣지 않음(C18) — 바꾼 날은 「확인 대기」로만
     try {
       for (const d of ds) {
-        const res = BL.filter(b => opsBook.days[d][b] || gap(d, b)).map(b => {
-          if (!opsBook.days[d][b]) return { channel: NAME[b], sheet_total: 0, platform_total: 0, diff: 0, n_all: 0, n_ok: 0, n_mismatch: 0, n_missing: gap(d, b).planned || 1, n_dup: 0 };   // 그 동 기록 없음 — 「정상 완료」로 저장하지 않음
+        const res = BL.filter(b => mb.days[d][b] || gap(d, b)).map(b => {
+          if (!mb.days[d][b]) return { channel: NAME[b], sheet_total: 0, platform_total: 0, diff: 0, n_all: 0, n_ok: 0, n_mismatch: 0, n_missing: gap(d, b).planned || 1, n_dup: 0 };   // 그 동 기록 없음 — 「정상 완료」로 저장하지 않음
           const c = C.dayCounts(rb, d, b), n = KINDS.reduce((a, k) => a + E().BLDG[b].types.reduce((q, t2) => q + c[t2][k], 0), 0), need = C.needCount(C.needs(rb, d).filter(x => x.b === b));
-          const sd = C.settleDay(opsBook, b, d), sAmt = sd ? sheetDayAmount(b, sd, d) : 0, tAmt = C.dayAmount(rb, d, b);
+          const sd = C.settleDay(mb, b, d), sAmt = sd ? sheetDayAmount(b, sd, d) : 0, tAmt = C.dayAmount(rb, d, b);
           return { channel: NAME[b], sheet_total: Math.round(tAmt), platform_total: Math.round(sAmt), diff: Math.round(sd ? tAmt - sAmt : 0), n_all: n, n_ok: 0, n_mismatch: C.dayDiff(rb, d, b).cells.length, n_missing: need, n_dup: 0 };
         });
-        const noP = C.priceGap(rb, d), loc = C.localEdits(opsBook, [d]).n, key = await SettleStore.sha256(new TextEncoder().encode("ops|" + d + "|" + JSON.stringify(res) + (noP ? "|기본단가" : "") + (loc ? "|기기수정" : "")));   // 단가 판 없는 날은 「정상 완료」로 저장하지 않음(C17)
+        const noP = C.priceGap(rb, d), loc = C.localEdits(mb, [d]).n, key = await SettleStore.sha256(new TextEncoder().encode((sh ? "sheet|" : "ops|") + d + "|" + JSON.stringify(res) + (noP ? "|기본단가" : "") + (loc ? "|기기수정" : "")));   // 단가 판 없는 날은 「정상 완료」로 저장하지 않음(C17)
         if (await S.api.findRun("clean", d, key)) continue;
-        await S.api.putRun({ kind: "clean", period: d, files_key: key, engine_ver: C.ENGINE_VER + "+ops", status: noP || loc || res.some(x => x.n_missing || x.n_mismatch) ? "확인 대기" : "정상 완료" }, res);
+        await S.api.putRun({ kind: "clean", period: d, files_key: key, engine_ver: C.ENGINE_VER + (sh ? "+sheet" : "+ops"), status: noP || loc || res.some(x => x.n_missing || x.n_mismatch) ? "확인 대기" : "정상 완료" }, res);
       }
     } catch (e) { setSave("failed", e); }
   }
@@ -468,7 +481,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
 
   // ---------- 그리기 ----------
   // 기록 없는 날(동별): 두 동이 같으면 한 번만
-  function noRecText(f) { const n = BL.map(b => noRec[b].filter(d => !f || f(d)).length), same = BL.every(b => String(noRec[b]) === String(noRec.main)); return !n[0] && !n[1] ? "" : same ? `기록 없는 날 ${n[0]}일` : "기록 없는 날 " + BL.map((b, i) => n[i] ? `${NAME[b]} ${n[i]}일` : "").filter(Boolean).join(" · "); }
+  function noRecText(f) { const n = BL.map(b => noRec[b].filter(d => !f || f(d)).length), same = BL.every(b => String(noRec[b]) === String(noRec.main)); const W = isSheet() ? "청소표 자료 없는 날" : "기록 없는 날"; return !n[0] && !n[1] ? "" : same ? `${W} ${n[0]}일` : W + " " + BL.map((b, i) => n[i] ? `${NAME[b]} ${n[i]}일` : "").filter(Boolean).join(" · "); }
   // 이 기기에서 바꾼 값(C18): 고른 달
   let locUndo = null; const monDays = () => days().filter(d => d.slice(0, 7) === curMon);
   const locTxt = L => `이 기기에서 바꾼 값 ${L.n}건 · 원래 계산 ${won(L.raw)} → 지금 ${won(L.now)}`;
@@ -487,57 +500,70 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
   function locBack() { const u = locUndo; if (!u) return; Object.assign(book.ovr, u.ovr); u.deliv.forEach(([d, b, v]) => { (book.delivery[d] = book.delivery[d] || {})[b] = v; }); locUndo = null; keep(); render(); }
   const gapDays = ds => ds.filter(d => C.priceGap(book, d));   // 단가 판이 없어 기본값으로 센 날(C17)
   const GAP_FIX = () => canPrice ? "아래 「단가」에서 적용 시작일을 이 날짜 이전으로 고르고 [새 단가 저장]" : "부서장 · 책임 매니저에게 그 날짜 단가 저장을 요청";
-  const days = () => view === "ops" ? (opsBook.allDays || []).slice() : Object.keys(file.days).filter(d => file.days[d].main || file.days[d].annex).sort();
-  function setView(v) { view = v; book = v === "ops" ? opsBook : file; curDay = null; render(); }
+  const days = () => view !== "file" ? (mainBook().allDays || []).slice() : Object.keys(file.days).filter(d => file.days[d].main || file.days[d].annex).sort();
+  function setView(v) { view = v === "file" ? v : sheetBook ? "sheet" : "ops"; book = view === "file" ? file : mainBook(); curDay = null; render(); }
+  // 구글 청소표 기준 한 줄: 읽은 날 · 드라이브 마지막 확인(이번 달인데 36시간 넘게 확인이 없으면 멈춤 표시) · 파일 없는 날짜
+  function driveLine(ds, rec) {
+    const L = drive.list, old = L && loadedYm === kst().slice(0, 7) && Date.now() - Date.parse(L.checked_at) > 36 * 3600e3, none = ds.filter(d => BL.every(b => ((book.gaps || {})[d] || {})[b] && book.gaps[d][b].text === "청소표 파일 없음"));
+    return `자료: <b>구글 청소표(자동)</b> ${esc(loadedYm)} · 읽은 날 ${rec.length}일 / ${ds.length}일${L ? ` · 드라이브 확인 ${hm(L.checked_at)}` : ""}${old ? ' · <span class="badt">! 드라이브 확인이 멈춤 — 관리자에게 알려 주세요</span>' : ""}${none.length ? ` · <span class="badt" id="noFile">청소표 파일 없음 ${none.length}일: ${esc(none.map(d => +d.slice(5, 7) + "/" + +d.slice(8)).join(" · "))}</span>` : ""}`;
+  }
+  // OPS 완료 기록과 비교(참고 — 금액에는 쓰지 않음)
+  function opsCmp(d) {
+    const o = opsBook.days[d]; if (!o) return `<p class="sub" id="opsCmp">OPS 완료 기록 없음(비교만 — 금액은 청소표 기준)</p>`;
+    const df = C.compareDay(sheetBook, opsBook, d), n = B => BL.reduce((a, b) => { const c = C.dayCounts(B, d, b); return a + (c ? E().BLDG[b].types.reduce((q, t) => q + KINDS.reduce((z, k) => z + c[t][k], 0), 0) : 0); }, 0);
+    const no = BL.filter(b => (sheetBook.days[d] || {})[b] && !o[b]).map(b => NAME[b]);
+    return `<p class="sub" id="opsCmp">OPS 완료 기록과 비교: 청소표 ${n(sheetBook)}건 · OPS ${n(opsBook)}건${no.length ? ` · ${no.join(" · ")} OPS 기록 없음` : ""}${df.length ? ` · 다른 칸 ${df.length}개` : no.length ? "" : " · 모두 같음 ✓"}(금액은 청소표 기준)</p>`;
+  }
   function render() {
+    $("srcStreakK").textContent = sheetBook ? "OPS 기록과 연속 같음" : "연속 차이 0"; $("srcMainK").textContent = isSheet() || (view === "file" && sheetBook) ? "구글 청소표(자동)" : "OPS 청소 완료 기록"; $("opsNote").hidden = view !== "ops";
     const ds = days(), rec = ds.filter(d => book.days[d]);
     $("vendor").textContent = priceDoc && priceDoc.vendor ? "· 업체 " + priceDoc.vendor : "· 업체 이름 미설정";
-    $("srcLine").innerHTML = view === "file" ? `자료: <b>청소표 파일</b>(대조 보기) ${ds.length}일 — <button type="button" class="btn sm" data-view="ops">OPS 자동으로 돌아가기</button>` : loadedYm ? `자료: <b>OPS 청소 완료 기록(자동)</b> ${esc(loadedYm)} · 기록 있는 날 ${rec.length}일 / ${ds.length}일${noRecText() ? ` · <span class="badt">${noRecText()} = 확인 필요</span>` : ""}${book.settle ? ` · 정산 탭 대조: ${esc(book.settle.file)}` : ""}` : "";
+    $("srcLine").innerHTML = view === "file" ? `자료: <b>청소표 파일</b>(대조 보기) ${ds.length}일 — <button type="button" class="btn sm" data-view="ops">자동 자료로 돌아가기</button>` : loadedYm && isSheet() ? driveLine(ds, rec) : loadedYm ? `자료: <b>OPS 청소 완료 기록(자동)</b> ${esc(loadedYm)} · 기록 있는 날 ${rec.length}일 / ${ds.length}일${noRecText() ? ` · <span class="badt">${noRecText()} = 확인 필요</span>` : ""}${book.settle ? ` · 정산 탭 대조: ${esc(book.settle.file)}` : ""}` : "";
     const fd = Object.keys(file.days).sort();
-    $("cmpLine").innerHTML = fd.length ? `청소표 파일 ${fd.length}일(${esc(fd[0])} ~ ${esc(fd[fd.length - 1])}) · ${streakText()} ${view === "ops" ? '<button type="button" class="btn sm" data-view="file">청소표 파일 숫자로 보기</button>' : ""}` : "올린 청소표 없음";
+    $("cmpLine").innerHTML = fd.length ? `청소표 파일 ${fd.length}일(${esc(fd[0])} ~ ${esc(fd[fd.length - 1])}) · ${streakText()} ${view !== "file" ? '<button type="button" class="btn sm" data-view="file">청소표 파일 숫자로 보기</button>' : ""}` : "올린 청소표 없음";
     renderDay(); renderMonth(); renderCheck(); renderPrices(); renderSteps(); renderAudit(); renderLocal();
   }
   // ①~③ 검수 형식(결정 371): 계산은 clean-calc.js 그대로 — 고른 달의 기록 · 정산 탭 · 청소표 파일 대조 숫자를 모아 보이기만
   function streakN() {
-    const both = Object.keys(file.days).filter(d => opsBook.days[d]).sort(); let n = 0;
-    for (let i = both.length - 1; i >= 0; i--) { if (C.compareDay(opsBook, file, both[i]).length) break; n++; }
+    const [A, F] = sheetBook ? [sheetBook, opsBook] : [opsBook, file], both = Object.keys(F.days).filter(d => A.days[d] && d < kst()).sort(); let n = 0;   // 청소표 기준이면 OPS 완료 기록이 청소표와 같은 날
+    for (let i = both.length - 1; i >= 0; i--) { if (C.compareDay(A, F, both[i]).length || BL.some(b => !!A.days[both[i]][b] !== !!F.days[both[i]][b])) break; n++; }
     return { n, both: both.length };
   }
   function renderAudit() {
     const AV = window.SettleAudit, ds = days(), rec = ds.filter(d => book.days[d]), fd = Object.keys(file.days).sort(), sk = streakN();
-    $("srcOps").innerHTML = loadedYm ? `<span class="av-dot ${noRecText() ? "w" : ""}"></span>${AV.esc(loadedYm)} · 기록 ${rec.length}일 / ${ds.length}일` : `<span class="av-dot n"></span>불러오는 중…`;
+    $("srcOps").innerHTML = loadedYm ? `<span class="av-dot ${noRecText() ? "w" : ""}"></span>${AV.esc(loadedYm)} · ${isSheet() ? "읽음" : "기록"} ${rec.length}일 / ${ds.length}일` : `<span class="av-dot n"></span>불러오는 중…`;
     $("srcPrice").innerHTML = `<span class="av-dot ${priceDoc && priceDoc.hist && priceDoc.hist.length ? "" : "w"}"></span>${priceDoc && priceDoc.hist && priceDoc.hist.length ? AV.esc(priceDoc.hist.slice().sort((a, b) => (a.from < b.from ? 1 : -1))[0].from) + " 판 · 설정 한 곳" : "기본값(저장한 판 없음)"}`;
     $("srcFile").innerHTML = fd.length ? `<span class="av-dot"></span>${fd.length}일 · ${AV.esc(fd[0].slice(5))} ~ ${AV.esc(fd[fd.length - 1].slice(5))}` : `<span class="av-dot n"></span>올린 청소표 없음(선택)`;
-    $("srcStreak").innerHTML = `<span class="av-dot ${sk.n >= 7 ? "" : sk.both ? "w" : "n"}"></span>${sk.n}일 / 7일${sk.n >= 7 ? " — 파일 대조 끝내도 됨" : ""}`;
-    if (!curMon || view !== "ops") { $("avRes").hidden = true; return; }
+    $("srcStreak").innerHTML = `<span class="av-dot ${sk.n >= 7 ? "" : sk.both ? "w" : "n"}"></span>${sk.n}일 / 7일${sk.n >= 7 ? (sheetBook ? " — OPS 기록이 청소표와 같음" : " — 파일 대조 끝내도 됨") : ""}`;
+    if (!curMon || view === "file") { $("avRes").hidden = true; return; }
     const M = C.month(book, curMon), mDays = ds.filter(d => d.slice(0, 7) === curMon);
-    const inM = d => mDays.includes(d), recM = mDays.filter(d => book.days[d]), fullM = mDays.filter(d => !BL.some(b => noRec[b].includes(d))), needN = recM.reduce((a, d) => a + C.needCount(C.needs(book, d).filter(x => x.code !== "norecb")), 0) + unk;
-    const cmpDays = mDays.filter(d => file.days[d] && opsBook.days[d]), fileDiff = cmpDays.reduce((a, d) => a + C.compareDay(opsBook, file, d).length, 0);
+    const inM = d => mDays.includes(d), recM = mDays.filter(d => book.days[d]), fullM = mDays.filter(d => !BL.some(b => noRec[b].includes(d))), needN = recM.reduce((a, d) => a + C.needCount(C.needs(book, d).filter(x => x.code !== "norecb")), 0) + (isSheet() ? 0 : unk);
+    const cmpDays = mDays.filter(d => file.days[d] && book.days[d]), fileDiff = cmpDays.reduce((a, d) => a + C.compareDay(book, file, d).length, 0);
     let tabDiff = 0; BL.forEach(b => { tabDiff += gridHtml(b, M).diffCells; });
     const diffN = fileDiff + tabDiff, missN = mDays.length - fullM.length, missT = noRecText(inM), total = BL.reduce((a, b) => a + (M[b].total || 0), 0);
-    const gapN = gapDays(mDays).length, LE = C.localEdits(book, mDays), locN = LE.n, kind = diffN ? "bad" : (needN || missN || daysErr || gapN || locN) ? "wait" : "ok";
-    const sub = [`${curMon} · OPS 기록 ${recM.length}일 / ${mDays.length}일`, tabDiff ? `정산 탭과 다른 칸 ${tabDiff}` : "", fileDiff ? `청소표 파일과 다른 칸 ${fileDiff}` : cmpDays.length ? `청소표 파일 ${cmpDays.length}일 모두 같음` : "청소표 파일 대조 없음(선택)", missT, unk ? `동을 모르는 기록 ${unk}건` : "", diffN && gapN ? `단가 판 없는 날 ${gapN}일(기본값으로 계산)` : ""].filter(Boolean).join(" · ");
+    const gapN = gapDays(mDays).length, LE = C.localEdits(book, mDays), locN = LE.n, kind = diffN ? "bad" : (needN || missN || (daysErr && !isSheet()) || gapN || locN) ? "wait" : "ok";
+    const sub = [`${curMon} · ${SRC()} ${recM.length}일 / ${mDays.length}일`, tabDiff ? `정산 탭과 다른 칸 ${tabDiff}` : "", fileDiff ? `청소표 파일과 다른 칸 ${fileDiff}` : cmpDays.length ? `청소표 파일 ${cmpDays.length}일 모두 같음` : "청소표 파일 대조 없음(선택)", missT, unk && !isSheet() ? `동을 모르는 기록 ${unk}건` : "", diffN && gapN ? `단가 판 없는 날 ${gapN}일(기본값으로 계산)` : ""].filter(Boolean).join(" · ");
     $("avRes").hidden = false;
-    $("avVerdict").innerHTML = AV.verdict(kind, kind === "ok" ? "정상 완료" : diffN ? `다른 칸 ${diffN}개` : [needN ? `확인 필요 ${needN}건` : "", missT, daysErr ? "청소표와 맞춰 보지 못함" : "", gapN ? `단가 판 없는 날 ${gapN}일(기본값으로 계산)` : "", locN ? `이 기기에서 바꾼 값 ${locN}건` : ""].filter(Boolean).join(" · "), sub + (locN ? " · " + locTxt(LE) : ""));
+    $("avVerdict").innerHTML = AV.verdict(kind, kind === "ok" ? "정상 완료" : diffN ? `다른 칸 ${diffN}개` : [needN ? `확인 필요 ${needN}건` : "", missT, daysErr && !isSheet() ? "청소표와 맞춰 보지 못함" : "", gapN ? `단가 판 없는 날 ${gapN}일(기본값으로 계산)` : "", locN ? `이 기기에서 바꾼 값 ${locN}건` : ""].filter(Boolean).join(" · "), sub + (locN ? " · " + locTxt(LE) : ""));
     $("avTiles").innerHTML = AV.tiles([
-      { k: "OPS 청소비(" + curMon + ")", v: AV.won(BL.reduce((a, b) => a + (M[b].amount || 0), 0)), u: "원", d: "기록 " + recM.length + "일분 · 관리비 " + AV.won(BL.reduce((a, b) => a + (M[b].mgmt || 0), 0)) + "원 별도 · 월 " + AV.won(total) + "원" },
-      { k: "기록 있는 날", v: fullM.length + " / " + mDays.length, u: "일", d: missN ? missT + " · 숫자를 만들지 않음" : "빠진 날 없음", c: missN ? "chk" : "" },
-      { k: "청소표 파일과 같은 날", v: String(cmpDays.length - cmpDays.filter(d => C.compareDay(opsBook, file, d).length).length) + " / " + cmpDays.length, u: "일", d: cmpDays.length ? "올린 청소표와 비교" : "올린 청소표 없음", c: cmpDays.length && !fileDiff ? "good" : "" },
+      { k: "청소비(" + curMon + ")", v: AV.won(BL.reduce((a, b) => a + (M[b].amount || 0), 0)), u: "원", d: SRC() + " " + recM.length + "일분 · 관리비 " + AV.won(BL.reduce((a, b) => a + (M[b].mgmt || 0), 0)) + "원 별도 · 월 " + AV.won(total) + "원" },
+      { k: isSheet() ? "청소표 있는 날" : "기록 있는 날", v: fullM.length + " / " + mDays.length, u: "일", d: missN ? missT + " · 숫자를 만들지 않음" : "빠진 날 없음", c: missN ? "chk" : "" },
+      { k: "청소표 파일과 같은 날", v: String(cmpDays.length - cmpDays.filter(d => C.compareDay(book, file, d).length).length) + " / " + cmpDays.length, u: "일", d: cmpDays.length ? "올린 청소표와 비교" : "올린 청소표 없음", c: cmpDays.length && !fileDiff ? "good" : "" },
       { k: "다른 칸", v: String(diffN), u: "개", d: `정산 탭 ${tabDiff} · 청소표 파일 ${fileDiff}`, c: diffN ? "bad" : "" },
       { k: "확인 필요", v: String(needN), u: "건", d: "날짜를 골라 아래에서 보기", c: needN ? "chk" : "" }]);
   }
   $("upBtn").addEventListener("click", () => { $("cmpWrap").open = true; $("pick").click(); });
   // 다음 할 일(UI 명확성 규칙 12-07): ① 날짜 → ② 확인 필요 → ③ 열 복사
   function renderSteps() {
-    const el = $("steps"); el.hidden = view !== "ops" || !curDay; if (el.hidden) return;
+    const el = $("steps"); el.hidden = view === "file" || !curDay; if (el.hidden) return;
     const n = book.days[curDay] ? C.needCount(C.needs(book, curDay)) : null;
-    el.innerHTML = `다음 할 일: <b>① 날짜 고르기</b>(지금 ${esc(curDay)}) → <b>② ${n === null ? "기록 없는 날 — 청소표로 확인" : n ? `확인 필요 ${n}건 보기` : "확인 필요 없음 ✓"}${C.priceGap(book, curDay) ? " · 단가 판 없음" : ""}</b> → <b>③ [본관 열 복사] · [신관 열 복사]로 정산 탭에 붙이기</b>`;
+    el.innerHTML = `다음 할 일: <b>① 날짜 고르기</b>(지금 ${esc(curDay)}) → <b>② ${n === null ? (isSheet() ? "청소표 없는 날" : "기록 없는 날 — 청소표로 확인") : n ? `확인 필요 ${n}건 보기` : "확인 필요 없음 ✓"}${C.priceGap(book, curDay) ? " · 단가 판 없음" : ""}</b> → <b>③ [본관 열 복사] · [신관 열 복사]로 정산 탭에 붙이기</b>`;
   }
   // 청소표 파일과 나란히: 마지막 비교한 날부터 거꾸로 차이 0인 날 수
   function streakText() {
-    const both = Object.keys(file.days).filter(d => opsBook.days[d]).sort();
-    if (!both.length) return "OPS 기록과 겹치는 날 없음";
-    let n = 0; for (let i = both.length - 1; i >= 0; i--) { if (C.compareDay(opsBook, file, both[i]).length) break; n++; }
+    const both = Object.keys(file.days).filter(d => mainBook().days[d]).sort();
+    if (!both.length) return "자동 자료와 겹치는 날 없음";
+    let n = 0; for (let i = both.length - 1; i >= 0; i--) { if (C.compareDay(mainBook(), file, both[i]).length) break; n++; }
     return `비교한 날 ${both.length}일 · 끝에서 연속 차이 0: <b>${n}일</b>${n >= 7 ? " — 7일 연속 같음: 파일 대조를 끝내도 됩니다" : " (7일 연속이면 파일 대조를 끝냄)"}`;
   }
   function renderDay() {
@@ -548,6 +574,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     let dfN = 0, ovN = 0;
     BL.forEach(b => {
       const c = C.dayCounts(book, curDay, b), rec = (book.days[curDay] || {})[b];
+      if (!c && isSheet()) { out.push(`<h3>${NAME[b]}</h3><p class="note"><b class="nofile">${esc((((book.gaps || {})[curDay] || {})[b] || {}).text || "청소표 자료 없음")}</b> 숫자를 만들지 않았습니다 — 이날 금액은 들어 있지 않습니다.</p>`); tot[b] = null; return; }
       if (!c) { out.push(`<h3>${NAME[b]}</h3><p class="note">이 날짜의 ${NAME[b]} OPS 청소 완료 기록이 없습니다 — 확인 필요(기록 시작 전이거나 청소가 없던 날). 숫자를 만들지 않았습니다.${((book.gaps || {})[curDay] || {})[b] && book.gaps[curDay][b].planned ? ` 청소표에는 ${book.gaps[curDay][b].planned}실 — 청소표로 정산하세요.` : ""}</p>`); tot[b] = null; return; }
       const sd = C.settleDay(book, b, curDay), xBy = {};
       (rec.list || []).forEach(x => { if (x.type && C.finalStatus(book, curDay, b, x) === "skip") xBy[x.type] = (xBy[x.type] || 0) + 1; });
@@ -559,7 +586,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
         const cells = KINDS.map(k => {
           sumK[k] += cc[k]; const sv = sd ? sd[t + "|" + k] || 0 : null, diff = sd && sv !== cc[k]; if (diff) dfN++;
           const dvIn = b === "main" && t === C.DV_TYPE && k === "재실" ? C.delivery(book, curDay, b) : 0;
-          return `<td class="${diff ? "bad" : ""}">${cc[k] || ""}${dvIn ? `<small>배달 ${dvIn} 포함</small>` : ""}${diff ? `<small>정산 탭 ${sv || 0}</small>` : ""}</td>`;
+          return `<td class="${diff ? "bad" : ""}">${cc[k] || ""}${dvIn ? `<small>배달${rec.delivEst && !(book.delivery[curDay] || {})[b] ? "(추정)" : ""} ${dvIn} 포함</small>` : ""}${diff ? `<small>정산 탭 ${sv || 0}</small>` : ""}</td>`;
         }).join("");
         const xn = xBy[t] || 0; sumX += xn;
         rows += `<tr class="${over ? "over" : ""}"><td>${tl(t)}${over ? `<small>정산 탭 이 유형 합계 ${sTot} &gt; 객실 ${cap}실 — 다른 줄과 바뀌었는지 확인</small>` : ""}</td>${cells}<td class="mut">${xn || ""}</td><td><b>${cc.청소 + cc.전체 + cc.재실 || ""}</b></td></tr>`;
@@ -569,18 +596,18 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
       else {
         const dv = C.delivery(book, curDay, b), man = (book.delivery[curDay] || {})[b], hasM = man !== undefined && man !== null && man !== "";
         const guess = (rec.issues || []).filter(x => x.code === "delivery");
-        const sdv = sd ? sd["배달"] || 0 : null;
+        const sdv = sd ? sd["배달"] || 0 : null, estOff = rec.delivEst && C.dayDiff(book, curDay, b).cells.some(x => !(x.t === C.DV_TYPE && x.k === "재실"));
         if (b !== "main" && sd && sdv !== dv) dfN++;
         rows += `<tr><td>배달(문앞) <span class="pill">켜짐</span></td><td colspan="4" class="l">
           <label class="dv">실제 <input type="number" min="0" step="1" inputmode="numeric" data-dv="${b}" value="${hasM ? +man : rec.hasDelivCol ? dv : ""}" placeholder="0"> 회</label>
-          <span class="mut">${hasM ? "직접 입력" : rec.src === "ops" ? `더티룸 표시 ${rec.delivSum || 0}실(퇴실 청소 완료 때 [더티룸]) → ${b === "main" ? "D 재실" : "신관 배달"}` : rec.hasDelivCol ? "청소표 배달 칸" : "미입력"}</span>
+          <span class="mut">${hasM ? "직접 입력" : rec.src === "ops" ? `더티룸 표시 ${rec.delivSum || 0}실(퇴실 청소 완료 때 [더티룸]) → ${b === "main" ? "D 재실" : "신관 배달"}` : rec.delivNeg ? `◆ 다름 — 배달을 셀 수 없음(정산 탭 D 재실 ${rec.delivEst.tab} · 방별 ${rec.delivEst.rooms})` : rec.delivEst ? `정산 탭에서 계산한 배달(추정) ${rec.delivSum}회 = 정산 탭 D 재실 ${rec.delivEst.tab} − 방별 ${rec.delivEst.rooms}${estOff ? ` · <span class="badt">이 날은 다른 칸도 다름</span>` : ""}` : rec.delivSrc === "tab" ? `정산 탭 배달 줄 ${rec.delivSum}회` : rec.hasDelivCol ? "청소표 배달 칸" : rec.src === "sheet" ? "배달 안 적힘 — 정산 탭이 비어 있음" + (rec.dirty ? ` · OPS 더티룸 표시 ${rec.dirty}(참고)` : "") : "미입력"}</span>
           ${guess.length ? `<span class="pill warn">메모로 본 후보 ${guess.length}회: ${esc(guess.map(g => g.room + " " + (g.kw || "")).join(" · "))}</span>` : ""}
           ${b !== "main" && sd && sdv !== dv ? `<span class="badt">정산 탭 ${sdv}</span>` : ""}
           <button type="button" class="btn sm" data-dvon="${b}:0">${NAME[b]} 배달 정산 끄기</button></td><td><b>${b === "main" ? (dv ? "→ D 재실" : "") : (dv || "")}</b></td></tr>`;
       }
       tot[b] = sumK.청소 + sumK.전체 + sumK.재실;
       const di = C.doneInfo(book, curDay, b), amt = C.dayAmount(book, curDay, b);
-      out.push(`<div class="bh"><h3>${NAME[b]} <span class="sub">${rec.src === "ops" ? `OPS 기록 ${rec.rows}실 · 완료 ${di.n}` : `청소표 ${rec.rows}행 · 완료 표시 ${di.n}/${di.all}`}${rec.src !== "ops" && di.low ? ' · <span class="badt">진행 중 청소표로 보임</span>' : ""}${sd ? " · 정산 탭 기입값 있음(다른 칸 빨간색)" : book.settle ? " · 정산 탭에 이 날짜 값 없음" : ""}</span></h3>
+      out.push(`<div class="bh"><h3>${NAME[b]} <span class="sub">${rec.src === "ops" ? `OPS 기록 ${rec.rows}실 · 완료 ${di.n}` : `${rec.src === "sheet" ? `구글 청소표 · 마지막 수정 ${hm(rec.modified)} · ` : "청소표 "}${rec.rows}행 · 완료 표시 ${di.n}/${di.all}`}${rec.src !== "ops" && di.low ? ' · <span class="badt">진행 중 청소표로 보임</span>' : ""}${sd ? " · 정산 탭 기입값 있음(다른 칸 빨간색)" : book.settle ? " · 정산 탭에 이 날짜 값 없음" : ""}</span></h3>
         <button type="button" class="btn" data-copy="${b}">${NAME[b]} 열 복사</button></div>
         <div class="scroll"><table><thead><tr><th>객실구분</th><th>청소</th><th>전체</th><th>재실</th><th title="노쇼 · 청소 거부 · 시간 미기입 등 정비가 안 들어가 뺀 행">정비X</th><th>정비 계</th></tr></thead>
         <tbody>${rows}<tr class="sum"><td>합계</td>${KINDS.map(k => `<td>${sumK[k]}</td>`).join("")}<td class="mut">${sumX}</td><td>${tot[b]}</td></tr></tbody></table></div>
@@ -588,9 +615,10 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     });
     $("dayTables").innerHTML = out.join("");
     // 청소표 파일과 나란히(그날 파일이 있을 때만)
-    const fd = view === "ops" && file.days[curDay];
+    const fd = view !== "file" && file.days[curDay], oc = isSheet() ? opsCmp(curDay) : "";
     if (!fd) $("cmpDay").innerHTML = "";
-    else { const df = C.compareDay(opsBook, file, curDay); $("cmpDay").innerHTML = df.length ? `<div class="note">청소표 파일과 다른 칸 ${df.length}개: ${esc(df.map(x => `${NAME[x.b]} ${x.t ? tlT(x.t) + " " : ""}${x.k} OPS ${x.ops} / 청소표 ${x.file}`).join(" · "))}</div>` : '<p class="okline">✓ 청소표 파일과 같음(이 날)</p>'; }
+    else { const df = C.compareDay(book, file, curDay); $("cmpDay").innerHTML = df.length ? `<div class="note">청소표 파일과 다른 칸 ${df.length}개: ${esc(df.map(x => `${NAME[x.b]} ${x.t ? tlT(x.t) + " " : ""}${x.k} ${isSheet() ? "자동" : "OPS"} ${x.ops} / ${isSheet() ? "올린 파일" : "청소표"} ${x.file}`).join(" · "))}</div>` : '<p class="okline">✓ 청소표 파일과 같음(이 날)</p>'; }
+    $("cmpDay").insertAdjacentHTML("beforeend", oc);
     { const L = C.localEdits(book, [curDay]); if (L.n) $("dayTables").insertAdjacentHTML("afterbegin", `<div class="note" id="locDay">! 이날 ${esc(locTxt(L))}</div>`); }
     if (C.priceGap(book, curDay)) $("dayTables").insertAdjacentHTML("afterbegin", `<div class="note" id="priceGapMsg">! 이 날짜는 단가 판이 없어 기본값으로 계산했습니다 — ${GAP_FIX()}</div>`);
     const need = C.needs(book, curDay);
@@ -599,11 +627,11 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     const hasSd = BL.some(b => C.settleDay(book, b, curDay));
     // 2026-12-20(결정 371 후속): 회색 "-" 타일 → v7 숫자 타일(av-tile). 숫자 · 계산 그대로, 기록이 없으면 "-" 대신 "기록 없음"
     const t6 = (k, v, u, d, c) => `<div class="av-tile ${c || ""}"><span class="av-k">${esc(k)}</span><b>${esc(v)}${u ? `<small>${esc(u)}</small>` : ""}</b><span class="d">${esc(d || "")}</span></div>`;
-    const runT = (n, nm) => n === null ? t6(nm, "기록 없음", "", "OPS 청소 완료 기록 없음 — 확인 필요", "chk") : t6(nm, String(n), "회", "OPS 청소 완료 기록");
+    const runT = (n, nm) => n === null ? t6(nm, isSheet() ? "자료 없음" : "기록 없음", "", isSheet() ? "청소표 자료 없음" : "OPS 청소 완료 기록 없음 — 확인 필요", "chk") : t6(nm, String(n), "회", isSheet() ? "구글 청소표 · 정비 인정" : "OPS 청소 완료 기록");
     $("dayGrid").innerHTML = runT(tot.main, "본관 정비") + runT(tot.annex, "신관 정비")
       + t6("정산 탭과 다른 칸", book.settle ? (hasSd ? String(dfN) : "기입 전") : "탭 없음", book.settle && hasSd ? "칸" : "", (book.settle ? (hasSd ? "청소표 정산 탭과 비교" : "정산 탭에 이 날짜 값 없음") : "청소표에 정산 탭 없음") + (ovN ? ` · 객실 수 초과 ${ovN}줄` : ""), dfN || ovN ? "bad" : (book.settle && hasSd ? "good" : ""))
       + t6("정비X", String(skips.length), "건", "횟수에서 뺌" + (skips.filter(x => x.ready).length ? " · 준비완료 " + skips.filter(x => x.ready).length + "실 · 청구 없음" : "")) + t6("배달(문앞)", String(dTot), "회", C.delivWhy(book, curDay)) + t6("확인 필요", String(C.needCount(need)), "건", need.length ? "아래 목록에서 확인" : "없음", need.length ? "chk" : "");
-    const lab = { norecb: "기록 없음", nosheet: "청소표 자료 없음", sparse: "완료 기록 거의 없음", today: "진행 중", annexdirty: "신관 더티룸(배달 정산 꺼짐)", open: "완료 없음", nokind: "유형 없음", other: "정산 행 없음", notype: "객실구분 미연결", dup: "호수 중복", skipdone: "완료인데 시간 없음", xdone: "정비X인데 완료" };
+    const lab = { norecb: isSheet() ? "청소표 자료 없음" : "기록 없음", nodeliv: "배달 안 적힘", delivdiff: "배달 수 다름", extra: "계산에 안 들어간 줄", dmark: "날짜 칸 다름", stale: "앞서 읽은 자료", nosheet: "청소표 자료 없음", sparse: "완료 기록 거의 없음", today: "진행 중", annexdirty: "신관 더티룸(배달 정산 꺼짐)", open: "완료 없음", nokind: "유형 없음", other: "정산 행 없음", notype: "객실구분 미연결", dup: "호수 중복", skipdone: "완료인데 시간 없음", xdone: "정비X인데 완료" };
     $("needs").innerHTML = need.length ? `<ul class="probs">${need.map(x => x.rooms ? `<li><div class="t">${NAME[x.b]} ${x.code === "nodone" ? "청소표에 있는데 완료 없음" : "청소표와 종류 다름"} ${x.n}실</div><div class="r">${esc(x.text)}</div><details class="ndr"><summary>호수 보기</summary><div class="r">${esc(x.rooms.map(r => r.no + "호 " + r.t).join(" · "))}</div></details></li>`
       : `<li><div class="t">${NAME[x.b]} ${x.room ? esc(x.room) + "호" : ""} <span class="sub">${x.row ? `청소표 ${x.row}행 · ` : ""}${esc(lab[x.code] || x.code)}</span></div><div class="r">${esc(x.text)}</div></li>`).join("")}</ul>` : '<p class="okline">✓ 확인 필요 항목 없음</p>';
     renderReview();
@@ -640,7 +668,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
         const x = cellOf(b, d, L);
         if (x.tv !== null) tt += x.tv; if (x.sv !== null) ss += x.sv; if (x.diff) diffCells++;
         const v = (x.tv !== null ? x.tv : x.sv) || "";
-        return `<td class="${x.diff ? "bad" : x.tv === null && x.sv !== null ? "mut" : ""}" title="${x.diff ? `정산 탭 ${x.sv} / OPS ${x.tv}` : x.tv === null && x.sv !== null ? "OPS 기록 없음 — 정산 탭 기입값" : ""}">${v}</td>`;   // ◆는 CSS(td.bad::after) — 칸 글자는 숫자만(na/ 대조 · 복사 그대로)
+        return `<td class="${x.diff ? "bad" : x.tv === null && x.sv !== null ? "mut" : ""}" title="${x.diff ? `정산 탭 ${x.sv} / ${isSheet() ? "청소표" : "OPS"} ${x.tv}` : x.tv === null && x.sv !== null ? `${SRC()} 없음 — 정산 탭 기입값` : ""}">${v}</td>`;   // ◆는 CSS(td.bad::after) — 칸 글자는 숫자만(na/ 대조 · 복사 그대로)
       }).join("");
       return `<tr><td class="l nw">${esc(L.label)}${b === "main" && !L.t && !forPrint ? "<small>D 재실에 포함(참고)</small>" : ""}</td>${tds}<td><b>${tt || ""}</b></td>${forPrint ? "" : `<td class="mut">${book.settle ? ss || "" : ""}</td>`}</tr>`;
     }).join("");
@@ -678,7 +706,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
       <tr><td class="l">관리비</td><td></td><td class="n">${Math.round(R.mgmt).toLocaleString("ko-KR")}</td><td></td></tr>
       <tr class="sum"><td class="l">금액</td><td></td><td class="n">${Math.round(R.sum).toLocaleString("ko-KR")}</td><td></td></tr>
       <tr class="sum"><td class="l">합계(관리비 포함)</td><td></td><td class="n">${Math.round(R.total).toLocaleString("ko-KR")}</td><td></td></tr></tbody></table></div>
-      ${R.ok ? "" : `<p class="err">! 줄 합계가 엔진 금액(${won(M[b].amount)})과 다릅니다 — 단가표를 확인하세요</p>`}${M[b].days < M[b].of ? `<p class="note">OPS 기록이 없는 날이 있습니다(${M[b].days}일 / ${M[b].of}일) — 그날은 금액에 들어가지 않았습니다.</p>` : ""}`;
+      ${R.ok ? "" : `<p class="err">! 줄 합계가 엔진 금액(${won(M[b].amount)})과 다릅니다 — 단가표를 확인하세요</p>`}${M[b].days < M[b].of ? `<p class="note">${isSheet() ? "청소표 자료가" : "OPS 기록이"} 없는 날이 있습니다(${M[b].days}일 / ${M[b].of}일) — 그날은 금액에 들어가지 않았습니다.</p>` : ""}`;
   }
   // 휴대폰: 날짜 하나씩 세로표(결정 99 = 가)
   function phoneHtml(b, M) {
@@ -707,13 +735,13 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
       const g = gridHtml(b, M); diffAll += g.diffCells;
       const m = M[b];
       // 두 동 모두 그려 두고 고른 동만 보인다(인쇄 · 대조 시험이 두 동을 함께 읽음)
-      out.push(`<div class="shb" data-shbox="${b}"${b === shB ? "" : " hidden"}><h3>${NAME[b]} <span class="sub">OPS 기록 ${m.days}일 / ${m.of}일${g.diffCells ? ` · <span class="badt">정산 탭과 다른 칸 ${g.diffCells}개 ◆</span>` : ""}</span></h3>${g.html}</div>`);
+      out.push(`<div class="shb" data-shbox="${b}"${b === shB ? "" : " hidden"}><h3>${NAME[b]} <span class="sub">${SRC()} ${m.days}일 / ${m.of}일${g.diffCells ? ` · <span class="badt">정산 탭과 다른 칸 ${g.diffCells}개 ◆</span>` : ""}</span></h3>${g.html}</div>`);
     });
     document.querySelectorAll("[data-shb]").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.shb === shB)));
     $("shDiff").innerHTML = diffAll ? `<span class="badt">정산 탭과 다른 칸 ${diffAll}개 ◆</span> ` : book.settle ? "정산 탭과 다른 칸 없음 ✓ — 다음 할 일: [인쇄]로 업체에 1장" : "다음 할 일: [인쇄]로 업체에 1장";
     { const g = gapDays(M.days); if (g.length) $("shDiff").innerHTML = `<span class="badt">! 단가 판 없는 날 ${g.length}일(${esc(g[0].slice(5))} ~ ${esc(g[g.length - 1].slice(5))}) — 기본값으로 계산한 금액이 들어 있습니다. 업체에 보내기 전에 단가를 저장하세요.</span> ` + $("shDiff").innerHTML; }
     const tile = (n, l, tone) => `<div class="${tone || ""}"><b>${n}</b><small>${l}</small></div>`;
-    $("monGrid").innerHTML = BL.map(b => tile(won(M[b].total), `${NAME[b]} 청소비(OPS 기록 ${M[b].days}일분 ${won(M[b].amount)} + 관리비 ${won(M[b].mgmt)})` + (M[b].days < M[b].of ? " · 빠진 날 있음" : ""), M[b].days < M[b].of ? "warn" : "")).join("")
+    $("monGrid").innerHTML = BL.map(b => tile(won(M[b].total), `${NAME[b]} 청소비(${SRC()} ${M[b].days}일분 ${won(M[b].amount)} + 관리비 ${won(M[b].mgmt)})` + (M[b].days < M[b].of ? " · 빠진 날 있음" : ""), M[b].days < M[b].of ? "warn" : "")).join("")
       + BL.filter(b => M[b].check && M[b].check.sheet !== null).map(b => tile(won(M[b].check.sheet), `${NAME[b]} 정산 탭 금액(시트)`)).join("");
     $("monTables").innerHTML = out.join("");
     $("shPhone").innerHTML = `<h3>${NAME[shB]}</h3>` + phoneHtml(shB, M);
@@ -740,7 +768,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
   function sheetPrint() {
     const M = C.month(book, curMon), me = SM(), now = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 16).replace("T", " ");
     $("printSheet").innerHTML = BL.map((b, i) => `<div class="${i < BL.length - 1 ? "pb" : ""}"><h2>청소 정산 ${esc(curMon)} — ${NAME[b]}${priceDoc && priceDoc.vendor ? " · " + esc(priceDoc.vendor) : ""}</h2>
-      <p>자료: OPS 청소 완료 기록(자동) · 인쇄 ${esc(now)}${me && me.name ? " · " + esc(me.name) : ""}${gapDays(M.days).length ? ` · 단가 판 없는 날 ${gapDays(M.days).length}일은 기본값으로 계산` : ""}${(L => L.n ? " · " + esc(locTxt(L)) : "")(C.localEdits(book, M.days, b))}</p>${gridHtml(b, M, true).html}${costHtml(b, M)}</div>`).join("");
+      <p>자료: ${view === "file" ? "청소표 파일" : isSheet() ? "구글 청소표(자동)" : "OPS 청소 완료 기록(자동)"} · 인쇄 ${esc(now)}${me && me.name ? " · " + esc(me.name) : ""}${gapDays(M.days).length ? ` · 단가 판 없는 날 ${gapDays(M.days).length}일은 기본값으로 계산` : ""}${(L => L.n ? " · " + esc(locTxt(L)) : "")(C.localEdits(book, M.days, b))}</p>${gridHtml(b, M, true).html}${costHtml(b, M)}</div>`).join("");
     document.body.classList.add("prsheet");
     const off = () => { document.body.classList.remove("prsheet"); window.removeEventListener("afterprint", off); };
     window.addEventListener("afterprint", off);
@@ -749,7 +777,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     setTimeout(off, 1500);
   }
   function renderCheck() {
-    $("chkCard").hidden = !book.settle; if (!book.settle) return;
+    $("chkCard").hidden = !book.settle || !!book.settle.auto; if ($("chkCard").hidden) return;   // 자동 자료에는 시트 금액이 오지 않음
     const res = E().checkSettle(book.settle, C.prices(book));
     $("chk").innerHTML = `<p class="sub">${esc(book.settle.file)}</p>` + BL.map(b => {
       const r = res[b], bad = r.sheet !== null && r.sheet !== r.expect;
@@ -841,7 +869,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
     }
     if (e.target.id === "clearAll") { $("clearAsk").innerHTML = ' 이 기기의 청소표 대조 자료(OPS 기록 · 서버 기록은 그대로)를 지울까요? <button type="button" class="btn sm" id="clearYes">지우기</button> <button type="button" class="btn sm" id="clearNo">취소</button>'; return; }
     if (e.target.id === "clearNo") { $("clearAsk").innerHTML = ""; return; }
-    if (e.target.id === "clearYes") { file = C.emptyBook(); opsBook.settle = null; if (view === "file") { view = "ops"; book = opsBook; } keep(); $("clearAsk").innerHTML = ""; $("upMsg").innerHTML = '<p class="sub">이 기기의 청소표 대조 자료를 지웠습니다.</p>'; render(); }
+    if (e.target.id === "clearYes") { file = C.emptyBook(); opsBook.settle = null; if (view === "file") { view = sheetBook ? "sheet" : "ops"; book = mainBook(); } keep(); $("clearAsk").innerHTML = ""; $("upMsg").innerHTML = '<p class="sub">이 기기의 청소표 대조 자료를 지웠습니다.</p>'; render(); }
   });
 
   window.__settleCleanTake = take;   // 시험용 창구
@@ -849,6 +877,7 @@ details.rule,#revWrap{margin-top:var(--sp-3)}
   window.__settleCleanOps = () => opsBook;
   window.__settleCleanView = v => setView(v);
   window.__settleCleanFile = () => file;
+  window.__settleCleanSheet = () => sheetBook;
   window.__settleCleanLoad = ym => loadMonth(ym || loadedYm);
 })();
 </script>

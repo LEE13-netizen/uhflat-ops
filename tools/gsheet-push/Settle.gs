@@ -4665,7 +4665,12 @@ function stAmtText_(v) {
   if (typeof v !== 'string') return false;
   var s = v.normalize('NFKC').trim();
   if (!s || /고장|보수|하자|배정\s*불가|수리|공사|점검|사용\s*불가|OOO|out\s*of\s*order/i.test(s) || /\d{2,4}-\d{3,4}-\d{4}/.test(s)) return false;
-  return /^\d{5,8}(\.\d+)?$/.test(s.replace(/KRW|won|[\s원₩\\]/gi, '')) || /(^|[^\d,.])\d{1,3}(,\d{3})+(?![\d,])/.test(s) || /\d\s*만\s*(\d|원|$)/.test(s);
+  if (/[₩\\]\s*\d{1,3}(,?\d{3})+(?![\d,])|(^|[^\d,.])\d{1,3}(,?\d{3})+(\.\d+)?\s*(원|won|KRW)(?!룸)/i.test(s)) return true;   // 돈 표시가 붙어 있으면 금액
+  if (/\d\s*만\s*(\d{1,4}\s*천?\s*)?(원|$)/.test(s)) return true;   // 6만 6천 · 6만원 (「2만 6세」 · 「3만 명」은 아님)
+  if (/^\d{5,8}(\.0+)?$/.test(s)) return /00(\.0+)?$/.test(s);       // 쉼표 없는 숫자는 00으로 끝날 때만 — 붙여 쓴 날짜(261210 · 20261210) · 번호는 00으로 끝나지 않는다
+  var re = /(^|[^\d,.])(\d{1,3}(?:,\d{3})+)(?![\d,])(?!\s*(?:호|연결|객실|룸|실))/g, m;
+  while ((m = re.exec(s))) { var g = m[2].split(','); if (g[0].length < 3 || !g.every(function (x) { var t = +x.slice(-2); return t >= 1 && t <= 24; })) return true; }   // 「501,502」처럼 묶음마다 끝이 01~24인 세 자리 = 방 목록
+  return false;
 }
 function stTexts_(E, wb, s) {
   var pair = wb.SheetNames.filter(function (n) { return /^\d{4}\((본관|신관)\)$/.test(n); }), dual = E.roomBld(101) === 'main', out = [], hit = {}, dates = {};

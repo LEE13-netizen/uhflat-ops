@@ -171,8 +171,11 @@ const c1=C(501,'2026-12-10',1,100000,'아고다','1800000001'),c2=C(502,'2026-12
 // F6: 금액이 글자로 적힌 칸 — Settle.gs가 날짜 · 방만 보내고 화면이 막음
 {const x=(t,col,m,o)=>one([c1,Object.assign([502,'2026-12-10',(o||{}).n||1,t,col||null,m||null])],[r1]);
  const bad=[['66,000'],['66,000','EA9999'],['66000원'],['₩ 66,000'],['6만 6천'],['66,000 현장']].filter(a=>{const z=x(...a);return !(z.s==='△△'&&[z.d,z.m].every(r=>/글자로 적힌 금액 1칸/.test(r.J.why)&&/숫자로 고치기/.test(r.J.fix)));}).map(a=>a[0]);
- const good=['Miss','UHC','010-1234-5678','20261210123','1203','하자 66,000','12/25'].filter(t=>x(t).s!=='○○');
+ const good=['Miss','UHC','010-1234-5678','20261210123','1203','하자 66,000','12/25','501,502호','261210'].filter(t=>x(t).s!=='○○');
  ok(!bad.length,'F6 글자 금액 6가지 막음 '+bad.join());ok(!good.length,'F6 금액이 아닌 글은 경고 없음 '+good.join());}
+{const vm=require('vm'),g=vm.createContext({console});vm.runInContext(require('fs').readFileSync(ROOT+'/tools/gsheet-push/Settle.gs','utf8'),g);const f=g.stAmtText_;
+ const no=['501,502','501,502호','301,302 연결','301,302,1501','1200,1300호','1200,1300','501,500호','501, 502','261210','20261210','123456','12345678','1234 5678','2만 6세','3만 명','2만 5개월','1203','010-1234-5678','점검 50,000','VIP','직원 501,502'].filter(f),yes=['66,000','66000','66,000원','₩66,000','\\66,000','71,630','71,630원','1,071,630','123,450','501,500','501,502원','66570원','6만','6만 6천','6만6000','6만원','66,000 현장','100,000 KRW'].filter(t=>!f(t));
+ ok(!no.length&&!yes.length,'F6 금액으로 보지 않는 글 21가지 '+no.join(' / ')+' · 금액으로 보는 글 18가지 '+yes.join(' / '));}
 // 상태 글자는 전체로 구별(재검수 ③): 앞 20자가 같은 다른 글자에 답이 옮겨 가지 않음 · 화면에서 서로 달라 보임
 {const T=['Reservation status - pending','Reservation status - annulled'],mk=(a,b)=>{const p=ag([r1,r2]);p.rows[0][6]=a||'확정';p.rows[1][6]=b;return p;},say=t=>({picks:{say:{['아고다|'+t]:{v:'ok',who:'직원',at:'10:00'}}}});
  const a=run([c1,c2],[mk('',T[0])],say(T[0])),b=run([c1,c2],[mk('',T[1])],say(T[0])),c=run([c1,c2],[mk(...T)]),h=c.w.SettleInfile.html(c.d.files[0].inf);

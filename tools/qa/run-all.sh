@@ -87,6 +87,7 @@ node "$QA/chat-ai-test.js" "$ROOT" || FAIL=1
 node "$QA/kakao-replay-test.js" "$ROOT" || FAIL=1   # 2026-12-19 단톡 재생(364) 파서 · 가림(가짜 글)
 node "$QA/qty-big-test.js" "$ROOT" || FAIL=1   # 2026-12-22 큰 불출 수(결정 465) — 재고 합계 · 감사 로그
 node "$QA/chat-rooms-same-test.js" "$ROOT" || FAIL=1   # 2026-12-23 채팅 호수 읽기 화면 = 서버(결정 466)
+node "$QA/chat-answer-test.js" || FAIL=1   # 2026-12-23 채팅 해석 정답표 272문장(재검수 ① · Ops) — 규칙을 고칠 때 되돌아간 것 0
 node "$QA/chat-reads-test.js" "$ROOT" || FAIL=1   # 2026-12-20 채팅 청소 상태 한 번 읽기(단톡 재생 F2)
 node "$QA/chat-aimake-test.js" "$ROOT" || FAIL=1   # 2026-12-20 AI 결과 → 보낸 사람 화면이 기록 만들기(단톡 재생 F3)
 say "3-3. 업무 검색 1차: 낱말 사전 · 찾기 계산(AI 없음)"

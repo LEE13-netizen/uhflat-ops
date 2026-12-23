@@ -116,7 +116,9 @@ eq(x.rid, "annex-1713", "F5: '신 1713'이 근무 동(main)보다 먼저");
 x = P(ai({ room: "1713", items: [{ id: "big", qty: 2 }] }), "new 1713 - 2 bath please", "");
 eq(x.rid, "annex-1713", "F5: 'new 1713' → annex");
 x = P(ai({ room: "1713", items: [{ id: "water", qty: 1 }], more: [{ kind: "deliv", room: "1405", items: [{ id: "water", qty: 2 }] }] }), "신관 1713 생수, 1405 생수 2", "");
-eq(x.kind === "multi" && x.list.map(q => q.rid), ["annex-1713", "main-1405"], "F5: 여러 건 — 건마다 동");
+eq(x.kind === "multi" && x.list.map(q => q.rid), ["annex-1713", ""], "F5 · Ops 2026-12-23: 여러 건 — 앞 방 동(신관)을 물려받았는데 신관에 1405가 없으면 짐작하지 않음");
+x = P(ai({ kind: "defect", room: "1405" }), "신관 1405 에어컨 고장", "main");
+eq(x.rid || "", "", "D1: 글에 쓴 동(신관)에 없는 호수(본관에만 있음) → 다른 동으로 채우지 않음");
 
 // ④ 하루 끝
 const msgs = [{ id: "m1", at: Date.UTC(2026, 11, 18, 1, 5), dept: "FO", text: "1405 세면대 물 안 내려가요", made: false, name: "홍길동" },

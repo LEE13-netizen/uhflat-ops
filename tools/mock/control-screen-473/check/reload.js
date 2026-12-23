@@ -1,0 +1,3 @@
+const r=require('./rig.js');(async()=>{const o=await r.open({who:'fo',theme:'dark'}),p=o.p;const g=()=>p.evaluate(()=>[document.querySelector('.viewsw [aria-pressed=true],.viewsw [aria-selected=true]')?.innerText,(sessionStorage['ops.view']||'').slice(0,130)]);
+await o.tab('board');await p.waitForTimeout(700);console.log('전',await g());await p.reload();await p.waitForTimeout(3500);console.log('새로고침(그대로)',await g());
+await o.tab('board');await p.evaluate(()=>[...document.querySelectorAll('.opsx button,.bfil button')].find(e=>e.textContent.trim()==='신관')?.click());await p.waitForTimeout(500);console.log('신관 전',await g());await p.reload();await p.waitForTimeout(3500);console.log('신관 후',await g());await r.close();process.exit()})()

@@ -1,0 +1,9 @@
+const r=require('./check/rig.js'),fs=require('fs');const {chromium}=require('playwright');const w=r.world,D='2026-12-02',R=w.dump.roomDays[D].rooms;
+const KN=['김가온','이나래','박다온','최라온','정마루','강바다','LEE T.','TANAKA','WANG','ALEX C.'];
+const open={};Object.values(w.dump.tasks).forEach(t=>{if(!/완료|취소/.test(t.status))open[t.roomId]=t.priority==='긴급'?'hot':'job';});Object.values(w.dump.deliveries).forEach(d=>{if(!d.done)open[d.roomId]=open[d.roomId]||(d.urgent?'hot':'job');});
+const rooms=r.ids.map((id,i)=>{const s=R[id].stay,v=w.dump.roomSvc[D+'__'+id]||{};let k,t;if(s==='연박'){k='stay';t='투숙 중';}else if(v.ci){k='cin';t='입실 완료';}else if(v.done||s==='입실'){k='rdy';t='입실 대기';}else if(v.start){k='ing';t=v.cleaned?'인스펙 대기':'청소 중';}else if(v.co){k='out';t='정비 전';}else{k='out';t='퇴실 전';}
+ return {id,b:id.split('-')[0],no:id.split('-')[1],fl:Math.floor(+id.split('-')[1]/100),k,t,n:/stay|cin/.test(k)||t==='퇴실 전'?KN[i%10]:'',o:open[id]};});
+const c=k=>rooms.filter(x=>x.k===k).length, fls=b=>[...new Set(rooms.filter(x=>x.b===b).map(x=>x.fl))].sort((a,b)=>b-a);
+const base=`*{box-sizing:border-box;margin:0}body{font:15px/1.45 Pretendard;letter-spacing:-.02em;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}button{font:inherit;border:0;background:none;color:inherit}b{font-weight:700}`;
+const I={cc:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/>',bd:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M10 10v10"/>',ar:'<path d="M4 7h16v12H4zM3 4h18v3H3zM10 11h4"/>',st:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>',se:'<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>',ph:'<path d="M4 8h4l2-3h4l2 3h4v11H4z"/><circle cx="12" cy="13" r="3.5"/>'};
+const ic=(k,s=20)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${I[k]}</svg>`;

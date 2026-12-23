@@ -64,7 +64,10 @@ html{touch-action:manipulation}
 }
 
 /* 휴대폰: 밝은 곳(창가 · 복도)에서 작은 보조 글자가 묻히지 않게 한 단계 밝게(검정 바탕 7.3 → 10.9) */
-@media (max-width:760px){:root[data-theme=dark]{--muted:#C4C5CA;--rail-mut:#C4C5CA}}
+@media screen and (max-width:760px){:root[data-theme=dark]{--muted:#C4C5CA;--rail-mut:#C4C5CA}}
+
+/* 인쇄는 화면 모드와 상관없이 늘 주간 색(2026-12-23: 처음 화면이 다크가 되어, 다크에서 [인쇄]하면 흰 종이에 밝은 글자가 찍히던 것). light-dark()는 color-scheme을 따르므로 밝은 값이 쓰인다 */
+@media print{:root[data-theme=dark]{color-scheme:light;--accent:#00727A;--on-accent:#FFFFFF;--accent-bg:#DDF0F0;--accent-on-bg:#00727A}}
 
 /* 시설 부서 꼬리표(흰 글자): #C46A12는 흰 글자 3.88 → 꼬리표 바탕만 조금 진하게 #B0600E(4.64). 띠 · 점 · 글자 색(.dc-t-FM)은 그대로. 2026-12-17 D 점검 */
 :root[data-theme=light] .dc-FM,:root[data-theme=light] .dct.dc-FM{background:#B0600E}

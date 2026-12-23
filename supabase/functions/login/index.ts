@@ -1,5 +1,5 @@
 // 개인 로그인: 아이디 + PIN 6자리 → 잠금 확인 → Supabase Auth 로그인 → 세션 반환
-import { adminClient, anonClient, audit, BRANCH, clientIp, cors, derivePassword, deviceOf, ID_RE, ipTag, json, lockFor, LOGIN_IP_MAX, LOGIN_IP_MIN, normId, PIN_RE, triesLeft } from "../_shared/common.ts";
+import { addFail, adminClient, anonClient, audit, BRANCH, clientIp, cors, derivePassword, deviceOf, ID_RE, ipTag, json, lockedMsg, LOGIN_IP_MAX, LOGIN_IP_MIN, normId, PIN_RE, triesLeft } from "../_shared/common.ts";
 
 const FAIL = "이름(아이디) 또는 PIN이 맞지 않습니다.";
 
@@ -28,26 +28,16 @@ Deno.serve(async (req) => {
   if (!p || (!p.active && !p.pending)) { await ipFail(); await new Promise((r) => setTimeout(r, 400)); return json(401, { error: FAIL }); }
 
   const { data: g0 } = await admin.from("auth_guard").select("*").eq("user_id", p.user_id).maybeSingle();
-  const g = g0 || { user_id: p.user_id, failed_count: 0, locked_until: null, admin_lock: false };
-  if (g.admin_lock) return json(423, { error: "계정이 잠겼습니다. 부서 관리자에게 잠금 해제를 요청하십시오.", admin_lock: true });
-  if (g.locked_until && new Date(g.locked_until) > new Date()) {
-    const sec = Math.ceil((new Date(g.locked_until).getTime() - Date.now()) / 1000);
-    return json(423, { error: `계정이 잠겼습니다. ${Math.ceil(sec / 60)}분 뒤 다시 시도하거나 부서 관리자에게 요청하십시오.`, retry_after: sec });
-  }
+  const lm = lockedMsg(g0); if (lm) return json(423, lm);
 
   const password = await derivePassword(admin, p.user_id, pin, p.pepper_version);
   const { data: s, error } = await anonClient().auth.signInWithPassword({ email: p.auth_email, password });
 
   if (error || !s.session) {
     await ipFail();
-    const failed = (g.failed_count || 0) + 1;
-    const lk = lockFor(failed);
-    await admin.from("auth_guard").upsert({
-      user_id: p.user_id, failed_count: failed, last_failed_at: new Date().toISOString(),
-      locked_until: lk.until ? lk.until.toISOString() : g.locked_until, admin_lock: lk.admin || g.admin_lock,
-    });
+    const { failed, until, locked } = await addFail(admin, p.user_id);
     // 0086(결정 334 「로그인 기록」): 잠기기 전 PIN 틀림도 한 줄(login_fail) — 틀린 횟수 · 기기 종류만, PIN · IP는 남기지 않음
-    if (lk.until || lk.admin) await audit(admin, { actor_id: p.user_id, action: "login_locked", target_type: "profile", target_id: p.user_id, after: { failed, until: lk.until, admin_lock: lk.admin, dev } });
+    if (locked) await audit(admin, { actor_id: p.user_id, action: "login_locked", target_type: "profile", target_id: p.user_id, after: { failed, until, admin_lock: false, dev } });
     else await audit(admin, { actor_id: p.user_id, action: "login_fail", target_type: "profile", target_id: p.user_id, after: { failed, dev } });
     // 다음 잠금까지 3회 이하일 때만 남은 횟수 표시
     const left = triesLeft(failed);

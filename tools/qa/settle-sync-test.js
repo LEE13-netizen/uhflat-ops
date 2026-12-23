@@ -317,4 +317,35 @@ ok(SH.ago(Date.UTC(2026, 11, 18, 5, 2), Date.UTC(2026, 11, 18, 5, 14)) === '예�
   ok(/data-ch="아고다" style="--pl-c:#EA9999"/.test(h) && /class="pl-sw" style="background:#EA9999"/.test(h) && /data-ch="기타 결제" style="--pl-c:#4A86E8"/.test(h), 'B 플랫폼 줄에 색 칸(아고다 #EA9999 · 기타 결제 = 기타비용 색)');
   ok(LG.useSheetColors({ '아고다': '#112233', '네이버': 'ABCDEF' }) && LG.rows(by, ['d'], null)[0].ch === '아고다' && LG.colorOf('네이버') === '#ABCDEF' && LG.colorOf('부킹닷컴') === '#6D9EEB', 'B 연동에 시트 색이 오면 그 순서 · 값이 먼저(없는 플랫폼은 기본 값)');
 }
+// D(2026-12-22 대표 지시): 날짜별 완료 상태 — 일치 / 특이사항 정리됨 / 확인 남음 / 대조 전(settle/daystate.js, 일일 · 월 같은 함수)
+{ const w = scr(), c = vm.createContext({ window: w, console }); c.globalThis = c;
+  ['settle/bld.js', 'settle/ledger.js', 'settle/explain.js', 'settle/issues.js', 'settle/daystate.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), c));
+  const DS = w.SettleDayState, r = w.SettleDaily.run(files(PLATS), 0, sync), of = (d, o) => DS.of(Object.assign({ d, r, bld: 'all', issues: [] }, o || {}));
+  const note = p => ({ occurred_on: p.date, room: w.SettleIssues.roomKey(p.roomText) || null, res_last4: w.SettleIssues.last4(p.resNo) || null, kind: 'daily' });
+  const days = []; for (let i = 1; i <= 30; i++) days.push('2026-11-' + String(i).padStart(2, '0'));
+  const all = days.map(d => of(d));
+  ok(days.every((d, i) => (r.problems.some(p => p.date === d) ? all[i].k === 'left' : all[i].k !== 'left' || all[i].rest.length)) && all.some(s => s.k === 'ok'), 'D 불일치가 있는 날은 모두 「확인 남음」, 맞은 날은 「일치」 — ' + DS.sum(all).text);
+  ok(days.map(d => DS.of({ d, r: null, bld: 'all', issues: [] })).every(s => s.k === 'pre') && of('2026-11-01').k === 'pre' && of('2026-11-02').k === 'pre', 'D 파일을 올리지 않으면 모두 「대조 전」 · 파일 기간 밖 날도 「대조 전」');
+  // 예약 0건인 날 = 「예약 없음」(일치로 세지 않음). 예약표 장부에는 있는데 대조에서 빠진 금액이 있으면 「대조 전」
+  const n1 = of('2026-11-11'), n9 = of('2026-11-15', { led: { '익스피디아': { sheet: 410000, n_all: 1 } } }), n8 = of('2026-11-15', { led: { '익스피디아': { sheet: 500000, n_all: 2 } } }), n7 = of('2026-11-11', { led: { '아고다': { sheet: 0, n_all: 1 } } });
+  ok(n1.k === 'none' && n1.text === '예약 없음' && n9.k === 'ok' && n8.k === 'pre' && /대조 안 된 금액 90,000원/.test(n8.why.join()) && n7.k === 'pre' && !/일치/.test(DS.sum([n1, n1]).text), 'D 예약 없는 날은 「예약 없음」 · 예약표 장부보다 적게 대조했으면 「대조 전」(' + n8.why.join() + ')');
+  const two = days.find(d => r.problems.filter(p => p.date === d).length >= 2), ps = r.problems.filter(p => p.date === two);
+  ok(of(two, { issues: [note(ps[0])] }).k === 'left' && of(two, { issues: [note(ps[0])] }).n === ps.length - 1 && of(two, { issues: ps.map(note) }).k === 'done', 'D 하나만 적으면 확인 남음 ' + (ps.length - 1) + '건, 모두 적으면 「특이사항 정리됨」');
+  // 파일 하나를 빼면 그 플랫폼 예약이 있는 날은 일치 · 정리됨이 되지 않는다
+  const r2 = w.SettleDaily.run(files(PLATS.filter(n => n !== '익스피디아.xlsx')), 0, sync), s2 = DS.of({ d: '2026-11-15', r: r2, bld: 'all', issues: [] });
+  ok(of('2026-11-15').k === 'ok' && s2.k === 'pre' && /익스피디아 파일 없음/.test(s2.why.join()), 'D 익스피디아 파일을 빼면 11/15 일치 → 대조 전(' + s2.why.join() + ')');
+  // 설명 안 됨이 남으면 특이사항을 적었어도 확인 남음
+  const r3 = Object.assign({}, r, { byDate: JSON.parse(JSON.stringify(r.byDate)) }), ch = Object.keys(r3.byDate['2026-11-15']).find(k => r3.byDate['2026-11-15'][k].platform); r3.byDate['2026-11-15'][ch].platform -= 7000;
+  const s3 = DS.of({ d: '2026-11-15', r: r3, bld: 'all', issues: [] }); ok(s3.k === 'left' && s3.n === 1 && /설명 안 됨 \+7,000원/.test(s3.why.join()), 'D 「설명 안 됨」이 남은 날 = 확인 남음 1건(' + s3.why.join() + ')');
+  // 동: 본관 · 신관 불일치는 그 동에만, 동 모름은 두 동 모두
+  const bOk = days.every(d => ['main', 'annex'].every(b => { const n = r.problems.filter(p => p.date === d && (p.bld === b || !p.bld)).length, s = of(d, { bld: b }); return n ? s.k === 'left' && s.n >= n : s.k !== 'left' || s.rest.length; }));
+  ok(bOk, 'D 동 화면: 그 동 + 동 모름 불일치만 셈');
+  // 월 대조에서만 나온 예약: 그 날짜에 더하고, 일일에 이미 있으면 한 번만
+  const p0 = ps[0], ex = [{ i: 0, date: two, room: p0.roomText, l4: w.SettleIssues.last4(p0.resNo), bld: p0.bld }, { i: 1, date: '2026-11-15', room: '999', l4: '0001', bld: 'main' }];
+  ok(of(two, { extra: ex }).n === ps.length && of('2026-11-15', { extra: ex }).k === 'left' && of('2026-11-15', { extra: ex }).month[0].i === 1 && of('2026-11-15', { extra: ex, issues: [{ occurred_on: '2026-11-15', room: '998 · 999', res_last4: '0001' }] }).k === 'done', 'D 월 대조에서만 나온 예약도 셈(일일에 있는 예약은 한 번만) · 적으면 정리됨');
+  // 번호 · 방이 없는 줄: 특이사항 하나가 하나만 덮음
+  const blank = [2, 3].map(i => ({ i, date: '2026-11-15', room: '', l4: '', bld: '' })), nb = [{ occurred_on: '2026-11-15', room: null, res_last4: null }];
+  ok(of('2026-11-15', { extra: blank, issues: nb }).n === 1 && of('2026-11-15', { extra: blank, issues: nb.concat(nb.map(x => Object.assign({}, x))) }).k === 'done', 'D 번호 · 방 없는 예약 둘은 특이사항 둘이 있어야 정리됨');
+  const T = DS.sum([{ k: 'ok', miss: [] }, { k: 'left', d: 'x', miss: [] }, { k: 'pre', miss: [] }]); ok(T.text === '3일 중 일치 1 · 확인 남음 1 · 대조 전 1' && T.kind === 'bad' && T.next.d === 'x' && DS.sum([{ k: 'ok', miss: [] }, { k: 'pre', miss: [] }]).kind === 'wait', 'D 월 한 줄 · 대조 전이 하나라도 있으면 끝난 것으로 보이지 않음');
+}
 console.log(fail ? 'SOME FAIL' : 'ALL PASS'); process.exit(fail ? 1 : 0);

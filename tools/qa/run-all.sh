@@ -68,6 +68,7 @@ print('시드 $sd: 비번 변경 업무',pw,'· 모순 상태',bad3,'· 지난 �
 done
 say "3. 청소 기록 불러오기(서버 거르기·자동 전환)"
 node "$QA/ww-test.js" "$ROOT" || FAIL=1
+node "$QA/store-page-test.js" "$ROOT" || FAIL=1   # 2026-12-23 1,000줄 넘는 목록이 빠지거나 겹치지 않음
 say "3-0a. 실시간 허브: 구독 준비 틈 · 서버 구독 오류 · 받기 중 알림 · 바뀐 줄만 받기(50명 점검 11-3)"
 node "$QA/hub-rt-test.js" "$ROOT" || FAIL=1
 say "3-0b. 불출 동시 처리: [완료] ↔ [불가] 하나만(50명 점검 11-2 X3)"

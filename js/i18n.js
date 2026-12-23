@@ -55,6 +55,8 @@
     ["연결이 끊겨 저장됐는지 모릅니다 — 그대로 다시 저장을 눌러 주세요. 이미 저장됐어도 두 번 저장되지 않습니다.", "Connection lost — not sure if it was saved. Press Save again as is. It will not be saved twice."],
     ["연결이 끊겨 저장됐는지 모릅니다 — 그대로 다시 [저장]을 눌러 주세요. 이미 저장됐어도 두 번 저장되지 않습니다.", "Connection lost — not sure if it was saved. Press [Save] again as is. It will not be saved twice."],
     ["연결이 끊겨 저장됐는지 모릅니다 — 그대로 다시 [취소]를 눌러 주세요. 이미 저장됐어도 두 번 저장되지 않습니다.", "Connection lost — not sure if it was saved. Press [Cancel] again as is. It will not be saved twice."],
+    ["조금 전 연결이 끊겨 저장됐는지 모릅니다 — 아래 「최근 실사 · 입고」 맨 위를 먼저 보세요.", "The connection dropped a moment ago — not sure if it was saved. Check the top of the recent counts and incoming list below first."],
+    ["연결이 끊겨 저장됐는지 모릅니다 — 위 품목 표에 없을 때만 다시 더해 주세요.", "Connection lost — not sure if it was saved. Add it again only if it is not in the item table above."],
     ["이 화면: 린넨 · 세탁", "This screen: Linen & Laundry"], ["이 화면: 재고", "This screen: Stock"], ["재고", "Stock"], ["실사 적기", "Count stock"], ["입고 적기", "Record incoming"], ["기타 품목 더하기", "Add other item"], ["실사 저장", "Save count"], ["입고 저장", "Save incoming"], ["본관에 실사 저장", "Save count · Main"], ["신관에 실사 저장", "Save count · New wing"], ["본관에 입고 저장", "Save incoming · Main"], ["신관에 입고 저장", "Save incoming · New wing"],
     ["최근 실사 · 입고", "Recent counts · incoming"], ["잘못 적었으면 그 줄에서 [고치기] · [취소] — 지워지지 않고 고친 사람이 남습니다.", "Wrong entry? Tap [Edit] or [Cancel] on that line — nothing is deleted; who changed it stays on record."], ["0으로 기록:", "Recorded as 0:"], ["— 린넨실 수를 세고, 세탁 업체 수와 맞추고, 폐기를 확인하는 곳", "— count the linen room, match the laundry company's numbers, confirm discards"],
     // [web] 2026-12-18 결정 280 잠금 화면 접속 줄

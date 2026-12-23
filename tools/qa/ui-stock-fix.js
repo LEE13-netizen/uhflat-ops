@@ -97,8 +97,15 @@ const twice = (p, sel) => p.evaluate(sel => { const f = () => { const e = docume
   rec('⑦-5 서버에 닿지도 못한 실패 → 다시 누르면 그때 1줄 저장', z0 === 0 && (await nIn(11)) === 1, z0);
   const vid = await page.evaluate(() => window.__k.L.find(x => x.kind === 'in' && x.qty === 9).id), fixN = k => page.evaluate(([id, k]) => window.__k.L.filter(x => x.ref === id && x.kind === k).length, [vid, k]);
   await page.click(C + `[data-stk="edit|${vid}"]`); await page.fill(`#stkFix-${vid}`, '6'); await page.evaluate(() => { window.__k.net = 'after'; }); await page.click(C + `[data-stk="fix|${vid}"]`); await page.waitForTimeout(1500); v = await card(page); const fm = v.msg;
-  if (await page.locator(C + `[data-stk="fix|${vid}"]`).count()) await page.click(C + `[data-stk="fix|${vid}"]`); await page.waitForTimeout(1500);
-  rec('⑦-6 [고치기]도 응답을 잃고 다시 눌러 고침 1줄 · 안내에 [저장]', (await fixN('fix')) === 1 && /그대로 다시 \[저장\]을/.test(fm), fm);
+  rec('⑦-6 [고치기] 응답만 잃음 → 다시 읽어 들어간 것을 알아봄: "고쳤습니다" · 고침 1줄 · 적는 칸 닫힘', (await fixN('fix')) === 1 && /✓ 입고 생수 6\(으\)로 고쳤습니다/.test(fm) && !(await page.locator(`#stkFix-${vid}`).count()), fm);
+  const vo = C + `[data-stk="void|${vid}"]`; await page.evaluate(() => { window.__k.net = true; }); await page.click(vo); await page.waitForTimeout(1500); const v0 = [await fixN('void'), (await card(page)).msg];
+  await page.evaluate(() => { window.__k.net = 'after'; }); await page.click(vo); await page.waitForTimeout(1500); v = await card(page);
+  rec('⑦-8 [취소] 서버에 못 닿음 → "그대로 다시 [취소]" · 응답만 잃음 → "취소했습니다" · 취소 1줄', v0[0] === 0 && /그대로 다시 \[취소\]를/.test(v0[1]) && (await fixN('void')) === 1 && /✓ 입고 1품목을 취소했습니다/.test(v.msg), JSON.stringify([v0, v.msg]));
+  await openIn(15); await page.evaluate(() => { window.__k.net = 'after'; }); await page.click(save); await page.waitForTimeout(1500); await page.click(C + '.stkform [data-stk="form|"]'); await page.waitForTimeout(200); const c1 = (await card(page)).msg; await page.click(C + '[data-stk="form|in"]'); await page.waitForTimeout(200); const c2 = (await card(page)).msg;
+  await page.fill(C + '[data-stkq="water"]', '15'); await page.click(save); await page.waitForTimeout(1500); const c3 = await nIn(15); await page.click(C + '[data-stk="form|in"]'); await page.waitForTimeout(200); const c4 = (await card(page)).msg;
+  rec('⑦-9 끊긴 뒤 창을 닫았다 열어도 "맨 위를 먼저 보세요" · 그래도 저장하면 새 줄(진짜 두 번째 입고) · 저장 뒤에는 안내 없음', /맨 위를 먼저 보세요/.test(c1) && /맨 위를 먼저 보세요/.test(c2) && c3 === 2 && !/맨 위/.test(c4), JSON.stringify([c1, c3, c4]));
+  await page.click(C + '[data-stk="form|item"]'); await page.fill('#stkName', '가짜 품목'); await page.evaluate(() => { window.__k.net = true; }); await page.click(C + '[data-stk="save|item"]'); await page.waitForTimeout(1500); v = await card(page);
+  rec('⑦-10 「기타 품목 더하기」가 끊기면 "위 품목 표에 없을 때만"', /위 품목 표에 없을 때만/.test(v.msg), v.msg); await page.click(C + '.stkform [data-stk="form|"]');
   // 0101 전 서버: 번호를 모른다 → 번호 없이 저장되고, 끊기면 예전 안내(기록에 없을 때만)
   await page.evaluate(() => { window.__k.old = true; }); await openIn(13); await page.click(save); await page.waitForTimeout(2000); v = await card(page); const o1 = [await nIn(13), v.msg];
   await openIn(14); await page.evaluate(() => { const K = window.__k, r = OPS.SB.rpc; OPS.SB.rpc = async (f, a) => { if (f === 'stock_put' && a.p_req === undefined) { K.net = 'after'; OPS.SB.rpc = r; } return r(f, a); }; }); await page.click(save); await page.waitForTimeout(2200); v = await card(page);
@@ -138,8 +145,8 @@ const twice = (p, sel) => p.evaluate(sel => { const f = () => { const e = docume
   await p2.evaluate(() => { const w = OPS.Svc.lnAdd; window.__cut = true; OPS.Svc.lnAdd = async (...a) => { const r = await w(...a); if (window.__cut) { window.__cut = false; throw new Error('저장하지 못했습니다 — 인터넷 연결을 확인한 뒤 다시 눌러 주세요.'); } return r; }; });
   const adN = () => p2.evaluate(id => ((JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc'))['2026-12-02__' + id] || {}).lnAdd || []).map(x => x.large), rid);
   const opAdd = async n => { await p2.locator(`[data-lnadd="${rid}"]:visible`).first().click(); await p2.click(`#dlg [data-lnadd-n="large.${n}"]`); };
-  await opAdd(2); await p2.click('#dlg [data-lnadd-ok]'); await p2.waitForTimeout(900); const a1 = await adN(); await p2.click('#dlg [data-lnadd-ok]'); await p2.waitForTimeout(1300); const a2 = await adN();
-  rec('⑥-4 추가 기입: 응답만 잃고 같은 수로 다시 → 1줄만 늘어남 · 창 닫힘', a1.length === 2 && a2.join() === '2,1' && !(await p2.evaluate(() => document.getElementById('dlg').open)), JSON.stringify([a1, a2]));
+  await opAdd(2); await p2.click('#dlg [data-lnadd-ok]'); await p2.waitForTimeout(900); const a1 = await adN(); await p2.click('#dlg [data-lnadd-n="large.2"]'); await p2.click('#dlg [data-lnadd-ok]'); await p2.waitForTimeout(1300); const a2 = await adN();
+  rec('⑥-4 추가 기입: 응답만 잃고 켜져 있는 같은 숫자를 또 누른 뒤 다시 → 1줄만 늘어남 · 창 닫힘', a1.length === 2 && a2.join() === '2,1' && !(await p2.evaluate(() => document.getElementById('dlg').open)), JSON.stringify([a1, a2]));
   await opAdd(2); await p2.evaluate(() => { window.__cut = true; }); await p2.click('#dlg [data-lnadd-ok]'); await p2.waitForTimeout(900); await p2.click('#dlg [data-lnadd-n="large.3"]'); await p2.click('#dlg [data-lnadd-ok]'); await p2.waitForTimeout(1300); const a3 = await adN();
   rec('⑥-5 추가 기입: 새로 열면 같은 수라도 새 줄 · 수를 바꾸면(2 → 3) 새 줄', a3.join() === '3,2,2,1', a3.join());
   const E = log.concat(log2).filter(x => /pageerror/.test(x)); rec('화면 오류 없음', !E.length, E.slice(0, 2).join(' | ') || '0');

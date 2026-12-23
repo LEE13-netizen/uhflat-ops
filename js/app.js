@@ -3969,7 +3969,7 @@
     const t = e.target.closest ? e.target : null; if (!t) return;
     const ob = t.closest("[data-lnadd]"); if (ob) { e.stopPropagation(); lnAddOpen(ob.dataset.lnadd); return; }
     const D = st.lnAddD; if (!D || D.busy || !t.closest("#dlg")) return;
-    const pn = t.closest("[data-lnadd-n]"); if (pn) { const [k, v] = pn.dataset.lnaddN.split("."); D.v[k] = +v; D.at = 0; $("dlgBody").innerHTML = OPS.HkLinen.addDlg(D); return; }
+    const pn = t.closest("[data-lnadd-n]"); if (pn) { const [k, v] = pn.dataset.lnaddN.split("."); if ((D.v[k] || 0) !== +v) D.at = 0; D.v[k] = +v; $("dlgBody").innerHTML = OPS.HkLinen.addDlg(D); return; }
     if (t.closest("[data-lnadd-ok]")) {
       const id = D.id, T = st.svcDate, cur = st.svc[id] || null, ok = t.closest("[data-lnadd-ok]");
       D.busy = true; if (!D.at) D.at = Date.now(); ok.disabled = true; ok.textContent = "저장 중…";   // 두 번 누르면 추가 기입이 두 줄

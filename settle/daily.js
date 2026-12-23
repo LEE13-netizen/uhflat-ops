@@ -133,7 +133,7 @@
     const ch = {}, B = k => ch[k] || (ch[k] = { channel: k, sheet_total: 0, platform_total: 0, n_all: 0, n_ok: 0, n_mismatch: 0, n_missing: 0, n_dup: 0 });
     const bad = [], skip = {};
     // 2026-12-21 대표 지시(일일 정산 = 플랫폼별 금액표): 같은 합계를 날짜(체크인) × 플랫폼으로도 나눠 둔다 — 화면 표 · 펼침용, 계산은 위와 같음
-    const byDate = {}, D2 = (dk, k) => { const o = byDate[dk] || (byDate[dk] = {}); return o[k] || (o[k] = { sheet: 0, platform: 0, n_all: 0, n_ok: 0, n_bad: 0 }); };
+    const byDate = {}, D2 = (dk, k) => { const o = byDate[dk] || (byDate[dk] = {}); return o[k] || (o[k] = { sheet: 0, platform: 0, n_all: 0, n_ok: 0, n_bad: 0, n_skip: 0 }); };
     const keyOf = c => String(((useSrc ? (E.findChannelDef(c) || c) : c) || "(미인식)")).slice(0, 60);
     // 2026-12-22 독립 검수(Ops 11기 · 검수 권장 2안 중 Ops 선택 "이중이 확실한 몫만 빼기"): 엔진 2차 대조 줄(fromSheet: false)은 찾은 칸 하나의 원래 줄만 지우고,
     //   같은 예약번호로 나뉜 칸(45일 안 · 같은 방 extra)과 같은 코멘트 형제 칸(같은 날 sib)의 금액을 sheetAmount에 더해 온다 — 그 칸들의 원래 줄은 남아 있어 두 번 셈.
@@ -164,6 +164,7 @@
       const b = B(key), e = D2(dk, key);
       b.n_all++; e.n_all++;
       if (k === "ok") { b.n_ok++; e.n_ok++; }
+      if (k === "skip") e.n_skip++;   // 대조 안 함(파일 없음 · 기간 밖) — 날짜별 완료 상태(settle/daystate.js)가 「대조 전」으로
       if (k === "bad") { e.n_bad++; if (r.status === "시트미기재" || r.status === "플랫폼미확인") b.n_missing++; else b.n_mismatch++; }
       if (/중복/.test(r.note || "")) b.n_dup++;
       { const a = sheetCnt(r); if (a !== null) { b.sheet_total += a; e.sheet += a; } }
@@ -177,7 +178,7 @@
     const bOf = r => { if (r.bld) return r.bld; if (r.room === null || r.room === undefined || r.room === "") return "";
       const bs = String(r.room).split(/\s*[·,]\s*/).filter(Boolean).map(x => E.roomBld(x) || "");   // 여러 칸 = 모두 같은 동일 때만 그 동
       return bs.length && bs.every(x => x && x === bs[0]) ? bs[0] : ""; };
-    const BD = { main: {}, annex: {}, none: {} }, D3 = (b, dk, k) => { const o = BD[b][dk] || (BD[b][dk] = {}); return o[k] || (o[k] = { sheet: 0, platform: 0, n_all: 0, n_ok: 0, n_bad: 0 }); };
+    const BD = { main: {}, annex: {}, none: {} }, D3 = (b, dk, k) => { const o = BD[b][dk] || (BD[b][dk] = {}); return o[k] || (o[k] = { sheet: 0, platform: 0, n_all: 0, n_ok: 0, n_bad: 0, n_skip: 0 }); };
     const resB = {};
     d.reconciled.forEach(r => {
       const dk = fmtD(r.date); if (!inRange(dk, rg)) return;
@@ -186,7 +187,7 @@
       if (!b) return;   // 동을 모르는 줄은 none = 전체 − 본관 − 신관으로
       if (r.status === "취소건") { if (k === "bad") D3(b, dk, key).n_bad++; return; }
       const e = D3(b, dk, key); e.n_all++;
-      if (k === "ok") e.n_ok++;
+      if (k === "ok") e.n_ok++; if (k === "skip") e.n_skip++;
       if (k === "bad") e.n_bad++;
       { const a = sheetCnt(r); if (a !== null) e.sheet += a; }
       if (!useSrc && num(r.platformAmount) !== null) e.platform += num(r.platformAmount);
@@ -194,7 +195,7 @@
     if (useSrc) platEach((row, dk, k, a) => { const b = row.bld || resB[E.normKey(row.resNo)] || resB[E.normKey(row.resNoFull)] || ""; if (b) D3(b, dk, k).platform += a; });
     Object.entries(byDate).forEach(([dk, o]) => Object.entries(o).forEach(([k, a]) => {
       const m = (BD.main[dk] || {})[k] || {}, x = (BD.annex[dk] || {})[k] || {}, z = {};
-      ["sheet", "platform", "n_all", "n_ok", "n_bad"].forEach(f => { z[f] = (a[f] || 0) - (m[f] || 0) - (x[f] || 0); });
+      ["sheet", "platform", "n_all", "n_ok", "n_bad", "n_skip"].forEach(f => { z[f] = (a[f] || 0) - (m[f] || 0) - (x[f] || 0); });
       if (Math.abs(z.sheet) >= 1 || Math.abs(z.platform) >= 1 || z.n_all || z.n_bad) { const t = BD.none[dk] || (BD.none[dk] = {}); t[k] = z; }
     }));
     out.byDateB = BD;

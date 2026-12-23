@@ -301,7 +301,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     st.led = r && r.book && r.range ? L.sheetByCheckin(r.book, r.range.from, r.range.to, chKey, B) : null;   // 예약표 장부(대조에서 빠진 금액 · 예약 없는 날 확인용)
     st.days = (r && r.range ? dayList(r.range) : dates).map(dayState);   // D: 날짜별 완료 상태(settle/daystate.js — 월 정산과 같은 함수)
     const badDays = r ? st.days.filter(s => s.k === "left").map(s => s.d) : [];
-    $("dBad").innerHTML = badDays.length ? "⚠ 확인 남은 날: " + badDays.slice(0, 8).map(d => `<button type="button" class="chip" data-d="${esc(d)}">${esc(d.slice(5).replace("-", "/"))}</button>`).join("") + (badDays.length > 8 ? ` 외 ${badDays.length - 8}일` : "") : "";
+    $("dBad").innerHTML = badDays.length ? "⚠ 확인 남은 날: " + badDays.slice(0, 8).map(d => `<button type="button" class="chip" data-d="${esc(d)}"${!all && d === one ? ` aria-current="date"` : ""}>${esc(d.slice(5).replace("-", "/"))}</button>`).join("") + (badDays.length > 8 ? ` 외 ${badDays.length - 8}일` : "") : "";
     const list = L.rows(byDate, dates, fileChs);
     const inSel = p => all || p.date === one;
     // 재검수 ③ C8 · C12: 풀이 = 불일치 예약 + 대조 못 한 예약표 예약 + 합계는 맞는데 날짜로 나뉜 차이

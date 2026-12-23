@@ -81,3 +81,16 @@ body.sv7{background:var(--bg);background-image:var(--bg-grid,none);background-re
 .av-list .probs>li.av-grp.pl-none{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;color:var(--ink);font-weight:600}
 .av-list .probs>li.av-grp.pl-none .sub{font-weight:400}
 @media (max-width:760px){.sv7-bld .seg{display:flex;width:100%}.sv7-bld .seg .btn{flex:1;min-height:44px}}
+/* 2026-12-23 대표 결정 481 = 가(블랙 · 그레이, 시안 9-settle-daily) — 다크에서만: 날짜 칩 · 판정 상자 · 표 줄이 모두 붉어 어디가 문제인지 안 보이던 것 →
+   붉은색은 앞 점 · 차이 금액 · 상태 글자에만. 뜻(154) · 글자 · 자리는 그대로, 주간은 그대로 */
+:root[data-theme=dark] #dBad .chip{background:var(--fill);border-color:var(--line);color:var(--ink)}
+:root[data-theme=dark] .sv7 .av-verdict:is(.ok,.bad,.wait){border-color:var(--line);box-shadow:none}
+:root[data-theme=dark] .sv7 .av-verdict:is(.ok,.bad,.wait) .vb{color:var(--ink)}
+:root[data-theme=dark] .sv7 :is(.card,.av-tile){box-shadow:none}
+:root[data-theme=dark] .sv7 .av-list .probs.pl>li.av-grp.pl-r.pl-bad{background:var(--card)}
+:root[data-theme=dark] .sv7 .av-list .probs.pl>li.pl-sub{background:var(--bg)}
+/* 지금 보는 날 = 테두리 + 굵은 글자(주간 · 다크 같게) */
+#dBad .chip[aria-current=date]{box-shadow:inset 0 0 0 2px var(--ink);font-weight:800}
+:root[data-theme=dark] .lead{background:#2C2C2F;color:var(--ink);box-shadow:inset 0 0 0 1px #6B6C72}   /* DB 명단 맨 위 단계 줄: 하얀 띠 대신 */
+/* 휴대폰 탭: 「청소 · 세탁 정산」이 칸을 넘던 것 — 글자 길이만큼 칸을 나눔 */
+@media (max-width:760px){.sv7-tabs{display:flex}.sv7-tabs a{flex:1 1 auto}}

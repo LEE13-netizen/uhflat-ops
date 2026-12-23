@@ -84,6 +84,12 @@ footer{border-top:1px solid var(--hair);color:var(--muted)}
 .chips button{border-radius:999px;border-color:transparent;background:var(--fill);color:var(--ink);font-weight:500;transition:background var(--dur-seg) var(--ease-out),color .15s}
 .chips button:hover:not([aria-pressed=true]):not(:disabled){background:var(--key)}
 .chips button[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:var(--on-brand);font-weight:600}
+/* 2026-12-23 결정 481(블랙 · 그레이 시안): 다크에서 고른 칩 = 흰 알약 대신 밝은 회색 면 + 테두리(하얀 면은 누를 주 단추에만) */
+:root[data-theme=dark] :is(.chips,.chchips,.seg,.sp-tabs,.fprule,.fpleg,.side .roles) button[aria-pressed=true],
+:root[data-theme=dark] :is(.ctc,.asgpp,.cat,.ctl-tvb,.minebar .btn,.adminbtn)[aria-pressed=true],
+:root[data-theme=dark] :is(#side,.side) nav.tabs button[aria-selected=true]{background:#3A3A3E;border-color:#6B6C72;color:var(--ink)}
+/* 지금 할 일 줄: 다크에서 화면을 가로지르는 하얀 띠 대신 밝은 회색 면 + 테두리 */
+:root[data-theme=dark] .nowl{background:#2C2C2F;color:var(--ink);box-shadow:inset 0 0 0 1px #6B6C72}
 /* 붙은 단추(둘 중 하나 · 보기 바꾸기) = 연한 틀 + 고른 칸이 떠 있음 */
 .seg2{border:0;border-radius:var(--r-ctl);background:var(--fill);padding:2px;gap:2px;overflow:visible}
 .seg2 button{border-radius:var(--r-ctl);background:transparent;color:var(--muted);transition:background var(--dur-seg) var(--ease-out),box-shadow var(--dur-seg)}

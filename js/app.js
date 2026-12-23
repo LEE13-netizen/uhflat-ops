@@ -407,11 +407,12 @@
     render(); toTop();
   }
   OPS.homeGo = homeGo;
-  // 휴대폰 왼쪽 아래(엄지 자리) 둥근 홈 단추 · 띄운 창 머리 홈 단추 — 화면을 그릴 때마다 맞춤
+  // 휴대폰 맨 아래 홈 줄(2026-12-23 E3: 왼쪽 아래 둥근 단추가 호수 · 제목 · 단추를 가려, 화면 폭 한 줄로 — 그만큼 본문 아래를 비움) · 띄운 창 머리 홈 단추 — 화면을 그릴 때마다 맞춤
   function homePaint() {
     const f = $("homeFab"); if (!f) return;
-    const nm = homeName(); f.hidden = !!st.locked || !ccHome() || atHome();   // 채팅 서버(0074) 전 · 단순 화면(이미 [← 뒤로] · 아래 단추 줄)은 지금 그대로 — 같은 뜻 단추를 두지 않음(원칙 6)   // 단순 화면은 이미 [← 뒤로] · 맨 아래 단추 줄이 있어 같은 뜻 단추를 두지 않음(원칙 6) f.setAttribute("aria-label", homeTo()); f.title = nm;
-    f.innerHTML = (ccHome() ? CC_ICO(24) : `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11 12 4l8 7"/><path d="M6 10v10h12V10"/></svg>`) + `<span>홈</span>`;
+    const nm = homeName(); f.hidden = !!st.locked || !ccHome() || atHome();   // 채팅 서버(0074) 전 · 단순 화면(이미 [← 뒤로] · 아래 단추 줄)은 지금 그대로 — 같은 뜻 단추를 두지 않음(원칙 6)   // 단순 화면은 이미 [← 뒤로] · 맨 아래 단추 줄이 있어 같은 뜻 단추를 두지 않음(원칙 6)
+    f.setAttribute("aria-label", homeTo()); f.title = nm;
+    f.innerHTML = (ccHome() ? CC_ICO(24) : `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11 12 4l8 7"/><path d="M6 10v10h12V10"/></svg>`) + `<span>${esc(nm)}</span>`;
     document.body.classList.toggle("hasfab", !f.hidden);
   }
   // #649 C6(2026-12-19): 휴대폰 홈 단추가 목록 글을 가리지 않게 — 아래로 내리는 동안은 비켜 있고(살짝 내려가 흐려짐), 위로 올리거나 멈춰 맨 끝이면 다시. 누르는 자리 · 기능은 그대로
@@ -9660,6 +9661,7 @@
     const inner = `${twoB ? `<i class="fsbd fsbd-${esc(x.r.b)}">${esc(bName(x.r.b))}</i>` : ""}<b data-noi18n>${esc(x.r.no)}</b>${x.s.done ? ` ✔ <span data-noi18n>${esc(tAt(x.s.done))}</span>` : " 🚫"}`;
     return n ? `<button type="button" class="fsm ok ipm" data-inspview="${esc(x.id)}|${esc(st.rdate)}">${inner} · <span>문제 ${n}건</span> ›</button>` : `<span class="fsm ${x.s.done ? "ok" : ""}">${inner}</span>`;
   };
+  const chatBar = hk => (OPS.chatBarBtn ? OPS.chatBarBtn(hk) : "");   // [web] 2026-12-23 E2: 아래 단추 줄의 [커맨드 센터](룸메이드) · [업무 대화](시설) — web/chat.js가 붙은 뒤에만
   function fsView() {
     if (st.role === "FM") return fmView();
     const me = myName(), SC = fsScope(), L = SC.L, P = fsParts(L), duty = myDuty(), en = mem.get("lang", "ko") === "en";
@@ -9698,7 +9700,7 @@
     return `<div class="fs fshk" id="fsView">${head}${phBar()}${asgCardHtml(AD)}${card}${nowNx}${sum}${hintTop}<div class="fslist">${body}</div>
       ${mineHtml({}, "최근 내 기록")}
       ${OPS.Auth ? `<p class="fsout"><button type="button" class="lnk" data-fslogout="1">로그아웃</button></p>` : ""}${fsVerBtn(en)}
-      ${lgMineFs()}<div class="fsbar"><button type="button" class="fsrep" data-fsopen="rep">⚠ 문제 알리기</button>${OPS.LinenLedger && lgCan().write ? `<button type="button" class="fshelp fslg" data-lgnew="1">${OPS.LinenLedger.btnName()}</button>` : ""}<button type="button" class="fshelp" data-fsopen="help">🙋 도움</button></div></div>`;
+      ${lgMineFs()}<div class="fsbar"><button type="button" class="fsrep" data-fsopen="rep">⚠ 문제 알리기</button>${OPS.LinenLedger && lgCan().write ? `<button type="button" class="fshelp fslg" data-lgnew="1">${OPS.LinenLedger.btnName()}</button>` : ""}<button type="button" class="fshelp" data-fsopen="help">🙋 도움</button>${chatBar(true)}</div></div>`;
   }
   // ---------- [web] 2026-12-07 고장 신고 사진 1장(대표 결정 ② · DB 규칙 0038) ----------
   //   [문제 알리기]로 시설 수리 업무를 만들 때 사진 1장을 붙일 수 있다(선택 — 안 붙이면 지금처럼 바로 보냄). 분실물 · 도움에는 붙지 않는다.
@@ -10176,7 +10178,7 @@
       ${(F => F.n ? `<details class="fsfold fofold" data-fold="fofold"${foldOpen("fofold", false) ? " open" : ""}><summary><span>프론트가 대신 처리한 일</span> <b>${F.n}</b></summary><p class="sub hint">${FO_HINT}</p><div class="folist">${foRows(F)}</div></details>` : "")(foDoneFor("FM"))}
       ${mineHtml({}, "최근 내 기록")}
       ${OPS.Auth ? `<p class="fsout"><button type="button" class="lnk" data-fslogout="1">로그아웃</button></p>` : ""}${fsVerBtn(en)}
-      <div class="fsbar"><button type="button" class="fsrep" data-fsopen="rep">⚠ 문제 알리기</button><button type="button" class="fshelp" data-fsopen="help">🙋 도움</button></div></div>`;
+      <div class="fsbar"><button type="button" class="fsrep" data-fsopen="rep">⚠ 문제 알리기</button><button type="button" class="fshelp" data-fsopen="help">🙋 도움</button>${chatBar(false)}</div></div>`;
   }
   async function fmMove(t, to, note, okMsg, el, extra) {
     if (el) el.disabled = true;
@@ -11285,7 +11287,7 @@
       (window.requestAnimationFrame || (f => setTimeout(f, 16)))(() => setTimeout(go, 0)); setTimeout(go, 300);   // 가린 탭은 그림 차례가 안 와 시간으로도
     }
     $("foot").textContent = kind === "db"
-      ? "기록은 이 페이지의 공유 DB에 저장됩니다. 1인 시험판이며 역할은 화면 위에서 바꿉니다. 실제 투숙객 정보는 넣지 마십시오."
+      ? ""   // [web] 2026-12-23 E9: 로그인해서 쓰는 화면에 남아 있던 옛 1인 시험판 안내를 뺌
       : "공유 DB에 연결되지 않아 이 브라우저에만 저장됩니다. 다른 기기에서는 보이지 않습니다.";
     const err = e => flash("실시간 동기화 오류: " + (e && e.message || e));
     Store.watch(COL_SNAP, list => { st.snaps = OPS.liveDocs(list); st.snapReady = true; snapTick(); if (st.tab === "ctl" || st.tab === "dash") soon(); }, err);   // [web] 3단계-1 하루 마감 스냅샷

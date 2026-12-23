@@ -10,6 +10,7 @@ drop function if exists public.chat_sos_ack(bigint);
 drop function if exists public.chat_sos_end(bigint, text);
 drop function if exists public.chat_sos_reopen(bigint);
 drop function if exists public.chat_sos_list();
+drop function if exists public.chat_sos_send(text, text, text);
 drop function if exists private.chat_sos_actor();
 drop function if exists private.chat_sos_raise(public.chat_msgs, text, text, text);
 drop function if exists private.chat_sos_push(public.chat_sos, text);

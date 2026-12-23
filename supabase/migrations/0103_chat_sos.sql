@@ -18,6 +18,8 @@
 --   7) chat_send: 공용 PIN 계정은 긴급 글(서버 또는 화면 sos)만 보낼 수 있음(그 밖은 지금처럼 읽기만). 긴급 글은 서약 확인으로 막지 않음.
 --      chat_parse_ok: sos 칸(바깥 · 여러 건 안)을 남김.
 --   8) chat-ai가 늦게 sos를 넣으면(parse_src 'ai') 같은 길로.
+--   9) [긴급] 단추(대표 결정 486 = 가, 같은 PR): chat_sos_send(종류, 글, 보내기 번호) — 본문 판정 없이 울림(src 'button'), 글이 없으면 "긴급 — 사람 · 위치 확인 중".
+--      AI로 위험 글을 한 번 더 보는 것은 하지 않음(결정 356 그대로).
 -- 그대로인 것: 시설 업무 만들기(호수가 있을 때만 — 화면 규칙) · 다른 채팅 푸시 · 표 권한. 긴급 글은 일반 채팅 푸시를 따로 보내지 않음(같은 사람에게 두 번 울리지 않게).
 -- 되돌리기: supabase/rollback/0103_chat_sos.down.sql(chat_after_insert · chat_send · chat_parse_ok를 앞 판으로, chat_sos 표는 남김).
 
@@ -52,7 +54,7 @@ create table if not exists public.chat_sos (
   kind text not null check (kind in ('person', 'fire')),
   srv_kind text check (srv_kind in ('person', 'fire')),        -- 서버 판정(없으면 null)
   scr_kind text check (scr_kind in ('person', 'fire')),        -- 화면 · AI 판정(없으면 null) — 둘이 다르면 어긋남
-  src text not null check (src in ('server', 'screen', 'both', 'ai')),
+  src text not null check (src in ('server', 'screen', 'both', 'ai', 'button')),   -- button = [긴급] 단추(결정 486)
   rid text,                                                     -- 첫 호수(객실 id), 없으면 null
   by_uid uuid, by_name text,
   at timestamptz not null default now(),
@@ -190,7 +192,8 @@ begin
   ks := private.chat_sos_kind(new.body);
   kc := case when (new.parse ->> 'sos') in ('person', 'fire') then new.parse ->> 'sos' end;
   if ks is not null or kc is not null then
-    perform private.chat_sos_raise(new, ks, kc, case when ks is not null and kc is not null then 'both' when ks is not null then 'server' else 'screen' end);
+    perform private.chat_sos_raise(new, case when new.parse ->> 'btn' = 'true' then null else ks end, kc,
+      case when new.parse ->> 'btn' = 'true' then 'button' when ks is not null and kc is not null then 'both' when ks is not null then 'server' else 'screen' end);
   else
     u := private.chat_targets(new);
     urg := new.body ~* '(긴급|급해요|급합니다|urgent|asap)';
@@ -281,6 +284,35 @@ begin
 end $f$;
 revoke execute on function public.chat_send(text, text, uuid[], bigint, jsonb) from public, anon;
 grant execute on function public.chat_send(text, text, uuid[], bigint, jsonb) to authenticated;
+
+-- 7-1) [긴급] 단추(대표 결정 486 = 가): 고른 종류로 본문 판정 없이 울림. 글이 없어도 됨. 이미 로그인한 활성 계정(공용 PIN 포함)만
+create or replace function public.chat_sos_send(p_kind text, p_body text, p_client_id text)
+returns jsonb language plpgsql security definer set search_path = '' as $f$
+declare a jsonb := private.ops_actor(); me uuid := auth.uid(); br text := private.fb_branch(); b text; rr text[]; r record; nm text;
+begin
+  if a is null or me is null or br is null then raise exception '로그인한 직원만 보낼 수 있습니다' using errcode = '42501'; end if;
+  if p_kind not in ('person', 'fire') then raise exception '긴급 종류가 맞지 않습니다' using errcode = '22023'; end if;
+  if p_client_id is null or p_client_id !~ '^[A-Za-z0-9_-]{8,40}$' then raise exception '보내기 번호가 맞지 않습니다' using errcode = '23514'; end if;
+  select m.id, m.at into r from public.chat_msgs m where m.branch_id = br and m.uid = me and m.client_id = p_client_id;
+  if found then return jsonb_build_object('id', r.id, 'at', r.at, 'dup', true, 'sos', true); end if;
+  b := left(btrim(coalesce(p_body, '')), 2000);
+  if b = '' then b := '긴급 — ' || case p_kind when 'person' then '사람' else '불 · 가스' end || ' · 위치 확인 중'; end if;
+  nm := coalesce(a ->> 'name', case a ->> 'dept' when 'FO' then '프론트' when 'HK' then '키핑' when 'FM' then '시설' else '관리' end || ' 공용');
+  rr := private.chat_rooms(br, b);
+  insert into public.chat_msgs (branch_id, uid, name, dept, kind, body, rooms, bld, mention_depts, client_id, parse, parse_src)
+  values (br, me, nm, a ->> 'dept', 'user', b, rr, private.chat_bld(rr, me), private.chat_depts(b), p_client_id,
+          jsonb_build_object('kind', 'none', 'sos', p_kind, 'btn', true), 'rule')
+  on conflict (branch_id, uid, client_id) where client_id is not null do nothing
+  returning id, at into r;
+  if r.id is null then
+    select m.id, m.at into r from public.chat_msgs m where m.branch_id = br and m.uid = me and m.client_id = p_client_id;
+    return jsonb_build_object('id', r.id, 'at', r.at, 'dup', true, 'sos', true);
+  end if;
+  return jsonb_build_object('id', r.id, 'at', r.at, 'dup', false, 'sos', true,
+    'sosId', (select x.id from public.chat_sos x where x.msg_id = r.id or r.id = any(x.msgs) limit 1));
+end $f$;
+revoke execute on function public.chat_sos_send(text, text, text) from public, anon;
+grant execute on function public.chat_sos_send(text, text, text) to authenticated;
 
 -- 8) 확인 · 끝 · 다시 알리기 · 목록(개인 · 공용 PIN 모두) ---------------------------------------------
 create or replace function private.chat_sos_actor()

@@ -1,0 +1,30 @@
+<!DOCTYPE html><html lang="ko" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- 긴급 알림(결정 485 · 486) 시안 — 가짜 자료. 실제 부품 web/sos.js · web/sos.css · web/chat.css로 그림. ?lang=en · ?pick=1 · ?view=pc · ?theme=light -->
+<link rel="stylesheet" href="../../../web/tokens.css"><link rel="stylesheet" href="../../../web/web.css"><link rel="stylesheet" href="../../../web/chat.css"><link rel="stylesheet" href="../../../web/sos.css">
+<style>body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-ui,system-ui)}.mk{padding:12px 14px}.mk h2{font-size:16px;margin:4px 0 8px}
+.feed{padding:10px 14px;display:flex;flex-direction:column;gap:8px}.bub{max-width:80%;padding:8px 12px;border-radius:14px;background:var(--card);border:1px solid var(--hair);font-size:14px}.bub.me{align-self:flex-end;background:var(--accent-bg)}
+.pane{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--hair)}.sub{font-size:12px;color:var(--muted)}</style></head><body>
+<div id="view" class="mk"><h2 id="hd">오늘 배정 · 내 방 6실</h2><div class="sub" id="sb">1203 · 1207 · 1503 · 1505 · 1711 · 1713</div></div>
+<div class="pane"><div class="feed" id="feed"></div><div id="chatInBox"></div></div>
+<script>
+const q = new URLSearchParams(location.search), en = q.get('lang') === 'en';
+if (en) document.documentElement.lang = 'en';
+if (q.get('theme')) document.documentElement.dataset.theme = q.get('theme');
+document.getElementById('feed').innerHTML = en
+  ? '<div class="bub">1207 towels done, need 2 bath towels</div><div class="bub me">On my way</div>'
+  : '<div class="bub">1207 정비 끝났어요, 바스 2장 필요해요</div><div class="bub me">네 가져갈게요</div>';
+const now = Date.now(), iso = t => new Date(t).toISOString();
+window.OPS = { Auth: { kind: 'personal', uid: 'u-me', name: en ? 'Maid A' : '메이드A' }, Snd: { play() {} }, Chat: { open() {} },
+  SB: { channel: () => ({ on() { return this; }, subscribe() { return this; } }), rpc: async n => ({ data: n === 'chat_sos_list' && q.get('band') ? [
+    { id: 7, msg_id: 301, kind: 'person', rid: 'main-1713', by_name: en ? 'Front B' : '프론트B', at: iso(now - 120000), armed_at: iso(now - 120000),
+      acks: q.get('band') === 'acked' ? [{ uid: 'x1', name: en ? 'Head C' : '키핑장C' }, { uid: 'x2', name: en ? 'Facility D' : '시설D' }] : [], msgs: [302], reopened: [] },
+    ...(q.get('band') === 'two' ? [{ id: 8, msg_id: 320, kind: 'fire', rid: null, by_name: en ? 'Maid E' : '메이드E', at: iso(now - 30000), armed_at: iso(now - 30000), acks: [], msgs: [], reopened: [] }] : []),
+    ...(q.get('band') === 'acked' ? [{ id: 5, msg_id: 280, kind: 'fire', rid: 'annex-1405', by_name: '', at: iso(now - 3600e3), armed_at: iso(now - 3600e3), acks: [], msgs: [], reopened: [], ended_at: iso(now - 1200e3), ended_name: en ? 'Front B' : '프론트B', end_why: 'false' }] : [])
+  ] : [] }) } };
+</script>
+<script src="../../../web/sos.js"></script>
+<script>
+document.getElementById('chatInBox').innerHTML = `<div class="chin">${OPS_SOS.btnHtml()}<button type="button" class="chcam" aria-label="사진">📷</button><textarea id="chatIn" rows="1" placeholder="${en ? 'Write · @name' : '글 쓰기 · @이름으로 부르기'}"></textarea><button type="button" class="chsend">➤<span>${en ? 'Send' : '보내기'}</span></button></div><p class="chhint">${en ? 'Do not post guest phone or card numbers.' : '손님 연락처 · 카드 정보는 올리지 마세요.'}</p>`;
+OPS_SOS.mount();
+if (q.get('pick')) OPS_SOS.pick();
+</script></body></html>

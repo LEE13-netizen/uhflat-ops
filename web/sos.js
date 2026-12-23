@@ -12,11 +12,17 @@
   const sb = () => OPS.SB, $ = id => document.getElementById(id);
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const BN = { main: "본관", annex: "신관" };
-  const KIND = { person: "사람 위험", fire: "화재 · 가스" };
+  const KIND = { person: "사람 위험", fire: "화재 · 가스" };   // 띠 제목 "긴급 · 사람 위험"처럼 종류를 늘 붙임(시설 「긴급」 업무와 헷갈리지 않게, 결정 486 Ops 판단)
   const place = rid => rid ? (BN[String(rid).split("-")[0]] || String(rid).split("-")[0]) + " " + String(rid).split("-")[1] : "위치는 글 확인";
   const ago = t => { const m = Math.max(0, Math.floor((Date.now() - Date.parse(t)) / 60000)); return m < 1 ? "방금" : m < 60 ? m + "분 전" : Math.floor(m / 60) + "시간 전"; };
   const missing = e => e && (e.code === "PGRST202" || e.code === "42883" || e.code === "PGRST205" || /Could not find the function|does not exist/.test(e.message || ""));
   const S = { on: null, list: [], seen: new Set(), busy: 0, msg: "", ch: null, first: true };
+  // 영어 화면(문서 lang = en): 띠 글자도 영어(결정 486 Ops 판단 ③)
+  const E = () => document.documentElement.lang === "en";
+  const W = (ko, en) => E() ? en : ko;
+  const kindW = k => k === "person" ? W("사람 위험", "Person in danger") : W("화재 · 가스", "Fire · gas");
+  const placeW = rid => rid ? place(rid).replace("본관", W("본관", "Main")).replace("신관", W("신관", "Annex")) : W("위치는 글 확인", "Location: see message");
+  const agoW = t => { const a = ago(t); return E() ? a.replace("방금", "just now").replace(/(\d+)분 전/, "$1 min ago").replace(/(\d+)시간 전/, "$1 h ago") : a; };
 
   async function rpc(fn, args) { const { data, error } = await sb().rpc(fn, args || {}); if (error) throw error; return data; }
   async function load() {
@@ -41,17 +47,17 @@
     const row = x => {
       const mine = (x.acks || []).some(a => a.uid === me()), n = 1 + (x.msgs || []).length, A = acks(x);
       return `<div class="sosrow" data-sos="${x.id}">
-        <div class="sosh"><b class="sosk">긴급 · ${esc(KIND[x.kind] || "")}</b> <span class="sosp">${esc(place(x.rid))}</span>
-          <span class="sosm">${esc(x.by_name || "")} · ${esc(ago(x.armed_at || x.at))}${n > 1 ? ` · 글 ${n}개` : ""}</span></div>
-        <div class="sos119">119 · 전화가 먼저입니다. OPS 알림은 보조입니다.</div>
-        <div class="sosa">${A.length ? `확인: ${esc(A.join(" · "))}` : `<span class="sosno">아직 아무도 확인하지 않았습니다</span>`}${(x.reopened || []).length ? ` · 다시 알림: ${esc(x.reopened[x.reopened.length - 1].name)}` : ""}${x.limited ? ` · 같은 사람 글이 많아 휴대폰 알림은 보내지 않았습니다` : ""}</div>
-        <div class="sosb">${mine ? `<span class="sosok">✓ 확인함</span>` : `<button type="button" class="btn sosgo" data-sosack="${x.id}">확인했습니다</button>`}
-          <button type="button" class="btn" data-sosmsg="${x.msg_id}">글 보기</button>
-          <button type="button" class="btn" data-sosend="${x.id}" data-why="end">상황 끝</button>
-          <button type="button" class="btn" data-sosend="${x.id}" data-why="false">잘못 울림</button></div></div>`;
+        <div class="sosh"><b class="sosk">${W("긴급", "Emergency")} · ${esc(kindW(x.kind))}</b> <span class="sosp">${esc(placeW(x.rid))}</span>
+          <span class="sosm">${esc(x.by_name || "")} · ${esc(agoW(x.armed_at || x.at))}${n > 1 ? ` · ${W("글", "messages")} ${n}${W("개", "")}` : ""}</span></div>
+        <div class="sos119">${W("119 · 전화가 먼저입니다. OPS 알림은 보조입니다.", "Call 119 and phone first. OPS alert is a backup.")}</div>
+        <div class="sosa">${A.length ? `${W("확인", "Confirmed")}: ${esc(A.join(" · "))}` : `<span class="sosno">${W("아직 아무도 확인하지 않았습니다", "No one has confirmed yet")}</span>`}${(x.reopened || []).length ? ` · ${W("다시 알림", "Re-alerted by")}: ${esc(x.reopened[x.reopened.length - 1].name)}` : ""}${x.limited ? ` · ${W("같은 사람 글이 많아 휴대폰 알림은 보내지 않았습니다", "Too many alerts from one person — no phone push")}` : ""}</div>
+        <div class="sosb">${mine ? `<span class="sosok">✓ ${W("확인함", "Confirmed")}</span>` : `<button type="button" class="btn sosgo" data-sosack="${x.id}">${W("확인했습니다", "I see it")}</button>`}
+          <button type="button" class="btn" data-sosmsg="${x.msg_id}">${W("글 보기", "View message")}</button>
+          <button type="button" class="btn" data-sosend="${x.id}" data-why="end">${W("상황 끝", "Situation over")}</button>
+          <button type="button" class="btn" data-sosend="${x.id}" data-why="false">${W("잘못 울림", "False alarm")}</button></div></div>`;
     };
-    const drow = x => `<div class="sosrow sosdone" data-sos="${x.id}"><span>${x.end_why === "false" ? "잘못 울림" : "상황 끝"} · ${esc(KIND[x.kind] || "")} · ${esc(place(x.rid))} · ${esc(x.ended_name || "")} ${esc(ago(x.ended_at))}</span>
-        <button type="button" class="btn" data-sosmsg="${x.msg_id}">글 보기</button> <button type="button" class="btn" data-sosre="${x.id}">다시 알리기</button></div>`;
+    const drow = x => `<div class="sosrow sosdone" data-sos="${x.id}"><span>${x.end_why === "false" ? W("잘못 울림", "False alarm") : W("상황 끝", "Situation over")} · ${esc(kindW(x.kind))} · ${esc(placeW(x.rid))} · ${esc(x.ended_name || "")} ${esc(agoW(x.ended_at))}</span>
+        <button type="button" class="btn" data-sosmsg="${x.msg_id}">${W("글 보기", "View message")}</button> <button type="button" class="btn" data-sosre="${x.id}">${W("다시 알리기", "Alert again")}</button></div>`;
     bar.className = open.length ? "sosbar open" : "sosbar";
     bar.innerHTML = open.map(row).join("") + done.slice(0, 2).map(drow).join("") + (S.msg ? `<div class="sosmsg">${esc(S.msg)}</div>` : "");
   }
@@ -79,5 +85,48 @@
     load().then(() => { if (S.on) subscribe(); });
     setInterval(() => { if (!document.hidden && S.on !== false) load(); else if (S.on) paint(); }, 30000);   // 실시간이 끊겨도 30초 안에 · "n분 전" 새로
   }
-  G.OPS_SOS = { mount, load, state: () => ({ on: S.on, n: S.list.length }) };
+  // ---- [긴급] 단추(대표 결정 486 = 가): 채팅 입력 줄 왼쪽 끝([보내기]와 떨어짐) · 공용 PIN 계정도 ----
+  //   누름 2번: [긴급] → [사람이 다침 · 갇힘] | [불 · 연기 · 가스]. 고르는 순간 나감(세 번째 확인 없음 — 되돌리기는 [잘못 울림]).
+  //   입력 칸에 이미 쓴 글 · 호수가 있으면 함께 보냄. 글이 없으면 서버가 "긴급 — 사람 · 위치 확인 중"을 남김. 호수 · 상황은 보낸 뒤 글로 더.
+  const en = () => document.documentElement.lang === "en";
+  const T = k => ({ btn: ["긴급", "Emergency"], title: ["긴급 알림 — 무엇인가요?", "Emergency — what is happening?"], person: ["사람이 다침 · 갇힘", "Person hurt or trapped"],
+    fire: ["불 · 연기 · 가스", "Fire, smoke, gas"], cancel: ["취소", "Cancel"], call: ["119 · 전화가 먼저입니다. OPS 알림은 보조입니다.", "Call 119 and phone first. OPS alert is a backup."],
+    note: ["고르면 바로 근무 중 전 부서와 부서장에게 알립니다. 잘못 보냈으면 [잘못 울림].", "Choosing sends it right away to all on-duty staff and heads. Sent by mistake? Tap [False alarm]."],
+    ok: ["✓ 긴급 알림을 보냈습니다 — 호수 · 상황을 글로 더 적어 주세요.", "✓ Emergency alert sent — add the room and details in a message."],
+    fail: ["못 보냈습니다 — 전화하세요", "Not sent — call by phone"], again: ["다시", "Retry"] }[k][en() ? 1 : 0]);
+  function btnHtml() { return `<button type="button" class="sosbtn" data-sosbtn="1" aria-haspopup="dialog">${esc(T("btn"))}</button>`; }
+  function pick() {
+    let d = $("sospick"); if (d) d.remove();
+    d = document.createElement("div"); d.id = "sospick"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true"); d.setAttribute("aria-label", T("title"));
+    d.innerHTML = `<div class="sospk"><b class="sospt">${esc(T("title"))}</b><div class="sos119">${esc(T("call"))}</div>
+      <button type="button" class="btn sospx" data-sospk="person">${esc(T("person"))}</button>
+      <button type="button" class="btn sospx" data-sospk="fire">${esc(T("fire"))}</button>
+      <p class="sosnote">${esc(T("note"))}</p><div class="sospr" aria-live="assertive"></div>
+      <button type="button" class="btn" data-sospk="cancel">${esc(T("cancel"))}</button></div>`;
+    document.body.appendChild(d);
+    const f = d.querySelector("[data-sospk=person]"); if (f) f.focus();
+  }
+  const cid = () => "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+  async function send(kind, id) {
+    const d = $("sospick"), pr = d && d.querySelector(".sospr"), inp = $("chatIn");
+    const body = inp ? inp.value : "";
+    if (pr) pr.textContent = "…";
+    try {
+      const q = sb().rpc("chat_sos_send", { p_kind: kind, p_body: body, p_client_id: id });
+      const { error } = await Promise.race([q, new Promise((_, no) => setTimeout(() => no({ message: "timeout" }), 15000))]);
+      if (error) throw error;
+      if (inp) { inp.value = ""; try { inp.dispatchEvent(new Event("input")); } catch (e) {} }
+      if (d) d.remove(); S.msg = T("ok"); await load();
+    } catch (e) {
+      if (pr) pr.innerHTML = `<b class="sosfail">${esc(T("fail"))}</b> <button type="button" class="btn" data-sosretry="${esc(kind)}" data-cid="${esc(id)}">${esc(T("again"))}</button>`;
+    }
+  }
+  document.addEventListener("click", e => {
+    const b = e.target.closest("[data-sosbtn]"); if (b) { e.preventDefault(); return pick(); }
+    const k = e.target.closest("#sospick [data-sospk]");
+    if (k) { const v = k.dataset.sospk; if (v === "cancel") return $("sospick").remove(); return send(v, cid()); }
+    const r = e.target.closest("#sospick [data-sosretry]"); if (r) return send(r.dataset.sosretry, r.dataset.cid);   // 같은 보내기 번호(두 번 안 올라감)
+  });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && $("sospick")) $("sospick").remove(); });
+  G.OPS_SOS = { mount, load, btnHtml, pick, state: () => ({ on: S.on, n: S.list.length }) };
 })(window);

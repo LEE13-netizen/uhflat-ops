@@ -9,7 +9,7 @@
 #sosbar .sos119{font-size:14px;font-weight:700}
 #sosbar .sosb{display:flex;flex-wrap:wrap;gap:6px}
 #sosbar .sosb .btn{min-height:44px;flex:1 1 120px}
-#sosbar .sosgo{background:var(--hot);border-color:var(--hot);color:#fff;font-weight:800}
+#sosbar .sosgo{background:var(--hot);border-color:var(--hot);color:light-dark(#fff,#1A0B0C);font-weight:800}
 #sosbar .sosok{align-self:center;font-weight:700;color:var(--hot);min-width:96px}
 #sosbar .sosdone{flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px;border-width:1px;font-size:13px}
 #sosbar .sosdone span{flex:1 1 200px}
@@ -17,3 +17,16 @@
 #sosbar .sosmsg{font-size:13px}
 #sosbar:not(.open){background:transparent;border-bottom-color:var(--hot-line)}
 @media (max-width:600px){#sosbar{padding:6px 8px}#sosbar .sosk,#sosbar .sosp{font-size:17px}#sosbar .sosb .btn{flex:1 1 calc(50% - 6px)}}
+/* [긴급] 단추 · 고르는 창(결정 486) — 입력 줄 왼쪽 끝([보내기]와 떨어짐), 44px */
+.sosbtn{flex:none;min-width:56px;height:44px;border-radius:22px;border:2px solid var(--hot-line);background:var(--hot-bg);color:var(--hot);font:800 14px var(--font-ui,inherit);padding:0 12px}
+.chin.ro .sosbtn{margin-right:8px}
+.chin.ro{align-items:center}
+#sospick{position:fixed;inset:0;z-index:1000;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.45);padding:12px}
+#sospick .sospk{width:min(460px,100%);display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:16px;background:var(--card,#fff);color:var(--ink,inherit);border:2px solid var(--hot-line);margin-bottom:env(safe-area-inset-bottom)}
+#sospick .sospt{font-size:18px;color:var(--hot)}
+#sospick .sos119{font-weight:700;font-size:14px}
+#sospick .sospx{min-height:56px;font-size:17px;font-weight:800;background:var(--hot);border-color:var(--hot);color:light-dark(#fff,#1A0B0C)}
+#sospick .btn{min-height:44px}
+#sospick .sosnote{margin:0;font-size:13px;color:var(--muted,inherit)}
+#sospick .sosfail{color:var(--hot);font-size:17px}
+@media (min-width:700px){#sospick{align-items:center}}

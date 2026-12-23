@@ -200,5 +200,34 @@ begin
   out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 12 직접 쓰기 막힘(' || bad || ') · 목록에 본문 없음 · 해석 sos 칸 남음' || E'\n';
   if ok then npass := npass + 1; else fails := fails + 1; end if;
 
+  -- 13) [긴급] 단추(결정 486): 글 없이 종류만 → 본문 판정 없이 울림(src button) · 기본 글 · 푸시 · 같은 번호 다시 = 1줄
+  perform pg_temp.who(hk2);
+  j := pg_temp.tryj($q$select public.chat_sos_send('fire', '', 'cid-sos-btn-01')$q$);
+  s := coalesce(pg_temp.tryj($q$select public.chat_sos_send('fire', '', 'cid-sos-btn-01')$q$) ->> 'dup', 'x');
+  perform pg_temp.who(null);
+  select * into r from public.chat_sos where msg_id = (j ->> 'id')::bigint;
+  ok := r.src = 'button' and r.kind = 'fire' and r.srv_kind is null and s = 'true'
+        and (select body from public.chat_msgs where id = (j ->> 'id')::bigint) = '긴급 — 불 · 가스 · 위치 확인 중'
+        and (select count(*) from private.chat_out where msg_id = (j ->> 'id')::bigint and body ->> 'kind' = 'sos') = 1;
+  out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 13 [긴급] 단추 → src button · 기본 글 · 푸시 1 · 같은 번호 다시 1줄 — ' || coalesce(r.src, coalesce(j ->> 'msg', 'null')) || E'\n';
+  if ok then npass := npass + 1; else fails := fails + 1; end if;
+
+  -- 14) 서약을 건너뛰는 길은 긴급만 · 로그인한 활성 계정만: 비활성 · 로그아웃 · 틀린 종류는 거절, 공용 PIN 단추는 됨
+  perform pg_temp.who(gone);
+  s := coalesce(pg_temp.tryj($q$select public.chat_sos_send('person', '', 'cid-sos-btn-02')$q$) ->> '_err', 'ok')
+    || '|' || coalesce(pg_temp.tryj($q$select public.chat_send('1503 손님이 쓰러졌어요', 'cid-sos-gone-1')$q$) ->> '_err', 'ok');
+  perform pg_temp.who(null);
+  s := s || '|' || coalesce(pg_temp.tryj($q$select public.chat_sos_send('person', '', 'cid-sos-btn-03')$q$) ->> '_err', 'ok');
+  perform pg_temp.who(fo);
+  s := s || '|' || coalesce(pg_temp.tryj($q$select public.chat_sos_send('flood', '', 'cid-sos-btn-04')$q$) ->> '_err', 'ok');
+  perform pg_temp.who(fo2);
+  s := s || '|' || coalesce(pg_temp.tryj($q$select public.chat_send('1203 생수 2병', 'cid-sos-nopledge')$q$) ->> '_err', 'ok');
+  perform pg_temp.who(pin, '{"dept":"HK"}');
+  s := s || '|' || coalesce(pg_temp.tryj($q$select public.chat_sos_send('person', '', 'cid-sos-btn-05')$q$) ->> '_err', 'ok');
+  perform pg_temp.who(null);
+  ok := s = '42501|42501|42501|22023|42501|ok';
+  out := out || case when ok then '[PASS]' else '[FAIL]' end || ' 14 비활성 · 로그아웃 거절 · 틀린 종류 거절 · 서약 없는 보통 글 거절 · 공용 PIN 단추 됨 — ' || s || E'\n';
+  if ok then npass := npass + 1; else fails := fails + 1; end if;
+
   raise exception E'\n%통과 % · 실패 %', out, npass, fails;
 end $t$;

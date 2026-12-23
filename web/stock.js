@@ -20,7 +20,7 @@
   const lgKey = k => (k === "cover_m" ? null : LG_KEY[k] || k);   // 0096부터는 8품목 키 그대로 적힌다
   // 마지막 실사가 이보다 오래되면 맨 위에서 먼저 알린다(2026-12-22 대표 결정 "실사 주기적으로 유지" — 7일은 Ops 정리: 투입 · 회수가 자동값이라 실사가 유일한 확인 수단, 시험 운영 동안 짧게 — 대표 결정 아님). 바꾸는 곳은 여기 한 곳
   const CHECK_DAYS = 7;
-  const S = { on: null, b: "main", view: "w", off: 0, cat: "all", items: [], moves: [], base: [], from: "", to: "", at: 0, busy: false, err: "", form: null, msg: "", draft: {} };
+  const S = { on: null, b: "main", view: "w", off: 0, cat: "all", items: [], moves: [], base: [], from: "", to: "", at: 0, busy: false, err: "", form: null, msg: "", draft: {}, note: "", saving: false, edit: null, logN: 5, uid: null };
 
   const pad2 = x => String(x).padStart(2, "0"), ymdOf = d => d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
   const addDays = (s, n) => { const t = new Date(s + "T00:00:00"); t.setDate(t.getDate() + n); return ymdOf(t); };
@@ -42,6 +42,9 @@
     if (error) { const x = new Error(error.message && /[가-힣]/.test(error.message) ? error.message : "저장하지 못했습니다 — 잠시 뒤 다시 눌러 주세요"); x.code = error.code; x.raw = error.message; throw x; }
     return data;
   }
+  // 응답을 못 받은 실패(연결 끊김)는 서버에 저장됐을 수도 있다 — "다시 누르세요"라고 하면 두 번 저장된다. 서버가 같은 저장인지 가리는 번호를 받지 않아(0092 stock_put) 화면이 기록을 먼저 보게 한다
+  const netErr = e => !(e && e.code) && /fetch|network|load failed|timeout|abort/i.test(String((e && (e.raw || e.message)) || ""));
+  const LOST_NET = "연결이 끊겨 저장됐는지 모릅니다 — 아래 「최근 실사 · 입고」에 없을 때만 다시 저장해 주세요(적은 수는 그대로 있습니다).";
   // 불러오기: 기간 사건 + "지금" 기준(내일부터 본 기준 = 지금까지 마지막 실사 + 그 뒤 입고)
   async function load(force, done) {
     if (S.busy || S.on === false) return;
@@ -50,9 +53,11 @@
     S.busy = true; S.from = p.from; S.to = p.to;   // 오류가 나도 같은 기간은 60초 안에 다시 부르지 않음(그리기 → 불러오기 끝없는 반복 막음)
     try {
       const t1 = addDays(today(), 1);
+      // 사건은 늘 오늘까지 읽는다: 지난 기간의 줄을 나중에 고치거나 취소한 것(fix · void)은 그 기간 밖에 있음. 시작은 최근 기록 칸이 쓰는 14일 전까지(서버 상한 400일)
+      const d14 = addDays(today(), -14), mf = p.from < d14 ? p.from : d14, lim0 = addDays(mf, 400), mt = p.to > today() ? p.to : today() < lim0 ? today() : lim0;
       // 폐기 · 분실 · 타지점 불출 · 오염 합계 + 기간 시작 · 지금 장부재고(0096, 서버 계산 — 폐기 장부를 못 보는 계정도 총재고가 맞음). 0096이 없는 서버면 null → 예전처럼 화면이 폐기 장부로 셈
       const loss = rpc("linen_loss_list", { p_from: p.from, p_to: p.to }).catch(e => { if (missingFn(e)) return null; throw e; });
-      const [a, b, L0] = await Promise.all([rpc("stock_moves_list", { p_from: p.from, p_to: p.to }), rpc("stock_moves_list", { p_from: t1, p_to: t1 }), loss]);
+      const [a, b, L0] = await Promise.all([rpc("stock_moves_list", { p_from: mf, p_to: mt }), rpc("stock_moves_list", { p_from: t1, p_to: t1 }), loss]);
       S.loss = L0 && Array.isArray(L0.days) ? L0 : null;
       Object.assign(S, { on: true, items: a.items || [], moves: a.moves || [], base: b.base || [], since: b, from: p.from, to: p.to, at: Date.now(), err: "" });
       // "지금" 계산에 쓰는, 기준 뒤 사건(고침 · 취소)은 기간 밖일 수 있어 지금까지 범위를 한 번 더 읽는다(기준이 있는 품목만, 최대 1년)
@@ -82,7 +87,8 @@
     }).filter(m => !m.void);
   }
   // ctx = { snaps, deliv, lgOk(확인된 폐기 [{row}]), lgFull(이 계정이 폐기 장부를 다 보고, 필요한 날까지 읽었나), live(오늘 지금까지 = { date, bb } — 하루 마감 전) }
-  function calc(ctx) {
+  function calc(ctx, cat) {
+    cat = cat || S.cat;
     const b = S.b, P = settle(S.moves).filter(m => m.b === b), R = settle(S.recent || []).filter(m => m.b === b);
     const inP = (m, f, t) => { const d = dayOf(m.at); return d >= f && d <= t; };
     const deliv = (ctx.deliv || []).filter(d => d && d.done && !d.cancel && (d.b || String(d.roomId || "").split("-")[0]) === b);
@@ -92,7 +98,7 @@
     const lb = (w, k) => { const x = (L0[w] || []).find(y => y.b === b && y.item === k); return x ? +x.qty : null; };
     const bbDays = bbOf(ctx, b, S.from, S.to), live = bbDays.some(s => s.live);
     const last = S.to < today() ? S.to : today(); let days = 0; for (let d = S.from; d <= last; d = addDays(d, 1)) days++;
-    const rows = (S.items || []).filter(it => it.on && (S.cat === "all" || it.cat === S.cat)).map(it => {
+    const rows = (S.items || []).filter(it => it.on && (cat === "all" || it.cat === cat)).map(it => {
       const k = it.id, lin = it.cat === "linen";
       const base = (S.base || []).find(x => x.b === b && x.item === k) || null;
       const delQ = (f, t, after) => deliv.reduce((n, d) => { const at = d.done.at; if ((after != null ? at > after : true) && (f ? dayOf(at) >= f && dayOf(at) <= t : true))
@@ -140,7 +146,11 @@
   }
   function seg(name, list, cur) { return `<span class="seg" role="group" aria-label="${esc(name)}">${list.map(([v, t]) => `<button type="button" data-stk="${esc(name)}|${esc(v)}" aria-pressed="${v === cur}">${esc(t)}</button>`).join("")}</span>`; }
   // 카드. ctx = { snaps, deliv, lgOk, bName(id) }
+  const bNm = b => (BLDS.find(x => x[0] === b) || [])[1];
+  const typed = () => Object.keys(S.draft).filter(k => String(S.draft[k]).trim() !== "");
   function card(ctx) {
+    // 처음 여는 동 = 담당 동(키핑은 자기 동만 적음, 결정 200). 계정이 바뀌면 다시
+    const A = OPS.Auth, uid = (A && A.uid) || ""; if (S.uid !== uid) { S.uid = uid; S.b = A && A.dept === "HK" && !A.owner && BLDS.some(x => x[0] === A.homeB) ? A.homeB : "main"; S.form = null; S.draft = {}; S.note = ""; S.edit = null; }
     if (S.on === false) return "";
     if (S.on === null && S.err) { load(false, ctx.render); return `<section class="card stkcard" id="stkCard"><h2>재고</h2><p class="sub">재고 기록을 불러오지 못했습니다 — 잠시 뒤 다시 엽니다. (${esc(S.err)})</p></section>`; }
     if (S.on === null) { load(false, ctx.render); return `<section class="card stkcard" id="stkCard"><h2>재고</h2><p class="sub">불러오는 중…</p></section>`; }
@@ -177,52 +187,105 @@
       + (Z && !L0 && ctx.lgFull === false ? `<p class="sub hint stknolg">폐기 기록을 모두 읽지 못했습니다 — 총재고에서 폐기가 덜 빠졌을 수 있습니다(폐기 장부는 키핑 부서장 · 책임 매니저 · OWNER 등만 봅니다).</p>` : "");
     const autoL = Z && C.auto ? `<p class="stkauto">투입 · 회수 가운데 <b data-noi18n>${pct(C.auto.pct)}</b>는 룸메이드가 [이상 없음]으로 남긴 <b>기본값</b>(실제로 센 수가 아님) — 맞는지는 실사 차이로 확인합니다.${C.auto.days < C.bbDays ? ` <span class="sub">표시가 있는 ${C.auto.days}일 기준</span>` : ""}</p>` : "";
     const note = `<p class="sub hint">총재고 = 마지막 실사 + 그 뒤 입고 − 그 뒤 ${L0 ? "확인된 폐기 · 분실 · 타지점 불출(린넨)" : "폐기(린넨, 확인된 것)"} / 불출(비품). 투입 · 회수는 도는 양이라 총재고에서 빼지 않습니다. <b>차이</b> = 센 값 − 그때 장부, 괄호 = 차이 ÷ 그때 장부. ${L0 ? "<b>로스율</b> = 이 기간 (폐기 + 분실) ÷ 기간 시작 장부재고(확인된 것만). <b>오염률</b> = 이 기간 오염 ÷ 이 기간 회수 — 오염은 세탁해 다시 쓰므로 총재고에서 빼지 않습니다." : "<b>폐기율</b> = 이 기간 폐기 ÷ 이 기간 투입(확인된 폐기만)."}${C.live ? " 오늘은 지금까지의 청소 기록입니다." : ""}${Z && Z.matt ? ` 매트리스 커버 폐기 ${fmt(Z.matt)}장은 폐기 장부에 퀸 · 싱글 구분이 없어 합계에만 넣고 품목 총재고에서는 빼지 못했습니다.` : ""}${Z && Z.dirty ? ` 폐기 가운데 오염 사유 ${fmt(Z.dirty)}장.` : ""}</p>`;
-    return `<section class="card stkcard" id="stkCard"><h2>재고 <small>${esc(bn)} · ${esc(p.label)}</small></h2>${top}${bar}${S.form ? form(C) : ""}${S.msg ? `<p class="msg" role="status">${esc(S.msg)}</p>` : ""}${S.err ? `<p class="msg err">${esc(S.err)}</p>` : ""}${S.form ? "" : warn}${autoL}${tbl}${note}</section>`;
+    return `<section class="card stkcard" id="stkCard"><h2>재고 <small>${esc(bn)} · ${esc(p.label)}</small></h2>${top}${bar}${S.form ? form(C) : ""}${S.msg ? `<p class="msg" role="status">${esc(S.msg)}</p>` : ""}${S.err ? `<p class="msg err">${esc(S.err)}</p>` : ""}${S.form ? "" : warn}${autoL}${tbl}${log(mgr)}${note}</section>`;
+  }
+  // 최근 실사 · 입고(고치기 · 취소 = 재고 관리자, 서버 stock_fix). 지우지 않고 고침 · 취소 줄이 더해진다
+  const KN = { count: "실사", in: "입고", note: "참고" };
+  function logRows() {
+    const M = {}; (S.recent || []).concat(S.moves || []).forEach(m => { M[m.id] = m; });
+    const L = Object.values(M), refs = {}; L.forEach(m => { if (m.ref) (refs[m.ref] || (refs[m.ref] = [])).push(m); });
+    return L.filter(m => m.b === S.b && KN[m.kind]).map(m => { const R = (refs[m.id] || []).sort((a, c) => a.id - c.id); return Object.assign({}, m, { fx: R.filter(x => x.kind === "fix").pop() || null, vd: R.find(x => x.kind === "void") || null }); })
+      .sort((a, c) => (a.at < c.at ? 1 : a.at > c.at ? -1 : c.id - a.id));
+  }
+  const itOf = id => (S.items || []).find(x => x.id === id) || { name: id, unit: "" };
+  const at2 = at => { const d = new Date(at); return `${pad2(d.getMonth() + 1)}/${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+  function log(mgr) {
+    const L = logRows(); if (!L.length) return "";
+    const li = m => { const it = itOf(m.item), ed = S.edit && S.edit.id === m.id && !m.vd, q = m.fx ? m.fx.qty : m.qty;
+      return `<li data-stklog="${m.id}"${m.vd ? ` class="void"` : ""}><span><span class="tag">${KN[m.kind]}</span> <span>${esc(it.name)}</span> <b data-noi18n>${fmt(q)}</b> <small class="sub">${esc(it.unit)}</small>${m.fx ? ` <small class="sub">고침 <span data-noi18n>${fmt(m.qty)} → ${fmt(m.fx.qty)} · ${esc(m.fx.by || "")}</span></small>` : ""} <small class="sub" data-noi18n>${esc(at2(m.at))} · ${esc(m.by || "")}</small>${m.src === "chat" ? ` <span class="tag">채팅</span>` : ""}${m.note ? ` <small class="sub" data-noi18n>${esc(m.note)}</small>` : ""}${m.vd ? ` <small class="sub">취소됨 <span data-noi18n>${esc(m.vd.by || "")}</span></small>` : ""}</span>
+        ${!mgr || m.vd ? "" : ed ? `<span class="stkform stked"><input type="number" inputmode="numeric" min="0" max="99999" id="stkFix-${m.id}" data-stkfix="1" value="${esc(S.edit.v)}" aria-label="${esc(it.name)} 맞는 수"><button type="button" class="btn sm main" data-stk="fix|${m.id}"${S.saving ? " disabled" : ""}>${S.saving ? "저장 중…" : "저장"}</button><button type="button" class="btn sm" data-stk="edit|">닫기</button></span>`
+          : `<span class="stked"><button type="button" class="btn sm" data-stk="edit|${m.id}"${S.saving ? " disabled" : ""}>고치기</button><button type="button" class="btn sm" data-stk="void|${m.id}"${S.saving ? " disabled" : ""}>취소</button></span>`}</li>`; };
+    return `<div class="stklog"><h3>최근 실사 · 입고 <small>${esc(bNm(S.b))}</small></h3>${mgr ? `<p class="sub hint">잘못 적었으면 그 줄에서 [고치기] · [취소] — 지워지지 않고 고친 사람이 남습니다.</p>` : ""}<ul>${L.slice(0, S.logN).map(li).join("")}</ul>${L.length > S.logN ? `<button type="button" class="btn sm" data-stk="more|1">더 보기 (<span data-noi18n>${L.length - S.logN}</span>)</button>` : ""}</div>`;
   }
   function form(C) {
-    if (S.form === "item") return `<div class="stkform" data-keep><h3>기타 품목 더하기</h3><div class="row2"><label class="f">이름(2~20자)<input id="stkName" maxlength="20" placeholder="예: 샴푸 리필"></label><label class="f">단위<select id="stkUnit">${UNITS.map(u => `<option>${u}</option>`).join("")}</select></label></div>
-      <p class="sub hint">손님 정보 · 호수 · 번호는 적지 마세요.</p><div class="acts"><button type="button" class="btn main" data-stk="save|item">더하기</button><button type="button" class="btn" data-stk="form|">닫기</button></div></div>`;
-    const cnt = S.form === "count", bn = (BLDS.find(x => x[0] === S.b) || [])[1];
-    const rowIn = r => `<tr><td>${esc(r.name)} <small class="sub">${esc(r.unit)}</small></td>${cnt ? `<td>${fmt(r.now)}</td>` : ""}<td><input type="number" inputmode="numeric" min="0" max="99999" data-stkq="${esc(r.id)}" value="${esc(S.draft[r.id] == null ? "" : S.draft[r.id])}" aria-label="${esc(r.name)} 수"></td>${cnt ? `<td data-stkd="${esc(r.id)}"></td>` : ""}</tr>`;
+    if (S.form === "item") return `<div class="stkform" data-keep><h3>기타 품목 더하기</h3><div class="row2"><label class="f">이름(2~20자)<input id="stkName" maxlength="20" placeholder="예: 샴푸 리필" autocomplete="off"></label><label class="f">단위<select id="stkUnit">${UNITS.map(u => `<option>${u}</option>`).join("")}</select></label></div>
+      <p class="sub hint">손님 정보 · 호수 · 번호는 적지 마세요.</p><div class="acts"><button type="button" class="btn main" data-stk="save|item"${S.saving ? " disabled" : ""}>${S.saving ? "저장 중…" : "더하기"}</button><button type="button" class="btn" data-stk="form|">닫기</button></div></div>`;
+    const cnt = S.form === "count", bn = bNm(S.b), hid = typed().filter(k => !C.rows.some(r => r.id === k));
+    const dif = r => { const q = parseInt(S.draft[r.id], 10); return !cnt || r.now == null || isNaN(q) ? null : q - r.now; };   // 다시 그려도 차이가 남게
+    const rowIn = r => `<tr><td>${esc(r.name)} <small class="sub">${esc(r.unit)}</small></td>${cnt ? `<td>${fmt(r.now)}</td>` : ""}<td><input type="number" inputmode="numeric" min="0" max="99999" id="stkq-${S.b}-${S.form}-${esc(r.id)}" data-stkq="${esc(r.id)}" value="${esc(S.draft[r.id] == null ? "" : S.draft[r.id])}" aria-label="${esc(r.name)} 수"></td>${cnt ? `<td data-stkd="${esc(r.id)}"${dif(r) ? ` class="bad"` : ""}>${dif(r) == null ? "" : (dif(r) > 0 ? "+" : "") + dif(r)}</td>` : ""}</tr>`;
     return `<div class="stkform" data-keep><h3>${cnt ? "실사 적기" : "입고 적기"} · ${esc(bn)} · ${esc(today().slice(5).replace("-", "/"))}</h3>
       <p class="sub">${cnt ? "선반에서 센 값을 넣은 품목만 저장합니다. 옆에 지금 계산 값이 보이고, 다르면 차이가 남습니다." : "새로 산 것만 넣습니다(세탁에서 돌아온 것은 적지 않음 — 원래 우리 재고라 두 번 세어집니다)."}</p>
-      <div class="tscroll"><table class="stktbl"><tr><th>품목</th>${cnt ? "<th>지금 계산</th>" : ""}<th>${cnt ? "센 값" : "들어온 수"}</th>${cnt ? "<th>차이</th>" : ""}</tr>${C.rows.map(rowIn).join("")}</table></div>
-      <label class="f">메모(선택, 40자 · 손님 정보 · 긴 숫자 안 됨)<input id="stkNote" maxlength="40"></label>
-      <div class="acts"><button type="button" class="btn main" data-stk="save|${cnt ? "count" : "in"}">${cnt ? "실사 저장" : "입고 저장"}</button><button type="button" class="btn" data-stk="form|">닫기</button></div></div>`;
+      <div class="tscroll"><table class="stktbl"><tr><th>품목</th>${cnt ? "<th>지금 계산</th>" : ""}<th>${cnt ? "센 값" : "들어온 수"}</th>${cnt ? "<th>차이</th>" : ""}</tr>${C.rows.map(rowIn).join("")}</table></div>${hid.length ? `
+      <p class="lnwarn" role="status">다른 묶음에 적은 수도 함께 저장됩니다: <b>${esc(hid.map(k => `${itOf(k).name} ${S.draft[k]}`).join(" · "))}</b></p>` : ""}
+      <label class="f">메모(선택, 40자 · 손님 정보 · 긴 숫자 안 됨)<input id="stkNote-${S.b}-${S.form}" data-stknote="1" maxlength="40" value="${esc(S.note)}"></label>
+      <div class="acts"><button type="button" class="btn main" data-stk="save|${cnt ? "count" : "in"}"${S.saving ? " disabled" : ""}>${S.saving ? "저장 중…" : `${bn}에 ${cnt ? "실사 저장" : "입고 저장"}`}</button><button type="button" class="btn" data-stk="form|">닫기</button></div></div>`;
   }
   // 누름 처리: 돌려줌 true = 처리함. h = { render, toast, setStockDoc(b, big, small) — 린넨실 수(ops_docs stock) 함께 맞춤(397 = 가) }
   async function onClick(t, h) {
     const v = t.dataset.stk; if (!v) return false;
     const [k, x] = v.split("|");
+    if (S.saving) return true;   // 저장 중 — 두 번 누름 · 저장 도중 동 바꾸기로 다른 값이 섞이지 않게
+    if (k === "b" && x !== S.b) {   // 적던 수는 그 동에서 센 값 — 다른 동으로 옮겨 가지 않게 먼저 묻고 비운다
+      if (S.form && S.form !== "item" && (typed().length || S.note.trim()) && !G.confirm(`${bNm(S.b)}에 적던 수가 있습니다(${typed().length}품목). ${bNm(x)}으로 바꾸면 지워집니다. 바꿀까요?`)) return true;
+      S.draft = {}; S.note = ""; S.edit = null; S.logN = 5;
+    }
     if (k === "b" || k === "view" || k === "cat") { S[k] = x; if (k !== "cat") { S.off = 0; S.at = 0; } S.msg = ""; h.render(); return true; }
     if (k === "off") { S.off = x === "0" ? 0 : Math.min(0, S.off + +x); S.at = 0; h.render(); return true; }
-    if (k === "form") { S.form = x || null; S.draft = {}; S.msg = ""; h.render(); return true; }
+    if (k === "form") { S.form = x || null; S.draft = {}; S.note = ""; S.msg = ""; S.err = ""; h.render(); return true; }
+    if (k === "more") { S.logN += 15; h.render(); return true; }
+    if (k === "edit") { const m = x && logRows().find(y => String(y.id) === x); S.edit = m ? { id: m.id, v: String(m.fx ? m.fx.qty : m.qty) } : null; S.err = ""; h.render(); return true; }
+    if (k === "fix" || k === "void") {
+      const m = logRows().find(y => String(y.id) === x); if (!m || m.vd) return true;
+      const it = itOf(m.item), chat = k === "void" && m.src === "chat" && m.msg, same = chat ? logRows().filter(y => y.msg === m.msg && !y.vd) : [m], raw = k === "fix" ? String(S.edit && S.edit.v || "").trim() : "";
+      if (k === "fix" && !/^\d{1,5}$/.test(raw)) { S.err = "맞는 수를 0~99,999로 적어 주세요."; h.render(); return true; }
+      if (k === "fix" && +raw === (m.fx ? m.fx.qty : m.qty)) { S.edit = null; h.render(); return true; }
+      // 채팅에서 확정한 재고는 글 하나 = 여러 품목 → 글의 확정까지 함께 되돌린다(0092 stock_chat_undo). 줄만 취소하면 그 글을 다시 확정할 수 없게 된다
+      if (k === "void" && !G.confirm(`${bNm(m.b)} ${KN[m.kind]} — ${same.map(y => `${itOf(y.item).name} ${fmt(y.fx ? y.fx.qty : y.qty)}`).join(" · ")} 기록을 취소할까요?${chat ? " 채팅 글의 확정도 함께 취소됩니다." : ""} 지워지지 않고 "취소됨"으로 남습니다.`)) return true;
+      S.saving = true; S.err = ""; S.msg = ""; h.render();
+      try {
+        if (chat) await rpc("stock_chat_undo", { p_msg: m.msg }); else await rpc("stock_fix", { p_id: m.id, p_qty: k === "fix" ? +raw : null, p_note: null });
+        // 오늘 센 바스 · 페이스를 고쳤으면 오늘 린넨실 수(397 = 가)도 같은 값으로. 그 뒤에 다시 센 기록이 있으면 그대로
+        const later = logRows().some(y => y.kind === "count" && !y.vd && y.item === m.item && (y.at > m.at || (y.at === m.at && y.id > m.id)));
+        let also = "";
+        if (m.kind === "count" && dayOf(m.at) === today() && !later && (m.item === "large" || m.item === "small") && h.setStockDoc) {
+          if (k === "fix") { try { await h.setStockDoc(m.b, m.item === "large" ? +raw : null, m.item === "small" ? +raw : null); also = " · 린넨실 수도 맞춤"; } catch (e) { also = " · 린넨실 수는 못 맞춤(" + (e.message || e) + ")"; } }
+          else also = " · 오늘 린넨실 수는 그대로(다시 세면 바뀝니다)";
+        }
+        S.edit = null; S.at = 0; await load(true);
+        S.msg = k === "fix" ? `✓ ${KN[m.kind]} ${it.name} ${fmt(+raw)}(으)로 고쳤습니다${also} → 총재고가 다시 계산됩니다` : `✓ ${KN[m.kind]} ${same.length}품목을 취소했습니다${also} → 총재고에서 빠집니다`;
+      } catch (e) { S.err = netErr(e) ? "연결이 끊겨 저장됐는지 모릅니다 — 아래 줄이 바뀌었는지 먼저 확인해 주세요." : e.message || String(e); S.at = 0; }
+      S.saving = false; h.render(); return true;
+    }
     if (k === "csv") { csv(h); return true; }
     if (k === "save") {
+      // 단추를 누른 순간의 값(동 · 이름 · 적은 수)을 먼저 잡고 잠근다 — 저장하는 동안 다시 눌러도 한 번만
+      const b = S.b, nm = ((G.document.getElementById("stkName") || {}).value || "").trim(), u = (G.document.getElementById("stkUnit") || {}).value || "개", note = S.note.trim(), D = Object.assign({}, S.draft), keys = typed();
+      if (x !== "item" && !keys.length) { S.msg = ""; S.err = "수를 하나 이상 넣어 주세요."; h.render(); return true; }
+      S.saving = true; S.err = ""; S.msg = ""; h.render();
+      let msg = "";
       try {
         if (x === "item") {
-          const nm = (G.document.getElementById("stkName") || {}).value || "", u = (G.document.getElementById("stkUnit") || {}).value || "개";
-          await rpc("stock_item_put", { p_id: null, p_name: nm.trim(), p_unit: u, p_on: true });
-          S.form = null; S.msg = `✓ 「${nm.trim()}」 품목을 더했습니다 → 이제 실사 · 입고 · 채팅에서 고를 수 있습니다`;
+          await rpc("stock_item_put", { p_id: null, p_name: nm, p_unit: u, p_on: true });
+          msg = `✓ 「${nm}」 품목을 더했습니다 → 이제 실사 · 입고 · 채팅에서 고를 수 있습니다`;
         } else {
-          const C = calc(h.ctx()), note = ((G.document.getElementById("stkNote") || {}).value || "").trim(), lines = [];
-          G.document.querySelectorAll("[data-stkq]").forEach(i => { const q = String(i.value).trim(); if (q === "") return; const r = C.rows.find(y => y.id === i.dataset.stkq);
-            lines.push(Object.assign({ item: i.dataset.stkq, qty: Math.max(0, Math.min(99999, parseInt(q, 10) || 0)) }, x === "count" && r && r.now != null ? { calc: r.now } : {}, note ? { note } : {})); });
-          if (!lines.length) throw new Error("수를 하나 이상 넣어 주세요.");
-          await rpc("stock_put", { p_kind: x, p_b: S.b, p_lines: lines });
+          const C = calc(h.ctx(), "all"), lines = keys.map(id => { const r = C.rows.find(y => y.id === id);
+            return Object.assign({ item: id, qty: Math.max(0, Math.min(99999, parseInt(D[id], 10) || 0)) }, x === "count" && r && r.now != null ? { calc: r.now } : {}, note ? { note } : {}); });
+          await rpc("stock_put", { p_kind: x, p_b: b, p_lines: lines });
           // 397 = 가: 린넨실 수 적기를 실사에 합침 — 바스 · 페이스를 셌으면 오늘 린넨실 수(기존 기록)도 같은 값으로
           const big = lines.find(l => l.item === "large"), small = lines.find(l => l.item === "small");
           let also = "";
-          if (x === "count" && (big || small) && h.setStockDoc) { try { await h.setStockDoc(S.b, big ? big.qty : null, small ? small.qty : null); also = " · 린넨실 수도 맞춤"; } catch (e) { also = " · 린넨실 수는 못 맞춤(" + (e.message || e) + ")"; } }
-          S.form = null; S.draft = {}; S.msg = `✓ ${x === "count" ? "실사" : "입고"} ${lines.length}품목 저장${also} → 표의 「지금 계산」이 새 값으로 바뀝니다`;
+          if (x === "count" && (big || small) && h.setStockDoc) { try { await h.setStockDoc(b, big ? big.qty : null, small ? small.qty : null); also = " · 린넨실 수도 맞춤"; } catch (e) { also = " · 린넨실 수는 못 맞춤(" + (e.message || e) + ")"; } }
+          msg = `✓ ${bNm(b)} ${x === "count" ? "실사" : "입고"} ${lines.length}품목 저장${also} → 표의 「총재고」가 새 값으로 바뀝니다 · 잘못 적었으면 아래 「최근 실사 · 입고」에서 고칩니다`;
         }
-        S.at = 0; await load(true);
-      } catch (e) { S.msg = ""; S.err = e.message || String(e); }
-      h.render(); return true;
+        S.form = null; S.draft = {}; S.note = "";
+        S.at = 0; await load(true); S.msg = msg;
+      } catch (e) { const lost = netErr(e); if (lost) { S.at = 0; await load(true); } S.err = lost ? LOST_NET : e.message || String(e); }
+      S.saving = false; h.render(); return true;
     }
     return false;
   }
-  function onInput(t) { if (t.dataset && t.dataset.stkq != null) { S.draft[t.dataset.stkq] = t.value; const d = G.document.querySelector(`[data-stkd="${t.dataset.stkq}"]`), row = t.closest("tr");
+  function onInput(t) { if (t.dataset && t.dataset.stknote) { S.note = t.value; return true; } if (t.dataset && t.dataset.stkfix && S.edit) { S.edit.v = t.value; return true; }
+    if (t.dataset && t.dataset.stkq != null) { S.draft[t.dataset.stkq] = t.value; const d = G.document.querySelector(`[data-stkd="${t.dataset.stkq}"]`), row = t.closest("tr");
     if (d && row) { const now = parseInt((row.children[1] || {}).textContent.replace(/[^0-9-]/g, ""), 10), q = parseInt(t.value, 10); d.textContent = isNaN(now) || isNaN(q) ? "" : (q - now > 0 ? "+" : "") + (q - now); d.className = !isNaN(now) && !isNaN(q) && q !== now ? "bad" : ""; } return true; } return false; }
   // CSV: 고른 기간 날짜 × 품목(입고 · 실사 · 불출 · 폐기 · 투입 · 회수) — 손님 정보 없음
   function csv(h) {

@@ -84,6 +84,26 @@ const tab = async (p, t) => { await p.evaluate(t => { const x = document.querySe
     const barPos = await p.evaluate(() => { const x = document.querySelector('[data-dp="open"]'), c = document.getElementById('ctCard'); return !!(x && (!c || x.getBoundingClientRect().top < c.getBoundingClientRect().top)); });
     rec('⑤ 「청소 · 재실」 표 위 [도어락 비번 붙여 넣기 ▶]', barPos, '');
     await p.click('[data-dp="open"]'); await p.waitForTimeout(300);
+    // [2026-12-23 재검수 A7] 기본 동 없음 · 동을 고르기 전에는 붙여 넣는 칸도 없음
+    const pre = await p.evaluate(() => ({ on: document.querySelectorAll('#dpCard [data-dp-b][aria-pressed="true"]').length, txt: !!document.getElementById('dpTxt'), dis: document.querySelector('[data-dp="save"]').disabled }));
+    rec('⑤ A7 처음에는 고른 동 없음 · 붙여 넣는 칸 없음 · [저장] 꺼짐', pre.on === 0 && !pre.txt && pre.dis, JSON.stringify(pre));
+    // 신관 전체 표를 본관으로 붙이면 막힘(호수 묶음) → 신관으로 바꾸면 풀림 → 10실 이상은 숫자로 한 번 더(취소하면 저장 안 함)
+    await p.click('[data-dp-b="main"]'); await p.waitForTimeout(300);
+    await p.fill('#dpTxt', A.map((id, i) => no(id) + '\t' + (id === A2 ? '0010' : id === A3 ? '0020' : '9' + String(i).padStart(3, '0'))).join('\n')); await p.waitForTimeout(400);
+    const w1 = await p.evaluate(() => ({ dis: document.querySelector('[data-dp="save"]').disabled, t: document.querySelector('.dp-next').textContent }));
+    rec('⑤ A7 신관 표를 본관에 붙임 = 저장 막음 · 이유', w1.dis && /표가 아닌 것 같습니다/.test(w1.t) && /저장 막음/.test(w1.t), w1.t);
+    if (SHOT) await (await p.$('#dpCard')).screenshot({ path: SHOT + '/dp-wrong.png' });
+    const both = A.filter(id => M0.some(m => no(m) === no(id))), two = [A2, A3].filter(id => both.includes(id));
+    if (two.length === 2) { await p.fill('#dpTxt', `${no(A2)}\t0010\n${no(A3)}\t0020`); await p.waitForTimeout(300);
+      const w2 = await p.evaluate(() => ({ dis: document.querySelector('[data-dp="save"]').disabled, t: document.querySelector('.dp-next').textContent }));
+      rec('⑤ A7 두 동에 다 있는 호수 2줄이라도 비번이 신관 지금 비번과 같으면 막음', w2.dis && /비번 2줄이 신관 비번과 같습니다/.test(w2.t), w2.t); }
+    await p.click('[data-dp-b="annex"]'); await p.waitForTimeout(300);
+    await p.fill('#dpTxt', A.slice(0, 12).map((id, i) => no(id) + '\t9' + String(i).padStart(3, '0')).join('\n')); await p.waitForTimeout(300);
+    await p.evaluate(() => { window.__cf = []; window.__c0 = window.confirm; window.confirm = t => { window.__cf.push(t); return false; }; });
+    await p.click('[data-dp="save"]'); await p.waitForTimeout(400);
+    const w3 = await p.evaluate(() => { window.confirm = window.__c0; return { cf: window.__cf, bulk: window.__dp.bulks.length }; });
+    rec('⑤ A7 12실 = 숫자로 한 번 더 확인 · 취소하면 저장 0', w3.cf.length === 1 && /신관 비번 12실/.test(w3.cf[0]) && w3.bulk === 0, w3.cf[0]);
+    await p.fill('#dpTxt', ''); await p.waitForTimeout(200);
     const hasAnnex = await p.evaluate(() => !!document.querySelector('[data-dp-b="annex"]'));
     if (hasAnnex) { await p.click('[data-dp-b="annex"]'); await p.waitForTimeout(300); }
     const txt = `호수\t비번\n${no(A1)}\t0030\n${no(A2)}\t0011\n${no(A3)}호\t0020\n${no(A4)}\t\n9999\t0040`;
@@ -106,7 +126,7 @@ const tab = async (p, t) => { await p.evaluate(t => { const x = document.querySe
     await tab(p, 'svc'); await p.waitForTimeout(600);
     await p.click('[data-ctm="open"]'); await p.waitForTimeout(1400);
     const st6 = await p.evaluate(() => { const c = document.getElementById('ctmCard'); return c ? { t: c.innerText, btn: [...c.querySelectorAll('[data-ctm-copy]')].map(x => x.dataset.ctmCopy).join(',') } : null; });
-    rec('⑥ 신관 단계: [신관 B~E 복사(비번 포함)] · "E 비번 칸도" 안내 · 비번 없는 방 안내(1실)', st6 && /annex\|1E/.test(st6.btn) && !/annex\|1,/.test(st6.btn + ',') && /E 비번 칸도/.test(st6.t) && /비번을 모르는 신관 방 1실/.test(st6.t), st6 && st6.btn);
+    rec('⑥ 신관 단계: [신관 B~E 복사(비번 포함)] · "E 비번 칸도" 안내 · 비번 없는 방 안내(1실)', st6 && /annex\|1E/.test(st6.btn) && !/annex\|1,/.test(st6.btn + ',') && /E 비번도/.test(st6.t) && /비번을 모르는 신관 방 1실/.test(st6.t), st6 && st6.btn);
     // [2026-12-23 Ops 긴급] 비번이 한 방이라도 없으면 신관 복사는 막힘(빈칸 · 다른 호수로 밀림 방지)
     const dis6 = await p.evaluate(() => [...document.querySelectorAll('#ctmCard [data-ctm-copy^="annex"]')].every(x => x.disabled));
     rec('⑥ 비번 없는 방 1실 = 신관 복사 단추 모두 막힘', dis6, String(dis6));

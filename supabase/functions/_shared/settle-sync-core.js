@@ -75,5 +75,18 @@
     return out;
   }
 
-  G.OPS = G.OPS || {}; G.OPS.SettleSyncCore = { checkPart, stampLedger, Bad, MAX_PART, ymAdd, kstYm };
+  // 2026-12-23(Ops 11기 — 해가 바뀔 때 12월 자료가 빈 자료로 덮이는 것 막기): 받은 묶음이 저장된 묶음보다 크게 줄었는지.
+  //   old = settle_sheet_srv 결과(지문 · 장부). 장부 줄(사라짐 표시 빼고) 수로 비교한다(DB 규칙 없이 함수만 — 저장된 칸 수는 함수가 읽지 못함).
+  //   돌려줌: "" = 저장해도 됨 / "skip" = 칸 0인데 저장된 것도 없음(아직 예약 없는 달 — 저장 · 실패 기록 없이 넘김)
+  //           "empty" = 칸 0인데 저장된 장부가 있음 / "shrink" = 저장된 장부 20줄 이상에서 절반 미만으로 줄어듦 → 둘 다 저장하지 않고 옛 자료 유지
+  const SHRINK_MIN = 20, SHRINK_RATIO = 0.5;
+  function guardPart(part, old) {
+    const P = part.payload, live = l => Array.isArray(l) ? l.filter(x => x && !x.gone).length : 0;
+    const was = live(old && old.ledger), now = live(P.ledger);
+    if (!P.cells.length) return { code: was ? "empty" : "skip", was, now };
+    if (was >= SHRINK_MIN && now < was * SHRINK_RATIO) return { code: "shrink", was, now };
+    return { code: "", was, now };
+  }
+
+  G.OPS = G.OPS || {}; G.OPS.SettleSyncCore = { checkPart, stampLedger, guardPart, SHRINK_MIN, SHRINK_RATIO, Bad, MAX_PART, ymAdd, kstYm };
 })(typeof window !== "undefined" ? window : globalThis);

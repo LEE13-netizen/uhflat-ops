@@ -15,7 +15,7 @@
   const md = s => { const a = String(s || "").split("-"); return a.length === 3 ? (+a[1]) + "/" + (+a[2]) : ""; };
   const hm = t => { const d = new Date(t); return (d.getMonth() + 1) + "/" + d.getDate() + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
   const today = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
-  const S = { on: false, me: null, items: [], past: null, tab: "", edit: null, msg: "", busy: false, ch: null, names: {}, pre: null };   // pre = 채팅 글에서 [공지로 올리기] {msg, title, body}
+  const S = { on: false, me: null, items: [], past: null, tab: "", edit: null, msg: "", busy: false, ch: null, names: {}, pre: null, ver: null, bad: false };   // pre = 채팅 글에서 [공지로 올리기] {msg, title, body}
 
   const forMe = n => n.scope === "ALL" || (S.me && n.scope === S.me.code);
   const unread = () => S.items.filter(n => n.live && forMe(n) && !n.mine);
@@ -46,9 +46,14 @@
     if (!d) { d = document.createElement("dialog"); d.id = "ntcDlg"; d.className = "ntcdlg"; d.setAttribute("aria-label", "공지"); document.body.appendChild(d); }
     return d;
   }
+  // [web] 2026-12-23 재검수 A8: 쓰던 공지를 지킨다 — 다시 그려도(남의 공지 · 저장 실패 · 칸 바꾸기) 같은 입력 칸을 그대로 옮겨 붙이고, 닫았다 열어도 쓰던 글이 남는다. [닫기]를 누르면 버린다
+  const fEl = () => document.getElementById("ntcForm");
+  const dirty = () => { const f = fEl(); return !!(S.edit && f && [...f.querySelectorAll("#ntcTitle,#ntcBody")].some(i => i.value !== i.defaultValue && i.value.trim())); };
+  const dropOk = () => !dirty() || G.confirm("쓰던 공지가 있습니다. 지우고 새로 열까요?");
+  const setEdit = (v, pre) => { S.edit = v; S.pre = pre || null; S.bad = false; const n = v && v !== "new" ? S.items.find(x => x.id === v) : null; S.ver = n ? n.edited || n.at || null : null; const f = fEl(); if (f) f.remove(); };
   function open(id) {
     if (!S.on) return;
-    const d = dlg(); S.msg = ""; S.edit = null;
+    const d = dlg(); if (!dirty()) { S.msg = ""; setEdit(null); }
     if (id != null) { const n = S.items.find(x => String(x.id) === String(id)); S.tab = n ? (n.scope === "ALL" ? "all" : forMe(n) ? "mine" : "other") : S.tab; S.focus = +id; }
     if (!S.tab) S.tab = unread().some(n => n.scope !== "ALL") ? "mine" : "all";
     paint(); if (!d.open) d.showModal();
@@ -85,7 +90,7 @@
       ${canPer ? `<label class="chk"><input type="checkbox" id="ntcPer" ${v.from ? "checked" : ""}> 기간 공지(끝날 다음 날 저절로 내려감)</label>
       <div class="ntcper" ${v.from ? "" : "hidden"}><label class="f">시작일<input type="date" id="ntcFrom" value="${esc(v.from || today())}"></label><label class="f">끝날<input type="date" id="ntcTo" value="${esc(v.to || today())}"></label></div>` : ""}
       <p class="sub hint">손님 이름 · 연락처 · 카드 정보는 적지 마세요. 근무 교대로 넘길 일은 [근무 끝] 인수인계에 — 공지는 오래 둘 내용입니다.</p>
-      <div class="acts"><button type="submit" class="btn main">${e ? "고친 내용 올리기" : "공지 올리기"}</button><button type="button" class="btn" data-ntccancel="1">닫기</button></div></form>`;
+      <div class="acts"><button type="submit" class="btn main">${S.bad ? "다시 보내기" : e ? "고친 내용 올리기" : "공지 올리기"}</button><button type="button" class="btn" data-ntccancel="1">닫기</button></div></form>`;
   }
   function paint() {
     const d = document.getElementById("ntcDlg"); if (!d) return;
@@ -94,11 +99,13 @@
     const mineName = S.me ? (SC[S.me.code] || "우리") + " 부서" : "우리 부서";
     const tabs = [["all", "전체 공지"], ["mine", mineName], ["other", "다른 부서"], ["past", "지난 공지"]];
     const canWrite = scopesICanWrite().length > 0;
+    const old = S.edit ? fEl() : null, ae = document.activeElement, foc = old && ae && old.contains(ae) ? ae : null, sel = foc && /^(TEXTAREA|INPUT)$/.test(foc.tagName) && foc.type !== "date" && foc.type !== "checkbox" ? [foc.selectionStart, foc.selectionEnd] : null;
     d.innerHTML = `<div class="ntcw0"><div class="ntctop"><h2>공지</h2><button type="button" class="x" data-ntcx="1" aria-label="닫기">×</button></div>
       <div class="chips" role="group" aria-label="공지 칸">${tabs.map(([k, t]) => `<button type="button" data-ntctab="${k}" aria-pressed="${S.tab === k}">${esc(t)}${k !== "past" ? ` ${cnt(k)}` : ""}</button>`).join("")}</div>
       <div class="msg" role="status"${S.msg ? "" : " hidden"}>${esc(S.msg)}</div>
       ${S.edit ? form() : canWrite && S.tab !== "past" ? `<p><button type="button" class="btn sm" data-ntcnew="1">+ 새 공지</button>${S.tab === "other" ? ` <span class="sub">다른 부서 공지는 보기만 합니다.</span>` : ""}</p>` : S.me && !S.me.personal ? `<p class="sub">공용 계정은 공지를 읽고 [확인했습니다]만 누릅니다(누가 확인했는지는 계정 이름으로만 남습니다).</p>` : ""}
       ${S.tab === "past" && S.past == null ? `<p class="sub">불러오는 중…</p>` : L.length ? L.map(card).join("") : `<div class="empty">${S.tab === "past" ? "지난 공지가 없습니다." : "걸려 있는 공지가 없습니다."}</div>`}</div>`;
+    const nw = old && fEl(); if (nw) { old.querySelector("[type=submit]").textContent = nw.querySelector("[type=submit]").textContent; nw.replaceWith(old); if (foc) { try { foc.focus({ preventScroll: true }); if (sel) foc.setSelectionRange(sel[0], sel[1]); } catch (e) {} } }
   }
   const rpc = async (fn, args, d) => { const { data, error } = await sb().rpc(fn, args); if (error) { const x = new Error(kmsg(error, d)); x.raw = (error.code || "") + " " + (error.message || ""); throw x; } return data; };
   async function act(fn) { if (S.busy) return; S.busy = true; try { await fn(); } catch (e) { S.msg = e.message || "처리하지 못했습니다."; } finally { S.busy = false; } await load().catch(() => {}); paint(); }
@@ -108,10 +115,10 @@
     const ds = t.dataset;
     if (ds.ntcopen) { open(ds.ntcopen === "1" ? undefined : ds.ntcopen); return; }   // 결정 367 = 가: 커맨드 센터 공지 탭 줄 = 그 공지로
     if (ds.ntcx) { const d = document.getElementById("ntcDlg"); if (d) d.close(); return; }
-    if (ds.ntctab) { S.tab = ds.ntctab; S.edit = null; S.msg = ""; if (S.tab === "past") { S.past = null; rpc("notice_list", { p_all: true }, "지난 공지를 불러오지 못했습니다.").then(r => { S.past = (r && r.items || []).filter(n => n.off || !n.live); paint(); }, er => { S.msg = er.message; S.past = []; paint(); }); } paint(); return; }
-    if (ds.ntcnew) { S.edit = "new"; S.pre = null; S.msg = ""; paint(); const i = document.getElementById("ntcTitle"); if (i) i.focus(); return; }
-    if (ds.ntccancel) { S.edit = null; S.pre = null; paint(); return; }
-    if (ds.ntcedit) { S.edit = +ds.ntcedit; S.msg = ""; paint(); return; }
+    if (ds.ntctab) { S.tab = ds.ntctab; if (!dirty()) { setEdit(null); S.msg = ""; } if (S.tab === "past") { S.past = null; rpc("notice_list", { p_all: true }, "지난 공지를 불러오지 못했습니다.").then(r => { S.past = (r && r.items || []).filter(n => n.off || !n.live); paint(); }, er => { S.msg = er.message; S.past = []; paint(); }); } paint(); return; }
+    if (ds.ntcnew) { setEdit("new"); S.msg = ""; paint(); const i = document.getElementById("ntcTitle"); if (i) i.focus(); return; }
+    if (ds.ntccancel) { setEdit(null); S.msg = ""; paint(); return; }
+    if (ds.ntcedit) { if (!dropOk()) return; setEdit(+ds.ntcedit); S.msg = ""; paint(); return; }
     if (ds.ntcack) { const id = +ds.ntcack; act(async () => { await rpc("notice_ack", { p_id: id }, "확인을 남기지 못했습니다."); S.msg = "✓ 확인했습니다 — 공지를 쓴 사람 · 부서장이 확인한 것을 봅니다"; }); return; }
     if (ds.ntcoff) { const id = +ds.ntcoff, n = S.items.find(x => x.id === id); if (!G.confirm(`「${n ? n.title : "이 공지"}」를 내립니다. 내린 공지는 「지난 공지」에 남습니다.`)) return; act(async () => { await rpc("notice_off", { p_id: id }, "내리지 못했습니다."); S.msg = "✓ 공지를 내렸습니다 — 「지난 공지」에 남습니다"; }); return; }
     if (ds.ntcreads) { const id = +ds.ntcreads; rpc("notice_reads_of", { p_id: id }, "확인한 사람을 불러오지 못했습니다.").then(r => { S.names[id] = r || []; paint(); }, er => { S.msg = er.message; paint(); }); return; }
@@ -125,13 +132,16 @@
     const args = { p_id: id, p_scope: sc, p_title: v("ntcTitle"), p_body: v("ntcBody"), p_from: withP ? v("ntcFrom") : null, p_to: withP ? v("ntcTo") : null, p_msg: !id && S.pre ? S.pre.msg : null };
     if (!args.p_title.trim()) { S.msg = "제목을 적어 주세요."; paint(); return; }
     // 판 확인(결정 355, DB 규칙 0089): 고칠 때 이 화면이 읽은 판(고친 시각, 없으면 쓴 시각)을 함께 보냄 → 그 사이 남이 고쳤으면 서버가 거절("그 사이 ○○님이 고쳤습니다 …") · 목록은 새 내용으로 다시 읽음
-    const cur = id ? S.items.find(x => x.id === id) : null; if (cur) args.p_ver = cur.edited || cur.at || null;
-    act(async () => {
+    const cur = id ? S.items.find(x => x.id === id) : null; if (cur) args.p_ver = S.ver || cur.edited || cur.at || null;   // 판 = 고치기를 연 때의 것(쓰는 동안 목록이 다시 읽혀도 그대로)
+    act(async () => { try { await put(); } catch (er) {
+        const conf = /^40001/.test(er.raw || ""); S.bad = true; S.msg = conf ? er.message + " 쓰던 글은 그대로 있습니다. 아래 목록의 새 내용을 본 뒤 [다시 보내기]를 누르면 내 글로 바뀝니다." : "저장 안 됨 · 쓰던 글은 그대로 있습니다. [다시 보내기]를 누르세요. (" + (er.message || "연결 확인") + ")";
+        await load().catch(() => {}); if (conf) { const n = S.items.find(x => x.id === id); if (n) S.ver = n.edited || n.at || null; } } });
+    async function put() {
       try { await rpc("notice_put", args, "공지를 올리지 못했습니다."); }
       // 0089 전 서버(p_ver 인자 없음): 판 없이 다시(지금처럼)
       catch (er) { if (!("p_ver" in args) || !/Could not find the function|PGRST202/.test(er && er.raw || "")) throw er; delete args.p_ver; await rpc("notice_put", args, "공지를 올리지 못했습니다."); }
-      S.edit = null; S.pre = null; S.tab = sc === "ALL" ? "all" : (S.me && sc === S.me.code ? "mine" : "other");
-      S.msg = `✓ ${id ? "고친 공지를 올렸습니다" : "공지를 올렸습니다"} — 받는 곳: ${SC[sc]}${sc === "ALL" ? "(모든 부서)" : " 부서"}. 받은 사람이 [확인했습니다]를 누르면 읽음 수가 올라갑니다`; });
+      setEdit(null); S.tab = sc === "ALL" ? "all" : (S.me && sc === S.me.code ? "mine" : "other");
+      S.msg = `✓ ${id ? "고친 공지를 올렸습니다" : "공지를 올렸습니다"} — 받는 곳: ${SC[sc]}${sc === "ALL" ? "(모든 부서)" : " 부서"}. 받은 사람이 [확인했습니다]를 누르면 읽음 수가 올라갑니다`; }
   });
 
   function mount() {
@@ -145,7 +155,8 @@
   function compose(m) {
     if (!S.on || !m) return false;
     const body = String(m.body || "").trim(), t = body.replace(/\s+/g, " ").slice(0, 80);
-    S.pre = { msg: +m.id, title: t, body }; S.edit = "new"; S.tab = "mine"; S.msg = "";
+    if (!dropOk()) { const d0 = dlg(); if (!d0.open) d0.showModal(); return true; }
+    setEdit("new", { msg: +m.id, title: t, body }); S.tab = "mine"; S.msg = "";
     const d = dlg(); paint(); if (!d.open) d.showModal(); return true;
   }
   const canWrite = () => S.on && scopesICanWrite().length > 0;

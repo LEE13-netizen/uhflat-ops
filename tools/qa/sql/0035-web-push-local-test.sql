@@ -14,7 +14,7 @@ begin execute q into j; return coalesce(j, '{}'::jsonb) || '{"_ok":true}'; excep
 grant execute on all functions in schema pg_temp to authenticated;
 do $t$
 declare out text := ''; fails int := 0; npass int := 0; j jsonb; n int; lid bigint; sid bigint; dFO uuid; dHK uuid;
-  fo uuid; hk uuid; pin uuid; E1 text := 'https://push.example.test/a1'; E2 text := 'https://push.example.test/b1';
+  fo uuid; hk uuid; pin uuid; E1 text := 'https://fcm.googleapis.com/fcm/send/a1'; E2 text := 'https://fcm.googleapis.com/fcm/send/b1';
   K text := repeat('B', 87); A text := repeat('a', 22);
 
 begin
@@ -79,7 +79,7 @@ begin
   if (select off_at is null and fail_n = 0 from public.push_subs where endpoint = E1) then npass := npass + 1; else fails := fails + 1; out := out || E'\n실패 13 다시 켬'; end if;
   -- 14) 11번째 기기 → 가장 오래된 것 꺼짐
   perform pg_temp.who(fo);
-  for n in 2..11 loop perform public.push_subscribe('https://push.example.test/x' || n, K, A, 'x'); end loop;
+  for n in 2..11 loop perform public.push_subscribe('https://fcm.googleapis.com/fcm/send/x' || n, K, A, 'x'); end loop;
   execute 'reset role';
   select count(*) into n from public.push_subs where uid = fo and off_at is null;
   if n = 10 then npass := npass + 1; else fails := fails + 1; out := out || E'\n실패 14 기기 수 ' || n; end if;

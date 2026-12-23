@@ -71,7 +71,7 @@ ok(gs.p_branch === "SEOCHO" && gs.p_rows.length === 4 && gs.p_rows.every((r: any
 const sent = JSON.stringify(calls);
 ok(!/가짜|Fake|01011112222|AG1001|4111 1111/.test(sent.replace(/\[가짜\] 예약표/g, "")), "DB로 보내는 것에 실제(가짜 자료의) 이름 · 번호 · 예약번호 · 메모 글 없음(시험 DB)");
 ok(!other, "구글 · 다른 곳은 부르지 않음");
-ok(reads.length === 0 && last("gsheet_resv_input")!.body.p_today === fx.T && ap.property.extra === "그대로" && ap.property.rooms["main-999"] && ap.property.rooms["main-999"].keep === 1, "0065: ops_docs 직접 읽기 0(운영 403 흉내에서도 ok) · 자료는 gsheet_resv_input 한 번 · 객실 정보의 다른 칸 · 예약표에 없는 방을 잃지 않음");
+ok(reads.length === 0 && calls.filter(c => c.rpc === "gsheet_resv_input").map(c => c.body.p_today).join() === [fx.T, new Date(NOW + 9 * 3600e3 - 864e5).toISOString().slice(0, 10)].join() && ap.property.extra === "그대로" && ap.property.rooms["main-999"] && ap.property.rooms["main-999"].keep === 1, "0065: ops_docs 직접 읽기 0(운영 403 흉내에서도 ok) · 자료는 gsheet_resv_input으로만(오늘 판이 없으면 어제 판을 한 번 더 — 해 넘김) · 객실 정보의 다른 칸 · 예약표에 없는 방을 잃지 않음");
 state.hold_at = null;
 ok((await post({ step: "file", files })).status === "nochange" && last("gsheet_resv_mark")!.body.p.status === "nochange", "같은 수정 시각: 변경 없음(성공으로 표시)");
 tryOk = false; ok((await post({ step: "file", files })).status === "skip", "겹친 실행: 건너뜀"); tryOk = true;

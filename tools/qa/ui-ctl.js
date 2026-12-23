@@ -24,7 +24,7 @@ const num = (page, sel) => page.evaluate(s => { const e = document.querySelector
     rec('관리자 첫 화면 = 운영 상황판', home === 1, `상황판 ${home}`);
     // 기존 현황판 분류 숫자와 같은가(새로 계산하지 않음)
     const tile = label => page.evaluate(l => { const k = [...document.querySelectorAll('.ctl-kpi')].find(x => x.querySelector('span').textContent.trim() === l); return k ? k.querySelector('b').textContent.trim() : null; }, label);
-    const ov = { out: await tile('퇴실'), inn: await tile('입실 예정'), stay: await tile('연박(재실)'), ready: await tile('당일 입실 준비') };
+    const ov = { out: await tile('퇴실'), inn: await tile('입실 예정'), stay: await tile('연박(재실)'), ready: await tile('퇴실→입실 준비') };
     const pipe = await page.evaluate(() => [...document.querySelectorAll('.ctl-pp b')].map(x => +x.textContent));
     await page.evaluate(() => document.querySelector('[data-tab="board"]').click()); await page.waitForTimeout(500);
     const cat = k => page.evaluate(k => { const e = document.querySelector(`[data-bf="${k}"] b`); return e ? e.textContent.trim() : null; }, k);

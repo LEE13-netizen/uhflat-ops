@@ -54,12 +54,15 @@
     Object.keys(m).forEach(k => { m[k] = Object.assign({}, m[k], { edits: m[k].rev - 1 }); });
     return m;
   }
+  // 업체 칸을 비워 둔 품목(2026-12-23 재검수 C11 — 8품목 중 하나만 적어도 「일치」이던 것). 모두 적었을 때만 「일치」, 우리 수가 0인 품목도 명세를 봤다는 뜻으로 0을 적는다
+  const blank = r => (r && r.diff_qty ? K3.filter(k => r.diff_qty[k] == null) : []);
   // 최근 n일(어제부터) 누적: 업체를 적은 날의 품목 차이 합 · 차이 금액 합 · 안 적은 날 수
   function sumDays(L, days, today) {
     const o = { dq: Object.fromEntries(K3.map(k => [k, 0])), amt: 0, amtN: 0, filled: 0, missing: [] };
+    o.part = []; o.seen = {};   // part = 일부 품목만 적은 날 · seen = 한 번이라도 적은 품목(적지 않은 품목을 "0장"으로 말하지 않게)
     for (let i = 1; i <= days; i++) {
       const d = addDays(today, -i), r = L[d];
-      if (r && r.diff_qty) { o.filled++; K3.forEach(k => { if (r.diff_qty[k] != null) o.dq[k] += r.diff_qty[k]; }); if (r.diff_amt != null) { o.amt += r.diff_amt; o.amtN++; } }
+      if (r && r.diff_qty) { o.filled++; const bl = blank(r); if (bl.length) o.part.push(d); K3.forEach(k => { if (r.diff_qty[k] != null) { o.dq[k] += r.diff_qty[k]; o.seen[k] = true; } }); if (r.diff_amt != null) { o.amt += r.diff_amt; o.amtN++; } }
       else o.missing.push(d);
     }
     return o;
@@ -109,14 +112,16 @@
     const pNow = priceOn(c.hist, addDays(today, -1)), dr = c.draft || {};
     const val = (id, saved) => (dr[id] != null ? dr[id] : saved == null ? "" : saved);
     const S7 = sumDays(L, 7, today);
-    const sumTxt = S7.filled ? K3.map(k => `${NAME[k]} ${sgn(S7.dq[k])}장`).join(" · ") + (S7.amtN ? ` · ${won(S7.amt)}` : "") : "아직 업체 숫자를 적은 날이 없습니다";
+    const sumTxt = S7.filled ? K3.filter(k => S7.seen[k]).map(k => `${NAME[k]} ${sgn(S7.dq[k])}장`).join(" · ") + (K3.some(k => !S7.seen[k]) ? ` · 안 적음 ${K3.filter(k => !S7.seen[k]).length}품목` : "") + (S7.amtN ? ` · ${won(S7.amt)}` : "") : "아직 업체 숫자를 적은 날이 없습니다";
     const priceTxt = pNow ? K3.map(k => `${NAME[k]} <b data-noi18n>${won(N(pNow[k]))}</b>`).join(" · ") : `<span class="warnt">단가 없음 — 금액 계산이 안 됩니다</span>`;
     const pf = c.priceOpen ? `<form class="lwprice" data-lwpricef="1"><label class="tw">적용 시작일<input type="date" id="lwp-from" value="${esc(val("lwp-from", today))}"></label>${K3.map(k => `<label class="tw">${NAME[k]}<input type="number" inputmode="numeric" min="0" max="1000000" id="lwp-${k}" value="${esc(val("lwp-" + k, pNow ? pNow[k] : ""))}"></label>`).join("")}<button type="submit" class="btn main">단가 저장</button><button type="button" class="btn" data-lwprice="0">닫기</button><p class="sub hint">앞 판은 지우지 않고 새 판을 더합니다(그날부터 새 단가). 바꾼 기록은 정산 기준값 기록에 남습니다.</p></form>` : "";
     const days = []; for (let i = 1; i <= (c.days || 14); i++) days.push(addDays(today, -i));
+    const resOf = r => { const df = K3.filter(k => r.diff_qty[k]), bl = blank(r); if (!df.length && !bl.length) return `<span class="okt">일치</span>`;
+      return `<span class="warnt">${[df.length ? `차이 ${df.map(k => `${NAME[k]} ${sgn(r.diff_qty[k])}`).join(" · ")}${r.diff_amt ? ` · ${won(r.diff_amt)}` : ""}` : "", bl.length ? `안 적음 ${bl.length}품목(${bl.map(k => NAME[k]).join(" · ")})${df.length ? "" : " — 적은 품목은 같음"}` : ""].filter(Boolean).join(" · ")}</span>`; };
     const row = d => {
       const o = opsOf(c.snaps, d), r = L[d], p = priceOn(c.hist, d);
       const exp = o && p ? K3.reduce((s, k) => s + o[k] * N(p[k]), 0) : null;
-      const res = !r ? `<span class="sub">아직 안 적음</span>` : !r.diff_qty ? "" : K3.every(k => !r.diff_qty[k]) ? `<span class="okt">일치</span>` : `<span class="warnt">차이 ${K3.filter(k => r.diff_qty[k]).map(k => `${NAME[k]} ${sgn(r.diff_qty[k])}`).join(" · ")}${r.diff_amt ? ` · ${won(r.diff_amt)}` : ""}</span>`;
+      const res = !r ? `<span class="sub">아직 안 적음</span>` : !r.diff_qty ? "" : resOf(r);
       return `<tr data-lwday="${esc(d)}"><th scope="row" data-noi18n>${esc(d.slice(5))}</th>
         <td data-noi18n>${o ? K3.map(k => o[k]).join(" / ") : `<span class="sub">자료 없음</span>`}</td>
         ${c.can.write ? K3.map(k => `<td><input type="number" inputmode="numeric" min="0" max="9999" id="lwv-${esc(d)}-${k}" aria-label="${esc(d)} 업체 ${NAME[k]}" value="${esc(val(`lwv-${d}-${k}`, r && r.vendor ? r.vendor[k] : null))}"></td>`).join("") : `<td data-noi18n>${r && r.vendor ? K3.map(k => r.vendor[k] == null ? "·" : r.vendor[k]).join(" / ") : "—"}</td>`}
@@ -130,6 +135,7 @@
       ${c.msg ? `<p class="msg" role="status">${esc(c.msg)}</p>` : ""}
       <p class="lwsum"><b>7일 누적 차이</b>(업체 − 우리): <span data-noi18n>${esc(sumTxt)}</span></p>
       ${c.can.write && S7.missing.length ? `<p class="lnwarn" role="status">업체 숫자를 안 적은 날 <b>${S7.missing.length}</b>일(최근 7일) — 명세를 보고 아래 칸에 적습니다.</p>` : ""}
+      ${S7.part.length ? `<p class="lnwarn" id="lwPart" role="status">일부 품목만 적은 날 <b>${S7.part.length}</b>일(최근 7일) — ${c.can.write ? "빈 칸을 채웁니다. 명세에 없는 품목은 0을 적습니다." : "모두 적어야 「일치」로 봅니다."}</p>` : ""}
       <p class="lwp">세탁 단가: ${priceTxt}${c.can.price && !c.priceOpen ? ` <button type="button" class="lnk" data-lwprice="1">단가 고치기</button>` : ""}</p>${pf}
       <div class="lntw"><table class="lnt lwt"><thead><tr><th scope="col">날짜</th><th scope="col">우리(${K3.map(k => esc(NAME[k])).join(" / ")})</th>${c.can.write ? K3.map(k => `<th scope="col">업체 ${NAME[k]}</th>`).join("") : `<th scope="col">업체</th>`}<th scope="col">예상 금액</th><th scope="col">결과</th>${c.can.write ? `<th scope="col"></th>` : ""}</tr></thead><tbody>${days.map(row).join("")}</tbody></table></div>
       <div class="lwmon"><p><b>지난달(${esc(lm)}) 월 합계</b> — 업체가 월 합계 금액만 줄 때: 우리 예상 <b data-noi18n>${won(mOps)}</b>${mr ? ` · 업체 <b data-noi18n>${won(mr.vendor_amt)}</b> · 차이(업체 − 우리) <b data-noi18n>${won(mOps == null ? null : mr.vendor_amt - mOps)}</b>${mr.edits ? ` <span class="sub">고침 ${mr.edits}회</span>` : ""}` : ""}</p>
@@ -151,5 +157,5 @@
         K3.forEach(k => { x["o_" + k] = v(o[k]); x["v_" + k] = v(vd[k]); x["p_" + k] = v(p[k]); x["d_" + k] = v(d[k]); });
         return x; });
   }
-  OPS.Laundry = { CSV_COLS, csvRows, K3, NAME, compute, priceOn, opsOf, latest, sumDays, api, card, addDays };
+  OPS.Laundry = { CSV_COLS, csvRows, K3, NAME, compute, priceOn, opsOf, latest, sumDays, blank, api, card, addDays };
 })(typeof window !== "undefined" ? window : globalThis);

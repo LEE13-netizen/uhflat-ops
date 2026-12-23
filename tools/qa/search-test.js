@@ -14,7 +14,7 @@ const ids = q => S.find(q).map(e => e.id);
 
 // 가는 곳 점검에 쓰는 실제 값: js/app.js에서 읽는다(메뉴 id · 보관함 종류 · 보내기 종류) — 사전이 없는 화면을 가리키면 여기서 잡힌다
 const app = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
-const TABS = ['board', 'svc', 'work', 'tpl', 'desk', 'shift', 'nlog', 'rooms', 'dash', 'naudit', 'settings'];   // 메뉴에 보이는 것(숨김 · 준비 중 제외)
+const TABS = ['center', 'board', 'svc', 'work', 'tpl', 'desk', 'shift', 'nlog', 'rooms', 'dash', 'naudit', 'settings'];   // 메뉴에 보이는 것(숨김 · 준비 중 제외)
 const inApp = TABS.filter(t => new RegExp('\\{ id: "' + t + '", name: "').test(app));
 const block = name => { const m = new RegExp('const ' + name + ' = \\[([\\s\\S]*?)\\];').exec(app); return m ? m[1] : ''; };
 const AK = [...block('ARCH_KINDS').matchAll(/\["([a-z]+)",/g)].map(m => m[1]);
@@ -41,7 +41,7 @@ rec('④ 영어는 낱말 단위로("fixture"는 fix가 아님 · "ost"는 lost�
 }
 {
   const E = S.ENTRIES, dup = E.map(e => e.id).filter((x, i, a) => a.indexOf(x) !== i);
-  rec('⑥ 사전 30~55개 · id 겹침 없음', E.length >= 30 && E.length <= 55 && dup.length === 0, `${E.length}개${dup.length ? ' · 겹침 ' + dup.join(',') : ''}`);
+  rec('⑥ 사전 30~65개 · id 겹침 없음', E.length >= 30 && E.length <= 65 && dup.length === 0, `${E.length}개${dup.length ? ' · 겹침 ' + dup.join(',') : ''}`);
   const bad = E.filter(e => !e.ko || !e.en || !/[가-힣A-Z]/.test(e.ko) || /[가-힣]/.test(e.en) || !Array.isArray(e.w) || e.w.length < 2 || e.w.some(w => S.norm(w).length < 2)).map(e => e.id);
   rec('⑥ 모든 항목: 한국어 제목 · 영어 제목(한글 없음) · 낱말 2개 이상(각 2글자 이상)', bad.length === 0, bad.join(',') || '모두 맞음');
   const lang = E.filter(e => !e.w.some(w => /[가-힣]/.test(w)) || !(e.w.some(w => /^[a-z0-9 &\-']+$/i.test(w)) || /[a-z]/i.test(e.en))).map(e => e.id);
@@ -57,8 +57,11 @@ rec('④ 영어는 낱말 단위로("fixture"는 fix가 아님 · "ost"는 lost�
     if (t.send && (t.tab !== 'work' || !SEND.includes(t.send))) return true;
     if (t.bf && (t.tab !== 'board' || !BF.includes(t.bf))) return true;
     if (t.nl && (t.tab !== 'nlog' || !['re', 'cp'].includes(t.nl))) return true;
+    if (t.ctab && (t.tab !== 'center' || !['chat', 'arr', 'ntc', 'todo', 'alert'].includes(t.ctab))) return true;
+    if (t.tq && t.tab !== 'tpl') return true;
+    if (t.ctm && t.tab !== 'svc') return true;
     if (t.at && (!t.tab || !app.includes('id="' + t.at + '"'))) return true;   // 2026-12-12 검수 ⑥ 옮긴 뒤 내려 갈 칸 id(app.js에 그 칸이 있어야 함)
-    return Object.keys(t).some(k => !['tab', 'ext', 'guide', 'ak', 'send', 'bf', 'nl', 'at'].includes(k));
+    return Object.keys(t).some(k => !['tab', 'ext', 'guide', 'ak', 'send', 'bf', 'nl', 'at', 'ctab', 'tq', 'ctm'].includes(k));
   }).map(e => e.id);
   rec('⑥ 모든 항목의 가는 곳이 실제 화면(메뉴 id · 보관함 종류 · 보내기 종류 · 현황판 거르기 · 야간 기록 종류 · 안내 창 · 정산 링크)', dest.length === 0, dest.join(',') || '모두 맞음');
   const en = Object.keys(S.TAB_EN).filter(k => !TABS.includes(k)), noEn = TABS.filter(k => !S.TAB_EN[k]);
@@ -77,6 +80,13 @@ rec('④ 영어는 낱말 단위로("fixture"는 fix가 아님 · "ost"는 lost�
   rec('⑥ 위치 한 줄: "메뉴 › 보관함 › 분실물" · 영어는 한글 없이', w1 === '메뉴 › 보관함 › 분실물' && w2 === 'Menu › Archive › Lost items' && w3 === '메뉴 › 정산' && !/[가-힣]/.test(w4), `${w1} | ${w2} | ${w3} | ${w4}`);
   const uk = Object.keys(S.UI.ko), ue = Object.keys(S.UI.en);
   rec('⑥ 화면 글자: 한국어 · 영어 같은 칸 · 영어에 한글 없음 · 못 찾았을 때는 "메뉴에서 찾아 주세요"만', uk.join() === ue.join() && ue.every(k => !/[가-힣]/.test(S.UI.en[k])) && /메뉴에서 찾아 주세요/.test(S.UI.ko.none) && S.UI.ko.title === '무엇을 찾나요?', uk.join(','));
+}
+{ // 2026-12-23 재검수 A16: 결과가 없거나 엉뚱한 곳이던 말 12개
+  const want = { 인보이스: 'invoice', 영수증: 'invoice', 노쇼: 'arr', 와이파이: 'tpl-wifi', 공지: 'notice', DB명단: 'settle-db', 환불: 'tpl-refund', 연장: 'tpl-extend', 하자: 'send-repair', 주차: 'tpl-park', '내일 청소표': 'ctmake', '내일 청소표 어디서 만들어요?': 'ctmake', 체크인: 'arr' };
+  const bad = Object.keys(want).filter(q => ids(q)[0] !== want[q]).map(q => q + '→' + ids(q).slice(0, 2).join('/'));
+  rec('⑥-2 A16 인보이스 · 영수증 · 노쇼 · 와이파이 · 공지 · DB명단 · 환불 · 연장 · 하자 · 주차 · 내일 청소표 · 체크인 → 맞는 화면이 첫 결과', bad.length === 0, bad.join(',') || Object.keys(want).length + '가지 맞음');
+  const noCc = S.find('체크인', { ok: e => e.to.tab !== 'center' }).map(e => e.id);
+  rec('⑥-2 커맨드 센터가 없으면(채팅 서버 전) "체크인"은 전처럼 입실 예정 객실 · "청소표"는 그대로 청소표', noCc[0] === 'in' && ids('청소표')[0] === 'svc', noCc.join(','));
 }
 { // 사전 파일은 순수 계산만: 화면 · 저장소 · 서버 · 바깥 주소를 만지지 않는다(주석은 빼고 본다)
   const code = fs.readFileSync(path.join(ROOT, 'js/search.js'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/ .*$/gm, '');

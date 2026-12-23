@@ -205,6 +205,22 @@ ok(/청소 종류 사전: 정비, 전체 정비/.test(ps.system) && /clean\(청�
 const mig = fs.readFileSync(path.join(ROOT, "supabase/migrations/0082_work_chat_clean.sql"), "utf8");
 ok(C.CLEAN_KINDS.every(k => mig.includes("'" + k + "'")) && /'clean'/.test(mig), "청소 종류 5종 = DB 규칙 0082 목록");
 
+// 2026-12-23 PR 3: 다른 날짜(요일 · "24일") · 늦은 시각 · 한 글에 두 동 같은 호수
+{ const RI = C.roomIndex([{ no: '1713', id: 'main-1713' }, { no: '1713', id: 'annex-1713' }]), cx = o => Object.assign({ items: DICT.items, methods: DICT.methods, rooms: RI, bld: 'main', stock: [], today: '2026-12-23', now: '10:00' }, o);
+  const N = (t, o) => C.normParse(cn({ room: '1713' }), t, cx(o));
+  eq([N('본관 1713 24일 청소').need, N('본관 1713 토요일 청소').need, N('본관 1713 23일 청소').need], ['check', 'check', undefined], '다른 날짜 · 요일 = 확인 필요, 오늘 날짜는 그대로');
+  eq([N('본관 1713 청소', { now: '21:00' }).need, N('본관 1713 오늘 청소', { now: '21:00' }).need], ['check', undefined], '정비 끝난 시각 뒤 시각 없는 청소 = 확인 필요("오늘"이면 그대로)');
+  const m2 = C.normParse(ai({ room: '1713', items: [{ id: 'water', qty: 2 }], more: [{ kind: 'deliv', sure: true, room: '1713', items: [{ id: 'big', qty: 3 }], how: '', from: '', to: '', kinds: [], only: '', today: true }] }), '본관 1713 water 2, 신관 1713 towel 3', cx());
+  eq(m2.kind === 'multi' && m2.list.map(q => [q.rid, q.items[0].id, q.need]), [['', 'water', 'bld'], ['', 'big', 'bld']], '두 동 같은 호수 = 둘 다 남음 · 건마다 동 고르기');
+  const m1 = C.normParse(ai({ room: '1713', items: [{ id: 'water', qty: 2 }] }), '본관 1713 신관 1713 water 2', cx()); eq([m1.kind, m1.rid], ['deliv', ''], 'AI가 한 건만 주면 동을 짐작하지 않음'); }
+// 2026-12-23 PR 4: 같은 방에 종류가 다른 요청 = 둘 다 남음 · 같은 방 불출 둘 = 합침 · 첫 칸이 인사면 more의 요청
+{ const mo = o => Object.assign({ kind: 'deliv', sure: true, room: '1713', items: [], how: '', from: '', to: '', kinds: [], only: '', today: true }, o), L = g => (g.kind === 'multi' ? g.list : [g]).map(q => q.kind + ':' + q.rid + ':' + (q.items || []).map(i => i.id + i.qty).join('+') + (q.need ? '!' + q.need : '')).join(' ');
+  const go = (a, m, t) => L(P(ai(Object.assign({ room: '1713' }, a, { more: m })), t || '1713 aircon broken and water 2 please', 'main'));
+  eq(go({ kind: 'defect' }, [mo({ items: [{ id: 'water', qty: 2 }] })]), 'defect:main-1713: deliv:main-1713:water2', '같은 방 하자 + 불출 = 둘 다');
+  eq(go({ kind: 'clean', from: '11:00' }, [mo({ items: [{ id: 'water', qty: 2 }] }), mo({ kind: 'lost' })]), 'clean:main-1713: deliv:main-1713:water2 lost:main-1713:', '같은 방 청소 + 불출 + 분실물 = 셋 다');
+  eq(go({ items: [{ id: 'water', qty: 2 }] }, [mo({ items: [{ id: 'big', qty: 3 }] })]), 'deliv:main-1713:water2+big3', '같은 방 불출 둘 = 하나로 합침(물건 안 빠짐)');
+  eq(go({ items: [{ id: 'water', qty: 2 }] }, [mo({ items: [{ id: 'water', qty: 5 }] })]), 'deliv:main-1713:water2!check', '같은 물건의 수가 다르면 확인 필요');
+  eq(go({ kind: 'chat', room: '' }, [mo({ items: [{ id: 'water', qty: 2 }] })]), 'deliv:main-1713:water2', '첫 칸이 인사여도 요청이 남음'); }
 // ⑩ 한 글 여러 요청(결정 350 = 가, 0088): more → kind multi · 방마다 하나 · 인사 · 같은 방 다시는 빠짐 · more 없으면 지금 모양
 {
   const rq = C.parseRequest("1713 생수 2병, 1405 에어컨 안 돼요", DICT);

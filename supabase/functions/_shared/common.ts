@@ -114,6 +114,25 @@ export function lockFor(failed: number): { until: Date | null; admin: boolean } 
   if (failed >= 10 && (failed - 10) % 5 === 0) return { until: new Date(Date.now() + LOCK_MIN * 60000), admin: false };
   return { until: null, admin: false };
 }
+// 잠긴 계정이면 안내 글(로그인 · PIN 바꾸기가 같은 문구), 아니면 null
+export function lockedMsg(g: { admin_lock?: boolean; locked_until?: string | null } | null): { error: string; admin_lock?: boolean; retry_after?: number } | null {
+  if (!g) return null;
+  if (g.admin_lock) return { error: "계정이 잠겼습니다. 부서 관리자에게 잠금 해제를 요청하십시오.", admin_lock: true };
+  if (g.locked_until && new Date(g.locked_until) > new Date()) {
+    const sec = Math.ceil((new Date(g.locked_until).getTime() - Date.now()) / 1000);
+    return { error: `계정이 잠겼습니다. ${Math.ceil(sec / 60)}분 뒤 다시 시도하거나 부서 관리자에게 요청하십시오.`, retry_after: sec };
+  }
+  return null;
+}
+// PIN 틀림 한 번 세기: DB 함수 한 문장(DB 규칙 0100 login_fail_add, 잠금 기준은 lockFor와 같음). 0100 전 DB나 오류면 예전처럼 읽고 더해 저장한다
+export async function addFail(admin: SupabaseClient, userId: string): Promise<{ failed: number; until: string | null; locked: boolean }> {
+  const { data, error } = await admin.rpc("login_fail_add", { p_uid: userId, p_min: LOCK_MIN });
+  if (!error && data && typeof data.failed === "number") return { failed: data.failed, until: data.until ?? null, locked: data.locked === true };
+  const { data: g } = await admin.from("auth_guard").select("failed_count, locked_until, admin_lock").eq("user_id", userId).maybeSingle();
+  const failed = ((g && g.failed_count) || 0) + 1, lk = lockFor(failed), until = lk.until ? lk.until.toISOString() : (g && g.locked_until) || null;
+  await admin.from("auth_guard").upsert({ user_id: userId, failed_count: failed, last_failed_at: new Date().toISOString(), locked_until: until, admin_lock: lk.admin || !!(g && g.admin_lock) });
+  return { failed, until, locked: !!lk.until || lk.admin };
+}
 // 다음 잠금까지 남은 횟수(화면에 3회 이하일 때만 보임)
 export function triesLeft(failed: number): number {
   const next = failed < 10 ? 10 : 10 + Math.ceil((failed - 9) / 5) * 5;

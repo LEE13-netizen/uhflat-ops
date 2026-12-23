@@ -83,6 +83,12 @@ ok(!/010|비번/.test(CM.copyText(C.rows, 'main') + CM.copyText(C.rows, 'annex',
   ok(K.checks.some(x => x.k === 'memo-out' && x.rooms.includes('1201') && x.rooms.includes('305')), '⑥ 고정 메모 방이 내일 객실청소 · 준비완료(손님 바뀜) → ※확인');
   ok(K.checks.some(x => x.k === 'memo-lost' && x.rooms.join() === '999'), '⑥ 고정 메모가 있는데 내일 줄이 없는 방 → 직접 옮기기 ※확인');
   ok(K.info.some(x => x.k === 'carry' && x.rooms.includes('1500')), '⑥ 넘긴 전체재실은 참고(※확인 아님)');
+  { // 이틀 넘게 비어 있다가 입실인 방(475 · Ops 11기): 표에 넣지 않고 ※확인에 호수만. 어제 표에 있던 방 · 숨긴 방 · 어제 표가 없을 때는 안 나옴
+    const pI = { buildings: [{ id: 'B1', name: '본관' }], rooms: { 'B1-901': { b: 'B1', no: '901' }, 'B1-902': { b: 'B1', no: '902' }, 'B1-903': { b: 'B1', no: '903', hid: true } } };
+    const iI = { date: '2026-12-24', rooms: { 'B1-901': { stay: '입실', clean: '' }, 'B1-902': { stay: '입실', clean: '' }, 'B1-903': { stay: '입실', clean: '' } }, y: { cleanSheet: { 'B1-902': '객실청소' } }, y2: {}, svc: {}, prop: pI };
+    const rI = CM.build(iI, []), cI = n => CM.checks(rI, iI, { nowMs: now, resv: { last_ok_at: new Date(now).toISOString() }, ySheetN: n }).checks.find(x => x.k === 'idle');
+    ok(rI.rows.main.map(x => x.room + x.kind).join() === '902준비완료' && cI(1) && cI(1).rooms.join() === '901' && !cI(0), '⑥ 이틀 넘게 빈 방이 입실 → 표에 없음 · ※확인에 901호만(902 = 준비완료, 903 = 숨긴 방 제외)');
+  }
   K = CM.checks(R6, inp6, { nowMs: now, resv: { last_ok_at: new Date(now - 40 * 60e3).toISOString() }, ySheetN: 0 });
   ok(K.checks.some(x => x.k === 'resv') && K.checks.some(x => x.k === 'ysheet'), '⑥ 예약표 40분 전 · 어제 청소표 없음 → ※확인 2건');
   ok(CM.checks(R6, inp6, { nowMs: now, resv: { last_ok_at: new Date(now).toISOString(), hold_at: 'x' }, ySheetN: 1 }).checks.some(x => x.k === 'resv' && /멈춘/.test(x.t)), '⑥ 예약표 보류(92) → ※확인');
@@ -145,6 +151,88 @@ ok(!/010|비번/.test(CM.copyText(C.rows, 'main') + CM.copyText(C.rows, 'annex',
   ok(m8 && m8.n === 137 && m8.same === 120 && Math.abs(m8.rate - 120 / 137) < 1e-9 && CM.sheetMatch(rd, {}) === null, '⑧ 어제 청소표 대조 = 청소 칸 같은 비율(자료 없으면 null → 경고만)');
   const rd0 = CM.readSheet('\t\t1001\t0123\t\t재실청소\t', 'annex', { rooms: { 'annex-1001': { b: 'annex', no: '1001' } } });
   ok(rd0.pw0.join() === '1001' && rd0.pw['annex-1001'] === '0123', '⑧ 0으로 시작하는 비번 = 호수만 따로(값은 그대로 같은 호수)');
+}
+
+// ⑨ (2026-12-23 Ops 긴급 2) 끝에서 끝으로: 어제 시트(실제 1222 · 1223 칸, 가짜 값) → 화면 안내대로 새 시트 → 연동 읽기 함수(SeochoCT learnFromCleanSheet)로 다시 읽기
+//   담당 0 · 완료 0 · 날짜 칸 = 내일 · 연락처가 맞는 호수 · 신관 E 비번이 같은 호수 · ★고정 메모 그대로 · 어제가 오늘보다 줄이 많아도 남는 줄 없음
+{
+  { const X = require(ROOT + '/web/vendor/xlsx-0.20.3.full.min.js'); if (X && X.utils && !(global.XLSX && global.XLSX.utils)) global.XLSX = X; }
+  const SC = typeof CT === 'function' ? CT() : CT, T9 = '2026-12-24', Y9 = '2026-12-23', ser = iso => (Date.parse(iso + 'T00:00:00Z') - Date.UTC(1899, 11, 30)) / 864e5;
+  const HDR = { main: ['당일', '청소기준', 'UH기준', '동', '호수', '객실구분', '청소', '메모', '완료', '담당', '확인', '연락처', '연락수단', '발송확인'],
+    annex: ['당일', 'UH기준', '호수', '비번', '객실구분', '청소', '메모', '완료', '담당', '확인', '연락처', '연락수단', '발송확인'] };
+  const prop9 = { buildings: [{ id: 'main', name: '본관' }, { id: 'annex', name: '신관' }], rooms: {} }, rooms9 = {}, gc9 = [], pw9 = {}, fx9 = {};
+  // 실제 12행 글자(당일 · 메모 · 완료 · 담당 · 확인은 빈칸)
+  const REAL = { main: ['', '청소기준', 'UH기준', '동', '호수', '객실구분', '청소', '', '', '', '', '연락처', '연락수단', '발송확인'], annex: ['', 'UH기준', '호수', '비번', '객실구분', '청소', '', '', '', '', '연락처', '연락수단', '발송확인'] };
+  const nosM = [], nosA = [];
+  for (let i = 0; i < 40; i++) { const no = String(300 + i * 37 % 1400 + 100 * (i % 5)); if (nosM.includes(no)) continue; nosM.push(no); }
+  for (let f = 2; f <= 7; f++) for (let r = 1; r <= 6; r++) nosA.push(String(f * 100 + r));
+  [['main', nosM], ['annex', nosA]].forEach(([b, L]) => L.forEach((no, i) => {
+    const id = b + '-' + no; prop9.rooms[id] = { b, no, dong: b === 'main' ? (i % 2 ? 'A' : 'B') : '', type: '' };
+    if (i === 3 || i === 7) { if (b === 'annex') pw9[id] = '9' + i + '00'; return; }   // 어제만 있던 방(오늘 줄 없음) = 오늘이 더 짧음
+    const k = i % 4 === 0 ? '객실청소' : i % 4 === 1 ? '전체재실' : '재실청소';
+    rooms9[id] = k === '객실청소' ? { stay: '퇴실', clean: '객실청소' } : { stay: '연박', clean: k, day: 1 + i % 3 };
+    if (k !== '객실청소' && i % 3) gc9.push({ room: id, ci: MK.addDays(T9, -(1 + i % 3)), phone1: '0100000' + String(1000 + i).slice(-4) + (b === 'main' ? '' : ''), msgId: '', msgKind: '' });
+    if (b === 'annex') pw9[id] = (i % 7 === 0 ? '0' : '') + String(4000 + i * 13);
+    if (i % 9 === 2) fx9[id] = '★고정메모★ 가짜 ' + no + '\n수건 ' + (i % 3 + 1);
+  }));
+  // 어제 시트: 2행 C2 = 어제 날짜, 12행 머리글, 13행부터 어제 줄(줄 순서 다름 · 완료 · 담당 · 연락처 값 있음), 신관 · 본관 끝에 호수 칸이 " "인 빈 줄 6개
+  const ySheet = b => { const g = []; for (let r = 0; r < 12; r++) g.push([]); g[1][2] = ser(Y9); g[10] = ['', '가짜 안내 글']; g[11] = [''].concat(REAL[b]);
+    const L = (b === 'main' ? nosM : nosA).slice().reverse();
+    L.forEach((no, i) => { const id = b + '-' + no, row = [''].concat(HDR[b].map(() => '')), H = h => HDR[b].indexOf(h) + 1;
+      row[H('호수')] = no; row[H('청소')] = i % 2 ? '재실청소' : '객실청소'; row[H('메모')] = (fx9[id] ? '그날 요청 ' + no + '\n' + fx9[id] : '요청 ' + no);
+      row[H('완료')] = '완료'; row[H('담당')] = '가짜직원' + (i % 4); row[H('확인')] = 'v'; row[H('연락처')] = '010-9999-' + String(1000 + i); row[H('연락수단')] = '카톡'; row[H('발송확인')] = '발송완료';
+      if (b === 'annex') row[H('비번')] = pw9[id]; g.push(row); });
+    for (let i = 0; i < 6; i++) g.push([''].concat(HDR[b].map(h => h === '호수' ? ' ' : h === '담당' ? '가짜남음' : '')));   // 끝에 호수 칸이 " "인 줄
+    return g; };
+  const tsvOf = g => g.map(r => r.map(v => { const t = v == null ? '' : String(v); return /[\t\n"]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; }).join('\t')).join('\n');
+  const Y = { main: ySheet('main'), annex: ySheet('annex') };
+  const pasted = b => tsvOf(Y[b].slice(11).map(r => r.slice(1, HDR[b].length + 1)));   // 화면 안내: 12행(머리글)부터 B~O · B~N
+  const PS = { main: CM.readSheet(pasted('main'), 'main', prop9), annex: CM.readSheet(pasted('annex'), 'annex', prop9) };
+  const CC = { main: CM.sheetCols('main'), annex: CM.sheetCols('annex') };
+  ok(PS.main.hdr && PS.annex.hdr && !PS.main.colErr && !PS.annex.colErr && [CC.main.contact, CC.main.end, CC.main.done, CC.main.who, CC.annex.contact, CC.annex.end, CC.annex.done, CC.annex.who].join('') === 'MOJKLNIJ', `⑨ 실제 12행 글자(메모 · 완료 · 담당 · 확인 빈칸)로 통과 — 본관 연락처 M · 지우기 B~O / 신관 L · B~N ${PS.main.colErr}${PS.annex.colErr}`);
+  { const n = b => Object.keys(PS[b].done).length, ro = CM.readSheet(pasted('main').split('\n').slice(1).join('\n'), 'main', prop9);   // 이 가짜 표는 모든 줄이 완료
+    ok(n('main') > 0 && n('main') === PS.main.n && n('annex') === PS.annex.n && ro.n > 0 && !Object.keys(ro.done).length, `⑨ A12 붙인 표의 완료 칸을 방마다 읽음(본관 ${n('main')} · 신관 ${n('annex')}) · 머리글 없이 붙이면 안 읽음`); }
+  ok(PS.main.last === 12 + nosM.length + 6 && PS.annex.last === 12 + nosA.length + 6, `⑨ 어제 끝 줄 = 본관 ${PS.main.last}행 · 신관 ${PS.annex.last}행(빈 호수 줄 포함)`);
+  ok(PS.main.n === nosM.length && PS.annex.n === nosA.length && Object.keys(PS.annex.pw).length === nosA.length, `⑨ 머리글 줄은 방으로 안 셈 — 본관 ${PS.main.n} · 신관 ${PS.annex.n}줄`);
+  const inp9 = { date: T9, rooms: rooms9, y: { cleanSheet: {}, cleanType: {} }, y2: { cleanSheet: {}, cleanType: {} }, svc: {}, prop: prop9 };
+  const R9 = CM.build(inp9, [], Object.assign({}, PS.main.memos, PS.annex.memos));
+  // 안내대로: 새 파일(어제 복사) → C2 = 내일 → 13행부터 어제 끝 줄까지 B~끝 한 번에 지움 → B13 · 연락처 칸 · (신관) B13 B~E · F13 F~H
+  const col = L => L.charCodeAt(0) - 65, put = (g, r0, c0, text) => CM.parseTsv(text).forEach((r, i) => r.forEach((v, j) => { (g[r0 + i] = g[r0 + i] || [])[c0 + j] = v; }));
+  const make = (b, cCol) => { const g = Y[b].map(r => r.slice()), co = CC[b]; g[1][2] = ser(T9);
+    for (let r = 12; r < PS[b].last; r++) for (let c = 1; c <= col(co.end); c++) if (g[r]) g[r][c] = '';
+    if (b === 'main') put(g, 12, 1, CM.copyText(R9.rows, 'main', 0)); else { put(g, 12, 1, CM.copyTextPw(R9.rows, pw9)); put(g, 12, 5, CM.copyText(R9.rows, 'annex', 2)); }
+    put(g, 12, col(cCol || co.contact), CM.contactCopy(CM.contactRows(R9.rows[b], b, inp9, gc9, {}), b).text); return g; };
+  const wbOf = (gm, ga) => { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(gm), '청소표(본관)'); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(ga), '청소표(신관)'); return wb; };
+  const G9 = { main: make('main'), annex: make('annex') }, lr = SC.learnFromCleanSheet(wbOf(G9.main, G9.annex));
+  ok(lr.date.main === T9 && lr.date.annex === T9, `⑨ 다시 읽은 날짜 칸 = 내일(본관 ${lr.date.main} · 신관 ${lr.date.annex})`);
+  ok(!Object.keys(lr.assign.main).length && !Object.keys(lr.assign.annex).length, `⑨ 담당 0(어제 담당이 남지 않음) — 본관 ${Object.keys(lr.assign.main).length} · 신관 ${Object.keys(lr.assign.annex).length}`);
+  ok(!Object.keys(lr.done.main.ok).length && !Object.keys(lr.done.annex.ok).length && !Object.keys(lr.done.main.full).length, '⑨ 완료 0(어제 "완료"가 남지 않음 — 전체재실 주기 안 틀림)');
+  ['main', 'annex'].forEach(b => {
+    const cr = CM.contactRows(R9.rows[b], b, inp9, gc9, {}), want = {}; R9.rows[b].forEach((x, i) => { if (cr[i].id) want[x.room] = cr[i].id; });
+    const got = lr.contact[b], bad = R9.rows[b].filter(x => ((got[x.room] || {}).id || '') !== (want[x.room] || ''));
+    ok(Object.keys(want).length > 3 && !bad.length && Object.values(got).every(c => !/9999/.test(c.id)), `⑨ ${b === 'main' ? '본관' : '신관'} 연락처 = 그 호수 손님 것(${Object.keys(want).length}실) · 어제 손님 연락처 0 · 어긋남 ${bad.length}`);
+    ok(lr.order[b].join() === R9.rows[b].map(x => x.room).join() && R9.rows[b].every(x => lr.kinds[b][x.room] === x.kind), `⑨ ${b === 'main' ? '본관' : '신관'} 줄 = 오늘 계산 그대로(${lr.order[b].length}줄, 어제 줄 안 남음)`);
+    ok(Object.keys(fx9).filter(id => id.startsWith(b + '-')).every(id => lr.memos[b][prop9.rooms[id].no] === fx9[id]), `⑨ ${b === 'main' ? '본관' : '신관'} ★고정 메모 그대로(같은 호수)`);
+    ok(R9.rows[b].length < PS[b].n && G9[b].slice(12 + R9.rows[b].length).every(r => r.every(v => !String(v == null ? '' : v).trim())), `⑨ ${b === 'main' ? '본관' : '신관'} 오늘(${R9.rows[b].length}줄)이 어제(${PS[b].n}줄)보다 짧아도 아래 남는 값 0`);
+  });
+  const pwBad = G9.annex.slice(12).filter(r => r && /^\d{3,4}$/.test(String(r[3] || ''))).filter(r => pw9['annex-' + r[3]] !== r[4]);
+  ok(!pwBad.length && G9.annex.slice(12).some(r => r && /^0/.test(r[4] || '')), `⑨ 신관 E 비번 = 같은 호수(D) 값 · 0으로 시작하는 비번 그대로 — 어긋남 ${pwBad.length}`);
+  // 예전 안내(연락처 P · O, 담당 · 완료 안 지움)였다면 이 시험이 잡는지
+  const old = b => { const g = Y[b].map(r => r.slice()); g[1][2] = ser(T9); const e = b === 'main' ? 8 : 7; for (let r = 12; r < g.length; r++) for (let c = 1; c <= e; c++) if (g[r]) g[r][c] = '';
+    if (b === 'main') put(g, 12, 1, CM.copyText(R9.rows, 'main', 0)); else { put(g, 12, 1, CM.copyTextPw(R9.rows, pw9)); put(g, 12, 5, CM.copyText(R9.rows, 'annex', 2)); }
+    put(g, 12, col(b === 'main' ? 'P' : 'O'), CM.contactCopy(CM.contactRows(R9.rows[b], b, inp9, gc9, {}), b).text); return g; };
+  const lo = SC.learnFromCleanSheet(wbOf(old('main'), old('annex')));
+  ok(Object.keys(lo.assign.main).length > 0 && Object.values(lo.contact.main).some(c => /9999/.test(c.id)), '⑨ (시험이 잡는지) 예전 안내대로면 어제 담당 · 어제 손님 연락처가 남음 = 이 시험이 실패로 잡음');
+  // 머리글 확인: B가 아니라 A부터 복사 · 연락처 칸 없음 · 머리글 없이 13행부터
+  const shift = CM.readSheet(tsvOf(Y.main.slice(11).map(r => r.slice(0, 15))), 'main', prop9);
+  const noCt = CM.readSheet(tsvOf(Y.main.slice(11).map(r => r.slice(1, 9))), 'main', prop9);
+  const noH = CM.readSheet(tsvOf(Y.main.slice(12).map(r => r.slice(1, 9))), 'main', prop9);
+  ok(shift.colErr && shift.n === 0 && /B열부터/.test(shift.colErr) && noCt.colErr && /연락처/.test(noCt.colErr) && noCt.n === 0, '⑨ 머리글이 다르면 막음(A열부터 복사 · 연락처 칸 없이 B~I만)');
+  ok(!noH.hdr && !noH.colErr && noH.n === nosM.length, '⑨ 머리글 없이 13행부터 = 읽되 hdr 없음(화면 경고)');
+  // 간격 · 글자 자리: 메모와 연락처 사이에 칸이 하나 더 / 빈칸이어야 할 머리글이 다른 자리에 / 제자리에 있으면 통과
+  const hd = (b, f) => { const h = REAL[b].slice(); f(h); return CM.readSheet(h.join('\t') + '\n' + pasted(b).split('\n').slice(1).join('\n'), b, prop9); };
+  const g1 = hd('main', h => h.splice(8, 0, '')), g2 = hd('annex', h => { h[7] = '담당'; }), g3 = hd('annex', h => { h[6] = '메모'; h[8] = '담당'; }), g4 = hd('annex', h => { h[3] = ''; });
+  ok(/네 칸/.test(g1.colErr) && g1.n === 0 && /담당 I열 → J열/.test(g2.colErr) && !g3.colErr && g3.n === nosA.length && /비번 없음/.test(g4.colErr), `⑨ 청소~연락처 간격이 다르면 막음 · 글자가 다른 자리면 막음 · 제자리면 통과 · 비번 글자 없으면 막음`);
 }
 
 // ⑦ 연락처 · 연락수단 · 발송확인 · 색(결정 445 · 446 · 447 = 가) — na/index.html 안 contactFor · copyContactHtml · copyKindHtml을 그대로 떼어 돌려 비교(가짜 연락처만)

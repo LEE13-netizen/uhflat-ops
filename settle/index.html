@@ -123,7 +123,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
       <button type="button" class="btn" id="dPrev" aria-label="전날">◀</button><input type="date" id="dPick" aria-label="체크인 날짜"><button type="button" class="btn" id="dNext" aria-label="다음 날">▶</button>
       <button type="button" class="btn" id="dAll" hidden>파일 기간 전체</button><span class="pl-days" id="dBad"></span>
     </div>
-    <div id="verdict"></div>
+    <div id="verdict"></div><div id="memUse"></div>
     <div id="notes"></div>
     <ul class="probs pl" id="probs"></ul>
     <div class="is-box" id="issBox" hidden></div><!-- 2026-12-22 이 날 적은 특이사항(표 줄과 맞지 않은 것 · 파일을 올리기 전) -->
@@ -403,6 +403,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   //   결정 442: 동 화면이면 그 동 불일치 수 · 그 동 금액 차, 전체 판정(파일 범위 · 대조 안 함)은 [전체]에서
   function drawVerdict(cur, list) {
     const r = st.res, B = SettleBld.get(), V = st.V, one = cur.length === 1 ? cur[0] : null, T = D.sum(cur), nm = B === "all" ? "" : SettleBld.label(B);
+    $("memUse").innerHTML = SettleInfile.memHtml(r ? r.files : []);
     let whole = "", diff, label;
     if (r && V) {
       if (B === "all" || !r.byDateB || !r.nCompared) { whole = V[1] + " · " + V[2]; if (r.nCompared) { diff = list.filter(a => a.file).reduce((a, x) => a + (x.diff || 0), 0); label = "금액 차 합(예약표 − 플랫폼)"; } }

@@ -173,6 +173,11 @@ const c1=C(501,'2026-12-10',1,100000,'아고다','1800000001'),c2=C(502,'2026-12
  const bad=[['66,000'],['66,000','EA9999'],['66000원'],['₩ 66,000'],['6만 6천'],['66,000 현장']].filter(a=>{const z=x(...a);return !(z.s==='△△'&&[z.d,z.m].every(r=>/글자로 적힌 금액 1칸/.test(r.J.why)&&/숫자로 고치기/.test(r.J.fix)));}).map(a=>a[0]);
  const good=['Miss','UHC','010-1234-5678','20261210123','1203','하자 66,000','12/25'].filter(t=>x(t).s!=='○○');
  ok(!bad.length,'F6 글자 금액 6가지 막음 '+bad.join());ok(!good.length,'F6 금액이 아닌 글은 경고 없음 '+good.join());}
+// 상태 글자는 전체로 구별(재검수 ③): 앞 20자가 같은 다른 글자에 답이 옮겨 가지 않음 · 화면에서 서로 달라 보임
+{const T=['Reservation status - pending','Reservation status - annulled'],mk=(a,b)=>{const p=ag([r1,r2]);p.rows[0][6]=a||'확정';p.rows[1][6]=b;return p;},say=t=>({picks:{say:{['아고다|'+t]:{v:'ok',who:'직원',at:'10:00'}}}});
+ const a=run([c1,c2],[mk('',T[0])],say(T[0])),b=run([c1,c2],[mk('',T[1])],say(T[0])),c=run([c1,c2],[mk(...T)]),h=c.w.SettleInfile.html(c.d.files[0].inf);
+ ok(a.s==='○○'&&b.s==='△△'&&/pending」은/.test(h)&&/annulled」은/.test(h),`긴 상태 글자: 같은 글 ${a.s} · 앞 20자만 같은 글 ${b.s}`);
+ const g=say(T[0]).picks.say,sg=a.w.SettleInfile.sign(g).join();ok(!sg.includes('pending')&&sg!==a.w.SettleInfile.sign(say(T[1]).picks.say).join(),'저장 열쇠에 긴 글 전체 없음 · 글자마다 다름');}
 // C23: 0줄 파일은 예약표 탓으로 말하지 않음 · DB 명단 ADR은 원 단위
 {const a=one([c1],[]),b=run([c1],[ag([r1]),Object.assign(P('네이버',[]),{})]),f=run([c1],[(p=>{p.rows=[['1','FLAT','GANGNAM',70000,'2026-12-10','확정','']];return p;})({file:'f.xlsx',head:['예약ID','브랜드명','브랜치명','총지불금액','체크인','예약상태','휴대폰 번호']})]);ok(/아고다 파일에 예약이 0줄/.test(a.d.errors[0])&&/0줄/.test(a.l.errors[0])&&b.s==='○○'&&/다른 지점 1줄/.test(f.d.errors[0]||''),'C23 0줄 파일: '+a.d.errors[0]+' / 다른 플랫폼과 함께면 '+b.s);}
 {const c=require('vm').createContext({console});c.window=c;c.globalThis=c;require('vm').runInContext(require('fs').readFileSync(ROOT+'/settle/db-calc.js','utf8'),c);const r=c.SettleDb.sheetRow({row:['','','','','','','','',3,100000,100000/3,'','','','',''],src:{},w:{}});ok(r[10]===33333,'C23 ADR 원 단위 '+r[10]);}

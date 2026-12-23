@@ -938,7 +938,7 @@
     if (S.ctab === "arr") { const a = ct && typeof ct.arr === "function" ? ct.arr() : null; return a ? a.html : ""; }
     if (S.ctab === "todo") { const t = ct && ct.todo(); return t ? (t.html || `<p class="chempty">지금 처리할 것이 없습니다.</p>`) : ""; }
     if (S.ctab === "alert") { const a = ct && ct.alerts(); return a ? (a.html || `<p class="chempty">미마감 알림이 없습니다.</p>`) : ""; }
-    if (S.ctab === "ntc") { const L = ntcList() || []; return L.length ? `<ul class="chntc">${L.map(n => `<li><button type="button" class="chntci${n.unread ? " un" : ""}" data-ntcopen="${esc(String(n.id))}"><span class="to">${esc(n.scopeName || "")}</span><span class="tt" data-noi18n>${esc(n.title || "")}</span><span class="mt">${n.unread ? "확인 전" : "확인함 ✓"}${n.by ? " · " + esc(n.by) : ""}</span></button></li>`).join("")}</ul>` : `<p class="chempty">공지가 없습니다.</p>`; }
+    if (S.ctab === "ntc") { const L = ntcList() || []; return `<p class="chntcw"><button type="button" class="btn sm" data-ntcopen="1">공지 쓰기 · 지난 공지</button></p>` + (L.length ? `<ul class="chntc">${L.map(n => `<li><button type="button" class="chntci${n.unread ? " un" : ""}" data-ntcopen="${esc(String(n.id))}"><span class="to">${esc(n.scopeName || "")}</span><span class="tt" data-noi18n>${esc(n.title || "")}</span><span class="mt">${n.unread ? "확인 전" : "확인함 ✓"}${n.by ? " · " + esc(n.by) : ""}</span></button></li>`).join("")}</ul>` : `<p class="chempty">공지가 없습니다.</p>`); }
     return "";
   }
   function paintTabs() {
@@ -962,14 +962,21 @@
   }
   document.addEventListener("ops:cctabs", () => { if (S.embed) paintTabs(); });
   addEventListener("ops:notices", () => { if (S.embed) paintTabs(); });
-  function statHtml() {
+  function statHtml(part) {
     let doing = 0, late = 0, done = 0;
     // 2026-12-23 재검수 A15: 글 수가 아니라 업무 수 — 한 글에 3건이면 3, 두 글이 같은 불출에 연결됐으면(결정 354) 1. 거르기는 지금처럼 그 업무가 있는 글
     const J = new Map();
     S.order.forEach(id => { const m = S.msgs.get(id), at = m ? new Date(m.at).getTime() : 0; jobKeys(m).forEach(([k, s]) => { const o = J.get(k); if (!o || at < o.at) J.set(k, { s, at, day: o ? o.day || dayKey(m.at) === todayKey() : dayKey(m.at) === todayKey() }); else if (dayKey(m.at) === todayKey()) o.day = true; }); });
     J.forEach(o => { if (o.s === "open" || o.s === "doing") { doing++; if (Date.now() - o.at > LATE_MIN * 60000) late++; } else if (o.s === "done" && o.day) done++; });
     const t = (k, nm, n, cls, extra) => `<button type="button" class="chst${cls ? " " + cls : ""}${n ? "" : " zero"}" ${extra || `data-chstf="${k}"`} aria-pressed="${k === "need" ? S.needOnly : S.stf === k}"><span>${nm}</span> <b>${n}</b></button>`;
-    return t("doing", "진행 중", doing, "") + t("need", "확인 필요", S.need.size, "warn", `data-chneed="1"`) + t("late", "기한 지남", late, "hot") + t("done", "오늘 완료", done, "ok");
+    // 2026-12-23 결정 473 = 가: 숫자 칸 8 → 5 — 커맨드 센터 위 칸에는 「답 늦음」만, 진행 중 · 확인 필요 · 오늘 완료는 채팅 거르기 칩으로(누르면 거르는 것은 그대로). 0인 칩은 고를 것이 없어 숨김
+    //   이름(E4): 「기한 지남」 → 「20분 넘은 업무」 — 처리 대기의 「기한 초과」(업무 기한) · 띠의 「퇴실 시간 지남」과 다른 뜻
+    const lateT = t("late", LATE_MIN + "분 넘은 업무", late, "hot");
+    if (part === "kpi") return lateT;
+    const c = (k, nm, n, on, at) => n || on ? `<button type="button" class="chstc${k === "need" ? " warn" : ""}" ${at} aria-pressed="${on}">${nm} <b>${n}</b></button>` : "";
+    const chipsH = c("doing", "진행 중", doing, S.stf === "doing", `data-chstf="doing"`) + c("need", "확인 필요", S.need.size, S.needOnly, `data-chneed="1"`) + c("done", "오늘 완료", done, S.stf === "done", `data-chstf="done"`);
+    if (part === "chips") return chipsH;
+    return t("doing", "진행 중", doing, "") + t("need", "확인 필요", S.need.size, "warn", `data-chneed="1"`) + lateT + t("done", "오늘 완료", done, "ok");
   }
   function roomOf(m) {
     const mp = multiOf(m); if (mp) { const L = [...new Set((mp.list || []).map(q => q.room).filter(Boolean))]; return L.length ? L.slice(0, 3).join(" · ") + (L.length > 3 ? " …" : "") : ""; }
@@ -1073,11 +1080,11 @@
     const pane = $("chatPane"); if (!pane) return;
     const f = $("chatFeed"), atEnd = stick === true || nearEnd(), prevH = f ? f.scrollHeight : 0, prevTop = f ? f.scrollTop : 0;
     const c = chipNow();
-    $("chatChips").innerHTML = chips().map(x => `<button type="button" data-chchip="${x[0]}" aria-pressed="${x[0] === c && !S.needOnly}">${x[1]}</button>`).join("")
+    $("chatChips").innerHTML = chips().map(x => `<button type="button" data-chchip="${x[0]}" aria-pressed="${x[0] === c && !S.needOnly && !S.stf}">${x[1]}</button>`).join("") + (S.embed && $("ccKpiChat") ? statHtml("chips") : "")
       + (S.need.size && !S.embed ? `<button type="button" class="chneedc" data-chneed="1" aria-pressed="${S.needOnly}">확인 필요 <b>${S.need.size}</b></button>` : "");
     // 결정 367 = 가: 커맨드 센터 KPI 한 줄(#ccKpiChat, js/app.js ccKpiHtml)이 있으면 상태 칸은 거기로 — 채팅 안 띠는 숨김(같은 숫자 두 번 안 보이게)
     paintTabs();
-    const kc = S.embed && $("ccKpiChat"); if (kc) kc.innerHTML = statHtml();
+    const kc = S.embed && $("ccKpiChat"); if (kc) kc.innerHTML = statHtml("kpi");
     const sb = $("chatStat"); if (sb) { sb.hidden = !S.embed || !!kc; sb.innerHTML = S.embed && !kc ? statHtml() : ""; }
     $("chatMsg").textContent = S.msg || ""; $("chatMsg").hidden = !S.msg;
     if (S.embed && S.focus != null) { const fm = S.msgs.get(+S.focus); if (fm && fm.kind === "auto") S.auOn = true; }   // 다른 화면에서 자동 글로 오면 칸을 열고 그 줄로(기억은 안 바꿈)
@@ -1270,6 +1277,6 @@
   }
   OPS.ChatPins = { list: pinList, open: pinOpen, set: pinSet, reload: loadPins };
   OPS.Chat = { mount, open, close, attach, detach, tab: k => { S.ctab = k || "chat"; paintTabs(); },   // 2026-12-21 리허설 R4: 다른 화면에서 「오늘 업무」 탭으로 바로(불출 대기 칩)
-    kpi: () => (S.on && S.embed ? statHtml() : ""), refresh: () => Promise.all([refreshRefs(), refreshNeed()]), state: () => ({ on: S.on, off: S.off, unread: S.unread, n: S.msgs.size, open: S.open, embed: !!S.embed }) };
+    kpi: part => (S.on && S.embed ? statHtml(part || "kpi") : ""), refresh: () => Promise.all([refreshRefs(), refreshNeed()]), state: () => ({ on: S.on, off: S.off, unread: S.unread, n: S.msgs.size, open: S.open, embed: !!S.embed }) };
   G.OPS_CHAT = { mount };
 })(window);

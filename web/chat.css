@@ -479,3 +479,13 @@ body.cc-full main{padding-top:10px}
 .chatpane.embed .chmsg.pend.fail{background:var(--hot-bg);outline-color:var(--hot-line)}
 .chatpane.embed .chmsg.pend .meta{grid-column:1/-1;text-align:left}
 .chatpane.embed .chmsg.pend .bub{background:none;border:0}
+/* 2026-12-23 결정 473 = 가: 상태 셋(진행 중 · 확인 필요 · 오늘 완료) = 거르기 칩 · 배치도 머리 한 줄 · 층 칩 한 줄 */
+.chchips .chstc b{font-family:var(--font-num);font-weight:700}
+.chchips .chstc.warn:not([aria-pressed=true]){color:var(--warn);border-color:var(--warn-line)}
+.chntcw{display:flex;justify-content:flex-end;margin:8px 10px 0}
+@media(min-width:601px){
+  .fpw.cc .ccmh{align-items:center;gap:6px 12px}.fpw.cc .ccmh .chips{margin:0}.fpw.cc .cclg{gap:4px 10px;margin-left:auto}
+  .fpw.cc .ccfl{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:4px;margin:0 0 4px}.fpw.cc .ccfl::-webkit-scrollbar{display:none}
+  .fpw.cc .ccfl button{flex:1 0 auto;min-width:0;padding-inline:7px}
+}
+.cckpi .chst span::before{flex:none}.cckpi .chst span{display:inline-flex;align-items:center;gap:6px}

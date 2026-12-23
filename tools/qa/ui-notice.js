@@ -115,8 +115,8 @@ const SEED = () => [{ id: 1, scope: 'ALL', title: '12/20 1층 로비 공사', bo
       await withNotices(page, { seed: SEED() }); await shut(page); await page.evaluate(() => OPS.Notices.load()); await page.waitForTimeout(300);
       // ③ 띠: 키핑 부서장 전체 공지 → 「공지 · 제목」, 키핑 직원 글(HK, lead 아님)은 띠에 없음
       const band = await page.evaluate(() => [...document.querySelectorAll('#openbar [data-pinopen]')].map(x => x.dataset.pinopen + '|' + x.textContent));
-      const btn = await page.evaluate(() => (document.querySelector('[data-ntcopen]') || {}).textContent || '');
-      rec('③ 띠에 부서장 전체 공지만(「공지 · 제목」) · 커맨드 센터 [공지 1]', band.length === 1 && /^n:1\|공지 · 12\/20 1층 로비 공사/.test(band[0]) && /공지\s*1/.test(btn), JSON.stringify({ band, btn }));
+      const btn = await page.evaluate(() => (document.querySelector('#chatTabs [data-chtab="ntc"]') || {}).textContent || '');   // 결정 473: 제목 줄 단추 대신 채팅 탭 「공지 n」
+      rec('③ 띠에 부서장 전체 공지만(「공지 · 제목」) · 커맨드 센터 탭 「공지 1」', band.length === 1 && /^n:1\|공지 · 12\/20 1층 로비 공사/.test(band[0]) && /공지\s*1/.test(btn), JSON.stringify({ band, btn }));
       if (process.env.NTC_SHOT) await page.screenshot({ path: process.env.NTC_SHOT + '/pc-band.png' });
       await page.evaluate(() => document.querySelector('#openbar [data-pinopen="n:1"]').click()); await page.waitForTimeout(300);
       if (process.env.NTC_SHOT) await page.screenshot({ path: process.env.NTC_SHOT + '/pc-dlg.png' });

@@ -10,7 +10,7 @@
 //   ⑦ 378 객실 창에 고정 청소 규칙 칸 · 「요청 / 고정 메모」 줄 없음, 청소표 표 ✎ 창 안에 고정 청소 규칙 칸
 //   ⑧ 379 객실 이력 · 최근 내 기록은 접혀 있음(객실 이력 목록이 처음에 없음) → 펼치면 목록
 //   ⑨ 377 [룸체인지] → 새 객실 · 사유 → [룸체인지 등록]. 2026-12-21 결정 399: 사유 필수 · 리터치 = 키핑 업무 1건 · 시설 점검 = 시설 업무 1건 · 고객 변심 = 업무 없음 + 결과 줄 "예약표에서도 …" · 감사 기록 한 줄
-//   ⑩ 373 청소표 화면 제목은 「청소표」 하나(전 「청소·재실」 + 「청소표」 두 제목)
+//   ⑩ 373 · 473 청소표 화면 제목은 맨 위 눌린 보기 「청소표」 하나(전 「청소·재실」 + 「청소표」 두 제목)
 // 서버 함수(guest_*)는 화면 안에 가짜로 둔다(시험 DB · 운영 DB에 연결하지 않음). 이름은 모두 지어낸 값
 const { chromium } = require('playwright'); const fs = require('fs'); const S = process.env.S;
 const seed = JSON.parse(fs.readFileSync(S + '/data/seed.json', 'utf8'));
@@ -155,8 +155,9 @@ const dlg = p => p.evaluate(() => {
     rec('⑤ 관리: [판매 중지 지정] 한 줄 단추 → 상태 칩 "판매 중지 · n일째" · [판매 중지 해제]', has && /판매 중지 · \d+일째/.test(d.rs) && d.racts.includes('판매 중지 해제'), JSON.stringify({ has, rs: d.rs, a: d.racts }));
     await closeDlg(p);
     await p.evaluate(() => { const t = document.querySelector('[data-tab="svc"]'); if (t) t.click(); }); await p.waitForTimeout(900);
-    const h = await p.evaluate(() => [...document.querySelectorAll('#view h2')].map(x => x.textContent.trim()).filter(t => /청소/.test(t)));
-    rec('⑩ 373 청소표 화면 제목 하나(「청소표」), 「청소·재실」 없음', h.filter(t => t === '청소표').length === 1 && !h.some(t => /청소·재실/.test(t)), JSON.stringify(h));
+    // 2026-12-23 결정 473: 제목 글(h2)을 빼고 맨 위 보기 단추의 눌린 「청소표」가 제목을 대신한다 — 둘 중 정확히 하나, 첫 화면에 보여야 한다
+    const h = await p.evaluate(() => [...document.querySelectorAll('#view h1,#view h2,#view .viewsw [aria-pressed="true"]')].filter(x => { const r = x.getBoundingClientRect(); return r.width > 0 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; }).map(x => x.textContent.trim()).filter(t => /청소/.test(t)));
+    rec('⑩ 373 청소표 화면 제목 하나(눌린 보기 「청소표」), 「청소·재실」 없음', h.filter(t => t === '청소표').length === 1 && !h.some(t => /청소·재실/.test(t)), JSON.stringify(h));
     await p.evaluate(id => { const b = document.querySelector(`#ctCard [data-ctmemo="${id}"]`); if (b) b.click(); }, ST); await p.waitForTimeout(700);
     const cr = await p.evaluate(() => { const r = document.querySelector('#ctCard .ctmedr .ctrule .crule'); return r ? r.textContent.replace(/\s+/g, ' ').slice(0, 60) : ''; });
     rec('⑦ 378 청소표 표 ✎ 창 안에 고정 청소 규칙 칸', /고정 청소 규칙/.test(cr), cr);

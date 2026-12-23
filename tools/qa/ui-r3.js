@@ -53,6 +53,7 @@ const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? '
     await page.evaluate(async () => { window.__guardRole = 'FO'; try { await OPS.Core.createTask({ kind: 'request', title: '수건 2장 추가', room: '305', building: 'main', roomId: 'main-305', toDept: 'HK', priority: '일반' }, { name: '프론트A', uid: '', role: 'FO' }); } finally { window.__guardRole = ''; } });
     await page.waitForTimeout(500);
     const toast = await page.evaluate(() => { const t = document.getElementById('opsToast'); return t && /on hot/.test(t.className) ? t.textContent : ''; });
+    await page.locator('[data-obfold="in"]').click(); await page.waitForTimeout(200);   // 결정 473: 카드 대신 띠 칩 「다른 부서 n ▾」 → 누르면 펼침
     const inbar = await page.locator('.inbar .inb').count();
     await page.locator('.inbar .inb').first().click(); await page.waitForTimeout(400); await page.keyboard.press('Escape'); await page.waitForTimeout(400);
     const after = await page.locator('.inbar').count();

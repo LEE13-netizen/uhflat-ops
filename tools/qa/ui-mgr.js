@@ -40,7 +40,17 @@ const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? '
   const hot2 = await p.locator('#openbar .ob.hot', { hasText: '입실' }).count();
   rec('11:30에는 입실 준비 알림 없음', !/입실 준비 안 됨/.test(bar1), bar1.slice(0, 120));
   // 2026-11-30 3단계-2: 예측 문구 대신 실제 숫자(필요 시간당 N실 · 최근 1시간 M실), 필요 > 실제면 빨강
-  rec('12:30부터 당일 입실 준비 알림 + 필요·실제 속도(예측 없음, 빨강)', /입실 준비 안 됨/.test(bar2) && /필요 시간당 \d+실 · 최근 1시간 \d+실/.test(bar2) && !/부족 예상/.test(bar2) && hot2 === 1, bar2.slice(0, 160));
+  // 2026-12-23 결정 473: 숫자는 칩을 1번 누르면 거른 화면 안내 줄에 — PC와 휴대폰(title이 안 보임) 모두 글자로 보여야 한다
+  rec('12:30부터 당일 입실 준비 알림(예측 없음, 빨강)', /입실 준비 안 됨/.test(bar2) && !/부족 예상/.test(bar2) && hot2 === 1, bar2.slice(0, 160));
+  const pace = async nm => {
+    const n = +((await p.locator('#openbar .ob[data-bfset="o-arrnot"]').innerText()).match(/\d+/) || [0])[0];
+    await p.locator('#openbar .ob[data-bfset="o-arrnot"]').click(); await p.waitForTimeout(500);
+    const l = p.locator('.bfline', { hasText: '입실 가능 아님' }).first(), t = (await l.innerText().catch(() => '')).replace(/\s+/g, ' '), bx = await l.locator('.bfpace').boundingBox().catch(() => null), w = p.viewportSize();
+    const m = t.match(/필요 시간당 (\d+)실 · 최근 1시간 (\d+)실/);
+    rec(`${nm}: 칩을 1번 누르면 필요 · 실제 속도가 글자로 보임(첫 화면 자리는 ui-slim)`, n > 0 && !!m && +m[1] === Math.ceil(n / 2.5) && !!bx && bx.width > 0 && bx.height > 0 && bx.x >= 0 && bx.x + bx.width <= w.width, `${n}실 · ${t} · ${bx && Math.round(bx.y)}`);
+  };
+  await pace('PC');
+  await p.setViewportSize({ width: 390, height: 780 }); await open('fo', '12:30'); await p.setViewportSize({ width: 390, height: 780 }); await p.waitForTimeout(400); await pace('휴대폰');
   if (errs.length) { console.log('errors', errs); R.push(false); }
   await b.close(); console.log(`pass ${R.filter(Boolean).length}/${R.length}`);
 })();

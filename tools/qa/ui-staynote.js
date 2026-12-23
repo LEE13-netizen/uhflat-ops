@@ -12,7 +12,8 @@ const T = s => String(s || '').replace(/\s+/g, ' ').trim();
 const col = (page, c) => page.evaluate(c => Object.entries(JSON.parse(localStorage.getItem('opsFrame:v1:' + c) || '{}')).map(([k, v]) => Object.assign({ id: k }, v)).sort((a, b) => (a.at || 0) - (b.at || 0)), c);
 const doc = (p, id) => p.evaluate(([D, id]) => (JSON.parse(localStorage.getItem('opsFrame:v1:roomSvc') || '{}'))[D + '__' + id] || null, [D, id]);
 // 2026-12-12 「재실 안내」 = 청소 · 재실 표 위 한 줄(#sv-note) + 줄마다 「안내」 칸(대표 지시 12/11). 휴대폰은 같은 단추가 줄 아래에 있어 보이는 것만 센다
-const card = p => p.evaluate(() => { const c = document.getElementById('sv-note'), K = document.getElementById('ctCard'), T = e => e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; if (!c || !K) return null;
+const card = p => p.evaluate(() => { { const f = document.querySelector('#ctCard [data-notefold][aria-expanded="false"]'); if (f && !document.getElementById('sv-note')) f.click(); }   // 결정 473: 재실 안내 상자는 [수단 ○○ ▾]를 눌러 펼침
+  const c = document.getElementById('sv-note'), K = document.getElementById('ctCard'), T = e => e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; if (!c || !K) return null;
   const vis = e => !!(e.offsetParent || e.getClientRects().length), V = sel => [...K.querySelectorAll(sel)].filter(vis);
   const nb = V('.noteb1'), hs = [...nb, ...c.querySelectorAll('[data-notevia]')].map(e => e.getBoundingClientRect().height);
   const rowOf = e => { const r = e.closest('tr'); const id = r && (r.dataset.ctrow || r.dataset.ctsub); const no = id ? id.split('-').pop() : ''; return no; };

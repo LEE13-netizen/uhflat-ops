@@ -64,6 +64,7 @@ const alertOf = page => page.evaluate(() => { const a = document.getElementById(
     await page.evaluate(async () => { window.__guardRole = 'HK'; try { const a = { name: '키핑A', uid: '', role: 'HK' };
       await OPS.Core.createTask({ kind: 'request', title: '신관 수건 문의', room: '', building: 'annex', toDept: 'FO', priority: '일반' }, a); } finally { window.__guardRole = ''; } });
     await page.waitForTimeout(600);
+    await page.evaluate(() => { const c = document.querySelector('[data-obfold="in"][aria-expanded="false"]'); if (c) c.click(); });   // 결정 473: 띠 칩을 눌러 펼침
     const inMain = await page.locator('.inbar .inb').allTextContents(), top2 = await alertOf(page);
     rec('다른 부서에서 온 줄 · 맨 위 긴급 줄: 본관만 보고 있어도 신관 업무가 빠지지 않음', inMain.some(x => /신관 (택시|수건)/.test(x)) && /소음 문의/.test(top2), `줄 ${inMain.join(' | ') || '없음'} · 긴급 줄 "${top2}"`);
     // 전체로 돌아가기 · 본관에만 있는 호수 검색

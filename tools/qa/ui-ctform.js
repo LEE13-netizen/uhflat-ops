@@ -12,6 +12,7 @@
 const { chromium } = require('playwright'); const fs = require('fs'); const S = process.env.S;
 const seed = JSON.parse(fs.readFileSync(S + '/data/seed.json', 'utf8'));
 const D = '2026-12-02', URL = 'http://127.0.0.1:8765/local.html';
+const chipT = (c, re) => c.chips.find(x => re.test(x)) || '';   // 칩은 자리가 아니라 이름으로 찾는다
 const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ? 'PASS' : 'FAIL'}] ${id} — ${String(note == null ? '' : note).replace(/\s+/g, ' ').slice(0, 300)}`); };
 
 (async () => {
@@ -36,7 +37,7 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
   // ---------- 관리자(부서장 시험) 360px ----------
   const { p } = await open('#mg', '관리자');
   let c = await card(p);
-  rec('① 관리자 「청소 · 재실」에 표 카드(제목 · 연동 줄 · 칩 4(+ 청소표에 없는 재실이 있으면 「요청 없음」, 2026-12-09) · [표 | 판] 기본 = 표)', !!c && (c.chips.length === 4 || (c.chips.length === 5 && /^요청 없음/.test(c.chips[4])) || (c.chips.length === 6 && /^요청 없음/.test(c.chips[4]) && /^안내 안 보냄/.test(c.chips[5])))   /* 2026-12-12 재실 안내 칩(프론트 · 관리 · 오늘) */ && /^남은/.test(c.chips[0]) && /입실 가능/.test(c.chips[1]) && /막힘/.test(c.chips[2]) && /청소표와 다름/.test(c.chips[3]) && c.view.join() === '표:true,판:false' && /청소표/.test(c.sync), c && JSON.stringify({ sync: c.sync, chips: c.chips, view: c.view }));
+  rec('① 관리자 「청소 · 재실」에 표 카드(제목 · 연동 줄 · 칩 남은 · 입실 가능(+ 청소표에 없는 재실이 있으면 「요청 없음」, 2026-12-09) · [표 | 판] 기본 = 표)', !!c && /* 2026-12-23 결정 473: 안내 안 보냄(마감 지남)이 맨 앞 · 0인 「막힘 · 청소표와 다름」 칩은 숨김 */ chipT(c, /^남은 \d/) && chipT(c, /^입실 가능 \d/) && !c.chips.some(x => /^(막힘|청소표와 다름) 0$/.test(x)) && c.view.join() === '표:true,판:false' && /청소표/.test(c.sync), c && JSON.stringify({ sync: c.sync, chips: c.chips, view: c.view }));
   const KO = ['객실청소', '재실청소', '전체재실'], ki = k => { const i = KO.findIndex(x => k.includes(x) || (x === '객실청소' && /퇴실|객실/.test(k))); return i < 0 ? 9 : i; };
   const ord = c ? c.rows.map(r => ki(r.kind)) : [];
   rec('① 줄 순서 = 청소표 순서(객실청소 → 재실청소 → 전체재실)', !!c && c.rows.length > 3 && ord.every((v, i) => i === 0 || ord[i - 1] <= v), c && `${c.rows.length}줄 · ${[...new Set(c.rows.map(r => r.kind))].join(' → ')}`);
@@ -49,7 +50,7 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
 
   // ③ 칩 = 걸러 보기
   await p.evaluate(() => document.querySelector('#ctCard [data-ctf="left"]').click()); await p.waitForTimeout(400);
-  const c3 = await card(p), nLeft = +((c3.chips[0].match(/(\d+)/) || [])[1] || -1);
+  const c3 = await card(p), nLeft = +((chipT(c3, /^남은/).match(/(\d+)/) || [])[1] || -1);
   rec('③ [남은 n] → 끝난 방이 빠지고 n줄 · 칩이 눌린 상태', c3.rows.length === nLeft && c3.rows.every(r => !/입실 가능|청소 완료/.test(r.st)), `${c3.rows.length}줄 / 칩 ${nLeft}`);
   await p.evaluate(() => document.querySelector('#ctCard [data-ctf="left"]').click()); await p.waitForTimeout(400);
   rec('③ 한 번 더 누르면 걸러 보기 풀림', (await card(p)).rows.length === c.rows.length, '');
@@ -74,7 +75,7 @@ const R = []; const rec = (id, ok, note) => { R.push(!!ok); console.log(`[${ok ?
     window.__guardRole = 'HK'; const cur = (await St.get('roomSvc', D + '__' + id)) || null; await window.OPS.Svc.setAsg(D, id, cur, { role: 'HK', name: '시험장', uid: 'u-t1' }, '급한수정', ''); window.__guardRole = g; }, [D, other.id]);
   await p.reload(); await p.waitForTimeout(800); await p.evaluate(() => { const e = document.querySelector('[data-tab="svc"]'); if (e) e.click(); }); await p.waitForTimeout(700);
   const c5 = await card(p), r5 = c5.rows.find(r => r.id === other.id);
-  rec('⑤ OPS에서 바꾼 담당 = "급한수정 청소표와 다름" · 칩 "청소표와 다름 1" · 연동 줄 = 청소표 올림 시각', !!r5 && /급한수정 청소표와 다름/.test(r5.who) && /청소표와 다름 1$/.test(c5.chips[3]) && /청소표 올림 \d\d:\d\d/.test(c5.sync), JSON.stringify({ who: r5 && r5.who, chip: c5.chips[3], sync: c5.sync }));
+  rec('⑤ OPS에서 바꾼 담당 = "급한수정 청소표와 다름" · 칩 "청소표와 다름 1" · 연동 줄 = 청소표 올림 시각', !!r5 && /급한수정 청소표와 다름/.test(r5.who) && /청소표와 다름 1$/.test(chipT(c5, /^청소표와 다름/)) && /청소표 올림 \d\d:\d\d/.test(c5.sync), JSON.stringify({ who: r5 && r5.who, chip: chipT(c5, /^청소표와 다름/), sync: c5.sync }));
 
   // ⑥ [판]
   await p.evaluate(() => document.querySelector('#ctCard [data-ctv="board"]').click()); await p.waitForTimeout(500);

@@ -213,3 +213,28 @@ html .fpscroll{background-image:none}
   .dutybar:not(:has(.btn + .btn))>span{flex:1 1 auto;min-width:0;font-size:14px;line-height:1.35}
   .dutybar:not(:has(.btn + .btn))>.btn,.dutybar:not(:has(.btn + .btn))>.lnk{flex:none;margin-left:0}
 }
+
+/* 2026-12-23 대표 결정 473 = 가(빼기만): 겹치는 카드 · 숫자를 접어 첫 화면에 객실이 보이게. 새 색 없음 — 있는 칩(.ob.hot · .ob.warn) 모양 그대로 */
+.obpanel{position:sticky;top:var(--stk,0px);z-index:14;max-height:60vh;overflow-y:auto;margin:-4px 0 10px;padding:10px;border:1px solid var(--line);border-radius:var(--r-card);background:var(--card);box-shadow:var(--shadow-1)}
+.obpanel[hidden]{display:none}
+.obpanel .inbar,.obpanel .notebar.lostbar{margin:0;border:0;box-shadow:none;animation:none;padding:4px 6px;background:none}
+.ob.obf{display:inline-flex;align-items:center;gap:4px}
+@media(prefers-reduced-motion:no-preference){.ob.obnew{animation:opsInPulse 2s ease-in-out 3}}
+/* 돌아가기 단추: 왼쪽 메뉴 줄(PC) · 맨 아래 홈 줄(휴대폰)이 보이는 폭에서는 제목 앞 단추를 뺌. 둘 다 없는 폭(721~1099 · 청소표의 1100~1439)은 그대로 */
+@media(max-width:720px){body.hasfab .backbar.ccback .home{display:none}.obk{display:none}}
+@media(min-width:1100px){body.hasrail:not(.railwide) .backbar.ccback .home{display:none}}
+@media(min-width:1440px){body.hasrail .backbar.ccback .home{display:none}}
+/* 운영판 제목 줄: 제목 · 보기 전환 · 고르기를 한 줄(좁으면 줄바꿈) */
+.opsline{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:0 0 10px}
+.opsline>.backbar,.opsline>.viewsw,.opsline>.opsx{margin:0}
+.opsline>.opsx{flex:1 1 420px;min-width:0;display:flex;align-items:center;gap:8px}
+.opsline>.opsx.opsx .chips{margin:0;flex-wrap:nowrap}
+.opsline .opsgo{display:inline-flex;flex-wrap:wrap;gap:8px;margin-left:auto}
+#catBtn{margin-left:auto}
+.cthead{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 6px}
+.cthead>.svqrow,.cthead>.rbar,.cthead>.ctchips,.cthead>.secacts{margin:0}
+.cthead>.svqrow input{width:170px}.cthead>.secacts{margin-left:auto}
+.ctcard .ctsync{padding-block:4px;margin-bottom:6px;font-size:13px}
+.fpline .fpold{width:auto}
+@media(min-width:601px){.fpw.ops:not(.cc) .fpsum button{flex:1 1 112px;flex-direction:row;align-items:center;justify-content:space-between;gap:8px;min-height:56px;padding:6px 14px}.fpw.ops:not(.cc) .fpsum b{font-size:28px}}
+@media(max-width:600px){.opsline{gap:6px 8px;margin-bottom:8px}.opsline>.opsx.opsx{flex:1 1 100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.opsline>.opsx::-webkit-scrollbar{display:none}.opsline>.opsx>*{flex:none}.opsline .opsgo{flex-wrap:nowrap;margin-left:0}.cthead>.svqrow input{width:112px}.cthead>.ctchips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;flex:1 1 100%;gap:6px}.cthead>.ctchips::-webkit-scrollbar{display:none}.cthead>.ctchips>*{flex:none}#catBtn{margin-left:0}}

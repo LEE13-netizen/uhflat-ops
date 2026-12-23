@@ -128,7 +128,7 @@ async function boot(b, auth, opt) {
       }
       { // ⑮ 결정 367 = 가: KPI 한 줄 — 진행 막대 · 업무 상태 4칸 · 열린 하자, 띠의 진행 막대 · 채팅 안 상태 띠는 빠짐(같은 숫자 한 번)
         const k = await page.evaluate(() => { const K = document.querySelector('#ccBar .cckpi'); return { kpi: !!K, kp: K ? [...K.querySelectorAll('.kp .kn')].map(e => e.textContent) : [], st: K ? K.querySelectorAll('#ccKpiChat .chst').length : 0, obp: document.querySelectorAll('#openbar .obp, #openbar .obpgt').length, strip: !!(document.getElementById('chatStat') || {}).hidden, h: K ? Math.max(...[...K.children].concat([...K.querySelectorAll('.chst')]).filter(e => e.getBoundingClientRect().height).map(e => e.getBoundingClientRect().height)) : 0 }; });
-        rec('⑮ KPI 한 줄(367): 열린 하자 · 상태 4칸 · 높이 ≤ 56 · 띠 진행 막대 0 · 채팅 안 상태 띠 숨김', k.kpi && k.kp.includes('열린 하자') && k.st === 4 && k.h <= 56 && k.obp === 0 && k.strip, JSON.stringify(k));
+        rec('⑮ KPI 한 줄(367 · 473): 열린 하자 · 상태 1칸(20분 넘은 업무 — 나머지 셋은 채팅 거르기 칩) · 높이 ≤ 56 · 띠 진행 막대 0 · 채팅 안 상태 띠 숨김', k.kpi && k.kp.includes('열린 하자') && k.st === 1 && k.h <= 56 && k.obp === 0 && k.strip, JSON.stringify(k));
       }
       { // ⑯ 결정 367 = 가: 채팅 탭 [업무 대화 | 오늘 업무 | 알림](공지는 0087 있을 때) — 같은 단추, 자리만
         const tabs = await page.evaluate(() => [...document.querySelectorAll('#chatTabs [data-chtab]')].map(b => b.dataset.chtab));
@@ -581,9 +581,9 @@ async function boot(b, auth, opt) {
         await page.evaluate(async pre => { if (pre) localStorage.setItem('opsFrameUi:ccB', pre); const P = JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}'), R = Object.values((P.annex || {}).rooms || {}).slice(0, 3);
           for (const r of R) await OPS.Core.createTask({ kind: 'issue', title: '센터 R2 ' + r.no, room: r.no, building: 'annex', toDept: 'FM', priority: '일반' }, { name: 'qa', uid: '', role: 'FO' }); }, pre || '');
         await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
-        const on = await page.evaluate(() => { const c = [...document.querySelectorAll('.fpw.cc > .chips [data-ccfloor]')].find(x => x.getAttribute('aria-pressed') === 'true'); return c ? c.dataset.ccfloor.split('|')[0] : ''; });
+        const on = await page.evaluate(() => { const c = [...document.querySelectorAll('.fpw.cc .chips [data-ccfloor]')].find(x => x.getAttribute('aria-pressed') === 'true'); return c ? c.dataset.ccfloor.split('|')[0] : ''; });
         let after = '';
-        if (!pre && !auth.homeB) { await page.evaluate(() => { const c = [...document.querySelectorAll('.fpw.cc > .chips [data-ccfloor]')].find(x => x.dataset.ccfloor.startsWith('main|')); if (c) c.click(); }); await page.waitForTimeout(300); after = await page.evaluate(() => localStorage.getItem('opsFrameUi:ccB')); }
+        if (!pre && !auth.homeB) { await page.evaluate(() => { const c = [...document.querySelectorAll('.fpw.cc .chips [data-ccfloor]')].find(x => x.dataset.ccfloor.startsWith('main|')); if (c) c.click(); }); await page.waitForTimeout(300); after = await page.evaluate(() => localStorage.getItem('opsFrameUi:ccB')); }
         await ctx.close(); return { on, after }; };
       const k = await pick({ dept: 'HK', head: true, allowed: ['HK'], homeB: 'main', name: '시험키핑장' });
       const f = await pick({ dept: 'FO', name: '시험프론트' }, 'main');
@@ -594,7 +594,7 @@ async function boot(b, auth, opt) {
       const mk = (bld, n, tag) => page.evaluate(async ([bld, n, tag]) => { const P = JSON.parse(localStorage.getItem('opsFrame:v1:property') || '{}'), R = Object.values((P[bld] || {}).rooms || {}).slice(0, n);
         for (const r of R) await OPS.Core.createTask({ kind: 'issue', title: '센터 R2b ' + tag + r.no, room: r.no, building: bld, toDept: 'FM', priority: '일반' }, { name: 'qa', uid: '', role: 'FO' }); }, [bld, n, tag]);
       await mk('annex', 3, 'a'); await shut(page); await go(page, 'center'); await page.waitForTimeout(600); await shut(page);
-      const onB = () => page.evaluate(() => { const c = [...document.querySelectorAll('.fpw.cc > .chips [data-ccfloor]')].find(x => x.getAttribute('aria-pressed') === 'true'); return c ? c.dataset.ccfloor.split('|')[0] : ''; });
+      const onB = () => page.evaluate(() => { const c = [...document.querySelectorAll('.fpw.cc .chips [data-ccfloor]')].find(x => x.getAttribute('aria-pressed') === 'true'); return c ? c.dataset.ccfloor.split('|')[0] : ''; });
       const b0 = await onB(); await mk('main', 8, 'm'); await page.waitForTimeout(900); const b1 = await onB();
       rec('㉔-2 R2: 처음 연 동(할 일 많은 신관)은 본관 할 일이 늘어도 그대로 — 저절로 동이 바뀌지 않음', b0 === 'annex' && b1 === 'annex', JSON.stringify({ b0, b1 }));
       await ctx.close(); }

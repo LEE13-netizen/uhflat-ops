@@ -176,3 +176,24 @@ body{background:var(--bg-grid,none),var(--bg)}
 .pl-r .pc .pl-sw0{background:transparent;border-style:dashed}
 .sv7 .av-list .probs.pl>li.av-grp.pl-r .pc .pl-sw{margin-right:0}
 .amtD .pf .pf-i{white-space:nowrap}.amtD .pf .pl-sw{display:inline-block;width:10px;height:10px;margin-right:3px;border-radius:2px;border:1px solid color-mix(in srgb,var(--ink) 35%,transparent);vertical-align:-1px}
+/* 2026-12-22 대표 지시 D: 날짜별 완료 상태(settle/daystate.js) — 색 뜻 154(초록 = 끝 · 빨강 = 확인 · 회색 = 아직), 늘 글자와 함께 */
+.amtD td.st{white-space:normal}.amtD td.st a{white-space:nowrap}
+.amtD td.st .ds{display:inline-flex;align-items:center;min-height:28px;padding:0 9px;border:1px solid var(--line);border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
+.amtD td.st .ds-ok,.amtD td.st .ds-done{color:var(--ok);border-color:var(--ok-line)}
+.amtD td.st .ds-left{color:var(--hot);border-color:var(--hot-line);background:var(--hot-bg)}
+.amtD td.st .ds-pre{color:var(--muted);font-weight:500}
+.ds-next{display:flex;align-items:center;gap:8px;padding:0 14px 10px;font-weight:600}
+.ds-next .btn{display:inline-flex;align-items:center;min-height:44px;text-decoration:none}
+.amtD td.st .ds{background:var(--card);cursor:pointer}
+.amtD td.st .ds-left{background:var(--hot-bg)}
+.amtD td.st .ds-none{color:var(--muted);font-weight:500;border-style:dashed}
+/* 날짜 펼침(월 정산 일자 표 안 · 표가 없으면 판정 아래) */
+.amtD tr[data-row]{scroll-margin-top:70px}
+.amtD tr.ds-open>td{padding:0 0 12px;text-align:left;white-space:normal;position:static}
+.ds-day{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card)}
+#dayBox{margin:0 14px 12px;scroll-margin-top:70px}
+.ds-dh{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;padding:10px 14px}
+.ds-dh b{font-size:var(--t-body)}
+.ds-day .probs{margin:0}
+.ds-go{margin:0;padding:4px 14px 8px}.ds-go a{display:inline-flex;align-items:center;min-height:44px}
+@media (max-width:760px){.amtD td.st .ds{min-height:44px}}

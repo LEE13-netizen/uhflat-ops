@@ -54,6 +54,14 @@ if (require.main !== module) return;
       rec(`프론트 ${w} 화면 오류 없음`, !log.some(x => /pageerror/.test(x)), log.filter(x => /pageerror/.test(x)).join(' | ') || '0');
       await ctx.close();
     }
+    for (const [w, h] of [[1440, 900], [390, 780]]) {   // 띠 칩에서 뺀 「필요 시간당 · 최근 1시간」 = 칩을 누르면 첫 화면 안에 글자로
+      const { ctx, page } = await boot(b, { w, h, time: D + 'T12:30:00+09:00' }); await goTab(page, 'board');
+      if (await page.locator('[data-obmore][aria-expanded="false"]').count()) await page.click('[data-obmore]');
+      await page.click('#openbar .ob[data-bfset="o-arrnot"]'); await page.waitForTimeout(500);
+      const m = await page.evaluate(() => { const e = document.querySelector('.bfline .bfpace'); if (!e) return null; const r = e.getBoundingClientRect(); return { t: e.textContent, y: Math.round(r.top), in: r.width > 0 && r.top > 0 && r.bottom <= innerHeight && r.right <= innerWidth }; });
+      rec(`${w}: 「입실 준비 안 됨」 칩 1번 → 필요 · 실제 속도가 첫 화면에 보임`, !!m && m.in && /필요 시간당 \d+실 · 최근 1시간 \d+실/.test(m.t), JSON.stringify(m));
+      if (SHOT) await page.screenshot({ path: `${SHOT}/${w}-pace.png` });
+      await ctx.close(); }
     { // 급한 것이 숨지 않음(12:10 — 퇴실 시간 지남) · 옮긴 칸이 모두 있음
       const { ctx, page } = await boot(b, { time: D + 'T12:10:00+09:00' });
       const look = () => page.evaluate(() => { const v = e => !!e && !!e.offsetParent, T = q => [...document.querySelectorAll(q)].filter(v).map(e => e.textContent.replace(/\s+/g, ' ').trim());

@@ -47,7 +47,7 @@ const R = []; const rec = (id, ok, note) => { R.push(ok); console.log(`[${ok ? '
     await p.locator('#openbar .ob[data-bfset="o-arrnot"]').click(); await p.waitForTimeout(500);
     const l = p.locator('.bfline', { hasText: '입실 가능 아님' }).first(), t = (await l.innerText().catch(() => '')).replace(/\s+/g, ' '), bx = await l.locator('.bfpace').boundingBox().catch(() => null), w = p.viewportSize();
     const m = t.match(/필요 시간당 (\d+)실 · 최근 1시간 (\d+)실/);
-    rec(`${nm}: 칩을 1번 누르면 필요 · 실제 속도가 첫 화면에 글자로 보임`, n > 0 && !!m && +m[1] === Math.ceil(n / 2.5) && !!bx && bx.width > 0 && bx.y > 0 && bx.y + bx.height < w.height && bx.x + bx.width <= w.width, `${n}실 · ${t} · ${bx && Math.round(bx.y)}`);
+    rec(`${nm}: 칩을 1번 누르면 필요 · 실제 속도가 글자로 보임(첫 화면 자리는 ui-slim)`, n > 0 && !!m && +m[1] === Math.ceil(n / 2.5) && !!bx && bx.width > 0 && bx.height > 0 && bx.x >= 0 && bx.x + bx.width <= w.width, `${n}실 · ${t} · ${bx && Math.round(bx.y)}`);
   };
   await pace('PC');
   await p.setViewportSize({ width: 390, height: 780 }); await open('fo', '12:30'); await p.setViewportSize({ width: 390, height: 780 }); await p.waitForTimeout(400); await pace('휴대폰');

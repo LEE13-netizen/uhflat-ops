@@ -205,7 +205,7 @@ rec('⑤ 이미 한 불출 ' + DN.length + '문장(331)', !db.length, db.join(' 
     ['신관 1405 생수 2병 본관 1204 수건 3장', `annex-1405:deliv:water=2 | ${B}:deliv:big=3`], ['본관 1204 수건 3장 신 1203 생수 2', `${B}:deliv:big=3 | annex-1203:deliv:water=2`],
     ['신관 1203 생수 2병 1405 수건 3장', 'annex-1203:deliv:water=2 | annex-1405:deliv:big=3'], ['1203 생수 100병 1204 수건 3장', `${A}:deliv:water=100!check | ${B}:deliv:big=3`],
     ['1203 생수 드렸고 1204 수건 2장 부탁', `${A}:deliv:water=1+done | ${B}:deliv:big=2`],
-    ['1203 생수 2병 1204 수건 3장 드렸어요', `${A}:deliv:water=2!check | ${B}:deliv:big=3+done`], ['1203 생수 2병 1204 수건 3장 취소', `${A}:deliv:water=2!check | 1204:none:!check`],   // 끝말이 두 방 모두의 것인지 모름 → 새 요청으로 만들지 않음
+    ['1203 생수 2병 1204 수건 3장 드렸어요', `${A}:deliv:water=2!check | ${B}:deliv:big=3+done`], ['1203 생수 2병 1204 수건 3장 취소', `${A}:deliv:water=2!check | ${B}:none:!check`],   // 끝말이 두 방 모두의 것인지 모름 → 새 요청으로 만들지 않음
     ['긴급 1203 생수 2병 1204 수건 3장', `${A}:deliv:water=2!check^ | ${B}:deliv:big=3!check^`],
     // 2. 호수가 나란히 = 어느 방 것인지 모름
     ['1203 1204 생수 2병', AB('deliv:water=2')], ['1203호 1204호 생수 2병', AB('deliv:water=2')], ['1203이랑 1204 생수 2병', AB('deliv:water=2')], ['1203-1204 수건 2장', AB('deliv:big=2')],

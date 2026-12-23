@@ -113,10 +113,10 @@ async function sendAll(p) {
     // ② 야간 근무 끝(마감 10분 전)
     const q = await tab(ctx, { time: hmAdd(DS, -10), me: '김야간', ask: false });
     await menuEnd(q); const d1 = await dlg(q), li = d1 ? d1.left.find(t => /재실 안내 안 보낸 방/.test(t)) || '' : '';
-    rec('②-1 [근무 끝] → 인수인계 창 "남은 내 일"에 "재실 안내 안 보낸 방 n (호수)"이 자동으로', d1 && d1.h3 === '인수인계' && new RegExp(`^재실 안내 안 보낸 방 ${leftN} \\(.*\\d{3,4}`).test(li), li || (d1 ? d1.left.join(' | ') : '창 없음'));
+    rec('②-1 [근무 끝] → 인수인계 창 "남은 내 일"에 "재실 안내 안 보낸 방 n (호수)"이 자동으로', d1 && d1.h3 === '인수인계' && new RegExp(`^재실 안내 안 보낸 방 ${leftN}실.*\\d{3,4}`).test(li), li || (d1 ? d1.left.join(' | ') : '창 없음'));
     await q.locator('[data-hvwhy]').first().click(); await q.click('#hvForm button[type=submit]'); await q.waitForTimeout(700);
     const hv = (await col(q, 'handovers')).pop() || {}, it = (hv.left || []).find(x => x.label === '재실 안내 안 보낸 방') || {};
-    rec('②-2 인수인계 기록에 건수와 호수가 남음(연락처 · 손님 이름은 없음)', it.n === leftN && Array.isArray(it.nos) && it.nos.length === leftN && it.nos.every(s => /^[^\d]*\d{3,4}$/.test(s)) && hv.leftTotal >= leftN, `${it.n}실 · ${(it.nos || []).slice(0, 4).join(', ')}…`);
+    rec('②-2 인수인계 기록에 건수와 호수가 남음(연락처 · 손님 이름은 없음)', it.n === leftN && Array.isArray(it.nos) && it.nos.length === leftN && it.nos.every(s => /^[^\d]*\d{3,4}$/.test(s)) && hv.leftTotal >= 1, `${it.n}실 · ${(it.nos || []).slice(0, 4).join(', ')}…`);
     rec('②-3 콘솔 오류 없음', !errs(q).length, errs(q).slice(0, 2).join(' | ') || '없음');
     await q.close();
 

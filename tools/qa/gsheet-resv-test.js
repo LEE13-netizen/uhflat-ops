@@ -140,29 +140,6 @@ ok(JSON.stringify(noMsg(res.guests)) === JSON.stringify(RM.guestRows(fb, bmF, T,
 ok(Object.keys(res.apply.property.rooms).length === 7 && res.added === 6 && res.apply.property.src.reservation.file === '구글 연동' && res.apply.hold === false, '객실 목록: 기존 + 예약표 호수(줄이지 않음) · 첫 반영은 대기 없음');
 const fk = CORE.fakeGuests(res.guests);
 ok(fk.every(r => !/가짜|Fake/.test(r.name || '') && (!r.resNo || /^TEST/.test(r.resNo)) && (r.phones || []).every(n => /^0100000/.test(n))), '시험 환경: 예약자 정보는 가짜 값으로만');
-// 큰 변화(ERR-029): 지금 재실 10실인데 새 결과에 없으면 대기
-const cur = {}; for (let i = 0; i < 10; i++) cur['main-9' + String(i).padStart(2, '0')] = { stay: '연박' };
-const r2 = CORE.compute({ stays: CORE.clean(wire.stays), hid: ch, nowMs: NOW, prop, days: { [T]: { rooms: cur } }, busy: [], file: {}, ROOMS: RM, CT });
-ok(r2.apply.hold === true && r2.apply.diff.before.stay === 10 && typeof r2.apply.diff.lost === 'number' && !JSON.stringify(r2.apply.diff).includes('main-'), '큰 변화: 대기(hold) · 숫자만(객실 id 없음)');
-// 검사: 메모가 섞일 수 있는 모양은 거절
-const bad = (f, m) => { let e = null; try { f(); } catch (x) { e = x; } ok(e && e.code === 'shape', m); };
-const w2 = JSON.parse(JSON.stringify(wire)); w2.stays.main.rooms['201'].cells['2026-12-05'].memo = '투숙객 이름: 김가짜';
-bad(() => CORE.clean(w2.stays), '검사: 모르는 칸(memo 등)이 있으면 거절');
-const w3 = JSON.parse(JSON.stringify(wire)); w3.stays.main.rooms['201'].cells['2026-12-05'].ch = 'x'.repeat(200);
-bad(() => CORE.clean(w3.stays), '검사: 긴 글(메모 원문일 수 있음)은 거절');
-{ let e3 = null; try { CORE.clean(w3.stays); } catch (x) { e3 = x; } ok(e3 && /칸 값 모양 ch 길이$/.test(e3.message) && !/xxx/.test(e3.message), '거절 글: 어느 칸(ch) · 길이/형식만 — 값은 넣지 않음'); }
-const w4 = JSON.parse(JSON.stringify(wire)); w4.stays.main.rooms['201'].cells['2026-12-05'].g.phones = ['4111111111111111'];
-bad(() => CORE.clean(w4.stays), '검사: 연락처 모양이 아니면 거절(카드 번호 등)');
-{ const w5 = JSON.parse(JSON.stringify(wire)); w5.stays.main.rooms['201'].cells['2026-12-05'].g.phones = ['01012345678', '+442079460958'];
-  ok(CORE.clean(w5.stays).main.rooms['201'].cells['2026-12-05'].g.phones.join('|') === '01012345678|+442079460958', '검사(2026-12-12): 국내 휴대폰 + "+국가번호" 해외 번호는 받음(DB 칸 0028과 같은 꼴)');
-  const w6 = JSON.parse(JSON.stringify(wire)); w6.stays.main.rooms['201'].cells['2026-12-05'].g.phones = ['+4111111111111111'];
-  bad(() => CORE.clean(w6.stays), '검사: + 를 붙인 카드번호 꼴 · 15자리 넘음은 거절');
-  const w7 = JSON.parse(JSON.stringify(wire)); w7.stays.main.rooms['201'].cells['2026-12-05'].g.phones = ['442079460958'];
-  bad(() => CORE.clean(w7.stays), '검사: + 없는 해외 숫자는 거절(스크립트가 + 를 붙여 보냄)'); }
-// 파일 고르기
-const pf = CORE.pickFile([{ id: 'a', name: '01. 2026 [가짜] 예약표' }, { id: 'b', name: '01. 2026 [가짜] 예약표 사본' }, { id: 'c', name: '01. 2025 [가짜] 예약표' }], NOW);
-ok(pf.ok && pf.file.id === 'a' && CORE.pickFile([{ id: 'a', name: '01. 2026 가 예약표' }, { id: 'd', name: '02. 2026 나 예약표' }], NOW).code === 'dup' && CORE.pickFile([], NOW).code === 'nofile', '파일 고르기: 올해 · 사본 제외 · 둘이면 멈춤');
-
 // ④-2 대표 결정 475 = 가(2026-12-23): 예약표 Miss = 그날 밤 빈방. 오늘 T = 12/9, 어젯밤 = 12/8
 {
   const M = require(ROOT + '/js/clean-make-core.js'), mk = x => Object.assign({ name: '가짜', ph: '010-1111-2222' }, x);
@@ -200,6 +177,28 @@ ok(pf.ok && pf.file.id === 'a' && CORE.pickFile([{ id: 'a', name: '01. 2026 가 
   RM.dropMiss(y); ok(Object.keys(y.main.rooms['1'].cells).join() === '2027-01-01' && CT.stayStart(y.main.rooms['1'], y.main.rooms['1'].cells['2027-01-01']) === '2027-01-01' && Object.keys(y.main.rooms['2'].cells).length === 2, '475 해를 넘는 밤(12/31 Miss)도 같음 · "Miss Kim" · "Missing"은 지우지 않음');
   wb.Sheets['2026(본관)'] = keepS;
 }
+// 큰 변화(ERR-029): 지금 재실 10실인데 새 결과에 없으면 대기
+const cur = {}; for (let i = 0; i < 10; i++) cur['main-9' + String(i).padStart(2, '0')] = { stay: '연박' };
+const r2 = CORE.compute({ stays: CORE.clean(wire.stays), hid: ch, nowMs: NOW, prop, days: { [T]: { rooms: cur } }, busy: [], file: {}, ROOMS: RM, CT });
+ok(r2.apply.hold === true && r2.apply.diff.before.stay === 10 && typeof r2.apply.diff.lost === 'number' && !JSON.stringify(r2.apply.diff).includes('main-'), '큰 변화: 대기(hold) · 숫자만(객실 id 없음)');
+// 검사: 메모가 섞일 수 있는 모양은 거절
+const bad = (f, m) => { let e = null; try { f(); } catch (x) { e = x; } ok(e && e.code === 'shape', m); };
+const w2 = JSON.parse(JSON.stringify(wire)); w2.stays.main.rooms['201'].cells['2026-12-05'].memo = '투숙객 이름: 김가짜';
+bad(() => CORE.clean(w2.stays), '검사: 모르는 칸(memo 등)이 있으면 거절');
+const w3 = JSON.parse(JSON.stringify(wire)); w3.stays.main.rooms['201'].cells['2026-12-05'].ch = 'x'.repeat(200);
+bad(() => CORE.clean(w3.stays), '검사: 긴 글(메모 원문일 수 있음)은 거절');
+{ let e3 = null; try { CORE.clean(w3.stays); } catch (x) { e3 = x; } ok(e3 && /칸 값 모양 ch 길이$/.test(e3.message) && !/xxx/.test(e3.message), '거절 글: 어느 칸(ch) · 길이/형식만 — 값은 넣지 않음'); }
+const w4 = JSON.parse(JSON.stringify(wire)); w4.stays.main.rooms['201'].cells['2026-12-05'].g.phones = ['4111111111111111'];
+bad(() => CORE.clean(w4.stays), '검사: 연락처 모양이 아니면 거절(카드 번호 등)');
+{ const w5 = JSON.parse(JSON.stringify(wire)); w5.stays.main.rooms['201'].cells['2026-12-05'].g.phones = ['01012345678', '+442079460958'];
+  ok(CORE.clean(w5.stays).main.rooms['201'].cells['2026-12-05'].g.phones.join('|') === '01012345678|+442079460958', '검사(2026-12-12): 국내 휴대폰 + "+국가번호" 해외 번호는 받음(DB 칸 0028과 같은 꼴)');
+  const w6 = JSON.parse(JSON.stringify(wire)); w6.stays.main.rooms['201'].cells['2026-12-05'].g.phones = ['+4111111111111111'];
+  bad(() => CORE.clean(w6.stays), '검사: + 를 붙인 카드번호 꼴 · 15자리 넘음은 거절');
+  const w7 = JSON.parse(JSON.stringify(wire)); w7.stays.main.rooms['201'].cells['2026-12-05'].g.phones = ['442079460958'];
+  bad(() => CORE.clean(w7.stays), '검사: + 없는 해외 숫자는 거절(스크립트가 + 를 붙여 보냄)'); }
+// 파일 고르기
+const pf = CORE.pickFile([{ id: 'a', name: '01. 2026 [가짜] 예약표' }, { id: 'b', name: '01. 2026 [가짜] 예약표 사본' }, { id: 'c', name: '01. 2025 [가짜] 예약표' }], NOW);
+ok(pf.ok && pf.file.id === 'a' && CORE.pickFile([{ id: 'a', name: '01. 2026 가 예약표' }, { id: 'd', name: '02. 2026 나 예약표' }], NOW).code === 'dup' && CORE.pickFile([], NOW).code === 'nofile', '파일 고르기: 올해 · 사본 제외 · 둘이면 멈춤');
 
 // ⑤ 카드번호 꼴(대표 질문 "카드번호 안 가져오지?"): 메모에 카드번호 · 유효기간 · CVC가 섞여도 예약번호 · 연락처로 나오지 않음, 휴대폰은 그대로
 const cardMemos = ['예약번호: 4111-1111-1111-1111\n휴대폰 010-1234-5678\n유효기간 12/29 CVC 123', 'booking number\t4111111111111111\nCVC: 737', '예약번호\n5500 0000 0000 0004\n연락처 010 9876 5432', '카드 1234 010 1234 5678', 'Amex 3782 822463 10005\n예약번호: AG12345'];

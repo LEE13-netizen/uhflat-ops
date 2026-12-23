@@ -145,6 +145,27 @@ async function withLinks(page) {
       const bt = page.locator('#chatPane .chmulti [data-chbld$="|1|annex"]').last(), has = await bt.count(); if (has) { await bt.click(); await page.waitForTimeout(1000); }
       const x = await page.evaluate(n => ({ d: Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')).filter(v => v.no === n).map(v => v.roomId), l: window.__calls.filter(q => q[0] === 'chat_link').slice(-1)[0][1] }), n2);
       rec('④-3 여러 건 글의 두 동 같은 호수 건 → [신관] 1번 → 신관 불출 · 그 건(p_idx 1)에 연결', has === 1 && x.d.join() === 'annex-' + n2 && x.l.p_idx === 1, JSON.stringify(x)); }
+    // ④-4 재검수 A18: 기록 저장 실패 = 그 글(그 건) 결과 줄에 까닭 + 단추, 다른 안내가 떠도 남음 → 다시 누르면 기록 1개
+    { const d3 = rid[2].split('-')[1], n = col => page.evaluate(c => Object.keys(JSON.parse(localStorage.getItem('opsFrame:v1:' + c) || '{}')).length, col);
+      const breakIt = (o, f, msg) => page.evaluate(([o, f, msg]) => { const T = o === 'rpc' ? OPS.SB : OPS[o], g = T[o === 'rpc' ? 'rpc' : f], k = o === 'rpc' ? 'rpc' : f; T[k] = async (...a) => { if (o === 'rpc' && a[0] !== f) return g.apply(T, a); T[k] = g; if (o === 'rpc') return { data: null, error: { code: 'XX000', message: 'net' } }; throw new Error(msg); }; }, [o, f, msg]);
+      const put = async t => { await page.fill('#chatIn', ''); await page.type('#chatIn', t); await page.click('#chatSend'); await page.waitForTimeout(1200); return page.evaluate(() => window.__rows[window.__rows.length - 1].id); };
+      const line = id => page.evaluate(id => { const m = document.querySelector(`#chatPane .chmsg[data-cid="${id}"]`), r = m && m.querySelector('.chres'); return r ? { t: r.textContent, need: !!m.querySelector('.chneed'), b: [...r.querySelectorAll('button')].map(x => x.textContent) } : null; }, id);
+      const hit = async (id, sel) => { await page.click(`#chatPane .chmsg[data-cid="${id}"] ${sel}`); await page.waitForTimeout(900); await page.evaluate(() => OPS.Chat.refresh()); await page.waitForTimeout(400); };
+      let n0 = await n('deliveries'); await breakIt('Desk', 'request', '불출 요청은 프론트만 보낼 수 있습니다.');
+      const i1 = await put(`${d3} 다리미 1개`); await page.evaluate(id => { window.__need = [{ id, why: 'unlinked', rooms: [], kind: 'deliv' }]; }, i1); await put('네 확인했습니다'); await page.evaluate(() => OPS.Chat.refresh()); await page.waitForTimeout(400);
+      const x1 = await line(i1), m1 = await n('deliveries'); if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '/chat-fail.png' });
+      await hit(i1, '[data-chfix$="|make"]'); const y1 = await line(i1);
+      rec('④-4 한 건 저장 실패 = 결과 줄에 "기록 안 됨 — 까닭 [다시 만들기]"(다음 글을 보내도 남음 · 확인 필요 줄 겹침 없음) → 1번에 기록', x1 && /기록 안 됨 — 불출 요청은 프론트만 보낼 수 있습니다/.test(x1.t) && x1.b.join() === '다시 만들기' && !x1.need && m1 === n0 && y1 && /접수/.test(y1.t) && !/안 됨/.test(y1.t) && (await n('deliveries')) === n0 + 1, JSON.stringify({ x1, y1 }));
+      await page.evaluate(() => { window.__need = []; });
+      n0 = await n('deliveries'); await breakIt('Desk', 'request', '저장 자리가 없습니다'); const i2 = await put(`${c} 각티슈 1개, ${d3} 세제 2개`), x2 = await line(i2), m2 = await n('deliveries');
+      await hit(i2, '[data-chmk]'); const y2 = await line(i2);
+      rec('④-4 여러 건 = 실패한 그 건에만 까닭 · 나머지는 만들어짐 → [다시 만들기] 뒤 둘 다 접수', x2 && (x2.t.match(/기록 안 됨/g) || []).length === 1 && /저장 자리가 없습니다/.test(x2.t) && m2 === n0 + 1 && y2 && (y2.t.match(/접수/g) || []).length === 2 && (await n('deliveries')) === n0 + 2, JSON.stringify({ x2, y2 }));
+      n0 = await n('lostFound'); await breakIt('rpc', 'chat_link'); const i3 = await put(`${d3} 분실물 우산 발견`), x3 = await line(i3), m3 = await n('lostFound');
+      await hit(i3, '[data-chfix$="|make"]'); const y3 = await line(i3);
+      rec('④-4 기록은 됐는데 연결만 실패 → [다시 만들기]는 그 기록에 연결만(분실물 두 번 안 생김)', x3 && /연결하지 못했습니다/.test(x3.t) && m3 === n0 + 1 && (await n('lostFound')) === n0 + 1 && y3 && !/안 됨/.test(y3.t), JSON.stringify({ x3, y3, n0, m3 }));
+      await breakIt('Svc', 'request', '저장하지 못했습니다'); const i4 = await put(`${c} 재실 11~15`), x4 = await line(i4);
+      const btn4 = x4 && x4.b.length; if (btn4) await hit(i4, '[data-chcput]'); const y4 = await line(i4);
+      rec('④-4 청소 요청 저장 실패 = "청소표에 못 넣음 — 까닭 [다시 넣기]" → 1번에 넣음', x4 && /청소표에 못 넣음 — 저장하지 못했습니다/.test(x4.t) && x4.b.join() === '다시 넣기' && y4 && /청소표에 넣음/.test(y4.t), JSON.stringify({ x4, y4 })); }
     // ⑤ 같은 불출 겹침 막기(결정 354): 같은 방 · 같은 품목 열린 불출이 있으면 새로 안 만들고 연결 + 한 줄 · 다른 품목은 새로
     { const cnt = () => page.evaluate(rid => Object.values(JSON.parse(localStorage.getItem('opsFrame:v1:deliveries') || '{}')).filter(x => x.roomId === rid).length, rid[0]);
       const n0 = await cnt();

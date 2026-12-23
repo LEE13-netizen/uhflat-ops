@@ -43,12 +43,14 @@
     },
     // 수건만 말하면 바스 타월로 본다(가장 흔한 요청). 결과 줄에서 1번 고칠 수 있음
     towelFallback: ["수건", "타월", "towels?"],
-    defect: ["고장", "안 ?돼", "안 ?됨", "안 ?나와", "안 ?나옴", "안 ?켜", "안 ?꺼", "안 ?열려", "안 ?잠겨", "누수", "안 ?내려(가|갑|감)", "안 ?빠져", "넘쳐", "새요", "샌다", "막힘", "막혔", "역류", "깨짐", "깨졌", "파손", "곰팡이", "냄새", "소음", "고쳐", "수리", "점검 ?필요",
+    defect: ["고장", "(?<!면 ?)안 ?(?:돼|됨|됩|된(?!다면)|되(?=네|고|어|는|서|요|나(?!요)|니|구|지|ㅁ|\\s|$))", "안 ?나(?:와|옴|옵|온(?!다면)|오(?!면|던|셨|신|시|세|셔))", "안 ?켜", "안 ?꺼", "안 ?(?:열리|잠기|닫히|눌리|켜지|꺼지)(?!면|던)", "안 ?(?:열|눌)(?:려|린(?!다면)|립|림)", "안 ?잠(?:겨|긴|깁|김)", "안 ?닫(?:혀|힌|힙|힘)", "안 ?먹(?:혀|힌|힙|힘)", "누수",
+             // 2026-12-23 재검수 A9(현장 말): 작동 안합니다 · 전등 나감 · 바퀴벌레 · 시끄럽대요. "손님 나감"은 하자가 아님(전등 · 불 · 전기처럼 물건이 있을 때만)
+             "(?:작동|동작|가동|반응)(?:이|을|도|은)? ?(?:잘 ?)?(?:안|못|불)", "오작동", "(?:전등|형광등|조명|전구|전기|(?<![가-힣])불|(?<![가-힣])등|led|램프|차단기|퓨즈|티비|tv)(?:이|가|도|은)? ?(?:(?:다|또|자꾸|한 ?개|하나|두 ?개) ?)*나(?:감|갔|갑|간(?!다면)|가(?=요|네|서|고|있))", "벌레", "시끄(?:럽(?!지 ?않)|러(?!울 ?수))", "부러(?:졌|짐|진|져)", "정전", "안 ?내려(가|갑|감)", "안 ?빠져", "넘쳐", "새요", "샌다", "막힘", "막혔", "역류", "깨짐", "깨졌", "파손", "곰팡이", "냄새", "소음", "고쳐", "수리", "점검 ?필요",
              "broken", "leak", "not working", "doesn'?t work", "won'?t", "clogged", "no hot water", "dripping", "smell", "noisy", "repair"],
     lost: ["두고 ?감", "두고 ?가", "놓고 ?감", "놓고 ?가", "분실", "습득", "잃어버", "lost", "left behind", "forgot", "found (a |an |the )?"],
     lostThings: ["지갑", "여권", "충전기", "휴대폰", "핸드폰", "안경", "시계", "반지", "목걸이", "귀걸이", "카드", "wallet", "passport", "charger", "phone", "glasses", "watch", "ring"],
     hand: ["다음 ?근무", "인수인계", "야간에", "주간에", "내일 ?아침", "handover", "next shift"],
-    negate: ["아님", "아니에요", "아닙니다", "고쳤", "해결", "됐어요", "되었습니다", "됐습니다", "취소", "안 ?주셔도", "진행 ?안 ?(주|하)셔도", "드렸어요", "드렸습니다", "완료했", "전달했", "갖다 ?드렸", "넣어 ?드렸", "켜 ?드렸",
+    negate: ["벌레.{0,8}(?:잡았|처리했|치웠|없어졌|없습니다|없어요)", "아님", "아니에요", "아닙니다", "고쳤", "해결", "됐어요", "되었습니다", "됐습니다", "취소", "안 ?주셔도", "진행 ?안 ?(주|하)셔도", "드렸어요", "드렸습니다", "완료했", "전달했", "갖다 ?드렸", "넣어 ?드렸", "켜 ?드렸",
              "fixed", "solved", "resolved", "cancel", "never ?mind", "delivered", "done"],
     how: { hangbell: ["문고리.{0,3}(벨|노크)", "hang.{0,6}(ring|bell|knock)"], hang: ["문고리", "door ?handle", "hang"], hand: ["직접", "벨 ?누르", "벨링", "hand (it )?to", "in person"],
            enter: ["부재", "외출", "안 ?계시", "guest (is )?out"], front: ["프론트로", "프론트에 ?(두|맡)", "to (the )?front"] },
@@ -91,10 +93,14 @@
   const WLEAK = new RegExp("물" + WADV + "(?:새(?! ?(?:걸|것|거|로|병))|세(?! ?(?:병|개|박스|세트|셋트|통|트|팩|묶음))|샘|샙|샜|안 ?(?:나오|나옴|나옵|나와|내려|빠|뜨거|따뜻)|못 ?내려|뜨겁지|따뜻하지|미지근|차가워|차갑(?!게)|차(?=요|고|서|네|오|올| ?있|는|습)|찼|고여|고이|고임|고였|넘치|넘침|넘쳐|넘칩|흘러|흐르|역류)"
     + "|water.{0,15}(?:drip|not (?:coming|draining|running)|overflow)", "i");
   const WDROP = new RegExp("물" + WADV + "(?:다 ?)?떨어", "i"), WPLACE = /에어컨|천장|천정|벽|배관|파이프|세면대|싱크|수전|수도|샤워|욕실|화장실|변기|세탁기|스타일러|보일러|창문|실외기|환풍|전등|조명|aircon|ceiling/i, WADROP = /물(?:이|도|은)? ?(?:(?:많이|좀|막|또) ?)*(?:조금씩|계속|자꾸|뚝뚝|똑똑)|에서 ?물/;
-  const WVAGUE = new RegExp("(?<![가-힣])" + WDROP.source + "|(?<![가-힣])물" + WADV + "(?:쏟|엎|흘렸|흘림)", "i");   // "물 떨어졌어요"(다 마심? 샘?) · "물 쏟았어요" = 짐작하지 않고 「확인 필요」
+  const WVAGUE = new RegExp("(?<![가-힣])" + WDROP.source + "|(?<![가-힣])물" + WADV + "(?:이제 ?)?(?:잘 ?)?(?:나와|나옵|나옴|나온)|(?<![가-힣])물" + WADV + "(?:쏟|엎|흘렸|흘림)", "i");   // "물 떨어졌어요"(다 마심? 샘?) · "물 쏟았어요" = 짐작하지 않고 「확인 필요」
   // "청소 안 했어요 · 청소가 안 돼 있어요" = 거절도 시설 하자도 아님(청소를 못 받았다는 말) → 「확인 필요」
-  const NOTCLEANED = /(?:청소|정비)(?:가|이|를|도)? ?(?:아직 ?)?(?:안|덜) ?(?:했|하셨|하고(?! ?싶)|돼|되|된|됨|됐|해 ?(?:줬|주셨|놨|져))|(?:청소|정비)(?:를|도)? ?빼 ?먹/;
-  const isDefectText = t0 => isDefectOf(t0.replace(new RegExp(NOTCLEANED.source, "g"), " "));
+  const NOTCLEANED = /(?:청소|정비)(?:가|이|를|도|는|은)? ?(?:(?:아직|지금은?|오늘은?) ?)*(?:안|덜) ?(?:했|하셨|하고(?! ?싶)|돼|되|된|됨|됐|해 ?(?:줬|주셨|놨|져))|(?:청소|정비)(?:를|도)? ?빼 ?먹/;
+  //   "퇴실 안 됨 · 결제 안 돼요 · 주차 안 됩니다 · 문제 안 돼요" = 설비가 아니라 일 처리 · 안내, "손님이 (아직) 안 나와요" = 사람(물 · 온수 · TV처럼 물건이 있으면 하자) — 재검수 A9
+  const NOTFAULT = /(?:퇴실|입실|체크 ?(?:인|아웃)|레이트|얼리|결제|예약|준비|확인|연락|통화|정리|세팅|정산|연장|할인|환불|취소|변경|주차|흡연|취사|출입|전달|배정|문제)(?:이|가|은|는|도)? ?(?:(?:아직|지금은?|오늘은?|더) ?)*(?:안|못) ?(?:돼|됨|됩|된|되)/g;
+  const THING = "물|온수|냉수|티비|tv|화면|채널|영상|바람|소리|전기|불|신호|와이파이|wi-?fi|인터넷|에어컨|난방|히터|가스|샤워|수도|수압|water|제습|환풍";
+  const PERSONOUT = /(?:손님|고객|게스트|투숙객|일행|분들?|guest|퇴실|체크 ?아웃|아직)(?:이|가|은|는|께서)? ?(?:(?:아직|방에서|객실에서|안에서|밖으로) ?)*안 ?나[가-힣]*/g, THINGOUT = new RegExp("(?:" + THING + ")(?:이|가|은|는|도)? ?(?:(?:아직|잘|아예|전혀|계속|하나도) ?)*안 ?나(?:와|왔|옴|옵|온|오(?!면|던))", "i");
+  const isDefectText = t0 => { const t = t0.replace(new RegExp(NOTCLEANED.source, "g"), " ").replace(NOTFAULT, " "); return THINGOUT.test(t) || isDefectOf(t.replace(PERSONOUT, " ")); };
   const isDefectOf = t => any(t, DICT.defect) || WLEAK.test(t) || (WDROP.test(t) && (WPLACE.test(t) || WADROP.test(t)));
   const ROOM_ONLY = /^\s*(?:본관|신관|본|신|main|new|annex)?\s*-?\s*[0-9]{3,4}\s*호?\s*(?:입니다|이에요|예요|요)?[\s.!~]*$/i;
   const TASK_IDS = ["trash", "swap", "collect"];   // 수량이 아니라 할 일(OPS.Desk.TASKS)
@@ -524,16 +530,24 @@
     const p = parse(t0, ctx), list = withRest(p, t0, ctx);
     return list.length < 2 ? p : { ok: true, src: "rule", kind: "multi", list: list.map(q => Object.assign({ frag: t0 }, q)), urgent: p.urgent, lang: p.lang, ko: "", en: "", room: "", rid: "", items: [] };
   }
+  // "302,304,305 생수"처럼 쉼표 뒤를 붙여 쓴 호수(재검수 A10): 이어진 수가 모두 객실 목록에 있고 뒤에 단위(원 · 개 …)가 없을 때만 쉼표 뒤를 띄어 읽음 — 호수 찾기 규칙(roomHits)은 서버 chat_rooms(0098)와 같게 그대로 둠
+  function openCommas(x, rooms) {
+    if (!(rooms || []).length) return x;
+    const known = new Set(rooms.map(id => String(id).split("-").slice(1).join("-")));
+    return x.replace(new RegExp("(?<![0-9,.:])[0-9]{3,4}(?:,[0-9]{3,4})+(?![0-9,.:]*[0-9])(?!\\s*" + DICT.notRoomAfter + ")", "g"), m => m.split(",").every(n => known.has(n)) ? m.split(",").join(", ") : m)
+      .replace(new RegExp("(?<=[^0-9\\s]),([0-9]{3,4})(?![0-9]|[,.:][0-9])(?!\\s*" + DICT.notRoomAfter + ")", "g"), (m, n) => known.has(n) ? ", " + n : m);   // "302 생수 2병,304 수건 1장"
+  }
+  const leadAt = (x, at) => { const m = LEAD.exec(x.slice(Math.max(0, at - 16), at)); return m ? textBld(lower(m[0]) + " 1000", "1000") : ""; };   // 호수 바로 앞에 쓴 동("신관 1203" → annex), 없으면 ""
   function parseMany(text, ctx) {
     ctx = ctx || {};
-    const t0 = String(text || "");
+    const t0 = openCommas(String(text || ""), ctx.rooms);
     // 둘째부터 단위가 붙은 수("1317 205 bottles water")는 호수로 나누지 않음
     const QU = new RegExp("^\\s*" + QUNIT, "i"), occOf = x => { const L = roomHits(x, ctx.rooms); return L.filter((o, i) => !i || !QU.test(x.slice(o.end))); };
-    const all = [...new Set(occOf(lower(t0)).map(o => o.no))];
+    const tb0 = textBld(lower(t0), ""), all = [...new Set(occOf(lower(t0)).map(o => o.no + "|" + (leadAt(lower(t0), o.at) || tb0)))];   // 같은 호수라도 본관 1203 · 신관 1203은 두 방(재검수 A10)
     if (all.length < 2) return single(t0, ctx);
-    if (any(lower(t0), DICT.stock)) { const p = parse(t0, ctx); if (p.kind === "stock" && all.every(no => (p.lines || []).some(l => l.qty === +no))) return p; }   // "재고 바스 1203 페이스 1204"
+    if (any(lower(t0), DICT.stock)) { const p = parse(t0, ctx); if (p.kind === "stock" && all.every(no => (p.lines || []).some(l => l.qty === parseInt(no, 10)))) return p; }   // "재고 바스 1203 페이스 1204"
     // 글 전체에 한 동만 쓰였으면("신관 1203, 1204 생수") 동 낱말이 없는 조각에도 그 동(조각에 동 낱말이 있으면 그것이 먼저)
-    const tb = textBld(lower(t0), ""); if (tb) ctx = Object.assign({}, ctx, { txtBld: tb });
+    const tb = tb0; if (tb) ctx = Object.assign({}, ctx, { txtBld: tb });
     const segs = [], bareSeg = x => { const o = occOf(lower(x)); return o.length > 0 && JOIN.test(x.split(new RegExp(o.map(k => k.no).join("|"))).join(" ")); };
     // 쉼표 · 줄바꿈으로 나란한 호수("1203, 1204 생수 2병" · "1203 생수 2병, 1204")도 빈칸으로 쓴 것과 같게(Ops 11기 판단 — 한 방만 기록하면 다른 방이 빠짐)
     t0.split(SPLIT).map(x => x.trim()).filter(Boolean).forEach((x, i, L) => {
@@ -552,8 +566,8 @@
         if (occ.length > 1) { const h = src.slice(0, occ[0].at); if (!reqWords(h)) share(h); }   // "긴급 1203 … 1204 …"
         run = [];
         L.forEach(r => {
-          let g = groups.find(x => x.no === r.no);
-          if (g) g.txt.push(r.txt); else groups.push(g = { no: r.no, txt: pend.splice(0).concat([r.txt]) });
+          const tx = lower(r.txt), b = leadAt(tx, tx.search(new RegExp("(?<![0-9])" + r.no + "(?![0-9])"))) || tb; let g = groups.find(x => x.no === r.no && x.b === b) || (b ? null : groups.filter(x => x.no === r.no).pop());   // 동을 안 쓴 같은 호수 = 바로 앞에 말한 그 방
+          if (g) g.txt.push(r.txt); else groups.push(g = { no: r.no, b, txt: pend.splice(0).concat([r.txt]) });
           if (r.amb) g.amb = true; if (r.chk) g.chk = true; if (r.run) run.push(g);
         });
       } else if (reqWords(sg)) {

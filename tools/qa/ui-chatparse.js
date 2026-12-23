@@ -296,6 +296,27 @@ rec('⑤ 이미 한 불출 ' + DN.length + '문장(331)', !db.length, db.join(' 
   const t0 = Date.now(); ['수건 '.repeat(300), '수건 생수 '.repeat(150), '재실 '.repeat(300), '11:00 '.repeat(150), '수건 필요 없 '.repeat(60), 'towel '.repeat(160), '생수' + ' '.repeat(900) + 'x'].forEach(x => P.parseMany('1203 ' + x, { rooms: RT, bld: 'main' }));
   rec('⑮ 긴 글 7개 해석 시간 1초 안', Date.now() - t0 < 1000, (Date.now() - t0) + 'ms');
 }
+// ⑯ 흔한 하자 말(재검수 A9 — 문장은 가짜)과 반대 뜻 · ⑰ 쉼표 뒤를 안 띄운 호수 · 한 글에 두 동 같은 호수(A10)
+{
+  const ctx = { rooms: ['main-302', 'main-304', 'main-305', 'main-1203', 'annex-1203', 'main-1204'], bld: 'main', now: '09:00' }, L = g => g.kind === 'multi' ? g.list : [g];
+  const D9 = `안됩니다|TV 안됩니다|에어컨 작동 안합니다|에어컨 작동이 안 돼요|리모컨 작동 불량|온수 안 나온대요|물이 아직 안 나와요|온수가 안 나왔대요|문 안 열린대요|문이 안 잠긴대요|창문이 안 닫힙니다|전등 나감|화장실 불 나갔어요|불이 나갔대요|전기 나갔어요|바퀴벌레 나왔대요|벌레 있어요|옆방 시끄럽대요|위층이 시끄러워요|와이파이 안 된대요|TV 안 나옵니다|불 안 켜진대요|버튼 안 눌린대요|의자 다리 부러졌어요|에어컨 안되네요|인터넷 안되고 있어요|세탁기가 안 되는데요`.split('|');
+  const N9 = `아직 안 나왔어요|손님 아직 안 나와요|손님이 안 나오세요|게스트 안 나옴|손님 나감|나감|외출 나가셨어요|퇴실 안 됨|아직 퇴실 안 했어요|결제 안 돼요|레이트 체크아웃 안 됩니다|주차 안됩니다|문제 안 돼요|수건 더 주시면 안 되나요?|안되면 말씀해 주세요|온수 안 나오면 연락 주세요|시끄러울 수 있어요|벌레 잡았어요|이제 물 잘 나와요|안 나오던 물 이제 나와요|TV 잘 됩니다|준비 안 됐어요|손님이 불러서 나갔어요|등산 나가심|에어컨 고쳤어요|들어가면 안 됩니다|확인 안 됩니다`.split('|');
+  const bd = D9.filter(x => { const g = P.parseMany('1203 ' + x, ctx); return g.kind !== 'defect' || g.need || g.rid !== 'main-1203'; });
+  rec('⑯ 흔한 하자 말 ' + D9.length + '문장 = 시설(확인 필요 없음)', !bd.length, bd.join(' / ') || '모두 맞음');
+  const bn = N9.filter(x => L(P.parseMany('1203 ' + x, ctx)).some(q => q.kind === 'defect' || (q.kind === 'deliv' && !q.need && !/수건/.test(x))));
+  rec('⑯ 반대 뜻 ' + N9.length + '문장(손님이 안 나옴 · 퇴실 안 됨 · 고침 · 부탁)은 시설로 안 감 · 불출도 저절로 안 만듦', !bn.length, bn.join(' / ') || '모두 맞음');
+  const one = q => q.kind + ' ' + (q.rid || q.room) + ((q.items || []).length ? ' ' + q.items.map(i => i.id + i.qty).join('+') : '') + (q.need ? '!' + q.need : '');
+  const M10 = [
+    ['302,304,305 생수 2병씩', ['302', '304', '305'].map(n => 'deliv main-' + n + ' water2!check')], ['302,304 에어컨 안됩니다', ['defect main-302!check', 'defect main-304!check']],
+    ['302 생수 2병,304 수건 1장', ['deliv main-302 water2', 'deliv main-304 big1']],
+    ['본관 1203 생수 2병, 신관 1203 수건 3장', ['deliv main-1203 water2', 'deliv annex-1203 big3']], ['본관 1203 생수 2병 신관 1203 수건 3장', ['deliv main-1203 water2', 'deliv annex-1203 big3']],
+    ['본관 1203 신관 1203 생수 2병', ['deliv main-1203 water2!check', 'deliv annex-1203 water2!check']], ['본관 1203 생수 2병, 수건 1장, 신관 1203 휴지 2개', ['deliv main-1203 water2+big1', 'deliv annex-1203 roll2']],
+    ['본관 1203 생수 2, 본관 1203 수건 1', ['deliv main-1203 water2+big1']], ['신관 1203 생수 2, 1203 수건 2', ['deliv annex-1203 water2+big2']],
+    ['302,304개', ['none ']], ['302,000원', ['none ']]
+  ];
+  const bm = M10.filter(([t, w]) => L(P.parseMany(t, ctx)).map(one).join(' | ') !== w.join(' | ')).map(([t]) => t + ' → ' + L(P.parseMany(t, ctx)).map(one).join(' | '));
+  rec('⑰ 쉼표 붙인 호수 · 두 동 같은 호수 ' + M10.length + '문장(금액 · 수량 쉼표는 호수 아님)', !bm.length, bm.join(' / ') || '모두 맞음');
+}
 const keys = Object.keys(P.parse('1713 생수 3병', { rooms, bld: 'main' })).sort().join(',');
 rec('③ 결과 칸(C와 같은 이름) · 원문 없음', keys === 'en,how,item,items,kind,ko,lang,ok,qty,rid,room,src,urgent' && !JSON.stringify(P.parse('1713 생수 3병 부탁', { rooms })).includes('부탁'), keys);
 const f = R.filter(x => !x).length;

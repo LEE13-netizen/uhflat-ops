@@ -143,21 +143,21 @@
       // 다시 보내기로 이미 있던 줄(dup)이 와도 기록 만들기는 한다 — 첫 요청이 글만 남기고 끊겼을 수 있음. make는 이미 연결된 글이면 그대로 돌려줌(겹침 없음)
       // 2026-12-22 리허설 B4: 확인 필요(need — "수건 셋" 같은 애매한 수 · 두 동 같은 호수 등)인 한 건 글은 여러 건 글과 같이 기록을 바로 만들지 않는다(결정 411 · 293 ③ — 사람이 결과 줄 · 「확인 필요」에서 1번 정리)
       if (out.id && pz && REC[pz.kind] && !pz.need) {
-        try { out.made = await D.make(out.id, body, pz); } catch (e) { out.err = e.message; }
+        try { out.made = await D.make(out.id, body, pz); } catch (e) { out.err = e.message; out.errs = [{ msg: e.message }]; }   // errs = 어느 건이 왜 안 됐는지 → 화면이 그 글 결과 줄에 보임(재검수 A18)
       }
       if (out.id && pz && pz.kind === "multi") {   // 건마다 기록 → 연결(한 건이 실패해도 나머지는 만듦 — 실패한 건은 「확인 필요」 · 결과 줄 [다시 만들기])
-        out.made = []; const errs = [];
+        out.made = []; out.errs = []; const errs = [];
         for (let i = 0; i < pz.list.length; i++) {
           const q = pz.list[i]; if (q.need) continue;
           try {
             if (REC[q.kind]) out.made.push(Object.assign({ idx: i }, await D.make(out.id, q.frag || body, q, i)));
             else if (q.kind === "clean" && q.rid && D.canClean()) await D.applyClean(out.id, q);
-          } catch (e) { errs.push((q.room || "") + " " + e.message); }
+          } catch (e) { errs.push((q.room || "") + " " + e.message); out.errs.push({ idx: i, msg: e.message }); }
         }
         if (errs.length) out.err = errs.join(" / ");
       }
       if (out.id && !out.dup && pz && pz.kind === "clean" && !pz.need && pz.rid && D.canClean()) {
-        try { out.clean = await D.applyClean(out.id, pz); } catch (e) { out.err = e.message; }
+        try { out.clean = await D.applyClean(out.id, pz); } catch (e) { out.err = e.message; out.errs = [{ msg: e.message }]; }
       }
       return out;
     },
@@ -203,6 +203,7 @@
     },
     // 해석 결과로 기록 만들기 → 연결. 이미 연결됐으면 그대로
     //   idx = 여러 건 글의 몇 번째 건(결정 350, DB 규칙 0088) — 없으면 한 건 글(지금과 같음)
+    half: new Map(),
     async make(msgId, body, pz, idx) {
       const col = REC[pz && pz.kind]; if (!col) return null;
       const me = my(); if (!me || !A() || A().kind !== "personal") throw new Error("개인 계정만 기록을 만듭니다");
@@ -210,8 +211,11 @@
       else { const cur = await D.one(msgId); if (cur && cur.ref_id) return { col: cur.ref_col, id: cur.ref_id, already: true }; }
       if (!pz.rid) throw new Error("→ 호수를 넣으면 " + (pz.kind === "deliv" ? "불출" : pz.kind === "defect" ? "시설 업무" : "분실물") + "로 보냅니다");
       const b = String(pz.rid).split("-")[0], no = String(pz.rid).split("-").slice(1).join("-");
-      let made;
-      if (pz.kind === "deliv") {
+      // 기록은 만들었는데 글에 연결만 못 한 건 → [다시 만들기]는 새로 만들지 않고 그 기록에 연결만(재검수 A18, 두 번 만들어지지 않게)
+      const hk = msgId + ":" + (idx != null ? idx : "") + ":" + col + ":" + pz.rid, half = D.half.get(hk);
+      let made = half || null;
+      if (half) { if (half.todo) { await OPS.Desk.done(Object.assign({}, half), me); half.todo = false; half.doneNow = true; } }
+      else if (pz.kind === "deliv") {
         if (!OPS.Desk) throw new Error("불출 기능을 불러오지 못했습니다");
         if (D.badQty(pz, body, idx)) throw new Error("수량을 그대로 기록할 수 없어 불출을 만들지 않았습니다(확인 없이 99까지, 확인하면 999까지) — 수를 확인해 주세요");   // 1 · 99로 줄여 기록하지 않음
         const items = {}, tasks = {};
@@ -224,7 +228,7 @@
           return { col, id: same.id, joined: true, by: same.by || "" };
         }
         made = await OPS.Desk.request({ roomId: pz.rid, b, building: BN[b] || b, no, items, tasks, method: pz.how || "hang", urgent: !!pz.urgent }, me);
-        if (pz.done) { await OPS.Desk.done(Object.assign({}, made), me); made.doneNow = true; }   // 이미 한 불출(결정 331 = 가): 누가 · 언제 = 글 쓴 사람 · 지금, 연결 전에 완료 → 키핑 할 일에 안 올라감
+        if (pz.done && made && made.id) { D.half.set(hk, Object.assign({}, made, { todo: true })); await OPS.Desk.done(Object.assign({}, made), me); made.doneNow = true; }   // 이미 한 불출(결정 331 = 가): 누가 · 언제 = 글 쓴 사람 · 지금, 연결 전에 완료 → 키핑 할 일에 안 올라감
       } else if (pz.kind === "defect") {
         if (!OPS.Core) throw new Error("업무 기능을 불러오지 못했습니다");
         made = await OPS.Core.createTask({ kind: "repair", toDept: "FM", title: String(body || "").replace(/\s+/g, " ").trim().slice(0, 40) || (no + " 하자"), detail: "채팅에서 자동",
@@ -234,7 +238,9 @@
         made = await OPS.Desk.addLost({ item: String(body || "").replace(/\s+/g, " ").trim().slice(0, 80), roomId: pz.rid, b, building: BN[b] || b, no, place: "기타" }, me);
       }
       if (!made || !made.id) throw new Error("기록을 만들지 못했습니다");
-      await D.rpc("chat_link", idx != null ? { p_id: msgId, p_col: col, p_ref: made.id, p_idx: idx } : { p_id: msgId, p_col: col, p_ref: made.id });
+      D.half.set(hk, Object.assign({}, made, { todo: false }));
+      await D.rpc("chat_link", idx != null ? { p_id: msgId, p_col: col, p_ref: made.id, p_idx: idx } : { p_id: msgId, p_col: col, p_ref: made.id }, "기록은 만들었는데 이 글에 연결하지 못했습니다. 다시 눌러 주세요.");
+      D.half.delete(hk);
       return { col, id: made.id, done: !!made.doneNow };
     },
     // AI 결과로 기록 만들기(단톡 재생 F3, 2026-12-20 — 설계 메모 4-1-2 "AI 결과가 늦게 오면 보낸 사람 화면이 같은 길").
@@ -260,13 +266,13 @@
       const fixed = L.map(q => D.fillRid(q, m.body)), changed = fixed.some((q, i) => q !== L[i]);
       const todo = fixed.map((q, i) => ({ q, i })).filter(({ q }) => !q.need && q.rid && (REC[q.kind] || (q.kind === "clean" && D.canClean())));
       if (!todo.length) return null;
-      const out = { made: [] }, errs = [];
+      const out = { made: [], errs: [] }, errs = [];
       if (changed) { const np = multi ? Object.assign({}, p0, { list: fixed }) : fixed[0]; try { await D.edit(m.id, np); } catch (e) {} }
       for (const { q, i } of todo) {
         try {
           if (REC[q.kind]) out.made.push(Object.assign({ idx: multi ? i : null }, await D.make(m.id, m.body, q, multi ? i : undefined)));
           else { await D.applyClean(m.id, q); out.made.push({ idx: multi ? i : null, clean: true }); }
-        } catch (e) { errs.push((q.room || "") + " " + e.message); }
+        } catch (e) { errs.push((q.room || "") + " " + e.message); out.errs.push({ idx: multi ? i : undefined, msg: e.message }); }
       }
       if (errs.length) out.err = errs.join(" / ");
       return out;

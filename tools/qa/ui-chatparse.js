@@ -322,8 +322,11 @@ rec('⑤ 이미 한 불출 ' + DN.length + '문장(331)', !db.length, db.join(' 
     ['내일 302 청소, 304 청소', DAY + ' | ' + DAY], ['302 오늘 청소, 304 내일 청소', 'clean | ' + DAY], ['12/24 1203 생수 2병', 'deliv'],
     ['1203 청소', 'clean!check/late', '20:30'], ['1203 수건만', 'clean!check/late', '23:10'], ['1203 오늘 청소', 'clean', '20:30'], ['1203 청소', 'clean', '19:50'], ['1203 청소', 'clean', '01:00'],
     ['302, 304 수건 2장씩 생수 1병', 'deliv!check | deliv!check'], ['302 304 조금씩 물 새요', 'defect!check | defect!check'], ['302, 304 각각 생수 2병', 'deliv | deliv'], ['302, 304, 305 water 2 each', 'deliv | deliv | deliv'],
+    ['1203 크리스마스 청소', DAY], ['1203 크리스마스 이브 청소', DAY], ['1203 christmas cleaning', DAY], ['1203 설날에 청소', DAY], ['1203 크리스마스 장식 옆 청소', 'clean'],
     ['12/24 1203 청소', DAY], ['1203 생수 필요없이 수건만 2장', 'deliv'], ['1203 수건만 2장', 'deliv'], ['1203 수건만', 'clean'], ['1203 수건만 교체해 주세요', 'clean'], ['1203 청소 말고 수건만 2장', 'clean'], ['1203 생수 없이 수건 2장', 'deliv'],
     ['1203 물 이제 잘 나옵니다', 'none'], ['1203 안 나오던 물 이제 나와요', 'none'], ['1203 물 이제 잘 나와요 수건 2장 주세요', 'deliv'], ['1203 물이 잘 안 나와요', 'defect']];
+  { const tq = t => (L(P.parseMany(t, ctx)).find(q => q.kind === 'clean') || {}).tq; const T = [['1203 청소 말고 수건만 2장', '수건만 2장'], ['1203 재실 수건만 3장', '수건만 3장'], ['1203 수건만', undefined]].filter(([t, w]) => tq(t) !== w).map(([t]) => t + ' → ' + tq(t)); rec('⑲ 수건만의 장수를 남김', !T.length, T.join(' / ') || '모두 맞음');
+    const e = P.parseMany('1203 크리스마스 청소', Object.assign({}, ctx, { today: '2026-12-25' })); rec('⑲ 크리스마스 당일에는 오늘 청소', !e.need, String(e.need)); }
   const b19 = M19.filter(([t, w, n]) => C19(t, n) !== w).map(([t, w, n]) => t + (n ? ' @' + n : '') + ' → ' + C19(t, n));
   rec('⑲ 다른 날짜 · 늦은 청소 · "씩" · 고쳐진 물 ' + M19.length + '문장', !b19.length, b19.join(' / ') || '모두 맞음');
   { const g = P.parseMany('1203 물 이제 잘 나옵니다', Object.assign({}, ctx, { bld: '' })), h = P.parseMany('1203 화장실 물 필요없이 계속 나와요', Object.assign({}, ctx, { bld: '' }));
@@ -332,6 +335,7 @@ rec('⑤ 이미 한 불출 ' + DN.length + '문장(331)', !db.length, db.join(' 
     ['1203 침구 교체 안하고 수건만', 'clean/towel/'], ['1203 침구 교체하고 수건만', 'clean/towel/침구 교체'], ['1203 침구 안 갈아 줬어요 청소 요청', 'clean//정비,침구 교체'], ['1203 침구 교체 필요없고 정비만', 'clean//정비'],
     ['1203 화장실 물 필요없이 계속 나와요', 'defect'], ['1203 변기 물이 안 멈추고 흘러요', 'defect'], ['1203 화장실에 물 좀 주세요', 'deliv water1!'], ['1203 물 2병 주세요', 'deliv water2'], ['1203 화장실에 생수 놔주세요', 'deliv water1 nq'], ['1203 청소 취소 아니고 진행해 주세요', 'clean//정비!'],
     ['1203 생수 5병 더', 'deliv water5 more'], ['1203 생수 2병더주세요', 'deliv water2 more'], ['1203 생수 추가로 3병', 'deliv water3 more'], ['1203 생수 또 주세요', 'deliv water1 nq more'], ['1203 2 more towels', 'deliv big2 more'], ['1203 생수 주세요', 'deliv water1 nq'],
+    ['302 304 생수 각각 2병', 'deliv water2 | deliv water2'], ['302 304 수건 방마다 3장', 'deliv big3 | deliv big3'], ['1203 생수 각각 2병', 'deliv water2'],
     ['1203 더블 이불 1개', 'deliv blanket1'], ['1203 추가 요금 없이 생수 1병', 'deliv water1'], ['1203 no more towels', 'chat']
   ], s18 = t => L(P.parseMany(t, ctx)).map(g => g.kind + (g.kind === 'clean' ? '/' + g.only + '/' + g.kinds.join(',') : g.kind === 'deliv' ? ' ' + g.items.map(i => i.id + i.qty).join('+') + (g.nq && !g.need ? ' nq' : '') + (g.more ? ' more' : '') : '') + (g.need ? '!' : '')).join(' | ');
   const b18 = M18.filter(([t, w]) => s18(t) !== w).map(([t]) => t + ' → ' + s18(t));

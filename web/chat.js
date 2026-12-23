@@ -420,7 +420,7 @@
     return "청소 요청 · " + roomTxt(p) + " · " + w + (p.pm ? " · ⚠ 오후로 봄" : "");
   }
   // 실제로 저장된 시간(재검수 A4) — 청소표에 들어간 값 그대로
-  const savedTxt = r => r && r.type === "time" && r.window ? " · 저장 " + r.window + (r.noRet ? "(복귀 모름)" : "") : "";
+  const savedTxt = r => r && r.type === "time" && r.window ? " · 저장 " + r.window + (r.noRet ? "(복귀 모름)" : "") + (r.items ? " · 메모 " + r.items : "") : r && r.type === "refuse" && r.items && r.items !== "수건만" ? " · " + r.items : "";
   // 청소 요청이 「확인 필요」인 까닭(재검수 A3 · A4 · A11)
   const CWHY = { past: "오늘은 지난 시간 — 내일 요청인가요? 확인 필요(청소표에 넣지 않음)", time: "청소 시각을 못 읽음 — \"11~15\"처럼 적어 다시 보내 주세요(청소표에 넣지 않음)",
     mixed: "청소를 하라는 말인지 하지 말라는 말인지 모름 — 다시 적어 주세요(청소표에 넣지 않음)", late: "정비가 끝난 시각 — 오늘이면 \"오늘\"을 넣어, 내일 것이면 내일 다시 보내 주세요(청소표에 넣지 않음)", day: "오늘 것만 청소표에 넣습니다 — 확인 필요" };
@@ -489,7 +489,7 @@
       : !c.mine && !c.done && can ? `<button type="button" class="btn sm" data-chcput="${m.id}">${c.other ? "이 글대로 다시 넣기" : "청소표에 넣기"}</button>` : "";
     return `<div class="chres s-${c && c.mine ? "done" : "open"}">→ ${esc(cleanTxt(p))}${st ? ` · <b>${esc(st + (c.mine ? savedTxt(c.reply) : ""))}</b>` : ""}${btn ? " " + btn : ""}</div>`;
   }
-  const cleanMsg = (p, r) => "✓ " + cleanTxt(p) + " — 청소표에 넣었습니다" + savedTxt(r.reply) + (r.kept ? "(넣어 둔 시간 그대로)" : r.dflt ? "(기본 정비 시간대)" : "");
+  const cleanMsg = (p, r) => "✓ " + cleanTxt(p) + " — 청소표에 넣었습니다" + savedTxt(r.reply) + (r.kept ? "(넣어 둔 시간 그대로)" : r.dflt ? "(기본 정비 시간대)" : "") + (r.add ? " · 먼저 넣은 종류 · 메모에 더함(" + ((r.reply || {}).kinds || []).join(" + ") + ")" : "");
   async function cleanPut(id, btn) {
     const m = S.msgs.get(+id), p = cleanOf(m); if (!p || !CD()) return;
     if (btn) btn.disabled = true;

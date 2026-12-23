@@ -163,7 +163,7 @@
   }
   // 품목(at · end · pat이 있는 것)마다 수를 붙임: 바로 뒤("생수 3병" · "water x3") 또는 바로 앞("3병 생수" · "3 water"). 글이 수로 시작하면 앞의 수가 먼저("3장 수건 2병 생수")
   //   수가 없으면 1. 다만 단위까지 쓴 수가 어느 품목에도 안 붙고 남았으면("생수 차가운 걸로 100병") 1로 짐작하지 않고 못 읽음(n null)
-  const JA = /^\s*(?:(?:을|를|은|는|도|만|좀|총|약)(?![가-힣]))?\s*(?:(?:조금 ?|좀 ?)?(?:더|또|추가(?:로)?)(?![가-힣]))?[\s:=(]*(?:[x×*]\s*)?$/, JB = /^\s*(?:(?:of|짜리|의|(?:more|extra|additional)(?![a-z]))\s*)?(?:[x×*]\s*)?$/;
+  const JA = /^\s*(?:(?:을|를|은|는|도|만|좀|총|약)(?![가-힣]))?\s*(?:(?:조금 ?|좀 ?)?(?:더|또|추가(?:로)?)(?![가-힣]))?\s*(?:(?:각각|각자|각 ?방에?|방마다|방 ?당)(?![가-힣])|each(?![a-z]))?[\s:=(]*(?:[x×*]\s*)?$/, JB = /^\s*(?:(?:of|짜리|의|(?:more|extra|additional)(?![a-z]))\s*)?(?:[x×*]\s*)?$/;
   function setQty(t, its, rooms, taken) {
     const occ = its.map(x => { const L = [], re = new RegExp(x.pat, "gi"); let m; while ((m = re.exec(t))) { if (!m[0].length) { re.lastIndex++; continue; } const e = m.index + m[0].length; if (!taken.some(([a, b]) => m.index < b && e > a && !(m.index >= x.at && e <= x.end)) || m.index === x.at) L.push([m.index, e]); } return L; });
     t = t.replace(SIZE, m => " ".repeat(m.length));   // 자리는 그대로
@@ -274,12 +274,17 @@
   const WD = "일월화수목금토", WDE = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"], MOE = "jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec";
   const NOWW = /오늘|지금|금일|today|tonight|right now/i;
   const DCTX = "(?!\\s*(?:에|날|자)?\\s*(?:퇴실|체크|입실|c\\/|check|까지 ?(?:연박|투숙|숙박|계시|있|묵|연장)))";
+  // 이름으로 부르는 날(2026-12-23): 날짜가 정해진 것만 [이름, 월, 일], 음력 명절은 날짜를 몰라 늘 확인 필요. "크리스마스 장식"처럼 물건은 아님
+  const NDAY = [["크리스마스 ?이브|성탄 ?전야|christmas ?eve|x-?mas ?eve", 12, 24], ["크리스마스(?! ?이브)|성탄절|christmas(?! ?eve)|x-?mas(?! ?eve)", 12, 25], ["신정|새해 ?첫 ?날|new year'?s day", 1, 1], ["new year'?s eve", 12, 31],
+    ["삼일절|3\\.1절", 3, 1], ["어린이날", 5, 5], ["현충일", 6, 6], ["광복절", 8, 15], ["개천절", 10, 3], ["한글날", 10, 9], ["설날|구정|추석|한가위", 0, 0]];
+  const NTHING = "(?!\\s*(?:장식|트리|선물|카드|파티|케이크|tree|gift|card|party|decor))";
   function otherDay(text, today) {
     const t = lower(text), T = /^\d{4}-\d{2}-\d{2}$/.test(today || "") ? today.split("-").map(Number) : null;
     if (any(t, DICT.clean.notToday)) return true;
     if (NOWW.test(t)) return false;
     const each = (src, f) => { const re = new RegExp(src, "gi"); let m; while ((m = re.exec(t))) if (f(m)) return true; return false; };
     const no = (mo, d) => mo <= 12 && mo >= 1 && d >= 1 && d <= 31 && !(T && T[1] === mo && T[2] === d);
+    if (NDAY.some(([p, mo, d]) => each("(?:" + p + ")" + NTHING + DCTX, () => !(T && T[1] === mo && T[2] === d)))) return true;
     return each("(?<![0-9./:~\\-])([0-9]{1,2})\\s?/\\s?([0-9]{1,2})(?![0-9/])\\s*일?" + DCTX, m => no(+m[1], +m[2]))
       || each("(?<![0-9./:~\\-])([0-9]{1,2})\\.([0-9]{2})(?![0-9.])(?!\\s*[~\\-–])\\s*일?" + DCTX, m => no(+m[1], +m[2]))
       || each("(?<![0-9])([0-9]{1,2})\\s?월\\s?([0-9]{1,2})\\s?일" + DCTX, m => no(+m[1], +m[2]))
@@ -479,6 +484,8 @@
       const tm0 = cleanTime(t), tm = only || !tm0 || tm0.bad ? null : tm0;
       const c = { kind: "clean", room, rid, from: tm ? tm.from : "", to: tm ? tm.to : "", kinds: only === "none" ? [] : kinds, only };
       if (tm && tm.pm) c.pm = true;
+      // "청소 말고 수건만 2장"의 장수 → 청소표 요청 글에 남김(이 기기에서만 쓰는 칸, 서버로 보내지 않음 — web/chat-data.js applyClean)
+      if (only === "towel") { const q = items0.filter(x => (x.id === "big" || x.id === "small") && x.tok && x.tok.n && x.tok.n <= QMAX); if (q.length) c.tq = q.length === 1 && q[0].towel ? "수건만 " + q[0].qty + "장" : "수건만 " + q.map(x => (x.id === "big" ? "바스 " : "페이스 ") + x.qty).join(" · "); }
       const at1 = tm && tm.k === "at" && ctx.now ? String(+tm.from.slice(0, 2) + 1).padStart(2, "0") + tm.from.slice(2) : "";   // 시각 하나는 1시간 지나면 지난 것
       const why = otherDay(t, ctx.today) ? "day" : notCleaned || (only === "none" && (tm0 || /청소|정비|clean/.test(tc))) || (!only && /괜찮/.test(t)) ? "mixed" : !only && tm0 && tm0.bad ? "time" : cleanPast(c, ctx.now) || (at1 && at1 <= ctx.now) ? "past" : !tm0 && cleanLate(c, ctx.now, t) ? "late" : "";
       if (why) { c.need = "check"; c.why = why; }

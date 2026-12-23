@@ -242,17 +242,23 @@
     const first = normOne(o, text, ctx);
     if (first.kind === "stock") return first;   // 재고는 한 글 한 묶음(여러 건에 넣지 않음 — 0092)
     const more = (Array.isArray(o.more) ? o.more : []).slice(0, 9).map(x => normOne(Object.assign({}, x && typeof x === "object" ? x : {}, { urgent: o.urgent, lang: o.lang, ko: "", en: "" }), text, ctx));
-    const REQ = ["deliv", "defect", "lost", "clean"], seen = new Set(), list = [];
+    const REQ = ["deliv", "defect", "lost", "clean"], list = [];
     [first].concat(more).forEach(p => {
       if (!REQ.includes(p.kind) && !(p.kind === "none" && p.need === "check" && p !== first)) return;
-      // 한 글에 본관 1203 · 신관 1203: AI 결과에는 동 칸이 없어 둘째 건이 "같은 방"으로 빠졌다 → 글에 나온 순서로 동을 붙이고 「확인 필요」(순서가 틀릴 수 있어 바로 기록하지 않음)
+      // 한 글에 본관 1203 · 신관 1203: AI 결과에는 동 칸이 없어 둘째 건이 "같은 방"으로 빠졌다 → 둘 다 남기고 동은 비움 → 결과 줄에서 건마다 [본관 | 신관]을 고름(짐작하지 않음)
       const P = G.OPS && G.OPS.ChatParse, bl = p.room && P && P.roomBlds ? P.roomBlds(text, p.room) : [];
-      let key = p.room || "?" + list.length, fix = null;
-      if (bl.length > 1) { const b = bl.find(b => !seen.has(p.room + b)); if (!b) return; key = p.room + b; const id = (ctx.rooms[p.room] || []).find(x => x.split("-")[0] === b); fix = { rid: id || "", need: "check" }; }
-      if (seen.has(key)) return; seen.add(key);
+      //   같은 방이라도 종류가 다르면(하자 + 불출) 둘 다 남긴다 — 예전에는 둘째 요청이 사라졌음. 같은 방 불출 둘은 하나로 합침(같은 물건의 수가 다르면 확인 필요)
+      const same = p.room ? list.filter(q => q.room === p.room && q.kind === p.kind) : [], fix = bl.length > 1 ? { rid: "", need: p.need || "bld" } : null;
+      if (same.length >= Math.max(1, bl.length)) {
+        const q = same[0]; if (bl.length > 1 || p.kind !== "deliv") return;
+        p.items.forEach(x => { const y = q.items.find(z => z.id === x.id); if (!y) q.items = q.items.concat([x]).slice(0, 10); else if (y.qty !== x.qty) q.need = "check"; });
+        if (p.need && !q.need) q.need = p.need; return;
+      }
       const q = Object.assign({}, p, fix); delete q.ko; delete q.en; delete q.lang; delete q.ok; delete q.src; list.push(q);
     });
     if (more.length && list.length >= 2) return { ok: true, src: "ai", kind: "multi", list: list.slice(0, 10), urgent: !!o.urgent, lang: first.lang, ko: first.ko, en: first.en, room: "", rid: "", items: [] };
+    // 합쳐서 한 건이 됐거나(같은 방 불출 둘), 첫 칸은 인사이고 요청이 more에만 있으면 그 한 건
+    if (more.length && list.length === 1) { const q = list[0], I = q.items || []; return Object.assign({}, first, q, { item: I.length ? I[0].id : "", qty: I.length ? I[0].qty : 0 }); }
     return first;
   }
   function normOne(out, text, ctx) {

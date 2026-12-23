@@ -22,12 +22,14 @@
   // "괜찮대요 · 괜찮습니다" = 사양. "괜찮을까요 · 괜찮아요?"처럼 묻는 말은 아님
   const BEDREQ = "(?:시트|침구|이불 ?커버|베개 ?커버|매트리스 ?커버)(?:만|도|를|을|좀)? ?(?:(?:좀|다|모두|새로) ?)*(?:교체|교환|갈아|바꿔)(?! ?(?:했|완료|함(?![가-힣])|됨|해 ?드렸|드렸))";   // 침구를 갈아 달라는 말 — 청소 낱말이 없어도 청소표(침구 교체)
   // 품목 낱말 중 긴 꼴 — DICT.items에 넣으면 AI 프롬프트의 "다른 말" 목록(chat-ai-core withAlias)이 깨져서 따로 둠
-  const ITEMX = { trash: ["쓰레기(?:가|이|도)? ?(?:(?:너무|좀|많이|꽉|또) ?)*(?:많|있|차|찼|쌓|넘)[가-힣]* ?(?:(?:좀|빨리|바로) ?)*(?:수거|버려|치워|비워)"], collect: ["(?:수건|타월)(?:들)?(?:\\s*(?:[0-9]{1,3}|한|두|세|네|다섯)\\s*(?:장|개|매))?(?:을|를|은|도|좀|만)? ?(?:(?:좀|다|모두|전부) ?)*(?:회수|수거|걷어|가져 ?가 ?(?:주|달))"] };
+  const ITEMX = { big: ["(?:바스|큰 ?거)(?= ?(?:(?:한|두|세|석|네|넉|다섯|여섯|일곱|여덟|아홉|열) ?장|하나|둘|셋|넷))"], small: ["(?:페이스|작은 ?거)(?= ?(?:(?:한|두|세|석|네|넉|다섯|여섯|일곱|여덟|아홉|열) ?장|하나|둘|셋|넷))"], trash: ["쓰레기[^,.\\n]{0,12}(?:가져 ?가|회수)", "쓰레기통(?:을|도|좀|만)? ?비워", "쓰레기(?:가|이|도)? ?(?:(?:너무|좀|많이|꽉|또) ?)*(?:많|있|차|찼|쌓|넘)[가-힣]* ?(?:(?:좀|빨리|바로) ?)*(?:수거|버려|치워|비워)"], collect: ["(?:수건|타월)(?:을|를|은|도|좀)? ?(?:[0-9]+ ?장 ?)?(?:다 ?)?(?:내놨|내놓|내놨으|내다 ?놨|내어 ?놓)[^,.\\n]{0,14}(?:가져 ?가|수거|회수|치워)", "(?:수건|타월)(?:들)?(?:\\s*(?:[0-9]{1,3}|한|두|세|네|다섯)\\s*(?:장|개|매))?(?:을|를|은|도|좀|만)? ?(?:(?:좀|다|모두|전부) ?)*(?:회수|수거|걷어|가져 ?가 ?(?:주|달))"] };
+  // 「물」 한 글자는 달라는 말 · 수량 · 거절 말 · 다른 물건이 바로 이어질 때만 생수(재검수 2026-12-23). "바닥에 물이 흥건해요 · 변기 물이 계속 내려가요"는 생수가 아님
+  const WATERW = "(?<![가-힣])물(?![건품들]|티슈)(?=(?:이랑|랑|하고|이나|과|도|을|를|만|은|이)?(?:이?요(?![가-힣]))?\\s*(?:$|[,.!~?\\n+&:x×*)0-9]|(?:매일|하루|날마다|한두|두어|두세|서너|너댓|하나|한|둘|두|셋|세(?!면|탁)|넷|네|다섯|여섯|일곱|여덟|아홉|열|백|몇|여러) ?(?:개|병|박스|세트|통|팩|묶음|요|만|더|\\s|$)|(?:많이|좀|조금|더|또|추가|새로|빨리|지금|바로|먼저|같이) ?(?:$|[0-9]|한|두|세|네|하나|더|주|달|갖|가져|부탁|필요|넣|보내|올려|추가)|주(?!방|차)|달라|달래|갖|가져|부탁|필요|없|떨어|부족|모자|넣|채워|올려 ?(?:주|달)|보내|요청|리필|보충|불출|전달|드렸|드림|드려|줬|못 ?드|안 ?(?:주|줬|왔|받|넣|갖|가져|필요|부족|모자|드|해도)|원하|마실|괜찮|됐|그만|말고|말구|빼고|대신|충분|넉넉|아직|거절|사양|다 ?(?:떨어|마셨|마시|드셨)|쏟|엎|흘렸|차가운|시원한|따뜻한|찬 ?거|수건|타월|휴지|티슈|베개|이불|세제|봉투|바스|페이스|큰|작은))";
   const NOTHX = "괜찮(?:대|다고|다 ?하|다시|습|아요|으시대|으시답|으십|음|으니|고(?! ?싶))(?![^,.\\n]{0,5}[?？])";
   const DICT = {
     items: {   // 품목 id → 다른 말(정규식 조각, 소문자 비교)
       // "물" 앞이 한글이면 생수가 아님(분실물 · 세탁물 · 음식물 · 우편물 · 건물 — 단톡 재생 F1, 2026-12-20), 뒤가 "건 · 품 · 들"이어도 아님(물건 · 물품 · 물들다)
-      water: ["생수", "(?<![가-힣])물(?![건품들]|티슈)", "water", "bottled water", "mineral water"],
+      water: ["생수", WATERW, "water", "bottled water", "mineral water"],
       // 현장 줄임(단톡 대조 2026-12-19): "큰2 · 큰수 2 · 작수 · 작 3 · 페이스2장 · 바스 2장 · big 2 · 2large · 4small" — 숫자가 붙은 "큰 · 작 · 바스 · 페이스 · big · large · small"만(혼자 쓴 "big!"은 대화)
       big: ["바스 ?타월", "바스 ?수건", "큰 ?수건", "대 ?수건", "bath ?towels?", "large towels?", "big towels?", "큰 ?수(?![가-힣])", "큰(?= ?[0-9])", "바스(?= ?[0-9])", "(?<![a-z])big(?= ?[0-9])", "(?<=[0-9] ?)big(?![a-z])", "(?<![a-z])large(?= ?[0-9])", "(?<=[0-9] ?)large(?![a-z])"],
       small: ["페이스 ?타월", "페이스 ?수건", "작은 ?수건", "소 ?수건", "핸드 ?타월", "face ?towels?", "hand ?towels?", "small towels?", "작 ?수(?![가-힣])", "작(?= ?[0-9])", "페이스(?= ?[0-9])", "(?<![a-z])small(?= ?[0-9])", "(?<=[0-9] ?)small(?![a-z])"],
@@ -47,20 +49,20 @@
     // 수건만 말하면 바스 타월로 본다(가장 흔한 요청). 결과 줄에서 1번 고칠 수 있음
     towelFallback: ["(?<!키친 ?|발 ?)수건", "(?<!키친 ?|발 ?)타월", "(?<!paper )(?<!kitchen )towels?"],
     // 위험(재검수 2026-12-23): AI를 기다리지 않고 규칙에서 바로 긴급 하자. "나는지 확인"처럼 묻는 꼴도 긴급(안전한 쪽) · "청소 연기해 주세요 · 불꽃놀이 · 담배 연기"는 아님
-    emerg: ["불꽃(?! ?놀이)", "스파크", "(?<!담배 ?)연기(?:가|도|만)? ?(?:(?:조금|좀|막|계속) ?)*(?:나(?!중)|난|났|남(?![가-힣])|올라|자욱|차(?!후)|새|보여)", "(?:타는|탄) ?(?:냄새|내(?![가-힣]))(?! ?(?:는 |가 )?(?:안 ?[나난날났]|없))", "가스 ?(?:냄새|누출|가? ?새(?![로것]))(?! ?(?:는 |가 )?(?:안 ?[나난날났]|없))", "쓰러(?:졌|지|진|져)", "의식(?:이|을)? ?(?:없|잃|불명)", "갇(?:혔|혀|힘|히)", "(?<![가-힣])피(?:가|를)? ?(?:나(?!무|콜|눠)|났|남(?![가-힣])|흘)", "다(?:쳤|치셨|치신|침(?![가-힣]))", "폭발", "숨(?:을|이)? ?(?:못|안) ?쉬", "호흡 ?곤란", "발작", "심정지", "흉기", "폭행", "(?:물|변기|욕조|세면대|배수구)[^,.\\n]{0,8}넘(?:쳐|칩|침|치고|치는|쳤)", "누전", "감전", "합선", "물바다", "침수", "(?:물|천장|천정)[^,.\\n]{0,8}쏟아(?:져|지|짐|졌|집)", "화재(?! ?(?:경보 ?기|감지|보험|대피|예방))", "(?<![가-힣])불(?:이)? ?(?:났|붙)",
-            "sparks?(?![a-z])", "gas (?:smell|leak)", "burning smell", "smoke (?:coming|from|in|is|alarm|everywhere)", "(?:see|smell|there is|there's) (?:some |a lot of )?smoke", "(?:guest|someone|person) (?:collapsed|fainted|unconscious)", "trapped"],
+    emerg: ["불꽃(?! ?놀이)", "스파크", "(?<!담배 ?)연기(?:가|도|만)? ?(?:(?:조금|좀|막|계속) ?)*(?:나(?!중)|납|난|났|남(?![가-힣])|올라|자욱|차(?!후)|새|보여)", "(?:타는|탄) ?(?:냄새|내(?![가-힣]))(?! ?(?:는 |가 )?(?:안 ?[나난날났]|없))", "가스 ?(?:냄새|누출|가? ?새(?![로것]))(?! ?(?:는 |가 )?(?:안 ?[나난날났]|없))", "쓰러(?:졌|지|진|져)", "의식(?:이|을)? ?(?:없|잃|불명)", "갇(?:혔|혀|힘|히)", "(?<![가-힣])피(?:가|를)? ?(?:나(?!무|콜|눠)|납|났|남(?![가-힣])|흘)", "다(?:쳤|치셨|치신|침(?![가-힣]))", "폭발", "숨(?:을|이)? ?(?:못|안) ?쉬", "호흡 ?곤란", "발작", "심정지", "흉기", "폭행", "(?:물|변기|욕조|세면대|배수구)[^,.\\n]{0,8}넘(?:쳐|칩|침|치고|치는|쳤)", "(?:뭐가|뭔가|무언가|콘센트|전선|플러그|멀티 ?탭|이불|커튼|냄비|전자레인지)[^,.\\n]{0,8}(?:타(?:요|고|는|네|올)|탔)", "가스 ?불(?:이|을)? ?안 ?꺼", "피(?:를|가)? ?토", "(?:손님|사람|아이|아기|고객|분)(?:이|가|께서)? ?(?:[가-힣]+에서 ?)?(?:떨어(?:졌|지셨)|추락|굴러|구르|굴렀)", "(?:손|발|팔|다리|얼굴|머리|유리|칼)[^,.\\n]{0,6}(?:베였|베었|베이|(?<=손|손가락)[^,.\\n]{0,3}찢어졌)", "(?:물|국|기름|불|손|팔|다리)[^,.\\n]{0,4} ?데(?:였|었|이셨)", "(?:취한|모르는|낯선|수상한) ?(?:사람|남자|여자|분)", "(?:손님|사람|아이|아기|고객|분)[^,.\\n]{0,12}(?:안|못) ?(?:일어나(?!셨는)|깨어|움직(?!이는))", "(?:손님|사람|아이|아기|고객|분)[^,.\\n]{0,8}움직이(?:지|질) ?않", "숨 ?소리", "(?:가슴|심장)(?:이|을)? ?(?:너무 ?|많이 ?)?(?:아프|아파|통증|답답|조[이여])", "통증", "미끄러(?:지셨|졌|지심|져서)", "늘어졌", "울면서", "(?:손님|고객|사람|아이|아기|할머니|할아버지|아버지|어머니)[^,.\\n]{0,8}넘어(?:지셨|졌|지심)", "(?:얼굴|입술)[^,.\\n]{0,6}(?:파래|파랗|창백)", "약을? ?(?:너무 ?)?많이 ?(?:드|먹)", "(?:발|손|팔|다리)에 ?박[혔힘]", "매달려 ?있", "말을? ?(?:잘 ?)?못 ?하(?:세|시)", "(?:못|안) ?나오(?:세|시|신(?!대)|고 ?(?:있|계))", "(?:천장|천정|벽)[^,.\\n]{0,6}(?:처졌|처져|휘었|갈라)", "(?:전선|플러그|콘센트|멀티 ?탭|충전기|배터리)[^,.\\n]{0,6}(?:녹|부풀)", "고열|열이 ?(?:너무 ?|많이 ?|심하게 ?)?(?:나(?!와)|납|난|났|3[89] ?도|4[0-2] ?도)", "문(?:을|이)? ?(?:계속 ?|자꾸 ?|막 ?)?(?:두드(?!려도)|두들)", "무섭", "알레르기[^,.\\n]{0,12}(?:올라|부|반응|왔|심)", "(?:얼굴|입술|목|눈)(?:이|가)? ?(?:너무 ?|많이 ?)?부(?:었|어(?!요 ?주))", "누전", "감전", "합선", "물바다", "침수", "(?:물|천장|천정)[^,.\\n]{0,8}쏟아(?:져|지|짐|졌|집)", "(?:화재 ?)?경보(?: ?기|음|벨)?(?:가|이|도)? ?(?:(?:계속|자꾸|막|또|지금) ?)*(?:울(?!리지 ?않)|안 ?꺼|안 ?멈)", "화재(?! ?(?:경보|감지|보험|대피|예방|안내|훈련|점검))", "불길", "불이야", "(?:연기|탄내|타는 ?냄새|가스 ?(?:냄새)?|누전|불꽃)[^,.\n]{0,16}(?:다시|아직도?|또|계속|여전히) ?(?:나(?!갔)|난|남(?![가-힣])|새|올라|튀)", "매캐", "(?<![0-9])119(?![0-9]|호)", "구급차", "앰뷸런스|엠뷸런스", "응급(?! ?(?:키트|상자|약|함|처치 ?세트))", "(?<!한)숨(?:을|이|도)? ?(?:(?:잘|제대로) ?)*(?:못|안|차)", "기절", "실신", "경련", "질식", "의식(?:이|을)? ?(?:흐|희미)", "자해", "자살", "투신", "뛰어 ?내리", "무너(?!지지 ?않)", "내려 ?앉", "(?:문|창문|현관)(?:을|이)? ?(?:(?:막|계속|자꾸) ?)*부(?:수|숴|쉈)", "(?<!아)침입", "도둑", "칼(?:을|로) ?(?:들|휘|위협|찔)", "협박", "비명", "살려", "(?:몸 ?)?싸(?:우|움|웁)", "때(?:리|렸)", "(?:물|배관|수도|파이프|보일러|호스)(?:이|가|관|관이)? ?터(?:졌|져|진|짐)", "(?:물|수도)[^,.\n]{0,8}(?:콸콸|뿜)", "화상(?! ?(?:통화|회의|채팅|미팅|연고))", "피(?:가|를)? ?(?:많이|계속|엄청|안 ?멈)", "(?<![가-힣])불(?:이)? ?(?:났|붙)",
+            "sparks?(?![a-z])", "gas (?:smell|leak)", "burning smell", "(?<![a-z])(?:on )?fire(?! ?(?:extinguisher|works?|place|escape|exit|door|drill|insurance|pit))(?![a-z])", "flood(?:ing|ed|s)?(?![a-z])", "(?:can'?t|cannot|not|trouble|difficulty) breath", "water (?:is )?(?:everywhere|pouring|gushing)", "bleeding", "ambulance", "collaps", "passed out", "heavy smoke", "unconscious", "suicid", "explo(?:sion|ded)", "(?:smell|something|is) (?:something )?burning", "(?:smoke detector|fire alarm|alarm)[a-z ]{0,20}(?:beep|ring|going off|went off)", "smoke (?:coming|from|in|is|alarm|everywhere)", "(?:see|smell|there is|there's) (?:some |a lot of )?smoke", "(?:guest|someone|person) (?:collapsed|fainted|unconscious)", "trapped"],
     defect: ["(?:온수|뜨거운 ?물|샤워기? ?물)[^,.\\n]{0,8}(?:미지근|차가|차갑|안 ?따뜻|안 ?뜨거)", "(?:인터넷|와이파이|wi-?fi)(?:이|가|도)? ?(?:(?:너무|자꾸|계속|좀|많이|잘) ?)*(?:느[려리림]|끊|안 ?(?:잡|돼|되|터)|약(?:해|하|함))", "계속 ?(?:켜져|울려|울리|울림)", "(?:이상한|이상하게|삐걱|덜컹|삐|웅웅)[^,.\\n]{0,6}소리", "삐걱", "안 ?(?:시원|따뜻|뜨거|뜨겁)", "(?:소리|진동)(?:가|이|도)? ?(?:(?:너무|좀|많이|계속|엄청) ?)*(?:심[하해함한합]|크[네게]|커요|시끄)",
              "(?:에어컨|티비|tv|세탁기|건조기|냉장고|스타일러|보일러|변기|샤워기|수전|세면대|전등|조명|도어락|인덕션|전자레인지|환풍기|온수|난방|콘센트|창문|방충망)(?:도|를|을|좀|이|가)? ?(?:(?:좀|한 ?번|빨리|바로|지금) ?)*(?:봐 ?(?:주|달)|점검(?! ?(?:중|완료|했|끝|예정|하러|마쳤|다녀))|확인 ?(?:부탁|해 ?주|필요))", "고장",
              // 2026-12-23 재검수 A9 나머지: 배터리 · 전구 교체, 기계 멈춤("비 멈췄어요"는 아님)
              "(?:배터리|건전지|밧데리|battery|batteries) ?(?:가|를|을|도|좀)? ?(?:교체|교환|갈아|없|다 ?(?:됐|된|돼|닳)|방전|나갔|나감|부족|dead|low|replace)", "방전", "(?:전구|전등|형광등|필터) ?(?:을|를|도|좀)? ?(?:교체|교환|갈아)", "replace (?:the )?(?:door ?lock |remote )?(?:batter|bulb|filter)",
              "(?:세탁기|건조기|에어컨|냉장고|엘리베이터|엘베|스타일러|보일러|환풍기|정수기|제습기|히터|온풍기|기계)(?:가|이|도|는)? ?(?:(?:자꾸|또|계속|갑자기|중간에|도중에|안) ?)*멈(?:춤|췄|춰|춥|추)", "(?<!면 ?)안 ?(?:돼|됨|됩|된(?!다면)|되(?=네|고|어|는|서|요|나(?!요)|니|구|지|ㅁ|\\s|$))", "안 ?나(?:와|옴|옵|온(?!다면)|오(?!면|던|셨|신|시|세|셔))", "안 ?켜", "안 ?꺼", "안 ?(?:열리|잠기|닫히|눌리|켜지|꺼지)(?!면|던)", "안 ?(?:열|눌)(?:려|린(?!다면)|립|림)", "안 ?잠(?:겨|긴|깁|김)", "안 ?닫(?:혀|힌|힙|힘)", "안 ?먹(?:혀|힌|힙|힘)", "누수",
              // 2026-12-23 재검수 A9(현장 말): 작동 안합니다 · 전등 나감 · 바퀴벌레 · 시끄럽대요. "손님 나감"은 하자가 아님(전등 · 불 · 전기처럼 물건이 있을 때만)
-             "(?:작동|동작|가동|반응)(?:이|을|도|은)? ?(?:잘 ?)?(?:안|못|불)", "오작동", "(?:전등|형광등|조명|전구|전기|(?<![가-힣])불|(?<![가-힣])등|led|램프|차단기|퓨즈|티비|tv)(?:이|가|도|은)? ?(?:(?:다|또|자꾸|한 ?개|하나|두 ?개) ?)*나(?:감|갔|갑|간(?!다면)|가(?=요|네|서|고|있))", "벌레", "시끄(?:럽(?!지 ?않)|러(?!울 ?수))", "부러(?:졌|짐|진|져)", "정전", "안 ?내려 ?(가|갑|감|와|옴|옵|오)", "헛돌", "먹통", "까맣게|까매|검은 ?화면", "(?:리모컨|버튼|스위치|키패드|터치)[^,.\\n]{0,4}안 ?먹", "(?:온도|수압|불|블라인드|커튼|변기 ?커버)[^,.\\n]{0,4}안 ?올라", "(?:냉장고|에어컨|세탁기|환풍기|실외기|건조기|도어락|벽|천장|보일러)[^,.\\n]{0,8}소리(?! ?(?:안|없))", "삑삑|삐삐|삐익", "깜빡", "(?:현관|방|욕실|화장실)?문(?:에서)? ?소리(?! ?(?:안|없))", "(?:헤드|손잡이|나사|문고리|선반|수전|호스|버튼|경첩|봉|고리|다리|콘센트)[^,.\\n]{0,5}(?:빠졌|빠짐|빠져|떨어졌|떨어짐|헐거|흔들)", "안 ?빠져", "넘쳐", "새요", "샌다", "막힘", "막혔", "역류", "깨짐", "깨졌", "깨져", "파손", "곰팡이", "냄새", "소음", "고쳐", "수리", "점검 ?필요",
+             "(?:작동|동작|가동|반응)(?:이|을|도|은)? ?(?:잘 ?)?(?:안|못|불)", "오작동", "(?:전등|형광등|조명|전구|전기|(?<![가-힣])불|(?<![가-힣])등|led|램프|차단기|퓨즈|티비|tv)(?:이|가|도|은)? ?(?:(?:다|또|자꾸|한 ?개|하나|두 ?개) ?)*나(?:감|갔|갑|간(?!다면)|가(?=요|네|서|고|있))", "벌레", "시끄(?:럽(?!지 ?않)|러(?!울 ?수))", "부러(?:졌|짐|진|져)", "정전", "안 ?내려 ?(가|갑|감|와|옴|옵|오)", "헛돌", "먹통", "까맣게|까매|검은 ?화면", "(?:리모컨|버튼|스위치|키패드|터치)[^,.\\n]{0,4}안 ?먹", "(?:온도|수압|불|블라인드|커튼|변기 ?커버)[^,.\\n]{0,4}안 ?올라", "(?:냉장고|에어컨|세탁기|환풍기|실외기|건조기|도어락|벽|천장|보일러)[^,.\\n]{0,8}소리(?! ?(?:안|없))", "신호(?:가|도)? ?(?:없|안 ?잡)", "(?:난방|온수|불|전기|보일러|물|가스|와이파이|인터넷|화면|전원|텔레비전|티비|tv)(?:이|가|도|은|는)? ?안 ?들어(?:오|와|온|옴|옵)", "삑삑|삐삐|삐익", "깜빡", "(?:현관|방|욕실|화장실)?문(?:에서)? ?소리(?! ?(?:안|없))", "(?:헤드|손잡이|나사|문고리|선반|수전|호스|버튼|경첩|봉|고리|다리|콘센트)[^,.\\n]{0,5}(?:빠졌|빠짐|빠져|떨어졌|떨어짐|헐거|흔들)", "안 ?빠져", "넘쳐", "새요", "샌다", "막힘", "막혔", "역류", "깨짐", "깨졌", "깨져", "파손", "곰팡이", "냄새", "소음", "고쳐", "수리", "점검 ?필요",
              "broken", "leak", "not working", "doesn'?t work", "won'?t", "clogged", "no hot water", "dripping", "smell", "noisy", "repair"],
     lost: ["두고 ?(?:나)?(?:감(?!사)|갔|가[셨신심])", "두고 ?감", "두고 ?가", "놓고 ?감", "놓고 ?가", "분실", "습득", "잃어버", "lost", "left behind", "forgot", "found (a |an |the )?"],
     lostThings: ["지갑", "여권", "충전기", "휴대폰", "핸드폰", "안경", "시계", "반지", "목걸이", "귀걸이", "카드", "wallet", "passport", "charger", "phone", "glasses", "watch", "ring"],
     hand: ["다음 ?근무", "인수인계", "야간에", "주간에", "내일 ?아침", "handover", "next shift"],
-    negate: ["(?:배터리|건전지|밧데리|전구|전등|형광등|필터)[^,.\\n]{0,4}(?:(?:교체|교환) ?(?:했|하였|완료|함(?![가-힣])|됨|해 ?드렸)|갈았|갈아 ?드렸)", "벌레.{0,8}(?:잡았|처리했|치웠|없어졌|없습니다|없어요)", "아님", "아니에요", "아닙니다", "고쳤", "해결", "됐어요", "되었습니다", "됐습니다", "취소", "안 ?주셔도", "진행 ?안 ?(주|하)셔도", "드렸어요", "드렸습니다", "완료했", "전달했", "갖다 ?드렸", "넣어 ?드렸", "켜 ?드렸",
+    negate: ["(?:배터리|건전지|밧데리|전구|전등|형광등|필터)[^,.\\n]{0,4}(?:(?:교체|교환) ?(?:했|하였|완료|함(?![가-힣])|됨|해 ?드렸)|갈았|갈아 ?드렸)", "벌레.{0,8}(?:잡았|처리했|치웠|없어졌|없습니다|없어요)", "아님", "아니에요", "아닙니다", "고쳤(?!다던|다는데|는데|던|지만)", "해결", "됐어요", "되었습니다", "됐습니다", "취소", "안 ?주셔도", "진행 ?안 ?(주|하)셔도", "드렸어요", "드렸습니다", "완료했", "전달했", "갖다 ?드렸", "넣어 ?드렸", "켜 ?드렸",
              "fixed", "solved", "resolved", "cancel", "never ?mind", "delivered", "done"],
     how: { hangbell: ["문고리.{0,3}(벨|노크)", "hang.{0,6}(ring|bell|knock)"], hang: ["문고리", "door ?handle", "hang"], hand: ["직접", "벨 ?누르", "벨링", "hand (it )?to", "in person"],
            enter: ["부재", "외출", "안 ?계시", "guest (is )?out"], front: ["프론트로", "프론트에 ?(두|맡)", "to (the )?front"] },
@@ -100,11 +102,11 @@
   };
   // "물" + 새다 · 떨어지다 · 안 나오다 · 안 내려가다 · 차다 … = 생수가 아니라 하자(2026-12-22: "에어컨 물 떨어져요"가 생수 1병 불출이 됨). "물 세 병" · "차가운 물 2병"은 생수
   const WADV = "(?:이|도|은)? ?(?:(?:조금씩|계속|자꾸|뚝뚝|똑똑|많이|좀|막|가득|잘|또|너무) ?)*";
-  const WLEAK = new RegExp("물" + WADV + "(?:안 ?(?:멈|잠[기겨긴김깁])|새(?! ?(?:걸|것|거|로|병))|세(?! ?(?:병|개|박스|세트|셋트|통|트|팩|묶음))|샘|샙|샜|안 ?(?:나오|나옴|나옵|나와|내려|빠|뜨거|따뜻)|못 ?내려|뜨겁지|따뜻하지|미지근|차가워|차갑(?!게)|차(?=요|고|서|네|오|올| ?있|는|습)|찼|고여|고이|고임|고였|넘치|넘침|넘쳐|넘칩|흘러|흐르|역류)"
+  const WLEAK = new RegExp("물" + WADV + "(?:흥건|튀|안 ?(?:멈|잠[기겨긴김깁])|새(?! ?(?:걸|것|거|로|병))|세(?! ?(?:병|개|박스|세트|셋트|통|트|팩|묶음))|샘|샙|샜|안 ?(?:나오|나옴|나옵|나와|내려|빠|뜨거|따뜻)|못 ?내려|뜨겁지|따뜻하지|미지근|차가워|차갑(?!게)|차(?=요|고|서|네|오|올| ?있|는|습)|찼|고여|고이|고임|고였|넘치|넘침|넘쳐|넘칩|흘러|흐르|역류)"
     + "|water.{0,15}(?:drip|not (?:coming|draining|running)|overflow)", "i");
   const WDROP = new RegExp("물" + WADV + "(?:다 ?)?떨어", "i"), WPLACE = /에어컨|천장|천정|벽|배관|파이프|세면대|싱크|수전|수도|샤워|욕실|화장실|변기|세탁기|스타일러|보일러|창문|실외기|환풍|전등|조명|aircon|ceiling/i, WADROP = /물(?:이|도|은)? ?(?:(?:많이|좀|막|또) ?)*(?:조금씩|계속|자꾸|뚝뚝|똑똑)|에서 ?물/;
   // "화장실 물 (필요 없이) 계속 나와요" = 안 잠기는 물 → 하자. "세면대 물"처럼 자리에 붙은 물은 수를 안 썼으면 생수로 짐작하지 않음(재검수 추가, 2026-12-23)
-  const WRUN = /물(?:이|도|은)?[^.,!?\n]{0,10}?(?:계속|자꾸|멈추지 ?않고|안 ?멈추고) ?(?:나와|나옵|나옴|나온|나오(?!면)|흐|흘)/i;
+  const WRUN = /물(?:이|도|은)?[^.,!?\n]{0,10}?(?:계속|자꾸|멈추지 ?않고|안 ?멈추고) ?(?:나와|나옵|나옴|나온|나오(?!면)|내려|흐|흘)/i;
   const WAT = /(?:화분|꽃|화장실|세면대|변기|싱크대?|샤워기?|욕실|욕조|수전|수도|배수구|천장|천정|에어컨|세탁기|벽)(?:에서|에|의|쪽)? ?물/i;
   // 또 달라는 말(대표 결정 472 = 가): 같은 방 · 같은 물건이라도 새 불출. "더블 · 더러워 · 또는 · 추가 요금"은 아님
   const MORE = /(?<![가-힣])(?:(?:조금|좀|하나|한 ?개) ?)?더(?![가-힣])|(?:[병개장롤팩통매]|좀|하나|박스|세트) ?더(?![블러])|(?<![가-힣])더 ?(?:요|주|부탁|갖|가져|필요|넣|드|보내|있)|(?<![가-힣])또(?![는한가-힣])|(?<![가-힣])또 ?(?:주|부탁|갖|가져|필요|보내)|추가(?! ?(?:요금|비|결제|금액|차지|로 ?필요 ?없))|(?<!no )(?<![a-z])(?:more|extra|another|additional)(?![a-z])/i;
@@ -122,13 +124,16 @@
   const THING = "물|온수|냉수|티비|tv|화면|채널|영상|바람|소리|전기|불|신호|와이파이|wi-?fi|인터넷|에어컨|난방|히터|가스|샤워|수도|수압|water|제습|환풍";
   const PERSONOUT = /(?:손님|고객|게스트|투숙객|일행|분들?|guest|퇴실|체크 ?아웃|아직)(?:이|가|은|는|께서)? ?(?:(?:아직|방에서|객실에서|안에서|밖으로) ?)*안 ?나[가-힣]*/g, THINGOUT = new RegExp("(?:" + THING + ")(?:이|가|은|는|도)? ?(?:(?:아직|잘|아예|전혀|계속|하나도) ?)*안 ?나(?:와|왔|옴|옵|온|오(?!면|던))", "i");
   // 끝난 위험 · 고장(재검수 2026-12-23): "타는 냄새 확인했는데 이상 없습니다 · 침수됐던 물 다 뺐습니다" = 알리는 말, "연기 났다가 멈췄어요" = 확인 필요, "확인했는데 계속 나요 · 다시 고장" = 지금 나고 있음
-  const ENDSURE = /이상 ?(?:은 ?|이 ?)?없(?!이)|문제 ?(?:는 ?|가 ?)?없(?!이)|정상(?! ?(?:이|은)? ?(?:아니|안))|해결|고쳤(?!으)|오작동(?:이었|이래)|(?:다|모두|전부) ?(?:뺐|빼 ?냈|치웠|닦|껐)|(?:교체|수리|조치|처리|배수) ?(?:다 ?)?(?:완료|했|마쳤|끝)/g, ENDSOFT = /멈췄|멎었|사라졌|없어졌|괜찮아졌|(?:이제|지금은?) ?안 ?(?:나|새)/;
+  const ENDSURE = /이상 ?(?:은 ?|이 ?)?없(?!이)|문제 ?(?:는 ?|가 ?)?없(?!이)|정상(?! ?(?:이|은)? ?(?:아니|안))|해결|고쳤(?!으|다던|다는데|는데|던|지만)|(?:이제|이젠|지금)(?:은|는)? ?(?:다 ?)?괜찮(?!은지|나|을)|오작동(?:이었|이래)|(?:다|모두|전부) ?(?:뺐|빼 ?냈|치웠|닦|껐)|(?:교체|수리|조치|처리|배수) ?(?:다 ?)?(?:완료|했|마쳤|끝)|점검 ?(?:다 ?|이 ?|은 ?)?(?:완료|끝(?:났|냈|내|남|$)|마쳤)/g, ENDSOFT = /멈췄|멎었|사라졌|없어졌|괜찮아졌|(?:이제|지금은?) ?안 ?(?:나|새)/;
   const AGAIN = /(?:계속|지금도|아직도?|여전히|또|다시|재발)[^,.\n]{0,8}(?:나(?!았)|난|남|났|새|샌|고장|넘|안 ?되|안 ?돼|올라|울|막|발생|그대로)/;
   const endState = t => {   // "" = 지금 일 · "sure" = 끝남 · "soft" = 모름
     if (AGAIN.test(t)) return ""; let last = -1; DICT.emerg.concat(DICT.defect).forEach(p => { for (const m of t.matchAll(new RegExp(p, "gi"))) last = Math.max(last, m.index); });
     for (const m of t.matchAll(ENDSURE)) if (m.index + m[0].length > last && !/^[가-힣]{0,3}(?:는데|지만|으나|더니|는지|나요|까요)/.test(t.slice(m.index + m[0].length))) return "sure";
     return any(t, DICT.emerg) && ENDSOFT.test(t) ? "soft" : "";
   };
+  // 사람 안전 종류(대표 결정 485 = 가): "fire" 불 · 연기 · 가스 · "person" 다침 · 쓰러짐 · 갇힘 · 위협 · "" 시설 긴급(누수 · 누전 · 무너짐). 이 기기 전용 칸 sos — 서버 해석 칸이 받을 때까지(DB 규칙 0103) 보내지 않음
+  const SOSF = /불꽃|스파크|연기|타는|탄 ?내|탄 ?냄새|가스|녹|부풀|alarm|detector|화재|경보|불길|불이야|매캐|폭발|(?<![가-힣])불(?:이)? ?(?:났|붙)|타(?:요|고|네|올)|탔|spark|smoke|burning|fire|gas |explo/, SOSP = /쓰러|의식|갇|(?<![가-힣])피(?:가|를)? ?|다(?:쳤|치셨|치신|침)|숨|호흡|발작|심정지|기절|실신|경련|질식|자해|자살|투신|뛰어 ?내리|감전|추락|떨어|가슴|심장|통증|미끄러|늘어졌|울면서|넘어|파래|파랗|창백|약을?|박[혔힘]|매달려|말을?|나오|고열|열이|두드|두들|무섭|알레르기|부었|부어|굴러|구르|굴렀|베|찢어|데(?:였|었|이셨)|취한|모르는|낯선|수상한|일어나|깨어|움직|흉기|폭행|침입|도둑|칼|협박|비명|살려|싸(?:우|움|웁)|때(?:리|렸)|화상|부(?:수|숴|쉈)|119|구급차|앰뷸런스|엠뷸런스|응급|trapped|passed|breath|bleed|ambulance|collaps|faint|unconscious|suicid/;
+  const sosOf = t => { const M = DICT.emerg.map(p => new RegExp(p, "i").exec(t)).filter(Boolean).map(m => m[0]); return M.some(x => SOSF.test(x)) ? "fire" : M.some(x => SOSP.test(x)) ? "person" : ""; };
   const isDefectText = t0 => { const t = t0.replace(new RegExp(NOTCLEANED.source, "g"), " ").replace(NOTFAULT, " "); return THINGOUT.test(t) || isDefectOf(t.replace(PERSONOUT, " ")); };
   const isDefectOf = t => any(t, DICT.emerg) || any(t, DICT.defect) || WLEAK.test(t) || WRUN.test(t) || (WDROP.test(t) && (WPLACE.test(t) || WADROP.test(t)));
   const NOKIND = " ?(?:교체|교환|갈이|수거|정리|커버)?(?:는|은|도|를|을)? ?(?:안 ?(?:하고|해도|하셔도|하구|함|갈아도|갈고|바꿔도|바꾸고|버려도)|말고|빼고|제외|필요 ?없|하지 ?(?:말|마|않)|그대로 ?두|괜찮)";
@@ -140,7 +145,26 @@
   const ASKGIVEN = /(?:드렸|줬|주셨|넣었|전달 ?(?:했|하셨)|놨|놓았|채웠|받으셨|왔|들어가도 ?(?:되|될|돼))[가-힣]{0,3}(?:나요|까요|가요|는지|은지|[?？])/;   // "수건 갖다드렸나요" = 묻는 말(완료 아님)
   const isAskOnly = t => !any(t, DICT.emerg) && (((ASKWHEN.test(t) || ASKDONE.test(t)) && !REQW.test(t)) || ASKFEE.test(t) || ASKASK.test(t) || ASKGIVEN.test(t) || (/(?:(?:었|았|했|셨|됐|였|갔|왔|있|없|되|시|오|가|주|쓰|드리|맞)나요|[은한인던]가요)[?？.!~\s]*$/.test(t) && !isDefectText(t) && !REQW.test(t) && !/가능|될까|되나|수 ?있/.test(t)));   // "~나요"로 끝나면 묻는 말 — "가능한가요 · 되나요 · 주실 수 있나요"는 부탁
   // 글 전체가 묻는 말인지: 따로 떨어진 요청 마디("수건 있는지 확인해 주시고 생수 2병 주세요"의 생수)가 있으면 아님
-  const allAsk = t => { if (!isAskOnly(t)) return false; const L = t.split(CLAUSE).filter(Boolean), q = L.filter(isAskOnly); return !q.length || !L.some(x => !isAskOnly(x) && (new RegExp(ITEMW, "i").test(x) || CLEANW.test(x)) && (REQW.test(x) || HASQ.test(x.replace(/[0-9]{3,4}/g, " ")))); };
+  const allAsk = t => { if (!isAskOnly(t)) return false; const L = t.split(CLAUSE).filter(Boolean), q = L.filter(isAskOnly); return !q.length || !L.some(x => !isAskOnly(x) && (new RegExp(ITEMW, "i").test(x) || CLEANW.test(x)) && (REQW.test(x) || ITEMN.test(x) || HASQ.test(x.replace(/[0-9]{3,4}/g, " ")))); };
+  // 기록을 만드는 조건(Ops 판단 2026-12-23): 물건 말과 같은 토막에 달라는 말이나 수가 있거나, 호수 + 물건뿐인 짧은 글일 때만. 없으면 「확인 필요」, 직원이 알리는 말(REPORT)이면 기록 없음
+  const WANT = /부탁|주세|주셔|주십|주실|주시|주면|줘(?!서)|줬으면|좋겠|주라|충분(?:하지|치) ?않|달라|달래|달랍|드려 ?(?:주|달)|바랍|바라|원하|원해|필요|부족|모자|요청|추가|교체|교환|바꿔|갈아|리필|보충|불출|갖다|가져다|가져와|올려(?! ?(?:놨|뒀|둠|놓))|보내|갖고 ?와|가지고 ?와|들고 ?와|쓰신|쓰시겠|덮으신|덮으시|받고 ?싶|깔아|넣어 ?(?:주|달)|채워|챙겨 ?(?:주|달)|빌려|없대|없다|없어|없습|없음|없는|없네|없으|없고|(?:안|못) ?(?:왔|받|주|줬|갖)|떨어(?:졌|져|짐|진)|다 ?(?:썼|쓰셨|쓰신|마셨|드셨|씀)|(?:거|것|걸)(?:로|으로)? ?(?:하나|둘|셋|[0-9]+)(?![가-힣]{2})|더|또|한 ?번|있을까|있나|있어요 ?[?]|될까|되나|가능|수거|회수|가져 ?가|내놨|찾으|찾아|급|어디|언제|please|pls|plz|need|want|bring|send|give|get|more|lots|many|extra|another|additional|some|request|ask|no |not? |out of|can |could |refill|replace|change|collect/i;
+  const REPORT = /(?:가지고|갖고|들고|챙겨서?) ?(?:(?:지금|바로|곧|금방) ?)*(?:올라|내려|가(?!져)|갑|갈|이동)|(?:올라|내려|들어|가지러|갖다 ?주러|가져다 ?주러) ?(?:갑니다|갈게|가요|가겠|가는 ?중|간다)|(?:갑|왔습|갔습|했습|뺐습|놓았습|받았습|회수했|정리했|치웠|확인했|챙겼|준비했|세팅했)(?:니다)?|(?:하|치우|정리하|준비하|세는|채우)는 ?중|겠습니다|할게요|갈게요/;
+  function unasked(t, its, rooms) {   // "" = 달라는 글 · "report" = 알리는 말 · "check" = 달라는 말인지 모름
+    const t1 = t.replace(new RegExp("(?<![0-9])(?:" + (rooms.join("|") || "-") + ")(?![0-9])\\s*호?", "g"), m => " ".repeat(m.length)); let rep = false, unk = false, want = false;
+    const L = t1.split(CLAUSE).filter(x => x && x.trim()), II = new RegExp(ITEMW, "i"), hit = L.filter(x => II.test(x)); if (!hit.length || its.some(x => x.unit === "세트")) return "";
+    let at = 0; const pos = new Map(); L.forEach(x => { const i = t1.indexOf(x, at); pos.set(x, [i, i + x.length]); at = i + x.length; });
+    hit.forEach(x => {
+      if (/(?:갖다|가져다|올려|채워|넣어|전달해?) ?(?:드리겠|드릴게|놓겠|놓을게)|사용(?:하셨|했)(?:습니다|어요)/.test(x) || (/(?:마쳤|완료|끝냈|끝났|확인|이상 ?무)(?:습니다|어요|했습니다|했어요|함|요)?[\s.!~]*$/.test(x) && !/부탁|주세|요청|달/.test(x))) { rep = true; return; }
+      if (WANT.test(x)) { want = true; return; }
+      if (REPORT.test(x)) { rep = true; return; }
+      { const [a, b] = pos.get(x); if (its.some(i => i.tok && i.at >= a && i.at < b)) { want = true; return; } }
+      const n = L.indexOf(x) + 1, y = x.replace(new RegExp(ITEMW, "gi"), " ").replace(/[0-9]+ ?시(?: ?[0-9]+ ?분)?(?:까지|에|쯤|전)?/g, " ").replace(SIZE, " ").replace(/(?<![a-z])(?:main|new|annex|building)(?![a-z])/g, " ").replace(/본관|신관|(?<![가-힣])(?:이?랑|하고|와|과|및|도|만|을|를|은|는|이|가|좀(?:요|여)?|요|이?요|여|이여|문고리|문 ?앞|문앞에?|벨|노크|새|새로|큰|작은|흰|차가운|시원한|따뜻한|지금|빨리|바로|오늘|손님|고객님?|객실|방|호|교체|네|넵|본인|본|신)(?![가-힣])/g, " ").replace(/[^가-힣a-z]/g, "");
+      if (y.length <= 1 || (L[n] && WANT.test(L[n]) && !II.test(L[n]) && !lnounRest(L[n]))) return;
+      unk = true;
+    });
+    return rep && !want ? "report" : unk ? "check" : "";
+  }
+  const lnounRest = x => x.split(/[^가-힣]+/).some(lnoun);
   const CLGOING = /(?:청소|정비)(?:를|는|은|도)? ?(?:(?:지금|이제|곧|바로|먼저) ?)*(?:하러 ?(?:가|갑|왔)|들어(?:갑|갈게|가요|가겠|왔)|시작(?:합|했|할게|하겠|함(?![가-힣]))|(?:진행 ?)?중(?:입|이에|이라|이에요|임|이요)|하고 ?있|할게|하겠)/;   // "청소 들어갑니다" = 직원이 알리는 말
   const DELAY = /(?:청소|정비)[^,.\n]{0,12}(?:연기(?!가| ?나)|미뤄|미루|늦춰|늦추|나중에)|(?:늦게|나중에)[^,.\n]{0,6}(?:청소|정비)/;   // "청소 연기해 달래요" = 언제인지 모름 → 확인 필요
   const CLDONEONLY = /(?:청소|정비)(?:는|은|도|를)? ?(?:(?:다|이미|방금) ?)*(?:끝냈|끝났|했)(?:어요|습니다|음|슴다|네요)[\s.!~]*$/;   // "청소 다 했어요" = 알리는 말(요청 아님)
@@ -156,11 +180,12 @@
   const QUNIT = "(?:개(?!월)|병|장|롤(?!\\s*휴지)|세트|셋트|박스|통(?!화)|매(?![가-힣]*(?:트|일))|팩|묶음|ea(?![a-z])|pcs|bottles?|rolls?|pieces?|sheets?|sets?(?![a-z]))";
   const KT = { 열: 10, 스물: 20, 스무: 20, 서른: 30, 마흔: 40, 쉰: 50, 예순: 60, 일흔: 70, 여든: 80, 아흔: 90 };
   const KO1 = Object.keys(KNUM).filter(k => /[가-힣]/.test(k) && k !== "열").sort((a, b) => b.length - a.length).join("|"), EN1 = Object.keys(KNUM).filter(k => /[a-z]/.test(k)).join("|");
-  const KEND = "(?=\\s*" + QUNIT + "|[^가-힣a-z]|$)";   // 한글 수 뒤 = 단위 · 띄어쓰기 · 끝("세병" · "세 병")
+  const KEND = "(?=\\s*" + QUNIT + "|(?:만|씩|도|더)?(?:이?요)?(?![가-힣a-z])|$)";   // 한글 수 뒤 = 단위 · 띄어쓰기 · 끝("세병" · "세 병")
   // 수처럼 보이는 것 하나하나(앞의 꼴이 먼저). v(m) = 수 | null(숫자 같은데 못 읽음) | undefined(수량이 아님 — 시각 · 층 · 값 · 날짜)
   const QT = [
     ["[0-9]+(?:\\.[0-9]+)?\\s*(?:~|-|–)\\s*[0-9]+\\s*" + QUNIT, () => null],   // "2~3병"
     ["[0-9]+\\.[0-9]+\\s*" + QUNIT, () => null],
+    ["[0-9]+\\s*\\+\\s*[0-9]+(?=\\s*(?:" + QUNIT + "|[^0-9]|$))", () => null], ["(?:한두|두어|두세|서너|너댓|네댓|네다섯|대여섯|예닐곱)(?=\\s*" + QUNIT + ")", () => null], ["석(?=\\s*장)", () => 3], ["넉(?=\\s*장)", () => 4],
     ["(?:몇|여러|수십|수백|수천)(?=\\s*" + QUNIT + ")", () => null],
     ["(?:(?:a|" + EN1 + ")\\s+)?(?:hundreds?|thousands?|dozens?|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|several)(?![a-z])", () => null],
     ["(?:[0-9]*[일이삼사오육칠팔구]?[십백천만])+[0-9일이삼사오육칠팔구]?" + KEND, m => /^[십백천만]$/.test(m) ? undefined : stockNum(m)],
@@ -194,7 +219,7 @@
   }
   // 품목(at · end · pat이 있는 것)마다 수를 붙임: 바로 뒤("생수 3병" · "water x3") 또는 바로 앞("3병 생수" · "3 water"). 글이 수로 시작하면 앞의 수가 먼저("3장 수건 2병 생수")
   //   수가 없으면 1. 다만 단위까지 쓴 수가 어느 품목에도 안 붙고 남았으면("생수 차가운 걸로 100병") 1로 짐작하지 않고 못 읽음(n null)
-  const JA = /^\s*(?:(?:을|를|은|는|도|만|좀|총|약)(?![가-힣]))?\s*(?:(?:조금 ?|좀 ?)?(?:더|또|추가(?:로)?)(?![가-힣]))?\s*(?:(?:각각|각자|각 ?방에?|방마다|방 ?당)(?![가-힣])|each(?![a-z]))?[\s:=(]*(?:[x×*]\s*)?$/, JB = /^\s*(?:(?:of|짜리|의|(?:more|extra|additional)(?![a-z]))\s*)?(?:[x×*]\s*)?$/;
+  const JA = /^\s*(?:(?:을|를|은|는|도|만|좀|총|약)(?![가-힣]))?\s*(?:(?:조금 ?|좀 ?)?(?:더|또|추가(?:로)?|요청)(?![가-힣]))?\s*(?:(?:각각|각자|각 ?방에?|방마다|방 ?당|새 ?거(?:로)?|새 ?것(?:으로)?|새로)(?![가-힣])|each(?![a-z]))?[\s:=(]*(?:[x×*]\s*)?$/, JB = /^\s*(?:(?:of|짜리|의|(?:more|extra|additional)(?![a-z]))\s*)?(?:[x×*]\s*)?$/;
   function setQty(t, its, rooms, taken) {
     const occ = its.map(x => { const L = [], re = new RegExp(x.pat, "gi"); let m; while ((m = re.exec(t))) { if (!m[0].length) { re.lastIndex++; continue; } const e = m.index + m[0].length; if (!taken.some(([a, b]) => m.index < b && e > a && !(m.index >= x.at && e <= x.end)) || m.index === x.at) L.push([m.index, e]); } return L; });
     t = t.replace(SIZE, m => " ".repeat(m.length));   // 자리는 그대로
@@ -219,6 +244,7 @@
   const ITEMW = "(?:" + [].concat(...Object.keys(DICT.items).map(k => DICT.items[k]), DICT.towelFallback, DICT.stockItems.pc, DICT.stockItems.dc).sort((a, b) => b.length - a.length).join("|") + ")";
   const WITHTR = new RegExp("(?:" + ITEMW + ")(?:이?랑|하고|과|와|도|,)? ?(?:쓰레기(?! ?봉투)|분리 ?수거)|(?:쓰레기|분리 ?수거)(?:이?랑|하고|와|도|,) ?" + ITEMW, "i");
   const RETRIEVE = new RegExp("(?!수건|타월|바스|페이스|큰|작은|쓰레기)" + ITEMW + "(?:\\s*(?:[0-9]{1,3}|한|두|세|네)\\s*(?:장|개|매|병))?(?:을|를|은|도|좀|만)? ?(?:(?:좀|다|모두|전부) ?)*(?:회수|걷어|가져 ?가 ?(?:주|달))", "i");
+  const OUTSIDE = new RegExp(ITEMW + "[^,.\\n]{0,10}(?:내놨|내놓|내다 ?놨|내어 ?놨)", "i");
   const SWAP = "말고|말구|아니고|아니라|빼고|제외|대신(?! ?(?:전달|갖다|가져다|넣|했|드렸|제가|내가))";
   const REFUSE = "필요 ?(?:가 ?|는 ?|도 ?)?(?:없(?!이 ?(?:계속|자꾸|그냥))|x(?![a-z])|no(?![a-z]))|없이(?! ?(?:계속|자꾸|그냥))|필요 ?(?:하지|하진|치) ?않|안 ?필요|그만(?!큼|한|두)|" + NOTHX + "|안 ?(?:부족|모자라|모자람)|(?:부족하|모자라)지(?:는|도)? ?않|충분(?:하(?!지|게|진)|해|합|함|히 ?있)|넉넉(?:하(?!지|게|진)|해|합|함|히 ?있)|(?:아직 ?)?많(?:대|다고|다 ?하|이 ?있|아요|습)|됐(?:대|다고|다 ?하|다시|고(?! ?싶))|사양|거절|거부|싫|생략|패스|빼 ?(?:주|달|도|셔)"
     + "|안 ?(?:쓰(?:신|셔|시|겠)|쓴|받(?:으|겠|는|아도)|원하|(?:갖다 ?|가져다 ?|넣어 ?|채워 ?|해 ?)?(?:주셔도|줘도|드려도)|하셔도|해도|바꾸|바꿔도|갈아도|넣으셔도|넣어도|채우|두셔도)"
@@ -329,7 +355,8 @@
   // 시각을 안 쓴 청소 요청이 정비가 끝난 시각(20:00) 뒤에 왔는지 — 오늘 것인지 내일 것인지 모름. "오늘 · 지금"을 썼으면 오늘
   const cleanLate = (p, now, text) => !!(p && now && now >= NORET && !p.from && !p.to && !NOWW.test(String(text || "")));
   // 이 호수에 쓴 동이 분명한지(D1): 호수 바로 앞에 붙여 썼거나, 글에 호수가 하나뿐일 때 — 여러 방 글의 다른 방에서 물려받은 동은 분명하지 않음
-  const sureBld = (text, no) => { const L = roomBlds(text, no); return L.length ? (L.length === 1 ? L[0] : "") : (String(text || "").match(/(?<![0-9])[0-9]{3,4}(?![0-9])/g) || []).filter(x => x !== String(no)).length ? "" : textBld(lower(text).replace(/\s+/g, " "), String(no)); };
+  // (2026-12-23 Ops) 글에 한 동만 썼으면 동을 안 쓴 다른 방도 그 동 — 그 동에 없는 호수면 확인 필요
+  const sureBld = (text, no) => { const L = roomBlds(text, no); return L.length ? (L.length === 1 ? L[0] : "") : (String(text || "").match(/(?<![0-9])[0-9]{3,4}(?![0-9])/g) || []).filter(x => x !== String(no)).length ? textBld(lower(text).replace(/\s+/g, " "), "") : textBld(lower(text).replace(/\s+/g, " "), String(no)); };
   // 글에 호수(no)마다 붙여 쓴 동 — 나온 순서, 겹침 하나("본관 1203 … 신관 1203" → ["main","annex"])
   function roomBlds(text, no) {
     const t = lower(text), L = [], re = new RegExp("(?<![0-9])" + no + "(?![0-9])", "g"); let m;
@@ -428,7 +455,7 @@
     const lang = /[가-힣]/.test(t0) ? "ko" : /[a-z]{2,}/i.test(t0) ? "en" : "";
     const out = { ok: true, src: "rule", kind: "none", room: "", rid: "", items: [], item: "", qty: 0, how: "", lang, ko: "", en: "", urgent: any(t, DICT.urgent) };
     if (!t.trim()) return out;
-    if (any(t, DICT.emerg) && !endState(t)) out.urgent = true;
+    if (any(t, DICT.emerg) && !endState(t)) { out.urgent = true; const k = sosOf(t); if (k) out.sos = k; }
     // 사람이 더한 사전(chat_dict, DB 규칙 0078)은 기본 사전 앞에 붙인다: ctx.extra = [{phrase, kind, item}]
     const extra = (ctx.extra || []).filter(x => x && x.phrase && t.includes(lower(x.phrase)));
     const danger = any(t, DICT.emerg), ended = danger ? endState(t) : "", neg = !(danger && !ended) && any(t, DICT.negate) && !(AGAIN.test(t) && isDefectText(t));
@@ -441,7 +468,7 @@
       // 두 동에 같은 호수: 글에 쓴 동(신관 · 본관 · 신 1405 · new 914 — 단톡 대조 2026-12-19, 여러 건 글은 ctx.txtBld) → 쓴 사람 근무 동(ctx.bld) → 소속 동(ctx.home) → 못 정하면 need "bld"(결과 줄 [본관 | 신관] 1번, Ops 10기 2026-12-18)
       const pick = b => b && ids.find(id => String(id).split("-")[0] === b);
       const own = textBld(t, room) || ctx.ownBld || "", said = own || ctx.txtBld || "";
-      rid = pick(said) || (own ? "" : ids.length === 1 ? ids[0] : (pick(ctx.bld) || pick(ctx.home) || "")); if (own && !rid) nobld = own;   // 글에 쓴 동에 그 호수가 없으면 다른 동으로 넘기지 않음(재검수 D1) → 확인 필요
+      rid = pick(said) || (said ? "" : ids.length === 1 ? ids[0] : (pick(ctx.bld) || pick(ctx.home) || "")); if (said && !rid) nobld = said;   // 글에 쓴 동에 그 호수가 없으면 다른 동으로 넘기지 않음(재검수 D1) → 확인 필요
     }
     // 호수만 쓴 글("신 1210" · "본관 613호" · "1714입니다" — 사진 앞 한 줄, 단톡 재생 F6 2026-12-20) = 대화(사진 설명). AI · 「확인 필요」에 보내지 않는다
     if (rs.length === 1 && ROOM_ONLY.test(tAll)) return Object.assign(out, { kind: "chat", room, rid });
@@ -496,7 +523,10 @@
     if ((WVAGUE.test(t) || WAT.test(t)) && items.some(x => x.id === "water" && !x.tok)) setNeed = "check";
     if (/[0-9가-힣] ?(?:개|병|장|롤|세트|박스|통)?(?:이?요)?[,.]? ?(?:아니(?:다|야|고|요)?|아 ?참)[,.]? ?(?:[0-9]|하나|둘|셋|넷|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)/.test(t) && /아니|아 ?참/.test(t)) setNeed = "check";   // "물 다섯병이요 아니 여섯병"
     if (LCOMPL.test(t) && !LACK.test(t) && items.length && near.length && !near.some(x => x.tok) && !REQW.test(t) && !any(t, DICT.request)) setNeed = "check";   // "이불도 얼룩 있어요" = 갖다 달라는 말인지 모름
+    if (OUTSIDE.test(t) && items.some(x => !TASK_IDS.includes(x.id) && !x.tok)) setNeed = "check";   // "수건 문 앞에 내놨대요" = 갖다 달라는 말이 아님
     if (RETRIEVE.test(t)) setNeed = "check";   // "이불 회수해 주세요" = 갖다주는 불출이 아님 — 회수 할 일은 수건만 있어 확인 필요(재검수 N8)
+    if (/(?:매일|날마다|하루에)[^,.\n]{0,8}[0-9가-힣]/.test(t) && near.length) setNeed = "check";   // "물 매일 2병씩" = 오늘만인지 모름
+    const ua = near.length || items.length ? (any(t, DICT.doneDeliv) || NOTDONE.test(t)) ? "" : unasked(t, items, rs.map(r => r.no)) : ""; if (ua === "check") setNeed = "check";
     const qx = items.map(x => x.bad || (x.qty > QMAX ? { id: x.id, n: x.qty, unit: x.unit || "", raw: "" } : null)).filter(Boolean);
     const nq = near.filter(x => !x.tok).map(x => x.id).filter(id => !setAt.some(([x]) => x.id === id));   // 수를 안 쓴 품목(1로 읽음) — 이미 있는 불출에 연결할지 볼 때만 씀(472)
     const items0 = items.slice(); items.forEach((x, i) => { items[i] = { id: x.id, qty: x.qty }; });
@@ -514,10 +544,11 @@
     // 청소 요청(결정 326): 호수 + 청소 낱말이 있으면 불출보다 먼저(“재실정비 + 쓰레기 수거” · “수건만”이 불출로 가지 않게). 하자 낱말이 있으면 하자
     //   "청소 안 하셔도 돼요 · 정비 거부" = 청소 안 함. 거절 말을 지운 나머지(tc)에 "수건만"이 있으면 수건만, 청소 말이 또 있거나 시각이 있으면 말라는 뜻인지 모름 → 확인 필요
     if (room && !isDefect && !isLost && !notCleaned && !doneD && (allAsk(t) || (CLGOING.test(t) && !items.length && !any(t, DICT.request)) || (CLDONEONLY.test(t) && !items.length && !NOTCLEANED.test(t) && !any(t, DICT.request)) || (NOTDONECL.test(t) && !REQW.test(t) && !any(t, DICT.request))) && (items.length || any(t, C.stay) || any(t, C.full))) return Object.assign(out, { kind: "chat", room, rid });
+    if (room && !isDefect && !isLost && CLDONE.test(t) && !NOTCLEANED.test(t) && !WANT.test(t) && !items0.some(x => x.tok) && t.split(CLAUSE).filter(x => x && x.trim()).every(x => CLDONE.test(x) || LDONE.test(x) || REPORT.test(x) || /뺐|버렸|비웠/.test(x) || !/[가-힣]{2}/.test(x.replace(/본관|신관/g, "")))) return Object.assign(out, { kind: "chat", room, rid });   // "청소 마무리했고 쓰레기도 뺐습니다"
     const tc = C.none.reduce((x, p) => x.replace(new RegExp(p, "gi"), m => " ".repeat(m.length)), t), no = tc !== t, only = any(tc, C.towelOnly) ? "towel" : no ? "none" : "";
     // "수건만 2장"처럼 장수를 쓰고 청소 말이 없으면 청소표가 아니라 불출(2026-12-23) — 청소표에는 장수를 남길 곳이 없음. "청소 말고 수건만 2장"은 그대로 청소(수건만)
-    const towelQty = only === "towel" && !no && !any(t, C.stay) && !any(t, C.full) && !any(t, C.towel) && !/교체|교환|바꿔|갈아/.test(t) && items0.some(x => x.id === "big" && x.tok && x.tok.n && x.tok.unit);
-    if (room && !isDefect && !isLost && !towelQty && (only || any(t, C.full) || any(t, C.stay) || new RegExp(BEDREQ, "i").test(t.replace(new RegExp("(?:" + BEDREQ + ")" + NOKIND, "gi"), " ")))) {
+    const towelQty = only === "towel" && !no && !any(t, C.stay) && !any(t, C.full) && !any(t, C.towel) && !/교체|교환|바꿔|갈아/.test(t) && items0.some(x => (x.id === "big" || x.id === "small") && x.tok && x.tok.n && x.tok.unit);
+    if (room && !isDefect && !isLost && !towelQty && (only || any(t.replace(CONDCL, " "), C.full) || any(t.replace(CONDCL, " "), C.stay) || new RegExp(BEDREQ, "i").test(t.replace(new RegExp("(?:" + BEDREQ + ")" + NOKIND, "gi"), " ")))) {
       const kinds = [];
       // 안 하겠다는 종류는 뺌("침구 교체 안 하고 수건만" = 수건만) — "침구 안 갈아 줬어요"(불만)는 그대로
       const ask = L => any(L.reduce((x, p) => x.replace(new RegExp("(?:" + p + ")" + NOKIND, "gi"), m => " ".repeat(m.length)), t), L);
@@ -537,9 +568,10 @@
       if (nobld) { c.need = "check"; c.why = "nobld"; c.nobld = nobld; } else if (why) { c.need = "check"; c.why = why; }
       return Object.assign(out, c, c.need ? {} : nb);   // 확인 필요가 동 고르기보다 먼저 — 동을 골라도 넣을 수 없음
     }
+    if (ua === "report" && room && items.length && !isDefect && !isLost && !doneD && !notDone) return Object.assign(out, { kind: "chat", room, rid });
     if (items.length && !isDefect) {
       if (!room) return Object.assign(out, { need: "room" }, doneD ? { done: true } : {});
-      return Object.assign(out, { kind: "deliv", room, rid, items: items.slice(0, 10), item: items[0].id, qty: items[0].qty, how }, doneD ? { done: true } : {}, nb, setNeed && !nb.need ? { need: setNeed } : {}, qx.length ? { need: "check", qx } : {}, !doneD && nq.length ? { nq } : {}, !doneD && MORE.test(t) ? { more: true } : {});   // 수가 문제면 동 고르기(bld)보다 먼저 — 동을 골라도 기록을 만들 수 없음
+      return Object.assign(out, { kind: "deliv", room, rid, items: items.slice(0, 10), item: items[0].id, qty: items[0].qty, how }, doneD ? { done: true } : {}, nb, nobld && (setNeed || qx.length) ? { nbx: true } : {}, setNeed && !nb.need ? { need: setNeed } : {}, qx.length ? { need: "check", qx } : {}, !doneD && nq.length ? { nq } : {}, !doneD && MORE.test(t) ? { more: true } : {});   // 수가 문제면 동 고르기(bld)보다 먼저 — 동을 골라도 기록을 만들 수 없음
     }
     if (isDefect) return room ? Object.assign(out, { kind: "defect", room, rid }, nb) : Object.assign(out, { need: "room" });
     if (isLost) return room ? Object.assign(out, { kind: "lost", room, rid }, nb) : Object.assign(out, { need: "room" });
@@ -594,13 +626,18 @@
   //   · 다른 말과 따로 떨어진 마디의 분명한 요청(물건은 수 · 요청 말이 있을 때, 청소 글의 "생수 2병도") = 기록할 건
   //   · 한 마디에 섞였거나 이미 한 일("수건 갖다 놨어요")이면 짐작하지 않고 need check = 결과 줄에 "기록 안 만듦"
   //   · 물건 이름만 있고 수 · 요청 말이 없으면("다리미 고장 났어요 교체해 주세요") 고장 난 물건으로 봄 · "문 앞에 두고 가 주세요"는 분실물이 아님
-  const CLAUSE = /(?<=[요음함됨네]|(?<!비)데|(?<!두|놓|냉장|창|참|차|최|재)고|(?<!갖|져|\s)다|(?<!에)서|(?:두|놓)고 ?감)\s+|[\n,;/，、.!?]+\s*(?![0-9])|\s그리고\s|\s+and\s+/i;
+  const CLAUSE = /(?<=[요음함됨네]|(?<!비)데|(?<!두|놓|냉장|창|참|차|최|재|갖|가지|(?<!만)들)고|(?<!갖|져|\s)다|(?<!에)서|(?:두|놓)고 ?감)\s+(?!(?:개|병|장|롤|통|박스|세트|매)(?![가-힣]))|[\n,;/，、.!?]+\s*(?![0-9])|\s그리고\s|\s+and\s+/i;
   const LOSTW = /(?:두고|놓고) ?나?(?:감(?!사)|갔|가셨|가신|가심|간 )|분실|습득|잃어버|left behind/i, LOSTSURE = new RegExp("분실|습득|잃어버|" + DICT.lostThings.join("|"), "i");
+  const CONDCL = /(?:방 ?)?(?:청소|정비)(?:가|는)? ?(?:아직이면|전이면|안 ?했으면|(?:하실|할|하는) ?(?:때|김에)|하시?면서)/g;
   const CLEANW = new RegExp(DICT.clean.full.concat(DICT.clean.towelOnly, DICT.clean.none, ["재실 ?(?:정비|청소)", "청소(?!기)", "make ?up"]).join("|"), "i");
+  // "수건 2장이랑 청소 1시에" · "수건 두개 추가 베개 하나 교체 전구 깜빡거림": 수까지 쓴 물건 뒤에서 마디를 끊음
+  const QJ = "(" + ITEMW + "\\s*(?:[0-9]{1,3}|" + KO1 + ")\\s*" + QUNIT + "|" + ITEMW + "\\s*(?:하나|둘|셋))", OJ1 = new RegExp(QJ + "(?:이?랑|하고|과|와)\\s+(?=(?:방 ?|객실 ?)?(?:청소|정비)|(?:(?!" + ITEMW + ")[가-힣a-z ]){1,16}?(?:고장|안 ?(?:돼|되|켜|나|열|닫|잠)|깨|막[혔힘]|새요|깜빡))", "gi"), OJ2 = new RegExp("((?:" + QJ.slice(1, -1) + ")\\s*(?:추가|교체|요청|필요))\\s+(?=[가-힣]{2})(?!부탁|요청|필요|해|드|달|주|바랍|원|하)", "gi"), OJ3 = /((?:청소|정비))(?:이?랑|하고|와)\s+(?=[가-힣a-z ]{1,8}(?:[0-9]|한|두|세|네|하나))/gi;
+  const openJoin = b => b.replace(OJ1, "$1, ").replace(OJ2, "$1, ").replace(OJ3, "$1, ");
   function withRest(p, body, ctx) {
     if (!p.room || !["deliv", "defect", "lost", "clean"].includes(p.kind)) return [p];
     body = body.replace(/필요 ?없이(?= ?(?:계속|자꾸))/g, m => " ".repeat(m.length));   // "물 필요없이 계속 나와요"는 한 마디(하자)
     const lb = lower(body); if (lb.length === body.length) { const bl = blankRefuse(lb).t; if (bl !== lb) body = body.split("").map((c, i) => bl[i] === " " ? " " : c).join(""); }   // 거절한 물건("생수는 필요없대요")은 남은 요청이 아님
+    body = openJoin(body);
     const t = lower(body).replace(/\s+/g, " "), one = Object.assign({}, ctx, { txtBld: textBld(t, p.room) || ctx.txtBld || "", ownBld: textBld(t, p.room) || ctx.ownBld || "", noStock: true }), read = x => parse(p.room + " " + x, one);
     const L = body.split(CLAUSE).map(x => (x || "").replace(new RegExp("(?:" + BLDW + "\\s*-?\\s*)?(?<![0-9])" + p.room + "(?![0-9])\\s*호?", "gi"), " ").trim()).filter(Boolean);
     const out = [], used = new Set();
@@ -612,18 +649,19 @@
     if (p.kind === "defect" || p.kind === "clean") {
       const C = DICT.clean, inClean = x => p.kind === "clean" && (p.only !== "none" ? (any(x, C.trash) || any(x, C.towel) || any(x, C.bed) || any(x, C.stay) || any(x, C.full) || any(x, C.towelOnly)) : any(x, C.none) || any(x, C.trash) || any(x, C.bed) || any(x, C.towel));   // 청소 요청의 종류로 이미 들어감
       const m = t.match(MIXED), done = any(t, DICT.doneDeliv);
-      const isAsk = x => { const l = lower(x); if (isDefectText(l) || inClean(l)) return false; const d = read(x); return d.kind === "deliv" && !d.done && (HASQ.test(l) || any(l, DICT.request) || LACK.test(l) || /좀|도(?![가-힣])|please|need/.test(l) || x.length <= 6); };
+      const isAsk = x => { const l = lower(x); if (isDefectText(l) || inClean(l)) return false; const d = read(x); return d.kind === "deliv" && !d.done && (HASQ.test(l) || ITEMN.test(l) || REQW.test(l) || any(l, DICT.request) || LACK.test(l) || /좀|도(?![가-힣])|please|need/.test(l) || x.length <= 6); };
       const clear = L.some(isAsk), its = !clear && done && L.filter(x => !inClean(lower(x)) && !isDefectText(lower(x))).find(x => { const d = read(x); return d.items.length && DICT.doneDeliv.some(q => new RegExp(q, "i").test(t)); });
       if (clear || !m || done) pick("deliv", isAsk, its || (done && m ? m.join(", ") : ""));
       else { const d = read(m.join(", ").replace(/(?:지금|바로|빨리|먼저|우선|오늘) ?(?=[^,]*[0-9])/g, "")); if (d.kind === "deliv") add("deliv", m.join(", "), d, p.kind === "clean"); }
     }
     if (p.kind !== "lost" && LOSTW.test(t)) pick("lost", x => LOSTW.test(x) && LOSTSURE.test(x) && !isDefectText(lower(x)) && read(x).kind === "lost", "분실물");
-    if ((p.kind === "defect" || p.kind === "lost") && CLEANW.test(t)) pick("clean", x => { const l = lower(x); return CLEANW.test(l) && !isDefectText(l) && !LOSTW.test(l); }, "청소");
+    if ((p.kind === "defect" || p.kind === "lost") && CLEANW.test(t.replace(CONDCL, " "))) pick("clean", x => { const l = lower(x).replace(CONDCL, " "); return CLEANW.test(l) && !isDefectText(l) && !LOSTW.test(l); }, "청소");
     if (used.size && !p.amb) p = Object.assign({}, p, { frag: L.filter(x => !used.has(x)).join(", ") || body });
     return [p].concat(out);
   }
   const HASQ = new RegExp("[0-9]+(?!\\s*(?:시|분|층|호))|(?:" + KO1 + ")\\s*" + QUNIT, "i");
   // 한 마디에 섞인 물건: 수 + 단위 또는 요청 말이 바로 붙어 있는 것만("생수 2병 에어컨 고장" · "세탁기 고장 세제 필요")
+  const ITEMN = new RegExp(ITEMW + "\\s*(?:" + KO1 + "|[0-9])", "i");   // 물건 바로 뒤에 수
   const LACK = /부족|모자라|모자람|떨어졌|(?<!필요 ?)없(?:대|어요|습니다|다고|고(?! ?싶))/;
   const MIXED = new RegExp("(?:" + DICT.items.water.concat(["big", "small", "roll", "tissue", "pillow", "blanket", "topper", "detergent", "bag", "hanger", "iron"].flatMap(k => DICT.items[k]), DICT.towelFallback).join("|") + ")(?:(?:은|는|도|을|를)?\\s*(?:(?:지금|바로|빨리|먼저|우선|오늘) ?)*(?:[0-9]{1,5}|" + KO1 + ")\\s*" + QUNIT + "|(?:도|좀|을|를)?\\s*(?:좀\\s*)?(?:필요|주세요|부탁|갖다 ?주|가져다 ?주))", "gi");
   // ---- 기록에 안 쓰인 요청 말(재검수 2026-12-23 N3 · N6 · N7) --------------------------------------
@@ -635,13 +673,15 @@
   const LASK = /부탁|주세요|주셔|주십|주실|주시|해 ?주|줘(?![가-힣])|달래|달라|없대|없어요|없습니다|없다고|없고|없음|부족|모자라|심해|심하|안 ?돼|안 ?되|안 ?됨|필요|원하|원해|바꿔|갈아|빌려|느려|추가|요청|이상해|불편/;
   const LSTOP = new RegExp("^(?:" + "부탁 주세 주셔 주시 주십 주실 달래 달라 드려 드리 드릴 요청 필요 원하 원해 추가 감사 고맙 고마 수고 죄송 안녕 확인 체크 연락 알려 말씀 전화 답장 답변 회신 공유 보고 문의 물어 여쭤 궁금 지금 바로 빨리 얼른 긴급 오늘 이따 잠시 나중 아직 먼저 우선 가능 최대한 되도록 조금 다시 계속 자꾸 너무 많이 아주 정말 진짜 모두 전부 전체 각각 같이 함께 그리고 그런데 근데 혹시 그냥 일단 이제 아까 방금 어제 내일 모레 매일 하루 이번 오전 오후 아침 점심 저녁 새벽 시간 까지 부터 이후 이전 정도 대략 하나 다섯 여섯 세트 박스 손님 고객 게스트 투숙 여성 남성 어른 가족 일행 께서 직원 프론트 키핑 시설 하우스 메이드 객실 본관 신관 아래 문고리 고리 현관 입구 초인종 노크 직접 전달 갖다 가져 갖고 가지 놔 놓 놨 두고 두시 두면 둬 걸어 넣어 올려 보내 채워 비치 준비 챙겨 들어 오시 오셔 가서 가셔 가시 올라 내려 방문 부재 외출 계시 계신 계세 복귀 퇴실 입실 체크인 연박 있 없 하 해 했 되 돼 된 될 않 못 때문 이라 이고 이에 이신 입니다 예요 인데 으로 작은 새로 깨끗 여분 여유 기본 종류 사이즈 수량 개수 봐 봐서 고쳐 고치 수리 점검 조치 처리 해결 교체 교환 바꿔 갈아 부족 모자라 심하 심해 불편 이상 문제 상태 부분 이랑 하고 저희 우리 제가 여기 거기 이거 그거 이것 그것 말고 대신 빼고 괜찮 됩니다 됐 걸로 것으로 차가 따뜻 시원 미지근 끝내 끝나 진행 아니 취소 치워 버려 수거 비워 회수 시까지 시부터 시쯤 시에 시경 시반 분까지 분뒤 와서 와주 와요 오면 와야 가주 정비 청소 재실 한테 때문 들러 맞춰 해달 빠르 신속 조심 천천 조용 최소 이상한 정상 나가 나오 나와 들어 받 아무 그대로 별도 따로 특별 개인 사용 이용 쓰실 쓰신 쓴다 그쪽 이쪽 저쪽 걸어 걸려 맡아 맡겨".split(" ").concat(["바스", "페이스", "큰거", "큰것", "작은거", "작은것", "누르", "말아", "보관", "환기", "뿌려", "사진", "영상", "나머지", "대로", "인스펙", "특이", "켤레", "묻어", "묻었", "묻은", "만족", "전해", "리터", "다음", "급해", "급합", "급하", "쓰레기", "분이세", "분이에", "분이요", "사이", "바랍", "바라", "뵙", "덕분", "떨어졌", "떨어진"]).join("|") + ")|^(?:줘|급|좀|더|또|각|총|합|밤|뒤|후|전|쯤|경|한|두|둘|세|셋|네|넷|개|병|장|롤|분|방|룸|호|층|문|앞|안|밖|옆|위|벨|와|수|것|거|게|때|중|만|도|은|는|이|가|을|를|에|의|큰|새|양|쪽|씩|랑|과|및|넵|아|어|음|그|저|좋|걸|곳|끝|말|날|뭐|왜|잘|꼭|막|늘|몇|명|인)(?:은|는|이|가|을|를|도|만|의|에|로|으로|씩|요|서|에서|께서|들|까지|부터|이랑|랑|과|와|하고|이라|이고|라|쯤|정도)*$");
   const LBABY = /^(?:아기|아이)(?:가|도|는|랑|이랑|들|용)?$/;
-  const LONE = /^(?:짐|컵|빗|칼|책|솜|끈|자|솥|잔|죽|김|차|얼음)(?:도|을|를|이|은|만|좀)?$/, LPART = /(?:이랑|랑|하고|으로|로|에서|에게|한테|이요|요|도|을|를|이|가|은|는|만|좀|과|와|의|에)$/;
+  const LONE = /^(?:물|짐|컵|빗|칼|책|솜|끈|자|솥|잔|죽|김|차|얼음)(?:도|을|를|이|은|만|좀)?$/, LPART = /(?:이랑|랑|하고|으로|로|에서|에게|한테|이요|요|도|을|를|이|가|은|는|만|좀|과|와|의|에)$/;
   const lnoun = w => { const x = w.replace(/[^가-힣]/g, ""); return !!x && (LONE.test(x) || (x.length >= 2 && !LSTOP.test(x) && !LBABY.test(x) && !/님(?:께|이|은|한테|께서)?$/.test(x) && x.replace(LPART, "").length >= 1 && !new RegExp(ITEMW, "i").test(x))); };
-  const LDONE = /끝났|끝냈|됐(?:어|습|음)|옮겼|옮김|드렸|드림|완료|처리 ?(?:했|함)|전달 ?(?:했|함)|넣었|넣어 ?(?:둠|뒀|놨)|놨|뒀|했(?:어요|습니다|음|고)|하였|고쳤|해결|맡겼|찾아 ?가|가져 ?가셨/, LQUES = /(?:나요|까요|가요|는지|은지|인지|냐|[?？])[\s.!~]*$/;
+  const LDONE = /갈았|뚫었|닦았|치웠|고쳤|(?:는|하) ?중(?:인|입|이|$)|끝났|끝냈|됐(?:어|습|음)|옮겼|옮김|드렸|드림|완료|처리 ?(?:했|함)|전달 ?(?:했|함)|넣었|넣어 ?(?:둠|뒀|놨)|놨|뒀|했(?:어요|습니다|음|고)|하였|고쳤|해결|맡겼|찾아 ?가|가져 ?가셨/, LQUES = /(?:나요|까요|가요|는지|은지|인지|냐|[?？])[\s.!~]*$/;
   const LJOIN = new RegExp("^\\s*(?:하나|둘|셋|넷)?\\s*(?:(?:이랑|랑|하고|과|와|및|그리고|도)\\s+|[,&+]\\s*)([가-힣]+)"), LPRE = /([가-힣]+?)(?: ?(?:하나|둘|셋|[0-9]+ ?(?:개|병|장)))?(?:이랑|랑|하고|과|와| 및)\s*$/, LQN = new RegExp("([가-힣]+)\\s*(?:[0-9]{1,3}|한|두|세|네|다섯)\\s*(?:개|병|장|통|세트|박스|켤레|짝|벌|쌍|자루|권|캔|잔|컵|봉지|팩)", "g");
   // 요청이 아니라 사정을 알리는 말
-  const LCTX = /(?:신|셨|시)(?:대|다고|답니다)(?!.*싶)|(?:거|쪽)(?:예요|이에요|래요|이래요)|고생|왔대|자고|(?:은|는) 있(?:어요|습니다)|들어온|기다리|주무|잠을|자고 ?있|주무셨|추우|더우|비어|비워|계세요|계셔|계신|계십|나가셨|나가신|나가세|나가심|나가시|외출|들어오|들어가셨|도착|오신대|오셨|만족|똑같|회의|미팅|빨래|까신다|아니고|급한|늦어도|놀라|불편해|내놨|내놓|밖에|드셔야|받을게|받으신|쏟|재부팅|돌아오|복귀|때문|해서요|이라서|라서요|있어서|아파서|괜찮|잠깐|퇴실|입실|인스펙|체크인|체크아웃|했대|했어|했습|하셨|갔습|갔어|왔어|왔습|봤|가져왔|찾았|드릴게|갈게|할게|하겠|예정|중입|중이|잘 ?(?:나|되|돼|작동)|알겠|확인했/;
+  const LCTX = /온대|온답|(?:신|셨|시)(?:대|다고|답니다)(?!.*싶)|(?:거|쪽)(?:예요|이에요|래요|이래요)|고생|왔대|자고|(?:은|는) 있(?:어요|습니다)|들어온|기다리|주무|잠을|자고 ?있|주무셨|추우|더우|비어|비워|계세요|계셔|계신|계십|나가셨|나가신|나가세|나가심|나가시|외출|들어오|들어가셨|도착|오신대|오셨|만족|똑같|회의|미팅|빨래|까신다|아니고|급한|늦어도|놀라|불편해|내놨|내놓|밖에|드셔야|받을게|받으신|쏟|재부팅|돌아오|복귀|때문|해서요|이라서|라서요|있어서|아파서|괜찮|잠깐|퇴실|입실|인스펙|체크인|체크아웃|했대|했어|했습|하셨|갔습|갔어|왔어|왔습|봤|가져왔|찾았|드릴게|갈게|할게|하겠|예정|중입|중이|잘 ?(?:나|되|돼|작동)|알겠|확인했/;
   const LMOVE = /(?:방|객실|룸)(?:을|를|도|좀)? ?(?:바꿔|변경|이동|옮)/, LTIME = /(?:체크 ?아웃|퇴실|레이트|체크 ?인|입실|얼리)[^,.\n]{0,12}(?:해 ?주|부탁|가능|연장|미뤄|늦[춰춘추]|당겨|늦게|일찍|달래|요청|원하|[0-9] ?시)/;
+  const askDo = l => /[왔됐었있]는지 ?(?:좀 ?)?확인 ?(?:부탁|해 ?(?:주|달))/.test(l) && !/퇴실|입실|청소|정비/.test(l) && !known0(l) && !isDefectText(l);
+  const known0 = l => new RegExp(ITEMW, "i").test(l) && !/택배/.test(l);
   function leftover(L, body, room, ctx) {   // L = 이 방에서 이미 만든 건들 → 남은 토막 글 또는 ""
     if (!/[가-힣]/.test(body)) return "";   // 한글 없는 글은 AI가 늘 읽음(294)
     const C = DICT.clean, one = Object.assign({}, ctx, { noStock: true }), rm = new RegExp("(?:" + BLDW + "\\s*-?\\s*)?(?<![0-9])" + room + "(?![0-9])\\s*호?", "gi");
@@ -655,6 +695,7 @@
       if (l0.match(ENDSURE) && !AGAIN.test(l0) && !REQW.test(l0)) return;
       { const ph = (ctx.extra || []).filter(e => e && e.phrase && l0.includes(lower(e.phrase))); if (ph.length && L.length && !lower(ph.reduce((y, e) => y.split(lower(e.phrase)).join(" "), l0)).split(/[^가-힣]+/).some(lnoun)) return; }   // 사람이 더한 사전 낱말은 이미 읽힘
       if (/필요 ?(?:가 ?|는 ?|도 ?)?없(?!이)|필요 ?(?:하지|치) ?않|안 ?필요|괜찮(?:대|다|아요|습)|안 ?(?:주셔도|줘도|하셔도|해도)|됐(?:대|다고)/.test(l0) && !/(?:말고|대신|지만|는데) /.test(l0)) return;   // 모르는 물건을 거절한 말("샴푸는 필요없대요")
+      if (askDo(l)) { out.push(x); return; }   // "택배 왔는지 확인 부탁" = 사람이 할 일
       if (!l.trim() || isAskOnly(l) || (LQUES.test(l) && !REQW.test(l)) || (LDONE.test(l) && !REQW.test(l))) return;
       if (isDefectText(l) && has("defect")) return;
       if (LFORCE.test(l) && !LDONE.test(l)) { out.push(x); return; }
@@ -668,9 +709,10 @@
       if (ks.length || cw) {   // 아는 물건 · 청소와 나란히 묶인 모르는 이름만("수건 두 장이랑 슬리퍼")
         const w = []; ks.forEach(m => { const a = LJOIN.exec(l.slice(m.index + m[0].length)), b = LPRE.exec(l.slice(0, m.index)); if (a) w.push(a[1]); if (b) w.push(b[1]); });
         for (const m of l.matchAll(LQN)) w.push(m[1]);
+        { const m = /((?:[가-힣]+ ){0,2}[가-힣]+) ?문의/.exec(l); if (m && !new RegExp(ITEMW, "i").test(m[1])) { out.push(m[0]); return; } }
         for (const m of l.matchAll(/([가-힣]+) ?(?:하나|둘|셋)(?=요|만|도|씩|더|[^가-힣]|$)/g)) w.push(m[1]);
         if (/(?:이랑|랑|하고) /.test(l)) l.split(/[^가-힣]+/).forEach(y => w.push(y));   // "이불 1개랑 컵이랑 슬리퍼 2켤레"
-        [...new Set(w.map(y => y.replace(/(?:이랑|랑|하고)$/, "")))].filter(y => lnoun(y) && !LCOMPL.test(y)).forEach(n => { const base = n.replace(/(?:도|을|를|좀)$/, "") || n, m = new RegExp(n + "\\s*(?:[0-9]{1,3}|한|두|세|네|다섯)\\s*(?:개|병|장|통|세트|박스|켤레|짝|벌|쌍|자루|권|캔|잔|컵|봉지|팩)").exec(l); out.push(m ? m[0] : base); }); return;
+        [...new Set(w.map(y => y.replace(/(?:이랑|랑|하고)$/, "")))].filter(y => lnoun(y) && !LCOMPL.test(y) && !/^물(?:도|이|을|만|은)?$/.test(y)).forEach(n => { const base = n.replace(/(?:도|을|를|좀)$/, "") || n, m = new RegExp(n + "\\s*(?:[0-9]{1,3}|한|두|세|네|다섯)\\s*(?:개|병|장|통|세트|박스|켤레|짝|벌|쌍|자루|권|캔|잔|컵|봉지|팩)").exec(l); out.push(m ? m[0] : base); }); return;
       }
       if (d.kind === "clean" || d.kind === "hand" || any(l, DICT.hand)) return;
       const nouns = l.replace(/[0-9]+ ?(?:시|분|일|월|층|호|박|명|인|원)[가-힣]*/g, " ").split(/[^가-힣]+/).filter(lnoun), qn = [...l.matchAll(LQN)].some(m => lnoun(m[1])) || /[가-힣] (?:하나|둘|셋)(?:요|만|더|만요| 더)?[\s.!~]*$/.test(l);
@@ -679,19 +721,21 @@
     return out.join(", ").slice(0, 120);
   }
   // 이미 한 일 · 묻는 말 마디를 따로 떼고 나머지 요청을 읽음(재검수 N11 · N12): "생수 드렸고 에어컨 봐주세요" = 한 불출 + 시설, "수건 2장 줬는데 베개도 달래요" = 베개만, "지갑 두고 가셨고 청소 완료했어요" = 분실물
-  const BGDONE = /(?:줬|드렸|갖다 ?놨|넣어 ?(?:놨|뒀))(?:는데|지만)/, CLDONE = /(?:청소|정비|세팅)(?:는|은|도|를)? ?(?:다 ?|이미 ?)?(?:완료|끝냈|끝났|했(?:어요|습니다|음|고))/;
+  const BGDONE = /(?:줬|드렸|갖다 ?놨|넣어 ?(?:놨|뒀))(?:는데|지만)/, CLDONE = /(?:청소|정비|세팅)(?:는|은|도|를)? ?(?:다 ?|이미 ?)?(?:완료|끝냈|끝났|마쳤|마무리 ?(?:했|됐|완료)|했(?:어요|습니다|음|고))/;
   function splitDone(p, body, ctx) {
     const t = lower(body).replace(/\s+/g, " "), rs = findRooms(t, ctx.rooms), room = p.room || (rs[0] && rs[0].no) || ""; if (!room || p.amb || p.kind === "stock" || p.kind === "multi") return null;
     const one = Object.assign({}, ctx, { txtBld: textBld(t, room) || ctx.txtBld || "", ownBld: textBld(t, room) || ctx.ownBld || "", noStock: true }), read = x => parse(room + " " + x, one);
     const X = body.split(CLAUSE).map(x => (x || "").replace(new RegExp("(?:" + BLDW + "\\s*-?\\s*)?(?<![0-9])" + room + "(?![0-9])\\s*호?", "gi"), " ").trim()).filter(Boolean); if (X.length < 2) return null;
-    const done = [], rest = []; let bg = false, cut = false, cd = false;
+    const done = [], rest = []; let bg = false, cut = false, cd = false, bgw = null;
     X.forEach(x => { const l = lower(x), it = new RegExp(ITEMW, "i").test(l);
-      if (it && BGDONE.test(l)) { bg = cut = true; return; }
-      if (isAskOnly(l) || (CLDONE.test(l) && !NOTCLEANED.test(l) && !NOTDONECL.test(l) && !REQW.test(l))) { cut = true; if (!isAskOnly(l)) cd = true; return; }
+      if (it && BGDONE.test(l)) bgw = bgw === null ? (l.match(new RegExp(ITEMW, "gi")) || []).filter((w, i, L) => L.indexOf(w) === i) : [];
+      if (it && (BGDONE.test(l) || (OUTSIDE.test(l) && !REQW.test(l) && X.some(y => y !== x && new RegExp(ITEMW, "i").test(y) && HASQ.test(y))))) { bg = cut = true; return; }
+      if (!askDo(l) && isAskOnly(l) || (CLDONE.test(l) && !NOTCLEANED.test(l) && !NOTDONECL.test(l) && !REQW.test(l))) { cut = true; if (!isAskOnly(l)) cd = true; return; }
       const d = it && !isDefectText(l) ? read(x) : null; if (d && d.done && d.kind === "deliv") { done.push(Object.assign(d, { frag: x })); cut = true; } else rest.push(x); });
     if (cut && !rest.length && p.kind === "clean" && cd && done.length) return done;   // "청소 끝났고 생수 2병 채워놨어요" = 한 불출만
     if (!cut || !rest.length) return null;
     if (p.kind === "clean" && cd && !any(lower(rest.join(", ")), DICT.clean.stay) && !CLEANW.test(lower(rest.join(", ")))) { const x = read(rest.join(", ")); if (x.kind === "none") return [Object.assign({}, p, { kind: "chat", kinds: [], from: "", to: "", only: "" })]; }   // "청소 다 했어요 인스펙 부탁드려요" = 청소 요청이 아님
+    if (bg && bgw && bgw.length === 1 && rest.length === 1 && !new RegExp(ITEMW, "i").test(lower(rest[0])) && !isDefectText(lower(rest[0])) && /^\s*(?:[0-9]{1,2}|하나|둘|셋|한|두|세|네)\s*(?:개|병|장|롤)? ?더/.test(rest[0])) rest[0] = bgw[0] + " " + rest[0];   // "수건 2장 줬는데 하나 더 달래요" = 수건 1
     const rb = rest.join(", "), q = read(rb), left = ["deliv", "defect", "lost", "clean"].includes(q.kind) ? "" : leftover([], rb, room, one);
     if (!left && !["deliv", "defect", "lost", "clean"].includes(q.kind)) { if (bg && !done.length && p.kind === "deliv" && LASK.test(lower(rb))) return [Object.assign({}, p, { need: "check" })]; return null; }   // "수건 2장 줬는데 하나 더 달래요" — 무엇을 몇 개인지 모름
     if (p.need && !q.need && p.need !== "check") q.need = p.need;
@@ -708,7 +752,8 @@
   }
   function single(t0, ctx) {
     const p0 = parse(t0, ctx), p = p0.room || p0.need || p0.kind !== "none" ? p0 : Object.assign({}, p0, roomOnly(t0, ctx)); let list = pieces(p, t0, ctx); if (p !== p0 && list.length === 1 && list[0].kind === "none" && !list[0].left) list = [p0];
-    return list.length < 2 ? (list[0] === p || list[0] === p0 ? list[0] : Object.assign(list[0], { lang: p.lang })) : { ok: true, src: "rule", kind: "multi", list: list.map(q => Object.assign({ frag: t0 }, q)), urgent: any(lower(t0), DICT.urgent), lang: p.lang, ko: "", en: "", room: "", rid: "", items: [] };
+    const sos = (list.find(q => q.sos) || {}).sos;
+    return list.length < 2 ? (list[0] === p || list[0] === p0 ? list[0] : Object.assign(list[0], { lang: p.lang })) : { ok: true, src: "rule", kind: "multi", list: list.map(q => Object.assign({ frag: t0 }, q)), urgent: any(lower(t0), DICT.urgent), lang: p.lang, ko: "", en: "", room: "", rid: "", items: [], ...(sos ? { sos } : {}) };
   }
   // 못 읽은 글의 호수(화면의 「확인 필요」 단추용) — 근무 동으로 못 정하면 rid 빈칸
   function roomOnly(t0, ctx) { const t = lower(t0).replace(/\s+/g, " "), rs = findRooms(t, ctx.rooms); if (!rs.length) return {}; const x = parse(rs[0].no + " 생수 1병", Object.assign({}, ctx, { txtBld: textBld(t, rs[0].no) || ctx.txtBld || "", ownBld: textBld(t, rs[0].no) || ctx.ownBld || "", noStock: true })); return { room: rs[0].no, rid: x.rid || "" }; }
@@ -775,6 +820,7 @@
     })), list = full.slice(0, 10);
     const lang = /[가-힣]/.test(t0) ? "ko" : /[a-z]{2,}/i.test(t0) ? "en" : "";
     const out = { ok: true, src: "rule", kind: "multi", list, urgent: sharedUrg, lang, ko: "", en: "", room: "", rid: "", items: [] };
+    { const q = full.find(x => x.sos); if (q) out.sos = q.sos; }
     if (full.length > 10) out.over = full.length - 10;
     return out;
   }

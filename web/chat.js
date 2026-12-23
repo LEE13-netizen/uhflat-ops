@@ -454,6 +454,7 @@
     paint(); refreshRefs();
   }
   const AMB = "어느 방 것인지 몰라 기록 안 만듦 — 방마다 따로 적어 다시 보내 주세요";   // 호수가 나란한 글("1203 1204 생수 2병") — 짐작하지 않음(원칙 8)
+  const noBldBtn = (m, i, no) => { const b = m.uid === me() && personal() && CD() && CD().otherBld ? CD().otherBld(m, i) : ""; return b ? ` <button type="button" class="btn sm" data-chbld="${m.id}${i == null ? "" : "|" + i}|${b}">${BN[b]} ${esc(no)}호로</button>` : ""; };   // 물려받은 · 잘못 쓴 동 → 사람이 1번 눌러야 다른 동에 기록
   const noBldTxt = (b, no) => `${BN[b] || ""}에 ${no}호가 없습니다 — 기록하지 않았습니다. 동이나 호수를 고쳐 다시 보내 주세요`;   // 재검수 D1: 다른 동 방으로 넘기지 않음
   const NOREC = " · 불출은 안 만들어짐(잘못 적었으면 고쳐서 다시 보내기)";
   function prevLine(text) {
@@ -559,7 +560,7 @@
     const mine = m.uid === me() && personal();
     const rows = mp.list.map((q, i) => {
       const k = m.id + "|" + i, head = `${i + 1}. ${KN[q.kind] || (q.kind === "clean" ? "청소" : "확인")} · ${esc(roomTxt(q) || q.room || "")}`;
-      { const nb = q.need === "check" && CD() && CD().noBld ? CD().noBld(m, i) : ""; if (nb) return `<li class="need">${i + 1}. ${esc(noBldTxt(nb, q.room))}</li>`; }
+      { const nb = q.need === "check" && CD() && CD().noBld ? CD().noBld(m, i) : ""; if (nb) return `<li class="need">${i + 1}. ${esc(noBldTxt(nb, q.room))}${noBldBtn(m, i, q.room)}</li>`; }
       if (q.need && CD() && CD().ambRoom && CD().ambRoom(q, m.body, i)) return `<li class="need">${head}${itemTxt(q) ? " · " + esc(itemTxt(q)) : ""} · ${AMB}</li>`;
       if (bldAsk(q)) return `<li class="need">${head}${itemTxt(q) ? " · " + esc(itemTxt(q)) : ""} · 어느 동? ${personal() && (mine || (q.kind === "clean" && CD() && CD().canClean())) ? bldBtns(m, q, i) : "글 쓴 사람이 고르면 기록합니다"}</li>`;
       if (q.kind === "clean") {
@@ -812,7 +813,7 @@
   }
   function needLine(m) {
     if (!personal() || m.ref_id || m.deleted_at || m.kind !== "user" || multiOf(m)) return "";
-    { const nb = m.parse_src !== "edit" && CD() && CD().noBld ? CD().noBld(m, null) : ""; if (nb) { const g = CD().parse(m.body, { at: m.at }) || {}; return `<div class="chneed"><span>${g.urgent ? "긴급 · " : ""}확인 필요 · ${esc(noBldTxt(nb, g.room))}</span></div>`; } }
+    { const nb = m.parse_src !== "edit" && CD() && CD().noBld ? CD().noBld(m, null) : ""; if (nb) { const g = CD().parse(m.body, { at: m.at }) || {}; return `<div class="chneed"><span>${g.urgent ? "긴급 · " : ""}확인 필요 · ${esc(noBldTxt(nb, g.room))}</span>${noBldBtn(m, null, g.room)}</div>`; } }
     // 규칙이 못 알아본 글(재검수): AI 답을 기다리지 않고 바로 보임 — AI가 읽으면 결과 줄로 바뀌고, AI가 멈춰도 사라지지 않음
     { const lt = m.parse_src !== "edit" && !(Date.now() - Date.parse(m.at) > 12 * 3600e3) && CD() && CD().leftTxt ? CD().leftTxt(m, null) : ""; if (lt) { const g = CD().parse(m.body, { at: m.at }) || {}; return `<div class="chneed"><span>확인 필요 · 이 부분은 기록 안 됨: ${esc(lt)}</span>${m.uid === me() || isHead() ? leftBtns(m, null, (m.parse && m.parse.rid) || g.rid || ((m.rooms || []).length === 1 ? m.rooms[0] : "")) : ""}</div>`; } }
     // AI 답이 3분 넘게 없는 글(호수 있음): AI가 멈춰도 사라지지 않게 — AI가 "모르겠음"이라 한 글과 같은 단추

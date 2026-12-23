@@ -57,7 +57,8 @@
 
   // 품목 다른 말 붙이기: 세션 B의 규칙 사전(OPS.ChatParse.DICT.items = { 품목id: [정규식 조각...] }, _shared/chatparse.js = js/chatparse.js 사본)
   //   정규식 기호(앞뒤 보기 · 괄호 · ? 등)는 빼고 낱말만. 없거나 모양이 다르면 그대로
-  const plain = x => s(x, 60).replace(/\(\?[!=<][^)]*\)/g, "").replace(/\\s[+*?]?/g, " ").replace(/\\./g, m => m.slice(1)).replace(/[()[\]^$|*+?{}]/g, "").replace(/\s+/g, " ").trim().slice(0, 30);
+  const plain = x => String(x || "").length > 120 ? (String(x).replace(/\[[^\]]*\]/g, "").match(/[가-힣]+/) || [""])[0]   // 긴 꼴(예: 「물」)은 첫 낱말만
+    : s(x, 60).replace(/\(\?[!=<][^)]*\)/g, "").replace(/\\s[+*?]?/g, " ").replace(/\\./g, m => m.slice(1)).replace(/[()[\]^$|*+?{}]/g, "").replace(/\s+/g, " ").trim().slice(0, 30);
   function withAlias(items, map) {
     if (!map || typeof map !== "object") return items;
     return items.map(i => { const w = Array.isArray(map[i.id]) ? [...new Set(map[i.id].map(plain).filter(Boolean))].slice(0, 20) : []; return w.length ? Object.assign({}, i, { alias: w }) : i; });

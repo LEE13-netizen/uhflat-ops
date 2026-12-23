@@ -227,6 +227,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     const issN = {}; st.iss.rows.forEach(x => { if (String(x.occurred_on).slice(0, 7) === ym) issN[x.occurred_on] = (issN[x.occurred_on] || 0) + 1; });
     if (st.open && st.open.slice(0, 7) !== ym && !(st.res && st.res.M === ym && extraOf().some(p => p.date === st.open))) st.open = null;   // 다른 달 체크인(월 경계)은 판정 아래에 펼침
     st.led = SettleLedger.sheetByCheckin(st.sync.parts, ym + "-01", ym + "-31", chKey, B);   // 예약표 장부(체크인 날짜 기준)
+    soloOf(ym);
     const keepD = I.snap($("amtD"), st.day);   // 펼친 날에 열어 둔 양식 · 적던 글
     $("amtD").innerHTML = `<thead><tr><th>날짜</th><th>일 합계</th><th class="pf">플랫폼별(천 원)</th><th>완료 상태</th></tr></thead>
       <tbody>${SA.days.map(d => { const w = new Date(d + "T00:00:00Z").getUTCDay(), t = SA.dayTotal[d] || 0;
@@ -241,7 +242,9 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   // ---------- 날짜별 완료 상태(D, 2026-12-22 대표 지시) — 일일 정산과 같은 함수(settle/daystate.js). 월 대조에서만 나온 예약도 그 체크인 날에 ----------
   const D = window.SettleDayState;
   const extraOf = () => (st.res ? st.res.problems.map((p, i) => ({ i, date: /^\d{4}-\d{2}-\d{2}$/.test(p.checkin || "") ? p.checkin : st.res.M + "-01", room: roomTxt(p.rooms), l4: I.last4(p.resNo), bld: p.bld })) : []);
-  const dayState = d => D.of({ d, r: st.day, bld: BLD(), issues: st.iss.rows, extra: extraOf(), led: st.led && st.day && st.day.source === "sync" ? st.led[d] : null, direct: st.dxd || [] });
+  const dayState = d => D.of({ d, r: st.day, bld: BLD(), issues: st.iss.rows, extra: extraOf(), led: st.led && st.day && st.day.source === "sync" ? st.led[d] : null, direct: st.dxd || [], solo: st.solo && st.solo[d] });
+  // 477: 파일이 없거나 기간 밖이어도 대조 방법 없는 예약뿐인 날 = 직접 확인으로 끝(일일 정산과 같은 함수). 예약표를 파일로 올렸거나 날짜별 대조를 못 했으면 하지 않음
+  function soloOf(ym) { st.solo = st.sync && st.sync.ok && !(st.res && (!st.day || st.day.source !== "sync")) ? SettleDirect.solo({ sync: st.sync, from: ym + "-01", to: ym + "-31", led: st.led, bld: BLD(), chKey, issues: st.iss.rows }) : {}; }
   const dsCell = s => `<button type="button" class="ds ds-${s.k}" data-day="${s.d}" aria-expanded="${st.open === s.d}" title="${esc(s.why.join(" · "))}">${esc(s.k === "done" ? "정리됨" : s.text)}</button>`;
   // 그날 펼침(2026-12-23 Ops 11기): 일일 정산과 같은 표 함수 · 같은 예약 줄 · 같은 저장 길(settle/ledger.js · dayview.js). 자료 = 이 화면에 올린 파일의 일일 대조
   const V = window.SettleDayView;
@@ -249,7 +252,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   function dayHtml(d) {
     const L = SettleLedger, r = st.day, B = BLD(), s = dayState(d), inDay = !!(r && r.range && !r.outRange && d >= r.range.from && d <= r.range.to), src = r && r.source === "sync" ? "예약표 연동 " + SettleSheet.ago(st.sync.synced) : "올린 예약표";
     const ps = inDay ? r.problems.map((p, i) => [p, i]).filter(([p]) => p.date === d) : [], li = ([p, i]) => V.probLi(p, "d" + i, { notes: notesOf(p), src });
-    const by = inDay ? (B === "all" || !r.byDateB ? r.byDate : r.byDateB[B]) : st.led || {}, list = L.rows(by, [d], inDay ? r.fileChs || [] : null), dxo = inDay ? (st.dxd || []).filter(b => b.d === d && (B === "all" || b.bld === B)) : null; SettleDirect.mark(list, dxo); st.dxO = dxo;
+    const by = inDay ? (B === "all" || !r.byDateB ? r.byDate : r.byDateB[B]) : st.led || {}, list = L.rows(by, [d], inDay ? r.fileChs || [] : null), dxo = inDay ? (st.dxd || []).filter(b => b.d === d && (B === "all" || b.bld === B)) : (st.solo && st.solo[d]) || null; SettleDirect.mark(list, dxo); st.dxO = dxo;
     const after = a => { const q = ps.filter(([p]) => (B === "all" || p.bld === B) && (p.chKey || p.channel) === a.ch); return SettleExplain.line(a, q.map(([p]) => V.gap(p))) + q.map(li).join("") + SettleDirect.html(dxo || [], a.ch, "y", st.iss.names, st.me); };
     const none = B === "all" ? [] : ps.filter(([p]) => !p.bld);
     // 월 대조에서만 나온 예약(월 경계 · 수수료 기준 등) — 이 화면 아래 플랫폼 줄과 같은 예약 줄
@@ -338,8 +341,9 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     if (showP && SA) r.miss.filter(inB).forEach(x => { const e = E(x.ch); e.n_lack = (e.n_lack || 0) + 1; });   // C8: 예약표에 있는데 대조 못 한 예약
     const list = L.rows({ m: b }, ["m"], fileChs);
     if (showP) { list.forEach(a => SettleExplain.mark(a, whyOf(r, a.ch, inB))); SettleInfile.tag(list, st.loaded.files, chKey); }
-    const dxB = showP ? st.dx.filter(inB) : null; SettleDirect.mark(list, dxB); st.dxB = dxB;
-    const after = a => { if (!showP) return ""; const ps = r.problems.map((p, i) => [p, i]).filter(([p]) => inB(p) && chKey(p.ch || "채널 미확인") === a.ch).sort((x, y) => String(x[0].checkin).localeCompare(String(y[0].checkin))); return SettleExplain.line(a, whyOf(r, a.ch, inB)) + ps.map(([p, i]) => probLi(p, i, r)).join("") + lackLi(r, a.ch, inB) + SettleExplain.missLi(missOf(r, a.ch, inB)) + SettleDirect.html(dxB, a.ch, "x", st.iss.names, st.me); };   // C: 차이 풀이 한 줄이 맨 앞
+    const dxB = showP ? st.dx.filter(inB) : SA && st.solo ? SettleDirect.flat(st.solo) : null; SettleDirect.mark(list, dxB); st.dxB = dxB;
+    if (!showP && dxB && dxB.length) { const T = SettleDirect.list(PB, { from: ym + "-01", to: ym + "-31" }, chKey).filter(inB); list.forEach(a => { if (a.state === "directok" && T.filter(x => x.ch === a.ch).length > a.dx) a.state = "nomethod"; }); }   // 파일이 있어야 끝나는 날의 예약이 남았으면 「직접 확인함」이라고 하지 않음 st.dxB = dxB;
+    const after = a => { if (!showP) return dxB ? SettleDirect.html(dxB, a.ch, "x", st.iss.names, st.me) : ""; const ps = r.problems.map((p, i) => [p, i]).filter(([p]) => inB(p) && chKey(p.ch || "채널 미확인") === a.ch).sort((x, y) => String(x[0].checkin).localeCompare(String(y[0].checkin))); return SettleExplain.line(a, whyOf(r, a.ch, inB)) + ps.map(([p, i]) => probLi(p, i, r)).join("") + lackLi(r, a.ch, inB) + SettleExplain.missLi(missOf(r, a.ch, inB)) + SettleDirect.html(dxB, a.ch, "x", st.iss.names, st.me); };   // C: 차이 풀이 한 줄이 맨 앞
     const keep = I.snap($("probs"), r);   // 열어 둔 양식 · 적던 글 · 펼친 근거
     $("probs").innerHTML = L.html(list, after, { total: "월 합계", unit: SA ? "박" : "건" }) + noneHtml(showP ? r : null, ym) + (SA ? L.unsortedHtml(L.unsorted(PB, d => d.slice(0, 7) === ym, B, "night")) : "");
     I.restore($("probs"), keep, r);
@@ -426,7 +430,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     st.dxd = d && d.dxl ? SettleDirect.state(d.dxl, st.iss.rows) : []; const was = r.status;
     r.verdict = r.base === "ok" && !r.open ? "ok" : "bad"; r.status = r.verdict === "ok" ? "정상 완료" : r.problems.length ? "불일치 있음" : "확인 대기"; return was !== r.status;
   }
-  async function dxSaved(x) { st.iss.rows.push(x); const ch = reDx(); draw(st.res); redraw(); if (ch) await save(await SettleStore.ready(), false); }
+  async function dxSaved(x) { st.iss.rows.push(x); if (!st.res) { redraw(); return; } const ch = reDx(); draw(st.res); redraw(); if (ch) await save(await SettleStore.ready(), false); }
 
   async function runMonth(M) {
     let r;
@@ -474,6 +478,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     const T = D.sum(days);
     st.days = days;
     let sub = "그 달 플랫폼 정산 파일을 올리면 날짜마다 대조합니다", diff, label, kind = T.kind, out = [];
+    if (!r && st.solo && SettleDirect.open(SettleDirect.flat(st.solo))) sub = "대조 방법이 없는 예약뿐인 날은 파일 없이 [직접 확인함]으로 끝납니다 · " + sub;
     if (st.res && !r) sub = `올린 파일의 월 대조는 ${st.res.M} 달`;
     if (r) {
       // 이 달 표에 없는 날짜(앞 달 체크인 등)의 월 대조 예약 — 숨기지 않고 따로 셈
@@ -522,7 +527,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   // 특이사항(일일 정산과 같은 방식, kind = month — DB 규칙 0033이 받는 종류). 예약번호는 뒤 4자리만, 글에 긴 숫자 금지
   //   날짜 펼침 안의 일일 대조 예약(번호 앞 d)은 일일 정산과 같은 줄로 저장(kind = daily) → 그날 일일 정산에도 보임
   function onIssue(e) {
-    if (st.res && SettleDirect.click(e, (e.currentTarget.id === "probs" ? st.dxB : st.dxO) || [], st.me, dxSaved)) return;
+    if (SettleDirect.click(e, (e.currentTarget.id === "probs" ? st.dxB : st.dxO) || [], st.me, dxSaved)) return;
     const bt = e.target.closest("button[data-issue]"); if (!bt || !st.res && !st.day) return;
     const id = bt.dataset.issue, saved = x => { st.iss.rows.push(x); redraw(); };
     if (id[0] === "d") { V.openForm(bt.closest("li"), id, V.issueOf(st.day.problems[+id.slice(1)], st.day.period, null), st.me, saved, "그날 일일 정산에서도 보입니다"); return; }

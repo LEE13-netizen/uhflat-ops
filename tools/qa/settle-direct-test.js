@@ -22,4 +22,26 @@ const iss = (b, cause, at, amt, id) => ({ id: id || cause + at, kind: 'daily', o
 { const x = run({ main: [[501, D1, 1, 100000, AG, memo('1800000001')], [503, D1, 1, 77000, null, '현장결제 - 시험']] }); ok(!x.dd.length && x.day([]).text === '일치', '대조 방법 없는 예약이 없는 날은 그대로 일치'); }
 { const x = run(Object.assign(bk('에어비앤비'), { annex: [[301, D1, 1, 50000, AG, memo('1800000002')]] }), [file('아고다.xlsx', [['1800000001', 100000, D1, D2], ['1800000002', 50000, D1, D2]])]); ok(x.day([], D1, 'annex').text === '일치' && x.day([], D1, 'main').k === 'left', '신관만 보면 일치, 본관은 확인 남음'); }
 { const x = run(bk('에어비앤비'), [file('아고다.xlsx', [['1800000001', 90000, D1, D2]])]); const t = x.day([]); ok(t.n === 2 && x.day([iss(x.dd[0], '직접 확인: 에어비앤비', 1)]).n === 1, '불일치가 함께 있으면 직접 확인해도 불일치는 남음(' + t.text + ')'); }
+// ---------- 파일 없이 · 파일 기간 밖(Ops 11기 2026-12-23): 그날이 대조 방법 없는 예약뿐일 때만 ----------
+{ const Z = '2026-12-20', ab = (r, d, ch, n) => [r, d, 1, 88000, COL[ch] || null, ch + ' - 시험\n\n예약 번호\nZZ1234567' + n], NOW = Date.now;
+  const go = (rows, o) => { o = o || {}; const w = L.scr(), s = L.sync(Object.assign({ main: [[501, D1, 1, 100000, AG, memo('1800000001')], [504, D2, 1, 100000, AG, memo('1800000003')]].concat(rows) }, o.annex ? { annex: o.annex } : {})), t = NOW(); s.parts.forEach(p => { p.synced = t - (o.old || 1) * 3600e3; }); if (o.drop) s.parts = s.parts.filter(o.drop); if (o.off) s.ok = false;
+    const K = c => w.OPS.Settle.recon.findChannelDef(c) || c, r = o.file ? w.SettleDaily.run([file('아고다.xlsx', [['1800000001', 100000, D1, D2], ['1800000003', 100000, D2, '2026-12-12']])], 0, s) : null, B = o.bld || 'all';
+    if (r && o.bad) r.lines.unread = 1;
+    return (d, f) => { const iss0 = f ? w.SettleDirect.list(s.parts, { from: d, to: d }, K).map((b, i) => iss(b, '직접 확인: ' + b.ch, 1, b.amt, 'i' + i)) : [], led = w.SettleLedger.sheetByCheckin(s.parts, d, d, K, B), S = w.SettleDirect.solo({ sync: s, from: d, to: d, led, bld: B, chKey: K, issues: iss0, today: o.today || '2026-12-31' }); return w.SettleDayState.of({ d, r, bld: B, issues: iss0, solo: S[d], direct: [] }).text; }; };
+  const two = (n, f, d, a, b) => { const x = f(d || Z), y = f(d || Z, 1); ok(x === a && y === b, `${n}: 확인 전 「${x}」 → 확인 뒤 「${y}」`); };
+  ['에어비앤비', '쿠팡', 'B2B'].forEach(ch => two(`파일 없이 ${ch}만`, go([ab(502, Z, ch, 1)]), Z, '확인 남음 1건', '특이사항 정리됨'));
+  two('파일 기간 밖 날', go([ab(502, Z, '에어비앤비', 1)], { file: 1 }), Z, '확인 남음 1건', '특이사항 정리됨');
+  two('현장결제 · VIP가 함께', go([ab(502, Z, '에어비앤비', 1), [503, Z, 1, 77000, COL['현장결제'], '현장결제 - 시험'], [505, Z, 1, 66000, COL['VIP'], 'VIP - 시험']]), Z, '확인 남음 1건', '특이사항 정리됨');
+  two('두 예약', go([ab(502, Z, '에어비앤비', 1), ab(503, Z, '쿠팡', 2)]), Z, '확인 남음 2건', '특이사항 정리됨');
+  two('대조할 수 있는 예약(아고다)이 하나라도', go([ab(502, Z, '에어비앤비', 1), [503, Z, 1, 90000, AG, memo('1800000009')]]), Z, '대조 전', '대조 전');
+  two('대조할 수 있는 예약이 있고 파일 기간 밖', go([ab(502, Z, '에어비앤비', 1), [503, Z, 1, 90000, AG, memo('1800000009')]], { file: 1 }), Z, '대조 전', '대조 전');
+  two('채널을 모르는 예약이 함께', go([ab(502, Z, '에어비앤비', 1), [503, Z, 1, 90000, null, '김시험']]), Z, '대조 전', '대조 전');
+  two('현장결제만 있는 날', go([[503, Z, 1, 77000, COL['현장결제'], '현장결제 - 시험']]), Z, '대조 전', '대조 전');
+  two('다른 동에 아고다 · 전체', go([ab(502, Z, '에어비앤비', 1)], { annex: [[301, Z, 1, 90000, AG, memo('1800000009')]] }), Z, '대조 전', '대조 전');
+  two('다른 동에 아고다 · 본관만', go([ab(502, Z, '에어비앤비', 1)], { annex: [[301, Z, 1, 90000, AG, memo('1800000009')]], bld: 'main' }), Z, '확인 남음 1건', '특이사항 정리됨');
+  two('연동 자료가 오래됨(27시간)', go([ab(502, Z, '에어비앤비', 1)], { old: 27 }), Z, '대조 전', '대조 전');
+  two('신관 자료 없음', go([ab(502, Z, '에어비앤비', 1)], { drop: p => p.bld !== 'annex' }), Z, '대조 전', '대조 전');
+  two('연동 못 읽음', go([ab(502, Z, '에어비앤비', 1)], { off: 1 }), Z, '대조 전', '대조 전');
+  two('아직 오지 않은 날', go([ab(502, Z, '에어비앤비', 1)], { today: '2026-12-19' }), Z, '대조 전', '대조 전');
+  two('올린 파일에 못 읽은 줄', go([ab(502, Z, '에어비앤비', 1)], { file: 1, bad: 1 }), Z, '대조 전', '대조 전'); }
 console.log(fail ? 'SOME FAIL' : 'ALL PASS'); process.exit(fail ? 1 : 0);

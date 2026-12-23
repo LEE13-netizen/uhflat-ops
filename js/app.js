@@ -1786,9 +1786,10 @@
   //   그 뒤 같은 방에 [입실] 기록이 있으면(늦게 온 손님) 잇지 않는다. 노쇼를 취소하면 풀린다
   const NSC_BACK = 60;
   function nsCiDate(id, date) {
-    const s0 = OPS.Stays.overlay(baseState(id, date), st.manual.filter(m => m.roomId === id), date); if (!s0 || s0.stay !== "연박" || s0.ask) return "";
+    const s0 = OPS.Stays.overlay(baseState(id, date), st.manual.filter(m => m.roomId === id), date); if (!s0 || !(s0.stay === "연박" || /^퇴실/.test(s0.stay)) || s0.ask) return "";   // 퇴실 = 노쇼 손님의 퇴실 예정일(객실 창 한 줄만, 판은 "퇴실" 그대로)
     for (let i = 1; i <= NSC_BACK; i++) {
       const d = OPS.Rooms.addDays(date, -i), s = dayDoc(d) ? OPS.Stays.overlay(baseState(id, d), st.manual.filter(m => m.roomId === id), d) : null;
+      if (!s && s0.stay !== "연박") return "";   // 퇴실 · 입실 방의 며칠째는 새 손님 것일 수 있어 세지 않는다
       if (!s) return typeof s0.day === "number" && s0.day > 0 ? OPS.Rooms.addDays(date, -s0.day) : "";
       if (s.stay === "입실" || s.stay === "퇴실·입실") return d;
       if (s.stay !== "연박") return "";
@@ -7142,11 +7143,12 @@
     const cb = ci ? boardSt(id, s, svcRows().find(y => y.id === id)) : null;
     if (ci) return `<div class="cibox ok" role="status"><b>✓ 입실</b> <span data-noi18n>${esc(tAt(ci))}</span> · 판에 "${cb && cb.p === "in" ? cb.w : "입실 완료"}"(초록)로 보입니다 <button type="button" class="btn sm" data-cido="0" data-id="${esc(id)}">입실 취소</button></div>`;
     if (s.nsc) return `<div class="cibox" role="status"><b>노쇼</b> <span data-noi18n>${esc(mdTxt(s.nsc.date))}</span> 입실 예정이던 손님 · 판에 "노쇼 · 예약표 확인"으로 보이고 재실 청소 · 안내에서 빠집니다. <b>예약표에서도 정리해 주세요</b> <button type="button" class="btn sm" data-nsdo="0" data-id="${esc(id)}" data-date="${esc(s.nsc.date)}">노쇼 취소</button></div>`;   // A27
-    if (!arrive) return "";
+    const nsO = p === "due" && nsCarryOf(id) ? `<span><b>노쇼 처리한 손님</b> · 예약표에서 정리하면 사라집니다.</span>` : "";   // 2026-12-23 Ops: 노쇼 손님의 퇴실 예정일(판은 "퇴실" 그대로)
+    if (!arrive) return nsO ? `<div class="cibox" role="status">${nsO}</div>` : "";
     // [web] 2026-12-20 Ops 11기(대표 "이 카드안에 … 입 퇴실 기능"): [노쇼]도 객실 창에 — 「오늘 입실」 목록과 같은 nsDo · DB 규칙 0073 · 권한 ciCan
     const nsd = nsDayOf(id);
     if (p === "noshow") return `<div class="cibox" role="status"><b>노쇼</b> <span data-noi18n>${esc(nsd ? tAt(nsd) : "")}</span> · 판에 "공실 · 노쇼"로 보입니다 · 예약표에서도 정리해 주세요 <button type="button" class="btn sm" data-nsdo="0" data-id="${esc(id)}">노쇼 취소</button></div>`;
-    if (p === "due") return `<div class="cibox"><span>오늘 들어올 손님이 있습니다. 나가는 손님의 퇴실 처리가 끝나면 [입실]을 누를 수 있습니다.</span></div>`;
+    if (p === "due") return `<div class="cibox">${nsO}<span>오늘 들어올 손님이 있습니다. 나가는 손님의 퇴실 처리가 끝나면 [입실]을 누를 수 있습니다.</span></div>`;
     return `<div class="cibox"><button type="button" class="btn main" data-cido="1" data-id="${esc(id)}">입실</button><button type="button" class="btn sm" data-nsdo="1" data-id="${esc(id)}">노쇼</button><span>입실 대기 — 손님이 오면 [입실]을 누르세요 → 판에 "입실 완료"(초록) · 성함이 보입니다.</span></div>`;
   }
   // [web] 2026-12-18 결정 286 = 가: 06:00 전까지는 어제 날짜의 입실 줄도 [입실] · [노쇼](자정 넘어 도착 · 다음 날 아침 노쇼 처리). 그 뒤 남은 줄은 "확인 필요"로만
@@ -10668,7 +10670,7 @@
   const FS = OPS.Search;
   const findU = () => FS.UI[mem.get("lang", "ko") === "en" ? "en" : "ko"];
   const findExt = id => { const b = $("extLinks"); return b && !b.hidden ? b.querySelector("a#" + id) : null; };
-  const findOk = e => { const to = e.to; if (!tabOk(e)) return false; if (to.ext) return !!findExt(to.ext); if (to.guide) return true; const t = TABS.find(x => x.id === to.tab); return !!t && !t.hidden && !t.later && tabOk(t) && (!to.ctm || ctmOk()); };
+  const findOk = e => { const to = e.to; if (!tabOk(e)) return false; if (to.ext) return !!findExt(to.ext); if (to.guide) return true; if (to.audit) return !!$("auditBtn"); if (to.dp && !dpOn()) return false; const t = TABS.find(x => x.id === to.tab); return !!t && !t.hidden && !t.later && tabOk(t) && (!to.ctm || ctmOk()); };
   const findKey = () => "ops.find:" + (OPS.Auth && OPS.Auth.uid ? OPS.Auth.uid : "local:" + ($("myName").value.trim() || "-")) + ":" + st.role;
   const findIds = () => { try { const a = JSON.parse(sessionStorage.getItem(findKey()) || "[]"); return Array.isArray(a) ? a.filter(x => typeof x === "string") : []; } catch (e) { return []; } };
   const findRemember = id => { try { sessionStorage.setItem(findKey(), JSON.stringify([id].concat(findIds().filter(x => x !== id)).slice(0, 5))); } catch (e) {} };
@@ -10706,6 +10708,7 @@
     const box = $("findList"), q = $("findQ"); if (!box || !q) return;
     const U = findU(), head = t => `<p class="findh" data-noi18n>${esc(t)}</p>`;
     if (FS.norm(q.value)) {
+      { const A = FS.byId("audit"); if (!findOk(A) && FS.find(q.value, { max: 1 })[0] === A) { box.innerHTML = `<p class="findnone" data-noi18n>${esc(U.noAudit)}</p>`; return; } }   // 2026-12-23 재검수 A16: 볼 수 없는 화면은 엉뚱한 곳(PIN) 대신 까닭 한 줄
       const rc = findRecs(q.value), R = FS.find(q.value, { ok: findOk, max: Math.max(3, 6 - rc.list.length) });   // 걸러서 여는 줄이 먼저(호수 · 날짜를 적었을 때만 생긴다)
       const H = findHist(rc.p).map(findHistRow).join(""), recs = rc.list.map(e => findRecRow(e, rc.p, rc.T)).join(""), rest = (H ? R.filter(e => e.id !== "roomhist") : R).map(findRow).join("");   // 그 방 이력 줄이 있으면 "현황판에서 객실 누르기" 안내 줄은 뺀다
       const noRoom = rc.p.histTop && !H && boardM() !== DEMO ? `<p class="findh" data-noi18n>${esc((U === FS.UI.en ? "Room " + rc.p.room : rc.p.room + "호") + " · " + U.noRoom)}</p>` : "";   // "(호수) 기록"인데 그런 호수가 없으면 그렇다고 알린다(아래에는 기존 찾기 결과)
@@ -10730,6 +10733,7 @@
     const to = e.to;
     findRemember(e.id);   // 연 항목의 id만(적은 글자는 남기지 않는다)
     if (to.guide) { guideView(to.guide); return; }
+    if (to.audit) { if ($("dlg").open) $("dlg").close(); $("auditBtn").click(); return; }
     // 야간 검수: 옆 메뉴의 그 링크를 그대로 누른다. 창은 닫지 않는다 — 닫으면 뒤로가기 기록 정리(histSync의 한 칸 물리기)가 이 이동을 끊는다. 적은 글자만 지운다
     if (to.ext) { const a = findExt(to.ext); if (a) { if ($("findQ")) $("findQ").value = ""; a.click(); } return; }
     if ($("dlg").open) $("dlg").close();

@@ -5,6 +5,7 @@
    to(가는 곳) — 모두 app.js에 이미 있는 상태만 쓴다:
      tab = 메뉴(TABS id) · bf = 현황판 거르기(st.bf) · ak = 보관함 종류(st.ak) · send = 처리 대기 "보내기" 종류(st.sendType) · nl = 야간 기록 종류(st.nl.kind)
      ctab = 커맨드 센터 탭(chat · arr · ntc) · tq = 템플릿 찾기 칸에 넣을 말 · ctm = 「내일 청소표 만들기」 칸을 펴서 엶(2026-12-23 재검수 A16)
+     dp = 도어락 비번을 볼 수 있는 사람에게만 · audit = 내 계정 안 「감사 로그」 단추(그려진 사람만 — 못 보면 결과 대신 까닭 한 줄 UI.noAudit)
      guide = 처음 쓰는 분("start") · 용어집("terms") 창 · ext = 옆 메뉴 정산 칸(#extLinks)의 링크 id(그 사람에게 그려진 링크만 — 볼 사람 판정은 app.js settleCan 한 곳)
    roles · mg = 메뉴(TABS)와 같은 모양. 그 화면 안에서 프론트·관리 화면에만 그려지는 칸(예약표 반영 · 프론트 도구)을 다른 부서 결과에서 뺀다(더 넓히는 일은 없다). */
 (function (G) {
@@ -12,8 +13,8 @@
   const FO = ["FO", "MG", "MN"];
   // 화면 글자(한국어 · 영어). 찾기 창은 이 글자를 그대로 쓴다(data-noi18n — 사전 번역을 한 번 더 거치지 않는다)
   const UI = {
-    ko: { btn: "무엇을 찾나요?", title: "무엇을 찾나요?", ph: "예: 분실물, 불출, 인수인계", recent: "최근에 찾은 것", common: "자주 찾는 것", none: "맞는 화면을 찾지 못했습니다. 메뉴에서 찾아 주세요.", menu: "메뉴", close: "닫기", note: "호수 · 날짜를 같이 적으면 그 조건으로 걸러서 엽니다(예: 10월 7일 518호 분실물). 호수 뒤에 \"기록\"을 적으면 그 방의 객실 이력을 엽니다. 적은 글자는 저장하지 않습니다.", filt: "걸러서 열기", filtOk: "조건으로 걸러서 열었습니다", noDay: "청소 기록이 OPS에 없습니다(예약표를 올리기 전 날짜).", hist: "객실 이력", noRoom: "없는 호수입니다", histSub: "업무 · 시설 · 청소 · 불출 · 분실물 · 바로 열기" },
-    en: { btn: "Find", title: "What are you looking for?", ph: "e.g. lost item, towels, handover", recent: "Recently opened", common: "Often used", none: "No matching screen. Please look in the menu.", menu: "Menu", close: "Close", note: "Add a room number or date to open a filtered list (e.g. 10/7 518 lost item). Room number + \"history\" opens that room's history. What you type is not saved.", filt: "open filtered", filtOk: "— filtered list opened", noDay: "has no cleaning record in OPS (before the reservation sheet was uploaded).", hist: "Room history", noRoom: "no such room", histSub: "tasks · repairs · cleaning · supplies · lost items · open now" }
+    ko: { btn: "무엇을 찾나요?", title: "무엇을 찾나요?", ph: "예: 분실물, 불출, 인수인계", recent: "최근에 찾은 것", common: "자주 찾는 것", noAudit: "감사 로그는 부서장과 SYSTEM OWNER의 개인 계정에서만 볼 수 있습니다.", none: "맞는 화면을 찾지 못했습니다. 메뉴에서 찾아 주세요.", menu: "메뉴", close: "닫기", note: "호수 · 날짜를 같이 적으면 그 조건으로 걸러서 엽니다(예: 10월 7일 518호 분실물). 호수 뒤에 \"기록\"을 적으면 그 방의 객실 이력을 엽니다. 적은 글자는 저장하지 않습니다.", filt: "걸러서 열기", filtOk: "조건으로 걸러서 열었습니다", noDay: "청소 기록이 OPS에 없습니다(예약표를 올리기 전 날짜).", hist: "객실 이력", noRoom: "없는 호수입니다", histSub: "업무 · 시설 · 청소 · 불출 · 분실물 · 바로 열기" },
+    en: { btn: "Find", title: "What are you looking for?", ph: "e.g. lost item, towels, handover", recent: "Recently opened", common: "Often used", noAudit: "The audit log is only for department heads and the SYSTEM OWNER (personal accounts).", none: "No matching screen. Please look in the menu.", menu: "Menu", close: "Close", note: "Add a room number or date to open a filtered list (e.g. 10/7 518 lost item). Room number + \"history\" opens that room's history. What you type is not saved.", filt: "open filtered", filtOk: "— filtered list opened", noDay: "has no cleaning record in OPS (before the reservation sheet was uploaded).", hist: "Room history", noRoom: "no such room", histSub: "tasks · repairs · cleaning · supplies · lost items · open now" }
   };
   // 메뉴 이름의 영어(한국어 이름은 app.js TABS에서 읽는다 — 한 곳에서만 관리)
   const TAB_EN = { center: "Command center", board: "Room board", svc: "Cleaning", work: "Pending", tpl: "Templates", desk: "Linen & Laundry", shift: "Handover", nlog: "Night log", rooms: "Archive", dash: "Stats", naudit: "Monthly settlement", settings: "Settings" };
@@ -45,6 +46,7 @@
     { id: "send-issue", ko: "이슈 보내기", en: "Report an issue", to: { tab: "work", send: "issue" }, sub: ["보내기 › 이슈", "Send › Issue"], w: ["이슈", "이슈 등록", "문제 알리기", "불만 접수", "소음", "냄새", "벌레", "청결", "issue", "report issue", "problem", "noise", "smell"] },
     { id: "send-clean", ko: "청소 요청 보내기", en: "Cleaning request", to: { tab: "work", send: "clean" }, sub: ["보내기 › 청소", "Send › Cleaning"], w: ["청소 요청", "추가 청소", "재청소", "다시 청소", "cleaning request", "extra cleaning", "re-clean"] },
     { id: "send-inspect", ko: "점검 요청 보내기", en: "Inspection request", to: { tab: "work", send: "inspect" }, sub: ["보내기 › 점검", "Send › Inspection"], w: ["점검 요청", "점검", "인스펙 요청", "객실 점검", "inspection", "inspect", "room check"] },
+    { id: "doorpw", ko: "도어락 비번 보기", en: "View door code", to: { tab: "board", dp: true }, sub: ["객실 누르기 › 도어락 비번", "Tap a room › Door code"], w: ["도어락 비번", "비번", "객실 비번", "방 비번", "비밀번호", "도어락 번호", "도어락", "door code", "door lock code"] },
     { id: "pwchange", ko: "비번 변경 요청", en: "Door code change request", to: { tab: "work", send: "pwchange" }, sub: ["보내기 › 비번 변경", "Send › Door code change"], w: ["비번 변경", "비밀번호 변경", "도어락 비번", "비번", "door code", "door lock code", "password change"] },
     { id: "roomchange", ko: "룸체인지", en: "Room change", roles: FO, to: { tab: "work" }, sub: ["프론트 도구", "Front tools"], w: ["객실 변경", "방 바꾸기", "방 변경", "객실 이동", "방 옮기기", "룸 체인지", "room change", "room move", "switch room", "move room"] },
     // ---- 템플릿 ----
@@ -86,6 +88,7 @@
     { id: "set-pin", ko: "내 PIN 바꾸기", en: "Change my PIN", to: { tab: "settings" }, sub: ["내 화면(개인 계정)", "My screen (personal account)"], w: ["pin", "핀 번호", "핀번호", "내 비밀번호", "pin 변경", "로그인 번호", "change pin", "my pin", "login pin"] },
     { id: "set-staff", ko: "직원·계정 관리", en: "Staff accounts", to: { tab: "settings" }, sub: ["직원·계정 관리(부서장·관리자)", "Staff accounts (heads · owner)"], w: ["직원 관리", "가입 승인", "직원 목록", "직함", "pin 초기화", "잠금 해제", "계정", "staff", "accounts", "approve sign-up", "reset pin", "unlock account"] },
     { id: "set-rooms", ko: "지점 · 객실 · 분류 설정", en: "Property · rooms · categories", to: { tab: "settings" }, sub: ["지점 · 객실 · 분류(SYSTEM OWNER)", "Property setup (SYSTEM OWNER)"], w: ["지점", "객실 등록", "동과 객실", "이슈 분류", "룸 믹스", "운영 제외 객실", "데이터 내보내기", "property", "room setup", "categories", "room mix", "export data"] },
+    { id: "audit", ko: "감사 로그", en: "Audit log", to: { audit: true }, sub: ["감사 로그", "Audit log"], w: ["감사 로그", "감사로그", "감사 기록", "로그인 기록", "누가 했는지", "누가 바꿨는지", "audit log", "audit", "login history"] },
     { id: "guide", ko: "처음 쓰는 분 안내", en: "Getting started", to: { guide: "start" }, w: ["처음 쓰는 분", "사용법", "사용 방법", "시작 안내", "도움말", "매뉴얼", "쓰는 법", "guide", "help", "getting started", "manual", "tutorial"] },
     { id: "terms", ko: "용어집", en: "Glossary", to: { guide: "terms" }, w: ["용어", "낱말 뜻", "무슨 뜻", "말뜻", "약어", "glossary", "terms", "meaning", "what does it mean"] }
   ];
@@ -194,6 +197,7 @@
   // "메뉴 › 보관함 › 분실물" 같은 위치 한 줄. tabKo = app.js TABS의 메뉴 이름(to.tab일 때)
   function where(e, en, tabKo) {
     const U = en ? UI.en : UI.ko, to = e.to, sub = e.sub ? e.sub[en ? 1 : 0] : "";
+    if (to.audit) return [en ? "My account" : "내 계정", sub].join(" › ");
     const mid = to.ext ? (en ? "Settlement" : "정산") : to.guide ? (en ? TAB_EN.settings : "설정") : (en ? TAB_EN[to.tab] || tabKo || to.tab : tabKo || to.tab);
     const tail = to.guide ? (en ? "Getting started · Glossary" : "처음 쓰는 분 · 용어집") : sub;
     const head = to.guide || to.tab === "settings" ? (en ? "My account" : "내 계정") : U.menu;   // 대표 결정(12월 18일): 설정은 메뉴가 아니라 내 계정 안

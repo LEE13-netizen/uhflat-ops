@@ -65,13 +65,16 @@
       if (o.led) np += o.led["기타 결제"] ? 1 : 0;
     }
     // 결정 477: 직접 확인할 예약 — 남았으면 「확인 남음」, 다 했으면 「정리됨」
-    const dx = cover && o.direct ? o.direct.filter(b => b.d === d && inB(b)) : [], dxOpen = dx.filter(b => b.s.k !== "ok");
+    //   파일이 없거나 기간 밖이어도 그날이 대조 방법 없는 예약뿐이면(o.solo, settle/direct.js) 직접 확인으로 끝난다 — 올린 파일에 어느 날인지 모르는 줄이 있으면 아님
+    const LN = (!cover && r && r.lines) || {}, hold = !!(LN.unread || LN.noCol || (LN.days || {})[d] || (LN.fxD || {})[d] || (LN.unkD || {})[d]), so = !cover && o.solo && o.solo.length ? o.solo : null;
+    if (so && hold) miss.push("올린 플랫폼 파일에 읽지 못했거나 대조하지 못한 줄이 있어 아직 끝나지 않습니다");
+    const dx = so && !hold ? so : cover && o.direct ? o.direct.filter(b => b.d === d && inB(b)) : [], dxOpen = dx.filter(b => b.s.k !== "ok");
     const bad = all.length + extra.length, left = leftD.length + leftM.length + rest.length + dxOpen.length, why = [];
     [...new Set(dx.map(b => b.ch))].forEach(c => { const a = dx.filter(b => b.ch === c), k = a.filter(b => b.s.k !== "ok").length; why.push(k ? `${c} 직접 확인 ${k}건 남음` : `${c} 직접 확인함 ${a.length}건`); });
     if (bad) why.push(`불일치 ${bad}건 중 특이사항 적음 ${bad - leftD.length - leftM.length}건`);
     rest.forEach(x => why.push(`${x.ch} 설명 안 됨 ${X.sign(x.v)}`));
     [...new Set(miss)].forEach(t => why.push(t));
-    const k = left ? "left" : !cover || miss.length ? "pre" : bad || dx.length ? "done" : n ? "ok" : "none";
+    const k = left ? "left" : (!cover && !(so && !hold)) || miss.length ? "pre" : bad || dx.length ? "done" : n ? "ok" : "none";
     if (k === "pre" && !why.length) why.push(r && r.outRange ? r.outRange.text : r && r.outRows && r.outRows.miss.includes(d.slice(0, 7)) ? "그 달 예약표 자료가 없어 대조하지 않았습니다" : r ? "올린 플랫폼 파일 기간 밖입니다" : "그날 플랫폼 파일을 올리면 대조합니다");
     if (k === "none") why.push(np ? "그날 체크인은 대조할 플랫폼 파일이 원래 없는 결제뿐입니다" : "그날 체크인하는 예약이 없습니다");
     return { d, k, n: left, text: (k === "none" && np ? "대조할 예약 없음" : NAME[k]) + (k === "left" ? ` ${left}건` : ""), why, miss, rest, daily: leftD.length + rest.length + dxOpen.length, month: leftM };

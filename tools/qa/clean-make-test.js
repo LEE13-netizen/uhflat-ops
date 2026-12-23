@@ -118,7 +118,7 @@ ok(M.serialOf('2026-12-10') === 46366, '날짜 칸 값 = 시트 날짜 일련번
   const R3 = {}, y3 = {}; ['B1', 'B2'].forEach(b => { for (let i = 0; i < 10; i++) { R3[b + '-' + i] = { stay: '입실', clean: '' }; y3[b + '-' + i] = '객실청소'; } });
   const dn = (b, n) => { const o = {}; for (let i = 0; i < n; i++) o[b + '-' + i] = '객실청소'; return o; }, cnt = (x, b) => x.filter(id => id.startsWith(b)).length;
   r = M.readyRooms(R3, y3, dn('B1', 9));
-  ok(cnt(r.ready, 'B1') === 9 && r.redo.join() === 'B1-9' && cnt(r.ready, 'B2') === 10 && !r.unsure.length, 'A12 ① 본관만 OPS(9/10) · 신관 0건 → 본관은 못 마친 1실만 객실청소, 신관 10실은 준비완료(본관 기록에 끌려가지 않음)');
+  ok(cnt(r.ready, 'B1') === 9 && r.redo.join() === 'B1-9' && cnt(r.ready, 'B2') === 10 && !r.unsure.length && r.norec.join() === 'B1-9', 'A12 ① 본관만 OPS(9/10) · 신관 0건 → 본관은 못 마친 1실만 객실청소, 신관 10실은 준비완료(본관 기록에 끌려가지 않음)');
   r = M.readyRooms(R3, y3, Object.assign(dn('B1', 9), dn('B2', 8)));
   ok(cnt(r.redo, 'B1') === 1 && cnt(r.redo, 'B2') === 2 && !r.unsure.length, 'A12 ② 두 동 다 OPS → 기록 없는 방만 객실청소');
   r = M.readyRooms(R3, y3, {});
@@ -126,7 +126,7 @@ ok(M.serialOf('2026-12-10') === 46366, '날짜 칸 값 = 시트 날짜 일련번
   r = M.readyRooms(R3, y3, Object.assign(dn('B1', 9), dn('B2', 1)));
   ok(cnt(r.ready, 'B2') === 10 && !cnt(r.redo, 'B2') && r.unsure.length === 9 && !r.unsure.includes('B2-0'), 'A12 ④ 신관 1건만 → 나머지 9실이 객실청소로 바뀌지 않고 준비완료 + 확인 목록(unsure)');
   r = M.readyRooms(R3, y3, { 'B2-0': '재실청소' }, { B2: { 'B2-0': 1, 'B2-1': 1, 'B2-2': 1 } });
-  ok(r.rooms['B2-0'].clean === '객실청소' && r.rooms['B2-1'].clean === '준비완료' && r.rooms['B2-3'].clean === '객실청소' && !cnt(r.unsure, 'B2') && cnt(r.ready, 'B1') === 10, 'A12 붙인 청소표 완료 칸이 있으면 방마다 그것(OPS 기록이 있는 방은 OPS가 먼저) · 안 붙인 동은 그대로');
+  ok(r.rooms['B2-0'].clean === '객실청소' && r.rooms['B2-1'].clean === '준비완료' && r.rooms['B2-3'].clean === '객실청소' && !cnt(r.unsure, 'B2') && !r.norec.length && cnt(r.ready, 'B1') === 10, 'A12 붙인 청소표 완료 칸이 있으면 방마다 그것(OPS 기록이 있는 방은 OPS가 먼저) · 안 붙인 동은 그대로');
   const cR = {}, cK = {}; ['B1', 'B2'].forEach(b => { for (let i = 0; i < 4; i++) { cR[b + '-' + i] = { stay: '연박', clean: '재실청소' }; cK[b + '-' + i] = '전체재실'; } });
   const c4 = M.carryFull(cR, cK, { 'B1-0': '전체재실' }, { 'B2-0': 1, 'B2-1': 1, 'B2-2': 1 });
   ok(c4.carried.join() === 'B1-1,B1-2,B1-3,B2-3', 'A12 전체재실 넘김: 본관 OPS 1건이 있어도 신관은 청소표 완료 칸대로(완료 3실은 안 넘김)');

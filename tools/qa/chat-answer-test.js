@@ -775,7 +775,25 @@ const URG = `
 1203 며칠째 청소 안 받으셨어요 | N
 1203 계단 청소 부탁 | N
 1203 전기포트 물 새요 | N
-1203 콘센트 물어보셨어요 | N`.trim().split("\n").map(l => l.split(" | "));
+1203 콘센트 물어보셨어요 | N
+1203 청소 연기 나중에 | N
+1203 담배 연기 나요 | N
+1203 가스 냄새 났는데 지금은 괜찮습니다 | N
+1203 key card stuck in the door | N
+1203 fire extinguisher location? | N
+1203 화재보험 서류 주세요 | N
+1203 화재 훈련 언제예요 | N
+1203 연기가 보여요 | Y
+1203 불타요 | Y
+1203 불꽃이 보여요 | Y
+1203 스파크 튀어요 | Y
+1203 손님이 안 일어나세요 | Y
+1203 깨워도 반응이 없어요 | Y
+1203 머리를 부딪히셨어요 | Y
+1203 피 흘리고 계세요 | Y
+1203 칼 들고 있어요 | Y
+1203 모르는 사람이 들어왔어요 | Y
+1203 guest fell down | Y`.trim().split("\n").map(l => l.split(" | "));
 URG.forEach(([t, w]) => { const r = run(t); if (r.urgent !== (w === "Y")) { bad++; cls.위험놓침++; console.log(`[FAIL] 긴급 ${w === "Y" ? "놓침" : "잘못"} · ${t}`); } });
 console.log(bad ? `chat-answer-test: ${bad}/${T.length} 틀림 — 틀린 기록 ${cls.틀린기록} · 위험 말 놓침 ${cls.위험놓침} · 말없이 빠짐 등 ${cls.말없이}` : `[PASS] 정답표 ${T.length}문장 + 새 글 ${ASK.length + URG.length}개 · 종류(sos) ${SOS.length}개 모두 맞음 — 틀린 기록 0 · 위험 말 놓침 0`);
 console.log(`기록 없어야 할 글 ${idle}개 중 「기록 안 됨」이 뜬 것 ${noise.length}개` + (process.argv.includes("-v") ? "\n  " + noise.join("\n  ") : ""));

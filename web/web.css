@@ -1017,7 +1017,7 @@ ol.steps li.past:not(:last-child)::after{background:var(--line)}
 @media(prefers-reduced-motion:reduce){.cw.cw-ing{animation:none;background-image:repeating-linear-gradient(90deg,transparent 0 6px,rgb(0 0 0/.12) 6px 8px)}}
 .ctl-pp.cw-ing{animation:none}
 /* [web] 3단계-7 우선순위 대응표(색 없음) */
-.pmap{margin:4px 0 0;font-size:13px;color:var(--muted)}.pmap span{opacity:.8}
+.pmap{margin:4px 0 0;font-size:13px;color:var(--muted)}
 /* [web] 3단계-3 숙박 종류 기호(색 없음) · 3단계-6 11시 지난 퇴실 전 = 회색 칸 + 빨간 테두리 */
 .smk{font-style:normal;font-family:var(--font-ui);font-size:.52em;font-weight:700;margin-left:5px;vertical-align:.55em;color:var(--ink);opacity:.85}
 .rt.colate:not(.hot):not(.need){border:3px solid var(--hot);padding-top:6.5px;padding-bottom:12.5px}

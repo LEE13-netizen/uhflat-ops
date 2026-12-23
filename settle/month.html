@@ -137,7 +137,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   <!-- 2026-12-22 대표 결정 435 = 가(정산 v7): 플랫폼별 월 합계 먼저(불일치 먼저 — 결정 371 ④) → 예약표 금액 · 일자별 세로 표 → 자체 점검은 맨 아래 접힘 -->
   <section class="card av-list" id="resCard" hidden>
     <div class="av-lhead"><h2>플랫폼별 월 합계</h2><span class="sub" id="period"></span><span class="sp"></span><label class="sel" id="monWrap" hidden>파일 달 <select id="monSel"></select></label><button type="button" class="btn" id="csvBtn" hidden>CSV</button></div>
-    <div id="verdict"></div>
+    <div id="verdict"></div><div id="memUse"></div>
     <div id="dayBox" hidden></div><!-- 일자 표가 없을 때(예약표 파일 방식 · 다른 달 체크인) 그날 펼침 자리 -->
     <p class="sub pl-cmp" id="cmpLine" hidden>대조한 예약(그 달 귀속<span id="cmpB"></span>) — 예약표 <b id="tSheet">0</b> · 플랫폼 <b id="tPlat">0</b> · 차이 <b id="tCmp">0</b><span id="cmpR"></span></p>
     <div id="notes"></div>
@@ -474,6 +474,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   function drawVerdict(ym) {
     const r = st.res && st.res.M === ym ? st.res : null, B = BLD(), nm = B === "all" ? "" : SettleBld.label(B), days = [];
     for (let i = 1, e = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate(); i <= e; i++) days.push(dayState(ym + "-" + String(i).padStart(2, "0")));
+    $("memUse").innerHTML = SettleInfile.memHtml(r && st.loaded ? st.loaded.files : []);
     const T = D.sum(days);
     st.days = days;
     let sub = "그 달 플랫폼 정산 파일을 올리면 날짜마다 대조합니다", diff, label, kind = T.kind, out = [];

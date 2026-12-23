@@ -50,15 +50,17 @@
   // C13(재검수 ③): 금액이 적혔는데 플랫폼 색도 메모도 없어 매출로 읽지 않는 칸 — 합계에는 넣지 않고(계산 기준 그대로) 따로 보인다. by = "ci" 체크인 날짜(일일) | "night" 밤(월)
   function unsorted(parts, inR, bld, by) {
     const g = new Map();
-    (parts || []).forEach(p => (bld && bld !== "all" && p.bld !== bld ? [] : p.payload.nights || []).forEach(n => { const a = Number(n[3]) || 0, ad = String(n[6] || n[0]).slice(0, 10); if (n[2] !== "hb" || !a || !inR(by === "ci" ? ad : String(n[0]).slice(0, 10))) return;
-      const k = n[1] + "|" + ad, e = g.get(k) || { room: String(n[1]), d: ad, a: 0 }; e.a += a; g.set(k, e); }));
+    (parts || []).forEach(p => (bld && bld !== "all" && p.bld !== bld ? [] : p.payload.nights || []).forEach(n => { const a = Number(n[3]) || 0, ad = String(n[6] || n[0]).slice(0, 10); const txt = n[2] === "txt"; if (!(txt || n[2] === "hb" && a) || !inR(by === "ci" ? ad : String(n[0]).slice(0, 10))) return;
+      const k = n[1] + "|" + ad, e = g.get(k) || { room: String(n[1]), d: ad, a: 0 }; e.a += a; if (txt) e.txt = true; g.set(k, e); }));
     const list = [...g.values()].sort((x, y) => (x.d < y.d ? -1 : x.d > y.d ? 1 : x.room - y.room));
-    return { n: list.length, a: list.reduce((s, e) => s + e.a, 0), list };
+    const T = list.filter(e => e.txt), N = list.filter(e => !e.txt);   // F6: 글자로 적힌 금액은 얼마인지 모르므로 따로 센다
+    return { n: N.length, a: N.reduce((s, e) => s + e.a, 0), t: T.length, list };
   }
   const roomTxt = r => { const n = Number(r); return n >= 3000 ? "신관 " + String(n).slice(1) : "본관 " + r; };
   function unsortedHtml(U) {
-    if (!U || !U.n) return "";
-    return `<li class="av-grp pl-none"><span><b>구분 없는 금액</b> ${U.n}칸 · ${won(U.a)}</span><span class="sub">플랫폼 색도 메모도 없어 위 합계에 넣지 않았습니다 → 예약표에 색이나 메모를 넣으면 들어갑니다 · ${esc(U.list.slice(0, 10).map(e => `${+e.d.slice(5, 7)}/${+e.d.slice(8)} ${roomTxt(e.room)} ${won(e.a)}`).join(" · "))}${U.n > 10 ? ` 외 ${U.n - 10}칸` : ""}</span></li>`;
+    if (!U || !(U.n || U.t)) return "";
+    const at = e => `${+e.d.slice(5, 7)}/${+e.d.slice(8)} ${roomTxt(e.room)}`, N = U.list.filter(e => !e.txt), T = U.list.filter(e => e.txt);
+    return (T.length ? `<li class="av-grp pl-none"><span><b>글자로 적힌 금액</b> ${T.length}칸</span><span class="sub">숫자가 아니라 글자라서 위 합계에 들어가지 않았습니다 → 예약표 칸을 숫자로 고치면 들어갑니다 · ${esc(T.slice(0, 10).map(at).join(" · "))}${T.length > 10 ? ` 외 ${T.length - 10}칸` : ""}</span></li>` : "") + (!N.length ? "" : `<li class="av-grp pl-none"><span><b>구분 없는 금액</b> ${U.n}칸 · ${won(U.a)}</span><span class="sub">플랫폼 색도 메모도 없어 위 합계에 넣지 않았습니다 → 예약표에 색이나 메모를 넣으면 들어갑니다 · ${esc(N.slice(0, 10).map(e => `${at(e)} ${won(e.a)}`).join(" · "))}${U.n > 10 ? ` 외 ${U.n - 10}칸` : ""}</span></li>`);
   }
 
   // 예약표 연동 자료 → 체크인 날짜 × 플랫폼 { sheet(원), n_all(예약 수) } — 일일 정산의 "파일 올리기 전" 표

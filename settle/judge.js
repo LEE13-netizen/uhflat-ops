@@ -16,8 +16,8 @@
     if (L.n !== undefined && !L.no && !clean(L) && !wait.length) add("올린 파일에 대조하지 못한 줄이 있음", "날짜 · 파일이 맞는지 보고 다시 올리기");
     (o.more || []).forEach(x => add(x.t, x.fix));
     const M = new Map(), md = d => +d.slice(5, 7) + "/" + +d.slice(8, 10);
-    (o.days || []).forEach(s => (s.k === "pre" ? s.miss : []).concat((s.rest || []).map(x => `${x.ch} 설명 안 됨`)).forEach(t => { if (!(I && I.dup(t)) && !wait.some(x => /^(구분 없는|채널 모름)/.test(t) && x.t.slice(0, 4) === t.slice(0, 4))) M.set(t, (M.get(t) || []).concat(s.d)); }));
-    M.forEach((ds, t) => add(`${t}(${ds.slice(0, 3).map(md).join(" · ")}${ds.length > 3 ? ` 외 ${ds.length - 3}일` : ""})`, / 파일 없음$/.test(t) ? "빠진 플랫폼 파일을 함께 올리기" : /파일 기간 밖/.test(t) ? "그 날짜까지 든 플랫폼 파일로 다시 올리기" : /채널 모름/.test(t) ? "예약표 메모에 플랫폼 · 예약번호 적기" : /구분 없는/.test(t) ? "예약표 칸에 플랫폼 색이나 메모 넣기" : "표에서 그 날짜 확인하기"));
+    (o.days || []).forEach(s => (s.k === "pre" ? s.miss : []).concat((s.rest || []).map(x => `${x.ch} 설명 안 됨`)).forEach(t => { if (!(I && I.dup(t)) && !wait.some(x => /^(구분 없는|채널 모름|글자로 적힌)/.test(t) && x.t.slice(0, 4) === t.slice(0, 4))) M.set(t, (M.get(t) || []).concat(s.d)); }));
+    M.forEach((ds, t) => add(`${t}(${ds.slice(0, 3).map(md).join(" · ")}${ds.length > 3 ? ` 외 ${ds.length - 3}일` : ""})`, / 파일 없음$/.test(t) ? "빠진 플랫폼 파일을 함께 올리기" : /파일 기간 밖/.test(t) ? "그 날짜까지 든 플랫폼 파일로 다시 올리기" : /채널 모름/.test(t) ? "예약표 메모에 플랫폼 · 예약번호 적기" : /글자로 적힌/.test(t) ? "예약표 칸을 숫자로 고치기" : /구분 없는/.test(t) ? "예약표 칸에 플랫폼 색이나 메모 넣기" : "표에서 그 날짜 확인하기"));
     const k = o.problems ? "bad" : wait.length ? "wait" : "ok";
     return { k, status: k === "ok" ? "정상 완료" : k === "bad" ? "불일치 있음" : "확인 대기", wait, why: wait.map(x => x.t).join(" · "), fix: wait.length ? wait[0].fix : "" };
   }

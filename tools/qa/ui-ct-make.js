@@ -50,10 +50,12 @@ const ROLE = { fo: 'fo', owner: 'mg', mg: 'mg', hk: 'hk', fm: 'fm', legacy: 'fo'
       return { t, vd: (c.querySelector('.ctm-vd:not(.ctm-stop) b') || {}).textContent || '', tiles: c.querySelectorAll('.ctm-tile').length, src: c.querySelectorAll('.ctm-src > div').length, chk: [...c.querySelectorAll('.ctm-chk li')].map(x => x.textContent) }; });
     rec('② 열림: 판정 한 줄 = 12/3 본관 n실 · 신관 m실', v && /12\/3\(목\) 본관 4실 · 신관 3실/.test(v.vd), v && v.vd);
     rec('② 출처 4칸 · 숫자 칸 5', v && v.src === 4 && v.tiles === 5, v && `${v.src} · ${v.tiles}`);
-    rec('② "예약표 코멘트 확인은 이 화면에 없음" 한 줄(439) · 13행부터 B~O / B~N 한 번에 지우기(완료 · 담당 · 확인 · 연락처 M~O / L~N 포함) · 파일 이름 · C2 날짜 안내(Ops 긴급 2)', v && /예약표 코멘트 확인/.test(v.t) && /13행부터 어제 끝 줄까지 B~O 값을 한 번에/.test(v.t) && /13행부터 어제 끝 줄까지 B~N 값을 한 번에/.test(v.t) && /완료 J · 담당 K · 확인 L · 연락처 M~O/.test(v.t) && /완료 I · 담당 J · 확인 K · 연락처 L~N/.test(v.t) && /안 지워지는 칸이 있으면 멈추고 알려 주세요/.test(v.t) && /1203 청소표/.test(v.t) && /C2 날짜 = 2026-12-03/.test(v.t) && /B12\(머리글\)~O/.test(v.t) && /B12\(머리글\)~N/.test(v.t) && !/P~R|O~Q|P13|O13|합계 줄/.test(v.t) && /E 비번도/.test(v.t) && /어제 파일은 지우지 마세요/.test(v.t) && /어제\(.+\) 시트를 그대로 복사해 붙여 넣기/.test(v.t), '');
+    rec('② "예약표 코멘트 확인은 이 화면에 없음" 한 줄(439) · 13행부터 B~O / B~N 한 번에 지우기(완료 · 담당 · 확인 · 연락처 M~O / L~N 포함) · 파일 이름 · C2 날짜 안내(Ops 긴급 2)', v && /예약표 코멘트 확인/.test(v.t) && /13행부터 오늘 끝 줄까지 B~O 값을 한 번에/.test(v.t) && /13행부터 오늘 끝 줄까지 B~N 값을 한 번에/.test(v.t) && /완료 J · 담당 K · 확인 L · 연락처 M~O/.test(v.t) && /완료 I · 담당 J · 확인 K · 연락처 L~N/.test(v.t) && /안 지워지는 칸이 있으면 멈추고 알려 주세요/.test(v.t) && /1203 청소표/.test(v.t) && /C2 날짜 = 2026-12-03/.test(v.t) && /B12\(머리글\)~O/.test(v.t) && /B12\(머리글\)~N/.test(v.t) && !/P~R|O~Q|P13|O13|합계 줄/.test(v.t) && /E 비번도/.test(v.t) && /오늘 파일은 지우지 마세요/.test(v.t) && /오늘\(.+\) 시트를 그대로 복사해 붙여 넣기/.test(v.t), '');
     for (const [k, want] of [['fname', '1203 청소표'], ['fdate', '2026-12-03']]) { await page.click(`[data-ctm-txt="${k}"]`); await page.waitForTimeout(300);
       const got = await page.evaluate(async () => { try { return await navigator.clipboard.readText(); } catch (e) { return ''; } });
       rec(`② [${k === 'fname' ? '이름' : '날짜'} 복사] = "${want}"(계산한 값 그대로)`, got === want, got); }
+    // 2026-12-23 재검수 A22: 밤 23:30에 12/3 것을 만들면 복사할 파일은 오늘(12/2) 것 — "어제"라고 하지 않음
+    rec('② A22 밤에 만들면 안내가 "오늘(12/2(수)) 파일" · 화면에 "어제" 없음', v && /먼저 오늘\(12\/2\(수\)\) 파일을 복사해/.test(v.t) && !/어제/.test(v.t), v && (v.t.match(/.{12}어제.{12}/) || [''])[0]);
     rec('③ ※확인: 예약표 연동 상태 모름(시험판 = 서버 없음)', v && v.chk.some(x => /예약표 연동/.test(x)), v && v.chk.join(' | '));
     // ⑧ 지금 운영 상태(고정 메모 0 · 비번 못 읽음) = 모든 복사 단추가 막힘
     const st0 = await page.evaluate(async () => { try { await navigator.clipboard.writeText('BEFORE'); } catch (e) {}
@@ -61,7 +63,7 @@ const ROLE = { fo: 'fo', owner: 'mg', mg: 'mg', hk: 'hk', fm: 'fm', legacy: 'fo'
       let clip = ''; try { clip = await navigator.clipboard.readText(); } catch (e) {}
       return { n: bs.length, dis: bs.filter(x => x.disabled).length, clip, stop: (document.querySelector('#ctmCard .ctm-stop') || {}).textContent || '' }; });
     rec('⑧ 고정 메모 0실 · 비번 없음: 복사 단추 모두 막힘 · 눌러도 복사 안 됨', st0.n >= 6 && st0.dis === st0.n && st0.clip === 'BEFORE', `${st0.dis}/${st0.n} · ${st0.clip}`);
-    rec('⑧ 큰 안내: 고정메모 · 비번이 OPS에 없음 → 「야간 검수」 → 청소 정산 탭 · 어제 파일 지우지 마세요', /고정메모 · 비번을 아직 몰라/.test(st0.stop) && /야간 검수/.test(st0.stop) && /청소 정산 탭/.test(st0.stop) && /어제 파일은 지우지 마세요/.test(st0.stop), st0.stop);
+    rec('⑧ 큰 안내: 고정메모 · 비번이 OPS에 없음 → 「야간 검수」 → 청소 정산 탭 · 어제 파일 지우지 마세요', /고정메모 · 비번을 아직 몰라/.test(st0.stop) && /야간 검수/.test(st0.stop) && /청소 정산 탭/.test(st0.stop) && /오늘 파일은 지우지 마세요/.test(st0.stop), st0.stop);
     // ⑨ (② 고침) 어제 청소표 붙여 넣기 — 호수 기준 ★고정 메모 · 신관 비번, 칸에 글이 남지 않음, 막힘이 풀림
     const FAKE_PW = ['1111', '0222', '3333'];
     const paste = (b, txt) => page.evaluate(([b, txt]) => { const el = document.querySelector(`[data-ctm-paste="${b}"]`); const dt = new DataTransfer(); dt.setData('text/plain', txt); el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, [b, txt]);
@@ -76,14 +78,14 @@ const ROLE = { fo: 'fo', owner: 'mg', mg: 'mg', hk: 'hk', fm: 'fm', legacy: 'fo'
     // 2. 일부만(2줄) = 막고 빠진 호수 → [확인했습니다] 1번으로 풀림
     await paste('main', mTxt(S.a.slice(0, 2), '재실청소', true)); await page.waitForTimeout(400);
     v9 = await view();
-    rec('⑨-2 본관 2줄만 붙임 = 막힘 · 빠진 호수 2실 보임 · [확인했습니다] 단추', v9.m && v9.stop.includes('붙인 어제 표에 없는 호수 2실(') && S.a.slice(2).every(no => v9.stop.includes(no)) && !S.a.slice(0, 2).some(no => v9.stop.includes(no + ' ·') || v9.stop.includes(no + ')')) && !!(await page.$('[data-ctm-ack="main"]')), v9.stop);
+    rec('⑨-2 본관 2줄만 붙임 = 막힘 · 빠진 호수 2실 보임 · [확인했습니다] 단추', v9.m && v9.stop.includes('붙인 오늘 표에 없는 호수 2실(') && S.a.slice(2).every(no => v9.stop.includes(no)) && !S.a.slice(0, 2).some(no => v9.stop.includes(no + ' ·') || v9.stop.includes(no + ')')) && !!(await page.$('[data-ctm-ack="main"]')), v9.stop);
     await page.click('[data-ctm-ack="main"]'); await page.waitForTimeout(400);
     v9 = await view();
     rec('⑨-2 [확인했습니다] 뒤 본관 열림(신관은 아직 막힘)', !v9.m && v9.a, v9.stop);
     // 4. 다른 날 표(청소 칸이 어제 청소표와 0% 같음) = 막힘
     await paste('main', mTxt(S.a, '객실청소', true)); await page.waitForTimeout(400);
     v9 = await view();
-    rec('⑨-4 청소 칸이 OPS 어제 청소표와 80% 미만 = "어제 청소표가 아닌 것 같습니다"로 막힘(다시 붙이면 확인도 다시)', v9.m && /어제 청소표가 아닌 것 같습니다/.test(v9.stop) && /0%만 같습니다\(0\/4\)/.test(v9.stop), v9.stop);
+    rec('⑨-4 청소 칸이 OPS 어제 청소표와 80% 미만 = "어제 청소표가 아닌 것 같습니다"로 막힘(다시 붙이면 확인도 다시)', v9.m && /오늘 청소표가 아닌 것 같습니다/.test(v9.stop) && /0%만 같습니다\(0\/4\)/.test(v9.stop), v9.stop);
     // 맞는 표
     await paste('main', mTxt(S.a, '재실청소', true)); await page.waitForTimeout(400); await paste('annex', aTxt); await page.waitForTimeout(500);
     const ps = await view();
@@ -95,7 +97,7 @@ const ROLE = { fo: 'fo', owner: 'mg', mg: 'mg', hk: 'hk', fm: 'fm', legacy: 'fo'
       const body = mTxt(S.a, '재실청소', true).split('\n').map(l => l + '\t완료\t가짜직원\tv\t010-9999-0000\t카톡\t발송완료').join('\n');
       await paste('main', H.join('\t') + '\n' + body); await page.waitForTimeout(400);
       const h1 = await view();
-      rec('⑨ 12행 머리글부터 B~O 붙임 = 본관 칸 확인됨(머리글 없음 경고에서 본관 빠짐) · 막힘 없음 · 연락처 · 담당 글자 화면에 없음', h1.dis === 0 && /어제 끝 줄\(16행\)까지 B~O/.test(h1.txt) && /머리글 없음 — 칸 위치 확인 못 함: 신관/.test(h1.txt) && !/본관\(연락처/.test(h1.txt) && !/가짜직원|010-9999/.test(h1.txt), h1.stop);
+      rec('⑨ 12행 머리글부터 B~O 붙임 = 본관 칸 확인됨(머리글 없음 경고에서 본관 빠짐) · 막힘 없음 · 연락처 · 담당 글자 화면에 없음', h1.dis === 0 && /오늘 끝 줄\(16행\)까지 B~O/.test(h1.txt) && /머리글 없음 — 칸 위치 확인 못 함: 신관/.test(h1.txt) && !/본관\(연락처/.test(h1.txt) && !/가짜직원|010-9999/.test(h1.txt), h1.stop);
       await paste('main', ['', ...H].join('\t') + '\n' + body.split('\n').map(l => '\t' + l).join('\n')); await page.waitForTimeout(400);
       const h2 = await view();
       rec('⑨ A열부터 복사(머리글 칸이 한 칸 밀림) = 본관 막힘 · "B열부터 복사했는지"', h2.m && /B열부터 복사했는지/.test(h2.stop), h2.stop);
@@ -118,7 +120,7 @@ const ROLE = { fo: 'fo', owner: 'mg', mg: 'mg', hk: 'hk', fm: 'fm', legacy: 'fo'
       window.OPS.DoorPw = { can: () => true, map: () => map, bulk: async () => {}, set: async () => {} }; }, [S.ids[1], S.nIds, FAKE_PW]);
     await page.click('[data-ctm="open"]'); await page.waitForTimeout(1200);
     const st1 = await view();
-    rec('⑨-3 OPS 고정 메모 1실 있어도 붙이지 않으면 본관 · 신관 모두 막힘', st1.m && st1.a && /어제 청소표\(본관\)를 아직 붙여 넣지 않아/.test(st1.stop) && /어제 청소표\(신관\)를 아직 붙여 넣지 않아/.test(st1.stop), st1.stop);
+    rec('⑨-3 OPS 고정 메모 1실 있어도 붙이지 않으면 본관 · 신관 모두 막힘', st1.m && st1.a && /오늘 청소표\(본관\)를 아직 붙여 넣지 않아/.test(st1.stop) && /오늘 청소표\(신관\)를 아직 붙여 넣지 않아/.test(st1.stop), st1.stop);
     // 본관만 붙이고(고정 메모 없는 표 — OPS 값만 남음) · 신관은 OPS 비번 1실 빠진 채 붙임(비번 칸 비움) = 신관만 막힘
     await paste('main', mTxt(S.a, '재실청소', false)); await page.waitForTimeout(400);
     await paste('annex', S.n.map(no => ['', '', no, '', '', '재실청소', ''].join('\t')).join('\n')); await page.waitForTimeout(400);

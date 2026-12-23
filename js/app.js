@@ -3593,6 +3593,8 @@
     const C = st.ctm;
     if (!C || !C.open) return `<section class="card ctm-bar"><button type="button" class="ctm-go" data-ctm="open">내일 청소표 만들기 ▶</button><span class="sub">예약표 연동 + OPS 청소 기록으로 만들고, 시트 13행부터 새로 붙여 넣습니다</span></section>`;
     const T = C.T, Y = OPS.Rooms.addDays(T, -1);
+    // 2026-12-23 재검수 A22: 안내의 "어제" = 만들 날짜의 전날. 밤(자정 전)에 만들면 그 파일은 오늘 것이라 실제 날짜에 맞는 말로 바꾼다(다른 날짜를 고르면 "전날")
+    const yw = C.yw = Y === OPS.ymd(Date.now()) ? "오늘" : Y === OPS.Rooms.addDays(OPS.ymd(Date.now()), -1) ? "어제" : "전날", W = s => String(s || "").replace(/어제/g, yw);
     const nav = `<div class="ctm-h"><h2>내일 청소표 만들기</h2><div class="ctm-nav"><button type="button" class="ghost" data-ctm="prev" aria-label="하루 앞">‹</button><b>${esc(ctmMd(T))}</b><button type="button" class="ghost" data-ctm="next" aria-label="하루 뒤">›</button></div><button type="button" class="lnk" data-ctm="close">닫기</button></div>`;
     if (C.for !== T && !C.busy && !C.err) ctmLoad(T);
     if (C.err) return `<section class="card ctm" id="ctmCard">${nav}<div class="ctm-vd bad"><i class="vd"></i><b>${esc(C.err)}</b><button type="button" data-ctm="reload">다시 읽기</button></div></section>`;
@@ -3600,11 +3602,12 @@
     const dT = (st.days || {})[T];
     if (!dT || !dT.rooms || !Object.keys(dT.rooms).length) return `<section class="card ctm" id="ctmCard">${nav}<div class="ctm-vd bad"><i class="vd"></i><b>${esc(ctmMd(T))} 객실 자료가 아직 없습니다</b><span>예약표 연동이 그 날짜를 반영한 뒤 다시 여세요</span></div></section>`;
     const CM = OPS.CtMake, inp = CM.inputFrom(T, st.days, C.svc, st.master), PS = C.paste || {};
-    const R = CM.build(inp, C.refs, Object.assign({}, (PS.main || {}).memos, (PS.annex || {}).memos));   // [web] 12-23 ②: 어제 청소표에서 읽은 ★고정 메모(호수 기준)
+    const ySh = {}; ["main", "annex"].forEach(b => { const x = PS[b]; if (x && x.n && x.hdr && !x.colErr && Object.keys(x.done).length) ySh[b] = x.done; });   // 재검수 A12: 붙인 표의 완료 칸(하나도 없으면 안 쓰는 칸으로 보고 넘어감)
+    const R = CM.build(inp, C.refs, Object.assign({}, (PS.main || {}).memos, (PS.annex || {}).memos), ySh);   // [web] 12-23 ②: 어제 청소표에서 읽은 ★고정 메모(호수 기준)
     const ySheetN = Object.keys(((st.days || {})[Y] || {}).cleanSheet || {}).length;
     const K = CM.checks(R, inp, { nowMs: Date.now(), resv: st.resvSync, ySheetN });
     const susp = [].concat((PS.main || {}).susp || [], (PS.annex || {}).susp || []);
-    if (susp.length) K.checks.push({ k: "memo-susp", t: "어제 ★고정 메모에 한 번짜리로 보이는 줄(날짜 · 시간 · 오늘 등)이 있습니다 — 메모를 통째로 넣었으니 오늘도 필요한지 보고 지우세요", rooms: susp });
+    if (susp.length) K.checks.push({ k: "memo-susp", t: "어제 ★고정 메모에 한 번짜리로 보이는 줄(날짜 · 시간 · 오늘 등)이 있습니다 — 메모를 통째로 넣었으니 새 청소표에도 필요한지 보고 지우세요", rooms: susp });
     const nM = R.rows.main.length, nA = R.rows.annex.length, nK = K.checks.length;
     const tm = CM.tally(R.rows.main.concat(R.rows.annex)), today = R.rows.main.concat(R.rows.annex).filter(x => x.today === "당일").length;
     const rv = st.resvSync, rvAt = rv && rv.last_ok_at ? new Date(Date.parse(rv.last_ok_at)).toTimeString().slice(0, 5) : "—";
@@ -3646,12 +3649,13 @@
       return mt[b] && mt[b].rate < 0.8 ? `붙인 표의 청소 칸이 OPS 어제(${ctmMd(Y)}) 청소표와 ${Math.round(mt[b].rate * 100)}%만 같습니다(${mt[b].same}/${mt[b].n}) — 어제 청소표가 아닌 것 같습니다.` : ""; };
     const lack = {}, ack = C.ack || {};
     ["main", "annex"].forEach(b => { if (ok0(b)) { const has = new Set(PS[b].ids); lack[b] = R.rows[b].filter(x => !has.has(x.id)).map(x => x.room); } else lack[b] = []; });
-    const miss2 = b => lack[b].length && !ack[b] ? `오늘 줄 가운데 붙인 어제 표에 없는 호수 ${lack[b].length}실(${lack[b].join(" · ")}) — 일부만 붙였으면 다시 붙이세요. 어제 표에 원래 없던 방이면 [확인했습니다].` : "";
+    const miss2 = b => lack[b].length && !ack[b] ? `만들 줄 가운데 붙인 어제 표에 없는 호수 ${lack[b].length}실(${lack[b].join(" · ")}) — 일부만 붙였으면 다시 붙이세요. 어제 표에 원래 없던 방이면 [확인했습니다].` : "";
     C.stop = {
       main: noPaste("main") || unk("main") || notY("main") || miss2("main"),
       annex: noPaste("annex") || unk("annex") || notY("annex") || miss2("annex") || (dpNo.length ? `비번을 모르는 신관 방 ${dpNo.length}실(${dpNo.join(" · ")}) — 이대로 붙이면 E 비번이 사라지거나 다른 호수로 밀립니다.` : "")
     };
-    const ackBtn = ["main", "annex"].filter(b => ok0(b) && lack[b].length && !ack[b] && C.stop[b] === miss2(b)).map(b => `<button type="button" class="ghost" data-ctm-ack="${b}">${bn(b)} ${esc(lack[b].join(" · "))} — 어제 표에 없던 방, 확인했습니다</button>`).join(" ");
+    C.stop.main = W(C.stop.main); C.stop.annex = W(C.stop.annex);
+    const ackBtn = ["main", "annex"].filter(b => ok0(b) && lack[b].length && !ack[b] && C.stop[b] === W(miss2(b))).map(b => `<button type="button" class="ghost" data-ctm-ack="${b}">${bn(b)} ${esc(lack[b].join(" · "))} — 어제 표에 없던 방, 확인했습니다</button>`).join(" ");
     const yWarn = ["main", "annex"].filter(b => ok0(b) && !mt[b]).map(bn);
     const CO = { main: CM.sheetCols("main"), annex: CM.sheetCols("annex") };
     const noHdr = ["main", "annex"].filter(b => ok0(b) && !PS[b].hdr).map(b => `${bn(b)}(연락처 ${CO[b].contact}~${CO[b].contactEnd} · 완료 ${CO[b].done} · 담당 ${CO[b].who})`);
@@ -3671,7 +3675,7 @@
     C.txt = { fname, fdate: T };
     const lastY = b => (PS[b] && PS[b].last) || 0, clr = (b, sn) => `<li>「${sn}」 <b>13행부터 어제 끝 줄${lastY(b) ? `(${lastY(b)}행)` : ""}까지 B~${CO[b].end}</b> 값을 <b>한 번에</b> 지웁니다(완료 ${CO[b].done} · 담당 ${CO[b].who} · 확인 ${CO[b].chk} · 연락처 ${CO[b].contact}~${CO[b].contactEnd} 포함${b === "annex" ? " · E 비번도 — 같은 호수 줄에 다시 넣습니다" : ""}). 12행 위는 그대로. <b>안 지워지는 칸이 있으면 멈추고 알려 주세요.</b></li>`;
     const steps = `<ol class="ctm-steps">
-        <li>먼저 어제 파일을 복사해 새 파일을 만드세요 — <b>어제 파일은 지우지 마세요</b>. 새 파일 이름 = <b data-noi18n>${esc(fname)}</b> ${txb("fname", fname, "이름 복사")} · 두 시트(본관 · 신관) <b>C2</b> 날짜 = <b data-noi18n>${esc(T)}</b> ${txb("fdate", T, "날짜 복사")} ${vk}</li>
+        <li>먼저 <b>어제(${esc(ctmMd(Y))}) 파일</b>을 복사해 새 파일을 만드세요 — <b>어제 파일은 지우지 마세요</b>. 새 파일 이름 = <b data-noi18n>${esc(fname)}</b> ${txb("fname", fname, "이름 복사")} · 두 시트(본관 · 신관) <b>C2</b> 날짜 = <b data-noi18n>${esc(T)}</b> ${txb("fdate", T, "날짜 복사")} ${vk}</li>
         ${pasteLi}
         ${clr("main", "청소표(본관)")}
         <li><b>B13</b> → ${cpb("main", "본관 B~I 복사", "main", 0)} ${vk}</li>
@@ -3684,7 +3688,7 @@
     const tbl = b => `<table class="ctm-tbl"><thead><tr><th>호수</th>${b === "main" ? "<th>동</th>" : ""}<th>객실구분</th><th>청소</th><th>메모</th></tr></thead><tbody>${R.rows[b].map(x => `<tr><td data-noi18n>${esc(x.room)}</td>${b === "main" ? `<td>${esc(x.dong || "")}</td>` : ""}<td>${esc(x.label || "")}</td><td>${kindChip(x.kind)}${x.today ? " 당일" : ""}</td><td class="m">${esc(String(x.memo || "").replace(/\n/g, " / "))}</td></tr>`).join("")}</tbody></table>`;
     const det = `<details class="ctm-det"><summary>줄 보기 — 본관 ${nM} · 신관 ${nA}</summary><h3>본관</h3>${tbl("main")}<h3>신관</h3>${tbl("annex")}</details>`;
     C.last = R;
-    return `<section class="card ctm" id="ctmCard">${nav}${src}${stopBox}${vd}${tiles}${chk}${steps}${det}</section>`;
+    return `<section class="card ctm" id="ctmCard">${nav}${W(src)}${W(stopBox)}${vd}${tiles}${W(chk)}${W(steps)}${det}</section>`;
   }
   // 색이 같이 가는 복사(na/ copyContactHtml · copyKindHtml과 같은 방식): text/html + text/plain, 안 되면 숨은 칸을 골라 복사
   async function copyRich(html, text) {
@@ -3696,7 +3700,7 @@
     const C = st.ctm, b = el && el.dataset.ctmPaste; el.value = "";
     if (!C || !b || !OPS.CtMake || !String(text || "").trim()) return;
     (C.paste = C.paste || {})[b] = OPS.CtMake.readSheet(text, b, st.master); if (C.ack) delete C.ack[b];   // 다시 붙이면 확인도 다시
-    const x = C.paste[b]; flash(x.n ? `✓ 어제 ${b === "main" ? "본관" : "신관"} 청소표 ${x.n}줄 읽음` : x.colErr ? `${b === "main" ? "본관" : "신관"}: ${x.colErr}` : `호수를 찾지 못했습니다 — ${b === "main" ? "본관 B12~O" : "신관 B12~N"}(12행 머리글부터) 복사했는지 확인하세요.`);
+    const x = C.paste[b]; flash(x.n ? `✓ ${C.yw || "어제"} ${b === "main" ? "본관" : "신관"} 청소표 ${x.n}줄 읽음` : x.colErr ? `${b === "main" ? "본관" : "신관"}: ${x.colErr.replace(/어제/g, C.yw || "어제")}` : `호수를 찾지 못했습니다 — ${b === "main" ? "본관 B12~O" : "신관 B12~N"}(12행 머리글부터) 복사했는지 확인하세요.`);
     render();
   }
   document.addEventListener("paste", e => { const el = e.target && e.target.closest && e.target.closest("[data-ctm-paste]"); if (!el) return; e.preventDefault(); ctmPaste(el, (e.clipboardData || window.clipboardData).getData("text")); });

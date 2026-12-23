@@ -184,6 +184,8 @@ ok(!/010|비번/.test(CM.copyText(C.rows, 'main') + CM.copyText(C.rows, 'annex',
   const PS = { main: CM.readSheet(pasted('main'), 'main', prop9), annex: CM.readSheet(pasted('annex'), 'annex', prop9) };
   const CC = { main: CM.sheetCols('main'), annex: CM.sheetCols('annex') };
   ok(PS.main.hdr && PS.annex.hdr && !PS.main.colErr && !PS.annex.colErr && [CC.main.contact, CC.main.end, CC.main.done, CC.main.who, CC.annex.contact, CC.annex.end, CC.annex.done, CC.annex.who].join('') === 'MOJKLNIJ', `⑨ 실제 12행 글자(메모 · 완료 · 담당 · 확인 빈칸)로 통과 — 본관 연락처 M · 지우기 B~O / 신관 L · B~N ${PS.main.colErr}${PS.annex.colErr}`);
+  { const n = b => Object.keys(PS[b].done).length, ro = CM.readSheet(pasted('main').split('\n').slice(1).join('\n'), 'main', prop9);   // 이 가짜 표는 모든 줄이 완료
+    ok(n('main') > 0 && n('main') === PS.main.n && n('annex') === PS.annex.n && ro.n > 0 && !Object.keys(ro.done).length, `⑨ A12 붙인 표의 완료 칸을 방마다 읽음(본관 ${n('main')} · 신관 ${n('annex')}) · 머리글 없이 붙이면 안 읽음`); }
   ok(PS.main.last === 12 + nosM.length + 6 && PS.annex.last === 12 + nosA.length + 6, `⑨ 어제 끝 줄 = 본관 ${PS.main.last}행 · 신관 ${PS.annex.last}행(빈 호수 줄 포함)`);
   ok(PS.main.n === nosM.length && PS.annex.n === nosA.length && Object.keys(PS.annex.pw).length === nosA.length, `⑨ 머리글 줄은 방으로 안 셈 — 본관 ${PS.main.n} · 신관 ${PS.annex.n}줄`);
   const inp9 = { date: T9, rooms: rooms9, y: { cleanSheet: {}, cleanType: {} }, y2: { cleanSheet: {}, cleanType: {} }, svc: {}, prop: prop9 };

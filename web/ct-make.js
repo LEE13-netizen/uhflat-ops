@@ -30,7 +30,8 @@
 
   // makeStep(supabase/functions/gsheet-sync/index.ts)의 "refs 읽은 뒤 ~ rowsOf"와 같은 순서 — 바꾸면 서버도 같이(시험이 잡음)
   //   refs = clean_room_ref 줄 [{ room_id, c, u, fixed_memo, full_ok }]
-  function build(inp, refs, extraMemos) {
+  //   ySheet = 붙여 넣은 어제 청소표의 완료 칸 { 동 id: { 객실 id: 1 } }(붙인 동만, 화면 안에서만 — 서버 makeStep에는 없음)
+  function build(inp, refs, extraMemos, ySheet) {
     const M = MK(), date = inp.date, rooms = inp.rooms || {};
     const P = JSON.parse(JSON.stringify(inp.prop || {})), memos = {};
     P.rooms = P.rooms || {};
@@ -47,10 +48,10 @@
     Object.entries(svc).forEach(([id, k]) => { const i = id.indexOf("__"); if (k === "전체재실" && i > 0) keep(id.slice(i + 2), id.slice(0, i)); });
     const af = M.anchorFull(rooms, date, lastFull, yd.cleanSheet || {}, y2.cleanSheet || {});
     const cf = M.carryFull(af.rooms, yd.cleanSheet || {}, yDone, yOk);
-    const rr = M.readyRooms(cf.rooms, yd.cleanSheet || {}, yDone);
+    const rr = M.readyRooms(cf.rooms, yd.cleanSheet || {}, yDone, ySheet);
     const labels = Object.assign({}, y2.cleanType || {}, yd.cleanType || {});
     const rows = M.rowsOf(rr.rooms, P, { memos, labels });
-    return { date, rows, carried: cf.carried, carrySrc: cf.src, anchored: af.anchored, cycled: af.changed, ready: rr.ready, memos };
+    return { date, rows, carried: cf.carried, carrySrc: cf.src, anchored: af.anchored, cycled: af.changed, ready: rr.ready, unsure: rr.unsure, memos };
   }
 
   // 복사 글(머리 줄 없음, 13행부터) — 야간 검수 「청소표 만들기」 CT.tsv와 같은 칸:
@@ -119,13 +120,13 @@
     if (mid.length) return fail(`어제 시트 칸이 예상과 다릅니다(${say(mid)})`);
     return { hdr: hr, colErr: "" };
   }
-  //   머리글(12행)부터 붙이면 칸 위치를 확인하고(colErr), 13행부터 붙이면 hdr = -1(칸 위치 확인 못 함 — 화면 경고). 연락처 · 담당 · 완료 값은 읽지 않는다
+  //   머리글(12행)부터 붙이면 칸 위치를 확인하고(colErr), 13행부터 붙이면 hdr = -1(칸 위치 확인 못 함 — 화면 경고). 연락처 · 담당 값은 읽지 않는다. 완료 칸은 머리글로 자리를 확인한 때만 "완료"가 있는지(참/거짓)만 — 준비완료 판단(재검수 A12)
   function readSheet(text, b, prop) {
     const R = (prop && prop.rooms) || {}, byNo = {};
     Object.entries(R).forEach(([id, r]) => { if (r && r.b === b) byNo[String(r.no)] = id; });
-    const ix = b === "main" ? { room: 4, kind: 6, memo: 7 } : { room: 2, pw: 3, kind: 5, memo: 6 };
+    const ix = b === "main" ? { room: 4, kind: 6, memo: 7, done: SHEET_COLS.main.완료 } : { room: 2, pw: 3, kind: 5, memo: 6, done: SHEET_COLS.annex.완료 };
     const cells = parseTsv(text), H = headerOf(cells, b);
-    const out = { n: 0, ids: [], kinds: {}, memos: {}, pw: {}, pw0: [], unknown: [], dup: [], susp: [], hdr: H.hdr >= 0, colErr: H.colErr, last: 0 }, seen = {};
+    const out = { n: 0, ids: [], kinds: {}, done: {}, memos: {}, pw: {}, pw0: [], unknown: [], dup: [], susp: [], hdr: H.hdr >= 0, colErr: H.colErr, last: 0 }, seen = {};
     if (H.colErr) return out;
     cells.slice(H.hdr + 1).forEach((c, i) => {
       if (c.some(v => String(v == null ? "" : v).trim())) out.last = 13 + i;   // 어제 시트에서 값이 있는 끝 줄(지우는 안내용)
@@ -136,6 +137,7 @@
       if (seen[id]) { out.dup.push(m[1]); return; }
       seen[id] = 1; out.n++; out.ids.push(id);
       const k = String(c[ix.kind] == null ? "" : c[ix.kind]).trim(); if (k) out.kinds[id] = k;
+      if (H.hdr >= 0 && /완료/.test(String(c[ix.done] == null ? "" : c[ix.done]))) out.done[id] = 1;
       const fx = fixedOf(c[ix.memo]);
       if (fx) { out.memos[id] = fx; if ((CT().fixedSusp ? CT().fixedSusp(fx) : []).length) out.susp.push(m[1]); }
       if (ix.pw != null) { const p = String(c[ix.pw] == null ? "" : c[ix.pw]).trim(); if (p) { out.pw[id] = p; if (/^0/.test(p)) out.pw0.push(m[1]); } }
@@ -158,10 +160,11 @@
     if (!r) c.push({ k: "resv", t: "예약표 연동 상태를 읽지 못했습니다 — 최신 예약표가 반영됐는지 확인한 뒤 붙여 넣으세요", rooms: [] });
     else if (r.hold_at) c.push({ k: "resv", t: "예약표가 크게 바뀌어 반영을 멈춘 상태입니다 — 「청소 · 재실」에서 [확인하고 반영] 뒤 다시 만드세요", rooms: [] });
     else if ((r.fail_streak || 0) > 0 || !ok || now - ok > M.FRESH_MS) c.push({ k: "resv", t: "예약표 마지막 반영이 30분을 넘었거나 실패 중입니다 — 결과가 최신 예약표와 다를 수 있습니다", rooms: [] });
-    if (!(ctx && ctx.ySheetN)) c.push({ k: "ysheet", t: "어제 청소표 연동 자료가 없습니다 — 전체재실 넘김 · 준비완료는 OPS 완료 기록만으로 판단했습니다", rooms: [] });
+    if (!(ctx && ctx.ySheetN)) c.push({ k: "ysheet", t: "어제 청소표 연동 자료가 없습니다 — 전체재실 넘김 · 준비완료를 판단하지 못한 방이 있을 수 있습니다", rooms: [] });
     const rows = (res.rows.main || []).concat(res.rows.annex || []), fixed = res.memos || {};
     const notStay = rows.filter(x => fixed[x.id] && (x.kind === "객실청소" || x.kind === "준비완료")).map(x => x.room);
     if (notStay.length) c.push({ k: "memo-out", t: "고정 메모가 있는 방인데 내일 연박이 아닙니다(손님이 바뀜) — 메모를 그대로 둘지 확인", rooms: notStay });
+    if ((res.unsure || []).length) c.push({ k: "ready", t: "어제 청소를 마쳤는지 OPS 기록이 없어 「준비완료」로 넣은 방 — 어제 청소표(12행 머리글부터)를 붙여 넣으면 완료 칸으로 다시 판단합니다", rooms: res.unsure.map(no) });
     const inRows = new Set(rows.map(x => x.id)), lost = Object.keys(fixed).filter(id => !inRows.has(id) && P[id]).map(no);
     if (lost.length) c.push({ k: "memo-lost", t: "고정 메모가 있는데 내일 청소 줄이 없는 방 — 필요하면 시트에 직접 옮기세요", rooms: lost });
     if (res.cycled.length) info.push({ k: "cycle", t: "전체재실 주기를 마지막 실제 전체재실 날 기준으로 다시 잡음(결정 199)", rooms: res.cycled.map(no) });

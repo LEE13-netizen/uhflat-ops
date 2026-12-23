@@ -48,19 +48,19 @@
   }
 
   // 대표 결정 177 = 가(2026-12-10, 원문 "177 가"): 전날 전체재실이었는데 완료 확인이 없으면 다음 날도 전체재실로 넘긴다(지금 사람 방식).
-  //   완료 판정 출처 순서: ① OPS 청소 완료 기록(roomSvc 전날 done.kind) — 전날 완료 기록이 하나라도 있으면 이것만 본다
-  //   ② 전날 완료 기록이 하나도 없으면(운영 시작 전) 전날 청소표 완료 칸을 대신 쓴다(대표 답 "다로진행") → 전날 전체재실인데 완료 칸이 비었으면 넘김.
+  //   완료 판정 출처 순서(방마다 — 2026-12-23 재검수 A12, 예전에는 완료 기록이 1건만 있어도 두 동 모두 OPS만 봤음):
+  //   ① 그 방의 OPS 청소 완료 기록(roomSvc 전날 done.kind)이 있으면 그것 ② 없으면 전날 청소표 완료 칸(대표 답 "다로진행") → 둘 다 없으면 넘김.
   //   고정 메모 방도 같은 규칙(3일에 한 번 전체재실 — 대표 답 "고정메모여도 3일에 한번 전체재실은 동일해").
   //   대상 = 오늘도 연박(재실청소 · 전체재실로 계산된 방). 퇴실 · 입실 방은 손대지 않는다.
   // rooms = 대상 날짜 roomDays.rooms · yKinds = 전날 청소표 종류 { id: "전체재실" … } · yDone = 전날 OPS 완료 종류 { id: "전체재실" … }(없으면 {})
   //   yOk = 전날 청소표에서 전체재실 + 완료 칸이 찍힌 방 { id: 1 }(clean_room_ref.full_ok = 전날)
-  //   → { rooms(고친 사본), carried: [id], src: "ops" | "sheet" }
+  //   → { rooms(고친 사본), carried: [id], src: "ops"(OPS 기록이 하나라도 있음) | "sheet" }
   function carryFull(rooms, yKinds, yDone, yOk) {
     const out = {}, carried = [], ops = Object.keys(yDone || {}).length > 0;
     Object.keys(rooms || {}).forEach(id => {
       const x = rooms[id] || {}; out[id] = x;
       if (x.clean !== "재실청소" || x.anchor || (yKinds || {})[id] !== "전체재실") return;
-      const done = ops ? (yDone || {})[id] === "전체재실" : !!(yOk || {})[id];
+      const k = (yDone || {})[id], done = k ? k === "전체재실" : !!(yOk || {})[id];
       if (!done) { out[id] = Object.assign({}, x, { clean: "전체재실", carry: 1 }); carried.push(id); }
     });
     return { rooms: out, carried, src: ops ? "ops" : "sheet" };
@@ -95,20 +95,27 @@
   }
   // 대표 결정 198 = 가(2026-12-12, 원문 "198 가"): 오늘 입실만 있고(전날 밤 빈방) 어제 객실청소를 마친 방 = 「준비완료」 줄.
   //   같은 날 퇴실 · 입실 방은 객실청소 그대로(키핑 부서장이 낮에 바꿈).
-  //   "어제 마침" 출처: ① 어제 OPS 청소 완료 기록(roomSvc done.kind = 객실청소) — 어제 완료 기록이 하나라도 있으면 이것만 본다
-  //   ② 어제 완료 기록이 하나도 없으면(운영 시작 전) 어제 청소표에 객실청소로 적힌 방을 마친 것으로 본다(청소표 객실청소 완료 칸은 서버에 남기지 않음 — 한계, 아침 부서장 확인).
-  //   어제 객실청소였는데 완료 기록이 없는 입실 방(①일 때) = 오늘 객실청소(빠지지 않게). 그 밖의 입실 방(오래 빈방)은 지금처럼 넣지 않는다.
-  //   → { rooms(사본), ready: [id], redo: [id] }
-  function readyRooms(rooms, yKinds, yDone) {
-    const out = {}, ready = [], redo = [], ops = Object.keys(yDone || {}).length > 0;
+  //   "어제 마침" 출처(방마다 — 2026-12-23 재검수 A12): ① 그 방의 어제 OPS 청소 완료 기록(done.kind = 객실청소면 마침, 다른 종류면 아님)
+  //   ①-2 화면에서 붙여 넣은 어제 청소표의 완료 칸(ySheet, 그 동을 붙였을 때만 — 서버에는 없음)
+  //   ①-3 둘 다 없는 방: 그 동의 어제 객실청소 방 가운데 OPS 완료 기록이 절반 이상이면 OPS를 쓰는 동으로 보고 못 마친 것(객실청소)
+  //   ② 절반이 안 되면(그 동이 OPS를 안 쓰거나 몇 건만 적은 날) 어제 청소표에 객실청소로 적힌 방을 마친 것으로 본다(청소표 객실청소 완료 칸은 서버에 남기지 않음 — 한계, 아침 부서장 확인).
+  //      몇 건이라도 적은 동에서 이렇게 본 방은 unsure로 돌려준다(화면 ※확인).
+  //   어제 객실청소였는데 못 마친 입실 방 = 오늘 객실청소(빠지지 않게). 그 밖의 입실 방(오래 빈방)은 지금처럼 넣지 않는다.
+  //   ySheet = { 동 id: { 객실 id: 1(완료 칸 있음) } } — 붙인 동만. → { rooms(사본), ready: [id], redo: [id], unsure: [id] }
+  function readyRooms(rooms, yKinds, yDone, ySheet) {
+    const out = {}, ready = [], redo = [], unsure = [], D = yDone || {}, bOf = id => String(id).slice(0, String(id).indexOf("-")), B = {};
+    Object.keys(D).forEach(id => { const b = B[bOf(id)] = B[bOf(id)] || { n: 0, k: 0, any: 0 }; b.any++; });
+    Object.keys(yKinds || {}).forEach(id => { if (yKinds[id] !== "객실청소") return; const b = B[bOf(id)] = B[bOf(id)] || { n: 0, k: 0, any: 0 }; b.n++; if (D[id]) b.k++; });
     Object.keys(rooms || {}).forEach(id => {
       const x = rooms[id] || {}; out[id] = x;
       if (x.stay !== "입실" || x.clean || (yKinds || {})[id] !== "객실청소") return;
-      const done = ops ? (yDone || {})[id] === "객실청소" : true;
+      const b = B[bOf(id)], sh = (ySheet || {})[bOf(id)];
+      const done = D[id] ? D[id] === "객실청소" : sh ? !!sh[id] : b.k * 2 < b.n;
+      if (done && !D[id] && !sh && b.any) unsure.push(id);
       out[id] = Object.assign({}, x, { clean: done ? "준비완료" : "객실청소" });
       (done ? ready : redo).push(id);
     });
-    return { rooms: out, ready, redo };
+    return { rooms: out, ready, redo, unsure };
   }
 
   // carryFull는 anchorFull이 정한 방(anchor 있음)은 건드리지 않는다 — 마지막 실제 날짜를 알면 그쪽이 맞음(결정 199)

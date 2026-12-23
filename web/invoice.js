@@ -167,7 +167,9 @@
   const PAGE_W = +(TW.reduce((a, b) => a + b, 0) * 25.4 / 1440).toFixed(2);   // 192.6mm (Word처럼 오른쪽 여백 쪽으로 조금 나감)
   const PDF_X = 10.8;   // 왼쪽 여백 10mm + 표 들여쓰기(45 twips)
   function docCss(R) {
-    return `${R}{font-family:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo","Noto Sans KR",Arial,sans-serif;color:#000;font-size:10pt;line-height:1.25;margin:0;background:#fff}
+    // 앱 화면 CSS(숫자 배지 .nb · 안내 .note · 표 칸 여백 · 자간)가 양식에 섞이지 않게 먼저 모두 되돌린 뒤 양식 값만 넣는다(2026-12-23). Word 파일은 앱 CSS가 없어 필요 없음
+    const cut = R === "body" ? "" : `${R}{all:initial;display:block}${R} *{all:revert}`;
+    return cut + `${R}{font-family:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo","Noto Sans KR",Arial,sans-serif;color:#000;font-size:10pt;line-height:1.25;margin:0;background:#fff}
       ${R} .pg{width:${PAGE_W}mm;padding:1px;box-sizing:content-box;background:#fff}
       ${R} table.wd{width:${PAGE_W}mm;border-collapse:collapse;table-layout:fixed}
       ${R} table.wd td{padding:0 1.9mm;vertical-align:top;text-align:left;color:#000;overflow-wrap:anywhere;word-break:break-word}
@@ -176,8 +178,8 @@
       ${R} .nm{font-size:10pt;font-weight:700}${R} .nm2{font-size:7pt}
       ${R} .s8{font-size:8pt}${R} .s7{font-size:7pt}${R} .s9{font-size:9pt}${R} .s105{font-size:10.5pt}${R} .b{font-weight:700}
       ${R} .gh td{background:#D9D9D9;font-size:9pt}${R} table.wd td.c{text-align:center}
-      ${R} .big{font-weight:700;font-size:10pt}${R} .big .nb{font-weight:400}${R} .tp .tc{font-size:10.5pt}${R} .big p{margin:0;min-height:1.25em}${R} .big p.tp{display:flex;align-items:baseline}${R} .tp .tc{margin-left:auto}${R} .tp .ta{margin-left:12mm;margin-right:4mm;white-space:nowrap}
-      ${R} .note{font-size:8pt}`;
+      ${R} .big{font-weight:700;font-size:10pt}${R} .big .ivn{font-weight:400}${R} .tp .tc{font-size:10.5pt}${R} .big p{margin:0;min-height:1.25em}${R} .big p.tp{display:flex;align-items:baseline}${R} .tp .tc{margin-left:auto}${R} .tp .ta{margin-left:12mm;margin-right:4mm;white-space:nowrap}
+      ${R} .ivnote{font-size:8pt}`;
   }
   const ymdS = iso => (/^\d{4}-\d{2}-\d{2}$/.test(iso || "") ? iso.replace(/-/g, "/") : String(iso || ""));
   const roomList = () => String((S.d && (S.d.rooms || S.d.no)) || "").split(/[,\s]+/).map(x => x.trim()).filter(Boolean);
@@ -190,7 +192,7 @@
     const tr = (twH, cells, cls) => `<tr${cls ? ` class="${cls}"` : ""}${twH ? ` style="height:${mm(twH)}"` : ""}>${cells}</tr>`;
     const Z = "T0L0B0R0", cv = v => ": " + esc(v), cvs = (v, c) => `: <span class="${c}">${esc(v)}</span>`;   // 콜론 10pt + 값 크기(Word run 크기 그대로)
     // 내역 큰 칸(6칸 폭) 안 단락 11개 — Word 순서 그대로(빈 단락 포함), 모두 굵게 10pt
-    const P = ["", `<b>Guest Name : </b><span class="s105 nb">${esc(D.name)}</span>`, "", `Room Type : ${rl.length || 1} × ${esc(D.type ? "[" + D.type + "]" : "")}`, `Room No. ${esc(rl.join(", "))}`, "", "", "", "",
+    const P = ["", `<b>Guest Name : </b><span class="s105 ivn">${esc(D.name)}</span>`, "", `Room Type : ${rl.length || 1} × ${esc(D.type ? "[" + D.type + "]" : "")}`, `Room No. ${esc(rl.join(", "))}`, "", "", "", "",
       `<span>Total Amount:</span><span class="tc">${esc(D.cur)}</span><span class="ta">${esc(fmt(T, D.cur))}</span>`, ""].map((t, i) => `<p${i === 9 ? ' class="tp"' : ""}>${t}</p>`).join("");
     return `<div class="pg"><table class="wd"><colgroup>${TW.map(w => `<col style="width:${mm(w)}">`).join("")}</colgroup>
       ${tr(1020, td(3, I.logo ? `<img src="${esc(I.logo)}" alt="">` : "", "T12L12B4R12", "logo", 7) + td(7, `<div class="nm">${esc(I.name)}</div>${I.name2 ? `<div class="nm2">${esc(I.name2)}</div>` : ""}`, "T12L0B0R12", "mid"))}
@@ -210,7 +212,7 @@
       ${tr(4783, td(1, "", "T0L12B0R0") + td(1, "", Z) + td(6, P, Z, "big") + td(1, "", Z) + td(1, "", "T0L0B0R12"))}
       ${tr(620, td(1, "", "T0L12B4R0") + [1, 1, 1, 1, 1].map(() => td(1, "", "T0L0B4R0")).join("") + td(2, "", "T0L0B4R0") + td(1, "", "T0L0B4R0") + td(1, "", "T0L0B4R12"))}
       ${tr(0, td(1, "", "T4L12B0R0") + [1, 1, 1, 1, 1, 1].map(() => td(1, "", "T4L0B0R0")).join("") + td(1, "", "T4L0B0R8") + td(2, "Guest Signature", "T4L8B0R12", "sg bot s9"))}
-      ${tr(0, td(8, esc(I.note || ""), "T0L12B18R12", "note", 3) + td(1, "", "T0L8B0R0") + td(1, "", "T0L0B0R12"))}
+      ${tr(0, td(8, esc(I.note || ""), "T0L12B18R12", "ivnote", 3) + td(1, "", "T0L8B0R0") + td(1, "", "T0L0B0R12"))}
       ${tr(0, td(1, "", "T0L8B0R0") + td(1, "", "T0L0B0R12"))}
       ${tr(930, td(2, "", "T0L8B18R12", "mid"))}
     </table></div>`;

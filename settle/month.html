@@ -474,7 +474,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   function drawVerdict(ym) {
     const r = st.res && st.res.M === ym ? st.res : null, B = BLD(), nm = B === "all" ? "" : SettleBld.label(B), days = [];
     for (let i = 1, e = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate(); i <= e; i++) days.push(dayState(ym + "-" + String(i).padStart(2, "0")));
-    $("memUse").innerHTML = SettleInfile.memHtml(r && st.loaded ? st.loaded.files : []);
+    $("memUse").innerHTML = SettleInfile.memHtml(r && st.loaded ? st.loaded.files : []) + (r && st.loaded && st.loaded.source !== "sync" ? SettleLedger.textNote(null) : st.sync && st.sync.ok ? SettleLedger.textNote(st.sync.parts, [ym]) : "");
     const T = D.sum(days);
     st.days = days;
     let sub = "그 달 플랫폼 정산 파일을 올리면 날짜마다 대조합니다", diff, label, kind = T.kind, out = [];

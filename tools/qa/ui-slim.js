@@ -62,6 +62,10 @@ if (require.main !== module) return;
       rec(`${w}: 「입실 준비 안 됨」 칩 1번 → 필요 · 실제 속도가 첫 화면에 보임`, !!m && m.in && /필요 시간당 \d+실 · 최근 1시간 \d+실/.test(m.t), JSON.stringify(m));
       if (SHOT) await page.screenshot({ path: `${SHOT}/${w}-pace.png` });
       await ctx.close(); }
+    for (const [role, dept, nm] of [['fo', 'FO', '프론트'], ['hk', 'HK', '키핑 부서장'], ['fm', 'FM', '시설 부서장']]) {   // 청소표 화면임을 알리는 글 = 맨 위 눌린 보기(제목 글을 뺀 대신)
+      const { ctx, page } = await boot(b, { role, auth: { dept, role: 'staff', head: dept !== 'FO', allowed: [dept], homeB: 'main', hbKnown: true }, w: 390, h: 780, busy: false }); await goTab(page, 'svc');
+      const t = await page.evaluate(() => [...document.querySelectorAll('#view .viewsw [aria-pressed="true"],#view h2')].filter(x => { const r = x.getBoundingClientRect(); return r.width > 0 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; }).map(x => x.textContent.trim()).filter(x => x === '청소표'));
+      rec(`${nm} 휴대폰: 지금 화면이 「청소표」임이 첫 화면에 보임`, t.length >= 1, JSON.stringify(t)); await ctx.close(); }
     { // 급한 것이 숨지 않음(12:10 — 퇴실 시간 지남) · 옮긴 칸이 모두 있음
       const { ctx, page } = await boot(b, { time: D + 'T12:10:00+09:00' });
       const look = () => page.evaluate(() => { const v = e => !!e && !!e.offsetParent, T = q => [...document.querySelectorAll(q)].filter(v).map(e => e.textContent.replace(/\s+/g, ' ').trim());

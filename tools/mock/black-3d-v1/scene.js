@@ -30,13 +30,13 @@ const MSG = [
   { id: 15, m: '14', dept: 'FM', name: '시험시설', body: '704 지금 올라갑니다', rooms: ['main-704'] },
   { id: 16, m: '17', dept: 'HK', name: '시험하우스맨', body: '717 뭔가 이상해요', rooms: ['main-717'] }
 ];
-async function scene(b, { w = 1440, hgt = 900, full = false, dsf = 2 } = {}) {
+async function scene(b, { w = 1440, hgt = 900, full = false, dsf = 2, day = false, phone = false, maid = false } = {}) {
   const seed = JSON.parse(fs.readFileSync(S + '/data/seed.json', 'utf8')), code = codes(seed, full);
-  const ctx = await b.newContext({ viewport: { width: w, height: hgt }, deviceScaleFactor: dsf, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
-  await ctx.addInitScript(s => { try { ['FO', 'HK', 'FM', 'MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); localStorage.setItem('opsFrameUi:theme', 'night'); localStorage.setItem('opsFrameUi:ccB', '"main"'); if (!localStorage.getItem('opsFrame:v1:property')) for (const c in s) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(s[c])); } catch (e) {} }, seed);
-  const { page, log } = await open(b, { keep: ctx, time: T });
-  await page.evaluate(([MSG, code, NAMES]) => {
-    OPS.Auth = { kind: 'personal', uid: 'u-me', name: '시험직원', owner: false, head: false, lead: false, dept: 'FO', role: 'staff', allowed: ['FO'], lock() {} };
+  const ctx = await b.newContext({ ...(phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true } : { viewport: { width: w, height: hgt }, deviceScaleFactor: dsf }), locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
+  await ctx.addInitScript(([s, day]) => { try { ['FO', 'HK', 'FM', 'MG'].forEach(r => localStorage.setItem('opsFrameUi:guided:' + r, '1')); localStorage.setItem('opsFrameUi:theme', day ? 'day' : 'night'); localStorage.setItem('opsFrameUi:ccB', '"main"'); if (!localStorage.getItem('opsFrame:v1:property')) for (const c in s) localStorage.setItem('opsFrame:v1:' + c, JSON.stringify(s[c])); } catch (e) {} }, [seed, day]);
+  const { page, log } = await open(b, { keep: ctx, time: T, role: maid ? 'hk' : 'fo' });
+  await page.evaluate(([MSG, code, NAMES, maid]) => {
+    OPS.Auth = maid ? { kind: 'personal', uid: 'u-h', name: '시험메이드', owner: false, head: false, lead: false, admin: false, dept: 'HK', role: 'staff', allowed: ['HK'], homeB: 'main', hbKnown: true, lock() {} } : { kind: 'personal', uid: 'u-me', name: '시험직원', owner: false, head: false, lead: false, dept: 'FO', role: 'staff', allowed: ['FO'], lock() {} };
     const rows = MSG.map(x => Object.assign({ at: '2026-12-02T04:' + x.m + ':00Z', uid: x.kind === 'auto' ? null : x.me ? 'u-me' : 'u-' + x.id, kind: 'user', bld: 'main', mention_uids: [], mention_depts: [], lang: null, tr: null, parse: null, photos: [], deleted_at: null }, x)).sort((a, c) => a.at < c.at ? -1 : 1);
     rows.forEach((r, i) => { r.id = 11 + i; });
     const hh = s => { let x = 7; for (const c of s) x = (x * 31 + c.charCodeAt(0)) >>> 0; return x; };
@@ -46,24 +46,25 @@ async function scene(b, { w = 1440, hgt = 900, full = false, dsf = 2 } = {}) {
     const idOf = b => (rows.find(r => r.body.startsWith(b)) || {}).id;
     OPS.SB = { from: q, rpc: async (fn, a) => fn === 'chat_read' ? { data: a.p_last, error: null } : fn === 'chat_need' ? { data: [{ id: idOf('717'), why: 'unread' }], error: null } : fn === 'chat_ref_status' ? { data: [{ id: idOf('1201'), col: 'deliveries', ref: 'x1', state: 'open' }, { id: idOf('704 에'), col: 'tasks', ref: 'x2', state: 'open' }], error: null } : fn === 'guest_board' ? { data: { rows: g, stale: false }, error: null } : { data: { rows: [] }, error: null },
       channel() { const c = { on: () => c, subscribe(cb) { setTimeout(() => cb && cb('SUBSCRIBED'), 0); return c; } }; return c; }, removeChannel() {} };
-  }, [MSG, code, NAMES]);
+  }, [MSG, code, NAMES, maid]);
   if (!(await page.evaluate(() => !!window.OPS_CHAT))) {
     for (const f of ['web/chat.css', 'web/ops-board.css']) await page.addStyleTag({ url: 'http://127.0.0.1:8765/' + f });
     for (const f of ['js/chatparse.js', 'web/chat-data.js', 'web/chat.js']) await page.addScriptTag({ url: 'http://127.0.0.1:8765/' + f });
   }
   await page.evaluate(() => { const s = document.createElement('span'); s.id = 'loginWho'; s.hidden = true; document.querySelector('.me').appendChild(s); });
   await page.addScriptTag({ url: 'http://127.0.0.1:8765/web/header.js' });
-  const err = await page.evaluate(async ([D, code]) => {
+  const err = await page.evaluate(async ([D, code, maid]) => {
     window.OPS_HEADER.mount(); const A = { role: 'FO', name: '시험프론트', uid: 'u-f' }, H = { role: 'HK', name: '시험메이드', uid: 'u-h' }, V = OPS.Svc, E = []; window.__guardRole = 'MG';
     const run = async (id, fn, a, ...r) => { try { const cur = await OPS.Store.get('roomSvc', D + '__' + id); await V[fn](D, id, cur, a, ...r); } catch (e) { E.push(fn + ' ' + id + ' ' + e.message); } };
     for (const id in code) { const c = code[id];
       if ('pcirn'.includes(c)) await run(id, 'checkout', A); if ('cir'.includes(c) || c === 'n') { await run(id, 'start', H); }
       if ('irn'.includes(c)) await run(id, 'cleaned', H); if ('rn'.includes(c)) await run(id, 'done', H, 0, 0); if ('rn'.includes(c) && (+id.slice(-2) + id.length) % 11 !== 1) await run(id, 'foAck', A); if (c === 'n') await run(id, 'checkin', A);
       if (c === 's' && (id.length * 7 + +id.slice(-2)) % 9 > 1) await run(id, 'send', A, '문자'); }
+    if (maid) for (const n of ['706', '702', '703', '707', '712', '715']) await run('main-' + n, 'setAsg', { role: 'HK', name: '시험부장', uid: 'u-b' }, '시험메이드', 'u-h');
     const mk = (t, dept, room, b, pr, by) => OPS.Core.createTask({ kind: 'issue', title: t, room, building: b, roomId: b + '-' + room, toDept: dept, priority: pr || '일반' }, by || { role: 'FO', name: '시험직원', uid: 'u-me' });
     try { await mk('에어컨 누수', 'FM', '704', 'main', '긴급'); await mk('TV 안 켜짐', 'FM', '710', 'main'); await mk('도어 소음', 'FM', '1216', 'annex'); await mk('히터 고장', 'FM', '1204', 'annex', '긴급'); await mk('전구 교체', 'FM', '305', 'main'); await mk('손님 요청 확인', 'FO', '701', 'main', '일반', H); await mk('배수구 냄새', 'FM', '407', 'annex'); } catch (e) { E.push('task ' + e.message); }
     window.__guardRole = ''; return E.slice(0, 6);
-  }, [D, code]);
+  }, [D, code, maid]);
   if (err.length) console.log('[장면]', err);
   await page.evaluate(() => { OPS.Guest && OPS.Guest.refresh && OPS.Guest.refresh(); window.OPS_CHAT.mount(); }); await page.waitForTimeout(700);
   await page.evaluate(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); const x = [...document.querySelectorAll('button')].find(b => /근무 시작$/.test(b.textContent.trim()) && b.offsetParent); if (x) x.click(); }); await page.waitForTimeout(600);

@@ -6719,7 +6719,7 @@ body.cc-full main { padding-top: 10px; }
 .fpw.ops .fpc.ops.s-rdy:not(.job):not(.need):not(.hot), .fpw.ops .fpgeo .fpc.ops.blk.s-rdy:not(.job):not(.need):not(.hot) { box-shadow: inset 0 0 0 2px var(--sc); }
 .fpw.ops .fpgeo .fpc.ops.blk.s-rdy .fpw2 { color: var(--ok); }
 #conn, #opsToast { display: none !important; }
-:root[data-theme="dark"] { --bg: #0C0C0D; --card: #121213; --bg-grid: none; --soft: #1B1B1D; --line: #262628; --hair: #202022; --muted: #A0A1A6; --ink: #EDEDEE; --fill: #1A1A1C; --seg-on: #2C2C2F; --head-glass: #0C0C0D; --rail: #0C0C0D; --rail-mut: #A0A1A6; --rail-on: #1C1C1F; --shadow-1: none; --shadow-float: 0 24px 60px -20px #000; --sunk: #1C1C1E; --sunk-ln: #2B2B2E; --sunk-ink: #C8C9CD; --sunk-mut: #9FA0A6; --a-hot: #FF6B62; --a-hot-ink: #1C0503; --a-out: #8A3230; --a-out-ink: #FFE9E7; --a-ing: #6E4F1B; --a-ing-ink: #FFEBC9; --a-rdy: #4FD08A; --a-job: #1F5C57; --a-job-ink: #DDF7F3; --a-grn: #22583A; --a-vac: #3A3B40; }
+:root[data-theme="dark"] { --bg: #0C0C0D; --card: #121213; --bg-grid: none; --soft: #1B1B1D; --line: #262628; --hair: #202022; --muted: #A0A1A6; --ink: #EDEDEE; --fill: #1A1A1C; --seg-on: #2C2C2F; --head-glass: #0C0C0D; --rail: #0C0C0D; --rail-mut: #A0A1A6; --rail-on: #1C1C1F; --shadow-1: none; --shadow-float: 0 24px 60px -20px #000; --accent: #D8DADD; --on-accent: #0C0C0D; --accent-bg: #262629; --accent-on-bg: #EDEDEE; --sunk: #1C1C1E; --sunk-ln: #2B2B2E; --sunk-ink: #C8C9CD; --sunk-mut: #9FA0A6; --a-hot: #FF6B62; --a-hot-ink: #1C0503; --a-out: #8A3230; --a-out-ink: #FFE9E7; --a-ing: #6E4F1B; --a-ing-ink: #FFEBC9; --a-rdy: #4FD08A; --a-job: #1F5C57; --a-job-ink: #DDF7F3; --a-grn: #22583A; --a-vac: #3A3B40; }
 #rail { border-right: 1px solid var(--hair); }
 body.webhead > header { background: var(--bg) !important; border-bottom: 1px solid var(--hair) !important; box-shadow: none !important; }
 #rail .rduty { border-color: var(--line) !important; }
@@ -6883,6 +6883,61 @@ main .chips button[aria-pressed="true"], #view .chips button[aria-pressed="true"
 .iso .isolg i { margin-right: 5px; }
 .iso .isolg i.nb { box-sizing: border-box; width: 14px; height: 14px; vertical-align: 1px; border-radius: 7px; background: rgb(0, 0, 0); box-shadow: rgb(85, 86, 91) 0px 0px 0px 1px; color: rgb(255, 255, 255); font: 700 9.5px/14px var(--font-num); text-align: center; }
 .iso .bd rect { fill: rgb(12, 12, 13); stroke: rgb(110, 111, 117); stroke-width: 1; }
+:root[data-theme="light"] { --bg: #F7F7F7; --card: #FFFFFF; --bg-grid: none; --soft: #EFEFF0; --line: #D9D9DC; --hair: #E6E6E8; --muted: #5C5D63; --ink: #1D1D1F; --fill: #EDEDEE; --seg-on: #FFFFFF; --head-glass: #F7F7F7; --shadow-1: none; --shadow-float: 0 24px 50px -24px rgb(0 0 0/.3); --accent: #1D1D1F; --on-accent: #fff; --accent-bg: #EDEDEE; --accent-on-bg: #1D1D1F; --sunk: #F3F3F4; --sunk-ln: #DEDEE1; --sunk-ink: #2A2A2D; --sunk-mut: #5C5D63; --a-hot: #D0342C; --a-hot-ink: #FFFFFF; --a-out: #F4C0BB; --a-out-ink: #5A1210; --a-ing: #F3D9A2; --a-ing-ink: #472E04; --a-rdy: #27845A; --a-job: #AEDCD6; --a-job-ink: #0C3B37; --a-grn: #C3E5CF; --a-vac: #DCDCDF; }
+:root[data-theme="light"] :is(.ccseg .viewsw, .isoseg, .viewsw) { background: rgb(232, 232, 234) !important; }
+:root[data-theme="light"] :is(#chatChipRow, .fpw .chips, main .chips) button[aria-pressed="true"] { background: rgb(29, 29, 31) !important; color: rgb(255, 255, 255) !important; }
+:root[data-theme="light"] .fpw .chips button[aria-pressed="true"] .ccjn { color: rgb(255, 154, 148); }
+:root[data-theme="light"] .cckpi .kb { background: rgb(227, 227, 230) !important; }
+:root[data-theme="light"] #chatSend { background: rgb(29, 29, 31) !important; color: rgb(255, 255, 255) !important; }
+:root[data-theme="light"] .chcam { color: var(--ink); }
+:root[data-theme="light"] .fpw.ops .fpwall rect.ow { stroke: rgb(140, 141, 147) !important; }
+:root[data-theme="light"] .fpw.ops .fpwall :is(rect.cor, rect.core) { fill: rgb(236, 236, 238) !important; }
+:root[data-theme="light"] .fpw.ops .fpgeo .fpc.ops.blk.s-rdy:not(.job, .need, .hot) .fpw2, :root[data-theme="light"] .iso .k-rdy .w { color: rgb(30, 107, 71) !important; fill: rgb(30, 107, 71); }
+:root[data-theme="light"] .fpw.ops.cc .fpgeo .fpc.other { border-color: rgb(196, 196, 201) !important; }
+:root[data-theme="light"] .fpw.ops .fpc.other :is(.fpn, .fpoth) { color: rgb(133, 134, 140) !important; }
+:root[data-theme="light"] .iso .slab { fill: rgb(236, 236, 238); stroke: rgb(185, 186, 191); }
+:root[data-theme="light"] .iso .slabside { fill: rgb(201, 202, 206); stroke: rgb(185, 186, 191); }
+:root[data-theme="light"] .iso .wall { fill: rgb(220, 220, 224); stroke: rgb(179, 180, 186); }
+:root[data-theme="light"] .iso .cor { fill: rgb(224, 224, 227); }
+:root[data-theme="light"] .iso .core polygon { stroke: rgb(196, 196, 201); }
+:root[data-theme="light"] .iso .core .top { fill: rgb(226, 226, 229); }
+:root[data-theme="light"] .iso .core .front { fill: rgb(208, 208, 212); }
+:root[data-theme="light"] .iso .core .right { fill: rgb(196, 196, 201); }
+:root[data-theme="light"] .iso .oth .top { stroke: rgb(169, 170, 176); }
+:root[data-theme="light"] .iso .oth text { fill: rgb(133, 134, 140); }
+:root[data-theme="light"] .iso .rm .top { fill: rgb(251, 251, 252); stroke: rgb(196, 196, 201); }
+:root[data-theme="light"] .iso .rm .front { fill: rgb(217, 217, 221); stroke: rgb(196, 196, 201); }
+:root[data-theme="light"] .iso .rm .right { fill: rgb(203, 203, 208); stroke: rgb(189, 189, 194); }
+:root[data-theme="light"] .iso .rm :is(.w, .nm) { fill: rgb(85, 86, 91); }
+:root[data-theme="light"] .iso .k-rdy .top { stroke: rgb(39, 132, 90); }
+:root[data-theme="light"] .iso .k-out .top { fill: rgb(244, 192, 187); stroke: rgb(196, 84, 79); }
+:root[data-theme="light"] .iso .k-out .front { fill: rgb(217, 143, 137); stroke: rgb(196, 84, 79); }
+:root[data-theme="light"] .iso .k-out .right { fill: rgb(201, 122, 116); stroke: rgb(196, 84, 79); }
+:root[data-theme="light"] .iso .k-ing .top { fill: rgb(243, 217, 162); stroke: rgb(185, 138, 58); }
+:root[data-theme="light"] .iso .k-ing .front { fill: rgb(216, 180, 105); stroke: rgb(185, 138, 58); }
+:root[data-theme="light"] .iso .k-ing .right { fill: rgb(199, 162, 88); stroke: rgb(185, 138, 58); }
+:root[data-theme="light"] .iso .k-job .top { fill: rgb(174, 220, 214); stroke: rgb(63, 156, 147); }
+:root[data-theme="light"] .iso .k-job .front { fill: rgb(125, 189, 181); stroke: rgb(63, 156, 147); }
+:root[data-theme="light"] .iso .k-job .right { fill: rgb(106, 171, 163); stroke: rgb(63, 156, 147); }
+:root[data-theme="light"] .iso .k-hot .top { fill: rgb(208, 52, 44); stroke: rgb(140, 31, 25); }
+:root[data-theme="light"] .iso .k-hot .front { fill: rgb(158, 36, 29); stroke: rgb(140, 31, 25); }
+:root[data-theme="light"] .iso .k-hot .right { fill: rgb(134, 28, 22); stroke: rgb(122, 24, 18); }
+:root[data-theme="light"] .iso .rm.need .top { stroke: rgb(178, 107, 0); }
+:root[data-theme="light"] .iso .pick .top { stroke: rgb(29, 29, 31); stroke-width: 2.4; }
+:root[data-theme="light"] .iso .fl polygon { fill: rgb(243, 243, 244); stroke: rgb(185, 186, 191); }
+:root[data-theme="light"] .iso .fl .ed { fill: rgb(208, 208, 212); }
+:root[data-theme="light"] .iso .fl.on polygon { fill: rgb(29, 29, 31); stroke: rgb(29, 29, 31); }
+:root[data-theme="light"] .iso .fl.on .fn { fill: rgb(29, 29, 31); }
+:root[data-theme="light"] .iso .ld { stroke: rgb(29, 29, 31); }
+:root[data-theme="light"] .iso circle { fill: rgb(29, 29, 31); }
+:root[data-theme="light"] .iso .rcard { background: rgb(255, 255, 255); border-color: rgb(208, 208, 212); box-shadow: rgba(0, 0, 0, 0.18) 0px 18px 40px; }
+:root[data-theme="light"] .iso .rcard button { background: rgb(29, 29, 31); color: rgb(255, 255, 255); }
+.chatpane.embed .chmsg, .chatpane.embed .chmsg.me { max-width: calc(100% - 32px) !important; }
+@media (max-width: 600px) {
+  #openbar .ob::before { order: -2; margin-right: 7px; }
+  #openbar .ob { align-items: center; display: inline-flex !important; gap: 0px !important; }
+  #openbar .ob b { margin-right: 5px !important; }
+}
 #gate { display: none !important; }</style></head>
 <body class="hasrail webhead cc-on cc-both"><nav id="rail" class="rail" aria-label="메인 메뉴"><button type="button" class="rlg" data-home="1" aria-label="홈(커맨드 센터)으로"><b>UHC</b><small>OPERATION</small></button>
       <button type="button" class="rit rm" data-tab="center" aria-current="true"><svg class="ccico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><circle cx="12" cy="12" r="4"></circle><path d="M12 12 18 6"></path><circle cx="12" cy="12" r=".6"></circle></svg><span>커맨드 센터</span></button><div class="rsub" role="group" aria-label="커맨드 센터"><button type="button" class="rit rs" data-tab="work" aria-current="false">처리 대기<span class="tbadge">1</span></button><button type="button" class="rit rs" data-tab="tpl" aria-current="false">템플릿</button></div><button type="button" class="rit rm" data-tab="board" aria-current="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="17" height="16" rx="2"></rect><path d="M3.5 10h17M10 10v10M15 4v6"></path></svg><span>운영판</span></button><button type="button" class="rit rm" data-tab="rooms" aria-current="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="17" height="5" rx="1.5"></rect><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"></path></svg><span>보관함</span></button>
@@ -6900,7 +6955,7 @@ main .chips button[aria-pressed="true"], #view .chips button[aria-pressed="true"
       <div class="mark" data-home="1" role="button" tabindex="0" aria-label="홈(커맨드 센터)으로"><span class="wm" title="UHC · Urban Host Company (임시 글자 워드마크)">UHC</span><span class="wmt">OPERATION<br>SYSTEM</span><small>통합 업무 시스템 · 웹</small></div>
       <button type="button" class="verb" id="verBtn" data-noi18n="" aria-label="버전 dev">dev</button>
       <span class="verl" id="verLbl" data-noi18n="">dev</span>
-      <div class="clock" id="clock" data-noi18n="" aria-live="off"><b id="clockT">13:20<i class="cs">:09</i></b><span id="clockD" data-k="12/2 (수)falsefalse">12/2 (수)</span></div>
+      <div class="clock" id="clock" data-noi18n="" aria-live="off"><b id="clockT">13:20<i class="cs">:12</i></b><span id="clockD" data-k="12/2 (수)falsefalse">12/2 (수)</span></div>
       <span id="connDot" role="status" class="conndot busy" title="연결 중" aria-label="연결 중"><i aria-hidden="true"></i></span><button type="button" class="adminbtn" id="adminBtn" title="SYSTEM OWNER 화면(설정·통계 등)" aria-pressed="false" aria-label="SYSTEM OWNER 화면" hidden=""><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21.5s8-3.8 8-10V5.2L12 2.5 4 5.2v6.3c0 6.2 8 10 8 10z"></path><path d="m8.8 11.8 2.3 2.3 4.3-4.4"></path></svg><span>SYSTEM OWNER</span></button>
       <button type="button" id="chatBtn" class="tgl chatbtn" data-chopen="1" aria-label="업무 대화"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12.5a7.5 7.5 0 0 1-11.1 6.6L4 20.5l1.4-4.6A7.5 7.5 0 1 1 20 12.5z"></path></svg><span>업무 대화</span><em class="chbadge" hidden=""></em></button><button type="button" class="tgl findbtn" id="findBtn" aria-label="무엇을 찾나요?" aria-haspopup="dialog" data-noi18n="" title="무엇을 찾나요?"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="m16 16 4.5 4.5"></path></svg><span>무엇을 찾나요?</span></button><button type="button" class="tgl whead-theme" id="themeBtn" aria-pressed="true" title="화면 모드: 주간 모드 ↔ 다크 모드" aria-label="화면 모드, 지금 다크 모드. 누르면 주간 모드로 바뀜"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"></path></svg><span>다크 모드</span></button><div class="me">
         <span class="badge live " id="where" title="공유 DB에 연결되지 않아 이 브라우저에만 저장됩니다."><i aria-hidden="true"></i>이 기기에만 저장</span>

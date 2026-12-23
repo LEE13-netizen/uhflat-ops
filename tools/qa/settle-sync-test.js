@@ -317,6 +317,13 @@ ok(SH.ago(Date.UTC(2026, 11, 18, 5, 2), Date.UTC(2026, 11, 18, 5, 14)) === '예�
   ok(/data-ch="아고다" style="--pl-c:#EA9999"/.test(h) && /class="pl-sw" style="background:#EA9999"/.test(h) && /data-ch="기타 결제" style="--pl-c:#4A86E8"/.test(h), 'B 플랫폼 줄에 색 칸(아고다 #EA9999 · 기타 결제 = 기타비용 색)');
   ok(LG.useSheetColors({ '아고다': '#112233', '네이버': 'ABCDEF' }) && LG.rows(by, ['d'], null)[0].ch === '아고다' && LG.colorOf('네이버') === '#ABCDEF' && LG.colorOf('부킹닷컴') === '#6D9EEB', 'B 연동에 시트 색이 오면 그 순서 · 값이 먼저(없는 플랫폼은 기본 값)');
 }
+// 해 바뀜 막기(2026-12-23 Ops 11기): 서버가 칸 0 · 크게 줄어든 묶음을 저장하지 않음(옛 자료 유지)
+{ const G = CORE.guardPart, L = n => Array.from({ length: n }, (_, i) => ({ id: 'r' + i })), pt = (cells, led) => ({ payload: { cells: Array(cells).fill(0), ledger: led } });
+  ok(G(pt(0, []), { ledger: L(30) }).code === 'empty' && G(pt(0, []), null).code === 'skip' && G(pt(0, []), { ledger: L(3).map(x => Object.assign(x, { gone: true })) }).code === 'skip', '해 바뀜: 칸 0 묶음 — 저장된 장부가 있으면 empty(보류), 없거나 다 사라진 줄이면 skip');
+  ok(G(pt(5, L(9)), { ledger: L(30) }).code === 'shrink' && G(pt(5, L(15)), { ledger: L(30) }).code === '' && G(pt(5, L(1)), { ledger: L(19) }).code === '', '해 바뀜: 장부 20줄 이상에서 절반 미만이면 shrink(보류) · 절반 이상 · 20줄 미만은 저장');
+  const idx = fs.readFileSync(path.join(ROOT, 'supabase/functions/gsheet-settle/index.ts'), 'utf8');
+  ok(idx.indexOf('CORE.guardPart(part, old)') > 0 && idx.indexOf('CORE.guardPart(part, old)') < idx.indexOf('stampLedger(') && /status: "hold"/.test(idx), '해 바뀜: 서버 함수가 저장(settle_sheet_put) 전에 guardPart를 봄');
+}
 // D(2026-12-22 대표 지시): 날짜별 완료 상태 — 일치 / 특이사항 정리됨 / 확인 남음 / 대조 전(settle/daystate.js, 일일 · 월 같은 함수)
 { const w = scr(), c = vm.createContext({ window: w, console }); c.globalThis = c;
   ['settle/bld.js', 'settle/ledger.js', 'settle/explain.js', 'settle/issues.js', 'settle/daystate.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), c));

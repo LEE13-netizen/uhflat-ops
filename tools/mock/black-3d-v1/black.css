@@ -137,3 +137,19 @@ main .chips button[aria-pressed=true],#view .chips button[aria-pressed=true],.ch
 :root[data-theme=light] .iso .ld{stroke:#1D1D1F}:root[data-theme=light] .iso circle{fill:#1D1D1F}:root[data-theme=light] .iso .rcard{background:#fff;border-color:#D0D0D4;box-shadow:0 18px 40px rgb(0 0 0/.18)}:root[data-theme=light] .iso .rcard button{background:#1D1D1F;color:#fff}
 .chatpane.embed .chmsg,.chatpane.embed .chmsg.me{max-width:calc(100% - 32px)!important}
 @media(max-width:600px){#openbar .ob::before{order:-2;margin-right:7px}#openbar .ob{display:inline-flex!important;align-items:center;gap:0!important}#openbar .ob b{margin-right:5px!important}}
+/* ── 다크 모드 전체에 걸었을 때 어색해서 고친 곳(일일 정산 · 보관함) ── */
+:root[data-theme=dark]{--brand:#EDEDEE;--on-brand:#0C0C0D;--rail-ink:#EDEDEE;--gold:#5E5F64;--brand-soft:#262629}   /* 주 단추의 크림색 기 → 무채색 */
+[data-theme=dark] .sv7-rail{border-right:1px solid var(--hair)}[data-theme=dark] .rail .tbadge{color:#1C0503}   /* 메뉴 줄 경계 · 숫자 배지 글자 대비 2.2 → 어두운 글자 */
+/* 정산: 날짜 칩 · 판정 상자 · 표 줄이 모두 붉어 어디가 문제인지 안 보임 → 붉은색은 점 · 차이 금액 · 상태 글자에만 */
+[data-theme=dark] #dBad .chip{background:var(--fill)!important;border-color:var(--line)!important;color:var(--ink)!important}
+[data-theme=dark] .sv7 .av-verdict{border-color:var(--line)!important}[data-theme=dark] .sv7 .av-verdict .vb{color:var(--ink)}
+[data-theme=dark] .sv7 .av-list .probs.pl>li.av-grp.pl-r.pl-bad{background:var(--card)}
+[data-theme=dark] .sv7 .av-list .probs.pl>li.pl-sub{background:var(--bg)}
+[data-theme=dark] .card,[data-theme=dark] .arow{box-shadow:none!important}
+/* 보관함: 줄마다 상자 → 얇은 선 */
+[data-theme=dark] .arow.arow{border:0;border-bottom:1px solid var(--hair);border-radius:0;background:none;padding-block:13px}
+[data-theme=dark] .arow::before{top:22px}
+/* 끝난 기록에서 부서 꼬리표 · 「긴급」이 꽉 찬 색이라 가장 튐 → 색은 글자 · 아이콘으로만(뜻 그대로) */
+[data-theme=dark] .arow .dct{background:none!important;padding-inline:0!important}[data-theme=dark] .arow .dct,[data-theme=dark] .arow .dct svg{color:var(--dctc,var(--ink))!important}
+[data-theme=dark] .arow .pri{background:none!important;color:var(--hot)!important;box-shadow:inset 0 0 0 1px var(--hot-line)}
+[data-theme=dark] .abar .chips button[aria-pressed=true]{background:#3A3A3E!important;box-shadow:inset 0 0 0 1px #6B6C72!important;font-weight:700}   /* 고른 칩이 묻힘 → 테두리 */

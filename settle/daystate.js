@@ -63,7 +63,7 @@
       if (r.lines && r.lines.noCol) miss.push("상태 칸을 못 찾은 플랫폼 파일 있음 — 취소를 가릴 수 없음");   // 재검수 ③ C3
       { const x = r.lines && r.lines.fxD ? (r.lines.fxD[d] || 0) : 0; if (x) miss.push(`원화가 아닌 금액 ${x}줄`); }   // C21
       { const x = r.lines && r.lines.negD ? (r.lines.negD[d] || 0) : 0; if (x) miss.push(`금액 글자를 확실히 읽지 못한 ${x}줄`); }   // N5
-      { const U = (r.uns || []).filter(x => x.d === d && (!B || (Number(x.room) >= 3000 ? "annex" : "main") === B)); if (U.length) miss.push(`구분 없는 금액 ${U.length}칸 ${Math.round(U.reduce((a, x) => a + x.a, 0)).toLocaleString("ko-KR")}원`); }   // N3: 색도 메모도 없어 합계에 못 넣은 칸
+      { const U = (r.uns || []).filter(x => x.d === d && (!B || (Number(x.room) >= 3000 ? "annex" : "main") === B)), T = U.filter(x => x.txt), N = U.filter(x => !x.txt); if (T.length) miss.push(`글자로 적힌 금액 ${T.length}칸`); if (N.length) miss.push(`구분 없는 금액 ${N.length}칸 ${Math.round(N.reduce((a, x) => a + x.a, 0)).toLocaleString("ko-KR")}원`); }   // N3: 색도 메모도 없어 합계에 못 넣은 칸
       { const u = r.lines && r.lines.unkD ? (r.lines.unkD[d] || 0) : 0; if (u) miss.push(`모르는 상태 예약 ${u}건 — 취소인지 확인`); }
       if (o.led) np += o.led["기타 결제"] ? 1 : 0;
     }

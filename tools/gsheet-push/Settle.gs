@@ -4655,7 +4655,42 @@ G.OPS = G.OPS || {}; G.OPS.Settle = G.OPS.Settle || {}; G.OPS.Settle.recon = { e
   state: () => ({ sheetRows, sheetCells, sheetDates, sheetSpans, sheetBook, sheetBooks, sheetNights, occupancyRows, miscFeeRows, platformFilesData, sheetCacheSchemaStale }) };
 })(typeof window !== "undefined" ? window : globalThis);
 // ==== 정산 엔진 사본 끝
-  return window.OPS.Settle.recon;
+  var E = window.OPS.Settle.recon, st0 = E.state, tx = null;
+  E.state = function () { var s = st0(); if (tx === null || tx.of !== s.sheetNights) tx = { of: s.sheetNights, list: stTexts_(E, wb, s) }; s.sheetTexts = tx.list; return s; };   // 엔진 결과는 그대로, 글자 금액 칸 목록만 덧붙임
+  return E;
+}
+// 금액이 글자로 적힌 칸(재검수 ③ F6): 엔진은 숫자 칸만 금액으로 읽어, 글자 "66,000"은 색이 있어도 소리 없이 빠진다. 날짜 · 방만 알려 화면이 정상 완료로 끝내지 않게 한다(금액 · 글은 보내지 않음)
+//   엔진이 이미 예약 · 무상으로 읽은 칸은 뺀다(메모가 있으면 0원 예약으로 이미 알림). 고장 · 보수 글, 전화 · 긴 번호는 금액으로 보지 않는다.
+function stAmtText_(v) {
+  if (typeof v !== 'string') return false;
+  var s = v.normalize('NFKC').trim();
+  if (!s || /고장|보수|하자|배정\s*불가|수리|공사|점검|사용\s*불가|OOO|out\s*of\s*order/i.test(s) || /\d{2,4}-\d{3,4}-\d{4}/.test(s)) return false;
+  return /^\d{5,8}(\.\d+)?$/.test(s.replace(/KRW|won|[\s원₩\\]/gi, '')) || /(^|[^\d,.])\d{1,3}(,\d{3})+(?![\d,])/.test(s) || /\d\s*만\s*(\d|원|$)/.test(s);
+}
+function stTexts_(E, wb, s) {
+  var pair = wb.SheetNames.filter(function (n) { return /^\d{4}\((본관|신관)\)$/.test(n); }), dual = E.roomBld(101) === 'main', out = [], hit = {}, dates = {};
+  (s.sheetDates || []).forEach(function (d) { dates[d] = 1; });
+  if (!s.sheetNights) return out;
+  s.sheetNights.forEach(function (n) { if (n.k !== 'ooo') hit[n.room + '|' + n.d] = 1; });
+  var names = dual ? pair : [(E.findMatrixSheet(wb) || {}).name];
+  names.forEach(function (n) {
+    var ws = wb.Sheets[n], L = ws && E.ciLocateMatrix(ws); if (!L || L.roomCol < 0 || L.firstDateCol < 0) return;
+    var cols = [], span = {}, seen = {}, c, r, x;
+    for (c = L.firstDateCol; c <= L.range.e.c; c++) { x = ws[stCell_(L.dateRow, c)]; if (x && E.looksLikeDateCell(x)) { var d = stYmd_(E.excelSerialToDate(x.v)); if (dates[d]) cols.push([c, d]); } }
+    (ws['!merges'] || []).forEach(function (m) { span[m.s.r + '|' + m.s.c] = m.e.c; });
+    for (r = L.dateRow + 1; r <= Math.min(L.range.e.r, L.dateRow + 600); r++) {
+      for (c = 0; c <= Math.min(20, L.range.e.c); c++) { x = ws[stCell_(r, c)]; if (x && typeof x.v === 'string' && /매출 (미)?반영/.test(x.v)) return; }   // 엔진과 같게: 기타 결제 칸부터는 방이 아님
+      x = ws[stCell_(r, L.roomCol)]; if (!x || x.v === null || x.v === undefined || x.v === '') continue;
+      var no = typeof x.v === 'number' ? x.v : parseInt(String(x.v).replace(/[^0-9]/g, ''), 10); if (!(no >= 100 && no <= 9999) || seen[no]) continue; seen[no] = 1;
+      var room = dual && /신관/.test(n) ? Number('3' + no) : no;
+      cols.forEach(function (q) {
+        var y = ws[stCell_(r, q[0])]; if (!y || !stAmtText_(y.v)) return;
+        var end = span[r + '|' + q[0]] || q[0], ds = cols.filter(function (z) { return z[0] >= q[0] && z[0] <= end; });
+        ds.forEach(function (z) { if (!hit[room + '|' + z[1]]) out.push({ d: z[1], room: room, ad: q[1], n: ds.length }); });
+      });
+    }
+  });
+  return out;
 }
 
 // ==== 보내는 묶음(결정 270 · 272 = 가) — 엔진이 읽은 결과에서 메모 원문 · 손님 이름 · 전화번호를 빼고 정산 값과 뒤섞은 낱말만 남긴다 ====
@@ -4831,6 +4866,8 @@ function stPayload_(E, o) {
     });
     p.ledger = Object.keys(grp).sort().map(function (id) { var g = grp[id]; return { id: id, r4: g.r4, rooms: Object.keys(g.rooms).map(Number).sort(function (a, b) { return a - b; }), in: g.in, last: g.last, n: g.n, amt: Math.round(g.amt), ch: g.ch, k: g.k }; });
   });
+  // F6: 글자로 적힌 금액 칸 — 종류 'txt' · 금액 0. 장부 · 매일 점검을 만든 뒤에 넣어 다른 숫자는 그대로다(모르는 종류라 옛 화면은 건너뜀)
+  (st.sheetTexts || []).forEach(function (x) { var ym = x.d.slice(0, 7); if (want[ym]) P(ym, bldOf(x.room)).nights.push([x.d, x.room, 'txt', 0, '', 0, x.ad, x.n, '']); });
   return {
     dual: dual,
     parts: Object.keys(parts).sort().map(function (k) {

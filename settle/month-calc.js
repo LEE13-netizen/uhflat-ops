@@ -148,6 +148,7 @@
       problems.push({ status: "DAY", label: "일일 대조에서 다름", ch: p.channel || "", bld: p.bld || "", resNo: p.resNo, rooms: String(p.room || "").replace(/\s*[·,]\s*/g, "·"), checkin: p.date, checkout: "", sheet: p.sheetAmount || 0, plat: p.platformAmount || 0, diff: 0, boundary: false, why: maskLong(p.reason) });
       [channels, chB[p.bld || "none"]].forEach(T => { const c = Array.isArray(T) ? T.find(y => (E.findChannelDef(y.channel) || y.channel) === p.chKey) : T && Object.values(T).find(y => (E.findChannelDef(y.channel) || y.channel) === p.chKey); if (c) { c.n_mismatch++; if (c.n_ok) c.n_ok--; } }); });
     const more = [], UN = PARTS && G.SettleLedger ? G.SettleLedger.unsorted(PARTS, x => x.slice(0, 7) === M, "all", "night") : { n: 0 }, w0 = n => Math.round(n).toLocaleString("ko-KR") + "원";
+    if (UN.t) more.push({ t: `글자로 적힌 금액 ${UN.t}칸`, fix: "예약표 칸을 숫자로 고치기" });
     if (UN.n) more.push({ t: `구분 없는 금액 ${UN.n}칸 ${w0(UN.a)}`, fix: "예약표 칸에 플랫폼 색이나 메모 넣기" });
     if (CV.noch.length) more.push({ t: `채널 모름 ${CV.noch.length}건 ${w0(CV.noch.reduce((a, x) => a + x.amt, 0))}`, fix: "예약표 메모에 플랫폼 · 예약번호 적기" });
     if (blank) more.push({ t: `연동 자료에 ${+M.slice(5, 7)}월 예약표 칸이 없습니다`, fix: "그 달 예약표 파일을 함께 올리기" });

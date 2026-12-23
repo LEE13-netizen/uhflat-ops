@@ -17,8 +17,8 @@
         const rows = await S.api.sheetRead(ym);
         (rows || []).forEach(r => {
           if (!r || !r.payload || !Array.isArray(r.payload.cells)) return;
-          out.parts.push({ ym, bld: r.bld, payload: r.payload });
-          const t = Date.parse(r.synced_at || "") || 0; if (t > out.synced) out.synced = t;
+          const t = Date.parse(r.synced_at || "") || 0; out.parts.push({ ym, bld: r.bld, payload: r.payload, synced: t });
+          if (t > out.synced) out.synced = t;
           if (r.fp) out.fps.push(ym + ":" + r.bld + ":" + r.fp);
         });
       }
@@ -35,6 +35,22 @@
     if (!ms) return "";
     const t = new Date(ms + 9 * 3600e3).toISOString().slice(11, 16), m = Math.max(0, Math.round(((now || Date.now()) - ms) / 60000));
     return "예약표 반영 " + t + " (" + (m < 1 ? "방금" : m < 60 ? m + "분 전" : m < 1440 ? Math.floor(m / 60) + "시간 전" : Math.floor(m / 1440) + "일 전") + ")";
+  }
+
+  // 묶음 상태(재검수 ③ C16, Ops 11기): 달 × 동마다 자료가 있는지 · 얼마나 됐는지. 예전에는 가장 늦은 시각 하나만 보여 신관이 없거나 멈춰도 초록이었다.
+  //   오래됨 = 26시간 넘음 — 연동은 하루 첫 실행(08:00)에 두 동을 모두 다시 보내므로(tools/gsheet-push/Code.gs) 정상이면 하루를 넘지 않는다
+  //   → { cls: "" | "w", at: 보고 있는 묶음 중 가장 이른 시각, miss:["신관 12월"…], old:[…], text: 안내(문제 있을 때만) }
+  const STALE = 26 * 3600e3, BN = { main: "본관", annex: "신관" };
+  function fresh(sync, yms, bld, now) {
+    const o = { cls: "", at: 0, miss: [], old: [], text: "" }, P = (sync && sync.parts) || [], t = now || Date.now();
+    [...new Set(yms)].sort().forEach(ym => (bld === "main" || bld === "annex" ? [bld] : ["main", "annex"]).forEach(b => {
+      const p = P.find(x => x.ym === ym && x.bld === b), n = `${BN[b]} ${+ym.slice(5, 7)}월`;
+      if (!p || !(p.payload.cells || []).length && !(p.payload.nights || []).length) { o.miss.push(n); return; }
+      if (p.synced) { if (!o.at || p.synced < o.at) o.at = p.synced; if (t - p.synced > STALE) o.old.push(`${n}(${ago(p.synced, t).replace(/^예약표 반영 [\d:]+ \(|\)$/g, "")})`); }
+    }));
+    o.text = [o.miss.length ? `${o.miss.join(" · ")} 예약표 자료가 없습니다 — 아래 금액에서 빠져 있습니다 → 그 달 예약표 파일을 함께 올리면 대조됩니다` : "", o.old.length ? `${o.old.join(" · ")} 뒤로 새 반영이 없습니다 — 그 뒤 고친 예약은 아직 안 들어왔을 수 있습니다` : ""].filter(Boolean).join(" · ");
+    if (o.text) o.cls = "w";
+    return o;
   }
 
   // 「예약표 금액」 — ym 달, bld = "main" | "annex" | "all"
@@ -63,5 +79,5 @@
     return { ym, bld, days, rows: list, misc, dayTotal, total, nights };
   }
 
-  G.SettleSheet = { fetch, ago, amounts, ymAdd, kstYm };
+  G.SettleSheet = { fetch, ago, fresh, amounts, ymAdd, kstYm };
 })(typeof window !== "undefined" ? window : globalThis);

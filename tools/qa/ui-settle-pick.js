@@ -26,6 +26,10 @@ const BASE = process.env.BASE || 'http://127.0.0.1:8765/', W = process.env.S || 
     await put(u, fn, [old, neu]); await pg.click('.fp-b:has-text("아고다_옛")'); await pg.waitForTimeout(600); const b2 = await see();
     rec(id + ' 옛 파일을 고르면 불일치이고 따로 저장됨(앞 결과와 같은 것으로 보지 않음)', !/✓ 정상 완료/.test(b2.st) && /10,000원/.test(b2.all) && !/이미 저장된/.test(b2.s), b2.st + ' | ' + b2.s);
     const c1 = await put(u, fn, [unk]); rec(id + ' 모르는 상태: 이름 · 줄 번호가 보이고 정상 완료 · 일치 아님', /모르는 상태 「승인 대기」 1건\(2째 줄\)/.test(c1.all) && /취소인지 확인하기/.test(c1.st) && !/✓ 일치|정상 완료(?!가)|틀린 줄이 없습니다/.test(c1.all), c1.st); await pg.screenshot({ path: path.join(W, 'shots', `settle-unk-${k}.png`) }).catch(() => {});
+    await pg.evaluate(() => localStorage.setItem('opsSettleLocal:v1', JSON.stringify(Object.assign(JSON.parse(localStorage.getItem('opsSettleLocal:v1') || '{}'), { notes: [] })))); const h = await pg.$$eval('[data-say]', x => x.every(b => b.offsetHeight >= 44));
+    await pg.click('button[data-say="ok"]'); await pg.waitForTimeout(600); const c2 = await see(), nt = await pg.evaluate(() => JSON.parse(localStorage.getItem('opsSettleLocal:v1')).notes); await pg.screenshot({ path: path.join(W, 'shots', `settle-say-${k}.png`) }).catch(() => {});
+    rec(id + ' [취소 아님] 1번 → 정상 완료 · 누가 · 감사 기록', h && /정상 완료/.test(c2.st) && /「승인 대기」 1건을 취소 아님으로 봄 · 시험/.test(c2.all) && nt.length === 1 && nt[0].act === 'settle_status' && nt[0].p.fmt === 'ok' && nt[0].p.target === '승인 대기' && !/이미 저장된/.test(c2.s), c2.st + ' | ' + JSON.stringify(nt));
+    await pg.click('button[data-say=""]'); await pg.waitForTimeout(600); await pg.click('button[data-say="cxl"]'); await pg.waitForTimeout(600); const c3 = await see(); rec(id + ' [다시 정하기] → [취소]: 취소로 계산(정상 완료 아님)', !/✓ 정상 완료/.test(c3.st) && /1건을 취소로 봄/.test(c3.all), c3.st);
   }
   rec('화면 오류 없음', !log.length, log.slice(0, 2).join(' | ') || '0');
   await b.close(); const n = R.filter(x => !x).length; console.log(n ? `errors ${n}` : 'ALL PASS'); process.exit(n ? 1 : 0);

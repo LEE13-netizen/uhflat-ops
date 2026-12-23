@@ -160,5 +160,8 @@
   const monthsOf = parts => { const has = p => { const P = (p && p.payload) || {}; return !!((P.cells || []).length || (P.nights || []).length); };
     return [...new Set((parts || []).filter(has).map(p => String((p.payload && p.payload.ym) || p.ym || "").slice(0, 7)).filter(Boolean))].sort(); };
 
-  G.SettleSync = { monthsOf, build, apply, hmacFn, sha256, tk, platformValues, unpack };
+  // 묶음이 없는 동(재검수 ③ C16): 다른 동 묶음은 있는데 이 동 묶음이 없는 달 → ["신관 12월"]
+  const full = p => !!((p.payload.cells || []).length || (p.payload.nights || []).length);   // 묶음은 있는데 칸이 0이면 자료가 없는 것과 같음
+  const noBld = (parts, yms) => [].concat(...[...new Set(yms)].filter(m => (parts || []).some(p => p.ym === m && full(p))).map(m => [["main", "본관"], ["annex", "신관"]].filter(([b]) => !parts.some(p => p.ym === m && p.bld === b && full(p))).map(([, n]) => `${n} ${+m.slice(5, 7)}월`)));
+  G.SettleSync = { noBld, monthsOf, build, apply, hmacFn, sha256, tk, platformValues, unpack };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -9,8 +9,8 @@
   const CXL = /^\s*(cancell?ed|cancell?ation)\b/i, FINE = /확정|완료|정상|이용|투숙|체크\s*(인|아웃)|입실|퇴실|결제|사용|변경|노쇼|예약$|confirm|book|reserv|check(ed)?[\s_-]*(in|out)|complet|stay|paid|depart|arriv|succe|active|accept|charge|modif|amend|no[\s_-]*show|^\s*(ok|new)\s*$/i;
   const short = v => String(v).replace(/\s+/g, " ").trim().slice(0, 20);
   // E = OPS.Settle.recon, e = platformFilesData 항목 → { got, read, unread:[{ row, why }], other(다른 지점), sheets:[{ name, n }] }
-  function check(E, e) {
-    const out = { got: 0, read: 0, unread: [], other: 0, sheets: [], unk: [], noCol: "" };
+  function check(E, e, say) {   // say = 사람이 정한 상태 글자 { "아고다|승인 대기": { v: "ok" | "cxl", who, at } } — 이번에 올린 파일에만
+    const out = { got: 0, read: 0, unread: [], other: 0, sheets: [], unk: [], noCol: "", dec: [], ch: e && e.channelType || "" };
     if (!e || e.needsPassword || !e.wb || !e.headers) return out;
     const X = G.XLSX, name = E.detectChannel(e.headers) || e.ciChannel, def = E.CHANNEL_DEFS[name]; if (!def) return out;
     const at = ws => { const rg = X.utils.decode_range(ws["!ref"] || "A1"); return { rg, v: (r, c) => { const x = c === undefined || c < 0 ? null : ws[X.utils.encode_cell({ r, c })]; return x ? x.v : null; } }; };
@@ -25,7 +25,9 @@
       const br = first(r, cB); if (br !== null && !def.branchMatch.test(String(br))) { out.other++; continue; }
       let no = first(r, cR); if (no !== null && def.resNoDigits) no = String(no).replace(/\D/g, "") || null;
       if ((v => v !== null && (!def.resNoDigits || /\d/.test(v)))(cR.reduce((a, c) => { if (a !== null) return a; const v = S.v(r, c); return v !== null && v !== undefined && String(v).trim() !== "" ? String(v) : null; }, null))) ri++; else no = null;
-      const d = first(r, cD), a = first(r, cA), n = first(r, cN), cancelled = def.cancelCol && full(first(r, cX)) && (def.isCancelled(first(r, cX)) || word && CXL.test(String(first(r, cX))));
+      const d = first(r, cD), a = first(r, cA), n = first(r, cN);
+      let cancelled = def.cancelCol && full(first(r, cX)) && (def.isCancelled(first(r, cX)) || word && CXL.test(String(first(r, cX)))), sx = word ? first(r, cX) : null, W = sx !== null && !cancelled && !FINE.test(String(sx)) ? (say || {})[out.ch + "|" + short(sx)] : null;
+      if (W) { const x = out.dec.find(y => y.t === short(sx)); if (x) x.n++; else out.dec.push(Object.assign({ t: short(sx), n: 1 }, W)); if (W.v === "cxl") cancelled = true; }
       if (cancelled && no !== null && ER[ri] && ER[ri].resNoFull === String(no).trim() && !ER[ri].cancelled) ER[ri].cancelled = true;
       if (no === null) {
         if (vals.some(v => typeof v === "string" && TOTAL.test(v)) && d === null) continue;                          // 합계 줄
@@ -37,7 +39,7 @@
       const dt = def.checkinParser ? def.checkinParser(d) : E.excelSerialToDate(d), y = dt && dt.getUTCFullYear ? dt.getUTCFullYear() : 0;
       if (!cancelled && !(y >= 2015 && y <= 2100)) out.unread.push({ row: r + 1, why: d === null ? "체크인 날짜가 비어 있음" : `체크인 날짜 「${short(d)}」를 읽지 못함(2026-12-11 꼴로)` });
       else out.read++;
-      const s = word ? first(r, cX) : null; if (s !== null && !cancelled && !FINE.test(String(s))) out.unk.push({ row: r + 1, t: short(s), d: y ? dt.toISOString().slice(0, 10) : "" });
+      const s = sx; if (s !== null && !W && !cancelled && !FINE.test(String(s))) out.unk.push({ row: r + 1, t: short(s), d: y ? dt.toISOString().slice(0, 10) : "" });
     }
     // 둘째 시트부터: 엔진은 첫 시트만 읽는다 — 같은 플랫폼 머리가 있거나 날짜 + 금액이 있는 줄이 있으면 알린다
     e.wb.SheetNames.slice(1).forEach(sn => { const ws = e.wb.Sheets[sn]; if (!ws || !ws["!ref"]) return; const T = at(ws); let head = false, n = 0;
@@ -55,17 +57,29 @@
     if (!I || I.k === undefined) return "";
     const t = ` · <span class="k">받은 줄 ${I.got} · 읽음 ${I.read} · 못 읽음 ${I.k}${I.other ? ` · 다른 지점 ${I.other}줄 뺌` : ""}</span>`;
     const L = I.unread.slice(0, 50).map(u => `<div class="lk-r"><b>${u.row}째 줄</b> ${esc(u.why)}</div>`).concat(I.unread.length > 50 ? [`<div class="lk-r">외 ${I.unread.length - 50}줄</div>`] : [], I.sheets.map(s => `<div class="lk-r"><b>시트 「${esc(s.name)}」</b> 예약처럼 보이는 ${s.n}줄 — 첫 시트만 읽습니다 → 이 시트를 따로 저장해 함께 올려 주세요</div>`));
-    return t + (I.k ? `<details class="lk"><summary>못 읽은 줄 ${I.k} 보기 — 고친 뒤 다시 올려 주세요</summary>${L.join("")}</details>` : "") + stText(I).map(x => `<div class="lk fp-w">${esc(x)}</div>`).join("");
+    return t + (I.k ? `<details class="lk"><summary>못 읽은 줄 ${I.k} 보기 — 고친 뒤 다시 올려 주세요</summary>${L.join("")}</details>` : "") + stText(I).map(x => `<div class="lk fp-w">${esc(x)}</div>`).join("") + [...new Set(I.unk.map(u => u.t))].map(x => `<div class="lk fp-s"><b>「${esc(x)}」은</b><button type="button" class="btn" data-say="ok" data-st="${esc(I.ch + "|" + x)}" data-n="${I.unk.filter(u => u.t === x).length}">취소 아님</button><button type="button" class="btn" data-say="cxl" data-st="${esc(I.ch + "|" + x)}" data-n="${I.unk.filter(u => u.t === x).length}">취소</button><span class="k">이번에 올린 파일에만 씁니다</span></div>`).join("")
+      + I.dec.map(x => `<div class="lk fp-s"><span>${esc(decText(x))}</span><button type="button" class="btn" data-say="" data-st="${esc(I.ch + "|" + x.t)}">다시 정하기</button></div>`).join("");
+  }
+  const decText = x => `「${x.t}」 ${x.n}건을 ${x.v === "cxl" ? "취소로" : "취소 아님으로"} 봄 · ${x.who || "직원"} · ${x.at}(이번에 올린 파일에만)`;
+  // 결과 아래 한 줄 · 저장 열쇠(정한 것이 다르면 다른 실행)
+  const notes = files => [].concat(...(files || []).map(f => ((f.inf && f.inf.dec) || []).map(x => f.channel + " " + decText(x))));
+  const sign = say => { const k = Object.keys(say || {}).sort(); return k.length ? ["say:" + k.map(x => x + "=" + say[x].v).join(",")] : []; };
+  // [취소 아님] · [취소] · [다시 정하기] — 감사 기록(audit_note, 0039)에 남긴 뒤에만 적용한다. done(오류 글 | null)
+  async function click(e, S, say, done) {
+    const b = e.target.closest("button[data-say]"); if (!b) return; const k = b.dataset.st, v = b.dataset.say, i = k.indexOf("|");
+    try { await S.api.note("settle_status", { kind: k.slice(0, i), target: k.slice(i + 1).replace(/\d{2,}/g, "#"), fmt: v || "undo", n: +b.dataset.n || 0 }); } catch (er) { done("기록하지 못해 적용하지 않았습니다 — 다시 눌러 주세요"); return; }
+    if (v) say[k] = { v, who: (S.me && S.me.name) || "", at: new Date(Date.now() + 9 * 3600e3).toISOString().slice(11, 16) }; else delete say[k];
+    done(null);
   }
   // 「모르는 상태 「대기」 2건(3 · 5째 줄)」
   function stText(I) { const m = {}; I.unk.forEach(u => { (m[u.t] = m[u.t] || []).push(u.row); });
-    return Object.keys(m).map(t => `모르는 상태 「${t}」 ${m[t].length}건(${m[t].slice(0, 5).join(" · ")}째 줄) — 취소가 아닌 것으로 계산했습니다. 취소인지 플랫폼에서 확인해 주세요`).concat(I.noCol ? [`「${I.noCol}」 칸을 찾지 못해 취소를 가릴 수 없습니다 → 플랫폼에서 받은 원본 파일로 다시 올려 주세요`] : []); }
+    return Object.keys(m).map(t => `모르는 상태 「${t}」 ${m[t].length}건(${m[t].slice(0, 5).join(" · ")}째 줄) — 취소가 아닌 것으로 계산했습니다. 취소인지 플랫폼에서 확인한 뒤 골라 주세요`).concat(I.noCol ? [`「${I.noCol}」 칸을 찾지 못해 취소를 가릴 수 없습니다 → 플랫폼에서 받은 원본 파일로 다시 올려 주세요`] : []); }
   const sum = files => files.reduce((a, f) => { if (f.inf && f.inf.k !== undefined) { a.got += f.inf.got; a.read += f.inf.read; a.unread += f.inf.k; a.unk += f.inf.unk.length; a.noCol += f.inf.noCol ? 1 : 0; f.inf.unk.forEach(u => { a.unkD[u.d] = (a.unkD[u.d] || 0) + 1; }); } return a; }, { got: 0, read: 0, unread: 0, unk: 0, noCol: 0, unkD: {} });
   // 정상 완료를 막는 까닭(못 읽은 줄 · 모르는 상태 · 상태 칸 없음)
-  const why = c => [c && c.unread ? `플랫폼 파일에서 못 읽은 줄 ${c.unread}` : "", c && c.unk ? `모르는 상태 ${c.unk}건` : "", c && c.noCol ? "상태 칸을 못 찾은 파일 " + c.noCol + "개" : ""].filter(Boolean);
-  const fix = c => (c.unread ? "플랫폼 파일의 못 읽은 줄 고쳐 다시 올리기" : c.noCol ? "상태 칸이 있는 원본 파일로 다시 올리기" : "모르는 상태 예약이 취소인지 확인하기");
+  const why = c => [c && c.unread ? `플랫폼 파일에서 못 읽은 줄 ${c.unread}` : "", c && c.unk ? `모르는 상태 ${c.unk}건` : "", c && c.noCol ? "상태 칸을 못 찾은 파일 " + c.noCol + "개" : "", c && c.noBld && c.noBld.length ? c.noBld.join(" · ") + " 예약표 자료 없음" : ""].filter(Boolean);
+  const fix = c => (c.unread ? "플랫폼 파일의 못 읽은 줄 고쳐 다시 올리기" : c.noCol ? "상태 칸이 있는 원본 파일로 다시 올리기" : !c.unk && c.noBld && c.noBld.length ? "그 달 예약표 파일을 함께 올리기" : "모르는 상태 예약이 취소인지 확인하기");
   // 플랫폼 줄 꼬리표(Ops 11기): 어느 파일 때문에 막혔는지 그 플랫폼 줄에도 — 「못 읽은 줄 3 · 모르는 상태 1」
   function tag(list, files, key) { const m = {}; (files || []).forEach(f => { if (!f.inf || !f.channel) return; const x = m[key(f.channel)] = m[key(f.channel)] || { k: 0, u: 0, c: 0 }; x.k += f.inf.k; x.u += f.inf.unk.length; x.c += f.inf.noCol ? 1 : 0; });
     list.forEach(a => { const x = m[a.ch]; a.tag = x ? [x.k ? "못 읽은 줄 " + x.k : "", x.u ? "모르는 상태 " + x.u : "", x.c ? "상태 칸 없음" : ""].filter(Boolean).join(" · ") : ""; }); }
-  G.SettleInfile = { check, html, sum, why, fix, tag };
+  G.SettleInfile = { check, html, sum, why, fix, tag, notes, sign, click };
 })(typeof window !== "undefined" ? window : globalThis);

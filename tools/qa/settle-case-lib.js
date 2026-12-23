@@ -19,7 +19,10 @@ module.exports = (ROOT, X) => {
     return { sheets: [tab(y + '(본관)', rs(book.main || [], [501, 502, 503, 504]), book.main || [], mi.main), tab(y + '(신관)', rs(book.annex || [], [301, 302]), book.annex || [], mi.annex)] };
   }
   function sync(book, months) { const cg = vm.createContext({ console }); vm.runInContext(rd('tools/gsheet-push/Settle.gs'), cg); const E = cg.ST_(cg.stWb_(api(book))); E.loadSheet(null, '예약표');
-    return { ok: true, salt: SALT, parts: JSON.parse(JSON.stringify(cg.stPayload_(E, { mac: cg.stMac_(SALT), months: months || ['2026-11', '2026-12', '2027-01'] }).parts)) }; }
+    const o = { ok: true, salt: SALT, parts: JSON.parse(JSON.stringify(cg.stPayload_(E, { mac: cg.stMac_(SALT), months: months || ['2026-11', '2026-12', '2027-01'] }).parts)) };
+    // 신관을 적지 않은 시험 자료 = 신관에 무료 숙박 0원 1밤만 있음(칸이 하나도 없으면 「신관 자료 없음」으로 정상 완료가 막히므로). 칸 0을 시험하려면 annex: []
+    if (!book.annex) o.parts.forEach(p => { if (p.bld === 'annex' && !p.payload.nights.length && o.parts.some(q => q.ym === p.ym && q.bld === 'main' && q.payload.nights.length)) p.payload.nights.push([p.ym + '-28', 3301, 'comp', 0, '', 0, p.ym + '-28', 1, '']); });
+    return o; }
   const HEAD = ['BookingIDExternal_reference_ID', 'ReferenceSellInclusive', 'Customer_Name', 'Total_inclusive_rate', 'StayDateFrom', 'StayDateTo', 'Status'];
   // 줄 = [번호, 금액, 체크인, 체크아웃, 상태] · 여러 시트면 { sheets: [[머리 + 줄]…] }
   function file(name, rows, head, more) { const wb = X.utils.book_new(), sh = (h, r) => X.utils.aoa_to_sheet([h].concat(r)); X.utils.book_append_sheet(wb, sh(head || HEAD, rows.map(r => (r.raw ? r.raw : [r[0], r[1], 'X Y', r[1], r[2], r[3], r[4] || '확정']))), 'Sheet1'); (more || []).forEach((m, i) => X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(m), 'Sheet' + (i + 2)));

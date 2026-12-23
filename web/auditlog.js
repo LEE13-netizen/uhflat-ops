@@ -177,6 +177,10 @@
       s = R + String(a.kind || "").split(",").map(k => K[k] || k).join(" · ") + "인데 " + (A[a.target] || a.target || "진행") + " — 경고 무시";
       skip = ["kind", "room", "target"];
     }
+    else if (r.op === "note" && c === "settle_status") {   // 2026-12-23 정산: 플랫폼 파일의 모르는 상태 글자를 사람이 정함(그 파일 계산에만)
+      s = "정산 상태 확인: " + (a.kind || "") + " 「" + (a.target || "") + "」 " + (a.n || 0) + "건을 " + (a.fmt === "cxl" ? "취소로 봄" : a.fmt === "ok" ? "취소 아님으로 봄" : "다시 정하기로 되돌림");
+      skip = ["kind", "target", "fmt", "n"];
+    }
     else if (r.op === "note") s = lab;
     else if (c === "roomSvc") s = R + lab;
     else if (c === "tasks") {

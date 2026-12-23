@@ -194,11 +194,11 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     steps(0);
   });
   function syncLine() {
-    const y = st.sync && st.sync.ok;
-    $("syncLine").textContent = y ? "✓ " + SettleSheet.ago(st.sync.synced) + " — 그 달 플랫폼 정산 파일만 올리면 됩니다(예약표 파일은 필요 없음)"
+    const y = st.sync && st.sync.ok, F = y ? SettleSheet.fresh(st.sync, [$("amtMon").value || SettleSheet.kstYm()], BLD()) : null;   // 재검수 ③ C16: 보고 있는 달 × 동의 묶음
+    $("syncLine").textContent = y && F.cls ? "! " + F.text : y ? "✓ " + SettleSheet.ago(F.at || st.sync.synced) + " — 그 달 플랫폼 정산 파일만 올리면 됩니다(예약표 파일은 필요 없음)"
       : "! 예약표 연동 자료를 쓸 수 없습니다(" + ((st.sync && st.sync.err) || "확인 중") + ") — 예약표 파일을 플랫폼 파일과 함께 올려 주세요";
-    $("syncLine").className = "sub" + (y ? "" : " warnTxt");
-    $("srcSheet").innerHTML = y ? `<span class="av-dot"></span>연동 · ${A.esc(SettleSheet.ago(st.sync.synced))}` : `<span class="av-dot w"></span>연동 없음 — 파일 함께`;
+    $("syncLine").className = "sub" + (y && !F.cls ? "" : " warnTxt");
+    $("srcSheet").innerHTML = y ? `<span class="av-dot ${F.cls}"></span>연동 · ${A.esc(F.miss.length ? F.miss.join(" · ") + " 자료 없음" : F.old.length ? F.old.join(" · ") + " 반영" : SettleSheet.ago(F.at || st.sync.synced))}` : `<span class="av-dot w"></span>연동 없음 — 파일 함께`;
   }
 
   // ---------- ① 일자별 금액(2026-12-21 대표 지시 "세로 표로 진행") — 날짜 줄, 시트 칸 금액 그대로 ----------
@@ -211,10 +211,11 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     if (!yms.length) { $("amtCard").hidden = true; drawLedger(); return; }
     const ym = yms.includes(pick) ? pick : yms[yms.length - 1];
     $("amtMon").innerHTML = yms.map(m => `<option value="${m}"${m === ym ? " selected" : ""}>${m}</option>`).join("");
+    syncLine();
     const SA = SettleSheet.amounts(st.sync.parts, ym, BLD());
     st.SA = SA;
     $("amtCard").hidden = false;
-    $("amtSub").textContent = SettleSheet.ago(st.sync.synced) + " · 시트 칸 금액 그대로(1박 = 칸 금액 ÷ 박수) · 날짜 = 투숙일 · 날짜를 누르면 그날 불일치가 아래로 펼쳐집니다";
+    $("amtSub").textContent = SettleSheet.ago(SettleSheet.fresh(st.sync, [ym], BLD()).at || st.sync.synced) + " · 시트 칸 금액 그대로(1박 = 칸 금액 ÷ 박수) · 날짜 = 투숙일 · 날짜를 누르면 그날 불일치가 아래로 펼쳐집니다";
     $("amtTot").textContent = `월 합계 ${won(SA.total)} · ${SA.nights.toLocaleString("ko-KR")}박`;
     { const X = SettleDayMon.explain(st.sync.parts, ym, BLD(), SA.total, chKey); st.dm = X; $("dmLine").hidden = !X; $("dmLine").innerHTML = SettleDayMon.line(X); }   // 결정 462
     drawSelf(ym, SA);
@@ -268,24 +269,32 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   // ---------- 특이사항 되읽기(2026-12-22 대표 지시) — 일일 · 월에서 적은 것을 날짜별로(다시 입력 없음). 읽기 = 서버 규칙(daily 결과 · month 상세) ----------
   const I = window.SettleIssues;
   async function ensureIss(ym) {
-    if (!ym || st.iss.yms.has(ym) || st.iss.busy || st.iss.err) return;   // 실패 뒤에는 [다시 불러오기]를 누를 때만
-    st.iss.yms.add(ym);   // 기다리기 전에 표시(같은 순간 두 번 부르지 않게)
+    // 재검수 ③ C9: 앞 달에 체크인해 이 달로 이어진 예약의 특이사항은 앞 달(발생일)로 저장된다 → 앞 달과 월 대조에 나온 예약의 체크인 달도 읽는다
+    const need = ym ? I.yms([ym + "-01", SettleSheet.ymAdd(ym, -1) + "-01"].concat(extraOf().map(p => p.date))).filter(m => !st.iss.yms.has(m)) : [];
+    if (!need.length || st.iss.busy || st.iss.err) return;   // 실패 뒤에는 [다시 불러오기]를 누를 때만
+    need.forEach(m => st.iss.yms.add(m));   // 기다리기 전에 표시(같은 순간 두 번 부르지 않게)
     const S = await SettleStore.ready(); if (S.mode === "nologin") return;
-    st.iss.busy = I.load(S, [ym + "-01"], ["daily", "month"]);
+    st.iss.busy = I.load(S, need.map(m => m + "-01"), ["daily", "month"]);
     const got = await st.iss.busy; st.iss.busy = null;
-    if (got.err) { st.iss.err = got.err; st.iss.yms.delete(ym); } else st.iss.err = null;
+    if (got.err) { st.iss.err = got.err; need.forEach(m => st.iss.yms.delete(m)); } else st.iss.err = null;
     const have = new Set(st.iss.rows.map(x => x.id).filter(Boolean));
     st.iss.rows = st.iss.rows.concat(got.rows.filter(x => !have.has(x.id))); Object.assign(st.iss.names, got.names);
     if (st.sync && st.sync.ok) drawAmounts($("amtMon").value); else { drawIss(ym); drawLedger(); }
   }
   $("issMon").addEventListener("click", e => { if (e.target.closest("[data-iss-retry]")) { st.iss.err = null; if (st.sync && st.sync.ok) drawAmounts($("amtMon").value); else drawLedger(); } });
+  // 앞 달 체크인인데 이 달에도 묵는 예약(연동 장부의 밤) 또는 월 대조에 나온 예약의 특이사항인가 — 「11/30 체크인」도 12월 목록에 보이게
+  function carry(ym) {
+    const S = new Set((st.res && st.res.M === ym ? extraOf() : []).filter(p => p.date.slice(0, 7) !== ym).map(p => p.date + "|" + I.roomKey(p.room)));
+    ((st.sync && st.sync.ok && st.sync.parts) || []).forEach(p => { if (p.ym === ym) (p.payload.nights || []).forEach(n => { const a = String(n[6] || ""); if (String(n[0]).slice(0, 7) === ym && a && a.slice(0, 7) < ym) S.add(a + "|" + I.roomKey(roomTxt(n[1]))); }); });
+    return x => S.has(x.occurred_on + "|" + I.roomKey(x.room)) || [...String(x.room || "").split("·")].some(t => S.has(x.occurred_on + "|" + I.roomKey(t)));
+  }
   function drawIss(ym) {
     const box = $("issMon");
-    const rows = st.iss.rows.filter(x => String(x.occurred_on).slice(0, 7) === ym), er = st.iss.err ? I.errLine(st.iss.err) : "";
+    const nx = carry(ym), rows = st.iss.rows.filter(x => String(x.occurred_on).slice(0, 7) === ym || nx(x)), er = st.iss.err ? I.errLine(st.iss.err) : "";
     box.hidden = !rows.length && !er;
     if (!rows.length) { box.innerHTML = er; return; }
     const by = {}; rows.forEach(x => { (by[x.occurred_on] = by[x.occurred_on] || []).push(x); });
-    box.innerHTML = er + `<h3>날짜별 특이사항 ${rows.length}건</h3><p class="sub">일일 · 월 정산에서 적은 것 그대로 · 날짜 = 그 예약 체크인(적은 날짜)${BLD() !== "all" ? " · 특이사항은 동 구분 없이 모두" : ""}</p>`
+    box.innerHTML = er + `<h3>날짜별 특이사항 ${rows.length}건${(n => (n ? ` · 앞 달 체크인 ${n}건 포함` : ""))(rows.filter(nx).length)}</h3><p class="sub">일일 · 월 정산에서 적은 것 그대로 · 날짜 = 그 예약 체크인(적은 날짜)${BLD() !== "all" ? " · 특이사항은 동 구분 없이 모두" : ""}</p>`
       + Object.keys(by).sort().map(d => `<div id="is-${esc(d)}">${by[d].map(x => I.line(x, st.iss.names, st.me, { where: true, kind: true })).join("")}</div>`).join("");
   }
   const pKey = p => I.key(/^\d{4}-\d{2}-\d{2}$/.test(p.checkin || "") ? p.checkin : (st.res && st.res.M) + "-01", roomTxt(p.rooms), I.last4(p.resNo));
@@ -367,6 +376,8 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   $("amtMon").addEventListener("change", e => drawAmounts(e.target.value));
 
   const drop = $("upCard");   // 끌어다 놓기 = 기준 줄 카드 전체
+  // 재검수 ③ C3 후속(Ops 11기): 모르는 상태 글자를 사람이 정함
+  $("files").addEventListener("click", async e => { if (!e.target.closest("button[data-say]") || st.saying) return; st.saying = true; const S = await SettleStore.ready(); await SettleInfile.click(e, S, st.picks.say, er => { if (er) { showErr([er]); return; } $("errs").innerHTML = ""; return calc(); }); st.saying = false; });
   $("pick").addEventListener("change", e => { take(Array.from(e.target.files || [])); e.target.value = ""; });
   ["dragenter", "dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("on"); }));
   ["dragleave", "drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("on"); }));
@@ -380,7 +391,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     try { for (const f of list) { const buf = await f.arrayBuffer(); st.files.push({ name: f.name, bytes: new Uint8Array(buf), sha256: await SettleStore.sha256(buf), at: f.lastModified || 0 }); } }
     catch (e) { showErr(["파일을 읽지 못했습니다 — " + (e.message || e)]); return; }
     await new Promise(r => setTimeout(r, 30));
-    st.picks = {}; await calc();
+    st.picks = { say: {} }; await calc();
   }
   // 계산 — 파일마다 다른 예약이 있으면 먼저 어느 파일이 최신인지 고르게 하고(재검수 ③ C3) 고른 뒤 다시
   async function calc() {
@@ -396,7 +407,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     if (L.ask) { $("errs").innerHTML = SettleFilePick.html(L.ask); steps(0, "어느 파일이 최신인지 고르기"); $("errs").onclick = e => { const b = e.target.closest("button[data-pick]"); if (!b) return; $("errs").onclick = null; $("errs").innerHTML = ""; st.picks[L.ask.set] = b.dataset.pick; calc(); }; return; }
     if (!L.months.length) { showErr(["플랫폼 파일에서 체크인 달을 찾지 못했습니다."]); return; }
     st.loaded = L;
-    const best = L.months.slice().sort((a, b) => (L.monthCount[b] - L.monthCount[a]) || (a < b ? 1 : -1))[0];
+    const bests = L.months.slice().sort((a, b) => (L.monthCount[b] - L.monthCount[a]) || (a < b ? 1 : -1)), keep = st.res && st.res.M, best = L.months.includes(keep) ? keep : bests[0];   // 상태를 정해 다시 계산할 때는 보던 달 그대로
     $("monSel").innerHTML = L.months.map(m => `<option value="${m}"${m === best ? " selected" : ""}>${m}</option>`).join("");
     $("monWrap").hidden = L.months.length < 2;
     await runMonth(best);
@@ -435,6 +446,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     st.why = why;
     // 대조한 예약 합계(엔진, 그 달 귀속) — 표의 「예약표」 칸은 그 달 밤 금액 전체라 다를 수 있음
     const notes = st.loaded && st.loaded.pick ? SettleFilePick.note(st.loaded.pick) : [];
+    if (st.loaded) notes.push(...SettleInfile.notes(st.loaded.files));
     if (r.lack.length) notes.push("자료 부족(대조하지 못함): " + r.lack.map(g => `${g.ch} ${g.n}건 ${won(g.amt)}${g.kind === "nofile" ? "(파일 없음)" : ""}`).join(" · ") + " — " + (r.blank ? "그 달 예약표 파일을" : "그 채널 파일을") + " 함께 올리면 대조됩니다.");
     if (r.totals.book && r.totals.book.formula !== null && r.totals.book.gap) notes.push(`예약표 월 집계 칸과 날짜 칸 합(+기타비용)이 ${signWon(r.totals.book.gap)} 다릅니다 — 시트 수식 확인`);
     $("notes").innerHTML = notes.map(n => `<div class="note">${esc(n)}</div>`).join("");
@@ -520,7 +532,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     const r = st.res; if (!r) return;
     const box = $("save"); box.innerHTML = '<span class="saving">결과 저장 중…</span>';
     try {
-      const L = st.loaded, hashes = st.files.map(f => f.sha256).concat(L.source === "sync" && st.sync ? st.sync.fps : []).concat(L.pick ? [L.pick.sign] : []).sort();   // 연동 자료면 그 묶음 지문도
+      const L = st.loaded, hashes = st.files.map(f => f.sha256).concat(L.source === "sync" && st.sync ? st.sync.fps : []).concat(L.pick ? [L.pick.sign] : []).concat(SettleInfile.sign(st.picks.say)).sort();   // 연동 자료면 그 묶음 지문도
       const key = await SettleStore.sha256(new TextEncoder().encode(hashes.join(",")));
       const prev = !retry && await S.api.findRun("month", r.M, key);
       if (prev) { box.innerHTML = `<span class="saved">✓ 이미 저장된 정산입니다(같은 파일 · ${esc(new Date(prev.created_at).toLocaleString("ko-KR"))})</span>`; return; }

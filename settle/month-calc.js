@@ -44,7 +44,7 @@
       const a = E.addPlatform(f.bytes, f.name), e = E.state().platformFilesData.slice(-1)[0];
       if (a.alerts.length || !a.entry) { info.kind = "bad"; info.msg = maskLong(a.alerts.join(" ")) || "읽지 못했습니다"; out.errors.push(info.name + ": " + info.msg); return; }
       if (!a.entry.channel) { info.kind = "bad"; info.msg = "어느 플랫폼 파일인지 알아보지 못했습니다 — 플랫폼 사이트에서 받은 원본 파일인지 확인해 주세요"; out.errors.push(info.name + ": " + info.msg); return; }
-      info.channel = a.entry.channel; info.rows = a.entry.rows; info.inf = G.SettleInfile ? G.SettleInfile.check(E, e) : null;
+      info.channel = a.entry.channel; info.rows = a.entry.rows; info.inf = G.SettleInfile ? G.SettleInfile.check(E, e, picks && picks.say) : null;
       (e && e.rows || []).forEach(r => { const m = String(r.checkin || "").slice(0, 7); if (/^\d{4}-\d{2}$/.test(m)) months[m] = (months[m] || 0) + 1; });
     });
     if (out.errors.length) return out;
@@ -120,7 +120,7 @@
     // C8 · C12(settle/cover.js): 표의 「예약표」(그 달 밤 금액 전체)와 엔진이 대조한 금액의 차이 풀이 · 대조 못 한 예약표 예약
     const CV = PARTS && G.SettleCover ? G.SettleCover.month({ parts: PARTS, M, chKey: c => E.findChannelDef(c) || c, fileChs: FCH, rows: rows.map(r => Object.assign({ bldOf: bldOf(r) }, r)) }) : { miss: [], items: [], moves: [] };
     // 공통 판정(settle/judge.js): 올린 파일의 이 달 예약 = 대조 + 못 함
-    const U = rows.filter(r => r.kind === "unit"), lines = { n: U.length, no: U.filter(r => r.status === "LACK").length }; Object.assign(lines, INF); lines.ok = lines.n - lines.no;
+    const U = rows.filter(r => r.kind === "unit"), lines = { n: U.length, no: U.filter(r => r.status === "LACK").length }; Object.assign(lines, INF); if (HAVE) lines.noBld = G.SettleSync.noBld(PARTS, [M]); lines.ok = lines.n - lines.no;
     const verdict = m.verdict === "ok" && G.SettleJudge.status(Object.assign({ problems: problems.length, compared: nCmp }, lines, { miss: CV.miss.length })) === "정상 완료" ? "ok" : "bad";
     return {
       M, verdict, s1: blank ? !problems.length : m.s1, s2: m.s2, s3: blank ? Object.assign({}, m.stage3, { diffOk: true, lackOk: false }) : m.stage3, nCmp, blank, lines, lacks, miss: CV.miss, items: CV.items, moves: CV.moves, book: PARTS,

@@ -206,3 +206,5 @@ body{background:var(--bg-grid,none),var(--bg)}
 .fp-w { color: var(--warn); font-size: 13px; }
 .pl-r .pst { flex-wrap: wrap; }
 .pl-r .pl-tag { flex: 1 0 100%; text-align: right; color: var(--warn); font-weight: 700; white-space: normal; }
+.fp-s { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fp-s .btn { min-height: 44px; }

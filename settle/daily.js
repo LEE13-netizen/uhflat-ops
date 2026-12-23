@@ -89,7 +89,7 @@
       if (a.alerts.length || !a.entry) { info.kind = "bad"; info.msg = maskLong(a.alerts.join(" ")) || "읽지 못했습니다"; out.errors.push(info.name + ": " + info.msg); return; }
       if (!a.entry.channel) { info.kind = "bad"; info.msg = "어느 플랫폼 파일인지 알아보지 못했습니다 — 플랫폼 사이트에서 받은 원본 파일인지 확인해 주세요"; out.errors.push(info.name + ": " + info.msg); return; }
       info.channel = a.entry.channel; info.rows = a.entry.rows;
-      info.inf = G.SettleInfile ? G.SettleInfile.check(E, e) : null;   // 재검수 ③ C4: 받은 줄 · 읽은 줄 · 못 읽은 줄
+      info.inf = G.SettleInfile ? G.SettleInfile.check(E, e, picks && picks.say) : null;   // 재검수 ③ C4: 받은 줄 · 읽은 줄 · 못 읽은 줄
       info.total = (e && e.rows || []).reduce((s, r) => s + (r.cancelled ? 0 : (num(r.amount) || 0)), 0);
     });
     if (out.errors.length) return out;      // 읽지 못한 파일이 있으면 계산하지 않는다(일부만 대조해 "정상"으로 보이는 것을 막음)
@@ -100,6 +100,7 @@
     let opts = { tolerance: tolerance || 0 }, SY = null;
     if (useSync) { SY = G.SettleSync.apply(E, sync.parts, sync.salt, G); opts = Object.assign(opts, SY.runDayOpts); out.syncStats = SY.stats; }
     const shown = x => (SY ? SY.clean(x) : x), resShown = x => (SY ? SY.disp(x) : x);
+    if (G.SettleInfile) out.notices.push(...G.SettleInfile.notes(out.files));
     if (out.pick) out.notices.push(...G.SettleFilePick.note(out.pick));
     const d = E.runDay(opts);
     if (d.alerts.length) out.notices.push(...d.alerts.map(a => maskLong(shown(a))));
@@ -248,6 +249,7 @@
     out.skipped = Object.keys(skip).sort().map(c => ({ channel: c, n: skip[c] }));
     // 재검수 ③: 대조한 예약이 0건이면 절대 「정상 완료」가 아니다
     out.nCompared = out.noPlatform ? 0 : out.channels.reduce((a, c) => a + c.n_ok, 0) + out.problems.length;
+    if (useSync && rg) { const y = []; for (let m = rg.from.slice(0, 7); m <= rg.to.slice(0, 7) && y.length < 24; m = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 1)).toISOString().slice(0, 7)) y.push(m); out.lines.noBld = G.SettleSync.noBld(sync.parts, y); }
     out.status = G.SettleJudge.status(Object.assign({ problems: out.problems.length, compared: out.nCompared }, out.lines, { miss: out.miss.length }));   // 일부만 대조됐어도 「확인 대기」(settle/judge.js — 월 정산과 같은 판정)
     out.engine_ver = ENGINE_VER;
     return out;

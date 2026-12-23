@@ -83,6 +83,12 @@ ok(!/010|비번/.test(CM.copyText(C.rows, 'main') + CM.copyText(C.rows, 'annex',
   ok(K.checks.some(x => x.k === 'memo-out' && x.rooms.includes('1201') && x.rooms.includes('305')), '⑥ 고정 메모 방이 내일 객실청소 · 준비완료(손님 바뀜) → ※확인');
   ok(K.checks.some(x => x.k === 'memo-lost' && x.rooms.join() === '999'), '⑥ 고정 메모가 있는데 내일 줄이 없는 방 → 직접 옮기기 ※확인');
   ok(K.info.some(x => x.k === 'carry' && x.rooms.includes('1500')), '⑥ 넘긴 전체재실은 참고(※확인 아님)');
+  { // 이틀 넘게 비어 있다가 입실인 방(475 · Ops 11기): 표에 넣지 않고 ※확인에 호수만. 어제 표에 있던 방 · 숨긴 방 · 어제 표가 없을 때는 안 나옴
+    const pI = { buildings: [{ id: 'B1', name: '본관' }], rooms: { 'B1-901': { b: 'B1', no: '901' }, 'B1-902': { b: 'B1', no: '902' }, 'B1-903': { b: 'B1', no: '903', hid: true } } };
+    const iI = { date: '2026-12-24', rooms: { 'B1-901': { stay: '입실', clean: '' }, 'B1-902': { stay: '입실', clean: '' }, 'B1-903': { stay: '입실', clean: '' } }, y: { cleanSheet: { 'B1-902': '객실청소' } }, y2: {}, svc: {}, prop: pI };
+    const rI = CM.build(iI, []), cI = n => CM.checks(rI, iI, { nowMs: now, resv: { last_ok_at: new Date(now).toISOString() }, ySheetN: n }).checks.find(x => x.k === 'idle');
+    ok(rI.rows.main.map(x => x.room + x.kind).join() === '902준비완료' && cI(1) && cI(1).rooms.join() === '901' && !cI(0), '⑥ 이틀 넘게 빈 방이 입실 → 표에 없음 · ※확인에 901호만(902 = 준비완료, 903 = 숨긴 방 제외)');
+  }
   K = CM.checks(R6, inp6, { nowMs: now, resv: { last_ok_at: new Date(now - 40 * 60e3).toISOString() }, ySheetN: 0 });
   ok(K.checks.some(x => x.k === 'resv') && K.checks.some(x => x.k === 'ysheet'), '⑥ 예약표 40분 전 · 어제 청소표 없음 → ※확인 2건');
   ok(CM.checks(R6, inp6, { nowMs: now, resv: { last_ok_at: new Date(now).toISOString(), hold_at: 'x' }, ySheetN: 1 }).checks.some(x => x.k === 'resv' && /멈춘/.test(x.t)), '⑥ 예약표 보류(92) → ※확인');

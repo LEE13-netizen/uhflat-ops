@@ -53,14 +53,14 @@ const walk = async (page, dark) => {
   }
   { // 유리 카드 · 시계 글자 그대로 · 화면이 바뀔 때만 움직임(키패드 누를 때는 안 움직임)
     const { ctx, page } = await gate(b);
-    const c0 = await page.evaluate(() => ({ t: document.getElementById('gClock').textContent, big: getComputedStyle(document.querySelector('#gClock b')).fontSize, gin: document.querySelector('.gmain .gbox').classList.contains('gin'), art: document.querySelectorAll('.gb-fac .gplan svg').length }));
+    const c0 = await page.evaluate(() => ({ t: document.getElementById('gClock').textContent, big: getComputedStyle(document.querySelector('#gClock b')).fontSize, gin: document.querySelector('.gmain .gbox').classList.contains('gin'), art: document.querySelectorAll('.gsky canvas').length }));
     await page.click('[data-gdept="FO"]'); await page.waitForTimeout(400);
-    const c1 = await page.evaluate(() => { const g = document.querySelector('.gmain .gbox'), s = getComputedStyle(g); return { gin: g.classList.contains('gin'), glass: /blur/.test(s.backdropFilter || s.webkitBackdropFilter || ''), anim: s.animationName }; });
+    const c1 = await page.evaluate(() => { const g = document.querySelector('.gmain .gbox'), s = getComputedStyle(g); return { gin: g.classList.contains('gin'), glass: /rgba\(11, 13, 17, 0\.94\)/.test(s.backgroundColor), anim: s.animationName }; });
     await page.click('.gpad [data-k="1"]'); await page.waitForTimeout(200);
     const c2 = await page.evaluate(() => document.querySelector('.gmain .gbox').classList.contains('gin'));
     rec('시계 글자 그대로("10:46 · 12월 17일 (목)" 꼴) · 시각만 크게', /^\d\d:\d\d · \d{1,2}월 \d{1,2}일 \([일월화수목금토]\)$/.test(c0.t) && parseFloat(c0.big) >= 56, `${c0.t} · ${c0.big}`);
-    rec('왼쪽 도면 그림(장식) 층 3개', c0.art === 3, `${c0.art}`);
-    rec('PIN 카드 = 흐림 유리 · 화면이 바뀔 때만 떠오름(키패드 누를 때는 그대로)', c0.gin && c1.gin && c1.glass && c1.anim === 'gin' && !c2, JSON.stringify({ c0: c0.gin, ...c1, keyAfter: c2 }));
+    rec('도면 그림(장식) = 우주 공간 캔버스 하나(2026-12-23 시안 7 — 못 쓰는 기기는 예전 도면, ui-space-intro ⑥)', c0.art === 1, `${c0.art}`);
+    rec('PIN 카드 = 어두운 판(움직이는 바탕 위라 흐림 유리 대신, 2026-12-23) · 화면이 바뀔 때만 떠오름(키패드 누를 때는 그대로)', c0.gin && c1.gin && c1.glass && c1.anim === 'gin' && !c2, JSON.stringify({ c0: c0.gin, ...c1, keyAfter: c2 }));
     await ctx.close();
   }
   { // 기기 "움직임 줄이기" → 떠오름 · 상태 점 숨쉬기 · 도면 점 깜빡임 · 빛줄 모두 끔

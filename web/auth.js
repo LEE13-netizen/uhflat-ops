@@ -476,11 +476,17 @@
       return `<svg class="gpl-f gpl-f${f}" viewBox="-6 -6 372 210"><path class="gpl-o" d="M0 0H360V198H0Z"/><path class="gpl-c" d="M0 92H360M0 108H360"/><rect class="gpl-k" x="162" y="2" width="36" height="84" rx="3"/>${r}</svg>`; };
     return `<div class="gplan">${[0, 1, 2].map(floor).join("")}</div>`;
   }
+  // 2026-12-23 대표 지시(시안 7): 로그인 화면 = 우주 공간 하나(web/space-intro.js). 캔버스를 못 쓰는 기기는 예전 도면 그림(planArt) · 예전 화면 그대로
+  const space = () => !!(window.OPS_SPACE && window.OPS_SPACE.supported());
+  function paintGate(g, html) {
+    const on = space(); g.classList.add("gsp"); g.classList.remove("gv3"); g.classList.toggle("gspace", on);
+    g.innerHTML = html; if (on) window.OPS_SPACE.mount(g, S.mode !== "pick");
+  }
   function brandPanel() {
     return `<aside class="gbrand" aria-label="UHC OPERATION SYSTEM">
-      <div class="gb-id"><span class="gb-wm" title="임시 글자 워드마크 — 공식 로고 파일로 바꿀 자리">UHC</span><b class="gb-os"><span>OPERATION</span> <span>SYSTEM</span></b></div>
-      <div class="gb-tt"><span>HOTEL INTEGRATED MANAGEMENT</span><span class="gb-co">URBAN HOST COMPANY</span></div>
-      <div class="gb-fac" aria-hidden="true">${planArt()}<i></i></div>
+      <div class="gb-lk"><div class="gb-id"><span class="gb-wm" title="임시 글자 워드마크 — 공식 로고 파일로 바꿀 자리">UHC</span><b class="gb-os"><span>OPERATION</span> <span>SYSTEM</span></b></div>
+      <div class="gb-tt"><span>HOTEL INTEGRATED MANAGEMENT</span><span class="gb-co">URBAN HOST COMPANY</span></div></div>
+      <div class="gb-fac" aria-hidden="true">${space() ? "" : planArt() + "<i></i>"}</div>
       <div class="gcon" data-gcon>${conHtml()}</div>
     </aside>`;
   }
@@ -501,10 +507,9 @@
     const g = $("gate"); if (S.mode !== "pick") CON.at = Date.now();
     const foot = gEn() ? `<p class="gfoot">On a shared device, press <b>Lock</b> when you finish.</p>` : `<p class="gfoot">공용 기기는 사용 후 <b>잠금</b>을 눌러 주십시오.</p>`;
     if (S.mode === "pick") {
-      g.classList.add("gsp"); g.classList.remove("gv3");
-      g.innerHTML = shell(`<p class="lkq">${esc(tr("부서를 선택해 주십시오"))}</p>${S.msg ? msg("") : ""}
+      paintGate(g, shell(`<p class="lkq">${esc(tr("부서를 선택해 주십시오"))}</p>${S.msg ? msg("") : ""}
         <div class="lkd">${GATE_DEPTS.map(d => `<button type="button" data-gdept="${d.id}" class="lk-${d.id}"><span class="ic">${gIcon(d.id, 48)}</span><b>${esc(dBig(d))}</b><small>${esc(dSmall(d))}</small></button>`).join("")}</div>
-        ${foot}<button type="button" class="gowner" id="gOwner" data-gdept="MG">${gIcon("MG", 14)}${esc(tr("SYSTEM OWNER 로그인"))}</button>`, true);
+        ${foot}<button type="button" class="gowner" id="gOwner" data-gdept="MG">${gIcon("MG", 14)}${esc(tr("SYSTEM OWNER 로그인"))}</button>`, true));
       if (!SYS.at) checkSys();
       gHist(); return;
     }
@@ -538,8 +543,7 @@
       body = `<button type="button" class="gback" id="gPersonal">${esc(tr("← 개인 계정(이름 + PIN)으로"))}</button>${deptHead(S.dept)}
         ${dots()}${msg((S.dept === "MG" ? "SYSTEM OWNER" : "부서") + " 공용 PIN 4자리를 누르십시오")}${pad()}`;
     }
-    g.classList.add("gsp"); g.classList.remove("gv3");
-    g.innerHTML = shell(body + foot);
+    paintGate(g, shell(body + foot));
     if (!SYS.at) checkSys();
     gHist();
     // 이름이 비어 있으면 이름 칸, 아니면 PIN 칸(키보드 숫자 입력)에 커서

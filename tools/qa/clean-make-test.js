@@ -102,6 +102,18 @@ ok(M.serialOf('2026-12-10') === 46366, '날짜 칸 값 = 시트 날짜 일련번
   const yK = { 'B1-1': '객실청소', 'B1-2': '객실청소', 'B1-4': '객실청소', 'B1-5': '객실청소' };
   let r = M.readyRooms(R2, yK, {});
   ok(r.rooms['B1-1'].clean === '준비완료' && r.rooms['B1-2'].clean === '준비완료' && r.rooms['B1-3'] === R2['B1-3'] && r.rooms['B1-4'].clean === '객실청소' && r.rooms['B1-5'] === R2['B1-5'], '198: 운영 전(어제 OPS 완료 기록 없음) — 입실만 · 어제 청소표 객실청소 → 준비완료, 퇴실 · 입실 방은 객실청소 그대로, 공실 · 어제 다른 방은 넣지 않음');
+  // 2026-12-23 어제도 준비완료였던 방: 어젯밤 빈방 + 오늘 입실이면 오늘도 준비완료(예전에는 표에서 빠졌음)
+  {
+    const R4 = { 'B1-1': { stay: '입실', clean: '' }, 'B1-2': { stay: '퇴실·입실', clean: '객실청소' }, 'B1-3': { stay: '연박', clean: '재실청소' }, 'B1-4': { stay: '공실', clean: '' }, 'B1-5': { stay: '퇴실', clean: '객실청소' }, 'B1-6': { stay: '입실', clean: '' }, 'B1-7': { stay: '입실', clean: '' } };
+    const y4 = { 'B1-1': '준비완료', 'B1-2': '준비완료', 'B1-3': '준비완료', 'B1-4': '준비완료', 'B1-5': '준비완료', 'B1-6': '재실청소' };
+    [{}, { 'B1-8': '객실청소' }].forEach((D, i) => {
+      const q = M.readyRooms(R4, y4, D, i ? { B1: {} } : undefined);
+      ok(q.ready.join() === 'B1-1' && q.rooms['B1-1'].clean === '준비완료' && ['B1-2', 'B1-3', 'B1-4', 'B1-5', 'B1-6', 'B1-7'].every(k => q.rooms[k] === R4[k]) && !q.redo.length && !q.unsure.length && R4['B1-1'].clean === '',
+        '198 이어짐: 어제 준비완료 + 어젯밤 빈방 + 오늘 입실 → 오늘도 준비완료, 어젯밤 묵은 방(퇴실 · 입실 / 연박 / 퇴실) · 오늘 공실 · 어제 표에 없던 방은 그대로' + (i ? '(OPS 기록 · 붙인 표가 있어도)' : ''));
+    });
+    const rw = M.rowsOf(M.readyRooms({ 'B1-1101': { stay: '입실', clean: '' } }, { 'B1-1101': '준비완료' }, {}).rooms, prop);
+    ok(rw.main.length === 1 && rw.main[0].kind === '준비완료' && rw.main[0].today === '', '198 이어짐: 표에서 빠지지 않고 준비완료 줄로 나옴');
+  }
   // 2026-12-23 재검수 A12: 동마다 · 방마다. 본관 B1 10실 · 신관 B2 10실, 모두 어제 객실청소 · 오늘 입실만
   const R3 = {}, y3 = {}; ['B1', 'B2'].forEach(b => { for (let i = 0; i < 10; i++) { R3[b + '-' + i] = { stay: '입실', clean: '' }; y3[b + '-' + i] = '객실청소'; } });
   const dn = (b, n) => { const o = {}; for (let i = 0; i < n; i++) o[b + '-' + i] = '객실청소'; return o; }, cnt = (x, b) => x.filter(id => id.startsWith(b)).length;

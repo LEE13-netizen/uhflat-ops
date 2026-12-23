@@ -100,6 +100,7 @@
   //   ①-3 둘 다 없는 방: 그 동의 어제 객실청소 방 가운데 OPS 완료 기록이 절반 이상이면 OPS를 쓰는 동으로 보고 못 마친 것(객실청소)
   //   ② 절반이 안 되면(그 동이 OPS를 안 쓰거나 몇 건만 적은 날) 어제 청소표에 객실청소로 적힌 방을 마친 것으로 본다(청소표 객실청소 완료 칸은 서버에 남기지 않음 — 한계, 아침 부서장 확인).
   //      몇 건이라도 적은 동에서 이렇게 본 방은 unsure로 돌려준다(화면 ※확인).
+  //   어제도 준비완료였고 어젯밤 빈방(stay "입실" = 퇴실 없이 입실만) · 오늘 입실인 방 = 오늘도 준비완료(2026-12-23 Ops 11기 지시 — 12/23 대조에서 1실이 표에서 빠졌음).
   //   어제 객실청소였는데 못 마친 입실 방 = 오늘 객실청소(빠지지 않게). 그 밖의 입실 방(오래 빈방)은 지금처럼 넣지 않는다.
   //   ySheet = { 동 id: { 객실 id: 1(완료 칸 있음) } } — 붙인 동만. → { rooms(사본), ready: [id], redo: [id], unsure: [id] }
   function readyRooms(rooms, yKinds, yDone, ySheet) {
@@ -108,7 +109,9 @@
     Object.keys(yKinds || {}).forEach(id => { if (yKinds[id] !== "객실청소") return; const b = B[bOf(id)] = B[bOf(id)] || { n: 0, k: 0, any: 0 }; b.n++; if (D[id]) b.k++; });
     Object.keys(rooms || {}).forEach(id => {
       const x = rooms[id] || {}; out[id] = x;
-      if (x.stay !== "입실" || x.clean || (yKinds || {})[id] !== "객실청소") return;
+      if (x.stay !== "입실" || x.clean) return;
+      if ((yKinds || {})[id] === "준비완료") { out[id] = Object.assign({}, x, { clean: "준비완료" }); ready.push(id); return; }
+      if ((yKinds || {})[id] !== "객실청소") return;
       const b = B[bOf(id)], sh = (ySheet || {})[bOf(id)];
       const done = D[id] ? D[id] === "객실청소" : sh ? !!sh[id] : b.k * 2 < b.n;
       if (done && !D[id] && !sh && b.any) unsure.push(id);

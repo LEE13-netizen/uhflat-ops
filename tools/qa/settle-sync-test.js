@@ -326,6 +326,9 @@ ok(SH.ago(Date.UTC(2026, 11, 18, 5, 2), Date.UTC(2026, 11, 18, 5, 14)) === '예�
   const all = days.map(d => of(d));
   ok(days.every((d, i) => (r.problems.some(p => p.date === d) ? all[i].k === 'left' : all[i].k !== 'left' || all[i].rest.length)) && all.some(s => s.k === 'ok'), 'D 불일치가 있는 날은 모두 「확인 남음」, 맞은 날은 「일치」 — ' + DS.sum(all).text);
   ok(days.map(d => DS.of({ d, r: null, bld: 'all', issues: [] })).every(s => s.k === 'pre') && of('2026-11-01').k === 'pre' && of('2026-11-02').k === 'pre', 'D 파일을 올리지 않으면 모두 「대조 전」 · 파일 기간 밖 날도 「대조 전」');
+  // 예약 0건인 날 = 「예약 없음」(일치로 세지 않음). 예약표 장부에는 있는데 대조에서 빠진 금액이 있으면 「대조 전」
+  const n1 = of('2026-11-11'), n9 = of('2026-11-15', { led: { '익스피디아': { sheet: 410000, n_all: 1 } } }), n8 = of('2026-11-15', { led: { '익스피디아': { sheet: 500000, n_all: 2 } } }), n7 = of('2026-11-11', { led: { '아고다': { sheet: 0, n_all: 1 } } });
+  ok(n1.k === 'none' && n1.text === '예약 없음' && n9.k === 'ok' && n8.k === 'pre' && /대조 안 된 금액 90,000원/.test(n8.why.join()) && n7.k === 'pre' && !/일치/.test(DS.sum([n1, n1]).text), 'D 예약 없는 날은 「예약 없음」 · 예약표 장부보다 적게 대조했으면 「대조 전」(' + n8.why.join() + ')');
   const two = days.find(d => r.problems.filter(p => p.date === d).length >= 2), ps = r.problems.filter(p => p.date === two);
   ok(of(two, { issues: [note(ps[0])] }).k === 'left' && of(two, { issues: [note(ps[0])] }).n === ps.length - 1 && of(two, { issues: ps.map(note) }).k === 'done', 'D 하나만 적으면 확인 남음 ' + (ps.length - 1) + '건, 모두 적으면 「특이사항 정리됨」');
   // 파일 하나를 빼면 그 플랫폼 예약이 있는 날은 일치 · 정리됨이 되지 않는다

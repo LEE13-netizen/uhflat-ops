@@ -37,20 +37,23 @@
       bag: ["쓰레기 ?봉투", "봉투", "trash ?bags?", "garbage ?bags?"],
       hanger: ["옷걸이", "hangers?"],
       iron: ["다리미", "스팀 ?다리미", "iron"],
-      trash: ["쓰레기(?:만|도|는|를|좀)? ?수거", "쓰레기(?:만|도|는|를|좀)? ?버려", "쓰레기(?:만|도|는|를|좀)? ?(?:치워|비워)", "collect trash", "take out (the )?trash"],
+      trash: ["쓰레기(?:만|도|는|를|좀)? ?수거", "쓰레기(?:만|도|는|를|좀)? ?버려", "쓰레기(?:만|도|는|를|좀)? ?(?:치워|비워)", "쓰레기만(?![가-힣])", "분리 ?수거", "재활용(?:품|만|도)* ?(?:수거|버려|치워|비워)", "collect trash", "take out (the )?trash", "trash only", "(?:just|only) (?:the )?trash"],
       swap: ["수건 ?교체", "수건 ?바꿔", "replace towels?", "change towels?"],
       collect: ["수건 ?수거", "사용 ?수건", "collect (used )?towels?"]
     },
     // 수건만 말하면 바스 타월로 본다(가장 흔한 요청). 결과 줄에서 1번 고칠 수 있음
     towelFallback: ["수건", "타월", "towels?"],
-    defect: ["고장", "(?<!면 ?)안 ?(?:돼|됨|됩|된(?!다면)|되(?=네|고|어|는|서|요|나(?!요)|니|구|지|ㅁ|\\s|$))", "안 ?나(?:와|옴|옵|온(?!다면)|오(?!면|던|셨|신|시|세|셔))", "안 ?켜", "안 ?꺼", "안 ?(?:열리|잠기|닫히|눌리|켜지|꺼지)(?!면|던)", "안 ?(?:열|눌)(?:려|린(?!다면)|립|림)", "안 ?잠(?:겨|긴|깁|김)", "안 ?닫(?:혀|힌|힙|힘)", "안 ?먹(?:혀|힌|힙|힘)", "누수",
+    defect: ["고장",
+             // 2026-12-23 재검수 A9 나머지: 배터리 · 전구 교체, 기계 멈춤("비 멈췄어요"는 아님)
+             "(?:배터리|건전지|밧데리|battery|batteries) ?(?:가|를|을|도|좀)? ?(?:교체|교환|갈아|없|다 ?(?:됐|된|돼|닳)|방전|나갔|나감|부족|dead|low|replace)", "방전", "(?:전구|전등|형광등|필터) ?(?:을|를|도|좀)? ?(?:교체|교환|갈아)", "replace (?:the )?(?:door ?lock |remote )?(?:batter|bulb|filter)",
+             "(?:세탁기|건조기|에어컨|냉장고|엘리베이터|엘베|스타일러|보일러|환풍기|정수기|제습기|히터|온풍기|기계)(?:가|이|도|는)? ?(?:(?:자꾸|또|계속|갑자기|중간에|도중에|안) ?)*멈(?:춤|췄|춰|춥|추)", "(?<!면 ?)안 ?(?:돼|됨|됩|된(?!다면)|되(?=네|고|어|는|서|요|나(?!요)|니|구|지|ㅁ|\\s|$))", "안 ?나(?:와|옴|옵|온(?!다면)|오(?!면|던|셨|신|시|세|셔))", "안 ?켜", "안 ?꺼", "안 ?(?:열리|잠기|닫히|눌리|켜지|꺼지)(?!면|던)", "안 ?(?:열|눌)(?:려|린(?!다면)|립|림)", "안 ?잠(?:겨|긴|깁|김)", "안 ?닫(?:혀|힌|힙|힘)", "안 ?먹(?:혀|힌|힙|힘)", "누수",
              // 2026-12-23 재검수 A9(현장 말): 작동 안합니다 · 전등 나감 · 바퀴벌레 · 시끄럽대요. "손님 나감"은 하자가 아님(전등 · 불 · 전기처럼 물건이 있을 때만)
              "(?:작동|동작|가동|반응)(?:이|을|도|은)? ?(?:잘 ?)?(?:안|못|불)", "오작동", "(?:전등|형광등|조명|전구|전기|(?<![가-힣])불|(?<![가-힣])등|led|램프|차단기|퓨즈|티비|tv)(?:이|가|도|은)? ?(?:(?:다|또|자꾸|한 ?개|하나|두 ?개) ?)*나(?:감|갔|갑|간(?!다면)|가(?=요|네|서|고|있))", "벌레", "시끄(?:럽(?!지 ?않)|러(?!울 ?수))", "부러(?:졌|짐|진|져)", "정전", "안 ?내려(가|갑|감)", "안 ?빠져", "넘쳐", "새요", "샌다", "막힘", "막혔", "역류", "깨짐", "깨졌", "파손", "곰팡이", "냄새", "소음", "고쳐", "수리", "점검 ?필요",
              "broken", "leak", "not working", "doesn'?t work", "won'?t", "clogged", "no hot water", "dripping", "smell", "noisy", "repair"],
     lost: ["두고 ?감", "두고 ?가", "놓고 ?감", "놓고 ?가", "분실", "습득", "잃어버", "lost", "left behind", "forgot", "found (a |an |the )?"],
     lostThings: ["지갑", "여권", "충전기", "휴대폰", "핸드폰", "안경", "시계", "반지", "목걸이", "귀걸이", "카드", "wallet", "passport", "charger", "phone", "glasses", "watch", "ring"],
     hand: ["다음 ?근무", "인수인계", "야간에", "주간에", "내일 ?아침", "handover", "next shift"],
-    negate: ["벌레.{0,8}(?:잡았|처리했|치웠|없어졌|없습니다|없어요)", "아님", "아니에요", "아닙니다", "고쳤", "해결", "됐어요", "되었습니다", "됐습니다", "취소", "안 ?주셔도", "진행 ?안 ?(주|하)셔도", "드렸어요", "드렸습니다", "완료했", "전달했", "갖다 ?드렸", "넣어 ?드렸", "켜 ?드렸",
+    negate: ["(?:배터리|건전지|밧데리|전구|전등|형광등|필터)[^,.\\n]{0,4}(?:(?:교체|교환) ?(?:했|하였|완료|함(?![가-힣])|됨|해 ?드렸)|갈았|갈아 ?드렸)", "벌레.{0,8}(?:잡았|처리했|치웠|없어졌|없습니다|없어요)", "아님", "아니에요", "아닙니다", "고쳤", "해결", "됐어요", "되었습니다", "됐습니다", "취소", "안 ?주셔도", "진행 ?안 ?(주|하)셔도", "드렸어요", "드렸습니다", "완료했", "전달했", "갖다 ?드렸", "넣어 ?드렸", "켜 ?드렸",
              "fixed", "solved", "resolved", "cancel", "never ?mind", "delivered", "done"],
     how: { hangbell: ["문고리.{0,3}(벨|노크)", "hang.{0,6}(ring|bell|knock)"], hang: ["문고리", "door ?handle", "hang"], hand: ["직접", "벨 ?누르", "벨링", "hand (it )?to", "in person"],
            enter: ["부재", "외출", "안 ?계시", "guest (is )?out"], front: ["프론트로", "프론트에 ?(두|맡)", "to (the )?front"] },
@@ -64,8 +67,8 @@
     request: ["부탁", "주세요", "필요", "해 ?주", "갖다", "가져다", "please", "need", "bring", "can you"],
     // 청소 요청(결정 326): 호수와 함께 있을 때만. kinds = OPS.Svc.REQ_KINDS 이름 그대로
     clean: { full: ["전체 ?재실", "전체 ?정비", "전체 ?청소", "full clean"], stay: ["재실 ?정비", "재실 ?청소", "정비", "청소", "재실", "make ?up", "clean(ing)?(?! ?x)", "housekeeping"],
-             trash: ["쓰레기"], towel: ["수건 ?교체", "수건 ?바꿔"], bed: ["침구", "시트 ?교체", "이불 ?교체"],
-             towelOnly: ["수건만", "타월만", "towels? only"], none: ["(?:(?:전체|재실) ?)*(?:청소|정비|재실|메이크 ?업)(?:는|은|도|를|을|가)? ?(?:(?:오늘은?|지금은?|이제|이젠|따로|굳이|더) ?)*(?:x(?![a-z])|엑스|no(?![a-z])|안 ?(?:함|해(?! ?(?:줬|주셨|주신|줘서|놨|놔|져|서))|하(?:셔도|신|시(?!던)|겠|기|길|십|세|고 ?싶)|할|한대|한다|원하|받)"
+             trash: ["쓰레기(?! ?봉투)", "분리 ?수거", "재활용", "(?<![a-z])(?:trash|garbage)(?! ?bag)"], towel: ["수건 ?교체", "수건 ?바꿔"], bed: ["침구", "시트 ?교체", "이불 ?교체"],
+             towelOnly: ["수건만", "타월만", "towels? only"], none: ["(?:(?:전체|재실) ?)*(?:청소|정비|재실|메이크 ?업)(?:는|은|도|를|을|가)? ?(?:(?:오늘은?|지금은?|이제|이젠|따로|굳이|더) ?)*(?:x(?![a-z])|엑스|no(?![a-z])|안 ?(?:함|해(?! ?(?:줬|주셨|주신|줘서|놨|놔|져|서))|하(?:셔도|신|시(?!던)|겠|기|길|십|세|고 ?싶|고(?=[^.\\n]{0,20}만))|할|한대|한다|원하|받)"
                 + "|필요 ?(?:가 ?|는 ?|도 ?)?없|필요 ?(?:하지|하진|치) ?않|안 ?필요|원(?:하지|치) ?않|거부|거절|사양|생략|패스|스킵|제외|빼(?! ?먹)|말고|하지 ?(?:마|말|않아도)|" + NOTHX + ")",
                "노 ?청소", "no (?:need (?:for|to) |more )?(?:clean(?:ing)?|housekeeping|make ?up)", "(?:do not|don'?t|does not|doesn'?t) (?:need|want)? ?(?:to )?(?:any |the )?(?:clean(?:ing)?|housekeeping|make ?up)(?: the)?", "(?:skip|refused?|declined?) (?:the )?(?:clean(?:ing)?|housekeeping|make ?up)", "do not disturb", "dnd"],
              notToday: ["내일", "모레", "글피", "낼(?![가-힣])", "명일", "익일", "다음 ?(?:날|주|달)", "담주", "주말", "tomorrow", "day after", "next (?:day|week)", "weekend"] },
@@ -106,7 +109,7 @@
   const WVAGUE = new RegExp("(?<![가-힣])" + WDROP.source + "|(?<![가-힣])물" + WADV + "(?:이제 ?)?(?:잘 ?)?(?:나와|나옵|나옴|나온)|(?<![가-힣])물" + WADV + "(?:쏟|엎|흘렸|흘림)", "i");   // "물 떨어졌어요"(다 마심? 샘?) · "물 쏟았어요" = 짐작하지 않고 「확인 필요」
   // "청소 안 했어요 · 청소가 안 돼 있어요" = 거절도 시설 하자도 아님(청소를 못 받았다는 말) → 「확인 필요」
   const NOTCANCEL = /(?:청소|정비)(?:를|는|은|도)? ?(?:취소|거부|거절)(?:가|는|건|한 ?(?:게|거|것))? ?(?:아니|말고|아님)/;   // "청소 취소 아니고 진행해 주세요" → 확인 필요
-  const NOTCLEANED = /(?:청소|정비)(?:가|이|를|도|는|은)? ?(?:(?:아직|지금은?|오늘은?) ?)*(?:안|덜) ?(?:했|하셨|하고(?! ?싶)|돼|되|된|됨|됐|해 ?(?:줬|주셨|놨|져))|(?:청소|정비)(?:를|도)? ?빼 ?먹/;
+  const NOTCLEANED = /(?:청소|정비)(?:가|이|를|도|는|은)? ?(?:(?:아직|지금은?|오늘은?) ?)*(?:안|덜) ?(?:했|하셨|하고(?! ?싶|[^.\n]{0,20}만)|돼|되|된|됨|됐|해 ?(?:줬|주셨|놨|져))|(?:청소|정비)(?:를|도)? ?빼 ?먹/;
   //   "퇴실 안 됨 · 결제 안 돼요 · 주차 안 됩니다 · 문제 안 돼요" = 설비가 아니라 일 처리 · 안내, "손님이 (아직) 안 나와요" = 사람(물 · 온수 · TV처럼 물건이 있으면 하자) — 재검수 A9
   const NOTFAULT = /(?:퇴실|입실|체크 ?(?:인|아웃)|레이트|얼리|결제|예약|준비|확인|연락|통화|정리|세팅|정산|연장|할인|환불|취소|변경|주차|흡연|취사|출입|전달|배정|문제)(?:이|가|은|는|도)? ?(?:(?:아직|지금은?|오늘은?|더) ?)*(?:안|못) ?(?:돼|됨|됩|된|되)/g;
   const THING = "물|온수|냉수|티비|tv|화면|채널|영상|바람|소리|전기|불|신호|와이파이|wi-?fi|인터넷|에어컨|난방|히터|가스|샤워|수도|수압|water|제습|환풍";
@@ -114,6 +117,10 @@
   const isDefectText = t0 => { const t = t0.replace(new RegExp(NOTCLEANED.source, "g"), " ").replace(NOTFAULT, " "); return THINGOUT.test(t) || isDefectOf(t.replace(PERSONOUT, " ")); };
   const isDefectOf = t => any(t, DICT.defect) || WLEAK.test(t) || WRUN.test(t) || (WDROP.test(t) && (WPLACE.test(t) || WADROP.test(t)));
   const NOKIND = " ?(?:교체|교환|갈이|수거|정리|커버)?(?:는|은|도|를|을)? ?(?:안 ?(?:하고|해도|하셔도|하구|함|갈아도|갈고|바꿔도|바꾸고|버려도)|말고|빼고|제외|필요 ?없|하지 ?(?:말|마|않)|그대로 ?두|괜찮)";
+  // 묻는 글("청소 언제 되나요 · 청소 끝났나요 · 수건 언제 와요") = 요청이 아님 → 기록하지 않음. "언제든 · 해 주실 수 있나요 · 가능할까요 · 주세요"는 요청
+  const QEND = "(?:나요|까요|가요|는지|는가|은가|은지|어요|해요|돼요|되요|와요|려요|[?？])", ASKWHEN = new RegExp("(?:언제(?!든|라도|나 )|몇 ?시(?!간)|얼마나|(?<![a-z])(?:when|what time)(?![a-z])).*(?:" + QEND + "|(?<![a-z])(?:be|is|will|are)(?![a-z]))", "i"),
+    ASKDONE = new RegExp("(?:청소|정비)(?:는|가|이|도)? ?(?:다 ?)?(?:끝났|끝난|됐|되었|된|했|하셨|완료)[가-힣 ]{0,5}(?:나요|까요|가요|는지|건지|[?？])|(?:is|has|was) (?:the |my )?room (?:been )?(?:cleaned|ready)|did .{0,20}clean", "i"), REQW = /부탁|주세요|주십|주실|주시|주면|바랍|원하|원해|해 ?줘|갖다|가져다 ?(?:주|드)|please|(?:can|could|would) (?:you|we|i)/i;
+  const isAskOnly = t => (ASKWHEN.test(t) || ASKDONE.test(t)) && !REQW.test(t);
   const ROOM_ONLY = /^\s*(?:본관|신관|본|신|main|new|annex)?\s*-?\s*[0-9]{3,4}\s*호?\s*(?:입니다|이에요|예요|요)?[\s.!~]*$/i;
   const TASK_IDS = ["trash", "swap", "collect"];   // 수량이 아니라 할 일(OPS.Desk.TASKS)
   const KNUM = { "하나": 1, "한": 1, "둘": 2, "두": 2, "셋": 3, "세": 3, "넷": 4, "네": 4, "다섯": 5, "여섯": 6, "일곱": 7, "여덟": 8, "아홉": 9, "열": 10,
@@ -186,8 +193,9 @@
   //   거절한 물건 말을 같은 길이의 빈칸으로 지우고 나머지를 읽는다 → { t, n(거절 수), swap("말고 · 빼고 · 대신"이 있음), unsure(어디까지 거절인지 모름) }
   //   받지 못했다는 말("수건 안 주셨대요" · "수건이 없대요")은 거절이 아니라 요청이라 건드리지 않는다
   const ITEMW = "(?:" + [].concat(...Object.keys(DICT.items).map(k => DICT.items[k]), DICT.towelFallback, DICT.stockItems.pc, DICT.stockItems.dc).sort((a, b) => b.length - a.length).join("|") + ")";
+  const WITHTR = new RegExp("(?:" + ITEMW + ")(?:이?랑|하고|과|와|도|,)? ?(?:쓰레기(?! ?봉투)|분리 ?수거)|(?:쓰레기|분리 ?수거)(?:이?랑|하고|와|도|,) ?" + ITEMW, "i");
   const SWAP = "말고|말구|빼고|제외|대신(?! ?(?:전달|갖다|가져다|넣|했|드렸|제가|내가))";
-  const REFUSE = "필요 ?(?:가 ?|는 ?|도 ?)?(?:없(?!이 ?(?:계속|자꾸|그냥))|x(?![a-z])|no(?![a-z]))|없이(?! ?(?:계속|자꾸|그냥))|필요 ?(?:하지|하진|치) ?않|안 ?필요|그만(?!큼|한|두)|" + NOTHX + "|됐(?:대|다고|다 ?하|다시)|사양|거절|거부|싫|생략|패스|빼 ?(?:주|달|도|셔)"
+  const REFUSE = "필요 ?(?:가 ?|는 ?|도 ?)?(?:없(?!이 ?(?:계속|자꾸|그냥))|x(?![a-z])|no(?![a-z]))|없이(?! ?(?:계속|자꾸|그냥))|필요 ?(?:하지|하진|치) ?않|안 ?필요|그만(?!큼|한|두)|" + NOTHX + "|안 ?(?:부족|모자라|모자람)|(?:부족하|모자라)지(?:는|도)? ?않|충분(?:하(?!지|게|진)|해|합|함|히 ?있)|넉넉(?:하(?!지|게|진)|해|합|함|히 ?있)|(?:아직 ?)?많(?:대|다고|다 ?하|이 ?있|아요|습)|됐(?:대|다고|다 ?하|다시)|사양|거절|거부|싫|생략|패스|빼 ?(?:주|달|도|셔)"
     + "|안 ?(?:쓰(?:신|셔|시|겠)|쓴|받(?:으|겠|는|아도)|원하|(?:갖다 ?|가져다 ?|넣어 ?|채워 ?|해 ?)?(?:주셔도|줘도|드려도)|하셔도|해도|바꾸|바꿔도|갈아도|넣으셔도|넣어도|채우|두셔도)"
     + "|(?:넣|주|드리|두|놓|보내|올리|채우|바꾸|갈|가져오|하)지 ?(?:는 ?)?(?:마|말|않아도)|(?:is |are )?not (?:needed|necessary|required)|(?:is |are )?no need";
   const RQTY = "(?:\\s*(?:[x×*] ?)?[0-9]{1,4}(?![0-9:~]|\\s*시)\\s*(?:" + QUNIT + ")?|\\s*(?:" + KO1 + ")\\s*" + QUNIT + ")?";
@@ -470,6 +478,7 @@
     if (neg && !doneD && !notDone && !notCleaned) return out;
     // 청소 요청(결정 326): 호수 + 청소 낱말이 있으면 불출보다 먼저(“재실정비 + 쓰레기 수거” · “수건만”이 불출로 가지 않게). 하자 낱말이 있으면 하자
     //   "청소 안 하셔도 돼요 · 정비 거부" = 청소 안 함. 거절 말을 지운 나머지(tc)에 "수건만"이 있으면 수건만, 청소 말이 또 있거나 시각이 있으면 말라는 뜻인지 모름 → 확인 필요
+    if (room && !isDefect && !isLost && !notCleaned && !doneD && isAskOnly(t) && (items.length || any(t, C.stay) || any(t, C.full))) return Object.assign(out, { kind: "chat", room, rid });
     const tc = C.none.reduce((x, p) => x.replace(new RegExp(p, "gi"), m => " ".repeat(m.length)), t), no = tc !== t, only = any(tc, C.towelOnly) ? "towel" : no ? "none" : "";
     // "수건만 2장"처럼 장수를 쓰고 청소 말이 없으면 청소표가 아니라 불출(2026-12-23) — 청소표에는 장수를 남길 곳이 없음. "청소 말고 수건만 2장"은 그대로 청소(수건만)
     const towelQty = only === "towel" && !no && !any(t, C.stay) && !any(t, C.full) && !any(t, C.towel) && !/교체|교환|바꿔|갈아/.test(t) && items0.some(x => x.id === "big" && x.tok && x.tok.n && x.tok.unit);
@@ -481,13 +490,15 @@
       if (ask(C.trash)) kinds.push("쓰레기 수거");
       if (ask(C.towel)) kinds.push("수건 교체");
       if (ask(C.bed)) kinds.push("침구 교체");
+      // "청소 안 하고 수건이랑 쓰레기만" = 수건 교체도, "휴지랑 쓰레기만"처럼 다른 물건이 묶이면 한 칸에 못 담음 → 확인 필요(빠뜨리지 않음)
+      const wt = only === "none" ? (tc.match(WITHTR) || [""])[0] : "", mixItem = !!wt && !/수건|타월|towel/.test(wt); if (wt && !mixItem && !kinds.includes("수건 교체")) kinds.push("수건 교체");
       const tm0 = cleanTime(t), tm = only || !tm0 || tm0.bad ? null : tm0;
-      const c = { kind: "clean", room, rid, from: tm ? tm.from : "", to: tm ? tm.to : "", kinds: only === "none" ? [] : kinds, only };
+      const c = { kind: "clean", room, rid, from: tm ? tm.from : "", to: tm ? tm.to : "", kinds: only === "none" ? kinds.filter(k => k !== "전체 정비") : kinds, only };   // "청소는 필요없고 쓰레기만 수거" = 청소 안 함 + 쓰레기 수거
       if (tm && tm.pm) c.pm = true;
       // "청소 말고 수건만 2장"의 장수 → 청소표 요청 글에 남김(이 기기에서만 쓰는 칸, 서버로 보내지 않음 — web/chat-data.js applyClean)
       if (only === "towel") { const q = items0.filter(x => (x.id === "big" || x.id === "small") && x.tok && x.tok.n && x.tok.n <= QMAX); if (q.length) c.tq = q.length === 1 && q[0].towel ? "수건만 " + q[0].qty + "장" : "수건만 " + q.map(x => (x.id === "big" ? "바스 " : "페이스 ") + x.qty).join(" · "); }
       const at1 = tm && tm.k === "at" && ctx.now ? String(+tm.from.slice(0, 2) + 1).padStart(2, "0") + tm.from.slice(2) : "";   // 시각 하나는 1시간 지나면 지난 것
-      const why = otherDay(t, ctx.today) ? "day" : notCleaned || (only === "none" && (tm0 || /청소|정비|clean/.test(tc))) || (!only && /괜찮/.test(t)) ? "mixed" : !only && tm0 && tm0.bad ? "time" : cleanPast(c, ctx.now) || (at1 && at1 <= ctx.now) ? "past" : !tm0 && cleanLate(c, ctx.now, t) ? "late" : "";
+      const why = otherDay(t, ctx.today) ? "day" : notCleaned || mixItem || (only === "none" && (tm0 || /청소|정비|clean/.test(tc))) || (!only && /괜찮/.test(t)) ? "mixed" : !only && tm0 && tm0.bad ? "time" : cleanPast(c, ctx.now) || (at1 && at1 <= ctx.now) ? "past" : !tm0 && cleanLate(c, ctx.now, t) ? "late" : "";
       if (why) { c.need = "check"; c.why = why; }
       return Object.assign(out, c, c.need ? {} : nb);   // 확인 필요가 동 고르기보다 먼저 — 동을 골라도 넣을 수 없음
     }
@@ -564,7 +575,7 @@
       if (whole) add(kind, body, read(whole), false);
     };
     if (p.kind === "defect" || p.kind === "clean") {
-      const C = DICT.clean, inClean = x => p.kind === "clean" && (p.only !== "none" ? (any(x, C.trash) || any(x, C.towel) || any(x, C.bed) || any(x, C.stay) || any(x, C.full) || any(x, C.towelOnly)) : any(x, C.none));   // 청소 요청의 종류로 이미 들어감
+      const C = DICT.clean, inClean = x => p.kind === "clean" && (p.only !== "none" ? (any(x, C.trash) || any(x, C.towel) || any(x, C.bed) || any(x, C.stay) || any(x, C.full) || any(x, C.towelOnly)) : any(x, C.none) || any(x, C.trash) || any(x, C.bed) || any(x, C.towel));   // 청소 요청의 종류로 이미 들어감
       const m = t.match(MIXED), done = any(t, DICT.doneDeliv);
       const isAsk = x => { const l = lower(x); if (isDefectText(l) || inClean(l)) return false; const d = read(x); return d.kind === "deliv" && !d.done && (HASQ.test(l) || any(l, DICT.request) || /좀|도(?![가-힣])|please|need/.test(l) || x.length <= 6); };
       const clear = L.some(isAsk), its = !clear && done && L.filter(x => !inClean(lower(x)) && !isDefectText(lower(x))).find(x => { const d = read(x); return d.items.length && DICT.doneDeliv.some(q => new RegExp(q, "i").test(t)); });

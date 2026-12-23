@@ -176,3 +176,12 @@ body{background:var(--bg-grid,none),var(--bg)}
 .pl-r .pc .pl-sw0{background:transparent;border-style:dashed}
 .sv7 .av-list .probs.pl>li.av-grp.pl-r .pc .pl-sw{margin-right:0}
 .amtD .pf .pf-i{white-space:nowrap}.amtD .pf .pl-sw{display:inline-block;width:10px;height:10px;margin-right:3px;border-radius:2px;border:1px solid color-mix(in srgb,var(--ink) 35%,transparent);vertical-align:-1px}
+/* 2026-12-22 대표 지시 D: 날짜별 완료 상태(settle/daystate.js) — 색 뜻 154(초록 = 끝 · 빨강 = 확인 · 회색 = 아직), 늘 글자와 함께 */
+.amtD td.st{white-space:normal}.amtD td.st a{white-space:nowrap}
+.amtD td.st a.ds{display:inline-flex;align-items:center;min-height:28px;padding:0 9px;border:1px solid var(--line);border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
+.amtD td.st a.ds-ok,.amtD td.st a.ds-done{color:var(--ok);border-color:var(--ok-line)}
+.amtD td.st a.ds-left{color:var(--hot);border-color:var(--hot-line);background:var(--hot-bg)}
+.amtD td.st a.ds-pre{color:var(--muted);font-weight:500}
+.ds-next{display:flex;align-items:center;gap:8px;padding:0 14px 10px;font-weight:600}
+.ds-next .btn{display:inline-flex;align-items:center;min-height:44px;text-decoration:none}
+@media (max-width:760px){.amtD td.st a.ds{min-height:44px}}

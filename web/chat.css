@@ -356,12 +356,6 @@ body.cc-on.cc-both.cc-auto .ccwrap{grid-template-columns:minmax(560px,1fr) minma
 .chtabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
 .chtabs button b{min-width:18px;padding:0 6px;border-radius:9px;background:var(--hot-line);color:var(--on-hot,#fff);font:700 11.5px/18px var(--font-num);text-align:center}
 .chatpane.tab-x .chchips,.chatpane.tab-x .chbody,.chatpane.tab-x #chatInBox,.chatpane.tab-x #chatAutoBtn{display:none!important}
-/* 2026-12-23 재검수 A20: 탭이 한 줄에 다 안 들어가면(PC 1440 · 휴대폰) 옆으로 숨기지 않고 두 줄로 — 공지 · 오늘 업무 · 알림 탭이 늘 보임. 다른 탭을 볼 때도 [자동 기록] 자리는 비워 두어 탭이 움직이지 않음 */
-.chtabrow{align-items:flex-start}
-.chtabrow>.chtabs{flex-wrap:wrap;overflow:visible}
-.chtabrow>.chtabs button{padding:0 9px}
-@media(min-width:601px){.chtabrow>.chtabs{row-gap:0}.chtabrow>.chtabs button{min-height:30px}.chtabrow .chautot{margin-top:1px;min-height:28px}}
-.chatpane.embed.tab-x .chtabrow>#chatAutoBtn:not([hidden]){display:block!important;visibility:hidden}
 .chtabp{flex:1;min-height:0;overflow-y:auto;padding:10px;background:var(--bg)}
 .chtabp .chempty{margin:16px 6px;color:var(--muted)}
 .chtabp .cctodo{display:flex;flex-direction:column;gap:8px}

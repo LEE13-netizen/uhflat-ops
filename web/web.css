@@ -569,8 +569,8 @@ details.hfold[open]>summary{margin-bottom:8px}
   .openbar.pgfold .ob.obpgt{order:-1}   /* 펼침 단추를 긴급 칩 앞에 — 옆으로 밀지 않아도 보이게 */
   .openbar .obh{display:none}
 }
-/* 2026-12-23 재검수 A17: 휴대폰 위 띠에서 남은 수가 잘리지 않게 — "지금 손댈 것" 글을 빼고(빨간 칩이 같은 뜻), 칩이 둘 이상이면 수를 앞에 */
-@media(max-width:600px){.openbar .obk{display:none}.openbar.obmany .ob:not(.obpgt):not(.obpin){display:inline-flex;align-items:center;gap:5px}.openbar.obmany .ob:not(.obpgt) b{order:-1}}
+/* 2026-12-23 재검수 A17: 휴대폰 위 띠에서 남은 수가 잘리지 않게 — "지금 손댈 것" 글을 빼고(빨간 칩이 같은 뜻), 칩은 수를 앞에(글이 길어 잘려도 수는 보임) */
+@media(max-width:600px){.openbar .obk{display:none}.openbar .ob:not(.obpgt):not(.obpin){display:inline-flex;align-items:center;gap:5px}.openbar .ob:not(.obpgt) b{order:-1}}
 /* 재검수 A21: 예약표 멈춤 경고 안 단추 */
 .stale [data-resvgo]{margin:4px 0 0;vertical-align:middle}
 /* [web] VIP 객실(인스펙 필요) — 밝은/어두운 화면 모두 대비 */

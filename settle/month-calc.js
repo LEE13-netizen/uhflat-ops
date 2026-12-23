@@ -24,12 +24,15 @@
       out.files.push(info);
       let enc = false; try { enc = !!E.isEncryptedOfficeFile(f.bytes); } catch (e) {}
       if (enc) { info.kind = "locked"; info.msg = "비밀번호가 걸린 파일 — 비밀번호를 푼 파일로 다시 올려 주세요"; return; }
-      if (isSheet(f.bytes)) { info.kind = "sheet"; sheets.push([f, info]); } else { info.kind = "platform"; plats.push([f, info]); }
+      if (isSheet(f.bytes)) { info.kind = "sheet"; sheets.push([f, info]); } else {
+        const pr = G.SettleInfile ? G.SettleInfile.pre(f.bytes) : null; if (pr) { Object.assign(info, pr); if (pr.kind === "bad") out.errors.push(info.name + ": " + info.msg); return; }   // 재검수 ③ C19 · C23
+        info.kind = "platform"; plats.push([f, info]); }
     });
     const useSync = !sheets.length && !!(sync && sync.parts && sync.parts.length && sync.salt);
     if (!sheets.length && !useSync) out.errors.push("예약표 파일이 없습니다 — 예약표 연동 자료가 없어 구글 시트 예약표(연도 이름 시트가 있는 파일)를 함께 올려 주세요.");
     if (sheets.length > 1) out.errors.push("예약표 파일이 " + sheets.length + "개입니다 — 가장 최근 예약표 1개만 올려 주세요.");
-    if (!plats.length) out.errors.push("플랫폼 예약 파일이 없습니다 — 아고다 · 야놀자 등 채널 예약 목록을 함께 올려 주세요.");
+    if (!plats.length && out.files.some(f => f.kind === "nomethod")) out.errors.push("대조할 수 있는 플랫폼 파일이 없습니다 — 에어비앤비는 대조 방법이 없습니다. 다른 플랫폼 파일을 함께 올려 주세요.");
+    else if (!plats.length && !out.errors.length) out.errors.push("플랫폼 예약 파일이 없습니다 — 아고다 · 야놀자 등 채널 예약 목록을 함께 올려 주세요.");
     if (out.errors.length) return out;
     out.source = useSync ? "sync" : "file";
     if (!useSync) {
@@ -45,6 +48,7 @@
       if (a.alerts.length || !a.entry) { info.kind = "bad"; info.msg = maskLong(a.alerts.join(" ")) || "읽지 못했습니다"; out.errors.push(info.name + ": " + info.msg); return; }
       if (!a.entry.channel) { info.kind = "bad"; info.msg = "어느 플랫폼 파일인지 알아보지 못했습니다 — 플랫폼 사이트에서 받은 원본 파일인지 확인해 주세요"; out.errors.push(info.name + ": " + info.msg); return; }
       info.channel = a.entry.channel; info.rows = a.entry.rows; info.inf = G.SettleInfile ? G.SettleInfile.check(E, e, picks && picks.say) : null;
+      if (info.inf && info.inf.noAmt) { info.kind = "bad"; info.msg = "금액 칸(" + info.inf.noAmt + ")을 찾지 못했습니다 — 플랫폼에서 받은 원본 파일로 다시 올려 주세요"; out.errors.push(info.name + ": " + info.msg); return; }   // C20
       (e && e.rows || []).forEach(r => { const m = String(r.checkin || "").slice(0, 7); if (/^\d{4}-\d{2}$/.test(m)) months[m] = (months[m] || 0) + 1; });
     });
     if (out.errors.length) return out;

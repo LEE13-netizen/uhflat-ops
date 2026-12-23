@@ -8,9 +8,19 @@
   // 상태 글자(C3): 엔진은 플랫폼마다 정해 둔 취소 낱말만 안다. 영어 Cancelled · Canceled는 어느 플랫폼이든 취소로 고치고, 아는 정상 낱말도 취소 낱말도 아니면 「모르는 상태」로 알린다(뜻을 짐작하지 않음)
   const CXL = /^\s*(cancell?ed|cancell?ation)\b/i, FINE = /확정|완료|정상|이용|투숙|체크\s*(인|아웃)|입실|퇴실|결제|사용|변경|노쇼|예약$|confirm|book|reserv|check(ed)?[\s_-]*(in|out)|complet|stay|paid|depart|arriv|succe|active|accept|charge|modif|amend|no[\s_-]*show|^\s*(ok|new)\s*$/i;
   const short = v => String(v).replace(/\s+/g, " ").trim().slice(0, 20);
+  // 엔진에 넣기 전에(재검수 ③ C19 · C23): 대조 방법이 없는 플랫폼(에어비앤비) = 그 파일만 뺌, 내용이 없는 파일 = 읽지 못함
+  const AIR = h => h.includes("확인 코드") && (h.includes("게스트") || h.includes("숙소")) || h.includes("Confirmation code") && (h.includes("Guest") || h.includes("Listing"));
+  function pre(bytes) {
+    let wb = null; try { wb = G.XLSX.read(bytes, { type: "array", sheetRows: 12 }); } catch (e) { return null; }
+    const ws = wb.Sheets[wb.SheetNames[0]]; if (!ws || !ws["!ref"]) return { kind: "bad", msg: "내용이 없는 파일입니다 — 플랫폼에서 기간을 골라 다시 받아 주세요" };
+    let rows = G.XLSX.utils.sheet_to_json(ws, { header: 1, raw: false });
+    try { if (bytes[0] !== 0x50 && bytes[0] !== 0xD0) rows = rows.concat(new TextDecoder("utf-8").decode(bytes.slice(0, 4000)).split(/\r?\n/).slice(0, 5).map(l => l.split(",").map(x => x.replace(/^"|"$/g, "")))); } catch (e) {}   // 한글 CSV는 글자표 표시가 없을 수 있음
+    return rows.some(r => AIR(Array.from(r || [], x => String(x == null ? "" : x).replace(/^\uFEFF/, "").trim()))) ? { kind: "nomethod", channel: "에어비앤비", msg: "에어비앤비는 대조 방법이 없어 이 파일만 계산에서 뺍니다 — 에어비앤비 예약은 「파일 없음」으로 남습니다" } : null;
+  }
+  const FXT = /\$|€|£|¥|￥|\b(USD|EUR|JPY|CNY|RMB|GBP|HKD|TWD|SGD|THB|AUD|CAD|VND|PHP|MYR|IDR)\b/i;   // 원화가 아닌 돈 글자(C21) — 엔진은 숫자만 읽어 「USD 75.50」을 75.5원으로 계산한다
   // E = OPS.Settle.recon, e = platformFilesData 항목 → { got, read, unread:[{ row, why }], other(다른 지점), sheets:[{ name, n }] }
   function check(E, e, say) {   // say = 사람이 정한 상태 글자 { "아고다|승인 대기": { v: "ok" | "cxl", who, at } } — 이번에 올린 파일에만
-    const out = { got: 0, read: 0, unread: [], other: 0, sheets: [], unk: [], noCol: "", dec: [], ch: e && e.channelType || "" };
+    const out = { got: 0, read: 0, unread: [], other: 0, sheets: [], unk: [], noCol: "", noAmt: "", fx: [], fee: { n: 0, sum: 0, rows: [] }, dec: [], ch: e && e.channelType || "" };
     if (!e || e.needsPassword || !e.wb || !e.headers) return out;
     const X = G.XLSX, name = E.detectChannel(e.headers) || e.ciChannel, def = E.CHANNEL_DEFS[name]; if (!def) return out;
     const at = ws => { const rg = X.utils.decode_range(ws["!ref"] || "A1"); return { rg, v: (r, c) => { const x = c === undefined || c < 0 ? null : ws[X.utils.encode_cell({ r, c })]; return x ? x.v : null; } }; };
@@ -19,6 +29,8 @@
     const cR = col(def.resNoCols), cA = col(def.amountCol), cN = col(def.nameCol), cD = col(def.checkinCol), cX = col(def.cancelCol), cB = col(def.branchCol);
     const word = !!def.cancelCol && !/일시|날짜|date/i.test(def.cancelCol); let ri = -1; const ER = e.rows || [];   // ri = 엔진이 읽은 몇째 줄인지(엔진과 같은 조건으로 셈)
     if (word && !cX.length) out.noCol = def.cancelCol;
+    if (!cA.length) out.noAmt = [].concat(def.amountCol).join(" · ");
+    const cF = (e.headers || []).findIndex(h => /^(통화|통화\s*코드|currency(\s*code)?)$/i.test(String(h || "").trim()));
     for (let r = e.headerRow + 1; r <= S.rg.e.r; r++) {
       const vals = []; for (let c = S.rg.s.c; c <= S.rg.e.c; c++) { const v = S.v(r, c); if (full(v)) vals.push(v); }
       if (!vals.length) continue;
@@ -34,6 +46,8 @@
         if (cancelled || !(d !== null && (a !== null || n !== null) || a !== null && n !== null)) continue;           // 안내 글 · 숫자만 있는 줄 · 취소 줄
         out.got++; out.unread.push({ row: r + 1, why: "예약번호가 비어 있음" }); continue;
       }
+      { const cur = cF >= 0 ? S.v(r, cF) : null; if (typeof a === "string" && FXT.test(a) || full(cur) && !/KRW|원|₩/i.test(String(cur))) out.fx.push({ row: r + 1, t: short(typeof a === "string" && FXT.test(a) ? a : a + " " + cur), d: E.excelSerialToDate(d) ? E.excelSerialToDate(d).toISOString().slice(0, 10) : "" }); }
+      { const m = cancelled ? E.parseAmount(a) : 0; if (m > 0) { out.fee.n++; out.fee.sum += m; out.fee.rows.push(r + 1); } }
       if (vals.length === 1 || TOTAL.test(String(no)) && d === null) continue;                                          // 예약번호 칸에 적힌 안내 글 · 합계
       out.got++;
       const dt = def.checkinParser ? def.checkinParser(d) : E.excelSerialToDate(d), y = dt && dt.getUTCFullYear ? dt.getUTCFullYear() : 0;
@@ -58,6 +72,9 @@
     const t = ` · <span class="k">받은 줄 ${I.got} · 읽음 ${I.read} · 못 읽음 ${I.k}${I.other ? ` · 다른 지점 ${I.other}줄 뺌` : ""}</span>`;
     const L = I.unread.slice(0, 50).map(u => `<div class="lk-r"><b>${u.row}째 줄</b> ${esc(u.why)}</div>`).concat(I.unread.length > 50 ? [`<div class="lk-r">외 ${I.unread.length - 50}줄</div>`] : [], I.sheets.map(s => `<div class="lk-r"><b>시트 「${esc(s.name)}」</b> 예약처럼 보이는 ${s.n}줄 — 첫 시트만 읽습니다 → 이 시트를 따로 저장해 함께 올려 주세요</div>`));
     return t + (I.k ? `<details class="lk"><summary>못 읽은 줄 ${I.k} 보기 — 고친 뒤 다시 올려 주세요</summary>${L.join("")}</details>` : "") + stText(I).map(x => `<div class="lk fp-w">${esc(x)}</div>`).join("") + [...new Set(I.unk.map(u => u.t))].map(x => `<div class="lk fp-s"><b>「${esc(x)}」은</b><button type="button" class="btn" data-say="ok" data-st="${esc(I.ch + "|" + x)}" data-n="${I.unk.filter(u => u.t === x).length}">취소 아님</button><button type="button" class="btn" data-say="cxl" data-st="${esc(I.ch + "|" + x)}" data-n="${I.unk.filter(u => u.t === x).length}">취소</button><span class="k">이번에 올린 파일에만 씁니다</span></div>`).join("")
+      + (I.fx.length ? `<div class="lk fp-w">원화가 아닌 금액 ${I.fx.length}줄 — ${esc(I.fx.slice(0, 5).map(x => `${x.row}째 줄 「${x.t}」`).join(" · "))}${I.fx.length > 5 ? " 외" : ""}. 숫자를 그대로 원으로 계산했습니다 → 원화 금액으로 바꿔 다시 올려 주세요</div>` : "")
+      + (I.fee.n ? `<div class="lk k">취소 예약 ${I.fee.n}건에 금액 ${Math.round(I.fee.sum).toLocaleString("ko-KR")}원이 적혀 있습니다(${esc(I.fee.rows.slice(0, 5).join(" · "))}${I.fee.n > 5 ? " …" : ""}째 줄) — 계산에는 넣지 않았습니다. 받은 위약금이면 예약표에 적혀 있는지 확인해 주세요</div>` : "")
+      + (!I.got ? `<div class="lk k">예약이 0줄인 파일입니다 — 그 기간에 예약이 없었으면 그대로 두고, 있었으면 기간을 다시 골라 받아 주세요</div>` : "")
       + I.dec.map(x => `<div class="lk fp-s"><span>${esc(decText(x))}</span><button type="button" class="btn" data-say="" data-st="${esc(I.ch + "|" + x.t)}">다시 정하기</button></div>`).join("");
   }
   const decText = x => `「${x.t}」 ${x.n}건을 ${x.v === "cxl" ? "취소로" : "취소 아님으로"} 봄 · ${x.who || "직원"} · ${x.at}(이번에 올린 파일에만)`;
@@ -74,12 +91,12 @@
   // 「모르는 상태 「대기」 2건(3 · 5째 줄)」
   function stText(I) { const m = {}; I.unk.forEach(u => { (m[u.t] = m[u.t] || []).push(u.row); });
     return Object.keys(m).map(t => `모르는 상태 「${t}」 ${m[t].length}건(${m[t].slice(0, 5).join(" · ")}째 줄) — 취소가 아닌 것으로 계산했습니다. 취소인지 플랫폼에서 확인한 뒤 골라 주세요`).concat(I.noCol ? [`「${I.noCol}」 칸을 찾지 못해 취소를 가릴 수 없습니다 → 플랫폼에서 받은 원본 파일로 다시 올려 주세요`] : []); }
-  const sum = files => files.reduce((a, f) => { if (f.inf && f.inf.k !== undefined) { a.got += f.inf.got; a.read += f.inf.read; a.unread += f.inf.k; a.unk += f.inf.unk.length; a.noCol += f.inf.noCol ? 1 : 0; f.inf.unk.forEach(u => { a.unkD[u.d] = (a.unkD[u.d] || 0) + 1; }); } return a; }, { got: 0, read: 0, unread: 0, unk: 0, noCol: 0, unkD: {} });
+  const sum = files => files.reduce((a, f) => { if (f.inf && f.inf.k !== undefined) { a.got += f.inf.got; a.read += f.inf.read; a.unread += f.inf.k; a.unk += f.inf.unk.length; a.fx += f.inf.fx.length; f.inf.fx.forEach(u => { a.fxD[u.d] = (a.fxD[u.d] || 0) + 1; }); a.noCol += f.inf.noCol ? 1 : 0; f.inf.unk.forEach(u => { a.unkD[u.d] = (a.unkD[u.d] || 0) + 1; }); } return a; }, { got: 0, read: 0, unread: 0, unk: 0, fx: 0, noCol: 0, unkD: {}, fxD: {} });
   // 정상 완료를 막는 까닭(못 읽은 줄 · 모르는 상태 · 상태 칸 없음)
-  const why = c => [c && c.unread ? `플랫폼 파일에서 못 읽은 줄 ${c.unread}` : "", c && c.unk ? `모르는 상태 ${c.unk}건` : "", c && c.noCol ? "상태 칸을 못 찾은 파일 " + c.noCol + "개" : "", c && c.noBld && c.noBld.length ? c.noBld.join(" · ") + " 예약표 자료 없음" : ""].filter(Boolean);
-  const fix = c => (c.unread ? "플랫폼 파일의 못 읽은 줄 고쳐 다시 올리기" : c.noCol ? "상태 칸이 있는 원본 파일로 다시 올리기" : !c.unk && c.noBld && c.noBld.length ? "그 달 예약표 파일을 함께 올리기" : "모르는 상태 예약이 취소인지 확인하기");
+  const why = c => [c && c.unread ? `플랫폼 파일에서 못 읽은 줄 ${c.unread}` : "", c && c.unk ? `모르는 상태 ${c.unk}건` : "", c && c.fx ? `원화가 아닌 금액 ${c.fx}줄` : "", c && c.noCol ? "상태 칸을 못 찾은 파일 " + c.noCol + "개" : "", c && c.noBld && c.noBld.length ? c.noBld.join(" · ") + " 예약표 자료 없음" : ""].filter(Boolean);
+  const fix = c => (c.unread ? "플랫폼 파일의 못 읽은 줄 고쳐 다시 올리기" : c.noCol ? "상태 칸이 있는 원본 파일로 다시 올리기" : c.fx && !c.unk ? "원화 금액으로 바꾼 플랫폼 파일로 다시 올리기" : !c.unk && c.noBld && c.noBld.length ? "그 달 예약표 파일을 함께 올리기" : "모르는 상태 예약이 취소인지 확인하기");
   // 플랫폼 줄 꼬리표(Ops 11기): 어느 파일 때문에 막혔는지 그 플랫폼 줄에도 — 「못 읽은 줄 3 · 모르는 상태 1」
-  function tag(list, files, key) { const m = {}; (files || []).forEach(f => { if (!f.inf || !f.channel) return; const x = m[key(f.channel)] = m[key(f.channel)] || { k: 0, u: 0, c: 0 }; x.k += f.inf.k; x.u += f.inf.unk.length; x.c += f.inf.noCol ? 1 : 0; });
-    list.forEach(a => { const x = m[a.ch]; a.tag = x ? [x.k ? "못 읽은 줄 " + x.k : "", x.u ? "모르는 상태 " + x.u : "", x.c ? "상태 칸 없음" : ""].filter(Boolean).join(" · ") : ""; }); }
-  G.SettleInfile = { check, html, sum, why, fix, tag, notes, sign, click };
+  function tag(list, files, key) { const m = {}; (files || []).forEach(f => { if (!f.inf || !f.channel) return; const x = m[key(f.channel)] = m[key(f.channel)] || { k: 0, u: 0, c: 0, f: 0 }; x.k += f.inf.k; x.u += f.inf.unk.length; x.c += f.inf.noCol ? 1 : 0; x.f += f.inf.fx.length; });
+    list.forEach(a => { const x = m[a.ch]; a.tag = x ? [x.k ? "못 읽은 줄 " + x.k : "", x.u ? "모르는 상태 " + x.u : "", x.c ? "상태 칸 없음" : "", x.f ? "원화 아님 " + x.f : ""].filter(Boolean).join(" · ") : ""; }); }
+  G.SettleInfile = { pre, check, html, sum, why, fix, tag, notes, sign, click };
 })(typeof window !== "undefined" ? window : globalThis);

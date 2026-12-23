@@ -399,10 +399,10 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
     // D: 날짜별 완료 상태는 일일 정산과 같은 대조(SettleDaily.run)로 — 월 엔진에는 날짜별 플랫폼 금액이 없다. 엔진 입력을 월 대조가 다시 채우므로 먼저 돌린다
     try { const d = SettleDaily.run(st.files, st.tol, st.sync && st.sync.ok ? st.sync : null, st.picks); st.day = d.errors.length || d.ask ? null : d; } catch (e) { console.error("[월 정산] 날짜별 대조 오류"); st.day = null; }
     try { L = SettleMonth.load(st.files, st.sync && st.sync.ok ? st.sync : null, st.picks); } catch (e) { console.error("[월 정산] 읽기 오류"); showErr(["파일을 읽는 중 오류가 났습니다 — " + SettleMonth.maskLong(e.message || e)]); return; }
-    const KIND = { sheet: "예약표", platform: "플랫폼", locked: "비밀번호 걸림", bad: "읽지 못함" };
-    $("files").innerHTML = L.files.map(f => { const bad = f.kind === "locked" || f.kind === "bad"; return `<li class="${bad ? "bad" : ""}"><span class="n">${bad || f.inf && (f.inf.k || f.inf.unk.length || f.inf.noCol) ? "! " : "✓ "}${esc(f.name)}</span><span class="k">${esc(f.kind === "platform" && f.channel ? f.channel + " " + f.rows + "건" : f.kind === "sheet" ? "예약표" : KIND[f.kind] || "")} · 지문 ${esc(String(f.sha256 || "").slice(0, 4))}…${esc(String(f.sha256 || "").slice(-4))}</span>${SettleInfile.html(f.inf)}${f.msg ? `<span>${esc(f.msg)}</span>` : ""}</li>`; }).join("");
+    const KIND = { sheet: "예약표", platform: "플랫폼", locked: "비밀번호 걸림", bad: "읽지 못함", nomethod: "대조 방법 없음" };
+    $("files").innerHTML = L.files.map(f => { const bad = f.kind === "locked" || f.kind === "bad"; return `<li class="${bad ? "bad" : ""}"><span class="n">${bad || f.kind === "nomethod" || f.inf && (f.inf.k || f.inf.unk.length || f.inf.noCol || f.inf.fx.length) ? "! " : "✓ "}${esc(f.name)}</span><span class="k">${esc(f.kind === "platform" && f.channel ? f.channel + " " + f.rows + "건" : f.kind === "sheet" ? "예약표" : KIND[f.kind] || "")} · 지문 ${esc(String(f.sha256 || "").slice(0, 4))}…${esc(String(f.sha256 || "").slice(-4))}</span>${SettleInfile.html(f.inf)}${f.msg ? `<span>${esc(f.msg)}</span>` : ""}</li>`; }).join("");
     { const pl = L.files.filter(f => f.kind === "platform"), bn = L.files.filter(f => f.kind === "locked" || f.kind === "bad").length;
-      $("srcPlat").innerHTML = `<span class="av-dot ${bn ? "h" : pl.length && !pl.some(f => f.inf && (f.inf.k || f.inf.unk.length || f.inf.noCol)) ? "" : "w"}"></span>${pl.length ? pl.length + "개 · " + A.esc(pl.map(f => f.channel || "?").join(" · ")) : "없음"}${bn ? " · 못 읽음 " + bn : ""}`; }
+      $("srcPlat").innerHTML = `<span class="av-dot ${bn ? "h" : pl.length && !pl.some(f => f.inf && (f.inf.k || f.inf.unk.length || f.inf.noCol || f.inf.fx.length)) ? "" : "w"}"></span>${pl.length ? pl.length + "개 · " + A.esc(pl.map(f => f.channel || "?").join(" · ")) : "없음"}${bn ? " · 못 읽음 " + bn : ""}`; }
     if (L.errors.length) { st.day = null; showErr(L.errors); return; }
     if (L.ask) { $("errs").innerHTML = SettleFilePick.html(L.ask); steps(0, "어느 파일이 최신인지 고르기"); $("errs").onclick = e => { const b = e.target.closest("button[data-pick]"); if (!b) return; $("errs").onclick = null; $("errs").innerHTML = ""; st.picks[L.ask.set] = b.dataset.pick; calc(); }; return; }
     if (!L.months.length) { showErr(["플랫폼 파일에서 체크인 달을 찾지 못했습니다."]); return; }
@@ -415,7 +415,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   $("monSel").addEventListener("change", e => runMonth(e.target.value));
   function showErr(list) { $("errs").innerHTML = list.map(m => `<div class="err">! ${esc(m)}</div>`).join(""); steps(0, "파일 다시 올리기(위 빨간 줄 확인)"); }
   // 다음 할 일: ① 파일 올리기 → ② 결과 확인 → ③ (마감 단추는 아직 없음) 예약표를 고쳤으면 파일 다시 올리기
-  function steps(cur, one, two, three) { const y = st.sync && st.sync.ok; SettleStore.steps($("steps"), [one || (y ? "그 달 플랫폼 정산 파일 올리기(여러 개 한 번에)" : "예약표 + 그 달 플랫폼 파일을 한 번에 올리기"), two || "결과 확인", three || (y ? "확인할 예약이 있으면 예약표를 고친 뒤 다음 반영(1시간 안) 때 다시 계산" : "확인할 예약이 있으면 예약표를 고친 뒤 파일 다시 올리기")], cur); }
+  function steps(cur, one, two, three) { const y = st.sync && st.sync.ok; SettleStore.steps($("steps"), [one || (y ? "그 달 플랫폼 정산 파일 올리기(여러 개 한 번에)" : "예약표 + 그 달 플랫폼 파일을 한 번에 올리기"), two || "결과 확인", three || (y ? "확인할 예약이 있으면 예약표를 고친 뒤 다음 반영(08:00 · 23:00) 때 다시 계산" : "확인할 예약이 있으면 예약표를 고친 뒤 파일 다시 올리기")], cur); }
 
   async function runMonth(M) {
     let r;
@@ -521,7 +521,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   $("csvBtn").addEventListener("click", () => {
     const r = st.res; if (!r) return;
     try {
-      OPS.Csv.download({ kind: "settle-month", title: "월 정산 확인할 예약", from: r.M + "-01", to: r.M + "-28",
+      OPS.Csv.download({ kind: "settle-month", title: "월 정산 확인할 예약", from: r.M + "-01", to: r.M + "-" + new Date(Date.UTC(+r.M.slice(0, 4), +r.M.slice(5, 7), 0)).getUTCDate(),
         cols: [{ k: "ci", h: "체크인", v: p => p.checkin }, { k: "co", h: "체크아웃", v: p => p.checkout }, { k: "kind", h: "종류", v: p => kindOf(p)[0] }, { k: "ch", h: "플랫폼" }, { k: "rooms", h: "객실", v: p => roomTxt(p.rooms) }, { k: "r4", h: "예약번호 뒤 4자리", v: p => A.last4(p.resNo).replace("…", "") },
           { k: "s", h: "예약표(그 달)", v: p => p.sheet, num: true }, { k: "p", h: "플랫폼(그 달)", v: p => p.plat, num: true }, { k: "d", h: "차이", v: p => p.diff, num: true }, { k: "fix", h: "고칠 곳", v: p => kindOf(p)[1] }],
         rows: r.problems });
@@ -536,7 +536,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
       const key = await SettleStore.sha256(new TextEncoder().encode(hashes.join(",")));
       const prev = !retry && await S.api.findRun("month", r.M, key);
       if (prev) { box.innerHTML = `<span class="saved">✓ 이미 저장된 정산입니다(같은 파일 · ${esc(new Date(prev.created_at).toLocaleString("ko-KR"))})</span>`; return; }
-      for (const f of L.files) await S.api.putFile({ kind: f.kind === "sheet" ? "sheet" : "platform", sha256: f.sha256, name: f.name, rows: f.rows, total: null });
+      for (const f of L.files.filter(f => f.kind !== "nomethod")) await S.api.putFile({ kind: f.kind === "sheet" ? "sheet" : "platform", sha256: f.sha256, name: f.name, rows: f.rows, total: null });
       await S.api.putRun({ kind: "month", period: r.M, files_key: key, engine_ver: r.engine_ver, status: r.status },
         r.channels.map(c => ({ channel: c.channel, sheet_total: Math.round(c.sheet_total), platform_total: Math.round(c.platform_total), diff: Math.round(c.diff), n_all: c.n_all, n_ok: c.n_ok, n_mismatch: c.n_mismatch, n_missing: c.n_missing, n_dup: c.n_dup })));
       box.innerHTML = '<span class="saved">✓ 결과 저장됨(파일 지문 · 채널별 합계만)</span>';

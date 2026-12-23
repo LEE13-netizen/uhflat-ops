@@ -58,6 +58,7 @@
       if (r.lines && r.lines.unread) miss.push(`플랫폼 파일에 못 읽은 줄 ${r.lines.unread} — 어느 날 예약인지 모름`);   // 재검수 ③ C4: 고치기 전에는 어느 날도 「일치」라고 할 수 없음
       ((r.lines && r.lines.noBld) || []).forEach(x => { if (parseInt(x.split(" ")[1], 10) === +d.slice(5, 7) && (!B || x.indexOf(B === "annex" ? "신관" : "본관") === 0)) miss.push(x + " 예약표 자료 없음"); });   // 재검수 ③ C16
       if (r.lines && r.lines.noCol) miss.push("상태 칸을 못 찾은 플랫폼 파일 있음 — 취소를 가릴 수 없음");   // 재검수 ③ C3
+      { const x = r.lines && r.lines.fxD ? (r.lines.fxD[d] || 0) : 0; if (x) miss.push(`원화가 아닌 금액 ${x}줄`); }   // C21
       { const u = r.lines && r.lines.unkD ? (r.lines.unkD[d] || 0) : 0; if (u) miss.push(`모르는 상태 예약 ${u}건 — 취소인지 확인`); }
       if (o.led) np += o.led["기타 결제"] ? 1 : 0;
     }

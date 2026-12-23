@@ -303,6 +303,7 @@ span.room.none.none{font-family:var(--font-ui,inherit)}
 .fsverl{font-family:var(--font-num,inherit)}
 /* 문제 알리기 · 도움 · 조치 불가 · 예정일 창의 큰 그림 단추 = 카드 14 · 얇은 선 · 누를 때 살짝 */
 .fsgrid button[type]{border:1px solid var(--hair,var(--line));border-radius:var(--r-card,14px);box-shadow:var(--shadow-1,none)}
+.fsgrid.hasph button[type]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}   /* 사진을 고른 상태 강조 — 바로 위 줄이 web.css의 테두리를 덮어 안 보이던 것(2026-12-23) */
 #dlg .fsroom select,#dlg .fsmemo input,#fsRoom,#fsMemo{border-radius:var(--r-ctl,10px)}
 /* 분류 칩 · 받은 것 목록의 숫자 · 시각 · 호수 = 고정폭(예전 좁은 글꼴 → 토큰) */
 button.cat b{font-family:var(--font-num,inherit);font-variant-numeric:tabular-nums}

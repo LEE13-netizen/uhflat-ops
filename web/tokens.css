@@ -15,7 +15,7 @@ html{touch-action:manipulation}
    다크 주 단추 · 고른 칩(--brand) = 은백 바탕 + 검은 글자(주간의 검정을 뒤집은 것), 링크(--accent)는 하늘색 유지 — 투숙 청록(--st-stay)과 구분
    2026-12-23 대표 결정 481 = 가(원문 "481 가 그림대로", 시안 claude/mock-479-black3d): 다크 = 블랙 · 그레이. 바탕 #0C0C0D · 카드 #121213 · 선 #262628, 위쪽 빛 없음, 하늘색 → 은회색(누를 수 있다는 표시는 밑줄 · 테두리가 맡음). 상태 색 뜻(154)은 그대로 */
 :root{--rail:light-dark(#18191C,#0C0C0D);--rail-ink:light-dark(#F2F4F8,#EDEDEE);--rail-mut:light-dark(#AEB6C4,#A0A1A6);--rail-on:light-dark(rgb(255 255 255/.10),#1C1C1F);--rail-bar:light-dark(#F2F4F8,#EDEDEE)}   /* 2026-12-19 결정 367 왼쪽 메뉴 줄(주간 = 검정 브랜드 줄 · 다크 = 검정) */
-:root[data-theme=dark]{--bg-grid:none;--accent:#D8DADD;--on-accent:#0C0C0D;--accent-bg:#262629;--accent-on-bg:#EDEDEE;--shadow-1:none;--shadow-float:0 24px 60px -20px #000}
+:root[data-theme=dark]{--bg-grid:none;--accent:#D8DADD;--on-accent:#0C0C0D;--accent-bg:#262629;--accent-on-bg:#EDEDEE;--shadow-1:0 0 0 0 transparent;--shadow-float:0 24px 60px -20px #000}
 :root{
   /* v2(2026-12-17): 바탕 · 면 · 글자를 배치도 시안 v3.1 값으로 — 주간 = 연회색 바탕 · 흰 면, 다크 = 거의 검정(차 화면). 대비: 보조 글자 #62626A는 밝은 바탕 모두 5.1 이상, 다크 #A0A0A8은 6.3 이상 */
   --bg:light-dark(#F7F7F7,#0C0C0D);   /* 2026-12-21 결정 418 = 나(B): 주간 바탕 아이보리 #F2F2F0 → 중립 회백 #F7F7F7(누런 기 없음, 흰 카드와 구분 유지) */

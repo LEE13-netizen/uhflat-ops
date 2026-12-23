@@ -4660,7 +4660,7 @@ G.OPS = G.OPS || {}; G.OPS.Settle = G.OPS.Settle || {}; G.OPS.Settle.recon = { e
   return E;
 }
 // 금액이 글자로 적힌 칸(재검수 ③ F6): 엔진은 숫자 칸만 금액으로 읽어, 글자 "66,000"은 색이 있어도 소리 없이 빠진다. 날짜 · 방만 알려 화면이 정상 완료로 끝내지 않게 한다(금액 · 글은 보내지 않음)
-//   엔진이 이미 예약 · 무상으로 읽은 칸은 뺀다(메모가 있으면 0원 예약으로 이미 알림). 고장 · 보수 글, 전화 · 긴 번호는 금액으로 보지 않는다.
+//   메모 · 색과 상관없이 모두 — 메모가 있어도 엔진은 0원으로 읽고, 「현장결제」 메모면 화면이 0원을 알리지 않는다. 숫자 0 · 빈칸은 글자가 아니라 들어가지 않는다. 고장 · 보수 글, 전화 · 긴 번호는 금액으로 보지 않는다.
 function stAmtText_(v) {
   if (typeof v !== 'string') return false;
   var s = v.normalize('NFKC').trim();
@@ -4673,10 +4673,9 @@ function stAmtText_(v) {
   return false;
 }
 function stTexts_(E, wb, s) {
-  var pair = wb.SheetNames.filter(function (n) { return /^\d{4}\((본관|신관)\)$/.test(n); }), dual = E.roomBld(101) === 'main', out = [], hit = {}, dates = {};
+  var pair = wb.SheetNames.filter(function (n) { return /^\d{4}\((본관|신관)\)$/.test(n); }), dual = E.roomBld(101) === 'main', out = [], dates = {};
   (s.sheetDates || []).forEach(function (d) { dates[d] = 1; });
   if (!s.sheetNights) return out;
-  s.sheetNights.forEach(function (n) { if (n.k !== 'ooo') hit[n.room + '|' + n.d] = 1; });
   var names = dual ? pair : [(E.findMatrixSheet(wb) || {}).name];
   names.forEach(function (n) {
     var ws = wb.Sheets[n], L = ws && E.ciLocateMatrix(ws); if (!L || L.roomCol < 0 || L.firstDateCol < 0) return;
@@ -4691,7 +4690,7 @@ function stTexts_(E, wb, s) {
       cols.forEach(function (q) {
         var y = ws[stCell_(r, q[0])]; if (!y || !stAmtText_(y.v)) return;
         var end = span[r + '|' + q[0]] || q[0], ds = cols.filter(function (z) { return z[0] >= q[0] && z[0] <= end; });
-        ds.forEach(function (z) { if (!hit[room + '|' + z[1]]) out.push({ d: z[1], room: room, ad: q[1], n: ds.length }); });
+        ds.forEach(function (z) { out.push({ d: z[1], room: room, ad: q[1], n: ds.length }); });
       });
     }
   });
@@ -4873,6 +4872,8 @@ function stPayload_(E, o) {
   });
   // F6: 글자로 적힌 금액 칸 — 종류 'txt' · 금액 0. 장부 · 매일 점검을 만든 뒤에 넣어 다른 숫자는 그대로다(모르는 종류라 옛 화면은 건너뜀)
   (st.sheetTexts || []).forEach(function (x) { var ym = x.d.slice(0, 7); if (want[ym]) P(ym, bldOf(x.room)).nights.push([x.d, x.room, 'txt', 0, '', 0, x.ad, x.n, '']); });
+  // 이 묶음은 글자 금액을 확인했다는 표시 1줄(방 없음 — 본관 0 · 신관 3000) — 없으면 옛 스크립트가 보낸 묶음이라 화면이 "아직 확인하지 못함"을 보인다. Code.gs가 옛 판이라 목록이 안 넘어오면 표시하지 않는다
+  if (st.sheetTexts) Object.keys(parts).forEach(function (k) { var p = parts[k]; if (p.cells.length) p.nights.push([p.ym + '-01', p.bld === 'annex' ? 3000 : 0, 'txtok', 0, '', 0, '', 1, '']); });
   return {
     dual: dual,
     parts: Object.keys(parts).sort().map(function (k) {

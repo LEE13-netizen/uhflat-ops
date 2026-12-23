@@ -56,6 +56,12 @@
     const T = list.filter(e => e.txt), N = list.filter(e => !e.txt);   // F6: 글자로 적힌 금액은 얼마인지 모르므로 따로 센다
     return { n: N.length, a: N.reduce((s, e) => s + e.a, 0), t: T.length, list };
   }
+  // 옛 구글 스크립트가 보낸 묶음(확인 표시 txtok 없음) · 예약표 파일을 직접 올린 때(parts = null)는 글자 금액을 찾지 못한다 → 판정 아래 한 줄
+  function textNote(parts, yms) {
+    const M = new Set(yms || []), P = parts && parts.filter(p => (!M.size || M.has(p.ym)) && (p.payload.cells || []).length);
+    if (P && !P.some(p => !(p.payload.nights || []).some(n => n[2] === "txtok"))) return "";
+    return `<div class="note">글자로 적힌 금액은 아직 확인하지 못함 — 예약표 금액이 숫자가 아니라 글자로 적힌 칸은 합계에서 빠져도 알 수 없습니다${P ? " · 구글 스크립트(Settle.gs · Code.gs)를 새로 붙여 넣으면 확인합니다" : ""}</div>`;
+  }
   const roomTxt = r => { const n = Number(r); return n >= 3000 ? "신관 " + String(n).slice(1) : "본관 " + r; };
   function unsortedHtml(U) {
     if (!U || !(U.n || U.t)) return "";
@@ -124,5 +130,5 @@
 
   // 연동 묶음(parts)에서 시트 색을 찾아 쓴다(본관 묶음 payload.colors — Settle.gs). 없으면 기본 표 그대로
   function colorsFrom(parts) { const p = (parts || []).find(x => x.bld === "main" && x.payload && x.payload.colors); return p ? useSheetColors(p.payload.colors) : false; }
-  G.SettleLedger = { bookings, tally, unsorted, unsortedHtml, roomTxt, sheetByCheckin, rows, html, isNonPlat, isNoCh, won, sign, NONPLAT, PLAT_COLORS, colorOf, orderOf, useSheetColors, colorsFrom };
+  G.SettleLedger = { textNote, bookings, tally, unsorted, unsortedHtml, roomTxt, sheetByCheckin, rows, html, isNonPlat, isNoCh, won, sign, NONPLAT, PLAT_COLORS, colorOf, orderOf, useSheetColors, colorsFrom };
 })(typeof window !== "undefined" ? window : globalThis);

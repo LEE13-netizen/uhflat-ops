@@ -403,7 +403,7 @@ summary{cursor:pointer;min-height:var(--h-tap);display:flex;align-items:center;f
   //   결정 442: 동 화면이면 그 동 불일치 수 · 그 동 금액 차, 전체 판정(파일 범위 · 대조 안 함)은 [전체]에서
   function drawVerdict(cur, list) {
     const r = st.res, B = SettleBld.get(), V = st.V, one = cur.length === 1 ? cur[0] : null, T = D.sum(cur), nm = B === "all" ? "" : SettleBld.label(B);
-    $("memUse").innerHTML = SettleInfile.memHtml(r ? r.files : []);
+    $("memUse").innerHTML = SettleInfile.memHtml(r ? r.files : []) + (r && r.source !== "sync" ? SettleLedger.textNote(null) : st.sync && st.sync.ok ? SettleLedger.textNote(st.sync.parts, cur.map(x => x.d.slice(0, 7))) : "");
     let whole = "", diff, label;
     if (r && V) {
       if (B === "all" || !r.byDateB || !r.nCompared) { whole = V[1] + " · " + V[2]; if (r.nCompared) { diff = list.filter(a => a.file).reduce((a, x) => a + (x.diff || 0), 0); label = "금액 차 합(예약표 − 플랫폼)"; } }

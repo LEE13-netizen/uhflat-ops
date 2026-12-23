@@ -176,6 +176,15 @@ const c1=C(501,'2026-12-10',1,100000,'아고다','1800000001'),c2=C(502,'2026-12
 {const vm=require('vm'),g=vm.createContext({console});vm.runInContext(require('fs').readFileSync(ROOT+'/tools/gsheet-push/Settle.gs','utf8'),g);const f=g.stAmtText_;
  const no=['501,502','501,502호','301,302 연결','301,302,1501','1200,1300호','1200,1300','501,500호','501, 502','261210','20261210','123456','12345678','1234 5678','2만 6세','3만 명','2만 5개월','1203','010-1234-5678','점검 50,000','VIP','직원 501,502'].filter(f),yes=['66,000','66000','66,000원','₩66,000','\\66,000','71,630','71,630원','1,071,630','123,450','501,500','501,502원','66570원','6만','6만 6천','6만6000','6만원','66,000 현장','100,000 KRW'].filter(t=>!f(t));
  ok(!no.length&&!yes.length,'F6 금액으로 보지 않는 글 21가지 '+no.join(' / ')+' · 금액으로 보는 글 18가지 '+yes.join(' / '));}
+// F6(배포 뒤 확인): 글자 금액이면 메모 · 색 · 파일과 상관없이 정상 완료가 아님 · 진짜 0원과 빈칸은 경고 없음 · 옛 스크립트 묶음은 한 줄로 알림
+{const T=(c,m)=>[502,'2026-12-10',1,'66,000',c,m],A='EA9999',m2=memo('아고다','1800000002');
+ const L5=[['파일에 있음',T(A,m2),[r1,r2]],['예약번호만 있음',T(A,m2),[r1]],['메모 · 파일 없음',T(A,null),[r1]],['파일 안 올린 플랫폼 색',T('B6D7A8',null),[r1]],['현장결제',T(null,'현장결제 - 시험'),[r1]],['에어비앤비 메모',T('B6D7A8','에어비앤비 - 시험'),[r1]],['VIP 글자',[502,'2026-12-10',1,'VIP 66,000',null,null],[r1]]];
+ const bad=L5.filter(([,c,p])=>{const z=one([c1,c],p);return z.s.includes('○')||z.w.SettleLedger.unsorted(z.d.book||z.m.book,()=>true,'all','ci').t!==1;}).map(x=>x[0]);
+ ok(!bad.length,'글자 금액 7가지 모두 정상 완료 아님 · 1칸으로 셈 '+bad.join());
+ const zero=[['현장결제 0',[502,'2026-12-10',1,0,null,'현장결제 - 시험']],['VIP 0',[502,'2026-12-10',1,0,null,'VIP - 시험']],['현장결제 빈칸',[502,'2026-12-10',1,null,null,'현장결제 - 시험']],['VIP 글자',[502,'2026-12-10',1,'VIP',null,null]]].filter(([,c])=>{const z=one([c1,c],[r1]);return z.s!=='○○';}).map(x=>x[0]);
+ ok(!zero.length,'진짜 0원 · 빈칸 4가지는 경고 없음 '+zero.join());
+ const z=one([c1],[r1]),P=L.sync({main:[c1]}).parts,N=z.w.SettleLedger.textNote,old=P.map(p=>Object.assign({},p,{payload:Object.assign({},p.payload,{nights:p.payload.nights.filter(n=>!/^txt/.test(n[2]))})}));
+ ok(N(P,['2026-12'])===''&&/아직 확인하지 못함.*새로 붙여 넣으면/.test(N(old,['2026-12']))&&/아직 확인하지 못함/.test(N(null))&&!/붙여/.test(N(null)),'옛 스크립트 묶음 · 파일 직접 올리기 = 「아직 확인하지 못함」 한 줄, 새 묶음은 없음');}
 // 상태 글자는 전체로 구별(재검수 ③): 앞 20자가 같은 다른 글자에 답이 옮겨 가지 않음 · 화면에서 서로 달라 보임
 {const T=['Reservation status - pending','Reservation status - annulled'],mk=(a,b)=>{const p=ag([r1,r2]);p.rows[0][6]=a||'확정';p.rows[1][6]=b;return p;},say=t=>({picks:{say:{['아고다|'+t]:{v:'ok',who:'직원',at:'10:00'}}}});
  const a=run([c1,c2],[mk('',T[0])],say(T[0])),b=run([c1,c2],[mk('',T[1])],say(T[0])),c=run([c1,c2],[mk(...T)]),h=c.w.SettleInfile.html(c.d.files[0].inf);

@@ -196,6 +196,11 @@
       const loc = multi ? D.parse(body) : null, lq = loc && loc.kind === "multi" ? loc.list[idx || 0] : null;
       return D.make(msgId, lq && lq.room === fix.room && lq.frag || body, Object.assign({}, fix, (multi ? lq && lq.done : (D.parse(body) || {}).done) ? { done: true } : {}), multi ? idx || 0 : undefined);
     },
+    // 글에 쓴 동에 그 호수가 없는 건(재검수 D1): "main" · "annex" · 없으면 ""
+    noBld(m, idx) {
+      if (!m || !m.body || !/본관|신관|본|신|main|new|annex/i.test(m.body)) return "";
+      const g = D.parse(m.body, { at: m.at }), q = g && (g.kind === "multi" ? g.list[idx == null ? 0 : idx] : g); return q && q.nobld || "";
+    },
     // 기록에 안 쓰인 요청 토막(재검수 2026-12-23 N3 · N6 · N7, chatparse left): 서버에는 없는 글이라 이 기기에서 같은 글을 다시 읽음(호수가 같을 때만). 없으면 ""
     doneSay: t => !!(OPS.ChatParse && OPS.ChatParse.doneSay && OPS.ChatParse.doneSay(t)),   // "입실 완료 · 갖다 드렸어요"처럼 알리기만 하는 글
     leftC: new Map(),
@@ -211,9 +216,9 @@
       const cur = await D.one(m.id), whole = cur && cur.parse || null, multi = idx != null, L = multi ? whole && whole.kind === "multi" ? whole.list : (D.parse(m.body, { at: m.at }) || {}).list || [] : null;
       const s = multi ? L[idx] : whole; if (multi && !s) throw new Error("고칠 건을 찾지 못했습니다 — 화면을 새로 확인해 주세요");
       if (multi ? s.kind !== "none" : (cur && cur.ref_id) || (whole && whole.kind !== "none")) throw new Error("이미 정리된 글입니다");
-      const rid = (s && s.rid) || (D.parse(m.body, { at: m.at }) || {}).rid || (!multi && (m.rooms || []).length === 1 ? m.rooms[0] : ""), room = String(rid).split("-").slice(1).join("-") || (s && s.room) || "";
+      const rid = (s && s.rid) || (D.parse(m.body, { at: m.at }) || {}).rid || (!multi && !D.noBld(m) && (m.rooms || []).length === 1 ? m.rooms[0] : ""), room = String(rid).split("-").slice(1).join("-") || (s && s.room) || "";
       if (kind !== "none" && !rid) throw new Error("어느 동인지 몰라 기록하지 않았습니다 — 본관 · 신관을 붙여 다시 보내 주세요");
-      const q = { kind, room, rid, items: [] }, slim = x => { const o = Object.assign({}, x); ["frag", "qx", "why", "amb", "nq", "more", "tq", "left", "done"].forEach(k => delete o[k]); return o; };
+      const q = { kind, room, rid, items: [] }, slim = x => { const o = Object.assign({}, x); ["frag", "qx", "why", "amb", "nq", "more", "tq", "left", "done", "nobld"].forEach(k => delete o[k]); return o; };
       await D.edit(m.id, multi ? { kind: "multi", urgent: whole && whole.urgent, list: L.map((x, i) => i === idx ? q : slim(x)) } : q);
       return kind === "none" ? null : D.make(m.id, txt || m.body, Object.assign({}, q, kind === "deliv" ? { other: String(txt || "").replace(/\s+/g, " ").trim().slice(0, 80) } : {}), multi ? idx : undefined);
     },
@@ -271,12 +276,16 @@
     //   rid가 비었으면(AI가 호수만 줌) 객실 목록 · 글에 쓴 동(chatparse textBld) · 근무 동 · 소속 동으로 채우고, 채웠으면 해석을 고쳐 저장(chat_parse_edit)
     //   돌려줌 null(할 일 없음) | { made:[…], err? }
     fillRid(pz, body) {
+      if (pz && pz.rid && pz.room && body) {   // 서버(AI)가 채운 동이 글에 쓴 동과 다르면 비움(재검수 D1 — 서버 함수가 옛 판이어도 다른 동에 기록하지 않게)
+        const P = OPS.ChatParse, own = P && P.sureBld ? P.sureBld(body, String(pz.room)) : ""; if (own && String(pz.rid).split("-")[0] !== own) { const ok = own + "-" + pz.room; return Object.assign({}, pz, { rid: (D.rooms || []).includes(ok) ? ok : "" }); }
+      }
       if (!pz || pz.rid || !pz.room) return pz;
       const ids = (D.rooms || []).filter(id => String(id).split("-").slice(1).join("-") === String(pz.room)); if (!ids.length) return pz;
       const P = OPS.ChatParse, a = A();
       if (P && P.roomBlds && P.roomBlds(body, String(pz.room)).length > 1) return pz;   // 한 글에 본관 · 신관 같은 호수 — 근무 동으로 짐작하지 않음
       const pick = b => b && ids.find(id => String(id).split("-")[0] === b);
       const said = P && P.textBld ? P.textBld(String(body || "").toLowerCase().replace(/\s+/g, " "), String(pz.room)) : "";
+      { const own = P && P.sureBld ? P.sureBld(body, String(pz.room)) : ""; if (own && !pick(own)) return pz; }   // 글에 쓴 동에 없는 호수(재검수 D1) — 다른 동으로 채우지 않음
       const rid = pick(said) || (ids.length === 1 ? ids[0] : (pick(OPS.chatWorkB ? OPS.chatWorkB() : "") || pick(a && a.homeB) || ""));
       if (!rid) return pz;
       const q = Object.assign({}, pz, { rid }); if (q.need === "bld") delete q.need; return q;
@@ -385,7 +394,7 @@
     },
     // [본관 | 신관] 고르기(두 동에 같은 호수): 해석에 동을 채워 저장. idx = 여러 건 글의 그 건(DB 규칙 0088). 돌려줌 = 채운 그 건
     async pickBld(msgId, whole, b, idx) {
-      const slim = q => { const o = Object.assign({}, q); ["frag", "qx", "why", "amb", "nq", "more", "tq", "left", "done"].forEach(k => delete o[k]); return o; };
+      const slim = q => { const o = Object.assign({}, q); ["frag", "qx", "why", "amb", "nq", "more", "tq", "left", "done", "nobld"].forEach(k => delete o[k]); return o; };
       const multi = idx != null, q0 = multi ? (whole.list || [])[idx] : whole; if (!q0 || !q0.room) throw new Error("고를 건을 찾지 못했습니다");
       const rid = b + "-" + q0.room; if (D.rooms.length && !D.rooms.includes(rid)) throw new Error("그 동에 없는 호수입니다");
       const q = Object.assign(slim(q0), { rid }); delete q.need;

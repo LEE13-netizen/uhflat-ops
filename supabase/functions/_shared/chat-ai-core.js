@@ -226,11 +226,12 @@
     const no = String(raw || "").replace(/[^0-9]/g, "");
     if (!/^\d{3,4}$/.test(no) || !digitsIn(text, no) || !idx[no]) return { room: "", rid: "" };
     const ids = idx[no];
+    const P = OPS.ChatParse, said = P && P.textBld ? P.textBld(String(text || "").toLowerCase().replace(/\s+/g, " "), no) : "";
+    const own = P && P.sureBld ? P.sureBld(text, no) : ""; if (own && !ids.some(x => x.split("-")[0] === own)) return { room: no, rid: "" };   // 글에 쓴 동에 없는 호수 → 다른 동으로 넘기지 않음(재검수 D1)
     if (ids.length === 1) return { room: no, rid: ids[0] };
     // 두 동에 같은 호수: ① 글에 쓴 동(호수 바로 앞 "본관 · 신관 · 본 · 신 · main · new" — js/chatparse.js textBld 한 곳, 단톡 재생 F5 2026-12-20:
     //   AI 불출 · 하자 · 분실물 61 중 27이 rid 없음, 그중 24는 글에 동이 있었음) ② 부른 쪽이 준 동(글의 bld) ③ 못 정하면 rid 빔(「확인 필요」 · [본관 | 신관])
     const pick = b => b ? ids.filter(x => x.split("-")[0] === b) : [];
-    const P = OPS.ChatParse, said = P && P.textBld ? P.textBld(String(text || "").toLowerCase().replace(/\s+/g, " "), no) : "";
     if (P && P.roomBlds && P.roomBlds(text, no).length > 1) return { room: no, rid: "" };   // 한 글에 본관 · 신관 같은 호수 → 짐작하지 않음(normParse가 나온 순서로 나눔)
     let hit = pick(said); if (hit.length !== 1) hit = pick(bld);
     return { room: no, rid: hit.length === 1 ? hit[0] : "" };
